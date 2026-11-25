@@ -1453,12 +1453,22 @@ theorem vcFnSafeSplit_to_contractSafe
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       pre m os args)
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       post m os args ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -1477,8 +1487,8 @@ theorem vcFnSafeSplit_to_contractSafe
     fun p hp => isScalarPlaceTy_of_isSimpleParamTy (hsimple p hp)
   have hcs := vcFnSafeSplit_to_callSafeSpec_typed hfn' herase_safe herase_term hsc hret_ok hpost_ext hbud hvc
   refine Zlib.Proof.CallSafeSpec.to_contractSafe hfn hname hnonvar hproto hptys hsimple hcs ?_ hpostImp
-  intro v owned m os args hInv hpre hawt hargDisj
-  exact ⟨hpreImp v owned m os args hInv hpre hawt hargDisj,
+  intro v owned m os args hInv hpre hawt hargDisj hmodStream
+  exact ⟨hpreImp v owned m os args hInv hpre hawt hargDisj hmodStream,
     (argsWellTyped_of_params_scalar hsc (argsWellTyped_map_fnParams hptys hawt)).2⟩
 
 theorem vcFnSafe_to_contractSafe
@@ -1511,12 +1521,22 @@ theorem vcFnSafe_to_contractSafe
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       pre m os args)
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       post m os args ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -1564,12 +1584,22 @@ theorem vcFnSafeSplit_to_contractSafe_variadic
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       pre m os (args.take fn.params.length))
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       post m os (args.take fn.params.length) ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -1588,8 +1618,8 @@ theorem vcFnSafeSplit_to_contractSafe_variadic
     fun p hp => isScalarPlaceTy_of_isSimpleParamTy (hsimple p hp)
   have hcs := vcFnSafeSplit_to_callSafeSpec_typed hfn' herase_safe herase_term hsc hret_ok hpost_ext hbud hvc
   refine Zlib.Proof.CallSafeSpec.to_contractSafe_variadic hfn hname hvar hproto hptys hsimple hcs ?_ hpostImp
-  intro v owned m os args hInv hpre hawt hargDisj
-  exact ⟨hpreImp v owned m os args hInv hpre hawt hargDisj,
+  intro v owned m os args hInv hpre hawt hargDisj hmodStream
+  exact ⟨hpreImp v owned m os args hInv hpre hawt hargDisj hmodStream,
     (argsWellTyped_take_of_params_scalar hsc (argsWellTyped_map_fnParams hptys hawt)).2⟩
 
 theorem vcFnSafe_to_contractSafe_variadic
@@ -1622,12 +1652,22 @@ theorem vcFnSafe_to_contractSafe_variadic
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       pre m os (args.take fn.params.length))
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       post m os (args.take fn.params.length) ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -2146,11 +2186,28 @@ def insertSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     insertSafeSpec c specs sym = specs sym := by
   simp [insertSafeSpec, hne]
 
-/-! ## 4. Ready-to-Use VCGen Callee Wrappers (Wave 1 & Indirect Callbacks) -/
+/-! ### Universal Stack-Frame (`RegSlotExt`) & `StackPostPreserved` Bridges -/
 
-section Wave1Wrappers
+section RegSlotBridges
 
-private theorem readVal_blocks_eq_same {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64} {ty : CTy}
+theorem StackPostPreserved.post_drop
+    {m_clean m m_after : Mem} {mutSet : BlockSet} (bs : List BlockId)
+    (h1 : m_clean.nextBlock ≤ m.nextBlock)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (hsp : StackPostPreserved m m_after mutSet) :
+    StackPostPreserved m_clean (dropBlks m_after bs) mutSet := by
+  refine ⟨by simp only [dropBlks]; exact Nat.le_trans h1 hsp.1, fun b blk hbm hk => ?_⟩
+  have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hbm; cases hbm
+  have hbm_m : m.blocks b = some blk := by rw [h3 b hnb]; exact hbm
+  obtain ⟨hpres, blk', hbm', hk'⟩ := hsp.2 b blk hbm_m hk
+  refine ⟨fun hnot => ?_, blk', ?_, hk'⟩
+  · rw [dropBlks_blocks_not_mem m_after bs hnb]
+    exact hpres hnot
+  · rw [dropBlks_blocks_not_mem m_after bs hnb]
+    exact hbm'
+
+theorem readVal_blocks_eq_same {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64} {ty : CTy}
     (hb : m2.blocks b = m1.blocks b) :
     Sem.readVal tags m2 b off ty = Sem.readVal tags m1 b off ty := by
   have hr : ∀ len, m2.readBytes b off len = m1.readBytes b off len := by
@@ -2160,24 +2217,83 @@ private theorem readVal_blocks_eq_same {tags : TypeEnv} {m1 m2 : Mem} {b : Block
   unfold Sem.readVal
   cases ty.unqual <;> simp only [hb, hr]
 
-private theorem readVal_some_block_ne_none {tags : TypeEnv} {m : Mem} {b : BlockId}
-    {off : Int64} {ty : CTy} {v : Val}
-    (hnarr : ∀ el n, ty.unqual ≠ .array el n)
+theorem readField?_blocks_eq_same {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64}
+    {st fld : String} (hb : m2.blocks b = m1.blocks b) :
+    Zlib.Spec.readField? tags m2 (.ptr b off) st fld =
+      Zlib.Spec.readField? tags m1 (.ptr b off) st fld := by
+  unfold Zlib.Spec.readField?
+  cases hfl : fieldLayout? tags (.structTy st) fld with
+  | none => rfl
+  | some pf =>
+    dsimp only [bind, Option.bind]
+    rw [readVal_blocks_eq_same hb]
+
+theorem readNatField?_blocks_eq_same {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64}
+    {st fld : String} (hb : m2.blocks b = m1.blocks b) :
+    Zlib.Spec.readNatField? tags m2 (.ptr b off) st fld =
+      Zlib.Spec.readNatField? tags m1 (.ptr b off) st fld := by
+  unfold Zlib.Spec.readNatField?
+  rw [readField?_blocks_eq_same hb]
+
+theorem readIntField?_blocks_eq_same {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64}
+    {st fld : String} (hb : m2.blocks b = m1.blocks b) :
+    readIntField? tags m2 (.ptr b off) st fld =
+      readIntField? tags m1 (.ptr b off) st fld := by
+  unfold readIntField?
+  rw [readField?_blocks_eq_same hb]
+
+private theorem readVal_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
+    {off poff : Int64} {ty : CTy} (hne : b ≠ pb)
+    (hr : Sem.readVal tags m b off ty = some (.ptr pb poff)) :
+    ∃ blk, m.blocks b = some blk := by
+  cases hb : m.blocks b with
+  | some blk => exact ⟨blk, rfl⟩
+  | none =>
+    unfold Sem.readVal at hr
+    dsimp only [bind, Option.bind, pure, Pure.pure] at hr
+    cases hu : ty.unqual with
+    | array el n =>
+      rw [hu] at hr; dsimp only at hr; cases hr; exact absurd rfl hne
+    | «int» _ | enumTy _ _ =>
+      simp [hu, CTy.intKind?, CTy.unqual, hb] at hr
+    | ptr _ | fnPtr _ _ _ => simp [hu, hb] at hr
+    | vaList => simp [hu, Mem.readBytes, hb] at hr
+    | const_ _ => exact False.elim ((unqual_not_qual ty).1 _ hu)
+    | typedef _ _ => exact False.elim ((unqual_not_qual ty).2 _ _ hu)
+    | _ => simp [hu] at hr
+
+private theorem readVal_nonarray_some_blk {tags : TypeEnv} {m : Mem} {b : BlockId}
+    {off : Int64} {ty : CTy} {v : Val} (hnarr : ∀ el n, ty.unqual ≠ .array el n)
     (hr : Sem.readVal tags m b off ty = some v) :
     ∃ blk, m.blocks b = some blk := by
   cases hb : m.blocks b with
   | some blk => exact ⟨blk, rfl⟩
   | none =>
     unfold Sem.readVal at hr
+    dsimp only [bind, Option.bind, pure, Pure.pure] at hr
     cases hu : ty.unqual with
     | array el n => exact False.elim (hnarr el n hu)
     | «int» _ | enumTy _ _ =>
-      simp [hu, CTy.intKind?, CTy.unqual, hb, bind, Option.bind] at hr
-    | ptr _ | fnPtr _ _ _ => simp [hu, hb, bind, Option.bind] at hr
-    | vaList => simp [hu, Mem.readBytes, hb, bind, Option.bind] at hr
+      simp [hu, CTy.intKind?, CTy.unqual, hb] at hr
+    | ptr _ | fnPtr _ _ _ => simp [hu, hb] at hr
+    | vaList => simp [hu, Mem.readBytes, hb] at hr
+    | const_ _ => exact False.elim ((unqual_not_qual ty).1 _ hu)
+    | typedef _ _ => exact False.elim ((unqual_not_qual ty).2 _ _ hu)
     | _ => simp [hu] at hr
 
-private theorem readable_of_stack_mono {m_clean m : Mem} {p : Val} {len : Nat}
+private theorem readField?_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
+    {off poff : Int64} {st fld : String} (hne : b ≠ pb)
+    (hr : Zlib.Spec.readField? tags m (.ptr b off) st fld = some (.ptr pb poff)) :
+    ∃ blk, m.blocks b = some blk := by
+  unfold Zlib.Spec.readField? at hr
+  dsimp only [bind, Option.bind] at hr
+  cases hfl : fieldLayout? tags (.structTy st) fld with
+  | none => rw [hfl] at hr; cases hr
+  | some pf =>
+    rw [hfl] at hr; dsimp only at hr
+    exact readVal_ptr_ne_some_blk hne hr
+
+theorem readable_of_regSlotExt {m_clean m : Mem} {p : Val} {len : Nat}
     (bs : List BlockId)
     (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
     (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
@@ -2186,6 +2302,492 @@ private theorem readable_of_stack_mono {m_clean m : Mem} {p : Val} {len : Nat}
   rcases h with ⟨b, off, blk, rfl, hblk, hin, hconcr⟩
   have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
   exact ⟨b, off, blk, rfl, by rw [h3 b hnb]; exact hblk, hin, hconcr⟩
+
+theorem writable_of_regSlotExt {m_clean m : Mem} {p : Val} {len : Nat}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (h : Zlib.Spec.Writable m_clean p len) :
+    Zlib.Spec.Writable m p len := by
+  rcases h with ⟨b, off, blk, rfl, hblk, hperm, hin⟩
+  have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
+  exact ⟨b, off, blk, rfl, by rw [h3 b hnb]; exact hblk, hperm, hin⟩
+
+theorem typedCell_of_regSlotExt {tags : TypeEnv} {m_clean m : Mem} {p : Val} {ty : CTy}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (h : Zlib.Spec.TypedCell tags m_clean p ty) :
+    Zlib.Spec.TypedCell tags m p ty := by
+  rcases h with ⟨b, off, blk, rfl, hblk, hperm, hin, hal⟩
+  have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
+  exact ⟨b, off, blk, rfl, by rw [h3 b hnb]; exact hblk, hperm, hin, hal⟩
+
+theorem cString_of_regSlotExt {m_clean m : Mem} {p : Val}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (h : Zlib.Spec.CString m_clean p) :
+    Zlib.Spec.CString m p := by
+  rcases h with ⟨b, off, len, rfl, hlen⟩
+  have hblk_ex : ∃ blk, m_clean.blocks b = some blk := by
+    cases hb : m_clean.blocks b with
+    | some blk => exact ⟨blk, rfl⟩
+    | none => simp [Mem.strlenAt, hb] at hlen
+  rcases hblk_ex with ⟨blk, hblk⟩
+  have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
+  exact ⟨b, off, len, rfl, by rw [C99.Proof.VCGen.strlenAt_of_blocks_eq (h3 b hnb)]; exact hlen⟩
+
+theorem optCString_of_regSlotExt {m_clean m : Mem} {p : Val}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (h : Zlib.Spec.OptCString m_clean p) :
+    Zlib.Spec.OptCString m p := by
+  rcases h with rfl | hcs
+  · exact Or.inl rfl
+  · exact Or.inr (cString_of_regSlotExt bs h2 h3 hcs)
+
+theorem readable_dropBlks_of_nmem {m_after : Mem} {bs : List BlockId} {b : BlockId} {off : Int64} {len : Nat}
+    (hnb : b ∉ bs) (h : Zlib.Spec.Readable m_after (.ptr b off) len) :
+    Zlib.Spec.Readable (dropBlks m_after bs) (.ptr b off) len := by
+  rcases h with ⟨_, _, blk, hinj, hblk, hin, hconcr⟩
+  cases hinj
+  exact ⟨b, off, blk, rfl, by rw [dropBlks_blocks_not_mem m_after bs hnb]; exact hblk, hin, hconcr⟩
+
+theorem writable_dropBlks_of_nmem {m_after : Mem} {bs : List BlockId} {b : BlockId} {off : Int64} {len : Nat}
+    (hnb : b ∉ bs) (h : Zlib.Spec.Writable m_after (.ptr b off) len) :
+    Zlib.Spec.Writable (dropBlks m_after bs) (.ptr b off) len := by
+  rcases h with ⟨_, _, blk, hinj, hblk, hperm, hin⟩
+  cases hinj
+  exact ⟨b, off, blk, rfl, by rw [dropBlks_blocks_not_mem m_after bs hnb]; exact hblk, hperm, hin⟩
+
+theorem typedCell_dropBlks_of_nmem {tags : TypeEnv} {m_after : Mem} {bs : List BlockId}
+    {b : BlockId} {off : Int64} {ty : CTy}
+    (hnb : b ∉ bs) (h : Zlib.Spec.TypedCell tags m_after (.ptr b off) ty) :
+    Zlib.Spec.TypedCell tags (dropBlks m_after bs) (.ptr b off) ty := by
+  rcases h with ⟨_, _, blk, hinj, hblk, hperm, hin, hal⟩
+  cases hinj
+  exact ⟨b, off, blk, rfl, by rw [dropBlks_blocks_not_mem m_after bs hnb]; exact hblk, hperm, hin, hal⟩
+
+theorem cString_dropBlks_of_nmem {m_after : Mem} {bs : List BlockId} {b : BlockId} {off : Int64}
+    (hnb : b ∉ bs) (h : Zlib.Spec.CString m_after (.ptr b off)) :
+    Zlib.Spec.CString (dropBlks m_after bs) (.ptr b off) := by
+  rcases h with ⟨_, _, len, hinj, hlen⟩
+  cases hinj
+  exact ⟨b, off, len, rfl,
+    by rw [C99.Proof.VCGen.strlenAt_of_blocks_eq (dropBlks_blocks_not_mem m_after bs hnb)]; exact hlen⟩
+
+/-- `FramePreserved` transfer across `dropBlks`: because `dropBlks m_after bs` sets every
+`b ∈ bs` to `none` (matching `m_clean.blocks b = none`), `FramePreserved` holds directly without
+needing `StackPostPreserved`. -/
+theorem framePreserved_dropBlks {m_clean m m_after : Mem} {allowed : BlockSet} (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (hfp : Zlib.Spec.FramePreserved m m_after allowed) :
+    Zlib.Spec.FramePreserved m_clean (dropBlks m_after bs) allowed := by
+  refine ⟨?_, ?_⟩
+  · intro b hsome hna
+    have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hsome; cases hsome
+    have hms : (m.blocks b).isSome = true := by rw [h3 b hnb]; exact hsome
+    rw [dropBlks_blocks_not_mem m_after bs hnb, hfp.1 b hms hna, h3 b hnb]
+  · intro b blk hnone hsome hna
+    by_cases hm : b ∈ bs
+    · simp [dropBlks, hm] at hsome
+    · rw [dropBlks_blocks_not_mem m_after bs hm] at hsome
+      exact hfp.2 b blk (by rw [h3 b hm]; exact hnone) hsome hna
+
+abbrev framePreserved_dropBlks_of_stackPost := @framePreserved_dropBlks
+
+/-- `NoHeapLeak` transfer across `dropBlks`. -/
+theorem noHeapLeak_dropBlks {m_clean m m_after : Mem} {owned' : BlockSet} (bs : List BlockId)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (hnhl : Zlib.Spec.NoHeapLeak m m_after owned') :
+    Zlib.Spec.NoHeapLeak m_clean (dropBlks m_after bs) owned' := by
+  intro b blk hsome hk
+  by_cases hm : b ∈ bs
+  · simp [dropBlks, hm] at hsome
+  · rw [dropBlks_blocks_not_mem m_after bs hm] at hsome
+    rcases hnhl b blk hsome hk with hprev | hown
+    · exact Or.inl (by rw [← h3 b hm]; exact hprev)
+    · exact Or.inr hown
+
+abbrev noHeapLeak_dropBlks_of_stackPost := @noHeapLeak_dropBlks
+
+theorem libGlobalsOk_of_regSlotExt
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m_clean m : Mem} {os : OSState}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (hlib : LibGlobalsOk prog gEnv m0 os0 m_clean os) :
+    LibGlobalsOk prog gEnv m0 os0 m os := by
+  refine ⟨hlib.1, hlib.2.1, ?_, hlib.2.2.errnoBlkEq, ?_,
+    (fun _ hf => False.elim hf), (fun _ _ hf => False.elim hf)⟩
+  · intro b hm0 hne
+    have hmc := hlib.2.2.roGlobals b hm0 hne
+    have hnb : b ∉ bs := fun hm => by
+      rw [h2 b hm] at hmc
+      rcases Option.isSome_iff_exists.mp hm0 with ⟨blk, hblk⟩
+      rw [hblk] at hmc; cases hmc
+    rw [h3 b hnb, hmc]
+  · rcases hlib.2.2.errnoValid with ⟨eblk, heblk, hsz, hal, hperm, hk⟩
+    have hnb : os.errnoBlk ∉ bs := fun hm => by rw [h2 os.errnoBlk hm] at heblk; cases heblk
+    exact ⟨eblk, by rw [h3 os.errnoBlk hnb]; exact heblk, hsz, hal, hperm, hk⟩
+
+theorem libGlobalsOk_dropBlks
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m_after : Mem} {os os' : OSState}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (hlib_c : LibGlobalsOk prog gEnv m0 os0 m_clean os)
+    (hlib_a : LibGlobalsOk prog gEnv m0 os0 m_after os') :
+    LibGlobalsOk prog gEnv m0 os0 (dropBlks m_after bs) os' := by
+  refine ⟨hlib_a.1, hlib_a.2.1, ?_, hlib_a.2.2.errnoBlkEq, ?_,
+    (fun _ hf => False.elim hf), (fun _ _ hf => False.elim hf)⟩
+  · intro b hm0 hne
+    have hmc := hlib_c.2.2.roGlobals b hm0 hne
+    have hnb : b ∉ bs := fun hm => by
+      rw [h2 b hm] at hmc
+      rcases Option.isSome_iff_exists.mp hm0 with ⟨blk, hblk⟩
+      rw [hblk] at hmc; cases hmc
+    rw [dropBlks_blocks_not_mem m_after bs hnb, hlib_a.2.2.roGlobals b hm0 hne]
+  · rcases hlib_c.2.2.errnoValid with ⟨eblk_c, heblk_c, _⟩
+    have hnb : os.errnoBlk ∉ bs := fun hm => by rw [h2 os.errnoBlk hm] at heblk_c; cases heblk_c
+    have heq_err : os'.errnoBlk = os.errnoBlk :=
+      hlib_a.2.2.errnoBlkEq.trans hlib_c.2.2.errnoBlkEq.symm
+    rcases hlib_a.2.2.errnoValid with ⟨eblk, heblk, hsz, hal, hperm, hk⟩
+    rw [heq_err] at heblk ⊢
+    exact ⟨eblk, by rw [dropBlks_blocks_not_mem m_after bs hnb]; exact heblk, hsz, hal, hperm, hk⟩
+
+theorem libGlobalsOk_dropBlks_of_stackPost
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m_after : Mem} {os' : OSState} {mutSet : BlockSet}
+    (bs : List BlockId)
+    (h5 : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
+    (hsp : StackPostPreserved m m_after mutSet)
+    (hlib_a : LibGlobalsOk prog gEnv m0 os0 m_after os') :
+    LibGlobalsOk prog gEnv m0 os0 (dropBlks m_after bs) os' := by
+  have hstk_a : ∀ b ∈ bs, ∃ blk, m_after.blocks b = some blk ∧ blk.kind = .stack := by
+    intro b hb
+    obtain ⟨blk, hbm, hk⟩ := h5 b hb
+    exact (hsp.2 b blk hbm hk).2
+  refine ⟨hlib_a.1, hlib_a.2.1, ?_, hlib_a.2.2.errnoBlkEq, ?_,
+    (fun _ hf => False.elim hf), (fun _ _ hf => False.elim hf)⟩
+  · intro b hm0 hne
+    have hnb : b ∉ bs := by
+      intro hm
+      obtain ⟨blk', hb', hk'⟩ := hstk_a b hm
+      rcases Option.isSome_iff_exists.mp hm0 with ⟨m0blk, hm0blk⟩
+      obtain ⟨_, hm0k⟩ := hlib_a.2.1 b m0blk hm0blk hne
+      have hma := hlib_a.2.2.roGlobals b hm0 hne
+      rw [hm0blk] at hma
+      rw [hma] at hb'; cases hb'
+      rw [hm0k] at hk'; cases hk'
+    rw [dropBlks_blocks_not_mem m_after bs hnb, hlib_a.2.2.roGlobals b hm0 hne]
+  · rcases hlib_a.2.2.errnoValid with ⟨eblk, heblk, hsz, hal, hperm, hk⟩
+    have hnb : os'.errnoBlk ∉ bs := by
+      intro hm
+      obtain ⟨blk', hb', hk'⟩ := hstk_a os'.errnoBlk hm
+      rw [heblk] at hb'; cases hb'
+      rw [hk] at hk'; cases hk'
+    exact ⟨eblk, by rw [dropBlks_blocks_not_mem m_after bs hnb]; exact heblk, hsz, hal, hperm, hk⟩
+
+theorem libGlobalsOk_dropBlks_of_roExt
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os : OSState}
+    (bs : List BlockId)
+    (h1 : m_clean.nextBlock ≤ m.nextBlock)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (hlib_c : LibGlobalsOk prog gEnv m0 os0 m_clean os)
+    (hro : C99.Proof.ROExt m m_after) :
+    LibGlobalsOk prog gEnv m0 os0 (dropBlks m_after bs) os :=
+  hlib_c.roExt (roExt_post_stack_drop bs h1 h2 h3 hro)
+
+theorem gzStateInvCore_of_regSlotExt {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+    {m_clean m : Mem} {gw : GzWitness}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (h : GzStateInvCore cX cI tags gEnv m_clean gw) :
+    GzStateInvCore cX cI tags gEnv m gw := by
+  refine GzStateInvCore.congr_blocks ?_ ?_ h
+  · intro b hb
+    obtain ⟨blk, hblk, _, _⟩ := h.owned_heap b hb
+    have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
+    exact h3 b hnb
+  · intro b blk hblk _ _
+    have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
+    exact h3 b hnb
+
+theorem gzStateInv_of_regSlotExt {tags : TypeEnv} {gEnv : Env}
+    {m_clean m : Mem} {gw : GzWitness}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (h : GzStateInv tags gEnv m_clean gw) :
+    GzStateInv tags gEnv m gw :=
+  gzStateInvCore_of_regSlotExt bs h2 h3 h
+
+theorem gzStateInvCore_dropBlks {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+    {m m_after : Mem} {gw : GzWitness} {mutSet : BlockSet}
+    (bs : List BlockId)
+    (h5 : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
+    (hsp : StackPostPreserved m m_after mutSet)
+    (h : GzStateInvCore cX cI tags gEnv m_after gw) :
+    GzStateInvCore cX cI tags gEnv (dropBlks m_after bs) gw := by
+  have hstk_a : ∀ b ∈ bs, ∃ blk, m_after.blocks b = some blk ∧ blk.kind = .stack := by
+    intro b hb
+    obtain ⟨blk, hbm, hk⟩ := h5 b hb
+    exact (hsp.2 b blk hbm hk).2
+  refine GzStateInvCore.congr_blocks ?_ ?_ h
+  · intro b hb
+    obtain ⟨blk, hblk, hkind, _⟩ := h.owned_heap b hb
+    have hnb : b ∉ bs := fun hm => by
+      obtain ⟨blk', hblk', hk'⟩ := hstk_a b hm
+      rw [hblk] at hblk'; cases hblk'; rw [hkind] at hk'; cases hk'
+    exact dropBlks_blocks_not_mem m_after bs hnb
+  · intro b blk hblk hkind _
+    have hnb : b ∉ bs := fun hm => by
+      obtain ⟨blk', hblk', hk'⟩ := hstk_a b hm
+      rw [hblk] at hblk'; cases hblk'; rw [hkind] at hk'; cases hk'
+    exact dropBlks_blocks_not_mem m_after bs hnb
+
+theorem gzStateInv_dropBlks {tags : TypeEnv} {gEnv : Env}
+    {m m_after : Mem} {gw : GzWitness} {mutSet : BlockSet}
+    (bs : List BlockId)
+    (h5 : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
+    (hsp : StackPostPreserved m m_after mutSet)
+    (h : GzStateInv tags gEnv m_after gw) :
+    GzStateInv tags gEnv (dropBlks m_after bs) gw :=
+  gzStateInvCore_dropBlks bs h5 hsp h
+
+theorem zlibInv_of_regSlotExt
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m_clean m : Mem} {os : OSState}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m_clean os) :
+    ZlibInv prog gEnv m0 os0 v owned m os := by
+  rcases hinv with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
+    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
+  have hroG : ∀ b blk, m_clean.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
+      m.blocks b = m_clean.blocks b := by
+    intro b blk hmb _ _
+    exact h3 b (fun hm => by rw [h2 b hm] at hmb; cases hmb)
+  have hbase' : BaseInv m0 os0 v owned m os := by
+    refine ⟨?_, hbase.errnoBlkEq, ?_, ?_, hbase.emptyNoOwned⟩
+    · intro b hm0 hne
+      have hmc := hbase.roGlobals b hm0 hne
+      have hnb : b ∉ bs := fun hm => by
+        rw [h2 b hm] at hmc
+        rcases Option.isSome_iff_exists.mp hm0 with ⟨blk, hblk⟩
+        rw [hblk] at hmc; cases hmc
+      rw [h3 b hnb, hmc]
+    · rcases hbase.errnoValid with ⟨eblk, heblk, hsz, hal, hperm, hk⟩
+      have hnb : os.errnoBlk ∉ bs := fun hm => by rw [h2 os.errnoBlk hm] at heblk; cases heblk
+      exact ⟨eblk, by rw [h3 os.errnoBlk hnb]; exact heblk, hsz, hal, hperm, hk⟩
+    · intro b hbo
+      have hact := hbase.ownedActive b hbo
+      rcases Option.isSome_iff_exists.mp hact with ⟨blk, hblk⟩
+      have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
+      rw [h3 b hnb]; exact hact
+  refine ⟨hbase', hall, hnon, hze0, streamWits, gzWits,
+    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_⟩
+  · intro p hp
+    rcases hst p hp with ⟨hss, hnotown⟩
+    refine ⟨?_, hnotown⟩
+    have hst_mem : p.2.stBid ∈ p.2.ownedList := p.2.stBid_mem_ownedList
+    have hown_st : owned p.2.stBid := (hown _).mpr (mem_allOwnedList_of_stream hp hst_mem)
+    have hne : p.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
+    have hsb_blk : ∃ blk, m_clean.blocks p.1 = some blk :=
+      readField?_ptr_ne_some_blk hne hss.state_eq
+    rcases hsb_blk with ⟨sblk, hsblk⟩
+    have hsnb : p.1 ∉ bs := fun hm => by rw [h2 p.1 hm] at hsblk; cases hsblk
+    have hsb_eq : m.blocks p.1 = m_clean.blocks p.1 := h3 p.1 hsnb
+    have hsa : Zlib.Spec.readField? prog.tags m (.ptr p.1 0) "z_stream_s" "state" =
+                 Zlib.Spec.readField? prog.tags m_clean (.ptr p.1 0) "z_stream_s" "state" ∧
+               Zlib.Spec.readField? prog.tags m (.ptr p.1 0) "z_stream_s" "zalloc" =
+                 Zlib.Spec.readField? prog.tags m_clean (.ptr p.1 0) "z_stream_s" "zalloc" ∧
+               Zlib.Spec.readField? prog.tags m (.ptr p.1 0) "z_stream_s" "zfree" =
+                 Zlib.Spec.readField? prog.tags m_clean (.ptr p.1 0) "z_stream_s" "zfree" ∧
+               Zlib.Spec.readField? prog.tags m (.ptr p.1 0) "z_stream_s" "opaque" =
+                 Zlib.Spec.readField? prog.tags m_clean (.ptr p.1 0) "z_stream_s" "opaque" :=
+      ⟨readField?_blocks_eq_same hsb_eq, readField?_blocks_eq_same hsb_eq,
+       readField?_blocks_eq_same hsb_eq, readField?_blocks_eq_same hsb_eq⟩
+    have hpres : ∀ b, b ∈ p.2.ownedList → m.blocks b = m_clean.blocks b := by
+      intro b hb
+      have hact := hbase.ownedActive b ((hown b).mpr (mem_allOwnedList_of_stream hp hb))
+      rcases Option.isSome_iff_exists.mp hact with ⟨blk, hblk⟩
+      exact h3 b (fun hm => by rw [h2 b hm] at hblk; cases hblk)
+    rcases p with ⟨sb, sw⟩
+    cases sw with
+    | deflate dw =>
+      exact DeflateStateInv.congr_blocks hpres
+        ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_blocks_eq_same hsb_eq⟩ hss
+    | inflate iw =>
+      exact InflateStateInv.congr_blocks rfl hpres hsa hroG hss
+    | inflateBack ibw =>
+      dsimp only [StreamStateInv] at hss ⊢
+      have hwin' : Zlib.Spec.Writable m (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits) :=
+        writable_of_regSlotExt bs h2 h3 hss.2.2.2.2.2.1
+      exact InflateBackInv.congr_blocks
+        (hpres ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList]))
+        hwin' hsa hss
+  · intro gw hg
+    refine GzStateInv.congr_blocks ?_ hroG (hgz gw hg)
+    intro b hb
+    have hact := hbase.ownedActive b ((hown b).mpr (mem_allOwnedList_of_gz hg hb))
+    rcases Option.isSome_iff_exists.mp hact with ⟨blk, hblk⟩
+    exact h3 b (fun hm => by rw [h2 b hm] at hblk; cases hblk)
+  · intro b hb
+    obtain ⟨hno, hm0b, hne, blk, hblk, hgk, hgp⟩ := hstr b hb
+    have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
+    exact ⟨hno, hm0b, hne, blk, by rw [h3 b hnb]; exact hblk, hgk, hgp⟩
+
+theorem zlibInv_dropBlks
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v' : ClientView} {owned' : BlockSet} {m m_after : Mem} {os' : OSState} {mutSet : BlockSet}
+    (bs : List BlockId)
+    (h5 : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
+    (hsp : StackPostPreserved m m_after mutSet)
+    (hinv_a : ZlibInv prog gEnv m0 os0 v' owned' m_after os')
+    (hstream_nmem : ∀ b k, (b, k) ∈ v'.streams → b ∉ bs)
+    (hwin_nmem : ∀ sb st pb po, (sb, .inflateBack) ∈ v'.streams →
+      Zlib.Spec.readField? prog.tags m_after (.ptr sb 0) "z_stream_s" "state" = some st →
+      Zlib.Spec.readField? prog.tags m_after st "inflate_state" "window" = some (.ptr pb po) →
+      pb ∉ bs) :
+    ZlibInv prog gEnv m0 os0 v' owned' (dropBlks m_after bs) os' := by
+  have hstk_a : ∀ b ∈ bs, ∃ blk, m_after.blocks b = some blk ∧ blk.kind = .stack := by
+    intro b hb
+    obtain ⟨blk, hbm, hk⟩ := h5 b hb
+    exact (hsp.2 b blk hbm hk).2
+  have howned_heap := fun {b : BlockId} (hb : owned' b) => hinv_a.owned_heap_not_m0 hb
+  rcases hinv_a with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
+    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
+  have hroG : ∀ b blk, m_after.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
+      (dropBlks m_after bs).blocks b = m_after.blocks b := by
+    intro b blk hmb hgk _
+    have hnb : b ∉ bs := fun hm => by
+      obtain ⟨blk', hmb', hk'⟩ := hstk_a b hm
+      rw [hmb] at hmb'; cases hmb'; rw [hgk] at hk'; cases hk'
+    exact dropBlks_blocks_not_mem m_after bs hnb
+  have hbase' : BaseInv m0 os0 v' owned' (dropBlks m_after bs) os' := by
+    refine ⟨?_, hbase.errnoBlkEq, ?_, ?_, hbase.emptyNoOwned⟩
+    · intro b hm0 hne
+      have hnb : b ∉ bs := by
+        intro hm
+        obtain ⟨blk', hb', hk'⟩ := hstk_a b hm
+        rcases Option.isSome_iff_exists.mp hm0 with ⟨m0blk, hm0blk⟩
+        obtain ⟨_, hm0k⟩ := hnon b m0blk hm0blk hne
+        have hma := hbase.roGlobals b hm0 hne
+        rw [hm0blk] at hma
+        rw [hma] at hb'; cases hb'; rw [hm0k] at hk'; cases hk'
+      rw [dropBlks_blocks_not_mem m_after bs hnb, hbase.roGlobals b hm0 hne]
+    · rcases hbase.errnoValid with ⟨eblk, heblk, hsz, hal, hperm, hk⟩
+      have hnb : os'.errnoBlk ∉ bs := fun hm => by
+        obtain ⟨blk', hb', hk'⟩ := hstk_a os'.errnoBlk hm
+        rw [heblk] at hb'; cases hb'; rw [hk] at hk'; cases hk'
+      exact ⟨eblk, by rw [dropBlks_blocks_not_mem m_after bs hnb]; exact heblk, hsz, hal, hperm, hk⟩
+    · intro b hbo
+      obtain ⟨⟨blk, hblk, hkind, _⟩, _⟩ := howned_heap hbo
+      have hnb : b ∉ bs := fun hm => by
+        obtain ⟨blk', hb', hk'⟩ := hstk_a b hm
+        rw [hblk] at hb'; cases hb'; rw [hkind] at hk'; cases hk'
+      rw [dropBlks_blocks_not_mem m_after bs hnb]; simp [hblk]
+  refine ⟨hbase', hall, hnon, hze0, streamWits, gzWits,
+    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_⟩
+  · intro p hp
+    rcases hst p hp with ⟨hss, hnotown⟩
+    refine ⟨?_, hnotown⟩
+    have hvmem : (p.1, p.2.kind) ∈ v'.streams := by
+      rw [← hms]; exact List.mem_map.mpr ⟨p, hp, rfl⟩
+    have hsnb : p.1 ∉ bs := hstream_nmem p.1 p.2.kind hvmem
+    have hsb_eq : (dropBlks m_after bs).blocks p.1 = m_after.blocks p.1 :=
+      dropBlks_blocks_not_mem m_after bs hsnb
+    have hsa : Zlib.Spec.readField? prog.tags (dropBlks m_after bs) (.ptr p.1 0) "z_stream_s" "state" =
+                 Zlib.Spec.readField? prog.tags m_after (.ptr p.1 0) "z_stream_s" "state" ∧
+               Zlib.Spec.readField? prog.tags (dropBlks m_after bs) (.ptr p.1 0) "z_stream_s" "zalloc" =
+                 Zlib.Spec.readField? prog.tags m_after (.ptr p.1 0) "z_stream_s" "zalloc" ∧
+               Zlib.Spec.readField? prog.tags (dropBlks m_after bs) (.ptr p.1 0) "z_stream_s" "zfree" =
+                 Zlib.Spec.readField? prog.tags m_after (.ptr p.1 0) "z_stream_s" "zfree" ∧
+               Zlib.Spec.readField? prog.tags (dropBlks m_after bs) (.ptr p.1 0) "z_stream_s" "opaque" =
+                 Zlib.Spec.readField? prog.tags m_after (.ptr p.1 0) "z_stream_s" "opaque" :=
+      ⟨readField?_blocks_eq_same hsb_eq, readField?_blocks_eq_same hsb_eq,
+       readField?_blocks_eq_same hsb_eq, readField?_blocks_eq_same hsb_eq⟩
+    have hpres : ∀ b, b ∈ p.2.ownedList → (dropBlks m_after bs).blocks b = m_after.blocks b := by
+      intro b hb
+      obtain ⟨⟨blk, hblk, hkind, _⟩, _⟩ := howned_heap ((hown b).mpr (mem_allOwnedList_of_stream hp hb))
+      exact dropBlks_blocks_not_mem m_after bs fun hm => by
+        obtain ⟨blk', hb', hk'⟩ := hstk_a b hm
+        rw [hblk] at hb'; cases hb'; rw [hkind] at hk'; cases hk'
+    rcases p with ⟨sb, sw⟩
+    cases sw with
+    | deflate dw =>
+      exact DeflateStateInv.congr_blocks hpres
+        ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_blocks_eq_same hsb_eq⟩ hss
+    | inflate iw =>
+      exact InflateStateInv.congr_blocks rfl hpres hsa hroG hss
+    | inflateBack ibw =>
+      dsimp only [StreamStateInv] at hss ⊢
+      have hst_f := hss.2.2.2.2.2.2.1
+      have hwin_f := hss.2.2.2.2.2.2.2.2.2.2.1
+      have hwin_nb : ibw.winBid ∉ bs := hwin_nmem sb (.ptr ibw.stBid 0) ibw.winBid ibw.winOff hvmem hst_f hwin_f
+      have hwin' : Zlib.Spec.Writable (dropBlks m_after bs) (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits) :=
+        writable_dropBlks_of_nmem hwin_nb hss.2.2.2.2.2.1
+      exact InflateBackInv.congr_blocks
+        (hpres ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList]))
+        hwin' hsa hss
+  · intro gw hg
+    refine GzStateInv.congr_blocks ?_ hroG (hgz gw hg)
+    intro b hb
+    obtain ⟨⟨blk, hblk, hkind, _⟩, _⟩ := howned_heap ((hown b).mpr (mem_allOwnedList_of_gz hg hb))
+    exact dropBlks_blocks_not_mem m_after bs fun hm => by
+      obtain ⟨blk', hb', hk'⟩ := hstk_a b hm
+      rw [hblk] at hb'; cases hb'; rw [hkind] at hk'; cases hk'
+  · intro b hb
+    obtain ⟨hno, hm0b, hne, blk, hblk, hgk, hgp⟩ := hstr b hb
+    have hnb : b ∉ bs := fun hm => by
+      obtain ⟨blk', hb', hk'⟩ := hstk_a b hm
+      rw [hblk] at hb'; cases hb'; rw [hgk] at hk'; cases hk'
+    exact ⟨hno, hm0b, hne, blk, by rw [dropBlks_blocks_not_mem m_after bs hnb]; exact hblk, hgk, hgp⟩
+
+theorem zlibInv_dropBlks_of_subStreams
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v v' : ClientView} {owned owned' : BlockSet} {m_clean m m_after : Mem} {os os' : OSState}
+    {mutSet : BlockSet}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h5 : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
+    (hsp : StackPostPreserved m m_after mutSet)
+    (hinv_c : ZlibInv prog gEnv m0 os0 v owned m_clean os)
+    (hinv_a : ZlibInv prog gEnv m0 os0 v' owned' m_after os')
+    (hsub : ∀ b k, (b, k) ∈ v'.streams → (b, k) ∈ v.streams)
+    (hwin_nmem : ∀ sb st pb po, (sb, .inflateBack) ∈ v'.streams →
+      Zlib.Spec.readField? prog.tags m_after (.ptr sb 0) "z_stream_s" "state" = some st →
+      Zlib.Spec.readField? prog.tags m_after st "inflate_state" "window" = some (.ptr pb po) →
+      pb ∉ bs) :
+    ZlibInv prog gEnv m0 os0 v' owned' (dropBlks m_after bs) os' := by
+  refine zlibInv_dropBlks bs h5 hsp hinv_a ?_ hwin_nmem
+  intro b k hmem
+  have hv_mem := hsub b k hmem
+  rcases hinv_c with ⟨_, _, _, _, streamWits_c, _, hms_c, _, _, _, hown_c, hst_c, _, _⟩
+  have hmap : (b, k) ∈ streamWits_c.map (fun p => (p.1, p.2.kind)) := by rw [hms_c]; exact hv_mem
+  rcases List.mem_map.mp hmap with ⟨p, hp, hpeq⟩
+  simp only [Prod.mk.injEq] at hpeq
+  rcases hst_c p hp with ⟨hss_c, hnotown_c⟩
+  have hown_st : owned p.2.stBid := (hown_c _).mpr (mem_allOwnedList_of_stream hp p.2.stBid_mem_ownedList)
+  have hne : p.1 ≠ p.2.stBid := fun heq => hnotown_c (heq ▸ hown_st)
+  obtain ⟨sblk, hsblk⟩ := readField?_ptr_ne_some_blk hne hss_c.state_eq
+  rw [hpeq.1] at hsblk
+  exact fun hm => by rw [h2 b hm] at hsblk; cases hsblk
+
+end RegSlotBridges
+
+/-! ## 4. Ready-to-Use VCGen Callee Wrappers (Wave 1 & Indirect Callbacks) -/
+
+section Wave1Wrappers
 
 private theorem zcallocPost_stack_pres {m m' : Mem} {items size : BitVec 32} {ret : Val}
     (hp : ZcallocPost m items size ret m') :
@@ -2491,11 +3093,11 @@ def adler32_z_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         C99.Proof.castVal_int_self m' .u64 bv)
     (fun bs _ h2 h3 _ _ hp => by
       rcases hp with ⟨ad, buf, len, rfl, hptr, hr1, hrneq⟩
-      refine ⟨ad, buf, len, rfl, hptr, fun h => readable_of_stack_mono bs h2 h3 (hr1 h), fun h => ?_⟩
+      refine ⟨ad, buf, len, rfl, hptr, fun h => readable_of_regSlotExt bs h2 h3 (hr1 h), fun h => ?_⟩
       rcases hrneq h with rfl | h0 | hrb
       · exact Or.inl rfl
       · exact Or.inr (Or.inl h0)
-      · exact Or.inr (Or.inr (readable_of_stack_mono bs h2 h3 hrb)))
+      · exact Or.inr (Or.inr (readable_of_regSlotExt bs h2 h3 hrb)))
     (fun _ _ _ _ _ _ _ _ h => h)
     (adler32_z_spec prog ext)
 
@@ -2519,11 +3121,11 @@ def adler32_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         C99.Proof.castVal_int_self m' .u64 bv)
     (fun bs _ h2 h3 _ _ hp => by
       rcases hp with ⟨ad, buf, len, rfl, hptr, hr1, hrneq⟩
-      refine ⟨ad, buf, len, rfl, hptr, fun h => readable_of_stack_mono bs h2 h3 (hr1 h), fun h => ?_⟩
+      refine ⟨ad, buf, len, rfl, hptr, fun h => readable_of_regSlotExt bs h2 h3 (hr1 h), fun h => ?_⟩
       rcases hrneq h with rfl | h0 | hrb
       · exact Or.inl rfl
       · exact Or.inr (Or.inl h0)
-      · exact Or.inr (Or.inr (readable_of_stack_mono bs h2 h3 hrb)))
+      · exact Or.inr (Or.inr (readable_of_regSlotExt bs h2 h3 hrb)))
     (fun _ _ _ _ _ _ _ _ h => h)
     (adler32_spec ext hlib)
 
@@ -2541,7 +3143,7 @@ private theorem crcTableValid_mono {prog : Prog} {gEnv : Env} {m_clean m : Mem}
     CrcTableValid prog gEnv m := by
   rcases ht with ⟨b, hlu, hlt, herr⟩
   obtain ⟨bv0, hrv0⟩ := herr 0 (by decide)
-  obtain ⟨blk, hblk⟩ := readVal_some_block_ne_none (fun _ _ h => by cases h) hrv0
+  obtain ⟨blk, hblk⟩ := readVal_nonarray_some_blk (m := m_clean) (fun _ _ h => by cases h) hrv0
   have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
   refine ⟨b, hlu, Nat.lt_of_lt_of_le hlt h1, fun idx hi => ?_⟩
   obtain ⟨bv, hrv⟩ := herr idx hi
@@ -2556,7 +3158,7 @@ private theorem crcBraidTableValid_mono {prog : Prog} {gEnv : Env} {m_clean m : 
     CrcBraidTableValid prog gEnv m name := by
   rcases ht with ⟨b, hlu, hlt, herr⟩
   obtain ⟨bv0, hrv0⟩ := herr 0 (by decide) 0 (by decide)
-  obtain ⟨blk, hblk⟩ := readVal_some_block_ne_none (fun _ _ h => by cases h) hrv0
+  obtain ⟨blk, hblk⟩ := readVal_nonarray_some_blk (m := m_clean) (fun _ _ h => by cases h) hrv0
   have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
   refine ⟨b, hlu, Nat.lt_of_lt_of_le hlt h1, fun row hr idx hi => ?_⟩
   obtain ⟨bv, hrv⟩ := herr row hr idx hi
@@ -2608,7 +3210,7 @@ def crc32_z_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hrd with rfl | h0 | hr
       · exact Or.inl rfl
       · exact Or.inr (Or.inl h0)
-      · exact Or.inr (Or.inr (readable_of_stack_mono bs h2 h3 hr)))
+      · exact Or.inr (Or.inr (readable_of_regSlotExt bs h2 h3 hr)))
     (fun _ _ _ _ _ _ _ _ h => h)
     (crc32_z_spec ext hlib)
 
@@ -2637,7 +3239,7 @@ def crc32_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hrd with rfl | h0 | hr
       · exact Or.inl rfl
       · exact Or.inr (Or.inl h0)
-      · exact Or.inr (Or.inr (readable_of_stack_mono bs h2 h3 hr)))
+      · exact Or.inr (Or.inr (readable_of_regSlotExt bs h2 h3 hr)))
     (fun _ _ _ _ _ _ _ _ h => h)
     (crc32_spec ext hlib)
 
@@ -2726,21 +3328,12 @@ private theorem inFuncAllowed_mono {tags : TypeEnv} {m0 : Mem} {v : ClientView}
 
 /-- VCGen `CallSafeSpec` wrapper for an external `inflateBack` `in_func` callback `sym`
 (`unsigned (*in_func)(void *, z_const unsigned char **)`), built unconditionally from
-`SafeUserCallbacks`. Requires caller stack-preservation on `userExt` outside `nb` (so
-`CallContract.post_stack` holds across VCGen stack frames). -/
+`SafeUserCallbacks` (discharging stack preservation directly via `safeUserCallbacks_stackPost`). -/
 def userCallback_inFunc_vcSpec
     {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite : BlockSet}
     {userExt : ExtHandler} (sym : String)
     (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK") (hnstd : Zlib.Spec.isStdLibcSym sym = false)
-    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt)
-    (huser_stk : ∀ args m os ret m' os',
-      userExt sym args m os (.ok ret m' os') →
-      m.nextBlock ≤ m'.nextBlock ∧
-      (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
-        (∀ op nb noff, args = [op, .ptr nb noff] → b ≠ nb) →
-        m'.blocks b = some blk) ∧
-      (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
-        ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack)) :
+    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt) :
     C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) where
   sym := sym
   paramTys := [.ptr .void, .ptr (.ptr (.const_ (.int .u8)))]
@@ -2948,11 +3541,12 @@ def userCallback_inFunc_vcSpec
     rw [hze] at he
     have hcb := safeUserCallbacks_inFunc hsafe he
     have hfp := safeUserCallbacks_framePreserved hsafe he
-    have hstk := huser_stk [op, .ptr nb noff] m os ret m' os' he
-    refine hcont ret m' os' ⟨op, nb, noff, rfl, hfp.1, hfp.2.1, hstk.1, ?_, hstk.2.2,
+    have hstk := safeUserCallbacks_stackPost hsafe he
+    refine hcont ret m' os' ⟨op, nb, noff, rfl, hfp.1, hfp.2.1, hstk.1, ?_, ?_,
       hfp.2.2.1, hfp.2.2.2, hcb⟩
-    intro b blk hb hk hne
-    exact hstk.2.1 b blk hb hk (fun op' nb' noff' heq => by cases heq; exact hne)
+    · intro b blk hb hk hne
+      exact (hstk.2 b blk hb hk).1 (fun _ _ heq => by cases heq; exact hne rfl)
+    · exact fun b blk hb hk => (hstk.2 b blk hb hk).2
   sound_term := by
     intro s fnTy ptys argVals args fs ctx env blks m os k Q hbud hd hsig hptys hco hpre hcont
     rcases hpre with ⟨op, nb, noff, rfl, _, _⟩
@@ -2969,24 +3563,21 @@ def userCallback_inFunc_vcSpec
     rw [hze] at he
     have hcb := safeUserCallbacks_inFunc hsafe he
     have hfp := safeUserCallbacks_framePreserved hsafe he
-    have hstk := huser_stk [op, .ptr nb noff] m os ret m' os' he
-    refine hcont ret m' os' ⟨op, nb, noff, rfl, hfp.1, hfp.2.1, hstk.1, ?_, hstk.2.2,
+    have hstk := safeUserCallbacks_stackPost hsafe he
+    refine hcont ret m' os' ⟨op, nb, noff, rfl, hfp.1, hfp.2.1, hstk.1, ?_, ?_,
       hfp.2.2.1, hfp.2.2.2, hcb⟩
-    intro b blk hb hk hne
-    exact hstk.2.1 b blk hb hk (fun op' nb' noff' heq => by cases heq; exact hne)
+    · intro b blk hb hk hne
+      exact (hstk.2 b blk hb hk).1 (fun _ _ heq => by cases heq; exact hne rfl)
+    · exact fun b blk hb hk => (hstk.2 b blk hb hk).2
 
 /-- VCGen `CallSafeSpec` wrapper for an external `inflateBack` `out_func` callback `sym`
 (`int (*out_func)(void *, unsigned char *, unsigned)`), built unconditionally from
-`SafeUserCallbacks`. Requires caller stack-preservation on `userExt`. -/
+`SafeUserCallbacks` (discharging stack preservation directly via `safeUserCallbacks_stackPost`). -/
 def userCallback_outFunc_vcSpec
     {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite : BlockSet}
     {userExt : ExtHandler} (sym : String)
     (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK") (hnstd : Zlib.Spec.isStdLibcSym sym = false)
-    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt)
-    (huser_stk : ∀ args m os ret m' os',
-      userExt sym args m os (.ok ret m' os') →
-      m.nextBlock ≤ m'.nextBlock ∧
-      ∀ b blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) :
+    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt) :
     C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) where
   sym := sym
   paramTys := [.ptr .void, .ptr (.int .u8), .int .u32]
@@ -3081,9 +3672,10 @@ def userCallback_outFunc_vcSpec
     rw [hze] at he
     obtain ⟨⟨r, rfl⟩, hbud⟩ := safeUserCallbacks_outFunc hsafe he
     have hfp := safeUserCallbacks_framePreserved hsafe he
-    have hstk := huser_stk [op, buf, .int .u32 len] m os (.int .i32 r) m' os' he
-    refine hcont (.int .i32 r) m' os' ⟨op, buf, len, rfl, hfp.1, hfp.2.1, hbud, hstk.1, hstk.2,
+    have hstk := safeUserCallbacks_stackPost hsafe he
+    refine hcont (.int .i32 r) m' os' ⟨op, buf, len, rfl, hfp.1, hfp.2.1, hbud, hstk.1, ?_,
       hfp.2.2.1, hfp.2.2.2, r, rfl⟩
+    exact fun b blk hb hk => (hstk.2 b blk hb hk).1 (fun _ _ heq => by cases heq)
   sound_term := by
     intro s fnTy ptys argVals args fs ctx env blks m os k Q hbud_os hd hsig hptys hco hpre hcont
     rcases hpre with ⟨op, buf, len, rfl, _⟩
@@ -3101,9 +3693,10 @@ def userCallback_outFunc_vcSpec
     rw [hze] at he
     obtain ⟨⟨r, rfl⟩, hbud⟩ := safeUserCallbacks_outFunc hsafe he
     have hfp := safeUserCallbacks_framePreserved hsafe he
-    have hstk := huser_stk [op, buf, .int .u32 len] m os (.int .i32 r) m' os' he
-    refine hcont (.int .i32 r) m' os' ⟨op, buf, len, rfl, hfp.1, hfp.2.1, hbud, hstk.1, hstk.2,
+    have hstk := safeUserCallbacks_stackPost hsafe he
+    refine hcont (.int .i32 r) m' os' ⟨op, buf, len, rfl, hfp.1, hfp.2.1, hbud, hstk.1, ?_,
       hfp.2.2.1, hfp.2.2.2, r, rfl⟩
+    exact fun b blk hb hk => (hstk.2 b blk hb hk).1 (fun _ _ heq => by cases heq)
 
 end IndirectCallbackWrappers
 

@@ -95,7 +95,11 @@ def SafeUserCallbacks (tags : TypeEnv) (m0 : Mem) (v : ClientView)
             (∀ blk, m'.blocks pb = some blk → blk.kind ≠ .stack)) ∧
           (∀ k, os.readBudget = some k → ∃ k', os'.readBudget = some k' ∧ (avail.toNat > 0 → k' < k))) ∧
       (∀ op buf len, args = [op, buf, len] →
-        (∃ r : BitVec 32, ret = .int .i32 r) ∧ os'.readBudget = os.readBudget)
+        (∃ r : BitVec 32, ret = .int .i32 r) ∧ os'.readBudget = os.readBudget) ∧
+      m.nextBlock ≤ m'.nextBlock ∧
+      (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
+        ((∀ op noff, args ≠ [op, .ptr b noff]) → m'.blocks b = some blk) ∧
+        ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack)
 
 /-- C ABI well-typedness predicate for incoming arguments passed to `callState`. -/
 def ValHasCTy (ty : CTy) (v : Val) : Prop :=
@@ -128,6 +132,11 @@ def ContractSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
     c.pre prog.tags owned v m args →
     ArgsWellTyped prog c.paramTys c.variadic args →
     (∀ a ∈ args, DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+    (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+      (match c.paramTys[0]?.map CTy.unqual with
+       | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+       | _ => false) ∧
+      args[0]?.bind PtrBlock = some b) →
     callState prog gEnv m os c.fnName args = some s0 →
     Safe prog zlibPointerConfig ext s0 ∧
     (os.readBudget.isSome → TerminatesSafely prog zlibPointerConfig ext s0) ∧

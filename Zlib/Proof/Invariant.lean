@@ -439,6 +439,46 @@ theorem PreservesOutsideRange.readable_outside {m m' : Mem} {b : BlockId}
   rw [hbe (roff.toInt.toNat + i) (by omega)]
   exact hbytes i hi
 
+/-- Preserves `m.nextBlock` monotonically, keeps every non-`mutSet` `.stack` block identical
+byte-for-byte, and preserves `.kind = .stack` (existence) for every `.stack` block in `m`. -/
+def StackPostPreserved (m m' : Mem) (mutSet : BlockSet) : Prop :=
+  m.nextBlock ≤ m'.nextBlock ∧
+  ∀ b blk, m.blocks b = some blk → blk.kind = .stack →
+    (¬ mutSet b → m'.blocks b = some blk) ∧
+    ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack
+
+theorem StackPostPreserved.refl (m : Mem) (mutSet : BlockSet) : StackPostPreserved m m mutSet :=
+  ⟨Nat.le_refl _, fun _ blk hb hk => ⟨fun _ => hb, blk, hb, hk⟩⟩
+
+theorem StackPostPreserved.trans {m1 m2 m3 : Mem} {mut1 mut2 : BlockSet}
+    (h12 : StackPostPreserved m1 m2 mut1) (h23 : StackPostPreserved m2 m3 mut2) :
+    StackPostPreserved m1 m3 (fun b => mut1 b ∨ mut2 b) := by
+  refine ⟨Nat.le_trans h12.1 h23.1, fun b blk hb1 hk1 => ?_⟩
+  obtain ⟨h1, blk2, hb2, hk2⟩ := h12.2 b blk hb1 hk1
+  obtain ⟨_, blk3, hb3, hk3⟩ := h23.2 b blk2 hb2 hk2
+  refine ⟨fun hnot => ?_, blk3, hb3, hk3⟩
+  have hm2 : m2.blocks b = some blk := h1 (fun hm1 => hnot (Or.inl hm1))
+  exact (h23.2 b blk hm2 hk1).1 (fun hm2' => hnot (Or.inr hm2'))
+
+theorem StackPostPreserved.mono {m m' : Mem} {mut1 mut2 : BlockSet}
+    (hsub : ∀ b, mut1 b → mut2 b) (h : StackPostPreserved m m' mut1) :
+    StackPostPreserved m m' mut2 :=
+  ⟨h.1, fun b blk hb hk =>
+    ⟨fun hnot => (h.2 b blk hb hk).1 (fun hm1 => hnot (hsub b hm1)), (h.2 b blk hb hk).2⟩⟩
+
+theorem StackPostPreserved.of_memBlocksUnchanged {m m' : Mem} (h : MemBlocksUnchanged m m') :
+    StackPostPreserved m m' (fun _ => False) :=
+  ⟨h.1, fun b blk hb hk => ⟨fun _ => (h.2 b).trans hb, blk, (h.2 b).trans hb, hk⟩⟩
+
+theorem StackPostPreserved.to_post_stack {m m' : Mem} {mutSet : BlockSet} {bs : List BlockId}
+    (hdisj : ∀ b ∈ bs, ¬ mutSet b) (h : StackPostPreserved m m' mutSet) :
+    m.nextBlock ≤ m'.nextBlock ∧
+    (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
+    (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
+      ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) :=
+  ⟨h.1, fun b hb blk hblk hk => (h.2 b blk hblk hk).1 (hdisj b hb),
+    fun b blk hblk hk => (h.2 b blk hblk hk).2⟩
+
 /-- All blocks in `m` other than `errnoBlk` are read-only global blocks. -/
 def NonErrnoROGlobal (errnoBlk : BlockId) (m : Mem) : Prop :=
   ∀ b blk, m.blocks b = some blk → b ≠ errnoBlk → blk.perm = .ro ∧ blk.kind = .global
@@ -3966,6 +4006,11 @@ theorem ZlibInv_to_ContractSafe
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       Sem.pushCallParams prog.tags m base 0 (fn.params.zip args)
           (prog.fnStatics fn.name ++ prog.globalEnv) [] = some (callEnv, callBlks, m1) →
       WPSafe prog Zlib.Spec.zlibPointerConfig ext
@@ -3980,7 +4025,7 @@ theorem ZlibInv_to_ContractSafe
         (.running (.stmt fn.body) callEnv callBlks m1 os
           (.callFrame gEnv [] fn.retTy fn.body [] .returnVal (.stop protoRetTy)))) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
-  intro v owned m os args s0 hInv hpre hawt hargDisj hcs
+  intro v owned m os args s0 hInv hpre hawt hargDisj hmodStream hcs
   have hawt' : Zlib.Spec.ArgsWellTyped prog c.paramTys false args := by simpa [hnonvar.1] using hawt
   have hmapTy : (fn.params.map (·.ty)).map CTy.unqual = c.paramTys.map CTy.unqual := by
     simpa [List.map_map, Function.comp_def] using hptys
@@ -4034,7 +4079,7 @@ theorem ZlibInv_to_ContractSafe
       (fun hb => (callState_readBudgetIsSome_iff hproto hcs).mp hb)
     intro base callEnv callBlks m1 hpush _
     rw [htake, ← hname] at hpush
-    exact hbody v owned m os args base callEnv callBlks m1 hInv hpre hawt' hargDisj hpush
+    exact hbody v owned m os args base callEnv callBlks m1 hInv hpre hawt' hargDisj hmodStream hpush
   exact ⟨hwpSafe.safe,
     fun hb => hwpSafe.terminatesSafely ((callState_readBudgetIsSome_iff hproto hcs).mpr hb),
     hwpSafe.2.2⟩
@@ -4056,6 +4101,11 @@ theorem ZlibInv_to_ContractSafe_variadic
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       Sem.pushCallParams prog.tags m base 0 (fn.params.zip (args.take fn.params.length))
           (prog.fnStatics fn.name ++ prog.globalEnv) [] = some (callEnv, callBlks, m1) →
       WPSafe prog Zlib.Spec.zlibPointerConfig ext
@@ -4070,7 +4120,7 @@ theorem ZlibInv_to_ContractSafe_variadic
         (.running (.stmt fn.body) callEnv callBlks m1 os
           (.callFrame gEnv [] fn.retTy fn.body [] .returnVal (.stop protoRetTy)))) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
-  intro v owned m os args s0 hInv hpre hawt hargDisj hcs
+  intro v owned m os args s0 hInv hpre hawt hargDisj hmodStream hcs
   have hawt' : Zlib.Spec.ArgsWellTyped prog c.paramTys true args := by simpa [hvar.1] using hawt
   have hmapTy : (fn.params.map (·.ty)).map CTy.unqual = c.paramTys.map CTy.unqual := by
     simpa [List.map_map, Function.comp_def] using hptys
@@ -4119,7 +4169,7 @@ theorem ZlibInv_to_ContractSafe_variadic
       (fun hb => (callState_readBudgetIsSome_iff hproto hcs).mp hb)
     intro base callEnv callBlks m1 hpush _
     rw [htake, ← hname] at hpush
-    exact hbody v owned m os args base callEnv callBlks m1 hInv hpre hawt' hargDisj hpush
+    exact hbody v owned m os args base callEnv callBlks m1 hInv hpre hawt' hargDisj hmodStream hpush
   exact ⟨hwpSafe.safe,
     fun hb => hwpSafe.terminatesSafely ((callState_readBudgetIsSome_iff hproto hcs).mpr hb),
     hwpSafe.2.2⟩
@@ -5342,12 +5392,22 @@ theorem CallSafeSpec.to_contractSafe
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       Pre m os args)
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys false args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       Post m os args ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -5362,16 +5422,16 @@ theorem CallSafeSpec.to_contractSafe
           (v'.isEmpty → ∀ b, ¬ owned' b))) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   refine ZlibInv_to_ContractSafe hfn hname hnonvar hproto hptys hsimple ?_
-  intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hpush
+  intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hmodStream hpush
   have hlen : args.length = fn.params.length := by
     have h1 := hawt.1; simp only [Bool.false_eq_true, ↓reduceIte] at h1
     have h2 : fn.params.length = c.paramTys.length := by
       simpa using congrArg List.length hptys
     omega
   refine hspec args gEnv [] m m1 os base callEnv callBlks [] .returnVal (.stop protoRetTy) _
-    (hpreImp v owned m os args hInv hpre hawt hargDisj) hlen hpush ?_
+    (hpreImp v owned m os args hInv hpre hawt hargDisj hmodStream) hlen hpush ?_
   intro ret m' os' hpo
-  obtain ⟨cv, hcv, hres⟩ := hpostImp v owned m os args ret m' os' hInv hpre hawt hargDisj hpo
+  obtain ⟨cv, hcv, hres⟩ := hpostImp v owned m os args ret m' os' hInv hpre hawt hargDisj hmodStream hpo
   by_cases hv : protoRetTy.isVoid = true
   · simp only [hv, ↓reduceIte] at hcv
     subst hcv
@@ -5401,12 +5461,22 @@ theorem CallSafeSpec.to_contractSafe_variadic
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       Pre m os (args.take fn.params.length))
     (hpostImp : ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
       Zlib.Spec.ArgsWellTyped prog c.paramTys true args →
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
+      (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
+        (match c.paramTys[0]?.map CTy.unqual with
+         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | _ => false) ∧
+        args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       Post m os (args.take fn.params.length) ret m' os' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void
@@ -5421,7 +5491,7 @@ theorem CallSafeSpec.to_contractSafe_variadic
           (v'.isEmpty → ∀ b, ¬ owned' b))) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   refine ZlibInv_to_ContractSafe_variadic hfn hname hvar hproto hptys hsimple ?_
-  intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hpush
+  intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hmodStream hpush
   have hlen : (args.take fn.params.length).length = fn.params.length := by
     have h1 := hawt.1; simp only [↓reduceIte] at h1
     have h2 : fn.params.length = c.paramTys.length := by
@@ -5429,9 +5499,9 @@ theorem CallSafeSpec.to_contractSafe_variadic
     simp only [List.length_take]; omega
   refine hspec (args.take fn.params.length) gEnv [] m m1 os base callEnv callBlks []
     .returnVal (.stop protoRetTy) _
-    (hpreImp v owned m os args hInv hpre hawt hargDisj) hlen hpush ?_
+    (hpreImp v owned m os args hInv hpre hawt hargDisj hmodStream) hlen hpush ?_
   intro ret m' os' hpo
-  obtain ⟨cv, hcv, hres⟩ := hpostImp v owned m os args ret m' os' hInv hpre hawt hargDisj hpo
+  obtain ⟨cv, hcv, hres⟩ := hpostImp v owned m os args ret m' os' hInv hpre hawt hargDisj hmodStream hpo
   by_cases hv : protoRetTy.isVoid = true
   · simp only [hv, ↓reduceIte] at hcv
     subst hcv
@@ -5978,7 +6048,29 @@ theorem safeUserCallbacks_outFunc {tags : TypeEnv} {m0 : Mem} {v : ClientView}
     (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userExt)
     (hext : userExt sym [op, buf, len] m os (.ok ret m' os')) :
     (∃ r : BitVec 32, ret = .int .i32 r) ∧ os'.readBudget = os.readBudget :=
-  (hsafe.2 sym [op, buf, len] m os (.ok ret m' os') hext).2 ret m' os' rfl |>.2.2.2.2.2 op buf len rfl
+  (hsafe.2 sym [op, buf, len] m os (.ok ret m' os') hext).2 ret m' os' rfl |>.2.2.2.2.2.1 op buf len rfl
+
+theorem safeUserCallbacks_stackPost {tags : TypeEnv} {m0 : Mem} {v : ClientView}
+    {owned userWrite : BlockSet} {userExt : ExtHandler}
+    {sym : String} {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
+    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userExt)
+    (hext : userExt sym args m os (.ok ret m' os')) :
+    m.nextBlock ≤ m'.nextBlock ∧
+    (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
+      ((∀ op noff, args ≠ [op, .ptr b noff]) → m'.blocks b = some blk) ∧
+      ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) :=
+  (hsafe.2 sym args m os (.ok ret m' os') hext).2 ret m' os' rfl |>.2.2.2.2.2.2
+
+theorem safeUserCallbacks_stackPostPreserved {tags : TypeEnv} {m0 : Mem} {v : ClientView}
+    {owned userWrite : BlockSet} {userExt : ExtHandler}
+    {sym : String} {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
+    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userExt)
+    (hext : userExt sym args m os (.ok ret m' os')) :
+    StackPostPreserved m m' (fun b => ∃ op noff, args = [op, .ptr b noff]) := by
+  have hs := safeUserCallbacks_stackPost hsafe hext
+  exact ⟨hs.1, fun b blk hb hk =>
+    ⟨fun hnot => (hs.2 b blk hb hk).1 (fun op noff heq => hnot ⟨op, noff, heq⟩),
+     (hs.2 b blk hb hk).2⟩⟩
 
 theorem user_callback_wpTerm
     {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite : BlockSet} {userExt : ExtHandler}
@@ -6175,6 +6267,7 @@ def InflateTablePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       Sem.readVal prog.tags m bpb bpo (.int .u32) = some (.int .u32 (BitVec.ofNat 32 root0)) ∧
       workPtr = .ptr wb woff ∧
       FramePreserved m m' (fun b => b = tpb ∨ b = bpb ∨ b = tb ∨ b = wb) ∧
+      StackPostPreserved m m' (fun b => b = tpb ∨ b = bpb ∨ b = tb ∨ b = wb) ∧
       (∀ b ∈ [tpb, bpb, tb, wb], ∀ (off : Nat) (v : UInt8),
         ((b = tpb → (off : Int) < tpo.toInt ∨ tpo.toInt + 8 ≤ (off : Int)) ∧
          (b = bpb → (off : Int) < bpo.toInt ∨ bpo.toInt + 4 ≤ (off : Int)) ∧
@@ -6310,6 +6403,7 @@ def InflateFastPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     PreservesOutsideRange m m' sb soff 112 ∧
     PreservesOutsideRange m m' ob outOff (availOut - availOut') ∧
     FramePreserved m m' (fun b => b = stBid ∨ b = ob ∨ b = sb) ∧
+    StackPostPreserved m m' (fun b => b = stBid ∨ b = ob ∨ b = sb) ∧
     (∀ iw : InflateWitness, InflateStateInv prog.tags gEnv m strmPtr iw →
       InflateStateInv prog.tags gEnv m' strmPtr iw) ∧
     (∀ ibw : InflateBackWitness, InflateBackInv prog.tags m strmPtr ibw →
@@ -6379,6 +6473,7 @@ structure InftreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         ∃ statePtr stBid stOff,
           args = [statePtr] ∧ statePtr = .ptr stBid stOff ∧
           FramePreserved m m' (fun b => b = stBid) ∧
+          StackPostPreserved m m' (fun b => b = stBid) ∧
           (∀ fld, fld ∉ (["lencode", "lenbits", "distcode", "distbits"] : List String) →
             readField? prog.tags m' statePtr "inflate_state" fld =
               readField? prog.tags m statePtr "inflate_state" fld) ∧
@@ -6473,6 +6568,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readField? prog.tags m' strmPtr "z_stream_s" "msg" = some .null ∧
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b => b = sb ∨ b = iw.stBid) ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           NoHeapLeak m m' (fun _ => False))
   inflateReset_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -6501,6 +6597,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readField? prog.tags m' strmPtr "z_stream_s" "msg" = some .null ∧
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b => b = sb ∨ b = iw.stBid) ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           NoHeapLeak m m' (fun _ => False))
   inflateReset2_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -6518,6 +6615,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           args = [strmPtr, .int .i32 wb] ∧ strmPtr = .ptr sb soff ∧
           InflateStateInv prog.tags gEnv m strmPtr iw ∧
           ret = .int .i32 r ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           ((r.toInt = 0 ∧ ∃ iw',
               iw'.stBid = iw.stBid ∧
               (iw'.win? = iw.win? ∨ (iw'.win? = none ∧ ∀ w, iw.win? = some w → m'.blocks w = none)) ∧
@@ -6554,6 +6652,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         ∃ strmPtr wb streamSz verPtr r,
           args = [strmPtr, .int .i32 wb, verPtr, .int .i32 streamSz] ∧
           ret = .int .i32 r ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           ((r.toInt = 0 ∧ ∃ sb soff iw,
               strmPtr = .ptr sb soff ∧ iw.win? = none ∧
               (m.blocks iw.stBid).isNone = true ∧ iw.stBid ≠ sb ∧
@@ -6594,6 +6693,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         ∃ strmPtr verPtr streamSz r,
           args = [strmPtr, verPtr, .int .i32 streamSz] ∧
           ret = .int .i32 r ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           ((r.toInt = 0 ∧ ∃ sb soff iw,
               strmPtr = .ptr sb soff ∧ iw.win? = none ∧
               (m.blocks iw.stBid).isNone = true ∧ iw.stBid ≠ sb ∧
@@ -6630,6 +6730,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readField? prog.tags m' strmPtr "z_stream_s" "state" = some .null ∧
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b => b = sb ∨ b ∈ iw.ownedList) ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           NoHeapLeak m m' (fun _ => False))
   updatewindow_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -6650,6 +6751,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           args = [strmPtr, endPtr, .int .u32 copy] ∧ strmPtr = .ptr sb soff ∧
           InflateStateInv prog.tags gEnv m strmPtr iw ∧
           ret = .int .i32 r ∧
+          StackPostPreserved m m' (fun _ => False) ∧
           ((r.toInt = 0 ∧ ∃ iw',
               iw'.stBid = iw.stBid ∧
               (iw'.win? = iw.win? ∨
@@ -6682,6 +6784,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           Sem.readVal prog.tags m' hb hoff (.int .u32) = some (.int .u32 have') ∧
           have'.toNat ≤ 4 ∧
           FramePreserved m m' (fun b => b = hb) ∧
+          StackPostPreserved m m' (fun b => b = hb) ∧
           NoHeapLeak m m' (fun _ => False))
 
 /-- Decoupled verification interface for `Zlib.Inflate.inflate` (public contract +
@@ -6736,7 +6839,7 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               readField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "head" = some .null ∧
               iw'.stBid = iw.stBid ∧
               (iw'.win? = iw.win? ∨
-                (iw.win? = none ∧ ∃ wb, iw'.win? = some wb ∧
+                (availOut' < availOut ∧ iw.win? = none ∧ ∃ wb, iw'.win? = some wb ∧
                   (m.blocks wb).isNone = true ∧ wb ≠ sb ∧
                   (m0.blocks wb).isNone = true ∧ wb ≠ os0.errnoBlk ∧ wb ∉ iw.ownedList)) ∧
               readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
@@ -6768,6 +6871,8 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               PreservesOutsideRange m m' sb soff 112 ∧
               FramePreserved m m' (fun b =>
                 b = sb ∨ b ∈ iw'.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+              StackPostPreserved m m' (fun b =>
+                b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
               NoHeapLeak m m' (fun b => b ∈ iw'.ownedList))))
 
 /-- Decoupled verification interface for `Zlib.Infback` (`inflateBackInit_`, `inflateBack`,
@@ -6799,6 +6904,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         ret = .void ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         ∃ sPtr stBid, args = [sPtr] ∧ sPtr = .ptr stBid 0 ∧
           FramePreserved m m' (fun b => b = stBid) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False) ∧
           (∀ fld, fld ∈ (["w_size", "w_bits", "w_mask", "window", "window_size",
               "prev", "head", "ins_h", "hash_size", "hash_bits", "hash_mask", "hash_shift",
@@ -6844,6 +6950,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
           FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.pbufBid) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False))
   _tr_flush_bits_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -6866,6 +6973,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
           FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.pbufBid) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False))
   _tr_align_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -6888,6 +6996,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
           FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.pbufBid) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False))
   _tr_flush_block_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -6932,6 +7041,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               readField? prog.tags m strmPtr "z_stream_s" fld) ∧
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b => b = sb ∨ b = dw.stBid ∨ b = dw.pbufBid) ∧
+          StackPostPreserved m m' (fun b => b = sb) ∧
           NoHeapLeak m m' (fun _ => False))
   _tr_tally_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -6960,6 +7070,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
           FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.pbufBid) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False))
 
 /-- Decoupled verification interface for `Zlib.Deflate` core helpers and non-`deflate`
@@ -7041,6 +7152,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readField? prog.tags m' strmPtr "z_stream_s" "msg" = some .null ∧
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b => b = sb ∨ b ∈ dw.ownedList) ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           NoHeapLeak m m' (fun _ => False))
   lm_init_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -7063,6 +7175,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
           FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.headBid) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False))
   deflateReset_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -7085,6 +7198,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readField? prog.tags m' strmPtr "z_stream_s" "msg" = some .null ∧
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b => b = sb ∨ b ∈ dw.ownedList) ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           NoHeapLeak m m' (fun _ => False))
   deflateInit2__spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -7109,6 +7223,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           args = [strmPtr, .int .i32 level, .int .i32 method, .int .i32 wb,
             .int .i32 ml, .int .i32 strat, verPtr, .int .i32 streamSz] ∧
           ret = .int .i32 r ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           ((r.toInt = 0 ∧ ∃ sb soff dw,
               strmPtr = .ptr sb soff ∧
               sb ∉ dw.ownedList ∧
@@ -7116,6 +7231,9 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
               DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
               StreamAccumulatorsInit prog.tags m' strmPtr ∧
+              readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null ∧
+              readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "wrap" =
+                some (if wb.toInt < 0 then 0 else if wb.toInt > 15 then 2 else 1) ∧
               (∀ fld, fld ∈ (["next_in", "avail_in", "next_out", "avail_out"] : List String) →
                 readField? prog.tags m' strmPtr "z_stream_s" fld =
                   readField? prog.tags m strmPtr "z_stream_s" fld) ∧
@@ -7148,6 +7266,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         ∃ strmPtr level streamSz verPtr r,
           args = [strmPtr, .int .i32 level, verPtr, .int .i32 streamSz] ∧
           ret = .int .i32 r ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           ((r.toInt = 0 ∧ ∃ sb soff dw,
               strmPtr = .ptr sb soff ∧
               sb ∉ dw.ownedList ∧
@@ -7155,6 +7274,8 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
               DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
               StreamAccumulatorsInit prog.tags m' strmPtr ∧
+              readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null ∧
+              readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "wrap" = some 1 ∧
               (∀ fld, fld ∈ (["next_in", "avail_in", "next_out", "avail_out"] : List String) →
                 readField? prog.tags m' strmPtr "z_stream_s" fld =
                   readField? prog.tags m strmPtr "z_stream_s" fld) ∧
@@ -7184,6 +7305,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readField? prog.tags m' strmPtr "z_stream_s" "state" = some .null ∧
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b => b = sb ∨ b ∈ dw.ownedList) ∧
+          StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
           NoHeapLeak m m' (fun _ => False))
   putShortMSB_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -7210,6 +7332,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
           FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.pbufBid) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False))
   flush_pending_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -7256,6 +7379,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b =>
             b = sb ∨ b = dw.stBid ∨ (len > 0 ∧ PtrBlock nextOut = some b)) ∧
+          StackPostPreserved m m' (fun b => b = sb ∨ (len > 0 ∧ PtrBlock nextOut = some b)) ∧
           NoHeapLeak m m' (fun _ => False))
   read_buf_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -7303,6 +7427,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b =>
             b = sb ∨ (r.toNat > 0 ∧ PtrBlock bufPtr = some b)) ∧
+          StackPostPreserved m m' (fun b => b = sb ∨ (r.toNat > 0 ∧ PtrBlock bufPtr = some b)) ∧
           NoHeapLeak m m' (fun _ => False))
   fill_window_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -7359,6 +7484,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b =>
             b = sb ∨ b = dw.stBid ∨ b = dw.winBid ∨ b = dw.prevBid ∨ b = dw.headBid) ∧
+          StackPostPreserved m m' (fun b => b = sb) ∧
           NoHeapLeak m m' (fun _ => False))
   slide_hash_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -7376,6 +7502,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
           FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.prevBid ∨ b = dw.headBid) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False))
 
 /-- Shared precondition for the 5 block compressors (`deflate_stored`, `deflate_fast`,
@@ -7462,6 +7589,7 @@ def DeflateBlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     PreservesOutsideRange m m' sb soff 112 ∧
     FramePreserved m m' (fun b =>
       b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+    StackPostPreserved m m' (fun b => b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
     NoHeapLeak m m' (fun _ => False)
 
 /-- Decoupled verification interface for `Zlib.Deflate` block-compression subroutines
@@ -7505,6 +7633,7 @@ structure DeflateBlocksSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
           FramePreserved m m' (fun b => b = dw.stBid) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False))
   deflate_stored_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -7618,6 +7747,7 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               PreservesOutsideRange m m' sb soff 112 ∧
               FramePreserved m m' (fun b =>
                 b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+              StackPostPreserved m m' (fun b => b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
               NoHeapLeak m m' (fun b => b ∈ dw.ownedList))))
   deflate_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -7659,6 +7789,10 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               (StreamAccumulatorsInit prog.tags m strmPtr → StreamAccumulatorsInit prog.tags m' strmPtr) ∧
               readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "wrap" = some wrap0 ∧
               readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzhead" = some hd0 ∧
+              readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "gzhead" = some hd0 ∧
+              (wrap0 ≠ 0 → ∃ wrap',
+                readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "wrap" = some wrap' ∧
+                wrap' ≠ 0) ∧
               readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
               readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
               readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
@@ -7698,6 +7832,7 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               PreservesOutsideRange m m' sb soff 112 ∧
               FramePreserved m m' (fun b =>
                 b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+              StackPostPreserved m m' (fun b => b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
               NoHeapLeak m m' (fun b => b ∈ dw.ownedList))))
 
 /-- Precondition for `gz_error(state, err, msg)` requiring only `gz_state` + `path` + `msg?`. -/
@@ -7731,6 +7866,7 @@ def GzErrorPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   ret = .void ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
   os'.errnoBlk = os.errnoBlk ∧ os'.strerrorBlk = os.strerrorBlk ∧
+  StackPostPreserved m m' (fun _ => False) ∧ os'.readBudget = os.readBudget ∧
   ∃ (statePtr : Val) (errVal : BitVec 32) (msgArg : Val) (gzBid pathBid : BlockId)
     (msgBid? msgBid'? : Option BlockId),
     args = [statePtr, .int .i32 errVal, msgArg] ∧
@@ -7832,6 +7968,7 @@ def GzResetPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   ret = .void ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
   os'.errnoBlk = os.errnoBlk ∧ os'.strerrorBlk = os.strerrorBlk ∧
+  StackPostPreserved m m' (fun _ => False) ∧ os'.readBudget = os.readBudget ∧
   ∃ (statePtr : Val) (gw : GzWitness),
     args = [statePtr] ∧ statePtr = .ptr gw.gzBid 0 ∧
     let gw' := { gw with msg? := none }
@@ -7898,6 +8035,7 @@ structure GzlibSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (fun m os _ ret m' os' =>
         LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         os'.errnoBlk = os.errnoBlk ∧ os'.strerrorBlk = os.strerrorBlk ∧
+        StackPostPreserved m m' (fun _ => False) ∧ os'.readBudget = os.readBudget ∧
         ((ret = .null ∧ FramePreserved m m' (fun b => b = os.errnoBlk) ∧ NoHeapLeak m m' (fun _ => False)) ∨
          (∃ gw : GzWitness, ret = .ptr gw.gzBid 0 ∧
             gw.in? = none ∧ gw.out? = none ∧ gw.msg? = none ∧ gw.stream? = none ∧
@@ -7946,6 +8084,7 @@ def GzReadStepPostCore (checkReadX : Bool) (prog : Prog) (gEnv : Env) (m0 : Mem)
   FramePreserved m m' (fun b =>
     b ∈ gw.ownedList ∨ b ∈ gw'.ownedList ∨ extraMod b ∨
     b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+  StackPostPreserved m m' extraMod ∧
   NoHeapLeak m m' (fun b => b ∈ gw'.ownedList)
 
 /-- Standard `GZ_READ` step postcondition (`checkReadX = true`). -/
@@ -7994,9 +8133,11 @@ structure GzreadSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
           FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ Zlib.Gzread.gzclose_r_contract.modSet prog.tags owned v m [file] b ∨
-            userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+            b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           NoHeapLeak m m' owned' ∧
-          (v'.isEmpty → ∀ b, ¬ owned' b))
+          (v'.isEmpty → ∀ b, ¬ owned' b) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
+          os'.readBudget = os.readBudget)
   gz_load_spec :
     CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Gzread.gzreadTU_fn_gz_load
@@ -8178,7 +8319,7 @@ with exact heap/frame accounting. -/
 def GzWriteStepPostCore (checkWriteIn : Bool) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (gw : GzWitness) (m' : Mem) (os' : OSState) (gw' : GzWitness) : Prop :=
   LibGlobalsOk prog gEnv m0 os0 m' os' ∧
-  os'.errnoBlk = os.errnoBlk ∧
+  os'.errnoBlk = os.errnoBlk ∧ os'.readBudget = os.readBudget ∧
   gw'.gzBid = gw.gzBid ∧ gw'.pathBid = gw.pathBid ∧
   GzStateInvCore true checkWriteIn prog.tags gEnv m' gw' ∧
   readIntField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" "mode" = some 31153 ∧
@@ -8187,6 +8328,7 @@ def GzWriteStepPostCore (checkWriteIn : Bool) (prog : Prog) (gEnv : Env) (m0 : M
   FramePreserved m m' (fun b =>
     b ∈ gw.ownedList ∨ b ∈ gw'.ownedList ∨
     b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+  StackPostPreserved m m' (fun _ => False) ∧
   NoHeapLeak m m' (fun b => b ∈ gw'.ownedList)
 
 /-- Standard `GZ_WRITE` step postcondition (`checkWriteIn = true`). -/
@@ -8234,9 +8376,11 @@ structure GzwriteSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
           FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ Zlib.Gzwrite.gzclose_w_contract.modSet prog.tags owned v m [file] b ∨
-            userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+            b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           NoHeapLeak m m' owned' ∧
-          (v'.isEmpty → ∀ b, ¬ owned' b))
+          (v'.isEmpty → ∀ b, ¬ owned' b) ∧
+          StackPostPreserved m m' (fun _ => False) ∧
+          os'.readBudget = os.readBudget)
   gz_init_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Gzwrite.gzwriteTU_fn_gz_init
@@ -8339,6 +8483,8 @@ structure GzwriteSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (fun m os args ret m' os' =>
         ∃ file fmtPtr r, args = [file, fmtPtr, .vaList true] ∧
           ret = .int .i32 r ∧
+          StackPostPreserved m m' (fun _ => False) ∧
+          os'.readBudget = os.readBudget ∧
           ((file = .null ∧ r.toInt = -2 ∧ MemBlocksUnchanged m m' ∧ os' = os) ∨
            (∃ gw gw' : GzWitness, file = .ptr gw.gzBid 0 ∧
               LibGlobalsOk prog gEnv m0 os0 m' os' ∧
