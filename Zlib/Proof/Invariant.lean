@@ -3346,7 +3346,8 @@ def ZlibInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (v.streams.map Prod.fst).Nodup ∧
     (allOwnedList streamWits gzWits).Nodup ∧
     (∀ b, owned b ↔ b ∈ allOwnedList streamWits gzWits) ∧
-    (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1) ∧
+    (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1 ∧
+      (∀ ibw, p.2 = .inflateBack ibw → ¬ owned ibw.winBid)) ∧
     (∀ gw ∈ gzWits, GzStateInv prog.tags gEnv m gw) ∧
     (∀ b, os.strerrorBlk = some b →
       ¬ owned b ∧ (m0.blocks b).isNone = true ∧ b ≠ os.errnoBlk ∧
@@ -3501,8 +3502,8 @@ theorem ZlibInv.clientFrame {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   refine ⟨BaseInv.clientFrame hbase hcf, hall, hnon, hze0, streamWits, gzWits,
     hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_⟩
   · intro p hp
-    rcases hst p hp with ⟨hss, hnotown⟩
-    refine ⟨?_, hnotown⟩
+    rcases hst p hp with ⟨hss, hnotown, hnotwin⟩
+    refine ⟨?_, hnotown, hnotwin⟩
     have hvmem : (p.1, p.2.kind) ∈ v.streams := by
       rw [← hms]
       exact List.mem_map.mpr ⟨p, hp, rfl⟩
@@ -3558,8 +3559,8 @@ theorem ZlibInv.roExt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨BaseInv.roExt hbase hro, hall, hnon, hze0, streamWits, gzWits,
     hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_⟩
   · intro p hp
-    rcases hst p hp with ⟨hss, hnotown⟩
-    refine ⟨?_, hnotown⟩
+    rcases hst p hp with ⟨hss, hnotown, hnotwin⟩
+    refine ⟨?_, hnotown, hnotwin⟩
     have hst_mem : p.2.stBid ∈ p.2.ownedList := p.2.stBid_mem_ownedList
     have hown_st : owned p.2.stBid := (hown _).mpr (mem_allOwnedList_of_stream hp hst_mem)
     have hne : p.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
@@ -6837,24 +6838,26 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           sb ∉ iw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 iw.ownedList)
       (fun m os args ret m' os' =>
         ret = .int .i32 0 ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
-        ∃ strmPtr sb soff iw, args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
+        ∃ strmPtr sb soff iw iw', args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
           InflateStateInv prog.tags gEnv m strmPtr iw ∧
-          InflateStateInv prog.tags gEnv m' strmPtr iw ∧
-          (∀ wrap, readIntField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "wrap" = some wrap →
+          iw'.stBid = iw.stBid ∧
+          (iw'.win? = iw.win? ∨ (iw'.win? = none ∧ ∀ w, iw.win? = some w → m'.blocks w = none)) ∧
+          InflateStateInv prog.tags gEnv m' strmPtr iw' ∧
+          (∀ wrap, readIntField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wrap" = some wrap →
             InflateAccumulatorsInit prog.tags m' strmPtr wrap) ∧
           (∀ fld, fld ∈ (["next_in", "avail_in", "next_out", "avail_out"] : List String) →
             readField? prog.tags m' strmPtr "z_stream_s" fld =
               readField? prog.tags m strmPtr "z_stream_s" fld) ∧
-          readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "mode" = some 16180 ∧
-          readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "wsize" = some 0 ∧
-          readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "whave" = some 0 ∧
-          readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "wnext" = some 0 ∧
-          readField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "head" = some .null ∧
+          readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "mode" = some 16180 ∧
+          readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wsize" = some 0 ∧
+          readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "whave" = some 0 ∧
+          readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wnext" = some 0 ∧
+          readField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "head" = some .null ∧
           readField? prog.tags m' strmPtr "z_stream_s" "msg" = some .null ∧
           PreservesOutsideRange m m' sb soff 112 ∧
-          FramePreserved m m' (fun b => b = sb ∨ b = iw.stBid) ∧
+          FramePreserved m m' (fun b => b = sb ∨ b ∈ iw.ownedList) ∧
           StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
-          NoHeapLeak m m' (fun _ => False))
+          NoHeapLeak m m' (fun b => b ∈ iw'.ownedList))
   inflateReset2_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Inflate.inflateTU_fn_inflateReset2

@@ -271,7 +271,8 @@ private theorem owned_heap_of_witnesses {tags : TypeEnv} {gEnv : Env} {m' : Mem}
     {owned' : BlockSet}
     {streamWits' : List (BlockId × StreamWit)} {gzWits' : List GzWitness}
     (hown_iff : ∀ b, owned' b ↔ b ∈ allOwnedList streamWits' gzWits')
-    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1)
+    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+      (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
     (hgz_inv : ∀ gw ∈ gzWits', GzStateInv tags gEnv m' gw)
     {b : BlockId} (hb : owned' b) :
     ∃ blk, m'.blocks b = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw := by
@@ -314,7 +315,8 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hnd_v : (v'.streams.map Prod.fst).Nodup)
     (hnd_all : (allOwnedList streamWits' gzWits').Nodup)
     (hown_iff : ∀ b, owned' b ↔ b ∈ allOwnedList streamWits' gzWits')
-    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1)
+    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+      (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
     (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw) :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   have hstr_err : os.strerrorBlk = some os.errnoBlk → os'.strerrorBlk = os.strerrorBlk := by
@@ -397,7 +399,8 @@ theorem LocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (hnd_v : (v'.streams.map Prod.fst).Nodup)
     (hnd_all : (allOwnedList streamWits' gzWits').Nodup)
     (hown_iff : ∀ b, owned' b ↔ b ∈ allOwnedList streamWits' gzWits')
-    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1)
+    (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+      (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
     (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw) :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   refine OSLocalEffect_to_ZlibInv hinv (LocalEffect.to_osLocalEffect heff) ?_ streamWits' gzWits'
@@ -535,17 +538,20 @@ theorem LocalEffect_to_ZlibInv_untouched_others {tags : TypeEnv} {gEnv : Env}
       (∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
         (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk)) ∧
       (∀ ibw, p.2 = .inflateBack ibw →
-        ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk)) ∧
+        ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk) ∧
+        ¬ owned' ibw.winBid) ∧
       ¬ owned' p.1)
     (hgz_unt : ∀ gw ∈ gzWits, P_gz gw →
       ∀ b ∈ gw.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
         (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk)) :
-    (∀ p ∈ streamWits, P_sw p → StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1) ∧
+    (∀ p ∈ streamWits, P_sw p → StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+      (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid)) ∧
     (∀ gw ∈ gzWits, P_gz gw → GzStateInv tags gEnv m' gw) := by
   refine ⟨fun p hp hps => ?_, fun gw hg hpg => ?_⟩
   · obtain ⟨hsb, hown, hwin, hnot⟩ := hsw_unt p hp hps
     exact ⟨LocalEffect_to_ZlibInv_untouched_stream heff (hsw_old p hp).1 (hsw_old p hp).2
-      hsb hown hroG hwin, hnot⟩
+      hsb hown hroG (fun ibw heq => ⟨(hwin ibw heq).1, (hwin ibw heq).2.1⟩),
+      hnot, fun ibw heq => (hwin ibw heq).2.2⟩
   · exact LocalEffect_to_ZlibInv_untouched_gz heff (hgz_old gw hg) (hgz_unt gw hg hpg) hroG
 
 /-! ## 3. Local-Effect `ContractSafe` Bridges -/

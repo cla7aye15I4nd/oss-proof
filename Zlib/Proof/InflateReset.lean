@@ -2,22 +2,11 @@ import Zlib.Inflate
 import Zlib.Proof.SymHeapBridge
 
 /-!
-# Method 2 Benchmark Slice 3 — `inflateStateCheck`, `inflateResetKeep`, `inflateReset`
-(`Zlib.Proof.BenchMethod2.InflateReset`)
-
-Proves `inflateStateCheck`, `inflateResetKeep`, and `inflateReset` (`Zlib/Inflate.lean:16-74`)
-end-to-end from scratch using Method 2 (`SymHeap2`, `vc_zlib_env`, `vcStmtListGen_if_join`,
-`symheap_read`, `symheap_write`, `zcfreeCallSpec`, `FrozenCallSpec.of_vcFn_ro_lib`,
-`FrozenCallSpec.of_vcFn_localEffect`, `ZlibInvSafe.update_inflate_stream`, and
-`FrozenCallSpec.to_contractSafe_inv`), culminating in:
-- `inflateStateCheckSpec : FrozenCallSpec ... inflateTU_fn_inflateStateCheck (InflateStateCheckPre ...) (InflateStateCheckPost ...)`
-- `inflateResetKeepSpec  : FrozenCallSpec ... inflateTU_fn_inflateResetKeep (InflateResetKeepPre ...) (FrozenInflateResetKeepPost ...)`
-- `inflateResetSpec      : FrozenCallSpec ... inflateTU_fn_inflateReset (InflateResetGenPre ...) (FrozenInflateResetGenPost ...)`
-- `inflateReset_safe     : Zlib.Spec.ContractSafe ... (ZlibInvSafe prog gEnv m0 os0) userWrite Zlib.Inflate.inflateReset_contract`
-- `inflateReset_safe_zlibInv_of_disjoint_ibw` (`ZlibInv` corollary under explicit `ibw.winBid` disjointness).
+# Safety & Bounded-Termination Proofs for `inflateStateCheck`, `inflateResetKeep`, `inflateReset`
+(`Zlib.Proof.InflateReset`)
 -/
 
-namespace Zlib.Proof.BenchMethod2
+namespace Zlib.Proof.InflateReset
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
 
@@ -1781,30 +1770,30 @@ noncomputable def inflateResetSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (inflateReset_vcFn h userExt)
 
 /-- End-to-end public API safety (`ContractSafe`) for `Zlib.Inflate.inflateReset_contract`
-against the reachable-state invariant `ZlibInvSafe`! -/
+directly against the unified whole-library invariant `ZlibInv`! -/
 theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
-      (ZlibInvSafe prog gEnv m0 os0) userWrite Zlib.Inflate.inflateReset_contract := by
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Inflate.inflateReset_contract := by
   refine (inflateResetSpec h userExt).to_contractSafe_inv
     rfl ⟨rfl, rfl⟩ h.prog_fnProtos_inflateReset rfl
     (fun p hp => by simp [inflateTU_fn_inflateReset] at hp; subst hp; simp [IsSimpleParamTy, CTy.unqual])
-    (fun _ _ _ _ hInvS hv => hInvS.1.empty_owned hv)
-    (fun v owned m os args hInvS hcp hawt => by
+    (fun _ _ _ _ hInv hv => hInv.empty_owned hv)
+    (fun v owned m os args hInv hcp hawt => by
       obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt
-      refine ⟨hInvS.1.toLibGlobalsOk, strm, rfl, ?_⟩
+      refine ⟨hInv.toLibGlobalsOk, strm, rfl, ?_⟩
       rcases hcp with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, hdisj⟩
       · exact Or.inl rfl
       · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
         obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hkind, hsw_inv, hnot_sb, hsw_own, hfresh⟩ :=
-          hInvS.1.lookup_stream hhas
+          hInv.lookup_stream hhas
         cases sw with
         | deflate _ | inflateBack _ => cases hkind
         | inflate iw =>
           exact Or.inr ⟨sb, 0, iw, rfl, htc, hsw_inv,
             fun hm => hnot_sb (hsw_own sb hm), hfresh⟩)
-    (fun v owned m os args ret m' os' hInvS hcp hawt hpo => ?_)
+    (fun v owned m os args ret m' os' hInv hcp hawt hpo => ?_)
   obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt
   rcases hpo with ⟨hos_eq, _, strm1, hargs1, hpost_or⟩
   subst os'
@@ -1825,15 +1814,15 @@ theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun _ hf => False.elim hf),
       (fun _ ho => Or.inl ho),
       by simp only [Zlib.Inflate.inflateReset_contract, r_err]; exact ⟨trivial, Or.inl (by decide)⟩,
-      hInvS.roExt (MemUnchanged.roExt hmu)⟩
-  · -- Live `STREAM_INFLATE` stream reset -> returns `0`, `StreamResetPost` + `ZlibInvSafe`!
+      hInv.roExt (MemUnchanged.roExt hmu)⟩
+  · -- Live `STREAM_INFLATE` stream reset -> returns `0`, `StreamResetPost` + `ZlibInv`!
     rcases hcp with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, htc0, hdisj0⟩
     · cases hbad
     injection hzp with h1 h2; subst h1 h2
     simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
     have hsb_not_own : ¬ owned sb := hdisj0 sb rfl
     obtain ⟨_, _, sw0, _, _, _, _, _, _, _, _, hk0, hsw0_inv, _, hsw0_own, _⟩ :=
-      hInvS.1.lookup_stream hhas
+      hInv.lookup_stream hhas
     have hiw_own : ∀ b ∈ iw.ownedList, owned b := by
       cases sw0 with
       | deflate _ | inflateBack _ => cases hk0
@@ -1845,8 +1834,8 @@ theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         exact hsw0_own
     have heff0 : LocalEffect m m' os os [(sb, 0, 112)] (fun b => b = iw.stBid) (fun _ => False) freed := by
       simpa using heff
-    obtain ⟨owned', _, hownf, hInvS'⟩ :=
-      ZlibInvSafe.update_inflate_stream hInvS hhas htc0 hsb_not_own
+    obtain ⟨owned', _, hownf, hInv'⟩ :=
+      ZlibInv.update_inflate_stream hInv hhas htc0 hsb_not_own
         hiw.2.2.1 hiw hiw' hsteq hsub hfr heff0
     have hne_sb_st : sb ≠ iw'.stBid :=
       fun heq => hsb_not_own (hiw_own sb (heq ▸ hsteq.symm ▸ by simp [InflateWitness.ownedList]))
@@ -1867,34 +1856,6 @@ theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun _ hf => False.elim hf),
       hownf,
       by simp [Zlib.Inflate.inflateReset_contract]; exact Or.inr hsrp,
-      hInvS'⟩
+      hInv'⟩
 
-/-- Direct corollary against raw `ZlibInv` whenever no concurrent `inflateBack` stream aliases a
-library-owned heap block as its caller-owned window (`∀ sb ibw, ... → ¬ owned ibw.winBid`, e.g.,
-whenever no `inflateBack` stream is active: `∀ sb, (sb, .inflateBack) ∉ v.streams`). -/
-theorem inflateReset_safe_zlibInv_of_no_inflateBack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
-      (fun v owned m os =>
-        ZlibInv prog gEnv m0 os0 v owned m os ∧ ∀ sb, (sb, .inflateBack) ∉ v.streams)
-      userWrite Zlib.Inflate.inflateReset_contract := by
-  intro v owned m os args s0 ⟨hInv, hno_ib⟩ hcp hawt hd hm hcs
-  have hInvS : ZlibInvSafe prog gEnv m0 os0 v owned m os :=
-    ⟨hInv, fun sb _ hmem _ => False.elim (hno_ib sb hmem)⟩
-  obtain ⟨hsafe, hterm, hpost⟩ := inflateReset_safe h v owned m os args s0 hInvS hcp hawt hd hm hcs
-  have hawt' : Zlib.Spec.ArgsWellTyped prog Zlib.Inflate.inflateReset_contract.paramTys false args := hawt
-  obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt'
-  refine ⟨hsafe, hterm, fun ret m' os' hstar => ?_⟩
-  obtain ⟨owned', v', hcp', hInvS', rest⟩ := hpost ret m' os' hstar
-  have hv_eq : v' = v := by
-    simp only [Zlib.Inflate.inflateReset_contract] at hcp'
-    cases ret with
-    | «int» k _ =>
-      cases k <;> dsimp only at hcp'
-      case i32 => exact hcp'.1
-      all_goals cases hcp'
-    | undef | «void» | ptr _ _ | null | fnPtr _ | vaList _ => cases hcp'
-  exact ⟨owned', v', hcp', ⟨hInvS'.1, hv_eq ▸ hno_ib⟩, rest⟩
-
-end Zlib.Proof.BenchMethod2
+end Zlib.Proof.InflateReset

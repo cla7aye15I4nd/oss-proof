@@ -2649,8 +2649,8 @@ theorem zlibInv_of_regSlotExt
   refine ⟨hbase', hall, hnon, hze0, streamWits, gzWits,
     hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_⟩
   · intro p hp
-    rcases hst p hp with ⟨hss, hnotown⟩
-    refine ⟨?_, hnotown⟩
+    rcases hst p hp with ⟨hss, hnotown, hnotwin⟩
+    refine ⟨?_, hnotown, hnotwin⟩
     have hst_mem : p.2.stBid ∈ p.2.ownedList := p.2.stBid_mem_ownedList
     have hown_st : owned p.2.stBid := (hown _).mpr (mem_allOwnedList_of_stream hp hst_mem)
     have hne : p.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
@@ -2752,8 +2752,8 @@ theorem zlibInv_dropBlks
   refine ⟨hbase', hall, hnon, hze0, streamWits, gzWits,
     hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_⟩
   · intro p hp
-    rcases hst p hp with ⟨hss, hnotown⟩
-    refine ⟨?_, hnotown⟩
+    rcases hst p hp with ⟨hss, hnotown, hnotwin⟩
+    refine ⟨?_, hnotown, hnotwin⟩
     have hvmem : (p.1, p.2.kind) ∈ v'.streams := by
       rw [← hms]; exact List.mem_map.mpr ⟨p, hp, rfl⟩
     have hsnb : p.1 ∉ bs := hstream_nmem p.1 p.2.kind hvmem
@@ -2829,7 +2829,7 @@ theorem zlibInv_dropBlks_of_subStreams
   have hmap : (b, k) ∈ streamWits_c.map (fun p => (p.1, p.2.kind)) := by rw [hms_c]; exact hv_mem
   rcases List.mem_map.mp hmap with ⟨p, hp, hpeq⟩
   simp only [Prod.mk.injEq] at hpeq
-  rcases hst_c p hp with ⟨hss_c, hnotown_c⟩
+  rcases hst_c p hp with ⟨hss_c, hnotown_c, _⟩
   have hown_st : owned p.2.stBid := (hown_c _).mpr (mem_allOwnedList_of_stream hp p.2.stBid_mem_ownedList)
   have hne : p.1 ≠ p.2.stBid := fun heq => hnotown_c (heq ▸ hown_st)
   obtain ⟨sblk, hsblk⟩ := readField?_ptr_ne_some_blk hne hss_c.state_eq

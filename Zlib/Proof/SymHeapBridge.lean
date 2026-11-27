@@ -1021,102 +1021,6 @@ theorem vcExprR_arrow_readField?_schema
   | array _ _ => exfalso; simp [isNonAggRvalTy, htu] at hnonAgg
   | _ => exact hbody
 
-/-- Reachable-state strengthening of `ZlibInv` recording that every live `inflateBack` stream's
-caller-supplied window block `ibw.winBid` is disjoint from library-owned heap blocks (`¬ owned ibw.winBid`).
-This invariant is established at `inflateBackInit_` (`disjoint_owned(window)` in `Zlib/Infback.lean`),
-preserved across `ClientFrame` and all library calls, and required for inductiveness across heap-freeing
-operations (`ZFREE(strm, state->window)` in `inflateReset` / `inflateReset2` / `inflateEnd`). -/
-def ZlibInvSafe (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (v : ClientView) (owned : BlockSet) (m : Mem) (os : OSState) : Prop :=
-  ZlibInv prog gEnv m0 os0 v owned m os ∧
-  ∀ sb (ibw : InflateBackWitness),
-    (sb, .inflateBack) ∈ v.streams →
-    InflateBackInv prog.tags m (.ptr sb 0) ibw →
-    ¬ owned ibw.winBid
-
-theorem ZlibInvSafe.init {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
-    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (hinit : initLibz globBase staticBase strBase errnoBase = some (prog, gEnv, m0, os0)) :
-    ZlibInvSafe prog gEnv m0 os0 ClientView.empty (fun _ => False) m0 os0 :=
-  ⟨ZlibInv.init hinit, fun _ _ _ _ hf => hf⟩
-
-theorem ZlibInvSafe.roExt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os : OSState}
-    (hinv : ZlibInvSafe prog gEnv m0 os0 v owned m os)
-    (hro : ROExt m m') :
-    ZlibInvSafe prog gEnv m0 os0 v owned m' os := by
-  refine ⟨hinv.1.roExt hro, fun sb ibw' hmem hibw' => ?_⟩
-  obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hkind, hsw_inv, hnot_sb, hsw_own, _⟩ :=
-    hinv.1.lookup_stream hmem
-  cases sw with
-  | deflate _ | inflate _ => cases hkind
-  | inflateBack ibw =>
-    dsimp only [StreamStateInv] at hsw_inv
-    have hown_st : owned ibw.stBid :=
-      hsw_own ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList])
-    have hne_sb_st : sb ≠ ibw.stBid := fun heq => hnot_sb (heq ▸ hown_st)
-    have hst_m : readField? prog.tags m (.ptr sb 0) "z_stream_s" "state" = some (.ptr ibw.stBid 0) :=
-      hsw_inv.2.2.2.2.2.2.1
-    have hsb_some : ∃ blk, m.blocks sb = some blk := by
-      cases hb : m.blocks sb with
-      | some blk => exact ⟨blk, rfl⟩
-      | none =>
-        exfalso
-        unfold readField? Sem.readVal Mem.readBytes at hst_m
-        cases hfl : fieldLayout? prog.tags (.structTy "z_stream_s") "state" with
-        | none => simp [hfl] at hst_m
-        | some p =>
-          simp only [hfl, bind, Option.bind] at hst_m
-          cases hu : p.2.unqual <;> simp [hu, hb, CTy.intKind?, CTy.unqual] at hst_m
-          exact hne_sb_st hst_m.1
-    obtain ⟨sblk, hsblk⟩ := hsb_some
-    have hsb_eq : m'.blocks sb = m.blocks sb := hro.2.1 sb (lt_nextBlock_of_some hsblk)
-    rcases hsw_inv.1 with ⟨stblk, hstblk, _⟩
-    have hst_eq : m'.blocks ibw.stBid = m.blocks ibw.stBid := hro.2.1 ibw.stBid (lt_nextBlock_of_some hstblk)
-    have hst_m' : readField? prog.tags m' (.ptr sb 0) "z_stream_s" "state" = some (.ptr ibw'.stBid 0) :=
-      hibw'.2.2.2.2.2.2.1
-    rw [readField?_congr_block prog.tags hsb_eq, hst_m] at hst_m'
-    injection hst_m' with hp; injection hp with hst_id _
-    have hwin_m : readField? prog.tags m (.ptr ibw.stBid 0) "inflate_state" "window" =
-        some (.ptr ibw.winBid ibw.winOff) := hsw_inv.2.2.2.2.2.2.2.2.2.2.1
-    have hwin_m' : readField? prog.tags m' (.ptr ibw'.stBid 0) "inflate_state" "window" =
-        some (.ptr ibw'.winBid ibw'.winOff) := hibw'.2.2.2.2.2.2.2.2.2.2.1
-    rw [← hst_id, readField?_congr_block prog.tags hst_eq, hwin_m] at hwin_m'
-    injection hwin_m' with hwp; injection hwp with hwin_id _
-    rw [← hwin_id]
-    exact hinv.2 sb ibw hmem hsw_inv
-
-theorem ZlibInvSafe.clientFrame {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os os' : OSState}
-    (hinv : ZlibInvSafe prog gEnv m0 os0 v owned m os)
-    (hcf : ClientFrame prog.tags m0 v owned m m' os os') :
-    ZlibInvSafe prog gEnv m0 os0 v owned m' os' := by
-  refine ⟨hinv.1.clientFrame hcf, fun sb ibw' hmem hibw' => ?_⟩
-  obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hkind, hsw_inv, _, hsw_own, _⟩ :=
-    hinv.1.lookup_stream hmem
-  cases sw with
-  | deflate _ | inflate _ => cases hkind
-  | inflateBack ibw =>
-    dsimp only [StreamStateInv] at hsw_inv
-    have hcf_s := (hcf.2.2.2 sb .inflateBack hmem).1 "state" (by simp)
-    have hst_m : readField? prog.tags m (.ptr sb 0) "z_stream_s" "state" = some (.ptr ibw.stBid 0) :=
-      hsw_inv.2.2.2.2.2.2.1
-    have hst_m' : readField? prog.tags m' (.ptr sb 0) "z_stream_s" "state" = some (.ptr ibw'.stBid 0) :=
-      hibw'.2.2.2.2.2.2.1
-    rw [hcf_s, hst_m] at hst_m'
-    injection hst_m' with hp; injection hp with hst_id _
-    have hown_st : owned ibw.stBid :=
-      hsw_own ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList])
-    have hst_eq : m'.blocks ibw.stBid = m.blocks ibw.stBid := hcf.2.2.1 ibw.stBid (Or.inl hown_st)
-    have hwin_m : readField? prog.tags m (.ptr ibw.stBid 0) "inflate_state" "window" =
-        some (.ptr ibw.winBid ibw.winOff) := hsw_inv.2.2.2.2.2.2.2.2.2.2.1
-    have hwin_m' : readField? prog.tags m' (.ptr ibw'.stBid 0) "inflate_state" "window" =
-        some (.ptr ibw'.winBid ibw'.winOff) := hibw'.2.2.2.2.2.2.2.2.2.2.1
-    rw [← hst_id, readField?_congr_block prog.tags hst_eq, hwin_m] at hwin_m'
-    injection hwin_m' with hwp; injection hwp with hwin_id _
-    rw [← hwin_id]
-    exact hinv.2 sb ibw hmem hsw_inv
-
 private theorem nodup_append_disj_bridge {α : Type _} {l₁ l₂ : List α}
     (h : (l₁ ++ l₂).Nodup) : l₁.Nodup ∧ l₂.Nodup ∧ ∀ x, x ∈ l₁ → x ∉ l₂ := by
   induction l₁ with
@@ -1171,13 +1075,13 @@ private theorem eq_of_nodup_map_fst {α β : Type _} {l : List (α × β)}
     · exact False.elim (hnd.1 ⟨p1, h1t, heq⟩)
     · exact ih hnd.2 h1t h2t
 
-/-- One-shot `ZlibInvSafe` & `OwnedFresh` update for any `inflate` stream mutation/window-free
+/-- One-shot `ZlibInv` & `OwnedFresh` update for any `inflate` stream mutation/window-free
 (`iw'.stBid = iw.stBid`, `iw'.ownedList ⊆ iw.ownedList`, `freed ⊆ iw.ownedList`). -/
-theorem ZlibInvSafe.update_inflate_stream
+theorem ZlibInv.update_inflate_stream
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m m' : Mem} {os : OSState}
     {sb : BlockId} {iw iw' : InflateWitness} {freed : BlockId → Prop}
-    (hInvS : ZlibInvSafe prog gEnv m0 os0 v owned m os)
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
     (hhas : (sb, .inflate) ∈ v.streams)
     (hsb_tc : TypedCell prog.tags m (.ptr sb 0) (.structTy "z_stream_s"))
     (hsb_not_own : ¬ owned sb)
@@ -1191,8 +1095,7 @@ theorem ZlibInvSafe.update_inflate_stream
     ∃ owned',
       (∀ b, owned' b → owned b) ∧
       OwnedFresh m owned owned' ∧
-      ZlibInvSafe prog gEnv m0 os0 v owned' m' os := by
-  have hInv := hInvS.1
+      ZlibInv prog gEnv m0 os0 v owned' m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
     hsw0_mem, hsw0_kind, hsw0_inv, _, hsw0_own, hsw0_fresh⟩ := hInv.lookup_stream hhas
   have hnd_sw_fst : (streamWits.map Prod.fst).Nodup := by
@@ -1338,7 +1241,7 @@ theorem ZlibInvSafe.update_inflate_stream
       (∀ y ∈ p.2.ownedList, m'.blocks y = m.blocks y) ∧
       StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 := by
     intro p hp hne_psb
-    obtain ⟨hp_inv, hp_not_own⟩ := hst p hp
+    obtain ⟨hp_inv, hp_not_own, hp_not_win⟩ := hst p hp
     have hp_st_own : owned p.2.stBid :=
       (hown p.2.stBid).mpr (mem_allOwnedList_of_stream hp p.2.stBid_mem_ownedList)
     have hp_ne_st : p.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ hp_st_own)
@@ -1392,9 +1295,7 @@ theorem ZlibInvSafe.update_inflate_stream
       exact InflateStateInv.congr_blocks rfl hp_own_eq hsa hroG hp_inv
     | inflateBack ibw =>
       dsimp only [StreamStateInv, StreamWit.kind] at hp_inv ⊢
-      have hv_ib : (psb, .inflateBack) ∈ v.streams := by
-        rw [← hms]; exact List.mem_map.mpr ⟨(psb, .inflateBack ibw), hp, rfl⟩
-      have hnot_own_win : ¬ owned ibw.winBid := hInvS.2 psb ibw hv_ib hp_inv
+      have hnot_own_win : ¬ owned ibw.winBid := hp_not_win ibw rfl
       have hnf_win : ¬ freed ibw.winBid := fun hf => hnot_own_win (hsw0_own _ (hfr_own _ hf))
       have hwin_m : Writable m (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits) := hp_inv.2.2.2.2.2.1
       have hwin_m' : Writable m' (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits) := by
@@ -1411,14 +1312,16 @@ theorem ZlibInvSafe.update_inflate_stream
         (hp_own_eq ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList]))
         hwin_m' hsa hp_inv
   have hsw_inv' : ∀ p' ∈ streamWits',
-      StreamStateInv prog.tags gEnv m' p'.1 p'.2.kind p'.2 ∧ ¬ owned' p'.1 := by
+      StreamStateInv prog.tags gEnv m' p'.1 p'.2.kind p'.2 ∧ ¬ owned' p'.1 ∧
+      (∀ ibw, p'.2 = .inflateBack ibw → ¬ owned' ibw.winBid) := by
     intro p' hp'
     rcases List.mem_map.mp hp' with ⟨p, hp, rfl⟩
     by_cases hpsb : p.1 = sb
     · simp only [upd, hpsb, ↓reduceIte, StreamStateInv, StreamWit.kind]
-      exact ⟨hiw'_inv, fun ho' => hsb_not_own (hown'_sub sb ho')⟩
+      exact ⟨hiw'_inv, fun ho' => hsb_not_own (hown'_sub sb ho'), fun _ h => by cases h⟩
     · simp only [upd, hpsb, ↓reduceIte]
-      exact ⟨(hunt_stream p hp hpsb).2.2, fun ho' => (hst p hp).2 (hown'_sub p.1 ho')⟩
+      exact ⟨(hunt_stream p hp hpsb).2.2, fun ho' => (hst p hp).2.1 (hown'_sub p.1 ho'),
+        fun ibw heq ho' => (hst p hp).2.2 ibw heq (hown'_sub ibw.winBid ho')⟩
   have hgz_inv' : ∀ gw ∈ gzWits, GzStateInv prog.tags gEnv m' gw := by
     intro gw hgw
     refine GzStateInv.congr_blocks (fun y hy => ?_) hroG (hgz gw hgw)
@@ -1435,36 +1338,7 @@ theorem ZlibInvSafe.update_inflate_stream
   have hInv' : ZlibInv prog gEnv m0 os0 v owned' m' os :=
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v hnd_all'
       (fun _ => Iff.rfl) hsw_inv' hgz_inv'
-  refine ⟨owned', hown'_sub, fun b hb => Or.inl (hown'_sub b hb), hInv', fun sb2 ibw' hmem2 hibw' => ?_⟩
-  have hne_sb2 : sb2 ≠ sb := by
-    intro heq; subst heq
-    cases eq_of_nodup_map_fst hnd_v hhas hmem2 rfl
-  have hmem_map : (sb2, StreamKind.inflateBack) ∈ streamWits.map (fun p => (p.1, p.2.kind)) :=
-    hms ▸ hmem2
-  rcases List.mem_map.mp hmem_map with ⟨⟨sb2', sw2⟩, hsw2_mem, hpair2⟩
-  injection hpair2 with hsb2_eq hk2; subst hsb2_eq
-  obtain ⟨hsb2_blk_eq, hsw2_own_eq, _⟩ := hunt_stream (sb2', sw2) hsw2_mem hne_sb2
-  have hsw2_inv := (hst (sb2', sw2) hsw2_mem).1
-  cases sw2 with
-  | deflate _ | inflate _ => cases hk2
-  | inflateBack ibw =>
-    dsimp only [StreamStateInv, StreamWit.kind] at hsw2_inv
-    have hst_m : readField? prog.tags m (.ptr sb2' 0) "z_stream_s" "state" = some (.ptr ibw.stBid 0) :=
-      hsw2_inv.2.2.2.2.2.2.1
-    have hst_m' : readField? prog.tags m' (.ptr sb2' 0) "z_stream_s" "state" = some (.ptr ibw'.stBid 0) :=
-      hibw'.2.2.2.2.2.2.1
-    rw [readField?_congr_block prog.tags hsb2_blk_eq, hst_m] at hst_m'
-    injection hst_m' with hp; injection hp with hst_id _
-    have hst_blk_eq : m'.blocks ibw.stBid = m.blocks ibw.stBid :=
-      hsw2_own_eq ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList])
-    have hwin_m : readField? prog.tags m (.ptr ibw.stBid 0) "inflate_state" "window" =
-        some (.ptr ibw.winBid ibw.winOff) := hsw2_inv.2.2.2.2.2.2.2.2.2.2.1
-    have hwin_m' : readField? prog.tags m' (.ptr ibw'.stBid 0) "inflate_state" "window" =
-        some (.ptr ibw'.winBid ibw'.winOff) := hibw'.2.2.2.2.2.2.2.2.2.2.1
-    rw [← hst_id, readField?_congr_block prog.tags hst_blk_eq, hwin_m] at hwin_m'
-    injection hwin_m' with hwp; injection hwp with hwin_id _
-    rw [← hwin_id]
-    exact fun ho' => hInvS.2 sb2' ibw hmem2 hsw2_inv (hown'_sub _ ho')
+  exact ⟨owned', hown'_sub, fun b hb => Or.inl (hown'_sub b hb), hInv'⟩
 
 private theorem args_map_void_rev_bridge (args : List Val) :
     match args.reverse with

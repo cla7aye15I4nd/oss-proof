@@ -550,7 +550,8 @@ theorem ZlibInv.lookup_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (v.streams.map Prod.fst).Nodup ∧
       (allOwnedList streamWits gzWits).Nodup ∧
       (∀ b, owned b ↔ b ∈ allOwnedList streamWits gzWits) ∧
-      (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1) ∧
+      (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1 ∧
+        (∀ ibw, p.2 = .inflateBack ibw → ¬ owned ibw.winBid)) ∧
       (∀ g ∈ gzWits, GzStateInv prog.tags gEnv m g) ∧
       gw ∈ gzWits ∧ gw.gzBid = gb ∧ GzStateInv prog.tags gEnv m gw ∧
       (∀ b ∈ gw.ownedList, owned b) ∧
@@ -581,7 +582,8 @@ theorem ZlibInv.lookup_stream {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       (v.streams.map Prod.fst).Nodup ∧
       (allOwnedList streamWits gzWits).Nodup ∧
       (∀ b, owned b ↔ b ∈ allOwnedList streamWits gzWits) ∧
-      (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1) ∧
+      (∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ owned p.1 ∧
+        (∀ ibw, p.2 = .inflateBack ibw → ¬ owned ibw.winBid)) ∧
       (∀ g ∈ gzWits, GzStateInv prog.tags gEnv m g) ∧
       (sb, sw) ∈ streamWits ∧ sw.kind = k ∧
       StreamStateInv prog.tags gEnv m sb k sw ∧ ¬ owned sb ∧
@@ -604,7 +606,7 @@ theorem ZlibInv.lookup_stream {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     have hnot := hinv_full.owned_heap_not_m0 (hsw_own b hb)
     exact ⟨hnot.2.1, hnot.2.2⟩
   exact ⟨streamWits, gzWits, sw, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
-    hsw_mem, hkind, hsw_inv, hsw_pair.2, hsw_own, hfresh⟩
+    hsw_mem, hkind, hsw_inv, hsw_pair.2.1, hsw_own, hfresh⟩
 
 theorem ZlibInv.m0_blocks_disjoint_of_not_m0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}

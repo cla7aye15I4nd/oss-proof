@@ -1187,7 +1187,8 @@ elab "symheap_assign_place" : tactic => withMainContext do
                    Int.reducePow, Int.reduceMod, Int.reduceLT, Int.reduceSub, Int.reduceNeg,
                    beq_self_eq_true, Bool.false_eq_true, ↓reduceIte]
                  rfl)
-              | (simp [vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast])))
+              | (simp [vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast])
+              | rfl))
           else if tagEndsWithSym tag "ht" then
             closeGoalWithSym g (← `(tactic| (
               simp only [ValScalarTyped, CTy.unqual]
@@ -1289,7 +1290,8 @@ elab "symheap_assign_place" : tactic => withMainContext do
                    Int.reducePow, Int.reduceMod, Int.reduceLT, Int.reduceSub, Int.reduceNeg,
                    beq_self_eq_true, Bool.false_eq_true, ↓reduceIte]
                  rfl)
-              | (simp [vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast])))
+              | (simp [vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast])
+              | rfl))
           else if tagEndsWithSym tag "ht" then
             closeGoalWithSym g (← `(tactic| (
               simp only [ValScalarTyped, CTy.unqual]

@@ -2540,31 +2540,37 @@ def InflateResetPre := InflateResetKeepPre
 def InflateResetPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   ret = .int .i32 0 ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
-  ∃ strmPtr sb soff iw, args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
+  ∃ strmPtr sb soff iw iw', args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
     InflateStateInv prog.tags gEnv m strmPtr iw ∧
-    InflateStateInv prog.tags gEnv m' strmPtr iw ∧
-    (∀ wrap, readIntField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "wrap" = some wrap →
+    iw'.stBid = iw.stBid ∧
+    (iw'.win? = iw.win? ∨ (iw'.win? = none ∧ ∀ w, iw.win? = some w → m'.blocks w = none)) ∧
+    InflateStateInv prog.tags gEnv m' strmPtr iw' ∧
+    (∀ wrap, readIntField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wrap" = some wrap →
       InflateAccumulatorsInit prog.tags m' strmPtr wrap) ∧
     (∀ fld, fld ∈ (["next_in", "avail_in", "next_out", "avail_out"] : List String) →
       readField? prog.tags m' strmPtr "z_stream_s" fld =
         readField? prog.tags m strmPtr "z_stream_s" fld) ∧
-    readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "mode" = some 16180 ∧
-    readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "wsize" = some 0 ∧
-    readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "whave" = some 0 ∧
-    readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "wnext" = some 0 ∧
-    readField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "head" = some .null ∧
+    readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "mode" = some 16180 ∧
+    readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wsize" = some 0 ∧
+    readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "whave" = some 0 ∧
+    readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wnext" = some 0 ∧
+    readField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "head" = some .null ∧
     readField? prog.tags m' strmPtr "z_stream_s" "msg" = some .null ∧
     PreservesOutsideRange m m' sb soff 112 ∧
-    FramePreserved m m' (fun b => b = sb ∨ b = iw.stBid) ∧
+    FramePreserved m m' (fun b => b = sb ∨ b ∈ iw.ownedList) ∧
     StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
-    NoHeapLeak m m' (fun _ => False)
+    NoHeapLeak m m' (fun b => b ∈ iw'.ownedList)
 
 def FrozenInflateResetPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   InflateResetPost prog gEnv m0 os0 m os args ret m' os' ∧
-  ∃ sb soff iw, args = [.ptr sb soff] ∧ InflateStateInv prog.tags gEnv m (.ptr sb soff) iw ∧
+  ∃ (sb : BlockId) (soff : Int64) (iw iw' : InflateWitness) (freed : BlockId → Prop),
+    args = [.ptr sb soff] ∧ InflateStateInv prog.tags gEnv m (.ptr sb soff) iw ∧
+    iw'.stBid = iw.stBid ∧
+    (iw'.win? = iw.win? ∨ (iw'.win? = none ∧ ∀ w, iw.win? = some w → m'.blocks w = none)) ∧
+    (∀ b, freed b → iw.win? = some b ∧ iw'.win? = none) ∧
     LocalEffect m m' os os' [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
-      (fun b => b = iw.stBid) (fun _ => False) (fun _ => False)
+      (fun b => b = iw.stBid) (fun _ => False) freed
 
 def InflateReset2Pre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
