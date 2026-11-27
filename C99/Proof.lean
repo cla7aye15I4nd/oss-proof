@@ -4,6 +4,7 @@ import C99.Proof.VCGen
 import C99.Proof.LocalBuf
 import C99.Proof.StructAt
 import C99.Proof.LocalEffect
+import C99.Proof.SymHeap
 
 /-!
 # Generic `C99` Safety Proof Infrastructure (`C99.Proof`)

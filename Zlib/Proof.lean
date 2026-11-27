@@ -18,6 +18,10 @@ import Zlib.Proof.VCGenBridge
 import Zlib.Proof.ZlibStructs
 import Zlib.Proof.LocalLift
 import Zlib.Proof.FrozenSpecs
+import Zlib.Proof.SymHeapBridge
+import Zlib.Proof.BenchMethod2.Adler32
+import Zlib.Proof.BenchMethod2.Inftrees
+import Zlib.Proof.BenchMethod2.InflateReset
 
 /-!
 # Top-Level Safety Proof Entrypoint for `zlib-lean` (`Zlib.Proof`)
