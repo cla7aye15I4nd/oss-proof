@@ -2017,7 +2017,10 @@ def DeflateSymTreeInv (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
         some (.int .u16 (BitVec.ofNat 16 (symLtreeFreq pblk litBuf (symNext / 3) i)))) ∧
     (∀ i < 30,
       Sem.readVal tags m dw.stBid (Int64.ofNat (2504 + 4 * i)) (.int .u16) =
-        some (.int .u16 (BitVec.ofNat 16 (symDtreeFreq pblk litBuf (symNext / 3) i))))
+        some (.int .u16 (BitVec.ofNat 16 (symDtreeFreq pblk litBuf (symNext / 3) i)))) ∧
+    (∀ i < 19,
+      Sem.readVal tags m dw.stBid (Int64.ofNat (2748 + 4 * i)) (.int .u16) =
+        some (.int .u16 0#16))
 
 theorem DeflateSymTreeInv.congr_blocks {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     (hst : m2.blocks dw.stBid = m1.blocks dw.stBid)
@@ -2025,14 +2028,15 @@ theorem DeflateSymTreeInv.congr_blocks {tags : TypeEnv} {m1 m2 : Mem} {dw : Defl
     (h : DeflateSymTreeInv tags m1 dw) :
     DeflateSymTreeInv tags m2 dw := by
   rcases h with ⟨litBuf, symNext, optLen, staticLen, pblk,
-    h1, h2, h3, h4, hp, ho, hs, hm, hd, hlt, hdt⟩
-  refine ⟨litBuf, symNext, optLen, staticLen, pblk, ?_, ?_, ?_, ?_, hpbf ▸ hp, ho, hs, hm, hd, ?_, ?_⟩
+    h1, h2, h3, h4, hp, ho, hs, hm, hd, hlt, hdt, hblt⟩
+  refine ⟨litBuf, symNext, optLen, staticLen, pblk, ?_, ?_, ?_, ?_, hpbf ▸ hp, ho, hs, hm, hd, ?_, ?_, ?_⟩
   · rw [readNatField?_congr_block tags hst]; exact h1
   · rw [readNatField?_congr_block tags hst]; exact h2
   · rw [readNatField?_congr_block tags hst]; exact h3
   · rw [readNatField?_congr_block tags hst]; exact h4
   · intro i hi; rw [readVal_eq_of_blocks_eq tags hst]; exact hlt i hi
   · intro i hi; rw [readVal_eq_of_blocks_eq tags hst]; exact hdt i hi
+  · intro i hi; rw [readVal_eq_of_blocks_eq tags hst]; exact hblt i hi
 
 /-- Core memory invariant for an initialized `deflate` stream at `strmPtr` without the
 header-phase bit-buffer bound (`status < 113 → biValid < 8`), allowing `_tr_flush_bits`
@@ -2180,7 +2184,6 @@ def DeflateStateInvCore (tags : TypeEnv) (gEnv : Env) (m : Mem)
     readNatField? tags m s "internal_state" "w_size" = some wsize →
     readNatField? tags m s "internal_state" "hash_size" = some hsize →
     readNatField? tags m s "internal_state" "strstart" = some strstart →
-    (level ≠ 0 → matches_ = 0) ∧
     (level = 0 → 0 ≤ blockStart) ∧
     ((level ≠ 0 ∨ matches_ = 0) →
       ValidPrevChain tags m dw.headBid dw.prevBid hsize wsize strstart) ∧
@@ -2547,8 +2550,8 @@ theorem DeflateStateInvCore.congr_blocks {tags : TypeEnv} {gEnv : Env}
     exact ⟨bv, by rw [readVal_eq_of_blocks_eq tags hst]; exact h1⟩
   · intro lvl mt bks ws hs str h1 h2 h3 h4 h5 h6
     simp only [readIntField?_congr_block tags hst, readNatField?_congr_block tags hst] at h1 h2 h3 h4 h5 h6
-    obtain ⟨hc1, hc2, hc3, hc4⟩ := hchain lvl mt bks ws hs str h1 h2 h3 h4 h5 h6
-    refine ⟨hc1, hc2, fun ho => (hc3 ho).congr_blocks hhd hprv, fun ha => ?_⟩
+    obtain ⟨hc2, hc3, hc4⟩ := hchain lvl mt bks ws hs str h1 h2 h3 h4 h5 h6
+    refine ⟨hc2, fun ho => (hc3 ho).congr_blocks hhd hprv, fun ha => ?_⟩
     obtain ⟨hbnd, hb1, hb2, hvc⟩ := hc4 ha
     exact ⟨hbnd, hb1, hb2, hvc.congr_blocks hhd hprv⟩
   · intro hps
@@ -2645,35 +2648,42 @@ def GzStateInvCore (checkReadX checkWriteIn : Bool)
      readField? tags m (.ptr gw.gzBid 0) "gz_state" "msg" = some (.ptr mb 0)) ∧
   let g : Val := .ptr gw.gzBid 0
   let strmPtr : Val := .ptr gw.gzBid 136
-  (∃ mode fd size want direct junk how again start eof past level strategy reset_ skip err xHave xPos,
+  (∃ mode fd size want direct again past level strategy skip err xHave xPos,
     readIntField? tags m g "gz_state" "mode" = some mode ∧
     readIntField? tags m g "gz_state" "fd" = some fd ∧
     readNatField? tags m g "gz_state" "size" = some size ∧
     readNatField? tags m g "gz_state" "want" = some want ∧
     readIntField? tags m g "gz_state" "direct" = some direct ∧
-    readIntField? tags m g "gz_state" "junk" = some junk ∧
-    readIntField? tags m g "gz_state" "how" = some how ∧
     readIntField? tags m g "gz_state" "again" = some again ∧
-    readIntField? tags m g "gz_state" "start" = some start ∧
-    readIntField? tags m g "gz_state" "eof" = some eof ∧
     readIntField? tags m g "gz_state" "past" = some past ∧
     readIntField? tags m g "gz_state" "level" = some level ∧
     readIntField? tags m g "gz_state" "strategy" = some strategy ∧
-    readIntField? tags m g "gz_state" "reset" = some reset_ ∧
     readIntField? tags m g "gz_state" "skip" = some skip ∧
     readIntField? tags m g "gz_state" "err" = some err ∧
     readNatField? tags m g "gzFile_s" "have" = some xHave ∧
     readIntField? tags m g "gzFile_s" "pos" = some xPos ∧
     (mode = 7247 ∨ mode = 31153) ∧
+    (gw.msg?.isSome = true → err ≠ -4) ∧
     8 ≤ want ∧ want < 2 ^ 31 ∧ (size = 0 ∨ size = want) ∧
-    0 ≤ start ∧ 0 ≤ skip ∧ 0 ≤ xPos + (xHave : Int) ∧
+    0 ≤ skip ∧ xPos + skip ≤ 2 ^ 63 - 1 ∧
+    0 ≤ xPos + (xHave : Int) ∧ xPos + (xHave : Int) ≤ 2 ^ 63 ∧
     (mode = 31153 → 0 ≤ xPos) ∧
+    (mode = 7247 → ∃ junk how start eof,
+      readIntField? tags m g "gz_state" "junk" = some junk ∧
+      readIntField? tags m g "gz_state" "how" = some how ∧
+      readIntField? tags m g "gz_state" "start" = some start ∧
+      readIntField? tags m g "gz_state" "eof" = some eof ∧
+      0 ≤ start ∧ (-1 ≤ junk ∧ junk ≤ 1) ∧
+      (size = 0 → how = 0) ∧ (0 < size → how = 0 ∨ how = 1 ∨ how = 2)) ∧
+    (mode = 31153 → ∃ reset_,
+      readIntField? tags m g "gz_state" "reset" = some reset_) ∧
     (size = 0 →
       gw.in? = none ∧ gw.out? = none ∧ gw.stream? = none ∧ xHave = 0 ∧
-      (mode = 7247 → how = 0 ∧ (-1 ≤ direct ∧ direct ≤ 1) ∧ (-1 ≤ junk ∧ junk ≤ 1)) ∧
+      readNatField? tags m strmPtr "z_stream_s" "avail_in" = some 0 ∧
+      (mode = 7247 → -1 ≤ direct ∧ direct ≤ 1) ∧
       (mode = 31153 → direct = 0 ∨ direct = 1)) ∧
     (0 < size ∧ mode = 7247 →
-      (-1 ≤ direct ∧ direct ≤ 1) ∧ (-1 ≤ junk ∧ junk ≤ 1) ∧ (how = 0 ∨ how = 1 ∨ how = 2) ∧
+      (-1 ≤ direct ∧ direct ≤ 1) ∧
       ∃ inBid outBid iw inBlk outBlk,
         gw.in? = some inBid ∧ gw.out? = some outBid ∧ gw.stream? = some (.inl iw) ∧
         m.blocks inBid = some inBlk ∧ inBlk.kind = .heap ∧ inBlk.perm = .rw ∧
@@ -2737,19 +2747,19 @@ theorem GzStateInvCore.weaken {cX1 cI1 cX2 cI2 : Bool}
     {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
     (h : GzStateInvCore cX1 cI1 tags gEnv m gw) :
     GzStateInvCore cX2 cI2 tags gEnv m gw := by
-  rcases h with ⟨hnd, hgz, hpath, hmsg, mode, fd, size, want, direct, junk, how, again, start,
-    eof, past, level, strategy, reset_, skip, err, xHave, xPos,
-    f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
-    b1, b2, b3, b4, b5, b6, b7, b8, hsz0, hread, hwrite⟩
-  refine ⟨hnd, hgz, hpath, hmsg, mode, fd, size, want, direct, junk, how, again, start,
-    eof, past, level, strategy, reset_, skip, err, xHave, xPos,
-    f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
-    b1, b2, b3, b4, b5, b6, b7, b8, hsz0, ?_, ?_⟩
+  rcases h with ⟨hnd, hgz, hpath, hmsg, mode, fd, size, want, direct, again, past, level,
+    strategy, skip, err, xHave, xPos,
+    f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13,
+    b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, hmr, hmw, hsz0, hread, hwrite⟩
+  refine ⟨hnd, hgz, hpath, hmsg, mode, fd, size, want, direct, again, past, level,
+    strategy, skip, err, xHave, xPos,
+    f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13,
+    b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, hmr, hmw, hsz0, ?_, ?_⟩
   · intro hr
-    rcases hread hr with ⟨d1, d2, d3, inBid, outBid, iw, inBlk, outBlk,
+    rcases hread hr with ⟨d1, inBid, outBid, iw, inBlk, outBlk,
       hinw, houtw, hstrw, hb1, hb2, hb3, hb4, hb5, hb6, ob1, ob2, ob3, ob4, ob5, ob6,
       hinf, hacc, hhd, hmsg', hnin, hrx⟩
-    exact ⟨d1, d2, d3, inBid, outBid, iw, inBlk, outBlk,
+    exact ⟨d1, inBid, outBid, iw, inBlk, outBlk,
       hinw, houtw, hstrw, hb1, hb2, hb3, hb4, hb5, hb6, ob1, ob2, ob3, ob4, ob5, ob6,
       hinf, hacc, hhd, hmsg', hnin, fun hx => hrx (hX hx)⟩
   · intro hw
@@ -2787,16 +2797,16 @@ theorem GzStateInvCore.congr_blocks {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
       rcases hmsg with ⟨mlen, hm_blk, hm_str, hm_fld⟩
       exact ⟨mlen, hm_blk.congr_blocks hmb, strlenAt_congr_block hmb hm_str,
         by rw [readField?_congr_block tags hgz]; exact hm_fld⟩
-  · rcases hrest with ⟨mode, fd, size, want, direct, junk, how, again, start, eof, past, level,
-      strategy, reset_, skip, err, xHave, xPos,
-      f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18,
-      b1, b2, b3, b4, b5, b6, b7, b8, hsz0, hread, hwrite⟩
-    refine ⟨mode, fd, size, want, direct, junk, how, again, start, eof, past, level,
-      strategy, reset_, skip, err, xHave, xPos, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      b1, b2, b3, b4, b5, b6, b7, b8, hsz0, ?_, ?_⟩ <;>
+  · rcases hrest with ⟨mode, fd, size, want, direct, again, past, level,
+      strategy, skip, err, xHave, xPos,
+      f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13,
+      b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, hmr, hmw, hsz0, hread, hwrite⟩
+    refine ⟨mode, fd, size, want, direct, again, past, level,
+      strategy, skip, err, xHave, xPos, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, ?_, ?_, ?_, ?_, ?_⟩ <;>
       try (simp only [readIntField?_congr_block tags hgz, readNatField?_congr_block tags hgz]; assumption)
     · intro hr
-      rcases hread hr with ⟨d1, d2, d3, inBid, outBid, iw, inBlk, outBlk,
+      rcases hread hr with ⟨d1, inBid, outBid, iw, inBlk, outBlk,
         hinw, houtw, hstrw, hin_b, hin_k, hin_p, hin_sz, hin_al, hin_f,
         hout_b, hout_k, hout_p, hout_sz, hout_al, hout_f, hinf, hacc, hhd, hsm, hnin, hrx⟩
       have hin_eq : m2.blocks inBid = m1.blocks inBid :=
@@ -2808,7 +2818,7 @@ theorem GzStateInvCore.congr_blocks {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
         simp only [GzWitness.ownedList, hstrw, List.mem_append]
         exact Or.inr (InflateWitness.mem_ownedList_of_streamOwned iw.stBid
           (by simp [InflateWitness.ownedList]))
-      refine ⟨d1, d2, d3, inBid, outBid, iw, inBlk, outBlk, hinw, houtw, hstrw,
+      refine ⟨d1, inBid, outBid, iw, inBlk, outBlk, hinw, houtw, hstrw,
         hin_eq ▸ hin_b, hin_k, hin_p, hin_sz, hin_al, ?_,
         hout_eq ▸ hout_b, hout_k, hout_p, hout_sz, hout_al, ?_, ?_, hacc.congr_block hgz, ?_, ?_, ?_, ?_⟩
       · rw [readField?_congr_block tags hgz]; exact hin_f
@@ -2904,16 +2914,16 @@ theorem GzStateInvCore.roExt {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
       rw [hin_eq] at hin
       simp only [Option.toList_some, List.mem_singleton] at hin
       subst hin
-      rcases hrest with ⟨mode, fd, size, want, direct, junk, how, again, start, eof, past, level,
-        strategy, reset_, skip, err, xHave, xPos,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        hmd, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
+      rcases hrest with ⟨mode, fd, size, want, direct, again, past, level,
+        strategy, skip, err, xHave, xPos,
+        _, _, _, _, _, _, _, _, _, _, _, _, _,
+        hmd, _, _, _, _, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
       by_cases hsz : size = 0
       · obtain ⟨hin0, _⟩ := hsz0 hsz
         rw [hin0] at hin_eq; cases hin_eq
       · have hpos : 0 < size := Nat.pos_of_ne_zero hsz
         rcases hmd with rfl | rfl
-        · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, inBid, outBid, iw, inBlk, _, hinw, _, _, hin_b, _⟩
+        · rcases hread ⟨hpos, rfl⟩ with ⟨_, inBid, outBid, iw, inBlk, _, hinw, _, _, hin_b, _⟩
           rw [hinw] at hin_eq; cases hin_eq
           exact hro.2.1 b (mem_lt_nextBlock hin_b)
         · rcases hwrite ⟨hpos, rfl⟩ with ⟨_, _, inBid, inBlk, hinw, hin_b, _⟩
@@ -2925,16 +2935,16 @@ theorem GzStateInvCore.roExt {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
       rw [hout_eq] at hout
       simp only [Option.toList_some, List.mem_singleton] at hout
       subst hout
-      rcases hrest with ⟨mode, fd, size, want, direct, junk, how, again, start, eof, past, level,
-        strategy, reset_, skip, err, xHave, xPos,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        hmd, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
+      rcases hrest with ⟨mode, fd, size, want, direct, again, past, level,
+        strategy, skip, err, xHave, xPos,
+        _, _, _, _, _, _, _, _, _, _, _, _, _,
+        hmd, _, _, _, _, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
       by_cases hsz : size = 0
       · obtain ⟨_, hout0, _⟩ := hsz0 hsz
         rw [hout0] at hout_eq; cases hout_eq
       · have hpos : 0 < size := Nat.pos_of_ne_zero hsz
         rcases hmd with rfl | rfl
-        · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, _, outBid, _, _, outBlk, _, houtw, _, _, _, _, _, _, _, hout_b, _⟩
+        · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, outBid, _, _, outBlk, _, houtw, _, _, _, _, _, _, _, hout_b, _⟩
           rw [houtw] at hout_eq; cases hout_eq
           exact hro.2.1 b (mem_lt_nextBlock hout_b)
         · rcases hwrite ⟨hpos, rfl⟩ with ⟨hd, _, _, _, _, _, _, _, _, _, _, _, hd1, hd0⟩
@@ -2949,15 +2959,15 @@ theorem GzStateInvCore.roExt {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
       rw [hs_eq] at hstrm
       cases s with
       | inl iw =>
-        rcases hrest with ⟨mode, fd, size, want, direct, junk, how, again, start, eof, past, level,
-          strategy, reset_, skip, err, xHave, xPos,
-          _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-          hmd, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
+        rcases hrest with ⟨mode, fd, size, want, direct, again, past, level,
+          strategy, skip, err, xHave, xPos,
+          _, _, _, _, _, _, _, _, _, _, _, _, _,
+          hmd, _, _, _, _, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
         by_cases hsz : size = 0
         · obtain ⟨_, _, hs0, _⟩ := hsz0 hsz; rw [hs0] at hs_eq; cases hs_eq
         · have hpos : 0 < size := Nat.pos_of_ne_zero hsz
           rcases hmd with rfl | rfl
-          · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, _, _, iw', _, _, _, _, hstrw,
+          · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, iw', _, _, _, _, hstrw,
               _, _, _, _, _, _, _, _, _, _, _, _, hinf, _⟩
             rw [hstrw] at hs_eq; cases hs_eq
             simp only [GzWitness.streamOwnedList, InflateWitness.ownedList, List.mem_cons] at hstrm
@@ -2980,15 +2990,15 @@ theorem GzStateInvCore.roExt {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
               rw [hstrw] at hs_eq; cases hs_eq
             · rw [(hd1 rfl).2] at hs_eq; cases hs_eq
       | inr dw =>
-        rcases hrest with ⟨mode, fd, size, want, direct, junk, how, again, start, eof, past, level,
-          strategy, reset_, skip, err, xHave, xPos,
-          _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-          hmd, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
+        rcases hrest with ⟨mode, fd, size, want, direct, again, past, level,
+          strategy, skip, err, xHave, xPos,
+          _, _, _, _, _, _, _, _, _, _, _, _, _,
+          hmd, _, _, _, _, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
         by_cases hsz : size = 0
         · obtain ⟨_, _, hs0, _⟩ := hsz0 hsz; rw [hs0] at hs_eq; cases hs_eq
         · have hpos : 0 < size := Nat.pos_of_ne_zero hsz
           rcases hmd with rfl | rfl
-          · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, _, _, iw', _, _, _, _, hstrw, _⟩
+          · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, iw', _, _, _, _, hstrw, _⟩
             rw [hstrw] at hs_eq; cases hs_eq
           · rcases hwrite ⟨hpos, rfl⟩ with ⟨hd, _, _, _, _, _, _, _, _, _, _, _, hd1, hd0⟩
             rcases hd with rfl | rfl
@@ -3217,14 +3227,14 @@ theorem GzStateInvCore.owned_heap {cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {
       rw [hin_eq] at hin
       simp only [Option.toList_some, List.mem_singleton] at hin
       subst hin
-      rcases hrest with ⟨mode, _, size, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        hmd, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
+      rcases hrest with ⟨mode, _, size, _, _, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, _, _, _, _,
+        hmd, _, _, _, _, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
       by_cases hsz : size = 0
       · obtain ⟨hin0, _⟩ := hsz0 hsz; rw [hin0] at hin_eq; cases hin_eq
       · have hpos : 0 < size := Nat.pos_of_ne_zero hsz
         rcases hmd with rfl | rfl
-        · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, inBid, _, _, inBlk, _, hinw, _, _, hin_b, hin_k, hin_p, _⟩
+        · rcases hread ⟨hpos, rfl⟩ with ⟨_, inBid, _, _, inBlk, _, hinw, _, _, hin_b, hin_k, hin_p, _⟩
           rw [hinw] at hin_eq; cases hin_eq
           exact ⟨inBlk, hin_b, hin_k, hin_p⟩
         · rcases hwrite ⟨hpos, rfl⟩ with ⟨_, _, inBid, inBlk, hinw, hin_b, hin_k, hin_p, _⟩
@@ -3236,14 +3246,14 @@ theorem GzStateInvCore.owned_heap {cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {
       rw [hout_eq] at hout
       simp only [Option.toList_some, List.mem_singleton] at hout
       subst hout
-      rcases hrest with ⟨mode, _, size, _, direct, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        hmd, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
+      rcases hrest with ⟨mode, _, size, _, direct, _, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, _, _, _, _, _, _, _,
+        hmd, _, _, _, _, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
       by_cases hsz : size = 0
       · obtain ⟨_, hout0, _⟩ := hsz0 hsz; rw [hout0] at hout_eq; cases hout_eq
       · have hpos : 0 < size := Nat.pos_of_ne_zero hsz
         rcases hmd with rfl | rfl
-        · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, _, outBid, _, _, outBlk, _, houtw, _, _, _, _, _, _, _, hout_b, hout_k, hout_p, _⟩
+        · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, outBid, _, _, outBlk, _, houtw, _, _, _, _, _, _, _, hout_b, hout_k, hout_p, _⟩
           rw [houtw] at hout_eq; cases hout_eq
           exact ⟨outBlk, hout_b, hout_k, hout_p⟩
         · rcases hwrite ⟨hpos, rfl⟩ with ⟨hd, _, _, _, _, _, _, _, _, _, _, _, hd1, hd0⟩
@@ -3258,14 +3268,14 @@ theorem GzStateInvCore.owned_heap {cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {
       rw [hs_eq] at hstrm
       cases s with
       | inl iw =>
-        rcases hrest with ⟨mode, _, size, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-          _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-          hmd, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
+        rcases hrest with ⟨mode, _, size, _, _, _, _, _, _, _, _, _, _,
+          _, _, _, _, _, _, _, _, _, _, _, _, _,
+          hmd, _, _, _, _, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
         by_cases hsz : size = 0
         · obtain ⟨_, _, hs0, _⟩ := hsz0 hsz; rw [hs0] at hs_eq; cases hs_eq
         · have hpos : 0 < size := Nat.pos_of_ne_zero hsz
           rcases hmd with rfl | rfl
-          · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, _, _, iw', _, _, _, _, hstrw,
+          · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, iw', _, _, _, _, hstrw,
               _, _, _, _, _, _, _, _, _, _, _, _, hinf, _⟩
             rw [hstrw] at hs_eq; cases hs_eq
             exact InflateStateInv.owned_heap hinf x hstrm
@@ -3274,14 +3284,14 @@ theorem GzStateInvCore.owned_heap {cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {
             · rcases hd0 rfl with ⟨_, _, _, _, _, _, _, hstrw, _⟩; rw [hstrw] at hs_eq; cases hs_eq
             · rw [(hd1 rfl).2] at hs_eq; cases hs_eq
       | inr dw =>
-        rcases hrest with ⟨mode, _, size, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-          _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-          hmd, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
+        rcases hrest with ⟨mode, _, size, _, _, _, _, _, _, _, _, _, _,
+          _, _, _, _, _, _, _, _, _, _, _, _, _,
+          hmd, _, _, _, _, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
         by_cases hsz : size = 0
         · obtain ⟨_, _, hs0, _⟩ := hsz0 hsz; rw [hs0] at hs_eq; cases hs_eq
         · have hpos : 0 < size := Nat.pos_of_ne_zero hsz
           rcases hmd with rfl | rfl
-          · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, _, _, iw', _, _, _, _, hstrw, _⟩; rw [hstrw] at hs_eq; cases hs_eq
+          · rcases hread ⟨hpos, rfl⟩ with ⟨_, _, _, iw', _, _, _, _, hstrw, _⟩; rw [hstrw] at hs_eq; cases hs_eq
           · rcases hwrite ⟨hpos, rfl⟩ with ⟨hd, _, _, _, _, _, _, _, _, _, _, _, hd1, hd0⟩
             rcases hd with rfl | rfl
             · rcases hd0 rfl with ⟨_, dw', _, _, _, _, _, hstrw, _, _, _, _, _, _, hdef, _⟩
@@ -7158,22 +7168,38 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (fun m os args =>
         LibGlobalsOk prog gEnv m0 os0 m os ∧
         ∃ sPtr stBid, args = [sPtr] ∧ sPtr = .ptr stBid 0 ∧
-          HeapRwBlock m stBid 5968 8)
+          HeapRwBlock m stBid 5968 8 ∧
+          TypedCell prog.tags m sPtr (.structTy "internal_state"))
       (fun m os args ret m' os' =>
         ret = .void ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         ∃ sPtr stBid, args = [sPtr] ∧ sPtr = .ptr stBid 0 ∧
           FramePreserved m m' (fun b => b = stBid) ∧
           StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False) ∧
-          (∀ fld, fld ∈ (["w_size", "w_bits", "w_mask", "window", "window_size",
-              "prev", "head", "ins_h", "hash_size", "hash_bits", "hash_mask", "hash_shift",
-              "pending_buf", "pending_buf_size", "pending_out", "pending", "strm",
-              "status", "wrap", "gzhead", "gzindex", "method", "last_flush",
-              "sym_buf", "lit_bufsize", "sym_end"] : List String) →
+          (∀ fld, fld ∉ (["l_desc", "d_desc", "bl_desc", "bi_buf", "bi_valid", "bi_used",
+              "dyn_ltree", "dyn_dtree", "bl_tree", "opt_len", "static_len", "sym_next",
+              "matches"] : List String) →
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
+          (∃ b_sld b_sdd b_sbld,
+            gEnv.lookup "static_l_desc" = some (b_sld, staticTreeDescConstTy) ∧
+            gEnv.lookup "static_d_desc" = some (b_sdd, staticTreeDescConstTy) ∧
+            gEnv.lookup "static_bl_desc" = some (b_sbld, staticTreeDescConstTy) ∧
+            Sem.readVal prog.tags m' stBid 2904 (.ptr ctDataCTy) = some (.ptr stBid 212) ∧
+            Sem.readVal prog.tags m' stBid 2920 (.ptr (.const_ (.typedef "static_tree_desc" (.structTy "static_tree_desc_s")))) =
+              some (.ptr b_sld 0) ∧
+            Sem.readVal prog.tags m' stBid 2928 (.ptr ctDataCTy) = some (.ptr stBid 2504) ∧
+            Sem.readVal prog.tags m' stBid 2944 (.ptr (.const_ (.typedef "static_tree_desc" (.structTy "static_tree_desc_s")))) =
+              some (.ptr b_sdd 0) ∧
+            Sem.readVal prog.tags m' stBid 2952 (.ptr ctDataCTy) = some (.ptr stBid 2748) ∧
+            Sem.readVal prog.tags m' stBid 2968 (.ptr (.const_ (.typedef "static_tree_desc" (.structTy "static_tree_desc_s")))) =
+              some (.ptr b_sbld 0)) ∧
+          Sem.readVal prog.tags m' stBid 2912 (.int .i32) = Sem.readVal prog.tags m stBid 2912 (.int .i32) ∧
+          Sem.readVal prog.tags m' stBid 2936 (.int .i32) = Sem.readVal prog.tags m stBid 2936 (.int .i32) ∧
+          Sem.readVal prog.tags m' stBid 2960 (.int .i32) = Sem.readVal prog.tags m stBid 2960 (.int .i32) ∧
           readNatField? prog.tags m' sPtr "internal_state" "bi_buf" = some 0 ∧
           readNatField? prog.tags m' sPtr "internal_state" "bi_valid" = some 0 ∧
+          readNatField? prog.tags m' sPtr "internal_state" "bi_used" = some 0 ∧
           readNatField? prog.tags m' sPtr "internal_state" "sym_next" = some 0 ∧
           readNatField? prog.tags m' sPtr "internal_state" "opt_len" = some 0 ∧
           readNatField? prog.tags m' sPtr "internal_state" "static_len" = some 0 ∧
@@ -7181,7 +7207,28 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           (∀ i < 286, Sem.readVal prog.tags m' stBid (Int64.ofNat (212 + 4 * i)) (.int .u16) =
             some (.int .u16 (BitVec.ofNat 16 (if i = 256 then 1 else 0)))) ∧
           (∀ i < 30, Sem.readVal prog.tags m' stBid (Int64.ofNat (2504 + 4 * i)) (.int .u16) =
-            some (.int .u16 0#16)))
+            some (.int .u16 0#16)) ∧
+          (∀ i < 19, Sem.readVal prog.tags m' stBid (Int64.ofNat (2748 + 4 * i)) (.int .u16) =
+            some (.int .u16 0#16)) ∧
+          (∀ i < 573, Sem.readVal prog.tags m' stBid (Int64.ofNat (212 + 4 * i + 2)) (.int .u16) =
+            Sem.readVal prog.tags m stBid (Int64.ofNat (212 + 4 * i + 2)) (.int .u16)) ∧
+          (∀ i, 286 ≤ i → i < 573 →
+            Sem.readVal prog.tags m' stBid (Int64.ofNat (212 + 4 * i)) (.int .u16) =
+              Sem.readVal prog.tags m stBid (Int64.ofNat (212 + 4 * i)) (.int .u16)) ∧
+          (∀ i < 61, Sem.readVal prog.tags m' stBid (Int64.ofNat (2504 + 4 * i + 2)) (.int .u16) =
+            Sem.readVal prog.tags m stBid (Int64.ofNat (2504 + 4 * i + 2)) (.int .u16)) ∧
+          (∀ i, 30 ≤ i → i < 61 →
+            Sem.readVal prog.tags m' stBid (Int64.ofNat (2504 + 4 * i)) (.int .u16) =
+              Sem.readVal prog.tags m stBid (Int64.ofNat (2504 + 4 * i)) (.int .u16)) ∧
+          (∀ i < 39, Sem.readVal prog.tags m' stBid (Int64.ofNat (2748 + 4 * i + 2)) (.int .u16) =
+            Sem.readVal prog.tags m stBid (Int64.ofNat (2748 + 4 * i + 2)) (.int .u16)) ∧
+          (∀ i, 19 ≤ i → i < 39 →
+            Sem.readVal prog.tags m' stBid (Int64.ofNat (2748 + 4 * i)) (.int .u16) =
+              Sem.readVal prog.tags m stBid (Int64.ofNat (2748 + 4 * i)) (.int .u16)) ∧
+          (∀ i < 16, Sem.readVal prog.tags m' stBid (Int64.ofNat (2976 + 2 * i)) (.int .u16) =
+            Sem.readVal prog.tags m stBid (Int64.ofNat (2976 + 2 * i)) (.int .u16)) ∧
+          (∀ i < 573, Sem.readVal prog.tags m' stBid (Int64.ofNat (5308 + i)) (.int .u8) =
+            Sem.readVal prog.tags m stBid (Int64.ofNat (5308 + i)) (.int .u8)))
   _tr_stored_block_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Trees.treesTU_fn__tr_stored_block
@@ -7189,6 +7236,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         LibGlobalsOk prog gEnv m0 os0 m os ∧
         ∃ sPtr bufPtr storedLen last strmPtr sb soff dw pend bv pbsz,
           args = [sPtr, bufPtr, .int .u64 storedLen, .int .i32 last] ∧
+          (last.toInt = 0 ∨ last.toInt = 1) ∧
           sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
           DeflateStateInv prog.tags gEnv m strmPtr dw ∧
           sb ∉ dw.ownedList ∧
@@ -7279,6 +7327,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         LibGlobalsOk prog gEnv m0 os0 m os ∧
         ∃ sPtr bufPtr storedLen last strmPtr sb soff dw lvl pend bv pbsz,
           args = [sPtr, bufPtr, .int .u64 storedLen, .int .i32 last] ∧
+          (last.toInt = 0 ∨ last.toInt = 1) ∧
           sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
           DeflateStateInv prog.tags gEnv m strmPtr dw ∧
           TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
@@ -7292,6 +7341,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readNatField? prog.tags m sPtr "internal_state" "pending_buf_size" = some pbsz ∧
           storedLen.toNat + 4 < 2 ^ 64 ∧
           (lvl ≤ 0 →
+            readNatField? prog.tags m sPtr "internal_state" "matches" = some 0 ∧
             (∃ bb bo, bufPtr = .ptr bb bo) ∧
             pend + (bv + 10) / 8 + 4 + storedLen.toNat ≤ pbsz) ∧
           (0 < lvl → pend = 0) ∧
@@ -7332,6 +7382,8 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           args = [sPtr, .int .u32 dist, .int .u32 lc] ∧
           sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
           DeflateStateInv prog.tags gEnv m strmPtr dw ∧ sb ∉ dw.ownedList ∧
+          (∀ lvl, readIntField? prog.tags m sPtr "internal_state" "level" = some lvl →
+            lvl = 0 → dist = 0#32) ∧
           readNatField? prog.tags m sPtr "internal_state" "sym_next" = some symNext ∧
           readNatField? prog.tags m sPtr "internal_state" "sym_end" = some symEnd ∧
           symNext + 3 ≤ symEnd ∧ lc.toNat < 256 ∧ dist.toNat ≤ 32768)
@@ -8217,9 +8269,10 @@ def GzErrorPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∀ fld, fld ∉ (["err", "msg"] : List String) →
       readField? prog.tags m' statePtr "gz_state" fld =
         readField? prog.tags m statePtr "gz_state" fld) ∧
-    readField? prog.tags m' statePtr "gz_state" "x" =
-      readField? prog.tags m statePtr "gz_state" "x" ∧
-    (∀ (off : Int) ty, off ≥ 136 →
+    (∀ fld, fld ∈ (["have", "next", "pos"] : List String) →
+      readField? prog.tags m' statePtr "gzFile_s" fld =
+        readField? prog.tags m statePtr "gzFile_s" fld) ∧
+    (∀ (off : Int) ty, 136 ≤ off → off < 2 ^ 63 →
       Sem.readVal prog.tags m' gzBid (Int64.ofInt off) ty =
         Sem.readVal prog.tags m gzBid (Int64.ofInt off) ty) ∧
     FramePreserved m m' (fun b => b = gzBid ∨ msgBid? = some b ∨ msgBid'? = some b ∨ b = os.errnoBlk) ∧
@@ -8234,17 +8287,19 @@ def GzResetPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     HeapRwBlock m gw.gzBid 248 8 ∧
     gw.ownedList.Nodup ∧
     HeapBlocksFreshFromLib m0 os0 gw.ownedList ∧
-    (∃ mode, readIntField? prog.tags m statePtr "gz_state" "mode" = some mode ∧
-      (mode = 7247 ∨ mode = 31153)) ∧
-    (∃ size, readNatField? prog.tags m statePtr "gz_state" "size" = some size ∧
-      (size = 0 ∨ size ≥ 8)) ∧
-    (∃ want, readNatField? prog.tags m statePtr "gz_state" "want" = some want ∧ want ≥ 8) ∧
-    (∃ fd, readIntField? prog.tags m statePtr "gz_state" "fd" = some fd) ∧
-    (∃ direct, readIntField? prog.tags m statePtr "gz_state" "direct" = some direct ∧
-      (direct = 0 ∨ direct = 1)) ∧
-    (∃ level, readIntField? prog.tags m statePtr "gz_state" "level" = some level) ∧
-    (∃ strat, readIntField? prog.tags m statePtr "gz_state" "strategy" = some strat) ∧
-    (∃ start, readIntField? prog.tags m statePtr "gz_state" "start" = some start) ∧
+    (∃ mode size want fd direct level strat,
+      readIntField? prog.tags m statePtr "gz_state" "mode" = some mode ∧
+      readNatField? prog.tags m statePtr "gz_state" "size" = some size ∧
+      readNatField? prog.tags m statePtr "gz_state" "want" = some want ∧
+      readIntField? prog.tags m statePtr "gz_state" "fd" = some fd ∧
+      readIntField? prog.tags m statePtr "gz_state" "direct" = some direct ∧
+      readIntField? prog.tags m statePtr "gz_state" "level" = some level ∧
+      readIntField? prog.tags m statePtr "gz_state" "strategy" = some strat ∧
+      (mode = 7247 ∨ mode = 31153) ∧
+      8 ≤ want ∧ want < 2 ^ 31 ∧ (size = 0 ∨ size = want) ∧
+      (mode = 7247 → -1 ≤ direct ∧ direct ≤ 1) ∧
+      (mode = 31153 → direct = 0 ∨ direct = 1) ∧
+      (mode = 7247 → ∃ start, readIntField? prog.tags m statePtr "gz_state" "start" = some start ∧ 0 ≤ start)) ∧
     readField? prog.tags m statePtr "gz_state" "path" = some (.ptr gw.pathBid 0) ∧
     (∃ pblk, m.blocks gw.pathBid = some pblk ∧ pblk.kind = .heap ∧ pblk.perm = .rw ∧
       ∃ plen, m.strlenAt gw.pathBid 0 = some plen) ∧
@@ -8256,39 +8311,9 @@ def GzResetPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           ∃ mblk, m.blocks mb = some mblk ∧ mblk.kind = .heap ∧ mblk.perm = .rw ∧
             ∃ mlen, m.strlenAt mb 0 = some mlen) ∧
     (readNatField? prog.tags m statePtr "gz_state" "size" = some 0 →
-      gw.in? = none ∧ gw.out? = none ∧ gw.stream? = none ∧
-      readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "next_in" = some .null ∧
-      readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "zalloc" = some .null ∧
-      readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "zfree" = some .null ∧
-      readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "opaque" = some .null ∧
-      readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "state" = some .null) ∧
+      gw.in? = none ∧ gw.out? = none ∧ gw.stream? = none) ∧
     (∀ sz, readNatField? prog.tags m statePtr "gz_state" "size" = some sz → sz > 0 →
-      ∃ md, readIntField? prog.tags m statePtr "gz_state" "mode" = some md ∧
-        (md = 7247 →
-          ∃ inBid outBid iw inBlk outBlk,
-            gw.in? = some inBid ∧ gw.out? = some outBid ∧ gw.stream? = some (.inl iw) ∧
-            readField? prog.tags m statePtr "gz_state" "in" = some (.ptr inBid 0) ∧
-            readField? prog.tags m statePtr "gz_state" "out" = some (.ptr outBid 0) ∧
-            m.blocks inBid = some inBlk ∧ inBlk.kind = .heap ∧ inBlk.perm = .rw ∧ inBlk.size ≥ sz ∧
-            m.blocks outBid = some outBlk ∧ outBlk.kind = .heap ∧ outBlk.perm = .rw ∧ outBlk.size ≥ 2 * sz ∧
-            InflateStateInv prog.tags gEnv m (.ptr gw.gzBid 136) iw ∧
-            readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some .null ∧
-            (∃ smsg, readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "msg" = some smsg ∧
-              (smsg = .null ∨ ∃ mb mblk, smsg = .ptr mb 0 ∧ m.blocks mb = some mblk ∧
-                mblk.kind = .global ∧ mblk.perm = .ro ∧ ∃ mlen, m.strlenAt mb 0 = some mlen))) ∧
-        (md = 31153 →
-          ∃ inBid inBlk,
-            gw.in? = some inBid ∧
-            readField? prog.tags m statePtr "gz_state" "in" = some (.ptr inBid 0) ∧
-            m.blocks inBid = some inBlk ∧ inBlk.kind = .heap ∧ inBlk.perm = .rw ∧ inBlk.size ≥ sz ∧
-            ∃ dir, readIntField? prog.tags m statePtr "gz_state" "direct" = some dir ∧
-              (dir = 1 → gw.out? = none ∧ gw.stream? = none) ∧
-              (dir = 0 →
-                ∃ outBid outBlk dw,
-                  gw.out? = some outBid ∧ gw.stream? = some (.inr dw) ∧
-                  readField? prog.tags m statePtr "gz_state" "out" = some (.ptr outBid 0) ∧
-                  m.blocks outBid = some outBlk ∧ outBlk.kind = .heap ∧ outBlk.perm = .rw ∧ outBlk.size ≥ sz ∧
-                  DeflateStateInv prog.tags gEnv m (.ptr gw.gzBid 136) dw)))
+      GzStateInv prog.tags gEnv m gw)
 
 /-- Postcondition for `gz_reset`: establishes full `GzStateInv` with `msg? := none`. -/
 def GzResetPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

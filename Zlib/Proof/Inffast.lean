@@ -1554,7 +1554,7 @@ private theorem strlenAt_allocAt_strLit {m : Mem} {bid : BlockId} (hle : m.nextB
   simp only [h0, Int.le_refl, decide_true, Int.toNat_zero, Bool.true_and, Nat.zero_le, ↓reduceIte]
   exact hrec blk0.size 0 (Nat.zero_add _) (Nat.zero_le _)
 
-private def inffastMutRanges (sb : BlockId) (soff : Int64) (ob : BlockId)
+def inffastMutRanges (sb : BlockId) (soff : Int64) (ob : BlockId)
     (outOff0 : Int64) (outCap : Nat) (stBid : BlockId) :
     List (BlockId × Nat × Nat) :=
   [(sb, soff.toInt.toNat, soff.toInt.toNat + 56),

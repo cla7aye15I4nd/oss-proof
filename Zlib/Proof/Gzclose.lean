@@ -167,7 +167,7 @@ private theorem gzclose_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     subst hpb
     obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hgw_bid, hgw_inv, _, _⟩ := hInv.lookup_gz hhas
     have hmode : ∃ mode : Int, readIntField? prog.tags m (.ptr gb 0) "gz_state" "mode" = some mode := by
-      rcases hgw_inv with ⟨_, _, _, _, mode, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hmd, _⟩
+      rcases hgw_inv with ⟨_, _, _, _, mode, _, _, _, _, _, _, _, _, _, _, _, _, hmd, _⟩
       exact ⟨mode, hgw_bid ▸ hmd⟩
     obtain ⟨mode, hmode_eq⟩ := hmode
     obtain ⟨modeBv, hread_mode, _⟩ := readIntField?_gz_state_mode_val h hmode_eq

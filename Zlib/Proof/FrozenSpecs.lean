@@ -1,4 +1,3 @@
-import Zlib.Proof.Inffast
 import Zlib.Proof.LocalLift
 import Zlib.Proof.VCGenBridge
 import Zlib.Proof.Invariant
@@ -756,13 +755,30 @@ def safeUserCallbackSpecs {prog : Prog} {m0 : Mem} {v : ClientView}
   inFunc sym hnfn hnl hnstd := inFuncCallbackSpec sym hnfn hnl hnstd hsafe
   outFunc sym hnfn hnl hnstd := outFuncCallbackSpec sym hnfn hnl hnstd hsafe
 
-/-- Local-effect-strengthened postcondition alias for `inflate_fast`. -/
-abbrev FrozenInflateFastPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :
-    Mem → OSState → List Val → Val → Mem → OSState → Prop :=
-  InflateFastLocalPost prog gEnv m0 os0
+/-- Local-footprint-strengthened postcondition for `inflate_fast` (definitionally identical
+to `Zlib.Proof.InflateFastLocalPost`, decoupled here so `FrozenSpecs` does not import the
+heavy `Zlib.Proof.Inffast` proof module). -/
+def FrozenInflateFastPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  InflateFastPost prog gEnv m0 os0 m os args ret m' os' ∧
+  ∃ (sb ob stBid : BlockId) (soff ooff : Int64) (availOut : Nat),
+    args.head? = some (.ptr sb soff) ∧
+    readField? prog.tags m (.ptr sb soff) "z_stream_s" "state" = some (.ptr stBid 0) ∧
+    readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_out" = some (.ptr ob ooff) ∧
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some availOut ∧
+    LocalEffect m m' os os'
+      [(sb, soff.toInt.toNat, soff.toInt.toNat + 56),
+       (ob, ooff.toInt.toNat, ooff.toInt.toNat + availOut),
+       (stBid, 8, 12),
+       (stBid, 96, 108)]
+      (fun _ => False) (fun _ => False) (fun _ => False) ∧
+    (readNatField? prog.tags m' (.ptr stBid 0) "inflate_state" "mode" = some 16209 →
+      ∃ mb blk, readField? prog.tags m' (.ptr sb soff) "z_stream_s" "msg" = some (.ptr mb 0) ∧
+        m'.blocks mb = some blk ∧ blk.kind = .global)
 
 /-- Concrete frozen verification bundle for `Zlib.Inffast` (`load64`, `copy_back`,
-`inflate_fast`) and its Stage-3 `InffastSpecs` projection. -/
+`inflate_fast`) and its Stage-3 `InffastSpecs` projection.
+Instantiated in `Zlib/Proof/InffastFrozen.lean`. -/
 structure InffastFrozenSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (userExt : ExtHandler) : Type where
   load64 : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
@@ -771,22 +787,6 @@ structure InffastFrozenSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
     Zlib.Inffast.inffastTU_fn_inflate_fast
     (InflateFastPre prog gEnv m0 os0) (FrozenInflateFastPost prog gEnv m0 os0)
   toInvariant : InffastSpecs prog gEnv m0 os0 userExt
-
-/-- Concrete `InffastFrozenSpecs` instance instantiated from `Zlib.Proof.Inffast`. -/
-noncomputable def inffastFrozenSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
-    InffastFrozenSpecs prog gEnv m0 os0 userExt where
-  load64 := load64Spec h userExt
-  copy_back := copyBackSpec h userExt
-  inflate_fast :=
-    { spec := inflateFastLocalCallSpec h userExt
-      sym_eq := rfl
-      paramTys_eq := rfl
-      retTy_eq := rfl
-      variadic_eq := rfl
-      pre_eq := rfl
-      post_eq := rfl }
-  toInvariant := inffastSpecs h userExt
 
 /-! ## Section 3 — Stage-1 & Stage-2 `LocalEffect`-Strengthened Interface Bundles -/
 
@@ -887,7 +887,9 @@ theorem FrozenInftreesSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {o
 def TrInitPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
   LibGlobalsOk prog gEnv m0 os0 m os ∧
-  ∃ sPtr stBid, args = [sPtr] ∧ sPtr = .ptr stBid 0 ∧ HeapRwBlock m stBid 5968 8
+  ∃ sPtr stBid, args = [sPtr] ∧ sPtr = .ptr stBid 0 ∧
+    HeapRwBlock m stBid 5968 8 ∧
+    TypedCell prog.tags m sPtr (.structTy "internal_state")
 
 def TrInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -896,15 +898,30 @@ def TrInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     FramePreserved m m' (fun b => b = stBid) ∧
     StackPostPreserved m m' (fun _ => False) ∧
     NoHeapLeak m m' (fun _ => False) ∧
-    (∀ fld, fld ∈ (["w_size", "w_bits", "w_mask", "window", "window_size",
-        "prev", "head", "ins_h", "hash_size", "hash_bits", "hash_mask", "hash_shift",
-        "pending_buf", "pending_buf_size", "pending_out", "pending", "strm",
-        "status", "wrap", "gzhead", "gzindex", "method", "last_flush",
-        "sym_buf", "lit_bufsize", "sym_end"] : List String) →
+    (∀ fld, fld ∉ (["l_desc", "d_desc", "bl_desc", "bi_buf", "bi_valid", "bi_used",
+        "dyn_ltree", "dyn_dtree", "bl_tree", "opt_len", "static_len", "sym_next",
+        "matches"] : List String) →
       readField? prog.tags m' sPtr "internal_state" fld =
         readField? prog.tags m sPtr "internal_state" fld) ∧
+    (∃ b_sld b_sdd b_sbld,
+      gEnv.lookup "static_l_desc" = some (b_sld, staticTreeDescConstTy) ∧
+      gEnv.lookup "static_d_desc" = some (b_sdd, staticTreeDescConstTy) ∧
+      gEnv.lookup "static_bl_desc" = some (b_sbld, staticTreeDescConstTy) ∧
+      Sem.readVal prog.tags m' stBid 2904 (.ptr ctDataCTy) = some (.ptr stBid 212) ∧
+      Sem.readVal prog.tags m' stBid 2920 (.ptr (.const_ (.typedef "static_tree_desc" (.structTy "static_tree_desc_s")))) =
+        some (.ptr b_sld 0) ∧
+      Sem.readVal prog.tags m' stBid 2928 (.ptr ctDataCTy) = some (.ptr stBid 2504) ∧
+      Sem.readVal prog.tags m' stBid 2944 (.ptr (.const_ (.typedef "static_tree_desc" (.structTy "static_tree_desc_s")))) =
+        some (.ptr b_sdd 0) ∧
+      Sem.readVal prog.tags m' stBid 2952 (.ptr ctDataCTy) = some (.ptr stBid 2748) ∧
+      Sem.readVal prog.tags m' stBid 2968 (.ptr (.const_ (.typedef "static_tree_desc" (.structTy "static_tree_desc_s")))) =
+        some (.ptr b_sbld 0)) ∧
+    Sem.readVal prog.tags m' stBid 2912 (.int .i32) = Sem.readVal prog.tags m stBid 2912 (.int .i32) ∧
+    Sem.readVal prog.tags m' stBid 2936 (.int .i32) = Sem.readVal prog.tags m stBid 2936 (.int .i32) ∧
+    Sem.readVal prog.tags m' stBid 2960 (.int .i32) = Sem.readVal prog.tags m stBid 2960 (.int .i32) ∧
     readNatField? prog.tags m' sPtr "internal_state" "bi_buf" = some 0 ∧
     readNatField? prog.tags m' sPtr "internal_state" "bi_valid" = some 0 ∧
+    readNatField? prog.tags m' sPtr "internal_state" "bi_used" = some 0 ∧
     readNatField? prog.tags m' sPtr "internal_state" "sym_next" = some 0 ∧
     readNatField? prog.tags m' sPtr "internal_state" "opt_len" = some 0 ∧
     readNatField? prog.tags m' sPtr "internal_state" "static_len" = some 0 ∧
@@ -912,7 +929,28 @@ def TrInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∀ i < 286, Sem.readVal prog.tags m' stBid (Int64.ofNat (212 + 4 * i)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (if i = 256 then 1 else 0)))) ∧
     (∀ i < 30, Sem.readVal prog.tags m' stBid (Int64.ofNat (2504 + 4 * i)) (.int .u16) =
-      some (.int .u16 0#16))
+      some (.int .u16 0#16)) ∧
+    (∀ i < 19, Sem.readVal prog.tags m' stBid (Int64.ofNat (2748 + 4 * i)) (.int .u16) =
+      some (.int .u16 0#16)) ∧
+    (∀ i < 573, Sem.readVal prog.tags m' stBid (Int64.ofNat (212 + 4 * i + 2)) (.int .u16) =
+      Sem.readVal prog.tags m stBid (Int64.ofNat (212 + 4 * i + 2)) (.int .u16)) ∧
+    (∀ i, 286 ≤ i → i < 573 →
+      Sem.readVal prog.tags m' stBid (Int64.ofNat (212 + 4 * i)) (.int .u16) =
+        Sem.readVal prog.tags m stBid (Int64.ofNat (212 + 4 * i)) (.int .u16)) ∧
+    (∀ i < 61, Sem.readVal prog.tags m' stBid (Int64.ofNat (2504 + 4 * i + 2)) (.int .u16) =
+      Sem.readVal prog.tags m stBid (Int64.ofNat (2504 + 4 * i + 2)) (.int .u16)) ∧
+    (∀ i, 30 ≤ i → i < 61 →
+      Sem.readVal prog.tags m' stBid (Int64.ofNat (2504 + 4 * i)) (.int .u16) =
+        Sem.readVal prog.tags m stBid (Int64.ofNat (2504 + 4 * i)) (.int .u16)) ∧
+    (∀ i < 39, Sem.readVal prog.tags m' stBid (Int64.ofNat (2748 + 4 * i + 2)) (.int .u16) =
+      Sem.readVal prog.tags m stBid (Int64.ofNat (2748 + 4 * i + 2)) (.int .u16)) ∧
+    (∀ i, 19 ≤ i → i < 39 →
+      Sem.readVal prog.tags m' stBid (Int64.ofNat (2748 + 4 * i)) (.int .u16) =
+        Sem.readVal prog.tags m stBid (Int64.ofNat (2748 + 4 * i)) (.int .u16)) ∧
+    (∀ i < 16, Sem.readVal prog.tags m' stBid (Int64.ofNat (2976 + 2 * i)) (.int .u16) =
+      Sem.readVal prog.tags m stBid (Int64.ofNat (2976 + 2 * i)) (.int .u16)) ∧
+    (∀ i < 573, Sem.readVal prog.tags m' stBid (Int64.ofNat (5308 + i)) (.int .u8) =
+      Sem.readVal prog.tags m stBid (Int64.ofNat (5308 + i)) (.int .u8))
 
 def FrozenTrInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -925,6 +963,7 @@ def TrStoredBlockPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   LibGlobalsOk prog gEnv m0 os0 m os ∧
   ∃ sPtr bufPtr storedLen last strmPtr sb soff dw pend bv pbsz,
     args = [sPtr, bufPtr, .int .u64 storedLen, .int .i32 last] ∧
+    (last.toInt = 0 ∨ last.toInt = 1) ∧
     sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧
     sb ∉ dw.ownedList ∧
@@ -1040,6 +1079,7 @@ def TrFlushBlockPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   LibGlobalsOk prog gEnv m0 os0 m os ∧
   ∃ sPtr bufPtr storedLen last strmPtr sb soff dw lvl pend bv pbsz,
     args = [sPtr, bufPtr, .int .u64 storedLen, .int .i32 last] ∧
+    (last.toInt = 0 ∨ last.toInt = 1) ∧
     sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧
     TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
@@ -1053,6 +1093,7 @@ def TrFlushBlockPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     readNatField? prog.tags m sPtr "internal_state" "pending_buf_size" = some pbsz ∧
     storedLen.toNat + 4 < 2 ^ 64 ∧
     (lvl ≤ 0 →
+      readNatField? prog.tags m sPtr "internal_state" "matches" = some 0 ∧
       (∃ bb bo, bufPtr = .ptr bb bo) ∧
       pend + (bv + 10) / 8 + 4 + storedLen.toNat ≤ pbsz) ∧
     (0 < lvl → pend = 0) ∧
@@ -1102,6 +1143,8 @@ def TrTallyPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     args = [sPtr, .int .u32 dist, .int .u32 lc] ∧
     sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧ sb ∉ dw.ownedList ∧
+    (∀ lvl, readIntField? prog.tags m sPtr "internal_state" "level" = some lvl →
+      lvl = 0 → dist = 0#32) ∧
     readNatField? prog.tags m sPtr "internal_state" "sym_next" = some symNext ∧
     readNatField? prog.tags m sPtr "internal_state" "sym_end" = some symEnd ∧
     symNext + 3 ≤ symEnd ∧ lc.toNat < 256 ∧ dist.toNat ≤ 32768
@@ -1172,7 +1215,7 @@ theorem FrozenTreesSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
     refine s._tr_stored_block.toCallWPTermSpec_of_norm h.prog_fns__tr_stored_block rfl ?_ ?_ ?_
     · intro m os args hpre _ pv hpv
-      rcases hpre with ⟨_, sPtr, bufPtr, storedLen, last, _, _, _, dw, _, _, _, rfl, rfl, _⟩
+      rcases hpre with ⟨_, sPtr, bufPtr, storedLen, last, _, _, _, dw, _, _, _, rfl, _, rfl, _⟩
       simp only [Zlib.Trees.treesTU_fn__tr_stored_block, List.zip, List.zipWith,
         List.mem_cons, List.not_mem_nil, or_false] at hpv
       rcases hpv with rfl | rfl | rfl | rfl
@@ -1182,11 +1225,11 @@ theorem FrozenTreesSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       · exact Or.inl ⟨last, rfl⟩
     · intro m os args hpre
       rcases hpre with ⟨hl, sPtr, bufPtr, storedLen, last, strmPtr, sb, soff, dw,
-        pend, bv, pbsz, rfl, hsp, hst, hinv, hsb, hpo, hpd, hbv, hpbs, hbd, hbuf⟩
+        pend, bv, pbsz, rfl, hlast, hsp, hst, hinv, hsb, hpo, hpd, hbv, hpbs, hbd, hbuf⟩
       subst hsp hst
       dsimp only [Zlib.Trees.treesTU_fn__tr_stored_block, List.zipWith, normZeroPtrArg, CTy.unqual]
       refine ⟨hl, .ptr dw.stBid 0, _,
-        storedLen, last, .ptr sb soff, sb, soff, dw, pend, bv, pbsz, rfl, rfl, rfl, hinv, hsb, hpo,
+        storedLen, last, .ptr sb soff, sb, soff, dw, pend, bv, pbsz, rfl, hlast, rfl, rfl, hinv, hsb, hpo,
         hpd, hbv, hpbs, hbd, ?_⟩
       rcases hbuf with h0 | ⟨hrd, hdisj⟩
       · exact Or.inl h0
@@ -1195,7 +1238,7 @@ theorem FrozenTreesSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
         exact Or.inr ⟨⟨bb, bo, bblk, rfl, hrest⟩, hdisj⟩
     · intro m os args ret m' os' hpre ⟨⟨hrv, hos, hl', sPtr, _, storedLen, last, strmPtr, dw, pend',
         hargs, hsp, hinv, hinv', hpd, h4, hfld, hfp, hsp', hnhl⟩, dw1, hhd1, heff1⟩
-      rcases hpre with ⟨_, sPtr0, bufPtr0, storedLen0, last0, _, _, _, dw0, _, _, _, rfl, hsp0, _⟩
+      rcases hpre with ⟨_, sPtr0, bufPtr0, storedLen0, last0, _, _, _, dw0, _, _, _, rfl, _, hsp0, _⟩
       subst hsp0
       dsimp only [Zlib.Trees.treesTU_fn__tr_stored_block, List.zipWith, normZeroPtrArg, CTy.unqual] at hargs hhd1
       injection hargs with h1 h2; injection h2 with _ h4a; injection h4a with h5 h6
@@ -1225,7 +1268,7 @@ theorem FrozenTreesSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
     refine s._tr_flush_block.toCallWPTermSpec_of_norm h.prog_fns__tr_flush_block rfl ?_ ?_ ?_
     · intro m os args hpre _ pv hpv
-      rcases hpre with ⟨_, sPtr, bufPtr, storedLen, last, _, _, _, dw, _, _, _, _, rfl, rfl, _⟩
+      rcases hpre with ⟨_, sPtr, bufPtr, storedLen, last, _, _, _, dw, _, _, _, _, rfl, _, rfl, _⟩
       simp only [Zlib.Trees.treesTU_fn__tr_flush_block, List.zip, List.zipWith,
         List.mem_cons, List.not_mem_nil, or_false] at hpv
       rcases hpv with rfl | rfl | rfl | rfl
@@ -1235,16 +1278,16 @@ theorem FrozenTreesSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       · exact Or.inl ⟨last, rfl⟩
     · intro m os args hpre
       rcases hpre with ⟨hl, sPtr, bufPtr, storedLen, last, strmPtr, sb, soff, dw,
-        lvl, pend, bv, pbsz, rfl, hsp, hst, hinv, htc, hst113, hlv, hdt, hsb, hpo, hpd, hbv, hpbs,
+        lvl, pend, bv, pbsz, rfl, hlast, hsp, hst, hinv, htc, hst113, hlv, hdt, hsb, hpo, hpd, hbv, hpbs,
         hsl64, hl0, hlpos, hbuf⟩
       subst hsp hst
       dsimp only [Zlib.Trees.treesTU_fn__tr_flush_block, List.zipWith, normZeroPtrArg, CTy.unqual]
       refine ⟨hl, .ptr dw.stBid 0, _,
         storedLen, last, .ptr sb soff, sb, soff, dw, lvl, pend, bv, pbsz,
-        rfl, rfl, rfl, hinv, htc, hst113, hlv, hdt, hsb, hpo, hpd, hbv, hpbs, hsl64, ?_, hlpos, ?_⟩
+        rfl, hlast, rfl, rfl, hinv, htc, hst113, hlv, hdt, hsb, hpo, hpd, hbv, hpbs, hsl64, ?_, hlpos, ?_⟩
       · intro hle0
-        obtain ⟨⟨bb, bo, rfl⟩, hbd⟩ := hl0 hle0
-        exact ⟨⟨bb, bo, rfl⟩, hbd⟩
+        obtain ⟨hmt0, ⟨bb, bo, rfl⟩, hbd⟩ := hl0 hle0
+        exact ⟨hmt0, ⟨bb, bo, rfl⟩, hbd⟩
       · rcases hbuf with h0 | hnull | ⟨hrd, hdisj⟩
         · exact Or.inl h0
         · subst hnull; exact Or.inr (Or.inl rfl)
@@ -1253,7 +1296,7 @@ theorem FrozenTreesSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
           exact Or.inr (Or.inr ⟨⟨bb, bo, bblk, rfl, hrest⟩, hdisj⟩)
     · intro m os args ret m' os' hpre ⟨⟨hrv, hos, hl', sPtr, _, storedLen, last, strmPtr, sb, soff, dw,
         hargs, hsp, hst, hinv, hinv', hacc, hsn, hfi, hfs, hpor, hfp, hsp', hnhl⟩, dw1, sb1, soff1, hhd1, hstrm1, heff1⟩
-      rcases hpre with ⟨_, sPtr0, bufPtr0, storedLen0, last0, _, _, _, dw0, _, _, _, _, rfl, hsp0, _⟩
+      rcases hpre with ⟨_, sPtr0, bufPtr0, storedLen0, last0, _, _, _, dw0, _, _, _, _, rfl, _, hsp0, _⟩
       subst hsp0
       dsimp only [Zlib.Trees.treesTU_fn__tr_flush_block, List.zipWith, normZeroPtrArg, CTy.unqual] at hargs hhd1
       injection hargs with h1 h2; injection h2 with _ h4a; injection h4a with h5 h6
