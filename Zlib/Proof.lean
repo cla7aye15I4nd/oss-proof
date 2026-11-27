@@ -1,3 +1,4 @@
+import Zlib.Spec.Litmus
 import Zlib.Proof.ProgLookup
 import Zlib.Proof.ProgLookupAll
 import Zlib.Proof.ProgSpec

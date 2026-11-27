@@ -144,6 +144,8 @@ def ContractSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
       ∃ owned' v',
         c.post prog.tags owned v m args ret m' v' ∧
         Inv v' owned' m' os' ∧
+        OwnedFresh m owned owned' ∧
+        OSStepPreserved m os os' ∧
         FramePreserved m m' (fun b =>
           owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
           userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
@@ -156,6 +158,11 @@ def Goal.libz_safety : Prop :=
     initLibz globBase staticBase strBase errnoBase = some (prog, gEnv, m0, os0) →
     ∃ Inv : ClientView → BlockSet → Mem → OSState → Prop,
       Inv ClientView.empty (fun _ => False) m0 os0 ∧
+      (∀ v owned m os, Inv v owned m os →
+        os.errnoBlk = os0.errnoBlk ∧
+        (∀ b, owned b → (m.blocks b).isSome = true) ∧
+        (∀ b, os.strerrorBlk = some b →
+          ∃ blk, m.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro)) ∧
       (∀ v owned m m' os os', Inv v owned m os →
         ClientFrame prog.tags m0 v owned m m' os os' → Inv v owned m' os') ∧
       (∀ userExt userWrite,

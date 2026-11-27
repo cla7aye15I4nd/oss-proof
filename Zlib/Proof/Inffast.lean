@@ -984,6 +984,7 @@ private theorem copy_back_short_loop_vc_unfolded {prog : Prog} {gEnv : Env} {m0 
 
 private theorem run_orEq_shl_vc_body {prog : Prog} {cfg : PointerConfig}
     {m : Mem} {runBid : BlockId} {v : BitVec IntKind.u64.bits} {sh : Nat}
+    {Pnone : Val → CTy → Prop}
     (hsh_lo : 0 ≤ (sh : Int)) (hsh_hi : (sh : Int) < 64)
     (hslot : StackU64Slot m runBid)
     (hrd : Sem.readVal prog.tags m runBid 0 zU8Ty = some (.int .u64 v))
@@ -1003,7 +1004,7 @@ private theorem run_orEq_shl_vc_body {prog : Prog} {cfg : PointerConfig}
           fun rv rt =>
             (∃ blk, m.blocks runBid = some blk) ∧
               match Sem.readVal prog.tags m runBid 0 zU8Ty with
-              | none => False
+              | none => Pnone rv rt
               | some oldV =>
                 vcBinary cfg prog.tags m .bitOr oldV zU8Ty rv rt fun rawV _ =>
                   vcCast m zU8Ty rawV fun cv _ =>
@@ -13944,8 +13945,8 @@ private theorem inffast_refill_byte_step_vc {prog : Prog} {contracts : ContractE
   rw [show (↑(1 : Nat) : Int) = (1 : Int) from rfl, hadd_64, InffastRegs.set_in]
   vc_unfold_to_loop
   obtain ⟨u, hread_u⟩ := hro.readByte (tags := prog.tags) (el := (CTy.int .u8).const_) hin_64 hin_ge hin_lt rfl
-  dsimp only [vcReadHeapPlace]
-  rw [hread_u]
+  unfold vcReadDerefPlace
+  rw [show ((CTy.int .u8).const_).unqual = .int .u8 from rfl, hread_u]
   refine ⟨rfl, ⟨blk_m, hb_m⟩, fun _ hp => False.elim (List.not_mem_nil hp), ?_⟩
   vc_unfold_to_loop
   rw [InffastRegs.lookup_bits, hrv_bits]; vc_unfold_to_loop

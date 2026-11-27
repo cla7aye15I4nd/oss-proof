@@ -2676,7 +2676,7 @@ theorem compress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       intro b k hmem hw
       have hbad := hmodStream b k hmem hw
       simp [Zlib.Compress.compress2_z_contract, Zlib.Compress.compressTU_fn_compress2_z,
-        CTy.unqual, BEq.beq, instBEqCTy, instBEqCTy.beq] at hbad
+        CTy.unqual] at hbad
     have hInv' := compress_localEffect_to_ZlibInv hInv heff hmb_writes hmb_no_own hmb_rw hno_stream
     refine ⟨.int .i32 r, ?_, [], mb, (fun _ => False), (fun _ => False), owned, v,
       heff.to_osLocalEffect,
@@ -2686,6 +2686,7 @@ theorem compress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact Or.inr (Or.inr (Or.inl (hmb_writes b hmb)))
         · exact False.elim hf,
       fun _ hf => False.elim hf,
+      fun _ h => Or.inl h,
       by dsimp [Zlib.Compress.compress2_z_contract],
       hInv'⟩
     simp [Zlib.Compress.compressTU_fn_compress2_z, CTy.isVoid, CTy.unqual,
@@ -3126,7 +3127,7 @@ theorem compress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       intro b k hmem hw
       have hbad := hmodStream b k hmem hw
       simp [Zlib.Compress.compress2_contract, Zlib.Compress.compressTU_fn_compress2,
-        CTy.unqual, BEq.beq, instBEqCTy, instBEqCTy.beq] at hbad
+        CTy.unqual] at hbad
     have hInv' := compress_localEffect_to_ZlibInv hInv heff hmb_writes hmb_no_own hmb_rw hno_stream
     refine ⟨.int .i32 r, ?_, [], mb, (fun _ => False), (fun _ => False), owned, v,
       heff.to_osLocalEffect,
@@ -3136,6 +3137,7 @@ theorem compress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact Or.inr (Or.inr (Or.inl (hmb_writes b hmb)))
         · exact False.elim hf,
       fun _ hf => False.elim hf,
+      fun _ h => Or.inl h,
       by dsimp [Zlib.Compress.compress2_contract],
       hInv'⟩
     simp [Zlib.Compress.compressTU_fn_compress2, CTy.isVoid, CTy.unqual,
@@ -3441,7 +3443,7 @@ theorem compress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       intro b k hmem hw
       have hbad := hmodStream b k hmem hw
       simp [Zlib.Compress.compress_z_contract, Zlib.Compress.compressTU_fn_compress_z,
-        CTy.unqual, BEq.beq, instBEqCTy, instBEqCTy.beq] at hbad
+        CTy.unqual] at hbad
     have hInv' := compress_localEffect_to_ZlibInv hInv heff hmb_writes hmb_no_own hmb_rw hno_stream
     refine ⟨.int .i32 r, ?_, [], mb, (fun _ => False), (fun _ => False), owned, v,
       heff.to_osLocalEffect,
@@ -3451,6 +3453,7 @@ theorem compress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact Or.inr (Or.inr (Or.inl (hmb_writes b hmb)))
         · exact False.elim hf,
       fun _ hf => False.elim hf,
+      fun _ h => Or.inl h,
       by dsimp [Zlib.Compress.compress_z_contract],
       hInv'⟩
     simp [Zlib.Compress.compressTU_fn_compress_z, CTy.isVoid, CTy.unqual,
@@ -3718,7 +3721,7 @@ theorem compress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       intro b k hmem hw
       have hbad := hmodStream b k hmem hw
       simp [Zlib.Compress.compress_contract, Zlib.Compress.compressTU_fn_compress,
-        CTy.unqual, BEq.beq, instBEqCTy, instBEqCTy.beq] at hbad
+        CTy.unqual] at hbad
     have hInv' := compress_localEffect_to_ZlibInv hInv heff hmb_writes hmb_no_own hmb_rw hno_stream
     refine ⟨.int .i32 r, ?_, [], mb, (fun _ => False), (fun _ => False), owned, v,
       heff.to_osLocalEffect,
@@ -3728,6 +3731,7 @@ theorem compress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact Or.inr (Or.inr (Or.inl (hmb_writes b hmb)))
         · exact False.elim hf,
       fun _ hf => False.elim hf,
+      fun _ h => Or.inl h,
       by dsimp [Zlib.Compress.compress_contract],
       hInv'⟩
     simp [Zlib.Compress.compressTU_fn_compress, CTy.isVoid, CTy.unqual,

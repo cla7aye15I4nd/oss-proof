@@ -770,6 +770,8 @@ theorem FuncBodySpec.to_contractSafe
     rw [hos]
     exact hInvRO v owned m mFinal os hInv hro
   exact ⟨owned, v, hcpost, hInvF,
+    fun _ h => Or.inl h,
+    by rw [hos]; exact ⟨rfl, id, fun _ h => Or.inl h⟩,
     roExt_framePreserved hro _, roExt_noHeapLeak hro _,
     fun hv => (hInvBase v owned mFinal osFinal hInvF).emptyNoOwned hv⟩
 

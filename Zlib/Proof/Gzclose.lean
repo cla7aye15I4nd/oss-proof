@@ -119,6 +119,8 @@ private def GzClosePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     ∃ owned' v',
       Zlib.Gzclose.gzclose_contract.post prog.tags owned v m [file] ret m' v' ∧
       ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
+      OwnedFresh m owned owned' ∧
+      OSStepPreserved m os os' ∧
       FramePreserved m m' (fun b =>
         owned b ∨ owned' b ∨ Zlib.Gzclose.gzclose_contract.modSet prog.tags owned v m [file] b ∨
         b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
@@ -157,6 +159,7 @@ private theorem gzclose_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     injection hargs1 with hfile1
     subst hfile1
     refine ⟨owned1, v1, gzclose_post_of_i32 (by simp [ClientView.closeGz, PtrBlock]), hInv1,
+      fun _ h => Or.inl h, ⟨rfl, id, fun _ h => Or.inl h⟩,
       framePreserved_of_memUnchanged (MemUnchanged.refl m),
       noHeapLeak_of_blocks_eq (fun _ => rfl), hInv1.empty_owned, rfl⟩
   · -- Case 2: `file = .ptr gb 0` with `gb ∈ v.gzFiles`
@@ -243,10 +246,10 @@ private theorem gzclose_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
         obtain ⟨⟨r, rfl⟩, _⟩ := gzclose_r_post_ret_i32 hcp0
         vc_unfold
         intro v1 owned1 file1 hargs1 hInv1 hrdy1
-        obtain ⟨owned', v', hcp_r, hInv', hfr_r, hnhl, hempty, _, hbud⟩ :=
+        obtain ⟨owned', v', hcp_r, hInv', hownf, hoss, hfr_r, hnhl, hempty, _, hbud⟩ :=
           hpo.1 v1 owned1 file1 hargs1 hInv1 hrdy1
         obtain ⟨_, hv'_eq⟩ := gzclose_r_post_ret_i32 hcp_r
-        refine ⟨owned', v', gzclose_post_of_i32 hv'_eq, hInv', ?_, hnhl, hempty, hbud⟩
+        refine ⟨owned', v', gzclose_post_of_i32 hv'_eq, hInv', hownf, hoss, ?_, hnhl, hempty, hbud⟩
         refine framePreserved_mono (fun b hb => ?_) hfr_r
         rcases hb with h1 | h2 | h3 | h4 | h5 | h6
         · exact Or.inl h1
@@ -273,10 +276,10 @@ private theorem gzclose_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
         obtain ⟨⟨r, rfl⟩, _⟩ := gzclose_w_post_ret_i32 hcp0
         vc_unfold
         intro v1 owned1 file1 hargs1 hInv1 hrdy1
-        obtain ⟨owned', v', hcp_w, hInv', hfr_w, hnhl, hempty, _, hbud⟩ :=
+        obtain ⟨owned', v', hcp_w, hInv', hownf, hoss, hfr_w, hnhl, hempty, _, hbud⟩ :=
           hpo.1 v1 owned1 file1 hargs1 hInv1 hrdy1
         obtain ⟨_, hv'_eq⟩ := gzclose_w_post_ret_i32 hcp_w
-        refine ⟨owned', v', gzclose_post_of_i32 hv'_eq, hInv', ?_, hnhl, hempty, hbud⟩
+        refine ⟨owned', v', gzclose_post_of_i32 hv'_eq, hInv', hownf, hoss, ?_, hnhl, hempty, hbud⟩
         refine framePreserved_mono (fun b hb => ?_) hfr_w
         rcases hb with h1 | h2 | h3 | h4 | h5 | h6
         · exact Or.inl h1
@@ -313,7 +316,7 @@ theorem gzclose_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact Or.inr ⟨gb, 0, rfl⟩)
       (gzclose_vcFn h hr hw)
     intro m_in os_in args rv m1 m2 os' hle hblks hpo v owned file hargs hInv hrdy
-    obtain ⟨owned', v', hcp, hInv', hfr, hnhl, hempty, hbud⟩ := hpo v owned file hargs hInv hrdy
+    obtain ⟨owned', v', hcp, hInv', hownf, hoss, hfr, hnhl, hempty, hbud⟩ := hpo v owned file hargs hInv hrdy
     obtain ⟨⟨r, rfl⟩, hv'_eq⟩ := gzclose_post_ret_i32 hcp
     have hclose_eq : v.closeGz file m2 = v.closeGz file m1 := by
       unfold ClientView.closeGz
@@ -322,6 +325,7 @@ theorem gzclose_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       | some b => simp [hblks b]
     refine ⟨owned', v', gzclose_post_of_i32 (hv'_eq.trans hclose_eq.symm),
       ZlibInv.roExt hInv' (roExt_of_blocks_eq_next hle hblks),
+      hownf, hoss,
       framePreserved_blocks_eq hblks hfr, noHeapLeak_blocks_eq hblks hnhl, hempty, hbud⟩
   have hcs : Zlib.Proof.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Gzclose.gzcloseTU_fn_gzclose
@@ -335,7 +339,7 @@ theorem gzclose_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         C99.Proof.castVal_int_self m' .i32 r
     · intro m os args ret m' os' hpre hbud hpo
       rcases hpre with ⟨v, owned, file, rfl, hInv, hrdy⟩
-      obtain ⟨_, _, _, _, _, _, _, hos_b⟩ := hpo v owned file rfl hInv hrdy
+      obtain ⟨_, _, _, _, _, _, _, _, _, hos_b⟩ := hpo v owned file rfl hInv hrdy
       rw [hos_b]; exact hbud
   refine CallSafeSpec.to_contractSafe h.prog_fns_gzclose rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzclose
     (by simp [Zlib.Gzclose.gzcloseTU_fn_gzclose, Zlib.Gzclose.gzclose_contract])
@@ -348,9 +352,9 @@ theorem gzclose_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact ⟨v, owned, file, rfl, hInv, hpre⟩)
     (fun v owned m os args ret m' os' hInv hpre hawt _ _ hpo => by
       obtain ⟨file, rfl, _⟩ := argsWellTyped_1 hawt
-      obtain ⟨owned', v', hcp, hInv', hfr, hnhl, hempty, _⟩ := hpo v owned file rfl hInv hpre
+      obtain ⟨owned', v', hcp, hInv', hownf, hoss, hfr, hnhl, hempty, _⟩ := hpo v owned file rfl hInv hpre
       obtain ⟨⟨r, rfl⟩, _⟩ := gzclose_post_ret_i32 hcp
-      refine ⟨.int .i32 r, ?_, owned', v', hcp, hInv', ?_, hnhl, hempty⟩
+      refine ⟨.int .i32 r, ?_, owned', v', hcp, hInv', hownf, hoss, ?_, hnhl, hempty⟩
       · simpa [Zlib.Gzclose.gzcloseTU_fn_gzclose, fnDefSig, CTy.isVoid, castVal_unqual, CTy.unqual] using
           C99.Proof.castVal_int_self m' .i32 r
       · refine framePreserved_mono (fun b hb => ?_) hfr

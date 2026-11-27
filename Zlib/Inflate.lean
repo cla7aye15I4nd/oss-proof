@@ -53,6 +53,7 @@ c_fn int ZEXPORT inflateReset(z_streamp strm)
   requires stream_alive(strm, STREAM_INFLATE);
   modifies strm;
   ensures  view' == view;
+  ensures  ret != 0 || stream_reset_post(strm, false);
 {
   struct inflate_state FAR *state;
 
@@ -76,6 +77,7 @@ c_fn int ZEXPORT inflateReset2(z_streamp strm, int windowBits)
   requires stream_alive(strm, STREAM_INFLATE);
   modifies strm;
   ensures  view' == view;
+  ensures  ret != 0 || stream_reset_post(strm, false);
 {
   int wrap;
   struct inflate_state FAR *state;
@@ -112,6 +114,7 @@ c_fn int ZEXPORT inflateInit2_(z_streamp strm, int windowBits,
   requires init_stream_ready(strm) && opt_cstring(version);
   modifies strm;
   ensures  view' == (ret == 0 ? view.addStream(strm, STREAM_INFLATE) : view);
+  ensures  ret != 0 || stream_init_post(strm, false);
 {
   int ret;
   struct inflate_state FAR *state;
@@ -147,6 +150,7 @@ c_fn int ZEXPORT inflateInit_(z_streamp strm, const char *version, int stream_si
   requires init_stream_ready(strm) && opt_cstring(version);
   modifies strm;
   ensures  view' == (ret == 0 ? view.addStream(strm, STREAM_INFLATE) : view);
+  ensures  ret != 0 || stream_init_post(strm, false);
 {
   return inflateInit2_(strm, DEF_WBITS, version, stream_size);
 }
@@ -290,8 +294,9 @@ c_fn int ZEXPORT inflate(z_streamp strm, int flush)
       (strm->avail_in == 0 || header_disjoint(h, strm->next_in)) &&
       (strm->avail_out == 0 || header_disjoint(h, strm->next_out)) &&
       ((st->mode == 16185 && (st->flags & 0x0400) != 0) ==> (st->length <= h->extra_len && h->extra_len <= 65535)))));
-  modifies writes_stream(strm);
+  modifies writes_stream(strm, STREAM_INFLATE);
   ensures  view' == view;
+  ensures  stream_step_post(strm, false);
 {
   struct inflate_state FAR *state;
   z_const unsigned char FAR *next;

@@ -78,6 +78,16 @@ def FramePreserved (m m' : Mem) (allowed : BlockSet) : Prop :=
 def NoHeapLeak (m m' : Mem) (owned' : BlockSet) : Prop :=
   ∀ b blk, m'.blocks b = some blk → blk.kind = .heap → (m.blocks b).isSome ∨ owned' b
 
+/-- Newly library-owned blocks were absent in `m`. -/
+def OwnedFresh (m : Mem) (owned owned' : BlockSet) : Prop :=
+  ∀ b, owned' b → owned b ∨ (m.blocks b).isNone = true
+
+/-- OS state invariants preserved across one `libz` API call. -/
+def OSStepPreserved (m : Mem) (os os' : OSState) : Prop :=
+  os'.errnoBlk = os.errnoBlk ∧
+  (os.readBudget.isSome = true → os'.readBudget.isSome = true) ∧
+  (∀ b, os'.strerrorBlk = some b → os.strerrorBlk = some b ∨ (m.blocks b).isNone = true)
+
 def readField? (tags : TypeEnv) (m : Mem) (p : Val) (structTag fld : String) : Option Val := do
   let .ptr b off := p | none
   let (foff, fty) ← fieldLayout? tags (.structTy structTag) fld
@@ -170,16 +180,21 @@ def StreamReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem)
       (avOut = 0 ∨ (Writable m nOut avOut ∧ DisjointFrom nOut (fun b => owned b ∨ PtrBlock strm = some b))) ∧
       (avIn = 0 ∨ avOut = 0 ∨ PtrBlock nIn ≠ PtrBlock nOut)))
 
-/-- Caller blocks potentially mutated via `strm`, `strm->next_out`, `state->window`, or `state->head`. -/
-def writesStream (tags : TypeEnv) (m : Mem) (strm : Val) : BlockSet :=
+/-- Caller blocks potentially mutated via `strm` according to stream kind `k`. -/
+def writesStream (tags : TypeEnv) (m : Mem) (strm : Val) (k : StreamKind) : BlockSet :=
   let nextOut := (readField? tags m strm "z_stream_s" "next_out").getD .null
   let st := (readField? tags m strm "z_stream_s" "state").getD .null
-  let win := (readField? tags m st "inflate_state" "window").getD .null
-  let head := (readField? tags m st "inflate_state" "head").getD .null
-  let extra := (readField? tags m head "gz_header_s" "extra").getD .null
-  let name := (readField? tags m head "gz_header_s" "name").getD .null
-  let comm := (readField? tags m head "gz_header_s" "comment").getD .null
-  writes [strm, nextOut, win, head, extra, name, comm]
+  match k with
+  | .deflate => writes [strm, nextOut]
+  | .inflate =>
+    let head := (readField? tags m st "inflate_state" "head").getD .null
+    let extra := (readField? tags m head "gz_header_s" "extra").getD .null
+    let name := (readField? tags m head "gz_header_s" "name").getD .null
+    let comm := (readField? tags m head "gz_header_s" "comment").getD .null
+    writes [strm, nextOut, head, extra, name, comm]
+  | .inflateBack =>
+    let win := (readField? tags m st "inflate_state" "window").getD .null
+    writes [strm, win]
 
 def DeflateHeaderReady (tags : TypeEnv) (owned : BlockSet) (m : Mem) (head : Val) : Prop :=
   head = .null ∨
@@ -224,5 +239,55 @@ def DictWritable (tags : TypeEnv) (owned : BlockSet) (m : Mem)
     let req := if isDeflate then (readNatField? tags m st "internal_state" "w_size").getD 32768
                else (readNatField? tags m st "inflate_state" "whave").getD 32768
     Writable m dict (min req 32768))
+
+def StreamInitPost (tags : TypeEnv) (m m' : Mem) (strm : Val) (isDeflate : Bool) : Prop :=
+  TypedCell tags m' strm (.structTy "z_stream_s") ∧
+  readNatField? tags m' strm "z_stream_s" "total_in" = some 0 ∧
+  readNatField? tags m' strm "z_stream_s" "total_out" = some 0 ∧
+  (∀ f ∈ ["next_in", "avail_in", "next_out", "avail_out"],
+    readField? tags m' strm "z_stream_s" f = readField? tags m strm "z_stream_s" f) ∧
+  ∃ sb blk, (m.blocks sb).isNone = true ∧ m'.blocks sb = some blk ∧ blk.kind = .heap ∧
+    readField? tags m' strm "z_stream_s" "state" = some (.ptr sb 0) ∧
+    if isDeflate then readField? tags m' (.ptr sb 0) "internal_state" "gzhead" = some .null
+    else readField? tags m' (.ptr sb 0) "inflate_state" "head" = some .null ∧
+      readNatField? tags m' (.ptr sb 0) "inflate_state" "wsize" = some 0
+
+def StreamResetPost (tags : TypeEnv) (m m' : Mem) (strm : Val) (isDeflate : Bool) : Prop :=
+  TypedCell tags m' strm (.structTy "z_stream_s") ∧
+  readNatField? tags m' strm "z_stream_s" "total_in" = some 0 ∧
+  readNatField? tags m' strm "z_stream_s" "total_out" = some 0 ∧
+  (∀ f ∈ ["state", "next_in", "avail_in", "next_out", "avail_out"],
+    readField? tags m' strm "z_stream_s" f = readField? tags m strm "z_stream_s" f) ∧
+  ∃ sb, PtrBlock strm ≠ some sb ∧ readField? tags m' strm "z_stream_s" "state" = some (.ptr sb 0) ∧
+    if isDeflate then readField? tags m' (.ptr sb 0) "internal_state" "gzhead" = some .null
+    else readField? tags m' (.ptr sb 0) "inflate_state" "head" = some .null ∧
+      readNatField? tags m' (.ptr sb 0) "inflate_state" "wsize" = some 0
+
+def StreamStepPost (tags : TypeEnv) (m m' : Mem) (strm : Val) (isDeflate : Bool) : Prop :=
+  strm = .null ∨
+  (TypedCell tags m' strm (.structTy "z_stream_s") ∧
+    (∃ ti, readNatField? tags m' strm "z_stream_s" "total_in" = some ti) ∧
+    (∃ to_, readNatField? tags m' strm "z_stream_s" "total_out" = some to_) ∧
+    readField? tags m' strm "z_stream_s" "state" = readField? tags m strm "z_stream_s" "state" ∧
+    (∃ nIn nIn' avIn avIn' nOut nOut' avOut avOut',
+      readField? tags m strm "z_stream_s" "next_in" = some nIn ∧
+      readNatField? tags m strm "z_stream_s" "avail_in" = some avIn ∧
+      readField? tags m' strm "z_stream_s" "next_in" = some nIn' ∧
+      readNatField? tags m' strm "z_stream_s" "avail_in" = some avIn' ∧
+      readField? tags m strm "z_stream_s" "next_out" = some nOut ∧
+      readNatField? tags m strm "z_stream_s" "avail_out" = some avOut ∧
+      readField? tags m' strm "z_stream_s" "next_out" = some nOut' ∧
+      readNatField? tags m' strm "z_stream_s" "avail_out" = some avOut' ∧
+      avIn' ≤ avIn ∧ avOut' ≤ avOut ∧ PtrBlock nIn' = PtrBlock nIn ∧ PtrBlock nOut' = PtrBlock nOut ∧
+      (avIn' = 0 ∨ Readable m' nIn' avIn') ∧ (avOut' = 0 ∨ Writable m' nOut' avOut') ∧
+      ∃ sb, PtrBlock strm ≠ some sb ∧ readField? tags m' strm "z_stream_s" "state" = some (.ptr sb 0) ∧
+        if isDeflate then
+          readField? tags m' (.ptr sb 0) "internal_state" "gzhead" =
+            readField? tags m (.ptr sb 0) "internal_state" "gzhead"
+        else
+          readField? tags m' (.ptr sb 0) "inflate_state" "head" =
+            readField? tags m (.ptr sb 0) "inflate_state" "head" ∧
+          (avOut' > 0 ∨ readNatField? tags m' (.ptr sb 0) "inflate_state" "wsize" = some 0 ∨
+            Readable m' nOut' 0)))
 
 end Zlib.Spec

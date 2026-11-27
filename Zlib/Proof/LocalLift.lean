@@ -213,6 +213,16 @@ theorem LocalEffect.to_noHeapLeak {m m' : Mem} {os os' : OSState}
     NoHeapLeak m m' owned' :=
   OSLocalEffect.to_noHeapLeak (LocalEffect.to_osLocalEffect heff) hown
 
+/-- Discharge `Zlib.Spec.OSStepPreserved m os os'` from an `OSLocalEffect`. -/
+theorem OSLocalEffect.to_osStepPreserved {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
+    (heff : OSLocalEffect m m' os os' mr mb a f) :
+    OSStepPreserved m os os' := by
+  refine ⟨heff.2.1, heff.2.2.1, fun b hs => ?_⟩
+  rcases heff.2.2.2.1 with heq | ⟨bid, _, hbid, hnone, _⟩
+  · exact Or.inl (heq ▸ hs)
+  · rw [hbid, Option.some.injEq] at hs; subst hs; exact Or.inr (by simp [hnone])
+
 /-- Preserve `LibGlobalsOk` across an `OSLocalEffect` when all `m0` blocks (except `os0.errnoBlk`)
 remain untouched and `os.strerrorBlk` is disjoint from `m0`. -/
 theorem OSLocalEffect.to_libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -560,7 +570,7 @@ theorem LocalCall_to_ContractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       Sem.pushCallParams prog.tags m base 0 (fn.params.zip args)
@@ -574,6 +584,7 @@ theorem LocalCall_to_ContractSafe
               owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
               userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
             (∀ b, alloced b → owned' b) ∧
+            OwnedFresh m owned owned' ∧
             c.post prog.tags owned v m args ret m' v' ∧
             ZlibInv prog gEnv m0 os0 v' owned' m' os')
         (.running (.stmt fn.body) callEnv callBlks m1 os
@@ -583,8 +594,9 @@ theorem LocalCall_to_ContractSafe
   intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hmodStream hpush
   refine Zlib.Proof.WPSafe.mono ?_ (hbody v owned m os args base callEnv callBlks m1
     hInv hpre hawt hargDisj hmodStream hpush)
-  intro ret m' os' ⟨mr, mb, alloced, freed, owned', v', heff, hmut_ok, hown_alloc, hpost, hInv'⟩
-  refine ⟨owned', v', hpost, hInv', ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
+  intro ret m' os' ⟨mr, mb, alloced, freed, owned', v', heff, hmut_ok, hown_alloc, hownf, hpost, hInv'⟩
+  refine ⟨owned', v', hpost, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
+    ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
   refine OSLocalEffect.to_framePreserved heff ?_ ?_
   · intro b hsome hna
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -615,7 +627,7 @@ theorem LocalCall_to_ContractSafe_variadic
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       Sem.pushCallParams prog.tags m base 0 (fn.params.zip (args.take fn.params.length))
@@ -629,6 +641,7 @@ theorem LocalCall_to_ContractSafe_variadic
               owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
               userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
             (∀ b, alloced b → owned' b) ∧
+            OwnedFresh m owned owned' ∧
             c.post prog.tags owned v m args ret m' v' ∧
             ZlibInv prog gEnv m0 os0 v' owned' m' os')
         (.running (.stmt fn.body) callEnv callBlks m1 os
@@ -638,8 +651,9 @@ theorem LocalCall_to_ContractSafe_variadic
   intro v owned m os args base callEnv callBlks m1 hInv hpre hawt hargDisj hmodStream hpush
   refine Zlib.Proof.WPSafe.mono ?_ (hbody v owned m os args base callEnv callBlks m1
     hInv hpre hawt hargDisj hmodStream hpush)
-  intro ret m' os' ⟨mr, mb, alloced, freed, owned', v', heff, hmut_ok, hown_alloc, hpost, hInv'⟩
-  refine ⟨owned', v', hpost, hInv', ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
+  intro ret m' os' ⟨mr, mb, alloced, freed, owned', v', heff, hmut_ok, hown_alloc, hownf, hpost, hInv'⟩
+  refine ⟨owned', v', hpost, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
+    ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
   refine OSLocalEffect.to_framePreserved heff ?_ ?_
   · intro b hsome hna
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -679,7 +693,7 @@ theorem LocalCallSpec_to_ContractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       Pre m os args)
@@ -690,7 +704,7 @@ theorem LocalCallSpec_to_ContractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       Post m os args ret m' os' →
@@ -704,15 +718,17 @@ theorem LocalCallSpec_to_ContractSafe
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
+          OwnedFresh m owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os') :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   refine CallSafeSpec.to_contractSafe hfn hname hnonvar hproto hptys hsimple hspec hpreImp ?_
   intro v owned m os args ret m' os' hInv hpre hawt hargDisj hmodStream hpost
   obtain ⟨cv, hcv, mr, mb, alloced, freed, owned', v', heff,
-    hmut_ok, hown_alloc, hcp, hInv'⟩ :=
+    hmut_ok, hown_alloc, hownf, hcp, hInv'⟩ :=
     hpostImp v owned m os args ret m' os' hInv hpre hawt hargDisj hmodStream hpost
-  refine ⟨cv, hcv, owned', v', hcp, hInv', ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
+  refine ⟨cv, hcv, owned', v', hcp, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
+    ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
   refine OSLocalEffect.to_framePreserved heff ?_ ?_
   · intro b hsome hna
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -869,7 +885,7 @@ theorem vcCallSafeSpec_to_ContractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       hspec.pre m os args)
@@ -880,7 +896,7 @@ theorem vcCallSafeSpec_to_ContractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       hspec.post m os args ret m' os' →
@@ -894,6 +910,7 @@ theorem vcCallSafeSpec_to_ContractSafe
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
+          OwnedFresh m owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os') :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
@@ -916,6 +933,8 @@ theorem vcCallSafeSpec_to_ContractSafe
     ∃ owned' v',
       c.post prog.tags owned v m args ret m' v' ∧
       ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
+      OwnedFresh m owned owned' ∧
+      OSStepPreserved m os os' ∧
       FramePreserved m m' (fun b =>
         owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
         userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
@@ -928,10 +947,11 @@ theorem vcCallSafeSpec_to_ContractSafe
           some (.next (.returned cv m' os')) := by
     intro ret m' os' hpo
     obtain ⟨cv, hcv, mr, mb, alloced, freed, owned', v', heff,
-      hmut_ok, hown_alloc, hcp, hInv'⟩ :=
+      hmut_ok, hown_alloc, hownf, hcp, hInv'⟩ :=
       hpostImp v owned m os args ret m' os' hInv hpre hawt hargDisj hmodStream hpo
     have hq_ok : Q_ret cv m' os' := by
-      refine ⟨owned', v', hcp, hInv', ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
+      refine ⟨owned', v', hcp, hInv', hownf, OSLocalEffect.to_osStepPreserved heff,
+        ?_, OSLocalEffect.to_noHeapLeak heff hown_alloc, hInv'.empty_owned⟩
       refine OSLocalEffect.to_framePreserved heff ?_ ?_
       · intro b hsome hna
         refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -983,7 +1003,7 @@ theorem _root_.C99.Proof.VCGen.CallSafeSpec.to_contractSafe_local
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       hspec.pre m os args)
@@ -994,7 +1014,7 @@ theorem _root_.C99.Proof.VCGen.CallSafeSpec.to_contractSafe_local
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       hspec.post m os args ret m' os' →
@@ -1008,6 +1028,7 @@ theorem _root_.C99.Proof.VCGen.CallSafeSpec.to_contractSafe_local
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
+          OwnedFresh m owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os') :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c :=
@@ -1039,7 +1060,7 @@ theorem vcCallSpec_to_ContractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       hspec.pre m os args)
@@ -1050,7 +1071,7 @@ theorem vcCallSpec_to_ContractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       hspec.post m os args ret m' os' →
@@ -1064,6 +1085,7 @@ theorem vcCallSpec_to_ContractSafe
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
+          OwnedFresh m owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os') :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c :=
@@ -1094,7 +1116,7 @@ theorem _root_.C99.Proof.VCGen.CallSpec.to_contractSafe_local
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       hspec.pre m os args)
@@ -1105,7 +1127,7 @@ theorem _root_.C99.Proof.VCGen.CallSpec.to_contractSafe_local
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       hspec.post m os args ret m' os' →
@@ -1119,6 +1141,7 @@ theorem _root_.C99.Proof.VCGen.CallSpec.to_contractSafe_local
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           (∀ b, alloced b → owned' b) ∧
+          OwnedFresh m owned owned' ∧
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os') :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c :=
@@ -1271,6 +1294,7 @@ theorem adler32_z_localLift_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
         (LocalEffect.of_roExt hro).to_osLocalEffect,
         fun _ _ h => False.elim (by rcases h with ⟨_, hm, _⟩ | hf | hf; cases hm; cases hf; cases hf),
         fun _ hf => False.elim hf,
+        fun _ h => Or.inl h,
         by simp [Zlib.Adler32.adler32_z_contract],
         LocalEffect_to_ZlibInv_ro hInv hro⟩
       simpa [Zlib.Adler32.adler32TU_fn_adler32_z, fnDefSig, CTy.isVoid, castVal_unqual, CTy.unqual] using
@@ -1433,6 +1457,7 @@ private theorem smoke_zlibVersion_callSpec_to_ContractSafe
         (LocalEffect.of_roExt hro).to_osLocalEffect,
         fun _ _ h => False.elim (by rcases h with ⟨_, hm, _⟩ | hf | hf; cases hm; cases hf; cases hf),
         fun _ hf => False.elim hf,
+        fun _ h => Or.inl h,
         ?_,
         LocalEffect_to_ZlibInv_ro hInv hro⟩
       · simp [Zlib.Zutil.zutilTU_fn_zlibVersion, CTy.isVoid, CTy.unqual,
@@ -1497,6 +1522,7 @@ private theorem smoke_zlibVersion_callSafeSpec_to_ContractSafe
         (LocalEffect.of_roExt hro).to_osLocalEffect,
         fun _ _ h => False.elim (by rcases h with ⟨_, hm, _⟩ | hf | hf; cases hm; cases hf; cases hf),
         fun _ hf => False.elim hf,
+        fun _ h => Or.inl h,
         ?_,
         LocalEffect_to_ZlibInv_ro hInv hro⟩
       · simp [Zlib.Zutil.zutilTU_fn_zlibVersion, CTy.isVoid, CTy.unqual,
@@ -1555,6 +1581,7 @@ private theorem smoke_zlibVersion_vcCallSafeSpec_direct
         (LocalEffect.of_roExt hro).to_osLocalEffect,
         fun _ _ h => False.elim (by rcases h with ⟨_, hm, _⟩ | hf | hf; cases hm; cases hf; cases hf),
         fun _ hf => False.elim hf,
+        fun _ h => Or.inl h,
         ?_,
         LocalEffect_to_ZlibInv_ro hInv hro⟩
       · simp [Zlib.Zutil.zutilTU_fn_zlibVersion, CTy.isVoid, CTy.unqual,

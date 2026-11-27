@@ -481,6 +481,9 @@ private def DetStepLift (env : Env) (blks : List BlockId) (rt : CTy) (fnBody : C
   | none, d2 => d2 = none
   | some (.next s1'), d2 =>
       ∃ s2', d2 = some (.next s2') ∧ RunStateLift env blks rt fnBody fs ctx k s1' s2'
+  | some (.readUndefInt ik rty fs' ctx' mods' e' b' m' os' k1'), d2 =>
+      ∃ k2', ContLift env blks rt fnBody fs ctx k k1' k2' ∧
+        d2 = some (.readUndefInt ik rty fs' ctx' mods' e' b' m' os' k2')
   | some (.allocStr str fs' ctx' mods' e' b' m' os' k1'), d2 =>
       ∃ k2', ContLift env blks rt fnBody fs ctx k k1' k2' ∧
         d2 = some (.allocStr str fs' ctx' mods' e' b' m' os' k2')
@@ -719,6 +722,28 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
             cases rest with
             | nil => cases v <;> exact ⟨k2, hk, rfl⟩
             | cons _ _ => exact fromPure (by cases v <;> rfl) (by cases v <;> rfl)
+          | derefF w =>
+            cases w with
+            | lval => exact fromPure (by cases v <;> rfl) (by cases v <;> rfl)
+            | rval =>
+              cases v with
+              | ptr pb poff =>
+                change DetStepLift env blks rt fnBody fs ctx k
+                  (match Sem.stepExprPure prog cfg e m mods (.ret (.rval (.ptr pb poff) vty) (.derefF .rval :: rfs')) with
+                   | some (es', m', mods') => some (.next (.running (.expr es' cctx mods') e b m' os k1))
+                   | none => (Sem.undefUIntDeref? cfg prog.tags m mods pb poff vty).map fun p =>
+                       .readUndefInt p.1 p.2 rfs' cctx mods e b m os k1)
+                  (match Sem.stepExprPure prog cfg e m mods (.ret (.rval (.ptr pb poff) vty) (.derefF .rval :: rfs')) with
+                   | some (es', m', mods') => some (.next (.running (.expr es' cctx mods') e b m' os k2))
+                   | none => (Sem.undefUIntDeref? cfg prog.tags m mods pb poff vty).map fun p =>
+                       .readUndefInt p.1 p.2 rfs' cctx mods e b m os k2)
+                cases Sem.stepExprPure prog cfg e m mods (.ret (.rval (.ptr pb poff) vty) (.derefF .rval :: rfs')) with
+                | some p => exact ⟨_, rfl, RunStateLift.inside hk⟩
+                | none =>
+                  cases Sem.undefUIntDeref? cfg prog.tags m mods pb poff vty with
+                  | none => rfl
+                  | some p => exact ⟨k2, hk, rfl⟩
+              | _ => exact fromPure rfl rfl
           | _ => exact fromPure (by cases v <;> rfl) (by cases v <;> rfl)
       | nil =>
         cases rv with
@@ -1085,7 +1110,16 @@ theorem safeUntil_runStateLift_safe {prog : Prog} {cfg : PointerConfig} {ext : E
             | det hd2' =>
               rw [hd2] at hd2'; cases hd2'
               exact ⟨s1', hs1.star_inv (.tail (.refl _) (.det hd1)), hlift'⟩
-            | det_ub hd2' | strLit hd2' | localDecl hd2' | localDecl_ub hd2'
+            | det_ub hd2' | readUndefInt hd2' | strLit hd2' | localDecl hd2' | localDecl_ub hd2'
+            | call_internal hd2' | call_internal_ub hd2' | call_ext hd2' | call_ext_ub hd2' =>
+              rw [hd2] at hd2'; cases hd2'
+          | readUndefInt ik rty fs' ctx' mods' e' b' m' os' k1' =>
+            obtain ⟨k2', hk', hd2⟩ := hd
+            cases hs2' with
+            | readUndefInt hd2' v =>
+              rw [hd2] at hd2'; cases hd2'
+              exact ⟨_, hs1.star_inv (.tail (.refl _) (.readUndefInt hd1 v)), RunStateLift.inside hk'⟩
+            | det hd2' | det_ub hd2' | strLit hd2' | localDecl hd2' | localDecl_ub hd2'
             | call_internal hd2' | call_internal_ub hd2' | call_ext hd2' | call_ext_ub hd2' =>
               rw [hd2] at hd2'; cases hd2'
           | allocStr str fs' ctx' mods' e' b' m' os' k1' =>
@@ -1094,7 +1128,7 @@ theorem safeUntil_runStateLift_safe {prog : Prog} {cfg : PointerConfig} {ext : E
             | strLit hd2' hsz halloc =>
               rw [hd2] at hd2'; cases hd2'
               exact ⟨_, hs1.star_inv (.tail (.refl _) (.strLit hd1 hsz halloc)), RunStateLift.inside hk'⟩
-            | det hd2' | det_ub hd2' | localDecl hd2' | localDecl_ub hd2'
+            | det hd2' | det_ub hd2' | readUndefInt hd2' | localDecl hd2' | localDecl_ub hd2'
             | call_internal hd2' | call_internal_ub hd2' | call_ext hd2' | call_ext_ub hd2' =>
               rw [hd2] at hd2'; cases hd2'
           | allocLocal d i? rest e' b' m' os' k1' =>
@@ -1107,7 +1141,7 @@ theorem safeUntil_runStateLift_safe {prog : Prog} {cfg : PointerConfig} {ext : E
             | localDecl_ub hd2' hbad =>
               rw [hd2] at hd2'; cases hd2'
               exact False.elim (hs1.safe .ub (.tail (.refl _) (.localDecl_ub hd1 hbad)) rfl)
-            | det hd2' | det_ub hd2' | strLit hd2'
+            | det hd2' | det_ub hd2' | readUndefInt hd2' | strLit hd2'
             | call_internal hd2' | call_internal_ub hd2' | call_ext hd2' | call_ext_ub hd2' =>
               rw [hd2] at hd2'; cases hd2'
           | callFn sym fty args fs' ctx' e' b' m' os' k1' =>
@@ -1132,7 +1166,7 @@ theorem safeUntil_runStateLift_safe {prog : Prog} {cfg : PointerConfig} {ext : E
             | call_ext_ub hd2' hnfn hbad =>
               rw [hd2] at hd2'; cases hd2'
               exact False.elim (hs1.safe .ub (.tail (.refl _) (.call_ext_ub hd1 hnfn hbad)) rfl)
-            | det hd2' | det_ub hd2' | strLit hd2' | localDecl hd2' | localDecl_ub hd2' =>
+            | det hd2' | det_ub hd2' | readUndefInt hd2' | strLit hd2' | localDecl hd2' | localDecl_ub hd2' =>
               rw [hd2] at hd2'; cases hd2'
     · refine ⟨htail.1 _ (.refl _), fun r m'' os'' heq => htail.2 r m'' os'' (by subst heq; exact .refl _),
         fun s2' hs2' => Or.inr ⟨fun s'' hst => htail.1 s'' (C99.Proof.star_head hs2' hst),
@@ -1455,7 +1489,7 @@ theorem vcFnSafeSplit_to_contractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       pre m os args)
@@ -1466,7 +1500,7 @@ theorem vcFnSafeSplit_to_contractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       post m os args ret m' os' →
@@ -1476,6 +1510,8 @@ theorem vcFnSafeSplit_to_contractSafe
         (∃ owned' v',
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
+          Zlib.Spec.OwnedFresh m owned owned' ∧
+          Zlib.Spec.OSStepPreserved m os os' ∧
           Zlib.Spec.FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
@@ -1523,7 +1559,7 @@ theorem vcFnSafe_to_contractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       pre m os args)
@@ -1534,7 +1570,7 @@ theorem vcFnSafe_to_contractSafe
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       post m os args ret m' os' →
@@ -1544,6 +1580,8 @@ theorem vcFnSafe_to_contractSafe
         (∃ owned' v',
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
+          Zlib.Spec.OwnedFresh m owned owned' ∧
+          Zlib.Spec.OSStepPreserved m os os' ∧
           Zlib.Spec.FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
@@ -1586,7 +1624,7 @@ theorem vcFnSafeSplit_to_contractSafe_variadic
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       pre m os (args.take fn.params.length))
@@ -1597,7 +1635,7 @@ theorem vcFnSafeSplit_to_contractSafe_variadic
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       post m os (args.take fn.params.length) ret m' os' →
@@ -1607,6 +1645,8 @@ theorem vcFnSafeSplit_to_contractSafe_variadic
         (∃ owned' v',
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
+          Zlib.Spec.OwnedFresh m owned owned' ∧
+          Zlib.Spec.OSStepPreserved m os os' ∧
           Zlib.Spec.FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
@@ -1654,7 +1694,7 @@ theorem vcFnSafe_to_contractSafe_variadic
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       pre m os (args.take fn.params.length))
@@ -1665,7 +1705,7 @@ theorem vcFnSafe_to_contractSafe_variadic
       (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
       (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
         (match c.paramTys[0]?.map CTy.unqual with
-         | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+         | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
          | _ => false) ∧
         args[0]?.bind Zlib.Spec.PtrBlock = some b) →
       post m os (args.take fn.params.length) ret m' os' →
@@ -1675,6 +1715,8 @@ theorem vcFnSafe_to_contractSafe_variadic
         (∃ owned' v',
           c.post prog.tags owned v m args cv m' v' ∧
           ZlibInv prog gEnv m0 os0 v' owned' m' os' ∧
+          Zlib.Spec.OwnedFresh m owned owned' ∧
+          Zlib.Spec.OSStepPreserved m os os' ∧
           Zlib.Spec.FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ c.modSet prog.tags owned v m args b ∨
             userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
@@ -2064,7 +2106,18 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
               rw [hd2] at hd2'; cases hd2'
               exact ⟨s1_next, fun w hw => hs1_safe w (star_head (.det hd1) hw),
                 fun r mw osw hw => hs1_post r mw osw (star_head (.det hd1) hw), hlift'⟩
-            | det_ub hd2' | strLit hd2' | localDecl hd2' | localDecl_ub hd2'
+            | det_ub hd2' | readUndefInt hd2' | strLit hd2' | localDecl hd2' | localDecl_ub hd2'
+            | call_internal hd2' | call_internal_ub hd2' | call_ext hd2' | call_ext_ub hd2' =>
+              rw [hd2] at hd2'; cases hd2'
+          | readUndefInt ik rty fs' ctx' mods' e' b' m'' os'' k1' =>
+            obtain ⟨k2', hk', hd2⟩ := hd
+            cases hs2' with
+            | readUndefInt hd2' v =>
+              rw [hd2] at hd2'; cases hd2'
+              have hstep1 : Sem.Step prog cfg ext (.running ctrl e b m_ os_ k1) _ := .readUndefInt hd1 v
+              exact ⟨_, fun w hw => hs1_safe w (star_head hstep1 hw),
+                fun r mw osw hw => hs1_post r mw osw (star_head hstep1 hw), RunStateLift.inside hk'⟩
+            | det hd2' | det_ub hd2' | strLit hd2' | localDecl hd2' | localDecl_ub hd2'
             | call_internal hd2' | call_internal_ub hd2' | call_ext hd2' | call_ext_ub hd2' =>
               rw [hd2] at hd2'; cases hd2'
           | allocStr str fs' ctx' mods' e' b' m'' os'' k1' =>
@@ -2075,7 +2128,7 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
               have hstep1 : Sem.Step prog cfg ext (.running ctrl e b m_ os_ k1) _ := .strLit hd1 hsz halloc
               exact ⟨_, fun w hw => hs1_safe w (star_head hstep1 hw),
                 fun r mw osw hw => hs1_post r mw osw (star_head hstep1 hw), RunStateLift.inside hk'⟩
-            | det hd2' | det_ub hd2' | localDecl hd2' | localDecl_ub hd2'
+            | det hd2' | det_ub hd2' | readUndefInt hd2' | localDecl hd2' | localDecl_ub hd2'
             | call_internal hd2' | call_internal_ub hd2' | call_ext hd2' | call_ext_ub hd2' =>
               rw [hd2] at hd2'; cases hd2'
           | allocLocal d i? rest e' b' m'' os'' k1' =>
@@ -2089,7 +2142,7 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
             | localDecl_ub hd2' hbad =>
               rw [hd2] at hd2'; cases hd2'
               exact False.elim (hs1_safe .ub (.tail (.refl _) (.localDecl_ub hd1 hbad)) rfl)
-            | det hd2' | det_ub hd2' | strLit hd2'
+            | det hd2' | det_ub hd2' | readUndefInt hd2' | strLit hd2'
             | call_internal hd2' | call_internal_ub hd2' | call_ext hd2' | call_ext_ub hd2' =>
               rw [hd2] at hd2'; cases hd2'
           | callFn sym fty args_ fs' ctx' e' b' m'' os'' k1' =>
@@ -2116,7 +2169,7 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
             | call_ext_ub hd2' hnfn hbad =>
               rw [hd2] at hd2'; cases hd2'
               exact False.elim (hs1_safe .ub (.tail (.refl _) (.call_ext_ub hd1 hnfn hbad)) rfl)
-            | det hd2' | det_ub hd2' | strLit hd2' | localDecl hd2' | localDecl_ub hd2' =>
+            | det hd2' | det_ub hd2' | readUndefInt hd2' | strLit hd2' | localDecl hd2' | localDecl_ub hd2' =>
               rw [hd2] at hd2'; cases hd2'
     · rcases SafeUntil.cases hsu with hr | ⟨hq, hnot, hrun⟩
       · exact Or.inl hr

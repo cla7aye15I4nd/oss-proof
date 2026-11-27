@@ -179,6 +179,7 @@ c_fn int ZEXPORT deflateInit_(z_streamp strm, int level, const char *version, in
   requires init_stream_ready(strm) && opt_cstring(version);
   modifies strm;
   ensures  view' == (ret == 0 ? view.addStream(strm, STREAM_DEFLATE) : view);
+  ensures  ret != 0 || stream_init_post(strm, true);
 {
   return deflateInit2_(strm, level, Z_DEFLATED, MAX_WBITS, DEF_MEM_LEVEL,
                        Z_DEFAULT_STRATEGY, version, stream_size);
@@ -190,6 +191,7 @@ c_fn int ZEXPORT deflateInit2_(z_streamp strm, int level, int method,
   requires init_stream_ready(strm) && opt_cstring(version);
   modifies strm;
   ensures  view' == (ret == 0 ? view.addStream(strm, STREAM_DEFLATE) : view);
+  ensures  ret != 0 || stream_init_post(strm, true);
 {
   deflate_state *s;
   int wrap = 1;
@@ -442,6 +444,7 @@ c_fn int ZEXPORT deflateReset(z_streamp strm)
   requires stream_alive(strm, STREAM_DEFLATE);
   modifies strm;
   ensures  view' == view;
+  ensures  ret != 0 || stream_reset_post(strm, true);
 {
   int ret;
 
@@ -544,8 +547,9 @@ c_fn int ZEXPORT deflateParams(z_streamp strm, int level, int strategy)
       (st->status == 69 ==> (h->extra == NULL ==> st->gzindex == 0) && (h->extra != NULL ==> st->gzindex <= h->extra_len % 65536)) &&
       (st->status == 73 ==> (h->name == NULL ==> st->gzindex == 0) && (h->name != NULL ==> st->gzindex <= strlen(h->name))) &&
       (st->status == 91 ==> (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))));
-  modifies writes_stream(strm);
+  modifies writes_stream(strm, STREAM_DEFLATE);
   ensures  view' == view;
+  ensures  stream_step_post(strm, true);
 {
   deflate_state *s;
   compress_func func;
@@ -717,8 +721,9 @@ c_fn int ZEXPORT deflate(z_streamp strm, int flush)
       (st->status == 69 ==> (h->extra == NULL ==> st->gzindex == 0) && (h->extra != NULL ==> st->gzindex <= h->extra_len % 65536)) &&
       (st->status == 73 ==> (h->name == NULL ==> st->gzindex == 0) && (h->name != NULL ==> st->gzindex <= strlen(h->name))) &&
       (st->status == 91 ==> (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))));
-  modifies writes_stream(strm);
+  modifies writes_stream(strm, STREAM_DEFLATE);
   ensures  view' == view;
+  ensures  stream_step_post(strm, true);
 {
   int old_flush;
   deflate_state *s;

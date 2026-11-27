@@ -1153,7 +1153,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       vc_unfold_to_loop
       vc_unfold_to_loop
       vc_unfold_to_loop
-      unfold vcReadHeapPlace
+      unfold vcReadDerefPlace
       simp only [CTy.unqual]
       refine ⟨by decide, ⟨slblk, hsl_blk1⟩, (fun _ h => nomatch h), ?_⟩
       rw [hsl_rv1]
@@ -1162,7 +1162,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       subst heq
       vc_unfold_to_loop
       vc_unfold_to_loop
-      unfold vcReadHeapPlace
+      unfold vcReadDerefPlace
       simp only [CTy.unqual]
       refine ⟨by decide, ⟨dlblk, hdl_blk1⟩, (fun _ h => nomatch h), ?_⟩
       rw [hdl_rv1]
@@ -2773,7 +2773,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
         simp only [ne_eq, not_true_eq_false, not_false_eq_true, false_implies, forall_const, true_and]
         vc_unfold_to_loop
         vc_unfold_to_loop
-        unfold vcReadHeapPlace
+        unfold vcReadDerefPlace
         simp only [CTy.unqual]
         refine ⟨by decide, ⟨dlblk, hdl_blk1⟩, (fun _ h => nomatch h), ?_⟩
         rw [hdl_rv1]
@@ -2813,7 +2813,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     simp only [ne_eq, not_true_eq_false, not_false_eq_true, false_implies, forall_const, true_and]
     vc_unfold_to_loop
     vc_unfold_to_loop
-    unfold vcReadHeapPlace
+    unfold vcReadDerefPlace
     simp only [CTy.unqual]
     refine ⟨by decide, ⟨slblk, hsl_blk1⟩, (fun _ h => nomatch h), ?_⟩
     rw [hsl_rv1]
@@ -3023,6 +3023,7 @@ theorem uncompress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact Or.inr (Or.inr (Or.inl (hmb_mod b hmb)))
           · exact False.elim hf,
         fun _ hf => False.elim hf,
+        fun _ h => Or.inl h,
         by simp [Zlib.Uncompr.uncompress2_z_contract],
         localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream⟩)
 
