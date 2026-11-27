@@ -434,7 +434,7 @@ private theorem readNatField?_zStream_u32 {tags : TypeEnv} {m : Mem} {b : BlockI
     (hf : zStreamSchema.field? fld = some fd)
     (hu : fd.ty.unqual = .int .u32)
     (hr : readNatField? tags m (.ptr b off) "z_stream_s" fld = some n) :
-    ∃ bv : BitVec 32,
+    ∃ bv : BitVec IntKind.u32.bits,
       Sem.readVal tags m b (Int64.ofInt (off.toInt + fd.off)) fd.ty = some (.int .u32 bv) ∧
       bv.toNat = n := by
   dsimp only [readNatField?, bind, Option.bind] at hr
@@ -443,7 +443,7 @@ private theorem readNatField?_zStream_u32 {tags : TypeEnv} {m : Mem} {b : BlockI
   | some v =>
     rw [hrf] at hr
     have hrv := readField?_zStream_to_readVal hok hf hrf
-    have hv_u32 : ∃ bv : BitVec 32, v = .int .u32 bv := by
+    have hv_u32 : ∃ bv : BitVec IntKind.u32.bits, v = .int .u32 bv := by
       have hrv' : Sem.readVal tags m b (Int64.ofInt (off.toInt + fd.off)) (.int .u32) = some v := by
         unfold Sem.readVal at hrv ⊢
         rw [hu] at hrv
@@ -476,7 +476,7 @@ private theorem readNatField?_zStream_u32 {tags : TypeEnv} {m : Mem} {b : BlockI
     exact ⟨bv, hrv, hr⟩
 
 private theorem structAt_readNatField?_u32 {tags : TypeEnv} {m : Mem} {b : BlockId}
-    {vals : FieldVals} {fld : String} {fd : FieldDesc} {bv : BitVec 32}
+    {vals : FieldVals} {fld : String} {fd : FieldDesc} {bv : BitVec IntKind.u32.bits}
     (hs : StructAt tags m b 0 zStreamSchema true vals)
     (hf : zStreamSchema.field? fld = some fd)
     (hv : vals fld = some (.int .u32 bv)) :
@@ -486,7 +486,7 @@ private theorem structAt_readNatField?_u32 {tags : TypeEnv} {m : Mem} {b : Block
   rfl
 
 private theorem structAt_zStream_of_fields {tags : TypeEnv} {m : Mem} {sb : BlockId}
-    {nextIn nextOut : Val} {avIn avOut : BitVec 32}
+    {nextIn nextOut : Val} {avIn avOut : BitVec IntKind.u32.bits}
     (hok : StructLayoutOK tags zStreamSchema)
     (htc : TypedCell tags m (.ptr sb 0) (.structTy "z_stream_s"))
     (hni : readField? tags m (.ptr sb 0) "z_stream_s" "next_in" = some nextIn)
@@ -634,6 +634,28 @@ private theorem zStream_mut_preserves_deflate {tags : TypeEnv} {gEnv : Env} {m m
     ⟨ad, by unfold readNatField? at had ⊢; rw [had_f]; exact had⟩,
     ⟨dt, by unfold readIntField? at hdt ⊢; rw [hdt_f]; exact hdt⟩⟩
 
+private theorem deflateStateInv_unique {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val}
+    {dw1 dw2 : DeflateWitness}
+    (h1 : DeflateStateInv tags gEnv m strmPtr dw1)
+    (h2 : DeflateStateInv tags gEnv m strmPtr dw2) : dw1 = dw2 := by
+  rcases h1.1 with ⟨_, _, hst1, _, _, _, _, _, _, _, _, _,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hwin1, _, hprev1, _,
+      ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhead1, _⟩, _⟩,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpbuf1, _⟩, _⟩
+  rcases h2.1 with ⟨_, _, hst2, _, _, _, _, _, _, _, _, _,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hwin2, _, hprev2, _,
+      ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhead2, _⟩, _⟩,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpbuf2, _⟩, _⟩
+  rw [hst1] at hst2; injection hst2 with hst_p; injection hst_p with hst_eq
+  rw [← hst_eq] at hwin2 hprev2 hhead2 hpbuf2
+  rw [hwin1] at hwin2; injection hwin2 with hwin_p; injection hwin_p with hwin_eq
+  rw [hprev1] at hprev2; injection hprev2 with hprev_p; injection hprev_p with hprev_eq
+  rw [hhead1] at hhead2; injection hhead2 with hhead_p; injection hhead_p with hhead_eq
+  rw [hpbuf1] at hpbuf2; injection hpbuf2 with hpbuf_p; injection hpbuf_p with hpbuf_eq
+  cases dw1; cases dw2
+  simp only at hst_eq hwin_eq hprev_eq hhead_eq hpbuf_eq
+  subst hst_eq; subst hwin_eq; subst hprev_eq; subst hhead_eq; subst hpbuf_eq; rfl
+
 private theorem readable_slice_u8 {m : Mem} {b : BlockId} {off : Int64} {len k n : Nat}
     (hr : Readable m (.ptr b off) len) (hle : k + n ≤ len) :
     Readable m (.ptr b (Int64.ofInt (off.toInt + k))) n := by
@@ -694,7 +716,7 @@ private theorem evalPtrDiff_bytef_ptr {tags : TypeEnv} {m : Mem} {b : BlockId} {
     (hb : m.blocks b = some blk) (h0 : 0 ≤ off.toInt) (hle : off.toInt.toNat + written ≤ blk.size) :
     Sem.evalPtrDiff Zlib.Spec.zlibPointerConfig tags m
       (.ptr b (Int64.ofInt (off.toInt + written))) (.ptr b off) bytefCTy =
-      some (.int .i64 (BitVec.ofInt 64 written)) := by
+      some (.int .i64 (BitVec.ofInt IntKind.i64.bits written)) := by
   have hszlt := blk.sizeLt; rw [ptrDiffLimit_val] at hszlt
   have hoff_w : (Int64.ofInt (off.toInt + written)).toInt = off.toInt + written :=
     int64_ofInt_toInt (by omega) (by omega)
@@ -759,23 +781,23 @@ private theorem strLit_zlibVersion_post {m : Mem} {bid : BlockId} (hle : m.nextB
     exact hstr0
   exact ⟨hro, ⟨bid, 0, "1.4.0.1-motley".utf8ByteSize, rfl, hstr⟩⟩
 
-private theorem u64_sub_u32_toNat (a : BitVec 64) (b : BitVec 32) (hle : b.toNat ≤ a.toNat) :
-    (a - BitVec.ofInt 64 (b.toNat : Int)).toNat = a.toNat - b.toNat := by
-  have hb64 : (BitVec.ofInt 64 (b.toNat : Int)).toNat = b.toNat := by
+private theorem u64_sub_u32_toNat (a : BitVec IntKind.u64.bits) (b : BitVec IntKind.u32.bits)
+    (hle : b.toNat ≤ a.toNat) :
+    (a - BitVec.ofInt IntKind.u64.bits (b.toNat : Int)).toNat = a.toNat - b.toNat := by
+  have hb64 : (BitVec.ofInt IntKind.u64.bits (b.toNat : Int)).toNat = b.toNat := by
     rw [BitVec.toNat_ofInt]
-    have hlt : b.toNat < 2 ^ 64 := Nat.lt_trans b.isLt (by decide)
-    have hmod : (b.toNat : Int) % (2 ^ 64 : Nat) = (b.toNat : Int) :=
+    have hlt : b.toNat < 2 ^ IntKind.u64.bits := Nat.lt_trans b.isLt (by decide)
+    have hmod : (b.toNat : Int) % (2 ^ IntKind.u64.bits : Nat) = (b.toNat : Int) :=
       Int.emod_eq_of_lt (Int.natCast_nonneg _) (Int.ofNat_lt.mpr hlt)
     rw [hmod, Int.toNat_natCast]
-  rw [BitVec.toNat_sub, hb64]
-  have hlt := a.isLt
-  omega
+  rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def, hb64]; exact hle), hb64]
 
-private theorem u32_ofInt_u64_toNat (a : BitVec 64) (hle : a.toNat ≤ 4294967295) :
-    (BitVec.ofInt 32 (a.toNat : Int)).toNat = a.toNat := by
+private theorem u32_ofInt_u64_toNat (a : BitVec IntKind.u64.bits) (hle : a.toNat ≤ 4294967295) :
+    (BitVec.ofInt IntKind.u32.bits (a.toNat : Int)).toNat = a.toNat := by
   rw [BitVec.toNat_ofInt]
-  have hmod : (a.toNat : Int) % (2 ^ 32 : Nat) = (a.toNat : Int) :=
-    Int.emod_eq_of_lt (Int.natCast_nonneg _) (by omega)
+  have hmod : (a.toNat : Int) % (2 ^ IntKind.u32.bits : Nat) = (a.toNat : Int) :=
+    Int.emod_eq_of_lt (Int.natCast_nonneg _)
+      (Int.ofNat_lt.mpr (Nat.lt_of_le_of_lt hle (by decide)))
   rw [hmod, Int.toNat_natCast]
 
 private theorem zStream_nextOut_add_assoc (doff : Int64) (written delta : Nat)
@@ -826,7 +848,7 @@ private theorem compress_localEffect_to_ZlibInv
     exact heff.2.2.1 b (by simp [hbm]) (touchesBlock_nil b) hnmb id
   have hsw_old : ∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1 ∈ p.2.ownedList) := by
     intro p hp
-    exact ⟨(hst p hp).1, fun hin => (hst p hp).2 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hin))⟩
+    exact ⟨(hst p hp).1, fun hin => (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hin))⟩
   have hpair := LocalEffect_to_ZlibInv_untouched_others (owned' := owned) heff.to_osLocalEffect
     hsw_old hgz hroG (fun _ => True) (fun _ => True)
     (fun p hp _ => by
@@ -849,7 +871,7 @@ private theorem compress_localEffect_to_ZlibInv
         | false => simp [hal8, guard, failure] at hsf
         | true => simp [hal8, hin8, guard, failure] at hsf
       refine ⟨⟨touchesBlock_nil p.1, hnp_mb, id, hnp_err, fun _ => hos ▸ rfl⟩,
-        fun b hb => ?_, fun _ _ => ⟨id, fun _ => hos ▸ rfl⟩, (hst p hp).2⟩
+        fun b hb => ?_, fun ibw heq => ⟨id, fun _ => hos ▸ rfl, (hst p hp).2.2 ibw heq⟩, (hst p hp).2.1⟩
       have hbo : owned b := (hown b).mpr (mem_allOwnedList_of_stream hp hb)
       have hb_ne := (hinv_full.owned_heap_not_m0 hbo).2.2
       exact ⟨touchesBlock_nil b, fun hmb => hmb_no_own b hmb hbo, id, hbase.errnoBlkEq ▸ hb_ne,
@@ -912,10 +934,11 @@ private def compress2ZMeas (tags : TypeEnv) (s : SymState) : Nat :=
   regU64Nat s "sourceLen" + stkStreamU32Nat tags s "avail_in"
 
 private abbrev compress2ZRegs
-    (leftCur : BitVec 64) (errCur : BitVec 32) (level : BitVec 32)
-    (srcLenCur : BitVec 64) (source destLen dest : Val) : RegEnv :=
+    (leftCur : BitVec IntKind.u64.bits) (errCur : BitVec IntKind.i32.bits)
+    (level : BitVec IntKind.i32.bits) (srcLenCur : BitVec IntKind.u64.bits)
+    (source destLen dest : Val) : RegEnv :=
   [("left", .int .u64 leftCur, zSizeTCTy),
-   ("max", .int .u32 (BitVec.ofInt 32 (-1)), .const_ uIntCTy),
+   ("max", .int .u32 (BitVec.ofInt IntKind.u32.bits (-1)), .const_ uIntCTy),
    ("err", .int .i32 errCur, .int .i32),
    ("level", .int .i32 level, .int .i32),
    ("sourceLen", .int .u64 srcLenCur, zSizeTCTy),
@@ -927,9 +950,10 @@ private def compress2ZLoopInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSSta
     (s0 : SymState) (n : Nat) (s1 : SymState) : Prop :=
   s1.os = s0.os ∧ s1.stack = s0.stack ∧
   ∃ (streamBid : BlockId) (dw : DeflateWitness) (dest : Val) (dlb : BlockId) (dloff : Int64)
-    (left0 : BitVec 64) (source : Val) (srcLen0 : BitVec 64) (level : BitVec 32)
-    (leftCur srcLenCur : BitVec 64) (errCur : BitVec 32)
-    (written : Nat) (avOut : BitVec 32) (consumed : Nat) (avIn : BitVec 32)
+    (left0 : BitVec IntKind.u64.bits) (source : Val) (srcLen0 : BitVec IntKind.u64.bits)
+    (level : BitVec IntKind.i32.bits)
+    (leftCur srcLenCur : BitVec IntKind.u64.bits) (errCur : BitVec IntKind.i32.bits)
+    (written : Nat) (avOut : BitVec IntKind.u32.bits) (consumed : Nat) (avIn : BitVec IntKind.u32.bits)
     (nextIn nextOut : Val) (wrapCur : Int),
     s0.stack = [("stream", streamBid, zStreamCTy)] ∧
     s0.regs = compress2ZRegs left0 0 level srcLen0 source (.ptr dlb dloff) dest ∧
@@ -986,12 +1010,14 @@ private theorem compress2ZSpecs_deflateInit {prog : Prog} {gEnv : Env} {m0 : Mem
     let specs : SpecEnv prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
       SpecEnv.insert (SpecEnv.insert (SpecEnv.insert (fun _ => none)
         hd.deflateEnd.spec) hd.deflate.spec) hd.deflateInit_.spec
-    specs "deflateInit_" = some hd.deflateInit_.spec := by
+    specs.toContracts "deflateInit_" = some hd.deflateInit_.spec.toCallContract := by
   intro specs
-  change SpecEnv.insert _ hd.deflateInit_.spec "deflateInit_" = some hd.deflateInit_.spec
-  have hs : hd.deflateInit_.spec.sym = "deflateInit_" := hd.deflateInit_.sym_eq
-  rw [← hs]
-  exact SpecEnv.insert_self _ hd.deflateInit_.spec
+  have h1 : specs "deflateInit_" = some hd.deflateInit_.spec := by
+    change SpecEnv.insert _ hd.deflateInit_.spec "deflateInit_" = some hd.deflateInit_.spec
+    have hs : hd.deflateInit_.spec.sym = "deflateInit_" := hd.deflateInit_.sym_eq
+    rw [← hs]
+    exact SpecEnv.insert_self _ hd.deflateInit_.spec
+  simp [SpecEnv.toContracts, h1]
 
 private theorem compress2ZSpecs_deflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
@@ -999,13 +1025,15 @@ private theorem compress2ZSpecs_deflate {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     let specs : SpecEnv prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
       SpecEnv.insert (SpecEnv.insert (SpecEnv.insert (fun _ => none)
         hd.deflateEnd.spec) hd.deflate.spec) hd.deflateInit_.spec
-    specs "deflate" = some hd.deflate.spec := by
+    specs.toContracts "deflate" = some hd.deflate.spec.toCallContract := by
   intro specs
-  change SpecEnv.insert (SpecEnv.insert _ hd.deflate.spec) hd.deflateInit_.spec "deflate" = some hd.deflate.spec
-  rw [SpecEnv.insert_ne _ _ (by rw [hd.deflateInit_.sym_eq]; decide)]
-  have hs : hd.deflate.spec.sym = "deflate" := hd.deflate.sym_eq
-  rw [← hs]
-  exact SpecEnv.insert_self _ hd.deflate.spec
+  have h1 : specs "deflate" = some hd.deflate.spec := by
+    change SpecEnv.insert (SpecEnv.insert _ hd.deflate.spec) hd.deflateInit_.spec "deflate" = some hd.deflate.spec
+    rw [SpecEnv.insert_ne _ _ (by rw [hd.deflateInit_.sym_eq]; decide)]
+    have hs : hd.deflate.spec.sym = "deflate" := hd.deflate.sym_eq
+    rw [← hs]
+    exact SpecEnv.insert_self _ hd.deflate.spec
+  simp [SpecEnv.toContracts, h1]
 
 private theorem compress2ZSpecs_deflateEnd {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
@@ -1013,15 +1041,23 @@ private theorem compress2ZSpecs_deflateEnd {prog : Prog} {gEnv : Env} {m0 : Mem}
     let specs : SpecEnv prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
       SpecEnv.insert (SpecEnv.insert (SpecEnv.insert (fun _ => none)
         hd.deflateEnd.spec) hd.deflate.spec) hd.deflateInit_.spec
-    specs "deflateEnd" = some hd.deflateEnd.spec := by
+    specs.toContracts "deflateEnd" = some hd.deflateEnd.spec.toCallContract := by
   intro specs
-  change SpecEnv.insert (SpecEnv.insert (SpecEnv.insert _ hd.deflateEnd.spec) hd.deflate.spec)
-    hd.deflateInit_.spec "deflateEnd" = some hd.deflateEnd.spec
-  rw [SpecEnv.insert_ne _ _ (by rw [hd.deflateInit_.sym_eq]; decide)]
-  rw [SpecEnv.insert_ne _ _ (by rw [hd.deflate.sym_eq]; decide)]
-  have hs : hd.deflateEnd.spec.sym = "deflateEnd" := hd.deflateEnd.sym_eq
-  rw [← hs]
-  exact SpecEnv.insert_self _ hd.deflateEnd.spec
+  have h1 : specs "deflateEnd" = some hd.deflateEnd.spec := by
+    change SpecEnv.insert (SpecEnv.insert (SpecEnv.insert _ hd.deflateEnd.spec) hd.deflate.spec)
+      hd.deflateInit_.spec "deflateEnd" = some hd.deflateEnd.spec
+    rw [SpecEnv.insert_ne _ _ (by rw [hd.deflateInit_.sym_eq]; decide)]
+    rw [SpecEnv.insert_ne _ _ (by rw [hd.deflate.sym_eq]; decide)]
+    have hs : hd.deflateEnd.spec.sym = "deflateEnd" := hd.deflateEnd.sym_eq
+    rw [← hs]
+    exact SpecEnv.insert_self _ hd.deflateEnd.spec
+  simp [SpecEnv.toContracts, h1]
+
+local macro "vc_split" : tactic => `(tactic| (
+  try simp only [vcBranch_ite_decide, vcBranch_ite_bool, vcBranch_bool_not, vcBranch_ite_int,
+    vcBranch_int, vcBranch_ptr, vcBranch_null, vcBranch_fnPtr,
+    decide_true, decide_false, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte]
+  constructor))
 
 set_option maxHeartbeats 3200000 in
 private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -1093,18 +1129,6 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     exact ⟨dlen, by rw [hdl, readU64?_congr_block hdl_eq, ← hdl]; exact hrd⟩
   -- Unfold `int err; const uInt max = (uInt)-1; z_size_t left;`
   -- leaving `[stmt_guard] ++ rest` as a statement list!
-  change vcStmtListGen true prog Zlib.Spec.zlibPointerConfig specs.toContracts
-    (prog.fnStatics "compress2_z" ++ prog.globalEnv) (.int .i32) _
-    { regs := _, stack := [("stream", streamBid, zStreamCTy)], mem := m_stk, os := os } _
-  rw [vcStmtListGen_cons_mk, vcStmtGen_decl_mk, vcDeclList_reg_none_mk]
-  refine ⟨by decide, by decide, by decide, ?_⟩
-  rw [vcDeclList_nil_mk, vcStmtListGen_cons_mk, vcStmtGen_decl_mk, vcDeclList_reg_expr_mk]
-  vc_unfold_to_loop
-  refine ⟨by decide, by decide, by decide, ?_⟩
-  rw [vcStmtListGen_cons_mk, vcStmtGen_decl_mk, vcDeclList_reg_none_mk]
-  refine ⟨by decide, by decide, by decide, ?_⟩
-  rw [vcDeclList_nil_mk]
-  -- Split `[if (...) return Z_STREAM_ERROR;] ++ ss_after_guard` with `vcStmtListGen_append`
   let s_pre : SymState :=
     { regs := [("left", .undef, zSizeTCTy),
                ("max", .int .u32 (BitVec.ofInt 32 (-1)), .const_ uIntCTy),
@@ -1117,6 +1141,22 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       stack := [("stream", streamBid, zStreamCTy)]
       mem := m_stk
       os := os }
+  change vcStmtListGen true prog Zlib.Spec.zlibPointerConfig specs.toContracts
+    (prog.fnStatics "compress2_z" ++ prog.globalEnv) (.int .i32) _
+    { regs := _, stack := [("stream", streamBid, zStreamCTy)], mem := m_stk, os := os } _
+  refine vcStmtListGen_append (ss1 := [_, _, _]) (ss2 := _) (J := fun s => s = s_pre)
+    (fun _ => rfl) (fun _ => rfl) ?_ ?_
+  · vc_unfold_to_loop
+    refine ⟨by rw [sizeofTy_int]; decide, by rw [alignofTy_int]; decide, by decide, ?_⟩
+    vc_unfold_to_loop
+    refine ⟨by simp [sizeofTy, IntKind.bytes]; decide,
+      by simp [alignofTy, IntKind.align]; decide, ⟨_, rfl⟩, fun bv' hbv' => ?_⟩
+    subst bv'
+    refine ⟨by rw [sizeofTy_u64_alias prog.tags zSizeTCTy rfl]; decide,
+      by rw [alignofTy_u64_alias prog.tags zSizeTCTy rfl]; decide, rfl⟩
+  intro s_pre' hs_pre'
+  subst hs_pre'
+  -- Split `[if (...) return Z_STREAM_ERROR;] ++ ss_after_guard` with `vcStmtListGen_append`
   let J_guard : SymState → Prop := fun s =>
     s = s_pre ∧
     ∃ (dlb : BlockId) (dloff : Int64) (dlenBv : BitVec 64),
@@ -1136,6 +1176,37 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   refine vcStmtListGen_append (ss1 := [_]) (ss2 := _) (J := J_guard)
     (fun _ => rfl) (fun _ => rfl) ?_ ?_
   · -- Part A: Initial argument validation guard `if (...) return Z_STREAM_ERROR;`
+    have hgt_u64 : ∀ (x : BitVec IntKind.u64.bits) (K : Val → CTy → Prop),
+        (x.toNat > 0 → K (.int .i32 1) (.int .i32)) →
+        (x.toNat = 0 → K (.int .i32 0) (.int .i32)) →
+        vcBinary Zlib.Spec.zlibPointerConfig prog.tags m_stk .gt
+          (.int .u64 x) (.int .u64) (Sem.ofIntCast .i32 0) (.int .i32) K := by
+      intro x K hpos hzero
+      vc_unfold_to_loop
+      by_cases hx : x.toNat = 0
+      · have h0 : ¬ ((0 : Int) < 0) := by decide
+        simpa [hx, h0] using hzero hx
+      · have hgt : 0 < x.toNat := Nat.pos_of_ne_zero hx
+        simpa [hgt] using hpos hgt
+    have hnull_eq0 : ∀ (el : CTy) K, K (.int .i32 1) (.int .i32) →
+        vcBinary Zlib.Spec.zlibPointerConfig prog.tags m_stk .eq .null (CTy.ptr el).decay (Sem.ofIntCast .i32 0) (.int .i32) K :=
+      fun _ _ hK => by simp only [Sem.ofIntCast, bv_ofInt_zero, vcBinary_null_zero_eq]; exact hK
+    have hptr_eq0 : ∀ (b : BlockId) (off : Int64) (el : CTy) K, K (.int .i32 0) (.int .i32) →
+        vcBinary Zlib.Spec.zlibPointerConfig prog.tags m_stk .eq (.ptr b off) (CTy.ptr el).decay (Sem.ofIntCast .i32 0) (.int .i32) K :=
+      fun _ _ _ _ hK => by simp only [Sem.ofIntCast, bv_ofInt_zero, vcBinary_ptr_zero_eq]; exact hK
+    let retErr : SymState → Prop := fun s =>
+      vcStmtGen true prog Zlib.Spec.zlibPointerConfig specs.toContracts
+        (prog.fnStatics "compress2_z" ++ prog.globalEnv) (.int .i32)
+        { normal := J_guard, onBreak := fun _ => False, onContinue := fun _ => False,
+          onReturn := fun rv m' os' => Compress2ZPost prog gEnv m0 os0 m os
+            [dest, destLen, source, .int .u64 sourceLen, .int .i32 level] rv m' os',
+          onGoto := fun _ _ => False }
+        s (.returnStmt (some (.paren (.unary .neg (.lit 2)))))
+    have hret_err : retErr s_pre := by
+      dsimp only [retErr, s_pre, zSizeTCTy, bytefCTy, uIntCTy]
+      vc_unfold_to_loop
+      refine ⟨by decide, ?_⟩
+      exact hret_stream_err
     -- Helper for checking `destLen == Z_NULL || (*destLen > 0 && dest == Z_NULL)` when `source` passed
     have hcheck_dl :
         (sourceLen.toNat = 0 ∨
@@ -1144,27 +1215,40 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
         vcExprR prog Zlib.Spec.zlibPointerConfig specs.toContracts
           (prog.fnStatics "compress2_z" ++ prog.globalEnv) s_pre [] []
           (.binary .eq (.var "destLen") (.lit 0))
-          (fun v1 _ s1 _ _ => vcBranch v1
+          (fun v2 _ s2 _ _ => vcBranch v2
             (vcBranch (.int .i32 1)
-              (Compress2ZPost prog gEnv m0 os0 m os
-                [dest, destLen, source, .int .u64 sourceLen, .int .i32 level]
-                (.int .i32 (BitVec.ofInt 32 (-2))) (s1.exitFn) s1.os)
-              (J_guard s1))
-            (vcExprR prog Zlib.Spec.zlibPointerConfig specs.toContracts
-              (prog.fnStatics "compress2_z" ++ prog.globalEnv) s1 [] []
-              (.paren (.logAnd (.binary .gt (.deref (.var "destLen")) (.lit 0))
-                (.binary .eq (.var "dest") (.lit 0))))
-              (fun v2 _ s2 _ _ => vcBranch v2
-                (Compress2ZPost prog gEnv m0 os0 m os
-                  [dest, destLen, source, .int .u64 sourceLen, .int .i32 level]
-                  (.int .i32 (BitVec.ofInt 32 (-2))) (s2.exitFn) s2.os)
-                (J_guard s2)))) := by
+              (vcBranch (.int .i32 1) (retErr s2) (J_guard s2))
+              (vcExprR prog Zlib.Spec.zlibPointerConfig specs.toContracts
+                (prog.fnStatics "compress2_z" ++ prog.globalEnv) s2 [] []
+                (.paren (.logAnd (.binary .gt (.deref (.var "destLen")) (.lit 0))
+                  (.binary .eq (.var "dest") (.lit 0))))
+                (fun v3 _ s3 _ _ => vcBranch v3
+                  (vcBranch (.int .i32 1) (retErr s3) (J_guard s3))
+                  (vcBranch (.int .i32 0) (retErr s3) (J_guard s3)))))
+            (vcBranch (.int .i32 0)
+              (vcBranch (.int .i32 1) (retErr s2) (J_guard s2))
+              (vcExprR prog Zlib.Spec.zlibPointerConfig specs.toContracts
+                (prog.fnStatics "compress2_z" ++ prog.globalEnv) s2 [] []
+                (.paren (.logAnd (.binary .gt (.deref (.var "destLen")) (.lit 0))
+                  (.binary .eq (.var "dest") (.lit 0))))
+                (fun v3 _ s3 _ _ => vcBranch v3
+                  (vcBranch (.int .i32 1) (retErr s3) (J_guard s3))
+                  (vcBranch (.int .i32 0) (retErr s3) (J_guard s3)))))) := by
       intro hsrc_ok
       rcases hdl_pre with rfl | ⟨dlb, dloff, dlen, rfl, hdl_tc, hdl_m0, hdl_err, hdl_rd, hdest_post⟩
-      · vc_unfold_to_loop
-        simpa [s_pre, SymState.exitFn] using hret_stream_err
-      · vc_unfold_to_loop
-        rcases hdl_tc with ⟨_, _, dlblk, _, hdl_b, hdl_p, hdl_in, hdl_al⟩
+      · rw [vcExprR_binary_mk, vcExprR_var_mk]
+        dsimp only [s_pre, zSizeTCTy, bytefCTy, uIntCTy, RegEnv.lookup, vcVarCont]
+        simp only [string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+          Bool.false_eq_true, ↓reduceIte, isScalarPlaceTy_ptr, List.not_mem_nil, not_false_eq_true,
+          val_null_ne_undef, true_and]
+        rw [vcExprR_lit_mk]
+        apply hnull_eq0
+        rw [vcBranch_int, vcBranch_int, vcBranch_int]
+        exact ⟨fun _ => ⟨fun _ => ⟨fun _ => hret_err, fun h0 => False.elim (h0 (by decide))⟩,
+          fun h0 => False.elim (h0 (by decide))⟩,
+          fun h0 => False.elim (h0 (by decide))⟩
+      · rcases hdl_tc with ⟨_, _, dlblk, hptr_dl, hdl_b, hdl_p, hdl_in, hdl_al⟩
+        cases hptr_dl
         have hdl_ne_sb : dlb ≠ streamBid :=
           Nat.ne_of_lt (Nat.lt_of_lt_of_le (lt_nextBlock_of_some hdl_b) hle_sb)
         have hdl_tc_stk : TypedCell prog.tags m_stk (.ptr dlb dloff) (.int .u64) :=
@@ -1174,16 +1258,57 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
           rw [readU64?_congr_block (hsb_agree dlb hdl_ne_sb)]; exact hdl_rd
         obtain ⟨dlenBv, hdl_rv_stk, hdlen_eq⟩ :=
           readU64?_to_readVal (tags := prog.tags) (ty := zSizeTCTy) rfl hdl_rd_stk
-        refine ⟨by decide, by intro _ hm; cases hm, by intro _ hm; cases hm, ?_⟩
-        change (match Sem.readVal prog.tags m_stk dlb dloff zSizeTCTy with | some v => _ | none => False)
-        rw [hdl_rv_stk]
-        vc_unfold_to_loop
-        vc_branch
+        rw [vcExprR_binary_mk, vcExprR_var_mk]
+        dsimp only [s_pre, zSizeTCTy, bytefCTy, uIntCTy, RegEnv.lookup, vcVarCont]
+        simp only [string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+          Bool.false_eq_true, ↓reduceIte, isScalarPlaceTy_ptr, List.not_mem_nil, not_false_eq_true,
+          val_ptr_ne_undef, true_and]
+        rw [vcExprR_lit_mk]
+        apply hptr_eq0
+        rw [vcBranch_int]
+        refine ⟨fun h0 => False.elim (h0 rfl), fun _ => ?_⟩
+        rw [vcBranch_int]
+        refine ⟨fun h0 => False.elim (h0 rfl), fun _ => ?_⟩
+        rw [vcExprR_paren_mk, vcExprR_logAnd_mk, vcExprR_binary_mk, vcExprR_deref_mk, vcExprR_var_mk]
+        dsimp only [RegEnv.lookup, vcVarCont, CTy.decay]
+        simp only [string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+          Bool.false_eq_true, ↓reduceIte, isScalarPlaceTy_ptr, List.not_mem_nil, not_false_eq_true,
+          val_ptr_ne_undef, true_and]
+        unfold vcReadDerefPlace; dsimp only
+        refine ⟨rfl, ⟨dlblk, (hsb_agree dlb hdl_ne_sb).trans hdl_b⟩, by rintro _ ⟨⟩, ?_⟩
+        have hrv_match : ∀ (P : Val → Prop) (Q : Prop), P (.int .u64 dlenBv) →
+            (match Sem.readVal prog.tags m_stk dlb dloff zSizeTCTy with | some v => P v | none => Q) :=
+          fun P _ hP => by rw [hdl_rv_stk]; exact hP
+        apply hrv_match
+        rw [vcExprR_lit_mk]
+        dsimp only [CTy.decay, CTy.unqual]
+        apply hgt_u64 dlenBv
         · intro hdpos
+          have hdpos' : dlenBv.toNat > 0 := hdpos
+          rw [vcBranch_int]
+          refine ⟨fun _ => ?_, fun h0 => False.elim (h0 (by decide))⟩
           rcases hdest_ty with rfl | ⟨db, doff, rfl⟩
-          · vc_unfold_to_loop
-            simpa [s_pre, SymState.exitFn] using hret_stream_err
-          · vc_unfold_to_loop
+          · rw [vcExprR_binary_mk, vcExprR_var_mk]
+            dsimp only [RegEnv.lookup, vcVarCont]
+            simp only [string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+              Bool.false_eq_true, ↓reduceIte, isScalarPlaceTy_ptr, List.not_mem_nil, not_false_eq_true,
+              val_null_ne_undef, true_and]
+            rw [vcExprR_lit_mk]
+            apply hnull_eq0
+            rw [vcBranch_int, vcBranch_int, vcBranch_int]
+            exact ⟨fun _ => ⟨fun _ => ⟨fun _ => hret_err, fun h0 => False.elim (h0 (by decide))⟩,
+              fun h0 => False.elim (h0 (by decide))⟩,
+              fun h0 => False.elim (h0 (by decide))⟩
+          · rw [vcExprR_binary_mk, vcExprR_var_mk]
+            dsimp only [RegEnv.lookup, vcVarCont]
+            simp only [string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+              Bool.false_eq_true, ↓reduceIte, isScalarPlaceTy_ptr, List.not_mem_nil, not_false_eq_true,
+              val_ptr_ne_undef, true_and]
+            rw [vcExprR_lit_mk]
+            apply hptr_eq0
+            rw [vcBranch_int, vcBranch_int, vcBranch_int]
+            refine ⟨fun h0 => False.elim (h0 rfl), fun _ => ⟨fun h0 => False.elim (h0 rfl), fun _ =>
+              ⟨fun h0 => False.elim (h0 rfl), fun _ => ?_⟩⟩⟩
             refine ⟨rfl, dlb, dloff, dlenBv, rfl, hdl_tc_stk, hdl_m0, hdl_err, hdl_ne_sb,
               hdlen_eq ▸ hdl_rd, hdl_rv_stk, hsrc_ok, ?_⟩
             rcases hdest_post with hnull | ⟨hsep, hcond⟩
@@ -1191,26 +1316,58 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
             · have hdne0 : (dlen == 0) = false := beq_false_of_ne (by omega)
               simp only [hdne0, Bool.false_eq_true, ↓reduceIte] at hcond
               exact Or.inr ⟨db, doff, rfl, hsep, Or.inr ⟨by omega, hdlen_eq ▸ hcond.1, hcond.2 db doff rfl⟩⟩
-        · intro hdzero
-          have hd0 : dlenBv.toNat = 0 := by omega
+        · intro hd0
+          have hd0' : dlenBv.toNat = 0 := hd0
           have hdlen0 : dlen = 0 := by omega
+          rw [vcBranch_int, vcBranch_int, vcBranch_int]
+          refine ⟨fun h0 => False.elim (h0 rfl), fun _ => ⟨fun h0 => False.elim (h0 rfl), fun _ =>
+            ⟨fun h0 => False.elim (h0 rfl), fun _ => ?_⟩⟩⟩
           refine ⟨rfl, dlb, dloff, dlenBv, rfl, hdl_tc_stk, hdl_m0, hdl_err, hdl_ne_sb,
             hdlen_eq ▸ hdl_rd, hdl_rv_stk, hsrc_ok, ?_⟩
           rcases hdest_post with rfl | ⟨hsep, hcond⟩
-          · exact Or.inl ⟨rfl, hd0⟩
+          · exact Or.inl ⟨rfl, hd0'⟩
           · rcases hdest_ty with rfl | ⟨db, doff, rfl⟩
-            · exact Or.inl ⟨rfl, hd0⟩
+            · exact Or.inl ⟨rfl, hd0'⟩
             · simp only [hdlen0, beq_self_eq_true, ↓reduceIte] at hcond
-              exact Or.inr ⟨db, doff, rfl, hsep, Or.inl ⟨hd0, hcond⟩⟩
-    rw [vcStmtListGen_singleton_mk, vcStmtGen_ifStmt_none_mk]
-    dsimp only [s_pre]
-    vc_unfold_to_loop
-    vc_branch
+              exact Or.inr ⟨db, doff, rfl, hsep, Or.inl ⟨hd0', hcond⟩⟩
+    rw [vcStmtListGen_singleton_mk, vcStmtGen_ifStmt_none_mk,
+      vcExprR_logOr_mk, vcExprR_logOr_mk, vcExprR_paren_mk, vcExprR_logAnd_mk,
+      vcExprR_binary_mk, vcExprR_var_mk]
+    dsimp only [s_pre, zSizeTCTy, bytefCTy, uIntCTy, RegEnv.lookup, vcVarCont]
+    simp only [string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+      Bool.false_eq_true, ↓reduceIte, isScalarPlaceTy_typedef, isScalarPlaceTy_int,
+      List.not_mem_nil, not_false_eq_true, true_and]
+    refine ⟨by rintro ⟨⟩, ?_⟩
+    rw [vcExprR_lit_mk]
+    dsimp only [CTy.decay, CTy.unqual]
+    apply hgt_u64 sourceLen
     · intro hsrc_pos
+      rw [vcBranch_int]
+      refine ⟨fun _ => ?_, fun h0 => False.elim (h0 (by decide))⟩
       rcases hsrc_ty with rfl | ⟨srcb, srcoff, rfl⟩
-      · vc_unfold_to_loop
-        simpa [SymState.exitFn] using hret_stream_err
-      · vc_unfold_to_loop
+      · rw [vcExprR_binary_mk, vcExprR_var_mk]
+        dsimp only [RegEnv.lookup, vcVarCont]
+        simp only [string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+          Bool.false_eq_true, ↓reduceIte, isScalarPlaceTy_ptr, List.not_mem_nil, not_false_eq_true,
+          val_null_ne_undef, true_and]
+        rw [vcExprR_lit_mk]
+        apply hnull_eq0
+        rw [vcBranch_int, vcBranch_int, vcBranch_int, vcBranch_int]
+        exact ⟨fun _ => ⟨fun _ => ⟨fun _ => ⟨fun _ => hret_err, fun h0 => False.elim (h0 (by decide))⟩,
+          fun h0 => False.elim (h0 (by decide))⟩,
+          fun h0 => False.elim (h0 (by decide))⟩,
+          fun h0 => False.elim (h0 (by decide))⟩
+      · rw [vcExprR_binary_mk, vcExprR_var_mk]
+        dsimp only [RegEnv.lookup, vcVarCont]
+        simp only [string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+          Bool.false_eq_true, ↓reduceIte, isScalarPlaceTy_ptr, List.not_mem_nil, not_false_eq_true,
+          val_ptr_ne_undef, true_and]
+        rw [vcExprR_lit_mk]
+        apply hptr_eq0
+        rw [vcBranch_int]
+        refine ⟨fun h0 => False.elim (h0 rfl), fun _ => ?_⟩
+        rw [vcBranch_int]
+        refine ⟨fun h0 => False.elim (h0 rfl), fun _ => ?_⟩
         have hsrc_ok : sourceLen.toNat = 0 ∨
             ∃ srcb' srcoff', Val.ptr srcb srcoff = .ptr srcb' srcoff' ∧
               Readable m (.ptr srcb srcoff) sourceLen.toNat ∧
@@ -1220,8 +1377,11 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
           · cases hnull
           · exact Or.inr ⟨srcb, srcoff, rfl, hr, hd1, hd2⟩
         exact hcheck_dl hsrc_ok
-    · intro hsrc_zero
-      have hs0 : sourceLen.toNat = 0 := by omega
+    · intro hs0
+      rw [vcBranch_int]
+      refine ⟨fun h0 => False.elim (h0 rfl), fun _ => ?_⟩
+      rw [vcBranch_int]
+      refine ⟨fun h0 => False.elim (h0 rfl), fun _ => ?_⟩
       exact hcheck_dl (Or.inl hs0)
   · -- Part B: Post-guard body (reached ONCE with all validated preconditions!)
     intro s_g ⟨hs_eq, dlb, dloff, dlenBv, hdl_eq, hdl_tc_stk, hdl_m0, hdl_err, hdl_ne_sb,
@@ -1229,22 +1389,43 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     subst hs_eq; subst hdl_eq
     -- `left = *destLen;`
     rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-    dsimp only [s_pre]
-    vc_unfold_to_loop
-    refine ⟨by decide, by intro _ hm; cases hm, by intro _ hm; cases hm, ?_⟩
-    rw [hdl_rv_stk]
-    vc_unfold_to_loop
+    dsimp only [s_pre, zSizeTCTy, bytefCTy, uIntCTy]
+    vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+    unfold vcReadDerefPlace; dsimp only
+    have hdl_blk_stk : ∃ blk, m_stk.blocks dlb = some blk := by
+      rcases hdl_tc_stk with ⟨_, _, blk, hptr, hb, _⟩; cases hptr; exact ⟨blk, hb⟩
+    refine ⟨rfl, hdl_blk_stk, by rintro _ ⟨⟩, ?_⟩
+    have hrv_match2 : ∀ (P : Val → Prop) (Q : Prop), P (.int .u64 dlenBv) →
+        (match Sem.readVal prog.tags m_stk dlb dloff zSizeTCTy with | some v => P v | none => Q) :=
+      fun P _ hP => by rw [hdl_rv_stk]; exact hP
+    apply hrv_match2
+    vc_unfold_to_loop; vc_unfold_to_loop
+    have hcast_dlen : ∀ K, K (.int .u64 dlenBv) zSizeTCTy → vcCast m_stk zSizeTCTy (.int .u64 dlenBv) K := by
+      intro K hK
+      rw [vcCast_int (k := .u64) (bv := dlenBv)]
+      simpa [vcPureCast?, zSizeTCTy, CTy.intKind?, CTy.isVoid, CTy.unqual,
+        Sem.ofIntCast, valIntNum, IntKind.signed, IntKind.bits, BitVec.ofInt_natCast, BitVec.ofNat_toNat] using hK
+    apply hcast_dlen
+    refine ⟨⟨dlenBv, rfl⟩, fun v' hv' => ?_⟩
+    subst v'
     -- `*destLen = 0;`
     rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-    vc_unfold_to_loop
+    vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
     obtain ⟨m_dl0, hwr_dl0, hrd_dl0, hdl_tc_dl0, hmut_dl0⟩ :=
       writeVal_u64_of_typedCell (tags := prog.tags) (ty := zSizeTCTy) (bv := 0) rfl rfl hdl_tc_stk
-    refine ⟨by decide, by intro _ hm; cases hm, ?_⟩
+    unfold vcAssignPlaceFinish; dsimp only
+    refine ⟨hdl_blk_stk, by rintro _ ⟨⟩, ?_⟩
     vc_unfold_to_loop
-    refine ⟨by intro _ hm; cases hm, ?_⟩
-    rw [hwr_dl0]
+    refine ⟨⟨_, rfl⟩, ?_⟩
+    have hwr_dl0_match : ∀ (P : Mem → Prop), P m_dl0 →
+        (match Sem.writeVal m_stk dlb dloff zSizeTCTy (.int .u64 (BitVec.ofInt IntKind.u64.bits 0)) with
+         | some m' => P m' | none => False) := by
+      intro P hP
+      have h0 : Sem.writeVal m_stk dlb dloff zSizeTCTy (.int .u64 (BitVec.ofInt IntKind.u64.bits 0)) = some m_dl0 := hwr_dl0
+      rw [h0]; exact hP
+    apply hwr_dl0_match
     have hdl_some_stk : (m_stk.blocks dlb).isSome = true := by
-      rcases hdl_tc_stk with ⟨_, _, blk, _, hb, _⟩; simp [hb]
+      rcases hdl_blk_stk with ⟨_, hb⟩; simp [hb]
     have heff_dl0 : LocalEffect m_stk m_dl0 os os [] (fun b => b = streamBid ∨ b = dlb)
         (fun _ => False) (fun _ => False) :=
       localEffect_of_memMutRange_mb hmut_dl0 hdl_some_stk (Or.inr rfl)
@@ -1253,26 +1434,31 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     have hs_dl0 : StructAt prog.tags m_dl0 streamBid 0 zStreamSchema true FieldVals.empty :=
       hs_stk.of_memMut_ne hmut_dl0 (Ne.symm hdl_ne_sb)
     -- `stream.zalloc = (alloc_func)0;`
-    rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
     vc_member_write
     vc_unfold_to_loop
-    vc_member_write
+    refine StructAt.vc_write_match_by_mem hs_dl0
+      (fd := ⟨"zalloc", 64, .typedef "alloc_func" (.fnPtr (.typedef "voidpf" (.ptr .void))
+        [.typedef "voidpf" (.ptr .void), .typedef "uInt" (.int .u32), .typedef "uInt" (.int .u32)] false), 8, 8⟩)
+      (by simp [zStreamSchema]) rfl rfl rfl (by intro _ h; cases h) ?_
     vc_unfold_to_loop
-    intro m_z1 hwr_z1 hs_z1 hmut_z1
+    refine ⟨Or.inl rfl, fun m_z1 hwr_z1 hs_z1 hmut_z1 => ?_⟩
     -- `stream.zfree = (free_func)0;`
-    rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
     vc_member_write
     vc_unfold_to_loop
-    vc_member_write
+    refine StructAt.vc_write_match_by_mem hs_z1
+      (fd := ⟨"zfree", 72, .typedef "free_func" (.fnPtr .void
+        [.typedef "voidpf" (.ptr .void), .typedef "voidpf" (.ptr .void)] false), 8, 8⟩)
+      (by simp [zStreamSchema]) rfl rfl rfl (by intro _ h; cases h) ?_
     vc_unfold_to_loop
-    intro m_z2 hwr_z2 hs_z2 hmut_z2
+    refine ⟨Or.inl rfl, fun m_z2 hwr_z2 hs_z2 hmut_z2 => ?_⟩
     -- `stream.opaque = (voidpf)0;`
-    rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
     vc_member_write
     vc_unfold_to_loop
-    vc_member_write
+    refine StructAt.vc_write_match_by_mem hs_z2
+      (fd := ⟨"opaque", 80, .typedef "voidpf" (.ptr .void), 8, 8⟩)
+      (by simp [zStreamSchema]) rfl rfl rfl (by intro _ h; cases h) ?_
     vc_unfold_to_loop
-    intro m_z3 hwr_z3 hs_z3 hmut_z3
+    refine ⟨Or.inl rfl, fun m_z3 hwr_z3 hs_z3 hmut_z3 => ?_⟩
     have hsb_some_dl0 : (m_dl0.blocks streamBid).isSome = true := by
       rcases hs_dl0.blk_some with ⟨_, hb⟩; simp [hb]
     have hsb_some_z1 : (m_z1.blocks streamBid).isSome = true := by
@@ -1303,7 +1489,6 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     have hdl_eq_z3 : m_z3.blocks dlb = m_dl0.blocks dlb := by
       rw [hmut_z3.2.1 dlb hdl_ne_sb, hmut_z2.2.1 dlb hdl_ne_sb, hmut_z1.2.1 dlb hdl_ne_sb]
     -- `err = deflateInit_(&stream, level, "1.4.0.1-motley", (int)sizeof(z_stream));`
-    rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
     vc_unfold_to_loop
     have hlu_di : (prog.fnStatics "compress2_z" ++ prog.globalEnv).lookup "deflateInit_" = none :=
       baseEnv_lookup_none h h.prog_fnStatics_compress2_z (by decide)
@@ -1311,14 +1496,20 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       enumConst_prog_none h "deflateInit_" (by decide)
     have hproto_di := h.prog_fnProtos_deflateInit_
     have hspec_di := compress2ZSpecs_deflateInit hd
-    rw [hlu_di, henum_di, hproto_di, hspec_di]
-    vc_unfold_to_loop
-    refine ⟨hd.deflateInit_.sym_eq, hd.deflateInit_.variadic_eq,
+    dsimp only [vcVarCont, List.lookup]
+    rw [hlu_di, henum_di, hproto_di]
+    dsimp only [CTy.unqual]
+    rw [hspec_di]
+    refine ⟨hd.deflateInit_.sym_eq,
+      by rw [hd.deflateInit_.retTy_eq]; rfl,
       by rw [hd.deflateInit_.paramTys_eq]; rfl,
-      by rw [hd.deflateInit_.retTy_eq]; rfl, ?_⟩
+      hd.deflateInit_.variadic_eq.symm, ?_⟩
+    vc_unfold_to_loop; vc_unfold_to_loop
     -- String literal `"1.4.0.1-motley"`
     have hstr_sz : "1.4.0.1-motley".utf8ByteSize + 1 < ptrDiffLimit := by decide
-    refine ⟨hstr_sz, fun verBid hle_ver baseVer => ?_⟩
+    refine ⟨by rintro ⟨⟩, hstr_sz, fun verBid hle_ver baseVer => ?_⟩
+    dsimp only
+    vc_unfold_to_loop; vc_unfold_to_loop
     let m_ver := allocAt m_z3 verBid hle_ver ("1.4.0.1-motley".utf8ByteSize + 1) 1 .ro .global baseVer
       (fun i => .byte (("1.4.0.1-motley".toUTF8[i]?).getD 0)) hstr_sz (by decide) (Nat.mod_one _)
     obtain ⟨hro_ver, hcstr_ver⟩ := strLit_zlibVersion_post hle_ver hstr_sz (base := baseVer)
@@ -1334,23 +1525,32 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
         (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h)
         (fun _ => by simp)
     -- Coerce arguments to `deflateInit_`
-    have hco_di : Sem.coerceCallArgs m_ver hd.deflateInit_.spec.paramTys false
+    let sszBv : BitVec 32 :=
+      BitVec.ofInt 32 ((BitVec.ofNat 64 (sizeofTy prog.tags zStreamCTy)).toNat : Int)
+    have hco_di : Sem.coerceCallArgs m_ver hd.deflateInit_.spec.paramTys hd.deflateInit_.spec.variadic
         [(.ptr streamBid 0, .ptr zStreamCTy), (.int .i32 level, .int .i32),
          (.ptr verBid 0, .ptr (.const_ (.int .i8))),
-         (.int .i32 (BitVec.ofInt 32 (sizeofTy prog.tags zStreamCTy)), .int .i32)] =
+         (.int .i32 sszBv, .int .i32)] =
         some [.ptr streamBid 0, .int .i32 level, .ptr verBid 0,
-              .int .i32 (BitVec.ofInt 32 (sizeofTy prog.tags zStreamCTy))] := by
-      rw [hd.deflateInit_.paramTys_eq]
+              .int .i32 sszBv] := by
+      rw [hd.deflateInit_.paramTys_eq, hd.deflateInit_.variadic_eq]
       unfold Sem.coerceCallArgs
       simp [Zlib.Deflate.deflateTU_fn_deflateInit_, Sem.castVal, CTy.unqual, CTy.isVoid,
-        CTy.intKind?, Sem.ofIntCast]
-    rw [hco_di]
+        CTy.intKind?, Sem.ofIntCast, IntKind.signed, IntKind.bits, BitVec.ofInt_toInt]
+    have hco_di_match : ∀ (P : List Val → Prop),
+        P [.ptr streamBid 0, .int .i32 level, .ptr verBid 0, .int .i32 sszBv] →
+        (match Sem.coerceCallArgs m_ver hd.deflateInit_.spec.paramTys hd.deflateInit_.spec.variadic
+            [(.ptr streamBid 0, .ptr zStreamCTy), (.int .i32 level, .int .i32),
+             (.ptr verBid 0, .ptr (.const_ (.int .i8))),
+             (.int .i32 sszBv, .int .i32)] with | some coerced => P coerced | none => False) :=
+      fun P hP => by rw [hco_di]; exact hP
+    apply hco_di_match
     -- Prove `DeflateInitPre`
     have hdi_pre : hd.deflateInit_.spec.pre m_ver os
         [.ptr streamBid 0, .int .i32 level, .ptr verBid 0,
-         .int .i32 (BitVec.ofInt 32 (sizeofTy prog.tags zStreamCTy))] := by
+         .int .i32 sszBv] := by
       rw [hd.deflateInit_.pre_eq]
-      refine ⟨hlib_ver, .ptr streamBid 0, level, BitVec.ofInt 32 (sizeofTy prog.tags zStreamCTy),
+      refine ⟨hlib_ver, .ptr streamBid 0, level, sszBv,
         .ptr verBid 0, rfl, Or.inr hcstr_ver, Or.inr ⟨streamBid, 0, rfl,
           structAt_to_typedCell_zStream hs_ver, hsb_fresh.1, hsb_fresh.2,
           ⟨.null, structAt_readField?_zStream hs_ver (fld := "zalloc")
@@ -1366,24 +1566,23 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     rcases hdi_post with ⟨⟨hos_di, hlib_init, strm_p, lvl_p, ssz_p, ver_p, errInit,
       hargs_di, hret_di, _, hdi_cases⟩,
       strm_p2, mr_di, mb_di, alloc_di, hhead_di, heff_di_raw, hmut_di, halloc_di⟩
-    subst hos_di; subst hret_di
+    subst os_init; subst hret_di
     injection hargs_di with hsp _; subst hsp
     simp only [List.head?_cons, Option.some.injEq] at hhead_di; subst hhead_di
     vc_unfold_to_loop
+    refine ⟨⟨errInit, rfl⟩, fun bv' hbv' => ?_⟩
+    subst bv'
     -- `if (err != Z_OK) return err;`
-    rw [vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk]
-    vc_unfold_to_loop
-    vc_branch
+    vc_unfold_to_loop; vc_unfold_to_loop
+    vc_split
     · -- Case 1: `errInit ≠ 0` (`deflateInit_` failed → return `errInit`)
       intro herr_ne
       have hr_ne0 : errInit.toInt ≠ 0 := by
         intro hz
-        apply herr_ne
-        have : BitVec.ofInt 32 errInit.toInt = BitVec.ofInt 32 0 := by rw [hz]
-        simpa using this
+        exact herr_ne (by simp [hz])
       rcases hdi_cases with ⟨hr0, _⟩ | ⟨_, _, _, hno_leak⟩
       · exact False.elim (hr_ne0 hr0)
-      · vc_unfold_to_loop
+      · vc_unfold_to_loop; vc_unfold_to_loop
         -- No heap allocations on failure
         have heff_di_mb : LocalEffect m_ver m_init os os [] (fun b => b = streamBid)
             (fun _ => False) (fun _ => False) := by
@@ -1403,7 +1602,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
             · obtain ⟨blk', hb', hmeta, _⟩ := hm b blk hb htm0 id
               exact ⟨blk', hb', hmeta, fun h => False.elim (h hbeq)⟩
             · have hnot := not_or.mp htm0
-              have heq := hp b (by simp [hb]) hnot.1 hnot.2 id
+              have heq := hp b (Option.isSome_iff_exists.mpr ⟨blk, hb⟩) hnot.1 hnot.2 id
               exact ⟨blk, heq.trans hb, BlockMetaEq.refl blk, fun h => False.elim (h hbeq)⟩
           · intro b blk hn_v hs_i
             obtain ⟨h1, h2, hk⟩ := hal b blk hn_v hs_i
@@ -1429,14 +1628,15 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
           have hdl_ver : m_ver.blocks dlb = m_dl0.blocks dlb := by
             have hlt : dlb < m_z3.nextBlock := by
               have hb_z3 : (m_z3.blocks dlb).isSome = true := by
-                rw [hdl_eq_z3]; rcases hdl_tc_dl0 with ⟨_, _, _, _, hb, _⟩; simp [hb]
+                rw [hdl_eq_z3]; rcases hdl_tc_dl0 with ⟨_, _, _, hptr, hb, _⟩; cases hptr; simp [hb]
               rcases Option.isSome_iff_exists.mp hb_z3 with ⟨_, hbz⟩
               exact lt_nextBlock_of_some hbz
             exact (hro_ver.2.1 dlb hlt).trans hdl_eq_z3
           have hdl_i := heff_di_mb.2.2.1 dlb
-            (by rw [hdl_ver]; rcases hdl_tc_dl0 with ⟨_, _, _, _, hb, _⟩; simp [hb])
+            (by rw [hdl_ver]; rcases hdl_tc_dl0 with ⟨_, _, _, hptr, hb, _⟩; cases hptr; simp [hb])
             (touchesBlock_nil dlb) hdl_ne_sb id
           exact hdl_i.trans hdl_ver
+        dsimp only [SymState.exitFn, List.map]
         refine ⟨rfl, libGlobalsOk_of_freeStack_fresh hlib_init hsb_fresh.1 hsb_fresh.2,
           dest, .ptr dlb dloff, source, sourceLen, level, errInit, rfl, rfl, heff_fin, ?_⟩
         intro dlb' dloff' _ hptr _
@@ -1446,11 +1646,16 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
         exact readVal_u64_to_readU64? rfl hrd_dl0
     · -- Case 2: `errInit = 0` (`deflateInit_` succeeded!)
       intro herr_eq
-      have hr0 : errInit.toInt = 0 := by rw [herr_eq]; rfl
+      have hr0 : errInit.toInt = 0 := by
+        by_cases h0 : errInit.toInt = 0
+        · exact h0
+        · exfalso; apply herr_eq; simp [h0]; decide
       rcases hdi_cases with ⟨_, _, _, dw, hst_eq, hsb_not_dw, hdw_fresh_ver, hdw_fresh_lib,
         hdw_inv_init, hacc_init, hgzhead_init, hwrap_init, _, _, _, _, hno_leak_init⟩ | ⟨hne, _⟩
       · injection hst_eq with hsb_eq hsoff_eq; subst hsb_eq; subst hsoff_eq
-        have herr_zero : errInit = 0 := herr_eq
+        have herr_zero : errInit = 0 := by
+          have : BitVec.ofInt IntKind.i32.bits errInit.toInt = BitVec.ofInt IntKind.i32.bits 0 := by rw [hr0]
+          simpa using this
         subst herr_zero
         -- Tighten `LocalEffect m_ver m_init` to `mb = (· = streamBid)`, `alloced = (· ∈ dw.ownedList)`
         have heff_di_ok : LocalEffect m_ver m_init os os [] (fun b => b = streamBid)
@@ -1471,7 +1676,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
             · obtain ⟨blk', hb', hmeta, _⟩ := hm b blk hb htm0 id
               exact ⟨blk', hb', hmeta, fun h => False.elim (h hbeq)⟩
             · have hnot := not_or.mp htm0
-              have heq := hp b (by simp [hb]) hnot.1 hnot.2 id
+              have heq := hp b (Option.isSome_iff_exists.mpr ⟨blk, hb⟩) hnot.1 hnot.2 id
               exact ⟨blk, heq.trans hb, BlockMetaEq.refl blk, fun h => False.elim (h hbeq)⟩
           · intro b blk hn_v hs_i
             obtain ⟨h1, h2, hk⟩ := hal b blk hn_v hs_i
@@ -1495,57 +1700,61 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
           · simpa [Mem.inBounds, hmeta.1] using hin
           · simpa [Mem.isAligned, hmeta.2.2.2.2] using hal
         -- `stream.next_out = dest; stream.avail_out = 0; stream.next_in = (const Bytef *)source; stream.avail_in = 0;`
-        rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-        vc_member_write
-        vc_unfold_to_loop
-        vc_member_write
-        vc_unfold_to_loop
-        intro m_p1 hwr_p1 hs_p1 hmut_p1
-        rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-        vc_member_write
-        vc_unfold_to_loop
-        vc_member_write
-        vc_unfold_to_loop
-        intro m_p2 hwr_p2 hs_p2 hmut_p2
-        rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-        vc_member_write
-        vc_unfold_to_loop
-        have hcast_src : vcCast m_p2 (.ptr (.const_ bytefCTy)) source
-            (fun cv _ => vcAssignPlaceFinish prog Zlib.Spec.zlibPointerConfig .eq
-              { regs := compress2ZRegs dlenBv 0 level sourceLen source (.ptr dlb dloff) dest
-                stack := [("stream", streamBid, zStreamCTy)]
-                mem := m_p2, os := os }
-              [] [] streamBid (Int64.ofInt ((0 : Int64).toInt + 0)) (.ptr (.const_ bytefCTy)) cv
-              (.ptr (.const_ bytefCTy)) (fun _ _ s3 _ _ => _)) := by
+        have hdest_ne_u : dest ≠ .undef := by rcases hdest_ty with rfl | ⟨_, _, rfl⟩ <;> simp
+        have hsrc_ne_u : source ≠ .undef := by rcases hsrc_ty with rfl | ⟨_, _, rfl⟩ <;> simp
+        have hvt_dest : ValScalarTyped (.ptr bytefCTy) dest := by
+          rcases hdest_ty with rfl | ⟨_, _, rfl⟩; exact Or.inl rfl; exact Or.inr ⟨_, _, rfl⟩
+        have hvt_src : ValScalarTyped (.ptr (.const_ bytefCTy)) source := by
+          rcases hsrc_ty with rfl | ⟨_, _, rfl⟩; exact Or.inl rfl; exact Or.inr ⟨_, _, rfl⟩
+        have hvcCast_dest : ∀ (m_c : Mem) (K : Val → CTy → Prop), K dest (.ptr bytefCTy) →
+            vcCast m_c (.ptr bytefCTy) dest K := by
+          intro m_c K hk
+          rcases hdest_ty with rfl | ⟨sb, soff, rfl⟩
+          · rw [vcCast_null]; simpa [vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?] using hk
+          · rw [vcCast_ptr]; simpa [vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?] using hk
+        have hvcCast_src : ∀ (m_c : Mem) (K : Val → CTy → Prop), K source (.ptr (.const_ bytefCTy)) →
+            vcCast m_c (.ptr (.const_ bytefCTy)) source K := by
+          intro m_c K hk
           rcases hsrc_ty with rfl | ⟨sb, soff, rfl⟩
-          · rw [vcCast_null]; simp only [vcPureCast?, CTy.unqual]
-            vc_member_write; vc_unfold_to_loop
-            intro m_p3 hwr_p3 hs_p3 hmut_p3
-            exact trivial
-          · rw [vcCast_ptr]; simp only [vcPureCast?, CTy.unqual]
-            vc_member_write; vc_unfold_to_loop
-            intro m_p3 hwr_p3 hs_p3 hmut_p3
-            exact trivial
-        -- Actually handle `stream.next_in = (const Bytef *)source` without splitting the rest of the proof!
-        have hcast_src_id : Sem.castVal m_p2 (.ptr (.const_ bytefCTy)) source = some source := by
-          rcases hsrc_ty with rfl | ⟨sb, soff, rfl⟩ <;> rfl
-        have hvcCast_src : ∀ K : Val → CTy → Prop, K source (.ptr (.const_ bytefCTy)) →
-            vcCast m_p2 (.ptr (.const_ bytefCTy)) source K := by
-          intro K hk
-          rcases hsrc_ty with rfl | ⟨sb, soff, rfl⟩
-          · rw [vcCast_null]; exact hk
-          · rw [vcCast_ptr]; exact hk
-        clear hcast_src
+          · rw [vcCast_null]; simpa [vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?] using hk
+          · rw [vcCast_ptr]; simpa [vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?] using hk
+        -- `stream.next_out = dest;`
+        vc_member_write
+        vc_unfold_to_loop; vc_unfold_to_loop
+        refine ⟨hdest_ne_u, ?_⟩
+        refine StructAt.vc_write_match_by_mem hs_init_empty
+          (fd := ⟨"next_out", 24, .ptr bytefCTy, 8, 8⟩)
+          (by simp [zStreamSchema]) rfl rfl rfl (by rintro _ ⟨⟩) ?_
+        vc_unfold_to_loop
+        apply hvcCast_dest
+        refine ⟨hvt_dest, fun m_p1 hwr_p1 hs_p1 hmut_p1 => ?_⟩
+        -- `stream.avail_out = 0;`
+        vc_member_write
+        vc_unfold_to_loop
+        refine StructAt.vc_write_match_by_mem hs_p1
+          (fd := ⟨"avail_out", 32, uIntCTy, 4, 4⟩)
+          (by simp [zStreamSchema]) rfl rfl rfl (by rintro _ ⟨⟩) ?_
+        vc_unfold_to_loop
+        refine ⟨⟨_, rfl⟩, fun m_p2 hwr_p2 hs_p2 hmut_p2 => ?_⟩
+        -- `stream.next_in = (const Bytef *)source;`
+        vc_member_write
+        vc_unfold_to_loop; vc_unfold_to_loop
+        refine ⟨hsrc_ne_u, ?_⟩
         apply hvcCast_src
+        refine StructAt.vc_write_match_by_mem hs_p2
+          (fd := ⟨"next_in", 0, .ptr (.const_ bytefCTy), 8, 8⟩)
+          (by simp [zStreamSchema]) rfl rfl rfl (by rintro _ ⟨⟩) ?_
+        vc_unfold_to_loop
+        apply hvcCast_src
+        refine ⟨hvt_src, fun m_p3 hwr_p3 hs_p3 hmut_p3 => ?_⟩
+        -- `stream.avail_in = 0;`
         vc_member_write
         vc_unfold_to_loop
-        intro m_p3 hwr_p3 hs_p3 hmut_p3
-        rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-        vc_member_write
+        refine StructAt.vc_write_match_by_mem hs_p3
+          (fd := ⟨"avail_in", 8, uIntCTy, 4, 4⟩)
+          (by simp [zStreamSchema]) rfl rfl rfl (by rintro _ ⟨⟩) ?_
         vc_unfold_to_loop
-        vc_member_write
-        vc_unfold_to_loop
-        intro m_p4 hwr_p4 hs_p4 hmut_p4
+        refine ⟨⟨_, rfl⟩, fun m_p4 hwr_p4 hs_p4 hmut_p4 => ?_⟩
         -- Preserve `DeflateStateInv`, `StreamAccumulatorsInit`, `gzhead`, `wrap`, `LibGlobalsOk`, `LocalEffect` across `m_init → m_p4`
         have ⟨hdw_p1, hacc_p1, hgf_p1, hgi_p1⟩ := zStream_mut_preserves_deflate hmut_p1 hsb_not_dw
           (Or.inr ⟨by decide, by decide⟩) (structAt_to_typedCell_zStream hs_init_empty) hokZ hdw_inv_init hacc_init
@@ -1575,19 +1784,25 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
           rcases hs_p2.blk_some with ⟨_, hb⟩; simp [hb]
         have hsb_some_p3 : (m_p3.blocks streamBid).isSome = true := by
           rcases hs_p3.blk_some with ⟨_, hb⟩; simp [hb]
+        have heff_init_p1 : LocalEffect m_init m_p1 os os [] (fun b => b = streamBid)
+            (fun _ => False) (fun _ => False) :=
+          localEffect_of_memMutRange_mb hmut_p1 hsb_some_init rfl
+        have heff_init_p2 : LocalEffect m_init m_p2 os os [] (fun b => b = streamBid)
+            (fun _ => False) (fun _ => False) :=
+          localEffect_trans_mb heff_init_p1
+            (localEffect_of_memMutRange_mb (mb := fun b => b = streamBid) hmut_p2 hsb_some_p1 rfl)
+            (fun _ _ h => by rcases h with h | h <;> exact h)
+            (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp)
+        have heff_init_p3 : LocalEffect m_init m_p3 os os [] (fun b => b = streamBid)
+            (fun _ => False) (fun _ => False) :=
+          localEffect_trans_mb heff_init_p2
+            (localEffect_of_memMutRange_mb (mb := fun b => b = streamBid) hmut_p3 hsb_some_p2 rfl)
+            (fun _ _ h => by rcases h with h | h <;> exact h)
+            (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp)
         have heff_init_p4 : LocalEffect m_init m_p4 os os [] (fun b => b = streamBid)
             (fun _ => False) (fun _ => False) :=
-          localEffect_trans_mb
-            (localEffect_trans_mb
-              (localEffect_trans_mb
-                (localEffect_of_memMutRange_mb hmut_p1 hsb_some_init rfl)
-                (localEffect_of_memMutRange_mb hmut_p2 hsb_some_p1 rfl)
-                (fun _ _ h => by rcases h with h | h <;> exact h)
-                (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp))
-              (localEffect_of_memMutRange_mb hmut_p3 hsb_some_p2 rfl)
-              (fun _ _ h => by rcases h with h | h <;> exact h)
-              (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp))
-            (localEffect_of_memMutRange_mb hmut_p4 hsb_some_p3 rfl)
+          localEffect_trans_mb heff_init_p3
+            (localEffect_of_memMutRange_mb (mb := fun b => b = streamBid) hmut_p4 hsb_some_p3 rfl)
             (fun _ _ h => by rcases h with h | h <;> exact h)
             (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp)
         have heff_stk_p4 : LocalEffect m_stk m_p4 os os [] (fun b => b = streamBid ∨ b = dlb)
@@ -1602,12 +1817,12 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
           have hdl_v : m_ver.blocks dlb = m_dl0.blocks dlb := by
             have hlt : dlb < m_z3.nextBlock := by
               have hb_z3 : (m_z3.blocks dlb).isSome = true := by
-                rw [hdl_eq_z3]; rcases hdl_tc_dl0 with ⟨_, _, _, _, hb, _⟩; simp [hb]
+                rw [hdl_eq_z3]; rcases hdl_tc_dl0 with ⟨_, _, _, hptr, hb, _⟩; cases hptr; simp [hb]
               rcases Option.isSome_iff_exists.mp hb_z3 with ⟨_, hbz⟩
               exact lt_nextBlock_of_some hbz
             exact (hro_ver.2.1 dlb hlt).trans hdl_eq_z3
           rw [hdl_v] at hn_v
-          rcases hdl_tc_dl0 with ⟨_, _, _, _, hb, _⟩; rw [hb] at hn_v; cases hn_v
+          rcases hdl_tc_dl0 with ⟨_, _, _, hptr, hb, _⟩; cases hptr; rw [hb] at hn_v; cases hn_v
         have hdw_none_stk : ∀ b ∈ dw.ownedList, m_stk.blocks b = none := by
           intro b hb
           have hn_v := hdw_fresh_ver b hb
@@ -1639,15 +1854,15 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
           have hdl_v : m_ver.blocks dlb = m_dl0.blocks dlb := by
             have hlt : dlb < m_z3.nextBlock := by
               have hb_z3 : (m_z3.blocks dlb).isSome = true := by
-                rw [hdl_eq_z3]; rcases hdl_tc_dl0 with ⟨_, _, _, _, hb, _⟩; simp [hb]
+                rw [hdl_eq_z3]; rcases hdl_tc_dl0 with ⟨_, _, _, hptr, hb, _⟩; cases hptr; simp [hb]
               rcases Option.isSome_iff_exists.mp hb_z3 with ⟨_, hbz⟩
               exact lt_nextBlock_of_some hbz
             exact (hro_ver.2.1 dlb hlt).trans hdl_eq_z3
           have hdl_i := heff_di_ok.2.2.1 dlb
-            (by rw [hdl_v]; rcases hdl_tc_dl0 with ⟨_, _, _, _, hb, _⟩; simp [hb])
+            (by rw [hdl_v]; rcases hdl_tc_dl0 with ⟨_, _, _, hptr, hb, _⟩; cases hptr; simp [hb])
             (touchesBlock_nil dlb) hdl_ne_sb id
           have hdl_p4 := heff_init_p4.2.2.1 dlb
-            (by rw [hdl_i, hdl_v]; rcases hdl_tc_dl0 with ⟨_, _, _, _, hb, _⟩; simp [hb])
+            (by rw [hdl_i, hdl_v]; rcases hdl_tc_dl0 with ⟨_, _, _, hptr, hb, _⟩; cases hptr; simp [hb])
             (touchesBlock_nil dlb) hdl_ne_sb id
           exact typedCell_of_blocks_eq hdl_tc_dl0 (hdl_p4.trans (hdl_i.trans hdl_v))
         have hs_p4_clean : StructAt prog.tags m_p4 streamBid 0 zStreamSchema true
@@ -1666,190 +1881,212 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
           · cases hv; rfl
           all_goals cases hv
         -- `do { ... } while (err == Z_OK);`
+        obtain ⟨dlenU64, hdlenU64⟩ : ∃ x : BitVec IntKind.u64.bits, x = dlenBv := ⟨dlenBv, rfl⟩
+        obtain ⟨srcLenU64, hsrcLenU64⟩ : ∃ x : BitVec IntKind.u64.bits, x = sourceLen := ⟨sourceLen, rfl⟩
+        obtain ⟨lvlI32, hlvlI32⟩ : ∃ x : BitVec IntKind.i32.bits, x = level := ⟨level, rfl⟩
         let s_loop0 : SymState :=
-          { regs := compress2ZRegs dlenBv 0 level sourceLen source (.ptr dlb dloff) dest
+          { regs := compress2ZRegs dlenU64 0 lvlI32 srcLenU64 source (.ptr dlb dloff) dest
             stack := [("stream", streamBid, zStreamCTy)]
             mem := m_p4
             os := os }
-        rw [vcStmtListGen_cons_mk]
+        have hs_to_loop0 : ∀ {s : SymState} {k} {st}, s = s_loop0 →
+            vcStmtGen true prog Zlib.Spec.zlibPointerConfig specs.toContracts
+              (prog.fnStatics "compress2_z" ++ prog.globalEnv) (.int .i32) k s_loop0 st →
+            vcStmtGen true prog Zlib.Spec.zlibPointerConfig specs.toContracts
+              (prog.fnStatics "compress2_z" ++ prog.globalEnv) (.int .i32) k s st :=
+          fun heq h => heq ▸ h
+        refine hs_to_loop0 (by simp only [s_loop0, compress2ZRegs, hdlenU64, hsrcLenU64, hlvlI32]; rfl) ?_
         refine vcStmtGen_mono
           (k1 := { normal := fun s3 =>
                      compress2ZLoopInv prog gEnv m0 os0 s_loop0 (compress2ZMeas prog.tags s3) s3,
                    onBreak := fun _ => False,
                    onContinue := fun _ => False,
                    onReturn := fun rv m' os' => Compress2ZPost prog gEnv m0 os0 m os
-                     [dest, .ptr dlb dloff, source, .int .u64 sourceLen, .int .i32 level] rv m' os',
+                     [dest, .ptr dlb dloff, source, .int .u64 srcLenU64, .int .i32 lvlI32] rv m' os',
                    onGoto := fun _ _ => False }) ?_ ?_
         · -- Post-loop continuation: `*destLen = (z_size_t)(stream.next_out - dest); deflateEnd(&stream); return ...;`
           refine ⟨fun s_end hloop_end => ?_, fun _ hf => False.elim hf,
-            fun _ hf => False.elim hf, fun _ _ _ hr => hr, fun _ _ hf => False.elim hf⟩
+            fun _ hf => False.elim hf,
+            fun _ _ _ hr => by rw [hsrcLenU64, hlvlI32] at hr; exact hr,
+            fun _ _ hf => False.elim hf⟩
           rcases hloop_end with ⟨hos_end, hstk_end, sb', dw', dest', dlb', dloff', left0',
             source', srcLen0', level', leftEnd, srcLenEnd, errEnd, writtenEnd, avOutEnd,
             consumedEnd, avInEnd, nextInEnd, nextOutEnd, wrapEnd,
-            hstk0_eq, hregs0_eq, hregs_end, hlib_end, htc_sb_end, hdw_end, _,
+            hstk0_eq, hregs0_eq, hregs_end, hlib_end, htc_sb_end, hdw_end, hdw0',
             _, _, _, _, hsb_not_dw', hdw_fresh_lib', _, _,
             hdl_ne_sb', hdl_not_dw', htc_dl_0, hdl_m0', hdl_err',
             hs_end, _, hw_sum_end, hdest_end, _, _, heff_loop⟩
           -- Identify all loop-invariant variables with the outer context via `s_loop0`
-          simp only [s_loop0, List.cons.injEq, Prod.mk.injEq] at hstk0_eq hregs0_eq
-          rcases hstk0_eq with ⟨⟨_, hsb_id, _⟩, _⟩; subst hsb_id
-          rcases hregs0_eq with ⟨⟨_, hleft0_v, _⟩, _, _, ⟨_, hlvl_v, _⟩, ⟨_, hsl0_v, _⟩,
-            ⟨_, hsrc_v, _⟩, ⟨_, hdl_v, _⟩, ⟨_, hdest_v, _⟩⟩
-          injection hleft0_v with hleft0_eq; subst hleft0_eq
-          injection hlvl_v with hlvl_eq; subst hlvl_eq
-          injection hsl0_v with hsl0_eq; subst hsl0_eq
-          subst hsrc_v; subst hdest_v
-          injection hdl_v with hdlb_eq hdloff_eq; subst hdlb_eq; subst hdloff_eq
-          -- Uniqueness of `dw'` isn't even needed: `dw'` has `DeflateStateInv` at `s_loop0.mem` = `m_p4`!
-          -- Wait: `dw'` is freed by `deflateEnd`, and we need `dw'.ownedList ⊆ dw.ownedList` (actually `dw' = dw`!).
-          have hdw_eq : dw' = dw := by
-            have h1 := hdw_p4.1.2.2.1; have h2 := ‹DeflateStateInv prog.tags gEnv s_loop0.mem (.ptr sb' 0) dw'›.1.2.2.1
-            rw [h1] at h2; injection h2 with hst_p; injection hst_p with hst_id
-            have h1w := hdw_p4.1.2.1.2.1; have h2w := ‹DeflateStateInv prog.tags gEnv s_loop0.mem (.ptr sb' 0) dw'›.1.2.1.2.1
-            have h1p := hdw_p4.1.2.1.2.2.1; have h2p := ‹DeflateStateInv prog.tags gEnv s_loop0.mem (.ptr sb' 0) dw'›.1.2.1.2.2.1
-            have h1h := hdw_p4.1.2.1.2.2.2.1; have h2h := ‹DeflateStateInv prog.tags gEnv s_loop0.mem (.ptr sb' 0) dw'›.1.2.1.2.2.2.1
-            have h1b := hdw_p4.1.2.1.2.2.2.2.1; have h2b := ‹DeflateStateInv prog.tags gEnv s_loop0.mem (.ptr sb' 0) dw'›.1.2.1.2.2.2.2.1
-            rw [hst_id] at h2w h2p h2h h2b
-            rw [h1w] at h2w; injection h2w with hw_p; injection hw_p with hw_id
-            rw [h1p] at h2p; injection h2p with hp_p; injection hp_p with hp_id
-            rw [h1h] at h2h; injection h2h with hh_p; injection hh_p with hh_id
-            rw [h1b] at h2b; injection h2b with hb_p; injection hb_p with hb_id
-            cases dw; cases dw'
-            simp only at hst_id hw_id hp_id hh_id hb_id
-            subst hst_id; subst hw_id; subst hp_id; subst hh_id; subst hb_id; rfl
-          subst hdw_eq
+          simp only [s_loop0, List.cons.injEq, Prod.mk.injEq, and_true, true_and] at hstk0_eq hregs0_eq
+          subst sb'
+          rcases hregs0_eq with ⟨hleft0_v, hlvl_v, hsl0_v, hsrc_v, hdl_v, hdest_v⟩
+          cases hleft0_v; cases hlvl_v; cases hsl0_v
+          subst source'; subst dest'
+          injection hdl_v with hdlb_eq hdloff_eq; subst dlb'; subst dloff'
+          have hdw_eq : dw' = dw := deflateStateInv_unique hdw0' hdw_p4
+          subst dw'
           -- Re-align `s_end`
           cases s_end with | mk sregs sstk smem sos =>
           dsimp only at hos_end hstk_end hregs_end hlib_end htc_sb_end hdw_end hs_end heff_loop
-          subst hos_end; subst hstk_end; subst hregs_end
+          subst sos; subst sstk; subst sregs
+          have hpost_mono : ∀ {ss : List AnnStmt} {s : SymState},
+              vcStmtListGen true prog Zlib.Spec.zlibPointerConfig specs.toContracts
+                (prog.fnStatics "compress2_z" ++ prog.globalEnv) (.int .i32)
+                { normal := fun s' => Compress2ZPost prog gEnv m0 os0 m os
+                    [dest, .ptr dlb dloff, source, .int .u64 srcLenU64, .int .i32 lvlI32] .undef
+                    (s'.exitBlock 5 0).exitFn (s'.exitBlock 5 0).os,
+                  onBreak := fun _ => False, onContinue := fun _ => False,
+                  onReturn := fun rv m' os' => Compress2ZPost prog gEnv m0 os0 m os
+                    [dest, .ptr dlb dloff, source, .int .u64 srcLenU64, .int .i32 lvlI32] rv m' os',
+                  onGoto := fun _ _ => False } s ss →
+              vcStmtListGen true prog Zlib.Spec.zlibPointerConfig specs.toContracts
+                (prog.fnStatics "compress2_z" ++ prog.globalEnv) (.int .i32)
+                { normal := fun s' => Compress2ZPost prog gEnv m0 os0 m os
+                    [dest, .ptr dlb dloff, source, .int .u64 sourceLen, .int .i32 level] .undef
+                    (s'.exitBlock 5 0).exitFn (s'.exitBlock 5 0).os,
+                  onBreak := fun _ => False, onContinue := fun _ => False,
+                  onReturn := fun rv m' os' => Compress2ZPost prog gEnv m0 os0 m os
+                    [dest, .ptr dlb dloff, source, .int .u64 sourceLen, .int .i32 level] rv m' os',
+                  onGoto := fun _ _ => False } s ss :=
+            fun h => by rw [← hsrcLenU64, ← hlvlI32]; exact h
+          refine hpost_mono ?_
+          dsimp only [s_loop0]
           -- `*destLen = (z_size_t)(stream.next_out - dest);`
           rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-          vc_unfold_to_loop
+          vc_unfold_to_loop; vc_unfold_to_loop
           vc_member_read
-          vc_unfold_to_loop
+          vc_unfold_to_loop; vc_unfold_to_loop
+          refine ⟨hdest_ne_u, ?_⟩
           -- Compute `stream.next_out - dest`
-          have hdiff_ex : ∃ dv : BitVec 64,
-              Sem.evalPtrDiff Zlib.Spec.zlibPointerConfig prog.tags smem nextOutEnd dest' bytefCTy =
+          have hdiff_ex : ∃ dv : BitVec IntKind.i64.bits,
+              Sem.evalPtrDiff Zlib.Spec.zlibPointerConfig prog.tags smem nextOutEnd dest bytefCTy =
                 some (.int .i64 dv) := by
             rcases hdest_end with ⟨rfl, _, rfl⟩ | ⟨db, doff, rfl, hdb_ne_sb, hdb_ne_dl, hdb_not_dw, hcase⟩
             · exact ⟨0, evalPtrDiff_bytef_null⟩
             · rcases hcase with ⟨h0, hrd0, rfl⟩ | ⟨hpos, hwr0, rfl⟩
-              · rcases hrd0 with ⟨_, _, dblk, _, hdb_m, hin0, _⟩
+              · rcases hrd0 with ⟨_, _, dblk, hptr, hdb_m, hin0, _⟩
+                cases hptr
                 have hdb_eq : smem.blocks db = m_p4.blocks db :=
-                  heff_loop.2.2.1 db (by simp [hdb_m]) (touchesBlock_nil db)
+                  heff_loop.2.2.1 db (Option.isSome_iff_exists.mpr ⟨dblk, hdb_m⟩) (touchesBlock_nil db)
                     (by rintro (h | h | ⟨hp, _⟩); exact hdb_ne_sb h; exact hdb_not_dw h; omega) id
                 have hin0' := inBounds_iff.mp hin0
                 have hdiff0 := evalPtrDiff_bytef_ptr (tags := prog.tags) (written := 0)
                   (hdb_eq.trans hdb_m) hin0'.1 (by omega)
                 have hoff0 : Int64.ofInt (doff.toInt + (0 : Nat)) = doff := by
-                  simp [int64_ofInt_toInt_self]
+                  simp
                 rw [hoff0] at hdiff0
-                exact ⟨BitVec.ofInt 64 0, hdiff0⟩
-              · rcases hwr0 with ⟨_, _, dblk, _, hdb_m, _, hin0⟩
+                exact ⟨BitVec.ofInt IntKind.i64.bits 0, hdiff0⟩
+              · rcases hwr0 with ⟨_, _, dblk, hptr, hdb_m, _, hin0⟩
+                cases hptr
                 obtain ⟨dblk', hdb_end, hmeta, _⟩ := heff_loop.2.2.2.1 db dblk hdb_m
                   (Or.inr (Or.inr (Or.inr ⟨hpos, rfl⟩))) id
                 have hin0' := inBounds_iff.mp hin0
-                exact ⟨BitVec.ofInt 64 writtenEnd, evalPtrDiff_bytef_ptr (tags := prog.tags)
-                  hdb_end hin0'.1 (by rw [← hmeta.1]; omega)⟩
+                exact ⟨BitVec.ofInt IntKind.i64.bits writtenEnd, evalPtrDiff_bytef_ptr (tags := prog.tags)
+                  hdb_end hin0'.1 (by rw [hmeta.1]; omega)⟩
           rcases hdiff_ex with ⟨diffBv, hdiff_eq⟩
           refine vcBinary_ptr_sub_bytef hdiff_eq ?_
           vc_unfold_to_loop
           -- Write `(z_size_t)diffBv` to `*destLen`
-          have hdl_eq_end : smem.blocks dlb' = m_p4.blocks dlb' := by
-            have hdl_ne_dest : PtrBlock dest' ≠ some dlb' := by
+          have hdl_eq_end : smem.blocks dlb = m_p4.blocks dlb := by
+            have hdl_ne_dest : PtrBlock dest ≠ some dlb := by
               rcases hdest_end with ⟨rfl, _, _⟩ | ⟨db, doff, rfl, _, hdb_ne_dl, _, _⟩
               · simp [PtrBlock]
               · simp [PtrBlock, hdb_ne_dl]
-            rcases htc_dl_0 with ⟨_, _, _, _, hb, _⟩
-            exact heff_loop.2.2.1 dlb' (by simp [hb]) (touchesBlock_nil dlb')
+            rcases htc_dl_0 with ⟨_, _, dlblk0, hptr, hb, _⟩
+            cases hptr
+            exact heff_loop.2.2.1 dlb (Option.isSome_iff_exists.mpr ⟨dlblk0, hb⟩) (touchesBlock_nil dlb)
               (by rintro (h | h | ⟨_, hpd⟩); exact hdl_ne_sb' h; exact hdl_not_dw' h; exact hdl_ne_dest hpd) id
-          have hdl_tc_end : TypedCell prog.tags smem (.ptr dlb' dloff') (.int .u64) :=
+          have hdl_tc_end : TypedCell prog.tags smem (.ptr dlb dloff) (.int .u64) :=
             typedCell_of_blocks_eq htc_dl_0 hdl_eq_end
           obtain ⟨m_dl1, hwr_dl1, hrd_dl1, hdl_tc_dl1, hmut_dl1⟩ :=
             writeVal_u64_of_typedCell (tags := prog.tags) (ty := zSizeTCTy)
-              (bv := BitVec.ofInt 64 diffBv.toInt) rfl rfl hdl_tc_end
-          refine ⟨by decide, by intro _ hm; cases hm, ?_⟩
+              (bv := BitVec.ofInt IntKind.u64.bits diffBv.toInt) rfl rfl hdl_tc_end
+          have hdl_blk_end : ∃ blk, smem.blocks dlb = some blk := by
+            rcases hdl_tc_end with ⟨_, _, blk, hptr, hb, _⟩; cases hptr; exact ⟨blk, hb⟩
+          unfold vcAssignPlaceFinish; dsimp only
+          refine ⟨hdl_blk_end, by rintro _ ⟨⟩, ?_⟩
           vc_unfold_to_loop
-          refine ⟨by intro _ hm; cases hm, ?_⟩
-          rw [hwr_dl1]
-          have hdl_some_end : (smem.blocks dlb').isSome = true := by
-            rcases hdl_tc_end with ⟨_, _, _, _, hb, _⟩; simp [hb]
+          refine ⟨⟨_, rfl⟩, ?_⟩
+          have hwr_dl1_match : ∀ (P : Mem → Prop), P m_dl1 →
+              (match Sem.writeVal smem dlb dloff zSizeTCTy (.int .u64 (BitVec.ofInt IntKind.u64.bits diffBv.toInt)) with
+               | some m' => P m' | none => False) :=
+            fun P hP => by rw [hwr_dl1]; exact hP
+          apply hwr_dl1_match
+          have hdl_some_end : (smem.blocks dlb).isSome = true := by
+            rcases hdl_tc_end with ⟨_, _, _, hptr, hb, _⟩; cases hptr; simp [hb]
           have hlib_dl1 : LibGlobalsOk prog gEnv m0 os0 m_dl1 os :=
             libGlobalsOk_of_memMutRange hlib_end hmut_dl1 hdl_m0' hdl_err'
-          have htc_sb_dl1 : TypedCell prog.tags m_dl1 (.ptr sb' 0) (.structTy "z_stream_s") :=
-            typedCell_of_blocks_eq htc_sb_end (hmut_dl1.2.1 sb' (Ne.symm hdl_ne_sb'))
-          have hdw_dl1 : DeflateStateInv prog.tags gEnv m_dl1 (.ptr sb' 0) dw := by
-            have hsb_eq := hmut_dl1.2.1 sb' (Ne.symm hdl_ne_sb')
+          have htc_sb_dl1 : TypedCell prog.tags m_dl1 (.ptr streamBid 0) (.structTy "z_stream_s") :=
+            typedCell_of_blocks_eq htc_sb_end (hmut_dl1.2.1 streamBid (Ne.symm hdl_ne_sb'))
+          have hdw_dl1 : DeflateStateInv prog.tags gEnv m_dl1 (.ptr streamBid 0) dw := by
+            have hsb_eq := hmut_dl1.2.1 streamBid (Ne.symm hdl_ne_sb')
             exact hdw_end.congr_blocks
               (fun b hb => hmut_dl1.2.1 b (fun heq => hdl_not_dw' (heq ▸ hb)))
               ⟨readField?_congr_block prog.tags hsb_eq, readField?_congr_block prog.tags hsb_eq,
                readField?_congr_block prog.tags hsb_eq, readField?_congr_block prog.tags hsb_eq,
                readField?_congr_block prog.tags hsb_eq⟩
           -- `deflateEnd(&stream);`
-          rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-          vc_unfold_to_loop
           have hlu_de : (prog.fnStatics "compress2_z" ++ prog.globalEnv).lookup "deflateEnd" = none :=
             baseEnv_lookup_none h h.prog_fnStatics_compress2_z (by decide)
           have henum_de : Sem.enumConst? prog.tags "deflateEnd" = none :=
             enumConst_prog_none h "deflateEnd" (by decide)
           have hproto_de := h.prog_fnProtos_deflateEnd
           have hspec_de := compress2ZSpecs_deflateEnd hd
-          rw [hlu_de, henum_de, hproto_de, hspec_de]
-          vc_unfold_to_loop
-          refine ⟨hd.deflateEnd.sym_eq, hd.deflateEnd.variadic_eq,
+          dsimp only [vcVarCont, List.lookup]
+          rw [hlu_de, henum_de, hproto_de]
+          dsimp only [CTy.unqual]
+          rw [hspec_de]
+          refine ⟨hd.deflateEnd.sym_eq,
+            by rw [hd.deflateEnd.retTy_eq]; rfl,
             by rw [hd.deflateEnd.paramTys_eq]; rfl,
-            by rw [hd.deflateEnd.retTy_eq]; rfl, ?_⟩
-          have hco_de : Sem.coerceCallArgs m_dl1 hd.deflateEnd.spec.paramTys false
-              [(.ptr sb' 0, .ptr zStreamCTy)] = some [.ptr sb' 0] := by
-            rw [hd.deflateEnd.paramTys_eq]
+            hd.deflateEnd.variadic_eq.symm, ?_⟩
+          vc_unfold_to_loop
+          have hco_de : Sem.coerceCallArgs m_dl1 hd.deflateEnd.spec.paramTys hd.deflateEnd.spec.variadic
+              [(.ptr streamBid 0, .ptr zStreamCTy)] = some [.ptr streamBid 0] := by
+            rw [hd.deflateEnd.paramTys_eq, hd.deflateEnd.variadic_eq]
             unfold Sem.coerceCallArgs
             simp [Zlib.Deflate.deflateTU_fn_deflateEnd, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
-          rw [hco_de]
-          have hde_pre : hd.deflateEnd.spec.pre m_dl1 os [.ptr sb' 0] := by
+          have hco_de_match : ∀ (P : List Val → Prop), P [.ptr streamBid 0] →
+              (match Sem.coerceCallArgs m_dl1 hd.deflateEnd.spec.paramTys hd.deflateEnd.spec.variadic
+                  [(.ptr streamBid 0, .ptr zStreamCTy)] with | some coerced => P coerced | none => False) :=
+            fun P hP => by rw [hco_de]; exact hP
+          apply hco_de_match
+          have hde_pre : hd.deflateEnd.spec.pre m_dl1 os [.ptr streamBid 0] := by
             rw [hd.deflateEnd.pre_eq]
-            exact ⟨hlib_dl1, .ptr sb' 0, sb', 0, dw, rfl, rfl, htc_sb_dl1, hdw_dl1,
+            exact ⟨hlib_dl1, .ptr streamBid 0, streamBid, 0, dw, rfl, rfl, htc_sb_dl1, hdw_dl1,
               hsb_not_dw', hdw_fresh_lib'⟩
           refine ⟨hde_pre, fun rv_de m_end os_end hde_post => ?_⟩
           rw [hd.deflateEnd.post_eq] at hde_post
           rcases hde_post with ⟨⟨hos_de, hlib_end2, _⟩, sb2, soff2, dw2, hargs_de, hdw2_inv, heff_de_raw⟩
-          subst hos_de
-          injection hargs_de with hptr_de; injection hptr_de with hsb2 hsoff2; subst hsb2; subst hsoff2
-          have hdw2_eq : dw2 = dw := by
-            have h1 := hdw_dl1.1.2.2.1; have h2 := hdw2_inv.1.2.2.1
-            rw [h1] at h2; injection h2 with hp; injection hp with hst_id
-            have h1w := hdw_dl1.1.2.1.2.1; have h2w := hdw2_inv.1.2.1.2.1
-            have h1p := hdw_dl1.1.2.1.2.2.1; have h2p := hdw2_inv.1.2.1.2.2.1
-            have h1h := hdw_dl1.1.2.1.2.2.2.1; have h2h := hdw2_inv.1.2.1.2.2.2.1
-            have h1b := hdw_dl1.1.2.1.2.2.2.2.1; have h2b := hdw2_inv.1.2.1.2.2.2.2.1
-            rw [hst_id] at h2w h2p h2h h2b
-            rw [h1w] at h2w; injection h2w with hw_p; injection hw_p with hw_id
-            rw [h1p] at h2p; injection h2p with hp_p; injection hp_p with hp_id
-            rw [h1h] at h2h; injection h2h with hh_p; injection hh_p with hh_id
-            rw [h1b] at h2b; injection h2b with hb_p; injection hb_p with hb_id
-            cases dw; cases dw2
-            simp only at hst_id hw_id hp_id hh_id hb_id
-            subst hst_id; subst hw_id; subst hp_id; subst hh_id; subst hb_id; rfl
-          subst hdw2_eq
+          subst os_end
+          injection hargs_de with hptr_de _; injection hptr_de with hsb2 hsoff2; subst sb2; subst soff2
+          have hdw2_eq : dw2 = dw := deflateStateInv_unique hdw2_inv hdw_dl1
+          subst dw2
           -- Compose `m_stk → m_p4 → smem → m_dl1 → m_end` so `alloced` and `freed` cancel!
-          have heff_stk_dl1 : LocalEffect m_stk m_dl1 os os []
-              (fun b => b = sb' ∨ b = dlb' ∨ (left0'.toNat > 0 ∧ PtrBlock dest' = some b))
+          have heff_stk_loop : LocalEffect m_stk smem os os []
+              (fun b => b = streamBid ∨ b = dlb ∨ (dlenU64.toNat > 0 ∧ PtrBlock dest = some b))
               (fun b => b ∈ dw.ownedList) (fun _ => False) :=
-            localEffect_trans_mb
-              (localEffect_trans_mb heff_stk_p4 heff_loop
-                (fun b hs h => by
-                  rcases h with (h | h) | (h | h | h)
-                  · exact Or.inl h
-                  · exact Or.inr (Or.inl h)
-                  · exact Or.inl h
-                  · rw [hdw_none_stk b h] at hs; cases hs
-                  · exact Or.inr (Or.inr h))
-                (fun _ h => by rcases h with ⟨h, _⟩ | h; exact h; exact False.elim h)
-                (fun _ => by simp))
-              (localEffect_of_memMutRange_mb hmut_dl1 hdl_some_end (Or.inr (Or.inl rfl)))
+            localEffect_trans_mb heff_stk_p4 heff_loop
+              (fun b hs h => by
+                rcases h with (h | h) | (h | h | h)
+                · exact Or.inl h
+                · exact Or.inr (Or.inl h)
+                · exact Or.inl h
+                · rw [hdw_none_stk b h] at hs; cases hs
+                · exact Or.inr (Or.inr h))
+              (fun _ h => by rcases h with ⟨h, _⟩ | h; exact h; exact False.elim h)
+              (fun _ => by simp)
+          have heff_stk_dl1 : LocalEffect m_stk m_dl1 os os []
+              (fun b => b = streamBid ∨ b = dlb ∨ (dlenU64.toNat > 0 ∧ PtrBlock dest = some b))
+              (fun b => b ∈ dw.ownedList) (fun _ => False) :=
+            localEffect_trans_mb heff_stk_loop
+              (localEffect_of_memMutRange_mb
+                (mb := fun b => b = streamBid ∨ b = dlb ∨ (dlenU64.toNat > 0 ∧ PtrBlock dest = some b))
+                hmut_dl1 hdl_some_end (Or.inr (Or.inl rfl)))
               (fun _ _ h => by rcases h with h | h <;> exact h)
               (fun _ h => by rcases h with ⟨h, _⟩ | h; exact h; exact False.elim h)
               (fun _ => by simp)
-          have heff_de_mb : LocalEffect m_dl1 m_end os os [] (fun b => b = sb')
+          have heff_de_mb : LocalEffect m_dl1 m_end os os [] (fun b => b = streamBid)
               (fun _ => False) (fun b => b ∈ dw.ownedList) :=
             localEffect_to_mb_only heff_de_raw
               (fun b hb => by
@@ -1858,7 +2095,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                 · cases hf)
               (fun _ hf => hf)
           have heff_stk_end : LocalEffect m_stk m_end os os []
-              (fun b => b = sb' ∨ b = dlb' ∨ (left0'.toNat > 0 ∧ PtrBlock dest' = some b))
+              (fun b => b = streamBid ∨ b = dlb ∨ (dlenU64.toNat > 0 ∧ PtrBlock dest = some b))
               (fun _ => False) (fun _ => False) :=
             localEffect_trans_mb heff_stk_dl1 heff_de_mb
               (fun _ _ h => by rcases h with h | h; exact h; exact Or.inl h)
@@ -1869,43 +2106,42 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                 · rintro (hf | ⟨hdw_m, hstk_s⟩)
                   · exact hf
                   · rw [hdw_none_stk b hdw_m] at hstk_s; cases hstk_s)
-          have heff_fin : LocalEffect m (m_end.freeStack [sb']) os os []
-              (fun b => PtrBlock (.ptr dlb' dloff') = some b ∨
-                (∃ dlen, readU64? m (.ptr dlb' dloff') = some dlen ∧ dlen > 0 ∧ PtrBlock dest' = some b))
+          have heff_fin : LocalEffect m (m_end.freeStack [streamBid]) os os []
+              (fun b => PtrBlock (.ptr dlb dloff) = some b ∨
+                (∃ dlen, readU64? m (.ptr dlb dloff) = some dlen ∧ dlen > 0 ∧ PtrBlock dest = some b))
               (fun _ => False) (fun _ => False) :=
             (localEffect_drop_fresh_stack_block hle_sb hsb_next hsb_agree hsb_stk_kind heff_stk_end).mono
               (fun _ _ h => h) (fun _ h => h)
               (fun b hb => by
                 rcases hb with rfl | ⟨hpos, hpd⟩
                 · exact Or.inl rfl
-                · exact Or.inr ⟨left0'.toNat, hdl_rd_m, hpos, hpd⟩)
+                · exact Or.inr ⟨dlenU64.toNat, hdlenU64 ▸ hdl_rd_m, hpos, hpd⟩)
               (fun _ h => h)
-          have hdl_eq_fin : (m_end.freeStack [sb']).blocks dlb' = m_dl1.blocks dlb' := by
+          have hdl_eq_fin : (m_end.freeStack [streamBid]).blocks dlb = m_dl1.blocks dlb := by
             rw [freeStack_blocks_not_mem _ _ (by simp [hdl_ne_sb'])]
-            exact heff_de_mb.2.2.1 dlb'
-              (by rcases hdl_tc_dl1 with ⟨_, _, _, _, hb, _⟩; simp [hb])
-              (touchesBlock_nil dlb') hdl_ne_sb' hdl_not_dw'
-          have hpost_ret : ∀ r : BitVec 32,
+            exact heff_de_mb.2.2.1 dlb
+              (by rcases hdl_tc_dl1 with ⟨_, _, _, hptr, hb, _⟩; cases hptr; simp [hb])
+              (touchesBlock_nil dlb) hdl_ne_sb' hdl_not_dw'
+          have hpost_ret : ∀ r : BitVec IntKind.i32.bits,
               Compress2ZPost prog gEnv m0 os0 m os
-                [dest', .ptr dlb' dloff', source', .int .u64 srcLen0', .int .i32 level']
-                (.int .i32 r) (m_end.freeStack [sb']) os := fun r =>
+                [dest, .ptr dlb dloff, source, .int .u64 srcLenU64, .int .i32 lvlI32]
+                (.int .i32 r) (m_end.freeStack [streamBid]) os := fun r =>
             ⟨rfl, libGlobalsOk_of_freeStack_fresh hlib_end2 hsb_fresh.1 hsb_fresh.2,
-             dest', .ptr dlb' dloff', source', srcLen0', level', r, rfl, rfl, heff_fin,
+             dest, .ptr dlb dloff, source, srcLenU64, lvlI32, r, rfl, rfl, heff_fin,
              fun dlb2 dloff2 _ hptr _ => by
                injection hptr with h1 h2; subst h1; subst h2
-               refine ⟨(BitVec.ofInt 64 diffBv.toInt).toNat, ?_⟩
+               refine ⟨(BitVec.ofInt IntKind.u64.bits diffBv.toInt).toNat, ?_⟩
                rw [readU64?_congr_block hdl_eq_fin]
                exact readVal_u64_to_readU64? rfl hrd_dl1⟩
           -- `return err == Z_STREAM_END ? Z_OK : err;`
-          rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk]
           vc_unfold_to_loop
-          vc_branch
-          · intro _; vc_unfold_to_loop; exact hpost_ret 0
-          · intro _; vc_unfold_to_loop; exact hpost_ret errEnd
+          vc_split
+          · intro _; vc_unfold_to_loop; dsimp only [SymState.exitFn, List.map]; exact hpost_ret 0
+          · intro _; vc_unfold_to_loop; vc_unfold_to_loop; dsimp only [SymState.exitFn, List.map]; exact hpost_ret errEnd
         · -- `do { ... } while (err == Z_OK);` proof via `vcStmt_doWhileLoop_intro`
           refine vcStmt_doWhileLoop_intro ?_ ?_
           · -- Loop entry invariant (`s1 = s_loop0`)
-            have hmeas0 : compress2ZMeas prog.tags s_loop0 = dlenBv.toNat + 0 + sourceLen.toNat + 0 := by
+            have hmeas0 : compress2ZMeas prog.tags s_loop0 = dlenU64.toNat + 0 + srcLenU64.toNat + 0 := by
               unfold compress2ZMeas regU64Nat stkStreamU32Nat
               simp only [s_loop0, compress2ZRegs, RegEnv.lookup_cons, list_lookup_cons,
                 string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
@@ -1915,36 +2151,41 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
               have hai0 := structAt_readNatField?_u32 hs_p4_clean (fld := "avail_in")
                 (fd := ⟨"avail_in", 8, uIntCTy, 4, 4⟩) rfl rfl
               rw [hao0, hai0]
-              simp
-            refine ⟨rfl, rfl, streamBid, dw, dest, dlb, dloff, dlenBv, source, sourceLen, level,
-              dlenBv, sourceLen, 0, 0, 0, 0, 0, source, dest, 1,
+              rfl
+            refine ⟨rfl, rfl, streamBid, dw, dest, dlb, dloff, dlenU64, source, srcLenU64, lvlI32,
+              dlenU64, srcLenU64, 0, 0, 0, 0, 0, source, dest, 1,
               rfl, rfl, rfl, hlib_p4, structAt_to_typedCell_zStream hs_p4_clean, hdw_p4, hdw_p4,
               hacc_p4, hgz_p4, hwrap_p4, by decide, hsb_not_dw, hdw_fresh_lib, hsb_fresh.1, hsb_fresh.2,
               hdl_ne_sb, hdl_not_dw, hdl_tc_p4, hdl_m0, hdl_err, hs_p4_clean, hmeas0, by simp, ?_,
               by simp, ?_,
               (LocalEffect.refl m_p4 os).mono (fun _ _ h => h) (fun _ h => h) (fun _ h => False.elim h) (fun _ h => h)⟩
-            · rcases hdest_ok with ⟨rfl, hd0⟩ | ⟨db, doff, rfl, hsep, hcase⟩
+            · rw [hdlenU64]
+              rcases hdest_ok with ⟨rfl, hd0⟩ | ⟨db, doff, rfl, hsep, hcase⟩
               · exact Or.inl ⟨rfl, hd0, rfl⟩
               · have hdb_ne_dl : db ≠ dlb := fun heq => hsep db rfl (by simp [PtrBlock, heq])
                 rcases hcase with ⟨hd0, hrd0⟩ | ⟨hdpos, hwr0, _, _⟩
-                · rcases hrd0 with ⟨_, _, dblk, _, hdb_m, hin0, hby0⟩
+                · rcases hrd0 with ⟨_, _, dblk, hptr, hdb_m, hin0, hby0⟩
+                  cases hptr
                   obtain ⟨hdb_ne_sb, hdb_not_dw, hdb_eq⟩ := hm_pres_p4 db (by simp [hdb_m]) hdb_ne_dl
                   exact Or.inr ⟨db, doff, rfl, hdb_ne_sb, hdb_ne_dl, hdb_not_dw,
                     Or.inl ⟨hd0, ⟨db, doff, dblk, rfl, hdb_eq.trans hdb_m, hin0, hby0⟩, rfl⟩⟩
-                · rcases hwr0 with ⟨_, _, dblk, _, hdb_m, hp0, hin0⟩
+                · rcases hwr0 with ⟨_, _, dblk, hptr, hdb_m, hp0, hin0⟩
+                  cases hptr
                   obtain ⟨hdb_ne_sb, hdb_not_dw, hdb_eq⟩ := hm_pres_p4 db (by simp [hdb_m]) hdb_ne_dl
                   exact Or.inr ⟨db, doff, rfl, hdb_ne_sb, hdb_ne_dl, hdb_not_dw,
                     Or.inr ⟨hdpos, ⟨db, doff, dblk, rfl, hdb_eq.trans hdb_m, hp0, hin0⟩,
-                      by simp [int64_ofInt_toInt_self]⟩⟩
-            · rcases hsrc_ok with hs0 | ⟨srcb, srcoff, rfl, hrd_s, hsep_ds, hsep_dls⟩
+                      by simp⟩⟩
+            · rw [hsrcLenU64]
+              rcases hsrc_ok with hs0 | ⟨srcb, srcoff, rfl, hrd_s, hsep_ds, hsep_dls⟩
               · exact Or.inl hs0
-              · rcases hrd_s with ⟨_, _, sblk, _, hsb_m, hin_s, hby_s⟩
+              · rcases hrd_s with ⟨_, _, sblk, hptr, hsb_m, hin_s, hby_s⟩
+                cases hptr
                 have hsrc_ne_dl : srcb ≠ dlb := fun heq => hsep_dls dlb rfl (by simp [PtrBlock, heq])
                 have hdest_ne_src : PtrBlock dest ≠ some srcb := fun heq => hsep_ds srcb heq rfl
                 obtain ⟨hsrc_ne_sb, hsrc_not_dw, hsrc_eq⟩ := hm_pres_p4 srcb (by simp [hsb_m]) hsrc_ne_dl
                 exact Or.inr ⟨srcb, srcoff, rfl, hsrc_ne_sb, hsrc_ne_dl, hsrc_not_dw, hdest_ne_src,
                   ⟨srcb, srcoff, sblk, rfl, hsrc_eq.trans hsb_m, hin_s, hby_s⟩,
-                  by simp [int64_ofInt_toInt_self]⟩
+                  by simp⟩
           · -- Loop step: arbitrary `n, s1` satisfying `compress2ZLoopInv`
             intro n s1 hinv1
             rcases hinv1 with ⟨hos1, hstk1, sb1, dw1, dest1, dlb1, dloff1, left0,
@@ -1955,14 +2196,15 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
               hdl_ne_sb1, hdl_not_dw1, htc_dl0, hdl_m0_1, hdl_err1,
               hs1, hn_eq, hw_sum, hdest1, hc_sum, hsrc1, heff1⟩
             cases s1 with | mk r1 st1 m1 os1 =>
+            rw [hstk0_eq] at hstk1
             dsimp only at hos1 hstk1 hregs1_eq hlib1 htc_sb1 hdw1 hacc1 hgz1 hwrap1 hs1 heff1
-            subst hos1; rw [hstk0_eq] at hstk1; subst hstk1; subst hregs1_eq
+            subst os1; subst st1; subst r1
             -- Enter loop body `.block [if_out, if_in, call_deflate]`
             rw [vcStmtGen_block_cons_mk]
             -- Split `[if_out] ++ [if_in, call_deflate]` at `J_out`
             let J_out : SymState → Prop := fun s =>
               s.os = s_loop0.os ∧ s.stack = [("stream", sb1, zStreamCTy)] ∧
-              ∃ (left1 : BitVec 64) (avOut1 : BitVec 32),
+              ∃ (left1 : BitVec IntKind.u64.bits) (avOut1 : BitVec IntKind.u32.bits),
                 s.regs = compress2ZRegs left1 errCur lvl1 srcLenCur source1 (.ptr dlb1 dloff1) dest1 ∧
                 LibGlobalsOk prog gEnv m0 os0 s.mem s.os ∧
                 TypedCell prog.tags s.mem (.ptr sb1 0) (.structTy "z_stream_s") ∧
@@ -1985,73 +2227,82 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
               vc_unfold_to_loop
               vc_member_read
               vc_unfold_to_loop
-              vc_branch
+              vc_split
               · intro hav0
-                have hav_nat0 : avOut.toNat = 0 := by rw [hav0]; rfl
-                rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-                vc_member_write
-                vc_unfold_to_loop
+                have hav_nat0 : avOut.toNat = 0 := by revert hav0; simp; omega
                 -- `left > (z_size_t)max ? max : (uInt)left`
-                have hchunk : ∀ (ch : BitVec 32), ch.toNat ≤ leftCur.toNat →
+                have hchunk : ∀ {onB onC : SymState → Prop} {onG : String → SymState → Prop}
+                    {rhsTy : CTy} (ch : BitVec IntKind.u32.bits), ch.toNat ≤ leftCur.toNat →
                     vcAssignPlaceFinish prog Zlib.Spec.zlibPointerConfig .eq
                       { regs := compress2ZRegs leftCur errCur lvl1 srcLenCur source1 (.ptr dlb1 dloff1) dest1
                         stack := [("stream", sb1, zStreamCTy)], mem := m1, os := s_loop0.os }
-                      [] [] sb1 (Int64.ofInt ((0 : Int64).toInt + 32)) uIntCTy (.int .u32 ch) uIntCTy
+                      [] [] sb1 (Int64.ofInt ((0 : Int64).toInt + 32)) uIntCTy (.int .u32 ch) rhsTy
                       (fun _ _ s2 _ _ =>
                         vcStmtListGen true prog Zlib.Spec.zlibPointerConfig specs.toContracts
                           (prog.fnStatics "compress2_z" ++ prog.globalEnv) (.int .i32)
                           { normal := fun s' => J_out (s'.exitBlock 8 1)
-                            onBreak := fun _ => False, onContinue := fun _ => False
+                            onBreak := onB, onContinue := onC
                             onReturn := fun rv m' os' => Compress2ZPost prog gEnv m0 os0 m os
-                              [dest, .ptr dlb dloff, source, .int .u64 sourceLen, .int .i32 level] rv m' os'
-                            onGoto := fun _ _ => False }
-                          s2 [_]) := by
-                  intro ch hch_le
+                              [dest, .ptr dlb dloff, source, .int .u64 srcLenU64, .int .i32 lvlI32] rv m' os'
+                            onGoto := onG }
+                          s2 [.expr (.assign .subEq (.var "left") (.member (.var "stream") "avail_out"))]) := by
+                  intro onB onC onG rhsTy ch hch_le
                   vc_member_write
                   vc_unfold_to_loop
-                  intro m2 hwr2 hs2 hmut2
-                  rw [vcStmtListGen_singleton_mk, vcStmtGen_expr_mk]
+                  refine ⟨⟨ch, rfl⟩, fun m2 hwr2 hs2 hmut2 => ?_⟩
                   vc_unfold_to_loop
                   vc_member_read
-                  vc_unfold_to_loop
+                  vc_unfold_to_loop; vc_unfold_to_loop
+                  refine ⟨⟨_, rfl⟩, fun _ hbv' => ?_⟩
+                  subst hbv'
+                  simp only [SymState.exitBlock, List.drop, Nat.sub_self, List.length]
                   have ⟨hdw2, hacc2, hgf2, hgi2⟩ := zStream_mut_preserves_deflate hmut2 hsb_not_dw1
                     (Or.inr ⟨by decide, by decide⟩) htc_sb1 hokZ hdw1 hacc1
                   have hsb_some1 : (m1.blocks sb1).isSome = true := by
                     rcases hs1.blk_some with ⟨_, hb⟩; simp [hb]
-                  have heff2 := localEffect_trans_mb heff1
-                    (localEffect_of_memMutRange_mb hmut2 hsb_some1 (Or.inl rfl))
-                    (fun _ _ h => by rcases h with h | h <;> exact h)
-                    (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp)
+                  have heff2 : LocalEffect s_loop0.mem m2 s_loop0.os s_loop0.os []
+                      (fun b => b = sb1 ∨ b ∈ dw1.ownedList ∨ (left0.toNat > 0 ∧ PtrBlock dest1 = some b))
+                      (fun _ => False) (fun _ => False) :=
+                    localEffect_trans_mb heff1
+                      (localEffect_of_memMutRange_mb
+                        (mb := fun b => b = sb1 ∨ b ∈ dw1.ownedList ∨ (left0.toNat > 0 ∧ PtrBlock dest1 = some b))
+                        hmut2 hsb_some1 (Or.inl rfl))
+                      (fun _ _ h => by rcases h with h | h <;> exact h)
+                      (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp)
                   have hsub_nat := u64_sub_u32_toNat leftCur ch hch_le
                   have hs2_clean : StructAt prog.tags m2 sb1 0 zStreamSchema true
                       (FieldVals.ofList [("next_in", nextIn), ("avail_in", .int .u32 avIn),
                         ("next_out", nextOut), ("avail_out", .int .u32 ch)]) := by
                     refine hs2.congr_vals (fun f v hmem hv => ?_)
-                    simp only [FieldVals.ofList, list_lookup_cons, list_lookup_nil] at hv
                     simp only [zStreamSchema, List.mem_cons, List.not_mem_nil, or_false] at hmem
-                    rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-                    all_goals
-                      simp only [string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
-                        Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hv
-                    · subst hv; rfl
-                    · subst hv; rfl
-                    · subst hv; rfl
-                    · subst hv; rfl
-                  refine ⟨rfl, rfl, leftCur - BitVec.ofInt 64 (ch.toNat : Int), ch, rfl,
+                    rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+                      simp only [FieldVals.set, FieldVals.ofList, list_lookup_cons, list_lookup_nil,
+                        string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+                        Bool.false_eq_true, ↓reduceIte] at hv ⊢
+                    all_goals (try cases hv; try rfl)
+                  refine ⟨rfl, rfl, leftCur - BitVec.ofInt IntKind.u64.bits (ch.toNat : Int), ch, rfl,
                     libGlobalsOk_of_memMutRange hlib1 hmut2 hsb_m0_1 hsb_err1,
                     structAt_to_typedCell_zStream hs2_clean, hdw2, hacc2,
                     (hgf2 "gzhead").trans hgz1, (hgi2 "wrap").trans hwrap1, hs2_clean,
                     by omega, by omega, heff2⟩
-                vc_branch
+                rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
+                vc_member_write
+                vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+                have hmax64 : (BitVec.ofInt IntKind.u64.bits ↑(BitVec.ofInt IntKind.u32.bits (-1)).toNat).toNat = 4294967295 := by decide
+                vc_split
                 · intro hgt
-                  vc_unfold_to_loop
-                  exact hchunk (BitVec.ofInt 32 (-1)) (by
-                    have hmax : (BitVec.ofInt 32 (-1) : BitVec 32).toNat = 4294967295 := by decide
+                  rw [hmax64] at hgt; simp at hgt
+                  vc_unfold_to_loop; vc_unfold_to_loop
+                  exact hchunk (BitVec.ofInt IntKind.u32.bits (-1)) (by
+                    have hmax : (BitVec.ofInt IntKind.u32.bits (-1)).toNat = 4294967295 := by decide
                     omega)
                 · intro hle
-                  vc_unfold_to_loop
-                  exact hchunk (BitVec.ofInt 32 (leftCur.toNat : Int)) (by
-                    rw [u32_ofInt_u64_toNat leftCur (by omega)]; exact Nat.le_refl _)
+                  rw [hmax64] at hle; simp at hle
+                  have hle_u32 : leftCur.toNat ≤ 4294967295 :=
+                    Classical.byContradiction fun hgt => absurd (hle (by omega)) (by decide)
+                  vc_unfold_to_loop; vc_unfold_to_loop
+                  exact hchunk (BitVec.ofInt IntKind.u32.bits (leftCur.toNat : Int)) (by
+                    rw [u32_ofInt_u64_toNat leftCur hle_u32]; exact Nat.le_refl _)
               · intro _
                 exact ⟨rfl, rfl, leftCur, avOut, rfl, hlib1, htc_sb1, hdw1, hacc1, hgz1, hwrap1,
                   hs1, rfl, hw_sum, heff1⟩
@@ -2060,10 +2311,10 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                 hgz_o, hwrap_o, hs_o, hsum_o, hw_sum_o, heff_o⟩
               cases s_o with | mk r_o st_o m_o os_o =>
               dsimp only at hos_o hstk_o hregs_o hlib_o htc_sb_o hdw_o hacc_o hgz_o hwrap_o hs_o heff_o
-              subst hos_o; subst hstk_o; subst hregs_o
+              subst os_o; subst st_o; subst r_o
               let J_in : SymState → Prop := fun s =>
                 s.os = s_loop0.os ∧ s.stack = [("stream", sb1, zStreamCTy)] ∧
-                ∃ (srcLen1 : BitVec 64) (avIn1 : BitVec 32),
+                ∃ (srcLen1 : BitVec IntKind.u64.bits) (avIn1 : BitVec IntKind.u32.bits),
                   s.regs = compress2ZRegs left1 errCur lvl1 srcLen1 source1 (.ptr dlb1 dloff1) dest1 ∧
                   LibGlobalsOk prog gEnv m0 os0 s.mem s.os ∧
                   TypedCell prog.tags s.mem (.ptr sb1 0) (.structTy "z_stream_s") ∧
@@ -2086,72 +2337,81 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                 vc_unfold_to_loop
                 vc_member_read
                 vc_unfold_to_loop
-                vc_branch
+                vc_split
                 · intro havi0
-                  have havi_nat0 : avIn.toNat = 0 := by rw [havi0]; rfl
-                  rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-                  vc_member_write
-                  vc_unfold_to_loop
-                  have hchunk_in : ∀ (ch : BitVec 32), ch.toNat ≤ srcLenCur.toNat →
+                  have havi_nat0 : avIn.toNat = 0 := by revert havi0; simp; omega
+                  have hchunk_in : ∀ {onB onC : SymState → Prop} {onG : String → SymState → Prop}
+                      {rhsTy : CTy} (ch : BitVec IntKind.u32.bits), ch.toNat ≤ srcLenCur.toNat →
                       vcAssignPlaceFinish prog Zlib.Spec.zlibPointerConfig .eq
                         { regs := compress2ZRegs left1 errCur lvl1 srcLenCur source1 (.ptr dlb1 dloff1) dest1
                           stack := [("stream", sb1, zStreamCTy)], mem := m_o, os := s_loop0.os }
-                        [] [] sb1 (Int64.ofInt ((0 : Int64).toInt + 8)) uIntCTy (.int .u32 ch) uIntCTy
+                        [] [] sb1 (Int64.ofInt ((0 : Int64).toInt + 8)) uIntCTy (.int .u32 ch) rhsTy
                         (fun _ _ s2 _ _ =>
                           vcStmtListGen true prog Zlib.Spec.zlibPointerConfig specs.toContracts
                             (prog.fnStatics "compress2_z" ++ prog.globalEnv) (.int .i32)
                             { normal := fun s' => J_in (s'.exitBlock 8 1)
-                              onBreak := fun _ => False, onContinue := fun _ => False
+                              onBreak := onB, onContinue := onC
                               onReturn := fun rv m' os' => Compress2ZPost prog gEnv m0 os0 m os
-                                [dest, .ptr dlb dloff, source, .int .u64 sourceLen, .int .i32 level] rv m' os'
-                              onGoto := fun _ _ => False }
-                            s2 [_]) := by
-                    intro ch hch_le
+                                [dest, .ptr dlb dloff, source, .int .u64 srcLenU64, .int .i32 lvlI32] rv m' os'
+                              onGoto := onG }
+                            s2 [.expr (.assign .subEq (.var "sourceLen") (.member (.var "stream") "avail_in"))]) := by
+                    intro onB onC onG rhsTy ch hch_le
                     vc_member_write
                     vc_unfold_to_loop
-                    intro m2 hwr2 hs2 hmut2
-                    rw [vcStmtListGen_singleton_mk, vcStmtGen_expr_mk]
+                    refine ⟨⟨ch, rfl⟩, fun m2 hwr2 hs2 hmut2 => ?_⟩
                     vc_unfold_to_loop
                     vc_member_read
-                    vc_unfold_to_loop
+                    vc_unfold_to_loop; vc_unfold_to_loop
+                    refine ⟨⟨_, rfl⟩, fun _ hbv' => ?_⟩
+                    subst hbv'
+                    simp only [SymState.exitBlock, List.drop, Nat.sub_self, List.length]
                     have ⟨hdw2, hacc2, hgf2, hgi2⟩ := zStream_mut_preserves_deflate hmut2 hsb_not_dw1
                       (Or.inl (by decide)) htc_sb_o hokZ hdw_o hacc_o
                     have hsb_some_o : (m_o.blocks sb1).isSome = true := by
                       rcases hs_o.blk_some with ⟨_, hb⟩; simp [hb]
-                    have heff2 := localEffect_trans_mb heff_o
-                      (localEffect_of_memMutRange_mb hmut2 hsb_some_o (Or.inl rfl))
-                      (fun _ _ h => by rcases h with h | h <;> exact h)
-                      (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp)
+                    have heff2 : LocalEffect s_loop0.mem m2 s_loop0.os s_loop0.os []
+                        (fun b => b = sb1 ∨ b ∈ dw1.ownedList ∨ (left0.toNat > 0 ∧ PtrBlock dest1 = some b))
+                        (fun _ => False) (fun _ => False) :=
+                      localEffect_trans_mb heff_o
+                        (localEffect_of_memMutRange_mb
+                          (mb := fun b => b = sb1 ∨ b ∈ dw1.ownedList ∨ (left0.toNat > 0 ∧ PtrBlock dest1 = some b))
+                          hmut2 hsb_some_o (Or.inl rfl))
+                        (fun _ _ h => by rcases h with h | h <;> exact h)
+                        (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp)
                     have hsub_nat := u64_sub_u32_toNat srcLenCur ch hch_le
                     have hs2_clean : StructAt prog.tags m2 sb1 0 zStreamSchema true
                         (FieldVals.ofList [("next_in", nextIn), ("avail_in", .int .u32 ch),
                           ("next_out", nextOut), ("avail_out", .int .u32 avOut1)]) := by
                       refine hs2.congr_vals (fun f v hmem hv => ?_)
-                      simp only [FieldVals.ofList, list_lookup_cons, list_lookup_nil] at hv
                       simp only [zStreamSchema, List.mem_cons, List.not_mem_nil, or_false] at hmem
-                      rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-                      all_goals
-                        simp only [string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
-                          Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hv
-                      · subst hv; rfl
-                      · subst hv; rfl
-                      · subst hv; rfl
-                      · subst hv; rfl
-                    refine ⟨rfl, rfl, srcLenCur - BitVec.ofInt 64 (ch.toNat : Int), ch, rfl,
+                      rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+                        simp only [FieldVals.set, FieldVals.ofList, list_lookup_cons, list_lookup_nil,
+                          string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+                          Bool.false_eq_true, ↓reduceIte] at hv ⊢
+                      all_goals (try cases hv; try rfl)
+                    refine ⟨rfl, rfl, srcLenCur - BitVec.ofInt IntKind.u64.bits (ch.toNat : Int), ch, rfl,
                       libGlobalsOk_of_memMutRange hlib_o hmut2 hsb_m0_1 hsb_err1,
                       structAt_to_typedCell_zStream hs2_clean, hdw2, hacc2,
                       (hgf2 "gzhead").trans hgz_o, (hgi2 "wrap").trans hwrap_o, hs2_clean,
                       by omega, by omega, heff2⟩
-                  vc_branch
+                  rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
+                  vc_member_write
+                  vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+                  have hmax64 : (BitVec.ofInt IntKind.u64.bits ↑(BitVec.ofInt IntKind.u32.bits (-1)).toNat).toNat = 4294967295 := by decide
+                  vc_split
                   · intro hgt
-                    vc_unfold_to_loop
-                    exact hchunk_in (BitVec.ofInt 32 (-1)) (by
-                      have hmax : (BitVec.ofInt 32 (-1) : BitVec 32).toNat = 4294967295 := by decide
+                    rw [hmax64] at hgt; simp at hgt
+                    vc_unfold_to_loop; vc_unfold_to_loop
+                    exact hchunk_in (BitVec.ofInt IntKind.u32.bits (-1)) (by
+                      have hmax : (BitVec.ofInt IntKind.u32.bits (-1)).toNat = 4294967295 := by decide
                       omega)
                   · intro hle
-                    vc_unfold_to_loop
-                    exact hchunk_in (BitVec.ofInt 32 (srcLenCur.toNat : Int)) (by
-                      rw [u32_ofInt_u64_toNat srcLenCur (by omega)]; exact Nat.le_refl _)
+                    rw [hmax64] at hle; simp at hle
+                    have hle_u32 : srcLenCur.toNat ≤ 4294967295 :=
+                      Classical.byContradiction fun hgt => absurd (hle (by omega)) (by decide)
+                    vc_unfold_to_loop; vc_unfold_to_loop
+                    exact hchunk_in (BitVec.ofInt IntKind.u32.bits (srcLenCur.toNat : Int)) (by
+                      rw [u32_ofInt_u64_toNat srcLenCur hle_u32]; exact Nat.le_refl _)
                 · intro _
                   exact ⟨rfl, rfl, srcLenCur, avIn, rfl, hlib_o, htc_sb_o, hdw_o, hacc_o,
                     hgz_o, hwrap_o, hs_o, rfl, hc_sum, heff_o⟩
@@ -2160,37 +2420,41 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                   hgz_i, hwrap_i, hs_i, hsum_i, hc_sum_i, heff_i⟩
                 cases s_i with | mk r_i st_i m_i os_i =>
                 dsimp only at hos_i hstk_i hregs_i hlib_i htc_sb_i hdw_i hacc_i hgz_i hwrap_i hs_i heff_i
-                subst hos_i; subst hstk_i; subst hregs_i
+                subst os_i; subst st_i; subst r_i
                 -- Shared continuation after evaluating `flush = sourceLen ? 0 : 4`
-                have hcall_deflate : ∀ (flushBv : BitVec 32),
+                have hcall_deflate : ∀ (flushBv : BitVec IntKind.i32.bits)
+                    (K_nv : Val → Mem → OSState → Prop),
                     0 ≤ flushBv.toInt → flushBv.toInt ≤ 4 →
-                    (match Sem.coerceCallArgs m_i hd.deflate.spec.paramTys false
+                    (∀ (r_def : BitVec IntKind.i32.bits) (m_def : Mem),
+                      let s3 : SymState :=
+                        { regs := compress2ZRegs left1 r_def lvl1 srcLen1 source1 (.ptr dlb1 dloff1) dest1
+                          stack := [("stream", sb1, zStreamCTy)], mem := m_def, os := s_loop0.os }
+                      (r_def.toInt = 0 → compress2ZMeas prog.tags s3 < n) →
+                      compress2ZLoopInv prog gEnv m0 os0 s_loop0 (compress2ZMeas prog.tags s3) s3 →
+                      K_nv (.int .i32 r_def) m_def s_loop0.os) →
+                    (match Sem.coerceCallArgs m_i hd.deflate.spec.paramTys hd.deflate.spec.variadic
                         [(.ptr sb1 0, .ptr zStreamCTy), (.int .i32 flushBv, .int .i32)] with
                      | some coerced =>
                        hd.deflate.spec.pre m_i s_loop0.os coerced ∧
                        ∀ rv m' os', hd.deflate.spec.post m_i s_loop0.os coerced rv m' os' →
                          vcCast m' (.int .i32) rv fun cv _ =>
                            ValScalarTyped (.int .i32) cv ∧
-                           vcBindVal cv fun nv =>
-                             vcExprR prog Zlib.Spec.zlibPointerConfig specs.toContracts
-                               (prog.fnStatics "compress2_z" ++ prog.globalEnv)
-                               ({ regs := (compress2ZRegs left1 errCur lvl1 srcLen1 source1 (.ptr dlb1 dloff1) dest1).set "err" nv (.int .i32)
-                                  stack := [("stream", sb1, zStreamCTy)], mem := m', os := os' }.exitBlock 8 1)
-                               [] [] (.binary .eq (.var "err") (.lit 0))
-                               (fun vc _ s3 _ _ => vcBranch vc
-                                 (compress2ZMeas prog.tags s3 < n ∧
-                                  compress2ZLoopInv prog gEnv m0 os0 s_loop0 (compress2ZMeas prog.tags s3) s3)
-                                 (compress2ZLoopInv prog gEnv m0 os0 s_loop0 (compress2ZMeas prog.tags s3) s3))
+                           vcBindVal cv fun nv => K_nv nv m' os'
                      | none => False) := by
-                  intro flushBv hfl0 hfl4
-                  have hco_def : Sem.coerceCallArgs m_i hd.deflate.spec.paramTys false
+                  intro flushBv K_nv hfl0 hfl4 hK
+                  have hco_def : Sem.coerceCallArgs m_i hd.deflate.spec.paramTys hd.deflate.spec.variadic
                       [(.ptr sb1 0, .ptr zStreamCTy), (.int .i32 flushBv, .int .i32)] =
                       some [.ptr sb1 0, .int .i32 flushBv] := by
-                    rw [hd.deflate.paramTys_eq]
+                    rw [hd.deflate.paramTys_eq, hd.deflate.variadic_eq]
                     unfold Sem.coerceCallArgs
                     simp [Zlib.Deflate.deflateTU_fn_deflate, Sem.castVal, CTy.unqual, CTy.isVoid,
-                      CTy.intKind?, Sem.ofIntCast]
-                  rw [hco_def]
+                      CTy.intKind?, Sem.ofIntCast, IntKind.signed, BitVec.ofInt_toInt]
+                  have hco_def_match : ∀ (P : List Val → Prop), P [.ptr sb1 0, .int .i32 flushBv] →
+                      (match Sem.coerceCallArgs m_i hd.deflate.spec.paramTys hd.deflate.spec.variadic
+                          [(.ptr sb1 0, .ptr zStreamCTy), (.int .i32 flushBv, .int .i32)] with
+                       | some coerced => P coerced | none => False) :=
+                    fun P hP => by rw [hco_def]; exact hP
+                  apply hco_def_match
                   -- Discharge `DeflatePre`
                   have hdef_pre : hd.deflate.spec.pre m_i s_loop0.os [.ptr sb1 0, .int .i32 flushBv] := by
                     rw [hd.deflate.pre_eq]
@@ -2213,9 +2477,10 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                       · right
                         rcases hsrc1 with hs0 | ⟨srcb, srcoff, rfl, hsrc_ne_sb, _, hsrc_not_dw, hdest_ne_src, hrd0, rfl⟩
                         · omega
-                        · rcases hrd0 with ⟨_, _, sblk, _, hsb_m0, hin_s, hby_s⟩
+                        · rcases hrd0 with ⟨_, _, sblk, hptr, hsb_m0, hin_s, hby_s⟩
+                          cases hptr
                           have hsb_eq : m_i.blocks srcb = s_loop0.mem.blocks srcb :=
-                            heff_i.2.2.1 srcb (by simp [hsb_m0]) (touchesBlock_nil srcb)
+                            heff_i.2.2.1 srcb (Option.isSome_iff_exists.mpr ⟨sblk, hsb_m0⟩) (touchesBlock_nil srcb)
                               (by rintro (h | h | ⟨_, hpd⟩); exact hsrc_ne_sb h; exact hsrc_not_dw h; exact hdest_ne_src hpd) id
                           have hrd_i : Readable m_i (.ptr srcb srcoff) srcLen0.toNat :=
                             ⟨srcb, srcoff, sblk, rfl, hsb_eq.trans hsb_m0, hin_s, hby_s⟩
@@ -2232,7 +2497,8 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                         · omega
                         · rcases hcase with ⟨hl0, _, _⟩ | ⟨hlpos, hwr0, rfl⟩
                           · omega
-                          · rcases hwr0 with ⟨_, _, dblk, _, hdb_m0, hp0, hin0⟩
+                          · rcases hwr0 with ⟨_, _, dblk, hptr, hdb_m0, hp0, hin0⟩
+                            cases hptr
                             obtain ⟨dblk', hdb_i, hmeta, _⟩ := heff_i.2.2.2.1 db dblk hdb_m0
                               (Or.inr (Or.inr (Or.inr ⟨hlpos, rfl⟩))) id
                             have hwr_i : Writable m_i (.ptr db doff) left0.toNat :=
@@ -2261,9 +2527,9 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                   rw [hd.deflate.post_eq] at hdef_post
                   rcases hdef_post with ⟨⟨hos_def, hlib_def, strm_p, fl_p, r_def, hargs_def, hret_def, hdef_cases⟩,
                     strm_p2, mr_def, mb_def, hhead_def, heff_def_raw, _, hmut_def⟩
-                  subst hos_def; subst hret_def
+                  subst os_def; subst rv_def
                   injection hargs_def with hsp hflp; subst hsp
-                  injection hflp with hfl_eq; subst hfl_eq
+                  injection hflp with hfl_eq _; cases hfl_eq
                   simp only [List.head?_cons, Option.some.injEq] at hhead_def; subst hhead_def
                   rcases hdef_cases with ⟨hnull, _⟩ |
                     ⟨sb2, soff2, dw2, ni_pre, ni_post, no_pre, no_post, ai_pre, ai_post, ao_pre, ao_post,
@@ -2273,45 +2539,31 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                   · cases hnull
                   · injection hptr_eq with hsb2 hsoff2; subst hsb2; subst hsoff2
                     -- Identify `dw2 = dw1`, `wrap0 = wrapCur`, `hd0 = .null`, `ni_pre = nextIn`, `ai_pre = avIn1.toNat`, `no_pre = nextOut`, `ao_pre = avOut1.toNat`
-                    have hdw2_eq : dw2 = dw1 := by
-                      have h1 := hdw_i.1.2.2.1; have h2 := hdw2_pre.1.2.2.1
-                      rw [h1] at h2; injection h2 with hp; injection hp with hst_id
-                      have h1w := hdw_i.1.2.1.2.1; have h2w := hdw2_pre.1.2.1.2.1
-                      have h1p := hdw_i.1.2.1.2.2.1; have h2p := hdw2_pre.1.2.1.2.2.1
-                      have h1h := hdw_i.1.2.1.2.2.2.1; have h2h := hdw2_pre.1.2.1.2.2.2.1
-                      have h1b := hdw_i.1.2.1.2.2.2.2.1; have h2b := hdw2_pre.1.2.1.2.2.2.2.1
-                      rw [hst_id] at h2w h2p h2h h2b
-                      rw [h1w] at h2w; injection h2w with hw_p; injection hw_p with hw_id
-                      rw [h1p] at h2p; injection h2p with hp_p; injection hp_p with hp_id
-                      rw [h1h] at h2h; injection h2h with hh_p; injection hh_p with hh_id
-                      rw [h1b] at h2b; injection h2b with hb_p; injection hb_p with hb_id
-                      cases dw1; cases dw2
-                      simp only at hst_id hw_id hp_id hh_id hb_id
-                      subst hst_id; subst hw_id; subst hp_id; subst hh_id; subst hb_id; rfl
-                    subst hdw2_eq
-                    rw [hwrap_i] at hwrap0_r; injection hwrap0_r with hwrap0_eq; subst hwrap0_eq
-                    rw [hgz_i] at hhd0_r; injection hhd0_r with hhd0_eq; subst hhd0_eq
+                    have hdw2_eq : dw2 = dw1 := deflateStateInv_unique hdw2_pre hdw_i
+                    subst dw2
+                    rw [hwrap_i] at hwrap0_r; injection hwrap0_r with hwrap0_eq; subst wrap0
+                    rw [hgz_i] at hhd0_r; injection hhd0_r with hhd0_eq; subst hd0
                     obtain ⟨wrap', hwrap'_r, hwrap'_ne⟩ := hwrap_imp hwrap_ne
                     have hni_eq : ni_pre = nextIn := by
                       have h := structAt_readField?_zStream hs_i (fld := "next_in")
                         (fd := ⟨"next_in", 0, .ptr (.const_ bytefCTy), 8, 8⟩) rfl rfl
-                      rw [h] at hni_pre; injection hni_pre
-                    subst hni_eq
+                      rw [h] at hni_pre; exact (Option.some.inj hni_pre).symm
+                    subst ni_pre
                     have hno_eq : no_pre = nextOut := by
                       have h := structAt_readField?_zStream hs_i (fld := "next_out")
                         (fd := ⟨"next_out", 24, .ptr bytefCTy, 8, 8⟩) rfl rfl
-                      rw [h] at hno_pre; injection hno_pre
-                    subst hno_eq
+                      rw [h] at hno_pre; exact (Option.some.inj hno_pre).symm
+                    subst no_pre
                     have hai_eq_pre : ai_pre = avIn1.toNat := by
                       have h := structAt_readNatField?_u32 hs_i (fld := "avail_in")
                         (fd := ⟨"avail_in", 8, uIntCTy, 4, 4⟩) rfl rfl
-                      rw [h] at hai_pre; injection hai_pre
-                    subst hai_eq_pre
+                      rw [h] at hai_pre; exact (Option.some.inj hai_pre).symm
+                    subst ai_pre
                     have hao_eq_pre : ao_pre = avOut1.toNat := by
                       have h := structAt_readNatField?_u32 hs_i (fld := "avail_out")
                         (fd := ⟨"avail_out", 32, uIntCTy, 4, 4⟩) rfl rfl
-                      rw [h] at hao_pre; injection hao_pre
-                    subst hao_eq_pre
+                      rw [h] at hao_pre; exact (Option.some.inj hao_pre).symm
+                    subst ao_pre
                     -- Extract post-call `avIn2`, `avOut2 : BitVec 32`
                     obtain ⟨avIn2, hrv_ai2, havIn2_eq⟩ := readNatField?_zStream_u32 hokZ
                       (fld := "avail_in") (fd := ⟨"avail_in", 8, uIntCTy, 4, 4⟩) rfl rfl hai_post
@@ -2342,7 +2594,8 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                         (fun _ _ h => by rcases h with h | h <;> exact h)
                         (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp)
                     have htc_sb_def : TypedCell prog.tags m_def (.ptr sb1 0) (.structTy "z_stream_s") := by
-                      rcases htc_sb_i with ⟨_, _, sblk, _, hsblk, hp, hin, hal⟩
+                      rcases htc_sb_i with ⟨_, _, sblk, hptr, hsblk, hp, hin, hal⟩
+                      cases hptr
                       obtain ⟨sblk', hsblk', hmeta, _⟩ := heff_def_mb.2.2.2.1 sb1 sblk hsblk (Or.inr (Or.inl rfl)) id
                       exact ⟨sb1, 0, sblk', rfl, hsblk', hmeta.2.2.1.symm ▸ hp,
                         by simpa [Mem.inBounds, hmeta.1] using hin,
@@ -2363,7 +2616,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                       rw [hao_post, hai_post, havOut2_eq, havIn2_eq]
                       rfl
                     have hinv3 : compress2ZLoopInv prog gEnv m0 os0 s_loop0 (compress2ZMeas prog.tags s3) s3 := by
-                      refine ⟨rfl, rfl, sb1, dw1, dest1, dlb1, dloff1, left0, source1, srcLen0, lvl1,
+                      refine ⟨rfl, hstk0_eq.symm, sb1, dw1, dest1, dlb1, dloff1, left0, source1, srcLen0, lvl1,
                         left1, srcLen1, r_def, written + (avOut1.toNat - avOut2.toNat), avOut2,
                         consumed + (avIn1.toNat - avIn2.toNat), avIn2, ni_post, no_post, wrap',
                         hstk0_eq, hregs0_eq, rfl, hlib_def, htc_sb_def, hdw2_post, hdw0, hacc_imp hacc_i,
@@ -2385,12 +2638,15 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                             · obtain ⟨ob, ooff, hno_ptr, hno'_eq, _⟩ := hao_lt (by omega)
                               injection hno_ptr with hob hooff; subst hob; subst hooff
                               rw [hno'_eq]
-                              rcases hwr0 with ⟨_, _, dblk, _, _, _, hin0⟩
+                              rcases hwr0 with ⟨_, _, dblk, hptr, _, _, hin0⟩
+                              cases hptr
                               have hin0' := inBounds_iff.mp hin0
                               have hszlt := dblk.sizeLt; rw [ptrDiffLimit_val] at hszlt
                               rw [← havOut2_eq]
-                              exact zStream_nextOut_add_assoc doff written (avOut1.toNat - avOut2.toNat)
-                                hin0'.1 (by omega)
+                              rw [show (avOut1.toNat : Int) - (avOut2.toNat : Int) =
+                                  ((avOut1.toNat - avOut2.toNat : Nat) : Int) by omega]
+                              exact congrArg (Val.ptr db) (zStream_nextOut_add_assoc doff written
+                                (avOut1.toNat - avOut2.toNat) hin0'.1 (by omega))
                       · -- Input pointer relation
                         rcases hsrc1 with hs0 | ⟨srcb, srcoff, rfl, hsrc_ne_sb, hsrc_ne_dl, hsrc_not_dw, hdest_ne_src, hrd0, rfl⟩
                         · exact Or.inl hs0
@@ -2401,45 +2657,58 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                           · obtain ⟨ib, ioff, hni_ptr, hni'_eq, _⟩ := hai_lt (by omega)
                             injection hni_ptr with hib hioff; subst hib; subst hioff
                             rw [hni'_eq]
-                            rcases hrd0 with ⟨_, _, sblk, _, _, hin0, _⟩
+                            rcases hrd0 with ⟨_, _, sblk, hptr, _, hin0, _⟩
+                            cases hptr
                             have hin0' := inBounds_iff.mp hin0
                             have hszlt := sblk.sizeLt; rw [ptrDiffLimit_val] at hszlt
                             rw [← havIn2_eq]
-                            exact zStream_nextOut_add_assoc srcoff consumed (avIn1.toNat - avIn2.toNat)
-                              hin0'.1 (by omega)
+                            rw [show (avIn1.toNat : Int) - (avIn2.toNat : Int) =
+                                ((avIn1.toNat - avIn2.toNat : Nat) : Int) by omega]
+                            exact congrArg (Val.ptr srcb) (zStream_nextOut_add_assoc srcoff consumed
+                              (avIn1.toNat - avIn2.toNat) hin0'.1 (by omega))
                     vc_unfold_to_loop
-                    vc_branch
-                    · -- `err == Z_OK` (`r_def = 0`) → loop continues and measure STRICTLY DECREASES!
-                      intro hr_eq0
-                      have hr_int0 : r_def.toInt = 0 := by rw [hr_eq0]; rfl
-                      have hdec := hprog hwrap_ne rfl hfl0 hfl4 hr_int0
-                      refine ⟨?_, hinv3⟩
-                      change compress2ZMeas prog.tags s3 < n
-                      omega
-                    · -- `err ≠ Z_OK` → loop exits!
-                      intro _
-                      exact hinv3
+                    refine ⟨⟨_, rfl⟩, fun bv' hbv' => ?_⟩
+                    subst bv'
+                    exact hK r_def m_def
+                      (fun hr_int0 => by
+                        have hdec := hprog hwrap_ne rfl hfl0 hfl4 hr_int0
+                        change compress2ZMeas prog.tags s3 < n
+                        omega)
+                      hinv3
                 -- Unfold `err = deflate(&stream, sourceLen ? Z_NO_FLUSH : Z_FINISH);`
                 rw [vcStmtListGen_singleton_mk, vcStmtGen_expr_mk]
-                vc_unfold_to_loop
+                vc_unfold_to_loop; vc_unfold_to_loop
                 have hlu_d : (prog.fnStatics "compress2_z" ++ prog.globalEnv).lookup "deflate" = none :=
                   baseEnv_lookup_none h h.prog_fnStatics_compress2_z (by decide)
                 have henum_d : Sem.enumConst? prog.tags "deflate" = none :=
                   enumConst_prog_none h "deflate" (by decide)
                 have hproto_d := h.prog_fnProtos_deflate
                 have hspec_d := compress2ZSpecs_deflate hd
-                rw [hlu_d, henum_d, hproto_d, hspec_d]
-                vc_unfold_to_loop
-                refine ⟨hd.deflate.sym_eq, hd.deflate.variadic_eq,
+                dsimp only [vcVarCont, List.lookup]
+                rw [hlu_d, henum_d, hproto_d]
+                dsimp only [CTy.unqual]
+                rw [hspec_d]
+                refine ⟨hd.deflate.sym_eq,
+                  by rw [hd.deflate.retTy_eq]; rfl,
                   by rw [hd.deflate.paramTys_eq]; rfl,
-                  by rw [hd.deflate.retTy_eq]; rfl, ?_⟩
-                vc_branch
+                  hd.deflate.variadic_eq.symm, ?_⟩
+                vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+                vc_split
                 · intro _
                   vc_unfold_to_loop
-                  exact hcall_deflate 0 (by decide) (by decide)
+                  refine hcall_deflate 0 _ (by decide) (by decide) (fun r_def m_def hlt hinv3 => ?_)
+                  vc_unfold_to_loop; vc_unfold_to_loop
+                  vc_split
+                  · intro hr0; exact ⟨hlt (by revert hr0; simp; omega), hinv3⟩
+                  · intro _; exact hinv3
                 · intro _
                   vc_unfold_to_loop
-                  exact hcall_deflate 4 (by decide) (by decide)
+                  refine hcall_deflate 4 _ (by decide) (by decide) (fun r_def m_def hlt hinv3 => ?_)
+                  vc_unfold_to_loop; vc_unfold_to_loop
+                  vc_split
+                  · intro hr0; exact ⟨hlt (by revert hr0; simp; omega), hinv3⟩
+                  · intro _; exact hinv3
+      · exact False.elim (hne hr0)
 
 /-- Modular terminating `FrozenCallSpec` for `compress2_z`. -/
 noncomputable def compress2ZFrozenSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -2541,8 +2810,7 @@ noncomputable def compress2ZFrozenSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
           obtain ⟨_, _, _, hptr2, hb_c, _⟩ := htc
           cases hptr2
           have hdl_not := hslot.not_mem_of_some hb_c
-          have hrm_m : readU64? _ (.ptr dlb dloff) = some dlen := by
-            rw [readU64?_congr_block (hslot.agree dlb hdl_not)]; exact hrm_c
+          have hrm_m := (readU64?_congr_block (hslot.agree dlb hdl_not)).trans hrm_c
           obtain ⟨dlen', hrd'⟩ := hrd dlb dloff dlen rfl hrm_m
           exact ⟨dlen', by rw [readU64?_congr_block (dropBlks_blocks_not_mem _ _ hdl_not)]; exact hrd'⟩)
     (compress2_z_vcFn h hd)
@@ -2761,9 +3029,12 @@ private theorem compress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   refine ⟨rfl, ⟨dlblk, hdl_b⟩, ?_⟩
   rw [hdl_rv]
   vc_unfold_to_loop
-  have hcast_u64 : Sem.ofIntCast .u64 (valIntNum .u64 dlenBv) = .int .u64 dlenBv := by
-    simp [Sem.ofIntCast, valIntNum, IntKind.signed, IntKind.bits, BitVec.ofInt_natCast, BitVec.ofNat_toNat]
-  rw [hcast_u64]
+  have hcast_dlen : ∀ K, K (.int .u64 dlenBv) zSizeTCTy → vcCast m zSizeTCTy (.int .u64 dlenBv) K := by
+    intro K hK
+    rw [vcCast_int (k := .u64) (bv := dlenBv)]
+    simpa [vcPureCast?, zSizeTCTy, CTy.intKind?, CTy.isVoid, CTy.unqual,
+      Sem.ofIntCast, valIntNum, IntKind.signed, IntKind.bits, BitVec.ofInt_natCast, BitVec.ofNat_toNat] using hK
+  apply hcast_dlen
   have hsz8 : max 1 (sizeofTy prog.tags zSizeTCTy) < ptrDiffLimit := by
     rw [sizeofTy_u64_alias prog.tags zSizeTCTy rfl]; decide
   have hal8 : 0 < max 1 (alignofTy prog.tags zSizeTCTy) := by
@@ -2789,8 +3060,11 @@ private theorem compress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       simp only [Int64.toInt_zero, Int.toNat_zero, Nat.add_zero]
       simpa [hal_e] using hba_got
   obtain ⟨m_g2, hwr_got, hrd_got, hgot_tc2, hmut_got⟩ :=
-    writeVal_u64_of_typedCell (tags := prog.tags) (ty := zSizeTCTy.stripConst) (bv := dlenBv) rfl rfl hgot_tc1
-  rw [hwr_got]
+    writeVal_u64_of_typedCell (tags := prog.tags) (ty := zSizeTCTy) (bv := dlenBv) rfl rfl hgot_tc1
+  have hwr_got_match : ∀ (P : Mem → Prop), P m_g2 →
+      (match Sem.writeVal m_g1 gotBid 0 zSizeTCTy (.int .u64 dlenBv) with | none => False | some m2 => P m2) :=
+    fun P hP => by rw [hwr_got]; exact hP
+  apply hwr_got_match
   have hgot_agree : ∀ b, b ≠ gotBid → m_g2.blocks b = m.blocks b := fun b hne =>
     (hmut_got.2.1 b hne).trans (allocAt_blocks_ne _ _ _ _ _ _ _ _ _ _ _ _ hne)
   have hgot_next : m_g2.nextBlock = gotBid + 1 := by
@@ -2810,24 +3084,36 @@ private theorem compress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     enumConst_prog_none h "compress2_z" (by decide)
   have hproto_c2z := h.prog_fnProtos_compress2_z
   have hspec_c2z : specs.toContracts "compress2_z" = some c2z.spec.toCallContract := by
-    simp [specs, SpecEnv.toContracts, c2z.sym_eq, SpecEnv.insert]
+    simp [specs, SpecEnv.toContracts, c2z.sym_eq, SpecEnv.insert, Zlib.Compress.compressTU_fn_compress2_z]
   dsimp only [vcVarCont, List.lookup]
   rw [hlu_c2z, henum_c2z, hproto_c2z]
   dsimp only [CTy.unqual]
   rw [hspec_c2z]
-  refine ⟨c2z.sym_eq, by rw [c2z.retTy_eq], by rw [c2z.paramTys_eq]; rfl, c2z.variadic_eq.symm, ?_⟩
-  vc_unfold_to_loop
-  have hco_c2z : Sem.coerceCallArgs m_g2 c2z.spec.paramTys false
+  refine ⟨c2z.sym_eq, by rw [c2z.retTy_eq]; rfl, by rw [c2z.paramTys_eq]; rfl, c2z.variadic_eq.symm, ?_⟩
+  vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+  vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+  refine ⟨by rcases hdest_ty with rfl | ⟨_, _, rfl⟩ <;> simp,
+    by rcases hsrc_ty with rfl | ⟨_, _, rfl⟩ <;> simp,
+    by rintro ⟨⟩, by rintro ⟨⟩, ?_⟩
+  have hco_c2z : Sem.coerceCallArgs m_g2 c2z.spec.paramTys c2z.spec.variadic
       [(dest, .ptr bytefCTy), (.ptr gotBid 0, .ptr zSizeTCTy),
        (source, .ptr (.const_ bytefCTy)), (.int .u64 sourceLen, .int .u64),
        (.int .i32 level, .int .i32)] =
       some [dest, .ptr gotBid 0, source, .int .u64 sourceLen, .int .i32 level] := by
-    rw [c2z.paramTys_eq]
+    rw [c2z.paramTys_eq, c2z.variadic_eq]
     unfold Sem.coerceCallArgs
     rcases hdest_ty with rfl | ⟨db, doff, rfl⟩ <;> rcases hsrc_ty with rfl | ⟨sb, soff, rfl⟩ <;>
       simp [Zlib.Compress.compressTU_fn_compress2_z, Sem.castVal, CTy.unqual, CTy.isVoid,
-        CTy.intKind?, Sem.ofIntCast]
-  rw [hco_c2z]
+        CTy.intKind?, Sem.ofIntCast, IntKind.signed, IntKind.bits, BitVec.ofInt_natCast,
+        BitVec.ofNat_toNat, BitVec.ofInt_toInt]
+  have hco_c2z_match : ∀ (P : List Val → Prop),
+      P [dest, .ptr gotBid 0, source, .int .u64 sourceLen, .int .i32 level] →
+      (match Sem.coerceCallArgs m_g2 c2z.spec.paramTys c2z.spec.variadic
+          [(dest, .ptr bytefCTy), (.ptr gotBid 0, .ptr zSizeTCTy),
+           (source, .ptr (.const_ bytefCTy)), (.int .u64 sourceLen, .int .u64),
+           (.int .i32 level, .int .i32)] with | some coerced => P coerced | none => False) :=
+    fun P hP => by rw [hco_c2z]; exact hP
+  apply hco_c2z_match
   -- Discharge `Compress2ZPre` at `m_g2`
   have hc2z_pre : c2z.spec.pre m_g2 os
       [dest, .ptr gotBid 0, source, .int .u64 sourceLen, .int .i32 level] := by
@@ -2842,7 +3128,7 @@ private theorem compress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
         refine Or.inr (Or.inr ⟨⟨sb, soff, sblk, rfl, (hgot_agree sb hsb_ne_got).trans hsb_m, hin_s, hby_s⟩,
           hd1, fun b hgb hsb => ?_⟩)
         simp only [PtrBlock, Option.some.injEq] at hgb hsb
-        exact hsb_ne_got (hsb.symm.trans hgb)
+        exact hsb_ne_got (hsb.trans hgb.symm)
     · refine Or.inr ⟨gotBid, 0, dlen, rfl, hgot_tc2, hgot_fresh.1, hgot_fresh.2, hgot_rd, ?_⟩
       rcases hdest_pre with rfl | ⟨_, hcond⟩
       · exact Or.inl rfl
@@ -2854,7 +3140,7 @@ private theorem compress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
             Nat.ne_of_lt (Nat.lt_of_lt_of_le (lt_nextBlock_of_some hdb_m) hle_got)
           refine ⟨fun b hdb hgb => by
             simp only [PtrBlock, Option.some.injEq] at hdb hgb
-            exact hdb_ne_got (hdb.symm.trans hgb),
+            exact hdb_ne_got (hdb.trans hgb.symm),
             ⟨db, doff, dblk, rfl, (hgot_agree db hdb_ne_got).trans hdb_m, hin_d, hby_d⟩⟩
         · have hne0 : (dlen == 0) = false := beq_false_of_ne hd0
           simp only [hne0, Bool.false_eq_true, ↓reduceIte] at hcond ⊢
@@ -2863,23 +3149,38 @@ private theorem compress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
             Nat.ne_of_lt (Nat.lt_of_lt_of_le (lt_nextBlock_of_some hdb_m) hle_got)
           refine ⟨fun b hdb hgb => by
             simp only [PtrBlock, Option.some.injEq] at hdb hgb
-            exact hdb_ne_got (hdb.symm.trans hgb),
+            exact hdb_ne_got (hdb.trans hgb.symm),
             ⟨db, doff, dblk, rfl, (hgot_agree db hdb_ne_got).trans hdb_m, hp_d, hin_d⟩, hcond.2⟩
   refine ⟨hc2z_pre, fun rv_c2z m_3 os_3 hc2z_post => ?_⟩
   rw [c2z.post_eq] at hc2z_post
   rcases hc2z_post with ⟨hos_3, hlib_3, dest', got', source', slen', lvl', retBv, hargs3, hret3, heff_3, hgot_rd3⟩
-  subst hos_3; subst hret3
+  subst os_3; subst hret3
   injection hargs3 with h1 hr1; subst h1
   injection hr1 with h2 hr2; subst h2
   injection hr2 with h3 hr3; subst h3
   obtain ⟨dlen', hgot_u64_3⟩ := hgot_rd3 gotBid 0 dlen rfl hgot_rd
   obtain ⟨gotBv', hgot_rv3, _⟩ :=
     readU64?_to_readVal (tags := prog.tags) (ty := zSizeTCTy) rfl hgot_u64_3
-  -- `*destLen = (uLong)got; return ret;`
-  vc_unfold_to_loop
-  refine ⟨by decide, by intro _ hm; cases hm, by intro _ hm; cases hm, ?_⟩
-  rw [hgot_rv3]
-  vc_unfold_to_loop
+  have hgot_blk3 : ∃ blk, m_3.blocks gotBid = some blk := by
+    cases hb : m_3.blocks gotBid with
+    | none => unfold Sem.readVal at hgot_rv3; simp [CTy.unqual, hb] at hgot_rv3
+    | some blk => exact ⟨blk, rfl⟩
+  -- Finish `ret = compress2_z(...)` assignment, then `*destLen = (uLong)got; return ret;`
+  have hcast_ret : ∀ m_c K, K (.int .i32 retBv) (.int .i32) → vcCast m_c (.int .i32) (.int .i32 retBv) K := by
+    intro m_c K hK
+    rw [vcCast_int (k := .i32) (bv := retBv)]
+    simpa [vcPureCast?, CTy.intKind?, CTy.isVoid, CTy.unqual,
+      Sem.ofIntCast, valIntNum, IntKind.signed, IntKind.bits, BitVec.ofInt_toInt] using hK
+  apply hcast_ret
+  refine ⟨⟨retBv, rfl⟩, fun v' hv' => ?_⟩
+  subst v'
+  vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+  unfold vcReadHeapPlace; dsimp only
+  refine ⟨rfl, hgot_blk3, by rintro _ ⟨⟩, ?_⟩
+  have hgot_rv3_match : ∀ (P : Val → Prop), P (.int .u64 gotBv') →
+      (match Sem.readVal prog.tags m_3 gotBid 0 zSizeTCTy with | some rv => P rv | none => False) :=
+    fun P hP => by rw [hgot_rv3]; exact hP
+  apply hgot_rv3_match
   -- `destLen` (`dlb`) was untouched by `allocAt gotBid` and `compress2_z`
   have hdl_ne_got : dlb ≠ gotBid :=
     Nat.ne_of_lt (Nat.lt_of_lt_of_le (lt_nextBlock_of_some hdl_b) hle_got)
@@ -2890,17 +3191,33 @@ private theorem compress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   have hdl_eq_3 : m_3.blocks dlb = m.blocks dlb := by
     have hdl_g2 : m_g2.blocks dlb = some dlblk := (hgot_agree dlb hdl_ne_got).trans hdl_b
     have hdl_3 := heff_3.2.2.1 dlb (by simp [hdl_g2]) (touchesBlock_nil dlb)
-      (by rintro (hg | ⟨_, _, _, hpd⟩); simp [PtrBlock, hdl_ne_got] at hg; exact hdl_ne_dest hpd) id
+      (by
+        rintro (hg | ⟨_, _, _, hpd⟩)
+        · simp only [PtrBlock, Option.some.injEq] at hg; exact hdl_ne_got hg.symm
+        · exact hdl_ne_dest hpd) id
     exact hdl_3.trans (hdl_g2.trans hdl_b.symm)
   have hdl_tc_3 : TypedCell prog.tags m_3 (.ptr dlb dloff) (.int .u64) :=
     typedCell_of_blocks_eq ⟨dlb, dloff, dlblk, rfl, hdl_b, hdl_p, hdl_in, hdl_al⟩ hdl_eq_3
   obtain ⟨m_4, hwr_dl4, _, _, hmut_dl4⟩ :=
     writeVal_u64_of_typedCell (tags := prog.tags) (ty := uLongfCTy) (bv := gotBv') rfl rfl hdl_tc_3
-  refine ⟨by decide, by intro _ hm; cases hm, ?_⟩
-  vc_unfold_to_loop
-  refine ⟨by intro _ hm; cases hm, ?_⟩
-  rw [hwr_dl4]
-  vc_unfold_to_loop
+  have hcast_u64 : ∀ (ty : CTy) (_ : ty.unqual = .int .u64) K,
+      K (.int .u64 gotBv') ty → vcCast m_3 ty (.int .u64 gotBv') K := by
+    intro ty hty K hK
+    rw [vcCast_int (k := .u64) (bv := gotBv')]
+    simpa [vcPureCast?, hty, CTy.intKind?, CTy.isVoid, CTy.unqual,
+      Sem.ofIntCast, valIntNum, IntKind.signed, IntKind.bits, BitVec.ofInt_natCast, BitVec.ofNat_toNat] using hK
+  apply hcast_u64 _ rfl
+  unfold vcAssignPlaceFinish; dsimp only
+  refine ⟨⟨dlblk, hdl_eq_3.trans hdl_b⟩, by rintro _ ⟨⟩, ?_⟩
+  apply hcast_u64 _ rfl
+  refine ⟨⟨gotBv', rfl⟩, ?_⟩
+  have hwr_dl4_match : ∀ (P : Mem → Prop), P m_4 →
+      (match Sem.writeVal m_3 dlb dloff uLongfCTy (.int .u64 gotBv') with | some m' => P m' | none => False) :=
+    fun P hP => by rw [hwr_dl4]; exact hP
+  apply hwr_dl4_match
+  vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+  refine ⟨by rintro ⟨⟩, ?_⟩
+  apply hcast_ret
   have hlib_4 : LibGlobalsOk prog gEnv m0 os0 m_4 os :=
     libGlobalsOk_of_memMutRange hlib_3 hmut_dl4 hdl_m0 hdl_err
   have hdl_some_3 : (m_3.blocks dlb).isSome = true := by rw [hdl_eq_3, hdl_b]; rfl
@@ -2913,15 +3230,15 @@ private theorem compress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       (fun _ _ h => by
         rcases h with (hg | ⟨dl', hrd_g, hdp, hpd⟩) | h2
         · simp only [PtrBlock, Option.some.injEq] at hg; exact Or.inl hg.symm
-        · rw [hgot_rd, Option.some.injEq] at hrd_g; subst hrd_g
-          exact Or.inr (Or.inr ⟨dl', hdl_rd, hdp, hpd⟩)
+        · rw [hgot_rd, Option.some.injEq] at hrd_g; subst dl'
+          exact Or.inr (Or.inr ⟨dlen, hdl_rd, hdp, hpd⟩)
         · exact h2)
       (fun _ h => by rcases h with ⟨h, _⟩ | h <;> exact h) (fun _ => by simp)
   have hgot_stk_kind : ∃ blk, m_g2.blocks gotBid = some blk ∧ blk.kind = .stack := by
     obtain ⟨blk', hb', hmeta, _⟩ := hmut_got.2.2 _ (allocAt_blocks_eq m gotBid hle_got
       (max 1 (sizeofTy prog.tags zSizeTCTy)) (max 1 (alignofTy prog.tags zSizeTCTy))
       .rw .stack baseGot (fun _ => .undef) hsz8 hal8 hba_got)
-    exact ⟨blk', hb', hmeta.2.2.2.1.symm⟩
+    exact ⟨blk', hb', hmeta.2.2.2.1⟩
   have heff_fin := localEffect_drop_fresh_stack_block hle_got hgot_next hgot_agree hgot_stk_kind heff_g2_4
   exact ⟨rfl, libGlobalsOk_of_freeStack_fresh hlib_4 hgot_fresh.1 hgot_fresh.2,
     dest, .ptr dlb dloff, source, sourceLen, level, retBv, rfl, rfl, heff_fin⟩
@@ -3187,31 +3504,44 @@ private theorem compress_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     enumConst_prog_none h "compress2_z" (by decide)
   have hproto := h.prog_fnProtos_compress2_z
   have hspec : specs.toContracts "compress2_z" = some c2z.spec.toCallContract := by
-    simp [specs, SpecEnv.toContracts, c2z.sym_eq, SpecEnv.insert]
+    simp [specs, SpecEnv.toContracts, c2z.sym_eq, SpecEnv.insert, Zlib.Compress.compressTU_fn_compress2_z]
   dsimp only [vcVarCont, List.lookup]
   rw [hlu, henum, hproto]
   dsimp only [CTy.unqual]
   rw [hspec]
-  refine ⟨c2z.sym_eq, by rw [c2z.retTy_eq], by rw [c2z.paramTys_eq]; rfl, c2z.variadic_eq.symm, ?_⟩
-  vc_unfold_to_loop
-  have hco : Sem.coerceCallArgs m c2z.spec.paramTys false
+  refine ⟨c2z.sym_eq, by rw [c2z.retTy_eq]; rfl, by rw [c2z.paramTys_eq]; rfl, c2z.variadic_eq.symm, ?_⟩
+  vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+  vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+  refine ⟨by rcases hdt with rfl | ⟨_, _, rfl⟩ <;> simp,
+    by rcases hdlt with rfl | ⟨_, _, rfl⟩ <;> simp,
+    by rcases hst with rfl | ⟨_, _, rfl⟩ <;> simp,
+    by rintro ⟨⟩, by decide, ?_⟩
+  have hco : Sem.coerceCallArgs m c2z.spec.paramTys c2z.spec.variadic
       [(dest, .ptr bytefCTy), (destLen, .ptr zSizeTCTy),
        (source, .ptr (.const_ bytefCTy)), (.int .u64 sourceLen, .int .u64),
        (.int .i32 (BitVec.ofInt 32 (-1)), .int .i32)] =
       some [dest, destLen, source, .int .u64 sourceLen, .int .i32 (BitVec.ofInt 32 (-1))] := by
-    rw [c2z.paramTys_eq]
+    rw [c2z.paramTys_eq, c2z.variadic_eq]
     unfold Sem.coerceCallArgs
     rcases hdt with rfl | ⟨_, _, rfl⟩ <;> rcases hdlt with rfl | ⟨_, _, rfl⟩ <;>
       rcases hst with rfl | ⟨_, _, rfl⟩ <;>
       simp [Zlib.Compress.compressTU_fn_compress2_z, Sem.castVal, CTy.unqual, CTy.isVoid,
         CTy.intKind?, Sem.ofIntCast, IntKind.signed, IntKind.bits, BitVec.ofInt_natCast, BitVec.ofNat_toNat]
-  rw [hco]
+  have hco_match : ∀ (P : List Val → Prop),
+      P [dest, destLen, source, .int .u64 sourceLen, .int .i32 (BitVec.ofInt 32 (-1))] →
+      (match Sem.coerceCallArgs m c2z.spec.paramTys c2z.spec.variadic
+          [(dest, .ptr bytefCTy), (destLen, .ptr zSizeTCTy),
+           (source, .ptr (.const_ bytefCTy)), (.int .u64 sourceLen, .int .u64),
+           (.int .i32 (BitVec.ofInt 32 (-1)), .int .i32)] with | some coerced => P coerced | none => False) :=
+    fun P hP => by rw [hco]; exact hP
+  apply hco_match
   refine ⟨by rw [c2z.pre_eq]; exact hpre2z, fun rv m' os' hpost => ?_⟩
   rw [c2z.post_eq] at hpost
   rcases hpost with ⟨hos, hlib', d', dl', s', sl', l', r, hargs', hret', heff', hrd'⟩
   subst hret'
   vc_unfold_to_loop
-  exact ⟨dest, destLen, source, sourceLen, rfl, hos, hlib', d', dl', s', sl', l', r, hargs', rfl, heff', hrd'⟩
+  exact ⟨dest, destLen, source, sourceLen, rfl, hos, hlib', d', dl', s', sl', l', r, hargs',
+    by simp [Sem.ofIntCast, valIntNum, IntKind.signed, IntKind.bits, BitVec.ofInt_toInt], heff', hrd'⟩
 
 /-- Public API safety & bounded termination theorem for `compress_z`. -/
 theorem compress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -3319,8 +3649,7 @@ theorem compress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             obtain ⟨_, _, _, hptr2, hb_c, _⟩ := htc
             cases hptr2
             have hdl_not := hslot.not_mem_of_some hb_c
-            have hrm_m : readU64? _ (.ptr dlb dloff) = some dlen := by
-              rw [readU64?_congr_block (hslot.agree dlb hdl_not)]; exact hrm_c
+            have hrm_m := (readU64?_congr_block (hslot.agree dlb hdl_not)).trans hrm_c
             obtain ⟨dlen', hrd'⟩ := hrd dlb dloff dlen rfl hrm_m
             exact ⟨dlen', by rw [readU64?_congr_block (dropBlks_blocks_not_mem _ _ hdl_not)]; exact hrd'⟩)
       (compress_z_vcFn h hd)
@@ -3499,30 +3828,42 @@ private theorem compress_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     enumConst_prog_none h "compress2" (by decide)
   have hproto := h.prog_fnProtos_compress2
   have hspec : specs.toContracts "compress2" = some c2.spec.toCallContract := by
-    simp [specs, SpecEnv.toContracts, c2.sym_eq, SpecEnv.insert]
+    simp [specs, SpecEnv.toContracts, c2.sym_eq, SpecEnv.insert, Zlib.Compress.compressTU_fn_compress2]
   dsimp only [vcVarCont, List.lookup]
   rw [hlu, henum, hproto]
   dsimp only [CTy.unqual]
   rw [hspec]
-  refine ⟨c2.sym_eq, by rw [c2.retTy_eq], by rw [c2.paramTys_eq]; rfl, c2.variadic_eq.symm, ?_⟩
-  vc_unfold_to_loop
-  have hco : Sem.coerceCallArgs m c2.spec.paramTys false
+  refine ⟨c2.sym_eq, by rw [c2.retTy_eq]; rfl, by rw [c2.paramTys_eq]; rfl, c2.variadic_eq.symm, ?_⟩
+  vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+  vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
+  refine ⟨by rcases hdt with rfl | ⟨_, _, rfl⟩ <;> simp,
+    by rcases hst with rfl | ⟨_, _, rfl⟩ <;> simp,
+    by rintro ⟨⟩, by decide, ?_⟩
+  have hco : Sem.coerceCallArgs m c2.spec.paramTys c2.spec.variadic
       [(dest, .ptr bytefCTy), (.ptr dlb dloff, .ptr uLongfCTy),
        (source, .ptr (.const_ bytefCTy)), (.int .u64 sourceLen, .int .u64),
        (.int .i32 (BitVec.ofInt 32 (-1)), .int .i32)] =
       some [dest, .ptr dlb dloff, source, .int .u64 sourceLen, .int .i32 (BitVec.ofInt 32 (-1))] := by
-    rw [c2.paramTys_eq]
+    rw [c2.paramTys_eq, c2.variadic_eq]
     unfold Sem.coerceCallArgs
     rcases hdt with rfl | ⟨_, _, rfl⟩ <;> rcases hst with rfl | ⟨_, _, rfl⟩ <;>
       simp [Zlib.Compress.compressTU_fn_compress2, Sem.castVal, CTy.unqual, CTy.isVoid,
         CTy.intKind?, Sem.ofIntCast, IntKind.signed, IntKind.bits, BitVec.ofInt_natCast, BitVec.ofNat_toNat]
-  rw [hco]
+  have hco_match : ∀ (P : List Val → Prop),
+      P [dest, .ptr dlb dloff, source, .int .u64 sourceLen, .int .i32 (BitVec.ofInt 32 (-1))] →
+      (match Sem.coerceCallArgs m c2.spec.paramTys c2.spec.variadic
+          [(dest, .ptr bytefCTy), (.ptr dlb dloff, .ptr uLongfCTy),
+           (source, .ptr (.const_ bytefCTy)), (.int .u64 sourceLen, .int .u64),
+           (.int .i32 (BitVec.ofInt 32 (-1)), .int .i32)] with | some coerced => P coerced | none => False) :=
+    fun P hP => by rw [hco]; exact hP
+  apply hco_match
   refine ⟨by rw [c2.pre_eq]; exact hpre2, fun rv m' os' hpost => ?_⟩
   rw [c2.post_eq] at hpost
   rcases hpost with ⟨hos, hlib', d', dl', s', sl', l', r, hargs', hret', heff'⟩
   subst hret'
   vc_unfold_to_loop
-  exact ⟨dest, .ptr dlb dloff, source, sourceLen, rfl, hos, hlib', d', dl', s', sl', l', r, hargs', rfl, heff'⟩
+  exact ⟨dest, .ptr dlb dloff, source, sourceLen, rfl, hos, hlib', d', dl', s', sl', l', r, hargs',
+    by simp [Sem.ofIntCast, valIntNum, IntKind.signed, IntKind.bits, BitVec.ofInt_toInt], heff'⟩
 
 /-- Public API safety & bounded termination theorem for `compress`. -/
 theorem compress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
