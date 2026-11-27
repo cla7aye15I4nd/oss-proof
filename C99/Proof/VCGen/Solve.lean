@@ -518,9 +518,13 @@ def vcArithBody (op : BinOp) (ck : IntKind) (i1 i2 : Int) : Prop × Val × CTy :
 def vcShiftBody (isShl : Bool) (lk : IntKind) (i1 i2 : Int) : Prop × Val × CTy :=
   let sh := i2.toNat
   if lk.signed then
-    let raw := if isShl then i1 * (2 ^ sh : Int) else i1 / (2 ^ sh : Int)
-    (0 ≤ i2 ∧ i2 < (lk.bits : Int) ∧ 0 ≤ i1 ∧ lk.inRange raw = true,
-     .int lk (BitVec.ofInt lk.bits raw), .int lk)
+    if isShl then
+      let raw := i1 * (2 ^ sh : Int)
+      (0 ≤ i2 ∧ i2 < (lk.bits : Int) ∧ 0 ≤ i1 ∧ lk.inRange raw = true,
+       .int lk (BitVec.ofInt lk.bits raw), .int lk)
+    else
+      (0 ≤ i2 ∧ i2 < (lk.bits : Int),
+       .int lk ((BitVec.ofInt lk.bits i1).sshiftRight sh), .int lk)
   else
     (0 ≤ i2 ∧ i2 < (lk.bits : Int),
      .int lk (if isShl then BitVec.ofInt lk.bits i1 <<< sh else BitVec.ofInt lk.bits i1 >>> sh), .int lk)
@@ -647,9 +651,13 @@ theorem vcArithBody_u64 (op : BinOp) (i1 i2 : Int) :
 
 theorem vcShiftBody_i32 (isShl : Bool) (i1 i2 : Int) :
     vcShiftBody isShl .i32 i1 i2 =
-      (let raw := if isShl then i1 * (2 ^ i2.toNat : Int) else i1 / (2 ^ i2.toNat : Int)
-       (0 ≤ i2 ∧ i2 < 32 ∧ 0 ≤ i1 ∧ IntKind.i32.inRange raw = true,
-        .int .i32 (BitVec.ofInt IntKind.i32.bits raw), .int .i32)) := rfl
+      (if isShl then
+        let raw := i1 * (2 ^ i2.toNat : Int)
+        (0 ≤ i2 ∧ i2 < 32 ∧ 0 ≤ i1 ∧ IntKind.i32.inRange raw = true,
+         .int .i32 (BitVec.ofInt IntKind.i32.bits raw), .int .i32)
+       else
+        (0 ≤ i2 ∧ i2 < 32,
+         .int .i32 ((BitVec.ofInt IntKind.i32.bits i1).sshiftRight i2.toNat), .int .i32)) := rfl
 
 theorem vcShiftBody_u32 (isShl : Bool) (i1 i2 : Int) :
     vcShiftBody isShl .u32 i1 i2 =
@@ -659,9 +667,13 @@ theorem vcShiftBody_u32 (isShl : Bool) (i1 i2 : Int) :
 
 theorem vcShiftBody_i64 (isShl : Bool) (i1 i2 : Int) :
     vcShiftBody isShl .i64 i1 i2 =
-      (let raw := if isShl then i1 * (2 ^ i2.toNat : Int) else i1 / (2 ^ i2.toNat : Int)
-       (0 ≤ i2 ∧ i2 < 64 ∧ 0 ≤ i1 ∧ IntKind.i64.inRange raw = true,
-        .int .i64 (BitVec.ofInt IntKind.i64.bits raw), .int .i64)) := rfl
+      (if isShl then
+        let raw := i1 * (2 ^ i2.toNat : Int)
+        (0 ≤ i2 ∧ i2 < 64 ∧ 0 ≤ i1 ∧ IntKind.i64.inRange raw = true,
+         .int .i64 (BitVec.ofInt IntKind.i64.bits raw), .int .i64)
+       else
+        (0 ≤ i2 ∧ i2 < 64,
+         .int .i64 ((BitVec.ofInt IntKind.i64.bits i1).sshiftRight i2.toNat), .int .i64)) := rfl
 
 theorem vcShiftBody_u64 (isShl : Bool) (i1 i2 : Int) :
     vcShiftBody isShl .u64 i1 i2 =
@@ -1908,7 +1920,7 @@ theorem vcExprR_deref_mk {prog : Prog} {cfg : PointerConfig}
       vcExprR prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh e
         fun p pty s1 mv1 mh1 =>
           match pty.unqual, p with
-          | .ptr el, .ptr b off => vcReadHeapPlace prog s1 mv1 mh1 b off el K
+          | .ptr el, .ptr b off => vcReadDerefPlace prog cfg s1 mv1 mh1 b off el K
           | .fnPtr rt ps va, .fnPtr sym => K (.fnPtr sym) (.fnPtr rt ps va) s1 mv1 mh1
           | _, _ => False := by
   conv => lhs; unfold vcExprR
@@ -2908,7 +2920,7 @@ macro "vc_unfold" : tactic => `(tactic| (
     vcBinary_ptr_zero_eq, vcBinary_ptr_zero_ne, vcBinary_null_zero_eq, vcBinary_null_zero_ne,
     vcBinary_fnPtr_zero_eq, vcBinary_fnPtr_zero_ne, bv_ofInt_zero, bv_toNat_zero,
     vcBindVal_int, vcBindVal_ptr, vcBindVal_null, vcBindVal_fnPtr,
-    vcReadHeapPlace, vcReadDiscardPlace, vcReadAggPlace,
+    vcReadHeapPlace, vcReadDerefPlace, vcReadDiscardPlace, vcReadAggPlace,
     vcAssignPlaceFinish, vcWriteAggPlace, vcIncDecPlaceFinish,
     isAggTy, isNonAggRvalTy,
     isScalarPlaceTy_int, isScalarPlaceTy_typedef, isScalarPlaceTy_const,
@@ -2954,5 +2966,635 @@ macro "vc_unfold" : tactic => `(tactic| (
 
 macro "vc_leaf" : tactic => `(tactic|
   first | trivial | rfl | decide | omega | bv_omega | grind)
+
+/-! ## Loop Decomposition Helpers (`vc_unfold_to_loop`, `doWhileLoop` / `doWhileGotos` Intro Lemmas) -/
+
+theorem vcStmtGen_doWhileLoop_intro {prog : Prog} {cfg : PointerConfig}
+    {contracts : ContractEnv} {baseEnv : Env} {retTy : CTy} {k : ContPost}
+    {s0 : SymState} {body : AnnStmt} {c : CExpr}
+    {Inv : SymState → Nat → SymState → Prop} {meas : SymState → Nat}
+    (hinit : Inv s0 (meas s0) s0)
+    (hstep : ∀ n s1, Inv s0 n s1 →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg contracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      vcStmtGen true prog cfg contracts baseEnv retTy
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+        s1 body) :
+    vcStmtGen true prog cfg contracts baseEnv retTy k s0 (.doWhileLoop body c Inv meas) := by
+  unfold vcStmtGen
+  exact ⟨hinit, hstep⟩
+
+theorem vcStmt_doWhileLoop_intro {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
+    {specs : SpecEnv prog cfg ext} {baseEnv : Env} {retTy : CTy} {k : ContPost}
+    {s0 : SymState} {body : AnnStmt} {c : CExpr}
+    {Inv : SymState → Nat → SymState → Prop} {meas : SymState → Nat}
+    (hinit : Inv s0 (meas s0) s0)
+    (hstep : ∀ n s1, Inv s0 n s1 →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      vcStmtGen true prog cfg specs.toContracts baseEnv retTy
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+        s1 body) :
+    vcStmt prog cfg specs baseEnv retTy k s0 (.doWhileLoop body c Inv meas) :=
+  vcStmtGen_doWhileLoop_intro hinit hstep
+
+theorem vcStmtGen_doWhileGotos_intro {prog : Prog} {cfg : PointerConfig}
+    {contracts : ContractEnv} {baseEnv : Env} {retTy : CTy} {k : ContPost}
+    {s0 : SymState} {body : AnnStmt} {c : CExpr}
+    {Inv : SymState → Nat → SymState → Prop}
+    {gotoSpecs : List (String × (SymState → Nat → SymState → Prop))}
+    {meas : SymState → Nat}
+    (hinit : Inv s0 (meas s0) s0)
+    (hstep : ∀ n s1, Inv s0 n s1 →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg contracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      vcStmtGen true prog cfg contracts baseEnv retTy
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match gotoSpecs.lookup lbl with
+            | some GSpec => meas s3 < n ∧ GSpec s0 (meas s3) s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+        s1 body)
+    (hgotos : ∀ p ∈ gotoSpecs,
+      match AnnStmt.findGotoAnn p.1 body with
+      | none => False
+      | some (tgt, fs) =>
+        ∀ n sG, p.2 s0 n sG →
+          let afterBody := fun s2 =>
+            vcExprR prog cfg contracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+              vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+          let kLoop : ContPost :=
+            { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+              onReturn := k.onReturn,
+              onGoto := fun lbl s3 =>
+                match gotoSpecs.lookup lbl with
+                | some GSpec => meas s3 < n ∧ GSpec s0 (meas s3) s3
+                | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+          vcStmtGen true prog cfg contracts baseEnv retTy
+            (vcFramesCont true prog cfg contracts baseEnv retTy kLoop sG fs) sG tgt) :
+    vcStmtGen true prog cfg contracts baseEnv retTy k s0 (.doWhileGotos body c Inv gotoSpecs meas) := by
+  unfold vcStmtGen
+  refine ⟨hinit, hstep, fun p hp => ?_⟩
+  have hgp := hgotos p hp
+  split
+  · rename_i hgt
+    rw [hgt] at hgp
+    exact hgp
+  · rename_i tgt fs hgt
+    rw [hgt] at hgp
+    exact hgp
+
+theorem vcStmt_doWhileGotos_intro {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
+    {specs : SpecEnv prog cfg ext} {baseEnv : Env} {retTy : CTy} {k : ContPost}
+    {s0 : SymState} {body : AnnStmt} {c : CExpr}
+    {Inv : SymState → Nat → SymState → Prop}
+    {gotoSpecs : List (String × (SymState → Nat → SymState → Prop))}
+    {meas : SymState → Nat}
+    (hinit : Inv s0 (meas s0) s0)
+    (hstep : ∀ n s1, Inv s0 n s1 →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      vcStmtGen true prog cfg specs.toContracts baseEnv retTy
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match gotoSpecs.lookup lbl with
+            | some GSpec => meas s3 < n ∧ GSpec s0 (meas s3) s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+        s1 body)
+    (hgotos : ∀ p ∈ gotoSpecs,
+      match AnnStmt.findGotoAnn p.1 body with
+      | none => False
+      | some (tgt, fs) =>
+        ∀ n sG, p.2 s0 n sG →
+          let afterBody := fun s2 =>
+            vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+              vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+          let kLoop : ContPost :=
+            { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+              onReturn := k.onReturn,
+              onGoto := fun lbl s3 =>
+                match gotoSpecs.lookup lbl with
+                | some GSpec => meas s3 < n ∧ GSpec s0 (meas s3) s3
+                | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+          vcStmtGen true prog cfg specs.toContracts baseEnv retTy
+            (vcFramesCont true prog cfg specs.toContracts baseEnv retTy kLoop sG fs) sG tgt) :
+    vcStmt prog cfg specs baseEnv retTy k s0 (.doWhileGotos body c Inv gotoSpecs meas) :=
+  vcStmtGen_doWhileGotos_intro hinit hstep hgotos
+
+theorem vcStmtGen_doWhileGotos_two_intro {prog : Prog} {cfg : PointerConfig}
+    {contracts : ContractEnv} {baseEnv : Env} {retTy : CTy} {k : ContPost}
+    {s0 : SymState} {body : AnnStmt} {c : CExpr}
+    {Inv : SymState → Nat → SymState → Prop}
+    {lbl1 lbl2 : String} {G1 G2 : SymState → Nat → SymState → Prop}
+    {meas : SymState → Nat}
+    {tgt1 tgt2 : AnnStmt} {fs1 fs2 : List AnnStmt.GotoFrame}
+    (hgt1 : AnnStmt.findGotoAnn lbl1 body = some (tgt1, fs1))
+    (hgt2 : AnnStmt.findGotoAnn lbl2 body = some (tgt2, fs2))
+    (hinit : Inv s0 (meas s0) s0)
+    (hstep : ∀ n s1, Inv s0 n s1 →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg contracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      vcStmtGen true prog cfg contracts baseEnv retTy
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match ([(lbl1, G1), (lbl2, G2)]).lookup lbl with
+            | some GSpec => meas s3 < n ∧ GSpec s0 (meas s3) s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+        s1 body)
+    (hg1 : ∀ n sG, G1 s0 n sG →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg contracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      let kLoop : ContPost :=
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match ([(lbl1, G1), (lbl2, G2)]).lookup lbl with
+            | some GSpec => meas s3 < n ∧ GSpec s0 (meas s3) s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+      vcStmtGen true prog cfg contracts baseEnv retTy
+        (vcFramesCont true prog cfg contracts baseEnv retTy kLoop sG fs1) sG tgt1)
+    (hg2 : ∀ n sG, G2 s0 n sG →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg contracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      let kLoop : ContPost :=
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match ([(lbl1, G1), (lbl2, G2)]).lookup lbl with
+            | some GSpec => meas s3 < n ∧ GSpec s0 (meas s3) s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+      vcStmtGen true prog cfg contracts baseEnv retTy
+        (vcFramesCont true prog cfg contracts baseEnv retTy kLoop sG fs2) sG tgt2) :
+    vcStmtGen true prog cfg contracts baseEnv retTy k s0
+      (.doWhileGotos body c Inv [(lbl1, G1), (lbl2, G2)] meas) := by
+  refine vcStmtGen_doWhileGotos_intro hinit hstep ?_
+  intro p hp
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl
+  · simp only [hgt1]; exact hg1
+  · simp only [hgt2]; exact hg2
+
+theorem vcStmt_doWhileGotos_two_intro {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
+    {specs : SpecEnv prog cfg ext} {baseEnv : Env} {retTy : CTy} {k : ContPost}
+    {s0 : SymState} {body : AnnStmt} {c : CExpr}
+    {Inv : SymState → Nat → SymState → Prop}
+    {lbl1 lbl2 : String} {G1 G2 : SymState → Nat → SymState → Prop}
+    {meas : SymState → Nat}
+    {tgt1 tgt2 : AnnStmt} {fs1 fs2 : List AnnStmt.GotoFrame}
+    (hgt1 : AnnStmt.findGotoAnn lbl1 body = some (tgt1, fs1))
+    (hgt2 : AnnStmt.findGotoAnn lbl2 body = some (tgt2, fs2))
+    (hinit : Inv s0 (meas s0) s0)
+    (hstep : ∀ n s1, Inv s0 n s1 →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      vcStmtGen true prog cfg specs.toContracts baseEnv retTy
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match ([(lbl1, G1), (lbl2, G2)]).lookup lbl with
+            | some GSpec => meas s3 < n ∧ GSpec s0 (meas s3) s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+        s1 body)
+    (hg1 : ∀ n sG, G1 s0 n sG →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      let kLoop : ContPost :=
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match ([(lbl1, G1), (lbl2, G2)]).lookup lbl with
+            | some GSpec => meas s3 < n ∧ GSpec s0 (meas s3) s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+      vcStmtGen true prog cfg specs.toContracts baseEnv retTy
+        (vcFramesCont true prog cfg specs.toContracts baseEnv retTy kLoop sG fs1) sG tgt1)
+    (hg2 : ∀ n sG, G2 s0 n sG →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      let kLoop : ContPost :=
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match ([(lbl1, G1), (lbl2, G2)]).lookup lbl with
+            | some GSpec => meas s3 < n ∧ GSpec s0 (meas s3) s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+      vcStmtGen true prog cfg specs.toContracts baseEnv retTy
+        (vcFramesCont true prog cfg specs.toContracts baseEnv retTy kLoop sG fs2) sG tgt2) :
+    vcStmt prog cfg specs baseEnv retTy k s0
+      (.doWhileGotos body c Inv [(lbl1, G1), (lbl2, G2)] meas) :=
+  vcStmtGen_doWhileGotos_two_intro hgt1 hgt2 hinit hstep hg1 hg2
+
+theorem vcStmtSafe_doWhileLoop_intro {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
+    {specs : SafeSpecEnv prog cfg ext} {baseEnv : Env} {retTy : CTy} {k : ContPost}
+    {s0 : SymState} {body : AnnStmt} {c : CExpr}
+    {Inv : SymState → Nat → SymState → Prop} {meas : SymState → Nat}
+    (hinit : Inv s0 0 s0)
+    (hstep : ∀ s1, Inv s0 0 s1 →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (Inv s0 0 s3) (k.normal s3)
+      vcStmtGen false prog cfg specs.toContracts baseEnv retTy
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+        s1 body) :
+    vcStmtSafe prog cfg specs baseEnv retTy k s0 (.doWhileLoop body c Inv meas) := by
+  unfold vcStmtSafe vcStmtGen
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  exact ⟨hinit, fun _ _ ⟨_, hs1⟩ => hstep _ hs1⟩
+
+theorem vcStmtSafe_doWhileGotos_intro {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
+    {specs : SafeSpecEnv prog cfg ext} {baseEnv : Env} {retTy : CTy} {k : ContPost}
+    {s0 : SymState} {body : AnnStmt} {c : CExpr}
+    {Inv : SymState → Nat → SymState → Prop}
+    {gotoSpecs : List (String × (SymState → Nat → SymState → Prop))}
+    {meas : SymState → Nat}
+    (hinit : Inv s0 0 s0)
+    (hstep : ∀ s1, Inv s0 0 s1 →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (Inv s0 0 s3) (k.normal s3)
+      vcStmtGen false prog cfg specs.toContracts baseEnv retTy
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match gotoSpecs.lookup lbl with
+            | some GSpec => GSpec s0 0 s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+        s1 body)
+    (hgotos : ∀ p ∈ gotoSpecs,
+      match AnnStmt.findGotoAnn p.1 body with
+      | none => False
+      | some (tgt, fs) =>
+        ∀ sG, p.2 s0 0 sG →
+          let afterBody := fun s2 =>
+            vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+              vcBranch vc (Inv s0 0 s3) (k.normal s3)
+          let kLoop : ContPost :=
+            { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+              onReturn := k.onReturn,
+              onGoto := fun lbl s3 =>
+                match gotoSpecs.lookup lbl with
+                | some GSpec => GSpec s0 0 s3
+                | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+          vcStmtGen false prog cfg specs.toContracts baseEnv retTy
+            (vcFramesCont false prog cfg specs.toContracts baseEnv retTy kLoop sG fs) sG tgt) :
+    vcStmtSafe prog cfg specs baseEnv retTy k s0 (.doWhileGotos body c Inv gotoSpecs meas) := by
+  unfold vcStmtSafe vcStmtGen
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  refine ⟨hinit, fun _ _ ⟨_, hs1⟩ => hstep _ hs1, fun p hp => ?_⟩
+  have hgp := hgotos p hp
+  split
+  · rename_i hgt
+    rw [hgt] at hgp
+    exact hgp
+  · rename_i tgt fs hgt
+    rw [hgt] at hgp
+    exact fun _ _ ⟨_, hsG⟩ => hgp _ hsG
+
+theorem vcStmtSafe_doWhileGotos_two_intro {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
+    {specs : SafeSpecEnv prog cfg ext} {baseEnv : Env} {retTy : CTy} {k : ContPost}
+    {s0 : SymState} {body : AnnStmt} {c : CExpr}
+    {Inv : SymState → Nat → SymState → Prop}
+    {lbl1 lbl2 : String} {G1 G2 : SymState → Nat → SymState → Prop}
+    {meas : SymState → Nat}
+    {tgt1 tgt2 : AnnStmt} {fs1 fs2 : List AnnStmt.GotoFrame}
+    (hgt1 : AnnStmt.findGotoAnn lbl1 body = some (tgt1, fs1))
+    (hgt2 : AnnStmt.findGotoAnn lbl2 body = some (tgt2, fs2))
+    (hinit : Inv s0 0 s0)
+    (hstep : ∀ s1, Inv s0 0 s1 →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (Inv s0 0 s3) (k.normal s3)
+      vcStmtGen false prog cfg specs.toContracts baseEnv retTy
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match ([(lbl1, G1), (lbl2, G2)]).lookup lbl with
+            | some GSpec => GSpec s0 0 s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+        s1 body)
+    (hg1 : ∀ sG, G1 s0 0 sG →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (Inv s0 0 s3) (k.normal s3)
+      let kLoop : ContPost :=
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match ([(lbl1, G1), (lbl2, G2)]).lookup lbl with
+            | some GSpec => GSpec s0 0 s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+      vcStmtGen false prog cfg specs.toContracts baseEnv retTy
+        (vcFramesCont false prog cfg specs.toContracts baseEnv retTy kLoop sG fs1) sG tgt1)
+    (hg2 : ∀ sG, G2 s0 0 sG →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg specs.toContracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (Inv s0 0 s3) (k.normal s3)
+      let kLoop : ContPost :=
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 =>
+            match ([(lbl1, G1), (lbl2, G2)]).lookup lbl with
+            | some GSpec => GSpec s0 0 s3
+            | none => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+      vcStmtGen false prog cfg specs.toContracts baseEnv retTy
+        (vcFramesCont false prog cfg specs.toContracts baseEnv retTy kLoop sG fs2) sG tgt2) :
+    vcStmtSafe prog cfg specs baseEnv retTy k s0
+      (.doWhileGotos body c Inv [(lbl1, G1), (lbl2, G2)] meas) := by
+  refine vcStmtSafe_doWhileGotos_intro hinit hstep ?_
+  intro p hp
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl
+  · simp only [hgt1]; exact hg1
+  · simp only [hgt2]; exact hg2
+
+theorem vcFramesCont_nil_mk (strict : Bool) (prog : Prog) (cfg : PointerConfig)
+    (contracts : ContractEnv) (baseEnv : Env) (retTy : CTy) (k : ContPost) (s : SymState) :
+    vcFramesCont strict prog cfg contracts baseEnv retTy k s [] = k := by
+  rw [vcFramesCont]
+
+theorem vcFramesCont_stmts_nil_mk (strict : Bool) (prog : Prog) (cfg : PointerConfig)
+    (contracts : ContractEnv) (baseEnv : Env) (retTy : CTy) (k : ContPost) (s : SymState)
+    (rest : List AnnStmt.GotoFrame) :
+    vcFramesCont strict prog cfg contracts baseEnv retTy k s (.stmts [] :: rest) =
+      vcFramesCont strict prog cfg contracts baseEnv retTy k s rest := by
+  rw [vcFramesCont]; rfl
+
+theorem vcFramesCont_stmts_cons_mk (strict : Bool) (prog : Prog) (cfg : PointerConfig)
+    (contracts : ContractEnv) (baseEnv : Env) (retTy : CTy) (k : ContPost) (s : SymState)
+    (t0 : AnnStmt) (ttl : List AnnStmt) (rest : List AnnStmt.GotoFrame) :
+    vcFramesCont strict prog cfg contracts baseEnv retTy k s (.stmts (t0 :: ttl) :: rest) =
+      let kRest := vcFramesCont strict prog cfg contracts baseEnv retTy k s rest
+      { kRest with
+        normal := fun s1 => vcStmtListGen strict prog cfg contracts baseEnv retTy kRest s1 (t0 :: ttl)
+        onGoto := fun lbl s1 =>
+          match hgt : AnnStmt.findGotoAnnList lbl (t0 :: ttl) with
+          | some (tgt, fs) =>
+            have _hlt : sizeOf tgt + AnnStmt.framesSize fs < sizeOf (t0 :: ttl) :=
+              AnnStmt.findGotoAnnList_sizeOf_lt hgt
+            vcStmtGen strict prog cfg contracts baseEnv retTy
+              (vcFramesCont strict prog cfg contracts baseEnv retTy kRest s1 fs) s1 tgt
+          | none =>
+            AnnStmt.annHasLabelList lbl (t0 :: ttl) = false ∧ kRest.onGoto lbl s1 } := by
+  rw [vcFramesCont]; rfl
+
+theorem vcFramesCont_blockEnd_mk (strict : Bool) (prog : Prog) (cfg : PointerConfig)
+    (contracts : ContractEnv) (baseEnv : Env) (retTy : CTy) (k : ContPost) (s : SymState)
+    (rest : List AnnStmt.GotoFrame) :
+    vcFramesCont strict prog cfg contracts baseEnv retTy k s (.blockEnd :: rest) =
+      let kRest := vcFramesCont strict prog cfg contracts baseEnv retTy k s rest
+      { normal := fun s' => kRest.normal (s'.exitBlock s.regs.length s.stack.length)
+        onBreak := fun s' => kRest.onBreak (s'.exitBlock s.regs.length s.stack.length)
+        onContinue := fun s' => kRest.onContinue (s'.exitBlock s.regs.length s.stack.length)
+        onReturn := kRest.onReturn
+        onGoto := fun lbl s' => kRest.onGoto lbl (s'.exitBlock s.regs.length s.stack.length) } := by
+  rw [vcFramesCont]
+
+theorem vcFramesCont_switchCont_mk (strict : Bool) (prog : Prog) (cfg : PointerConfig)
+    (contracts : ContractEnv) (baseEnv : Env) (retTy : CTy) (k : ContPost) (s : SymState)
+    (rest : List AnnStmt.GotoFrame) :
+    vcFramesCont strict prog cfg contracts baseEnv retTy k s (.switchCont :: rest) =
+      let kRest := vcFramesCont strict prog cfg contracts baseEnv retTy k s rest
+      { kRest with onBreak := kRest.normal } := by
+  rw [vcFramesCont]
+
+theorem findGotoAnn_labelStmt_mk (lbl l : String) (body : AnnStmt) :
+    AnnStmt.findGotoAnn lbl (.labelStmt l body) =
+      if l == lbl then some (body, []) else AnnStmt.findGotoAnn lbl body := rfl
+
+theorem findGotoAnn_block_mk (lbl : String) (ss : List AnnStmt) :
+    AnnStmt.findGotoAnn lbl (.block ss) =
+      (AnnStmt.findGotoAnnList lbl ss).map fun (tgt, fs) => (tgt, fs ++ [AnnStmt.GotoFrame.blockEnd]) := rfl
+
+theorem findGotoAnn_ifStmt_none_mk (lbl : String) (c : CExpr) (t : AnnStmt) :
+    AnnStmt.findGotoAnn lbl (.ifStmt c t none) =
+      match AnnStmt.findGotoAnn lbl t with
+      | some res => some res
+      | none => if AnnStmt.annHasLabel lbl t then none else none := by
+  delta AnnStmt.findGotoAnn; dsimp only [AnnStmt.brecOn, AnnStmt.brecOn.go]; rfl
+
+theorem findGotoAnn_ifStmt_some_mk (lbl : String) (c : CExpr) (t f : AnnStmt) :
+    AnnStmt.findGotoAnn lbl (.ifStmt c t (some f)) =
+      match AnnStmt.findGotoAnn lbl t with
+      | some res => some res
+      | none => if AnnStmt.annHasLabel lbl t then none else AnnStmt.findGotoAnn lbl f := by
+  delta AnnStmt.findGotoAnn; dsimp only [AnnStmt.brecOn, AnnStmt.brecOn.go]; rfl
+
+theorem findGotoAnn_ifJoin_none_mk (lbl : String) (c : CExpr) (t : AnnStmt)
+    (J : SymState → Prop) :
+    AnnStmt.findGotoAnn lbl (.ifJoin c t none J) =
+      match AnnStmt.findGotoAnn lbl t with
+      | some res => some res
+      | none => if AnnStmt.annHasLabel lbl t then none else none := by
+  delta AnnStmt.findGotoAnn; dsimp only [AnnStmt.brecOn, AnnStmt.brecOn.go]; rfl
+
+theorem findGotoAnn_ifJoin_some_mk (lbl : String) (c : CExpr) (t f : AnnStmt)
+    (J : SymState → Prop) :
+    AnnStmt.findGotoAnn lbl (.ifJoin c t (some f) J) =
+      match AnnStmt.findGotoAnn lbl t with
+      | some res => some res
+      | none => if AnnStmt.annHasLabel lbl t then none else AnnStmt.findGotoAnn lbl f := by
+  delta AnnStmt.findGotoAnn; dsimp only [AnnStmt.brecOn, AnnStmt.brecOn.go]; rfl
+
+theorem findGotoAnn_switchStmt_mk (lbl : String) (scrut : CExpr) (body : AnnStmt) :
+    AnnStmt.findGotoAnn lbl (.switchStmt scrut body) =
+      (AnnStmt.findGotoAnn lbl body).map fun (tgt, fs) => (tgt, fs ++ [AnnStmt.GotoFrame.switchCont]) := rfl
+
+theorem findGotoAnn_caseStmt_mk (lbl : String) (v : Int) (body : AnnStmt) :
+    AnnStmt.findGotoAnn lbl (.caseStmt v body) = AnnStmt.findGotoAnn lbl body := rfl
+
+theorem findGotoAnn_defaultStmt_mk (lbl : String) (body : AnnStmt) :
+    AnnStmt.findGotoAnn lbl (.defaultStmt body) = AnnStmt.findGotoAnn lbl body := rfl
+
+theorem findGotoAnn_nop_mk (lbl : String) : AnnStmt.findGotoAnn lbl .nop = none := rfl
+theorem findGotoAnn_expr_mk (lbl : String) (e : CExpr) : AnnStmt.findGotoAnn lbl (.expr e) = none := rfl
+theorem findGotoAnn_decl_mk (lbl : String) (d : VarDecl) : AnnStmt.findGotoAnn lbl (.decl d) = none := rfl
+theorem findGotoAnn_decls_mk (lbl : String) (ds : List VarDecl) :
+    AnnStmt.findGotoAnn lbl (.decls ds) = none := rfl
+theorem findGotoAnn_stackDecl_mk (lbl : String) (d : VarDecl) :
+    AnnStmt.findGotoAnn lbl (.stackDecl d) = none := rfl
+theorem findGotoAnn_stackDecls_mk (lbl : String) (ds : List VarDecl) :
+    AnnStmt.findGotoAnn lbl (.stackDecls ds) = none := rfl
+theorem findGotoAnn_mixedDecls_mk (lbl : String) (ds : List (VarDecl × Bool)) :
+    AnnStmt.findGotoAnn lbl (.mixedDecls ds) = none := rfl
+theorem findGotoAnn_whileLoop_mk (lbl : String) (c : CExpr) (b : AnnStmt)
+    (Inv : SymState → Nat → SymState → Prop) (m : SymState → Nat) :
+    AnnStmt.findGotoAnn lbl (.whileLoop c b Inv m) = none := rfl
+theorem findGotoAnn_doWhileLoop_mk (lbl : String) (b : AnnStmt) (c : CExpr)
+    (Inv : SymState → Nat → SymState → Prop) (m : SymState → Nat) :
+    AnnStmt.findGotoAnn lbl (.doWhileLoop b c Inv m) = none := rfl
+theorem findGotoAnn_doWhileGotos_mk (lbl : String) (b : AnnStmt) (c : CExpr)
+    (Inv : SymState → Nat → SymState → Prop)
+    (gs : List (String × (SymState → Nat → SymState → Prop))) (m : SymState → Nat) :
+    AnnStmt.findGotoAnn lbl (.doWhileGotos b c Inv gs m) = none := rfl
+theorem findGotoAnn_forLoop_mk (lbl : String) (i : Option CExpr) (c : Option CExpr)
+    (st : Option CExpr) (b : AnnStmt)
+    (Inv : SymState → Nat → SymState → Prop) (m : SymState → Nat) :
+    AnnStmt.findGotoAnn lbl (.forLoop i c st b Inv m) = none := rfl
+theorem findGotoAnn_gotoStmt_mk (lbl l : String) : AnnStmt.findGotoAnn lbl (.gotoStmt l) = none := rfl
+theorem findGotoAnn_breakStmt_mk (lbl : String) : AnnStmt.findGotoAnn lbl .breakStmt = none := rfl
+theorem findGotoAnn_continueStmt_mk (lbl : String) : AnnStmt.findGotoAnn lbl .continueStmt = none := rfl
+theorem findGotoAnn_returnStmt_mk (lbl : String) (e? : Option CExpr) :
+    AnnStmt.findGotoAnn lbl (.returnStmt e?) = none := rfl
+
+theorem findGotoAnnList_nil_mk (lbl : String) :
+    AnnStmt.findGotoAnnList lbl [] = none := rfl
+
+theorem findGotoAnnList_cons_mk (lbl : String) (hd : AnnStmt) (tl : List AnnStmt) :
+    AnnStmt.findGotoAnnList lbl (hd :: tl) =
+      match AnnStmt.findGotoAnn lbl hd with
+      | some (tgt, fs) => some (tgt, if tl.isEmpty then fs else fs ++ [AnnStmt.GotoFrame.stmts tl])
+      | none => if AnnStmt.annHasLabel lbl hd then none else AnnStmt.findGotoAnnList lbl tl := rfl
+
+macro "vc_find_goto" : tactic => `(tactic|
+  (try simp only [findGotoAnn_labelStmt_mk, findGotoAnn_block_mk,
+     findGotoAnn_ifStmt_none_mk, findGotoAnn_ifStmt_some_mk,
+     findGotoAnn_ifJoin_none_mk, findGotoAnn_ifJoin_some_mk,
+     findGotoAnn_switchStmt_mk, findGotoAnn_caseStmt_mk, findGotoAnn_defaultStmt_mk,
+     findGotoAnn_nop_mk, findGotoAnn_expr_mk,
+     findGotoAnn_decl_mk, findGotoAnn_decls_mk,
+     findGotoAnn_stackDecl_mk, findGotoAnn_stackDecls_mk, findGotoAnn_mixedDecls_mk,
+     findGotoAnn_whileLoop_mk, findGotoAnn_doWhileLoop_mk, findGotoAnn_doWhileGotos_mk,
+     findGotoAnn_forLoop_mk,
+     findGotoAnn_gotoStmt_mk,
+     findGotoAnn_breakStmt_mk, findGotoAnn_continueStmt_mk, findGotoAnn_returnStmt_mk,
+     findGotoAnnList_nil_mk, findGotoAnnList_cons_mk,
+     AnnStmt.annHasLabel, AnnStmt.annHasLabelList,
+     List.isEmpty, List.nil_append, List.cons_append,
+     Option.map_some, Option.map_none,
+     string_beq_eq_decide, String.reduceEq, decide_true, decide_false,
+     not_false_eq_true, Bool.false_eq_true, Bool.or_false, Bool.false_or, ↓reduceIte]
+   all_goals rfl))
+
+macro "vc_unfold_to_loop" : tactic => `(tactic| (
+  try dsimp only [fnEntryState, fnEntryPost, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  try simp only [
+    SpecEnv.toContracts_apply, SafeSpecEnv.toContracts_apply, SafeSpecEnv.toTermSpecs_apply,
+    List.map_cons, List.map_nil,
+    List.isEmpty, List.nil_append, List.cons_append,
+    Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte,
+    vcStmt_eq_vcStmtGen, vcStmtList_eq_vcStmtListGen,
+    vcStmtSafe_eq_vcStmtGen, vcStmtSafeList_eq_vcStmtListGen,
+    vcFramesCont_nil_mk, vcFramesCont_stmts_nil_mk, vcFramesCont_stmts_cons_mk,
+    vcFramesCont_blockEnd_mk, vcFramesCont_switchCont_mk,
+    symState_regs_mk, symState_stack_mk, symState_mem_mk, symState_os_mk, symState_exitBlock_mk,
+    SymState.exitFn_of_stack_nil, freeStack_nil,
+    contPost_normal_mk, contPost_onBreak_mk, contPost_onContinue_mk, contPost_onReturn_mk, contPost_onGoto_mk,
+    vcDeclList_nil_mk, vcDeclList_static_mk, vcDeclList_reg_none_mk, vcDeclList_reg_expr_mk,
+    vcDeclList_stk_none_mk, vcDeclList_stk_expr_mk,
+    vcStmtListGen_nil_mk, vcStmtListGen_singleton_mk, vcStmtListGen_cons_mk,
+    vcStmtGen_nop_mk, vcStmtGen_expr_mk,
+    vcStmtGen_decl_mk, vcStmtGen_decls_mk, vcStmtGen_stackDecl_mk, vcStmtGen_stackDecls_mk, vcStmtGen_mixedDecls_mk,
+    vcStmtGen_block_nil_mk, vcStmtGen_block_cons_mk,
+    vcStmtGen_ifStmt_none_mk, vcStmtGen_ifStmt_some_mk,
+    vcStmtGen_ifJoin_none_mk, vcStmtGen_ifJoin_some_mk,
+    vcStmtGen_switchStmt_mk, vcStmtGen_caseStmt_mk, vcStmtGen_defaultStmt_mk,
+    vcStmtGen_labelStmt_mk, vcStmtGen_gotoStmt_mk,
+    vcStmtGen_breakStmt_mk, vcStmtGen_continueStmt_mk,
+    vcStmtGen_returnStmt_none_mk, vcStmtGen_returnStmt_some_mk
+  ]
+  try simp only [
+    vcExprL_paren_mk, vcExprL_var_mk, vcExprL_deref_mk, vcExprL_index_mk, vcExprL_member_mk, vcExprL_arrow_mk,
+    vcExprR_paren_mk, vcExprR_lit_mk, vcExprR_strLit_mk, vcExprR_sizeOfTy_mk, vcExprR_sizeOfExpr_mk,
+    vcExprR_var_mk, vcVarCont_some, vcVarCont_none,
+    vcExprR_unary_mk, vcExprR_cast_mk, vcExprR_binary_mk,
+    vcExprR_logAnd_mk, vcExprR_logOr_mk, vcExprR_cond_mk, vcExprR_comma_mk,
+    vcExprR_addrOf_mk, vcExprR_deref_mk, vcExprR_index_mk,
+    vcExprR_incDec_var_mk, vcIncDecVarCont_some, vcIncDecVarCont_none,
+    vcExprR_incDec_deref_mk, vcExprR_incDec_index_mk, vcExprR_incDec_member_mk, vcExprR_incDec_arrow_mk,
+    vcExprR_assign_var_mk, vcAssignVarCont_some, vcAssignVarCont_none,
+    vcAssignStepCont_some, vcAssignStepCont_none,
+    vcExprR_assign_deref_mk, vcExprR_assign_index_mk, vcExprR_assign_member_mk, vcExprR_assign_arrow_mk,
+    vcExprR_call_mk, vcExprR_vaStart_mk, vcExprR_vaEnd_mk,
+    vcCallArgs_nil_mk, vcCallArgs_cons_mk,
+    vcExprDiscard_paren_mk, vcExprDiscard_comma_mk, vcExprDiscard_cond_mk,
+    vcExprDiscard_var_mk, vcDiscardVarCont_some, vcDiscardVarCont_none,
+    vcExprDiscard_deref_mk, vcExprDiscard_index_mk, vcExprDiscard_member_mk, vcExprDiscard_arrow_mk,
+    vcExprDiscard_assign_var_mk, vcDiscardAssignVarCont_some, vcDiscardAssignVarCont_none,
+    vcDiscardAssignStepCont_some, vcDiscardAssignStepCont_none,
+    vcExprDiscard_assign_deref_mk, vcExprDiscard_assign_index_mk,
+    vcExprDiscard_lit_mk, vcExprDiscard_strLit_mk, vcExprDiscard_sizeOfTy_mk, vcExprDiscard_sizeOfExpr_mk,
+    vcExprDiscard_unary_mk, vcExprDiscard_binary_mk, vcExprDiscard_logAnd_mk, vcExprDiscard_logOr_mk,
+    vcExprDiscard_cast_mk, vcExprDiscard_addrOf_mk, vcExprDiscard_incDec_mk,
+    vcExprDiscard_call_mk, vcExprDiscard_vaStart_mk, vcExprDiscard_vaEnd_mk,
+    vcExprAgg_paren_mk, vcExprAgg_var_mk, vcExprAgg_deref_mk, vcExprAgg_index_mk,
+    vcExprAgg_member_mk, vcExprAgg_arrow_mk, vcExprAgg_cond_mk, vcExprAgg_comma_mk, vcExprAgg_assign_mk
+  ]
+  try simp only [
+    AnnStmt.ofCStmt, AnnStmt.ofCStmtList, AnnStmt.annHasLabel, AnnStmt.annHasLabelList,
+    vcBranch_int, vcBranch_ptr, vcBranch_null, vcBranch_fnPtr,
+    vcUnary_int_mk, vcUnary_ptr_logNot, vcUnary_null_logNot, vcUnary_fnPtr_logNot,
+    vcUnBody_i32, vcUnBody_u32, vcUnBody_i64, vcUnBody_u64,
+    vcCast_int, vcCast_null, vcCast_ptr, vcCast_fnPtr, vcPureCast?,
+    vcBinary_int_mk, vcBinaryIntCont_some, intKind_beq_eq_decide, bv_ofInt_valIntNum,
+    vcArithBody_i32, vcArithBody_u32, vcArithBody_i64, vcArithBody_u64,
+    vcShiftBody_i32, vcShiftBody_u32, vcShiftBody_i64, vcShiftBody_u64,
+    binOp_beq_shl, binOp_beq_shr, binOp_beq_eq, binOp_beq_ne,
+    vcBinary_ptr_ptr_eq, vcBinary_ptr_ptr_ne, vcBinary_ptr_null_eq, vcBinary_ptr_null_ne,
+    vcBinary_null_ptr_eq, vcBinary_null_ptr_ne, vcBinary_fnPtr_null_eq, vcBinary_fnPtr_null_ne,
+    vcBinary_null_null_eq, vcBinary_null_null_ne, vcBinary_ptr_add_int,
+    vcBinary_ptr_zero_eq, vcBinary_ptr_zero_ne, vcBinary_null_zero_eq, vcBinary_null_zero_ne,
+    vcBinary_fnPtr_zero_eq, vcBinary_fnPtr_zero_ne, bv_ofInt_zero, bv_toNat_zero,
+    vcBindVal_int, vcBindVal_ptr, vcBindVal_null, vcBindVal_fnPtr,
+    vcReadDiscardPlace, vcReadAggPlace,
+    vcWriteAggPlace, vcIncDecPlaceFinish,
+    isAggTy, isNonAggRvalTy,
+    isScalarPlaceTy_int, isScalarPlaceTy_typedef, isScalarPlaceTy_const,
+    isScalarPlaceTy_ptr, isScalarPlaceTy_enum, isScalarPlaceTy_fnPtr, isScalarPlaceTy_vaList,
+    isFnCTy_fnPtr, isFnCTy_typedef, isFnCTy_const, isFnCTy_ptr, isFnCTy_int, isFnCTy_enum, isFnCTy_void,
+    promote_i8, promote_u8, promote_i16, promote_u16, promote_i32, promote_u32, promote_i64, promote_u64,
+    usualArith_u64_l, usualArith_u64_r, usualArith_i64_i64, usualArith_i64_i32, usualArith_i32_i64,
+    usualArith_i64_u32, usualArith_u32_i64, usualArith_u32_u32, usualArith_u32_i32, usualArith_i32_u32,
+    usualArith_i32_i32, usualArith_i8_l, usualArith_i8_r, usualArith_u8_l, usualArith_u8_r,
+    usualArith_i16_l, usualArith_i16_r, usualArith_u16_l, usualArith_u16_r,
+    intKind?_int, intKind?_typedef, intKind?_const, intKind?_enum, intKind?_ptr, intKind?_fnPtr, intKind?_void,
+    isVoid_void, isVoid_int, isVoid_typedef, isVoid_const, isVoid_ptr, isVoid_enum, isVoid_fnPtr,
+    isPtr_ptr, isPtr_typedef, isPtr_const, isPtr_int, isPtr_enum, isPtr_fnPtr, isPtr_void,
+    ofIntCast_valIntNum, valIntNum, Sem.valAsInt?, Sem.ofIntCast, Sem.assignOpToBin?, Sem.cmpOrd,
+    CTy.decay, CTy.unqual, CTy.stripConst, CTy.isConst, CTy.isVaList,
+    IntKind.bytes, IntKind.align, IntKind.signed, IntKind.inRange,
+    RegEnv.lookup_nil, RegEnv.lookup_cons, RegEnv.set_cons, regEnv_set_nil,
+    list_lookup_nil, list_lookup_cons,
+    string_beq_eq_decide, String.reduceEq,
+    decide_true, decide_false, Bool.false_eq_true, Bool.true_eq_false,
+    Bool.false_or, Bool.true_or, Bool.or_false, Bool.or_true,
+    Bool.and_true, Bool.true_and, Bool.and_false, Bool.false_and,
+    Bool.not_true, Bool.not_false, ↓reduceIte, beq_self_eq_true, and_true, true_and
+  ]
+  try simp only [
+    val_int_ne_undef, val_ptr_ne_undef, val_null_ne_undef, val_fnPtr_ne_undef,
+    List.length_nil, List.length_cons, List.drop_zero, List.drop_succ_cons,
+    List.take_zero, List.take_nil,
+    List.not_mem_nil, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
+    not_false_eq_true, false_implies, true_implies, implies_true, forall_const,
+    ite_one_zero_ne_zero, bv32_ne_zero_iff, bitVec_ofInt_toNat, bitVec_ofInt_toInt, bv64_ofNat_toNat, bv_toInt_zero,
+    decide_true, decide_false, exists_eq',
+    Nat.reduceAdd, Nat.reduceSub, Nat.reduceMul, Nat.reduceLT, Nat.sub_zero,
+    Int.reduceAdd, Int.reduceSub, Int.reduceMul, Int.reduceMod, Int.reduceNeg,
+    Int.reduceLT, Int.reduceLE,
+    Bool.and_eq_true, Bool.or_eq_true, Bool.false_eq_true, Bool.true_eq_false,
+    Bool.false_or, Bool.true_or, Bool.or_false, Bool.or_true,
+    Bool.and_true, Bool.true_and, Bool.and_false, Bool.false_and,
+    Bool.not_true, Bool.not_false,
+    ↓reduceIte, beq_self_eq_true, and_true, true_and,
+    Option.map_some, Option.map_none
+  ]))
 
 end C99.Proof.VCGen

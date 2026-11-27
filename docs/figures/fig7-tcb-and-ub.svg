@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-label="TCB Proportions &amp; Explicit UB Boundaries">
+  <defs>
+    <filter id="card-shadow" x="-6%" y="-6%" width="114%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.06"/></filter>
+  <pattern id="pad-hatch" width="7" height="7" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="#fff1f2"/><line x1="0" y1="0" x2="0" y2="7" stroke="#e11d48" stroke-width="1.8" stroke-opacity="0.45"/></pattern>
+  <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#94a3b8"/></marker>
+  <marker id="arr-dark" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#475569"/></marker>
+  <marker id="arr-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5"/></marker>
+  <marker id="arr-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669"/></marker>
+  <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d97706"/></marker>
+  <marker id="arr-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#e11d48"/></marker>
+  </defs>
+  <rect x="1" y="1" width="1198" height="398" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <rect x="14" y="14" width="1172" height="372" rx="12" fill="#f8fafc"/>
+  <text x="36" y="44" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="20" font-weight="700" fill="#0f172a" letter-spacing="-0.2">TCB Proportions &amp; Explicit UB Boundaries</text>
+  <text x="36" y="66" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="13" fill="#64748b">Small auditable trust base backed by Clang/ABI parity and four explicit C semantics exceptions.</text>
+  <rect x="36" y="86" width="1128" height="134" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3" filter="url(#card-shadow)"/>
+  <text x="56" y="114" text-anchor="start" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="15" font-weight="700" fill="#0f172a">Codebase Proportion: 20.1% Trusted Core vs 79.9% Verified / Untrusted</text>
+  <text x="1144" y="114" text-anchor="end" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="400" fill="#64748b">Total: 12,535 LOC</text>
+  <rect x="56.0" y="136" width="189.9" height="34" fill="#fff1f2" stroke="#e11d48" stroke-width="1.4"/>
+  <text x="150.95588352612685" y="157" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="600" fill="#be123c">Core C99 (2,188)</text>
+  <rect x="245.9" y="136" width="29.1" height="34" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+  <rect x="275.0" y="136" width="1.9" height="34" fill="#f8fafc" stroke="#64748b" stroke-width="1.4"/>
+  <rect x="276.9" y="136" width="138.5" height="34" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.4"/>
+  <text x="346.1622656561628" y="157" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="600" fill="#3730a3">DSL (1,596)</text>
+  <rect x="415.4" y="136" width="728.6" height="34" fill="#ecfdf5" stroke="#059669" stroke-width="1.4"/>
+  <text x="779.7131232548863" y="157" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="600" fill="#047857">Zlib Lean C99 TUs + Headers + Tables (8,394 LOC · verified by leanchecker + binary-equal)</text>
+  <line x1="56" y1="184" x2="275.0" y2="184" stroke="#e11d48" stroke-width="2"/>
+  <text x="56" y="202" text-anchor="start" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="700" fill="#be123c">Trusted: 2,523 LOC (Core &lt;= 2,300 · Spec &lt;= 500)</text>
+  <line x1="283.0" y1="184" x2="1144" y2="184" stroke="#059669" stroke-width="2"/>
+  <text x="1144" y="202" text-anchor="end" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="600" fill="#047857">Outside Core TCB: 10,012 LOC (22 Contract + 1,596 DSL + 8,394 Zlib)</text>
+  <rect x="36" y="238" width="268" height="132" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3" filter="url(#card-shadow)"/>
+  <clipPath id="cc-27"><rect x="36" y="238" width="268" height="132" rx="10"/></clipPath>
+  <rect x="36" y="238" width="268" height="4.5" fill="#d97706" clip-path="url(#cc-27)"/>
+  <text x="56" y="274" text-anchor="start" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="15" font-weight="700" fill="#0f172a">allowAddZeroAny</text>
+  <rect x="56" y="290" width="228" height="26" rx="13" fill="#fffbeb" stroke="#d97706" stroke-width="1"/><text x="170.0" y="307.0" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="600" fill="#b45309">x.next += 0</text>
+  <text x="56" y="344" text-anchor="start" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="400" fill="#64748b">Gzlib:304 · Gzread:248</text>
+  <rect x="322" y="238" width="268" height="132" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3" filter="url(#card-shadow)"/>
+  <clipPath id="cc-28"><rect x="322" y="238" width="268" height="132" rx="10"/></clipPath>
+  <rect x="322" y="238" width="268" height="4.5" fill="#d97706" clip-path="url(#cc-28)"/>
+  <text x="342" y="274" text-anchor="start" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="15" font-weight="700" fill="#0f172a">allowNullDiffNull</text>
+  <rect x="342" y="290" width="228" height="26" rx="13" fill="#fffbeb" stroke="#d97706" stroke-width="1"/><text x="456.0" y="307.0" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="600" fill="#b45309">NULL - NULL -&gt; 0</text>
+  <text x="342" y="344" text-anchor="start" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="400" fill="#64748b">Compress.lean:60</text>
+  <rect x="608" y="238" width="268" height="132" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3" filter="url(#card-shadow)"/>
+  <clipPath id="cc-29"><rect x="608" y="238" width="268" height="132" rx="10"/></clipPath>
+  <rect x="608" y="238" width="268" height="4.5" fill="#e11d48" clip-path="url(#cc-29)"/>
+  <text x="628" y="274" text-anchor="start" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="15" font-weight="700" fill="#0f172a">Strict Aliasing</text>
+  <rect x="628" y="290" width="228" height="26" rx="13" fill="#fff1f2" stroke="#e11d48" stroke-width="1"/><text x="742.0" y="307.0" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="600" fill="#be123c">(z_word_t const *)buf</text>
+  <text x="628" y="344" text-anchor="start" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="400" fill="#64748b">Crc32.lean:190-270</text>
+  <rect x="894" y="238" width="268" height="132" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3" filter="url(#card-shadow)"/>
+  <clipPath id="cc-30"><rect x="894" y="238" width="268" height="132" rx="10"/></clipPath>
+  <rect x="894" y="238" width="268" height="4.5" fill="#e11d48" clip-path="url(#cc-30)"/>
+  <text x="914" y="274" text-anchor="start" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="15" font-weight="700" fill="#0f172a">Variadics &amp; Scope</text>
+  <rect x="914" y="290" width="228" height="26" rx="13" fill="#fff1f2" stroke="#e11d48" stroke-width="1"/><text x="1028.0" y="307.0" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="600" fill="#be123c">gzprintf · zalloc=NULL</text>
+  <text x="914" y="344" text-anchor="start" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="400" fill="#64748b">docs/SAFETY.md#3</text>
+</svg>

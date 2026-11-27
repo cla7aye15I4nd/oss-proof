@@ -30,14 +30,14 @@ theorem step_not_returned {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {v : Val} {m : Mem} {os : OSState} {s' : RunState}
     (h : Step prog cfg ext (.returned v m os) s') : False := by
   cases h with
-  | det hd | strLit hd | localDecl hd | localDecl_ub hd
+  | det hd | readUndefInt hd | strLit hd | localDecl hd | localDecl_ub hd
   | call_internal hd | call_internal_ub hd | call_ext hd | call_ext_ub hd =>
     cases hd
 
 theorem step_not_ub {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {s' : RunState} (h : Step prog cfg ext .ub s') : False := by
   cases h with
-  | det hd | strLit hd | localDecl hd | localDecl_ub hd
+  | det hd | readUndefInt hd | strLit hd | localDecl hd | localDecl_ub hd
   | call_internal hd | call_internal_ub hd | call_ext hd | call_ext_ub hd =>
     cases hd
 
@@ -126,7 +126,28 @@ theorem WPTerm.of_det_state {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
   | det_ub hd' =>
     rw [hd] at hd'
     cases hd'
-  | strLit hd' | localDecl hd' | localDecl_ub hd'
+  | readUndefInt hd' | strLit hd' | localDecl hd' | localDecl_ub hd'
+  | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
+    rw [hd] at hd'
+    cases hd'
+
+theorem WPTerm.of_readUndefInt {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {Q : Val → Mem → OSState → Prop} {s : RunState}
+    {ik : IntKind} {rty : CTy} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    (hd : stepDet prog cfg s = some (.readUndefInt ik rty fs ctx mods env blks m os k))
+    (hw : ∀ (v : BitVec ik.bits),
+      WPTerm prog cfg ext Q
+        (.running (.expr (.ret (.rval (.int ik v) rty) fs) ctx mods) env blks m os k)) :
+    WPTerm prog cfg ext Q s := by
+  refine .step (not_isUB_of_stepDet_some hd) ⟨_, .readUndefInt hd 0⟩ ?_
+  intro s' hstep
+  cases hstep with
+  | readUndefInt hd' v =>
+    rw [hd] at hd'
+    cases hd'
+    exact hw v
+  | det hd' | det_ub hd' | strLit hd' | localDecl hd' | localDecl_ub hd'
   | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
     rw [hd] at hd'
     cases hd'
@@ -167,6 +188,7 @@ private theorem stepDet_ret_cons_other (prog : Prog) (cfg : PointerConfig)
     (rv : ExprRes) (f : ExprFrame) (rest : List ExprFrame)
     (h1 : ∀ sym fnTy, ¬ (f = .callFnF [] ∧ rv = .rval (.fnPtr sym) fnTy))
     (h2 : ∀ sym fnTy done v ty, ¬ (f = .callArgF sym fnTy done [] ∧ rv = .rval v ty))
+    (h3 : ∀ b off pty, ¬ (f = .derefF .rval ∧ rv = .rval (.ptr b off) pty))
     (ctx : ExprCtx) (mods : ModSet) (env : Env) (blks : List BlockId)
     (m : Mem) (os : OSState) (k : Cont) :
     stepDet prog cfg (.running (.expr (.ret rv (f :: rest)) ctx mods) env blks m os k) =
@@ -177,6 +199,7 @@ private theorem stepDet_ret_cons_other (prog : Prog) (cfg : PointerConfig)
     cases f with
     | callFnF args => cases args <;> rfl
     | callArgF _ _ _ todo => cases todo <;> rfl
+    | derefF w => cases w <;> rfl
     | _ => rfl
   | rval v _ =>
     cases f with
@@ -188,6 +211,10 @@ private theorem stepDet_ret_cons_other (prog : Prog) (cfg : PointerConfig)
       cases todo with
       | nil => exact False.elim (h2 _ _ _ _ _ ⟨rfl, rfl⟩)
       | cons _ _ => cases v <;> rfl
+    | derefF w =>
+      cases w with
+      | lval => cases v <;> rfl
+      | rval => cases v <;> first | exact False.elim (h3 _ _ _ ⟨rfl, rfl⟩) | rfl
     | _ => cases v <;> rfl
 
 theorem stepDet_exprPure {prog : Prog} {cfg : PointerConfig}
@@ -206,10 +233,14 @@ theorem stepDet_exprPure {prog : Prog} {cfg : PointerConfig}
     cases fs with
     | nil => rw [stepExprPure_ret_nil] at h; cases h
     | cons f rest =>
-      rw [stepDet_ret_cons_other _ _ rv f rest
-        (fun sym fnTy ⟨hf, hrv⟩ => by subst hf hrv; unfold stepExprPure at h; cases h)
-        (fun sym fnTy done v ty ⟨hf, hrv⟩ => by subst hf hrv; unfold stepExprPure at h; cases h), h]
-      rfl
+      by_cases hderef : ∃ b off pty, f = .derefF .rval ∧ rv = .rval (.ptr b off) pty
+      · rcases hderef with ⟨b, off, pty, rfl, rfl⟩
+        dsimp only [stepDet]; rw [h]
+      · rw [stepDet_ret_cons_other _ _ rv f rest
+          (fun sym fnTy ⟨hf, hrv⟩ => by subst hf hrv; unfold stepExprPure at h; cases h)
+          (fun sym fnTy done v ty ⟨hf, hrv⟩ => by subst hf hrv; unfold stepExprPure at h; cases h)
+          (fun b off pty hc => hderef ⟨b, off, pty, hc⟩), h]
+        rfl
 
 theorem WPTerm.of_exprPure {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop}
@@ -242,7 +273,7 @@ theorem WPTerm.of_strLit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     rw [hd] at hd'
     cases hd'
     exact hw _ _ _ halloc'
-  | det hd' | det_ub hd' | localDecl hd' | localDecl_ub hd'
+  | det hd' | det_ub hd' | readUndefInt hd' | localDecl hd' | localDecl_ub hd'
   | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
     rw [hd] at hd'
     cases hd'
@@ -277,7 +308,7 @@ theorem WPTerm.of_localDecl_none {prog : Prog} {cfg : PointerConfig} {ext : ExtH
     rw [hd] at hd'
     cases hd'
     exact False.elim (hbad 0 alloc0.2 alloc0.1 alloc0.2 hsz hal hba0 rfl rfl)
-  | det hd' | det_ub hd' | strLit hd'
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd'
   | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
     rw [hd] at hd'
     cases hd'
@@ -317,7 +348,7 @@ theorem WPTerm.of_localDecl_some {prog : Prog} {cfg : PointerConfig} {ext : ExtH
     rw [hd] at hd'
     cases hd'
     exact False.elim (hbad 0 alloc0.2 alloc0.1 m20 hsz hal hba0 rfl ⟨r0, hwr0⟩)
-  | det hd' | det_ub hd' | strLit hd'
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd'
   | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
     rw [hd] at hd'
     cases hd'
@@ -365,7 +396,7 @@ theorem WPTerm.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     cases hd'
     rw [hfn] at hnfn'
     cases hnfn'
-  | det hd' | det_ub hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
     rw [hd] at hd'
     cases hd'
 
@@ -409,7 +440,7 @@ theorem WPTerm.of_call_ext {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
     cases hd'
     rw [hnfn] at hfn'
     cases hfn'
-  | det hd' | det_ub hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
     rw [hd] at hd'
     cases hd'
 
@@ -1265,6 +1296,13 @@ private theorem stepDet_ctx_expr_sim {c : CExpr} {body : CStmt} {prog : Prog} {c
       stepDet prog cfg (.running (.expr es ctx2 mods) env blks m os k2) =
         some (.callFn sym fnTy argVals fs cx2 env' blks' m' os' kr2) ∧
       (cx1 = cx2 ∨ (cx1 = .forCond c none body ∧ cx2 = .whileCond c body)) ∧
+      ContCtxRel (.forCond c none body) (.whileCond c body) kr1 kr2) ∨
+    (∃ ik rty fs cx1 cx2 mods' env' blks' m' os' kr1 kr2,
+      stepDet prog cfg (.running (.expr es ctx1 mods) env blks m os k1) =
+        some (.readUndefInt ik rty fs cx1 mods' env' blks' m' os' kr1) ∧
+      stepDet prog cfg (.running (.expr es ctx2 mods) env blks m os k2) =
+        some (.readUndefInt ik rty fs cx2 mods' env' blks' m' os' kr2) ∧
+      (cx1 = cx2 ∨ (cx1 = .forCond c none body ∧ cx2 = .whileCond c body)) ∧
       ContCtxRel (.forCond c none body) (.whileCond c body) kr1 kr2) := by
   have stepFromMap :
       stepDet prog cfg (.running (.expr es ctx1 mods) env blks m os k1) =
@@ -1325,23 +1363,44 @@ private theorem stepDet_ctx_expr_sim {c : CExpr} {body : CStmt} {prog : Prog} {c
     | cons f rest =>
       by_cases hfn : ∃ sym fnTy, f = .callFnF [] ∧ rv = .rval (.fnPtr sym) fnTy
       · rcases hfn with ⟨sym, fnTy, rfl, rfl⟩
-        exact Or.inr <| Or.inr <| Or.inr <| Or.inr
+        exact Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inl
           ⟨sym, fnTy, [], rest, ctx1, ctx2, env, blks, m, os, k1, k2, rfl, rfl, hctx, hk⟩
       · by_cases harg : ∃ sym fnTy done v ty, f = .callArgF sym fnTy done [] ∧ rv = .rval v ty
         · rcases harg with ⟨sym, fnTy, done, v, ty, rfl, rfl⟩
-          refine Or.inr <| Or.inr <| Or.inr <| Or.inr
+          refine Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inl
             ⟨sym, fnTy, done ++ [(v, ty)], rest, ctx1, ctx2, env, blks, m, os, k1, k2, ?_, ?_, hctx, hk⟩
           · cases v <;> rfl
           · cases v <;> rfl
-        · rcases stepFromMap
-              (stepDet_ret_cons_other _ _ rv f rest
-                (fun sym fnTy hc => hfn ⟨sym, fnTy, hc⟩)
-                (fun sym fnTy done v ty hc => harg ⟨sym, fnTy, done, v, ty, hc⟩) _ _ _ _ _ _ _)
-              (stepDet_ret_cons_other _ _ rv f rest
-                (fun sym fnTy hc => hfn ⟨sym, fnTy, hc⟩)
-                (fun sym fnTy done v ty hc => harg ⟨sym, fnTy, done, v, ty, hc⟩) _ _ _ _ _ _ _) with h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
+        · by_cases hderef : ∃ b off pty, f = .derefF .rval ∧ rv = .rval (.ptr b off) pty
+          · rcases hderef with ⟨b, off, pty, rfl, rfl⟩
+            cases hsp : stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: rest)) with
+            | some p =>
+              rcases p with ⟨es', m', mods'⟩
+              refine Or.inr <| Or.inl ⟨.running (.expr es' ctx1 mods') env blks m' os k1,
+                .running (.expr es' ctx2 mods') env blks m' os k2,
+                by dsimp only [stepDet]; rw [hsp], by dsimp only [stepDet]; rw [hsp], ?_⟩
+              rcases hctx with rfl | ⟨rfl, rfl⟩
+              · exact .expr_same hk
+              · exact .expr_swap hk
+            | none =>
+              cases hu : undefUIntDeref? cfg prog.tags m mods b off pty with
+              | none =>
+                exact Or.inl ⟨by dsimp only [stepDet]; simp [hsp, hu], by dsimp only [stepDet]; simp [hsp, hu]⟩
+              | some pair =>
+                exact Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inr
+                  ⟨pair.1, pair.2, rest, ctx1, ctx2, mods, env, blks, m, os, k1, k2,
+                    by dsimp only [stepDet]; simp [hsp, hu], by dsimp only [stepDet]; simp [hsp, hu], hctx, hk⟩
+          · rcases stepFromMap
+                (stepDet_ret_cons_other _ _ rv f rest
+                  (fun sym fnTy hc => hfn ⟨sym, fnTy, hc⟩)
+                  (fun sym fnTy done v ty hc => harg ⟨sym, fnTy, done, v, ty, hc⟩)
+                  (fun b off pty hc => hderef ⟨b, off, pty, hc⟩) _ _ _ _ _ _ _)
+                (stepDet_ret_cons_other _ _ rv f rest
+                  (fun sym fnTy hc => hfn ⟨sym, fnTy, hc⟩)
+                  (fun sym fnTy done v ty hc => harg ⟨sym, fnTy, done, v, ty, hc⟩)
+                  (fun b off pty hc => hderef ⟨b, off, pty, hc⟩) _ _ _ _ _ _ _) with h | h
+            · exact Or.inl h
+            · exact Or.inr (Or.inl h)
 
 private theorem stepDet_ctx_sim {c : CExpr} {body : CStmt} {prog : Prog} {cfg : PointerConfig}
     {s1 s2 : RunState} (hrel : StateCtxRel (.forCond c none body) (.whileCond c body) s1 s2) :
@@ -1360,6 +1419,11 @@ private theorem stepDet_ctx_sim {c : CExpr} {body : CStmt} {prog : Prog} {cfg : 
     (∃ sym fnTy argVals fs ctx1 ctx2 env blks m os k1 k2,
       stepDet prog cfg s1 = some (.callFn sym fnTy argVals fs ctx1 env blks m os k1) ∧
       stepDet prog cfg s2 = some (.callFn sym fnTy argVals fs ctx2 env blks m os k2) ∧
+      (ctx1 = ctx2 ∨ (ctx1 = .forCond c none body ∧ ctx2 = .whileCond c body)) ∧
+      ContCtxRel (.forCond c none body) (.whileCond c body) k1 k2) ∨
+    (∃ ik rty fs ctx1 ctx2 mods env blks m os k1 k2,
+      stepDet prog cfg s1 = some (.readUndefInt ik rty fs ctx1 mods env blks m os k1) ∧
+      stepDet prog cfg s2 = some (.readUndefInt ik rty fs ctx2 mods env blks m os k2) ∧
       (ctx1 = ctx2 ∨ (ctx1 = .forCond c none body ∧ ctx2 = .whileCond c body)) ∧
       ContCtxRel (.forCond c none body) (.whileCond c body) k1 k2) := by
   cases hrel with
@@ -1567,55 +1631,70 @@ private theorem step_ctx_fwd {c : CExpr} {body : CStmt} {prog : Prog} {cfg : Poi
   cases hstep with
   | det hd =>
     rcases hsim with ⟨hs1, _⟩ | ⟨_, s2', hs1, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
-        ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
+        ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
       rw [hd] at hs1 <;> cases hs1
     exact ⟨s2', .det hs2⟩
   | det_ub hd =>
     rcases hsim with ⟨hs1, hn2⟩ | ⟨_, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
-        ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
+        ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
       rw [hd] at hs1 <;> cases hs1
     cases hrel with
     | stmt _ | expr_swap _ | expr_same _ => exact ⟨.ub, .det_ub hn2⟩
+  | readUndefInt hd v =>
+    rcases hsim with ⟨hs1, _⟩ | ⟨_, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
+        ⟨ik, rty, fs, ctx1, ctx2, mods, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ <;>
+      rw [hd] at hs1 <;> cases hs1
+    exact ⟨_, .readUndefInt hs2 v⟩
   | strLit hd hsz halloc =>
     rcases hsim with ⟨hs1, _⟩ | ⟨_, _, hs1, _⟩ |
         ⟨str, fs, ctx1, ctx2, mods, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ |
-        ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
+        ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
       rw [hd] at hs1 <;> cases hs1
     exact ⟨_, .strLit hs2 hsz halloc⟩
   | localDecl hd hsz hal hba halloc hwr =>
     rcases hsim with ⟨hs1, _⟩ | ⟨_, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
         ⟨d, init?, rest, env, blks, m, os, k1, k2, hs1, hs2, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
       rw [hd] at hs1 <;> cases hs1
     exact ⟨_, .localDecl hs2 hsz hal hba halloc hwr⟩
   | localDecl_ub hd hbad =>
     rcases hsim with ⟨hs1, _⟩ | ⟨_, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
         ⟨d, init?, rest, env, blks, m, os, k1, k2, hs1, hs2, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
       rw [hd] at hs1 <;> cases hs1
     exact ⟨.ub, .localDecl_ub hs2 hbad⟩
   | call_internal hd hfn hcoerce hpush =>
     rcases hsim with ⟨hs1, _⟩ | ⟨_, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ |
-        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ <;>
+        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
       rw [hd] at hs1 <;> cases hs1
     exact ⟨_, .call_internal hs2 hfn hcoerce hpush⟩
   | call_internal_ub hd hfn hbad =>
     rcases hsim with ⟨hs1, _⟩ | ⟨_, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ |
-        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ <;>
+        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
       rw [hd] at hs1 <;> cases hs1
     exact ⟨.ub, .call_internal_ub hs2 hfn hbad⟩
   | call_ext hd hnfn hsig hcoerce hext =>
     rcases hsim with ⟨hs1, _⟩ | ⟨_, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ |
-        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ <;>
+        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
       rw [hd] at hs1 <;> cases hs1
     exact ⟨_, .call_ext hs2 hnfn hsig hcoerce hext⟩
   | call_ext_ub hd hnfn hbad =>
     rcases hsim with ⟨hs1, _⟩ | ⟨_, _, hs1, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, hs1, _⟩ |
-        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ <;>
+        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs1, _⟩ <;>
       rw [hd] at hs1 <;> cases hs1
     exact ⟨.ub, .call_ext_ub hs2 hnfn hbad⟩
 
@@ -1628,19 +1707,30 @@ private theorem step_ctx_bwd {c : CExpr} {body : CStmt} {prog : Prog} {cfg : Poi
   cases hstep with
   | det hd =>
     rcases hsim with ⟨_, hs2⟩ | ⟨s1', _, hs1, hs2, hrel'⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
-        ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
+        ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
       rw [hd] at hs2 <;> cases hs2
     exact ⟨s1', .det hs1, hrel'⟩
   | det_ub hd =>
     rcases hsim with ⟨hn1, hs2⟩ | ⟨_, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
-        ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
+        ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
       rw [hd] at hs2 <;> cases hs2
     cases hrel with
     | stmt _ | expr_swap _ | expr_same _ => exact ⟨.ub, .det_ub hn1, .ub⟩
+  | readUndefInt hd v =>
+    rcases hsim with ⟨_, hs2⟩ | ⟨_, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
+        ⟨ik, rty, fs, ctx1, ctx2, mods, env, blks, m, os, k1, k2, hs1, hs2, hctx, hk⟩ <;>
+      rw [hd] at hs2 <;> cases hs2
+    rcases hctx with rfl | ⟨rfl, rfl⟩
+    · exact ⟨_, .readUndefInt hs1 v, .expr_same hk⟩
+    · exact ⟨_, .readUndefInt hs1 v, .expr_swap hk⟩
   | strLit hd hsz halloc =>
     rcases hsim with ⟨_, hs2⟩ | ⟨_, _, _, hs2, _⟩ |
         ⟨str, fs, ctx1, ctx2, mods, env, blks, m, os, k1, k2, hs1, hs2, hctx, hk⟩ |
-        ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
+        ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
       rw [hd] at hs2 <;> cases hs2
     rcases hctx with rfl | ⟨rfl, rfl⟩
     · exact ⟨_, .strLit hs1 hsz halloc, .expr_same hk⟩
@@ -1648,19 +1738,22 @@ private theorem step_ctx_bwd {c : CExpr} {body : CStmt} {prog : Prog} {cfg : Poi
   | localDecl hd hsz hal hba halloc hwr =>
     rcases hsim with ⟨_, hs2⟩ | ⟨_, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
         ⟨d, init?, rest, env, blks, m, os, k1, k2, hs1, hs2, hk⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
       rw [hd] at hs2 <;> cases hs2
     exact ⟨_, .localDecl hs1 hsz hal hba halloc hwr, .stmt hk⟩
   | localDecl_ub hd hbad =>
     rcases hsim with ⟨_, hs2⟩ | ⟨_, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
         ⟨d, init?, rest, env, blks, m, os, k1, k2, hs1, hs2, hk⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
       rw [hd] at hs2 <;> cases hs2
     exact ⟨.ub, .localDecl_ub hs1 hbad, .ub⟩
   | call_internal hd hfn hcoerce hpush =>
     rcases hsim with ⟨_, hs2⟩ | ⟨_, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
-        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, hctx, hk⟩ <;>
+        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, hctx, hk⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
       rw [hd] at hs2 <;> cases hs2
     rcases hctx with rfl | ⟨rfl, rfl⟩
     · exact ⟨_, .call_internal hs1 hfn hcoerce hpush, .stmt (.callFrame_same hk)⟩
@@ -1668,13 +1761,15 @@ private theorem step_ctx_bwd {c : CExpr} {body : CStmt} {prog : Prog} {cfg : Poi
   | call_internal_ub hd hfn hbad =>
     rcases hsim with ⟨_, hs2⟩ | ⟨_, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
-        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ <;>
+        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
       rw [hd] at hs2 <;> cases hs2
     exact ⟨.ub, .call_internal_ub hs1 hfn hbad, .ub⟩
   | call_ext hd hnfn hsig hcoerce hext =>
     rcases hsim with ⟨_, hs2⟩ | ⟨_, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
-        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, hctx, hk⟩ <;>
+        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, hctx, hk⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
       rw [hd] at hs2 <;> cases hs2
     rename_i out' _
     cases out' with
@@ -1686,7 +1781,8 @@ private theorem step_ctx_bwd {c : CExpr} {body : CStmt} {prog : Prog} {cfg : Poi
   | call_ext_ub hd hnfn hbad =>
     rcases hsim with ⟨_, hs2⟩ | ⟨_, _, _, hs2, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
         ⟨_, _, _, _, _, _, _, _, _, _, hs2, _⟩ |
-        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ <;>
+        ⟨sym, fnTy, argVals, fs, ctx1, ctx2, env, blks, m, os, k1, k2, hs1, hs2, _, _⟩ |
+        ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hs2, _⟩ <;>
       rw [hd] at hs2 <;> cases hs2
     exact ⟨.ub, .call_ext_ub hs1 hnfn hbad, .ub⟩
 

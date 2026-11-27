@@ -1704,23 +1704,23 @@ def LseekPre (m : Mem) (os : OSState) (args : List Val) : Prop :=
 
 def LseekPost (m : Mem) (os : OSState) (_ : List Val)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
-  ErrnoOnlyPost m os m' os' ∧ ∃ ret : Int64, rv = .int .i64 (BitVec.ofInt 64 ret.toInt)
+  ErrnoOnlyPost m os m' os' ∧ ∃ ret : Int64, -1 ≤ ret.toInt ∧ rv = .int .i64 (BitVec.ofInt 64 ret.toInt)
 
 private theorem extOk_lseek_inv {targetSym : String} (htgt : targetSym = "lseek" ∨ targetSym = "lseek64")
     {fd : BitVec 32} {off : BitVec 64} {whence : BitVec 32}
     {m : Mem} {os : OSState} {ret : Val} {m' : Mem} {os' : OSState}
     (hok : Libc.ExtOk targetSym [.int .i32 fd, .int .i64 off, .int .i32 whence] m os ret m' os') :
-    ∃ (r : Int64) (e : Int32), os' = os ∧
+    ∃ (r : Int64) (e : Int32), -1 ≤ r.toInt ∧ os' = os ∧
       ret = .int .i64 (BitVec.ofInt 64 r.toInt) ∧ Libc.writeErrno m os e = some m' := by
   have h : ∀ {fn args mA osA retA mB osB}, Libc.ExtOk fn args mA osA retA mB osB →
       (fn = "lseek" ∨ fn = "lseek64") → args = [.int .i32 fd, .int .i64 off, .int .i32 whence] →
-      ∃ (r : Int64) (e : Int32), osB = osA ∧
+      ∃ (r : Int64) (e : Int32), -1 ≤ r.toInt ∧ osB = osA ∧
         retA = .int .i64 (BitVec.ofInt 64 r.toInt) ∧ Libc.writeErrno mA osA e = some mB := by
     intro fn args mA osA retA mB osB hext
     cases hext
     case lseek_ok =>
       intro _ _
-      exact ⟨_, _, rfl, rfl, ‹Libc.writeErrno _ _ _ = some _›⟩
+      exact ⟨_, _, ‹-1 ≤ (_ : Int64).toInt›, rfl, rfl, ‹Libc.writeErrno _ _ _ = some _›⟩
     all_goals
       intro hfn _
       first
@@ -1749,10 +1749,10 @@ def lseekAliasSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
       rcases hpre with ⟨herr, fd, off, whence, rfl⟩
       obtain ⟨m0', hm0'⟩ := herr.writeErrno_some 0
       refine ⟨⟨.int .i64 (BitVec.ofInt 64 (0 : Int64).toInt), m0', os,
-          Libc.ExtOk.lseek_ok targetSym htgt fd off whence 0 0 m m0' os hm0'⟩,
+          Libc.ExtOk.lseek_ok targetSym htgt fd off whence 0 0 m m0' os (by decide) hm0'⟩,
         fun ret m' os' hok => ?_⟩
-      obtain ⟨r, e, rfl, rfl, herr'⟩ := extOk_lseek_inv htgt hok
-      exact ⟨ErrnoOnlyPost.of_writeErrno herr', r, rfl⟩)
+      obtain ⟨r, e, hret, rfl, rfl, herr'⟩ := extOk_lseek_inv htgt hok
+      exact ⟨ErrnoOnlyPost.of_writeErrno herr', r, hret, rfl⟩)
 
 def lseekSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     (hnfn : prog.fns "lseek" = none)

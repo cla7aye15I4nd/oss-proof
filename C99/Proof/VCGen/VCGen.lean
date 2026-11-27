@@ -221,10 +221,38 @@ theorem SafeNext.of_det_state {prog : Prog} {cfg : PointerConfig} {ext : ExtHand
   | det_ub hd' =>
     rw [hd] at hd'
     cases hd'
-  | strLit hd' | localDecl hd' | localDecl_ub hd'
+  | readUndefInt hd' | strLit hd' | localDecl hd' | localDecl_ub hd'
   | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
     rw [hd] at hd'
     cases hd'
+
+theorem SafeNext.of_readUndefInt {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {Q : Val → Mem → OSState → Prop} {R : RunState → Prop} {s : RunState}
+    {ik : IntKind} {rty : CTy} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    (hd : Sem.stepDet prog cfg s = some (.readUndefInt ik rty fs ctx mods env blks m os k))
+    (hw : ∀ (v : BitVec ik.bits),
+      SafeUntil prog cfg ext Q R
+        (.running (.expr (.ret (.rval (.int ik v) rty) fs) ctx mods) env blks m os k)) :
+    SafeNext prog cfg ext Q R s := by
+  refine ⟨fun _ _ _ hret => False.elim (not_returned_of_stepDet_some hd hret),
+    not_isUB_of_stepDet_some hd, fun s' hstep => ?_⟩
+  cases hstep with
+  | readUndefInt hd' v => rw [hd] at hd'; cases hd'; exact hw v
+  | det hd' | det_ub hd' | strLit hd' | localDecl hd' | localDecl_ub hd'
+  | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
+    rw [hd] at hd'; cases hd'
+
+theorem SafeUntil.of_readUndefInt {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {Q : Val → Mem → OSState → Prop} {R : RunState → Prop} {s : RunState}
+    {ik : IntKind} {rty : CTy} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    (hd : Sem.stepDet prog cfg s = some (.readUndefInt ik rty fs ctx mods env blks m os k))
+    (hw : ∀ (v : BitVec ik.bits),
+      SafeUntil prog cfg ext Q R
+        (.running (.expr (.ret (.rval (.int ik v) rty) fs) ctx mods) env blks m os k)) :
+    SafeUntil prog cfg ext Q R s :=
+  (SafeNext.of_readUndefInt hd hw).to_safeUntil
 
 theorem SafeUntil.of_det_state {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {R : RunState → Prop} {s s' : RunState}
@@ -281,7 +309,7 @@ theorem SafeNext.of_strLit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
   cases hstep with
   | strLit hd' _ halloc' =>
     rw [hd] at hd'; cases hd'; exact hw _ _ _ halloc'
-  | det hd' | det_ub hd' | localDecl hd' | localDecl_ub hd'
+  | det hd' | det_ub hd' | readUndefInt hd' | localDecl hd' | localDecl_ub hd'
   | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
     rw [hd] at hd'; cases hd'
 
@@ -325,7 +353,7 @@ theorem SafeUntil.of_localDecl_none {prog : Prog} {cfg : PointerConfig} {ext : E
   | localDecl_ub hd' hbad =>
     rw [hd] at hd'; cases hd'
     exact False.elim (hbad 0 alloc0.2 alloc0.1 alloc0.2 hsz hal hba0 rfl rfl)
-  | det hd' | det_ub hd' | strLit hd'
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd'
   | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
     rw [hd] at hd'; cases hd'
 
@@ -354,7 +382,7 @@ theorem SafeNext.of_localDecl_none {prog : Prog} {cfg : PointerConfig} {ext : Ex
   | localDecl_ub hd' hbad =>
     rw [hd] at hd'; cases hd'
     exact False.elim (hbad 0 alloc0.2 alloc0.1 alloc0.2 hsz hal hba0 rfl rfl)
-  | det hd' | det_ub hd' | strLit hd'
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd'
   | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
     rw [hd] at hd'; cases hd'
 
@@ -388,7 +416,7 @@ theorem SafeNext.of_localDecl_some {prog : Prog} {cfg : PointerConfig} {ext : Ex
   | localDecl_ub hd' hbad =>
     rw [hd] at hd'; cases hd'
     exact False.elim (hbad 0 alloc0.2 alloc0.1 m20 hsz hal hba0 rfl ⟨r0, hwr0⟩)
-  | det hd' | det_ub hd' | strLit hd'
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd'
   | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
     rw [hd] at hd'; cases hd'
 
@@ -422,7 +450,7 @@ theorem SafeUntil.of_localDecl_some {prog : Prog} {cfg : PointerConfig} {ext : E
   | localDecl_ub hd' hbad =>
     rw [hd] at hd'; cases hd'
     exact False.elim (hbad 0 alloc0.2 alloc0.1 m20 hsz hal hba0 rfl ⟨r0, hwr0⟩)
-  | det hd' | det_ub hd' | strLit hd'
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd'
   | call_internal hd' | call_internal_ub hd' | call_ext hd' | call_ext_ub hd' =>
     rw [hd] at hd'; cases hd'
 
@@ -457,7 +485,7 @@ theorem SafeUntil.of_call_internal {prog : Prog} {cfg : PointerConfig} {ext : Ex
     exact False.elim (hbad coerced (fun _ => 0) callEnv0 callBlks0 m0' hcoerce hpush0)
   | call_ext hd' hnfn' | call_ext_ub hd' hnfn' =>
     rw [hd] at hd'; cases hd'; rw [hfn] at hnfn'; cases hnfn'
-  | det hd' | det_ub hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
     rw [hd] at hd'; cases hd'
 
 theorem SafeUntil.of_call_ext {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -488,7 +516,7 @@ theorem SafeUntil.of_call_ext {prog : Prog} {cfg : PointerConfig} {ext : ExtHand
     exact False.elim (hbad ⟨retTy, paramTys, variadic, coerced, hsig, hcoerce⟩)
   | call_internal hd' hfn' | call_internal_ub hd' hfn' =>
     rw [hd] at hd'; cases hd'; rw [hnfn] at hfn'; cases hfn'
-  | det hd' | det_ub hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
+  | det hd' | det_ub hd' | readUndefInt hd' | strLit hd' | localDecl hd' | localDecl_ub hd' =>
     rw [hd] at hd'; cases hd'
 
 theorem WPTerm.to_safeUntil {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -534,6 +562,11 @@ structure WPRules (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     Sem.stepExprPure prog cfg env m mods es = some (es', m', mods') →
     W Q (.running (.expr es' ctx mods') env blks m' os k) →
     W Q (.running (.expr es ctx mods) env blks m os k)
+  of_readUndefInt : ∀ {Q s ik rty fs ctx mods env blks m os k},
+    Sem.stepDet prog cfg s = some (.readUndefInt ik rty fs ctx mods env blks m os k) →
+    (∀ (v : BitVec ik.bits),
+      W Q (.running (.expr (.ret (.rval (.int ik v) rty) fs) ctx mods) env blks m os k)) →
+    W Q s
   of_strLit : ∀ {Q s str fs ctx mods env blks m os k}
     (hsz : str.utf8ByteSize + 1 < ptrDiffLimit),
     Sem.stepDet prog cfg s = some (.allocStr str fs ctx mods env blks m os k) →
@@ -568,6 +601,7 @@ theorem WPRules.wpTerm (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) :
     WPRules prog cfg ext (WPTerm prog cfg ext) where
   of_det_state hd hw := WPTerm.of_det_state hd hw
   of_exprPure h hw := WPTerm.of_exprPure h hw
+  of_readUndefInt hd hw := WPTerm.of_readUndefInt hd hw
   of_strLit hsz hd hw := WPTerm.of_strLit hd hsz hw
   of_localDecl_none hsz hal hd hw := WPTerm.of_localDecl_none hd hsz hal hw
   of_localDecl_some hsz hal hd hw := WPTerm.of_localDecl_some hd hsz hal hw
@@ -577,6 +611,7 @@ theorem WPRules.safeUntil (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     WPRules prog cfg ext (fun Q s => SafeUntil prog cfg ext Q R s) where
   of_det_state hd hw := SafeUntil.of_det_state hd hw
   of_exprPure h hw := SafeUntil.of_exprPure h hw
+  of_readUndefInt hd hw := SafeUntil.of_readUndefInt hd hw
   of_strLit hsz hd hw := SafeUntil.of_strLit hd hsz hw
   of_localDecl_none hsz hal hd hw := SafeUntil.of_localDecl_none hd hsz hal hw
   of_localDecl_some hsz hal hd hw := SafeUntil.of_localDecl_some hd hsz hal hw
@@ -890,6 +925,28 @@ def vcReadHeapPlace (prog : Prog) (s : SymState) (mv : List String)
     | some rv => K rv ty.decay s mv mh
     | none => False
 
+def vcReadDerefPlace (prog : Prog) (cfg : PointerConfig) (s : SymState) (mv : List String)
+    (mh : List (BlockId × Int64 × Nat)) (b : BlockId) (off : Int64) (ty : CTy)
+    (K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop) : Prop :=
+  match ty.unqual with
+  | .array _ _ => K (.ptr b off) ty.decay s mv mh
+  | _ =>
+    isNonAggRvalTy ty ∧
+    (∃ blk, s.mem.blocks b = some blk) ∧
+    (∀ p ∈ mh, p.1 ≠ b ∨ p.2.1.toInt + (p.2.2 : Int) ≤ off.toInt ∨
+      off.toInt + (sizeofTy prog.tags ty : Int) ≤ p.2.1.toInt) ∧
+    match Sem.readVal prog.tags s.mem b off ty with
+    | some rv => K rv ty.decay s mv mh
+    | none =>
+      match cfg.allowUndefUIntRead, ty.unqual.intKind? with
+      | true, some k =>
+        k.signed = false ∧
+        (∃ blk, s.mem.blocks b = some blk ∧ Mem.isAligned blk off k.align = true ∧
+          ∃ bs, s.mem.readBytes b off k.bytes = some bs ∧
+            bs.all (fun mb => match mb with | .byte _ | .undef => true | _ => false) = true) ∧
+        ∀ v : BitVec k.bits, K (.int k v) ty.decay s mv mh
+      | _, _ => False
+
 def vcReadAggPlace (prog : Prog) (s : SymState) (mv : List String)
     (mh : List (BlockId × Int64 × Nat)) (b : BlockId) (off : Int64) (ty : CTy)
     (K : List MemByte → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop) : Prop :=
@@ -927,7 +984,14 @@ def vcAssignPlaceFinish (prog : Prog) (cfg : PointerConfig) (op : AssignOp)
       | none => False
   | some bop =>
     match Sem.readVal prog.tags s.mem b off fty with
-    | none => False
+    | none =>
+      cfg.allowAddZeroAny = true ∧
+      (bop = .add ∨ bop = .sub) ∧
+      fty.isPtr = true ∧ fty.isConst = false ∧
+      (∃ ik, Sem.valAsInt? rval = some (ik, 0)) ∧
+      (∃ blk, s.mem.blocks b = some blk ∧ blk.perm = .rw ∧
+        Mem.inBounds blk off sz = true ∧ Mem.isAligned blk off (alignofTy prog.tags fty) = true) ∧
+      K .undef fty s mv ((b, off, sz) :: mh)
     | some oldV =>
       vcBinary cfg prog.tags s.mem bop oldV fty rval rty fun rawV _ =>
         vcCast s.mem fty rawV fun cv _ =>
@@ -1088,7 +1152,7 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
   | .deref e, K =>
     vcExprR prog cfg contracts baseEnv s mv mh e fun p pty s1 mv1 mh1 =>
       match pty.unqual, p with
-      | .ptr el, .ptr b off => vcReadHeapPlace prog s1 mv1 mh1 b off el K
+      | .ptr el, .ptr b off => vcReadDerefPlace prog cfg s1 mv1 mh1 b off el K
       | .fnPtr rt ps va, .fnPtr sym => K (.fnPtr sym) (.fnPtr rt ps va) s1 mv1 mh1
       | _, _ => False
   | .index base idx, K =>
@@ -1931,6 +1995,81 @@ theorem vcReadHeapPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope} {
     simp only [hu, isNonAggRvalTy] at h
     cases h.1
 
+theorem vcReadDerefPlace_sound {prog : Prog} {cfg : PointerConfig} {baseEnv : Env}
+    {cur : FrameScope} {outer : List FrameScope}
+    {s : SymState} {env : Env} {blks : List BlockId} {m : Mem} {mods : ModSet}
+    (hr : Refines prog.tags baseEnv cur outer s env blks m)
+    {mv : List String} {mh : List (BlockId × Int64 × Nat)}
+    (hm : ModsOK cur outer mv mh mods)
+    {b : BlockId} {off : Int64} {pty el : CTy}
+    (hpty : pty.unqual = .ptr el)
+    {fs : List ExprFrame} {ctx : ExprCtx} {os : OSState} {k : Cont}
+    {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
+    (h : vcReadDerefPlace prog cfg s mv mh b off el K) :
+    (∃ rv, Sem.stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) =
+        some (.ret (.rval rv el.decay) fs, m, mods) ∧ K rv el.decay s mv mh) ∨
+    (∃ ik, Sem.stepDet prog cfg (.running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k) =
+        some (.readUndefInt ik el.decay fs ctx mods env blks m os k) ∧
+      ∀ v : BitVec ik.bits, K (.int ik v) el.decay s mv mh) := by
+  unfold vcReadDerefPlace at h
+  cases hu : el.unqual with
+  | array _ _ =>
+    simp only [hu] at h
+    refine Or.inl ⟨.ptr b off, ?_, h⟩
+    unfold Sem.stepExprPure Sem.readPlace
+    simp [hpty, hu]
+  | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
+    simp only [hu, isNonAggRvalTy] at h
+    cases h.1
+  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ =>
+    simp only [hu] at h
+    rcases h with ⟨_, ⟨blk, hbm⟩, hdisj, hrv⟩
+    obtain ⟨hb_not, hbm_m, hrd_eq⟩ := hr.read_mem (off := off) (ty := el) hbm
+    have hnc := hm.no_conflict_heap hb_not off (sizeofTy prog.tags el) hdisj
+    cases hrd : Sem.readVal prog.tags s.mem b off el with
+    | some rv =>
+      simp only [hrd] at hrv
+      refine Or.inl ⟨rv, ?_, hrv⟩
+      unfold Sem.stepExprPure Sem.readPlace
+      simp only [hpty, hu, hnc, Bool.not_false, guard_true, hrd_eq, hrd, bind, Option.bind,
+        Option.map_some, pure, Pure.pure]
+    | none =>
+      simp only [hrd] at hrv
+      cases ha : cfg.allowUndefUIntRead with
+      | false => simp [ha] at hrv
+      | true =>
+        simp only [ha] at hrv
+        rw [← hu] at hrv
+        cases hi : el.unqual.intKind? with
+        | none => simp [hi] at hrv
+        | some ik =>
+          simp only [hi] at hrv
+          rcases hrv with ⟨huns, ⟨blk2, hbm2, hal2, bs, hbs, hall⟩, hcont⟩
+          rw [hbm] at hbm2; cases hbm2
+          have hsp_none : Sem.stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) = none := by
+            unfold Sem.stepExprPure Sem.readPlace
+            simp only [hpty, hu, hnc, Bool.not_false, guard_true, hrd_eq, hrd, bind, Option.bind,
+              Option.map_none]
+          have hrb_m : m.readBytes b off ik.bytes = some bs := by
+            unfold Mem.readBytes at hbs ⊢
+            rw [hbm_m]
+            rw [hbm] at hbs
+            exact hbs
+          have hundef : Sem.undefUIntDeref? cfg prog.tags m mods b off pty = some (ik, el.decay) := by
+            unfold Sem.undefUIntDeref?
+            simp only [ha, guard_true, hpty, hi, huns, Bool.not_false, hbm_m, hnc, hal2,
+              Bool.and_self, hrb_m, bind, Option.bind, pure, Pure.pure]
+            rw [guard, ite_eq_left_of_eq_true]
+            · rfl
+            · apply eq_true
+              rw [List.all_eq_true] at hall ⊢
+              intro mb hmb
+              have := hall mb hmb
+              cases mb <;> simp_all
+          refine Or.inr ⟨ik, ?_, hcont⟩
+          dsimp only [Sem.stepDet]
+          simp only [hsp_none, hundef, Option.map_some]
+
 theorem vcReadAggPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope} {outer : List FrameScope}
     {s : SymState} {env : Env} {blks : List BlockId} {m : Mem} {mods : ModSet}
     (hr : Refines prog.tags baseEnv cur outer s env blks m)
@@ -1998,7 +2137,7 @@ theorem vcAssignPlaceFinish_sound {prog : Prog} {cfg : PointerConfig} {baseEnv :
       ModsOK cur outer mv' mh' mods' ∧
       K rv rt s' mv' mh' := by
   rcases h with ⟨⟨blk, hbm⟩, hdisj, hbody⟩
-  obtain ⟨hb_not, _, hrd_eq⟩ := hr.read_mem (off := off) (ty := fty) hbm
+  obtain ⟨hb_not, hbm_m, hrd_eq⟩ := hr.read_mem (off := off) (ty := fty) hbm
   have hnc := hm.no_conflict_heap hb_not off (sizeofTy prog.tags fty) hdisj
   have hm_cons := hm.cons_heap hb_not off (sizeofTy prog.tags fty)
   cases hop : Sem.assignOpToBin? op with
@@ -2019,7 +2158,17 @@ theorem vcAssignPlaceFinish_sound {prog : Prog} {cfg : PointerConfig} {baseEnv :
   | some bop =>
     simp only [hop] at hbody
     cases hrd : Sem.readVal prog.tags s.mem b off fty with
-    | none => simp [hrd] at hbody
+    | none =>
+      simp only [hrd] at hbody
+      rcases hbody with ⟨ha, hbop, hptr, hnc_ty, ⟨ik, hvi⟩, ⟨blk2, hbm2, hperm, hin, hal⟩, hk⟩
+      rw [hbm] at hbm2; cases hbm2
+      have hbop_b : (bop == .add || bop == .sub) = true := by
+        rcases hbop with rfl | rfl <;> rfl
+      refine ⟨.undef, fty, s, mv, (b, off, sizeofTy prog.tags fty) :: mh,
+        m, ⟨b, off, sizeofTy prog.tags fty⟩ :: mods, ?_, rfl, hr, hm_cons, hk⟩
+      unfold Sem.stepExprPure
+      simp only [hnc, Bool.not_false, guard_true, hop, hrd_eq, hrd, ha, hbop_b, hptr, hnc_ty,
+        Bool.and_self, hvi, hbm_m, hperm, beq_self_eq_true, hin, hal, bind, Option.bind, pure, Pure.pure]
     | some oldV =>
       simp only [hrd] at hbody
       obtain ⟨rawV, rawTy, hbin, hcastVC⟩ := vcBinary_sound hr hbody
@@ -2888,11 +3037,10 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
       · cases p <;> simp only at hk1
         all_goals try cases hk1
         next el b off =>
-        obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr1 hm1 hk1
-        have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) =
-            some (.ret (.rval rv el.decay) fs, m1, mods1) := by
-          unfold Sem.stepExprPure; simp [hu, hrd_place]
-        exact hrules.of_exprPure hstep (hcont rv el.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
+        rcases vcReadDerefPlace_sound hr1 hm1 hu hk1 (fs := fs) (ctx := ctx) (os := s1.os) (k := k) with
+          ⟨rv, hstep, hkr⟩ | ⟨ik, hdet, hkr⟩
+        · exact hrules.of_exprPure hstep (hcont rv el.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
+        · exact hrules.of_readUndefInt hdet fun v => hcont (.int ik v) el.decay s1 mv1 mh1 m1 mods1 hr1 hm1 (hkr v)
       · cases p <;> simp only at hk1
         all_goals try cases hk1
         next rt ps va sym =>
@@ -3811,11 +3959,10 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     · cases p <;> simp only at hk1
       all_goals try cases hk1
       next el b off =>
-      obtain ⟨rv, hrd_place, hkr⟩ := vcReadHeapPlace_sound hr1 hm1 hk1
-      have hstep : Sem.stepExprPure prog cfg env m1 mods1 (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) =
-          some (.ret (.rval rv el.decay) fs, m1, mods1) := by
-        unfold Sem.stepExprPure; simp [hu, hrd_place]
-      exact hrules.of_exprPure hstep (hcont rv el.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
+      rcases vcReadDerefPlace_sound hr1 hm1 hu hk1 (fs := fs) (ctx := ctx) (os := s1.os) (k := k) with
+        ⟨rv, hstep, hkr⟩ | ⟨ik, hdet, hkr⟩
+      · exact hrules.of_exprPure hstep (hcont rv el.decay s1 mv1 mh1 m1 mods1 hr1 hm1 hkr)
+      · exact hrules.of_readUndefInt hdet fun v => hcont (.int ik v) el.decay s1 mv1 mh1 m1 mods1 hr1 hm1 (hkr v)
     · cases p <;> simp only at hk1
       all_goals try cases hk1
       next rt ps va sym =>

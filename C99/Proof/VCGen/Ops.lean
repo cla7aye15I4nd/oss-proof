@@ -89,17 +89,25 @@ def vcIntBinOp (op : BinOp) (k1 : IntKind) (v1 : BitVec k1.bits)
   let i1 := valIntNum k1 v1
   let i2 := valIntNum k2 v2
   match op with
-  | .shl | .shr =>
+  | .shl =>
     let lk := k1.promote
     let sh := i2.toNat
     if lk.signed then
-      let raw := if op == .shl then i1 * (2 ^ sh : Int) else i1 / (2 ^ sh : Int)
+      let raw := i1 * (2 ^ sh : Int)
       (0 ≤ i2 ∧ i2 < (lk.bits : Int) ∧ 0 ≤ i1 ∧ lk.inRange raw = true,
        .int lk (BitVec.ofInt lk.bits raw), .int lk)
     else
       let bv := BitVec.ofInt lk.bits i1
+      (0 ≤ i2 ∧ i2 < (lk.bits : Int), .int lk (bv <<< sh), .int lk)
+  | .shr =>
+    let lk := k1.promote
+    let sh := i2.toNat
+    if lk.signed then
       (0 ≤ i2 ∧ i2 < (lk.bits : Int),
-       .int lk (if op == .shl then bv <<< sh else bv >>> sh), .int lk)
+       .int lk ((BitVec.ofInt lk.bits i1).sshiftRight sh), .int lk)
+    else
+      let bv := BitVec.ofInt lk.bits i1
+      (0 ≤ i2 ∧ i2 < (lk.bits : Int), .int lk (bv >>> sh), .int lk)
   | _ =>
     let ck := IntKind.usualArith k1 k2
     let c1 := BitVec.ofInt ck.bits i1
@@ -205,37 +213,33 @@ theorem vcIntBinOp_sound {cfg tags m op k1 v1 t1 k2 v2 t2}
     by_cases hs : k1.promote.signed = true
     · simp only [hs, ↓reduceIte] at hside ⊢
       rcases hside with ⟨h0, hlt, hi1, hr⟩
-      have hsh : (BinOp.shl == BinOp.shl) = true := rfl
-      simp only [hsh, ↓reduceIte] at hr ⊢
       have hg : (decide (0 ≤ valIntNum k2 v2) && decide (valIntNum k2 v2 < ↑k1.promote.bits)) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨h0, hlt⟩
-      simp only [hg, hi1, guard_true, ofIntExact_signed hs hr]
+      simp only [hg, hi1, guard_true, ofIntExact_signed hs hr]; rfl
     · have hsf : k1.promote.signed = false := Bool.eq_false_iff.mpr hs
       simp only [hsf, Bool.false_eq_true, ↓reduceIte] at hside ⊢
       rcases hside with ⟨h0, hlt⟩
       have hg : (decide (0 ≤ valIntNum k2 v2) && decide (valIntNum k2 v2 < ↑k1.promote.bits)) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨h0, hlt⟩
-      simp only [hg, guard_true]
+      simp only [hg, guard_true]; rfl
   | shr =>
     dsimp only at hside ⊢
     by_cases hs : k1.promote.signed = true
     · simp only [hs, ↓reduceIte] at hside ⊢
-      rcases hside with ⟨h0, hlt, hi1, hr⟩
-      have hsh : (BinOp.shr == BinOp.shl) = false := rfl
-      simp only [hsh, Bool.false_eq_true, ↓reduceIte] at hr ⊢
+      rcases hside with ⟨h0, hlt⟩
       have hg : (decide (0 ≤ valIntNum k2 v2) && decide (valIntNum k2 v2 < ↑k1.promote.bits)) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨h0, hlt⟩
-      simp only [hg, hi1, guard_true, ofIntExact_signed hs hr]
+      simp only [hg, guard_true]; rfl
     · have hsf : k1.promote.signed = false := Bool.eq_false_iff.mpr hs
       simp only [hsf, Bool.false_eq_true, ↓reduceIte] at hside ⊢
       rcases hside with ⟨h0, hlt⟩
       have hg : (decide (0 ≤ valIntNum k2 v2) && decide (valIntNum k2 v2 < ↑k1.promote.bits)) = true := by
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨h0, hlt⟩
-      simp only [hg, guard_true]
+      simp only [hg, guard_true]; rfl
   | eq | ne | lt | le | gt | ge => rfl
   | add =>
     dsimp only at hside ⊢

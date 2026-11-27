@@ -1547,15 +1547,24 @@ end InitProofHelpers
 /-- Well-formedness of one compiled `code` table entry `{ op : u8, bits : u8, val : u16 }`. -/
 def CodeSlotEntryValid (isRoot isDist : Bool) (count root : Nat) (op bits val : Nat) : Prop :=
   1 ≤ bits ∧ bits ≤ 15 ∧
+  (if isRoot then bits ≤ root else root + bits ≤ 15) ∧
   if op &&& 16 ≠ 0 then
-    (op &&& 15) ≤ 15 ∧ op &&& 64 = 0 ∧
-    1 ≤ val ∧
+    (op &&& 15) ≤ (if isDist then 13 else 5) ∧ op &&& 64 = 0 ∧
+    (if isDist then 1 else 3) ≤ val ∧
     if isDist then val + ((1 <<< (op &&& 15)) - 1) ≤ 32768
     else val + ((1 <<< (op &&& 15)) - 1) ≤ 258
   else if op &&& 64 = 0 ∧ op ≠ 0 then
-    isRoot = true ∧ 1 ≤ op ∧ bits = root ∧ op + root ≤ 15 ∧ val + (1 <<< op) ≤ count
+    isRoot = true ∧ 1 ≤ op ∧ bits = root ∧ op + root ≤ 15 ∧
+    2 ^ root ≤ val ∧ val + (1 <<< op) ≤ count
   else
     (op = 0 ∧ isDist = false ∧ val ≤ 258) ∨ (op &&& 64) ≠ 0
+
+theorem CodeSlotEntryValid.extra_bound {isRoot isDist : Bool} {count root op bits val : Nat}
+    (h : CodeSlotEntryValid isRoot isDist count root op bits val) (he : op &&& 16 ≠ 0) :
+    (op &&& 15) ≤ (if isDist then 13 else 5) := by
+  rcases h with ⟨_, _, _, hbody⟩
+  simp only [he, ne_eq, not_false_eq_true, ↓reduceIte] at hbody
+  exact hbody.1
 
 /-- Valid compiled Huffman decoding table (`code[count]`) rooted at `p` with `root` root bits. -/
 def CodeTableValid (tags : TypeEnv) (m : Mem) (p : Val) (root count : Nat) (isDist : Bool) : Prop :=
@@ -1595,6 +1604,22 @@ theorem CodeTableValid.roExt {tags : TypeEnv} {m1 m2 : Mem} {p : Val}
   exact CodeTableValid.congr_block rfl (hro.2.1 b (mem_lt_nextBlock hb))
     ⟨h1, h2, h3, h4, b, off, blk, rfl, hb, hin, hal, hslots⟩
 
+theorem CodeTableValid.readSlot {tags : TypeEnv} {m : Mem} {p : Val}
+    {root count : Nat} {isDist : Bool}
+    (h : CodeTableValid tags m p root count isDist) {i : Nat} (hi : i < count) :
+    ∃ b off op bits val, p = .ptr b off ∧
+      Sem.readVal tags m b (Int64.ofInt (off.toInt + 4 * i)) (.int .u8) =
+        some (.int .u8 (BitVec.ofNat 8 op)) ∧
+      Sem.readVal tags m b (Int64.ofInt (off.toInt + 4 * i + 1)) (.int .u8) =
+        some (.int .u8 (BitVec.ofNat 8 bits)) ∧
+      Sem.readVal tags m b (Int64.ofInt (off.toInt + 4 * i + 2)) (.int .u16) =
+        some (.int .u16 (BitVec.ofNat 16 val)) ∧
+      op < 256 ∧ bits < 256 ∧ val < 65536 ∧
+      CodeSlotEntryValid (decide (i < 2 ^ root)) isDist count root op bits val := by
+  rcases h with ⟨_, _, _, _, b, off, _, rfl, _, _, _, hslots⟩
+  rcases hslots i hi with ⟨op, bits, val, ho, hb, hv, h1, h2, h3, hs⟩
+  exact ⟨b, off, op, bits, val, rfl, ho, hb, hv, h1, h2, h3, hs⟩
+
 private theorem bitVec_ofNat_inj8 {a b : Nat} (ha : a < 256) (hb : b < 256)
     (h : BitVec.ofNat 8 a = BitVec.ofNat 8 b) : a = b := by
   have := congrArg BitVec.toNat h
@@ -1612,11 +1637,11 @@ private theorem int64_ofNat_eq_ofInt (n : Nat) :
   rfl
 
 private theorem lenfix_extra_props :
-    ∀ op, op ≤ 21 → 16 ≤ op → op &&& 16 ≠ 0 ∧ op &&& 15 ≤ 15 ∧ op &&& 64 = 0 := by
+    ∀ op, op ≤ 21 → 16 ≤ op → op &&& 16 ≠ 0 ∧ op &&& 15 ≤ 5 ∧ op &&& 64 = 0 := by
   decide
 
 private theorem distfix_extra_props :
-    ∀ op, op ≤ 29 → 16 ≤ op → op &&& 16 ≠ 0 ∧ op &&& 15 ≤ 15 ∧ op &&& 64 = 0 := by
+    ∀ op, op ≤ 29 → 16 ≤ op → op &&& 16 ≠ 0 ∧ op &&& 15 ≤ 13 ∧ op &&& 64 = 0 := by
   decide
 
 theorem codeTableValid_of_lenfix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -1657,7 +1682,8 @@ theorem codeTableValid_of_lenfix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
         have h0 : (0 : Int64).toInt = 0 := rfl
         rw [h0, Int.zero_add]; congr 1
       simpa [hcast] using hrv
-    · refine ⟨by omega, by omega, ?_⟩
+    · have hisRoot : decide (i < 2 ^ 9) = true := decide_eq_true hi
+      refine ⟨by omega, by omega, by simpa [hisRoot] using hbits9, ?_⟩
       rcases hkind with ⟨rfl, hv⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨h16, h21, hv, hbound⟩
       · simp; omega
       · simp
@@ -1704,7 +1730,8 @@ theorem codeTableValid_of_distfix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         have h0 : (0 : Int64).toInt = 0 := rfl
         rw [h0, Int.zero_add]; congr 1
       simpa [hcast] using hrv
-    · refine ⟨by omega, by omega, ?_⟩
+    · have hisRoot : decide (i < 2 ^ 5) = true := decide_eq_true hi
+      refine ⟨by omega, by omega, by simp [hisRoot, hbits5], ?_⟩
       rcases hkind with ⟨rfl, _⟩ | ⟨h16, h29, h1v, hbound⟩
       · simp
       · obtain ⟨h16', h15, h64⟩ := distfix_extra_props op h29 h16
@@ -1941,12 +1968,80 @@ theorem ValidPrevChain.congr_blocks {tags : TypeEnv} {m1 m2 : Mem}
     rcases h.2 p hp0 hple hphor hreach1 with ⟨pv, hrv, hlt⟩
     exact ⟨pv, by rw [readVal_eq_of_blocks_eq tags hprv]; exact hrv, hlt⟩
 
-/-- Full memory invariant for an initialized `deflate` stream at `strmPtr`.
+/-- Distance field (16-bit LE) of `k`-th 3-byte symbol entry in `sym_buf`. -/
+def symDistAt (pblk : C99.Block) (litBuf k : Nat) : Nat :=
+  match pblk.bytes (litBuf + 3 * k), pblk.bytes (litBuf + 3 * k + 1) with
+  | .byte d0, .byte d1 => d0.toNat + 256 * d1.toNat
+  | _, _ => 0
+
+/-- Literal/length byte of `k`-th 3-byte symbol entry in `sym_buf`. -/
+def symLcAt (pblk : C99.Block) (litBuf k : Nat) : Nat :=
+  match pblk.bytes (litBuf + 3 * k + 2) with
+  | .byte lc => lc.toNat
+  | _ => 0
+
+/-- Expected `dyn_ltree[i].Freq` (`i < 286`) induced by `n = sym_next / 3` entries in `sym_buf`. -/
+def symLtreeFreq (pblk : C99.Block) (litBuf : Nat) : Nat → Nat → Nat
+  | 0, i => if i = 256 then 1 else 0
+  | n + 1, i =>
+    let d := symDistAt pblk litBuf n
+    let lc := symLcAt pblk litBuf n
+    let code := if d == 0 then lc else Zlib.Tables.treesH_vals__length_code[lc]!.toNat + 257
+    symLtreeFreq pblk litBuf n i + (if code = i then 1 else 0)
+
+/-- Expected `dyn_dtree[i].Freq` (`i < 30`) induced by `n = sym_next / 3` entries in `sym_buf`. -/
+def symDtreeFreq (pblk : C99.Block) (litBuf : Nat) : Nat → Nat → Nat
+  | 0, _ => 0
+  | n + 1, i =>
+    let d := symDistAt pblk litBuf n
+    symDtreeFreq pblk litBuf n i +
+      if d ≠ 0 then
+        let dm1 := d - 1
+        let dcode := Zlib.Tables.treesH_vals__dist_code[if dm1 < 256 then dm1 else 256 + dm1 / 128]!.toNat
+        if dcode = i then 1 else 0
+      else 0
+
+/-- Exact consistency of `sym_buf`, `sym_next`, `opt_len`, `static_len`, `dyn_ltree`, and `dyn_dtree`. -/
+def DeflateSymTreeInv (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
+  let s : Val := .ptr dw.stBid 0
+  ∃ litBuf symNext optLen staticLen pblk,
+    readNatField? tags m s "internal_state" "lit_bufsize" = some litBuf ∧
+    readNatField? tags m s "internal_state" "sym_next" = some symNext ∧
+    readNatField? tags m s "internal_state" "opt_len" = some optLen ∧
+    readNatField? tags m s "internal_state" "static_len" = some staticLen ∧
+    m.blocks dw.pbufBid = some pblk ∧
+    optLen = 0 ∧ staticLen = 0 ∧ symNext % 3 = 0 ∧
+    (∀ k < symNext / 3, symDistAt pblk litBuf k ≤ 32768) ∧
+    (∀ i < 286,
+      Sem.readVal tags m dw.stBid (Int64.ofNat (212 + 4 * i)) (.int .u16) =
+        some (.int .u16 (BitVec.ofNat 16 (symLtreeFreq pblk litBuf (symNext / 3) i)))) ∧
+    (∀ i < 30,
+      Sem.readVal tags m dw.stBid (Int64.ofNat (2504 + 4 * i)) (.int .u16) =
+        some (.int .u16 (BitVec.ofNat 16 (symDtreeFreq pblk litBuf (symNext / 3) i))))
+
+theorem DeflateSymTreeInv.congr_blocks {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (hst : m2.blocks dw.stBid = m1.blocks dw.stBid)
+    (hpbf : m2.blocks dw.pbufBid = m1.blocks dw.pbufBid)
+    (h : DeflateSymTreeInv tags m1 dw) :
+    DeflateSymTreeInv tags m2 dw := by
+  rcases h with ⟨litBuf, symNext, optLen, staticLen, pblk,
+    h1, h2, h3, h4, hp, ho, hs, hm, hd, hlt, hdt⟩
+  refine ⟨litBuf, symNext, optLen, staticLen, pblk, ?_, ?_, ?_, ?_, hpbf ▸ hp, ho, hs, hm, hd, ?_, ?_⟩
+  · rw [readNatField?_congr_block tags hst]; exact h1
+  · rw [readNatField?_congr_block tags hst]; exact h2
+  · rw [readNatField?_congr_block tags hst]; exact h3
+  · rw [readNatField?_congr_block tags hst]; exact h4
+  · intro i hi; rw [readVal_eq_of_blocks_eq tags hst]; exact hlt i hi
+  · intro i hi; rw [readVal_eq_of_blocks_eq tags hst]; exact hdt i hi
+
+/-- Core memory invariant for an initialized `deflate` stream at `strmPtr` without the
+header-phase bit-buffer bound (`status < 113 → biValid < 8`), allowing `_tr_flush_bits`
+inside `deflatePrime` before `bi_valid` is flushed back below `8`.
 `prev` bytes outside active chains are NOT constrained to be initialized (see `slide_hash` exception);
 client-mutable `z_stream_s` fields (`next_in`, `avail_in`, `total_in`, `next_out`, `avail_out`,
 `total_out`, `msg`, `data_type`, `reserved`) are NOT constrained (`adler` is initialized by
 `deflateResetKeep`/`deflateCopy` and preserved by `ClientFrame`). -/
-def DeflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
+def DeflateStateInvCore (tags : TypeEnv) (gEnv : Env) (m : Mem)
     (strmPtr : Val) (dw : DeflateWitness) : Prop :=
   dw.ownedList.Nodup ∧
   HeapRwBlock m dw.stBid 5968 8 ∧
@@ -2037,6 +2132,10 @@ def DeflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
     128 ≤ litBuf ∧ litBuf ≤ 32768 ∧
     pbufSize = 4 * litBuf ∧ symEnd = (litBuf - 1) * 3 ∧ symNext ≤ symEnd ∧
     pOutOff + pending ≤ pbufSize ∧ 0 ≤ biValid ∧ biValid ≤ 16 ∧
+    (pending = 0 → pOutOff = 0) ∧
+    (8 ≤ biValid → pOutOff = 0) ∧
+    (16 ≤ biValid → pending + 2 ≤ pbufSize) ∧
+    (8 ≤ biValid → pending + 1 ≤ pbufSize) ∧
     m.blocks dw.pbufBid = some pblk ∧ pblk.kind = .heap ∧ pblk.perm = .rw ∧
     pbufSize ≤ pblk.size ∧ 1 ≤ pblk.align ∧
     (∀ j < pending, ∃ u : UInt8, pblk.bytes (pOutOff + j) = .byte u) ∧
@@ -2087,7 +2186,21 @@ def DeflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
       ValidPrevChain tags m dw.headBid dw.prevBid hsize wsize strstart) ∧
     (level = 0 ∧ matches_ = 1 →
       ∃ hBound, hBound ≤ strstart + wsize ∧ hBound < 2 * wsize ∧
-        ValidPrevChain tags m dw.headBid dw.prevBid hsize wsize hBound))
+        ValidPrevChain tags m dw.headBid dw.prevBid hsize wsize hBound)) ∧
+  ((readNatField? tags m s "internal_state" "pending" = some 0 ∨
+    readNatField? tags m s "internal_state" "sym_next" = some 0) →
+    DeflateSymTreeInv tags m dw)
+
+/-- Full memory invariant for an initialized `deflate` stream at `strmPtr`
+(`DeflateStateInvCore` plus the header-phase bit-buffer bound `status < 113 → biValid < 8`,
+preserved by all public APIs, `deflateResetKeep`/`deflateCopy`, and `ClientFrame`). -/
+def DeflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
+    (strmPtr : Val) (dw : DeflateWitness) : Prop :=
+  DeflateStateInvCore tags gEnv m strmPtr dw ∧
+  (∀ status biValid,
+    readIntField? tags m (.ptr dw.stBid 0) "internal_state" "status" = some status →
+    readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some biValid →
+    status < 113 → biValid < 8)
 
 /-- Client-mutable scalar fields on `z_stream_s` initialized by `inflate` (`total_in`, `total_out`,
 `data_type`, and `adler` whenever `wrap ≠ 0`). -/
@@ -2347,7 +2460,7 @@ theorem InflateBackInv.roExt {tags : TypeEnv}
     ⟨readField?_congr_block tags hsb_eq, readField?_congr_block tags hsb_eq,
       readField?_congr_block tags hsb_eq, readField?_congr_block tags hsb_eq⟩ h
 
-theorem DeflateStateInv.congr_blocks {tags : TypeEnv} {gEnv : Env}
+theorem DeflateStateInvCore.congr_blocks {tags : TypeEnv} {gEnv : Env}
     {m1 m2 : Mem} {strmPtr : Val} {dw : DeflateWitness}
     (hpres : ∀ b, b ∈ dw.ownedList → m2.blocks b = m1.blocks b)
     (hsa : readField? tags m2 strmPtr "z_stream_s" "state" = readField? tags m1 strmPtr "z_stream_s" "state" ∧
@@ -2355,16 +2468,16 @@ theorem DeflateStateInv.congr_blocks {tags : TypeEnv} {gEnv : Env}
            readField? tags m2 strmPtr "z_stream_s" "zfree" = readField? tags m1 strmPtr "z_stream_s" "zfree" ∧
            readField? tags m2 strmPtr "z_stream_s" "opaque" = readField? tags m1 strmPtr "z_stream_s" "opaque" ∧
            readField? tags m2 strmPtr "z_stream_s" "adler" = readField? tags m1 strmPtr "z_stream_s" "adler")
-    (h : DeflateStateInv tags gEnv m1 strmPtr dw) :
-    DeflateStateInv tags gEnv m2 strmPtr dw := by
+    (h : DeflateStateInvCore tags gEnv m1 strmPtr dw) :
+    DeflateStateInvCore tags gEnv m2 strmPtr dw := by
   have hst : m2.blocks dw.stBid = m1.blocks dw.stBid := hpres dw.stBid (by simp [DeflateWitness.ownedList])
   have hwin : m2.blocks dw.winBid = m1.blocks dw.winBid := hpres dw.winBid (by simp [DeflateWitness.ownedList])
   have hprv : m2.blocks dw.prevBid = m1.blocks dw.prevBid := hpres dw.prevBid (by simp [DeflateWitness.ownedList])
   have hhd : m2.blocks dw.headBid = m1.blocks dw.headBid := hpres dw.headBid (by simp [DeflateWitness.ownedList])
   have hpbf : m2.blocks dw.pbufBid = m1.blocks dw.pbufBid := hpres dw.pbufBid (by simp [DeflateWitness.ownedList])
   rcases h with ⟨hnodup, hh, hs_st, hs_za, hs_zf, hs_op, ⟨ad, had⟩, hstrm, hstatus, hwrap, hgzhd, hsc,
-    hwinf, hpbuf, hdescs, htrees, hlt, hdt, hblt, hblc, hdep, hchain⟩
-  refine ⟨hnodup, hh.congr_blocks hst, ?_, ?_, ?_, ?_, ⟨ad, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    hwinf, hpbuf, hdescs, htrees, hlt, hdt, hblt, hblc, hdep, hchain, htreeSym⟩
+  refine ⟨hnodup, hh.congr_blocks hst, ?_, ?_, ?_, ?_, ⟨ad, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hsa.1]; exact hs_st
   · rw [hsa.2.1]; exact hs_za
   · rw [hsa.2.2.1]; exact hs_zf
@@ -2408,10 +2521,10 @@ theorem DeflateStateInv.congr_blocks {tags : TypeEnv} {gEnv : Env}
         assumption
   · rcases hpbuf with ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
       q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14,
-      c1, c2, c3, c4, c5, c6, c7, c8, qblk, qkind, qperm, qsz, qal, qb1, qb2⟩
+      c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, qblk, qkind, qperm, qsz, qal, qb1, qb2⟩
     refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      c1, c2, c3, c4, c5, c6, c7, c8, hpbf ▸ qblk, qkind, qperm, qsz, qal, qb1, qb2⟩ <;>
+      c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, hpbf ▸ qblk, qkind, qperm, qsz, qal, qb1, qb2⟩ <;>
       simp only [readField?_congr_block tags hst, readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] <;>
       assumption
   · rcases hdescs with ⟨b1, b2, b3, l1, l2, l3, r1, r2, r3, r4, r5, r6⟩
@@ -2438,16 +2551,35 @@ theorem DeflateStateInv.congr_blocks {tags : TypeEnv} {gEnv : Env}
     refine ⟨hc1, hc2, fun ho => (hc3 ho).congr_blocks hhd hprv, fun ha => ?_⟩
     obtain ⟨hbnd, hb1, hb2, hvc⟩ := hc4 ha
     exact ⟨hbnd, hb1, hb2, hvc.congr_blocks hhd hprv⟩
+  · intro hps
+    simp only [readNatField?_congr_block tags hst] at hps
+    exact (htreeSym hps).congr_blocks hst hpbf
 
-theorem DeflateStateInv.roExt {tags : TypeEnv} {gEnv : Env}
+theorem DeflateStateInv.congr_blocks {tags : TypeEnv} {gEnv : Env}
+    {m1 m2 : Mem} {strmPtr : Val} {dw : DeflateWitness}
+    (hpres : ∀ b, b ∈ dw.ownedList → m2.blocks b = m1.blocks b)
+    (hsa : readField? tags m2 strmPtr "z_stream_s" "state" = readField? tags m1 strmPtr "z_stream_s" "state" ∧
+           readField? tags m2 strmPtr "z_stream_s" "zalloc" = readField? tags m1 strmPtr "z_stream_s" "zalloc" ∧
+           readField? tags m2 strmPtr "z_stream_s" "zfree" = readField? tags m1 strmPtr "z_stream_s" "zfree" ∧
+           readField? tags m2 strmPtr "z_stream_s" "opaque" = readField? tags m1 strmPtr "z_stream_s" "opaque" ∧
+           readField? tags m2 strmPtr "z_stream_s" "adler" = readField? tags m1 strmPtr "z_stream_s" "adler")
+    (h : DeflateStateInv tags gEnv m1 strmPtr dw) :
+    DeflateStateInv tags gEnv m2 strmPtr dw := by
+  refine ⟨DeflateStateInvCore.congr_blocks hpres hsa h.1, fun st bv hst_f hbv_f hlt113 => ?_⟩
+  have hst : m2.blocks dw.stBid = m1.blocks dw.stBid :=
+    hpres dw.stBid (by simp [DeflateWitness.ownedList])
+  rw [readIntField?_congr_block tags hst] at hst_f hbv_f
+  exact h.2 st bv hst_f hbv_f hlt113
+
+theorem DeflateStateInvCore.roExt {tags : TypeEnv} {gEnv : Env}
     {m1 m2 : Mem} {strmPtr : Val} {dw : DeflateWitness} {sb : BlockId} {soff : Int64}
     (hptr : strmPtr = .ptr sb soff) (hsblk : (m1.blocks sb).isSome = true)
-    (hro : C99.Proof.ROExt m1 m2) (h : DeflateStateInv tags gEnv m1 strmPtr dw) :
-    DeflateStateInv tags gEnv m2 strmPtr dw := by
+    (hro : C99.Proof.ROExt m1 m2) (h : DeflateStateInvCore tags gEnv m1 strmPtr dw) :
+    DeflateStateInvCore tags gEnv m2 strmPtr dw := by
   subst hptr
   rcases Option.isSome_iff_exists.mp hsblk with ⟨sblk, hsblk'⟩
   have hsb_eq : m2.blocks sb = m1.blocks sb := hro.2.1 sb (mem_lt_nextBlock hsblk')
-  refine DeflateStateInv.congr_blocks ?_ ?_ h
+  refine DeflateStateInvCore.congr_blocks ?_ ?_ h
   · intro b hb
     rcases h with ⟨_, hst, _, _, _, _, _, _, _, _, _, _, hwinf, hpbuf, _⟩
     simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false] at hb
@@ -2459,11 +2591,22 @@ theorem DeflateStateInv.roExt {tags : TypeEnv} {gEnv : Env}
       rcases hpblk with ⟨blk, hmb, _⟩; exact hro.2.1 dw.prevBid (mem_lt_nextBlock hmb)
     · rcases hwinf with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hblk, _⟩, _⟩
       exact hro.2.1 dw.headBid (mem_lt_nextBlock hblk)
-    · rcases hpbuf with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpblk, _⟩
+    · rcases hpbuf with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpblk, _⟩
       exact hro.2.1 dw.pbufBid (mem_lt_nextBlock hpblk)
   · exact ⟨readField?_congr_block tags hsb_eq, readField?_congr_block tags hsb_eq,
       readField?_congr_block tags hsb_eq, readField?_congr_block tags hsb_eq,
       readField?_congr_block tags hsb_eq⟩
+
+theorem DeflateStateInv.roExt {tags : TypeEnv} {gEnv : Env}
+    {m1 m2 : Mem} {strmPtr : Val} {dw : DeflateWitness} {sb : BlockId} {soff : Int64}
+    (hptr : strmPtr = .ptr sb soff) (hsblk : (m1.blocks sb).isSome = true)
+    (hro : C99.Proof.ROExt m1 m2) (h : DeflateStateInv tags gEnv m1 strmPtr dw) :
+    DeflateStateInv tags gEnv m2 strmPtr dw := by
+  refine ⟨DeflateStateInvCore.roExt hptr hsblk hro h.1, fun st bv hst_f hbv_f hlt113 => ?_⟩
+  rcases h.1 with ⟨_, ⟨blk, hmb, _⟩, _⟩
+  have hst : m2.blocks dw.stBid = m1.blocks dw.stBid := hro.2.1 dw.stBid (mem_lt_nextBlock hmb)
+  rw [readIntField?_congr_block tags hst] at hst_f hbv_f
+  exact h.2 st bv hst_f hbv_f hlt113
 
 /-! ## 3. Gzip File Handle Witness & Invariant (`GzWitness`, `GzStateInv`) -/
 
@@ -2853,7 +2996,7 @@ theorem GzStateInvCore.roExt {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
               rw [hstrw] at hs_eq; cases hs_eq
               simp only [GzWitness.streamOwnedList, DeflateWitness.ownedList, List.mem_cons,
                 List.not_mem_nil, or_false] at hstrm
-              rcases hdef with ⟨_, hst, _, _, _, _, _, _, _, _, _, _, hwinf, hpbuf, _⟩
+              rcases hdef.1 with ⟨_, hst, _, _, _, _, _, _, _, _, _, _, hwinf, hpbuf, _⟩
               rcases hstrm with rfl | rfl | rfl | rfl | rfl
               · rcases hst with ⟨blk, hmb, _⟩; exact hro.2.1 dw.stBid (mem_lt_nextBlock hmb)
               · rcases hwinf with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hwblk, _⟩
@@ -2862,7 +3005,7 @@ theorem GzStateInvCore.roExt {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
                 rcases hpblk with ⟨blk, hmb, _⟩; exact hro.2.1 dw.prevBid (mem_lt_nextBlock hmb)
               · rcases hwinf with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hblk, _⟩, _⟩
                 exact hro.2.1 dw.headBid (mem_lt_nextBlock hblk)
-              · rcases hpbuf with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpblk, _⟩
+              · rcases hpbuf with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpblk, _⟩
                 exact hro.2.1 dw.pbufBid (mem_lt_nextBlock hpblk)
             · rw [(hd1 rfl).2] at hs_eq; cases hs_eq
 
@@ -2986,14 +3129,14 @@ theorem StreamStateInv.state_eq {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : Blo
     {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
     readField? tags m (.ptr b 0) "z_stream_s" "state" = some (.ptr sw.stBid 0) := by
   match k, sw with
-  | .deflate, .deflate dw => exact h.2.2.1
+  | .deflate, .deflate dw => exact h.1.2.2.1
   | .inflate, .inflate iw => exact h.2.2.1
   | .inflateBack, .inflateBack ibw =>
     rcases h with ⟨_, _, _, _, _, _, hst, _⟩
     exact hst
 
-theorem DeflateStateInv.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem}
-    {strmPtr : Val} {dw : DeflateWitness} (h : DeflateStateInv tags gEnv m strmPtr dw) :
+theorem DeflateStateInvCore.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem}
+    {strmPtr : Val} {dw : DeflateWitness} (h : DeflateStateInvCore tags gEnv m strmPtr dw) :
     ∀ x ∈ dw.ownedList, ∃ blk, m.blocks x = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw := by
   rcases h with ⟨_, ⟨stblk, hst, hstk, hstp, _⟩, _, _, _, _, _, _, _, _, _, _, hwinf, hpbuf, _⟩
   intro x hx
@@ -3007,8 +3150,13 @@ theorem DeflateStateInv.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem}
   · rcases hwinf with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm_h, hhk, hhp, _⟩, _⟩
     exact ⟨_, hm_h, hhk, hhp⟩
   · rcases hpbuf with ⟨_, _, _, _, _, _, _, _, _, _, _, _, pblk,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hp, hpk, hpp, _⟩
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hp, hpk, hpp, _⟩
     exact ⟨pblk, hp, hpk, hpp⟩
+
+theorem DeflateStateInv.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem}
+    {strmPtr : Val} {dw : DeflateWitness} (h : DeflateStateInv tags gEnv m strmPtr dw) :
+    ∀ x ∈ dw.ownedList, ∃ blk, m.blocks x = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw :=
+  DeflateStateInvCore.owned_heap h.1
 
 theorem InflateStateInv.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem}
     {strmPtr : Val} {iw : InflateWitness} (h : InflateStateInv tags gEnv m strmPtr iw) :
@@ -6206,8 +6354,8 @@ def huffCodeCTy : CTy :=
 /-- Minimum capacity in `code` entries required by `inflate_table` for each `codetype`. -/
 def inflateTableMinCap : Nat → Nat
   | 0 => 592
-  | 1 => 852
-  | _ => 592
+  | 1 => 1332
+  | _ => 400
 
 /-- Precondition for `inflate_table(type, lens, codes, table, bits, work)`. -/
 def InflateTablePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -6230,7 +6378,7 @@ def InflateTablePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∃ blk_l, m.blocks lb = some blk_l ∧ Mem.isAligned blk_l loff 2 = true) ∧
     (∀ i < codes, ∃ v : BitVec 16,
       Sem.readVal prog.tags m lb (Int64.ofInt (loff.toInt + 2 * i)) (.int .u16) =
-        some (.int .u16 v) ∧ v.toNat ≤ 15) ∧
+        some (.int .u16 v) ∧ v.toNat ≤ (if typeCode.toNat = 0 then 7 else 15)) ∧
     tablePtr = .ptr tpb tpo ∧ TypedCell prog.tags m tablePtr huffCodeCTy.ptr ∧
     Sem.readVal prog.tags m tpb tpo huffCodeCTy.ptr = some (.ptr tb toff) ∧
     m.blocks tb = some tblk ∧ tblk.perm = .rw ∧
@@ -6291,8 +6439,8 @@ def InflateTablePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               Sem.readVal prog.tags m lb (Int64.ofInt (loff.toInt + 2 * i)) (.int .u16) =
                 some (.int .u16 v) ∧ v.toNat ≤ 7) →
             root0 ≤ 7 → used ≤ 128) ∧
-          (typeCode.toNat = 1 → used ≤ 852) ∧
-          (typeCode.toNat = 2 → used ≤ 592) ∧
+          (typeCode.toNat = 1 → used ≤ 1332) ∧
+          (typeCode.toNat = 2 → used ≤ 400) ∧
           CodeTableValid prog.tags m' (.ptr tb toff) root' used (decide (typeCode.toNat = 2)))))
 
 /-- Precondition for `inflate_fast(strm, start)` supporting both heap-window `InflateStateInv`
@@ -6318,15 +6466,17 @@ def InflateFastPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       begPtr = .ptr ob (Int64.ofInt (ooff.toInt - (start.toNat - availOut))) ∧
       Readable m begPtr (start.toNat - availOut) ∧
       Writable m begPtr start.toNat ∧
-      ob ≠ stBid ∧ (∀ sb, PtrBlock strmPtr = some sb → ob ≠ sb)) ∧
+      ob ≠ stBid ∧ DisjointFrom nextIn (fun b => b = ob) ∧
+      (∀ sb, PtrBlock strmPtr = some sb → ob ≠ sb ∧ sb ≠ stBid)) ∧
     DisjointFrom nextIn (fun b => b = stBid ∨ PtrBlock strmPtr = some b) ∧
     readNatField? prog.tags m stPtr "inflate_state" "mode" = some 16200 ∧
     readNatField? prog.tags m stPtr "inflate_state" "bits" = some bits ∧
-    bits ≤ 31 ∧
+    bits < 8 ∧
+    (∃ hold : Nat, readNatField? prog.tags m stPtr "inflate_state" "hold" = some hold) ∧
     ((∃ iw : InflateWitness,
         InflateStateInv prog.tags gEnv m strmPtr iw ∧
         iw.stBid = stBid ∧
-        bits < 8 ∧
+        DisjointFrom strmPtr (fun b => b ∈ iw.ownedList) ∧
         DisjointFrom nextIn (fun b => b ∈ iw.ownedList) ∧
         DisjointFrom nextOut (fun b => b ∈ iw.ownedList)) ∨
      (∃ (ibw : InflateBackWitness) (lc dc : Val) (lb db lcnt dcnt : Nat),
@@ -6336,11 +6486,16 @@ def InflateFastPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         nextOut = .ptr ibw.winBid
           (Int64.ofInt (ibw.winOff.toInt + (2 ^ ibw.wbits - availOut))) ∧
         start.toNat = 2 ^ ibw.wbits ∧
+        (∃ whave : Nat, readNatField? prog.tags m stPtr "inflate_state" "whave" = some whave ∧
+          (whave = 0 ∨ (whave = 2 ^ ibw.wbits ∧
+            Readable m (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits)))) ∧
         DisjointFrom nextIn (fun b => b = ibw.winBid) ∧
         readField? prog.tags m stPtr "inflate_state" "lencode" = some lc ∧
         readField? prog.tags m stPtr "inflate_state" "distcode" = some dc ∧
         readNatField? prog.tags m stPtr "inflate_state" "lenbits" = some lb ∧
         readNatField? prog.tags m stPtr "inflate_state" "distbits" = some db ∧
+        DisjointFrom lc (fun b => b = ibw.winBid) ∧
+        DisjointFrom dc (fun b => b = ibw.winBid) ∧
         CodeTableValid prog.tags m lc lb lcnt false ∧
         CodeTableValid prog.tags m dc db dcnt true))
 
@@ -6393,6 +6548,9 @@ def InflateFastPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       readField? prog.tags m stPtr "inflate_state" "distbits" ∧
     readField? prog.tags m' stPtr "inflate_state" "last" =
       readField? prog.tags m stPtr "inflate_state" "last" ∧
+    readField? prog.tags m' stPtr "inflate_state" "whave" =
+      readField? prog.tags m stPtr "inflate_state" "whave" ∧
+    (∃ hold' : Nat, readNatField? prog.tags m' stPtr "inflate_state" "hold" = some hold') ∧
     (∀ j < 1732,
       Sem.readVal prog.tags m' stBid (Int64.ofNat (1384 + 4 * j)) (.int .u8) =
         Sem.readVal prog.tags m stBid (Int64.ofNat (1384 + 4 * j)) (.int .u8) ∧
@@ -6401,13 +6559,17 @@ def InflateFastPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       Sem.readVal prog.tags m' stBid (Int64.ofNat (1384 + 4 * j + 2)) (.int .u16) =
         Sem.readVal prog.tags m stBid (Int64.ofNat (1384 + 4 * j + 2)) (.int .u16)) ∧
     PreservesOutsideRange m m' sb soff 112 ∧
-    PreservesOutsideRange m m' ob outOff (availOut - availOut') ∧
+    PreservesOutsideRange m m' ob outOff availOut ∧
     FramePreserved m m' (fun b => b = stBid ∨ b = ob ∨ b = sb) ∧
     StackPostPreserved m m' (fun b => b = stBid ∨ b = ob ∨ b = sb) ∧
     (∀ iw : InflateWitness, InflateStateInv prog.tags gEnv m strmPtr iw →
       InflateStateInv prog.tags gEnv m' strmPtr iw) ∧
     (∀ ibw : InflateBackWitness, InflateBackInv prog.tags m strmPtr ibw →
-      InflateBackInv prog.tags m' strmPtr ibw)
+      InflateBackInv prog.tags m' strmPtr ibw) ∧
+    (∀ ibw : InflateBackWitness, InflateBackInv prog.tags m strmPtr ibw →
+      readNatField? prog.tags m stPtr "inflate_state" "whave" = some (2 ^ ibw.wbits) →
+      Readable m (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits) →
+      Readable m' (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits))
 
 /-- Strict rank of `deflate_state.status` / `wrap` along forward compression transitions. -/
 def deflatePhaseRank (status wrap : Int) : Nat :=
@@ -6918,7 +7080,11 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readNatField? prog.tags m' sPtr "internal_state" "sym_next" = some 0 ∧
           readNatField? prog.tags m' sPtr "internal_state" "opt_len" = some 0 ∧
           readNatField? prog.tags m' sPtr "internal_state" "static_len" = some 0 ∧
-          readNatField? prog.tags m' sPtr "internal_state" "matches" = some 0)
+          readNatField? prog.tags m' sPtr "internal_state" "matches" = some 0 ∧
+          (∀ i < 286, Sem.readVal prog.tags m' stBid (Int64.ofNat (212 + 4 * i)) (.int .u16) =
+            some (.int .u16 (BitVec.ofNat 16 (if i = 256 then 1 else 0)))) ∧
+          (∀ i < 30, Sem.readVal prog.tags m' stBid (Int64.ofNat (2504 + 4 * i)) (.int .u16) =
+            some (.int .u16 0#16)))
   _tr_stored_block_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Trees.treesTU_fn__tr_stored_block
@@ -6933,7 +7099,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readNatField? prog.tags m sPtr "internal_state" "pending" = some pend ∧
           readNatField? prog.tags m sPtr "internal_state" "bi_valid" = some bv ∧
           readNatField? prog.tags m sPtr "internal_state" "pending_buf_size" = some pbsz ∧
-          pend + (bv + 7) / 8 + 4 + storedLen.toNat ≤ pbsz ∧
+          pend + (bv + 10) / 8 + 4 + storedLen.toNat ≤ pbsz ∧
           (storedLen.toNat = 0 ∨
             (Readable m bufPtr storedLen.toNat ∧
               DisjointFrom bufPtr (fun b => b = dw.stBid ∨ b = dw.pbufBid ∨ b = sb))))
@@ -6946,7 +7112,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
           readNatField? prog.tags m' sPtr "internal_state" "pending" = some pend' ∧
           4 + storedLen.toNat ≤ pend' ∧
-          (∀ fld, fld ∉ (["bi_buf", "bi_valid", "pending"] : List String) →
+          (∀ fld, fld ∉ (["bi_buf", "bi_valid", "bi_used", "pending"] : List String) →
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
           FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.pbufBid) ∧
@@ -6957,22 +7123,33 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       Zlib.Trees.treesTU_fn__tr_flush_bits
       (fun m os args =>
         LibGlobalsOk prog gEnv m0 os0 m os ∧
-        ∃ sPtr strmPtr sb soff dw pend pbsz,
+        ∃ sPtr strmPtr sb soff dw bv pend pbsz,
           args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
-          DeflateStateInv prog.tags gEnv m strmPtr dw ∧ sb ∉ dw.ownedList ∧
-          readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
+          DeflateStateInvCore prog.tags gEnv m strmPtr dw ∧ sb ∉ dw.ownedList ∧
+          readNatField? prog.tags m sPtr "internal_state" "bi_valid" = some bv ∧
           readNatField? prog.tags m sPtr "internal_state" "pending" = some pend ∧
           readNatField? prog.tags m sPtr "internal_state" "pending_buf_size" = some pbsz ∧
-          pend + 2 ≤ pbsz)
+          (8 ≤ bv → readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0)) ∧
+          (16 ≤ bv → pend + 2 ≤ pbsz) ∧
+          (8 ≤ bv → pend + 1 ≤ pbsz))
       (fun m os args ret m' os' =>
         ret = .void ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
-        ∃ sPtr strmPtr dw, args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧
-          DeflateStateInv prog.tags gEnv m strmPtr dw ∧
+        ∃ sPtr strmPtr dw pend pend' bv bv', args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧
+          DeflateStateInvCore prog.tags gEnv m strmPtr dw ∧
           DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
+          readNatField? prog.tags m sPtr "internal_state" "pending" = some pend ∧
+          readNatField? prog.tags m' sPtr "internal_state" "pending" = some pend' ∧
+          readNatField? prog.tags m sPtr "internal_state" "bi_valid" = some bv ∧
+          readNatField? prog.tags m' sPtr "internal_state" "bi_valid" = some bv' ∧
+          bv' = (if bv = 16 then 0 else if 8 ≤ bv then bv - 8 else bv) ∧
+          pend' = pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0) ∧
+          (bv < 8 →
+            readField? prog.tags m' sPtr "internal_state" "bi_buf" =
+              readField? prog.tags m sPtr "internal_state" "bi_buf") ∧
           (∀ fld, fld ∉ (["bi_buf", "bi_valid", "pending"] : List String) →
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
-          FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.pbufBid) ∧
+          FramePreserved m m' (fun b => b = dw.stBid ∨ (8 ≤ bv ∧ b = dw.pbufBid)) ∧
           StackPostPreserved m m' (fun _ => False) ∧
           NoHeapLeak m m' (fun _ => False))
   _tr_align_spec :
@@ -7003,19 +7180,25 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       Zlib.Trees.treesTU_fn__tr_flush_block
       (fun m os args =>
         LibGlobalsOk prog gEnv m0 os0 m os ∧
-        ∃ sPtr bufPtr storedLen last strmPtr sb soff dw pend bv pbsz,
+        ∃ sPtr bufPtr storedLen last strmPtr sb soff dw lvl pend bv pbsz,
           args = [sPtr, bufPtr, .int .u64 storedLen, .int .i32 last] ∧
           sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
           DeflateStateInv prog.tags gEnv m strmPtr dw ∧
-          ((∃ level, readIntField? prog.tags m sPtr "internal_state" "level" = some level ∧ level ≤ 0) ∨
-            ∃ dt, readIntField? prog.tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
+          TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
+          (∃ status, readIntField? prog.tags m sPtr "internal_state" "status" = some status ∧ 113 ≤ status) ∧
+          readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧
+          (lvl ≤ 0 ∨ ∃ dt, readIntField? prog.tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
           sb ∉ dw.ownedList ∧
           readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
           readNatField? prog.tags m sPtr "internal_state" "pending" = some pend ∧
           readNatField? prog.tags m sPtr "internal_state" "bi_valid" = some bv ∧
           readNatField? prog.tags m sPtr "internal_state" "pending_buf_size" = some pbsz ∧
-          pend + (bv + 7) / 8 + 4 + storedLen.toNat ≤ pbsz ∧
-          (storedLen.toNat = 0 ∨
+          storedLen.toNat + 4 < 2 ^ 64 ∧
+          (lvl ≤ 0 →
+            (∃ bb bo, bufPtr = .ptr bb bo) ∧
+            pend + (bv + 10) / 8 + 4 + storedLen.toNat ≤ pbsz) ∧
+          (0 < lvl → pend = 0) ∧
+          (storedLen.toNat = 0 ∨ bufPtr = .null ∨
             (Readable m bufPtr storedLen.toNat ∧
               DisjointFrom bufPtr (fun b => b = dw.stBid ∨ b = dw.pbufBid ∨ b = sb))))
       (fun m os args ret m' os' =>
@@ -7032,7 +7215,7 @@ structure TreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               "block_start", "lookahead", "match_available", "match_length", "prev_length",
               "match_start", "prev_match", "insert", "slid", "high_water", "pending_out",
               "pending_buf", "pending_buf_size", "sym_buf", "lit_bufsize", "sym_end",
-              "strm", "bi_used"] : List String) →
+              "strm"] : List String) →
             readField? prog.tags m' sPtr "internal_state" fld =
               readField? prog.tags m sPtr "internal_state" fld) ∧
           (∀ fld, fld ∈ (["next_in", "avail_in", "total_in", "next_out", "avail_out",
@@ -7351,7 +7534,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))))
       (fun m os args ret m' os' =>
         ret = .void ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
-        ∃ strmPtr sb soff dw nextOut nextOut' availOut availOut' pend pend',
+        ∃ strmPtr sb soff dw nextOut nextOut' availOut availOut' pend pend' bv bv',
           args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
           DeflateStateInv prog.tags gEnv m strmPtr dw ∧
           DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
@@ -7359,7 +7542,7 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           (∀ fld, fld ∈ (["next_in", "avail_in", "total_in", "data_type", "msg"] : List String) →
             readField? prog.tags m' strmPtr "z_stream_s" fld =
               readField? prog.tags m strmPtr "z_stream_s" fld) ∧
-          (∀ fld, fld ∉ (["pending", "pending_out"] : List String) →
+          (∀ fld, fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) →
             readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" fld =
               readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld) ∧
           readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
@@ -7368,8 +7551,18 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readNatField? prog.tags m' strmPtr "z_stream_s" "avail_out" = some availOut' ∧
           readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some pend ∧
           readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" = some pend' ∧
-          let len := min pend availOut
-          availOut' = availOut - len ∧ pend' = pend - len ∧
+          readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧
+          readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv' ∧
+          bv' = (if bv = 16 then 0 else if 8 ≤ bv then bv - 8 else bv) ∧
+          (bv < 8 →
+            readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "bi_buf" =
+              readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_buf") ∧
+          let pendAfterBits := pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0)
+          let len := min pendAfterBits availOut
+          availOut' = availOut - len ∧ pend' = pendAfterBits - len ∧
+          (pend' = 0 →
+            readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending_out" =
+              some (.ptr dw.pbufBid 0)) ∧
           (len = 0 → nextOut' = nextOut) ∧
           (len > 0 → ∃ ob ooff, nextOut = .ptr ob ooff ∧
             nextOut' = .ptr ob (Int64.ofInt (ooff.toInt + len)) ∧
@@ -7378,7 +7571,8 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
             (availOut' = 0 ∨ Writable m' nextOut' availOut')) ∧
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b =>
-            b = sb ∨ b = dw.stBid ∨ (len > 0 ∧ PtrBlock nextOut = some b)) ∧
+            b = sb ∨ b = dw.stBid ∨ (8 ≤ bv ∧ b = dw.pbufBid) ∨
+              (len > 0 ∧ PtrBlock nextOut = some b)) ∧
           StackPostPreserved m m' (fun b => b = sb ∨ (len > 0 ∧ PtrBlock nextOut = some b)) ∧
           NoHeapLeak m m' (fun _ => False))
   read_buf_spec :
@@ -7481,6 +7675,13 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               readNatField? prog.tags m' sPtr "internal_state" "strstart" = some str1 ∧
               readIntField? prog.tags m' sPtr "internal_state" "block_start" = some bks1 ∧
               (str1 : Int) - bks1 = (str0 : Int) - bks0) ∧
+          (∃ str1 hw1 winSize,
+            readNatField? prog.tags m' sPtr "internal_state" "strstart" = some str1 ∧
+            readNatField? prog.tags m' sPtr "internal_state" "high_water" = some hw1 ∧
+            readNatField? prog.tags m' sPtr "internal_state" "window_size" = some winSize ∧
+            str1 + 263 ≤ winSize ∧
+            min winSize (str1 + look' + 258) ≤ hw1 ∧
+            (1 ≤ look' → str1 + 259 ≤ hw1)) ∧
           PreservesOutsideRange m m' sb soff 112 ∧
           FramePreserved m m' (fun b =>
             b = sb ∨ b = dw.stBid ∨ b = dw.winBid ∨ b = dw.prevBid ∨ b = dw.headBid) ∧
@@ -7515,6 +7716,7 @@ def DeflateBlockPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     0 ≤ flush.toInt ∧ flush.toInt ≤ 5 ∧
     TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧
+    (∃ status, readIntField? prog.tags m sPtr "internal_state" "status" = some status ∧ 113 ≤ status) ∧
     (∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) ∧
     (∃ to_, readNatField? prog.tags m strmPtr "z_stream_s" "total_out" = some to_) ∧
     ((∃ lvl, readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ lvl ≤ 0) ∨
@@ -7612,8 +7814,8 @@ structure DeflateBlocksSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
           readNatField? prog.tags m sPtr "internal_state" "high_water" = some highWater ∧
           0 < curMatch.toNat ∧ curMatch.toNat < strstart ∧
           strstart - curMatch.toNat ≤ wsize - 262 ∧
-          3 ≤ lookahead ∧ 2 ≤ prevLen ∧ prevLen ≤ 257 ∧
-          strstart + 258 ≤ highWater)
+          3 ≤ lookahead ∧ prevLen ≤ 258 ∧
+          strstart + 259 ≤ highWater)
       (fun m os args ret m' os' =>
         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         ∃ sPtr curMatch strmPtr dw wsize strstart lookahead prevLen matchStart' r,
@@ -7703,6 +7905,20 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               (∀ b ∈ dw.ownedList, owned b) ∧
               readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzhead" = some hd ∧
               Zlib.Spec.DeflateHeaderReady prog.tags owned m hd ∧
+              (hd = .null ∨
+                (Zlib.Spec.HeaderDisjoint prog.tags m hd strmPtr ∧
+                 (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint prog.tags m hd nextOut) ∧
+                 (∀ status gzidx,
+                   readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some status →
+                   readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzindex" = some gzidx →
+                   (status = 69 → ∀ elen, readNatField? prog.tags m hd "gz_header_s" "extra_len" = some elen →
+                     gzidx ≤ elen % 65536) ∧
+                   (status = 73 → ∀ np nb noff nlen,
+                     readField? prog.tags m hd "gz_header_s" "name" = some np →
+                     np = .ptr nb noff → m.strlenAt nb noff = some nlen → gzidx ≤ nlen) ∧
+                   (status = 91 → ∀ cp cb coff clen,
+                     readField? prog.tags m hd "gz_header_s" "comment" = some cp →
+                     cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen)))) ∧
               sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
               (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
               readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
@@ -7765,6 +7981,20 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               (∀ b ∈ dw.ownedList, owned b) ∧
               readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzhead" = some hd ∧
               Zlib.Spec.DeflateHeaderReady prog.tags owned m hd ∧
+              (hd = .null ∨
+                (Zlib.Spec.HeaderDisjoint prog.tags m hd strmPtr ∧
+                 (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint prog.tags m hd nextOut) ∧
+                 (∀ status gzidx,
+                   readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some status →
+                   readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzindex" = some gzidx →
+                   (status = 69 → ∀ elen, readNatField? prog.tags m hd "gz_header_s" "extra_len" = some elen →
+                     gzidx ≤ elen % 65536) ∧
+                   (status = 73 → ∀ np nb noff nlen,
+                     readField? prog.tags m hd "gz_header_s" "name" = some np →
+                     np = .ptr nb noff → m.strlenAt nb noff = some nlen → gzidx ≤ nlen) ∧
+                   (status = 91 → ∀ cp cb coff clen,
+                     readField? prog.tags m hd "gz_header_s" "comment" = some cp →
+                     cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen)))) ∧
               sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
               (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
               readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
@@ -7859,7 +8089,7 @@ def GzErrorPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∀ mb, msgBid? = some mb → mb ≠ gzBid ∧ mb ≠ pathBid) ∧
     OptCString m msgArg ∧
     DisjointFrom msgArg (fun b => b = gzBid ∨ b = pathBid ∨ msgBid? = some b ∨
-      b = os.errnoBlk ∨ os.strerrorBlk = some b)
+      b = os.errnoBlk)
 
 /-- Postcondition for `gz_error` preserving all non-`(err, msg)` fields of `gz_state`. -/
 def GzErrorPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -8150,23 +8380,16 @@ structure GzreadSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           hb ≠ os.errnoBlk ∧ (∀ b ∈ GzWitness.streamOwnedList gw.stream?, hb ≠ b) ∧
           (∀ b, gw.in? = some b → hb ≠ b) ∧ (∀ b, gw.out? = some b → hb ≠ b) ∧
           (hb = gw.gzBid → hoff = 0) ∧
-          (len.toNat = 0 ∨ Writable m bufPtr len.toNat) ∧
+          Writable m bufPtr len.toNat ∧
           DisjointFrom bufPtr (fun b =>
             b = gw.gzBid ∨ b = gw.pathBid ∨ gw.msg? = some b ∨
             b ∈ GzWitness.streamOwnedList gw.stream? ∨ b = os.errnoBlk) ∧
-          (∀ b, PtrBlock bufPtr = some b → gw.in? = some b →
-            ∀ nIn avIn o,
-              readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "next_in" = some nIn →
-              readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some avIn →
-              avIn = 0 ∨ (nIn = .ptr b (Int64.ofNat o) → ∃ boff, bufPtr = .ptr b boff ∧
-                DisjointByteRanges b (Int64.ofNat o) avIn b boff len.toNat)) ∧
           (hb = gw.gzBid →
             ∃ sz ob,
               readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz ∧
               gw.out? = some ob ∧ bufPtr = .ptr ob 0 ∧ len.toNat ≤ 2 * sz ∧
               readField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr ob 0)) ∧
-          (∀ bb boff, bufPtr = .ptr bb boff → hb = bb →
-            DisjointByteRanges hb hoff 4 bb boff len.toNat))
+          DisjointFrom bufPtr (fun b => b = hb))
       (fun m os args ret m' os' =>
         ∃ gw bufPtr len havePtr hb hoff r have' gw',
           args = [.ptr gw.gzBid 0, bufPtr, .int .u32 len, havePtr] ∧
@@ -8399,7 +8622,7 @@ structure GzwriteSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         ∃ gw flush nextIn availIn,
           args = [.ptr gw.gzBid 0, .int .i32 flush] ∧
           GzWriteStepPreCore false prog gEnv m0 os0 m os gw ∧
-          0 ≤ flush.toInt ∧ flush.toInt ≤ 4 ∧
+          0 ≤ flush.toInt ∧ flush.toInt ≤ 5 ∧
           readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "next_in" = some nextIn ∧
           readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some availIn ∧
           (availIn = 0 ∨ Readable m nextIn availIn) ∧

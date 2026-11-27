@@ -8,11 +8,15 @@ import Zlib.Proof.Adler32
 import Zlib.Proof.Crc32Base
 import Zlib.Proof.Crc32Combine
 import Zlib.Proof.Crc32
+import Zlib.Proof.Inffast
 import Zlib.Proof.Math.Inftrees
 import Zlib.Proof.Math.Trees
 import Zlib.Proof.Math.Gz
 import Zlib.Proof.Invariant
 import Zlib.Proof.VCGenBridge
+import Zlib.Proof.ZlibStructs
+import Zlib.Proof.LocalLift
+import Zlib.Proof.FrozenSpecs
 
 /-!
 # Top-Level Safety Proof Entrypoint for `zlib-lean` (`Zlib.Proof`)

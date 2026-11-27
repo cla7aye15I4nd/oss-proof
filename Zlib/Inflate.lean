@@ -283,11 +283,13 @@ c_fn int ZEXPORT inflate(z_streamp strm, int flush)
   requires strm == NULL || (
     let st = (struct inflate_state *)strm->state,
     let h = st->head,
-    h == NULL || (
+    (strm->avail_out > 0 || st->wsize == 0 || readable(strm->next_out, 0)) &&
+    (h == NULL || (
       inflate_header_ready(h) &&
       header_disjoint(h, strm) &&
       (strm->avail_in == 0 || header_disjoint(h, strm->next_in)) &&
-      (strm->avail_out == 0 || header_disjoint(h, strm->next_out))));
+      (strm->avail_out == 0 || header_disjoint(h, strm->next_out)) &&
+      ((st->mode == 16185 && (st->flags & 0x0400) != 0) ==> (st->length <= h->extra_len && h->extra_len <= 65535)))));
   modifies writes_stream(strm);
   ensures  view' == view;
 {

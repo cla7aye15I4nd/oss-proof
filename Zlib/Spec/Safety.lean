@@ -12,9 +12,9 @@ namespace Zlib.Spec
 
 open C99 C99.Sem
 
-/-- The 2 documented permissive C17 pointer-arithmetic exceptions used by patched zlib. -/
+/-- Documented permissive C17 pointer-arithmetic / uninitialized-integer exceptions used by patched zlib. -/
 def zlibPointerConfig : PointerConfig :=
-  { allowAddZeroAny := true, allowNullDiffNull := true }
+  { allowAddZeroAny := true, allowNullDiffNull := true, allowUndefUIntRead := true }
 
 def isStdLibcSym (sym : String) : Bool :=
   (stdLibcProtos.map Prod.fst).contains sym
@@ -59,7 +59,7 @@ def ClientFrame (tags : TypeEnv) (m0 : Mem) (v : ClientView) (owned : BlockSet)
   os'.strerrorBlk = os.strerrorBlk ∧
   (∀ b, LibProtected m0 owned os m b → m'.blocks b = m.blocks b) ∧
   ∀ b k, (b, k) ∈ v.streams →
-    (∀ f ∈ ["state", "zalloc", "zfree", "opaque", "adler"],
+    (∀ f ∈ ["state", "zalloc", "zfree", "opaque", "adler", "data_type"],
       readField? tags m' (.ptr b 0) "z_stream_s" f = readField? tags m (.ptr b 0) "z_stream_s" f) ∧
     (k = .inflateBack →
       let st := (readField? tags m (.ptr b 0) "z_stream_s" "state").getD .null
@@ -134,7 +134,7 @@ def ContractSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
     (∀ a ∈ args, DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
     (∀ b k, (b, k) ∈ v.streams → c.modSet prog.tags owned v m args b →
       (match c.paramTys[0]?.map CTy.unqual with
-       | some (.ptr inner) => inner.unqual == .structTy "z_stream_s"
+       | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
        | _ => false) ∧
       args[0]?.bind PtrBlock = some b) →
     callState prog gEnv m os c.fnName args = some s0 →

@@ -253,28 +253,24 @@ private theorem evalIntBinary_i64_shr_1 {v : BitVec 64} (hv : 0 ≤ v.toInt) :
   have hs1 : (if IntKind.i32.signed = true then (BitVec.ofInt IntKind.i32.bits 1).toInt
     else ((BitVec.ofInt IntKind.i32.bits 1).toNat : Int)) = 1 := rfl
   have hgd1 : (guard ((decide (0 ≤ (1 : Int)) && decide ((1 : Int) < (64 : Int))) = true) : Option Unit) = some () := rfl
-  have hgd2 : (guard (0 ≤ v.toInt) : Option Unit) = some () := by
-    simp only [guard, hv, ↓reduceIte]; rfl
-  have h2 : (2 ^ (1 : Int).toNat : Int) = 2 := rfl
-  have hin : IntKind.i64.inRange (v.toInt / 2) = true := by
+  have hsh : (BitVec.ofInt IntKind.i64.bits v.toInt).sshiftRight (Int.toNat 1) =
+      BitVec.ofInt 64 (v.toInt / 2) := by
+    apply BitVec.eq_of_toInt_eq
+    change ((BitVec.ofInt 64 v.toInt).sshiftRight 1).toInt = (BitVec.ofInt 64 (v.toInt / 2)).toInt
+    rw [BitVec.ofInt_toInt, BitVec.toInt_sshiftRight, BitVec.toInt_ofInt]
     have hlt := v.toInt_lt
-    have hmin : IntKind.i64.minVal = -(2 ^ 63) := rfl
-    have hmax : IntKind.i64.maxVal = 2 ^ 63 - 1 := rfl
-    unfold IntKind.inRange
-    rw [hmin, hmax]
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    omega
+    have hsh1 : v.toInt >>> 1 = v.toInt / 2 := by
+      rw [Int.shiftRight_eq_div_pow]; rfl
+    rw [hsh1, Int.bmod_def]
+    have hm : (v.toInt / 2) % ((2 ^ 64 : Nat) : Int) = v.toInt / 2 := Int.emod_eq_of_lt (by omega) (by omega)
+    rw [hm]
+    split <;> omega
   dsimp only [Sem.valAsInt?, bind, Option.bind, pure, Pure.pure]
   rw [hpr, hbits64, hs1, hgd1]
   dsimp only
-  simp only [IntKind.signed, ↓reduceIte]
-  erw [hgd2]
-  dsimp only
-  simp only [IntKind.signed, Sem.ofIntExact, h2,
-    show (BinOp.shr == BinOp.shl) = false from rfl, Bool.false_eq_true, ↓reduceIte]
-  erw [hin]
-  simp only [↓reduceIte]
-  rfl
+  simp only [IntKind.signed, ↓reduceIte,
+    show (BinOp.shr == BinOp.shl) = false from rfl, Bool.false_eq_true]
+  exact congrArg (fun z : BitVec 64 => some (Val.int .i64 z, CTy.int .i64)) hsh
 
 private theorem evalIntBinary_u32_add_1 (v : BitVec 32) :
     Sem.evalIntBinary .add (.int .u32 v) (.int .i32 (BitVec.ofInt 32 1)) =

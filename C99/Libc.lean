@@ -159,6 +159,7 @@ inductive ExtOk : String → List Val → Mem → OSState → Val → Mem → OS
   | lseek_ok (fn : String) (hfn : fn = "lseek" ∨ fn = "lseek64")
       (fd : BitVec 32) (off : BitVec 64) (whence : BitVec 32) (ret : Int64) (e : Int32)
       (m m' : Mem) (os : OSState)
+      (hret : -1 ≤ ret.toInt)
       (herr : writeErrno m os e = some m') :
       ExtOk fn [.int .i32 fd, .int .i64 off, .int .i32 whence] m os
         (.int .i64 (BitVec.ofInt 64 ret.toInt)) m' os

@@ -13,6 +13,7 @@ namespace C99
 structure PointerConfig where
   allowAddZeroAny : Bool := true
   allowNullDiffNull : Bool := true
+  allowUndefUIntRead : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
 /-- Function prototype signature `(retTy, fixedParamTys, variadic)`. -/
@@ -174,9 +175,11 @@ def evalIntBinary (op : BinOp) (v1 v2 : Val) : Option (Val × CTy) := do
     guard (0 ≤ i2 && i2 < (lk.bits : Int))
     let sh := i2.toNat
     if lk.signed then
-      guard (0 ≤ i1)
-      let raw := if op == .shl then i1 * (2 ^ sh : Int) else i1 / (2 ^ sh : Int)
-      return (← ofIntExact lk raw, .int lk)
+      if op == .shl then
+        guard (0 ≤ i1)
+        return (← ofIntExact lk (i1 * (2 ^ sh : Int)), .int lk)
+      else
+        return (.int lk ((BitVec.ofInt lk.bits i1).sshiftRight sh), .int lk)
     else
       let bv := BitVec.ofInt lk.bits i1
       return (.int lk (if op == .shl then bv <<< sh else bv >>> sh), .int lk)
@@ -580,15 +583,24 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
     some (.eval .rval rhs (.assignRhsF op b off lty :: fs), m, mods)
   | .ret rv (.assignRhsF op b off lty :: fs) => do
     let sz := sizeofTy prog.tags lty; guard (!mods.conflicts b off sz)
-    let rhsVal ← match assignOpToBin? op with
-      | none => some rv
-      | some bop => do
-        let oldV ← readVal prog.tags m b off lty
+    match assignOpToBin? op with
+    | none =>
+      let (res, m') ← writePlace prog.tags m b off lty rv
+      return (.ret res fs, m', ⟨b, off, sz⟩ :: mods)
+    | some bop =>
+      match readVal prog.tags m b off lty with
+      | some oldV =>
         let (.rval rval rty) := rv | none
         let (nv, _) ← applyBinary cfg prog.tags m bop oldV lty rval rty
-        pure (ExprRes.rval nv lty)
-    let (res, m') ← writePlace prog.tags m b off lty rhsVal
-    return (.ret res fs, m', ⟨b, off, sz⟩ :: mods)
+        let (res, m') ← writePlace prog.tags m b off lty (.rval nv lty)
+        return (.ret res fs, m', ⟨b, off, sz⟩ :: mods)
+      | none =>
+        guard (cfg.allowAddZeroAny && (bop == .add || bop == .sub) && lty.isPtr && !lty.isConst)
+        let (.rval rval _) := rv | none
+        let (_, 0) ← valAsInt? rval | none
+        let blk ← m.blocks b
+        guard (blk.perm == .rw && Mem.inBounds blk off sz && Mem.isAligned blk off (alignofTy prog.tags lty))
+        return (.ret (.rval .undef lty) fs, m, ⟨b, off, sz⟩ :: mods)
   | .ret (.lval b off lty) (.incDecF op :: fs) => do
     let sz := sizeofTy prog.tags lty; guard (!mods.conflicts b off sz)
     let oldV ← readVal prog.tags m b off lty
@@ -611,6 +623,18 @@ def loopNext (c? stp? : Option CExpr) (body : CStmt) (isDo : Bool)
   | false, none, some c => .running (.expr (.eval .rval c []) (.forCond c none body) []) env blks m os k
   | false, none, none => .running (.stmt body) env blks m os (.loop none none body false k)
 
+def undefUIntDeref? (cfg : PointerConfig) (tags : TypeEnv) (m : Mem) (mods : ModSet)
+    (b : BlockId) (off : Int64) (pty : CTy) : Option (IntKind × CTy) := do
+  guard cfg.allowUndefUIntRead
+  let .ptr el := pty.unqual | none
+  let k ← el.unqual.intKind?
+  guard (!k.signed)
+  let blk ← m.blocks b
+  guard (!mods.conflicts b off (sizeofTy tags el) && Mem.isAligned blk off k.align)
+  let bs ← m.readBytes b off k.bytes
+  guard (bs.all fun mb => match mb with | .byte _ | .undef => true | _ => false)
+  return (k, el.decay)
+
 inductive DetStep where
   | next (s : RunState)
   | allocStr (s : String) (fs : List ExprFrame) (ctx : ExprCtx) (mods : ModSet)
@@ -619,6 +643,8 @@ inductive DetStep where
       (env : Env) (blks : List BlockId) (m : Mem) (os : OSState) (k : Cont)
   | callFn (sym : String) (fnTy : CTy) (argVals : List (Val × CTy)) (fs : List ExprFrame)
       (ctx : ExprCtx) (env : Env) (blks : List BlockId) (m : Mem) (os : OSState) (k : Cont)
+  | readUndefInt (ik : IntKind) (rty : CTy) (fs : List ExprFrame) (ctx : ExprCtx) (mods : ModSet)
+      (env : Env) (blks : List BlockId) (m : Mem) (os : OSState) (k : Cont)
 
 def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
   | .returned _ _ _ | .ub => none
@@ -660,6 +686,11 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
       .next (match findSwitchTarget iv body with
         | some tgt => .running (.stmt tgt) env blks m os (.switchCont k)
         | none => .running (.stmt .nop) env blks m os k)
+  | .running (.expr (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) ctx mods) env blks m os k =>
+    match stepExprPure prog cfg env m mods (.ret (.rval (.ptr b off) pty) (.derefF .rval :: fs)) with
+    | some (es', m', mods') => some (.next (.running (.expr es' ctx mods') env blks m' os k))
+    | none => (undefUIntDeref? cfg prog.tags m mods b off pty).map fun (ik, rty) =>
+      .readUndefInt ik rty fs ctx mods env blks m os k
   | .running (.expr es ctx mods) env blks m os k =>
     (stepExprPure prog cfg env m mods es).map fun (es', m', mods') =>
       .next (.running (.expr es' ctx mods') env blks m' os k)
@@ -729,6 +760,11 @@ inductive Step (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) :
   | det_ub {ctrl env blks m os k}
       (h : stepDet prog cfg (.running ctrl env blks m os k) = none) :
       Step prog cfg ext (.running ctrl env blks m os k) .ub
+  | readUndefInt {s1 : RunState} {ik : IntKind} {rty : CTy} {fs ctx mods env blks m os k}
+      (hd : stepDet prog cfg s1 = some (.readUndefInt ik rty fs ctx mods env blks m os k))
+      (v : BitVec ik.bits) :
+      Step prog cfg ext s1
+        (.running (.expr (.ret (.rval (.int ik v) rty) fs) ctx mods) env blks m os k)
   | strLit {s1 : RunState} {str : String} {fs ctx mods env blks base m m' bid os k}
       (hd : stepDet prog cfg s1 = some (.allocStr str fs ctx mods env blks m os k))
       (hsz : str.utf8ByteSize + 1 < ptrDiffLimit)

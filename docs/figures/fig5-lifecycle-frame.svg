@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 412" width="1200" height="412" role="img" aria-label="Stateful Multi-Call Lifecycle &amp; ClientFrame Boundary">
+  <defs>
+    <filter id="card-shadow" x="-6%" y="-6%" width="114%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.06"/></filter>
+  <pattern id="pad-hatch" width="7" height="7" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="#fff1f2"/><line x1="0" y1="0" x2="0" y2="7" stroke="#e11d48" stroke-width="1.8" stroke-opacity="0.45"/></pattern>
+  <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#94a3b8"/></marker>
+  <marker id="arr-dark" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#475569"/></marker>
+  <marker id="arr-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4f46e5"/></marker>
+  <marker id="arr-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669"/></marker>
+  <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#d97706"/></marker>
+  <marker id="arr-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#e11d48"/></marker>
+  </defs>
+  <rect x="1" y="1" width="1198" height="410" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <rect x="14" y="14" width="1172" height="384" rx="12" fill="#f8fafc"/>
+  <text x="36" y="44" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="20" font-weight="700" fill="#0f172a" letter-spacing="-0.2">Stateful Multi-Call Lifecycle &amp; ClientFrame Boundary</text>
+  <text x="36" y="66" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="13" fill="#64748b">Tracks internal heap allocations across API calls and guarantees clean teardown when handles close.</text>
+  <line x1="172" y1="126" x2="1080" y2="126" stroke="#cbd5e1" stroke-width="3"/>
+  <circle cx="172" cy="126" r="20" fill="#f8fafc" stroke="#64748b" stroke-width="2.5"/>
+  <text x="172" y="131" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="14" font-weight="700" fill="#334155">0</text>
+  <text x="172" y="166" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="14" font-weight="700" fill="#0f172a">initLibz</text>
+  <text x="172" y="184" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="400" fill="#64748b">stream / gzopen</text>
+  <circle cx="398" cy="126" r="20" fill="#eef2ff" stroke="#4f46e5" stroke-width="2.5"/>
+  <text x="398" y="131" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="14" font-weight="700" fill="#3730a3">1</text>
+  <text x="398" y="166" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="14" font-weight="700" fill="#0f172a">deflateInit_</text>
+  <text x="398" y="184" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="400" fill="#64748b">allocs stateBlk</text>
+  <circle cx="624" cy="126" r="20" fill="#fffbeb" stroke="#d97706" stroke-width="2.5"/>
+  <text x="624" y="131" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="14" font-weight="700" fill="#b45309">2</text>
+  <text x="624" y="166" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="14" font-weight="700" fill="#0f172a">ClientFrame</text>
+  <text x="624" y="184" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="400" fill="#64748b">caller edits buffers</text>
+  <circle cx="850" cy="126" r="20" fill="#eef2ff" stroke="#4f46e5" stroke-width="2.5"/>
+  <text x="850" y="131" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="14" font-weight="700" fill="#3730a3">3</text>
+  <text x="850" y="166" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="14" font-weight="700" fill="#0f172a">deflate / gzread</text>
+  <text x="850" y="184" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="400" fill="#64748b">bounded step call</text>
+  <circle cx="1080" cy="126" r="20" fill="#ecfdf5" stroke="#059669" stroke-width="2.5"/>
+  <text x="1080" y="131" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="14" font-weight="700" fill="#047857">✓</text>
+  <text x="1080" y="166" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="14" font-weight="700" fill="#0f172a">deflateEnd / gzclose</text>
+  <text x="1080" y="184" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="400" fill="#64748b">frees all owned</text>
+  <text x="36" y="224" text-anchor="start" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="700" fill="#475569">owned heap:</text>
+  <rect x="138" y="208" width="68" height="24" rx="12" fill="#f8fafc" stroke="#64748b" stroke-width="1"/><text x="172.0" y="224.0" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="600" fill="#334155">∅</text>
+  <rect x="348" y="206" width="552" height="28" rx="14" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5"/>
+  <text x="624" y="224" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="700" fill="#3730a3">owned = {stateBlk, ...}   ·   preserved intact across ClientFrame</text>
+  <rect x="1008" y="208" width="144" height="24" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1"/><text x="1080.0" y="224.0" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="600" fill="#047857">✓ ∅ (0 leaked)</text>
+  <rect x="36" y="264" width="362" height="118" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3" filter="url(#card-shadow)"/>
+  <clipPath id="cc-17"><rect x="36" y="264" width="362" height="118" rx="10"/></clipPath>
+  <rect x="36" y="264" width="362" height="4.5" fill="#059669" clip-path="url(#cc-17)"/>
+  <text x="56" y="298" text-anchor="start" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="16" font-weight="700" fill="#0f172a">Client Memory</text>
+  <rect x="56" y="312" width="170" height="22" rx="11" fill="#ecfdf5" stroke="#059669" stroke-width="1"/><text x="141.0" y="327.0" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="600" fill="#047857">Caller R/W Buffers</text>
+  <text x="56" y="360" text-anchor="start" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="400" fill="#475569">next_in/out &amp; user arrays outside owned</text>
+  <rect x="418" y="264" width="364" height="118" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3" filter="url(#card-shadow)"/>
+  <clipPath id="cc-18"><rect x="418" y="264" width="364" height="118" rx="10"/></clipPath>
+  <rect x="418" y="264" width="364" height="4.5" fill="#d97706" clip-path="url(#cc-18)"/>
+  <text x="438" y="298" text-anchor="start" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="16" font-weight="700" fill="#0f172a">Opaque Handles</text>
+  <rect x="438" y="312" width="194" height="22" rx="11" fill="#fffbeb" stroke="#d97706" stroke-width="1"/><text x="535.0" y="327.0" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="600" fill="#b45309">Frozen by ClientFrame</text>
+  <text x="438" y="360" text-anchor="start" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="400" fill="#475569">state · zalloc=zfree=NULL · opaque · gzFile</text>
+  <rect x="802" y="264" width="362" height="118" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3" filter="url(#card-shadow)"/>
+  <clipPath id="cc-19"><rect x="802" y="264" width="362" height="118" rx="10"/></clipPath>
+  <rect x="802" y="264" width="362" height="4.5" fill="#4f46e5" clip-path="url(#cc-19)"/>
+  <text x="822" y="298" text-anchor="start" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="16" font-weight="700" fill="#0f172a">LibProtected</text>
+  <rect x="822" y="312" width="186" height="22" rx="11" fill="#eef2ff" stroke="#4f46e5" stroke-width="1"/><text x="915.0" y="327.0" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" font-weight="600" fill="#3730a3">Isolated from Caller</text>
+  <text x="822" y="360" text-anchor="start" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif' font-size="12" font-weight="400" fill="#475569">owned · errno · strerror · .global .ro</text>
+</svg>

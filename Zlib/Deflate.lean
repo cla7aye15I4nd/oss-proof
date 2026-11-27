@@ -292,7 +292,7 @@ c_fn local int deflateStateCheck(z_streamp strm) {
 
 c_fn int ZEXPORT deflateSetDictionary(z_streamp strm, const Bytef *dictionary, uInt dictLength)
   requires stream_alive(strm, STREAM_DEFLATE);
-  requires strm == NULL || (initialized(strm->next_in) && initialized(strm->avail_in));
+  requires strm == NULL || (initialized(strm->next_in) && initialized(strm->avail_in) && initialized(strm->total_in));
   requires strm == NULL || dictionary == NULL ||
     (readable(dictionary, dictLength) && disjoint_owned(dictionary) && separated(dictionary, strm));
   modifies strm;
@@ -453,7 +453,10 @@ c_fn int ZEXPORT deflateReset(z_streamp strm)
 
 c_fn int ZEXPORT deflateSetHeader(z_streamp strm, gz_headerp head)
   requires stream_alive(strm, STREAM_DEFLATE);
-  requires strm == NULL || (deflate_header_ready(head) && header_disjoint(head, strm));
+  requires strm == NULL || (
+    let st = strm->state,
+    deflate_header_ready(head) && header_disjoint(head, strm) &&
+    (head != NULL || (st->status != 69 && st->status != 73 && st->status != 91 && st->status != 103)));
   ensures  view' == view;
 {
   if (deflateStateCheck(strm) || strm->state->wrap != 2)
@@ -538,9 +541,9 @@ c_fn int ZEXPORT deflateParams(z_streamp strm, int level, int strategy)
     (h == NULL || (
       header_disjoint(h, strm) &&
       (strm->avail_out == 0 || header_disjoint(h, strm->next_out)) &&
-      (st->status == 69 ==> st->gzindex <= h->extra_len % 65536) &&
-      (st->status == 73 ==> st->gzindex <= strlen(h->name)) &&
-      (st->status == 91 ==> st->gzindex <= strlen(h->comment)))));
+      (st->status == 69 ==> (h->extra == NULL ==> st->gzindex == 0) && (h->extra != NULL ==> st->gzindex <= h->extra_len % 65536)) &&
+      (st->status == 73 ==> (h->name == NULL ==> st->gzindex == 0) && (h->name != NULL ==> st->gzindex <= strlen(h->name))) &&
+      (st->status == 91 ==> (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))));
   modifies writes_stream(strm);
   ensures  view' == view;
 {
@@ -711,9 +714,9 @@ c_fn int ZEXPORT deflate(z_streamp strm, int flush)
     (h == NULL || (
       header_disjoint(h, strm) &&
       (strm->avail_out == 0 || header_disjoint(h, strm->next_out)) &&
-      (st->status == 69 ==> st->gzindex <= h->extra_len % 65536) &&
-      (st->status == 73 ==> st->gzindex <= strlen(h->name)) &&
-      (st->status == 91 ==> st->gzindex <= strlen(h->comment)))));
+      (st->status == 69 ==> (h->extra == NULL ==> st->gzindex == 0) && (h->extra != NULL ==> st->gzindex <= h->extra_len % 65536)) &&
+      (st->status == 73 ==> (h->name == NULL ==> st->gzindex == 0) && (h->name != NULL ==> st->gzindex <= strlen(h->name))) &&
+      (st->status == 91 ==> (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))));
   modifies writes_stream(strm);
   ensures  view' == view;
 {

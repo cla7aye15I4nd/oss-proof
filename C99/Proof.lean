@@ -1,6 +1,9 @@
 import C99.Proof.Mem
 import C99.Proof.WP
 import C99.Proof.VCGen
+import C99.Proof.LocalBuf
+import C99.Proof.StructAt
+import C99.Proof.LocalEffect
 
 /-!
 # Generic `C99` Safety Proof Infrastructure (`C99.Proof`)
