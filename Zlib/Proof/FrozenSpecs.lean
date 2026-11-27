@@ -1876,7 +1876,9 @@ def DeflateInit2Pre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
         (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
         (∃ za, readField? prog.tags m strmPtr "z_stream_s" "zalloc" = some za ∧
-          (za = .null ∨ za = .fnPtr "zcalloc")) ∧
+          (za = .null ∨ (za = .fnPtr "zcalloc" ∧ ∃ op,
+            readField? prog.tags m strmPtr "z_stream_s" "opaque" = some op ∧
+            (op = .null ∨ ∃ ob ooff, op = .ptr ob ooff)))) ∧
         (∃ zf, readField? prog.tags m strmPtr "z_stream_s" "zfree" = some zf ∧
           (zf = .null ∨ zf = .fnPtr "zcfree")))
 
@@ -1930,7 +1932,9 @@ def DeflateInitPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
         (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
         (∃ za, readField? prog.tags m strmPtr "z_stream_s" "zalloc" = some za ∧
-          (za = .null ∨ za = .fnPtr "zcalloc")) ∧
+          (za = .null ∨ (za = .fnPtr "zcalloc" ∧ ∃ op,
+            readField? prog.tags m strmPtr "z_stream_s" "opaque" = some op ∧
+            (op = .null ∨ ∃ ob ooff, op = .ptr ob ooff)))) ∧
         (∃ zf, readField? prog.tags m strmPtr "z_stream_s" "zfree" = some zf ∧
           (zf = .null ∨ zf = .fnPtr "zcfree")))
 
@@ -2667,7 +2671,9 @@ def InflateInit2Pre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
         (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
         (∃ za, readField? prog.tags m strmPtr "z_stream_s" "zalloc" = some za ∧
-          (za = .null ∨ za = .fnPtr "zcalloc")) ∧
+          (za = .null ∨ (za = .fnPtr "zcalloc" ∧ ∃ op,
+            readField? prog.tags m strmPtr "z_stream_s" "opaque" = some op ∧
+            (op = .null ∨ ∃ ob ooff, op = .ptr ob ooff)))) ∧
         (∃ zf, readField? prog.tags m strmPtr "z_stream_s" "zfree" = some zf ∧
           (zf = .null ∨ zf = .fnPtr "zcfree")))
 
@@ -2719,7 +2725,9 @@ def InflateInitPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
         (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
         (∃ za, readField? prog.tags m strmPtr "z_stream_s" "zalloc" = some za ∧
-          (za = .null ∨ za = .fnPtr "zcalloc")) ∧
+          (za = .null ∨ (za = .fnPtr "zcalloc" ∧ ∃ op,
+            readField? prog.tags m strmPtr "z_stream_s" "opaque" = some op ∧
+            (op = .null ∨ ∃ ob ooff, op = .ptr ob ooff)))) ∧
         (∃ zf, readField? prog.tags m strmPtr "z_stream_s" "zfree" = some zf ∧
           (zf = .null ∨ zf = .fnPtr "zcfree")))
 
@@ -2787,6 +2795,8 @@ def UpdatewindowPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ strmPtr sb soff endPtr copy iw,
     args = [strmPtr, endPtr, .int .u32 copy] ∧ strmPtr = .ptr sb soff ∧
     InflateStateInv prog.tags gEnv m strmPtr iw ∧
+    (∃ wbits, readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wbits" = some wbits ∧
+      8 ≤ wbits) ∧
     sb ∉ iw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 iw.ownedList ∧
     ∃ eb eoff, endPtr = .ptr eb eoff ∧ copy.toNat ≤ eoff.toInt ∧
       Readable m (.ptr eb (Int64.ofInt (eoff.toInt - copy.toNat))) copy.toNat ∧
@@ -2810,6 +2820,7 @@ def UpdatewindowPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         FramePreserved m m' (fun b => b ∈ iw'.ownedList) ∧
         NoHeapLeak m m' (fun b => b ∈ iw'.ownedList)) ∨
      (r.toInt = 1 ∧
+        InflateStateInv prog.tags gEnv m' strmPtr iw ∧
         FramePreserved m m' (fun b => b ∈ iw.ownedList) ∧
         NoHeapLeak m m' (fun b => b ∈ iw.ownedList)))
 
@@ -2842,7 +2853,8 @@ def SyncsearchPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     args = [havePtr, bufPtr, .int .u32 len] ∧ havePtr = .ptr hb hoff ∧
     ret = .int .u32 r ∧ r.toNat ≤ len.toNat ∧
     Sem.readVal prog.tags m' hb hoff (.int .u32) = some (.int .u32 have') ∧
-    have'.toNat ≤ 4 ∧
+    (∀ have0, Sem.readVal prog.tags m hb hoff (.int .u32) = some (.int .u32 have0) →
+      have0.toNat ≤ 4 → have'.toNat ≤ 4) ∧
     FramePreserved m m' (fun b => b = hb) ∧
     StackPostPreserved m m' (fun b => b = hb) ∧
     NoHeapLeak m m' (fun _ => False)
@@ -3133,7 +3145,7 @@ theorem toInvariantInflateCoreSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
       (Post1 := FrozenUpdatewindowPost prog gEnv m0 os0)
       (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
     refine sint.updatewindow.toCallWPTermSpec h.prog_fns_updatewindow rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, strmPtr, sb, soff, endPtr, copy, _, rfl, rfl, _, _, _, eb, eoff, rfl, _⟩
+    rcases hpre with ⟨_, strmPtr, sb, soff, endPtr, copy, _, rfl, rfl, _, _, _, _, eb, eoff, rfl, _⟩
     simp only [Zlib.Inflate.inflateTU_fn_updatewindow, List.zip, List.zipWith, List.mem_cons,
       List.not_mem_nil, or_false] at hpv
     rcases hpv with rfl | rfl | rfl

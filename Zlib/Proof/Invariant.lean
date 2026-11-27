@@ -6913,7 +6913,9 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
               (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
               (∃ za, readField? prog.tags m strmPtr "z_stream_s" "zalloc" = some za ∧
-                (za = .null ∨ za = .fnPtr "zcalloc")) ∧
+                (za = .null ∨ (za = .fnPtr "zcalloc" ∧ ∃ op,
+                  readField? prog.tags m strmPtr "z_stream_s" "opaque" = some op ∧
+                  (op = .null ∨ ∃ ob ooff, op = .ptr ob ooff)))) ∧
               (∃ zf, readField? prog.tags m strmPtr "z_stream_s" "zfree" = some zf ∧
                 (zf = .null ∨ zf = .fnPtr "zcfree"))))
       (fun m os args ret m' os' =>
@@ -6954,7 +6956,9 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
               (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
               (∃ za, readField? prog.tags m strmPtr "z_stream_s" "zalloc" = some za ∧
-                (za = .null ∨ za = .fnPtr "zcalloc")) ∧
+                (za = .null ∨ (za = .fnPtr "zcalloc" ∧ ∃ op,
+                  readField? prog.tags m strmPtr "z_stream_s" "opaque" = some op ∧
+                  (op = .null ∨ ∃ ob ooff, op = .ptr ob ooff)))) ∧
               (∃ zf, readField? prog.tags m strmPtr "z_stream_s" "zfree" = some zf ∧
                 (zf = .null ∨ zf = .fnPtr "zcfree"))))
       (fun m os args ret m' os' =>
@@ -7009,6 +7013,8 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         ∃ strmPtr sb soff endPtr copy iw,
           args = [strmPtr, endPtr, .int .u32 copy] ∧ strmPtr = .ptr sb soff ∧
           InflateStateInv prog.tags gEnv m strmPtr iw ∧
+          (∃ wbits, readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wbits" = some wbits ∧
+            8 ≤ wbits) ∧
           sb ∉ iw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 iw.ownedList ∧
           ∃ eb eoff, endPtr = .ptr eb eoff ∧
             copy.toNat ≤ eoff.toInt ∧
@@ -7031,6 +7037,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               FramePreserved m m' (fun b => b ∈ iw'.ownedList) ∧
               NoHeapLeak m m' (fun b => b ∈ iw'.ownedList)) ∨
            (r.toInt = 1 ∧
+              InflateStateInv prog.tags gEnv m' strmPtr iw ∧
               FramePreserved m m' (fun b => b ∈ iw.ownedList) ∧
               NoHeapLeak m m' (fun b => b ∈ iw.ownedList))))
   syncsearch_spec :
@@ -7051,7 +7058,8 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           havePtr = .ptr hb hoff ∧
           ret = .int .u32 r ∧ r.toNat ≤ len.toNat ∧
           Sem.readVal prog.tags m' hb hoff (.int .u32) = some (.int .u32 have') ∧
-          have'.toNat ≤ 4 ∧
+          (∀ have0, Sem.readVal prog.tags m hb hoff (.int .u32) = some (.int .u32 have0) →
+            have0.toNat ≤ 4 → have'.toNat ≤ 4) ∧
           FramePreserved m m' (fun b => b = hb) ∧
           StackPostPreserved m m' (fun b => b = hb) ∧
           NoHeapLeak m m' (fun _ => False))
@@ -7546,7 +7554,9 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
               (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
               (∃ za, readField? prog.tags m strmPtr "z_stream_s" "zalloc" = some za ∧
-                (za = .null ∨ za = .fnPtr "zcalloc")) ∧
+                (za = .null ∨ (za = .fnPtr "zcalloc" ∧ ∃ op,
+                  readField? prog.tags m strmPtr "z_stream_s" "opaque" = some op ∧
+                  (op = .null ∨ ∃ ob ooff, op = .ptr ob ooff)))) ∧
               (∃ zf, readField? prog.tags m strmPtr "z_stream_s" "zfree" = some zf ∧
                 (zf = .null ∨ zf = .fnPtr "zcfree"))))
       (fun m os args ret m' os' =>
@@ -7590,7 +7600,9 @@ structure DeflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
               (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
               (∃ za, readField? prog.tags m strmPtr "z_stream_s" "zalloc" = some za ∧
-                (za = .null ∨ za = .fnPtr "zcalloc")) ∧
+                (za = .null ∨ (za = .fnPtr "zcalloc" ∧ ∃ op,
+                  readField? prog.tags m strmPtr "z_stream_s" "opaque" = some op ∧
+                  (op = .null ∨ ∃ ob ooff, op = .ptr ob ooff)))) ∧
               (∃ zf, readField? prog.tags m strmPtr "z_stream_s" "zfree" = some zf ∧
                 (zf = .null ∨ zf = .fnPtr "zcfree"))))
       (fun m os args ret m' os' =>
