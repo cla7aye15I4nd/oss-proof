@@ -1419,7 +1419,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
               exact Classical.byContradiction fun hne => absurd (hr_z hne) (by decide)
             subst hr_eq0
             rcases hii_cases with ⟨_, sb_ii, soff_ii, iw0, hptr_ii, hiw0_win, hiw0_fresh_ver,
-              hiw0_ne_s, hiw0_m0, hiw0_err, hiw0_inv, hiw0_acc, hiw0_pres_flds, hiw0_head, _, _, _, _⟩ | ⟨hne0, _⟩
+              hiw0_ne_s, hiw0_m0, hiw0_err, hiw0_inv, hiw0_acc, _, hiw0_pres_flds, hiw0_head, _, _, _, _⟩ | ⟨hne0, _⟩
             · injection hptr_ii with hsb_eq hsoff_eq
               subst hsb_eq; subst hsoff_eq
               -- Build `LocalEffect m1 m_ii`
@@ -1857,10 +1857,10 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                     simp only [List.head?_cons, Option.some.injEq] at hhd_inf; subst hhd_inf
                     rcases hinf_cases with ⟨hbad, _⟩ | ⟨sb_inf, soff_inf, iw_old, iw', nextIn_old, nextIn',
                       nextOut_old, nextOut', availIn_old, availIn', availOut_old, availOut',
-                      hptr_inf, hiw_old_inv, hiw'_inv, hiw'_acc, _, hhead_inf, hiw'_st_old, hiw'_win_cases,
+                      hptr_inf, hiw_old_inv, hiw'_inv, htot_in_inf, htot_out_inf, _, hhead_inf, hiw'_st_old, hiw'_win_cases,
                       hni_old, hai_old, hno_old, hao_old, hni', hai', hno', hao',
                       hai_le, hao_le, hai_eq_imp, hai_lt_imp, hao_eq_imp, hao_lt_imp,
-                      hprog, _, _, _, _, _⟩
+                      hprog, _, _, _, _, _, _, _⟩
                     · cases hbad
                     injection hptr_inf with h1 h2; subst h1; subst h2
                     have hiw_eq_old := inflateStateInv_win_unique hiw_old_inv hiw_inv_i
@@ -1944,7 +1944,6 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                       obtain ⟨sblk, hsblk, hsk⟩ := hstk_i
                       obtain ⟨blk', hb', hmeta, _⟩ := heff_inf_clean.2.2.2.1 streamBid sblk hsblk (Or.inr (Or.inl rfl)) id
                       exact ⟨blk', hb', hmeta.2.2.2.1.trans hsk⟩
-                    obtain ⟨htot_in_inf, htot_out_inf⟩ := inflateAccumulators_totals hiw'_inv hiw'_acc
                     -- `err = r_inf;` then `while (err == 0)`
                     vc_unfold_to_loop
                     refine ⟨⟨r_inf, rfl⟩, fun bv' hbv' => ?_⟩

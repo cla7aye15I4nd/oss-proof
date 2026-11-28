@@ -693,27 +693,23 @@ theorem intKind_beq_eq_decide (a b : IntKind) : (a == b) = decide (a = b) := by
 def vcBinaryIntCont (op : BinOp) (k1 : IntKind) (bv1 : BitVec k1.bits)
     (k2 : IntKind) (bv2 : BitVec k2.bits) (K : Val → CTy → Prop) (fallback : Prop) :
     Option IntKind → Option IntKind → Prop
-  | some k1', some k2' =>
-    if k1 == k1' && k2 == k2' then
-      let b :=
-        if op == .shl || op == .shr then
-          vcShiftBody (op == .shl) k1.promote (valIntNum k1 bv1) (valIntNum k2 bv2)
-        else
-          vcArithBody op (IntKind.usualArith k1 k2) (valIntNum k1 bv1) (valIntNum k2 bv2)
-      b.1 ∧ K b.2.1 b.2.2
-    else False
+  | some _, some _ =>
+    let b :=
+      if op == .shl || op == .shr then
+        vcShiftBody (op == .shl) k1.promote (valIntNum k1 bv1) (valIntNum k2 bv2)
+      else
+        vcArithBody op (IntKind.usualArith k1 k2) (valIntNum k1 bv1) (valIntNum k2 bv2)
+    b.1 ∧ K b.2.1 b.2.2
   | _, _ => fallback
 
 theorem vcBinaryIntCont_some (op k1 bv1 k2 bv2 K fallback k1' k2') :
     vcBinaryIntCont op k1 bv1 k2 bv2 K fallback (some k1') (some k2') =
-      (if k1 == k1' && k2 == k2' then
-        let b :=
-          if op == .shl || op == .shr then
-            vcShiftBody (op == .shl) k1.promote (valIntNum k1 bv1) (valIntNum k2 bv2)
-          else
-            vcArithBody op (IntKind.usualArith k1 k2) (valIntNum k1 bv1) (valIntNum k2 bv2)
-        b.1 ∧ K b.2.1 b.2.2
-      else False) := rfl
+      (let b :=
+        if op == .shl || op == .shr then
+          vcShiftBody (op == .shl) k1.promote (valIntNum k1 bv1) (valIntNum k2 bv2)
+        else
+          vcArithBody op (IntKind.usualArith k1 k2) (valIntNum k1 bv1) (valIntNum k2 bv2)
+      b.1 ∧ K b.2.1 b.2.2) := rfl
 
 theorem vcBinary_int_mk {cfg tags m op k1 k2} {bv1 : BitVec k1.bits} {t1 : CTy}
     {bv2 : BitVec k2.bits} {t2 : CTy} {K : Val → CTy → Prop} :
@@ -735,17 +731,9 @@ theorem vcBinary_int_mk {cfg tags m op k1 k2} {bv1 : BitVec k1.bits} {t1 : CTy}
   | some k1' =>
     cases t2.intKind? with
     | none => rfl
-    | some k2' =>
+    | some _ =>
       dsimp only
-      by_cases hkk : k1 = k1' ∧ k2 = k2'
-      · rcases hkk with ⟨rfl, rfl⟩
-        have hkb : (k1 == k1 && k2 == k2) = true := by simp
-        simp only [hkb, ↓reduceIte]
-        cases op <;> (unfold vcIntBinOp vcShiftBody vcArithBody; rfl)
-      · have hkf : (k1 == k1' && k2 == k2') = false := by
-          cases k1 <;> cases k1' <;> cases k2 <;> cases k2' <;>
-            simp_all [intKind_beq_eq_decide]
-        simp only [hkk, ↓reduceDIte, hkf, Bool.false_eq_true, ↓reduceIte]
+      cases op <;> (unfold vcIntBinOp vcShiftBody vcArithBody; rfl)
 
 private theorem vcBinary_ptrCmp_aux {cfg tags m} (op : BinOp) (v1 v2 : Val)
     {t1 t2 : CTy} {K : Val → CTy → Prop} {res : Bool}

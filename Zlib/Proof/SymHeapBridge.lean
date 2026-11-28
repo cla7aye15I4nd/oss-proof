@@ -1289,8 +1289,10 @@ theorem ZlibInv.update_inflate_stream
     rcases p with ⟨psb, psw⟩
     cases psw with
     | deflate dw =>
-      exact DeflateStateInv.congr_blocks hp_own_eq
-        ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_congr_block prog.tags hp_blk_eq⟩ hp_inv
+      refine ⟨DeflateStateInv.congr_blocks hp_own_eq
+        ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_congr_block prog.tags hp_blk_eq⟩ hp_inv.1, ?_⟩
+      obtain ⟨dt, hdt⟩ := hp_inv.2
+      exact ⟨dt, by rw [readIntField?_congr_block prog.tags hp_blk_eq]; exact hdt⟩
     | inflate iw2 =>
       exact InflateStateInv.congr_blocks rfl hp_own_eq hsa hroG hp_inv
     | inflateBack ibw =>

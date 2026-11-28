@@ -344,7 +344,6 @@ theorem inflateStateCheck_core_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
           refine vcExprR_var_enum h.base rfl rfl (by decide) enumConst_HEAD ?_
           unfold vcBinary vcIntBinOp
           dsimp only [CTy.decay, CTy.intKind?, CTy.unqual, Sem.ofIntCast, IntKind.signed, IntKind.bits]
-          rw [dite_eq_left_of_eq_true (eq_true ⟨rfl, rfl⟩)]
           rw [show IntKind.usualArith .u32 .i32 = .u32 from rfl]
           dsimp only [IntKind.signed, IntKind.bits, valIntNum]
           simp only [Bool.false_eq_true, ↓reduceIte]
@@ -365,7 +364,6 @@ theorem inflateStateCheck_core_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
           refine vcExprR_var_enum h.base rfl rfl (by decide) enumConst_SYNC ?_
           unfold vcBinary vcIntBinOp
           dsimp only [CTy.decay, CTy.intKind?, CTy.unqual, Sem.ofIntCast, IntKind.signed, IntKind.bits]
-          rw [dite_eq_left_of_eq_true (eq_true ⟨rfl, rfl⟩)]
           rw [show IntKind.usualArith .u32 .i32 = .u32 from rfl]
           dsimp only [IntKind.signed, IntKind.bits, valIntNum]
           simp only [Bool.false_eq_true, ↓reduceIte]
@@ -522,6 +520,8 @@ def InflateResetKeepCorePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
     readNatField? prog.tags m' strmPtr "z_stream_s" "total_out" = some 0 ∧
     (∀ wrap, readIntField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "wrap" = some wrap →
       InflateAccumulatorsInit prog.tags m' strmPtr wrap) ∧
+    (StreamAccumulatorsInit prog.tags m strmPtr →
+      StreamAccumulatorsInit prog.tags m' strmPtr) ∧
     (∀ fld, fld ∈ (["state", "next_in", "avail_in", "next_out", "avail_out"] : List String) →
       readField? prog.tags m' strmPtr "z_stream_s" fld =
         readField? prog.tags m strmPtr "z_stream_s" fld) ∧
@@ -529,6 +529,8 @@ def InflateResetKeepCorePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
       readField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" fld =
         readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" fld) ∧
     readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "mode" = some 16180 ∧
+    readNatField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "bits" = some 0 ∧
+    readIntField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "last" = some 0 ∧
     readField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" "head" = some .null ∧
     readField? prog.tags m' strmPtr "z_stream_s" "msg" = some .null ∧
     PreservesOutsideRange m m' sb soff 112 ∧
@@ -641,6 +643,9 @@ theorem inflateResetKeep_core_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       "total_in" (.int .u64 0)).set "msg" .null).set "data_type" (.int .i32 0)
   let vals1_post : FieldVals :=
     if wrap0 ≠ 0 then vals1_pre.set "adler" (.int .u64 adlerBv) else vals1_pre
+  let w1_post : List String :=
+    if wrap0 ≠ 0 then ["adler", "data_type", "msg", "total_in", "total_out"]
+    else ["data_type", "msg", "total_in", "total_out"]
   let vals2_pre : FieldVals :=
     (FieldVals.empty.set "wrap" (.int .i32 wrapBv)).set "total" (.int .u64 0)
   let regs_st : List (String × Val × CTy) :=
@@ -657,7 +662,7 @@ theorem inflateResetKeep_core_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (fun s' =>
       s'.regs = regs_st ∧ s'.stack = [] ∧ s'.os = os ∧
       SymHeap2 prog.tags m os s'.mem os
-        sb soff zStreamSchema vals1_post ["adler", "data_type", "msg", "total_in", "total_out"]
+        sb soff zStreamSchema vals1_post w1_post
         iw.stBid 0 inflateStateSchema vals2_pre ["total"]
         (fun _ => False)) ?_ ?_
   · symheap_read
@@ -668,15 +673,14 @@ theorem inflateResetKeep_core_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       dsimp only [kJoinOf]
       vc_step; symheap_write; rw [vcExprR_binary_mk]; symheap_read; vc_steps; symheap_write
       refine ⟨rfl, rfl, rfl, ?_⟩
-      dsimp only [vals1_post]
-      rw [ite_eq_left_of_eq_true _ _ (eq_true hw_nz)]
+      dsimp only [vals1_post, w1_post]
+      rw [ite_eq_left_of_eq_true _ _ (eq_true hw_nz), ite_eq_left_of_eq_true _ _ (eq_true hw_nz)]
       exact sh
     · have hw_z : ¬ wrap0 ≠ 0 := fun hnz => hfl (hwrap_nz_iff.mpr hnz)
       refine ⟨rfl, rfl, rfl, ?_⟩
-      dsimp only [vals1_post]
-      rw [ite_eq_right_of_eq_false _ _ (eq_false hw_z)]
-      exact sh.widen_written (w1' := ["adler", "data_type", "msg", "total_in", "total_out"]) (w2' := ["total"])
-        (by intro k hk; simp at hk ⊢; exact Or.inr hk) (fun _ hk => hk)
+      dsimp only [vals1_post, w1_post]
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hw_z), ite_eq_right_of_eq_false _ _ (eq_false hw_z)]
+      exact sh
   · -- Continuation proved ONCE for all 11 remaining statements!
     rintro ⟨regs', stk', m_cur, os'⟩ ⟨rfl, rfl, hos', sh⟩
     dsimp only at hos' sh
@@ -736,13 +740,18 @@ theorem inflateResetKeep_core_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       intro fld hnot; unfold readIntField?; rw [hoth_st fld hnot]
     have hmode_new : readNatField? prog.tags m_cur (.ptr iw.stBid 0) "inflate_state" "mode" = some 16180 :=
       sh.s2.readNatField?_u32
+    have hbits_new : readNatField? prog.tags m_cur (.ptr iw.stBid 0) "inflate_state" "bits" = some 0 :=
+      sh.s2.readNatField?_u32
+    have hlast_new : readIntField? prog.tags m_cur (.ptr iw.stBid 0) "inflate_state" "last" = some 0 :=
+      sh.s2.readIntField?_i32
     have hhead_new : readField? prog.tags m_cur (.ptr iw.stBid 0) "inflate_state" "head" = some .null :=
       sh.s2.readField?_eq
     have hs1_unch : ∀ fld (fd : FieldDesc), zStreamSchema.field? fld = some fd →
         fld ∉ (["adler", "data_type", "msg", "total_in", "total_out"] : List String) →
         readField? prog.tags m_cur (.ptr sb soff) "z_stream_s" fld =
           readField? prog.tags m (.ptr sb soff) "z_stream_s" fld :=
-      fun fld fd hf hnw => sh.readField?_unchanged1_of_field rfl hf hnw
+      fun fld fd hf hnw => sh.readField?_unchanged1_of_field rfl hf
+        (by dsimp only [w1_post]; split <;> simp_all)
     have hiw' : InflateStateInv prog.tags gEnv m_cur (.ptr sb soff) iw := by
       rcases hiw with ⟨_, hdisj_w, hs_st, hs_za, hs_zf, ⟨op, hs_op, hop_ok⟩,
         hstrm, _, _, hreqw, hck, hwin, hsc⟩
@@ -821,32 +830,45 @@ theorem inflateResetKeep_core_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
         readNatField? prog.tags m_cur (.ptr sb soff) "z_stream_s" "total_in" = some 0 ∧
         readNatField? prog.tags m_cur (.ptr sb soff) "z_stream_s" "total_out" = some 0 ∧
         readField? prog.tags m_cur (.ptr sb soff) "z_stream_s" "msg" = some .null ∧
+        (StreamAccumulatorsInit prog.tags m (.ptr sb soff) →
+          StreamAccumulatorsInit prog.tags m_cur (.ptr sb soff)) ∧
         (∀ wrap, readIntField? prog.tags m_cur (.ptr iw.stBid 0) "inflate_state" "wrap" = some wrap →
           InflateAccumulatorsInit prog.tags m_cur (.ptr sb soff) wrap) := by
       have hw_cur : readIntField? prog.tags m_cur (.ptr iw.stBid 0) "inflate_state" "wrap" = some wrap0 :=
         (hoth_int "wrap" (by decide)).trans hwrap_f
       by_cases hw : wrap0 ≠ 0
-      · dsimp only [vals1_post] at sh
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hw)] at sh
-        refine ⟨sh.s1.readNatField?_u64, sh.s1.readNatField?_u64, sh.s1.readField?_eq, fun wrap _ => ?_⟩
+      · dsimp only [vals1_post, w1_post] at sh
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hw), ite_eq_left_of_eq_true _ _ (eq_true hw)] at sh
+        refine ⟨sh.s1.readNatField?_u64, sh.s1.readNatField?_u64, sh.s1.readField?_eq,
+          fun _ => ⟨⟨0, sh.s1.readNatField?_u64⟩, ⟨0, sh.s1.readNatField?_u64⟩,
+            ⟨_, sh.s1.readNatField?_u64 (n := adlerBv.toNat) (hn := rfl)⟩,
+            ⟨0, sh.s1.readIntField?_i32⟩⟩,
+          fun wrap _ => ?_⟩
         exact ⟨⟨0, sh.s1.readNatField?_u64⟩, ⟨0, sh.s1.readNatField?_u64⟩,
           Or.inr ⟨_, sh.s1.readNatField?_u64 (n := adlerBv.toNat) (hn := rfl)⟩,
           ⟨0, sh.s1.readIntField?_i32⟩⟩
-      · dsimp only [vals1_post] at sh
-        rw [ite_eq_right_of_eq_false _ _ (eq_false hw)] at sh
+      · dsimp only [vals1_post, w1_post] at sh
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hw), ite_eq_right_of_eq_false _ _ (eq_false hw)] at sh
         have hw0 : wrap0 = 0 := Classical.not_not.mp hw
-        refine ⟨sh.s1.readNatField?_u64, sh.s1.readNatField?_u64, sh.s1.readField?_eq, fun wrap hwr => ?_⟩
+        have hadler_unch : readField? prog.tags m_cur (.ptr sb soff) "z_stream_s" "adler" =
+            readField? prog.tags m (.ptr sb soff) "z_stream_s" "adler" :=
+          sh.readField?_unchanged1_of_field rfl (by zlib_schema_field_tac) (by decide)
+        refine ⟨sh.s1.readNatField?_u64, sh.s1.readNatField?_u64, sh.s1.readField?_eq,
+          fun hacc0 => ⟨⟨0, sh.s1.readNatField?_u64⟩, ⟨0, sh.s1.readNatField?_u64⟩,
+            by rcases hacc0.2.2.1 with ⟨ad, had⟩; exact ⟨ad, by unfold readNatField? at had ⊢; rwa [hadler_unch]⟩,
+            ⟨0, sh.s1.readIntField?_i32⟩⟩,
+          fun wrap hwr => ?_⟩
         rw [hw_cur] at hwr; injection hwr with hwr
         exact ⟨⟨0, sh.s1.readNatField?_u64⟩, ⟨0, sh.s1.readNatField?_u64⟩,
           Or.inl (hwr.symm.trans hw0),
           ⟨0, sh.s1.readIntField?_i32⟩⟩
     exact ⟨rfl, rfl, sh.libGlobalsOk hlib, .ptr sb soff, sb, soff, iw, rfl, rfl, hiw, hiw',
-      sh.s1.toTypedCell, hstrm_post.1, hstrm_post.2.1, hstrm_post.2.2.2,
+      sh.s1.toTypedCell, hstrm_post.1, hstrm_post.2.1, hstrm_post.2.2.2.2, hstrm_post.2.2.2.1,
       (fun fld hmem => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
         rcases hmem with rfl | rfl | rfl | rfl | rfl <;>
           exact hs1_unch _ _ (by zlib_schema_field_tac) (by decide)),
-      hoth_st, hmode_new, hhead_new, hstrm_post.2.2.1,
+      hoth_st, hmode_new, hbits_new, hlast_new, hhead_new, hstrm_post.2.2.1,
       sh.preservesOutsideRange1, sh.framePreserved,
       sh.stackPostPreserved1_of_heap2 hheap_st, sh.noHeapLeak, sh.eff_range1_block2⟩
 
@@ -875,7 +897,7 @@ noncomputable def inflateResetKeepCoreSpec {prog : Prog} {gEnv : Env} {m0 : Mem}
     (by
       rintro m_clean m m' os os' args rv bs hslot
         ⟨_, _, sb0, so0, iw0, rfl, rfl, ⟨_, _, sblk0, hpt, hsb0, _⟩, hiw0, _⟩
-        ⟨_, _, _, _, sb, so, iw, hargs, hsp, hiw_m, _, _, _, _, _, _, _, _, _, _, _, _, _, _, heff⟩
+        ⟨_, _, _, _, sb, so, iw, hargs, hsp, hiw_m, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, heff⟩
       subst hsp; injection hpt with h1 h2; subst h1 h2
       injection hargs with hp; injection hp with h1 h2; subst h1 h2
       have hst0 := hiw0.2.2.1
@@ -890,8 +912,8 @@ noncomputable def inflateResetKeepCoreSpec {prog : Prog} {gEnv : Env} {m0 : Mem}
         exact hslot.not_mem_of_some hstb0 hx)
     (by
       rintro m0' m1 m2 os0' os' args rv hle hblks
-        ⟨rfl, rfl, hlib, _, sb, so, iw, rfl, rfl, hiw, hiw', htc', htin, htout, hacc, h5f, hoth,
-          hmode, hhead, hmsg, hpor, hfp, hsp, hnhl, heff⟩
+        ⟨rfl, rfl, hlib, _, sb, so, iw, rfl, rfl, hiw, hiw', htc', htin, htout, hacc, hsacc, h5f, hoth,
+          hmode, hbits, hlast, hhead, hmsg, hpor, hfp, hsp, hnhl, heff⟩
       exact ⟨rfl, rfl, LibGlobalsOk.congr_blocks hblks hlib, _, sb, so, iw, rfl, rfl, hiw,
         InflateStateInv.congr_all_blocks hblks hiw',
         typedCell_congr_blocks hblks htc',
@@ -899,9 +921,12 @@ noncomputable def inflateResetKeepCoreSpec {prog : Prog} {gEnv : Env} {m0 : Mem}
         (readNatField?_congr_block prog.tags (hblks sb)).trans htout,
         fun wrap hwr => InflateAccumulatorsInit.congr_block (hblks sb)
           (hacc wrap ((readIntField?_congr_block prog.tags (hblks iw.stBid)).symm.trans hwr)),
+        fun hs0 => StreamAccumulatorsInit.congr_block (hblks sb) (hsacc hs0),
         fun fld hm => (readField?_congr_block prog.tags (hblks sb)).trans (h5f fld hm),
         fun fld hn => (readField?_congr_block prog.tags (hblks iw.stBid)).trans (hoth fld hn),
         (readNatField?_congr_block prog.tags (hblks iw.stBid)).trans hmode,
+        (readNatField?_congr_block prog.tags (hblks iw.stBid)).trans hbits,
+        (readIntField?_congr_block prog.tags (hblks iw.stBid)).trans hlast,
         (readField?_congr_block prog.tags (hblks iw.stBid)).trans hhead,
         (readField?_congr_block prog.tags (hblks sb)).trans hmsg,
         PreservesOutsideRange.congr_blocks_right hblks hpor,
@@ -922,7 +947,7 @@ noncomputable def inflateResetKeepCoreSpec {prog : Prog} {gEnv : Env} {m0 : Mem}
       rintro m_clean m m_after os os' args rv bs hslot hstk
         ⟨hlib_c, _, sb0, so0, iw0, rfl, rfl, ⟨_, _, sblk0, hpt, hsb0, _⟩, hiw0, _⟩
         ⟨rfl, rfl, hlib_a, _, sb, so, iw, hargs, hsp, hiw_m, hiw'_a, htc_a, htin, htout,
-          hacc, h5f, hoth, hmode, hhead, hmsg, hpor, _, _, hnhl, heff⟩
+          hacc, hsacc, h5f, hoth, hmode, hbits, hlast, hhead, hmsg, hpor, _, _, hnhl, heff⟩
       subst hsp; injection hpt with h1 h2; subst h1 h2
       injection hargs with hp; injection hp with h1 h2; subst h1 h2
       have hnot_sb := hslot.not_mem_of_some hsb0
@@ -946,11 +971,15 @@ noncomputable def inflateResetKeepCoreSpec {prog : Prog} {gEnv : Env} {m0 : Mem}
         (readNatField?_congr_block prog.tags hdsb).trans htout,
         fun wrap hwr => InflateAccumulatorsInit.congr_block hdsb
           (hacc wrap ((readIntField?_congr_block prog.tags hdst).symm.trans hwr)),
+        fun hs0 => StreamAccumulatorsInit.congr_block hdsb
+          (hsacc (StreamAccumulatorsInit.congr_block (hslot.agree sb0 hnot_sb) hs0)),
         fun fld hm => (readField?_congr_block prog.tags hdsb).trans
           ((h5f fld hm).trans (readField?_congr_block prog.tags (hslot.agree sb0 hnot_sb))),
         fun fld hn => (readField?_congr_block prog.tags hdst).trans
           ((hoth fld hn).trans (readField?_congr_block prog.tags (hslot.agree iw0.stBid hnot_st))),
         (readNatField?_congr_block prog.tags hdst).trans hmode,
+        (readNatField?_congr_block prog.tags hdst).trans hbits,
+        (readIntField?_congr_block prog.tags hdst).trans hlast,
         (readField?_congr_block prog.tags hdst).trans hhead,
         (readField?_congr_block prog.tags hdsb).trans hmsg,
         hslot.drop_preservesOutsideRange hnot_sb hpor,
@@ -982,13 +1011,13 @@ theorem inflateResetKeep_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       InflateResetKeepCorePost prog gEnv m0 os0 m os [.ptr sb0 so0] rv m' os' →
       FrozenInflateResetKeepPost prog gEnv m0 os0 m os [.ptr sb0 so0] rv m' os' := by
     rintro rv m' os' ⟨rfl, rfl, hlib', _, sb, so, iw, hargs, hsp, hiw_pre, hiw', _, _, _,
-      hacc, h5f, _, hmode, hhead, hmsg, hpor, hfp, hsp_st, hnhl, heff⟩
+      hacc, hsacc, h5f, _, hmode, hbits, hlast, hhead, hmsg, hpor, hfp, hsp_st, hnhl, heff⟩
     subst hsp; injection hargs with hp; injection hp with h1 h2; subst h1 h2
     have hiw_eq : iw = iw0 := hiw_pre.unique hiw0.toPreReset
     subst iw
-    exact ⟨⟨rfl, rfl, hlib', _, sb0, so0, iw0, rfl, rfl, hiw0, hiw', hacc,
+    exact ⟨⟨rfl, rfl, hlib', _, sb0, so0, iw0, rfl, rfl, hiw0, hiw', hacc, hsacc,
       fun fld hm => h5f fld (List.mem_cons_of_mem _ hm),
-      hmode, hhead, hmsg, hpor, hfp, hsp_st, hnhl⟩,
+      hmode, hbits, hlast, hhead, hmsg, hpor, hfp, hsp_st, hnhl⟩,
       sb0, so0, iw0, rfl, hiw0, heff⟩
   refine ⟨fun s' hp => by
       dsimp only [fnEntryPost, inflateTU_fn_inflateResetKeep, CTy.isVoid] at hp ⊢
@@ -1023,14 +1052,17 @@ noncomputable def inflateResetKeepSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       · intro heq; rw [heq, ← hbid_eq] at hx; exact hslot.not_mem_of_some hstb0 hx)
     (by
       rintro m0' m1 m2 os0' os' args rv hle hblks
-        ⟨⟨rfl, rfl, hlib, _, sb, so, iw, rfl, rfl, hiw, hiw', hacc, h4f, hmode, hhead, hmsg,
+        ⟨⟨rfl, rfl, hlib, _, sb, so, iw, rfl, rfl, hiw, hiw', hacc, hsacc, h4f, hmode, hbits, hlast, hhead, hmsg,
           hpor, hfp, hsp, hnhl⟩, sb2, so2, iw2, hargs2, hiw2, heff⟩
       exact ⟨⟨rfl, rfl, LibGlobalsOk.congr_blocks hblks hlib, _, sb, so, iw, rfl, rfl, hiw,
         InflateStateInv.congr_all_blocks hblks hiw',
         fun wrap hwr => InflateAccumulatorsInit.congr_block (hblks sb)
           (hacc wrap ((readIntField?_congr_block prog.tags (hblks iw.stBid)).symm.trans hwr)),
+        fun hs0 => StreamAccumulatorsInit.congr_block (hblks sb) (hsacc hs0),
         fun fld hm => (readField?_congr_block prog.tags (hblks sb)).trans (h4f fld hm),
         (readNatField?_congr_block prog.tags (hblks iw.stBid)).trans hmode,
+        (readNatField?_congr_block prog.tags (hblks iw.stBid)).trans hbits,
+        (readIntField?_congr_block prog.tags (hblks iw.stBid)).trans hlast,
         (readField?_congr_block prog.tags (hblks iw.stBid)).trans hhead,
         (readField?_congr_block prog.tags (hblks sb)).trans hmsg,
         PreservesOutsideRange.congr_blocks_right hblks hpor,
@@ -1048,8 +1080,8 @@ noncomputable def inflateResetKeepSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (by
       rintro m_clean m m_after os os' args rv bs hslot hstk
         ⟨hlib_c, _, sb0, so0, iw0, rfl, rfl, ⟨_, _, sblk0, hpt, hsb0, _⟩, hiw0, _⟩
-        ⟨⟨rfl, rfl, hlib_a, _, sb, so, iw, hargs, hsp, hiw_m, hiw'_a, hacc, h4f,
-          hmode, hhead, hmsg, hpor, _, _, hnhl⟩, sb2, so2, iw2, hargs2, hiw2_m, heff⟩
+        ⟨⟨rfl, rfl, hlib_a, _, sb, so, iw, hargs, hsp, hiw_m, hiw'_a, hacc, hsacc, h4f,
+          hmode, hbits, hlast, hhead, hmsg, hpor, _, _, hnhl⟩, sb2, so2, iw2, hargs2, hiw2_m, heff⟩
       subst hsp; injection hpt with h1 h2; subst h1 h2
       injection hargs with hp; injection hp with h1 h2; subst h1 h2
       injection hargs2 with hp2; injection hp2 with h1 h2; subst h1 h2
@@ -1067,9 +1099,13 @@ noncomputable def inflateResetKeepSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
         hslot.drop_inflateStateInv hstk hnot_sb hiw'_a,
         fun wrap hwr => InflateAccumulatorsInit.congr_block hdsb
           (hacc wrap ((readIntField?_congr_block prog.tags hdst).symm.trans hwr)),
+        fun hs0 => StreamAccumulatorsInit.congr_block hdsb
+          (hsacc (StreamAccumulatorsInit.congr_block (hslot.agree sb0 hnot_sb) hs0)),
         fun fld hm => (readField?_congr_block prog.tags hdsb).trans
           ((h4f fld hm).trans (readField?_congr_block prog.tags (hslot.agree sb0 hnot_sb))),
         (readNatField?_congr_block prog.tags hdst).trans hmode,
+        (readNatField?_congr_block prog.tags hdst).trans hbits,
+        (readIntField?_congr_block prog.tags hdst).trans hlast,
         (readField?_congr_block prog.tags hdst).trans hhead,
         (readField?_congr_block prog.tags hdsb).trans hmsg,
         hslot.drop_preservesOutsideRange hnot_sb hpor,
@@ -1106,15 +1142,22 @@ def FrozenInflateResetGenPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSSta
        iw'.stBid = iw.stBid ∧
        (∀ b ∈ iw'.ownedList, b ∈ iw.ownedList) ∧
        (∀ b, freed b → b ∈ iw.ownedList) ∧
+       ((iw'.win? = iw.win? ∧ ∀ b, ¬ freed b) ∨
+        (iw'.win? = none ∧ (∀ w, iw.win? = some w → m'.blocks w = none) ∧
+          (∀ b, freed b → iw.win? = some b))) ∧
        TypedCell prog.tags m' strmPtr (.structTy "z_stream_s") ∧
        readNatField? prog.tags m' strmPtr "z_stream_s" "total_in" = some 0 ∧
        readNatField? prog.tags m' strmPtr "z_stream_s" "total_out" = some 0 ∧
        (∀ wrap, readIntField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wrap" = some wrap →
          InflateAccumulatorsInit prog.tags m' strmPtr wrap) ∧
+       (StreamAccumulatorsInit prog.tags m strmPtr →
+         StreamAccumulatorsInit prog.tags m' strmPtr) ∧
        (∀ fld, fld ∈ (["state", "next_in", "avail_in", "next_out", "avail_out"] : List String) →
          readField? prog.tags m' strmPtr "z_stream_s" fld =
            readField? prog.tags m strmPtr "z_stream_s" fld) ∧
        readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "mode" = some 16180 ∧
+       readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "bits" = some 0 ∧
+       readIntField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "last" = some 0 ∧
        readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wsize" = some 0 ∧
        readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "whave" = some 0 ∧
        readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wnext" = some 0 ∧
@@ -1310,7 +1353,6 @@ theorem inflateReset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       dsimp only [CTy.decay, CTy.intKind?, CTy.unqual]
       rw [show IntKind.usualArith .u32 .u32 = .u32 from rfl]
       dsimp only [IntKind.signed, IntKind.bits, Sem.ofIntCast, valIntNum]
-      rw [dite_eq_left_of_eq_true (eq_true ⟨rfl, rfl⟩)]
       simp only [Bool.false_eq_true, ↓reduceIte]
       have hcmp_eq : Sem.cmpOrd .ne
           ((BitVec.ofInt 32 ((BitVec.ofNat 32 wbits0).toNat : Int)).toNat : Int)
@@ -1607,8 +1649,8 @@ theorem inflateReset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       intro rv_k m' os_k hpo_k
       rw [fkeep.post_eq] at hpo_k
       rcases hpo_k with ⟨rfl, hos_k, hlib', _, sb_k, so_k, iw_k, hargs_k, hsp_k,
-        hiw_k_pre, hiw_k', htc', htin', htout', hacc', h5f', hoth_k,
-        hmode', hhead', hmsg', _, _, _, _, heff_k⟩
+        hiw_k_pre, hiw_k', htc', htin', htout', hacc', hsacc', h5f', hoth_k,
+        hmode', hbits', hlast', hhead', hmsg', _, _, _, _, heff_k⟩
       subst os_k
       subst hsp_k; injection hargs_k with hp_k; injection hp_k with h1 h2; subst h1 h2
       -- Unify `iw_k = iw'`
@@ -1626,15 +1668,37 @@ theorem inflateReset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" fld =
             readNatField? prog.tags m_cur (.ptr iw'.stBid 0) "inflate_state" fld := by
         intro fld hn; unfold readNatField?; rw [hoth_k fld hn]
+      have hsacc_tot : StreamAccumulatorsInit prog.tags m (.ptr sb soff) →
+          StreamAccumulatorsInit prog.tags m' (.ptr sb soff) := by
+        intro hs0
+        apply hsacc'
+        rcases hs0 with ⟨⟨ti, hti⟩, ⟨to_, hto⟩, ⟨ad, had⟩, ⟨dt, hdt⟩⟩
+        refine ⟨⟨ti, ?_⟩, ⟨to_, ?_⟩, ⟨ad, ?_⟩, ⟨dt, ?_⟩⟩
+        · unfold readNatField? at hti ⊢; rwa [hs1_unch1 "total_in" _ (by zlib_schema_field_tac)]
+        · unfold readNatField? at hto ⊢; rwa [hs1_unch1 "total_out" _ (by zlib_schema_field_tac)]
+        · unfold readNatField? at had ⊢; rwa [hs1_unch1 "adler" _ (by zlib_schema_field_tac)]
+        · unfold readIntField? at hdt ⊢; rwa [hs1_unch1 "data_type" _ (by zlib_schema_field_tac)]
+      have hwin_disj :
+          (iw'.win? = iw.win? ∧ ∀ b, ¬ freed1 b) ∨
+          (iw'.win? = none ∧ (∀ w, iw.win? = some w → m'.blocks w = none) ∧
+            (∀ b, freed1 b → iw.win? = some b)) := by
+        by_cases hq : wbits0 ≠ reqbits0
+        · right
+          refine ⟨by simp [iw', hq],
+            fun w hw => let ⟨_, _, _, hnone⟩ := heff_tot.2.2.2.2.1 w ⟨hq, hw⟩; hnone,
+            fun b hb => hb.2⟩
+        · left
+          have hweq : wbits0 = reqbits0 := Classical.not_not.mp hq
+          exact ⟨by simp [iw', hweq], fun b hb => hq hb.1⟩
       obtain ⟨stblk0, hstb0, hstk0, _⟩ := hiw.1
       have h0_so : 0 ≤ soff.toInt := (StructAt.inBounds sh.s1).1
       refine ⟨rfl, hlib', .ptr sb soff, rfl, Or.inr ⟨sb, soff, iw, iw', freed1, rfl, rfl,
-        hiw, hiw_k', hiw'_st, hiw'_sub, hfr1_own, htc', htin', htout', hacc',
+        hiw, hiw_k', hiw'_st, hiw'_sub, hfr1_own, hwin_disj, htc', htin', htout', hacc', hsacc_tot,
         (fun fld hm => (h5f' fld hm).trans (by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
           rcases hm with rfl | rfl | rfl | rfl | rfl <;>
             exact hs1_unch1 _ _ (by zlib_schema_field_tac))),
-        hmode',
+        hmode', hbits', hlast',
         (hoth_k_nat "wsize" (by decide)).trans (hiw'_st ▸ hwsize_cur),
         (hoth_k_nat "whave" (by decide)).trans (hiw'_st ▸ hwhave_cur),
         (hoth_k_nat "wnext" (by decide)).trans (hiw'_st ▸ hwnext_cur),
@@ -1669,7 +1733,7 @@ noncomputable def inflateResetSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
         ⟨_, strm0, rfl, hpre_or⟩ ⟨hos, _, strm1, hargs1, hpost_or⟩
       injection hargs1 with hp; subst hp; subst hos
       rcases hpost_or with ⟨rfl, _, hmu⟩ |
-        ⟨sb, so, iw, _, freed, rfl, _, hiw_m, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, heff⟩
+        ⟨sb, so, iw, _, freed, rfl, _, hiw_m, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, heff⟩
       · exact ⟨[], (fun _ => False), (fun _ => False), (fun _ => False),
           LocalEffect.of_roExt (MemUnchanged.roExt hmu),
           fun x _ => ⟨touchesBlock_nil x, id⟩⟩
@@ -1687,18 +1751,22 @@ noncomputable def inflateResetSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       rintro m0' m1 m2 os0' os' args rv hle hblks ⟨hos, hlib, strmPtr, hargs, hdisj⟩
       refine ⟨hos, LibGlobalsOk.congr_blocks hblks hlib, strmPtr, hargs, hdisj.imp
         (fun ⟨h1, h2, hmu⟩ => ⟨h1, h2, ⟨Nat.le_trans hmu.1 hle, fun b => (hblks b).trans (hmu.2 b)⟩⟩)
-        (fun ⟨sb, so, iw, iw', freed, hsp, hr, hiw, hiw', hsteq, hsub, hfr,
-          htc, htin, htout, hacc, h5f, hmode, hwz, hwh, hwn, hhd, hmsg, hpor, hfp, hsp_st, hnhl, heff⟩ => by
+        (fun ⟨sb, so, iw, iw', freed, hsp, hr, hiw, hiw', hsteq, hsub, hfr, hwd,
+          htc, htin, htout, hacc, hsacc, h5f, hmode, hbits, hlast, hwz, hwh, hwn, hhd, hmsg, hpor, hfp, hsp_st, hnhl, heff⟩ => by
           subst hsp
           exact ⟨sb, so, iw, iw', freed, rfl, hr, hiw,
             InflateStateInv.congr_all_blocks hblks hiw', hsteq, hsub, hfr,
+            hwd.imp id (fun ⟨h1, h2, h3⟩ => ⟨h1, fun w hw => (hblks w).trans (h2 w hw), h3⟩),
             typedCell_congr_blocks hblks htc,
             (readNatField?_congr_block prog.tags (hblks sb)).trans htin,
             (readNatField?_congr_block prog.tags (hblks sb)).trans htout,
             fun wrap hwr => InflateAccumulatorsInit.congr_block (hblks sb)
               (hacc wrap ((readIntField?_congr_block prog.tags (hblks iw'.stBid)).symm.trans hwr)),
+            fun hs0 => StreamAccumulatorsInit.congr_block (hblks sb) (hsacc hs0),
             fun fld hm => (readField?_congr_block prog.tags (hblks sb)).trans (h5f fld hm),
             (readNatField?_congr_block prog.tags (hblks iw'.stBid)).trans hmode,
+            (readNatField?_congr_block prog.tags (hblks iw'.stBid)).trans hbits,
+            (readIntField?_congr_block prog.tags (hblks iw'.stBid)).trans hlast,
             (readNatField?_congr_block prog.tags (hblks iw'.stBid)).trans hwz,
             (readNatField?_congr_block prog.tags (hblks iw'.stBid)).trans hwh,
             (readNatField?_congr_block prog.tags (hblks iw'.stBid)).trans hwn,
@@ -1724,8 +1792,8 @@ noncomputable def inflateResetSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       injection hargs1 with hp; subst hp
       refine ⟨rfl, hslot.drop_libGlobalsOk hlib_c hlib_a, strm0, rfl, ?_⟩
       rcases hpost_or with ⟨rfl, rfl, hmu⟩ |
-        ⟨sb, so, iw, iw', freed, rfl, rfl, hiw_m, hiw'_a, hsteq, hsub, hfr,
-          htc_a, htin, htout, hacc, h5f, hmode, hwz, hwh, hwn, hhd, hmsg, hpor, _, _, hnhl, heff⟩
+        ⟨sb, so, iw, iw', freed, rfl, rfl, hiw_m, hiw'_a, hsteq, hsub, hfr, hwd,
+          htc_a, htin, htout, hacc, hsacc, h5f, hmode, hbits, hlast, hwz, hwh, hwn, hhd, hmsg, hpor, _, _, hnhl, heff⟩
       · exact Or.inl ⟨rfl, rfl, hslot.drop_memBlocksUnchanged hmu⟩
       · rcases hpre_or with hbad | ⟨sb0, so0, iw0, hpt, ⟨_, _, sblk0, hpt2, hsb0, _⟩, hiw0, _⟩
         · cases hbad
@@ -1745,14 +1813,23 @@ noncomputable def inflateResetSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
           cases hpt_a
           exact ⟨sb, so, sblk_a, rfl, hdsb.trans hsb_a, hp_a, hin_a, hal_a⟩
         exact Or.inr ⟨sb, so, iw0, iw', freed, rfl, rfl, hiw0,
-          hslot.drop_inflateStateInv hstk hnot_sb hiw'_a, hsteq, hsub, hfr, htc_d,
+          hslot.drop_inflateStateInv hstk hnot_sb hiw'_a, hsteq, hsub, hfr,
+          hwd.imp id (fun ⟨h1, h2, h3⟩ => ⟨h1, fun w hw => by
+            have hnw : w ∉ bs := hslot.not_mem_of_some
+              (hiw0.owned_heap w (by simp [InflateWitness.ownedList, hw])).choose_spec.1
+            exact (dropBlks_blocks_not_mem m_after bs hnw).trans (h2 w hw), h3⟩),
+          htc_d,
           (readNatField?_congr_block prog.tags hdsb).trans htin,
           (readNatField?_congr_block prog.tags hdsb).trans htout,
           fun wrap hwr => InflateAccumulatorsInit.congr_block hdsb
             (hacc wrap ((readIntField?_congr_block prog.tags hdst).symm.trans hwr)),
+          fun hs0 => StreamAccumulatorsInit.congr_block hdsb
+            (hsacc (StreamAccumulatorsInit.congr_block (hslot.agree sb hnot_sb) hs0)),
           fun fld hm => (readField?_congr_block prog.tags hdsb).trans
             ((h5f fld hm).trans (readField?_congr_block prog.tags (hslot.agree sb hnot_sb))),
           (readNatField?_congr_block prog.tags hdst).trans hmode,
+          (readNatField?_congr_block prog.tags hdst).trans hbits,
+          (readIntField?_congr_block prog.tags hdst).trans hlast,
           (readNatField?_congr_block prog.tags hdst).trans hwz,
           (readNatField?_congr_block prog.tags hdst).trans hwh,
           (readNatField?_congr_block prog.tags hdst).trans hwn,
@@ -1768,6 +1845,168 @@ noncomputable def inflateResetSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
           hslot.drop_noHeapLeak hnhl,
           heff_d⟩)
     (inflateReset_vcFn h userExt)
+
+theorem inflateReset_export_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
+    vcFn prog zlibPointerConfig (inflateResetSpecs h userExt)
+      inflateTU_fn_inflateReset inflateResetAnn
+      (InflateResetPre prog gEnv m0 os0) (FrozenInflateResetPost prog gEnv m0 os0) := by
+  rintro m os args hlen hvt ⟨hlib, _, sb0, so0, iw0, rfl, rfl, htc, hiw0, hsb_not, hfresh⟩
+  have hpre_g : InflateResetGenPre prog gEnv m0 os0 m os [.ptr sb0 so0] :=
+    ⟨hlib, .ptr sb0 so0, rfl, Or.inr ⟨sb0, so0, iw0, rfl, htc, hiw0, hsb_not, hfresh⟩⟩
+  have hg := inflateReset_vcFn h userExt m os [.ptr sb0 so0] hlen hvt hpre_g
+  rw [vcStmt_eq_vcStmtGen] at hg ⊢
+  refine vcStmtGen_mono ?_ hg
+  have himp : ∀ rv m' os',
+      FrozenInflateResetGenPost prog gEnv m0 os0 m os [.ptr sb0 so0] rv m' os' →
+      FrozenInflateResetPost prog gEnv m0 os0 m os [.ptr sb0 so0] rv m' os' := by
+    rintro rv m' os' ⟨rfl, hlib', strmPtr, hargs, hor⟩
+    injection hargs with hp; subst hp
+    rcases hor with ⟨hbad, _⟩ |
+      ⟨sb, so, iw, iw', freed, hsp, rfl, hiw, hiw', hsteq, _, _, hwd, _, htin, htout,
+        hacc, hsacc, h5f, hmode, hbits, hlast, hwz, hwh, hwn, hhd, hmsg, hpor, hfp, hsp_st, hnhl, heff⟩
+    · cases hbad
+    injection hsp with h1 h2; subst h1 h2
+    have hiw_eq : iw = iw0 := hiw.toPreReset.unique hiw0.toPreReset
+    subst iw
+    have hwin_post : iw'.win? = iw0.win? ∨ (iw'.win? = none ∧ ∀ w, iw0.win? = some w → m'.blocks w = none) :=
+      hwd.imp (·.1) (fun ⟨h1, h2, _⟩ => ⟨h1, h2⟩)
+    have hfr_post : ∀ b, freed b → iw0.win? = some b ∧ iw'.win? = none := by
+      intro b hfb
+      rcases hwd with ⟨_, hnf⟩ | ⟨h1, _, h3⟩
+      · exact False.elim (hnf b hfb)
+      · exact ⟨h3 b hfb, h1⟩
+    have hnhl' : NoHeapLeak m m' (fun b => b ∈ iw'.ownedList) :=
+      fun b blk hsome hk => (hnhl b blk hsome hk).imp id False.elim
+    exact ⟨⟨rfl, rfl, hlib', .ptr sb0 so0, sb0, so0, iw0, iw', rfl, rfl, hiw0, hsteq, hwin_post,
+      hiw', htin, htout, hacc, hsacc,
+      fun fld hm => h5f fld (List.mem_cons_of_mem _ hm),
+      hmode, hbits, hlast, hwz, hwh, hwn, hhd, hmsg, hpor, hfp, hsp_st, hnhl'⟩,
+      sb0, so0, iw0, iw', freed, rfl, hiw0, hsteq, hwin_post, hfr_post, heff⟩
+  refine ⟨fun s' hp => by
+      dsimp only [fnEntryPost, inflateTU_fn_inflateReset, CTy.isVoid] at hp ⊢
+      exact himp _ _ _ hp,
+    fun _ hp => hp, fun _ hp => hp, himp, fun _ _ hp => hp⟩
+
+/-- Exact `FrozenInflateExportSpecs.inflateReset` instance (`InflateResetPre` / `FrozenInflateResetPost`). -/
+noncomputable def inflateResetExportSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt)
+      inflateTU_fn_inflateReset
+      (InflateResetPre prog gEnv m0 os0) (FrozenInflateResetPost prog gEnv m0 os0) :=
+  FrozenCallSpec.of_vcFn_localEffect (inflateResetSpecs h userExt)
+    inflateTU_fn_inflateReset inflateResetAnn
+    (InflateResetPre prog gEnv m0 os0) (FrozenInflateResetPost prog gEnv m0 os0)
+    h.prog_fns_inflateReset inflateResetAnn_erase
+    (fun p hp => by simp [inflateTU_fn_inflateReset] at hp; subst hp; rfl)
+    (Or.inl rfl)
+    (by
+      rintro m_clean m m' os os' args rv bs hslot
+        ⟨_, _, sb0, so0, iw0, rfl, rfl, ⟨_, _, sblk0, hpt, hsb0, _⟩, hiw0, _⟩
+        ⟨_, sb, so, iw, _, freed, hargs, hiw_m, _, _, _, heff⟩
+      injection hpt with h1 h2; subst h1 h2
+      injection hargs with hp; injection hp with h1 h2; subst h1 h2
+      have hst_m := hiw_m.2.2.1
+      rw [readField?_congr_block prog.tags (hslot.agree sb0 (hslot.not_mem_of_some hsb0)), hiw0.2.2.1] at hst_m
+      injection hst_m with hp2; injection hp2 with hbid_eq _
+      obtain ⟨stblk0, hstb0, _⟩ := hiw0.1
+      refine ⟨_, _, _, _, heff, fun x hx => ⟨?_, ?_⟩⟩
+      · rintro ⟨r, hr, hrx⟩; simp at hr; subst hr; rw [← hrx] at hx; exact hslot.not_mem_of_some hsb0 hx
+      · intro heq; rw [heq, ← hbid_eq] at hx; exact hslot.not_mem_of_some hstb0 hx)
+    (by
+      rintro m0' m1 m2 os0' os' args rv hle hblks
+        ⟨⟨rfl, rfl, hlib, _, sb, so, iw, iw', rfl, rfl, hiw, hsteq, hwp, hiw', htin, htout,
+          hacc, hsacc, h4f, hmode, hbits, hlast, hwz, hwh, hwn, hhd, hmsg, hpor, hfp, hsp_st, hnhl⟩,
+         sb2, so2, iw2, iw2', freed, hargs2, hiw2, hsteq2, hwp2, hfr2, heff⟩
+      exact ⟨⟨rfl, rfl, LibGlobalsOk.congr_blocks hblks hlib, _, sb, so, iw, iw', rfl, rfl, hiw, hsteq,
+        hwp.imp id (fun ⟨h1, h2⟩ => ⟨h1, fun w hw => (hblks w).trans (h2 w hw)⟩),
+        InflateStateInv.congr_all_blocks hblks hiw',
+        (readNatField?_congr_block prog.tags (hblks sb)).trans htin,
+        (readNatField?_congr_block prog.tags (hblks sb)).trans htout,
+        fun wrap hwr => InflateAccumulatorsInit.congr_block (hblks sb)
+          (hacc wrap ((readIntField?_congr_block prog.tags (hblks iw'.stBid)).symm.trans hwr)),
+        fun hs0 => StreamAccumulatorsInit.congr_block (hblks sb) (hsacc hs0),
+        fun fld hm => (readField?_congr_block prog.tags (hblks sb)).trans (h4f fld hm),
+        (readNatField?_congr_block prog.tags (hblks iw'.stBid)).trans hmode,
+        (readNatField?_congr_block prog.tags (hblks iw'.stBid)).trans hbits,
+        (readIntField?_congr_block prog.tags (hblks iw'.stBid)).trans hlast,
+        (readNatField?_congr_block prog.tags (hblks iw'.stBid)).trans hwz,
+        (readNatField?_congr_block prog.tags (hblks iw'.stBid)).trans hwh,
+        (readNatField?_congr_block prog.tags (hblks iw'.stBid)).trans hwn,
+        (readField?_congr_block prog.tags (hblks iw'.stBid)).trans hhd,
+        (readField?_congr_block prog.tags (hblks sb)).trans hmsg,
+        PreservesOutsideRange.congr_blocks_right hblks hpor,
+        FramePreserved.congr_blocks_right hblks hfp,
+        StackPostPreserved.congr_blocks_right hle hblks hsp_st,
+        NoHeapLeak.congr_blocks_right hblks hnhl⟩,
+        sb2, so2, iw2, iw2', freed, hargs2, hiw2, hsteq2,
+        hwp2.imp id (fun ⟨h1, h2⟩ => ⟨h1, fun w hw => (hblks w).trans (h2 w hw)⟩),
+        hfr2, heff.post_ext hle hblks⟩)
+    (by
+      rintro m_clean m os args bs hslot ⟨hlib, _, sb, so, iw, rfl, rfl, htc, hiw, hsb_not, hfresh⟩
+      rcases htc with ⟨_, _, sblk0, hpt, hsb0, hp0, hin0, hal0⟩
+      cases hpt
+      exact ⟨hslot.libGlobalsOk hlib, _, sb, so, iw, rfl, rfl,
+        ⟨sb, so, sblk0, rfl, hslot.blocks_eq_of_some hsb0, hp0, hin0, hal0⟩,
+        hslot.inflateStateInv (by simp [hsb0]) hiw, hsb_not, hfresh⟩)
+    (by
+      rintro m_clean m m_after os os' args rv bs hslot hstk
+        ⟨hlib_c, _, sb0, so0, iw0, rfl, rfl, ⟨_, _, sblk0, hpt, hsb0, _⟩, hiw0, _⟩
+        ⟨⟨rfl, rfl, hlib_a, _, sb, so, iw, iw', hargs, hsp, hiw_m, hsteq, hwp, hiw'_a,
+          htin, htout, hacc, hsacc, h4f, hmode, hbits, hlast, hwz, hwh, hwn, hhd, hmsg, hpor, _, _, hnhl⟩,
+         sb2, so2, iw2, iw2', freed, hargs2, hiw2_m, hsteq2, hwp2, hfr2, heff⟩
+      subst hsp; injection hpt with h1 h2; subst h1 h2
+      injection hargs with hp; injection hp with h1 h2; subst h1 h2
+      injection hargs2 with hp2; injection hp2 with h1 h2; subst h1 h2
+      have hnot_sb := hslot.not_mem_of_some hsb0
+      have hiw0_m := hslot.inflateStateInv (by simp [hsb0]) hiw0
+      have h1 : iw = iw0 := hiw_m.toPreReset.unique hiw0_m.toPreReset
+      have h2 : iw2 = iw0 := hiw2_m.toPreReset.unique hiw0_m.toPreReset
+      subst iw iw2
+      obtain ⟨stblk0, hstb0, hstk0, _⟩ := hiw0.1
+      have hnot_st : iw'.stBid ∉ bs := hsteq ▸ hslot.not_mem_of_some hstb0
+      have hdsb := dropBlks_blocks_not_mem m_after bs hnot_sb
+      have hdst := dropBlks_blocks_not_mem m_after bs hnot_st
+      have heff_d := heff.post_drop hslot (fun b hb hf =>
+        hslot.not_mem_of_some (hiw0.owned_heap b (by simp [InflateWitness.ownedList, (hfr2 b hf).1])).choose_spec.1 hb)
+      have hwp_d : iw'.win? = iw0.win? ∨ (iw'.win? = none ∧ ∀ w, iw0.win? = some w → (dropBlks m_after bs).blocks w = none) :=
+        hwp.imp id (fun ⟨hn, h2⟩ => ⟨hn, fun w hw => by
+          have hnw : w ∉ bs := hslot.not_mem_of_some
+            (hiw0.owned_heap w (by simp [InflateWitness.ownedList, hw])).choose_spec.1
+          exact (dropBlks_blocks_not_mem m_after bs hnw).trans (h2 w hw)⟩)
+      have hwp2_d : iw2'.win? = iw0.win? ∨ (iw2'.win? = none ∧ ∀ w, iw0.win? = some w → (dropBlks m_after bs).blocks w = none) :=
+        hwp2.imp id (fun ⟨hn, h2⟩ => ⟨hn, fun w hw => by
+          have hnw : w ∉ bs := hslot.not_mem_of_some
+            (hiw0.owned_heap w (by simp [InflateWitness.ownedList, hw])).choose_spec.1
+          exact (dropBlks_blocks_not_mem m_after bs hnw).trans (h2 w hw)⟩)
+      exact ⟨⟨rfl, rfl, hslot.drop_libGlobalsOk hlib_c hlib_a, _, sb0, so0, iw0, iw', rfl, rfl, hiw0,
+        hsteq, hwp_d, hslot.drop_inflateStateInv hstk hnot_sb hiw'_a,
+        (readNatField?_congr_block prog.tags hdsb).trans htin,
+        (readNatField?_congr_block prog.tags hdsb).trans htout,
+        fun wrap hwr => InflateAccumulatorsInit.congr_block hdsb
+          (hacc wrap ((readIntField?_congr_block prog.tags hdst).symm.trans hwr)),
+        fun hs0 => StreamAccumulatorsInit.congr_block hdsb
+          (hsacc (StreamAccumulatorsInit.congr_block (hslot.agree sb0 hnot_sb) hs0)),
+        fun fld hm => (readField?_congr_block prog.tags hdsb).trans
+          ((h4f fld hm).trans (readField?_congr_block prog.tags (hslot.agree sb0 hnot_sb))),
+        (readNatField?_congr_block prog.tags hdst).trans hmode,
+        (readNatField?_congr_block prog.tags hdst).trans hbits,
+        (readIntField?_congr_block prog.tags hdst).trans hlast,
+        (readNatField?_congr_block prog.tags hdst).trans hwz,
+        (readNatField?_congr_block prog.tags hdst).trans hwh,
+        (readNatField?_congr_block prog.tags hdst).trans hwn,
+        (readField?_congr_block prog.tags hdst).trans hhd,
+        (readField?_congr_block prog.tags hdsb).trans hmsg,
+        hslot.drop_preservesOutsideRange hnot_sb hpor,
+        LocalEffect.to_framePreserved heff_d
+          (fun b _ hna => ⟨by rintro ⟨r, hr, hrb⟩; simp at hr; subst hr; exact hna (Or.inl hrb.symm),
+            fun h2 => hna (Or.inr (h2 ▸ by simp [InflateWitness.ownedList])),
+            fun hf => hna (Or.inr (by simp [InflateWitness.ownedList, (hfr2 b hf).1]))⟩)
+          (fun _ _ _ => id),
+        LocalEffect.to_stackPostPreserved_range1_heap2 heff_d ⟨stblk0, hstb0, hstk0⟩,
+        hslot.drop_noHeapLeak hnhl⟩,
+        sb0, so0, iw0, iw2', freed, rfl, hiw0, hsteq2, hwp2_d, hfr2, heff_d⟩)
+    (inflateReset_export_vcFn h userExt)
 
 /-- End-to-end public API safety (`ContractSafe`) for `Zlib.Inflate.inflateReset_contract`
 directly against the unified whole-library invariant `ZlibInv`! -/
@@ -1799,8 +2038,8 @@ theorem inflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst os'
   injection hargs1 with hp; subst hp
   rcases hpost_or with ⟨rfl, rfl, hmu⟩ |
-    ⟨sb, so, iw, iw', freed, rfl, rfl, hiw, hiw', hsteq, hsub, hfr,
-      htc', htin', htout', _, h5f, _, hwz, _, _, hhd, _, _, _, _, _, heff⟩
+    ⟨sb, so, iw, iw', freed, rfl, rfl, hiw, hiw', hsteq, hsub, hfr, _,
+      htc', htin', htout', _, _, h5f, _, _, _, hwz, _, _, hhd, _, _, _, _, _, heff⟩
   · -- `strm == Z_NULL` -> returns `-2 ≠ 0`, `MemBlocksUnchanged`
     let r_err : BV32 := BitVec.ofInt IntKind.i32.bits (-2)
     refine ⟨.int .i32 r_err, C99.Proof.castVal_int_self m' .i32 r_err,

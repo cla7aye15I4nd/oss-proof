@@ -2557,14 +2557,14 @@ theorem libGlobalsOk_dropBlks_of_roExt
     LibGlobalsOk prog gEnv m0 os0 (dropBlks m_after bs) os :=
   hlib_c.roExt (roExt_post_stack_drop bs h1 h2 h3 hro)
 
-theorem gzStateInvCore_of_regSlotExt {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+theorem gzStateInvBase_of_regSlotExt {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
     {m_clean m : Mem} {gw : GzWitness}
     (bs : List BlockId)
     (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
     (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
-    (h : GzStateInvCore cX cI tags gEnv m_clean gw) :
-    GzStateInvCore cX cI tags gEnv m gw := by
-  refine GzStateInvCore.congr_blocks ?_ ?_ h
+    (h : GzStateInvBase tP cX cI tags gEnv m_clean gw) :
+    GzStateInvBase tP cX cI tags gEnv m gw := by
+  refine GzStateInvBase.congr_blocks ?_ ?_ h
   · intro b hb
     obtain ⟨blk, hblk, _, _⟩ := h.owned_heap b hb
     have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
@@ -2573,6 +2573,15 @@ theorem gzStateInvCore_of_regSlotExt {cX cI : Bool} {tags : TypeEnv} {gEnv : Env
     have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
     exact h3 b hnb
 
+theorem gzStateInvCore_of_regSlotExt {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+    {m_clean m : Mem} {gw : GzWitness}
+    (bs : List BlockId)
+    (h2 : ∀ b ∈ bs, m_clean.blocks b = none)
+    (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
+    (h : GzStateInvCore cX cI tags gEnv m_clean gw) :
+    GzStateInvCore cX cI tags gEnv m gw :=
+  gzStateInvBase_of_regSlotExt bs h2 h3 h
+
 theorem gzStateInv_of_regSlotExt {tags : TypeEnv} {gEnv : Env}
     {m_clean m : Mem} {gw : GzWitness}
     (bs : List BlockId)
@@ -2580,20 +2589,20 @@ theorem gzStateInv_of_regSlotExt {tags : TypeEnv} {gEnv : Env}
     (h3 : ∀ b, b ∉ bs → m.blocks b = m_clean.blocks b)
     (h : GzStateInv tags gEnv m_clean gw) :
     GzStateInv tags gEnv m gw :=
-  gzStateInvCore_of_regSlotExt bs h2 h3 h
+  gzStateInvBase_of_regSlotExt bs h2 h3 h
 
-theorem gzStateInvCore_dropBlks {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+theorem gzStateInvBase_dropBlks {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
     {m m_after : Mem} {gw : GzWitness} {mutSet : BlockSet}
     (bs : List BlockId)
     (h5 : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
     (hsp : StackPostPreserved m m_after mutSet)
-    (h : GzStateInvCore cX cI tags gEnv m_after gw) :
-    GzStateInvCore cX cI tags gEnv (dropBlks m_after bs) gw := by
+    (h : GzStateInvBase tP cX cI tags gEnv m_after gw) :
+    GzStateInvBase tP cX cI tags gEnv (dropBlks m_after bs) gw := by
   have hstk_a : ∀ b ∈ bs, ∃ blk, m_after.blocks b = some blk ∧ blk.kind = .stack := by
     intro b hb
     obtain ⟨blk, hbm, hk⟩ := h5 b hb
     exact (hsp.2 b blk hbm hk).2
-  refine GzStateInvCore.congr_blocks ?_ ?_ h
+  refine GzStateInvBase.congr_blocks ?_ ?_ h
   · intro b hb
     obtain ⟨blk, hblk, hkind, _⟩ := h.owned_heap b hb
     have hnb : b ∉ bs := fun hm => by
@@ -2606,6 +2615,15 @@ theorem gzStateInvCore_dropBlks {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
       rw [hblk] at hblk'; cases hblk'; rw [hkind] at hk'; cases hk'
     exact dropBlks_blocks_not_mem m_after bs hnb
 
+theorem gzStateInvCore_dropBlks {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+    {m m_after : Mem} {gw : GzWitness} {mutSet : BlockSet}
+    (bs : List BlockId)
+    (h5 : ∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack)
+    (hsp : StackPostPreserved m m_after mutSet)
+    (h : GzStateInvCore cX cI tags gEnv m_after gw) :
+    GzStateInvCore cX cI tags gEnv (dropBlks m_after bs) gw :=
+  gzStateInvBase_dropBlks bs h5 hsp h
+
 theorem gzStateInv_dropBlks {tags : TypeEnv} {gEnv : Env}
     {m m_after : Mem} {gw : GzWitness} {mutSet : BlockSet}
     (bs : List BlockId)
@@ -2613,7 +2631,7 @@ theorem gzStateInv_dropBlks {tags : TypeEnv} {gEnv : Env}
     (hsp : StackPostPreserved m m_after mutSet)
     (h : GzStateInv tags gEnv m_after gw) :
     GzStateInv tags gEnv (dropBlks m_after bs) gw :=
-  gzStateInvCore_dropBlks bs h5 hsp h
+  gzStateInvBase_dropBlks bs h5 hsp h
 
 theorem zlibInv_of_regSlotExt
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -2677,8 +2695,10 @@ theorem zlibInv_of_regSlotExt
     rcases p with ⟨sb, sw⟩
     cases sw with
     | deflate dw =>
-      exact DeflateStateInv.congr_blocks hpres
-        ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_blocks_eq_same hsb_eq⟩ hss
+      refine ⟨DeflateStateInv.congr_blocks hpres
+        ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_blocks_eq_same hsb_eq⟩ hss.1, ?_⟩
+      obtain ⟨dt, hdt⟩ := hss.2
+      exact ⟨dt, by rw [readIntField?_congr_block prog.tags hsb_eq]; exact hdt⟩
     | inflate iw =>
       exact InflateStateInv.congr_blocks rfl hpres hsa hroG hss
     | inflateBack ibw =>
@@ -2778,8 +2798,10 @@ theorem zlibInv_dropBlks
     rcases p with ⟨sb, sw⟩
     cases sw with
     | deflate dw =>
-      exact DeflateStateInv.congr_blocks hpres
-        ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_blocks_eq_same hsb_eq⟩ hss
+      refine ⟨DeflateStateInv.congr_blocks hpres
+        ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_blocks_eq_same hsb_eq⟩ hss.1, ?_⟩
+      obtain ⟨dt, hdt⟩ := hss.2
+      exact ⟨dt, by rw [readIntField?_congr_block prog.tags hsb_eq]; exact hdt⟩
     | inflate iw =>
       exact InflateStateInv.congr_blocks rfl hpres hsa hroG hss
     | inflateBack ibw =>

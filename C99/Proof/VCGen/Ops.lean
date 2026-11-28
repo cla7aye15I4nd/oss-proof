@@ -189,8 +189,8 @@ private theorem bitVec_ofInt_valIntNum_eq (k : IntKind) (c : BitVec k.bits) :
     BitVec.ofInt k.bits (valIntNum k c) = c := by
   cases hs : k.signed <;> simp [valIntNum, hs]
 
-theorem vcIntBinOp_sound {cfg tags m op k1 v1 t1 k2 v2 t2}
-    (ht1 : t1.intKind? = some k1) (ht2 : t2.intKind? = some k2)
+theorem vcIntBinOp_sound {cfg tags m op k1 k1' v1 t1 k2 k2' v2 t2}
+    (ht1 : t1.intKind? = some k1') (ht2 : t2.intKind? = some k2')
     (hside : (vcIntBinOp op k1 v1 k2 v2).1) :
     applyBinary cfg tags m op (.int k1 v1) t1 (.int k2 v2) t2 =
       some (vcIntBinOp op k1 v1 k2 v2).2 := by

@@ -693,12 +693,7 @@ theorem vcBinary_int {cfg tags m op k1 k2} {v1 : BitVec k1.bits} {v2 : BitVec k2
     {K : Val → CTy → Prop} :
     vcBinary cfg tags m op (.int k1 v1) (.int k1) (.int k2 v2) (.int k2) K =
       ((vcIntBinOp op k1 v1 k2 v2).fst ∧
-        K (vcIntBinOp op k1 v1 k2 v2).snd.fst (vcIntBinOp op k1 v1 k2 v2).snd.snd) := by
-  unfold vcBinary
-  have hk1 : (CTy.int k1).intKind? = some k1 := rfl
-  have hk2 : (CTy.int k2).intKind? = some k2 := rfl
-  rw [hk1, hk2]
-  simp only [and_self, ↓reduceDIte]
+        K (vcIntBinOp op k1 v1 k2 v2).snd.fst (vcIntBinOp op k1 v1 k2 v2).snd.snd) := rfl
 
 theorem coerceCallArgs_memcpy {m : Mem} {bd bs : BlockId} {od os_ : Int64}
     {t1 t2 t3 : CTy} {k : IntKind} {bv : BitVec k.bits} :
@@ -909,5 +904,51 @@ def SpecEnv.insert {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
 @[simp] theorem SpecEnv.insert_apply {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     (c : CallSpec prog cfg ext) (specs : SpecEnv prog cfg ext) (sym : String) :
     SpecEnv.insert c specs sym = if sym == c.sym then some c else specs sym := rfl
+
+theorem vcCast_mono {m : Mem} {target : CTy} {v : Val} {K1 K2 : Val → CTy → Prop}
+    (h : vcCast m target v K1) (himp : ∀ cv ct, K1 cv ct → K2 cv ct) :
+    vcCast m target v K2 := by
+  unfold vcCast at h ⊢
+  cases hpc : vcPureCast? target v with
+  | some rv => simp only [hpc] at h; exact himp rv target h
+  | none =>
+    simp only [hpc] at h
+    cases hcv : Sem.castVal m target v with
+    | none => simp [hcv] at h
+    | some rv => simp only [hcv] at h; exact himp rv target h
+
+private theorem vcBinary_else_mono {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
+    {op : BinOp} {v1 : Val} {t1 : CTy} {v2 : Val} {t2 : CTy} {K1 K2 : Val → CTy → Prop}
+    (h : if (t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2) && (op == .eq || op == .ne) then
+        match vcPtrEqBool? v1 v2 with
+        | some eq => let b := if op == .eq then eq else !eq; K1 (.int .i32 (if b then 1 else 0)) (.int .i32)
+        | none => False
+      else match Sem.applyBinary cfg tags m op v1 t1 v2 t2 with
+        | some (rv, rt) => K1 rv rt | none => False)
+    (himp : ∀ rv rt, K1 rv rt → K2 rv rt) :
+    if (t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2) && (op == .eq || op == .ne) then
+      match vcPtrEqBool? v1 v2 with
+      | some eq => let b := if op == .eq then eq else !eq; K2 (.int .i32 (if b then 1 else 0)) (.int .i32)
+      | none => False
+    else match Sem.applyBinary cfg tags m op v1 t1 v2 t2 with
+      | some (rv, rt) => K2 rv rt | none => False := by
+  by_cases hcond : ((t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2) && (op == .eq || op == .ne)) = true
+  · simp only [hcond, ↓reduceIte] at h ⊢
+    cases hpe : vcPtrEqBool? v1 v2 with
+    | none => simp [hpe] at h
+    | some eq => simp only [hpe] at h ⊢; exact himp _ _ h
+  · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h ⊢
+    cases hab : Sem.applyBinary cfg tags m op v1 t1 v2 t2 with
+    | none => simp [hab] at h
+    | some p => simp only [hab] at h ⊢; exact himp _ _ h
+
+theorem vcBinary_mono {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
+    {op : BinOp} {v1 : Val} {t1 : CTy} {v2 : Val} {t2 : CTy} {K1 K2 : Val → CTy → Prop}
+    (h : vcBinary cfg tags m op v1 t1 v2 t2 K1) (himp : ∀ rv rt, K1 rv rt → K2 rv rt) :
+    vcBinary cfg tags m op v1 t1 v2 t2 K2 := by
+  unfold vcBinary at h ⊢
+  cases v1 <;> cases v2 <;> cases ht1 : t1.intKind? <;> cases ht2 : t2.intKind? <;>
+    simp only [ht1, ht2] at h ⊢
+  all_goals first | exact vcBinary_else_mono h himp | exact ⟨h.1, himp _ _ h.2⟩
 
 end C99.Proof.VCGen

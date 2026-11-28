@@ -1045,57 +1045,6 @@ private theorem decay_unqual_of_ptr {pty sty : CTy} (h : pty.unqual = .ptr sty) 
   | .enumTy _ _ | .fnPtr _ _ _ | .vaList => simp [CTy.unqual] at h
 termination_by sizeOf pty
 
-theorem vcCast_mono {m : Mem} {target : CTy} {v : Val} {K1 K2 : Val → CTy → Prop}
-    (h : vcCast m target v K1) (himp : ∀ cv ct, K1 cv ct → K2 cv ct) :
-    vcCast m target v K2 := by
-  unfold vcCast at h ⊢
-  cases hpc : vcPureCast? target v with
-  | some rv => simp only [hpc] at h; exact himp rv target h
-  | none =>
-    simp only [hpc] at h
-    cases hcv : Sem.castVal m target v with
-    | none => simp [hcv] at h
-    | some rv => simp only [hcv] at h; exact himp rv target h
-
-private theorem vcBinary_else_mono {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
-    {op : BinOp} {v1 : Val} {t1 : CTy} {v2 : Val} {t2 : CTy} {K1 K2 : Val → CTy → Prop}
-    (h : if (t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2) && (op == .eq || op == .ne) then
-        match vcPtrEqBool? v1 v2 with
-        | some eq => let b := if op == .eq then eq else !eq; K1 (.int .i32 (if b then 1 else 0)) (.int .i32)
-        | none => False
-      else match Sem.applyBinary cfg tags m op v1 t1 v2 t2 with
-        | some (rv, rt) => K1 rv rt | none => False)
-    (himp : ∀ rv rt, K1 rv rt → K2 rv rt) :
-    if (t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2) && (op == .eq || op == .ne) then
-      match vcPtrEqBool? v1 v2 with
-      | some eq => let b := if op == .eq then eq else !eq; K2 (.int .i32 (if b then 1 else 0)) (.int .i32)
-      | none => False
-    else match Sem.applyBinary cfg tags m op v1 t1 v2 t2 with
-      | some (rv, rt) => K2 rv rt | none => False := by
-  by_cases hcond : ((t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2) && (op == .eq || op == .ne)) = true
-  · simp only [hcond, ↓reduceIte] at h ⊢
-    cases hpe : vcPtrEqBool? v1 v2 with
-    | none => simp [hpe] at h
-    | some eq => simp only [hpe] at h ⊢; exact himp _ _ h
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at h ⊢
-    cases hab : Sem.applyBinary cfg tags m op v1 t1 v2 t2 with
-    | none => simp [hab] at h
-    | some p => simp only [hab] at h ⊢; exact himp _ _ h
-
-theorem vcBinary_mono {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
-    {op : BinOp} {v1 : Val} {t1 : CTy} {v2 : Val} {t2 : CTy} {K1 K2 : Val → CTy → Prop}
-    (h : vcBinary cfg tags m op v1 t1 v2 t2 K1) (himp : ∀ rv rt, K1 rv rt → K2 rv rt) :
-    vcBinary cfg tags m op v1 t1 v2 t2 K2 := by
-  unfold vcBinary at h ⊢
-  cases v1 <;> cases v2 <;> cases ht1 : t1.intKind? <;> cases ht2 : t2.intKind? <;>
-    simp only [ht1, ht2] at h ⊢
-  all_goals first | exact vcBinary_else_mono h himp | (
-    split at h
-    · rename_i heq
-      simp only [heq]
-      exact ⟨h.1, himp _ _ h.2⟩
-    · exact False.elim h)
-
 theorem StructAt.vc_read_match
     {prog : Prog} {s : SymState} {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     {b : BlockId} {off : Int64} {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}

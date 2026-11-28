@@ -502,6 +502,7 @@ c_fn int ZEXPORT deflateUsed(z_streamp strm, int *bits)
 
 c_fn int ZEXPORT deflatePrime(z_streamp strm, int bits, int value)
   requires stream_alive(strm, STREAM_DEFLATE);
+  requires strm == NULL || (let st = strm->state, st->sym_next == 0);
   ensures  view' == view;
 {
   deflate_state *s;

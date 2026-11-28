@@ -236,21 +236,28 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.deflateStateInv {tags : TypeEnv} {gE
   obtain ⟨blk, hbm, _, _⟩ := h.owned_heap b hb
   exact hslot.agree b (hslot.not_mem_of_some hbm)
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.gzStateInvCore {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+theorem _root_.C99.Proof.VCGen.StackSlotExt.gzStateInvBase {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
     {m_clean m : Mem} {gw : GzWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
-    (h : GzStateInvCore cX cI tags gEnv m_clean gw) :
-    GzStateInvCore cX cI tags gEnv m gw := by
+    (h : GzStateInvBase tP cX cI tags gEnv m_clean gw) :
+    GzStateInvBase tP cX cI tags gEnv m gw := by
   refine h.congr_blocks ?_ (fun b blk hb _ _ => hslot.agree b (hslot.not_mem_of_some hb))
   intro b hb
   obtain ⟨blk, hbm, _, _⟩ := h.owned_heap b hb
   exact hslot.agree b (hslot.not_mem_of_some hbm)
 
+theorem _root_.C99.Proof.VCGen.StackSlotExt.gzStateInvCore {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+    {m_clean m : Mem} {gw : GzWitness} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m)
+    (h : GzStateInvCore cX cI tags gEnv m_clean gw) :
+    GzStateInvCore cX cI tags gEnv m gw :=
+  hslot.gzStateInvBase h
+
 theorem _root_.C99.Proof.VCGen.StackSlotExt.gzStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem}
     {gw : GzWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : GzStateInv tags gEnv m_clean gw) :
     GzStateInv tags gEnv m gw :=
-  hslot.gzStateInvCore h
+  hslot.gzStateInvBase h
 
 theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_memBlocksUnchanged {m_clean m m_after : Mem} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hu : MemBlocksUnchanged m m_after) :

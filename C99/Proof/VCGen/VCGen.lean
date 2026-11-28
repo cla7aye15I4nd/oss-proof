@@ -885,11 +885,9 @@ def vcCast (m : Mem) (target : CTy) (v : Val) (K : Val → CTy → Prop) : Prop 
 def vcBinary (cfg : PointerConfig) (tags : TypeEnv) (m : Mem)
     (op : BinOp) (v1 : Val) (t1 : CTy) (v2 : Val) (t2 : CTy) (K : Val → CTy → Prop) : Prop :=
   match v1, v2, t1.intKind?, t2.intKind? with
-  | .int k1 bv1, .int k2 bv2, some k1', some k2' =>
-    if _ : k1 = k1' ∧ k2 = k2' then
-      let b := vcIntBinOp op k1 bv1 k2 bv2
-      b.1 ∧ K b.2.1 b.2.2
-    else False
+  | .int k1 bv1, .int k2 bv2, some _, some _ =>
+    let b := vcIntBinOp op k1 bv1 k2 bv2
+    b.1 ∧ K b.2.1 b.2.2
   | _, _, _, _ =>
     if (t1.isPtr || t2.isPtr || isFnCTy t1 || isFnCTy t2) && (op == .eq || op == .ne) then
       match vcPtrEqBool? v1 v2 with
@@ -1954,12 +1952,7 @@ theorem vcBinary_sound {cfg : PointerConfig} {tags : TypeEnv} {baseEnv : Env}
   split at h
   · next k1 bv1 k2 bv2 k1' k2' hk1 hk2 =>
     dsimp only at h
-    by_cases heq : k1 = k1' ∧ k2 = k2'
-    · simp only [heq] at h
-      have ht1 : t1.intKind? = some k1 := heq.1 ▸ hk1
-      have ht2 : t2.intKind? = some k2 := heq.2 ▸ hk2
-      exact ⟨_, _, vcIntBinOp_sound ht1 ht2 h.1, h.2⟩
-    · simp only [heq] at h; cases h
+    exact ⟨_, _, vcIntBinOp_sound hk1 hk2 h.1, h.2⟩
   · exact vcBinaryFallback_sound hr h
 
 theorem vcReadHeapPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope} {outer : List FrameScope}

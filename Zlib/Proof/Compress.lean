@@ -639,11 +639,11 @@ private theorem deflateStateInv_unique {tags : TypeEnv} {gEnv : Env} {m : Mem} {
     (h1 : DeflateStateInv tags gEnv m strmPtr dw1)
     (h2 : DeflateStateInv tags gEnv m strmPtr dw2) : dw1 = dw2 := by
   rcases h1.1 with ⟨_, _, hst1, _, _, _, _, _, _, _, _, _,
-    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hwin1, _, hprev1, _,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hwin1, _, hprev1, _, _,
       ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhead1, _⟩, _⟩,
     ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpbuf1, _⟩, _⟩
   rcases h2.1 with ⟨_, _, hst2, _, _, _, _, _, _, _, _, _,
-    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hwin2, _, hprev2, _,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hwin2, _, hprev2, _, _,
       ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhead2, _⟩, _⟩,
     ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpbuf2, _⟩, _⟩
   rw [hst1] at hst2; injection hst2 with hst_p; injection hst_p with hst_eq
@@ -2460,7 +2460,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                     rw [hd.deflate.pre_eq]
                     refine ⟨hlib_i, .ptr sb1 0, flushBv, rfl, Or.inr ⟨sb1, 0, dw1, nextIn, nextOut,
                       avIn1.toNat, avOut1.toNat, (fun b => b ∈ dw1.ownedList), .null,
-                      rfl, htc_sb_i, hdw_i, hacc_i.1, hacc_i.2.1, fun _ hb => hb,
+                      rfl, htc_sb_i, hdw_i, hacc_i.1, hacc_i.2.1, hacc_i.2.2.2, fun _ hb => hb,
                       hgz_i, Or.inl rfl, Or.inl rfl, hsb_not_dw1, hdw_fresh1, hsb_m0_1, hsb_err1,
                       structAt_readField?_zStream hs_i (fld := "next_in")
                         (fd := ⟨"next_in", 0, .ptr (.const_ bytefCTy), 8, 8⟩) rfl rfl,
@@ -2535,7 +2535,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                     ⟨sb2, soff2, dw2, ni_pre, ni_post, no_pre, no_post, ai_pre, ai_post, ao_pre, ao_post,
                      wrap0, hd0, hptr_eq, hdw2_pre, hdw2_post, hacc_imp, hwrap0_r, hhd0_r, hhd_post, hwrap_imp,
                      hni_pre, hai_pre, hno_pre, hao_pre, hni_post, hai_post, hno_post, hao_post,
-                     hai_le, hao_le, hai_eq, hai_lt, hao_eq, hao_lt, _, hprog, _, _, _, _, _, _⟩
+                     hai_le, hao_le, hai_eq, hai_lt, hao_eq, hao_lt, _, hprog, _, _, _, _, _, _, _⟩
                   · cases hnull
                   · injection hptr_eq with hsb2 hsoff2; subst hsb2; subst hsoff2
                     -- Identify `dw2 = dw1`, `wrap0 = wrapCur`, `hd0 = .null`, `ni_pre = nextIn`, `ai_pre = avIn1.toNat`, `no_pre = nextOut`, `ao_pre = avOut1.toNat`

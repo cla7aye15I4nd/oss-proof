@@ -488,8 +488,10 @@ theorem LocalEffect_to_ZlibInv_untouched_stream {tags : TypeEnv} {gEnv : Env}
   rcases p with ⟨sb, sw⟩
   cases sw with
   | deflate dw =>
-    exact DeflateStateInv.congr_blocks hpres_own
-      ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_congr_block tags hsb_eq⟩ hp
+    refine ⟨DeflateStateInv.congr_blocks hpres_own
+      ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_congr_block tags hsb_eq⟩ hp.1, ?_⟩
+    obtain ⟨dt, hdt⟩ := hp.2
+    exact ⟨dt, by rw [readIntField?_congr_block tags hsb_eq]; exact hdt⟩
   | inflate iw =>
     exact InflateStateInv.congr_blocks rfl hpres_own hsa hroG hp
   | inflateBack ibw =>
