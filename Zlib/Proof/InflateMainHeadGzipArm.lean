@@ -14,10 +14,9 @@ open Zlib.Proof.Infback (infStatePtrTy strmParamTy)
 set_option maxRecDepth 200000
 
 theorem SetFr.of_mem_eq {ctx : IfCtx} {s s' : SymState} (h : s'.mem = s.mem) : SetFr ctx s s' :=
-  ⟨fun b _ _ _ _ => by rw [h], by rw [h]⟩
+  ⟨fun b _ _ _ _ => by rw [h], by rw [h], fun ht => hd_tot_of_eq ht h⟩
 
 theorem headGzipVC_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
-    (hTI : HdTotalsInv ctx)
     (hctr : IfHdrContracts ctx contracts) : HeadGzipVC ctx strict contracts := by
   intro rvE rv sf sv sE s2 k n he hn _ hc hlo _ hag hmem _ hK hnorm
   rcases s2 with ⟨regs, stk, m, os⟩
@@ -144,7 +143,7 @@ theorem headGzipVC_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       show IfMsgOk ctx m; rw [hmem']; exact he.msg
     have hho0 : IfHeadOk ctx (⟨mkIfRegs ctx rv, ctx.stkEnv, m, os⟩ : SymState).mem := by
       show IfHeadOk ctx m; rw [hmem']; exact he.headOk
-    obtain ⟨hlt, hinv'⟩ := head_final_brk (rv3 := rv) (L := 15) (ifInvStep_holds ctx) hTI he hc5
+    obtain ⟨hlt, hinv'⟩ := head_final_brk (rv3 := rv) (L := 15) (ifInvStep_holds ctx) he hc5
       (hmsg0.of_fr hc.frame hfr5) (hho0.of_fr hfr5)
       ⟨by rw [hsf1]; try rfl, Or.inr (Or.inr rfl), hwb1⟩ ⟨by decide, by decide⟩
       (by omega) hag.2.2.2.2.2.2.1 hag.2.2.2.2.1 hag.1
@@ -173,11 +172,11 @@ entries). -/
 theorem vc_head_case_all {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
-    (hTI : HdTotalsInv ctx) (hctr : IfHdrContracts ctx contracts)
+    (hctr : IfHdrContracts ctx contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (he : HeadEntry ctx rv sf sv s) (hn : n = ifMeas ctx s) (hK : IfCaseK ctx n k) :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (ifHeadTail ctx strict ++ rest) :=
-  vc_head_case_gz hTI hctr (headGzipVC_holds hTI hctr) hrest he hn hK
+  vc_head_case_gz hctr (headGzipVC_holds hctr) hrest he hn hK
 
 end Zlib.Proof.InflateMain

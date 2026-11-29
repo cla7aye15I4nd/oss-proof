@@ -23,7 +23,7 @@ theorem gzComp_dirField_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hpre3 : c3.pre = StrerrorPre) (hpost3 : c3.post = StrerrorPost)
     {K : ContPost} {gz : BlockId} {flush : BitVec 32} {m1 : Mem} {os1 : OSState}
     (hI1 : GzDirInv prog os0 gz flush m1 os1 m1 os1)
-    (HErr : GzDirErrExit prog os0 c2 K.onReturn gz m1)
+    (HErr : GzDirErrExit prog os0 c2 K.onReturn gz m1 os1)
     (HX : ∀ m os, GzDirInv prog os0 gz flush m1 os1 m os →
       readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_in" = some 0 → K.onReturn (.int .i32 0) m os) :
     ∀ kk : ContPost, kk.onReturn = K.onReturn →
@@ -32,11 +32,11 @@ theorem gzComp_dirField_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   gzComp_dirField h hjoins hl0 hc hsym hret hpt hva hpre hpost hc2 hsym2 hret2 hpt2 hva2 hc3 hsym3 hret3 hpt3 hva3
     hpre3 hpost3 hI1
     (fun m os hI => by
-      obtain ⟨fd, ib, xo, a, hIa⟩ := hI
+      obtain ⟨fd, ib, xo, a, hIa, _⟩ := hI
       obtain ⟨_, vz, _, _, _, _, hsz, _, hva', halt, _⟩ := hIa
       exact ⟨StructAt.weaken_empty hsz, a, gzw_readNat_of_vals hsz ⟨_, by gz_schema_field_tac⟩ hva' halt⟩)
     (fun m os hI => gzDirPt_of_inv hI)
-    (fun m os a hI hav ha => gzDirStep_of_inv hI hav ha HErr)
+    (fun m os a hI hav ha => gzDirStep_of_inv h hI hav ha HErr)
     HX
 
 end Zlib.Proof

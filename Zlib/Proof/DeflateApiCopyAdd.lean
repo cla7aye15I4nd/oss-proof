@@ -51,7 +51,8 @@ theorem ZlibInv.add_deflate_stream_local
     (hsb_tc : TypedCell prog.tags m (.ptr sb 0) (.structTy "z_stream_s"))
     (hsb_not_own : ¬ owned sb)
     (hiw_inv : DeflateStateInv prog.tags gEnv m' (.ptr sb 0) iw)
-    (hdt : ∃ dt, readIntField? prog.tags m' (.ptr sb 0) "z_stream_s" "data_type" = some dt)
+    (hdt : (∃ dt, readIntField? prog.tags m' (.ptr sb 0) "z_stream_s" "data_type" = some dt) ∧
+      DeflateRestSlack prog.tags m' iw)
     (hiw_fresh : ∀ b ∈ iw.ownedList, (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧
       b ≠ os0.errnoBlk ∧ b ≠ sb)
     (heff : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun b => b ∈ iw.ownedList) (fun _ => False)) :

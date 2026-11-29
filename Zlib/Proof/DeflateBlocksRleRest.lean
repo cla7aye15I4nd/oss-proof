@@ -64,7 +64,7 @@ def RleFlushBlockVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userE
     (∀ s3, s3.regs.length = s2.regs.length → s3.stack.length = s2.stack.length →
       blockLoopMeas prog.tags s3 < n →
       blockLoopInv prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s3) s3 → K.normal s3) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (flushBlockAnn 0)
@@ -116,7 +116,7 @@ def RleFlushGlue (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     (∀ s3, s3.regs.length = r.length → s3.stack.length = 0 →
       blockLoopMeas prog.tags s3 < n →
       blockLoopInv prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s3) s3 → K.normal s3) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     FlushBlockObl prog gEnv m0 os0 K r m os stBid 0
 
@@ -155,13 +155,13 @@ theorem rleFlushGlue_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (Or.inl rfl) hFP hsn hsn0 hlf
-    (fun m3 hstep hpre2 hlk _ => ?_) (fun m3 hstep hao _ => ?_) (fun _ _ _ hl => absurd hl (by decide))
+    (fun m3 hstep hpre2 hlk _ => ?_) (fun m3 hstep hao _ hsl => ?_) (fun _ _ _ hl => absurd hl (by decide))
     (fun _ _ _ hl => absurd hl (by decide))
   · have hle := blockLoopMeas_step_le (stk := []) (stk' := []) (os3 := s0.os) (os' := s0.os) hs_r hstep hlk
     refine hN _ rfl rfl (by omega) ⟨rfl, hs0.symm, hregs, ⟨_, hbf⟩, stBid, flush, hl1, hl2, hpre2,
       fun _ _ _ hh => hcomp _ _ _ (deflateBlockPost_of_step hFP hstep hh), rfl⟩
   · exact hR _ _ _ (hcomp _ _ _ (deflateBlockPost_of_step hFP hstep
-      (blockPost_refl_of_step hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
+      (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
 
 /-- `deflate_rle` as a `FrozenCallSpec` from `h`, `userExt`, the two callee specs, the scan annotation
 and the single narrowed obligation `RleEmitVC` (`match_length = 0`, the scan, the match/literal arms). -/
@@ -171,7 +171,7 @@ noncomputable def deflateRleSpec_closed5 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
     (hE : RleEmitVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpec_closed4 h userExt ffw ftfb scanInv scanMeas
     (rleRestVC_of hE (rleFlushBlockVC_of_glue h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) (rleFlushGlue_holds h)))
 

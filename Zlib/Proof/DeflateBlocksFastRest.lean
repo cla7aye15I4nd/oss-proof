@@ -61,7 +61,7 @@ def FastFlushBlockVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (use
     (∀ s3, s3.regs.length = s2.regs.length → s3.stack.length = s2.stack.length →
       blockLoopMeas prog.tags s3 < n →
       blockLoopInvS fastScratch prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s3) s3 → K.normal s3) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (flushBlockAnn 0)
@@ -113,7 +113,7 @@ def FastFlushGlueS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop 
     (∀ s3, s3.regs.length = r.length → s3.stack.length = 0 →
       blockLoopMeas prog.tags s3 < n →
       blockLoopInvS fastScratch prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s3) s3 → K.normal s3) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     FlushBlockObl prog gEnv m0 os0 K r m os stBid 0
 
@@ -152,13 +152,13 @@ theorem fastFlushGlue_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (Or.inl rfl) hFP hsn hsn0 hlf
-    (fun m3 hstep hpre2 hlk _ => ?_) (fun m3 hstep hao _ => ?_) (fun _ _ _ hl => absurd hl (by decide))
+    (fun m3 hstep hpre2 hlk _ => ?_) (fun m3 hstep hao _ hsl => ?_) (fun _ _ _ hl => absurd hl (by decide))
     (fun _ _ _ hl => absurd hl (by decide))
   · have hle := blockLoopMeas_step_le (stk := []) (stk' := []) (os3 := s0.os) (os' := s0.os) hs_r hstep hlk
     refine hN _ rfl rfl (by omega) ⟨rfl, hs0.symm, hregs, ⟨_, hbf⟩, stBid, flush, hl1, hl2, hpre2,
       fun _ _ _ hh => hcomp _ _ _ (deflateBlockPost_of_step hFP hstep hh), rfl, hty⟩
   · exact hR _ _ _ (hcomp _ _ _ (deflateBlockPost_of_step hFP hstep
-      (blockPost_refl_of_step hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
+      (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
 
 
 /-- `deflate_fast` with the finished callees: prologue and in-loop `FLUSH_BLOCK` proved; remaining are the
@@ -173,7 +173,7 @@ noncomputable def deflateFastSpec_closedAll2 {prog : Prog} {gEnv : Env} {m0 : Me
     (h3 : FastTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateFastSpec_closedAll h userExt hHdrSmall insInv insMeas
     (fastRestVC_ofS hE (fastFlushBlockVC_of_glueS h userExt _ _ _ _ (fastFlushGlue_holdsS h))) h3
 

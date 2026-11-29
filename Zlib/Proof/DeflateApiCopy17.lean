@@ -113,10 +113,13 @@ theorem dCopyFinalDt_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [ed, es]
       have j1 : (doff.toInt + 88).toNat + i = doff.toInt.toNat + (88 + i) := by omega
       have j2 : (soff.toInt + 88).toNat + i = soff.toInt.toNat + (88 + i) := by omega
-      rw [j1, j2, hby6 _ (by omega), hwd.2, ite_cond_eq_true _ _ (eq_true ⟨by omega, by rw [hblen]; omega⟩), hrbs]
-      simp only [Nat.add_sub_cancel_left, List.getElem?_map, List.getElem?_range (show 88 + i < 112 by omega),
-        Option.map_some, Option.getD_some]
-  obtain ⟨dt, hdt⟩ := hdt_s
+      rw [j1, j2, hby6 _ (by omega), hwd.2]
+      split
+      · rw [hrbs]
+        simp only [Nat.add_sub_cancel_left, List.getElem?_map, List.getElem?_range (show 88 + i < 112 by omega),
+          Option.map_some, Option.getD_some]
+      · rename_i hh; exact absurd ⟨by omega, by rw [hblen]; omega⟩ hh
+  obtain ⟨⟨dt, hdt⟩, _⟩ := hdt_s
   have hfl : fieldLayout? prog.tags (.structTy "z_stream_s") "data_type" = some (88, .int .i32) := by
     have hf : zStreamSchema.field? "data_type" = some ⟨"data_type", 88, .int .i32, 4, 4⟩ := rfl
     obtain ⟨hmem, hname⟩ := StructSchema.field?_mem hf
@@ -130,9 +133,9 @@ theorem dCopyFinalDt_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 theorem deflateCopy_safe_of_state {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (hst : DCopyFinalState h userExt) :
+    (h : InitLibzAllProps prog gEnv m0 os0) (hst : DCopyFinalState h userExt) (hslc : DCopyFinalSlack h userExt) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateCopy_contract :=
-  deflateCopy_safe_of_finalInv h (dCopyFinalInv_of h userExt hst (dCopyFinalDt_holds h userExt))
+  deflateCopy_safe_of_finalInv h (dCopyFinalInv_of h userExt hst (dCopyFinalDt_holds h userExt) hslc)
 
 end Zlib.Proof.DeflateApi

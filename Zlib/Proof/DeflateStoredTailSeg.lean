@@ -30,6 +30,19 @@ theorem dsTailRest_shape (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :
       [(dsTailRest prog gEnv m0 os0).getD 0 .nop, (dsTailRest prog gEnv m0 os0).getD 1 .nop] ++
         ([dsT3, dsT4] ++ (dsTailRest prog gEnv m0 os0).drop 4) := rfl
 
+/-- Emission-measure accounting since the entry (`m0E`), current memory `m`: no increase, strict once output
+was produced. -/
+def DsTupleProg (prog : Prog) (m0E m : Mem) (stBid : BlockId) (flush : BitVec IntKind.i32.bits) : Prop :=
+  ∀ (dw : DeflateWitness) sb soff aInE aOE aIn aOut, stBid = dw.stBid →
+    readField? prog.tags m0E (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+    readNatField? prog.tags m0E (.ptr sb soff) "z_stream_s" "avail_in" = some aInE →
+    readNatField? prog.tags m0E (.ptr sb soff) "z_stream_s" "avail_out" = some aOE →
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some aIn →
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some aOut →
+    (deflateEmitTuple prog.tags m dw aIn flush.toInt).1 ≤ (deflateEmitTuple prog.tags m0E dw aInE flush.toInt).1 ∧
+    (aOut < aOE →
+      (deflateEmitTuple prog.tags m dw aIn flush.toInt).1 < (deflateEmitTuple prog.tags m0E dw aInE flush.toInt).1)
+
 /-- State after `if (used) {...}` and the `high_water` update. -/
 def DsTailB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (stBid : BlockId)
     (flush : BitVec IntKind.i32.bits) (s : SymState) : Prop :=
@@ -50,7 +63,16 @@ def DsTailB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState
     readNatField? prog.tags s0.mem (.ptr sb soff) "z_stream_s" "avail_in" = some aInE →
     readNatField? prog.tags s0.mem (.ptr sb soff) "z_stream_s" "avail_out" = some aOE →
     readNatField? prog.tags s.mem (.ptr sb soff) "z_stream_s" "avail_out" = some aOut → aOut < aOE →
-    0 < (deflateEmitTuple prog.tags s0.mem dw aInE flush.toInt).1)
+    0 < (deflateEmitTuple prog.tags s0.mem dw aInE flush.toInt).1) ∧
+  (∃ bv, readIntField? prog.tags s.mem (.ptr stBid 0) "internal_state" "bi_valid" = some bv ∧ bv < 8) ∧
+  (∀ x, x ∈ (["have", "min_block", "left", "len"] : List String) →
+    ∃ v : Val, s.regs.lookup x = some (v, .int .u32)) ∧
+  s.regs.lookup "finish_started" = none ∧ s.regs.lookup "need_more" = none ∧
+  (∀ x, x ∉ (["used", "have", "left", "len", "all", "last", "min_block", "flush", "s"] : List String) →
+    s.regs.lookup x = none) ∧
+  (∃ bs, readIntField? prog.tags s.mem (.ptr stBid 0) "internal_state" "block_start" = some bs ∧ 0 ≤ bs) ∧
+  (∀ l : BitVec IntKind.i32.bits, s.regs.lookup "last" = some (.int .i32 l, .int .i32) → l = 0 →
+    DsTupleProg prog s0.mem s.mem stBid flush)
 
 /-- State after `if (last) ...` and the `flush` early return, both not taken. -/
 def DsTailC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (stBid : BlockId)

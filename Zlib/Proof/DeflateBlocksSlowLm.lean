@@ -60,7 +60,7 @@ def dbP6_ArmsCtx (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (K : Cont
   (∀ s2, blockLoopMeas prog.tags s2 < n →
     slowLoopInvS prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.onContinue s2) ∧
   (∀ s2, SlowBreakStateS prog gEnv m0 os0 s0 s2 → K.onBreak s2) ∧
-  (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+  (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
     [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os')
 
 /-- Facts after the `longest_match` block (memory `m6`; `match_length = ml6`, `match_available = ma6`). -/
@@ -241,7 +241,7 @@ noncomputable def dbP6_deflateSlowSpec_closedS8 {prog : Prog} {gEnv : Env} {m0 :
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateSlowPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpec_closedS7 h userExt hHdrSmall insInv insMeas hH hfw
     (dbP6_slowArms_of h userExt _ _ _ _ hLm hPrev hMa hShort hM) hB hFull
 

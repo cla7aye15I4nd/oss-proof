@@ -1367,22 +1367,33 @@ theorem if_leave_tail_ofG {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSS
     (hro0 : ∀ s rv sf sv, IfCore ctx rv sf sv s → ctx.availOut0 = 0 →
       Readable ctx.mIn ctx.nextOut0 0 → Readable s.mem ctx.nextOut0 0)
     (hmem : ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+      InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
+      IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
       r ≠ 0 → MemMutRange m' m3 ctx.iw.stBid 8 (8 + 4) →
       readNatField? ctx.prog.tags m3 (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some 16210 →
       R (.int .i32 (BitVec.ofInt 32 (-((4 : Nat) : Int)))) ({ s with mem := m3, os := os' } : SymState).exitFn os')
     (hrest : ∀ s rv sf sv m' os' mF, IfCore ctx rv (restoreFields rv sf) sv s → IfRetOk ctx rv →
+      InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
+      IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
+      (∀ r : BitVec 32, rv.ret = .int .i32 r → r.toInt = 1 → ctx.mode0 = M_HEAD → ctx.bits0 = 0 →
+        rv.have_ < ctx.availIn0) →
       ((m' = s.mem ∧ os' = s.os ∧ ¬ IfWinCond ctx rv (restoreFields rv sf)) ∨
         (IfWinCond ctx rv (restoreFields rv sf) ∧
           FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os')) →
       (∃ m1 m2, MemMutRange m' m1 ctx.sb (ctx.soff.toInt.toNat + 16) (ctx.soff.toInt.toNat + 16 + 8) ∧
         MemMutRange m1 m2 ctx.sb (ctx.soff.toInt.toNat + 40) (ctx.soff.toInt.toNat + 40 + 8) ∧
         MemMutRange m2 mF ctx.iw.stBid 48 (48 + 8)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.sb (Int64.ofInt (ctx.soff.toInt + ((16 : Nat) : Int)))
+        (.typedef "uLong" (.int .u64)) = some (.int .u64 a)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.sb (Int64.ofInt (ctx.soff.toInt + ((40 : Nat) : Int)))
+        (.typedef "uLong" (.int .u64)) = some (.int .u64 a)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.iw.stBid (Int64.ofNat 48) (.int .u64) = some (.int .u64 a)) →
       vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
         (ifLeaveK R) { regs := mkIfRegs ctx (tailRegs rv), stack := ctx.stkEnv, mem := mF, os := os' }
         ifLeaveRest) :
     IfLeaveTailG ctx strict (ctx.contracts strict) R := by
-  intro s rv sf sv hc hr hinv _ _ hret _ hlf
+  intro s rv sf sv hc hr hinv _ hmsg hret hhd1 hlf
   have hwin : IfLeaveWin ctx rv (restoreFields rv sf) s.mem := by
     refine ⟨hlf.1, fun hA hws => ?_⟩
     have hw0 : ctx.wsize0 ≠ 0 := by
@@ -1400,7 +1411,7 @@ theorem if_leave_tail_ofG {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSS
     (_ :: _ :: _)
   rw [vcStmtListGen_cons_mk]
   refine vc_leave_s25 hbud hc hr hinv hwin
-    (fun r m' os' hpo hr0 m3 hmut hrd => hmem _ _ _ _ r m' os' m3 hc hpo hr0 hmut hrd)
+    (fun r m' os' hpo hr0 m3 hmut hrd => hmem _ _ _ _ r m' os' m3 hc hinv hmsg hr hlf hpo hr0 hmut hrd)
     (fun m' os' h25 => ?_)
   try dsimp only
   change vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) _ _
@@ -1423,8 +1434,8 @@ theorem if_leave_tail_ofG {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSS
     (by rw [readVal_of_blocks_eq hsbeq]; exact hti)
     (by rw [readVal_of_blocks_eq hsbeq]; exact hto) htt
     (by rw [hc.in_eq]; exact hc.in_buf.1) (by rw [hc.in_eq]; exact hc.in_lt) hc.left_le
-    (Nat.lt_of_le_of_lt hc.out_le hc.out_lt) (fun mF hch _ _ _ => ?_)
-  exact hrest _ _ _ _ m' os' mF hc hret h25 hch
+    (Nat.lt_of_le_of_lt hc.out_le hc.out_lt) (fun mF hch hr1 hr2 hr3 => ?_)
+  exact hrest _ _ _ _ m' os' mF hc hret hinv hmsg hr hlf hhd1 h25 hch ⟨_, hr1⟩ ⟨_, hr2⟩ ⟨_, hr3⟩
 
 /-- `RESTORE()` from the strengthened leave post (totals carried through `IfRestoreFrame`). -/
 theorem if_leave_of_tailG {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
@@ -1462,17 +1473,28 @@ theorem if_epilogue {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSState �
     (hro0 : ∀ s rv sf sv, IfCore ctx rv sf sv s → ctx.availOut0 = 0 →
       Readable ctx.mIn ctx.nextOut0 0 → Readable s.mem ctx.nextOut0 0)
     (hmem : ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+      InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
+      IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
       r ≠ 0 → MemMutRange m' m3 ctx.iw.stBid 8 (8 + 4) →
       readNatField? ctx.prog.tags m3 (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some 16210 →
       R (.int .i32 (BitVec.ofInt 32 (-((4 : Nat) : Int)))) ({ s with mem := m3, os := os' } : SymState).exitFn os')
     (hrest : ∀ s rv sf sv m' os' mF, IfCore ctx rv (restoreFields rv sf) sv s → IfRetOk ctx rv →
+      InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
+      IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
+      (∀ r : BitVec 32, rv.ret = .int .i32 r → r.toInt = 1 → ctx.mode0 = M_HEAD → ctx.bits0 = 0 →
+        rv.have_ < ctx.availIn0) →
       ((m' = s.mem ∧ os' = s.os ∧ ¬ IfWinCond ctx rv (restoreFields rv sf)) ∨
         (IfWinCond ctx rv (restoreFields rv sf) ∧
           FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os')) →
       (∃ m1 m2, MemMutRange m' m1 ctx.sb (ctx.soff.toInt.toNat + 16) (ctx.soff.toInt.toNat + 16 + 8) ∧
         MemMutRange m1 m2 ctx.sb (ctx.soff.toInt.toNat + 40) (ctx.soff.toInt.toNat + 40 + 8) ∧
         MemMutRange m2 mF ctx.iw.stBid 48 (48 + 8)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.sb (Int64.ofInt (ctx.soff.toInt + ((16 : Nat) : Int)))
+        (.typedef "uLong" (.int .u64)) = some (.int .u64 a)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.sb (Int64.ofInt (ctx.soff.toInt + ((40 : Nat) : Int)))
+        (.typedef "uLong" (.int .u64)) = some (.int .u64 a)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.iw.stBid (Int64.ofNat 48) (.int .u64) = some (.int .u64 a)) →
       vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
         (ifLeaveK R) { regs := mkIfRegs ctx (tailRegs rv), stack := ctx.stkEnv, mem := mF, os := os' }
         ifLeaveRest) :

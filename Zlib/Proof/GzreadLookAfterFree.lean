@@ -28,7 +28,7 @@ theorem gzLook_afterFree {tags : TypeEnv} {m : Mem} {os : OSState} {gz : BlockId
     (hgz : (m.blocks gz).isSome = true) (hA : GzLookAfterAlloc tags m os gz vals w rv1 rv2 m4 os4)
     (hp1 : FreePost m4 os4 [rv2] r1 m1 os1) (hp2 : FreePost m1 os1 [rv1] r2 m2 os2) :
     GzLookAfterFree m os gz m2 os2 := by
-  obtain ⟨hos4, hle4, _, hframe, hf1, hf2, hdist, hnew, hgzb⟩ := hA
+  obtain ⟨hos4, hle4, _, hframe, hf1, hf2, hdist, hnew, hgzb, _⟩ := hA
   have sh1 := gzL_freshHeap_shape hf1
   have sh2 := gzL_freshHeap_shape hf2
   -- a fresh pointer is not an old block

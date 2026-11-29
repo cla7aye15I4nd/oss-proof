@@ -234,7 +234,7 @@ noncomputable def deflateFastSpec_closedAll7 {prog : Prog} {gEnv : Env} {m0 : Me
     (h3 : FastTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateFastSpec_closedAll6 h userExt hHdrSmall insInv insMeas (fastAfterInsNZ_of h userExt _ _ _ _ hP) h3
 
 end Zlib.Proof

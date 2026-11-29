@@ -63,4 +63,28 @@ theorem ifm_post_msg {ctx : IfCtx} {m' : Mem} {os' : OSState} (hf : IfFrame ctx 
       exact ⟨mb0, 0, len, rfl, by rw [strlenAt_of_blocks_eq heq]; exact hlen⟩
   · exact Or.inr ⟨b, blk, rfl, hb, hk, hp, hstr b blk hrd hin hb hk hp⟩
 
+/-- G29b with existence: the fresh `msg` block is a read-only global C string (transportable along
+any step that keeps the read-only global blocks). -/
+def IfMsgStrE (ctx : IfCtx) (m : Mem) : Prop :=
+  ∀ b, readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg" = some (.ptr b 0) →
+    ctx.mIn.blocks b = none →
+    ∃ blk, m.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ CString m (.ptr b 0)
+
+theorem IfMsgStrE.toStr {ctx : IfCtx} {m : Mem} (h : IfMsgStrE ctx m) : IfMsgStr ctx m := by
+  intro b _ hrd hin _ _ _
+  obtain ⟨_, _, _, _, hc⟩ := h b hrd hin
+  exact hc
+
+theorem IfMsgStrE.congr {ctx : IfCtx} {m m' : Mem} (h : IfMsgStrE ctx m)
+    (hrd : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" =
+      readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg")
+    (hg : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
+      m'.blocks b = m.blocks b) : IfMsgStrE ctx m' := by
+  intro b hr hin
+  rw [hrd] at hr
+  obtain ⟨blk, hb, hk, hp, b1, o1, len, hp1, hl⟩ := h b hr hin
+  have he := hg b blk hb hk hp
+  refine ⟨blk, he.trans hb, hk, hp, b1, o1, len, hp1, ?_⟩
+  cases hp1; rw [strlenAt_of_blocks_eq he]; exact hl
+
 end Zlib.Proof.InflateMain

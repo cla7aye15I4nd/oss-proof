@@ -114,7 +114,7 @@ theorem vc_check_adler_e {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   rw [htn, hszU] at hmut9
   have hc9 := hc8.step_sb_mut hmut9 (by omega) (by omega) (Or.inr (by omega))
   rw [hwr9]
-  refine hk _ bv_ad hc9 ⟨fun b hs hne_st hne_sb _ => ?_, ?_⟩
+  refine hk _ bv_ad hc9 ⟨fun b hs hne_st hne_sb _ => ?_, ?_, ?_⟩
   · dsimp only
     rw [hmut9.2.1 b hne_sb, hmut8.2.1 b hne_st]
   · dsimp only
@@ -125,10 +125,14 @@ theorem vc_check_adler_e {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       hsb8' h08 hsz8' hmut9 (by rw [sizeofTy_ptr]; decide) (by rw [sizeofTy_ptr]; dsimp only; omega)]
     show readField? ctx.prog.tags m8 (.ptr ctx.sb ctx.soff) _ _ = readField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) _ _
     rw [readField?_congr_block _ hsb8, readField?_congr_block _ hsb7]
+  · intro ht
+    obtain ⟨sb8, hsb8', _, h08, hsz8', _⟩ := hc8.strm_bounds
+    exact (ht.of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)).of_mut hmut9
+      (Or.inr ⟨Or.inr (by omega), Or.inr (by omega)⟩) ⟨sb8, hsb8', h08, hsz8'⟩
 
 /-- Break of a header mode into `TYPE` (rank 3 → 1). -/
 theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFields} {sv : IfStkVals}
-    {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hTI : HdTotalsInv ctx) (hc' : IfCore ctx rv' sf' sv s')
+    {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hc' : IfCore ctx rv' sf' sv s')
     (hsf : sf' = { sf with mode := sf'.mode, check := sf'.check })
     (hmode : sf'.mode.toNat = 16191)
     (hmsg : IfMsgOk ctx s'.mem) (hho : IfHeadOk ctx s'.mem)
@@ -159,7 +163,7 @@ theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFiel
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ hmsg rfl (fun _ => hret.trans h.ret0)
     (by rw [hsf]; exact h.headC) hho (by omega)
     (fun h1 => by have e0 : M_HEAD = 16180 := rfl; omega)
-    ⟨fun _ => by omega, by rw [hsf]; exact h.ws, hTI _ _ _ _ hc'⟩⟩
+    ⟨fun _ => by omega, by rw [hsf]; exact h.ws, hho.2⟩⟩
   · refine Nat.lt_of_lt_of_le ?_ h.meas
     rw [hmeas, hmeas', hmode]
     exact ifMeasOf_lt_of_rank hnt hprog (by rw [hrk]; decide)
@@ -228,7 +232,7 @@ theorem vc_dictid_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
       (nbv := BitVec.ofInt IntKind.i32.bits ((32 : Nat) : Int)) h.core (by decide) rfl
       (fun rv1 s1 K _ _ _ hK => by rcases s1; rw [vcExprR_lit_mk]; exact hK) ?_ ?_
     · intro rv' s' hc' h0 _ hag hmem _
-      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem hK.tot)
+      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem)
     · intro rv' s' hc' hlo _ hag hhv hmem hos
       exact ⟨rv', hc', hlo, hag, hhv, hmem, hos⟩
   rintro s2 ⟨rv2, hc2, hlo2, hag2, hhv2, hmem2, _⟩
@@ -299,7 +303,6 @@ strictly smaller measure. -/
 theorem vc_dict_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
-    (hTI : HdTotalsInv ctx)
     (hctr : IfHdrContracts ctx contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (h : HdrState ctx n rv sf sv s) (_hmode : sf.mode.toNat = 16190)
@@ -327,7 +330,7 @@ theorem vc_dict_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
     (vc_set_mode hc3 rfl rfl hlu_g henum (by decide) (fun s' hc' _ hblk => ⟨hc', SetFr.of_st hblk⟩)) ?_
   rintro s4 ⟨hc4, hfr4⟩
   have hfr := hfr3.trans hfr4
-  obtain ⟨hlt, hinv'⟩ := hdr_type_brk' h hTI hc4 rfl rfl (h.msg.of_fr h.core.frame hfr)
+  obtain ⟨hlt, hinv'⟩ := hdr_type_brk' h hc4 rfl rfl (h.msg.of_fr h.core.frame hfr)
     (h.headOk.of_fr hfr) (Nat.le_refl _) (Nat.le_refl _) rfl rfl
   exact hnext s4 hlt hinv' (fun rv' sf' sv' hc' => (Option.some.inj (hc'.state_at.readNat_mode_b.symm.trans
     hc4.state_at.readNat_mode_b)).trans (by dsimp only; decide))

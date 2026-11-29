@@ -21,7 +21,8 @@ def SetDictMutPost (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (strmPtr 
   ∃ sb soff dw, strmPtr = .ptr sb soff ∧
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧
     DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
-    (∃ dt, readIntField? prog.tags m' strmPtr "z_stream_s" "data_type" = some dt) ∧
+    ((∃ dt, readIntField? prog.tags m' strmPtr "z_stream_s" "data_type" = some dt) ∧
+      DeflateRestSlack prog.tags m' dw) ∧
     LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)] (fun b => b ∈ dw.ownedList)
       (fun _ => False) (fun _ => False)
 
@@ -90,10 +91,11 @@ noncomputable def deflateSetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     (by
       rintro m0' m1 m2 os0' os' args rv hle hblks ⟨hos, hlib, sp, dp, l, r, hargs, hret, hpost⟩
       refine ⟨hos, LibGlobalsOk.congr_blocks hblks hlib, sp, dp, l, r, hargs, hret, ?_⟩
-      rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', ⟨dt, hdt⟩, heff⟩
+      rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', ⟨⟨dt, hdt⟩, hslk⟩, heff⟩
       · exact Or.inl ⟨Nat.le_trans hmu.1 hle, fun b => (hblks b).trans (hmu.2 b)⟩
       · exact Or.inr ⟨sb, so, dw, rfl, hdw, DeflateStateInv.congr_all hblks hdw',
-          ⟨dt, (readIntField?_congr_block prog.tags (hblks sb)).trans hdt⟩, heff.post_ext hle hblks⟩)
+          ⟨⟨dt, (readIntField?_congr_block prog.tags (hblks sb)).trans hdt⟩,
+            DeflateRestSlack.congr_block (hblks _) hslk⟩, heff.post_ext hle hblks⟩)
     (by
       rintro m_clean m os args bs hslot ⟨hlib, sp, dp, l, rfl, hor⟩
       refine ⟨hslot.libGlobalsOk hlib, sp, dp, l, rfl, hor.imp id fun ⟨sb, so, dw, h1, htc, hdw, hn, hni, hai, hti, hd⟩ => ?_⟩
@@ -114,7 +116,7 @@ noncomputable def deflateSetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       injection ha3 with _ e3
       subst ha1 ha2 e3
       refine ⟨rfl, hslot.drop_libGlobalsOk hlib_c hlib_a, sp0, dp0, l0, r, rfl, hret, ?_⟩
-      rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', ⟨dt, hdt⟩, heff⟩
+      rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', ⟨⟨dt, hdt⟩, hslk⟩, heff⟩
       · exact Or.inl (hslot.drop_memBlocksUnchanged hmu)
       · rcases hpre_or with hbad | ⟨sb0, so0, dw0, hpt, htc, hdw0, _⟩
         · cases hbad
@@ -127,8 +129,12 @@ noncomputable def deflateSetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
           injection e with e1; injection e1
         have := DeflateWitness.unique_of_alloc hst_eq hdw0m.1.toAllocInv hdw.1.toAllocInv; subst this
         have hnot_sb := hslot.not_mem_of_some hsb
+        have hnot_st : dw0.stBid ∉ bs := by
+          obtain ⟨blk, hbm, _⟩ := DeflateStateInv.owned_heap hdw0 dw0.stBid (by simp [DeflateWitness.ownedList])
+          exact hslot.not_mem_of_some hbm
         refine Or.inr ⟨sb0, so0, dw0, rfl, hdw0, DeflateStateInv.drop (fun b hb => ?_) hnot_sb hdw',
-          ⟨dt, (readIntField?_congr_block prog.tags (dropBlks_blocks_not_mem m_after bs hnot_sb)).trans hdt⟩,
+          ⟨⟨dt, (readIntField?_congr_block prog.tags (dropBlks_blocks_not_mem m_after bs hnot_sb)).trans hdt⟩,
+            DeflateRestSlack.congr_block (dropBlks_blocks_not_mem m_after bs hnot_st) hslk⟩,
           heff.post_drop hslot (fun _ _ h => False.elim h)⟩
         obtain ⟨blk, hbm, _⟩ := DeflateStateInv.owned_heap hdw0 b hb
         exact hslot.not_mem_of_some hbm)

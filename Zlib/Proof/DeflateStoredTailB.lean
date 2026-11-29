@@ -79,7 +79,8 @@ theorem ds_post_finish_done {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hlast : StoredLastFacts prog.tags m dw.stBid flush)
     (sh1 : SymHeap2 prog.tags m os m' os sb soff zStreamSchema FieldVals.empty []
       dw.stBid 0 internalStateSchema (FieldVals.empty.set "bi_used" (.int .i32 8)) ["bi_used"])
-    (hmut : MemMutRange m m' dw.stBid 5944 5948) :
+    (hmut : MemMutRange m m' dw.stBid 5944 5948)
+    (hbv : ∃ bv, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧ bv < 8) :
     FrozenDeflateBlockPost prog gEnv m0 os0 mE os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 3) m' os := by
   have hcs := internalStateSchemaComplete_of_init h
   have hrf' : ∀ fld, fld ≠ "bi_used" → readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" fld =
@@ -155,7 +156,12 @@ theorem ds_post_finish_done {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have epb := Option.some.inj (hpb1.symm.trans r3)
   simp only [Val.ptr.injEq, and_true] at epb
   subst epb
-  refine ds_blockPost_of_tail hT' (by decide) (fun dw'' sb'' soff'' aInE aIn aOE aOut look mav e hinv'' _ _ _ hai
+  have hslk' : DeflateRestSlack prog.tags m' dw := by
+    obtain ⟨bv, hbv1, hbv2⟩ := hbv
+    refine ds_restSlack_idle hinv' ((hN' "sym_next" (by decide)).trans hsym) (fun bks ss h1 h2 => ?_)
+      ⟨bv, (hI' "bi_valid" (by decide)).trans hbv1, hbv2⟩
+    exact hbsL bks ss ((hI' "block_start" (by decide)).symm.trans h1) ((hN' "strstart" (by decide)).symm.trans h2)
+  refine ds_blockPost_of_tail hT' (fun dw0 e0 => ds_restSlack_stBid e0 hslk') (by decide) (fun dw'' sb'' soff'' aInE aIn aOE aOut look mav e hinv'' _ _ _ hai
     _ hlk hmv => ?_)
   have ed := ds_dw_unique hinv''.1 hinv'.1 e.symm
   subst ed
@@ -194,7 +200,7 @@ theorem dsTailBVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hT4 : DsTailT4VC h userExt) : DsTailBVC h userExt := by
   intro K s0 s stBid flush mb used hr0 hs0 hent hB hR
   have hB' := hB
-  obtain ⟨hstk, hos, hsr, _, hfd, _, ⟨l, hl, hl01, hlast⟩, hT, hpd, hsym, hpb, _⟩ := hB'
+  obtain ⟨hstk, hos, hsr, _, hfd, _, ⟨l, hl, hl01, hlast⟩, hT, hpd, hsym, hpb, _, hbv, _⟩ := hB'
   obtain ⟨r, stk, m, os⟩ := s
   simp only at hstk hos hsr hfd hl hlast hT hpd hsym hpb
   subst hstk
@@ -214,7 +220,7 @@ theorem dsTailBVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [vcStmtGen_block_cons_mk]
     exact ds_t3_body h userExt hsr hfd hinv htc hsbo (fun m' sh1 hmut => hR _ _ _ (by
       rw [← hos]
-      exact ds_post_finish_done h hT hinv hsbo hinv.1.2.2.2.2.2.2.2.1 hpd hsym hpb (hlast hl1) sh1 hmut))
+      exact ds_post_finish_done h hT hinv hsbo hinv.1.2.2.2.2.2.2.2.1 hpd hsym hpb (hlast hl1) sh1 hmut hbv))
   · have hz' : l = 0 := Classical.byContradiction hz
     subst hz'
     dsimp only

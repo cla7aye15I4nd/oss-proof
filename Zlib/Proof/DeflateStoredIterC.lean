@@ -240,8 +240,9 @@ theorem ds_loop_s5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     fun h1 => (hout.2.1 h1).1, hout.2.2, Or.inr hw5, fun fld hf => ?_, fun h1 => ?_,
     Nat.le_trans hemit5 hemit, fun hacE => ?_, (hz "msg" (by simp)).trans hmsgE,
     hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, hinE, hfoot.2.2.2.2⟩, hstrict5⟩
-  · obtain ⟨⟨lf, hlf, hne⟩, hsym⟩ := hxL
-    exact ⟨⟨lf, by rw [hI5 "last_flush" (by decide)]; exact hlf, hne⟩, by rw [hN5 "sym_next" (by decide)]; exact hsym⟩
+  · obtain ⟨⟨lf, hlf, hne⟩, hsym, bvx, hbvx, hbvx8⟩ := hxL
+    exact ⟨⟨lf, by rw [hI5 "last_flush" (by decide)]; exact hlf, hne⟩, by rw [hN5 "sym_next" (by decide)]; exact hsym,
+      bvx, by rw [hN5 "bi_valid" (by decide)]; exact hbvx, hbvx8⟩
   · rw [hst5 "pending_out" (by decide)]; exact hpoL
   · rw [hN5 "pending" (by decide)]; exact hpdL
   · obtain ⟨ib, ioff, f1, f2, f3⟩ := hnil h1

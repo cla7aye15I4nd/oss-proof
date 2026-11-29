@@ -97,6 +97,7 @@ theorem vc_bad_msg_fr {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
       (∀ b, (s.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb →
         s'.mem.blocks b = s.mem.blocks b) →
+      (IfTotals ctx s.mem → IfTotals ctx s'.mem) →
       k.onBreak s') :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       [ .expr (.assign .eq (.arrow (.var "strm") "msg")
@@ -200,13 +201,15 @@ theorem vc_bad_msg_fr {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       dsimp only
       rw [hblk3 b hst, hmut_msg.2.1 b hsb]
       exact hro1.2.1 b (mem_lt_nextBlock hb))
+    (fun ht => hd_tot_ne_st ((ht.of_roExt hro1 (by rw [hsb0]; rfl)).of_mut hmut_msg
+      (Or.inr ⟨Or.inr (by omega), Or.inr (by omega)⟩) ⟨sblk1, hsb1, h0, hsize⟩) hblk3)
 
 
 
 /-- After `strm->msg = "..."; state->mode = BAD; break;` (the facts `vc_bad_msg` exports), the
 corrected loop invariant holds and the measure drops to `0`. -/
 theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
-    {s s' : SymState} {bid : BlockId} (hstep : IfInvStep ctx) (hTI : HdTotalsInv ctx)
+    {s s' : SymState} {bid : BlockId} (hstep : IfInvStep ctx)
     (hws : sf.wsize.toNat = ctx.wsize0)
     (hc : IfCore ctx rv sf sv s)
     (hinv : InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw)
@@ -218,7 +221,8 @@ theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     (hc' : IfCore ctx rv { sf with mode := BitVec.ofNat 32 M_BAD } sv s')
     (hin : ctx.mIn.blocks bid = none)
     (hrd : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0))
-    (hblk : ∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) :
+    (hblk : ∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro)
+    (htot : IfTotals ctx s'.mem) :
     ifMeas ctx s' < ifMeas ctx s ∧ IfLoopInvL ctx (ifMeas ctx s') s' := by
   have hmeas : ifMeas ctx s = ifMeasOf sf.mode.toNat rv.left rv.have_ rv.bits :=
     ifMeas_eq hc hc.state_at.hd_readNat_mode
@@ -230,9 +234,9 @@ theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
         fun h => absurd h (by dsimp only; decide)⟩ hc.base hc'.base hc.frame hc'.frame
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ (IfMsgOk.of_fresh hrd hin hblk) rfl
     (fun h => absurd rfl h) hhead
-    (hho.congr (fun b hb hs => hfr b hs (ctx.headBlk_ne_st hb) (ctx.headBlk_ne_sb hb)))
+    (hho.congr (fun b hb hs => hfr b hs (ctx.headBlk_ne_st hb) (ctx.headBlk_ne_sb hb)) htot)
     (by dsimp only; decide) (fun h => absurd h (by dsimp only; decide))
-    ⟨fun _ => by dsimp only; decide, hws, hTI _ _ _ _ hc'⟩⟩
+    ⟨fun _ => by dsimp only; decide, hws, htot⟩⟩
   · rw [hmeas, hmeas']
     exact ifMeasOf_lt_of_terminal hnt (by decide)
   · intro hm0 hb0 hhv
@@ -302,7 +306,7 @@ theorem headRestVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     HeadRestVC ctx strict contracts := by
   intro rv rv2 sf sv s s2 k n rest hrest he hn hw hc2 hlo hhi hag hmem hos hK
   refine if_seq1 (fun s' => s' = s2) (fun _ => rfl) (fun lbl => hrest lbl)
-    (hgz rv rv2 sf sv s s2 _ n he hn hw hc2 hlo hhi hag hmem hos ⟨hK.brk, hK.leave, hK.tot⟩ rfl) ?_
+    (hgz rv rv2 sf sv s s2 _ n he hn hw hc2 hlo hhi hag hmem hos ⟨hK.brk, hK.leave⟩ rfl) ?_
   intro s' hs'; rw [hs']
   refine if_seq1 (fun s3 => IfCore ctx rv2 sf sv s3 ∧ IfHeadOk ctx s3.mem ∧
       InflateStateInv ctx.prog.tags ctx.gEnv s3.mem ctx.strm ctx.iw ∧ IfMsgOk ctx s3.mem)

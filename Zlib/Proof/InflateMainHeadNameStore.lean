@@ -135,7 +135,7 @@ theorem hd_store_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     · exact vcBranch_i32_zero (vcBranch_i32_zero (vcBranch_i32_zero hskip))
     · rename_i hnp; exact absurd (by decide) hnp
   obtain ⟨p, pmax, hrp, hrpm, hwp, hdp, hpIn⟩ := hget m hho hnn
-  rcases hho with h0 | ⟨⟨htc, _⟩, _⟩
+  rcases hho with ⟨h0 | ⟨⟨htc, _⟩, _⟩, hhoT⟩
   · exact absurd h0 hnn
   obtain ⟨hb, ho, hblk, hptr, hbk, _, _, _⟩ := htc
   have hh : sf.head = .ptr hb ho := h.headC.trans hptr
@@ -289,7 +289,7 @@ theorem hd_store_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   have hne_hb : nb ≠ hb := fun e => hdp hb (by rw [hptr]; rfl) (by rw [← e]; rfl)
   have hho2 : IfHeadOk ctx m2 := h.headOk.of_fr hfr2
   exact hk _ _ (hdr_step h hc3 rfl h.lo h.hi (IfMsgOk.step_head (h.msg.of_fr h.core.frame hfr2) hmut3 hhbN)
-    (IfHeadOk.step_buf hho2 hptr hmut3 hne_hb) (Nat.le_refl _) (Nat.le_refl _) rfl rfl) rfl
+    (IfHeadOk.step_buf hho2 hptr hmut3 hne_hb (ctx.headBlk_ne_sb hhbN)) (Nat.le_refl _) (Nat.le_refl _) rfl rfl) rfl
 
 /-- `case NAME:` fully proved (inputs: `IfHdrContracts`). -/
 theorem vc_name_case_full {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}

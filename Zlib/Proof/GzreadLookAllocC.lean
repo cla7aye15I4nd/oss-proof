@@ -24,7 +24,14 @@ def GzLookAfterAlloc (tags : TypeEnv) (m : Mem) (os : OSState) (gz : BlockId) (v
   (∀ b1 b2, rv1 = .ptr b1 0 → rv2 = .ptr b2 0 → b1 ≠ b2) ∧
   (∀ b, m.blocks b = none → (m4.blocks b).isSome = true → rv1 = .ptr b 0 ∨ rv2 = .ptr b 0) ∧
   (∀ blk, m.blocks gz = some blk → ∃ blk', m4.blocks gz = some blk' ∧ BlockMetaEq blk blk' ∧
-    ∀ i, (i < 48 ∨ 64 ≤ i) → blk'.bytes i = blk.bytes i)
+    ∀ i, (i < 48 ∨ 64 ≤ i) → blk'.bytes i = blk.bytes i) ∧
+  (∀ b, m.blocks b = none → (m4.blocks b).isSome = true → m.nextBlock ≤ b)
+
+theorem gzr_malloc_ge {m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {b : BlockId}
+    (h : MallocPost m os args rv m' os') (hr : rv = .ptr b 0) : m.nextBlock ≤ b := by
+  rcases h with ⟨_, _, ⟨hrv, _⟩ | ⟨_, bid, _, _, hrv, _, hge, _⟩⟩
+  · rw [hr] at hrv; cases hrv
+  · rw [hr] at hrv; cases hrv; exact hge
 
 theorem gzL_mallocPost {m m' : Mem} {os os' : OSState} {n : BitVec 64} {rv : Val} {gz : BlockId}
     (hpo : MallocPost m os [.int .u64 n] rv m' os') (hgz : (m.blocks gz).isSome = true) :
@@ -94,7 +101,7 @@ theorem gzLook_allocSeg_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   have k12 : ∀ b, b ≠ gz → m2.blocks b = m1.blocks b := fun b hb => writeVal_blocks_ne hw1 hb
   have k34 : ∀ b, b ≠ gz → m4.blocks b = m3.blocks b := fun b hb => writeVal_blocks_ne hw2 hb
   have hA : GzLookAfterAlloc prog.tags m os gz vals w rv1 rv2 m4 os3 := by
-    refine ⟨hos3.trans hos1, ?_, hs4, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨hos3.trans hos1, ?_, hs4, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · exact Nat.le_trans hle1 (Nat.le_trans hmut2.1 (Nat.le_trans hle3 hmut4.1))
     · intro b hb hs
       have e1 : m1.blocks b = m.blocks b := hold1 b hs
@@ -153,6 +160,24 @@ theorem gzLook_allocSeg_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
         hm4.2.2.2.1.trans hm2.2.2.2.1, hm4.2.2.2.2.trans hm2.2.2.2.2⟩, fun i hi => ?_⟩
       have h48 : (0 : Int64).toInt.toNat = 0 := rfl
       rw [hy4 i (by rw [h48]; dsimp only; omega), hy2 i (by rw [h48]; dsimp only; omega)]
+    · intro b hn hs4
+      have hbg := hgzne b hn
+      rw [k34 b hbg] at hs4
+      rcases hcase2 with ⟨_, hbl⟩ | ⟨b2, _, hr2, _, _, _, _, _, hne2⟩
+      · rw [hbl, k12 b hbg] at hs4
+        rcases hcase1 with ⟨_, hbl1⟩ | ⟨b1, _, hr1, _, _, _, _, _, hne1⟩
+        · rw [hbl1, hn] at hs4; cases hs4
+        · by_cases hb1 : b = b1
+          · subst hb1; exact gzr_malloc_ge hpo1 hr1
+          · rw [hne1 b hb1, hn] at hs4; cases hs4
+      · by_cases hb2 : b = b2
+        · subst hb2; exact Nat.le_trans (Nat.le_trans hle1 hmut2.1) (gzr_malloc_ge hpo2 hr2)
+        · rw [hne2 b hb2, k12 b hbg] at hs4
+          rcases hcase1 with ⟨_, hbl1⟩ | ⟨b1, _, hr1, _, _, _, _, _, hne1⟩
+          · rw [hbl1, hn] at hs4; cases hs4
+          · by_cases hb1 : b = b1
+            · subst hb1; exact gzr_malloc_ge hpo1 hr1
+            · rw [hne1 b hb1, hn] at hs4; cases hs4
   refine ⟨_, hs4, by simp [FieldVals.set], by simp [FieldVals.set], fun hn => HT rv1 rv2 m4 os3 hA hn,
     fun h1 h2 => HJ rv1 rv2 m4 os3 hA h1 h2⟩
 

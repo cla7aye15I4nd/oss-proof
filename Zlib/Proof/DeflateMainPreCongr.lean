@@ -24,7 +24,8 @@ theorem dm_pre_congr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hst' : readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "status" =
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status")
     (hgi' : readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "gzindex" =
-      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzindex") :
+      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzindex")
+    (hsl' : DeflateRestSlack prog.tags m' dw) :
     DeflatePre prog gEnv m0 os0 m' os [.ptr sb soff, .int .i32 flush] := by
   obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 e2
@@ -54,7 +55,7 @@ theorem dm_pre_congr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     fun hb ho e hdj => hO _ hdj hb (by rw [e]; rfl)
   refine ⟨hlib', .ptr sb soff, flush, rfl, Or.inr ⟨sb, soff, dw0, nI, nO, aI, aO, owned, hd, rfl, ?_, hinv',
     ?_, ?_, ?_, hown, hgz'.trans hgz, ?_, ?_, hsbo, hfr, hm0, herr, (hSF _).trans hni, (hSN _).trans hai,
-    (hSF _).trans hno, (hSN _).trans hao, ?_, ?_, hdis⟩⟩
+    (hSF _).trans hno, (hSN _).trans hao, ?_, ?_, hdis.1, hsl'⟩⟩
   · rcases htc with ⟨b, o, blk, hp, hb, rest⟩; injection hp with e1 e2; subst e1 e2
     exact ⟨_, _, blk, rfl, hsbB.trans hb, rest⟩
   · obtain ⟨t, ht⟩ := hti; exact ⟨t, (hSN _).trans ht⟩
@@ -108,5 +109,80 @@ theorem dm_pre_congr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · rcases hwr with h0 | ⟨⟨b, o, blk, hp, hb, rest⟩, hdj⟩
     · exact Or.inl h0
     · subst hp; exact Or.inr ⟨⟨b, o, blk, rfl, (hO2 _ hdj b rfl).trans hb, rest⟩, hdj⟩
+
+/-- The at-rest slack carried by `DeflatePre`. -/
+theorem dm_pre_slack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness}
+    (hpre : DeflatePre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush])
+    (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw) : DeflateRestSlack prog.tags m dw := by
+  obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
+  injection hargs with e1 _
+  rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hd, hpt, htc, hinv0, hti, hto, hdt, hown, hgz,
+    hhr, hgzc, hsbo, hfr, hm0, hne, hni, hai, hno, hao, hrdi, hwro, hpb⟩
+  · subst hbad; cases e1
+  subst hpt; injection e1 with e1 e2; subst e1 e2
+  have e := deflateStateInv_unique_de hinv0 hinv; subst e
+  exact hpb.2
+
+/-- The slack survives a change of state fields outside `restSlackFields`. -/
+theorem dm_slack_of_ne {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness} (fx : String)
+    (hT : ∀ fld, fld ≠ fx → readField? tags m' (.ptr dw.stBid 0) "internal_state" fld =
+      readField? tags m (.ptr dw.stBid 0) "internal_state" fld)
+    (hfx : fx ∉ restSlackFields) (h : DeflateRestSlack tags m dw) : DeflateRestSlack tags m' dw :=
+  DeflateRestSlack.of_fields (fun fld hf => hT fld (fun e => hfx (e ▸ hf))) h
+
+theorem dm_int_le_nat {tags : TypeEnv} {m : Mem} {p : Val} {st fld : String} {z : Int} {n : Nat}
+    (hz : readIntField? tags m p st fld = some z) (hn : readNatField? tags m p st fld = some n) : z ≤ n := by
+  unfold readIntField? at hz; unfold readNatField? at hn
+  cases hr : readField? tags m p st fld with
+  | none => simp [hr] at hz
+  | some v =>
+    rw [hr] at hz hn
+    match v, hz, hn with
+    | .int k bv, hz, hn =>
+      simp only [bind, Option.bind] at hz hn
+      injection hz with hz; subst hz
+      cases hs : k.signed
+      · simp only [hs, Bool.not_false, ↓reduceIte] at hn
+        injection hn with hn; subst hn
+        rw [BitVec.toInt_eq_toNat_cond]; split <;> omega
+      · simp only [hs, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hn
+        split at hn
+        · injection hn with hn; subst hn; omega
+        · cases hn
+    | .undef, hz, _ => simp [bind, Option.bind] at hz
+    | .void, hz, _ => simp [bind, Option.bind] at hz
+    | .ptr _ _, hz, _ => simp [bind, Option.bind] at hz
+    | .null, hz, _ => simp [bind, Option.bind] at hz
+    | .fnPtr _, hz, _ => simp [bind, Option.bind] at hz
+    | .vaList _, hz, _ => simp [bind, Option.bind] at hz
+
+/-- The slack across `flush_pending` (which keeps all slack fields except `bi_valid`, and keeps
+`bi_valid < 8`). -/
+theorem dm_slack_ffp {tags : TypeEnv} {m3 m4 : Mem} {dw : DeflateWitness} {b : Nat}
+    (hsl : DeflateRestSlack tags m3 dw)
+    (hT : ∀ fld, fld ∈ restSlackFields → fld ≠ "bi_valid" →
+      readField? tags m4 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? tags m3 (.ptr dw.stBid 0) "internal_state" fld)
+    (hbv3 : ∃ z3, readIntField? tags m3 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some z3)
+    (hb4 : readNatField? tags m4 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b) (hb : b < 8) :
+    DeflateRestSlack tags m4 dw := by
+  intro sn se ss bs lv z h1 h2 h3 h4 h5 h6
+  have tN : ∀ fld, fld ∈ restSlackFields → fld ≠ "bi_valid" →
+      readNatField? tags m4 (.ptr dw.stBid 0) "internal_state" fld =
+        readNatField? tags m3 (.ptr dw.stBid 0) "internal_state" fld :=
+    fun fld h1 h2 => by unfold readNatField?; rw [hT fld h1 h2]
+  have tI : ∀ fld, fld ∈ restSlackFields → fld ≠ "bi_valid" →
+      readIntField? tags m4 (.ptr dw.stBid 0) "internal_state" fld =
+        readIntField? tags m3 (.ptr dw.stBid 0) "internal_state" fld :=
+    fun fld h1 h2 => by unfold readIntField?; rw [hT fld h1 h2]
+  obtain ⟨z3, hz3⟩ := hbv3
+  have := hsl sn se ss bs lv z3 ((tN _ (by simp [restSlackFields]) (by decide)).symm.trans h1)
+    ((tN _ (by simp [restSlackFields]) (by decide)).symm.trans h2)
+    ((tN _ (by simp [restSlackFields]) (by decide)).symm.trans h3)
+    ((tI _ (by simp [restSlackFields]) (by decide)).symm.trans h4)
+    ((tI _ (by simp [restSlackFields]) (by decide)).symm.trans h5) hz3
+  have hzle := dm_int_le_nat h6 hb4
+  exact ⟨this.1, this.2.1, this.2.2.1, by omega⟩
 
 end Zlib.Proof

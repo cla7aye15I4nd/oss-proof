@@ -239,7 +239,7 @@ theorem huffS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · simp [huffRetTy, vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast, IntKind.signed, valIntNum]
         simp only [hstk0, SymState.exitFn_of_stack_nil]
         rw [hos0]
-        exact hR _ _ _ (hcomp _ _ _ (hos0 ▸ block_fill_needMore_post hpre hpo r_lkf' (by omega) hf0))
+        exact hR _ _ _ (hcomp _ _ _ (hos0 ▸ block_fill_needMore_post hpre hpo hpre1 r_lkf' (by omega) hf0))
       · rw [cmpOrd_eq_false hf0]
         unfold vcBranch vcTruthy; simp only [Bool.false_eq_true, ↓reduceIte]
         refine ⟨fun hc => False.elim (hc rfl), fun _ => ?_⟩

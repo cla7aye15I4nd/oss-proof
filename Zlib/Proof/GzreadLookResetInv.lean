@@ -36,7 +36,8 @@ theorem gzr_inv_after_reset {tP : Bool} {tags : TypeEnv} {gEnv : Env} {m m4 : Me
     (hst : gw.stream? = some (.inl iw)) (hstid : iw'.stBid = iw.stBid) (hwin : iw'.win? = iw.win? ∨ iw'.win? = none)
     (hszF : readNatField? tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz) (hpos : 0 < sz)
     (hmodeF : readIntField? tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
-    (hkeep : ∀ b, b ≠ gw.gzBid → b ∉ iw.ownedList → (m.blocks b).isSome = true → m4.blocks b = m.blocks b)
+    (hkeep : ∀ b, b ∈ gw.ownedList → b ≠ gw.gzBid → b ∉ iw.ownedList → (m.blocks b).isSome = true →
+      m4.blocks b = m.blocks b)
     (hgzm : ∀ blk, m.blocks gw.gzBid = some blk → ∃ blk', m4.blocks gw.gzBid = some blk' ∧ BlockMetaEq blk blk')
     (hGS : ∀ fld, fld ≠ "direct" → fld ≠ "junk" → fld ≠ "how" → fld ≠ "strm" →
       readField? tags m4 (.ptr gw.gzBid 0) "gz_state" fld = readField? tags m (.ptr gw.gzBid 0) "gz_state" fld)
@@ -59,7 +60,8 @@ theorem gzr_inv_after_reset {tP : Bool} {tags : TypeEnv} {gEnv : Env} {m m4 : Me
   obtain ⟨g4, hg4, hm4⟩ := hgzm gzb hgzb
   have hkO : ∀ b, b ∈ gw.gzBid :: gw.pathBid :: gw.msg?.toList ++ gw.in?.toList ++ gw.out?.toList → b ≠ gw.gzBid →
       (m.blocks b).isSome = true → m4.blocks b = m.blocks b :=
-    fun b hb hne hs => hkeep b hne (gzr_notin_stream hnd0 hst hb) hs
+    fun b hb hne hs => hkeep b (by simp only [GzWitness.ownedList]; exact List.mem_append_left _ hb) hne
+      (gzr_notin_stream hnd0 hst hb) hs
   have hpa_ne : gw.pathBid ≠ gw.gzBid := by
     intro he; simp only [GzWitness.ownedList] at hnd0; rw [he] at hnd0
     exact (List.nodup_cons.mp hnd0).1 (by simp)

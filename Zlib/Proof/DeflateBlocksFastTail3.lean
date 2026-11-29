@@ -156,7 +156,7 @@ theorem flushBlockObl_aug {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 theorem post3_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m' : Mem} {os os' : OSState}
     {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {rv : Val}
-    (hp : FrozenDeflateBlockPost prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] rv m' os')
+    (hp : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] rv m' os')
     (hM : FastM11At prog.tags m' stBid) :
     FastBlockPost3 prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] rv m' os' := by
   refine ⟨hp, fun st fl ha => ?_⟩
@@ -167,7 +167,7 @@ theorem post3_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m' : M
 
 theorem fastM11At_of_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m' : Mem} {os os' : OSState}
     {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {rv : Val} {ss : Nat} {lvl : Int}
-    (hp : FrozenDeflateBlockPost prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] rv m' os')
+    (hp : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] rv m' os')
     (hins : readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "insert" = some (min ss 2))
     (hss : readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "strstart" = some ss)
     (hlvl : readIntField? prog.tags m' (.ptr stBid 0) "internal_state" "level" = some lvl) (hlvl0 : lvl ≠ 0) :

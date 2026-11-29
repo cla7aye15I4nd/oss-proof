@@ -93,7 +93,7 @@ theorem vc_crc_init {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
         rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
           first | exact ⟨rfl, rfl, rfl⟩ | exact absurd (by decide) hnd)
   have hc8 := hc7.step_st_mut hmut8 hsa8
-  refine hk _ bv_cr hc8 ⟨fun b hs hne_st _ _ => ?_, ?_⟩
+  refine hk _ bv_cr hc8 ⟨fun b hs hne_st _ _ => ?_, ?_, ?_⟩
   · dsimp only
     rw [hmut8.2.1 b hne_st]
     rcases Option.isSome_iff_exists.mp hs with ⟨_, hb⟩
@@ -105,5 +105,8 @@ theorem vc_crc_init {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       rw [hro7.2.1 _ (mem_lt_nextBlock hsb0)]
     show readField? ctx.prog.tags m8 (.ptr ctx.sb ctx.soff) _ _ = readField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) _ _
     rw [readField?_congr_block _ hsb8, readField?_congr_block _ hsb7]
+  · intro ht
+    obtain ⟨sb0, hsb0, _⟩ := hc.strm_bounds
+    exact (ht.of_roExt hro7 (by rw [hsb0]; rfl)).of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)
 
 end Zlib.Proof.InflateMain

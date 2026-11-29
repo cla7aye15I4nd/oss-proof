@@ -19,7 +19,7 @@ open Zlib.Proof.Infback (infStatePtrTy strmParamTy vcStmtGen_doWhileZero)
 set_option maxRecDepth 200000
 
 theorem SetFr.of_mem_eq' {ctx : IfCtx} {s s' : SymState} (h : s'.mem = s.mem) : SetFr ctx s s' :=
-  ⟨fun b _ _ _ _ => by rw [h], by rw [h]⟩
+  ⟨fun b _ _ _ _ => by rw [h], by rw [h], fun ht => hd_tot_of_eq ht h⟩
 
 /-- Facts at a point of a gzip header mode (FLAGS … COMMENT), measured against the entry `n`. -/
 structure HdrState (ctx : IfCtx) (n : Nat) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals)
@@ -40,7 +40,7 @@ theorem HdrState.of_loop {ctx : IfCtx} {n : Nat} {s : SymState}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} (hh : IfHead ctx rv sf sv s) (hn : n = ifMeas ctx s)
     (hlo : 16181 ≤ sf.mode.toNat) (hhi : sf.mode.toNat ≤ 16190) : HdrState ctx n rv sf sv s :=
   ⟨hh.core, hh.inv, hh.ghost, hh.msg, hh.ret0 (by have e : M_BAD = 16209 := rfl; omega), hh.head_eq,
-    IfHeadOk.ofHead hh.headC hh.headFix, by omega, hlo, hhi, hh.lf.2.1⟩
+    IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2, by omega, hlo, hhi, hh.lf.2.1⟩
 
 /-- In a header mode, input has been consumed whenever the call started at HEAD with `bits = 0`. -/
 theorem HdrState.cons {ctx : IfCtx} {n : Nat} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
@@ -57,12 +57,12 @@ theorem HdrState.cons {ctx : IfCtx} {n : Nat} {rv : IfRegs} {sf : IfFields} {sv 
 
 theorem hdr_leave_of_pull {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf : IfFields} {sv : IfStkVals}
     {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hc' : IfCore ctx rv' sf sv s')
-    (h0 : rv'.have_ = 0) (hag : NbAgree rv rv') (hmem : s'.mem = s.mem) (hTI : HdTotalsInv ctx) :
+    (h0 : rv'.have_ = 0) (hag : NbAgree rv rv') (hmem : s'.mem = s.mem) :
     IfLeavePostG ctx s' := by
   obtain ⟨a1, _, _, _, a5, _, _, _, a9⟩ := hag
   have hret : rv'.ret = .int .i32 0 := a1.trans h.ret0
   refine ⟨rv', sf, sv, hc', hmem ▸ h.inv, ⟨?_, ?_⟩, hmem ▸ h.msg, ?_, ?_,
-    ⟨fun _ => h.lo, h.ws, hTI _ _ _ _ hc'⟩⟩
+    ⟨fun _ => h.lo, h.ws, hd_tot_of_eq h.headOk.2 hmem⟩⟩
   · intro hm0 hb0 hhv
     have := h.cons hm0 hb0
     omega
@@ -258,14 +258,14 @@ theorem headIfStore_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
   dsimp only
   rw [vcExprR_lit_mk]
   dsimp only [CTy.decay, Sem.ofIntCast]
-  rcases hho with h0 | ⟨⟨htc, hrest⟩, hfix⟩
+  rcases hho with ⟨h0 | ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   · rw [hhd, h0]
     erw [vcBinary_null_zero_ne]
     split
     · unfold vcBranch vcTruthy
-      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc (Or.inl h0) hinv hmsg (fun _ _ _ _ => Or.inr rfl)⟩
+      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg (fun _ _ _ _ => Or.inr rfl)⟩
     · rename_i hnp; exact absurd (by decide) hnp
-  have hho : IfHeadOk ctx m := Or.inr ⟨⟨htc, hrest⟩, hfix⟩
+  have hho : IfHeadOk ctx m := ⟨Or.inr ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   have htc0 := htc
   obtain ⟨hb, ho, hblk, hptr, hbk, hperm, _, _⟩ := htc0
   rw [hptr] at htc
@@ -618,14 +618,14 @@ theorem headIfStore_u64 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   dsimp only
   rw [vcExprR_lit_mk]
   dsimp only [CTy.decay, Sem.ofIntCast]
-  rcases hho with h0 | ⟨⟨htc, hrest⟩, hfix⟩
+  rcases hho with ⟨h0 | ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   · rw [hhd, h0]
     erw [vcBinary_null_zero_ne]
     split
     · unfold vcBranch vcTruthy
-      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc (Or.inl h0) hinv hmsg (fun _ _ _ _ => Or.inr rfl)⟩
+      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg (fun _ _ _ _ => Or.inr rfl)⟩
     · rename_i hnp; exact absurd (by decide) hnp
-  have hho : IfHeadOk ctx m := Or.inr ⟨⟨htc, hrest⟩, hfix⟩
+  have hho : IfHeadOk ctx m := ⟨Or.inr ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   have htc0 := htc
   obtain ⟨hb, ho, hblk, hptr, hbk, hperm, _, _⟩ := htc0
   rw [hptr] at htc

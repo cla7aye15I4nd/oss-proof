@@ -60,7 +60,7 @@ theorem dm_trl_of_skip {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3
     (hcf : flush.toInt = 0 ∨ readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666) :
     DMTrlPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf := by
   refine ⟨hd.1, hd.2.1, fun h4 => ?_, fun aI aI' aO aO' w ha1 ha2 _ _ _ _ _ hf4 hpos hs3 => ?_,
-    fun _ aI' aO' h1 _ _ => ?_, fun aO' p' _ _ h3 => ?_⟩
+    fun aI' aO' h1 _ _ => ?_, fun aO' p' _ _ h3 => ?_, fun _ => hd.2.2.1, fun _ => hd.2.2.2⟩
   · rcases hcf with h0 | h6
     · omega
     · exact h6
@@ -68,7 +68,9 @@ theorem dm_trl_of_skip {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3
     · rcases hpos with hpos | hpos
       · left; rw [hai0] at ha2; injection ha2 with e; omega
       · exact absurd h0 hpos
-    · exact absurd (hd.1.2.2.2.2.2.2 h6) hs3
+    · rcases hs3 with hs3 | hs3
+      · exact absurd (hd.1.2.2.2.2.2.2.1 h6) hs3
+      · left; rw [hai0] at ha2; injection ha2 with e; omega
   · rw [hai0] at h1; injection h1 with e; exact e.symm
   · rw [hd.2.2.1] at h3; injection h3 with e; exact e.symm
 

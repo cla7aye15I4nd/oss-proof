@@ -11,7 +11,7 @@ namespace Zlib.Proof.HdrSmall
 
 open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesScan Zlib.Proof.TreesSend Zlib.Proof.TreesHdrSmall
-  Zlib.Proof.TreesHdrSmallFinal
+  Zlib.Proof.TreesHdrSmallFinal Zlib.Proof.TreesBitlenSetup
 
 theorem S11_add (f g : Nat → Nat) : S11 (fun l => f l + g l) = S11 f + S11 g := by
   simp only [S11]; omega
@@ -188,10 +188,26 @@ theorem f_kraftL (h11 : ∀ i < 286, lLen i ≤ 11)
       (vOf pblk litBuf n maxL maxD hdr lLen dLen).e l) * 2 ^ (11 - l)) ≤ 2 ^ 11 := by
   have hk := kraft_by_len h11 hkr
   rw [vOf_hA, vOf_hB, vOf_e]
-  have e : (fun l => (cntIn lLen 0 256 l + cntIn lLen 257 286 l + (if lLen 256 = l then 1 else 0)) *
-      2 ^ (11 - l)) = fun l => cntIn lLen 0 286 l * 2 ^ (11 - l) :=
-    funext (fun l => by rw [cntIn_lit]; congr 1; omega)
-  rw [e]; exact hk
+  have e : ∀ l, cntIn lLen 0 286 l = cntIn lLen 0 256 l + (if lLen 256 = l then 1 else 0) +
+      cntIn lLen 257 286 l := cntIn_lit lLen
+  simp only [S11, e] at hk ⊢
+  simp only [Nat.one_ne_zero, show (2:Nat) ≠ 0 by decide, show (3:Nat) ≠ 0 by decide,
+    show (4:Nat) ≠ 0 by decide, show (5:Nat) ≠ 0 by decide, show (6:Nat) ≠ 0 by decide,
+    show (7:Nat) ≠ 0 by decide, show (8:Nat) ≠ 0 by decide, show (9:Nat) ≠ 0 by decide,
+    show (10:Nat) ≠ 0 by decide, show (11:Nat) ≠ 0 by decide, ↓reduceIte]
+  generalize (2 : Nat) ^ (11 - 1) = p1 at hk ⊢
+  generalize (2 : Nat) ^ (11 - 2) = p2 at hk ⊢
+  generalize (2 : Nat) ^ (11 - 3) = p3 at hk ⊢
+  generalize (2 : Nat) ^ (11 - 4) = p4 at hk ⊢
+  generalize (2 : Nat) ^ (11 - 5) = p5 at hk ⊢
+  generalize (2 : Nat) ^ (11 - 6) = p6 at hk ⊢
+  generalize (2 : Nat) ^ (11 - 7) = p7 at hk ⊢
+  generalize (2 : Nat) ^ (11 - 8) = p8 at hk ⊢
+  generalize (2 : Nat) ^ (11 - 9) = p9 at hk ⊢
+  generalize (2 : Nat) ^ (11 - 10) = p10 at hk ⊢
+  generalize (2 : Nat) ^ (11 - 11) = p11 at hk ⊢
+  simp only [Nat.add_mul] at hk ⊢
+  omega
 
 theorem f_kraftD (h11 : ∀ i < 30, dLen i ≤ 11)
     (hkr : rs (fun i => if dLen i = 0 then 0 else 2 ^ (15 - dLen i)) 30 ≤ 2 ^ 15) :
@@ -287,16 +303,17 @@ theorem f_fw {F len : Nat → Nat} {lo N M D j : Nat} (hNM : N ≤ M) (hfw : Fib
         omega
   · rw [ite_eq_right hc, ite_eq_right hc, ite_eq_right (fun h => hc ⟨h.1, h.2.1⟩)]; omega
 
-theorem f_maxL {j : Nat} (hj : j < 286) (hjD : lLen j = mx lLen 286) :
-    1 ≤ (vOf pblk litBuf n maxL maxD hdr lLen dLen).hA (mx lLen 286) +
-      (vOf pblk litBuf n maxL maxD hdr lLen dLen).hB (mx lLen 286) +
-      (vOf pblk litBuf n maxL maxD hdr lLen dLen).e (mx lLen 286) := by
+theorem f_maxL {j D : Nat} (hj : j < 286) (hjD : lLen j = D) (hj0 : lLen j ≠ 0) :
+    1 ≤ (vOf pblk litBuf n maxL maxD hdr lLen dLen).hA D +
+      (vOf pblk litBuf n maxL maxD hdr lLen dLen).hB D +
+      (vOf pblk litBuf n maxL maxD hdr lLen dLen).e D := by
   rw [vOf_hA, vOf_hB, vOf_e]
   by_cases h1 : j < 256
   · have := cnt_pos (lo := 0) (N := 256) (Nat.zero_le j) h1 hjD; omega
   · by_cases h2 : j = 256
     · subst h2; simp only [hjD, ↓reduceIte]; omega
-    · have := cnt_pos (lo := 257) (N := 286) (by omega) hj hjD; omega
+    · have := cnt_pos (lo := 257) (N := 286) (by omega) hj hjD
+      simp only [show D ≠ 0 by omega, ↓reduceIte]; omega
 
 theorem f_maxD {j : Nat} (hj : j < 30) (hjD : dLen j = max 1 (mx dLen 30)) :
     1 ≤ (vOf pblk litBuf n maxL maxD hdr lLen dLen).hD (max 1 (mx dLen 30)) := by
@@ -304,25 +321,24 @@ theorem f_maxD {j : Nat} (hj : j < 30) (hjD : dLen j = max 1 (mx dLen 30)) :
 
 theorem f_depE (hdist : ∀ j < n, symDistAt pblk litBuf j ≤ 32768)
     (hfw : FibWeight (symLtreeFreq pblk litBuf n) lLen 286) (h256 : 1 ≤ lLen 256)
-    {j : Nat} (hj : j < 286) (hjD : lLen j = mx lLen 286) :
-    ∀ l, (mx lLen 286 < l ∨ 1 < fib (mx lLen 286 - l + 1)) →
+    {j D : Nat} (hj : j < 286) (hjD : lLen j = D) (hle : lLen 256 ≤ D) :
+    ∀ l, (D < l ∨ 1 < fib (D - l + 1)) →
       (vOf pblk litBuf n maxL maxD hdr lLen dLen).e l = 0 := by
   intro l hl
   rw [vOf_e]
   apply ite_eq_right; intro he
-  have hle := le_mx lLen 286 256 (by decide)
   have hF := (TreesHdrSmallPrefix.symFreq_counts pblk litBuf hdist n (Nat.le_refl _)).2.1
   rcases hl with hl | hl
   · omega
   · by_cases hlt : lLen 256 < lLen j
     · have := hfw 256 (by decide) j hj (by omega) (by omega) hlt
       rw [hF, hjD, he] at this; simp at this; omega
-    · have : mx lLen 286 - l + 1 = 1 := by omega
+    · have : D - l + 1 = 1 := by omega
       rw [this] at hl; exact absurd hl (by decide)
 
-theorem f_fibdepL (hfib : FibDepth (symLtreeFreq pblk litBuf n) lLen 286) {j : Nat} (hj : j < 286)
-    (hjD : lLen j = mx lLen 286) (h0 : lLen j ≠ 0) :
-    fib (mx lLen 286 + 2) ≤ (vOf pblk litBuf n maxL maxD hdr lLen dLen).n + 3 := by
+theorem f_fibdepL (hfib : FibDepth (symLtreeFreq pblk litBuf n) lLen 286) {j D : Nat} (hj : j < 286)
+    (hjD : lLen j = D) (h0 : lLen j ≠ 0) :
+    fib (D + 2) ≤ (vOf pblk litBuf n maxL maxD hdr lLen dLen).n + 3 := by
   have := hfib j hj h0
   have hW := TreesNearOpt.symLtreeFreq_weight_le pblk litBuf n
   rw [vOf_n, ← hjD]; omega
@@ -386,9 +402,9 @@ theorem f_covL (hl15 : ∀ i < 286, lLen i ≤ 15) (hmaxL : maxL ≤ 285) :
   intro l
   rw [vOf_qL, vOf_hA, vOf_hB, vOf_e]
   simp only
-  by_cases hl : l ≤ 15
-  · rw [ite_eq_left hl]
-    have h1 := rle_cov_len (len := lLen) (maxCode := maxL) (fun i hi => hl15 i (by omega)) hl
+  by_cases hl : 1 ≤ l ∧ l ≤ 15
+  · rw [ite_eq_left hl, ite_eq_right (show ¬ l = 0 by omega)]
+    have h1 := rle_cov_len (len := lLen) (maxCode := maxL) (fun i hi => hl15 i (by omega)) hl.2
     have h2 := cntIn_mono_hi lLen l (show maxL + 1 ≤ 286 by omega)
     rw [cntIn_lit] at h2; omega
   · rw [ite_eq_right hl]; omega
@@ -444,6 +460,10 @@ theorem f_covLnz (hl11 : ∀ i < 286, lLen i ≤ 11) (hmaxL : maxL ≤ 285) :
   rw [vOf_qL, vOf_qL16, vOf_hA, vOf_hB, vOf_e]
   simp only [S11, cntIn_lit] at hn
   simp only [S11] at h ⊢
+  simp only [Nat.one_ne_zero, show (2:Nat) ≠ 0 by decide, show (3:Nat) ≠ 0 by decide,
+    show (4:Nat) ≠ 0 by decide, show (5:Nat) ≠ 0 by decide, show (6:Nat) ≠ 0 by decide,
+    show (7:Nat) ≠ 0 by decide, show (8:Nat) ≠ 0 by decide, show (9:Nat) ≠ 0 by decide,
+    show (10:Nat) ≠ 0 by decide, show (11:Nat) ≠ 0 by decide, ↓reduceIte] at h ⊢
   simp only [show (1 : Nat) ≤ 15 from by decide, show (2 : Nat) ≤ 15 from by decide,
     show (3 : Nat) ≤ 15 from by decide, show (4 : Nat) ≤ 15 from by decide,
     show (5 : Nat) ≤ 15 from by decide, show (6 : Nat) ≤ 15 from by decide,
@@ -546,5 +566,126 @@ theorem f_hopt (hl11 : ∀ i < 286, lLen i ≤ 11) (hd11 : ∀ i < 30, dLen i �
   omega
 
 end Fields5
+
+section Fields6
+variable {pblk : C99.Block} {litBuf n maxL maxD : Nat} {lLen dLen : Nat → Nat}
+
+theorem rleRun_freq_mono (len : Nat → Nat) (maxCode s : Nat) :
+    ∀ a b, a ≤ b → (rleRun len maxCode a).2 s ≤ (rleRun len maxCode b).2 s
+  | a, 0, h => by have : a = 0 := by omega
+                  subst this; exact Nat.le_refl _
+  | a, b + 1, h => by
+    by_cases hab : a = b + 1
+    · subst hab; exact Nat.le_refl _
+    · have := rleRun_freq_mono len maxCode s a b (by omega)
+      simp only [rleRun, rleStep]
+      split <;> simp only <;> omega
+
+theorem rleA_le (len : Nat → Nat) {maxL : Nat} (h : 255 ≤ maxL) (s : Nat) :
+    rleA len maxL s ≤ rleTotalFreq len maxL s := by
+  unfold rleA rleTotalFreq; exact rleRun_freq_mono len maxL s 256 (maxL + 1) (by omega)
+
+theorem rle_zero_hi {len : Nat → Nat} {maxCode : Nat} (hlen : ∀ i ≤ maxCode, len i ≤ 11)
+    {s : Nat} (hs1 : 12 ≤ s) (hs2 : s ≤ 15) : rleTotalFreq len maxCode s = 0 := by
+  have h := rle_cov_len (len := len) (maxCode := maxCode) (fun i hi => by have := hlen i hi; omega) hs2
+  have : cntIn len 0 (maxCode + 1) s = 0 :=
+    rs_eq_zero (fun i hi => ite_eq_right (fun h => by have := hlen i (by omega); omega))
+  omega
+
+theorem pt_mul (p q c : Nat) : 2 * (p * (q + c)) + p = (2 * (q + c) + 1) * p := by
+  rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm (2 * (q + c)) p, Nat.mul_left_comm]
+
+theorem xbl_vals : extraBlbitsNat 0 = 0 ∧ extraBlbitsNat 1 = 0 ∧ extraBlbitsNat 2 = 0 ∧
+    extraBlbitsNat 3 = 0 ∧ extraBlbitsNat 4 = 0 ∧ extraBlbitsNat 5 = 0 ∧ extraBlbitsNat 6 = 0 ∧
+    extraBlbitsNat 7 = 0 ∧ extraBlbitsNat 8 = 0 ∧ extraBlbitsNat 9 = 0 ∧ extraBlbitsNat 10 = 0 ∧
+    extraBlbitsNat 11 = 0 ∧ extraBlbitsNat 16 = 2 ∧ extraBlbitsNat 17 = 3 ∧ extraBlbitsNat 18 = 7 := by
+  decide
+
+theorem f_hdr {blLen : Nat → Nat} {blcodes : Nat} (hbc : blcodes ≤ 19) (hmaxL1 : 256 ≤ maxL)
+    (hl11 : ∀ i < 286, lLen i ≤ 11) (hd11 : ∀ i < 30, dLen i ≤ 11)
+    (hmaxL : maxL ≤ 285) (hmaxD : maxD ≤ 29)
+    (hbl : BlTreeNearOpt 1 2 lLen dLen blLen maxL maxD) :
+    ∀ a : Nat → Nat, (∀ b < 19, 1 ≤ a b ∧ a b ≤ 16) → rs (fun b => 2 ^ (16 - a b)) 19 ≤ 2 ^ 16 →
+      2 * (vOf pblk litBuf n maxL maxD
+        (14 + 3 * blcodes + rleTotalBits lLen maxL blLen + rleTotalBits dLen maxD blLen) lLen dLen).H ≤
+      142 + altCost a (vOf pblk litBuf n maxL maxD
+        (14 + 3 * blcodes + rleTotalBits lLen maxL blLen + rleTotalBits dLen maxD blLen) lLen dLen) := by
+  intro a halt hkr
+  have hl : ∀ i ≤ maxL, lLen i ≤ 15 := fun i hi => by have := hl11 i (by omega); omega
+  have hd : ∀ i ≤ maxD, dLen i ≤ 15 := fun i hi => by have := hd11 i (by omega); omega
+  have h1 := hdr_le_alt hl hd hbl a halt hkr
+  have e : 2 * rs (fun b => blFreq lLen dLen maxL maxD b * (a b + extraBlbitsNat b)) 19 +
+      1 * rs (blFreq lLen dLen maxL maxD) 19 =
+      rs (fun b => (2 * (a b + extraBlbitsNat b) + 1) * blFreq lLen dLen maxL maxD b) 19 := by
+    rw [Nat.one_mul, ← rs_mul, ← rs_add]; exact rs_congr (fun b _ => pt_mul _ _ _)
+  rw [e, rs_19_split] at h1
+  have hL := fun s (h1 : 12 ≤ s) (h2 : s ≤ 15) =>
+    rle_zero_hi (len := lLen) (maxCode := maxL) (fun i hi => hl11 i (by omega)) h1 h2
+  have hD := fun s (h1 : 12 ≤ s) (h2 : s ≤ 15) =>
+    rle_zero_hi (len := dLen) (maxCode := maxD) (fun i hi => hd11 i (by omega)) h1 h2
+  have hA0 := rleA_le lLen (maxL := maxL) (by omega) 0
+  have hA17 := rleA_le lLen (maxL := maxL) (by omega) 17
+  have hA18 := rleA_le lLen (maxL := maxL) (by omega) 18
+  obtain ⟨x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x16, x17, x18⟩ := xbl_vals
+  unfold altCost
+  rw [vOf_H, vOf_qL, vOf_qD, vOf_qL16, vOf_qD16, vOf_z0A, vOf_z0B, vOf_z0D, vOf_z17A, vOf_z17B,
+    vOf_z17D, vOf_z18A, vOf_z18B, vOf_z18D]
+  rw [show rleA lLen maxL 0 + (rleTotalFreq lLen maxL 0 - rleA lLen maxL 0) = rleTotalFreq lLen maxL 0 by omega,
+    show rleA lLen maxL 17 + (rleTotalFreq lLen maxL 17 - rleA lLen maxL 17) = rleTotalFreq lLen maxL 17 by omega,
+    show rleA lLen maxL 18 + (rleTotalFreq lLen maxL 18 - rleA lLen maxL 18) = rleTotalFreq lLen maxL 18 by omega]
+  simp only [S11, blFreq, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x16, x17, x18,
+    hL 12 (by decide) (by decide), hL 13 (by decide) (by decide), hL 14 (by decide) (by decide),
+    hL 15 (by decide) (by decide), hD 12 (by decide) (by decide), hD 13 (by decide) (by decide),
+    hD 14 (by decide) (by decide), hD 15 (by decide) (by decide), Nat.add_zero, Nat.mul_zero,
+    Nat.reduceLeDiff, and_self, ↓reduceIte] at h1 ⊢
+  omega
+
+end Fields6
+
+section Fields7
+variable {pblk : C99.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
+
+theorem f_fwB {D j : Nat} (hfw : FibWeight (symLtreeFreq pblk litBuf n) lLen 286)
+    (hD : ∀ i < 286, lLen i ≤ D) (hj : j < 286) (hjD : lLen j = D)
+    (hFl : ∀ i < 286, symLtreeFreq pblk litBuf n i ≠ 0 → lLen i ≠ 0)
+    (hdum : DummyOnly (symLtreeFreq pblk litBuf n) lLen 286) :
+    ∀ l, l ≤ D → fib (D - l + 1) * (vOf pblk litBuf n maxL maxD hdr lLen dLen).hB l ≤
+      (vOf pblk litBuf n maxL maxD hdr lLen dLen).wB l := by
+  intro l hl
+  rw [vOf_hB, vOf_wB]
+  by_cases hl0 : l = 0
+  · subst hl0; simp only [↓reduceIte, Nat.mul_zero]; exact Nat.zero_le _
+  · simp only [hl0, ↓reduceIte]
+    have h1 := f_fw (lo := 257) (Nat.le_refl 286) hfw hD hj hjD hFl l hl
+    have h2 : dumIn (symLtreeFreq pblk litBuf n) lLen 257 286 l = 0 :=
+      rs_eq_zero (fun i hi => ite_eq_right (fun h => by
+        have := hdum i hi h.2.2 (by rw [h.2.1]; exact hl0); omega))
+    rw [h2, Nat.mul_zero, Nat.add_zero] at h1; omega
+
+theorem f_wubB (hFL : ∀ i < 286, symLtreeFreq pblk litBuf n i ≤ 251)
+    (hFl : ∀ i < 286, symLtreeFreq pblk litBuf n i ≠ 0 → lLen i ≠ 0) :
+    ∀ l, (vOf pblk litBuf n maxL maxD hdr lLen dLen).wB l ≤
+      251 * (vOf pblk litBuf n maxL maxD hdr lLen dLen).hB l := by
+  intro l
+  rw [vOf_wB, vOf_hB]
+  by_cases hl0 : l = 0
+  · subst hl0
+    simp only [↓reduceIte, Nat.mul_zero]
+    apply Nat.le_of_eq
+    exact rs_eq_zero (fun i hi => by
+      by_cases hc : 257 ≤ i ∧ lLen i = 0
+      · rw [ite_eq_left hc]
+        exact Classical.byContradiction fun hF => hFl i hi hF hc.2
+      · rw [ite_eq_right hc])
+  · simp only [hl0, ↓reduceIte]; exact f_wub hFL l
+
+theorem f_depB {D : Nat} (hD : ∀ i < 286, lLen i ≤ D) :
+    ∀ l, D < l → (vOf pblk litBuf n maxL maxD hdr lLen dLen).hB l = 0 := by
+  intro l hl
+  rw [vOf_hB]
+  simp only [show l ≠ 0 by omega, ↓reduceIte]
+  exact f_dep hD l hl
+
+end Fields7
 
 end Zlib.Proof.HdrSmall

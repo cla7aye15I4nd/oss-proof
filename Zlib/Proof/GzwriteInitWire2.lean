@@ -16,7 +16,7 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.Gzl
 set_option maxRecDepth 200000
 
 abbrev gzInitK (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState) (gz : BlockId) : ContPost :=
-  gzwKBlk (fnEntryPost gzwriteTU_fn_gz_init (FrozenGzInitPost prog gEnv m0 os0) m os [.ptr gz 0]) 1
+  gzwKBlk (fnEntryPost gzwriteTU_fn_gz_init (FrozenGzInitPostC prog gEnv m0 os0) m os [.ptr gz 0]) 1
 
 /-- Memory facts after `state->in = malloc(...)` succeeded. -/
 def GzInitInOk (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState) (gz : BlockId)
@@ -58,7 +58,7 @@ def GzInitDirectRetHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : P
       (∃ w, readNatField? prog.tags m (.ptr gz 0) "gz_state" "want" = some w ∧
         readField? prog.tags m2 (.ptr gz 0) "gz_state" "size" = some (.int .u32 (BitVec.ofNat 32 w))) →
       (∃ d, readIntField? prog.tags m (.ptr gz 0) "gz_state" "direct" = some d ∧ d ≠ 0) →
-      FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 0) m2 os'
+      FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 0) m2 os'
 
 theorem gzInitAfterIn_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

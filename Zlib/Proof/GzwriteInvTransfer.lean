@@ -15,7 +15,7 @@ theorem gzwInv_transfer {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : Mem}
     (hmode : readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153)
     (hsz : readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some sz) (hpos : 0 < sz)
     (hin1 : readField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "in" = some (.ptr ib 0))
-    (hG : ∀ fld fd, gzStateSchema.field? fld = some fd → fd.off + fd.sz ≤ 136 → fld ≠ "skip" →
+    (hG : ∀ fld fd, gzStateSchema.field? fld = some fd → 24 ≤ fd.off → fd.off + fd.sz ≤ 136 → fld ≠ "skip" →
       readField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" fld)
     (hX : ∀ fld, (fld = "have" ∨ fld = "next") → readField? prog.tags m3 (.ptr gw.gzBid 0) "gzFile_s" fld =
       readField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" fld)
@@ -55,14 +55,14 @@ theorem gzwInv_transfer {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : Mem}
   have hpa : m3.blocks gw.pathBid = m1.blocks gw.pathBid := hoth _ (by simp [GzWitness.ownedList])
     (fun heq => by dsimp only [GzWitness.ownedList] at hnd; exact (List.nodup_cons.mp hnd).1 (by simp [heq]))
     (hne_in _ (by simp [GzWitness.ownedList]))
-  have rI : ∀ fld fd, gzStateSchema.field? fld = some fd → fd.off + fd.sz ≤ 136 → fld ≠ "skip" → ∀ z,
+  have rI : ∀ fld fd, gzStateSchema.field? fld = some fd → 24 ≤ fd.off → fd.off + fd.sz ≤ 136 → fld ≠ "skip" → ∀ z,
       readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" fld = some z →
-      readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" fld = some z := fun fld fd hf hle hne z hz => by
-    unfold readIntField? at *; rw [hG fld fd hf hle hne]; exact hz
-  have rN : ∀ fld fd, gzStateSchema.field? fld = some fd → fd.off + fd.sz ≤ 136 → fld ≠ "skip" → ∀ z,
+      readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" fld = some z := fun fld fd hf h24 hle hne z hz => by
+    unfold readIntField? at *; rw [hG fld fd hf h24 hle hne]; exact hz
+  have rN : ∀ fld fd, gzStateSchema.field? fld = some fd → 24 ≤ fd.off → fd.off + fd.sz ≤ 136 → fld ≠ "skip" → ∀ z,
       readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" fld = some z →
-      readNatField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" fld = some z := fun fld fd hf hle hne z hz => by
-    unfold readNatField? at *; rw [hG fld fd hf hle hne]; exact hz
+      readNatField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" fld = some z := fun fld fd hf h24 hle hne z hz => by
+    unfold readNatField? at *; rw [hG fld fd hf h24 hle hne]; exact hz
   have rXI : ∀ fld, (fld = "have" ∨ fld = "next") → ∀ z, readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" fld = some z →
       readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gzFile_s" fld = some z := fun fld hfl z hz => by
     unfold readIntField? at *; rw [hX fld hfl]; exact hz
@@ -78,18 +78,18 @@ theorem gzwInv_transfer {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : Mem}
       readIntField? prog.tags m3 (.ptr gw.gzBid 136) "z_stream_s" fld = some z := fun fld fd hf hle z hz => by
     unfold readIntField? at *; rw [hS fld fd hf hle]; exact hz
   refine ⟨hnd, hgz3, ⟨plen, hp_blk.congr_blocks hpa, strlenAt_congr_block hpa hp_str,
-      by rw [hG "path" _ (by gz_schema_field_tac) (by decide) (by decide)]; exact hp_fld⟩, ?_,
+      by rw [hG "path" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide)]; exact hp_fld⟩, ?_,
     31153, fd, sz, want, direct, again, past, level, strat, s3, err, xHave, p3,
-    rI "mode" _ (by gz_schema_field_tac) (by decide) (by decide) _ hmode, rI "fd" _ (by gz_schema_field_tac) (by decide) (by decide) _ f2,
-    rN "size" _ (by gz_schema_field_tac) (by decide) (by decide) _ hsz, rN "want" _ (by gz_schema_field_tac) (by decide) (by decide) _ f4,
-    rI "direct" _ (by gz_schema_field_tac) (by decide) (by decide) _ f5, rI "again" _ (by gz_schema_field_tac) (by decide) (by decide) _ f6,
-    rI "past" _ (by gz_schema_field_tac) (by decide) (by decide) _ f7, rI "level" _ (by gz_schema_field_tac) (by decide) (by decide) _ f8,
-    rI "strategy" _ (by gz_schema_field_tac) (by decide) (by decide) _ f9, hs3,
-    rI "err" _ (by gz_schema_field_tac) (by decide) (by decide) _ f11, rXN "have" (Or.inl rfl) _ f12, hp3,
+    rI "mode" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ hmode, rI "fd" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ f2,
+    rN "size" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ hsz, rN "want" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ f4,
+    rI "direct" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ f5, rI "again" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ f6,
+    rI "past" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ f7, rI "level" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ f8,
+    rI "strategy" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ f9, hs3,
+    rI "err" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ f11, rXN "have" (Or.inl rfl) _ f12, hp3,
     b1, b2, b3, b4, b5, h6, h7', h8, h9, h10, fun h7 => absurd h7 (by decide), ?_, fun h0 => absurd h0 (by omega),
     fun ⟨_, h7⟩ => absurd h7 (by decide), fun _ => ?_⟩
   · cases hmg : gw.msg? with
-    | none => rw [hmg] at hmsg; rw [hG "msg" _ (by gz_schema_field_tac) (by decide) (by decide)]; exact hmsg
+    | none => rw [hmg] at hmsg; rw [hG "msg" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide)]; exact hmsg
     | some mb =>
       rw [hmg] at hmsg
       obtain ⟨mlen, hm_blk, hm_str, hm_fld⟩ := hmsg
@@ -99,16 +99,16 @@ theorem gzwInv_transfer {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : Mem}
       have hmb : m3.blocks mb = m1.blocks mb := hoth mb (by simp [GzWitness.ownedList, hmg]) hmb_ng
         (hne_in mb (by simp [GzWitness.ownedList, hmg]))
       exact ⟨mlen, hm_blk.congr_blocks hmb, strlenAt_congr_block hmb hm_str,
-        by rw [hG "msg" _ (by gz_schema_field_tac) (by decide) (by decide)]; exact hm_fld⟩
-  · intro hw; obtain ⟨rst, hrst⟩ := hmw hw; exact ⟨rst, rI "reset" _ (by gz_schema_field_tac) (by decide) (by decide) _ hrst⟩
+        by rw [hG "msg" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide)]; exact hm_fld⟩
+  · intro hw; obtain ⟨rst, hrst⟩ := hmw hw; exact ⟨rst, rI "reset" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) _ hrst⟩
   · obtain ⟨blk3, hb3, hmeta, hinC⟩ := hib inBlk hin_m
     refine ⟨hd1, hxh, ib, blk3, hinw, hb3, hmeta.2.2.2.1.trans hin_k, hmeta.2.2.1.trans hin_p,
       by rw [hmeta.1]; exact hin_sz, by rw [hmeta.2.1]; exact hin_al,
-      by rw [hG "in" _ (by gz_schema_field_tac) (by decide) (by decide)]; exact hin1,
+      by rw [hG "in" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide)]; exact hin1,
       hinC,
       hdir1, fun hd0 => ?_⟩
     obtain ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw, hout_m, hout_k, hout_p, hout_sz, hout_al, hout_f,
-      hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytesO⟩ := hdir0 hd0
+      hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytesO, hslack⟩ := hdir0 hd0
     have hout_eq : m3.blocks outBid = m1.blocks outBid := hoth outBid (by simp [GzWitness.ownedList, houtw])
       (gw_owned_other_ne hnd (by simp [houtw])).2.1 (hne_in outBid (by simp [GzWitness.ownedList, houtw]))
     have hdw_eq : ∀ b ∈ dw.ownedList, m3.blocks b = m1.blocks b := fun b hb =>
@@ -117,7 +117,7 @@ theorem gzwInv_transfer {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : Mem}
         (hne_in b (by simp [GzWitness.ownedList, hstrw, GzWitness.streamOwnedList, hb]))
     have hst_eq := hdw_eq dw.stBid (.head _)
     exact ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw, hout_eq.trans hout_m, hout_k, hout_p, hout_sz,
-      hout_al, by rw [hG "out" _ (by gz_schema_field_tac) (by decide) (by decide)]; exact hout_f,
+      hout_al, by rw [hG "out" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide)]; exact hout_f,
       DeflateStateInv.congr_blocks hdw_eq
         ⟨hS "state" _ (by gz_schema_field_tac) (by decide), hS "zalloc" _ (by gz_schema_field_tac) (by decide),
          hS "zfree" _ (by gz_schema_field_tac) (by decide), hS "opaque" _ (by gz_schema_field_tac) (by decide),
@@ -129,6 +129,7 @@ theorem gzwInv_transfer {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : Mem}
        let ⟨z, hz⟩ := hacc.2.2.1; ⟨z, rSN "adler" _ (by gz_schema_field_tac) (by decide) _ hz⟩,
        let ⟨z, hz⟩ := hacc.2.2.2; ⟨z, rSI "data_type" _ (by gz_schema_field_tac) (by decide) _ hz⟩⟩,
       by rw [hX "next" (Or.inr rfl)]; exact hxnext, by rw [hS "next_out" _ (by gz_schema_field_tac) (by decide)]; exact hno,
-      rSN "avail_out" _ (by gz_schema_field_tac) (by decide) _ havo, hle1, hle2, hbytesO⟩
+      rSN "avail_out" _ (by gz_schema_field_tac) (by decide) _ havo, hle1, hle2, hbytesO,
+      hslack.congr_block hst_eq⟩
 
 end Zlib.Proof

@@ -3,7 +3,7 @@ import Zlib.Proof.DeflateBlocksBlockStart
 /-!
 # `FLUSH_BLOCK` fall-through is a `DeflateBlockStep` (`Zlib.Proof.DeflateBlocksFlushStep`)
 
-From the state `me` right after the symbol that set `bflush` (`DeflateFastPre` holds there, the
+From the state `me` right after the symbol that set `bflush` (`dbA1_FastPreO` holds there, the
 corrected `DeflateBlockLoopExtra` does not, since `sym_next = sym_end`), the three effects of
 `FLUSH_BLOCK_ONLY` — the frozen `_tr_flush_block` post (`me → m1`), the `block_start` write
 (`m1 → m2`, only the state block changes) and the frozen `flush_pending` post (`m2 → m3`) — form a
@@ -19,7 +19,7 @@ theorem flushBlock_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {me m1 m2 m3 : Mem} {os : OSState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
     {sb : BlockId} {soff : Int64} {sn : Nat} {bufPtr : Val}
     {storedLen : BitVec IntKind.u64.bits} {last : BitVec IntKind.i32.bits}
-    (hp : DeflateFastPre prog gEnv m0 os0 me os [.ptr stBid 0, .int .i32 flush])
+    (hp : dbA1_FastPreO prog gEnv m0 os0 me os [.ptr stBid 0, .int .i32 flush])
     (hstrm : readField? prog.tags me (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff))
     (hsn : readNatField? prog.tags me (.ptr stBid 0) "internal_state" "sym_next" = some sn) (hsn0 : 0 < sn)
     (htfb : FrozenTrFlushBlockPost prog gEnv m0 os0 me os
@@ -203,7 +203,7 @@ theorem flushBlock_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {me m1 m2 m3 : Mem} {os : OSState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
     {sb : BlockId} {soff : Int64} {sn : Nat} {bufPtr : Val}
     {storedLen : BitVec IntKind.u64.bits} {last : BitVec IntKind.i32.bits}
-    (hp : DeflateFastPre prog gEnv m0 os0 me os [.ptr stBid 0, .int .i32 flush])
+    (hp : dbA1_FastPreO prog gEnv m0 os0 me os [.ptr stBid 0, .int .i32 flush])
     (hstrm : readField? prog.tags me (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff))
     (hsn : readNatField? prog.tags me (.ptr stBid 0) "internal_state" "sym_next" = some sn)
     (htfb : FrozenTrFlushBlockPost prog gEnv m0 os0 me os
@@ -257,7 +257,7 @@ theorem flushBlock_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact heff12.2.2.1 sb (by simp [hsblk']) (touchesBlock_nil _) (fun h => hsb'.1 h) id
   -- `flush_pending`
   rcases hfpp with ⟨⟨_, _, hlib3, strmP3, sb3, soff3, dw3, nO2, nO3, aO2, aO3, pd2, pd3, bv2, bv3, hargs3,
-    hstrm3, hinv3a, hinv3b, hacc3, hzs3, hint3, r_no2, r_ao2, r_no3, r_ao3, _, r_pd3, _, _, _, _, hrest⟩,
+    hstrm3, hinv3a, hinv3b, hacc3, hzs3, hint3, r_no2, r_ao2, r_no3, r_ao3, _, r_pd3, r_bv2, r_bv3, hbvf, _, hrest⟩,
     _, _, _, _, _, _, _, mr3, mb3, _, _, _, _, _, _, heff3, _⟩
   have e3 : strmP3 = .ptr sb soff := (List.cons.inj hargs3).1.symm
   subst e3
@@ -403,7 +403,7 @@ theorem flushBlock_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       r1, _, _, _, _, _, _, r8, _, _, _, _, _, _, k1, k2, _, k4, _⟩
     obtain ⟨lf, hlf1, hlf2⟩ := hlf
     refine ⟨⟨lf, by unfold readIntField? at hlf1 ⊢; rw [hF "last_flush" (by decide) (by decide) (by decide)]; exact hlf1,
-      hlf2⟩, fun sn' se' h1 h2 => ?_, fun ss' bs sn' se' h1 h2 h3 h4 => ?_⟩
+      hlf2⟩, fun sn' se' h1 h2 => ?_, fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bvx hbx => ?_⟩
     · rw [hsn3] at h1; rw [r8] at h2
       have e1 := Option.some.inj h1; have e2 := Option.some.inj h2
       subst e1 e2; omega
@@ -417,5 +417,169 @@ theorem flushBlock_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       subst e1 e2 e3 e4
       push_cast
       omega
+    · rcases hinv3b.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bvB, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rB13, _, _, _, _, _, _, _, kB7, kB8, _⟩
+      rcases hinv3a.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bvA, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rA13, _, _, _, _, _, _, _, kA7, kA8, _⟩
+      have e1 : bvx = bvB := Option.some.inj (hbx.symm.trans rB13)
+      have hn3 := readNatField?_of_readIntField?_nonneg rB13 kB7
+      have hn2 := readNatField?_of_readIntField?_nonneg rA13 kA7
+      have e3 : bv3 = bvB.toNat := Option.some.inj (r_bv3.symm.trans hn3)
+      have e2 : bv2 = bvA.toNat := Option.some.inj (r_bv2.symm.trans hn2)
+      subst e1
+      have hb3 : bv3 < 8 := by
+        rw [hbvf]; split
+        · omega
+        · split <;> omega
+      omega
+
+theorem dbD1_flushBlock_extra {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {me m1 m2 m3 : Mem} {os : OSState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
+    {sb : BlockId} {soff : Int64} {sn : Nat} {bufPtr : Val}
+    {storedLen : BitVec IntKind.u64.bits} {last : BitVec IntKind.i32.bits}
+    (hp : dbA1_FastPreO prog gEnv m0 os0 me os [.ptr stBid 0, .int .i32 flush])
+    (hstrm : readField? prog.tags me (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff))
+    (hsn : readNatField? prog.tags me (.ptr stBid 0) "internal_state" "sym_next" = some sn)
+    (htfb : FrozenTrFlushBlockPost prog gEnv m0 os0 me os
+      [.ptr stBid 0, bufPtr, .int .u64 storedLen, .int .i32 last] .void m1 os)
+    (heff12 : LocalEffect m1 m2 os os [] (fun b => b = stBid) (fun _ => False) (fun _ => False))
+    (hrf2 : ∀ fld, fld ≠ "block_start" →
+      readField? prog.tags m2 (.ptr stBid 0) "internal_state" fld =
+        readField? prog.tags m1 (.ptr stBid 0) "internal_state" fld)
+    (hinv2 : ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw →
+      DeflateStateInv prog.tags gEnv m2 (.ptr sb soff) dw)
+    (hfpp : FrozenFlushPendingPost prog gEnv m0 os0 m2 os [.ptr sb soff] .void m3 os)
+    {ss aO3' : Nat}
+    (hss : readNatField? prog.tags me (.ptr stBid 0) "internal_state" "strstart" = some ss)
+    (hbs2 : readIntField? prog.tags m2 (.ptr stBid 0) "internal_state" "block_start" = some (ss : Int))
+    (hlf : ∃ lf, readIntField? prog.tags me (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
+    (hao3 : readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO3') :
+    DeflateBlockLoopExtra prog.tags m3 stBid ∧
+      ∃ lv, readIntField? prog.tags m3 (.ptr stBid 0) "internal_state" "level" = some lv ∧ 0 < lv := by
+  rcases hp with ⟨⟨_, sPtr, flush', strmPtr, sbp, soffp, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, hf0, hf5,
+      htc, hinv, hstatus, hti, hto, hlvl_or, _, _, hsb, hfresh, hm0sb, hsberr, r_ni, r_ai, r_no, r_ao, _, hwr,
+      hdisj, hin_or⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩
+  subst hsp hstrmp
+  have hA : stBid = dw.stBid ∧ flush = flush' := by
+    simp only [List.cons.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at hargs
+    exact hargs
+  obtain ⟨hA1, hA2⟩ := hA
+  subst stBid flush'
+  obtain ⟨rfl, -⟩ := List.cons.inj hargs2
+  have es := hinv.1.2.2.2.2.2.2.2.1.symm.trans hstrm
+  simp only [Option.some.injEq, Val.ptr.injEq] at es
+  obtain ⟨es1, es2⟩ := es
+  subst sbp soffp
+  -- `_tr_flush_block`
+  rcases htfb with ⟨⟨_, _, _, sP1, bP1, sL1, lt1, strmP1, sb1, soff1, dw1, hargs1, hsp1, hstrm1, hinv1a,
+    hinv1b, hacc1, hsn1, hint1, hzs1, hpres1, hfp1, hspp1, _⟩, _, _, _, _, _, heff1⟩
+  subst hsp1 hstrm1
+  have ed1 : dw.stBid = dw1.stBid := by
+    have := (List.cons.inj hargs1).1; injection this
+  have hdw1 : dw = dw1 := deflateWitness_eq_of_inv hinv hinv1a ed1
+  subst dw1
+  have es1' := hinv.1.2.2.2.2.2.2.2.1.symm.trans hinv1a.1.2.2.2.2.2.2.2.1
+  simp only [Option.some.injEq, Val.ptr.injEq] at es1'
+  obtain ⟨es11, es12⟩ := es1'
+  subst sb1 soff1
+  have hinvM2 := hinv2 dw rfl hinv1b
+  have hsb' := hsb
+  simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hsb'
+  have hsb2 : m2.blocks sb = m1.blocks sb := by
+    obtain ⟨_, _, sblk, hpeq, hsblk, _⟩ := htc
+    cases hpeq
+    obtain ⟨sblk', hsblk', _⟩ := hpres1.1 sblk hsblk
+    exact heff12.2.2.1 sb (by simp [hsblk']) (touchesBlock_nil _) (fun h => hsb'.1 h) id
+  -- `flush_pending`
+  rcases hfpp with ⟨⟨_, _, hlib3, strmP3, sb3, soff3, dw3, nO2, nO3, aO2, aO3, pd2, pd3, bv2, bv3, hargs3,
+    hstrm3, hinv3a, hinv3b, hacc3, hzs3, hint3, r_no2, r_ao2, r_no3, r_ao3, _, r_pd3, r_bv2, r_bv3, hbvf, _, hrest⟩,
+    _, _, _, _, _, _, _, mr3, mb3, _, _, _, _, _, _, heff3, _⟩
+  have e3 : strmP3 = .ptr sb soff := (List.cons.inj hargs3).1.symm
+  subst e3
+  simp only [Val.ptr.injEq] at hstrm3
+  obtain ⟨e31, e32⟩ := hstrm3
+  subst sb3 soff3
+  have ed3 : dw.stBid = dw3.stBid := by
+    have h1 := hinvM2.1.2.2.1; have h2 := hinv3a.1.2.2.1
+    rw [h1] at h2; simp only [Option.some.injEq, Val.ptr.injEq, and_true] at h2; exact h2
+  have hdw3 : dw = dw3 := deflateWitness_eq_of_inv hinvM2 hinv3a ed3
+  subst dw3
+  dsimp only at hrest
+  obtain ⟨ha3, hpd3, hpo3, hlen0, hlenpos, hpres3, hfp3, _, _⟩ := hrest
+  -- z_stream reads through the three effects
+  have hZ : ∀ fld, fld ∈ (["next_in", "avail_in", "total_in", "msg"] : List String) →
+      readField? prog.tags m3 (.ptr sb soff) "z_stream_s" fld =
+        readField? prog.tags me (.ptr sb soff) "z_stream_s" fld := by
+    intro fld hm
+    have h1 : fld ∈ (["next_in", "avail_in", "total_in", "data_type", "msg"] : List String) := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢; rcases hm with h | h | h | h <;> simp [h]
+    have h2 : fld ∈ (["next_in", "avail_in", "total_in", "next_out", "avail_out",
+        "total_out", "adler", "msg"] : List String) := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢; rcases hm with h | h | h | h <;> simp [h]
+    exact (hzs3 fld h1).trans ((readField?_congr_block _ hsb2).trans (hzs1 fld h2))
+  have e_no2 : nO2 = nO := Option.some.inj (r_no2.symm.trans
+    ((readField?_congr_block _ hsb2).trans ((hzs1 "next_out" (by simp)).trans r_no)))
+  have e_ao2 : aO2 = aO := Option.some.inj (r_ao2.symm.trans (by
+    unfold readNatField?; rw [readField?_congr_block _ hsb2, hzs1 "avail_out" (by simp)]; exact r_ao))
+  subst nO2 aO2
+  -- internal-state reads through the three effects
+  have hF : ∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method",
+        "last_flush", "w_size", "w_bits", "w_mask", "window", "window_size", "strstart",
+        "block_start", "lookahead", "match_available", "match_length", "prev_length",
+        "match_start", "prev_match", "insert", "slid", "high_water", "pending_out",
+        "pending_buf", "pending_buf_size", "sym_buf", "lit_bufsize", "sym_end",
+        "strm"] : List String) → fld ≠ "block_start" →
+      fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) →
+      readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? prog.tags me (.ptr dw.stBid 0) "internal_state" fld :=
+    fun fld h1 h2 h3 => (hint3 fld h3).trans ((hrf2 fld h2).trans (hint1 fld h1))
+  have hsn3 : readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
+    unfold readNatField? at hsn1 ⊢
+    rw [hint3 "sym_next" (by decide), hrf2 "sym_next" (by decide)]; exact hsn1
+  -- the output buffer
+  obtain ⟨ob, ooff, oblk, hnOeq, hob, hoperm, hoin⟩ := hwr
+  subst hnOeq
+  have hob_n := hdisj ob rfl
+  simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
+  have hob1 : m1.blocks ob = me.blocks ob := hfp1.1 ob (by simp [hob]) (by
+    rintro (h | h | h)
+    · exact hob_n.2 h
+    · exact hob_n.1.1 h
+    · exact hob_n.1.2.2.2.2 h)
+  have hob2 : m2.blocks ob = m1.blocks ob :=
+    heff12.2.2.1 ob (by rw [hob1, hob]; rfl) (touchesBlock_nil _) (fun h => hob_n.1.1 h) id
+  have e_ao3 : aO3 = aO3' := Option.some.inj (r_ao3.symm.trans hao3)
+  subst aO3'
+  refine ⟨?_, lvl, by unfold readIntField? at hlvl ⊢; rw [hF "level" (by decide) (by decide) (by decide)]; exact hlvl, hlvl0⟩
+  rcases hinv3b.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨lb, _, _, _, _, se3, _, _, _, _, _, _, _,
+    r1, _, _, _, _, _, _, r8, _, _, _, _, _, _, k1, k2, _, k4, _⟩
+  obtain ⟨lf, hlf1, hlf2⟩ := hlf
+  refine ⟨⟨lf, by unfold readIntField? at hlf1 ⊢; rw [hF "last_flush" (by decide) (by decide) (by decide)]; exact hlf1,
+    hlf2⟩, fun sn' se' h1 h2 => ?_, fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bvx hbx => ?_⟩
+  · rw [hsn3] at h1; rw [r8] at h2
+    have e1 := Option.some.inj h1; have e2 := Option.some.inj h2
+    subst e1 e2; omega
+  · have hss3 : readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss := by
+      unfold readNatField? at hss ⊢; rw [hF "strstart" (by decide) (by decide) (by decide)]; exact hss
+    have hbs3 : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" = some (ss : Int) := by
+      unfold readIntField? at hbs2 ⊢; rw [hint3 "block_start" (by decide)]; exact hbs2
+    rw [hss3] at h1; rw [hbs3] at h2; rw [hsn3] at h3; rw [r8] at h4
+    have e1 := Option.some.inj h1; have e2 := Option.some.inj h2
+    have e3 := Option.some.inj h3; have e4 := Option.some.inj h4
+    subst e1 e2 e3 e4
+    push_cast
+    omega
+  · rcases hinv3b.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bvB, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rB13, _, _, _, _, _, _, _, kB7, kB8, _⟩
+    rcases hinv3a.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bvA, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rA13, _, _, _, _, _, _, _, kA7, kA8, _⟩
+    have e1 : bvx = bvB := Option.some.inj (hbx.symm.trans rB13)
+    have hn3 := readNatField?_of_readIntField?_nonneg rB13 kB7
+    have hn2 := readNatField?_of_readIntField?_nonneg rA13 kA7
+    have e3 : bv3 = bvB.toNat := Option.some.inj (r_bv3.symm.trans hn3)
+    have e2 : bv2 = bvA.toNat := Option.some.inj (r_bv2.symm.trans hn2)
+    subst e1
+    have hb3 : bv3 < 8 := by
+      rw [hbvf]; split
+      · omega
+      · split <;> omega
+    omega
+
 
 end Zlib.Proof

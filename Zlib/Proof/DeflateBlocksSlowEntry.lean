@@ -53,7 +53,7 @@ noncomputable def deflateSlowSpec_closedS2 {prog : Prog} {gEnv : Env} {m0 : Mem}
     (htail : SlowTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateSlowPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpec_closedS h userExt _ _ _ _ insInv insMeas (slowEntryObl_of_head hH) hbody htail
 
 end Zlib.Proof

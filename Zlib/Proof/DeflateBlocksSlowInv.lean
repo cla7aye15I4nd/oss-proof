@@ -9,7 +9,7 @@ import Zlib.Proof.DeflateBlocksFastInv
 the top of the next iteration). Hence the fast loop invariant (`blockLoopInvS` over
 `DeflateFastPre2`, which demands `match_available = 0`) is wrong for `deflate_slow`; its head is
 
-* `DeflateSlowPre2`: `DeflateLevelPosPre` (the frozen entry pre, no `match_available` clause) plus
+* `DeflateSlowPre2`: `dbA1_LevelPosPreO` (the frozen entry pre, no `match_available` clause) plus
   `DeflateBlockLoopExtra`. `DeflateStateInv` already carries the lazy coupling
   `3 ≤ match_length → match_available = 1 ∧ match_length ≤ lookahead + 1` and
   `match_available = 1 → 4 ≤ level ∧ … ∧ block_start < strstart`;
@@ -32,8 +32,20 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
 def DeflateSlowPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  DeflateLevelPosPre prog gEnv m0 os0 m os args ∧
+  dbA1_LevelPosPreO prog gEnv m0 os0 m os args ∧
   ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧ DeflateBlockLoopExtra prog.tags m stBid
+
+theorem dbD1_slack_of_spre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
+    (hp : DeflateSlowPre2 prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush]) :
+    ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m dw := by
+  intro dw hst
+  rcases hp with ⟨⟨_, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩, stB3, fl3, hargs3, hx⟩
+  obtain ⟨rfl, -⟩ := List.cons.inj hargs2
+  have e3 := (List.cons.inj hargs3).1
+  injection e3 with e3a _
+  subst e3a
+  exact dbD1_slack_of_extra hx hst hlvl hlvl0
 
 def SlowLazyExtra (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
   ∀ ma ml ms ss look wsize,

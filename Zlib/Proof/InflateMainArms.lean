@@ -2,6 +2,7 @@ import Zlib.Proof.InflateMainLoop
 import Zlib.Proof.InflateMainCopy
 import Zlib.Proof.InflateMainTableStep
 import Zlib.Proof.InflateMainTail
+import Zlib.Proof.InflateMainMidVC
 
 /-!
 # `Zlib.Proof.InflateMainArms` — the proved switch arms as `IfArmOK`, and the main-loop theorem
@@ -254,7 +255,7 @@ theorem if_main_tail {W : (Val → Mem → OSState → Prop) → RunState → Pr
   exact if_main_loop hbud hm hkRest hr hinit (fun _ h => ⟨rfl, h⟩) hret htl hno hlen hothers
 
 /-- `if_main_tail` with the epilogue plugged in (`if_epilogue`, `if_ro0_of`). Open inputs:
-`hmem`, `hrest` (epilogue), `htl` / `hno` / `hlen` (LENLENS…), `hothers` (other arms). -/
+`hgS` / `hgU` / `hgUf` (gaps G29b/G31/G32, `hacc`), `hdir` (window-allocating path, G33), `htl` / `hno` / `hlen` (LENLENS…), `hothers` (other arms). -/
 theorem if_main_tail_epi {W : (Val → Mem → OSState → Prop) → RunState → Prop}
     (hbud : strict = true → ctx.osIn.readBudget.isSome = true)
     (hm : ModeW ctx.prog zlibPointerConfig (zlibExt ctx.userExt) strict W)
@@ -264,21 +265,37 @@ theorem if_main_tail_epi {W : (Val → Mem → OSState → Prop) → RunState �
     (hr : Refines ctx.prog.tags ctx.baseEnv cur outer s env blks m)
     (hinit : IfLoopInvM ctx strict (ifMeas ctx s) s)
     (hret : IfRetKG ctx kp)
-    (hmem : ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+    (hgS : ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
+      IfMsgStrE ctx s.mem ∧
+      (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
+        StreamAccumulatorsInit ctx.prog.tags s.mem ctx.strm) ∧
+      readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
+        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
+      (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
+        s.mem.blocks b = ctx.mIn.blocks b))
+    (hgU : ∀ s rv sf sv m' os', IfCore ctx rv (restoreFields rv sf) sv s →
+      FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os' →
+      ctx.iw.win?.isSome = true →
+      readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
+        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head")
+    (hgUf : ∀ s rv sf sv (r : BitVec 32) m' os', IfCore ctx rv (restoreFields rv sf) sv s →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
-      r ≠ 0 → MemMutRange m' m3 ctx.iw.stBid 8 (8 + 4) →
-      readNatField? ctx.prog.tags m3 (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some 16210 →
-      kp.onReturn (.int .i32 (BitVec.ofInt 32 (-((4 : Nat) : Int)))) ({ s with mem := m3, os := os' } : SymState).exitFn os')
-    (hrest : ∀ s rv sf sv m' os' mF, IfCore ctx rv (restoreFields rv sf) sv s → IfRetOk ctx rv →
-      ((m' = s.mem ∧ os' = s.os ∧ ¬ IfWinCond ctx rv (restoreFields rv sf)) ∨
-        (IfWinCond ctx rv (restoreFields rv sf) ∧
-          FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os')) →
+      r ≠ 0 →
+      readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
+        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head")
+    (hdir : ∀ s rv sf sv m' os' mF, IfCore ctx rv (restoreFields rv sf) sv s → IfRetOk ctx rv →
+      InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
+      IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
+      IfWinCond ctx rv (restoreFields rv sf) →
+      FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os' →
+      ctx.iw.win? = none →
       (∃ m1 m2, MemMutRange m' m1 ctx.sb (ctx.soff.toInt.toNat + 16) (ctx.soff.toInt.toNat + 16 + 8) ∧
         MemMutRange m1 m2 ctx.sb (ctx.soff.toInt.toNat + 40) (ctx.soff.toInt.toNat + 40 + 8) ∧
         MemMutRange m2 mF ctx.iw.stBid 48 (48 + 8)) →
-      vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
-        (ifLeaveK kp.onReturn) { regs := mkIfRegs ctx (tailRegs rv), stack := ctx.stkEnv, mem := mF, os := os' }
-        ifLeaveRest)
+      ∀ J : SymState → Prop,
+        (∀ m'', IfPostQ ctx rv m'' os' ∨ IfPostDirect ctx kp rv m'' os' → J (ifTailSt ctx rv m'' os')) →
+        vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
+          { ifLeaveK kp.onReturn with normal := J } (ifTailSt ctx rv mF os') ((ifLeaveAnn.drop 7).take 2))
     {tl : List AnnStmt} (htl : AnnStmt.eraseList tl = ifSwitchList.drop 103)
     (hno : ∀ lbl, AnnStmt.annHasLabelList lbl tl = false)
     (hlen : ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
@@ -286,6 +303,6 @@ theorem if_main_tail_epi {W : (Val → Mem → OSState → Prop) → RunState �
     (hothers : ∀ v i, (v, i) ∈ ifCaseTbl → v ∉ ifMineVals →
       IfArmOK ctx strict (ifSwitchList.drop (i + 1)) v) :
     W Q (.running (.stmt .nop) env blks m s.os (.stmts (inflateFnStmts.drop 22) k)) :=
-  if_main_tail hbud hm hk hr hinit hret (if_epilogue hbud (if_ro0_of (fun _ _ _ _ hc b hb => hc.frame.head_meta b hb)) hmem hrest) htl hno hlen hothers
+  if_main_tail hbud hm hk hr hinit hret (if_epilogue hbud (if_ro0_of (fun _ _ _ _ hc b hb => hc.frame.head_meta b hb)) (ifp_hmem hret (ifq_hmgap hgS hgUf)) (ifp_hrest hret (ifq_hmidQ (ifm_hvc (ifm_crcC ctx strict) (ifm_adlC ctx strict) hbud) hgS hgU hdir))) htl hno hlen hothers
 
 end Zlib.Proof.InflateMain

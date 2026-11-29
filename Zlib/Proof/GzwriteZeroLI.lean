@@ -56,7 +56,7 @@ theorem gzw_frozen_upgrade_in {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   obtain ⟨_, hgz, _, _, mode, fd, size, want, direct, again, past, level, strat, skip, err, xHave, xPos,
     f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, b1, b2, b3, b4, b5, b6, _⟩ := inv0
   have inv' : GzStateInvBase true true true prog.tags gEnv m' gw' :=
-    gzwInv_transfer inv mo hsz hpos hin (fun _ _ _ _ _ => rfl) (fun _ _ => rfl)
+    gzwInv_transfer inv mo hsz hpos hin (fun _ _ _ _ _ _ => rfl) (fun _ _ => rfl)
       (fun s p hs hp => ⟨s, p, hs, hp, rfl, by rw [f10] at hs; cases hs; exact b6, Int.le_refl _⟩)
       (fun _ _ _ _ => rfl) hgz (fun _ _ _ _ => rfl)
       (fun blk1 h => ⟨blk1, h, BlockMetaEq.refl _, fun _ => ⟨nI, 0, hni, hav, Or.inl ⟨rfl, hnic⟩⟩⟩)
@@ -74,16 +74,17 @@ theorem gzw_zero_exit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {cE 
     (hszE : ∀ s, readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some s → s > 0 →
       readNatField? prog.tags mm (.ptr gz 0) "gz_state" "size" = some s)
     (hli : GzwZeroLI prog gEnv m0 os0 gz mm osm m' os' f)
-    (hsk : readIntField? prog.tags m' (.ptr gz 0) "gz_state" "skip" = some 0) :
-    FrozenGzZeroPost prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 0) m' os' := by
+    (hsk : readIntField? prog.tags m' (.ptr gz 0) "gz_state" "skip" = some 0)
+    (hPE : GzWriteStepPre prog gEnv m0 os0 m os gwE) :
+    GzwZeroPostC prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 0) m' os' := by
   obtain ⟨sz, ib, ⟨hsz, h8, hszM, hin, hfl⟩, ⟨_, W⟩, hav, ⟨nI, hni, hnic⟩, _⟩ := hli
   obtain ⟨gw, hg, _, F⟩ := W gwM0 hgM (gzw_pre_of_post Pe.1)
   have T := gzw_frozenStepPost_trans Pe F
   rw [← hg] at hsz hin hav hni
   have T' := gzw_frozen_upgrade_in T hsz (by omega) hin hav hni hnic
   subst hgE
-  refine ⟨⟨gwE, 0, gw, rfl, rfl, Or.inl (by decide), T'.1, fun fld hm => ?_, fun s hs hp => ?_,
-    fun h => absurd h (by decide), fun _ => by rw [hg]; exact hsk⟩, gwE, gw, rfl, T'⟩
+  refine gzw_zeroPostC_mk rfl hPE ⟨⟨gwE, 0, gw, rfl, rfl, Or.inl (by decide), T'.1, fun fld hm => ?_, fun s hs hp => ?_,
+    fun h => absurd h (by decide), fun _ => by rw [hg]; exact hsk⟩, gwE, gw, rfl, T'⟩ T' (fun _ => by rw [← hg]; exact hav)
   · rw [hg, hfl fld hm, hfE fld hm]
   · have := hszE s hs hp; rw [hszM] at this; cases this; exact hsz
 

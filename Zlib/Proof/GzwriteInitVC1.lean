@@ -59,7 +59,7 @@ def GzInitBodyVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt 
     (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt)) : Prop :=
   ∀ m os (gw : GzWitness), GzInitPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
     GzInitRestVC prog specs.toContracts gEnv
-      (fnEntryPost gzwriteTU_fn_gz_init (FrozenGzInitPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+      (fnEntryPost gzwriteTU_fn_gz_init (FrozenGzInitPostC prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
       m os gw.gzBid
 
 theorem gz_init_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -68,7 +68,7 @@ theorem gz_init_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (V : GzInitBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) specs) :
     vcFn prog zlibPointerConfig specs gzwriteTU_fn_gz_init
       (annotateCStmt {} gzwriteTU_fn_gz_init.body)
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0) := by
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0) := by
   rw [vcFn_nonVoid rfl rfl rfl]
   intro m os args _ _ hpre
   have hpre0 := hpre
@@ -83,7 +83,7 @@ noncomputable def gzInitSpecOfBody {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt))
     (V : GzInitBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) specs) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0) :=
-  gzInitSpecOfVC h userExt specs {} (gz_init_vcFn h specs V)
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0) :=
+  gzInitSpecOfVCC h userExt specs {} (gz_init_vcFn h specs V)
 
 end Zlib.Proof

@@ -15,6 +15,13 @@ open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesScan Zlib.Proof.TreesSend Zlib.Proof.TreesHdrSmall
   Zlib.Proof.TreesHdrSmallFinal
 
+/-- **Named fact (not yet exported).** If a dummy (weightless leaf) exists, all lengths are `≤ 1`. -/
+def DummyShape (freq len : Nat → Nat) (N : Nat) : Prop :=
+  (∃ i < N, freq i = 0 ∧ len i ≠ 0) → ∀ j < N, len j ≤ 1
+
+/-- **Named fact (not yet exported).** The distance tree has a leaf. -/
+def DistNonempty (len : Nat → Nat) : Prop := ∃ i < 30, len i ≠ 0
+
 /-- Number of `i ∈ [lo, hi)` with `len i = l`. -/
 def cntIn (len : Nat → Nat) (lo hi l : Nat) : Nat :=
   rs (fun i => if lo ≤ i ∧ len i = l then 1 else 0) hi
@@ -62,7 +69,7 @@ theorem mx_attained (f : Nat → Nat) : ∀ N, 0 < N → ∃ i < N, f i = mx f N
 /-- The relaxation quantities of a block. -/
 def vOf (pblk : C99.Block) (litBuf n maxL maxD hdr : Nat) (lLen dLen : Nat → Nat) : LPV where
   hA := cntIn lLen 0 256
-  hB := cntIn lLen 257 286
+  hB := fun l => if l = 0 then 0 else cntIn lLen 257 286 l
   hD := cntIn dLen 0 30
   e := fun l => if lLen 256 = l then 1 else 0
   wA := wtIn (symLtreeFreq pblk litBuf n) lLen 0 256
@@ -70,7 +77,7 @@ def vOf (pblk : C99.Block) (litBuf n maxL maxD hdr : Nat) (lLen dLen : Nat → N
   wD := wtIn (symDtreeFreq pblk litBuf n) dLen 0 30
   dd := dumIn (symDtreeFreq pblk litBuf n) dLen 0 30
   da := dumIn (symLtreeFreq pblk litBuf n) lLen 0 256
-  qL := fun l => if l ≤ 15 then rleTotalFreq lLen maxL l else 0
+  qL := fun l => if 1 ≤ l ∧ l ≤ 15 then rleTotalFreq lLen maxL l else 0
   qD := fun l => if l ≤ 15 then rleTotalFreq dLen maxD l else 0
   qL16 := rleTotalFreq lLen maxL 16
   qD16 := rleTotalFreq dLen maxD 16
@@ -83,9 +90,10 @@ def vOf (pblk : C99.Block) (litBuf n maxL maxD hdr : Nat) (lLen dLen : Nat → N
   z0D := rleTotalFreq dLen maxD 0
   z17D := rleTotalFreq dLen maxD 17
   z18D := rleTotalFreq dLen maxD 18
-  RA := runsIn lLen 0 256
-  RB := runsIn lLen 257 (maxL + 1)
-  RD := runsIn dLen 0 (maxD + 1)
+  RA := min (S11 (cntIn lLen 0 256) + 1) (256 - S11 (cntIn lLen 0 256))
+  RB := min (S11 (fun l => if l = 0 then 0 else cntIn lLen 257 286 l) + 1)
+    (29 - S11 (fun l => if l = 0 then 0 else cntIn lLen 257 286 l))
+  RD := min (S11 (cntIn dLen 0 30) + 1) (30 - S11 (cntIn dLen 0 30))
   Lc := rs (symLtreeFreq pblk litBuf n) 256
   M := rs (symDtreeFreq pblk litBuf n) 30
   n := n
@@ -95,7 +103,7 @@ def vOf (pblk : C99.Block) (litBuf n maxL maxD hdr : Nat) (lLen dLen : Nat → N
 section VOfProj
 variable (pblk : C99.Block) (litBuf n maxL maxD hdr : Nat) (lLen dLen : Nat → Nat)
 theorem vOf_hA : (vOf pblk litBuf n maxL maxD hdr lLen dLen).hA = cntIn lLen 0 256 := rfl
-theorem vOf_hB : (vOf pblk litBuf n maxL maxD hdr lLen dLen).hB = cntIn lLen 257 286 := rfl
+theorem vOf_hB : (vOf pblk litBuf n maxL maxD hdr lLen dLen).hB = fun l => if l = 0 then 0 else cntIn lLen 257 286 l := rfl
 theorem vOf_hD : (vOf pblk litBuf n maxL maxD hdr lLen dLen).hD = cntIn dLen 0 30 := rfl
 theorem vOf_e : (vOf pblk litBuf n maxL maxD hdr lLen dLen).e = fun l => if lLen 256 = l then 1 else 0 := rfl
 theorem vOf_wA : (vOf pblk litBuf n maxL maxD hdr lLen dLen).wA = wtIn (symLtreeFreq pblk litBuf n) lLen 0 256 := rfl
@@ -103,7 +111,7 @@ theorem vOf_wB : (vOf pblk litBuf n maxL maxD hdr lLen dLen).wB = wtIn (symLtree
 theorem vOf_wD : (vOf pblk litBuf n maxL maxD hdr lLen dLen).wD = wtIn (symDtreeFreq pblk litBuf n) dLen 0 30 := rfl
 theorem vOf_dd : (vOf pblk litBuf n maxL maxD hdr lLen dLen).dd = dumIn (symDtreeFreq pblk litBuf n) dLen 0 30 := rfl
 theorem vOf_da : (vOf pblk litBuf n maxL maxD hdr lLen dLen).da = dumIn (symLtreeFreq pblk litBuf n) lLen 0 256 := rfl
-theorem vOf_qL : (vOf pblk litBuf n maxL maxD hdr lLen dLen).qL = fun l => if l ≤ 15 then rleTotalFreq lLen maxL l else 0 := rfl
+theorem vOf_qL : (vOf pblk litBuf n maxL maxD hdr lLen dLen).qL = fun l => if 1 ≤ l ∧ l ≤ 15 then rleTotalFreq lLen maxL l else 0 := rfl
 theorem vOf_qD : (vOf pblk litBuf n maxL maxD hdr lLen dLen).qD = fun l => if l ≤ 15 then rleTotalFreq dLen maxD l else 0 := rfl
 theorem vOf_qL16 : (vOf pblk litBuf n maxL maxD hdr lLen dLen).qL16 = rleTotalFreq lLen maxL 16 := rfl
 theorem vOf_qD16 : (vOf pblk litBuf n maxL maxD hdr lLen dLen).qD16 = rleTotalFreq dLen maxD 16 := rfl
@@ -116,9 +124,10 @@ theorem vOf_z18B : (vOf pblk litBuf n maxL maxD hdr lLen dLen).z18B = rleTotalFr
 theorem vOf_z0D : (vOf pblk litBuf n maxL maxD hdr lLen dLen).z0D = rleTotalFreq dLen maxD 0 := rfl
 theorem vOf_z17D : (vOf pblk litBuf n maxL maxD hdr lLen dLen).z17D = rleTotalFreq dLen maxD 17 := rfl
 theorem vOf_z18D : (vOf pblk litBuf n maxL maxD hdr lLen dLen).z18D = rleTotalFreq dLen maxD 18 := rfl
-theorem vOf_RA : (vOf pblk litBuf n maxL maxD hdr lLen dLen).RA = runsIn lLen 0 256 := rfl
-theorem vOf_RB : (vOf pblk litBuf n maxL maxD hdr lLen dLen).RB = runsIn lLen 257 (maxL + 1) := rfl
-theorem vOf_RD : (vOf pblk litBuf n maxL maxD hdr lLen dLen).RD = runsIn dLen 0 (maxD + 1) := rfl
+theorem vOf_RA : (vOf pblk litBuf n maxL maxD hdr lLen dLen).RA = min (S11 (cntIn lLen 0 256) + 1) (256 - S11 (cntIn lLen 0 256)) := rfl
+theorem vOf_RB : (vOf pblk litBuf n maxL maxD hdr lLen dLen).RB = min (S11 (fun l => if l = 0 then 0 else cntIn lLen 257 286 l) + 1)
+    (29 - S11 (fun l => if l = 0 then 0 else cntIn lLen 257 286 l)) := rfl
+theorem vOf_RD : (vOf pblk litBuf n maxL maxD hdr lLen dLen).RD = min (S11 (cntIn dLen 0 30) + 1) (30 - S11 (cntIn dLen 0 30)) := rfl
 theorem vOf_Lc : (vOf pblk litBuf n maxL maxD hdr lLen dLen).Lc = rs (symLtreeFreq pblk litBuf n) 256 := rfl
 theorem vOf_M : (vOf pblk litBuf n maxL maxD hdr lLen dLen).M = rs (symDtreeFreq pblk litBuf n) 30 := rfl
 theorem vOf_n : (vOf pblk litBuf n maxL maxD hdr lLen dLen).n = n := rfl

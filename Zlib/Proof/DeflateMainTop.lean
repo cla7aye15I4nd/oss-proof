@@ -18,48 +18,129 @@ import Zlib.Proof.DeflateMainPsmPre
 import Zlib.Proof.DeflateMainMid
 import Zlib.Proof.DeflateMainDispatch
 import Zlib.Proof.DeflateMainMid5
+import Zlib.Proof.DeflateMainMid5Fl
+import Zlib.Proof.DeflateMainInitDict
+import Zlib.Proof.DeflateMainInitFfp
 
 /-!
 # `deflate()` — top-level packaging (`Zlib.Proof.DeflateMainTop`)
 
+## FROZEN-SPEC CORRECTIONS REQUESTED
+
+What `deflate()` needs in `Invariant.lean` / `FrozenSpecs.lean` so that it can be proved against FROZEN
+predicates with no local additions. Line numbers refer to `Zlib/Deflate.lean`.
+
+**C1. `DeflatePost`, clause 12 (no-output implies no input left): guard.**
+Frozen: `(flush.toInt ≠ 4 ∨ status ≠ some 666) → availIn' = 0`. Requested:
+`readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666 → availIn' = 0`.
+Why: at `FINISH_STATE` with `avail_in ≠ 0`, `deflate` returns `Z_BUF_ERROR` (l. 758) with neither counter moved,
+so the frozen clause fails for `flush ≠ Z_FINISH`. Other exits: as in the frozen clause. Discharges
+`DeflatePostC` clause 12 (`DeflateMainPostC`).
+
+**C2. `DeflatePost`, clause 15 (`Z_OK` implies progress): guard (c).**
+Requested (replacing the frozen guardless form):
+`wrap0 ≠ 0 → hd0 = .null → 0 ≤ flush.toInt → flush.toInt ≤ 4 →
+  (0 < availIn ∨ flush.toInt = 4 ∨
+    (flush.toInt ≠ 0 ∧ readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666)) →
+  r.toInt = 0 → availIn' < availIn ∨ availOut' < availOut`.
+Counterexamples to the frozen form: (i) `BUSY_STATE`, `pending = 0`, `lookahead = 0`, `last_flush = −1`,
+`deflate(Z_NO_FLUSH)` with `avail_in = 0`: l. 753 does not fire (RANK 0 > −2), the block call (l. 932) is skipped,
+l. 972 returns `Z_OK` with no progress; (ii) the same at `FINISH_STATE` with `Z_SYNC_FLUSH`.
+Why (c) holds: `Z_FINISH` gives progress from the leading `flush_pending` (l. 747), the INIT/gzip header,
+`finish_started` (output filled), `finish_done` + trailer (l. 973-990, at least 1 byte since `avail_out > 0`),
+or returns `Z_STREAM_END` (wrap ≤ 0); `avail_in > 0` at 666 is `Z_BUF_ERROR` (l. 758); flush in 1..3 off 666 calls
+a block function, whose `block_done` exit writes `_tr_align` / `_tr_stored_block` bytes, then `flush_pending`.
+UNCHECKED: the block-function step (needs each block function to return `block_done` / finish with output or
+pending bytes when `flush ≠ 0`; not yet proved in `DMDBDone`).
+`Compress` then needs, at the `deflate` call of `compress2` (sub-step 3 of the loop, `Compress.lean` ~l. 2434):
+`srcLen1.toNat ≠ 0 → avIn1.toNat ≠ 0` (after `if (stream.avail_in == 0) { stream.avail_in = sourceLen > max ?
+max : (uInt)sourceLen; sourceLen -= stream.avail_in; }`: if `avail_in` was nonzero it stays; else
+`sourceLen' ≠ 0` forces `sourceLen > max`, so `avail_in = max > 0`). With it, `flush = Z_NO_FLUSH` gives
+`0 < availIn`, and `Z_FINISH` gives `flush = 4`.
+
+**C3. `DeflatePost`: the four consumer clauses (now `DeflateX`, `DeflateMainSpec`), verbatim as defined there:**
+(a) `DeflateNoFlushDrains`: `flush = 0 → r ≠ -2 → avail_out' ≠ 0 → avail_in' = 0` (every `Z_NO_FLUSH` exit drains
+the input or fills the output; exits l. 750, 755, 760, 791, 946, 966, 972);
+(b) `DeflateProgressG`: output progress lowers `deflateFlushMeasure` (gzwrite termination);
+(c) `DeflateRepeatIdle`: entry `last_flush = flush ≠ 4`, `avail_in = 0`, `pending = 0`, `avail_out > 0` →
+`r ∈ {−5, −2}` and `avail_out' = avail_out` (l. 753);
+(d) `DeflatePendingDrained`: `r ≠ -2 → avail_out' ≠ 0 → pending' = 0` (every non-error exit runs `flush_pending`
+to completion or fills the output). All four are proved on every finished path. UNCHECKED: the gzip-state, dispatch
+and trailer paths still open.
+
+**C4. `DeflateStateInv`: `last_flush ∈ [-2, 5]`** (`DMExtra.lastFlushRange`, `DeflateSafeOblW2.lfRange`):
+`∀ lf, readIntField? tags m s "internal_state" "last_flush" = some lf → -2 ≤ lf ∧ lf ≤ 5`.
+Why: writers are `deflateResetKeep` (l. 405, −2), `deflate` (l. 745 `flush ∈ [0,5]` after the l. 732 check; −1 at
+l. 750-966), `deflateCopy` (copy). Needed so `RANK(old_flush)` (l. 753) cannot overflow. An invariant clause
+(it must hold for any legal stream), established by `deflateInit2_` (via `deflateReset`) and preserved by every
+deflate-family function. UNCHECKED: `deflateParams` / `deflateCopy` preservation proofs.
+
+**C5. `DeflateStateInv`: M11 (hash heads are behind the window)** (`DMExtra.m11`, `DeflateSafeOblW2.m11`):
+`(level ≠ 0 ∨ matches = 0) → dmM11HeadClause tags m dw` (`DeflateMainSpec`: every `head[i]`, `i < hash_size`, is
+`0` or `head[i] + 3 ≤ strstart + lookahead`). Why: `INSERT_STRING` stores `strstart`; `slide_hash` (l. 69)
+subtracts `w_size` saturating at 0; `CLEAR_HASH` (l. 956, `lm_init` l. 426, `deflateParams` l. 580, `deflateSetDictionary` l. 323) zeroes; `deflate_stored`
+does not insert. Writers of `head`/`strstart`/`lookahead`: `deflateSetDictionary`, `fill_window`, `deflate_fast`,
+`deflate_slow`, `deflate_rle`/`deflate_huff` (no inserts), `deflate_stored`, `deflateParams`, `deflateResetKeep`,
+`deflate` (l. 956-961). Needed by the `deflate_fast`/`deflate_slow` preconditions (`longest_match` bound).
+UNCHECKED at all writers.
+
+**C6. `DeflateBlockPre` (`Invariant.lean` l. 8610): drop `availOut > 0`.** Requested:
+`(availOut = 0 ∨ Writable m nextOut availOut)` in place of `availOut > 0 ∧ Writable m nextOut availOut` (keep the
+disjointness for `availOut ≠ 0`). Why (finding Z4, second agent): the INIT block (zlib header) and the gzip header
+states can drain `pending` into an exactly-full output, so `deflate` reaches the dispatch (l. 932) with
+`pending = 0`, `avail_out = 0`. The block functions cope: every output write goes through `flush_pending`
+(no-op at `avail_out = 0`) and `FLUSH_BLOCK` returns `need_more` / `finish_started` when `avail_out == 0`
+(macro `FLUSH_BLOCK`, l. 1145); `deflate_stored`'s first loop breaks at once (`avail_out < have`). Exits that
+must establish the post with `avail_out = 0`: all block-function returns. UNCHECKED for all five block functions.
+Consumer clauses at the dispatch returns reached with `avail_out = 0`: `DeflatePendingDrained` and
+`DeflateNoFlushDrains` are vacuous (`avail_out' ≠ 0` premise); clause 15 holds because the header bytes were
+output since `m3`.
+
+**C7. `FrozenDeflateBlockPost`: two return-value clauses.** Requested (with `r` the returned `block_state`):
+`(r.toNat = 1 ∨ r.toNat = 3) → availIn' = 0` and
+`r.toNat = 3 → readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" = some 0`.
+Why (findings Z1, Z2): `block_done` / `finish_done` are returned only after the input is consumed (`deflate_stored`:
+`block_done` needs `avail_in == 0`, `last` needs `len == left + avail_in`; `deflate_fast` / `slow` / `rle` / `huff`:
+the loop ends with `lookahead == 0` after `fill_window` found no input), and the patched `FLUSH_BLOCK(s, 1)`
+(l. 1145) returns `finish_started` when `avail_out == 0` unless `pending == 0 && wrap == 0`, so a later
+`finish_done` has `pending == 0` (with `avail_out ≠ 0`, `flush_pending` drained it). Needed by the trailer (`DMTrlPre`'s drain clause for every flush and its
+`flush = Z_FINISH → pending = 0`). UNCHECKED: `deflate_stored`'s `finish_done` after the direct copy loop.
+
+**Not needed** (derivable now): `pendOut` (`pending = 0 → pending_out = pending_buf`) follows from the invariant's
+`pending = 0 → pOutOff = 0`; the slack / `bi_valid < 8` facts follow from `DeflatePre`'s `DeflateRestSlack`
+(proved in `DeflateSafeOblW2.toW`). `ZErrmsgReady` comes from `LibGlobalsOk`.
+
 ## Hand-off (newest state, read this first)
 
-Spec at the top: `DeflatePreW` / `DeflatePostW` (`DeflateMainSpec`). `DeflatePostW` = frozen
-`FrozenDeflatePost` ∧ `DeflateX` = `DeflateNoFlushDrains` ∧ `DeflateProgressG` (`deflateFlushMeasure`
-decrease under "entered with `last_flush = -1` ⇒ `avail_out ≥ 8`") ∧ `DeflateRepeatIdle`. Every return path
-proved so far proves its `DeflateX` part (`DeflateMainXLem`: `dmX_noOut`, `dmXC_noOut`, `dmXCL_noOut`,
-`dmX_null`; output-producing paths in `DeflateMainRetPost` / `DeflateMainFinPost`).
+Spec at the top: `DeflatePreW` / `DeflatePostW` (`DeflateMainSpec`). `DeflatePostW` = `FrozenDeflatePostC`
+(the merged frozen `DeflatePost`, incl. its `DeflateRestSlack` conjunct, with two corrected clauses —
+`DeflateMainPostC`: 12 is withdrawn but its guard `status ≠ FINISH` is kept, 15 the "Z_OK ⇒ progress" clause
+guarded by `0 < avail_in ∨ flush ≠ Z_NO_FLUSH` and `status ≠ FINISH`) ∧ `DeflateX` =
+`DeflateNoFlushDrains` ∧ `DeflateProgressG` ∧ `DeflateRepeatIdle` ∧ `DeflateMain.DeflatePendingDrained`.
+Every proved return path proves all of it.
 
-Continuations: `dmKB` (`DeflatePostW`) up to the entry checks; `dmKBC` (`DeflatePostWC`: corrected frozen
-part + `DeflateXC`) after them (`dm_kbc_le`, `DeflateMainEntry2`); `dmKBCL … lf` (`DeflatePostWCL`, entry
-`last_flush` value `lf` as parameter of the idle clause) after the `last_flush` write (`dm3Tail'_of_rebase`,
-`dmXC_lift_lf`). `DM4St … flush lf` records, when nothing was pending, that the `Z_BUF_ERROR` test failed
-(needed by every later path's `DeflateRepeatIdleL`).
+Continuations: `dmKB` → `dmKBC` (after the entry checks; `dm_kbc_le`) → `dmKBCL … lf` (after the `last_flush`
+write; `dm3Tail'_of_rebase`).
 
-Proved (0 sorry / 0 axiom), newest first:
-* first `putShortMSB(s, header)` call (`dmInitRest_of`, `DeflateMainInitPsm`; spec lookup `dm_ctr_psm`);
-* INIT_STATE header word (`dmInitBlk_of`, `DeflateMainInitHdr`): `(Z_DEFLATED + ((w_bits-8)<<4))<<8`,
-  `level_flags` chain, `header |= level_flags << 6`, `PRESET_DICT`, `header += 31 - header % 31`
-  (`dm_hdr_tail`; u32 op lemmas `dm_u32_shl/or/or_i/mod_i/add`, `dm_i_sub_u32`, `dm_gei`, `dm_lti`);
-* consumer clauses threaded through all proved returns; frame for `DeflatePostW` (`dm_frameW`);
-* INIT split, BUSY write, FINISH check (both cases), leading block, entry checks, packaging.
+Body after INIT_STATE: split in `DeflateMainMid` (`dm7Tail_of_parts`), boundary predicates in
+`DeflateMainBoundary` (stable interface): `dmS`, `DMMid`, `DMGzPre`, `DMDispPre`, `DMTrlPre`; parts
+`DMGzStates` / `DMDispatch` / `DMTrailer` (`DeflateMainMid`), statement lists `dmGzStmts` (5 status blocks),
+`dmDispStmts`, `dmTrlStmts` (shape-checked by `dm_split_check`). Reusable: `dmC_stw` (status write as a partial
+call, `DeflateMainMid5`), `dm_slack_of_ne`, `dm_slack_ffp`, `dm_pre_slack`, `dm_pre_congr` (`DeflateMainPreCongr`),
+`dm_lf_rf` / `dm_st_rf` (field reads across the `last_flush` / `status` writes).
 
-Top-level theorems: `deflateSpecW_of_tail11` / `deflate_safe_of_tail11` (older `…_tail3…10` kept).
+Proved this round: `DeflatePendingDrained` threaded everywhere; correction 15 adopted; `DMPsmPre`
+(`DeflateMainPsmPre`); M11 in `DMExtra` (`m11`); the split; `DMMidOf5` both cases (`DeflateMainMid5`,
+`DeflateMainMid5Fl`); dispatch condition and skip branch (`dmDispatch_of`, `DeflateMainDispatch`); the
+preset-dictionary `putShortMSB` pair (`dm_dict_if`, `dmInitRest2_of`, `DeflateMainInitDict`; chaining lemmas
+`dmPsmPre_step`, `dm_psm_adler` in `DeflateMainPsmStep`, reusable for the gzip header states).
 
-Remaining named hypotheses (exact):
-* `DMPsmPre prog gEnv m0 os0` — pure: `PutShortMSBPre2` at the INIT_STATE entry memory `m5` for the
-  header word;
-* `DMInitRest2 h userExt B` — INIT block after the first `putShortMSB` (`dmInitStmts.drop 7`: dictionary
-  pair, `adler32`, `status = BUSY_STATE`, `flush_pending`, `pending != 0` return), given its frozen post;
-* `DM7Tail h userExt B` — `dmStmts.drop 12` (gzip states, dispatch, trailer), continuation `dmKBCL`;
-* `DeflateSafeOblW` — `preImp`, `postImp` (from `FrozenDeflatePost`), `extra : … → DMExtraRest`.
+Top-level theorems: newest are `deflateSpecW_of_tail23` / `deflate_safe_of_tail23` in `DeflateMainSafeW`
+(see its module doc for the remaining hypotheses); older ones kept.
 
-Corrections: 8, 9 (`ZErrmsgReady`, from `ZlibInv`), 10 (`bi_valid < 8`), 11 (`last_flush ∈ [-2,5]`),
-12 withdrawn, 13 (`pending = 0 → pending_out = pending_buf`), 14 (`DeflateRepeatIdle` needs `pending = 0`:
-`deflatePrime` leaves pending bytes without touching `last_flush`).
-
-Next: `DMPsmPre`: `PutShortMSBPre2` at `m5` — `pending = 0` (from `DM4St`: case 1 directly, case 2 because
-`avail_out ≠ 0` after `flush_pending`), `pending_out` (`DMExtra.pendOut` / FFP), `bi_valid < 8`.
+Remaining named hypotheses (exact): `DMInitRest3` (`DeflateMainInitDict`: INIT block after the dictionary `if`,
+= adler32 / status / `flush_pending` / pending return; must end in `DMGzPre` or return), `DMGzStates`, `DMDispBody` (`DeflateMainDispatch`: block call + `bstate` handling, ends in
+`DMTrlPre` or returns), `DMTrailer`, `DeflateSafeOblW` (`preImp`, `postImp`, `extra : … → DMExtraRest`).
 -/
 
 namespace Zlib.Proof
@@ -344,5 +425,85 @@ theorem deflate_safe_of_tail14 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
   deflate_safe_of_tail13 h B (dmMidOf5_of h hfl) hr2 hgz hdb htrl hobl
+
+/-- `deflate` against `DeflatePreW` / `DeflatePostW`; remaining: `DMInitRest2`, `DMGzStates`, `DMDispBody`,
+`DMTrailer`. -/
+noncomputable def deflateSpecW_of_tail15 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hr2 : DMInitRest2 h userExt B) (hgz : DMGzStates h userExt B)
+    (hdb : DMDispBody h userExt B) (htrl : DMTrailer h userExt B) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+  deflateSpecW_of_tail14 h userExt B (dmMidOf5Fl_of h) hr2 hgz hdb htrl
+
+/-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail15`, plus `DeflateSafeOblW`. -/
+theorem deflate_safe_of_tail15 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (hr2 : DMInitRest2 h userExt B) (hgz : DMGzStates h userExt B) (hdb : DMDispBody h userExt B)
+    (htrl : DMTrailer h userExt B) (hobl : DeflateSafeOblW prog gEnv m0 os0 userWrite) :
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
+  deflate_safe_of_tail14 h B (dmMidOf5Fl_of h) hr2 hgz hdb htrl hobl
+
+/-- `deflate` against `DeflatePreW` / `DeflatePostW`; remaining: `DMInitRest3`, `DMGzStates`, `DMDispBody`,
+`DMTrailer`. -/
+noncomputable def deflateSpecW_of_tail16 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hr3 : DMInitRest3 h userExt B) (hgz : DMGzStates h userExt B)
+    (hdb : DMDispBody h userExt B) (htrl : DMTrailer h userExt B) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+  deflateSpecW_of_tail15 h userExt B (dmInitRest2_of h userExt B hr3) hgz hdb htrl
+
+/-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail16`, plus `DeflateSafeOblW`. -/
+theorem deflate_safe_of_tail16 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (hr3 : DMInitRest3 h userExt B) (hgz : DMGzStates h userExt B) (hdb : DMDispBody h userExt B)
+    (htrl : DMTrailer h userExt B) (hobl : DeflateSafeOblW prog gEnv m0 os0 userWrite) :
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
+  deflate_safe_of_tail15 h B (dmInitRest2_of h userExt B hr3) hgz hdb htrl hobl
+
+/-- `deflate` against `DeflatePreW` / `DeflatePostW`; remaining: `DMInitSemR`, `DMGzStates`, `DMDispBody`,
+`DMTrailer`. -/
+noncomputable def deflateSpecW_of_tail17 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hr : DMInitSemR prog gEnv m0 os0)
+    (hgz : DMGzStates h userExt B) (hdb : DMDispBody h userExt B) (htrl : DMTrailer h userExt B) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+  deflateSpecW_of_tail16 h userExt B (dmInitRest3_of h userExt B (dmInitSem_of h hr)) hgz hdb htrl
+
+/-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail17`, plus `DeflateSafeOblW`. -/
+theorem deflate_safe_of_tail17 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (hr : DMInitSemR prog gEnv m0 os0) (hgz : DMGzStates h userExt B) (hdb : DMDispBody h userExt B)
+    (htrl : DMTrailer h userExt B) (hobl : DeflateSafeOblW prog gEnv m0 os0 userWrite) :
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
+  deflate_safe_of_tail16 h B (dmInitRest3_of h userExt B (dmInitSem_of h hr)) hgz hdb htrl hobl
+
+/-- `deflate` against `DeflatePreW` / `DeflatePostW`; remaining: `DMInitExits`, `DMGzStates`, `DMDispBody`,
+`DMTrailer`. -/
+noncomputable def deflateSpecW_of_tail18 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hx : DMInitExits prog gEnv m0 os0)
+    (hgz : DMGzStates h userExt B) (hdb : DMDispBody h userExt B) (htrl : DMTrailer h userExt B) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+  deflateSpecW_of_tail17 h userExt B (dmInitSemR_of h hx) hgz hdb htrl
+
+/-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail18`, plus `DeflateSafeOblW`. -/
+theorem deflate_safe_of_tail18 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (hx : DMInitExits prog gEnv m0 os0) (hgz : DMGzStates h userExt B) (hdb : DMDispBody h userExt B)
+    (htrl : DMTrailer h userExt B) (hobl : DeflateSafeOblW prog gEnv m0 os0 userWrite) :
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
+  deflate_safe_of_tail17 h B (dmInitSemR_of h hx) hgz hdb htrl hobl
 
 end Zlib.Proof

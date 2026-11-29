@@ -63,7 +63,7 @@ noncomputable def deflateHuffSpec_closedAll {prog : Prog} {gEnv : Env} {m0 : Mem
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateHuffSpec_final h userExt (fillWindowSpec2_closed h userExt) (trFlushBlockSpecF_closed h userExt hHdrSmall)
 
 end Zlib.Proof

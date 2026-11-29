@@ -28,9 +28,9 @@ theorem gzZero_entry_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     ∃ sz, StructAt prog.tags m gw.gzBid 0 gzStateSchema true FieldVals.empty ∧
       readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz ∧
       (sz = 0 → GzInitPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0]) ∧
-      (sz = 0 → ∀ rv m1 os1, FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m1 os1 →
+      (sz = 0 → ∀ rv m1 os1, FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m1 os1 →
         rv = .int .i32 (BitVec.ofInt 32 (-1)) →
-        FrozenGzZeroPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1) := by
+        GzwZeroPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1) := by
   obtain ⟨gw', hargs, hstep⟩ := hp
   have hg : gw'.gzBid = gw.gzBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.symm
@@ -40,6 +40,6 @@ theorem gzZero_entry_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [hg] at hgz hpath f3
   refine ⟨size, gzState_to_structAt_empty h hgz hpath, f3, fun h0 => ?_, fun h0 rv m1 os1 hpo hrv => ?_⟩
   · subst h0; exact ⟨gw', by rw [hg], hstep0, by rw [hg]; exact f3⟩
-  · subst h0 hrv; exact frozenGzZeroPost_of_initFail f3 hpo
+  · subst h0 hrv; exact gzw_zeroPostC_of_initFail (frozenGzZeroPost_of_initFail f3 hpo.1) hpo
 
 end Zlib.Proof

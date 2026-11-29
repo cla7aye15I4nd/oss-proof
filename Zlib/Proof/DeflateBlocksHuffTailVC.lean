@@ -34,19 +34,19 @@ def HuffTailGlue (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     ∀ m', BlkMut m m' stBid (fun i => 5932 ≤ i ∧ i < 5932 + 4) →
       Sem.readVal prog.tags m' stBid (Int64.ofNat 5932) (.int .u32) = some (.int .u32 0) →
       (valIntNum .i32 flush = 4 → ∀ K' : ContPost,
-        (∀ m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+        (∀ m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
           (.int .u32 3) m3 os3 → K'.normal { regs := r, stack := [], mem := m3, os := os3 }) →
-        (∀ rv m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+        (∀ rv m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
           rv m3 os3 → K'.onReturn rv m3 os3) →
         FlushBlockObl prog gEnv m0 os0 K' r m' os stBid 1) ∧
       (valIntNum .i32 flush ≠ 4 → ∃ sn, readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "sym_next" = some sn ∧
         (sn ≠ 0 → ∀ K' : ContPost,
-          (∀ m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+          (∀ m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
             (.int .u32 1) m3 os3 → K'.normal { regs := r, stack := [], mem := m3, os := os3 }) →
-          (∀ rv m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+          (∀ rv m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
             rv m3 os3 → K'.onReturn rv m3 os3) →
           FlushBlockObl prog gEnv m0 os0 K' r m' os stBid 0) ∧
-        (sn = 0 → FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+        (sn = 0 → dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
           (.int .u32 1) m' os))
 
 theorem huffTailVC_of_glue {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -137,7 +137,7 @@ noncomputable def deflateHuffSpec_closed3 {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (hG : HuffFlushGlue prog gEnv m0 os0) (hT : HuffTailGlue prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateHuffSpec_closed2 h userExt ffw ftfb hG
     (huffTailVC_of_glue h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) hT)
 

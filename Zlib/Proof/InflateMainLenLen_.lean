@@ -6,6 +6,22 @@ import Zlib.Proof.InflateMainLenLitStep
 `ln_len__body`: from the shared head in mode LEN_ (`ifMeas ≤ n`), `state->mode = LEN;` followed by
 the LEN continuation `restLen` (erasing to `ifSwitchList.drop 130`, i.e. `case LEN:` onwards).
 `lna_len_`: the LEN_ arm, given the LEN continuation (`LnLenStep`, open: the LEN case).
+
+## Hand-off (round 1 state; the current hand-off is in `InflateMainTblFull`)
+
+Proved (0 sorry): `lna_lit` (LIT arm, no hypotheses, `InflateMainLenLitStep`);
+`tla_lenlens_G40` / `tl_lenlens_step_G40` (LENLENS arm / TABLE fall-through, `InflateMainTblFacts`)
+modulo `TlG40` (gap G40) and the CODELENS continuation `TlCodelensStep`; `lna_len_` modulo the LEN
+continuation `LnLenStep`.  Reusable: `tl_head_step` / `tl_head_mk` (shared head across state-only
+steps in modes 16197..16205), `tl_leave_nb` (NEEDBITS exit), `tlInv_of_mid`, `tlInv_rebuild`,
+`ln_inv_mode_len` (InflateStateInv transports), `tl_vc_codes_call` (inflate_table call VC, generalise
+`.lit 19` / `CODES` for LENS / DISTS), `tl_split` / `tl_rd_eff` (frozen LocalEffect → MemMutRange +
+ROExt), `tl_stateAt_unique`, `ln_vc_left0`, `ln_vc_left_dec`, `ln_vc_lit_store`.
+Next, in order: CODELENS (`TlCodelensStep`: port `InfbackModesTable16..30`; decode loop invariant
+must carry `IfHead` in mode 16198 because PULLBYTE leaves; LENS / DISTS calls via a generalised
+`tl_vc_codes_call` and `tl_split`; G3 is closed on the LENLENS→CODELENS path by the extra
+`lencode = codes` argument but is still open for resumed CODELENS entries), LEN (`LnLenStep`),
+LENEXT, DIST, DISTEXT, MATCH.
 -/
 
 namespace Zlib.Proof.InflateMain.Len

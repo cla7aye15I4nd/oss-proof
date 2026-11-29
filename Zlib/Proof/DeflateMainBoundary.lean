@@ -26,12 +26,54 @@ def DMMid (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (o
   (readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0 → lf = flush.toInt →
     flush.toInt ≠ 4 → readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "pending" = some 0 → False) ∧
   (readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
-    readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666)
+    readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666) ∧
+  (readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
+    readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0)
+
+/-- Lexicographic `≤` on the first three components of the emit tuple. -/
+def dmLex3Le (a b : Nat × Nat × Nat × Nat × Nat) : Prop :=
+  a.1 < b.1 ∨ (a.1 = b.1 ∧ (a.2.1 < b.2.1 ∨ (a.2.1 = b.2.1 ∧ a.2.2.1 ≤ b.2.2.1)))
+
+/-- No-output progress since `m3` (Z3): with no header and no output, the first three components of the emit
+tuple do not grow. -/
+def dmLex (prog : Prog) (m3 mm : Mem) (sb : BlockId) (soff : Int64) (flush : BitVec IntKind.i32.bits)
+    (dw : DeflateWitness) : Prop :=
+  readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null →
+  ∀ aI aI' aO, readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI →
+    readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_in" = some aI' →
+    readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
+    readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
+    dmLex3Le (deflateEmitTuple prog.tags mm dw aI' flush.toInt) (deflateEmitTuple prog.tags m3 dw aI flush.toInt)
+
+/-- The gzip-header facts of `DeflatePre`, at the current memory (Z5). -/
+def dmHdr (prog : Prog) (mm : Mem) (sb : BlockId) (soff : Int64) (dw : DeflateWitness) : Prop :=
+  ∃ owned hd nextOut availOut,
+    (∀ b ∈ dw.ownedList, owned b) ∧
+    readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzhead" = some hd ∧
+    Zlib.Spec.DeflateHeaderReady prog.tags owned mm hd ∧
+    readField? prog.tags mm (.ptr sb soff) "z_stream_s" "next_out" = some nextOut ∧
+    readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some availOut ∧
+    (hd = .null ∨
+      (Zlib.Spec.HeaderDisjoint prog.tags mm hd (.ptr sb soff) ∧
+       (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint prog.tags mm hd nextOut) ∧
+       (∀ status gzidx,
+         readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some status →
+         readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzindex" = some gzidx →
+         (status = 69 → ∀ elen, readNatField? prog.tags mm hd "gz_header_s" "extra_len" = some elen →
+           gzidx ≤ elen % 65536) ∧
+         (status = 73 → ∀ np nb noff nlen,
+           readField? prog.tags mm hd "gz_header_s" "name" = some np →
+           np = .ptr nb noff → mm.strlenAt nb noff = some nlen → gzidx ≤ nlen) ∧
+         (status = 91 → ∀ cp cb coff clen,
+           readField? prog.tags mm hd "gz_header_s" "comment" = some cp →
+           cp = .ptr cb coff → mm.strlenAt cb coff = some clen → gzidx ≤ clen))))
 
 def DMGzPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
   DMMid prog gEnv m0 os0 m3 mm os sb soff flush dw lf ∧
-  readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" ≠ some 42
+  readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" ≠ some 42 ∧
+  readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some 0 ∧
+  dmHdr prog mm sb soff dw ∧ dmLex prog m3 mm sb soff flush dw
 
 def DMDispPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
@@ -39,7 +81,7 @@ def DMDispPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem
   (readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 113 ∨
     readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666) ∧
   readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some 0 ∧
-  readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" ≠ some 0
+  dmLex prog m3 mm sb soff flush dw
 
 def DMTrlPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
@@ -55,12 +97,15 @@ def DMTrlPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem)
     readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "wrap" = some wrap0 → wrap0 ≠ 0 →
     readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null →
     flush.toInt < 4 → (0 < aI ∨ flush.toInt ≠ 0) →
-    readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666 → aI' < aI ∨ aO' < aO) ∧
-  (flush.toInt = 0 → ∀ aI' aO',
+    (readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666 ∨ 0 < aI) →
+    aI' < aI ∨ aO' < aO) ∧
+  (∀ aI' aO',
     readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_in" = some aI' →
     readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some aO' → aO' ≠ 0 → aI' = 0) ∧
   (∀ aO' p', readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some aO' → aO' ≠ 0 →
-    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some p' → p' = 0)
+    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some p' → p' = 0) ∧
+  (flush.toInt = 4 → readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some 0) ∧
+  (flush.toInt = 4 → dmLex prog m3 mm sb soff flush dw)
 
 /-- Named hypothesis (pure assembly): when the INIT_STATE block is skipped (`status ≠ INIT_STATE` at `m5`), the
 memory after the leading block and the BUSY write satisfies the gzip-states entry predicate. -/

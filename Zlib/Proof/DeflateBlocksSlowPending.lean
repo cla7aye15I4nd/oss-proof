@@ -41,7 +41,7 @@ theorem emit_step_and_pre2MA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hma1 : readIntField? prog.tags m1 (.ptr stBid 0) "internal_state" "match_available" = some 1)
     (hma2 : readIntField? prog.tags m2 (.ptr stBid 0) "internal_state" "match_available" = some 0) :
     DeflateBlockStep prog gEnv m0 os0 m1 os [.ptr stBid 0, .int .i32 flush] m2 ∧
-    DeflateFastPre prog gEnv m0 os0 m2 os [.ptr stBid 0, .int .i32 flush] ∧
+    dbA1_FastPreO prog gEnv m0 os0 m2 os [.ptr stBid 0, .int .i32 flush] ∧
     (sn + 6 ≤ se → DeflateFastPre2 prog gEnv m0 os0 m2 os [.ptr stBid 0, .int .i32 flush]) := by
   rcases hp with ⟨⟨⟨hlib, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, hf0, hf5,
       htc, hinv, hstatus, hti, hto, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr,
@@ -117,7 +117,7 @@ theorem emit_step_and_pre2MA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hob_n := hdisj ob rfl
   simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
   have hob2 : m2.blocks ob = m1.blocks ob := hunch ob (by simp [hob]) hob_n.1.1 hob_n.1.2.2.2.2
-  have hFP : DeflateFastPre prog gEnv m0 os0 m2 os [.ptr dw.stBid 0, .int .i32 flush] := by
+  have hFP : dbA1_FastPreO prog gEnv m0 os0 m2 os [.ptr dw.stBid 0, .int .i32 flush] := by
     refine ⟨⟨hlib2, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, .ptr ob ooff, aI, aO,
         rfl, rfl, rfl, hf0, hf5, ⟨sb, soff, sblk, rfl, hsb2.trans hsblk, hsperm, hsin, hsal⟩, hinvM2,
         ?_, ?_, ?_, ?_, (hrf "pending_out" (by decide)).trans hpo, (hn "pending" (by decide)).trans hpend,
@@ -140,9 +140,9 @@ theorem emit_step_and_pre2MA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
         have hib2 : m2.blocks ib = m1.blocks ib := hunch ib (by simp [hib]) hib_n.1.1 hib_n.1.2.2.2.2
         exact Or.inr ⟨⟨ib, ioff, iblk, rfl, hib2.trans hib, hiin, hiby⟩, hdI, hne⟩
   refine ⟨hFP, fun hnoflush => ⟨hFP, dw.stBid, flush, rfl, ?_⟩⟩
-  · obtain ⟨⟨lf, hlf, hlf2⟩, _, hx3⟩ := hx
+  · obtain ⟨⟨lf, hlf, hlf2⟩, _, hx3, hx4⟩ := hx
     refine ⟨⟨lf, (hi "last_flush" (by decide)).trans hlf, hlf2⟩, fun sn' se' h1 h2 => ?_,
-      fun ss' bs sn' se' h1 h2 h3 h4 => ?_⟩
+      fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hi "bi_valid" (by decide)).symm.trans hb)⟩
     · rw [hsn2] at h1; rw [hn "sym_end" (by decide)] at h2
       have := Option.some.inj h1; have := Option.some.inj (hse.symm.trans h2); omega
     · rw [hss2] at h1; rw [hi "block_start" (by decide)] at h2; rw [hsn2] at h3
@@ -659,7 +659,7 @@ def SlowPendingFullVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (us
     readIntField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "match_available" = some 1 →
     readNatField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "sym_next" = some sn →
     readNatField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "sym_end" = some (sn + 3) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (slowTailS prog gEnv m0 os0 insInv insMeas)
@@ -900,7 +900,7 @@ theorem slowPendingLit_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (htbm.otherEq _ (Ne.symm hnd.1.1) hnd.2.1.2.2) (htbm.otherEq _ (Ne.symm hnd.1.2.1) hnd.2.2.1.2)
       (htbm.otherEq _ (Ne.symm hnd.1.2.2.1) hnd.2.2.2.1) hst4 hrfE q2 hml4 hml2 q7 hlk4 q5 hss4 r7 hsn4n r8 hroom
       (Nat.zero_le _)
-      (fun bks hb => by have := hx.2.2 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
+      (fun bks hb => by have := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hcc256
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold HuffEmitMod at hP; omega))
       (fun i hi hne' => hRv _ _ (by omega) (fun j hj hP => by
@@ -1018,7 +1018,7 @@ noncomputable def deflateSlowSpec_closedS7 {prog : Prog} {gEnv : Env} {m0 : Mem}
     (hFull : SlowPendingFullVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateSlowPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpec_closedS6 h userExt hHdrSmall insInv insMeas hH hfw hA (slowPendingLit_of h userExt _ _ _ _ hB hFull)
 
 end Zlib.Proof

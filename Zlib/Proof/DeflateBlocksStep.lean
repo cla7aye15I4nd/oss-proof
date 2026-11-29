@@ -4,7 +4,7 @@ import Zlib.Proof.DeflateBlocksExit
 # Loop-step composition for block functions (`Zlib.Proof.DeflateBlocksStep`)
 
 `DeflateBlockStep m m'` is the relational content of one or more loop iterations of a block function
-(fill / emit symbols / possibly `FLUSH_BLOCK`) that did not return: it is `DeflateBlockPost` minus the
+(fill / emit symbols / possibly `FLUSH_BLOCK`) that did not return: it is `dbA1_BlockPostO` minus the
 return-value clauses, with progress: either `deflateEmitTuple` strictly decreases lexicographically
 (an emitted symbol consumes a byte of `avail_in + lookahead`; a `FLUSH_BLOCK` resets a non-zero
 `sym_next`), or the whole tuple is unchanged and no output was written (a bare `fill_window`).
@@ -144,10 +144,10 @@ def DeflateBlockStep (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 /-- A frozen block post from `m1` composes with a non-returning step `m → m1`. -/
 theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
-    (hp : DeflateFastPre prog gEnv m0 os0 m os args)
+    (hp : dbA1_FastPreO prog gEnv m0 os0 m os args)
     (hst : DeflateBlockStep prog gEnv m0 os0 m os args m1)
-    (hpo : FrozenDeflateBlockPost prog gEnv m0 os0 m1 os args rv m2 os') :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m2 os' := by
+    (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m1 os args rv m2 os') :
+    dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hst with ⟨_, flush, sb, soff, dw, nI, nI1, nO, nO1, aI, aI1, aO, aO1, hargs, hinv0, hinv1, haccS,
     hmsgS, s_ni, s_ai, s_no, s_ao, s_ni1, s_ai1, s_no1, s_ao1, haIS, haOS, hniS_eq, hniS_lt, hnoS_eq, hnoS_lt,
     hprogS, hfldS, hpresS, hsppS, heffS⟩
@@ -172,7 +172,7 @@ theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   rcases hpo with ⟨⟨hos, hlib2, sP', fl', stP', sb', soff', dw', nI1', nI2, nO1', nO2, aI1', aI2, aO1', aO2,
       look2, mav2, pend2, r, hargs2, hsp2, hst2, hret, hr, hinv1', hinv2, hacc2, hmsg2, r_ni1, r_ai1, r_no1,
       r_ao1, r_ni2, r_ai2, r_no2, r_ao2, r_lk2, r_mav2, r_pd2, haI2, haO2, hni2_eq, hni2_lt, hno2_eq, hno2_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds2, hpres2, hfp2, hspp2, _⟩, fz⟩
+      hr13, hr1, hr2, hr23, hr0, htup, hflds2, hpres2, hfp2, hspp2, _, hslk2⟩, fz⟩
   subst hsp2 hst2
   subst os'
   have hA : dw.stBid = dw'.stBid ∧ flush = fl' := by
@@ -258,7 +258,7 @@ theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     hpresS.trans hpres2,
     LocalEffect.to_framePreserved heffAll (fun _ _ hna => ⟨touchesBlock_nil _, hna, id⟩) (fun _ _ _ => id),
     stackPost_trans_bl hsppS hspp2 (fun b hb => ?_) (fun b hb => ?_),
-    LocalEffect.to_noHeapLeak heffAll (fun _ h => h.elim)⟩,
+    LocalEffect.to_noHeapLeak heffAll (fun _ h => h.elim), hslk2⟩,
     dw, sb, soff, .ptr ob ooff, aO, aO2, [], S, rfl, hstrm0, s_no, s_ao, r_ao2, heffAll,
     fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) id⟩
   · -- input advance

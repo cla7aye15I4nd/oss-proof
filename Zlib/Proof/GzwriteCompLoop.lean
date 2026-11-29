@@ -30,20 +30,20 @@ theorem gzCompRegsRet_inj {gz gz' : BlockId} {flush flush' : BitVec 32}
   cases h7; rfl
 
 /-- A per-`gz_state` measure read through the `state` register. -/
-def gzStateMeas (μ : BlockId → Mem → OSState → Nat) (s : SymState) : Nat :=
-  match s.regs.lookup "state" with
-  | some (.ptr g _, _) => μ g s.mem s.os
-  | _ => 0
+def gzStateMeas (μ : BlockId → BitVec 32 → Mem → OSState → Nat) (s : SymState) : Nat :=
+  match s.regs.lookup "state", s.regs.lookup "flush" with
+  | some (.ptr g _, _), some (.int .i32 f, _) => μ g f s.mem s.os
+  | _, _ => 0
 
 /-- The compressed-loop invariant, parametric in a relation `LI` from the loop-entry state. -/
 def gzCompLoopInv (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)
-    (μ : BlockId → Mem → OSState → Nat) : SymState → Nat → SymState → Prop := fun s0 n s =>
-  ∀ gz flush, s0.regs = gzCompRegsRet gz flush → n = μ gz s.mem s.os ∧ s.stack = [] ∧
+    (μ : BlockId → BitVec 32 → Mem → OSState → Nat) : SymState → Nat → SymState → Prop := fun s0 n s =>
+  ∀ gz flush, s0.regs = gzCompRegsRet gz flush → n = μ gz flush s.mem s.os ∧ s.stack = [] ∧
     ∃ (put hv writ : Val) (r : BitVec 32), s.regs = gzCompRegsV gz flush put hv writ (.int .i32 r) ∧
       LI gz flush s0.mem s0.os s.mem s.os
 
 def gzCompLoopAnn (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)
-    (μ : BlockId → Mem → OSState → Nat) : LoopAnn := ⟨gzCompLoopInv LI μ, gzStateMeas μ⟩
+    (μ : BlockId → BitVec 32 → Mem → OSState → Nat) : LoopAnn := ⟨gzCompLoopInv LI μ, gzStateMeas μ⟩
 
 /-- The compressed-loop body. -/
 def gzCompIterBody (cfg : AnnConfig) : AnnStmt :=
@@ -53,7 +53,7 @@ def gzCompIterBody (cfg : AnnConfig) : AnnStmt :=
 
 theorem gzComp_loop {prog : Prog} {gEnv : Env} {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none)
     (hgl : ∀ i, cfg.gotoLoops i = none)
-    {LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop} {μ : BlockId → Mem → OSState → Nat}
+    {LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop} {μ : BlockId → BitVec 32 → Mem → OSState → Nat}
     {IF : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → BitVec 32 → Prop}
     (hl1 : cfg.loops 1 = some (gzCompLoopAnn LI μ))
     {contracts : ContractEnv} {K : ContPost} {gz : BlockId} {flush : BitVec 32} {mm : Mem} {osm : OSState}
@@ -66,7 +66,7 @@ theorem gzComp_loop {prog : Prog} {gEnv : Env} {cfg : AnnConfig} (hjoins : ∀ i
         { regs := (gzCompRegsV gz flush put hv writ (.int .i32 ret)), stack := [], mem := m, os := os }
         (gzCompIterBody cfg))
     (HT : ∀ m os m' os' (hv : BitVec 32), LI gz flush mm osm m os → IF gz flush m os m' os' hv → hv ≠ 0 →
-      μ gz m' os' < μ gz m os)
+      μ gz flush m' os' < μ gz flush m os)
     (HX : ∀ m' os' put writ (ret : BitVec 32), LI gz flush mm osm m' os' →
       vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) K
         { regs := (gzCompRegsV gz flush put (.int .u32 0) writ (.int .i32 ret)), stack := [], mem := m', os := os' }

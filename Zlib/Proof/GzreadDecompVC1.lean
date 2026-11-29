@@ -5,6 +5,24 @@ import Zlib.Proof.GzreadLookVC1
 /-! # `gz_decomp`: annotation config, the three declarations, and the spec from the post-declaration VC
 (`Zlib.Proof.GzreadDecompVC1`) -/
 
+/-! ## Hand-off: proving `GzrDecompBodyVC` (for the `GzreadDc*` agent)
+
+1. Read first: this file (`GzrDecompBodyVC`, `GzrDecompRestVC`, `gzrDecompRegs`, `gzrDecompSpecs`), then
+   `GzreadDecompVC2` (`gzr_decomp_had`: `had = strm->avail_out`, reduces `GzrDecompRestVC` to the list after
+   the `had` store), `GzreadDecompLoop` (`gzr_decomp_loop`: the `do … while` rule, one iteration `HB` + entry `HI`),
+   `GzreadDecompMeas` (`gzrDecompMeas` and `gzr_decompMeas_iter` / `_inflate` / `_read`), `GzreadDecompInfl`
+   (`GzrInflatePostL`, `gzr_strmMsgSafe_after_inflate`), and `GzreadPostsCoh` (`FrozenGzDecompPostCoh`).
+2. `inv` / `meas` are free in `GzrDecompBodyVC`: instantiate `meas s` as `gzrDecompMeas rb aout ain` read from `s`
+   (read budget, `strm.avail_out`, `strm.avail_in`), and `inv s0 n s` as: same register file / empty stack,
+   `GzReadStepPre` at `s.mem` for the entry witness with stream `iw'`, `had` = entry `avail_out`,
+   `next_out = out + (had - avail_out)`, bytes `[out, next_out)` initialized, `n = meas s` (strict) .
+3. One iteration: `gz_avail` (spec `FrozenGzAvailPostE`, take `GzrAvailAt` for the coherent witness), `gz_error`
+   (`GzErrorCorePost`), `inflate` against `GzrInflatePostL` (progress: `InflatePost`'s
+   `r.toInt = 0 → availIn' < availIn ∨ availOut' < availOut` and the no-flush return-set clause).
+4. Statements look sufficient to me; the only delicate point is `Z_DATA_ERROR`'s `gz_error(…, strm->msg)`,
+   whose message precondition comes from `InflatePost`'s msg clause (global ro C string) plus the second
+   conjunct of `GzrInflatePostL`. -/
+
 namespace Zlib.Proof.Gzread
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000

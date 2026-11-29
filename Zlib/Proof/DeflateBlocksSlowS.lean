@@ -92,7 +92,7 @@ theorem slowBlockPost_stack {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (hp : DeflateSlowPre2 prog gEnv m0 os0 m_clean os args)
-    (hpo : FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m' os') :
+    (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os') :
     m.nextBlock ≤ m'.nextBlock ∧
     (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
     (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
@@ -102,7 +102,7 @@ theorem slowBlockPost_stack {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem}
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl⟩, _⟩
+      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, hslk⟩, _⟩
   subst hsp hstrm hargs
   injection hhd with e1; injection e1 with e2; subst e2
   have e3 := hstrmL.symm.trans hinv.1.2.2.2.2.2.2.2.1
@@ -118,8 +118,8 @@ theorem slowBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Me
     {os0 os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (hp : DeflateSlowPre2 prog gEnv m0 os0 m_clean os args)
-    (hpo : FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m_after os') :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+    (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m_after os') :
+    dbA1_FrozenBlockPostO prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   have hstk := (slowBlockPost_stack hslot hp hpo).2.1
   have hlib_c := hp.1.1.1
   obtain ⟨sbL, soffL, stL, nOL, aOL, nIL, aIL, hhd, hstrmL, hnoL, haoL, hniL, haiL, hsbL, hstL, hsb_c, hst_c,
@@ -127,7 +127,7 @@ theorem slowBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Me
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl⟩, fz⟩
+      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, hslk⟩, fz⟩
   subst hsp hstrm hargs
   have e1 : stL = dw.stBid := by injection hhd with e1; injection e1 with e2; exact e2.symm
   subst stL
@@ -180,7 +180,7 @@ theorem slowBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Me
     (readNatField?_congr_block _ hst_d).trans r_pd', haI, haO, hni_eq, fun h => ?_, hno_eq, fun h => ?_,
     fun h => ?_, hr1, hr2, hr23, hr0, fun h1 h2 => ?_, fun fld hm => ?_,
     hslot.drop_preservesOutsideRange hsbL hpres, FramePreserved.dropBlks_step hslot hfp, sppDrop_dr hslot hspp,
-    hslot.drop_noHeapLeak hnhl⟩,
+    hslot.drop_noHeapLeak hnhl, hslk.congr_block (dropBlks_blocks_not_mem _ _ hstL)⟩,
     dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, by rw [g1]; exact (readField?_congr_block _ hst_c.symm).trans f2,
     (readField?_congr_block _ hsb_c.symm).trans f3, (readNatField?_congr_block _ hsb_c.symm).trans f4,
     (readNatField?_congr_block _ hsb_d).trans f5, LocalEffect.post_drop hslot heff (fun _ _ hf => hf), htouch⟩
@@ -227,7 +227,7 @@ def DeflateSlowVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userEx
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat) : Prop :=
   vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_slow
     (deflateSlowAnnS prog gEnv m0 os0 insInv insMeas) (DeflateSlowPre2 prog gEnv m0 os0)
-    (FrozenDeflateBlockPost prog gEnv m0 os0)
+    (dbA1_FrozenBlockPostO prog gEnv m0 os0)
 
 noncomputable def deflateSlowSpecS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -236,10 +236,10 @@ noncomputable def deflateSlowSpecS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hvc : DeflateSlowVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateSlowPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_slow
     (deflateSlowAnnS prog gEnv m0 os0 insInv insMeas) (DeflateSlowPre2 prog gEnv m0 os0)
-    (FrozenDeflateBlockPost prog gEnv m0 os0)
+    (dbA1_FrozenBlockPostO prog gEnv m0 os0)
     h.prog_fns_deflate_slow (deflateSlowAnnS_erase prog gEnv m0 os0 insInv insMeas)
     (by intro p hp; simp [deflateTU_fn_deflate_slow] at hp; rcases hp with rfl | rfl <;> rfl)
     (Or.inl rfl) deflateBlockPost_ext (deflateSlowPre2_mono h) slowBlockPost_stack
@@ -311,7 +311,7 @@ def SlowBodyVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt :
     (∀ s2, blockLoopMeas prog.tags s2 < n →
       slowLoopInvS prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.onContinue s2) →
     (∀ s2, SlowBreakStateS prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (slowForBodyS prog gEnv m0 os0 insInv insMeas)
@@ -326,7 +326,7 @@ def SlowTailVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt :
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
     s0.regs = slowRegs0S stBid flush → s0.stack = [] →
     SlowBreakStateS prog gEnv m0 os0 s0 s2 →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (slowTailS prog gEnv m0 os0 insInv insMeas)
@@ -384,7 +384,7 @@ noncomputable def deflateSlowSpec_closedS {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (hbody : SlowBodyVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
     (htail : SlowTailVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateSlowPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpecS h userExt ffw ftfb ffp flm insInv insMeas
     (deflateSlowVC_ofS h userExt ffw ftfb ffp flm insInv insMeas hentry hbody htail)
 

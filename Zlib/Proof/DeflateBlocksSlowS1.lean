@@ -20,10 +20,10 @@ set_option maxHeartbeats 1600000
 
 theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
-    (hp : DeflateLevelPosPre prog gEnv m0 os0 m os args)
+    (hp : dbA1_LevelPosPreO prog gEnv m0 os0 m os args)
     (hst : DeflateBlockStep prog gEnv m0 os0 m os args m1)
-    (hpo : FrozenDeflateBlockPost prog gEnv m0 os0 m1 os args rv m2 os') :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m2 os' := by
+    (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m1 os args rv m2 os') :
+    dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hst with ⟨_, flush, sb, soff, dw, nI, nI1, nO, nO1, aI, aI1, aO, aO1, hargs, hinv0, hinv1, haccS,
     hmsgS, s_ni, s_ai, s_no, s_ao, s_ni1, s_ai1, s_no1, s_ao1, haIS, haOS, hniS_eq, hniS_lt, hnoS_eq, hnoS_lt,
     hprogS, hfldS, hpresS, hsppS, heffS⟩
@@ -48,7 +48,7 @@ theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   rcases hpo with ⟨⟨hos, hlib2, sP', fl', stP', sb', soff', dw', nI1', nI2, nO1', nO2, aI1', aI2, aO1', aO2,
       look2, mav2, pend2, r, hargs2, hsp2, hst2, hret, hr, hinv1', hinv2, hacc2, hmsg2, r_ni1, r_ai1, r_no1,
       r_ao1, r_ni2, r_ai2, r_no2, r_ao2, r_lk2, r_mav2, r_pd2, haI2, haO2, hni2_eq, hni2_lt, hno2_eq, hno2_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds2, hpres2, hfp2, hspp2, _⟩, fz⟩
+      hr13, hr1, hr2, hr23, hr0, htup, hflds2, hpres2, hfp2, hspp2, _, hslk2⟩, fz⟩
   subst hsp2 hst2
   subst os'
   have hA : dw.stBid = dw'.stBid ∧ flush = fl' := by
@@ -134,7 +134,7 @@ theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     hpresS.trans hpres2,
     LocalEffect.to_framePreserved heffAll (fun _ _ hna => ⟨touchesBlock_nil _, hna, id⟩) (fun _ _ _ => id),
     stackPost_trans_bl hsppS hspp2 (fun b hb => ?_) (fun b hb => ?_),
-    LocalEffect.to_noHeapLeak heffAll (fun _ h => h.elim)⟩,
+    LocalEffect.to_noHeapLeak heffAll (fun _ h => h.elim), hslk2⟩,
     dw, sb, soff, .ptr ob ooff, aO, aO2, [], S, rfl, hstrm0, s_no, s_ao, r_ao2, heffAll,
     fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) id⟩
   · -- input advance
@@ -406,9 +406,9 @@ theorem slow_fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     have hseN : ∀ x, readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "sym_end" = some x →
         readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "sym_end" = some x := by
       intro x h; unfold readNatField? at h ⊢; rw [← hse]; exact h
-    obtain ⟨⟨lf, hlf, hlf2⟩, hx2, hx3⟩ := hx
+    obtain ⟨⟨lf, hlf, hlf2⟩, hx2, hx3, hx4⟩ := hx
     refine ⟨⟨lf, (hI "last_flush" (by simp)).trans hlf, hlf2⟩, fun sn se h1 h2 => ?_,
-      fun ss bs sn se h1 h2 h3 h4 => ?_⟩
+      fun ss bs sn se h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hI "bi_valid" (by simp)).symm.trans hb)⟩
     · exact hx2 sn se ((hN "sym_next" (by simp)).symm.trans h1) (hseN se h2)
     · -- `strstart - block_start` is preserved
       rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -424,9 +424,10 @@ theorem slow_block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
     {m m1 : Mem} {os : OSState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {look1 : Nat}
     (hp : DeflateSlowPre2 prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush])
     (hfw : FillWindowPost2 prog gEnv m0 os0 m os [.ptr stBid 0] .void m1 os)
+    (hp1 : DeflateSlowPre2 prog gEnv m0 os0 m1 os [.ptr stBid 0, .int .i32 flush])
     (hlk1 : readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "lookahead" = some look1)
     (hlt : look1 < 262) (hfl : flush.toInt = 0) :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] (.int .u32 0) m1 os := by
+    dbA1_FrozenBlockPostO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] (.int .u32 0) m1 os := by
   rcases hp with ⟨⟨⟨_, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
       _, hinv, _, _, _, _, _, hpend, _, _, _, _, r_ni, r_ai, r_no, r_ao, _, _, _, _⟩,
       sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩, stB3, fl3, hargs3, hx⟩
@@ -515,7 +516,7 @@ theorem slow_block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
     by rw [hN "pending" (by simp)]; exact hpend, haI_le, Nat.le_refl _, hni_eq, hni_lt, fun _ => rfl,
     fun h => absurd h (Nat.lt_irrefl _), fun h => absurd h (by decide), fun h => absurd h (by decide),
     fun h => absurd h (by decide), fun h => absurd h (by decide), fun _ => Or.inr ⟨hai0, hfl⟩,
-    fun _ _ => ?_, fun fld hm => hint fld ?_, hpres, ?_, ?_, hnhl⟩,
+    fun _ _ => ?_, fun fld hm => hint fld ?_, hpres, ?_, ?_, hnhl, dbD1_slack_of_spre2 hp1 dw rfl⟩,
     dw, sb, soff, nO, aO, aO, _, _, rfl, hstrmE, r_no, r_ao, ao1, heff, ?_⟩
   · dsimp only
     rw [key]
@@ -730,7 +731,7 @@ theorem slowS1VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · simp [huffRetTy, vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast, IntKind.signed, valIntNum]
       simp only [hstk0, SymState.exitFn_of_stack_nil]
       rw [hos0, hK']
-      exact hR _ _ _ (hcomp _ _ _ (hos0 ▸ slow_block_fill_needMore_post hpre hpo r_lkf' (by omega) hf0))
+      exact hR _ _ _ (hcomp _ _ _ (hos0 ▸ slow_block_fill_needMore_post hpre hpo hpre1 r_lkf' (by omega) hf0))
     -- the rest: `if (s->lookahead == 0) break;` and the fall-through
     have hrest : ¬ (flush.toInt = 0 ∧ look5 < 262) →
         vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
@@ -802,7 +803,7 @@ noncomputable def deflateSlowSpec_closedS4 {prog : Prog} {gEnv : Env} {m0 : Mem}
     (htail : SlowTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateSlowPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpec_closedS3 h userExt hHdrSmall insInv insMeas hH
     (slowS1VC_of h userExt _ _ _ _ insInv insMeas hfw) hA htail
 

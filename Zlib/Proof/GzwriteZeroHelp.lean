@@ -53,7 +53,7 @@ theorem gzw_frozen_upgrade_clause {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   obtain ⟨_, hgz, _, _, mode, fd, size, want, direct, again, past, level, strat, skip, err, xHave, xPos,
     f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, b1, b2, b3, b4, b5, b6, _⟩ := inv0
   have inv' : GzStateInvBase true true true prog.tags gEnv m' gw' :=
-    gzwInv_transfer inv mo hsz hpos hin (fun _ _ _ _ _ => rfl) (fun _ _ => rfl)
+    gzwInv_transfer inv mo hsz hpos hin (fun _ _ _ _ _ _ => rfl) (fun _ _ => rfl)
       (fun s p hs hp => ⟨s, p, hs, hp, rfl, by rw [f10] at hs; cases hs; exact b6, Int.le_refl _⟩)
       (fun _ _ _ _ => rfl) hgz (fun _ _ _ _ => rfl)
       (fun blk1 h => ⟨blk1, h, BlockMetaEq.refl _, fun _ => hcl blk1 h⟩)

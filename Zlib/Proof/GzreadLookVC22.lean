@@ -24,6 +24,7 @@ theorem gzLook_setHave {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (H : ∀ rv m1 os1, c.post m os [.ptr gz 0, .int .u32 (BitVec.ofNat 32 a)] rv m1 os1 →
       ∃ (r : BitVec 32) (fvals : FieldVals), rv = .int .u32 r ∧ StructAt prog.tags m1 gz 0 gzFileSchema true fvals ∧
         ∀ m2, StructAt prog.tags m2 gz 0 gzFileSchema true (fvals.set "have" (.int .u32 r)) →
+          MemMutRange m1 m2 gz 0 4 →
           vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K
             { regs := [("strm", .ptr gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int))), gzLookStrmTy),
                 ("state", .ptr gz 0, gzLookStateTy)], stack := [], mem := m2, os := os1 } (gzLookBodyList.drop 9)) :
@@ -58,8 +59,8 @@ theorem gzLook_setHave {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   refine StructAt.vc_write_match_by_mem (s := { regs := _, stack := [], mem := m1, os := os1 }) hfs
     (StructSchema.field?_mem (by gz_schema_field_tac : gzFileSchema.field? "have" = some _)).1 rfl rfl (by decide)
     (fun _ hp => by cases hp) ?_
-  refine vcCast_u32 ⟨vst_int _, fun m2 _ hfs2 _ => ?_⟩
+  refine vcCast_u32 ⟨vst_int _, fun m2 _ hfs2 hmm => ?_⟩
   try dsimp only
-  exact Hk m2 hfs2
+  exact Hk m2 hfs2 hmm
 
 end Zlib.Proof

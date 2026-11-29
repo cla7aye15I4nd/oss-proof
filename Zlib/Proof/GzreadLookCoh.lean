@@ -41,8 +41,8 @@ theorem gzLookPostW_prefix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact w5 h1 h
   · obtain ⟨x, y⟩ := w6 h1 hr hh
     exact ⟨x, y.imp id (fun hb rb hrb => hb rb (b1.trans hrb))⟩
-  · obtain ⟨sz, how', c1, c2, c3, c4, c5⟩ := w10 hr
-    refine ⟨sz, how', c1, c2, c3, c4, fun h2 => ?_⟩
+  · obtain ⟨sz, how', c1, c2, c3, c4, c5, c6⟩ := w10 hr
+    refine ⟨sz, how', c1, c2, c3, c4, fun h2 => ?_, c6⟩
     obtain ⟨iw', d1, d2, d3, d4⟩ := c5 h2
     refine ⟨iw', d1, d2, d3, fun rb hrb => ?_⟩
     obtain ⟨rb', e1, e2⟩ := d4 rb (b1.trans hrb)

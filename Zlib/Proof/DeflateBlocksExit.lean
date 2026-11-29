@@ -7,7 +7,7 @@ All four lazy/greedy block functions start their loop with
 `if (lookahead < K) { fill_window(s); if (lookahead < K && flush == Z_NO_FLUSH) return need_more; … }`
 (`K = 1` for `deflate_huff`, `K = MAX_MATCH + 1` for `deflate_rle`, `K = MIN_LOOKAHEAD` for
 `deflate_fast` / `deflate_slow`). `block_fill_needMore_post` shows that this exit satisfies the frozen
-`FrozenDeflateBlockPost` from the loop-head memory, using exactly the corrected callee post
+`dbA1_FrozenBlockPostO` from the loop-head memory, using exactly the corrected callee post
 `FillWindowPost2` (M4 gives `avail_in' = 0`) and the corrected precondition `DeflateFastPre2`
 (M2 gives `DeflateStateInv` after `fill_window`). The emitted 5-tuple is unchanged.
 -/
@@ -20,9 +20,10 @@ theorem block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     {m m1 : Mem} {os : OSState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {look1 : Nat}
     (hp : DeflateFastPre2 prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush])
     (hfw : FillWindowPost2 prog gEnv m0 os0 m os [.ptr stBid 0] .void m1 os)
+    (hp1 : DeflateFastPre2 prog gEnv m0 os0 m1 os [.ptr stBid 0, .int .i32 flush])
     (hlk1 : readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "lookahead" = some look1)
     (hlt : look1 < 262) (hfl : flush.toInt = 0) :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] (.int .u32 0) m1 os := by
+    dbA1_FrozenBlockPostO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] (.int .u32 0) m1 os := by
   rcases hp with ⟨⟨⟨_, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
       _, hinv, _, _, _, _, _, hpend, _, _, _, _, r_ni, r_ai, r_no, r_ao, _, _, _, _⟩,
       sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩, stB3, fl3, hargs3, hx⟩
@@ -108,7 +109,7 @@ theorem block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     by rw [hN "pending" (by simp)]; exact hpend, haI_le, Nat.le_refl _, hni_eq, hni_lt, fun _ => rfl,
     fun h => absurd h (Nat.lt_irrefl _), fun h => absurd h (by decide), fun h => absurd h (by decide),
     fun h => absurd h (by decide), fun h => absurd h (by decide), fun _ => Or.inr ⟨hai0, hfl⟩,
-    fun _ _ => ?_, fun fld hm => hint fld ?_, hpres, ?_, ?_, hnhl⟩,
+    fun _ _ => ?_, fun fld hm => hint fld ?_, hpres, ?_, ?_, hnhl, dbD1_slack_of_pre2 hp1 dw rfl⟩,
     dw, sb, soff, nO, aO, aO, _, _, rfl, hstrmE, r_no, r_ao, ao1, heff, ?_⟩
   · dsimp only
     rw [key]

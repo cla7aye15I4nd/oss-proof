@@ -88,7 +88,7 @@ theorem fastEmitLook3_of_afterIns {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     hrd⟩ := hhash
   have e7 : lkS = look := Option.some.inj (q7.symm.trans hlk)
   subst e7
-  obtain ⟨hwv, hhwv, hhs1, hhs2, hhwle⟩ := hhw
+  obtain ⟨hwv, hhwv, hhs1, hhs2, hhwle⟩ := hhw.1
   have e1 : hwv = ssS := Option.some.inj (hhs1.symm.trans q5)
   have e2 : hhwv = hwS := Option.some.inj (hhs2.symm.trans q15)
   subst hwv hhwv
@@ -142,7 +142,7 @@ noncomputable def deflateFastSpec_closedAll5 {prog : Prog} {gEnv : Env} {m0 : Me
     (h3 : FastTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateFastSpec_closedAll4 h userExt hHdrSmall insInv insMeas (fastEmitLook3_of_afterIns h userExt _ _ _ _ hA) h3
 
 end Zlib.Proof

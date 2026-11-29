@@ -44,7 +44,7 @@ theorem vc_time_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
       (nbv := BitVec.ofInt IntKind.i32.bits ((32 : Nat) : Int)) h.core (by decide) rfl
       (fun rv1 s1 K _ _ _ hK => by rcases s1; rw [vcExprR_lit_mk]; exact hK) ?_ ?_
     · intro rv' s' hc' h0 _ hag hmem _
-      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem hK.tot)
+      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem)
     · intro rv' s' hc' hlo _ hag hhv hmem hos
       exact ⟨rv', hc', hlo, hag, hhv, hmem, hos⟩
   rintro s2 ⟨rv2, hc2, hlo2, hag2, hhv2, hmem2, _⟩

@@ -19,7 +19,7 @@ def GzInitInFailHyp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userE
     ∀ n m' os' m'', MallocPost m os [.int .u64 n] .null m' os' →
       Sem.writeVal m' gw.gzBid gzwOffIn (CTy.int IntKind.u8).ptr .null = some m'' →
       ∀ kk : ContPost,
-        kk.onReturn = (gzwKBlk (fnEntryPost gzwriteTU_fn_gz_init (FrozenGzInitPost prog gEnv m0 os0) m os
+        kk.onReturn = (gzwKBlk (fnEntryPost gzwriteTU_fn_gz_init (FrozenGzInitPostC prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0]) 1).onReturn →
         vcStmtGen true prog zlibPointerConfig specs.toContracts gEnv (.int .i32) kk
           { regs := gzInitRegs gw.gzBid, stack := [], mem := m'', os := os' } gzInitInFail
@@ -32,7 +32,7 @@ def GzInitAfterInHyp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       (∀ want, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "want" = some want → n.toNat = 2 * want) →
       Sem.writeVal m' gw.gzBid gzwOffIn (CTy.int IntKind.u8).ptr (.ptr bid 0) = some m'' →
       vcStmtListGen true prog zlibPointerConfig specs.toContracts gEnv (.int .i32)
-        (gzwKBlk (fnEntryPost gzwriteTU_fn_gz_init (FrozenGzInitPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) 1)
+        (gzwKBlk (fnEntryPost gzwriteTU_fn_gz_init (FrozenGzInitPostC prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) 1)
         { regs := gzInitRegs gw.gzBid, stack := [], mem := m'', os := os' } (gzInitBodyList.drop 4)
 
 theorem gzw_want_bounds {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness} {w : Nat}
@@ -123,7 +123,7 @@ noncomputable def gzInitSpecOfHyps {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (HF : GzInitInFailHyp (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzInitSpecs h userExt D))
     (HA : GzInitAfterInHyp (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzInitSpecs h userExt D)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0) :=
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0) :=
   gzInitSpecOfBody h userExt _ (gzInitBodyVC_of h userExt D HF HA)
 
 end Zlib.Proof

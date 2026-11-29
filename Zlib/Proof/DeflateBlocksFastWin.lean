@@ -8,7 +8,7 @@ import Zlib.Proof.DeflateBlocksFastMatchGlue
 with `ml ≤ lookahead`, `ml ≤ 258`. The local `HWOk` (`strstart + 259 ≤ high_water`) is one byte short for
 `ml = 258`. The correct local clause is `dbP2_HWOk2`: `2 ≤ lookahead → strstart + 260 ≤ high_water`.
 It is derivable without new frozen clauses:
-* after `fill_window`, `FillWindowPost` gives `strstart + 263 ≤ window_size` and
+* after `fill_window`, `FillWindowPostBase` gives `strstart + 263 ≤ window_size` and
   `min window_size (strstart + lookahead + 258) ≤ high_water` (`dbP2_hwOk2_of_fill`);
 * without a fill (`lookahead ≥ MIN_LOOKAHEAD = 262`), `strstart + lookahead ≤ high_water` from the
   invariant gives it (`dbP2_hwOk2_of_pre`).

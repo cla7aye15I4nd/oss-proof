@@ -1,5 +1,4 @@
 import Zlib.Proof.DeflateApiCopy12
-import Zlib.Proof.DeflateBlocksFieldAssign
 import Zlib.Proof.InffastPrologue
 
 /-!
@@ -13,6 +12,40 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zli
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
+theorem dapi_i64_inRange {z : Int} (h1 : -2 ^ 63 ≤ z) (h2 : z < 2 ^ 63) : IntKind.i64.inRange z = true := by
+  simp only [IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.signed, IntKind.bits, ↓reduceIte,
+    Bool.and_eq_true, decide_eq_true_eq]
+  omega
+
+def dapiBytefTy : CTy := .typedef "Bytef" (.typedef "Byte" (.int .u8))
+
+/-- `p - q` on two `Bytef *` into the same block (local copy of the `deflate_rle` lemma). -/
+theorem dapi_vcBinary_ptrDiff {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Block} {x y : Nat}
+    {K : Val → CTy → Prop} (hb : m.blocks b = some blk) (hx : x ≤ blk.size) (hy : y ≤ blk.size) (hyx : y ≤ x)
+    (hk : K (.int .i64 (BitVec.ofInt 64 ((x : Int) - y))) (.int .i64)) :
+    vcBinary zlibPointerConfig tags m .sub (.ptr b (Int64.ofNat x)) (.ptr dapiBytefTy)
+      (.ptr b (Int64.ofNat y)) (.ptr dapiBytefTy) K := by
+  have hlim := blk.sizeLt; rw [ptrDiffLimit_val] at hlim
+  have hxi := int64_ofNat_toInt_dw (n := x) (by omega)
+  have hyi := int64_ofNat_toInt_dw (n := y) (by omega)
+  have hsz : sizeofTy tags dapiBytefTy = 1 := by rw [← sizeofTy_unqual]; exact sizeofTy_int _ .u8
+  unfold vcBinary
+  simp only [CTy.unqual, dapiBytefTy, CTy.isPtr, Bool.true_or, Bool.or_true]
+  simp only [show (BinOp.sub == BinOp.eq || BinOp.sub == BinOp.ne) = false from rfl, Bool.and_false,
+    Bool.false_eq_true, ↓reduceIte]
+  unfold Sem.applyBinary Sem.evalPtrDiff
+  simp only [CTy.isPtr, CTy.unqual, Bool.true_or, Bool.and_self, ↓reduceIte, beq_self_eq_true, guard_true, hb,
+    bind, Option.bind, hxi, hyi]
+  have hsz' : sizeofTy tags (CTy.typedef "Bytef" (CTy.typedef "Byte" (CTy.int IntKind.u8))) = 1 := hsz
+  have hg : (decide (0 ≤ (x : Int)) && decide ((x : Int) ≤ (blk.size : Int)) && decide (0 ≤ (y : Int)) &&
+      decide ((y : Int) ≤ (blk.size : Int))) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
+  have hm1 : max (1 : Int) ((1 : Nat) : Int) = 1 := rfl
+  have hir : IntKind.i64.inRange ((x : Int) - y) = true := dapi_i64_inRange (by omega) (by omega)
+  simp only [hsz', hg, guard_true, Sem.ofIntExact, IntKind.signed, ↓reduceIte]
+  simp only [hm1, Int.emod_one, beq_self_eq_true, guard_true, Int.ediv_one, hir, ↓reduceIte, Option.map_some]
+  exact hk
+
 theorem vcBinary_ptr_add_i64_u8 {cfg tags m b off blk t1 t2 el} {z : Int} {k : Nat}
     (ht1 : t1.unqual = .ptr el) (hel : el.unqual = .int .u8) (_ht2 : t2.unqual = .int .i64)
     (hb : m.blocks b = some blk) (h0 : 0 ≤ off.toInt) (hk : off.toInt.toNat + k ≤ blk.size)
@@ -22,7 +55,7 @@ theorem vcBinary_ptr_add_i64_u8 {cfg tags m b off blk t1 t2 el} {z : Int} {k : N
   subst hz
   have h1 := isPtr_of_unqual_ptr ht1
   have hadd := evalPtrAdd_block_u8 (cfg := cfg) (tags := tags) hb h0 hk hel
-  have hti : (BitVec.ofInt IntKind.i64.bits (k : Int)).toInt = k := i64_toInt_ofInt (i64_inRange_fb (by omega) (by omega))
+  have hti : (BitVec.ofInt IntKind.i64.bits (k : Int)).toInt = k := i64_toInt_ofInt (dapi_i64_inRange (by omega) (by omega))
   dsimp only [vcBinary]
   have hne : (BinOp.add == .eq || BinOp.add == .ne) = false := rfl
   rw [hne, Bool.and_false, ite_bool_false]
@@ -48,7 +81,8 @@ def DCopyCont5Seg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (m0.blocks db).isNone = true → db ≠ os0.errnoBlk →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
-    (∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) → sb ∉ dw.ownedList →
+    ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
+      DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
     HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
@@ -224,7 +258,7 @@ theorem dCopyCont4Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine vcExprR_arrow_readField?_schema hok_d rfl (by decide) (by decide) rfl rfl rfl (by deflate_schema_field_tac)
     (by decide) ((readField?_congr_block prog.tags hst10).trans hpbuf) ?_
   dapi_steps
-  refine rl_vcBinary_ptrDiff (x := pOutOff) (y := 0) hpb10 (by omega) (by omega) (Nat.zero_le _) ?_
+  refine dapi_vcBinary_ptrDiff (x := pOutOff) (y := 0) hpb10 (by omega) (by omega) (Nat.zero_le _) ?_
   refine vcBinary_ptr_add_i64_u8 (k := pOutOff) rfl rfl rfl hbB10 (by decide)
     (by rw [hbB_size]; show 0 + pOutOff ≤ _; omega) (by simp) (by omega) ?_
   refine hsB10.vc_write_match (fld := "pending_out") (fd := dcFd "pending_out") rfl (by decide)

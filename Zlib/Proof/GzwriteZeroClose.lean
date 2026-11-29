@@ -19,13 +19,14 @@ def GzwZeroBodyHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cfg : 
   ∀ (m : Mem) (os : OSState) (gwE : GzWitness) (gz : BlockId) (mm : Mem) (osm : OSState) (gwM0 : GzWitness),
     gwE.gzBid = gz → gwM0.gzBid = gz →
     FrozenGzWriteStepPostCore true prog gEnv m0 os0 m os gwE mm osm gwM0 →
+    GzWriteStepPre prog gEnv m0 os0 m os gwE →
     (∀ fld, fld ∈ (["want", "direct", "level", "strategy"] : List String) →
       readField? prog.tags mm (.ptr gz 0) "gz_state" fld = readField? prog.tags m (.ptr gz 0) "gz_state" fld) →
     (∀ s, readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some s → s > 0 →
       readNatField? prog.tags mm (.ptr gz 0) "gz_state" "size" = some s) →
     ∀ m' os' nv rv (f : BitVec 32), GzwZeroLI prog gEnv m0 os0 gz mm osm m' os' f →
     ∀ kk : ContPost,
-      kk.onReturn = (fnEntryPost gzwriteTU_fn_gz_zero (FrozenGzZeroPost prog gEnv m0 os0) m os [.ptr gz 0]).onReturn →
+      kk.onReturn = (fnEntryPost gzwriteTU_fn_gz_zero (GzwZeroPostC prog gEnv m0 os0) m os [.ptr gz 0]).onReturn →
       (∀ m'' os'' nv' rv' (f' : BitVec 32) (vals : FieldVals) (sk : BitVec 64),
         GzZeroSkipDec prog.tags gz m' os' m'' os'' sk → GzwZeroLI prog gEnv m0 os0 gz mm osm m'' os'' f' →
         StructAt prog.tags m'' gz 0 gzStateSchema true vals → vals "skip" = some (.int .i64 sk) →
@@ -51,7 +52,8 @@ theorem gzw_zero_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
         readField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m (.ptr gw.gzBid 0) "gz_state" fld) ∧
       (∀ s, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some s → s > 0 →
         readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some s) ∧
-      readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some sz1 ∧ 8 ≤ sz1 := by
+      readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some sz1 ∧ 8 ≤ sz1 ∧
+      GzWriteStepPre prog gEnv m0 os0 m os gwE := by
     rcases hc1 with ⟨hne, rfl, rfl⟩ | ⟨h0, rv, hpo, hrv⟩
     · have hinv := hstepP.2.1
       rcases hinv with ⟨_, _, _, _, mode, fd, size, want, direct, again, past, level,
@@ -62,12 +64,11 @@ theorem gzw_zero_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
         rcases b5 with h5 | h5
         · exact absurd h5 hne
         · exact h5
-      exact ⟨gwP, gwP, sz, hgP, hgP, gzw_frozenStep_refl hstepP, fun _ _ => rfl, fun s hs _ => hs, hsz, by omega⟩
-    · obtain ⟨⟨gwa, r, gwa', hargsa, hrva, hr, hsta, hflds, _, _, hok⟩, gwb, gwb', hargsb, hfz⟩ := hpo
+      exact ⟨gwP, gwP, sz, hgP, hgP, gzw_frozenStep_refl hstepP, fun _ _ => rfl, fun s hs _ => hs, hsz, by omega, hstepP⟩
+    · obtain ⟨⟨⟨gwa, r, gwa', hargsa, hrva, hr, hsta, hflds, _, _, hok⟩, _⟩, hcoh⟩ := hpo
+      obtain ⟨gwb', hfz⟩ := hcoh gwP hargsP hstepP
       have hga : gwa.gzBid = gw.gzBid := by
         simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsa; exact hargsa.symm
-      have hgb : gwb.gzBid = gw.gzBid := by
-        simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsb; exact hargsb.symm
       have hga' : gwa'.gzBid = gw.gzBid := hsta.2.2.2.1.trans hga
       have hr0 : r.toInt = 0 := by
         rcases hr with h1 | h1
@@ -75,14 +76,14 @@ theorem gzw_zero_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
         · exact absurd (by rw [hrva]; congr 1; exact BitVec.eq_of_toInt_eq (by rw [h1]; decide)) hrv
       obtain ⟨_, sz1, hsz1, h81⟩ := hok hr0
       rw [hga'] at hsz1
-      refine ⟨gwb, gwb', sz1, hgb, hfz.1.2.2.2.1.trans hgb, hfz, fun fld hf => ?_, fun s hs hp => ?_, hsz1, h81⟩
+      refine ⟨gwP, gwb', sz1, hgP, hfz.1.2.2.2.1.trans hgP, hfz, fun fld hf => ?_, fun s hs hp => ?_, hsz1, h81, hstepP⟩
       · have hf' : fld ∈ (["want", "skip", "direct", "level", "strategy"] : List String) := by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢
           rcases hf with h | h | h | h <;> simp [h]
         have := hflds fld hf'
         rw [hga', hga] at this; exact this
       · rw [h0] at hsz; rw [hsz] at hs; cases hs; omega
-  obtain ⟨gwE, gw1, sz1, hgE, hg1, F1, hfl1, hszr1, hsz1, h81⟩ := S1
+  obtain ⟨gwE, gw1, sz1, hgE, hg1, F1, hfl1, hszr1, hsz1, h81, hPE⟩ := S1
   have hsz1' := hsz1; rw [← hg1] at hsz1'
   have hmode1 := F1.1.2.2.2.2.2.2.1
   obtain ⟨ib, blk, nI, a, hinw, hin, hblk, hbsz, hni, hav, hcl⟩ :=
@@ -108,7 +109,7 @@ theorem gzw_zero_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     subst hrv
     obtain ⟨o, hnI, hle, hby⟩ := hslice ha
     subst hnI
-    obtain ⟨gw2, hg2, hin2, hib2, F2⟩ := hpo.2 gw1 0 (by rw [hg1]; rfl) hpre1
+    obtain ⟨gw2, hg2, hin2, hib2, F2⟩ := hpo.2 gw1 0 (by rw [hg1]; rfl) hpre1 sz1 hsz1' (by omega)
     have hg2g : gw2.gzBid = gw.gzBid := hg2.trans hg1
     have hb2 : m2.blocks ib = some blk := (hib2 ib hinw).trans hblk
     obtain ⟨nI', a', hni', hav', _, hcl', hsz2, _⟩ :=
@@ -120,9 +121,10 @@ theorem gzw_zero_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       (fun blk' hb' => by
         rw [hb2] at hb'; cases hb'
         exact ⟨nI', a', by rw [hg2g]; exact hni', by rw [hg2g]; exact hav', hcl'⟩)
-    show FrozenGzZeroPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os2
-    refine ⟨⟨gwE, BitVec.ofInt 32 (-1), gw2, by rw [hgE], rfl, Or.inr (by decide), T'.1, fun fld hf => ?_,
-      fun s hs hp => ?_, fun _ => ?_, fun h => absurd h (by decide)⟩, gwE, gw2, by rw [hgE], T'⟩
+    show GzwZeroPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os2
+    refine gzw_zeroPostC_mk hgE hPE ⟨⟨gwE, BitVec.ofInt 32 (-1), gw2, by rw [hgE], rfl, Or.inr (by decide), T'.1,
+      fun fld hf => ?_, fun s hs hp => ?_, fun _ => ?_, fun h => absurd h (by decide)⟩, gwE, gw2, by rw [hgE], T'⟩ T'
+      (fun h => absurd h gzw_val_m1_ne_0)
     · have hf' : fld ∈ (["want", "skip", "direct", "level", "strategy"] : List String) := by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢
         rcases hf with h | h | h | h <;> simp [h]
@@ -155,7 +157,7 @@ theorem gzw_zero_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
         subst hnI
         obtain ⟨_, _, r, _, _, hrvr, _⟩ := hpo.1.1.1
         subst hrvr
-        obtain ⟨gw2, hg2, hin2, hib2, F2⟩ := hpo.2 gw1 0 (by rw [hg1]; rfl) hpre1
+        obtain ⟨gw2, hg2, hin2, hib2, F2⟩ := hpo.2 gw1 0 (by rw [hg1]; rfl) hpre1 sz1 hsz1' (by omega)
         have hg2g : gw2.gzBid = gw.gzBid := hg2.trans hg1
         have hb2 : m2.blocks ib = some blk := (hib2 ib hinw).trans hblk
         obtain ⟨nI', a', hni', hav', _, _, hsz2, hdr⟩ :=
@@ -184,10 +186,29 @@ theorem gzw_zero_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     refine ⟨⟨sz1, ib, ⟨hsz2, h81, hsz2, hin2, fun _ _ => rfl⟩,
       ⟨⟨gw2, hg2g, gzw_pre_of_post T'.1⟩, fun gwM hgM hpM => ⟨gwM, hgM, ?_, gzw_frozenStep_refl hpM⟩⟩,
       hav2, ⟨nI2, hni2, hnic2⟩, fun h => absurd h (by decide)⟩,
-      fun m' os' nv rv f hli kk hkk K => HB m os gwE gw.gzBid m2 os2 gw2 hgE hg2g T' hfE hszE m' os' nv rv f hli kk hkk K,
+      fun m' os' nv rv f hli kk hkk K => HB m os gwE gw.gzBid m2 os2 gw2 hgE hg2g T' hPE hfE hszE m' os' nv rv f hli kk hkk K,
       fun m' os' f vals hli hsv hsk => ?_⟩
     · exact (gzw_in_of_field hpM.2.1 hpM.2.2.1 (by rw [hgM]; exact hsz2) (by omega) (by rw [hgM]; exact hin2)).1
     · have hrf := structAt_readField?_eq_i hsv rfl (by gz_schema_field_tac : gzStateSchema.field? "skip" = some _) hsk
-      exact gzw_zero_exit hgE hg2g T' hfE hszE hli (by unfold readIntField?; rw [hrf]; rfl)
+      exact gzw_zero_exit hgE hg2g T' hfE hszE hli (by unfold readIntField?; rw [hrf]; rfl) hPE
+
+/-- The loop annotation of `gz_zero`: invariant `GzwZeroLI`, measure `state->skip`. -/
+noncomputable def gzwZeroCfg (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : AnnConfig :=
+  gzZeroCfg (GzwZeroLI prog gEnv m0 os0)
+    (Classical.choose (gzZeroTermHyp_skip prog.tags (GzwZeroLI prog gEnv m0 os0)))
+
+/-- **`gz_zero`** from the callee specs and one loop iteration (`GzwZeroBodyHyp`). -/
+noncomputable def gzZeroSpecB {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0))
+    (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0))
+    (HB : GzwZeroBodyHyp prog gEnv m0 os0 (gzwZeroCfg prog gEnv m0 os0) (gzZeroSpecs h userExt I C).toContracts) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
+      (GzZeroPre prog gEnv m0 os0) (GzwZeroPostC prog gEnv m0 os0) :=
+  gzZeroSpecOfVCC h userExt (gzZeroSpecs h userExt I C) _
+    (gzZero_vcFn_of_residual h userExt I C (GzwZeroLI prog gEnv m0 os0) (GzZeroSkipDec prog.tags)
+      (gzZeroTermHyp_skip prog.tags _) (fun m os gw hp => gzw_zero_residual h _ _ HB m os gw hp))
 
 end Zlib.Proof

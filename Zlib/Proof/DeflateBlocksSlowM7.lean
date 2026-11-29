@@ -25,7 +25,7 @@ never `match_available` / `block_start` / `strstart`.
 After the following `s->strstart++` the strict clause is back (`block_start = old strstart <
 old strstart + 1`), and `deflateStateInv_of_M7` turns `DeflateStateInvM7` plus that strict clause into the
 full `DeflateStateInv`. The `avail_out == 0` `need_more` return with `match_available = 1` is
-compatible with `FrozenDeflateBlockPost`: `DeflateBlockPost` asks for `match_available = 0` only for
+compatible with `dbA1_FrozenBlockPostO`: `dbA1_BlockPostO` asks for `match_available = 0` only for
 `block_done` / `finish_done` (`r ∈ {1, 3}`), not for `need_more` (`r = 0`).
 
 **M12 (callee interface).** `FrozenFlushPendingPost` (like `FlushPendingPost`) is stated with

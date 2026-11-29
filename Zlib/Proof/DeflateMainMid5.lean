@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateMainBoundary
+import Zlib.Proof.DeflateMainHdr
 import Zlib.Proof.DeflateMainPsmPre
 
 /-!
@@ -27,7 +28,7 @@ theorem dmC_stw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m1 : Me
   obtain ⟨_, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
   rcases hst with hbad | ⟨sb', soff', dw0, nextIn, nextOut, availIn, availOut, owned, hd, hpt, htc, hinv0, _, _, _,
-    _, hhd, _, _, hsbo, _, _, _, hni, hai, hno, hao, _, _, _⟩
+    _, hhd, _, _, hsbo, _, _, _, hni, hai, hno, hao, _, _, ⟨_, hslm⟩⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have e := deflateStateInv_unique_de hinv0 hinv; subst e
@@ -51,11 +52,12 @@ theorem dmC_stw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m1 : Me
     (hT _ (by decide)).trans hhd, fun hw => ⟨wrap0, (hTI _ (by decide)).trans hwrap, hw⟩,
     hni, hai, hno, hao, (hS _).trans hni, (hSN _).trans hai, (hS _).trans hno, (hSN _).trans hao,
     Nat.le_refl _, Nat.le_refl _, fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _), fun _ => rfl,
-    fun h => absurd h (Nat.lt_irrefl _), fun _ => ⟨by decide, by decide⟩, fun _ _ _ _ _ _ h0 => absurd h0 (by decide),
+    fun h => absurd h (Nat.lt_irrefl _), fun _ => ⟨by decide, by decide⟩, fun _ _ _ _ _ h0 => absurd h0 (by decide),
     fun _ _ _ h => absurd h (Nat.lt_irrefl _), fun _ _ _ _ hne _ _ => absurd (by decide) hne,
     fun msg0 hm hok => ⟨msg0, (hS _).trans hm, ?_⟩,
     PreservesOutsideRange.of_blocks_eq (hob sb hsbne), ⟨fun b _ hnS => ?_, fun b blk hb1 hb2 hnS => ?_⟩,
-    ⟨hmut.1, fun b blk hb hk => ?_⟩, fun b blk hb hk => ?_⟩⟩,
+    ⟨hmut.1, fun b blk hb hk => ?_⟩, fun b blk hb hk => ?_,
+    dm_slack_of_ne "status" hT (by simp [restSlackFields]) hslm⟩⟩,
     .ptr sb soff, [(dw0.stBid, 8, 12)], fun _ => False, rfl, hle,
     ⟨fun h0 => Val.noConfusion h0, fun sb2 soff2 dw2 nextOut2 aO aO' hp2 hi2 _ _ _ b hb => ?_⟩⟩
   · rcases h0 with ⟨⟨a, ha⟩, ⟨b', hb'⟩, ⟨c, hc⟩, ⟨d, hd'⟩⟩
@@ -108,6 +110,23 @@ def DMMidOf5Fl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     readIntField? prog.tags m5 (.ptr st 0) "internal_state" "status" ≠ some 42 →
     DMGzPre prog gEnv m0 os0 m3 m5 os sb soff flush dw lf
 
+theorem dm_fc_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {m3 m4 : Mem} {sb : BlockId} {soff : Int64} {st : BlockId}
+    (hS : readField? prog.tags m4 (.ptr st 0) "internal_state" "status" =
+      readField? prog.tags m3 (.ptr st 0) "internal_state" "status")
+    (hA : readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "avail_in" =
+      readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in")
+    (hfc : readField? prog.tags m4 (.ptr st 0) "internal_state" "status" ≠
+        some (.int .i32 (BitVec.ofInt IntKind.i32.bits 666)) ∨
+      readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "avail_in" = some 0) :
+    readIntField? prog.tags m3 (.ptr st 0) "internal_state" "status" = some 666 →
+    readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0 := by
+  intro h6
+  have hok_d := internalStateLayoutOK_of_init h
+  rcases hfc with hn | h0
+  · exact absurd (by rw [hS]; exact dm_rf_i32 hok_d rfl (by deflate_schema_field_tac) rfl h6) hn
+  · rw [← hA]; exact h0
+
 theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (hfl : DMMidOf5Fl prog gEnv m0 os0) : DMMidOf5 prog gEnv m0 os0 := by
   intro m mc m3 os sb soff flush st lf hpre hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 m4 h4 hfc
@@ -144,6 +163,7 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dm_pre_congr hpre0 hinv hinv3 (fun x hx' => hob x (fun e => hx' (e ▸ hstO))) hlib3
       (hTm _ (by decide)) (by unfold readIntField?; rw [hTm _ (by decide)])
       (by unfold readNatField?; rw [hTm _ (by decide)])
+      (dm_slack_of_ne "last_flush" hTm (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv))
   obtain ⟨st3blk, hst3, _⟩ := hinv3.owned_heap dw0.stBid hstO
   -- `m3 → m5`
   have key : FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) m5 os ∧
@@ -151,19 +171,24 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (∀ fld, fld ≠ "status" → readField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" fld =
         readField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" fld) ∧
       (readIntField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" "status" = some 666 →
-        readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "status" = some 666) := by
-    rcases h6 with e53 | ⟨_, _, hm35, hs113⟩
+        readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "status" = some 666) ∧
+      (readIntField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" "status" =
+          readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "status" ∨
+        (readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "status" = some 42 ∧
+          readIntField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" "status" = some 113)) := by
+    rcases h6 with e53 | ⟨hs42, _, hm35, hs113⟩
     · subst e53
       exact ⟨(frozenDeflatePost_noop' hpre3 (by decide) (MemBlocksUnchanged.refl _) hlib3).toC, fun _ _ => rfl,
-        fun _ _ => rfl, id⟩
+        fun _ _ => rfl, id, Or.inl rfl⟩
     · have hT := dm_st_rf h hm35 hst3 hne
       have hle5 := LocalEffect.of_memMutRange (os := os) hm35 (by simp [hst3])
       have hlib5 := LocalEffect.to_libGlobalsOk hlib3 hle5 (fun b hb _ => ⟨fun ht => (by
           rcases ht with ⟨r, hr, h1⟩
           simp only [List.mem_singleton] at hr; subst hr; dsimp only at h1; subst h1
           rw [Option.isNone_iff_eq_none.mp (hfr dw0.stBid hstO).1] at hb; simp at hb), id, id⟩)
-      exact ⟨dmC_stw hpre3 hinv3 hinv5 hm35 hlib5 hT, hm35.2.1, hT, fun h6 => by rw [hs113] at h6; cases h6⟩
-  obtain ⟨hC, hob5, hT5, h666⟩ := key
+      exact ⟨dmC_stw hpre3 hinv3 hinv5 hm35 hlib5 hT, hm35.2.1, hT, fun h6 => (by rw [hs113] at h6; cases h6),
+        Or.inr ⟨hs42, hs113⟩⟩
+  obtain ⟨hC, hob5, hT5, h666, hsr⟩ := key
   have hS5 : m5.blocks sb = m3.blocks sb := hob5 sb hsbne
   have hTN : ∀ fld, fld ≠ "status" → fld ≠ "last_flush" →
       readNatField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" fld =
@@ -205,8 +230,37 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨hv, e, hb⟩ := hm11 ss look hs ((hTN _ (by decide) (by decide)).symm.trans q1)
         ((hTN _ (by decide) (by decide)).symm.trans q2) ((hTN _ (by decide) (by decide)).symm.trans q3) i hi'
       exact ⟨hv, by rw [readVal_eq_of_blocks_eq _ hH5]; exact e, hb⟩
+  have hT5N : ∀ fld, fld ≠ "status" → readNatField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" fld =
+      readNatField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" fld :=
+    fun fld hf => by unfold readNatField?; rw [hT5 fld hf]
+  have hT5I : ∀ fld, fld ≠ "status" → readIntField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" fld =
+      readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" fld :=
+    fun fld hf => by unfold readIntField?; rw [hT5 fld hf]
+  have hpd5 : readNatField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" "pending" = some 0 :=
+    (hT5N _ (by decide)).trans hp0
+  have hSm : m5.blocks sb = m.blocks sb := hS5.trans (hob sb hsbne)
+  have hhdr : dmHdr prog m5 sb soff dw0 := by
+    refine dm_hdr_transport (dm_hdr_of_pre hpre0 hinv) ((hT5 _ (by decide)).trans (hTm _ (by decide)))
+      ((hT5N _ (by decide)).trans (by unfold readNatField?; rw [hTm _ (by decide)])) (fun s hs => ?_)
+      (fun nO hn => ⟨nO, (readField?_congr_block _ hSm).trans hn, rfl⟩)
+      (fun aO ha => ⟨aO, (readNatField?_congr_block _ hSm).trans ha, Classical.em _⟩)
+      (fun x _ hx _ _ => by
+        have hxs : x ≠ dw0.stBid := fun e => hx (e ▸ hstO)
+        rw [hob5 x hxs, hob x hxs])
+    have e3 : readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "status" =
+        readIntField? prog.tags m (.ptr dw0.stBid 0) "internal_state" "status" := by
+      unfold readIntField?; rw [hTm _ (by decide)]
+    rcases hsr with e | ⟨_, e2⟩
+    · left; rw [← e3, ← e]; exact hs
+    · right; rw [e2] at hs; injection hs with hs; exact hs.symm
+  have hlex : dmLex prog m3 m5 sb soff flush dw0 := by
+    intro _ aI aI' aO h1 h2 _ _
+    have e : aI' = aI := by
+      rw [readNatField?_congr_block _ hS5, h1] at h2; exact (Option.some.inj h2).symm
+    subst e
+    exact dm_lex_same hT5N hT5I hsr
   refine ⟨⟨hC, fun sb' soff' dw' fl' aI aI' aO aO' ha _ _ _ _ _ _ h3 h4 hlt _ => ?_, hinv5, hextra, hlf5,
-    fun a b c _ => hidle a b c, h666⟩, hne42⟩
+    fun a b c _ => hidle a b c, h666, dm_fc_of h rfl rfl hfc⟩, hne42, hpd5, hhdr, hlex⟩
   obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
   rw [readNatField?_congr_block _ hS5, h3] at h4; injection h4 with e; omega
 

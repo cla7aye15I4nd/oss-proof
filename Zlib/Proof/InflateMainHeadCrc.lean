@@ -258,7 +258,7 @@ theorem vc_crc_hbuf {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
         rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
           first | exact ⟨rfl, rfl, rfl⟩ | exact absurd (by decide) hnd)
   have hc8 := hc7.step_st_mut hmut8 hsa8
-  refine hk _ bv_cr hc8 ⟨fun b hs hne_st _ _ => ?_, ?_⟩
+  refine hk _ bv_cr hc8 ⟨fun b hs hne_st _ _ => ?_, ?_, ?_⟩
   · dsimp only
     rw [hmut8.2.1 b hne_st]
     rcases Option.isSome_iff_exists.mp hs with ⟨_, hb⟩
@@ -270,6 +270,9 @@ theorem vc_crc_hbuf {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       rw [hro7.2.1 _ (mem_lt_nextBlock hsb0)]
     show readField? ctx.prog.tags m8 (.ptr ctx.sb ctx.soff) _ _ = readField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) _ _
     rw [readField?_congr_block _ hsb8, readField?_congr_block _ hsb7]
+  · intro ht
+    obtain ⟨sb0, hsb0, _⟩ := hc.strm_bounds
+    exact (ht.of_roExt hro7 (by rw [hsb0]; rfl)).of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)
 
 /-- First `i` bytes of `hbuf` are initialized. -/
 def HbufInit (ctx : IfCtx) (m : Mem) (i : Nat) : Prop :=
@@ -410,6 +413,10 @@ theorem vc_crc_list {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   have hfr1 : SetFr ctx s ⟨regs', stk', m', os'⟩ :=
     ⟨fun b _ _ _ hns => hb' b (fun h => hns (h ▸ hstk)),
      readField?_congr_block _ (hb' _ (fun h => by
+       rcases ctx.htc0 with ⟨_, _, sblk, hinj, hsb0, _⟩
+       cases hinj
+       exact ctx.not_stk_of_mIn (by rw [hsb0]; rfl) (h ▸ hstk))),
+     fun ht => ht.of_sb_eq (hb' _ (fun h => by
        rcases ctx.htc0 with ⟨_, _, sblk, hinj, hsb0, _⟩
        cases hinj
        exact ctx.not_stk_of_mIn (by rw [hsb0]; rfl) (h ▸ hstk)))⟩

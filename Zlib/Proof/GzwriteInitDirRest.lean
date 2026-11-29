@@ -150,7 +150,7 @@ theorem gzInit_dirRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   refine ⟨Hpre, fun rv m4 os4 hpo => ?_⟩
   rw [D.post_eq] at hpo
   have hpo' := hpo
-  obtain ⟨⟨⟨_, _, _, _, _, _, _, _, _, _, r, _, hret, _⟩, _⟩, _⟩ := hpo
+  obtain ⟨⟨⟨⟨_, _, _, _, _, _, _, _, _, _, r, _, hret, _⟩, _⟩, _⟩, _⟩ := hpo
   subst hret
   refine ⟨List.not_mem_nil, rfl, ?_⟩
   dsimp only [vcDiscardAssignStepCont, RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false,

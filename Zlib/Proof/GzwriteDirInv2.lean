@@ -36,7 +36,8 @@ theorem gzDirInvAt_writePre {prog : Prog} {os0 : OSState} {gz : BlockId} {m1 m :
   refine validReadableRange_iff.mpr ⟨iblk, hib, inBounds_iff.mpr ⟨by omega, ?_⟩⟩
   rw [hc, hxo]; simp only [Int.toNat_natCast]; omega
 
-theorem gzDirInvAt_stores {prog : Prog} {os0 : OSState} {gz : BlockId} {m1 m3 m4 m5 : Mem} {os : OSState}
+theorem gzDirInvAt_stores {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {gz : BlockId} {m1 m3 m4 m5 : Mem} {os : OSState}
     {fd : BitVec IntKind.i32.bits} {ib : BlockId} {xo a k : Nat} {vz5 : FieldVals}
     (hI : GzDirInvAt prog os0 gz m1 m3 os fd ib xo a)
     (hmut4 : MemMutRange m3 m4 gz 144 148) (hs5 : StructAt prog.tags m5 gz 136 zStreamSchema true vz5)
@@ -45,7 +46,21 @@ theorem gzDirInvAt_stores {prog : Prog} {os0 : OSState} {gz : BlockId} {m1 m3 m4
     (hmut5 : MemMutRange m4 m5 gz 136 144) (hk : k ≤ a) :
     GzDirInvAt prog os0 gz m1 m5 os fd ib (xo + k) (a - k) := by
   obtain ⟨vg, vz, iblk, eblk, hsg, hvfd, _, _, _, halt, hib, hle, hibg, hibe, hne, hos, heb, hes, hea, hep,
-    hek, hold, hfr⟩ := hI
+    hek, hold, hfr, hnb, hgzF, herrF, ⟨v0, hag⟩, ⟨xo1, a1, hr1, hr2, hr3, hr4⟩⟩ := hI
+  obtain ⟨gzb, hgzb, _⟩ := hsg.cell
+  obtain ⟨gzb4, hgzb4, _, _⟩ := hmut4.2.2 gzb hgzb
+  have hneo : gz ≠ os.errnoBlk := fun e => hne (e.trans hos)
+  have E : OSLocalEffect m3 m5 os os [(gz, 144, 148), (gz, 136, 144)] (fun _ => False) (fun _ => False)
+      (fun _ => False) :=
+    ((OSLocalEffect.refl_mr m3 os _).step_range_mem hmut4 (by rw [hgzb]; rfl) (.head _) (Nat.le_refl _)
+      (Nat.le_refl _)).step_range_mem hmut5 (by rw [hgzb4]; rfl) (.tail _ (.head _)) (Nat.le_refl _) (Nat.le_refl _)
+  have hag5 : readIntField? prog.tags m5 (.ptr gz 0) "gz_state" "again" = some v0 := by
+    unfold readIntField? at hag ⊢
+    rw [readField?_gz_of_osLocalEffect h E hgzb hneo id (fun _ => rfl)
+      (by gz_schema_field_tac : gzStateSchema.field? "again" = some _) (fun r hr _ => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+        rcases hr with rfl | rfl <;> (dsimp only; omega))]
+    exact hag
   have hsg4 := hsg.of_memMut_field hmut4 (by gz_schema_field_tac : gzStateSchema.field? "strm" = some _)
     (by decide) (by decide)
   have hsg5 := hsg4.of_memMut_field hmut5 (by gz_schema_field_tac : gzStateSchema.field? "strm" = some _)
@@ -54,11 +69,20 @@ theorem gzDirInvAt_stores {prog : Prog} {os0 : OSState} {gz : BlockId} {m1 m3 m4
   refine ⟨(vg.clear "strm").clear "strm", vz5, iblk, eblk, hsg5,
     by rw [FieldVals.clear_ne _ (by decide), FieldVals.clear_ne _ (by decide)]; exact hvfd, hs5, hv5n, hv5a,
     by omega, by rw [hbl ib hibg]; exact hib, by omega, hibg, hibe, hne, hos, by rw [hbl _ (Ne.symm hne)]; exact heb,
-    hes, hea, hep, hek, ?_, ?_⟩
+    hes, hea, hep, hek, ?_, ?_, Nat.le_trans hnb (Nat.le_trans hmut4.1 hmut5.1), fun blk1 hb1 => ?_,
+    fun blk1 hb1 => by rw [hbl _ (Ne.symm hne)]; exact herrF blk1 hb1, ⟨v0, hag5⟩,
+    ⟨xo1, a1, hr1, hr2, by omega, by omega⟩⟩
   · intro old ho
     obtain ⟨h1, h2, sblk, hsb, hsk⟩ := hold old ho
     exact ⟨h1, h2, sblk, by rw [hbl old h1]; exact hsb, hsk⟩
   · intro b hb1 hb2
     rw [hbl b hb1]; exact hfr b hb1 hb2
+  · obtain ⟨blk, hb, hme, hby⟩ := hgzF blk1 hb1
+    rw [hgzb] at hb; cases hb
+    obtain ⟨b5, hb5, hme5, hby5⟩ := hmut5.2.2 gzb4 hgzb4
+    obtain ⟨_, hgzb4', hme4, hby4⟩ := hmut4.2.2 gzb hgzb
+    rw [hgzb4] at hgzb4'; cases hgzb4'
+    exact ⟨b5, hb5, (hme.trans hme4).trans hme5, fun i h1 h2 => by
+      rw [hby5 i (by omega), hby4 i (by omega), hby i h1 h2]⟩
 
 end Zlib.Proof

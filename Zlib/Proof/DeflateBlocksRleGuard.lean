@@ -142,7 +142,7 @@ theorem rleGuardVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     RleGuardVC prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas := by
   intro K s0 r m ma os n look ss stBid wb flush v0 hl1 hl2 hr0 hs0 hmid hbm hrd hlk h3 hss h0 hwin hv0 hN
   have hmid0 := hmid
-  obtain ⟨_, _, hregs, _, stBid', flush', hl1', hl2', hpre, _, _, _, ⟨ssH, hwH, rssH, rhwH, hhw⟩, hty⟩ := hmid0
+  obtain ⟨_, _, hregs, _, stBid', flush', hl1', hl2', hpre, _, _, _, ⟨⟨ssH, hwH, rssH, rhwH, hhw⟩, _⟩, hty⟩ := hmid0
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -250,7 +250,7 @@ noncomputable def deflateRleSpec_closedAll5 {prog : Prog} {gEnv : Env} {m0 : Mem
     (hM : RleMatchArmVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpec_closedAll4 h userExt hHdrSmall scanInv scanMeas
     (rleGuardVC_of h userExt _ _ _ _ scanInv scanMeas hR) hM
 

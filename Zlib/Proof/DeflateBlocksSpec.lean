@@ -3,7 +3,7 @@ import Zlib.Proof.DeflateLongestMatchVC
 
 /-!
 # Block compressors (`deflate_huff`, `deflate_rle`, ...): corrected predicates, the
-`FLUSH_BLOCK` precondition lemma, and `FrozenDeflateBlockPost` framing (`Zlib.Proof.DeflateBlocksSpec`)
+`FLUSH_BLOCK` precondition lemma, and `dbA1_FrozenBlockPostO` framing (`Zlib.Proof.DeflateBlocksSpec`)
 
 ## Frozen-predicate discrepancies found while consuming the frozen specs
 
@@ -18,10 +18,10 @@ import Zlib.Proof.DeflateLongestMatchVC
   broken after the first symbol (the next symbol would even write past `4 * lit_bufsize`).
   Needed: `symNext + 3 ≤ symEnd` at every block-function entry (true in zlib: every tally either
   leaves `sym_next < sym_end` or triggers a flush that resets it to `0`).
-* **(M2) `last_flush` at entry.** `DeflateBlockPre` does not record that `deflate()` executed
+* **(M2) `last_flush` at entry.** `dbA1_BlockPreO` does not record that `deflate()` executed
   `s->last_flush = flush` (`Zlib/Deflate.lean:745`) before dispatching. With `last_flush = -2`,
   `DeflateIdleLookExtra` forces `lookahead = 0`, so after a `fill_window` that reads input the
-  invariant is genuinely false and `FillWindowPost` (correctly) only yields `DeflateStateInv m'`
+  invariant is genuinely false and `FillWindowPostBase` (correctly) only yields `DeflateStateInv m'`
   under `last_flush ≠ -2 ∨ look' = 0`. Needed: `last_flush ≠ -2` in the block precondition.
 * **(M3) `strstart - block_start ≤ 2^30` is not inductive.** Each loop step does `strstart++`
   (`strstart += match_length` in rle/fast/slow) without flushing; nothing bounds
@@ -29,15 +29,15 @@ import Zlib.Proof.DeflateLongestMatchVC
   `strstart - block_start + 86 * (sym_end - sym_next) ≤ 2^30` (preserved by `fill_window`, which
   keeps the difference and `sym_next`; by a step, which adds at most `258 = 86 * 3` while
   `sym_next` grows by `3`; and re-established by `FLUSH_BLOCK`, giving `86 * sym_end ≤ 8454186`).
-* **(M4) `FillWindowPost` has no progress clause.** It never states that `fill_window` reads when
+* **(M4) `FillWindowPostBase` has no progress clause.** It never states that `fill_window` reads when
   input is available, so `look' = 0 → availIn' = 0` (huff) / `look' ≤ 258 → availIn' = 0` (rle)
-  is underivable, and with it `DeflateBlockPost`'s `r = 1 ∨ r = 3 → availIn' = 0` and
+  is underivable, and with it `dbA1_BlockPostO`'s `r = 1 ∨ r = 3 → availIn' = 0` and
   `r = 0 → availOut' = 0 ∨ (availIn' = 0 ∧ flush = 0)`. Needed: `262 ≤ look' ∨ availIn' = 0`
   (the `do … while (lookahead < MIN_LOOKAHEAD && avail_in != 0)` exit condition).
-* **(M5) `FillWindowPost` field list.** `sym_end`, `lit_bufsize` and `sym_buf` are not in the
+* **(M5) `FillWindowPostBase` field list.** `sym_end`, `lit_bufsize` and `sym_buf` are not in the
   preserved `internal_state` field list, so the loop-carried (M1)/(M3) facts (which mention
   `sym_end`) cannot be transported across `fill_window` unless they are part of `DeflateStateInv`.
-* **(M6) `FrozenDeflateBlockPost`'s footprint witness is unpinned.** Its second conjunct
+* **(M6) `dbA1_FrozenBlockPostO`'s footprint witness is unpinned.** Its second conjunct
   quantifies a fresh `dw` constrained only by `dw.stBid`; `b ∈ dw.ownedList` therefore allows
   arbitrary blocks in the `LocalEffect` footprint (compare `FrozenFlushPendingPost`, which pins
   `dw` with `DeflateStateInv m (.ptr sb soff) dw`). Not blocking for the callee proof (the first
@@ -48,7 +48,7 @@ import Zlib.Proof.DeflateLongestMatchVC
 
 ## File map (all compiled, no `sorry`)
 `DeflateBlocksSpec` (this file: corrected predicates, `flushBlock_trFlushBlockPre`, framing of
-`FrozenDeflateBlockPost` / `DeflateFastPre2`, callee `SpecEnv`, loop annotation, `deflateHuffSpec`),
+`dbA1_FrozenBlockPostO` / `DeflateFastPre2`, callee `SpecEnv`, loop annotation, `deflateHuffSpec`),
 `DeflateBlocksTally` (`symLtreeFreq` append, `deflateSymTreeInv_tally_lit`, `deflateRleSpec`),
 `DeflateBlocksFlush` (`flushBlock_flushPendingPre2`, `flushBlock_after`), `DeflateBlocksExit`
 (`block_fill_needMore_post`), `DeflateBlocksStep` (`DeflateBlockStep`, `deflateBlockPost_of_step`),
@@ -64,7 +64,7 @@ Remaining named obligations: `DeflateHuffVC` / `DeflateRleVC` (symbolic executio
 callee specs `FillWindowSpec2` / `TrFlushBlockSpecF`, and for rle the run-length scan invariant.
 
 Local corrections used here: `DeflateBlockLoopExtra` (M1 + M2 + M3), `DeflateFastPre2`
-(= `DeflateFastPre ∧ DeflateBlockLoopExtra`), and `FillWindowPost2` (M4 + M5). The callee
+(= `dbA1_FastPreO ∧ DeflateBlockLoopExtra`), and `FillWindowPost2` (M4 + M5). The callee
 `flush_pending` is consumed through the proved `FlushPendingPre2` (`Zlib.Proof.DeflateReset`).
 -/
 
@@ -74,9 +74,69 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore (stackSlotExt_deflateStateInv stackSlotExt_deflateStateInv_back
   stackSlotExt_drop_deflateStateInv deflateStateInv_congr_all FramePreserved.dropBlks_step)
 
+
+/-! ## 0. Pre-merge block predicates (A1 adaptation)
+
+The consolidated spec pass added `DeflateRestSlack` (and `last_flush ≠ -2`) as final conjuncts of the
+frozen `DeflateBlockPre` / `DeflateBlockPost`. The loop-internal reasoning of this chain uses the
+pre-merge shapes below (`…O`); `dbA1_frozenPre_toO` / the exit-slack obligations bridge to the frozen
+predicates. -/
+
+def dbA1_BlockPreO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  LibGlobalsOk prog gEnv m0 os0 m os ∧
+  ∃ sPtr flush strmPtr sb soff dw nextIn nextOut availIn availOut,
+    args = [sPtr, .int .i32 flush] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
+    0 ≤ flush.toInt ∧ flush.toInt ≤ 5 ∧
+    TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
+    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
+    (∃ status, readIntField? prog.tags m sPtr "internal_state" "status" = some status ∧ 113 ≤ status) ∧
+    (∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) ∧
+    (∃ to_, readNatField? prog.tags m strmPtr "z_stream_s" "total_out" = some to_) ∧
+    ((∃ lvl, readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ lvl ≤ 0) ∨
+      ∃ dt, readIntField? prog.tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
+    readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
+    readNatField? prog.tags m sPtr "internal_state" "pending" = some 0 ∧
+    sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
+    (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
+    readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
+    readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
+    readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
+    readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
+    availOut > 0 ∧ Writable m nextOut availOut ∧
+    DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+    (availIn = 0 ∨ (Readable m nextIn availIn ∧
+      DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+      PtrBlock nextIn ≠ PtrBlock nextOut))
+
+
+
+def dbA1_FastPreO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  dbA1_BlockPreO prog gEnv m0 os0 m os args ∧
+  ∃ sPtr flush lvl, args = [sPtr, .int .i32 flush] ∧
+    readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 0 < lvl ∧
+    readIntField? prog.tags m sPtr "internal_state" "match_available" = some 0
+
+def dbA1_LevelPosPreO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  dbA1_BlockPreO prog gEnv m0 os0 m os args ∧
+  ∃ sPtr flush lvl, args = [sPtr, .int .i32 flush] ∧
+    readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 0 < lvl
+
+/-- The block post: now exactly the frozen merged `DeflateBlockPost` (with the exit slack). -/
+abbrev dbA1_BlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  DeflateBlockPost prog gEnv m0 os0 m os args ret m' os'
+
+/-- The frozen block post (merged). -/
+abbrev dbA1_FrozenBlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenDeflateBlockPost prog gEnv m0 os0 m os args ret m' os'
+
 /-! ## 1. Corrected predicates -/
 
-/-- (M1) + (M2) + (M3): loop-carried facts missing from `DeflateBlockPre` / `DeflateStateInv`. -/
+/-- (M1) + (M2) + (M3): loop-carried facts missing from `dbA1_BlockPreO` / `DeflateStateInv`. -/
 def DeflateBlockLoopExtra (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   (∃ lf, readIntField? tags m (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∧
   (∀ symNext symEnd,
@@ -88,7 +148,8 @@ def DeflateBlockLoopExtra (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
     readIntField? tags m (.ptr stBid 0) "internal_state" "block_start" = some blockStart →
     readNatField? tags m (.ptr stBid 0) "internal_state" "sym_next" = some symNext →
     readNatField? tags m (.ptr stBid 0) "internal_state" "sym_end" = some symEnd →
-    (strstart : Int) - blockStart + 86 * ((symEnd : Int) - symNext) ≤ 1073741824)
+    (strstart : Int) - blockStart + 86 * ((symEnd : Int) - symNext) ≤ 1073741824) ∧
+  (∀ biValid, readIntField? tags m (.ptr stBid 0) "internal_state" "bi_valid" = some biValid → biValid < 8)
 
 theorem DeflateBlockLoopExtra.congr_block {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
     (h : m2.blocks stBid = m1.blocks stBid) (hx : DeflateBlockLoopExtra tags m1 stBid) :
@@ -99,13 +160,35 @@ theorem DeflateBlockLoopExtra.congr_block {tags : TypeEnv} {m1 m2 : Mem} {stBid 
 /-- Corrected precondition of `deflate_fast` / `deflate_rle` / `deflate_huff`. -/
 def DeflateFastPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  DeflateFastPre prog gEnv m0 os0 m os args ∧
+  dbA1_FastPreO prog gEnv m0 os0 m os args ∧
   ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧ DeflateBlockLoopExtra prog.tags m stBid
+
+theorem dbD1_slack_of_extra {tags : TypeEnv} {m : Mem} {stBid : BlockId} {dw : DeflateWitness} {lvl : Int}
+    (hx : DeflateBlockLoopExtra tags m stBid) (hst : dw.stBid = stBid)
+    (hlvl : readIntField? tags m (.ptr stBid 0) "internal_state" "level" = some lvl) (hlvl0 : 0 < lvl) :
+    DeflateRestSlack tags m dw := by
+  subst hst
+  intro sn se ss bs lv bv h1 h2 h3 h4 h5 h6
+  have e : lv = lvl := Option.some.inj (h5.symm.trans hlvl)
+  exact ⟨hx.2.1 sn se h1 h2, hx.2.2.1 ss bs sn se h3 h4 h1 h2, fun h => by omega, hx.2.2.2 bv h6⟩
+
+/-- The exit slack from the loop-head precondition. -/
+theorem dbD1_slack_of_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
+    (hp : DeflateFastPre2 prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush]) :
+    ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m dw := by
+  intro dw hst
+  rcases hp with ⟨⟨_, sP2, fl2, lvl, hargs2, hlvl, hlvl0, _⟩, stB3, fl3, hargs3, hx⟩
+  obtain ⟨rfl, -⟩ := List.cons.inj hargs2
+  have e3 := (List.cons.inj hargs3).1
+  injection e3 with e3a _
+  subst e3a
+  exact dbD1_slack_of_extra hx hst hlvl hlvl0
 
 /-- (M4) + (M5): corrected postcondition of `fill_window`. -/
 def FillWindowPost2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenFillWindowPost prog gEnv m0 os0 m os args ret m' os' ∧
+  FrozenFillWindowPostBase prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ stBid sb soff look' availIn', args = [.ptr stBid 0] ∧
     readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
     readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "lookahead" = some look' ∧
@@ -180,13 +263,13 @@ theorem flushBlock_trFlushBlockPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     · exact hnd.2.1.2.2 h
     · exact hsb'.2.1 h.symm
 
-/-! ## 3. `FrozenDeflateBlockPost` / `DeflateFastPre2` framing (shared by all block functions) -/
+/-! ## 3. `dbA1_FrozenBlockPostO` / `DeflateFastPre2` framing (shared by all block functions) -/
 
 theorem deflateBlockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
-    (hpo : FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m1 os') :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m2 os' := by
+    (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m1 os') :
+    dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m2 os' := by
   have rf : ∀ (b : BlockId) (off : Int64) (st fld : String),
       readField? prog.tags m2 (.ptr b off) st fld = readField? prog.tags m1 (.ptr b off) st fld :=
     fun b _ _ _ => readField?_congr_block prog.tags (hblks b)
@@ -202,7 +285,7 @@ theorem deflateBlockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl⟩, fz⟩
+      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, hslk⟩, fz⟩
   subst hsp hstrm
   rcases fz with ⟨dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, f2, f3, f4, f5, heff, htouch⟩
   refine ⟨⟨hos, LibGlobalsOk.congr_blocks hblks hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw,
@@ -214,7 +297,8 @@ theorem deflateBlockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
       fun h => ?_, hno_eq, fun h => ?_, fun h => ?_, hr1, hr2, hr23, hr0, fun h1 h2 => ?_,
       fun fld hm => by rw [rf]; exact hflds fld hm,
       PreservesOutsideRange.congr_blocks_right hblks hpres, FramePreserved.congr_blocks_right hblks hfp,
-      StackPostPreserved.congr_blocks_right hle hblks hspp, NoHeapLeak.congr_blocks_right hblks hnhl⟩,
+      StackPostPreserved.congr_blocks_right hle hblks hspp, NoHeapLeak.congr_blocks_right hblks hnhl,
+      hslk.congr_block (hblks _)⟩,
     dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, f2, f3, f4, by rw [rn]; exact f5,
     heff.post_ext hle hblks, htouch⟩
   · obtain ⟨ib, ioff, e1, e2, e3⟩ := hni_lt h
@@ -317,7 +401,7 @@ theorem deflateBlockPost_stack {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem
     {os0 os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (hp : DeflateFastPre2 prog gEnv m0 os0 m_clean os args)
-    (hpo : FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m' os') :
+    (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os') :
     m.nextBlock ≤ m'.nextBlock ∧
     (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
     (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
@@ -327,7 +411,7 @@ theorem deflateBlockPost_stack {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl⟩, _⟩
+      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, hslk⟩, _⟩
   subst hsp hstrm hargs
   injection hhd with e1; injection e1 with e2; subst e2
   have e3 := hstrmL.symm.trans hinv.1.2.2.2.2.2.2.2.1
@@ -343,8 +427,8 @@ theorem deflateBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after :
     {os0 os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (hp : DeflateFastPre2 prog gEnv m0 os0 m_clean os args)
-    (hpo : FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m_after os') :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+    (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m_after os') :
+    dbA1_FrozenBlockPostO prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   have hstk := (deflateBlockPost_stack hslot hp hpo).2.1
   have hlib_c := hp.1.1.1
   obtain ⟨sbL, soffL, stL, nOL, aOL, nIL, aIL, hhd, hstrmL, hnoL, haoL, hniL, haiL, hsbL, hstL, hsb_c, hst_c,
@@ -352,7 +436,7 @@ theorem deflateBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after :
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl⟩, fz⟩
+      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, hslk⟩, fz⟩
   subst hsp hstrm hargs
   have e1 : stL = dw.stBid := by injection hhd with e1; injection e1 with e2; exact e2.symm
   subst stL
@@ -405,7 +489,7 @@ theorem deflateBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after :
     (readNatField?_congr_block _ hst_d).trans r_pd', haI, haO, hni_eq, fun h => ?_, hno_eq, fun h => ?_,
     fun h => ?_, hr1, hr2, hr23, hr0, fun h1 h2 => ?_, fun fld hm => ?_,
     hslot.drop_preservesOutsideRange hsbL hpres, FramePreserved.dropBlks_step hslot hfp, sppDrop_dr hslot hspp,
-    hslot.drop_noHeapLeak hnhl⟩,
+    hslot.drop_noHeapLeak hnhl, hslk.congr_block (dropBlks_blocks_not_mem _ _ hstL)⟩,
     dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, by rw [g1]; exact (readField?_congr_block _ hst_c.symm).trans f2,
     (readField?_congr_block _ hsb_c.symm).trans f3, (readNatField?_congr_block _ hsb_c.symm).trans f4,
     (readNatField?_congr_block _ hsb_d).trans f5, LocalEffect.post_drop hslot heff (fun _ _ hf => hf), htouch⟩
@@ -473,8 +557,8 @@ def blockLoopMeas (tags : TypeEnv) (s : SymState) : Nat :=
 /-- Every block-function post from the current memory `m` is one from the loop-entry memory `mE`. -/
 def BlockPostComposes (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (mE : Mem) (osE : OSState) (args : List Val) (m : Mem) : Prop :=
-  ∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 m osE args rv m' os' →
-    FrozenDeflateBlockPost prog gEnv m0 os0 mE osE args rv m' os'
+  ∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 m osE args rv m' os' →
+    dbA1_FrozenBlockPostO prog gEnv m0 os0 mE osE args rv m' os'
 
 /-- Loop-head invariant: the (corrected) block precondition holds again at the current memory, every
 post from here composes back to the loop entry, and `k` is the current measure. -/
@@ -508,7 +592,7 @@ def DeflateHuffVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) : Prop :=
   vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_huff
-    (deflateHuffAnn prog gEnv m0 os0) (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0)
+    (deflateHuffAnn prog gEnv m0 os0) (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0)
 
 /-- `deflate_huff` packaged as a `FrozenCallSpec` (corrected precondition `DeflateFastPre2`, frozen
 postcondition), given the callee specs and the body VC. All framing side conditions are proved. -/
@@ -518,10 +602,10 @@ noncomputable def deflateHuffSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (hvc : DeflateHuffVC prog gEnv m0 os0 userExt ffw ftfb ffp flm) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_huff
     (deflateHuffAnn prog gEnv m0 os0) (DeflateFastPre2 prog gEnv m0 os0)
-    (FrozenDeflateBlockPost prog gEnv m0 os0)
+    (dbA1_FrozenBlockPostO prog gEnv m0 os0)
     h.prog_fns_deflate_huff (deflateHuffAnn_erase prog gEnv m0 os0)
     (by intro p hp; simp [deflateTU_fn_deflate_huff] at hp; rcases hp with rfl | rfl <;> rfl)
     (Or.inl rfl) deflateBlockPost_ext (deflateFastPre2_mono h) deflateBlockPost_stack

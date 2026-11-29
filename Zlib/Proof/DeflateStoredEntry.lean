@@ -177,9 +177,10 @@ theorem storedLoopState_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hp : DeflateStoredPre2 prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush]) :
     StoredLoopState prog gEnv m0 os0 m m os stBid flush := by
   have hp0 := hp
+  have hx := ds_extra_of_pre hp.1
   rcases hp with ⟨⟨⟨hlib, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
-      htc, hinv, _, hti, hto, _, hpo, hpend, hsbo, _, _, _, r_ni, r_ai, r_no, r_ao, _, hwr, hdisj, hin_or⟩, _⟩,
-      stB3, fl3, hargs3, hx, _⟩
+      htc, hinv, _, hti, hto, _, hpo, hpend, hsbo, _, _, _, r_ni, r_ai, r_no, r_ao, _, hwr, hdisj, hin_or, _, _⟩, _⟩,
+      stB3, fl3, hargs3, _⟩
   subst hsp hstrm
   have hst : stBid = dw.stBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.1

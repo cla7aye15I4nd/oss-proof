@@ -25,7 +25,7 @@ theorem ds_lib_memMut {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m
       intro heq; subst heq
       have e := hbase.roGlobals x hm0x hne
       obtain ⟨blk0, hb0⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro := (hnon x blk0 hb0 hne).1
+      have hro := (hnon.1 x blk0 hb0 hne).1
       rw [hb0, hbb] at e; cases e; rw [hbp] at hro; cases hro
     rw [hmut.2.1 x hnx]; exact hbase.roGlobals x hm0x hne
   · by_cases he : os.errnoBlk = b

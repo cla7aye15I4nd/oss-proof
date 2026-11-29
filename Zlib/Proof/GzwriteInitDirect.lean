@@ -19,6 +19,7 @@ theorem gzInitDirectRet_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have hg : gw.gzBid = gz := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.symm
   subst hg
+  have hPRE := hstep
   obtain ⟨hlib, hinv, hmode, hfresh, hstr, _⟩ := hstep
   obtain ⟨hos, hle, hres⟩ := hpo
   subst os'
@@ -224,9 +225,9 @@ theorem gzInitDirectRet_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         · exact absurd hb hnb
         · simp only [List.mem_singleton] at hb; subst hb; simp [hnone],
       hstr2, fun b hb => Or.inl hb, hfp2, hspp2, hnhl2, gzStrmMsgSafe_of_write hmode2⟩
-  refine ⟨⟨gw, 0, gw1, rfl, rfl, Or.inl (by decide), Pstep, fun fld hf => ?_,
+  refine gzw_initPostC_mk hPRE ⟨gw, 0, gw1, rfl, rfl, Or.inl (by decide), Pstep, fun fld hf => ?_,
     by unfold readIntField?; rw [hX "pos" (Or.inr (Or.inr rfl))], fun h1 => absurd h1 (by decide),
-    fun _ => ⟨hav2, w, hsz2N, b3⟩⟩, gw, gw1, rfl, Pstep, L, fun _ => False,
+    fun _ => ⟨hav2, w, hsz2N, b3⟩⟩ ⟨Pstep, L, fun _ => False,
     (heff.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h)
       (fun b hb => ⟨hb ▸ hbid1, hb ▸ hbid_not⟩)).congr_freed
       (fun b => ⟨False.elim, fun ⟨h1, h2⟩ => h2 (hsub b h1)⟩), ?_⟩

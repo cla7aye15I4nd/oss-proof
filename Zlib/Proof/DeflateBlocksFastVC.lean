@@ -33,7 +33,7 @@ def DeflateFastVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat) : Prop :=
   vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_fast
     (deflateFastAnn prog gEnv m0 os0 insInv insMeas) (DeflateFastPre2 prog gEnv m0 os0)
-    (FrozenDeflateBlockPost prog gEnv m0 os0)
+    (dbA1_FrozenBlockPostO prog gEnv m0 os0)
 
 noncomputable def deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -42,10 +42,10 @@ noncomputable def deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hvc : DeflateFastVC prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_fast
     (deflateFastAnn prog gEnv m0 os0 insInv insMeas) (DeflateFastPre2 prog gEnv m0 os0)
-    (FrozenDeflateBlockPost prog gEnv m0 os0)
+    (dbA1_FrozenBlockPostO prog gEnv m0 os0)
     h.prog_fns_deflate_fast (deflateFastAnn_erase prog gEnv m0 os0 insInv insMeas)
     (by intro p hp; simp [deflateTU_fn_deflate_fast] at hp; rcases hp with rfl | rfl <;> rfl)
     (Or.inl rfl) deflateBlockPost_ext (deflateFastPre2_mono h) deflateBlockPost_stack
@@ -103,7 +103,7 @@ def FastBodyVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     (∀ s2, blockLoopMeas prog.tags s2 < n →
       blockLoopInv prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.onContinue s2) →
     (∀ s2, HuffBreakState prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (fastForBody prog gEnv m0 os0 insInv insMeas)
@@ -119,7 +119,7 @@ def FastTailVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
     s0.regs = fastRegs0 stBid flush → s0.stack = [] →
     HuffBreakState prog gEnv m0 os0 s0 s2 →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (fastTail prog gEnv m0 os0 insInv insMeas)
@@ -195,7 +195,7 @@ def FastS1VC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : Ex
       HuffMid prog gEnv m0 os0 s0 n s2 → K.normal s2) →
     (∀ s2, s2.regs.length = s1.regs.length → s2.stack.length = s1.stack.length →
       HuffBreakState prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (fastS1 prog gEnv m0 os0 insInv insMeas)
@@ -214,7 +214,7 @@ def FastRestVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     (∀ s2, s2.regs.length = s1.regs.length → s2.stack.length = s1.stack.length →
       blockLoopMeas prog.tags s2 < n →
       blockLoopInv prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.normal s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (fastS2 prog gEnv m0 os0 insInv insMeas :: fastRest2 prog gEnv m0 os0 insInv insMeas)
@@ -255,7 +255,7 @@ noncomputable def deflateFastSpec_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (h3 : FastTailVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateFastSpec h userExt (fillWindowSpec2_closed h userExt) (trFlushBlockSpecF_closed h userExt hHdrSmall)
     (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas
     (deflateFastVC_of h userExt _ _ _ _ insInv insMeas (fastBodyVC_of h1 h2) h3)

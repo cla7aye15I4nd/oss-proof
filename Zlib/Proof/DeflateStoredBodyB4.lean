@@ -153,7 +153,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     have : readNatField? prog.tags s2.mem (.ptr dw.stBid 0) "internal_state" "sym_next" =
         readNatField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" "sym_next" := by
       unfold readNatField?; rw [hflds "sym_next" (by decide)]
-    rw [this]; exact hx.2
+    rw [this]; exact hx.2.1
   have epb : pb = dw.pbufBid := by
     rcases hinv2.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r3, _⟩
     have := hpb2.symm.trans (est ▸ r3)
@@ -187,7 +187,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     cases this; exact ⟨rfl, rfl⟩
   obtain ⟨rfl, rfl⟩ := e3s
   obtain ⟨⟨_, hos4, hlib4, strmP, sb', soff', dw', nextOut, nextOut', availOut, availOut', pd3, pd4, bv3, bv4,
-    hargs', hsp', hinv3', hinv4, hacc4, hzfl4, hstun, r_no, r_ao, r_no', r_ao', r_pd3, r_pd4, r_bv3, _, _, _, hao4, hpd4, hpz4, _,
+    hargs', hsp', hinv3', hinv4, hacc4, hzfl4, hstun, r_no, r_ao, r_no', r_ao', r_pd3, r_pd4, r_bv3, r_bv4, hbveq, _, hao4, hpd4, hpz4, _,
     hlenpos, hpres4, hfr4, _, _⟩, hfz4⟩ := hpost3
   subst hsp'
   have esb' : sbA = sb' ∧ soffA = soff' := by
@@ -299,7 +299,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     exact ⟨w10, wblk, wb, by omega, fun j hj => wbytes j (by omega)⟩
   -- accumulators
   have hacc_sh : StreamAccumulatorsInit prog.tags sh.mem (.ptr sbA soffA) := by
-    obtain ⟨stE, flE, hargsE, _, haccE⟩ := hpreE.2
+    obtain ⟨stE, flE, hargsE, haccE⟩ := hpreE.2
     have eE : stE = dw.stBid := by
       have := (List.cons.inj hargsE).1; cases this; rfl
     subst eE
@@ -586,7 +586,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     -- entry precondition: the input block exists at entry
     have hpreE' := hpreE
     obtain ⟨⟨⟨_, sPE, flE, strmPE, sbE, soffE, dwE, nIE, nOE', aIE, aOE', hargsE, hspE, hstrmPE, _, _, _, hinvE, _, _, _, _, _, _, _, _, _, _,
-      r_niE, r_aiE, r_noE, _, _, hwrE, _, hin_orE⟩, _⟩, _⟩ := hpreE'
+      r_niE, r_aiE, r_noE, _, _, hwrE, _, hin_orE, _, _⟩, _⟩, _⟩ := hpreE'
     subst hstrmPE hspE
     have eE : dwE.stBid = dw.stBid := by
       have := (List.cons.inj hargsE).1
@@ -667,7 +667,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     obtain ⟨ti, hti⟩ := htiL
     refine ⟨⟨hlib4', dw, sbA, soffA, nInE, aInE, nOE, aOE, nIn, aIn, nextOut', availOut', est.symm, hpreE, hstrmE,
       rniE, raiE, rnoE, raoE, fw_typedCell_meta' htc3 hpres4, hinv4,
-      ⟨hlf4, by rw [hN "sym_next" (by decide)]; exact hx.2⟩, hpz4 rfl, r_pd4,
+      ⟨hlf4, by rw [hN "sym_next" (by decide)]; exact hx.2.1, _, r_bv4, by rw [hbveq]; decide⟩, hpz4 rfl, r_pd4,
       ⟨ti, by unfold readNatField?; rw [hz "total_in" (by simp)]; exact hti⟩, (hacc4 hacc3).2.1,
       (hz "next_in" (by simp)).trans rni,
       by unfold readNatField?; rw [hz "avail_in" (by simp)]; exact rai, r_no', r_ao', haIle, hout.1, hnie,

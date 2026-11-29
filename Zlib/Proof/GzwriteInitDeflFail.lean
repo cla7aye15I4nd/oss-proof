@@ -20,7 +20,7 @@ theorem gzInitDefl_fail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (hr : r.toInt ≠ 0) {ib : BlockId}
     (hib : readField? prog.tags m6 (.ptr gz 0) "gz_state" "in" = some (.ptr ib 0))
     {kret : Val → Mem → OSState → Prop}
-    (hkret : ∀ rv mf osf, FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gz 0] rv mf osf → kret rv mf osf) :
+    (hkret : ∀ rv mf osf, FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gz 0] rv mf osf → kret rv mf osf) :
     (∃ bo, m6.blocks ob = some bo ∧ bo.kind = .heap) ∧
       ∀ rv m7 os7, C99.Proof.VCGen.FreePost m6 os6 [.ptr ob 0] rv m7 os7 →
         (∃ bi, m7.blocks ib = some bi ∧ bi.kind = .heap) ∧ m7.blocks gz = m6.blocks gz ∧
@@ -105,7 +105,7 @@ theorem gzInitDefl_fail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   -- the failed call
   have hpo0 := hpo
   obtain ⟨⟨hos6, _, strm', lv, me, wb, ml, st, ss, vp, r', hargs', hret', _, hcase⟩, strmPtr, mr, mb, al, hhead,
-    hLE, htouch, _⟩ := hpo.1
+    hLE, htouch, _⟩ := hpo.1.1
   simp only [List.head?_cons, Option.some.injEq] at hhead
   subst hhead
   have hos6' := hos6.symm

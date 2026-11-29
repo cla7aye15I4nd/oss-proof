@@ -78,7 +78,7 @@ theorem dmFinFlushPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hnat] at hbv; injection hbv with hbv; omega
   -- `flush_pending` post
   obtain ⟨⟨_, _, hlib4, sp4, sb4, soff4, dw4, nO3, nO4, aO3, aO4, pend, pend', bv, bv', hargs4, hpt4, hinvA, hinv4,
-    hacc4, hsf, hstf, hno3, hao3, hno4, hao4', hpd3, hpd4, hbv3, _, _, _, hlenA, hlenB, _, _, hlenP, hpor4, hfp4,
+    hacc4, hsf, hstf, hno3, hao3, hno4, hao4', hpd3, hpd4, hbv3, hbv4, hbvE, _, hlenA, hlenB, _, _, hlenP, hpor4, hfp4,
     hspp4, hnhl4⟩, sbF, soffF, dwF, nOF, aOF, pendF, bvF, mrF, mbF, hargsF, hinvF, hnoF, haoF, hpdF, hbvF, hleF,
     hfootF⟩ := hfp
   injection hargs4 with e3 _; subst e3; injection hpt4 with e3 e4; subst e3 e4
@@ -145,6 +145,15 @@ theorem dmFinFlushPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hT3 : ∀ fld, fld ≠ "last_flush" → readField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" fld =
       readField? prog.tags m (.ptr dw0.stBid 0) "internal_state" fld :=
     fun fld hf => (dm_lf_rf h hmut hstc hne fld hf).trans (readField?_congr_block _ (hmu.2 _))
+  have hsl3 : DeflateRestSlack prog.tags m3 dw0 :=
+    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13bv, _⟩ :=
+    hinv3.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hb48 : bv' < 8 := by simp only [h16, h8, ↓reduceIte] at hbvE; omega
+  have hsl4 : DeflateRestSlack prog.tags m4 dw0 :=
+    dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
+      simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   have hst3 : readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "status" = some 666 := by
     have := hst666; unfold readIntField? at this ⊢; rw [← hstf "status" (by decide)]; exact this
   have hinv5 : DeflateStateInv prog.tags gEnv m5 (.ptr sb soff) dw0 :=
@@ -230,7 +239,7 @@ theorem dmFinFlushPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     hni3, hai3, hno3, hao3, hni5, hai5, (hSF5 _ (by decide)).trans hno4, (hSN5 _ (by decide)).trans hao4',
     Nat.le_refl _, by omega,
     fun _ => rfl, fun h0 => absurd h0 (Nat.lt_irrefl _), fun h0 => absurd h0 (by omega), fun _ => ?_,
-    fun h0 => absurd h0 hAO, fun _ _ _ _ _ _ h0 => absurd h0 (by decide),
+    fun h0 => absurd h0 hAO, fun _ _ _ _ _ h0 => absurd h0 (by decide),
     fun _ _ _ _ => ⟨fun _ => Or.inr hTup, fun _ _ => hTup⟩,
     fun _ _ _ _ _ _ hs => absurd hst3 hs,
     fun _ _ _ => ⟨msgv, hmsgv, Or.inr hmsgok⟩,
@@ -274,7 +283,7 @@ theorem dmFinFlushPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact Or.inl e
     · exact Or.inr ⟨hA4lt, e⟩
     · exact Or.inl e
-  · intro b blk hb hk
+  · refine ⟨fun b blk hb hk => ?_, hsl4.congr_block (hown5 _ hstO)⟩
     rcases hnhl45 b blk hb hk with hs | hf
     · obtain ⟨blk4, hb4⟩ := Option.isSome_iff_exists.mp hs
       by_cases hbe : b = sb

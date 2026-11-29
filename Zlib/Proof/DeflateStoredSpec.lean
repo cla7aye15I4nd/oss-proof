@@ -53,8 +53,9 @@ follow from the first-loop exit reason (`avail_out < have`, or `have_out < min_b
   `data_type` clause; every internal caller (`deflate` via `deflateResetKeep`, which sets
   `strm->data_type = Z_UNKNOWN`) establishes it. Locally carried as `DsAccOk`.
 
-Local corrections: `DeflateStoredExtra` (S1 + S2), `DsAccOk` (S3),
-`DeflateStoredPre2 = DeflateStoredPre ∧ DeflateStoredExtra ∧ DsAccOk`.
+Local corrections: `DsAccOk` (S3), `DeflateStoredPre2 = DeflateStoredPre ∧ DsAccOk`. After the
+consolidated spec pass, S1 and S2 are provided by the frozen `DeflateBlockPre` (`last_flush ≠ -2` and
+`DeflateRestSlack` I3); `ds_extra_of_pre` derives `DeflateStoredExtra` from `DeflateStoredPre`.
 Callees: `_tr_stored_block` via `TreesCore.trStoredBlockSpec'` (frozen `TrStoredBlockPre`), `flush_pending`
 via `flushPendingSpec` (`FlushPendingPre2`; `bi_valid = 0` after `_tr_stored_block` discharges the extra
 clause), `read_buf` via `readBufSpec` (frozen), `memcpy` via `memcpySpec`.
@@ -82,7 +83,8 @@ open Zlib.Proof.TreesCore (stackSlotExt_deflateStateInv stackSlotExt_deflateStat
 /-- (S1) + (S2): level-0 entry facts missing from `DeflateStoredPre`. -/
 def DeflateStoredExtra (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   (∃ lf, readIntField? tags m (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∧
-  readNatField? tags m (.ptr stBid 0) "internal_state" "sym_next" = some 0
+  readNatField? tags m (.ptr stBid 0) "internal_state" "sym_next" = some 0 ∧
+  (∃ bv, readNatField? tags m (.ptr stBid 0) "internal_state" "bi_valid" = some bv ∧ bv < 8)
 
 theorem DeflateStoredExtra.congr_block {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
     (h : m2.blocks stBid = m1.blocks stBid) (hx : DeflateStoredExtra tags m1 stBid) :
@@ -95,12 +97,40 @@ def DsAccOk (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   ∀ sb soff, readField? tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
     StreamAccumulatorsInit tags m (.ptr sb soff)
 
+/-- With the consolidated `DeflateBlockPre` (last conjuncts `DeflateRestSlack` and `last_flush ≠ -2`),
+the S1/S2 facts follow from the frozen precondition. -/
+theorem ds_extra_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
+    (hp : DeflateStoredPre prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush]) :
+    DeflateStoredExtra prog.tags m stBid := by
+  obtain ⟨⟨_, sPtr, fl, strmPtr, sb, soff, dw, _, _, _, _, hargs, hsp, hstrm, _, _, _, hinv, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslk0, lf, hlf, hne⟩,
+    sP2, fl2, hargs2, hlvl⟩ := hp
+  subst hsp
+  have e : dw.stBid = stBid := by
+    have := (List.cons.inj hargs).1
+    simp only [Val.ptr.injEq, and_true] at this
+    exact this.symm
+  subst e
+  have e2 : sP2 = .ptr dw.stBid 0 := ((List.cons.inj hargs2).1).symm
+  subst e2
+  refine ⟨⟨lf, hlf, hne⟩, ?_⟩
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, sn, se, _, _, _, _, bv, _, _, _, _, _, _, _, _, r7, r8, _, _, _, _, r13, _⟩
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos⟩
+  rcases hpos with ⟨bsS, _, _, _, ssS, _, _, _, _, _, _, _, _, _, _, _, q1, _, _, _, q5, _⟩
+  have hbv8 := (hslk0 sn se ssS bsS 0 bv r7 r8 q5 q1 hlvl r13).2.2.2
+  have h0 := (hslk0 sn se ssS bsS 0 bv r7 r8 q5 q1 hlvl r13).2.2.1 rfl
+  subst h0
+  have hbvnn : 0 ≤ bv := by
+    rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bv', _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, r13', _, _, _, _, _, _, _, k7, _⟩
+    rw [Option.some.inj (r13.symm.trans r13')]; exact k7
+  exact ⟨r7, bv.toNat, readNatField?_of_readIntField?_nonneg r13 hbvnn, by omega⟩
+
 /-- Corrected precondition of `deflate_stored`. -/
 def DeflateStoredPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
   DeflateStoredPre prog gEnv m0 os0 m os args ∧
-  ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧ DeflateStoredExtra prog.tags m stBid ∧
-    DsAccOk prog.tags m stBid
+  ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧ DsAccOk prog.tags m stBid
 
 /-! ## 2. Arithmetic facts -/
 
@@ -144,7 +174,7 @@ theorem ds_blockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl⟩, fz⟩
+      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, hslk⟩, fz⟩
   subst hsp hstrm
   rcases fz with ⟨dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, f2, f3, f4, f5, heff, htouch⟩
   refine ⟨⟨hos, LibGlobalsOk.congr_blocks hblks hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw,
@@ -156,7 +186,8 @@ theorem ds_blockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
       fun h => ?_, hno_eq, fun h => ?_, fun h => ?_, hr1, hr2, hr23, hr0, fun h1 h2 => ?_,
       fun fld hm => by rw [rf]; exact hflds fld hm,
       PreservesOutsideRange.congr_blocks_right hblks hpres, FramePreserved.congr_blocks_right hblks hfp,
-      StackPostPreserved.congr_blocks_right hle hblks hspp, NoHeapLeak.congr_blocks_right hblks hnhl⟩,
+      StackPostPreserved.congr_blocks_right hle hblks hspp, NoHeapLeak.congr_blocks_right hblks hnhl,
+      hslk.congr_block (hblks _)⟩,
     dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, f2, f3, f4, by rw [rn]; exact f5,
     heff.post_ext hle hblks, htouch⟩
   · obtain ⟨ib, ioff, e1, e2, e3⟩ := hni_lt h
@@ -179,8 +210,8 @@ theorem deflateStoredPre2_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
     DeflateStoredPre2 prog gEnv m0 os0 m os args := by
   rcases hp with ⟨⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, hf0, hf5,
       htc, hinv, ⟨st, hst, hst113⟩, ⟨ti, hti⟩, ⟨to_, hto⟩, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr,
-      r_ni, r_ai, r_no, r_ao, haO, hwr, hdisj, hin_or⟩, sP2, fl2, hargs2, hlvl⟩,
-      stB3, fl3, hargs3, hx, hacc⟩
+      r_ni, r_ai, r_no, r_ao, haO, hwr, hdisj, hin_or, hslk0, ⟨lf, hlf, hne⟩⟩, sP2, fl2, hargs2, hlvl⟩,
+      stB3, fl3, hargs3, hacc⟩
   subst hsp hstrm hargs
   obtain ⟨rfl, -⟩ := List.cons.inj hargs2
   have e3 := (List.cons.inj hargs3).1
@@ -202,9 +233,10 @@ theorem deflateStoredPre2_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
       by rw [readNatField?_congr_block _ hsb_eq]; exact r_ai,
       by rw [readField?_congr_block _ hsb_eq]; exact r_no,
       by rw [readNatField?_congr_block _ hsb_eq]; exact r_ao,
-      haO, hslot.writable hwr, hdisj, hin_or.imp id (fun ⟨a, b, c⟩ => ⟨hslot.readable a, b, c⟩)⟩,
+      haO, hslot.writable hwr, hdisj, hin_or.imp id (fun ⟨a, b, c⟩ => ⟨hslot.readable a, b, c⟩),
+      hslk0.congr_block hst_eq, ⟨lf, by rw [readIntField?_congr_block _ hst_eq]; exact hlf, hne⟩⟩,
     .ptr dw.stBid 0, fl2, hargs2, by rw [readIntField?_congr_block _ hst_eq]; exact hlvl⟩,
-    dw.stBid, fl3, hargs3, hx.congr_block hst_eq, fun sb' soff' hs => ?_⟩
+    dw.stBid, fl3, hargs3, fun sb' soff' hs => ?_⟩
   rotate_left
   · have hs' := (readField?_congr_block _ hst_eq).symm.trans hs
     have e := hs'.symm.trans hinv.1.2.2.2.2.2.2.2.1
@@ -235,7 +267,7 @@ theorem ds_link {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
       sb ∉ bs ∧ stBid ∉ bs ∧ m.blocks sb = m_clean.blocks sb ∧ m.blocks stBid = m_clean.blocks stBid ∧
       (∀ b, PtrBlock nO = some b → b ∉ bs) ∧ (0 < aI → ∀ b, PtrBlock nI = some b → b ∉ bs) := by
   rcases hp with ⟨⟨⟨_, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
-      htc, hinv, _, _, _, _, _, _, _, _, _, _, r_ni, r_ai, r_no, r_ao, haO, hwr, _, hin_or⟩, _⟩, _⟩
+      htc, hinv, _, _, _, _, _, _, _, _, _, _, r_ni, r_ai, r_no, r_ao, haO, hwr, _, hin_or, _, _⟩, _⟩, _⟩
   subst hsp hstrm hargs
   rcases htc with ⟨_, _, sblk, hpeq, hsblk, _⟩; cases hpeq
   obtain ⟨s0, hs0, _⟩ := hinv.1.2.1
@@ -271,7 +303,7 @@ theorem ds_blockPost_stack {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem}
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl⟩, _⟩
+      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, _⟩, _⟩
   subst hsp hstrm hargs
   injection hhd with e1; injection e1 with e2; subst e2
   have e3 := hstrmL.symm.trans hinv.1.2.2.2.2.2.2.2.1
@@ -296,7 +328,7 @@ theorem ds_blockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl⟩, fz⟩
+      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, hslk⟩, fz⟩
   subst hsp hstrm hargs
   have e1 : stL = dw.stBid := by injection hhd with e1; injection e1 with e2; exact e2.symm
   subst stL
@@ -349,7 +381,7 @@ theorem ds_blockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem
     (readNatField?_congr_block _ hst_d).trans r_pd', haI, haO, hni_eq, fun h => ?_, hno_eq, fun h => ?_,
     fun h => ?_, hr1, hr2, hr23, hr0, fun h1 h2 => ?_, fun fld hm => ?_,
     hslot.drop_preservesOutsideRange hsbL hpres, FramePreserved.dropBlks_step hslot hfp, sppDrop_dr hslot hspp,
-    hslot.drop_noHeapLeak hnhl⟩,
+    hslot.drop_noHeapLeak hnhl, hslk.congr_block (dropBlks_blocks_not_mem _ _ hstL)⟩,
     dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, by rw [g1]; exact (readField?_congr_block _ hst_c.symm).trans f2,
     (readField?_congr_block _ hsb_c.symm).trans f3, (readNatField?_congr_block _ hsb_c.symm).trans f4,
     (readNatField?_congr_block _ hsb_d).trans f5, LocalEffect.post_drop hslot heff (fun _ _ hf => hf), htouch⟩

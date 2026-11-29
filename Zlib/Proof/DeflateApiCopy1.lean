@@ -62,7 +62,8 @@ def DCopyPostCore (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mc : Me
   LibGlobalsOk prog gEnv m0 os0 m' os ∧
   ((r.toInt = 0 ∧ ∃ dw_c,
       DeflateStateInv prog.tags gEnv m' (.ptr db doff) dw_c ∧
-      (∃ dt, readIntField? prog.tags m' (.ptr db doff) "z_stream_s" "data_type" = some dt) ∧
+      ((∃ dt, readIntField? prog.tags m' (.ptr db doff) "z_stream_s" "data_type" = some dt) ∧
+        DeflateRestSlack prog.tags m' dw_c) ∧
       (∀ b ∈ dw_c.ownedList, (mc.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧
         b ≠ os0.errnoBlk ∧ b ≠ db) ∧
       LocalEffect mc m' os os [(db, doff.toInt.toNat, doff.toInt.toNat + 112)]
@@ -81,7 +82,8 @@ def DCopyRestSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (m0.blocks db).isNone = true → db ≠ os0.errnoBlk →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
     DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
-    (∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) → sb ∉ dw.ownedList →
+    ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
+      DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
     HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
     (∀ r m', DCopyPostCore prog gEnv m0 os0 mc os db doff r m' → K.onReturn (.int .i32 r) m' os) →
     vcStmtListGen true prog zlibPointerConfig (dcSpecs h userExt).toContracts gEnv (.int .i32) K
@@ -197,8 +199,11 @@ theorem deflateCopy_vcFn_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       refine ⟨fun hc => False.elim (hc rfl), fun _ => ?_⟩
       have hok_s := zStreamLayoutOK_of_init h
       have hdw_c : DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw := DeflateStateInv.congr_all hmu1.2 hdw
-      have hdt_c : ∃ dt, readIntField? prog.tags m1 (.ptr sb soff) "z_stream_s" "data_type" = some dt := by
-        obtain ⟨dt, hdt⟩ := hdt_s; exact ⟨dt, (readIntField?_congr_block prog.tags (hmu1.2 sb)).trans hdt⟩
+      have hdt_c : (∃ dt, readIntField? prog.tags m1 (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
+          DeflateRestSlack prog.tags m1 dw := by
+        obtain ⟨⟨dt, hdt⟩, hslk⟩ := hdt_s
+        exact ⟨⟨dt, (readIntField?_congr_block prog.tags (hmu1.2 sb)).trans hdt⟩,
+          DeflateRestSlack.congr_block (hmu1.2 _) hslk⟩
       have hst_f := hdw_c.1.2.2.1
       refine vcExprR_arrow_readField?_schema hok_s
         (pty := .typedef "z_streamp" (.ptr (.typedef "z_stream" (.structTy "z_stream_s"))))

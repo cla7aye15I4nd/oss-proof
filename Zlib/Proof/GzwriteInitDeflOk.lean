@@ -21,6 +21,7 @@ theorem gzInitDeflOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hg : gw.gzBid = gz := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.symm
   subst hg
+  have hPRE := hstep
   obtain ⟨hlib, hinv, hmode, hfresh, hstr, _⟩ := hstep
   obtain ⟨hos, hlei, hres⟩ := hpo0
   subst os'
@@ -107,7 +108,7 @@ theorem gzInitDeflOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hok_g := gzStateLayoutOK_of_init h
   -- the successful call
   obtain ⟨⟨hos6, _, strm', lv', me, wb, ml, st', ss, vp, r', hargs', hret', _, hcase⟩, strmPtr, mr, mb, al, hhead,
-    hLE, htouch, hal⟩ := hpo.1
+    hLE, htouch, hal⟩ := hpo.1.1
   simp only [gzwDeflArgs, List.head?_cons, Option.some.injEq] at hhead
   subst hhead
   have hos6' := hos6.symm
@@ -185,7 +186,7 @@ theorem gzInitDeflOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hob'' := hob'.symm
   subst hob''
   subst hrv'
-  show FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 0) m5' os
+  show FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 0) m5' os
   -- gz block through the tail
   obtain ⟨gB1, hgB1, hmB1, _⟩ := hmA.2.2 blk6 hb6
   obtain ⟨gB2, hgB2, hmB2, _⟩ := hmB.2.2 gB1 hgB1
@@ -469,6 +470,13 @@ theorem gzInitDeflOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun e => (hfresh _ (by simp [GzWitness.ownedList])).2 (e.trans hlib.2.2.errnoBlkEq))
   obtain ⟨gzF, hgzF, ⟨hsF, haF, hpF, hkF, _⟩, _⟩ := E.2.2.2.2.2.1 gw.gzBid gzBlk hgzb hne_err
     (Or.inl ⟨(gw.gzBid, 48, 56), by simp [LA], rfl⟩) (NF _) (fun _ => rfl)
+  have hsl6 : DeflateRestSlack prog.tags m6 dw := by
+    rcases hpo.1.2 (.ptr gw.gzBid 136) 0 (by simp [gzwDeflArgs]) hrv with
+      ⟨_, sb', soff', dw', _, _, _, hD', _, hsl⟩ | ⟨hne, _⟩
+    · have est := hDSI.1.2.2.1.symm.trans hD'.1.2.2.1
+      simp only [Option.some.injEq, Val.ptr.injEq, and_true] at est
+      rw [gzw_dw_unique hDSI.1 hD'.1 est]; exact hsl
+    · exact absurd (by decide) hne
   have hinv5 : GzStateInvBase true true true prog.tags gEnv m5' gw1 := by
     refine ⟨hnd1, ⟨gzF, hgzF, hkF.trans hgzk, hpF.trans hgzp, by rw [hsF]; exact hgzsz, by rw [haF]; exact hgzal⟩,
       ⟨plen, hp_blk.congr_blocks hpa, strlenAt_congr_block hpa hp_str,
@@ -510,7 +518,7 @@ theorem gzInitDeflOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         by rw [readField?_congr_block prog.tags (hdw5 _ hstdw)]; exact hgzh,
         ⟨2, by rw [readIntField?_congr_block prog.tags (hdw5 _ hstdw), hwrap, hwb] <;> decide, by decide⟩,
         hSAI5, by rw [hxnE]; rfl, by rw [hno5]; rfl, hao5N, Nat.le_refl 0, Nat.zero_add want,
-        fun j hj => absurd hj (by omega)⟩
+        fun j hj => absurd hj (by omega), hsl6.congr_block (hdw5 _ hstdw)⟩
   -- frame facts
   have hnew0 : ∀ b, (m.blocks b).isNone = true → b ≠ os.errnoBlk →
       (m0.blocks b).isNone = true ∧ b ≠ os0.errnoBlk := by
@@ -567,9 +575,9 @@ theorem gzInitDeflOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have Pstep : GzWriteStepPost prog gEnv m0 os0 m os gw m5' os gw1 :=
     ⟨hlib5, rfl, rfl, rfl, rfl, hinv5, hmode5, hfresh1, hnewN, hstr5, fun b hb => Or.inl hb, hfp5, hspp5, hnhl5,
       gzStrmMsgSafe_of_write hmode5⟩
-  refine ⟨⟨gw, 0, gw1, rfl, rfl, Or.inl (by decide), Pstep, fun fld hf => ?_,
+  refine gzw_initPostC_mk hPRE ⟨gw, 0, gw1, rfl, rfl, Or.inl (by decide), Pstep, fun fld hf => ?_,
     by unfold readIntField?; rw [hXE "pos" (Or.inr rfl)], fun h1 => absurd h1 (by decide),
-    fun _ => ⟨hav5, want, hsz5N, b3⟩⟩, gw, gw1, rfl, Pstep, _, fun _ => False,
+    fun _ => ⟨hav5, want, hsz5N, b3⟩⟩ ⟨Pstep, _, fun _ => False,
     (E.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h) hAl).congr_freed
       (fun b => ⟨fun h => (NF b h).elim, fun ⟨h1, h2⟩ => (h2 ((hmem1 b).mpr (Or.inl h1))).elim⟩), ?_⟩
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
@@ -579,6 +587,15 @@ theorem gzInitDeflOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact Or.inl ((hT _ ht) ▸ hgz_own)
     · exact hf.elim
 
+/-- **`gz_init`, closed, coherent post** (`FrozenGzInitPostC`), from the `deflateInit2_` spec parameter. -/
+noncomputable def gzInitSpecCW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (DeflateInit2PostW prog gEnv m0 os0)) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0) :=
+  gzInitSpecD h userExt hInit2 (gzInitDeflOk_holds h userExt hInit2)
+
 /-- **`gz_init`, closed**: the frozen `gz_init` spec from the `deflateInit2_` spec parameter alone. -/
 noncomputable def gzInitSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -586,6 +603,38 @@ noncomputable def gzInitSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       (DeflateInit2Pre prog gEnv m0 os0) (DeflateInit2PostW prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0) :=
-  gzInitSpecD h userExt hInit2 (gzInitDeflOk_holds h userExt hInit2)
+  (gzInitSpecCW h userExt hInit2).weakenPost (fun _ _ _ _ _ _ _ hpo => hpo.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => frozenGzInitPost_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => frozenGzInitPost_drop ⟨h1, h2, h3, h4, h5⟩
+      (frozenGzInitPost_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo).2.1 hp hpo)
+
+/-- The local strengthening `DeflateInit2PostW` is implied by the (re-frozen) `FrozenDeflateInit2Post`. -/
+theorem gzw_deflInit2PostW_eq {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    DeflateInit2PostW prog gEnv m0 os0 = FrozenDeflateInit2Post prog gEnv m0 os0 := by
+  funext m os args ret m' os'
+  apply propext
+  refine ⟨fun h => h.1, fun h => ⟨h, fun sb soff r hh hr hne => ?_⟩⟩
+  rcases h.2 _ r hh hr with ⟨h0, _⟩ | ⟨_, _, hP⟩
+  · exact absurd h0 hne
+  · obtain ⟨_, hf, hs⟩ := hP sb soff rfl
+    exact ⟨hf, hs⟩
+
+/-- **`gz_init`, closed against the frozen `deflateInit2_` spec.** -/
+noncomputable def gzInitSpecF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0) :=
+  gzInitSpec h userExt { hInit2 with post_eq := hInit2.post_eq.trans gzw_deflInit2PostW_eq.symm }
+
+/-- **`gz_init`, closed, coherent post**, against the frozen `deflateInit2_` spec. -/
+noncomputable def gzInitSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0) :=
+  gzInitSpecCW h userExt { hInit2 with post_eq := hInit2.post_eq.trans gzw_deflInit2PostW_eq.symm }
 
 end Zlib.Proof

@@ -46,7 +46,7 @@ def RleBodyVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : E
     (∀ s2, blockLoopMeas prog.tags s2 < n →
       blockLoopInv prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.onContinue s2) →
     (∀ s2, HuffBreakState prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (rleForBody prog gEnv m0 os0 scanInv scanMeas)
@@ -60,7 +60,7 @@ def RleTailVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : E
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
     s0.regs = rleRegs0 stBid flush → s0.stack = [] →
     HuffBreakState prog gEnv m0 os0 s0 s2 →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (huffTail prog gEnv m0 os0)
@@ -112,7 +112,7 @@ noncomputable def deflateRleSpec_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (hB : RleBodyVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas)
     (hT : RleTailVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpec_fp h userExt ffw ftfb scanInv scanMeas
     (deflateRleVC_of h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas hB hT)
 

@@ -66,6 +66,7 @@ theorem ds_dw_unique2 {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sp1 sp2 : Val
 theorem ds_blockPost_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE m : Mem} {os : OSState}
     {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {r : BitVec 32}
     (hL : StoredLoopState prog gEnv m0 os0 mE m os stBid flush)
+    (hslk : ∀ dw : DeflateWitness, stBid = dw.stBid → DeflateRestSlack prog.tags m dw)
     (hr : r.toInt = 0 ∨ r.toInt = 1 ∨ r.toInt = 2 ∨ r.toInt = 3)
     (hret : ∀ (dw : DeflateWitness) sb soff aInE aIn aOE aOut look mav,
       stBid = dw.stBid →
@@ -118,7 +119,7 @@ theorem ds_blockPost_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     rao, q7, hmav, hpd, haIle, haOle, hnie, fun h1 => ?_, hnoe, fun h1 => ?_,
     r1, r2, r3, r4, r5, r6,
     fun fld hf => hfz fld (hsubF8 fld hf),
-    hpor, hfr, hstk, hnl⟩, dw, sb, soff, nOE, aOE, aOut, ?_⟩
+    hpor, hfr, hstk, hnl, hslk dw rfl⟩, dw, sb, soff, nOE, aOE, aOut, ?_⟩
   · obtain ⟨ib, ioff, e1, e2, _⟩ := hnil h1
     exact ⟨ib, ioff, e1, e2, hrdi⟩
   · obtain ⟨ob, ooff, e1, e2, e3, e4⟩ := hnol h1

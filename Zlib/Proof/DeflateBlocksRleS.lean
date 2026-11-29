@@ -53,7 +53,7 @@ def RleBodyVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     (∀ s2, blockLoopMeas prog.tags s2 < n →
       blockLoopInvS rleScratch prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.onContinue s2) →
     (∀ s2, HuffBreakStateS rleScratch prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (rleForBodyS prog gEnv m0 os0 scanInv scanMeas)
@@ -67,7 +67,7 @@ def RleTailVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
     s0.regs = rleRegs0S stBid flush → s0.stack = [] →
     HuffBreakStateS rleScratch prog gEnv m0 os0 s0 s2 →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (huffTail prog gEnv m0 os0)
@@ -120,7 +120,7 @@ noncomputable def deflateRleSpec_closedS {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (hB : RleBodyVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas)
     (hT : RleTailVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpecS_fp h userExt ffw ftfb scanInv scanMeas
     (deflateRleVC_ofS h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas hB hT)
 
@@ -141,19 +141,19 @@ def RleTailGlueS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     ∀ m', BlkMut m m' stBid (fun i => 5932 ≤ i ∧ i < 5932 + 4) →
       Sem.readVal prog.tags m' stBid (Int64.ofNat 5932) (.int .u32) = some (.int .u32 0) →
       (valIntNum .i32 flush = 4 → ∀ K' : ContPost,
-        (∀ m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+        (∀ m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
           (.int .u32 3) m3 os3 → K'.normal { regs := r, stack := [], mem := m3, os := os3 }) →
-        (∀ rv m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+        (∀ rv m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
           rv m3 os3 → K'.onReturn rv m3 os3) →
         FlushBlockObl prog gEnv m0 os0 K' r m' os stBid 1) ∧
       (valIntNum .i32 flush ≠ 4 → ∃ sn, readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "sym_next" = some sn ∧
         (sn ≠ 0 → ∀ K' : ContPost,
-          (∀ m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+          (∀ m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
             (.int .u32 1) m3 os3 → K'.normal { regs := r, stack := [], mem := m3, os := os3 }) →
-          (∀ rv m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+          (∀ rv m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
             rv m3 os3 → K'.onReturn rv m3 os3) →
           FlushBlockObl prog gEnv m0 os0 K' r m' os stBid 0) ∧
-        (sn = 0 → FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+        (sn = 0 → dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
           (.int .u32 1) m' os))
 
 theorem rleTailVC_of_glueS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -252,9 +252,9 @@ def RleFinishOblS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :
     (∀ sb soff, readField? prog.tags m' (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
       readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some 0) →
     valIntNum .i32 flush = 4 → ∀ K' : ContPost,
-      (∀ m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+      (∀ m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
         (.int .u32 3) m3 os3 → K'.normal { regs := r, stack := [], mem := m3, os := os3 }) →
-      (∀ rv m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+      (∀ rv m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
         rv m3 os3 → K'.onReturn rv m3 os3) →
       FlushBlockObl prog gEnv m0 os0 K' r m' s0.os stBid 1
 
@@ -314,14 +314,14 @@ theorem rleTailGlue_of_finishS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
       (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
       (by rw [hregs _ (by decide), hr0]; rfl) (Or.inl rfl) hpre2'.1 hsn' (by omega) hx.1
-      (fun m3 hstep hpre3 hlk hsn3 => ?_) (fun m3 hstep hao _ => ?_) (fun _ _ _ hl => absurd hl (by decide))
+      (fun m3 hstep hpre3 hlk hsn3 => ?_) (fun m3 hstep hao _ hsl => ?_) (fun _ _ _ hl => absurd hl (by decide))
       (fun _ _ _ hl => absurd hl (by decide))
     · exact hKn m3 s0.os (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
-        (blockPost_done_refl hpre3.1 hsn3 (hlk.trans hlk') (step_availIn_zero hstep hai') hfl0')))
+        (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre3) hpre3.1 hsn3 (hlk.trans hlk') (step_availIn_zero hstep hai') hfl0')))
     · exact hKr _ _ _ (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
-        (blockPost_refl_of_step hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
+        (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
   · subst hz
-    exact hcomp' _ _ _ (blockPost_done_refl hpre2'.1 hsn' hlk' hai' hfl0')
+    exact hcomp' _ _ _ (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre2') hpre2'.1 hsn' hlk' hai' hfl0')
 
 
 /-- Remaining narrowed obligation: the `flush == Z_FINISH` site when nothing is buffered
@@ -339,9 +339,9 @@ def RleFinishEmptyOblS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : P
       readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some 0) →
     readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "sym_next" = some 0 →
     valIntNum .i32 flush = 4 → ∀ K' : ContPost,
-      (∀ m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+      (∀ m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
         (.int .u32 3) m3 os3 → K'.normal { regs := r, stack := [], mem := m3, os := os3 }) →
-      (∀ rv m3 os3, FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
+      (∀ rv m3 os3, dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush]
         rv m3 os3 → K'.onReturn rv m3 os3) →
       FlushBlockObl prog gEnv m0 os0 K' r m' s0.os stBid 1
 
@@ -371,9 +371,10 @@ theorem rleFinishObl_of_emptyS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn (by omega) hx.1
-    (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ => ?_)
-    (fun m3 hstep hao _ hpd hpo hsn3 hflds => ?_)
-  · obtain ⟨⟨⟨_, _, _, _, _, _, dw3, _, _, _, _, hargs3, hsp3, _, _, _, _, hinv3, _, _, _, _, hpo3, hpd3, _⟩, _,
+    (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
+    (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
+  · have hsl := dbD1_slack_of_pre2 hpre3
+    obtain ⟨⟨⟨_, _, _, _, _, _, dw3, _, _, _, _, hargs3, hsp3, _, _, _, _, hinv3, _, _, _, _, hpo3, hpd3, _⟩, _,
       _, lv3, hargs3', hlv3, hlv30, hma3⟩, _⟩ := hpre3
     subst hsp3
     have e3 : dwq.stBid = dw3.stBid := by
@@ -383,10 +384,10 @@ theorem rleFinishObl_of_emptyS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     rw [← e3] at hpo3 hpd3 rpb3
     rw [← ep3] at hlv3 hma3
     exact hKn m3 s0.os (hcomp _ _ _ (deflateBlockPost_of_step hpre2.1 hstep
-      (blockPost_finish_of_step hstep hpd3 (hpo3.trans rpb3.symm) hsn3 (hlk3.trans hlk) hma3 ⟨lv3, hlv3, hlv30⟩
+      (blockPost_finish_of_step (hslkX := hsl) hstep hpd3 (hpo3.trans rpb3.symm) hsn3 (hlk3.trans hlk) hma3 ⟨lv3, hlv3, hlv30⟩
         (step_availIn_zero hstep hai) hf4')))
   · exact hKr _ _ _ (hcomp _ _ _ (deflateBlockPost_of_step hpre2.1 hstep
-      (blockPost_refl_of_step hstep hao (Or.inr (by decide)) (fun _ => hf4'))))
+      (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inr (by decide)) (fun _ => hf4'))))
   · have hmav3 : readIntField? prog.tags m3 (.ptr dwq.stBid 0) "internal_state" "match_available" = some 0 := by
       unfold readIntField? at hmaP ⊢; rw [hflds _ (by simp)]; exact hmaP
     have hlv3 : readIntField? prog.tags m3 (.ptr dwq.stBid 0) "internal_state" "level" = some lvP := by
@@ -394,7 +395,7 @@ theorem rleFinishObl_of_emptyS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     have hlk3 : readNatField? prog.tags m3 (.ptr dwq.stBid 0) "internal_state" "lookahead" = some 0 := by
       unfold readNatField? at hlk ⊢; rw [hflds _ (by simp)]; exact hlk
     exact hKn m3 s0.os (hcomp _ _ _ (deflateBlockPost_of_step hpre2.1 hstep
-      (blockPost_finish_of_step hstep hpd hpo hsn3 hlk3 hmav3 ⟨lvP, hlv3, hlvP0⟩
+      (blockPost_finish_of_step (hslkX := hsl) hstep hpd hpo hsn3 hlk3 hmav3 ⟨lvP, hlv3, hlvP0⟩
         (step_availIn_zero hstep hai) hf4')))
 
 
@@ -421,9 +422,10 @@ theorem rleFinishEmptyObl_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   refine flushBlockObl_of_fastPreW h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn hx.1
-    (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ => ?_)
-    (fun m3 hstep hao _ hpd hpo hsn3 hflds => ?_)
-  · obtain ⟨⟨⟨_, _, _, _, _, _, dw3, _, _, _, _, hargs3, hsp3, _, _, _, _, hinv3, _, _, _, _, hpo3, hpd3, _⟩, _,
+    (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
+    (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
+  · have hsl := dbD1_slack_of_pre2 hpre3
+    obtain ⟨⟨⟨_, _, _, _, _, _, dw3, _, _, _, _, hargs3, hsp3, _, _, _, _, hinv3, _, _, _, _, hpo3, hpd3, _⟩, _,
       _, lv3, hargs3', hlv3, hlv30, hma3⟩, _⟩ := hpre3
     subst hsp3
     have e3 : dwq.stBid = dw3.stBid := by
@@ -433,10 +435,10 @@ theorem rleFinishEmptyObl_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     rw [← e3] at hpo3 hpd3 rpb3
     rw [← ep3] at hlv3 hma3
     exact hKn m3 s0.os (hcomp _ _ _ (deflateBlockPost_of_stepW hpre2.1 hstep (Or.inr rfl)
-      (blockPost_finish_of_stepW hstep hpd3 (hpo3.trans rpb3.symm) hsn3 (hlk3.trans hlk) hma3 ⟨lv3, hlv3, hlv30⟩
+      (blockPost_finish_of_stepW (hslkX := hsl) hstep hpd3 (hpo3.trans rpb3.symm) hsn3 (hlk3.trans hlk) hma3 ⟨lv3, hlv3, hlv30⟩
         (step_availIn_zeroW hstep hai) hf4')))
   · exact hKr _ _ _ (hcomp _ _ _ (deflateBlockPost_of_stepW hpre2.1 hstep (Or.inl rfl)
-      (blockPost_refl_of_stepW hstep hao (Or.inr (by decide)) (fun _ => hf4'))))
+      (blockPost_refl_of_stepW (hslkX := hsl) hstep hao (Or.inr (by decide)) (fun _ => hf4'))))
   · have hmav3 : readIntField? prog.tags m3 (.ptr dwq.stBid 0) "internal_state" "match_available" = some 0 := by
       unfold readIntField? at hmaP ⊢; rw [hflds _ (by simp)]; exact hmaP
     have hlv3 : readIntField? prog.tags m3 (.ptr dwq.stBid 0) "internal_state" "level" = some lvP := by
@@ -444,7 +446,7 @@ theorem rleFinishEmptyObl_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     have hlk3 : readNatField? prog.tags m3 (.ptr dwq.stBid 0) "internal_state" "lookahead" = some 0 := by
       unfold readNatField? at hlk ⊢; rw [hflds _ (by simp)]; exact hlk
     exact hKn m3 s0.os (hcomp _ _ _ (deflateBlockPost_of_stepW hpre2.1 hstep (Or.inr rfl)
-      (blockPost_finish_of_stepW hstep hpd hpo hsn3 hlk3 hmav3 ⟨lvP, hlv3, hlvP0⟩
+      (blockPost_finish_of_stepW (hslkX := hsl) hstep hpd hpo hsn3 hlk3 hmav3 ⟨lvP, hlv3, hlvP0⟩
         (step_availIn_zeroW hstep hai) hf4')))
 
 
@@ -465,7 +467,7 @@ noncomputable def deflateRleSpec_closed2S {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
     (hB : RleBodyVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpec_closedS h userExt ffw ftfb scanInv scanMeas hB
     (rleTailVC_holdsS h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
 
@@ -510,7 +512,7 @@ def RleS1VCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : Ex
       HuffMidS rleScratch prog gEnv m0 os0 s0 n s2 → K.normal s2) →
     (∀ s2, s2.regs.length = s1.regs.length → s2.stack.length = s1.stack.length →
       HuffBreakStateS rleScratch prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (rleS1S prog gEnv m0 os0 scanInv scanMeas)
@@ -529,7 +531,7 @@ def RleRestVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     (∀ s2, s2.regs.length = s1.regs.length → s2.stack.length = s1.stack.length →
       blockLoopMeas prog.tags s2 < n →
       blockLoopInvS rleScratch prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.normal s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (rleS2S prog gEnv m0 os0 scanInv scanMeas :: rleRest2S prog gEnv m0 os0 scanInv scanMeas)
@@ -565,7 +567,7 @@ noncomputable def deflateRleSpec_closed3S {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (h1 : RleS1VCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas)
     (h2 : RleRestVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpec_closed2S h userExt ffw ftfb scanInv scanMeas (rleBodyVC_ofS h1 h2)
 
 
@@ -722,7 +724,7 @@ theorem rleS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · simp [huffRetTy, vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast, IntKind.signed, valIntNum]
       simp only [hstk0, SymState.exitFn_of_stack_nil]
       rw [hos0, hK']
-      exact hR _ _ _ (hcomp _ _ _ (hos0 ▸ block_fill_needMore_post hpre hpo r_lkf' (by omega) hf0))
+      exact hR _ _ _ (hcomp _ _ _ (hos0 ▸ block_fill_needMore_post hpre hpo hpre1 r_lkf' (by omega) hf0))
     -- the rest: `if (s->lookahead == 0) break;` and the fall-through
     have hrest : ¬ (flush.toInt = 0 ∧ look5 ≤ 258) →
         vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
@@ -756,7 +758,7 @@ theorem rleS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         show K.normal (SymState.exitBlock _ r.length stk.length)
         rw [SymState.exitBlock_self_bl _ rfl rfl]
         exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hos0 ▸ hpre1, hcomp1,
-          ⟨look5, r_lkf', by omega⟩, hmeas1, hwOk_of_fill hpo r_lkf' (by omega), hty⟩
+          ⟨look5, r_lkf', by omega⟩, hmeas1, ⟨hwOk_of_fill hpo r_lkf' (by omega), fun hc => absurd hc (by decide)⟩, hty⟩
     by_cases hle5 : look5 ≤ 258
     · rw [cmpOrd_le_true (by omega)]
       refine vcBranch_one_fb ?_
@@ -777,7 +779,7 @@ theorem rleS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact vcBranch_zero_fb (vcBranch_zero_fb (hrest (fun hc => hle5 hc.2)))
   · rw [cmpOrd_le_false (by omega)]
     refine vcBranch_zero_fb ?_
-    exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hpre, hcomp, ⟨look, hlk, by omega⟩, hk.symm, hwOk_of_pre hpre hlk (by omega), hty⟩
+    exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hpre, hcomp, ⟨look, hlk, by omega⟩, hk.symm, ⟨hwOk_of_pre hpre hlk (by omega), fun hc => absurd hc (by decide)⟩, hty⟩
 
 /-- `deflate_rle` as a `FrozenCallSpec` from `h`, `userExt`, the two callee specs, the scan annotation
 and the single narrowed obligation `RleRestVCS` (scan, match/literal arms, in-loop `FLUSH_BLOCK`). -/
@@ -787,7 +789,7 @@ noncomputable def deflateRleSpec_closed4S {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
     (h2 : RleRestVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpec_closed3S h userExt ffw ftfb scanInv scanMeas
     (rleS1VC_holdsS h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) h2
 
@@ -844,7 +846,7 @@ def RleFlushBlockVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (user
     (∀ s3, s3.regs.length = s2.regs.length → s3.stack.length = s2.stack.length →
       blockLoopMeas prog.tags s3 < n →
       blockLoopInvS rleScratch prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s3) s3 → K.normal s3) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (flushBlockAnn 0)
@@ -896,7 +898,7 @@ def RleFlushGlueS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :
     (∀ s3, s3.regs.length = r.length → s3.stack.length = 0 →
       blockLoopMeas prog.tags s3 < n →
       blockLoopInvS rleScratch prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s3) s3 → K.normal s3) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     FlushBlockObl prog gEnv m0 os0 K r m os stBid 0
 
@@ -935,13 +937,13 @@ theorem rleFlushGlue_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (Or.inl rfl) hFP hsn hsn0 hlf
-    (fun m3 hstep hpre2 hlk _ => ?_) (fun m3 hstep hao _ => ?_) (fun _ _ _ hl => absurd hl (by decide))
+    (fun m3 hstep hpre2 hlk _ => ?_) (fun m3 hstep hao _ hsl => ?_) (fun _ _ _ hl => absurd hl (by decide))
     (fun _ _ _ hl => absurd hl (by decide))
   · have hle := blockLoopMeas_step_le (stk := []) (stk' := []) (os3 := s0.os) (os' := s0.os) hs_r hstep hlk
     refine hN _ rfl rfl (by omega) ⟨rfl, hs0.symm, hregs, ⟨_, hbf⟩, stBid, flush, hl1, hl2, hpre2,
       fun _ _ _ hh => hcomp _ _ _ (deflateBlockPost_of_step hFP hstep hh), rfl, hty⟩
   · exact hR _ _ _ (hcomp _ _ _ (deflateBlockPost_of_step hFP hstep
-      (blockPost_refl_of_step hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
+      (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
 
 /-- `deflate_rle` as a `FrozenCallSpec` from `h`, `userExt`, the two callee specs, the scan annotation
 and the single narrowed obligation `RleEmitVCS` (`match_length = 0`, the scan, the match/literal arms). -/
@@ -951,7 +953,7 @@ noncomputable def deflateRleSpec_closed5S {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
     (hE : RleEmitVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpec_closed4S h userExt ffw ftfb scanInv scanMeas
     (rleRestVC_ofS hE (rleFlushBlockVC_of_glueS h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) (rleFlushGlue_holdsS h)))
 

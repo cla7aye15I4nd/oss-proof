@@ -69,12 +69,14 @@ theorem gzr_fetch_decl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   simp only [vcDeclList_nil_mk]
   exact H
 
-/-- The post-declaration VC of `gz_fetch` in both modes (against the coherent post). -/
+/-- The post-declaration VC of `gz_fetch` in both modes (against the coherent post); the safe and
+the terminating mode may use different loop annotations. -/
 structure GzrFetchBodyVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     (specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt))
+    (invS : SymState → Nat → SymState → Prop) (measS : SymState → Nat)
     (inv : SymState → Nat → SymState → Prop) (meas : SymState → Nat) : Prop where
   safe : ∀ m os (gw : GzWitness), GzFetchPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
-    GzrFetchRestVC prog false specs.toContracts gEnv inv meas
+    GzrFetchRestVC prog false specs.toContracts gEnv invS measS
       (fnEntryPost gzreadTU_fn_gz_fetch (FrozenGzFetchPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid
   term : ∀ m os (gw : GzWitness), GzFetchPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] → os.readBudget.isSome = true →
     GzrFetchRestVC prog true specs.toTermSpecs.toContracts gEnv inv meas
@@ -83,10 +85,11 @@ structure GzrFetchBodyVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {
 theorem gzr_fetch_vcFnSafeSplit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     (specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt))
+    {invS : SymState → Nat → SymState → Prop} {measS : SymState → Nat}
     {inv : SymState → Nat → SymState → Prop} {meas : SymState → Nat}
-    (V : GzrFetchBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) specs inv meas) :
+    (V : GzrFetchBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) specs invS measS inv meas) :
     vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gz_fetch
-      (annotateCStmt (gzrFetchCfg inv meas) gzreadTU_fn_gz_fetch.body)
+      (annotateCStmt (gzrFetchCfg invS measS) gzreadTU_fn_gz_fetch.body)
       (annotateCStmt (gzrFetchCfg inv meas) gzreadTU_fn_gz_fetch.body)
       (GzFetchPre prog gEnv m0 os0) (FrozenGzFetchPostCoh prog gEnv m0 os0) := by
   intro m os args _ _ hpre
@@ -130,8 +133,9 @@ noncomputable def gzrFetchSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 noncomputable def gzrFetchSpecCoh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt))
+    (invS : SymState → Nat → SymState → Prop) (measS : SymState → Nat)
     (inv : SymState → Nat → SymState → Prop) (meas : SymState → Nat)
-    (V : GzrFetchBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) specs inv meas) :
+    (V : GzrFetchBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) specs invS measS inv meas) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_fetch
       (GzFetchPre prog gEnv m0 os0) (FrozenGzFetchPostCoh prog gEnv m0 os0) :=
   gzrFetchSpecCohOfVC h userExt specs _ _ (gzr_fetch_vcFnSafeSplit h specs V)

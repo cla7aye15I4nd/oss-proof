@@ -302,7 +302,7 @@ theorem emit_step_and_pre2D {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hse : readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "sym_end" = some se)
     (hk1 : 1 ≤ k) (hk2 : k ≤ look) (hk3 : k ≤ 258) :
     DeflateBlockStep prog gEnv m0 os0 m1 os [.ptr stBid 0, .int .i32 flush] m2 ∧
-    DeflateFastPre prog gEnv m0 os0 m2 os [.ptr stBid 0, .int .i32 flush] ∧
+    dbA1_FastPreO prog gEnv m0 os0 m2 os [.ptr stBid 0, .int .i32 flush] ∧
     (sn + 6 ≤ se → DeflateFastPre2 prog gEnv m0 os0 m2 os [.ptr stBid 0, .int .i32 flush]) := by
   rcases hp with ⟨⟨⟨hlib, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, hf0, hf5,
       htc, hinv, hstatus, hti, hto, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr,
@@ -377,7 +377,7 @@ theorem emit_step_and_pre2D {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have hob_n := hdisj ob rfl
   simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
   have hob2 : m2.blocks ob = m1.blocks ob := hunch ob (by simp [hob]) hob_n.1.1 hob_n.1.2.2.2.2
-  have hFP : DeflateFastPre prog gEnv m0 os0 m2 os [.ptr dw.stBid 0, .int .i32 flush] := by
+  have hFP : dbA1_FastPreO prog gEnv m0 os0 m2 os [.ptr dw.stBid 0, .int .i32 flush] := by
     refine ⟨⟨hlib2, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, .ptr ob ooff, aI, aO,
         rfl, rfl, rfl, hf0, hf5, ⟨sb, soff, sblk, rfl, hsb2.trans hsblk, hsperm, hsin, hsal⟩, hinvM2,
         ?_, ?_, ?_, ?_, (hrf "pending_out" (by decide)).trans hpo, (hn "pending" (by decide)).trans hpend,
@@ -400,9 +400,9 @@ theorem emit_step_and_pre2D {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
         have hib2 : m2.blocks ib = m1.blocks ib := hunch ib (by simp [hib]) hib_n.1.1 hib_n.1.2.2.2.2
         exact Or.inr ⟨⟨ib, ioff, iblk, rfl, hib2.trans hib, hiin, hiby⟩, hdI, hne⟩
   refine ⟨hFP, fun hnoflush => ⟨hFP, dw.stBid, flush, rfl, ?_⟩⟩
-  · obtain ⟨⟨lf, hlf, hlf2⟩, _, hx3⟩ := hx
+  · obtain ⟨⟨lf, hlf, hlf2⟩, _, hx3, hx4⟩ := hx
     refine ⟨⟨lf, (hi "last_flush" (by decide)).trans hlf, hlf2⟩, fun sn' se' h1 h2 => ?_,
-      fun ss' bs sn' se' h1 h2 h3 h4 => ?_⟩
+      fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hi "bi_valid" (by decide)).symm.trans hb)⟩
     · rw [hsn2] at h1; rw [hn "sym_end" (by decide)] at h2
       have := Option.some.inj h1; have := Option.some.inj (hse.symm.trans h2); omega
     · rw [hss2] at h1; rw [hi "block_start" (by decide)] at h2; rw [hsn2] at h3

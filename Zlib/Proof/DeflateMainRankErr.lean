@@ -87,6 +87,7 @@ theorem dmRankErr_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dm_pre_congr hpre0 hinv hinv3 (fun x hx' => hob x (fun e => hx' (e ▸ hstO))) hlib3
       (hTm _ (by decide)) (by unfold readIntField?; rw [hTm _ (by decide)])
       (by unfold readNatField?; rw [hTm _ (by decide)])
+      (dm_slack_of_ne "last_flush" hTm (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv))
   have hai3 : readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0 :=
     (readNatField?_congr_block _ hS).trans hai
   have hok_s := zStreamLayoutOK_of_init h

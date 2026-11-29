@@ -23,9 +23,10 @@ def GzLookResetObl (prog : Prog) (contracts : ContractEnv) (K : ContPost) (mm : 
           K.onReturn (.int .i32 (BitVec.ofInt 32 0)) m4 os1
 
 /-- The raw-copy branch, per program point (`memcpy`, `gz_room`, optional `gz_error`, tail). -/
-def GzLookCopyH (prog : Prog) (cm cr c2 : CallContract) (K : ContPost) (os : OSState) (gz ob : BlockId)
+def GzLookCopyH (prog : Prog) (cm cr c2 : CallContract) (K : ContPost) (m : Mem) (os : OSState) (gz ob : BlockId)
     (fvals : FieldVals) : Prop :=
   ∀ m1, StructAt prog.tags m1 gz 0 gzFileSchema true (fvals.set "next" (.ptr ob 0)) →
+    MemMutRange m m1 gz 8 16 →
     ∃ (ib : BlockId) (io : Int64) (a : Nat),
       readField? prog.tags m1 (.ptr gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int)))) "z_stream_s"
         "next_in" = some (.ptr ib io) ∧
@@ -40,6 +41,7 @@ def GzLookCopyH (prog : Prog) (cm cr c2 : CallContract) (K : ContPost) (os : OSS
         ∀ rv' m3 os3, cr.post m2 os2 [.ptr gz 0, .int .u32 (BitVec.ofNat 32 a)] rv' m3 os3 →
           ∃ (r : BitVec 32) (fv : FieldVals), rv' = .int .u32 r ∧ StructAt prog.tags m3 gz 0 gzFileSchema true fv ∧
             ∀ m4, StructAt prog.tags m4 gz 0 gzFileSchema true (fv.set "have" (.int .u32 r)) →
+              MemMutRange m3 m4 gz 0 4 →
               readField? prog.tags m4 (.ptr gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int)))) "z_stream_s"
                 "avail_in" = some (.int .u32 (BitVec.ofNat 32 a)) ∧
               (r.toNat < (BitVec.ofNat 32 a).toNat →
@@ -58,7 +60,7 @@ def GzLookCopyObl (prog : Prog) (contracts : ContractEnv) (K : ContPost) (m : Me
     Prop :=
   ∀ cm cr c2, contracts "memcpy" = some cm → contracts "gz_room" = some cr → contracts "gz_error" = some c2 →
     ∃ vals fvals ob, StructAt prog.tags m gz 0 gzStateSchema true vals ∧ vals "out" = some (.ptr ob 0) ∧
-      StructAt prog.tags m gz 0 gzFileSchema true fvals ∧ GzLookCopyH prog cm cr c2 K os gz ob fvals
+      StructAt prog.tags m gz 0 gzFileSchema true fvals ∧ GzLookCopyH prog cm cr c2 K m os gz ob fvals
 
 /-- After the main `gz_avail` (`r ≠ -1`, `avail_in ≠ 0`, `again = 0 ∨ avail_in ≥ 4`): next_in bytes,
 the magic branch, the copy branch. -/

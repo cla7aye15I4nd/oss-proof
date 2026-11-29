@@ -1,4 +1,5 @@
 import Zlib.Proof.InflateMainPostAsm
+import Zlib.Proof.InflateMainReturn
 
 /-!
 # `Zlib.Proof.InflateMainPostMem` — frame through `updatewindow` and the `Z_MEM_ERROR` return
@@ -212,10 +213,49 @@ theorem ifp_restored_reads {ctx : IfCtx} {rv : IfRegs} {m : Mem} (hr : IfRestore
   · rw [readField?_strm_eq]; exact h3
   · unfold readNatField?; rw [readField?_strm_eq]; erw [h4]
     simp only [IntKind.signed]; simp
-    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hh
+    erw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hh
   · rw [readField?_strm_eq]; exact h1
   · unfold readNatField?; rw [readField?_strm_eq]; erw [h2]
     simp only [IntKind.signed]; simp
-    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hl
+    erw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hl
+
+/-- `IfTotals` in `readNatField?` form. -/
+theorem ifp_totals_reads {ctx : IfCtx} {m : Mem} (h : IfTotals ctx m) :
+    (∃ ti, readNatField? ctx.prog.tags m ctx.strm "z_stream_s" "total_in" = some ti) ∧
+    (∃ to_, readNatField? ctx.prog.tags m ctx.strm "z_stream_s" "total_out" = some to_) := by
+  obtain ⟨⟨ti, hti⟩, ⟨to_, hto⟩⟩ := h
+  refine ⟨⟨ti.toNat, ?_⟩, ⟨to_.toNat, ?_⟩⟩
+  · unfold readNatField?; rw [readField?_strm_eq]; erw [hti]; simp only [IntKind.signed]; simp
+  · unfold readNatField?; rw [readField?_strm_eq]; erw [hto]; simp only [IntKind.signed]; simp
+
+/-- The `hmem` input of `if_leave_tail_ofG` / `if_main_tail_epi` for an `IfRetKG` continuation,
+from the per-state gaps (G29b `IfMsgStr`, `hacc`, G32 `head`, G31 output block). -/
+theorem ifp_hmem {ctx : IfCtx} {kp : ContPost} (hR : IfRetKG ctx kp)
+    (hgap : ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+      InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw →
+      FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
+      r ≠ 0 → MemMutRange m' m3 ctx.iw.stBid 8 (8 + 4) →
+      IfMsgStr ctx m3 ∧
+      (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
+        StreamAccumulatorsInit ctx.prog.tags m3 ctx.strm) ∧
+      readField? ctx.prog.tags m3 (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
+        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
+      (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
+        m3.blocks b = ctx.mIn.blocks b)) :
+    ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+      InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
+      IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
+      FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
+      r ≠ 0 → MemMutRange m' m3 ctx.iw.stBid 8 (8 + 4) →
+      readNatField? ctx.prog.tags m3 (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some 16210 →
+      kp.onReturn (.int .i32 (BitVec.ofInt 32 (-((4 : Nat) : Int))))
+        ({ s with mem := m3, os := os' } : SymState).exitFn os' := by
+  intro s rv sf sv r m' os' m3 hc hinv hmsg hres hlf hupd hr hmut hmode
+  obtain ⟨hstr, hacc, hhead, hout⟩ := hgap s rv sf sv r m' os' m3 hc hinv hupd hr hmut
+  have hh : rv.have_ < 2 ^ 32 := Nat.lt_of_le_of_lt hc.in_buf.1 hc.in_lt
+  have hl : rv.left < 2 ^ 32 := Nat.lt_of_le_of_lt (Nat.le_trans hc.left_le hc.out_le) hc.out_lt
+  obtain ⟨h1, h2, h3, h4⟩ := ifp_restored_reads hres hh hl
+  obtain ⟨hti, hto⟩ := ifp_totals_reads hlf.2.2
+  exact hR _ _ _ (ifp_mem_post hc hinv hmsg hupd hr hmut hmode h1 h2 h3 h4 hstr hti hto hacc hhead hout)
 
 end Zlib.Proof.InflateMain

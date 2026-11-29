@@ -36,8 +36,8 @@ theorem writePost_k_pos {m m' : Mem} {os os' : OSState} {args : List Val} {fd : 
 /-- The `Z_ERRNO` exit after `write` returned `-1`: from the invariant at the post-`write` state `m3`, the
 possibly `again`-updated `m4` and the `strerror` post, the `gz_error` pre and the return continuation. -/
 def GzDirErrExit (prog : Prog) (os0 : OSState) (c2 : CallContract) (kret : Val → Mem → OSState → Prop)
-    (gz : BlockId) (m1 : Mem) : Prop :=
-  ∀ m3 os3 m4 (e : BitVec 32) sb m' os' fd ib xo a, GzDirInvAt prog os0 gz m1 m3 os3 fd ib xo a →
+    (gz : BlockId) (m1 : Mem) (os1 : OSState) : Prop :=
+  ∀ m3 os3 m4 (e : BitVec 32) sb m' os' fd ib xo a, GzDirInvAt prog os0 gz m1 m3 os3 fd ib xo a → os3 = os1 →
     (m4 = m3 ∨ (MemMutRange m3 m4 gz 76 80 ∧ readIntField? prog.tags m4 (.ptr gz 0) "gz_state" "again" = some 1)) →
     StrerrorPost m4 os3 [.int .i32 e] (.ptr sb 0) m' os' →
     c2.pre m' os' [.ptr gz 0, .int .i32 (BitVec.ofInt 32 (-1)), .ptr sb 0] ∧
@@ -46,7 +46,7 @@ def GzDirErrExit (prog : Prog) (os0 : OSState) (c2 : CallContract) (kret : Val �
 
 theorem gzDirPt_of_inv {prog : Prog} {os0 : OSState} {gz : BlockId} {flush : BitVec 32} {m1 m : Mem} {os1 os : OSState}
     (hI : GzDirInv prog os0 gz flush m1 os1 m os) : GzDirPt prog os0 gz m := by
-  obtain ⟨_, _, _, _, vg, vz, _, eblk, hsg, _, hsz, _, _, _, _, _, _, _, hne, _, heb, hes, hea, hep, _, _, _⟩ := hI
+  obtain ⟨_, _, _, _, ⟨vg, vz, _, eblk, hsg, _, hsz, _, _, _, _, _, _, _, hne, _, heb, hes, hea, hep, _⟩, _⟩ := hI
   exact ⟨StructAt.weaken_empty hsg, StructAt.weaken_empty hsz, hne, eblk, heb, hes, hea, hep⟩
 
 theorem gzDirInv_availIn {prog : Prog} {os0 : OSState} {gz : BlockId} {m1 m : Mem} {os : OSState}
@@ -56,17 +56,18 @@ theorem gzDirInv_availIn {prog : Prog} {os0 : OSState} {gz : BlockId} {m1 m : Me
   rw [gzw_readNat_of_vals hsz ⟨_, by gz_schema_field_tac⟩ hva halt] at hav
   cases hav; rfl
 
-theorem gzDirStep_of_inv {prog : Prog} {os0 : OSState} {c2 : CallContract} {kret : Val → Mem → OSState → Prop}
+theorem gzDirStep_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {c2 : CallContract} {kret : Val → Mem → OSState → Prop}
     {gz : BlockId} {flush : BitVec 32} {m1 m : Mem} {os1 os : OSState} {a : Nat}
     (hI : GzDirInv prog os0 gz flush m1 os1 m os)
     (hav : readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_in" = some a) (ha0 : a ≠ 0)
-    (HErr : GzDirErrExit prog os0 c2 kret gz m1) :
+    (HErr : GzDirErrExit prog os0 c2 kret gz m1 os1) :
     GzDirStep prog os0 c2 kret (GzDirInv prog os0 gz flush m1 os1) gz m os a := by
-  obtain ⟨fd, ib, xo, a0, hI⟩ := hI
+  obtain ⟨fd, ib, xo, a0, hI, hos1⟩ := hI
   have ha := gzDirInv_availIn hI hav
   subst ha
-  intro mA m2 hA hmut2 _
-  have hI2 := gzDirInvAt_head hI hA hmut2
+  intro mA m2 hA hmut2 hag2
+  have hI2 := gzDirInvAt_head hI hA hmut2 hag2
   have hI2c := hI2
   obtain ⟨vg, vz, iblk, eblk, hsg, hvfd, hsz, hvn, hva, halt, hib, hle, hibg, hibe, hne, hos, heb, hes, hea, hep,
     hek, hold, hfr⟩ := hI2c
@@ -96,7 +97,7 @@ theorem gzDirStep_of_inv {prog : Prog} {os0 : OSState} {c2 : CallContract} {kret
     · intro old ho
       obtain ⟨h1, _, sblk, hsb, hsk⟩ := hold3 old ho
       exact ⟨sblk, by rw [hbl4 old h1]; exact hsb, hsk⟩
-    · refine HErr m3 os3 m4 e sb m' os' fd ib xo a hI3 ?_ hsp
+    · refine HErr m3 os3 m4 e sb m' os' fd ib xo a hI3 (hpo.1.1.trans hos1) ?_ hsp
       rcases hm4 with ⟨_, rfl⟩ | ⟨_, hmut4, hag⟩
       · exact Or.inl rfl
       · exact Or.inr ⟨hmut4, hag⟩
@@ -114,8 +115,8 @@ theorem gzDirStep_of_inv {prog : Prog} {os0 : OSState} {c2 : CallContract} {kret
     have hv5a : ((vz3.set "avail_in" (.int .u32 (BitVec.ofNat 32 (a - k)))).set "next_in"
         (.ptr ib (Int64.ofNat (xo + k)))) "avail_in" = some (.int .u32 (BitVec.ofNat 32 (a - k))) := by
       rw [FieldVals.set_ne _ _ (by decide)]; exact FieldVals.set_self _ _ _
-    have hI5 := gzDirInvAt_stores hI3 hmut4 hs5 hv5n hv5a hmut5 hka
-    exact ⟨a - k, ⟨fd, ib, xo + k, a - k, hI5⟩,
+    have hI5 := gzDirInvAt_stores h hI3 hmut4 hs5 hv5n hv5a hmut5 hka
+    exact ⟨a - k, ⟨fd, ib, xo + k, a - k, hI5, hpo.1.1.trans hos1⟩,
       gzw_readNat_of_vals hs5 ⟨_, by gz_schema_field_tac⟩ hv5a (by omega), by omega⟩
 
 end Zlib.Proof

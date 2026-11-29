@@ -15,8 +15,10 @@ def GzLookCopyTailObl (prog : Prog) (K : ContPost) (m : Mem) (os : OSState) (gz 
   ∃ zvals, StructAt prog.tags m gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int))) zStreamSchema true zvals ∧
     ∀ m1, StructAt prog.tags m1 gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int))) zStreamSchema true
         (zvals.set "avail_in" (.int .u32 (BitVec.ofInt 32 0))) →
+      MemMutRange m m1 gz 144 148 →
       ∃ vals1, StructAt prog.tags m1 gz 0 gzStateSchema true vals1 ∧
         ∀ m2, StructAt prog.tags m2 gz 0 gzStateSchema true (vals1.set "how" (.int .i32 (BitVec.ofInt 32 1))) →
+          MemMutRange m1 m2 gz 72 76 →
           K.onReturn (.int .i32 (BitVec.ofInt 32 0)) m2 os
 
 theorem gzLook_drop6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -31,6 +33,7 @@ theorem gzLook_drop6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
     (hsat : StructAt prog.tags m gz 0 gzStateSchema true vals) (hvo : vals "out" = some (.ptr ob 0))
     (hfs : StructAt prog.tags m gz 0 gzFileSchema true fvals)
     (H : ∀ m1, StructAt prog.tags m1 gz 0 gzFileSchema true (fvals.set "next" (.ptr ob 0)) →
+      MemMutRange m m1 gz 8 16 →
       ∃ (ib : BlockId) (io : Int64) (a : Nat),
         readField? prog.tags m1 (.ptr gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int)))) "z_stream_s"
           "next_in" = some (.ptr ib io) ∧
@@ -45,6 +48,7 @@ theorem gzLook_drop6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
           ∀ rv' m3 os3, cr.post m2 os2 [.ptr gz 0, .int .u32 (BitVec.ofNat 32 a)] rv' m3 os3 →
             ∃ (r : BitVec 32) (fv : FieldVals), rv' = .int .u32 r ∧ StructAt prog.tags m3 gz 0 gzFileSchema true fv ∧
               ∀ m4, StructAt prog.tags m4 gz 0 gzFileSchema true (fv.set "have" (.int .u32 r)) →
+                MemMutRange m3 m4 gz 0 4 →
                 readField? prog.tags m4 (.ptr gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int)))) "z_stream_s"
                   "avail_in" = some (.int .u32 (BitVec.ofNat 32 a)) ∧
                 (r.toNat < (BitVec.ofNat 32 a).toNat →
@@ -61,14 +65,14 @@ theorem gzLook_drop6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K
       { regs := [("strm", .ptr gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int))), gzLookStrmTy),
           ("state", .ptr gz 0, gzLookStateTy)], stack := [], mem := m, os := os } (gzLookBodyList.drop 6) := by
-  refine gzLook_copyHead h hcm hsymm hretm hptm hvam hsat hvo hfs (fun m1 hf1 => ?_)
-  obtain ⟨ib, io, a, hni, hav, hpre, HP⟩ := H m1 hf1
+  refine gzLook_copyHead h hcm hsymm hretm hptm hvam hsat hvo hfs (fun m1 hf1 hmm1 => ?_)
+  obtain ⟨ib, io, a, hni, hav, hpre, HP⟩ := H m1 hf1 hmm1
   refine ⟨ib, io, a, hni, hav, hpre, fun rv m2 os2 hpo => ?_⟩
   obtain ⟨hav2, hpr, HR⟩ := HP rv m2 os2 hpo
   refine gzLook_setHave h hcr hsymr hretr hptr hvar hav2 hpr (fun rv' m3 os3 hpo' => ?_)
   obtain ⟨r, fv, hrv, hfs3, HK⟩ := HR rv' m3 os3 hpo'
-  refine ⟨r, fv, hrv, hfs3, fun m4 hfs4 => ?_⟩
-  obtain ⟨hav4, HT, HE⟩ := HK m4 hfs4
+  refine ⟨r, fv, hrv, hfs3, fun m4 hfs4 hmm4 => ?_⟩
+  obtain ⟨hav4, HT, HE⟩ := HK m4 hfs4 hmm4
   refine gzLook_overflow (r := r) (a := BitVec.ofNat 32 a) h hc2 hsym2 hret2 hpt2 hva2 hfs4 (by simp [FieldVals.set]) hav4
     (fun hlt hsz sb hle base => ?_) (fun hnl => ?_)
   · obtain ⟨p, q⟩ := HT hlt hsz sb hle base

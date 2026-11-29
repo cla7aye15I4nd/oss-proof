@@ -141,7 +141,7 @@ theorem gzwInv_restore {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       fun _ => ⟨.ptr ib 0, a, hni3, hav3, Or.inr ⟨0, rfl, by omega, fun j hj => by rw [Nat.zero_add]; exact hbytes j hj⟩⟩,
       hdir1, fun hd0 => ?_⟩
     obtain ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw, hout_m, hout_k, hout_p, hout_sz, hout_al, hout_f,
-      hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytesO⟩ := hdir0 hd0
+      hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytesO, hslack⟩ := hdir0 hd0
     have hout_eq : m3.blocks outBid = m1.blocks outBid := hoth outBid (by simp [GzWitness.ownedList, houtw])
       (gw_owned_other_ne hnd (by simp [houtw])).2.1 (hne_in outBid (by simp [GzWitness.ownedList, houtw]))
     have hdw_eq : ∀ b ∈ dw.ownedList, m3.blocks b = m1.blocks b := fun b hb =>
@@ -162,7 +162,8 @@ theorem gzwInv_restore {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
        let ⟨z, hz⟩ := hacc.2.2.1; ⟨z, rSN "adler" _ (by gz_schema_field_tac) (by decide) _ hz⟩,
        let ⟨z, hz⟩ := hacc.2.2.2; ⟨z, rSI "data_type" _ (by gz_schema_field_tac) (by decide) _ hz⟩⟩,
       by rw [hX "next" (Or.inr (Or.inl rfl))]; exact hxnext, by rw [hS "next_out" _ (by gz_schema_field_tac) (by decide)]; exact hno,
-      rSN "avail_out" _ (by gz_schema_field_tac) (by decide) _ havo, hle1, hle2, hbytesO⟩
+      rSN "avail_out" _ (by gz_schema_field_tac) (by decide) _ havo, hle1, hle2, hbytesO,
+      hslack.congr_block hst_eq⟩
 
 /-- Step composition: the relaxed step post of a callee (e.g. `gz_comp`) followed by an update of the `in`
 buffer bytes `[0, a)` (`memmove`, or nothing) and the `next_in = in` store yields the full step post. -/

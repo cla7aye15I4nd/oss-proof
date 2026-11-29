@@ -394,7 +394,7 @@ theorem emit_step_and_pre2ID {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hse : readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "sym_end" = some se)
     (hk1 : 1 ≤ k) (hk2 : k ≤ look) (hk3 : k ≤ 258) :
     DeflateBlockStep prog gEnv m0 os0 m1 os [.ptr stBid 0, .int .i32 flush] m2 ∧
-    DeflateFastPre prog gEnv m0 os0 m2 os [.ptr stBid 0, .int .i32 flush] ∧
+    dbA1_FastPreO prog gEnv m0 os0 m2 os [.ptr stBid 0, .int .i32 flush] ∧
     (sn + 6 ≤ se → DeflateFastPre2 prog gEnv m0 os0 m2 os [.ptr stBid 0, .int .i32 flush]) := by
   rcases hp with ⟨⟨⟨hlib, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, hf0, hf5,
       htc, hinv, hstatus, hti, hto, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr,
@@ -477,7 +477,7 @@ theorem emit_step_and_pre2ID {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hob_n := hdisj ob rfl
   simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
   have hob2 : m2.blocks ob = m1.blocks ob := hunch ob (by simp [hob]) hob_n.1.1 hob_n.1.2.2.2.2 hob_n.1.2.2.2.1 hob_n.1.2.2.1
-  have hFP : DeflateFastPre prog gEnv m0 os0 m2 os [.ptr dw.stBid 0, .int .i32 flush] := by
+  have hFP : dbA1_FastPreO prog gEnv m0 os0 m2 os [.ptr dw.stBid 0, .int .i32 flush] := by
     refine ⟨⟨hlib2, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, .ptr ob ooff, aI, aO,
         rfl, rfl, rfl, hf0, hf5, ⟨sb, soff, sblk, rfl, hsb2.trans hsblk, hsperm, hsin, hsal⟩, hinvM2,
         ?_, ?_, ?_, ?_, (hrf "pending_out" (by decide)).trans hpo, (hn "pending" (by decide)).trans hpend,
@@ -500,9 +500,9 @@ theorem emit_step_and_pre2ID {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
         have hib2 : m2.blocks ib = m1.blocks ib := hunch ib (by simp [hib]) hib_n.1.1 hib_n.1.2.2.2.2 hib_n.1.2.2.2.1 hib_n.1.2.2.1
         exact Or.inr ⟨⟨ib, ioff, iblk, rfl, hib2.trans hib, hiin, hiby⟩, hdI, hne⟩
   refine ⟨hFP, fun hnoflush => ⟨hFP, dw.stBid, flush, rfl, ?_⟩⟩
-  · obtain ⟨⟨lf, hlf, hlf2⟩, _, hx3⟩ := hx
+  · obtain ⟨⟨lf, hlf, hlf2⟩, _, hx3, hx4⟩ := hx
     refine ⟨⟨lf, (hi "last_flush" (by decide)).trans hlf, hlf2⟩, fun sn' se' h1 h2 => ?_,
-      fun ss' bs sn' se' h1 h2 h3 h4 => ?_⟩
+      fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hi "bi_valid" (by decide)).symm.trans hb)⟩
     · rw [hsn2] at h1; rw [hn "sym_end" (by decide)] at h2
       have := Option.some.inj h1; have := Option.some.inj (hse.symm.trans h2); omega
     · rw [hss2] at h1; rw [hi "block_start" (by decide)] at h2; rw [hsn2] at h3
@@ -914,7 +914,7 @@ theorem fastNoInsGlue_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
             hmmP ⟨_, hrdP⟩ h1
         exact h2.congr_block (hpv63.trans hpv32))
       hst2 hrfE q2 hml10 (by decide) hms10 hlk hlk10 q5 hss10 r7 hsn10 r8 hroom hmllk
-      (fun bks hb => by have := hx.2.2 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
+      (fun bks hb => by have := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hlc573
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold GlueMod at hP; omega))
       (fun i hi hne' => hRv _ _ (by omega) (fun j hj hP => by
@@ -995,7 +995,7 @@ theorem fastNoInsGlue_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     refine LocalEffect.to_libGlobalsOk hlibm heff
       (fun x hm0x hne' => ⟨fun ht => touchesBlock_nil x ht, ?_, fun hf => hf⟩)
     rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-    have hro0 := hlibm.2.1 x blk0 hblk0 hne'
+    have hro0 := hlibm.2.1.1 x blk0 hblk0 hne'
     have hinit := (hlibm.2.2.roGlobals x hm0x hne').trans hblk0
     rintro (e | e | e | e) <;> subst e
     · rw [hsb0, Option.some.injEq] at hinit; subst hinit; rw [hk0] at hro0; cases hro0.2

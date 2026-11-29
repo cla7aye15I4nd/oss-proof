@@ -108,7 +108,8 @@ def GzLookPostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) 
                     ∀ availIn0 availIn',
                       readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some availIn0 →
                       readNatField? prog.tags m' (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some availIn' →
-                      availIn' ≤ availIn0))))
+                      availIn' ≤ availIn0))) ∧
+        (how' = 1 → readNatField? prog.tags m' (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some 0))
 
 /-- Witness-coherent `gz_look` post: for the precondition's witness. -/
 def FrozenGzLookPostCoh (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -122,7 +123,8 @@ theorem frozenGzLookPost_of_coh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     FrozenGzLookPost prog gEnv m0 os0 m os args ret m' os' := by
   obtain ⟨gw, hargs, hstep, _⟩ := hp
   obtain ⟨r, gw', hret, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h gw hargs hstep
-  exact ⟨⟨gw, r, gw', hargs, hret, a1, a2, a3, a4, a5, a6, a7, a8, a9.1, a10⟩, gw, gw', hargs, a9⟩
+  exact ⟨⟨gw, r, gw', hargs, hret, a1, a2, a3, a4, a5, a6, a7, a8, a9.1,
+    fun h0 => let ⟨sz, hw, x1, x2, x3, x4, x5, _⟩ := a10 h0; ⟨sz, hw, x1, x2, x3, x4, x5⟩⟩, gw, gw', hargs, a9⟩
 
 
 /-- Pre-tied `gz_look` pack (the post proved by the `gz_look` VC). -/
@@ -146,7 +148,8 @@ theorem gzr_lookFrozen_of_at {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
     (h : GzrLookAt prog gEnv m0 os0 m os args ret m' os') : FrozenGzLookPost prog gEnv m0 os0 m os args ret m' os' := by
   obtain ⟨gw, r, gw', hargs, hrv, _, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
-  exact ⟨⟨gw, r, gw', hargs, hrv, a1, a2, a3, a4, a5, a6, a7, a8, a9.1, a10⟩, gw, gw', hargs, a9⟩
+  exact ⟨⟨gw, r, gw', hargs, hrv, a1, a2, a3, a4, a5, a6, a7, a8, a9.1,
+    fun h0 => let ⟨sz, hw, x1, x2, x3, x4, x5, _⟩ := a10 h0; ⟨sz, hw, x1, x2, x3, x4, x5⟩⟩, gw, gw', hargs, a9⟩
 
 /-! ## `gz_skip_have`, `gz_skip`, `gz_read` -/
 

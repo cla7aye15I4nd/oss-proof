@@ -5,7 +5,7 @@ import Zlib.Proof.DeflateBlocksFastLit
 # `deflate_fast` emission with `lookahead < MIN_MATCH` (`Zlib.Proof.DeflateBlocksFastShort`)
 
 No `INSERT_STRING`, `hash_head` stays `NIL` so `longest_match` is skipped, and `match_length ≤ 2`
-(`DeflateStateInv`: `3 ≤ match_length → match_available = 1`, while `DeflateFastPre` has
+(`DeflateStateInv`: `3 ≤ match_length → match_available = 1`, while `dbA1_FastPreO` has
 `match_available = 0`), so the literal arm runs. Reduces `FastEmitAfterNilVCS` to its
 `lookahead ≥ 3` case `FastEmitLook3VCS`.
 -/
@@ -181,7 +181,7 @@ noncomputable def deflateFastSpec_closedAll4 {prog : Prog} {gEnv : Env} {m0 : Me
     (h3 : FastTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateFastSpec_closedAll3 h userExt hHdrSmall insInv insMeas (fastEmitAfterNil_of_look3 h userExt _ _ _ _ hL) h3
 
 end Zlib.Proof

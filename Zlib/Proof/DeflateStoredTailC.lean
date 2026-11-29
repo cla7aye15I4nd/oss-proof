@@ -87,10 +87,26 @@ theorem dsTailRestC_shape (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) 
        (dsTailRest prog gEnv m0 os0).getD 6 .nop, (dsTailRest prog gEnv m0 os0).getD 7 .nop] ++
       ([dsT2] ++ (dsTailRest prog gEnv m0 os0).drop 9) := rfl
 
+/-- Facts established by the fill section (for the final `if`): input remaining means at least a window's
+worth of unemitted bytes, and for a flush other than `Z_NO_FLUSH`/`Z_FINISH` with no input left the window
+holds unemitted bytes. -/
+def DsFillFacts (prog : Prog) (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (m : Mem) : Prop :=
+  ∀ sb soff ai ss bs wsz,
+    readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some ai →
+    readNatField? prog.tags m (.ptr stBid 0) "internal_state" "strstart" = some ss →
+    readIntField? prog.tags m (.ptr stBid 0) "internal_state" "block_start" = some bs →
+    readNatField? prog.tags m (.ptr stBid 0) "internal_state" "w_size" = some wsz →
+    (0 < ai → (wsz : Int) ≤ ss - bs) ∧
+    (flush.toInt ≠ 0 → flush.toInt ≠ 4 → ai = 0 → (ss : Int) ≠ bs)
+
 /-- State after the fill section and the second `high_water` update. -/
 def DsTailD (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (stBid : BlockId)
     (flush : BitVec IntKind.i32.bits) (s : SymState) : Prop :=
-  DsTailB prog gEnv m0 os0 s0 stBid flush s ∧ s.regs.lookup "last" = some (.int .i32 0, .int .i32)
+  DsTailB prog gEnv m0 os0 s0 stBid flush s ∧ s.regs.lookup "last" = some (.int .i32 0, .int .i32) ∧
+  (∀ x, x ∈ (["have", "min_block", "left", "len"] : List String) →
+    ∃ v : Val, s.regs.lookup x = some (v, .int .u32)) ∧
+  DsFillFacts prog stBid flush s.mem
 
 /-- Obligation (tail segment C1): the fill section up to the second `high_water` update. -/
 def DsTailC1VC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

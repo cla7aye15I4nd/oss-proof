@@ -69,7 +69,7 @@ def DeflateFastPre3 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 /-- The local post: the frozen post plus M11 re-established at the returned memory. -/
 def FastBlockPost3 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenDeflateBlockPost prog gEnv m0 os0 m os args ret m' os' ∧
+  dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args ret m' os' ∧
   ∀ stBid flush, args = [.ptr stBid 0, .int .i32 flush] → FastM11At prog.tags m' stBid
 
 theorem deflateFastPre3_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}

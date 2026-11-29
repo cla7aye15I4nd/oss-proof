@@ -59,8 +59,9 @@ def DeflatePostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           PreservesOutsideRange m m' ob ooff availOut ∧
           (availOut' = 0 ∨ Writable m' nextOut' availOut')) ∧
         (availOut = 0 → r.toInt ≠ 0 ∧ r.toInt ≠ 1) ∧
-        (wrap0 ≠ 0 → hd0 = .null → 0 ≤ flush.toInt → flush.toInt ≤ 4 → (0 < availIn ∨ flush.toInt ≠ 0) →
-          readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666 →
+        (wrap0 ≠ 0 → hd0 = .null → 0 ≤ flush.toInt → flush.toInt ≤ 4 →
+          (0 < availIn ∨ flush.toInt = 4 ∨
+            (flush.toInt ≠ 0 ∧ readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666)) →
           r.toInt = 0 → availIn' < availIn ∨ availOut' < availOut) ∧
         (hd0 = .null → 0 ≤ flush.toInt → flush.toInt ≤ 5 →
           availOut' < availOut →
@@ -84,7 +85,8 @@ def DeflatePostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         FramePreserved m m' (fun b =>
           b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
         StackPostPreserved m m' (fun b => b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
-        NoHeapLeak m m' (fun b => b ∈ dw.ownedList)))
+        NoHeapLeak m m' (fun b => b ∈ dw.ownedList) ∧
+        DeflateRestSlack prog.tags m' dw))
 
 def FrozenDeflatePostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -112,6 +114,6 @@ theorem FrozenDeflatePost.toC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   · exact Or.inl h0
   · exact Or.inr ⟨sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO', wrap0, hd0, e, hinv, hinv',
       hacc, hwrap, hgz, hgz', hwr', hni, hai, hno, hao, hni', hai', hno', hao', hle1, hle2, h19, h20, h21, h22, h23,
-      fun a b c d _ _ e => h24 a b c d e, h25, fun a b c d e f g => h26 a b c d e f (Or.inr g), h27, hpor, hfp, hspp, hnhl⟩
+      fun a b c d _ e => h24 a b c d e, h25, fun a b c d e f g => h26 a b c d e f (Or.inr g), h27, hpor, hfp, hspp, hnhl⟩
 
 end Zlib.Proof

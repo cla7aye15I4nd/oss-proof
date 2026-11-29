@@ -43,7 +43,8 @@ theorem frozenDeflatePostC_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
         e.imp id (dm_writable_congr hblks)⟩,
     h23, h24, ?_, h26, ?_,
     PreservesOutsideRange.congr_blocks_right hblks hpor, FramePreserved.congr_blocks_right hblks hfp,
-    StackPostPreserved.congr_blocks_right hle hblks hspp, NoHeapLeak.congr_blocks_right hblks hnhl⟩
+    StackPostPreserved.congr_blocks_right hle hblks hspp, NoHeapLeak.congr_blocks_right hblks hnhl.1,
+    hnhl.2.congr_block (hblks _)⟩
   · rw [dm_tuple_congr hT]; exact h25
   · intro msg0 hm hok
     obtain ⟨msg', hm', hok'⟩ := h27 msg0 hm hok
@@ -141,12 +142,12 @@ theorem dm_dropC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (readField?_congr_block _ hSd).trans hni', (readNatField?_congr_block _ hSd).trans hai',
     (readField?_congr_block _ hSd).trans hno', (readNatField?_congr_block _ hSd).trans hao',
     hle1, hle2, h19, ?_, h21, ?_, h23,
-    fun a b c d e f g => h24 a b c d e (by rw [readIntField?_congr_block _ hT]; exact f) g, ?_, ?_, ?_,
+    fun a b c d e g => h24 a b c d (by rw [readIntField?_congr_block _ hT]; exact e) g, ?_, ?_, ?_,
     hslot.drop_preservesOutsideRange hsbn hpor,
     LocalEffect.to_framePreserved heff_d (fun b _ hna => ⟨fun ht => hna (hfoot' b (Or.inl ht)),
       fun hm => hna (hfoot' b (Or.inr hm)), id⟩) (fun _ _ _ h => h.elim),
     dm_spp_drop hslot hspp,
-    hslot.drop_noHeapLeak hnhl⟩⟩, _, mr, mb, rfl, heff_d, hnull, ?_⟩
+    hslot.drop_noHeapLeak hnhl.1, hnhl.2.congr_block hTd⟩⟩, _, mr, mb, rfl, heff_d, hnull, ?_⟩
   · intro hl
     obtain ⟨ib, ioff, a, b, c⟩ := h20 hl
     refine ⟨ib, ioff, a, b, c.imp id fun hr => ?_⟩

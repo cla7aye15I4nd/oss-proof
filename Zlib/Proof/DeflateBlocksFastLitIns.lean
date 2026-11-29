@@ -402,7 +402,7 @@ theorem fastLitIns_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         exact h2.congr_block (hpv63.trans hpv32))
       hst2 hrfE hmlm hml6 hmlv2 hlk hlk6 q5 hss6 r7 hsn6 r8 hroom hlk1
 
-      (fun bks hb => by have := hx.2.2 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
+      (fun bks hb => by have := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hcc256
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold HuffEmitMod at hP; omega)
         (fun j hj hP => by omega))
@@ -484,7 +484,7 @@ theorem fastLitIns_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine LocalEffect.to_libGlobalsOk hlibm heff
       (fun x hm0x hne' => ⟨fun ht => touchesBlock_nil x ht, ?_, fun hf => hf⟩)
     rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-    have hro0 := hlibm.2.1 x blk0 hblk0 hne'
+    have hro0 := hlibm.2.1.1 x blk0 hblk0 hne'
     have hinit := (hlibm.2.2.roGlobals x hm0x hne').trans hblk0
     rintro (e | e | e | e) <;> subst e
     · rw [hsb0, Option.some.injEq] at hinit; subst hinit; rw [hk0] at hro0; cases hro0.2
@@ -534,7 +534,7 @@ noncomputable def deflateFastSpec_closedAll6 {prog : Prog} {gEnv : Env} {m0 : Me
     (h3 : FastTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateFastSpec_closedAll5 h userExt hHdrSmall insInv insMeas
     (fastAfterIns_of h userExt _ _ _ _ hNZ (fastLitIns_holds h userExt _ _ _ _)) h3
 

@@ -30,7 +30,8 @@ theorem ds_post_idle {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hprog : ∀ aInE aOE aOut, readNatField? prog.tags mE (.ptr sb soff) "z_stream_s" "avail_in" = some aInE →
       readNatField? prog.tags mE (.ptr sb soff) "z_stream_s" "avail_out" = some aOE →
       readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some aOut → aOut < aOE →
-      r.toInt = 1 → 0 < (deflateEmitTuple prog.tags mE dw aInE flush.toInt).1) :
+      r.toInt = 1 → 0 < (deflateEmitTuple prog.tags mE dw aInE flush.toInt).1)
+    (hbv : ∃ bv, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧ bv < 8) :
     FrozenDeflateBlockPost prog gEnv m0 os0 mE os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 r) m os := by
   have hT2 := hT
   obtain ⟨_, dwT, sbT, soffT, _, _, _, _, _, _, _, _, hstdT, hpreET, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfzT, _⟩ := hT2
@@ -41,10 +42,8 @@ theorem ds_post_idle {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField? at hlv ⊢
     rw [hstdT, hfzT "level" (by decide), ← hstdT]; exact hlv
   have hsymE : readNatField? prog.tags mE (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
-    obtain ⟨stB, fl, hargs, hx, _⟩ := hpreET.2
-    have e := (List.cons.inj hargs).1
-    simp only [Val.ptr.injEq, and_true] at e
-    rw [← e, ← hstdT] at hx; exact hx.2
+    have hx := ds_extra_of_pre hpreET.1
+    rw [← hstdT] at hx; exact hx.2.1
   have hIs : ∀ fld, fld ∈ dsTailFixed → readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld =
       readIntField? prog.tags mE (.ptr dw.stBid 0) "internal_state" fld := fun fld hf => by
     unfold readIntField?; rw [hstdT, hfzT fld hf, ← hstdT]
@@ -70,7 +69,7 @@ theorem ds_post_idle {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases hr with h1 | h1
     · exact Or.inr (Or.inl h1)
     · exact Or.inr (Or.inr (Or.inr h1))
-  refine ds_blockPost_of_tail hT hr4 (fun dw'' sb'' soff'' aInE aIn aOE aOut look mav e hinv'' hstrmE raiE raoE hai
+  refine ds_blockPost_of_tail hT (fun dw0 e0 => ds_restSlack_stBid e0 (ds_restSlack_idle hinv hsym hbss hbv)) hr4 (fun dw'' sb'' soff'' aInE aIn aOE aOut look mav e hinv'' hstrmE raiE raoE hai
     hao hlk hmv => ?_)
   have ed := ds_dw_unique hinv''.1 hinv.1 e.symm
   subst ed
@@ -127,7 +126,7 @@ theorem ds_post_idle {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem dsBlockDoneVC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) : DsBlockDoneVC h := by
   intro s0 s stBid flush mb used hr0 hs0 hent hB hl0 hf0 hf4 hfacts
-  obtain ⟨_, hos, _, _, _, _, _, hT, hpd, hsym, hpb, hprog⟩ := hB
+  obtain ⟨_, hos, _, _, _, _, _, hT, hpd, hsym, hpb, hprog, hbv, _⟩ := hB
   have hT2 := hT
   obtain ⟨_, dw, sb, soff, _, _, _, _, _, _, _, _, hstd, _, hstrmE, _, _, _, _, _, hinv, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := hT2
   subst hstd
@@ -135,7 +134,7 @@ theorem dsBlockDoneVC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   obtain ⟨hai0, hbss⟩ := hfacts sb soff hstrm
   rw [hos] at hT ⊢
   refine ds_post_idle h hT hinv hstrm hpd hsym hpb hai0 hbss (Or.inl (by decide)) (fun _ => hf0)
-    (fun h3 => absurd h3 (by decide)) (fun aInE aOE aOut h1 h2 h3 hlt _ => ?_)
+    (fun h3 => absurd h3 (by decide)) (fun aInE aOE aOut h1 h2 h3 hlt _ => ?_) hbv
   exact hprog 0 dw sb soff aInE aOE aOut hl0 rfl rfl hstrmE h1 h2 h3 hlt
 
 end Zlib.Proof

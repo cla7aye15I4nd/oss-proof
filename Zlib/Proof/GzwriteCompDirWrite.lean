@@ -15,7 +15,7 @@ theorem coerceCallArgs_write_w (m : Mem) (fd : BitVec IntKind.i32.bits) (b : Blo
   subst ht1 ht3
   simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.intKind?, CTy.isVoid, Sem.ofIntCast,
     IntKind.signed, guard]
-  rfl
+  try rfl
 
 theorem vcBranch_ite_i32 {c : Prop} [Decidable c] {T F : Prop} (ht : c → T) (hf : ¬ c → F) :
     vcBranch (.int .i32 (if c then (1 : BitVec IntKind.i32.bits) else 0)) T F := by

@@ -65,7 +65,7 @@ theorem dmRetPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hnat] at hbv; injection hbv with hbv; omega
   -- `flush_pending` post
   obtain ⟨⟨_, _, hlib4, sp4, sb4, soff4, dw4, nO3, nO4, aO3, aO4, pend, pend', bv, bv', hargs4, hpt4, hinvA, hinv4,
-    hacc4, hsf, hstf, hno3, hao3, hno4, hao4', hpd3, hpd4, hbv3, _, _, _, hlenA, hlenB, _, _, hlenP, hpor4, hfp4,
+    hacc4, hsf, hstf, hno3, hao3, hno4, hao4', hpd3, hpd4, hbv3, hbv4, hbvE, _, hlenA, hlenB, _, _, hlenP, hpor4, hfp4,
     hspp4, hnhl4⟩, sbF, soffF, dwF, nOF, aOF, pendF, bvF, mrF, mbF, hargsF, hinvF, hnoF, haoF, hpdF, hbvF, hleF,
     hfootF⟩ := hfp
   injection hargs4 with e3 _; subst e3; injection hpt4 with e3 e4; subst e3 e4
@@ -121,6 +121,15 @@ theorem dmRetPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hT3 : ∀ fld, fld ≠ "last_flush" → readField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" fld =
       readField? prog.tags m (.ptr dw0.stBid 0) "internal_state" fld :=
     fun fld hf => (dm_lf_rf h hmut hstc hne fld hf).trans (readField?_congr_block _ (hmu.2 _))
+  have hsl3 : DeflateRestSlack prog.tags m3 dw0 :=
+    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13bv, _⟩ :=
+    hinv3.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hb48 : bv' < 8 := by simp only [h16, h8, ↓reduceIte] at hbvE; omega
+  have hsl4 : DeflateRestSlack prog.tags m4 dw0 :=
+    dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
+      simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   have hlib5 := LocalEffect.to_libGlobalsOk hlib4 (LocalEffect.of_memMutRange (os := os) hm5 (by simp [hst4]))
     (fun b hb _ => ⟨fun ht => (by
       rcases ht with ⟨r, hr, h1⟩
@@ -243,7 +252,8 @@ theorem dmRetPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨h1, blk', h2, h3⟩ := hspp4.2 b blk hb hk
     have hbne : b ≠ dw0.stBid := fun e => by subst e; rw [hst4] at h2; cases h2; rw [hst4k] at h3; cases h3
     exact ⟨fun hn => (hob5 b hbne).trans (h1 hn), blk', (hob5 b hbne).trans h2, h3⟩
-  · intro b blk hb hk
+  · refine ⟨fun b blk hb hk => ?_,
+      dm_slack_of_ne "last_flush" (dm_lf_rf h hm5 hst4 hne) (by simp [restSlackFields]) hsl4⟩
     by_cases hbe : b = dw0.stBid
     · exact Or.inr (hbe ▸ hstO)
     · rcases hnhl4 b blk ((hob5 b hbe).symm.trans hb) hk with hs | hf

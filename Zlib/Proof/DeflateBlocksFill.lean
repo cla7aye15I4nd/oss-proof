@@ -164,9 +164,9 @@ theorem fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hseN : ∀ x, readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "sym_end" = some x →
         readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "sym_end" = some x := by
       intro x h; unfold readNatField? at h ⊢; rw [← hse]; exact h
-    obtain ⟨⟨lf, hlf, hlf2⟩, hx2, hx3⟩ := hx
+    obtain ⟨⟨lf, hlf, hlf2⟩, hx2, hx3, hx4⟩ := hx
     refine ⟨⟨lf, (hI "last_flush" (by simp)).trans hlf, hlf2⟩, fun sn se h1 h2 => ?_,
-      fun ss bs sn se h1 h2 h3 h4 => ?_⟩
+      fun ss bs sn se h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hI "bi_valid" (by simp)).symm.trans hb)⟩
     · exact hx2 sn se ((hN "sym_next" (by simp)).symm.trans h1) (hseN se h2)
     · -- `strstart - block_start` is preserved
       rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,

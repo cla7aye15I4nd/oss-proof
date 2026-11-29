@@ -32,8 +32,10 @@ theorem gzLook_copyTail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (hz : StructAt prog.tags m gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int))) zStreamSchema true zvals)
     (H : ∀ m1, StructAt prog.tags m1 gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int))) zStreamSchema true
         (zvals.set "avail_in" (.int .u32 (BitVec.ofInt 32 0))) →
+      MemMutRange m m1 gz 144 148 →
       ∃ vals1, StructAt prog.tags m1 gz 0 gzStateSchema true vals1 ∧
         ∀ m2, StructAt prog.tags m2 gz 0 gzStateSchema true (vals1.set "how" (.int .i32 (BitVec.ofInt 32 1))) →
+          MemMutRange m1 m2 gz 72 76 →
           K.onReturn (.int .i32 (BitVec.ofInt 32 0)) m2 os) :
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K
       { regs := [("strm", .ptr gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int))), gzLookStrmTy),
@@ -47,8 +49,8 @@ theorem gzLook_copyTail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   refine StructAt.vc_write_match_by_mem (s := { regs := _, stack := [], mem := m, os := os }) hz
     (StructSchema.field?_mem (by gz_schema_field_tac : zStreamSchema.field? "avail_in" = some _)).1 rfl rfl (by decide)
     (fun _ hp => by cases hp) ?_
-  refine vcCast_i32_to_u32 ⟨vst_int _, fun m1 _ hz1 _ => ?_⟩
-  obtain ⟨vals1, hsat1, Hk⟩ := H m1 hz1
+  refine vcCast_i32_to_u32 ⟨vst_int _, fun m1 _ hz1 hmm1 => ?_⟩
+  obtain ⟨vals1, hsat1, Hk⟩ := H m1 hz1 hmm1
   try dsimp only
   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
   refine vcExprDiscard_assign_arrow_gzState h rfl (by decide)
@@ -57,11 +59,11 @@ theorem gzLook_copyTail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   refine gzState_vc_write hsat1
     (StructSchema.field?_mem (by gz_schema_field_tac : gzStateSchema.field? "how" = some _)).1
     rfl rfl (by decide) (fun _ hp => by cases hp) ?_
-  refine vcCast_i32 ⟨vst_int _, fun m2 _ hsat2 _ => ?_⟩
+  refine vcCast_i32 ⟨vst_int _, fun m2 _ hsat2 hmm2 => ?_⟩
   try dsimp only
   rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
   refine vcReturn_i32 ?_
   simp only [SymState.exitFn_of_stack_nil]
-  exact Hk m2 hsat2
+  exact Hk m2 hsat2 hmm2
 
 end Zlib.Proof

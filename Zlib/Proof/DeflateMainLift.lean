@@ -130,7 +130,7 @@ theorem frozenDeflatePost_lift_lf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     aO1, aO', wrap0, hd0, rfl, hinv, hinvB, fun h0 => hacc ?_, (hTI _ (by decide)).symm.trans hwrap,
     (hT _ (by decide)).symm.trans hgz, hgz', hwr, (hSF _).symm.trans hni, (hSN _).symm.trans hai,
     (hSF _).symm.trans hno, (hSN _).symm.trans hao, hni', hai', hno', hao', c1, c2, c3, c4, c5, ?_, c7,
-    fun a b c d e f g => c8 a b c d e (by rw [hTI _ (by decide)]; exact f) g,
+    fun a b c d e g => c8 a b c d (by rw [hTI _ (by decide)]; exact e) g,
     fun a1 a2 a3 a4 => ⟨fun a5 => (htup _).1 ((c9 a1 a2 a3 a4).1 a5), fun a5 a6 => (htup _).2 ((c9 a1 a2 a3 a4).2 a5 a6)⟩,
     fun a1 a2 a3 a4 a5 a6 a7 => c10 a1 a2 a3 a4 a5 a6 (by rw [hTI _ (by decide)]; exact a7),
     fun msg0 hm0 hm0ok => cmsg msg0 ((hSF _).trans hm0) ?_,
@@ -166,8 +166,8 @@ theorem frozenDeflatePost_lift_lf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   · refine ⟨Nat.le_trans hnb hspp.1, fun b blk hb hk => ?_⟩
     have hbne : b ≠ dw'.stBid := fun e => by subst e; rw [hstb] at hb; cases hb; rw [hstk] at hk; cases hk
     exact hspp.2 b blk ((hob b hbne).trans hb) hk
-  · intro b blk hb hk
-    rcases hnhl b blk hb hk with hs | ho
+  · refine ⟨fun b blk hb hk => ?_, hnhl.2⟩
+    rcases hnhl.1 b blk hb hk with hs | ho
     · by_cases hbe : b = dw'.stBid
       · exact Or.inr (hbe ▸ hstO)
       · exact Or.inl (by rw [← hob b hbe]; exact hs)

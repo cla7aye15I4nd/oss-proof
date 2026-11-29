@@ -83,7 +83,7 @@ theorem ds_trStoredPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0
   have hbvN' := readNatField?_of_readIntField?_nonneg r13 k7
   have ebv : bv = biValid.toNat := Option.some.inj (hbvN.symm.trans hbvN')
   refine ⟨hlib, .ptr dw.stBid 0, .null, sl, lastv, .ptr sbL soffL, sbL, soffL, dw, 0, bv, pbs, rfl, ?_, rfl, rfl,
-    hinvm, hsbo, hpo, hx.2, hpend, hbvN, r2, by omega, Or.inl hsl⟩
+    hinvm, hsbo, hpo, hx.2.1, hpend, hbvN, r2, by omega, Or.inl hsl⟩
   rw [hlastv]
   split
   · right; decide

@@ -16,7 +16,7 @@ set_option maxRecDepth 200000
 
 /-- The annotation config: loop 0 (direct `write` loop), loop 1 (compressed loop), loop 2 (pending output). -/
 def gzCompCfg (A0 A2 : LoopAnn) (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)
-    (μ : BlockId → Mem → OSState → Nat) : AnnConfig :=
+    (μ : BlockId → BitVec 32 → Mem → OSState → Nat) : AnnConfig :=
   { loops := fun i => if i = 0 then some A0 else if i = 1 then some (gzCompLoopAnn LI μ)
       else if i = 2 then some A2 else none }
 
@@ -38,7 +38,7 @@ def GzCompLoopRes (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (_userEx
     StructAt prog.tags mp gz 136 zStreamSchema true FieldVals.empty ∧
     (∃ ao, readNatField? prog.tags mp (.ptr gz 136) "z_stream_s" "avail_out" = some ao) ∧
     DeflatePre prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] ∧
-    ∀ rv m' os', GzwDeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' →
+    ∀ rv m' os', DeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' →
       ∃ r : BitVec 32, rv = .int .i32 r ∧
         (r = BitVec.ofInt 32 (-2) → ∀ (sb : BlockId) (hle : m'.nextBlock ≤ sb) (base : UInt64),
           GzErrorCorePre prog gEnv m0 os0 (gzwCorruptMem m' sb hle base) os'
@@ -98,14 +98,14 @@ theorem gzComp_body_of_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (GzwDeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (A0 A2 : LoopAnn) (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)
-    (μ : BlockId → Mem → OSState → Nat)
+    (μ : BlockId → BitVec 32 → Mem → OSState → Nat)
     (HT : ∀ gz flush mm osm m os m' os' (hv : BitVec 32),
       LI gz flush mm osm m os → GzCompIterFacts prog gEnv m0 os0 gz flush m os m' os' hv → hv ≠ 0 →
-      μ gz m' os' < μ gz m os)
+      μ gz flush m' os' < μ gz flush m os)
     (Res : ∀ m os (gw : GzWitness) (flush : BitVec 32),
       GzCompPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .int .i32 flush] →
       GzCompResidual prog gEnv m0 os0 userExt (gzCompCfg A0 A2 LI μ) (gzCompSpecs h userExt I D R).toContracts LI
@@ -148,7 +148,7 @@ noncomputable def gzCompSpecW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (GzwDeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (A0 A2 : LoopAnn) (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)

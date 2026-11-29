@@ -64,7 +64,8 @@ theorem frozenDeflatePost_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         e.imp id (dm_writable_congr hblks)⟩,
     h23, h24, ?_, h26, ?_,
     PreservesOutsideRange.congr_blocks_right hblks hpor, FramePreserved.congr_blocks_right hblks hfp,
-    StackPostPreserved.congr_blocks_right hle hblks hspp, NoHeapLeak.congr_blocks_right hblks hnhl⟩
+    StackPostPreserved.congr_blocks_right hle hblks hspp, NoHeapLeak.congr_blocks_right hblks hnhl.1,
+    hnhl.2.congr_block (hblks _)⟩
   · rw [dm_tuple_congr hT]; exact h25
   · intro msg0 hm hok
     obtain ⟨msg', hm', hok'⟩ := h27 msg0 hm hok
@@ -172,7 +173,7 @@ theorem dm_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     hsbo, hfr, hm0, hne, (readField?_congr_block _ hS).trans hni, (readNatField?_congr_block _ hS).trans hai,
     (readField?_congr_block _ hS).trans hno, (readNatField?_congr_block _ hS).trans hao,
     hrdi.imp id (fun ⟨a, b⟩ => ⟨dm_readable_slot hslot a, b⟩),
-    hwro.imp id (fun ⟨a, b⟩ => ⟨dm_writable_slot hslot a, b⟩), hpb⟩
+    hwro.imp id (fun ⟨a, b⟩ => ⟨dm_writable_slot hslot a, b⟩), hpb.1, hpb.2.congr_block hT⟩
   · rcases hhr with h0 | ⟨htc', hdj, ⟨v1, h1⟩, ⟨v2, h2⟩, ⟨v3, h3⟩, ⟨v4, h4⟩, ⟨ep, elen, h5, h6, h7⟩,
       ⟨np, h8, h9, h10⟩, ⟨cp, h11, h12, h13⟩⟩
     · exact Or.inl h0
@@ -287,7 +288,7 @@ theorem dm_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     LocalEffect.to_framePreserved heff_d (fun b _ hna => ⟨fun ht => hna (hfoot' b (Or.inl ht)),
       fun hm => hna (hfoot' b (Or.inr hm)), id⟩) (fun _ _ _ h => h.elim),
     dm_spp_drop hslot hspp,
-    hslot.drop_noHeapLeak hnhl⟩⟩, _, mr, mb, rfl, heff_d, hnull, ?_⟩
+    hslot.drop_noHeapLeak hnhl.1, hnhl.2.congr_block hTd⟩⟩, _, mr, mb, rfl, heff_d, hnull, ?_⟩
   · intro hl
     obtain ⟨ib, ioff, a, b, c⟩ := h20 hl
     refine ⟨ib, ioff, a, b, c.imp id fun hr => ?_⟩

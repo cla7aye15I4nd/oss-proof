@@ -62,11 +62,11 @@ theorem ifSwitchList_comment (Inv : SymState → Nat → SymState → Prop) (mea
   rfl
 
 /-- A write of `Z_NULL` into `head->name` keeps `IfHeadOk` (relaxed `headFix`). -/
-theorem IfHeadOk.step_name_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
-    (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
+theorem IfHeadOk0.step_name_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
+    (h : IfHeadOk0 ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
     (hlo : lo = ho.toInt.toNat + 40) (hhi : hi = ho.toInt.toNat + 48)
     (hnull : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "name" = some .null) :
-    IfHeadOk ctx m' := by
+    IfHeadOk0 ctx m' := by
   rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, htie⟩
   · exact Or.inl h0
@@ -134,12 +134,19 @@ theorem IfHeadOk.step_name_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : 
   · exact HdrFix.tr f_comm (htie _ (by simp))
   · exact HdrFix.tr f_cmax (htie _ (by simp))
 
-/-- A write of `Z_NULL` into `head->comment` keeps `IfHeadOk` (relaxed `headFix`). -/
-theorem IfHeadOk.step_comment_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
+theorem IfHeadOk.step_name_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
     (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
+    (hlo : lo = ho.toInt.toNat + 40) (hhi : hi = ho.toInt.toNat + 48)
+    (hnull : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "name" = some .null) :
+    IfHeadOk ctx m' :=
+  ⟨IfHeadOk0.step_name_null h.1 hptr hmut hlo hhi hnull, hd_tot_hb h.2 hptr hmut⟩
+
+/-- A write of `Z_NULL` into `head->comment` keeps `IfHeadOk` (relaxed `headFix`). -/
+theorem IfHeadOk0.step_comment_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
+    (h : IfHeadOk0 ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
     (hlo : lo = ho.toInt.toNat + 56) (hhi : hi = ho.toInt.toNat + 64)
     (hnull : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "comment" = some .null) :
-    IfHeadOk ctx m' := by
+    IfHeadOk0 ctx m' := by
   rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, htie⟩
   · exact Or.inl h0
@@ -206,6 +213,13 @@ theorem IfHeadOk.step_comment_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho
   · exact HdrFix.tr f_nmax (htie _ (by simp))
   · exact Or.inr ⟨Or.inr (Or.inr rfl), hnull⟩
   · exact HdrFix.tr f_cmax (htie _ (by simp))
+
+theorem IfHeadOk.step_comment_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
+    (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
+    (hlo : lo = ho.toInt.toNat + 56) (hhi : hi = ho.toInt.toNat + 64)
+    (hnull : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "comment" = some .null) :
+    IfHeadOk ctx m' :=
+  ⟨IfHeadOk0.step_comment_null h.1 hptr hmut hlo hhi hnull, hd_tot_hb h.2 hptr hmut⟩
 
 /-- `state->head->fld = Z_NULL;` for a supplied header. -/
 theorem vc_head_store_ptr_null {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
@@ -324,14 +338,14 @@ theorem strElse_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
   rw [vcExprR_lit_mk]
   dsimp only [CTy.decay, Sem.ofIntCast]
   have hho := h.headOk
-  rcases hho with h0 | ⟨⟨htc, hrest⟩, hfix⟩
+  rcases hho with ⟨h0 | ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   · rw [h.headC, h0]
     erw [vcBinary_null_zero_ne]
     split
     · unfold vcBranch vcTruthy
       exact ⟨fun h1 => absurd rfl h1, fun _ => hk _ h⟩
     · rename_i hnp; exact absurd (by decide) hnp
-  have hho : IfHeadOk ctx m := Or.inr ⟨⟨htc, hrest⟩, hfix⟩
+  have hho : IfHeadOk ctx m := ⟨Or.inr ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   have htc0 := htc
   obtain ⟨hb, ho, hblk, hptr, hbk, hperm, _, _⟩ := htc0
   rw [hptr] at htc

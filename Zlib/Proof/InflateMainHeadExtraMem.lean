@@ -87,9 +87,9 @@ theorem vc_head_rd {ctx : IfCtx} {contracts : ContractEnv} {rv : IfRegs} {sf : I
   exact hplace
 
 /-- A write into a block other than the header cell keeps `IfHeadOk`. -/
-theorem IfHeadOk.step_buf {ctx : IfCtx} {m m' : Mem} {hb eb : BlockId} {ho : Int64} {lo hi : Nat}
-    (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' eb lo hi)
-    (hne : eb ≠ hb) : IfHeadOk ctx m' := by
+theorem IfHeadOk0.step_buf {ctx : IfCtx} {m m' : Mem} {hb eb : BlockId} {ho : Int64} {lo hi : Nat}
+    (h : IfHeadOk0 ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' eb lo hi)
+    (hne : eb ≠ hb) : IfHeadOk0 ctx m' := by
   rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, htie⟩
   · exact Or.inl h0
@@ -121,6 +121,11 @@ theorem IfHeadOk.step_buf {ctx : IfCtx} {m m' : Mem} {hb eb : BlockId} {ho : Int
       (rn _).trans hnm, (rf _).trans hcp, (rn _).trans hcm,
       hWo ep emax hwe, hWo np nmax hwn, hWo cp cmax hwc, d1, d2, d3, d4, d5, d6⟩⟩,
     fun f hf => HdrFix.tr (rf f) (htie f hf)⟩
+
+theorem IfHeadOk.step_buf {ctx : IfCtx} {m m' : Mem} {hb eb : BlockId} {ho : Int64} {lo hi : Nat}
+    (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' eb lo hi)
+    (hne : eb ≠ hb) (hsb : eb ≠ ctx.sb) : IfHeadOk ctx m' :=
+  ⟨IfHeadOk0.step_buf h.1 hptr hmut hne, h.2.of_sb_eq (hmut.2.1 _ (fun e => hsb e.symm))⟩
 
 theorem ext_coerce_memcpy {m : Mem} {bd bs : BlockId} {od os_ : Int64} {c : Nat} (hc32 : c < 2 ^ 32) :
     Sem.coerceCallArgs m [.ptr .void, .ptr (.const_ .void), .int .u64] false
@@ -363,7 +368,7 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   subst hregs0 hstk0
   dsimp only at hrel
   have hho : IfHeadOk ctx m := h1.headOk
-  rcases hho with h0 | ⟨⟨htc, _, _, ⟨ep, emax, _, _, _, _, hep, hem, _, _, _, _, hwe, _, _, d1, _⟩⟩, hfix⟩
+  rcases hho with ⟨h0 | ⟨⟨htc, _, _, ⟨ep, emax, _, _, _, _, hep, hem, _, _, _, _, hwe, _, _, d1, _⟩⟩, hfix⟩, hhoT⟩
   · exact absurd h0 hnn
   obtain ⟨hb, ho, hblk, hptr, hbk, _, _, _⟩ := htc
   have hh : sf.head = .ptr hb ho := h1.headC.trans hptr
@@ -513,7 +518,7 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     have hsome : (m.blocks eb).isSome = true := by rw [hEblk]; rfl
     have hc3 := hc2.step_head_mut hmut hhbE hsome
     exact hk _ rv2 (hdr_step h1 hc3 rfl h1.lo h1.hi (IfMsgOk.step_head h1.msg hmut hhbE)
-      (IfHeadOk.step_buf h1.headOk hptr hmut hne_eh) (Nat.le_refl _) (Nat.le_refl _) rfl rfl) rfl rfl rfl
+      (IfHeadOk.step_buf h1.headOk hptr hmut hne_eh (ctx.headBlk_ne_sb hhbE)) (Nat.le_refl _) (Nat.le_refl _) rfl rfl) rfl rfl rfl
   · have hcmp : Sem.cmpOrd .lt (lv : Int) (emax : Int) = false := by simp [Sem.cmpOrd]; omega
     simp only [hcmp, Bool.false_eq_true, ↓reduceIte]
     refine vcBranch_i32_zero (vcBranch_i32_zero (hk _ rv2 ?_ rfl rfl rfl))

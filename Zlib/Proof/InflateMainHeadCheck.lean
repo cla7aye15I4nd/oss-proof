@@ -50,7 +50,6 @@ theorem hd_vc_check_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
-    (hTI : HdTotalsInv ctx)
     (hh : IfHead ctx rv sf sv s) (hn : n = ifMeas ctx s) (hmode : sf.mode.toNat = 16206)
     (_hK : IfCaseK ctx n k)
     (hWrap : vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32)
@@ -61,7 +60,7 @@ theorem hd_vc_check_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       (hdCheckTail ctx strict ++ rest) := by
   have hc := hh.core
   have hret0 : rv.ret = .int .i32 0 := hh.ret0 (by rw [hmode]; decide)
-  have hho : IfHeadOk ctx s.mem := IfHeadOk.ofHead hh.headC hh.headFix
+  have hho : IfHeadOk ctx s.mem := IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2
   have hmeasS : ifMeas ctx s = ifMeasOf sf.mode.toNat rv.left rv.have_ rv.bits :=
     ifMeas_eq hc hc.state_at.hd_readNat_mode
   refine if_seq1 (HdChkJ ctx rv sf sv s) (fun _ => rfl) (fun lbl => hrest lbl) hWrap ?_
@@ -102,7 +101,7 @@ theorem hd_vc_check_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (hh.msg.of_fr hc.frame hfr) rfl
     (fun _ => hret1.trans hret0) hh.head_eq (hho.of_fr hfr) (by dsimp only; decide)
     (fun h1 => absurd h1 (by dsimp only; decide))
-    ⟨fun _ => by dsimp only; decide, hh.lf.2.1, hTI _ _ _ _ hc2⟩
+    ⟨fun _ => by dsimp only; decide, hh.lf.2.1, (hho.of_fr hfr).2⟩
   exact hnext _ _ _ s2 hhL ((Option.some.inj (hhL.core.state_at.readNat_mode_b.symm.trans
     hc2.state_at.readNat_mode_b)).trans (by dsimp only; decide)) hle
 
@@ -161,7 +160,7 @@ theorem hd_check_wrap {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
         have hret' : rv'.ret = .int .i32 0 := a1.trans hret0
         refine ⟨rv', sf, sv, hc', by rw [hmem]; exact hh.inv, ⟨?_, ?_⟩, by rw [hmem]; exact hh.msg,
           ⟨0, hret', fun _ => Or.inl h0, Or.inl rfl⟩, ?_,
-          ⟨fun _ => by rw [hmode]; decide, hh.lf.2.1, hK.tot _ _ _ _ hc'⟩⟩
+          ⟨fun _ => by rw [hmode]; decide, hh.lf.2.1, hd_tot_of_eq hh.lf.2.2 hmem⟩⟩
         · intro hm0 hb0 hhv
           have hle0 := hc.in_buf.1
           rcases Nat.lt_or_ge rv.have_ ctx.availIn0 with hlt | hge

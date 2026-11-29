@@ -1,4 +1,5 @@
 import Zlib.Proof.GzwriteCompVC2
+import Zlib.Proof.GzwriteZeroCoh
 
 /-! # `gz_zero`, segments 1-2: declarations, top-level `vcFn`, and the `gz_init` entry
 (`Zlib.Proof.GzwriteZeroVC1`) -/
@@ -68,7 +69,7 @@ def GzZeroBodyVC (cfg : AnnConfig) {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt)) : Prop :=
   ∀ m os (gw : GzWitness), GzZeroPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
     vcStmtListGen true prog zlibPointerConfig specs.toContracts gEnv (.int .i32)
-      (gzwKBlk (fnEntryPost gzwriteTU_fn_gz_zero (FrozenGzZeroPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) 1)
+      (gzwKBlk (fnEntryPost gzwriteTU_fn_gz_zero (GzwZeroPostC prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) 1)
       { regs := gzZeroRegs gw.gzBid, stack := [], mem := m, os := os } ((gzZeroBodyList cfg).drop 3)
 
 theorem gz_zero_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -77,7 +78,7 @@ theorem gz_zero_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (V : GzZeroBodyVC cfg (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) specs) :
     vcFn prog zlibPointerConfig specs gzwriteTU_fn_gz_zero
       (annotateCStmt cfg gzwriteTU_fn_gz_zero.body)
-      (GzZeroPre prog gEnv m0 os0) (FrozenGzZeroPost prog gEnv m0 os0) := by
+      (GzZeroPre prog gEnv m0 os0) (GzwZeroPostC prog gEnv m0 os0) := by
   rw [vcFn_nonVoid rfl rfl rfl]
   intro m os args _ _ hpre
   have hpre0 := hpre
@@ -89,16 +90,16 @@ theorem gz_zero_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem gzZero_entry {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler} (cfg : AnnConfig) (hjoins : ∀ i, cfg.joins i = none)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_init" = some I.spec.toCallContract)
     {k : ContPost} {m : Mem} {os : OSState} {gz : BlockId} {sz : Nat}
     (hsat : StructAt prog.tags m gz 0 gzStateSchema true FieldVals.empty)
     (hsz : readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some sz)
     (hpreI : sz = 0 → GzInitPre prog gEnv m0 os0 m os [.ptr gz 0])
-    (Hret : sz = 0 → ∀ rv m1 os1, FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 →
+    (Hret : sz = 0 → ∀ rv m1 os1, FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 →
       rv = .int .i32 (BitVec.ofInt 32 (-1)) → k.onReturn (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1)
     (Hmain : ∀ m1 os1, ((sz ≠ 0 ∧ m1 = m ∧ os1 = os) ∨
-        (sz = 0 ∧ ∃ rv, FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 ∧
+        (sz = 0 ∧ ∃ rv, FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 ∧
           rv ≠ .int .i32 (BitVec.ofInt 32 (-1)))) →
       vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) (gzwKBlk k 1)
         { regs := gzZeroRegs gz, stack := [], mem := m1, os := os1 } ((gzZeroBodyList cfg).drop 4)) :
@@ -138,7 +139,7 @@ theorem gzZero_entry {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
     refine ⟨hpreI rfl, fun rv m1 os1 hpo => ?_⟩
     rw [I.post_eq] at hpo
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
-      obtain ⟨⟨_, r, _, _, hrv, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
+      obtain ⟨⟨⟨_, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
     subst hrv
     refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) ?_
     rw [I.retTy_eq]

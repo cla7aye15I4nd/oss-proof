@@ -86,7 +86,8 @@ theorem ZlibInv.mut_deflate_strm_sd
     (hhas : (sb, .deflate) ∈ v.streams)
     (hdw : DeflateStateInv prog.tags gEnv m (.ptr sb 0) dw)
     (hdw' : DeflateStateInv prog.tags gEnv m' (.ptr sb 0) dw)
-    (hdt' : ∃ dt, readIntField? prog.tags m' (.ptr sb 0) "z_stream_s" "data_type" = some dt)
+    (hdt' : (∃ dt, readIntField? prog.tags m' (.ptr sb 0) "z_stream_s" "data_type" = some dt) ∧
+      DeflateRestSlack prog.tags m' dw)
     (hsb_tc : TypedCell prog.tags m (.ptr sb 0) (.structTy "z_stream_s"))
     (heff : LocalEffect m m' os os [(sb, 0, 112)] (fun b => b ∈ dw.ownedList) (fun _ => False) (fun _ => False)) :
     ZlibInv prog gEnv m0 os0 v owned m' os := by

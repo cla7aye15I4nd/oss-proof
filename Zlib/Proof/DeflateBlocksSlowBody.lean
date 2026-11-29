@@ -71,7 +71,7 @@ def SlowS1VCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : E
       SlowMidS prog gEnv m0 os0 s0 n s2 → K.normal s2) →
     (∀ s2, s2.regs.length = s1.regs.length → s2.stack.length = s1.stack.length →
       SlowBreakStateS prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (slowBodyAt 0 prog gEnv m0 os0 insInv insMeas)
@@ -109,7 +109,7 @@ def SlowArmsVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt :
     (∀ s2, blockLoopMeas prog.tags s2 < n →
       slowLoopInvS prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.onContinue s2) →
     (∀ s2, SlowBreakStateS prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       { normal := fun s' => K.normal (s'.exitBlock L 0),
@@ -267,7 +267,7 @@ theorem slow_after_nil {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hC : ∀ s2, blockLoopMeas prog.tags s2 < n →
       slowLoopInvS prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.onContinue s2)
     (hB : ∀ s2, SlowBreakStateS prog gEnv m0 os0 s0 s2 → K.onBreak s2)
-    (hR : ∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (hR : ∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') :
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       { normal := fun s' => K.normal (s'.exitBlock L 0),
@@ -428,7 +428,7 @@ noncomputable def deflateSlowSpec_closedS3 {prog : Prog} {gEnv : Env} {m0 : Mem}
     (htail : SlowTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateSlowPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpec_closedS2 h userExt hHdrSmall insInv insMeas hH (slowBodyVC_of h userExt _ _ _ _ hS1 hA) htail
 
 end Zlib.Proof

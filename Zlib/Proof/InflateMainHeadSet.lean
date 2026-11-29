@@ -49,27 +49,28 @@ def SetFr (ctx : IfCtx) (s0 s : SymState) : Prop :=
   (∀ b, (s0.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb → b ∉ ctx.stkBlks →
     s.mem.blocks b = s0.mem.blocks b) ∧
   readField? ctx.prog.tags s.mem ctx.strm "z_stream_s" "msg" =
-    readField? ctx.prog.tags s0.mem ctx.strm "z_stream_s" "msg"
+    readField? ctx.prog.tags s0.mem ctx.strm "z_stream_s" "msg" ∧
+  (IfTotals ctx s0.mem → IfTotals ctx s.mem)
 
-theorem SetFr.refl (ctx : IfCtx) (s : SymState) : SetFr ctx s s := ⟨fun _ _ _ _ _ => rfl, rfl⟩
+theorem SetFr.refl (ctx : IfCtx) (s : SymState) : SetFr ctx s s := ⟨fun _ _ _ _ _ => rfl, rfl, id⟩
 
 theorem SetFr.trans {ctx : IfCtx} {s1 s2 s3 : SymState} (h1 : SetFr ctx s1 s2)
     (h2 : SetFr ctx s2 s3) : SetFr ctx s1 s3 :=
   ⟨fun b hs h1' h2' h3' => by
     have e := h1.1 b hs h1' h2' h3'
-    rw [h2.1 b (by rw [e]; exact hs) h1' h2' h3', e], h2.2.trans h1.2⟩
+    rw [h2.1 b (by rw [e]; exact hs) h1' h2' h3', e], h2.2.1.trans h1.2.1, fun h => h2.2.2 (h1.2.2 h)⟩
 
 /-- A frame step that only touches the state block. -/
 theorem SetFr.of_st {ctx : IfCtx} {s s' : SymState}
     (h : ∀ b, b ≠ ctx.iw.stBid → s'.mem.blocks b = s.mem.blocks b) : SetFr ctx s s' :=
-  ⟨fun b _ hne _ _ => h b hne, readField?_congr_block _ (h _ ctx.sb_ne_st)⟩
+  ⟨fun b _ hne _ _ => h b hne, readField?_congr_block _ (h _ ctx.sb_ne_st), fun ht => hd_tot_ne_st ht h⟩
 
 theorem IfMsgOk.of_fr {ctx : IfCtx} {s s' : SymState} {os : OSState} (h : IfMsgOk ctx s.mem)
     (hfr0 : IfFrame ctx s.mem os) (hf : SetFr ctx s s') :
     IfMsgOk ctx s'.mem := by
   intro msg0 h0
   obtain ⟨msg', hrd, hor⟩ := h msg0 h0
-  refine ⟨msg', hf.2.trans hrd, ?_⟩
+  refine ⟨msg', hf.2.1.trans hrd, ?_⟩
   rcases hor with h1 | ⟨b, blk, h1, h2, h3, h4, h5⟩
   · exact Or.inl h1
   · refine Or.inr ⟨b, blk, h1, h2, ?_, h4, h5⟩
@@ -88,7 +89,7 @@ theorem IfMsgOk.of_fr {ctx : IfCtx} {s s' : SymState} {os : OSState} (h : IfMsgO
 theorem IfHeadOk.of_fr {ctx : IfCtx} {s s' : SymState} (h : IfHeadOk ctx s.mem) (hf : SetFr ctx s s') :
     IfHeadOk ctx s'.mem :=
   h.congr (fun b hb hs => hf.1 b hs (ctx.headBlk_ne_st hb) (ctx.headBlk_ne_sb hb)
-    (ctx.not_stk_of_mIn (by rw [((ctx.hheadBlks b hb).1).choose_spec.1]; rfl)))
+    (ctx.not_stk_of_mIn (by rw [((ctx.hheadBlks b hb).1).choose_spec.1]; rfl))) (hf.2.2 h.2)
 
 def ifAdlerInitE : CExpr :=
   .assign .eq (.arrow (.var "strm") "adler") (.assign .eq (.arrow (.var "state") "check")
@@ -224,7 +225,7 @@ theorem vc_adler_init {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   rw [htn, hszU] at hmut9
   have hc9 := hc8.step_sb_mut hmut9 (by omega) (by omega) (Or.inr (by omega))
   rw [hwr9]
-  refine hk _ bv_ad hc9 ⟨fun b hs hne_st hne_sb _ => ?_, ?_⟩
+  refine hk _ bv_ad hc9 ⟨fun b hs hne_st hne_sb _ => ?_, ?_, ?_⟩
   · dsimp only
     rw [hmut9.2.1 b hne_sb, hmut8.2.1 b hne_st]
     rcases Option.isSome_iff_exists.mp hs with ⟨_, hb⟩
@@ -239,6 +240,11 @@ theorem vc_adler_init {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       hsb8' h08 hsz8' hmut9 (by rw [sizeofTy_ptr]; decide) (by rw [sizeofTy_ptr]; dsimp only; omega)]
     show readField? ctx.prog.tags m8 (.ptr ctx.sb ctx.soff) _ _ = readField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) _ _
     rw [readField?_congr_block _ hsb8, readField?_congr_block _ hsb7]
+  · intro ht
+    obtain ⟨sb0, hsb0, _⟩ := hc.strm_bounds
+    obtain ⟨sb8, hsb8', _, h08, hsz8', _⟩ := hc8.strm_bounds
+    exact ((ht.of_roExt hro7 (by rw [hsb0]; rfl)).of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)).of_mut hmut9
+      (Or.inr ⟨Or.inr (by omega), Or.inr (by omega)⟩) ⟨sb8, hsb8', h08, hsz8'⟩
 
 /-- `state->fld = e;` for a pure `e` whose values satisfy `P`; each value `v` casts to
 `cvf v` and the flat table becomes `sff v`. -/

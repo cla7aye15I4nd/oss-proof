@@ -52,7 +52,6 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
-    (hTI : HdTotalsInv ctx)
     (hh : IfHead ctx rv sf sv s) (hn : n = ifMeas ctx s) (hmode : sf.mode.toNat = 16207)
     (hK : IfCaseK ctx n k)
     (hnext : ∀ s', ifMeas ctx s' < n → IfLoopInvS ctx (ifMeas ctx s') s' →
@@ -63,7 +62,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   have hc := hh.core
   have hcons := len_cons hh hmode
   have hret0 : rv.ret = .int .i32 0 := hh.ret0 (by rw [hmode]; decide)
-  have hho : IfHeadOk ctx s.mem := IfHeadOk.ofHead hh.headC hh.headFix
+  have hho : IfHeadOk ctx s.mem := IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2
   have hnt : ifTerminal sf.mode.toNat = false := by rw [hmode]; decide
   have hmeasS : ifMeas ctx s = ifMeasOf sf.mode.toNat rv.left rv.have_ rv.bits :=
     ifMeas_eq hc hc.state_at.hd_readNat_mode
@@ -105,7 +104,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
           have hret' : rv'.ret = .int .i32 0 := a1.trans hret0
           refine ⟨rv', sf, sv, hc', by rw [hmem]; exact hh.inv, ⟨?_, ?_⟩, by rw [hmem]; exact hh.msg,
             ⟨0, hret', fun _ => Or.inl h0, Or.inl rfl⟩, ?_,
-            ⟨fun _ => by rw [hmode]; decide, hh.lf.2.1, hK.tot _ _ _ _ hc'⟩⟩
+            ⟨fun _ => by rw [hmode]; decide, hh.lf.2.1, hd_tot_of_eq hh.lf.2.2 hmem⟩⟩
           · intro hm0 hb0 hhv
             have := hcons hm0 hb0
             omega
@@ -119,7 +118,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
       rintro s2 ⟨rv2, hc2, hlo2, hag2, hhv2, hmem2, _⟩
       have h9 := hag2.2.2.2.2.2.2.2.2
       refine if_seq1 (fun s' => s' = s2) (fun _ => rfl) (fun _ => rfl) ?_ ?_
-      · refine vc_if_bad (P := True) (by decide) hc2 ?_ (fun s' bid hc' hin hrd hblk hfr => ?_) (fun _ => rfl)
+      · refine vc_if_bad (P := True) (by decide) hc2 ?_ (fun s' bid hc' hin hrd hblk hfr htf => ?_) (fun _ => rfl)
         · intro K hK
           rcases s2 with ⟨regs2, stk2, m2, os2⟩
           have hr2 : regs2 = mkIfRegs ctx rv2 := hc2.regs_eq
@@ -144,8 +143,8 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
           have hinv2 : InflateStateInv ctx.prog.tags ctx.gEnv s2.mem ctx.strm ctx.iw := by
             rw [hmem2]; exact hh.inv
           have hho2 : IfHeadOk ctx s2.mem := by rw [hmem2]; exact hho
-          obtain ⟨hlt, hinv'⟩ := hdr_bad_brk (ifInvStep_holds ctx) hTI hh.lf.2.1 hc2c hinv2 hnt hh.head_eq hho2 hfr
-            (fun a b => by have := hcons a b; omega) hc' hin hrd hblk
+          obtain ⟨hlt, hinv'⟩ := hdr_bad_brk (ifInvStep_holds ctx) hh.lf.2.1 hc2c hinv2 hnt hh.head_eq hho2 hfr
+            (fun a b => by have := hcons a b; omega) hc' hin hrd hblk (htf hho2.2)
           dsimp only
           rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (rLen := (mkIfRegs ctx rv).length)
             (sLen := ctx.stkEnv.length) (by rw [hc'.regs_eq]; rfl) (by rw [hc'.stack_eq])]
@@ -204,7 +203,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   refine hnext s2 hlt (IfLoopInvL.mk' hc2 hinv' ⟨?_, ?_⟩ (hh.msg.of_fr hc.frame hfr) rfl
     (fun _ => hret1.trans hret0) hh.head_eq (hho.of_fr hfr) (by dsimp only; decide)
     (fun h1 => absurd h1 (by dsimp only; decide))
-    ⟨fun _ => by dsimp only; decide, hh.lf.2.1, hTI _ _ _ _ hc2⟩)
+    ⟨fun _ => by dsimp only; decide, hh.lf.2.1, (hho.of_fr hfr).2⟩)
     (fun rv' sf' sv' hc' => (Option.some.inj (hc'.state_at.readNat_mode_b.symm.trans
       hc2.state_at.readNat_mode_b)).trans (by dsimp only; decide))
   · intro hm0 hb0 hhv

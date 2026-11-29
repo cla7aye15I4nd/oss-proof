@@ -44,7 +44,8 @@ def DMPsmPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     ∀ m5, DM6St prog m4 m5 st → DeflateStateInv prog.tags gEnv m5 (.ptr sb soff) dw →
     readIntField? prog.tags m5 (.ptr st 0) "internal_state" "status" = some 42 →
     ∀ (hv : BitVec IntKind.u32.bits),
-    PutShortMSBPre2 prog gEnv m0 os0 m5 os [.ptr st 0, .int .u32 hv]
+    PutShortMSBPre2 prog gEnv m0 os0 m5 os [.ptr st 0, .int .u32 hv] ∧
+    readNatField? prog.tags m5 (.ptr st 0) "internal_state" "pending" = some 0
 
 /-- Named hypothesis: the INIT_STATE block after the first `putShortMSB`. -/
 def DMInitRest2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -122,7 +123,7 @@ theorem dmInitRest_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       Sem.ofIntCast, IntKind.signed, guard]
     try (congr 1; apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hv.isLt)
   rw [hco]; dsimp only; rw [ps.pre_eq]
-  refine ⟨hpp', fun rv m6 os6 hpo => ?_⟩
+  refine ⟨hpp'.1, fun rv m6 os6 hpo => ?_⟩
   rw [ps.post_eq] at hpo
   have hpo0 := hpo
   obtain ⟨⟨hrv, hos6, _⟩, _⟩ := hpo

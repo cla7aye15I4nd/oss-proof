@@ -159,11 +159,16 @@ theorem gz_field_pres {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {bl
   exact Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hblk (by rw [ht]; omega)
     (by rw [ht]; omega) (by rw [ht]; omega)
 
+theorem hd_tot_hb {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
+    (h : IfTotals ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi) :
+    IfTotals ctx m' :=
+  h.of_sb_eq (hmut.2.1 _ (fun e => ctx.headBlk_ne_sb (b := hb) (Or.inl (by rw [hptr]; rfl)) e.symm))
+
 /-- A write into the header cell that misses the pointer / length fields `[24, 68)` keeps
 `IfHeadOk`. -/
-theorem IfHeadOk.step_cell {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
-    (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
-    (hr : hi ≤ ho.toInt.toNat + 24 ∨ ho.toInt.toNat + 68 ≤ lo) : IfHeadOk ctx m' := by
+theorem IfHeadOk0.step_cell {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
+    (h : IfHeadOk0 ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
+    (hr : hi ≤ ho.toInt.toNat + 24 ∨ ho.toInt.toNat + 68 ≤ lo) : IfHeadOk0 ctx m' := by
   rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, htie⟩
   · exact Or.inl h0
@@ -230,6 +235,11 @@ theorem IfHeadOk.step_cell {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64
   · exact HdrFix.tr f_nmax (htie _ (by simp))
   · exact HdrFix.tr f_comm (htie _ (by simp))
   · exact HdrFix.tr f_cmax (htie _ (by simp))
+
+theorem IfHeadOk.step_cell {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
+    (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
+    (hr : hi ≤ ho.toInt.toNat + 24 ∨ ho.toInt.toNat + 68 ≤ lo) : IfHeadOk ctx m' :=
+  ⟨IfHeadOk0.step_cell h.1 hptr hmut hr, hd_tot_hb h.2 hptr hmut⟩
 
 theorem vcUnary_neg_i32 (bv : BitVec IntKind.i32.bits) {K : Val → CTy → Prop} :
     vcUnary .neg (.int .i32 bv) K =
@@ -314,11 +324,11 @@ theorem vc_head_store_done {ctx : IfCtx} {strict : Bool} {contracts : ContractEn
 theorem headDoneVC_holds (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv) :
     HeadDoneVC ctx strict contracts := by
   intro rv2 sf sv s2 k hc hhd hho hinv hmsg hk
-  rcases hho with h0 | ⟨⟨htc, _⟩, _⟩
-  · exact headDone_null hc (hhd.trans h0) (Or.inl h0) hinv hmsg hk
+  rcases hho with ⟨h0 | ⟨⟨htc, _⟩, _⟩, htot⟩
+  · exact headDone_null hc (hhd.trans h0) ⟨Or.inl h0, htot⟩ hinv hmsg hk
   have htc0 := htc
   obtain ⟨hb, ho, hblk, hptr, hbk, hperm, _, _⟩ := htc0
-  have hho : IfHeadOk ctx s2.mem := Or.inr ⟨⟨htc, by assumption⟩, by assumption⟩
+  have hho : IfHeadOk ctx s2.mem := ⟨Or.inr ⟨⟨htc, by assumption⟩, by assumption⟩, htot⟩
   rw [hptr] at htc
   have hh : sf.head = .ptr hb ho := hhd.trans hptr
   have hhb : IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 hb := Or.inl (by rw [hptr]; rfl)

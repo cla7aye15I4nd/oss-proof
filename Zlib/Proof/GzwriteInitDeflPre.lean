@@ -116,7 +116,7 @@ theorem gzInitDefl_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       ∃ (vals : FieldVals) (ib : BlockId), StructAt prog.tags m6 gw.gzBid 0 gzStateSchema true vals ∧
         vals "in" = some (.ptr ib 0) ∧ vals "out" = some (.ptr ob 0) := by
     intro rv m6 os6 hpo
-    obtain ⟨⟨_, _, strm', lv', me, wb, ml, st', ss, vp, r', hargs', _, _, hcase⟩, _⟩ := hpo.1
+    obtain ⟨⟨_, _, strm', lv', me, wb, ml, st', ss, vp, r', hargs', _, _, hcase⟩, _⟩ := hpo.1.1
     have hs' : strm' = .ptr gw.gzBid 136 := by
       simp only [gzwDeflArgs, List.cons.injEq] at hargs'; exact hargs'.1.symm
     have hpor : PreservesOutsideRange (gzwVerMem m5 vb hle base) m6 gw.gzBid 136 112 := by

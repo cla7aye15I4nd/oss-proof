@@ -1,4 +1,5 @@
 import Zlib.Proof.GzwriteCompLoop
+import Zlib.Proof.DeflateMainSpec
 
 /-! # `gz_comp`, segment 6: the `deflate` step of the compressed loop (`Zlib.Proof.GzwriteCompDefl`)
 
@@ -26,7 +27,7 @@ theorem vcBinary_u32_sub_w {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
 theorem coerceCallArgs_deflate_w {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {gEnv : Env} {m0 m : Mem}
     {os0 : OSState}
     (D : FrozenCallSpec prog cfg ext Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (GzwDeflatePostW prog gEnv m0 os0)) (gz : BlockId) (flush : BitVec 32)
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0)) (gz : BlockId) (flush : BitVec 32)
     (t1 t2 : CTy) :
     Sem.coerceCallArgs m D.spec.paramTys D.spec.variadic
       [(.ptr gz 136, t1), (.int .i32 flush, t2)] = some [.ptr gz 136, .int .i32 flush] := by
@@ -52,13 +53,13 @@ theorem gzComp_defl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     {userExt : ExtHandler} {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none)
     (hgl : ∀ i, cfg.gotoLoops i = none) {A : LoopAnn} (hl1 : cfg.loops 1 = some A)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (GzwDeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "deflate" = some D.spec.toCallContract)
     {K : ContPost} {gz : BlockId} {flush : BitVec 32} {m : Mem} {os : OSState} {put hv writ ret : Val} {ao : Nat}
     (hst : StructAt prog.tags m gz 136 zStreamSchema true FieldVals.empty)
     (hao : readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_out" = some ao)
     (hpre : DeflatePre prog gEnv m0 os0 m os [.ptr gz 136, .int .i32 flush])
-    (Hpost : ∀ rv m' os', GzwDeflatePostW prog gEnv m0 os0 m os [.ptr gz 136, .int .i32 flush] rv m' os' →
+    (Hpost : ∀ rv m' os', DeflatePostW prog gEnv m0 os0 m os [.ptr gz 136, .int .i32 flush] rv m' os' →
       ∃ r : BitVec 32, rv = .int .i32 r ∧
         (r = BitVec.ofInt 32 (-2) → ∀ kk : ContPost, kk.onReturn = K.onReturn →
           vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kk
@@ -159,7 +160,7 @@ theorem gzComp_defl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     subst hbv
     try dsimp only [Sem.ofIntCast, valIntNum, IntKind.signed, ↓reduceIte]
     have e1 : ∀ x : BitVec 32, (BitVec.ofInt IntKind.u32.bits (if false = true then x.toInt else ↑x.toNat) : BitVec 32) = x := by
-      intro x; simp; rfl
+      intro x; simp; try rfl
     have e2 : ∀ x : BitVec 32, (BitVec.ofInt IntKind.i32.bits x.toInt : BitVec 32) = x := fun x => BitVec.ofInt_toInt
     erw [e1, e2]
     exact Hk

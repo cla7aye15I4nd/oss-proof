@@ -22,6 +22,7 @@ theorem gzLook_copyHead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (hsat : StructAt prog.tags m gz 0 gzStateSchema true vals) (hvo : vals "out" = some (.ptr ob 0))
     (hfs : StructAt prog.tags m gz 0 gzFileSchema true fvals)
     (H : ∀ m1, StructAt prog.tags m1 gz 0 gzFileSchema true (fvals.set "next" (.ptr ob 0)) →
+      MemMutRange m m1 gz 8 16 →
       ∃ (ib : BlockId) (io : Int64) (a : Nat),
         readField? prog.tags m1 (.ptr gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int)))) "z_stream_s"
           "next_in" = some (.ptr ib io) ∧
@@ -49,8 +50,8 @@ theorem gzLook_copyHead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (fun _ hp => by cases hp) ?_
   rw [vcCast_ptr]
   dsimp only [vcPureCast?, CTy.unqual, CTy.isVoid, CTy.intKind?]
-  refine ⟨by simp [ValScalarTyped, CTy.unqual], fun m1 _ hfs1 _ => ?_⟩
-  obtain ⟨ib, io, a, hni, hav, hpre, Hk⟩ := H m1 hfs1
+  refine ⟨by simp [ValScalarTyped, CTy.unqual], fun m1 _ hfs1 hmm => ?_⟩
+  obtain ⟨ib, io, a, hni, hav, hpre, Hk⟩ := H m1 hfs1 hmm
   try dsimp only
   -- memcpy(state->x.next, strm->next_in, strm->avail_in)
   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]

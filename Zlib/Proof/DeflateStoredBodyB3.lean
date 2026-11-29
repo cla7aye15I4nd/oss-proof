@@ -69,7 +69,7 @@ theorem ds_write_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m
   · rw [hne b hb, h0] at h1; cases h1
   · subst hb
     obtain ⟨blk0, hb0⟩ := Option.isSome_iff_exists.mp hm0
-    have hro := (hlib.2.1 _ blk0 hb0 hne0).1
+    have hro := (hlib.2.1.1 _ blk0 hb0 hne0).1
     have hm_eq := hlib.2.2.roGlobals _ hm0 hne0
     rw [hb0, pb1] at hm_eq; cases hm_eq; rw [pb3] at hro; cases hro
   · obtain ⟨eblk, heblk, h1, h2, h3, h4⟩ := hlib.2.2.errnoValid
@@ -121,7 +121,7 @@ theorem ds_flush_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s
     have : readNatField? prog.tags s2.mem (.ptr dw.stBid 0) "internal_state" "sym_next" =
         readNatField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" "sym_next" := by
       unfold readNatField?; rw [hflds "sym_next" (by decide)]
-    rw [this]; exact hx.2
+    rw [this]; exact hx.2.1
   -- `pb` is the pending buffer
   have epb : pb = dw.pbufBid := by
     rcases hinv2.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r3, _⟩

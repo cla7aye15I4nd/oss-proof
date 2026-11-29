@@ -163,9 +163,12 @@ abbrev HdrFix (ctx : IfCtx) (m : Mem) : Prop :=
 
 /-- G12b (as carried by these proofs): `InflateHeaderReady` at the current memory and
 `HdrFix` (`IfHead.headFix`). -/
-def IfHeadOk (ctx : IfCtx) (m : Mem) : Prop :=
+def IfHeadOk0 (ctx : IfCtx) (m : Mem) : Prop :=
   ctx.head0 = .null ∨
   (InflateHeaderReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) m ctx.head0 ∧ HdrFix ctx m)
+
+/-- The memory facts the header proofs carry: `IfHeadOk0` and the readable totals (G28). -/
+def IfHeadOk (ctx : IfCtx) (m : Mem) : Prop := IfHeadOk0 ctx m ∧ IfTotals ctx m
 
 /-- Transport of one `HdrFix` clause along an equality of the current reads. -/
 theorem HdrFix.tr {ctx : IfCtx} {m m' : Mem} {f : String}
@@ -203,7 +206,7 @@ theorem Writable.congr_blk {m m' : Mem} {p : Val} {n : Nat} (h : Writable m p n)
   obtain ⟨b, off, blk, rfl, hb, hp, hin⟩ := h
   exact ⟨b, off, blk, rfl, (heq b rfl).trans hb, hp, hin⟩
 
-theorem IfHeadOk.entry (ctx : IfCtx) : IfHeadOk ctx ctx.mIn := by
+theorem IfHeadOk0.entry (ctx : IfCtx) : IfHeadOk0 ctx ctx.mIn := by
   rcases ctx.hheadC with h0 | ⟨hr, _⟩
   · exact Or.inl h0
   · exact Or.inr ⟨hr, fun _ _ => Or.inl rfl⟩
@@ -222,10 +225,10 @@ theorem IfHeadOk.tie {ctx : IfCtx} {m : Mem} {b : BlockId}
     · rw [e] at hp; cases hp; cases hpb
 
 /-- `IfHeadOk` only depends on the entry header blocks. -/
-theorem IfHeadOk.congr {ctx : IfCtx} {m m' : Mem} (h : IfHeadOk ctx m)
+theorem IfHeadOk0.congr {ctx : IfCtx} {m m' : Mem} (h : IfHeadOk0 ctx m)
     (heq : ∀ b, IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b → (m.blocks b).isSome = true →
       m'.blocks b = m.blocks b) :
-    IfHeadOk ctx m' := by
+    IfHeadOk0 ctx m' := by
   rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, hfix⟩
   · exact Or.inl h0
@@ -277,7 +280,7 @@ theorem HeaderDisjoint.of_fix {ctx : IfCtx} {m : Mem} {p : Val}
   exact ⟨h.1, g "extra" (by simp) h.2.1, g "name" (by simp) h.2.2.1, g "comment" (by simp) h.2.2.2⟩
 
 /-- `IfHeadOk` outside EXTRA gives `IfHead.headC` and `IfHead.headFix`. -/
-theorem IfHeadOk.toHead {ctx : IfCtx} {m : Mem} (h : IfHeadOk ctx m)
+theorem IfHeadOk0.toHead {ctx : IfCtx} {m : Mem} (h : IfHeadOk0 ctx m)
     (hmode : readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "mode" ≠ some 16185) :
     IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0 ctx.availIn0
       ctx.availOut0 m ctx.head0 ∧ HdrFix ctx m := by
@@ -295,13 +298,37 @@ theorem IfHeadOk.toHead {ctx : IfCtx} {m : Mem} (h : IfHeadOk ctx m)
     · exact Or.inl h
     · exact Or.inr (HeaderDisjoint.of_fix hfix h)
 
-theorem IfHeadOk.ofHead {ctx : IfCtx} {m : Mem}
+theorem IfHeadOk0.ofHead {ctx : IfCtx} {m : Mem}
     (hc : IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0 ctx.availIn0
       ctx.availOut0 m ctx.head0)
-    (hfix : HdrFix ctx m) : IfHeadOk ctx m := by
+    (hfix : HdrFix ctx m) : IfHeadOk0 ctx m := by
   rcases hc with h0 | ⟨hr, _⟩
   · exact Or.inl h0
   · exact Or.inr ⟨hr, hfix⟩
+
+theorem IfHeadOk.entry (ctx : IfCtx) : IfHeadOk ctx ctx.mIn := ⟨IfHeadOk0.entry ctx, IfTotals.entry ctx⟩
+
+theorem IfHeadOk.congr {ctx : IfCtx} {m m' : Mem} (h : IfHeadOk ctx m)
+    (heq : ∀ b, IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b → (m.blocks b).isSome = true →
+      m'.blocks b = m.blocks b) (ht : IfTotals ctx m') :
+    IfHeadOk ctx m' := ⟨h.1.congr heq, ht⟩
+
+theorem IfHeadOk.toHead {ctx : IfCtx} {m : Mem} (h : IfHeadOk ctx m)
+    (hmode : readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "mode" ≠ some 16185) :
+    IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0 ctx.availIn0
+      ctx.availOut0 m ctx.head0 ∧ HdrFix ctx m := h.1.toHead hmode
+
+theorem IfHeadOk.ofHead {ctx : IfCtx} {m : Mem}
+    (hc : IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0 ctx.availIn0
+      ctx.availOut0 m ctx.head0)
+    (hfix : HdrFix ctx m) (ht : IfTotals ctx m) : IfHeadOk ctx m := ⟨IfHeadOk0.ofHead hc hfix, ht⟩
+
+theorem hd_tot_of_eq {ctx : IfCtx} {m m' : Mem} (h : IfTotals ctx m) (e : m' = m) : IfTotals ctx m' :=
+  e ▸ h
+
+theorem hd_tot_ne_st {ctx : IfCtx} {m m' : Mem} (h : IfTotals ctx m)
+    (hblk : ∀ b, b ≠ ctx.iw.stBid → m'.blocks b = m.blocks b) : IfTotals ctx m' :=
+  h.of_sb_eq (hblk _ ctx.sb_ne_st)
 
 theorem IfStateAt.readNat_mode_b {ctx : IfCtx} {m : Mem} {sf : IfFields} (h : IfStateAt ctx m sf) :
     readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some sf.mode.toNat := by
@@ -309,10 +336,6 @@ theorem IfStateAt.readNat_mode_b {ctx : IfCtx} {m : Mem} {sf : IfFields} (h : If
     (readField?_state_eq (fd := ⟨"mode", 8, .typedef "inflate_mode" (.int .u32), 4, 4⟩)).trans
       (by simpa [Sem.readVal, CTy.unqual] using h _ (List.Mem.tail _ (List.Mem.head _)))
   unfold readNatField?; unfold IfCtx.st at h1; rw [h1]; rfl
-
-/-- G28: totals readable at every state satisfying `IfCore` (not carried by `IfCore`). -/
-def HdTotalsInv (ctx : IfCtx) : Prop :=
-  ∀ rv sf sv s, IfCore ctx rv sf sv s → IfTotals ctx s.mem
 
 theorem notEntry_of_range {m : Nat} (h1 : 16180 ≤ m) (h2 : m ≤ 16209) : ¬ IfEntryMode m := by
   have e1 : M_MEM = 16210 := rfl; have e2 : M_HEAD = 16180 := rfl
@@ -359,7 +382,6 @@ measure; on `goto inf_leave`, `IfLeavePost`. -/
 structure IfCaseK (ctx : IfCtx) (n : Nat) (k : ContPost) : Prop where
   brk : ∀ s', ifMeas ctx s' < n → IfLoopInvL ctx (ifMeas ctx s') s' → k.onBreak s'
   leave : ∀ s', IfLeavePostG ctx s' → k.onGoto "inf_leave" s'
-  tot : HdTotalsInv ctx
 
 /-- Facts available at the `case HEAD:` label (from `IfLoopInvL` with `mode = HEAD`). -/
 structure HeadEntry (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s : SymState) :
@@ -382,7 +404,7 @@ theorem HeadEntry.of_loopInvL {ctx : IfCtx} {n : Nat} {s : SymState} (h : IfLoop
   obtain ⟨rv, sf, sv, hh, hn⟩ := h
   have hmo := hmode sf ⟨rv, sv, hh.core⟩
   exact ⟨rv, sf, sv, ⟨hh.core, hh.inv, hh.ghost, hh.msg, hmo, hh.ret0 (by rw [hmo]; decide),
-    hh.head_eq, IfHeadOk.ofHead hh.headC hh.headFix, hh.headIn hmo, hh.lf.2.1,
+    hh.head_eq, IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2, hh.headIn hmo, hh.lf.2.1,
     Classical.byContradiction fun hne => absurd (hh.lf.1 hne) (by rw [hmo]; decide)⟩, hn⟩
 
 /-! ## 4. Sequencing helper (local copy of `Infback.ib_seq1`) -/

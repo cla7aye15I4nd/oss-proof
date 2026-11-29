@@ -39,7 +39,7 @@ theorem frozenDeflatePost_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   obtain ⟨_, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
   rcases hst with hbad | ⟨sb', soff', dw, nextIn, nextOut, availIn, availOut, owned, hd, hpt, htc, hinv, _, _, _,
-    _, hhd, _, _, hsbo, _, _, _, hni, hai, hno, hao, _, _, _⟩
+    _, hhd, _, _, hsbo, _, _, _, hni, hai, hno, hao, _, _, ⟨_, hsl⟩⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have hb := hmu.2
@@ -110,7 +110,7 @@ theorem frozenDeflatePost_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       rcases h with ⟨r, hr, h1⟩ | h
       · simp only [List.mem_singleton] at hr; subst hr; exact Or.inl h1.symm
       · exact h.elim),
-    LocalEffect.to_noHeapLeak hle (fun _ h => h.elim)⟩⟩,
+    LocalEffect.to_noHeapLeak hle (fun _ h => h.elim), hsl.congr_block (hown _ (by simp [DeflateWitness.ownedList]))⟩⟩,
     .ptr sb soff, _, _, rfl, hle, ⟨fun h => Val.noConfusion h, fun _ _ _ _ _ _ hp _ _ _ _ b h => ?_⟩⟩
   · rcases h with ⟨⟨a, ha⟩, ⟨b', hb'⟩, ⟨c, hc⟩, ⟨d, hd⟩⟩
     exact ⟨⟨a, (hSN _ (by decide)).trans ha⟩, ⟨b', (hSN _ (by decide)).trans hb'⟩,

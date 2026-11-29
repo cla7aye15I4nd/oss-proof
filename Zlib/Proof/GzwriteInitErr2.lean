@@ -25,7 +25,8 @@ theorem gzInitErrRet2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         [.ptr gw.gzBid 0, .int .i32 (BitVec.ofInt 32 (-4)), .ptr sb 0] ∧
       ∀ rv m2 os2, GzErrorCorePost prog gEnv m0 os0 (gzwOomMem m'' sb hle base) os
         [.ptr gw.gzBid 0, .int .i32 (BitVec.ofInt 32 (-4)), .ptr sb 0] rv m2 os2 →
-        FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os2 := by
+        FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os2 := by
+  have hPRE : GzWriteStepPre prog gEnv m0 os0 m os gw := ⟨hlib, hinv, hmode, hfresh, hstr, gzStrmMsgSafe_of_write hmode⟩
   have hgz_own : gw.gzBid ∈ gw.ownedList := by simp [GzWitness.ownedList]
   have hpath_own : gw.pathBid ∈ gw.ownedList := by simp [GzWitness.ownedList]
   have hnd := hinv.1
@@ -263,9 +264,8 @@ theorem gzInitErrRet2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       ⟨hlib2, rfl, rfl, rfl, rfl, hinv2, hmode2, hfresh2, fun b hb hnb => absurd (gzw_mem_clear_msg hb) hnb,
         hstr2, fun b hb => Or.inl hb, hfp2, hspp2, OSLocalEffect.to_noHeapLeak heff (fun _ ha => ha.elim),
         gzStrmMsgSafe_of_write hmode2⟩
-    refine ⟨⟨gw, BitVec.ofInt 32 (-1), gw2, rfl, rfl, Or.inr (by decide), Pstep, fun fld hf => ?_,
-      by unfold readIntField?; rw [hXp], fun _ => ⟨e', herr2, by rw [he']; decide⟩, fun h0 => absurd h0 (by decide)⟩,
-      gw, gw2, rfl, Pstep, L, fun _ => False,
+    refine gzw_initPostC_mk hPRE ⟨gw, BitVec.ofInt 32 (-1), gw2, rfl, rfl, Or.inr (by decide), Pstep, fun fld hf => ?_,
+      by unfold readIntField?; rw [hXp], fun _ => ⟨e', herr2, by rw [he']; decide⟩, fun h0 => absurd h0 (by decide)⟩ ⟨Pstep, L, fun _ => False,
       (heff.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h.elim)).congr_freed
         (fun b => ⟨fun hF => by
             rcases hF with h | ⟨h, _⟩; · exact h.elim

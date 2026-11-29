@@ -4,7 +4,7 @@ import Zlib.Proof.DeflateBlocksFlushStep
 # Block-function returns as identity posts (`Zlib.Proof.DeflateBlocksReturn`)
 
 `deflateBlockPost_refl`: at a `return r` point whose state satisfies the `r`-specific clauses of
-`DeflateBlockPost`, the frozen block post holds from that state to itself. Composed with the loop-head
+`dbA1_BlockPostO`, the frozen block post holds from that state to itself. Composed with the loop-head
 `BlockPostComposes` and the `DeflateBlockStep`s of the path (`fill_step_and_pre2`, `emit_step_and_pre2`,
 `flushBlock_step`, via `deflateBlockPost_of_step`), this yields the frozen post of every exit of
 `deflate_huff` / `deflate_rle`, e.g. `FLUSH_BLOCK`'s `return need_more` (`avail_out = 0`) and
@@ -39,15 +39,16 @@ theorem deflateBlockPost_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       aI = 0 ∧ look = 0 ∧ mav = 0)
     (hr1 : r.toInt = 1 → flush.toInt ≠ 0) (hr2 : r.toInt = 2 → aO = 0)
     (hr23 : r.toInt = 2 ∨ r.toInt = 3 → flush.toInt = 4)
-    (hr0 : r.toInt = 0 → aO = 0 ∨ (aI = 0 ∧ flush.toInt = 0)) :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 r) m os := by
+    (hr0 : r.toInt = 0 → aO = 0 ∨ (aI = 0 ∧ flush.toInt = 0))
+    (hslk : DeflateRestSlack prog.tags m dw) :
+    dbA1_FrozenBlockPostO prog gEnv m0 os0 m os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 r) m os := by
   refine ⟨⟨rfl, hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, nI, nO, nO, aI, aI, aO, aO,
     look, mav, pend, r, rfl, rfl, rfl, rfl, hr, hinv, hinv, id, rfl, r_ni, r_ai, r_no, r_ao,
     r_ni, r_ai, r_no, r_ao, r_lk, r_mav, r_pd, Nat.le_refl _, Nat.le_refl _, fun _ => rfl,
     fun h => absurd h (Nat.lt_irrefl _), fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _),
     hr13, hr1, hr2, hr23, hr0, fun _ _ => ?_, fun _ _ => rfl, PreservesOutsideRange.refl _ _ _ _,
     ⟨fun _ _ _ => rfl, fun b blk h0 h1 _ => by rw [h0] at h1; cases h1⟩,
-    StackPostPreserved.refl _ _, fun b blk hb _ => Or.inl (by simp [hb])⟩,
+    StackPostPreserved.refl _ _, fun b blk hb _ => Or.inl (by simp [hb]), hslk⟩,
     dw, sb, soff, nO, aO, aO, [], fun _ => False, rfl, hinv.1.2.2.2.2.2.2.2.1, r_no, r_ao, r_ao,
     LocalEffect.refl m os, fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) False.elim⟩
   dsimp only
@@ -61,7 +62,7 @@ noncomputable def deflateHuffSpec_fp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (hvc : DeflateHuffVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateHuffSpec h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) hvc
 
 /-- `deflate_rle` with the proved `flush_pending` spec plugged in. -/
@@ -71,7 +72,7 @@ noncomputable def deflateRleSpec_fp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
     (hvc : DeflateRleVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpec h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas hvc
 
 end Zlib.Proof

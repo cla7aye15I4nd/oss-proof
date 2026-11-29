@@ -236,7 +236,7 @@ theorem GzStateInvBase.congr_blocks_x {tP cX cI : Bool} {tags : TypeEnv} {gEnv :
       · intro hd0
         rcases hd_0 hd0 with ⟨outBid, dw, outBlk, xOff, outOff, avOut,
           houtw, hstrw, hout_b, hout_k, hout_p, hout_sz, hout_al, hout_f,
-          hdef, hgzhd0, ⟨wrap0, hwrap0, hwne0⟩, hacc, hxn, hno, havo, hle, heqsz, hbytes⟩
+          hdef, hgzhd0, ⟨wrap0, hwrap0, hwne0⟩, hacc, hxn, hno, havo, hle, heqsz, hbytes, hslk_d⟩
         have hout_eq : m2.blocks outBid = m1.blocks outBid :=
           hpres outBid (by simp [GzWitness.ownedList, houtw])
         have hst_dw_eq : m2.blocks dw.stBid = m1.blocks dw.stBid := by
@@ -248,7 +248,7 @@ theorem GzStateInvBase.congr_blocks_x {tP cX cI : Bool} {tags : TypeEnv} {gEnv :
           hout_eq ▸ hout_b, hout_k, hout_p, hout_sz, hout_al, ?_, ?_,
           by rw [readField?_congr_block tags hst_dw_eq]; exact hgzhd0,
           ⟨wrap0, by rw [readIntField?_congr_block tags hst_dw_eq]; exact hwrap0, hwne0⟩,
-          hacc.congr_block hgz, ?_, ?_, ?_, hle, heqsz, hbytes⟩
+          hacc.congr_block hgz, ?_, ?_, ?_, hle, heqsz, hbytes, hslk_d.congr_block hst_dw_eq⟩
         · rw [readField?_congr_block tags hgz]; exact hout_f
         · refine hdef.congr_blocks ?_ ?_
           · intro b hb

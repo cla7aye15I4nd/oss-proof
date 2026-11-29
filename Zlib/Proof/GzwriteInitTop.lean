@@ -22,7 +22,7 @@ def GzInitInFailSemHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : P
           [.ptr gw.gzBid 0, .int .i32 (BitVec.ofInt 32 (-4)), .ptr sb 0] ∧
         ∀ rv m2 os2, GzErrorCorePost prog gEnv m0 os0 (gzwOomMem m'' sb hle base) os'
           [.ptr gw.gzBid 0, .int .i32 (BitVec.ofInt 32 (-4)), .ptr sb 0] rv m2 os2 →
-          FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os2
+          FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os2
 
 theorem gzInitInFail_of_sem {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -46,7 +46,7 @@ noncomputable def gzInitSpecW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (HDR : GzInitDirRestHyp (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzInitSpecs h userExt D))
     (HDT : GzInitDirectRetHyp prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0) :=
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0) :=
   gzInitSpecOfHyps h userExt D (gzInitInFail_of_sem h userExt D HS) (gzInitAfterIn_of h userExt D HOF HDR HDT)
 
 end Zlib.Proof

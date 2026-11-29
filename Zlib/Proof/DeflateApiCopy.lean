@@ -30,7 +30,8 @@ def DeflateCopyPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
      ∃ sb soff dw, srcPtr = .ptr sb soff ∧
        TypedCell prog.tags m srcPtr (.structTy "z_stream_s") ∧
        DeflateStateInv prog.tags gEnv m srcPtr dw ∧
-       (∃ dt, readIntField? prog.tags m srcPtr "z_stream_s" "data_type" = some dt) ∧
+       ((∃ dt, readIntField? prog.tags m srcPtr "z_stream_s" "data_type" = some dt) ∧
+         DeflateRestSlack prog.tags m dw) ∧
        sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
        (∀ db doff, destPtr = .ptr db doff → db ≠ sb ∧ db ∉ dw.ownedList))
 
@@ -42,7 +43,8 @@ def DeflateCopyPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
      (∃ db doff, destPtr = .ptr db doff ∧
        ((r.toInt = 0 ∧ ∃ dw_c,
            DeflateStateInv prog.tags gEnv m' destPtr dw_c ∧
-           (∃ dt, readIntField? prog.tags m' destPtr "z_stream_s" "data_type" = some dt) ∧
+           ((∃ dt, readIntField? prog.tags m' destPtr "z_stream_s" "data_type" = some dt) ∧
+             DeflateRestSlack prog.tags m' dw_c) ∧
            (∀ b ∈ dw_c.ownedList, (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧
              b ≠ os0.errnoBlk ∧ b ≠ db) ∧
            LocalEffect m m' os os [(db, doff.toInt.toNat, doff.toInt.toNat + 112)]
@@ -92,8 +94,9 @@ noncomputable def deflateCopySpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         (fun ⟨db, doff, hpt, hres⟩ => by
           subst hpt
           exact ⟨db, doff, rfl, hres.imp
-            (fun ⟨hr0, iw_c, hiw_c, ⟨dt, hdt⟩, hfr, heff⟩ => ⟨hr0, iw_c, DeflateStateInv.congr_all hblks hiw_c,
-              ⟨dt, (readIntField?_congr_block prog.tags (hblks db)).trans hdt⟩, hfr, heff.post_ext hle hblks⟩)
+            (fun ⟨hr0, iw_c, hiw_c, ⟨⟨dt, hdt⟩, hslk⟩, hfr, heff⟩ => ⟨hr0, iw_c, DeflateStateInv.congr_all hblks hiw_c,
+              ⟨⟨dt, (readIntField?_congr_block prog.tags (hblks db)).trans hdt⟩,
+                DeflateRestSlack.congr_block (hblks _) hslk⟩, hfr, heff.post_ext hle hblks⟩)
             (fun ⟨hne0, heff⟩ => ⟨hne0, heff.post_ext hle hblks⟩)⟩)⟩)
     (by
       rintro m_clean m os args bs hslot ⟨hlib, d, s, rfl, hd, hs⟩
@@ -101,11 +104,13 @@ noncomputable def deflateCopySpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         hd.imp id fun ⟨db, doff, hpt, ⟨_, _, dblk, hp2, hdb, h1, h2, h3⟩, hm0, hne⟩ => by
           subst hpt; cases hp2
           exact ⟨db, doff, rfl, ⟨db, doff, dblk, rfl, hslot.blocks_eq_of_some hdb, h1, h2, h3⟩, hm0, hne⟩,
-        hs.imp id fun ⟨sb, soff, iw, hpt, ⟨_, _, sblk, hp2, hsb, h1, h2, h3⟩, hiw, ⟨dt, hdt⟩, hnot, hfr, hdisj⟩ => by
+        hs.imp id fun ⟨sb, soff, iw, hpt, ⟨_, _, sblk, hp2, hsb, h1, h2, h3⟩, hiw, ⟨⟨dt, hdt⟩, hslk⟩, hnot, hfr, hdisj⟩ => by
           subst hpt; cases hp2
           exact ⟨sb, soff, iw, rfl, ⟨sb, soff, sblk, rfl, hslot.blocks_eq_of_some hsb, h1, h2, h3⟩,
             DeflateStateInv.slot hslot ⟨_, hsb⟩ hiw,
-            ⟨dt, (readIntField?_congr_block prog.tags ((hslot.blocks_eq_of_some hsb).trans hsb.symm)).trans hdt⟩,
+            ⟨⟨dt, (readIntField?_congr_block prog.tags ((hslot.blocks_eq_of_some hsb).trans hsb.symm)).trans hdt⟩,
+              DeflateRestSlack.congr_block (by
+                obtain ⟨sb', hsb', _⟩ := hiw.1.2.1; exact (hslot.blocks_eq_of_some hsb').trans hsb'.symm) hslk⟩,
             hnot, hfr, hdisj⟩⟩)
     (by
       rintro m_clean m m_after os os' args rv bs hslot hstk
@@ -120,10 +125,14 @@ noncomputable def deflateCopySpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         injection hpt with h1 h2; subst h1 h2; cases hp2
         have hnot_db := hslot.not_mem_of_some hdb0
         exact Or.inr ⟨db, doff, rfl, hres.imp
-          (fun ⟨hr0, iw_c, hiw_c, ⟨dt, hdt⟩, hfr, heff⟩ =>
+          (fun ⟨hr0, iw_c, hiw_c, ⟨⟨dt, hdt⟩, hslk⟩, hfr, heff⟩ =>
             ⟨hr0, iw_c, DeflateStateInv.drop (fun b hb => let ⟨_, hb', hk', _⟩ := hiw_c.owned_heap b hb
                 (hslot.drop_blocks_eq_of_nonStack hstk hb' (by rw [hk']; decide)).1) hnot_db hiw_c,
-              ⟨dt, (readIntField?_congr_block prog.tags (dropBlks_blocks_not_mem m_after bs hnot_db)).trans hdt⟩,
+              ⟨⟨dt, (readIntField?_congr_block prog.tags (dropBlks_blocks_not_mem m_after bs hnot_db)).trans hdt⟩,
+                DeflateRestSlack.congr_block (dropBlks_blocks_not_mem m_after bs
+                  (by
+                    obtain ⟨_, hb', hk', _⟩ := hiw_c.owned_heap iw_c.stBid (by simp [DeflateWitness.ownedList])
+                    exact (hslot.drop_blocks_eq_of_nonStack hstk hb' (by rw [hk']; decide)).1)) hslk⟩,
               fun b hb => let ⟨hnm, hm0, hne_e, hne_d⟩ := hfr b hb
                 have hnot_b : b ∉ bs := fun hm => by
                   obtain ⟨b0, hb0, _⟩ := hslot.is_stack b hm

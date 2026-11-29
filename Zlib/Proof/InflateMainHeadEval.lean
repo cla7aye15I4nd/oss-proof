@@ -178,14 +178,14 @@ theorem headWinEval (ctx : IfCtx) (contracts : ContractEnv) : HeadWinEval ctx co
 theorem vc_head_case_main {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
-    (hTI : HdTotalsInv ctx) (hstep : IfInvStep ctx) (hgz : HeadGzipVC ctx strict contracts)
+    (hstep : IfInvStep ctx) (hgz : HeadGzipVC ctx strict contracts)
     (hdone : HeadDoneVC ctx strict contracts) (hset : HeadSetVC ctx strict contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (he : HeadEntry ctx rv sf sv s) (hn : n = ifMeas ctx s) (hK : IfCaseK ctx n k) :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (ifHeadTail ctx strict ++ rest) :=
-  vc_head_case hTI hstep
-    (headRestVC_of hgz hdone (headZlibVC_of hTI hstep (headCheckEval ctx contracts)
+  vc_head_case hstep
+    (headRestVC_of hgz hdone (headZlibVC_of hstep (headCheckEval ctx contracts)
       (headMethodEval ctx contracts) (headLenVC ctx strict contracts) (headWinEval ctx contracts)
       hset))
     hrest he hn hK

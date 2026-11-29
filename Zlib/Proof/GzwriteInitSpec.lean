@@ -1,4 +1,5 @@
 import Zlib.Proof.GzwriteInitPreds
+import Zlib.Proof.GzwriteInitCoh
 
 /-! # `gz_init` frame obligations and packaging (`Zlib.Proof.GzwriteInitSpec`)
 
@@ -112,5 +113,48 @@ noncomputable def gzInitSpecOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     h.prog_fns_gz_init (erase_annotateCStmt _ _) gz_init_params_scalar (Or.inl rfl)
     frozenGzInitPost_ext gzInitPre_mono frozenGzInitPost_stack
     (fun hslot hp hpo => frozenGzInitPost_drop hslot (frozenGzInitPost_stack hslot hp hpo).2.1 hp hpo) hvc
+
+theorem gzw_frozenInitPostC_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
+    (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
+    (hpo : FrozenGzInitPostC prog gEnv m0 os0 m os args rv m1 os') :
+    FrozenGzInitPostC prog gEnv m0 os0 m os args rv m2 os' :=
+  ⟨frozenGzInitPost_ext hle hblks hpo.1, fun gwX ha hX =>
+    let ⟨gw', F⟩ := hpo.2 gwX ha hX; ⟨gw', F.post_ext hle hblks⟩⟩
+
+theorem gzw_frozenInitPostC_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m) (hp : GzInitPre prog gEnv m0 os0 m_clean os args)
+    (hpo : FrozenGzInitPostC prog gEnv m0 os0 m os args rv m' os') :
+    m.nextBlock ≤ m'.nextBlock ∧
+    (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
+    (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
+      ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) :=
+  frozenGzInitPost_stack hslot hp hpo.1
+
+theorem gzw_frozenInitPostC_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m)
+    (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
+    (hp : GzInitPre prog gEnv m0 os0 m_clean os args)
+    (hpo : FrozenGzInitPostC prog gEnv m0 os0 m os args rv m_after os') :
+    FrozenGzInitPostC prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' :=
+  ⟨frozenGzInitPost_drop hslot hstk hp hpo.1, fun gwX ha hX =>
+    let ⟨gw', F⟩ := hpo.2 gwX ha (hslot.gzWriteStepPreCore hX); ⟨gw', F.drop hslot hstk hX.1⟩⟩
+
+/-- `gz_init` against the coherent post, from a `vcFn` proof of its body. -/
+noncomputable def gzInitSpecOfVCC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt)) (cfg : AnnConfig)
+    (hvc : vcFn prog zlibPointerConfig specs gzwriteTU_fn_gz_init
+      (annotateCStmt cfg gzwriteTU_fn_gz_init.body)
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0)) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0) :=
+  FrozenCallSpec.of_vcFn_local specs gzwriteTU_fn_gz_init
+    (annotateCStmt cfg gzwriteTU_fn_gz_init.body) _ _
+    h.prog_fns_gz_init (erase_annotateCStmt _ _) gz_init_params_scalar (Or.inl rfl)
+    gzw_frozenInitPostC_ext gzInitPre_mono gzw_frozenInitPostC_stack
+    (fun hslot hp hpo => gzw_frozenInitPostC_drop hslot (gzw_frozenInitPostC_stack hslot hp hpo).2.1 hp hpo) hvc
 
 end Zlib.Proof

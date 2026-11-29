@@ -1,4 +1,5 @@
 import Zlib.Proof.GzwritePreds
+import Zlib.Proof.DeflateMainSpec
 
 /-! # `gz_comp` frame obligations and packaging (`Zlib.Proof.GzwriteCompSpec`)
 
@@ -16,7 +17,7 @@ noncomputable def gzCompSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (GzwDeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt)

@@ -74,7 +74,6 @@ theorem hdr_cond_eval {ctx : IfCtx} {contracts : ContractEnv} {rv : IfRegs} {sf 
 theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
-    (hTI : HdTotalsInv ctx)
     (hctr : IfHdrContracts ctx contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (h : HdrState ctx n rv sf sv s) (hmode : sf.mode.toNat = 16181) (hK : IfCaseK ctx n k)
@@ -92,7 +91,7 @@ theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       (nbv := BitVec.ofInt IntKind.i32.bits ((16 : Nat) : Int)) h.core (by decide) rfl
       (fun rv1 s1 K _ _ _ hK => by rcases s1; rw [vcExprR_lit_mk]; exact hK) ?_ ?_
     · intro rv' s' hc' h0 _ hag hmem _
-      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem hK.tot)
+      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem)
     · intro rv' s' hc' hlo _ hag hhv hmem hos
       exact ⟨rv', hc', hlo, hag, hhv, hmem, hos⟩
   rintro s2 ⟨rv2, hc2, hlo2, hag2, hhv2, hmem2, _⟩
@@ -143,11 +142,11 @@ theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
       (∀ b, (s3.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb →
-        s'.mem.blocks b = s3.mem.blocks b) → k.onBreak s' := by
-    intro s' bid hc' hin hrd hblk hfr
-    obtain ⟨hlt, hinv'⟩ := hdr_bad_brk (ifInvStep_holds ctx) hTI h3.ws h3.core h3.inv
+        s'.mem.blocks b = s3.mem.blocks b) → (IfTotals ctx s3.mem → IfTotals ctx s'.mem) → k.onBreak s' := by
+    intro s' bid hc' hin hrd hblk hfr htf
+    obtain ⟨hlt, hinv'⟩ := hdr_bad_brk (ifInvStep_holds ctx) h3.ws h3.core h3.inv
       (by rw [show ({ sf with flags := i32Of v3 } : IfFields).mode = sf.mode from rfl]; exact hnt)
-      h3.headC h3.headOk hfr hcons3 hc' hin hrd hblk
+      h3.headC h3.headOk hfr hcons3 hc' hin hrd hblk (htf h3.headOk.2)
     exact hK.brk s' (Nat.lt_of_lt_of_le hlt h3.meas) hinv'
   refine if_seq1 (fun s' => s' = s3) (fun _ => rfl) (fun lbl => hrest lbl)
     (vc_if_bad (by decide) hc3 (hdr_cond_eval hc3 _ (Or.inl rfl)) hbadK (fun _ => rfl)) ?_

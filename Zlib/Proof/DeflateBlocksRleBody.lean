@@ -46,7 +46,7 @@ def RleS1VC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : Ext
       HuffMid prog gEnv m0 os0 s0 n s2 → K.normal s2) →
     (∀ s2, s2.regs.length = s1.regs.length → s2.stack.length = s1.stack.length →
       HuffBreakState prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (rleS1 prog gEnv m0 os0 scanInv scanMeas)
@@ -65,7 +65,7 @@ def RleRestVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : E
     (∀ s2, s2.regs.length = s1.regs.length → s2.stack.length = s1.stack.length →
       blockLoopMeas prog.tags s2 < n →
       blockLoopInv prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.normal s2) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (rleS2 prog gEnv m0 os0 scanInv scanMeas :: rleRest2 prog gEnv m0 os0 scanInv scanMeas)
@@ -101,7 +101,7 @@ noncomputable def deflateRleSpec_closed3 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (h1 : RleS1VC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas)
     (h2 : RleRestVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpec_closed2 h userExt ffw ftfb scanInv scanMeas (rleBodyVC_of h1 h2)
 
 end Zlib.Proof

@@ -26,7 +26,7 @@ theorem frozenDeflatePost_noop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       · simp at h
       · exact h.elim⟩
   · rcases hst with rfl | ⟨sb, soff, dw, nextIn, nextOut, availIn, availOut, owned, hd, rfl, _, hinv, _, _, _,
-      _, hhd, _, _, _, _, _, _, hni, hai, hno, hao, _, _, _⟩
+      _, hhd, _, _, _, _, _, _, hni, hai, hno, hao, _, _, ⟨_, hsl⟩⟩
     · exact Or.inl ⟨rfl, hr, MemBlocksUnchanged.refl m⟩
     · obtain ⟨wrap0, hwrap, _⟩ := hinv.1.2.2.2.2.2.2.2.2.2.1
       refine Or.inr ⟨sb, soff, dw, nextIn, nextIn, nextOut, nextOut, availIn, availIn, availOut, availOut,
@@ -42,7 +42,7 @@ theorem frozenDeflatePost_noop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
           rcases h with ⟨_, h, _⟩ | h
           · simp at h
           · exact h.elim),
-        LocalEffect.to_noHeapLeak hle (fun _ h => h.elim)⟩
+        LocalEffect.to_noHeapLeak hle (fun _ h => h.elim), hsl⟩
 
 end Zlib.Proof
 
@@ -68,7 +68,7 @@ theorem frozenDeflatePost_noop' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       · simp at h
       · exact h.elim⟩
   rcases hst with rfl | ⟨sb, soff, dw, nextIn, nextOut, availIn, availOut, owned, hd, rfl, _, hinv, _, _, _,
-    _, hhd, _, _, _, _, _, _, hni, hai, hno, hao, _, _, _⟩
+    _, hhd, _, _, _, _, _, _, hni, hai, hno, hao, _, _, ⟨_, hsl⟩⟩
   · exact Or.inl ⟨rfl, hr, hmu⟩
   · obtain ⟨wrap0, hwrap, _⟩ := hinv.1.2.2.2.2.2.2.2.2.2.1
     have rS : ∀ fld, readField? prog.tags m' (.ptr sb soff) "z_stream_s" fld =
@@ -95,7 +95,7 @@ theorem frozenDeflatePost_noop' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
         rcases h with ⟨_, h, _⟩ | h
         · simp at h
         · exact h.elim),
-      LocalEffect.to_noHeapLeak hle (fun _ h => h.elim)⟩
+      LocalEffect.to_noHeapLeak hle (fun _ h => h.elim), hsl.congr_block (hb _)⟩
     · exact StreamAccumulatorsInit.congr_block (hb sb) h
     · rcases hok with rfl | ⟨mb0, mblk0, rfl, hmb, hk, hp, ⟨b, off, len, he, hs⟩⟩
       · exact Or.inl rfl

@@ -3,6 +3,7 @@ import Zlib.Proof.DeflateReset
 import Zlib.Proof.TreesCore
 import Zlib.Proof.DeflateStateInit
 import Zlib.Proof.DeflateMainPostC
+import Zlib.Proof.DeflateMainCrcProto
 
 /-!
 # `deflate()` — decomposition, spec environment and packaging (`Zlib.Proof.DeflateMainSpec`)
@@ -156,8 +157,8 @@ noncomputable def deflateMainSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (TreesCore.trAlignSpec' h userExt).spec)
     (TreesCore.trStoredBlockSpec' h userExt).spec)
     w1.adler32)
-    w1.crc32)
-    w1.crc32_z)
+    (crc32ProtoCallSpec (ext := zlibExt userExt) h.base))
+    (dmCrc32zProtoCallSpec (ext := zlibExt userExt) h.base))
     (memcpySpec h.prog_fns_memcpy (zlibExt_memcpy_iff_dw userExt)))
     (memsetSpec h.prog_fns_memset (zlibExt_memset_iff_dw userExt)))
     B.stored.spec)

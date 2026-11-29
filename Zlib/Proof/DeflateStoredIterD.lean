@@ -152,7 +152,7 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   -- entry: the input block exists
   have hpreE' := hpreE
   obtain ⟨⟨⟨_, sPE, flE, strmPE, sbE, soffE, dwE, nIE, nOE', aIE, aOE', hargsE, hspE, hstrmPE, _, _, _, hinvE, _, _, _, _, _, _, _, _, _, _,
-    r_niE, r_aiE, r_noE, _, _, hwrE, _, hin_orE⟩, _⟩, stA, flA, hargsA, _, haccE⟩ := hpreE'
+    r_niE, r_aiE, r_noE, _, _, hwrE, _, hin_orE, _, _⟩, _⟩, stA, flA, hargsA, haccE⟩ := hpreE'
   subst hstrmPE hspE
   have eE : dwE.stBid = dwP.stBid := by
     have := (List.cons.inj hargsE).1
@@ -282,8 +282,8 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     fun h1 => (hout.2.1 h1).1, hout.2.2, Or.inr hw6, fun fld hf => (hst6 fld).trans (hfz fld hf),
     fun _ bks ss hb hs => ?_, ?_, fun _ => ?_, ?_,
     hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsboP, hdisjO, Or.inr ⟨hdE, hneE⟩, hfoot.2.2.2.2⟩
-  · obtain ⟨⟨lf, hlf, hne⟩, hsym⟩ := hxL
-    exact ⟨⟨lf, by rw [hI6]; exact hlf, hne⟩, by rw [hN6]; exact hsym⟩
+  · obtain ⟨⟨lf, hlf, hne⟩, hsym, bvx, hbvx, hbvx8⟩ := hxL
+    exact ⟨⟨lf, by rw [hI6]; exact hlf, hne⟩, by rw [hN6]; exact hsym, bvx, by rw [hN6]; exact hbvx, hbvx8⟩
   · rw [hst6]; exact hpoL
   · rw [hN6]; exact hpdL
   · unfold readNatField? at htin ⊢; rw [hz6 "total_in" (by decide) ⟨_, by deflate_schema_field_tac⟩]; exact htin

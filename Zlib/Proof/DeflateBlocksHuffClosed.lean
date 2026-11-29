@@ -25,7 +25,7 @@ def HuffFlushGlue (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :
     (∀ s3, s3.regs.length = r.length → s3.stack.length = 0 →
       blockLoopMeas prog.tags s3 < n →
       blockLoopInv prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s3) s3 → K.normal s3) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     FlushBlockObl prog gEnv m0 os0 K r m os stBid 0
 
@@ -51,7 +51,7 @@ noncomputable def deflateHuffSpec_closed2 {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (hG : HuffFlushGlue prog gEnv m0 os0)
     (hT : HuffTailVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateHuffSpec_closed h userExt ffw ftfb
     (huffEmitVC_holds h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
     (huffFlushBlockVC_of_glue h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) hG) hT

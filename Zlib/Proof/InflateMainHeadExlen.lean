@@ -15,11 +15,11 @@ open Zlib.Proof.Infback (infStatePtrTy strmParamTy)
 
 set_option maxRecDepth 200000
 
-theorem IfHeadOk.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
-    (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
+theorem IfHeadOk0.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
+    (h : IfHeadOk0 ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
     (hlo : lo = ho.toInt.toNat + 32) (hhi : hi = ho.toInt.toNat + 36)
     (helen : ∃ elen, readNatField? ctx.prog.tags m' ctx.head0 "gz_header_s" "extra_len" = some elen) :
-    IfHeadOk ctx m' := by
+    IfHeadOk0 ctx m' := by
   rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, htie⟩
   · exact Or.inl h0
@@ -84,6 +84,13 @@ theorem IfHeadOk.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64
   · exact HdrFix.tr f_nmax (htie _ (by simp))
   · exact HdrFix.tr f_comm (htie _ (by simp))
   · exact HdrFix.tr f_cmax (htie _ (by simp))
+
+theorem IfHeadOk.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
+    (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
+    (hlo : lo = ho.toInt.toNat + 32) (hhi : hi = ho.toInt.toNat + 36)
+    (helen : ∃ elen, readNatField? ctx.prog.tags m' ctx.head0 "gz_header_s" "extra_len" = some elen) :
+    IfHeadOk ctx m' :=
+  ⟨IfHeadOk0.step_elen h.1 hptr hmut hlo hhi helen, hd_tot_hb h.2 hptr hmut⟩
 
 theorem vc_head_store_uInt {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
@@ -211,14 +218,14 @@ theorem headIfStore_elen {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   dsimp only
   rw [vcExprR_lit_mk]
   dsimp only [CTy.decay, Sem.ofIntCast]
-  rcases hho with h0 | ⟨⟨htc, hrest⟩, hfix⟩
+  rcases hho with ⟨h0 | ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   · rw [hhd, h0]
     erw [vcBinary_null_zero_ne]
     split
     · unfold vcBranch vcTruthy
-      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc (Or.inl h0) hinv hmsg (fun hn => absurd h0 hn)⟩
+      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg (fun hn => absurd h0 hn)⟩
     · rename_i hnp; exact absurd (by decide) hnp
-  have hho : IfHeadOk ctx m := Or.inr ⟨⟨htc, hrest⟩, hfix⟩
+  have hho : IfHeadOk ctx m := ⟨Or.inr ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   have htc0 := htc
   obtain ⟨hb, ho, hblk, hptr, hbk, hperm, _, _⟩ := htc0
   rw [hptr] at htc
@@ -289,7 +296,7 @@ theorem readElen_fr {ctx : IfCtx} {s s' : SymState} (hho : IfHeadOk ctx s.mem) (
     (hnn : ctx.head0 ≠ .null) :
     readNatField? ctx.prog.tags s'.mem ctx.head0 "gz_header_s" "extra_len" =
       readNatField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" "extra_len" := by
-  rcases hho with h0 | ⟨⟨htc, _⟩, _⟩
+  rcases hho with ⟨h0 | ⟨⟨htc, _⟩, _⟩, hhoT⟩
   · exact absurd h0 hnn
   obtain ⟨hb, ho, hblk, hptr, hbk, _⟩ := htc
   have hhb : IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 hb := Or.inl (by rw [hptr]; rfl)
@@ -349,7 +356,7 @@ theorem vc_exlen_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
           try dsimp only
           rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (rLen := (mkIfRegs ctx rv).length)
             (sLen := ctx.stkEnv.length) (by rw [hc'.regs_eq]; rfl) (by rw [hc'.stack_eq])]
-          exact hdr_leave_of_pull h hc' h0 hag hmem hK.tot
+          exact hdr_leave_of_pull h hc' h0 hag hmem
         · intro rv' s' hc' hlo _ hag hhv hmem hos
           exact ⟨rv', hc', hlo, hag, hhv, hmem, hos⟩
       rintro s2 ⟨rv2, hc2, hlo2, hag2, hhv2, hmem2, _⟩

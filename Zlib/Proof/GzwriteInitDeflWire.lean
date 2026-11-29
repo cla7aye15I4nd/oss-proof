@@ -62,7 +62,7 @@ noncomputable def gzInitSpecD {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       (DeflateInit2Pre prog gEnv m0 os0) (DeflateInit2PostW prog gEnv m0 os0))
     (HOK : GzInitDeflOkHyp (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzInitSpecs h userExt D)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0) :=
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0) :=
   gzInitSpec2 h userExt D (gzInitDeflHyp_of h userExt D HOK)
 
 end Zlib.Proof

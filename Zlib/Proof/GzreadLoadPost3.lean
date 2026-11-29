@@ -87,7 +87,7 @@ theorem libOk (F : GzLoadFin prog gEnv m0 os0 m os gw bb bo len hb hoff mf osf h
     ⟨eblk', by rw [F.eff.2.1]; exact heb', by rw [hm.1, hes], by rw [hm.2.1, hea], by rw [hm.2.2.1, hep], by rw [hm.2.2.2.1, hek]⟩
   have hro : ∀ blk, m.blocks b = some blk → blk.perm = .ro := fun blk hb' => by
     obtain ⟨b0, hb0⟩ := Option.isSome_iff_exists.mp hm0
-    have hro0 := (hlib.2.1 b b0 hb0 hne).1
+    have hro0 := (hlib.2.1.1 b b0 hb0 hne).1
     have := hlib.2.2.roGlobals b hm0 hne
     rw [this, hb0] at hb'; cases hb'; exact hro0
   have hfresh := F.step.2.2.2.1

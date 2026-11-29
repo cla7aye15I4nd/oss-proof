@@ -111,7 +111,7 @@ theorem vc_str_then {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n :
   · refine hK.leave _ ?_
     try dsimp only
     rw [hexit]
-    exact hdr_leave_of_state h h0 hK.tot
+    exact hdr_leave_of_state h h0
   rintro s1 ⟨rfl, hpos⟩
   -- `copy = 0;`
   refine if_seq1 (fun s2 => IfCore ctx { rv with copy := .int .u32 0 } sf sv s2 ∧ s2.mem = m)
@@ -162,7 +162,7 @@ theorem vc_str_then {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n :
     refine hK.leave _ ?_
     try dsimp only
     rw [hexit]
-    refine hdr_leave_of_state h6 ?_ hK.tot
+    refine hdr_leave_of_state h6 ?_
     have hl0 : lv ≠ 0 := (bv32_ofNat_ne0 hlv32).mp hne
     have := hex3 hl0
     dsimp only at this ⊢

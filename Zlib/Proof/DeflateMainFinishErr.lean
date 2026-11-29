@@ -123,6 +123,7 @@ theorem dmFinErr3_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dm_pre_congr hpre0 hinv hinv3 (fun x hx' => hob x (fun e => hx' (e ▸ hstO))) hlib3
       (hTm _ (by decide)) (by unfold readIntField?; rw [hTm _ (by decide)])
       (by unfold readNatField?; rw [hTm _ (by decide)])
+      (dm_slack_of_ne "last_flush" hTm (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv))
   have hst6I : readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "status" = some 666 := by
     unfold readIntField?; rw [hst6]; decide
   have hok_s := zStreamLayoutOK_of_init h

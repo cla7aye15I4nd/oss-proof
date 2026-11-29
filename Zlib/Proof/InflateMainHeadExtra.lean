@@ -140,9 +140,9 @@ theorem extraBody_eq : extraBody = .block [
   rfl
 
 theorem hdr_leave_of_state {ctx : IfCtx} {n : Nat} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
-    {s : SymState} (h : HdrState ctx n rv sf sv s) (h0 : rv.have_ = 0) (hTI : HdTotalsInv ctx) :
+    {s : SymState} (h : HdrState ctx n rv sf sv s) (h0 : rv.have_ = 0) :
     IfLeavePostG ctx s := by
-  refine ⟨rv, sf, sv, h.core, h.inv, ⟨?_, ?_⟩, h.msg, ?_, ?_, ⟨fun _ => h.lo, h.ws, hTI _ _ _ _ h.core⟩⟩
+  refine ⟨rv, sf, sv, h.core, h.inv, ⟨?_, ?_⟩, h.msg, ?_, ?_, ⟨fun _ => h.lo, h.ws, h.headOk.2⟩⟩
   · intro hm0 hb0 hhv
     have := h.cons hm0 hb0
     omega
@@ -333,7 +333,7 @@ theorem vc_extra_body {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
     try dsimp only
     rw [Zlib.Proof.Infback.exitBlock_same_len (s := ⟨mkIfRegs ctx rv3, ctx.stkEnv, m3, os3⟩)
       (rLen := (mkIfRegs ctx rv).length) (sLen := ctx.stkEnv.length) rfl rfl]
-    refine hdr_leave_of_state h3 ?_ hK.tot
+    refine hdr_leave_of_state h3 ?_
     rcases hor3 with h0 | h0
     · exfalso; apply hne
       have : sf3.length = 0 := BitVec.eq_of_toNat_eq h0

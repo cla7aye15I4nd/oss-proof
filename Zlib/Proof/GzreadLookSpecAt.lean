@@ -8,6 +8,55 @@ namespace Zlib.Proof.Gzread
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
+theorem gzr_lookTail7_congr {prog : Prog} {m m1 m2 : Mem} {os os' : OSState} {gw gw' : GzWitness} {r : BitVec 32}
+    (h1 : m2.blocks gw'.gzBid = m1.blocks gw'.gzBid)
+    (hst : ∀ iw', gw'.stream? = some (.inl iw') → m2.blocks iw'.stBid = m1.blocks iw'.stBid)
+    (hsz : r.toInt = 0 →
+      ∃ sz how',
+        readNatField? prog.tags m1 (.ptr gw'.gzBid 0) "gz_state" "size" = some sz ∧ sz ≥ 8 ∧
+        readIntField? prog.tags m1 (.ptr gw'.gzBid 0) "gz_state" "how" = some how' ∧
+        (how' = 0 ∨ how' = 1 ∨ how' = 2) ∧
+        (how' = 2 →
+          ∃ iw', gw'.stream? = some (.inl iw') ∧
+            readNatField? prog.tags m1 (.ptr iw'.stBid 0) "inflate_state" "mode" = some 16180 ∧
+            readNatField? prog.tags m1 (.ptr iw'.stBid 0) "inflate_state" "bits" = some 0 ∧
+            ∀ rb, os.readBudget = some rb →
+              ∃ rb', os'.readBudget = some rb' ∧
+                (rb' < rb ∨
+                  (rb' = rb ∧
+                    ∀ availIn0 availIn',
+                      readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some availIn0 →
+                      readNatField? prog.tags m1 (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some availIn' →
+                      availIn' ≤ availIn0))) ∧
+        (how' = 1 → readNatField? prog.tags m1 (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some 0)) :
+    r.toInt = 0 →
+      ∃ sz how',
+        readNatField? prog.tags m2 (.ptr gw'.gzBid 0) "gz_state" "size" = some sz ∧ sz ≥ 8 ∧
+        readIntField? prog.tags m2 (.ptr gw'.gzBid 0) "gz_state" "how" = some how' ∧
+        (how' = 0 ∨ how' = 1 ∨ how' = 2) ∧
+        (how' = 2 →
+          ∃ iw', gw'.stream? = some (.inl iw') ∧
+            readNatField? prog.tags m2 (.ptr iw'.stBid 0) "inflate_state" "mode" = some 16180 ∧
+            readNatField? prog.tags m2 (.ptr iw'.stBid 0) "inflate_state" "bits" = some 0 ∧
+            ∀ rb, os.readBudget = some rb →
+              ∃ rb', os'.readBudget = some rb' ∧
+                (rb' < rb ∨
+                  (rb' = rb ∧
+                    ∀ availIn0 availIn',
+                      readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some availIn0 →
+                      readNatField? prog.tags m2 (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some availIn' →
+                      availIn' ≤ availIn0))) ∧
+        (how' = 1 → readNatField? prog.tags m2 (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some 0) := by
+  intro h0
+  obtain ⟨sz, hw, x1, x2, x3, x4, x5, x6⟩ := hsz h0
+  obtain ⟨s2, h2, y1, y2, y3, y4, y5⟩ := gzLookPostTail_congr (gw := gw) (os := os) (os' := os') h1 hst
+    (fun _ => ⟨sz, hw, x1, x2, x3, x4, x5⟩) h0
+  refine ⟨s2, h2, y1, y2, y3, y4, y5, fun e => ?_⟩
+  have hh : readIntField? prog.tags m1 (.ptr gw'.gzBid 0) "gz_state" "how" = some h2 := by
+    rw [← readIntField?_congr_block prog.tags h1]; exact y3
+  rw [x3] at hh; cases hh
+  rw [readNatField?_congr_block prog.tags h1]; exact x6 e
+
 theorem gzr_lookAt_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
@@ -18,7 +67,7 @@ theorem gzr_lookAt_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     fun hi => GzStateInvBase.congr_blocks (fun b _ => hblks b) (fun b _ _ _ _ => hblks b) (hinvI hi),
     by rw [readIntField?_congr_block prog.tags hg]; exact hpos, by rw [readIntField?_congr_block prog.tags hg]; exact hskip,
     fun h0 h1 => by rw [readNatField?_congr_block prog.tags hg]; exact hh1 h0 h1, fun h0 h1 hhow => ?_, hbud1, hbud2,
-    hfz.post_ext hle hblks, gzLookPostTail_congr hg (fun iw' _ => hblks iw'.stBid) hsz⟩
+    hfz.post_ext hle hblks, gzr_lookTail7_congr hg (fun iw' _ => hblks iw'.stBid) hsz⟩
   rw [readIntField?_congr_block prog.tags hg] at hhow
   obtain ⟨hA, hB⟩ := hh0 h0 h1 hhow
   refine ⟨by rw [readNatField?_congr_block prog.tags hg]; exact hA, ?_⟩
@@ -84,8 +133,8 @@ theorem gzr_lookAt_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         by rw [readNatField?_congr_block prog.tags hDg]; exact hav⟩
     · exact Or.inr hB
   · intro h0
-    obtain ⟨sz, how', hs, hs8, hh, hh3, h2⟩ := gzLookPostTail_congr hDg hst' hsz h0
-    refine ⟨sz, how', hs, hs8, hh, hh3, fun hw2 => ?_⟩
+    obtain ⟨sz, how', hs, hs8, hh, hh3, h2, h7⟩ := gzr_lookTail7_congr hDg hst' hsz h0
+    refine ⟨sz, how', hs, hs8, hh, hh3, fun hw2 => ?_, h7⟩
     obtain ⟨iw', hiw, hmd, hbt, hrb⟩ := h2 hw2
     refine ⟨iw', hiw, hmd, hbt, fun rb hr' => ?_⟩
     obtain ⟨rb', hr'', hc⟩ := hrb rb hr'

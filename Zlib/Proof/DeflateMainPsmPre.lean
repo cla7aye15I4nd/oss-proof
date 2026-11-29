@@ -130,7 +130,7 @@ theorem dmPsmPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have epd : pd = 0 := by rw [hpd5] at r5; exact (Option.some.inj r5).symm
   have epo : pOut = 0 := k9 epd
   subst epd epo
-  exact ⟨hlib5, .ptr dw0.stBid 0, hv, .ptr sb soff, sb, soff, dw0, 0, pbs, b4, rfl, rfl, rfl, hinv5, hsbo,
-    by simpa using r4, hpd5, r2, by omega, hbv5, hb48, Or.inr ⟨lb, r1, by omega⟩⟩
+  exact ⟨⟨hlib5, .ptr dw0.stBid 0, hv, .ptr sb soff, sb, soff, dw0, 0, pbs, b4, rfl, rfl, rfl, hinv5, hsbo,
+    by simpa using r4, hpd5, r2, by omega, hbv5, hb48, Or.inr ⟨lb, r1, by omega⟩⟩, hpd5⟩
 
 end Zlib.Proof

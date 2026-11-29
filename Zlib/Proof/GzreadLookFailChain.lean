@@ -29,7 +29,7 @@ theorem gzr_failRel_of_chain {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (h3 : StructAt prog.tags m3 gz 0 gzStateSchema true vals3)
     (hv3 : vals3 "size" = some (.int .u32 (BitVec.ofInt 32 0))) (h4 : MemMutRange m2 m3 gz 40 44) :
     GzrLookFailRel prog.tags m os gz m3 os2 := by
-  obtain ⟨hos4, hnb4, _, hkeep4, hf1, hf2, _, hnew4, hgz4⟩ := hA
+  obtain ⟨hos4, hnb4, _, hkeep4, hf1, hf2, _, hnew4, hgz4, _⟩ := hA
   obtain ⟨mS, _, hr1, hr2, hz5⟩ := hS
   obtain ⟨hro, _⟩ := gzL_verStr_alloc (base := base) hle hsz
   obtain ⟨⟨hos', _, strmPtr, wb, streamSz, verPtr, r', hargs, hret, hspp, hcase⟩,

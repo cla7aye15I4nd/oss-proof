@@ -43,7 +43,7 @@ def HuffEmitted (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymS
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) ∧
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) ∧
     s2.regs.lookup "bflush" = some (.int .i32 bfv, .int .i32) ∧
-    DeflateFastPre prog gEnv m0 os0 s2.mem s2.os [.ptr stBid 0, .int .i32 flush] ∧
+    dbA1_FastPreO prog gEnv m0 os0 s2.mem s2.os [.ptr stBid 0, .int .i32 flush] ∧
     BlockPostComposes prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush] s2.mem ∧
     blockLoopMeas prog.tags s2 < n ∧
     (bfv.toInt = 0 → DeflateFastPre2 prog gEnv m0 os0 s2.mem s2.os [.ptr stBid 0, .int .i32 flush]) ∧
@@ -78,7 +78,7 @@ def HuffFlushBlockVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (user
     (∀ s3, s3.regs.length = s2.regs.length → s3.stack.length = s2.stack.length →
       blockLoopMeas prog.tags s3 < n →
       blockLoopInv prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s3) s3 → K.normal s3) →
-    (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
+    (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (huffS6Then prog gEnv m0 os0)
@@ -133,7 +133,7 @@ noncomputable def deflateHuffSpec_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (hF : HuffFlushBlockVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
     (hT : HuffTailVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateHuffSpec_fp h userExt ffw ftfb
     (deflateHuffVC_of h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       (huffBodyVC_of (huffS1VC_holds h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))

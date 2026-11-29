@@ -177,7 +177,7 @@ def DeflateRleVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt 
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat) : Prop :=
   vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_rle
     (deflateRleAnn prog gEnv m0 os0 scanInv scanMeas) (DeflateFastPre2 prog gEnv m0 os0)
-    (FrozenDeflateBlockPost prog gEnv m0 os0)
+    (dbA1_FrozenBlockPostO prog gEnv m0 os0)
 
 noncomputable def deflateRleSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -186,10 +186,10 @@ noncomputable def deflateRleSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
     (hvc : DeflateRleVC prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_rle
     (deflateRleAnn prog gEnv m0 os0 scanInv scanMeas) (DeflateFastPre2 prog gEnv m0 os0)
-    (FrozenDeflateBlockPost prog gEnv m0 os0)
+    (dbA1_FrozenBlockPostO prog gEnv m0 os0)
     h.prog_fns_deflate_rle (deflateRleAnn_erase prog gEnv m0 os0 scanInv scanMeas)
     (by intro p hp; simp [deflateTU_fn_deflate_rle] at hp; rcases hp with rfl | rfl <;> rfl)
     (Or.inl rfl) deflateBlockPost_ext (deflateFastPre2_mono h) deflateBlockPost_stack

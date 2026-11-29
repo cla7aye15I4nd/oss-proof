@@ -112,14 +112,14 @@ set_option linter.unusedSimpArgs false in
 /-- `strm->total_out += out;` -/
 theorem hd_vc_tot_out {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IfRegs} {o : Nat} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
-    (hTI : HdTotalsInv ctx) (hm : HdMid ctx rv o sf sv s)
+    (hm : HdMid ctx rv o sf sv s) (htot : IfTotals ctx s.mem)
     (hk : ∀ s', HdMid ctx rv o sf sv s' → SetFr ctx s s' → s'.os = s.os → k.normal s') :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s hdTotOut := by
   obtain ⟨hc, hregs, ho⟩ := hm
   rcases s with ⟨regs, stk, m, os⟩
   dsimp only at hregs hc
   subst hregs
-  obtain ⟨t, hrdt⟩ := (hTI _ _ _ _ hc).2
+  obtain ⟨t, hrdt⟩ := htot.2
   dsimp only at hrdt
   have hlu_strm : (mkIfRegs ctx { rv with out := o }).lookup "strm" = some (.ptr ctx.sb ctx.soff, strmParamTy) := rfl
   have hlu_out : (mkIfRegs ctx { rv with out := o }).lookup "out" =
@@ -168,7 +168,7 @@ theorem hd_vc_tot_out {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     have h1 : (sblk.baseAddr.toNat + ctx.soff.toInt.toNat) % 8 = 0 := hal1.2
     have h2 : (ctx.soff.toInt + (40 : Int)).toNat = ctx.soff.toInt.toNat + 40 := by omega
     rw [h2]; omega
-  obtain ⟨m3, hwr, _, hmut⟩ :=
+  obtain ⟨m3, hwr, hrb, hmut⟩ :=
     Zlib.Proof.Infback.writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags)
       (off := Int64.ofInt (ctx.soff.toInt + ((40 : Nat) : Int))) (ty := hdULongTy)
       (v := .int .u64 (hdAddOut t o)) hsb hsp hin halg rfl ⟨_, rfl⟩
@@ -178,7 +178,16 @@ theorem hd_vc_tot_out {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   erw [hwr]
   try dsimp only
   have hc3 := hc.step_sb_mut hmut (by omega) (by omega) (Or.inl (by omega))
-  refine hk ⟨_, stk, m3, os⟩ ⟨hc3, rfl, ho⟩ ⟨fun b _ _ hb _ => hmut.2.1 b hb, ?_⟩ rfl
+  refine hk ⟨_, stk, m3, os⟩ ⟨hc3, rfl, ho⟩ ⟨fun b _ _ hb _ => hmut.2.1 b hb, ?_, ?_⟩ rfl
+  rotate_left
+  · intro ht
+    obtain ⟨⟨ti, h1⟩, _⟩ := ht
+    refine ⟨⟨ti, ?_⟩, ⟨_, hrb⟩⟩
+    have ho16 : (Int64.ofInt (ctx.soff.toInt + ((16 : Nat) : Int))).toInt = ctx.soff.toInt + 16 :=
+      int64_ofInt_toInt (by omega) (by omega)
+    rw [Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hsb (by rw [ho16]; omega)
+      (by rw [hsz8, ho16]; omega) (Or.inr (by rw [hsz8, ho16]; omega))]
+    exact h1
   show readField? ctx.prog.tags m3 ctx.strm _ _ = readField? ctx.prog.tags m ctx.strm _ _
   rw [readField?_strm_eq, readField?_strm_eq]
   have ho48 : (Int64.ofInt (ctx.soff.toInt + ((48 : Nat) : Int))).toInt = ctx.soff.toInt + 48 :=
@@ -377,7 +386,7 @@ theorem hd_chkCmp_eval {ctx : IfCtx} {contracts : ContractEnv} {rv : IfRegs} {sf
 
 /-- The middle of the CHECK block from the `UPDATE_CHECK` statement (`hupd`). -/
 theorem hd_chkMid_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
-    (hTI : HdTotalsInv ctx) (hupd : HdChkUpdVC ctx strict contracts) : HdChkMidVC ctx strict contracts := by
+    (hupd : HdChkUpdVC ctx strict contracts) : HdChkMidVC ctx strict contracts := by
   intro n rv rv2 sf sv s s2 k' hh hmode hn hc2 hag hhv hmem hlo hbrk
   have hc := hh.core
   rw [hd_chkMid_eq]
@@ -385,7 +394,7 @@ theorem hd_chkMid_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (fun _ => rfl) (hd_vc_out_sub hc2 (fun s' hm hme _ => ⟨hm, hme⟩)) ?_
   rintro s3 ⟨hm3, hme3⟩
   refine if_seq1 (fun s4 => HdMid ctx rv2 (rv2.out - rv2.left) sf sv s4 ∧ SetFr ctx s3 s4) (fun _ => rfl)
-    (fun _ => rfl) (hd_vc_tot_out hTI hm3 (fun s' hm hf _ => ⟨hm, hf⟩)) ?_
+    (fun _ => rfl) (hd_vc_tot_out hm3 (hd_tot_of_eq hh.lf.2.2 (hme3.trans hmem)) (fun s' hm hf _ => ⟨hm, hf⟩)) ?_
   rintro s4 ⟨hm4, hf4⟩
   refine if_seq1 (fun s5 => HdMid ctx rv2 (rv2.out - rv2.left)
       { sf with total := hdAddOut sf.total (rv2.out - rv2.left) } sv s5 ∧ SetFr ctx s4 s5) (fun _ => rfl)
@@ -406,10 +415,10 @@ theorem hd_chkMid_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     ifInvStep_holds ctx s.mem s7.mem s.os s7.os sf _ hh.inv hc.state_at hc7.state_at
       ⟨rfl, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, Or.inl rfl,
         fun _ => hw8⟩ hc.base hc7.base hc.frame hc7.frame
-  have hho7 : IfHeadOk ctx s7.mem := (IfHeadOk.ofHead hh.headC hh.headFix).of_fr hfr
+  have hho7 : IfHeadOk ctx s7.mem := (IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2).of_fr hfr
   rcases s7 with ⟨regs7, stk7, m7, os7⟩
   rw [vcStmtListGen_singleton_mk, hd_chkCmp_eq]
-  refine vc_if_bad (P := True) (by decide) hc7 (hd_chkCmp_eval hc7) (fun s' bid hc' hin hrd hblk hfr' => ?_)
+  refine vc_if_bad (P := True) (by decide) hc7 (hd_chkCmp_eval hc7) (fun s' bid hc' hin hrd hblk hfr' htf => ?_)
     (fun _ => ⟨_, ck, hdAddOut sf.total (rv2.out - rv2.left), hc7, hfr, by dsimp only; omega, rfl, rfl, rfl, rfl⟩)
   have hcons : ctx.mode0 = M_HEAD → ctx.bits0 = 0 → ({ rv2 with out := rv2.left } : IfRegs).have_ < ctx.availIn0 := by
     intro hm0 hb0
@@ -421,8 +430,8 @@ theorem hd_chkMid_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       have e1 : M_HEAD = 16180 := rfl; have e2 : M_TYPEDO = 16192 := rfl
       rcases hmo with h1 | h1 <;> omega
   obtain ⟨_, hinv'⟩ := hdr_bad_brk (sf := { { sf with total := hdAddOut sf.total (rv2.out - rv2.left) } with check := ck })
-    (ifInvStep_holds ctx) hTI hh.lf.2.1 hc7 hinv7
-    (by show ifTerminal sf.mode.toNat = false; rw [hmode]; decide) hh.head_eq hho7 hfr' hcons hc' hin hrd hblk
+    (ifInvStep_holds ctx) hh.lf.2.1 hc7 hinv7
+    (by show ifTerminal sf.mode.toNat = false; rw [hmode]; decide) hh.head_eq hho7 hfr' hcons hc' hin hrd hblk (htf hho7.2)
   refine hbrk s' ?_ hinv'
   rw [hn, ifMeas_eq hc' hc'.state_at.hd_readNat_mode, ifMeas_eq hc hc.state_at.hd_readNat_mode]
   exact ifMeasOf_lt_of_terminal (by rw [hmode]; decide) (by dsimp only; decide)
