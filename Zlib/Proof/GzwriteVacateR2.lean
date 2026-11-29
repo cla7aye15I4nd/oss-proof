@@ -47,11 +47,11 @@ theorem gzw_vacR_mk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   refine ⟨Fr, fun gwX ha hX => ?_, fun gz ha hr => ?_, fun gz a0 a' ha _ ha0 ha' => ?_⟩
   · have hg : gwX.gzBid = gw.gzBid := by
       simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.symm
-    obtain ⟨gwY, hgY, _, _, FY⟩ := hpo.2 gwX 0 (by rw [hg]) (gzw_vacPre_stepF hX) sz (by rw [hg]; exact hsz) hpos
+    obtain ⟨gwY, hgY, _, _, FY⟩ := hpo.2 gwX 0 (by rw [hg]; rfl) (gzw_vacPre_stepF hX) sz (by rw [hg]; exact hsz) hpos
     exact ⟨gwY, hgY, T gwX gwY (hgY.trans hg) FY⟩
   · exfalso
     have hg : gz = gw.gzBid := by
-      simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha
+      simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.symm
     subst hg
     obtain ⟨gwp, _, hargsp, hstepP, _, _⟩ := hp
     have hgp : gwp.gzBid = gw.gzBid := by
@@ -68,7 +68,7 @@ theorem gzw_vacR_mk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
       have := gzwvr2_inj (by omega) (by omega) ho''
       omega
   · have hg : gz = gw.gzBid := by
-      simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha
+      simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.symm
     subst hg
     rw [hav] at ha0; cases ha0
     rw [hv] at ha'; cases ha'
