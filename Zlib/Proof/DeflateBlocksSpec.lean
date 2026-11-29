@@ -84,7 +84,8 @@ Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField
     `CLEAR_HASH`. The shifted form becomes the plain form after `slide_hash`. Entering level 0 is only possible with
     `lookahead = 0` (deflate(Z_BLOCK) at 567–570), so `look0 = 0 ≤` the bytes stored meanwhile. ✓
 - Discharges: fast `hM11` (`FastBreakM11`, together with M21), slow `hH` (`SlowEntryHeadObl`) and `hfw`
-  (`FillWindowM11`). Status: VERIFIED by this walk; the level-0 shifted branch is UNCHECKED in Lean.
+  (`FillWindowM11`). Status: VERIFIED by this walk; the level-0 shifted branch (now frozen in `DeflateHeadHorizon`)
+  CHECKED by the stored agent's per-writer walk (deflate_stored slide, deflateParams slide_hash / CLEAR_HASH).
 
 ## M17. `prev_length` rest clause (invariant clause)
 - Predicate: `DeflateBaseRestExtra` (Invariant.lean). Clauses (C1), (C2):
@@ -149,7 +150,10 @@ Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField
   `2^32 − 1` while the uInt distance `strstart − 1 − match_start` stays `MAX_DIST`. The C code computes the
   distance in `uInt` (1384), so it is correct and safe. Fix: LOCAL (consume the existing invariant clause
   `ma = 1 ∧ 3 ≤ ml → 1 ≤ (ofNat ss − 1 − ofNat ms).toNat ≤ wsize − 262` in BitVec form in G4's arm), no spec change.
-  Status: VERIFIED (counterexample constructed by hand; reachability of the edge UNCHECKED).
+  Status: VERIFIED. The edge is REACHABLE (deflate_slow: else arm with `match_start = S − MAX_DIST = wsize − 1` at
+  `S + 1 = wsize + MAX_DIST`, next prologue's fill_window slides) but HARMLESS: the previous-match arm tallies
+  `(uInt)(strstart − 1 − prev_match) = MAX_DIST`, the true distance, and nothing reads the window through
+  `prev_match`. Keep only the unsigned-distance form (proved as `dbM2_dist_holds`).
 
 ## M23. I2 with the pending lazy literal (`dbN1_RestSlackO`)
 - Predicate: `dbN1_RestSlackO` (Invariant.lean 2395–2406), I2. Clause (replaces I2; weaker, so existing proofs of
@@ -172,9 +176,9 @@ Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField
   | FLUSH_BLOCK (`sym_next = 0`, `block_start = strstart`) | left side = −ma + 86·sym_end ≤ 86·3·32767 |
   | fill_window slide (strstart, block_start −= wsize) | 0 |
   | lm_init / deflateResetKeep / deflateSetDictionary (`block_start = strstart`, sn = 0) | as after a flush |
-  | deflate_stored (level 0, sn = 0; `block_start` reset to strstart or shifted with it) | UNCHECKED bound on `strstart − block_start` (≤ window_size expected) |
+  | deflate_stored (level 0, sn = 0; `block_start` reset to strstart or shifted with it) | `0 ≤ ss − bs ≤ window_size` (CHECKED by the stored agent) |
   | deflateParams | 0 |
-- Discharges: slow `hI2` (`dbG6_ElseI2Slack`). Status: VERIFIED except the deflate_stored row (UNCHECKED).
+- Discharges: slow `hI2` (`dbG6_ElseI2Slack`). Status: VERIFIED (deflate_stored row checked by the stored agent).
 
 ## C6. Block functions with `avail_out = 0` at entry
 - Our proofs use the pre's `avail_out > 0` (`haO`) only to RE-ESTABLISH the pre (the loop invariant's copy) at a
@@ -202,6 +206,19 @@ Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField
   plus the full clause, delivered by `dbM3_deflate{Huff,Rle,Fast,Slow}Spec` (DeflateBlocksM3Top.lean).
   Status: VERIFIED (proved for all four).
 
+## C9. `deflate_slow`'s lazy-literal arm flushes at a state violating `DeflateStateInv`
+- Site: `else if (s->match_available) { _tr_tally_lit(s, window[strstart-1], bflush); if (bflush)
+  FLUSH_BLOCK_ONLY(s, 0); s->strstart++; s->lookahead--; … }`. This iteration's `INSERT_STRING` (when
+  `lookahead ≥ 3`) wrote `head[ins_h] = strstart`, and FLUSH_BLOCK_ONLY runs BEFORE `strstart++`: the strict head
+  clause `hv = 0 ∨ hv + insert < strstart` fails (`hv = strstart ≥ 1`), and the lazy distance clause
+  (`ma = 1 ∧ 3 ≤ ml → 1 ≤ strstart − 1 − match_start`) is not yet re-established. Reachable whenever the symbol
+  buffer fills with a lazy literal pending.
+- Frozen `TrFlushBlockPre` (FrozenSpecs.lean ~1268) and `FlushPendingPre` require `DeflateStateInv`, so the call
+  pre is unsatisfiable there. `_tr_flush_block` / `flush_pending` read neither `head` nor the match fields: SAFE.
+- Fix: SPEC. A slow-site contract (as M7 did for `block_start`) over a relaxed invariant: strict head
+  `hv + insert ≤ strstart`, distance clause dropped; post re-establishes the same relaxed form. Alternative: an
+  exception entry. Blocks: slow `hMa` (`dbP6_SlowMaArmVCS`), narrowed to `dbQ1_MaContObl`. Status: VERIFIED (Q1).
+
 ## deflateParams agent's rest clause `(sym_next ≠ 0 → block_start < strstart) ∧ (status = 42 → sym_next = 0)`
 - First conjunct, per exit:
   - fast / rle / huff, prologue need_more: every tally since the last flush is followed in the same iteration by
@@ -221,7 +238,7 @@ Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField
 - Second conjunct: block functions run only with `status = BUSY_STATE (113)` (`DeflateBlockPre`), so it is vacuous for
   them → CONFIRMED.
 
-UNCHECKED items: 3 (the level-0 shifted M11 branch in Lean; reachability of the M22(b) edge; the deflate_stored row of M23).
+UNCHECKED items: 0 (M11 level-0 branch and M23 stored row checked by the stored agent; M22(b) reachable, harmless).
 
 # Block compressors (`deflate_huff`, `deflate_rle`, ...): corrected predicates, the
 `FLUSH_BLOCK` precondition lemma, and `dbA1_FrozenBlockPostO` framing (`Zlib.Proof.DeflateBlocksSpec`)
@@ -545,6 +562,18 @@ def dbP1x_Fin (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   readIntField? tags m (.ptr stBid 0) "internal_state" "block_start" =
     (readNatField? tags m (.ptr stBid 0) "internal_state" "strstart").map Nat.cast
 
+/-- `sym_next = 0 ∧ block_start = strstart` (after `FLUSH_BLOCK`). -/
+def dbP1x_SnBs (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  readNatField? tags m (.ptr stBid 0) "internal_state" "sym_next" = some 0 ∧
+  readIntField? tags m (.ptr stBid 0) "internal_state" "block_start" =
+    (readNatField? tags m (.ptr stBid 0) "internal_state" "strstart").map Nat.cast
+
+/-- `avail_out = 0` after a `FLUSH_BLOCK`, together with the finish-clause facts. -/
+def dbP1x_Ao (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  (∃ sb soff, readField? tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
+    readNatField? tags m (.ptr sb soff) "z_stream_s" "avail_out" = some 0) ∧
+  dbP1x_Fin tags m stBid
+
 /-- The Phase-2 block-post clauses beyond `dbN1_FrozenBlockPostOld`: the finish clause (`r ∈ {2,3}`),
 clause 21 (`need_more` with output space → nothing pending) and clause 23 (strict emit-tuple decrease when
 output was produced and `r ∈ {0,1}`). -/
@@ -642,6 +671,27 @@ theorem dbP1x_Y_retarget {prog : Prog} {m m1 m2 : Mem} {args : List Val} {rv : V
   · simp only [Val.int.injEq, heq_eq_eq, true_and] at hr
     subst hr
     rcases hr01 with h | h <;> exact absurd h (by decide)
+
+/-- `dbP1x_Y` at a return from `m` to itself (clause 23 vacuous). -/
+theorem dbP1x_Y_same {prog : Prog} {m : Mem} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
+    {r : BitVec IntKind.u32.bits}
+    (hfin : r.toInt = 2 ∨ r.toInt = 3 → dbP1x_Fin prog.tags m stBid)
+    (h21 : r.toInt = 0 → ∀ sb soff,
+      readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+      ∀ aO' p', readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some aO' →
+      readNatField? prog.tags m (.ptr stBid 0) "internal_state" "pending" = some p' → aO' ≠ 0 → p' = 0) :
+    dbP1x_Y prog m [.ptr stBid 0, .int .i32 flush] (.int .u32 r) m := by
+  intro st fl r' sb soff ha hr hs
+  have e1 : st = stBid := by
+    simp only [List.cons.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at ha
+    exact ha.1.symm
+  subst e1
+  have e2 : r' = r := by
+    simp only [Val.int.injEq, heq_eq_eq, true_and] at hr; exact hr.symm
+  subst e2
+  refine ⟨hfin, fun h0 => h21 h0 sb soff hs, fun dw aI aI' aO aO' _ _ _ _ _ _ h1 h2 hlt => ?_⟩
+  have e := Option.some.inj (h2.symm.trans h1)
+  omega
 
 theorem dbP1x_Y_ext {prog : Prog} {m m1 m2 : Mem} {args : List Val} {ret : Val}
     (hblks : ∀ b, m2.blocks b = m1.blocks b) (hy : dbP1x_Y prog m args ret m1) :

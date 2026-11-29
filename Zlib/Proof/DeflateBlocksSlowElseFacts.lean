@@ -59,10 +59,29 @@ def dbG6_ElseLmFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pro
 (frozen-pre gap, see the module doc). -/
 def dbG6_SlowLevelClause (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat),
+    s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
     dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss →
     ∀ lvl stg, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "level" = some lvl →
       readIntField? prog.tags m (.ptr stBid 0) "internal_state" "strategy" = some stg →
       4 ≤ lvl ∧ stg ≠ 2 ∧ stg ≠ 3
+
+/-- Item 4 holds: M22 is part of `DeflateSlowPre2` (the slow loop invariant, `dbTF_M22`). -/
+theorem dbTF_slowLevel_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    dbG6_SlowLevelClause prog gEnv m0 os0 := by
+  intro s0 n r r' m m6 os stBid look ss hs hpre lvl stg h1 h2
+  obtain ⟨⟨hmid, _⟩, _⟩ := hpre
+  obtain ⟨_, _, _, _, stB, flB, hl1', _, hspre, _⟩ := hmid
+  rw [hs] at hl1'
+  simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at hl1'
+  subst hl1'
+  dsimp only at hspre
+  obtain ⟨_, stB3, fl3, hargs3, _, lv, sg, q1, q2, q3, q4, q5⟩ := hspre
+  have e3 := (List.cons.inj hargs3).1
+  injection e3 with e3a _
+  subst e3a
+  obtain rfl := Option.some.inj (q1.symm.trans h1)
+  obtain rfl := Option.some.inj (q3.symm.trans h2)
+  exact ⟨q2, q4, q5⟩
 
 /-- Item 5 (M23), now in the merged form: at the else arm's pre-state the I2' bound
 `strstart − block_start − match_available + 86·(sym_end − sym_next) ≤ 2^30` (the loop extra's I2 clause).
@@ -88,7 +107,7 @@ theorem dbM1_elseI2Slack_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at hl1'
   subst hl1'
   dsimp only at hspre
-  obtain ⟨_, stB3, fl3, hargs3, hx⟩ := hspre
+  obtain ⟨_, stB3, fl3, hargs3, hx, hM22⟩ := hspre
   have e3 := (List.cons.inj hargs3).1
   injection e3 with e3a _
   subst e3a
@@ -100,7 +119,7 @@ theorem dbG6_elseFacts_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hLv : dbG6_SlowLevelClause prog gEnv m0 os0)
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0) : dbG3_ElseFacts prog gEnv m0 os0 := by
   intro s0 n r r' m m6 os stBid look ss _ _ _ _ _ _ _ hs hpre _ _ _ _ _ _ _
-  exact ⟨hLv s0 n r r' m m6 os stBid look ss hpre, hI2 s0 n r r' m m6 os stBid look ss hs hpre⟩
+  exact ⟨hLv s0 n r r' m m6 os stBid look ss hs hpre, hI2 s0 n r r' m m6 os stBid look ss hs hpre⟩
 
 /-- `deflate_slow` against the frozen types with the else-arm facts split into their three gaps. -/
 noncomputable def dbG6_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -118,7 +137,7 @@ noncomputable def dbG6_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
     (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
+      (dbTF_SlowPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbG5_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG6_elseFacts_of hLv hI2) hA2
 
 /-- G7: `deflate_slow` with G6's `hLm` (`dbG6_ElseLmFacts`) discharged: the three facts are now carried
@@ -139,7 +158,7 @@ noncomputable def dbG7_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
     (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
+      (dbTF_SlowPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbG6_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa hLv hI2 hA2
 
 end Zlib.Proof

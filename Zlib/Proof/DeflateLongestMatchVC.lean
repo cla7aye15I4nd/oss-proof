@@ -94,7 +94,7 @@ theorem lm_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · rw [lm_outerMeas_eq hcm32]
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hpl258, _, hs0, _, _, _, _, _, _, ⟨ms0, hms0⟩⟩ := id hc
     exact ⟨c, hc, rfl, rfl, by lm_reg_tac, hch, c.prevLen, se, se1, .undef, .undef, ch, c.fv0, [], rfl, rfl,
-      rfl, SymHeap1B.init hs0, fun _ _ => rfl, Nat.le_refl _, hpl258,
+      rfl, MemMutRange.refl _ _ _ _, SymHeap1B.init hs0, fun _ _ => rfl, Nat.le_refl _, hpl258,
       fun hlt => absurd hlt (Nat.lt_irrefl _), ⟨ms0, hms0⟩, fun w hw => absurd hw List.not_mem_nil⟩
   · intro s hdone
     obtain ⟨c', hc', hm', hos', hsr', bl, cm', hit⟩ := hdone

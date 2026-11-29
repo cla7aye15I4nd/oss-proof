@@ -30,17 +30,46 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
+/-- M22 (frozen in `DeflateSlowPre`): `deflate_slow` runs only with `4 ≤ level` and `strategy ∉ {2, 3}`;
+neither field is written by the block functions, so it is part of the slow loop invariant. -/
+def dbTF_M22 (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  ∃ lvl stg, readIntField? tags m (.ptr stBid 0) "internal_state" "level" = some lvl ∧ 4 ≤ lvl ∧
+    readIntField? tags m (.ptr stBid 0) "internal_state" "strategy" = some stg ∧ stg ≠ 2 ∧ stg ≠ 3
+
+theorem dbTF_M22.congr_block {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
+    (h : m2.blocks stBid = m1.blocks stBid) (hx : dbTF_M22 tags m1 stBid) : dbTF_M22 tags m2 stBid := by
+  simp only [dbTF_M22, readIntField?_congr_block tags h]
+  exact hx
+
+theorem dbTF_M22.of_fields {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
+    (hl : readIntField? tags m2 (.ptr stBid 0) "internal_state" "level" =
+      readIntField? tags m1 (.ptr stBid 0) "internal_state" "level")
+    (hs : readIntField? tags m2 (.ptr stBid 0) "internal_state" "strategy" =
+      readIntField? tags m1 (.ptr stBid 0) "internal_state" "strategy")
+    (hx : dbTF_M22 tags m1 stBid) : dbTF_M22 tags m2 stBid := by
+  simp only [dbTF_M22, hl, hs]
+  exact hx
+
 def DeflateSlowPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
   dbA1_LevelPosPreO prog gEnv m0 os0 m os args ∧
-  ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧ DeflateBlockLoopExtra prog.tags m stBid
+  ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧ DeflateBlockLoopExtra prog.tags m stBid ∧
+    dbTF_M22 prog.tags m stBid
+
+/-- The slow chain's entry pre: `dbN1_LevelPosPreOld` plus M22 (`dbN1_BlockPreOld ∧ W`-shaped for `dbN1_conv`). -/
+def dbTF_SlowPreOld (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  dbN1_BlockPreOld prog gEnv m0 os0 m os args ∧
+  ((∃ sPtr flush lvl, args = [sPtr, .int .i32 flush] ∧
+    readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 0 < lvl) ∧
+   ∀ stBid flush, args = [.ptr stBid 0, .int .i32 flush] → dbTF_M22 prog.tags m stBid)
 
 theorem dbD1_slack_of_spre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
     {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
     (hp : DeflateSlowPre2 prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush]) :
     ∀ dw : DeflateWitness, dw.stBid = stBid → dbN1_RestSlackO prog.tags m dw := by
   intro dw hst
-  rcases hp with ⟨⟨_, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩, stB3, fl3, hargs3, hx⟩
+  rcases hp with ⟨⟨_, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩, stB3, fl3, hargs3, hx, -⟩
   obtain ⟨rfl, -⟩ := List.cons.inj hargs2
   have e3 := (List.cons.inj hargs3).1
   injection e3 with e3a _

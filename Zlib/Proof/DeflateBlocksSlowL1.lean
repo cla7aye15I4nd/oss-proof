@@ -26,7 +26,7 @@ theorem dbL1_slowBreakPl_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at hl1
   subst hl1
   rcases hpre with ⟨⟨⟨_, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
-      _, hinv, ⟨st, hst, _⟩, _⟩, _⟩, stB3, fl3, hargs3, hx⟩
+      _, hinv, ⟨st, hst, _⟩, _⟩, _⟩, stB3, fl3, hargs3, hx, hM22⟩
   subst hsp hstrmp
   have hst' : stBid = dw.stBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.1
@@ -66,7 +66,7 @@ noncomputable def dbL1_deflateSlowSpec0 {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
     (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
+      (dbTF_SlowPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbA2_deflateSlowSpec h userExt hLmEff hDist hEntry hFl hMa hLv hI2 ⟨dbL1_slowBreakPl_holds, hEI⟩
 
 end Zlib.Proof

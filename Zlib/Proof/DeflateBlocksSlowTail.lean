@@ -122,7 +122,7 @@ theorem fastTailGlue_of_finishM {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       (fun m3 hstep hpre3 hlk hsn3 => ?_) (fun m3 hstep hao _ hsl => ?_) (fun _ _ _ hl => absurd hl (by decide))
       (fun _ _ _ hl => absurd hl (by decide))
     · exact hKn m3 s0.os (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
-        (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre3) hpre3.1 hsn3 (hlk.trans hlk') (step_availIn_zero hstep hai') hfl0' hf4)))
+        (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre3) hpre3.1 hsn3.1 (hlk.trans hlk') (step_availIn_zero hstep hai') hfl0' hf4)))
     · exact hKr _ _ _ (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
         (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
   · subst hz
@@ -304,7 +304,8 @@ theorem slowTailVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨⟨hbp, sPx, flx, lvx, hax, hlx, hl0x⟩, hx2⟩ := hpre
     have esp : Val.ptr dw.stBid 0 = sPx := (List.cons.inj hax).1
     subst esp
-    exact ⟨⟨hbp, _, flx, lvx, hax, hlx, hl0x, hq0⟩, hx2⟩
+    obtain ⟨stX, flX, haX, hxX, -⟩ := hx2
+    exact ⟨⟨hbp, _, flx, lvx, hax, hlx, hl0x, hq0⟩, stX, flX, haX, hxX⟩
   have hma_rf := st_rf_i32_of_rif (fd := ⟨"match_available", 168, .int .i32, 4, 4⟩) hok rfl
     (by deflate_schema_field_tac) rfl hq0
   have hstk0 : stk = [] := hstk.trans hs0

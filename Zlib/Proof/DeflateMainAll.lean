@@ -107,7 +107,7 @@ noncomputable def dmSpecOfBodyP {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 theorem dmXE_ext {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {args : List Val} {ret : Val}
     (hblks : ∀ b, m2.blocks b = m1.blocks b) (hx : DeflateXExtra prog gEnv m args ret m1) :
     DeflateXExtra prog gEnv m args ret m2 :=
-  have h' := dmXET_ext hblks (⟨hx.1, hx.2.1, fun _ => hx.2.2⟩ : DeflateXExtraT prog gEnv m args ret m1)
+  have h' := dmXETail_ext hblks (⟨hx.1, hx.2.1, fun _ => hx.2.2⟩ : DeflateXExtraTail prog gEnv m args ret m1)
   ⟨h'.1, h'.2.1, fun r hr hr2 => dm_symRest_stEq (fun _ _ _ _ _ _ => hblks _) (hx.2.2 r hr hr2)⟩
 
 /-- The body obligation from the gaps. -/
@@ -136,9 +136,9 @@ noncomputable def deflateSpecWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (fun hle hb hpo => ⟨⟨frozenDeflatePostC_ext hle hb hpo.1.1, dmX_ext hb hpo.1.2⟩, dmXE_ext hb hpo.2⟩)
     (fun {m_clean} {_} {_} {_} {_} {args} {_} {_} hs hk hp hpo =>
       ⟨⟨dm_dropC hs hk hp.1 hpo.1.1, dmX_drop hs hp.1 hpo.1.2⟩,
-       (dmXET_drop hs hp.1 (⟨hpo.2.1, hpo.2.2.1, fun _ => hpo.2.2.2⟩ :
-          DeflateXExtraT prog gEnv _ args _ _)).toX (dm_symRestPre_proved m_clean _ args hp.1)⟩)
-    (dmBodyObl_weaken (fun m os args _ _ _ hp hpo => ⟨hpo.1, hpo.2.toX (dm_symRestPre_proved m os args hp.1)⟩) (dmBodyAll h userExt B))
+       (dmXETail_drop hs hp.1 (⟨hpo.2.1, hpo.2.2.1, fun _ => hpo.2.2.2⟩ :
+          DeflateXExtraTail prog gEnv _ args _ _)).toX (dm_symRestPre_proved m_clean _ args hp.1)⟩)
+    (dmBodyObl_weaken (fun m os args _ _ _ hp hpo => ⟨hpo.1, hpo.2.1.toX (dm_symRestPre_proved m os args hp.1)⟩) (dmBodyAll h userExt B))
 
 /-- Precondition weakening of a `FrozenCallSpec` along `Pre₂ → Pre₁` with `Pre₁ → Pre₂` (the strengthened
 precondition is implied). -/

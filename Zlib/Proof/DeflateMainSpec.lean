@@ -310,16 +310,21 @@ def DeflateXExtraC (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret :
     (DeflateSymRestAt prog gEnv m args m → DeflateSymNextRest prog gEnv m args ret m')
 
 /-- `DeflateXExtra` at the function level, the `sym_next` clause still under the entry rest clause. -/
-def DeflateXExtraT (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+def DeflateXExtraTail (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
   DeflateLastFlushOut prog gEnv m args ret m' ∧ DeflateNotFinishState prog gEnv m args ret m' ∧
     (DeflateSymRestAt prog gEnv m args m → DeflateSymNextRest prog gEnv m args ret m')
 
+/-- The entry guard and the exit facts needed by callers of `deflate`. -/
+def DeflateXExtraT (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  DeflateXExtraTail prog gEnv m args ret m' ∧ DeflateNotFinishState prog gEnv m args ret m
+
 theorem DeflateXExtraC.toT {prog : Prog} {gEnv : Env} {m : Mem} {args : List Val} {ret : Val} {m' : Mem}
     (hf : DeflateEntryFin prog gEnv m args) (h : DeflateXExtraC prog gEnv m args ret m') :
-    DeflateXExtraT prog gEnv m args ret m' := ⟨h.1, h.2.1 hf, h.2.2⟩
+    DeflateXExtraT prog gEnv m args ret m' :=
+  ⟨⟨h.1, h.2.1 hf, h.2.2⟩, fun sb soff fl _ dw ha _ _ hn hi hs => hn (hf sb soff fl dw ha hi hs)⟩
 
-theorem DeflateXExtraT.toX {prog : Prog} {gEnv : Env} {m : Mem} {args : List Val} {ret : Val} {m' : Mem}
-    (hs : DeflateSymRestAt prog gEnv m args m) (h : DeflateXExtraT prog gEnv m args ret m') :
+theorem DeflateXExtraTail.toX {prog : Prog} {gEnv : Env} {m : Mem} {args : List Val} {ret : Val} {m' : Mem}
+    (hs : DeflateSymRestAt prog gEnv m args m) (h : DeflateXExtraTail prog gEnv m args ret m') :
     DeflateXExtra prog gEnv m args ret m' := ⟨h.1, h.2.1, h.2.2 hs⟩
 
 end DeflateMain

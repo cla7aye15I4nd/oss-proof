@@ -42,8 +42,9 @@ theorem lm_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have e_pl : c.prevLen = prevLen := Option.some.inj (r_plc.symm.trans r_pl)
   have e_ws : 2 ^ c.wb = wsize := Option.some.inj (r_wsc.symm.trans r_ws)
   have e_la : c.look = lookahead := Option.some.inj (r_lac.symm.trans r_la)
-  obtain ⟨se, se1, ln, mt, ch, fv, written, -, -, -, shb, hfv, hbl0, hbl1, hms, ⟨msx, hexv⟩, hwr⟩ := hit
+  obtain ⟨se, se1, ln, mt, ch, fv, written, -, -, -, hrange, shb, hfv, hbl0, hbl1, hms, ⟨msx, hexv⟩, hwr⟩ := hit
   rw [hm0, hos0, hstc] at shb
+  rw [hm0, hstc] at hrange
   have hok := internalStateLayoutOK_of_init h
   have hcomp := internalStateSchemaComplete_of_init h
   have hnd' : [dw.stBid, dw.winBid, dw.prevBid, dw.headBid, dw.pbufBid].Nodup := hinv.1.1
@@ -127,7 +128,7 @@ theorem lm_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have heq := heff.2.2.1 b (by simp [hb]) (touchesBlock_nil b) hnm id
       exact ⟨fun _ => heq.trans hb, ⟨blk, heq.trans hb, hk⟩⟩⟩,
     LocalEffect.to_noHeapLeak heff (fun _ hf => False.elim hf)⟩,
-    dw, by rw [hargs]; rfl, heff⟩
+    dw, by rw [hargs]; rfl, hrange, heff⟩
   · first | rw [hvn] | rw [hvn'] | erw [hvn]
     rcases hv with ⟨rfl, h1⟩ | ⟨rfl, _⟩ <;> omega
   · first | rw [hvn] | rw [hvn'] | erw [hvn]

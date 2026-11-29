@@ -23,7 +23,7 @@ theorem deflateSlowPre2_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
   rcases hp with ⟨⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, hf0, hf5,
       htc, hinv, ⟨st, hst, hst113⟩, ⟨ti, hti⟩, ⟨to_, hto⟩, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr,
       r_ni, r_ai, r_no, r_ao, haO, hwr, hdisj, hin_or⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
-      stB3, fl3, hargs3, hx⟩
+      stB3, fl3, hargs3, hx, hM22⟩
   subst hsp hstrm hargs
   obtain ⟨rfl, -⟩ := List.cons.inj hargs2
   have e3 := (List.cons.inj hargs3).1
@@ -47,7 +47,7 @@ theorem deflateSlowPre2_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
       by rw [readNatField?_congr_block _ hsb_eq]; exact r_ao,
       haO, hslot.writable hwr, hdisj, hin_or.imp id (fun ⟨a, b, c⟩ => ⟨hslot.readable a, b, c⟩)⟩,
     .ptr dw.stBid 0, fl2, lvl, hargs2, by rw [readIntField?_congr_block _ hst_eq]; exact hlvl, hlvl0⟩,
-    dw.stBid, fl3, hargs3, hx.congr_block hst_eq⟩
+    dw.stBid, fl3, hargs3, hx.congr_block hst_eq, hM22.congr_block hst_eq⟩
   rcases hlvl_or with ⟨l, hl, hl0⟩ | ⟨dt, hdt⟩
   · exact Or.inl ⟨l, by rw [readIntField?_congr_block _ hst_eq]; exact hl, hl0⟩
   · exact Or.inr ⟨dt, by rw [readIntField?_congr_block _ hsb_eq]; exact hdt⟩

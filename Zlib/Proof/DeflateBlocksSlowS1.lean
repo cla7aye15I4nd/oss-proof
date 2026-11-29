@@ -266,7 +266,7 @@ theorem slow_fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   rcases hp with ⟨⟨⟨hlib, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, hf0, hf5,
       htc, hinv, hstatus, hti, hto, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr,
       r_ni, r_ai, r_no, r_ao, haO, hwr, hdisj, hin_or⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
-      stB3, fl3, hargs3, hx⟩
+      stB3, fl3, hargs3, hx, hM22⟩
   subst hsp hstrm
   have hA : stBid = dw.stBid ∧ flush = flush' := by
     simp only [List.cons.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at hargs
@@ -376,7 +376,8 @@ theorem slow_fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       ?_, ⟨ti, hti'⟩, ⟨to_, hto'⟩, Or.inr ⟨dt, hdt'⟩, (hrd "pending_out" (by simp)).trans hpo,
       (hN "pending" (by simp)).trans hpend, hsb, hfresh, hm0sb, hsberr, r_nif', r_aif', no1, ao1, haO,
       ⟨ob, ooff, oblk, rfl, hob1.trans hob, hoperm, hoin⟩, hdisj, ?_⟩,
-    .ptr dw.stBid 0, flush, lvl, rfl, (hI "level" (by simp)).trans hlvl, hlvl0⟩, dw.stBid, flush, rfl, ?_⟩
+    .ptr dw.stBid 0, flush, lvl, rfl, (hI "level" (by simp)).trans hlvl, hlvl0⟩, dw.stBid, flush, rfl, ?_,
+    hM22.of_fields (hI "level" (by simp)) (hI "strategy" (by simp))⟩
   · simp only [Mem.inBounds, hsz'] at hsin ⊢; exact hsin
   · simp only [Mem.isAligned, hbase'] at hsal ⊢; exact hsal
   · obtain ⟨st, h1, h2⟩ := hstatus
@@ -455,7 +456,7 @@ theorem slow_block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
     ⟨hY.1, fun h => absurd h (by decide), hY.2⟩
   rcases hp with ⟨⟨⟨_, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
       _, hinv, _, _, _, _, _, hpend, _, _, _, _, r_ni, r_ai, r_no, r_ao, _, _, _, _⟩,
-      sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩, stB3, fl3, hargs3, hx⟩
+      sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩, stB3, fl3, hargs3, hx, hM22⟩
   subst hsp hstrm
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, maS, _, _, _, _, _, _, _, _, _, _, _, _,

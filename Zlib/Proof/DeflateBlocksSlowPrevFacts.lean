@@ -43,7 +43,7 @@ theorem dbG4_prevFacts_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   dsimp only at hos hs0 hregs hbf hpre
   have hpre' := hpre
   rcases hpre' with ⟨⟨⟨hlibm, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
-      _, hinv, _⟩, _⟩, stB3, fl3, hargs3, hx⟩
+      _, hinv, _⟩, _⟩, stB3, fl3, hargs3, hx, hM22⟩
   subst hsp hstrmp
   have hst : stBid = dw.stBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.1

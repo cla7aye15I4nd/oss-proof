@@ -18,15 +18,16 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 def dbM3_BlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args ret m' os' ∧
-  ∀ (sp : Val) (flush : BitVec IntKind.i32.bits), args = [sp, .int .i32 flush] →
-    ret = .int .u32 1 → flush.toInt ≠ 0 ∧ flush.toInt ≠ 4
+  ((∀ (sp : Val) (flush : BitVec IntKind.i32.bits), args = [sp, .int .i32 flush] →
+    ret = .int .u32 1 → flush.toInt ≠ 0 ∧ flush.toInt ≠ 4) ∧
+   dbP1x_Y prog m args ret m')
 
 theorem dbM3_post_of_O {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os') :
     dbM3_BlockPost prog gEnv m0 os0 m os args rv m' os' := by
   obtain ⟨hF, hx⟩ := hpo
-  refine ⟨hF, fun sp fl ha hr => ⟨?_, hx hr sp fl ha⟩⟩
+  refine ⟨hF, fun sp fl ha hr => ⟨?_, hx.1 hr sp fl ha⟩, hx.2⟩
   rcases hF with ⟨⟨_, _, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, _, _, hret, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -42,7 +43,7 @@ theorem dbM3_O_of_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
     (hpo : dbM3_BlockPost prog gEnv m0 os0 m os args rv m' os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os' :=
-  ⟨hpo.1, fun hr sp fl ha => (hpo.2 sp fl ha hr).2⟩
+  ⟨hpo.1, fun hr sp fl ha => (hpo.2.1 sp fl ha hr).2, hpo.2.2⟩
 
 /-- Retype a frozen call spec along a post equivalence. -/
 noncomputable def dbM3_convPost {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {fn : FnDef}
@@ -106,7 +107,7 @@ noncomputable def dbM3_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (dbH2_insInv prog) (dbH2_insMeas prog.tags))
     (hLv : dbG6_SlowLevelClause prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbM3_BlockPost prog gEnv m0 os0) :=
+      (dbTF_SlowPreOld prog gEnv m0 os0) (dbM3_BlockPost prog gEnv m0 os0) :=
   dbM3_ofO (dbM1_deflateSlowSpec h userExt hLmEff hDist hEntry hFl hMa hLv)
 
 end Zlib.Proof

@@ -1,5 +1,9 @@
+import Zlib.Proof.DeflateBlocksP1Top
+import Zlib.Proof.DeflateBlocksTopFinal
 import Zlib.Proof.DeflateBlocksN1Top
 import Zlib.Proof.DeflateBlocksSlowTopM
+import Zlib.Proof.DeflateBlocksSlowR1
+import Zlib.Proof.DeflateBlocksSlowM2Top
 import Zlib.Proof.DeflateBlocksFastMatchGlue
 import Zlib.Proof.DeflateBlocksFastTail3
 import Zlib.Proof.DeflateBlocksSlowElseGlue

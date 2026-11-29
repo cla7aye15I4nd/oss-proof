@@ -120,7 +120,7 @@ theorem longestMatch_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     FrozenLongestMatchPost prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hpo with ⟨⟨hos, hlib, sPtr, curMatch, strmPtr, dw, wsize, strstart, lookahead, prevLen,
       ms', r, hargs, hsptr, hret, hinv, hinv', himpl, r_ws, r_ss, r_la, r_pl, r_ms', hr1, hr2,
-      hdist, hunch, hfp, hsp, hnhl⟩, dw2, hargs2, heff⟩
+      hdist, hunch, hfp, hsp, hnhl⟩, dw2, hargs2, hrange, heff⟩
   subst hsptr
   obtain ⟨sb, soff, rfl⟩ := strmPtr_ptr_of_state_field hinv'.1.2.2.1
   refine ⟨⟨hos, LibGlobalsOk.congr_blocks hblks hlib, _, curMatch, _, dw, wsize, strstart,
@@ -134,7 +134,7 @@ theorem longestMatch_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     FramePreserved.congr_blocks_right hblks hfp,
     StackPostPreserved.congr_blocks_right hle hblks hsp,
     NoHeapLeak.congr_blocks_right hblks hnhl⟩,
-    dw2, hargs2, heff.post_ext hle hblks⟩
+    dw2, hargs2, hrange.post_ext hle hblks, heff.post_ext hle hblks⟩
 
 theorem longestMatch_pre_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
     {os0 os : OSState} {args : List Val} {bs : List BlockId}
@@ -193,7 +193,7 @@ theorem longestMatch_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after 
   rcases hp with ⟨hlib_c, _, cm0, strm0, dw0, _, _, _, _, _, _, _, hargs0, hsptr0, hinv_c, _⟩
   rcases hpo with ⟨⟨hos, hlib_a, sPtr, curMatch, strmPtr, dw, wsize, strstart, lookahead, prevLen,
       ms', r, hargs, hsptr, hret, hinv_m, hinv_a, himpl, r_ws, r_ss, r_la, r_pl, r_ms', hr1, hr2,
-      hdist, hunch, _, _, _⟩, dw2, hargs2, heff⟩
+      hdist, hunch, _, _, _⟩, dw2, hargs2, hrange, heff⟩
   subst hsptr hsptr0
   have hst01 : dw0.stBid = dw.stBid := by
     have e := hargs0.symm.trans hargs
@@ -228,7 +228,10 @@ theorem longestMatch_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after 
         (hslot.drop_blocks_eq_of_nonStack hstk hb' (by rw [hk']; decide)).1
   have hst_drop := hown_drop dw.stBid (by simp [DeflateWitness.ownedList])
   have heff_d := LocalEffect.post_drop hslot heff (fun _ _ hf => False.elim hf)
-  rw [hst02] at heff_d
+  rw [hst02] at heff_d hrange
+  obtain ⟨stateBlock, hstate, _⟩ := hinv_c.1.owned_heap dw0.stBid (by simp [DeflateWitness.ownedList])
+  rw [hst01] at hstate
+  have hrange_d := MemMutRange.post_drop hslot.next_le hstate hslot.abs_clean hslot.agree hrange
   refine ⟨⟨hos, hslot.drop_libGlobalsOk hlib_c hlib_a, _, curMatch, _, dw, wsize, strstart,
     lookahead, prevLen, ms', r, hargs, rfl, hret,
     DeflateMatchInv.congr_blocks hown_mc (lm_strm5_congr hsb_mc) hinv_m,
@@ -256,7 +259,7 @@ theorem longestMatch_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after 
       have heq := heff_d.2.2.1 b (by simp [hb]) (touchesBlock_nil b) hnm id
       exact ⟨fun _ => heq.trans hb, ⟨blk, heq.trans hb, hk⟩⟩⟩,
     LocalEffect.to_noHeapLeak heff_d (fun _ hf => False.elim hf)⟩,
-    dw, by rw [hargs]; rfl, heff_d⟩
+    dw, by rw [hargs]; rfl, hrange_d, heff_d⟩
 
 /-! ## 3. Byte-window pointer arithmetic and reads -/
 

@@ -211,6 +211,21 @@ abbrev dbN1_WLvl (prog : Prog) : Mem → OSState → List Val → Prop := fun m 
   ∃ sPtr flush lvl, args = [sPtr, .int .i32 flush] ∧
     readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 0 < lvl
 
+/-- The slow wrapper: `level > 0` plus M22 (`dbTF_SlowPreOld`'s `W`). -/
+abbrev dbTF_WSlow (prog : Prog) : Mem → OSState → List Val → Prop := fun m _ args =>
+  (∃ sPtr flush lvl, args = [sPtr, .int .i32 flush] ∧
+    readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 0 < lvl) ∧
+  ∀ stBid flush, args = [.ptr stBid 0, .int .i32 flush] → dbTF_M22 prog.tags m stBid
+
+theorem dbTF_m22_of_slowPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {args : List Val} (hp : DeflateSlowPre prog gEnv m0 os0 m os args) :
+    ∀ stBid flush, args = [.ptr stBid 0, .int .i32 flush] → dbTF_M22 prog.tags m stBid := by
+  intro stBid flush ha
+  obtain ⟨sPtr, fl, lvl, stg, ha', hl, hl4, hs1, hs2, hs3⟩ := hp.2
+  have e := (List.cons.inj (ha'.symm.trans ha)).1
+  subst e
+  exact ⟨lvl, stg, hl, hl4, hs1, hs2, hs3⟩
+
 /-- `deflate_huff`: Phase-2 frozen `DeflateFastPre` (narrowed by `dbN1_EntryOk`). -/
 noncomputable def dbN1_deflateHuffSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
@@ -250,9 +265,10 @@ noncomputable def dbN1_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (dbH2_insInv prog) (dbH2_insMeas prog.tags))
     (hLv : dbG6_SlowLevelClause prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (fun m os args => DeflateLevelPosPre prog gEnv m0 os0 m os args ∧ dbN1_EntryOk prog m args)
+      (fun m os args => (DeflateBlockPre prog gEnv m0 os0 m os args ∧ dbTF_WSlow prog m os args) ∧
+        dbN1_EntryOk prog m args)
       (dbN1_BlockPostN prog gEnv m0 os0) :=
-  dbN1_conv (dbN1_WLvl prog) (dbFin_deflateSlowSpecM h userExt hLmEff hHor hFl hMa hLv)
+  dbN1_conv (dbTF_WSlow prog) (dbFin_deflateSlowSpecM h userExt hLmEff hHor hFl hMa hLv)
 
 /-- Strengthen the precondition of a frozen call spec. -/
 noncomputable def dbN1_strengthenPre {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {fn : FnDef}
@@ -301,17 +317,17 @@ noncomputable def dbN1_deflateSlowSpecS {prog : Prog} {gEnv : Env} {m0 : Mem} {o
       (fun m os args => DeflateSlowPre prog gEnv m0 os0 m os args ∧ dbN1_EntryOk prog m args)
       (dbN1_BlockPostN prog gEnv m0 os0) := by
   let f := dbN1_deflateSlowSpec h userExt hLmEff hHor hFl hMa hLv
-  refine dbN1_strengthenPre f (fun _ _ _ hp => ⟨hp.1.1, hp.2⟩) ?_
+  refine dbN1_strengthenPre f (fun _ _ _ hp => ⟨⟨hp.1.1.1, hp.1.1.2, dbTF_m22_of_slowPre hp.1⟩, hp.2⟩) ?_
   intro mc m os args bs hs hp
   have hm := f.spec.pre_mono (m_clean := mc) (m := m) (os := os) (args := args) bs hs.next_le hs.abs_clean
     hs.agree hs.lt_next hs.is_stack
   rw [f.pre_eq] at hm
-  have q := hm ⟨hp.1.1, hp.2⟩
+  have q := hm ⟨⟨hp.1.1.1, hp.1.1.2, dbTF_m22_of_slowPre hp.1⟩, hp.2⟩
   obtain ⟨stBid, fl, hargs, heq⟩ := dbN1_stAgree hs hp.1.1.1
   obtain ⟨sPtr, flush, lvl, stg, ha, hl, hl4, hs1, hs2, hs3⟩ := hp.1.2
   have e := (List.cons.inj (ha.symm.trans hargs)).1
   subst e
-  exact ⟨⟨q.1, _, flush, lvl, stg, ha, (readIntField?_congr_block _ heq).trans hl, hl4,
+  exact ⟨⟨⟨q.1.1, q.1.2.1⟩, _, flush, lvl, stg, ha, (readIntField?_congr_block _ heq).trans hl, hl4,
     (readIntField?_congr_block _ heq).trans hs1, hs2, hs3⟩, q.2⟩
 
 /-- The Phase-2 block-post clauses the chain does not prove yet: the finish clause (`r ∈ {2,3}` →
@@ -376,6 +392,6 @@ theorem dbN1_frozenPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dw2, sb, soff, nO2, aO2, aO2', mr, mb, by rw [hargs, e2]; rfl, by rw [e2]; exact hstrmR,
     hinv2, f3, f4, f5, heff, htouch⟩
   have hr1v : r = 1 := BitVec.eq_of_toInt_eq (by rw [h1]; decide)
-  exact (hx _ flush hargs (by rw [hret, hr1v])).2
+  exact (hx.1 _ flush hargs (by rw [hret, hr1v])).2
 
 end Zlib.Proof

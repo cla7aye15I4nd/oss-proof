@@ -347,7 +347,7 @@ theorem dbG3_step_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rcases hp with ⟨⟨⟨hlib, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, hf0, hf5,
       htc, hinv, hstatus, hti, hto, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr,
       r_ni, r_ai, r_no, r_ao, haO, hwr, hdisj, hin_or⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
-      stB3, fl3, hargs3, hx⟩
+      stB3, fl3, hargs3, hx, hM22⟩
   subst hsp hstrm
   have hA : stBid = dw.stBid ∧ flush = flush' := by
     simp only [List.cons.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at hargs
@@ -459,7 +459,7 @@ theorem dbG3_step_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hib_n
         have hib2 : m2.blocks ib = m1.blocks ib := hunch ib (by simp [hib]) hib_n.1.1 hib_n.1.2.2.2.2 hib_n.1.2.2.2.1 hib_n.1.2.2.1
         exact Or.inr ⟨⟨ib, ioff, iblk, rfl, hib2.trans hib, hiin, hiby⟩, hdI, hne⟩
-  refine ⟨hFP, dw.stBid, flush, rfl, ?_⟩
+  refine ⟨hFP, dw.stBid, flush, rfl, ?_, hM22.of_fields (hi "level" (by decide)) (hi "strategy" (by decide))⟩
   obtain ⟨⟨lf, hlf, hlf2⟩, hx2, _, hx4, hx5⟩ := hx
   have hA2X : dbA2_LoopX prog.tags m2 dw.stBid := by
     rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -808,7 +808,7 @@ theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have hspre0 := hspre
   rcases hspre with ⟨⟨⟨hlibm, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
       _, hinv, _, _, _, _, _, _, hsb, _, _, _, _, _, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
-      stB3, fl3, hargs3, hx⟩
+      stB3, fl3, hargs3, hx, hM22⟩
   subst hsp hstrmp
   have hst : stBid = dw.stBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.1
@@ -1018,7 +1018,7 @@ noncomputable def dbG3_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hF : dbG3_ElseFacts prog gEnv m0 os0)
     (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
+      (dbTF_SlowPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbG2_deflateSlowSpec2 h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG3_elseMemW_holds h hF) hB hA2.1 hA2.2
 
 end Zlib.Proof

@@ -4,25 +4,9 @@ import Zlib.Proof.TreesBuild
 /-!
 # M18: the byte-level frame of `longest_match` (`Zlib.Proof.DeflateBlocksM18`)
 
-Verdict: the byte frame `BlkMut m m' stBid (176..180)` (only `match_start` changed) is NOT derivable from
-`FrozenLongestMatchPost`. That post gives
-* a field-level frame: `readField? … fld` unchanged for every `fld ≠ "match_start"`, and
-* `LocalEffect m m' … [] (fun b => b = dw.stBid) …`, i.e. the whole state block is mutable.
-Field reads do not determine the bytes, for three reasons:
-1. array-typed fields (`dyn_ltree`, `dyn_dtree`, `bl_tree`, `bl_count`, `heap`, `depth`) read as
-   `.ptr b off` independently of their contents (`dbM18_readVal_array`);
-2. struct-typed fields (`l_desc`, `d_desc`, `bl_desc`) read as `none`;
-3. `internalStateSchema` leaves padding bytes uncovered: `12..16`, `52..56`, `73..76`, `92..96`,
-   `148..152`, `5881..5888`, `5908..5912`, `5938..5940`, `5948..5952`, `5964..5968`
-   (`dbM18_gaps`).
-Moreover `LocalEffect` lets new `.global .ro` blocks appear, which a `BlkMut` frame forbids.
-
-Clause for the next spec pass (`longest_match` only writes `s->match_start`, bytes 176..180):
-`dbM18_LmByteEffect` below; with it the consumer's premise (Q3's `dbQ3_LmByteFrame`, restated as
-`dbM18_LmByteFrame`) follows (`dbM18_byteFrame_of_clause`). Alternative for consumers: use the
-field-level frame together with the post's `DeflateStateInv m → DeflateStateInv m'` (tree
-frequencies are then read off `DeflateSymTreeInv` at `m'`, whose pending block is unchanged by the
-`LocalEffect`), avoiding byte reasoning about the state block altogether.
+The frozen postcondition records the byte range of the `match_start` field.
+The loop composes that range through each assignment. Fast and slow deflate
+use the resulting frame for arrays and padding as well as scalar fields.
 -/
 
 namespace Zlib.Proof.DeflateBlocks
@@ -50,12 +34,18 @@ def dbM18_LmByteFrame (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pr
   ∀ m3 os stBid cm v m4, FrozenLongestMatchPost prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .u32 cm] (.int .u32 v) m4 os →
     BlkMut m3 m4 stBid (fun i => 176 ≤ i ∧ i < 180)
 
-/-- Proposed clause for the next spec pass: `longest_match` changes only bytes `176..180`
+/-- Byte frame exported to the block-function proofs: `longest_match` changes only bytes `176..180`
 (`match_start`) of the state block and no other block. -/
 def dbM18_LmByteEffect (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ m os args ret m' os', FrozenLongestMatchPost prog gEnv m0 os0 m os args ret m' os' →
     ∃ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) ∧
       BlkMut m m' dw.stBid (fun i => 176 ≤ i ∧ i < 180)
+
+theorem longestMatch_byteEffect {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    dbM18_LmByteEffect prog gEnv m0 os0 := by
+  intro m os args ret m' os' hpost
+  obtain ⟨dw, harg, hrange, _⟩ := hpost.2
+  exact ⟨dw, harg, BlkMut.of_memMutRange hrange⟩
 
 theorem dbM18_byteFrame_of_clause {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hC : dbM18_LmByteEffect prog gEnv m0 os0) : dbM18_LmByteFrame prog gEnv m0 os0 := by

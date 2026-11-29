@@ -340,6 +340,7 @@ theorem lm_st_upd {prog : Prog} {contracts : ContractEnv} {baseEnv : Env} {retTy
     (hle : ¬ bl < L → k.normal { regs := r, stack := stk, mem := m, os := os })
     (hgt : bl < L → ∀ m', SymHeap1B prog.tags mI osI m' os stBid 0 internalStateSchema
         (vals.set "match_start" (.int .u32 (BitVec.ofNat 32 cm))) ("match_start" :: written) →
+      MemMutRange m m' stBid 176 180 →
       k.onBreak { regs := r.set "best_len" (.int .i32 (BitVec.ofNat 32 L)) (.int .i32), stack := stk, mem := m', os := os } ∧
       ∀ a b : BitVec 8, k.normal { regs := ((r.set "best_len" (.int .i32 (BitVec.ofNat 32 L)) (.int .i32)).set "scan_end1" (.int .u8 a) byteCTy).set "scan_end" (.int .u8 b) byteCTy, stack := stk, mem := m', os := os }) :
     vcStmtGen true prog zlibPointerConfig contracts baseEnv retTy k
@@ -374,8 +375,14 @@ theorem lm_st_upd {prog : Prog} {contracts : ContractEnv} {baseEnv : Env} {retTy
     refine (lm_pureCast_int (target := .typedef "uInt" (.int .u32)) (k := .u32) (k1 := .u32)
       (bv := BitVec.ofNat 32 cm) rfl).trans ?_
     rw [lm_bv32_ofInt_valIntNum]
-  refine SymHeap1B.vc_assign_eq shb "match_start" (haddr := rfl) (hcast := hc32) (hk := fun m' shb' => ?_)
-  obtain ⟨hbrk, hnorm⟩ := hgt hc m' shb'
+  have hfield : internalStateSchema.field? "match_start" =
+      some ⟨"match_start", 176, .typedef "uInt" (.int .u32), 4, 4⟩ := by deflate_schema_field_tac
+  refine shb.sh.sAt.vc_write_match_at hfield rfl (by decide) (fun _ hm => nomatch hm) ?_
+  unfold vcCast
+  rw [hc32]
+  refine ⟨⟨_, rfl⟩, fun m' _ hs' hwrite => ?_⟩
+  have shb' := shb.step_writeField hfield hs' hwrite
+  obtain ⟨hbrk, hnorm⟩ := hgt hc m' shb' hwrite
   have hbw : m'.blocks winBid = some wblk := (lm_shb_block_eq shb' hne (by simp [hb])).trans hb
   dsimp only
   -- best_len = len;
@@ -499,6 +506,7 @@ def lmCRegs (c : LmCtx) (se se1 : BitVec 8) (bl : Nat) (ln mt : Val) (ch : BitVe
 def LmIter (prog : Prog) (c : LmCtx) (bl cm : Nat) (s : SymState) : Prop :=
   ∃ (se se1 : BitVec 8) (ln mt : Val) (ch : BitVec 32) (fv : FieldVals) (written : List String),
     s.regs = lmCRegs c se se1 bl ln mt ch cm ∧ s.stack = [] ∧ s.os = c.os0 ∧
+    MemMutRange c.m0 s.mem c.stBid 176 180 ∧
     SymHeap1B prog.tags c.m0 c.os0 s.mem c.os0 c.stBid 0 internalStateSchema fv written ∧
     (∀ f, f ≠ "match_start" → fv f = c.fv0 f) ∧
     c.prevLen ≤ bl ∧ bl ≤ 258 ∧
@@ -555,7 +563,7 @@ theorem lm_after_body {prog : Prog} {contracts : ContractEnv} {baseEnv : Env} {k
       (lmOuterCondE (.lit 0))
       (lmKB (fun s3 => lmOuterMeas s3 < cm ∧ lmOuterInv prog s0 (lmOuterMeas s3) s3) k.normal) := by
   obtain ⟨hwb, hlimsz, hinit, hsslim, hpb, hpsz, hw9, hw15, hnew, hnep, hss31, hpl, hvalid, _⟩ := hc
-  obtain ⟨se, se1, ln, mt, ch, fv, written, hr, -, -, shb, hfv, hbl0, hbl1, hms⟩ := hit
+  obtain ⟨se, se1, ln, mt, ch, fv, written, hr, -, -, hrange, shb, hfv, hbl0, hbl1, hms⟩ := hit
   simp only at hr
   subst hr
   obtain ⟨hreach, hcm0, hcmss, hcmd⟩ := hch
@@ -575,7 +583,7 @@ theorem lm_after_body {prog : Prog} {contracts : ContractEnv} {baseEnv : Env} {k
   · intro hle
     apply hpost
     refine ⟨c, ⟨hwb, hlimsz, hinit, hsslim, hpb, hpsz, hw9, hw15, hnew, hnep, hss31, hpl, hvalid, ?_⟩,
-      hm0, hos0, hsr, bl, pv.toNat, se, se1, ln, mt, ch, fv, written, ?_, rfl, rfl, shb, hfv, hbl0, hbl1, hms⟩
+      hm0, hos0, hsr, bl, pv.toNat, se, se1, ln, mt, ch, fv, written, ?_, rfl, rfl, hrange, shb, hfv, hbl0, hbl1, hms⟩
     · assumption
     · unfold lmCRegs; lm_reg_tac
   · intro hgt ch'
@@ -592,12 +600,12 @@ theorem lm_after_body {prog : Prog} {contracts : ContractEnv} {baseEnv : Env} {k
     refine ⟨⟨by rw [hmeas]; omega, ?_⟩, ?_⟩
     · rw [hmeas]
       refine ⟨c, ⟨hwb, hlimsz, hinit, hsslim, hpb, hpsz, hw9, hw15, hnew, hnep, hss31, hpl, hvalid, ?_⟩,
-        hm0, hos0, hsr, ⟨hstep.1, hstep.2⟩, bl, se, se1, ln, mt, ch', fv, written, he2, rfl, rfl, shb, hfv,
+        hm0, hos0, hsr, ⟨hstep.1, hstep.2⟩, bl, se, se1, ln, mt, ch', fv, written, he2, rfl, rfl, hrange, shb, hfv,
         hbl0, hbl1, hms⟩
       assumption
     · apply hpost
       refine ⟨c, ⟨hwb, hlimsz, hinit, hsslim, hpb, hpsz, hw9, hw15, hnew, hnep, hss31, hpl, hvalid, ?_⟩,
-        hm0, hos0, hsr, bl, pv.toNat, se, se1, ln, mt, ch', fv, written, he2, rfl, rfl, shb, hfv, hbl0, hbl1, hms⟩
+        hm0, hos0, hsr, bl, pv.toNat, se, se1, ln, mt, ch', fv, written, he2, rfl, rfl, hrange, shb, hfv, hbl0, hbl1, hms⟩
       assumption
 
 /-! ## 8. Outer loop body and the outer `do-while` -/
@@ -617,7 +625,7 @@ theorem lm_body {prog : Prog} {contracts : ContractEnv} {baseEnv : Env} {retTy :
       { regs := r, stack := [], mem := m, os := c.os0 } lmBodyAnn := by
   obtain ⟨hwb, hlimsz, hinit, hsslim, hpb, hpsz, hw9, hw15, hnew, hnep, hss31, hpl, hvalid, hst0,
     hwinf, _⟩ := hc
-  obtain ⟨se, se1, ln, mt, ch, fv, written, hr, -, -, shb, hfv, hbl0, hbl1, hms, hex, hwr⟩ := hit
+  obtain ⟨se, se1, ln, mt, ch, fv, written, hr, -, -, hrange, shb, hfv, hbl0, hbl1, hms, hex, hwr⟩ := hit
   simp only at hr
   subst hr
   obtain ⟨hreach, hcm0, hcmss, hcmd⟩ := hch
@@ -642,14 +650,14 @@ theorem lm_body {prog : Prog} {contracts : ContractEnv} {baseEnv : Env} {retTy :
     rw [vcStmtGen_continueStmt_mk]
     dsimp only
     rw [lm_exitBlock_same _ (by simp [lmCRegs, lmRegs]) rfl]
-    refine hnC bl _ ⟨se, se1, ln, .ptr c.winBid (Int64.ofNat cm), ch, fv, written, ?_, rfl, rfl, shb,
+    refine hnC bl _ ⟨se, se1, ln, .ptr c.winBid (Int64.ofNat cm), ch, fv, written, ?_, rfl, rfl, hrange, shb,
       hfv, hbl0, hbl1, hms, hex, hwr⟩
     unfold lmCRegs; lm_reg_tac
   · dsimp only [lmStM]
     rw [vcStmtGen_continueStmt_mk]
     dsimp only
     rw [lm_exitBlock_same _ (by simp [lmCRegs, lmRegs]) rfl]
-    refine hnC bl _ ⟨se, se1, ln, .ptr c.winBid (Int64.ofNat (cm + 1)), ch, fv, written, ?_, rfl, rfl,
+    refine hnC bl _ ⟨se, se1, ln, .ptr c.winBid (Int64.ofNat (cm + 1)), ch, fv, written, ?_, rfl, rfl, hrange,
       shb, hfv, hbl0, hbl1, hms, hex, hwr⟩
     unfold lmCRegs; lm_reg_tac
   dsimp only [lmStM]
@@ -691,10 +699,10 @@ theorem lm_body {prog : Prog} {contracts : ContractEnv} {baseEnv : Env} {retTy :
     dsimp only
     rw [lm_exitBlock_same _ (by simp [lmCRegs, lmRegs, lmSetSM]) rfl]
     refine hnN bl _ ⟨se, se1, .int .i32 (BitVec.ofNat 32 (i + 2)),
-      .ptr c.winBid (Int64.ofNat (cm + 1 + 1 + i)), ch, fv, written, ?_, rfl, rfl, shb,
+      .ptr c.winBid (Int64.ofNat (cm + 1 + 1 + i)), ch, fv, written, ?_, rfl, rfl, hrange, shb,
       hfv, hbl0, hbl1, hms, hex, hwr⟩
     unfold lmCRegs; lm_reg_tac
-  · intro hlt m' shb'
+  · intro hlt m' shb' hwrite
     have hfv' : ∀ f, f ≠ "match_start" →
         (fv.set "match_start" (.int .u32 (BitVec.ofNat 32 cm))) f = c.fv0 f := fun f hf =>
       (fieldVals_set_ne_dw fv _ hf).trans (hfv f hf)
@@ -705,14 +713,14 @@ theorem lm_body {prog : Prog} {contracts : ContractEnv} {baseEnv : Env} {retTy :
     · dsimp only
       rw [lm_exitBlock_same _ (by simp [lmCRegs, lmRegs, lmSetSM]) rfl]
       refine hbrk (i + 2) cm _ ⟨se, se1, .int .i32 (BitVec.ofNat 32 (i + 2)),
-        .ptr c.winBid (Int64.ofNat (cm + 1 + 1 + i)), ch, _, _, ?_, rfl, rfl, shb',
+        .ptr c.winBid (Int64.ofNat (cm + 1 + 1 + i)), ch, _, _, ?_, rfl, rfl, hrange.trans hwrite, shb',
         hfv', by omega, by omega, hms', ⟨cm, FieldVals.set_self _ _ _⟩,
         fun w hw => by rcases List.mem_cons.mp hw with h | h; exact h; exact hwr w h⟩
       unfold lmCRegs; lm_reg_tac
     · dsimp only
       rw [lm_exitBlock_same _ (by simp [lmCRegs, lmRegs, lmSetSM]) rfl]
       refine hnN (i + 2) _ ⟨b, a, .int .i32 (BitVec.ofNat 32 (i + 2)),
-        .ptr c.winBid (Int64.ofNat (cm + 1 + 1 + i)), ch, _, _, ?_, rfl, rfl, shb',
+        .ptr c.winBid (Int64.ofNat (cm + 1 + 1 + i)), ch, _, _, ?_, rfl, rfl, hrange.trans hwrite, shb',
         hfv', by omega, by omega, hms', ⟨cm, FieldVals.set_self _ _ _⟩,
         fun w hw => by rcases List.mem_cons.mp hw with h | h; exact h; exact hwr w h⟩
       unfold lmCRegs; lm_reg_tac
@@ -942,7 +950,7 @@ theorem lm_epilogue {prog : Prog} {contracts : ContractEnv} {baseEnv : Env} {k :
     vcStmtListGen true prog zlibPointerConfig contracts baseEnv uIntCTy k
       { regs := r, stack := [], mem := m, os := c.os0 } lmEpiAnn := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlk0, _⟩ := hc
-  obtain ⟨se, se1, ln, mt, ch, fv, written, hr, -, -, shb, hfv, hbl0, hbl1, hms⟩ := hit
+  obtain ⟨se, se1, ln, mt, ch, fv, written, hr, -, -, hrange, shb, hfv, hbl0, hbl1, hms⟩ := hit
   simp only at hr
   subst hr
   have hlk : fv "lookahead" = some (.int .u32 (BitVec.ofNat 32 c.look)) :=

@@ -152,7 +152,7 @@ theorem dbP1x_Y_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     _, _, s_ai, _, s_ao, _, s_ai1, _, s_ao1, _, _, _, _, _, _, hprogS, -⟩
   rcases hpo with ⟨⟨_, _, sP', fl', stP', sb', soff', dw', nI1', nI2, nO1', nO2, aI1', aI2, aO1', aO2,
       look2, mav2, pend2, r', hargs2, hsp2, hst2, hret, _, hinv1', hinv2, _, _, _, r_ai1, _,
-      r_ao1, _, r_ai2, _, r_ao2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, htup, -⟩, -⟩
+      r_ao1, _, r_ai2, _, r_ao2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, htup, -⟩, -⟩
   subst hsp2 hst2
   intro stBid fl r sbx soffx ha hrr hs
   obtain ⟨f1, f2, f3⟩ := hy stBid fl r sbx soffx ha hrr hs
@@ -161,12 +161,14 @@ theorem dbP1x_Y_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hargs] at ha
     simp only [List.cons.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at ha
     exact ha
-  obtain ⟨rfl, rfl⟩ := eA
-  have eB : dw'.stBid = dw.stBid ∧ fl' = flush := by
+  obtain ⟨eA1, eA2⟩ := eA
+  subst eA1; subst eA2
+  have eB : dw'.stBid = dw.stBid ∧ flush = fl' := by
     rw [hargs] at hargs2
     simp only [List.cons.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at hargs2
-    exact ⟨hargs2.1.symm, hargs2.2.symm⟩
-  obtain ⟨eB1, rfl⟩ := eB
+    exact ⟨hargs2.1.symm, hargs2.2⟩
+  obtain ⟨eB1, eB2⟩ := eB
+  subst eB2
   have er : r' = r := by
     rw [hret] at hrr; simp only [Val.int.injEq, heq_eq_eq, true_and] at hrr; exact hrr
   subst er

@@ -1945,6 +1945,7 @@ def FrozenLongestMatchPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   LongestMatchPost prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) ∧
+    MemMutRange m m' dw.stBid 176 180 ∧
     LocalEffect m m' os os' [] (fun b => b = dw.stBid) (fun _ => False) (fun _ => False)
 
 def DeflateStoredPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

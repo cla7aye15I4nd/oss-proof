@@ -454,7 +454,7 @@ theorem dbP5_fastTailGlue_of_finishW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       (fun m3 hstep hpre3 hlk hsn3 => ?_) (fun m3 hstep hao _ hsl => ?_) (fun _ _ _ hl => absurd hl (by decide))
       (fun _ _ _ hl => absurd hl (by decide))
     · exact hKn m3 s0.os (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
-        (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre3) hpre3.1 hsn3 (hlk.trans hlk') (step_availIn_zero hstep hai') hfl0' hf4)))
+        (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre3) hpre3.1 hsn3.1 (hlk.trans hlk') (step_availIn_zero hstep hai') hfl0' hf4)))
     · exact hKr _ _ _ (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
         (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
   · subst hz
@@ -583,7 +583,7 @@ theorem dbP5_slowPendingFull_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have hpre' := hpre
   rcases hpre' with ⟨⟨⟨hlibm, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
       _, hinv, hstatusA2, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
-      stB3, fl3, hargs3, hx⟩
+      stB3, fl3, hargs3, hx, hM22⟩
   subst hsp hstrmp
   have hst : stBid = dw.stBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.1
@@ -1479,7 +1479,8 @@ theorem dbP5_slowTailVC_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     obtain ⟨⟨hbp, sPx, flx, lvx, hax, hlx, hl0x⟩, hx2⟩ := hpre
     have esp : Val.ptr dw.stBid 0 = sPx := (List.cons.inj hax).1
     subst esp
-    exact ⟨⟨hbp, _, flx, lvx, hax, hlx, hl0x, hq0⟩, hx2⟩
+    obtain ⟨stX, flX, haX, hxX, -⟩ := hx2
+    exact ⟨⟨hbp, _, flx, lvx, hax, hlx, hl0x, hq0⟩, stX, flX, haX, hxX⟩
   have hma_rf := st_rf_i32_of_rif (fd := ⟨"match_available", 168, .int .i32, 4, 4⟩) hok rfl
     (by deflate_schema_field_tac) rfl hq0
   have hstk0 : stk = [] := hstk.trans hs0
@@ -1529,7 +1530,7 @@ theorem dbP5_slowPendingLit_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have hpre' := hpre
   rcases hpre' with ⟨⟨⟨hlibm, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
       _, hinv, hstatusA2, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
-      stB3, fl3, hargs3, hx⟩
+      stB3, fl3, hargs3, hx, hM22⟩
   subst hsp hstrmp
   have hst : stBid = dw.stBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.1
@@ -1876,7 +1877,7 @@ theorem dbP5_slowPendingFull_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   have hpre' := hpre
   rcases hpre' with ⟨⟨⟨hlibm, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
       _, hinv, hstatusA2, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
-      stB3, fl3, hargs3, hx⟩
+      stB3, fl3, hargs3, hx, hM22⟩
   subst hsp hstrmp
   have hst : stBid = dw.stBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.1

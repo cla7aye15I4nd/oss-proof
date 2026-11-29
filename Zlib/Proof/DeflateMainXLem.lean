@@ -203,12 +203,12 @@ theorem dmX_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact hx.2.2.2 _ _ _ r dw0 aO' p' rfl hr hr2 hinvm ((readNatField?_congr_block _ hSd).symm.trans h1) h2
       ((readNatField?_congr_block _ hTd).symm.trans h3)
 
-/-- `DeflateXExtraT` only reads the stream and state blocks of the post memory. -/
-theorem dmXET_post_congr {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {args : List Val} {ret : Val}
+/-- `DeflateXExtraTail` only reads the stream and state blocks of the post memory. -/
+theorem dmXETail_post_congr {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {args : List Val} {ret : Val}
     (hb : ∀ sb soff (flush : BitVec IntKind.i32.bits) dw, args = [.ptr sb soff, .int .i32 flush] →
       DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
       m2.blocks sb = m1.blocks sb ∧ m2.blocks dw.stBid = m1.blocks dw.stBid)
-    (hx : DeflateMain.DeflateXExtraT prog gEnv m args ret m1) : DeflateMain.DeflateXExtraT prog gEnv m args ret m2 := by
+    (hx : DeflateMain.DeflateXExtraTail prog gEnv m args ret m1) : DeflateMain.DeflateXExtraTail prog gEnv m args ret m2 := by
   refine ⟨fun sb soff fl r dw aO' ha hr hr2 hi h1 h2 => ?_, fun sb soff fl r dw ha hr hr2 hf hi => ?_,
     fun hs r hr hr2 sb soff fl dw sn ha hi h1 h2 => ?_⟩
   · obtain ⟨e, eT⟩ := hb sb soff fl dw ha hi
@@ -222,17 +222,17 @@ theorem dmXET_post_congr {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {args : List
     obtain ⟨bs, ss, b1, b2, b3⟩ := hx.2.2 hs r hr hr2 sb soff fl dw sn ha hi h1 h2
     exact ⟨bs, ss, (readIntField?_congr_block _ eT).trans b1, (readNatField?_congr_block _ eT).trans b2, b3⟩
 
-theorem dmXET_ext {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {args : List Val} {ret : Val}
-    (hblks : ∀ b, m2.blocks b = m1.blocks b) (hx : DeflateMain.DeflateXExtraT prog gEnv m args ret m1) :
-    DeflateMain.DeflateXExtraT prog gEnv m args ret m2 :=
-  dmXET_post_congr (fun _ _ _ _ _ _ => ⟨hblks _, hblks _⟩) hx
+theorem dmXETail_ext {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {args : List Val} {ret : Val}
+    (hblks : ∀ b, m2.blocks b = m1.blocks b) (hx : DeflateMain.DeflateXExtraTail prog gEnv m args ret m1) :
+    DeflateMain.DeflateXExtraTail prog gEnv m args ret m2 :=
+  dmXETail_post_congr (fun _ _ _ _ _ _ => ⟨hblks _, hblks _⟩) hx
 
-/-- `DeflateXExtraT` under the stack-slot drop. -/
-theorem dmXET_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+/-- `DeflateXExtraTail` under the stack-slot drop. -/
+theorem dmXETail_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m_after : Mem} {os : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hpre : DeflatePre prog gEnv m0 os0 m_clean os args)
-    (hx : DeflateMain.DeflateXExtraT prog gEnv m args rv m_after) :
-    DeflateMain.DeflateXExtraT prog gEnv m_clean args rv (dropBlks m_after bs) := by
+    (hx : DeflateMain.DeflateXExtraTail prog gEnv m args rv m_after) :
+    DeflateMain.DeflateXExtraTail prog gEnv m_clean args rv (dropBlks m_after bs) := by
   obtain ⟨_, sp, fl, rfl, hst⟩ := hpre
   rcases hst with rfl | ⟨sb, soff, dw0, _, _, _, _, _, _, rfl, htc, hinv0, _⟩
   · refine ⟨fun _ _ _ _ _ _ ha => ?_, fun _ _ _ _ _ ha => ?_, fun _ _ _ _ _ _ _ _ _ ha => ?_⟩ <;> cases ha
@@ -269,11 +269,29 @@ theorem dmXET_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨bs', ss', b1, b2, b3⟩ := hx.2.2 hs' r hr hr2 _ _ _ dw0 sn rfl hinvm h1 h2
     exact ⟨bs', ss', (readIntField?_congr_block _ hTd).trans b1, (readNatField?_congr_block _ hTd).trans b2, b3⟩
 
+theorem dmEntryFin_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m : Mem} {os : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m) (hpre : DeflatePre prog gEnv m0 os0 m_clean os args)
+    (hf : DeflateMain.DeflateNotFinishState prog gEnv m args rv m) :
+    DeflateMain.DeflateNotFinishState prog gEnv m_clean args rv m_clean := by
+  intro sb soff fl r dw ha hr hr2 hfl hi hstatus
+  subst args
+  obtain ⟨_, sp, _, hargs, hbranch⟩ := hpre
+  obtain rfl := (List.cons.inj hargs).1.symm
+  obtain hnil | ⟨_, _, _, _, _, _, _, _, _, _, ht, _⟩ := hbranch
+  · cases hnil
+  obtain ⟨_, _, stream, ep, hb, _⟩ := ht
+  cases ep
+  have hm := DeflateApi.DeflateStateInv.slot hslot ⟨stream, hb⟩ hi
+  obtain ⟨blk, hblk, _⟩ := hi.owned_heap dw.stBid (by simp [DeflateWitness.ownedList])
+  exact hf sb soff fl r dw rfl hr hr2 hfl hm
+    ((readIntField?_congr_block _ (hslot.agree _ (hslot.not_mem_of_some hblk))).trans hstatus)
+
 /-- `DeflatePostW` frame obligations. -/
 theorem dm_frameW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : DeflateMainFrameW prog gEnv m0 os0 :=
   ⟨fun hs hp hpo => dm_heffC hs hp hpo.1.1,
-   fun hle hb hpo => ⟨⟨frozenDeflatePostC_ext hle hb hpo.1.1, dmX_ext hb hpo.1.2⟩, dmXET_ext hb hpo.2⟩,
-   fun hs hk hp hpo => ⟨⟨dm_dropC hs hk hp hpo.1.1, dmX_drop hs hp hpo.1.2⟩, dmXET_drop hs hp hpo.2⟩⟩
+   fun hle hb hpo => ⟨⟨frozenDeflatePostC_ext hle hb hpo.1.1, dmX_ext hb hpo.1.2⟩, ⟨dmXETail_ext hb hpo.2.1, hpo.2.2⟩⟩,
+   fun hs hk hp hpo => ⟨⟨dm_dropC hs hk hp hpo.1.1, dmX_drop hs hp hpo.1.2⟩, ⟨dmXETail_drop hs hp hpo.2.1, dmEntryFin_drop hs hp hpo.2.2⟩⟩⟩
 
 /-- Reads of `avail_in` / `avail_out` survive the `ERR_RETURN` `msg` write. -/
 theorem dm_msgw_nat {tags : TypeEnv} {m mc m1 : Mem} {os : OSState} {sb : BlockId} {soff : Int64}
@@ -411,9 +429,10 @@ theorem dmXEC_lift {prog : Prog} {gEnv : Env} {m m3 m' : Mem} {ret : Val} {sb : 
 /-- `Z_STREAM_ERROR` returns owe no extra clause. -/
 theorem dmXET_r2 {prog : Prog} {gEnv : Env} {m m' : Mem} {args : List Val} {r : BitVec IntKind.i32.bits}
     (hr : r.toInt = -2) : DeflateMain.DeflateXExtraT prog gEnv m args (.int .i32 r) m' :=
-  ⟨fun _ _ _ r' _ _ _ he hne => absurd (by injection he with _ e; subst e; exact hr) hne,
+  ⟨⟨fun _ _ _ r' _ _ _ he hne => absurd (by injection he with _ e; subst e; exact hr) hne,
    fun _ _ _ r' _ _ he hne => absurd (by injection he with _ e; subst e; exact hr) hne,
-   fun _ r' he hne => absurd (by injection he with _ e; subst e; exact hr) hne⟩
+   fun _ r' he hne => absurd (by injection he with _ e; subst e; exact hr) hne⟩,
+   fun _ _ _ r' _ _ he hne => absurd (by injection he with _ e; subst e; exact hr) hne⟩
 
 theorem dmXEC_r2 {prog : Prog} {gEnv : Env} {m m' : Mem} {args : List Val} {r : BitVec IntKind.i32.bits}
     (hr : r.toInt = -2) : DeflateMain.DeflateXExtraC prog gEnv m args (.int .i32 r) m' :=
