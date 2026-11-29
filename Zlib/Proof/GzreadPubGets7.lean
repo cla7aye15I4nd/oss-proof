@@ -34,10 +34,13 @@ theorem gzrp_gets_rdSt_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
     (St : GzraRdSt prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv] 1) m os gw m1 os1 gw1)
-    (hret : ret = .null ∨ ret = .ptr b o) :
+    (hret : ret = .null ∨ ret = .ptr b o)
+    (hsk : readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0) :
     GzrpGetsPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv] ret m1 os1 := by
   obtain ⟨_, F, hinv1, _, hb1, hb2⟩ := St
-  refine ⟨?_, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX _ => ?_⟩⟩
+  refine ⟨⟨?_, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX _ => ?_⟩⟩, fun gb hgb _ => by
+    simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hgb
+    subst hgb; exact gzrp_rest_of_skip0 hsk⟩
   · rcases hret with rfl | rfl
     · exact Or.inl rfl
     · exact Or.inr ⟨b, o, rfl, rfl⟩
@@ -119,7 +122,8 @@ theorem gzrp_gets_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hbf : GzrpGetsBuf m os gw b o bv)
     (hk : k.onReturn = (fnEntryPost gzreadTU_fn_gzgets (GzrpGetsPost prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv]).onReturn)
-    (Mid : GzrpGetsMid prog gEnv m0 os0 m os gw b o bv m1 os1 gw1 j) :
+    (Mid : GzrpGetsMid prog gEnv m0 os0 m os gw b o bv m1 os1 gw1 j)
+    (hsk : readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0) :
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (CTy.int IntKind.i8).ptr k
       { regs := gzrpGRegsF gw.gzBid b o bv eolV nV leftV boff, stack := [], mem := m1, os := os1 }
       ((gzrpGetsTail LA).drop 6) := by
@@ -147,7 +151,7 @@ theorem gzrp_gets_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine gzrp_vcReturn_null rfl rfl ?_
     simp only [SymState.exitFn_of_stack_nil]
     rw [hK', hk]
-    exact gzrp_gets_rdSt_ret hgw hmode St (Or.inl rfl)
+    exact gzrp_gets_rdSt_ret hgw hmode St (Or.inl rfl) hsk
   have HStore : vcStmtListGen strict prog zlibPointerConfig contracts gEnv (CTy.int IntKind.i8).ptr k
       { regs := gzrpGRegsF gw.gzBid b o bv eolV nV leftV (Int64.ofNat (o.toInt.toNat + j)), stack := [], mem := m1, os := os1 }
       [.expr (.assign .eq ((CExpr.var "buf").index (CExpr.lit 0)) (CExpr.lit 0)),
@@ -197,7 +201,10 @@ theorem gzrp_gets_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine gzrp_vcReturn_ptr rfl ?_
     simp only [SymState.exitFn_of_stack_nil]
     rw [hk]
-    exact gzrp_gets_rdSt_ret hgw hmode St2 (Or.inr rfl)
+    have hbgz : b ≠ gw.gzBid := fun e => hbf.2.2.2 b rfl (by rw [e]; simp [GzWitness.ownedList])
+    have hsk2 : readIntField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 := by
+      rw [readIntField?_congr_block prog.tags ((memMutRange_of_writeVal_int hb1 hwr).2.1 _ (Ne.symm hbgz))]; exact hsk
+    exact gzrp_gets_rdSt_ret hgw hmode St2 (Or.inr rfl) hsk2
   by_cases hj0 : j = 0
   · subst hj0
     have heq : (Int64.ofNat (o.toInt.toNat + 0) == o) = true := by

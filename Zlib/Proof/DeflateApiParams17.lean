@@ -67,7 +67,7 @@ structure DapR8 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m m1 m2 :
     readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "insert" = some insert →
     (3 ≤ matchLen → matchAvail = 1 ∧ matchLen ≤ lookahead + 1) ∧
     (matchAvail = 1 →
-      4 ≤ level ∧ st.toInt ≠ 2 ∧ st.toInt ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart < (strstart : Int)) ∧
+      4 ≤ level ∧ st.toInt ≠ 2 ∧ st.toInt ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart ≤ (strstart : Int)) ∧
     (3 ≤ lookahead → insert = 0)
   strict2 : DeflateStrictHeadExtra prog.tags m2 dw
   idle2 : DeflateIdleLookExtra prog.tags m2 dw
@@ -205,9 +205,11 @@ theorem dap_final_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [h3sg] at f5; injection f5 with e5; subst e5
       rw [hF2 _ (by decide)] at f1 f3 f8 f9; rw [hI2 _ (by decide)] at f2 f4 f6 f7
       exact R.match2 ml ma lk lv lf bs ss ins f1 f2 f3 f4 f6 f7 f8 f9
-    · intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+    · refine ⟨?_, DeflateHeadHorizon.of_reads (hI2 _ (by decide)) (hF2 _ (by decide)) (hF2 _ (by decide))
+        (hF2 _ (by decide)) (hF2 _ (by decide)) (hF2 _ (by decide)) hdh R.strict2.2⟩
+      intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
       rw [hI2 _ (by decide)] at f1; rw [hF2 _ (by decide)] at f2 f3 f4 f5 f6
-      obtain ⟨hh1, hh2⟩ := R.strict2 lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+      obtain ⟨hh1, hh2⟩ := R.strict2.1 lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
       refine ⟨fun ho i hi' => ?_, fun ha => (hh2 ha).congr_blocks hdh hdp⟩
       obtain ⟨hv, hrv, hlt2⟩ := hh1 ho i hi'
       exact ⟨hv, by rw [readVal_eq_of_blocks_eq _ hdh]; exact hrv, hlt2⟩
@@ -215,12 +217,13 @@ theorem dap_final_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [hF2 _ (by decide)] at f1 f5; rw [hI2 _ (by decide)] at f2 f3 f4
       exact R.idle2 lk lv lf bs ss f1 f2 f3 f4 f5
   have hslk3 : DeflateRestSlack prog.tags m3 dw0 := by
-    intro sn se ss bs lvl bv f1 f2 f3 f4 f5 f6
-    rw [hN13 _ (by decide)] at f1 f2 f3; rw [hI13 _ (by decide)] at f4 f6
+    intro sn se ss bs lvl bv ma pl ml stt lf f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11
+    rw [hN13 _ (by decide)] at f1 f2 f3 f8 f9; rw [hI13 _ (by decide)] at f4 f6 f7 f10 f11
     rw [hI2 _ (by decide), R.lv2] at f5; injection f5 with e5; subst e5
     obtain ⟨_, _, _, l1, _, _, _, _, _, rl1, _⟩ := R.inv1.1.2.2.2.2.2.2.2.2.2.2.2.1
-    obtain ⟨a1, a2, _, a4⟩ := R.slk1 sn se ss bs l1 bv f1 f2 f3 f4 rl1 f6
-    exact ⟨a1, a2, fun h0 => R.i3 h0 sn f1, a4⟩
+    obtain ⟨a1, a2, _, a4, a5, a6, a7, a8, a9, a10⟩ :=
+      R.slk1 sn se ss bs l1 bv ma pl ml stt lf f1 f2 f3 f4 rl1 f6 f7 f8 f9 f10 f11
+    exact ⟨a1, a2, fun h0 => R.i3 h0 sn f1, a4, a5, a6, a7, a8, a9, a10⟩
   exact dap_post_comp R.pre hpo1c R.inv1 heff13 hinv3 hslk3 (hrf13 _ (by decide)) (hI13 _ (by decide)) h3lib r
 
 end Zlib.Proof.DeflateApiParams

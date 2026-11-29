@@ -4,7 +4,7 @@ import Zlib.Proof.DeflateApiParams28
 # `deflateParams`: top theorem (`Zlib.Proof.DeflateApiParams29`)
 
 `deflateParams_safe_closed`: the bundle field `FrozenDeflateExportSpecs.deflateParams_safe`; remaining hypotheses:
-the `deflate` spec parameter `fd`, `DapExtra` (P1), `DapSymHyp` (P2) and the `ensures`/`ZlibInv` half of the bridge
+the `deflate` spec parameter `fd`, `DapSymHyp` (P2) and the `ensures`/`ZlibInv` half of the bridge
 `DapPostImp` (P9: not provable from the current contract, see `DeflateApiParams1`).
 -/
 
@@ -37,10 +37,10 @@ def DapPostImp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userWrite 
 theorem deflateParams_safe_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0) (fd : DapDeflateSpec prog gEnv m0 os0 userExt)
-    (X : DapExtra prog gEnv m0 os0) (hSym : DapSymHyp prog gEnv m0 os0)
+    (hSym : DapSymHyp prog gEnv m0 os0)
     (hpost : DapPostImp prog gEnv m0 os0 userWrite) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateParams_contract :=
-  deflateParams_safe_of_obl h fd X hSym ⟨dap_preImp, hpost⟩
+  deflateParams_safe_of_obl h fd hSym ⟨dap_preImp, hpost⟩
 
 end Zlib.Proof.DeflateApiParams

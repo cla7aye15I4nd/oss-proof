@@ -43,7 +43,9 @@ theorem dm_db_step0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     · have hinv2 := dmg_inv_after_statusK h hinv1 hsbo hne hmut hrd (by decide) (fun h => absurd h (by decide))
         (fun _ => by decide)
       have hTs := dm_st_rf h hmut hstb1 hne
-      exact dmt_local_mut "status" hlib1 hinv1 hsl1 hfresh hmut hinv2 hTs (by simp [restSlackFields])
+      exact dm_local_mut' "status" hlib1 hinv1 hfresh hmut hinv2 hTs
+        (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hrd] at hv; injection hv with hv; omega)
+          (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv1.1; exact ⟨v, hv⟩) hsl1)
         (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
     · exact dmt_local_refl hlib1 hinv1 hsl1
   have L13 := L12
@@ -331,8 +333,7 @@ theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       fun sb' soff' fl' dw' ha hi lvl mt hl hm hc => ?_⟩
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv2 hi; subst e
-      have := hsl2 sn se ss bs' lvl bv r1 r2 r3 r4 r5 r6
-      exact ⟨this.1, by have := this.2.1; omega, this.2.2.1, this.2.2.2⟩
+      exact dm_slack_st6 hi hsl2 sn se ss bs' lvl bv r1 r2 r3 r4 r5 r6
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv2 hi; subst e
       rw [hlf2] at hlf'; injection hlf' with e; subst e; omega

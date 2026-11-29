@@ -165,11 +165,14 @@ theorem ds_inv_setBlockStart0 {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : 
     have hm := hmatch ml ma lk lv sg lf bs1 ss' ins f1 f2 f3 f4 f5 f6 hbs1 f8 f9
     have elv := Option.some.inj (hlvl.symm.trans f4)
     exact ⟨hm.1, fun h => absurd (hm.2.1 h).1 (by omega), hm.2.2⟩
-  · intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+  · refine ⟨?_, DeflateHeadHorizon.of_reads (hi "level" (by decide)) (hn "matches" (by decide))
+      (hn "hash_size" (by decide)) (hn "w_size" (by decide)) (hn "strstart" (by decide))
+      (hn "lookahead" (by decide)) hhd hstrict.2⟩
+    intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
     rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
     rw [hn "hash_size" (by decide)] at f3; rw [hn "w_size" (by decide)] at f4
     rw [hn "strstart" (by decide)] at f5; rw [hn "insert" (by decide)] at f6
-    obtain ⟨hh1, hh2⟩ := hstrict lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+    obtain ⟨hh1, hh2⟩ := hstrict.1 lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
     refine ⟨fun ho i hi' => ?_, fun ha => (hh2 ha).congr_blocks hhd hprv⟩
     obtain ⟨hv, hrv', hlt2⟩ := hh1 ho i hi'
     exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv', hlt2⟩

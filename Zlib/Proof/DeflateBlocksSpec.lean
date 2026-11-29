@@ -347,6 +347,237 @@ abbrev dbA1_FrozenBlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
 
 /-! ## 1. Corrected predicates -/
 
+/-- Rest-slack clauses I5–I10 of the merged `DeflateRestSlack` (plus `match_available ∈ {0,1}`),
+carried at every loop head. -/
+def dbA2_LoopX (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  ∀ symNext strstart blockStart matchAvail prevLen status lastFlush,
+    readNatField? tags m (.ptr stBid 0) "internal_state" "sym_next" = some symNext →
+    readNatField? tags m (.ptr stBid 0) "internal_state" "strstart" = some strstart →
+    readIntField? tags m (.ptr stBid 0) "internal_state" "block_start" = some blockStart →
+    readIntField? tags m (.ptr stBid 0) "internal_state" "match_available" = some matchAvail →
+    readNatField? tags m (.ptr stBid 0) "internal_state" "prev_length" = some prevLen →
+    readIntField? tags m (.ptr stBid 0) "internal_state" "status" = some status →
+    readIntField? tags m (.ptr stBid 0) "internal_state" "last_flush" = some lastFlush →
+    (matchAvail = 0 ∨ matchAvail = 1) ∧ blockStart ≤ (strstart : Int) ∧
+    (symNext ≠ 0 → blockStart < (strstart : Int)) ∧
+    (matchAvail = 1 → blockStart < (strstart : Int)) ∧
+    (status < 113 → symNext = 0) ∧
+    (matchAvail = 0 → prevLen < 3) ∧
+    (matchAvail = 1 → 3 ≤ prevLen → ∀ matchLen,
+      readNatField? tags m (.ptr stBid 0) "internal_state" "match_length" = some matchLen → prevLen < matchLen) ∧
+    (-2 ≤ lastFlush ∧ lastFlush ≤ 5)
+
+theorem dbA2_LoopX.congr_block {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
+    (h : m2.blocks stBid = m1.blocks stBid) (hx : dbA2_LoopX tags m1 stBid) : dbA2_LoopX tags m2 stBid := by
+  simp only [dbA2_LoopX, readNatField?_congr_block tags h, readIntField?_congr_block tags h]
+  exact hx
+
+/-- `dbA2_LoopX` transfers along a memory change keeping its eight fields. -/
+theorem dbA2_LoopX.of_fields {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
+    (hf : ∀ fld, fld ∈ (["sym_next", "strstart", "block_start", "match_available", "prev_length",
+        "match_length", "status", "last_flush"] : List String) →
+      readField? tags m2 (.ptr stBid 0) "internal_state" fld =
+        readField? tags m1 (.ptr stBid 0) "internal_state" fld)
+    (hx : dbA2_LoopX tags m1 stBid) : dbA2_LoopX tags m2 stBid := by
+  have hml : ∀ x, readNatField? tags m2 (.ptr stBid 0) "internal_state" "match_length" = some x →
+      readNatField? tags m1 (.ptr stBid 0) "internal_state" "match_length" = some x := by
+    intro x h; unfold readNatField? at h ⊢; rw [← hf "match_length" (by simp)]; exact h
+  intro a b c d e g k h1 h2 h3 h4 h5 h7 h8
+  unfold readNatField? at h1 h2 h5; unfold readIntField? at h3 h4 h7 h8
+  rw [hf "sym_next" (by simp)] at h1; rw [hf "strstart" (by simp)] at h2
+  rw [hf "block_start" (by simp)] at h3; rw [hf "match_available" (by simp)] at h4
+  rw [hf "prev_length" (by simp)] at h5
+  rw [hf "status" (by simp)] at h7; rw [hf "last_flush" (by simp)] at h8
+  obtain ⟨x0, x1, x5, x6, x7, x8, x9, x10⟩ := hx a b c d e g k h1 h2 h3 h4 h5 h7 h8
+  exact ⟨x0, x1, x5, x6, x7, x8, fun q1 q2 ml hm => x9 q1 q2 ml (hml ml hm), x10⟩
+
+/-- `DeflateHeadHorizon` when `head` is unchanged and the horizon `strstart + lookahead` does not decrease. -/
+theorem dbA2_hz_shift {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness} {ss look ss2 look2 : Nat}
+    (h : DeflateHeadHorizon tags m1 dw)
+    (hf : ∀ fld, fld ∈ (["level", "matches", "hash_size", "w_size"] : List String) →
+      readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
+    (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
+    (hss1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
+    (hlk1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "lookahead" = some look)
+    (hss2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss2)
+    (hlk2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" = some look2)
+    (hle : ss + look ≤ ss2 + look2) : DeflateHeadHorizon tags m2 dw := by
+  intro lv mt hs ws ss' lk' f1 f2 f3 f4 f5 f6
+  unfold readIntField? at f1; unfold readNatField? at f2 f3 f4
+  rw [hf "level" (by simp)] at f1; rw [hf "matches" (by simp)] at f2
+  rw [hf "hash_size" (by simp)] at f3; rw [hf "w_size" (by simp)] at f4
+  have e5 := Option.some.inj (hss2.symm.trans f5); have e6 := Option.some.inj (hlk2.symm.trans f6)
+  subst e5 e6
+  obtain ⟨hh1, hh2⟩ := h lv mt hs ws ss look f1 f2 f3 f4 hss1 hlk1
+  refine ⟨fun ho i hi => ?_, fun ha i hi => ?_⟩
+  · obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, by omega⟩
+  · obtain ⟨hv, hrv, hlt⟩ := hh2 ha i hi
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, by omega⟩
+
+/-- `DeflateHeadHorizon` after one `INSERT_STRING` of position `p` (entry `hix`), `level ≠ 0`. -/
+theorem dbA2_hz_ins {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness} {ss look ss2 look2 hix p HB : Nat}
+    (h : DeflateHeadHorizon tags m1 dw)
+    (hf : ∀ fld, fld ∈ (["level", "matches", "hash_size", "w_size"] : List String) →
+      readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
+    (hlv0 : ∀ lv, readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "level" = some lv → lv ≠ 0)
+    (hss1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
+    (hlk1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "lookahead" = some look)
+    (hss2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss2)
+    (hlk2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" = some look2)
+    (hle : ss + look ≤ ss2 + look2)
+    (hnew : Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * hix)) (.int .u16) =
+      some (.int .u16 (BitVec.ofNat 16 p)))
+    (hp : p + 3 ≤ ss2 + look2)
+    (hHB : ∀ hs, readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs → 2 * hs ≤ HB)
+    (hoth : ∀ i, i ≠ hix → 2 * i + 2 ≤ HB →
+      Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) =
+        Sem.readVal tags m1 dw.headBid (Int64.ofNat (2 * i)) (.int .u16)) :
+    DeflateHeadHorizon tags m2 dw := by
+  intro lv mt hs ws ss' lk' f1 f2 f3 f4 f5 f6
+  unfold readIntField? at f1; unfold readNatField? at f2 f3 f4
+  rw [hf "level" (by simp)] at f1; rw [hf "matches" (by simp)] at f2
+  rw [hf "hash_size" (by simp)] at f3; rw [hf "w_size" (by simp)] at f4
+  have e5 := Option.some.inj (hss2.symm.trans f5); have e6 := Option.some.inj (hlk2.symm.trans f6)
+  subst e5 e6
+  have hlvne := hlv0 lv f1
+  have hHB' := hHB hs f3
+  obtain ⟨hh1, _⟩ := h lv mt hs ws ss look f1 f2 f3 f4 hss1 hlk1
+  refine ⟨fun ho i hi => ?_, fun ha => absurd ha.1 hlvne⟩
+  by_cases hii : i = hix
+  · subst hii
+    refine ⟨BitVec.ofNat 16 p, hnew, Or.inr ?_⟩
+    have : (BitVec.ofNat 16 p).toNat ≤ p := by rw [BitVec.toNat_ofNat]; exact Nat.mod_le _ _
+    omega
+  · obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
+    exact ⟨hv, by rw [hoth i hii (by omega)]; exact hrv, by omega⟩
+
+/-- `dbA2_LoopX` across an emission step (`sym_next += 3`, `strstart += k`, `k ≥ 1`) with
+`match_available = 0`, `status ≥ 113`, and `block_start` / `match_available` / `prev_length` / `status` /
+`last_flush` unchanged. -/
+theorem dbA2_loopX_emit {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId} {sn ss k : Nat}
+    (hx : dbA2_LoopX tags m1 stBid)
+    (hf : ∀ fld, fld ∈ (["block_start", "match_available", "prev_length", "status", "last_flush"] : List String) →
+      readField? tags m2 (.ptr stBid 0) "internal_state" fld = readField? tags m1 (.ptr stBid 0) "internal_state" fld)
+    (hsn1 : readNatField? tags m1 (.ptr stBid 0) "internal_state" "sym_next" = some sn)
+    (hsn2 : readNatField? tags m2 (.ptr stBid 0) "internal_state" "sym_next" = some (sn + 3))
+    (hss1 : readNatField? tags m1 (.ptr stBid 0) "internal_state" "strstart" = some ss)
+    (hss2 : readNatField? tags m2 (.ptr stBid 0) "internal_state" "strstart" = some (ss + k))
+    (hk : 1 ≤ k)
+    (hma : readIntField? tags m1 (.ptr stBid 0) "internal_state" "match_available" = some 0)
+    (hst : ∃ st, readIntField? tags m1 (.ptr stBid 0) "internal_state" "status" = some st ∧ 113 ≤ st) :
+    dbA2_LoopX tags m2 stBid := by
+  intro sn' ss' bs ma pl st lf h1 h2 h3 h4 h5 h7 h8
+  unfold readIntField? at h3 h4 h7 h8; unfold readNatField? at h5
+  rw [hf "block_start" (by simp)] at h3; rw [hf "match_available" (by simp)] at h4
+  rw [hf "prev_length" (by simp)] at h5; rw [hf "status" (by simp)] at h7; rw [hf "last_flush" (by simp)] at h8
+  have e1 := Option.some.inj (hsn2.symm.trans h1); have e2 := Option.some.inj (hss2.symm.trans h2)
+  subst e1 e2
+  obtain ⟨st0, hst0, hst113⟩ := hst
+  obtain ⟨x0, xle, _, _, _, x8, _, x10⟩ := hx sn ss bs ma pl st lf hsn1 hss1 h3 h4 h5 h7 h8
+  have ema := Option.some.inj (hma.symm.trans h4)
+  have est := Option.some.inj (hst0.symm.trans h7)
+  subst ema est
+  refine ⟨Or.inl rfl, by push_cast; omega, fun _ => by push_cast; omega, fun h => absurd h (by decide),
+    fun h => absurd h (by omega), x8, fun h => absurd h (by decide), x10⟩
+
+/-- General emission step for `dbA2_LoopX`: `match_available` becomes (or stays) `0`, `prev_length < 3`
+(supplied), `sym_next += 3`, `strstart += k`. -/
+theorem dbA2_loopX_emit0 {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId} {sn ss k : Nat}
+    (hx : dbA2_LoopX tags m1 stBid)
+    (hf : ∀ fld, fld ∈ (["block_start", "prev_length", "status", "last_flush"] : List String) →
+      readField? tags m2 (.ptr stBid 0) "internal_state" fld = readField? tags m1 (.ptr stBid 0) "internal_state" fld)
+    (hsn1 : readNatField? tags m1 (.ptr stBid 0) "internal_state" "sym_next" = some sn)
+    (hsn2 : readNatField? tags m2 (.ptr stBid 0) "internal_state" "sym_next" = some (sn + 3))
+    (hss1 : readNatField? tags m1 (.ptr stBid 0) "internal_state" "strstart" = some ss)
+    (hss2 : readNatField? tags m2 (.ptr stBid 0) "internal_state" "strstart" = some (ss + k))
+    (hk : 1 ≤ k)
+    (hma1 : ∃ ma, readIntField? tags m1 (.ptr stBid 0) "internal_state" "match_available" = some ma)
+    (hma2 : readIntField? tags m2 (.ptr stBid 0) "internal_state" "match_available" = some 0)
+    (hpl : ∀ pl, readNatField? tags m1 (.ptr stBid 0) "internal_state" "prev_length" = some pl → pl < 3)
+    (hst : ∃ st, readIntField? tags m1 (.ptr stBid 0) "internal_state" "status" = some st ∧ 113 ≤ st) :
+    dbA2_LoopX tags m2 stBid := by
+  intro sn' ss' bs ma pl st lf h1 h2 h3 h4 h5 h7 h8
+  unfold readIntField? at h3 h7 h8; unfold readNatField? at h5
+  rw [hf "block_start" (by simp)] at h3
+  rw [hf "prev_length" (by simp)] at h5; rw [hf "status" (by simp)] at h7; rw [hf "last_flush" (by simp)] at h8
+  have e1 := Option.some.inj (hsn2.symm.trans h1); have e2 := Option.some.inj (hss2.symm.trans h2)
+  subst e1 e2
+  obtain ⟨st0, hst0, hst113⟩ := hst
+  obtain ⟨ma1, hma1⟩ := hma1
+  obtain ⟨_, xle, _, _, _, _, _, x10⟩ := hx sn ss bs ma1 pl st lf hsn1 hss1 h3 hma1 h5 h7 h8
+  have ema := Option.some.inj (hma2.symm.trans h4)
+  have est := Option.some.inj (hst0.symm.trans h7)
+  subst ema est
+  refine ⟨Or.inl rfl, by push_cast; omega, fun _ => by push_cast; omega, fun h => absurd h (by decide),
+    fun h => absurd h (by omega), fun _ => hpl pl h5, fun h => absurd h (by decide), x10⟩
+
+/-- The pending-literal step (`match_available: 1 → 0`, `strstart += k`, `sym_next += 3`). -/
+theorem dbA2_loopX_emitMA {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId} {sn ss k : Nat}
+    (hx : dbA2_LoopX tags m1 stBid)
+    (hf : ∀ fld, fld ∈ (["block_start", "prev_length", "status", "last_flush"] : List String) →
+      readField? tags m2 (.ptr stBid 0) "internal_state" fld = readField? tags m1 (.ptr stBid 0) "internal_state" fld)
+    (hsn1 : readNatField? tags m1 (.ptr stBid 0) "internal_state" "sym_next" = some sn)
+    (hsn2 : readNatField? tags m2 (.ptr stBid 0) "internal_state" "sym_next" = some (sn + 3))
+    (hss1 : readNatField? tags m1 (.ptr stBid 0) "internal_state" "strstart" = some ss)
+    (hss2 : readNatField? tags m2 (.ptr stBid 0) "internal_state" "strstart" = some (ss + k))
+    (hma1 : readIntField? tags m1 (.ptr stBid 0) "internal_state" "match_available" = some 1)
+    (hma2 : readIntField? tags m2 (.ptr stBid 0) "internal_state" "match_available" = some 0)
+    (hpl : ∀ pl, readNatField? tags m1 (.ptr stBid 0) "internal_state" "prev_length" = some pl → pl < 3)
+    (hst : ∃ st, readIntField? tags m1 (.ptr stBid 0) "internal_state" "status" = some st ∧ 113 ≤ st) :
+    dbA2_LoopX tags m2 stBid := by
+  intro sn' ss' bs ma pl st lf h1 h2 h3 h4 h5 h7 h8
+  unfold readIntField? at h3 h7 h8; unfold readNatField? at h5
+  rw [hf "block_start" (by simp)] at h3
+  rw [hf "prev_length" (by simp)] at h5; rw [hf "status" (by simp)] at h7; rw [hf "last_flush" (by simp)] at h8
+  have e1 := Option.some.inj (hsn2.symm.trans h1); have e2 := Option.some.inj (hss2.symm.trans h2)
+  subst e1 e2
+  obtain ⟨st0, hst0, hst113⟩ := hst
+  obtain ⟨_, xle, _, x6, _, _, _, x10⟩ := hx sn ss bs 1 pl st lf hsn1 hss1 h3 hma1 h5 h7 h8
+  have hlt := x6 rfl
+  have ema := Option.some.inj (hma2.symm.trans h4)
+  have est := Option.some.inj (hst0.symm.trans h7)
+  subst ema est
+  refine ⟨Or.inl rfl, by push_cast; omega, fun _ => by push_cast; omega, fun h => absurd h (by decide),
+    fun h => absurd h (by omega), fun _ => hpl pl h5, fun h => absurd h (by decide), x10⟩
+
+theorem dbA2_mem_sub {l1 l2 : List String} {x : String} (hx : x ∈ l1)
+    (h : ∀ y ∈ l1, y ∈ l2 := by decide) : x ∈ l2 := h x hx
+
+/-- `last_flush ≠ -2` plus the rest-slack loop clauses, as carried into the flush helpers. -/
+def dbA2_LF (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  (∃ lf, readIntField? tags m (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∧
+  dbA2_LoopX tags m stBid
+
+/-- `dbA2_LoopX` after `FLUSH_BLOCK_ONLY` (`sym_next := 0`, `block_start := strstart`) with
+`match_available = 0`. -/
+theorem dbA2_loopX_flush {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
+    (hx : dbA2_LoopX tags m1 stBid)
+    (hf : ∀ fld, fld ∈ (["strstart", "match_available", "prev_length", "status", "last_flush"] : List String) →
+      readField? tags m2 (.ptr stBid 0) "internal_state" fld = readField? tags m1 (.ptr stBid 0) "internal_state" fld)
+    (hsn2 : readNatField? tags m2 (.ptr stBid 0) "internal_state" "sym_next" = some 0)
+    (hbs2 : ∀ ss bs, readNatField? tags m2 (.ptr stBid 0) "internal_state" "strstart" = some ss →
+      readIntField? tags m2 (.ptr stBid 0) "internal_state" "block_start" = some bs → bs = (ss : Int))
+    (hma : readIntField? tags m1 (.ptr stBid 0) "internal_state" "match_available" = some 0)
+    (hsn1 : ∃ sn, readNatField? tags m1 (.ptr stBid 0) "internal_state" "sym_next" = some sn)
+    (hbs1 : ∃ bs, readIntField? tags m1 (.ptr stBid 0) "internal_state" "block_start" = some bs) :
+    dbA2_LoopX tags m2 stBid := by
+  intro sn' ss bs ma pl st lf h1 h2 h3 h4 h5 h7 h8
+  have ebs := hbs2 ss bs h2 h3
+  have esn := Option.some.inj (hsn2.symm.trans h1)
+  subst ebs esn
+  unfold readIntField? at h4 h7 h8; unfold readNatField? at h2 h5
+  rw [hf "strstart" (by simp)] at h2; rw [hf "match_available" (by simp)] at h4
+  rw [hf "prev_length" (by simp)] at h5; rw [hf "status" (by simp)] at h7; rw [hf "last_flush" (by simp)] at h8
+  obtain ⟨sn1, hsn1⟩ := hsn1; obtain ⟨bs1, hbs1⟩ := hbs1
+  obtain ⟨_, _, _, _, _, x8, _, x10⟩ := hx sn1 ss bs1 ma pl st lf hsn1 h2 hbs1 h4 h5 h7 h8
+  have ema := Option.some.inj (hma.symm.trans h4)
+  subst ema
+  exact ⟨Or.inl rfl, Int.le_refl _, fun h => absurd rfl h, fun h => absurd h (by decide), fun _ => rfl, x8,
+    fun h => absurd h (by decide), x10⟩
+
 /-- (M1) + (M2) + (M3): loop-carried facts missing from `dbA1_BlockPreO` / `DeflateStateInv`. -/
 def DeflateBlockLoopExtra (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   (∃ lf, readIntField? tags m (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∧
@@ -360,12 +591,13 @@ def DeflateBlockLoopExtra (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
     readNatField? tags m (.ptr stBid 0) "internal_state" "sym_next" = some symNext →
     readNatField? tags m (.ptr stBid 0) "internal_state" "sym_end" = some symEnd →
     (strstart : Int) - blockStart + 86 * ((symEnd : Int) - symNext) ≤ 1073741824) ∧
-  (∀ biValid, readIntField? tags m (.ptr stBid 0) "internal_state" "bi_valid" = some biValid → biValid < 8)
+  (∀ biValid, readIntField? tags m (.ptr stBid 0) "internal_state" "bi_valid" = some biValid → biValid < 8) ∧
+  dbA2_LoopX tags m stBid
 
 theorem DeflateBlockLoopExtra.congr_block {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
     (h : m2.blocks stBid = m1.blocks stBid) (hx : DeflateBlockLoopExtra tags m1 stBid) :
     DeflateBlockLoopExtra tags m2 stBid := by
-  simp only [DeflateBlockLoopExtra, readNatField?_congr_block tags h, readIntField?_congr_block tags h]
+  simp only [DeflateBlockLoopExtra, dbA2_LoopX, readNatField?_congr_block tags h, readIntField?_congr_block tags h]
   exact hx
 
 /-- Corrected precondition of `deflate_fast` / `deflate_rle` / `deflate_huff`. -/
@@ -379,9 +611,12 @@ theorem dbD1_slack_of_extra {tags : TypeEnv} {m : Mem} {stBid : BlockId} {dw : D
     (hlvl : readIntField? tags m (.ptr stBid 0) "internal_state" "level" = some lvl) (hlvl0 : 0 < lvl) :
     DeflateRestSlack tags m dw := by
   subst hst
-  intro sn se ss bs lv bv h1 h2 h3 h4 h5 h6
+  intro sn se ss bs lv bv ma pl ml st lf h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
   have e : lv = lvl := Option.some.inj (h5.symm.trans hlvl)
-  exact ⟨hx.2.1 sn se h1 h2, hx.2.2.1 ss bs sn se h3 h4 h1 h2, fun h => by omega, hx.2.2.2 bv h6⟩
+  obtain ⟨x0, _, x5, x6, x7, x8, x9, x10⟩ := hx.2.2.2.2 sn ss bs ma pl st lf h1 h3 h4 h7 h8 h10 h11
+  have hI2 := hx.2.2.1 ss bs sn se h3 h4 h1 h2
+  exact ⟨hx.2.1 sn se h1 h2, by rcases x0 with rfl | rfl <;> omega, fun h => by omega, hx.2.2.2.1 bv h6,
+    x5, x6, x7, x8, fun q1 q2 => x9 q1 q2 ml h9, x10⟩
 
 /-- The exit slack from the loop-head precondition. -/
 theorem dbD1_slack_of_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
@@ -405,7 +640,7 @@ def FillWindowPost2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "lookahead" = some look' ∧
     readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some availIn' ∧
     (262 ≤ look' ∨ availIn' = 0) ∧
-    (∀ fld, fld ∈ (["sym_end", "lit_bufsize", "sym_buf"] : List String) →
+    (∀ fld, fld ∈ (["sym_end", "lit_bufsize", "sym_buf", "prev_length", "match_length"] : List String) →
       readField? prog.tags m' (.ptr stBid 0) "internal_state" fld =
         readField? prog.tags m (.ptr stBid 0) "internal_state" fld)
 

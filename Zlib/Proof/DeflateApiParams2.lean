@@ -21,10 +21,11 @@ namespace Zlib.Proof.DeflateApiParams
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
-/-- The `deflate` callee spec in the type of `deflateSpecW_of_tail27`. -/
+/-- The `deflate` callee spec: exactly the type of the deflate owner's `DeflateMain.deflateSpecWD`
+(frozen `DeflatePre`, `DeflatePostW`). -/
 abbrev DapDeflateSpec (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler) : Type :=
   FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-    (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0)
+    (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0)
 
 /-- Callee environment of `deflateParams`. -/
 noncomputable def dapSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

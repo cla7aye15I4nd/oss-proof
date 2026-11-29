@@ -24,46 +24,25 @@ local macro "vc_steps" : tactic => `(tactic| (
   vc_unfold_to_loop
   try simp only [forall_eq, eq_self, true_and, and_true]))
 
-/-- P1: the entry facts of `DeflatePreW` that neither `DeflateStateInv` nor `DeflateParamsPre` carries. -/
-structure DapExtra (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop where
-  zerr : ZErrmsgReady prog.tags gEnv m0
-  lfRange : ∀ m os sb soff (lv st : BitVec IntKind.i32.bits) dw,
-    DeflateParamsPre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] →
-    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
-    ∀ lf, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf → -2 ≤ lf ∧ lf ≤ 5
-  m11 : ∀ m os sb soff (lv st : BitVec IntKind.i32.bits) dw,
-    DeflateParamsPre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] →
-    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
-    ∀ lvl mt, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "level" = some lvl →
-      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "matches" = some mt →
-      (lvl ≠ 0 ∨ mt = 0) → dmM11HeadClause prog.tags m dw
-
-/-- `DeflatePreW` for the S6a call `deflate(strm, Z_BLOCK)` at the call memory `mc`. -/
-theorem dap_preW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (X : DapExtra prog gEnv m0 os0)
+/-- `DeflatePre` for the S6a call `deflate(strm, Z_BLOCK)` at the call memory `mc`. -/
+theorem dap_preD {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m mc : Mem} {os : OSState} {sb : BlockId} {soff : Int64} {lv st : BitVec IntKind.i32.bits}
     {dw : DeflateWitness}
     (hpre : DeflateParamsPre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st])
     (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw)
     (hmu : MemBlocksUnchanged m mc) (hlibc : LibGlobalsOk prog gEnv m0 os0 mc os) :
-    DeflatePreW prog gEnv m0 os0 mc os [.ptr sb soff, .int .i32 5] := by
+    DeflatePre prog gEnv m0 os0 mc os [.ptr sb soff, .int .i32 5] := by
   have hb := hmu.2
   have hpd : DeflatePre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 5] := (dap_pre_iff (fl := 5)).1 hpre
   have hinvc : DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw := DeflateApi.DeflateStateInv.congr_all hb hinv
-  have hpdc : DeflatePre prog gEnv m0 os0 mc os [.ptr sb soff, .int .i32 5] :=
-    dm_pre_congr hpd hinv hinvc (fun x _ => hb x) hlibc (readField?_congr_block _ (hb _))
-      (readIntField?_congr_block _ (hb _)) (readNatField?_congr_block _ (hb _))
-      ((dm_pre_slack hpd hinv).congr_block (hb _))
-  refine ⟨hpdc, dap_dmextra X.zerr hpdc (fun dw' hi lf hlf => ?_) (fun dw' hi lvl mt hl hm hc => ?_)⟩
-  · have e := deflateStateInv_unique_de hinvc hi; subst e
-    exact X.lfRange m os sb soff lv st dw hpre hinv lf ((readIntField?_congr_block _ (hb _)).symm.trans hlf)
-  · have e := deflateStateInv_unique_de hinvc hi; subst e
-    exact dmM11_congr (hb _) (hb _) (X.m11 m os sb soff lv st dw hpre hinv lvl mt
-      ((readIntField?_congr_block _ (hb _)).symm.trans hl) ((readNatField?_congr_block _ (hb _)).symm.trans hm) hc)
+  exact dap_pre_congr hpd hinv hinvc (fun x _ => hb x) hlibc (readField?_congr_block _ (hb _))
+    (readIntField?_congr_block _ (hb _)) (readNatField?_congr_block _ (hb _))
+    ((dap_pre_slack hpd hinv).congr_block (hb _))
 
 theorem dap_coerce_deflate {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {gEnv : Env} {m0 m : Mem}
     {os0 : OSState}
     (D : FrozenCallSpec prog cfg ext Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0)) (sb : BlockId) (soff : Int64)
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0)) (sb : BlockId) (soff : Int64)
     (flush : BitVec IntKind.i32.bits) (t1 t2 : CTy) :
     Sem.coerceCallArgs m D.spec.paramTys D.spec.variadic
       [(.ptr sb soff, t1), (.int .i32 flush, t2)] = some [.ptr sb soff, .int .i32 flush] := by
@@ -162,10 +141,10 @@ theorem dap_add_vc {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {t2 : CTy} {
 
 theorem dapFlushBlock_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (fd : DapDeflateSpec prog gEnv m0 os0 userExt) (X : DapExtra prog gEnv m0 os0) :
+    (fd : DapDeflateSpec prog gEnv m0 os0 userExt) :
     DapFlushBlock h userExt fd := by
   intro m mc os sb soff lv st lv' dw k hpre hinv hmu hlibc a1 a2 a3 a4 hlv hk9 hnf
-  have hpreW := dap_preW X hpre hinv hmu hlibc
+  have hpreW := dap_preD hpre hinv hmu hlibc
   dsimp only [dapFlushThen, dapStmts, dapAnn, dapCfg, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
     annotateCStmtListAux, List.append_eq, List.cons_append, List.nil_append, List.drop_succ_cons, List.drop_zero]
   simp only [List.drop]

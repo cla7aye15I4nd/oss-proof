@@ -3,11 +3,18 @@ import Zlib.Proof.DeflateWinBase
 /-!
 # `deflateParams`: analysis, findings, and pure hash-chain lemmas (`Zlib.Proof.DeflateApiParams1`)
 
-## Hand-off (round 2)
+## Hand-off (merge7)
 
-Top theorem: `deflateParams_safe_final` (`DeflateApiParams33`; P9 discharged from the `ContractSafe` modSet premise; `deflateParams_safe_of_p9` in `DeflateApiParams32` is the earlier form), in the type of the bundle field
-`FrozenDeflateExportSpecs.deflateParams_safe`.  Hypotheses: `h : InitLibzAllProps …`, the `deflate` spec parameter
-`fd : DapDeflateSpec …` (type of `deflateSpecW_of_tail27`), `X : DapExtra` (P1), `hSym : DapSymHyp` (P2).
+Top theorem: `deflateParams_safe_final (h) (fd)` (`DeflateApiParams33`), in the type of the bundle field
+`FrozenDeflateExportSpecs.deflateParams_safe`.  Only hypotheses: `h : InitLibzAllProps …` and the `deflate` spec
+parameter `fd : DapDeflateSpec …` = exactly the type of `DeflateMain.deflateSpecWD` (frozen `DeflatePre`,
+`DeflatePostW`).  P1 (`DapExtra`) is gone: with `fd` against `DeflatePre` no `DMExtra` is needed (`dap_dmextra`,
+`Params8`, still proves it from `DeflatePre`).  P2 (`DapSymHyp`) is discharged (`dapSymHyp_proved`, `Params33`):
+it is clause I5 of the frozen `DeflateRestSlack`.  merge7: the head horizon (M11) after `CLEAR_HASH` (all 0,
+`Params26`) and after `slide_hash` (from the old deferred-slide branch, `Params25`; `DapR6.hz2`, `DapR7.hz2`);
+`match_available = 0` after the S6 flush from I6 (`dap_after_flush_facts`, `Params10`); all ten rest clauses at
+the `Z_OK` exit (`dap_final_post`, `Params17`).  In-flight imports decoupled by copies (`dap_stCell`, `dap_pre_congr`,
+`dap_pre_slack`, `dap_core_reads`).
 P9 below is withdrawn: `ContractSafe`'s modSet premise excludes `next_out` aliasing another live stream.  `preImp` (`dap_preImp`, `Params28`) and `postImp`
 (`dap_postImp`, `Params31`, via `dap_zlibInv`, `Params30`) are proved.
 Everything else is proved: the whole body VC S0–S9 incl. both S7a branches (`slide_hash`: `Params25`, `CLEAR_HASH`:

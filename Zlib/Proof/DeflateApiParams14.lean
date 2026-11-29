@@ -36,7 +36,7 @@ theorem dap_slidePre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hh1 : 2 ^ 8 ≤ hsize := hhs ▸ Nat.pow_le_pow_right (by decide) h8
   have hh2 : hsize ≤ 2 ^ 16 := hhs ▸ Nat.pow_le_pow_right (by decide) h16
   exact ⟨hlib, dw, .ptr dw.stBid 0, wsize, hsize, hblk, rfl, rfl, hinv.1.1, hinv.1.2.1,
-    dap_structAt_typedCell (dm_stCell h hinv), rws, rhs, by omega, by omega, by omega, by omega, rprev, hprevrw,
+    dap_structAt_typedCell (dap_stCell h hinv), rws, rhs, by omega, by omega, by omega, by omega, rprev, hprevrw,
     hpal, hnp, rhead, hhb, hhk, hhp, hhsz, hhal, hhbase, fun i hi => (hhv i hi).imp fun _ hv => hv.1⟩
 
 end Zlib.Proof.DeflateApiParams

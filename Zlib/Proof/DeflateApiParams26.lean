@@ -239,7 +239,7 @@ theorem dapClearHyp_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hh1 : 2 ^ 8 ≤ hs1 := hhs ▸ Nat.pow_le_pow_right (by decide) h8
   have hh2 : hs1 ≤ 2 ^ 16 := hhs ▸ Nat.pow_le_pow_right (by decide) h16
   have hwpos : 0 < ws1 := by rw [hws]; exact Nat.pow_pos (by decide)
-  have hsa := ((dm_stCell h hinv1).withField (fld := "head") (by deflate_schema_field_tac)
+  have hsa := ((dap_stCell h hinv1).withField (fld := "head") (by deflate_schema_field_tac)
       (readVal_of_readField?_schema hok_d rfl (by deflate_schema_field_tac) rhead1)).withField (fld := "hash_size")
       (by deflate_schema_field_tac)
       (readVal_of_readField?_schema hok_d rfl (by deflate_schema_field_tac)
@@ -286,7 +286,8 @@ theorem dapClearHyp_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨_, rfl, hpre, hpo1, hinv1, hslk1, shb.sh.libGlobalsOk hlib2, hle, ?_, ?_,
     (shb.sh.sAt.weaken_vals), ⟨a1, a2, a3, a4⟩, hnz,
     ⟨0, shb.sh.sAt.readIntField?_i32 (fld := "slid") (hf := by deflate_schema_field_tac) (hz := by decide), Or.inl rfl⟩,
-    fun w hw' => ?_, fun w hz hw' hz' => ?_, fun w hz ss' ins' f1 f2 f3 f4 => ?_, ?_, ?_⟩
+    fun w hw' => ?_, fun w hz hw' hz' => ?_, fun w hz ss' ins' f1 f2 f3 f4 => ?_,
+    fun hz ss' lk' f1 _ _ => ?_, ?_, ?_⟩
   · exact fun fld hf => hFs fld (fun he => hf (he ▸ by simp [dapW]))
   · intro blk hb1
     obtain ⟨blk3, hb3, hmeta3, hy3⟩ := dap_bytes_mid_slid hok_d shb.bytesOut (fun _ _ => shb.sh.sAt.blk_some) blk
@@ -302,6 +303,10 @@ theorem dapClearHyp_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [rws1] at f1; injection f1 with e; subst e
     rw [rhs1] at f2; injection f2 with e; subst e
     exact dap_chain_of_zero_head hzero
+  · -- head horizon after `CLEAR_HASH`: every entry is 0
+    rw [hN _ (by decide)] at f1
+    rw [rhs1] at f1; injection f1 with e; subst e
+    exact fun i hi => ⟨0#16, hzero i hi, Or.inl rfl⟩
   · intro ml ma lk lf bs ss' ins' f1 f2 f3 f5 f6 f7 f8
     rw [hN _ (by decide)] at f1 f3 f7 f8; rw [hI _ (by decide)] at f2 f5 f6
     obtain ⟨_, _, _, _, sg1, _, _, _, _, _, _, _, rsg1, _, _⟩ := hsc

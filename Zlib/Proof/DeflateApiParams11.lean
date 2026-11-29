@@ -76,7 +76,7 @@ theorem dap_symZero {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc 
       rw [h0] at hfn
       have := (dap_cfg_func_family k (by omega) 0 (by omega) hfn).1
       omega
-  · obtain ⟨ss, bs, _, rss, rbs, _, _, he, _⟩ := dap_after_flush_facts hinv1 hA
+  · obtain ⟨ss, bs, _, rss, rbs, _, _, he, _⟩ := dap_after_flush_facts (DeflateApi.DeflateStateInv.congr_all hmu.2 hinv) hinv1 hA
     exact dap_symZero_of_eq hc1 rss rbs he
 
 /-- P4: after S6, `match_available = 1` only for an unchanged strategy outside `{Z_HUFFMAN_ONLY, Z_RLE}` and a
@@ -110,7 +110,7 @@ theorem dap_matchAvail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m 
       refine ⟨?_, by omega, by omega⟩
       have : 4 ≤ lv'.toInt.toNat := hfam.1 (by omega)
       omega
-  · obtain ⟨_, _, ma0, _, _, _, rma0, _, hz⟩ := dap_after_flush_facts hinv1 hA
+  · obtain ⟨_, _, ma0, _, _, _, rma0, _, hz⟩ := dap_after_flush_facts (DeflateApi.DeflateStateInv.congr_all hmu.2 hinv) hinv1 hA
     rw [hma] at rma0; injection rma0 with e; subst e; omega
 
 end Zlib.Proof.DeflateApiParams

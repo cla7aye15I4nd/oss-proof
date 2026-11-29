@@ -92,6 +92,25 @@ theorem DeflateStoredExtra.congr_block {tags : TypeEnv} {m1 m2 : Mem} {stBid : B
   simp only [DeflateStoredExtra, readNatField?_congr_block tags h, readIntField?_congr_block tags h]
   exact hx
 
+/-- Entry facts that later rest points read back from the entry: `match_available = 0` (level 0: the invariant's
+`match_available = 1 → 4 ≤ level`), `prev_length < 3` (I8) and the `last_flush` range (I10). `deflate_stored`
+writes none of the three fields. -/
+def DsRestX (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  ∀ ma pl lf, readIntField? tags m (.ptr stBid 0) "internal_state" "match_available" = some ma →
+    readNatField? tags m (.ptr stBid 0) "internal_state" "prev_length" = some pl →
+    readIntField? tags m (.ptr stBid 0) "internal_state" "last_flush" = some lf →
+    ma = 0 ∧ pl < 3 ∧ -2 ≤ lf ∧ lf ≤ 5
+
+theorem DsRestX.of_fields {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
+    (hf : ∀ fld, fld ∈ (["match_available", "prev_length", "last_flush"] : List String) →
+      readField? tags m2 (.ptr stBid 0) "internal_state" fld = readField? tags m1 (.ptr stBid 0) "internal_state" fld)
+    (h : DsRestX tags m1 stBid) : DsRestX tags m2 stBid := by
+  intro ma pl lf h1 h2 h3
+  unfold readIntField? at h1 h3; unfold readNatField? at h2
+  rw [hf "match_available" (by simp)] at h1; rw [hf "prev_length" (by simp)] at h2
+  rw [hf "last_flush" (by simp)] at h3
+  exact h ma pl lf h1 h2 h3
+
 /-- (S3) the `z_stream` accumulators (`total_in`, `total_out`, `adler`, `data_type`) are initialized. -/
 def DsAccOk (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   ∀ sb soff, readField? tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
@@ -206,9 +225,11 @@ theorem ds_extra_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
   refine ⟨⟨lf, hlf, hne⟩, ?_⟩
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, sn, se, _, _, _, _, bv, _, _, _, _, _, _, _, _, r7, r8, _, _, _, _, r13, _⟩
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos⟩
-  rcases hpos with ⟨bsS, _, _, _, ssS, _, _, _, _, _, _, _, _, _, _, _, q1, _, _, _, q5, _⟩
-  have hbv8 := (hslk0 sn se ssS bsS 0 bv r7 r8 q5 q1 hlvl r13).2.2.2
-  have h0 := (hslk0 sn se ssS bsS 0 bv r7 r8 q5 q1 hlvl r13).2.2.1 rfl
+  rcases hpos with ⟨bsS, mlS, _, maS, ssS, _, _, plS, _, _, _, _, _, _, _, _, q1, q2, _, q4, q5, _, _, q8, _⟩
+  obtain ⟨stS, rst, _⟩ := hinv.1.2.2.2.2.2.2.2.2.1
+  have hsl := hslk0 sn se ssS bsS 0 bv maS plS mlS stS lf r7 r8 q5 q1 hlvl r13 q4 q8 q2 rst hlf
+  have hbv8 := hsl.2.2.2.1
+  have h0 := hsl.2.2.1 rfl
   subst h0
   have hbvnn : 0 ≤ bv := by
     rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bv', _, _, _, _, _, _, _, _, _, _,
@@ -226,6 +247,39 @@ def DeflateStoredPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 
 /-- The stored-block header size computed by `deflate_stored` (`(bi_valid + 42) >> 3`) is exactly the
 `pending` growth of `_tr_stored_block` with `stored_len = 0` (`(bi_valid + 10) / 8 + 4`). -/
+theorem ds_restX_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
+    (hp : DsStoredPreW prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush]) :
+    DsRestX prog.tags m stBid := by
+  obtain ⟨⟨_, sPtr, fl, strmPtr, sb, soff, dw, _, _, _, _, hargs, hsp, hstrm, _, _, _, hinv, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslk0, lf, hlf, hne⟩,
+    sP2, fl2, hargs2, hlvl⟩ := hp
+  subst hsp
+  have e : dw.stBid = stBid := by
+    have := (List.cons.inj hargs).1
+    simp only [Val.ptr.injEq, and_true] at this
+    exact this.symm
+  subst e
+  have e2 : sP2 = .ptr dw.stBid 0 := ((List.cons.inj hargs2).1).symm
+  subst e2
+  intro ma pl lf' h1 h2 h3
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, sn, se, _, _, _, _, bv, _, _, _, _, _, _, _, _, r7, r8, _, _, _, _, r13, _⟩
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos⟩
+  rcases hpos with ⟨bsS, mlS, _, maS, ssS, _, lkS, plS, _, _, _, _, insS, _, _, _, q1, q2, _, q4, q5, _, q7, q8, _, _, _, _,
+    q13, _, _, _, _, _, _, _, _, c7, _⟩
+  obtain ⟨stS, rst, _⟩ := hinv.1.2.2.2.2.2.2.2.2.1
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, sgS, _, _, _, _, _, _, _, rsg, _⟩
+  have hsl := hslk0 sn se ssS bsS 0 bv maS plS mlS stS lf r7 r8 q5 q1 hlvl r13 q4 q8 q2 rst hlf
+  have hm := (hinv.2.1.2.2 mlS maS lkS 0 sgS lf bsS ssS insS q2 q4 q7 hlvl rsg hlf q1 q5 q13).2.1
+  have e1 : ma = maS := Option.some.inj (h1.symm.trans q4)
+  have e2 : pl = plS := Option.some.inj (h2.symm.trans q8)
+  have e3 : lf' = lf := Option.some.inj (h3.symm.trans hlf)
+  rw [e1, e2, e3]
+  have hma : maS = 0 := by
+    rcases c7 with h | h
+    · exact h
+    · have := (hm h).1; omega
+  exact ⟨hma, hsl.2.2.2.2.2.2.2.1 hma, hsl.2.2.2.2.2.2.2.2.2⟩
+
 theorem ds_hdr_eq (bv : Nat) : (bv + 42) / 8 = (bv + 10) / 8 + 4 := by omega
 
 theorem ds_hdr_ge5 (bv : Nat) : 5 ≤ (bv + 42) / 8 := by omega
@@ -520,7 +574,7 @@ def dsLoopFrozenFields : List String :=
   ["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method", "last_flush", "strm",
    "w_size", "w_bits", "w_mask", "window_size", "window", "prev", "head", "strstart", "lookahead",
    "insert", "matches", "high_water", "sym_next", "sym_end", "lit_bufsize", "pending_buf",
-   "pending_buf_size", "match_available"]
+   "pending_buf_size", "match_available", "prev_length"]
 
 /-- Relational state at the head of the first loop (`mE`: memory at loop entry, `m`: current). -/
 def StoredLoopState (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

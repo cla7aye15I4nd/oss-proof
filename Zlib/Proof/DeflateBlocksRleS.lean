@@ -313,7 +313,7 @@ theorem rleTailGlue_of_finishS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     subst eB
     refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
       (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
-      (by rw [hregs _ (by decide), hr0]; rfl) (Or.inl rfl) hpre2'.1 hsn' (by omega) hx.1
+      (by rw [hregs _ (by decide), hr0]; rfl) (Or.inl rfl) hpre2'.1 hsn' (by omega) ⟨hx.1, hx.2.2.2.2⟩
       (fun m3 hstep hpre3 hlk hsn3 => ?_) (fun m3 hstep hao _ hsl => ?_) (fun _ _ _ hl => absurd hl (by decide))
       (fun _ _ _ hl => absurd hl (by decide))
     · exact hKn m3 s0.os (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
@@ -370,7 +370,7 @@ theorem rleFinishObl_of_emptyS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   subst eP
   refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
-    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn (by omega) hx.1
+    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn (by omega) ⟨hx.1, hx.2.2.2.2⟩
     (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
     (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
   · have hsl := dbD1_slack_of_pre2 hpre3
@@ -421,7 +421,7 @@ theorem rleFinishEmptyObl_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   subst eP
   refine flushBlockObl_of_fastPreW h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
-    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn hx.1
+    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn ⟨hx.1, hx.2.2.2.2⟩
     (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
     (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
   · have hsl := dbD1_slack_of_pre2 hpre3

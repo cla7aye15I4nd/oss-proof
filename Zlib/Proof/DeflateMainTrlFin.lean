@@ -169,8 +169,11 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · by_cases h0 : aOx' = 0
           · exact dmt_lex3_of_t5 (hLt h0 hX)
           · exact dmt_lex3_of_t5le (hLe (by omega))
-        · exact dmt_lex_of_measL (hmid.2.1 sb soff dw flush aIx aIx' aOx aOx' rfl hinv3 hg3 f1 f2 hai3 s_aim s_ao3
-            s_aom (by omega) (fun hl => absurd hl hX))
+        · first
+            | exact dmt_lex_of_measL (hmid.2.1 sb soff dw flush aIx aIx' aOx aOx' rfl hinv3 hg3 f1 f2 hai3 s_aim s_ao3
+                s_aom (by omega) (fun hl => absurd hl hX) (fun _ _ h4 => absurd hf4 h4))
+            | exact dmt_lex_of_measL (hmid.2.1 sb soff dw flush aIx aIx' aOx aOx' rfl hinv3 hg3 f1 f2 hai3 s_aim s_ao3
+                s_aom (by omega) (fun hl => absurd hl hX))
     exact dmt_lex3_step hdrop.1 hdrop.2.1 hdrop.2.2 hlex
   have hA3 : aO3 ≠ 0 := fun h0 => dmt_ao3 hpre hmu hmut hinv hao (by rw [s_ao3, h0])
   have hrT : ∀ (pp : Nat), (if pp = 0 then (1 : BitVec IntKind.i32.bits) else 0).toInt = if pp = 0 then 1 else 0 := by
@@ -201,6 +204,7 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     exact absurd hf (by omega)
   · intro sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha hi hg _ _ h1 h2 h3 _ _ hg8
+    intros
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv3 hi; subst e
     have eI : aI9 = aIm := by rw [s_ai9] at h2; exact (Option.some.inj h2).symm

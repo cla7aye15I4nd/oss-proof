@@ -279,7 +279,7 @@ theorem dbB1_coreIns0 {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     have e6 := Option.some.inj (hss1.symm.trans f6); subst e6
     have elv := Option.some.inj (hlvl.symm.trans f1); subst elv
     obtain ⟨c2, _⟩ := hchain lvl mt ws hs ss ins f1 f2 f4 f5 hss1 f7
-    obtain ⟨hh1, _⟩ := hstr lvl mt hs ws ss ins f1 f2 f5 f4 hss1 f7
+    obtain ⟨hh1, _⟩ := hstr.1 lvl mt hs ws ss ins f1 f2 f5 f4 hss1 f7
     have ei := Option.some.inj (hins0.symm.trans f7); subst ei
     refine ⟨fun ho => ?_, fun ha => absurd ha.1 hlvl0⟩
     obtain ⟨_, hss16, hwpos⟩ := hssb ws f4

@@ -6,7 +6,7 @@ import Zlib.Proof.DeflateApiParams21
 * `dap_inner_if`: the S7a test `s->level == 0 && s->matches != 0`; the skip case gives `DapR7 … m1 m1`
   (`dap_R7_skip`), the taken case is the named hypothesis `DapInnerHyp` (`slide_hash` / `CLEAR_HASH`, then
   `s->matches = 0`).
-* `dapTail4_of_inner`: `DapTail4` from `DapInnerHyp`, `DapExtra`-free, `DapSymHyp`.
+* `dapTail4_of_inner`: `DapTail4` from `DapInnerHyp`-free, `DapSymHyp`.
 -/
 
 namespace Zlib.Proof.DeflateApiParams
@@ -177,14 +177,14 @@ theorem dapTail4_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rintro s'' ⟨m2, rfl, R8⟩
   exact dap_s8 h userExt fd R8
 
-/-- The `deflateParams_safe` field; remaining: `DapInnerHyp`, `DapSafeObl`, `DapExtra`, `DapSymHyp`. -/
+/-- The `deflateParams_safe` field; remaining: `DapInnerHyp`, `DapSafeObl`, `DapSymHyp`. -/
 theorem deflateParams_safe_of_inner {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0) (fd : DapDeflateSpec prog gEnv m0 os0 userExt)
-    (X : DapExtra prog gEnv m0 os0) (S : DapSymHyp prog gEnv m0 os0) (hI : DapInnerHyp h userExt fd)
+    (S : DapSymHyp prog gEnv m0 os0) (hI : DapInnerHyp h userExt fd)
     (hobl : DapSafeObl prog gEnv m0 os0 userWrite) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateParams_contract :=
-  deflateParams_safe_of_tail4' h fd X (dapTail4_of h userExt fd S hI) hobl
+  deflateParams_safe_of_tail4' h fd (dapTail4_of h userExt fd S hI) hobl
 
 end Zlib.Proof.DeflateApiParams

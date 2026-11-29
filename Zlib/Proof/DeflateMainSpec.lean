@@ -259,6 +259,8 @@ def DeflateProgressGL (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (m'
     readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' →
     availOut' < availOut →
     (lf = -1 → 8 ≤ availOut) →
+    (lf = flush.toInt → flush.toInt ≠ 0 → flush.toInt ≠ 4 → ∀ p,
+      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some p → p ≠ 0 → 8 ≤ availOut) →
     Tuple5Lt (deflateFlushMeasure prog.tags m' dw availIn' flush.toInt)
       (deflateFlushMeasureL prog.tags m dw availIn flush.toInt lf)
 
@@ -532,7 +534,7 @@ structure DMExtra (prog : Prog) (gEnv : Env) (m0 m : Mem) (args : List Val) : Pr
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bs →
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "level" = some lvl →
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
-      sn + 3 ≤ se ∧ (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 2 ^ 30 ∧ (lvl = 0 → sn = 0) ∧ bv < 8
+      sn + 3 ≤ se ∧ (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 2 ^ 30 + 1 ∧ (lvl = 0 → sn = 0) ∧ bv < 8
   /-- correction 11: `RANK(old_flush)` must not overflow; at rest `last_flush ∈ [-2, 5]`. -/
   lastFlushRange : ∀ sb soff flush dw, args = [.ptr sb soff, .int .i32 flush] →
     DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
@@ -585,7 +587,7 @@ theorem DMExtra.blockDist (hx : DMExtra prog gEnv m0 m args) {sb : BlockId} {sof
     (h4 : readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bs)
     (h5 : readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "level" = some lvl)
     (h6 : readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv) :
-    (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 2 ^ 30 :=
+    (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 2 ^ 30 + 1 :=
   (hx.st sb soff flush dw ha hi sn se ss bs lvl bv h1 h2 h3 h4 h5 h6).2.1
 
 theorem DMExtra.storedSym (hx : DMExtra prog gEnv m0 m args) {sb : BlockId} {soff : Int64}

@@ -207,19 +207,16 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
     · exact hF b (hfootF b (Or.inr hb))
   -- slack
   have hsl3 : DeflateRestSlack prog.tags m5 dw0 :=
-    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+    dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv)
   have hsl9 : DeflateRestSlack prog.tags m9 dw0 :=
-    DeflateRestSlack.of_fields (fun fld hf => F3 fld (by
-      simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl <;> decide) (by
-      simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) hsl3
+    dm_slack_st (fun fld hf h2 => F3 fld (fun e => by subst e; simp [restSlackFields] at hf) h2)
+      (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega) ⟨_, hs42⟩ hsl3
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13bv, _⟩ :=
     hinv9.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hsl10 : DeflateRestSlack prog.tags m10 dw0 :=
     dm_slack_ffp hsl9 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv10
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv10
       (by omega)
   -- the output block and read-only blocks
   have hobO : ob ∉ dw0.ownedList ∧ ob ≠ sb := by
@@ -359,8 +356,7 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
       fun sb' soff' fl' dw' ha hi lvl mt hl hm hc => ?_⟩
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv10 hi; subst e
-      have := hsl10 sn se ss bs lvl bv r1 r2 r3 r4 r5 r6
-      exact ⟨this.1, by have := this.2.1; omega, this.2.2.1, this.2.2.2⟩
+      exact dm_slack_st6 hi hsl10 sn se ss bs lvl bv r1 r2 r3 r4 r5 r6
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv10 hi; subst e
       rw [hlf10] at hlf'; injection hlf' with e; subst e; omega

@@ -61,7 +61,7 @@ theorem dmInitFallB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => (dm_lf_rf h hmut hstc hne fld hf).trans (readField?_congr_block _ (hmu.2 _))
   have hsl3 : DeflateRestSlack prog.tags m3 dw :=
-    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+    dm_slack_lf hinv hT3 (dm_lf_new hrd f0 f5) (dm_pre_slack hpre0 hinv)
   have hpre3 := dm_pre_congr hpre0 hinv hinv3
     (fun x hx => hob x (fun e => hx (by rw [e]; exact hstO))) hlib3 (hT3 _ (by decide))
     (by unfold readIntField?; rw [hT3 _ (by decide)]) (by unfold readNatField?; rw [hT3 _ (by decide)]) hsl3
@@ -207,8 +207,7 @@ theorem dmInitFallB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       fun sb' soff' fl' dw' ha hi lvl mt hl hm hc => ?_⟩
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv10 hi; subst e
-      have := hsl10 sn se ss bs lvl bv r1 r2 r3 r4 r5 r6
-      exact ⟨this.1, by have := this.2.1; omega, this.2.2.1, this.2.2.2⟩
+      exact dm_slack_st6 hi hsl10 sn se ss bs lvl bv r1 r2 r3 r4 r5 r6
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv10 hi; subst e
       rw [hlf10] at hlf'; injection hlf' with e; subst e; omega

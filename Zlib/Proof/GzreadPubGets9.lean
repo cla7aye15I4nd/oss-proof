@@ -25,6 +25,10 @@ noncomputable def gzrpGetsSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   | "gz_skip" => some (gzrdSkipSpecSz h userExt (gzrpFetchF h userExt hi)).spec
   | "gz_fetch" => some (gzrpFetchF h userExt hi).spec
   | "gz_room" => some (gzrdRoomSpecS h userExt).toSafeSpec.spec
+  | "memchr" => some (memchrSpec h.prog_fns_memchr fun _ _ _ _ => by
+      simp [zlibExt, isStdLibcSym, stdLibcProtos]).toSafeSpec
+  | "memcpy" => some (memcpySpec h.prog_fns_memcpy fun _ _ _ _ => by
+      simp [zlibExt, isStdLibcSym, stdLibcProtos]).toSafeSpec
   | _ => none
 
 /-- **`H_gzgets`** from the inflate bundle and the do-while loop `HLS` / `HLT` (both modes, for loop annotations

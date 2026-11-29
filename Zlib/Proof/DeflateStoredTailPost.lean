@@ -69,7 +69,7 @@ theorem ds_post_idle {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases hr with h1 | h1
     · exact Or.inr (Or.inl h1)
     · exact Or.inr (Or.inr (Or.inr h1))
-  refine ds_blockPost_of_tail hT (fun dw0 e0 => ds_restSlack_stBid e0 (ds_restSlack_idle hinv hsym hbss hbv)) hr4 (fun dw'' sb'' soff'' aInE aIn aOE aOut look mav e hinv'' hstrmE raiE raoE hai
+  refine ds_blockPost_of_tail hT (fun dw0 e0 => ds_restSlack_stBid e0 (ds_restSlack_idle hinv hsym hbss hbv (ds_restX_of_tailSt hT))) hr4 (fun dw'' sb'' soff'' aInE aIn aOE aOut look mav e hinv'' hstrmE raiE raoE hai
     hao hlk hmv => ?_)
   have ed := ds_dw_unique hinv''.1 hinv.1 e.symm
   subst ed

@@ -1,6 +1,7 @@
 import Zlib.Proof.DeflateMainInitRet
 import Zlib.Proof.DeflateMainTrlStep
 import Zlib.Proof.DeflateMainTrlLocal
+import Zlib.Proof.DeflateMainLocalMut
 import Zlib.Proof.DeflateMainGzStepA
 import Zlib.Proof.DeflateMainDBStep
 
@@ -64,7 +65,7 @@ theorem dmIStepB {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
       readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => (dm_lf_rf h hmut hstc hne fld hf).trans (readField?_congr_block _ (hmu.2 _))
   have hsl3 : DeflateRestSlack prog.tags m3 dw :=
-    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+    dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv)
   -- `bi_valid < 8` at `m3`
   have hbv8 : ∀ bv, readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
       bv < 8 := by
@@ -109,7 +110,7 @@ theorem dmIStepB {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
   have hsl5 : DeflateRestSlack prog.tags m5 dw :=
     dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   -- `m5 → m7`: the `putShortMSB` calls
   obtain ⟨L56, T56⟩ := dmt_local_psm hinv5 hsl5 hpo
   have L57 : DMLocal prog gEnv m0 os0 m5 m7 os sb soff dw ∧
@@ -179,7 +180,7 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
       readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => (dm_lf_rf h hmut hstc hne fld hf).trans (readField?_congr_block _ (hmu.2 _))
   have hsl3 : DeflateRestSlack prog.tags m3 dw :=
-    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+    dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv)
   -- `bi_valid < 8` at `m3`
   have hbv8 : ∀ bv, readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
       bv < 8 := by
@@ -224,7 +225,7 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hsl5 : DeflateRestSlack prog.tags m5 dw :=
     dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   -- `m5 → m7`: the `putShortMSB` calls
   obtain ⟨L56, T56⟩ := dmt_local_psm hinv5 hsl5 hpo
   have L57 : DMLocal prog gEnv m0 os0 m5 m7 os sb soff dw ∧
@@ -274,7 +275,9 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hle78, hsl8⟩ := Sc
   obtain ⟨stblk8, hstb8, _, _⟩ := hinv8.owned_heap dw.stBid hstO
   have hTs := dm_st_rf h hm9 hstb8 hne
-  have L89 := dmt_local_mut "status" hlib8 hinv8 hsl8 (hfr _ hstO).1 hm9 hinv9 hTs (by simp [restSlackFields])
+  have L89 := dm_local_mut' "status" hlib8 hinv8 (hfr _ hstO).1 hm9 hinv9 hTs
+    (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega)
+      (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv8.1; exact ⟨v, hv⟩) hsl8)
     (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hbv9 : ∀ b, readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b → b < 8 := by
     intro b hb
@@ -298,7 +301,7 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hsl10 : DeflateRestSlack prog.tags m10 dw :=
     dm_slack_ffp L89.2.2.1 (fun fld h1 h2 => hstf9 fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv9⟩ hbv10r
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv9⟩ hbv10r
       hb108
   -- `m10 → m11`: `last_flush = -1`
   have hrd11I : readIntField? prog.tags m11 (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-1) := by
@@ -306,8 +309,8 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hinv11 := dm_inv_after_lastFlush h hinv10 hsbo hne hm11 hrd11I (by decide)
   obtain ⟨stblk10, hstb10, _, _⟩ := hinv10.owned_heap dw.stBid hstO
   have hTl := dm_lf_rf h hm11 hstb10 hne
-  have L1011 := dmt_local_mut "last_flush" hlib10 hinv10 hsl10 (hfr _ hstO).1 hm11 hinv11 hTl
-    (by simp [restSlackFields]) (by decide)
+  have L1011 := dm_local_mut' "last_flush" hlib10 hinv10 (hfr _ hstO).1 hm11 hinv11 hTl
+    (dm_slack_lf hinv10 hTl (dm_lf_new1 hrd11) hsl10) (by decide)
     (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
   -- compose
   have hwrA3 : ∀ nO' aO', readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_out" = some nO' →
@@ -393,7 +396,7 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
       readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => (dm_lf_rf h hmut hstc hne fld hf).trans (readField?_congr_block _ (hmu.2 _))
   have hsl3 : DeflateRestSlack prog.tags m3 dw :=
-    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+    dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv)
   -- `bi_valid < 8` at `m3`
   have hbv8 : ∀ bv, readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
       bv < 8 := by
@@ -438,7 +441,7 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hsl5 : DeflateRestSlack prog.tags m5 dw :=
     dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   -- `m5 → m7`: the `putShortMSB` calls
   obtain ⟨L56, T56⟩ := dmt_local_psm hinv5 hsl5 hpo
   have L57 : DMLocal prog gEnv m0 os0 m5 m7 os sb soff dw ∧
@@ -488,7 +491,9 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hle78, hsl8⟩ := Sc
   obtain ⟨stblk8, hstb8, _, _⟩ := hinv8.owned_heap dw.stBid hstO
   have hTs := dm_st_rf h hm9 hstb8 hne
-  have L89 := dmt_local_mut "status" hlib8 hinv8 hsl8 (hfr _ hstO).1 hm9 hinv9 hTs (by simp [restSlackFields])
+  have L89 := dm_local_mut' "status" hlib8 hinv8 (hfr _ hstO).1 hm9 hinv9 hTs
+    (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega)
+      (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv8.1; exact ⟨v, hv⟩) hsl8)
     (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hbv9 : ∀ b, readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b → b < 8 := by
     intro b hb
@@ -512,7 +517,7 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hsl10 : DeflateRestSlack prog.tags m10 dw :=
     dm_slack_ffp L89.2.2.1 (fun fld h1 h2 => hstf9 fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv9⟩ hbv10r
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv9⟩ hbv10r
       hb108
   have L1011 := dmt_local_refl hlib10 hinv10 hsl10
   -- compose
@@ -686,7 +691,7 @@ theorem dmInitRetB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
       readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => (dm_lf_rf h hmut hstc hne fld hf).trans (readField?_congr_block _ (hmu.2 _))
   have hsl3 : DeflateRestSlack prog.tags m3 dw :=
-    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+    dm_slack_lf hinv hT3 (dm_lf_new hrd f0 f5) (dm_pre_slack hpre0 hinv)
   have hpre3 := dm_pre_congr hpre0 hinv hinv3
     (fun x hx => hob x (fun e => hx (by rw [e]; exact hstO))) hlib3 (hT3 _ (by decide))
     (by unfold readIntField?; rw [hT3 _ (by decide)]) (by unfold readNatField?; rw [hT3 _ (by decide)]) hsl3

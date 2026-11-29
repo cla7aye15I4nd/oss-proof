@@ -151,7 +151,7 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     unfold readIntField?
     rw [hflds fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide),
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide),
       hfz fld hf]
   have hlvl1 : readIntField? prog.tags s1.mem (.ptr dw.stBid 0) "internal_state" "level" = some 0 := by
     rw [hI1 "level" (by decide)]; exact hlvl
@@ -187,7 +187,7 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
           · exact hb (by simp [e, DeflateWitness.ownedList]))⟩)
       (fun fld hf => hflds fld (by
         simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-        rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+        rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   have hT2 : DsTailSt prog gEnv m0 os0 s0.mem m4 sh.os dw.stBid flush :=
     ds_tailSt_stwrite hT1 hmut (fun d sb2 soff2 e hinvm => by
         have ed := ds_dw_unique hinvm.1 hinv1.1 e.symm
@@ -199,7 +199,7 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         exact hinv4)
       (fun fld hf => hrf4 fld (by
         simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-        rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+        rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   have hstrm4 : readField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) :=
     (hrf4 "strm" (by decide)).trans ((hflds "strm" (by decide)).trans hstrmSh)
   have esF := hstrmF.symm.trans hstrm4
@@ -345,7 +345,9 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   · rcases hinv3.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, biV3, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, r13', _, _, _, _, _, _, _, k7', _⟩
     have := Option.some.inj ((readNatField?_of_readIntField?_nonneg r13' k7').symm.trans hbv3)
-    exact ds_restSlack_stBid hd (ds_restSlack_bs0 hinv3 hsym3 ⟨_, hbs3, by omega⟩ ⟨biV3, r13', by omega⟩)
+    have hx3 := ds_restX_of_tailSt hT3
+    exact ds_restSlack_stBid hd (ds_restSlack_bs0 hinv3 hsym3 ⟨_, hbs3, by omega⟩ ⟨biV3, r13', by omega⟩
+      (by first | exact hx3 | (rw [← hd]; exact hx3) | (rw [hd]; exact hx3) | (subst hd; exact hx3)))
   · intro d sb2 soff2 aInE2 aIn2 aOE2 aOut2 look mav hst2 hinv2 f1 f2 f3 f4 f5 _ _
     have ed : d = dw := ds_dw_unique hinv2.1 hinv3.1 hst2.symm
     subst d

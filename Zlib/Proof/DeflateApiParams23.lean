@@ -55,6 +55,13 @@ structure DapR6 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m m1 m2 :
     (∀ i < hsize, ∃ hv : BitVec 16,
       Sem.readVal prog.tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
       (hv.toNat = 0 ∨ hv.toNat + insert < strstart))
+  hz2 : ∀ hsize strstart lookahead,
+    readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hsize →
+    readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "strstart" = some strstart →
+    readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" = some lookahead →
+    ∀ i < hsize, ∃ hv : BitVec 16,
+      Sem.readVal prog.tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+      (hv.toNat = 0 ∨ hv.toNat + 3 ≤ strstart + lookahead)
   match2 : ∀ matchLen matchAvail lookahead lastFlush blockStart strstart insert,
     readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "match_length" = some matchLen →
     readIntField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "match_available" = some matchAvail →
@@ -65,7 +72,7 @@ structure DapR6 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m m1 m2 :
     readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "insert" = some insert →
     (3 ≤ matchLen → matchAvail = 1 ∧ matchLen ≤ lookahead + 1) ∧
     (matchAvail = 1 →
-      4 ≤ lv'.toInt ∧ st.toInt ≠ 2 ∧ st.toInt ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart < (strstart : Int)) ∧
+      4 ≤ lv'.toInt ∧ st.toInt ≠ 2 ∧ st.toInt ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart ≤ (strstart : Int)) ∧
     (3 ≤ lookahead → insert = 0)
   idle2 : ∀ lookahead lastFlush blockStart strstart,
     readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" = some lookahead →
@@ -156,7 +163,7 @@ theorem dap_matches0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     R.mid2.trans (dap_bytes_mid_m hok_d shb0.bytesOut (fun _ _ => shb0.sh.sAt.blk_some)),
     ⟨shb0.sh.sAt.layoutOK, shb0.sh.sAt.cell, fun _ _ _ hv => by simp [FieldVals.empty] at hv⟩,
     R.range, (let ⟨x, h1, h2⟩ := R.sl2; ⟨x, (hFI _ (by decide)).trans h1, h2⟩), ⟨0, hM⟩,
-    fun ws hws => ?_, fun ws hs hws hhs => ?_, ?_, ?_, ?_, ?_, fun h0 => absurd h0 R.lvne⟩
+    fun ws hws => ?_, fun ws hs hws hhs => ?_, ?_, ?_, ?_, ?_, ?_, fun h0 => absurd h0 R.lvne⟩
   · obtain ⟨⟨pb, hpb2, k1, k2, k3, k4⟩, hal, hnp⟩ := R.prv2 ws hws
     exact ⟨⟨pb, hdp.trans hpb2, k1, k2, k3, k4⟩, fun pblk hp => hal pblk (hdp ▸ hp), hnp.congr_block hdp⟩
   · obtain ⟨hb, hb2, k1, k2, k3, k4, k5, hrd⟩ := R.hd2 ws hs hws hhs
@@ -174,6 +181,11 @@ theorem dap_matches0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨_, c2⟩ := R.vpc ws hs ss ins f4 f3 f5 f6
     refine ⟨fun _ i hi' => ?_, fun ha => absurd ha.1 R.lvne⟩
     obtain ⟨hv, hrv, hlt2⟩ := c2 i hi'
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq _ hdh]; exact hrv, hlt2⟩
+  · intro mt hs ws ss lk _ f3 _ f5 f6
+    rw [hFN _ (by decide)] at f3 f5 f6
+    refine ⟨fun _ i hi' => ?_, fun ha => absurd ha.1 R.lvne⟩
+    obtain ⟨hv, hrv, hlt2⟩ := R.hz2 hs ss lk f3 f5 f6 i hi'
     exact ⟨hv, by rw [readVal_eq_of_blocks_eq _ hdh]; exact hrv, hlt2⟩
   · intro lk lf bs ss f1 f2 f3 f4
     rw [hFN _ (by decide)] at f1 f4; rw [hFI _ (by decide)] at f2 f3

@@ -39,7 +39,7 @@ def SDWinInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (dlen' : BitVec IntKind.u32.bits) (wsize hsize : Nat),
     LibGlobalsOk prog gEnv m0 os0 mc os →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → SDEnt prog.tags mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
     (∃ v, readField? prog.tags mc (.ptr sb soff) "z_stream_s" "next_in" = some v) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "avail_in" = some n) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "total_in" = some n) →
@@ -132,7 +132,7 @@ theorem sdRest3Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   intro K mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc hdw hent hsb_not hni hai
     hti hrd hdisj hw hg hro hmut1 hadl1 hmut2 hsS2 hws hhs hover hret
   have hwin4 := hwin mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc
-    hdw hsb_not hni hai hti hrd hdisj hw hg hro hmut1 hadl1 hmut2 hsS2 hws hhs hover
+    hdw hent hsb_not hni hai hti hrd hdisj hw hg hro hmut1 hadl1 hmut2 hsS2 hws hhs hover
   have hok_s := zStreamLayoutOK_of_init h
   have hsb_st : sb ≠ dw.stBid := fun e => hsb_not (by rw [e]; simp [DeflateWitness.ownedList])
   have hsb_hd : sb ≠ dw.headBid := fun e => hsb_not (by rw [e]; simp [DeflateWitness.ownedList])

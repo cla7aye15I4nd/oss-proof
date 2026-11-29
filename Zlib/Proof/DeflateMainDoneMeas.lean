@@ -53,4 +53,44 @@ theorem dm_done_fall_meas (a1 a2 a3 b1 b2 b3 p3 : Nat) (lf f : Int)
       · omega
     · simp only [e1, e2, or_self, ↓reduceIte]; omega
 
+/-- The emit-tuple chain at the `block_done` state (`t2 = (0, 0, c, 0, 0)`): never above the entry tuple. -/
+theorem dm_done_le (t2 tm t3 : Nat × Nat × Nat × Nat × Nat) (aO aOm : Nat)
+    (h2 : t2.1 = 0 ∧ t2.2.1 = 0 ∧ t2.2.2.1 = tm.2.2.1 ∧ t2.2.2.2.1 = 0 ∧ t2.2.2.2.2 = 0)
+    (hm : tm.2.2.2.1 = 0 ∧ tm.2.2.2.2 = 0) (h35 : t3.2.2.2.2 = 0)
+    (hlex : aOm = aO → dmLex3Le tm t3)
+    (hpg : aOm < aO → Tuple5Lt (tm.1, tm.2.1, tm.2.2.1, tm.2.2.2.1, 0) (t3.1, t3.2.1, t3.2.2.1, t3.2.2.2.1, 0))
+    (hOm : aOm ≤ aO) : Tuple5Le t2 t3 ∧ dmLex3Le t2 t3 := by
+  obtain ⟨a1, a2, a3, a4, a5⟩ := t2
+  obtain ⟨b1, b2, b3, b4, b5⟩ := tm
+  obtain ⟨c1, c2, c3, c4, c5⟩ := t3
+  simp only at h2 hm h35
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := h2
+  obtain ⟨rfl, rfl⟩ := hm
+  subst h35
+  have hT : b1 < c1 ∨ (b1 = c1 ∧ (b2 < c2 ∨ (b2 = c2 ∧ (a3 < c3 ∨ (a3 = c3 ∧ 0 ≤ c4))))) := by
+    simp only [Tuple5Lt, dmLex3Le] at hlex hpg
+    rcases Nat.lt_or_ge aOm aO with hl | hl
+    · have := hpg hl; omega
+    · have := hlex (by omega); omega
+  by_cases hq : c1 = 0 ∧ c2 = 0 ∧ c3 = a3 ∧ c4 = 0
+  · obtain ⟨rfl, rfl, rfl, rfl⟩ := hq
+    exact ⟨Or.inl rfl, by simp [dmLex3Le]⟩
+  · refine ⟨Or.inr ?_, ?_⟩ <;> simp only [Tuple5Lt, dmLex3Le] <;> omega
+
+/-- The strict decrease at the `block_done` state when all output space was used. -/
+theorem dm_done_lt (t2 tm t3 : Nat × Nat × Nat × Nat × Nat) (aO aOm aO1 : Nat)
+    (h2 : t2.1 = 0 ∧ t2.2.1 = 0 ∧ t2.2.2.1 = tm.2.2.1 ∧ t2.2.2.2.1 = 0 ∧ t2.2.2.2.2 = 0)
+    (hm : tm.2.2.2.1 = 0 ∧ tm.2.2.2.2 = 0) (h35 : t3.2.2.2.2 = 0)
+    (hlex : aOm = aO → dmLex3Le tm t3)
+    (hpg : aOm < aO → Tuple5Lt (tm.1, tm.2.1, tm.2.2.1, tm.2.2.2.1, 0) (t3.1, t3.2.1, t3.2.2.1, t3.2.2.2.1, 0))
+    (hblk : aO1 < aOm → aO1 = 0 → aOm ≥ 8 → Tuple5Lt t2 tm)
+    (hOm : aOm ≤ aO) (h0 : aO1 = 0) (h8 : aO ≥ 8) : Tuple5Lt t2 t3 := by
+  obtain ⟨a1, a2, a3, a4, a5⟩ := t2
+  obtain ⟨b1, b2, b3, b4, b5⟩ := tm
+  obtain ⟨c1, c2, c3, c4, c5⟩ := t3
+  simp only [Tuple5Lt, dmLex3Le] at *
+  rcases Nat.lt_or_ge aOm aO with hl | hl
+  · have := hpg hl; omega
+  · have := hlex (by omega); have := hblk (by omega) h0 (by omega); omega
+
 end Zlib.Proof.DeflateMain

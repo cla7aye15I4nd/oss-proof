@@ -18,7 +18,7 @@ set_option maxHeartbeats 3200000
 /-- `internal_state` fields the tail never writes. -/
 def dsTailFixed : List String :=
   ["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method", "last_flush",
-   "window", "prev", "head", "pending_buf", "strm", "w_size", "pending_buf_size"]
+   "window", "prev", "head", "pending_buf", "strm", "w_size", "pending_buf_size", "match_available", "prev_length"]
 
 /-- State relation used while the tail runs (entry memory `mE`). -/
 def DsTailSt (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -76,7 +76,7 @@ theorem ds_tailSt_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol, hwr, fun fld hf => hfz fld ?_,
     hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩
   simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 theorem ds_restSlack_stBid {tags : TypeEnv} {m : Mem} {dw1 dw2 : DeflateWitness} (e : dw1.stBid = dw2.stBid)
     (h : DeflateRestSlack tags m dw1) : DeflateRestSlack tags m dw2 := by
@@ -88,9 +88,12 @@ theorem ds_restSlack_idle {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId}
     (hsym : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0)
     (hbss : ∀ bks ss, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bks →
       readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss → bks = ss)
-    (hbv : ∃ bv, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧ bv < 8) :
+    (hbv : ∃ bv, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧ bv < 8)
+    (hx : DsRestX tags m dw.stBid) :
     DeflateRestSlack tags m dw := by
-  intro sn se ss bs lv bv h1 h2 h3 h4 _ h6
+  intro sn se ss bs lv bv ma pl ml st lf h1 h2 h3 h4 _ h6 h7 h8 _ _ h11
+  obtain ⟨hma, hpl, hlf1, hlf2⟩ := hx ma pl lf h7 h8 h11
+  subst hma
   have e1 := Option.some.inj (h1.symm.trans hsym)
   subst e1
   have e2 := hbss bs ss h4 h3
@@ -100,7 +103,19 @@ theorem ds_restSlack_idle {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId}
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨lb, _, _, _, _, seI, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r8, _, _, _, _, _, _, k1, k2, _, k4, _⟩
   have e4 := Option.some.inj (h2.symm.trans r8)
   subst e4
-  refine ⟨by omega, by omega, fun _ => rfl, hlt⟩
+  exact ⟨by omega, by omega, fun _ => rfl, hlt, fun h => absurd rfl h, fun h => absurd h (by decide), fun _ => rfl,
+    fun _ => hpl, fun h => absurd h (by decide), hlf1, hlf2⟩
+
+/-- `DsRestX` at any tail memory, from the entry precondition and the fixed fields. -/
+theorem ds_restX_of_tailSt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE m : Mem} {os : OSState}
+    {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
+    (hT : DsTailSt prog gEnv m0 os0 mE m os stBid flush) : DsRestX prog.tags m stBid := by
+  obtain ⟨_, dw, _, _, _, _, _, _, _, _, _, _, hstd, hpreE, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, hfz, _⟩ := hT
+  subst hstd
+  refine DsRestX.of_fields (fun fld hf => hfz fld ?_) (ds_restX_of_pre hpreE.1)
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+  rcases hf with rfl | rfl | rfl <;> decide
 
 /-- Every tail return: tail state + return-code/emission facts give the frozen block post. -/
 theorem ds_blockPost_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE m : Mem} {os : OSState}

@@ -120,7 +120,7 @@ theorem gzrp_gets_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
     refine gzrp_vcReturn_null rfl rfl ?_
     simp only [SymState.exitFn_of_stack_nil]
-    exact ⟨Or.inl rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
+    exact ⟨⟨Or.inl rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩, fun _ _ hr => hr⟩
   · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_eq_zero rfl ?_)
     have hbne : buf ≠ .undef := by rcases hbuf with rfl | ⟨_, _, rfl⟩ <;> exact fun h => Val.noConfusion h
     rw [vcExprR_binary_mk, vcExprR_var_mk]
@@ -135,7 +135,7 @@ theorem gzrp_gets_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
       refine gzrp_vcReturn_null rfl rfl ?_
       simp only [SymState.exitFn_of_stack_nil]
-      exact ⟨Or.inl rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
+      exact ⟨⟨Or.inl rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩, fun _ _ hr => hr⟩
     refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl ?_))
     rw [vcExprR_binary_mk, vcExprR_var_mk]
     simp only [RegEnv.lookup_cons, string_beq_eq_decide, String.reduceEq,
@@ -151,7 +151,7 @@ theorem gzrp_gets_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
       refine gzrp_vcReturn_null rfl rfl ?_
       simp only [SymState.exitFn_of_stack_nil]
-      exact ⟨Or.inl rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
+      exact ⟨⟨Or.inl rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩, fun _ _ hr => hr⟩
     have hlen : 1 ≤ bv.toInt := by
       refine Classical.byContradiction fun hn => c ?_
       simp [Sem.cmpOrd]; omega
@@ -183,7 +183,7 @@ theorem gzrp_gets_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
       refine gzrp_vcReturn_null rfl rfl ?_
       simp only [SymState.exitFn_of_stack_nil]
-      exact ⟨Or.inl rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
+      exact ⟨⟨Or.inl rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩, fun _ _ hr => hr⟩
 
 end Zlib.Proof.GzreadPub
 

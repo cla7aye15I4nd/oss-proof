@@ -206,7 +206,7 @@ theorem dbK3_m11_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} 
   subst look'
   have ess : ssS = ss := Option.some.inj (q5.symm.trans hss)
   subst ess
-  obtain ⟨hh1, _⟩ := hstrict level matches_ hsize wsize ssS insS r5 rmt hhs w2 q5 q13
+  obtain ⟨hh1, _⟩ := hstrict.1 level matches_ hsize wsize ssS insS r5 rmt hhs w2 q5 q13
   obtain ⟨hv, hrd, hc⟩ := hh1 (Or.inl hlvl0) i hi
   exact ⟨hv, hrd, by omega⟩
 
@@ -361,7 +361,7 @@ def HuffEmittedS (sc : List String) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 :
     (bfv.toInt = 0 → DeflateFastPre2 prog gEnv m0 os0 s2.mem s2.os [.ptr stBid 0, .int .i32 flush]) ∧
     (bfv.toInt ≠ 0 →
       (∃ sn, readNatField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "sym_next" = some sn ∧ 0 < sn) ∧
-      ∃ lf, readIntField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∧
+      dbA2_LF prog.tags s2.mem stBid) ∧
     ScratchTyped sc s0 s2 ∧ dbK3_G sc prog gEnv m0 os0 s0 s2 stBid
 
 /-- `deflate_rle` has two loops: `for (;;)` (index 0, `blockLoopInv`) and the run-length

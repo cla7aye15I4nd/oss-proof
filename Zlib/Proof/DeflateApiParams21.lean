@@ -57,7 +57,7 @@ theorem dap_level0_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
       rw [h0] at hfn
       have := (dap_cfg_func_family k (by omega) 0 (by omega) hfn).1
       omega
-  · obtain ⟨ss, bs, _, rss, rbs, rlk, _, he, _⟩ := dap_after_flush_facts hinv1 hA
+  · obtain ⟨ss, bs, _, rss, rbs, rlk, _, he, _⟩ := dap_after_flush_facts (DeflateApi.DeflateStateInv.congr_all hmu.2 hinv) hinv1 hA
     obtain ⟨r, _, hpoW, _⟩ := hA
     have hc := S.post mc os sb soff r m1 dw hpoW hinv1
     refine ⟨dap_symZero_of_eq hc rss rbs he, fun lk bs' h1 h2 => ?_⟩
@@ -94,12 +94,12 @@ theorem dap_R7_skip {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · right; exact Classical.byContradiction fun hc => hskip ⟨hl, hc⟩
     · exact Or.inl hl
   refine ⟨hpre, hpo1, hinv1', hslk1, hlib1, ?_, fun _ _ => rfl, fun blk hb => ⟨blk, hb, ⟨rfl, rfl, rfl, rfl, rfl⟩,
-    fun _ _ _ => rfl⟩, dm_stCell h hinv1', ⟨a1, a2, a3, a4⟩, p5, p6, p7, p8, ?_, ?_, ?_, ?_, ?_⟩
+    fun _ _ _ => rfl⟩, dap_stCell h hinv1', ⟨a1, a2, a3, a4⟩, p5, p6, p7, p8, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact LocalEffect.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h.elim) (fun _ h => h)
       (LocalEffect.refl m1 os)
   · intro mt' ws hs ss ins f2 f3 f4 f5 f6
     obtain ⟨c1, _⟩ := hchain l1 mt' ws hs ss ins hl1 f2 f3 f4 f5 f6
-    obtain ⟨s1, _⟩ := hstrict l1 mt' hs ws ss ins hl1 f2 f4 f3 f5 f6
+    obtain ⟨s1, _⟩ := hstrict.1 l1 mt' hs ws ss ins hl1 f2 f4 f3 f5 f6
     have hp := hpremise mt' f2
     exact ⟨fun _ => c1 hp, fun _ => dap_slidOnce_of_strict (s1 hp)⟩
   · intro ml ma lk lf bs ss ins f1 f2 f3 f5 f6 f7 f8
@@ -109,9 +109,15 @@ theorem dap_R7_skip {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨h4, hs2, hs3⟩ := hmA ma f2 hma
     exact ⟨h4, hs2, hs3, hlf, hbs⟩
   · intro mt' hs ws ss ins f2 f3 f4 f5 f6
-    obtain ⟨s1, _⟩ := hstrict l1 mt' hs ws ss ins hl1 f2 f3 f4 f5 f6
+    obtain ⟨s1, _⟩ := hstrict.1 l1 mt' hs ws ss ins hl1 f2 f3 f4 f5 f6
     have hp := hpremise mt' f2
     exact ⟨fun _ => s1 hp, fun _ => dap_slidOnce_of_strict (s1 hp)⟩
+  · intro mt' hs ws ss lk f2 f3 f4 f5 f6
+    obtain ⟨z1, _⟩ := hstrict.2 l1 mt' hs ws ss lk hl1 f2 f3 f4 f5 f6
+    have hp := hpremise mt' f2
+    refine ⟨fun _ => z1 hp, fun _ i hi => ?_⟩
+    obtain ⟨hv, hrv, hb⟩ := z1 hp i hi
+    exact ⟨hv, hrv, by omega⟩
   · intro lk lf bs ss f1 f2 f3 f4
     obtain ⟨_, hi2⟩ := hidle lk l1 lf bs ss f1 hl1 f2 f3 f4
     exact ⟨fun h0 => (hL0 h0).2 lk bs f1 f3, hi2⟩

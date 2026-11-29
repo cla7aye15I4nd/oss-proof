@@ -341,7 +341,7 @@ def DMExtraRest (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) : Prop :=
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bs →
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "level" = some lvl →
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
-      sn + 3 ≤ se ∧ (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 2 ^ 30 ∧ (lvl = 0 → sn = 0) ∧ bv < 8) ∧
+      sn + 3 ≤ se ∧ (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 2 ^ 30 + 1 ∧ (lvl = 0 → sn = 0) ∧ bv < 8) ∧
   (∀ sb soff flush dw, args = [.ptr sb soff, .int .i32 flush] →
     DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
     ∀ lf, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf → -2 ≤ lf ∧ lf ≤ 5) ∧

@@ -36,7 +36,7 @@ theorem fastLitIns_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hs_r0 := hs_r
   have hpre' := hpre
   rcases hpre' with ⟨⟨⟨hlibm, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
-      _, hinv, _, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩,
+      _, hinv, hstatusA2, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩,
       stB3, fl3, hargs3, hx⟩
   subst hsp hstrmp
   have hst : stBid = dw.stBid := by
@@ -447,7 +447,7 @@ theorem fastLitIns_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · have hj2 : j = snS + 2 := by omega
           subst hj2; exact ⟨_, by rw [← Nat.add_assoc]; exact hb4.2.2⟩
   have hinv6 : DeflateStateInv prog.tags gEnv m6 (.ptr sb soff) dw :=
-    deflateStateInv_emitIns hinv hcore hrfE (hix := W.toNat) (Nat.le_refl 1) hins0
+    deflateStateInv_emitIns hinv hcore hrfE (hix := W.toNat) (Nat.le_refl 1) (by omega) hins0
       (by rw [readVal_eq_of_blocks_eq prog.tags hhd63]; exact hrdH) hss16
       (HB := hblk.size) (fun hs' hhs' => by have e := Option.some.inj (f3.symm.trans hhs'); subst e; exact k3)
       (fun i hi hsz => by
@@ -546,7 +546,10 @@ theorem fastLitIns_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     omega
   · refine ⟨⟨snS + 3, hsn6, by omega⟩, ?_⟩
     obtain ⟨lf, hlf1, hlf2⟩ := hx.1
-    exact ⟨lf, (hiE _ (by decide)).trans hlf1, hlf2⟩
+    exact ⟨⟨lf, (hiE _ (by decide)).trans hlf1, hlf2⟩,
+      dbA2_loopX_emit hx.2.2.2.2 (fun fld hm => hrfE fld (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl | rfl | rfl | rfl <;> decide)) r7 hsn6 q5 hss6 (by omega) hma hstatusA2⟩
 
 
 /-- `deflate_fast` with the finished callees; remaining: the emission after `INSERT_STRING` when the old

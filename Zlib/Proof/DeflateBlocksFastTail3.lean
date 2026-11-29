@@ -52,7 +52,7 @@ theorem m11_of_insertMin {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId} 
     rcases hcore.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, mt, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, rmt, _⟩
     exact ⟨mt, rmt⟩
-  obtain ⟨hh1, _⟩ := hstrict lvl matches_ hsize wsize ss' (min ss' 2) hlvl rmt hhs w2 hss hins
+  obtain ⟨hh1, _⟩ := hstrict.1 lvl matches_ hsize wsize ss' (min ss' 2) hlvl rmt hhs w2 hss hins
   obtain ⟨hv, hrd, hc⟩ := hh1 (Or.inl hlvl0) i hi
   exact ⟨hv, hrd, by omega⟩
 

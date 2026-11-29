@@ -61,6 +61,32 @@ theorem ds_sov_mono {tags : TypeEnv} {m : Mem} {hd pv : BlockId} {hsize wsize ss
   obtain ⟨hv, hr, hc⟩ := h.1 i hi
   exact ⟨hv, hr, by omega⟩
 
+/-- `DeflateHeadHorizon` survives a `strstart` increase that keeps `head` and the other five fields it reads. -/
+theorem ds_hz_ssUp {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness} {ss ss2 : Nat}
+    (e1 : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "level" =
+      readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "level")
+    (e2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "matches" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "matches")
+    (e3 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "hash_size" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size")
+    (e4 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "w_size" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "w_size")
+    (e6 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "lookahead")
+    (hss1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
+    (hss2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss2)
+    (hle : ss ≤ ss2) (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
+    (h : DeflateHeadHorizon tags m1 dw) : DeflateHeadHorizon tags m2 dw := by
+  intro lv mt hs ws ss' lk f1 f2 f3 f4 f5 f6
+  rw [e1] at f1; rw [e2] at f2; rw [e3] at f3; rw [e4] at f4; rw [e6] at f6
+  have e : ss' = ss2 := Option.some.inj (f5.symm.trans hss2)
+  obtain ⟨hh1, hh2⟩ := h lv mt hs ws ss lk f1 f2 f3 f4 hss1 f6
+  refine ⟨fun ho i hi => ?_, fun ha i hi => ?_⟩
+  · obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, by omega⟩
+  · obtain ⟨hv, hrv, hlt⟩ := hh2 ha i hi
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, by omega⟩
+
 theorem ds_inv_setStrIns {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     {soff : Int64} {dw : DeflateWitness} {ss ins ss2 ins2 hw2 winS : Nat} {bs : Int} {lvl : Int}
     (hinv : DeflateStateInv tags gEnv m1 (.ptr sb soff) dw)
@@ -223,13 +249,15 @@ theorem ds_inv_setStrIns {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : Block
     have elv := Option.some.inj (hlvl.symm.trans f4)
     have hlk : lk = 0 := ((hidl lk lv lf bs' ss f3 f4 f6 f7 hss1).1 (by omega)).1
     exact ⟨hm.1, fun h => absurd (hm.2.1 h).1 (by omega), fun h => absurd h (by omega)⟩
-  · intro lv mt hs ws' ss' ins' f1 f2 f3 f4 f5 f6
+  · refine ⟨?_, ds_hz_ssUp (hi "level" (by decide)) (hn "matches" (by decide)) (hn "hash_size" (by decide))
+      (hn "w_size" (by decide)) (hn "lookahead" (by decide)) hss1 hss2 hmono hhd hstrict.2⟩
+    intro lv mt hs ws' ss' ins' f1 f2 f3 f4 f5 f6
     rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
     rw [hn "hash_size" (by decide)] at f3; rw [hn "w_size" (by decide)] at f4
     have e1 := Option.some.inj (f5.symm.trans hss2)
     have e2 := Option.some.inj (f6.symm.trans hins2)
     subst e1 e2
-    obtain ⟨hh1, hh2⟩ := hstrict lv mt hs ws' ss ins f1 f2 f3 f4 hss1 hins1
+    obtain ⟨hh1, hh2⟩ := hstrict.1 lv mt hs ws' ss ins f1 f2 f3 f4 hss1 hins1
     refine ⟨fun ho i hi' => ?_, fun ha => (ds_sov_mono (hh2 ha) hmono hinsb).congr_blocks hhd hprv⟩
     obtain ⟨hv, hrv', hlt2⟩ := hh1 ho i hi'
     exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv', by omega⟩
@@ -401,11 +429,12 @@ theorem ds_inv_setA1 {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     have elv := Option.some.inj (hlvl.symm.trans f4)
     have hlk : lk = 0 := ((hidl lk lv lf bs ss f3 f4 f6 hbs1 hss1).1 (by omega)).1
     exact ⟨hm.1, fun h => absurd (hm.2.1 h).1 (by omega), fun h => absurd h (by omega)⟩
-  · intro lv mt hs ws' ss' ins' f1 f2 f3 f4 f5 f6
-    rw [hi "level" (by decide)] at f1
-    have elv := Option.some.inj (hlvl.symm.trans f1)
-    have emt := Option.some.inj (hmt2.symm.trans f2)
-    exact ⟨fun ho => absurd ho (by omega), fun ha => absurd ha.2 (by omega)⟩
+  · refine ⟨fun lv mt hs ws' ss' ins' f1 f2 f3 f4 f5 f6 => ?_, fun lv mt hs ws' ss' lk' f1 f2 f3 f4 f5 f6 => ?_⟩
+    all_goals
+      rw [hi "level" (by decide)] at f1
+      have elv := Option.some.inj (hlvl.symm.trans f1)
+      have emt := Option.some.inj (hmt2.symm.trans f2)
+      exact ⟨fun ho => absurd ho (by omega), fun ha => absurd ha.2 (by omega)⟩
   · intro lk lv lf bs' ss' f1 f2 f3 f4 f5
     rw [hn "lookahead" (by decide)] at f1
     rw [hi "level" (by decide)] at f2; rw [hi "last_flush" (by decide)] at f3

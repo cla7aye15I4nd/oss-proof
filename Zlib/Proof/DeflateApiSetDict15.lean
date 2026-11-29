@@ -44,10 +44,10 @@ theorem sdLPrem_win5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     TypedCell prog.tags m5 (.ptr sb soff) (.structTy "z_stream_s") ∧
     (∃ la, readNatField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "lookahead" = some la) ∧
     (∃ ss, readNatField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss) := by
-  obtain ⟨a1, a2, a3, _, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, _, _,
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, _, _,
     a23, a24, a25, _, a27⟩ := hp
   obtain ⟨_, hw, htc4⟩ := dapiW_sdWinInv2 h mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize
-    hsize a1 a2 a3 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 mA m4 a23 a24 a25
+    hsize a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 mA m4 a23 a24 a25
   obtain ⟨⟨hbase, _⟩, _⟩ := a27
   obtain ⟨_, _, hlib5, sP, strmP, sbB, soffB, dwB, nI, nI', aI, aI', lk, lk', hargsB, hspB, hstrmB, hwinB, hwin5B,
     _, _, _, _, _, _, _, hlk', _, _, _, _, _, _, _, hss5, hpres, _⟩ := hbase

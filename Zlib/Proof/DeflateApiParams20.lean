@@ -61,7 +61,7 @@ structure DapR7 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m m1 m2 :
     readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "insert" = some insert →
     (3 ≤ matchLen → matchAvail = 1 ∧ matchLen ≤ lookahead + 1) ∧
     (matchAvail = 1 →
-      4 ≤ lv'.toInt ∧ st.toInt ≠ 2 ∧ st.toInt ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart < (strstart : Int)) ∧
+      4 ≤ lv'.toInt ∧ st.toInt ≠ 2 ∧ st.toInt ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart ≤ (strstart : Int)) ∧
     (3 ≤ lookahead → insert = 0)
   strict2 : ∀ matches_ hsize wsize strstart insert,
     readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "matches" = some matches_ →
@@ -74,6 +74,20 @@ structure DapR7 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m m1 m2 :
         Sem.readVal prog.tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
         (hv.toNat = 0 ∨ hv.toNat + insert < strstart)) ∧
     (lv'.toInt = 0 ∧ matches_ = 1 → SlidOnceValid prog.tags m2 dw.headBid dw.prevBid hsize wsize strstart insert)
+  hz2 : ∀ matches_ hsize wsize strstart lookahead,
+    readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "matches" = some matches_ →
+    readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hsize →
+    readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "w_size" = some wsize →
+    readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "strstart" = some strstart →
+    readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" = some lookahead →
+    ((lv'.toInt ≠ 0 ∨ matches_ = 0) →
+      ∀ i < hsize, ∃ hv : BitVec 16,
+        Sem.readVal prog.tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+        (hv.toNat = 0 ∨ hv.toNat + 3 ≤ strstart + lookahead)) ∧
+    (lv'.toInt = 0 ∧ matches_ = 1 →
+      ∀ i < hsize, ∃ hv : BitVec 16,
+        Sem.readVal prog.tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+        (hv.toNat ≤ wsize ∨ hv.toNat - wsize + 3 ≤ strstart + lookahead))
   idle2 : ∀ lookahead lastFlush blockStart strstart,
     readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" = some lookahead →
     readIntField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "last_flush" = some lastFlush →
@@ -259,13 +273,23 @@ theorem dap_tail5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hL] at f4; injection f4 with e; subst e
     rw [hFN _ (by decide)] at f1 f3 f7 f8; rw [hFI _ (by decide)] at f2 f5 f6
     exact R.match2 ml ma lk lf bs ss ins f1 f2 f3 f5 f6 f7 f8
-  · intro lvl mt hs ws ss ins f1 f2 f3 f4 f5 f6
-    rw [hL] at f1; injection f1 with e; subst e
-    rw [hFN _ (by decide)] at f2 f3 f4 f5 f6
-    obtain ⟨hh1, hh2⟩ := R.strict2 mt hs ws ss ins f2 f3 f4 f5 f6
-    refine ⟨fun ho i hi' => ?_, fun ha => (hh2 ha).congr_blocks hdh hdp⟩
-    obtain ⟨hv, hrv, hlt2⟩ := hh1 ho i hi'
-    exact ⟨hv, by rw [readVal_eq_of_blocks_eq _ hdh]; exact hrv, hlt2⟩
+  · refine ⟨?_, ?_⟩
+    · intro lvl mt hs ws ss ins f1 f2 f3 f4 f5 f6
+      rw [hL] at f1; injection f1 with e; subst e
+      rw [hFN _ (by decide)] at f2 f3 f4 f5 f6
+      obtain ⟨hh1, hh2⟩ := R.strict2 mt hs ws ss ins f2 f3 f4 f5 f6
+      refine ⟨fun ho i hi' => ?_, fun ha => (hh2 ha).congr_blocks hdh hdp⟩
+      obtain ⟨hv, hrv, hlt2⟩ := hh1 ho i hi'
+      exact ⟨hv, by rw [readVal_eq_of_blocks_eq _ hdh]; exact hrv, hlt2⟩
+    · intro lvl mt hs ws ss lk f1 f2 f3 f4 f5 f6
+      rw [hL] at f1; injection f1 with e; subst e
+      rw [hFN _ (by decide)] at f2 f3 f4 f5 f6
+      obtain ⟨hh1, hh2⟩ := R.hz2 mt hs ws ss lk f2 f3 f4 f5 f6
+      refine ⟨fun ho i hi' => ?_, fun ha i hi' => ?_⟩
+      · obtain ⟨hv, hrv, hlt2⟩ := hh1 ho i hi'
+        exact ⟨hv, by rw [readVal_eq_of_blocks_eq _ hdh]; exact hrv, hlt2⟩
+      · obtain ⟨hv, hrv, hlt2⟩ := hh2 ha i hi'
+        exact ⟨hv, by rw [readVal_eq_of_blocks_eq _ hdh]; exact hrv, hlt2⟩
   · intro lk lvl lf bs ss f1 f2 f3 f4 f5
     rw [hL] at f2; injection f2 with e; subst e
     rw [hFN _ (by decide)] at f1 f5; rw [hFI _ (by decide)] at f3 f4

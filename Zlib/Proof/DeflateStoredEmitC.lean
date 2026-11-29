@@ -226,7 +226,7 @@ theorem ds_tailSt_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     hnie, fun h1 => ?_, ?_, fun h => (hrel1.2.1 h).1, hrel1.2.2, hwr1,
     fun fld hf => (hstF fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)).trans
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)).trans
       (hfz fld hf),
     fun hA => haccF (hacc hA), (hz "msg" (by simp)).trans hmsg,
     hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, hinE, hfoot.2.2.2.2⟩, hstF, hz, ?_⟩

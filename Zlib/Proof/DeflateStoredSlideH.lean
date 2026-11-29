@@ -18,6 +18,12 @@ theorem ds_slB_arith (hvN ws ss0 wsz : Nat) (bs0 : Int) (hhv : hvN = ws - ss0) (
   refine ⟨?_, by omega, by omega, by omega, by omega⟩
   rw [Nat.mod_eq_of_lt (by omega)]; omega
 
+/-- M11 across the level-0 window slide (`strstart -= w_size`, `matches` 0 → 1): a horizon entry
+`hv = 0 ∨ hv + 3 ≤ strstart + lookahead` becomes `hv ≤ w_size ∨ hv - w_size + 3 ≤ strstart' + lookahead`. -/
+theorem ds_hz_slide {hv w ss lk : Nat} {bs : Int} (hw : (w : Int) ≤ bs) (hbs : bs ≤ ss)
+    (h : hv = 0 ∨ hv + 3 ≤ ss + lk) : hv ≤ w ∨ hv - w + 3 ≤ ss - w + lk := by
+  omega
+
 theorem ds_slB_arith2 (ss : Nat) (bs : Int) (w : Nat) (hw : (w : Int) ≤ bs) (hbs : bs ≤ ss)
     (hB : (ss : Int) - bs ≤ 2 ^ 30) :
     0 ≤ ((ss - w : Nat) : Int) - (bs - w) ∧ ((ss - w : Nat) : Int) - (bs - w) ≤ 2 ^ 30 := by
@@ -232,7 +238,7 @@ theorem dsTailSlideBEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
         ((ds_readVal_blk hmS).trans
         ((ds_readVal_mm hmA2 hstA (by omega) (Or.inl (by omega))).trans
         (ds_readVal_mm hmA1 hst0 (by omega) (Or.inl (by omega)))))))
-      hss2F hinsF2 hhwF hmt2F hmt1ne ?_ hbs2F hinsFle A4 (Nat.le_trans (Nat.sub_le _ _) (hsshw _ hssI))
+      hss2F hinsF2 hhwF hmt2F hmt1ne ?_ ?_ hbs2F hinsFle A4 (Nat.le_trans (Nat.sub_le _ _) (hsshw _ hssI))
       (ds_slB_arith2 ssA bsI wszC hc5.2 hbss hbsB0).1 (ds_slB_arith2 ssA bsI wszC hc5.2 hbss hbsB0).2
       (fun w hw' => by
         have := Option.some.inj (hw'.symm.trans hwzI); subst this
@@ -250,8 +256,21 @@ theorem dsTailSlideBEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       have ew' := Option.some.inj (fw0.symm.trans hwzI)
       subst ew'
       have hvpc := (hchain 0 0 ws' hs ssA ins hlvlm hmtmp fw0 fh0 hssI rins).1 (Or.inr rfl)
-      have hstr := (hstrictH 0 0 hs ws' ssA ins hlvlm hmtmp fh0 fw0 hssI rins).1 (Or.inr rfl)
+      have hstr := (hstrictH.1 0 0 hs ws' ssA ins hlvlm hmtmp fh0 fw0 hssI rins).1 (Or.inr rfl)
       exact SlidOnceValid.congr_blocks hHd hPv (ds_slidOnce_of_vpc hvpc hstr A2 hinsFle2)
+    · intro hm1 hs ws' lk fh fw fl i hi
+      have hm0 := hmt10 hm1
+      subst hm0
+      have fh0 : readNatField? prog.tags mp (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs := by
+        rw [← hNF _ (by decide)]; exact fh
+      have fw0 : readNatField? prog.tags mp (.ptr dw.stBid 0) "internal_state" "w_size" = some ws' := by
+        rw [← hNF _ (by decide)]; exact fw
+      have fl0 : readNatField? prog.tags mp (.ptr dw.stBid 0) "internal_state" "lookahead" = some lk := by
+        rw [← hNF _ (by decide)]; exact fl
+      have ew' := Option.some.inj (fw0.symm.trans hwzI)
+      subst ew'
+      obtain ⟨hv, hrv, hlt⟩ := (hstrictH.2 0 0 hs ws' ssA lk hlvlm hmtmp fh0 fw0 hssI fl0).1 (Or.inr rfl) i hi
+      exact ⟨hv, by rw [readVal_eq_of_blocks_eq _ hHd]; exact hrv, ds_hz_slide hc5.2 hbss hlt⟩
   -- the tail state
   have hmutS0 : MemMutRange mp s2.mem dw.stBid 152 176 :=
     (ds_memMut_widen hmA1 (Nat.le_refl _) (by decide)).trans (ds_memMut_widen hmA2 (by decide) (Nat.le_refl _))
@@ -268,7 +287,7 @@ theorem dsTailSlideBEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       exact hinvF)
     (fun fld hf => hRF fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   have hFsb : m2.blocks sb = mp.blocks sb := hothF sb hsbS hsbW
   have hzN : ∀ fld, readNatField? prog.tags m2 (.ptr sb soff) "z_stream_s" fld =
       readNatField? prog.tags mp (.ptr sb soff) "z_stream_s" fld := fun _ => readNatField?_congr_block _ hFsb

@@ -50,6 +50,28 @@ theorem ds_slidOnce_of_vpc {tags : TypeEnv} {m : Mem} {H P : BlockId} {hs w b in
     refine ⟨pv, hrv, ?_⟩
     split <;> omega
 
+/-- M11 at level 0 with `matches ≠ 0`: only the `matches = 1` (shifted) branch is live. -/
+theorem ds_hz_of_matches {tags : TypeEnv} {m2 : Mem} {dw : DeflateWitness} {mt2 ss2 : Nat}
+    (hlvl : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "level" = some 0)
+    (hmt2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "matches" = some mt2) (hmt12 : mt2 ≠ 0)
+    (hss2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss2)
+    (hhz : mt2 = 1 → ∀ hs ws lk, readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
+      readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "w_size" = some ws →
+      readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" = some lk →
+      ∀ i < hs, ∃ hv : BitVec 16,
+        Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+        (hv.toNat ≤ ws ∨ hv.toNat - ws + 3 ≤ ss2 + lk)) :
+    DeflateHeadHorizon tags m2 dw := by
+  intro lv mt hs ws ss lk f1 f2 f3 f4 f5 f6
+  have elv : lv = 0 := Option.some.inj (f1.symm.trans hlvl)
+  have emt : mt = mt2 := Option.some.inj (f2.symm.trans hmt2)
+  have es : ss = ss2 := Option.some.inj (f5.symm.trans hss2)
+  rw [es]
+  refine ⟨fun ho => ?_, fun ha => hhz (emt ▸ ha.2) hs ws lk f3 f4 f6⟩
+  rcases ho with h | h
+  · exact absurd elv h
+  · exact absurd (emt ▸ h) hmt12
+
 /-- `ds_inv_setA1` for the stored slide: `matches ≠ 0`, with `SlidOnceValid` supplied for `matches = 1`. -/
 theorem ds_inv_setSl {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     {soff : Int64} {dw : DeflateWitness} {ss ins ss2 ins2 hw2 winS : Nat} {bs bs2 : Int} {lvl : Int}
@@ -78,6 +100,12 @@ theorem ds_inv_setSl {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     (hsov : mt2 = 1 → ∀ hs ws, readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
       readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "w_size" = some ws →
       SlidOnceValid tags m2 dw.headBid dw.prevBid hs ws ss2 ins2)
+    (hhz : mt2 = 1 → ∀ hs ws lk, readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
+      readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "w_size" = some ws →
+      readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" = some lk →
+      ∀ i < hs, ∃ hv : BitVec 16,
+        Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+        (hv.toNat ≤ ws ∨ hv.toNat - ws + 3 ≤ ss2 + lk))
     (hbs2 : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "block_start" = some bs2)
     (hinsle : ins2 ≤ ss2) (hssws : ss2 ≤ winS) (hbs20 : 0 ≤ bs2)
     (hhwws : hw2 ≤ winS) (hsshw : ss2 ≤ hw2) (hbsA : 0 ≤ (ss2 : Int) - bs2) (hbsB : (ss2 : Int) - bs2 ≤ 2 ^ 30)
@@ -217,14 +245,16 @@ theorem ds_inv_setSl {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     have elv := Option.some.inj (hlvl.symm.trans f4)
     have hlk : lk = 0 := ((hidl lk lv lf bs ss f3 f4 f6 hbs1 hss1).1 (by omega)).1
     exact ⟨hm.1, fun h => absurd (hm.2.1 h).1 (by omega), fun h => absurd h (by omega)⟩
-  · intro lv mt hs ws' ss' ins' f1 f2 f3 f4 f5 f6
-    rw [hi "level" (by decide)] at f1
-    have elv := Option.some.inj (hlvl.symm.trans f1)
-    have emt := Option.some.inj (hmt2.symm.trans f2)
-    have es := Option.some.inj (hss2.symm.trans f5)
-    have ei := Option.some.inj (hins2.symm.trans f6)
-    subst es ei
-    exact ⟨fun ho => absurd ho (by omega), fun ha => hsov (by omega) hs ws' f3 f4⟩
+  · refine ⟨?_, ?_⟩
+    · intro lv mt hs ws' ss' ins' f1 f2 f3 f4 f5 f6
+      rw [hi "level" (by decide)] at f1
+      have elv := Option.some.inj (hlvl.symm.trans f1)
+      have emt := Option.some.inj (hmt2.symm.trans f2)
+      have es := Option.some.inj (hss2.symm.trans f5)
+      have ei := Option.some.inj (hins2.symm.trans f6)
+      subst es ei
+      exact ⟨fun ho => absurd ho (by omega), fun ha => hsov (by omega) hs ws' f3 f4⟩
+    · exact ds_hz_of_matches (by rw [hi "level" (by decide), hlvl, hlvl0]) hmt2 hmt12 hss2 hhz
   · intro lk lv lf bs' ss' f1 f2 f3 f4 f5
     rw [hn "lookahead" (by decide)] at f1
     rw [hi "level" (by decide)] at f2; rw [hi "last_flush" (by decide)] at f3

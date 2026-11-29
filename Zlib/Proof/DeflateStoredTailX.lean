@@ -273,7 +273,7 @@ theorem dsTailFillEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       exact hinvF)
     (fun fld hf => hRF1 fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   have hfzR : ∀ fld, fld ∈ dsTailFixed → readField? prog.tags mp (.ptr dw1.stBid 0) "internal_state" fld =
       readField? prog.tags s0.mem (.ptr dw1.stBid 0) "internal_state" fld := by
     rw [hstdT]; exact hfz

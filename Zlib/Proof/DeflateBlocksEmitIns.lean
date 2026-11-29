@@ -20,7 +20,7 @@ theorem deflateStateRestExtra_emitIns {tags : TypeEnv} {m1 m2 : Mem} {dw : Defla
     (hrf : ∀ fld, fld ∉ (["match_length", "lookahead", "strstart", "sym_next", "dyn_ltree", "ins_h"] : List String) →
       readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
         readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
-    {hix : Nat} (hk1 : 1 ≤ k)
+    {hix : Nat} (hk1 : 1 ≤ k) (hA2l : 3 ≤ look)
     (hins0 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "insert" = some 0)
     (hnew_hd : Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * hix)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 ss))) (hss16 : ss < 65536)
@@ -46,7 +46,7 @@ theorem deflateStateRestExtra_emitIns {tags : TypeEnv} {m1 m2 : Mem} {dw : Defla
       readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
         readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => by unfold readIntField?; rw [hrf fld hf]
-  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩
   · intro st bv h1 h2
     rw [hi "status" (by decide)] at h1; rw [hi "bi_valid" (by decide)] at h2
     exact hbi st bv h1 h2
@@ -70,7 +70,7 @@ theorem deflateStateRestExtra_emitIns {tags : TypeEnv} {m1 m2 : Mem} {dw : Defla
     rw [hn "insert" (by decide)] at f6
     have e5 := Option.some.inj f5; subst e5
     have elv := Option.some.inj (hlvl.symm.trans f1); subst elv
-    obtain ⟨hh1, _⟩ := hstrict lvl mt hs ws ss ins f1 f2 f3 f4 hss1 f6
+    obtain ⟨hh1, _⟩ := hstrict.1 lvl mt hs ws ss ins f1 f2 f3 f4 hss1 f6
     have ei := Option.some.inj (hins0.symm.trans f6); subst ei
     refine ⟨fun ho i hi' => ?_, fun ha => absurd ha.1 (by omega)⟩
     by_cases hih : i = hix
@@ -79,6 +79,11 @@ theorem deflateStateRestExtra_emitIns {tags : TypeEnv} {m1 m2 : Mem} {dw : Defla
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hss16]; omega
     · obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi'
       exact ⟨hv, by rw [hoth_hd i hih (by have := hHB _ f3; omega)]; exact hrv, by omega⟩
+  · exact dbA2_hz_ins hstrict.2 (fun fld hm => hrf fld (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢
+      rcases hm with rfl | rfl | rfl | rfl <;> decide))
+      (fun lv h => by have := Option.some.inj (hlvl.symm.trans h); omega) hss1 hlk1 hss2 hlk2 (by omega)
+      hnew_hd (by omega) hHB hoth_hd
   · intro lk lv lf bs ss' f1 f2 f3 f4 f5
     rw [hi "level" (by decide)] at f2; rw [hi "last_flush" (by decide)] at f3
     obtain ⟨lf0, hlf0, hne⟩ := hlf
@@ -294,7 +299,7 @@ theorem deflateStateInvCore_emitIns {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} 
     have e6 := Option.some.inj f6; subst e6
     have elv := Option.some.inj (hlvl.symm.trans f1); subst elv
     obtain ⟨c2, _⟩ := hchain lvl mt ws hs ss ins f1 f2 f4 f5 hss1 f7
-    obtain ⟨hh1, _⟩ := hstr lvl mt hs ws ss ins f1 f2 f5 f4 hss1 f7
+    obtain ⟨hh1, _⟩ := hstr.1 lvl mt hs ws ss ins f1 f2 f5 f4 hss1 f7
     have ei := Option.some.inj (hins0.symm.trans f7); subst ei
     refine ⟨fun ho => ?_, fun ha => absurd ha.1 (by omega)⟩
     obtain ⟨hss2w, hss16, hwpos⟩ := hssb ws f4
@@ -330,7 +335,7 @@ theorem deflateStateInv_emitIns {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb 
     (hrf : ∀ fld, fld ∉ (["match_length", "lookahead", "strstart", "sym_next", "dyn_ltree", "ins_h"] : List String) →
       readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
         readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
-    {hix : Nat} (hk1 : 1 ≤ k)
+    {hix : Nat} (hk1 : 1 ≤ k) (hA2l : 3 ≤ look)
     (hins0 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "insert" = some 0)
     (hnew_hd : Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * hix)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 ss))) (hss16 : ss < 65536)
@@ -347,6 +352,6 @@ theorem deflateStateInv_emitIns {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb 
     (hlvl : readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "level" = some lvl) (hlvl0 : 0 < lvl)
     (hlf : ∃ lf, readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) :
     DeflateStateInv tags gEnv m2 (.ptr sb soff) dw :=
-  ⟨hcore, deflateStateRestExtra_emitIns hinv.2 hrf hk1 hins0 hnew_hd hss16 hHB hoth_hd hml1 hml2 hml3 hlk1 hlk2 hss1 hss2 hma hlvl hlvl0 hlf⟩
+  ⟨hcore, deflateStateRestExtra_emitIns hinv.2 hrf hk1 hA2l hins0 hnew_hd hss16 hHB hoth_hd hml1 hml2 hml3 hlk1 hlk2 hss1 hss2 hma hlvl hlvl0 hlf⟩
 
 end Zlib.Proof

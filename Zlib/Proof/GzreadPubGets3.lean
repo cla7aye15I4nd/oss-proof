@@ -142,7 +142,7 @@ theorem gzrp_gets_tail1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   refine gzrp_vcReturn_null rfl rfl ?_
   simp only [SymState.exitFn_of_stack_nil]
   rw [hk]
-  exact ⟨Or.inl rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
+  exact ⟨⟨Or.inl rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩, fun _ _ hr => hr⟩
 
 /-- `H_gzgets` from the segment-2 continuation (both modes) and W10. -/
 theorem gzrp_gzgets_safe2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -109,39 +109,11 @@ theorem deflateStateInv_of_M7 {tags : TypeEnv} {gEnv : Env} {m : Mem} {p : Val} 
   refine ⟨x, fun hm => ?_, z⟩
   obtain ⟨a1, a2, a3, a4, _⟩ := y hm
   subst hm
-  exact ⟨a1, a2, a3, a4, hstrict bs ss f2 f7 f8⟩
+  exact ⟨a1, a2, a3, a4, Int.le_of_lt (hstrict bs ss f2 f7 f8)⟩
 
-/-- At the M7 call site (`match_available = 1`, `block_start = strstart`) the full invariant is false. -/
-theorem not_deflateStateInv_M7 {tags : TypeEnv} {gEnv : Env} {m : Mem} {p : Val} {dw : DeflateWitness}
-    {ss : Nat}
-    (hma : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some 1)
-    (hbs : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some (ss : Int))
-    (hss : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss) :
-    ¬ DeflateStateInv tags gEnv m p dw := by
-  intro hinv
-  rcases hinv with ⟨hcore, ⟨_, _, hmatch⟩, _, _⟩
-  rcases hcore.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    bsS, mlS, _, maS, ssS, _, lkS, _, _, _, _, _, insS, _, _, _,
-    q1, q2, _, q4, q5, _, q7, _, _, _, _, _, q13, _⟩
-  rcases hcore.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, lastFlush, level, strategy, _, _, _, r3, r5, _, _, r6, _, _⟩
-  have e1 : maS = 1 := Option.some.inj (q4.symm.trans hma)
-  have e2 : bsS = (ss : Int) := Option.some.inj (q1.symm.trans hbs)
-  have e3 : ssS = ss := Option.some.inj (q5.symm.trans hss)
-  have hm := (hmatch mlS maS lkS level strategy lastFlush bsS ssS insS q2 q4 q7 r5 r6 r3 q1 q5 q13).2.1 e1
-  omega
-
-/-- Hence `FlushPendingPre2` cannot be met at the M7 call site. -/
-theorem not_flushPendingPre2_M7 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
-    {args : List Val} {stBid : BlockId} {ss : Nat}
-    (hst : ∀ p dw, DeflateStateInv prog.tags gEnv m p dw → dw.stBid = stBid)
-    (hma : readIntField? prog.tags m (.ptr stBid 0) "internal_state" "match_available" = some 1)
-    (hbs : readIntField? prog.tags m (.ptr stBid 0) "internal_state" "block_start" = some (ss : Int))
-    (hss : readNatField? prog.tags m (.ptr stBid 0) "internal_state" "strstart" = some ss) :
-    ¬ FlushPendingPre2 prog gEnv m0 os0 m os args := by
-  rintro ⟨_, strmPtr, sb, soff, dw, _, _, _, _, _, hinv, _⟩
-  have e := hst _ _ hinv
-  subst e
-  exact not_deflateStateInv_M7 hma hbs hss hinv
+/- (A2) `not_deflateStateInv_M7` / `not_flushPendingPre2_M7` removed: after the Phase-1 merge the frozen
+base clause is `match_available = 1 → … block_start ≤ strstart`, so the M7 call site satisfies the full
+invariant. -/
 
 /-- The pre-`flush_pending` state of the M7 site satisfies `FlushPendingPreM7`, given the other
 (non-invariant) clauses of `FlushPendingPre2`. -/
@@ -298,11 +270,14 @@ theorem deflateStateInvM7_setBlockStart {tags : TypeEnv} {gEnv : Env} {m1 m2 : M
     refine ⟨hm.1, fun h => ?_, hm.2.2⟩
     obtain ⟨a, b, c, d, _⟩ := hm.2.1 h
     exact ⟨a, b, c, d, by omega⟩
-  · intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+  · refine ⟨?_, DeflateHeadHorizon.of_fields (fun fld hm => hrf fld (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) hhd hstrict.2⟩
+    intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
     rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
     rw [hn "hash_size" (by decide)] at f3; rw [hn "w_size" (by decide)] at f4
     rw [hn "strstart" (by decide)] at f5; rw [hn "insert" (by decide)] at f6
-    obtain ⟨hh1, hh2⟩ := hstrict lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+    obtain ⟨hh1, hh2⟩ := hstrict.1 lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
     refine ⟨fun ho i hi' => ?_, fun ha => (hh2 ha).congr_blocks hhd hprv⟩
     obtain ⟨hv, hrv', hlt2⟩ := hh1 ho i hi'
     exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv', hlt2⟩

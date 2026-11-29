@@ -92,7 +92,7 @@ theorem dap_preserve {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {strmPtr : Val} 
       readNatField? tags m' (.ptr dw.stBid 0) "internal_state" "insert" = some insert →
       (3 ≤ matchLen → matchAvail = 1 ∧ matchLen ≤ lookahead + 1) ∧
       (matchAvail = 1 →
-        4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart < (strstart : Int)) ∧
+        4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart ≤ (strstart : Int)) ∧
       (3 ≤ lookahead → insert = 0))
     (hstrict : DeflateStrictHeadExtra tags m' dw)
     (hidle : DeflateIdleLookExtra tags m' dw) :

@@ -159,7 +159,7 @@ theorem ds_post_finish_done {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have hslk' : DeflateRestSlack prog.tags m' dw := by
     obtain ⟨bv, hbv1, hbv2⟩ := hbv
     refine ds_restSlack_idle hinv' ((hN' "sym_next" (by decide)).trans hsym) (fun bks ss h1 h2 => ?_)
-      ⟨bv, (hI' "bi_valid" (by decide)).trans hbv1, hbv2⟩
+      ⟨bv, (hI' "bi_valid" (by decide)).trans hbv1, hbv2⟩ (ds_restX_of_tailSt hT')
     exact hbsL bks ss ((hI' "block_start" (by decide)).symm.trans h1) ((hN' "strstart" (by decide)).symm.trans h2)
   refine ds_blockPost_of_tail hT' (fun dw0 e0 => ds_restSlack_stBid e0 hslk') (by decide) (fun dw'' sb'' soff'' aInE aIn aOE aOut look mav e hinv'' _ _ _ hai
     _ hlk hmv => ?_)

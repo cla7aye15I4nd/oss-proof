@@ -313,7 +313,7 @@ theorem dbD4_hg_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {
   have hwin := hcore.2.2.2.2.2.2.2.2.2.2.2.2.1
   rcases hcore with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hchain, _⟩
   obtain ⟨c2, _⟩ := hchain lvl mt ws hs ss 0 hlvl hmt hws hhs hss hins
-  obtain ⟨hh1, _⟩ := hstrict lvl mt hs ws ss 0 hlvl hmt hhs hws hss hins
+  obtain ⟨hh1, _⟩ := hstrict.1 lvl mt hs ws ss 0 hlvl hmt hhs hws hss hins
   rcases hwin with ⟨_, ws', _, _, _, r2, _, _, _, _, _, _, _, _, _, _, _, _, _, hhash, _⟩
   obtain ⟨_, _, hs', _, _, _, _, _, f3, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hrd⟩ := hhash
   have e1 : ws' = ws := Option.some.inj (r2.symm.trans hws)
@@ -894,7 +894,7 @@ theorem dbD4_insLoopGlueB_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have hs_r : rI.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hregs "s" (by decide)).trans hl1
   have hpre' := hpre
   rcases hpre' with ⟨⟨⟨hlibm, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
-      _, hinv, _, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩,
+      _, hinv, hstatusA2, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩,
       stB3, fl3, hargs3, hx⟩
   subst hsp hstrmp
   have hst : stBid = dw.stBid := by
@@ -1382,6 +1382,9 @@ theorem dbD4_insLoopGlueB_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     omega
   · refine ⟨⟨snS + 3, hsn9, by omega⟩, ?_⟩
     obtain ⟨lf, hlf1, hlf2⟩ := hx.1
-    exact ⟨lf, (hiE _ (by decide)).trans hlf1, hlf2⟩
+    exact ⟨⟨lf, (hiE _ (by decide)).trans hlf1, hlf2⟩,
+      dbA2_loopX_emit hx.2.2.2.2 (fun fld hm => hrfE fld (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl | rfl | rfl | rfl <;> decide)) r7 hsn9 q5 hss9 (by omega) hma hstatusA2⟩
 
 end Zlib.Proof

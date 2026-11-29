@@ -170,13 +170,13 @@ theorem dap_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem dap_frame (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : DapFrame prog gEnv m0 os0 :=
   ⟨dap_heff, dap_ext, dap_drop⟩
 
-/-- The `deflateParams_safe` field; remaining: `DapTail4`, `DapSafeObl`, `DapExtra`. -/
+/-- The `deflateParams_safe` field; remaining: `DapTail4`, `DapSafeObl`. -/
 theorem deflateParams_safe_of_tail4' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0) (fd : DapDeflateSpec prog gEnv m0 os0 userExt)
-    (X : DapExtra prog gEnv m0 os0) (ht : DapTail4 h userExt fd) (hobl : DapSafeObl prog gEnv m0 os0 userWrite) :
+    (ht : DapTail4 h userExt fd) (hobl : DapSafeObl prog gEnv m0 os0 userWrite) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateParams_contract :=
-  deflateParams_safe_of_tail4 h fd X ht (dap_frame prog gEnv m0 os0) hobl
+  deflateParams_safe_of_tail4 h fd ht (dap_frame prog gEnv m0 os0) hobl
 
 end Zlib.Proof.DeflateApiParams

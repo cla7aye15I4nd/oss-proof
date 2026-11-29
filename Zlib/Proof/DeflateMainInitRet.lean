@@ -209,19 +209,16 @@ theorem dmIRet_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
     · exact hF b (hfootF b (Or.inr hb))
   -- slack
   have hsl3 : DeflateRestSlack prog.tags m5 dw0 :=
-    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+    dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv)
   have hsl9 : DeflateRestSlack prog.tags m9 dw0 :=
-    DeflateRestSlack.of_fields (fun fld hf => F3 fld (by
-      simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl <;> decide) (by
-      simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) hsl3
+    dm_slack_st (fun fld hf h2 => F3 fld (fun e => by subst e; simp [restSlackFields] at hf) h2)
+      (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega) ⟨_, hs42⟩ hsl3
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13bv, _⟩ :=
     hinv9.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hsl10 : DeflateRestSlack prog.tags m10 dw0 :=
     dm_slack_ffp hsl9 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv10
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv10
       (by omega)
   -- the output block and read-only blocks
   have hobO : ob ∉ dw0.ownedList ∧ ob ≠ sb := by
@@ -306,7 +303,7 @@ theorem dmIRet_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
       · exact Or.inr (Or.inr ⟨by omega, h1⟩)
     · exact hb.elim
   have hsl11 : DeflateRestSlack prog.tags m11 dw0 :=
-    dm_slack_of_ne "last_flush" hT1110 (by simp [restSlackFields]) hsl10
+    dm_slack_lf hinv10 hT1110 (dm_lf_new1 hrd11) hsl10
   have hkeep11 : ∀ x, (m5.blocks x).isSome = true → x ∉ dw0.ownedList → x ≠ sb →
       (PtrBlock nOF ≠ some x) → m11.blocks x = m5.blocks x := fun x hs hx hxs hxo =>
     (hm11.2.1 x (fun e => hx (by rw [e]; exact hstO))).trans (hkeep x hs hx hxs hxo)

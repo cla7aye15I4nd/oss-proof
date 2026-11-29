@@ -1,6 +1,5 @@
 import Zlib.Proof.DeflateApiParams4
 import Zlib.Proof.DeflateMainLeadThen
-import Zlib.Proof.DeflateMainInitSem
 
 /-!
 # `deflateParams` segment 3a (`Zlib.Proof.DeflateApiParams5`): `func = configuration_table[s->level].func`
@@ -23,6 +22,23 @@ local macro "vc_steps" : tactic => `(tactic| (
   try simp only [forall_eq, eq_self, true_and, and_true]
   vc_unfold_to_loop
   try simp only [forall_eq, eq_self, true_and, and_true]))
+
+/-- Copy of `dm_stCell` (DeflateMainInitSem), decoupled from that import chain. -/
+theorem dap_stCell {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {m : Mem} {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
+    (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw) :
+    StructAt prog.tags m dw.stBid 0 internalStateSchema true FieldVals.empty := by
+  have hok_d := internalStateLayoutOK_of_init h
+  obtain ⟨blk, hb, hk, hp, hsz, hal⟩ := hinv.1.2.1
+  refine HeapRwBlock.to_structAt_of_aligned hok_d ⟨blk, hb, hk, hp, by exact hsz, by exact hal⟩ ?_
+  intro blk' hb'
+  have rStrm : readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) := by
+    obtain ⟨_, _, _, _, _, _, _, hs, _⟩ := hinv.1
+    exact hs
+  have hrs := readVal_of_readField?_schema hok_d rfl (by deflate_schema_field_tac) rStrm
+  have h0 : Int64.ofInt ((0 : Int64).toInt + ((0 : Nat) : Int)) = 0 := by decide
+  rw [h0] at hrs
+  exact isAligned_8_of_readVal_ptr (tags := prog.tags) (el := CTy.typedef "z_stream" (CTy.structTy "z_stream_s")) hb' hrs
 
 theorem dap_vcExprR_config_table_func {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv}
     {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -166,7 +182,7 @@ theorem dapTail2_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨_, _, _, _, fnm, _, _, _, _, hrvf, _, _, _, _, hfnm, _, _, _, _, _⟩ := hct_rows k (by omega)
   have hrvf' : Sem.readVal prog.tags mc b_ct (Int64.ofNat (16 * k + 8)) configFuncFieldTy =
       some (.fnPtr fnm) := by rw [readVal_eq_of_blocks_eq _ (hm_ct.trans hm0_ct.symm)]; exact hrvf
-  have hsa := (dm_stCell h hinvc).withField (fld := "level") (by deflate_schema_field_tac)
+  have hsa := (dap_stCell h hinvc).withField (fld := "level") (by deflate_schema_field_tac)
     (readVal_of_readField?_schema hok_d rfl (by deflate_schema_field_tac) rLV)
   refine dap_vcExprR_config_table_func (lvl := (k : Int)) (fnm := fnm)
     (fd := ⟨"func", 8, configFuncFieldTy, 8, 8⟩) h hlu_ct hm_ct hsz_ct (by simp [dapRegs2])

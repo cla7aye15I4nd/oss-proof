@@ -113,7 +113,7 @@ theorem dsTailFlushPreOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     unfold readIntField?
     rw [hflds fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide),
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide),
       hfz fld hf]
   have hlvl1 : readIntField? prog.tags s1.mem (.ptr dw.stBid 0) "internal_state" "level" = some 0 := by
     rw [hI1 "level" (by decide)]; exact hlvl

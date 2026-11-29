@@ -43,12 +43,28 @@ theorem fillWindowPost2_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : 
     (readNatField?_congr_block _ hst_drop).trans e3, (readNatField?_congr_block _ hsb_drop).trans e4, e5,
     fun fld hf => (readField?_congr_block _ hst_drop).trans ((e6 fld hf).trans (readField?_congr_block _ hst_c))⟩
 
+theorem dbA2_fillPost_m5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
+    (hp : FillWindowPostStrong prog gEnv m0 os0 m os args ret m' os') :
+    ∃ stBid sb soff look' availIn', args = [.ptr stBid 0] ∧
+      readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
+      readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "lookahead" = some look' ∧
+      readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some availIn' ∧
+      (262 ≤ look' ∨ availIn' = 0) ∧
+      (∀ fld, fld ∈ (["sym_end", "lit_bufsize", "sym_buf", "prev_length", "match_length"] : List String) →
+        readField? prog.tags m' (.ptr stBid 0) "internal_state" fld =
+          readField? prog.tags m (.ptr stBid 0) "internal_state" fld) := by
+  obtain ⟨_, stBid, sb, soff, look', availIn', e1, e2, e3, e4, e5, e6⟩ := hp
+  refine ⟨stBid, sb, soff, look', availIn', e1, e2, e3, e4, e5, fun fld hf => e6 fld ?_⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl | rfl <;> decide
+
 /-- `fill_window` against the corrected `FillWindowPost2` used by the block functions. -/
 noncomputable def fillWindowSpec2_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FillWindowSpec2 prog gEnv m0 os0 userExt :=
   fwFrozenWeakenPost (fillWindowSpecStrong h userExt)
-    (fun _ _ _ _ _ _ _ hpo => ⟨hpo.1, fillWindowPostStrong_m5 hpo⟩)
+    (fun _ _ _ _ _ _ _ hpo => ⟨hpo.1, dbA2_fillPost_m5 hpo⟩)
     (fun _ h1 h2 h3 h4 h5 hp hpo => fillWindow_post_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1)
     (fun _ h1 h2 h3 h4 h5 hp hpo => fillWindowPost2_drop ⟨h1, h2, h3, h4, h5⟩ hp hpo)
 

@@ -326,9 +326,12 @@ theorem insertMin_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
         have hib2 : m2.blocks ib = m1.blocks ib := hunch ib hib_n.1.1
         exact Or.inr ⟨⟨ib, ioff, iblk, rfl, hib2.trans hib, hiin, hiby⟩, hdI, hne⟩
   refine ⟨hFP, dw.stBid, flush, rfl, ?_⟩
-  obtain ⟨⟨lf, hlf, hlf2⟩, hx2, hx3, hx4⟩ := hx
+  obtain ⟨⟨lf, hlf, hlf2⟩, hx2, hx3, hx4, hx5⟩ := hx
   refine ⟨⟨lf, (hi "last_flush" (by decide)).trans hlf, hlf2⟩, fun sn' se' h1 h2 => ?_,
-    fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv (by rw [hi "bi_valid" (by decide)] at hb; exact hb)⟩
+    fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv (by rw [hi "bi_valid" (by decide)] at hb; exact hb),
+    dbA2_LoopX.of_fields (fun fld hm => hrf fld (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) hx5⟩
   · rw [hn "sym_next" (by decide)] at h1; rw [hn "sym_end" (by decide)] at h2
     exact hx2 sn' se' h1 h2
   · rw [hn "strstart" (by decide)] at h1; rw [hi "block_start" (by decide)] at h2
@@ -634,7 +637,7 @@ theorem fastTailGlue_of_finishS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     subst eB
     refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
       (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
-      (by rw [hregs _ (by decide), hr0]; rfl) (Or.inl rfl) hpre2'.1 hsn' (by omega) hx.1
+      (by rw [hregs _ (by decide), hr0]; rfl) (Or.inl rfl) hpre2'.1 hsn' (by omega) ⟨hx.1, hx.2.2.2.2⟩
       (fun m3 hstep hpre3 hlk hsn3 => ?_) (fun m3 hstep hao _ hsl => ?_) (fun _ _ _ hl => absurd hl (by decide))
       (fun _ _ _ hl => absurd hl (by decide))
     · exact hKn m3 s0.os (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
@@ -691,7 +694,7 @@ theorem fastFinishObl_of_emptyS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   subst eP
   refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
-    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn (by omega) hx.1
+    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn (by omega) ⟨hx.1, hx.2.2.2.2⟩
     (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
     (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
   · have hsl := dbD1_slack_of_pre2 hpre3
@@ -742,7 +745,7 @@ theorem fastFinishEmptyObl_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   subst eP
   refine flushBlockObl_of_fastPreW h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
-    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn hx.1
+    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn ⟨hx.1, hx.2.2.2.2⟩
     (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
     (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
   · have hsl := dbD1_slack_of_pre2 hpre3

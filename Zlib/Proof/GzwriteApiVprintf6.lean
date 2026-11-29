@@ -123,6 +123,16 @@ theorem gzwa_vp_seg7 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   dsimp only [vcDiscardAssignStepCont, RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true,
     ite_bool_false, ↓reduceIte, Sem.assignOpToBin?]
   refine ⟨rfl, ?_⟩
-  done
+  refine GzlibCore.vcCast_ptr_ptr ⟨by simp [ValScalarTyped, CTy.unqual], ?_⟩
+  rw [vcBindVal_ptr]
+  intro off' hoff'
+  subst hoff'
+  have hA : (BitVec.ofNat IntKind.u32.bits a).toNat = a := by
+    simp only [BitVec.toNat_ofNat, IntKind.bits]; exact Nat.mod_eq_of_lt hav_lt
+  simp only [Nat.zero_add, string_beq_eq_decide, decide_true, decide_false, ↓reduceIte, RegEnv.set,
+    String.reduceEq, Bool.false_eq_true]
+  have H := H8 m os gw fmtPtr k m1 os1 gw1 ib inBlk sz o a hinv hfmt hdj F1 hinw hb h2sz hsz hpos hin hav hni hoa hsk hk
+  rw [show o + a = o + (BitVec.ofNat IntKind.u32.bits a).toNat by rw [hA]] at H
+  exact H
 
 end Zlib.Proof.GzwriteApi

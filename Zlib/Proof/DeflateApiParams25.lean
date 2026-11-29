@@ -108,8 +108,9 @@ theorem dapSlideHyp_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hvpc, hstr⟩ := dap_chain_after_slide (m' := m3) hwpos (fun i hi hv hrv => hhm i hi hv hrv)
     (fun j hj pv hrv => (hpm j hj).2 pv hrv) hso
   refine ⟨_, rfl, hpre, hpo1, hinv1, hslk1, hlib3, heff, fun fld hf => hfl fld (fun he => hf (he ▸ by simp [dapW])),
-    fun blk hb => ?_, dap_structAt_meta (dm_stCell h hinv1) (hmeta _ (Or.inl rfl)), ⟨a1, a2, a3, a4⟩, hnz,
-    ⟨1, rslid, Or.inr rfl⟩, fun w hw' => ?_, fun w hz hw' hz' => ?_, fun w hz ss' ins' f1 f2 f3 f4 => ?_, ?_, ?_⟩
+    fun blk hb => ?_, dap_structAt_meta (dap_stCell h hinv1) (hmeta _ (Or.inl rfl)), ⟨a1, a2, a3, a4⟩, hnz,
+    ⟨1, rslid, Or.inr rfl⟩, fun w hw' => ?_, fun w hz hw' hz' => ?_, fun w hz ss' ins' f1 f2 f3 f4 => ?_,
+    fun hz ss' lk' f1 f2 f3 => ?_, ?_, ?_⟩
   · obtain ⟨blk', hb', m1', m2', m3', m4', m5'⟩ := hpor.1 blk hb
     refine ⟨blk', hb', ⟨m1', m2', m3', m4', m5'⟩, fun i h1 h2 => ?_⟩
     obtain ⟨blk'', hb'', hby⟩ := hpor.2 blk hb
@@ -141,6 +142,19 @@ theorem dapSlideHyp_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [rss] at f3; injection f3 with e; subst e
     rw [rins] at f4; injection f4 with e; subst e
     exact ⟨hvpc, hstr⟩
+  · -- head horizon after the slide: from the deferred-slide branch at the old state (`level = 0, matches = 1`)
+    rw [hN _ (by decide)] at f1 f2 f3
+    rw [rhs1] at f1; injection f1 with e; subst e
+    obtain ⟨_, hzo⟩ := hinv1.2.2.1.2 0 1 hs1 ws1 ss' lk' hl0 hmt1 rhs1 rws1 f2 f3
+    intro i hi
+    obtain ⟨hv, hrv, hb⟩ := hzo ⟨rfl, rfl⟩ i hi
+    refine ⟨_, hhm i hi hv hrv, ?_⟩
+    by_cases hge : ws1 ≤ hv.toNat
+    · have : (BitVec.ofNat 16 (hv.toNat - ws1)).toNat = hv.toNat - ws1 := by
+        have hlt' : hv.toNat - ws1 < 65536 := Nat.lt_of_le_of_lt (Nat.sub_le _ _) hv.isLt
+        simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt']
+      simp only [hge, ↓reduceIte, this]; omega
+    · simp only [hge, ↓reduceIte]; exact Or.inl rfl
   · intro ml ma lk lf bs ss' ins' f1 f2 f3 f5 f6 f7 f8
     rw [hN _ (by decide)] at f1 f3 f7 f8; rw [hI _ (by decide)] at f2 f5 f6
     obtain ⟨_, _, _, _, sg1, _, _, _, _, _, _, _, rsg1, _, _⟩ := hsc

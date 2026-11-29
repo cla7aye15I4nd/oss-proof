@@ -353,7 +353,7 @@ theorem dsTailA1bcEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       exact hinvF)
     (fun fld hf => hRF fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   -- remaining `DsTailB` components
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, biValid, _, _,
       _, _, r3, _, _, _, _, _, _, _, _, _, r13, _, _, _, _, _, _, _, k7, _⟩

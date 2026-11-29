@@ -131,6 +131,104 @@ theorem dm_slack_of_ne {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness} (fx :
     (hfx : fx ∉ restSlackFields) (h : DeflateRestSlack tags m dw) : DeflateRestSlack tags m' dw :=
   DeflateRestSlack.of_fields (fun fld hf => hT fld (fun e => hfx (e ▸ hf))) h
 
+/-- The rest predicate at the invariant's reads. -/
+theorem dm_slack_full {tags : TypeEnv} {gEnv : Env} {m : Mem} {strm : Val} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m strm dw) (hsl : DeflateRestSlack tags m dw) :
+    ∃ (sn se ss pl ml : Nat) (bs lv bv ma st lf : Int),
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn ∧
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss ∧
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bs ∧
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "status" = some st ∧
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf ∧
+      (sn ≠ 0 → bs < (ss : Int)) ∧ (st < 113 → sn = 0) ∧ (-2 ≤ lf ∧ lf ≤ 5) ∧ bv < 8 ∧
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧
+      (lv = 0 → sn = 0) ∧ readIntField? tags m (.ptr dw.stBid 0) "internal_state" "level" = some lv ∧
+      se = se ∧ ma = ma ∧ pl = pl ∧ ml = ml := by
+  obtain ⟨_, _, _, _, _, _, _, _, ⟨st0, rst, _⟩, _, _, ⟨_, _, lf0, lv0, _, _, _, _, rlf, rlv, _⟩,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      ⟨bs0, ml0, _, ma0, ss0, _, _, pl0, _, _, _, _, _, _, _, _, rbs, rml, _, rma, rss, _, _, rpl, _⟩⟩,
+    ⟨_, _, _, _, sn0, se0, _, _, _, _, bv0, _, _, _, _, _, _, _, _, rsn, rse, _, _, _, _, rbv, _⟩, _⟩ := hinv.1
+  obtain ⟨_, _, i3, i4, i5, _, i7, _, _, i10⟩ :=
+    hsl sn0 se0 ss0 bs0 lv0 bv0 ma0 pl0 ml0 st0 lf0 rsn rse rss rbs rlv rbv rma rpl rml rst rlf
+  exact ⟨sn0, se0, ss0, pl0, ml0, bs0, lv0, bv0, ma0, st0, lf0, rsn, rss, rbs, rst, rlf, i5, i7, i10, i4, rbv, i3, rlv,
+    rfl, rfl, rfl, rfl⟩
+
+/-- The `DMExtra.st` clause from the rest predicate (I1–I4, I2 via `DeflateRestSlack.i2_le`). -/
+theorem dm_slack_st6 {tags : TypeEnv} {gEnv : Env} {m : Mem} {strm : Val} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m strm dw) (hsl : DeflateRestSlack tags m dw) :
+    ∀ (sn se ss : Nat) (bs lvl bv : Int),
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn →
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_end" = some se →
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss →
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bs →
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "level" = some lvl →
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
+      sn + 3 ≤ se ∧ (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 2 ^ 30 + 1 ∧ (lvl = 0 → sn = 0) ∧ bv < 8 := by
+  intro sn se ss bs lvl bv r1 r2 r3 r4 r5 r6
+  obtain ⟨_, _, _, _, _, _, _, _, ⟨st0, rst, _⟩, _, _, ⟨_, _, lf0, _, _, _, _, _, rlf, _⟩,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      ⟨_, ml0, _, ma0, _, _, _, pl0, _, _, _, _, _, _, _, _, _, rml, _, rma, _, _, _, rpl, _, _, _, _, _, _, _,
+        _, _, _, _, _, _, hma, _⟩⟩, _⟩ := hinv.1
+  obtain ⟨i1, i2, i3, i4, _⟩ := hsl sn se ss bs lvl bv ma0 pl0 ml0 st0 lf0 r1 r2 r3 r4 r5 r6 rma rpl rml rst rlf
+  have := DeflateRestSlack.i2_le hma i2
+  exact ⟨i1, by omega, i3, i4⟩
+
+/-- The slack across a `last_flush` write (I10 for the new value). -/
+theorem dm_slack_lf {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {strm : Val} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m strm dw)
+    (hT : ∀ fld, fld ≠ "last_flush" → readField? tags m' (.ptr dw.stBid 0) "internal_state" fld =
+      readField? tags m (.ptr dw.stBid 0) "internal_state" fld)
+    (hnew : ∀ v, readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "last_flush" = some v → -2 ≤ v ∧ v ≤ 5)
+    (h : DeflateRestSlack tags m dw) : DeflateRestSlack tags m' dw := by
+  intro a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+  have tN : ∀ fld, fld ≠ "last_flush" → readNatField? tags m' (.ptr dw.stBid 0) "internal_state" fld =
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" fld := fun fld hf => by
+    unfold readNatField?; rw [hT fld hf]
+  have tI : ∀ fld, fld ≠ "last_flush" → readIntField? tags m' (.ptr dw.stBid 0) "internal_state" fld =
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" fld := fun fld hf => by
+    unfold readIntField?; rw [hT fld hf]
+  obtain ⟨_, _, lf0, _, _, _, _, _, r3, _⟩ := hinv.1.2.2.2.2.2.2.2.2.2.2.2.1
+  rw [tN _ (by decide)] at h1 h2 h3 h8 h9
+  rw [tI _ (by decide)] at h4 h5 h6 h7 h10
+  obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, _⟩ := h a b c d e f g k l n lf0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 r3
+  exact ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, hnew o h11⟩
+
+/-- The slack across a `status` write (I7: a new status below `BUSY_STATE` is the old one). -/
+theorem dm_slack_st {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness}
+    (hT : ∀ fld, fld ∈ restSlackFields → fld ≠ "status" → readField? tags m' (.ptr dw.stBid 0) "internal_state" fld =
+      readField? tags m (.ptr dw.stBid 0) "internal_state" fld)
+    (hnew : ∀ v, readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "status" = some v → v < 113 →
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "status" = some v)
+    (hold : ∃ v, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "status" = some v)
+    (h : DeflateRestSlack tags m dw) : DeflateRestSlack tags m' dw := by
+  intro a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+  have tN : ∀ fld, fld ∈ restSlackFields → fld ≠ "status" →
+      readNatField? tags m' (.ptr dw.stBid 0) "internal_state" fld =
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" fld := fun fld h0 hf => by
+    unfold readNatField?; rw [hT fld h0 hf]
+  have tI : ∀ fld, fld ∈ restSlackFields → fld ≠ "status" →
+      readIntField? tags m' (.ptr dw.stBid 0) "internal_state" fld =
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" fld := fun fld h0 hf => by
+    unfold readIntField?; rw [hT fld h0 hf]
+  obtain ⟨st0, r0⟩ := hold
+  rw [tN _ (by simp [restSlackFields]) (by decide)] at h1 h2 h3 h8 h9
+  rw [tI _ (by simp [restSlackFields]) (by decide)] at h4 h5 h6 h7 h11
+  obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, i10⟩ := h a b c d e f g k l st0 o h1 h2 h3 h4 h5 h6 h7 h8 h9 r0 h11
+  refine ⟨i1, i2, i3, i4, i5, i6, fun hn => ?_, i8, i9, i10⟩
+  have e := Option.some.inj ((hnew n h10 hn).symm.trans r0)
+  subst e; exact i7 hn
+
+theorem dm_lf_new {tags : TypeEnv} {m : Mem} {p : Val} {flush : BitVec IntKind.i32.bits}
+    (hrd : readField? tags m p "internal_state" "last_flush" = some (.int .i32 flush))
+    (f0 : 0 ≤ flush.toInt) (f5 : flush.toInt ≤ 5) :
+    ∀ v, readIntField? tags m p "internal_state" "last_flush" = some v → -2 ≤ v ∧ v ≤ 5 := by
+  intro v hv; unfold readIntField? at hv; rw [hrd] at hv; simp at hv; omega
+
+theorem dm_lf_new1 {tags : TypeEnv} {m : Mem} {p : Val}
+    (hrd : readField? tags m p "internal_state" "last_flush" = some (.int .i32 (-1))) :
+    ∀ v, readIntField? tags m p "internal_state" "last_flush" = some v → -2 ≤ v ∧ v ≤ 5 := by
+  intro v hv; unfold readIntField? at hv; rw [hrd] at hv; simp at hv; subst hv; decide
+
 theorem dm_int_le_nat {tags : TypeEnv} {m : Mem} {p : Val} {st fld : String} {z : Int} {n : Nat}
     (hz : readIntField? tags m p st fld = some z) (hn : readNatField? tags m p st fld = some n) : z ≤ n := by
   unfold readIntField? at hz; unfold readNatField? at hn
@@ -167,7 +265,7 @@ theorem dm_slack_ffp {tags : TypeEnv} {m3 m4 : Mem} {dw : DeflateWitness} {b : N
     (hbv3 : ∃ z3, readIntField? tags m3 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some z3)
     (hb4 : readNatField? tags m4 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b) (hb : b < 8) :
     DeflateRestSlack tags m4 dw := by
-  intro sn se ss bs lv z h1 h2 h3 h4 h5 h6
+  intro sn se ss bs lv z ma pl ml st lf h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
   have tN : ∀ fld, fld ∈ restSlackFields → fld ≠ "bi_valid" →
       readNatField? tags m4 (.ptr dw.stBid 0) "internal_state" fld =
         readNatField? tags m3 (.ptr dw.stBid 0) "internal_state" fld :=
@@ -177,12 +275,18 @@ theorem dm_slack_ffp {tags : TypeEnv} {m3 m4 : Mem} {dw : DeflateWitness} {b : N
         readIntField? tags m3 (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld h1 h2 => by unfold readIntField?; rw [hT fld h1 h2]
   obtain ⟨z3, hz3⟩ := hbv3
-  have := hsl sn se ss bs lv z3 ((tN _ (by simp [restSlackFields]) (by decide)).symm.trans h1)
+  have := hsl sn se ss bs lv z3 ma pl ml st lf ((tN _ (by simp [restSlackFields]) (by decide)).symm.trans h1)
     ((tN _ (by simp [restSlackFields]) (by decide)).symm.trans h2)
     ((tN _ (by simp [restSlackFields]) (by decide)).symm.trans h3)
     ((tI _ (by simp [restSlackFields]) (by decide)).symm.trans h4)
     ((tI _ (by simp [restSlackFields]) (by decide)).symm.trans h5) hz3
+    ((tI _ (by simp [restSlackFields]) (by decide)).symm.trans h7)
+    ((tN _ (by simp [restSlackFields]) (by decide)).symm.trans h8)
+    ((tN _ (by simp [restSlackFields]) (by decide)).symm.trans h9)
+    ((tI _ (by simp [restSlackFields]) (by decide)).symm.trans h10)
+    ((tI _ (by simp [restSlackFields]) (by decide)).symm.trans h11)
   have hzle := dm_int_le_nat h6 hb4
-  exact ⟨this.1, this.2.1, this.2.2.1, by omega⟩
+  obtain ⟨i1, i2, i3, _, i5, i6, i7, i8, i9, i10⟩ := this
+  exact ⟨i1, i2, i3, by omega, i5, i6, i7, i8, i9, i10⟩
 
 end Zlib.Proof

@@ -91,7 +91,7 @@ theorem gzrp_gets_tail5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine vcBranch_int_eq_zero rfl ?_
     have e := gzrp_gets_final (strict := strict) (contracts := contracts) (LA := LA) (k := k) (j := 0) (boff := o)
       (eolV := .undef) (nV := .undef) (leftV := .int .u32 (BitVec.ofNat 32 0))
-      (by rw [Nat.add_zero, gzrp_i64_ofNat_toNat ho0]) hgw hmode hbf hk Mid0
+      (by rw [Nat.add_zero, gzrp_i64_ofNat_toNat ho0]) hgw hmode hbf hk Mid0 hsk
     unfold gzrpGetsTail at e
     dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzgets, gzrpGCfg] at e
     simp only [List.drop] at e
@@ -101,9 +101,9 @@ theorem gzrp_gets_tail5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt32] at this
       exact this
     refine HL' _ m1 os1 gw1 hgw hmode St hbf (by have := hbf.1; omega) hbud hk hsk
-      (fun m2 os2 gw2 j eolV nV leftV hM _ => ?_)
+      (fun m2 os2 gw2 j eolV nV leftV hM hskM => ?_)
     have e := gzrp_gets_final (strict := strict) (contracts := contracts) (LA := LA) (k := k) (j := j)
-      (eolV := eolV) (nV := nV) (leftV := leftV) rfl hgw hmode hbf hk hM
+      (eolV := eolV) (nV := nV) (leftV := leftV) rfl hgw hmode hbf hk hM hskM
     unfold gzrpGetsTail at e
     dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzgets, gzrpGCfg] at e
     simp only [List.drop] at e

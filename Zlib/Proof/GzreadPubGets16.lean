@@ -43,27 +43,49 @@ theorem gzrp_gets_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   have HB := gzrp_gets_segB (LA := gzrpGLA prog gEnv m0 os0 strict) h hc hsym hret hpt hva HCR hc3 hsym3 hret3
     hpt3 hva3 HC3 HC
   obtain ⟨hd, tl, e1, e2⟩ := gzrp_GBL_cons (gzrpGLA prog gEnv m0 os0 strict)
-  rw [e1, vcStmtGen_block_cons_mk]
-  have A := gzrp_gets_segA h hc2 hsym2 hret2 hpt2 hva2 HC2 HB _ gw.gzBid b o bv j eolV nV mm oss gw2 _ G hbudS
-    ⟨fun s' j' e' n' hjj he hA' => by
-      rcases s' with ⟨r', stk', mm', oss'⟩
-      have hr' := hA'.2.1
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, hstk'⟩ := hA'.2.2.2.2.2
-      dsimp only at hr' hstk'
-      subst hr' hstk'
-      show K.normal (SymState.exitBlock _ _ _)
-      rw [gzrd_exitBlockR rfl rfl]
-      exact (HN _ j' e' n' hjj he hA').1,
-    fun s' j' e' n' hA' => by
-      rcases s' with ⟨r', stk', mm', oss'⟩
-      have hr' := hA'.2.1
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, hstk'⟩ := hA'.2.2.2.2.2
-      dsimp only at hr' hstk'
-      subst hr' hstk'
-      show K.onBreak (SymState.exitBlock _ _ _)
-      rw [gzrd_exitBlockR rfl rfl]
-      exact HBr _ j' e' n' hA'⟩
-  rw [e2] at A
-  exact A
+  rw [e1, vcStmtGen_block_cons_mk, ← e2]
+  refine gzrp_gets_segA h hc2 hsym2 hret2 hpt2 hva2 HC2 HB _ gw.gzBid b o bv j eolV nV mm oss gw2 _ G hbudS
+    ⟨fun s' j' e' n' hjj he hA' => ?_, fun s' j' e' n' hA' => ?_⟩
+  · rcases s' with ⟨r', stk', mm', oss'⟩
+    have hr' := hA'.2.1
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, hstk'⟩ := hA'.2.2.2.2.2
+    dsimp only at hr' hstk' ⊢
+    subst hr' hstk'
+    erw [gzrd_exitBlockR rfl rfl]
+    exact (HN _ j' e' n' hjj he hA').1
+  · rcases s' with ⟨r', stk', mm', oss'⟩
+    have hr' := hA'.2.1
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, hstk'⟩ := hA'.2.2.2.2.2
+    dsimp only at hr' hstk' ⊢
+    subst hr' hstk'
+    erw [gzrd_exitBlockR rfl rfl]
+    exact HBr _ j' e' n' hA'
+
+/-- **`H_gzgets`** from the inflate bundle and the named rest of the loop body (statement 6 on:
+`memchr`, the `eol` test, `memcpy` and the accounting), both modes. -/
+theorem gzrp_gzgets_safeC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
+    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt)
+    (HCS : GzrpGSegCHyp prog gEnv m0 os0 false (gzrpGetsSpecs h userExt hi).toContracts
+      (gzrpGLA prog gEnv m0 os0 false))
+    (HCT : GzrpGSegCHyp prog gEnv m0 os0 true (gzrpGetsSpecs h userExt hi).toTermSpecs.toContracts
+      (gzrpGLA prog gEnv m0 os0 true)) :
+    ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzgets_contract := by
+  have FF := gzrp_safeFacts (gzrpFetchF h userExt hi)
+  have FR := gzrp_safeFacts (gzrdRoomSpecS h userExt).toSafeSpec
+  have FE := gzrp_safeFacts (gz_errorCoreSpec h userExt).toSafeSpec
+  exact gzrp_gzgets_safeI h hi
+    (gzrp_gets_iter h rfl (gzrpFetchF h userExt hi).sym_eq (gzrpFetchF h userExt hi).retTy_eq
+      (gzrpFetchF h userExt hi).paramTys_eq (gzrpFetchF h userExt hi).variadic_eq (fun m1 os1 args _ hp => FF m1 os1 args hp)
+      rfl (gzrdRoomSpecS h userExt).sym_eq (gzrdRoomSpecS h userExt).retTy_eq (gzrdRoomSpecS h userExt).paramTys_eq
+      (gzrdRoomSpecS h userExt).variadic_eq (fun m1 os1 args _ hp => FR m1 os1 args hp)
+      rfl (gz_errorCoreSpec h userExt).sym_eq (gz_errorCoreSpec h userExt).retTy_eq
+      (gz_errorCoreSpec h userExt).paramTys_eq (gz_errorCoreSpec h userExt).variadic_eq (fun m1 os1 args _ hp => FE m1 os1 args hp) HCS)
+    (gzrp_gets_iter h rfl (gzrpFetchF h userExt hi).sym_eq (gzrpFetchF h userExt hi).retTy_eq
+      (gzrpFetchF h userExt hi).paramTys_eq (gzrpFetchF h userExt hi).variadic_eq (fun m1 os1 args hb hp => ⟨⟨hb rfl, (FF m1 os1 args hp).1⟩, (FF m1 os1 args hp).2⟩)
+      rfl (gzrdRoomSpecS h userExt).sym_eq (gzrdRoomSpecS h userExt).retTy_eq (gzrdRoomSpecS h userExt).paramTys_eq
+      (gzrdRoomSpecS h userExt).variadic_eq (fun m1 os1 args hb hp => ⟨⟨hb rfl, (FR m1 os1 args hp).1⟩, (FR m1 os1 args hp).2⟩)
+      rfl (gz_errorCoreSpec h userExt).sym_eq (gz_errorCoreSpec h userExt).retTy_eq
+      (gz_errorCoreSpec h userExt).paramTys_eq (gz_errorCoreSpec h userExt).variadic_eq (fun m1 os1 args hb hp => ⟨⟨hb rfl, (FE m1 os1 args hp).1⟩, (FE m1 os1 args hp).2⟩) HCT)
 
 end Zlib.Proof.GzreadPub

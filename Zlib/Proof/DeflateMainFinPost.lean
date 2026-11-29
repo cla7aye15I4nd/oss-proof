@@ -146,14 +146,14 @@ theorem dmFinFlushPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       readField? prog.tags m (.ptr dw0.stBid 0) "internal_state" fld :=
     fun fld hf => (dm_lf_rf h hmut hstc hne fld hf).trans (readField?_congr_block _ (hmu.2 _))
   have hsl3 : DeflateRestSlack prog.tags m3 dw0 :=
-    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+    dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv)
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13bv, _⟩ :=
     hinv3.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hb48 : bv' < 8 := by simp only [h16, h8, ↓reduceIte] at hbvE; omega
   have hsl4 : DeflateRestSlack prog.tags m4 dw0 :=
     dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   have hst3 : readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "status" = some 666 := by
     have := hst666; unfold readIntField? at this ⊢; rw [← hstf "status" (by decide)]; exact this
   have hinv5 : DeflateStateInv prog.tags gEnv m5 (.ptr sb soff) dw0 :=

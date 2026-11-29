@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateMainDBStep
+import Zlib.Proof.DeflateMainLocalMut
 import Zlib.Proof.DeflateMainTrlInv
 import Zlib.Proof.DeflateMainPsmPre
 import Zlib.Proof.DeflateMainRankErr
@@ -122,7 +123,9 @@ theorem dm_db_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
     · have hinv2 := dmg_inv_after_statusK h hinv1 hsbo hne hmut hrd (by decide) (fun h => absurd h (by decide))
         (fun _ => by decide)
       have hTs := dm_st_rf h hmut hstb1 hne
-      exact dmt_local_mut "status" hlib1 hinv1 hsl1 hfresh hmut hinv2 hTs (by simp [restSlackFields])
+      exact dm_local_mut' "status" hlib1 hinv1 hfresh hmut hinv2 hTs
+        (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hrd] at hv; injection hv with hv; omega)
+          (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv1.1; exact ⟨v, hv⟩) hsl1)
         (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
     · exact dmt_local_refl hlib1 hinv1 hsl1
   obtain ⟨stblk2, hstb2, _, _⟩ := L12.2.1.owned_heap dw.stBid hstO
@@ -132,8 +135,8 @@ theorem dm_db_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
         unfold readIntField?; rw [hrd]; rfl
       have hinv3 := dm_inv_after_lastFlush h L12.2.1 hsbo hne hmut hrdI (by decide)
       have hTl := dm_lf_rf h hmut hstb2 hne
-      exact dmt_local_mut "last_flush" L12.1 L12.2.1 L12.2.2.1 hfresh hmut hinv3 hTl (by simp [restSlackFields])
-        (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
+      exact dm_local_mut' "last_flush" L12.1 L12.2.1 hfresh hmut hinv3 hTl
+        (dm_slack_lf L12.2.1 hTl (dm_lf_new1 hrd) L12.2.2.1) (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
     · exact dmt_local_refl L12.1 L12.2.1 L12.2.2.1
   have L13 := dmt_local_trans L12 L23
   obtain ⟨sblk, hsb, _⟩ := hsbp

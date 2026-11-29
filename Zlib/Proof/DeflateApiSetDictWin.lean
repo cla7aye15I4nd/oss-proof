@@ -532,6 +532,28 @@ theorem dapiW_fwNewVals_congr {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness
     (dapiW_int_of_eq (heq _ (by decide))).trans r_bs, (dapiW_int_of_eq (heq _ (by decide))).trans r_sl,
     n1, n2, n3, n4, n5, n6, n7, n8, nma, n3l, hwb.trans hwb0, hinit⟩
 
+/-- The eleven reads of the rest predicate from the core invariant. -/
+theorem dapiW_core_reads {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {dw : DeflateWitness}
+    (h : DeflateStateInvCore tags gEnv m strmPtr dw) :
+    ∃ (sn se ss : Nat) (bs lv bv ma : Int) (pl ml : Nat) (st lf : Int),
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn ∧
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_end" = some se ∧
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss ∧
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bs ∧
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "level" = some lv ∧
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some ma ∧
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" "prev_length" = some pl ∧
+      readNatField? tags m (.ptr dw.stBid 0) "internal_state" "match_length" = some ml ∧
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "status" = some st ∧
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf := by
+  rcases h with ⟨_, _, _, _, _, _, _, _, ⟨st, hst, _⟩, _, _, ⟨_, _, lf, lv, _, _, _, _, hlf, hlv, _, _, _, _, _⟩,
+    hwinf, hpend, _⟩
+  rcases hwinf with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos⟩
+  rcases hpos with ⟨bs, ml, _, ma, ss, _, _, pl, _, _, _, _, _, _, _, _, hbs, hml, _, hma, hss, _, _, hpl, _⟩
+  rcases hpend with ⟨_, _, _, _, sn, se, _, _, _, _, bv, _, _, _, _, _, _, _, _, hsn, hse, _, _, _, _, hbv, _⟩
+  exact ⟨sn, se, ss, bs, lv, bv, ma, pl, ml, st, lf, hsn, hse, hss, hbs, hlv, hbv, hma, hpl, hml, hst, hlf⟩
+
 theorem dapiW_fwNewVals_clear {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : BlockId} {soff : Int64}
     {dw : DeflateWitness} {wsize hsize : Nat}
     (hwin : DeflateWindowInv' tags gEnv m (.ptr sb soff) dw)
@@ -546,7 +568,8 @@ theorem dapiW_fwNewVals_clear {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : B
     (z_ss : readNatField? tags m' (.ptr dw.stBid 0) "internal_state" "strstart" = some 0)
     (z_bs : readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "block_start" = some 0)
     (z_ins : readNatField? tags m' (.ptr dw.stBid 0) "internal_state" "insert" = some 0)
-    (z_sl : readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "slid" = some 0) :
+    (z_sl : readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "slid" = some 0)
+    (hslk : DeflateRestSlack tags m dw) :
     FwNewVals tags m m' dw wsize hsize := by
   obtain ⟨⟨strstart, look, ins, hw, insH, ms, bs, sl, wblk, r_ss, r_lk, r_ins, r_hw, r_ih, r_ms, r_bs, r_sl,
     n1, n2, n3, n4, n5, n6, n7, n8, nma, n3l, hwb0, hinit⟩, _, _, _, ⟨lv, st, lf, f1, f2, f3⟩, _, _⟩ :=
@@ -564,7 +587,14 @@ theorem dapiW_fwNewVals_clear {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : B
     hwb.trans hwb0, hinit⟩
   obtain ⟨_, _, h3, h4⟩ := nma ma ml e_ma e_ml
   have hne : ma ≠ 1 := fun hma => by
-    have := (h4 hma lv st lf f1 f2 f3).2.2.2.2
+    obtain ⟨sn', se', ss', bs', lv', bv', ma', pl', ml', st', lf', r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11⟩ :=
+      dapiW_core_reads hwin.1
+    have hI6 := (hslk sn' se' ss' bs' lv' bv' ma' pl' ml' st' lf' r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11).2.2.2.2.2.1
+    have e7 : ma' = ma := Option.some.inj (r7.symm.trans e_ma)
+    have e3 : ss' = ss := Option.some.inj (r3.symm.trans r_ss)
+    have e4 : bs' = bs := Option.some.inj (r4.symm.trans r_bs)
+    subst e7 e3 e4
+    have := hI6 hma
     omega
   exact ⟨fun hma => absurd hma hne, fun hma => absurd hma.1 hne, fun h3m => absurd (h3 h3m).1 hne,
     fun hma => absurd hma hne⟩
@@ -607,7 +637,9 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (dlen' : BitVec IntKind.u32.bits) (wsize hsize : Nat),
     LibGlobalsOk prog gEnv m0 os0 mc os →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
+    ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
+      DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
     (∃ v, readField? prog.tags mc (.ptr sb soff) "z_stream_s" "next_in" = some v) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "avail_in" = some n) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "total_in" = some n) →
@@ -630,7 +662,7 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     FillWindowPre prog gEnv m0 os0 m4 os [.ptr dw.stBid 0] ∧
       DeflateWindowInv prog.tags gEnv m4 (.ptr sb soff) dw ∧
       TypedCell prog.tags m4 (.ptr sb soff) (.structTy "z_stream_s") := by
-  intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc hdw hsb_not _ _
+  intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc hdw hent hsb_not _ _
     hti hrd hdisj hw hg hro hmut1 hadl1 hmut2 hsS2 hws hhs hover mA m4 hmA hm4 hs4
   have hok_s := zStreamLayoutOK_of_init h
   have hok_d := internalStateLayoutOK_of_init h
@@ -730,10 +762,14 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rw [dapiW_nat_of_eq (hN3 _ (by decide))] at f2 f3 f4 f5 f6
         obtain ⟨c1, c2⟩ := hch1 lv mt ws hs ss ins f1 f2 f3 f4 f5 f6
         exact ⟨fun ho => (c1 ho).congr_blocks hhd2 hprv2, fun ha => (c2 ha).congr_blocks hhd2 hprv2⟩
-      · intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+      · refine ⟨?_, DeflateHeadHorizon.of_reads (dapiW_int_of_eq (hN3 "level" (by decide)))
+          (dapiW_nat_of_eq (hN3 "matches" (by decide))) (dapiW_nat_of_eq (hN3 "hash_size" (by decide)))
+          (dapiW_nat_of_eq (hN3 "w_size" (by decide))) (dapiW_nat_of_eq (hN3 "strstart" (by decide)))
+          (dapiW_nat_of_eq (hN3 "lookahead" (by decide))) hhd2 hwin1.2.2.2⟩
+        intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
         rw [dapiW_int_of_eq (hN3 _ (by decide))] at f1
         rw [dapiW_nat_of_eq (hN3 _ (by decide))] at f2 f3 f4 f5 f6
-        obtain ⟨hh1, hh2⟩ := hwin1.2.2 lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+        obtain ⟨hh1, hh2⟩ := hwin1.2.2.1 lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
         refine ⟨fun ho i hi => ?_, fun ha => (hh2 ha).congr_blocks hhd2 hprv2⟩
         obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
         exact ⟨hv, by rw [readVal_eq_of_blocks_eq prog.tags hhd2]; exact hrv, hlt⟩
@@ -802,17 +838,22 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (dapiW_fwNewVals_clear hwin1 r_ws1 r_hs1 r_lk1 hss1 (fun g hg => hN3 g (by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
           rcases hg with rfl | rfl | rfl | rfl <;> decide))
-          (hother _ hwin_st hwin_hd hisw) z_ss z_bs z_ins z_sl) ?_ ?_ ⟨0, hwr3, by decide, by decide⟩
+          (hother _ hwin_st hwin_hd hisw) z_ss z_bs z_ins z_sl (DeflateRestSlack.congr_block hst1 hent.2)) ?_ ?_ ⟨0, hwr3, by decide, by decide⟩
       · intro lv mt ws hs ss ins _ _ _ f4 _ _
         have e := Option.some.inj (((dapiW_nat_of_eq (hN3 "hash_size" (by decide))).symm.trans f4).symm.trans r_hs1)
         subst e
         exact ⟨fun _ => (dapiW_chain_zero (pb := dw.prevBid) (ss := ss) (ins := ins) hc4).1,
           fun _ => (dapiW_chain_zero (pb := dw.prevBid) (ss := ss) (ins := ins) hc4).2⟩
-      · intro lv mt hs ws ss ins _ _ f3 _ _ _
-        have e := Option.some.inj (((dapiW_nat_of_eq (hN3 "hash_size" (by decide))).symm.trans f3).symm.trans r_hs1)
-        subst e
-        exact ⟨fun _ i hi => ⟨0#16, hc4 i hi, Or.inl (by simp)⟩,
-          fun _ => (dapiW_chain_zero (pb := dw.prevBid) (ss := ss) (ins := ins) hc4).2⟩
+      · refine ⟨?_, ?_⟩
+        · intro lv mt hs ws ss ins _ _ f3 _ _ _
+          have e := Option.some.inj (((dapiW_nat_of_eq (hN3 "hash_size" (by decide))).symm.trans f3).symm.trans r_hs1)
+          subst e
+          exact ⟨fun _ i hi => ⟨0#16, hc4 i hi, Or.inl (by simp)⟩,
+            fun _ => (dapiW_chain_zero (pb := dw.prevBid) (ss := ss) (ins := ins) hc4).2⟩
+        · intro lv mt hs ws ss lk _ _ f3 _ _ _
+          have e := Option.some.inj (((dapiW_nat_of_eq (hN3 "hash_size" (by decide))).symm.trans f3).symm.trans r_hs1)
+          subst e
+          exact ⟨fun _ i hi => ⟨0#16, hc4 i hi, Or.inl (by simp)⟩, fun _ i hi => ⟨0#16, hc4 i hi, Or.inl (by simp)⟩⟩
   obtain ⟨hwin3, hother3, hlk3, hlib3⟩ := key
   have hsb31 : m3.blocks sb = m1.blocks sb := hother3 sb hsb_st hsb_hd (by rw [hsb1]; rfl)
   have hsb3 : m3.blocks sb = some blk1 := hsb31.trans hsb1
@@ -894,7 +935,9 @@ theorem dapiW_sdWinInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (dlen' : BitVec IntKind.u32.bits) (wsize hsize : Nat),
     LibGlobalsOk prog gEnv m0 os0 mc os →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
+    ((∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) ∧
+      DeflateRestSlack prog.tags mc dw) → sb ∉ dw.ownedList →
     (∃ v, readField? prog.tags mc (.ptr sb soff) "z_stream_s" "next_in" = some v) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "avail_in" = some n) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "total_in" = some n) →
@@ -916,8 +959,8 @@ theorem dapiW_sdWinInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       ((FieldVals.empty.set "avail_in" (.int .u32 dlen')).set "next_in" (.ptr dictB dictOff')) →
     FillWindowPre prog gEnv m0 os0 m4 os [.ptr dw.stBid 0] := by
   intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize a1 a2 a3 a4 a5 a6 a7 a8 a9 a10
-    a11 a12 a13 a14 a15 a16 a17 a18 a19 mA m4 b1 b2 b3
+    a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 mA m4 b1 b2 b3
   exact (dapiW_sdWinInv2 h mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize a1 a2 a3 a4
-    a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 mA m4 b1 b2 b3).1
+    a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 mA m4 b1 b2 b3).1
 
 end Zlib.Proof.DeflateApi

@@ -355,7 +355,7 @@ theorem dsTailA1aEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       exact hinv1)
     (fun fld hf => hf1' fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   have hTF := ds_tailSt_two hT1 hwin1 hmm2 hmutS
     (fun dw' sb' soff' e hinvm => by
       have ed := ds_dw_unique hinvm.1 hinv1.1 e.symm
@@ -367,7 +367,7 @@ theorem dsTailA1aEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       exact hinvF)
     (fun fld hf => hRF1 fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   -- remaining `DsTailB` components
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, biValid, _, _,
       _, _, r3, _, _, _, _, _, _, _, _, _, r13, _, _, _, _, _, _, _, k7, _⟩

@@ -32,6 +32,12 @@ theorem ds_sl_inv {tags : TypeEnv} {gEnv : Env} {m mX : Mem} {sb : BlockId} {sof
     (hsov : mt2 = 1 → ∀ hs ws, readNatField? tags mX (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
       readNatField? tags mX (.ptr dw.stBid 0) "internal_state" "w_size" = some ws →
       SlidOnceValid tags mX dw.headBid dw.prevBid hs ws ss2 ins2)
+    (hhz : mt2 = 1 → ∀ hs ws lk, readNatField? tags mX (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
+      readNatField? tags mX (.ptr dw.stBid 0) "internal_state" "w_size" = some ws →
+      readNatField? tags mX (.ptr dw.stBid 0) "internal_state" "lookahead" = some lk →
+      ∀ i < hs, ∃ hv : BitVec 16,
+        Sem.readVal tags mX dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+        (hv.toNat ≤ ws ∨ hv.toNat - ws + 3 ≤ ss2 + lk))
     (hbs2 : readIntField? tags mX (.ptr dw.stBid 0) "internal_state" "block_start" = some bs2)
     (hinsle : ins2 ≤ ss2) (hbs20 : 0 ≤ bs2) (hsshw : ss2 ≤ hw2)
     (hbsA : 0 ≤ (ss2 : Int) - bs2) (hbsB : (ss2 : Int) - bs2 ≤ 2 ^ 30)
@@ -62,7 +68,7 @@ theorem ds_sl_inv {tags : TypeEnv} {gEnv : Env} {m mX : Mem} {sb : BlockId} {sof
     (hoth _ (fun e => hnd.1.2.1 e.symm) (fun e => hnd.2.1.1 e.symm))
     (hoth _ (fun e => hnd.1.2.2.1 e.symm) (fun e => hnd.2.1.2.1 e.symm))
     (hoth _ (fun e => hnd.1.2.2.2 e.symm) (fun e => hnd.2.1.2.2 e.symm))
-    hstX hrf hrv hss hins hbs hwsR hss2 hins2 hhw2 hmt2 hmt12 hsov hbs2 hinsle (by omega) hbs20 (by omega) hsshw hbsA hbsB
+    hstX hrf hrv hss hins hbs hwsR hss2 hins2 hhw2 hmt2 hmt12 hsov hhz hbs2 hinsle (by omega) hbs20 (by omega) hsshw hbsA hbsB
     (fun wb hb => by rw [hwbX] at hb; cases hb; exact hbytes) hlvl rfl hlf
 
 theorem ds_tuple1_slide {tags : TypeEnv} {m mX : Mem} {dw : DeflateWitness} {f : Int} {a ss0 wsz : Nat} {bs0 : Int}

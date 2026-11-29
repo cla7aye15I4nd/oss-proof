@@ -25,7 +25,7 @@ theorem dap_mid_basics {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     LibGlobalsOk prog gEnv m0 os0 m1 os := by
   have hinvc : DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw := DeflateApi.DeflateStateInv.congr_all hmu.2 hinv
   rcases hmid with ⟨rfl, _⟩ | ⟨r, _, hpoW, _⟩
-  · have hslk : DeflateRestSlack prog.tags m dw := dm_pre_slack ((dap_pre_iff (fl := lv)).1 hpre) hinv
+  · have hslk : DeflateRestSlack prog.tags m dw := dap_pre_slack ((dap_pre_iff (fl := lv)).1 hpre) hinv
     exact ⟨⟨BitVec.ofInt 32 (-2), dap_post_noop hpre (by decide) hmu hlibc⟩, hinvc, hslk.congr_block (hmu.2 _), hlibc⟩
   · refine ⟨⟨r, dap_post_pre_mu hmu (dap_post_ofC hpoW.1)⟩, ?_⟩
     obtain ⟨⟨_, hlib1, _, _, _, hargs, _, hor⟩, _⟩ := hpoW.1
@@ -90,7 +90,7 @@ theorem dap_R8_same {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hsc, _, _, _, _, _, _, _, _, _, hchain, _⟩ := hcore
   obtain ⟨_, _, _, _, sg1, _, _, _, _, _, _, _, rsg1, _, _⟩ := hsc
   refine ⟨hpre, hpo1, hinv1', hslk1, hlib1, ?_, fun _ _ => rfl, fun blk hb => ⟨blk, hb, ⟨rfl, rfl, rfl, rfl, rfl⟩,
-    fun _ _ _ => rfl⟩, dm_stCell h hinv1', hl1, ⟨a1, a2, a3, a4⟩, p1, p2, p3, p4, p5, p6, p7, p8, hchain, ?_,
+    fun _ _ _ => rfl⟩, dap_stCell h hinv1', hl1, ⟨a1, a2, a3, a4⟩, p1, p2, p3, p4, p5, p6, p7, p8, hchain, ?_,
     hstrict, hidle, ?_⟩
   · exact LocalEffect.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h.elim) (fun _ h => h)
       (LocalEffect.refl m1 os)
@@ -102,10 +102,8 @@ theorem dap_R8_same {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hl1] at f4; injection f4 with e; subst e
     exact ⟨h4, hs2, hs3, hlf, hbs⟩
   · intro h0 sn hsn
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bs, _, _, _, ss, _, _, _, _, _, _, _,
-      _, _, _, _, rbs, _, _, _, rss, _⟩ := hinv1'.1.2.2.2.2.2.2.2.2.2.2.2.2.1
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rse, _, _, _, _, rbi, _⟩ :=
-      hinv1'.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    exact (hslk1 sn _ ss bs _ _ hsn rse rss rbs hl1 rbi).2.2.1 h0
+    obtain ⟨_, se, ss, bs, _, bv, ma, pl, ml, stt, lf, _, q2, q3, q4, _, q6, q7, q8, q9, q10, q11⟩ :=
+      dap_core_reads hinv1'.1
+    exact (hslk1 sn se ss bs _ bv ma pl ml stt lf hsn q2 q3 q4 hl1 q6 q7 q8 q9 q10 q11).2.2.1 h0
 
 end Zlib.Proof.DeflateApiParams

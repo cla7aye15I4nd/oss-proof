@@ -498,8 +498,7 @@ theorem DeflateSafeOblW4.extra {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     o.lfRange v owned m os args hi hc hw, fun sb soff flush dw ha hinv hp => ?_,
     o.m11 v owned m os args hi hc hw⟩
   · subst ha
-    have := dm_pre_slack hpre hinv sn se ss bs lvl bv r1 r2 r3 r4 r5 r6
-    exact ⟨this.1, by have := this.2.1; omega, this.2.2.1, this.2.2.2⟩
+    exact dm_slack_st6 hinv (dm_pre_slack hpre hinv) sn se ss bs lvl bv r1 r2 r3 r4 r5 r6
   · obtain ⟨lb, pbs, pOut, pd, _, _, _, _, _, _, _, _, _, r1, r2, _, r4, r5, _, _, _, _, _, _, _, _, _, k1, _, k3, _,
       _, _, _, _, k9, _⟩ := hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     have epd : pd = 0 := by rw [hp] at r5; exact (Option.some.inj r5).symm

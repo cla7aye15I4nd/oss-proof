@@ -134,16 +134,23 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       readField? prog.tags m (.ptr dw0.stBid 0) "internal_state" fld :=
     fun fld hf => (dm_lf_rf h hmut hstc hne fld hf).trans (readField?_congr_block _ (hmu.2 _))
   have hsl3 : DeflateRestSlack prog.tags m3 dw0 :=
-    dm_slack_of_ne "last_flush" hT3 (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv)
+    dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv)
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13bv, _⟩ :=
     hinv3.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hb48 : bv' < 8 := by simp only [h16, h8, ↓reduceIte] at hbvE; omega
   have hsl4 : DeflateRestSlack prog.tags m4 dw0 :=
     dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   have hsl5 : DeflateRestSlack prog.tags m5 dw0 :=
-    dm_slack_of_ne "status" hT45 (by simp [restSlackFields]) hsl4
+    dm_slack_st (fun f _ h => hT45 f h) (fun v hv hlt => by
+      rcases hstat5 with e | ⟨_, h113⟩
+      · rw [← e]; exact hv
+      · rw [h113] at hv; injection hv with hv; omega)
+      (by rcases hstat5 with e | ⟨h42, _⟩
+          · obtain ⟨_, _, _, _, _, _, _, _, hstx, _⟩ := hinv4.1
+            obtain ⟨v, hv, _⟩ := hstx; exact ⟨v, hv⟩
+          · exact ⟨_, h42⟩) hsl4
   have hlib5 := LocalEffect.to_libGlobalsOk hlib4 (LocalEffect.of_memMutRange (os := os) hm5 (by simp [hst4]))
     (fun b hb _ => ⟨fun ht => (by
       rcases ht with ⟨r, hr, h1⟩
@@ -325,8 +332,7 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       fun sb' soff' fl' dw' ha hi lvl mt hl hm hc => ?_⟩
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv5 hi; subst e
-      have := hsl5 sn se ss bs lvl bv r1 r2 r3 r4 r5 r6
-      exact ⟨this.1, by have := this.2.1; omega, this.2.2.1, this.2.2.2⟩
+      exact dm_slack_st6 hi hsl5 sn se ss bs lvl bv r1 r2 r3 r4 r5 r6
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv5 hi; subst e
       rw [hlf5] at hlf'; injection hlf' with e; subst e; omega

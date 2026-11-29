@@ -377,7 +377,7 @@ theorem flushBlock_wstep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) →
       readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
         readField? prog.tags me (.ptr dw.stBid 0) "internal_state" fld :=
-    fun fld h1 h2 h3 => (hint3 fld h3).trans ((hrf2 fld h2).trans (hint1 fld h1))
+    fun fld h1 h2 h3 => (hint3 fld h3).trans ((hrf2 fld h2).trans (hint1 fld (dbA2_mem_sub h1)))
   have hFN : ∀ fld, fld ∈ (["level", "lookahead", "match_available", "strstart"] : List String) →
       readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
         readNatField? prog.tags me (.ptr dw.stBid 0) "internal_state" fld := by
@@ -478,7 +478,7 @@ theorem flushBlockObl_of_fastPreW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (hlast : lastV = 0 ∨ lastV = 1)
     (hp : dbA1_FastPreO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush])
     (hsn : readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_next" = some sn)
-    (hlf : ∃ lf, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
+    (hlf : dbA2_LF prog.tags m stBid)
     (hN : ∀ m3, DeflateBlockStepW prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] m3 →
       DeflateFastPre2 prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .i32 flush] →
       readNatField? prog.tags m3 (.ptr stBid 0) "internal_state" "lookahead" =
@@ -598,7 +598,7 @@ theorem flushBlockObl_of_fastPreW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       (hbm.otherEq _ (fun e => hnd.1.2.1 e.symm)) (hbm.otherEq _ (fun e => hnd.1.2.2.1 e.symm))
       (hbm.otherEq _ (fun e => hnd.1.2.2.2 e.symm)) hst2 hrf2 hrv2 hss1 hbs2
       ((hI1i _ (by simp)).trans hma) ((hI1i _ (by simp)).trans hlvl) hlvl0
-      (by obtain ⟨lf, hlf1, hlf2⟩ := hlf; exact ⟨lf, (hI1i _ (by simp)).trans hlf1, hlf2⟩)
+      (by obtain ⟨⟨lf, hlf1, hlf2⟩, _⟩ := hlf; exact ⟨lf, (hI1i _ (by simp)).trans hlf1, hlf2⟩)
   have hlib2 : LibGlobalsOk prog gEnv m0 os0 m2 os := hbm.libGlobalsOk hsb1 hk1 hlib1
   have hfpre := flushBlock_flushPendingPre2 hinv htc hsb hacc r_no r_ao (Or.inr ⟨hwr, hdisj⟩) hpost hlib2 hinv2
     (fun b hb => hbm.otherEq b hb) hrf2
@@ -788,7 +788,7 @@ theorem huffFinishEmptyObl_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   subst eP
   refine flushBlockObl_of_fastPreW h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
-    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn hx.1
+    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn ⟨hx.1, hx.2.2.2.2⟩
     (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
     (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
   · have hsl := dbD1_slack_of_pre2 hpre3

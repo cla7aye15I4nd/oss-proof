@@ -23,7 +23,10 @@ theorem dmC_stw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m1 : Me
     (hinv1 : DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw)
     (hmut : MemMutRange m m1 dw.stBid 8 12) (hlib1 : LibGlobalsOk prog gEnv m0 os0 m1 os)
     (hT : ∀ fld, fld ≠ "status" → readField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" fld =
-      readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld) :
+      readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld)
+    (hnew : ∀ v, readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "status" = some v → v < 113 →
+      readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some v)
+    (hold : ∃ v, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some v) :
     FrozenDeflatePostC prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) m1 os := by
   obtain ⟨_, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
@@ -57,7 +60,7 @@ theorem dmC_stw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m1 : Me
     fun msg0 hm hok => ⟨msg0, (hS _).trans hm, ?_⟩,
     PreservesOutsideRange.of_blocks_eq (hob sb hsbne), ⟨fun b _ hnS => ?_, fun b blk hb1 hb2 hnS => ?_⟩,
     ⟨hmut.1, fun b blk hb hk => ?_⟩, fun b blk hb hk => ?_,
-    dm_slack_of_ne "status" hT (by simp [restSlackFields]) hslm⟩⟩,
+    dm_slack_st (fun f _ h => hT f h) hnew hold hslm⟩⟩,
     .ptr sb soff, [(dw0.stBid, 8, 12)], fun _ => False, rfl, hle,
     ⟨fun h0 => Val.noConfusion h0, fun sb2 soff2 dw2 nextOut2 aO aO' hp2 hi2 _ _ _ b hb => ?_⟩⟩
   · rcases h0 with ⟨⟨a, ha⟩, ⟨b', hb'⟩, ⟨c, hc⟩, ⟨d, hd'⟩⟩
@@ -163,7 +166,7 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dm_pre_congr hpre0 hinv hinv3 (fun x hx' => hob x (fun e => hx' (e ▸ hstO))) hlib3
       (hTm _ (by decide)) (by unfold readIntField?; rw [hTm _ (by decide)])
       (by unfold readNatField?; rw [hTm _ (by decide)])
-      (dm_slack_of_ne "last_flush" hTm (by simp [restSlackFields]) (dm_pre_slack hpre0 hinv))
+      (dm_slack_lf hinv hTm (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv))
   obtain ⟨st3blk, hst3, _⟩ := hinv3.owned_heap dw0.stBid hstO
   -- `m3 → m5`
   have key : FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) m5 os ∧
@@ -186,7 +189,8 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           rcases ht with ⟨r, hr, h1⟩
           simp only [List.mem_singleton] at hr; subst hr; dsimp only at h1; subst h1
           rw [Option.isNone_iff_eq_none.mp (hfr dw0.stBid hstO).1] at hb; simp at hb), id, id⟩)
-      exact ⟨dmC_stw hpre3 hinv3 hinv5 hm35 hlib5 hT, hm35.2.1, hT, fun h6 => (by rw [hs113] at h6; cases h6),
+      exact ⟨dmC_stw hpre3 hinv3 hinv5 hm35 hlib5 hT
+        (fun v hv hlt => by rw [hs113] at hv; injection hv with hv; omega) ⟨_, hs42⟩, hm35.2.1, hT, fun h6 => (by rw [hs113] at h6; cases h6),
         Or.inr ⟨hs42, hs113⟩⟩
   obtain ⟨hC, hob5, hT5, h666, hsr⟩ := key
   have hS5 : m5.blocks sb = m3.blocks sb := hob5 sb hsbne

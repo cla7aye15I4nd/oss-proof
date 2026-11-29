@@ -1,4 +1,5 @@
 import Zlib.Proof.GzreadPubGets4
+import Zlib.Proof.GzreadPubRest
 import Zlib.Proof.GzreadPubUngetc8
 import Zlib.Proof.GzreadRdLoop20
 
@@ -16,10 +17,13 @@ theorem gzrp_gets_retNullSt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     {bv : BitVec 32}
     (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
-    (St : GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1) :
+    (St : GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1)
+    (hR : GzrpRestOK prog.tags m1 gw.gzBid) :
     GzrpGetsPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv] .null m1 os1 := by
   obtain ⟨_, F, hinv1, _, hb1, hb2⟩ := St
-  refine ⟨Or.inl rfl, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX _ => ?_⟩⟩
+  refine ⟨⟨Or.inl rfl, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX _ => ?_⟩⟩, fun gb hgb _ => by
+    simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hgb
+    subst hgb; exact hR⟩
   have e := GzStateInvBase.gzr_witness_unique hgw hiX hgX.symm hmode
   subst e
   exact ⟨gw1, gzrd_frozenStep_mono (fun _ h => h.elim) F, hinv1⟩
@@ -93,7 +97,8 @@ theorem gzrp_gets_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     rw [hptS, hvaS, gzrp_coerce_skip]
     dsimp only
     refine ⟨(HS _ _ _ hbud hpS).1, fun rv m2 os2 hpo => ?_⟩
-    have hcoh := ((HS _ _ _ hbud hpS).2 rv m2 os2 hpo).1
+    have hcohSz := (HS _ _ _ hbud hpS).2 rv m2 os2 hpo
+    have hcoh := hcohSz.1
     obtain ⟨r, gw2, hrv, hr01, hinvI, hskR, hb1', hb2', F⟩ := hcoh gw1 (by rw [hg1]) St.1
     subst hrv
     have hg2 : gw2.gzBid = gw.gzBid := F.1.2.2.1.trans hg1
@@ -116,7 +121,9 @@ theorem gzrp_gets_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
       refine gzrp_vcReturn_null rfl rfl ?_
       simp only [SymState.exitFn_of_stack_nil]
       rw [hk]
-      exact gzrp_gets_retNullSt hgw hmode St2
+      have hRS := gzrp_rest_after_skip (gw := gw1) St.1 (by rw [hg1]; exact hcohSz)
+      rw [hg1] at hRS
+      exact gzrp_gets_retNullSt hgw hmode St2 hRS
     · refine vcBranch_int_eq_zero (by
         split
         · rename_i hc'; exact absurd ((of_decide_eq_true hc').trans hm1) hr

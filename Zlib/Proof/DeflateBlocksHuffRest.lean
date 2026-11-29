@@ -49,7 +49,7 @@ def HuffEmitted (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymS
     (bfv.toInt = 0 → DeflateFastPre2 prog gEnv m0 os0 s2.mem s2.os [.ptr stBid 0, .int .i32 flush]) ∧
     (bfv.toInt ≠ 0 →
       (∃ sn, readNatField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "sym_next" = some sn ∧ 0 < sn) ∧
-      ∃ lf, readIntField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
+      dbA2_LF prog.tags s2.mem stBid)
 
 /-- Narrowed obligation 1b-i: the emission statements. -/
 def HuffEmitVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)

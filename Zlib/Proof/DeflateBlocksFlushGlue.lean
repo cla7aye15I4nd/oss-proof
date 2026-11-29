@@ -84,7 +84,7 @@ theorem flushBlockObl_of_fastPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hlast : lastV = 0 ∨ lastV = 1)
     (hp : dbA1_FastPreO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush])
     (hsn : readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_next" = some sn) (hsn0 : 0 < sn)
-    (hlf : ∃ lf, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
+    (hlf : dbA2_LF prog.tags m stBid)
     (hN : ∀ m3, DeflateBlockStep prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] m3 →
       DeflateFastPre2 prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .i32 flush] →
       readNatField? prog.tags m3 (.ptr stBid 0) "internal_state" "lookahead" =
@@ -204,7 +204,7 @@ theorem flushBlockObl_of_fastPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       (hbm.otherEq _ (fun e => hnd.1.2.1 e.symm)) (hbm.otherEq _ (fun e => hnd.1.2.2.1 e.symm))
       (hbm.otherEq _ (fun e => hnd.1.2.2.2 e.symm)) hst2 hrf2 hrv2 hss1 hbs2
       ((hI1i _ (by simp)).trans hma) ((hI1i _ (by simp)).trans hlvl) hlvl0
-      (by obtain ⟨lf, hlf1, hlf2⟩ := hlf; exact ⟨lf, (hI1i _ (by simp)).trans hlf1, hlf2⟩)
+      (by obtain ⟨⟨lf, hlf1, hlf2⟩, _⟩ := hlf; exact ⟨lf, (hI1i _ (by simp)).trans hlf1, hlf2⟩)
   have hlib2 : LibGlobalsOk prog gEnv m0 os0 m2 os := hbm.libGlobalsOk hsb1 hk1 hlib1
   have hfpre := flushBlock_flushPendingPre2 hinv htc hsb hacc r_no r_ao (Or.inr ⟨hwr, hdisj⟩) hpost hlib2 hinv2
     (fun b hb => hbm.otherEq b hb) hrf2

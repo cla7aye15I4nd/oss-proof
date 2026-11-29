@@ -300,14 +300,14 @@ theorem dap_postImp_mod {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
           exact c
 
 
-/-- The `deflateParams_safe` field of `FrozenDeflateExportSpecs`; remaining: `fd`, `DapExtra`, `DapSymHyp`. -/
-theorem deflateParams_safe_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+/-- The `deflateParams_safe` field of `FrozenDeflateExportSpecs`; remaining: `fd`, `DapSymHyp`. -/
+theorem deflateParams_safe_final_sym {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0) (fd : DapDeflateSpec prog gEnv m0 os0 userExt)
-    (X : DapExtra prog gEnv m0 os0) (hSym : DapSymHyp prog gEnv m0 os0) :
+    (hSym : DapSymHyp prog gEnv m0 os0) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateParams_contract :=
-  dap_to_contractSafe_inv (deflateParamsSpec h userExt fd X hSym) rfl ⟨rfl, rfl⟩
+  dap_to_contractSafe_inv (deflateParamsSpec h userExt fd hSym) rfl ⟨rfl, rfl⟩
     h.prog_fnProtos_deflateParams rfl
     (fun p hp => by
       simp [deflateTU_fn_deflateParams] at hp
@@ -316,5 +316,34 @@ theorem deflateParams_safe_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (fun v owned m os args hInv hcp hawt => dap_preImp v owned m os args hInv hcp hawt)
     (fun v owned m os args ret m' os' hInv hcp hawt hmodS hpo =>
       dap_postImp_mod v owned m os args ret m' os' hInv hcp hawt hmodS hpo)
+
+/-- P2 is clause I5 of the frozen rest predicate. -/
+theorem dap_symClause_of_slack {tags : TypeEnv} {gEnv : Env} {m : Mem} {strm : Val} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m strm dw) (hslk : DeflateRestSlack tags m dw) : DapSymClause tags m dw := by
+  intro sn ss bs h1 h2 h3
+  obtain ⟨_, se, _, _, lv, bv, ma, pl, ml, st, lf, _, q2, _, _, q5, q6, q7, q8, q9, q10, q11⟩ := dap_core_reads hinv.1
+  exact (hslk sn se ss bs lv bv ma pl ml st lf h1 q2 h2 h3 q5 q6 q7 q8 q9 q10 q11).2.2.2.2.1
+
+/-- `DapSymHyp` (P2) discharged: I5 from `DeflateParamsPre`'s rest predicate at the entry and from
+`deflate`'s post at its exit. -/
+theorem dapSymHyp_proved {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} : DapSymHyp prog gEnv m0 os0 := by
+  refine ⟨fun m os sb soff lv st dw hpre hinv => ?_, fun mc os sb soff r m1 dw hpoW hinv1 => ?_⟩
+  · exact dap_symClause_of_slack hinv (dap_pre_slack ((dap_pre_iff (fl := lv)).1 hpre) hinv)
+  · obtain ⟨⟨_, _, _, _, _, hargs, _, hor⟩, _⟩ := hpoW.1
+    injection hargs with eh _; subst eh
+    rcases hor with ⟨hbad, _⟩ | ⟨_, _, dw', _, _, _, _, _, _, _, _, _, _, e, _, hinv', _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslk'⟩
+    · cases hbad
+    have e3 := deflateStateInv_unique_de hinv' hinv1; subst e3
+    exact dap_symClause_of_slack hinv1 hslk'
+
+/-- The `deflateParams_safe` field of `FrozenDeflateExportSpecs`; remaining: only `fd`, `deflate`'s internal spec
+(exactly the type of `DeflateMain.deflateSpecWD`: frozen `DeflatePre`, `DeflatePostW`). -/
+theorem deflateParams_safe_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0) (fd : DapDeflateSpec prog gEnv m0 os0 userExt) :
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateParams_contract :=
+  deflateParams_safe_final_sym h fd dapSymHyp_proved
 
 end Zlib.Proof.DeflateApiParams

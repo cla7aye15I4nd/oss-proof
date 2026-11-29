@@ -39,7 +39,7 @@ theorem deflateStateRestExtra_emitD {tags : TypeEnv} {m1 m2 : Mem} {dw : Deflate
       readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
         readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => by unfold readIntField?; rw [hrf fld hf]
-  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩
   · intro st bv h1 h2
     rw [hi "status" (by decide)] at h1; rw [hi "bi_valid" (by decide)] at h2
     exact hbi st bv h1 h2
@@ -63,10 +63,13 @@ theorem deflateStateRestExtra_emitD {tags : TypeEnv} {m1 m2 : Mem} {dw : Deflate
     rw [hn "insert" (by decide)] at f6
     have e5 := Option.some.inj f5; subst e5
     have elv := Option.some.inj (hlvl.symm.trans f1); subst elv
-    obtain ⟨hh1, _⟩ := hstrict lvl mt hs ws ss ins f1 f2 f3 f4 hss1 f6
+    obtain ⟨hh1, _⟩ := hstrict.1 lvl mt hs ws ss ins f1 f2 f3 f4 hss1 f6
     refine ⟨fun ho i hi' => ?_, fun ha => absurd ha.1 (by omega)⟩
     obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi'
     exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, by omega⟩
+  · exact dbA2_hz_shift hstrict.2 (fun fld hm => hrf fld (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢
+      rcases hm with rfl | rfl | rfl | rfl <;> decide)) hhd hss1 hlk1 hss2 hlk2 (by omega)
   · intro lk lv lf bs ss' f1 f2 f3 f4 f5
     rw [hi "level" (by decide)] at f2; rw [hi "last_flush" (by decide)] at f3
     obtain ⟨lf0, hlf0, hne⟩ := hlf
@@ -249,7 +252,7 @@ theorem deflateStateInvCore_emitD {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {s
     have e6 := Option.some.inj f6; subst e6
     have elv := Option.some.inj (hlvl.symm.trans f1); subst elv
     obtain ⟨c2, _⟩ := hchain lvl mt ws hs ss ins f1 f2 f4 f5 hss1 f7
-    obtain ⟨hh1, _⟩ := hstr lvl mt hs ws ss ins f1 f2 f5 f4 hss1 f7
+    obtain ⟨hh1, _⟩ := hstr.1 lvl mt hs ws ss ins f1 f2 f5 f4 hss1 f7
     refine ⟨fun ho => ?_, fun ha => absurd ha.1 (by omega)⟩
     refine (validPrevChain_add k (c2 ho) (fun i hi' hv hrv' => ?_)).congr_blocks hhd hprv
     obtain ⟨hv', hrv'', hlt'⟩ := hh1 ho i hi'
@@ -400,9 +403,12 @@ theorem emit_step_and_pre2D {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
         have hib2 : m2.blocks ib = m1.blocks ib := hunch ib (by simp [hib]) hib_n.1.1 hib_n.1.2.2.2.2
         exact Or.inr ⟨⟨ib, ioff, iblk, rfl, hib2.trans hib, hiin, hiby⟩, hdI, hne⟩
   refine ⟨hFP, fun hnoflush => ⟨hFP, dw.stBid, flush, rfl, ?_⟩⟩
-  · obtain ⟨⟨lf, hlf, hlf2⟩, _, hx3, hx4⟩ := hx
+  · obtain ⟨⟨lf, hlf, hlf2⟩, _, hx3, hx4, hx5⟩ := hx
     refine ⟨⟨lf, (hi "last_flush" (by decide)).trans hlf, hlf2⟩, fun sn' se' h1 h2 => ?_,
-      fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hi "bi_valid" (by decide)).symm.trans hb)⟩
+      fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hi "bi_valid" (by decide)).symm.trans hb),
+      dbA2_loopX_emit hx5 (fun fld hm => hrf fld (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl | rfl | rfl | rfl <;> decide)) hsn1 hsn2 hss1 hss2 hk1 hma hstatus⟩
     · rw [hsn2] at h1; rw [hn "sym_end" (by decide)] at h2
       have := Option.some.inj h1; have := Option.some.inj (hse.symm.trans h2); omega
     · rw [hss2] at h1; rw [hi "block_start" (by decide)] at h2; rw [hsn2] at h3

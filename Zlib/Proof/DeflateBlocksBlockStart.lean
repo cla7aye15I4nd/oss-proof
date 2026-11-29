@@ -148,11 +148,14 @@ theorem deflateStateInv_setBlockStart {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem
     have hm := hmatch ml ma lk lv sg lf bs1 ss' ins f1 f2 f3 f4 f5 f6 hbs1 f8 f9
     have ema := Option.some.inj (hma.symm.trans f2)
     exact ⟨hm.1, fun h => absurd h (by omega), hm.2.2⟩
-  · intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+  · refine ⟨?_, DeflateHeadHorizon.of_fields (fun fld hm => hrf fld (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) hhd hstrict.2⟩
+    intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
     rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
     rw [hn "hash_size" (by decide)] at f3; rw [hn "w_size" (by decide)] at f4
     rw [hn "strstart" (by decide)] at f5; rw [hn "insert" (by decide)] at f6
-    obtain ⟨hh1, hh2⟩ := hstrict lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+    obtain ⟨hh1, hh2⟩ := hstrict.1 lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
     refine ⟨fun ho i hi' => ?_, fun ha => (hh2 ha).congr_blocks hhd hprv⟩
     obtain ⟨hv, hrv', hlt2⟩ := hh1 ho i hi'
     exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv', hlt2⟩
@@ -295,12 +298,15 @@ theorem deflateStateInv_setInsert0 {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {
     have hm := hmatch ml ma lk lv sg lf bs ss' ins1 f1 f2 f3 f4 f5 f6 f7 f8 hins1
     have eins := Option.some.inj f9
     exact ⟨hm.1, hm.2.1, fun _ => eins.symm⟩
-  · intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+  · refine ⟨?_, DeflateHeadHorizon.of_fields (fun fld hm => hrf fld (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) hhd hstrict.2⟩
+    intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
     rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
     rw [hn "hash_size" (by decide)] at f3; rw [hn "w_size" (by decide)] at f4
     rw [hn "strstart" (by decide)] at f5; rw [hins2] at f6
     have eins := Option.some.inj f6; subst eins
-    obtain ⟨hh1, _⟩ := hstrict lv mt hs ws ss' ins1 f1 f2 f3 f4 f5 hins1
+    obtain ⟨hh1, _⟩ := hstrict.1 lv mt hs ws ss' ins1 f1 f2 f3 f4 f5 hins1
     have elv := Option.some.inj (hlvl.symm.trans f1)
     refine ⟨fun ho i hi' => ?_, fun ha => absurd ha.1 (by omega)⟩
     obtain ⟨hv, hrv', hlt2⟩ := hh1 ho i hi'

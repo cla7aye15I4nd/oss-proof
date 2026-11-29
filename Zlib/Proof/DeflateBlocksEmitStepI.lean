@@ -137,9 +137,12 @@ theorem emit_step_and_pre2I {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
         have hib2 : m2.blocks ib = m1.blocks ib := hunch ib (by simp [hib]) hib_n.1.1 hib_n.1.2.2.2.2 hib_n.1.2.2.2.1 hib_n.1.2.2.1
         exact Or.inr ⟨⟨ib, ioff, iblk, rfl, hib2.trans hib, hiin, hiby⟩, hdI, hne⟩
   refine ⟨hFP, fun hnoflush => ⟨hFP, dw.stBid, flush, rfl, ?_⟩⟩
-  · obtain ⟨⟨lf, hlf, hlf2⟩, _, hx3, hx4⟩ := hx
+  · obtain ⟨⟨lf, hlf, hlf2⟩, _, hx3, hx4, hx5⟩ := hx
     refine ⟨⟨lf, (hi "last_flush" (by decide)).trans hlf, hlf2⟩, fun sn' se' h1 h2 => ?_,
-      fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hi "bi_valid" (by decide)).symm.trans hb)⟩
+      fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hi "bi_valid" (by decide)).symm.trans hb),
+      dbA2_loopX_emit hx5 (fun fld hm => hrf fld (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl | rfl | rfl | rfl <;> decide)) hsn1 hsn2 hss1 hss2 hk1 hma hstatus⟩
     · rw [hsn2] at h1; rw [hn "sym_end" (by decide)] at h2
       have := Option.some.inj h1; have := Option.some.inj (hse.symm.trans h2); omega
     · rw [hss2] at h1; rw [hi "block_start" (by decide)] at h2; rw [hsn2] at h3

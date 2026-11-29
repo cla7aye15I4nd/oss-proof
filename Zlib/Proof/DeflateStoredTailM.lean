@@ -24,9 +24,12 @@ theorem ds_restSlack_bs0 {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId} 
     {dw : DeflateWitness} (hinv : DeflateStateInv tags gEnv m (.ptr sb soff) dw)
     (hsym : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0)
     (hbs : ∃ bs, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bs ∧ 0 ≤ bs)
-    (hbv : ∃ bv, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧ bv < 8) :
+    (hbv : ∃ bv, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧ bv < 8)
+    (hx : DsRestX tags m dw.stBid) :
     DeflateRestSlack tags m dw := by
-  intro sn se ss bs lv bv h1 h2 h3 h4 _ h6
+  intro sn se ss bs lv bv ma pl ml st lf h1 h2 h3 h4 _ h6 h7 h8 _ _ h11
+  obtain ⟨hma, hpl, hlf1, hlf2⟩ := hx ma pl lf h7 h8 h11
+  subst hma
   have e1 := Option.some.inj (h1.symm.trans hsym)
   subst e1
   obtain ⟨bs0, hbs0, hbsnn⟩ := hbs
@@ -43,7 +46,8 @@ theorem ds_restSlack_bs0 {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId} 
   have e4 := Option.some.inj (h2.symm.trans r8)
   subst se
   obtain ⟨a1, a2⟩ := ds_slack_arith ss look ws wsz lb seI bs l2 w9 w15 k1 k2 k4 hbsnn
-  exact ⟨a1, a2, fun _ => rfl, hlt⟩
+  exact ⟨a1, by omega, fun _ => rfl, hlt, fun h => absurd rfl h, fun h => absurd h (by decide), fun _ => rfl,
+    fun _ => hpl, fun h => absurd h (by decide), hlf1, hlf2⟩
 
 /-- Obligation (C2b-else progress accounting): the progress tuple at the `need_more` return. -/
 def DsTailElseTupleOk (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
@@ -64,8 +68,9 @@ theorem dsTailElseReadyOk_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   intro s0 s stBid flush mb used hr0 hs0 hent hf hcf
   refine ⟨fun dw hst => ?_, hTup s0 s stBid flush mb used hr0 hs0 hent hf hcf⟩
   obtain ⟨⟨⟨_, _, _, _, _, _, _, hT, _, hsym, _, _, hbv, _, _, _, _, hbs, _⟩, _⟩, _⟩ := hf
+  have hx := ds_restX_of_tailSt hT
   obtain ⟨_, dw', sb, soff, _, _, _, _, _, _, _, _, hstd, _, _, _, _, _, _, _, hinv, _⟩ := hT
   subst hstd
-  exact ds_restSlack_stBid hst (ds_restSlack_bs0 hinv hsym hbs hbv)
+  exact ds_restSlack_stBid hst (ds_restSlack_bs0 hinv hsym hbs hbv hx)
 
 end Zlib.Proof

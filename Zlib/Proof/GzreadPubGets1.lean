@@ -1,6 +1,7 @@
 import Zlib.Proof.GzreadApiReadW
 import Zlib.Proof.GzlibCore
 import Zlib.Proof.GzreadWitnessUnique
+import Zlib.Proof.GzreadPubUngetc1
 
 /-! # `gzgets`: the public bridge (`Zlib.Proof.GzreadPubGets1`)
 
@@ -29,8 +30,24 @@ def gzrpGetsRetOk (args : List Val) (ret : Val) : Prop :=
 /-- Body precondition / postcondition of `gzgets`. -/
 abbrev GzrpGetsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :=
   GzraPreWX (gzrpGetsExtra prog gEnv) 0 prog gEnv m0 os0
-abbrev GzrpGetsPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :=
-  GzraPostW gzrpGetsRetOk 0 1 prog gEnv m0 os0
+def GzrpGetsPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  GzraPostW gzrpGetsRetOk 0 1 prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ gb, args.head? = some (.ptr gb 0) → GzrpRestOK prog.tags m gb → GzrpRestOK prog.tags m' gb
+
+/-- A function VC survives weakening its postcondition. -/
+theorem gzrp_vcFnSafeSplit_post_mono {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
+    {specs : SafeSpecEnv prog cfg ext} {fn : FnDef} {aS aT : AnnStmt} {pre : Mem → OSState → List Val → Prop}
+    {P Q : Mem → OSState → List Val → Val → Mem → OSState → Prop}
+    (hPQ : ∀ m os args rv m' os', P m os args rv m' os' → Q m os args rv m' os')
+    (V : vcFnSafeSplit prog cfg specs fn aS aT pre P) : vcFnSafeSplit prog cfg specs fn aS aT pre Q := by
+  intro m os args h1 h2 hp
+  have hle : (fnEntryPost fn P m os args).Le (fnEntryPost fn Q m os args) := by
+    refine ⟨fun s h => ?_, fun _ h => h, fun _ h => h, fun _ _ _ h => hPQ _ _ _ _ _ _ h, fun _ _ h => h⟩
+    by_cases hv : fn.retTy.isVoid = true <;> simp only [fnEntryPost, hv, ↓reduceIte] at h ⊢ <;>
+      exact hPQ _ _ _ _ _ _ h
+  exact ⟨fun hb => vcStmtGen_mono hle ((V m os args h1 h2 hp).1 hb),
+    fun hb => vcStmtGen_mono hle ((V m os args h1 h2 hp).2 hb)⟩
 
 theorem gzrp_gzgets_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -49,7 +66,8 @@ theorem gzrp_gzgets_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       rcases hr with rfl | ⟨b, o, rfl, _⟩
       · exact vst_null (ty := (CTy.int IntKind.i8).ptr)
       · exact vst_ptr (ty := (CTy.int IntKind.i8).ptr) b o)
-    (by simp [gzgets_contract, gzreadTU_fn_gzgets, CTy.unqual]) ?_ ?_ ?_ ?_ ?_ V
+    (by simp [gzgets_contract, gzreadTU_fn_gzgets, CTy.unqual]) ?_ ?_ ?_ ?_ ?_
+    (gzrp_vcFnSafeSplit_post_mono (fun _ _ _ _ _ _ h => h.1) V)
   · intro owned v m args hcp
     dsimp only [gzgets_contract] at hcp
     split at hcp

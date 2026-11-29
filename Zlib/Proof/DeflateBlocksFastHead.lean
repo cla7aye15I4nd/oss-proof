@@ -73,7 +73,7 @@ theorem fastHead_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} 
   subst elk ess
   have hins0 := hins h3
   subst hins0
-  obtain ⟨hh1, _⟩ := hstrict level matches_ hsize wsize ssS 0 r5 rmt hhs w2 q5 q13
+  obtain ⟨hh1, _⟩ := hstrict.1 level matches_ hsize wsize ssS 0 r5 rmt hhs w2 q5 q13
   obtain ⟨hv, hrd, hc⟩ := hh1 (Or.inl hlvl0) i hi
   exact ⟨hv, hrd, by omega⟩
 

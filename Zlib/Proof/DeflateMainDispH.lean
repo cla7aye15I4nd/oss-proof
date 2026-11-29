@@ -1,7 +1,7 @@
 import Zlib.Proof.DeflateMainDBRet
 import Zlib.Proof.DeflateMainDBFin
 import Zlib.Proof.DeflateMainDBRetT
-import Zlib.Proof.DeflateMainSemTop
+import Zlib.Proof.DeflateMainSem
 
 /-!
 # `deflate()` — the dispatch with a trivial `CLEAR_HASH` loop annotation (`Zlib.Proof.DeflateMainDispH`)
@@ -363,11 +363,5 @@ theorem dmDispatch_ofH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       not_false_eq_true, true_implies]
     exact hb' (Or.inl (by rw [hai']; exact fun e => hz (Option.some.inj e)))
 
-theorem dmDispatchE_ofH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
-    (hd : DMDispatchH h userExt B) : DMDispatchE h userExt B :=
-  fun m mc m3 os sb soff flush st lf a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 dw a13 a14 a15 mm a16 =>
-    ⟨dmDispStmtsH, dmDispStmtsH_erase,
-      hd m mc m3 os sb soff flush st lf a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 dw a13 a14 a15 mm a16⟩
 
 end Zlib.Proof
