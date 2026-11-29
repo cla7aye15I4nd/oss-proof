@@ -105,14 +105,25 @@ theorem gzww_large_exit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     gzww_structAt_readField hz7 rfl (by gz_schema_field_tac) (by vc_field_vals_tac)
   obtain ⟨_, _, _, hS'⟩ := gzww_strm_store h (c' := false) FL hszL hpos hmut (by decide) (by decide)
     (fun hc => by cases hc)
-  obtain ⟨Ff, _, _, _⟩ := gzww_strm_store h (c' := true) FL hszL hpos hmut (by decide) (by decide)
+  obtain ⟨Ff, hGf, _, _⟩ := gzww_strm_store h (c' := true) FL hszL hpos hmut (by decide) (by decide)
     (fun _ ib' blk hib' _ => by
       rw [hinw] at hib'; cases hib'
       refine ⟨.ptr ib 0, 0, by rw [hbL]; exact hni7, ?_, Or.inl ⟨rfl, Or.inr ⟨0, by omega, rfl⟩⟩⟩
       unfold readNatField? at hav ⊢
       rw [hS' "avail_in" _ (by gz_schema_field_tac) (Or.inr (by decide))]
       rw [hbL]; exact hav)
-  exact hJ _ ⟨rfl, gwL, bufPtr, 0, roomV, rt, rfl, Ff⟩
+  have hav7 : readNatField? prog.tags m7 (.ptr gwL.gzBid 136) "z_stream_s" "avail_in" = some 0 := by
+    unfold readNatField? at hav ⊢
+    rw [hS' "avail_in" _ (by gz_schema_field_tac) (Or.inr (by decide))]
+    rw [hbL]; exact hav
+  have hsz7 : readNatField? prog.tags m7 (.ptr gwL.gzBid 0) "gz_state" "size" = some sz := by
+    unfold readNatField? at hszL ⊢; rw [hGf "size" _ (by gz_schema_field_tac) (by decide)]; exact hszL
+  have hin7 : readField? prog.tags m7 (.ptr gwL.gzBid 0) "gz_state" "in" = some (.ptr ib 0) := by
+    rw [hGf "in" _ (by gz_schema_field_tac) (by decide), hbL]; exact hin1
+  have hrest7 : GzWriteRest prog.tags m7 gw.gzBid := by
+    rw [← hbL]
+    exact gzww_rest_of_vals hsz7 hin7 (by rw [hbL]; exact hni7) hav7 (Or.inl ⟨rfl, Or.inr ⟨0, Nat.zero_le _, rfl⟩⟩)
+  exact hJ _ ⟨rfl, gwL, bufPtr, 0, roomV, rt, rfl, Ff, fun _ => hrest7⟩
 
 theorem gzww_large_s2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv} (L : Nat → Option LoopAnn)

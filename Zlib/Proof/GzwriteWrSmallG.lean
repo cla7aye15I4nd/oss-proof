@@ -131,7 +131,13 @@ theorem gzww_small_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [← hgH]; unfold readNatField?; rw [hG4 "size" _ (by gz_schema_field_tac) (by decide) (by decide),
       readField?_congr_block prog.tags hgz2]
     unfold readNatField? at hsz1; exact hsz1
-  refine gzww_small_s10 h Cc hctr hl0 hstep F4f hgH hsz4 hpos (gzww_ar5 _ _ _ _ hl2 hll) hk1r hhk hk1b hJb hk1n
+  have hsz4H' : readNatField? prog.tags m4 (.ptr gwH.gzBid 0) "gz_state" "size" = some sz := by rw [hgH]; exact hsz4
+  have hin4 : readField? prog.tags m4 (.ptr gwH.gzBid 0) "gz_state" "in" = some (.ptr ib 0) := by
+    rw [hG4 "in" _ (by gz_schema_field_tac) (by decide) (by decide), readField?_congr_block prog.tags hgz2]; exact hin1
+  have hrest4H : GzWriteRest prog.tags m4 gwH.gzBid :=
+    gzww_rest_of_vals hsz4H' hin4 hni4 hav4 (Or.inr ⟨o, rfl, by omega⟩)
+  refine gzww_small_s10 h Cc hctr hl0 hstep F4f hgH hsz4 hpos (by rw [← hgH]; exact hrest4H)
+    (gzww_ar5 _ _ _ _ hl2 hll) hk1r hhk hk1b hJb hk1n
     (fun m5 os5 gw5 S5 hl2ne hpost => ?_)
   obtain ⟨gwE, flE, r0, gwE', hargsE, hrv, _, hposE, hfldE, _, _, hcaseE, PE⟩ := hpost
   have hbE : gwE.gzBid = gwH.gzBid := by

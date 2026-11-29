@@ -310,7 +310,7 @@ theorem gzwa_puts_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨hpreT, fun rv m4 os4 hpo => ?_⟩
     rw [Wc.post_eq] at hpo
     have hrest4 := HWr m10 os gw'.gzBid (.ptr sb soff) _ _ m4 os4 hpreT hpo hrest10
-    obtain ⟨gw4, _, F4⟩ := hpo.2 { gw' with msg? := none } (.ptr sb soff) _ rfl hstep10
+    obtain ⟨gw4, _, F4, _⟩ := hpo.2 { gw' with msg? := none } (.ptr sb soff) _ rfl hstep10
     have Ff := gzw_frozenStepPost_trans F10 F4
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 64, rv = .int .u64 r := by
       obtain ⟨⟨⟨_, _, _, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩

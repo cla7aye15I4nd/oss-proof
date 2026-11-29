@@ -39,7 +39,8 @@ theorem gzww_postC_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     GzWritePostC prog gEnv m0 os0 m os args rv m2 os' := by
   obtain ⟨⟨⟨gw, b, l, r, gw', ha, hr, hle', S⟩, gwa, ba, la, gwa', haa, Fa⟩, hC⟩ := hpo
   exact ⟨⟨⟨gw, b, l, r, gw', ha, hr, hle', S.post_ext hle hblks⟩, gwa, ba, la, gwa', haa, Fa.post_ext hle hblks⟩,
-    fun gwX bX lX hX hpX => let ⟨g', hg, F⟩ := hC gwX bX lX hX hpX; ⟨g', hg, F.post_ext hle hblks⟩⟩
+    fun gwX bX lX hX hpX => let ⟨g', hg, F, hR⟩ := hC gwX bX lX hX hpX;
+      ⟨g', hg, F.post_ext hle hblks, fun hr => (hR hr).congr_block (hblks _)⟩⟩
 
 theorem gzww_postC_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
@@ -64,8 +65,13 @@ theorem gzww_postC_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨⟨⟨gw, b, l, r, gw', ha, hr, hle', S⟩, gwa, ba, la, gwa', haa, Fa⟩, hC⟩ := hpo
   exact ⟨⟨⟨gw, b, l, r, gw', ha, hr, hle', S.drop hslot hstk hlib0⟩, gwa, ba, la, gwa', haa,
     Fa.drop hslot hstk hlib0⟩,
-    fun gwX bX lX hX hpX => let ⟨g', hg, F⟩ := hC gwX bX lX hX (hslot.gzWriteStepPreCore hpX)
-      ⟨g', hg, F.drop hslot hstk hlib0⟩⟩
+    (fun gwX bX lX hX hpX => by
+      obtain ⟨g', hg, F, hR⟩ := hC gwX bX lX hX (hslot.gzWriteStepPreCore hpX)
+      have hgzS : (m_clean.blocks gwX.gzBid).isSome = true := by
+        obtain ⟨blk, hb, _⟩ := hpX.2.1.2.1; rw [hb]; rfl
+      have hnb := hslot.not_mem_of_isSome hgzS
+      exact ⟨g', hg, F.drop hslot hstk hlib0, fun hr =>
+        (hR (hr.congr_block (hslot.agree _ hnb))).congr_block (dropBlks_blocks_not_mem _ _ hnb)⟩)⟩
 
 /-- `gz_write` against `GzWritePreT` / `GzWritePostC`, from a `vcFn` proof of its body. -/
 noncomputable def gzwwWriteSpecOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

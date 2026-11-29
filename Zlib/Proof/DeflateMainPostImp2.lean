@@ -174,6 +174,12 @@ theorem dmp_zlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         obtain ⟨b, hb, _⟩ := (hgz gw hgw).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
         have h1 := hgz_un gw hgw gw.gzBid (by simp [GzWitness.ownedList])
         exact heff.2.2.1 gw.gzBid (by simp [hb]) h1.1 h1.2 id) rfl)
+    (fun gw hgw => hInv.gzRest_of_blocks hmg hgw
+      (by
+        obtain ⟨b, hb, _⟩ := (hgz gw hgw).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
+        have h1 := hgz_un gw hgw gw.gzBid (by simp [GzWitness.ownedList])
+        exact heff.2.2.1 gw.gzBid (by simp [hb]) h1.1 h1.2 id))
+    (fun _ _ h1 h2 => absurd h1 h2)
 
 private theorem dmp_args_map_void_rev (args : List Val) :
     match args.reverse with
@@ -524,37 +530,5 @@ theorem deflate_safe_of_tail38 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       DMExtra.ofRest hi.2.2.2.1 (hobl.extra h v owned m os args hi hc hw)⟩)
     (fun v owned m os args ret m' os' hi hc hw hmod hpo =>
       dmp_postImp v owned m os args ret m' os' hi hc hw hmod hpo.1.1)
-
-/-- `tail39`: as `tail38` with the dispatch from its parts (`DMBlockPostX`: block-post clauses 21–23). -/
-theorem deflate_safe_of_tail39 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt) (gsb : DMBlockSymRest prog gEnv m0 os0) (hxe : DMDBRetXE B)
-    (hgz : DeflateMainGz.DMGzStatesE h userExt B) (g6 : DMDBGapC6 prog gEnv m0 os0)
-    (g8 : DMDBGapC8 prog gEnv m0 os0) (hX : DMBlockPostX prog gEnv m0 os0) (hd : DMDBDone h userExt B)
-    (g19 : DMDBGap19 B) (gm11 : DMDBGapM11 B) (hobl : DeflateSafeOblW4 prog gEnv m0 os0) :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
-      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
-  deflate_safe_of_tail38 h B hgz (dmDispatchE_of h userExt B (dmDispatch_of h userExt B (dmDispBody_of h userExt B
-    (dmDBCall_of h userExt B (dmDBPre_of h B g6 g8))
-    (dmDBIfs_of h userExt B (dmDBIf23_of h userExt B
-      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B hX))))) hxe)
-      (dmDBIf3_of h userExt B hd (dmDBFinDone_of h B g19 gm11 gsb))))))) hobl
-
-
-/-- `tail40`: as `tail39` with the dispatch re-annotated (`dmDispStmtsH`: trivial `CLEAR_HASH` loop invariant);
-the `block_done` branch is `DMDBDoneH` (provable in principle, unlike `DMDBDone`). -/
-theorem deflate_safe_of_tail40 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt) (gsb : DMBlockSymRest prog gEnv m0 os0) (hxe : DMDBRetXE B)
-    (hgz : DeflateMainGz.DMGzStatesE h userExt B) (g6 : DMDBGapC6 prog gEnv m0 os0)
-    (g8 : DMDBGapC8 prog gEnv m0 os0) (hX : DMBlockPostX prog gEnv m0 os0) (hd : DMDBDoneH h userExt B)
-    (g19 : DMDBGap19 B) (gm11 : DMDBGapM11 B) (hobl : DeflateSafeOblW4 prog gEnv m0 os0) :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
-      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
-  deflate_safe_of_tail38 h B hgz (dmDispatchE_ofH h userExt B (dmDispatch_ofH h userExt B (dmDispBody_ofH h userExt B
-    (dmDBCall_of h userExt B (dmDBPre_of h B g6 g8))
-    (dmDBIfs_ofH h userExt B (dmDBIf23_ofH h userExt B
-      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B hX))))) hxe)
-      (dmDBIf3_ofH h userExt B hd (dmDBFinDone_of h B g19 gm11 gsb))))))) hobl
 
 end Zlib.Proof

@@ -173,7 +173,7 @@ theorem gzwa_fwrite_if {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨hpreT, fun rv m4 os4 hpo => ?_⟩
     rw [Wc.post_eq] at hpo
     have hrest4 := HWr m3 os gw'.gzBid bufPtr _ _ m4 os4 hpreT hpo hrest3
-    obtain ⟨gw4, _, F4⟩ := hpo.2 { gw' with msg? := none } bufPtr _ rfl hstep3
+    obtain ⟨gw4, _, F4, _⟩ := hpo.2 { gw' with msg? := none } bufPtr _ rfl hstep3
     have Ff := gzw_frozenStepPost_trans F F4
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 64, rv = .int .u64 r := by
       obtain ⟨⟨⟨_, _, _, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩

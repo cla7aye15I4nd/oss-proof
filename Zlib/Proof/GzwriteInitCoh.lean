@@ -89,19 +89,46 @@ theorem gzw_gw_unique0 {tP cX cI tP' cX' cI' : Bool} {tags : TypeEnv} {gEnv : En
       obtain ⟨eo2, es2⟩ := hd12 hd
       rw [eo1, es1, eo2, es2]
 
-def FrozenGzInitPostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+/-- The coherent `gz_init` post without the rest-point clause (the form `gz_zero`'s environment uses). -/
+def FrozenGzInitPostC0 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   FrozenGzInitPost prog gEnv m0 os0 m os args ret m' os' ∧
   ∀ gwX : GzWitness, args = [.ptr gwX.gzBid 0] → GzWriteStepPre prog gEnv m0 os0 m os gwX →
     ∃ gw', FrozenGzWriteStepPost prog gEnv m0 os0 m os gwX m' os' gw'
 
+/-- The coherent `gz_init` post: `FrozenGzInitPostC0` plus "`gz_init` ends at a rest point" (`GzWriteRest`; on
+success `next_in = NULL`, `avail_in = 0`; on failure `size = 0`). -/
+def FrozenGzInitPostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenGzInitPost prog gEnv m0 os0 m os args ret m' os' ∧
+  (∀ gwX : GzWitness, args = [.ptr gwX.gzBid 0] → GzWriteStepPre prog gEnv m0 os0 m os gwX →
+    ∃ gw', FrozenGzWriteStepPost prog gEnv m0 os0 m os gwX m' os' gw') ∧
+  ∀ gz, args = [.ptr gz 0] → GzWriteRest prog.tags m' gz
+
+theorem gzw_rest_of_size0 {tags : TypeEnv} {m : Mem} {gz : BlockId}
+    (hs : readNatField? tags m (.ptr gz 0) "gz_state" "size" = some 0) : GzWriteRest tags m gz := by
+  intro size hsz hpos
+  rw [hs] at hsz; cases hsz; omega
+
+theorem gzw_rest_of_null {tags : TypeEnv} {m : Mem} {gz : BlockId}
+    (hni : readField? tags m (.ptr gz 136) "z_stream_s" "next_in" = some .null)
+    (hav : readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_in" = some 0) : GzWriteRest tags m gz := by
+  intro _ _ _ _ _ _ nI aI hn ha
+  rw [hni] at hn; rw [hav] at ha; cases hn; cases ha
+  exact Or.inl ⟨rfl, Or.inl rfl⟩
+
 theorem gzw_initPostC_mk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {gw : GzWitness} {rv : Val} {m' : Mem} {os' : OSState} {gw1 : GzWitness}
     (hP : GzWriteStepPre prog gEnv m0 os0 m os gw)
     (P : GzInitPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os')
-    (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw1) :
+    (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw1)
+    (hR : GzWriteRest prog.tags m' gw.gzBid) :
     FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' := by
-  refine ⟨⟨P, gw, gw1, rfl, F⟩, fun gwX ha hX => ⟨gw1, ?_⟩⟩
+  refine ⟨⟨P, gw, gw1, rfl, F⟩, fun gwX ha hX => ⟨gw1, ?_⟩, fun gz ha => ?_⟩
+  rotate_left
+  · have hg : gz = gw.gzBid := by
+      simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.symm
+    rw [hg]; exact hR
   have hg : gwX.gzBid = gw.gzBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.symm
   have e : gwX = gw := gzw_gw_unique0 hX.2.1 hP.2.1 hg hX.2.2.1

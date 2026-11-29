@@ -587,6 +587,63 @@ def DMInitRetBMeas (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop 
       Tuple5Lt (deflateFlushMeasure prog.tags m11 dw aI' flush.toInt)
         (deflateFlushMeasure prog.tags m3 dw aI flush.toInt)
 
+theorem dmInitRetB_flds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) :
+  ∀ m mc m3 os sb soff flush st lf dw m4 m5 hv m6 m7 m7' m8 m9 m10 m11 p,
+    DMIEnv prog gEnv m0 os0 m mc m3 os sb soff flush st lf dw m4 m5 hv m6 →
+    DMIChain prog gEnv m0 os0 m6 m7 m7' m8 m9 os sb soff st →
+    FrozenFlushPendingPost prog gEnv m0 os0 m9 os [.ptr sb soff] .void m10 os →
+    readNatField? prog.tags m10 (.ptr st 0) "internal_state" "pending" = some p → p ≠ 0 →
+    MemMutRange m10 m11 st 76 80 →
+    readField? prog.tags m11 (.ptr st 0) "internal_state" "last_flush" = some (.int .i32 (-1)) →
+    (∃ p, readNatField? prog.tags m3 (.ptr st 0) "internal_state" "pending" = some p ∧ p ≠ 0 ∧
+      FrozenFlushPendingPost prog gEnv m0 os0 m3 os [.ptr sb soff] .void m4 os ∧
+      readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "avail_out" ≠ some 0) →
+    readIntField? prog.tags m11 (.ptr dw.stBid 0) "internal_state" "status" = some 113 ∧
+      ∀ fld ∈ (["sym_next", "block_start", "strstart"] : List String),
+        readField? prog.tags m11 (.ptr dw.stBid 0) "internal_state" fld =
+          readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld := by
+  intro m mc m3 os sb soff flush st lf dw m4 m5 hv m6 m7 m7' m8 m9 m10 m11 p E C hfp hpd10 hp0 hm11 hrd11 h4b
+  have S := dmIStepB11 h E C hfp hm11 hrd11 h4b
+  have hinv9 := dmI_inv9 h E C
+  obtain ⟨_, _, F3, _, _⟩ := dmI_frame h E C
+  obtain ⟨_, _, hne, _⟩ := dmI_inv8 E C.1 C.2.1 C.2.2.1 C.2.2.2.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hdw, _, hinv3, _, _, h6, _, hs42, _⟩ := E
+  obtain ⟨_, _, _, _, _, hst9⟩ := C
+  obtain ⟨_, _, _, hfp1, _⟩ := h4b
+  subst hdw
+  have e54 : m5 = m4 := by
+    rcases h6 with e | ⟨_, _, _, hs113⟩
+    · exact e
+    · rw [hs113] at hs42; cases hs42
+  subst e54
+  obtain ⟨⟨_, _, _, sp4, sb4, soff4, dw4, _, _, _, _, _, _, _, _, hargs4, hpt4, hinvA, _, _, _, hstf1, _⟩, _⟩ := hfp1
+  injection hargs4 with e3 _; subst e3; injection hpt4 with e3 e4; subst e3 e4
+  have e5 := deflateStateInv_unique_de hinv3 hinvA; subst e5
+  obtain ⟨⟨_, _, _, sp9, sb9, soff9, dw9, _, _, _, _, _, _, _, _, hargs9, hpt9, hinvA9, hinv10, _, _, hstf2, _⟩, _⟩ :=
+    hfp
+  injection hargs9 with e3 _; subst e3; injection hpt9 with e3 e4; subst e3 e4
+  have e5 := deflateStateInv_unique_de hinv9 hinvA9; subst e5
+  have hstO : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
+  obtain ⟨stblk10, hstb10, _, _⟩ := hinv10.owned_heap dw.stBid hstO
+  have hTl := dm_lf_rf h hm11 hstb10 hne
+  have hT : ∀ fld, fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) → fld ≠ "status" →
+      fld ≠ "last_flush" → readField? prog.tags m11 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld := fun fld g1 g2 g3 =>
+    (hTl fld g3).trans ((hstf2 fld g1).trans ((F3 fld (fun e => g1 (by simp [e])) g2).trans (hstf1 fld g1)))
+  have hTN : ∀ fld, fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) → fld ≠ "status" →
+      fld ≠ "last_flush" → readNatField? prog.tags m11 (.ptr dw.stBid 0) "internal_state" fld =
+        readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld := fun fld g1 g2 g3 => by
+    unfold readNatField?; rw [hT fld g1 g2 g3]
+  have hTI : ∀ fld, fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) → fld ≠ "status" →
+      fld ≠ "last_flush" → readIntField? prog.tags m11 (.ptr dw.stBid 0) "internal_state" fld =
+        readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld := fun fld g1 g2 g3 => by
+    unfold readIntField?; rw [hT fld g1 g2 g3]
+  have hst11 : readIntField? prog.tags m11 (.ptr dw.stBid 0) "internal_state" "status" = some 113 := by
+    have := hst9; unfold readIntField? at this ⊢; rw [hTl _ (by decide), hstf2 _ (by decide)]; exact this
+  refine ⟨hst11, fun fld hf => hT fld ?_ ?_ ?_⟩ <;>
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hf <;> rcases hf with rfl | rfl | rfl <;> decide
+
 theorem dmInitRetB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     (hM : DMInitRetBMeas prog gEnv m0 os0) :
     ∀ m mc m3 os sb soff flush st lf dw m4 m5 hv m6 m7 m7' m8 m9 m10 m11 p,
@@ -602,9 +659,11 @@ theorem dmInitRetB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
     (dmIK prog gEnv m0 os0 m3 os sb soff flush st lf dw).onReturn (.int .i32 0) m11 os := by
   intro m mc m3 os sb soff flush st lf dw m4 m5 hv m6 m7 m7' m8 m9 m10 m11 p E C hfp hpd10 hp0 hm11 hrd11 h4b
   have hMe := hM m mc m3 os sb soff flush st lf dw m4 m5 hv m6 m7 m7' m8 m9 m10 m11 p E C hfp hpd10 hp0 hm11 hrd11 h4b
+  have hFl := dmInitRetB_flds h m mc m3 os sb soff flush st lf dw m4 m5 hv m6 m7 m7' m8 m9 m10 m11 p E C hfp hpd10 hp0
+    hm11 hrd11 h4b
   have S := dmIStepB11 h E C hfp hm11 hrd11 h4b
   have hinv9 := dmI_inv9 h E C
-  obtain ⟨hpre, _, f0, f5, hmu, hlibc, _, _, hao, _, hmut, _, hdw, hinv, hinv3, _⟩ := E
+  obtain ⟨hpre, _, f0, f5, hmu, hlibc, _, _, hao, _, hmut, hrd, hdw, hinv, hinv3, _⟩ := E
   obtain ⟨p3, hp3, hp30, _⟩ := h4b
   subst hdw
   have hpre0 := hpre
@@ -647,11 +706,15 @@ theorem dmInitRetB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
     · exact absurd h0 hAO
     · have hbne : b ≠ dw.stBid := fun e => hdj b rfl (Or.inl (by rw [e]; exact hstO))
       exact ⟨⟨b, o, blk, rfl, (hob b hbne).trans hb, hp, hin⟩, hdj⟩
+  have hlf3 : ∀ dw', DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw' →
+      readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt :=
+    fun dw' hi => by
+      have e := deflateStateInv_unique_de hinv3 hi; subst e; unfold readIntField?; rw [hrd]; simp
   -- `avail_out = 0` at `m11`
   have hao10 := dm_ffp_out0 hinv9 hfp hpd10 hp0
   have hao11 : readNatField? prog.tags m11 (.ptr sb soff) "z_stream_s" "avail_out" = some 0 :=
     (readNatField?_congr_block _ (hm11.2.1 sb hsbne)).trans hao10
-  refine ⟨dmt_compose 0 hpoR hinv3 (fun nO' aO' h1 h2 => ?_) (fun nI' aI' nO' h1 h2 h3 => ?_) S ?_, ?_⟩
+  refine ⟨⟨dmt_compose 0 hpoR hinv3 (fun nO' aO' h1 h2 => ?_) (fun nI' aI' nO' h1 h2 h3 => ?_) S ?_, DeflateXCL0.toL f0 hlf3 ?_⟩, ?_⟩
   · rw [hno3] at h1; injection h1 with h1; subst h1
     rw [hao3] at h2; injection h2 with h2; subst h2
     exact ⟨hAO, hwr3, hdj⟩
@@ -684,6 +747,26 @@ theorem dmInitRetB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       rw [hao11] at h1; injection h1 with e; exact absurd e.symm h2
 
+  · refine ⟨fun sb' soff' fl r dw' aO' ha _ _ _ h1 h2 => ?_, fun _ sb' soff' fl r dw' ha _ _ _ hi => ?_,
+      fun hs r _ _ sb' soff' fl dw' sn ha hi g1 g2 => ?_⟩
+    · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+      rw [hao11] at h1; injection h1 with e; exact absurd e.symm h2
+    · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+      have e := deflateStateInv_unique_de hinv3 hi; subst e
+      rw [hFl.1]; simp
+    · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+      have e := deflateStateInv_unique_de hinv3 hi; subst e
+      have eN : ∀ f ∈ (["sym_next", "strstart"] : List String),
+          readNatField? prog.tags m11 (.ptr dw.stBid 0) "internal_state" f =
+            readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" f := fun f hf => by
+        unfold readNatField?; rw [hFl.2 f (by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢; rcases hf with rfl | rfl <;> simp)]
+      have eB : readIntField? prog.tags m11 (.ptr dw.stBid 0) "internal_state" "block_start" =
+          readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" := by
+        unfold readIntField?; rw [hFl.2 "block_start" (by decide)]
+      rw [eN _ (by decide)] at g1
+      obtain ⟨bs, ss, b1, b2, b3⟩ := hs sb soff flush dw sn rfl hinv3 g1 g2
+      exact ⟨bs, ss, eB.trans b1, (eN _ (by decide)).trans b2, b3⟩
 theorem dmInitRetBMeas_proved {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) : DMInitRetBMeas prog gEnv m0 os0 := by
   intro m mc m3 os sb soff flush st lf dw m4 m5 hv m6 m7 m7' m8 m9 m10 m11 p E C hfp hpd10 hp0 hm11 hrd11 h4b aI aI'

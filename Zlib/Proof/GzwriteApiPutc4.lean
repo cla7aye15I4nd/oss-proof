@@ -225,7 +225,7 @@ theorem gzwa_putc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨hpreT, fun rv m6 os6 hpo => ?_⟩
   rw [Wc.post_eq] at hpo
   have hrest6 := HWr m5 os4 gw.gzBid (.ptr bid 0) _ _ m6 os6 hpreT hpo hrest5
-  obtain ⟨gw6, _, F6⟩ := hpo.2 gw4 (.ptr bid 0) 1 (by rw [hbid4] <;> rfl) hpre5
+  obtain ⟨gw6, _, F6, _⟩ := hpo.2 gw4 (.ptr bid 0) 1 (by rw [hbid4] <;> rfl) hpre5
   obtain ⟨r, hrv⟩ : ∃ r : BitVec 64, rv = .int .u64 r := by
     obtain ⟨⟨⟨_, _, _, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
   subst hrv

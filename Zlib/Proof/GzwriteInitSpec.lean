@@ -120,7 +120,8 @@ theorem gzw_frozenInitPostC_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (hpo : FrozenGzInitPostC prog gEnv m0 os0 m os args rv m1 os') :
     FrozenGzInitPostC prog gEnv m0 os0 m os args rv m2 os' :=
   ⟨frozenGzInitPost_ext hle hblks hpo.1, fun gwX ha hX =>
-    let ⟨gw', F⟩ := hpo.2 gwX ha hX; ⟨gw', F.post_ext hle hblks⟩⟩
+    let ⟨gw', F⟩ := hpo.2.1 gwX ha hX; ⟨gw', F.post_ext hle hblks⟩,
+    fun gz ha => GzWriteRest.congr_block (hblks gz) (hpo.2.2 gz ha)⟩
 
 theorem gzw_frozenInitPostC_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
@@ -138,7 +139,23 @@ theorem gzw_frozenInitPostC_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
     (hp : GzInitPre prog gEnv m0 os0 m_clean os args)
     (hpo : FrozenGzInitPostC prog gEnv m0 os0 m os args rv m_after os') :
-    FrozenGzInitPostC prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' :=
+    FrozenGzInitPostC prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+  refine ⟨frozenGzInitPost_drop hslot hstk hp hpo.1, fun gwX ha hX =>
+    let ⟨gw', F⟩ := hpo.2.1 gwX ha (hslot.gzWriteStepPreCore hX); ⟨gw', F.drop hslot hstk hX.1⟩, fun gz ha => ?_⟩
+  obtain ⟨gw, hargs, hst, _⟩ := hp
+  have hg : gz = gw.gzBid := by
+    rw [ha] at hargs; simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs
+  obtain ⟨gblk, hgb, _⟩ := hst.2.1.2.1
+  have hnb : gz ∉ bs := by rw [hg]; exact hslot.not_mem_of_some hgb
+  exact GzWriteRest.congr_block (dropBlks_blocks_not_mem _ _ hnb) (hpo.2.2 gz ha)
+
+theorem gzw_frozenInitPostC0_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m)
+    (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
+    (hp : GzInitPre prog gEnv m0 os0 m_clean os args)
+    (hpo : FrozenGzInitPostC0 prog gEnv m0 os0 m os args rv m_after os') :
+    FrozenGzInitPostC0 prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' :=
   ⟨frozenGzInitPost_drop hslot hstk hp hpo.1, fun gwX ha hX =>
     let ⟨gw', F⟩ := hpo.2 gwX ha (hslot.gzWriteStepPreCore hX); ⟨gw', F.drop hslot hstk hX.1⟩⟩
 

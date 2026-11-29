@@ -183,6 +183,14 @@ theorem gzwa_preT_of_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   rw [hgz] at hr ⊢
   exact gzwa_tight_of_rest hstep.2.1 hstep.2.2.1 hr
 
+/-- Lower-layer rest point after `gz_init` (both exits): `avail_in = 0`, `next_in = NULL` on success, `size = 0`
+on failure. -/
+def GzwaInitRestHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (m : Mem) (os : OSState) (gw : GzWitness) (rv : Val) (m' : Mem) (os' : OSState),
+    GzInitPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
+    GzInitPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' →
+    GzwaRest prog.tags m' gw.gzBid
+
 /-- Named obligation on this layer's own `gz_write` (W20): it ends at a rest point. -/
 def GzwaWriteRestHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (m : Mem) (os : OSState) (gz : BlockId) (bufPtr : Val) (len : BitVec 64) (rv : Val) (m' : Mem) (os' : OSState),
@@ -205,5 +213,16 @@ theorem gzwa_rest_of_vals {tags : TypeEnv} {m : Mem} {gz : BlockId} {sz : Nat} {
   rw [hni] at hni'; cases hni'
   rw [hav] at hav'; cases hav'
   exact hc
+
+/-- `GzwaWriteRestHyp` holds: `GzWritePostC` carries the rest implication. -/
+theorem gzwa_writeRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    GzwaWriteRestHyp prog gEnv m0 os0 := by
+  intro m os gz bufPtr len rv m' os' hpre hpo hr
+  obtain ⟨⟨gw, b, l, hargs, hstep, _, _⟩, _⟩ := hpre
+  obtain ⟨_, _, _, hR⟩ := hpo.2 gw b l hargs hstep
+  simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs
+  obtain ⟨hgz, _, _⟩ := hargs
+  subst hgz
+  exact hR hr
 
 end Zlib.Proof.GzwriteApi

@@ -54,7 +54,7 @@ theorem gzww_post_zero {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m 
   obtain ⟨hg, rfl, hl⟩ := hargs
   have : gw1 = gw := gzww_gw_unique hs1.2.1 hstep.2.1 hg.symm hs1.2.2.1
   subst this
-  exact ⟨gw1, rfl, F⟩
+  exact ⟨gw1, rfl, F, id⟩
 
 theorem gzww_write_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

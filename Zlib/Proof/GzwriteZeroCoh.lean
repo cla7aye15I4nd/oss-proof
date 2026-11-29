@@ -37,7 +37,7 @@ theorem gzw_zeroPostC_mk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem gzw_zeroPostC_of_initFail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
     {gz : BlockId} {m1 : Mem} {os1 : OSState}
     (P : FrozenGzZeroPost prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1)
-    (hpo : FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1) :
+    (hpo : FrozenGzInitPostC0 prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1) :
     GzwZeroPostC prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1 :=
   ⟨P, fun gwX ha hX => let ⟨gw', F⟩ := hpo.2 gwX ha hX;
     ⟨gw', F.1.2.2.2.1, F, fun h => absurd h gzw_val_m1_ne_0⟩⟩

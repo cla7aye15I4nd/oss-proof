@@ -146,7 +146,7 @@ noncomputable def frozenGzwriteSpecsR4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hCW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzclose_w
       (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
     (HPT : GzwaFrozenWriteTightHyp prog gEnv m0 os0) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
-    (HL : GzwaLowerRest prog gEnv m0 os0)
+    (HL : GzwaLowerRest prog gEnv m0 os0) (HI : GzwaInitRestHyp prog gEnv m0 os0)
     (hW10 : GzwaZlibInvGap prog gEnv m0 os0)
     (DP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateParams
       (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0))
@@ -160,7 +160,7 @@ noncomputable def frozenGzwriteSpecsR4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
   frozenGzwriteSpecsR3 h userExt (gzInitSpecCWr h userExt hInit2) (gzZeroSpecCF h userExt hInit2 D R hLFO hFin)
     (gzCompSpecC2 h userExt hInit2 D R hLFO hFin) (gzwwCompF (gzCompSpecC2 h userExt hInit2 D R hLFO hFin))
-    (gzVacateSpecCF h userExt hInit2 D R hLFO hFin) hVP hCW HPT HWr HL hW10
+    (gzVacateSpecCF h userExt hInit2 D R hLFO hFin) hVP hCW HPT HWr HL HI hW10
     (gzwaSetpSpec h userExt _ _ DP HL.1 HTsp) (gzwaPutcSpecOf h userExt _ HRpc) hgzprintf
 
 end Zlib.Proof.GzwriteApi

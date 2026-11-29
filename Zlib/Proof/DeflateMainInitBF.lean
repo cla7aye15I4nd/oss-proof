@@ -251,13 +251,28 @@ theorem dmInitFallB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     · exact hxsb e
     · exact hx e
     · exact hxo aOa nOa hao0 hno0 hAO e
+  have hkeep : DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3 →
+      DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m10 := by
+    intro hs sb' soff' fl' dw' sn ha hi g1 g2
+    obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv3 hi; subst e
+    have eN : ∀ f, f ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) → f ≠ "status" →
+        readNatField? prog.tags m10 (.ptr dw.stBid 0) "internal_state" f =
+          readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" f :=
+      fun f g1 g2 => by unfold readNatField?; rw [hT10 f g1 g2]
+    have eB : readIntField? prog.tags m10 (.ptr dw.stBid 0) "internal_state" "block_start" =
+        readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" := by
+      unfold readIntField?; rw [hT10 _ (by decide) (by decide)]
+    rw [eN _ (by decide) (by decide)] at g1
+    obtain ⟨bs, ss, b1, b2, b3⟩ := hs sb soff flush dw sn rfl hinv3 g1 g2
+    exact ⟨bs, ss, eB.trans b1, (eN _ (by decide) (by decide)).trans b2, b3⟩
   have hlex : dmLex prog m3 m10 sb soff flush dw := by
     intro _ aI0 aI' aO0 h1 h2 _ _
     rw [hai3] at h1; injection h1 with h1; subst h1
     rw [hai10] at h2; injection h2 with h2; subst h2
     exact (hLt _).2.2
   refine ⟨⟨⟨hC, hprog, hinv10, hextra, hlf10, fun _ _ _ hpd => ?_,
-    fun h6' => (by rw [hst10] at h6'; cases h6'), fun h6' => (by rw [hs3] at h6'; cases h6')⟩,
+    fun h6' => (by rw [hst10] at h6'; cases h6'), fun h6' => (by rw [hs3] at h6'; cases h6'), hkeep⟩,
     by rw [hst10]; decide, hpd10, hhdr, hlex⟩, hinv10⟩
   rw [hp3] at hpd; injection hpd with hpd; exact absurd hpd hp30
 

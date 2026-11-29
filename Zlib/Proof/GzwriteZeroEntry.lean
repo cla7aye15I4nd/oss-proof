@@ -28,7 +28,7 @@ theorem gzZero_entry_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     ∃ sz, StructAt prog.tags m gw.gzBid 0 gzStateSchema true FieldVals.empty ∧
       readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz ∧
       (sz = 0 → GzInitPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0]) ∧
-      (sz = 0 → ∀ rv m1 os1, FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m1 os1 →
+      (sz = 0 → ∀ rv m1 os1, FrozenGzInitPostC0 prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m1 os1 →
         rv = .int .i32 (BitVec.ofInt 32 (-1)) →
         GzwZeroPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1) := by
   obtain ⟨gw', hargs, hstep⟩ := hp

@@ -206,7 +206,7 @@ theorem gzwa_setp_dpPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
   rw [hin6] at hin'; cases hin'
   rw [hni'] at hniA; cases hniA
   rw [hai'] at haA; cases haA
-  exact gzwa_restclause_step (by omega) (hr size hsz hpos hmode inBid hin_f0 nI aI hni hai) hle1 h19
+  exact gzwa_restclause_step (by omega) (hr size hsz hpos hmode inBid hin_f0 nI0 aI0 hni hai) hle1 h19
     (fun hl => let ⟨ib2, ioff, h4, h5, _⟩ := h20 hl; ⟨ib2, ioff, h4, h5⟩)
 
 end Zlib.Proof.GzwriteApi

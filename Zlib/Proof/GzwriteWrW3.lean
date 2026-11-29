@@ -101,6 +101,22 @@ theorem gzww_step_setInv {c c' : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os
   obtain ⟨⟨a1, a2, a3, a4, a5, _, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩, rest⟩ := F
   exact ⟨⟨a1, a2, a3, a4, a5, hinv, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩, rest⟩
 
+/-- A rest point from the four field values. -/
+theorem gzww_rest_of_vals {tags : TypeEnv} {m : Mem} {gz : BlockId} {sz : Nat} {ib : BlockId} {nI : Val} {aI : Nat}
+    (hsz : readNatField? tags m (.ptr gz 0) "gz_state" "size" = some sz)
+    (hin : readField? tags m (.ptr gz 0) "gz_state" "in" = some (.ptr ib 0))
+    (hni : readField? tags m (.ptr gz 136) "z_stream_s" "next_in" = some nI)
+    (hav : readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_in" = some aI)
+    (hc : (aI = 0 ∧ (nI = .null ∨ ∃ o ≤ sz, nI = .ptr ib (Int64.ofNat o))) ∨
+      (∃ o : Nat, nI = .ptr ib (Int64.ofNat o) ∧ o + aI ≤ sz)) :
+    GzWriteRest tags m gz := by
+  intro size hs _ _ inBid hin' nI' aI' hni' hav'
+  rw [hsz] at hs; cases hs
+  rw [hin] at hin'; cases hin'
+  rw [hni] at hni'; cases hni'
+  rw [hav] at hav'; cases hav'
+  exact hc
+
 /-- The tight clause holds when `avail_in = 0`. -/
 theorem gzww_tight_of_avail0 {tP cX : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
     (hinv : GzStateInvBase tP cX true tags gEnv m gw)

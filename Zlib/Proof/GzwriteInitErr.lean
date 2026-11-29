@@ -303,6 +303,7 @@ theorem gzInitErrRet {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             · exact gw_msg_owned_not_clear hnd h,
           fun ⟨h1, h2⟩ => Or.inr ⟨gzw_msg_of_not_clear h1 h2, by
             obtain ⟨blk', hb', _⟩ := howned b h1; simp [hb']⟩⟩), ?_⟩
+      (gzw_rest_of_size0 (rN "size" _ (by gz_schema_field_tac) (by decide) _ hsize0))
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
       rcases hf with rfl | rfl | rfl | rfl | rfl <;> exact hG2 _ _ (by gz_schema_field_tac) (by decide)
     · intro b hb

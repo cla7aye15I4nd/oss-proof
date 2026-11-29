@@ -41,7 +41,7 @@ theorem gzw_comp_initStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   obtain ⟨gwP, flP, hargsP, hpP, _⟩ := hpre
   have hgP : gwP.gzBid = gw.gzBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsP; exact hargsP.1.symm
-  obtain ⟨gw1, F⟩ := hpo.2 gwP (by rw [hgP]) (gzw_pre_upgrade_size0 hpP (by rw [hgP]; exact h0))
+  obtain ⟨gw1, F⟩ := hpo.2.1 gwP (by rw [hgP]) (gzw_pre_upgrade_size0 hpP (by rw [hgP]; exact h0))
   exact ⟨gwP, gw1, hgP, hpP, F⟩
 
 end Zlib.Proof

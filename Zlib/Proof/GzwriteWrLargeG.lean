@@ -204,6 +204,16 @@ theorem gzww_large_b6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rw [hb8]; exact hav10)
     rw [hb8] at hG11
     have Ff := gzw_frozenStepPost_trans F6 F611
+    have hsz11 : readNatField? prog.tags m11 (.ptr gw.gzBid 0) "gz_state" "size" = some sz := by
+      unfold readNatField? at hsz10 ⊢; rw [hG11 "size" _ (by gz_schema_field_tac) (by decide)]
+      rw [hb8] at hsz10; exact hsz10
+    have hin11 : readField? prog.tags m11 (.ptr gw.gzBid 0) "gz_state" "in" = some (.ptr ib 0) := by
+      rw [hG11 "in" _ (by gz_schema_field_tac) (by decide)]; exact hin10
+    have hav11 : readNatField? prog.tags m11 (.ptr gw8.gzBid 136) "z_stream_s" "avail_in" = some 0 := by
+      unfold readNatField? at hav10 ⊢
+      rw [hS11' "avail_in" _ (by gz_schema_field_tac) (Or.inr (by decide)), hb8]; exact hav10
+    have hrest11 : GzWriteRest prog.tags m11 gw.gzBid :=
+      gzww_rest_of_vals hsz11 hin11 hni11 (by rw [← hb8]; exact hav11) (Or.inl ⟨rfl, Or.inr ⟨0, Nat.zero_le _, rfl⟩⟩)
     -- return state->again ? put - len : 0;
     dsimp only
     have hinv11 := F611.1.2.2.2.2.2.1
@@ -222,7 +232,7 @@ theorem gzww_large_b6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       refine vcReturn_int (k := .u64) rfl ?_
       dsimp only [SymState.exitFn, freeStack_nil, List.map]
       rw [hk', hkk, hk, hfs]
-      exact gzww_post_of_step (r := 0) hstep Ff (Nat.zero_le _)
+      exact gzww_post_of_step (r := 0) hstep Ff (Nat.zero_le _) (fun _ => hrest11)
     · refine vcBranch_int_ne_zero ha0 ?_
       rw [vcExprR_binary_mk, vcExprR_var_mk]
       dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
@@ -238,7 +248,7 @@ theorem gzww_large_b6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
       dsimp only [SymState.exitFn, freeStack_nil, List.map]
       rw [hk', hkk, hk, hfs]
-      refine gzww_post_of_step (r := len - l2) hstep Ff ?_
+      refine gzww_post_of_step (r := len - l2) hstep Ff ?_ (fun _ => hrest11)
       have key : ∀ (L2 Ln Lt C : Nat), L2 = Lt - C → Lt ≤ Ln → Ln < 2 ^ 64 → (2 ^ 64 - L2 + Ln) % 2 ^ 64 ≤ Ln := by
         intros; omega
       rw [BitVec.toNat_sub]; exact key _ _ _ _ hl2N hll len.isLt

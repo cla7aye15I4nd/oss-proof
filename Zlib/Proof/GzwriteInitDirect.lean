@@ -230,7 +230,7 @@ theorem gzInitDirectRet_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     fun _ => ⟨hav2, w, hsz2N, b3⟩⟩ ⟨Pstep, L, fun _ => False,
     (heff.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h)
       (fun b hb => ⟨hb ▸ hbid1, hb ▸ hbid_not⟩)).congr_freed
-      (fun b => ⟨False.elim, fun ⟨h1, h2⟩ => h2 (hsub b h1)⟩), ?_⟩
+      (fun b => ⟨False.elim, fun ⟨h1, h2⟩ => h2 (hsub b h1)⟩), ?_⟩ (gzw_rest_of_null hni2 hav2)
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
     rcases hf with rfl | rfl | rfl | rfl | rfl <;> exact hG _ _ (by gz_schema_field_tac) (by decide)
   · intro b hb

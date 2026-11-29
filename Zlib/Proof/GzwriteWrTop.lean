@@ -50,15 +50,16 @@ theorem gzwwSpecs_zero : (gzwwSpecs h userExt I Zc Cc).toContracts "gz_zero" = s
 theorem gzwwSpecs_comp : (gzwwSpecs h userExt I Zc Cc).toContracts "gz_comp" = some Cc.spec.toCallContract := rfl
 
 /-- **`gz_write` body spec** from segments 1-6 and the two branch hypotheses. -/
-noncomputable def gzwwWriteSpecB (L : Nat → Option LoopAnn)
+noncomputable def gzwwWriteSpecB (HI : GzwriteApi.GzwaInitRestHyp prog gEnv m0 os0)
+    (HZr : GzwriteApi.GzwaZeroRestHyp prog gEnv m0 os0) (L : Nat → Option LoopAnn)
     (HS : GzwwBranchHyp true prog gEnv m0 os0 (gzwwSpecs h userExt I Zc Cc).toContracts L)
     (HL : GzwwBranchHyp false prog gEnv m0 os0 (gzwwSpecs h userExt I Zc Cc).toContracts L) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0) :=
   gzwwWriteSpecOfVC h userExt (gzwwSpecs h userExt I Zc Cc) L
     (gzww_write_vc h userExt _ L
-      (gzww_rest_of4 h I (gzwwSpecs_init h userExt I Zc Cc) L
-        (gzww_rest4_of5 h Zc (gzwwSpecs_zero h userExt I Zc Cc) L
+      (gzww_rest_of4 h I (gzwwSpecs_init h userExt I Zc Cc) HI L
+        (gzww_rest4_of5 h Zc (gzwwSpecs_zero h userExt I Zc Cc) HZr L
           (gzww_rest5_of6 h userExt (gzwwSpecs_err h userExt I Zc Cc) L
             (gzww_rest6 h L HS HL)))))
 

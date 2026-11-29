@@ -95,7 +95,7 @@ theorem gzww_small_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hl0 : L 0 = some (gzwwSmallAnn prog.tags (GzwwSmallP prog gEnv m0 os0)))
     (HB : GzwwSmallBodyHyp prog gEnv m0 os0 contracts L) :
     GzwwBranchHyp true prog gEnv m0 os0 contracts L := by
-  intro m os gw bufPtr len m2 os2 gw2 xPos roomV sz hpre hlen hstep F2 hsz hpos hlt hsk hp hx0 hroom k hk hJ htight2
+  intro m os gw bufPtr len m2 os2 gw2 xPos roomV sz hpre hlen hstep F2 hsz hpos hlt hsk hp hx0 hroom k hk hJ htight2 _
   simp only [↓reduceIte] at hlt ⊢
   refine gzww_small_loop hl0 hJ ?_ (HB m os gw bufPtr len m2 os2 gw2 roomV hstep F2 k hk)
   obtain ⟨⟨gwE, bE, lE, hargs, hsE, hrd, hdis⟩, _⟩ := hpre

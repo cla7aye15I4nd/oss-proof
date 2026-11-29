@@ -213,12 +213,22 @@ theorem dm_ch_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
     exact hinv.2.2.2 lk lv lf bs ss f1 f2 f3 f4 f5
 
 
-/-- Named hypothesis: `DMDBDoneParts5` without the `CLEAR_HASH` field (proved: `dm_ch_inv`). -/
-def DMDBDoneParts6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+/-- Named gap (spec pass, request 31, `TrAlignPost`): `_tr_align` leaves `bi_valid < 8`. -/
+def DMTrAlignBiValid (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ m2 os m' os' st, FrozenTrAlignLocalPost prog gEnv m0 os0 m2 os [.ptr st 0] .void m' os' →
+    ∀ bv, readIntField? prog.tags m' (.ptr st 0) "internal_state" "bi_valid" = some bv → bv < 8
+
+/-- Named gap (spec pass, request 32, `TrAlignPost`): `_tr_align` emits at least one pending byte. -/
+def DMTrAlignEmits (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ m2 os m' os' st, FrozenTrAlignLocalPost prog gEnv m0 os0 m2 os [.ptr st 0] .void m' os' →
+    ∀ pend pend', readNatField? prog.tags m2 (.ptr st 0) "internal_state" "pending" = some pend →
+      readNatField? prog.tags m' (.ptr st 0) "internal_state" "pending" = some pend' → pend + 1 ≤ pend'
+
+/-- Named hypothesis (not a spec item): the `block_done` exits from `dmDoneOut` — the `avail_out == 0` return
+post and `DMTrlPre` on the fall-through. -/
+def DMDBDoneRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (_h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (B : DeflateBlockFns prog gEnv m0 os0 userExt) : Prop :=
-  (∀ m2 os m' os' st, FrozenTrAlignLocalPost prog gEnv m0 os0 m2 os [.ptr st 0] .void m' os' →
-    ∀ bv, readIntField? prog.tags m' (.ptr st 0) "internal_state" "bi_valid" = some bv → bv < 8) ∧
   ∀ m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2,
     DMDBEnv prog gEnv m0 os0 m mc m3 os sb soff flush st lf dw mm →
     DMDBCallOut B mm os st flush m1 os1 bs → DMDBSt2 prog m1 m2 st bs → bs.toNat = 1 →
@@ -231,6 +241,12 @@ def DMDBDoneParts6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (∀ m4 a, FrozenFlushPendingPost prog gEnv m0 os0 m' os' [.ptr sb soff] .void m4 os' →
         readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "avail_out" = some a → a ≠ 0 →
         DMTrlPre prog gEnv m0 os0 m3 m4 os sb soff flush dw lf))
+
+/-- `DMDBDoneParts5` without the `CLEAR_HASH` field (proved: `dm_ch_inv`). -/
+def DMDBDoneParts6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) : Prop :=
+  DMTrAlignBiValid prog gEnv m0 os0 ∧ DMDBDoneRest h userExt B
 
 theorem dmDBDoneParts5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

@@ -90,16 +90,16 @@ theorem gz_zero_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem gzZero_entry {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler} (cfg : AnnConfig) (hjoins : ∀ i, cfg.joins i = none)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC0 prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_init" = some I.spec.toCallContract)
     {k : ContPost} {m : Mem} {os : OSState} {gz : BlockId} {sz : Nat}
     (hsat : StructAt prog.tags m gz 0 gzStateSchema true FieldVals.empty)
     (hsz : readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some sz)
     (hpreI : sz = 0 → GzInitPre prog gEnv m0 os0 m os [.ptr gz 0])
-    (Hret : sz = 0 → ∀ rv m1 os1, FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 →
+    (Hret : sz = 0 → ∀ rv m1 os1, FrozenGzInitPostC0 prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 →
       rv = .int .i32 (BitVec.ofInt 32 (-1)) → k.onReturn (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1)
     (Hmain : ∀ m1 os1, ((sz ≠ 0 ∧ m1 = m ∧ os1 = os) ∨
-        (sz = 0 ∧ ∃ rv, FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 ∧
+        (sz = 0 ∧ ∃ rv, FrozenGzInitPostC0 prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 ∧
           rv ≠ .int .i32 (BitVec.ofInt 32 (-1)))) →
       vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) (gzwKBlk k 1)
         { regs := gzZeroRegs gz, stack := [], mem := m1, os := os1 } ((gzZeroBodyList cfg).drop 4)) :

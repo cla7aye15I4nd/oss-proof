@@ -27,6 +27,7 @@ theorem gzww_small_s10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hstep : GzWriteStepPre prog gEnv m0 os0 m os gw)
     (F4 : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 oss gw4) (hb4 : gw4.gzBid = gw.gzBid)
     (hsz4 : readNatField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" "size" = some sz) (hpos : 0 < sz)
+    (hrest4 : GzWriteRest prog.tags m4 gw.gzBid)
     (hl2 : l2.toNat ≤ len.toNat)
     {kk k' : ContPost} (hk' : k'.onReturn = kk.onReturn)
     (hkk : kk.onReturn = (fnEntryPost gzwriteTU_fn_gz_write (GzWritePostC prog gEnv m0 os0) m os
@@ -60,7 +61,7 @@ theorem gzww_small_s10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [vcStmtGen_breakStmt_mk]
     refine hbrk _ ?_
     rw [hex m4 oss]
-    exact hJb _ ⟨rfl, gw4, b', l2, roomV, .undef, rfl, F4⟩
+    exact hJb _ ⟨rfl, gw4, b', l2, roomV, .undef, rfl, F4, fun _ => hrest4⟩
   refine vcBranch_int_eq_zero rfl ?_
   -- if (gz_comp(state, Z_NO_FLUSH) == -1) return state->again ? put - len : 0;
   have F0 := F4
@@ -95,6 +96,9 @@ theorem gzww_small_s10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have S5 : FrozenGzWriteStepPost prog gEnv m0 os0 m4 oss gw4 m5 os5 gw5 := gzww_step_setInv S hinv5
   have F5 : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m5 os5 gw5 := gzw_frozenStepPost_trans F4 S5
   have hb5 : gw5.gzBid = gw.gzBid := by rw [S.1.2.2.2.1, hb4]
+  have hR5 : GzWriteRest prog.tags m5 gw.gzBid := by
+    have := GzwriteApi.gzwa_rest_comp h hinv4 hmode4 hpo.1.1.1.1 S hin5 hsz4' hpos (by rw [hb4]; exact hrest4)
+    rw [hb4] at this; exact this
   obtain ⟨r, hr'⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
     obtain ⟨_, _, r, _, _, hrv, _⟩ := hpo.1.1.1.1; exact ⟨r, hrv⟩
   subst hr'
@@ -124,7 +128,7 @@ theorem gzww_small_s10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       refine vcReturn_int (k := .u64) rfl ?_
       dsimp only [SymState.exitFn, freeStack_nil, List.map]
       rw [hk', hkk, hfs]
-      exact gzww_post_of_step (r := 0) hstep F5 (Nat.zero_le _)
+      exact gzww_post_of_step (r := 0) hstep F5 (Nat.zero_le _) (fun _ => hR5)
     · refine vcBranch_int_ne_zero ha0 ?_
       rw [vcExprR_binary_mk, vcExprR_var_mk]
       dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
@@ -140,7 +144,7 @@ theorem gzww_small_s10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
       dsimp only [SymState.exitFn, freeStack_nil, List.map]
       rw [hk', hkk, hfs]
-      refine gzww_post_of_step (r := len - l2) hstep F5 ?_
+      refine gzww_post_of_step (r := len - l2) hstep F5 ?_ (fun _ => hR5)
       have key : ∀ (L2 Ln : Nat), L2 ≤ Ln → Ln < 2 ^ 64 → (2 ^ 64 - L2 + Ln) % 2 ^ 64 ≤ Ln := by
         intros; omega
       rw [BitVec.toNat_sub]; exact key _ _ hl2 len.isLt

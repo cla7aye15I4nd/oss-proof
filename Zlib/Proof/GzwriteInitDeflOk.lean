@@ -580,6 +580,7 @@ theorem gzInitDeflOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     fun _ => ⟨hav5, want, hsz5N, b3⟩⟩ ⟨Pstep, _, fun _ => False,
     (E.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h) hAl).congr_freed
       (fun b => ⟨fun h => (NF b h).elim, fun ⟨h1, h2⟩ => (h2 ((hmem1 b).mpr (Or.inl h1))).elim⟩), ?_⟩
+    (gzw_rest_of_null hni5 hav5)
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
     rcases hf with rfl | rfl | rfl | rfl | rfl <;> exact hG _ _ (by gz_schema_field_tac) (by decide)
   · intro b hb

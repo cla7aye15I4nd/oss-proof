@@ -216,6 +216,57 @@ theorem gzw_compPostC2_of_init {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     exact ⟨gw', hg''.trans hgP.symm, T⟩
 
 
+
+/-- `gz_comp` on a handle with buffers keeps the rest point (`GzCompPostC`; input consumed from the front). -/
+theorem gzw_compPostC_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {tP cX : Bool} {m m' : Mem} {os os' : OSState} {gw : GzWitness} {fl : BitVec 32} {rv : Val} {sz : Nat}
+    (hinv : GzStateInvBase tP cX true prog.tags gEnv m gw)
+    (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153)
+    (hsz : readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz) (hpos : 0 < sz)
+    (hpo : GzCompPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .int .i32 fl] rv m' os')
+    (hr : GzWriteRest prog.tags m gw.gzBid) : GzWriteRest prog.tags m' gw.gzBid := by
+  obtain ⟨gwE, _, _, gwE', hargsE, _, _, _, _, _, _, hszE, PE⟩ := hpo.1.1.1
+  have hbE : gwE.gzBid = gw.gzBid := (gzw_args2 hargsE).1.symm
+  have hbE' : gwE'.gzBid = gwE.gzBid := PE.2.2.2.1
+  obtain ⟨ib, _, nI, aI, _, hinF, _, _, hni, hav, _⟩ := gzw_inClause_of_inv hinv hmode hsz hpos
+  obtain ⟨_, hsz5, _, nI', aI', hni', hav', hle, heqc, hltc, _⟩ :=
+    hszE sz nI aI (by rw [hbE]; exact hsz) hpos (by rw [hbE]; exact hni) (by rw [hbE]; exact hav)
+  rw [hbE', hbE] at hsz5 hni' hav'
+  have hin' : readField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "in" = some (.ptr ib 0) := by
+    rw [hpo.1.2 gw.gzBid sz rfl hsz hpos]; exact hinF
+  have hsz_lt := readNatField?_u32_lt (gzStateLayoutOK_of_init h) rfl (by gz_schema_field_tac) rfl hsz
+  intro size' hsz' _ _ inBid' hinX nX aX hniX haX
+  rw [hsz5] at hsz'; cases hsz'
+  rw [hin'] at hinX
+  have e5 : ib = inBid' := by injection hinX with h1; injection h1
+  subst e5
+  rw [hni'] at hniX; cases hniX
+  rw [hav'] at haX; cases haX
+  rcases hr sz hsz hpos hmode ib hinF nI aI hni hav with ⟨h0, hc0⟩ | ⟨o, rfl, hoa⟩
+  · have : aI' = aI := by omega
+    subst this
+    rw [heqc rfl]; exact Or.inl ⟨h0, hc0⟩
+  · by_cases heq : aI' = aI
+    · subst heq; rw [heqc rfl]; exact Or.inr ⟨o, rfl, hoa⟩
+    · have hlt : aI' < aI := by omega
+      obtain ⟨ib2, ioff, hnI, hnI', _⟩ := hltc hlt
+      simp only [Val.ptr.injEq] at hnI; obtain ⟨rfl, rfl⟩ := hnI
+      have hoT := gzw_int64_ofNat_toInt (a := o) (by omega)
+      have hcast : (Int64.ofNat o).toInt + ((aI : Int) - (aI' : Int)) =
+          ((o + (aI - aI') : Nat) : Int) := by rw [hoT]; omega
+      have hni2 : nI' = .ptr ib (Int64.ofNat (o + (aI - aI'))) := by
+        rw [hnI']; first | (rw [hcast]; rfl) | (simp only [hcast]; rfl) | (rw [gzw_int64_ofNat_eq_ofInt]; congr 2; omega)
+      by_cases ha0 : aI' = 0
+      · exact Or.inl ⟨ha0, Or.inr ⟨o + (aI - aI'), by omega, hni2⟩⟩
+      · exact Or.inr ⟨o + (aI - aI'), hni2, by omega⟩
+
+/-- `GzCompPostC2` plus: a call that ran `gz_init` itself (`size = 0` on entry) ends at a rest point. -/
+def GzCompPostC2R (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  GzwriteWr.GzCompPostC2 prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ gz (fl : BitVec 32), args = [.ptr gz 0, .int .i32 fl] →
+    readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some 0 → GzWriteRest prog.tags m' gz
+
 /-- The body of `gz_comp` against `GzCompPostC2`, from the residual (at every entry, with the coherent
 `gz_init` contract in the environment). -/
 theorem gzComp_body_of_residualC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -238,7 +289,7 @@ theorem gzComp_body_of_residualC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (m : Mem) (os : OSState) (gw : GzWitness) (flush : BitVec 32)
     (hpre : GzCompPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .int .i32 flush]) :
     GzCompRestVC (gzCompCfg A0 A2 LI μ) prog (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts
-      gEnv (fnEntryPost gzwriteTU_fn_gz_comp (GzwriteWr.GzCompPostC2 prog gEnv m0 os0) m os
+      gEnv (fnEntryPost gzwriteTU_fn_gz_comp (GzCompPostC2R prog gEnv m0 os0) m os
         [.ptr gw.gzBid 0, .int .i32 flush]) m os gw.gzBid flush := by
   have hj : ∀ i, (gzCompCfg A0 A2 LI μ).joins i = none := fun _ => rfl
   have hres := Res m os gw flush hpre
@@ -247,8 +298,10 @@ theorem gzComp_body_of_residualC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   refine gzComp_entry h _ hj (gzInitSpecC h userExt hInit2) (fun _ _ _ _ _ _ hp => hp.1) rfl hsat hsz hpreI
     (fun h0 rv m1 os1 hpo hrv => ?_) (fun m1 os1 hcase => ?_)
   · subst h0
-    change GzwriteWr.GzCompPostC2 prog gEnv m0 os0 m os _ _ m1 os1
-    refine ⟨Hret rfl rv m1 os1 hpo.1 hrv, fun gw2 fl ha hpc _ => ?_⟩
+    change GzCompPostC2R prog gEnv m0 os0 m os _ _ m1 os1
+    refine ⟨⟨Hret rfl rv m1 os1 hpo.1 hrv, fun gw2 fl ha hpc _ => ?_⟩, fun gz fl ha _ => ?_⟩
+    rotate_left
+    · rw [← (gzw_args2 ha).1]; exact hpo.2.2 gw.gzBid rfl
     obtain ⟨gwP, gw1, hgP, hpP, F⟩ := gzw_comp_initStep hpre hsz hpo
     have e : gw2 = gwP := gzw_gw_unique0 hpc.2.1 hpP.2.1 ((gzw_args2 ha).1.symm.trans hgP.symm) hpc.2.2.1
     subst e
@@ -256,13 +309,23 @@ theorem gzComp_body_of_residualC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   · rcases hcase with ⟨hs0, rfl, rfl⟩ | ⟨h0, rv0, hpo, hne⟩
     · refine vcStmtListGen_mono (gzw_kblk_le (fun rv m' os' hp => ?_))
         (gzComp_rest4C h userExt _ D R A0 A2 LI μ HT hres hsz hs0)
-      refine ⟨hp, fun gw2 fl ha _ hs => ?_⟩
-      exfalso
-      rw [← (gzw_args2 ha).1, hsz] at hs
-      exact hs0 (Option.some.inj hs)
+      refine ⟨⟨hp, fun gw2 fl ha _ hs => ?_⟩, fun gz fl ha hs => ?_⟩
+      · exfalso
+        rw [← (gzw_args2 ha).1, hsz] at hs
+        exact hs0 (Option.some.inj hs)
+      · exfalso
+        rw [← (gzw_args2 ha).1, hsz] at hs
+        exact hs0 (Option.some.inj hs)
     · subst h0
-      obtain ⟨_, _, sz1, _, _, _, _, _, hpre1, hsz1, h8, _⟩ := gzw_comp_afterInitC h hpre hsz hpo hne
-      exact vcStmtListGen_mono (gzw_kblk_le (fun rv m' os' hp => gzw_compPostC2_of_init h hpre hsz hpo hne hp))
+      obtain ⟨_, gw1, sz1, _, hg1, _, F, _, hpre1, hsz1, h8, _⟩ := gzw_comp_afterInitC h hpre hsz hpo hne
+      have hr1 : GzWriteRest prog.tags m1 gw1.gzBid := by rw [hg1]; exact hpo.2.2 gw.gzBid rfl
+      exact vcStmtListGen_mono (gzw_kblk_le (fun rv m' os' hp => ⟨gzw_compPostC2_of_init h hpre hsz hpo hne hp,
+          fun gz fl ha _ => by
+            have hgz : gz = gw1.gzBid := by rw [hg1]; exact (gzw_args2 ha).1.symm
+            have hfl : fl = flush := (gzw_args2 ha).2.symm
+            subst hgz hfl
+            exact gzw_compPostC_rest h F.1.2.2.2.2.2.1 F.1.2.2.2.2.2.2.1 (by rw [hg1]; exact hsz1) (by omega)
+              (by rw [hg1]; exact hp) hr1⟩))
         (gzComp_rest4C h userExt _ D R A0 A2 LI μ HT (Res m1 os1 gw flush hpre1) hsz1 (by omega))
 
 theorem gzw_compPostC2_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -273,6 +336,29 @@ theorem gzw_compPostC2_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨gzCompPostC_ext hle hblks hpo.1, fun gw fl ha hp hs => ?_⟩
   obtain ⟨gw', hg, F⟩ := hpo.2 gw fl ha hp hs
   exact ⟨gw', hg, F.post_ext hle hblks⟩
+
+theorem gzw_compPostC2R_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
+    (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
+    (hpo : GzCompPostC2R prog gEnv m0 os0 m os args rv m1 os') :
+    GzCompPostC2R prog gEnv m0 os0 m os args rv m2 os' :=
+  ⟨gzw_compPostC2_ext hle hblks hpo.1, fun gz fl ha hs => GzWriteRest.congr_block (hblks gz) (hpo.2 gz fl ha hs)⟩
+
+theorem gzw_compPostC2R_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m)
+    (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
+    (hp : GzCompPre prog gEnv m0 os0 m_clean os args)
+    (hpo : GzCompPostC2R prog gEnv m0 os0 m os args rv m_after os') :
+    GzCompPostC2R prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+  refine ⟨gzw_compPostC2_drop hslot hstk hp hpo.1, fun gz fl ha hs => ?_⟩
+  obtain ⟨gw, fl0, hargs, hpc, _⟩ := hp
+  have hg : gz = gw.gzBid := by rw [ha] at hargs; exact (gzw_args2 hargs).1
+  obtain ⟨gblk, hgb, _⟩ := hpc.2.1.2.1
+  have hnb : gz ∉ bs := by rw [hg]; exact hslot.not_mem_of_some hgb
+  have hAg : m.blocks gz = m_clean.blocks gz := hslot.agree _ hnb
+  exact GzWriteRest.congr_block (dropBlks_blocks_not_mem _ _ hnb)
+    (hpo.2 gz fl ha (by rw [readNatField?_congr_block prog.tags hAg]; exact hs))
 
 private theorem gzw_comp_params_scalarC2 : ∀ q ∈ gzwriteTU_fn_gz_comp.params, isScalarPlaceTy q.ty = true :=
   fun q hq => by
@@ -295,12 +381,12 @@ noncomputable def gzCompSpecOfResC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
       GzCompResidualC prog gEnv m0 os0 userExt (gzCompCfg A0 A2 LI (Classical.choose HT))
         (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts LI m os gw.gzBid flush) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzwriteWr.GzCompPostC2 prog gEnv m0 os0) :=
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC2R prog gEnv m0 os0) :=
   FrozenCallSpec.of_vcFn_local (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R) gzwriteTU_fn_gz_comp
     (annotateCStmt (gzCompCfg A0 A2 LI (Classical.choose HT)) gzwriteTU_fn_gz_comp.body) _ _
     h.prog_fns_gz_comp (erase_annotateCStmt _ _) gzw_comp_params_scalarC2 (Or.inl rfl)
-    gzw_compPostC2_ext gzCompPre_mono (fun hslot hp hpo => gzCompPostC_stack hslot hp hpo.1)
-    (fun hslot hp hpo => gzw_compPostC2_drop hslot (gzCompPostC_stack hslot hp hpo.1).2.1 hp hpo)
+    gzw_compPostC2R_ext gzCompPre_mono (fun hslot hp hpo => gzCompPostC_stack hslot hp hpo.1.1)
+    (fun hslot hp hpo => gzw_compPostC2R_drop hslot (gzCompPostC_stack hslot hp hpo.1.1).2.1 hp hpo)
     (by
       rw [vcFn_nonVoid rfl rfl rfl]
       intro m os args _ _ hpre
@@ -312,9 +398,9 @@ noncomputable def gzCompSpecOfResC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
         (fun gz flush mm osm m os m' os' hv => Classical.choose_spec HT gz flush mm osm m os m' os' hv) Res
         m os gw flush hpre0))
 
-/-- **`gz_comp` against `GzwriteWr.GzCompPostC2`, closed** (no `HI`): parameters the `deflate`-family specs and
-the two `deflate` facts only. -/
-noncomputable def gzCompSpecC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+/-- **`gz_comp` against `GzCompPostC2R`, closed**: parameters the `deflate`-family specs and the two `deflate`
+facts only. -/
+noncomputable def gzCompSpecC2R {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
       (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
@@ -324,7 +410,7 @@ noncomputable def gzCompSpecC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzwriteWr.GzCompPostC2 prog gEnv m0 os0) :=
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC2R prog gEnv m0 os0) :=
   let C := (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts
   let HT := gzw_compTerm_cli hLFO
   let A2 := gzCompPendAnn (GzPendInv prog os0) prog.tags
@@ -348,5 +434,22 @@ noncomputable def gzCompSpecC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     gzwCompMainHyp_of2 h userExt _ D R A2 LI _ (gzwCompMainHyp2_of3 h userExt _ _ LI HM3)
   gzCompSpecOfResC2 h userExt hInit2 D R _ A2 LI HT
     (fun m os gw flush hp => gzw_comp_residualC h _ _ LI HM m os gw flush hp)
+
+/-- **`gz_comp` against `GzwriteWr.GzCompPostC2`, closed** (no `HI`). -/
+noncomputable def gzCompSpecC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
+      (GzCompPre prog gEnv m0 os0) (GzwriteWr.GzCompPostC2 prog gEnv m0 os0) :=
+  (gzCompSpecC2R h userExt hInit2 D R hLFO hFin).weakenPost (fun _ _ _ _ _ _ _ hpo => hpo.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzCompPostC_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_compPostC2_drop ⟨h1, h2, h3, h4, h5⟩
+      (gzCompPostC_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1).2.1 hp hpo)
 
 end Zlib.Proof.Gzwrite

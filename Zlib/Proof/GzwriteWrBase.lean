@@ -128,7 +128,8 @@ def GzWritePostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   FrozenGzWritePost prog gEnv m0 os0 m os args ret m' os' ∧
   ∀ (gw : GzWitness) bufPtr (len : BitVec 64), args = [.ptr gw.gzBid 0, bufPtr, .int .u64 len] →
     GzWriteStepPre prog gEnv m0 os0 m os gw →
-    ∃ gw', gw'.gzBid = gw.gzBid ∧ FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw'
+    ∃ gw', gw'.gzBid = gw.gzBid ∧ FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw' ∧
+      (GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m' gw.gzBid)
 
 /-- W1: coherent `gz_vacate` post. -/
 def GzVacatePostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

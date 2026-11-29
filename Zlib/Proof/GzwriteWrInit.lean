@@ -3,6 +3,7 @@ import Zlib.Proof.GzwriteWrW3
 import Zlib.Proof.GzwriteCompVC2
 import Zlib.Proof.GzwriteStepLocal
 import Zlib.Proof.GzwriteStepTrans
+import Zlib.Proof.GzwriteApiRest
 
 /-! # `gz_write` body, segments 3-4 (`Zlib.Proof.GzwriteWrInit`)
 
@@ -19,14 +20,15 @@ set_option maxRecDepth 200000
 theorem gzww_post_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m' : Mem} {os os' : OSState}
     {gw gw' : GzWitness} {bufPtr : Val} {len r : BitVec 64}
     (hstep : GzWriteStepPre prog gEnv m0 os0 m os gw)
-    (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw') (hr : r.toNat ≤ len.toNat) :
+    (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw') (hr : r.toNat ≤ len.toNat)
+    (hR : GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m' gw.gzBid) :
     GzWritePostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len] (.int .u64 r) m' os' := by
   refine ⟨⟨⟨gw, bufPtr, len, r, gw', rfl, rfl, hr, F.1⟩, gw, bufPtr, len, gw', rfl, F⟩, fun gw1 b1 l1 hargs hs1 => ?_⟩
   simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs
   obtain ⟨hg, rfl, hl⟩ := hargs
   have : gw1 = gw := gzww_gw_unique hs1.2.1 hstep.2.1 hg.symm hs1.2.2.1
   subst this
-  exact ⟨gw', F.1.2.2.2.1, F⟩
+  exact ⟨gw', F.1.2.2.2.1, F, hR⟩
 
 def gzwwRest4 (L : Nat → Option LoopAnn) : List AnnStmt :=
   match annotateCStmt (gzwwCfg L) gzwriteTU_fn_gz_write.body with
@@ -49,6 +51,7 @@ def GzwwRest4Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contract
     (∃ s, readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some s ∧ 0 < s) →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gz_write (GzWritePostC prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, bufPtr, .int .u64 len]).onReturn → GzwwTight prog.tags m1 gw.gzBid →
+    (GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m1 gw.gzBid) →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.typedef "z_size_t" (.int .u64)) k
       { regs := gzwwRegs gw.gzBid bufPtr len len .undef .undef, stack := [], mem := m1, os := os1 } (gzwwRest4 L)
 
@@ -64,6 +67,7 @@ def GzwwRest5Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contract
     readIntField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gz_write (GzWritePostC prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, bufPtr, .int .u64 len]).onReturn → GzwwTight prog.tags m2 gw.gzBid →
+    (GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m2 gw.gzBid) →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.typedef "z_size_t" (.int .u64)) k
       { regs := gzwwRegs gw.gzBid bufPtr len len .undef .undef, stack := [], mem := m2, os := os2 } (gzwwRest5 L)
 
@@ -79,6 +83,7 @@ theorem gzww_rest_of4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) (GzInitPostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_init" = some I.spec.toCallContract)
+    (HI : GzwriteApi.GzwaInitRestHyp prog gEnv m0 os0)
     (L : Nat → Option LoopAnn) (H4 : GzwwRest4Hyp prog gEnv m0 os0 contracts L) :
     GzwwRestHyp prog gEnv m0 os0 contracts L := by
   intro m os gw bufPtr len k hpre hlen hstep hk
@@ -118,6 +123,7 @@ theorem gzww_rest_of4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [I.pre_eq]
     refine ⟨⟨gw, rfl, hstep, f3⟩, fun rv m1 os1 hpo => ?_⟩
     rw [I.post_eq] at hpo
+    have hR1 : GzWriteRest prog.tags m1 gw.gzBid := HI m os gw _ m1 os1 ⟨gw, rfl, hstep, f3⟩ hpo
     obtain ⟨gw1, _, F1⟩ := hpo.2 gw rfl hstep
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
       obtain ⟨⟨⟨_, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
@@ -132,7 +138,7 @@ theorem gzww_rest_of4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
       refine vcReturn_int (k := .u64) rfl ?_
       dsimp only [SymState.exitFn, List.map]; rw [hk, hfs]
-      exact gzww_post_of_step (r := 0) hstep F1 (Nat.zero_le _)
+      exact gzww_post_of_step (r := 0) hstep F1 (Nat.zero_le _) (fun _ => hR1)
     · have hne : decide (r.toInt = (BitVec.ofInt 32 (-1)).toInt) = false := by
         simp only [decide_eq_false_iff_not]; intro he; exact hr (BitVec.eq_of_toInt_eq he)
       simp only [hne, Bool.false_eq_true, ↓reduceIte]
@@ -147,9 +153,9 @@ theorem gzww_rest_of4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have htight1 : GzwwTight prog.tags m1 gw.gzBid := by
         have := gzww_tight_of_avail0 F1.1.2.2.2.2.2.1 F1.1.2.2.2.2.2.2.1 (by rw [hb1]; exact hav1)
         rw [hb1] at this; exact this
-      exact H4 m os gw bufPtr len k m1 os1 gw1 hpre hlen hstep F1 ⟨sz, hsz, by omega⟩ hk htight1
+      exact H4 m os gw bufPtr len k m1 os1 gw1 hpre hlen hstep F1 ⟨sz, hsz, by omega⟩ hk htight1 (fun _ => hR1)
   · exact vcBranch_int_eq_zero rfl (H4 m os gw bufPtr len k m os gw hpre hlen hstep (gzw_frozenStep_refl hstep)
-      ⟨size, f3, by omega⟩ hk (hpre.2 gw.gzBid rfl))
+      ⟨size, f3, by omega⟩ hk (hpre.2 gw.gzBid rfl) id)
 
 /-- Segment 4: `if (state->skip && gz_zero(state) == -1) return 0;`. -/
 theorem gzww_rest4_of5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -157,9 +163,10 @@ theorem gzww_rest4_of5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_zero" = some Zc.spec.toCallContract)
+    (HZr : GzwriteApi.GzwaZeroRestHyp prog gEnv m0 os0)
     (L : Nat → Option LoopAnn) (H5 : GzwwRest5Hyp prog gEnv m0 os0 contracts L) :
     GzwwRest4Hyp prog gEnv m0 os0 contracts L := by
-  intro m os gw bufPtr len k m1 os1 gw1 hpre hlen hstep F1 hsz1 hk htight1
+  intro m os gw bufPtr len k m1 os1 gw1 hpre hlen hstep F1 hsz1 hk htight1 hR1
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   have F0 := F1
   obtain ⟨⟨hlib1, _, _, hb1, _, hinv1, hmode1, hfresh1, _, hsv1, _, _, _, _, hms1⟩, _⟩ := F1
@@ -183,7 +190,7 @@ theorem gzww_rest4_of5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := congrArg BitVec.toInt hs0
       rw [BitVec.toInt_ofInt, Int.bmod_eq_of_le (by omega) (by omega)] at this; simpa using this
     subst hsk0
-    exact H5 m os gw bufPtr len k m1 os1 gw1 hpre hlen hstep F0 hsz1 f10 hk htight1
+    exact H5 m os gw bufPtr len k m1 os1 gw1 hpre hlen hstep F0 hsz1 f10 hk htight1 hR1
   · refine vcBranch_int_ne_zero hs0 ?_
     rw [vcExprR_binary_mk, vcExprR_call_mk]
     unfold vcExprR
@@ -205,6 +212,8 @@ theorem gzww_rest4_of5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [Zc.pre_eq]
     refine ⟨⟨gw1, by rw [hb1], hpre1⟩, fun rv m2 os2 hpo => ?_⟩
     rw [Zc.post_eq] at hpo
+    have hR12 : GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m2 gw.gzBid := fun hr =>
+      HZr m1 os1 gw _ m2 os2 ⟨gw1, by rw [hb1], hpre1⟩ hpo (hR1 hr)
     obtain ⟨gw2, hb2', F2, hav2⟩ := hpo.2 gw1 (by rw [hb1]) hpre1
     have F12 := gzw_frozenStepPost_trans F0 F2
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
@@ -220,7 +229,7 @@ theorem gzww_rest4_of5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
       refine vcReturn_int (k := .u64) rfl ?_
       dsimp only [SymState.exitFn, List.map]; rw [hk, hfs]
-      exact gzww_post_of_step (r := 0) hstep F12 (Nat.zero_le _)
+      exact gzww_post_of_step (r := 0) hstep F12 (Nat.zero_le _) hR12
     · have hne : decide (r.toInt = (BitVec.ofInt 32 (-1)).toInt) = false := by
         simp only [decide_eq_false_iff_not]; intro he; exact hr (BitVec.eq_of_toInt_eq he)
       simp only [hne, Bool.false_eq_true, ↓reduceIte]
@@ -237,6 +246,6 @@ theorem gzww_rest4_of5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         have hb12 : gw2.gzBid = gw.gzBid := hb2'.trans hb1
         have := gzww_tight_of_avail0 F2.1.2.2.2.2.2.1 F2.1.2.2.2.2.2.2.1 (by rw [hb12, ← hb1]; exact hav2 (by congr 1; exact BitVec.eq_of_toInt_eq (by rw [gzww_ne_m1 hr hra]; rfl)))
         rw [hb12] at this; exact this
-      exact H5 m os gw bufPtr len k m2 os2 gw2 hpre hlen hstep F12 ⟨s1, hs2, hp1⟩ hk2 hk htight2
+      exact H5 m os gw bufPtr len k m2 os2 gw2 hpre hlen hstep F12 ⟨s1, hs2, hp1⟩ hk2 hk htight2 hR12
 
 end Zlib.Proof.GzwriteWr

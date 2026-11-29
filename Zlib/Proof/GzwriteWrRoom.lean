@@ -58,6 +58,7 @@ def GzwwRest6Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contract
     0 ≤ xPos → (len.toNat : Int) ≤ 2 ^ 63 - 1 - xPos →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gz_write (GzWritePostC prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, bufPtr, .int .u64 len]).onReturn → GzwwTight prog.tags m2 gw.gzBid →
+    (GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m2 gw.gzBid) →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.typedef "z_size_t" (.int .u64)) k
       { regs := gzwwRegs gw.gzBid bufPtr len len roomV .undef,
         stack := [], mem := m2, os := os2 } (gzwwRest6 L)
@@ -67,7 +68,7 @@ theorem gzww_rest5_of6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hlu_e : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
     (L : Nat → Option LoopAnn) (H6 : GzwwRest6Hyp prog gEnv m0 os0 contracts L) :
     GzwwRest5Hyp prog gEnv m0 os0 contracts L := by
-  intro m os gw bufPtr len k m2 os2 gw2 hpre hlen hstep F2 hsz2 hsk2 hk htight2
+  intro m os gw bufPtr len k m2 os2 gw2 hpre hlen hstep F2 hsz2 hsk2 hk htight2 hR2
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   have F0 := F2
   obtain ⟨⟨hlib2, _, _, hb2, _, hinv2, hmode2, hfresh2, _, hsv2, _, _, _, _, hms2⟩, _⟩ := F0
@@ -170,7 +171,7 @@ theorem gzww_rest5_of6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       "position overflow" (by decide) (by decide) sb hle base
     refine ⟨Hpre, fun rv m4 os4 hpo => ?_⟩
     rw [(gz_errorCoreSpec h userExt).post_eq] at hpo
-    obtain ⟨hos4, nm, F4, _⟩ := Hpost rv m4 os4 hpo
+    obtain ⟨hos4, nm, F4, _, hR4⟩ := Hpost rv m4 os4 hpo
     subst os4
     have Ff := gzw_frozenStepPost_trans F2 F4
     try dsimp only
@@ -179,12 +180,13 @@ theorem gzww_rest5_of6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dsimp only [SymState.exitFn, freeStack_nil, List.map]
     rw [hk]
     try rw [hfs]
-    exact gzww_post_of_step (r := 0) hstep Ff (Nat.zero_le _)
+    exact gzww_post_of_step (r := 0) hstep Ff (Nat.zero_le _) (fun hr => by
+      have := hR4 (by rw [hb2]; exact hR2 hr); rw [hb2] at this; exact this)
   · have hle : len.toNat ≤ r.toNat := by
       rcases hpq with hf | hf
       · cases hf
       · have := of_decide_eq_false hf; omega
     exact H6 m os gw bufPtr len k m2 os2 gw2 xPos _ hpre hlen hstep F2 hsz2 hsk2 f13
-      hx0 (by omega) hk htight2
+      hx0 (by omega) hk htight2 hR2
 
 end Zlib.Proof.GzwriteWr

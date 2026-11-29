@@ -114,7 +114,7 @@ theorem gzw_zero_H6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
 theorem gzw_zero_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     (userExt : ExtHandler)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC0 prog gEnv m0 os0))
     (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0)) :
     GzwZeroBodyHyp prog gEnv m0 os0 (gzwZeroCfg prog gEnv m0 os0) (gzZeroSpecs h userExt I C).toContracts := by
@@ -135,7 +135,7 @@ theorem gzw_zero_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
 noncomputable def gzZeroSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC0 prog gEnv m0 os0))
     (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
@@ -146,7 +146,7 @@ noncomputable def gzZeroSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
 noncomputable def gzZeroSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC0 prog gEnv m0 os0))
     (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero

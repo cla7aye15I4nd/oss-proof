@@ -60,7 +60,7 @@ theorem gzww_join_exit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m 
     {gw : GzWitness} {len : BitVec 64} {s : SymState} (hs : GzwwJoin prog gEnv m0 os0 m os gw len s) :
     s.exitBlock 6 0 = s := by
   obtain ⟨r, st, mm, oo⟩ := s
-  obtain ⟨hst, _, b', l', rm, rt, hr, _⟩ := hs
+  obtain ⟨hst, _, b', l', rm, rt, hr, _, _⟩ := hs
   dsimp only at hst hr
   subst hst hr
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]

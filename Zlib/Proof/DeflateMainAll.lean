@@ -29,7 +29,9 @@ structure DeflateGaps {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   c6 : DMDBGapC6 prog gEnv m0 os0
   c8 : DMDBGapC8 prog gEnv m0 os0
   blockPostX : DMBlockPostX prog gEnv m0 os0
-  done : DMDBDoneParts6 h userExt B
+  trAlignBiValid : DMTrAlignBiValid prog gEnv m0 os0
+  trAlignEmits : DMTrAlignEmits prog gEnv m0 os0
+  doneRest : DMDBDoneRest h userExt B
   gap19 : DMDBGap19 B
   gapM11 : DMDBGapM11 B
   symRestBlk : DMBlockSymRest prog gEnv m0 os0
@@ -85,12 +87,15 @@ theorem DeflateGaps.toOblW4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
 theorem DeflateGaps.dispatch {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {h : InitLibzAllProps prog gEnv m0 os0} {userExt : ExtHandler} {B : DeflateBlockFns prog gEnv m0 os0 userExt}
     (g : DeflateGaps h userExt B) : DMDispatchE h userExt B :=
+  have hRet : DMDBRet B := dmDBRet_of h B
+    (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B g.blockPostX))))
+    (dmDBRetXE_of h B g.symRestBlk)
+  have hDone := dmDBDoneH_of h userExt B (dmDBDoneParts_of h userExt B (dmDBDoneParts2_of h userExt B
+    (dmDBDoneParts3_of h userExt B (dmDBDoneParts4_of h userExt B (dmDBDoneParts5_of h userExt B ⟨g.trAlignBiValid, g.doneRest⟩)))))
   dmDispatchE_ofH h userExt B (dmDispatch_ofH h userExt B (dmDispBody_ofH h userExt B
     (dmDBCall_of h userExt B (dmDBPre_of h B g.c6 g.c8))
-    (dmDBIfs_ofH h userExt B (dmDBIf23_ofH h userExt B
-      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B g.blockPostX))))) (dmDBRetXE_of h B g.symRestBlk))
-      (dmDBIf3_ofH h userExt B (dmDBDoneH_of h userExt B (dmDBDoneParts_of h userExt B
-        (dmDBDoneParts2_of h userExt B (dmDBDoneParts3_of h userExt B (dmDBDoneParts4_of h userExt B (dmDBDoneParts5_of h userExt B g.done)))))) (dmDBFinDone_of h B g.gap19 g.gapM11 g.symRestBlk))))))
+    (dmDBIfs_ofH h userExt B (dmDBIf23_ofH h userExt B hRet
+      (dmDBIf3_ofH h userExt B hDone (dmDBFinDone_of h B g.gap19 g.gapM11 g.symRestBlk))))))
 
 /-- Post weakening of the body obligation. -/
 theorem dmBodyObl_weaken {prog : Prog} {ext : ExtHandler} {fn : FnDef} {pre : Mem → OSState → List Val → Prop}

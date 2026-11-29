@@ -47,7 +47,7 @@ theorem gzww_large_s1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {contracts : ContractEnv} (hctr : contracts "gz_comp" = some Cc.spec.toCallContract)
     (L : Nat → Option LoopAnn) (HS2 : GzwwLargeS2Hyp prog gEnv m0 os0 contracts L) :
     GzwwBranchHyp false prog gEnv m0 os0 contracts L := by
-  intro m os gw bufPtr len m2 os2 gw2 xPos roomV sz hpre hlen hstep F2 hsz hpos hle hsk hp hx0 hroom k hk hJ _
+  intro m os gw bufPtr len m2 os2 gw2 xPos roomV sz hpre hlen hstep F2 hsz hpos hle hsk hp hx0 hroom k hk hJ _ hR2
   simp only [Bool.false_eq_true, ↓reduceIte] at hle ⊢
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   have F0 := F2
@@ -131,7 +131,9 @@ theorem gzww_large_s1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
     refine vcReturn_int (k := .u64) rfl ?_
     dsimp only [SymState.exitFn, List.map]; rw [hk, hfs]
-    exact gzww_post_of_step (r := 0) hstep F5 (Nat.zero_le _)
+    exact gzww_post_of_step (r := 0) hstep F5 (Nat.zero_le _) (fun hr => by
+      have := gzwa_rest_comp h hinv2 hmode2 hpo.1.1.1.1 S hin5 hsz2 hpos (by rw [hb2]; exact hR2 hr)
+      rw [hb2] at this; exact this)
   have hne : decide (r.toInt = (BitVec.ofInt 32 (-1)).toInt) = false := by
     simp only [decide_eq_false_iff_not]; intro he; exact hr1 (BitVec.eq_of_toInt_eq he)
   simp only [hne, Bool.false_eq_true, ↓reduceIte]
