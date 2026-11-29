@@ -312,7 +312,7 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
       have eA' : availOut' = aO10 := by rw [hao10] at hao2'; exact (Option.some.inj hao2').symm
       subst eN eA eA'
       exact hfC b hb
-  have hprog : DeflateProgressG prog gEnv m5 [.ptr sb soff, .int .i32 flush] m10 := by
+  have hprog : DeflateProgressG0 prog gEnv m5 [.ptr sb soff, .int .i32 flush] m10 := by
     intro sb' soff' dw fl aI0 aI' aO aO' ha hi hg f0 f5 h1 h2 h3 h4 hlt _
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv3 hi; subst e

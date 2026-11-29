@@ -27,7 +27,9 @@ def GzrpGetsLoopHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stric
     (strict = true → os1.readBudget.isSome = true) →
     K.onReturn = (fnEntryPost gzreadTU_fn_gzgets (GzrpGetsPost prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv]).onReturn →
+    readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
     (∀ m2 os2 gw2 j eolV nV leftV, GzrpGetsMid prog gEnv m0 os0 m os gw b o bv m2 os2 gw2 j →
+      readIntField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
       K.normal
         { regs := gzrpGRegsF gw.gzBid b o bv eolV nV leftV (Int64.ofNat (o.toInt.toNat + j)),
           stack := [], mem := m2, os := os2 }) →
@@ -69,7 +71,7 @@ theorem gzrp_gets_tail5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {strict : Bool} {contracts : ContractEnv} {LA : LoopAnn}
     (HL : GzrpGetsLoopHyp prog gEnv m0 os0 strict contracts LA) :
     GzrpGetsTail5Hyp prog gEnv m0 os0 strict contracts LA := by
-  intro m os gw b o bv k m1 os1 gw1 hgw hmode St hbf hbud hk
+  intro m os gw b o bv k m1 os1 gw1 hgw hmode St hbf hbud hk hsk
   have Mid0 := gzrp_gets_mid0 St hbf
   have ho0 := Mid0.2.2.1
   have HL' := HL m os gw b o bv
@@ -98,8 +100,8 @@ theorem gzrp_gets_tail5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · have := congrArg BitVec.toNat he
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt32] at this
       exact this
-    refine HL' _ m1 os1 gw1 hgw hmode St hbf (by have := hbf.1; omega) hbud hk
-      (fun m2 os2 gw2 j eolV nV leftV hM => ?_)
+    refine HL' _ m1 os1 gw1 hgw hmode St hbf (by have := hbf.1; omega) hbud hk hsk
+      (fun m2 os2 gw2 j eolV nV leftV hM _ => ?_)
     have e := gzrp_gets_final (strict := strict) (contracts := contracts) (LA := LA) (k := k) (j := j)
       (eolV := eolV) (nV := nV) (leftV := leftV) rfl hgw hmode hbf hk hM
     unfold gzrpGetsTail at e

@@ -20,7 +20,9 @@ def dmDoneOut (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m2 : Mem) (
   DMFpCtx prog m' sb soff dw ∧
   readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 ∧
   (DMLocal prog gEnv m0 os0 m2 m' os sb soff dw ∨
-    ∃ m'', DMLocal prog gEnv m0 os0 m2 m'' os sb soff dw ∧ DMCHOut prog.tags m'' m' os dw)
+    ∃ m'', DMLocal prog gEnv m0 os0 m2 m'' os sb soff dw ∧ DMCHOut prog.tags m'' m' os dw) ∧
+  (∀ fld, fld ∉ dmDoneW → readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" fld =
+    readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" fld)
 
 /-- Named hypothesis: the `block_done` branch after the proved steps; left: `_tr_align` leaves `bi_valid < 8`
 (frozen `TrAlignPost` clause), the state invariant after `CLEAR_HASH` + the `lookahead == 0` reset, and the
@@ -39,7 +41,10 @@ def DMDBDoneParts5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       DMCHOut prog.tags m'' m4 os dw →
       LibGlobalsOk prog gEnv m0 os0 m4 os ∧ DeflateStateInv prog.tags gEnv m4 (.ptr sb soff) dw ∧
         DMFpCtx prog m4 sb soff dw ∧
-        readNatField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0) ∧
+        readNatField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 ∧
+        (∀ g, g ∉ (["insert", "block_start", "strstart", "slid"] : List String) →
+          readField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" g =
+            readField? prog.tags m'' (.ptr dw.stBid 0) "internal_state" g)) ∧
     (∀ m' os', dmDoneOut prog gEnv m0 os0 m2 os sb soff dw m' os' →
       (∀ m4, FrozenFlushPendingPost prog gEnv m0 os0 m' os' [.ptr sb soff] .void m4 os' →
         readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "avail_out" = some 0 →
@@ -62,19 +67,22 @@ theorem dmDBDoneParts4_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst os1; subst hdw
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsl2⟩ := S
   refine ⟨dmDoneOut prog gEnv m0 os0 m2 os sb soff dw, fun hf m' os' hpo => ?_, fun m' os' hpo hf1 hf5 => ?_,
-    fun hf5 => ⟨rfl, hlib2, hinv2, C2, hsn2, Or.inl (dmt_local_refl hlib2 hinv2 hsl2)⟩, fun m' os' ho => ?_⟩
-  · obtain ⟨rfl, hl, hsn⟩ := dm_tra_local hinv2 hsl2 hpo (hbvA _ _ _ _ _ hpo)
-    exact ⟨rfl, hl.1, hl.2.1, dm_local_ctx hsbo C2 hl, hsn.trans hsn2, Or.inl hl⟩
-  · obtain ⟨rfl, hl, hsn, hmv⟩ := dm_tsb_local hinv2 hsl2 hpo
+    fun hf5 => ⟨rfl, hlib2, hinv2, C2, hsn2, Or.inl (dmt_local_refl hlib2 hinv2 hsl2), fun _ _ => rfl⟩, fun m' os' ho => ?_⟩
+  · obtain ⟨rfl, hl, hsn, hk⟩ := dm_tra_local hinv2 hsl2 hpo (hbvA _ _ _ _ _ hpo)
+    exact ⟨rfl, hl.1, hl.2.1, dm_local_ctx hsbo C2 hl, hsn.trans hsn2, Or.inl hl,
+      fun fld hf => hk fld (dm_notin_sub (by decide) hf)⟩
+  · obtain ⟨rfl, hl, hsn, hmv, hk⟩ := dm_tsb_local hinv2 hsl2 hpo
     have hinv' := hl.2.1
-    refine ⟨fun _ => ?_, fun _ => ⟨rfl, hl.1, hinv', dm_local_ctx hsbo C2 hl, hsn.trans hsn2, Or.inl hl⟩,
+    refine ⟨fun _ => ?_, fun _ => ⟨rfl, hl.1, hinv', dm_local_ctx hsbo C2 hl, hsn.trans hsn2, Or.inl hl,
+      fun fld hf => hk fld (dm_notin_sub (by decide) hf)⟩,
       fun m4 hf3 hch => ?_⟩
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos⟩ :=
         hinv'.1.2.2.2.2.2.2.2.2.2.2.2.2.1
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hlk, _⟩ := hpos
       exact ⟨_, hinv', hlk⟩
-    · obtain ⟨l4, i4, c4, s4⟩ := pCH m' m4 hl hf3 (hsn.trans hsn2) (hmv.trans hmv2) hch
-      exact ⟨rfl, l4, i4, c4, s4, Or.inr ⟨m', hl, hch⟩⟩
+    · obtain ⟨l4, i4, c4, s4, k4⟩ := pCH m' m4 hl hf3 (hsn.trans hsn2) (hmv.trans hmv2) hch
+      exact ⟨rfl, l4, i4, c4, s4, Or.inr ⟨m', hl, hch⟩,
+        fun fld hf => (k4 fld (dm_notin_sub (by decide) hf)).trans (hk fld (dm_notin_sub (by decide) hf))⟩
   · obtain ⟨hret, hfall⟩ := pTail m' os' ho
     obtain ⟨rfl, hlib', hinv', C', hsn', _⟩ := ho
     refine ⟨dm_fpPre_of_ctx hsbo hlib' hinv' C' (fun _ _ _ => hsn'), fun m4 hpo => ?_, hret, fun m4 a hpo ha hz =>

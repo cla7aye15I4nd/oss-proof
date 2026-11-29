@@ -20,9 +20,9 @@ theorem gzww_zlibExt_memcpy_iff (userExt : ExtHandler) :
 noncomputable def gzwwSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (GzInitPostC prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzInitPostCWrR prog gEnv m0 os0))
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0)) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt)
@@ -37,9 +37,9 @@ section
 variable {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (GzInitPostC prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzInitPostCWrR prog gEnv m0 os0))
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0))
 
@@ -50,7 +50,7 @@ theorem gzwwSpecs_zero : (gzwwSpecs h userExt I Zc Cc).toContracts "gz_zero" = s
 theorem gzwwSpecs_comp : (gzwwSpecs h userExt I Zc Cc).toContracts "gz_comp" = some Cc.spec.toCallContract := rfl
 
 /-- **`gz_write` body spec** from segments 1-6 and the two branch hypotheses. -/
-noncomputable def gzwwWriteSpecB (HI : GzwriteApi.GzwaInitRestHyp prog gEnv m0 os0)
+noncomputable def gzwwWriteSpecB
     (HZr : GzwriteApi.GzwaZeroRestHyp prog gEnv m0 os0) (L : Nat → Option LoopAnn)
     (HS : GzwwBranchHyp true prog gEnv m0 os0 (gzwwSpecs h userExt I Zc Cc).toContracts L)
     (HL : GzwwBranchHyp false prog gEnv m0 os0 (gzwwSpecs h userExt I Zc Cc).toContracts L) :
@@ -58,7 +58,7 @@ noncomputable def gzwwWriteSpecB (HI : GzwriteApi.GzwaInitRestHyp prog gEnv m0 o
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0) :=
   gzwwWriteSpecOfVC h userExt (gzwwSpecs h userExt I Zc Cc) L
     (gzww_write_vc h userExt _ L
-      (gzww_rest_of4 h I (gzwwSpecs_init h userExt I Zc Cc) HI L
+      (gzww_rest_of4 h I (gzwwSpecs_init h userExt I Zc Cc) L
         (gzww_rest4_of5 h Zc (gzwwSpecs_zero h userExt I Zc Cc) HZr L
           (gzww_rest5_of6 h userExt (gzwwSpecs_err h userExt I Zc Cc) L
             (gzww_rest6 h L HS HL)))))

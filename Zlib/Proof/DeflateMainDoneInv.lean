@@ -213,6 +213,33 @@ theorem dm_ch_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
     exact hinv.2.2.2 lk lv lf bs ss f1 f2 f3 f4 f5
 
 
+/-- `CLEAR_HASH` + the `lookahead == 0` reset leave the other `internal_state` fields unchanged. -/
+theorem dm_ch_flds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {mX m4 : Mem} {os : OSState} {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
+    (hinv : DeflateStateInv prog.tags gEnv mX (.ptr sb soff) dw) (hch : DMCHOut prog.tags mX m4 os dw) :
+    ∀ g, g ∉ (["insert", "block_start", "strstart", "slid"] : List String) →
+      readField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" g =
+        readField? prog.tags mX (.ptr dw.stBid 0) "internal_state" g := by
+  obtain ⟨hsize, m_h2, vals, W, hhs, hst2, hmut, hzero, shb, hsl, hcase⟩ := hch
+  have hok_d := internalStateLayoutOK_of_init h
+  have hcomp : StructSchemaComplete prog.tags internalStateSchema :=
+    h.base.prog_tags_eq ▸ internalStateSchemaComplete
+  obtain ⟨stblk0, hstb0, _, _, _⟩ := hinv.1.2.1
+  have hstb2 : m_h2.blocks dw.stBid = some stblk0 := hst2.trans hstb0
+  obtain ⟨stblk4, hstb4⟩ := shb.sh.sAt.blk_some
+  have hbo0 : StBytesOutside mX m_h2 dw.stBid 0 internalStateSchema [] := by
+    intro b0 b hb0 hb
+    rw [hstb2] at hb; rw [hstb0] at hb0; cases hb; cases hb0
+    exact ⟨BlockMetaEq.refl _, fun _ _ => rfl⟩
+  have hbo := StBytesOutside.trans ⟨_, hstb2⟩ hbo0 shb.bytesOut
+  simp only [List.nil_append] at hbo
+  have hD : dapiW_Disj W := by
+    rcases hcase with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> (unfold dapiW_Disj; decide)
+  have hN := dapiW_stFrameW hok_d hcomp hbo hD hstb0 hstb4
+  intro g hg
+  refine hN g (dm_notin_sub ?_ hg)
+  rcases hcase with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide
+
 /-- Named gap (spec pass, request 31, `TrAlignPost`): `_tr_align` leaves `bi_valid < 8`. -/
 def DMTrAlignBiValid (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ m2 os m' os' st, FrozenTrAlignLocalPost prog gEnv m0 os0 m2 os [.ptr st 0] .void m' os' →
@@ -256,6 +283,7 @@ theorem dmDBDoneParts5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     flush st lf dw mm m1 os1 bs m2 E hco h2 h1⟩⟩
   intro m'' m4 hl _ hsn hmv hch
   obtain ⟨hos, _, C2, hsbo, _, _, _, _, _⟩ := dm_done_m2 h B E hco h2 h1
-  exact dm_ch_inv h hl.2.1 hl.1 (dm_local_ctx hsbo C2 hl) hsbo hsn hmv hch
+  obtain ⟨a1, a2, a3, a4⟩ := dm_ch_inv h hl.2.1 hl.1 (dm_local_ctx hsbo C2 hl) hsbo hsn hmv hch
+  exact ⟨a1, a2, a3, a4, dm_ch_flds h hl.2.1 hch⟩
 
 end Zlib.Proof.DeflateMain

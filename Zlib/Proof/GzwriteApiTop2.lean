@@ -64,12 +64,12 @@ noncomputable def frozenGzwriteSpecsR2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (GzVprintfPre prog gEnv m0 os0) (FrozenGzVprintfPost prog gEnv m0 os0))
     (hCW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzclose_w
       (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
-    (HWr : GzwaWriteRestHyp prog gEnv m0 os0) (HL : GzwaLowerRest prog gEnv m0 os0)
+    (HWr : GzwaWriteRestHyp prog gEnv m0 os0) (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
     (hW10 : GzwaZlibInvGap prog gEnv m0 os0)
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0))
+      (GzCompPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzCompPostC2R prog gEnv m0 os0))
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0))
     (HIfw : GzwaFwriteIfHyp prog gEnv m0 os0 (gzwaWriteSpecs h userExt Wc).toContracts)
@@ -82,7 +82,7 @@ noncomputable def frozenGzwriteSpecsR2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hgzprintf : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzprintf_contract) :
     FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
   frozenGzwriteSpecsB h userExt I Z CF hW hV hVP hCW hW10
-    (gzwaFlushSpecC h userExt Zc Cc HL)
+    (gzwaFlushSpecC h userExt Zc Cc HZr)
     Bputc
     Bsetp
     (gzwaWriteSpecC h userExt HWr Wc)

@@ -15,6 +15,12 @@ def GzwZeroPostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     ∃ gw', gw'.gzBid = gw.gzBid ∧ FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw' ∧
       (ret = .int .i32 0 → readNatField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0)
 
+/-- `GzwZeroPostC` plus (under the switch `Q`) "a call at a rest point ends at a rest point". -/
+def GzwZeroPostCQ (Q : Prop) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  GzwZeroPostC prog gEnv m0 os0 m os args ret m' os' ∧
+  (Q → ∀ gz, args = [.ptr gz 0] → GzWriteRest prog.tags m gz → GzWriteRest prog.tags m' gz)
+
 theorem gzw_val_m1_ne_0 : (Val.int .i32 (BitVec.ofInt 32 (-1))) ≠ .int .i32 0 :=
   fun h => Val.noConfusion h (fun _ hb => (by decide : BitVec.ofInt 32 (-1) ≠ (0 : BitVec 32)) (eq_of_heq hb))
 

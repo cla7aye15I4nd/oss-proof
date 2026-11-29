@@ -57,7 +57,7 @@ theorem gzwa_assign_state_stk {strict : Bool} {prog : Prog} {cfg : PointerConfig
 theorem gzwa_putc_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzwriteWr.GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     {contracts : ContractEnv}
     (hlu_e : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
     (hctr : contracts "gz_zero" = some Zc.spec.toCallContract) (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
@@ -129,7 +129,7 @@ theorem gzwa_putc_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       dsimp only [SymState.exitFn, List.map]
       exact gzwa_putc_ret hpre hk hslotA ⟨⟨_, rfl⟩, Or.inl ⟨OSLocalEffect.refl _ os, rfl⟩⟩
     · refine gzwa_errOk h userExt hlu_e rfl rfl hlibA hinvA hfreshA hstrvA hmode (fun m3 hlib3 F he _ hR3 => ?_)
-      refine gzwa_zeroIf h Zc hctr HZr rfl rfl F (fun k' hk' m4 os4 gw4 F4 hR34 => ?_) (fun m4 os4 gw4 F4 _ hsk4 hR34 => ?_)
+      refine gzwa_zeroIf h Zc hctr HZr rfl rfl F (fun k' hk' m4 os4 gw4 F4 hR34 _ => ?_) (fun m4 os4 gw4 F4 _ hsk4 hR34 => ?_)
       · unfold vcStmtGen
         refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
         dsimp only [SymState.exitFn, List.map]

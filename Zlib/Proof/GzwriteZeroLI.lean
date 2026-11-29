@@ -29,9 +29,39 @@ def GzwZeroLI (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ sz ib, GzwZeroMem prog gz mm m sz ib ∧ GzwZeroWit prog gEnv m0 os0 gz mm osm m os ib ∧
     readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_in" = some 0 ∧
     (∃ nI, readField? prog.tags m (.ptr gz 136) "z_stream_s" "next_in" = some nI ∧
-      (nI = .null ∨ ∃ o ≤ 2 * sz, nI = .ptr ib (Int64.ofNat o))) ∧
+      (nI = .null ∨ ∃ o ≤ 2 * sz, nI = .ptr ib (Int64.ofNat o)) ∧
+      ((f = 0 ∨ GzWriteRest prog.tags mm gz) → nI = .null ∨ ∃ o ≤ sz, nI = .ptr ib (Int64.ofNat o))) ∧
     (f = 0 → ∀ blk, m.blocks ib = some blk → ∀ s, readIntField? prog.tags m (.ptr gz 0) "gz_state" "skip" = some s →
       ∀ j : Nat, j < sz → (j : Int) < s → ∃ u : UInt8, blk.bytes j = .byte u)
+
+/-- The rest point from the tight `next_in` clause with `avail_in = 0`. -/
+theorem gzw_rest_of_tight {tags : TypeEnv} {m : Mem} {gz ib : BlockId} {sz : Nat} {nI : Val}
+    (hsz : readNatField? tags m (.ptr gz 0) "gz_state" "size" = some sz)
+    (hin : readField? tags m (.ptr gz 0) "gz_state" "in" = some (.ptr ib 0))
+    (hni : readField? tags m (.ptr gz 136) "z_stream_s" "next_in" = some nI)
+    (hav : readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_in" = some 0)
+    (ht : nI = .null ∨ ∃ o ≤ sz, nI = .ptr ib (Int64.ofNat o)) : GzWriteRest tags m gz := by
+  intro size hs _ _ inBid hin' nX aX hn ha
+  rw [hsz] at hs; cases hs
+  rw [hin] at hin'
+  have e : ib = inBid := by injection hin' with h1; injection h1
+  subst e
+  rw [hni] at hn; cases hn
+  rw [hav] at ha; cases ha
+  exact Or.inl ⟨rfl, ht⟩
+
+/-- The tight `next_in` clause from the rest point with `avail_in = 0`. -/
+theorem gzw_tight_of_rest {tags : TypeEnv} {m : Mem} {gz ib : BlockId} {sz : Nat} {nI : Val}
+    (hr : GzWriteRest tags m gz)
+    (hsz : readNatField? tags m (.ptr gz 0) "gz_state" "size" = some sz) (hpos : 0 < sz)
+    (hmode : readIntField? tags m (.ptr gz 0) "gz_state" "mode" = some 31153)
+    (hin : readField? tags m (.ptr gz 0) "gz_state" "in" = some (.ptr ib 0))
+    (hni : readField? tags m (.ptr gz 136) "z_stream_s" "next_in" = some nI)
+    (hav : readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_in" = some 0) :
+    nI = .null ∨ ∃ o ≤ sz, nI = .ptr ib (Int64.ofNat o) := by
+  rcases hr sz hsz hpos hmode ib hin nI 0 hni hav with ⟨_, h⟩ | ⟨o, h1, h2⟩
+  · exact h
+  · exact Or.inr ⟨o, by omega, h1⟩
 
 theorem gzw_pre_of_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {c : Bool}
     {m : Mem} {os : OSState} {gw : GzWitness} {m' : Mem} {os' : OSState} {gw' : GzWitness}
@@ -75,9 +105,16 @@ theorem gzw_zero_exit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {cE 
       readNatField? prog.tags mm (.ptr gz 0) "gz_state" "size" = some s)
     (hli : GzwZeroLI prog gEnv m0 os0 gz mm osm m' os' f)
     (hsk : readIntField? prog.tags m' (.ptr gz 0) "gz_state" "skip" = some 0)
-    (hPE : GzWriteStepPre prog gEnv m0 os0 m os gwE) :
-    GzwZeroPostC prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 0) m' os' := by
-  obtain ⟨sz, ib, ⟨hsz, h8, hszM, hin, hfl⟩, ⟨_, W⟩, hav, ⟨nI, hni, hnic⟩, _⟩ := hli
+    (hPE : GzWriteStepPre prog gEnv m0 os0 m os gwE) (Q : Prop)
+    (hRm : Q → GzWriteRest prog.tags m gz → GzWriteRest prog.tags mm gz) :
+    GzwZeroPostCQ Q prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 0) m' os' := by
+  obtain ⟨sz, ib, ⟨hsz, h8, hszM, hin, hfl⟩, ⟨_, W⟩, hav, ⟨nI, hni, hnic, htg⟩, _⟩ := hli
+  have hR' : Q → GzWriteRest prog.tags m gz → GzWriteRest prog.tags m' gz := fun hq hr =>
+    gzw_rest_of_tight hsz hin hni hav (htg (Or.inr (hRm hq hr)))
+  refine ⟨?_, fun hq gz' ha hr => ?_⟩
+  rotate_left
+  · have e : gz' = gz := by simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.symm
+    subst e; exact hR' hq hr
   obtain ⟨gw, hg, _, F⟩ := W gwM0 hgM (gzw_pre_of_post Pe.1)
   have T := gzw_frozenStepPost_trans Pe F
   rw [← hg] at hsz hin hav hni

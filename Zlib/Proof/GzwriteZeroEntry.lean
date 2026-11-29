@@ -23,14 +23,17 @@ theorem frozenGzZeroPost_of_initFail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
   rw [hg, h0] at hsz; cases hsz; omega
 
 theorem gzZero_entry_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {PI : Mem → OSState → List Val → Val → Mem → OSState → Prop}
+    (hPI : ∀ m os args rv m1 os1, PI m os args rv m1 os1 → FrozenGzInitPostC0 prog gEnv m0 os0 m os args rv m1 os1)
+    (Q : Prop) (hIQ : Q → ∀ m os gz rv m1 os1, PI m os [.ptr gz 0] rv m1 os1 → GzWriteRest prog.tags m1 gz)
     {m : Mem} {os : OSState} {gw : GzWitness}
     (hp : GzZeroPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0]) :
     ∃ sz, StructAt prog.tags m gw.gzBid 0 gzStateSchema true FieldVals.empty ∧
       readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz ∧
       (sz = 0 → GzInitPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0]) ∧
-      (sz = 0 → ∀ rv m1 os1, FrozenGzInitPostC0 prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m1 os1 →
+      (sz = 0 → ∀ rv m1 os1, PI m os [.ptr gw.gzBid 0] rv m1 os1 →
         rv = .int .i32 (BitVec.ofInt 32 (-1)) →
-        GzwZeroPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1) := by
+        GzwZeroPostCQ Q prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1) := by
   obtain ⟨gw', hargs, hstep⟩ := hp
   have hg : gw'.gzBid = gw.gzBid := by
     simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.symm
@@ -40,6 +43,11 @@ theorem gzZero_entry_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [hg] at hgz hpath f3
   refine ⟨size, gzState_to_structAt_empty h hgz hpath, f3, fun h0 => ?_, fun h0 rv m1 os1 hpo hrv => ?_⟩
   · subst h0; exact ⟨gw', by rw [hg], hstep0, by rw [hg]; exact f3⟩
-  · subst h0 hrv; exact gzw_zeroPostC_of_initFail (frozenGzZeroPost_of_initFail f3 hpo.1) hpo
+  · subst h0 hrv
+    refine ⟨gzw_zeroPostC_of_initFail (frozenGzZeroPost_of_initFail f3 (hPI _ _ _ _ _ _ hpo).1) (hPI _ _ _ _ _ _ hpo),
+      fun hq gz ha _ => ?_⟩
+    have hgz : gz = gw.gzBid := by simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.symm
+    subst hgz
+    exact hIQ hq _ _ _ _ _ _ hpo
 
 end Zlib.Proof

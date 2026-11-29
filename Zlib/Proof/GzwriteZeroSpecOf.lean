@@ -124,4 +124,43 @@ noncomputable def gzZeroSpecOfVCC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     gzw_zeroPostC_ext gzw_zeroPre_mono (fun hslot hp hpo => gzw_frozenZeroPost_stack hslot hp hpo.1)
     (fun hslot hp hpo => gzw_zeroPostC_drop hslot (gzw_frozenZeroPost_stack hslot hp hpo.1).2.1 hp hpo) hvc
 
+theorem gzw_zeroPostCQ_ext {Q : Prop} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
+    (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
+    (hpo : GzwZeroPostCQ Q prog gEnv m0 os0 m os args rv m1 os') :
+    GzwZeroPostCQ Q prog gEnv m0 os0 m os args rv m2 os' :=
+  ⟨gzw_zeroPostC_ext hle hblks hpo.1, fun hq gz ha hr => GzWriteRest.congr_block (hblks gz) (hpo.2 hq gz ha hr)⟩
+
+theorem gzw_zeroPostCQ_drop {Q : Prop} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m)
+    (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
+    (hp : GzZeroPre prog gEnv m0 os0 m_clean os args)
+    (hpo : GzwZeroPostCQ Q prog gEnv m0 os0 m os args rv m_after os') :
+    GzwZeroPostCQ Q prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+  refine ⟨gzw_zeroPostC_drop hslot hstk hp hpo.1, fun hq gz ha hr => ?_⟩
+  have hp0 := hp
+  obtain ⟨gw0, hargs0, hstep0⟩ := hp0
+  obtain ⟨gblk, hgb, _⟩ := hstep0.2.1.2.1
+  have hg : gz = gw0.gzBid := by
+    rw [ha] at hargs0; simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs0; exact hargs0
+  have hn : gz ∉ bs := by rw [hg]; exact hslot.not_mem_of_some hgb
+  exact GzWriteRest.congr_block (dropBlks_blocks_not_mem _ _ hn)
+    (hpo.2 hq gz ha (GzWriteRest.congr_block (hslot.agree _ hn) hr))
+
+/-- `gz_zero` against `GzwZeroPostCQ Q`, from a `vcFn` proof of its body. -/
+noncomputable def gzZeroSpecOfVCCQ {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (Q : Prop)
+    (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt)) (cfg : AnnConfig)
+    (hvc : vcFn prog zlibPointerConfig specs gzwriteTU_fn_gz_zero
+      (annotateCStmt cfg gzwriteTU_fn_gz_zero.body)
+      (GzZeroPre prog gEnv m0 os0) (GzwZeroPostCQ Q prog gEnv m0 os0)) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
+      (GzZeroPre prog gEnv m0 os0) (GzwZeroPostCQ Q prog gEnv m0 os0) :=
+  FrozenCallSpec.of_vcFn_local specs gzwriteTU_fn_gz_zero
+    (annotateCStmt cfg gzwriteTU_fn_gz_zero.body) _ _
+    h.prog_fns_gz_zero (erase_annotateCStmt _ _) gz_zero_params_scalar (Or.inl rfl)
+    gzw_zeroPostCQ_ext gzw_zeroPre_mono (fun hslot hp hpo => gzw_frozenZeroPost_stack hslot hp hpo.1.1)
+    (fun hslot hp hpo => gzw_zeroPostCQ_drop hslot (gzw_frozenZeroPost_stack hslot hp hpo.1.1).2.1 hp hpo) hvc
+
 end Zlib.Proof

@@ -5,9 +5,10 @@ import Zlib.Proof.GzwriteCompTermG
 
 The measure `gzwNu`: `(flag · 2^66 + t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2)` with `t` the flush measure
 `gzwDeflateFlushMeasure` of the deflate state reached through `strm->state`, and
-`flag = [last_flush = -1 ∧ 0 < avail_out < 8]` (the only state in which `DeflateProgressG`'s guard can fail on
-the next call; after any call that does not return `Z_STREAM_ERROR` the flag is `0` by
-`GzwDeflateLastFlushOut`). -/
+`flag = [0 < avail_out < 8 ∧ (last_flush = -1 ∨ (last_flush = flush ∉ {0, 4} ∧ pending ≠ 0))]` (the only states
+in which one of `DeflateProgressG`'s two guards can fail on the next call; after any call that does not return
+`Z_STREAM_ERROR` the flag is `0`: `avail_out = 0`, or `last_flush ≠ -1` by `GzwDeflateLastFlushOut` and
+`pending = 0` by `DeflatePendingDrained`). -/
 
 namespace Zlib.Proof
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
@@ -30,9 +31,12 @@ def gzwDW (b : BlockId) : DeflateWitness := ⟨b, b, b, b, b⟩
 def gzwAO (tags : TypeEnv) (m : Mem) (gz : BlockId) : Nat :=
   (readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_out").getD 0
 
-def gzwFlag (tags : TypeEnv) (m : Mem) (gz : BlockId) : Nat :=
-  if readIntField? tags m (.ptr (gzwStB tags m gz) 0) "internal_state" "last_flush" = some (-1) ∧
-    0 < gzwAO tags m gz ∧ gzwAO tags m gz < 8 then 1 else 0
+def gzwFlag (tags : TypeEnv) (m : Mem) (gz : BlockId) (f : BitVec 32) : Nat :=
+  if 0 < gzwAO tags m gz ∧ gzwAO tags m gz < 8 ∧
+    (readIntField? tags m (.ptr (gzwStB tags m gz) 0) "internal_state" "last_flush" = some (-1) ∨
+      (readIntField? tags m (.ptr (gzwStB tags m gz) 0) "internal_state" "last_flush" = some f.toInt ∧
+        f.toInt ≠ 0 ∧ f.toInt ≠ 4 ∧
+        (readNatField? tags m (.ptr (gzwStB tags m gz) 0) "internal_state" "pending").getD 0 ≠ 0)) then 1 else 0
 
 def gzwFM (tags : TypeEnv) (m : Mem) (gz : BlockId) (f : BitVec 32) : Nat × Nat × Nat × Nat × Nat :=
   gzwDeflateFlushMeasure tags m (gzwDW (gzwStB tags m gz))
@@ -41,7 +45,7 @@ def gzwFM (tags : TypeEnv) (m : Mem) (gz : BlockId) (f : BitVec 32) : Nat × Nat
 def gzwNu (tags : TypeEnv) (gz : BlockId) (f : BitVec 32) (m : Mem) (_os : OSState) :
     Nat × Nat × Nat × Nat × Nat :=
   let t := gzwFM tags m gz f
-  (gzwFlag tags m gz * 2 ^ 66 + t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2)
+  (gzwFlag tags m gz f * 2 ^ 66 + t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2)
 
 theorem gzw_rnf_lt {tags : TypeEnv} {m : Mem} {p : Val} {s f : String} :
     (readNatField? tags m p s f).getD 0 < 2 ^ 64 := by
@@ -134,15 +138,26 @@ theorem gzw_compTermLex {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exfalso; apply hne; rw [hhv, Nat.le_antisymm hleO h]; simp
   -- after the call: the flag is 0
   have hS' : gzwStB prog.tags m' gz = dw.stBid := gzwStB_eq hinv'.1.2.2.1
-  have hflag' : gzwFlag prog.tags m' gz = 0 := by
+  have hr2 : r.toInt ≠ -2 := by
+    intro h2
+    have e1 : (BitVec.ofInt 32 (-2)).toInt = -2 := by decide
+    have e2 : r = BitVec.ofInt 32 (-2) := BitVec.eq_of_toInt_eq (h2.trans e1.symm)
+    exact hrv (by rw [hret, e2])
+  have hflag' : gzwFlag prog.tags m' gz flush = 0 := by
     unfold gzwFlag
     have hA : gzwAO prog.tags m' gz = aO' := by unfold gzwAO; rw [haO']; rfl
     rw [hA, hS']
     split
     · next hc =>
       exfalso
-      obtain ⟨hl, hp, _⟩ := hc
-      exact hLFO _ _ _ _ _ _ hpo gz 136 dw flush aO' rfl hrv hinv' haO' (by omega) hl
+      obtain ⟨hp, _, hc⟩ := hc
+      rcases hc with hl | ⟨_, _, _, hpd⟩
+      · exact hLFO _ _ _ _ _ _ hpo gz 136 dw flush aO' rfl hrv hinv' haO' (by omega) hl
+      · cases hpr : readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" with
+        | none => rw [hpr] at hpd; exact hpd rfl
+        | some p' =>
+          rw [hpr] at hpd
+          exact hpd (hpo.2.2.2.2 gz 136 flush r dw aO' p' rfl hret hr2 hinv haO' (by omega) hpr)
     · rfl
   have hS : gzwStB prog.tags m gz = b := gzwStB_eq hst
   have hSp : gzwStB prog.tags mp gz = b := gzwStB_eq hstp
@@ -154,13 +169,38 @@ theorem gzw_compTermLex {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hlfm : readIntField? prog.tags mp (.ptr dw.stBid 0) "internal_state" "last_flush" =
       readIntField? prog.tags m (.ptr b 0) "internal_state" "last_flush" := by
     rw [hdwb]; exact readIntField?_congr_block prog.tags hbp
-  by_cases hfl : gzwFlag prog.tags m gz = 1
+  have hpdm : readNatField? prog.tags mp (.ptr dw.stBid 0) "internal_state" "pending" =
+      readNatField? prog.tags m (.ptr b 0) "internal_state" "pending" := by
+    rw [hdwb]; exact readNatField?_congr_block prog.tags hbp
+  by_cases hfl : gzwFlag prog.tags m gz flush = 1
   · -- the first component drops
     left
     simp only [gzwNu, hflag', hfl, Nat.zero_mul, Nat.zero_add, Nat.one_mul]
     have := gzwFM_t1_lt prog.tags m' gz flush
     omega
-  · have hfl0 : gzwFlag prog.tags m gz = 0 := by unfold gzwFlag at hfl ⊢; split <;> simp_all
+  · have hfl0 : gzwFlag prog.tags m gz flush = 0 := by unfold gzwFlag at hfl ⊢; split <;> simp_all
+    -- the entry `avail_out` of the call: `size ≥ 8` after a reset, else the loop-head value
+    have haOe : aO = sz ∨ (aO = aom ∧ aom ≠ 0) := by
+      by_cases ha0 : aom = 0
+      · subst ha0
+        have := hfo4 sz haom hsz; rw [haO] at this; cases this; exact Or.inl rfl
+      · have e0 := hfo3 aom haom ha0; rw [haO] at e0
+        exact Or.inr ⟨Option.some.inj e0, ha0⟩
+    have hA : gzwAO prog.tags m gz = aom := by unfold gzwAO; rw [haom]; rfl
+    have hguard2 : readIntField? prog.tags mp (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt →
+        flush.toInt ≠ 0 → flush.toInt ≠ 4 → ∀ p,
+        readNatField? prog.tags mp (.ptr dw.stBid 0) "internal_state" "pending" = some p → p ≠ 0 → 8 ≤ aO := by
+      intro hl hn0 hn4 p hp hp0
+      rw [hlfm] at hl
+      rw [hpdm] at hp
+      rcases haOe with e | ⟨e, ha0⟩
+      · rw [e]; exact h8
+      · refine Nat.le_of_not_lt (fun hc => ?_)
+        unfold gzwFlag at hfl0
+        rw [hA, hS] at hfl0
+        split at hfl0
+        · exact absurd hfl0 (by decide)
+        · next hn => exact hn ⟨by omega, by omega, Or.inr ⟨hl, hn0, hn4, by rw [hp]; exact hp0⟩⟩
     have hguard : readIntField? prog.tags mp (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-1) → 8 ≤ aO := by
       intro hl
       rw [hlfm] at hl
@@ -175,10 +215,10 @@ theorem gzw_compTermLex {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         refine Nat.le_of_not_lt (fun hc => ?_)
         split at hfl0
         · exact absurd hfl0 (by decide)
-        · next hn => exact hn ⟨hl, by omega, by omega⟩
+        · next hn => exact hn ⟨by omega, by omega, Or.inl hl⟩
     have hP := hpo.2.2.1 gz 136 dw flush aI aI' aO aO' rfl hinv
       (by rw [hdwb, readField?_congr_block prog.tags hbp]; exact hgzh)
-      hf0 hf5 hai hai' haO haO' hlt hguard
+      hf0 hf5 hai hai' haO haO' hlt hguard hguard2
     have hP' : Tuple5Lt (gzwFM prog.tags m' gz flush) (gzwFM prog.tags m gz flush) := by
       rw [hFM', ← hFMp, hFMp']; exact hP
     simp only [gzwNu, hflag', hfl0, Nat.zero_mul, Nat.zero_add]

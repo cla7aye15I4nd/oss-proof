@@ -88,16 +88,16 @@ def dbH2_PrevFlushVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (use
     dbG4_PrevFacts prog gEnv m0 os0 r' m6 os stBid pbufBid ss look ml pm sn se litBuf oldL oldD →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (dbK4_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbK4_ud ss pm) + 2))
+        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     Sem.readVal prog.tags m7 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
     Sem.readVal prog.tags m7 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbK4_ud ss pm) + 0)) (.int .u16) =
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (ss - 1 - pm) + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
     (∀ pblk7, m7.blocks pbufBid = some pblk7 →
-      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbK4_ud ss pm) % 256)) ∧
-      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbK4_ud ss pm) / 256)) ∧
+      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((ss - 1 - pm) % 256)) ∧
+      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((ss - 1 - pm) / 256)) ∧
       pblk7.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3))) →
     (bfv.toInt ≠ 0 ↔ sn + 3 = se) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →

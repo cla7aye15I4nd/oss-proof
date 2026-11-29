@@ -19,7 +19,7 @@ abbrev gzwaZeroCond : CExpr :=
 theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzwriteWr.GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_zero" = some Zc.spec.toCallContract)
     (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
     {retTy : CTy} {k : ContPost} {R : RegEnv} {stk : Env} {t r1 : AnnStmt} {rest : List AnnStmt}
@@ -30,6 +30,7 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (Ht : ∀ (k' : ContPost), k'.onReturn = k.onReturn → ∀ m4 os4 gw4,
       FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4 →
       (GzwaRest prog.tags m3 gw.gzBid → GzwaRest prog.tags m4 gw.gzBid) →
+      (∀ s, vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv retTy k s (r1 :: rest) → k'.normal s) →
       vcStmtGen true prog zlibPointerConfig contracts prog.globalEnv retTy k'
         { regs := R, stack := stk, mem := m4, os := os4 } t)
     (Hc : ∀ m4 os4 gw4, FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4 →
@@ -82,8 +83,10 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [Zc.pre_eq]
     refine ⟨⟨gw3, by rw [hb3], hpre3⟩, fun rv m4 os4 hpo => ?_⟩
     rw [Zc.post_eq] at hpo
+    have hpoR := hpo
+    replace hpo := hpo.1
     have hR34 : GzwaRest prog.tags m3 gw.gzBid → GzwaRest prog.tags m4 gw.gzBid := fun hr => by
-      have := HZr m3 os3 gw3 _ m4 os4 ⟨gw3, by rw [hb3], hpre3⟩ (by rw [hb3]; exact hpo) (by rw [hb3]; exact hr)
+      have := HZr m3 os3 gw3 _ m4 os4 ⟨gw3, by rw [hb3], hpre3⟩ (by rw [hb3]; exact hpoR) (by rw [hb3]; exact hr)
       rw [hb3] at this; exact this
     obtain ⟨gw4, _, F4, _⟩ := hpo.2 gw3 (by rw [hb3]) hpre3
     have F34 := gzw_frozenStepPost_trans F0 F4
@@ -104,7 +107,7 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · subst hr
       simp only [decide_true, ↓reduceIte]
       refine vcBranch_int_ne_zero (by decide) (vcBranch_int_ne_zero (by decide) ?_)
-      refine Ht _ ?_ m4 os4 gw4 F34 hR34; rfl
+      refine Ht _ ?_ m4 os4 gw4 F34 hR34 (fun _ h => h); rfl
     · have hne : decide (r.toInt = (BitVec.ofInt 32 (-1)).toInt) = false := by
         simp only [decide_eq_false_iff_not]; intro he; exact hr (BitVec.eq_of_toInt_eq he)
       simp only [hne, Bool.false_eq_true, ↓reduceIte]

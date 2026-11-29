@@ -107,12 +107,12 @@ theorem gzwa_setp_dpCall {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem gzwa_setp_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0))
+      (GzCompPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzCompPostC2R prog gEnv m0 os0))
     (DP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateParams
       (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_comp" = some Cc.spec.toCallContract)
     (hdp : contracts "deflateParams" = some DP.spec.toCallContract)
-    (HDP : GzwaSetpDPHyp prog gEnv m0 os0) (HC0 : GzwaComp0RestHyp prog gEnv m0 os0) :
+    (HDP : GzwaSetpDPHyp prog gEnv m0 os0) :
     GzwaSetpTail3Hyp prog gEnv m0 os0 contracts := by
   intro m os gw lv st k m4 os4 gw4 hinv0 F hdir4 hrest4 hk
   have hbid : gw4.gzBid = gw.gzBid := F.1.2.2.2.1
@@ -191,8 +191,9 @@ theorem gzwa_setp_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         fun rv m5 os5 hpo => ?_⟩
       rw [Cc.post_eq, hargs4] at hpo
       have hrest5 : GzwaRest prog.tags m5 gw4.gzBid :=
-        gzwa_rest_compC h HC0 ⟨hlib4, hinv4, hmode4, hfresh4, hsv4, hms4⟩
+        gzwa_rest_compC h ⟨hlib4, hinv4, hmode4, hfresh4, hsv4, hms4⟩
           (gzwa_compPre ⟨hlib4, hinv4, hmode4, hfresh4, hsv4, hms4⟩ (by decide) (by decide)) hpo (by rw [hbid]; exact hrest4)
+      replace hpo := hpo.1
       have hpreF : GzWriteStepPreCore false prog gEnv m0 os0 m4 os4 gw4 :=
         ⟨hlib4, GzStateInvBase.weaken id id (fun _ => rfl) hinv4, hmode4, hfresh4, hsv4, hms4⟩
       obtain ⟨gw5, _, hin5, hblk5, S⟩ := hpo.1.2 gw4 _ rfl hpreF size hsz4 (Nat.pos_of_ne_zero hs0)

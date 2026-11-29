@@ -110,7 +110,7 @@ theorem dapiI_uh_vc {prog : Prog} {mI m : Mem} {osI os : OSState}
     (hv_sh : vals "hash_shift" = some (.int .u32 (BitVec.ofNat 32 hsh)))
     (hv_hm : vals "hash_mask" = some (.int .u32 (BitVec.ofNat 32 hm)))
     (hv_win : vals "window" = some (.ptr dw.winBid 0))
-    (hsh16 : hsh ≤ 16) (hm32 : hm < 2 ^ 32) (hj : strv + 3 < 65536)
+    (hsh16 : hsh ≤ 16) (hm32 : hm < 2 ^ 32) (hj : strv + 2 < 65536)
     (hwb : m.blocks dw.winBid = some wblk) (hwsz : strv + 2 < wblk.size)
     (hwinit : ∃ u : UInt8, wblk.bytes (strv + 2) = .byte u)
     (hk : ∀ m' (H : BitVec 32), H.toNat ≤ hm →
@@ -318,7 +318,7 @@ theorem dapiI_body_vc {prog : Prog} {m : Mem} {os : OSState}
     (hv_pv : vals "prev" = some (.ptr dw.prevBid 0))
     (hv_hd : vals "head" = some (.ptr dw.headBid 0))
     (hv_wm : vals "w_mask" = some (.int .u32 (BitVec.ofNat 32 (2 ^ wk - 1)))) (hwk : wk ≤ 15)
-    (hsh16 : hsh ≤ 16) (hm32 : hm < 2 ^ 32) (hhm : hm < hsize) (hstr : str + 3 < 65536)
+    (hsh16 : hsh ≤ 16) (hm32 : hm < 2 ^ 32) (hhm : hm < hsize) (hstr : str + 2 < 65536)
     (hwb : m.blocks dw.winBid = some wblk) (hwsz : str + 2 < wblk.size)
     (hwinit : ∃ u : UInt8, wblk.bytes (str + 2) = .byte u)
     (hpb : m.blocks dw.prevBid = some pblk) (hpp : pblk.perm = .rw) (hpsz : 2 * 2 ^ wk ≤ pblk.size)

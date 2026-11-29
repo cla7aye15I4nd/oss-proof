@@ -145,10 +145,10 @@ private theorem gzww_frozenZeroPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {
 /-- The frozen `gz_zero` field from the coherent spec. -/
 noncomputable def gzwwZeroF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0)) :
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (FrozenGzZeroPost prog gEnv m0 os0) :=
-  Zc.weakenPost (fun _ _ _ _ _ _ _ hpo => hpo.1)
+  Zc.weakenPost (fun _ _ _ _ _ _ _ hpo => hpo.1.1)
     (fun _ h1 h2 h3 h4 h5 _ hpo => gzww_frozenZeroPost_stack ⟨h1, h2, h3, h4, h5⟩ hpo)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzww_frozenZeroPost_drop ⟨h1, h2, h3, h4, h5⟩
       (gzww_frozenZeroPost_stack ⟨h1, h2, h3, h4, h5⟩ hpo).2.1 hp hpo)
@@ -161,9 +161,9 @@ def gzwwL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Nat → Option
 theorem gzwwSpecs_memcpy {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (GzInitPostC prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzInitPostCWrR prog gEnv m0 os0))
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0)) :
     (gzwwSpecs h userExt I Zc Cc).toContracts "memcpy" =
@@ -173,16 +173,16 @@ theorem gzwwSpecs_memcpy {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- **`gz_write`, closed**: against `GzWritePreT` / `GzWritePostC`, from the coherent lower-layer specs. -/
 noncomputable def gzwwWriteSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (HI : GzwaInitRestHyp prog gEnv m0 os0) (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
+    (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (GzInitPostC prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzInitPostCWrR prog gEnv m0 os0))
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0) :=
-  gzwwWriteSpecB h userExt I Zc Cc HI HZr (gzwwL prog gEnv m0 os0)
+  gzwwWriteSpecB h userExt I Zc Cc HZr (gzwwL prog gEnv m0 os0)
     (gzww_small_of_body rfl
       (gzww_small_body h Cc (gzwwSpecs_comp h userExt I Zc Cc) (gzwwSpecs_memcpy h userExt I Zc Cc) rfl))
     (gzww_large_s1 h Cc (gzwwSpecs_comp h userExt I Zc Cc) _ (gzww_large_s2 h _ rfl
@@ -205,11 +205,15 @@ noncomputable def frozenGzwriteSpecsR3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) (GzInitPostC prog gEnv m0 os0))
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0))
     (CF : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (FrozenGzCompPost prog gEnv m0 os0))
+    (IR : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
+      (GzInitPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzInitPostCWrR prog gEnv m0 os0))
+    (CcR : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
+      (GzCompPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzCompPostC2R prog gEnv m0 os0))
     (hV : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
       (GzVacatePre prog gEnv m0 os0) (FrozenGzVacatePost prog gEnv m0 os0))
     (hVP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzvprintf
@@ -217,7 +221,7 @@ noncomputable def frozenGzwriteSpecsR3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hCW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzclose_w
       (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
     (HPT : GzwaFrozenWriteTightHyp prog gEnv m0 os0) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
-    (HL : GzwaLowerRest prog gEnv m0 os0) (HI : GzwaInitRestHyp prog gEnv m0 os0)
+    (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
     (hW10 : GzwaZlibInvGap prog gEnv m0 os0)
     (Bsetp : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzsetparams
       (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32I32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
@@ -225,9 +229,9 @@ noncomputable def frozenGzwriteSpecsR3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
     (hgzprintf : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzprintf_contract) :
     FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
-  let Wc := gzwwWriteSpec h userExt HI HL.1 I Zc Cc
+  let Wc := gzwwWriteSpec h userExt HZr IR Zc Cc
   frozenGzwriteSpecsR2 h userExt (gzwwInitF I) (gzwwZeroF Zc) CF (gzwwWriteSpecF userExt HPT Wc) hV hVP hCW
-    HWr HL hW10 Zc Cc Wc
+    HWr HZr hW10 Zc CcR Wc
     (gzwa_fwrite_if h userExt HWr Wc (gzwaWriteSpecs_write h userExt Wc) (gzwaWriteSpecs_err h userExt Wc))
     (gzwaPutsSpecC h userExt HWr Wc) Bsetp Bputc hgzprintf
 

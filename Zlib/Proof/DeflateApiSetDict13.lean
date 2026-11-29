@@ -47,14 +47,14 @@ theorem sd_fill_measure {a a' l' : Nat} (hle : a' ≤ a) (hsum : a' + l' = a + 2
 def SDLAFillP (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (P : SymState → Mem → Prop)
     (Q : SymState → Nat → Nat → Mem → Prop) : Prop :=
   ∀ mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv (m : Mem) (la ss : Nat)
-    (str : Nat) (mI mW : Mem) (written : List String),
+    (str : Nat) (mI mW : Mem),
     SDLHead prog gEnv m0 os0 P mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5
       av nv m la ss →
     Q (sdLIn dw dictB dictOff' dlen' sb soff w av nv ss (la - 2) m os) str 0 mI →
     SymHeap1B prog.tags mI os mW os dw.stBid 0 internalStateSchema
       ((FieldVals.empty.set "strstart" (.int .u32 (BitVec.ofNat 32 str))).set "lookahead"
         (.int .u32 (BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 3).toInt -
-          BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 1).toInt))) written →
+          BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 1).toInt))) ["lookahead", "strstart"] →
     FillWindowPre prog gEnv m0 os0 mW os [.ptr dw.stBid 0] ∧
     ∀ mP, FrozenFillWindowPost prog gEnv m0 os0 mW os [.ptr dw.stBid 0] .void mP os →
       P (sdLS0 dw dictB dictOff' dlen' sb soff w av nv m5 os) mP
@@ -64,14 +64,14 @@ the loop-head value. -/
 def SDLAPin (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (P : SymState → Mem → Prop)
     (Q : SymState → Nat → Nat → Mem → Prop) : Prop :=
   ∀ mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv (m : Mem) (la ss : Nat)
-    (str : Nat) (mI mW : Mem) (written : List String),
+    (str : Nat) (mI mW : Mem),
     SDLHead prog gEnv m0 os0 P mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5
       av nv m la ss →
     Q (sdLIn dw dictB dictOff' dlen' sb soff w av nv ss (la - 2) m os) str 0 mI →
     SymHeap1B prog.tags mI os mW os dw.stBid 0 internalStateSchema
       ((FieldVals.empty.set "strstart" (.int .u32 (BitVec.ofNat 32 str))).set "lookahead"
         (.int .u32 (BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 3).toInt -
-          BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 1).toInt))) written →
+          BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 1).toInt))) ["lookahead", "strstart"] →
     readField? prog.tags mW (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
     readNatField? prog.tags mW (.ptr sb soff) "z_stream_s" "avail_in" =
       readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" ∧
@@ -82,11 +82,11 @@ theorem sdLAFill_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hF : SDLAFillP prog gEnv m0 os0 P Q) (hPin : SDLAPin prog gEnv m0 os0 P Q) :
     SDLAFill prog gEnv m0 os0 P (sdM1 prog.tags) Q := by
   intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv m la ss
-    strV nV str mI mW written hH hQ shb
+    strV nV str mI mW hH hQ shb
   obtain ⟨hpre, hP⟩ := hF mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv
-    m la ss str mI mW written hH hQ shb
+    m la ss str mI mW hH hQ shb
   obtain ⟨hstrmW, havW, hlkW⟩ := hPin mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize
-    mA m4 m5 av nv m la ss str mI mW written hH hQ shb
+    mA m4 m5 av nv m la ss str mI mW hH hQ shb
   refine ⟨hpre, fun mP hpo => ⟨hP mP hpo, ?_⟩⟩
   obtain ⟨⟨hbase, _⟩, stB5, sb5, soff5, look5, aI5, hargs5, hstrm5, hlk5, hai5, _⟩ := hpo
   obtain ⟨_, _, _, sP, strmP, sbB, soffB, dwB, nI, nI', aI, aI', lk, lk', hargsB, hspB, hstrmB, hwinB, _, _, _,

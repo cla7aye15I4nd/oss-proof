@@ -1,6 +1,7 @@
 import Zlib.Proof.GzwriteApiStep
 import Zlib.Proof.GzwriteWrBase
 import Zlib.Proof.GzwriteWrW3
+import Zlib.Proof.GzwriteLowerRest
 
 /-! # The write-handle rest point (`Zlib.Proof.GzwriteApiRest`)
 
@@ -107,25 +108,19 @@ theorem gzwa_rest_comp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
 def GzwaZeroRestHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (m : Mem) (os : OSState) (gw : GzWitness) (rv : Val) (m' : Mem) (os' : OSState),
     GzZeroPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
-    GzZeroPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' →
+    Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' →
     GzwaRest prog.tags m gw.gzBid → GzwaRest prog.tags m' gw.gzBid
 
-/-- Named lower-layer obligation (W20): `gz_comp` on a handle without buffers (it runs `gz_init`, which sets
-`next_in = NULL`, `avail_in = 0`) ends at a rest point. -/
-def GzwaComp0RestHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ (m : Mem) (os : OSState) (gw : GzWitness) (fl : BitVec 32) (rv : Val) (m' : Mem) (os' : OSState),
-    GzCompPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .int .i32 fl] →
-    readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0 →
-    GzCompPostC2 prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .int .i32 fl] rv m' os' →
-    GzwaRest prog.tags m' gw.gzBid
+/-- `GzwaZeroRestHyp` holds (the lower layer's `gzw_zeroRest`). -/
+theorem gzwa_zeroRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} : GzwaZeroRestHyp prog gEnv m0 os0 :=
+  fun m os gw rv m' os' hp hpo hr => Zlib.Proof.Gzwrite.gzw_zeroRest m os gw rv m' os' hp hpo hr
 
 /-- `gz_comp` keeps the rest point. -/
 theorem gzwa_rest_compC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    (HC0 : GzwaComp0RestHyp prog gEnv m0 os0)
     {m4 m5 : Mem} {os4 os5 : OSState} {gw4 : GzWitness} {fl : BitVec 32} {rv : Val}
     (hpre4 : GzWriteStepPre prog gEnv m0 os0 m4 os4 gw4)
-    (hcpre : GzCompPre prog gEnv m0 os0 m4 os4 [.ptr gw4.gzBid 0, .int .i32 fl])
-    (hpo : GzCompPostC2 prog gEnv m0 os0 m4 os4 [.ptr gw4.gzBid 0, .int .i32 fl] rv m5 os5)
+    (_hcpre : GzCompPre prog gEnv m0 os0 m4 os4 [.ptr gw4.gzBid 0, .int .i32 fl])
+    (hpo : Zlib.Proof.Gzwrite.GzCompPostC2R prog gEnv m0 os0 m4 os4 [.ptr gw4.gzBid 0, .int .i32 fl] rv m5 os5)
     (hr : GzwaRest prog.tags m4 gw4.gzBid) : GzwaRest prog.tags m5 gw4.gzBid := by
   obtain ⟨hlib4, hinv4, hmode4, hfresh4, hsv4, hms4⟩ := hpre4
   have hpreF : GzWriteStepPreCore false prog gEnv m0 os0 m4 os4 gw4 :=
@@ -135,13 +130,9 @@ theorem gzwa_rest_compC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     rcases hi with ⟨_, _, _, _, _, _, size, _, _, _, _, _, _, _, _, _, _, _, _, f3, _⟩
     exact ⟨size, f3⟩
   by_cases hs0 : s = 0
-  · subst hs0; exact HC0 m4 os4 gw4 fl rv m5 os5 hcpre hs hpo
-  · obtain ⟨gw5, _, hin5, _, S⟩ := hpo.1.2 gw4 fl rfl hpreF s hs (by omega)
-    exact gzwa_rest_comp h hinv4 hmode4 hpo.1.1.1.1 S hin5 hs (by omega) hr
-
-/-- The lower-layer rest-point obligations (W20). -/
-def GzwaLowerRest (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  GzwaZeroRestHyp prog gEnv m0 os0 ∧ GzwaComp0RestHyp prog gEnv m0 os0
+  · subst hs0; exact hpo.2 gw4.gzBid fl rfl hs
+  · obtain ⟨gw5, _, hin5, _, S⟩ := hpo.1.1.2 gw4 fl rfl hpreF s hs (by omega)
+    exact gzwa_rest_comp h hinv4 hmode4 hpo.1.1.1.1.1 S hin5 hs (by omega) hr
 
 /-- The rest clause after consuming `aI - aI'` bytes from the front. -/
 theorem gzwa_restclause_step {nI nI' : Val} {aI aI' B : Nat} {ib : BlockId} (hB : B < 2 ^ 62)
@@ -182,14 +173,6 @@ theorem gzwa_preT_of_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   obtain ⟨hgz, _⟩ := hargs
   rw [hgz] at hr ⊢
   exact gzwa_tight_of_rest hstep.2.1 hstep.2.2.1 hr
-
-/-- Lower-layer rest point after `gz_init` (both exits): `avail_in = 0`, `next_in = NULL` on success, `size = 0`
-on failure. -/
-def GzwaInitRestHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ (m : Mem) (os : OSState) (gw : GzWitness) (rv : Val) (m' : Mem) (os' : OSState),
-    GzInitPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
-    GzInitPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' →
-    GzwaRest prog.tags m' gw.gzBid
 
 /-- Named obligation on this layer's own `gz_write` (W20): it ends at a rest point. -/
 def GzwaWriteRestHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=

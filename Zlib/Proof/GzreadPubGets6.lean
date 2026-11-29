@@ -27,6 +27,7 @@ def GzrpGetsTail5Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stri
     (strict = true → os1.readBudget.isSome = true) →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzgets (GzrpGetsPost prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv]).onReturn →
+    readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (CTy.int IntKind.i8).ptr k
       { regs := gzrpGRegs5 gw.gzBid b o bv (bv.toInt.toNat - 1), stack := [], mem := m1, os := os1 }
       ((gzrpGetsTail LA).drop 5)
@@ -57,8 +58,8 @@ theorem gzrp_gets_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {strict : Bool} {contracts : ContractEnv} {LA : LoopAnn}
     (H5 : GzrpGetsTail5Hyp prog gEnv m0 os0 strict contracts LA) :
     GzrpGetsTail4Hyp prog gEnv m0 os0 strict contracts LA := by
-  intro m os gw b o bv k m1 os1 gw1 hgw hmode St hbf hbud hk
-  have H5' := H5 m os gw b o bv k m1 os1 gw1 hgw hmode St hbf hbud hk
+  intro m os gw b o bv k m1 os1 gw1 hgw hmode St hbf hbud hk hsk
+  have H5' := H5 m os gw b o bv k m1 os1 gw1 hgw hmode St hbf hbud hk hsk
   unfold gzrpGetsTail at H5' ⊢
   dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzgets, gzrpGCfg] at H5' ⊢
   simp only [List.drop] at H5' ⊢

@@ -43,6 +43,25 @@ returned as 1 (358) and line 410 restores `a2 − len ≤ size` before the retur
 `gzsetparams`); the loose bound is needed only for `gz_comp`'s / `gz_vacate`'s internal pre (lines 405-410).
 `hW3` is kept exactly (`GzwwW3`, `GzwriteWrW3.lean`).  Confirmed by the lower agent (coordinator, round 3).
 
+## Hand-off, round 7 (supersedes rounds 1-6 where they differ)
+Bundle: `frozenGzwriteSpecsR7 h userExt hInit2 D R DP hLFO hFin HPT hVP hCW hgzprintf` (`GzwriteApiTop5`).
+* `HWr` is gone.  `GzWritePostC` carries `GzWriteRest m gz → GzWriteRest m' gz`, and `gzwa_writeRest` derives
+  `GzwaWriteRestHyp` from it.
+  - Every exit of `gz_write` re-establishes the rest point.
+  - Paths before the loops: the implication is threaded through `GzwwRest4Hyp`, `Rest5Hyp`, `Rest6Hyp` and
+    `GzwwBranchHyp`.
+  - Small loop: the rest point is computed locally after the `memcpy` (`o + a + copy ≤ size`).  `gz_comp` keeps
+    it (`gzwa_rest_comp`).
+  - Large loop: the exits reset to `(next_in = in, avail_in = 0)`.
+  - `GzwwJoin` carries the implication.
+* `HI` / `HL` are gone: `gz_init`, `gz_comp` and `gz_zero` are taken with the lower R posts (`GzInitPostCWrR`,
+  `GzCompPostC2R`, `GzZeroPostCR`); `GzwaZeroRestHyp` is `gzwa_zeroRest`.  gzwrite, gzfwrite, gzputs, gzputc,
+  gzflush and gzsetparams depend only on `hInit2`, `D`, `R`, `DP`, `hLFO`, `hFin`.
+* `gzclose_w`: `GzwriteApiCloseW4` proves the zero-if segment (`gzwa_cw_seg1`) and the `gz_comp(Z_FINISH)`
+  segment (`gzwa_cw_seg2`).  The remaining hypothesis is `GzwaCloseWTail3HypC`: the `size` block, the
+  `gz_error` / `free` / `close` / `free` tail, and the final effect.
+* The `gzclose_w` helpers no longer depend on the read side: `GzwriteApiCloseW1` holds copies.
+
 ## Hand-off, round 6 (supersedes rounds 1-5 where they differ)
 Bundle: `frozenGzwriteSpecsR6 h userExt hInit2 D R DP hLFO hFin HPT HWr HL hVP hCW hgzprintf` (`GzwriteApiTop5`).
 `hW3` and `hW10` are gone.

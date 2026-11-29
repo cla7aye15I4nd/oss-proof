@@ -33,7 +33,7 @@ theorem sdLIns_pre_next {prog : Prog} {dw : DeflateWitness} {mI : Mem} {os : OSS
     (hpre : SDLInsPreW prog dw mI str vals ih hsh hm wk hsz wblk pblk hblk)
     (hpost : SDLInsPostW prog dw mI os str vals hm wk pblk hblk H mA hv m1 pblk1 m2 hblk2)
     (hw1 : dw.winBid ≠ dw.stBid) (hw2 : dw.winBid ≠ dw.prevBid) (hw3 : dw.winBid ≠ dw.headBid)
-    (hn1 : str + 3 < wblk.size) (hn2 : ∃ u : UInt8, wblk.bytes (str + 3) = .byte u) (hn3 : str + 4 < 65536) :
+    (hn1 : str + 3 < wblk.size) (hn2 : ∃ u : UInt8, wblk.bytes (str + 3) = .byte u) (hn3 : str + 3 < 65536) :
     SDLInsPreW prog dw m2 (str + 1) (vals.set "ins_h" (.int .u32 H)) H hsh hm wk hsz wblk pblk1 hblk2 := by
   obtain ⟨_, _, hsh_, hhm, hwin, hpv, hhd, hwm, hwk, hsh16, hm32, hhm', _, hwb, _, _, hpb, hpp, hpsz, hpev,
     hhb, hhp, hhsz, hhev, hrd, hsp, hsh', hph⟩ := hpre

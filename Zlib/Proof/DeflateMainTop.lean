@@ -236,6 +236,15 @@ appended in place because `dmt_extra_of` (`DeflateMainTrlPost`) reads its last c
 
 ## Hand-off (newest state, read this first)
 
+Round 16 (newest, OPEN DISCREPANCY): `DeflateProgressG` / `DeflateProgressGL` are FALSE at the `block_done`
+`avail_out == 0` return when the entry `last_flush = flush` and `pending ≠ 0` with `avail_out < 8`
+(after a completed `Z_SYNC_FLUSH`, `deflatePrime(strm, 16, v)` leaves `pending = 2`; `deflate(strm, Z_SYNC_FLUSH)`
+with `avail_in = 0`, `avail_out = 3` returns `Z_OK` with `pending = 4`, `last_flush = -1`; components 1–3
+unchanged, so `(…, 4, 1) ≮ (…, 2, 0)`; `DeflateMainDoneMeas.dm_done_ret_cex`). Proposed fix: premise
+`lf = -1 ∨ lf = flush → 8 ≤ availOut` (`dm_done_ret_meas`). Also needed for that return (and for the frozen
+`DeflatePostC` emit clause there): the output accounting of the leading `flush_pending` at the dispatch entry
+(`aO3 ≤ aOm + pending3`, not in `DMDispPre`), and the block-post clause `r = 1 → flush ≠ 4`.
+
 Round 14–15 (newest): the `DeflateX` flip is done. Frozen-to-be post: `DeflatePostWF := DeflatePostW ∧
 DeflateMain.DeflateXExtra` (`DeflateMainSpec`); the body proves `DeflatePostWFT` (sym clause under the entry rest
 clause), the continuations return `DeflatePostWFC` / `DeflatePostWFCL` (`DeflateXExtraC`: not-finish under
@@ -244,8 +253,14 @@ clause), the continuations return `DeflatePostWFC` / `DeflatePostWFCL` (`Deflate
 conditional `sym_next` carry (`DeflateSymRestAt m3 … m3 → DeflateSymRestAt m3 … mm`). Summary leaf
 `DeflateMainAll`: `deflate_safe`, `deflateSpecW` / `WD` (post `DeflatePostW`), `deflateSpecWF` / `WFD`
 (post `DeflatePostWF`), one structure `DeflateGaps`. New spec-pass items: `symRestBlk` (`DMBlockSymRest`, block
-post), `symRestPre` (rest predicate). Still not a spec item: `done` (`DMDBDoneParts6`: request 31, the
-`avail_out == 0` return post and `DMTrlPre` on the `block_done` fall-through).
+post), `symRestPre` (rest predicate), `trAlignBiValid` (`DMTrAlignBiValid`, request 31), `trAlignEmits`
+(`DMTrAlignEmits`, request 32). The one remaining non-spec field is `doneRest` (`DMDBDoneRest`): the
+`block_done` `avail_out == 0` return post and `DMTrlPre` on the fall-through, from `dmDoneOut` (which now also
+carries the field frame `∀ fld ∉ dmDoneW, … m' … = … m2 …`, from `TrAlignPost` / `TrStoredBlockPost` and
+`dm_ch_flds`). Plan: `PostC m3 → m'` (ret `-2`) by `dm_compose_in` with `dm_stepIn_of_blk` + `dm_stepIn_local`
+(the `CLEAR_HASH` leg needs `DMCHOut → DMLocal`), then `dmt_compose` with `dmt_step_lfl` for the
+`flush_pending` (+ `last_flush`) leg; the emit-tuple clauses as in `dmDBRetMeas2..4_of` (from `blockPostX`), the
+pending component from `trAlignEmits` / the stored-block header.
 
 
 Round 10 (newest): top theorem `deflate_safe_of_tail43` (`DeflateMainTop10`); the `block_done` branch is

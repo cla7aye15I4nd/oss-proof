@@ -1,4 +1,5 @@
 import Zlib.Proof.GzwriteCompInitRe
+import Zlib.Proof.GzwriteLowerRest
 
 /-! # The gzwrite lower layer, closed (`Zlib.Proof.GzwriteLowerAll`)
 
@@ -11,6 +12,20 @@ All in namespace `Zlib.Proof.Gzwrite`. Each takes `h`, `userExt`, `hInit2`, `D`,
   (`GzwriteCompInitRe.lean`; there is no `HI` any more. The old `HI` form is `gzCompSpecC2H` / `gzCompSpecC2F`.)
 * `gzZeroSpecCF h userExt hInit2 D R hLFO hFin : FrozenCallSpec … gz_zero GzZeroPre GzwriteWr.GzZeroPostC`
 * `gzVacateSpecCF h userExt hInit2 D R hLFO hFin : FrozenCallSpec … gz_vacate GzVacatePre FrozenGzVacatePost`
+
+Rest-point variants (`GzwriteLowerRest.lean`, re-exported here):
+
+* `gzInitSpecCWrR h userExt hInit2 : … gz_init GzInitPre GzInitPostCWrR`. Its post is `GzwriteWr.GzInitPostC` plus
+  `GzWriteRest m'`.
+* `gzCompSpecC2R h userExt hInit2 D R hLFO hFin : … gz_comp GzCompPre GzCompPostC2R`. Its post is `GzCompPostC2`
+  plus "`size = 0` on entry → `GzWriteRest m'`". `gzCompSpecC2` is derived from it.
+* `gzZeroSpecCFR h userExt hInit2 D R hLFO hFin : … gz_zero GzZeroPre GzZeroPostCR`. Its post is
+  `GzwriteWr.GzZeroPostC` plus "rest point on entry → rest point at exit" (every return).
+  The upper agent's `GzwaZeroRestHyp` over this post is `gzw_zeroRest`.
+* `gzw_compPostC_rest`, `gzw_comp0Rest`, `gzw_initPostC_rest`, `gzw_vacatePost_rest0`, `gzw_vacatePost_r1`.
+
+`FrozenGzInitPostC` now also carries `GzWriteRest m'`. The old form is `FrozenGzInitPostC0`, which the `gz_zero`
+environment uses.
 
 The parameters:
 

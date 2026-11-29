@@ -12,7 +12,7 @@ private theorem gzwa_i32_toInt2' {x : Int} (h1 : -2 ^ 31 ≤ x) (h2 : x < 2 ^ 31
 theorem gzwa_setp_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzwriteWr.GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     {contracts : ContractEnv}
     (hlu_e : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
     (hctr : contracts "gz_zero" = some Zc.spec.toCallContract)
@@ -82,7 +82,7 @@ theorem gzwa_setp_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         dsimp only [gzwaSetpTail3, gzwriteTU_fn_gzsetparams, annotateCStmt, annotateCStmtAux,
           annotateCStmtListAux, List.drop]
         exact gzwa_zeroIf h Zc hctr HZr rfl rfl F
-          (fun k' hk' m4 os4 gw4 F4 hR4 => gzwa_setp_ret_err h hinv F4 (hR4 (hR3 hrest)) (hk'.trans hk))
+          (fun k' hk' m4 os4 gw4 F4 hR4 _ => gzwa_setp_ret_err h hinv F4 (hR4 (hR3 hrest)) (hk'.trans hk))
           (fun m4 os4 gw4 F4 hfz _ hR4 => HT3 m os gw lv st k m4 os4 gw4 hinv F4 (by
             unfold readIntField? at hdir0 ⊢
             rw [hfz "direct" (by simp), hpr3 "direct" _ (by gz_schema_field_tac) (by decide)]; exact hdir0)

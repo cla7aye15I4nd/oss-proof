@@ -59,6 +59,9 @@ def GzwDeflateProgressG (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (
     readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' →
     availOut' < availOut →
     (readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-1) → 8 ≤ availOut) →
+    (readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt →
+      flush.toInt ≠ 0 → flush.toInt ≠ 4 → ∀ p,
+      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some p → p ≠ 0 → 8 ≤ availOut) →
     Tuple5Lt (gzwDeflateFlushMeasure prog.tags m' dw availIn' flush.toInt)
       (gzwDeflateFlushMeasure prog.tags m dw availIn flush.toInt)
 

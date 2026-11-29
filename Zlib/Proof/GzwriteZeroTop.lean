@@ -14,8 +14,9 @@ set_option maxRecDepth 200000
 /-- Callee environment of `gz_zero`. -/
 noncomputable def gzZeroSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    {PI : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC0 prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) PI)
     (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0)) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt)
@@ -35,18 +36,19 @@ def GzZeroTermHyp (LI : BlockId → Mem → OSState → Mem → OSState → BitV
     LI gz mm osm m os f → IF gz m os m' os' sk → sk ≠ 0 → μ gz m' os' < μ gz m os
 
 /-- The state-level residual of `gz_zero` for one call. -/
-def GzZeroResidual (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cfg : AnnConfig) (contracts : ContractEnv)
+def GzZeroResidual (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (Q : Prop)
+    (PI : Mem → OSState → List Val → Val → Mem → OSState → Prop) (cfg : AnnConfig) (contracts : ContractEnv)
     (LI : BlockId → Mem → OSState → Mem → OSState → BitVec 32 → Prop)
     (IF : BlockId → Mem → OSState → Mem → OSState → BitVec 64 → Prop)
     (m : Mem) (os : OSState) (gz : BlockId) : Prop :=
-  let k := fnEntryPost gzwriteTU_fn_gz_zero (GzwZeroPostC prog gEnv m0 os0) m os [.ptr gz 0]
+  let k := fnEntryPost gzwriteTU_fn_gz_zero (GzwZeroPostCQ Q prog gEnv m0 os0) m os [.ptr gz 0]
   ∃ sz, StructAt prog.tags m gz 0 gzStateSchema true FieldVals.empty ∧
     readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some sz ∧
     (sz = 0 → GzInitPre prog gEnv m0 os0 m os [.ptr gz 0]) ∧
-    (sz = 0 → ∀ rv m1 os1, FrozenGzInitPostC0 prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 →
+    (sz = 0 → ∀ rv m1 os1, PI m os [.ptr gz 0] rv m1 os1 →
       rv = .int .i32 (BitVec.ofInt 32 (-1)) → k.onReturn (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1) ∧
     ∀ m1 os1, ((sz ≠ 0 ∧ m1 = m ∧ os1 = os) ∨
-        (sz = 0 ∧ ∃ rv, FrozenGzInitPostC0 prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 ∧
+        (sz = 0 ∧ ∃ rv, PI m os [.ptr gz 0] rv m1 os1 ∧
           rv ≠ .int .i32 (BitVec.ofInt 32 (-1)))) →
       ∃ a, StructAt prog.tags m1 gz 136 zStreamSchema true FieldVals.empty ∧
         readNatField? prog.tags m1 (.ptr gz 136) "z_stream_s" "avail_in" = some a ∧
@@ -71,25 +73,27 @@ def GzZeroResidual (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cfg : 
 
 theorem gzZero_vcFn_of_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    {PI : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC0 prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) PI)
+    (hPI : ∀ m os args rv m1 os1, PI m os args rv m1 os1 → FrozenGzInitPostC0 prog gEnv m0 os0 m os args rv m1 os1)
     (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0))
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0)) (Q : Prop)
     (LI : BlockId → Mem → OSState → Mem → OSState → BitVec 32 → Prop)
     (IF : BlockId → Mem → OSState → Mem → OSState → BitVec 64 → Prop)
     (HT : GzZeroTermHyp LI IF)
     (Res : ∀ m os (gw : GzWitness), GzZeroPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
-      GzZeroResidual prog gEnv m0 os0 (gzZeroCfg LI (Classical.choose HT)) (gzZeroSpecs h userExt I C).toContracts
+      GzZeroResidual prog gEnv m0 os0 Q PI (gzZeroCfg LI (Classical.choose HT)) (gzZeroSpecs h userExt I C).toContracts
         LI IF m os gw.gzBid) :
     vcFn prog zlibPointerConfig (gzZeroSpecs h userExt I C) gzwriteTU_fn_gz_zero
       (annotateCStmt (gzZeroCfg LI (Classical.choose HT)) gzwriteTU_fn_gz_zero.body)
-      (GzZeroPre prog gEnv m0 os0) (GzwZeroPostC prog gEnv m0 os0) := by
-  refine gz_zero_vcFn h _ rfl _ (fun m os gw hpre => ?_)
+      (GzZeroPre prog gEnv m0 os0) (GzwZeroPostCQ Q prog gEnv m0 os0) := by
+  refine gz_zero_vcFn h _ Q rfl _ (fun m os gw hpre => ?_)
   have hj : ∀ i, (gzZeroCfg LI (Classical.choose HT)).joins i = none := fun _ => rfl
   have hg : ∀ i, (gzZeroCfg LI (Classical.choose HT)).gotoLoops i = none := fun _ => rfl
   have hl0 : (gzZeroCfg LI (Classical.choose HT)).loops 0 = some (gzZeroLoopAnn LI (Classical.choose HT)) := rfl
   obtain ⟨sz, hsat, hsz, hpreI, Hret, Hmain⟩ := Res m os gw hpre
-  refine gzZero_entry h _ hj I rfl hsat hsz hpreI Hret (fun m1 os1 hc1 => ?_)
+  refine gzZero_entry h _ hj I hPI rfl hsat hsz hpreI Hret (fun m1 os1 hc1 => ?_)
   obtain ⟨a, hst, hav, hpreC, HretC, Hloop⟩ := Hmain m1 os1 hc1
   refine gzZero_compTest h _ hj C rfl hst hav hpreC HretC (fun m2 os2 hc2 => ?_)
   obtain ⟨hrefl, HB, HX⟩ := Hloop m2 os2 hc2

@@ -67,7 +67,7 @@ theorem gzwa_flush_ret_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem gzwa_flush_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzwriteWr.GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_zero" = some Zc.spec.toCallContract)
     (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
     (HT4 : GzwaFlushTail4Hyp prog gEnv m0 os0 contracts) :
@@ -113,6 +113,7 @@ theorem gzwa_flush_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨⟨{ gw with msg? := none }, rfl, hpre3⟩, fun rv m4 os4 hpo => ?_⟩
     rw [Zc.post_eq] at hpo
     have hrest4 : GzwaRest prog.tags m4 gw.gzBid := HZr m3 os { gw with msg? := none } _ m4 os4 ⟨_, rfl, hpre3⟩ hpo hrest3
+    replace hpo := hpo.1
     obtain ⟨gw4, _, F4, _⟩ := hpo.2 { gw with msg? := none } rfl hpre3
     have F34 := gzw_frozenStepPost_trans F0 F4
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by

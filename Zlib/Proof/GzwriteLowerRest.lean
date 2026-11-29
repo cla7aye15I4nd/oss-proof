@@ -97,4 +97,50 @@ theorem gzw_vacatePost_r1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [hg'] at hsz hni hai
   exact ⟨gw', sz, ib, a, hg', hinw, hsz, hni, hai, hlt⟩
 
+
+/-- `GzwriteWr.GzZeroPostC` plus: a call at a rest point ends at a rest point (on every return). -/
+def GzZeroPostCR (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  GzwriteWr.GzZeroPostC prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ gz, args = [.ptr gz 0] → GzWriteRest prog.tags m gz → GzWriteRest prog.tags m' gz
+
+private theorem gzw_zeroCQ_to_R {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
+    (hpo : GzwZeroPostCQ True prog gEnv m0 os0 m os args rv m' os') : GzZeroPostCR prog gEnv m0 os0 m os args rv m' os' :=
+  ⟨by rw [← gzw_zeroPostC_eq_wr]; exact hpo.1, hpo.2 trivial⟩
+
+private theorem gzw_zeroR_to_CQ {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
+    (hpo : GzZeroPostCR prog gEnv m0 os0 m os args rv m' os') : GzwZeroPostCQ True prog gEnv m0 os0 m os args rv m' os' :=
+  ⟨by rw [gzw_zeroPostC_eq_wr]; exact hpo.1, fun _ => hpo.2⟩
+
+/-- **`gz_zero`, closed, with the rest point**: parameters the `deflate`-family specs and the two `deflate` facts
+only. -/
+noncomputable def gzZeroSpecCFR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
+      (GzZeroPre prog gEnv m0 os0) (GzZeroPostCR prog gEnv m0 os0) :=
+  (gzZeroSpecCQ h userExt (gzInitSpecC h userExt hInit2) (fun _ _ _ _ _ _ hp => ⟨hp.1, hp.2.1⟩)
+      (fun _ _ gz _ _ _ hp => hp.2.2 gz rfl) (gzCompSpecC h userExt hInit2 D R hLFO hFin)).weakenPost
+    (fun _ _ _ _ _ _ _ hpo => gzw_zeroCQ_to_R hpo)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_frozenZeroPost_stack ⟨h1, h2, h3, h4, h5⟩ hp (gzw_zeroR_to_CQ hpo).1.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_zeroCQ_to_R (gzw_zeroPostCQ_drop ⟨h1, h2, h3, h4, h5⟩
+      (gzw_frozenZeroPost_stack ⟨h1, h2, h3, h4, h5⟩ hp (gzw_zeroR_to_CQ hpo).1.1).2.1 hp (gzw_zeroR_to_CQ hpo)))
+
+/-- The upper agent's `GzwaZeroRestHyp` over `GzZeroPostCR` (the post of `gzZeroSpecCFR`); `GzwaRest` is
+`GzWriteRest` (same body). -/
+theorem gzw_zeroRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    ∀ (m : Mem) (os : OSState) (gw : GzWitness) (rv : Val) (m' : Mem) (os' : OSState),
+      GzZeroPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
+      GzZeroPostCR prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' →
+      GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m' gw.gzBid :=
+  fun _ _ gw _ _ _ _ hpo hr => hpo.2 gw.gzBid rfl hr
+
 end Zlib.Proof.Gzwrite

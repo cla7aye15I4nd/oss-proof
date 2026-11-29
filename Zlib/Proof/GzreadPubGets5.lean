@@ -36,6 +36,7 @@ def GzrpGetsTail4Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stri
     (strict = true → os1.readBudget.isSome = true) →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzgets (GzrpGetsPost prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv]).onReturn →
+    readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (CTy.int IntKind.i8).ptr k
       { regs := gzrpGRegs gw.gzBid b o bv, stack := [], mem := m1, os := os1 } ((gzrpGetsTail LA).drop 3)
 
@@ -68,7 +69,7 @@ theorem gzrp_gets_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (by decide) (fun _ hp => by cases hp) (by vc_field_vals_tac) ?_
   by_cases hz : sk = 0
   · subst hz
-    exact vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl (H4' m1 os1 gw1 hgw hmode St hbf hbud hk))
+    exact vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl (H4' m1 os1 gw1 hgw hmode St hbf hbud hk (by first | exact hsk | (rw [hg1]; exact hsk) | (rw [← hg1]; exact hsk))))
   · refine vcBranch_int_ne_zero (fun he => hz ?_) ?_
     · have := congrArg BitVec.toInt he
       have e : (BitVec.ofInt IntKind.i64.bits sk).toInt = sk := by
@@ -93,7 +94,7 @@ theorem gzrp_gets_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     dsimp only
     refine ⟨(HS _ _ _ hbud hpS).1, fun rv m2 os2 hpo => ?_⟩
     have hcoh := ((HS _ _ _ hbud hpS).2 rv m2 os2 hpo).1
-    obtain ⟨r, gw2, hrv, _, hinvI, _, hb1', hb2', F⟩ := hcoh gw1 (by rw [hg1]) St.1
+    obtain ⟨r, gw2, hrv, hr01, hinvI, hskR, hb1', hb2', F⟩ := hcoh gw1 (by rw [hg1]) St.1
     subst hrv
     have hg2 : gw2.gzBid = gw.gzBid := F.1.2.2.1.trans hg1
     have St2 : GzrpUSt prog gEnv m0 os0 m os gw m2 os2 gw2 := by
@@ -121,5 +122,6 @@ theorem gzrp_gets_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
         · rename_i hc'; exact absurd ((of_decide_eq_true hc').trans hm1) hr
         · rfl) (vcBranch_int_eq_zero rfl ?_)
       exact H4' m2 os2 gw2 hgw hmode St2 hbf (fun hs => hb2' (hbud hs)) hk
+        (by first | exact hskR (hr01.resolve_right hr) | (rw [← hg2]; exact hskR (hr01.resolve_right hr)) | (rw [hg2]; exact hskR (hr01.resolve_right hr)))
 
 end Zlib.Proof.GzreadPub

@@ -117,9 +117,9 @@ theorem gzwa_coerce_write_lit1 {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
 noncomputable def gzwaPutcSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.GzwriteWr.GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (Zlib.Proof.GzwriteWr.GzCompPostC2 prog gEnv m0 os0))
+      (GzCompPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzCompPostC2R prog gEnv m0 os0))
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (Zlib.Proof.GzwriteWr.GzWritePreT prog gEnv m0 os0) (Zlib.Proof.GzwriteWr.GzWritePostC prog gEnv m0 os0)) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt) :=

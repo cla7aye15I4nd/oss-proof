@@ -23,7 +23,7 @@ def dbG4_DistClause (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop
   ∀ (K : ContPost) (L : Nat) (s0 : SymState) (r r' : RegEnv) (m m3 m5 : Mem) (os : OSState) (n : Nat)
     (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv : Nat),
     dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv → 3 ≤ ml →
-    (ms < 2 ^ 32 ∧ 1 ≤ dbK4_ud ss ms) ∧ dbK4_ud ss ms ≤ 32768
+    ms + 2 ≤ ss ∧ ss - 1 - ms ≤ 32768
 
 theorem dbG4_prevFacts_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (hDist : dbG4_DistClause prog gEnv m0 os0) :
@@ -32,8 +32,8 @@ theorem dbG4_prevFacts_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
   obtain ⟨hd1, hd2⟩ := hDist K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hctx h3
-  have hd0 : 1 ≤ dbK4_ud ss ms := hd1.2
-  have hdc30 : fdDCode (dbK4_ud ss ms) < 30 := fdDCode_lt h hd0 hd2
+  have hd0 : 1 ≤ ss - 1 - ms := by omega
+  have hdc30 : fdDCode (ss - 1 - ms) < 30 := fdDCode_lt h hd0 hd2
   obtain ⟨sbC, soffC, dwC, sblkC, s5C, hstC, hinvC, hsb0C, hs5C, hmeC, _, hrfC, hrvC⟩ := dbC3_ctx_frame h hctx
   obtain ⟨hl1, hl2, hr0, _, _, hmid, hlkC, hssC, hmlC, hmsC, hins, _, hhh', hr'r, hbm35, hrd184, hrd164, hrd160, _⟩ :=
     hctx
@@ -134,7 +134,7 @@ theorem dbG4_prevFacts_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     obtain ⟨bv_lc, _, hbv_lc_eq, hbv_lt⟩ := hrd_lc (ml - 3) (by omega)
     unfold rlLIdx; rw [← hbv_lc_eq]; omega
   have hL_le := symLtreeFreq_le_bl pblk0 litBuf (sn0 / 3) (rlLIdx ml)
-  have hD_le := symDtreeFreq_le_bl pblk0 litBuf (sn0 / 3) (fdDCode (dbK4_ud ss ms))
+  have hD_le := symDtreeFreq_le_bl pblk0 litBuf (sn0 / 3) (fdDCode (ss - 1 - ms))
   -- reads at m
   have hss32 : ss < 2 ^ 32 := (readVal_u32_of_readNatField?_schema hok rfl
       (fd := ⟨"strstart", 172, .typedef "uInt" (.int .u32), 4, 4⟩) rfl rfl hssC).1
@@ -180,7 +180,7 @@ theorem dbG4_prevFacts_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hrl : ∀ x, x ≠ "hash_head" → x ∉ fastScratch → r'.lookup x = s0.regs.lookup x := fun x h1 h2 =>
     (hr'r x h1).trans (hregs x h2)
   refine ⟨dw.pbufBid, ms, sn0, se0, litBuf,
-    symLtreeFreq pblk0 litBuf (sn0 / 3) (rlLIdx ml), symDtreeFreq pblk0 litBuf (sn0 / 3) (fdDCode (dbK4_ud ss ms)),
+    symLtreeFreq pblk0 litBuf (sn0 / 3) (rlLIdx ml), symDtreeFreq pblk0 litBuf (sn0 / 3) (fdDCode (ss - 1 - ms)),
     hlib6, (hrl "s" (by decide) (by decide)).trans hl1,
     (hrl _ (by decide) (by decide)).trans (by rw [hr0]; rfl),
     (hrl _ (by decide) (by decide)).trans (by rw [hr0]; rfl),

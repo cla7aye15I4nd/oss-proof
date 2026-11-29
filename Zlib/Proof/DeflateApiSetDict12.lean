@@ -368,7 +368,7 @@ def SDLInsPreW (prog : Prog) (dw : DeflateWitness) (m : Mem) (str : Nat)
   vals "prev" = some (.ptr dw.prevBid 0) ∧
   vals "head" = some (.ptr dw.headBid 0) ∧
   vals "w_mask" = some (.int .u32 (BitVec.ofNat 32 (2 ^ wk - 1))) ∧ wk ≤ 15 ∧
-  hsh ≤ 16 ∧ hm < 2 ^ 32 ∧ hm < hsize ∧ str + 3 < 65536 ∧
+  hsh ≤ 16 ∧ hm < 2 ^ 32 ∧ hm < hsize ∧ str + 2 < 65536 ∧
   m.blocks dw.winBid = some wblk ∧ str + 2 < wblk.size ∧ (∃ u : UInt8, wblk.bytes (str + 2) = .byte u) ∧
   m.blocks dw.prevBid = some pblk ∧ pblk.perm = .rw ∧ 2 * 2 ^ wk ≤ pblk.size ∧ pblk.baseAddr.toNat % 2 = 0 ∧
   m.blocks dw.headBid = some hblk ∧ hblk.perm = .rw ∧ 2 * hsize ≤ hblk.size ∧ hblk.baseAddr.toNat % 2 = 0 ∧
@@ -538,14 +538,14 @@ re-establishes `P` with a smaller outer measure. -/
 def SDLAFill (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (P : SymState → Mem → Prop) (M1 : SymState → Nat)
     (Q : SymState → Nat → Nat → Mem → Prop) : Prop :=
   ∀ mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv (m : Mem) (la ss : Nat)
-    (strV nV : Val) (str : Nat) (mI mW : Mem) (written : List String),
+    (strV nV : Val) (str : Nat) (mI mW : Mem),
     SDLHead prog gEnv m0 os0 P mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5
       av nv m la ss →
     Q (sdLIn dw dictB dictOff' dlen' sb soff w av nv ss (la - 2) m os) str 0 mI →
     SymHeap1B prog.tags mI os mW os dw.stBid 0 internalStateSchema
       ((FieldVals.empty.set "strstart" (.int .u32 (BitVec.ofNat 32 str))).set "lookahead"
         (.int .u32 (BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 3).toInt -
-          BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 1).toInt))) written →
+          BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 1).toInt))) ["lookahead", "strstart"] →
     FillWindowPre prog gEnv m0 os0 mW os [.ptr dw.stBid 0] ∧
     ∀ mP, FrozenFillWindowPost prog gEnv m0 os0 mW os [.ptr dw.stBid 0] .void mP os →
       P (sdLS0 dw dictB dictOff' dlen' sb soff w av nv m5 os) mP ∧
@@ -597,7 +597,7 @@ theorem sdLAfter_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   simp only [IntKind.signed, ↓reduceIte, IntKind.inRange, valIntNum]
   refine ⟨by decide, ?_⟩
   sdl_eq_step shb , "lookahead"
-  obtain ⟨hpre, hpost⟩ := hfill _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ m la ss strV nV str mI m_cur _ hH hQ shb
+  obtain ⟨hpre, hpost⟩ := hfill _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ m la ss strV nV str mI m_cur hH hQ shb
   -- `fill_window(s);`
   rw [vcStmtListGen_singleton_mk, vcStmtGen_expr_mk, vcExprDiscard_call_mk, vcExprR_call_mk]
   refine vcExprR_var_fnProto h.base rfl rfl (by decide) (by decide) h.prog_fnProtos_fill_window ?_

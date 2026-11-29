@@ -141,9 +141,8 @@ theorem gzwa_comp_inv5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem gzwa_flush_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0))
-    {contracts : ContractEnv} (hctr : contracts "gz_comp" = some Cc.spec.toCallContract)
-    (HC0 : GzwaComp0RestHyp prog gEnv m0 os0) :
+      (GzCompPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzCompPostC2R prog gEnv m0 os0))
+    {contracts : ContractEnv} (hctr : contracts "gz_comp" = some Cc.spec.toCallContract) :
     GzwaFlushTail4Hyp prog gEnv m0 os0 contracts := by
   intro m os gw fl k m4 os4 gw4 hinv0 F4 h0 h4 hrest4 hk
   have F4c := F4
@@ -173,8 +172,9 @@ theorem gzwa_flush_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨by rw [hargs4]; exact gzwa_compPre hpre4 h0 (by omega), fun rv m5 os5 hpo => ?_⟩
   rw [Cc.post_eq, hargs4] at hpo
   have hrest5 : GzwaRest prog.tags m5 gw.gzBid := by
-    have := gzwa_rest_compC h HC0 hpre4 (gzwa_compPre hpre4 h0 (by omega)) hpo (by rw [hb4]; exact hrest4)
+    have := gzwa_rest_compC h hpre4 (gzwa_compPre hpre4 h0 (by omega)) hpo (by rw [hb4]; exact hrest4)
     rw [hb4] at this; exact this
+  replace hpo := hpo.1
   unfold vcCast
   simp only [vcPureCast?, CTy.unqual, CTy.isVoid, ↓reduceIte]
   have hpreF : GzWriteStepPreCore false prog gEnv m0 os0 m4 os4 gw4 :=

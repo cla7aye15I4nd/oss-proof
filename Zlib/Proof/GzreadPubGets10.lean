@@ -18,7 +18,7 @@ def GzrpGInvM (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 s : SymS
     (∀ rb, s0.os.readBudget = some rb → ∃ rb', s.os.readBudget = some rb' ∧ rb' ≤ rb) ∧
     (s0.os.readBudget.isSome = true → s.os.readBudget.isSome = true) ∧
     (∃ blk, s.mem.blocks b = some blk ∧ blk.perm = .rw ∧ o.toInt.toNat + bv.toInt.toNat ≤ blk.size) ∧
-    s.stack = []
+    readIntField? prog.tags s.mem (.ptr gz 0) "gz_state" "skip" = some 0 ∧ s.stack = []
 
 /-- The `gzgets` state `s` with `j` bytes copied (`buf = str + j`, `left = len - 1 - j`), relative to the
 loop-entry state `s0`. -/
@@ -90,7 +90,7 @@ theorem gzrp_gets_mid_of_at {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hbf : GzrpGetsBuf m os gw b o bv)
     (hA : GzrpGAtP prog gEnv m0 os0 (gzrpGS0 gw.gzBid b o bv m1 os1) s gw.gzBid b o bv j eolV nV) :
     ∃ gw2, GzrpGetsMid prog gEnv m0 os0 m os gw b o bv s.mem s.os gw2 j := by
-  obtain ⟨_, _, hj, ho0, h2, gw1', gw2, S1', hg1', F, hinv2, hb1, hb2, ⟨blk, hb, hrw, hsz⟩, _⟩ := hA
+  obtain ⟨_, _, hj, ho0, h2, gw1', gw2, S1', hg1', F, hinv2, hb1, hb2, ⟨blk, hb, hrw, hsz⟩, _, _⟩ := hA
   have e : gw1' = gw1 := GzStateInvBase.gzr_witness_unique S1'.2.1 St.2.2.1 (hg1'.trans St.2.2.2.1.symm) S1'.2.2.1
   subst e
   obtain ⟨_, hW, _, _⟩ := hbf
@@ -112,7 +112,7 @@ theorem gzrp_gets_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {strict : Bool} {contracts : ContractEnv}
     (HI : GzrpGetsIterHyp prog gEnv m0 os0 strict contracts) :
     GzrpGetsLoopHyp prog gEnv m0 os0 strict contracts (gzrpGLA prog gEnv m0 os0 strict) := by
-  intro m os gw b o bv K m1 os1 gw1 hgw hmode St hbf h2 hbud hk HX
+  intro m os gw b o bv K m1 os1 gw1 hgw hmode St hbf h2 hbud hk hsk HX
   have Mid0 := gzrp_gets_mid0 St hbf
   have HI' := HI m os gw b o bv
   unfold gzrpGBody gzrpGLoop gzrpGetsTail at HI'
@@ -127,7 +127,7 @@ theorem gzrp_gets_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       gw.gzBid b o bv 0 .undef .undef := by
     refine ⟨rfl, ?_, by omega, ho0, h2, gw1, gw1, St.1, St.2.2.2.1,
       gzrd_frozenStep_mono (fun _ h => h.elim) (Zlib.Proof.Gzread.gzr_frozenStepPost_refl St.1), St.2.2.1,
-      fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Mid0.2.2.2, rfl⟩
+      fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Mid0.2.2.2, hsk, rfl⟩
     show gzrpGRegs5 gw.gzBid b o bv (bv.toInt.toNat - 1) = _
     rw [Nat.sub_zero, Nat.add_zero, gzrp_i64_ofNat_toNat ho0]
   have hmeas0 : gzrpGMeas (gzrpGS0 gw.gzBid b o bv m1 os1) = bv.toInt.toNat - 1 := by
@@ -154,10 +154,10 @@ theorem gzrp_gets_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨gw2, hM⟩ := gzrp_gets_mid_of_at hgw St hbf hA'
     rcases s' with ⟨r', stk', mm, oss⟩
     have hrg := hA'.2.1
-    obtain ⟨_, _, _, _, _, _, _, _, _, hstk⟩ := hA'.2.2.2.2.2
-    dsimp only at hrg hstk
+    obtain ⟨_, _, _, _, _, _, _, _, _, hskA, hstk⟩ := hA'.2.2.2.2.2
+    dsimp only at hrg hstk hskA
     subst hrg; subst hstk
-    exact HX mm oss gw2 j' e' n' _ hM
+    exact HX mm oss gw2 j' e' n' _ hM hskA
   refine HI' _ m1 os1 gw1 s1 j eolV nV hgw hmode St hbf hbud hk hAt hjL (fun s' j' e' n' hjj he hA' => ?_)
     (fun s' j' e' n' hA' => exitK s' j' e' n' hA')
   have key : ∀ (X : Prop), X → X ∧ X := fun _ h => ⟨h, h⟩

@@ -197,9 +197,28 @@ def deflateFlushMeasure (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) (availI
   let pend := (readNatField? tags m st "internal_state" "pending").getD 0
   (t.1, t.2.1, t.2.2.1, pend + (if lf = flush ∨ lf = -1 then 0 else 8), if lf = -1 then 1 else 0)
 
+/-- The pre-correction-34 form of `DeflateProgressG` (guard only for `last_flush = -1`), as an internal fact
+relative to the memory after the `last_flush = flush` store (where the correction-34 guard is not available). -/
+def DeflateProgressG0 (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (m' : Mem) : Prop :=
+  ∀ sb soff dw flush availIn availIn' availOut availOut',
+    args = [.ptr sb soff, .int .i32 flush] →
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+    readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null →
+    0 ≤ flush.toInt → flush.toInt ≤ 5 →
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some availIn →
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some availIn' →
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some availOut →
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' →
+    availOut' < availOut →
+    (readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-1) → 8 ≤ availOut) →
+    Tuple5Lt (deflateFlushMeasure prog.tags m' dw availIn' flush.toInt)
+      (deflateFlushMeasure prog.tags m dw availIn flush.toInt)
+
 /-- Proposed loop-termination clause: every output-producing call strictly decreases
 `deflateFlushMeasure`, provided a call entered with `last_flush = -1` has at least 8 bytes of output
-space (the marker of `_tr_stored_block` / `_tr_align` is at most 7 bytes). -/
+space (the marker of `_tr_stored_block` / `_tr_align` is at most 7 bytes); correction 34: the same for a call
+entered with `last_flush = flush ∉ {Z_NO_FLUSH, Z_FINISH}` and bytes pending (zlib.h: "make sure that avail_out
+is greater than six when the flush marker begins"). -/
 def DeflateProgressG (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (m' : Mem) : Prop :=
   ∀ sb soff dw flush availIn availIn' availOut availOut',
     args = [.ptr sb soff, .int .i32 flush] →
@@ -212,6 +231,9 @@ def DeflateProgressG (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (m' 
     readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' →
     availOut' < availOut →
     (readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-1) → 8 ≤ availOut) →
+    (readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt →
+      flush.toInt ≠ 0 → flush.toInt ≠ 4 → ∀ p,
+      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some p → p ≠ 0 → 8 ≤ availOut) →
     Tuple5Lt (deflateFlushMeasure prog.tags m' dw availIn' flush.toInt)
       (deflateFlushMeasure prog.tags m dw availIn flush.toInt)
 
@@ -237,6 +259,8 @@ def DeflateProgressGL (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (m'
     readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' →
     availOut' < availOut →
     (lf = -1 → 8 ≤ availOut) →
+    (lf = flush.toInt → flush.toInt ≠ 0 → flush.toInt ≠ 4 → ∀ p,
+      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some p → p ≠ 0 → 8 ≤ availOut) →
     Tuple5Lt (deflateFlushMeasure prog.tags m' dw availIn' flush.toInt)
       (deflateFlushMeasureL prog.tags m dw availIn flush.toInt lf)
 

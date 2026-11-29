@@ -81,9 +81,8 @@ private theorem gzww_ne_m1 {r : BitVec 32} (hr : r ≠ BitVec.ofInt 32 (-1)) (h 
 theorem gzww_rest_of4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (GzInitPostC prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzInitPostCWrR prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_init" = some I.spec.toCallContract)
-    (HI : GzwriteApi.GzwaInitRestHyp prog gEnv m0 os0)
     (L : Nat → Option LoopAnn) (H4 : GzwwRest4Hyp prog gEnv m0 os0 contracts L) :
     GzwwRestHyp prog gEnv m0 os0 contracts L := by
   intro m os gw bufPtr len k hpre hlen hstep hk
@@ -123,7 +122,8 @@ theorem gzww_rest_of4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [I.pre_eq]
     refine ⟨⟨gw, rfl, hstep, f3⟩, fun rv m1 os1 hpo => ?_⟩
     rw [I.post_eq] at hpo
-    have hR1 : GzWriteRest prog.tags m1 gw.gzBid := HI m os gw _ m1 os1 ⟨gw, rfl, hstep, f3⟩ hpo
+    have hR1 : GzWriteRest prog.tags m1 gw.gzBid := hpo.2 gw.gzBid rfl
+    replace hpo := hpo.1
     obtain ⟨gw1, _, F1⟩ := hpo.2 gw rfl hstep
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
       obtain ⟨⟨⟨_, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
@@ -161,7 +161,7 @@ theorem gzww_rest_of4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem gzww_rest4_of5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_zero" = some Zc.spec.toCallContract)
     (HZr : GzwriteApi.GzwaZeroRestHyp prog gEnv m0 os0)
     (L : Nat → Option LoopAnn) (H5 : GzwwRest5Hyp prog gEnv m0 os0 contracts L) :
@@ -212,8 +212,10 @@ theorem gzww_rest4_of5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [Zc.pre_eq]
     refine ⟨⟨gw1, by rw [hb1], hpre1⟩, fun rv m2 os2 hpo => ?_⟩
     rw [Zc.post_eq] at hpo
+    have hpoR := hpo
+    replace hpo := hpo.1
     have hR12 : GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m2 gw.gzBid := fun hr =>
-      HZr m1 os1 gw _ m2 os2 ⟨gw1, by rw [hb1], hpre1⟩ hpo (hR1 hr)
+      HZr m1 os1 gw _ m2 os2 ⟨gw1, by rw [hb1], hpre1⟩ hpoR (hR1 hr)
     obtain ⟨gw2, hb2', F2, hav2⟩ := hpo.2 gw1 (by rw [hb1]) hpre1
     have F12 := gzw_frozenStepPost_trans F0 F2
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by

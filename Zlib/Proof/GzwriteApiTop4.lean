@@ -84,9 +84,9 @@ noncomputable def gzwwCompF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
 noncomputable def gzwaSetpSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0))
+      (GzCompPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzCompPostC2R prog gEnv m0 os0))
     (DP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateParams
       (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0)) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt) :=
@@ -96,9 +96,9 @@ section
 variable {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
+      (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0))
+      (GzCompPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzCompPostC2R prog gEnv m0 os0))
     (DP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateParams
       (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0))
 
@@ -146,21 +146,22 @@ noncomputable def frozenGzwriteSpecsR4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hCW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzclose_w
       (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
     (HPT : GzwaFrozenWriteTightHyp prog gEnv m0 os0) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
-    (HL : GzwaLowerRest prog gEnv m0 os0) (HI : GzwaInitRestHyp prog gEnv m0 os0)
+    (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
     (hW10 : GzwaZlibInvGap prog gEnv m0 os0)
     (DP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateParams
       (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0))
     (HTsp : GzwaSetpTail3Hyp prog gEnv m0 os0
-      (gzwaSetpSpecs h userExt (gzZeroSpecCF h userExt hInit2 D R hLFO hFin)
-        (gzCompSpecC2 h userExt hInit2 D R hLFO hFin) DP).toContracts)
+      (gzwaSetpSpecs h userExt (gzZeroSpecCFR h userExt hInit2 D R hLFO hFin)
+        (gzCompSpecC2R h userExt hInit2 D R hLFO hFin) DP).toContracts)
     (HRpc : GzwaPutcRestHyp prog gEnv m0 os0
-      (gzwaSpecs h userExt (gzZeroSpecCF h userExt hInit2 D R hLFO hFin)
-        (gzCompSpecC2 h userExt hInit2 D R hLFO hFin)).toContracts)
+      (gzwaSpecs h userExt (gzZeroSpecCFR h userExt hInit2 D R hLFO hFin)
+        (gzCompSpecC2R h userExt hInit2 D R hLFO hFin)).toContracts)
     (hgzprintf : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzprintf_contract) :
     FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
-  frozenGzwriteSpecsR3 h userExt (gzInitSpecCWr h userExt hInit2) (gzZeroSpecCF h userExt hInit2 D R hLFO hFin)
+  frozenGzwriteSpecsR3 h userExt (gzInitSpecCWr h userExt hInit2) (gzZeroSpecCFR h userExt hInit2 D R hLFO hFin)
     (gzCompSpecC2 h userExt hInit2 D R hLFO hFin) (gzwwCompF (gzCompSpecC2 h userExt hInit2 D R hLFO hFin))
-    (gzVacateSpecCF h userExt hInit2 D R hLFO hFin) hVP hCW HPT HWr HL HI hW10
-    (gzwaSetpSpec h userExt _ _ DP HL.1 HTsp) (gzwaPutcSpecOf h userExt _ HRpc) hgzprintf
+    (gzInitSpecCWrR h userExt hInit2) (gzCompSpecC2R h userExt hInit2 D R hLFO hFin)
+    (gzVacateSpecCF h userExt hInit2 D R hLFO hFin) hVP hCW HPT HWr HZr hW10
+    (gzwaSetpSpec h userExt _ _ DP HZr HTsp) (gzwaPutcSpecOf h userExt _ HRpc) hgzprintf
 
 end Zlib.Proof.GzwriteApi

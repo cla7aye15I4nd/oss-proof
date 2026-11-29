@@ -3,6 +3,7 @@ import Zlib.Proof.DeflateMainDoneInv
 import Zlib.Proof.DeflateMainGzDone
 import Zlib.Proof.DeflateMainXExtra
 import Zlib.Proof.DeflateMainDBXE
+import Zlib.Proof.DeflateMainDoneMeas
 
 /-!
 # `deflate()` — summary (`Zlib.Proof.DeflateMainAll`)

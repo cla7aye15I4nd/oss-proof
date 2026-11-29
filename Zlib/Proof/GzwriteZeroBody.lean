@@ -19,7 +19,7 @@ theorem gzw_skip_exists {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem
 theorem gzw_ofIntCast_u32_zero : Sem.ofIntCast .u32 (valIntNum .i32 (BitVec.ofInt 32 0)) = .int .u32 0 := rfl
 
 theorem gzw_zero_H6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    {mE : Mem} {osE : OSState} {gwE : GzWitness} {gz : BlockId} {mm : Mem} {osm : OSState} {gwM0 : GzWitness}
+    {Q : Prop} {mE : Mem} {osE : OSState} {gwE : GzWitness} {gz : BlockId} {mm : Mem} {osm : OSState} {gwM0 : GzWitness}
     (hgE : gwE.gzBid = gz) (hgM : gwM0.gzBid = gz)
     (Pe : FrozenGzWriteStepPostCore true prog gEnv m0 os0 mE osE gwE mm osm gwM0)
     (hPE : GzWriteStepPre prog gEnv m0 os0 mE osE gwE)
@@ -30,7 +30,7 @@ theorem gzw_zero_H6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     {sz : Nat} {ib : BlockId} {s0 : Int} {mH : Mem} {osH : OSState}
     (hsH : readIntField? prog.tags mH (.ptr gz 0) "gz_state" "skip" = some s0)
     {kk : ContPost}
-    (hkk : kk.onReturn = (fnEntryPost gzwriteTU_fn_gz_zero (GzwZeroPostC prog gEnv m0 os0) mE osE [.ptr gz 0]).onReturn)
+    (hkk : kk.onReturn = (fnEntryPost gzwriteTU_fn_gz_zero (GzwZeroPostCQ Q prog gEnv m0 os0) mE osE [.ptr gz 0]).onReturn)
     (K : ∀ m'' os'' nv' rv' (f' : BitVec 32) (vals : FieldVals) (sk : BitVec 64),
         GzZeroSkipDec prog.tags gz mH osH m'' os'' sk → GzwZeroLI prog gEnv m0 os0 gz mm osm m'' os'' f' →
         StructAt prog.tags m'' gz 0 gzStateSchema true vals → vals "skip" = some (.int .i64 sk) →
@@ -69,7 +69,8 @@ theorem gzw_zero_H6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     have hSk := hS0.withField (by gz_schema_field_tac : gzStateSchema.field? "skip" = some _) hrk
     refine K m os (.int .u32 n) (.int .i32 r) 0 _ (BitVec.ofInt 64 (s0 - n.toNat))
       ⟨s0, s0 - n.toNat, hsH, hsk, fun hsk0 => ?_⟩
-      ⟨sz, ib, B.1, B.2, hav0, ⟨_, hni0, Or.inr ⟨min sz s0.toNat, by omega, rfl⟩⟩,
+      ⟨sz, ib, B.1, B.2, hav0, ⟨_, hni0, Or.inr ⟨min sz s0.toNat, by omega, rfl⟩,
+        fun _ => Or.inr ⟨min sz s0.toNat, by omega, rfl⟩⟩,
         fun _ blk hb s hs j hj1 hj2 => ?_⟩ hSk (by simp [FieldVals.set]; try rfl)
     · have hne0 : s0 - n.toNat ≠ 0 := fun e => hsk0 (by rw [e]; rfl)
       have h0 : 0 ≤ s0 := by omega
@@ -98,8 +99,13 @@ theorem gzw_zero_H6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
       (fun _ _ => ⟨_, 0, hni2, hav2, Or.inl ⟨rfl, Or.inr ⟨0, by omega, rfl⟩⟩⟩)
     have hr1' : r.toInt = -1 := by rw [hre]; decide
     obtain ⟨e, he, hne0⟩ := hr1 hr1'
+    have hRm2 : GzWriteRest prog.tags m2 gw.gzBid := gzw_rest_of_tight hsz2 hin2 hni2 hav2 (Or.inr ⟨0, by omega, rfl⟩)
     rw [hkk]
-    show GzwZeroPostC prog gEnv m0 os0 mE osE [.ptr gz 0] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os
+    show GzwZeroPostCQ Q prog gEnv m0 os0 mE osE [.ptr gz 0] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os
+    refine ⟨?_, fun _ gz' ha _ => ?_⟩
+    rotate_left
+    · have e : gz' = gz := by simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.symm
+      subst e; rw [← hg]; exact hRm2
     subst hgE
     refine gzw_zeroPostC_mk rfl hPE ⟨⟨gwE, BitVec.ofInt 32 (-1), gw, rfl, rfl, Or.inr (by decide), T'.1, fun fld hf => ?_,
       fun s hs hp => ?_, fun _ => ⟨e, ?_, hne0⟩, fun h => absurd h (by decide)⟩, gwE, gw, rfl, T'⟩ T'
@@ -112,12 +118,12 @@ theorem gzw_zero_H6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
 
 /-- **`GzwZeroBodyHyp` holds**: one iteration of the `gz_zero` loop. -/
 theorem gzw_zero_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    (userExt : ExtHandler)
+    (userExt : ExtHandler) {PI : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPostC0 prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) PI)
     (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0)) :
-    GzwZeroBodyHyp prog gEnv m0 os0 (gzwZeroCfg prog gEnv m0 os0) (gzZeroSpecs h userExt I C).toContracts := by
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0)) (Q : Prop) :
+    GzwZeroBodyHyp prog gEnv m0 os0 Q (gzwZeroCfg prog gEnv m0 os0) (gzZeroSpecs h userExt I C).toContracts := by
   intro m os gwE gz mm osm gwM0 hgE hgM Pe hPE hfE hszE m' os' nv rv f hli kk hkk K
   obtain ⟨sz, ib, hmem, W, hav0, hnI, hby⟩ := hli
   obtain ⟨gw, hg, _, hpre⟩ := gzw_wit_pre W
@@ -140,7 +146,24 @@ noncomputable def gzZeroSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (GzwZeroPostC prog gEnv m0 os0) :=
-  gzZeroSpecB h userExt I C (gzw_zero_body h userExt I C)
+  (gzZeroSpecB h userExt I (fun _ _ _ _ _ _ hp => hp) False (fun hf => hf.elim) C
+    (gzw_zero_body h userExt I C False)).weakenPost (fun _ _ _ _ _ _ _ hpo => hpo.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_frozenZeroPost_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_zeroPostC_drop ⟨h1, h2, h3, h4, h5⟩
+      (gzw_frozenZeroPost_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1).2.1 hp hpo)
+
+/-- **`gz_zero`, closed, with the rest-point clause**, against a `gz_init` spec whose post gives the rest point. -/
+noncomputable def gzZeroSpecCQ {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    {PI : Mem → OSState → List Val → Val → Mem → OSState → Prop}
+    (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init (GzInitPre prog gEnv m0 os0) PI)
+    (hPI : ∀ m os args rv m1 os1, PI m os args rv m1 os1 → FrozenGzInitPostC0 prog gEnv m0 os0 m os args rv m1 os1)
+    (hIR : ∀ m os gz rv m1 os1, PI m os [.ptr gz 0] rv m1 os1 → GzWriteRest prog.tags m1 gz)
+    (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0)) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
+      (GzZeroPre prog gEnv m0 os0) (GzwZeroPostCQ True prog gEnv m0 os0) :=
+  gzZeroSpecB h userExt I hPI True (fun _ => hIR) C (gzw_zero_body h userExt I C True)
 
 /-- **`gz_zero`, closed** (frozen post), against the coherent `gz_init` and `gz_comp` specs. -/
 noncomputable def gzZeroSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

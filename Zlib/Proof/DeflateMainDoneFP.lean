@@ -238,6 +238,13 @@ theorem dm_tr_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m'
     · refine ⟨blk, (hpres b (by simp [hb]) (fun h => hT (Or.inl h)) (fun h => hT (Or.inr h)) id).trans hb,
         BlockMetaEq.refl blk, fun hnm => absurd (htm.resolve_left (touchesBlock_nil _)) hnm⟩
 
+/-- The `internal_state` fields the `block_done` branch may change (`_tr_align` / `_tr_stored_block` /
+`CLEAR_HASH` + the `lookahead == 0` reset). -/
+def dmDoneW : List String := ["bi_buf", "bi_valid", "bi_used", "pending", "insert", "block_start", "strstart", "slid"]
+
+theorem dm_notin_sub {l1 l2 : List String} (hs : ∀ x ∈ l1, x ∈ l2) {f : String} (h : f ∉ l2) : f ∉ l1 :=
+  fun hm => h (hs _ hm)
+
 theorem dm_tra_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m' : Mem} {os os' : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
     (hinv2 : DeflateStateInv prog.tags gEnv m2 (.ptr sb soff) dw) (hsl2 : DeflateRestSlack prog.tags m2 dw)
@@ -245,7 +252,10 @@ theorem dm_tra_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m
     (hbv : ∀ bv, readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8) :
     os' = os ∧ DMLocal prog gEnv m0 os0 m2 m' os sb soff dw ∧
     readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "sym_next" =
-      readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "sym_next" := by
+      readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "sym_next" ∧
+    (∀ fld, fld ∉ (["bi_buf", "bi_valid", "bi_used", "pending"] : List String) →
+      readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" fld =
+        readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" fld) := by
   obtain ⟨⟨_, hos, hlib, sP, sp, dw', _, _, hargs, hsP, hinvA, hinvB, _, _, _, hfld, hfp, hspp, _⟩, dw'', hargs'',
     hle⟩ := hpo
   subst hos hsP
@@ -262,7 +272,8 @@ theorem dm_tra_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m
   injection hargs'' with e2 _
   refine ⟨rfl, dm_tr_local hinv2 hsl2 hlib hinvB (fun fld hf => hfld fld (fun hm => hf (by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢
-    rcases hm with h | h | h <;> simp [h]))) hfp hspp hle hbv, by unfold readNatField?; rw [hfld _ (by decide)]⟩
+    rcases hm with h | h | h <;> simp [h]))) hfp hspp hle hbv, by unfold readNatField?; rw [hfld _ (by decide)],
+    fun fld hf => hfld fld (dm_notin_sub (by decide) hf)⟩
 
 theorem dm_tsb_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m' : Mem} {os os' : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
@@ -272,7 +283,10 @@ theorem dm_tsb_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m
     readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "sym_next" =
       readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "sym_next" ∧
     readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "match_available" =
-      readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "match_available" := by
+      readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "match_available" ∧
+    (∀ fld, fld ∉ (["bi_buf", "bi_valid", "bi_used", "pending"] : List String) →
+      readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" fld =
+        readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" fld) := by
   obtain ⟨⟨_, hos, hlib, sP, _, _, _, sp, dw', _, _, _, hargs, hsP, hinvA, hinvB, _, _, _, _, hbv0, _, hfld, hfp,
     hspp, _⟩, dw'', _, hle⟩ := hpo
   subst hos hsP
@@ -287,7 +301,7 @@ theorem dm_tsb_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m
   have e := deflateStateInv_unique_de hinv2 hinvA
   subst e
   refine ⟨rfl, dm_tr_local hinv2 hsl2 hlib hinvB hfld hfp hspp hle (fun bv h => ?_),
-    by unfold readNatField?; rw [hfld _ (by decide)], by unfold readNatField?; rw [hfld _ (by decide)]⟩
+    by unfold readNatField?; rw [hfld _ (by decide)], by unfold readNatField?; rw [hfld _ (by decide)], hfld⟩
   rw [hbv0] at h; injection h with h; omega
 
 end Zlib.Proof.DeflateMain
