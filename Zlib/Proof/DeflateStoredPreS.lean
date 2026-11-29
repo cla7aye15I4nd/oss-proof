@@ -4,8 +4,7 @@ import Zlib.Proof.DeflateStoredSpec
 # `deflate_stored`: the precondition variants (`Zlib.Proof.DeflateStoredPreS`)
 
 The proof is carried out against `DeflateStoredPre2` (over the weakened block pre `DsBlockPreW`); the top-level
-specs are obtained by strengthening the precondition to the frozen `DeflateStoredPre ∧ DsStoredS3` and to the
-frozen `DeflateStoredPre ∧ DsNotFinish`.
+spec is obtained by strengthening the precondition to the frozen `DeflateStoredPre` (`ds_frozen_mono`).
 -/
 
 namespace Zlib.Proof
@@ -43,25 +42,25 @@ noncomputable def ds_strengthenPre {prog : Prog} {cfg : PointerConfig} {ext : Ex
     sym_eq := f.sym_eq, paramTys_eq := f.paramTys_eq, retTy_eq := f.retTy_eq, variadic_eq := f.variadic_eq,
     pre_eq := rfl, post_eq := f.post_eq }
 
-theorem ds_frozenNF_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
+theorem ds_frozen_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
     {os0 os : OSState} {args : List Val} {bs : List BlockId}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (hslot : StackSlotExt bs m_clean m)
-    (hp : DeflateStoredPre prog gEnv m0 os0 m_clean os args ∧ DsNotFinish prog m_clean args) :
-    DeflateStoredPre prog gEnv m0 os0 m os args ∧ DsNotFinish prog m args := by
-  rcases hp with ⟨⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, hf0, hf5,
-      htc, hinv, ⟨st, hst, hst113⟩, ⟨ti, hti⟩, ⟨to_, hto⟩, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr,
-      r_ni, r_ai, r_no, r_ao, hout, hin_or, hslk0, ⟨lf, hlf, hne⟩, hacc⟩, sP2, fl2, hargs2, hlvl⟩, hnf⟩
+    (hp : DeflateStoredPre prog gEnv m0 os0 m_clean os args) :
+    DeflateStoredPre prog gEnv m0 os0 m os args := by
+  rcases hp with ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, hf0, hf5,
+      htc, hinv, ⟨st, hst, hst113, hst666⟩, ⟨ti, hti⟩, ⟨to_, hto⟩, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr,
+      r_ni, r_ai, r_no, r_ao, hout, hin_or, hslk0, ⟨lf, hlf, hne⟩, hacc⟩, sP2, fl2, hargs2, hlvl⟩
   subst hsp hstrm hargs
   obtain ⟨rfl, -⟩ := List.cons.inj hargs2
   rcases htc with ⟨_, _, sblk, hpeq, hsblk, hsperm, hsin, hsal⟩; cases hpeq
   obtain ⟨s0, hs0, _⟩ := hinv.1.2.1
   have hst_eq := hslot.agree dw.stBid (hslot.not_mem_of_some hs0)
   have hsb_eq := hslot.agree sb (hslot.not_mem_of_some hsblk)
-  refine ⟨⟨⟨hslot.libGlobalsOk hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, nO, aI, aO,
+  refine ⟨⟨hslot.libGlobalsOk hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, nO, aI, aO,
       rfl, rfl, rfl, hf0, hf5, ⟨sb, soff, sblk, rfl, hsb_eq.trans hsblk, hsperm, hsin, hsal⟩,
       stackSlotExt_deflateStateInv h hslot hinv,
-      ⟨st, by rw [readIntField?_congr_block _ hst_eq]; exact hst, hst113⟩,
+      ⟨st, by rw [readIntField?_congr_block _ hst_eq]; exact hst, hst113, hst666⟩,
       ⟨ti, by rw [readNatField?_congr_block _ hsb_eq]; exact hti⟩,
       ⟨to_, by rw [readNatField?_congr_block _ hsb_eq]; exact hto⟩, ?_,
       by rw [readField?_congr_block _ hst_eq]; exact hpo,
@@ -73,10 +72,7 @@ theorem ds_frozenNF_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
       hout.imp id (fun ⟨a, b⟩ => ⟨hslot.writable a, b⟩), hin_or.imp id (fun ⟨a, b, c⟩ => ⟨hslot.readable a, b, c⟩),
       hslk0.congr_block hst_eq, ⟨lf, by rw [readIntField?_congr_block _ hst_eq]; exact hlf, hne⟩,
       hacc.congr_block hsb_eq⟩,
-    .ptr dw.stBid 0, fl2, hargs2, by rw [readIntField?_congr_block _ hst_eq]; exact hlvl⟩,
-    fun stB hhd st h => hnf stB hhd st (by
-      have e : stB = dw.stBid := by simp at hhd; exact hhd.symm
-      subst e; rw [readIntField?_congr_block _ hst_eq] at h; exact h)⟩
+    .ptr dw.stBid 0, fl2, hargs2, by rw [readIntField?_congr_block _ hst_eq]; exact hlvl⟩
   rotate_left
   rcases hlvl_or with ⟨l, hl, hl0⟩ | ⟨dt, hdt⟩
   · exact Or.inl ⟨l, by rw [readIntField?_congr_block _ hst_eq]; exact hl, hl0⟩

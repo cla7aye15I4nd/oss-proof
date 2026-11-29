@@ -27,7 +27,7 @@ theorem ds_tailSt_own {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE 
     DsTailSt prog gEnv m0 os0 mE m1 os stBid flush := by
   obtain ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hT
+    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hT
   subst hstd
   obtain ⟨hinv1, ⟨mr1, mb1, hle1⟩, hkeep⟩ := hstep dw sb soff rfl hinv
   have hsbS : (m.blocks sb).isSome = true := by
@@ -85,7 +85,8 @@ theorem ds_tailSt_own {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE 
     (hz _).trans rni, (hzN _).trans rai, (hz _).trans rno, (hzN _).trans rao, haIle, haOle, hnie,
     fun h1 => ?_, ?_, hnoe, fun h1 => ?_, ?_, fun fld hf => (hfix fld hf).trans (hfz fld hf),
     fun hA => (hacc hA).congr_block hsbE, (hz _).trans hmsg, hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1,
-    hsbo, hdisjO, hinE, hfoot.2.2.2.2⟩
+    hsbo, hdisjO, hinE, hfoot.2.2.2.2,
+    ds_errno_congr hErrE (fun hs => hkeep _ (fun hm => ds_errno_ne_owned hlib hinv hm rfl) hs)⟩
   · obtain ⟨ib, ioff, f1, f2, f3⟩ := hnil h1
     have hs : (m.blocks ib).isSome = true := by
       rw [f3]

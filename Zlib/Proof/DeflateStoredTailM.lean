@@ -48,7 +48,7 @@ theorem ds_restSlack_bs0 {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId} 
   subst se
   obtain ⟨a1, a2⟩ := ds_slack_arith ss look ws wsz lb seI bs l2 w9 w15 k1 k2 k4 hbsnn
   exact ⟨a1, by omega, fun _ => rfl, hlt, fun h => absurd rfl h, fun h => absurd h (by decide), fun _ => rfl,
-    fun _ => hpl, fun h => absurd h (by decide), ⟨hlf1, hlf2⟩, fun h => absurd h (by omega)⟩
+    fun _ => hpl, fun h => absurd h (by decide), ⟨hlf1, hlf2⟩, fun h => absurd h (by omega), fun h => absurd h hst.2⟩
 
 /-- Obligation (C2b-else progress accounting): the progress tuple at the `need_more` return. -/
 def DsTailElseTupleOk (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=

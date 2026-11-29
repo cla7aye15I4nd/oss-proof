@@ -179,6 +179,16 @@ breaks (`avail_out < have = 5`), the tail emits an empty last stored block (pend
 `pending = 5 - avail_out > 0`, return `finish_started`: clause 22 fails (tuple equal except `pending` 0 → > 0);
 and with `status = 666`, `avail_in > 0` the exit has `block_start < strstart`: I11 fails.
 
+Fifteenth round (phase 2c + errno readability): `DsNotFinish` is gone from the top type; the frozen
+`DeflateBlockPre` now carries `status ≠ 666` (`ds_preW_of_frozen`, `ds_frozen_mono`). The finish clause
+`look' = 0` comes from the invariant's level-0 idle-lookahead clause (`DeflateIdleLookExtra`:
+`level = 0 → lookahead = 0`) at the exit memory (`ds_blockPost_of_tail`, `ds_blockPost_of_loop`). Rest-slack I12
+is vacuous (`status ≠ 666`, `DsRestX`). The errno clause `ErrnoReadable mE os → ErrnoReadable m os` is a new last
+conjunct of `StoredLoopState` and `DsTailSt`: state / window / `pending_buf` writes keep the errno block
+(`ds_errno_ne_owned`, `ds_errno_congr`), the stream cell is not the errno block (`ds_errno_ne_sb`),
+`flush_pending` by its post's errno clause, `read_buf` by `ErrnoReadable.of_readBufPost`, the
+`zmemcpy(next_out, window + …)` by `ErrnoReadable.step_range` with `BytesConcAt.of_readable`.
+
 Precondition: `DeflateStoredPre2 = DeflateStoredPre ∧ ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧
 DsAccOk prog.tags m stBid`. After the consolidated spec pass S1 (`last_flush ≠ -2`) and S2 (`sym_next = 0`,
 via `DeflateRestSlack` I3) follow from the frozen `DeflateStoredPre` (`ds_extra_of_pre`); the only local
@@ -214,25 +224,23 @@ noncomputable def deflateStoredSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     (dsTailVC_of (dsTail2VC_of (dsTailAVC_of (dsTailA1VC_of (dsTailA1aVC_of (dsTailA1aEndOk_holds h)) (dsTailA1bcVC_of (dsTailA1bcEndOk_holds h)) (dsTailA1dVC_holds h userExt) (dsTailNoUsedOk_holds h))) (dsTailBVC_of (dsTailT4VC_of (dsBlockDoneVC_holds h)))
       (dsTailCVC_of (dsTailC1VC_of (dsTailSlideVC_of (dsTailSlideAVC_holds h userExt) (dsTailSlideBVC_of (dsTailSlideBEndOk_holds h))) (dsTailFillVC_of (dsTailFill2VC_of (dsTailFillEndOk_holds h))) (dsTailNoFillOk_holds h)) (dsTailC2VC_of (dsTailC2aVC_of (dsTailC2bVC_of (dsTailThenVC_of (dsTailEmitVC_of (dsTailEmit2VC_of (dsTailEmit3VC_of dsTailFlushPreOk_holds dsTailEmitEndOk_holds)))) (dsTailElseOk_of (dsTailElseReadyOk_of dsTailElseTupleOk_holds))))))))
 
-/-- `deflate_stored` against the frozen precondition `DeflateStoredPre` (C6, S3 folded in) plus the one clause
-`DsNotFinish` (`status ≠ FINISH_STATE`), and the frozen postcondition `FrozenDeflateBlockPost`. -/
+/-- `deflate_stored` against exactly the frozen precondition `DeflateStoredPre` and the frozen postcondition
+`FrozenDeflateBlockPost`. -/
 noncomputable def deflateStoredSpec0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_stored
-      (fun m os args => DeflateStoredPre prog gEnv m0 os0 m os args ∧ DsNotFinish prog m args)
-      (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateStoredPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   ds_strengthenPre (deflateStoredSpec2 h userExt)
-    (fun _ _ _ hp => ⟨ds_preW_of_frozen hp.1 hp.2, ds_acc_of_frozen hp.1⟩)
-    (fun hslot hp => ds_frozenNF_mono h hslot hp)
+    (fun _ _ _ hp => ⟨ds_preW_of_frozen hp, ds_acc_of_frozen hp⟩)
+    (fun hslot hp => ds_frozen_mono h hslot hp)
 
 /-- Alias of `deflateStoredSpec0`. -/
 noncomputable def deflateStoredSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_stored
-      (fun m os args => DeflateStoredPre prog gEnv m0 os0 m os args ∧ DsNotFinish prog m args)
-      (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateStoredPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateStoredSpec0 h userExt
 
 end Zlib.Proof

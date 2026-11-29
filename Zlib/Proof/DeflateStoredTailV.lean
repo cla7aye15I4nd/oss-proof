@@ -88,7 +88,7 @@ theorem ds_tailSt_rbWin {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
   subst os1
   obtain ⟨hlib, dw, sbL, soffL, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hT
+    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hT
   subst hstd
   have esL := Option.some.inj (hinv.1.2.2.2.2.2.2.2.1.symm.trans hstrm)
   simp only [Val.ptr.injEq] at esL
@@ -224,7 +224,10 @@ theorem ds_tailSt_rbWin {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     by unfold readNatField?; rw [hz "avail_out" (by simp)]; exact rao, Nat.le_trans (Nat.le_of_lt hlt1) haIle, haOle,
     fun hh => absurd hh (Nat.ne_of_lt (Nat.lt_of_lt_of_le hlt1 haIle)), fun _ => ⟨ib, ioff0, hpE, ?_, hib1⟩, hrdIn', hnoe, fun h1 => ?_, ?_,
     fun fld hf => (hstfR fld).trans (hfz fld hf), fun hA => haccR (hacc hA), (hz "msg" (by simp)).trans hmsg,
-    hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, Or.inr ⟨hdE, hneE⟩, hfoot.2.2.2.2⟩,
+    hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, Or.inr ⟨hdE, hneE⟩, hfoot.2.2.2.2,
+    fun h0 => ErrnoReadable.of_readBufPost hpo.1 (fun sb' soff' hh => by
+      simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq] at hh
+      rw [← hh.1]; exact ds_errno_ne_sb hlib htc) (hErrE h0)⟩,
     hstfR, hrdOut, hporO, fun ai h => by rw [Option.some.inj (h.symm.trans rai)]; rw [hav'] at haiq'; exact haiq',
     hkeep, hz⟩
   · rw [hni']; congr 1

@@ -82,7 +82,7 @@ theorem ds_tailSt_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
   obtain ⟨⟨_, hos1, hlibF, strmP, sbq, soffq, dwq, nO, nO', aO, aO', pd, pd', bvq, bvq', hargs, hsp, hinvq, hinvq',
     haccF, hzF, hstF, rnoq, raoq, rnoq', raoq', rpd, rpd', rbv, rbv', hbv', _, hav', hpd', _, hlen0, hlenP, hporS,
     hfrF, hstkF, hnlF⟩, sbR, soffR, dwR, nOR, aOR, pdR, bvR, mrR, mbR, hargsR, hinvR, rnoR, raoR, rpdR, rbvR, hleR,
-    hsubR⟩ := hpo
+    hsubR, hErrF⟩ := hpo
   have e1 := (List.cons.inj hargs).1
   subst e1
   simp only [Val.ptr.injEq] at hsp
@@ -95,7 +95,7 @@ theorem ds_tailSt_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
   subst os1
   obtain ⟨hlib, dw, sbL, soffL, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hT
+    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hT
   subst hstd
   have esL := Option.some.inj (hinv.1.2.2.2.2.2.2.2.1.symm.trans hstrm)
   simp only [Val.ptr.injEq] at esL
@@ -234,7 +234,8 @@ theorem ds_tailSt_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
       rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)).trans
       (hfz fld hf),
     fun hA => haccF (hacc hA), (hz "msg" (by simp)).trans hmsg,
-    hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, hinE, hfoot.2.2.2.2⟩, hstF, hz, ?_⟩
+    hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, hinE, hfoot.2.2.2.2,
+    fun h0 => hErrF (hErrE h0)⟩, hstF, hz, ?_⟩
   · obtain ⟨ib, ioff, f1, f2, f3⟩ := hnil h1
     have hs : (m.blocks ib).isSome = true := by
       rw [f3]; exact ds_pre_inSome hpreE hstrmE rniE raiE (by omega) f1

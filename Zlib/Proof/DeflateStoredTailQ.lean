@@ -62,7 +62,7 @@ theorem dsTailFlushPreOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     _, _, hflds, hfr1, _, _⟩, _⟩ := hpost
   obtain ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwr, hfz, hacc, hmsg, hpor, hfr, hstk', hnl, hsbo, hdisjO, hinE, hleE⟩ := hT
+    hwr, hfz, hacc, hmsg, hpor, hfr, hstk', hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hT
   subst hstd
   have esp : sPtr = .ptr dw.stBid 0 := ((List.cons.inj hargs).1).symm
   subst esp

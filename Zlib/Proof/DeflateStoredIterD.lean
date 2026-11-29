@@ -78,7 +78,7 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst aOP
   obtain ⟨hlibL, dwL, sbL, soffL, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htcL, hinvL, hxL, hpoL, hpdL, htiL, htoL, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwrL, hfz, hbsE, hemit, haccL, hmsgE, hporE, hfrE, _, _, hsboL, hdisjO, hinE, hleE⟩ := hL
+    hwrL, hfz, hbsE, hemit, haccL, hmsgE, hporE, hfrE, _, _, hsboL, hdisjO, hinE, hleE, hErrE⟩ := hL
   have edL := ds_dw_unique hinvL.1 hinvP.1 hstd.symm
   subst dwL
   have esL := Option.some.inj (hinvL.1.2.2.2.2.2.2.2.1.symm.trans hstrm5)
@@ -281,7 +281,14 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     Nat.le_of_lt hlt6, hout.1, fun hh => absurd hh (Nat.ne_of_lt hlt6), fun _ => ⟨ib, ioff0, hpE, ?_, hib6⟩, ?_,
     fun h1 => (hout.2.1 h1).1, hout.2.2, Or.inr hw6, fun fld hf => (hst6 fld).trans (hfz fld hf),
     fun _ bks ss hb hs => ?_, ?_, fun _ => ?_, ?_,
-    hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsboP, hdisjO, Or.inr ⟨hdE, hneE⟩, hfoot.2.2.2.2⟩
+    hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsboP, hdisjO, Or.inr ⟨hdE, hneE⟩, hfoot.2.2.2.2, fun h0 => by
+      have h5 := hErrE h0
+      have hne_sb := ds_errno_ne_sb hlibL htcL
+      have hrb := ErrnoReadable.of_readBufPost hpo.1 (fun sb' soff' hh => by
+        simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq] at hh
+        rw [← hh.1]; exact hne_sb) h5
+      rw [hos6] at hrb
+      exact hrb.congr (hfr18 _ (Ne.symm hne_sb))⟩
   · obtain ⟨⟨lf, hlf, hne⟩, hsym, bvx, hbvx, hbvx8⟩ := hxL
     exact ⟨⟨lf, by rw [hI6]; exact hlf, hne⟩, by rw [hN6]; exact hsym, bvx, by rw [hN6]; exact hbvx, hbvx8⟩
   · rw [hst6]; exact hpoL

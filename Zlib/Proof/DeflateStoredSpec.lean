@@ -166,13 +166,49 @@ def DsNotFinish (prog : Prog) (m : Mem) (args : List Val) : Prop :=
   ∀ stBid, args.head? = some (.ptr stBid 0) →
     ∀ st, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "status" = some st → st ≠ 666
 
+/-- The `errno` block is not an owned (heap) block of the deflate state. -/
+theorem ds_errno_ne_owned {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {strm : Val} {dw : DeflateWitness} (hlib : LibGlobalsOk prog gEnv m0 os0 m os)
+    (hinv : DeflateStateInv prog.tags gEnv m strm dw) {b : BlockId} (hb : b ∈ dw.ownedList) :
+    b ≠ os.errnoBlk := by
+  intro he
+  subst he
+  obtain ⟨blk, h1, hk, _⟩ := hinv.owned_heap _ hb
+  obtain ⟨e, h2, _, _, _, hk2⟩ := hlib.2.2.errnoValid
+  rw [h1] at h2; cases h2; rw [hk] at hk2; cases hk2
+
+/-- The `z_stream` cell (112 bytes) is not the 4-byte `errno` block. -/
+theorem ds_errno_ne_sb {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} (hlib : LibGlobalsOk prog gEnv m0 os0 m os)
+    (htc : TypedCell prog.tags m (.ptr sb soff) (.structTy "z_stream_s")) : sb ≠ os.errnoBlk := by
+  intro he
+  subst he
+  obtain ⟨_, _, blk, hp, hb, _, hin, _⟩ := htc
+  cases hp
+  have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init hlib.1).sizeEq
+  rw [hsz] at hin
+  obtain ⟨e, h2, hs4, _⟩ := hlib.2.2.errnoValid
+  rw [hb] at h2; cases h2
+  have := inBounds_iff.mp hin
+  omega
+
+/-- `ErrnoReadable` across a step that leaves the errno block unchanged. -/
+theorem ds_errno_congr {mE m m' : Mem} {os : OSState} (h : ErrnoReadable mE os → ErrnoReadable m os)
+    (heq : (m.blocks os.errnoBlk).isSome = true → m'.blocks os.errnoBlk = m.blocks os.errnoBlk) :
+    ErrnoReadable mE os → ErrnoReadable m' os := fun h0 => by
+  have h1 := h h0
+  exact ErrnoReadable.congr h1 (heq (by obtain ⟨blk, hb, _⟩ := h1; rw [hb]; rfl))
+
 theorem ds_preW_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
-    {args : List Val} (hp : DeflateStoredPre prog gEnv m0 os0 m os args) (hnf : DsNotFinish prog m args) :
+    {args : List Val} (hp : DeflateStoredPre prog gEnv m0 os0 m os args) :
     DsStoredPreW prog gEnv m0 os0 m os args := by
-  rcases hp with ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
+  rcases hp with ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7,
+    ⟨st0, hst0, h113, h666⟩, a9, a10, a11,
     a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, hout, a25, a26, a27, _⟩, h2⟩
-  refine ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
-    a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, fun st hst => hnf dw.stBid (by rw [a1, a2]; rfl) st (by rw [a2] at hst; exact hst),
+  refine ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, ⟨st0, hst0, h113⟩,
+    a9, a10, a11,
+    a12, a13, a14, a15, a16, a17, a18, a19, a20, a21,
+    fun st hst => by rw [hst0] at hst; cases hst; exact h666,
     hout.imp id (fun h => h.1), hout.imp id (fun h => h.2), a25, a26, a27⟩, h2⟩
 
 theorem ds_acc_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
@@ -322,7 +358,7 @@ theorem ds_blockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
       StackPostPreserved.congr_blocks_right hle hblks hspp, NoHeapLeak.congr_blocks_right hblks hnhl,
       hslk.congr_block (hblks _)⟩,
     dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, f2, fI, f3, f4, by rw [rn]; exact f5,
-    heff.post_ext hle hblks, htouch⟩
+    heff.post_ext hle hblks, htouch.1, fun h0 => (htouch.2 h0).congr (hblks _)⟩
   · obtain ⟨ib, ioff, e1, e2, e3⟩ := hni_lt h
     exact ⟨ib, ioff, e1, e2, e3.imp id (readable_congr_dr (fun b _ => hblks b))⟩
   · obtain ⟨ob, ooff, e1, e2, e3, e4, e5⟩ := hno_lt h
@@ -331,8 +367,8 @@ theorem ds_blockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
   · obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := hr13 h
     refine ⟨e1, by rw [rf]; exact e2, by rw [rn]; exact e3, fun hl => ?_, e5, e6, e7⟩
     rw [ri, rn]; exact e4 (by rw [ri] at hl; exact hl)
-  · obtain ⟨e1, e2, e3⟩ := hrB h
-    exact ⟨e1, by rw [rn]; exact e2, by rw [ri, rn]; exact e3⟩
+  · obtain ⟨e1, e2, e3, e4⟩ := hrB h
+    exact ⟨e1, e2, by rw [rn]; exact e3, by rw [ri, rn]; exact e4⟩
   · simp only [te]; exact h22 a b c d
   · simp only [te]; exact h23 a b c d
   · have := htup h1 h2
@@ -526,7 +562,11 @@ theorem ds_blockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem
     dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, by rw [g1]; exact (readField?_congr_block _ hst_c.symm).trans f2,
     stackSlotExt_deflateStateInv_back hslot hsbL fI,
     (readField?_congr_block _ hsb_c.symm).trans f3, (readNatField?_congr_block _ hsb_c.symm).trans f4,
-    (readNatField?_congr_block _ hsb_d).trans f5, LocalEffect.post_drop hslot heff (fun _ _ hf => hf), htouch⟩
+    (readNatField?_congr_block _ hsb_d).trans f5, LocalEffect.post_drop hslot heff (fun _ _ hf => hf), htouch.1,
+    fun h0 => by
+      have hnot : os.errnoBlk ∉ bs := hslot.not_mem_of_isSome (by obtain ⟨b, hb, _⟩ := h0; simp [hb])
+      have hA := htouch.2 (h0.congr (hslot.agree _ hnot)); rw [hos] at hA ⊢
+      exact hA.congr (dropBlks_blocks_not_mem _ _ hnot)⟩
   · obtain ⟨ib, ioff, e1, e2, e3⟩ := hni_lt h
     have hib := hniL_not (by omega) ib (by simp [e1, PtrBlock])
     subst e1 e2
@@ -540,8 +580,8 @@ theorem ds_blockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem
     refine ⟨e1, (readField?_congr_block _ hst_d).trans e2, (readNatField?_congr_block _ hst_d).trans e3,
       fun hl => ?_, e5, e6, e7⟩
     rw [rid, rnd]; exact e4 (by rw [rid] at hl; exact hl)
-  · obtain ⟨e1, e2, e3⟩ := hrB h
-    exact ⟨e1, (readNatField?_congr_block _ hst_d).trans e2, by rw [rid, rnd]; exact e3⟩
+  · obtain ⟨e1, e2, e3, e4⟩ := hrB h
+    exact ⟨e1, e2, (readNatField?_congr_block _ hst_d).trans e3, by rw [rid, rnd]; exact e4⟩
   · have := h22 a b c ((readIntField?_congr_block _ hst_c.symm).symm.trans d)
     simp only [deflateEmitTuple, rnc, ric, rnd, rid] at this ⊢
     exact this
@@ -630,9 +670,10 @@ def StoredLoopState (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     sb ∉ dw.ownedList ∧ (aOE = 0 ∨ DisjointFrom nOE (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
     (aInE = 0 ∨ (DisjointFrom nInE (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
       (aOE = 0 ∨ PtrBlock nInE ≠ PtrBlock nOE))) ∧
-    ∃ mr mb, LocalEffect mE m os os mr mb (fun _ => False) (fun _ => False) ∧
+    (∃ mr mb, LocalEffect mE m os os mr mb (fun _ => False) (fun _ => False) ∧
       (∀ b, (TouchesBlock mr b ∨ mb b) →
-        b = sb ∨ b ∈ dw.ownedList ∨ (aOut < aOE ∧ PtrBlock nOE = some b))
+        b = sb ∨ b ∈ dw.ownedList ∨ (aOut < aOE ∧ PtrBlock nOE = some b))) ∧
+    (ErrnoReadable mE os → ErrnoReadable m os)
 
 /-- Strict progress since loop entry once output was produced: holds at every loop head and every `break`
 (each iteration that continues emitted `len > 0` bytes), but not after the final iteration with `last = 1`,

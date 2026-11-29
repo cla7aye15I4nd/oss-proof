@@ -93,7 +93,7 @@ theorem ds_blockPost_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     FrozenDeflateBlockPost prog gEnv m0 os0 mE os [.ptr stBid 0, .int .i32 flush] (.int .u32 r) m os := by
   obtain ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, hx, hpo, hpd, hti, hto, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwr, hfz, hbs, hemit, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hL
+    hwr, hfz, hbs, hemit, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hL
   subst hstd
   -- the invariant at entry
   have hpreE' := hpreE
@@ -122,7 +122,16 @@ theorem ds_blockPost_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   subst sbE soffE
   -- `lookahead`, `match_available`
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos⟩
-  rcases hpos with ⟨_, _, _, mavS, _, _, lkS, _, _, _, _, _, _, _, _, _, _, _, _, q4, _, _, q7, _, _, _, _, _, _, _, _, _, _, _, _, _, _, c7, _⟩
+  rcases hpos with ⟨bsS, _, _, mavS, ssS, _, lkS, _, _, _, _, _, _, _, _, _, q1, _, _, q4, q5, _, q7, _, _, _, _, _, _, _, _, _, _, _, _, _, _, c7, _⟩
+  have hlvl0 : readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "level" = some 0 := by
+    obtain ⟨sP, fl, hargs, hlv⟩ := hpreE.1.2
+    have e := (List.cons.inj hargs).1
+    rw [← e] at hlv
+    unfold readIntField? at hlv ⊢
+    rw [hfz "level" (by decide)]; exact hlv
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, lf, _, _, _, _, _, hlf, _⟩
+  -- level 0: the idle-lookahead clause of the invariant gives `lookahead = 0`
+  have hlk0 : lkS = 0 := ((hinv.2.2.2 lkS 0 lf bsS ssS q7 hlvl0 hlf q1 q5).1 rfl).1
   have hmav : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some mavS.toNat :=
     readNatField?_of_readIntField?_nonneg q4 (by rcases c7 with h | h <;> omega)
   obtain ⟨r1, rB, rC, r21, r22, r23, r3, r4, r5, r6⟩ :=
@@ -130,7 +139,7 @@ theorem ds_blockPost_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   refine ⟨⟨rfl, hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nInE, nIn, nOE, nOut, aInE, aIn, aOE, aOut,
     lkS, mavS.toNat, 0, r, rfl, rfl, rfl, rfl, hr, hinvE, hinv, hacc, hmsg, rniE, raiE, rnoE, raoE, rni, rai, rno,
     rao, q7, hmav, hpd, haIle, haOle, hnie, fun h1 => ?_, hnoe, fun h1 => ?_,
-    r1, rB, rC, r21, r22, r23, r3, r4, r5, r6,
+    r1, fun h => ⟨(rB h).1, hlk0, (rB h).2⟩, rC, r21, r22, r23, r3, r4, r5, r6,
     fun fld hf => hfz fld (hsubF8 fld hf),
     hpor, hfr, hstk, hnl, hslk dw rfl⟩, dw, sb, soff, nOE, aOE, aOut, ?_⟩
   · obtain ⟨ib, ioff, e1, e2, _⟩ := hnil h1
@@ -138,6 +147,6 @@ theorem ds_blockPost_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   · obtain ⟨ob, ooff, e1, e2, e3, e4⟩ := hnol h1
     exact ⟨ob, ooff, e1, e2, e3, e4, hwr⟩
   · obtain ⟨mr, mb, hle, hsub⟩ := hleE
-    exact ⟨mr, mb, rfl, hstrmE, hinvE, rnoE, raoE, rao, hle, hsub⟩
+    exact ⟨mr, mb, rfl, hstrmE, hinvE, rnoE, raoE, rao, hle, hsub, hErrE⟩
 
 end Zlib.Proof

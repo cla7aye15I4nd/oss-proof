@@ -108,7 +108,7 @@ theorem ds_fill_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 : 
   have hT := hc.1.2.2.2.2.2.2.2.1
   obtain ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hT
+    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hT
   subst hstd
   have hstrm := hinv.1.2.2.2.2.2.2.2.1
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, winSize, _, _, _, w4, _, _, _, _, _,

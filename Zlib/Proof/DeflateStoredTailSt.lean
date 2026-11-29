@@ -62,9 +62,10 @@ def DsTailSt (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     sb ∉ dw.ownedList ∧ (aOE = 0 ∨ DisjointFrom nOE (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
     (aInE = 0 ∨ (DisjointFrom nInE (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
       (aOE = 0 ∨ PtrBlock nInE ≠ PtrBlock nOE))) ∧
-    ∃ mr mb, LocalEffect mE m os os mr mb (fun _ => False) (fun _ => False) ∧
+    (∃ mr mb, LocalEffect mE m os os mr mb (fun _ => False) (fun _ => False) ∧
       (∀ b, (TouchesBlock mr b ∨ mb b) →
-        b = sb ∨ b ∈ dw.ownedList ∨ (aOut < aOE ∧ PtrBlock nOE = some b))
+        b = sb ∨ b ∈ dw.ownedList ∨ (aOut < aOE ∧ PtrBlock nOE = some b))) ∧
+    (ErrnoReadable mE os → ErrnoReadable m os)
 
 theorem ds_tailSt_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE m : Mem} {os : OSState}
     {stBid : BlockId} {flush : BitVec 32}
@@ -72,10 +73,10 @@ theorem ds_tailSt_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     DsTailSt prog gEnv m0 os0 mE m os stBid flush := by
   obtain ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, _, _, _, _, _, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwr, hfz, _, _, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hL
+    hwr, hfz, _, _, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hL
   refine ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol, hwr, fun fld hf => hfz fld ?_,
-    hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩
+    hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩
   simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
@@ -106,7 +107,7 @@ theorem ds_restSlack_idle {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId}
   have e4 := Option.some.inj (h2.symm.trans r8)
   subst e4
   exact ⟨by omega, by omega, fun _ => rfl, hlt, fun h => absurd rfl h, fun h => absurd h (by decide), fun _ => rfl,
-    fun _ => hpl, fun h => absurd h (by decide), ⟨hlf1, hlf2⟩, fun h => absurd h (by omega)⟩
+    fun _ => hpl, fun h => absurd h (by decide), ⟨hlf1, hlf2⟩, fun h => absurd h (by omega), fun h => absurd h hst.2⟩
 
 /-- `DsRestX` at any tail memory, from the entry precondition and the fixed fields. -/
 theorem ds_restX_of_tailSt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE m : Mem} {os : OSState}
@@ -158,7 +159,7 @@ theorem ds_blockPost_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     FrozenDeflateBlockPost prog gEnv m0 os0 mE os [.ptr stBid 0, .int .i32 flush] (.int .u32 r) m os := by
   obtain ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hT
+    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hT
   subst hstd
   have hpreE' := hpreE
   obtain ⟨⟨⟨_, sPE, flE, strmPE, sbE, soffE, dwE, _, _, _, _, hargsE, hspE, hstrmPE, _, _, _, hinvE, _⟩, _⟩, _⟩ := hpreE'
@@ -179,9 +180,18 @@ theorem ds_blockPost_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   obtain ⟨esE1, esE2⟩ := esE
   subst sbE soffE
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos⟩
-  rcases hpos with ⟨_, _, _, mavS, _, _, lkS, _, _, _, _, _, _, _, _, _, _, _, _, q4, _, _, q7, _, _, _, _, _, _, _, _, _, _, _, _, _, _, c7, _⟩
+  rcases hpos with ⟨bsS, _, _, mavS, ssS, _, lkS, _, _, _, _, _, _, _, _, _, q1, _, _, q4, q5, _, q7, _, _, _, _, _, _, _, _, _, _, _, _, _, _, c7, _⟩
   have hmav : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some mavS.toNat :=
     readNatField?_of_readIntField?_nonneg q4 (by rcases c7 with h | h <;> omega)
+  have hlvl0 : readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "level" = some 0 := by
+    obtain ⟨sP, fl, hargs, hlv⟩ := hpreE.1.2
+    have e := (List.cons.inj hargs).1
+    rw [← e] at hlv
+    unfold readIntField? at hlv ⊢
+    rw [hfz "level" (by decide)]; exact hlv
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, lf, _, _, _, _, _, hlf, _⟩
+  -- level 0: the idle-lookahead clause of the invariant gives `lookahead = 0`
+  have hlk0 : lkS = 0 := ((hinv.2.2.2 lkS 0 lf bsS ssS q7 hlvl0 hlf q1 q5).1 rfl).1
   obtain ⟨pend, hpd, r1, rB, rC, r21, r22, r23, r3, r4, r5, r6⟩ :=
     hret dw sb soff aInE aIn aOE aOut lkS mavS.toNat rfl hinv hstrmE raiE raoE rai rao q7 hmav
   have hsub8 : ∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method",
@@ -192,13 +202,13 @@ theorem ds_blockPost_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   refine ⟨⟨rfl, hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nInE, nIn, nOE, nOut, aInE, aIn, aOE, aOut,
     lkS, mavS.toNat, pend, r, rfl, rfl, rfl, rfl, hr, hinvE, hinv, hacc, hmsg, rniE, raiE, rnoE, raoE, rni, rai, rno,
     rao, q7, hmav, hpd, haIle, haOle, hnie, fun h1 => ?_, hnoe, fun h1 => ?_,
-    r1, rB, rC, r21, r22, r23, r3, r4, r5, r6, fun fld hf => hfz fld (hsub8 fld hf), hpor, hfr, hstk, hnl, hslk dw rfl⟩,
+    r1, fun h => ⟨(rB h).1, hlk0, (rB h).2⟩, rC, r21, r22, r23, r3, r4, r5, r6, fun fld hf => hfz fld (hsub8 fld hf), hpor, hfr, hstk, hnl, hslk dw rfl⟩,
     dw, sb, soff, nOE, aOE, aOut, ?_⟩
   · obtain ⟨ib, ioff, e1, e2, _⟩ := hnil h1
     exact ⟨ib, ioff, e1, e2, hrdi⟩
   · obtain ⟨ob, ooff, e1, e2, e3, e4⟩ := hnol h1
     exact ⟨ob, ooff, e1, e2, e3, e4, hwr⟩
   · obtain ⟨mr, mb, hle, hsub⟩ := hleE
-    exact ⟨mr, mb, rfl, hstrmE, hinvE, rnoE, raoE, rao, hle, hsub⟩
+    exact ⟨mr, mb, rfl, hstrmE, hinvE, rnoE, raoE, rao, hle, hsub, hErrE⟩
 
 end Zlib.Proof

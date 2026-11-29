@@ -25,7 +25,7 @@ theorem ds_tailSt_three {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     DsTailSt prog gEnv m0 os0 mE m2 os stBid flush := by
   obtain ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hT
+    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hT
   subst hstd
   obtain ⟨_, _, wblk, _, hwin0, hwb, _, _, _, _, _⟩ := ds_inv_win2 hinv
   have ew := Option.some.inj (hwin0.symm.trans hwinR)
@@ -90,7 +90,9 @@ theorem ds_tailSt_three {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
       hmutS.2.1 (Or.inr (Or.inl hown)),
     ds_stk_step (ds_stk_step (ds_stk_step hstk hmutS0 hsblk hsk) hmutW hwbA hwk) hmutS hsblk1 hskA,
     ds_nhl_step (ds_nhl_step (ds_nhl_step hnl hmutS0 hsblk hsk) hmutW hwbA hwk) hmutS hsblk1 hskA,
-    hsbo, hdisjO, hinE, hle'⟩
+    hsbo, hdisjO, hinE, hle',
+    ds_errno_congr hErrE (fun _ => heq _ (Ne.symm (ds_errno_ne_owned hlib hinv hown))
+      (Ne.symm (ds_errno_ne_owned hlib hinv hownW)))⟩
   · obtain ⟨ib, ioff, f1, f2, f3⟩ := hnil h1
     exact ⟨ib, ioff, f1, f2, (hinblk ib (by rw [f1]; rfl) (by omega)).trans f3⟩
   · rcases hrdi with h0 | hr

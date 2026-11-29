@@ -196,8 +196,8 @@ theorem storedLoopState_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     id, rfl, PreservesOutsideRange.refl _ _ _ _,
     ⟨fun _ _ _ => rfl, fun b blk h0 h1 _ => by rw [h0] at h1; cases h1⟩,
     StackPostPreserved.refl _ _, fun b blk hb _ => Or.inl (by simp [hb]), hsbo, hdisj,
-    hin_or.imp id (fun h => h.2), [], fun _ => False, LocalEffect.refl m os,
-    fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) False.elim⟩
+    hin_or.imp id (fun h => h.2), ⟨[], fun _ => False, LocalEffect.refl m os,
+    fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) False.elim⟩, id⟩
 
 theorem storedLoopInv_init {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}

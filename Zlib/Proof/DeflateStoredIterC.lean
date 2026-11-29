@@ -20,7 +20,7 @@ theorem ds_canon_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {
       readField? prog.tags mE (.ptr sb soff) "z_stream_s" "next_out" = some nOE ∧
       DsCanon mE m os sb soff (fun b => b ∈ dw.ownedList ∨ PtrBlock nOE = some b) := by
   obtain ⟨_, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, _, hstrmE, _, _, rnoE, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hporE,
-    _, _, _, _, _, _, mr, mb, hle, hsub⟩ := hL
+    _, _, _, _, _, _, ⟨mr, mb, hle, hsub⟩, _⟩ := hL
   exact ⟨dw, sb, soff, nOE, hstd, hstrmE, rnoE, ds_canon_of_sub hle (fun b h => (hsub b h).elim Or.inl
     (fun h' => Or.inr (h'.elim Or.inl (fun hp => Or.inr hp.2)))) hporE⟩
 
@@ -84,7 +84,7 @@ theorem ds_loop_s5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst e7
   obtain ⟨hlibL, dwL, sbL, soffL, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htcL, hinvL, hxL, hpoL, hpdL, htiL, htoL, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwrL, hfz, hbsE, hemit, haccL, hmsgE, hporE, hfrE, _, _, hsboL, hdisjO, hinE, hleE⟩ := hL
+    hwrL, hfz, hbsE, hemit, haccL, hmsgE, hporE, hfrE, _, _, hsboL, hdisjO, hinE, hleE, hErrE⟩ := hL
   have edL := ds_dw_unique hinvL.1 hinv.1 (hstd.symm.trans est.symm)
   subst dwL
   have esL := Option.some.inj (hinvL.1.2.2.2.2.2.2.2.1.symm.trans hstrm)
@@ -239,7 +239,13 @@ theorem ds_loop_s5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     by rw [hzN "avail_in" (by simp)]; exact rai, hno5, hao5, haIle, hout.1, hnie, fun h1 => ?_, ?_,
     fun h1 => (hout.2.1 h1).1, hout.2.2, Or.inr hw5, fun fld hf => ?_, fun h1 => ?_,
     Nat.le_trans hemit5 hemit, fun hacE => ?_, (hz "msg" (by simp)).trans hmsgE,
-    hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, hinE, hfoot.2.2.2.2⟩, hstrict5⟩
+    hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, hinE, hfoot.2.2.2.2, fun h0 => by
+      have h4 := hErrE h0
+      have hne_sb := ds_errno_ne_sb hlibL htcL
+      have hne_st := ds_errno_ne_owned hlibL hinvL (b := dw.stBid) (by simp [DeflateWitness.ownedList])
+      have hmc : ErrnoReadable m_mc s4.os := h4.step_range hmm.2.1
+        (fun blk hb => let ⟨b', h1, _, h2⟩ := hmm.2.2 blk hb; ⟨b', h1, h2⟩) (fun _ => BytesConcAt.of_readable hrdm)
+      exact hmc.congr ((hmut.2.1 _ (Ne.symm hne_st)).trans (h3 _ (Ne.symm hne_sb)))⟩, hstrict5⟩
   · obtain ⟨⟨lf, hlf, hne⟩, hsym, bvx, hbvx, hbvx8⟩ := hxL
     exact ⟨⟨lf, by rw [hI5 "last_flush" (by decide)]; exact hlf, hne⟩, by rw [hN5 "sym_next" (by decide)]; exact hsym,
       bvx, by rw [hN5 "bi_valid" (by decide)]; exact hbvx, hbvx8⟩

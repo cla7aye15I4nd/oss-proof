@@ -23,7 +23,7 @@ theorem ds_tailSt_stwrite {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     DsTailSt prog gEnv m0 os0 mE m' os stBid flush := by
   obtain ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
-    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hT
+    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hT
   subst hstd
   have hown : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have heq : ∀ x, x ≠ dw.stBid → m'.blocks x = m.blocks x := hmut.2.1
@@ -80,7 +80,8 @@ theorem ds_tailSt_stwrite {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     (hz _).trans rni, (hzN _).trans rai, (hz _).trans rno, (hzN _).trans rao, haIle, haOle, hnie,
     fun h1 => ?_, ?_, hnoe, fun h1 => ?_, ?_, fun fld hf => (hfix fld hf).trans (hfz fld hf),
     fun hA => (hacc hA).congr_block hsbE, (hz _).trans hmsg, hpor.trans (ds_por_of_eq hsbE), ?_, ?_, ?_,
-    hsbo, hdisjO, hinE, hle'⟩
+    hsbo, hdisjO, hinE, hle',
+    ds_errno_congr hErrE (fun _ => heq _ (Ne.symm (ds_errno_ne_owned hlib hinv hown)))⟩
   · obtain ⟨ib, ioff, f1, f2, f3⟩ := hnil h1
     exact ⟨ib, ioff, f1, f2, (hinblk ib (by rw [f1]; rfl) (by omega)).trans f3⟩
   · rcases hrdi with h0 | hr

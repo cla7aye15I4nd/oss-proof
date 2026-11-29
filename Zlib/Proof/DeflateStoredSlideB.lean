@@ -73,7 +73,7 @@ theorem ds_hz_of_matches {tags : TypeEnv} {m2 : Mem} {dw : DeflateWitness} {mt2 
   · exact absurd (emt ▸ h) hmt12
 
 /-- `ds_inv_setA1` for the stored slide: `matches ≠ 0`, with `SlidOnceValid` supplied for `matches = 1`. -/
-theorem ds_inv_setSl {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
+theorem ds_inv_setSl_core {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     {soff : Int64} {dw : DeflateWitness} {ss ins ss2 ins2 hw2 winS : Nat} {bs bs2 : Int} {lvl : Int}
     (hinv : DeflateStateInv tags gEnv m1 (.ptr sb soff) dw)
     (hzs5 : ∀ fld, fld ∈ (["state", "zalloc", "zfree", "opaque", "adler"] : List String) →
@@ -107,12 +107,12 @@ theorem ds_inv_setSl {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
         Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
         (hv.toNat ≤ ws ∨ hv.toNat - ws + 3 ≤ ss2 + lk))
     (hbs2 : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "block_start" = some bs2)
-    (hinsle : ins2 ≤ ss2) (hssws : ss2 ≤ winS) (hbs20 : 0 ≤ bs2)
+    (hinsle : ins2 ≤ ss2) (hssws : ss2 ≤ winS) (_hbs20 : 0 ≤ bs2)
     (hhwws : hw2 ≤ winS) (hsshw : ss2 ≤ hw2) (hbsA : 0 ≤ (ss2 : Int) - bs2) (hbsB : (ss2 : Int) - bs2 ≤ 2 ^ 30)
     (hbytes2 : ∀ wblk, m2.blocks dw.winBid = some wblk → ∀ j < hw2, ∃ u : UInt8, wblk.bytes j = .byte u)
     (hlvl : readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "level" = some lvl) (hlvl0 : lvl = 0)
     (hlf : ∃ lf, readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) :
-    DeflateStateInv tags gEnv m2 (.ptr sb soff) dw := by
+    DeflateStateInvCore tags gEnv m2 (.ptr sb soff) dw := by
   have hn : ∀ fld, fld ∉ (["strstart", "insert", "high_water", "matches", "block_start"] : List String) →
       readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
         readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
@@ -126,11 +126,12 @@ theorem ds_inv_setSl {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     hw, hpbuf, hdesc, htr, hlt, hdt, hblt, hblc, hdep, hchain, hsym⟩
   have hsc' := hsc
   rcases hsc' with ⟨_, _, _, _, _, _, _, _, r3', _, _, _, r5', _, _⟩
-  refine ⟨⟨hnd, hst2, (hzs5 _ (by simp)).trans hs1, (hzs5 _ (by simp)).trans hs2, (hzs5 _ (by simp)).trans hs3,
+  refine ⟨hnd, hst2, (hzs5 _ (by simp)).trans hs1, (hzs5 _ (by simp)).trans hs2, (hzs5 _ (by simp)).trans hs3,
     by rw [hzs5 _ (by simp)]; exact hop, by unfold readNatField? at had ⊢; rw [hzs5 _ (by simp)]; exact had,
     (hrf "strm" (by decide)).trans hstrm_f,
     by rw [hi "status" (by decide)]; exact hstat,
-    by rw [hi "wrap" (by decide)]; exact hwrap,
+    (let ⟨w, r, lo, hi', hn⟩ := hwrap;
+      ⟨w, (hi "wrap" (by decide)).trans r, lo, hi', fun h => (hi "status" (by decide)).trans (hn h)⟩),
     by rw [hrf "gzhead" (by decide)]; exact hgz0,
     ?_, ?_, ?_, ?_, ?_,
     fun i hi' => by
@@ -153,7 +154,7 @@ theorem ds_inv_setSl {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
       rw [hrv _ (by omega) (by omega)]
       · exact hdep i hi'
       all_goals ds_sz_tac,
-    ?_, ?_⟩, ⟨?_, ?_, ?_⟩, ?_, ?_⟩
+    ?_, ?_⟩
   · rcases hsc with ⟨a1, a2, a3, a4, a5, r1, r2, e1, r3, r4, l1, l2, r5, l3, l4⟩
     exact ⟨a1, a2, a3, a4, a5, (hn "gzindex" (by decide)).trans r1, (hn "method" (by decide)).trans r2, e1,
       (hi "last_flush" (by decide)).trans r3, (hi "level" (by decide)).trans r4, l1, l2,
@@ -233,6 +234,60 @@ theorem ds_inv_setSl {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
       fun i hi' => by rw [hrv _ (by omega) (by omega)] <;> first | exact hlt' i hi' | ds_sz_tac | (first | rfl | (rw [sizeofTy_int]; decide) | decide | simp [sizeofTy, sizeofTy_int, IntKind.bytes]),
       fun i hi' => by rw [hrv _ (by omega) (by omega)] <;> first | exact hdt' i hi' | ds_sz_tac | (first | rfl | (rw [sizeofTy_int]; decide) | decide | simp [sizeofTy, sizeofTy_int, IntKind.bytes]),
       fun i hi' => by rw [hrv _ (by omega) (by omega)] <;> first | exact hblt' i hi' | ds_sz_tac | (first | rfl | (rw [sizeofTy_int]; decide) | decide | simp [sizeofTy, sizeofTy_int, IntKind.bytes])⟩
+
+set_option maxHeartbeats 3200000 in
+/-- `ds_inv_setA1` for the stored slide: `matches ≠ 0`, with `SlidOnceValid` supplied for `matches = 1`. -/
+theorem ds_inv_setSl {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
+    {soff : Int64} {dw : DeflateWitness} {ss ins ss2 ins2 hw2 winS : Nat} {bs bs2 : Int} {lvl : Int}
+    (hinv : DeflateStateInv tags gEnv m1 (.ptr sb soff) dw)
+    (hzs5 : ∀ fld, fld ∈ (["state", "zalloc", "zfree", "opaque", "adler"] : List String) →
+      readField? tags m2 (.ptr sb soff) "z_stream_s" fld = readField? tags m1 (.ptr sb soff) "z_stream_s" fld)
+    {wblk2 : Block} (hwh2 : HeapRwBlock m2 dw.winBid winS 1) (hwb2 : m2.blocks dw.winBid = some wblk2)
+    (hprv : m2.blocks dw.prevBid = m1.blocks dw.prevBid)
+    (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
+    (hpbf : m2.blocks dw.pbufBid = m1.blocks dw.pbufBid)
+    (hst2 : HeapRwBlock m2 dw.stBid 5968 8)
+    (hrf : ∀ fld, fld ∉ (["strstart", "insert", "high_water", "matches", "block_start"] : List String) →
+      readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
+    (hrv : ∀ (off : Nat), 212 ≤ off → off < 5968 → ∀ (ty : CTy), off + sizeofTy tags ty ≤ 5888 →
+      Sem.readVal tags m2 dw.stBid (Int64.ofNat off) ty = Sem.readVal tags m1 dw.stBid (Int64.ofNat off) ty)
+    (hss1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
+    (hins1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "insert" = some ins)
+    (hbs1 : readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "block_start" = some bs)
+    (hws1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "window_size" = some winS)
+    (hss2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss2)
+    (hins2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "insert" = some ins2)
+    (hhw2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "high_water" = some hw2)
+    {mt2 : Nat} (hmt2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "matches" = some mt2)
+    (hmt12 : mt2 ≠ 0)
+    (hsov : mt2 = 1 → ∀ hs ws, readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
+      readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "w_size" = some ws →
+      SlidOnceValid tags m2 dw.headBid dw.prevBid hs ws ss2 ins2)
+    (hhz : mt2 = 1 → ∀ hs ws lk, readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
+      readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "w_size" = some ws →
+      readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" = some lk →
+      ∀ i < hs, ∃ hv : BitVec 16,
+        Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+        (hv.toNat ≤ ws ∨ hv.toNat - ws + 3 ≤ ss2 + lk))
+    (hbs2 : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "block_start" = some bs2)
+    (hinsle : ins2 ≤ ss2) (hssws : ss2 ≤ winS) (hbs20 : 0 ≤ bs2)
+    (hhwws : hw2 ≤ winS) (hsshw : ss2 ≤ hw2) (hbsA : 0 ≤ (ss2 : Int) - bs2) (hbsB : (ss2 : Int) - bs2 ≤ 2 ^ 30)
+    (hbytes2 : ∀ wblk, m2.blocks dw.winBid = some wblk → ∀ j < hw2, ∃ u : UInt8, wblk.bytes j = .byte u)
+    (hlvl : readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "level" = some lvl) (hlvl0 : lvl = 0)
+    (hlf : ∃ lf, readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) :
+    DeflateStateInv tags gEnv m2 (.ptr sb soff) dw := by
+  have hcore' := ds_inv_setSl_core hinv hzs5 hwh2 hwb2 hprv hhd hpbf hst2 hrf hrv hss1 hins1 hbs1 hws1 hss2 hins2 hhw2 hmt2 hmt12 hsov hhz hbs2 hinsle hssws hbs20 hhwws hsshw hbsA hbsB hbytes2 hlvl hlvl0 hlf
+  have hn : ∀ fld, fld ∉ (["strstart", "insert", "high_water", "matches", "block_start"] : List String) →
+      readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
+    fun fld hf => by unfold readNatField?; rw [hrf fld hf]
+  have hi : ∀ fld, fld ∉ (["strstart", "insert", "high_water", "matches", "block_start"] : List String) →
+      readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
+    fun fld hf => by unfold readIntField?; rw [hrf fld hf]
+  rcases hinv with ⟨_, ⟨hbi, hgz, hmatch⟩, _, hidl⟩
+  refine ⟨hcore', ⟨?_, ?_, ?_⟩, ?_, ?_⟩
   · intro st bv h1 h2
     rw [hi "status" (by decide)] at h1; rw [hi "bi_valid" (by decide)] at h2; exact hbi st bv h1 h2
   · intro hz st h1

@@ -132,7 +132,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   subst esl
   obtain ⟨hlibh, dwL, sbL, soffL, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE, raoE,
     htc, hinvL, hx, _, hpendL, htiL, hto, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol, hwr, hfz,
-    hbsE, hemit, haccL, hmsgE, hporE, hfrE, _, _, hsbo, hdisjO, hinE, hleE⟩ := hstL
+    hbsE, hemit, haccL, hmsgE, hporE, hfrE, _, _, hsbo, hdisjO, hinE, hleE, hErrE⟩ := hstL
   have edw : dwL = dw := (ds_dw_unique hinv_h.1 hinvL.1 (est.trans hstd)).symm
   subst dwL
   have estrm : strmPtr = .ptr sbL soffL := by
@@ -436,7 +436,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     have c3 := ds_canon_trans (ds_canon_trans (ds_canon_trans (hwc hpb0 hw1) (hwc hb1 hw2)) (hwc hb2 hw3))
       (hwc hb3 hw4)
     -- `flush_pending`
-    obtain ⟨sbF, soffF, dwF4, nOF, aOF, pdF, bvF, mr4, mb4, hargsF, hinvF, hnoF, _, _, hbvF, hle4, hsub4⟩ := hfz4
+    obtain ⟨sbF, soffF, dwF4, nOF, aOF, pdF, bvF, mr4, mb4, hargsF, hinvF, hnoF, _, _, hbvF, hle4, hsub4, _hErr4⟩ := hfz4
     have eF := (List.cons.inj hargsF).1
     simp only [Val.ptr.injEq] at eF
     obtain ⟨eF1, eF2⟩ := eF
@@ -520,7 +520,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       have c3 := ds_canon_trans (ds_canon_trans (ds_canon_trans (hwc hpb0 hw1) (hwc hb1 hw2)) (hwc hb2 hw3))
         (hwc hb3 hw4)
       -- `flush_pending`
-      obtain ⟨sbF, soffF, dwF4, nOF, aOF, pdF, bvF, mr4, mb4, hargsF, hinvF, hnoF, _, _, hbvF, hle4, hsub4⟩ := hfz4
+      obtain ⟨sbF, soffF, dwF4, nOF, aOF, pdF, bvF, mr4, mb4, hargsF, hinvF, hnoF, _, _, hbvF, hle4, hsub4, _hErr4⟩ := hfz4
       have eF := (List.cons.inj hargsF).1
       simp only [Val.ptr.injEq] at eF
       obtain ⟨eF1, eF2⟩ := eF
@@ -685,7 +685,13 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       fun hA => hacc4 (((haccL hA).congr_block (hfp.1 sbA hsbS (fun h => h.elim hsb'.1 hsb'.2.2.2.2))).congr_block
         (hs23 sbA hsb'.2.2.2.2)),
       (hz "msg" (by simp)).trans hmsgE, hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, hinE,
-      hfoot.2.2.2.2⟩, fun sb' soff' a a' h1 h2 h3 => ?_⟩
+      hfoot.2.2.2.2, fun h0 => by
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hE4⟩ := hfz4
+        have hne_st := ds_errno_ne_owned hlibh hinvL (b := dw.stBid) (by simp [DeflateWitness.ownedList])
+        have hne_pb := ds_errno_ne_owned hlibh hinvL (b := dw.pbufBid) (by simp [DeflateWitness.ownedList])
+        have h3 := ds_errno_congr (m' := s3.mem) hErrE (fun hs => hframe _ (Ne.symm hne_st) (Ne.symm hne_pb) hs) h0
+        have h4 := hE4 (by rw [ho3.trans hos2]; exact h3)
+        rwa [hos4, ho3.trans hos2] at h4⟩, fun sb' soff' a a' h1 h2 h3 => ?_⟩
     · obtain ⟨ib, ioff, e1', e2', hbib⟩ := hnil hlt
       exact ⟨ib, ioff, e1', e2', (hinblk ib hlt (by rw [e1']; rfl)).trans hbib⟩
     · rcases hrdi with h0 | hrd
