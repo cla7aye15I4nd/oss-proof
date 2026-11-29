@@ -1126,7 +1126,7 @@ theorem inflate_fast_copy_window_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {
       stateVals' "sane" = some (.int .i32 1) →
       (∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
         bmsg ≠ ob ∧ bmsg ≠ sb ∧ bmsg ≠ stBid ∧ CString m' msg ∧
-        ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
+        ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ m0.nextBlock ≤ bmsg) →
       CursorBuf m' ob begPos outPos outCap →
       (∀ x, x ≠ sb → x ≠ stBid → (m.blocks x).isSome = true → m'.blocks x = m.blocks x) →
       k.onBreak

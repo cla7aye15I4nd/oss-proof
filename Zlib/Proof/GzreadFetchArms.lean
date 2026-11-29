@@ -74,8 +74,8 @@ theorem gzr_fetchArmObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨c, hc⟩ := hsL
     exact gzr_fetchArm_look h ⟨c, hc⟩
       (fun c hc => let ⟨a1, a2, a3, a4, a5, a6⟩ := hcL c hc
-        ⟨a1, a2, a3, a4, fun mm args hp => a5 mm os1 args (fun hs => I.2.2.2.2.2 (hbud hs)) hp, a6⟩)
-      (fun S hS hlt => hXg n S hS hlt) (fun hs => ⟨hng n _ hinv hs, I.2.2.2.2.2 (hbud hs)⟩) hgE hstE hhaveA I hg1
+        ⟨a1, a2, a3, a4, fun mm args hp => a5 mm os1 args (fun hs => I.2.2.2.2.2.1 (hbud hs)) hp, a6⟩)
+      (fun S hS hlt => hXg n S hS hlt) (fun hs => ⟨hng n _ hinv hs, I.2.2.2.2.2.1 (hbud hs)⟩) hgE hstE hhaveA I hg1
       hhave1A hhow
   · rw [gzr_fetchTgt1]
     exact HC n room m1 os1 gwE gw1 hn hgE hstE I hg1 hhow

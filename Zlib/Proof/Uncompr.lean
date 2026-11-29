@@ -705,17 +705,136 @@ private def Uncompress2ZPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
     (sourceLen = .null ∨ ∃ v, readU64? m' sourceLen = some v) ∧
     (destLen = .null ∨ ∃ v, readU64? m' destLen = some v)
 
+/-- Loop invariant of the annotation: the measured invariant (strict), or (safe mode) the
+invariant at the current measure. -/
+def uncLoopInvOf (strict : Bool) (Inv : SymState → Nat → SymState → Prop) (meas : SymState → Nat) :
+    SymState → Nat → SymState → Prop :=
+  if strict then Inv else fun s0 _ s => Inv s0 (meas s) s
+
+private theorem unc_vcBranch_mono {v : Val} {Kt1 Kf1 Kt2 Kf2 : Prop}
+    (ht : Kt1 → Kt2) (hf : Kf1 → Kf2) (h : vcBranch v Kt1 Kf1) : vcBranch v Kt2 Kf2 := by
+  unfold vcBranch at h ⊢
+  cases hvt : vcTruthy v with
+  | none => simp [hvt] at h
+  | some P => simp only [hvt] at h ⊢; exact ⟨fun hp => ht (h.1 hp), fun hp => hf (h.2 hp)⟩
+
+/-- `do … while` introduction for either mode, from the strict (measured) obligations. -/
+theorem vcStmtGen_doWhileLoop_intro_any {strict : Bool} {prog : Prog} {cfg : PointerConfig}
+    {contracts : ContractEnv} {baseEnv : Env} {retTy : CTy} {k : ContPost}
+    {s0 : SymState} {body : AnnStmt} {c : CExpr}
+    {Inv : SymState → Nat → SymState → Prop} {meas : SymState → Nat}
+    (hinit : Inv s0 (meas s0) s0)
+    (hstep : ∀ n s1, Inv s0 n s1 →
+      let afterBody := fun s2 =>
+        vcExprR prog cfg contracts baseEnv s2 [] [] c fun vc _ s3 _ _ =>
+          vcBranch vc (meas s3 < n ∧ Inv s0 (meas s3) s3) (k.normal s3)
+      vcStmtGen strict prog cfg contracts baseEnv retTy
+        { normal := afterBody, onBreak := k.normal, onContinue := afterBody,
+          onReturn := k.onReturn,
+          onGoto := fun lbl s3 => AnnStmt.annHasLabel lbl body = false ∧ k.onGoto lbl s3 }
+        s1 body) :
+    vcStmtGen strict prog cfg contracts baseEnv retTy k s0
+      (.doWhileLoop body c (uncLoopInvOf strict Inv meas) meas) := by
+  cases strict with
+  | true =>
+    unfold vcStmtGen
+    exact ⟨hinit, hstep⟩
+  | false =>
+    unfold vcStmtGen
+    refine ⟨hinit, fun n s1 hn => ?_⟩
+    simp only [uncLoopInvOf, Bool.false_eq_true, ↓reduceIte] at hn ⊢
+    refine vcStmtGen_mono ?_ (hstep (meas s1) s1 hn.2)
+    exact ⟨fun s2 h2 => vcExprR_mono (fun _ _ _ _ _ hb => unc_vcBranch_mono (fun h => h.2) id hb) h2,
+      fun _ h => h,
+      fun s2 h2 => vcExprR_mono (fun _ _ _ _ _ hb => unc_vcBranch_mono (fun h => h.2) id hb) h2,
+      fun _ _ _ h => h, fun _ _ h => h⟩
+
+/-- A callee contract as seen from `uncompress2_z` / `uncompress2` at the entry `os`. -/
+structure UncCall (contracts : ContractEnv) (name : String) (fn : FnDef) (os : OSState)
+    (Pre : Mem → OSState → List Val → Prop)
+    (Post : Mem → OSState → List Val → Val → Mem → OSState → Prop) : Type where
+  c : CallContract
+  lu : contracts name = some c
+  sym_eq : c.sym = fn.name
+  retTy_eq : c.retTy = fn.retTy
+  paramTys_eq : c.paramTys = fn.params.map (·.ty)
+  variadic_eq : c.variadic = fn.variadic
+  pre_imp : ∀ m args, Pre m os args → c.pre m os args
+  post_imp : ∀ m args rv m' os', c.post m os args rv m' os' → Post m os args rv m' os'
+
 private noncomputable def uncompress2ZSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
-    SpecEnv prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
-  SpecEnv.insert
-    (SpecEnv.insert
-      (SpecEnv.insert
-        (SpecEnv.empty prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt))
-        hi.inflateInit_.spec)
+    SafeSpecEnv prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
+  SafeSpecEnv.insert
+    (SafeSpecEnv.insert
+      (SafeSpecEnv.insert (fun _ => none) hi.inflateInit_.spec.toSafeSpec)
       hi.inflate.spec)
-    hi.inflateEnd.spec
+    hi.inflateEnd.spec.toSafeSpec
+
+/-- The three callee views, in safe mode (`toContracts`) or terminating mode (`toTermSpecs`, under a
+read budget at the entry `os`). -/
+private noncomputable def uncCalls {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) (strict : Bool) (os : OSState)
+    (hbud : strict = true → os.readBudget.isSome = true) :
+    let contracts := if strict then (uncompress2ZSpecs hi).toTermSpecs.toContracts
+      else (uncompress2ZSpecs hi).toContracts
+    UncCall contracts "inflateInit_" Zlib.Inflate.inflateTU_fn_inflateInit_ os
+      (InflateInitPre prog gEnv m0 os0) (FrozenInflateInitPost prog gEnv m0 os0) ×
+    UncCall contracts "inflate" Zlib.Inflate.inflateTU_fn_inflate os
+      (InflatePre prog gEnv m0 os0) (FrozenInflatePost prog gEnv m0 os0) ×
+    UncCall contracts "inflateEnd" Zlib.Inflate.inflateTU_fn_inflateEnd os
+      (InflateEndPre prog gEnv m0 os0) (FrozenInflateEndPost prog gEnv m0 os0) := by
+  intro contracts
+  have hsI : hi.inflate.spec.sym = "inflate" := hi.inflate.sym_eq
+  have hsII : hi.inflateInit_.spec.sym = "inflateInit_" := hi.inflateInit_.sym_eq
+  have hsIE : hi.inflateEnd.spec.sym = "inflateEnd" := hi.inflateEnd.sym_eq
+  have hlu : ∀ nm, (uncompress2ZSpecs hi) nm =
+      if nm = "inflateEnd" then some hi.inflateEnd.spec.toSafeSpec
+      else if nm = "inflate" then some hi.inflate.spec
+      else if nm = "inflateInit_" then some hi.inflateInit_.spec.toSafeSpec else none := by
+    intro nm
+    simp only [uncompress2ZSpecs, SafeSpecEnv.insert, insertSafeSpec]
+    by_cases h1 : nm = "inflateEnd" <;> by_cases h2 : nm = "inflate" <;>
+      by_cases h3 : nm = "inflateInit_" <;> subst_vars <;>
+      simp_all [CallSpec.toSafeSpec]
+  cases strict with
+  | false =>
+    refine ⟨⟨hi.inflateInit_.spec.toCallContract, by simp [contracts, hlu]; try rfl, hi.inflateInit_.sym_eq,
+        hi.inflateInit_.retTy_eq, hi.inflateInit_.paramTys_eq, hi.inflateInit_.variadic_eq,
+        fun m args h => by show hi.inflateInit_.spec.pre m os args; rw [hi.inflateInit_.pre_eq]; exact h,
+        fun m args rv m' os' h => by
+          change hi.inflateInit_.spec.post m os args rv m' os' at h; rw [hi.inflateInit_.post_eq] at h; exact h⟩,
+      ⟨hi.inflate.spec.toCallContract, by simp [contracts, hlu]; try rfl, hi.inflate.sym_eq,
+        hi.inflate.retTy_eq, hi.inflate.paramTys_eq, hi.inflate.variadic_eq,
+        fun m args h => by show hi.inflate.spec.pre m os args; rw [hi.inflate.pre_eq]; exact h,
+        fun m args rv m' os' h => by
+          change hi.inflate.spec.post m os args rv m' os' at h; rw [hi.inflate.post_eq] at h; exact h⟩,
+      ⟨hi.inflateEnd.spec.toCallContract, by simp [contracts, hlu]; try rfl, hi.inflateEnd.sym_eq,
+        hi.inflateEnd.retTy_eq, hi.inflateEnd.paramTys_eq, hi.inflateEnd.variadic_eq,
+        fun m args h => by show hi.inflateEnd.spec.pre m os args; rw [hi.inflateEnd.pre_eq]; exact h,
+        fun m args rv m' os' h => by
+          change hi.inflateEnd.spec.post m os args rv m' os' at h; rw [hi.inflateEnd.post_eq] at h; exact h⟩⟩
+  | true =>
+    have hb := hbud rfl
+    refine ⟨⟨hi.inflateInit_.spec.toSafeSpec.toTermSpec.toCallContract, by simp [contracts, hlu]; try rfl,
+        hi.inflateInit_.sym_eq, hi.inflateInit_.retTy_eq, hi.inflateInit_.paramTys_eq,
+        hi.inflateInit_.variadic_eq,
+        fun m args h => ⟨hb, by show hi.inflateInit_.spec.pre m os args; rw [hi.inflateInit_.pre_eq]; exact h⟩,
+        fun m args rv m' os' h => by
+          change hi.inflateInit_.spec.post m os args rv m' os' at h; rw [hi.inflateInit_.post_eq] at h; exact h⟩,
+      ⟨hi.inflate.spec.toTermSpec.toCallContract, by simp [contracts, hlu]; try rfl, hi.inflate.sym_eq,
+        hi.inflate.retTy_eq, hi.inflate.paramTys_eq, hi.inflate.variadic_eq,
+        fun m args h => ⟨hb, by show hi.inflate.spec.pre m os args; rw [hi.inflate.pre_eq]; exact h⟩,
+        fun m args rv m' os' h => by
+          change hi.inflate.spec.post m os args rv m' os' at h; rw [hi.inflate.post_eq] at h; exact h⟩,
+      ⟨hi.inflateEnd.spec.toSafeSpec.toTermSpec.toCallContract, by simp [contracts, hlu]; try rfl,
+        hi.inflateEnd.sym_eq, hi.inflateEnd.retTy_eq, hi.inflateEnd.paramTys_eq,
+        hi.inflateEnd.variadic_eq,
+        fun m args h => ⟨hb, by show hi.inflateEnd.spec.pre m os args; rw [hi.inflateEnd.pre_eq]; exact h⟩,
+        fun m args rv m' os' h => by
+          change hi.inflateEnd.spec.post m os args rv m' os' at h; rw [hi.inflateEnd.post_eq] at h; exact h⟩⟩
 
 private def uncompress2ZMeas (tags : TypeEnv) (s : SymState) : Nat :=
   let lenNat := match s.regs.lookup "len" with
@@ -802,16 +921,17 @@ private def uncompress2ZLoopInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSS
       (fun b => iw.win? = some b)
       (fun _ => False)
 
-private def uncompress2ZAnn (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : AnnStmt :=
+private def uncompress2ZAnn (strict : Bool) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : AnnStmt :=
   annotateCStmt
     { stkVars := ["stream"]
       loops := fun i => if i = 0 then
-          some ⟨uncompress2ZLoopInv prog gEnv m0 os0, uncompress2ZMeas prog.tags⟩
+          some ⟨uncLoopInvOf strict (uncompress2ZLoopInv prog gEnv m0 os0) (uncompress2ZMeas prog.tags),
+            uncompress2ZMeas prog.tags⟩
         else none }
     uncomprTU_fn_uncompress2_z.body
 
-private theorem uncompress2ZAnn_erase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :
-    (uncompress2ZAnn prog gEnv m0 os0).erase = uncomprTU_fn_uncompress2_z.body :=
+private theorem uncompress2ZAnn_erase (strict : Bool) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :
+    (uncompress2ZAnn strict prog gEnv m0 os0).erase = uncomprTU_fn_uncompress2_z.body :=
   erase_annotateCStmt _ _
 
 private theorem uncompress2ZMeas_eq {tags : TypeEnv} {s : SymState}
@@ -992,23 +1112,30 @@ local macro "vc_split" : tactic => `(tactic| (
   constructor))
 
 set_option maxHeartbeats 3200000 in
-private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0)
-    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
-    vcFn prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi) uncomprTU_fn_uncompress2_z
-      (uncompress2ZAnn prog gEnv m0 os0)
-      (Uncompress2ZPre prog gEnv m0 os0) (Uncompress2ZPost prog gEnv m0 os0) := by
-  rw [vcFn_nonVoid (ty := .int .i32) rfl rfl rfl]
-  intro m os args _ _ hpre
+private theorem uncompress2_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (strict : Bool) (contracts : ContractEnv)
+    (m : Mem) (os : OSState) (args : List Val)
+    (hpre : Uncompress2ZPre prog gEnv m0 os0 m os args)
+    (cII : UncCall contracts "inflateInit_" Zlib.Inflate.inflateTU_fn_inflateInit_ os
+      (InflateInitPre prog gEnv m0 os0) (FrozenInflateInitPost prog gEnv m0 os0))
+    (cI : UncCall contracts "inflate" Zlib.Inflate.inflateTU_fn_inflate os
+      (InflatePre prog gEnv m0 os0) (FrozenInflatePost prog gEnv m0 os0))
+    (cIE : UncCall contracts "inflateEnd" Zlib.Inflate.inflateTU_fn_inflateEnd os
+      (InflateEndPre prog gEnv m0 os0) (FrozenInflateEndPost prog gEnv m0 os0)) :
+    vcStmtGen strict prog Zlib.Spec.zlibPointerConfig contracts
+      (prog.fnStatics uncomprTU_fn_uncompress2_z.name ++ prog.globalEnv) (.int .i32)
+      (fnEntryPost uncomprTU_fn_uncompress2_z (Uncompress2ZPost prog gEnv m0 os0) m os args)
+      (fnEntryState uncomprTU_fn_uncompress2_z m os args)
+      (uncompress2ZAnn strict prog gEnv m0 os0) := by
   rcases hpre with ⟨hlib0, dest, destLen, source, sourceLen, rfl, hdest_ptr, hsrc_ptr,
     hsrcLen_tc, hdstLen_tc, hdj_dl_sl, hsrc_rd, hdst_wr⟩
   let cfg : AnnConfig :=
     { stkVars := ["stream"]
       loops := fun i => if i = 0 then
-          some ⟨uncompress2ZLoopInv prog gEnv m0 os0, uncompress2ZMeas prog.tags⟩
+          some ⟨uncLoopInvOf strict (uncompress2ZLoopInv prog gEnv m0 os0) (uncompress2ZMeas prog.tags),
+            uncompress2ZMeas prog.tags⟩
         else none }
-  change vcStmt prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi)
+  change vcStmtGen strict prog Zlib.Spec.zlibPointerConfig contracts
     (prog.fnStatics "uncompress2_z" ++ prog.globalEnv) (.int .i32)
     (fnEntryPost uncomprTU_fn_uncompress2_z (Uncompress2ZPost prog gEnv m0 os0)
       m os [dest, destLen, source, sourceLen])
@@ -1122,7 +1249,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
           (len0Bv.toNat = 0 ∨ (∃ srcB srcOff, source = .ptr srcB srcOff ∧ Readable m source len0Bv.toNat)) →
           (left0Bv.toNat = 0 ∨ (∃ dstB dstOff, dest = .ptr dstB dstOff ∧ Writable m dest left0Bv.toNat ∧
             PtrDisjoint dest (.ptr dlb dloff) ∧ PtrDisjoint dest source ∧ PtrDisjoint dest (.ptr slb sloff))) →
-          vcStmtListGen true prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi).toContracts
+          vcStmtListGen strict prog Zlib.Spec.zlibPointerConfig contracts
             prog.globalEnv (.int .i32)
             { normal := fun s' => Uncompress2ZPost prog gEnv m0 os0 m os
                 [dest, .ptr dlb dloff, source, .ptr slb sloff] .undef (s'.exitBlock 4 0).exitFn (s'.exitBlock 4 0).os
@@ -1183,7 +1310,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       have hafter_dest_fix : ∀ dest1 : Val,
           (dest1 = .null ∨ ∃ db doff, dest1 = .ptr db doff) →
           (left0Bv.toNat > 0 → dest1 = dest) →
-          vcStmtListGen true prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi).toContracts
+          vcStmtListGen strict prog Zlib.Spec.zlibPointerConfig contracts
             prog.globalEnv (.int .i32)
             { normal := fun s' => Uncompress2ZPost prog gEnv m0 os0 m os
                 [dest, .ptr dlb dloff, source, .ptr slb sloff] .undef (s'.exitBlock 4 0).exitFn (s'.exitBlock 4 0).os
@@ -1281,15 +1408,11 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
           rw [h.prog_tags_eq]; exact enumConst_none_of_not_mem (by decide)
         rw [hgl_ii, hen_ii, h.prog_fnProtos_inflateInit_]
         vc_unfold_to_loop
-        have hspec_ii : Option.map CallSpec.toCallContract (uncompress2ZSpecs hi "inflateInit_") = some hi.inflateInit_.spec.toCallContract := by
-          simp [uncompress2ZSpecs, SpecEnv.insert, hi.inflateEnd.sym_eq, hi.inflate.sym_eq,
-            hi.inflateInit_.sym_eq, Zlib.Inflate.inflateTU_fn_inflateEnd,
-            Zlib.Inflate.inflateTU_fn_inflate, Zlib.Inflate.inflateTU_fn_inflateInit_]
-        rw [hspec_ii]
-        refine ⟨hi.inflateInit_.sym_eq,
-          by rw [hi.inflateInit_.retTy_eq]; rfl,
-          by rw [hi.inflateInit_.paramTys_eq]; rfl,
-          hi.inflateInit_.variadic_eq.symm, ?_⟩
+        rw [cII.lu]
+        refine ⟨cII.sym_eq,
+          by rw [cII.retTy_eq]; rfl,
+          by rw [cII.paramTys_eq]; rfl,
+          cII.variadic_eq.symm, ?_⟩
         vc_unfold_to_loop
         have hstr_sz : "1.4.0.1-motley".utf8ByteSize + 1 < ptrDiffLimit := by decide
         refine ⟨hstr_sz, fun verBid hver_le base_v => ?_⟩
@@ -1306,18 +1429,18 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
         let sszBv : BitVec IntKind.i32.bits :=
           BitVec.ofInt IntKind.i32.bits
             ((BitVec.ofNat IntKind.u64.bits (sizeofTy prog.tags zStreamTypedefTy)).toNat : Int)
-        have hco_ii : Sem.coerceCallArgs m_ver hi.inflateInit_.spec.paramTys hi.inflateInit_.spec.variadic
+        have hco_ii : Sem.coerceCallArgs m_ver cII.c.paramTys cII.c.variadic
             [(.ptr streamBid 0, .ptr zStreamTypedefTy),
              (.ptr verBid 0, .ptr (.const_ (.int .i8))),
              (.int .i32 sszBv, .int .i32)] =
             some [.ptr streamBid 0, .ptr verBid 0, .int .i32 sszBv] := by
-          rw [hi.inflateInit_.paramTys_eq, hi.inflateInit_.variadic_eq]
+          rw [cII.paramTys_eq, cII.variadic_eq]
           exact coerceCallArgs_inflateInit_
         rw [hco_ii]
         dsimp only
         refine ⟨?_, ?_⟩
         · -- Precondition `InflateInitPre`
-          rw [hi.inflateInit_.pre_eq]
+          refine cII.pre_imp _ _ ?_
           refine ⟨hlib_ver, .ptr streamBid 0, .ptr verBid 0, _, rfl, hopt_ver,
             Or.inr ⟨streamBid, 0, rfl, structAt_to_typedCell_zStream hs_ver, hm0_s, herr_s, ?_, ?_⟩⟩
           · refine ⟨.null, ?_, Or.inl rfl⟩
@@ -1341,7 +1464,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
             rw [hfl]; exact hz
         · -- Postcondition `FrozenInflateInitPost`
           intro rv_ii m_ii os_ii hpost_ii
-          rw [hi.inflateInit_.post_eq] at hpost_ii
+          replace hpost_ii := cII.post_imp _ _ _ _ _ hpost_ii
           rcases hpost_ii with ⟨⟨hos_ii, hlib_ii, strmP, verP, sszP, r_ii, hargs_ii, hret_ii,
             hstk_ii, hii_cases⟩, strmP2, mr_ii, mb_ii, alloc_ii, hhd_ii, heff_ii, hmut_ii, halloc_ii⟩
           injection hargs_ii with hs_eq _
@@ -1573,7 +1696,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                   ((FieldVals.empty.set "avail_in" (.int .u32 0)).set "avail_out" (.int .u32 0)) :=
                 structAt_zStream_with_avails h (structAt_to_typedCell_zStream hs8) hai0_rv hao_rd
               -- 11. `do { ... } while (err == Z_OK);`
-              apply vcStmtGen_doWhileLoop_intro
+              apply vcStmtGen_doWhileLoop_intro_any
               · -- Loop invariant initialization at `s0`
                 have hmeas0 : uncompress2ZMeas prog.tags
                     { regs := [("left", .int .u64 left0Bv, zSizeTTy), ("len", .int .u64 len0Bv, zSizeTTy),
@@ -1688,7 +1811,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                              (.binary .eq (.var "len") (.lit 0)))
                            (.paren (.unary .neg (.lit 3))) (.var "err")))))]
                 let K_body (onB onC : SymState → Prop) (onG : String → SymState → Prop) : ContPost :=
-                  { normal := fun s' => vcExprR prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi).toContracts
+                  { normal := fun s' => vcExprR prog Zlib.Spec.zlibPointerConfig contracts
                       prog.globalEnv (s'.exitBlock 8 1) [] [] (.binary .eq (.var "err") (.lit 0))
                       (fun vc _ s3 _ _ => vcBranch vc
                         (uncompress2ZMeas prog.tags s3 < n_loop ∧
@@ -1700,7 +1823,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                                 ("destLen", .ptr dlb dloff, zSizeTPtrTy), ("dest", dest1, bytefPtrTy)],
                               stack := [("stream", streamBid, zStreamTypedefTy)], mem := m8, os := os }
                             (uncompress2ZMeas prog.tags s3) s3)
-                        (vcStmtListGen true prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi).toContracts
+                        (vcStmtListGen strict prog Zlib.Spec.zlibPointerConfig contracts
                           prog.globalEnv (.int .i32)
                           { normal := fun s' => Uncompress2ZPost prog gEnv m0 os0 m os
                               [dest, .ptr dlb dloff, source, .ptr slb sloff] .undef (s'.exitBlock 4 0).exitFn (s'.exitBlock 4 0).os
@@ -1737,7 +1860,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                     LocalEffect m8 mem_i os os []
                       (fun b => b = streamBid ∨ b = iw0.stBid ∨ (left0Bv.toNat > 0 ∧ PtrBlock dest1 = some b))
                       (fun b => iw.win? = some b) (fun _ => False) →
-                    vcStmtGen true prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi).toContracts
+                    vcStmtGen strict prog Zlib.Spec.zlibPointerConfig contracts
                       prog.globalEnv (.int .i32) (K_body onB onC onG)
                       { regs := [("left", .int .u64 leftBv_i, zSizeTTy), ("len", .int .u64 lenBv_i, zSizeTTy),
                           ("max", .int .u32 (BitVec.ofInt IntKind.u32.bits (-1)), uIntConstTy),
@@ -1759,25 +1882,22 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                     rw [h.prog_tags_eq]; exact enumConst_none_of_not_mem (by decide)
                   rw [hgl_inf, hen_inf, h.prog_fnProtos_inflate]
                   vc_unfold_to_loop
-                  have hspec_inf : Option.map CallSpec.toCallContract (uncompress2ZSpecs hi "inflate") = some hi.inflate.spec.toCallContract := by
-                    simp [uncompress2ZSpecs, SpecEnv.insert, hi.inflateEnd.sym_eq, hi.inflate.sym_eq,
-                      Zlib.Inflate.inflateTU_fn_inflateEnd, Zlib.Inflate.inflateTU_fn_inflate]
-                  rw [hspec_inf]
-                  refine ⟨hi.inflate.sym_eq,
-                    by rw [hi.inflate.retTy_eq]; rfl,
-                    by rw [hi.inflate.paramTys_eq]; rfl,
-                    hi.inflate.variadic_eq.symm, ?_⟩
+                  rw [cI.lu]
+                  refine ⟨cI.sym_eq,
+                    by rw [cI.retTy_eq]; rfl,
+                    by rw [cI.paramTys_eq]; rfl,
+                    cI.variadic_eq.symm, ?_⟩
                   vc_unfold_to_loop
-                  have hco_inf : Sem.coerceCallArgs mem_i hi.inflate.spec.paramTys hi.inflate.spec.variadic
+                  have hco_inf : Sem.coerceCallArgs mem_i cI.c.paramTys cI.c.variadic
                       [(.ptr streamBid 0, .ptr zStreamTypedefTy), (.int .i32 0, .int .i32)] =
                       some [.ptr streamBid 0, .int .i32 0] := by
-                    rw [hi.inflate.paramTys_eq, hi.inflate.variadic_eq]
+                    rw [cI.paramTys_eq, cI.variadic_eq]
                     exact coerceCallArgs_inflate
                   rw [hco_inf]
                   dsimp only
                   refine ⟨?_, ?_⟩
                   · -- Precondition `InflatePre`
-                    rw [hi.inflate.pre_eq]
+                    refine cI.pre_imp _ _ ?_
                     refine ⟨hlib_i, .ptr streamBid 0, 0, rfl, Or.inr ⟨streamBid, 0, iw, nextIn, nextOut,
                       availInBv_i.toNat, availOutBv_i.toNat, rfl, structAt_to_typedCell_zStream hs_i,
                       hiw_inv_i, htot_in_i, htot_out_i, hiw_not_sb, hiw_fresh_lib, hm0_s, herr_s,
@@ -1853,7 +1973,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                           (Nat.zero_le _))
                   · -- Postcondition `FrozenInflatePost`
                     intro rv_inf m_inf os_inf hpost_inf
-                    rw [hi.inflate.post_eq] at hpost_inf
+                    replace hpost_inf := cI.post_imp _ _ _ _ _ hpost_inf
                     rcases hpost_inf with ⟨⟨⟨hos_inf, hlib_inf, strmP, flP, r_inf, hargs_inf, hret_inf, hinf_cases⟩,
                       strmP2, mr_inf, mb_inf, alloc_inf, hhd_inf, heff_inf, _, hinf_eff_props⟩, _⟩
                     injection hargs_inf with hs_eq _; subst hs_eq; subst os_inf; subst hret_inf
@@ -2306,29 +2426,26 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                         rw [h.prog_tags_eq]; exact enumConst_none_of_not_mem (by decide)
                       rw [hgl_ie, hen_ie, h.prog_fnProtos_inflateEnd]
                       vc_unfold_to_loop
-                      have hspec_ie : Option.map CallSpec.toCallContract (uncompress2ZSpecs hi "inflateEnd") = some hi.inflateEnd.spec.toCallContract := by
-                        simp [uncompress2ZSpecs, SpecEnv.insert, hi.inflateEnd.sym_eq,
-                          Zlib.Inflate.inflateTU_fn_inflateEnd]
-                      rw [hspec_ie]
-                      refine ⟨hi.inflateEnd.sym_eq,
-                        by rw [hi.inflateEnd.retTy_eq]; rfl,
-                        by rw [hi.inflateEnd.paramTys_eq]; rfl,
-                        hi.inflateEnd.variadic_eq.symm, ?_⟩
+                      rw [cIE.lu]
+                      refine ⟨cIE.sym_eq,
+                        by rw [cIE.retTy_eq]; rfl,
+                        by rw [cIE.paramTys_eq]; rfl,
+                        cIE.variadic_eq.symm, ?_⟩
                       vc_unfold_to_loop
-                      have hco_ie : Sem.coerceCallArgs m_dl hi.inflateEnd.spec.paramTys hi.inflateEnd.spec.variadic
+                      have hco_ie : Sem.coerceCallArgs m_dl cIE.c.paramTys cIE.c.variadic
                           [(.ptr streamBid 0, .ptr zStreamTypedefTy)] = some [.ptr streamBid 0] := by
-                        rw [hi.inflateEnd.paramTys_eq, hi.inflateEnd.variadic_eq]
+                        rw [cIE.paramTys_eq, cIE.variadic_eq]
                         exact coerceCallArgs_inflateEnd
                       rw [hco_ie]
                       dsimp only
                       refine ⟨?_, ?_⟩
                       · -- Precondition `InflateEndPre`
-                        rw [hi.inflateEnd.pre_eq]
+                        refine cIE.pre_imp _ _ ?_
                         exact ⟨hlib_dl, .ptr streamBid 0, streamBid, 0, iw', rfl, rfl,
                           htc_dl, hiw'_inv_dl, hiw'_not_sb, hiw'_fresh_lib⟩
                       · -- Postcondition `FrozenInflateEndPost`
                         intro rv_ie m_ie os_ie hpost_ie
-                        rw [hi.inflateEnd.post_eq] at hpost_ie
+                        replace hpost_ie := cIE.post_imp _ _ _ _ _ hpost_ie
                         rcases hpost_ie with ⟨⟨_, hos_ie, hlib_ie, _, sb_ie, soff_ie, iw_ie, hargs_ie, hptr_ie,
                           _, _, _, _, _, _, _⟩, sb2_ie, soff2_ie, iw2_ie, hargs2_ie, hiw2_inv, heff_ie⟩
                         subst os_ie
@@ -2486,7 +2603,7 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                     LocalEffect m8 mem_o os os []
                       (fun b => b = streamBid ∨ b = iw0.stBid ∨ (left0Bv.toNat > 0 ∧ PtrBlock dest1 = some b))
                       (fun b => iw.win? = some b) (fun _ => False) →
-                    vcStmtListGen true prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi).toContracts
+                    vcStmtListGen strict prog Zlib.Spec.zlibPointerConfig contracts
                       prog.globalEnv (.int .i32) (K_body onB onC onG)
                       { regs := [("left", .int .u64 leftBv_o, zSizeTTy), ("len", .int .u64 lenBv, zSizeTTy),
                           ("max", .int .u32 (BitVec.ofInt IntKind.u32.bits (-1)), uIntConstTy),
@@ -2526,9 +2643,9 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                             stack := [("stream", streamBid, zStreamTypedefTy)], mem := mem_o, os := os }
                           [] [] streamBid (Int64.ofInt ((0 : Int64).toInt + 8)) (.typedef "uInt" (.int .u32))
                           (.int .u32 chunkIn) rhsTy
-                          (fun _ _ s3 _ _ => vcStmtListGen true prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi).toContracts
+                          (fun _ _ s3 _ _ => vcStmtListGen strict prog Zlib.Spec.zlibPointerConfig contracts
                             prog.globalEnv (.int .i32)
-                            { normal := fun s4 => vcStmtListGen true prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi).toContracts
+                            { normal := fun s4 => vcStmtListGen strict prog Zlib.Spec.zlibPointerConfig contracts
                                 prog.globalEnv (.int .i32) (K_body onB onC onG) (s4.exitBlock 8 1)
                                 [.expr (.assign .eq (.var "err") (.call (.var "inflate") [.addrOf (.var "stream"), .lit 0]))]
                               onBreak := onB2
@@ -2656,9 +2773,9 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                           stack := [("stream", streamBid, zStreamTypedefTy)], mem := mem1, os := os }
                         [] [] streamBid (Int64.ofInt ((0 : Int64).toInt + 32)) (.typedef "uInt" (.int .u32))
                         (.int .u32 chunkOut) rhsTy
-                        (fun _ _ s3 _ _ => vcStmtListGen true prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi).toContracts
+                        (fun _ _ s3 _ _ => vcStmtListGen strict prog Zlib.Spec.zlibPointerConfig contracts
                           prog.globalEnv (.int .i32)
-                          { normal := fun s4 => vcStmtListGen true prog Zlib.Spec.zlibPointerConfig (uncompress2ZSpecs hi).toContracts
+                          { normal := fun s4 => vcStmtListGen strict prog Zlib.Spec.zlibPointerConfig contracts
                               prog.globalEnv (.int .i32) (K_body onB onC onG) (s4.exitBlock 8 1)
                               [(.ifStmt (.binary .eq (.member (.var "stream") "avail_in") (.lit 0))
                                   (.block [
@@ -2947,14 +3064,14 @@ private noncomputable def uncompress2_z_frozenSpec {prog : Prog} {gEnv : Env} {m
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
-    FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+    FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       uncomprTU_fn_uncompress2_z
       (Uncompress2ZPre prog gEnv m0 os0) (Uncompress2ZPost prog gEnv m0 os0) :=
-  FrozenCallSpec.of_vcFn_local (uncompress2ZSpecs hi) uncomprTU_fn_uncompress2_z
-    (uncompress2ZAnn prog gEnv m0 os0)
+  FrozenCallSafeSpec.of_vcFnSafeSplit_local (uncompress2ZSpecs hi) uncomprTU_fn_uncompress2_z
+    (uncompress2ZAnn false prog gEnv m0 os0) (uncompress2ZAnn true prog gEnv m0 os0)
     (Uncompress2ZPre prog gEnv m0 os0) (Uncompress2ZPost prog gEnv m0 os0)
     h.prog_fns_uncompress2_z
-    (uncompress2ZAnn_erase prog gEnv m0 os0)
+    (uncompress2ZAnn_erase false prog gEnv m0 os0) (uncompress2ZAnn_erase true prog gEnv m0 os0)
     (fun p hp => by
       simp only [uncomprTU_fn_uncompress2_z, List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl | rfl | rfl <;> decide)
@@ -3027,7 +3144,12 @@ private noncomputable def uncompress2_z_frozenSpec {prog : Prog} {gEnv : Env} {m
         · rcases hdl_tc with rfl | ⟨dlb, dloff, blk, rfl, hdl_c, _, _, _⟩
           · exact Or.inl rfl
           · exact Or.inr ⟨v, by rw [readU64?_congr_block (dropBlks_blocks_not_mem _ _ (hslot.not_mem_of_some hdl_c))]; exact hv⟩)
-    (uncompress2_z_vcFn h hi)
+    (fun m os args _ _ hpre => by
+      refine ⟨fun _ => ?_, fun hb => ?_⟩
+      · obtain ⟨c1, c2, c3⟩ := uncCalls hi false os (fun h => by cases h)
+        exact uncompress2_z_vcGen h false _ m os args hpre c1 c2 c3
+      · obtain ⟨c1, c2, c3⟩ := uncCalls hi true os (fun _ => hb)
+        exact uncompress2_z_vcGen h true _ m os args hpre c1 c2 c3)
 
 theorem uncompress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
@@ -3256,22 +3378,40 @@ private def Uncompress2Post (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState
 private def uncompress2Ann : AnnStmt :=
   annotateCStmt { stkVars := ["got", "used"] } uncomprTU_fn_uncompress2.body
 
+/-- Callee view for a one-entry safe environment, in either mode. -/
+private noncomputable def uncCall1 {prog : Prog} {ext : ExtHandler} {fn : FnDef}
+    {Pre : Mem → OSState → List Val → Prop}
+    {Post : Mem → OSState → List Val → Val → Mem → OSState → Prop}
+    (c : FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig ext fn Pre Post) (strict : Bool) (os : OSState)
+    (hbud : strict = true → os.readBudget.isSome = true) :
+    UncCall (if strict then (SafeSpecEnv.insert (fun _ => none) c.spec).toTermSpecs.toContracts
+        else (SafeSpecEnv.insert (fun _ => none) c.spec).toContracts) fn.name fn os Pre Post := by
+  cases strict with
+  | false =>
+    exact ⟨c.spec.toCallContract, by simp [c.sym_eq.symm], c.sym_eq, c.retTy_eq, c.paramTys_eq, c.variadic_eq,
+      fun m args h => by show c.spec.pre m os args; rw [c.pre_eq]; exact h,
+      fun m args rv m' os' h => by change c.spec.post m os args rv m' os' at h; rw [c.post_eq] at h; exact h⟩
+  | true =>
+    have hb := hbud rfl
+    exact ⟨c.spec.toTermSpec.toCallContract, by simp [c.sym_eq.symm], c.sym_eq, c.retTy_eq, c.paramTys_eq,
+      c.variadic_eq,
+      fun m args h => ⟨hb, by show c.spec.pre m os args; rw [c.pre_eq]; exact h⟩,
+      fun m args rv m' os' h => by change c.spec.post m os args rv m' os' at h; rw [c.post_eq] at h; exact h⟩
+
 private theorem uncompress2Ann_erase :
     uncompress2Ann.erase = uncomprTU_fn_uncompress2.body :=
   erase_annotateCStmt _ _
 
-private theorem uncompress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0)
-    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
-    let c2z := uncompress2_z_frozenSpec h hi
-    let specs : SpecEnv prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
-      SpecEnv.insert (SpecEnv.empty prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)) c2z.spec
-    vcFn prog Zlib.Spec.zlibPointerConfig specs uncomprTU_fn_uncompress2
-      uncompress2Ann (Uncompress2Pre prog gEnv m0 os0) (Uncompress2Post prog gEnv m0 os0) := by
-  intro c2z specs
-  rw [vcFn_nonVoid (ty := .int .i32) rfl rfl rfl]
-  intro m os args _ _ hpre
+private theorem uncompress2_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (strict : Bool) (contracts : ContractEnv)
+    (m : Mem) (os : OSState) (args : List Val)
+    (hpre : Uncompress2Pre prog gEnv m0 os0 m os args)
+    (c2z : UncCall contracts "uncompress2_z" uncomprTU_fn_uncompress2_z os (Uncompress2ZPre prog gEnv m0 os0) (Uncompress2ZPost prog gEnv m0 os0)) :
+    vcStmtGen strict prog Zlib.Spec.zlibPointerConfig contracts
+      (prog.fnStatics uncomprTU_fn_uncompress2.name ++ prog.globalEnv) (.int .i32)
+      (fnEntryPost uncomprTU_fn_uncompress2 (Uncompress2Post prog gEnv m0 os0) m os args)
+      (fnEntryState uncomprTU_fn_uncompress2 m os args)
+      uncompress2Ann := by
   rcases hpre with ⟨hlib0, dest, destLen, source, sourceLen, rfl, hdest_ptr, hsrc_ptr,
     hsrcLen_tc, hdstLen_tc, hdj_dl_sl, ⟨len0, hsl_u64, hsrc_ok⟩, ⟨left0, hdl_u64, hdst_ok⟩⟩
   rcases hsrcLen_tc with ⟨slb, sloff, slblk, rfl, hsl_blk, hsl_perm, hsl_in, hsl_al⟩
@@ -3279,7 +3419,7 @@ private theorem uncompress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   obtain ⟨len0Bv, hlen0_nat, hsl_rv⟩ := readVal_u64_of_readU64? prog.tags (ty := uLongTTy) rfl hsl_u64
   obtain ⟨left0Bv, hleft0_nat, hdl_rv⟩ := readVal_u64_of_readU64? prog.tags (ty := uLongfTTy) rfl hdl_u64
   have hdl_ne_sl : dlb ≠ slb := fun heq => hdj_dl_sl slb (by rw [heq]; rfl) rfl
-  change vcStmt prog Zlib.Spec.zlibPointerConfig specs
+  change vcStmtGen strict prog Zlib.Spec.zlibPointerConfig contracts
     (prog.fnStatics "uncompress2" ++ prog.globalEnv) (.int .i32)
     (fnEntryPost uncomprTU_fn_uncompress2 (Uncompress2Post prog gEnv m0 os0)
       m os [dest, .ptr dlb dloff, source, .ptr slb sloff])
@@ -3333,16 +3473,14 @@ private theorem uncompress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     rw [h.prog_tags_eq]; exact enumConst_none_of_not_mem (by decide)
   rw [hgl_u2z, hen_u2z, h.prog_fnProtos_uncompress2_z]
   vc_unfold_to_loop
-  have hspec_u2z : Option.map CallSpec.toCallContract (specs "uncompress2_z") = some c2z.spec.toCallContract := by
-    simp [specs, SpecEnv.insert, c2z.sym_eq, uncomprTU_fn_uncompress2_z]
-  rw [hspec_u2z]
+  rw [c2z.lu]
   have hdest_ne_u : dest ≠ .undef := by rcases hdest_ptr with rfl | ⟨_, _, rfl⟩ <;> simp
   have hsrc_ne_u : source ≠ .undef := by rcases hsrc_ptr with rfl | ⟨_, _, rfl⟩ <;> simp
   refine ⟨c2z.sym_eq, by rw [c2z.retTy_eq]; rfl, by rw [c2z.paramTys_eq]; rfl, c2z.variadic_eq.symm, hdest_ne_u, ?_⟩
   vc_unfold_to_loop
   refine ⟨hsrc_ne_u, ?_⟩
   vc_unfold_to_loop
-  have hco_u2z : Sem.coerceCallArgs m_gu c2z.spec.paramTys c2z.spec.variadic
+  have hco_u2z : Sem.coerceCallArgs m_gu c2z.c.paramTys c2z.c.variadic
       [(dest, bytefPtrTy), (.ptr gotBid 0, zSizeTPtrTy),
        (source, constBytefPtrTy), (.ptr usedBid 0, zSizeTPtrTy)] =
       some [dest, .ptr gotBid 0, source, .ptr usedBid 0] := by
@@ -3353,7 +3491,7 @@ private theorem uncompress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   rw [hco_u2z]; dsimp only
   refine ⟨?_, fun rv_u2z m3 os3 hpost_u2z => ?_⟩
   · -- Precondition `Uncompress2ZPre` at `m_gu`
-    rw [c2z.pre_eq]
+    refine c2z.pre_imp _ _ ?_
     refine ⟨hlib_gu, dest, .ptr gotBid 0, source, .ptr usedBid 0, rfl, hdest_ptr, hsrc_ptr,
       Or.inr hused_tc, Or.inr (hslot_u.typedCell hgot_tc),
       fun b hg hu => by
@@ -3373,7 +3511,7 @@ private theorem uncompress2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
         hd_ds,
         fun b h1 h2 => by simp only [PtrBlock, Option.some.injEq] at h1 h2; exact hdb_ne_u (h1.trans h2.symm)⟩)
   · -- Postcondition of `uncompress2_z`
-    rw [c2z.post_eq] at hpost_u2z
+    replace hpost_u2z := c2z.post_imp _ _ _ _ _ hpost_u2z
     rcases hpost_u2z with ⟨hos3, hlib3, d', g', s', u', retBv, hargs3, hret3, heff_gu_3, hused_rd3, hgot_rd3⟩
     subst os3; subst hret3
     simp only [List.cons.injEq, and_true] at hargs3
@@ -3476,15 +3614,14 @@ private noncomputable def uncompress2_frozenSpec {prog : Prog} {gEnv : Env} {m0 
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
-    FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+    FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       uncomprTU_fn_uncompress2
       (Uncompress2Pre prog gEnv m0 os0) (Uncompress2Post prog gEnv m0 os0) :=
-  FrozenCallSpec.of_vcFn_local
-    (SpecEnv.insert (SpecEnv.empty prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt))
-      (uncompress2_z_frozenSpec h hi).spec)
-    uncomprTU_fn_uncompress2 uncompress2Ann
+  FrozenCallSafeSpec.of_vcFnSafeSplit_local
+    (SafeSpecEnv.insert (fun _ => none) (uncompress2_z_frozenSpec h hi).spec)
+    uncomprTU_fn_uncompress2 uncompress2Ann uncompress2Ann
     (Uncompress2Pre prog gEnv m0 os0) (Uncompress2Post prog gEnv m0 os0)
-    h.prog_fns_uncompress2 uncompress2Ann_erase
+    h.prog_fns_uncompress2 uncompress2Ann_erase uncompress2Ann_erase
     (fun p hp => by
       simp only [uncomprTU_fn_uncompress2, List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl | rfl | rfl <;> decide)
@@ -3537,7 +3674,9 @@ private noncomputable def uncompress2_frozenSpec {prog : Prog} {gEnv : Env} {m0 
         · exact Or.inr (Or.inr hpb_sl)
       exact ⟨hos, hslot.drop_libGlobalsOk hlib_c hlib_a, dest, destLen, source, sourceLen, rv_bv,
         hargs, hret, heff_c⟩)
-    (uncompress2_vcFn h hi)
+    (fun m os args _ _ hpre => ⟨fun _ => uncompress2_vcGen h false _ m os args hpre
+        (uncCall1 (uncompress2_z_frozenSpec h hi) false os (fun h => by cases h)),
+      fun hb => uncompress2_vcGen h true _ m os args hpre (uncCall1 (uncompress2_z_frozenSpec h hi) true os (fun _ => hb))⟩)
 
 theorem uncompress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
@@ -3658,21 +3797,19 @@ private theorem uncompressZAnn_erase :
     uncompressZAnn.erase = uncomprTU_fn_uncompress_z.body :=
   erase_annotateCStmt _ _
 
-private theorem uncompress_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0)
-    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
-    let c2z := uncompress2_z_frozenSpec h hi
-    let specs : SpecEnv prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
-      SpecEnv.insert (SpecEnv.empty prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)) c2z.spec
-    vcFn prog Zlib.Spec.zlibPointerConfig specs uncomprTU_fn_uncompress_z
-      uncompressZAnn (UncompressZPre prog gEnv m0 os0) (UncompressZPost prog gEnv m0 os0) := by
-  intro c2z specs
-  rw [vcFn_nonVoid (ty := .int .i32) rfl rfl rfl]
-  intro m os args _ _ hpre
+private theorem uncompress_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (strict : Bool) (contracts : ContractEnv)
+    (m : Mem) (os : OSState) (args : List Val)
+    (hpre : UncompressZPre prog gEnv m0 os0 m os args)
+    (c2z : UncCall contracts "uncompress2_z" uncomprTU_fn_uncompress2_z os (Uncompress2ZPre prog gEnv m0 os0) (Uncompress2ZPost prog gEnv m0 os0)) :
+    vcStmtGen strict prog Zlib.Spec.zlibPointerConfig contracts
+      (prog.fnStatics uncomprTU_fn_uncompress_z.name ++ prog.globalEnv) (.int .i32)
+      (fnEntryPost uncomprTU_fn_uncompress_z (UncompressZPost prog gEnv m0 os0) m os args)
+      (fnEntryState uncomprTU_fn_uncompress_z m os args)
+      uncompressZAnn := by
   rcases hpre with ⟨hlib0, dest, destLen, source, sourceLen, rfl, hdest_ptr, hsrc_ptr,
     hdstLen_tc, hsrc_ok, hdst_wr⟩
-  change vcStmt prog Zlib.Spec.zlibPointerConfig specs
+  change vcStmtGen strict prog Zlib.Spec.zlibPointerConfig contracts
     (prog.fnStatics "uncompress_z" ++ prog.globalEnv) (.int .i32)
     (fnEntryPost uncomprTU_fn_uncompress_z (UncompressZPost prog gEnv m0 os0)
       m os [dest, destLen, source, .int .u64 sourceLen])
@@ -3700,9 +3837,7 @@ private theorem uncompress_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     rw [h.prog_tags_eq]; exact enumConst_none_of_not_mem (by decide)
   rw [hgl_u2z, hen_u2z, h.prog_fnProtos_uncompress2_z]
   vc_unfold_to_loop
-  have hspec_u2z : Option.map CallSpec.toCallContract (specs "uncompress2_z") = some c2z.spec.toCallContract := by
-    simp [specs, SpecEnv.insert, c2z.sym_eq, uncomprTU_fn_uncompress2_z]
-  rw [hspec_u2z]
+  rw [c2z.lu]
   have hdl_ptr : destLen = .null ∨ ∃ dlb dloff, destLen = .ptr dlb dloff := by
     rcases hdstLen_tc with rfl | ⟨dlb, dloff, _, rfl, _⟩
     · exact Or.inl rfl
@@ -3716,7 +3851,7 @@ private theorem uncompress_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   vc_unfold_to_loop
   refine ⟨hsrc_ne_u, ?_⟩
   vc_unfold_to_loop
-  have hco_u2z : Sem.coerceCallArgs m_u c2z.spec.paramTys c2z.spec.variadic
+  have hco_u2z : Sem.coerceCallArgs m_u c2z.c.paramTys c2z.c.variadic
       [(dest, bytefPtrTy), (destLen, zSizeTPtrTy),
        (source, constBytefPtrTy), (.ptr usedBid 0, zSizeTPtrTy)] =
       some [dest, destLen, source, .ptr usedBid 0] := by
@@ -3727,7 +3862,7 @@ private theorem uncompress_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       simp [uncomprTU_fn_uncompress2_z, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
   rw [hco_u2z]; dsimp only
   refine ⟨?_, fun rv m3 os3 hpost_u2z => ?_⟩
-  · rw [c2z.pre_eq]
+  · refine c2z.pre_imp _ _ ?_
     refine ⟨hlib_u, dest, destLen, source, .ptr usedBid 0, rfl, hdest_ptr, hsrc_ptr,
       Or.inr hused_tc, hslot_u.optTypedCell hdstLen_tc, ?_,
       Or.inr ⟨sourceLen.toNat, hused_u64, hsrc_ok.imp id (fun h2 => h2.imp id hslot_u.readable)⟩, ?_⟩
@@ -3748,7 +3883,7 @@ private theorem uncompress_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
           exact Or.inr (Or.inr ⟨hslot_u.writable ⟨db, doff, dblk, rfl, hdb_m, hp_d, hin_d⟩,
             hd_ddl, hd_ds,
             fun b h1 h2 => by simp only [PtrBlock, Option.some.injEq] at h1 h2; exact hdb_ne_u (h1.trans h2.symm)⟩)
-  · rw [c2z.post_eq] at hpost_u2z
+  · replace hpost_u2z := c2z.post_imp _ _ _ _ _ hpost_u2z
     rcases hpost_u2z with ⟨hos3, hlib3, d', dl', s', u', retBv, hargs3, hret3, heff_u_3, _, _⟩
     subst os3; subst hret3
     simp only [List.cons.injEq, and_true] at hargs3
@@ -3776,15 +3911,14 @@ theorem uncompress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Uncompr.uncompress_z_contract := by
-  let fspec : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  let fspec : FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       uncomprTU_fn_uncompress_z
       (UncompressZPre prog gEnv m0 os0) (UncompressZPost prog gEnv m0 os0) :=
-    FrozenCallSpec.of_vcFn_local
-      (SpecEnv.insert (SpecEnv.empty prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt))
-        (uncompress2_z_frozenSpec h hi).spec)
-      uncomprTU_fn_uncompress_z uncompressZAnn
+    FrozenCallSafeSpec.of_vcFnSafeSplit_local
+      (SafeSpecEnv.insert (fun _ => none) (uncompress2_z_frozenSpec h hi).spec)
+      uncomprTU_fn_uncompress_z uncompressZAnn uncompressZAnn
       (UncompressZPre prog gEnv m0 os0) (UncompressZPost prog gEnv m0 os0)
-      h.prog_fns_uncompress_z uncompressZAnn_erase
+      h.prog_fns_uncompress_z uncompressZAnn_erase uncompressZAnn_erase
       (fun p hp => by
         simp only [uncomprTU_fn_uncompress_z, List.mem_cons, List.not_mem_nil, or_false] at hp
         rcases hp with rfl | rfl | rfl | rfl <;> decide)
@@ -3837,7 +3971,9 @@ theorem uncompress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact Or.inr hpb_dl
         exact ⟨hos, hslot.drop_libGlobalsOk hlib_c hlib_a, dest, destLen, source, sourceLen, rv_bv,
           hargs, hret, heff_c⟩)
-      (uncompress_z_vcFn h hi)
+      (fun m os args _ _ hpre => ⟨fun _ => uncompress_z_vcGen h false _ m os args hpre
+        (uncCall1 (uncompress2_z_frozenSpec h hi) false os (fun h => by cases h)),
+      fun hb => uncompress_z_vcGen h true _ m os args hpre (uncCall1 (uncompress2_z_frozenSpec h hi) true os (fun _ => hb))⟩)
   refine fspec.spec.to_contractSafe_local h.prog_fns_uncompress_z rfl ⟨rfl, rfl⟩
     h.prog_fnProtos_uncompress_z rfl
     (fun p hp => by
@@ -3938,22 +4074,20 @@ private theorem uncompressAnn_erase :
     uncompressAnn.erase = uncomprTU_fn_uncompress.body :=
   erase_annotateCStmt _ _
 
-private theorem uncompress_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0)
-    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
-    let c2 := uncompress2_frozenSpec h hi
-    let specs : SpecEnv prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
-      SpecEnv.insert (SpecEnv.empty prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)) c2.spec
-    vcFn prog Zlib.Spec.zlibPointerConfig specs uncomprTU_fn_uncompress
-      uncompressAnn (UncompressPre prog gEnv m0 os0) (UncompressZPost prog gEnv m0 os0) := by
-  intro c2 specs
-  rw [vcFn_nonVoid (ty := .int .i32) rfl rfl rfl]
-  intro m os args _ _ hpre
+private theorem uncompress_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (strict : Bool) (contracts : ContractEnv)
+    (m : Mem) (os : OSState) (args : List Val)
+    (hpre : UncompressPre prog gEnv m0 os0 m os args)
+    (c2 : UncCall contracts "uncompress2" uncomprTU_fn_uncompress2 os (Uncompress2Pre prog gEnv m0 os0) (Uncompress2Post prog gEnv m0 os0)) :
+    vcStmtGen strict prog Zlib.Spec.zlibPointerConfig contracts
+      (prog.fnStatics uncomprTU_fn_uncompress.name ++ prog.globalEnv) (.int .i32)
+      (fnEntryPost uncomprTU_fn_uncompress (UncompressZPost prog gEnv m0 os0) m os args)
+      (fnEntryState uncomprTU_fn_uncompress m os args)
+      uncompressAnn := by
   rcases hpre with ⟨hlib0, dest, destLen, source, sourceLen, rfl, hdest_ptr, hsrc_ptr,
     hdstLen_tc, hsrc_ok, ⟨left0, hdl_u64, hdst_ok⟩⟩
   rcases hdstLen_tc with ⟨dlb, dloff, dlblk, rfl, hdl_blk, hdl_perm, hdl_in, hdl_al⟩
-  change vcStmt prog Zlib.Spec.zlibPointerConfig specs
+  change vcStmtGen strict prog Zlib.Spec.zlibPointerConfig contracts
     (prog.fnStatics "uncompress" ++ prog.globalEnv) (.int .i32)
     (fnEntryPost uncomprTU_fn_uncompress (UncompressZPost prog gEnv m0 os0)
       m os [dest, .ptr dlb dloff, source, .int .u64 sourceLen])
@@ -3981,9 +4115,7 @@ private theorem uncompress_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     rw [h.prog_tags_eq]; exact enumConst_none_of_not_mem (by decide)
   rw [hgl_u2, hen_u2, h.prog_fnProtos_uncompress2]
   vc_unfold_to_loop
-  have hspec_u2 : Option.map CallSpec.toCallContract (specs "uncompress2") = some c2.spec.toCallContract := by
-    simp [specs, SpecEnv.insert, c2.sym_eq, uncomprTU_fn_uncompress2]
-  rw [hspec_u2]
+  rw [c2.lu]
   have hdest_ne_u : dest ≠ .undef := by rcases hdest_ptr with rfl | ⟨_, _, rfl⟩ <;> simp
   have hsrc_ne_u : source ≠ .undef := by rcases hsrc_ptr with rfl | ⟨_, _, rfl⟩ <;> simp
   refine ⟨c2.sym_eq, by rw [c2.retTy_eq]; rfl, by rw [c2.paramTys_eq]; rfl, c2.variadic_eq.symm, hdest_ne_u, ?_⟩
@@ -3991,7 +4123,7 @@ private theorem uncompress_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   vc_unfold_to_loop
   refine ⟨hsrc_ne_u, ?_⟩
   vc_unfold_to_loop
-  have hco_u2 : Sem.coerceCallArgs m_u c2.spec.paramTys c2.spec.variadic
+  have hco_u2 : Sem.coerceCallArgs m_u c2.c.paramTys c2.c.variadic
       [(dest, bytefPtrTy), (.ptr dlb dloff, uLongfPtrTy),
        (source, constBytefPtrTy), (.ptr usedBid 0, uLongPtrTy)] =
       some [dest, .ptr dlb dloff, source, .ptr usedBid 0] := by
@@ -4001,7 +4133,7 @@ private theorem uncompress_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       simp [uncomprTU_fn_uncompress2, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
   rw [hco_u2]; dsimp only
   refine ⟨?_, fun rv m3 os3 hpost_u2 => ?_⟩
-  · rw [c2.pre_eq]
+  · refine c2.pre_imp _ _ ?_
     have hdl_tc_m : TypedCell prog.tags m (.ptr dlb dloff) (.int .u64) :=
       ⟨dlb, dloff, dlblk, rfl, hdl_blk, hdl_perm, hdl_in, hdl_al⟩
     refine ⟨hlib_u, dest, .ptr dlb dloff, source, .ptr usedBid 0, rfl, hdest_ptr, hsrc_ptr,
@@ -4019,7 +4151,7 @@ private theorem uncompress_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       exact Or.inr (Or.inr ⟨hslot_u.writable ⟨db, doff, dblk, rfl, hdb_m, hp_d, hin_d⟩,
         hd_ddl, hd_ds,
         fun b h1 h2 => by simp only [PtrBlock, Option.some.injEq] at h1 h2; exact hdb_ne_u (h1.trans h2.symm)⟩)
-  · rw [c2.post_eq] at hpost_u2
+  · replace hpost_u2 := c2.post_imp _ _ _ _ _ hpost_u2
     rcases hpost_u2 with ⟨hos3, hlib3, d', dl', s', u', retBv, hargs3, hret3, heff_u_3⟩
     subst os3; subst hret3
     simp only [List.cons.injEq, and_true] at hargs3
@@ -4045,15 +4177,14 @@ theorem uncompress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Uncompr.uncompress_contract := by
-  let fspec : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  let fspec : FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       uncomprTU_fn_uncompress
       (UncompressPre prog gEnv m0 os0) (UncompressZPost prog gEnv m0 os0) :=
-    FrozenCallSpec.of_vcFn_local
-      (SpecEnv.insert (SpecEnv.empty prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt))
-        (uncompress2_frozenSpec h hi).spec)
-      uncomprTU_fn_uncompress uncompressAnn
+    FrozenCallSafeSpec.of_vcFnSafeSplit_local
+      (SafeSpecEnv.insert (fun _ => none) (uncompress2_frozenSpec h hi).spec)
+      uncomprTU_fn_uncompress uncompressAnn uncompressAnn
       (UncompressPre prog gEnv m0 os0) (UncompressZPost prog gEnv m0 os0)
-      h.prog_fns_uncompress uncompressAnn_erase
+      h.prog_fns_uncompress uncompressAnn_erase uncompressAnn_erase
       (fun p hp => by
         simp only [uncomprTU_fn_uncompress, List.mem_cons, List.not_mem_nil, or_false] at hp
         rcases hp with rfl | rfl | rfl | rfl <;> decide)
@@ -4101,7 +4232,9 @@ theorem uncompress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact Or.inr hpb_dl
         exact ⟨hos, hslot.drop_libGlobalsOk hlib_c hlib_a, dest, destLen, source, sourceLen, rv_bv,
           hargs, hret, heff_c⟩)
-      (uncompress_vcFn h hi)
+      (fun m os args _ _ hpre => ⟨fun _ => uncompress_vcGen h false _ m os args hpre
+        (uncCall1 (uncompress2_frozenSpec h hi) false os (fun h => by cases h)),
+      fun hb => uncompress_vcGen h true _ m os args hpre (uncCall1 (uncompress2_frozenSpec h hi) true os (fun _ => hb))⟩)
   refine fspec.spec.to_contractSafe_local h.prog_fns_uncompress rfl ⟨rfl, rfl⟩
     h.prog_fnProtos_uncompress rfl
     (fun p hp => by

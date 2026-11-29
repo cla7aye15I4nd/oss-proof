@@ -202,7 +202,7 @@ def InflateFastLocalPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (fun _ => False) (fun _ => False) (fun _ => False) ∧
     (readNatField? prog.tags m' (.ptr stBid 0) "inflate_state" "mode" = some 16209 →
       ∃ mb blk, readField? prog.tags m' (.ptr sb soff) "z_stream_s" "msg" = some (.ptr mb 0) ∧
-        m'.blocks mb = some blk ∧ blk.kind = .global ∧ blk.perm = .ro)
+        m'.blocks mb = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ (m.blocks mb).isNone = true)
 
 structure InffastCtx where
   prog : Prog
@@ -688,7 +688,7 @@ structure InffastMut (ctx : InffastCtx) (rv : InffastRegs) (m : Mem) (os : OSSta
   hmsg_ok : (mode = 16209 →
     ∃ msg bmsg, strmVals "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
       bmsg ≠ ctx.ob ∧ bmsg ≠ ctx.sb ∧ bmsg ≠ ctx.stBid ∧ CString m msg ∧
-      ∃ blk, m.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
+      ∃ blk, m.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ ctx.mInit.nextBlock ≤ bmsg) ∧
     (mode ≠ 16209 →
       readField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) "z_stream_s" "msg" =
         readField? ctx.prog.tags ctx.mInit (.ptr ctx.sb ctx.soff) "z_stream_s" "msg")
@@ -1784,6 +1784,7 @@ theorem InffastMut.to_post {ctx : InffastCtx} {rv : InffastRegs} {m : Mem} {os :
       rw [hmode_rd] at hbad; cases hbad
       obtain ⟨msg, bmsg, hmsg_f, hmsg_ptr, _, _, _, _, blk, hblk, hglob, hro⟩ := hm.hmsg_ok.1 rfl
       subst hmsg_ptr
-      exact ⟨bmsg, blk, structAt_readField?_eq hm.hstrm rfl (by rfl) hmsg_f, hblk, hglob, hro⟩
+      exact ⟨bmsg, blk, structAt_readField?_eq hm.hstrm rfl (by rfl) hmsg_f, hblk, hglob, hro.1,
+        by rw [ctx.mInit.fresh bmsg hro.2]; rfl⟩
 
 end Zlib.Proof

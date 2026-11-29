@@ -216,7 +216,7 @@ theorem vc_adler_init {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     rw [ho]
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal1 ⊢
     omega
-  obtain ⟨m9, hwr9, _, hmut9⟩ :=
+  obtain ⟨m9, hwr9, hrd9, hmut9⟩ :=
     Zlib.Proof.Infback.writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags)
       (off := Int64.ofInt (ctx.soff.toInt + ((96 : Nat) : Int))) (ty := .typedef "uLong" (.int .u64))
       (v := .int .u64 bv_ad) hsb hsp hin halg rfl (by simp only [ValScalarTyped, CTy.unqual]; exact ⟨_, rfl⟩)
@@ -243,8 +243,14 @@ theorem vc_adler_init {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   · intro ht
     obtain ⟨sb0, hsb0, _⟩ := hc.strm_bounds
     obtain ⟨sb8, hsb8', _, h08, hsz8', _⟩ := hc8.strm_bounds
-    exact ((ht.of_roExt hro7 (by rw [hsb0]; rfl)).of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)).of_mut hmut9
-      (Or.inr ⟨Or.inr (by omega), Or.inr (by omega)⟩) ⟨sb8, hsb8', h08, hsz8'⟩
+    have had : ∃ a, readNatField? ctx.prog.tags m9 ctx.strm "z_stream_s" "adler" = some a := by
+      refine ⟨_, ?_⟩
+      unfold readNatField?
+      rw [readField?_strm_eq (fd := ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩)]
+      erw [hrd9]
+      rfl
+    exact ((ht.of_roExt hro7 (by rw [hsb0]; rfl)).of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)).of_adler hmut9
+      (by omega) (by omega) ⟨sb8, hsb8', h08, hsz8'⟩ had
 
 /-- `state->fld = e;` for a pure `e` whose values satisfy `P`; each value `v` casts to
 `cvf v` and the flat table becomes `sff v`. -/

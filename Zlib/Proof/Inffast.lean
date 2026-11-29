@@ -591,7 +591,8 @@ theorem InflateFastLocalPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     obtain ⟨mb, blk, hm_msg, hblk, hglob, hro⟩ := hmsg_glob hbad
     have hmb_nb := hnot_bs_glob mb blk hblk hglob
     exact ⟨mb, blk, by rw [readField?_blocks_eq_same hsb_drop]; exact hm_msg,
-      by rw [dropBlks_blocks_not_mem m_after bs hmb_nb]; exact hblk, hglob, hro⟩
+      by rw [dropBlks_blocks_not_mem m_after bs hmb_nb]; exact hblk, hglob, hro.1,
+      by rw [← hslot.agree mb hmb_nb]; exact hro.2⟩
 
 noncomputable def inflateFastLocalCallSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :

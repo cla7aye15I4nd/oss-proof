@@ -610,7 +610,7 @@ theorem inffast_dodist8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSt
       stateVals' "sane" = some (.int .i32 1) →
       (∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
         bmsg ≠ b.ob ∧ bmsg ≠ b.sb ∧ bmsg ≠ b.stBid ∧ CString m' msg ∧
-        ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
+        ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) →
       CursorBuf m' b.ob b.begPos outPos b.outCap →
       8 ≤ bits' → bits' < 64 → hold8' < 2 ^ 64 →
       inPos - bits' / 8 ≤ b.inCap - 6 →
@@ -1105,7 +1105,7 @@ theorem inffast_dolen8_op16_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : 
       ((mode' = 16209 →
         ∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
           bmsg ≠ b.ob ∧ bmsg ≠ b.sb ∧ bmsg ≠ b.stBid ∧ CString m' msg ∧
-          ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
+          ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) ∧
         (mode' ≠ 16209 → m'.blocks b.sb = s0.mem.blocks b.sb)) →
       stateVals' "sane" = some (.int .i32 1) →
       CursorBuf m' b.ob b.begPos outPos b.outCap →
@@ -1374,7 +1374,7 @@ theorem inffast_dolen8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
       ((mode' = 16209 →
         ∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
           bmsg ≠ b.ob ∧ bmsg ≠ b.sb ∧ bmsg ≠ b.stBid ∧ CString m' msg ∧
-          ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
+          ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) ∧
         (mode' ≠ 16209 → m'.blocks b.sb = s0.mem.blocks b.sb)) →
       stateVals' "sane" = some (.int .i32 1) →
       CursorBuf m' b.ob b.begPos outPos b.outCap →

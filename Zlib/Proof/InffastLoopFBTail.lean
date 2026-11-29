@@ -831,6 +831,9 @@ theorem inffast_dolen_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSS
                 hent_c.of_eff (Nat.le_trans hent_c.hm_next hm_next') heff_e_c (Nat.le_refl _)
                   (by simpa using hconserve_ce)
                   (fun _ => (hpres' b.ctx.sb b.ctx.hsb_st).trans ((hent_c.hmut_e rfl).2.1 b.ctx.sb b.ctx.hob_sb.symm))
+                  (fun h => by
+                    have hr := structAt_readNatField?_eq_u32 hm'.hstate rfl (by rfl) hm'.hstate_mode
+                    rw [hr] at h; exact absurd h (by decide))
               exact hk_brk m' rv_c inPos bits' hold' 16191 strmVals stateVals' false hm' hent' (Or.inl rfl)
             · intro h0; exfalso; apply h0; intro heq
               have := congrArg BitVec.toNat heq
@@ -882,7 +885,10 @@ theorem inffast_dolen_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSS
                   hhold_bound := hhold'_lt
                   hconserve := hconserve_c
                   hmode := Or.inr (Or.inr rfl)
-                  hmsg_ok := ⟨fun _ => hmsg', fun hne => False.elim (hne rfl)⟩
+                  hmsg_ok := ⟨fun _ => by
+                obtain ⟨msg, bmsg, a1, a2, a3, a4, a5, a6, blk, a7, a8, a9, a10⟩ := hmsg'
+                exact ⟨msg, bmsg, a1, a2, a3, a4, a5, a6, blk, a7, a8, a9, Nat.le_trans b.hm0.hm_next a10⟩,
+                fun hne => False.elim (hne rfl)⟩
                   hstrm := by rw [hp_tags]; exact hstrm'
                   hstrm_state := hstrm_state'
                   hstate := by rw [hp_tags]; exact hstate'
@@ -925,6 +931,7 @@ theorem inffast_dolen_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSS
                   (by intro hne; exfalso; apply hne
                       have hr := structAt_readNatField?_eq_u32 hm'.hstate rfl (by rfl) hm'.hstate_mode
                       simpa using hr)
+                  (fun _ => msg_fresh_of_shape hm'.hstrm hmsg')
               exact hk_brk m' rv_c inPos bits' hold' 16209 strmVals' stateVals' false hm' hent' (Or.inr rfl)
 
 theorem inffast_loop_fb_afterBody_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSState}

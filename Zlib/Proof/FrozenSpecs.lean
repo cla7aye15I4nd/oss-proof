@@ -776,7 +776,7 @@ def FrozenInflateFastPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (fun _ => False) (fun _ => False) (fun _ => False) ∧
     (readNatField? prog.tags m' (.ptr stBid 0) "inflate_state" "mode" = some 16209 →
       ∃ mb blk, readField? prog.tags m' (.ptr sb soff) "z_stream_s" "msg" = some (.ptr mb 0) ∧
-        m'.blocks mb = some blk ∧ blk.kind = .global ∧ blk.perm = .ro)
+        m'.blocks mb = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ (m.blocks mb).isNone = true)
 
 /-- Concrete frozen verification bundle for `Zlib.Inffast` (`load64`, `copy_back`,
 `inflate_fast`) and its Stage-3 `InffastSpecs` projection.
@@ -3049,7 +3049,10 @@ def InflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b) ∨
           (∃ h, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some h ∧
             IfHeadBlk prog.tags m h b)) ∧
-        NoHeapLeak m m' (fun b => b ∈ iw'.ownedList)))
+        NoHeapLeak m m' (fun b => b ∈ iw'.ownedList) ∧
+        (availOut' = availOut →
+          readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some 0 →
+          readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wsize" = some 0)))
 
 def FrozenInflatePostBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -3150,7 +3153,7 @@ structure FrozenInflateExportSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : 
   inflateEnd : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Inflate.inflateTU_fn_inflateEnd
     (InflateEndPre prog gEnv m0 os0) (FrozenInflateEndPost prog gEnv m0 os0)
-  inflate : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  inflate : FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Inflate.inflateTU_fn_inflate
     (InflatePre prog gEnv m0 os0) (FrozenInflatePost prog gEnv m0 os0)
 
@@ -3305,11 +3308,13 @@ theorem FrozenInflateExportSpecs.toInflateMainSpecs {prog : Prog} {gEnv : Env} {
     InflateMainSpecs prog gEnv m0 os0 userWrite userExt where
   inflate_safe := sexp.inflate_safe
   inflate_spec := by
-    refine CallWPTermSpec.mono (Pre1 := InflatePre prog gEnv m0 os0)
+    refine CallSafeSpec.mono (Pre1 := InflatePre prog gEnv m0 os0)
       (Post1 := FrozenInflatePost prog gEnv m0 os0)
       (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1.1) ?_
-    refine sexp.inflate.toCallWPTermSpec h.prog_fns_inflate rfl fun m os args hpre _ pv hpv => ?_
+    refine sexp.inflate.toZlibCallSafeSpec h.prog_fns_inflate rfl
+      (fun _ _ _ _ _ _ _ hpo hb => by rw [hpo.1.1.1]; exact hb) fun m os args hpre => ?_
     rcases hpre with ⟨_, strmPtr, flush, rfl, hst⟩
+    refine ⟨rfl, fun pv hpv => ?_⟩
     simp only [Zlib.Inflate.inflateTU_fn_inflate, List.zip, List.zipWith, List.mem_cons,
       List.not_mem_nil, or_false] at hpv
     rcases hpv with rfl | rfl

@@ -78,7 +78,7 @@ theorem gzr_fetchArm_copy {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   obtain ⟨hsymr, hretr, hptr, hvar, hprer, hpostr⟩ := hcR cr hcr
   obtain ⟨cl, hcl⟩ := hsD
   obtain ⟨hsyml, hretl, hptl, hval, hprel, hpostl⟩ := hcD cl hcl
-  have hbud1 : strict = true → os1.readBudget.isSome = true := fun hs => I.2.2.2.2.2 (hbud hs)
+  have hbud1 : strict = true → os1.readBudget.isSome = true := fun hs => I.2.2.2.2.2.1 (hbud hs)
   rw [← hg1]
   refine gzr_fetch_copyArm (ob := ob) h hcr hsymr hretr hptr hvar hcl hsyml hretl hptl hval hsat (by simp [FieldVals.set]; rfl)
     (by simp [FieldVals.set]) hfs
@@ -233,11 +233,17 @@ theorem gzr_fetchArm_copy {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       have e := hfldL "skip" (by simp)
       rw [hgL', ← hgL] at e
       unfold readIntField?; rw [hg4, e, hG3 "skip" (by decide)]
+    have hsize4 : readNatField? prog.tags m4 (.ptr gw4.gzBid 0) "gz_state" "size" =
+        readNatField? prog.tags m1 (.ptr gwc.gzBid 0) "gz_state" "size" := by
+      have e := hfldL "size" (by simp)
+      rw [hgL', ← hgL] at e
+      unfold readNatField?; rw [hg4, e, hG3 "size" (by decide)]
     have I4 : GzrFetchInv prog gEnv m0 os0 m os gwE m4 os4 gw4 :=
       ⟨S4, F04, hpos4, hskip4, fun rb hrb => by
         obtain ⟨rb1, e1, e2⟩ := I.2.2.2.2.1 rb hrb
         obtain ⟨rb2, e3, e4⟩ := hbudL rb1 e1
-        exact ⟨rb2, e3, by omega⟩, fun hb => hbudL2 (I.2.2.2.2.2 hb)⟩
+        exact ⟨rb2, e3, by omega⟩, fun hb => hbudL2 (I.2.2.2.2.2.1 hb),
+        (I.2.2.2.2.2.2).imp (fun e => hsize4.trans e) id⟩
     have hFLh : fieldLayout? prog.tags (.structTy "gzFile_s") "have" = some (0, .int .u32) := by
       rw [hI.base.prog_tags_eq]; exact fieldLayout_gzFile_s_have
     have hhave4 : readNatField? prog.tags m4 (.ptr gw4.gzBid 0) "gzFile_s" "have" = some have'.toNat := by

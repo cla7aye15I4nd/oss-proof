@@ -219,7 +219,7 @@ theorem inffast_dolen8_entry_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g :
       ((mode' = 16209 →
         ∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
           bmsg ≠ b.ob ∧ bmsg ≠ b.sb ∧ bmsg ≠ b.stBid ∧ CString m' msg ∧
-          ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
+          ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) ∧
         (mode' ≠ 16209 → m'.blocks b.sb = s0.mem.blocks b.sb)) →
       stateVals' "sane" = some (.int .i32 1) →
       CursorBuf m' b.ob b.begPos outPos b.outCap →
@@ -280,7 +280,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
       ((mode' = 16209 →
         ∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
           bmsg ≠ b.ob ∧ bmsg ≠ b.sb ∧ bmsg ≠ b.stBid ∧ CString m' msg ∧
-          ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
+          ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) ∧
         (mode' ≠ 16209 → m'.blocks b.sb = s0.mem.blocks b.sb)) →
       stateVals' "sane" = some (.int .i32 1) →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
@@ -762,7 +762,7 @@ theorem inffast_loop64_body_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : 
       ((mode' = 16209 →
         ∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
           bmsg ≠ b.ob ∧ bmsg ≠ b.sb ∧ bmsg ≠ b.stBid ∧ CString m' msg ∧
-          ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
+          ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) ∧
         (mode' ≠ 16209 → m'.blocks b.sb = s0.mem.blocks b.sb)) →
       stateVals' "sane" = some (.int .i32 1) →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
@@ -1413,7 +1413,10 @@ theorem inffastBlock42_afterLoop_vc
       hhold_bound := hhold'_lt
       hconserve := hcon'
       hmode := hmode
-      hmsg_ok := ⟨hmsg_ok.1, fun hne =>
+      hmsg_ok := ⟨fun hb => by
+          obtain ⟨msg, bmsg, a1, a2, a3, a4, a5, a6, blk, a7, a8, a9, a10⟩ := hmsg_ok.1 hb
+          exact ⟨msg, bmsg, a1, a2, a3, a4, a5, a6, blk, a7, a8, a9, Nat.le_trans hm0.hm_next a10⟩,
+        fun hne =>
         (readField?_blocks_eq_same (hmsg_ok.2 hne)).trans (hm0.hmsg_ok.2 (by decide))⟩
       hstrm := hstrm
       hstrm_state := hstrm_state

@@ -54,7 +54,7 @@ theorem InffastMut.of_writeStrm {ctx : InffastCtx} {rv : InffastRegs} {m m' : Me
     (hmsg_ok' : mode = 16209 →
       ∃ msg bmsg, (strmVals.set fld v) "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
         bmsg ≠ ctx.ob ∧ bmsg ≠ ctx.sb ∧ bmsg ≠ ctx.stBid ∧ CString m msg ∧
-        ∃ blk, m.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) :
+        ∃ blk, m.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ ctx.mInit.nextBlock ≤ bmsg) :
     InffastMut ctx rv m' os inPos outPos bits hold mode (strmVals.set fld v) stateVals prog0 is64 := by
   have hb_some : (m.blocks ctx.sb).isSome = true := by
     rcases hm.hstrm.blk_some with ⟨_, h⟩; simp [h]
@@ -81,10 +81,10 @@ theorem InffastMut.of_writeStrm {ctx : InffastCtx} {rv : InffastRegs} {m m' : Me
     hm.hrv_window, hm.hrv_back, hm.hrv_hold, hm.hrv_hold8, hm.hrv_bits, hm.hrv_lcode,
     hm.hrv_dcode, hm.hrv_lmask, hm.hrv_dmask, hm.hrv_last8, hm.hrv_end8⟩
   · refine ⟨fun hm_bad => ?_, fun hne => ?_⟩
-    · obtain ⟨msg, bmsg, hmv, hmp, h1, h2, h3, hcs, blk, hblk, hgk, hro⟩ := hmsg_ok' hm_bad
+    · obtain ⟨msg, bmsg, hmv, hmp, h1, h2, h3, hcs, blk, hblk, hgk, hro, hfr⟩ := hmsg_ok' hm_bad
       exact ⟨msg, bmsg, hmv, hmp, h1, h2, h3,
         cstring_congr_block (by rw [hmp]; rfl) (hmut.2.1 bmsg h2) hcs,
-        blk, by rw [hmut.2.1 bmsg h2]; exact hblk, hgk, hro⟩
+        blk, by rw [hmut.2.1 bmsg h2]; exact hblk, hgk, hro, hfr⟩
     · have hmut36 : MemMutRange m m' ctx.sb ctx.soff.toInt.toNat (ctx.soff.toInt.toNat + 36) :=
         hmut.widen (by omega) (by omega)
       rcases ctx.hstrm0_cell with ⟨_, _, blk0, hpt0, hblk0, _, hin0, _⟩
@@ -146,7 +146,7 @@ theorem InffastMut.of_writeState {ctx : InffastCtx} {rv : InffastRegs} {m m' : M
     (hmsg_ok' : (mode' = 16209 →
       ∃ msg bmsg, strmVals "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
         bmsg ≠ ctx.ob ∧ bmsg ≠ ctx.sb ∧ bmsg ≠ ctx.stBid ∧ CString m msg ∧
-        ∃ blk, m.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
+        ∃ blk, m.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ ctx.mInit.nextBlock ≤ bmsg) ∧
       (mode' ≠ 16209 →
         readField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) "z_stream_s" "msg" =
           readField? ctx.prog.tags ctx.mInit (.ptr ctx.sb ctx.soff) "z_stream_s" "msg"))
@@ -176,10 +176,10 @@ theorem InffastMut.of_writeState {ctx : InffastCtx} {rv : InffastRegs} {m m' : M
     hm.hrv_window, hm.hrv_back, hm.hrv_hold, hm.hrv_hold8, hm.hrv_bits, hm.hrv_lcode,
     hm.hrv_dcode, hm.hrv_lmask, hm.hrv_dmask, hm.hrv_last8, hm.hrv_end8⟩
   · refine ⟨fun hm_bad => ?_, fun hne => ?_⟩
-    · obtain ⟨msg, bmsg, hmv, hmp, h1, h2, h3, hcs, blk, hblk, hgk, hro⟩ := hmsg_ok'.1 hm_bad
+    · obtain ⟨msg, bmsg, hmv, hmp, h1, h2, h3, hcs, blk, hblk, hgk, hro, hfr⟩ := hmsg_ok'.1 hm_bad
       exact ⟨msg, bmsg, hmv, hmp, h1, h2, h3,
         cstring_congr_block (by rw [hmp]; rfl) (hmut.2.1 bmsg h3) hcs,
-        blk, by rw [hmut.2.1 bmsg h3]; exact hblk, hgk, hro⟩
+        blk, by rw [hmut.2.1 bmsg h3]; exact hblk, hgk, hro, hfr⟩
     · exact (readField?_blocks_eq_same (hmut.2.1 ctx.sb ctx.hsb_st)).trans (hmsg_ok'.2 hne)
   · simp only [FieldVals.set, hne_sane.symm, beq_iff_eq, ↓reduceIte]; exact hm.hstate_sane
   · intro hbt hwh

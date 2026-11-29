@@ -588,7 +588,7 @@ def Loop64Done (prog : Prog) (s0 s : SymState) : Prop :=
     ((mode = 16209 →
       ∃ msg bmsg, strmVals "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
         bmsg ≠ b.ob ∧ bmsg ≠ b.sb ∧ bmsg ≠ b.stBid ∧ CString s.mem msg ∧
-        ∃ blk, s.mem.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
+        ∃ blk, s.mem.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) ∧
       (mode ≠ 16209 → s.mem.blocks b.sb = s0.mem.blocks b.sb)) ∧
     LocalEffect s0.mem s.mem s0.os s.os
       (inffastMutRanges b.sb b.soff b.ob b.outOff0 b.outCap b.stBid)
@@ -647,7 +647,7 @@ theorem inffast_msg_bad_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSt
       stateVals' "sane" = some (.int .i32 1) →
       (∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
         bmsg ≠ ob ∧ bmsg ≠ sb ∧ bmsg ≠ stBid ∧ CString m' msg ∧
-        ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
+        ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ m0.nextBlock ≤ bmsg) →
       CursorBuf m' ob begPos outPos outCap →
       (∀ x, x ≠ sb → x ≠ stBid → (m.blocks x).isSome = true → m'.blocks x = m.blocks x) →
       k.onBreak { regs := rv.toEnv, stack := [], mem := m', os := os }) :
@@ -786,7 +786,8 @@ theorem inffast_msg_bad_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSt
       heff3 hstrm3 (by simpa [FieldVals.set] using hstrm_state) hstate3
       (by simp [FieldVals.set]; decide)
       (by simpa [FieldVals.set] using hstate_sane)
-      ⟨.ptr bid 0, bid, by simp [FieldVals.set], rfl, hne_ob, hne_sb, hne_st, hcs3, hglob3⟩ hcb3 hpres_m
+      ⟨.ptr bid 0, bid, by simp [FieldVals.set], rfl, hne_ob, hne_sb, hne_st, hcs3,
+        hglob3.imp fun _ h => ⟨h.1, h.2.1, h.2.2, Nat.le_trans hm_next hle⟩⟩ hcb3 hpres_m
   | cons _ _ =>
     rw [vcStmtListGen_cons_mk, vcStmtGen_breakStmt_mk]
     refine hk m3 (strmVals.set "msg" (.ptr bid 0))
@@ -795,7 +796,8 @@ theorem inffast_msg_bad_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSt
       heff3 hstrm3 (by simpa [FieldVals.set] using hstrm_state) hstate3
       (by simp [FieldVals.set]; decide)
       (by simpa [FieldVals.set] using hstate_sane)
-      ⟨.ptr bid 0, bid, by simp [FieldVals.set], rfl, hne_ob, hne_sb, hne_st, hcs3, hglob3⟩ hcb3 hpres_m
+      ⟨.ptr bid 0, bid, by simp [FieldVals.set], rfl, hne_ob, hne_sb, hne_st, hcs3,
+        hglob3.imp fun _ h => ⟨h.1, h.2.1, h.2.2, Nat.le_trans hm_next hle⟩⟩ hcb3 hpres_m
 
 theorem inffast_type_break_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSState}
     (h : InitLibzAllProps prog gEnv m0_g os0_g)
@@ -1383,7 +1385,7 @@ theorem inflate_fast_copy_window64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {o
       stateVals' "sane" = some (.int .i32 1) →
       (∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
         bmsg ≠ b.ob ∧ bmsg ≠ b.sb ∧ bmsg ≠ b.stBid ∧ CString m' msg ∧
-        ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
+        ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) →
       CursorBuf m' b.ob b.begPos outPos b.outCap →
       k.onBreak ⟨({ rv with op := .int .u32 (BitVec.ofNat IntKind.u32.bits op_brk) } : InffastRegs).toEnv,
         [], m', os⟩) :

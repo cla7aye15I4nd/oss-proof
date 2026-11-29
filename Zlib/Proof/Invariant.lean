@@ -7735,14 +7735,16 @@ theorem InflateStateInv.headLastZero {tags : TypeEnv} {gEnv : Env} {m : Mem} {st
   cases h16
   exact himp rfl
 
-/-- G7: after the call, `strm->msg` is either the old value or points at a block that did not
-exist before the call (every `strm->msg = "..."` in `inflate()` stores a freshly allocated string
-literal). -/
+/-- G7 (B4 form): whenever `strm->msg` is readable after the call, it either reads the same as
+before the call or points at a fresh (absent before the call) read-only global C string: every
+`strm->msg = "..."` in `inflate()` / `inflate_fast()` stores a freshly allocated string literal, and
+`inflate()` stores nothing else into `msg`.  No pre-call readability is assumed. -/
 def InflateMsgFresh (prog : Prog) (m : Mem) (args : List Val) (m' : Mem) : Prop :=
-  ∀ sb soff msg0, args.head? = some (.ptr sb soff) →
-    readField? prog.tags m (.ptr sb soff) "z_stream_s" "msg" = some msg0 →
-    ∃ msg', readField? prog.tags m' (.ptr sb soff) "z_stream_s" "msg" = some msg' ∧
-      (msg' = msg0 ∨ ∃ b, msg' = .ptr b 0 ∧ (m.blocks b).isNone = true)
+  ∀ sb soff msg', args.head? = some (.ptr sb soff) →
+    readField? prog.tags m' (.ptr sb soff) "z_stream_s" "msg" = some msg' →
+    readField? prog.tags m (.ptr sb soff) "z_stream_s" "msg" = some msg' ∨
+    ∃ b blk, msg' = .ptr b 0 ∧ (m.blocks b).isNone = true ∧ m'.blocks b = some blk ∧
+      blk.kind = .global ∧ blk.perm = .ro ∧ CString m' msg'
 
 /-- Blocks reachable from a `gz_header` that `inflate` may write: the header cell itself and the
 non-null `extra` / `name` / `comment` buffers (read in memory `m`). -/
@@ -7783,7 +7785,7 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
       Zlib.Inflate.inflate_contract
   inflate_spec :
-    CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+    CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Inflate.inflateTU_fn_inflate
       (fun m os args =>
         LibGlobalsOk prog gEnv m0 os0 m os ∧
@@ -7872,7 +7874,10 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                 b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b) ∨
                 (∃ h, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some h ∧
                   IfHeadBlk prog.tags m h b)) ∧
-              NoHeapLeak m m' (fun b => b ∈ iw'.ownedList))))
+              NoHeapLeak m m' (fun b => b ∈ iw'.ownedList) ∧
+              (availOut' = availOut →
+                readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some 0 →
+                readNatField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "wsize" = some 0))))
 
 /-- Decoupled verification interface for `Zlib.Infback` (`inflateBackInit_`, `inflateBack`,
 `inflateBackEnd`). -/

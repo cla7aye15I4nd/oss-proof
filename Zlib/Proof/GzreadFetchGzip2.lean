@@ -185,7 +185,7 @@ theorem gzr_fetchArm_gzip {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   obtain ⟨hsymr, hretr, hptr, hvar, hprer, hpostr⟩ := hcR cr hcr
   obtain ⟨cd, hcd⟩ := hsD
   obtain ⟨hsymd, hretd, hptd, hvad, hpred, hpostd⟩ := hcD cd hcd
-  have hbud1 : strict = true → os1.readBudget.isSome = true := fun hs => I.2.2.2.2.2 (hbud hs)
+  have hbud1 : strict = true → os1.readBudget.isSome = true := fun hs => I.2.2.2.2.2.1 (hbud hs)
   rw [← hg1]
   refine gzr_fetch_gzipArm (ob := ob) h hcr hsymr hretr hptr hvar hcd hsymd hretd hptd hvad hsat
     (by simp [FieldVals.set]; rfl) (by simp [FieldVals.set]) hz
@@ -288,7 +288,7 @@ theorem gzr_fetchArm_gzip {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     rw [hno4] at hno'; cases hno'
     obtain ⟨F45, S5⟩ := HU _ _ _ _ _ _ _ ob sz S4 hout hszF4 hno4
       (fun a ha => by rw [hao4] at ha; cases ha; exact hlen1) W F
-    obtain ⟨no, ao, xh, ao', hr01, hno5, hao5, hhv5, _, hle5, hxh5, _, _, _, hpos5, hskip5, _, _, _, hdec5, hbudW,
+    obtain ⟨no, ao, xh, ao', hr01, hno5, hao5, hhv5, _, hle5, hxh5, _, _, _, hpos5, hskip5, _, _, hsz5, hdec5, hbudW,
       hbudW2, _⟩ := W
     rw [hao4] at hao5; cases hao5
     have hg5 : gw5.gzBid = gw1.gzBid := F45.1.2.2.1
@@ -307,11 +307,15 @@ theorem gzr_fetchArm_gzip {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     have hskip5' : readIntField? prog.tags m5 (.ptr gw5.gzBid 0) "gz_state" "skip" =
         readIntField? prog.tags m (.ptr gwE.gzBid 0) "gz_state" "skip" := by
       rw [hskip5, ← I.2.2.2.1]; unfold readIntField?; rw [hG4 "skip" (by decide)]
+    have hsize5 : readNatField? prog.tags m5 (.ptr gw5.gzBid 0) "gz_state" "size" =
+        readNatField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "size" := by
+      rw [hsz5]; unfold readNatField?; rw [hG4 "size" (by decide)]
     have I5 : GzrFetchInv prog gEnv m0 os0 m os gwE m5 os5 gw5 :=
       ⟨S5, F05, hpos5', hskip5', fun rb hrb => by
         obtain ⟨rb1, e1, e2⟩ := I.2.2.2.2.1 rb hrb
         obtain ⟨rb2, e3, e4⟩ := hbudW rb1 e1
-        exact ⟨rb2, e3, by omega⟩, fun hb => hbudW2 (I.2.2.2.2.2 hb)⟩
+        exact ⟨rb2, e3, by omega⟩, fun hb => hbudW2 (I.2.2.2.2.2.1 hb),
+        (I.2.2.2.2.2.2).imp (fun e => hsize5.trans e) id⟩
     have hinvT : ∀ xPos, readIntField? prog.tags m (.ptr gwE.gzBid 0) "gzFile_s" "pos" = some xPos →
         xPos < 2 ^ 63 - 1 → GzStateInv prog.tags gEnv m5 gw5 := by
       intro xPos hx hlt
