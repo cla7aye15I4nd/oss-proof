@@ -57,7 +57,7 @@ theorem dbG2_lmPost_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨sb, soff, dw, sblk, s5, hst, hinv, hsb0, hs5, hme, hhv32, hrf, hrv⟩ := dbC3_ctx_frame h hc
   subst hst
   obtain ⟨hl1, _, _, _, _, hmid, hlk, hss, hml, _, _, _, _, _, _, hrd184, _, hrd160, _⟩ := hc
-  obtain ⟨_, _, _, _, stB, _, hl1', _, _, _, ⟨look', hlk', hlk1⟩, _⟩ := hmid
+  obtain ⟨_, _, _, _, stB, _, hl1', _, _, _, ⟨look', hlk', hlk1, -⟩, _⟩ := hmid
   rw [hl1] at hl1'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at hl1'
   subst hl1'

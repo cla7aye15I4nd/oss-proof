@@ -122,11 +122,14 @@ theorem slowBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Me
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m_after os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   obtain ⟨hpo, dbM3_hx⟩ := hpo
-  refine ⟨?_, dbM3_hx⟩
   have hstk := (slowBlockPost_stack hslot hp ⟨hpo, dbM3_hx⟩).2.1
   have hlib_c := hp.1.1.1
   obtain ⟨sbL, soffL, stL, nOL, aOL, nIL, aIL, hhd, hstrmL, hnoL, haoL, hniL, haiL, hsbL, hstL, hsb_c, hst_c,
     hnoL_not, hniL_not⟩ := slowBlock_link hslot hp
+  refine ⟨?_, dbN2_X_congr dbM3_hx (fun stB hh => by
+    have e : some (Val.ptr stL 0) = some (Val.ptr stB 0) := hhd.symm.trans hh
+    simp only [Option.some.injEq, Val.ptr.injEq, and_true] at e
+    subst e; exact dropBlks_blocks_not_mem m_after bs hstL)⟩
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,

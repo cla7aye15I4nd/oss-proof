@@ -179,9 +179,9 @@ theorem blockPost_done_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → dbN1_RestSlackO prog.tags m dw)
     (hf4 : flush.toInt ≠ 4) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] (.int .u32 1) m os := by
-  refine ⟨?_, fun _ sp fl ha => by
+  refine ⟨?_, fun _ sp fl ha => ⟨fun _ => by
     have e := eq_of_heq (Val.int.inj (List.cons.inj (List.cons.inj ha).2).1).2
-    rw [← e]; exact hf4⟩
+    rw [← e]; exact hf4, fun hne => absurd rfl hne⟩⟩
   rcases hp with ⟨⟨hlib, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
       _, hinv, _, _, _, _, hpo, hpend, _, _, _, _, r_ni, r_ai, r_no, r_ao, _⟩, sP2, fl2, lvl, hargs2, hlvl,
       hlvl0, hma⟩
@@ -302,7 +302,7 @@ theorem huffTailGlue_of_finish {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     · exact hKn m3 s0.os (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
         (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre3) hpre3.1 hsn3 (hlk.trans hlk') (step_availIn_zero hstep hai') hfl0' hf4)))
     · exact hKr _ _ _ (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
-        (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
+        (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)) (fun h => absurd h (by decide)))))
   · subst hz
     exact hcomp' _ _ _ (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre2') hpre2'.1 hsn' hlk' hai' hfl0' hf4)
 
@@ -320,10 +320,13 @@ theorem blockPost_finish_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hlvl : ∃ l, readIntField? prog.tags m3 (.ptr stBid 0) "internal_state" "level" = some l ∧ 0 < l)
     (hai : ∀ sb soff, readField? prog.tags m3 (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0)
+    (hbs : readIntField? prog.tags m3 (.ptr stBid 0) "internal_state" "block_start" =
+      (readNatField? prog.tags m3 (.ptr stBid 0) "internal_state" "strstart").map Nat.cast)
     (hf4 : flush.toInt = 4)
     (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → dbN1_RestSlackO prog.tags m3 dw) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .i32 flush] (.int .u32 3) m3 os := by
-  refine ⟨?_, fun h => absurd h (by decide)⟩
+  refine ⟨?_, dbN2_X_of_fin (by decide) (fun _ => ⟨readNatField?_of_readIntField?_nonneg hmav (by omega),
+    hsn, hbs⟩)⟩
   rcases hstep with ⟨hlib3, flush', sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO', hargs, hinv0, hinv1, _, _,
     _, _, _, _, s_ni1, s_ai1, s_no1, s_ao1, -⟩
   have hA : stBid = dw.stBid ∧ flush = flush' := by
@@ -387,11 +390,11 @@ theorem huffFinishObl_of_empty {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   obtain ⟨_, sP, fP, lvP, hargsP, hlvP, hlvP0, hmaP⟩ := hpre2.1
   have eP : sP = .ptr dwq.stBid 0 := (List.cons.inj hargsP).1.symm
   subst eP
-  refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
+  refine dbN2_flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn (by omega) ⟨hx.1, hx.2.2.2.2⟩
-    (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
-    (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
+    (fun m3 hstep hpre3 hlk3 hsn3 hfin3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl hfinR => ?_)
+    (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl hfin3 => ?_)
   · have hsl := dbD1_slack_of_pre2 hpre3
     obtain ⟨⟨⟨_, _, _, _, _, _, dw3, _, _, _, _, hargs3, hsp3, _, _, _, _, hinv3, _, _, _, _, hpo3, hpd3, _⟩, _,
       _, lv3, hargs3', hlv3, hlv30, hma3⟩, _⟩ := hpre3
@@ -404,9 +407,9 @@ theorem huffFinishObl_of_empty {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     rw [← ep3] at hlv3 hma3
     exact hKn m3 s0.os (hcomp _ _ _ (deflateBlockPost_of_step hpre2.1 hstep
       (blockPost_finish_of_step (hslkX := hsl) hstep hpd3 (hpo3.trans rpb3.symm) hsn3 (hlk3.trans hlk) hma3 ⟨lv3, hlv3, hlv30⟩
-        (step_availIn_zero hstep hai) hf4')))
+        (step_availIn_zero hstep hai) hfin3.2.2 hf4')))
   · exact hKr _ _ _ (hcomp _ _ _ (deflateBlockPost_of_step hpre2.1 hstep
-      (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inr (by decide)) (fun _ => hf4'))))
+      (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inr (by decide)) (fun _ => hf4') (fun _ => hfinR))))
   · have hmav3 : readIntField? prog.tags m3 (.ptr dwq.stBid 0) "internal_state" "match_available" = some 0 := by
       unfold readIntField? at hmaP ⊢; rw [hflds _ (by simp)]; exact hmaP
     have hlv3 : readIntField? prog.tags m3 (.ptr dwq.stBid 0) "internal_state" "level" = some lvP := by
@@ -415,7 +418,7 @@ theorem huffFinishObl_of_empty {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       unfold readNatField? at hlk ⊢; rw [hflds _ (by simp)]; exact hlk
     exact hKn m3 s0.os (hcomp _ _ _ (deflateBlockPost_of_step hpre2.1 hstep
       (blockPost_finish_of_step (hslkX := hsl) hstep hpd hpo hsn3 hlk3 hmav3 ⟨lvP, hlv3, hlvP0⟩
-        (step_availIn_zero hstep hai) hf4')))
+        (step_availIn_zero hstep hai) hfin3.2.2 hf4')))
 
 /-- `deflate_huff` as a `FrozenCallSpec` from `h`, `userExt`, the two callee specs and the single
 narrowed `HuffFinishEmptyObl` (the `Z_FINISH` tail flush with an empty symbol buffer). -/

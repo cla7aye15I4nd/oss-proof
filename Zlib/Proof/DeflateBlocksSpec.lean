@@ -532,16 +532,55 @@ abbrev dbA1_BlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   dbN1_BlockPostOld prog gEnv m0 os0 m os args ret m' os'
 
+/-- Phase-2 finish clause at state `m` (N2): `match_available = 0 ∧ sym_next = 0 ∧ block_start = strstart`. -/
+def dbN2_Fin (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  readNatField? tags m (.ptr stBid 0) "internal_state" "match_available" = some 0 ∧
+  readNatField? tags m (.ptr stBid 0) "internal_state" "sym_next" = some 0 ∧
+  readIntField? tags m (.ptr stBid 0) "internal_state" "block_start" =
+    (readNatField? tags m (.ptr stBid 0) "internal_state" "strstart").map Nat.cast
+
 /-- The new block-post clause (Phase 2): a `block_done` return implies `flush ∉ {Z_NO_FLUSH, Z_FINISH}`
 (the frozen post already has `≠ 0`; this adds `≠ 4`). -/
-def dbM3_X (args : List Val) (ret : Val) : Prop :=
-  ret = Val.int IntKind.u32 1 → ∀ (sp : Val) (fl : BitVec IntKind.i32.bits),
-    args = [sp, .int .i32 fl] → fl.toInt ≠ 4
+def dbM3_X (tags : TypeEnv) (m' : Mem) (args : List Val) (ret : Val) : Prop :=
+  ret = Val.int IntKind.u32 1 ∨ ret = Val.int IntKind.u32 2 ∨ ret = Val.int IntKind.u32 3 →
+    ∀ (sp : Val) (fl : BitVec IntKind.i32.bits), args = [sp, .int .i32 fl] →
+      (ret = Val.int IntKind.u32 1 → fl.toInt ≠ 4) ∧
+      (ret ≠ Val.int IntKind.u32 1 → ∀ stBid : BlockId, sp = .ptr stBid 0 → dbN2_Fin tags m' stBid)
+
+theorem dbN2_X_congr {tags : TypeEnv} {m1 m2 : Mem} {args : List Val} {ret : Val}
+    (hx : dbM3_X tags m1 args ret)
+    (hb : ∀ stB, args.head? = some (.ptr stB 0) → m2.blocks stB = m1.blocks stB) :
+    dbM3_X tags m2 args ret := by
+  intro hr sp fl ha
+  refine ⟨(hx hr sp fl ha).1, fun hne stB hsp => ?_⟩
+  have e := hb stB (by rw [ha, hsp]; rfl)
+  obtain ⟨h1, h2, h3⟩ := (hx hr sp fl ha).2 hne stB hsp
+  refine ⟨(readNatField?_congr_block tags e).trans h1, (readNatField?_congr_block tags e).trans h2, ?_⟩
+  rw [readIntField?_congr_block tags e, readNatField?_congr_block tags e]; exact h3
+
+/-- `dbM3_X` at a non-`block_done` return from the finish facts (N2). -/
+theorem dbN2_X_of_fin {tags : TypeEnv} {m' : Mem} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
+    {rr : BitVec IntKind.u32.bits} (hr1 : rr.toInt ≠ 1)
+    (hfin : rr.toInt = 2 ∨ rr.toInt = 3 → dbN2_Fin tags m' stBid) :
+    dbM3_X tags m' [.ptr stBid 0, .int .i32 flush] (.int .u32 rr) := by
+  intro h sp fl ha
+  have hne : Val.int IntKind.u32 rr ≠ Val.int IntKind.u32 1 := fun e => hr1 (by
+    rw [eq_of_heq (Val.int.inj e).2]; decide)
+  refine ⟨fun h1 => absurd h1 hne, fun _ stB hsp => ?_⟩
+  have e : sp = .ptr stBid 0 := (List.cons.inj ha).1.symm
+  rw [e] at hsp
+  simp only [Val.ptr.injEq, and_true] at hsp
+  subst hsp
+  apply hfin
+  rcases h with h | h | h
+  · exact absurd h hne
+  · rw [eq_of_heq (Val.int.inj h).2]; decide
+  · rw [eq_of_heq (Val.int.inj h).2]; decide
 
 /-- The frozen block post plus the Phase-2 `block_done` clause `dbM3_X`. -/
 abbrev dbA1_FrozenBlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args ret m' os' ∧ dbM3_X args ret
+  dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args ret m' os' ∧ dbM3_X prog.tags m' args ret
 
 /-! ## 1. Corrected predicates -/
 
@@ -929,7 +968,7 @@ theorem deflateBlockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m1 os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m2 os' := by
   obtain ⟨hpo, dbM3_hx⟩ := hpo
-  refine ⟨?_, dbM3_hx⟩
+  refine ⟨?_, dbN2_X_congr dbM3_hx (fun b _ => hblks b)⟩
   have rf : ∀ (b : BlockId) (off : Int64) (st fld : String),
       readField? prog.tags m2 (.ptr b off) st fld = readField? prog.tags m1 (.ptr b off) st fld :=
     fun b _ _ _ => readField?_congr_block prog.tags (hblks b)
@@ -1091,11 +1130,14 @@ theorem deflateBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after :
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m_after os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   obtain ⟨hpo, dbM3_hx⟩ := hpo
-  refine ⟨?_, dbM3_hx⟩
   have hstk := (deflateBlockPost_stack hslot hp ⟨hpo, dbM3_hx⟩).2.1
   have hlib_c := hp.1.1.1
   obtain ⟨sbL, soffL, stL, nOL, aOL, nIL, aIL, hhd, hstrmL, hnoL, haoL, hniL, haiL, hsbL, hstL, hsb_c, hst_c,
     hnoL_not, hniL_not⟩ := deflateBlock_link hslot hp
+  refine ⟨?_, dbN2_X_congr dbM3_hx (fun stB hh => by
+    have e : some (Val.ptr stL 0) = some (Val.ptr stB 0) := hhd.symm.trans hh
+    simp only [Option.some.injEq, Val.ptr.injEq, and_true] at e
+    subst e; exact dropBlks_blocks_not_mem m_after bs hstL)⟩
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,

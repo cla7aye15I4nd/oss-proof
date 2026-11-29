@@ -351,7 +351,7 @@ theorem fastFlushGlue_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       fun _ _ _ hh => hcomp _ _ _ (deflateBlockPost_of_step hFP hstep hh), rfl, hty,
       fun e a c => hP a.2 (hg e a c)⟩
   · exact hR _ _ _ (hcomp _ _ _ (deflateBlockPost_of_step hFP hstep
-      (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
+      (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)) (fun h => absurd h (by decide)))))
       (fun a c => hP a.2 (hg rfl a c))
 
 
