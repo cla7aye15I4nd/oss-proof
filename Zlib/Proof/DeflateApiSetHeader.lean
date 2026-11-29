@@ -219,8 +219,11 @@ theorem deflateSetHeader_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         ⟨ml, (hunN "max_lazy_match" (by decide)).trans q10⟩
         ⟨gm, (hunN "good_match" (by decide)).trans q11⟩
         ⟨nm, (hunI "nice_match" (by decide)).trans q12⟩
+    have hslk : DeflateRestSlack prog.tags m dw → DeflateRestSlack prog.tags m_cur dw := fun hs =>
+      DeflateRestSlack.of_fields (fun fld hf => (hunch fld (fun he => by
+        subst he; simp [restSlackFields] at hf)).trans (readField?_congr_block prog.tags (hmu.2 _))) hs
     exact ⟨rfl, shb1.sh.libGlobalsOk hlib', .ptr sb soff, headPtr, 0, rfl, rfl,
-      Or.inr ⟨sb, soff, dw, rfl, hdw, hdw', heff⟩⟩
+      Or.inr ⟨sb, soff, dw, rfl, hdw, hdw', heff, hslk⟩⟩
 
 noncomputable def deflateSetHeaderSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
@@ -237,12 +240,12 @@ noncomputable def deflateSetHeaderSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       rintro m_clean m m' os os' args rv bs hslot
         ⟨_, sp0, hp0, rfl, hpre_or⟩ ⟨hos, _, sp1, hp1, r, hargs1, _, hpost⟩
       injection hargs1 with ha1 _; subst ha1 hos
-      rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff⟩
+      rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff, hslk⟩
       · exact ⟨[], (fun _ => False), (fun _ => False), (fun _ => False),
           LocalEffect.of_roExt (MemUnchanged.roExt hmu), fun x _ => ⟨touchesBlock_nil x, id⟩⟩
       · rcases hpre_or with hbad | ⟨sb0, so0, dw0, hpt, htc, hdw0, _⟩
         · cases hbad
-        refine StMutPost.effect hslot ⟨dw0, hdw0, sb0, so0, hpt, ?_⟩ (Or.inr ⟨sb, so, dw, rfl, hdw, hdw', heff⟩)
+        refine StMutPost.effect hslot ⟨dw0, hdw0, sb0, so0, hpt, ?_⟩ (Or.inr ⟨sb, so, dw, rfl, hdw, hdw', heff, hslk⟩)
         rcases htc with ⟨_, _, sblk, hpt', hsb, _⟩; rw [hpt] at hpt'; cases hpt'; exact ⟨sblk, hsb⟩)
     (by
       rintro m0' m1 m2 os0' os' args rv hle hblks ⟨hos, hlib, sp, hp, r, hargs, hret, hpost⟩
@@ -309,7 +312,7 @@ theorem deflateSetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   obtain ⟨strm, head, rfl, _, _⟩ := argsWellTyped_2 hawt
   rcases hpo with ⟨hos, _, strm1, head1, r, hargs1, rfl, hpost⟩
   subst os'; injection hargs1 with ha1 _; subst ha1
-  rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff⟩
+  rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff, hslk⟩
   · refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
@@ -321,7 +324,7 @@ theorem deflateSetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     rcases hsa with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, _, _⟩
     · cases hbad
     injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-    have hInv' := ZlibInv.mut_deflate_state hInv hhas hdw hdw' heff
+    have hInv' := ZlibInv.mut_deflate_state hInv hhas hdw hdw' hslk heff
     have hst_own := ZlibInv.deflate_st_owned hInv hhas hdw
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       [], (fun b => b = dw.stBid), (fun _ => False), (fun _ => False), owned, v,

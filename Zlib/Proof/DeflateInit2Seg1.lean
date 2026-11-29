@@ -65,7 +65,9 @@ theorem di2_fail_of_roExt
     {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OSState}
     {strmPtr verPtr : Val} {lv me wb ml st ss r : BitVec IntKind.i32.bits}
     (hlib : LibGlobalsOk prog gEnv m0 os0 m os)
-    (hro : ROExt m m') (hne0 : r.toInt ≠ 0) :
+    (hro : ROExt m m') (hne0 : r.toInt ≠ 0)
+    (hfx : ∀ sb soff, strmPtr = .ptr sb soff → ∀ fld,
+      readField? prog.tags m' (.ptr sb soff) "z_stream_s" fld = readField? prog.tags m (.ptr sb soff) "z_stream_s" fld) :
     DeflateInit2Post2 prog gEnv m0 os0 m os [strmPtr, .int .i32 lv, .int .i32 me, .int .i32 wb,
       .int .i32 ml, .int .i32 st, verPtr, .int .i32 ss] (.int .i32 r) m' os := by
   have heff := LocalEffect.of_roExt (os := os) hro
@@ -80,8 +82,9 @@ theorem di2_fail_of_roExt
     fun sp r' hhd hret => by
       simp only [List.head?_cons, Option.some.injEq] at hhd; subst hhd
       injection hret with _ hr; subst hr
-      exact Or.inr ⟨hne0, fun _ => heff, fun sb soff _ =>
-        Zlib.Proof.InflateSyncCopy.le_widen heff (fun _ h => by cases h)⟩⟩
+      exact Or.inr ⟨hne0, fun _ => heff, fun sb soff hp =>
+        ⟨Zlib.Proof.InflateSyncCopy.le_widen heff (fun _ h => by cases h),
+         fun fld _ => by rw [hp]; exact hfx sb soff hp fld, Or.inl (by rw [hp]; exact hfx sb soff hp "state")⟩⟩⟩
 
 /-- Annotated statement list of the `deflateInit2_` body. -/
 def di2Stmts : List AnnStmt :=
@@ -203,7 +206,7 @@ theorem deflateInit2VC2_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
     refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
     refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
-    exact ⟨⟨by decide, by decide⟩, di2_fail_of_roExt hlib (ROExt.refl m) (by decide)⟩
+    exact ⟨⟨by decide, by decide⟩, di2_fail_of_roExt hlib (ROExt.refl m) (by decide) (fun _ _ _ _ => rfl)⟩
   · refine ⟨Val.noConfusion, ?_⟩
     vc_steps
     refine ⟨fun hc => False.elim (hc rfl), fun _ => ?_⟩
@@ -243,7 +246,7 @@ theorem deflateInit2VC2_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     refine ⟨fun _ => ?_, fun _ => ?_⟩
     · refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
       refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
-      exact ⟨⟨by decide, by decide⟩, di2_fail_of_roExt hlib (ROExt.refl m) (by decide)⟩
+      exact ⟨⟨by decide, by decide⟩, di2_fail_of_roExt hlib (ROExt.refl m) (by decide) (fun _ _ _ _ => rfl)⟩
     · vc_steps
       refine ⟨fun hc => False.elim (hc rfl), fun _ => ?_⟩
       have hok_s := zStreamLayoutOK_of_init h
@@ -252,14 +255,14 @@ theorem deflateInit2VC2_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       (try rw [vcExprR_binary_mk]); vc_steps
       (try rw [vcExprR_sizeOfTy_mk])
       rw [hsz_zs]; vc_steps
-      refine ⟨fun _ => ⟨fun _ => ⟨⟨by decide, by decide⟩, di2_fail_of_roExt hlib (ROExt.refl m) (by decide)⟩,
+      refine ⟨fun _ => ⟨fun _ => ⟨⟨by decide, by decide⟩, di2_fail_of_roExt hlib (ROExt.refl m) (by decide) (fun _ _ _ _ => rfl)⟩,
         fun hc => False.elim (hc (by decide))⟩, fun _ => ?_⟩
       vc_steps
       refine ⟨fun hc => False.elim (hc rfl), fun _ => ?_⟩
       rcases hst with rfl | ⟨sb, soff, rfl, htc, hm0_sb, hsb_ne, hza, hzf⟩
       · refine ⟨Val.noConfusion, ?_⟩
         vc_steps
-        refine ⟨fun _ => ⟨⟨by decide, by decide⟩, di2_fail_of_roExt hlib (ROExt.refl m) (by decide)⟩,
+        refine ⟨fun _ => ⟨⟨by decide, by decide⟩, di2_fail_of_roExt hlib (ROExt.refl m) (by decide) (fun _ _ _ _ => rfl)⟩,
           fun hc => False.elim (hc (by decide))⟩
       · refine ⟨Val.noConfusion, ?_⟩
         vc_steps

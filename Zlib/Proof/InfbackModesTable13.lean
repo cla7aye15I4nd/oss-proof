@@ -83,18 +83,18 @@ theorem vc_set_mode_mut {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
       hrd_u32,
       (hdisj 12 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r2,
       (hdisj 76 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r3,
-      (hdisj 108 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r4,
-      (hdisj 112 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r5,
-      (hdisj 116 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r6,
-      (hdisj 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r7,
-      (hdisj 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r8,
-      (hdisj 136 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r9,
-      (hdisj 140 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r10,
-      (hdisj 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-      (hdisj 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-      (hdisj 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-      (hdisj 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-      (hdisj 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+      IbRdK.congr (hdisj 108 _ (by decide) (by rw [sizeofTy_int]; decide)) r4,
+      IbRdK.congr (hdisj 112 _ (by decide) (by rw [sizeofTy_int]; decide)) r5,
+      IbRdK.congr (hdisj 116 _ (by decide) (by rw [sizeofTy_int]; decide)) r6,
+      IbRdK.congr (hdisj 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r7,
+      IbRdK.congr (hdisj 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r8,
+      IbRdK.congr (hdisj 136 _ (by decide) (by rw [sizeofTy_int]; decide)) r9,
+      IbRdK.congr (hdisj 140 _ (by decide) (by rw [sizeofTy_int]; decide)) r10,
+      IbRdK.congr (hdisj 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+      IbRdK.congr (hdisj 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+      IbRdK.congr (hdisj 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+      IbRdK.congr (hdisj 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+      IbRdK.congr (hdisj 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
   obtain ⟨_, _, hwin_ne_st⟩ := ctx.blocks_disj
   have hc3 := hc.step_st_mut hmut_mode (Or.inl (by decide)) hsf3
     (hc.win_ok.congr_win (hmut_mode.2.1 _ hwin_ne_st))

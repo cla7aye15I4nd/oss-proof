@@ -199,7 +199,7 @@ def RKSeg2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (∀ x ∈ w2, x = "pending" ∨ x = "pending_out" ∨ x = "wrap") →
     RKVals1 v1 dw.stBid → RKVals2 v2 dw.pbufBid →
     v2 "wrap" = some (.int .i32 (BitVec.ofInt 32 wv)) → wv = (if w0 < 0 then -w0 else w0) →
-    (∀ m', FrozenDeflateResetKeepPost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) m' os →
+    (∀ m', FrozenDeflateResetKeepLivePost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) m' os →
       k.onReturn (.int .i32 0) m' os) →
     vcStmtListGen true prog zlibPointerConfig (deflateResetKeepSpecs h userExt).toContracts gEnv (.int .i32) k
       { regs := rkRegs sb soff dw.stBid, stack := [], mem := m6, os := os } rkRest2
@@ -208,7 +208,7 @@ theorem deflateResetKeep_vcFn_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hseg2 : RKSeg2 h userExt) :
     vcFn prog zlibPointerConfig (deflateResetKeepSpecs h userExt)
       deflateTU_fn_deflateResetKeep deflateResetKeepAnn
-      (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0) := by
+      (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0) := by
   let fchk := deflateStateCheckSpec h userExt
   have hsym_chk : fchk.spec.sym = "deflateStateCheck" := fchk.sym_eq
   have hsym_tr : (Zlib.Proof.TreesBuild.trInitSpec h userExt).spec.sym = "_tr_init" :=
@@ -405,14 +405,14 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 noncomputable def deflateResetKeepSpecOfSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hseg2 : RKSeg2 h userExt) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateResetKeep
-      (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0) :=
+      (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0) :=
   deflateResetKeepSpecOf h userExt (deflateResetKeep_vcFn_of h userExt hseg2)
 
 /-- `deflateResetSpec`, given the remaining `deflateResetKeep` body obligation `RKSeg2`. -/
 noncomputable def deflateResetSpecOfSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hseg2 : RKSeg2 h userExt) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0) :=
+      (DeflateResetLivePre prog gEnv m0 os0) (FrozenDeflateResetLivePost prog gEnv m0 os0) :=
   deflateResetSpecOf h userExt (deflateResetKeepSpecOfSeg h userExt hseg2)
 
 end Zlib.Proof

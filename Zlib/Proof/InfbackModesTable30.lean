@@ -23,6 +23,9 @@ theorem vc_rep_tail_check {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s ibRepTail := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     r12, r13, r14, _⟩ := hc.state_at
+  have r12 := r12 (by omega)
+  have r13 := r13 (by omega)
+  have r14 := r14 (by omega)
   rcases s with ⟨regs, stk, m, os⟩
   have hregs0 : regs = mkIbRegs ctx rv := hc.regs_eq
   have hstk0 : stk = ctx.stkEnv := hc.stack_eq

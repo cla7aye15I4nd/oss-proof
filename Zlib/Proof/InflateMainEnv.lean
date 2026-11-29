@@ -911,7 +911,7 @@ theorem IfFrame.step_memMutRange {ctx : IfCtx} {m m' : Mem} {os : OSState}
     intro x hm0x hne heq
     subst heq
     rcases Option.isSome_iff_exists.mp hm0x with ⟨gblk, hgblk⟩
-    obtain ⟨hgperm, hgkind⟩ := hf.libOk.2.1 x gblk hgblk hne
+    obtain ⟨hgperm, hgkind⟩ := hf.libOk.2.1.1 x gblk hgblk hne
     have hmx : m.blocks x = some gblk := (hf.libOk.2.2.roGlobals x hm0x hne).trans hgblk
     rcases hb_ok with ⟨rfl, _⟩ | rfl | ⟨hpos, oo, hno, _⟩ | hstk | hhd
     · have := ctx.hsb_m0; rw [hgblk] at this; cases this

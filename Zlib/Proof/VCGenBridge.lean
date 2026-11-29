@@ -2531,7 +2531,7 @@ theorem libGlobalsOk_dropBlks_of_stackPost
       intro hm
       obtain ⟨blk', hb', hk'⟩ := hstk_a b hm
       rcases Option.isSome_iff_exists.mp hm0 with ⟨m0blk, hm0blk⟩
-      obtain ⟨_, hm0k⟩ := hlib_a.2.1 b m0blk hm0blk hne
+      obtain ⟨_, hm0k⟩ := hlib_a.2.1.1 b m0blk hm0blk hne
       have hma := hlib_a.2.2.roGlobals b hm0 hne
       rw [hm0blk] at hma
       rw [hma] at hb'; cases hb'
@@ -2703,8 +2703,9 @@ theorem zlibInv_of_regSlotExt
     | deflate dw =>
       refine ⟨DeflateStateInv.congr_blocks hpres
         ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_blocks_eq_same hsb_eq⟩ hss.1, ?_⟩
-      obtain ⟨dt, hdt⟩ := hss.2
-      exact ⟨dt, by rw [readIntField?_congr_block prog.tags hsb_eq]; exact hdt⟩
+      obtain ⟨dt, hdt⟩ := hss.2.1
+      exact ⟨⟨dt, by rw [readIntField?_congr_block prog.tags hsb_eq]; exact hdt⟩,
+        hss.2.2.congr_block (hpres dw.stBid (by simp [StreamWit.ownedList, DeflateWitness.ownedList]))⟩
     | inflate iw =>
       exact InflateStateInv.congr_blocks rfl hpres hsa hroG hss
     | inflateBack ibw =>
@@ -2813,8 +2814,9 @@ theorem zlibInv_dropBlks
     | deflate dw =>
       refine ⟨DeflateStateInv.congr_blocks hpres
         ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_blocks_eq_same hsb_eq⟩ hss.1, ?_⟩
-      obtain ⟨dt, hdt⟩ := hss.2
-      exact ⟨dt, by rw [readIntField?_congr_block prog.tags hsb_eq]; exact hdt⟩
+      obtain ⟨dt, hdt⟩ := hss.2.1
+      exact ⟨⟨dt, by rw [readIntField?_congr_block prog.tags hsb_eq]; exact hdt⟩,
+        hss.2.2.congr_block (hpres dw.stBid (by simp [StreamWit.ownedList, DeflateWitness.ownedList]))⟩
     | inflate iw =>
       exact InflateStateInv.congr_blocks rfl hpres hsa hroG hss
     | inflateBack ibw =>
@@ -3341,13 +3343,13 @@ end Wave1Wrappers
 section IndirectCallbackWrappers
 
 private def inFuncAllowed (tags : TypeEnv) (m0 : Mem) (v : ClientView)
-    (owned userWrite : BlockSet) (os : OSState) (m : Mem) (args : List Val) : BlockSet :=
+    (owned userWrite userIn : BlockSet) (os : OSState) (m : Mem) (args : List Val) : BlockSet :=
   fun b =>
     ¬ Zlib.Spec.LibProtected m0 owned os m b ∧ (∀ k, (b, k) ∉ v.streams) ∧
     (∀ sb, (sb, .inflateBack) ∈ v.streams →
       Zlib.Spec.PtrBlock ((Zlib.Spec.readField? tags m ((Zlib.Spec.readField? tags m (.ptr sb 0) "z_stream_s" "state").getD .null)
         "inflate_state" "window").getD .null) ≠ some b) ∧
-    (userWrite b ∨ (m.blocks b).isNone ∨ (∃ op noff, args = [op, .ptr b noff]))
+    (userWrite b ∨ (args.length = 2 ∧ userIn b) ∨ (∃ op noff, args = [op, .ptr b noff]))
 
 private theorem readField_mono_of_nonstack {tags : TypeEnv} {m1 m2 : Mem} {sb : BlockId} {off : Int64}
     {st fld : String} (hb : m2.blocks sb = m1.blocks sb) :
@@ -3361,7 +3363,7 @@ private theorem readField_mono_of_nonstack {tags : TypeEnv} {m1 m2 : Mem} {sb : 
     rw [readVal_blocks_eq_same hb]
 
 private theorem inFuncAllowed_mono {tags : TypeEnv} {m0 : Mem} {v : ClientView}
-    {owned userWrite : BlockSet} {os : OSState} {m_clean m : Mem} {bs : List BlockId}
+    {owned userWrite userIn : BlockSet} {os : OSState} {m_clean m : Mem} {bs : List BlockId}
     {args : List Val} {b : BlockId}
     (h2 : ∀ x ∈ bs, m_clean.blocks x = none)
     (h3 : ∀ x, x ∉ bs → m.blocks x = m_clean.blocks x)
@@ -3370,8 +3372,8 @@ private theorem inFuncAllowed_mono {tags : TypeEnv} {m0 : Mem} {v : ClientView}
       ∀ stp, Zlib.Spec.readField? tags m_clean (.ptr sb 0) "z_stream_s" "state" = some stp →
         ∀ stbid stoff, stp = .ptr stbid stoff → ∃ stblk, m_clean.blocks stbid = some stblk)
     (hb_nmem : b ∉ bs) :
-    inFuncAllowed tags m0 v owned userWrite os m args b ↔
-      inFuncAllowed tags m0 v owned userWrite os m_clean args b := by
+    inFuncAllowed tags m0 v owned userWrite userIn os m args b ↔
+      inFuncAllowed tags m0 v owned userWrite userIn os m_clean args b := by
   have heq_b : m.blocks b = m_clean.blocks b := h3 b hb_nmem
   have hlib_iff : Zlib.Spec.LibProtected m0 owned os m b ↔
       Zlib.Spec.LibProtected m0 owned os m_clean b := by
@@ -3402,26 +3404,26 @@ private theorem inFuncAllowed_mono {tags : TypeEnv} {m0 : Mem} {v : ClientView}
   · rintro ⟨h1, h2', h3', h4⟩
     refine ⟨fun hc => h1 (hlib_iff.mpr hc), h2', fun sb hsb => ?_, ?_⟩
     · rw [← hwin_iff sb hsb]; exact h3' sb hsb
-    · rcases h4 with hu | hnone | harg
+    · rcases h4 with hu | hin | harg
       · exact Or.inl hu
-      · exact Or.inr (Or.inl (by rw [← heq_b]; exact hnone))
+      · exact Or.inr (Or.inl hin)
       · exact Or.inr (Or.inr harg)
   · rintro ⟨h1, h2', h3', h4⟩
     refine ⟨fun hc => h1 (hlib_iff.mp hc), h2', fun sb hsb => ?_, ?_⟩
     · rw [hwin_iff sb hsb]; exact h3' sb hsb
-    · rcases h4 with hu | hnone | harg
+    · rcases h4 with hu | hin | harg
       · exact Or.inl hu
-      · exact Or.inr (Or.inl (by rw [heq_b]; exact hnone))
+      · exact Or.inr (Or.inl hin)
       · exact Or.inr (Or.inr harg)
 
 /-- VCGen `CallSafeSpec` wrapper for an external `inflateBack` `in_func` callback `sym`
 (`unsigned (*in_func)(void *, z_const unsigned char **)`), built unconditionally from
 `SafeUserCallbacks` (discharging stack preservation directly via `safeUserCallbacks_stackPost`). -/
 def userCallback_inFunc_vcSpec
-    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite : BlockSet}
+    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite userIn : BlockSet}
     {userExt : ExtHandler} (sym : String)
     (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK") (hnstd : Zlib.Spec.isStdLibcSym sym = false)
-    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt) :
+    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt) :
     C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) where
   sym := sym
   paramTys := [.ptr .void, .ptr (.ptr (.const_ (.int .u8)))]
@@ -3442,7 +3444,7 @@ def userCallback_inFunc_vcSpec
       (∀ b blk, m.blocks b = some blk → blk.kind = .stack → b ≠ nb → m'.blocks b = some blk) ∧
       (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
         ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) ∧
-      Zlib.Spec.FramePreserved m m' (inFuncAllowed prog.tags m0 v owned userWrite os m args) ∧
+      Zlib.Spec.FramePreserved m m' (inFuncAllowed prog.tags m0 v owned userWrite userIn os m args) ∧
       Zlib.Spec.NoHeapLeak m m' owned ∧
       ∃ avail : BitVec 32, ret = .int .u32 avail ∧
         (avail.toNat = 0 ∨ ∃ bs pb po, m'.readBytes nb noff 8 = some bs ∧
@@ -3451,7 +3453,7 @@ def userCallback_inFunc_vcSpec
           (∀ sb, (sb, .inflateBack) ∈ v.streams →
             Zlib.Spec.PtrBlock ((Zlib.Spec.readField? prog.tags m' ((Zlib.Spec.readField? prog.tags m' (.ptr sb 0) "z_stream_s" "state").getD .null)
               "inflate_state" "window").getD .null) ≠ some pb) ∧
-          (∀ blk, m'.blocks pb = some blk → blk.kind ≠ .stack)) ∧
+          (∀ blk, m'.blocks pb = some blk → blk.kind ≠ .stack) ∧ userIn pb) ∧
         (∀ k, os.readBudget = some k → ∃ k', os'.readBudget = some k' ∧ (avail.toNat > 0 → k' < k))
   pre_mono := by
     intro m_clean m os args bs _ h2 h3 _ _ hp
@@ -3535,7 +3537,7 @@ def userCallback_inFunc_vcSpec
       · intro b hsome hna
         have hnb' : b ∉ bs := fun hm => by rw [h2 b hm] at hsome; cases hsome
         have hms : (m.blocks b).isSome = true := by rw [h3 b hnb']; exact hsome
-        have hna_m : ¬ inFuncAllowed prog.tags m0 v owned userWrite os m [op, .ptr nb noff] b :=
+        have hna_m : ¬ inFuncAllowed prog.tags m0 v owned userWrite userIn os m [op, .ptr nb noff] b :=
           fun ha => hna ((inFuncAllowed_mono h2 h3 hprot_c' hnb').mp ha)
         rw [dropBlks_blocks_not_mem m_after bs hnb', hfp.1 b hms hna_m, h3 b hnb']
       · intro b blk hn hsome hna
@@ -3543,7 +3545,7 @@ def userCallback_inFunc_vcSpec
         · simp [dropBlks, hm] at hsome
         · rw [dropBlks_blocks_not_mem m_after bs hm] at hsome
           have hmn : m.blocks b = none := by rw [h3 b hm]; exact hn
-          have hna_m : ¬ inFuncAllowed prog.tags m0 v owned userWrite os m [op, .ptr nb noff] b :=
+          have hna_m : ¬ inFuncAllowed prog.tags m0 v owned userWrite userIn os m [op, .ptr nb noff] b :=
             fun ha => hna ((inFuncAllowed_mono h2 h3 hprot_c' hm).mp ha)
           exact hfp.2 b blk hmn hsome hna_m
     · intro b blk hsome hk
@@ -3553,7 +3555,7 @@ def userCallback_inFunc_vcSpec
         rcases hnhl b blk hsome hk with hprev | hown
         · left; rw [← h3 b hm]; exact hprev
         · exact Or.inr hown
-    · rcases hbuf with h0 | ⟨rbs, pb, po, hrd, hdec, hpb_rd, hpb_prot, hpb_str, hpb_win, hpb_nstk⟩
+    · rcases hbuf with h0 | ⟨rbs, pb, po, hrd, hdec, hpb_rd, hpb_prot, hpb_str, hpb_win, hpb_nstk, hpb_in⟩
       · exact Or.inl h0
       · have hpb_nmem : pb ∉ bs := by
           intro hm
@@ -3565,7 +3567,7 @@ def userCallback_inFunc_vcSpec
         have hnb_rd : (dropBlks m_after bs).readBytes nb noff 8 = m_after.readBytes nb noff 8 := by
           unfold Mem.readBytes
           rw [dropBlks_blocks_not_mem m_after bs hnb_nmem]
-        refine Or.inr ⟨rbs, pb, po, by rw [hnb_rd]; exact hrd, hdec, ?_, ?_, hpb_str, ?_, ?_⟩
+        refine Or.inr ⟨rbs, pb, po, by rw [hnb_rd]; exact hrd, hdec, ?_, ?_, hpb_str, ?_, ?_, hpb_in⟩
         · rcases hpb_rd with ⟨b', off', blk', hinj', hblk', hin', hconcr'⟩
           cases hinj'
           exact ⟨pb, po, blk', rfl, by rw [hpb_eq]; exact hblk', hin', hconcr'⟩
@@ -3575,7 +3577,7 @@ def userCallback_inFunc_vcSpec
           have hsnb : sb ∉ bs := fun hm => by
             obtain ⟨_, hsblk_c⟩ := (hprot_c sb hsb).1
             rw [h2 sb hm] at hsblk_c; cases hsblk_c
-          have hna_sb : ¬ inFuncAllowed prog.tags m0 v owned userWrite os m [op, .ptr nb noff] sb :=
+          have hna_sb : ¬ inFuncAllowed prog.tags m0 v owned userWrite userIn os m [op, .ptr nb noff] sb :=
             fun ha => ha.2.1 .inflateBack hsb
           have hsbeq_a : m_after.blocks sb = m.blocks sb := hfp.1 sb (by simp [hsblk]) hna_sb
           have hsbeq_d : (dropBlks m_after bs).blocks sb = m_after.blocks sb :=
@@ -3662,10 +3664,10 @@ def userCallback_inFunc_vcSpec
 (`int (*out_func)(void *, unsigned char *, unsigned)`), built unconditionally from
 `SafeUserCallbacks` (discharging stack preservation directly via `safeUserCallbacks_stackPost`). -/
 def userCallback_outFunc_vcSpec
-    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite : BlockSet}
+    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite userIn : BlockSet}
     {userExt : ExtHandler} (sym : String)
     (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK") (hnstd : Zlib.Spec.isStdLibcSym sym = false)
-    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt) :
+    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt) :
     C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) where
   sym := sym
   paramTys := [.ptr .void, .ptr (.int .u8), .int .u32]
@@ -3684,7 +3686,7 @@ def userCallback_outFunc_vcSpec
       os'.readBudget = os.readBudget ∧
       m.nextBlock ≤ m'.nextBlock ∧
       (∀ b blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
-      Zlib.Spec.FramePreserved m m' (inFuncAllowed prog.tags m0 v owned userWrite os m args) ∧
+      Zlib.Spec.FramePreserved m m' (inFuncAllowed prog.tags m0 v owned userWrite userIn os m args) ∧
       Zlib.Spec.NoHeapLeak m m' owned ∧
       ∃ r : BitVec 32, ret = .int .i32 r
   pre_mono := by
@@ -3727,7 +3729,7 @@ def userCallback_outFunc_vcSpec
       · intro b hsome hna
         have hnb' : b ∉ bs := fun hm => by rw [h2 b hm] at hsome; cases hsome
         have hms : (m.blocks b).isSome = true := by rw [h3 b hnb']; exact hsome
-        have hna_m : ¬ inFuncAllowed prog.tags m0 v owned userWrite os m [op, buf, .int .u32 len] b :=
+        have hna_m : ¬ inFuncAllowed prog.tags m0 v owned userWrite userIn os m [op, buf, .int .u32 len] b :=
           fun ha => hna ((inFuncAllowed_mono h2 h3 hprot_c' hnb').mp ha)
         rw [dropBlks_blocks_not_mem m_after bs hnb', hfp.1 b hms hna_m, h3 b hnb']
       · intro b blk hn hsome hna
@@ -3735,7 +3737,7 @@ def userCallback_outFunc_vcSpec
         · simp [dropBlks, hm] at hsome
         · rw [dropBlks_blocks_not_mem m_after bs hm] at hsome
           have hmn : m.blocks b = none := by rw [h3 b hm]; exact hn
-          have hna_m : ¬ inFuncAllowed prog.tags m0 v owned userWrite os m [op, buf, .int .u32 len] b :=
+          have hna_m : ¬ inFuncAllowed prog.tags m0 v owned userWrite userIn os m [op, buf, .int .u32 len] b :=
             fun ha => hna ((inFuncAllowed_mono h2 h3 hprot_c' hm).mp ha)
           exact hfp.2 b blk hmn hsome hna_m
     · intro b blk hsome hk

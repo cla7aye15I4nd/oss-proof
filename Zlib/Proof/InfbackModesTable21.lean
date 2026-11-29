@@ -170,8 +170,10 @@ theorem vc_lens_have_assign {ctx : IbCtx} {strict : Bool} {contracts : ContractE
   have hregs0 : regs = mkIbRegs ctx rv := hc.regs_eq
   have hstk0 : stk = ctx.stkEnv := hc.stack_eq
   subst hregs0 hstk0
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hb12, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, r14, _⟩ := hc.state_at
+  have hb12 : sf.shave < 2 ^ 32 := by omega
+  have r14 := r14 hb12
   obtain ⟨stblk, hstb, _, _, hstsz, _⟩ := hc.ibw_inv.1
   have hlu_st : (mkIbRegs ctx rv).lookup "state" = some (.ptr ctx.ibw.stBid 0, infStatePtrTy) := rfl
   have hfl_lens : fieldLayout? ctx.prog.tags (.structTy "inflate_state") "lens" =

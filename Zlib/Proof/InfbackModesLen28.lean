@@ -44,8 +44,17 @@ theorem ib_fast_pre {ctx : IbCtx} {strict : Bool}
   rcases hinb with h0 | ⟨_, ib, io, hnxe, hrdin, hib_w, hib_sb, hib_st, _⟩
   · omega
   have hstate := hc.ibw_inv.2.2.2.2.2.2.1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    r1, _, r3, _, _, _, r7, r8, r9, r10, _, _, _, _, _⟩ := hc.state_at
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
+    r1, -, r3, -, -, -, r7', r8', r9', r10', -, -, -, -, -⟩ := hc.state_at
+  have r7 := r7' hlt.lencode_ne
+  have r8 := r8' hlt.distcode_ne
+  have r9 := r9' hlt.lenbits_lt
+  have r10 := r10' hlt.distbits_lt
+  clear r7' r8' r9' r10'
+  have hlbK := hlt.lenbits_lt
+  have b1 := hc.state_at.1
+  have b3 := hc.state_at.2.2.1
+  have hdbK := hlt.distbits_lt
   have hstart := ib_fast_start ctx
   let start : BitVec 32 := BitVec.ofInt IntKind.u32.bits
     (((BitVec.ofNat IntKind.u32.bits (2 ^ ctx.ibw.wbits)).toNat : Nat) : Int)
@@ -76,7 +85,6 @@ theorem ib_fast_pre {ctx : IbCtx} {strict : Bool}
     rw [hrd]
     simp [IntKind.signed]
     exact (BitVec.toNat_ofNat _ _).trans (Nat.mod_eq_of_lt hn)
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, _⟩ := hc.state_at
   refine ⟨hc.frame.libOk, .ptr ctx.sb 0, start, sv.next, rv.put, .ptr ctx.ibw.winBid ctx.ibw.winOff,
     .ptr ctx.ibw.stBid 0, rv.have_, rv.left, rv.bits, ctx.ibw.stBid, rfl, hc.sb_tc, hstate, rfl,
     ?_, hnat_z "avail_in" 8 _ hhv (by zlib_schema_field_tac) r_ai, ?_,
@@ -118,8 +126,8 @@ theorem ib_fast_pre {ctx : IbCtx} {strict : Bool}
   · obtain ⟨_, _, _, _, ⟨lcnt, _, hldisj, _, hlpct⟩, ⟨dcnt, _, hddisj, _, hdpct⟩⟩ := hlt
     refine ⟨ctx.ibw, sf.lencode, sf.distcode, sf.lenbits, sf.distbits, lcnt, dcnt, hc.ibw_inv, rfl,
       by rw [hput]; rfl, ?_, hstart', ⟨sf.whave, hnat_s "whave" 76 _ (by omega) (by zlib_schema_field_tac) r3, ?_⟩,
-      fun b hb => ?_, ?_, ?_, hnat_s "lenbits" 136 _ (by omega) (by zlib_schema_field_tac) r9,
-      hnat_s "distbits" 140 _ (by omega) (by zlib_schema_field_tac) r10, hldisj, hddisj, hlpct.1, hdpct.1⟩
+      fun b hb => ?_, ?_, ?_, hnat_s "lenbits" 136 _ hlbK (by zlib_schema_field_tac) r9,
+      hnat_s "distbits" 140 _ hdbK (by zlib_schema_field_tac) r10, hldisj, hddisj, hlpct.1, hdpct.1⟩
     · have e : ((2 ^ ctx.ibw.wbits - rv.left : Nat) : Int) = (2 : Int) ^ ctx.ibw.wbits - (rv.left : Int) := by
         rw [Int.ofNat_sub hleft, Int.natCast_pow]; rfl
       rw [hput, e]

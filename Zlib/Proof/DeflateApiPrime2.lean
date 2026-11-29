@@ -23,11 +23,12 @@ theorem PrimeMutPost.trans {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {os : OSSt
     {soff : Int64}
     (h1 : PrimeMutPost prog gEnv m os (.ptr sb soff) m1) (h2 : PrimeMutPost prog gEnv m1 os (.ptr sb soff) m2) :
     PrimeMutPost prog gEnv m os (.ptr sb soff) m2 := by
-  rcases h1 with hmu1 | ⟨sb1, so1, dw1, hp1, hdw1, hdw1', heff1⟩
+  rcases h1 with hmu1 | ⟨sb1, so1, dw1, hp1, hdw1, hdw1', heff1, hslk1⟩
   · exact PrimeMutPost.pre_mu hmu1 h2
   · injection hp1 with e1 e2; subst e1 e2
-    rcases h2 with hmu2 | ⟨sb2, so2, dw2, hp2, hdw2, hdw2', heff2⟩
-    · exact Or.inr ⟨_, _, dw1, rfl, hdw1, DeflateStateInv.congr_all hmu2.2 hdw1', heff1.post_ext hmu2.1 hmu2.2⟩
+    rcases h2 with hmu2 | ⟨sb2, so2, dw2, hp2, hdw2, hdw2', heff2, hslk2⟩
+    · exact Or.inr ⟨_, _, dw1, rfl, hdw1, DeflateStateInv.congr_all hmu2.2 hdw1', heff1.post_ext hmu2.1 hmu2.2,
+        fun hs => (hslk1 hs).congr_block (hmu2.2 _)⟩
     · injection hp2 with e1 e2; subst e1 e2
       have hst_eq : dw1.stBid = dw2.stBid := by
         have e := hdw1'.1.2.2.1.symm.trans hdw2.1.2.2.1
@@ -38,7 +39,7 @@ theorem PrimeMutPost.trans {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {os : OSSt
         funext fun b => by simp
       rw [hf] at ht
       refine Or.inr ⟨_, _, dw1, rfl, hdw1, hdw2', ht.mono (fun _ _ h => by simpa using h)
-        (fun _ h => by simpa using h) ?_ ?_⟩
+        (fun _ h => by simpa using h) ?_ ?_, fun hs => hslk2 (hslk1 hs)⟩
       · intro b hb; rcases hb with hb | hb | ⟨_, hb⟩
         · exact hb
         · exact hb

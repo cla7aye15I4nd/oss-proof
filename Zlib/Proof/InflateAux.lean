@@ -833,7 +833,7 @@ theorem LibGlobalsOk.of_localEffect_rw {prog : Prog} {gEnv : Env} {m0 : Mem} {os
   refine LocalEffect.to_libGlobalsOk hlib heff fun b hb_some hne => ⟨?_, id, id⟩
   rintro ⟨rg, hrg, hrb⟩; subst b
   rcases Option.isSome_iff_exists.mp hb_some with ⟨blk0, hb0⟩
-  have hro : blk0.perm = .ro := (hlib.2.1 rg.1 blk0 hb0 hne).1
+  have hro : blk0.perm = .ro := (hlib.2.1.1 rg.1 blk0 hb0 hne).1
   have hm_eq := hlib.2.2.roGlobals rg.1 hb_some hne
   obtain ⟨blk, hbm, hperm⟩ := hrw rg hrg
   rw [hb0] at hm_eq; rw [hm_eq] at hbm; cases hbm; rw [hro] at hperm; cases hperm
@@ -849,7 +849,7 @@ theorem LibGlobalsOk.of_localEffect_heaps {prog : Prog} {gEnv : Env} {m0 : Mem} 
   refine LocalEffect.to_libGlobalsOk hlib heff fun b hb_some hne => ⟨?_, ?_, id⟩
   · rintro ⟨rg, hrg, hrb⟩; subst b
     rcases Option.isSome_iff_exists.mp hb_some with ⟨blk0, hb0⟩
-    have hro : blk0.perm = .ro := (hlib.2.1 rg.1 blk0 hb0 hne).1
+    have hro : blk0.perm = .ro := (hlib.2.1.1 rg.1 blk0 hb0 hne).1
     have hm_eq := hlib.2.2.roGlobals rg.1 hb_some hne
     obtain ⟨blk, hbm, hperm⟩ := hrw rg hrg
     rw [hb0] at hm_eq; rw [hm_eq] at hbm; cases hbm; rw [hro] at hperm; cases hperm
@@ -2486,7 +2486,7 @@ theorem _root_.Zlib.Proof.LibGlobalsOk.of_localEffect_heaps {prog : Prog} {gEnv 
   refine LocalEffect.to_libGlobalsOk hlib heff (fun b hm0b hne => ?_)
   obtain ⟨blk0, hb0⟩ := Option.isSome_iff_exists.mp hm0b
   have hm_eq : m.blocks b = some blk0 := (hlib.2.2.roGlobals b hm0b hne).trans hb0
-  obtain ⟨hro0, hgl0⟩ := hlib.2.1 b blk0 hb0 hne
+  obtain ⟨hro0, hgl0⟩ := hlib.2.1.1 b blk0 hb0 hne
   refine ⟨?_, ?_, ?_⟩
   · rintro ⟨r, hr, rfl⟩
     obtain ⟨blk, hb, hperm⟩ := hmr_rw r hr

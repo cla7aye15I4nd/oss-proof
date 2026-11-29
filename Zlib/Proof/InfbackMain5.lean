@@ -42,7 +42,7 @@ def IbTailOK (ctx : IbCtx) : Prop :=
         FramePreserved ctx.mInit m_ret (fun b =>
           ctx.owned b ∨ owned' b ∨
           inflateBack_contract.modSet ctx.prog.tags ctx.owned ctx.v ctx.mInit args b ∨
-          ctx.userWrite b ∨ b = ctx.osInit.errnoBlk ∨
+          (ctx.userWrite b ∨ ctx.userIn b) ∨ b = ctx.osInit.errnoBlk ∨
           ctx.osInit.strerrorBlk = some b ∨ os_ret.strerrorBlk = some b) ∧
         NoHeapLeak ctx.mInit m_ret owned' ∧
         (v'.isEmpty → ∀ b, ¬ owned' b)) →
@@ -121,12 +121,11 @@ checks returning `Z_STREAM_ERROR`, `strm->msg = Z_NULL`, the state resets, and t
 `IbLoopInv` from the contract precondition: given the loop/tail theorem for every context, the
 function body is safe at the `ModeW` level with the `ZlibInv_to_ContractSafe` postcondition. -/
 def IbPrologueW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (userWrite : BlockSet) (userExt : ExtHandler) : Prop :=
-  (∀ v0 owned0, DisjointSets owned0 userWrite →
-    SafeUserCallbacks prog.tags m0 v0 owned0 userWrite userExt) →
+    (userWrite userIn : BlockSet) (userExt : ExtHandler) : Prop :=
   (∀ ctx : IbCtx, IbTailOK ctx) →
   ∀ v owned m os args base callEnv callBlks m1,
     ZlibInv prog gEnv m0 os0 v owned m os →
+    IbCbPre prog m0 userWrite userIn userExt v owned m args →
     inflateBack_contract.pre prog.tags owned v m args →
     Zlib.Spec.ArgsWellTyped prog inflateBack_contract.paramTys false args →
     (∀ a ∈ args, Zlib.Spec.DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) →
@@ -148,7 +147,7 @@ def IbPrologueW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           Zlib.Spec.OSStepPreserved m os os' ∧
           FramePreserved m m' (fun b =>
             owned b ∨ owned' b ∨ inflateBack_contract.modSet prog.tags owned v m args b ∨
-            userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+            (userWrite b ∨ userIn b) ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
           NoHeapLeak m m' owned' ∧
           (v'.isEmpty → ∀ b, ¬ owned' b))
         (.running (.stmt infbackTU_fn_inflateBack.body) callEnv callBlks m1 os
@@ -157,16 +156,15 @@ def IbPrologueW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 
 /-- `inflateBack` safety with exactly the `FrozenInfbackSpecs.inflateBack_safe` type. -/
 theorem inflateBack_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
+    {userWrite userIn : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0)
-    (hcb : ∀ v0 owned0, DisjointSets owned0 userWrite →
-      SafeUserCallbacks prog.tags m0 v0 owned0 userWrite userExt)
     (htail : ∀ (ctx : IbCtx) strict, LenTailW ctx strict)
     (hpush0 : IbParamPushOK prog)
-    (hpro : IbPrologueW prog gEnv m0 os0 userWrite userExt) :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
+    (hpro : IbPrologueW prog gEnv m0 os0 userWrite userIn userExt) :
+    ContractSafeCbLocal (IbCbPre prog m0 userWrite userIn userExt) prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) (fun b => userWrite b ∨ userIn b)
       Zlib.Infback.inflateBack_contract := by
-  intro v owned m os args s0 hInv hpre hawt hargDisj hmodStream hcs
+  intro v owned m os args s0 hInv hcbp hpre hawt hargDisj hmodStream hcs
   have hproto := h.prog_fnProtos_inflateBack
   obtain ⟨a0, a1, a2, a3, a4, rfl, _⟩ := argsWellTyped_5 hawt
   have hcoerce : Sem.coerceCallArgs m (infbackTU_fn_inflateBack.params.map (·.ty)) false
@@ -185,15 +183,15 @@ theorem inflateBack_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         Zlib.Spec.OSStepPreserved m os os' ∧
         FramePreserved m m' (fun b =>
           owned b ∨ owned' b ∨ inflateBack_contract.modSet prog.tags owned v m [a0, a1, a2, a3, a4] b ∨
-          userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
+          (userWrite b ∨ userIn b) ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
         NoHeapLeak m m' owned' ∧
         (v'.isEmpty → ∀ b, ¬ owned' b)) s0 := by
     refine WPSafe.of_call_internal hstep h.prog_fns_inflateBack hcoerce
       (hpush0 m _ hawt) ?_ (fun hb => (ib_callState_budget hproto hcs).mp hb)
     intro base callEnv callBlks m1 hpush _
     exact modeW_to_wpsafe fun hm hb =>
-      hpro hcb (fun ctx => ibTailOK (htail ctx)) v owned m os [a0, a1, a2, a3, a4] base callEnv
-        callBlks m1 hInv hpre hawt hargDisj hmodStream hpush hm (fun hs => hb hs)
+      hpro (fun ctx => ibTailOK (htail ctx)) v owned m os [a0, a1, a2, a3, a4] base callEnv
+        callBlks m1 hInv hcbp hpre hawt hargDisj hmodStream hpush hm (fun hs => hb hs)
   exact ⟨hwpSafe.safe,
     fun hb => hwpSafe.terminatesSafely ((ib_callState_budget hproto hcs).mpr hb),
     hwpSafe.2.2⟩

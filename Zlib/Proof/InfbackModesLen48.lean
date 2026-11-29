@@ -47,14 +47,14 @@ theorem vc_off_add_bits {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   unfold ibBitsE
   refine vc_bits_expr (n := sf.extra) (ik := .u32) (nbv := BitVec.ofNat 32 sf.extra)
-    rfl hh64 hx hnbv (by simp) (fun K' hK' => ib_read_extra hc0 (by simp) hK') ?_
+    rfl hh64 hx hnbv (by simp) (fun K' hK' => ib_read_extra hc0 (by omega) (by simp) hK') ?_
   simp only [vcAssignPlaceFinish, Sem.assignOpToBin?]
   have h112 : Int64.ofInt ((0 : Int64).toInt + (112 : Nat)) = Int64.ofNat 112 := rfl
   rw [h112]
   obtain ⟨stblk2, hstb2, _⟩ := hc.ibw_inv.1
   refine ⟨⟨stblk2, hstb2⟩, (fun _ hp => by cases hp), ?_⟩
   have hrd : Sem.readVal ctx.prog.tags m ctx.ibw.stBid (Int64.ofNat 112) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 sf.offset)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      some (.int .u32 (BitVec.ofNat 32 sf.offset)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by omega)
   rw [hrd]
   dsimp only
   erw [vcBinary_add_u32_u32]
@@ -78,7 +78,7 @@ def DistExtPost (ctx : IbCtx) (strict : Bool) (rv : IbRegs) (sf : IbFields) (sv 
   ∃ rv' sf' sv', IbCore ctx strict rv' sf' sv' s ∧ rv'.bits ≤ 7 ∧ sv'.here = sv.here ∧
     sf'.mode = sf.mode ∧ sf'.lencode = sf.lencode ∧ sf'.distcode = sf.distcode ∧
     sf'.lenbits = sf.lenbits ∧ sf'.distbits = sf.distbits ∧ sf'.whave = sf.whave ∧
-    sf'.length = sf.length ∧ rv'.left = rv.left ∧ rv'.put = rv.put ∧
+    sf'.length = sf.length ∧ (sf.offset ≤ sf'.offset ∧ sf'.offset < 2 ^ 32) ∧ rv'.left = rv.left ∧ rv'.put = rv.put ∧
     IbLenTables ctx s.mem sf' ∧
     (strict = true → infbackProgMeas s.os rv'.have_ rv'.bits ≤ infbackProgMeas s0.os rv.have_ rv.bits)
 
@@ -108,12 +108,12 @@ theorem vc_dist_extra_if {ctx : IbCtx} {strict : Bool} {nFn : SymState → Nat}
     exact hg _ hgl
   unfold ibDistExtraIfA
   rw [vcStmtGen_ifStmt_none_mk, vcExprR_binary_mk]
-  refine ib_read_extra hc0 (by simp) ?_
+  refine ib_read_extra hc0 (by omega) (by simp) ?_
   rw [vcExprR_lit_mk]
   dsimp only [CTy.decay, Sem.ofIntCast]
   refine ib_vcBinary_int ⟨trivial, ib_vcBranch_int ?_ ?_⟩
   rotate_left
-  · exact hk _ ⟨rv, sf, sv, hc0, hb7, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hlt,
+  · exact hk _ ⟨rv, sf, sv, hc0, hb7, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨Nat.le_refl _, by omega⟩, rfl, rfl, hlt,
       fun _ => Nat.le_refl _⟩
   rw [vcStmtGen_block_cons_mk]
   have hnbv : valIntNum IntKind.u32 (BitVec.ofNat 32 sf.extra) = (sf.extra : Int) := by
@@ -124,16 +124,16 @@ theorem vc_dist_extra_if {ctx : IbCtx} {strict : Bool} {nFn : SymState → Nat}
       sf.extra ≤ rv1.bits ∧ rv1.bits ≤ max rv.bits (sf.extra + 7) ∧
       rv1.left = rv.left ∧ rv1.put = rv.put ∧
       s'.mem.blocks ctx.ibw.stBid = m.blocks ctx.ibw.stBid ∧
-      (∀ b, b ≠ ctx.nextBid → (m.blocks b).isSome = true → s'.mem.blocks b = m.blocks b) ∧
+      (∀ b, b ≠ ctx.nextBid → IbPK ctx b → (m.blocks b).isSome = true → s'.mem.blocks b = m.blocks b) ∧
       (strict = true → infbackProgMeas s'.os rv1.have_ rv1.bits ≤ infbackProgMeas os rv.have_ rv.bits))
     (fun _ => rfl) (fun _ => rfl)
     (vc_needbits (nValFn := nFn) (ik := .u32) (nbv := BitVec.ofNat 32 sf.extra) hc
       (by rw [hnFn]; omega) (by rw [hnFn]; exact hnbv)
-      (fun rv1 sv1 s1 K hc1 _ _ _ hK => ib_read_extra hc1 (by simp) hK)
+      (fun rv1 sv1 s1 K hc1 _ _ _ hK => ib_read_extra hc1 (by omega) (by simp) hK)
       hG
       (fun rv' nx' s' hc' hlo hhi heqs hpres hpm => ⟨rv', nx', hc', by rw [hnFn] at hlo; exact hlo,
         by rw [hnFn] at hhi; exact hhi, heqs.2.2.2.2.1, heqs.2.2.2.2.2,
-        hpres _ (IbFrame.st_ne_stk ctx).1 hsome, hpres, hpm⟩)) ?_
+        hpres _ (IbFrame.st_ne_stk ctx).1 (Or.inr (Or.inl rfl)) hsome, hpres, hpm⟩)) ?_
   rintro s1 ⟨rv1, nx1, hc1, hlo1, hhi1, hleft1, hput1, hblk1, hpres1, hpm1⟩
   -- `state->offset += BITS(state->extra);`
   have hmod : rv1.hold % 2 ^ sf.extra < 2 ^ 15 :=
@@ -149,13 +149,13 @@ theorem vc_dist_extra_if {ctx : IbCtx} {strict : Bool} {nFn : SymState → Nat}
   rcases s1 with ⟨regs1, stk1, mem1, os1⟩
   rw [vcStmtListGen_singleton_mk]
   obtain ⟨stblk2, hstb2, _⟩ := hc2.ibw_inv.1
-  have hrd2 := hc2.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hrd2 := hc2.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (show sf.extra < 2 ^ 32 by omega)
   refine vc_dropbits_expr' hc2 hlo1 hnbv
     (fun s0 K hreg hlu hstk hmem _ hK => ib_read_state_u32' hlu (by rw [hmem]; exact ⟨stblk2, hstb2⟩)
       (ib_fl_extra ctx) (by rw [hmem]; exact hrd2) (by simp) hK) (fun s5 hc5 hm5 ho5 => ?_)
   show k.normal (s5.exitBlock _ _)
   rw [exitBlock_same_len (hc5.regs_len.trans hrl.symm) (hc5.stack_len.trans hsl.symm)]
-  refine hk _ ⟨_, _, _, hc5, by dsimp only; omega, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+  refine hk _ ⟨_, _, _, hc5, by dsimp only; omega, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨Nat.le_add_right _ _, by dsimp only; omega⟩,
     hleft1, hput1, ?_, ?_⟩
   · rw [hm5]
     have hf1 := hc1.frame
@@ -170,7 +170,7 @@ theorem vc_dist_extra_if {ctx : IbCtx} {strict : Bool} {nFn : SymState → Nat}
       · exact h2 h
       · exact h1 h
     exact IbLenTables.of_stk_step hc0.frame hlt
-      (fun b hb hs => hpres1 b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])) hs) hc1.ibw_inv hst hsome
+      (fun b hb hk hs => hpres1 b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])) hk hs) hc1.ibw_inv hst hsome
   · intro hs
     rw [ho5]
     have h1 := hpm1 hs

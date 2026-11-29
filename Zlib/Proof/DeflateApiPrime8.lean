@@ -159,7 +159,7 @@ theorem primeBitsSeg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · exact absurd hlt (Nat.lt_irrefl _))
       (fun _ h => h)
   exact primeFlushSeg_holds h userExt K' s0 n sb0 soff0 dw b v p needV bvi (bvi + p.toInt).toNat pend pbsz mm m2
-    hstrm hmp hdw heff (sh2.libGlobalsOk hlib) hct.1 hct.2 hsb hpo2 hsn2 hbvN hpend2 hpbsz2 hbwe (by omega)
+    hstrm hmp hdw heff hun (sh2.libGlobalsOk hlib) hct.1 hct.2 hsb hpo2 hsn2 hbvN hpend2 hpbsz2 hbwe (by omega)
     (by rw [hbwe]; omega) hp0 hpmin hb16 hn' hk
 
 /-- `ContractSafe` for `deflatePrime`, given segment (b) (`PrimeCopySeg`) and the

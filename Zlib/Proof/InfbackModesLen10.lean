@@ -79,14 +79,37 @@ theorem PrefOKG.pull {ctx : IbCtx} {m : Mem} {tb : BlockId} {toff : Int64} {L bi
 /-- `IbLenTables` across a step that only changes stack blocks (here / next). -/
 theorem IbLenTables.of_stk_step {ctx : IbCtx} {m1 m2 : Mem} {os : OSState} {sf : IbFields}
     (hf : IbFrame ctx m1 os) (h : IbLenTables ctx m1 sf)
-    (hpres : ∀ b, b ∉ ctx.stkBlks → (m1.blocks b).isSome = true → m2.blocks b = m1.blocks b)
+    (hpres : ∀ b, b ∉ ctx.stkBlks → IbPK ctx b → (m1.blocks b).isSome = true → m2.blocks b = m1.blocks b)
     (hibw2 : InflateBackInv ctx.prog.tags m2 (.ptr ctx.sb 0) ctx.ibw)
     (hst : ctx.ibw.stBid ∉ ctx.stkBlks) (hstS : (m1.blocks ctx.ibw.stBid).isSome = true) :
     IbLenTables ctx m2 sf := by
-  refine IbLenTables.of_non_st_eq (fun b hb hne => hpres b (fun hmem => ?_) ?_) (hpres _ hst hstS) hibw2 h
+  refine IbLenTables.of_non_st_eq (fun b hb hne => hpres b (fun hmem => ?_) (Or.inr (Or.inr (Or.inr (Or.inl hb)))) ?_)
+    (hpres _ hst (Or.inr (Or.inl rfl)) hstS) hibw2 h
   · exact ib_m0_ne_stk hf hb hne hmem rfl
   · rcases Option.isSome_iff_exists.mp hb with ⟨gblk, hgblk⟩
     rw [(hf.libOk.2.2.roGlobals b hb hne).trans hgblk]; rfl
+
+theorem IbLenTables.lencode_pk {ctx : IbCtx} {m : Mem} {sf : IbFields} {tb : BlockId} {toff : Int64}
+    (hlt : IbLenTables ctx m sf) (hlc : sf.lencode = .ptr tb toff) : IbPK ctx tb := by
+  rcases hlt.2.2.2.2.1 with ⟨_, _, _, hll, _⟩
+  rw [hlc] at hll
+  rcases hll with ⟨i, hp, _⟩ | ⟨b, hlu, hp, _⟩
+  · injection hp with e1 _; subst e1; exact Or.inr (Or.inl rfl)
+  · injection hp with e1 _; subst e1
+    rcases ctx.h.lenfix_prop with ⟨b', blk_lf, hlu', hm0b, _⟩
+    rw [hlu] at hlu'; cases hlu'
+    exact Or.inr (Or.inr (Or.inr (Or.inl (by simp [hm0b]))))
+
+theorem IbLenTables.distcode_pk {ctx : IbCtx} {m : Mem} {sf : IbFields} {tb : BlockId} {toff : Int64}
+    (hlt : IbLenTables ctx m sf) (hlc : sf.distcode = .ptr tb toff) : IbPK ctx tb := by
+  rcases hlt.2.2.2.2.2 with ⟨_, _, _, hll, _⟩
+  rw [hlc] at hll
+  rcases hll with ⟨i, hp, _⟩ | ⟨b, hlu, hp, _⟩
+  · injection hp with e1 _; subst e1; exact Or.inr (Or.inl rfl)
+  · injection hp with e1 _; subst e1
+    rcases ctx.h.distfix_prop with ⟨b', blk_lf, hlu', hm0b, _⟩
+    rw [hlu] at hlu'; cases hlu'
+    exact Or.inr (Or.inr (Or.inr (Or.inl (by simp [hm0b]))))
 
 def LenRootExit (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
   ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ IbLenTables ctx s.mem sf ∧

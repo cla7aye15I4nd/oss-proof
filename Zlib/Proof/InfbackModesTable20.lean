@@ -236,7 +236,7 @@ theorem vc_here_for {ctx : IbCtx} {strict : Bool} {M N1 N2 : Nat}
     exact hg _ hgl
   · have hsome : (m3.blocks ctx.ibw.stBid).isSome = true := by
       obtain ⟨b2, hb2, _⟩ := hc2.ibw_inv.1; rw [hb2]; rfl
-    have hst' := DecSt.step_blocks (B' := 22) hst2 hc' (hpres _ (IbFrame.st_ne_stk ctx).1 hsome)
+    have hst' := DecSt.step_blocks (B' := 22) hst2 hc' (hpres _ (IbFrame.st_ne_stk ctx).1 (Or.inr (Or.inl rfl)) hsome)
       (by dsimp only; omega) (fun hs => Nat.le_trans (hmeas hs) (hst2.2.2.2.2.2.2.2.2.2.2.2 hs))
     have hpo' : PrefOK ctx s'.mem sf1.lenbits (rv1.bits + 8) (rv1.hold + byte * 2 ^ rv1.bits) := by
       obtain ⟨_, _, _, _, _, _, _, hlc', _, _, ⟨_, hpct'⟩, _⟩ := id hst'
@@ -245,7 +245,7 @@ theorem vc_here_for {ctx : IbCtx} {strict : Bool} {M N1 N2 : Nat}
       injection hp with e1 e2
       subst e1 e2
       exact PrefOK.pull hsub
-        ((readVal_eq_of_blocks_eq _ (hpres _ (IbFrame.st_ne_stk ctx).1 hsome) _ _).trans hrdx2) hlt3
+        ((readVal_eq_of_blocks_eq _ (hpres _ (IbFrame.st_ne_stk ctx).1 (Or.inr (Or.inl rfl)) hsome) _ _).trans hrdx2) hlt3
     show (fun s2 => if strict = true then ibForMeas s2 < n ∧ ibForInv ctx strict M N1 N2 _ _ (ibForMeas s2) s2
         else ibForInv ctx strict M N1 N2 _ _ 0 s2) (s'.exitBlock _ _)
     rw [exitBlock_same_len (hc'.regs_len.trans hrl.symm) (hc'.stack_len.trans hsl.symm)]

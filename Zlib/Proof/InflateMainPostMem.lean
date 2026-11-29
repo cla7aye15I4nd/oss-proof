@@ -200,4 +200,22 @@ theorem ifp_mem_post {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} 
     hacc hhead hwin hout (fun h => absurd h (by decide)) (fun _ _ _ => by decide)
     (fun _ _ h => absurd h (by decide))
 
+/-- The `strm` reads after `RESTORE()` in `readField?` form (`hrni`..`hrao` of `ifp_post_of`). -/
+theorem ifp_restored_reads {ctx : IfCtx} {rv : IfRegs} {m : Mem} (hr : IfRestored ctx rv m)
+    (hh : rv.have_ < 2 ^ 32) (hl : rv.left < 2 ^ 32) :
+    readField? ctx.prog.tags m ctx.strm "z_stream_s" "next_in" = some rv.next ∧
+    readNatField? ctx.prog.tags m ctx.strm "z_stream_s" "avail_in" = some rv.have_ ∧
+    readField? ctx.prog.tags m ctx.strm "z_stream_s" "next_out" = some rv.put ∧
+    readNatField? ctx.prog.tags m ctx.strm "z_stream_s" "avail_out" = some rv.left := by
+  obtain ⟨h1, h2, h3, h4⟩ := hr
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [readField?_strm_eq]; exact h3
+  · unfold readNatField?; rw [readField?_strm_eq]; erw [h4]
+    simp only [IntKind.signed]; simp
+    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hh
+  · rw [readField?_strm_eq]; exact h1
+  · unfold readNatField?; rw [readField?_strm_eq]; erw [h2]
+    simp only [IntKind.signed]; simp
+    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hl
+
 end Zlib.Proof.InflateMain

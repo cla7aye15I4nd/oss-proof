@@ -33,7 +33,7 @@ theorem vc_main_tail {ctx : IbCtx} {strict : Bool} (htail : LenTailW ctx strict)
         FramePreserved ctx.mInit m_ret (fun b =>
           ctx.owned b ∨ owned' b ∨
           inflateBack_contract.modSet ctx.prog.tags ctx.owned ctx.v ctx.mInit args b ∨
-          ctx.userWrite b ∨ b = ctx.osInit.errnoBlk ∨
+          (ctx.userWrite b ∨ ctx.userIn b) ∨ b = ctx.osInit.errnoBlk ∨
           ctx.osInit.strerrorBlk = some b ∨ os_ret.strerrorBlk = some b) ∧
         NoHeapLeak ctx.mInit m_ret owned' ∧
         (v'.isEmpty → ∀ b, ¬ owned' b)) →

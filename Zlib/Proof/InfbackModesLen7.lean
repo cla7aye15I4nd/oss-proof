@@ -52,7 +52,8 @@ theorem lenLitArmVC_holds {ctx : IbCtx} {strict : Bool} : LenLitArmVC ctx strict
       (∃ wblk', m2.blocks ctx.ibw.winBid = some wblk' ∧
         ∃ u, wblk'.bytes (ctx.ibw.winOff.toInt.toNat + (2 ^ ctx.ibw.wbits - left1)) = .byte u))
     (fun _ => rfl) (fun _ => rfl)
-    (vc_lit_store hc1 hl1 (fun m' hmut hby => ⟨m', rfl, hmut, hby⟩)) ?_
+    (vc_lit_store hc1 hl1
+      (show sf.length < 2 ^ 32 by rw [hlen]; exact Nat.lt_trans cv.val.isLt (by decide)) (fun m' hmut hby => ⟨m', rfl, hmut, hby⟩)) ?_
   rintro s2 ⟨m2, hs2, hmut2, hby2⟩
   subst hs2
   -- `left--;`

@@ -37,7 +37,7 @@ theorem IbStateAt.set_ncode {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     b6,
     b7,
     b8,
-    hL,
+    Nat.le_of_lt hL,
     b10,
     b11,
     b12,
@@ -47,18 +47,18 @@ theorem IbStateAt.set_ncode {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    (hlo 116 _ (by rw [sizeofTy_int]; decide)).trans r6,
-    (hlo 120 _ (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hlo 128 _ (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hlo 136 _ (by rw [sizeofTy_int]; decide)).trans r9,
-    (hlo 140 _ (by rw [sizeofTy_int]; decide)).trans r10,
-    hrd,
-    (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-    (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-    (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hlo 116 _ (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hlo 120 _ (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hlo 128 _ (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hlo 136 _ (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hlo 140 _ (by rw [sizeofTy_int]; decide)) r10,
+    fun _ => hrd,
+    IbRdK.congr (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem IbStateAt.set_nlen {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
@@ -83,7 +83,7 @@ theorem IbStateAt.set_nlen {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     b7,
     b8,
     b9,
-    hL,
+    Nat.le_of_lt hL,
     b11,
     b12,
     t1,
@@ -92,18 +92,18 @@ theorem IbStateAt.set_nlen {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    (hlo 116 _ (by rw [sizeofTy_int]; decide)).trans r6,
-    (hlo 120 _ (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hlo 128 _ (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hlo 136 _ (by rw [sizeofTy_int]; decide)).trans r9,
-    (hlo 140 _ (by rw [sizeofTy_int]; decide)).trans r10,
-    (hlo 144 _ (by rw [sizeofTy_int]; decide)).trans r11,
-    hrd,
-    (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-    (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hlo 116 _ (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hlo 120 _ (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hlo 128 _ (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hlo 136 _ (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hlo 140 _ (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hlo 144 _ (by rw [sizeofTy_int]; decide)) r11,
+    fun _ => hrd,
+    IbRdK.congr (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem IbStateAt.set_ndist {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
@@ -129,7 +129,7 @@ theorem IbStateAt.set_ndist {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     b8,
     b9,
     b10,
-    hL,
+    Nat.le_of_lt hL,
     b12,
     t1,
     t2,
@@ -137,18 +137,18 @@ theorem IbStateAt.set_ndist {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    (hlo 116 _ (by rw [sizeofTy_int]; decide)).trans r6,
-    (hlo 120 _ (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hlo 128 _ (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hlo 136 _ (by rw [sizeofTy_int]; decide)).trans r9,
-    (hlo 140 _ (by rw [sizeofTy_int]; decide)).trans r10,
-    (hlo 144 _ (by rw [sizeofTy_int]; decide)).trans r11,
-    (hlo 148 _ (by rw [sizeofTy_int]; decide)).trans r12,
-    hrd,
-    (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hlo 116 _ (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hlo 120 _ (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hlo 128 _ (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hlo 136 _ (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hlo 140 _ (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hlo 144 _ (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hlo 148 _ (by rw [sizeofTy_int]; decide)) r12,
+    fun _ => hrd,
+    IbRdK.congr (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem IbStateAt.set_shave {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
@@ -175,25 +175,25 @@ theorem IbStateAt.set_shave {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     b9,
     b10,
     b11,
-    hL,
+    Nat.le_of_lt hL,
     t1,
     t2,
     t3,
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    (hlo 116 _ (by rw [sizeofTy_int]; decide)).trans r6,
-    (hlo 120 _ (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hlo 128 _ (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hlo 136 _ (by rw [sizeofTy_int]; decide)).trans r9,
-    (hlo 140 _ (by rw [sizeofTy_int]; decide)).trans r10,
-    (hlo 144 _ (by rw [sizeofTy_int]; decide)).trans r11,
-    (hlo 148 _ (by rw [sizeofTy_int]; decide)).trans r12,
-    (hlo 152 _ (by rw [sizeofTy_int]; decide)).trans r13,
-    hrd,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hlo 116 _ (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hlo 120 _ (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hlo 128 _ (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hlo 136 _ (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hlo 140 _ (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hlo 144 _ (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hlo 148 _ (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hlo 152 _ (by rw [sizeofTy_int]; decide)) r13,
+    fun _ => hrd,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem IbStateAt.set_lenbits {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
@@ -215,7 +215,7 @@ theorem IbStateAt.set_lenbits {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Na
     b4,
     b5,
     b6,
-    hL,
+    Nat.le_of_lt hL,
     b8,
     b9,
     b10,
@@ -227,18 +227,18 @@ theorem IbStateAt.set_lenbits {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Na
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    (hlo 116 _ (by rw [sizeofTy_int]; decide)).trans r6,
-    (hlo 120 _ (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hlo 128 _ (by rw [sizeofTy_ptr]; decide)).trans r8,
-    hrd,
-    (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r10,
-    (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-    (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-    (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-    (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hlo 116 _ (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hlo 120 _ (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hlo 128 _ (by rw [sizeofTy_ptr]; decide)) r8,
+    fun _ => hrd,
+    IbRdK.congr (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem IbStateAt.set_distbits {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
@@ -261,7 +261,7 @@ theorem IbStateAt.set_distbits {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : N
     b5,
     b6,
     b7,
-    hL,
+    Nat.le_of_lt hL,
     b9,
     b10,
     b11,
@@ -272,18 +272,18 @@ theorem IbStateAt.set_distbits {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : N
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    (hlo 116 _ (by rw [sizeofTy_int]; decide)).trans r6,
-    (hlo 120 _ (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hlo 128 _ (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hlo 136 _ (by rw [sizeofTy_int]; decide)).trans r9,
-    hrd,
-    (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-    (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-    (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-    (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hlo 116 _ (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hlo 120 _ (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hlo 128 _ (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hlo 136 _ (by rw [sizeofTy_int]; decide)) r9,
+    fun _ => hrd,
+    IbRdK.congr (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 
 /-! ## 2. Generic `u32` state-field write -/
@@ -453,10 +453,11 @@ theorem vc_table_check {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     (hc : IbCore ctx strict rv sf sv s)
     (hbad : ∀ s', IbCore ctx strict rv { sf with mode := MODE_BAD } sv s' → s'.os = s.os →
       k.onBreak s')
-    (hok : sf.nlen ≤ 286 → sf.ndist ≤ 30 → k.normal s) :
+    (hok : sf.nlen ≤ 286 → sf.ndist ≤ 30 → k.normal s)
+    (hb10 : sf.nlen < 2 ^ 32) (hb11 : sf.ndist < 2 ^ 32) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       ibTableCheck := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, hb10, hb11, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     r12, r13, _, _⟩ := hc.state_at
   rcases s with ⟨regs, stk, m, os⟩
   have hregs0 : regs = mkIbRegs ctx rv := hc.regs_eq
@@ -480,7 +481,7 @@ theorem vc_table_check {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     rw [exitBlock_same_len (by rw [hr]) (by rw [hs])]
     exact hbad s' hc' hos
   rw [vcStmtGen_ifStmt_none_mk, vcExprR_logOr_mk, vcExprR_binary_mk]
-  refine ib_read_state_u32 hc hfl1 r12 (by simp) rfl ?_
+  refine ib_read_state_u32 hc hfl1 (r12 hb10) (by simp) rfl ?_
   rw [vcExprR_lit_mk]
   dsimp only [CTy.decay, Sem.ofIntCast]
   erw [vcBinary_gt_u32_i32]
@@ -493,7 +494,7 @@ theorem vc_table_check {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     have hg : (sf.nlen : Int) > 286 := by omega
     apply h1; simp [Sem.cmpOrd, hg, IntKind.bits]
   rw [vcExprR_binary_mk]
-  refine ib_read_state_u32 hc hfl2 r13 (by simp) rfl ?_
+  refine ib_read_state_u32 hc hfl2 (r13 hb11) (by simp) rfl ?_
   rw [vcExprR_lit_mk]
   dsimp only [CTy.decay, Sem.ofIntCast]
   erw [vcBinary_gt_u32_i32]
@@ -682,7 +683,8 @@ theorem vc_table_head_W {ctx : IbCtx} {strict : Bool}
       (fun hs => by
         rw [hn_act hs, hc'.ibMeas_eq]; simp only [hnaB, ↓reduceIte]; omega)
       ⟨_, _, _, hc', fun _ => rfl, fun hact => absurd hact hnaB, fun h => by cases h⟩)
-      (fun h1 h2 => ⟨rfl, h1, h2⟩)) ?_
+      (fun h1 h2 => ⟨rfl, h1, h2⟩)
+      (ib_mod_add_lt _ _ _ (by decide) (by decide)) (ib_mod_add_lt _ _ _ (by decide) (by decide))) ?_
   rintro cur8 s8 env8 blks8 m8 hr8 ⟨hs8, hnl8, hnd8⟩
   subst hs8
   have hm16 : rv5.hold % 2 ^ 4 < 16 := Nat.mod_lt _ (by decide)

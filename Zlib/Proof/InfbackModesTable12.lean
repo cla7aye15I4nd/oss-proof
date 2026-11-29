@@ -36,23 +36,23 @@ theorem IbStateAt.set_distcode {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {v : V
     b11,
     b12,
     t1,
-    hty,
+    Or.inl hty,
     t3,
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    (hlo 116 _ (by rw [sizeofTy_int]; decide)).trans r6,
-    (hlo 120 _ (by rw [sizeofTy_ptr]; decide)).trans r7,
-    hrd,
-    (hhi 136 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r9,
-    (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r10,
-    (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-    (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-    (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-    (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hlo 116 _ (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hlo 120 _ (by rw [sizeofTy_ptr]; decide)) r7,
+    fun _ => hrd,
+    IbRdK.congr (hhi 136 _ (by decide) (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 def ibLens256Check : AnnStmt :=
   .ifStmt (.binary .eq (.index (.arrow (.var "state") "lens") (.lit 256)) (.lit 0))
@@ -120,13 +120,14 @@ theorem ib_lens_plus_nlen_expr {ctx : IbCtx} {strict : Bool} {contracts : Contra
     vcExprR ctx.prog zlibPointerConfig contracts ctx.baseEnv s mv []
       (.binary .add (.arrow (.var "state") "lens") (.arrow (.var "state") "nlen")) K := by
   obtain ⟨stblk, hstb, _, _, hsz, _, _⟩ := st_block_meta_of_ibw hc.ibw_inv
-  obtain ⟨_, _, _, _, _, _, _, _, _, hb10, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     r12, _, _, _⟩ := hc.state_at
+  have hb10 : sf.nlen < 2 ^ 32 := by omega
   rcases s with ⟨regs, stk, m, os⟩
   rw [vcExprR_binary_mk]
   refine ib_read_state_arr hc (ib_fl_arr ctx "lens" 168 640 (.int .u16) 320 2 (by zlib_schema_field_tac))
     hmv ?_
-  refine ib_read_state_u32 hc (ib_fl_u32 ctx "nlen" 148 (by zlib_schema_field_tac)) r12 hmv rfl ?_
+  refine ib_read_state_u32 hc (ib_fl_u32 ctx "nlen" 148 (by zlib_schema_field_tac)) (r12 hb10) hmv rfl ?_
   dsimp only [CTy.decay]
   erw [vcBinary_ptr_add_int]
   have e168 : Int64.ofInt ((0 : Int64).toInt + (168 : Nat)) = Int64.ofNat 168 := rfl

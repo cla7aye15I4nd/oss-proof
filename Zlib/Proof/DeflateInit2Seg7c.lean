@@ -269,7 +269,7 @@ theorem di2Tail9_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases htc with ⟨_, _, _, hpt, _, _, hin0, _⟩; cases hpt; exact (inBounds_iff.mp hin0).1
   intro rv m' os' hpo
   obtain ⟨⟨hrv, hos', hlib', strmPtr, sb2, soff2, dw2, hargs2, hpt2, hai2, hsi, hacc, htin, htout, hgz, hwrap,
-    hflds, hmsg, _, _, _, _⟩, sb3, soff3, dw3, hargs3, hai3, hle3⟩ := hpo
+    hflds, hmsg, _, _, _, _, hslkR⟩, sb3, soff3, dw3, hargs3, hai3, hle3⟩ := hpo
   subst hos' hrv
   injection hargs2 with e2; subst e2
   injection hpt2 with e2 e2'; subst e2 e2'
@@ -295,7 +295,9 @@ theorem di2Tail9_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨⟨⟨rfl, hlib', .ptr sb soff, lv, me, wb, ml, st, ss, .ptr vb voff, 0, rfl, rfl,
       LocalEffect.to_stackPostPreserved hLT hspp,
       Or.inl ⟨by decide, sb, soff, _, rfl, hsb_own, fun b hb => by simp [hown_m b hb], hfresh, hsi, hacc, hgz,
-        hwrap', fun fld hf => (hflds fld hf).trans ((hfq.trans fpq) fld hf), hmsg,
+        hwrap', fun fld hf => (hflds fld hf).trans ((hfq.trans fpq) fld (by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+          rcases hf with rfl | rfl | rfl | rfl <;> simp [di2FPFlds])), hmsg,
         LocalEffect.to_preservesOutsideRange hLT (fun h => h) (fun h => h) (fun i ⟨r, hr, h1, h2, h3⟩ => by
           rcases List.mem_singleton.mp hr with rfl
           dsimp only at h2 h3
@@ -312,6 +314,6 @@ theorem di2Tail9_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   intro strmPtr r hh hr
   simp only [List.head?_cons, Option.some.injEq] at hh; subst hh
   cases hr
-  exact Or.inl ⟨by decide, sb, soff, _, rfl, htin, htout, hsi, hLT⟩
+  exact Or.inl ⟨by decide, sb, soff, _, rfl, htin, htout, hsi, hLT, hslkR⟩
 
 end Zlib.Proof

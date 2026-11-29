@@ -11,8 +11,8 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Infback Zlib.Proof Zli
 
 set_option maxRecDepth 200000
 
-def DistRootExit (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
-  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ IbLenTables ctx s.mem sf ∧
+def DistRootExit (ctx : IbCtx) (strict : Bool) (P : IbFields → Prop) (n : Nat) (s : SymState) : Prop :=
+  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ P sf ∧ IbLenTables ctx s.mem sf ∧
     sv.here = some cv ∧ 1 ≤ cv.bits.toNat ∧ cv.bits.toNat ≤ 15 ∧ cv.bits.toNat ≤ rv.bits ∧
     rv.bits < cv.bits.toNat + 8 ∧ (strict = true → infbackProgMeas s.os rv.have_ rv.bits < n) ∧
     (∃ used op bits val, PrefixCodeTable ctx.prog.tags s.mem sf.distcode sf.distbits used true ∧
@@ -24,28 +24,28 @@ def DistRootExit (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :
       SubtableBitsPrefix ctx.prog.tags s.mem tb (Int64.ofInt (toff.toInt + 4 * (cv.val.toNat : Int)))
         cv.op.toNat)
 
-def distForInv (ctx : IbCtx) (strict : Bool) (n : Nat) (tb : BlockId) (toff : Int64)
+def distForInv (ctx : IbCtx) (strict : Bool) (P : IbFields → Prop) (n : Nat) (tb : BlockId) (toff : Int64)
     (_s0 : SymState) (n' : Nat) (s1 : SymState) : Prop :=
-  ∃ rv sf sv, IbCore ctx strict rv sf sv s1 ∧ sf.mode = MODE_LEN ∧ IbLenTables ctx s1.mem sf ∧
+  ∃ rv sf sv, IbCore ctx strict rv sf sv s1 ∧ sf.mode = MODE_LEN ∧ P sf ∧ IbLenTables ctx s1.mem sf ∧
     sf.distcode = .ptr tb toff ∧ rv.bits ≤ 22 ∧ PrefOKG ctx s1.mem tb toff sf.distbits rv.bits rv.hold ∧
     (strict = true → infbackProgMeas s1.os rv.have_ rv.bits < n) ∧ (strict = true → n' = 30 - rv.bits)
 
-def distRootForA (ctx : IbCtx) (strict : Bool) (n : Nat) (tb : BlockId) (toff : Int64) : AnnStmt :=
+def distRootForA (ctx : IbCtx) (strict : Bool) (P : IbFields → Prop) (n : Nat) (tb : BlockId) (toff : Int64) : AnnStmt :=
   .forLoop none none none (.block [ibDistHereAssign, ibHereBreak, ibPullByteAnn])
-    (distForInv ctx strict n tb toff) ibForMeas
+    (distForInv ctx strict P n tb toff) ibForMeas
 
-theorem ibSwitchList_len59 (ctx : IbCtx) (strict : Bool) (n : Nat) (tb : BlockId) (toff : Int64) :
-    ibSwitchList.drop 59 = (distRootForA ctx strict n tb toff).erase :: ibSwitchList.drop 60 := rfl
+theorem ibSwitchList_len59 (ctx : IbCtx) (strict : Bool) (P : IbFields → Prop) (n : Nat) (tb : BlockId) (toff : Int64) :
+    ibSwitchList.drop 59 = (distRootForA ctx strict P n tb toff).erase :: ibSwitchList.drop 60 := rfl
 
-theorem vc_dist_root_for {ctx : IbCtx} {strict : Bool} {n : Nat} {tb : BlockId} {toff : Int64}
+theorem vc_dist_root_for {ctx : IbCtx} {strict : Bool} {P : IbFields → Prop} {n : Nat} {tb : BlockId} {toff : Int64}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState} {k : ContPost}
-    (hc : IbCore ctx strict rv sf sv s) (hmo : sf.mode = MODE_LEN) (hlt : IbLenTables ctx s.mem sf)
+    (hc : IbCore ctx strict rv sf sv s) (hmo : sf.mode = MODE_LEN) (hP : P sf) (hlt : IbLenTables ctx s.mem sf)
     (hlc : sf.distcode = .ptr tb toff) (hb7 : rv.bits ≤ 7)
     (hme : strict = true → infbackProgMeas s.os rv.have_ rv.bits < n)
     (hg : ∀ s_g, GotoLeavePost ctx strict s_g → k.onGoto "inf_leave" s_g)
-    (hk : ∀ s', DistRootExit ctx strict n s' → k.normal s') :
+    (hk : ∀ s', DistRootExit ctx strict P n s' → k.normal s') :
     vcStmtGen strict ctx.prog zlibPointerConfig (contractsFor strict ctx.inSpecs) ctx.baseEnv
-      (.int .i32) k s (distRootForA ctx strict n tb toff) := by
+      (.int .i32) k s (distRootForA ctx strict P n tb toff) := by
   rcases s with ⟨regs, stk, m, os⟩
   have hregs0 : regs = mkIbRegs ctx rv := hc.regs_eq
   have hstk0 : stk = ctx.stkEnv := hc.stack_eq
@@ -54,14 +54,14 @@ theorem vc_dist_root_for {ctx : IbCtx} {strict : Bool} {n : Nat} {tb : BlockId} 
   rw [vcStmtGen_forLoop_mk]
   refine ⟨?_, fun n' s1 hinv => ?_⟩
   · cases strict
-    · exact ⟨rv, sf, sv, hc, hmo, hlt, hlc, by omega, Or.inl hb7, hme, fun h => Bool.noConfusion h⟩
-    · exact ⟨rv, sf, sv, hc, hmo, hlt, hlc, by omega, Or.inl hb7, hme, fun _ => ibForMeas_eq hc.bits_le⟩
-  have hinv' : distForInv ctx strict n tb toff
+    · exact ⟨rv, sf, sv, hc, hmo, hP, hlt, hlc, by omega, Or.inl hb7, hme, fun h => Bool.noConfusion h⟩
+    · exact ⟨rv, sf, sv, hc, hmo, hP, hlt, hlc, by omega, Or.inl hb7, hme, fun _ => ibForMeas_eq hc.bits_le⟩
+  have hinv' : distForInv ctx strict P n tb toff
       { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m, os := os } n' s1 := by
     cases strict
     · rw [hinv.1]; exact hinv.2
     · exact hinv
-  obtain ⟨rv1, sf1, sv1, hc1, hmo1, hlt1, hlc1, hb22, hpo1, hme1, hn1⟩ := hinv'
+  obtain ⟨rv1, sf1, sv1, hc1, hmo1, hP1, hlt1, hlc1, hb22, hpo1, hme1, hn1⟩ := hinv'
   have hrl := hc1.regs_len
   have hsl := hc1.stack_len
   rcases s1 with ⟨regs1, stk1, m1, os1⟩
@@ -123,7 +123,7 @@ theorem vc_dist_root_for {ctx : IbCtx} {strict : Bool} {n : Nat} {tb : BlockId} 
            refine ⟨op, bits, val, h1, h2, h3, h4, ?_⟩
            simpa [Nat.mod_lt _ (Nat.two_pow_pos sf1.distbits)] using h5,
         IbLenTables.of_stk_step hc1.frame hlt1
-          (fun b hb _ => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])))
+          (fun b hb _ _ => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])))
           hc'.ibw_inv hst_nstk hstS1,
         hpo1.congr (hpres _ htb_here),
         PrefixCodeTable.congr_block (by rw [hlc1]; rfl) (hpres _ htb_here) hpct1,
@@ -137,7 +137,7 @@ theorem vc_dist_root_for {ctx : IbCtx} {strict : Bool} {n : Nat} {tb : BlockId} 
     obtain ⟨op, bits, val, h1, h2, h3, h4, h5⟩ := hslot2
     have hopn : cv.op.toNat = op := by rw [h1]; exact (BitVec.toNat_ofNat _ _).trans (Nat.mod_eq_of_lt h2)
     have hvaln : cv.val.toNat = val := by rw [h1]; exact (BitVec.toNat_ofNat _ _).trans (Nat.mod_eq_of_lt h4)
-    refine hk s2 ⟨rv1, sf1, _, cv, hc2, hmo1, hlt2, rfl, hb1, hb15, hle, hpo2.brk hrdx2 hb1,
+    refine hk s2 ⟨rv1, sf1, _, cv, hc2, hmo1, hP1, hlt2, rfl, hb1, hb15, hle, hpo2.brk hrdx2 hb1,
       fun hs => by rw [hos2]; exact hme1 hs, ⟨lcnt, op, bits, val, hpct2, h1, h2, h3, h4, h5⟩,
       fun tb' toff' hl' h16 h64 h0 => ?_⟩
     rw [hlc1] at hl'
@@ -167,10 +167,10 @@ theorem vc_dist_root_for {ctx : IbCtx} {strict : Bool} {n : Nat} {tb : BlockId} 
     refine ⟨rfl, ?_⟩
     rw [exitBlock_same_len (hcg.regs_len.trans hrl.symm) (hcg.stack_len.trans hsl.symm)]
     exact hg _ hgl
-  · have htbeq : s'.mem.blocks tb = m3.blocks tb := hpres _ htb_next htbS3
+  · have htbeq : s'.mem.blocks tb = m3.blocks tb := hpres _ htb_next (hlt1.distcode_pk hlc1) htbS3
     have hlt' : IbLenTables ctx s'.mem sf1 :=
       IbLenTables.of_stk_step hc2.frame hlt2
-        (fun b hb hS => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])) hS)
+        (fun b hb hk hS => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])) hk hS)
         hc'.ibw_inv hst_nstk hstS3
     have hpct' := PrefixCodeTable.congr_block (by rw [hlc1]; rfl) htbeq hpct2
     have hpo' : PrefOKG ctx s'.mem tb toff sf1.distbits (rv1.bits + 8) (rv1.hold + byte * 2 ^ rv1.bits) := by
@@ -179,8 +179,8 @@ theorem vc_dist_root_for {ctx : IbCtx} {strict : Bool} {n : Nat} {tb : BlockId} 
       injection hp with e1 e2
       subst e1 e2
       exact PrefOKG.pull hsub ((readVal_eq_of_blocks_eq _ htbeq _ _).trans hrdx2) hlt3
-    show (fun s2 => if strict = true then ibForMeas s2 < n' ∧ distForInv ctx strict n tb toff _ (ibForMeas s2) s2
-        else distForInv ctx strict n tb toff _ 0 s2) (s'.exitBlock _ _)
+    show (fun s2 => if strict = true then ibForMeas s2 < n' ∧ distForInv ctx strict P n tb toff _ (ibForMeas s2) s2
+        else distForInv ctx strict P n tb toff _ 0 s2) (s'.exitBlock _ _)
     rw [exitBlock_same_len (hc'.regs_len.trans hrl.symm) (hc'.stack_len.trans hsl.symm)]
     have hme' : strict = true → infbackProgMeas s'.os hv1 (rv1.bits + 8) < n :=
       fun hs => Nat.lt_of_le_of_lt (hmeas hs) (by have h := hme1 hs; rw [← hos2] at h; exact h)
@@ -190,8 +190,8 @@ theorem vc_dist_root_for {ctx : IbCtx} {strict : Bool} {n : Nat} {tb : BlockId} 
     subst hr' hs'
     have hmeq := ibForMeas_eq (ctx := ctx) (stk := ctx.stkEnv) (m := m') (os := o') hc'.bits_le
     cases strict
-    · exact ⟨_, _, _, hc', hmo1, hlt', hlc1, by dsimp only; omega, hpo', hme', fun h => Bool.noConfusion h⟩
-    · refine ⟨?_, _, _, _, hc', hmo1, hlt', hlc1, by dsimp only; omega, hpo', hme', fun _ => hmeq⟩
+    · exact ⟨_, _, _, hc', hmo1, hP1, hlt', hlc1, by dsimp only; omega, hpo', hme', fun h => Bool.noConfusion h⟩
+    · refine ⟨?_, _, _, _, hc', hmo1, hP1, hlt', hlc1, by dsimp only; omega, hpo', hme', fun _ => hmeq⟩
       rw [hmeq, hn1 rfl]; dsimp only; omega
 
 end Zlib.Proof.Infback

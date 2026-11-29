@@ -138,18 +138,18 @@ theorem vc_set_mode {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
       hrd_u32,
       (hdisj 12 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r2,
       (hdisj 76 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r3,
-      (hdisj 108 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r4,
-      (hdisj 112 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r5,
-      (hdisj 116 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r6,
-      (hdisj 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r7,
-      (hdisj 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r8,
-      (hdisj 136 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r9,
-      (hdisj 140 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r10,
-      (hdisj 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-      (hdisj 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-      (hdisj 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-      (hdisj 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-      (hdisj 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+      IbRdK.congr (hdisj 108 _ (by decide) (by rw [sizeofTy_int]; decide)) r4,
+      IbRdK.congr (hdisj 112 _ (by decide) (by rw [sizeofTy_int]; decide)) r5,
+      IbRdK.congr (hdisj 116 _ (by decide) (by rw [sizeofTy_int]; decide)) r6,
+      IbRdK.congr (hdisj 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r7,
+      IbRdK.congr (hdisj 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r8,
+      IbRdK.congr (hdisj 136 _ (by decide) (by rw [sizeofTy_int]; decide)) r9,
+      IbRdK.congr (hdisj 140 _ (by decide) (by rw [sizeofTy_int]; decide)) r10,
+      IbRdK.congr (hdisj 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+      IbRdK.congr (hdisj 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+      IbRdK.congr (hdisj 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+      IbRdK.congr (hdisj 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+      IbRdK.congr (hdisj 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
   obtain ⟨_, _, hwin_ne_st⟩ := ctx.blocks_disj
   have hc3 := hc.step_st_mut hmut_mode (Or.inl (by decide)) hsf3
     (hc.win_ok.congr_win (hmut_mode.2.1 _ hwin_ne_st))
@@ -514,18 +514,18 @@ theorem vc_set_last {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     exact ⟨b1, Nat.mod_two_eq_zero_or_one _, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, t1, t2, t3,
       hrd8.trans r1, hrd,
       (hdisj 76 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r3,
-      (hdisj 108 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r4,
-      (hdisj 112 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r5,
-      (hdisj 116 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r6,
-      (hdisj 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r7,
-      (hdisj 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r8,
-      (hdisj 136 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r9,
-      (hdisj 140 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r10,
-      (hdisj 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-      (hdisj 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-      (hdisj 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-      (hdisj 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-      (hdisj 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+      IbRdK.congr (hdisj 108 _ (by decide) (by rw [sizeofTy_int]; decide)) r4,
+      IbRdK.congr (hdisj 112 _ (by decide) (by rw [sizeofTy_int]; decide)) r5,
+      IbRdK.congr (hdisj 116 _ (by decide) (by rw [sizeofTy_int]; decide)) r6,
+      IbRdK.congr (hdisj 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r7,
+      IbRdK.congr (hdisj 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r8,
+      IbRdK.congr (hdisj 136 _ (by decide) (by rw [sizeofTy_int]; decide)) r9,
+      IbRdK.congr (hdisj 140 _ (by decide) (by rw [sizeofTy_int]; decide)) r10,
+      IbRdK.congr (hdisj 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+      IbRdK.congr (hdisj 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+      IbRdK.congr (hdisj 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+      IbRdK.congr (hdisj 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+      IbRdK.congr (hdisj 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
   obtain ⟨_, _, hwin_ne_st⟩ := ctx.blocks_disj
   have hc3 := hc.step_st_mut hmut (Or.inl (by decide)) hsf3
     (hc.win_ok.congr_win (hmut.2.1 _ hwin_ne_st))
@@ -900,11 +900,12 @@ theorem IbCore.step_fixed {ctx : IbCtx} {strict : Bool}
     have hv2 : ValScalarTyped (.ptr codeConstTy) (.ptr dfb 0) := Or.inr ⟨_, _, rfl⟩
     have h9 : (9 : Nat) < 2 ^ 32 := by decide
     have h5 : (5 : Nat) < 2 ^ 32 := by decide
-    exact ⟨b1, b2, b3, b4, b5, b6, h9, h5, b9, b10, b11, b12, hv1, hv2, t3,
+    exact ⟨b1, b2, b3, b4, b5, b6, Nat.le_of_lt h9, Nat.le_of_lt h5, b9, b10, b11, b12, Or.inl hv1,
+      Or.inl hv2, t3,
       e_mode'.trans r1, e_last.trans r2, e_whave.trans r3,
-      e_length.trans r4, e_offset.trans r5, e_extra.trans r6, hlc', hdc',
-      ib_u32_of_readNat h9 hlb', ib_u32_of_readNat h5 hdb',
-      e_ncode.trans r11, e_nlen.trans r12, e_ndist.trans r13, e_have.trans r14, e_next.trans r15⟩
+      IbRdK.congr e_length r4, IbRdK.congr e_offset r5, IbRdK.congr e_extra r6, fun _ => hlc',
+      fun _ => hdc', fun _ => ib_u32_of_readNat h9 hlb', fun _ => ib_u32_of_readNat h5 hdb',
+      IbRdK.congr e_ncode r11, IbRdK.congr e_nlen r12, IbRdK.congr e_ndist r13, IbRdK.congr e_have r14, IbRdK.congr e_next r15⟩
   exact {
     regs_eq := hc.regs_eq
     stack_eq := hc.stack_eq
@@ -927,7 +928,7 @@ theorem IbCore.step_fixed {ctx : IbCtx} {strict : Bool}
       (hpres _ (fun h => hn_stk h.symm) (by obtain ⟨⟨nb, hnb, _⟩, _⟩ := hc.stk_at; rw [hnb]; rfl))
       (hpres _ (fun h => hh_stk h.symm) (by obtain ⟨_, _, ⟨⟨hb, hhb, _⟩, _⟩, _⟩ := hc.stk_at; rw [hhb]; rfl))
       (hpres _ (fun h => hl_stk h.symm) (by obtain ⟨_, _, _, ⟨⟨lb, hlb, _⟩, _⟩⟩ := hc.stk_at; rw [hlb]; rfl))
-    in_buf := hc.in_buf.congr_blocks (fun ib _ _ hn3 _ hs => hpres ib hn3 hs)
+    in_buf := hc.in_buf.congr_blocks (fun ib _ _ hn3 _ _ hs => hpres ib hn3 hs)
     win_ok := hc.win_ok.congr_win hwin_eq }
 
 /-- After `inflate_fixed`: `IbLenTables` for `lencode = lenfix`, `distcode = distfix`. -/

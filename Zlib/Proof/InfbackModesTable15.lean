@@ -80,6 +80,7 @@ theorem tableTailW_of {ctx : IbCtx} {strict : Bool} (hfp : InflateTableFootprint
       (fun m' hmut hrd => IbStateAt.set_lencode hc2.ibw_inv hc2.state_at hmut hrd (Or.inr ⟨_, _, rfl⟩)) rfl
     have hrd160 : Sem.readVal ctx.prog.tags mm ctx.ibw.stBid (Int64.ofInt ((0 : Int64).toInt + (160 : Nat)))
         (.ptr codeCTy) = some pc := hc2.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          (fun h => by cases h)
     refine vc_set_state_ptr (pty := .ptr codeConstTy) hc2 hfl_lc rfl (fun K mv hmv hK => ?_) hwr
       ⟨hc5, hos2, hl2.mut hc2.ibw_inv hmut5 (by decide)⟩
     rw [vcExprR_cast_mk, vcExprR_paren_mk]
@@ -103,11 +104,12 @@ theorem tableTailW_of {ctx : IbCtx} {strict : Bool} (hfp : InflateTableFootprint
   obtain ⟨stblk4, hstb4, _, _, hsz4, _, _⟩ := st_block_meta_of_ibw hc4.ibw_inv
   obtain ⟨_, _, _, _, _, _, _, _, _, hb10, _, _, _, _, _, _, _, _, _, _, _, _, _, r9, _, _,
     r12, _, _, r15⟩ := hc4.state_at
+  have hb10 : sf.nlen < 2 ^ 32 := by omega
   have hrdT4 : Sem.readVal ctx.prog.tags s4.mem ctx.ibw.stBid (Int64.ofNat 160) huffCodeCTy.ptr =
       some (.ptr ctx.ibw.stBid (Int64.ofNat 1384)) := by
-    rw [ib_readVal_ptr_ty _ _ _ _ _ codeCTy]; exact r15
+    rw [ib_readVal_ptr_ty _ _ _ _ _ codeCTy]; exact r15 (fun h => by cases h)
   have hrdB4 : Sem.readVal ctx.prog.tags s4.mem ctx.ibw.stBid (Int64.ofNat 136) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 10)) := r9
+      some (.int .u32 (BitVec.ofNat 32 10)) := r9 (show (10 : Nat) < 2 ^ 32 by decide)
   have hreadsL : ∀ i < sf.nlen, ∃ v : BitVec 16,
       Sem.readVal ctx.prog.tags s4.mem ctx.ibw.stBid (Int64.ofNat (168 + 2 * i)) (.int .u16) =
         some (.int .u16 v) ∧ v.toNat ≤ (if 1 = 0 then 7 else 15) := fun i hi => by
@@ -136,7 +138,7 @@ theorem tableTailW_of {ctx : IbCtx} {strict : Bool} (hfp : InflateTableFootprint
       (fun K mv hmv hK => ib_read_state_arr hc4
         (ib_fl_arr ctx "lens" 168 640 (.int .u16) 320 2 (by zlib_schema_field_tac)) hmv hK)
       (fun K mv hmv hK => ib_read_state_u32 hc4 (ib_fl_u32 ctx "nlen" 148 (by zlib_schema_field_tac))
-        r12 hmv rfl hK)
+        (r12 (show sf.nlen < 2 ^ 32 by omega)) hmv rfl hK)
       (ib_fl_u32 ctx "lenbits" 136 (by zlib_schema_field_tac)) rfl hpreL
       (fun rv' m' os' hpo => ?_)
     obtain ⟨r, L, v, hrv, hos', hc', heff, hsucc⟩ :=

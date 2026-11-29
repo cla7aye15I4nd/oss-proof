@@ -2377,6 +2377,77 @@ def DeflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
   DeflateStateInvCore tags gEnv m strmPtr dw ∧
   DeflateStateRestExtra tags m dw
 
+/-- `internal_state` fields read by `DeflateRestSlack`. -/
+def restSlackFields : List String :=
+  ["sym_next", "sym_end", "strstart", "block_start", "level", "bi_valid"]
+
+/-- At-rest slack of a live `deflate` stream (I1–I4). It holds at every public-API boundary
+(carried by `StreamStateInv` and the public `deflate*` pre/postconditions) and at block-function
+entry/exit (`DeflateBlockPre` / `DeflateBlockPost`), but deliberately NOT inside `DeflateStateInv`:
+inside `FLUSH_BLOCK` (`_tr_flush_block` resets `sym_next` before `block_start := strstart`, and
+`bi_valid` may reach `16` before `flush_pending`), after an inline tally with `bflush = 1`
+(`sym_next = sym_end`) and inside `deflatePrime`'s bit loop it is false.
+* (I1) `sym_next + 3 ≤ sym_end`;
+* (I2) `strstart - block_start + 86 * (sym_end - sym_next) ≤ 2^30` (each symbol advances
+  `strstart` by at most `258 = 86 * 3`; `FLUSH_BLOCK` restores it via `block_start := strstart`);
+* (I3) `level = 0 → sym_next = 0` (`deflate_stored` never tallies);
+* (I4) `bi_valid < 8` (every bit-writing path ends in `flush_pending` / `bi_windup` / `bi_flush`). -/
+def DeflateRestSlack (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
+  let s : Val := .ptr dw.stBid 0
+  ∀ symNext symEnd strstart blockStart level biValid,
+    readNatField? tags m s "internal_state" "sym_next" = some symNext →
+    readNatField? tags m s "internal_state" "sym_end" = some symEnd →
+    readNatField? tags m s "internal_state" "strstart" = some strstart →
+    readIntField? tags m s "internal_state" "block_start" = some blockStart →
+    readIntField? tags m s "internal_state" "level" = some level →
+    readIntField? tags m s "internal_state" "bi_valid" = some biValid →
+    symNext + 3 ≤ symEnd ∧
+    (strstart : Int) - blockStart + 86 * ((symEnd : Int) - symNext) ≤ 1073741824 ∧
+    (level = 0 → symNext = 0) ∧ biValid < 8
+
+theorem DeflateRestSlack.congr_block {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (hst : m2.blocks dw.stBid = m1.blocks dw.stBid) (h : DeflateRestSlack tags m1 dw) :
+    DeflateRestSlack tags m2 dw := by
+  intro a b c d e f h1 h2 h3 h4 h5 h6
+  simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] at h1 h2 h3 h4 h5 h6
+  exact h a b c d e f h1 h2 h3 h4 h5 h6
+
+/-- `DeflateRestSlack` transfers along any memory change that keeps the six fields it reads. -/
+theorem DeflateRestSlack.of_fields {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (hf : ∀ fld, fld ∈ restSlackFields →
+      readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
+    (h : DeflateRestSlack tags m1 dw) : DeflateRestSlack tags m2 dw := by
+  intro a b c d e f h1 h2 h3 h4 h5 h6
+  unfold readNatField? at h1 h2 h3; unfold readIntField? at h4 h5 h6
+  rw [hf "sym_next" (by simp [restSlackFields])] at h1
+  rw [hf "sym_end" (by simp [restSlackFields])] at h2
+  rw [hf "strstart" (by simp [restSlackFields])] at h3
+  rw [hf "block_start" (by simp [restSlackFields])] at h4
+  rw [hf "level" (by simp [restSlackFields])] at h5
+  rw [hf "bi_valid" (by simp [restSlackFields])] at h6
+  exact h a b c d e f h1 h2 h3 h4 h5 h6
+
+/-- Constructor of `DeflateRestSlack` from concrete field values. -/
+theorem DeflateRestSlack.of_vals {tags : TypeEnv} {m : Mem} {dw : DeflateWitness}
+    {sn se ss : Nat} {bs lv bv : Int}
+    (h1 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn)
+    (h2 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_end" = some se)
+    (h3 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
+    (h4 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bs)
+    (h5 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "level" = some lv)
+    (h6 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv)
+    (hI1 : sn + 3 ≤ se) (hI2 : (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824)
+    (hI3 : lv = 0 → sn = 0) (hI4 : bv < 8) : DeflateRestSlack tags m dw := by
+  intro a b c d e f g1 g2 g3 g4 g5 g6
+  obtain rfl := Option.some.inj (g1.symm.trans h1)
+  obtain rfl := Option.some.inj (g2.symm.trans h2)
+  obtain rfl := Option.some.inj (g3.symm.trans h3)
+  obtain rfl := Option.some.inj (g4.symm.trans h4)
+  obtain rfl := Option.some.inj (g5.symm.trans h5)
+  obtain rfl := Option.some.inj (g6.symm.trans h6)
+  exact ⟨hI1, hI2, hI3, hI4⟩
+
 def DeflateWindowInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
     (strmPtr : Val) (dw : DeflateWitness) : Prop :=
   DeflateStateInvCore tags gEnv m strmPtr dw ∧
@@ -3109,7 +3180,8 @@ def GzStateInvBase (tightPos checkReadX checkWriteIn : Bool)
             readField? tags m strmPtr "z_stream_s" "next_out" = some (.ptr outBid (Int64.ofNat outOff)) ∧
             readNatField? tags m strmPtr "z_stream_s" "avail_out" = some avOut ∧
             xOff ≤ outOff ∧ outOff + avOut = size ∧
-            ∀ j < outOff - xOff, ∃ u : UInt8, outBlk.bytes (xOff + j) = .byte u)))
+            (∀ j < outOff - xOff, ∃ u : UInt8, outBlk.bytes (xOff + j) = .byte u) ∧
+            DeflateRestSlack tags m dw)))
 
 abbrev GzStateInvCore (checkReadX checkWriteIn : Bool)
     (tags : TypeEnv) (gEnv : Env) (m : Mem) (gw : GzWitness) : Prop :=
@@ -3317,7 +3389,7 @@ theorem GzStateInvBase.congr_blocks {tP cX cI : Bool} {tags : TypeEnv} {gEnv : E
       · intro hd0
         rcases hd_0 hd0 with ⟨outBid, dw, outBlk, xOff, outOff, avOut,
           houtw, hstrw, hout_b, hout_k, hout_p, hout_sz, hout_al, hout_f,
-          hdef, hgzhd0, ⟨wrap0, hwrap0, hwne0⟩, hacc, hxn, hno, havo, hle, heqsz, hbytes⟩
+          hdef, hgzhd0, ⟨wrap0, hwrap0, hwne0⟩, hacc, hxn, hno, havo, hle, heqsz, hbytes, hslk⟩
         have hout_eq : m2.blocks outBid = m1.blocks outBid :=
           hpres outBid (by simp [GzWitness.ownedList, houtw])
         have hst_dw_eq : m2.blocks dw.stBid = m1.blocks dw.stBid := by
@@ -3329,7 +3401,7 @@ theorem GzStateInvBase.congr_blocks {tP cX cI : Bool} {tags : TypeEnv} {gEnv : E
           hout_eq ▸ hout_b, hout_k, hout_p, hout_sz, hout_al, ?_, ?_,
           by rw [readField?_congr_block tags hst_dw_eq]; exact hgzhd0,
           ⟨wrap0, by rw [readIntField?_congr_block tags hst_dw_eq]; exact hwrap0, hwne0⟩,
-          hacc.congr_block hgz, ?_, ?_, ?_, hle, heqsz, hbytes⟩
+          hacc.congr_block hgz, ?_, ?_, ?_, hle, heqsz, hbytes, hslk.congr_block hst_dw_eq⟩
         · rw [readField?_congr_block tags hgz]; exact hout_f
         · refine hdef.congr_blocks ?_ ?_
           · intro b hb
@@ -3394,7 +3466,8 @@ def StreamStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem) (b : BlockId) :
     StreamKind → StreamWit → Prop
   | .deflate, .deflate dw =>
     DeflateStateInv tags gEnv m (.ptr b 0) dw ∧
-    ∃ dt, readIntField? tags m (.ptr b 0) "z_stream_s" "data_type" = some dt
+    (∃ dt, readIntField? tags m (.ptr b 0) "z_stream_s" "data_type" = some dt) ∧
+    DeflateRestSlack tags m dw
   | .inflate, .inflate iw => InflateStateInv tags gEnv m (.ptr b 0) iw
   | .inflateBack, .inflateBack ibw => InflateBackInv tags m (.ptr b 0) ibw
   | _, _ => False
@@ -4022,8 +4095,9 @@ theorem ZlibInv.clientFrame {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     | deflate dw =>
       refine ⟨DeflateStateInv.congr_blocks hpres
         ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, hcf_s.1 "adler" (by simp)⟩ hss.1, ?_⟩
-      obtain ⟨dt, hdt⟩ := hss.2
-      exact ⟨dt, by unfold readIntField? at hdt ⊢; rw [hcf_s.1 "data_type" (by simp)]; exact hdt⟩
+      obtain ⟨dt, hdt⟩ := hss.2.1
+      exact ⟨⟨dt, by unfold readIntField? at hdt ⊢; rw [hcf_s.1 "data_type" (by simp)]; exact hdt⟩,
+        hss.2.2.congr_block (hpres dw.stBid (by simp [StreamWit.ownedList, DeflateWitness.ownedList]))⟩
     | inflate iw =>
       exact InflateStateInv.congr_blocks rfl hpres hsa hroG hss
     | inflateBack ibw =>
@@ -4074,8 +4148,11 @@ theorem ZlibInv.roExt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     | deflate dw =>
       refine ⟨DeflateStateInv.roExt rfl hsb_blk hro hss.1, ?_⟩
       rcases Option.isSome_iff_exists.mp hsb_blk with ⟨sblk, hsblk'⟩
-      obtain ⟨dt, hdt⟩ := hss.2
-      exact ⟨dt, by rw [readIntField?_congr_block prog.tags (hro.2.1 sb (mem_lt_nextBlock hsblk'))]; exact hdt⟩
+      obtain ⟨dt, hdt⟩ := hss.2.1
+      obtain ⟨stblk, hstblk, _⟩ := DeflateStateInv.owned_heap hss.1 dw.stBid
+        (by simp [DeflateWitness.ownedList])
+      exact ⟨⟨dt, by rw [readIntField?_congr_block prog.tags (hro.2.1 sb (mem_lt_nextBlock hsblk'))]; exact hdt⟩,
+        hss.2.2.congr_block (hro.2.1 _ (mem_lt_nextBlock hstblk))⟩
     | inflate iw => exact InflateStateInv.roExt rfl hsb_blk hro hss
     | inflateBack ibw => exact InflateBackInv.roExt rfl hsb_blk hro hss
   · intro gw hg
@@ -6771,9 +6848,9 @@ theorem zlibExt_userExt {userExt : ExtHandler} {sym : String}
   simp [Zlib.Spec.zlibExt, hnl, hnstd]
 
 theorem safeUserCallbacks_framePreserved {tags : TypeEnv} {m0 : Mem} {v : ClientView}
-    {owned userWrite : BlockSet} {userExt : ExtHandler}
+    {owned userWrite userIn : BlockSet} {userExt : ExtHandler}
     {sym : String} {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
-    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userExt)
+    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userIn userExt)
     (hext : userExt sym args m os (.ok ret m' os')) :
     os'.errnoBlk = os.errnoBlk ∧
     os'.strerrorBlk = os.strerrorBlk ∧
@@ -6782,17 +6859,17 @@ theorem safeUserCallbacks_framePreserved {tags : TypeEnv} {m0 : Mem} {v : Client
       (∀ sb, (sb, .inflateBack) ∈ v.streams →
         Zlib.Spec.PtrBlock ((Zlib.Spec.readField? tags m ((Zlib.Spec.readField? tags m (.ptr sb 0) "z_stream_s" "state").getD .null)
           "inflate_state" "window").getD .null) ≠ some b) ∧
-      (userWrite b ∨ (m.blocks b).isNone ∨
+      (userWrite b ∨ (args.length = 2 ∧ userIn b) ∨
         (∃ op noff, args = [op, .ptr b noff]))) ∧
     Zlib.Spec.NoHeapLeak m m' owned :=
   let h := (hsafe.2 sym args m os (.ok ret m' os') hext).2 ret m' os' rfl
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
 
 theorem safeUserCallbacks_inFunc {tags : TypeEnv} {m0 : Mem} {v : ClientView}
-    {owned userWrite : BlockSet} {userExt : ExtHandler}
+    {owned userWrite userIn : BlockSet} {userExt : ExtHandler}
     {sym : String} {op : Val} {nb : BlockId} {noff : Int64}
     {m m' : Mem} {os os' : OSState} {ret : Val}
-    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userExt)
+    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userIn userExt)
     (hext : userExt sym [op, .ptr nb noff] m os (.ok ret m' os')) :
     ∃ avail : BitVec 32, ret = .int .u32 avail ∧
       (avail.toNat = 0 ∨ ∃ bs pb po, m'.readBytes nb noff 8 = some bs ∧
@@ -6801,34 +6878,56 @@ theorem safeUserCallbacks_inFunc {tags : TypeEnv} {m0 : Mem} {v : ClientView}
         (∀ sb, (sb, .inflateBack) ∈ v.streams →
           Zlib.Spec.PtrBlock ((Zlib.Spec.readField? tags m' ((Zlib.Spec.readField? tags m' (.ptr sb 0) "z_stream_s" "state").getD .null)
             "inflate_state" "window").getD .null) ≠ some pb) ∧
-        (∀ blk, m'.blocks pb = some blk → blk.kind ≠ .stack)) ∧
+        (∀ blk, m'.blocks pb = some blk → blk.kind ≠ .stack) ∧ userIn pb) ∧
       (∀ k, os.readBudget = some k → ∃ k', os'.readBudget = some k' ∧ (avail.toNat > 0 → k' < k)) :=
-  (hsafe.2 sym [op, .ptr nb noff] m os (.ok ret m' os') hext).2 ret m' os' rfl |>.2.2.2.2.1 op nb noff rfl
+  let ⟨a, h1, h2, h3, _⟩ :=
+    (hsafe.2 sym [op, .ptr nb noff] m os (.ok ret m' os') hext).2 ret m' os' rfl |>.2.2.2.2.2.1 op nb noff rfl
+  ⟨a, h1, h2, h3⟩
+
+theorem safeUserCallbacks_inCellMeta {tags : TypeEnv} {m0 : Mem} {v : ClientView}
+    {owned userWrite userIn : BlockSet} {userExt : ExtHandler}
+    {sym : String} {op : Val} {nb : BlockId} {noff : Int64}
+    {m m' : Mem} {os os' : OSState} {ret : Val}
+    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userIn userExt)
+    (hext : userExt sym [op, .ptr nb noff] m os (.ok ret m' os')) :
+    ∀ blk, m.blocks nb = some blk → ∃ blk', m'.blocks nb = some blk' ∧ blk'.size = blk.size ∧
+      blk'.align = blk.align ∧ blk'.perm = blk.perm ∧ blk'.kind = blk.kind ∧ blk'.baseAddr = blk.baseAddr :=
+  let ⟨_, _, _, _, h4⟩ :=
+    (hsafe.2 sym [op, .ptr nb noff] m os (.ok ret m' os') hext).2 ret m' os' rfl |>.2.2.2.2.2.1 op nb noff rfl
+  h4
+
+theorem safeUserCallbacks_heapStable {tags : TypeEnv} {m0 : Mem} {v : ClientView}
+    {owned userWrite userIn : BlockSet} {userExt : ExtHandler}
+    {sym : String} {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
+    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userIn userExt)
+    (hext : userExt sym args m os (.ok ret m' os')) :
+    ∀ b blk blk', m.blocks b = some blk → m'.blocks b = some blk' → blk'.kind = .heap → blk.kind = .heap :=
+  ((hsafe.2 sym args m os (.ok ret m' os') hext).2 ret m' os' rfl).2.2.2.2.1
 
 theorem safeUserCallbacks_outFunc {tags : TypeEnv} {m0 : Mem} {v : ClientView}
-    {owned userWrite : BlockSet} {userExt : ExtHandler}
+    {owned userWrite userIn : BlockSet} {userExt : ExtHandler}
     {sym : String} {op buf len : Val}
     {m m' : Mem} {os os' : OSState} {ret : Val}
-    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userExt)
+    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userIn userExt)
     (hext : userExt sym [op, buf, len] m os (.ok ret m' os')) :
     (∃ r : BitVec 32, ret = .int .i32 r) ∧ os'.readBudget = os.readBudget :=
-  (hsafe.2 sym [op, buf, len] m os (.ok ret m' os') hext).2 ret m' os' rfl |>.2.2.2.2.2.1 op buf len rfl
+  (hsafe.2 sym [op, buf, len] m os (.ok ret m' os') hext).2 ret m' os' rfl |>.2.2.2.2.2.2.1 op buf len rfl
 
 theorem safeUserCallbacks_stackPost {tags : TypeEnv} {m0 : Mem} {v : ClientView}
-    {owned userWrite : BlockSet} {userExt : ExtHandler}
+    {owned userWrite userIn : BlockSet} {userExt : ExtHandler}
     {sym : String} {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
-    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userExt)
+    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userIn userExt)
     (hext : userExt sym args m os (.ok ret m' os')) :
     m.nextBlock ≤ m'.nextBlock ∧
     (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
       ((∀ op noff, args ≠ [op, .ptr b noff]) → m'.blocks b = some blk) ∧
       ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) :=
-  (hsafe.2 sym args m os (.ok ret m' os') hext).2 ret m' os' rfl |>.2.2.2.2.2.2
+  (hsafe.2 sym args m os (.ok ret m' os') hext).2 ret m' os' rfl |>.2.2.2.2.2.2.2
 
 theorem safeUserCallbacks_stackPostPreserved {tags : TypeEnv} {m0 : Mem} {v : ClientView}
-    {owned userWrite : BlockSet} {userExt : ExtHandler}
+    {owned userWrite userIn : BlockSet} {userExt : ExtHandler}
     {sym : String} {args : List Val} {m m' : Mem} {os os' : OSState} {ret : Val}
-    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userExt)
+    (hsafe : Zlib.Spec.SafeUserCallbacks tags m0 v owned userWrite userIn userExt)
     (hext : userExt sym args m os (.ok ret m' os')) :
     StackPostPreserved m m' (fun b => ∃ op noff, args = [op, .ptr b noff]) := by
   have hs := safeUserCallbacks_stackPost hsafe hext
@@ -6837,8 +6936,8 @@ theorem safeUserCallbacks_stackPostPreserved {tags : TypeEnv} {m0 : Mem} {v : Cl
      (hs.2 b blk hb hk).2⟩⟩
 
 theorem user_callback_wpTerm
-    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite : BlockSet} {userExt : ExtHandler}
-    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt)
+    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite userIn : BlockSet} {userExt : ExtHandler}
+    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt)
     {s : Sem.RunState} {sym : String} {fnTy retTy : CTy}
     {paramTys : List CTy} {variadic : Bool}
     {argVals : List (Val × CTy)} {coerced : List Val}
@@ -6870,8 +6969,8 @@ theorem user_callback_wpTerm
     exact hcont ret m' os' he
 
 theorem user_callback_wpSafe
-    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite : BlockSet} {userExt : ExtHandler}
-    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt)
+    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite userIn : BlockSet} {userExt : ExtHandler}
+    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt)
     {s : Sem.RunState} {sym : String} {fnTy retTy : CTy}
     {paramTys : List CTy} {variadic : Bool}
     {argVals : List (Val × CTy)} {coerced : List Val}
@@ -6919,15 +7018,19 @@ theorem user_callback_wpSafe
 def LibGlobalsOk (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) : Prop :=
   InitLibzAllProps prog gEnv m0 os0 ∧
-  NonErrnoROGlobal os0.errnoBlk m0 ∧
+  (NonErrnoROGlobal os0.errnoBlk m0 ∧ ZErrmsgReady prog.tags gEnv m0) ∧
   BaseInv m0 os0 Zlib.Spec.ClientView.empty (fun _ => False) m os
+
+theorem LibGlobalsOk.zErrmsgReady0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} (h : LibGlobalsOk prog gEnv m0 os0 m os) :
+    ZErrmsgReady prog.tags gEnv m0 := h.2.1.2
 
 theorem ZlibInv.toLibGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
     (h : ZlibInv prog gEnv m0 os0 v owned m os) :
     LibGlobalsOk prog gEnv m0 os0 m os := by
   have hb := h.toBaseInv
-  refine ⟨h.toAllProps, h.2.2.1,
+  refine ⟨h.toAllProps, ⟨h.2.2.1, h.2.2.2.1⟩,
     hb.roGlobals, hb.errnoBlkEq, hb.errnoValid, (fun _ hf => False.elim hf),
     (fun _ _ hf => False.elim hf)⟩
 
@@ -7701,16 +7804,22 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 /-- Decoupled verification interface for `Zlib.Infback` (`inflateBackInit_`, `inflateBack`,
 `inflateBackEnd`). -/
 structure InfbackSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (userWrite : BlockSet) (userExt : ExtHandler) : Prop where
+    (userWrite userIn : BlockSet) (userExt : ExtHandler) : Prop where
   inflateBackInit__safe :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
-      Zlib.Infback.inflateBackInit__contract
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0)
+      (fun b => userWrite b ∨ userIn b) Zlib.Infback.inflateBackInit__contract
   inflateBack_safe :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
+    Zlib.Spec.ContractSafeCb (fun v owned m args =>
+        Zlib.Spec.DisjointSets owned userWrite ∧ Zlib.Spec.DisjointSets userIn userWrite ∧
+        Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt ∧
+        (∀ sp b, args[0]? = some sp →
+          Zlib.Spec.PtrBlock ((Zlib.Spec.readField? prog.tags m sp "z_stream_s" "next_in").getD .null) = some b →
+          ¬ userWrite b))
+      prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) (fun b => userWrite b ∨ userIn b)
       Zlib.Infback.inflateBack_contract
   inflateBackEnd_safe :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
-      Zlib.Infback.inflateBackEnd_contract
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0)
+      (fun b => userWrite b ∨ userIn b) Zlib.Infback.inflateBackEnd_contract
 
 /-- Decoupled verification interface for `Zlib.Trees` (`_tr_init`, `_tr_stored_block`,
 `_tr_flush_bits`, `_tr_align`, `_tr_flush_block`, `_tr_tally`). -/
@@ -8502,7 +8611,9 @@ def DeflateBlockPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
     (availIn = 0 ∨ (Readable m nextIn availIn ∧
       DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-      PtrBlock nextIn ≠ PtrBlock nextOut))
+      PtrBlock nextIn ≠ PtrBlock nextOut)) ∧
+    DeflateRestSlack prog.tags m dw ∧
+    (∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
 
 /-- Shared postcondition for the 5 block compressors. -/
 def DeflateBlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -8567,7 +8678,8 @@ def DeflateBlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     FramePreserved m m' (fun b =>
       b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
     StackPostPreserved m m' (fun b => b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
-    NoHeapLeak m m' (fun _ => False)
+    NoHeapLeak m m' (fun _ => False) ∧
+    DeflateRestSlack prog.tags m' dw
 
 /-- Decoupled verification interface for `Zlib.Deflate` block-compression subroutines
 (`longest_match`, `deflate_stored`, `deflate_fast`, `deflate_slow`, `deflate_rle`, `deflate_huff`). -/
@@ -8707,7 +8819,8 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                 DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
               (availOut = 0 ∨ (Writable m nextOut availOut ∧
                 DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
-              (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut)))
+              (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
+              DeflateRestSlack prog.tags m dw))
       (fun m os args ret m' os' =>
         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         ∃ strmPtr level strat r,
@@ -8748,7 +8861,8 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               FramePreserved m m' (fun b =>
                 b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
               StackPostPreserved m m' (fun b => b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
-              NoHeapLeak m m' (fun b => b ∈ dw.ownedList))))
+              NoHeapLeak m m' (fun b => b ∈ dw.ownedList) ∧
+              DeflateRestSlack prog.tags m' dw)))
   deflate_spec :
     CallWPTermSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Deflate.deflateTU_fn_deflate
@@ -8790,7 +8904,8 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                 DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
               (availOut = 0 ∨ (Writable m nextOut availOut ∧
                 DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
-              (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut)))
+              (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
+              DeflateRestSlack prog.tags m dw))
       (fun m os args ret m' os' =>
         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         ∃ strmPtr flush r,
@@ -8852,7 +8967,8 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               FramePreserved m m' (fun b =>
                 b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
               StackPostPreserved m m' (fun b => b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
-              NoHeapLeak m m' (fun b => b ∈ dw.ownedList))))
+              NoHeapLeak m m' (fun b => b ∈ dw.ownedList) ∧
+              DeflateRestSlack prog.tags m' dw)))
 
 /-- Precondition for `gz_error(state, err, msg)` requiring only `gz_state` + `path` + `msg?`. -/
 def GzErrorPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

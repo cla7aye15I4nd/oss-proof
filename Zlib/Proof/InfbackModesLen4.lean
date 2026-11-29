@@ -84,7 +84,7 @@ theorem vc_left_dec {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
 theorem vc_lit_store {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {m : Mem} {os : OSState} {k : ContPost}
     (hc : IbCore ctx strict rv sf sv { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m, os := os })
-    (hl1 : 1 ≤ rv.left)
+    (hl1 : 1 ≤ rv.left) (hkn : sf.length < 2 ^ 32)
     (hk : ∀ m',
       MemMutRange m m' ctx.ibw.winBid
         (ctx.ibw.winOff.toInt.toNat + (2 ^ ctx.ibw.wbits - rv.left))
@@ -135,7 +135,7 @@ theorem vc_lit_store {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   dsimp only [CTy.unqual, isNonAggRvalTy, CTy.decay]
   have h108 : Int64.ofInt ((0 : Int64).toInt + (108 : Nat)) = 108 := rfl
   have hrd : Sem.readVal ctx.prog.tags m ctx.ibw.stBid 108 (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 sf.length)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      some (.int .u32 (BitVec.ofNat 32 sf.length)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hkn
   obtain ⟨stblk, hstb, _⟩ := hc.ibw_inv.1
   rw [h108, hrd]
   refine ⟨rfl, ⟨stblk, hstb⟩, (fun _ hp => by cases hp), ?_⟩

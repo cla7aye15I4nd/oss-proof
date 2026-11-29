@@ -22,18 +22,6 @@ local macro "vc_steps" : tactic => `(tactic| (
   vc_unfold_to_loop
   try simp only [forall_eq, eq_self, true_and, and_true]))
 
-abbrev _root_.C99.Proof.VCGen.SymHeap1.mem {tags : TypeEnv} {mInit : Mem} {osInit : OSState}
-    {m : Mem} {os : OSState} {b : BlockId} {off : Int64} {schema : StructSchema}
-    {vals : FieldVals} {written : List String} {freed : BlockId → Prop}
-    (_ : SymHeap1 tags mInit osInit m os b off schema vals written freed) : Mem := m
-
-abbrev _root_.C99.Proof.VCGen.SymHeap2.mem {tags : TypeEnv} {mInit : Mem} {osInit : OSState}
-    {m : Mem} {os : OSState}
-    {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
-    {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
-    {freed : BlockId → Prop}
-    (_ : SymHeap2 tags mInit osInit m os b1 off1 schema1 vals1 w1 b2 off2 schema2 vals2 w2 freed) : Mem := m
-
 local macro "symheap_write_null1 " sh:ident " , " fld:term " , " fd:term : tactic => `(tactic| (
   try (unfold vcExprR; dsimp only)
   first
@@ -130,76 +118,6 @@ theorem _root_.Zlib.Proof.InflateBackInv.unique {tags : TypeEnv} {m : Mem} {strm
   injection hwb with hwbits
   dsimp only at hwbid hwoff hwbits
   subst hwbid hwoff hwbits; rfl
-
-/-- Derive `SafeUserCallbacks` at `(v, owned)` from the `Goal.libz_safety` disjoint-set callback
-hypothesis whenever `owned` is enumerated by a finite list `ownedList`. -/
-theorem safeUserCallbacks_of_ownedList {tags : TypeEnv} {m0 : Mem} {v : ClientView}
-    {owned userWrite : BlockSet} {userExt : ExtHandler}
-    (ownedList : List BlockId) (hown_iff : ∀ b, owned b ↔ b ∈ ownedList)
-    (hcb : ∀ v0 owned0, DisjointSets owned0 userWrite →
-      SafeUserCallbacks tags m0 v0 owned0 userWrite userExt) :
-    SafeUserCallbacks tags m0 v owned userWrite userExt := by
-  let v0 : ClientView :=
-    { streams := v.streams ++ ownedList.map (fun b => (b, .deflate)), gzFiles := v.gzFiles }
-  have hs0 := hcb v0 (fun _ => False) (fun _ ⟨hf, _⟩ => hf)
-  have hv0_ib : ∀ sb, (sb, .inflateBack) ∈ v.streams → (sb, .inflateBack) ∈ v0.streams :=
-    fun sb hsb => List.mem_append_left _ hsb
-  have hallow_imp : ∀ os m args b,
-      (¬ LibProtected m0 (fun _ => False) os m b ∧ (∀ k, (b, k) ∉ v0.streams) ∧
-        (∀ sb, (sb, .inflateBack) ∈ v0.streams →
-          PtrBlock ((readField? tags m ((readField? tags m (.ptr sb 0) "z_stream_s" "state").getD .null)
-            "inflate_state" "window").getD .null) ≠ some b) ∧
-        (userWrite b ∨ (m.blocks b).isNone ∨ (∃ op noff, args = [op, Val.ptr b noff]))) →
-      (¬ LibProtected m0 owned os m b ∧ (∀ k, (b, k) ∉ v.streams) ∧
-        (∀ sb, (sb, .inflateBack) ∈ v.streams →
-          PtrBlock ((readField? tags m ((readField? tags m (.ptr sb 0) "z_stream_s" "state").getD .null)
-            "inflate_state" "window").getD .null) ≠ some b) ∧
-        (userWrite b ∨ (m.blocks b).isNone ∨ (∃ op noff, args = [op, Val.ptr b noff]))) := by
-    rintro os m args b ⟨hnprot0, hnv0, hwin0, hwr0⟩
-    refine ⟨?_, fun k hkv => hnv0 k (List.mem_append_left _ hkv),
-      fun sb hsb => hwin0 sb (hv0_ib sb hsb), hwr0⟩
-    rintro (ho | he | hs | hm0 | hgl)
-    · exact hnv0 .deflate (List.mem_append_right _ (List.mem_map.mpr ⟨b, (hown_iff b).mp ho, rfl⟩))
-    · exact hnprot0 (Or.inr (Or.inl he))
-    · exact hnprot0 (Or.inr (Or.inr (Or.inl hs)))
-    · exact hnprot0 (Or.inr (Or.inr (Or.inr (Or.inl hm0))))
-    · exact hnprot0 (Or.inr (Or.inr (Or.inr (Or.inr hgl))))
-  refine ⟨hs0.1, fun sym args m os out hext => ?_⟩
-  obtain ⟨hnoub, hok⟩ := hs0.2 sym args m os out hext
-  refine ⟨hnoub, fun ret m' os' hout => ?_⟩
-  obtain ⟨herr, hstr, hfp0, hnhl0, hin0, hout0, hnext, hstk0⟩ := hok ret m' os' hout
-  refine ⟨herr, hstr,
-    ⟨fun b hs hna => hfp0.1 b hs (fun ha0 => hna (hallow_imp os m args b ha0)),
-     fun b blk hn hs hna => hfp0.2 b blk hn hs (fun ha0 => hna (hallow_imp os m args b ha0))⟩,
-    fun b blk hs hk => (hnhl0 b blk hs hk).imp id False.elim,
-    fun op nb noff hargs => ?_, hout0, hnext, hstk0⟩
-  obtain ⟨avail, hret, hbuf, hbud⟩ := hin0 op nb noff hargs
-  refine ⟨avail, hret, hbuf.imp id ?_, hbud⟩
-  rintro ⟨bs, pb, po, hrd, hdec, hrd_pb, hnprot0, hnv0, hwin0, hnstk⟩
-  refine ⟨bs, pb, po, hrd, hdec, hrd_pb, ?_,
-    fun k hkv => hnv0 k (List.mem_append_left _ hkv),
-    fun sb hsb => hwin0 sb (hv0_ib sb hsb), hnstk⟩
-  rintro (ho | he | hs | hm0 | hgl)
-  · exact hnv0 .deflate (List.mem_append_right _ (List.mem_map.mpr ⟨pb, (hown_iff pb).mp ho, rfl⟩))
-  · exact hnprot0 (Or.inr (Or.inl he))
-  · exact hnprot0 (Or.inr (Or.inr (Or.inl hs)))
-  · exact hnprot0 (Or.inr (Or.inr (Or.inr (Or.inl hm0))))
-  · exact hnprot0 (Or.inr (Or.inr (Or.inr (Or.inr hgl))))
-
-/-- Under `hcb : ∀ v0 owned0, DisjointSets owned0 userWrite → SafeUserCallbacks ...`, every
-`out_func` callback preserves every pre-existing block (including any active input buffer `ib`). -/
-theorem safeUserCallbacks_out_preserves_some {tags : TypeEnv} {m0 : Mem}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (hcb : ∀ v0 owned0, DisjointSets owned0 userWrite →
-      SafeUserCallbacks tags m0 v0 owned0 userWrite userExt)
-    {sym : String} {op buf len : Val} {m m' : Mem} {os os' : OSState} {ret : Val}
-    (hext : userExt sym [op, buf, len] m os (.ok ret m' os'))
-    {b : BlockId} (hsome : (m.blocks b).isSome = true) :
-    m'.blocks b = m.blocks b := by
-  let v0 : ClientView := { streams := [(b, .deflate)], gzFiles := [] }
-  have hs0 := hcb v0 (fun _ => False) (fun _ ⟨hf, _⟩ => hf)
-  have hfp := ((hs0.2 sym [op, buf, len] m os (.ok ret m' os') hext).2 ret m' os' rfl).2.2.1
-  exact hfp.1 b hsome (fun ha => ha.2.1 .deflate (List.mem_singleton.mpr rfl))
 
 private theorem nodup_append_disj_ib {α : Type _} {l₁ l₂ : List α}
     (h : (l₁ ++ l₂).Nodup) : l₁.Nodup ∧ l₂.Nodup ∧ ∀ x, x ∈ l₁ → x ∉ l₂ := by
@@ -911,7 +829,7 @@ private theorem inflateBackInit_post_ok
     LocalEffect.to_libGlobalsOk hlib heff_tot (fun b hm0b hne => by
       have hne_sb : b ≠ sb := by
         intro heq; subst heq; rcases Option.isSome_iff_exists.mp hm0b with ⟨gblk, hg⟩
-        have hro0 := hlib.2.1 b gblk hg hne
+        have hro0 := hlib.2.1.1 b gblk hg hne
         have heqm := hlib.2.2.roGlobals b hm0b hne
         rw [hsb, hg] at heqm; cases heqm; rw [hsperm] at hro0; cases hro0.1
       exact ⟨by rintro ⟨r, hr, hrb⟩; simp at hr; subst hr; exact hne_sb hrb.symm, id, id⟩)
@@ -1540,7 +1458,7 @@ private theorem inflateBackEnd_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
       LocalEffect.to_libGlobalsOk hlib heff_tot (fun b hm0b hne => by
         have hne_sb : b ≠ sb := by
           intro heq; subst heq; rcases Option.isSome_iff_exists.mp hm0b with ⟨gblk, hg⟩
-          have hro0 := hlib.2.1 b gblk hg hne
+          have hro0 := hlib.2.1.1 b gblk hg hne
           have heqm := hlib.2.2.roGlobals b hm0b hne
           rw [hsb0, hg] at heqm; cases heqm; rw [hsperm0] at hro0; cases hro0.1
         have hne_st : b ≠ ibw.stBid := fun heq => by

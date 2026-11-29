@@ -30,28 +30,12 @@ set_option maxHeartbeats 800000
 
 /-! ## 1. `putShortMSB` -/
 
-/-- Corrected precondition for `putShortMSB` (`PutShortMSBPre` plus `bi_valid < 8` and the
-`sym_buf` non-overlap condition). -/
-def PutShortMSBPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  LibGlobalsOk prog gEnv m0 os0 m os ∧
-  ∃ sPtr bval strmPtr sb soff dw pend pbsz bv,
-    args = [sPtr, .int .u32 bval] ∧ sPtr = .ptr dw.stBid 0 ∧
-    strmPtr = .ptr sb soff ∧ DeflateStateInv prog.tags gEnv m strmPtr dw ∧ sb ∉ dw.ownedList ∧
-    readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
-    readNatField? prog.tags m sPtr "internal_state" "pending" = some pend ∧
-    readNatField? prog.tags m sPtr "internal_state" "pending_buf_size" = some pbsz ∧
-    pend + 2 ≤ pbsz ∧
-    readNatField? prog.tags m sPtr "internal_state" "bi_valid" = some bv ∧ bv < 8 ∧
-    (readNatField? prog.tags m sPtr "internal_state" "sym_next" = some 0 ∨
-      ∃ litBuf, readNatField? prog.tags m sPtr "internal_state" "lit_bufsize" = some litBuf ∧
-        pend + 2 ≤ litBuf)
+/-- Corrected precondition (now the frozen `PutShortMSBPre`). -/
+abbrev PutShortMSBPre2 := @PutShortMSBPre
 
 theorem PutShortMSBPre2.toPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val}
-    (hp : PutShortMSBPre2 prog gEnv m0 os0 m os args) : PutShortMSBPre prog gEnv m0 os0 m os args := by
-  rcases hp with ⟨hlib, sPtr, bval, strmPtr, sb, soff, dw, pend, pbsz, _, h1, h2, h3, h4, h5, h6, h7, h8, h9, _⟩
-  exact ⟨hlib, sPtr, bval, strmPtr, sb, soff, dw, pend, pbsz, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
+    (hp : PutShortMSBPre2 prog gEnv m0 os0 m os args) : PutShortMSBPre prog gEnv m0 os0 m os args := hp
 
 private theorem hrv_u16_loop' {tags : TypeEnv} {mInit m : Mem} {b : BlockId}
     (hrv : ∀ off, 212 ≤ off → off + 2 ≤ 5900 →
@@ -522,29 +506,12 @@ theorem deflateStateInv_pending_frame {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem
     rw [hrn_un "strstart" rfl] at f5
     exact hidle lk lv lf bs ss f1 f2 f3 f4 f5
 
-/-- Corrected precondition for `flush_pending`: `FlushPendingPre` plus the `_tr_flush_bits`
-requirement `8 ≤ bi_valid → sym_next = 0` (not implied by `DeflateStateInv`). -/
-def FlushPendingPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  LibGlobalsOk prog gEnv m0 os0 m os ∧
-  ∃ strmPtr sb soff dw nextOut availOut,
-    args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
-    TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
-    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
-    (∃ to_, readNatField? prog.tags m strmPtr "z_stream_s" "total_out" = some to_) ∧
-    sb ∉ dw.ownedList ∧
-    readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
-    readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
-    (availOut = 0 ∨ (Writable m nextOut availOut ∧
-      DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
-    (∀ bv, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
-      8 ≤ bv → readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0)
+/-- Corrected precondition (now the frozen `FlushPendingPre`). -/
+abbrev FlushPendingPre2 := @FlushPendingPre
 
 theorem FlushPendingPre2.toPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val}
-    (hp : FlushPendingPre2 prog gEnv m0 os0 m os args) : FlushPendingPre prog gEnv m0 os0 m os args := by
-  rcases hp with ⟨hlib, strmPtr, sb, soff, dw, nextOut, availOut, h1, h2, h3, h4, h5, h6, h7, h8, h9, _⟩
-  exact ⟨hlib, strmPtr, sb, soff, dw, nextOut, availOut, h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
+    (hp : FlushPendingPre2 prog gEnv m0 os0 m os args) : FlushPendingPre prog gEnv m0 os0 m os args := hp
 
 theorem readNatField?_of_readIntField?_nonneg {tags : TypeEnv} {m : Mem} {p : Val} {st fld : String}
     {v : Int} (h : readIntField? tags m p st fld = some v) (hv : 0 ≤ v) :

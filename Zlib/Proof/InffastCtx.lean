@@ -1465,7 +1465,7 @@ theorem InffastCtx.libGlobalsOk_of_eff (ctx : InffastCtx) {m' : Mem} {os' : OSSt
   refine LocalEffect.to_libGlobalsOk ctx.hlib heff fun b hb_some hne => ?_
   refine ⟨fun ht => ?_, id, id⟩
   rcases Option.isSome_iff_exists.mp hb_some with ⟨blk0, hb0⟩
-  have ⟨hperm, _⟩ := ctx.hlib.2.1 b blk0 hb0 hne
+  have ⟨hperm, _⟩ := ctx.hlib.2.1.1 b blk0 hb0 hne
   have hm_eq := ctx.hlib.2.2.roGlobals b hb_some hne
   rw [hb0] at hm_eq
   rcases inffast_touchesBlock_inv ht with rfl | rfl | rfl

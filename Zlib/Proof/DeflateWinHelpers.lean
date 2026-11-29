@@ -968,11 +968,11 @@ theorem lmInit_assemble_post {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os 
     refine LocalEffect.to_libGlobalsOk hlib heff (fun x hm0x hne => ⟨touchesBlock_nil x, ?_, id⟩)
     rintro (rfl | rfl)
     · obtain ⟨blk0, hblk0⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro0 := hlib.2.1 dw.stBid blk0 hblk0 hne
+      have hro0 := hlib.2.1.1 dw.stBid blk0 hblk0 hne
       have hm_b := (hlib.2.2.roGlobals dw.stBid hm0x hne).trans hblk0
       rw [hm_b] at hstb0; cases hstb0; rw [hstp0] at hro0; cases hro0.1
     · obtain ⟨blk0, hblk_g⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro0 := hlib.2.1 dw.headBid blk0 hblk_g hne
+      have hro0 := hlib.2.1.1 dw.headBid blk0 hblk_g hne
       have hm_b := (hlib.2.2.roGlobals dw.headBid hm0x hne).trans hblk_g
       rw [hm_b] at hhb0; cases hhb0; rw [hhp0] at hro0; cases hro0.1
   have hhst' : HeapRwBlock m' dw.stBid 5968 8 :=
@@ -1297,7 +1297,7 @@ theorem readBuf_pos_post {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OS
     refine LocalEffect.to_libGlobalsOk hlib heff (fun x hm0x hne => ⟨?_, id, id⟩)
     rintro ⟨rg, hrg, hrx⟩
     obtain ⟨blk0, hblk0⟩ := Option.isSome_iff_exists.mp hm0x
-    have hro0 := hlib.2.1 x blk0 hblk0 hne
+    have hro0 := hlib.2.1.1 x blk0 hblk0 hne
     have hm_x := (hlib.2.2.roGlobals x hm0x hne).trans hblk0
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hrg
     rcases hrg with rfl | rfl <;> dsimp only at hrx <;> subst hrx

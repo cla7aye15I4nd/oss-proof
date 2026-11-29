@@ -165,7 +165,7 @@ theorem gzStateInvBase_of_gz_mut_msg {tP : Bool} {prog : Prog} {gEnv : Env} {m0 
         by rw [hst_pres "next_in" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.2.1; dsimp only; omega)]; exact hni,
         by unfold readNatField?; rw [hst_pres "avail_in" _ (by gz_schema_field_tac) (fun r hr => by have := hav_disj r hr; dsimp only; omega)]; exact havi, hok⟩,
       fun hd1 => hdir1 hd1, fun hd0 => ?_⟩
-    obtain ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw, hout_m, hout_k, hout_p, hout_sz, hout_al, hout_f, hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytes⟩ := hdir0 hd0
+    obtain ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw, hout_m, hout_k, hout_p, hout_sz, hout_al, hout_f, hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytes, hslk_d⟩ := hdir0 hd0
     have hout_eq' := hother_pres outBid (by rw [houtw]; simp) (by simp [hout_m])
     have hdw_eq' : ∀ b ∈ dw.ownedList, m'.blocks b = m.blocks b := fun b hb => hother_pres b (by rw [hstrw]; simp [GzWitness.streamOwnedList, hb]) (by obtain ⟨_, hbd, _, _⟩ := hdw.owned_heap b hb; simp [hbd])
     have hxnext' : readField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr outBid (Int64.ofNat xOff)) := by
@@ -184,7 +184,7 @@ theorem gzStateInvBase_of_gz_mut_msg {tP : Bool} {prog : Prog} {gEnv : Env} {m0 
        let ⟨a, ha⟩ := hacc.2.2.1; ⟨a, by unfold readNatField?; rw [hst_hi "adler" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩,
        let ⟨a, ha⟩ := hacc.2.2.2; ⟨a, by unfold readIntField?; rw [hst_hi "data_type" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩⟩,
       hxnext', by rw [hst_hi "next_out" _ (by gz_schema_field_tac) (by decide)]; exact hno,
-      by unfold readNatField?; rw [hst_hi "avail_out" _ (by gz_schema_field_tac) (by decide)]; exact havo, hle1, hle2, hbytes⟩
+      by unfold readNatField?; rw [hst_hi "avail_out" _ (by gz_schema_field_tac) (by decide)]; exact havo, hle1, hle2, hbytes, hslk_d.congr_block (hdw_eq' dw.stBid (.head _))⟩
 
 
 end Zlib.Proof

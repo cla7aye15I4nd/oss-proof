@@ -749,8 +749,8 @@ structure SafeUserCallbackSpecs (prog : Prog) (m0 : Mem) (v : ClientView)
 
 /-- Concrete `SafeUserCallbackSpecs` instance under `SafeUserCallbacks`. -/
 def safeUserCallbackSpecs {prog : Prog} {m0 : Mem} {v : ClientView}
-    {owned userWrite : BlockSet} {userExt : ExtHandler}
-    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt) :
+    {owned userWrite userIn : BlockSet} {userExt : ExtHandler}
+    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt) :
     SafeUserCallbackSpecs prog m0 v owned userWrite userExt where
   inFunc sym hnfn hnl hnstd := inFuncCallbackSpec sym hnfn hnl hnstd hsafe
   outFunc sym hnfn hnl hnstd := outFuncCallbackSpec sym hnfn hnl hnstd hsafe
@@ -1317,7 +1317,7 @@ def DeflateStateCheckPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
        readField? prog.tags m strmPtr "z_stream_s" "state" = some .null) ∧ ret = .int .i32 1) ∨
      ((∃ stBid, DeflateStateCheckReady prog.tags m strmPtr stBid) ∧ ret = .int .i32 0))
 
-def DeflateResetKeepPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def DeflateResetKeepLivePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
   LibGlobalsOk prog gEnv m0 os0 m os ∧
   ∃ strmPtr sb soff dw, args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
@@ -1325,7 +1325,7 @@ def DeflateResetKeepPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     DeflateAllocInv prog.tags m strmPtr dw ∧
     sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList
 
-def DeflateResetKeepPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def DeflateResetKeepLivePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   ret = .int .i32 0 ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
   ∃ strmPtr sb soff dw, args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
@@ -1347,14 +1347,34 @@ def DeflateResetKeepPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     PreservesOutsideRange m m' sb soff 112 ∧
     FramePreserved m m' (fun b => b = sb ∨ b ∈ dw.ownedList) ∧
     StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
-    NoHeapLeak m m' (fun _ => False)
+    NoHeapLeak m m' (fun _ => False) ∧
+    DeflateRestSlack prog.tags m' dw ∧
+    readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-2)
 
-def FrozenDeflateResetKeepPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def FrozenDeflateResetKeepLivePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  DeflateResetKeepPost prog gEnv m0 os0 m os args ret m' os' ∧
+  DeflateResetKeepLivePost prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ sb soff dw, args = [.ptr sb soff] ∧ DeflateAllocInv prog.tags m (.ptr sb soff) dw ∧
     LocalEffect m m' os os' [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
       (fun b => b ∈ dw.ownedList) (fun _ => False) (fun _ => False)
+
+/-- `deflateResetKeep` precondition; `strm == Z_NULL` is admitted (`deflateStateCheck` then
+returns `Z_STREAM_ERROR`). -/
+def DeflateResetKeepPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  (LibGlobalsOk prog gEnv m0 os0 m os ∧ args = [.null]) ∨ DeflateResetKeepLivePre prog gEnv m0 os0 m os args
+
+def DeflateResetKeepPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  (args = [.null] ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
+    (∃ r, ret = .int .i32 r ∧ r.toInt = -2) ∧ MemBlocksUnchanged m m') ∨
+  DeflateResetKeepLivePost prog gEnv m0 os0 m os args ret m' os'
+
+def FrozenDeflateResetKeepPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  (args = [.null] ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
+    (∃ r, ret = .int .i32 r ∧ r.toInt = -2) ∧ MemBlocksUnchanged m m') ∨
+  FrozenDeflateResetKeepLivePost prog gEnv m0 os0 m os args ret m' os'
 
 def LmInitPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -1389,13 +1409,17 @@ def FrozenLmInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 def PutShortMSBPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
   LibGlobalsOk prog gEnv m0 os0 m os ∧
-  ∃ sPtr bval strmPtr sb soff dw pend pbsz,
+  ∃ sPtr bval strmPtr sb soff dw pend pbsz bv,
     args = [sPtr, .int .u32 bval] ∧ sPtr = .ptr dw.stBid 0 ∧
     strmPtr = .ptr sb soff ∧ DeflateStateInv prog.tags gEnv m strmPtr dw ∧ sb ∉ dw.ownedList ∧
     readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
     readNatField? prog.tags m sPtr "internal_state" "pending" = some pend ∧
     readNatField? prog.tags m sPtr "internal_state" "pending_buf_size" = some pbsz ∧
-    pend + 2 ≤ pbsz
+    pend + 2 ≤ pbsz ∧
+    readNatField? prog.tags m sPtr "internal_state" "bi_valid" = some bv ∧ bv < 8 ∧
+    (readNatField? prog.tags m sPtr "internal_state" "sym_next" = some 0 ∨
+      ∃ litBuf, readNatField? prog.tags m sPtr "internal_state" "lit_bufsize" = some litBuf ∧
+        pend + 2 ≤ litBuf)
 
 def PutShortMSBPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -1431,7 +1455,9 @@ def FlushPendingPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
     readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
     (availOut = 0 ∨ (Writable m nextOut availOut ∧
-      DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb)))
+      DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
+    (∀ bv, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
+      8 ≤ bv → readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0)
 
 def FlushPendingPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -1628,7 +1654,7 @@ def FillWindowPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (availIn = 0 ∨ (Readable m nextIn availIn ∧
       DisjointFrom nextIn (fun b => b = sb ∨ b ∈ dw.ownedList)))
 
-def FillWindowPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def FillWindowPostBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   ret = .void ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
   ∃ sPtr strmPtr sb soff dw nextIn nextIn' availIn availIn' look look',
@@ -1681,15 +1707,48 @@ def FillWindowPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     StackPostPreserved m m' (fun b => b = sb) ∧
     NoHeapLeak m m' (fun _ => False)
 
-def FrozenFillWindowPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def FrozenFillWindowPostBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FillWindowPost prog gEnv m0 os0 m os args ret m' os' ∧
+  FillWindowPostBase prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ dw : DeflateWitness, ∃ sb soff, args = [.ptr dw.stBid 0] ∧
     readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
     DeflateWindowInv prog.tags gEnv m (.ptr sb soff) dw ∧
     LocalEffect m m' os os' [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
       (fun b => b = dw.stBid ∨ b = dw.winBid ∨ b = dw.prevBid ∨ b = dw.headBid)
       (fun _ => False) (fun _ => False)
+
+/-- Fields of `internal_state` that `fill_window` may write. -/
+def fwChanged : List String :=
+  ["ins_h", "block_start", "strstart", "match_start", "lookahead", "insert", "high_water", "slid"]
+
+/-- `fill_window` postcondition: `FillWindowPostBase` plus progress
+(`262 ≤ lookahead' ∨ avail_in' = 0`, the loop exit condition) and preservation of every
+`internal_state` field outside `fwChanged`. -/
+def FillWindowPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FillWindowPostBase prog gEnv m0 os0 m os args ret m' os' ∧
+  ∃ stBid sb soff look' availIn', args = [.ptr stBid 0] ∧
+    readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
+    readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "lookahead" = some look' ∧
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some availIn' ∧
+    (262 ≤ look' ∨ availIn' = 0) ∧
+    (∀ fld, fld ∉ fwChanged →
+      readField? prog.tags m' (.ptr stBid 0) "internal_state" fld =
+        readField? prog.tags m (.ptr stBid 0) "internal_state" fld)
+
+/-- Frozen `fill_window` postcondition (strong form: `FrozenFillWindowPostBase` plus the progress and
+preservation clauses of `FillWindowPost`). -/
+def FrozenFillWindowPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenFillWindowPostBase prog gEnv m0 os0 m os args ret m' os' ∧
+  ∃ stBid sb soff look' availIn', args = [.ptr stBid 0] ∧
+    readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
+    readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "lookahead" = some look' ∧
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some availIn' ∧
+    (262 ≤ look' ∨ availIn' = 0) ∧
+    (∀ fld, fld ∉ fwChanged →
+      readField? prog.tags m' (.ptr stBid 0) "internal_state" fld =
+        readField? prog.tags m (.ptr stBid 0) "internal_state" fld)
 
 def LongestMatchPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -1712,7 +1771,8 @@ def LongestMatchPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     0 < curMatch.toNat ∧ curMatch.toNat < strstart ∧
     strstart - curMatch.toNat ≤ wsize - 262 ∧
     3 ≤ lookahead ∧ prevLen ≤ 258 ∧
-    strstart + 259 ≤ highWater
+    strstart + 259 ≤ highWater ∧
+    (∃ sb soff, strmPtr = .ptr sb soff ∧ sb ∉ dw.ownedList)
 
 def LongestMatchPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -1851,9 +1911,9 @@ private theorem deflateBlockPre_valScalarTyped {prog : Prog} {gEnv : Env} {m0 : 
         · simp only [ValScalarTyped, ht2]; exact ⟨flush, rfl⟩
 
 
-def DeflateResetPre := DeflateResetKeepPre
+def DeflateResetLivePre := DeflateResetKeepLivePre
 
-def DeflateResetPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def DeflateResetLivePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   ret = .int .i32 0 ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
   ∃ strmPtr sb soff dw, args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
@@ -1873,14 +1933,30 @@ def DeflateResetPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     PreservesOutsideRange m m' sb soff 112 ∧
     FramePreserved m m' (fun b => b = sb ∨ b ∈ dw.ownedList) ∧
     StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
-    NoHeapLeak m m' (fun _ => False)
+    NoHeapLeak m m' (fun _ => False) ∧
+    DeflateRestSlack prog.tags m' dw
 
-def FrozenDeflateResetPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def FrozenDeflateResetLivePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  DeflateResetPost prog gEnv m0 os0 m os args ret m' os' ∧
+  DeflateResetLivePost prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ sb soff dw, args = [.ptr sb soff] ∧ DeflateAllocInv prog.tags m (.ptr sb soff) dw ∧
     LocalEffect m m' os os' [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
       (fun b => b ∈ dw.ownedList) (fun _ => False) (fun _ => False)
+
+/-- `deflateReset` precondition (admits `strm == Z_NULL`, returning `Z_STREAM_ERROR`). -/
+def DeflateResetPre := DeflateResetKeepPre
+
+def DeflateResetPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  (args = [.null] ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
+    (∃ r, ret = .int .i32 r ∧ r.toInt = -2) ∧ MemBlocksUnchanged m m') ∨
+  DeflateResetLivePost prog gEnv m0 os0 m os args ret m' os'
+
+def FrozenDeflateResetPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  (args = [.null] ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
+    (∃ r, ret = .int .i32 r ∧ r.toInt = -2) ∧ MemBlocksUnchanged m m') ∨
+  FrozenDeflateResetLivePost prog gEnv m0 os0 m os args ret m' os'
 
 def DeflateInit2Pre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -1929,7 +2005,7 @@ def DeflateInit2Post (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         FramePreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
         NoHeapLeak m m' (fun _ => False)))
 
-def FrozenDeflateInit2Post (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def FrozenDeflateInit2PostBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   DeflateInit2Post prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ strmPtr mr mb alloced, args.head? = some strmPtr ∧
@@ -1938,6 +2014,33 @@ def FrozenDeflateInit2Post (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∀ b, alloced b →
       (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧ b ≠ os0.errnoBlk ∧
       ∃ sb soff dw, strmPtr = .ptr sb soff ∧ DeflateStateInv prog.tags gEnv m' strmPtr dw ∧ b ∈ dw.ownedList)
+
+/-- Frozen `deflateInit2_` postcondition: `FrozenDeflateInit2PostBase` plus, on success,
+`total_in = total_out = 0`, the at-rest slack and the concrete effect, and on failure the
+preservation of every `z_stream` field except `msg`, `zalloc`, `zfree`, `opaque` and `state`
+(`state` unchanged or `NULL`). -/
+def FrozenDeflateInit2Post (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenDeflateInit2PostBase prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ strmPtr r, args.head? = some strmPtr → ret = .int .i32 r →
+    ((r.toInt = 0 ∧ ∃ sb soff dw, strmPtr = .ptr sb soff ∧
+        readNatField? prog.tags m' strmPtr "z_stream_s" "total_in" = some 0 ∧
+        readNatField? prog.tags m' strmPtr "z_stream_s" "total_out" = some 0 ∧
+        DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
+        LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
+          (fun _ => False) (fun b => b ∈ dw.ownedList) (fun _ => False) ∧
+        DeflateRestSlack prog.tags m' dw) ∨
+     (r.toInt ≠ 0 ∧
+        (strmPtr = .null → LocalEffect m m' os os [] (fun _ => False) (fun _ => False) (fun _ => False)) ∧
+        (∀ sb soff, strmPtr = .ptr sb soff →
+          LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
+            (fun _ => False) (fun _ => False) (fun _ => False) ∧
+          (∀ fld, fld ∉ (["msg", "zalloc", "zfree", "opaque", "state"] : List String) →
+            readField? prog.tags m' strmPtr "z_stream_s" fld =
+              readField? prog.tags m strmPtr "z_stream_s" fld) ∧
+          (readField? prog.tags m' strmPtr "z_stream_s" "state" =
+              readField? prog.tags m strmPtr "z_stream_s" "state" ∨
+            readField? prog.tags m' strmPtr "z_stream_s" "state" = some .null))))
 
 def DeflateInitPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -1983,7 +2086,7 @@ def DeflateInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         FramePreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
         NoHeapLeak m m' (fun _ => False)))
 
-def FrozenDeflateInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def FrozenDeflateInitPostBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   DeflateInitPost prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ strmPtr mr mb alloced, args.head? = some strmPtr ∧
@@ -1993,7 +2096,34 @@ def FrozenDeflateInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧ b ≠ os0.errnoBlk ∧
       ∃ sb soff dw, strmPtr = .ptr sb soff ∧ DeflateStateInv prog.tags gEnv m' strmPtr dw ∧ b ∈ dw.ownedList)
 
-def DeflateEndPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+/-- Frozen `deflateInit_` postcondition: `FrozenDeflateInitPostBase` plus, on success,
+`total_in = total_out = 0`, the at-rest slack and the concrete effect, and on failure the
+preservation of every `z_stream` field except `msg`, `zalloc`, `zfree`, `opaque` and `state`
+(`state` unchanged or `NULL`). -/
+def FrozenDeflateInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenDeflateInitPostBase prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ strmPtr r, args.head? = some strmPtr → ret = .int .i32 r →
+    ((r.toInt = 0 ∧ ∃ sb soff dw, strmPtr = .ptr sb soff ∧
+        readNatField? prog.tags m' strmPtr "z_stream_s" "total_in" = some 0 ∧
+        readNatField? prog.tags m' strmPtr "z_stream_s" "total_out" = some 0 ∧
+        DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
+        LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
+          (fun _ => False) (fun b => b ∈ dw.ownedList) (fun _ => False) ∧
+        DeflateRestSlack prog.tags m' dw) ∨
+     (r.toInt ≠ 0 ∧
+        (strmPtr = .null → LocalEffect m m' os os [] (fun _ => False) (fun _ => False) (fun _ => False)) ∧
+        (∀ sb soff, strmPtr = .ptr sb soff →
+          LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
+            (fun _ => False) (fun _ => False) (fun _ => False) ∧
+          (∀ fld, fld ∉ (["msg", "zalloc", "zfree", "opaque", "state"] : List String) →
+            readField? prog.tags m' strmPtr "z_stream_s" fld =
+              readField? prog.tags m strmPtr "z_stream_s" fld) ∧
+          (readField? prog.tags m' strmPtr "z_stream_s" "state" =
+              readField? prog.tags m strmPtr "z_stream_s" "state" ∨
+            readField? prog.tags m' strmPtr "z_stream_s" "state" = some .null))))
+
+def DeflateEndLivePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
   LibGlobalsOk prog gEnv m0 os0 m os ∧
   ∃ strmPtr sb soff dw, args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
@@ -2001,12 +2131,12 @@ def DeflateEndPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧
     sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList
 
-def DeflateEndPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def DeflateEndLivePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
   ∃ strmPtr sb soff dw r, args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧
-    ret = .int .i32 r ∧ (r.toInt = 0 ∨ r.toInt = 1) ∧
+    ret = .int .i32 r ∧ (r.toInt = 0 ∨ r.toInt = -3) ∧
     (∀ b ∈ dw.ownedList, m'.blocks b = none) ∧
     readField? prog.tags m' strmPtr "z_stream_s" "state" = some .null ∧
     PreservesOutsideRange m m' sb soff 112 ∧
@@ -2014,12 +2144,31 @@ def DeflateEndPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
     NoHeapLeak m m' (fun _ => False)
 
-def FrozenDeflateEndPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def FrozenDeflateEndLivePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  DeflateEndPost prog gEnv m0 os0 m os args ret m' os' ∧
+  DeflateEndLivePost prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ sb soff dw, args = [.ptr sb soff] ∧ DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw ∧
     LocalEffect m m' os os' [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
       (fun _ => False) (fun _ => False) (fun b => b ∈ dw.ownedList)
+
+/-- `deflateEnd` precondition (admits `strm == Z_NULL`, returning `Z_STREAM_ERROR`). -/
+def DeflateEndPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  (LibGlobalsOk prog gEnv m0 os0 m os ∧ args = [.null]) ∨ DeflateEndLivePre prog gEnv m0 os0 m os args
+
+/-- `deflateEnd` postcondition: `-2` on `NULL`, otherwise `0` or `Z_DATA_ERROR = -3`
+(returned when `status == BUSY_STATE`). -/
+def DeflateEndPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  (args = [.null] ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
+    (∃ r, ret = .int .i32 r ∧ r.toInt = -2) ∧ MemBlocksUnchanged m m') ∨
+  DeflateEndLivePost prog gEnv m0 os0 m os args ret m' os'
+
+def FrozenDeflateEndPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  (args = [.null] ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
+    (∃ r, ret = .int .i32 r ∧ r.toInt = -2) ∧ MemBlocksUnchanged m m') ∨
+  FrozenDeflateEndLivePost prog gEnv m0 os0 m os args ret m' os'
 
 def DeflateParamsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -2060,7 +2209,8 @@ def DeflateParamsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
         (availOut = 0 ∨ (Writable m nextOut availOut ∧
           DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
-        (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut))
+        (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
+        DeflateRestSlack prog.tags m dw)
 
 def DeflateParamsPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -2102,7 +2252,8 @@ def DeflateParamsPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         FramePreserved m m' (fun b =>
           b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
         StackPostPreserved m m' (fun b => b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
-        NoHeapLeak m m' (fun b => b ∈ dw.ownedList)))
+        NoHeapLeak m m' (fun b => b ∈ dw.ownedList) ∧
+        DeflateRestSlack prog.tags m' dw))
 
 def FrozenDeflateParamsPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -2157,7 +2308,8 @@ def DeflatePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
         (availOut = 0 ∨ (Writable m nextOut availOut ∧
           DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
-        (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut))
+        (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
+        DeflateRestSlack prog.tags m dw)
 
 def DeflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -2221,7 +2373,8 @@ def DeflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         FramePreserved m m' (fun b =>
           b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
         StackPostPreserved m m' (fun b => b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
-        NoHeapLeak m m' (fun b => b ∈ dw.ownedList)))
+        NoHeapLeak m m' (fun b => b ∈ dw.ownedList) ∧
+        DeflateRestSlack prog.tags m' dw))
 
 def FrozenDeflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -3043,21 +3196,27 @@ theorem FrozenInflateExportSpecs.toInflateMainSpecs {prog : Prog} {gEnv : Env} {
 
 /-- Frozen interface for `Zlib.Infback` (M2B), projecting directly to `Invariant.InfbackSpecs`. -/
 structure FrozenInfbackSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (userWrite : BlockSet) (userExt : ExtHandler) : Type where
+    (userWrite userIn : BlockSet) (userExt : ExtHandler) : Type where
   inflateBackInit__safe :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
-      Zlib.Infback.inflateBackInit__contract
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0)
+      (fun b => userWrite b ∨ userIn b) Zlib.Infback.inflateBackInit__contract
   inflateBack_safe :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
+    Zlib.Spec.ContractSafeCb (fun v owned m args =>
+        Zlib.Spec.DisjointSets owned userWrite ∧ Zlib.Spec.DisjointSets userIn userWrite ∧
+        Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt ∧
+        (∀ sp b, args[0]? = some sp →
+          Zlib.Spec.PtrBlock ((Zlib.Spec.readField? prog.tags m sp "z_stream_s" "next_in").getD .null) = some b →
+          ¬ userWrite b))
+      prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) (fun b => userWrite b ∨ userIn b)
       Zlib.Infback.inflateBack_contract
   inflateBackEnd_safe :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
-      Zlib.Infback.inflateBackEnd_contract
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0)
+      (fun b => userWrite b ∨ userIn b) Zlib.Infback.inflateBackEnd_contract
 
 theorem FrozenInfbackSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (s : FrozenInfbackSpecs prog gEnv m0 os0 userWrite userExt) :
-    InfbackSpecs prog gEnv m0 os0 userWrite userExt :=
+    {userWrite userIn : BlockSet} {userExt : ExtHandler}
+    (s : FrozenInfbackSpecs prog gEnv m0 os0 userWrite userIn userExt) :
+    InfbackSpecs prog gEnv m0 os0 userWrite userIn userExt :=
   ⟨s.inflateBackInit__safe, s.inflateBack_safe, s.inflateBackEnd_safe⟩
 
 /-! ### 3.5 `Gzlib` (M1D output, M2D/M3 input) -/

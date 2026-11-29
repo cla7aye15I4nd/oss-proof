@@ -185,6 +185,37 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.readField?_unchanged_of_field
   simp only [hfl, bind, Option.bind]
   exact sh.unchanged fd hmem (hname ▸ hnw)
 
+abbrev _root_.C99.Proof.VCGen.SymHeap1.mem {tags : TypeEnv} {mInit : Mem} {osInit : OSState}
+    {m : Mem} {os : OSState} {b : BlockId} {off : Int64} {schema : StructSchema}
+    {vals : FieldVals} {written : List String} {freed : BlockId → Prop}
+    (_ : SymHeap1 tags mInit osInit m os b off schema vals written freed) : Mem := m
+
+abbrev _root_.C99.Proof.VCGen.SymHeap2.mem {tags : TypeEnv} {mInit : Mem} {osInit : OSState}
+    {m : Mem} {os : OSState}
+    {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
+    {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
+    {freed : BlockId → Prop}
+    (_ : SymHeap2 tags mInit osInit m os b1 off1 schema1 vals1 w1 b2 off2 schema2 vals2 w2 freed) : Mem := m
+
+theorem _root_.C99.Proof.VCGen.SymHeap2.readField?_unchanged1
+    {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
+    {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
+    {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
+    {freed : BlockId → Prop} {stTag fld : String}
+    (sh : SymHeap2 tags mInit osInit m os b1 off1 schema1 vals1 w1 b2 off2 schema2 vals2 w2 freed)
+    (hcomp : StructSchemaComplete tags schema1)
+    (hty : schema1.ty = .structTy stTag)
+    (hnw : fld ∉ w1) :
+    readField? tags m (.ptr b1 off1) stTag fld =
+      readField? tags mInit (.ptr b1 off1) stTag fld := by
+  unfold readField?
+  rw [← hty]
+  cases hfl : fieldLayout? tags schema1.ty fld with
+  | none => rfl
+  | some p =>
+    dsimp only [bind, Option.bind]
+    exact sh.readVal_unchanged1 hcomp hfl hnw
+
 theorem _root_.C99.Proof.VCGen.SymHeap2.readField?_unchanged1_of_field
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
@@ -262,7 +293,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.libGlobalsOk
   refine LocalEffect.to_libGlobalsOk hlib sh.eff (fun x hm0x hne => ⟨?_, id, ?_⟩)
   · rintro ⟨r, hr, hrx⟩
     rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-    have hro0 := hlib.2.1 x blk0 hblk0 hne
+    have hro0 := hlib.2.1.1 x blk0 hblk0 hne
     have hinit_x : mInit.blocks x = some blk0 := (hlib.2.2.roGlobals x hm0x hne).trans hblk0
     simp only [List.mem_singleton] at hr; subst hr
     have hxb : x = b := hrx.symm
@@ -274,7 +305,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.libGlobalsOk
     have hp := hmeta.2.2.1; rw [hrw rfl, hro0.1] at hp; cases hp
   · intro hf
     rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-    have hro0 := hlib.2.1 x blk0 hblk0 hne
+    have hro0 := hlib.2.1.1 x blk0 hblk0 hne
     have hinit_x : mInit.blocks x = some blk0 := (hlib.2.2.roGlobals x hm0x hne).trans hblk0
     obtain ⟨fblk, hfblk, hfk, _⟩ := sh.eff.2.2.2.2.1 x hf
     rw [hinit_x] at hfblk; cases hfblk; rw [hro0.2] at hfk; cases hfk
@@ -312,7 +343,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.libGlobalsOk
   refine LocalEffect.to_libGlobalsOk hlib sh.eff (fun x hm0x hne => ⟨?_, id, ?_⟩)
   · rintro ⟨r, hr, hrx⟩
     rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-    have hro0 := hlib.2.1 x blk0 hblk0 hne
+    have hro0 := hlib.2.1.1 x blk0 hblk0 hne
     have hinit_x : mInit.blocks x = some blk0 := (hlib.2.2.roGlobals x hm0x hne).trans hblk0
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl
@@ -333,7 +364,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.libGlobalsOk
       have hp := hmeta.2.2.1; rw [hrw rfl, hro0.1] at hp; cases hp
   · intro hf
     rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-    have hro0 := hlib.2.1 x blk0 hblk0 hne
+    have hro0 := hlib.2.1.1 x blk0 hblk0 hne
     have hinit_x : mInit.blocks x = some blk0 := (hlib.2.2.roGlobals x hm0x hne).trans hblk0
     obtain ⟨fblk, hfblk, hfk, _⟩ := sh.eff.2.2.2.2.1 x hf
     rw [hinit_x] at hfblk; cases hfblk; rw [hro0.2] at hfk; cases hfk
@@ -1291,8 +1322,9 @@ theorem ZlibInv.update_inflate_stream
     | deflate dw =>
       refine ⟨DeflateStateInv.congr_blocks hp_own_eq
         ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_congr_block prog.tags hp_blk_eq⟩ hp_inv.1, ?_⟩
-      obtain ⟨dt, hdt⟩ := hp_inv.2
-      exact ⟨dt, by rw [readIntField?_congr_block prog.tags hp_blk_eq]; exact hdt⟩
+      obtain ⟨dt, hdt⟩ := hp_inv.2.1
+      exact ⟨⟨dt, by rw [readIntField?_congr_block prog.tags hp_blk_eq]; exact hdt⟩,
+        hp_inv.2.2.congr_block (hp_own_eq dw.stBid (by simp [StreamWit.ownedList, DeflateWitness.ownedList]))⟩
     | inflate iw2 =>
       exact InflateStateInv.congr_blocks rfl hp_own_eq hsa hroG hp_inv
     | inflateBack ibw =>

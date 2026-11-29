@@ -47,7 +47,7 @@ def lenSubExit (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
   ∃ rv sf sv cv lv, IbCore ctx strict rv sf sv s ∧ sv.here = some cv ∧ sv.last = some lv ∧
     sf.mode = MODE_LEN ∧ IbLenTables ctx s.mem sf ∧ 1 ≤ cv.bits.toNat ∧
     lv.bits.toNat + cv.bits.toNat ≤ rv.bits ∧ rv.bits < lv.bits.toNat + cv.bits.toNat + 8 ∧
-    (strict = true → infbackProgMeas s.os rv.have_ rv.bits < n)
+    (strict = true → infbackProgMeas s.os rv.have_ rv.bits < n) ∧ IbSlotOK cv
 
 theorem vc_len_sub_for {ctx : IbCtx} {strict : Bool} {n : Nat} {k : ContPost} {s : SymState}
     (hinv0 : lenSubInv ctx strict n s (ibForMeas s) s)
@@ -108,11 +108,11 @@ theorem vc_len_sub_for {ctx : IbCtx} {strict : Bool} {n : Nat} {k : ContPost} {s
       PrefixCodeTable ctx.prog.tags s'.mem sf1.lencode sf1.lenbits used false ∧
       SubtableBitsPrefix ctx.prog.tags s'.mem tb soff lv.op.toNat ∧
       PrefOKS ctx s'.mem tb soff lv.bits.toNat lv.op.toNat rv1.bits rv1.hold ∧
-      s'.mem.blocks tb = m1.blocks tb)
+      s'.mem.blocks tb = m1.blocks tb ∧ IbSlotOK cv)
     (fun _ => rfl) (fun _ => rfl)
     (vc_sub_here_assign hc1 hlc1 (by omega) hctv1 hlast1 hLop hcnt1
       (fun cv s' hc' hos hpres hb1 _ hrdx hslot => by
-        obtain ⟨op, bits, val, h1, _, h3, _, h5⟩ := hslot
+        obtain ⟨op, bits, val, h1, hop5, h3, hval5, h5⟩ := hslot
         have hnr : ¬ (lv.val.toNat + subIdx lv.bits.toNat lv.op.toNat rv1.hold < 2 ^ sf1.lenbits) := by
           omega
         simp only [hnr, decide_false] at h5
@@ -122,21 +122,22 @@ theorem vc_len_sub_for {ctx : IbCtx} {strict : Bool} {n : Nat} {k : ContPost} {s
           rw [h1]; exact (BitVec.toNat_ofNat _ _).trans (Nat.mod_eq_of_lt h3)
         refine ⟨cv, hc', hos, hb1, by omega, ?_,
           IbLenTables.of_stk_step hc1.frame hlt1
-            (fun b hb _ => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])))
+            (fun b hb _ _ => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])))
             hc'.ibw_inv (ib_st_not_stk ctx) hstS1,
           PrefixCodeTable.congr_block (by rw [hlc1]; rfl) (hpres _ htb_here) hpct1,
           SubtableBitsPrefix.congr_block (hpres _ htb_here) hsub1,
-          hpo1.congr (hpres _ htb_here), hpres _ htb_here⟩
+          hpo1.congr (hpres _ htb_here), hpres _ htb_here,
+          by rw [h1]; exact IbSlotOK.of_entry h5 hop5 hval5 (fun h => Bool.noConfusion h)⟩
         rw [← hoff]
         exact (readVal_eq_of_blocks_eq _ (hpres _ htb_here) _ _).trans hrdx)) ?_
-  rintro s2 ⟨cv, hc2, hos2, hb1, hsum2, hrd2, hlt2, hpct2, hsub2, hpo2, htb2⟩
+  rintro s2 ⟨cv, hc2, hos2, hb1, hsum2, hrd2, hlt2, hpct2, hsub2, hpo2, htb2, hsl2⟩
   -- `if ((unsigned)(last.bits + here.bits) <= bits) break;`
   refine ib_seq1 (fun s' => s' = s2 ∧ rv1.bits < lv.bits.toNat + cv.bits.toNat) (fun _ => rfl)
     (fun _ => rfl) (vc_sub_break hc2 rfl hlast1 (fun hle => ?_) (fun hlt => ⟨rfl, hlt⟩)) ?_
   · show k.normal (s2.exitBlock _ _)
     rw [exitBlock_same_len (hc2.regs_len.trans hrl.symm) (hc2.stack_len.trans hsl.symm)]
     exact hk s2 ⟨rv1, sf1, _, cv, lv, hc2, rfl, hlast1, hmo1, hlt2, hb1, hle, hpo2.brk hrd2 hb1,
-      fun hs => by rw [hos2]; exact hme1 hs⟩
+      fun hs => by rw [hos2]; exact hme1 hs, hsl2⟩
   rintro s3 ⟨hs3, hlt3⟩
   subst s3
   -- `PULLBYTE();`
@@ -153,10 +154,10 @@ theorem vc_len_sub_for {ctx : IbCtx} {strict : Bool} {n : Nat} {k : ContPost} {s
     refine ⟨rfl, ?_⟩
     rw [exitBlock_same_len (hcg.regs_len.trans hrl.symm) (hcg.stack_len.trans hsl.symm)]
     exact hg _ hgl
-  · have htbeq : s'.mem.blocks tb = m3.blocks tb := hpres _ htb_next htbS3
+  · have htbeq : s'.mem.blocks tb = m3.blocks tb := hpres _ htb_next (hlt1.lencode_pk hlc1) htbS3
     have hlt' : IbLenTables ctx s'.mem sf1 :=
       IbLenTables.of_stk_step hc2.frame hlt2
-        (fun b hb hS => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])) hS)
+        (fun b hb hk hS => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])) hk hS)
         hc'.ibw_inv (ib_st_not_stk ctx) hstS3
     have hpct' := PrefixCodeTable.congr_block (by rw [hlc1]; rfl) htbeq hpct2
     have hsub' := SubtableBitsPrefix.congr_block htbeq hsub2

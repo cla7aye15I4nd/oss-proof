@@ -83,12 +83,11 @@ theorem vc_state_assign {prog : Prog} {strict : Bool} {contracts : ContractEnv} 
 /-- Prologue obligation from statement 15 on, after `state = strm->state` (`state` register holds
 `&ibw.stBid`). -/
 def IbAfterStateW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (userWrite : BlockSet) (userExt : ExtHandler) : Prop :=
-  (∀ v0 owned0, DisjointSets owned0 userWrite →
-    SafeUserCallbacks prog.tags m0 v0 owned0 userWrite userExt) →
+    (userWrite userIn : BlockSet) (userExt : ExtHandler) : Prop :=
   (∀ ctx : IbCtx, IbTailOK ctx) →
   ∀ v owned m os (sb : BlockId) (a1 a2 a3 a4 : Val) (ibw : InflateBackWitness),
     ZlibInv prog gEnv m0 os0 v owned m os →
+    IbCbPre prog m0 userWrite userIn userExt v owned m [.ptr sb 0, a1, a2, a3, a4] →
     inflateBack_contract.pre prog.tags owned v m [.ptr sb 0, a1, a2, a3, a4] →
     Zlib.Spec.ArgsWellTyped prog inflateBack_contract.paramTys false [.ptr sb 0, a1, a2, a3, a4] →
     (∀ a ∈ [.ptr sb 0, a1, a2, a3, a4],
@@ -104,7 +103,7 @@ def IbAfterStateW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     ContOKGen prog zlibPointerConfig W (prog.fnStatics "inflateBack" ++ prog.globalEnv) Q
       infbackTU_fn_inflateBack.retTy [cur] kpB (.blockEnd env blks k) →
     (∀ rv m' os', kpB.onReturn rv m' os' =
-      IbPostC (IbRetQ prog gEnv m0 os0 userWrite v owned m os [.ptr sb 0, a1, a2, a3, a4]) m os
+      IbPostC (IbRetQ prog gEnv m0 os0 userWrite userIn v owned m os [.ptr sb 0, a1, a2, a3, a4]) m os
         [.ptr sb 0, a1, a2, a3, a4] rv m' os') →
     IbDeclPost prog.tags (ibParamRegs [.ptr sb 0, a1, a2, a3, a4]) m os ⟨regs, stk, mem, os⟩ nb hb lb →
     Refines prog.tags (prog.fnStatics "inflateBack" ++ prog.globalEnv) cur1 [cur]
@@ -114,10 +113,10 @@ def IbAfterStateW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (.stmts (infbackFnStmts.drop 15) (.blockEnd env blks k)))
 
 theorem ibAfterNullW_of_afterState {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (hafter : IbAfterStateW prog gEnv m0 os0 userWrite userExt) :
-    IbAfterNullW prog gEnv m0 os0 userWrite userExt := by
-  intro hcb htl v owned m os sb a1 a2 a3 a4 hInv hpre hawt hdisj strict W hm hbud Q cur env blks k s'
+    {userWrite userIn : BlockSet} {userExt : ExtHandler}
+    (hafter : IbAfterStateW prog gEnv m0 os0 userWrite userIn userExt) :
+    IbAfterNullW prog gEnv m0 os0 userWrite userIn userExt := by
+  intro htl v owned m os sb a1 a2 a3 a4 hInv hcbp hpre hawt hdisj strict W hm hbud Q cur env blks k s'
     nb hb lb cur1 env1 blks1 m1' kpB hk hret hpost hr
   have hsr : StreamReady prog.tags owned v m (.ptr sb 0) .inflateBack := by
     have hpre' := hpre
@@ -152,19 +151,18 @@ theorem ibAfterNullW_of_afterState {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     · subst hregs
       exact vc_state_assign rfl (zStreamLayoutOK_of_init hInv.toAllProps) hst ⟨sblk0, hsb_mem.trans hsb0⟩ rfl
     · rintro cur2 s2 env2 blks2 m2 hr2 rfl
-      exact hafter hcb htl v owned m os sb a1 a2 a3 a4 ibw hInv hpre hawt hdisj hhas hibw hm hbud Q cur
+      exact hafter htl v owned m os sb a1 a2 a3 a4 ibw hInv hcbp hpre hawt hdisj hhas hibw hm hbud Q cur
         env blks k regs stk mem nb hb lb cur2 env2 blks2 m2 kpB hk hret hpost hr2
 
 /-- `inflateBack_safe` from `LenTailW` and the post-statement-14 prologue obligation. -/
 theorem inflateBack_safe_afterState {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
+    {userWrite userIn : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0)
-    (hcb : ∀ v0 owned0, DisjointSets owned0 userWrite →
-      SafeUserCallbacks prog.tags m0 v0 owned0 userWrite userExt)
     (htail : ∀ (ctx : IbCtx) strict, LenTailW ctx strict)
-    (hafter : IbAfterStateW prog gEnv m0 os0 userWrite userExt) :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
+    (hafter : IbAfterStateW prog gEnv m0 os0 userWrite userIn userExt) :
+    ContractSafeCbLocal (IbCbPre prog m0 userWrite userIn userExt) prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) (fun b => userWrite b ∨ userIn b)
       Zlib.Infback.inflateBack_contract :=
-  inflateBack_safe_afterNull h hcb htail (ibAfterNullW_of_afterState hafter)
+  inflateBack_safe_afterNull h htail (ibAfterNullW_of_afterState hafter)
 
 end Zlib.Proof.Infback

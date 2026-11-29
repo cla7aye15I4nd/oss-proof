@@ -24,18 +24,18 @@ theorem IbStateAt.congr_mid {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {lo hi : 
     (hlo' 8 _ (by rw [sizeofTy_int]; decide) (Or.inl (by rw [sizeofTy_int]; change 12 ≤ lo; omega))).trans r1,
     (hlo' 12 _ (by rw [sizeofTy_int]; decide) (Or.inl (by rw [sizeofTy_int]; change 16 ≤ lo; omega))).trans r2,
     (hlo' 76 _ (by rw [sizeofTy_int]; decide) (Or.inl (by rw [sizeofTy_int]; change 80 ≤ lo; omega))).trans r3,
-    (hlo' 108 _ (by rw [sizeofTy_int]; decide) (Or.inr hhi)).trans r4,
-    (hlo' 112 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))).trans r5,
-    (hlo' 116 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))).trans r6,
-    (hlo' 120 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by omega))).trans r7,
-    (hlo' 128 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by omega))).trans r8,
-    (hlo' 136 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))).trans r9,
-    (hlo' 140 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))).trans r10,
-    (hlo' 144 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))).trans r11,
-    (hlo' 148 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))).trans r12,
-    (hlo' 152 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))).trans r13,
-    (hlo' 156 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))).trans r14,
-    (hlo' 160 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by omega))).trans r15⟩
+    IbRdK.congr (hlo' 108 _ (by rw [sizeofTy_int]; decide) (Or.inr hhi)) r4,
+    IbRdK.congr (hlo' 112 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))) r5,
+    IbRdK.congr (hlo' 116 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))) r6,
+    IbRdK.congr (hlo' 120 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by omega))) r7,
+    IbRdK.congr (hlo' 128 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by omega))) r8,
+    IbRdK.congr (hlo' 136 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))) r9,
+    IbRdK.congr (hlo' 140 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))) r10,
+    IbRdK.congr (hlo' 144 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))) r11,
+    IbRdK.congr (hlo' 148 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))) r12,
+    IbRdK.congr (hlo' 152 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))) r13,
+    IbRdK.congr (hlo' 156 _ (by rw [sizeofTy_int]; decide) (Or.inr (by omega))) r14,
+    IbRdK.congr (hlo' 160 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by omega))) r15⟩
 
 /-- `strm->fld = x;` for a `uInt` stream field at `off < 56` and a `u32` register `x`. -/
 theorem vc_strm_store_u32 {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}

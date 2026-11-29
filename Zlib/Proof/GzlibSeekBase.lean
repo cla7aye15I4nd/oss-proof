@@ -549,7 +549,7 @@ theorem gz_reset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
               Or.inl ⟨rfl, hni_ok.elim And.right fun ⟨o, heq, hle, _⟩ => Or.inr ⟨o, by omega, heq⟩⟩⟩, hdir1, ?_⟩
           intro hd0
           obtain ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw, hout_m, hout_k, hout_p, hout_sz, hout_al, hout_f,
-            hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytes⟩ := hdir0 hd0
+            hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytes, hslk_d⟩ := hdir0 hd0
           have hout_eq : m8.blocks outBid = m.blocks outBid := hother_pres outBid (by rw [houtw]; simp) (by simp [hout_m])
           have hdw_eq : ∀ b ∈ dw.ownedList, m8.blocks b = m.blocks b := fun b hb =>
             hother_pres b (by rw [hstrw]; simp [GzWitness.streamOwnedList, hb]) (by obtain ⟨_, hbd, _, _⟩ := hdw.owned_heap b hb; simp [hbd])
@@ -571,7 +571,7 @@ theorem gz_reset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
              let ⟨a, ha⟩ := hacc.2.2.1; ⟨a, by unfold readNatField?; rw [hst_pres "adler" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩,
              let ⟨a, ha⟩ := hacc.2.2.2; ⟨a, by unfold readIntField?; rw [hst_pres "data_type" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩⟩,
             hxnext8, by rw [hst_pres "next_out" _ (by gz_schema_field_tac) (by decide)]; exact hno,
-            by unfold readNatField?; rw [hst_pres "avail_out" _ (by gz_schema_field_tac) (by decide)]; exact havo, hle1, hle2, hbytes⟩
+            by unfold readNatField?; rw [hst_pres "avail_out" _ (by gz_schema_field_tac) (by decide)]; exact havo, hle1, hle2, hbytes, hslk_d.congr_block (hdw_eq dw.stBid (.head _))⟩
       have heff_blk := OSLocalEffect.ranges_to_block1 (fun r hr => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl) heff8
       have hfrozen : FrozenGzResetPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] .void m8 os :=
         ⟨⟨rfl, hlib8, rfl, rfl, hstk8, rfl, .ptr gw.gzBid 0, gw, rfl, rfl, hfr8, hgz_inv8, hfp8, hnhl8⟩, gw, rfl, hgz_inv8, heff_blk⟩
@@ -986,7 +986,7 @@ theorem gzStateInv_of_gz_mut {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os 
         by rw [hst_pres "next_in" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.2.1; dsimp only; omega)]; exact hni,
         by unfold readNatField?; rw [hst_pres "avail_in" _ (by gz_schema_field_tac) (fun r hr => by have := hav_disj r hr; dsimp only; omega)]; exact havi, hok⟩,
       fun hd1 => hdir1 hd1, fun hd0 => ?_⟩
-    obtain ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw, hout_m, hout_k, hout_p, hout_sz, hout_al, hout_f, hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytes⟩ := hdir0 hd0
+    obtain ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw, hout_m, hout_k, hout_p, hout_sz, hout_al, hout_f, hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytes, hslk_d⟩ := hdir0 hd0
     have hout_eq' := hother_pres outBid (by rw [houtw]; simp) (by simp [hout_m])
     have hdw_eq' : ∀ b ∈ dw.ownedList, m'.blocks b = m.blocks b := fun b hb => hother_pres b (by rw [hstrw]; simp [GzWitness.streamOwnedList, hb]) (by obtain ⟨_, hbd, _, _⟩ := hdw.owned_heap b hb; simp [hbd])
     have hxnext' : readField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr outBid (Int64.ofNat xOff)) := by
@@ -1005,7 +1005,7 @@ theorem gzStateInv_of_gz_mut {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os 
        let ⟨a, ha⟩ := hacc.2.2.1; ⟨a, by unfold readNatField?; rw [hst_hi "adler" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩,
        let ⟨a, ha⟩ := hacc.2.2.2; ⟨a, by unfold readIntField?; rw [hst_hi "data_type" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩⟩,
       hxnext', by rw [hst_hi "next_out" _ (by gz_schema_field_tac) (by decide)]; exact hno,
-      by unfold readNatField?; rw [hst_hi "avail_out" _ (by gz_schema_field_tac) (by decide)]; exact havo, hle1, hle2, hbytes⟩
+      by unfold readNatField?; rw [hst_hi "avail_out" _ (by gz_schema_field_tac) (by decide)]; exact havo, hle1, hle2, hbytes, hslk_d.congr_block (hdw_eq' dw.stBid (.head _))⟩
 
 def GzFilePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (extra : List Val → Prop) (m : Mem) (os : OSState) (args : List Val) : Prop :=
   LibGlobalsOk prog gEnv m0 os0 m os ∧ ∃ file rest, args = file :: rest ∧ extra rest ∧

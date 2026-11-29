@@ -34,10 +34,10 @@ noncomputable def deflateResetKeepSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {o
 theorem deflateResetKeep_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
-    (hpo : FrozenDeflateResetKeepPost prog gEnv m0 os0 m os args rv m1 os') :
-    FrozenDeflateResetKeepPost prog gEnv m0 os0 m os args rv m2 os' := by
+    (hpo : FrozenDeflateResetKeepLivePost prog gEnv m0 os0 m os args rv m1 os') :
+    FrozenDeflateResetKeepLivePost prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hpo with ⟨⟨hrv, hos, hlib, strmPtr, sb, soff, dw, harg, hsp, halloc, hready, himp, hacc, hti, hto, hgz,
-    hwrap, hstrm, hmsg, hpres, hfp, hspp, hnhl⟩, sbF, soffF, dwF, hargF, hallocF, heff⟩
+    hwrap, hstrm, hmsg, hpres, hfp, hspp, hnhl, hslk, hlf⟩, sbF, soffF, dwF, hargF, hallocF, heff⟩
   subst hsp
   exact ⟨⟨hrv, hos, LibGlobalsOk.congr_blocks hblks hlib, .ptr sb soff, sb, soff, dw, harg, rfl, halloc,
     hready.congr_blocks (hblks sb) (fun b _ => hblks b),
@@ -51,7 +51,7 @@ theorem deflateResetKeep_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     (readField?_congr_block prog.tags (hblks sb)).trans hmsg,
     PreservesOutsideRange.congr_blocks_right hblks hpres,
     FramePreserved.congr_blocks_right hblks hfp, StackPostPreserved.congr_blocks_right hle hblks hspp,
-    NoHeapLeak.congr_blocks_right hblks hnhl⟩,
+    NoHeapLeak.congr_blocks_right hblks hnhl, hslk.congr_block (hblks dw.stBid), (readIntField?_congr_block prog.tags (hblks dw.stBid)).trans hlf⟩,
     sbF, soffF, dwF, hargF, hallocF, heff.post_ext hle hblks⟩
 
 theorem deflateResetKeep_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem}
@@ -59,12 +59,12 @@ theorem deflateResetKeep_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_af
     (h : InitLibzAllProps prog gEnv m0 os0)
     (hslot : StackSlotExt bs m_clean m)
     (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
-    (hp : DeflateResetKeepPre prog gEnv m0 os0 m_clean os args)
-    (hpo : FrozenDeflateResetKeepPost prog gEnv m0 os0 m os args rv m_after os') :
-    FrozenDeflateResetKeepPost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+    (hp : DeflateResetKeepLivePre prog gEnv m0 os0 m_clean os args)
+    (hpo : FrozenDeflateResetKeepLivePost prog gEnv m0 os0 m os args rv m_after os') :
+    FrozenDeflateResetKeepLivePost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   rcases hp with ⟨hlib_c, _, sb_c, soff_c, dw_c, rfl, rfl, htc, _, _, _⟩
   rcases hpo with ⟨⟨hrv, hos, hlib_a, strmPtr, sb, soff, dw, harg, hsp, halloc, hready, himp, hacc, hti, hto, hgz,
-    hwrap, hstrm, hmsg, hpres, hfp, hspp, hnhl⟩, sbF, soffF, dwF, hargF, hallocF, heff⟩
+    hwrap, hstrm, hmsg, hpres, hfp, hspp, hnhl, hslk, hlf⟩, sbF, soffF, dwF, hargF, hallocF, heff⟩
   subst hsp
   injection harg with e1; injection e1 with e1a e1b; subst sb_c soff_c
   injection hargF with e2; injection e2 with e2a e2b; subst sbF soffF
@@ -98,7 +98,7 @@ theorem deflateResetKeep_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_af
     (readField?_congr_block prog.tags hsb_d).trans hmsg,
     hslot.drop_preservesOutsideRange hsb_not hpres,
     Zlib.Proof.TreesCore.FramePreserved.dropBlks_step hslot hfp, sppDrop_dr hslot hspp,
-    hslot.drop_noHeapLeak hnhl⟩,
+    hslot.drop_noHeapLeak hnhl, hslk.congr_block hst_d, (readIntField?_congr_block prog.tags hst_d).trans hlf⟩,
     sb, soff, dwF, rfl, allocInv_back_dr hslot hsb_not hallocF,
     LocalEffect.post_drop hslot heff (fun _ _ hf => False.elim hf)⟩
 
@@ -107,12 +107,12 @@ noncomputable def deflateResetKeepSpecOf {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hvc : vcFn prog zlibPointerConfig (deflateResetKeepSpecs h userExt)
       deflateTU_fn_deflateResetKeep deflateResetKeepAnn
-      (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0)) :
+      (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateResetKeep
-      (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0) := by
+      (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0) := by
   refine FrozenCallSpec.of_vcFn_localEffect (deflateResetKeepSpecs h userExt)
     deflateTU_fn_deflateResetKeep deflateResetKeepAnn
-    (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0)
+    (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0)
     h.prog_fns_deflateResetKeep deflateResetKeepAnn_erase
     (fun p hp => by simp [deflateTU_fn_deflateResetKeep] at hp; subst hp; rfl)
     (Or.inl rfl) ?heff deflateResetKeep_post_ext (fun hslot hp => deflateResetPre_mono hslot hp)

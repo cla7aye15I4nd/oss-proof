@@ -18,11 +18,7 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
-def LongestMatchPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  LongestMatchPre prog gEnv m0 os0 m os args ∧
-  ∀ stBid sb soff, args.head? = some (.ptr stBid 0) →
-    readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) → sb ≠ stBid
+abbrev LongestMatchPre2 := @LongestMatchPre
 
 theorem lm_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {m : Mem} {os : OSState} {args : List Val}
@@ -33,9 +29,9 @@ theorem lm_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hit : LmIter prog c bl cm' { regs := r, stack := [], mem := m', os := c.os0 })
     {v : Nat} (hv : (v = bl ∧ bl ≤ c.look) ∨ (v = c.look ∧ c.look < bl)) :
     FrozenLongestMatchPost prog gEnv m0 os0 m os args (.int .u32 (BitVec.ofNat 32 v)) m' os := by
-  obtain ⟨⟨hlib, sPtr, curMatch, strmPtr, dw, lvl, wsize, hsize, strstart, lookahead, prevLen,
+  obtain ⟨hlib, sPtr, curMatch, strmPtr, dw, lvl, wsize, hsize, strstart, lookahead, prevLen,
     highWater, hargs, hsptr, hinv, r_lv, hlv0, r_ws, r_hs, r_ss, r_la, r_pl, r_hw, hreach, hma,
-    hrest⟩, hsbne⟩ := hpre
+    hrest⟩ := hpre
   subst hsptr
   have hstc : c.stBid = dw.stBid := by
     rw [hargs] at hst; simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hst
@@ -66,7 +62,10 @@ theorem lm_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hstrmf := hinv.1.2.2.2.2.2.2.2.1
   obtain ⟨sb, soff, rfl⟩ := strmPtr_ptr_of_state_field hinv.1.2.2.1
   obtain ⟨sblk, hsblk⟩ := strm_blk_some_of_state_field h hinv.1.2.2.1
-  have hsb_ne : sb ≠ dw.stBid := hsbne dw.stBid sb soff (by rw [hargs]; rfl) hstrmf
+  have hsb_ne : sb ≠ dw.stBid := by
+    obtain ⟨sb', soff', hsp', hsbn⟩ := hrest.2.2.2.2.2.2
+    cases hsp'
+    exact fun e => hsbn (by rw [e]; simp [DeflateWitness.ownedList])
   have hsb_eq := hkeep sb hsb_ne (by simp [hsblk])
   obtain ⟨stblk0, hb0, hk0, hp0, _⟩ := hinv.1.2.1
   have hst_meta : ∀ s0, m.blocks dw.stBid = some s0 →
@@ -112,7 +111,7 @@ theorem lm_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine LocalEffect.to_libGlobalsOk hlib heff (fun x hm0x hne => ⟨touchesBlock_nil x, ?_, id⟩)
     rintro rfl
     obtain ⟨blk0, hblk0_g⟩ := Option.isSome_iff_exists.mp hm0x
-    have hro := hlib.2.1 _ blk0 hblk0_g hne
+    have hro := hlib.2.1.1 _ blk0 hblk0_g hne
     have hm_g := (hlib.2.2.roGlobals _ hm0x hne).trans hblk0_g
     rw [hm_g] at hb0; cases hb0; rw [hp0] at hro; cases hro.1
   refine ⟨⟨rfl, hlib', .ptr dw.stBid 0, curMatch, .ptr sb soff, dw, wsize, strstart, lookahead, prevLen,

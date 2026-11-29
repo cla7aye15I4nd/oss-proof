@@ -98,18 +98,18 @@ theorem lenFastPostVC_holds {ctx : IbCtx} {strict : Bool} : LenFastPostVC ctx st
     ⟨hm32, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, t1, t2, t3, r_m',
       (hpres 12 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inl (by rw [sizeofTy_int]; decide))).trans r2,
       (hpres 76 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inl (by rw [sizeofTy_int]; decide))).trans r3,
-      (hpres 108 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))).trans r4,
-      (hpres 112 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))).trans r5,
-      (hpres 116 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))).trans r6,
-      (hpres 120 _ (by rw [sizeofTy_ptr]; decide) (by decide) (Or.inr (by decide))).trans r7,
-      (hpres 128 _ (by rw [sizeofTy_ptr]; decide) (by decide) (Or.inr (by decide))).trans r8,
-      (hpres 136 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))).trans r9,
-      (hpres 140 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))).trans r10,
-      (hpres 144 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))).trans r11,
-      (hpres 148 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))).trans r12,
-      (hpres 152 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))).trans r13,
-      (hpres 156 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))).trans r14,
-      (hpres 160 _ (by rw [sizeofTy_ptr]; decide) (by decide) (Or.inr (by decide))).trans r15⟩
+      IbRdK.congr (hpres 108 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))) r4,
+      IbRdK.congr (hpres 112 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))) r5,
+      IbRdK.congr (hpres 116 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))) r6,
+      IbRdK.congr (hpres 120 _ (by rw [sizeofTy_ptr]; decide) (by decide) (Or.inr (by decide))) r7,
+      IbRdK.congr (hpres 128 _ (by rw [sizeofTy_ptr]; decide) (by decide) (Or.inr (by decide))) r8,
+      IbRdK.congr (hpres 136 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))) r9,
+      IbRdK.congr (hpres 140 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))) r10,
+      IbRdK.congr (hpres 144 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))) r11,
+      IbRdK.congr (hpres 148 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))) r12,
+      IbRdK.congr (hpres 152 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))) r13,
+      IbRdK.congr (hpres 156 _ (by rw [sizeofTy_int]; decide) (by decide) (Or.inr (by decide))) r14,
+      IbRdK.congr (hpres 160 _ (by rw [sizeofTy_ptr]; decide) (by decide) (Or.inr (by decide))) r15⟩
   -- stack cells
   have hhereB : m''.blocks ctx.hereBid = m.blocks ctx.hereBid := by
     obtain ⟨⟨hblk, hhb, _⟩, _⟩ := hereC
@@ -126,18 +126,18 @@ theorem lenFastPostVC_holds {ctx : IbCtx} {strict : Bool} : LenFastPostVC ctx st
       hereC.congr_block hhereB, lastC.congr_block hlastB⟩
   -- input buffer
   have hinF : IbInBuf ctx m'' aIn' nIn' := by
-    refine IbInBuf.congr_blocks (m1 := m') (fun b h1 h2 h3 h4 _ => hmut.2.1 b
+    refine IbInBuf.congr_blocks (m1 := m') (fun b h1 h2 h3 h4 _ _ => hmut.2.1 b
       (fun h => h4 (h ▸ by simp [IbCtx.stkBlks]))) ⟨Or.inr ⟨_, _, hnIn'⟩, ?_⟩
     by_cases h0 : aIn' = 0
     · exact Or.inl h0
-    · rcases hc.in_buf with ⟨_, hz | ⟨_, ib0, io0, hnx0, _, hib_w, hib_sb, hib_st, hib_stk⟩⟩
+    · rcases hc.in_buf with ⟨_, hz | ⟨_, ib0, io0, hnx0, _, hib_w, hib_sb, hib_st, hib_stk, hib_uw⟩⟩
       · omega
       · rw [hnx] at hnx0
         injection hnx0 with e1 e2
         subst e1 e2
         rcases hrd_in' with h | hR
         · exact absurd h h0
-        · exact Or.inr ⟨by omega, ib, _, hnIn', by rw [← hnIn']; exact hR, hib_w, hib_sb, hib_st, hib_stk⟩
+        · exact Or.inr ⟨by omega, ib, _, hnIn', by rw [← hnIn']; exact hR, hib_w, hib_sb, hib_st, hib_stk, hib_uw⟩
   -- window
   have hwinF : IbWin ctx m'' sf.whave aOut' (.ptr ctx.ibw.winBid X) := by
     refine IbWin.congr_win hwin_n ⟨hc.win_ok.1, by omega, ?_, ?_⟩

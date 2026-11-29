@@ -155,7 +155,7 @@ def RKSeg6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     FrozenTrInitPost prog gEnv m0 os0 mA os [.ptr dw.stBid 0] .void mB os →
     RKH prog.tags mB os mF sb soff dw.stBid v1 [] v3 w3 →
     (∀ x ∈ w3, x = "matches") → v3 "matches" = some (.int .u32 mv) →
-    (∀ m', FrozenDeflateResetKeepPost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) m' os →
+    (∀ m', FrozenDeflateResetKeepLivePost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) m' os →
       k.onReturn (.int .i32 0) m' os) →
     vcStmtListGen true prog zlibPointerConfig (deflateResetKeepSpecs h userExt).toContracts gEnv (.int .i32) k
       { regs := rkRegs sb soff dw.stBid, stack := [], mem := mF, os := os }

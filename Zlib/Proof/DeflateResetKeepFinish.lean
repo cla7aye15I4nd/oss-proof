@@ -116,7 +116,7 @@ def RKAsm (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     readNatField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "match_length" = some 2 →
     readNatField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "prev_length" = some 2 →
     readIntField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "match_available" = some 0 →
-    FrozenDeflateResetKeepPost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) mG os
+    FrozenDeflateResetKeepLivePost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) mG os
 
 theorem castI64_dr (ss : Nat) (h : ss < 2 ^ 32) :
     BitVec.ofInt IntKind.i64.bits ((ss : Int) % 4294967296) = BitVec.ofNat 64 ss := by

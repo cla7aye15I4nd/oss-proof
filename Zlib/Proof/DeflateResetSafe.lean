@@ -4,7 +4,7 @@ import Zlib.Proof.DeflateInitEndSafe
 /-!
 # `deflateReset`: `NULL`-aware core specs and public API safety (`Zlib.Proof.DeflateResetSafe`)
 
-`DeflateResetKeepPre` / `DeflateResetPre` exclude `strm == Z_NULL`, but the contract's
+`DeflateResetKeepLivePre` / `DeflateResetLivePre` exclude `strm == Z_NULL`, but the contract's
 `stream_alive` admits it (`deflateStateCheck` then makes both functions return `Z_STREAM_ERROR`).
 The `*Core*` predicates add that case.
 -/
@@ -50,25 +50,13 @@ local macro "vc_steps" : tactic => `(tactic| (
   vc_unfold_to_loop
   try simp only [forall_eq, eq_self, true_and, and_true]))
 
-def DeflateResetKeepCorePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  (LibGlobalsOk prog gEnv m0 os0 m os ∧ args = [.null]) ∨ DeflateResetKeepPre prog gEnv m0 os0 m os args
+abbrev DeflateResetKeepCorePre := @DeflateResetKeepPre
 
-def DeflateResetKeepCorePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  (args = [.null] ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
-    (∃ r, ret = .int .i32 r ∧ r.toInt = -2) ∧ MemBlocksUnchanged m m') ∨
-  FrozenDeflateResetKeepPost prog gEnv m0 os0 m os args ret m' os'
+abbrev DeflateResetKeepCorePost := @FrozenDeflateResetKeepPost
 
-def DeflateResetCorePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  (LibGlobalsOk prog gEnv m0 os0 m os ∧ args = [.null]) ∨ DeflateResetPre prog gEnv m0 os0 m os args
+abbrev DeflateResetCorePre := @DeflateResetPre
 
-def DeflateResetCorePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  (args = [.null] ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
-    (∃ r, ret = .int .i32 r ∧ r.toInt = -2) ∧ MemBlocksUnchanged m m') ∨
-  FrozenDeflateResetPost prog gEnv m0 os0 m os args ret m' os'
+abbrev DeflateResetCorePost := @FrozenDeflateResetPost
 
 theorem deflateResetKeepCore_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
@@ -193,7 +181,7 @@ theorem deflateResetCoreNN_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       (DeflateResetKeepCorePre prog gEnv m0 os0) (DeflateResetKeepCorePost prog gEnv m0 os0)) :
     vcFn prog zlibPointerConfig (deflateResetCoreSpecs h userExt fk)
       deflateTU_fn_deflateReset deflateResetAnn
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0) := by
+      (DeflateResetLivePre prog gEnv m0 os0) (FrozenDeflateResetLivePost prog gEnv m0 os0) := by
   let fl := lmInitSpec h userExt
   have hsym_k : fk.spec.sym = "deflateResetKeep" := fk.sym_eq
   have hsym_l : fl.spec.sym = "lm_init" := fl.sym_eq

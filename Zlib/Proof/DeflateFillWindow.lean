@@ -528,24 +528,8 @@ theorem fillWindow_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : 
 
 /-! ## Strengthened postcondition for the callers (`deflate_huff` / `deflate_rle`) -/
 
-/-- Fields of `internal_state` that `fill_window` may write. -/
-def fwChanged : List String :=
-  ["ins_h", "block_start", "strstart", "match_start", "lookahead", "insert", "high_water", "slid"]
-
-/-- `FrozenFillWindowPost'` plus the caller-facing progress (M4) and preservation (M5) clauses, in the
-form used by the `deflate_huff` / `deflate_rle` proofs (`FillWindowPost2`), with M5 in its general
-form: every `internal_state` field that `fill_window` never writes reads the same. -/
-def FillWindowPostStrong (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenFillWindowPost' prog gEnv m0 os0 m os args ret m' os' ∧
-  ∃ stBid sb soff look' availIn', args = [.ptr stBid 0] ∧
-    readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
-    readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "lookahead" = some look' ∧
-    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some availIn' ∧
-    (262 ≤ look' ∨ availIn' = 0) ∧
-    (∀ fld, fld ∉ fwChanged →
-      readField? prog.tags m' (.ptr stBid 0) "internal_state" fld =
-        readField? prog.tags m (.ptr stBid 0) "internal_state" fld)
+/-- The strong `fill_window` postcondition is now the frozen `FrozenFillWindowPost`. -/
+abbrev FillWindowPostStrong := @FrozenFillWindowPost
 
 theorem fillWindowStrong_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val}
@@ -629,8 +613,6 @@ noncomputable def fwSpecOfStrong {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       Zlib.Deflate.deflateTU_fn_fill_window (FillWindowPre prog gEnv m0 os0) (FillWindowPostStrong prog gEnv m0 os0)) :
     FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
       Zlib.Deflate.deflateTU_fn_fill_window (FillWindowPre prog gEnv m0 os0) (FrozenFillWindowPost prog gEnv m0 os0) :=
-  fwFrozenWeakenPost f (fun _ _ _ _ _ _ _ hpo => hpo.1)
-    (fun _ h1 h2 h3 h4 h5 hp hpo => fillWindow_post_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo)
-    (fun _ h1 h2 h3 h4 h5 hp hpo => fillWindow_post_drop ⟨h1, h2, h3, h4, h5⟩ hp hpo)
+  f
 
 end Zlib.Proof

@@ -105,7 +105,89 @@ theorem gzw_zero_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       (by rw [hg1]; exact hav) hle (fun blk' hb' => by rw [hblk] at hb'; cases hb'; exact hby)
     rw [hg1] at this; exact this
   · -- `gz_comp` failed before the loop
-    sorry
-  · sorry
+    subst hrv
+    obtain ⟨o, hnI, hle, hby⟩ := hslice ha
+    subst hnI
+    obtain ⟨gw2, hg2, hin2, hib2, F2⟩ := hpo.2 gw1 0 (by rw [hg1]; rfl) hpre1
+    have hg2g : gw2.gzBid = gw.gzBid := hg2.trans hg1
+    have hb2 : m2.blocks ib = some blk := (hib2 ib hinw).trans hblk
+    obtain ⟨nI', a', hni', hav', _, hcl', hsz2, _⟩ :=
+      gzw_inClause_after_comp hpo.1.1.1 hsz1 (by omega) hni hav hle hsz32 hblk hb2 hby
+    obtain ⟨_, hflc, _, herrc, hinc⟩ := gzw_compPostC_facts hpo hsz1 (by omega)
+    have T := gzw_frozenStepPost_trans F1 F2
+    have T' := gzw_frozen_upgrade_clause T (sz := sz1) (ib := ib) (by rw [hg2g]; exact hsz2) (by omega)
+      (by rw [hg2g, hinc]; exact hin)
+      (fun blk' hb' => by
+        rw [hb2] at hb'; cases hb'
+        exact ⟨nI', a', by rw [hg2g]; exact hni', by rw [hg2g]; exact hav', hcl'⟩)
+    show FrozenGzZeroPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os2
+    refine ⟨⟨gwE, BitVec.ofInt 32 (-1), gw2, by rw [hgE], rfl, Or.inr (by decide), T'.1, fun fld hf => ?_,
+      fun s hs hp => ?_, fun _ => ?_, fun h => absurd h (by decide)⟩, gwE, gw2, by rw [hgE], T'⟩
+    · have hf' : fld ∈ (["want", "skip", "direct", "level", "strategy"] : List String) := by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢
+        rcases hf with h | h | h | h <;> simp [h]
+      rw [hg2g, hgE, hflc fld hf', hfl1 fld hf]
+    · rw [hgE] at hs
+      have e1 := hszr1 s hs hp
+      rw [hsz1] at e1; cases e1
+      rw [hg2g]; exact hsz2
+    · obtain ⟨err', he, hne⟩ := herrc (by decide)
+      exact ⟨err', by rw [hg2g]; exact he, hne⟩
+  · -- the loop entry
+    have S2 : ∃ gw2 nI2, gw2.gzBid = gw.gzBid ∧ gw2.in? = some ib ∧
+        FrozenGzWriteStepPostCore true prog gEnv m0 os0 m os gwE m2 os2 gw2 ∧
+        readNatField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "size" = some sz1 ∧
+        readField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "in" = some (.ptr ib 0) ∧
+        readNatField? prog.tags m2 (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0 ∧
+        readField? prog.tags m2 (.ptr gw.gzBid 136) "z_stream_s" "next_in" = some nI2 ∧
+        (nI2 = .null ∨ ∃ o ≤ 2 * sz1, nI2 = .ptr ib (Int64.ofNat o)) ∧
+        (∀ fld, fld ∈ (["want", "direct", "level", "strategy"] : List String) →
+          readField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m (.ptr gw.gzBid 0) "gz_state" fld) ∧
+        (∀ s, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some s → s > 0 →
+          readNatField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "size" = some s) := by
+      rcases hc2 with ⟨ha0, rfl, rfl⟩ | ⟨ha, rv, hpo, hrv⟩
+      · subst ha0
+        refine ⟨gw1, nI, hg1, hinw, F1, hsz1, hin, hav, hni, ?_, hfl1, hszr1⟩
+        rcases hcl with ⟨_, hc⟩ | ⟨o, hnI, hle, _⟩
+        · exact hc
+        · exact Or.inr ⟨o, by omega, hnI⟩
+      · obtain ⟨o, hnI, hle, hby⟩ := hslice ha
+        subst hnI
+        obtain ⟨_, _, r, _, _, hrvr, _⟩ := hpo.1.1.1
+        subst hrvr
+        obtain ⟨gw2, hg2, hin2, hib2, F2⟩ := hpo.2 gw1 0 (by rw [hg1]; rfl) hpre1
+        have hg2g : gw2.gzBid = gw.gzBid := hg2.trans hg1
+        have hb2 : m2.blocks ib = some blk := (hib2 ib hinw).trans hblk
+        obtain ⟨nI', a', hni', hav', _, _, hsz2, hdr⟩ :=
+          gzw_inClause_after_comp hpo.1.1.1 hsz1 (by omega) hni hav hle hsz32 hblk hb2 hby
+        obtain ⟨hr, hflc, _, _, hinc⟩ := gzw_compPostC_facts hpo hsz1 (by omega)
+        have hr0 : r.toInt = 0 := by
+          rcases hr with h1 | h1
+          · exact h1
+          · exact absurd (by congr 1; exact BitVec.eq_of_toInt_eq (h1.trans (by decide))) hrv
+        obtain ⟨ha', hnI'⟩ := hdr hr0
+        subst ha' hnI'
+        have T := gzw_frozenStepPost_trans F1 F2
+        have T' := gzw_frozen_upgrade_clause T (sz := sz1) (ib := ib) (by rw [hg2g]; exact hsz2) (by omega)
+          (by rw [hg2g, hinc]; exact hin)
+          (fun blk' _ => ⟨_, 0, by rw [hg2g]; exact hni', by rw [hg2g]; exact hav',
+            Or.inl ⟨rfl, Or.inr ⟨o + a, hle, rfl⟩⟩⟩)
+        refine ⟨gw2, _, hg2g, by rw [hin2]; exact hinw, T', hsz2, by rw [hinc]; exact hin, hav', hni',
+          Or.inr ⟨o + a, hle, rfl⟩, fun fld hf => ?_, fun s hs hp => ?_⟩
+        · have hf' : fld ∈ (["want", "skip", "direct", "level", "strategy"] : List String) := by
+            simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢
+            rcases hf with h | h | h | h <;> simp [h]
+          rw [hflc fld hf', hfl1 fld hf]
+        · have e1 := hszr1 s hs hp
+          rw [hsz1] at e1; cases e1; exact hsz2
+    obtain ⟨gw2, nI2, hg2g, hinw2, T', hsz2, hin2, hav2, hni2, hnic2, hfE, hszE⟩ := S2
+    refine ⟨⟨sz1, ib, ⟨hsz2, h81, hsz2, hin2, fun _ _ => rfl⟩,
+      ⟨⟨gw2, hg2g, gzw_pre_of_post T'.1⟩, fun gwM hgM hpM => ⟨gwM, hgM, ?_, gzw_frozenStep_refl hpM⟩⟩,
+      hav2, ⟨nI2, hni2, hnic2⟩, fun h => absurd h (by decide)⟩,
+      fun m' os' nv rv f hli kk hkk K => HB m os gwE gw.gzBid m2 os2 gw2 hgE hg2g T' hfE hszE m' os' nv rv f hli kk hkk K,
+      fun m' os' f vals hli hsv hsk => ?_⟩
+    · exact (gzw_in_of_field hpM.2.1 hpM.2.2.1 (by rw [hgM]; exact hsz2) (by omega) (by rw [hgM]; exact hin2)).1
+    · have hrf := structAt_readField?_eq_i hsv rfl (by gz_schema_field_tac : gzStateSchema.field? "skip" = some _) hsk
+      exact gzw_zero_exit hgE hg2g T' hfE hszE hli (by unfold readIntField?; rw [hrf]; rfl)
 
 end Zlib.Proof

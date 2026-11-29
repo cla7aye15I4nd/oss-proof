@@ -13,7 +13,8 @@ set_option maxRecDepth 200000
 
 /-- Entry to `[66]` (`if (state->offset > state->wsize - ...)`). -/
 def LenDist3Entry (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
-  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ IbLenTables ctx s.mem sf ∧
+  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ (1 ≤ sf.length ∧ sf.length < 2 ^ 32) ∧ (1 ≤ sf.offset ∧ sf.offset < 2 ^ 32) ∧
+    IbLenTables ctx s.mem sf ∧
     rv.bits ≤ 7 ∧ sv.here = some cv ∧
     (strict = true → infbackProgMeas s.os rv.have_ rv.bits + 1 < n)
 
@@ -24,7 +25,7 @@ def LenDist3W (ctx : IbCtx) (strict : Bool) : Prop :=
 theorem lenDist2W_of {ctx : IbCtx} {strict : Bool} (hrest : LenDist3W ctx strict) :
     LenDist2W ctx strict := by
   intro W hm Q outer kp k cur s env blks m n hk hr hpre hg hbrk _
-  obtain ⟨rv, sf, sv, cv, hc, hmo, hlt, hb7, hhere, hme⟩ := hpre
+  obtain ⟨rv, sf, sv, cv, hc, hmo, hlen1, hlt, hb7, hhere, hme, hsl, hop0⟩ := hpre
   rw [ibSwitchList_len62 ctx strict (fun _ => cv.op.toNat &&& 15)]
   have hnaB : ¬ isActiveMode MODE_BAD := by decide
   -- `[62]` `if (here.op & 64) { strm->msg = "invalid distance code"; state->mode = BAD; break; }`
@@ -44,7 +45,7 @@ theorem lenDist2W_of {ctx : IbCtx} {strict : Bool} (hrest : LenDist3W ctx strict
     rw [hc'.ibMeas_eq]
     simp only [hnaB, ↓reduceIte]
     have := hme hs'; omega
-  rintro cur1 s1 env1 blks1 m1 hr1 ⟨hs1, _⟩
+  rintro cur1 s1 env1 blks1 m1 hr1 ⟨hs1, hop64⟩
   subst s1
   -- `[63]` `state->offset = (unsigned)here.val;`
   refine wpMode_cons_stmt hm ctx.inSpecs ibDistSetOffsetA _
@@ -71,8 +72,10 @@ theorem lenDist2W_of {ctx : IbCtx} {strict : Bool} (hrest : LenDist3W ctx strict
       sv { s with mem := m4 } s')
     (fun _ _ _ _ => rfl) hk hr3
     (vc_dist_extra_if hc4 hb7 Nat.and_le_right hlt4 cv.val.isLt (fun _ => rfl) hg (fun s' h => h)) ?_
-  rintro cur4 s4 env4 blks4 m5 hr4 ⟨rv', sf', sv', hc', hb', hh', hmo', _, _, _, _, _, _, _, _, hlt', hpm'⟩
-  refine hrest hm hk hr4 ⟨rv', sf', sv', cv, hc', hmo'.trans hmo, hlt', hb', hh'.trans hhere, fun hs => ?_⟩
+  rintro cur4 s4 env4 blks4 m5 hr4 ⟨rv', sf', sv', hc', hb', hh', hmo', _, _, _, _, _, hleq, hoffle, _, _, hlt', hpm'⟩
+  have hv1 : 1 ≤ cv.val.toNat := hsl.1 (hsl.2 hop0 hop64)
+  refine hrest hm hk hr4 ⟨rv', sf', sv', cv, hc', hmo'.trans hmo, by rw [hleq]; exact hlen1,
+    ⟨Nat.le_trans hv1 hoffle.1, hoffle.2⟩, hlt', hb', hh'.trans hhere, fun hs => ?_⟩
     hg hbrk (fun _ _ _ _ _ _ h => h.elim)
   have h1 := hpm' hs
   have h2 := hme hs

@@ -184,7 +184,7 @@ private theorem memMutRange_libGlobalsOk_of_rw {prog : Prog} {gEnv : Env} {m0 : 
     have hne_xb : x ≠ b := by
       intro heq; subst heq
       rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-      have hro := hnon x blk0 hblk0 hne0
+      have hro := hnon.1 x blk0 hblk0 hne0
       have heqm := hbase.roGlobals x hm0x hne0
       rw [hb, hblk0] at heqm; cases heqm
       rw [hrw] at hro; cases hro.1

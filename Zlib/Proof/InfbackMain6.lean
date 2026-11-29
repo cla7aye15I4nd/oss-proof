@@ -32,14 +32,13 @@ theorem ibParamPushOK (prog : Prog) : IbParamPushOK prog := by
 
 /-- `inflateBack_safe` with the parameter-push obligation discharged. -/
 theorem inflateBack_safe' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
+    {userWrite userIn : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0)
-    (hcb : ∀ v0 owned0, DisjointSets owned0 userWrite →
-      SafeUserCallbacks prog.tags m0 v0 owned0 userWrite userExt)
     (htail : ∀ (ctx : IbCtx) strict, LenTailW ctx strict)
-    (hpro : IbPrologueW prog gEnv m0 os0 userWrite userExt) :
-    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
+    (hpro : IbPrologueW prog gEnv m0 os0 userWrite userIn userExt) :
+    ContractSafeCbLocal (IbCbPre prog m0 userWrite userIn userExt) prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) (fun b => userWrite b ∨ userIn b)
       Zlib.Infback.inflateBack_contract :=
-  inflateBack_safe h hcb htail (ibParamPushOK prog) hpro
+  inflateBack_safe h htail (ibParamPushOK prog) hpro
 
 end Zlib.Proof.Infback

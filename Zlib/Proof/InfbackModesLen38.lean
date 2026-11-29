@@ -24,22 +24,22 @@ theorem IbStateAt.set_extra {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat}
     state_readVal_disj (m1 := m) hibw hmut off ty (by omega) (Or.inl hhi)
   have hhi := fun off ty (hlo : 120 ≤ off) (hb : off + sizeofTy ctx.prog.tags ty ≤ 808) =>
     state_readVal_disj (m1 := m) hibw hmut off ty hb (Or.inr hlo)
-  exact ⟨b1, b2, b3, b4, b5, hL, b7, b8, b9, b10, b11, b12, t1, t2, t3,
+  exact ⟨b1, b2, b3, b4, b5, Nat.le_of_lt hL, b7, b8, b9, b10, b11, b12, t1, t2, t3,
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    hrd,
-    (hhi 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hhi 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hhi 136 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r9,
-    (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r10,
-    (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-    (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-    (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-    (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    fun _ => hrd,
+    IbRdK.congr (hhi 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hhi 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hhi 136 _ (by decide) (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem ib_and_u32_lit (x c : Nat) (hx : x < 2 ^ 32) (hc : c < 2 ^ 31) :
     vcIntBinOp .bitAnd .u32 (BitVec.ofNat 32 x) .i32 (BitVec.ofInt IntKind.i32.bits (c : Int)) =

@@ -2003,8 +2003,9 @@ theorem _root_.Zlib.Proof.ZlibInv.update_caller_cell {prog : Prog} {gEnv : Env} 
     cases psw with
     | deflate dw =>
       refine ⟨DeflateStateInv.congr_blocks hp_own_eq ⟨readField?_congr_block prog.tags hp_blk_eq, readField?_congr_block prog.tags hp_blk_eq, readField?_congr_block prog.tags hp_blk_eq, readField?_congr_block prog.tags hp_blk_eq, readField?_congr_block prog.tags hp_blk_eq⟩ (hst _ hp).1.1, ?_⟩
-      obtain ⟨dt, hdt⟩ := (hst _ hp).1.2
-      exact ⟨dt, by rw [readIntField?_congr_block prog.tags hp_blk_eq]; exact hdt⟩
+      obtain ⟨dt, hdt⟩ := (hst _ hp).1.2.1
+      exact ⟨⟨dt, by rw [readIntField?_congr_block prog.tags hp_blk_eq]; exact hdt⟩,
+        (hst _ hp).1.2.2.congr_block (hp_own_eq dw.stBid (by simp [StreamWit.ownedList, DeflateWitness.ownedList]))⟩
     | inflate iw => exact InflateStateInv.congr_blocks rfl hp_own_eq ⟨readField?_congr_block prog.tags hp_blk_eq, readField?_congr_block prog.tags hp_blk_eq, readField?_congr_block prog.tags hp_blk_eq, readField?_congr_block prog.tags hp_blk_eq⟩ hroG (hst _ hp).1
     | inflateBack ibw =>
       have hp_inv := (hst (psb, .inflateBack ibw) hp).1; dsimp only [StreamStateInv, StreamWit.kind] at hp_inv ⊢

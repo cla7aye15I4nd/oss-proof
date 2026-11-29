@@ -87,11 +87,11 @@ theorem fw_slideHashPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine LocalEffect.to_libGlobalsOk hlib heff (fun x hm0x hne => ⟨touchesBlock_nil x, ?_, id⟩)
     rintro (rfl | rfl)
     · obtain ⟨blk0, hblk0_g⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro := hlib.2.1 _ blk0 hblk0_g hne
+      have hro := hlib.2.1.1 _ blk0 hblk0_g hne
       have hm_g := (hlib.2.2.roGlobals _ hm0x hne).trans hblk0_g
       rw [hm_g] at hwb'; cases hwb'; rw [hwp] at hro; cases hro.1
     · obtain ⟨blk0, hblk0_g⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro := hlib.2.1 _ blk0 hblk0_g hne
+      have hro := hlib.2.1.1 _ blk0 hblk0_g hne
       have hm_g := (hlib.2.2.roGlobals _ hm0x hne).trans hblk0_g
       rw [hm_g] at hstb; cases hstb; rw [hstp] at hro; cases hro.1
   obtain ⟨stblk2, hstb2⟩ := shb2.sh.sAt.blk_some

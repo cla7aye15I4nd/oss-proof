@@ -32,7 +32,7 @@ theorem ib_fl_st_u32 (ctx : IbCtx) (fld : String) (off : Nat)
 /-- The "too far back" check: either `break` with `mode = BAD`, or fall through unchanged. -/
 theorem vc_far_check {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState} {k : ContPost}
-    (hc : IbCore ctx strict rv sf sv s)
+    (hc : IbCore ctx strict rv sf sv s) (hoffK : sf.offset < 2 ^ 32)
     (hB : ∀ s', IbCore ctx strict rv { sf with mode := MODE_BAD } sv s' → s'.os = s.os → k.onBreak s')
     (hN : k.normal s) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s ibFarA := by
@@ -45,7 +45,7 @@ theorem vc_far_check {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   subst hregs0 hstk0
   have hws := ib_read_wsize hc
   have r3 := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have r5 := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have r5 := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hoffK
   unfold ibFarA ibFarCond ibStF
   rw [vcStmtGen_ifStmt_none_mk, vcExprR_binary_mk]
   refine ib_read_state_u32 hc0 (ib_fl_st_u32 ctx "offset" 112 (by zlib_schema_field_tac)) r5 (by simp) rfl ?_

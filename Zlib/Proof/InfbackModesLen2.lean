@@ -132,7 +132,7 @@ def LenLitArmVC (ctx : IbCtx) (strict : Bool) : Prop :=
 theorem lenLitW_of {ctx : IbCtx} {strict : Bool} (hlit : LenLitArmVC ctx strict) :
     LenLitW ctx strict := by
   intro W hm Q outer kp k cur s env blks m n hk hr hpre hg hbrk hpost
-  obtain ⟨rv, sf, sv, cv, hc, hmo, hlt, hb, hhere, hlen, hme⟩ := hpre
+  obtain ⟨rv, sf, sv, cv, hc, hmo, hlt, hb, hhere, hlen, hme, hsl⟩ := hpre
   rw [ibSwitchList_len_split]
   refine wpMode_cons_stmt hm ctx.outSpecs ibLenLitA _ (fun s' => s' = s ∧ cv.op.toNat ≠ 0)
     (fun _ _ _ _ => rfl) hk hr (hlit hc hmo hlt hb hhere hlen hme hbrk hg (fun h => ⟨rfl, h⟩)) ?_
@@ -170,6 +170,6 @@ theorem lenLitW_of {ctx : IbCtx} {strict : Bool} (hlit : LenLitArmVC ctx strict)
     have := hme hs'; omega
   rintro cur3 s3 env3 blks3 m3 hr3 ⟨hs3, hop64⟩
   subst s3
-  exact hpost s cur3 env3 blks3 m3 hr3 ⟨rv, sf, sv, cv, hc, hmo, hlt, hb, hhere, hlen, hme, hop0, hop32, hop64⟩
+  exact hpost s cur3 env3 blks3 m3 hr3 ⟨rv, sf, sv, cv, hc, hmo, hlt, hb, hhere, hlen, hme, hop0, hop32, hop64, hsl⟩
 
 end Zlib.Proof.Infback

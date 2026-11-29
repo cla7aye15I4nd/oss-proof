@@ -11,9 +11,16 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Infback Zlib.Proof Zli
 
 set_option maxRecDepth 200000
 
-theorem vc_dist_sub_body {ctx : IbCtx} {strict : Bool} {n : Nat} {rv : IbRegs} {sf : IbFields}
+/-- `LenLook` for the distance table, with field invariant `P` and `op ≠ 0`. -/
+def DistLook (ctx : IbCtx) (strict : Bool) (P : IbFields → Prop) (n : Nat) (s : SymState) : Prop :=
+  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ P sf ∧ IbLenTables ctx s.mem sf ∧
+    sv.here = some cv ∧ 1 ≤ cv.bits.toNat ∧ cv.bits.toNat ≤ rv.bits ∧ rv.bits < cv.bits.toNat + 8 ∧
+    (strict = true → infbackProgMeas s.os rv.have_ rv.bits < n) ∧ IbSlotOK cv ∧ cv.op.toNat ≠ 0
+
+theorem vc_dist_sub_body {ctx : IbCtx} {strict : Bool} {P : IbFields → Prop} {n : Nat} {rv : IbRegs} {sf : IbFields}
     {sv : IbStkVals} {s : SymState} {k : ContPost} {cv : CodeVal}
-    (hc : IbCore ctx strict rv sf sv s) (hmo : sf.mode = MODE_LEN) (hlt : IbLenTables ctx s.mem sf)
+    (hc : IbCore ctx strict rv sf sv s) (hmo : sf.mode = MODE_LEN) (hP : P sf)
+    (hlt : IbLenTables ctx s.mem sf)
     (hhere : sv.here = some cv) (hb1 : 1 ≤ cv.bits.toNat) (hle : cv.bits.toNat ≤ rv.bits)
     (hb8 : rv.bits < cv.bits.toNat + 8)
     (hme : strict = true → infbackProgMeas s.os rv.have_ rv.bits < n)
@@ -26,10 +33,10 @@ theorem vc_dist_sub_body {ctx : IbCtx} {strict : Bool} {n : Nat} {rv : IbRegs} {
       SubtableBitsPrefix ctx.prog.tags s.mem tb (Int64.ofInt (toff.toInt + 4 * (cv.val.toNat : Int)))
         cv.op.toNat)
     (hop240 : cv.op.toNat &&& 240 = 0)
-    (hk : ∀ s', LenLook ctx strict n s' → k.normal s')
+    (hk : ∀ s', DistLook ctx strict P n s' → k.normal s')
     (hg : ∀ s_g, GotoLeavePost ctx strict s_g → k.onGoto "inf_leave" s_g) :
     vcStmtGen strict ctx.prog zlibPointerConfig (contractsFor strict ctx.inSpecs) ctx.baseEnv
-      (.int .i32) k s (ibDistSubBodyA (distSubInv ctx strict n) ibForMeas) := by
+      (.int .i32) k s (ibDistSubBodyA (distSubInv ctx strict P n) ibForMeas) := by
   obtain ⟨used, op, bits, val, hpct, hcv, hop, hbits, hval, hent⟩ := hslot
   have hopn : cv.op.toNat = op := by rw [hcv]; exact (BitVec.toNat_ofNat _ _).trans (Nat.mod_eq_of_lt hop)
   have hbitsn : cv.bits.toNat = bits := by
@@ -81,21 +88,21 @@ theorem vc_dist_sub_body {ctx : IbCtx} {strict : Bool} {n : Nat} {rv : IbRegs} {
   subst hr1 hs1
   dsimp only at hos1 hbl1
   subst hos1
-  have hinv0 : distSubInv ctx strict n
+  have hinv0 : distSubInv ctx strict P n
       { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m1, os := os1 }
       (ibForMeas { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m1, os := os1 })
       { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m1, os := os1 } :=
-    ⟨rv, sf, { sv with last := some cv }, cv, tb, toff, used, hc1, rfl, hmo,
-      IbLenTables.of_stk_step hc.frame hlt (fun b hb _ => hbl1 b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])))
+    ⟨rv, sf, { sv with last := some cv }, cv, tb, toff, used, hc1, rfl, hmo, hP,
+      IbLenTables.of_stk_step hc.frame hlt (fun b hb _ _ => hbl1 b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])))
         hc1.ibw_inv (ib_st_not_stk ctx) hstS,
       hlc, PrefixCodeTable.congr_block (by rw [hlc]; rfl) (hbl1 _ htb_last) hpct,
       SubtableBitsPrefix.congr_block (hbl1 _ htb_last) (by rw [hvaln]; rw [hvaln] at hsub; exact hsub),
       by rw [hbitsn]; exact hbL, by rw [hopn]; exact hopL, by rw [hvaln]; exact hpowL,
       by rw [hvaln, hopn]; exact hcntL, by have := hlt.2.2.2.1; omega, hle,
       Or.inl (show rv.bits ≤ cv.bits.toNat + 7 by omega), hme, fun _ => ibForMeas_eq hc1.bits_le⟩
-  refine ib_seq1 (lenSubExit ctx strict n) (fun _ => rfl) (fun _ => rfl)
+  refine ib_seq1 (distSubExit ctx strict P n) (fun _ => rfl) (fun _ => rfl)
     (vc_dist_sub_for hinv0 hG (fun _ h => h)) ?_
-  rintro s2 ⟨rv2, sf2, sv2, cv2, lv2, hc2, hhere2, hlast2, hmo2, hlt2, hb12, hle2, hlt8, hme2⟩
+  rintro s2 ⟨rv2, sf2, sv2, cv2, lv2, hc2, hhere2, hlast2, hmo2, hP2, hlt2, hb12, hle2, hlt8, hme2, hsl2, hop2⟩
   obtain ⟨_, _, _, ⟨⟨lblk, hlb, _⟩, hlcv⟩⟩ := hc2.stk_at
   obtain ⟨_, hl1, _⟩ := hlcv lv2 hlast2
   rcases s2 with ⟨r2, st2, m2, os2⟩
@@ -106,8 +113,8 @@ theorem vc_dist_sub_body {ctx : IbCtx} {strict : Bool} {n : Nat} {rv : IbRegs} {
     (fun s3 hc3 hm3 ho3 => ?_)
   show k.normal (s3.exitBlock _ _)
   rw [exitBlock_same_len (hc3.regs_len.trans hrl.symm) (hc3.stack_len.trans hsl.symm)]
-  refine hk s3 ⟨_, sf2, sv2, cv2, hc3, hmo2, by rw [hm3]; exact hlt2, hhere2, hb12,
-    by dsimp only; omega, by dsimp only; omega, fun hs => ?_⟩
+  refine hk s3 ⟨_, sf2, sv2, cv2, hc3, hmo2, hP2, by rw [hm3]; exact hlt2, hhere2, hb12,
+    by dsimp only; omega, by dsimp only; omega, fun hs => ?_, hsl2, hop2⟩
   rw [ho3]
   refine Nat.lt_of_le_of_lt ?_ (hme2 hs)
   unfold infbackProgMeas
@@ -117,9 +124,9 @@ theorem ibSwitchList_len61 : ibSwitchList.drop 61 = ibDropHere.erase :: ibSwitch
 
 /-- Entry to `[62]` (`if (here.op & 64)` for the distance code). -/
 def LenDist2Entry (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
-  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ IbLenTables ctx s.mem sf ∧
-    rv.bits ≤ 7 ∧ sv.here = some cv ∧
-    (strict = true → infbackProgMeas s.os rv.have_ rv.bits + 1 < n)
+  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ (1 ≤ sf.length ∧ sf.length < 2 ^ 32) ∧
+    IbLenTables ctx s.mem sf ∧ rv.bits ≤ 7 ∧ sv.here = some cv ∧
+    (strict = true → infbackProgMeas s.os rv.have_ rv.bits + 1 < n) ∧ IbSlotOK cv ∧ cv.op.toNat ≠ 0
 
 /-- OPEN: `[62..68]` (invalid distance code, `state->offset`, distance extra bits,
 "too far back" check, window copy loop, `break`). -/
@@ -129,25 +136,29 @@ def LenDist2W (ctx : IbCtx) (strict : Bool) : Prop :=
 theorem lenDistW_of {ctx : IbCtx} {strict : Bool} (hrest : LenDist2W ctx strict) :
     LenDistW ctx strict := by
   intro W hm Q outer kp k cur s env blks m n hk hr hpre hg hbrk _
-  obtain ⟨rv, sf, sv, cv, hc, hmo, hlt, hb7, hhere, hme⟩ := hpre
+  obtain ⟨rv, sf, sv, cv, hc, hmo, hP, hlt, hb7, hhere, hme⟩ := hpre
   obtain ⟨tb, toff, hdc⟩ : ∃ tb toff, sf.distcode = .ptr tb toff := by
     obtain ⟨_, _, _, _, _, ⟨_, _, _, hll, _⟩⟩ := hlt
     rcases hll with ⟨i, hp, _⟩ | ⟨b, _, hp, _⟩
     · exact ⟨_, _, hp⟩
     · exact ⟨_, _, hp⟩
-  rw [ibSwitchList_len59 ctx strict n tb toff]
-  refine wpMode_cons_stmt hm ctx.inSpecs (distRootForA ctx strict n tb toff) _ (DistRootExit ctx strict n)
+  rw [ibSwitchList_len59 ctx strict (fun sf => 1 ≤ sf.length ∧ sf.length < 2 ^ 32) n tb toff]
+  refine wpMode_cons_stmt hm ctx.inSpecs (distRootForA ctx strict (fun sf => 1 ≤ sf.length ∧ sf.length < 2 ^ 32) n tb toff) _
+    (DistRootExit ctx strict (fun sf => 1 ≤ sf.length ∧ sf.length < 2 ^ 32) n)
     (fun _ _ _ _ => rfl) hk hr
-    (vc_dist_root_for hc hmo hlt hdc hb7 (fun hs => Nat.lt_of_succ_lt (hme hs)) hg (fun _ h => h)) ?_
-  rintro cur1 s1 env1 blks1 m1 hr1 ⟨rv1, sf1, sv1, cv1, hc1, hmo1, hlt1, hh1, hb1, hb15, hle1, hlt8, hme1,
+    (vc_dist_root_for (P := fun sf => 1 ≤ sf.length ∧ sf.length < 2 ^ 32) hc hmo hP hlt hdc hb7 (fun hs => Nat.lt_of_succ_lt (hme hs)) hg (fun _ h => h)) ?_
+  rintro cur1 s1 env1 blks1 m1 hr1 ⟨rv1, sf1, sv1, cv1, hc1, hmo1, hP1, hlt1, hh1, hb1, hb15, hle1, hlt8, hme1,
     hslot1, hsubp1⟩
-  rw [ibSwitchList_len60 (distSubInv ctx strict n) ibForMeas]
-  refine wpMode_cons_stmt hm ctx.inSpecs (ibDistSubA (distSubInv ctx strict n) ibForMeas) _
-    (LenLook ctx strict n) (fun _ _ _ _ => rfl) hk hr1
+  rw [ibSwitchList_len60 (distSubInv ctx strict (fun sf => 1 ≤ sf.length ∧ sf.length < 2 ^ 32) n) ibForMeas]
+  refine wpMode_cons_stmt hm ctx.inSpecs (ibDistSubA (distSubInv ctx strict (fun sf => 1 ≤ sf.length ∧ sf.length < 2 ^ 32) n) ibForMeas) _
+    (DistLook ctx strict (fun sf => 1 ≤ sf.length ∧ sf.length < 2 ^ 32) n) (fun _ _ _ _ => rfl) hk hr1
     (vc_dist_sub_if hc1 hh1
-      (fun h240 => vc_dist_sub_body hc1 hmo1 hlt1 hh1 hb1 hle1 hlt8 hme1 hslot1 hsubp1 h240 (fun _ h => h) hg)
-      (fun _ => ⟨rv1, sf1, sv1, cv1, hc1, hmo1, hlt1, hh1, hb1, hle1, hlt8, hme1⟩)) ?_
-  rintro cur2 s2 env2 blks2 m2 hr2 ⟨rv2, sf2, sv2, cv2, hc2, hmo2, hlt2, hh2, hb12, hle2, hlt82, hme2⟩
+      (fun h240 => vc_dist_sub_body hc1 hmo1 hP1 hlt1 hh1 hb1 hle1 hlt8 hme1 hslot1 hsubp1 h240 (fun _ h => h) hg)
+      (fun hnt => ⟨rv1, sf1, sv1, cv1, hc1, hmo1, hP1, hlt1, hh1, hb1, hle1, hlt8, hme1, by
+        obtain ⟨_, op, bits, val, _, hcv, hop, _, hval, hent⟩ := hslot1
+        exact IbSlotOK.of_root hcv hop hval hent (Or.inr hnt),
+        fun h0 => hnt (by rw [h0]; rfl)⟩)) ?_
+  rintro cur2 s2 env2 blks2 m2 hr2 ⟨rv2, sf2, sv2, cv2, hc2, hmo2, hP2, hlt2, hh2, hb12, hle2, hlt82, hme2, hsl2, hop2⟩
   obtain ⟨_, _, ⟨⟨_, hhb, _⟩, hcv⟩, _⟩ := hc2.stk_at
   obtain ⟨_, hrb1, _⟩ := hcv cv2 hh2
   rw [ibSwitchList_len61]
@@ -161,8 +172,8 @@ theorem lenDistW_of {ctx : IbCtx} {strict : Bool} (hrest : LenDist2W ctx strict)
         (ib_fl_code ctx).2.1 (by rw [hmem]; exact hrb1) (fun _ hp => by cases hp) hK)
       (fun s' hc' hm' ho' => ⟨hc', hm', ho'⟩)) ?_
   rintro cur3 s3 env3 blks3 m3 hr3 ⟨hc3, hm3, ho3⟩
-  refine hrest hm hk hr3 ⟨_, sf2, sv2, cv2, hc3, hmo2, by rw [hm3]; exact hlt2, by dsimp only; omega, hh2,
-    fun hs => ?_⟩ hg hbrk (fun _ _ _ _ _ _ h => h.elim)
+  refine hrest hm hk hr3 ⟨_, sf2, sv2, cv2, hc3, hmo2, hP2, by rw [hm3]; exact hlt2, by dsimp only; omega, hh2,
+    fun hs => ?_, hsl2, hop2⟩ hg hbrk (fun _ _ _ _ _ _ h => h.elim)
   have h1 := hme2 hs
   rw [ho3]
   dsimp only

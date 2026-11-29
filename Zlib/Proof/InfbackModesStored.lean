@@ -126,22 +126,22 @@ theorem IbStateAt.set_length {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat
     state_readVal_disj (m1 := m) hibw hmut off ty (by omega) (Or.inl hhi)
   have hhi := fun off ty (hlo : 112 ≤ off) (hb : off + sizeofTy ctx.prog.tags ty ≤ 808) =>
     state_readVal_disj (m1 := m) hibw hmut off ty hb (Or.inr hlo)
-  exact ⟨b1, b2, b3, hL, b5, b6, b7, b8, b9, b10, b11, b12, t1, t2, t3,
+  exact ⟨b1, b2, b3, Nat.le_of_lt hL, b5, b6, b7, b8, b9, b10, b11, b12, t1, t2, t3,
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    hrd,
-    (hhi 112 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r5,
-    (hhi 116 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r6,
-    (hhi 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hhi 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hhi 136 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r9,
-    (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r10,
-    (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-    (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-    (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-    (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    fun _ => hrd,
+    IbRdK.congr (hhi 112 _ (by decide) (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hhi 116 _ (by decide) (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hhi 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hhi 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hhi 136 _ (by decide) (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 /-- Write a `u32` value `L` to `state->length` and rebuild `IbCore`. -/
 theorem ib_write_length {ctx : IbCtx} {strict : Bool}
@@ -389,7 +389,7 @@ theorem ib_read_length {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState}
     {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hc : IbCore ctx strict rv sf sv s) (hmv : "state" ∉ mv) (hmh : mh = [])
+    (hc : IbCore ctx strict rv sf sv s) (hkn : sf.length < 2 ^ 32) (hmv : "state" ∉ mv) (hmh : mh = [])
     (hK : K (.int .u32 (BitVec.ofNat 32 sf.length)) (.int .u32) s mv mh) :
     vcExprR ctx.prog zlibPointerConfig contracts ctx.baseEnv s mv mh
       (.arrow (.var "state") "length") K := by
@@ -413,7 +413,7 @@ theorem ib_read_length {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   dsimp only [CTy.unqual, isNonAggRvalTy, CTy.decay]
   have h108 : Int64.ofInt ((0 : Int64).toInt + (108 : Nat)) = 108 := rfl
   have hrd : Sem.readVal ctx.prog.tags m ctx.ibw.stBid 108 (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 sf.length)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      some (.int .u32 (BitVec.ofNat 32 sf.length)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hkn
   obtain ⟨stblk, hstb, _⟩ := hc.ibw_inv.1
   rw [h108, hrd]
   exact ⟨rfl, ⟨stblk, hstb⟩, (fun _ hp => by cases hp), hK⟩
@@ -421,7 +421,7 @@ theorem ib_read_length {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
 /-- `copy = state->length;` -/
 theorem vc_copy_eq_length {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState} {k : ContPost}
-    (hc : IbCore ctx strict rv sf sv s)
+    (hc : IbCore ctx strict rv sf sv s) (hkn : sf.length < 2 ^ 32)
     (hk : ∀ s',
       IbCore ctx strict { rv with copy := .int .u32 (BitVec.ofNat 32 sf.length) } sf sv s' →
       s'.mem = s.mem → s'.os = s.os → k.normal s') :
@@ -434,7 +434,7 @@ theorem vc_copy_eq_length {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv
   rw [vcStmtGen_expr_mk, vcExprDiscard_assign_var_mk]
   have hlu_cp : (mkIbRegs ctx rv).lookup "copy" = some (rv.copy, .int .u32) := rfl
   rw [hlu_cp, vcDiscardAssignVarCont_some]
-  refine ib_read_length hc (by simp) rfl ?_
+  refine ib_read_length hc hkn (by simp) rfl ?_
   refine ⟨by simp, rfl, ?_⟩
   rw [hlu_cp, vcDiscardAssignStepCont_some]
   dsimp only [Sem.assignOpToBin?]
@@ -451,15 +451,15 @@ theorem vc_copy_eq_length {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv
 theorem vc_length_ne0 {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState}
     {Kt Kf : SymState → Prop}
-    (hc : IbCore ctx strict rv sf sv s)
+    (hc : IbCore ctx strict rv sf sv s) (hkn : sf.length < 2 ^ 32)
     (hT : sf.length ≠ 0 → Kt s) (hF : sf.length = 0 → Kf s) :
     vcExprR ctx.prog zlibPointerConfig contracts ctx.baseEnv s [] []
       (.binary .ne (.arrow (.var "state") "length") (.lit 0)) fun vc _ s2 _ _ =>
         vcBranch vc (Kt s2) (Kf s2) := by
-  have hL : sf.length < 2 ^ 32 := hc.state_at.2.2.2.1
+  have hL : sf.length < 2 ^ 32 := hkn
   rcases s with ⟨regs, stk, m, os⟩
   rw [vcExprR_binary_mk]
-  refine ib_read_length hc (by simp) rfl ?_
+  refine ib_read_length hc hkn (by simp) rfl ?_
   rw [vcExprR_lit_mk]
   dsimp only [CTy.decay, Sem.ofIntCast]
   erw [vcBinary_ne_u32_i32]
@@ -600,14 +600,14 @@ theorem vc_reg_sub_copy {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
 /-- `state->length -= copy;` -/
 theorem vc_length_sub_copy {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState} {k : ContPost} {c : Nat}
-    (hc : IbCore ctx strict rv sf sv s)
+    (hc : IbCore ctx strict rv sf sv s) (hkn : sf.length < 2 ^ 32)
     (hcopy : rv.copy = .int .u32 (BitVec.ofNat 32 c)) (hle : c ≤ sf.length)
     (hk : ∀ s',
       IbCore ctx strict rv { sf with length := sf.length - c } sv s' →
       s'.os = s.os → k.normal s') :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (.expr (.assign .subEq (.arrow (.var "state") "length") (.var "copy"))) := by
-  have hL : sf.length < 2 ^ 32 := hc.state_at.2.2.2.1
+  have hL : sf.length < 2 ^ 32 := hkn
   rcases s with ⟨regs, stk, m, os⟩
   have hregs0 : regs = mkIbRegs ctx rv := hc.regs_eq
   have hstk0 : stk = ctx.stkEnv := hc.stack_eq
@@ -631,7 +631,7 @@ theorem vc_length_sub_copy {ctx : IbCtx} {strict : Bool} {contracts : ContractEn
   rw [h108]
   obtain ⟨stblk2, hstb2, _⟩ := hc.ibw_inv.1
   have hrd : Sem.readVal ctx.prog.tags m ctx.ibw.stBid 108 (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 sf.length)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      some (.int .u32 (BitVec.ofNat 32 sf.length)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hkn
   refine ⟨⟨stblk2, hstb2⟩, (fun _ hp => by cases hp), ?_⟩
   rw [hrd]
   try dsimp only
@@ -677,7 +677,7 @@ theorem vc_next_add_copy {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   have hcopy1 : rv1.copy = .int .u32 (BitVec.ofNat 32 c) := hcopy
   refine ib_var_copy_expr (rv := rv1) rfl (by simp) hcopy1 ?_
   rcases hc.in_buf.2 with hbad0 | ⟨_, ib, io, hnx_eq,
-    ⟨_, _, iblk, hinj_i, hiblk, hin_i, hcon_i⟩, hne_win, hne_sb, hne_st, hnot_stk⟩
+    ⟨_, _, iblk, hinj_i, hiblk, hin_i, hcon_i⟩, hne_win, hne_sb, hne_st, hnot_stk, hnot_uw⟩
   · omega
   cases hinj_i
   obtain ⟨⟨nblk1, hnb1, hnsz1, hnal1, hnperm1, hnkind1, hnba1⟩, hrd_nx1, hhere1, hlast1⟩ := hc.stk_at
@@ -726,7 +726,7 @@ theorem vc_next_add_copy {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     by_cases hz : rv.have_ - c = 0
     · exact Or.inl hz
     · refine Or.inr ⟨Nat.pos_of_ne_zero hz, ib, Int64.ofInt (io.toInt + c), rfl, ?_,
-        hne_win, hne_sb, hne_st, hnot_stk⟩
+        hne_win, hne_sb, hne_st, hnot_stk, hnot_uw⟩
       rcases hadv.2 with ⟨_, hib1, hin_adv, hcon_adv⟩
       rw [hiblk] at hib1; cases hib1
       exact ⟨ib, Int64.ofInt (io.toInt + c), iblk, rfl, hiblk2, hin_adv, hcon_adv⟩
@@ -798,7 +798,7 @@ theorem IbWin.advance {ctx : IbCtx} {m : Mem} {whave left c : Nat} {put : Val}
 /-- Common `STORED` loop facts: core invariant, mode, `length = L`, `bits = 0`, outer measure. -/
 def StoredSt (ctx : IbCtx) (strict : Bool) (M L : Nat)
     (rv : IbRegs) (sf : IbFields) (sv : IbStkVals) (s : SymState) : Prop :=
-  IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_STORED ∧ sf.length = L ∧ rv.bits = 0 ∧
+  IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_STORED ∧ sf.length = L ∧ L < 2 ^ 32 ∧ rv.bits = 0 ∧
     (strict = true → infbackProgMeas s.os rv.have_ 0 ≤ M)
 
 /-- Obligation for `zmemcpy(put, next, copy);` (left open; see the hand-off notes). -/
@@ -853,7 +853,7 @@ theorem stored_copy_body {ctx : IbCtx} {strict : Bool} (hmc : StoredMemcpyVC ctx
     (hnorm : ∀ rv sf sv s3 L', StoredSt ctx strict M L' rv sf sv s3 → L' < L → kpB.normal s3)
     (hg : ∀ s_g, GotoLeavePost ctx strict s_g → kpB.onGoto "inf_leave" s_g) :
     W' Q (.running (.stmt (AnnStmt.block ibStoredCopyBody).erase) env2 blks2 m2 s2.os K) := by
-  obtain ⟨hc0, hmode0, hlen0, hbits0, hmeas0⟩ := hst
+  obtain ⟨hc0, hmode0, hlen0, hkn0, hbits0, hmeas0⟩ := hst
   have hrl : s2.regs.length = 15 := hc0.regs_len
   have hsl : s2.stack.length = 3 := hc0.stack_len
   have hex : ∀ s' : SymState, s'.regs.length = 15 → s'.stack.length = 3 →
@@ -864,7 +864,7 @@ theorem stored_copy_body {ctx : IbCtx} {strict : Bool} (hmc : StoredMemcpyVC ctx
     rintro s_g ⟨rv, sf, sv, r, hr, hcg⟩
     rw [hex _ hcg.regs_len hcg.stack_len]
     exact hg _ ⟨rv, sf, sv, r, hr, hcg⟩
-  have hL32 : sf0.length < 2 ^ 32 := hc0.state_at.2.2.2.1
+  have hL32 : sf0.length < 2 ^ 32 := hlen0 ▸ hkn0
   change W' Q (.running (.stmt (.block (AnnStmt.eraseList ibStoredCopyBody))) env2 blks2 m2 s2.os K)
   refine wpMode_block_cons hm' _ _ _ hkB hr2 (fun hkBlk hrE => ?_)
   -- 1. `copy = state->length;`
@@ -873,7 +873,7 @@ theorem stored_copy_body {ctx : IbCtx} {strict : Bool} (hmc : StoredMemcpyVC ctx
     (.expr (.assign .eq (.var "copy") (.arrow (.var "state") "length"))) _
     (fun s' => IbCore ctx strict rv1 sf0 sv0 s' ∧ s'.os = s2.os)
     (fun _ _ _ _ => rfl) hkBlk hrE
-    (vc_copy_eq_length hc0 (fun s' hc' _ hos => ⟨hc', hos⟩)) ?_
+    (vc_copy_eq_length hc0 hL32 (fun s' hc' _ hos => ⟨hc', hos⟩)) ?_
   rintro cur1 s1 env1 blks1 m1 hr1 ⟨hc1, hos1⟩
   -- 2. `PULL();`
   refine wpMode_cons_stmt hm' ctx.inSpecs ibPullAnn _
@@ -1000,12 +1000,12 @@ theorem stored_copy_body {ctx : IbCtx} {strict : Bool} (hmc : StoredMemcpyVC ctx
     (fun s' => IbCore ctx strict rv8 { sf3 with length := sf3.length - c2 } { sv3 with next := nx' } s' ∧
       s'.os = s4.os)
     (fun _ _ _ _ => rfl) hkBlk hr11
-    (vc_length_sub_copy (c := c2) hc10 rfl hc2_L (fun s' hc' hos => ⟨hc', hos.trans hos9⟩)) ?_
+    (vc_length_sub_copy (c := c2) hc10 hL32 rfl hc2_L (fun s' hc' hos => ⟨hc', hos.trans hos9⟩)) ?_
   rintro cur12 s12 env12 blks12 m12 hr12 ⟨hc12, hos12⟩
   refine (ContOKGen.stmts_nil (hrules := hm'.rules) hkBlk).normal cur12 s12 env12 blks12 m12 hr12 ?_
   show kpB.normal (s12.exitBlock s2.regs.length s2.stack.length)
   rw [hex _ hc12.regs_len hc12.stack_len]
-  refine hnorm _ _ _ _ (L - c2) ⟨hc12, hmode0, ?_, hbits0, fun hs => ?_⟩ (by omega)
+  refine hnorm _ _ _ _ (L - c2) ⟨hc12, hmode0, ?_, by omega, hbits0, fun hs => ?_⟩ (by omega)
   · show sf0.length - c2 = L - c2
     rw [hlen0]
   · have h4 := hmeas4 hs
@@ -1018,7 +1018,7 @@ theorem stored_copy_body {ctx : IbCtx} {strict : Bool} (hmc : StoredMemcpyVC ctx
 
 theorem IbCore.readNat_length {ctx : IbCtx} {strict : Bool}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState}
-    (hc : IbCore ctx strict rv sf sv s) :
+    (hc : IbCore ctx strict rv sf sv s) (hkn : sf.length < 2 ^ 32) :
     readNatField? ctx.prog.tags s.mem (.ptr ctx.ibw.stBid 0) "inflate_state" "length" =
       some sf.length := by
   unfold readNatField?
@@ -1026,11 +1026,11 @@ theorem IbCore.readNat_length {ctx : IbCtx} {strict : Bool}
   dsimp only
   have h108 : Int64.ofNat 108 = (108 : Int64) := rfl
   have hrd : Sem.readVal ctx.prog.tags s.mem ctx.ibw.stBid 108 (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 sf.length)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      some (.int .u32 (BitVec.ofNat 32 sf.length)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hkn
   rw [h108, hrd]
   simp only [bind, Option.bind, IntKind.signed, Bool.not_false, ↓reduceIte, Option.some.injEq]
   dsimp only [IntKind.bits]
-  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hc.state_at.2.2.2.1]
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hkn]
 
 theorem ib_meas_bits (os : OSState) (h b : Nat) :
     infbackProgMeas os h b = infbackProgMeas os h 0 + b := by
@@ -1136,7 +1136,7 @@ theorem vc_stored_case_W {ctx : IbCtx} {strict : Bool} (hmc : StoredMemcpyVC ctx
   -- copy loop
   let M := infbackProgMeas s5.os rv2.have_ 0
   have hst5 : StoredSt ctx strict M sf4.length rv5 sf4 { sv with next := nx2 } s5 :=
-    ⟨hc5, hm0, rfl, rfl, fun _ => Nat.le_refl _⟩
+    ⟨hc5, hm0, rfl, Nat.lt_trans (Nat.mod_lt rv2.hold (by decide : 2 ^ 16 > 0)) (by decide : 2 ^ 16 < 2 ^ 32), rfl, fun _ => Nat.le_refl _⟩
   have hM : strict = true → 1 + M < n := by
     intro hs
     have h1 := hpm2 hs
@@ -1158,7 +1158,7 @@ theorem vc_stored_case_W {ctx : IbCtx} {strict : Bool} (hmc : StoredMemcpyVC ctx
     (ib_nolbl_append hrest ((ibStoredTail ctx strict inv meas).drop 6) (fun _ => rfl)) hk hr5 ?_ ?_ ?_ ?_
   · -- init
     have hmeas5 : ibLenMeas ctx s5 = sf4.length := by
-      unfold ibLenMeas; rw [hc5.readNat_length]; rfl
+      unfold ibLenMeas; rw [hc5.readNat_length hst5.2.2.2.1]; rfl
     cases strict
     · exact ⟨_, _, _, _, hst5, fun h => Bool.noConfusion h⟩
     · exact ⟨_, _, _, _, hst5, fun _ => hmeas5⟩
@@ -1168,9 +1168,9 @@ theorem vc_stored_case_W {ctx : IbCtx} {strict : Bool} (hmc : StoredMemcpyVC ctx
       cases strict
       · rw [hinv'.1]; exact hinv'.2
       · exact hinv'
-    obtain ⟨rv', sf', sv', L, ⟨hc', hmo', hlen', hb', hme'⟩, hnL⟩ := hinv''
-    refine vc_length_ne0 hc' (fun hne => ⟨rv', sf', sv', L, ⟨hc', hmo', hlen', hb', hme'⟩,
-      by rw [← hlen']; exact hne, hnL⟩) (fun heq => ⟨rv', sf', sv', ⟨hc', hmo', heq, hb', hme'⟩⟩)
+    obtain ⟨rv', sf', sv', L, ⟨hc', hmo', hlen', hkn', hb', hme'⟩, hnL⟩ := hinv''
+    refine vc_length_ne0 hc' (hlen' ▸ hkn') (fun hne => ⟨rv', sf', sv', L, ⟨hc', hmo', hlen', hkn', hb', hme'⟩,
+      by rw [← hlen']; exact hne, hnL⟩) (fun heq => ⟨rv', sf', sv', ⟨hc', hmo', heq, by decide, hb', hme'⟩⟩)
   · -- body
     intro W' hm' n' kpB cur6 s6 env6 blks6 m6 hnorm _ _ hgB hkB hr6 hpre
     obtain ⟨rv6, sf6, sv6, L, hst6, hL0, hnL⟩ := hpre
@@ -1178,7 +1178,7 @@ theorem vc_stored_case_W {ctx : IbCtx} {strict : Bool} (hmc : StoredMemcpyVC ctx
     · intro rv7 sf7 sv7 s7 L' hst7 hlt
       rw [hnorm]
       have hmeas7 : ibLenMeas ctx s7 = L' := by
-        unfold ibLenMeas; rw [hst7.1.readNat_length, hst7.2.2.1]; rfl
+        unfold ibLenMeas; rw [hst7.1.readNat_length (hst7.2.2.1 ▸ hst7.2.2.2.1), hst7.2.2.1]; rfl
       cases strict
       · exact ⟨_, _, _, _, hst7, fun h => Bool.noConfusion h⟩
       · refine ⟨by rw [hmeas7, hnL rfl]; exact hlt, ⟨_, _, _, _, hst7, fun _ => hmeas7⟩⟩
@@ -1186,7 +1186,7 @@ theorem vc_stored_case_W {ctx : IbCtx} {strict : Bool} (hmc : StoredMemcpyVC ctx
       rw [hgB]
       exact hg s_g hgl
   · -- after the loop: `state->mode = TYPE; break;`
-    rintro cur7 s7 env7 blks7 m7 hr7 ⟨rv7, sf7, sv7, hc7, hmo7, hlen7, hb7, hme7⟩
+    rintro cur7 s7 env7 blks7 m7 hr7 ⟨rv7, sf7, sv7, hc7, hmo7, hlen7, _, hb7, hme7⟩
     refine wpMode_cons_stmt hm ctx.inSpecs (.expr (ibSetMode "TYPE")) _
       (fun s' => IbCore ctx strict rv7 { sf7 with mode := MODE_TYPE } sv7 s' ∧ s'.os = s7.os)
       (ib_nolbl_append hrest ((ibStoredTail ctx strict inv meas).drop 7) (fun _ => rfl)) hk hr7

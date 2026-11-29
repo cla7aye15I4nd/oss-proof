@@ -673,14 +673,14 @@ theorem BitStreamHeap.libGlobalsOk {prog : Prog} {gEnv : Env} {m0 mInit m : Mem}
   refine LocalEffect.to_libGlobalsOk hlib sh.eff_blocks_both (fun x hm0x hne => ⟨fun ht => touchesBlock_nil x ht, ?_, id⟩)
   rintro (rfl | rfl)
   · rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-    have hro0 := hlib.2.1 x blk0 hblk0 hne
+    have hro0 := hlib.2.1.1 x blk0 hblk0 hne
     have hinit := (hlib.2.2.roGlobals x hm0x hne).trans hblk0
     rcases sh.sAt.cell with ⟨sblk, hsblk, hrw, _⟩
     obtain ⟨blk', hb', hmeta, _⟩ := sh.eff_blocks_both.2.2.2.1 x blk0 hinit (Or.inr (Or.inl rfl)) id
     rw [hsblk] at hb'; cases hb'
     have hp := hmeta.2.2.1; rw [hrw rfl, hro0.1] at hp; cases hp
   · rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-    have hro0 := hlib.2.1 x blk0 hblk0 hne
+    have hro0 := hlib.2.1.1 x blk0 hblk0 hne
     have hinit := (hlib.2.2.roGlobals x hm0x hne).trans hblk0
     rcases sh.pbufBlk with ⟨pblk, hpblk, hrw, _⟩
     obtain ⟨blk', hb', hmeta, _⟩ := sh.eff_blocks_both.2.2.2.1 x blk0 hinit (Or.inr (Or.inr rfl)) id

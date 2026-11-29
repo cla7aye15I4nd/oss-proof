@@ -495,8 +495,9 @@ theorem LocalEffect_to_ZlibInv_untouched_stream {tags : TypeEnv} {gEnv : Env}
   | deflate dw =>
     refine ⟨DeflateStateInv.congr_blocks hpres_own
       ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_congr_block tags hsb_eq⟩ hp.1, ?_⟩
-    obtain ⟨dt, hdt⟩ := hp.2
-    exact ⟨dt, by rw [readIntField?_congr_block tags hsb_eq]; exact hdt⟩
+    obtain ⟨dt, hdt⟩ := hp.2.1
+    exact ⟨⟨dt, by rw [readIntField?_congr_block tags hsb_eq]; exact hdt⟩,
+      hp.2.2.congr_block (hpres_own dw.stBid (by simp [StreamWit.ownedList, DeflateWitness.ownedList]))⟩
   | inflate iw =>
     exact InflateStateInv.congr_blocks rfl hpres_own hsa hroG hp
   | inflateBack ibw =>
@@ -1238,21 +1239,21 @@ theorem _root_.C99.Proof.VCGen.CallSpec.to_contractSafe_local
 
 /-- `CallSafeSpec` wrapper for `inflateBack` `in_func` callbacks under `SafeUserCallbacks`. -/
 def inFuncCallbackSpec
-    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite : BlockSet}
+    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite userIn : BlockSet}
     {userExt : ExtHandler} (sym : String)
     (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : Zlib.Spec.isStdLibcSym sym = false)
-    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt) :
+    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt) :
     C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
   userCallback_inFunc_vcSpec sym hnfn hnl hnstd hsafe
 
 /-- `CallSafeSpec` wrapper for `inflateBack` `out_func` callbacks under `SafeUserCallbacks`. -/
 def outFuncCallbackSpec
-    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite : BlockSet}
+    {prog : Prog} {m0 : Mem} {v : ClientView} {owned userWrite userIn : BlockSet}
     {userExt : ExtHandler} (sym : String)
     (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : Zlib.Spec.isStdLibcSym sym = false)
-    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userExt) :
+    (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt) :
     C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
   userCallback_outFunc_vcSpec sym hnfn hnl hnstd hsafe
 

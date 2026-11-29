@@ -96,7 +96,7 @@ def trivUserExt : ExtHandler := fun _ args m os out =>
   out = .ok (if args.length == 2 then .int .u32 0 else .int .i32 0) m os
 
 private theorem trivUserExt_safe (tags : TypeEnv) (m0 : Mem) (v : ClientView) (owned : BlockSet) :
-    SafeUserCallbacks tags m0 v owned (fun _ => False) trivUserExt := by
+    SafeUserCallbacks tags m0 v owned (fun _ => False) (fun _ => False) trivUserExt := by
   refine ⟨fun _ _ m os _ _ => ⟨_, m, os, rfl⟩, ?_⟩
   intro sym args m os out hout
   subst hout
@@ -106,11 +106,13 @@ private theorem trivUserExt_safe (tags : TypeEnv) (m0 : Mem) (v : ClientView) (o
   refine ⟨rfl, rfl,
     ⟨fun _ _ _ => rfl, fun b _ hn hs _ => by rw [hn] at hs; cases hs⟩,
     fun b _ hs _ => Or.inl (by simp [hs]),
+    fun b blk blk' h1 h2 hk => by rw [h1] at h2; cases h2; exact hk,
     ?_, ?_, Nat.le_refl _,
     fun b blk hb hk => ⟨fun _ => hb, blk, hb, hk⟩⟩
   · intro op nb noff hargs
     subst hargs
-    exact ⟨0, rfl, Or.inl rfl, fun k hk => ⟨k, hk, fun hpos => absurd hpos (Nat.not_lt_zero 0)⟩⟩
+    exact ⟨0, rfl, Or.inl rfl, fun k hk => ⟨k, hk, fun hpos => absurd hpos (Nat.not_lt_zero 0)⟩,
+      fun blk hb => ⟨blk, hb, rfl, rfl, rfl, rfl, rfl⟩⟩
   · intro op buf len hargs
     subst hargs
     exact ⟨⟨0, rfl⟩, rfl⟩
@@ -345,8 +347,12 @@ theorem litmus_deflate_pipeline
                       ∃ owned5, NoHeapLeak m4 m5 owned5 ∧ ∀ b, ¬ owned5 b := by
   intro strm ver inBuf outBuf ext argsInit
   obtain ⟨Inv, hInv0, hInvObs, hInvCF, hAllSafe⟩ := hsafety _ _ _ _ _ _ _ _ hinit
-  have hContracts := fun c hc =>
-    hAllSafe trivUserExt (fun _ => False) (fun v owned _ => trivUserExt_safe prog.tags m0 v owned) c hc
+  have hContracts : ∀ c ∈ Zlib.allContracts,
+      ContractSafe prog gEnv (zlibExt trivUserExt) Inv (fun _ => False) c := by
+    intro c hc v owned m os args s0 hinv
+    have hcs := hAllSafe trivUserExt (fun _ => False) (fun _ => False) c hc v owned m os args s0 hinv
+      ⟨fun _ h => h.2, fun _ h => h.2, trivUserExt_safe prog.tags m0 v owned, fun _ _ _ _ h => h⟩
+    simpa only [or_false] using hcs
   have hInv1 : Inv ClientView.empty (fun _ => False) m1 os1 := hInvCF _ _ _ _ _ _ hInv0 hcf0
   -- Step 1: `deflateInit_`
   have hMemInit : Zlib.Deflate.deflateInit__contract ∈ Zlib.allContracts := by
@@ -715,8 +721,12 @@ theorem litmus_inflate_pipeline
                       ∃ owned5, NoHeapLeak m4 m5 owned5 ∧ ∀ b, ¬ owned5 b := by
   intro strm ver inBuf outBuf ext argsInit
   obtain ⟨Inv, hInv0, hInvObs, hInvCF, hAllSafe⟩ := hsafety _ _ _ _ _ _ _ _ hinit
-  have hContracts := fun c hc =>
-    hAllSafe trivUserExt (fun _ => False) (fun v owned _ => trivUserExt_safe prog.tags m0 v owned) c hc
+  have hContracts : ∀ c ∈ Zlib.allContracts,
+      ContractSafe prog gEnv (zlibExt trivUserExt) Inv (fun _ => False) c := by
+    intro c hc v owned m os args s0 hinv
+    have hcs := hAllSafe trivUserExt (fun _ => False) (fun _ => False) c hc v owned m os args s0 hinv
+      ⟨fun _ h => h.2, fun _ h => h.2, trivUserExt_safe prog.tags m0 v owned, fun _ _ _ _ h => h⟩
+    simpa only [or_false] using hcs
   have hInv1 : Inv ClientView.empty (fun _ => False) m1 os1 := hInvCF _ _ _ _ _ _ hInv0 hcf0
   -- Step 1: `inflateInit_`
   have hMemInit : Zlib.Inflate.inflateInit__contract ∈ Zlib.allContracts := by

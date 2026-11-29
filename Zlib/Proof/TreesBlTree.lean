@@ -37,7 +37,7 @@ theorem blkMut_libGlobalsOk_of_rw {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os
     (fun x hm0x hne => ⟨fun ht => touchesBlock_nil x ht, ?_, fun hf => False.elim hf⟩)
   intro heq; subst x
   rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-  have hro0 := hlib.2.1 bid blk0 hblk0 hne
+  have hro0 := hlib.2.1.1 bid blk0 hblk0 hne
   have hinit := (hlib.2.2.roGlobals bid hm0x hne).trans hblk0
   rw [hs0, Option.some.injEq] at hinit; subst hinit
   rw [hrw] at hro0; cases hro0.1

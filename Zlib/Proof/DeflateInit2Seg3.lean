@@ -125,6 +125,14 @@ theorem di2Tail3_of_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     c1 c2 c3 c4 c5 c6 c7 c8 c9 c10
   have heff1 : LocalEffect m m1 os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
       (fun _ => False) (fun _ => False) (fun _ => False) := sh1.eff
+  have hfld1 : ∀ fld, fld ∉ (["msg", "zalloc", "zfree", "opaque", "state"] : List String) →
+      readField? prog.tags m1 (.ptr sb soff) "z_stream_s" fld = readField? prog.tags m (.ptr sb soff) "z_stream_s" fld :=
+    fun fld hf => sh1.readField?_unchanged (zStreamSchemaComplete_of_init h) rfl (fun hm => hf (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢
+      rcases hm with rfl | rfl | rfl | rfl <;> simp))
+  have hst1 : readField? prog.tags m1 (.ptr sb soff) "z_stream_s" "state" =
+      readField? prog.tags m (.ptr sb soff) "z_stream_s" "state" :=
+    sh1.readField?_unchanged (zStreamSchemaComplete_of_init h) rfl (by decide)
   have hok_d := internalStateLayoutOK_of_init h
   have hsz_ds : sizeofTy prog.tags (.typedef "deflate_state" (.structTy "internal_state")) = 5968 := by
     rw [← sizeofTy_unqual]; exact hok_d.sizeEq
@@ -199,7 +207,11 @@ theorem di2Tail3_of_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     ⟨stBid, stBlk, rfl, hst_none, hst_ge, hnext_ca, hst_some, hst_k, hst_p, hst_sz, hst_al, hst_ba16, _, _, hoth_ca⟩
   · vc_steps
     refine ⟨Or.inl rfl, fun _ => ⟨⟨by decide, by decide⟩,
-      di2_fail_of_le hlib htc (heff1.step_roExt_gen hro_ca) (by decide)⟩,
+      di2_fail_of_le hlib htc (heff1.step_roExt_gen hro_ca) (by decide)
+        (fun fld hf => (readField?_congr_block prog.tags (by
+            obtain ⟨b1, hb1⟩ := sh1.sAt.blk_some; exact hro_ca.2.1 sb (mem_lt_nextBlock hb1))).trans (hfld1 fld hf))
+        (Or.inl ((readField?_congr_block prog.tags (by
+            obtain ⟨b1, hb1⟩ := sh1.sAt.blk_some; exact hro_ca.2.1 sb (mem_lt_nextBlock hb1))).trans hst1))⟩,
       fun hc => False.elim (hc (by simp [IntKind.bits]))⟩
   · vc_steps
     refine ⟨Or.inr ⟨stBid, 0, rfl⟩, fun hc => False.elim (hc rfl), fun _ => ?_⟩

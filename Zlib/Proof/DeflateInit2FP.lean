@@ -4,7 +4,7 @@ import Zlib.Proof.DeflateWinBase
 /-!
 # `deflateInit2_` stream-field preservation (`Zlib.Proof.DeflateInit2FP`)
 
-`DI2FP m m'`: the `next_in` / `avail_in` / `next_out` / `avail_out` fields of the stream read the
+`DI2FP m m'`: every `z_stream` field except `msg`, `state`, `zalloc`, `zfree`, `opaque` reads the
 same in `m'` as in `m`.
 -/
 
@@ -12,7 +12,8 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
-def di2FPFlds : List String := ["next_in", "avail_in", "next_out", "avail_out"]
+def di2FPFlds : List String :=
+  ["next_in", "avail_in", "total_in", "next_out", "avail_out", "total_out", "data_type", "adler", "reserved"]
 
 def DI2FP (tags : TypeEnv) (m m' : Mem) (sb : BlockId) (soff : Int64) : Prop :=
   ∀ fld ∈ di2FPFlds,
@@ -61,5 +62,24 @@ theorem DI2FP.of_le {tags : TypeEnv} {m m' : Mem} {os : OSState} {sb : BlockId} 
     (h : LocalEffect m m' os os [] (fun _ => False) al (fun _ => False)) (hs : (m.blocks sb).isSome = true) :
     DI2FP tags m m' sb soff :=
   DI2FP.of_block (h.2.2.1 sb hs (fun ⟨_, hr, _⟩ => by cases hr) id id)
+
+/-- `DI2FP` covers every `z_stream` field outside `msg`, `zalloc`, `zfree`, `opaque`, `state`. -/
+theorem DI2FP.toAll {tags : TypeEnv} {m m' : Mem} {sb : BlockId} {soff : Int64}
+    (hcomp : StructSchemaComplete tags zStreamSchema) (h : DI2FP tags m m' sb soff) :
+    ∀ fld, fld ∉ (["msg", "zalloc", "zfree", "opaque", "state"] : List String) →
+      readField? tags m' (.ptr sb soff) "z_stream_s" fld = readField? tags m (.ptr sb soff) "z_stream_s" fld := by
+  intro fld hf
+  by_cases hin : fld ∈ di2FPFlds
+  · exact h fld hin
+  · unfold readField?
+    cases hfl : fieldLayout? tags (.structTy "z_stream_s") fld with
+    | none => rfl
+    | some p =>
+      obtain ⟨fd, hfd, hname, _, _⟩ := hcomp fld p.1 p.2 hfl
+      exfalso
+      subst hname
+      simp only [zStreamSchema, List.mem_cons, List.not_mem_nil, or_false] at hfd
+      rcases hfd with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp [di2FPFlds] at hin hf
 
 end Zlib.Proof

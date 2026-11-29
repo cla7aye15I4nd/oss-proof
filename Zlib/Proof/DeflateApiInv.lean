@@ -299,6 +299,7 @@ theorem ZlibInv.mut_deflate_state
     (hhas : (sb, .deflate) ∈ v.streams)
     (hdw : DeflateStateInv prog.tags gEnv m (.ptr sb 0) dw)
     (hdw' : DeflateStateInv prog.tags gEnv m' (.ptr sb 0) dw)
+    (hslk : DeflateRestSlack prog.tags m dw → DeflateRestSlack prog.tags m' dw)
     (heff : LocalEffect m m' os os [] (fun b => b = dw.stBid) (fun _ => False) (fun _ => False)) :
     ZlibInv prog gEnv m0 os0 v owned m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
@@ -341,8 +342,8 @@ theorem ZlibInv.mut_deflate_state
     by_cases hpsb : p.1 = sb
     · have hpeq := eq_of_nodup_map_fst_da hnd_sw_fst hp hsw0_mem hpsb
       subst hpeq
-      refine ⟨⟨hdw', ?_⟩, hp_not_own, fun _ h => by cases h⟩
-      obtain ⟨dt, hdt⟩ := hsw0_inv.2
+      refine ⟨⟨hdw', ?_, hslk hsw0_inv.2.2⟩, hp_not_own, fun _ h => by cases h⟩
+      obtain ⟨dt, hdt⟩ := hsw0_inv.2.1
       have hsb_ne : sb ≠ dw.stBid := fun heq => hsb_not_own (heq ▸ hst_own)
       obtain ⟨sblk, hsblk⟩ : ∃ sblk, m.blocks sb = some sblk := by
         rcases hdw.1.2.2.1.symm ▸ (rfl : readField? prog.tags m (.ptr sb 0) "z_stream_s" "state" = _) with _

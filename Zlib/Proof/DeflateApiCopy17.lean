@@ -113,7 +113,7 @@ theorem dCopyFinalDt_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [ed, es]
       have j1 : (doff.toInt + 88).toNat + i = doff.toInt.toNat + (88 + i) := by omega
       have j2 : (soff.toInt + 88).toNat + i = soff.toInt.toNat + (88 + i) := by omega
-      rw [j1, j2, hby6 _ (by omega), hwd.2, if_pos ⟨by omega, by rw [hblen]; omega⟩, hrbs]
+      rw [j1, j2, hby6 _ (by omega), hwd.2, ite_cond_eq_true _ _ (eq_true ⟨by omega, by rw [hblen]; omega⟩), hrbs]
       simp only [Nat.add_sub_cancel_left, List.getElem?_map, List.getElem?_range (show 88 + i < 112 by omega),
         Option.map_some, Option.getD_some]
   obtain ⟨dt, hdt⟩ := hdt_s

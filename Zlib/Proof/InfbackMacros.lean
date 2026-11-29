@@ -164,18 +164,18 @@ theorem vcStmtList_bad_msg {ctx : IbCtx} {strict : Bool} {contracts : ContractEn
       hrd_u32,
       (hdisj 12 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r2,
       (hdisj 76 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r3,
-      (hdisj 108 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r4,
-      (hdisj 112 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r5,
-      (hdisj 116 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r6,
-      (hdisj 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r7,
-      (hdisj 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r8,
-      (hdisj 136 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r9,
-      (hdisj 140 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r10,
-      (hdisj 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-      (hdisj 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-      (hdisj 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-      (hdisj 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-      (hdisj 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+      IbRdK.congr (hdisj 108 _ (by decide) (by rw [sizeofTy_int]; decide)) r4,
+      IbRdK.congr (hdisj 112 _ (by decide) (by rw [sizeofTy_int]; decide)) r5,
+      IbRdK.congr (hdisj 116 _ (by decide) (by rw [sizeofTy_int]; decide)) r6,
+      IbRdK.congr (hdisj 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r7,
+      IbRdK.congr (hdisj 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r8,
+      IbRdK.congr (hdisj 136 _ (by decide) (by rw [sizeofTy_int]; decide)) r9,
+      IbRdK.congr (hdisj 140 _ (by decide) (by rw [sizeofTy_int]; decide)) r10,
+      IbRdK.congr (hdisj 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+      IbRdK.congr (hdisj 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+      IbRdK.congr (hdisj 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+      IbRdK.congr (hdisj 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+      IbRdK.congr (hdisj 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
   obtain ⟨_, _, hwin_ne_st⟩ := ctx.blocks_disj
   have hc3 := hc2.step_st_mut hmut_mode (Or.inl (by decide)) hsf3
     (hc2.win_ok.congr_win (hmut_mode.2.1 _ hwin_ne_st))
@@ -270,7 +270,7 @@ theorem inf_leave_vc {ctx : IbCtx} {strict : Bool}
         FramePreserved ctx.mInit m_ret (fun b =>
           ctx.owned b ∨ owned' b ∨
           inflateBack_contract.modSet ctx.prog.tags ctx.owned ctx.v ctx.mInit args b ∨
-          ctx.userWrite b ∨ b = ctx.osInit.errnoBlk ∨
+          (ctx.userWrite b ∨ ctx.userIn b) ∨ b = ctx.osInit.errnoBlk ∨
           ctx.osInit.strerrorBlk = some b ∨ os_ret.strerrorBlk = some b) ∧
         NoHeapLeak ctx.mInit m_ret owned' ∧
         (v'.isEmpty → ∀ b, ¬ owned' b)) →
@@ -552,7 +552,7 @@ theorem inf_leave_vc {ctx : IbCtx} {strict : Bool}
   unfold vcCallArgs
   dsimp only [List.nil_append, List.cons_append]
   rw [hc_ptys, hc_var]
-  dsimp only [infbackOutCallbackSpec]
+  dsimp only [ibOutCbSpec2]
   let lenBv : BitVec IntKind.u32.bits :=
     BitVec.ofNat IntKind.u32.bits (2 ^ ctx.ibw.wbits) - BitVec.ofNat IntKind.u32.bits rv.left
   have hlb : Sem.ofIntCast .u32 (lenBv.toNat : Int) = .int .u32 lenBv := by
@@ -566,10 +566,10 @@ theorem inf_leave_vc {ctx : IbCtx} {strict : Bool}
       simp [hod, Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?,
         IntKind.signed, hlb, bind, Option.bind]
   rw [hco_all]
-  refine ⟨hc_pre m os _ hc.bud_ok ⟨ctx.outDesc, _, lenBv, rfl⟩, fun outRv m_cb os_cb hpo_cb => ?_⟩
+  refine ⟨hc_pre m os _ hc.bud_ok (hc.out_pre ⟨ctx.outDesc, _, lenBv, rfl⟩), fun outRv m_cb os_cb hpo_cb => ?_⟩
   rw [hc_post] at hpo_cb
-  rcases hpo_cb with ⟨_, _, _, _, _, rfl, herr_cb, hstr_cb, hbud_cb, hnext_cb, hpres_cb, hnew_cb⟩
-  have hs_cb := hc.step_callback_preserve herr_cb hstr_cb (fun hb => by rwa [hbud_cb]) hnext_cb hpres_cb hnew_cb
+  rcases hpo_cb with ⟨_, _, _, _, _, rfl, herr_cb, hstr_cb, hbud_cb, hnext_cb, hnhl_cb, hhk_cb, hpres_cb, hnew_cb⟩
+  have hs_cb := hc.step_callback_preserve herr_cb hstr_cb (fun hb => by rwa [hbud_cb]) hnext_cb hpres_cb hnew_cb hnhl_cb hhk_cb
   have hexit_blk : ∀ s2 : SymState, s2.regs.length = 15 → s2.stack.length = 3 →
       s2.exitBlock (mkIbRegs ctx rv).length ctx.stkEnv.length = s2 :=
     fun _ hr2 hs2 => exitBlock_same_len hr2 hs2
@@ -1185,7 +1185,7 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
     (hk : ∀ hv' nx' s',
       0 < hv' →
       IbCore ctx strict { rv with have_ := hv' } sf { sv with next := nx' } s' →
-      (∀ b, b ≠ ctx.nextBid → (s.mem.blocks b).isSome = true → s'.mem.blocks b = s.mem.blocks b) →
+      (∀ b, b ≠ ctx.nextBid → IbPK ctx b → (s.mem.blocks b).isSome = true → s'.mem.blocks b = s.mem.blocks b) →
       (strict = true → infbackProgMeas s'.os hv' rv.bits ≤ infbackProgMeas s.os rv.have_ rv.bits) →
       k.normal s') :
     vcStmtGen strict ctx.prog zlibPointerConfig (contractsFor strict ctx.inSpecs)
@@ -1246,7 +1246,7 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
     rw [vcCallArgs_nil_mk]
     dsimp only [List.nil_append, List.cons_append, CTy.decay]
     rw [hc_ptys, hc_var]
-    dsimp only [infbackInCallbackSpec]
+    dsimp only [ibInCbSpec2]
     have hco_in : Sem.coerceCallArgs m [.ptr .void, .ptr u8ConstPtrTy] false
         [(ctx.inDesc, .ptr .void), (.ptr ctx.nextBid 0, .ptr u8ConstPtrTy)] =
         some [ctx.inDesc, .ptr ctx.nextBid 0] := by
@@ -1265,7 +1265,7 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
     refine ⟨hc_pre m os _ hc.bud_ok hpre_in, fun inRv m_cb os_cb hpo_cb => ?_⟩
     rw [hc_post] at hpo_cb
     rcases hpo_cb with ⟨op_cb, nb_cb, avail, hargs_cb, rfl, herr_cb, hstr_cb,
-      hnext_cb, hpres_cb, hnew_cb, hbuf_cb, hbud_cb⟩
+      hnext_cb, hnhl_cb, hhk_cb, hpres_cb, hcell_cb, hnew_cb, hbuf_cb, hbud_cb⟩
     injection hargs_cb with _ htl_cb
     injection htl_cb with hpt_cb _
     injection hpt_cb with hnb_eq _
@@ -1303,16 +1303,26 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
         rcases Option.isSome_iff_exists.mp hb with ⟨k0, hk0⟩
         obtain ⟨k1, hk1, _⟩ := hbud_cb k0 hk0
         exact Option.isSome_iff_exists.mpr ⟨k1, hk1⟩)
-      hnext_cb hpres_cb hnew_cb
-    have hsb_cb := hpres_cb ctx.sb (Option.isSome_iff_exists.mpr ⟨_, hsb⟩)
-    have hst_cb := hpres_cb ctx.ibw.stBid (Option.isSome_iff_exists.mpr ⟨_, hstb⟩)
+      hnext_cb (fun b hs hne hk => hpres_cb b hs hne hk) hcell_cb hnew_cb hnhl_cb hhk_cb
+    have hsb_cb := hpres_cb ctx.sb (Option.isSome_iff_exists.mpr ⟨_, hsb⟩) (IbFrame.sb_ne_stk ctx).1
+      (Or.inl rfl)
+    have hst_cb := hpres_cb ctx.ibw.stBid (Option.isSome_iff_exists.mpr ⟨_, hstb⟩) (IbFrame.st_ne_stk ctx).1
+      (Or.inr (Or.inl rfl))
     rcases hc.ibw_inv.2.2.2.2.2.1 with ⟨_, _, wblk, hinj_w, hwb, _⟩; cases hinj_w
-    have hwin_cb := hpres_cb ctx.ibw.winBid (Option.isSome_iff_exists.mpr ⟨_, hwb⟩)
-    have hnb_cb := hpres_cb ctx.nextBid (Option.isSome_iff_exists.mpr ⟨_, hnb⟩)
+    have hwin_cb := hpres_cb ctx.ibw.winBid (Option.isSome_iff_exists.mpr ⟨_, hwb⟩) (IbFrame.win_ne_stk ctx).1
+      (Or.inr (Or.inr (Or.inl rfl)))
+    obtain ⟨nblk, hnb_cb', hmeta_cb⟩ := hcell_cb nblk hnb
+    replace hnsz : nblk.size = 8 := hmeta_cb.1.trans hnsz
+    replace hnal : nblk.align = 8 := hmeta_cb.2.1.trans hnal
+    replace hnperm : nblk.perm = .rw := hmeta_cb.2.2.1.trans hnperm
+    replace hnkind : nblk.kind = .stack := hmeta_cb.2.2.2.1.trans hnkind
+    replace hnba : nblk.baseAddr.toNat % 8 = 0 := by rw [hmeta_cb.2.2.2.2]; exact hnba
     obtain ⟨⟨_, hhb, _⟩, _⟩ := id hhere0
     obtain ⟨⟨_, hlb, _⟩, _⟩ := id hlast0
-    have hhb_cb := hpres_cb ctx.hereBid (Option.isSome_iff_exists.mpr ⟨_, hhb⟩)
-    have hlb_cb := hpres_cb ctx.lastBid (Option.isSome_iff_exists.mpr ⟨_, hlb⟩)
+    have hhb_cb := hpres_cb ctx.hereBid (Option.isSome_iff_exists.mpr ⟨_, hhb⟩) ctx.hstk_nd.1.symm
+      (IbPK.toKeep hc.frame (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))
+    have hlb_cb := hpres_cb ctx.lastBid (Option.isSome_iff_exists.mpr ⟨_, hlb⟩) ctx.hstk_nd.2.1.symm
+      (IbPK.toKeep hc.frame (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
     have hibw_cb : InflateBackInv ctx.prog.tags m_cb (.ptr ctx.sb 0) ctx.ibw :=
       InflateBackInv.congr_blocks hst_cb (Writable.congr_block hwin_cb hc.ibw_inv.2.2.2.2.2.1)
         ⟨readField?_congr_block _ hsb_cb, readField?_congr_block _ hsb_cb,
@@ -1333,7 +1343,7 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
       unfold vcAssignPlaceFinish
       have hsz_nx : sizeofTy ctx.prog.tags u8ConstPtrTy = 8 := sizeofTy_ptr _ _
       have hal_nx : alignofTy ctx.prog.tags u8ConstPtrTy = 8 := by unfold alignofTy alignofAux; rfl
-      have hnb_some : m_cb.blocks ctx.nextBid = some nblk := hnb_cb.trans hnb
+      have hnb_some : m_cb.blocks ctx.nextBid = some nblk := hnb_cb'
       have hin_nx : Mem.inBounds nblk 0 (sizeofTy ctx.prog.tags u8ConstPtrTy) = true := by
         rw [inBounds_iff, hsz_nx, hnsz]; decide
       have hal_nx_ok : Mem.isAligned nblk 0 (alignofTy ctx.prog.tags u8ConstPtrTy) = true := by
@@ -1417,14 +1427,14 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
         by_cases hz : avail.toNat = 0
         · revert h_av_pos; rw [hz]; simp [Sem.cmpOrd, IntKind.bits]
         · omega
-      rcases hbuf_cb with hbad0 | ⟨bs_nx, pb, po, hrd_bs, hdec_ptr, hrd_pb, hne_win, hne_sb, hne_st, hnstk⟩
+      rcases hbuf_cb with hbad0 | ⟨bs_nx, pb, po, hrd_bs, hdec_ptr, hrd_pb, hne_win, hne_sb, hne_st, hnstk, hnw⟩
       · omega
       have hex_cb : ({ regs := mkIbRegs ctx rv1, stack := ctx.stkEnv, mem := m_cb, os := os_cb } : SymState).exitBlock
           (mkIbRegs ctx rv).length ctx.stkEnv.length =
           { regs := mkIbRegs ctx rv1, stack := ctx.stkEnv, mem := m_cb, os := os_cb } :=
         exitBlock_same_len rfl rfl
       rw [hex_cb]
-      have hnb_some : m_cb.blocks ctx.nextBid = some nblk := hnb_cb.trans hnb
+      have hnb_some : m_cb.blocks ctx.nextBid = some nblk := hnb_cb'
       have hal8_nb : Mem.isAligned nblk 0 8 = true := by
         unfold Mem.isAligned
         have h0i : (0 : Int64).toInt = 0 := rfl
@@ -1443,7 +1453,7 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
          hrd_nx_cb, hhere0.congr_block hhb_cb, hlast0.congr_block hlb_cb⟩
       have hin_cb : IbInBuf ctx m_cb avail.toNat (.ptr pb po) :=
         ⟨Or.inr ⟨pb, po, rfl⟩,
-         Or.inr ⟨hav_pos, pb, po, rfl, hrd_pb, hne_win, hne_sb, hne_st, hpb_not_stk⟩⟩
+         Or.inr ⟨hav_pos, pb, po, rfl, hrd_pb, hne_win, hne_sb, hne_st, hpb_not_stk, hnw⟩⟩
       have hc_ok : IbCore ctx strict rv1 sf { sv with next := .ptr pb po }
           { regs := mkIbRegs ctx rv1, stack := ctx.stkEnv, mem := m_cb, os := os_cb } :=
         ⟨rfl, rfl, hbud_isSome, hf_cb,
@@ -1465,12 +1475,12 @@ theorem vc_pull {ctx : IbCtx} {strict : Bool}
         rw [Nat.add_mul, Nat.one_mul] at hk_step
         omega
       exact ⟨rfl, rfl, hk avail.toNat (.ptr pb po) _ hav_pos hc_ok
-        (fun b _ hs => hpres_cb b hs) hmeas_le⟩
+        (fun b hne hpk hs => hpres_cb b hs hne (hpk.toKeep hc.frame)) hmeas_le⟩
   · have hhv_pos : 0 < rv.have_ := by
       by_cases hz : rv.have_ = 0
       · revert h_ne0; simp [Sem.cmpOrd, hz, IntKind.bits]
       · omega
-    exact ⟨rfl, rfl, hk rv.have_ sv.next _ hhv_pos hc (fun _ _ _ => rfl) (fun _ => Nat.le_refl _)⟩
+    exact ⟨rfl, rfl, hk rv.have_ sv.next _ hhv_pos hc (fun _ _ _ _ => rfl) (fun _ => Nat.le_refl _)⟩
 
 def pullbyteAnn (sfx0 sfx1 sfx2 sfx3 sfx4 sfx5 sfx6 : LitSuffix)
     (lb0 lb1 lb2 lb3 lb4 lb5 lb6 : LitRadix)
@@ -1501,7 +1511,7 @@ theorem vc_pullbyte {ctx : IbCtx} {strict : Bool}
       IbCore ctx strict
         { rv with have_ := hv1, hold := rv.hold + byte * 2 ^ rv.bits, bits := rv.bits + 8 }
         sf { sv with next := nx' } s' →
-      (∀ b, b ≠ ctx.nextBid → (s.mem.blocks b).isSome = true → s'.mem.blocks b = s.mem.blocks b) →
+      (∀ b, b ≠ ctx.nextBid → IbPK ctx b → (s.mem.blocks b).isSome = true → s'.mem.blocks b = s.mem.blocks b) →
       (strict = true → infbackProgMeas s'.os hv1 (rv.bits + 8) ≤ infbackProgMeas s.os rv.have_ rv.bits) →
       k.normal s') :
     vcStmtGen strict ctx.prog zlibPointerConfig (contractsFor strict ctx.inSpecs)
@@ -1570,7 +1580,7 @@ theorem vc_pullbyte {ctx : IbCtx} {strict : Bool}
   refine ⟨rfl, ?_⟩
   rw [hlu_nx_s]
   rcases hc1.in_buf.2 with hbad0 | ⟨_, ib, io, hnx_eq,
-    ⟨_, _, iblk, hinj_i, hiblk, hin_i, hcon_i⟩, hne_win, hne_sb, hne_st, hnot_stk⟩
+    ⟨_, _, iblk, hinj_i, hiblk, hin_i, hcon_i⟩, hne_win, hne_sb, hne_st, hnot_stk, hnot_uw⟩
   · have hbad0' : hv1 = 0 := hbad0
     omega
   cases hinj_i
@@ -1706,7 +1716,7 @@ theorem vc_pullbyte {ctx : IbCtx} {strict : Bool}
     by_cases hz : hv1 - 1 = 0
     · exact Or.inl hz
     · refine Or.inr ⟨by omega, ib, Int64.ofInt (io.toInt + (1 : Nat)), rfl, ?_,
-        hne_win, hne_sb, hne_st, hnot_stk⟩
+        hne_win, hne_sb, hne_st, hnot_stk, hnot_uw⟩
       have hb_adv := (BufSlice.advance (cfg := zlibPointerConfig) (tags := ctx.prog.tags)
         hbs_i hhv1_pos (el := .const_ (.int .u8)) rfl).2
       rcases hb_adv with ⟨_, hib1, hin_adv, hcon_adv⟩
@@ -1720,9 +1730,9 @@ theorem vc_pullbyte {ctx : IbCtx} {strict : Bool}
       (pullbyte_hold_lt hc1.hold_lt byteBv.isLt)
       (by dsimp [rv4]; omega)
       hc1.win_ok
-  have hpres2 : ∀ b, b ≠ ctx.nextBid → (m.blocks b).isSome = true → m2.blocks b = m.blocks b := by
-    intro b hne hs
-    exact (hmut_nx2.2.1 b hne).trans (hpres1 b hne hs)
+  have hpres2 : ∀ b, b ≠ ctx.nextBid → IbPK ctx b → (m.blocks b).isSome = true → m2.blocks b = m.blocks b := by
+    intro b hne hpk hs
+    exact (hmut_nx2.2.1 b hne).trans (hpres1 b hne hpk hs)
   have hmeas4 : strict = true →
       infbackProgMeas os1 (hv1 - 1) (rv.bits + 8) ≤ infbackProgMeas os rv.have_ rv.bits := by
     intro hs
@@ -1749,7 +1759,7 @@ def needbitsInv (ctx : IbCtx) (strict : Bool) (nValFn : SymState → Nat)
     rv1.copy = rv0.copy ∧ rv1.left = rv0.left ∧ rv1.put = rv0.put ∧
     sv1.here = sv0.here ∧ sv1.last = sv0.last ∧
     rv1.bits ≤ max rv0.bits (nVal + 7) ∧
-    (∀ b, b ≠ ctx.nextBid → (s0.mem.blocks b).isSome = true → s1.mem.blocks b = s0.mem.blocks b) ∧
+    (∀ b, b ≠ ctx.nextBid → IbPK ctx b → (s0.mem.blocks b).isSome = true → s1.mem.blocks b = s0.mem.blocks b) ∧
     (strict = true → infbackProgMeas s1.os rv1.have_ rv1.bits ≤ infbackProgMeas s0.os rv0.have_ rv0.bits)
 
 def needbitsLoopAnn (ctx : IbCtx) (strict : Bool) (nValFn : SymState → Nat) : LoopAnn :=
@@ -1781,7 +1791,7 @@ theorem vc_needbits {ctx : IbCtx} {strict : Bool}
         (K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop),
       IbCore ctx strict rv1 sf sv1 s1 →
       sv1.here = sv.here → sv1.last = sv.last →
-      (∀ b, b ≠ ctx.nextBid → (s.mem.blocks b).isSome = true → s1.mem.blocks b = s.mem.blocks b) →
+      (∀ b, b ≠ ctx.nextBid → IbPK ctx b → (s.mem.blocks b).isSome = true → s1.mem.blocks b = s.mem.blocks b) →
       K (.int ik nbv) (.int ik) s1 [] [] →
       vcExprR ctx.prog zlibPointerConfig (contractsFor strict ctx.inSpecs)
         ctx.baseEnv s1 [] [] e K)
@@ -1792,7 +1802,7 @@ theorem vc_needbits {ctx : IbCtx} {strict : Bool}
       rv'.bits ≤ max rv.bits (nValFn s + 7) →
       rv'.ret = rv.ret ∧ rv'.len = rv.len ∧ rv'.from_ = rv.from_ ∧
         rv'.copy = rv.copy ∧ rv'.left = rv.left ∧ rv'.put = rv.put →
-      (∀ b, b ≠ ctx.nextBid → (s.mem.blocks b).isSome = true → s'.mem.blocks b = s.mem.blocks b) →
+      (∀ b, b ≠ ctx.nextBid → IbPK ctx b → (s.mem.blocks b).isSome = true → s'.mem.blocks b = s.mem.blocks b) →
       (strict = true → infbackProgMeas s'.os rv'.have_ rv'.bits ≤ infbackProgMeas s.os rv.have_ rv.bits) →
       k.normal s') :
     vcStmtGen strict ctx.prog zlibPointerConfig (contractsFor strict ctx.inSpecs)
@@ -1821,11 +1831,11 @@ theorem vc_needbits {ctx : IbCtx} {strict : Bool}
     cases strict
     · exact ⟨rv, rv, sf, sv, sv, hn_le, hc, hc, (fun h => Bool.noConfusion h),
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_max_left _ _,
-        (fun _ _ _ => rfl), (fun h => Bool.noConfusion h)⟩
+        (fun _ _ _ _ => rfl), (fun h => Bool.noConfusion h)⟩
     · simp only [↓reduceIte, hmeas0]
       exact ⟨rv, rv, sf, sv, sv, hn_le, hc, hc, (fun _ => rfl),
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_max_left _ _,
-        (fun _ _ _ => rfl), (fun _ => Nat.le_refl _)⟩
+        (fun _ _ _ _ => rfl), (fun _ => Nat.le_refl _)⟩
   · have hinv' : needbitsInv ctx strict nValFn s0 m_iter s1 := by
       cases strict
       · have h' : m_iter = 0 ∧ needbitsInv ctx false nValFn s0 0 s1 := hinv
@@ -1876,7 +1886,7 @@ theorem vc_needbits {ctx : IbCtx} {strict : Bool}
     -- directly via `hc.state_at.congr_st (hpres1 ctx.ibw.stBid hst_ne_n hstb_some)`!
     obtain ⟨_, hstb_s0, _⟩ := hc.ibw_inv.1
     obtain ⟨hst_ne_n, _, _⟩ := IbFrame.st_ne_stk ctx
-    have hst_eq1 := hpres1 ctx.ibw.stBid hst_ne_n (Option.isSome_iff_exists.mpr ⟨_, hstb_s0⟩)
+    have hst_eq1 := hpres1 ctx.ibw.stBid hst_ne_n (Or.inr (Or.inl rfl)) (Option.isSome_iff_exists.mpr ⟨_, hstb_s0⟩)
     have hwh_eq : sf1.whave = sf.whave := by
       have r1 := hc0.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
       have r2 := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -1895,8 +1905,8 @@ theorem vc_needbits {ctx : IbCtx} {strict : Bool}
     obtain ⟨⟨_, hhb_s0, _⟩, _⟩ := id hhere_s0
     obtain ⟨⟨_, hlb_s0, _⟩, _⟩ := id hlast_s0
     obtain ⟨hn_ne_h, hn_ne_l, _⟩ := ctx.hstk_nd
-    have hhb_eq1 := hpres1 ctx.hereBid hn_ne_h.symm (Option.isSome_iff_exists.mpr ⟨_, hhb_s0⟩)
-    have hlb_eq1 := hpres1 ctx.lastBid hn_ne_l.symm (Option.isSome_iff_exists.mpr ⟨_, hlb_s0⟩)
+    have hhb_eq1 := hpres1 ctx.hereBid hn_ne_h.symm (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))) (Option.isSome_iff_exists.mpr ⟨_, hhb_s0⟩)
+    have hlb_eq1 := hpres1 ctx.lastBid hn_ne_l.symm (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))) (Option.isSome_iff_exists.mpr ⟨_, hlb_s0⟩)
     let sv1' : IbStkVals := { sv with next := sv1.next }
     have hsv1' : IbStkAt ctx s1.mem sv1' :=
       ⟨hc1.stk_at.1, hc1.stk_at.2.1,
@@ -1951,10 +1961,10 @@ theorem vc_needbits {ctx : IbCtx} {strict : Bool}
           { rv1 with have_ := hv2, hold := rv1.hold + byte * 2 ^ rv1.bits, bits := rv1.bits + 8 } := hc2.regs_eq
       have hs2 : stk2 = ctx.stkEnv := hc2.stack_eq
       subst hr2 hs2
-      have hpres_tot : ∀ b, b ≠ ctx.nextBid → (m.blocks b).isSome = true → m2.blocks b = m.blocks b := by
-        intro b hne hs0_b
-        have hs1_b : (m1.blocks b).isSome = true := by rwa [hpres1 b hne hs0_b]
-        exact (hpres2 b hne hs1_b).trans (hpres1 b hne hs0_b)
+      have hpres_tot : ∀ b, b ≠ ctx.nextBid → IbPK ctx b → (m.blocks b).isSome = true → m2.blocks b = m.blocks b := by
+        intro b hne hpk hs0_b
+        have hs1_b : (m1.blocks b).isSome = true := by rwa [hpres1 b hne hpk hs0_b]
+        exact (hpres2 b hne hpk hs1_b).trans (hpres1 b hne hpk hs0_b)
       have hmeas_tot : strict = true →
           infbackProgMeas os2 hv2 (rv1.bits + 8) ≤ infbackProgMeas os rv.have_ rv.bits :=
         fun hs => Nat.le_trans (hmeas2 hs) (hmeas1 hs)
@@ -2185,18 +2195,18 @@ theorem vc_room {ctx : IbCtx} {strict : Bool}
         (hdisj 8 _ (by rw [sizeofTy_int]; decide) (Or.inl (by rw [sizeofTy_int]; decide))).trans r1,
         (hdisj 12 _ (by rw [sizeofTy_int]; decide) (Or.inl (by rw [sizeofTy_int]; decide))).trans r2,
         hrd_wh,
-        (hdisj 108 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))).trans r4,
-        (hdisj 112 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))).trans r5,
-        (hdisj 116 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))).trans r6,
-        (hdisj 120 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by decide))).trans r7,
-        (hdisj 128 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by decide))).trans r8,
-        (hdisj 136 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))).trans r9,
-        (hdisj 140 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))).trans r10,
-        (hdisj 144 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))).trans r11,
-        (hdisj 148 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))).trans r12,
-        (hdisj 152 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))).trans r13,
-        (hdisj 156 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))).trans r14,
-        (hdisj 160 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by decide))).trans r15⟩
+        IbRdK.congr (hdisj 108 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))) r4,
+        IbRdK.congr (hdisj 112 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))) r5,
+        IbRdK.congr (hdisj 116 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))) r6,
+        IbRdK.congr (hdisj 120 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by decide))) r7,
+        IbRdK.congr (hdisj 128 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by decide))) r8,
+        IbRdK.congr (hdisj 136 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))) r9,
+        IbRdK.congr (hdisj 140 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))) r10,
+        IbRdK.congr (hdisj 144 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))) r11,
+        IbRdK.congr (hdisj 148 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))) r12,
+        IbRdK.congr (hdisj 152 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))) r13,
+        IbRdK.congr (hdisj 156 _ (by rw [sizeofTy_int]; decide) (Or.inr (by decide))) r14,
+        IbRdK.congr (hdisj 160 _ (by rw [sizeofTy_ptr]; decide) (Or.inr (by decide))) r15⟩
     obtain ⟨_, _, hwin_ne_st⟩ := ctx.blocks_disj
     have hwin1 : IbWin ctx m1 wsize wsize winPtr := by
       rcases hc.win_ok with ⟨_, _, _, _, _, wblk, hinj_w, hwb, hin_w, hcon_w⟩
@@ -2253,7 +2263,7 @@ theorem vc_room {ctx : IbCtx} {strict : Bool}
     rw [vcCallArgs_nil_mk]
     dsimp only [List.nil_append, List.cons_append, CTy.decay]
     rw [hc_ptys, hc_var]
-    dsimp only [infbackOutCallbackSpec]
+    dsimp only [ibOutCbSpec2]
     let wsBv : BitVec IntKind.u32.bits := BitVec.ofNat IntKind.u32.bits wsize
     have hws_co : Sem.ofIntCast .u32 (wsBv.toNat : Int) = .int .u32 wsBv := by
       dsimp only [Sem.ofIntCast]
@@ -2265,11 +2275,11 @@ theorem vc_room {ctx : IbCtx} {strict : Bool}
         simp [hod, winPtr, Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid,
           CTy.intKind?, IntKind.signed, hws_co, bind, Option.bind]
     rw [hco_out]
-    refine ⟨hc_pre m1 os _ hc.bud_ok ⟨ctx.outDesc, winPtr, wsBv, rfl⟩, fun outRv m_cb os_cb hpo_cb => ?_⟩
+    refine ⟨hc_pre m1 os _ hc.bud_ok (hc_m1.out_pre ⟨ctx.outDesc, winPtr, wsBv, rfl⟩), fun outRv m_cb os_cb hpo_cb => ?_⟩
     rw [hc_post] at hpo_cb
-    rcases hpo_cb with ⟨_, _, _, r_out, _, rfl, herr_cb, hstr_cb, hbud_cb, hnext_cb, hpres_cb, hnew_cb⟩
+    rcases hpo_cb with ⟨_, _, _, r_out, _, rfl, herr_cb, hstr_cb, hbud_cb, hnext_cb, hnhl_cb, hhk_cb, hpres_cb, hnew_cb⟩
     have hc_cb := hc_m1.step_callback_preserve herr_cb hstr_cb (fun hb => by rwa [hbud_cb])
-      hnext_cb hpres_cb hnew_cb
+      hnext_cb hpres_cb hnew_cb hnhl_cb hhk_cb
     unfold vcBranch vcTruthy
     dsimp only
     refine ⟨fun _ => ?_, fun _ => ?_⟩
@@ -2323,7 +2333,7 @@ theorem vc_room {ctx : IbCtx} {strict : Bool}
         exact hlt_m1.of_non_st_eq
           (fun b hm0b hne => (hc_cb.frame.libOk.2.2.roGlobals b hm0b hne).trans
             (hc_m1.frame.libOk.2.2.roGlobals b hm0b hne).symm)
-          (hpres_cb ctx.ibw.stBid (Option.isSome_iff_exists.mpr ⟨_, hstb1⟩))
+          (hpres_cb ctx.ibw.stBid (Option.isSome_iff_exists.mpr ⟨_, hstb1⟩) (Or.inl (Or.inr (Or.inl rfl))))
           hc_cb.ibw_inv
       exact ⟨rfl, rfl, hk wsize winPtr wsize _ hws_pos (Nat.le_refl _) hc_cb hbud_cb hlt_pres⟩
   · have hleft_pos : 1 ≤ rv.left := by

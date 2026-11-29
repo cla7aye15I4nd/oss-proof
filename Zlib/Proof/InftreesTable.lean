@@ -49,7 +49,7 @@ theorem localEffect_preserves_libGlobalsOk {prog : Prog} {gEnv : Env}
       intro htm
       obtain ⟨blk, hb, hrwb⟩ := hrw b htm
       rcases Option.isSome_iff_exists.mp hm0 with ⟨m0blk, hm0b⟩
-      have hro := hnon b m0blk hm0b hne
+      have hro := hnon.1 b m0blk hm0b hne
       rw [hmeq, hm0b] at hb
       cases hb
       rw [hrwb] at hro

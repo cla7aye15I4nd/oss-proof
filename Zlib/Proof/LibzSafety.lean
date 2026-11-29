@@ -18,18 +18,35 @@ namespace Zlib.Proof.LibzSafety
 
 open C99 C99.Sem Zlib.Spec Zlib.Proof
 
-/-- The callback assumption exactly as `Goal.libz_safety` provides it. -/
-abbrev UserCallbacksOk (prog : Prog) (m0 : Mem) (userWrite : BlockSet) (userExt : ExtHandler) :
-    Prop :=
-  ∀ v owned, DisjointSets owned userWrite → SafeUserCallbacks prog.tags m0 v owned userWrite userExt
+/-- The per-call client obligation of `Goal.libz_safety`. -/
+abbrev UserCallbacksCb (prog : Prog) (m0 : Mem) (userWrite userIn : BlockSet) (userExt : ExtHandler) :
+    ClientView → BlockSet → Mem → List Val → Prop :=
+  fun v owned m args =>
+    DisjointSets owned userWrite ∧ DisjointSets userIn userWrite ∧
+    SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt ∧
+    (∀ sp b, args[0]? = some sp →
+      PtrBlock ((readField? prog.tags m sp "z_stream_s" "next_in").getD .null) = some b →
+      ¬ userWrite b)
 
-/-- Shape of a producer for one frozen bundle: available for every initialised library and every
-callback pair satisfying the `Goal.libz_safety` callback assumption. -/
+/-- A contract proved for an arbitrary client write set holds under any per-call obligation. -/
+theorem _root_.Zlib.Spec.ContractSafe.toCb {cb : ClientView → BlockSet → Mem → List Val → Prop}
+    {prog : Prog} {gEnv : Env} {ext : ExtHandler} {Inv : ClientView → BlockSet → Mem → OSState → Prop}
+    {userWrite : BlockSet} {c : FnContract ClientView}
+    (h : ContractSafe prog gEnv ext Inv userWrite c) : ContractSafeCb cb prog gEnv ext Inv userWrite c :=
+  fun v owned m os args s0 hinv _ => h v owned m os args s0 hinv
+
+/-- Shape of a producer for one callback-free frozen bundle: available for every initialised
+library, every external handler and every client write set. -/
 abbrev BundleProducer
     (B : Prog → Env → Mem → OSState → BlockSet → ExtHandler → Type) : Type :=
   ∀ prog gEnv m0 os0, InitLibzAllProps prog gEnv m0 os0 →
-    ∀ (userExt : ExtHandler) (userWrite : BlockSet),
-      UserCallbacksOk prog m0 userWrite userExt → B prog gEnv m0 os0 userWrite userExt
+    ∀ (userExt : ExtHandler) (userWrite : BlockSet), B prog gEnv m0 os0 userWrite userExt
+
+/-- Producer shape for the `inflateBack` bundle (callback write set and callback input set). -/
+abbrev InfbackBundleProducer : Type :=
+  ∀ prog gEnv m0 os0, InitLibzAllProps prog gEnv m0 os0 →
+    ∀ (userExt : ExtHandler) (userWrite userIn : BlockSet),
+      FrozenInfbackSpecs prog gEnv m0 os0 userWrite userIn userExt
 
 theorem forall_mem_append {α : Type _} {P : α → Prop} {l₁ l₂ : List α}
     (h₁ : ∀ c ∈ l₁, P c) (h₂ : ∀ c ∈ l₂, P c) : ∀ c ∈ l₁ ++ l₂, P c :=
@@ -119,14 +136,16 @@ theorem crc32_ok (h : InitLibzAllProps prog gEnv m0 os0) :
   · exact crc32_combine64_zlibInv_safe h.base
   · exact crc32_combine_zlibInv_safe h.base
 
-theorem infback_ok (hb : FrozenInfbackSpecs prog gEnv m0 os0 userWrite userExt) :
-    ∀ c ∈ Zlib.Infback.infbackTUContracts, CS c := by
+theorem infback_ok {userIn : BlockSet} (hb : FrozenInfbackSpecs prog gEnv m0 os0 userWrite userIn userExt) :
+    ∀ c ∈ Zlib.Infback.infbackTUContracts,
+      ContractSafeCb (UserCallbacksCb prog m0 userWrite userIn userExt) prog gEnv (zlibExt userExt)
+        (ZlibInv prog gEnv m0 os0) (fun b => userWrite b ∨ userIn b) c := by
   intro c hc
   simp only [Zlib.Infback.infbackTUContracts, List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl | rfl
-  · exact hb.inflateBackInit__safe
+  · exact hb.inflateBackInit__safe.toCb
   · exact hb.inflateBack_safe
-  · exact hb.inflateBackEnd_safe
+  · exact hb.inflateBackEnd_safe.toCb
 
 theorem inflate_ok (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
     ∀ c ∈ Zlib.Inflate.inflateTUContracts, CS c := by
@@ -219,24 +238,37 @@ theorem gzwrite_ok (hw : FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt) 
   · exact hw.gzsetparams_safe
   · exact hw.gzclose_w_safe
 
+theorem cb_of_cs {cb : ClientView → BlockSet → Mem → List Val → Prop} {l : List (FnContract ClientView)}
+    (h : ∀ c ∈ l, CS c) :
+    ∀ c ∈ l, ContractSafeCb cb prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite c :=
+  fun c hc => (h c hc).toCb
+
+end PerTU
+
 /-- All 86 contracts from the five frozen bundles plus existing proofs. -/
-theorem allContracts_ok (h : InitLibzAllProps prog gEnv m0 os0)
-    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt)
-    (hd : FrozenDeflateExportSpecs prog gEnv m0 os0 userWrite userExt)
-    (hb : FrozenInfbackSpecs prog gEnv m0 os0 userWrite userExt)
-    (hr : FrozenGzreadSpecs prog gEnv m0 os0 userWrite userExt)
-    (hw : FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt) :
-    ∀ c ∈ Zlib.allContracts, CS c := by
+theorem allContracts_ok {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite userIn : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0)
+    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 (fun b => userWrite b ∨ userIn b) userExt)
+    (hd : FrozenDeflateExportSpecs prog gEnv m0 os0 (fun b => userWrite b ∨ userIn b) userExt)
+    (hb : FrozenInfbackSpecs prog gEnv m0 os0 userWrite userIn userExt)
+    (hr : FrozenGzreadSpecs prog gEnv m0 os0 (fun b => userWrite b ∨ userIn b) userExt)
+    (hw : FrozenGzwriteSpecs prog gEnv m0 os0 (fun b => userWrite b ∨ userIn b) userExt) :
+    ∀ c ∈ Zlib.allContracts,
+      ContractSafeCb (UserCallbacksCb prog m0 userWrite userIn userExt) prog gEnv (zlibExt userExt)
+        (ZlibInv prog gEnv m0 os0) (fun b => userWrite b ∨ userIn b) c := by
   unfold Zlib.allContracts
   exact forall_mem_append (forall_mem_append (forall_mem_append (forall_mem_append
     (forall_mem_append (forall_mem_append (forall_mem_append (forall_mem_append
     (forall_mem_append (forall_mem_append (forall_mem_append (forall_mem_append
     (forall_mem_append (forall_mem_append
-      (gzclose_ok h hr hw) (zutil_ok h)) (adler32_ok h)) (compress_ok h hd)) (uncompr_ok h hi))
-      inftrees_ok) inffast_ok) (crc32_ok h)) trees_ok) (infback_ok hb)) (inflate_ok hi))
-      (deflate_ok hd)) (gzlib_ok h)) (gzread_ok hr)) (gzwrite_ok hw)
+      (cb_of_cs (gzclose_ok h hr hw)) (cb_of_cs (zutil_ok h))) (cb_of_cs (adler32_ok h)))
+      (cb_of_cs (compress_ok h hd))) (cb_of_cs (uncompr_ok h hi)))
+      (cb_of_cs inftrees_ok)) (cb_of_cs inffast_ok)) (cb_of_cs (crc32_ok h))) (cb_of_cs trees_ok))
+      (infback_ok hb)) (cb_of_cs (inflate_ok hi)))
+      (cb_of_cs (deflate_ok hd))) (cb_of_cs (gzlib_ok h))) (cb_of_cs (gzread_ok hr))) (cb_of_cs (gzwrite_ok hw))
 
-end PerTU
+
 
 /-- The three `ZlibInv` obligations of `Goal.libz_safety` beyond `ContractSafe`. -/
 theorem zlibInv_wellFormed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -254,7 +286,7 @@ theorem zlibInv_wellFormed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem libz_safety_of_frozen
     (mkInflate : BundleProducer FrozenInflateExportSpecs)
     (mkDeflate : BundleProducer FrozenDeflateExportSpecs)
-    (mkInfback : BundleProducer FrozenInfbackSpecs)
+    (mkInfback : InfbackBundleProducer)
     (mkGzread : BundleProducer FrozenGzreadSpecs)
     (mkGzwrite : BundleProducer FrozenGzwriteSpecs) :
     Zlib.Spec.Goal.libz_safety := by
@@ -265,12 +297,12 @@ theorem libz_safety_of_frozen
     exact zlibInv_wellFormed hinv
   · intro v owned m m' os os' hinv hcf
     exact ZlibInv.clientFrame hinv hcf
-  · intro userExt userWrite hcb
+  · intro userExt userWrite userIn
     exact allContracts_ok h
-      (mkInflate prog gEnv m0 os0 h userExt userWrite hcb)
-      (mkDeflate prog gEnv m0 os0 h userExt userWrite hcb)
-      (mkInfback prog gEnv m0 os0 h userExt userWrite hcb)
-      (mkGzread prog gEnv m0 os0 h userExt userWrite hcb)
-      (mkGzwrite prog gEnv m0 os0 h userExt userWrite hcb)
+      (mkInflate prog gEnv m0 os0 h userExt _)
+      (mkDeflate prog gEnv m0 os0 h userExt _)
+      (mkInfback prog gEnv m0 os0 h userExt userWrite userIn)
+      (mkGzread prog gEnv m0 os0 h userExt _)
+      (mkGzwrite prog gEnv m0 os0 h userExt _)
 
 end Zlib.Proof.LibzSafety

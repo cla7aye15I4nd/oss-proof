@@ -385,7 +385,7 @@ theorem fw_loopExit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hlib1 : LibGlobalsOk prog gEnv m0 os0 m1 os := by
     refine LocalEffect.to_libGlobalsOk hlib' heffm1 (fun x hm0x hne => ⟨touchesBlock_nil x, ?_, id⟩)
     obtain ⟨blk0, hblk0_g⟩ := Option.isSome_iff_exists.mp hm0x
-    have hro := hlib'.2.1 _ blk0 hblk0_g hne
+    have hro := hlib'.2.1.1 _ blk0 hblk0_g hne
     have hm_g := (hlib'.2.2.roGlobals _ hm0x hne).trans hblk0_g
     rintro (rfl | rfl | rfl)
     · rw [hstm', hstbX] at hm_g; cases hm_g; rw [hstpX] at hro; cases hro.1

@@ -5,7 +5,7 @@ import Zlib.Proof.DeflateInitEndSafe
 
 The verification condition of the body is the named hypothesis `DeflateInit2VC`. Its failure
 path (`deflateEnd(strm)` on a partially allocated state, where some of `window`/`prev`/`head`/
-`pending_buf` may be `Z_NULL`) cannot use the frozen `deflateEnd` spec (`DeflateEndPre` requires
+`pending_buf` may be `Z_NULL`) cannot use the frozen `deflateEnd` spec (`DeflateEndLivePre` requires
 the full `DeflateStateInv`), so the spec environment is parametrised by a `deflateEnd` spec `fend`
 for partially initialised states.
 -/
@@ -45,7 +45,7 @@ def DeflateInit2VC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {PreE : Mem → OSState → List Val → Prop} {PostE : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (fend : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateEnd PreE PostE) : Prop :=
   vcFn prog zlibPointerConfig (deflateInit2Specs h userExt fend) deflateTU_fn_deflateInit2_ deflateInit2Ann
-    (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)
+    (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2PostBase prog gEnv m0 os0)
 
 theorem deflateInit2Pre_stack_ext {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem} {os0 os : OSState}
     {args : List Val} {bs : List BlockId}
@@ -69,8 +69,8 @@ theorem deflateInit2Pre_stack_ext {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem
 theorem frozenDeflateInit2Post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
-    (hpo : FrozenDeflateInit2Post prog gEnv m0 os0 m os args rv m1 os') :
-    FrozenDeflateInit2Post prog gEnv m0 os0 m os args rv m2 os' := by
+    (hpo : FrozenDeflateInit2PostBase prog gEnv m0 os0 m os args rv m1 os') :
+    FrozenDeflateInit2PostBase prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hpo with ⟨⟨hos, hlib, strm, lv, me, wb, ml, st, ss, ver, r, hargs, hret, hsp, hor⟩,
     strm1, mr, mb, alloced, hhd, heff, htouch, hall⟩
   refine ⟨⟨hos, LibGlobalsOk.congr_blocks hblks hlib, strm, lv, me, wb, ml, st, ss, ver, r, hargs, hret,
@@ -100,8 +100,8 @@ theorem frozenDeflateInit2Post_stack_drop {prog : Prog} {gEnv : Env} {m0 m_clean
     (hslot : StackSlotExt bs m_clean m)
     (hstk : ∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m_after.blocks b = some blk)
     (hpre : DeflateInit2Pre prog gEnv m0 os0 m_clean os args)
-    (hpost : FrozenDeflateInit2Post prog gEnv m0 os0 m os args rv m_after os') :
-    FrozenDeflateInit2Post prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+    (hpost : FrozenDeflateInit2PostBase prog gEnv m0 os0 m os args rv m_after os') :
+    FrozenDeflateInit2PostBase prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   rcases hpre with ⟨hlib_c, strm0, lv0, me0, wb0, ml0, st0, ss0, ver0, rfl, _, hst0⟩
   rcases hpost with ⟨⟨hos_a, hlib_a, strm1, lv1, me1, wb1, ml1, st1, ss1, ver1, r, hargs1, hret, hsp, hor⟩,
     strm2, mr, mb, alloced, hhd, heff, htouch, hall⟩
@@ -178,10 +178,10 @@ noncomputable def deflateInit2Spec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (fend : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateEnd PreE PostE)
     (hvc : DeflateInit2VC h userExt fend) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0) :=
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2PostBase prog gEnv m0 os0) :=
   FrozenCallSpec.of_vcFn_localEffect (deflateInit2Specs h userExt fend)
     deflateTU_fn_deflateInit2_ deflateInit2Ann
-    (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)
+    (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2PostBase prog gEnv m0 os0)
     h.prog_fns_deflateInit2_ deflateInit2Ann_erase
     (fun p hp => by
       simp [deflateTU_fn_deflateInit2_] at hp

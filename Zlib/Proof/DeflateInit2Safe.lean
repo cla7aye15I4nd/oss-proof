@@ -5,9 +5,9 @@ import Zlib.Proof.InflateSyncCopy
 /-!
 # `deflateInit2_`: corrected post and public API safety (`Zlib.Proof.DeflateInit2Safe`)
 
-`FrozenDeflateInit2Post` does not state `total_in = total_out = 0` on success (needed for the
+`FrozenDeflateInit2PostBase` does not state `total_in = total_out = 0` on success (needed for the
 contract's `stream_init_post`) and only gives an existential `LocalEffect`. `DeflateInit2Post2`
-adds both (the totals come from `DeflateResetPost`, which already states them).
+adds both (the totals come from `DeflateResetLivePost`, which already states them).
 -/
 
 namespace Zlib.Proof
@@ -53,6 +53,7 @@ theorem ZlibInv.add_deflate_stream
     (hsb_not_own : ¬ owned sb)
     (hiw_inv : DeflateStateInv prog.tags gEnv m' (.ptr sb 0) iw)
     (hdt : ∃ dt, readIntField? prog.tags m' (.ptr sb 0) "z_stream_s" "data_type" = some dt)
+    (hslk' : DeflateRestSlack prog.tags m' iw)
     (hiw_fresh : ∀ b ∈ iw.ownedList, (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧
       b ≠ os0.errnoBlk ∧ b ≠ sb)
     (heff : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun b => b ∈ iw.ownedList) (fun _ => False)) :
@@ -172,7 +173,7 @@ theorem ZlibInv.add_deflate_stream
       (∀ ibw, p'.2 = .inflateBack ibw → ¬ owned' ibw.winBid) := by
     intro p' hp'
     rcases List.mem_cons.mp hp' with rfl | hpt
-    · refine ⟨⟨hiw_inv, hdt⟩, fun ho' => ((hown'_iff sb).mp ho').elim hsb_not_own
+    · refine ⟨⟨hiw_inv, hdt, hslk'⟩, fun ho' => ((hown'_iff sb).mp ho').elim hsb_not_own
         (fun hm => (hiw_fresh sb hm).2.2.2 rfl), fun _ h => by cases h⟩
     · exact hunt_sw p' hpt trivial
   exact ⟨owned', hown'_iff, hownf,
@@ -193,22 +194,8 @@ theorem le_roExt_empty_i2 {m m' : Mem} {os : OSState}
   · obtain ⟨_, _, hor⟩ := heff.2.2.2.2.2 b blk (m.fresh b hge) hs
     exact hor.elim id (fun hf => False.elim hf.1)
 
-/-- Corrected post for `deflateInit2_`. -/
-def DeflateInit2Post2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenDeflateInit2Post prog gEnv m0 os0 m os args ret m' os' ∧
-  ∀ strmPtr r, args.head? = some strmPtr → ret = .int .i32 r →
-    ((r.toInt = 0 ∧ ∃ sb soff dw, strmPtr = .ptr sb soff ∧
-        readNatField? prog.tags m' strmPtr "z_stream_s" "total_in" = some 0 ∧
-        readNatField? prog.tags m' strmPtr "z_stream_s" "total_out" = some 0 ∧
-        DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
-        LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
-          (fun _ => False) (fun b => b ∈ dw.ownedList) (fun _ => False)) ∨
-     (r.toInt ≠ 0 ∧
-        (strmPtr = .null → LocalEffect m m' os os [] (fun _ => False) (fun _ => False) (fun _ => False)) ∧
-        (∀ sb soff, strmPtr = .ptr sb soff →
-          LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
-            (fun _ => False) (fun _ => False) (fun _ => False))))
+/-- Corrected post for `deflateInit2_` (now the frozen `FrozenDeflateInit2Post`). -/
+abbrev DeflateInit2Post2 := @FrozenDeflateInit2Post
 
 /-- Named hypothesis: the `deflateInit2_` body VC against the corrected post, with the
 partial-state `deflateEnd` spec for the failure path. -/
@@ -246,13 +233,22 @@ noncomputable def deflateInit2Spec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
   case ext =>
     rintro m0' m1 m2 os0' os' args rv hle hblks ⟨hfroz, htot⟩
     refine ⟨frozenDeflateInit2Post_ext hle hblks hfroz, fun sp r hhd hr => (htot sp r hhd hr).imp ?_ ?_⟩
-    · rintro ⟨hr0, sb, so, dw, hsp0, ht1, ht2, hinv, heff0⟩
+    · rintro ⟨hr0, sb, so, dw, hsp0, ht1, ht2, hinv, heff0, hslk0⟩
       subst hsp0
       exact ⟨hr0, sb, so, dw, rfl, (readNatField?_congr_block prog.tags (hblks sb)).trans ht1,
         (readNatField?_congr_block prog.tags (hblks sb)).trans ht2,
-        Zlib.Proof.TreesCore.deflateStateInv_congr_all hblks hinv, heff0.post_ext hle hblks⟩
+        Zlib.Proof.TreesCore.deflateStateInv_congr_all hblks hinv, heff0.post_ext hle hblks,
+        hslk0.congr_block (hblks _)⟩
     · rintro ⟨hne0, hnull, hptr⟩
-      exact ⟨hne0, fun hn => (hnull hn).post_ext hle hblks, fun sb so hp => (hptr sb so hp).post_ext hle hblks⟩
+      exact ⟨hne0, fun hn => (hnull hn).post_ext hle hblks, fun sb so hp =>
+        ⟨(hptr sb so hp).1.post_ext hle hblks,
+         fun fld hf => by
+           have := (hptr sb so hp).2.1 fld hf
+           rw [hp] at this ⊢; rw [readField?_congr_block prog.tags (hblks sb)]; exact this,
+         by
+           have := (hptr sb so hp).2.2
+           rw [hp] at this ⊢; rw [readField?_congr_block prog.tags (hblks sb)]
+           exact this⟩⟩
   case mono => exact fun hslot hpre => deflateInit2Pre_stack_ext hslot hpre
   case drop =>
     rintro m_clean m m_after os os' args rv bs hslot hstk hpre ⟨hfroz, htot⟩
@@ -262,7 +258,7 @@ noncomputable def deflateInit2Spec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     refine ⟨hfd, fun sp r hhd hr => ?_⟩
     simp only [List.head?_cons, Option.some.injEq] at hhd; subst hhd
     exact (htot strm0 r rfl hr).imp
-      (fun ⟨hr0, sb, so, dw, hsp0, ht1, ht2, hinv_a, heff0⟩ => by
+      (fun ⟨hr0, sb, so, dw, hsp0, ht1, ht2, hinv_a, heff0, hslk0⟩ => by
         subst hsp0
         rcases hst0 with hbad | ⟨sb', so', hpt, ⟨_, _, sblk0, hp2, hsb0, _⟩, _⟩
         · cases hbad
@@ -273,10 +269,29 @@ noncomputable def deflateInit2Spec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
           (readNatField?_congr_block prog.tags hdsb).trans ht1,
           (readNatField?_congr_block prog.tags hdsb).trans ht2,
           Zlib.Proof.TreesCore.stackSlotExt_drop_deflateStateInv hslot hstk hnot_sb hinv_a,
-          heff0.post_drop hslot (fun _ _ h => False.elim h)⟩)
+          heff0.post_drop hslot (fun _ _ h => False.elim h), by
+            have hst_nm : dw.stBid ∉ bs := fun hm => by
+              obtain ⟨b0, hb0, hk0⟩ := hslot.is_stack _ hm
+              have hb1 := hstk _ hm b0 hb0 hk0
+              obtain ⟨stb, hstb, hstk', _⟩ := hinv_a.1.2.1
+              rw [hb1] at hstb; cases hstb; rw [hk0] at hstk'; cases hstk'
+            exact hslk0.congr_block (dropBlks_blocks_not_mem m_after bs hst_nm)⟩)
       (fun ⟨hne0, hnull, hptr⟩ =>
         ⟨hne0, fun hn => (hnull hn).post_drop hslot (fun _ _ h => False.elim h),
-          fun sb so hp => (hptr sb so hp).post_drop hslot (fun _ _ h => False.elim h)⟩)
+          fun sb so hp => by
+            have hnot : sb ∉ bs := by
+              rcases hst0 with hbad | ⟨sb', so', hpt, ⟨b2, o2, sblk0, hp2, hsb0, _⟩, _⟩
+              · rw [hp] at hbad; cases hbad
+              · have e : sb = b2 := (Val.ptr.inj (hp.symm.trans hp2)).1
+                rw [e]; exact hslot.not_mem_of_some hsb0
+            subst hp
+            have hd := dropBlks_blocks_not_mem m_after bs hnot
+            have hc := hslot.agree sb hnot
+            refine ⟨(hptr sb so rfl).1.post_drop hslot (fun _ _ h => False.elim h), fun fld hf => ?_, ?_⟩
+            · rw [readField?_congr_block prog.tags hd, (hptr sb so rfl).2.1 fld hf,
+                readField?_congr_block prog.tags hc]
+            · rw [readField?_congr_block prog.tags hd, ← readField?_congr_block prog.tags hc]
+              exact (hptr sb so rfl).2.2⟩)
 
 theorem argsWellTyped_8_i2 {prog : Prog} {t0 t1 t2 t3 t4 t5 t6 t7 : CTy} {args : List Val}
     (hawt : Zlib.Spec.ArgsWellTyped prog [t0, t1, t2, t3, t4, t5, t6, t7] false args) :
@@ -339,7 +354,7 @@ theorem deflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hs1 : strm1 = strm := by injection hargs1 with h1; exact h1.symm
   subst hs1
   rcases htot strm1 r rfl rfl with
-    ⟨hr0, sb, so, dw, rfl, htin, htout, hinv0, heff0⟩ | ⟨hne0, hnull_eff, hptr_eff⟩
+    ⟨hr0, sb, so, dw, rfl, htin, htout, hinv0, heff0, hslk0⟩ | ⟨hne0, hnull_eff, hptr_eff⟩
   · rcases hor with ⟨_, sb', so', dw', hpt, hsbn, hnone, hfresh, hinv', hacc, hgz, _, h4f, _, _, _, _⟩ | ⟨hbad, _⟩
     · injection hpt with h1 h2; subst h1 h2
       have := deflateStateInv_unique_de hinv' hinv0; subst this
@@ -355,7 +370,7 @@ theorem deflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           b ≠ os0.errnoBlk ∧ b ≠ sb := fun b hb =>
         ⟨hnone b hb, (hfresh b hb).1, (hfresh b hb).2, fun e => hsbn (e ▸ hb)⟩
       obtain ⟨owned', hown_iff, hownf, hInv'⟩ :=
-        ZlibInv.add_deflate_stream hInv hno_st htc0 hsb_not_own hinv0 hacc.2.2.2 hdw_fresh heff_dw
+        ZlibInv.add_deflate_stream hInv hno_st htc0 hsb_not_own hinv0 hacc.2.2.2 hslk0 hdw_fresh heff_dw
       have htc' : TypedCell prog.tags m' (.ptr sb 0) (.structTy "z_stream_s") := by
         rcases htc0 with ⟨_, _, sblk0, hp, hsb0, hp0, hin0, hal0⟩; cases hp
         obtain ⟨sblk', hsb, hmeta, _⟩ := heff_dw.2.2.2.1 sb sblk0 hsb0 (Or.inl ⟨_, .head _, rfl⟩) id
@@ -398,7 +413,7 @@ theorem deflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
            exact ⟨trivial, Or.inl hr_ne0⟩,
         hInv.roExt (le_roExt_empty_i2 heff_n)⟩
     · have heff_p : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun _ => False) (fun _ => False) := by
-        simpa using hptr_eff sb 0 rfl
+        simpa using (hptr_eff sb 0 rfl).1
       rcases htc0 with ⟨_, _, sblk0, hp, hsb0, hp0, _, _⟩; cases hp
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
         Zlib.Proof.InflateAux.ZlibInv.mut_user_blocks hInv heff_p

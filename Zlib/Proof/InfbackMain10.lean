@@ -18,7 +18,8 @@ def ibDeclRegs : RegEnv :=
     ("state", .undef, .ptr (.structTy "inflate_state")) ]
 
 def IbStkBlk (tags : TypeEnv) (m : Mem) (b : BlockId) (ty : CTy) : Prop :=
-  ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack ∧ blk.perm = .rw ∧ blk.size = max 1 (sizeofTy tags ty)
+  ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack ∧ blk.perm = .rw ∧ blk.size = max 1 (sizeofTy tags ty) ∧
+    blk.align = max 1 (alignofTy tags ty)
 
 /-- State after statements 0..12, relative to the entry registers `R` and memory `mm`. -/
 def IbDeclPost (tags : TypeEnv) (R : RegEnv) (mm : Mem) (os : OSState) (s : SymState)
@@ -33,14 +34,25 @@ theorem ib_stkBlk_alloc {tags : TypeEnv} {m : Mem} {bid : BlockId} {hle : m.next
     {ty : CTy} {base : UInt64} {hsz} {hal} {hba} :
     IbStkBlk tags (allocAt m bid hle (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty)) .rw .stack
       base (fun _ => .undef) hsz hal hba) bid ty :=
-  ⟨_, allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _, rfl, rfl, rfl⟩
+  ⟨_, allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _, rfl, rfl, rfl, rfl⟩
 
 theorem ib_stkBlk_alloc_ne {tags : TypeEnv} {m : Mem} {bid b : BlockId} {hle : m.nextBlock ≤ bid}
     {sz al : Nat} {base : UInt64} {hsz} {hal} {hba} {ty : CTy} (hne : b ≠ bid)
     (h : IbStkBlk tags m b ty) :
     IbStkBlk tags (allocAt m bid hle sz al .rw .stack base (fun _ => .undef) hsz hal hba) b ty := by
-  obtain ⟨blk, hb, h1, h2, h3⟩ := h
-  exact ⟨blk, (allocAt_blocks_ne _ _ _ _ _ _ _ _ _ _ _ _ hne).trans hb, h1, h2, h3⟩
+  obtain ⟨blk, hb, h1, h2, h3, h4⟩ := h
+  exact ⟨blk, (allocAt_blocks_ne _ _ _ _ _ _ _ _ _ _ _ _ hne).trans hb, h1, h2, h3, h4⟩
+
+theorem ib_align_code (tags : TypeEnv) :
+    max 1 (alignofTy tags
+      (CTy.anonStruct [("op", CTy.int IntKind.u8), ("bits", CTy.int IntKind.u8), ("val", CTy.int IntKind.u16)])) =
+      2 := by
+  have h : alignofTy tags
+      (CTy.anonStruct [("op", CTy.int IntKind.u8), ("bits", CTy.int IntKind.u8), ("val", CTy.int IntKind.u16)]) =
+      2 := by
+    have h0 := alignofTy_codeCTy tags
+    simpa [codeCTy, codeFields] using h0
+  rw [h]; rfl
 
 theorem ib_size_code (tags : TypeEnv) :
     max 1 (sizeofTy tags
@@ -141,7 +153,7 @@ theorem vc_prologue_decls {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
   refine ⟨rfl, rfl, rfl, hnb, hhb, hlb, rfl, fun b h1 h2 h3 => ?_, ?_, ?_, ?_⟩
   · simp [allocAt, h1, h2, h3]
   · unfold IbStkBlk; simp [allocAt, e1, e2] <;> rfl
-  · unfold IbStkBlk; simp [allocAt, e3, ib_size_code]
-  · unfold IbStkBlk; simp [allocAt, ib_size_code]
+  · unfold IbStkBlk; simp [allocAt, e3, ib_size_code, ib_align_code]
+  · unfold IbStkBlk; simp [allocAt, ib_size_code, ib_align_code]
 
 end Zlib.Proof.Infback

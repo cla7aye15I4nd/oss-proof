@@ -629,16 +629,16 @@ private theorem slideHash_assemble_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 m
     refine LocalEffect.to_libGlobalsOk hlib heff_all (fun x hm0x hne => ⟨touchesBlock_nil x, ?_, id⟩)
     rintro (rfl | rfl | rfl)
     · obtain ⟨blk0, hblk0_g⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro := hlib.2.1 _ blk0 hblk0_g hne
+      have hro := hlib.2.1.1 _ blk0 hblk0_g hne
       have hm_g := (hlib.2.2.roGlobals _ hm0x hne).trans hblk0_g
       rcases hst_rw with ⟨stblk, hstb, _, hstp, _⟩
       rw [hm_g] at hstb; cases hstb; rw [hstp] at hro; cases hro.1
     · obtain ⟨blk0, hblk0_g⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro := hlib.2.1 _ blk0 hblk0_g hne
+      have hro := hlib.2.1.1 _ blk0 hblk0_g hne
       have hm_g := (hlib.2.2.roGlobals _ hm0x hne).trans hblk0_g
       rw [hm_g] at hpb0; cases hpb0; rw [hpp0] at hro; cases hro.1
     · obtain ⟨blk0, hblk0_g⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro := hlib.2.1 _ blk0 hblk0_g hne
+      have hro := hlib.2.1.1 _ blk0 hblk0_g hne
       have hm_g := (hlib.2.2.roGlobals _ hm0x hne).trans hblk0_g
       rw [hm_g] at hhb0; cases hhb0; rw [hhp0] at hro; cases hro.1
   have hpres_st : PreservesOutsideRange m m3 dw.stBid (Int64.ofNat 5960) 4 := by

@@ -165,7 +165,7 @@ theorem IbCore.step_table {ctx : IbCtx} {strict : Bool}
       (hpres _ (fun h => hn_stk h.symm) (by obtain ⟨⟨nb, hnb, _⟩, _⟩ := hc.stk_at; rw [hnb]; rfl))
       (hpres _ (fun h => hh_stk h.symm) (by obtain ⟨_, _, ⟨⟨hb, hhb, _⟩, _⟩, _⟩ := hc.stk_at; rw [hhb]; rfl))
       (hpres _ (fun h => hl_stk h.symm) (by obtain ⟨_, _, _, ⟨⟨lb, hlb, _⟩, _⟩⟩ := hc.stk_at; rw [hlb]; rfl))
-    in_buf := hc.in_buf.congr_blocks (fun ib _ _ hn3 _ hs => hpres ib hn3 hs)
+    in_buf := hc.in_buf.congr_blocks (fun ib _ _ hn3 _ _ hs => hpres ib hn3 hs)
     win_ok := by rw [hwh0]; exact hc.win_ok.congr_win hwin_eq }
 
 

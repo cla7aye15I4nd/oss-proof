@@ -63,7 +63,7 @@ theorem lenSubBodyVC_holds {ctx : IbCtx} {strict : Bool} : LenSubBodyVC ctx stri
       (ibForMeas { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m1, os := os1 })
       { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m1, os := os1 } :=
     ⟨rv, sf, { sv with last := some cv }, cv, tb, toff, used, hc1, rfl, hmo,
-      IbLenTables.of_stk_step hc.frame hlt (fun b hb _ => hbl1 b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])))
+      IbLenTables.of_stk_step hc.frame hlt (fun b hb _ _ => hbl1 b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])))
         hc1.ibw_inv (ib_st_not_stk ctx) hstS,
       hlc, PrefixCodeTable.congr_block (by rw [hlc]; rfl) (hbl1 _ htb_last) hpct,
       SubtableBitsPrefix.congr_block (hbl1 _ htb_last) (by rw [hvaln]; rw [hvaln] at hsub; exact hsub),
@@ -72,7 +72,7 @@ theorem lenSubBodyVC_holds {ctx : IbCtx} {strict : Bool} : LenSubBodyVC ctx stri
       Or.inl (show rv.bits ≤ cv.bits.toNat + 7 by omega), hme, fun _ => ibForMeas_eq hc1.bits_le⟩
   refine ib_seq1 (lenSubExit ctx strict n) (fun _ => rfl) (fun _ => rfl)
     (vc_len_sub_for hinv0 hG (fun _ h => h)) ?_
-  rintro s2 ⟨rv2, sf2, sv2, cv2, lv2, hc2, hhere2, hlast2, hmo2, hlt2, hb12, hle2, hlt8, hme2⟩
+  rintro s2 ⟨rv2, sf2, sv2, cv2, lv2, hc2, hhere2, hlast2, hmo2, hlt2, hb12, hle2, hlt8, hme2, hsl2⟩
   obtain ⟨_, _, _, ⟨⟨lblk, hlb, _⟩, hlcv⟩⟩ := hc2.stk_at
   obtain ⟨_, hl1, _⟩ := hlcv lv2 hlast2
   rcases s2 with ⟨r2, st2, m2, os2⟩
@@ -84,7 +84,7 @@ theorem lenSubBodyVC_holds {ctx : IbCtx} {strict : Bool} : LenSubBodyVC ctx stri
   show k.normal (s3.exitBlock _ _)
   rw [exitBlock_same_len (hc3.regs_len.trans hrl.symm) (hc3.stack_len.trans hsl.symm)]
   refine hk s3 ⟨_, sf2, sv2, cv2, hc3, hmo2, by rw [hm3]; exact hlt2, hhere2, hb12,
-    by dsimp only; omega, by dsimp only; omega, fun hs => ?_⟩
+    by dsimp only; omega, by dsimp only; omega, fun hs => ?_, hsl2⟩
   rw [ho3]
   refine Nat.lt_of_le_of_lt ?_ (hme2 hs)
   unfold infbackProgMeas

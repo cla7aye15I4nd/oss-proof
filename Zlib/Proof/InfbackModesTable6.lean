@@ -46,9 +46,9 @@ theorem ib_codes_pre {ctx : IbCtx} {strict : Bool} {rv : IbRegs} {sf : IbFields}
     r15⟩ := hc.state_at
   have hrdT : Sem.readVal ctx.prog.tags s.mem ctx.ibw.stBid (Int64.ofNat 160) huffCodeCTy.ptr =
       some (.ptr ctx.ibw.stBid (Int64.ofNat 1384)) := by
-    rw [ib_readVal_ptr_ty _ _ _ _ _ codeCTy, ← hsn]; exact r15
+    rw [ib_readVal_ptr_ty _ _ _ _ _ codeCTy, ← hsn]; exact r15 (by rw [hsn]; exact fun h => by cases h)
   have hrdB : Sem.readVal ctx.prog.tags s.mem ctx.ibw.stBid (Int64.ofNat 136) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 7)) := by rw [← hlb]; exact r9
+      some (.int .u32 (BitVec.ofNat 32 7)) := by rw [← hlb]; exact r9 (by rw [hlb]; decide)
   have hal2 := fun o (h : o % 2 = 0) (hb : o < 8328) => ib_st_aligned (blk := stblk) o 2 hba (by decide)
     ⟨4, rfl⟩ h (by omega)
   refine ⟨hc.frame.libOk, 0, _, 19, _, _, _, ctx.ibw.stBid, ctx.ibw.stBid, ctx.ibw.stBid,
@@ -102,9 +102,9 @@ theorem ib_codes_post {ctx : IbCtx} {strict : Bool} (hfp : InflateTableFootprint
     r15⟩ := hc.state_at
   have hrdT : Sem.readVal ctx.prog.tags s.mem ctx.ibw.stBid (Int64.ofNat 160) huffCodeCTy.ptr =
       some (.ptr ctx.ibw.stBid (Int64.ofNat 1384)) := by
-    rw [ib_readVal_ptr_ty _ _ _ _ _ codeCTy, ← hsn]; exact r15
+    rw [ib_readVal_ptr_ty _ _ _ _ _ codeCTy, ← hsn]; exact r15 (by rw [hsn]; exact fun h => by cases h)
   have hrdB : Sem.readVal ctx.prog.tags s.mem ctx.ibw.stBid (Int64.ofNat 136) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 7)) := by rw [← hlb]; exact r9
+      some (.int .u32 (BitVec.ofNat 32 7)) := by rw [← hlb]; exact r9 (by rw [hlb]; decide)
   have hpre := ib_codes_pre hc hsn hlb hl
   have heff := hfp s.mem s.os 0 19 _ 136 1384 rv' m' os' hpre hpo hrdT (by decide) (by decide) (by decide)
   obtain ⟨hos, hlib', r, hrv, _, tc', cv', lp', tp', bp', wp', lb', tpb', bpb', tb', wb', loff', tpo',

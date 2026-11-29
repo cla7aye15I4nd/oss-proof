@@ -25,19 +25,60 @@ def LenEntry (ctx : IbCtx) (strict : Bool) (n : Nat) (rv : IbRegs) (sf : IbField
 def LenFall (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
   ∃ rv sf sv, LenEntry ctx strict n rv sf sv s ∧ (rv.have_ < 6 ∨ rv.left < 258)
 
+/-- Slot facts kept for the decoded `here`: length / distance codes have `val ≥ 1`, and a
+non-literal, non-invalid code is not a table link. -/
+def IbSlotOK (cv : CodeVal) : Prop :=
+  (cv.op.toNat &&& 16 ≠ 0 → 1 ≤ cv.val.toNat) ∧
+  (cv.op.toNat ≠ 0 → cv.op.toNat &&& 64 = 0 → cv.op.toNat &&& 16 ≠ 0)
+
+theorem ib_and240_of_lt16 (op : Nat) (h : op < 16) : op &&& 240 = 0 := by
+  have : op = 0 ∨ op = 1 ∨ op = 2 ∨ op = 3 ∨ op = 4 ∨ op = 5 ∨ op = 6 ∨ op = 7 ∨ op = 8 ∨ op = 9 ∨
+      op = 10 ∨ op = 11 ∨ op = 12 ∨ op = 13 ∨ op = 14 ∨ op = 15 := by omega
+  rcases this with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst h <;> decide
+
+theorem IbSlotOK.of_entry {isR isD : Bool} {c r op bits val : Nat}
+    (h : CodeSlotEntryValid isR isD c r op bits val) (hop : op < 256) (hval : val < 65536)
+    (hnl : isR = true → op = 0 ∨ op &&& 240 ≠ 0) :
+    IbSlotOK ⟨BitVec.ofNat 8 op, BitVec.ofNat 8 bits, BitVec.ofNat 16 val⟩ := by
+  have hopn : (BitVec.ofNat 8 op).toNat = op := by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hop]
+  have hvn : (BitVec.ofNat 16 val).toNat = val := by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hval]
+  unfold IbSlotOK
+  dsimp only
+  rw [hopn, hvn]
+  rcases h with ⟨_, _, _, hbody⟩
+  refine ⟨fun h16 => ?_, fun h0 h64 h16 => ?_⟩
+  · simp only [h16, ne_eq, not_false_eq_true, ↓reduceIte] at hbody
+    obtain ⟨_, _, hv, _⟩ := hbody
+    cases isD <;> simp at hv <;> omega
+  · simp only [h16, ne_eq, not_true_eq_false, ↓reduceIte, h64, h0, not_false_eq_true, and_self] at hbody
+    obtain ⟨hr, _, _, hle, _⟩ := hbody
+    rcases hnl hr with h | h
+    · exact h0 h
+    · exact h (ib_and240_of_lt16 op (by omega))
+
+theorem IbSlotOK.of_root {cv : CodeVal} {isD : Bool} {c r op bits val : Nat}
+    (hcv : cv = ⟨BitVec.ofNat 8 op, BitVec.ofNat 8 bits, BitVec.ofNat 16 val⟩) (hop : op < 256)
+    (hval : val < 65536) (hent : CodeSlotEntryValid true isD c r op bits val)
+    (hnt : cv.op.toNat = 0 ∨ cv.op.toNat &&& 240 ≠ 0) : IbSlotOK cv := by
+  subst hcv
+  refine IbSlotOK.of_entry hent hop hval (fun _ => ?_)
+  have hopn : (BitVec.ofNat 8 op).toNat = op := by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hop]
+  rw [hopn] at hnt
+  exact hnt
+
 /-- After `[50..53]`: `here` decoded (root or second level), `DROPBITS` done,
 `state->length = here.val`. -/
 def LenDec (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
   ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ IbLenTables ctx s.mem sf ∧
     rv.bits ≤ 7 ∧ sv.here = some cv ∧ sf.length = cv.val.toNat ∧
-    (strict = true → infbackProgMeas s.os rv.have_ rv.bits + 1 < n)
+    (strict = true → infbackProgMeas s.os rv.have_ rv.bits + 1 < n) ∧ IbSlotOK cv
 
 /-- After `[54..56]`: neither literal, end-of-block nor invalid. -/
 def LenDec3 (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
   ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ IbLenTables ctx s.mem sf ∧
     rv.bits ≤ 7 ∧ sv.here = some cv ∧ sf.length = cv.val.toNat ∧
     (strict = true → infbackProgMeas s.os rv.have_ rv.bits + 1 < n) ∧
-    cv.op.toNat ≠ 0 ∧ cv.op.toNat &&& 32 = 0 ∧ cv.op.toNat &&& 64 = 0
+    cv.op.toNat ≠ 0 ∧ cv.op.toNat &&& 32 = 0 ∧ cv.op.toNat &&& 64 = 0 ∧ IbSlotOK cv
 
 /-- Shape of every `LEN` part obligation: from `Pre` at the head of `ibSwitchList.drop i`, either
 continue with `Post` at `ibSwitchList.drop j`, or `break` / `goto inf_leave`. -/

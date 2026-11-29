@@ -60,7 +60,7 @@ theorem rep_arm16 {ctx : IbCtx} {strict : Bool} :
       (fun rv1 sv1 s1 K hc1 hh1 _ _ hK => ib_here_bits_plus hc1 (hh1.trans hhere) (by omega) hK)
       hG
       (fun rv' nx' s' hc' hlo hhi _ hpres hpm => ⟨rv', nx', hc', by simpa only [hhb] using hlo,
-        by simpa only [hhb] using hhi, hpres _ (IbFrame.st_ne_stk ctx).1 hsome, hpm⟩)) ?_
+        by simpa only [hhb] using hhi, hpres _ (IbFrame.st_ne_stk ctx).1 (Or.inr (Or.inl rfl)) hsome, hpm⟩)) ?_
   rintro s1 ⟨rv1, nx1, hc1, hlo1, hhi1, hblk1, hpm1⟩
   have hmeasB : ∀ (o : OSState) (rvb : IbRegs), o = s1.os → rvb.have_ = rv1.have_ →
       rvb.bits ≤ rv1.bits → strict = true → infbackProgMeas o rvb.have_ rvb.bits ≤ M := by
@@ -92,7 +92,7 @@ theorem rep_arm16 {ctx : IbCtx} {strict : Bool} :
     have hstk2 : stk2 = ctx.stkEnv := hc2.stack_eq
     subst hregs2 hstk2
     rw [vcStmtGen_ifStmt_none_mk, vcExprR_binary_mk]
-    refine ib_read_state_u32 hc2 (ib_fl_u32 ctx "have" 156 (by zlib_schema_field_tac)) r14 (by simp) rfl ?_
+    refine ib_read_state_u32 hc2 (ib_fl_u32 ctx "have" 156 (by zlib_schema_field_tac)) (r14 (by omega)) (by simp) rfl ?_
     rw [vcExprR_lit_mk]
     dsimp only [CTy.decay, Sem.ofIntCast]
     erw [vcBinary_eq_u32_i32]

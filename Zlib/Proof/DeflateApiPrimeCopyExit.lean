@@ -12,6 +12,24 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zli
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
+/-- `DeflateRestSlack` survives a byte-range write of the `internal_state` block that misses the
+six fields it reads. -/
+theorem restSlack_of_memMutRange {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness} {lo hi : Nat}
+    (hok : StructLayoutOK tags internalStateSchema) (hcomp : StructSchemaComplete tags internalStateSchema)
+    (hmut : MemMutRange m m' dw.stBid lo hi) (hs0 : ∃ s0, m.blocks dw.stBid = some s0)
+    (hdisj : ∀ fd ∈ internalStateSchema.fields, fd.name ∈ restSlackFields →
+      fd.off + fd.sz ≤ lo ∨ hi ≤ fd.off)
+    (h : DeflateRestSlack tags m dw) : DeflateRestSlack tags m' dw := by
+  obtain ⟨s0, hs0⟩ := hs0
+  have hbm : Zlib.Proof.TreesBuild.BlkMut m m' dw.stBid (fun i => lo ≤ i ∧ i < hi) :=
+    ⟨hmut.1, hmut.2.1, fun s hs => by
+      obtain ⟨b', h', hm, hb⟩ := hmut.2.2 s hs
+      exact ⟨b', h', hm, fun i hi' => hb i (by omega)⟩⟩
+  refine DeflateRestSlack.of_fields (fun fld hf => hbm.readField?_unchanged hok hcomp hs0
+    (fun fd hfd hn j hj => ?_)) h
+  have := hdisj fd hfd (hn ▸ hf)
+  omega
+
 /-- Remaining piece: `DeflateStateInv` after the in-place copy of `pending_buf` and the
 `pending_out` reset. -/
 def PrimeCopyPostInv (prog : Prog) (gEnv : Env) : Prop :=
@@ -95,12 +113,16 @@ theorem primeCopyExitSeg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have hlib2 : LibGlobalsOk prog gEnv m0 os0 m2 os := by
     refine LocalEffect.to_libGlobalsOk hlib heff (fun x hm0x hne => ⟨fun ht => touchesBlock_nil x ht, fun hx => ?_, id⟩)
     rcases Option.isSome_iff_exists.mp hm0x with ⟨blk0, hblk0⟩
-    have hro0 := hlib.2.1 x blk0 hblk0 hne
+    have hro0 := hlib.2.1.1 x blk0 hblk0 hne
     have hinit := (hlib.2.2.roGlobals x hm0x hne).trans hblk0
     obtain ⟨blk, hb, _, hp⟩ := DeflateStateInv.owned_heap hdw x hx
     rw [hinit] at hb; cases hb
     rw [hp] at hro0; exact absurd hro0.1 (by decide)
-  exact hK' _ rfl rfl rfl rfl hlib2 ⟨hinv2, hpo2, hsn2, Or.inr ⟨sb, soff, dw, rfl, hdw, hinv2, heff⟩⟩
+  have hslk : DeflateRestSlack prog.tags mc dw → DeflateRestSlack prog.tags m2 dw := fun hs =>
+    restSlack_of_memMutRange (internalStateLayoutOK_of_init h) (internalStateSchemaComplete_of_init h)
+      hmut2' ⟨stblk, (hother dw.stBid hst_ne).trans hstb⟩ (by decide)
+      (hs.congr_block (hother dw.stBid hst_ne))
+  exact hK' _ rfl rfl rfl rfl hlib2 ⟨hinv2, hpo2, hsn2, Or.inr ⟨sb, soff, dw, rfl, hdw, hinv2, heff, hslk⟩⟩
 
 /-- `ContractSafe` for `deflatePrime`, given the invariant transfer `PrimeCopyPostInv`. -/
 theorem deflatePrime_safe_of_postInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

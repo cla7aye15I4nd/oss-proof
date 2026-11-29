@@ -67,7 +67,9 @@ theorem lenSubW_of {ctx : IbCtx} {strict : Bool} (hsb : LenSubBodyVC ctx strict)
     (fun _ _ _ _ => rfl) hk hr
     (vc_len_sub_if (A := ibLenSubBodyA (Inv n) meas) hc hhere
       (fun h1 h2 => hbody hc hmo hlt hhere hb1 hle hb8 hme hslot hsubp h1 h2 (fun _ h => h) hg)
-      (fun _ => ⟨rv, sf, sv, cv, hc, hmo, hlt, hhere, hb1, hle, hb8, hme⟩))
+      (fun hnt => ⟨rv, sf, sv, cv, hc, hmo, hlt, hhere, hb1, hle, hb8, hme, by
+        obtain ⟨_, op, bits, val, _, hcv, hop, _, hval, hent⟩ := hslot
+        exact IbSlotOK.of_root hcv hop hval hent hnt⟩))
     (fun cur1 s1 env1 blks1 m1 hr1 hl => hpost s1 cur1 env1 blks1 m1 hr1 hl)
 
 /-- The `LEN` body from the three open obligations. -/

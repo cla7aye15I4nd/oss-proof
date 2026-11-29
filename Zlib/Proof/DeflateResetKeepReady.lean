@@ -298,14 +298,14 @@ theorem rkReadyObl_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 noncomputable def deflateResetKeepSpecOfInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hi : RKInvObl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateResetKeep
-      (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0) :=
+      (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0) :=
   deflateResetKeepSpecOfObl h userExt (rkReadyObl_holds h) hi
 
 /-- `deflateResetSpec`, given only the invariant-preservation obligation `RKInvObl`. -/
 noncomputable def deflateResetSpecOfInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hi : RKInvObl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0) :=
+      (DeflateResetLivePre prog gEnv m0 os0) (FrozenDeflateResetLivePost prog gEnv m0 os0) :=
   deflateResetSpecOfObl h userExt (rkReadyObl_holds h) hi
 
 end Zlib.Proof

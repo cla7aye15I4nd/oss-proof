@@ -6,7 +6,7 @@ import Zlib.Proof.InflateAux
 /-!
 # `deflateEnd` (`Zlib.Proof.DeflateInitEnd`)
 
-`FrozenDeflateEndPost` states `r.toInt = 0 ∨ r.toInt = 1`, but `deflateEnd` returns
+`FrozenDeflateEndLivePost` states `r.toInt = 0 ∨ r.toInt = 1`, but `deflateEnd` returns
 `Z_DATA_ERROR = -3` when `status == BUSY_STATE` (reachable under `DeflateStateInv`).
 The local correction `DeflateEndPost2` / `FrozenDeflateEndPost2` uses `r.toInt = 0 ∨ r.toInt = -3`.
 -/
@@ -28,27 +28,10 @@ local macro "vc_steps" : tactic => `(tactic| (
   vc_unfold_to_loop
   try simp only [forall_eq, eq_self, true_and, and_true]))
 
-/-- Corrected `DeflateEndPost` (return value `0` or `Z_DATA_ERROR = -3`). -/
-def DeflateEndPost2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
-  ∃ strmPtr sb soff dw r, args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
-    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
-    ret = .int .i32 r ∧ (r.toInt = 0 ∨ r.toInt = -3) ∧
-    (∀ b ∈ dw.ownedList, m'.blocks b = none) ∧
-    readField? prog.tags m' strmPtr "z_stream_s" "state" = some .null ∧
-    PreservesOutsideRange m m' sb soff 112 ∧
-    FramePreserved m m' (fun b => b = sb ∨ b ∈ dw.ownedList) ∧
-    StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
-    NoHeapLeak m m' (fun _ => False)
+/-- Corrected `deflateEnd` live post (now the frozen `DeflateEndLivePost`). -/
+abbrev DeflateEndPost2 := @DeflateEndLivePost
 
-/-- Corrected `FrozenDeflateEndPost`. -/
-def FrozenDeflateEndPost2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  DeflateEndPost2 prog gEnv m0 os0 m os args ret m' os' ∧
-  ∃ sb soff dw, args = [.ptr sb soff] ∧ DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw ∧
-    LocalEffect m m' os os' [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
-      (fun _ => False) (fun _ => False) (fun b => b ∈ dw.ownedList)
+abbrev FrozenDeflateEndPost2 := @FrozenDeflateEndLivePost
 
 /-- Read `strm->state->fld` from two `StructAt`s (z_stream and internal_state). -/
 theorem dend_arrow2 {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -293,7 +276,7 @@ theorem deflateEnd_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     vcFn prog zlibPointerConfig (deflateEndSpecs h userExt)
       deflateTU_fn_deflateEnd deflateEndAnn
-      (DeflateEndPre prog gEnv m0 os0) (FrozenDeflateEndPost2 prog gEnv m0 os0) := by
+      (DeflateEndLivePre prog gEnv m0 os0) (FrozenDeflateEndPost2 prog gEnv m0 os0) := by
   let fchk := deflateStateCheckSpec h userExt
   let fzcf : CallSpec prog zlibPointerConfig (zlibExt userExt) := zcfreeCallSpec h.base
   have hsym_chk : fchk.spec.sym = "deflateStateCheck" := fchk.sym_eq
@@ -490,8 +473,8 @@ theorem deflateEndPre_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
     {os0 os : OSState} {args : List Val} {bs : List BlockId}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (hslot : StackSlotExt bs m_clean m)
-    (hp : DeflateEndPre prog gEnv m0 os0 m_clean os args) :
-    DeflateEndPre prog gEnv m0 os0 m os args := by
+    (hp : DeflateEndLivePre prog gEnv m0 os0 m_clean os args) :
+    DeflateEndLivePre prog gEnv m0 os0 m os args := by
   rcases hp with ⟨hlib, strmPtr, sb, soff, dw, rfl, rfl, htc, hinv, hsb, hfresh⟩
   rcases htc with ⟨_, _, sblk, hpeq, hsblk, hsperm, hsin, hsal⟩; cases hpeq
   have hsb_eq := hslot.agree sb (hslot.not_mem_of_some hsblk)
@@ -503,7 +486,7 @@ theorem deflateEnd_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : 
     {os0 os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (_hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
-    (hp : DeflateEndPre prog gEnv m0 os0 m_clean os args)
+    (hp : DeflateEndLivePre prog gEnv m0 os0 m_clean os args)
     (hpo : FrozenDeflateEndPost2 prog gEnv m0 os0 m os args rv m_after os') :
     FrozenDeflateEndPost2 prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   rcases hp with ⟨hlib_c, _, sb_c, soff_c, dw_c, rfl, rfl, htc, _, _, _⟩
@@ -537,10 +520,10 @@ theorem deflateEnd_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : 
 noncomputable def deflateEndSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateEnd
-      (DeflateEndPre prog gEnv m0 os0) (FrozenDeflateEndPost2 prog gEnv m0 os0) := by
+      (DeflateEndLivePre prog gEnv m0 os0) (FrozenDeflateEndPost2 prog gEnv m0 os0) := by
   refine FrozenCallSpec.of_vcFn_localEffect (deflateEndSpecs h userExt)
     deflateTU_fn_deflateEnd deflateEndAnn
-    (DeflateEndPre prog gEnv m0 os0) (FrozenDeflateEndPost2 prog gEnv m0 os0)
+    (DeflateEndLivePre prog gEnv m0 os0) (FrozenDeflateEndPost2 prog gEnv m0 os0)
     h.prog_fns_deflateEnd deflateEndAnn_erase
     (fun p hp => by simp [deflateTU_fn_deflateEnd] at hp; subst hp; rfl)
     (Or.inl rfl) ?heff deflateEnd_post_ext (deflateEndPre_mono h) deflateEnd_post_drop
@@ -556,15 +539,9 @@ noncomputable def deflateEndSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
 
 /-! ## Core spec including the `strm == Z_NULL` case (`StreamAlive` admits `NULL`) -/
 
-def DeflateEndCorePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  (LibGlobalsOk prog gEnv m0 os0 m os ∧ args = [.null]) ∨ DeflateEndPre prog gEnv m0 os0 m os args
+abbrev DeflateEndCorePre := @DeflateEndPre
 
-def DeflateEndCorePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  (args = [.null] ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
-    (∃ r, ret = .int .i32 r ∧ r.toInt = -2) ∧ MemBlocksUnchanged m m') ∨
-  FrozenDeflateEndPost2 prog gEnv m0 os0 m os args ret m' os'
+abbrev DeflateEndCorePost := @FrozenDeflateEndPost
 
 theorem deflateEndCore_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :

@@ -992,7 +992,8 @@ private def compress2ZLoopInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSSta
         nextIn = .ptr srcb (Int64.ofInt (srcoff.toInt + consumed)))) ∧
     LocalEffect s0.mem s1.mem s0.os s1.os []
       (fun b => b = streamBid ∨ b ∈ dw.ownedList ∨ (left0.toNat > 0 ∧ PtrBlock dest = some b))
-      (fun _ => False) (fun _ => False)
+      (fun _ => False) (fun _ => False) ∧
+    DeflateRestSlack prog.tags s1.mem dw
 
 private def compress2ZAnnCfg (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : AnnConfig where
   stkVars := ["stream"]
@@ -1566,9 +1567,9 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
             rfl (by simp [FieldVals.set]), Or.inl rfl⟩⟩⟩
     refine ⟨hdi_pre, fun rv_di m_init os_init hdi_post => ?_⟩
     rw [hd.deflateInit_.post_eq] at hdi_post
-    rcases hdi_post with ⟨⟨hos_di, hlib_init, strm_p, lvl_p, ssz_p, ver_p, errInit,
+    rcases hdi_post with ⟨⟨⟨hos_di, hlib_init, strm_p, lvl_p, ssz_p, ver_p, errInit,
       hargs_di, hret_di, _, hdi_cases⟩,
-      strm_p2, mr_di, mb_di, alloc_di, hhead_di, heff_di_raw, hmut_di, halloc_di⟩
+      strm_p2, mr_di, mb_di, alloc_di, hhead_di, heff_di_raw, hmut_di, halloc_di⟩, hdi_x⟩
     subst os_init; subst hret_di
     injection hargs_di with hsp _; subst hsp
     simp only [List.head?_cons, Option.some.injEq] at hhead_di; subst hhead_di
@@ -1769,6 +1770,13 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
           (Or.inl (by decide)) (structAt_to_typedCell_zStream hs_p3) hokZ hdw_p3 hacc_p3
         have hgz_p4 : readField? prog.tags m_p4 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null := by
           rw [hgf_p4, hgf_p3, hgf_p2, hgf_p1]; exact hgzhead_init
+        have hslk_init : DeflateRestSlack prog.tags m_init dw := by
+          rcases hdi_x _ _ rfl rfl with ⟨_, _, _, dwx, _, _, _, hdwx, _, hslkx⟩ | ⟨hne', _⟩
+          · rw [deflateStateInv_unique hdwx hdw_inv_init] at hslkx; exact hslkx
+          · exact absurd hr0 hne'
+        have hslk_p4 : DeflateRestSlack prog.tags m_p4 dw :=
+          DeflateRestSlack.of_fields (fun fld _ =>
+            (hgf_p4 fld).trans ((hgf_p3 fld).trans ((hgf_p2 fld).trans (hgf_p1 fld)))) hslk_init
         have hwrap_p4 : readIntField? prog.tags m_p4 (.ptr dw.stBid 0) "internal_state" "wrap" = some 1 := by
           rw [hgi_p4, hgi_p3, hgi_p2, hgi_p1]; exact hwrap_init
         have hlib_p4 : LibGlobalsOk prog gEnv m0 os0 m_p4 os :=
@@ -1918,7 +1926,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
             hstk0_eq, hregs0_eq, hregs_end, hlib_end, htc_sb_end, hdw_end, hdw0',
             _, _, _, _, hsb_not_dw', hdw_fresh_lib', _, _,
             hdl_ne_sb', hdl_not_dw', htc_dl_0, hdl_m0', hdl_err',
-            hs_end, _, hw_sum_end, hdest_end, _, _, heff_loop⟩
+            hs_end, _, hw_sum_end, hdest_end, _, _, heff_loop, _⟩
           -- Identify all loop-invariant variables with the outer context via `s_loop0`
           simp only [s_loop0, List.cons.injEq, Prod.mk.injEq, and_true, true_and] at hstk0_eq hregs0_eq
           subst sb'
@@ -2056,11 +2064,12 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
           apply hco_de_match
           have hde_pre : hd.deflateEnd.spec.pre m_dl1 os [.ptr streamBid 0] := by
             rw [hd.deflateEnd.pre_eq]
-            exact ⟨hlib_dl1, .ptr streamBid 0, streamBid, 0, dw, rfl, rfl, htc_sb_dl1, hdw_dl1,
+            exact Or.inr ⟨hlib_dl1, .ptr streamBid 0, streamBid, 0, dw, rfl, rfl, htc_sb_dl1, hdw_dl1,
               hsb_not_dw', hdw_fresh_lib'⟩
           refine ⟨hde_pre, fun rv_de m_end os_end hde_post => ?_⟩
           rw [hd.deflateEnd.post_eq] at hde_post
-          rcases hde_post with ⟨⟨hos_de, hlib_end2, _⟩, sb2, soff2, dw2, hargs_de, hdw2_inv, heff_de_raw⟩
+          rcases hde_post with ⟨hnull_de, _⟩ | ⟨⟨hos_de, hlib_end2, _⟩, sb2, soff2, dw2, hargs_de, hdw2_inv, heff_de_raw⟩
+          · exact absurd hnull_de (by simp)
           subst os_end
           injection hargs_de with hptr_de _; injection hptr_de with hsb2 hsoff2; subst sb2; subst soff2
           have hdw2_eq : dw2 = dw := deflateStateInv_unique hdw2_inv hdw_dl1
@@ -2161,7 +2170,8 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
               hacc_p4, hgz_p4, hwrap_p4, by decide, hsb_not_dw, hdw_fresh_lib, hsb_fresh.1, hsb_fresh.2,
               hdl_ne_sb, hdl_not_dw, hdl_tc_p4, hdl_m0, hdl_err, hs_p4_clean, hmeas0, by simp, ?_,
               by simp, ?_,
-              (LocalEffect.refl m_p4 os).mono (fun _ _ h => h) (fun _ h => h) (fun _ h => False.elim h) (fun _ h => h)⟩
+              (LocalEffect.refl m_p4 os).mono (fun _ _ h => h) (fun _ h => h) (fun _ h => False.elim h) (fun _ h => h),
+              hslk_p4⟩
             · rw [hdlenU64]
               rcases hdest_ok with ⟨rfl, hd0⟩ | ⟨db, doff, rfl, hsep, hcase⟩
               · exact Or.inl ⟨rfl, hd0, rfl⟩
@@ -2197,7 +2207,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
               hstk0_eq, hregs0_eq, hregs1_eq, hlib1, htc_sb1, hdw1, hdw0, hacc1, hgz1, hwrap1,
               hwrap_ne, hsb_not_dw1, hdw_fresh1, hsb_m0_1, hsb_err1,
               hdl_ne_sb1, hdl_not_dw1, htc_dl0, hdl_m0_1, hdl_err1,
-              hs1, hn_eq, hw_sum, hdest1, hc_sum, hsrc1, heff1⟩
+              hs1, hn_eq, hw_sum, hdest1, hc_sum, hsrc1, heff1, hslk1⟩
             cases s1 with | mk r1 st1 m1 os1 =>
             rw [hstk0_eq] at hstk1
             dsimp only at hos1 hstk1 hregs1_eq hlib1 htc_sb1 hdw1 hacc1 hgz1 hwrap1 hs1 heff1
@@ -2222,7 +2232,8 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                 written + avOut1.toNat + left1.toNat = left0.toNat ∧
                 LocalEffect s_loop0.mem s.mem s_loop0.os s.os []
                   (fun b => b = sb1 ∨ b ∈ dw1.ownedList ∨ (left0.toNat > 0 ∧ PtrBlock dest1 = some b))
-                  (fun _ => False) (fun _ => False)
+                  (fun _ => False) (fun _ => False) ∧
+                DeflateRestSlack prog.tags s.mem dw1
             refine vcStmtListGen_append (ss1 := [_]) (ss2 := _) (J := J_out)
               (fun _ => rfl) (fun _ => rfl) ?_ ?_
             · -- Sub-step 1: `if (stream.avail_out == 0) { stream.avail_out = ...; left -= stream.avail_out; }`
@@ -2287,7 +2298,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                     libGlobalsOk_of_memMutRange hlib1 hmut2 hsb_m0_1 hsb_err1,
                     structAt_to_typedCell_zStream hs2_clean, hdw2, hacc2,
                     (hgf2 "gzhead").trans hgz1, (hgi2 "wrap").trans hwrap1, hs2_clean,
-                    by omega, by omega, heff2⟩
+                    by omega, by omega, heff2, DeflateRestSlack.of_fields (fun fld _ => hgf2 fld) hslk1⟩
                 rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
                 vc_member_write
                 vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
@@ -2308,10 +2319,10 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                     rw [u32_ofInt_u64_toNat leftCur hle_u32]; exact Nat.le_refl _)
               · intro _
                 exact ⟨rfl, rfl, leftCur, avOut, rfl, hlib1, htc_sb1, hdw1, hacc1, hgz1, hwrap1,
-                  hs1, rfl, hw_sum, heff1⟩
+                  hs1, rfl, hw_sum, heff1, hslk1⟩
             · -- Sub-step 2 + 3: `if (stream.avail_in == 0) { ... }; err = deflate(&stream, ...);`
               intro s_o ⟨hos_o, hstk_o, left1, avOut1, hregs_o, hlib_o, htc_sb_o, hdw_o, hacc_o,
-                hgz_o, hwrap_o, hs_o, hsum_o, hw_sum_o, heff_o⟩
+                hgz_o, hwrap_o, hs_o, hsum_o, hw_sum_o, heff_o, hslk_o⟩
               cases s_o with | mk r_o st_o m_o os_o =>
               dsimp only at hos_o hstk_o hregs_o hlib_o htc_sb_o hdw_o hacc_o hgz_o hwrap_o hs_o heff_o
               subst os_o; subst st_o; subst r_o
@@ -2332,7 +2343,8 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                   consumed + avIn1.toNat + srcLen1.toNat = srcLen0.toNat ∧
                   LocalEffect s_loop0.mem s.mem s_loop0.os s.os []
                     (fun b => b = sb1 ∨ b ∈ dw1.ownedList ∨ (left0.toNat > 0 ∧ PtrBlock dest1 = some b))
-                    (fun _ => False) (fun _ => False)
+                    (fun _ => False) (fun _ => False) ∧
+                  DeflateRestSlack prog.tags s.mem dw1
               refine vcStmtListGen_append (ss1 := [_]) (ss2 := [_]) (J := J_in)
                 (fun _ => rfl) (fun _ => rfl) ?_ ?_
               · -- Sub-step 2: `if (stream.avail_in == 0) { stream.avail_in = ...; sourceLen -= stream.avail_in; }`
@@ -2396,7 +2408,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                       libGlobalsOk_of_memMutRange hlib_o hmut2 hsb_m0_1 hsb_err1,
                       structAt_to_typedCell_zStream hs2_clean, hdw2, hacc2,
                       (hgf2 "gzhead").trans hgz_o, (hgi2 "wrap").trans hwrap_o, hs2_clean,
-                      by omega, by omega, heff2⟩
+                      by omega, by omega, heff2, DeflateRestSlack.of_fields (fun fld _ => hgf2 fld) hslk_o⟩
                   rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
                   vc_member_write
                   vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
@@ -2417,10 +2429,10 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                       rw [u32_ofInt_u64_toNat srcLenCur hle_u32]; exact Nat.le_refl _)
                 · intro _
                   exact ⟨rfl, rfl, srcLenCur, avIn, rfl, hlib_o, htc_sb_o, hdw_o, hacc_o,
-                    hgz_o, hwrap_o, hs_o, rfl, hc_sum, heff_o⟩
+                    hgz_o, hwrap_o, hs_o, rfl, hc_sum, heff_o, hslk_o⟩
               · -- Sub-step 3: `err = deflate(&stream, sourceLen ? Z_NO_FLUSH : Z_FINISH);` + `while (err == Z_OK)`
                 intro s_i ⟨hos_i, hstk_i, srcLen1, avIn1, hregs_i, hlib_i, htc_sb_i, hdw_i, hacc_i,
-                  hgz_i, hwrap_i, hs_i, hsum_i, hc_sum_i, heff_i⟩
+                  hgz_i, hwrap_i, hs_i, hsum_i, hc_sum_i, heff_i, hslk_i⟩
                 cases s_i with | mk r_i st_i m_i os_i =>
                 dsimp only at hos_i hstk_i hregs_i hlib_i htc_sb_i hdw_i hacc_i hgz_i hwrap_i hs_i heff_i
                 subst os_i; subst st_i; subst r_i
@@ -2473,7 +2485,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                         (fd := ⟨"next_out", 24, .ptr bytefCTy, 8, 8⟩) rfl rfl,
                       structAt_readNatField?_u32 hs_i (fld := "avail_out")
                         (fd := ⟨"avail_out", 32, uIntCTy, 4, 4⟩) rfl rfl,
-                      ?_, ?_, ?_⟩⟩
+                      ?_, ?_, ?_, hslk_i⟩⟩
                     · -- `avail_in` readability + disjointness
                       by_cases havi : avIn1.toNat = 0
                       · exact Or.inl havi
@@ -2538,7 +2550,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                     ⟨sb2, soff2, dw2, ni_pre, ni_post, no_pre, no_post, ai_pre, ai_post, ao_pre, ao_post,
                      wrap0, hd0, hptr_eq, hdw2_pre, hdw2_post, hacc_imp, hwrap0_r, hhd0_r, hhd_post, hwrap_imp,
                      hni_pre, hai_pre, hno_pre, hao_pre, hni_post, hai_post, hno_post, hao_post,
-                     hai_le, hao_le, hai_eq, hai_lt, hao_eq, hao_lt, _, hprog, _, _, _, _, _, _, _⟩
+                     hai_le, hao_le, hai_eq, hai_lt, hao_eq, hao_lt, _, hprog, _, _, _, _, _, _, _, hslk_def⟩
                   · cases hnull
                   · injection hptr_eq with hsb2 hsoff2; subst hsb2; subst hsoff2
                     -- Identify `dw2 = dw1`, `wrap0 = wrapCur`, `hd0 = .null`, `ni_pre = nextIn`, `ai_pre = avIn1.toNat`, `no_pre = nextOut`, `ao_pre = avOut1.toNat`
@@ -2625,7 +2637,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                         hstk0_eq, hregs0_eq, rfl, hlib_def, htc_sb_def, hdw2_post, hdw0, hacc_imp hacc_i,
                         hhd_post, hwrap'_r, hwrap'_ne, hsb_not_dw1, hdw_fresh1, hsb_m0_1, hsb_err1,
                         hdl_ne_sb1, hdl_not_dw1, htc_dl0, hdl_m0_1, hdl_err1, hs_def, hmeas3,
-                        by omega, ?_, by omega, ?_, heff_post⟩
+                        by omega, ?_, by omega, ?_, heff_post, hslk_def⟩
                       · -- Output pointer relation
                         rcases hdest1 with ⟨rfl, hl0, rfl⟩ | ⟨db, doff, rfl, hdb_ne_sb, hdb_ne_dl, hdb_not_dw, hcase⟩
                         · have hao_e : ao_post = avOut1.toNat := by omega

@@ -82,6 +82,9 @@ def PrimeFlushSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     PrimeMutPost prog gEnv s0.mem s0.os (.ptr sb soff) m1 →
     DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw →
     LocalEffect m1 mw s0.os s0.os [] (fun b => b ∈ dw.ownedList) (fun _ => False) (fun _ => False) →
+    (∀ fld, fld ∉ (["bi_valid", "bi_buf"] : List String) →
+      readField? prog.tags mw (.ptr dw.stBid 0) "internal_state" fld =
+        readField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" fld) →
     LibGlobalsOk prog gEnv m0 os0 mw s0.os →
     DeflateStateInvCore prog.tags gEnv mw (.ptr sb soff) dw → DeflateStateRestTail prog.tags mw dw →
     sb ∉ dw.ownedList →
@@ -102,7 +105,7 @@ def PrimeFlushSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 set_option maxHeartbeats 12000000 in
 theorem primeFlushSeg_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) : PrimeFlushSeg h userExt := by
-  intro K' s0 n sb soff dw b v p needV bv bw pend pbsz m1 mw hstrm hmp1 hdw1 heffw hlibw hcore htail hsb hpo hsn
+  intro K' s0 n sb soff dw b v p needV bv bw pend pbsz m1 mw hstrm hmp1 hdw1 heffw hunw hlibw hcore htail hsb hpo hsn
     hbvw hpend hpbsz hbw hbw16 hbud hp0 hpmin hb16 hn hk
   let ftb := Zlib.Proof.TreesCore.trFlushBitsSpec' h userExt
   have hgz_tb : gEnv.lookup "_tr_flush_bits" = none := h.base.gEnv_lookup_none "_tr_flush_bits" (by decide)
@@ -152,7 +155,23 @@ theorem primeFlushSeg_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     unfold readNatField?; rw [hun2 "sym_next" (by decide)]; exact hsn
   have hpo2 := (hun2 "pending_out" (by decide)).trans hpo
   have hmp2 : PrimeMutPost prog gEnv s0.mem s0.os (.ptr sb soff) m2 :=
-    PrimeMutPost.trans hmp1 (Or.inr ⟨sb, soff, dw, rfl, hdw1, hinv2, localEffect_owned_trans heffw heff2⟩)
+    PrimeMutPost.trans hmp1 (Or.inr ⟨sb, soff, dw, rfl, hdw1, hinv2, localEffect_owned_trans heffw heff2, by
+      intro hs1 a b' c d e f g1 g2 g3 g4 g5 g6
+      have e1 : ∀ fld, fld ∉ (["bi_buf", "bi_valid", "pending"] : List String) →
+          readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+            readField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
+        fun fld hf => (hun2 fld hf).trans (hunw fld (fun hm => hf (by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢
+          rcases hm with h | h <;> simp [h])))
+      unfold readNatField? at g1 g2 g3; unfold readIntField? at g4 g5
+      rw [e1 "sym_next" (by decide)] at g1; rw [e1 "sym_end" (by decide)] at g2
+      rw [e1 "strstart" (by decide)] at g3; rw [e1 "block_start" (by decide)] at g4
+      rw [e1 "level" (by decide)] at g5
+      rcases hdw1.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, x1, _, _,
+          _, _, _, _, _, _, _, _, _, _, _, _, rx1, _⟩
+      obtain ⟨i1, i2, i3, _⟩ := hs1 a b' c d e x1 g1 g2 g3 g4 g5 rx1
+      have hfx : f = x := Option.some.inj (g6.symm.trans rx)
+      exact ⟨i1, i2, i3, by omega⟩⟩)
   have hbudr := hbudeq (b.toInt - p.toInt).toNat
   have hbn := bv32_toNat_of_toInt_nonneg hb0
   have hbpn := bv32_toNat_of_toInt_nonneg (x := b - p) (by rw [hbp]; omega)

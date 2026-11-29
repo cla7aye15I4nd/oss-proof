@@ -428,7 +428,7 @@ theorem flushPending_pos_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem} {
     refine LocalEffect.to_libGlobalsOk hlib1 heff1F (fun x hm0x hne => ⟨?_, id, id⟩)
     rintro ⟨r, hr, hrx⟩
     obtain ⟨blk0, hblk0⟩ := Option.isSome_iff_exists.mp hm0x
-    have hro0 := hlib1.2.1 x blk0 hblk0 hne
+    have hro0 := hlib1.2.1.1 x blk0 hblk0 hne
     have hm_x := (hlib1.2.2.roGlobals x hm0x hne).trans hblk0
     simp only [mrAll, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl <;> dsimp only at hrx <;> subst hrx

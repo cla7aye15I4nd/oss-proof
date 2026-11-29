@@ -48,12 +48,12 @@ theorem ib_fl_length (ctx : IbCtx) :
 theorem ib_read_extra {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState} {mv : List String}
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
-    (hc : IbCore ctx strict rv sf sv s) (hmv : "state" ∉ mv)
+    (hc : IbCore ctx strict rv sf sv s) (hx : sf.extra < 2 ^ 32) (hmv : "state" ∉ mv)
     (hK : K (.int .u32 (BitVec.ofNat 32 sf.extra)) (.int .u32) s mv []) :
     vcExprR ctx.prog zlibPointerConfig contracts ctx.baseEnv s mv [] ibStExtraE K := by
   obtain ⟨stblk, hstb, _⟩ := hc.ibw_inv.1
   exact ib_read_state_u32' (by rw [hc.regs_eq]; rfl) ⟨stblk, hstb⟩ (ib_fl_extra ctx)
-    hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hmv hK
+    (hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hx) hmv hK
 
 /-- `state->length += BITS(state->extra);` with `extra < 32`. -/
 theorem vc_len_add_bits {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
@@ -86,14 +86,14 @@ theorem vc_len_add_bits {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   unfold ibBitsE
   refine vc_bits_expr (n := sf.extra) (ik := .u32) (nbv := BitVec.ofNat 32 sf.extra)
-    rfl hh64 hx hnbv (by simp) (fun K' hK' => ib_read_extra hc0 (by simp) hK') ?_
+    rfl hh64 hx hnbv (by simp) (fun K' hK' => ib_read_extra hc0 (by omega) (by simp) hK') ?_
   simp only [vcAssignPlaceFinish, Sem.assignOpToBin?]
   have h108 : Int64.ofInt ((0 : Int64).toInt + (108 : Nat)) = Int64.ofNat 108 := rfl
   rw [h108]
   obtain ⟨stblk2, hstb2, _⟩ := hc.ibw_inv.1
   refine ⟨⟨stblk2, hstb2⟩, (fun _ hp => by cases hp), ?_⟩
   have hrd : Sem.readVal ctx.prog.tags m ctx.ibw.stBid (Int64.ofNat 108) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 sf.length)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      some (.int .u32 (BitVec.ofNat 32 sf.length)) := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 (by omega)
   rw [hrd]
   dsimp only
   erw [vcBinary_add_u32_u32]

@@ -57,11 +57,11 @@ theorem LocalEffect.pre_mu {m mc m' : Mem} {os os' : OSState}
 theorem PrimeMutPost.pre_mu {prog : Prog} {gEnv : Env} {m mc m' : Mem} {os : OSState} {sb : BlockId}
     {soff : Int64} (hmu : MemBlocksUnchanged m mc)
     (h : PrimeMutPost prog gEnv mc os (.ptr sb soff) m') : PrimeMutPost prog gEnv m os (.ptr sb soff) m' := by
-  rcases h with hmu' | ⟨sb', so', dw, hp, hdw, hdw', heff⟩
+  rcases h with hmu' | ⟨sb', so', dw, hp, hdw, hdw', heff, hslk⟩
   · exact Or.inl ⟨Nat.le_trans hmu.1 hmu'.1, fun b => (hmu'.2 b).trans (hmu.2 b)⟩
   · injection hp with h1 h2; subst h1 h2
     exact Or.inr ⟨_, _, dw, rfl, DeflateStateInv.congr_all (fun b => (hmu.2 b).symm) hdw, hdw',
-      LocalEffect.pre_mu hmu heff⟩
+      LocalEffect.pre_mu hmu heff, fun hs => hslk (hs.congr_block (hmu.2 _))⟩
 
 theorem eraseList_append_pr (a b : List AnnStmt) :
     AnnStmt.eraseList (a ++ b) = AnnStmt.eraseList a ++ AnnStmt.eraseList b := by

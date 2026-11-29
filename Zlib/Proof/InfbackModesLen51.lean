@@ -44,7 +44,7 @@ theorem ib_branch_lt_u32 {T F : Prop} {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 
 /-- The "too far back" check, exporting the bound on the fall-through path. -/
 theorem vc_far_check' {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState} {k : ContPost}
-    (hc : IbCore ctx strict rv sf sv s)
+    (hc : IbCore ctx strict rv sf sv s) (hoff : sf.offset < 2 ^ 32)
     (hB : ∀ s', IbCore ctx strict rv { sf with mode := MODE_BAD } sv s' → s'.os = s.os → k.onBreak s')
     (hN : sf.offset ≤ 2 ^ ctx.ibw.wbits - (if sf.whave < 2 ^ ctx.ibw.wbits then rv.left else 0) →
       k.normal s) :
@@ -54,14 +54,13 @@ theorem vc_far_check' {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
   have hpw : 2 ^ ctx.ibw.wbits ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) hw15
   have hleft : rv.left ≤ 2 ^ ctx.ibw.wbits := hc.win_ok.2.1
   have hwh : sf.whave ≤ 2 ^ ctx.ibw.wbits := hc.state_at.2.2.1
-  have hoff : sf.offset < 2 ^ 32 := hc.state_at.2.2.2.2.1
   rcases s with ⟨regs, stk, m, os⟩
   have hregs0 : regs = mkIbRegs ctx rv := hc.regs_eq
   have hstk0 : stk = ctx.stkEnv := hc.stack_eq
   subst hregs0 hstk0
   have hws := ib_read_wsize hc
   have r3 := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have r5 := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have r5 := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hoff
   have hbad : vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k
       { regs := mkIbRegs ctx rv, stack := ctx.stkEnv, mem := m, os := os }
       (.block [.expr (ibMsg "invalid distance too far back"), .expr (ibSetMode "BAD"), .breakStmt]) := by
@@ -118,7 +117,8 @@ theorem vc_far_check' {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
 
 /-- Entry to the window copy loop `[67]`. -/
 def LenCopyEntry (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
-  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ IbLenTables ctx s.mem sf ∧
+  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ (1 ≤ sf.length ∧ sf.length < 2 ^ 32) ∧ (1 ≤ sf.offset ∧ sf.offset < 2 ^ 32) ∧
+    IbLenTables ctx s.mem sf ∧
     rv.bits ≤ 7 ∧ sv.here = some cv ∧
     (strict = true → infbackProgMeas s.os rv.have_ rv.bits + 1 < n) ∧
     sf.offset ≤ 2 ^ ctx.ibw.wbits - (if sf.whave < 2 ^ ctx.ibw.wbits then rv.left else 0)
@@ -131,14 +131,14 @@ def LenCopyW (ctx : IbCtx) (strict : Bool) : Prop :=
 theorem lenDist3W_of {ctx : IbCtx} {strict : Bool} (hcopy : LenCopyW ctx strict) :
     LenDist3W ctx strict := by
   intro W hm Q outer kp k cur s env blks m n hk hr hpre hg hbrk _
-  obtain ⟨rv, sf, sv, cv, hc, hmo, hlt, hb7, hhere, hme⟩ := hpre
+  obtain ⟨rv, sf, sv, cv, hc, hmo, hlen1, hoff1, hlt, hb7, hhere, hme⟩ := hpre
   have hnaB : ¬ isActiveMode MODE_BAD := by decide
   rw [ibSwitchList_len66]
   refine wpMode_cons_stmt hm ctx.inSpecs ibFarA _
     (fun s' => s' = s ∧
       sf.offset ≤ 2 ^ ctx.ibw.wbits - (if sf.whave < 2 ^ ctx.ibw.wbits then rv.left else 0))
     (fun _ _ _ _ => rfl) hk hr
-    (vc_far_check' hc (fun s' hc' _ => hbrk s' (fun hs' => ?_) ⟨rv, _, sv, hc', fun _ => rfl,
+    (vc_far_check' hc hoff1.2 (fun s' hc' _ => hbrk s' (fun hs' => ?_) ⟨rv, _, sv, hc', fun _ => rfl,
       fun h => absurd h hnaB, fun h => absurd h (by show ¬ (MODE_BAD = MODE_LEN); decide)⟩)
       (fun hf => ⟨rfl, hf⟩)) ?_
   · rw [hc'.ibMeas_eq]
@@ -146,7 +146,7 @@ theorem lenDist3W_of {ctx : IbCtx} {strict : Bool} (hcopy : LenCopyW ctx strict)
     have := hme hs'; omega
   rintro cur1 s1 env1 blks1 m1 hr1 ⟨hs1, hf⟩
   subst s1
-  exact hcopy hm hk hr1 ⟨rv, sf, sv, cv, hc, hmo, hlt, hb7, hhere, hme, hf⟩ hg hbrk
+  exact hcopy hm hk hr1 ⟨rv, sf, sv, cv, hc, hmo, hlen1, hoff1, hlt, hb7, hhere, hme, hf⟩ hg hbrk
     (fun _ _ _ _ _ _ h => h.elim)
 
 /-- `LenTailW` from the window copy obligation alone. -/

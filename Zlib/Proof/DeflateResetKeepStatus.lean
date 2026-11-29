@@ -110,7 +110,7 @@ def RKSeg3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     RKVals1 v1 dw.stBid → RKVals2 v2 dw.pbufBid →
     v2 "wrap" = some (.int .i32 (BitVec.ofInt 32 wv)) → wv = (if w0 < 0 then -w0 else w0) →
     v2 "status" = some (.int .i32 (BitVec.ofInt 32 st)) → st = (if wv = 2 then 57 else 42) →
-    (∀ m', FrozenDeflateResetKeepPost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) m' os →
+    (∀ m', FrozenDeflateResetKeepLivePost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) m' os →
       k.onReturn (.int .i32 0) m' os) →
     vcStmtListGen true prog zlibPointerConfig (deflateResetKeepSpecs h userExt).toContracts gEnv (.int .i32) k
       { regs := rkRegs sb soff dw.stBid, stack := [], mem := m6, os := os } rkRest2.tail

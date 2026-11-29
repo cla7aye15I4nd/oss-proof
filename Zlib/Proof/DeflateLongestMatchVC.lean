@@ -216,9 +216,9 @@ theorem lm_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [vcFn_nonVoid (ty := uIntCTy) rfl rfl rfl]
   intro m os args _ _ hpre
   have hpre2 := hpre
-  obtain ⟨⟨hlib, sPtr, curMatch, strmPtr, dw, lvl, wsize, hsize, strstart, lookahead, prevLen,
+  obtain ⟨hlib, sPtr, curMatch, strmPtr, dw, lvl, wsize, hsize, strstart, lookahead, prevLen,
     highWater, hargs, hsptr, hinv, r_lv, hlv0, r_ws, r_hs, r_ss, r_la, r_pl, r_hw, hreach, hma,
-    hcm0, hcmss, hcmd, hla3, hpl, hshw⟩, _⟩ := hpre
+    hcm0, hcmss, hcmd, hla3, hpl, hshw, _⟩ := hpre
   subst hsptr hargs
   have hok := internalStateLayoutOK_of_init h
   obtain ⟨hnd, _, _, _, _, _, _, _, _, _, _, _, hw, hpbuf, _, _, _, _, _, _, _, hchain, _⟩ := hinv.1
@@ -380,18 +380,8 @@ theorem longestMatch_pre2_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (hslot : StackSlotExt bs m_clean m)
     (hp : LongestMatchPre2 prog gEnv m0 os0 m_clean os args) :
-    LongestMatchPre2 prog gEnv m0 os0 m os args := by
-  refine ⟨longestMatch_pre_mono h hslot hp.1, fun stBid sb soff hst hrf => ?_⟩
-  obtain ⟨_, _, _, _, dw, _, _, _, _, _, _, _, hargs, hsptr, hinv, _⟩ := hp.1
-  subst hsptr
-  have hst' : stBid = dw.stBid := by
-    rw [hargs] at hst; simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hst
-    exact hst.symm
-  subst hst'
-  obtain ⟨blk, hbm, _⟩ := hinv.1.owned_heap dw.stBid (by simp [DeflateWitness.ownedList])
-  have heq := hslot.agree dw.stBid (hslot.not_mem_of_some hbm)
-  rw [readField?_congr_block prog.tags heq] at hrf
-  exact hp.2 dw.stBid sb soff hst hrf
+    LongestMatchPre2 prog gEnv m0 os0 m os args :=
+  longestMatch_pre_mono h hslot hp
 
 /-- Verified `FrozenCallSpec` for `longest_match` under `LongestMatchPre2`
 (`LongestMatchPre` plus the `s->strm` non-aliasing clause, see `Zlib.Proof.DeflateLongestMatchFn`). -/
@@ -409,8 +399,8 @@ noncomputable def longestMatchSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     (Or.inl rfl)
     longestMatch_post_ext
     (fun hs hp => longestMatch_pre2_mono h hs hp)
-    (fun hs hp hpo => longestMatch_post_stack hs hp.1 hpo)
-    (fun hs hp hpo => longestMatch_post_drop h hs hp.1 hpo)
+    (fun hs hp hpo => longestMatch_post_stack hs hp hpo)
+    (fun hs hp hpo => longestMatch_post_drop h hs hp hpo)
     (lm_vcFn h userExt)
 
 end Zlib.Proof

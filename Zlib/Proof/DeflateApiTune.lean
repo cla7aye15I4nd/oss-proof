@@ -55,14 +55,16 @@ def StMutPost (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (strmPtr : Val
   ∃ sb soff dw, strmPtr = .ptr sb soff ∧
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧
     DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
-    LocalEffect m m' os os [] (fun b => b = dw.stBid) (fun _ => False) (fun _ => False)
+    LocalEffect m m' os os [] (fun b => b = dw.stBid) (fun _ => False) (fun _ => False) ∧
+    (DeflateRestSlack prog.tags m dw → DeflateRestSlack prog.tags m' dw)
 
 theorem StMutPost.ext {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {os : OSState} {strmPtr : Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
     (h : StMutPost prog gEnv m os strmPtr m1) : StMutPost prog gEnv m os strmPtr m2 := by
-  rcases h with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff⟩
+  rcases h with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff, hslk⟩
   · exact Or.inl ⟨Nat.le_trans hmu.1 hle, fun b => (hblks b).trans (hmu.2 b)⟩
-  · exact Or.inr ⟨sb, so, dw, rfl, hdw, DeflateStateInv.congr_all hblks hdw', heff.post_ext hle hblks⟩
+  · exact Or.inr ⟨sb, so, dw, rfl, hdw, DeflateStateInv.congr_all hblks hdw', heff.post_ext hle hblks,
+      fun hs => (hslk hs).congr_block (hblks _)⟩
 
 theorem StMutPost.effect {prog : Prog} {gEnv : Env} {m_clean m m' : Mem} {os : OSState}
     {strmPtr : Val} {bs : List BlockId} (hslot : StackSlotExt bs m_clean m)
@@ -70,7 +72,7 @@ theorem StMutPost.effect {prog : Prog} {gEnv : Env} {m_clean m m' : Mem} {os : O
       ∃ sb soff, strmPtr = .ptr sb soff ∧ ∃ sblk, m_clean.blocks sb = some sblk)
     (h : StMutPost prog gEnv m os strmPtr m') :
     ∃ mr mb a f, LocalEffect m m' os os mr mb a f ∧ (∀ x ∈ bs, ¬ TouchesBlock mr x ∧ ¬ mb x) := by
-  rcases h with hmu | ⟨sb, so, dw, rfl, hdw, _, heff⟩
+  rcases h with hmu | ⟨sb, so, dw, rfl, hdw, _, heff, _⟩
   · exact ⟨[], (fun _ => False), (fun _ => False), (fun _ => False),
       LocalEffect.of_roExt (MemUnchanged.roExt hmu), fun x _ => ⟨touchesBlock_nil x, id⟩⟩
   · obtain ⟨dw0, hdw0, sb0, so0, hpt, hsblk⟩ := hpre
@@ -90,7 +92,7 @@ theorem StMutPost.drop {prog : Prog} {gEnv : Env} {m_clean m m_after : Mem} {os 
       ∃ sb soff, strmPtr = .ptr sb soff ∧ ∃ sblk, m_clean.blocks sb = some sblk)
     (h : StMutPost prog gEnv m os strmPtr m_after) :
     StMutPost prog gEnv m_clean os strmPtr (dropBlks m_after bs) := by
-  rcases h with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff⟩
+  rcases h with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff, hslk⟩
   · exact Or.inl (hslot.drop_memBlocksUnchanged hmu)
   · obtain ⟨dw0, hdw0, sb0, so0, hpt, hsblk⟩ := hpre
     injection hpt with h1 h2; subst h1 h2
@@ -100,10 +102,14 @@ theorem StMutPost.drop {prog : Prog} {gEnv : Env} {m_clean m m_after : Mem} {os 
       injection e with e1; injection e1
     have := DeflateWitness.unique_of_alloc hst_eq hdw0m.1.toAllocInv hdw.1.toAllocInv; subst this
     obtain ⟨sblk, hsb⟩ := hsblk
+    obtain ⟨stb0, hstb0, _⟩ := DeflateStateInv.owned_heap hdw0 dw0.stBid (by simp [DeflateWitness.ownedList])
+    have hst_nm : dw0.stBid ∉ bs := hslot.not_mem_of_some hstb0
     refine Or.inr ⟨sb, so, dw0, rfl, hdw0, DeflateStateInv.drop (fun b hb => ?_) (hslot.not_mem_of_some hsb) hdw',
-      heff.post_drop hslot (fun _ _ h => False.elim h)⟩
-    obtain ⟨blk, hbm, _⟩ := DeflateStateInv.owned_heap hdw0 b hb
-    exact hslot.not_mem_of_some hbm
+      heff.post_drop hslot (fun _ _ h => False.elim h), fun hs => ?_⟩
+    · obtain ⟨blk, hbm, _⟩ := DeflateStateInv.owned_heap hdw0 b hb
+      exact hslot.not_mem_of_some hbm
+    · exact (hslk (hs.congr_block (hslot.agree _ hst_nm))).congr_block
+        (dropBlks_blocks_not_mem _ _ hst_nm)
 
 /-! ## `deflateTune` -/
 
@@ -282,8 +288,13 @@ theorem deflateTune_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         ⟨_, shb0.sh.sAt.readNatField?_u32 (fld := "max_lazy_match") (hf := by deflate_schema_field_tac) (hn := rfl)⟩
         ⟨_, shb0.sh.sAt.readNatField?_u32 (fld := "good_match") (hf := by deflate_schema_field_tac) (hn := rfl)⟩
         ⟨_, shb0.sh.sAt.readIntField?_i32 (fld := "nice_match") (hf := by deflate_schema_field_tac) (hz := rfl)⟩
+    have hslk : DeflateRestSlack prog.tags m dw → DeflateRestSlack prog.tags m_cur dw := fun hs =>
+      DeflateRestSlack.of_fields (fun fld hf => (shb0.sh.readField?_unchanged hcomp rfl (fun hm => by
+          simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at hf hm
+          rcases hf with rfl | rfl | rfl | rfl | rfl | rfl <;> simp at hm)).trans
+        (readField?_congr_block prog.tags (hmu.2 _))) hs
     exact ⟨rfl, shb0.sh.libGlobalsOk hlib', .ptr sb soff, a, b, c, d, 0, rfl, rfl,
-      Or.inr ⟨sb, soff, dw, rfl, hdw, hdw', heff⟩⟩
+      Or.inr ⟨sb, soff, dw, rfl, hdw, hdw', heff, hslk⟩⟩
 
 /-- The `internal_state` block of a live deflate stream is library-owned. -/
 theorem ZlibInv.deflate_st_owned {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -314,12 +325,12 @@ noncomputable def deflateTuneSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       rintro m_clean m m' os os' args rv bs hslot
         ⟨_, sp0, a0, b0, c0, d0, rfl, hpre_or⟩ ⟨hos, _, sp1, a1, b1, c1, d1, r, hargs1, _, hpost⟩
       injection hargs1 with ha1 _; subst ha1 hos
-      rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff⟩
+      rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff, hslk⟩
       · exact ⟨[], (fun _ => False), (fun _ => False), (fun _ => False),
           LocalEffect.of_roExt (MemUnchanged.roExt hmu), fun x _ => ⟨touchesBlock_nil x, id⟩⟩
       · rcases hpre_or with hbad | ⟨sb0, so0, dw0, hpt, htc, hdw0, _⟩
         · cases hbad
-        refine StMutPost.effect hslot ⟨dw0, hdw0, sb0, so0, hpt, ?_⟩ (Or.inr ⟨sb, so, dw, rfl, hdw, hdw', heff⟩)
+        refine StMutPost.effect hslot ⟨dw0, hdw0, sb0, so0, hpt, ?_⟩ (Or.inr ⟨sb, so, dw, rfl, hdw, hdw', heff, hslk⟩)
         rcases htc with ⟨_, _, sblk, hpt', hsb, _⟩; rw [hpt] at hpt'; cases hpt'; exact ⟨sblk, hsb⟩)
     (by
       rintro m0' m1 m2 os0' os' args rv hle hblks ⟨hos, hlib, sp, a, b, c, d, r, hargs, hret, hpost⟩
@@ -369,7 +380,7 @@ theorem deflateTune_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨strm, a1, a2, a3, a4, rfl, _, ⟨b1, rfl⟩, ⟨b2, rfl⟩, ⟨b3, rfl⟩, ⟨b4, rfl⟩⟩ := argsWellTyped_5 hawt
   rcases hpo with ⟨hos, _, strm1, c1, c2, c3, c4, r, hargs1, rfl, hpost⟩
   subst os'; injection hargs1 with ha1 _; subst ha1
-  rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff⟩
+  rcases hpost with hmu | ⟨sb, so, dw, rfl, hdw, hdw', heff, hslk⟩
   · refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
@@ -380,7 +391,7 @@ theorem deflateTune_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · rcases hcp with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, _, _⟩
     · cases hbad
     injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-    have hInv' := ZlibInv.mut_deflate_state hInv hhas hdw hdw' heff
+    have hInv' := ZlibInv.mut_deflate_state hInv hhas hdw hdw' hslk heff
     have hst_own := ZlibInv.deflate_st_owned hInv hhas hdw
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       [], (fun b => b = dw.stBid), (fun _ => False), (fun _ => False), owned, v,

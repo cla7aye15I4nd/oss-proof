@@ -436,7 +436,7 @@ theorem fw_readLeaves_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       refine LocalEffect.to_libGlobalsOk hlib' hle3 (fun x hm0x hne => ⟨touchesBlock_nil x, ?_, id⟩)
       rintro rfl
       obtain ⟨blk0, hblk0_g⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro := hlib'.2.1 _ blk0 hblk0_g hne
+      have hro := hlib'.2.1.1 _ blk0 hblk0_g hne
       have hm_g := (hlib'.2.2.roGlobals _ hm0x hne).trans hblk0_g
       rw [hstm', hstbX] at hm_g; cases hm_g; rw [hstpX] at hro; cases hro.1
     have hmid : FwMidW prog gEnv dw sb soff mL :=

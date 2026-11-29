@@ -31,8 +31,10 @@ theorem vc_sub_here_assign {ctx : IbCtx} {strict : Bool} {contracts : ContractEn
           isD used sf.lenbits op bits val) →
       k.normal s') :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s ibSubHereAssign := by
-  obtain ⟨_, _, _, _, _, _, hb7, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r7, _, r9, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r7, _, r9, _, _,
     _, _, _, _⟩ := hc.state_at
+  have hb7 : sf.lenbits < 2 ^ 32 := by omega
+  have r9 := r9 hb7
   have hctv := hctv0
   rw [hlc] at hctv
   have hpow : 2 ^ sf.lenbits ≤ used := hctv.2.2.1
@@ -64,7 +66,7 @@ theorem vc_sub_here_assign {ctx : IbCtx} {strict : Bool} {contracts : ContractEn
       (by zlib_schema_field_tac : inflateStateSchema.field? "lencode" = some _)
   have hrd120 : Sem.readVal ctx.prog.tags m ctx.ibw.stBid (Int64.ofInt ((0 : Int64).toInt + (120 : Nat)))
       (.ptr codeConstTy) = some (.ptr tb toff) := by
-    rw [← hlc]; exact r7
+    rw [← hlc]; exact r7 (by rw [hlc]; exact fun h => by cases h)
   refine ib_read_state_ptrf hc hfl_lc hrd120 (by simp) rfl ?_
   refine ib_sub_index_expr hc hlast hLop ?_
   dsimp only [CTy.decay, CTy.unqual]
@@ -120,7 +122,7 @@ theorem vc_sub_here_assign {ctx : IbCtx} {strict : Bool} {contracts : ContractEn
      (readVal_eq_of_blocks_eq _ (hmut.2.1 _ hn_ne_h) _ _).trans hrdn, hcell,
      hlastC.congr_block (hmut.2.1 _ (Ne.symm hh_ne_l))⟩
   have hc' := hc.step_stk_mut rv (by simp [IbCtx.stkBlks]) hmut hsv'
-    (hc.in_buf.congr_blocks (fun ib _ _ _ h4 _ => hmut.2.1 ib (fun h => h4 (h ▸ by simp [IbCtx.stkBlks]))))
+    (hc.in_buf.congr_blocks (fun ib _ _ _ h4 _ _ => hmut.2.1 ib (fun h => h4 (h ▸ by simp [IbCtx.stkBlks]))))
     hc.ret_ty hc.len_ty hc.from_ty hc.copy_ty hc.bits_le hc.hold_lt hc.have_lt hc.win_ok
   have hb1 : (BitVec.ofNat 8 bits).toNat = bits := by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hbits]
   exact hk cv _ hc' rfl (fun b hb => hmut.2.1 b hb) (by show 1 ≤ (BitVec.ofNat 8 bits).toNat; rw [hb1]; exact hslot.1)

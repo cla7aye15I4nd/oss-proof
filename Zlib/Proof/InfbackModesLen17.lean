@@ -92,7 +92,7 @@ theorem vc_last_assign {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
      (readVal_eq_of_blocks_eq _ (hmut.2.1 _ hn_ne_l) _ _).trans hrdn,
      hereC.congr_block (hmut.2.1 _ hh_ne_l), hcell⟩
   have hc' := hc.step_stk_mut rv (by simp [IbCtx.stkBlks]) hmut hsv'
-    (hc.in_buf.congr_blocks (fun ib _ _ _ h4 _ => hmut.2.1 ib (fun h => h4 (h ▸ by simp [IbCtx.stkBlks]))))
+    (hc.in_buf.congr_blocks (fun ib _ _ _ h4 _ _ => hmut.2.1 ib (fun h => h4 (h ▸ by simp [IbCtx.stkBlks]))))
     hc.ret_ty hc.len_ty hc.from_ty hc.copy_ty hc.bits_le hc.hold_lt hc.have_lt hc.win_ok
   exact hk _ hc' rfl (fun b hb => hmut.2.1 b hb)
 

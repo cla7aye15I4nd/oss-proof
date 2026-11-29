@@ -12,8 +12,8 @@ set_option maxRecDepth 200000
 
 /-- Entry to `[59]` (distance root decode), after the length extra bits. -/
 def LenDistEntry (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
-  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ IbLenTables ctx s.mem sf ∧
-    rv.bits ≤ 7 ∧ sv.here = some cv ∧
+  ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ (1 ≤ sf.length ∧ sf.length < 2 ^ 32) ∧
+    IbLenTables ctx s.mem sf ∧ rv.bits ≤ 7 ∧ sv.here = some cv ∧
     (strict = true → infbackProgMeas s.os rv.have_ rv.bits + 1 < n)
 
 /-- OPEN: `[59..68]` (distance decode, distance extra bits, "too far back" check, window copy). -/
@@ -23,7 +23,7 @@ def LenDistW (ctx : IbCtx) (strict : Bool) : Prop :=
 theorem lenTailW_of {ctx : IbCtx} {strict : Bool} (hd : LenDistW ctx strict) :
     LenTailW ctx strict := by
   intro W hm Q outer kp k cur s env blks m n hk hr hpre hg hbrk hpost
-  obtain ⟨rv, sf, sv, cv, hc, hmo, hlt, hb7, hhere, hlen, hme, _⟩ := hpre
+  obtain ⟨rv, sf, sv, cv, hc, hmo, hlt, hb7, hhere, hlen, hme, hop0, _, hop64, hsl⟩ := hpre
   rw [ibSwitchList_len57 ctx strict (fun _ => cv.op.toNat &&& 15)]
   refine wpMode_cons_stmt hm ctx.inSpecs ibLenExtraA _
     (fun s' => ∃ m3, s' = { s with mem := m3 } ∧ MemMutRange s.mem m3 ctx.ibw.stBid 116 120 ∧
@@ -38,8 +38,10 @@ theorem lenTailW_of {ctx : IbCtx} {strict : Bool} (hd : LenDistW ctx strict) :
     (fun s' => LenExtPost ctx strict rv { sf with extra := cv.op.toNat &&& 15 } sv { s with mem := m3 } s')
     (fun _ _ _ _ => rfl) hk hr1
     (vc_len_extra_if hc3 hb7 Nat.and_le_right hlt3 hlen' (fun _ => rfl) hg (fun s' h => h)) ?_
-  rintro cur2 s2 env2 blks2 m2 hr2 ⟨rv', sf', sv', hc', hb', hh', hmo', _, _, _, _, _, _, _, _, hlt', hpm'⟩
-  refine hd hm hk hr2 ⟨rv', sf', sv', cv, hc', hmo'.trans hmo, hlt', hb', hh'.trans hhere, fun hs => ?_⟩
+  rintro cur2 s2 env2 blks2 m2 hr2 ⟨rv', sf', sv', hc', hb', hh', hmo', _, _, _, _, _, _, hlenle, _, _, hlt', hpm'⟩
+  have hv1 : 1 ≤ cv.val.toNat := hsl.1 (hsl.2 hop0 hop64)
+  refine hd hm hk hr2 ⟨rv', sf', sv', cv, hc', hmo'.trans hmo,
+    ⟨Nat.le_trans (by show 1 ≤ sf.length; omega) hlenle.1, hlenle.2⟩, hlt', hb', hh'.trans hhere, fun hs => ?_⟩
     hg hbrk (fun _ _ _ _ _ _ h => h.elim)
   have h1 := hpm' hs
   have h2 := hme hs

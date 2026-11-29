@@ -360,14 +360,14 @@ theorem rkInvObl_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 noncomputable def deflateResetKeepSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateResetKeep
-      (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0) :=
+      (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0) :=
   deflateResetKeepSpecOfInv h userExt (rkInvObl_holds h)
 
 /-- Closed `deflateResetSpec` (the `deflateReset` field of `FrozenDeflateExportSpecs`). -/
 noncomputable def deflateResetSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0) :=
+      (DeflateResetLivePre prog gEnv m0 os0) (FrozenDeflateResetLivePost prog gEnv m0 os0) :=
   deflateResetSpecOfInv h userExt (rkInvObl_holds h)
 
 end Zlib.Proof

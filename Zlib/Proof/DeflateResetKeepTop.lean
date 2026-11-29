@@ -5,7 +5,7 @@ import Zlib.Proof.DeflateResetKeepFinish
 
 The body of `deflateResetKeep` is fully verified up to two pure post-assembly obligations:
 `RKReadyObl` (`DeflateLmInitReady` in the final memory) and `RKInvObl`
-(`DeflateStateInv m → DeflateStateInv m'`). All other clauses of `FrozenDeflateResetKeepPost`
+(`DeflateStateInv m → DeflateStateInv m'`). All other clauses of `FrozenDeflateResetKeepLivePost`
 are proved here (`rkAsm_of`).
 -/
 
@@ -85,6 +85,27 @@ theorem le_drop2_dr {m m' : Mem} {os os' : OSState} {r1 r2 : BlockId × Nat × N
     · have := hp x (by simp [hb]) hx id hnf
       exact ⟨blk, this.trans hb, BlockMetaEq.refl blk, fun _ _ _ => rfl⟩
 
+theorem readIntField?_zero_of_nat0 {tags : TypeEnv} {m : Mem} {p : Val} {st fld : String} {f : Int}
+    (hn : readNatField? tags m p st fld = some 0) (hi : readIntField? tags m p st fld = some f) : f = 0 := by
+  unfold readNatField? at hn; unfold readIntField? at hi
+  revert hn hi
+  cases readField? tags m p st fld with
+  | none => intro _ hi; cases hi
+  | some x =>
+    simp only [bind, Option.bind]
+    split
+    · next k bv =>
+      intro hn hi
+      simp only [Option.some.injEq] at hi; subst hi
+      split at hn
+      · simp only [Option.some.injEq] at hn
+        have : bv = 0 := BitVec.eq_of_toNat_eq (by simpa using hn)
+        subst this; simp
+      · split at hn
+        · simp only [Option.some.injEq] at hn; omega
+        · cases hn
+    · intro hn; cases hn
+
 theorem rkAsm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (hr : RKReadyObl prog gEnv m0 os0) (hi : RKInvObl prog gEnv m0 os0) : RKAsm prog gEnv m0 os0 := by
@@ -99,7 +120,8 @@ theorem rkAsm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hst_own : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   -- `_tr_init` postcondition
   have htr' := htr
-  obtain ⟨⟨_, _, _, sPtrT, stT, hargsT, hspT, hfpT, _, _, hunchT, _⟩, sPtrL, stL, hargsL, hspL, heffT⟩ := htr'
+  obtain ⟨⟨_, _, _, sPtrT, stT, hargsT, hspT, hfpT, _, _, hunchT, _, _, _, _, _, hbvT, _, hsnT, _⟩,
+    sPtrL, stL, hargsL, hspL, heffT⟩ := htr'
   have hsT : sPtrT = .ptr dw.stBid 0 := by injection hargsT with e; exact e.symm
   subst hsT
   have hstT : stT = dw.stBid := by injection hspT with e; exact e.symm
@@ -142,13 +164,13 @@ theorem rkAsm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hlibG : LibGlobalsOk prog gEnv m0 os0 mG os := by
     refine LocalEffect.to_libGlobalsOk pa.lib heffAll (fun x hm0x hne => ⟨fun ht => ?_, fun hown => ?_, id⟩)
     · obtain ⟨blk0, hblk0⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro0 := pa.lib.2.1 x blk0 hblk0 hne
+      have hro0 := pa.lib.2.1.1 x blk0 hblk0 hne
       have hm_x := (pa.lib.2.2.roGlobals x hm0x hne).trans hblk0
       have := htouch x ht; subst this
       rcases pa.tc with ⟨_, _, sblk, hp, hsblk, hperm, _⟩; cases hp
       rw [hsblk] at hm_x; cases hm_x; rw [hperm] at hro0; cases hro0.1
     · obtain ⟨blk0, hblk0⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro0 := pa.lib.2.1 x blk0 hblk0 hne
+      have hro0 := pa.lib.2.1.1 x blk0 hblk0 hne
       have hm_x := (pa.lib.2.2.roGlobals x hm0x hne).trans hblk0
       obtain ⟨b1, hb1, _, hp1⟩ := hheap x hown
       rw [hb1] at hm_x; cases hm_x; rw [hp1] at hro0; cases hro0.1
@@ -161,8 +183,45 @@ theorem rkAsm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hwvlo : -2 ≤ wv := by rw [pa.hwv]; split <;> omega
   have hwvhi : wv ≤ 2 := by rw [pa.hwv]; split <;> omega
   refine ⟨⟨rfl, rfl, hlibG, .ptr sb soff, sb, soff, dw, rfl, rfl, pa.alloc, hr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ F,
-    hi _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ F, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+    hi _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ F, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
     sb, soff, dw, rfl, pa.alloc, heffAll⟩
+  rotate_right
+  · -- at-rest slack: `sym_next = 0`, `bi_valid = 0`, `block_start = strstart` after `deflateResetKeep`
+    have hLR := hr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ F
+    have hnwlf : "last_flush" ∉ w4 := fun hm => by
+      rcases hw4 _ hm with e | e | e | e | e | e <;> exact absurd e (by decide)
+    refine ⟨?_, ?_⟩
+    rotate_left
+    · unfold readIntField?
+      rw [rkG.readField2 hcomp_d hnwlf, hunchT "last_flush" (by decide)]
+      have := pa.rk.sh.s2.readIntField?_i32 (fld := "last_flush") rfl (by deflate_schema_field_tac) pa.vlf
+        (by decide : (BitVec.ofInt 32 (-2)).toInt = -2)
+      unfold readIntField? at this; exact this
+    obtain ⟨_, _, _, _, _, _, _, ⟨lb, _, se, _, _, _, _, _, _, r5, _, k1, k2, _, k4, _⟩, _⟩ := hLR.1
+    have tB : ∀ fld, fld ∉ w4 → readField? prog.tags mG (.ptr dw.stBid 0) "internal_state" fld =
+        readField? prog.tags mB (.ptr dw.stBid 0) "internal_state" fld := fun fld hnw =>
+      rkG.readField2 hcomp_d hnw
+    have nw : ∀ fld, fld ∈ (["sym_next", "bi_valid", "strstart"] : List String) → fld ∉ w4 :=
+      fun fld hf hm => by
+        rcases hw4 _ hm with e | e | e | e | e | e <;> subst e <;> simp at hf
+    have hsnG : readNatField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
+      unfold readNatField?; rw [tB _ (nw _ (by simp))]; unfold readNatField? at hsnT; exact hsnT
+    have hbvG : readNatField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "bi_valid" = some 0 := by
+      unfold readNatField?; rw [tB _ (nw _ (by simp))]; unfold readNatField? at hbvT; exact hbvT
+    have hnw2 : "strstart" ∉ w2 := fun hm => by
+      rcases pa.hw2 _ hm with e | e | e | e | e | e <;> exact absurd e (by decide)
+    have hssG : readNatField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "strstart" = some ss := by
+      unfold readNatField?
+      rw [tB _ (nw _ (by simp)), hunchT "strstart" (by decide), pa.rk.readField2 hcomp_d hnw2,
+        readField?_congr_block prog.tags (pa.mu.2 dw.stBid)]
+      unfold readNatField? at r_ss; exact r_ss
+    intro a b c d e f g1 g2 g3 g4 g5 g6
+    obtain rfl := Option.some.inj (g1.symm.trans hsnG)
+    obtain rfl := Option.some.inj (g2.symm.trans r5)
+    obtain rfl := Option.some.inj (g3.symm.trans hssG)
+    obtain rfl := Option.some.inj (g4.symm.trans h_bs)
+    have hf0 := readIntField?_zero_of_nat0 hbvG g6
+    refine ⟨by omega, by omega, fun _ => rfl, by omega⟩
   · refine ⟨⟨0, ?_⟩, ⟨0, ?_⟩, ?_, ⟨2, ?_⟩⟩
     · rw [hnatA]; exact pa.rk.sh.s1.readNatField?_u64 (fld := "total_in") rfl (by deflate_schema_field_tac)
         pa.vals1.ti rfl
@@ -219,7 +278,7 @@ noncomputable def deflateResetKeepSpecOfObl {prog : Prog} {gEnv : Env} {m0 : Mem
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hr : RKReadyObl prog gEnv m0 os0) (hi : RKInvObl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateResetKeep
-      (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0) :=
+      (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0) :=
   deflateResetKeepSpecOfSeg h userExt
     (rkSeg2_of_seg3 h userExt (rkSeg3_of_seg4 h userExt
       (rkSeg4_of h userExt (rkSeg5_holds h userExt) (rkSeg6_of h userExt (rkAsm_of h hr hi)))))
@@ -229,7 +288,7 @@ noncomputable def deflateResetSpecOfObl {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hr : RKReadyObl prog gEnv m0 os0) (hi : RKInvObl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0) :=
+      (DeflateResetLivePre prog gEnv m0 os0) (FrozenDeflateResetLivePost prog gEnv m0 os0) :=
   deflateResetSpecOf h userExt (deflateResetKeepSpecOfObl h userExt hr hi)
 
 end Zlib.Proof

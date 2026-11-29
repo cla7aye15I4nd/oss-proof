@@ -369,8 +369,8 @@ theorem di2Fail_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact fun e => hn (Or.inr e)
   intro rv mF osF hpo
   rw [(deflateEndPartialSpec h userExt).post_eq] at hpo
-  obtain ⟨hosF, _, sb', soff', st', opb', ohd', opv', owin', r, hargs, hrst, hrpb, hrhd, hrpv, hrwin, _, _, _,
-    hle⟩ := hpo
+  obtain ⟨hosF, _, sb', soff', st', opb', ohd', opv', owin', r, hargs, hrst, hrpb, hrhd, hrpv, hrwin, _, _, hnullF,
+    hle, hfldF⟩ := hpo
   subst hosF
   injection hargs with hargs1; injection hargs1 with hsb' hsoff'; subst hsb' hsoff'
   have e1 := rf_state.symm.trans hrst; injection e1 with e1; injection e1 with e1; subst e1
@@ -389,7 +389,23 @@ theorem di2Fail_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact d5_none_of heff (c11.2.2 b (by
           simp only [d5_optPtr_eq, false_or]; rcases hb with hb | hb | hb | hb <;> simp [hb])))
     (Option.isNone_iff_eq_none.mp d1)
+  have hcompZ := zStreamSchemaComplete_of_init h
+  have sbs : ∀ {mm : Mem}, (∃ blk, mm.blocks sb = some blk) → (mm.blocks sb).isSome = true := by
+    intro mm ⟨blk, hb⟩; simp [hb]
+  have fpA : ∀ {mc m' : Mem} {os' : OSState} {wv : Val} {sz : Nat}, DI2AllocFact mc m' os' wv sz →
+      (mc.blocks sb).isSome = true → DI2FP prog.tags mc m' sb soff := by
+    intro mc m' os' wv sz hA hs
+    rcases hA with ⟨_, hle'⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, hle', _⟩
+    · exact DI2FP.of_le hle' hs
+    · exact DI2FP.of_le hle' hs
+  have fpF : DI2FP prog.tags m mF sb soff :=
+    hfq.trans <| (DI2FP.of_sh2 sh3 hcompZ (by decide)).trans <| (fpA hfw (sbs sh3.s1.blk_some)).trans <|
+    (DI2FP.of_sh2 shw hcompZ (by decide)).trans <| (fpA hfp (sbs shw.s1.blk_some)).trans <|
+    (DI2FP.of_sh2 shp hcompZ (by decide)).trans <| (fpA hfh (sbs shp.s1.blk_some)).trans <|
+    (DI2FP.of_sh2 shx hcompZ (by decide)).trans <| (fpA hfb (sbs shx.s1.blk_some)).trans <|
+    (DI2FP.of_sh2 shf2 hcompZ (by decide)).trans <|
+    (fun fld hf => hfldF fld (by intro e; subst e; simp [di2FPFlds] at hf))
   refine ⟨⟨by decide, by decide⟩, ?_⟩
-  exact di2_fail_of_le hlib htc hLF (by decide)
+  exact di2_fail_of_le hlib htc hLF (by decide) (DI2FP.toAll hcompZ fpF) (Or.inr hnullF)
 
 end Zlib.Proof

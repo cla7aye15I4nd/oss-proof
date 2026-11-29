@@ -99,7 +99,7 @@ theorem tbl_tail_B {ctx : IbCtx} {strict : Bool} (hfp : InflateTableFootprint ct
     have hrd160 : Sem.readVal ctx.prog.tags mm ctx.ibw.stBid (Int64.ofInt ((0 : Int64).toInt + (160 : Nat)))
         (.ptr codeCTy) = some vL := by
       have h15 := hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-      rw [hsn] at h15; exact h15
+      rw [hsn] at h15; exact h15 (fun h => Val.noConfusion h)
     refine vc_set_state_ptr (pty := .ptr codeConstTy) hc hfl_dc rfl (fun K mv hmv hK => ?_) hwr
       ⟨m5, rfl, hc5, rfl, hmut5⟩
     rw [vcExprR_cast_mk, vcExprR_paren_mk]
@@ -131,13 +131,14 @@ theorem tbl_tail_B {ctx : IbCtx} {strict : Bool} (hfp : InflateTableFootprint ct
   -- `ret = inflate_table(DISTS, state->lens + state->nlen, state->ndist, ...);`
   obtain ⟨_, _, _, _, _, _, _, _, _, _, hb11, _, _, _, _, _, _, _, _, _, _, _, _, _, r10, _, _,
     r13, _, r15⟩ := hc6.state_at
+  have hb11 : sf.ndist < 2 ^ 32 := by omega
   have hrdT6 : Sem.readVal ctx.prog.tags s6.mem ctx.ibw.stBid (Int64.ofNat 160) huffCodeCTy.ptr =
       some (.ptr ctx.ibw.stBid (Int64.ofNat toffD)) := by
     rw [ib_readVal_ptr_ty _ _ _ _ _ codeCTy]
-    have h15 := r15
+    have h15 := r15 (by rw [show sf6.snext = _ from hsn]; exact fun h => by cases h)
     rw [show sf6.snext = _ from hsn] at h15; exact h15
   have hrdB6 : Sem.readVal ctx.prog.tags s6.mem ctx.ibw.stBid (Int64.ofNat 140) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 8)) := r10
+      some (.int .u32 (BitVec.ofNat 32 8)) := r10 (show (8 : Nat) < 2 ^ 32 by decide)
   have hreadsD : ∀ i < sf.ndist, ∃ v : BitVec 16,
       Sem.readVal ctx.prog.tags s6.mem ctx.ibw.stBid (Int64.ofNat (168 + 2 * sf.nlen + 2 * i)) (.int .u16) =
         some (.int .u16 v) ∧ v.toNat ≤ (if 2 = 0 then 7 else 15) := fun i hi => by
@@ -168,7 +169,7 @@ theorem tbl_tail_B {ctx : IbCtx} {strict : Bool} (hfp : InflateTableFootprint ct
       (by rw [ctx.h.prog_tags_eq]; exact enumConst_DISTS) (by decide) (by omega)
       (fun K mv hmv hK => ib_lens_plus_nlen_expr hc6 hmv (by show sf.nlen ≤ 320; omega) hK)
       (fun K mv hmv hK => ib_read_state_u32 hc6 (ib_fl_u32 ctx "ndist" 152 (by zlib_schema_field_tac))
-        r13 hmv rfl hK)
+        (r13 (show sf.ndist < 2 ^ 32 by omega)) hmv rfl hK)
       (ib_fl_u32 ctx "distbits" 140 (by zlib_schema_field_tac)) rfl hpreD
       (fun rv' m' os' hpo => ?_)
     obtain ⟨r, D, v, hrv, hos', hc', heff, hsucc⟩ :=

@@ -90,11 +90,16 @@ theorem vcBinary_add_u32_u32 {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
 theorem vc_decode_cond {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState} {Kt Kf : SymState → Prop}
     (hc : IbCore ctx strict rv sf sv s) (hn : sf.nlen ≤ 286) (hd : sf.ndist ≤ 30)
+    (hs : sf.shave ≤ sf.nlen + sf.ndist)
     (hT : sf.shave < sf.nlen + sf.ndist → Kt s) (hF : ¬ sf.shave < sf.nlen + sf.ndist → Kf s) :
     vcExprR ctx.prog zlibPointerConfig contracts ctx.baseEnv s [] [] ibDecodeCond fun vc _ s2 _ _ =>
         vcBranch vc (Kt s2) (Kf s2) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hb12, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, r12, r13, r14, _⟩ := hc.state_at
+  have hb12 : sf.shave < 2 ^ 32 := by omega
+  have r12 := r12 (by omega)
+  have r13 := r13 (by omega)
+  have r14 := r14 hb12
   rcases s with ⟨regs, stk, m, os⟩
   unfold ibDecodeCond
   rw [vcExprR_binary_mk]

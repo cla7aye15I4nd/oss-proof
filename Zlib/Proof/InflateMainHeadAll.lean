@@ -8,7 +8,7 @@ import Zlib.Proof.InflateMainHeadOs
 import Zlib.Proof.InflateMainHeadHcrc
 import Zlib.Proof.InflateMainHeadDictRet
 import Zlib.Proof.InflateMainHeadLength
-import Zlib.Proof.InflateMainHeadCheck
+import Zlib.Proof.InflateMainHeadCheckMid
 
 /-!
 # `Zlib.Proof.InflateMainHeadAll` — the header / trailer cases as switch arms (`IfArmOK`)
@@ -311,12 +311,12 @@ theorem hd_erase_check : AnnStmt.eraseList (hdAnnCheck ctx strict) = ifSwitchLis
   rfl
 
 include hTI in
-theorem hda_check (hmid : HdChkMidVC ctx strict (ctx.contracts strict)) : IfArmOK ctx strict (ifSwitchList.drop 176) 16206 := by
+theorem hda_check (hupd : HdChkUpdVC ctx strict (ctx.contracts strict)) : IfArmOK ctx strict (ifSwitchList.drop 176) 16206 := by
   intro n kp rv sf sv s hK _ hh hm hn
   refine ⟨hdAnnCheck ctx strict, hd_erase_check, ?_⟩
   unfold hdAnnCheck
   exact hd_vc_check_case (fun lbl => by rfl) hTI hh rfl hm (hd_caseK hTI hK hn)
-    (hd_check_wrap hh rfl hm (hd_caseK hTI hK hn) hmid)
+    (hd_check_wrap hh rfl hm (hd_caseK hTI hK hn) (hd_chkMid_holds hTI hupd))
     (fun rv' sf' sv' s' hh' hm' hle => by
       unfold hdAnnLength
       obtain ⟨a, tl, e⟩ : ∃ a tl, lengthTail ctx strict ++ (.caseStmt 16208 .nop :: ifSwAnn 182) = a :: tl :=
@@ -427,14 +427,14 @@ theorem hd_chain_dict (hpost : HdDictPost ctx) (hptr : HdPtrs0 ctx) : ∀ (n : N
     (fun hs => Nat.le_of_lt (Nat.lt_of_lt_of_le hlt (hle hs)))) hh' (fun _ => rfl) (Or.inl (hmd _ _ _ hh'.core))
 
 include hTI hbud hcrc in
-theorem hda_dict (hpost : HdDictPost ctx) (hptr : HdPtrs0 ctx) :
+theorem hda_dict (hpost : HdDictPost ctx) :
     IfArmOK ctx strict (ifSwitchList.drop 64) 16190 := by
   intro n kp rv sf sv s hK hR hh hm hn
-  exact ⟨_, hd_erase_dict, hd_chain_dict hTI hbud hcrc hpost hptr n kp rv sf sv s hK hR
+  exact ⟨_, hd_erase_dict, hd_chain_dict hTI hbud hcrc hpost ctx.ptrShapes n kp rv sf sv s hK hR
     (fun hs => Nat.le_of_eq (hn hs).symm) (HdrState.of_loop hh rfl (by omega) (by omega)) hm⟩
 
 include hTI hbud hcrc in
-theorem hda_dictid (hpost : HdDictPost ctx) (hptr : HdPtrs0 ctx) :
+theorem hda_dictid (hpost : HdDictPost ctx) :
     IfArmOK ctx strict (ifSwitchList.drop 59) 16189 := by
   intro n kp rv sf sv s hK hR hh hm hn
   refine ⟨hdAnnDictid ctx strict, hd_erase_dictid, ?_⟩
@@ -450,7 +450,7 @@ theorem hda_dictid (hpost : HdDictPost ctx) (hptr : HdPtrs0 ctx) :
       have hm0 : ifMeas ctx s' ≤ ifMeas ctx s := h'.meas
       exact (show vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
         kp s' (hdAnnDict ctx strict) from
-        hd_chain_dict hTI hbud hcrc hpost hptr n kp rv' sf' _ s' hK hR
+        hd_chain_dict hTI hbud hcrc hpost ctx.ptrShapes n kp rv' sf' _ s' hK hR
           (fun hs => by rw [hn hs]; exact hm0) (h'.hd_mono (Nat.le_refl _)) hm'))
 
 end Zlib.Proof.InflateMain

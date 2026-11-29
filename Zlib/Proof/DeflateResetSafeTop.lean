@@ -87,6 +87,7 @@ theorem ZlibInv.update_deflate_stream
     (hiw_inv : DeflateStateInv prog.tags gEnv m (.ptr sb 0) iw)
     (hiw_inv' : DeflateStateInv prog.tags gEnv m' (.ptr sb 0) iw)
     (hdt : ∃ dt, readIntField? prog.tags m' (.ptr sb 0) "z_stream_s" "data_type" = some dt)
+    (hslk' : DeflateRestSlack prog.tags m' iw)
     (heff : LocalEffect m m' os os [(sb, 0, 112)] (fun b => b ∈ iw.ownedList) (fun _ => False) (fun _ => False)) :
     ZlibInv prog gEnv m0 os0 v owned m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
@@ -157,7 +158,7 @@ theorem ZlibInv.update_deflate_stream
     by_cases hp1 : p'.1 = sb
     · have hpe := eq_of_nodup_map_fst_aux_ru hnd_sw_fst hp' hsw0_mem hp1
       subst hpe
-      exact ⟨⟨hiw_inv', hdt⟩, hsb_not_own, fun _ h => by cases h⟩
+      exact ⟨⟨hiw_inv', hdt, hslk'⟩, hsb_not_own, fun _ h => by cases h⟩
     · exact hunt_sw p' hp' hp1
   exact LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits gzWits hms hmg hnd_v hnd_all
     hown hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
@@ -184,7 +185,7 @@ theorem deflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       fun hm => hnot (hown sb hm), hfr⟩
   · obtain ⟨strm, rfl, _⟩ := argsWellTyped_1 hawt
     rcases hpo with ⟨ha, hos_eq, _, ⟨r, rfl, hr⟩, hmu⟩ | ⟨⟨hret, hos_eq, _, strm1, sb1, soff1, dw1, harg1, hsp1,
-      halloc1, hinv1, hacc, hti, hto, hgz, _, h4f, _, _, _, _, _⟩, sbF, soffF, dwF, hargF, hallocF, heff⟩
+      halloc1, hinv1, hacc, hti, hto, hgz, _, h4f, _, _, _, _, _, hslkR⟩, sbF, soffF, dwF, hargF, hallocF, heff⟩
     · subst os'
       have hrm2_bv : r = BitVec.ofInt 32 (-2) :=
         BitVec.eq_of_toInt_eq (by dsimp only [IntKind.bits] at *; rw [hr]; decide)
@@ -218,7 +219,7 @@ theorem deflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have := DeflateWitness.unique_of_alloc hstF hallocF halloc1; subst this
     have heff0 : LocalEffect m m' os os [(sb1, 0, 112)] (fun b => b ∈ dwF.ownedList) (fun _ => False)
         (fun _ => False) := by simpa using heff
-    have hInv' := ZlibInv.update_deflate_stream hInv hhas htc0 hsb_not_own hdw0 hinv1 hacc.2.2.2 heff0
+    have hInv' := ZlibInv.update_deflate_stream hInv hhas htc0 hsb_not_own hdw0 hinv1 hacc.2.2.2 hslkR heff0
     have htc' : TypedCell prog.tags m' (.ptr sb1 0) (.structTy "z_stream_s") := by
       rcases htc0 with ⟨_, _, sblk0, hp, hsb0, hp0, hin0, hal0⟩; cases hp
       obtain ⟨sblk', hsb', hmeta, _⟩ := heff0.2.2.2.1 sb1 sblk0 hsb0 (Or.inl ⟨_, .head _, rfl⟩) id

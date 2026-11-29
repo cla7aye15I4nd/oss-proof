@@ -43,22 +43,22 @@ theorem IbStateAt.set_offset {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {L : Nat
     state_readVal_disj (m1 := m) hibw hmut off ty (by omega) (Or.inl hhi)
   have hhi := fun off ty (hlo : 116 ≤ off) (hb : off + sizeofTy ctx.prog.tags ty ≤ 808) =>
     state_readVal_disj (m1 := m) hibw hmut off ty hb (Or.inr hlo)
-  exact ⟨b1, b2, b3, b4, hL, b6, b7, b8, b9, b10, b11, b12, t1, t2, t3,
+  exact ⟨b1, b2, b3, b4, Nat.le_of_lt hL, b6, b7, b8, b9, b10, b11, b12, t1, t2, t3,
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    hrd,
-    (hhi 116 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r6,
-    (hhi 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hhi 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hhi 136 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r9,
-    (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r10,
-    (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-    (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-    (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-    (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    fun _ => hrd,
+    IbRdK.congr (hhi 116 _ (by decide) (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hhi 120 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hhi 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hhi 136 _ (by decide) (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem vc_set_offset_here {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState} {k : ContPost} {cv : CodeVal}

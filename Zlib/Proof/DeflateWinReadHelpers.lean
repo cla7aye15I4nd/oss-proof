@@ -978,7 +978,7 @@ theorem readBuf_pos_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState
   have hlib2 : LibGlobalsOk prog gEnv m0 os0 m2 os := by
     refine LocalEffect.to_libGlobalsOk hlib heff_02 (fun x hm0x hne => ⟨?_, id, id⟩)
     rintro ⟨rg, hrg, hrx⟩; obtain ⟨blk0, hblk0⟩ := Option.isSome_iff_exists.mp hm0x
-    have hro0 := hlib.2.1 x blk0 hblk0 hne; have hm_x := (hlib.2.2.roGlobals x hm0x hne).trans hblk0
+    have hro0 := hlib.2.1.1 x blk0 hblk0 hne; have hm_x := (hlib.2.2.roGlobals x hm0x hne).trans hblk0
     rcases htc with ⟨_, _, sblk0, hps, hsblk0, hsperm0, _⟩; cases hps
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hrg
     rcases hrg with rfl | rfl <;> dsimp only at hrx <;> subst hrx

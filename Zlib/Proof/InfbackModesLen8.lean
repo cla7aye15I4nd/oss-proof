@@ -21,7 +21,7 @@ theorem ibSwitchList_len52 :
 def LenLook (ctx : IbCtx) (strict : Bool) (n : Nat) (s : SymState) : Prop :=
   ∃ rv sf sv cv, IbCore ctx strict rv sf sv s ∧ sf.mode = MODE_LEN ∧ IbLenTables ctx s.mem sf ∧
     sv.here = some cv ∧ 1 ≤ cv.bits.toNat ∧ cv.bits.toNat ≤ rv.bits ∧ rv.bits < cv.bits.toNat + 8 ∧
-    (strict = true → infbackProgMeas s.os rv.have_ rv.bits < n)
+    (strict = true → infbackProgMeas s.os rv.have_ rv.bits < n) ∧ IbSlotOK cv
 
 /-- OPEN (part 2, lookup): `[50]` root `for (;;)` and `[51]` second-level lookup. -/
 def LenLookupW (ctx : IbCtx) (strict : Bool) : Prop :=
@@ -74,7 +74,7 @@ theorem lenDecodeW_of {ctx : IbCtx} {strict : Bool} (hlook : LenLookupW ctx stri
     LenDecodeW ctx strict := by
   intro W hm Q outer kp k cur s env blks m n hk hr hpre hg hbrk hpost
   refine hlook hm hk hr hpre hg hbrk (fun s1 cur1 env1 blks1 m1 hr1 hl => ?_)
-  obtain ⟨rv, sf, sv, cv, hc, hmo, hlt, hhere, hb1, hle, hb8, hme⟩ := hl
+  obtain ⟨rv, sf, sv, cv, hc, hmo, hlt, hhere, hb1, hle, hb8, hme, hsl⟩ := hl
   obtain ⟨_, _, ⟨⟨_, hhb, _⟩, hcv⟩, _⟩ := hc.stk_at
   obtain ⟨_, hrb1, _⟩ := hcv cv hhere
   rw [ibSwitchList_len52]
@@ -102,7 +102,7 @@ theorem lenDecodeW_of {ctx : IbCtx} {strict : Bool} (hlook : LenLookupW ctx stri
   have hlt3 : IbLenTables ctx mm3 sf :=
     IbLenTables.of_st_memMut_below_codes (by decide) hc2.frame hc3.frame hc2.ibw_inv hc3.ibw_inv hmut3 hlt2
   refine hpost _ cur3 env3 blks3 m3 hr3 ⟨_, _, sv, cv, hc3, hmo, hlt3, by dsimp only; omega, hhere, rfl,
-    fun hs => ?_⟩
+    fun hs => ?_, hsl⟩
   have h1 := hme hs
   show infbackProgMeas s2.os rv.have_ (rv.bits - cv.bits.toNat) + 1 < n
   rw [ho2]

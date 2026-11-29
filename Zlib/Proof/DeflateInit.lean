@@ -29,7 +29,7 @@ theorem deflateInitAnn_erase : deflateInitAnn.erase = deflateTU_fn_deflateInit_.
 noncomputable def deflateInitSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (userExt : ExtHandler)
     (f2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)) :
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2PostBase prog gEnv m0 os0)) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt) :=
   Zlib.Proof.SpecEnv.insert (SpecEnv.empty prog zlibPointerConfig (zlibExt userExt)) f2.spec
 
@@ -41,11 +41,11 @@ theorem dinit_cast0 : Sem.ofIntCast IntKind.i32 0 = Val.int IntKind.i32 0#IntKin
 
 theorem deflateInitPost_of_init2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m' : Mem} {os os' : OSState} {strmPtr ver rv : Val} {level ss : BitVec IntKind.i32.bits}
-    (hpo : FrozenDeflateInit2Post prog gEnv m0 os0 m os
+    (hpo : FrozenDeflateInit2PostBase prog gEnv m0 os0 m os
       [strmPtr, .int .i32 level, .int .i32 (BitVec.ofInt IntKind.i32.bits 8),
        .int .i32 (BitVec.ofInt IntKind.i32.bits 15), .int .i32 (BitVec.ofInt IntKind.i32.bits 8),
        .int .i32 0, ver, .int .i32 ss] rv m' os') :
-    FrozenDeflateInitPost prog gEnv m0 os0 m os [strmPtr, .int .i32 level, ver, .int .i32 ss] rv m' os' := by
+    FrozenDeflateInitPostBase prog gEnv m0 os0 m os [strmPtr, .int .i32 level, ver, .int .i32 ss] rv m' os' := by
   rcases hpo with ⟨⟨hos, hlib, strm1, lv1, me1, wb1, ml1, st1, ss1, ver1, r, hargs, hret, hsp, hor⟩,
     strm2, mr, mb, alloced, hhd, heff, htouch, hall⟩
   simp only [List.cons.injEq, Val.int.injEq, true_and, and_true] at hargs
@@ -59,10 +59,10 @@ theorem deflateInitPost_of_init2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
 theorem deflateInit_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (f2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)) :
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2PostBase prog gEnv m0 os0)) :
     vcFn prog zlibPointerConfig (deflateInitSpecs userExt f2)
       deflateTU_fn_deflateInit_ deflateInitAnn
-      (DeflateInitPre prog gEnv m0 os0) (FrozenDeflateInitPost prog gEnv m0 os0) := by
+      (DeflateInitPre prog gEnv m0 os0) (FrozenDeflateInitPostBase prog gEnv m0 os0) := by
   have hsym : f2.spec.sym = "deflateInit2_" := f2.sym_eq
   have hctr : (deflateInitSpecs userExt f2).toContracts "deflateInit2_" = some f2.spec.toCallContract := by
     dsimp only [deflateInitSpecs]; rw [SpecEnv.toContracts_apply, ← hsym, Zlib.Proof.SpecEnv.insert_self]; rfl
@@ -132,8 +132,8 @@ theorem deflateInitPre_stack_ext {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
 theorem frozenDeflateInitPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
-    (hpo : FrozenDeflateInitPost prog gEnv m0 os0 m os args rv m1 os') :
-    FrozenDeflateInitPost prog gEnv m0 os0 m os args rv m2 os' := by
+    (hpo : FrozenDeflateInitPostBase prog gEnv m0 os0 m os args rv m1 os') :
+    FrozenDeflateInitPostBase prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hpo with ⟨⟨hos, hlib, strm, lv, ss, ver, r, hargs, hret, hsp, hor⟩,
     strm1, mr, mb, alloced, hhd, heff, htouch, hall⟩
   refine ⟨⟨hos, LibGlobalsOk.congr_blocks hblks hlib, strm, lv, ss, ver, r, hargs, hret,
@@ -163,8 +163,8 @@ theorem frozenDeflateInitPost_stack_drop {prog : Prog} {gEnv : Env} {m0 m_clean 
     (hslot : StackSlotExt bs m_clean m)
     (hstk : ∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m_after.blocks b = some blk)
     (hpre : DeflateInitPre prog gEnv m0 os0 m_clean os args)
-    (hpost : FrozenDeflateInitPost prog gEnv m0 os0 m os args rv m_after os') :
-    FrozenDeflateInitPost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+    (hpost : FrozenDeflateInitPostBase prog gEnv m0 os0 m os args rv m_after os') :
+    FrozenDeflateInitPostBase prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   rcases hpre with ⟨hlib_c, strm0, lv0, ss0, ver0, rfl, _, hst0⟩
   rcases hpost with ⟨⟨hos_a, hlib_a, strm1, lv1, ss1, ver1, r, hargs1, hret, hsp, hor⟩,
     strm2, mr, mb, alloced, hhd, heff, htouch, hall⟩
@@ -238,12 +238,12 @@ theorem frozenDeflateInitPost_stack_drop {prog : Prog} {gEnv : Env} {m0 m_clean 
 noncomputable def deflateInitSpecOf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (f2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)) :
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2PostBase prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateInit_
-      (DeflateInitPre prog gEnv m0 os0) (FrozenDeflateInitPost prog gEnv m0 os0) :=
+      (DeflateInitPre prog gEnv m0 os0) (FrozenDeflateInitPostBase prog gEnv m0 os0) :=
   FrozenCallSpec.of_vcFn_localEffect (deflateInitSpecs userExt f2)
     deflateTU_fn_deflateInit_ deflateInitAnn
-    (DeflateInitPre prog gEnv m0 os0) (FrozenDeflateInitPost prog gEnv m0 os0)
+    (DeflateInitPre prog gEnv m0 os0) (FrozenDeflateInitPostBase prog gEnv m0 os0)
     h.prog_fns_deflateInit_ deflateInitAnn_erase
     (fun p hp => by
       simp [deflateTU_fn_deflateInit_] at hp
@@ -275,7 +275,7 @@ noncomputable def deflateInitSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (fend : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateEnd PreE PostE)
     (hvc : DeflateInit2VC h userExt fend) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateInit_
-      (DeflateInitPre prog gEnv m0 os0) (FrozenDeflateInitPost prog gEnv m0 os0) :=
+      (DeflateInitPre prog gEnv m0 os0) (FrozenDeflateInitPostBase prog gEnv m0 os0) :=
   deflateInitSpecOf h userExt (deflateInit2Spec h userExt fend hvc)
 
 end Zlib.Proof

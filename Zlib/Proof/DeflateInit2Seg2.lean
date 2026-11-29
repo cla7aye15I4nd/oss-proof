@@ -59,7 +59,12 @@ theorem di2_fail_of_le
     (htc : TypedCell prog.tags m (.ptr sb soff) (.structTy "z_stream_s"))
     (heff : LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
       (fun _ => False) (fun _ => False) (fun _ => False))
-    (hne0 : r.toInt ≠ 0) :
+    (hne0 : r.toInt ≠ 0)
+    (hfld : ∀ fld, fld ∉ (["msg", "zalloc", "zfree", "opaque", "state"] : List String) →
+      readField? prog.tags m' (.ptr sb soff) "z_stream_s" fld = readField? prog.tags m (.ptr sb soff) "z_stream_s" fld)
+    (hst : readField? prog.tags m' (.ptr sb soff) "z_stream_s" "state" =
+        readField? prog.tags m (.ptr sb soff) "z_stream_s" "state" ∨
+      readField? prog.tags m' (.ptr sb soff) "z_stream_s" "state" = some .null) :
     DeflateInit2Post2 prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 me, .int .i32 wb,
       .int .i32 ml, .int .i32 st, verPtr, .int .i32 ss] (.int .i32 r) m' os := by
   have hsoff0 : 0 ≤ soff.toInt := by
@@ -89,7 +94,8 @@ theorem di2_fail_of_le
     fun sp r' hhd hret => ?_⟩
   simp only [List.head?_cons, Option.some.injEq] at hhd; subst hhd
   injection hret with _ hr; subst hr
-  exact Or.inr ⟨hne0, (fun h => by cases h), (fun sb' so' hp => by injection hp with h1 h2; subst h1 h2; exact heff)⟩
+  exact Or.inr ⟨hne0, (fun h => by cases h), (fun sb' so' hp => by
+    injection hp with h1 h2; subst h1 h2; exact ⟨heff, hfld, hst⟩)⟩
 
 /-- Named hypothesis (segments 3–6): the body after parameter validation. -/
 def DI2Tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -120,6 +126,15 @@ theorem di2Tail2_of_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   intro m m1 os sb soff lv me wb ml st ss vb voff vlen op1 hlib hvstr htc hm0_sb hsb_ne hop1 sh1
   have heff1 : LocalEffect m m1 os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
       (fun _ => False) (fun _ => False) (fun _ => False) := sh1.eff
+  have hfld1 : ∀ fld, fld ∉ (["msg", "zalloc", "zfree", "opaque", "state"] : List String) →
+      readField? prog.tags m1 (.ptr sb soff) "z_stream_s" fld = readField? prog.tags m (.ptr sb soff) "z_stream_s" fld :=
+    fun fld hf => sh1.readField?_unchanged (zStreamSchemaComplete_of_init h) rfl (fun hm => hf (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢
+      rcases hm with rfl | rfl | rfl | rfl <;> simp))
+  have hst1 : readField? prog.tags m1 (.ptr sb soff) "z_stream_s" "state" =
+        readField? prog.tags m (.ptr sb soff) "z_stream_s" "state" ∨
+      readField? prog.tags m1 (.ptr sb soff) "z_stream_s" "state" = some .null :=
+    Or.inl (sh1.readField?_unchanged (zStreamSchemaComplete_of_init h) rfl (by decide))
   rw [(List.take_append_drop 4 ((di2Stmts.drop 5).drop 3)).symm]
   refine vcStmtListGen_append (J := fun s' => ∃ lv' wb' wr,
       1 ≤ ml.toInt ∧ ml.toInt ≤ 9 ∧ me.toInt = 8 ∧ 9 ≤ wb'.toInt ∧ wb'.toInt ≤ 15 ∧
@@ -164,7 +179,7 @@ theorem di2Tail2_of_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         subst hbv'
         set_simp_r
         vc_steps
-        refine ⟨⟨by decide, by decide⟩, fun _ => ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide)⟩,
+        refine ⟨⟨by decide, by decide⟩, fun _ => ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide) hfld1 hst1⟩,
           fun hn15 => ?_⟩
         have em15 : (BitVec.ofInt IntKind.i32.bits (-(BitVec.ofInt IntKind.i32.bits 15).toInt)).toInt = -15 := by
           decide
@@ -198,32 +213,32 @@ theorem di2Tail2_of_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       simp only [di2Regs2]
       vc_steps
       repeat (any_goals (first
-        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide)⟩
+        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide) hfld1 hst1⟩
         | (simp [IntKind.bits] at hc; done)
         | refine ⟨fun hc => ?_, fun hc => ?_⟩))
       all_goals (try vc_steps)
       repeat (any_goals (first
-        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide)⟩
+        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide) hfld1 hst1⟩
         | (simp [IntKind.bits] at hc; done)
         | refine ⟨fun hc => ?_, fun hc => ?_⟩))
       all_goals (try vc_steps)
       repeat (any_goals (first
-        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide)⟩
+        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide) hfld1 hst1⟩
         | (simp [IntKind.bits] at hc; done)
         | refine ⟨fun hc => ?_, fun hc => ?_⟩))
       all_goals (try vc_steps)
       repeat (any_goals (first
-        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide)⟩
+        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide) hfld1 hst1⟩
         | (simp [IntKind.bits] at hc; done)
         | refine ⟨fun hc => ?_, fun hc => ?_⟩))
       all_goals (try vc_steps)
       repeat (any_goals (first
-        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide)⟩
+        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide) hfld1 hst1⟩
         | (simp [IntKind.bits] at hc; done)
         | refine ⟨fun hc => ?_, fun hc => ?_⟩))
       all_goals (try vc_steps)
       repeat (any_goals (first
-        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide)⟩
+        | exact ⟨⟨by decide, by decide⟩, di2_fail_of_le hlib htc heff1 (by decide) hfld1 hst1⟩
         | (simp [IntKind.bits] at hc; done)
         | refine ⟨fun hc => ?_, fun hc => ?_⟩))
       all_goals (first

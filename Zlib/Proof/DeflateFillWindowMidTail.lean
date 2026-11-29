@@ -142,11 +142,11 @@ theorem fw_post0L_hw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨hmeta, _⟩ := hboV stbV stb1 hstbV hst1
     rintro (rfl | rfl)
     · obtain ⟨blk0, hblk0_g⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro := hlib1.2.1 _ blk0 hblk0_g hne
+      have hro := hlib1.2.1.1 _ blk0 hblk0_g hne
       have hm_g := (hlib1.2.2.roGlobals _ hm0x hne).trans hblk0_g
       rw [hm_g] at hwb; cases hwb; rw [hwpM] at hro; cases hro.1
     · obtain ⟨blk0, hblk0_g⟩ := Option.isSome_iff_exists.mp hm0x
-      have hro := hlib1.2.1 _ blk0 hblk0_g hne
+      have hro := hlib1.2.1.1 _ blk0 hblk0_g hne
       have hm_g := (hlib1.2.2.roGlobals _ hm0x hne).trans hblk0_g
       rw [hm_g] at hst1; cases hst1; rw [hmeta.2.2.1, hstpV] at hro; cases hro.1
   have hsi3 : ∀ lvl,

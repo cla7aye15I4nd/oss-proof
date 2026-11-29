@@ -75,9 +75,9 @@ abbrev FrozenSlideHashPost' := @FrozenSlideHashPost
 
 abbrev FillWindowPre' := @FillWindowPre
 
-abbrev FillWindowPost' := @FillWindowPost
+abbrev FillWindowPost' := @FillWindowPostBase
 
-abbrev FrozenFillWindowPost' := @FrozenFillWindowPost
+abbrev FrozenFillWindowPost' := @FrozenFillWindowPostBase
 
 abbrev LongestMatchPre' := @LongestMatchPre
 
@@ -348,22 +348,6 @@ theorem _root_.C99.Proof.VCGen.StructAt.readIntField?_i64_dw
     (hz : bv.toInt = z := by zlib_bv_val_tac) :
     readIntField? tags m (.ptr b off) stTag fld = some z := by
   subst hz; unfold readIntField?; rw [hs.readField?_eq hty hf hv]; rfl
-
-theorem _root_.C99.Proof.VCGen.SymHeap2.readField?_unchanged1
-    {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
-    {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
-    {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
-    {freed : BlockId → Prop} {stTag fld : String}
-    (sh : SymHeap2 tags mInit osInit m os b1 off1 schema1 vals1 w1 b2 off2 schema2 vals2 w2 freed)
-    (hcomp : StructSchemaComplete tags schema1)
-    (hty : schema1.ty = .structTy stTag)
-    (hnw : fld ∉ w1) :
-    readField? tags m (.ptr b1 off1) stTag fld =
-      readField? tags mInit (.ptr b1 off1) stTag fld := by
-  unfold readField?; rw [← hty]
-  cases hfl : fieldLayout? tags schema1.ty fld with
-  | none => rfl
-  | some p => dsimp only [bind, Option.bind]; exact sh.readVal_unchanged1 hcomp hfl hnw
 
 theorem libGlobals_ro_block_eq_dw {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     {b : BlockId} {blk : Block}

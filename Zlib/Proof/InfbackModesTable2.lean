@@ -38,18 +38,18 @@ theorem IbStateAt.congr_hi {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {lo hi : N
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    (hlo 116 _ (by rw [sizeofTy_int]; decide)).trans r6,
-    (hlo 120 _ (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hlo 128 _ (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hlo 136 _ (by rw [sizeofTy_int]; decide)).trans r9,
-    (hlo 140 _ (by rw [sizeofTy_int]; decide)).trans r10,
-    (hlo 144 _ (by rw [sizeofTy_int]; decide)).trans r11,
-    (hlo 148 _ (by rw [sizeofTy_int]; decide)).trans r12,
-    (hlo 152 _ (by rw [sizeofTy_int]; decide)).trans r13,
-    (hlo 156 _ (by rw [sizeofTy_int]; decide)).trans r14,
-    (hlo 160 _ (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hlo 116 _ (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hlo 120 _ (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hlo 128 _ (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hlo 136 _ (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hlo 140 _ (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hlo 144 _ (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hlo 148 _ (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hlo 152 _ (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hlo 156 _ (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hlo 160 _ (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem ib_evalPtrAdd_u16 {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {blk : Block} {k : Nat}
@@ -127,8 +127,9 @@ theorem vc_lens_order_assign {ctx : IbCtx} {strict : Bool} {contracts : Contract
   have hregs0 : regs = mkIbRegs ctx rv := hc.regs_eq
   have hstk0 : stk = ctx.stkEnv := hc.stack_eq
   subst hregs0 hstk0
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hb12, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, r14, _⟩ := hc.state_at
+  have hb12 : sf.shave < 2 ^ 32 := by omega
   obtain ⟨stblk, hstb, _, _, hstsz, _⟩ := hc.ibw_inv.1
   have hlu_st : (mkIbRegs ctx rv).lookup "state" = some (.ptr ctx.ibw.stBid 0, infStatePtrTy) := rfl
   have hfl_lens : fieldLayout? ctx.prog.tags (.structTy "inflate_state") "lens" =
@@ -167,7 +168,7 @@ theorem vc_lens_order_assign {ctx : IbCtx} {strict : Bool} {contracts : Contract
   have h156 : Int64.ofInt ((0 : Int64).toInt + (156 : Nat)) = Int64.ofNat 156 := rfl
   rw [h156]
   have hrd_h : Sem.readVal ctx.prog.tags m ctx.ibw.stBid (Int64.ofNat 156) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 sf.shave)) := r14
+      some (.int .u32 (BitVec.ofNat 32 sf.shave)) := r14 hb12
   rw [hrd_h]
   refine ⟨⟨stblk, hstb⟩, (fun _ hp => by cases hp), ?_⟩
   try dsimp only
@@ -338,7 +339,7 @@ theorem vc_tbl_cl_body {ctx : IbCtx} {strict : Bool}
   refine ib_seq1 (fun s' => ∃ rv1 nx1, IbCore ctx strict rv1 sf { sv with next := nx1 } s' ∧
       3 ≤ rv1.bits ∧ rv1.bits ≤ 10 ∧
       (strict = true → infbackProgMeas s'.os rv1.have_ rv1.bits ≤ infbackProgMeas os rv.have_ rv.bits) ∧
-      (∀ b, b ≠ ctx.nextBid → (m.blocks b).isSome = true → s'.mem.blocks b = m.blocks b))
+      (∀ b, b ≠ ctx.nextBid → IbPK ctx b → (m.blocks b).isSome = true → s'.mem.blocks b = m.blocks b))
     (fun _ => rfl) (fun _ => rfl) ?_ ?_
   · refine vc_needbits (e := .lit 3) (nValFn := fun _ => 3) (ik := .i32)
       (nbv := BitVec.ofInt IntKind.i32.bits 3) hc (Nat.le_of_ble_eq_true rfl) rfl
@@ -354,7 +355,7 @@ theorem vc_tbl_cl_body {ctx : IbCtx} {strict : Bool}
   have hst_ne : ctx.ibw.stBid ≠ ctx.nextBid := (IbFrame.st_ne_stk ctx).1
   have hst_some : (m.blocks ctx.ibw.stBid).isSome = true := by
     obtain ⟨stblk, hstb, _⟩ := hc.ibw_inv.1; rw [hstb]; rfl
-  have hst1 : s1.mem.blocks ctx.ibw.stBid = m.blocks ctx.ibw.stBid := hpres1 _ hst_ne hst_some
+  have hst1 : s1.mem.blocks ctx.ibw.stBid = m.blocks ctx.ibw.stBid := hpres1 _ hst_ne (Or.inr (Or.inl rfl)) hst_some
   -- lens assignment
   refine ib_seq1 (fun s' => ∃ o, o = ordIdx sf.shave ∧
       IbCore ctx strict rv1 { sf with shave := sf.shave + 1 } { sv with next := nx1 } s' ∧
@@ -404,18 +405,18 @@ def ordSet (sf : IbFields) (i : Nat) : Prop := ∃ j, j < sf.shave ∧ i = ordId
 
 theorem IbCore.readNat_shave {ctx : IbCtx} {strict : Bool}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState}
-    (hc : IbCore ctx strict rv sf sv s) :
+    (hc : IbCore ctx strict rv sf sv s) (hkn : sf.shave < 2 ^ 32) :
     readNatField? ctx.prog.tags s.mem (.ptr ctx.ibw.stBid 0) "inflate_state" "have" = some sf.shave := by
   unfold readNatField?
   rw [readField?_inflate_state_eq]
   dsimp only
   have hrd : Sem.readVal ctx.prog.tags s.mem ctx.ibw.stBid (Int64.ofNat 156) (.int .u32) =
       some (.int .u32 (BitVec.ofNat 32 sf.shave)) :=
-    hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    hc.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 hkn
   rw [hrd]
   simp only [bind, Option.bind, IntKind.signed, Bool.not_false, ↓reduceIte, Option.some.injEq]
   dsimp only [IntKind.bits]
-  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hc.state_at.2.2.2.2.2.2.2.2.2.2.2.1]
+  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hkn]
 
 noncomputable def ibShaveMeas (ctx : IbCtx) (s : SymState) : Nat :=
   19 - (readNatField? ctx.prog.tags s.mem (.ptr ctx.ibw.stBid 0) "inflate_state" "have").getD 0
@@ -438,17 +439,17 @@ theorem LensOk.mono {ctx : IbCtx} {m : Mem} {P Q : Nat → Prop} {bound : Nat}
 /-- Loop condition `state->have < state->ncode`. -/
 theorem vc_have_lt_ncode {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState} {Kt Kf : SymState → Prop}
-    (hc : IbCore ctx strict rv sf sv s)
+    (hc : IbCore ctx strict rv sf sv s) (hb9 : sf.ncode < 2 ^ 32) (hb12 : sf.shave < 2 ^ 32)
     (hT : sf.shave < sf.ncode → Kt s) (hF : ¬ sf.shave < sf.ncode → Kf s) :
     vcExprR ctx.prog zlibPointerConfig contracts ctx.baseEnv s [] []
       (.binary .lt (.arrow (.var "state") "have") (.arrow (.var "state") "ncode")) fun vc _ s2 _ _ =>
         vcBranch vc (Kt s2) (Kf s2) := by
-  obtain ⟨_, _, _, _, _, _, _, _, hb9, _, _, hb12, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     r11, _, _, r14, _⟩ := hc.state_at
   rcases s with ⟨regs, stk, m, os⟩
   rw [vcExprR_binary_mk]
-  refine ib_read_state_u32 hc (ib_fl_u32 ctx "have" 156 (by zlib_schema_field_tac)) r14 (by simp) rfl ?_
-  refine ib_read_state_u32 hc (ib_fl_u32 ctx "ncode" 144 (by zlib_schema_field_tac)) r11 (by simp) rfl ?_
+  refine ib_read_state_u32 hc (ib_fl_u32 ctx "have" 156 (by zlib_schema_field_tac)) (r14 hb12) (by simp) rfl ?_
+  refine ib_read_state_u32 hc (ib_fl_u32 ctx "ncode" 144 (by zlib_schema_field_tac)) (r11 hb9) (by simp) rfl ?_
   dsimp only [CTy.decay]
   erw [vcBinary_lt_u32_u32]
   refine ⟨trivial, ?_⟩
@@ -482,16 +483,16 @@ theorem vcBinary_lt_u32_i32 {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
 /-- Loop condition `state->have < 19`. -/
 theorem vc_have_lt_19 {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState} {Kt Kf : SymState → Prop}
-    (hc : IbCore ctx strict rv sf sv s)
+    (hc : IbCore ctx strict rv sf sv s) (hb12 : sf.shave < 2 ^ 32)
     (hT : sf.shave < 19 → Kt s) (hF : ¬ sf.shave < 19 → Kf s) :
     vcExprR ctx.prog zlibPointerConfig contracts ctx.baseEnv s [] []
       (.binary .lt (.arrow (.var "state") "have") (.lit 19)) fun vc _ s2 _ _ =>
         vcBranch vc (Kt s2) (Kf s2) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hb12, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, r14, _⟩ := hc.state_at
   rcases s with ⟨regs, stk, m, os⟩
   rw [vcExprR_binary_mk]
-  refine ib_read_state_u32 hc (ib_fl_u32 ctx "have" 156 (by zlib_schema_field_tac)) r14 (by simp) rfl ?_
+  refine ib_read_state_u32 hc (ib_fl_u32 ctx "have" 156 (by zlib_schema_field_tac)) (r14 hb12) (by simp) rfl ?_
   rw [vcExprR_lit_mk]
   dsimp only [CTy.decay, Sem.ofIntCast]
   erw [vcBinary_lt_u32_i32]
@@ -515,8 +516,8 @@ def ibZeroCond : CExpr := .binary .lt (.arrow (.var "state") "have") (.lit 19)
 
 theorem ibShaveMeas_eq {ctx : IbCtx} {strict : Bool}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState}
-    (hc : IbCore ctx strict rv sf sv s) : ibShaveMeas ctx s = 19 - sf.shave := by
-  unfold ibShaveMeas; rw [hc.readNat_shave]; rfl
+    (hc : IbCore ctx strict rv sf sv s) (hkn : sf.shave < 2 ^ 32) : ibShaveMeas ctx s = 19 - sf.shave := by
+  unfold ibShaveMeas; rw [hc.readNat_shave hkn]; rfl
 
 /-- `while (state->have < state->ncode) { NEEDBITS(3); state->lens[order[state->have++]] = ...; DROPBITS(3); }` -/
 theorem tbl_cl_loop_W {ctx : IbCtx} {strict : Bool}
@@ -546,14 +547,16 @@ theorem tbl_cl_loop_W {ctx : IbCtx} {strict : Bool}
     (ibShaveMeas ctx) (fun lbl e b rk => AnnStmt.annHasLabel_erase_none rfl e b rk) hrest hk hr ?_ ?_ ?_ ?_
   · cases strict
     · exact ⟨rv, sf, sv, h0, hsh, fun h => Bool.noConfusion h⟩
-    · exact ⟨rv, sf, sv, h0, hsh, fun _ => ibShaveMeas_eq h0.1⟩
+    · exact ⟨rv, sf, sv, h0, hsh, fun _ => ibShaveMeas_eq h0.1
+        (by have := h0.2.2.2.2.2.2.2.1; omega)⟩
   · intro n s1 hinv
     have hinv' : Inv n s1 := by
       cases strict
       · rw [hinv.1]; exact hinv.2
       · exact hinv
     obtain ⟨rv1, sf1, sv1, hst1, hle1, hn1⟩ := hinv'
-    exact vc_have_lt_ncode hst1.1 (fun hlt => ⟨rv1, sf1, sv1, hst1, hlt, hn1⟩)
+    have h19 := hst1.2.2.2.2.2.2.2.1
+    exact vc_have_lt_ncode hst1.1 (by omega) (by omega) (fun hlt => ⟨rv1, sf1, sv1, hst1, hlt, hn1⟩)
       (fun hge => ⟨rv1, sf1, sv1, hst1, by omega⟩)
   · intro W' hm' n kpB cur2 s2 env2 blks2 m2 hnorm _ _ hgoto hkB hr2 hpre
     obtain ⟨rv2, sf2, sv2, ⟨hc2, hmo2, h1, h2, h3, h4, h5, h6, hb2, hl2, hme2⟩, hlt2, hn2⟩ := hpre
@@ -564,7 +567,7 @@ theorem tbl_cl_loop_W {ctx : IbCtx} {strict : Bool}
       ⟨hc', hmo2, h1, h2, h3, h4, h5, h6, hb', (hlens' _ hl2).mono (fun i hi => (ordSet_succ sf2 i).mp hi),
         fun hs => Nat.le_trans (hme' hs) (hme2 hs)⟩
     rw [hnorm]
-    have hmeas' := ibShaveMeas_eq hc'
+    have hmeas' := ibShaveMeas_eq hc' (by dsimp only; omega)
     cases strict
     · exact ⟨_, _, _, hst', by dsimp only; omega, fun h => Bool.noConfusion h⟩
     · refine ⟨?_, ⟨_, _, _, hst', by dsimp only; omega, fun _ => hmeas'⟩⟩
@@ -599,14 +602,15 @@ theorem tbl_zero_loop_W {ctx : IbCtx} {strict : Bool}
     (ibShaveMeas ctx) (fun lbl e b rk => AnnStmt.annHasLabel_erase_none rfl e b rk) hrest hk hr ?_ ?_ ?_ ?_
   · cases strict
     · exact ⟨rv, sf, sv, h0, hsh, fun h => Bool.noConfusion h⟩
-    · exact ⟨rv, sf, sv, h0, hsh, fun _ => ibShaveMeas_eq h0.1⟩
+    · exact ⟨rv, sf, sv, h0, hsh, fun _ => ibShaveMeas_eq h0.1
+        (by have := h0.2.2.2.2.2.2.2.1; omega)⟩
   · intro n s1 hinv
     have hinv' : Inv n s1 := by
       cases strict
       · rw [hinv.1]; exact hinv.2
       · exact hinv
     obtain ⟨rv1, sf1, sv1, hst1, hle1, hn1⟩ := hinv'
-    exact vc_have_lt_19 hst1.1 (fun hlt => ⟨rv1, sf1, sv1, hst1, hlt, hn1⟩)
+    exact vc_have_lt_19 hst1.1 (by omega) (fun hlt => ⟨rv1, sf1, sv1, hst1, hlt, hn1⟩)
       (fun hge => ⟨rv1, sf1, sv1, hst1, by omega⟩)
   · intro W' hm' n kpB cur2 s2 env2 blks2 m2 hnorm _ _ _ hkB hr2 hpre
     obtain ⟨rv2, sf2, sv2, ⟨hc2, hmo2, h1, h2, h3, h4, h5, h6, hb2, hl2, hme2⟩, hlt2, hn2⟩ := hpre
@@ -621,7 +625,7 @@ theorem tbl_zero_loop_W {ctx : IbCtx} {strict : Bool}
         hlens'.mono (fun i hi => by rw [hoeq]; exact (ordSet_succ sf2 i).mp hi),
         fun hs => by rw [hos]; exact hme2 hs⟩
     rw [hnorm]
-    have hmeas' := ibShaveMeas_eq hc'
+    have hmeas' := ibShaveMeas_eq hc' (by dsimp only; omega)
     cases strict
     · exact ⟨_, _, _, hst', by dsimp only; omega, fun h => Bool.noConfusion h⟩
     · refine ⟨?_, ⟨_, _, _, hst', by dsimp only; omega, fun _ => hmeas'⟩⟩
@@ -656,22 +660,22 @@ theorem IbStateAt.set_snext {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {v : Val}
     b12,
     t1,
     t2,
-    hty,
+    Or.inl hty,
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    (hlo 116 _ (by rw [sizeofTy_int]; decide)).trans r6,
-    (hlo 120 _ (by rw [sizeofTy_ptr]; decide)).trans r7,
-    (hlo 128 _ (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hlo 136 _ (by rw [sizeofTy_int]; decide)).trans r9,
-    (hlo 140 _ (by rw [sizeofTy_int]; decide)).trans r10,
-    (hlo 144 _ (by rw [sizeofTy_int]; decide)).trans r11,
-    (hlo 148 _ (by rw [sizeofTy_int]; decide)).trans r12,
-    (hlo 152 _ (by rw [sizeofTy_int]; decide)).trans r13,
-    (hlo 156 _ (by rw [sizeofTy_int]; decide)).trans r14,
-    hrd⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hlo 116 _ (by rw [sizeofTy_int]; decide)) r6,
+    IbRdK.congr (hlo 120 _ (by rw [sizeofTy_ptr]; decide)) r7,
+    IbRdK.congr (hlo 128 _ (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hlo 136 _ (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hlo 140 _ (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hlo 144 _ (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hlo 148 _ (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hlo 152 _ (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hlo 156 _ (by rw [sizeofTy_int]; decide)) r14,
+    fun _ => hrd⟩
 
 theorem IbStateAt.set_lencode {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {v : Val}
     (hibw : InflateBackInv ctx.prog.tags m (.ptr ctx.sb 0) ctx.ibw)
@@ -698,24 +702,24 @@ theorem IbStateAt.set_lencode {ctx : IbCtx} {m m' : Mem} {sf : IbFields} {v : Va
     b10,
     b11,
     b12,
-    hty,
+    Or.inl hty,
     t2,
     t3,
     (hlo 8 _ (by rw [sizeofTy_int]; decide)).trans r1,
     (hlo 12 _ (by rw [sizeofTy_int]; decide)).trans r2,
     (hlo 76 _ (by rw [sizeofTy_int]; decide)).trans r3,
-    (hlo 108 _ (by rw [sizeofTy_int]; decide)).trans r4,
-    (hlo 112 _ (by rw [sizeofTy_int]; decide)).trans r5,
-    (hlo 116 _ (by rw [sizeofTy_int]; decide)).trans r6,
-    hrd,
-    (hhi 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r8,
-    (hhi 136 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r9,
-    (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r10,
-    (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r11,
-    (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r12,
-    (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r13,
-    (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)).trans r14,
-    (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)).trans r15⟩
+    IbRdK.congr (hlo 108 _ (by rw [sizeofTy_int]; decide)) r4,
+    IbRdK.congr (hlo 112 _ (by rw [sizeofTy_int]; decide)) r5,
+    IbRdK.congr (hlo 116 _ (by rw [sizeofTy_int]; decide)) r6,
+    fun _ => hrd,
+    IbRdK.congr (hhi 128 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r8,
+    IbRdK.congr (hhi 136 _ (by decide) (by rw [sizeofTy_int]; decide)) r9,
+    IbRdK.congr (hhi 140 _ (by decide) (by rw [sizeofTy_int]; decide)) r10,
+    IbRdK.congr (hhi 144 _ (by decide) (by rw [sizeofTy_int]; decide)) r11,
+    IbRdK.congr (hhi 148 _ (by decide) (by rw [sizeofTy_int]; decide)) r12,
+    IbRdK.congr (hhi 152 _ (by decide) (by rw [sizeofTy_int]; decide)) r13,
+    IbRdK.congr (hhi 156 _ (by decide) (by rw [sizeofTy_int]; decide)) r14,
+    IbRdK.congr (hhi 160 _ (by decide) (by rw [sizeofTy_ptr]; decide)) r15⟩
 
 theorem ordSet_all {sf : IbFields} (h : sf.shave = 19) : ∀ i < 19, ordSet sf i := by
   have hall : ∀ i < 19, ∃ j, j < 19 ∧ i = ordIdx j := by decide
@@ -1008,6 +1012,7 @@ theorem vc_table_cl_W {ctx : IbCtx} {strict : Bool}
       (fun m' hmut hrd => IbStateAt.set_lencode hc4.ibw_inv hc4.state_at hmut hrd (Or.inr ⟨_, _, rfl⟩)) rfl
     have hrd160 : Sem.readVal ctx.prog.tags mm ctx.ibw.stBid (Int64.ofInt ((0 : Int64).toInt + (160 : Nat)))
         (.ptr codeCTy) = some pc := hc4.state_at.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+          (fun h => by cases h)
     refine vc_set_state_ptr (pty := .ptr codeConstTy) hc4 hfl_lc rfl (fun K mv hmv hK => ?_) hwr
       ⟨hc5, hos4, hl4.mut hc4.ibw_inv hmut5 (by decide)⟩
     rw [vcExprR_cast_mk, vcExprR_paren_mk]

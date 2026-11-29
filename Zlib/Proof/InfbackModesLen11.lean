@@ -96,7 +96,7 @@ theorem vc_len_root_for {ctx : IbCtx} {strict : Bool} {n : Nat} {tb : BlockId} {
            refine ⟨op, bits, val, h1, h2, h3, h4, ?_⟩
            simpa [Nat.mod_lt _ (Nat.two_pow_pos sf1.lenbits)] using h5,
         IbLenTables.of_stk_step hc1.frame hlt1
-          (fun b hb _ => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])))
+          (fun b hb _ _ => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])))
           hc'.ibw_inv hst_nstk hstS1,
         hpo1.congr (hpres _ htb_here),
         PrefixCodeTable.congr_block (by rw [hlc1]; rfl) (hpres _ htb_here) hpct1,
@@ -140,10 +140,10 @@ theorem vc_len_root_for {ctx : IbCtx} {strict : Bool} {n : Nat} {tb : BlockId} {
     refine ⟨rfl, ?_⟩
     rw [exitBlock_same_len (hcg.regs_len.trans hrl.symm) (hcg.stack_len.trans hsl.symm)]
     exact hg _ hgl
-  · have htbeq : s'.mem.blocks tb = m3.blocks tb := hpres _ htb_next htbS3
+  · have htbeq : s'.mem.blocks tb = m3.blocks tb := hpres _ htb_next (hlt1.lencode_pk hlc1) htbS3
     have hlt' : IbLenTables ctx s'.mem sf1 :=
       IbLenTables.of_stk_step hc2.frame hlt2
-        (fun b hb hS => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])) hS)
+        (fun b hb hk hS => hpres b (fun h => hb (h ▸ by simp [IbCtx.stkBlks])) hk hS)
         hc'.ibw_inv hst_nstk hstS3
     have hpct' := PrefixCodeTable.congr_block (by rw [hlc1]; rfl) htbeq hpct2
     have hpo' : PrefOKG ctx s'.mem tb toff sf1.lenbits (rv1.bits + 8) (rv1.hold + byte * 2 ^ rv1.bits) := by

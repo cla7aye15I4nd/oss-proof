@@ -54,7 +54,7 @@ theorem rep_arm1718 {ctx : IbCtx} {strict : Bool} {kb base : Nat} {P : Nat → P
       (fun rv1 sv1 s1 K hc1 hh1 _ _ hK => ib_here_bits_plus hc1 (hh1.trans hhere) (by omega) hK)
       hG
       (fun rv' nx' s' hc' hlo hhi _ hpres hpm => ⟨rv', nx', hc', by simpa only [hhb] using hlo,
-        by simpa only [hhb] using hhi, hpres _ (IbFrame.st_ne_stk ctx).1 hsome, hpm⟩)) ?_
+        by simpa only [hhb] using hhi, hpres _ (IbFrame.st_ne_stk ctx).1 (Or.inr (Or.inl rfl)) hsome, hpm⟩)) ?_
   rintro s1 ⟨rv1, nx1, hc1, hlo1, hhi1, hblk1, hpm1⟩
   obtain ⟨_, _, ⟨⟨_, hhb1, _⟩, hcv1⟩, _⟩ := hc1.stk_at
   obtain ⟨_, hr11, _⟩ := hcv1 cv hhere

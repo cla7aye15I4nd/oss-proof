@@ -65,8 +65,10 @@ theorem ib_lens_prev_expr {ctx : IbCtx} {strict : Bool} {contracts : ContractEnv
     vcExprR ctx.prog zlibPointerConfig contracts ctx.baseEnv s mv []
       (.cast (.int .u32) (.paren (.index (.arrow (.var "state") "lens")
         (.binary .sub (.arrow (.var "state") "have") (.lit 1))))) K := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hb12, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, r14, _⟩ := hc.state_at
+  have hb12 : sf.shave < 2 ^ 32 := by omega
+  have r14 := r14 hb12
   obtain ⟨stblk, hstb, _, _, hstsz, _⟩ := hc.ibw_inv.1
   have hfl_lens : fieldLayout? ctx.prog.tags (.structTy "inflate_state") "lens" =
       some (168, .array (.int .u16) (some 320)) :=

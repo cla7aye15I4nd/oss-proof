@@ -4,7 +4,7 @@ import Zlib.Proof.DeflateInit2Seg6a
 # `deflateInit2_` segment 6c (`Zlib.Proof.DeflateInit2Seg6c`): `return deflateReset(strm);`
 
 Reduces `DI2Tail8` to the pure memory-level obligation `DI2Tail9`: the final memory satisfies
-`DeflateResetPre`, and every `deflateReset` post yields the success branch of `DeflateInit2Post2`.
+`DeflateResetLivePre`, and every `deflateReset` post yields the success branch of `DeflateInit2Post2`.
 -/
 
 namespace Zlib.Proof
@@ -180,8 +180,8 @@ def DI2Tail9 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         "method" (ofIntCast IntKind.u8 (valIntNum IntKind.u8 (BitVec.ofInt IntKind.u8.bits me.toInt))))
       ["method", "strategy", "level", "sym_end", "sym_buf", "pending_buf_size", "pending_buf"] (fun _ => False) →
     DZ q5 stBid →
-    DeflateResetPre prog gEnv m0 os0 q5 os [.ptr sb soff] ∧
-    ∀ rv m' os', FrozenDeflateResetPost prog gEnv m0 os0 q5 os [.ptr sb soff] rv m' os' →
+    DeflateResetLivePre prog gEnv m0 os0 q5 os [.ptr sb soff] ∧
+    ∀ rv m' os', FrozenDeflateResetLivePost prog gEnv m0 os0 q5 os [.ptr sb soff] rv m' os' →
       DeflateInit2Post2 prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 me, .int .i32 wb,
         .int .i32 ml, .int .i32 st, .ptr vb voff, .int .i32 ss] rv m' os'
 

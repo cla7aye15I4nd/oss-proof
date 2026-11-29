@@ -130,8 +130,11 @@ theorem tableDecodeW_of {ctx : IbCtx} {strict : Bool} (hdecb : TableDecodeBodyW 
   -- decode loop
   let meas : SymState → Nat := fun s' =>
     N1 + N2 - (readNatField? ctx.prog.tags s'.mem (.ptr ctx.ibw.stBid 0) "inflate_state" "have").getD 0
-  have hmeas : ∀ rv' sf' sv' s', IbCore ctx strict rv' sf' sv' s' → meas s' = N1 + N2 - sf'.shave :=
-    fun rv' sf' sv' s' hc' => by show N1 + N2 - _ = _; rw [hc'.readNat_shave]; rfl
+  have hN316 : N1 + N2 ≤ 316 := by show sf.nlen + sf.ndist ≤ 316; omega
+  have hmeas : ∀ rv' sf' sv' s', IbCore ctx strict rv' sf' sv' s' → sf'.shave ≤ N1 + N2 →
+      meas s' = N1 + N2 - sf'.shave :=
+    fun rv' sf' sv' s' hc' hle => by
+      show N1 + N2 - _ = _; rw [hc'.readNat_shave (by omega)]; rfl
   let Inv : Nat → SymState → Prop := fun n' s' => ∃ rv' sf' sv', DecSt ctx strict M N1 N2 rv' sf' sv' s' ∧
     (strict = true → n' = N1 + N2 - sf'.shave)
   let BodyPre : Nat → SymState → Prop := fun n' s' => ∃ rv' sf' sv', DecSt ctx strict M N1 N2 rv' sf' sv' s' ∧
@@ -141,7 +144,7 @@ theorem tableDecodeW_of {ctx : IbCtx} {strict : Bool} (hdecb : TableDecodeBodyW 
     (fun lbl e b rk => ib_findInStmts_cons_none (fun _ => rfl) (hrest lbl e b rk)) hk hr1 ?_ ?_ ?_ ?_
   · cases strict
     · exact ⟨_, _, _, hst1, fun h => Bool.noConfusion h⟩
-    · exact ⟨_, _, _, hst1, fun _ => hmeas _ _ _ _ hst1.1⟩
+    · exact ⟨_, _, _, hst1, fun _ => hmeas _ _ _ _ hst1.1 hst1.2.2.2.2.2.1⟩
   · intro n' s2 hinv
     have hinv' : Inv n' s2 := by
       cases strict
@@ -150,7 +153,7 @@ theorem tableDecodeW_of {ctx : IbCtx} {strict : Bool} (hdecb : TableDecodeBodyW 
     obtain ⟨rv2, sf2, sv2, hst2, hn2⟩ := hinv'
     have hst2' := hst2
     obtain ⟨hc2, _, hN1, hN2, _, hle2, _⟩ := hst2'
-    refine vc_decode_cond hc2 (by rw [hN1]; exact q2) (by rw [hN2]; exact q4)
+    refine vc_decode_cond hc2 (by rw [hN1]; exact q2) (by rw [hN2]; exact q4) (by rw [hN1, hN2]; exact hle2)
       (fun hlt => ⟨rv2, sf2, sv2, hst2, by rw [hN1, hN2] at hlt; exact hlt, hn2⟩)
       (fun hge => ⟨rv2, sf2, sv2, Or.inl ⟨hst2, by rw [hN1, hN2] at hge; omega⟩⟩)
   · intro W' hm' n' kpB cur2 s2 env2 blks2 m2 hnorm hbrkE _ hgoto hkB hr2 hpre2
@@ -158,7 +161,7 @@ theorem tableDecodeW_of {ctx : IbCtx} {strict : Bool} (hdecb : TableDecodeBodyW 
     refine hdecb hm' hkB hr2 hst2 hlt2 (by show sf.nlen + sf.ndist ≤ 316; omega) (fun rv' sf' sv' s' hst' hgt => ?_)
       (fun s' hex => by rw [hbrkE]; exact hex) (fun s_g hgl => by rw [hgoto]; exact hg s_g hgl)
     rw [hnorm]
-    have hmeas' := hmeas _ _ _ _ hst'.1
+    have hmeas' := hmeas _ _ _ _ hst'.1 hst'.2.2.2.2.2.1
     have hle' := hst'.2.2.2.2.2.1
     cases strict
     · exact ⟨_, _, _, hst', fun h => Bool.noConfusion h⟩

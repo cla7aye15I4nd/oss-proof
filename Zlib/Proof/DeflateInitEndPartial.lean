@@ -84,7 +84,9 @@ def DeflateEndPartialPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     ret = .int .i32 r ∧ (r.toInt = 0 ∨ r.toInt = -3) ∧
     readField? prog.tags m' (.ptr sb soff) "z_stream_s" "state" = some .null ∧
     LocalEffect m m' os os' [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)] (fun _ => False) (fun _ => False)
-      (fun b => b = st ∨ opb = some b ∨ ohd = some b ∨ opv = some b ∨ owin = some b)
+      (fun b => b = st ∨ opb = some b ∨ ohd = some b ∨ opv = some b ∨ owin = some b) ∧
+    (∀ fld, fld ≠ "state" →
+      readField? prog.tags m' (.ptr sb soff) "z_stream_s" fld = readField? prog.tags m (.ptr sb soff) "z_stream_s" fld)
 
 /-- `TRY_FREE(strm, strm->state->fld)` when the field is `Z_NULL`. -/
 theorem dend_tryFreeNull {prog : Prog} {gEnv : Env}
@@ -331,10 +333,21 @@ theorem deflateEndPartial_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
         exact ⟨sblk0, hsb0, hsp0⟩)
   have hnull := sh5.sAt.readField?_eq (fld := "state") (v := .null) rfl (by deflate_schema_field_tac)
     (by simp [FieldVals.set])
+  have tr4 : ∀ fld, readField? prog.tags m4 (.ptr sb soff) "z_stream_s" fld =
+      readField? prog.tags m (.ptr sb soff) "z_stream_s" fld := by
+    intro fld; unfold readField?
+    cases hfl : fieldLayout? prog.tags (.structTy "z_stream_s") fld with
+    | none => rfl
+    | some p =>
+      dsimp only [bind, Option.bind]
+      exact sh4.readVal_unchanged1 (zStreamSchemaComplete_of_init h) hfl List.not_mem_nil
+  have hfldE := fun fld (hne : fld ≠ "state") =>
+    (sh5.readField?_unchanged (zStreamSchemaComplete_of_init h) rfl (by simp [hne])).trans
+      ((readField?_congr_block prog.tags (hoth5 sb hsb')).trans (tr4 fld))
   exact ⟨fun _ => ⟨⟨by decide, by decide⟩, rfl, hlib', sb, soff, st, opb, ohd, opv, owin, _, rfl, hstF, hpbF,
-      hhdF, hpvF, hwnF, rfl, Or.inr (by decide), hnull, heff_tot⟩,
+      hhdF, hpvF, hwnF, rfl, Or.inr (by decide), hnull, heff_tot, hfldE⟩,
     fun _ => ⟨rfl, hlib', sb, soff, st, opb, ohd, opv, owin, _, rfl, hstF, hpbF, hhdF, hpvF, hwnF, rfl,
-      Or.inl (by decide), hnull, heff_tot⟩⟩
+      Or.inl (by decide), hnull, heff_tot, hfldE⟩⟩
 
 theorem DEndPartialBlocks.congr {m m' : Mem} {sb st : BlockId} {opb ohd opv owin : Option BlockId}
     (hb : ∀ b blk, m.blocks b = some blk → blk.kind = .heap → m'.blocks b = m.blocks b)
@@ -356,7 +369,7 @@ noncomputable def deflateEndPartialSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (Or.inl rfl) ?heff ?ext ?mono ?drop (deflateEndPartial_vcFn h userExt)
   case heff =>
     rintro m_clean m m' os os' args rv bs hslot
-      ⟨_, sb_c, soff_c, _, _, _, _, _, rfl, htc, _⟩ ⟨_, _, sb, soff, _, _, _, _, _, _, hargF, _, _, _, _, _, _, _, _, heff⟩
+      ⟨_, sb_c, soff_c, _, _, _, _, _, rfl, htc, _⟩ ⟨_, _, sb, soff, _, _, _, _, _, _, hargF, _, _, _, _, _, _, _, _, heff, _⟩
     injection hargF with e2; injection e2 with e2a e2b; subst sb soff
     rcases htc with ⟨_, _, sblk0, hps, hsblk0, _⟩; cases hps
     refine ⟨_, _, _, _, heff, fun x hx => ⟨fun ht => ?_, id⟩⟩
@@ -364,9 +377,10 @@ noncomputable def deflateEndPartialSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     dsimp only at hrb; subst hrb; exact hslot.not_mem_of_some hsblk0 hx
   case ext =>
     rintro m0' m1 m2 os0' os' args rv hle hblks
-      ⟨hos, hlib, sb, soff, st, opb, ohd, opv, owin, r, ha, h1, h2, h3, h4, h5, hret, hr, hnull, heff⟩
+      ⟨hos, hlib, sb, soff, st, opb, ohd, opv, owin, r, ha, h1, h2, h3, h4, h5, hret, hr, hnull, heff, hfld⟩
     exact ⟨hos, LibGlobalsOk.congr_blocks hblks hlib, sb, soff, st, opb, ohd, opv, owin, r, ha, h1, h2, h3, h4, h5,
-      hret, hr, (readField?_congr_block prog.tags (hblks sb)).trans hnull, heff.post_ext hle hblks⟩
+      hret, hr, (readField?_congr_block prog.tags (hblks sb)).trans hnull, heff.post_ext hle hblks,
+      fun fld hne => (readField?_congr_block prog.tags (hblks sb)).trans (hfld fld hne)⟩
   case mono =>
     rintro m_clean m os args bs hslot
       ⟨hlib, sb, soff, st, opb, ohd, opv, owin, rfl, htc, hscr, hne, ⟨op, hop, hop_ok⟩, h1, h2, h3, h4, hblks⟩
@@ -386,7 +400,7 @@ noncomputable def deflateEndPartialSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {o
   case drop =>
     rintro m_clean m m_after os os' args rv bs hslot hstk
       ⟨hlib_c, sb_c, soff_c, st_c, _, _, _, _, rfl, htc, hscr, _⟩
-      ⟨hos, hlib_a, sb, soff, st, opb, ohd, opv, owin, r, ha, h1, h2, h3, h4, h5, hret, hr, hnull, heff⟩
+      ⟨hos, hlib_a, sb, soff, st, opb, ohd, opv, owin, r, ha, h1, h2, h3, h4, h5, hret, hr, hnull, heff, hfld⟩
     injection ha with e2; injection e2 with e2a e2b; subst sb soff
     rcases htc with ⟨_, _, sblk, hpeq, hsblk, _⟩; cases hpeq
     have hsb_not := hslot.not_mem_of_some hsblk
@@ -408,6 +422,8 @@ noncomputable def deflateEndPartialSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {o
       (readField?_congr_block prog.tags hst_ag).symm.trans h4,
       (readField?_congr_block prog.tags hst_ag).symm.trans h5, hret, hr,
       (readField?_congr_block prog.tags (dropBlks_blocks_not_mem m_after bs hsb_not)).trans hnull,
-      LocalEffect.post_drop hslot heff (fun b hb hf => hfr_not b hb hf)⟩
+      LocalEffect.post_drop hslot heff (fun b hb hf => hfr_not b hb hf),
+      fun fld hne => (readField?_congr_block prog.tags (dropBlks_blocks_not_mem m_after bs hsb_not)).trans
+        ((hfld fld hne).trans (readField?_congr_block prog.tags hsb_eq))⟩
 
 end Zlib.Proof

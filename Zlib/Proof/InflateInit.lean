@@ -57,18 +57,6 @@ local macro "vc_schema_read_state " hok:term " , " fd:term " , " hrf:term : tact
 
 /-! ## 0. Shared `SymHeap` / `StructAt` / `BytesOutside` Extensions & Macros -/
 
-abbrev _root_.C99.Proof.VCGen.SymHeap1.mem {tags : TypeEnv} {mInit : Mem} {osInit : OSState}
-    {m : Mem} {os : OSState} {b : BlockId} {off : Int64} {schema : StructSchema}
-    {vals : FieldVals} {written : List String} {freed : BlockId → Prop}
-    (_ : SymHeap1 tags mInit osInit m os b off schema vals written freed) : Mem := m
-
-abbrev _root_.C99.Proof.VCGen.SymHeap2.mem {tags : TypeEnv} {mInit : Mem} {osInit : OSState}
-    {m : Mem} {os : OSState}
-    {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
-    {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
-    {freed : BlockId → Prop}
-    (_ : SymHeap2 tags mInit osInit m os b1 off1 schema1 vals1 w1 b2 off2 schema2 vals2 w2 freed) : Mem := m
-
 theorem _root_.C99.Proof.VCGen.StructAt.congr_block {tags : TypeEnv} {m1 m2 : Mem}
     {b : BlockId} {off : Int64} {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
     (hs : StructAt tags m1 b off schema reqRW vals) (heq : m2.blocks b = m1.blocks b) :
@@ -93,25 +81,6 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.step_roExt {tags : TypeEnv} {mInit m m' 
       Sem.readVal tags m b (Int64.ofInt (off.toInt + f.off)) f.ty := by
     unfold Sem.readVal Mem.readBytes; rw [hb]
   exact hrw.trans (sh.unchanged f hf hnw)
-
-theorem _root_.C99.Proof.VCGen.SymHeap2.readField?_unchanged1
-    {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
-    {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
-    {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
-    {freed : BlockId → Prop} {stTag fld : String}
-    (sh : SymHeap2 tags mInit osInit m os b1 off1 schema1 vals1 w1 b2 off2 schema2 vals2 w2 freed)
-    (hcomp : StructSchemaComplete tags schema1)
-    (hty : schema1.ty = .structTy stTag)
-    (hnw : fld ∉ w1) :
-    readField? tags m (.ptr b1 off1) stTag fld =
-      readField? tags mInit (.ptr b1 off1) stTag fld := by
-  unfold readField?
-  rw [← hty]
-  cases hfl : fieldLayout? tags schema1.ty fld with
-  | none => rfl
-  | some p =>
-    dsimp only [bind, Option.bind]
-    exact sh.readVal_unchanged1 hcomp hfl hnw
 
 section SchemaCompleteHelper
 
@@ -469,7 +438,7 @@ macro "symheap_write_null2 " sh:ident " , " fld:term " , " fd:term : tactic => `
   dsimp only [symState_regs_mk, symState_stack_mk, symState_mem_mk, symState_os_mk]
   intro m_cur $sh))
 
-macro "symheap_arrow_rhs1 " sh:ident " , " fld:term " , " fd:term " , " val:term : tactic => `(tactic| (
+local macro "symheap_arrow_rhs1 " sh:ident " , " fld:term " , " fd:term " , " val:term : tactic => `(tactic| (
   first
   | refine SymHeap1.vc_assign_eq_by_mem $sh (cv := $val)
       (StructSchema.field?_mem (by zlib_schema_field_tac : zStreamSchema.field? $fld = some $fd)).1
@@ -492,7 +461,7 @@ macro "symheap_arrow_rhs1 " sh:ident " , " fld:term " , " fd:term " , " val:term
   dsimp only [symState_regs_mk, symState_stack_mk, symState_mem_mk, symState_os_mk]
   intro m_cur $sh))
 
-macro "symheap_arrow_rhs2 " sh:ident " , " fld:term " , " fd:term " , " val:term : tactic => `(tactic| (
+local macro "symheap_arrow_rhs2 " sh:ident " , " fld:term " , " fd:term " , " val:term : tactic => `(tactic| (
   refine SymHeap2.vc_assign_eq2_by_mem $sh (cv := $val)
     (StructSchema.field?_mem (by zlib_schema_field_tac : inflateStateSchema.field? $fld = some $fd)).1
     rfl (by first | rfl | simp only [bv_toInt_zero, Int.zero_add]) (by decide)

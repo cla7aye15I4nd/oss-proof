@@ -36,16 +36,16 @@ theorem typedCell_of_meta_dr {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : 
   · simp only [Mem.inBounds, hsz] at hin ⊢; exact hin
   · simp only [Mem.isAligned, hbase] at hal ⊢; exact hal
 
-/-- Assemble `FrozenDeflateResetPost` from the `deflateResetKeep` and `lm_init` postconditions. -/
+/-- Assemble `FrozenDeflateResetLivePost` from the `deflateResetKeep` and `lm_init` postconditions. -/
 theorem deflateReset_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (halloc : DeflateAllocInv prog.tags m (.ptr sb soff) dw) (hsb : sb ∉ dw.ownedList)
-    (hpo1 : FrozenDeflateResetKeepPost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) m1 os)
+    (hpo1 : FrozenDeflateResetKeepLivePost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) m1 os)
     (hpo2 : FrozenLmInitPost prog gEnv m0 os0 m1 os [.ptr dw.stBid 0] .void m2 os) :
-    FrozenDeflateResetPost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) m2 os := by
+    FrozenDeflateResetLivePost prog gEnv m0 os0 m os [.ptr sb soff] (.int .i32 0) m2 os := by
   rcases hpo1 with ⟨⟨_, _, hlib1, strmPtr, sb1, soff1, dw1, harg, hsp, halloc0, hready1, _, hacc1, hti, hto,
-    hgz, hwrap, hstrm, hmsg, hpres1, _, _, _⟩, sbF, soffF, dwF, hargF, hallocF, heff1⟩
+    hgz, hwrap, hstrm, hmsg, hpres1, _, _, _, hslk1, hlf1⟩, sbF, soffF, dwF, hargF, hallocF, heff1⟩
   subst hsp
   injection harg with e1; injection e1 with e1a e1b; subst sb1 soff1
   have hdw1 : dw1 = dw := DeflateWitness.unique_of_alloc
@@ -86,6 +86,40 @@ theorem deflateReset_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os 
         · rw [← eLa]; simp [DeflateWitness.ownedList]
         · rw [hhd]; simp [DeflateWitness.ownedList])
   have hheap := DeflateAllocInv.owned_heap halloc
+  have hslk2 : DeflateRestSlack prog.tags m2 dw2 := by
+    have hun2' : ∀ fld, fld ∈ (["level", "last_flush", "sym_next", "sym_end", "bi_valid"] : List String) →
+        readField? prog.tags m2 (.ptr dw2.stBid 0) "internal_state" fld =
+          readField? prog.tags m1 (.ptr dw2.stBid 0) "internal_state" fld := fun fld hf =>
+      hun2 fld (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢
+                   rcases hf with rfl | rfl | rfl | rfl | rfl <;> simp)
+    rcases hinv2.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, lf2, lv2, _, _, _, _, r_lf, r_lv, _⟩
+    rcases hinv2.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      ⟨bsS, _, _, _, ssS, _, lkS, _, _, _, _, _, _, _, _, _, q1, _, _, _, q5, _, q7, _⟩⟩
+    have hlf2 : lf2 = -2 := by
+      have : readIntField? prog.tags m2 (.ptr dw2.stBid 0) "internal_state" "last_flush" = some (-2) := by
+        unfold readIntField?; rw [hun2' "last_flush" (by simp)]; unfold readIntField? at hlf1; exact hlf1
+      exact Option.some.inj (r_lf.symm.trans this)
+    have hbsS : bsS = (ssS : Int) := ((hinv2.2.2.2 lkS lv2 lf2 bsS ssS q7 r_lv r_lf q1 q5).2 hlf2).2
+    obtain ⟨_, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      ⟨bs1, _, _, _, ss1, _, _, _, _, _, _, _, _, _, _, _, p1, _, _, _, p5, _⟩⟩, ⟨lb, _, _, _, _, _, _, _, _, r5, _, k1, k2, _, k4, _⟩, _⟩ :=
+      hready1.1
+    intro a b c d e f g1 g2 g3 g4 g5 g6
+    obtain rfl := Option.some.inj (g3.symm.trans q5)
+    obtain rfl := Option.some.inj (g4.symm.trans q1)
+    have tN : ∀ fld, fld ∈ (["level", "last_flush", "sym_next", "sym_end", "bi_valid"] : List String) →
+        readNatField? prog.tags m2 (.ptr dw2.stBid 0) "internal_state" fld =
+          readNatField? prog.tags m1 (.ptr dw2.stBid 0) "internal_state" fld := fun fld hf => by
+      unfold readNatField?; rw [hun2' fld hf]
+    have tI : ∀ fld, fld ∈ (["level", "last_flush", "sym_next", "sym_end", "bi_valid"] : List String) →
+        readIntField? prog.tags m2 (.ptr dw2.stBid 0) "internal_state" fld =
+          readIntField? prog.tags m1 (.ptr dw2.stBid 0) "internal_state" fld := fun fld hf => by
+      unfold readIntField?; rw [hun2' fld hf]
+    rw [tN "sym_next" (by simp)] at g1; rw [tN "sym_end" (by simp)] at g2
+    rw [tI "level" (by simp)] at g5; rw [tI "bi_valid" (by simp)] at g6
+    have hb : b = (lb - 1) * 3 := by
+      have := Option.some.inj (g2.symm.trans r5); omega
+    obtain ⟨i1, _, i3, i4⟩ := hslk1 a b ss1 bs1 e f g1 g2 p5 p1 g5 g6
+    exact ⟨i1, by rw [hbsS]; omega, i3, i4⟩
   refine ⟨⟨rfl, rfl, hlib2, .ptr sb soff, sb, soff, dw2, rfl, rfl, halloc, hinv2,
     hacc1.congr_block hsb2,
     (readNatField?_congr_block prog.tags hsb2).trans hti,
@@ -99,7 +133,7 @@ theorem deflateReset_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os 
       (fun b _ hna => ⟨fun ht => hna (Or.inl (by
         rcases ht with ⟨r, hr, hrb⟩; simp only [List.mem_singleton] at hr; subst hr; exact hrb.symm)),
         fun hm => hna (Or.inr hm), id⟩) (fun _ _ _ => id),
-    ?_, LocalEffect.to_noHeapLeak heffAll (fun _ h => h.elim)⟩,
+    ?_, LocalEffect.to_noHeapLeak heffAll (fun _ h => h.elim), hslk2⟩,
     sb, soff, dw2, rfl, halloc, heffAll⟩
   refine ⟨heffAll.1, fun b blk hb hk => ?_⟩
   by_cases hT : TouchesBlock [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)] b ∨ b ∈ dw2.ownedList
@@ -128,7 +162,7 @@ theorem deflateResetAnn_erase : deflateResetAnn.erase = deflateTU_fn_deflateRese
 noncomputable def deflateResetSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (fk : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateResetKeep
-      (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0)) :
+      (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0)) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt) :=
   Zlib.Proof.SpecEnv.insert
     (Zlib.Proof.SpecEnv.insert (SpecEnv.empty prog zlibPointerConfig (zlibExt userExt))
@@ -138,10 +172,10 @@ noncomputable def deflateResetSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
 theorem deflateReset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (fk : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateResetKeep
-      (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0)) :
+      (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0)) :
     vcFn prog zlibPointerConfig (deflateResetSpecs h userExt fk)
       deflateTU_fn_deflateReset deflateResetAnn
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0) := by
+      (DeflateResetLivePre prog gEnv m0 os0) (FrozenDeflateResetLivePost prog gEnv m0 os0) := by
   let fl := lmInitSpec h userExt
   have hsym_k : fk.spec.sym = "deflateResetKeep" := fk.sym_eq
   have hsym_l : fl.spec.sym = "lm_init" := fl.sym_eq
@@ -271,10 +305,10 @@ theorem allocInv_back_dr {tags : TypeEnv} {m_clean m : Mem} {sb : BlockId} {soff
 theorem deflateReset_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
-    (hpo : FrozenDeflateResetPost prog gEnv m0 os0 m os args rv m1 os') :
-    FrozenDeflateResetPost prog gEnv m0 os0 m os args rv m2 os' := by
+    (hpo : FrozenDeflateResetLivePost prog gEnv m0 os0 m os args rv m1 os') :
+    FrozenDeflateResetLivePost prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hpo with ⟨⟨hrv, hos, hlib, strmPtr, sb, soff, dw, harg, hsp, halloc, hinv, hacc, hti, hto, hgz, hwrap,
-    hstrm, hmsg, hpres, hfp, hspp, hnhl⟩, sbF, soffF, dwF, hargF, hallocF, heff⟩
+    hstrm, hmsg, hpres, hfp, hspp, hnhl, hslk⟩, sbF, soffF, dwF, hargF, hallocF, heff⟩
   subst hsp
   exact ⟨⟨hrv, hos, LibGlobalsOk.congr_blocks hblks hlib, .ptr sb soff, sb, soff, dw, harg, rfl, halloc,
     Zlib.Proof.TreesCore.deflateStateInv_congr_all hblks hinv, hacc.congr_block (hblks sb),
@@ -286,14 +320,14 @@ theorem deflateReset_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     (readField?_congr_block prog.tags (hblks sb)).trans hmsg,
     PreservesOutsideRange.congr_blocks_right hblks hpres,
     FramePreserved.congr_blocks_right hblks hfp, StackPostPreserved.congr_blocks_right hle hblks hspp,
-    NoHeapLeak.congr_blocks_right hblks hnhl⟩,
+    NoHeapLeak.congr_blocks_right hblks hnhl, hslk.congr_block (hblks dw.stBid)⟩,
     sbF, soffF, dwF, hargF, hallocF, heff.post_ext hle hblks⟩
 
 theorem deflateResetPre_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
     {os0 os : OSState} {args : List Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
-    (hp : DeflateResetPre prog gEnv m0 os0 m_clean os args) :
-    DeflateResetPre prog gEnv m0 os0 m os args := by
+    (hp : DeflateResetLivePre prog gEnv m0 os0 m_clean os args) :
+    DeflateResetLivePre prog gEnv m0 os0 m os args := by
   rcases hp with ⟨hlib, strmPtr, sb, soff, dw, rfl, rfl, htc, halloc, hsb, hfresh⟩
   rcases htc with ⟨_, _, sblk, hpeq, hsblk, hsperm, hsin, hsal⟩; cases hpeq
   have hsb_eq := hslot.agree sb (hslot.not_mem_of_some hsblk)
@@ -307,12 +341,12 @@ theorem deflateReset_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after 
     {os0 os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
-    (hp : DeflateResetPre prog gEnv m0 os0 m_clean os args)
-    (hpo : FrozenDeflateResetPost prog gEnv m0 os0 m os args rv m_after os') :
-    FrozenDeflateResetPost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+    (hp : DeflateResetLivePre prog gEnv m0 os0 m_clean os args)
+    (hpo : FrozenDeflateResetLivePost prog gEnv m0 os0 m os args rv m_after os') :
+    FrozenDeflateResetLivePost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   rcases hp with ⟨hlib_c, _, sb_c, soff_c, dw_c, rfl, rfl, htc, _, _, _⟩
   rcases hpo with ⟨⟨hrv, hos, hlib_a, strmPtr, sb, soff, dw, harg, hsp, halloc, hinv, hacc, hti, hto, hgz, hwrap,
-    hstrm, hmsg, hpres, hfp, hspp, hnhl⟩, sbF, soffF, dwF, hargF, hallocF, heff⟩
+    hstrm, hmsg, hpres, hfp, hspp, hnhl, hslk⟩, sbF, soffF, dwF, hargF, hallocF, heff⟩
   subst hsp
   injection harg with e1; injection e1 with e1a e1b; subst sb_c soff_c
   injection hargF with e2; injection e2 with e2a e2b; subst sbF soffF
@@ -341,7 +375,7 @@ theorem deflateReset_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after 
     (readField?_congr_block prog.tags hsb_d).trans hmsg,
     hslot.drop_preservesOutsideRange hsb_not hpres,
     Zlib.Proof.TreesCore.FramePreserved.dropBlks_step hslot hfp, sppDrop_dr hslot hspp,
-    hslot.drop_noHeapLeak hnhl⟩,
+    hslot.drop_noHeapLeak hnhl, hslk.congr_block hst_d⟩,
     sb, soff, dwF, rfl, allocInv_back_dr hslot hsb_not hallocF,
     LocalEffect.post_drop hslot heff (fun _ _ hf => False.elim hf)⟩
 
@@ -349,12 +383,12 @@ theorem deflateReset_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after 
 noncomputable def deflateResetSpecOf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (fk : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateResetKeep
-      (DeflateResetKeepPre prog gEnv m0 os0) (FrozenDeflateResetKeepPost prog gEnv m0 os0)) :
+      (DeflateResetKeepLivePre prog gEnv m0 os0) (FrozenDeflateResetKeepLivePost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0) := by
+      (DeflateResetLivePre prog gEnv m0 os0) (FrozenDeflateResetLivePost prog gEnv m0 os0) := by
   refine FrozenCallSpec.of_vcFn_localEffect (deflateResetSpecs h userExt fk)
     deflateTU_fn_deflateReset deflateResetAnn
-    (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)
+    (DeflateResetLivePre prog gEnv m0 os0) (FrozenDeflateResetLivePost prog gEnv m0 os0)
     h.prog_fns_deflateReset deflateResetAnn_erase
     (fun p hp => by simp [deflateTU_fn_deflateReset] at hp; subst hp; rfl)
     (Or.inl rfl) ?heff deflateReset_post_ext deflateResetPre_mono deflateReset_post_drop
