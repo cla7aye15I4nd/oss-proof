@@ -31,7 +31,7 @@ theorem gzrp_ofNat_inj {a b : Nat} (ha : a < 2 ^ 63) (hb : b < 2 ^ 63) (h : Int6
 theorem gzrp_ungetc_copy {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} :
     GzrpUngetcCopyHyp prog gEnv m0 os0 strict contracts := by
-  intro m os cb gw K m1 os1 gw1 hc0 hgw hmode St hbud sz xh ob hsz hsz0 hhv hx0 hx2 hout hnx HK
+  intro m os cb gw K m1 os1 gw1 hc0 hgw hmode St hbud sz xh ob hsz hsz0 hhv hx0 hx2 hout hnx hsk HK
   have hinv1 := St.2.2.1
   have hnd := hinv1.1
   have hmode1 : readIntField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "mode" = some 7247 := St.1.2.2.1
@@ -223,8 +223,8 @@ theorem gzrp_ungetc_copy {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     have hnx3 : readField? prog.tags m3 (.ptr gw1.gzBid 0) "gzFile_s" "next" =
         some (.ptr ob (Int64.ofNat (2 * sz - xh))) :=
       gzL_structAt_readField? hsx3 rfl (by gz_schema_field_tac : gzFileSchema.field? "next" = some _) (by simp)
-    obtain ⟨St3, hsz3, hhv3⟩ := gzrp_copy_final_St h hgw St hsz hsz0 hout hhv (by omega) (by simpa using hmut)
+    obtain ⟨St3, hsz3, hhv3, hsk3⟩ := gzrp_copy_final_St h hgw St hsz hsz0 hout hhv (by omega) (by simpa using hmut)
       (by simpa using hbyt) hm23' hnx3
-    exact HK m3 St3 hsz3 hhv3 hnx3
+    exact HK m3 St3 hsz3 hhv3 hnx3 (by unfold readIntField?; rw [hsk3]; exact hsk)
 
 end Zlib.Proof.GzreadPub

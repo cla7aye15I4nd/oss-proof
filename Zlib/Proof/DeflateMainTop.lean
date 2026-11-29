@@ -236,6 +236,18 @@ appended in place because `dmt_extra_of` (`DeflateMainTrlPost`) reads its last c
 
 ## Hand-off (newest state, read this first)
 
+Round 14–15 (newest): the `DeflateX` flip is done. Frozen-to-be post: `DeflatePostWF := DeflatePostW ∧
+DeflateMain.DeflateXExtra` (`DeflateMainSpec`); the body proves `DeflatePostWFT` (sym clause under the entry rest
+clause), the continuations return `DeflatePostWFC` / `DeflatePostWFCL` (`DeflateXExtraC`: not-finish under
+`DeflateEntryFin`, sym under `DeflateSymRestAt` of the base memory). Correction 33: `DeflateXCL` uses
+`DeflateProgressGL … lf`; `DMTrlPre` starts with `DMMidL` (the same fix); `DMMid` and `DMTrlPre` end with the
+conditional `sym_next` carry (`DeflateSymRestAt m3 … m3 → DeflateSymRestAt m3 … mm`). Summary leaf
+`DeflateMainAll`: `deflate_safe`, `deflateSpecW` / `WD` (post `DeflatePostW`), `deflateSpecWF` / `WFD`
+(post `DeflatePostWF`), one structure `DeflateGaps`. New spec-pass items: `symRestBlk` (`DMBlockSymRest`, block
+post), `symRestPre` (rest predicate). Still not a spec item: `done` (`DMDBDoneParts6`: request 31, the
+`avail_out == 0` return post and `DMTrlPre` on the `block_done` fall-through).
+
+
 Round 10 (newest): top theorem `deflate_safe_of_tail43` (`DeflateMainTop10`); the `block_done` branch is
 `DMDBDoneParts3` (`DeflateMainDoneTail`): every statement's VC is proved (`dm_tr_align_vc`, `dm_tr_stored_vc`,
 `dm_full_flush_vc`, `dm_done_tail_vc`, glue `dmDBDoneH_of`); left are semantic facts (callee pres, the

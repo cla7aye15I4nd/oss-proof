@@ -27,7 +27,9 @@ theorem gzrp_copy_final_St {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hnx3 : readField? prog.tags m3 (.ptr gw1.gzBid 0) "gzFile_s" "next" = some (.ptr ob (Int64.ofNat (2 * sz - xh)))) :
     GzrpUSt prog gEnv m0 os0 m os gw m3 os1 gw1 ∧
       readNatField? prog.tags m3 (.ptr gw1.gzBid 0) "gz_state" "size" = some sz ∧
-      readNatField? prog.tags m3 (.ptr gw1.gzBid 0) "gzFile_s" "have" = some xh := by
+      readNatField? prog.tags m3 (.ptr gw1.gzBid 0) "gzFile_s" "have" = some xh ∧
+      readField? prog.tags m3 (.ptr gw1.gzBid 0) "gz_state" "skip" =
+        readField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "skip" := by
   have S1 := St.1
   have hinv1 := St.2.2.1
   have hnd := hinv1.1
@@ -95,7 +97,7 @@ theorem gzrp_copy_final_St {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       readNatField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "size" := gzr_natField_eq (hGS "size" (by decide) (by decide))
   refine ⟨gzrp_ungetc_St_after hgw St E2 (fun r hr => ?_) hinv3 hmode3
     (fun s hs hp hmd old ho mb hmb => S1.2.2.2.2.2 s (by rw [← hsS]; exact hs) hp hmode1 old ho mb
-      (by rw [← hZS "msg"]; exact hmb)), by rw [hsS]; exact hszF, hhave3⟩
+      (by rw [← hZS "msg"]; exact hmb)), by rw [hsS]; exact hszF, hhave3, hGS "skip" (by decide) (by decide)⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl
   · exact hobmem

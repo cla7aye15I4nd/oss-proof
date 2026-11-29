@@ -8,39 +8,34 @@ import Zlib.Proof.InffastFrozen
 
 `inflateStateCheck` (`InflateReset.inflateStateCheckSpec`), `updatewindow`
 (`InflateDict.updatewindow_frozenSpec`), `inflate_fixed` / `inflate_table` (`frozenInftreesSpecs`),
-`inflate_fast` (`inffastFrozenSpecs`).  Remaining inputs: `IfOpenGaps` (`arms.g31`), `IfInvGap`
+`inflate_fast` (`inffastFrozenSpecs`).  No remaining inputs (all gaps discharged)
 (G56).
 -/
 
-/-! ## Hand-off: hypotheses of `inflate_safe_closed` / `frozenInflateExportSpecs`
+/-! ## Hand-off
 
-| hypothesis | content | discharged by |
-|---|---|---|
-| `hgaps.arms.g31` | `Len.LnG31` (`inflate_fast`: `avail_out` unchanged ⇒ output block unchanged) | the frozen `FrozenInflateFastPost` clause (final spec merge) |
-| `IfInvGap` | the contract's `EXTRA` clause read through `flags` (vacuous for negative `flags`) | the corrected contract line `st->mode == 16185 ==> …` (final spec merge; `ifs_pre` then calls `hx 16185 hmd rfl`) |
--/
+`inflate_safe_closed` and `frozenInflateExportSpecs` take only `h : InitLibzAllProps …` (and
+`userWrite` / `userExt`): every former gap is discharged (G1 `InflateStateInv.headLastZero`, G29b
+`vc_bad_msgS` + `IfMsgC`, G31 `Len.ln_g31`, G32 `ifuw_head`, G33 `ifg33_*`, G56 by the contract's
+`st->mode == 16185 ==> …`, G57 by the post's `wsize` clause, `gS` / `HdDictGap` by the loop
+invariant `IfLeaveFacts`). -/
 
 namespace Zlib.Proof.InflateMain
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
 
 theorem inflate_safe_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hgaps : ∀ (ctx : IfCtx) (strict : Bool), IfOpenGaps ctx strict)
-    (hG : IfInvGap prog gEnv) :
+    {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
       Zlib.Inflate.inflate_contract :=
   inflate_safe h (Zlib.Proof.InflateReset.inflateStateCheckSpec h userExt)
     (Zlib.Proof.InflateDict.updatewindow_frozenSpec h userExt)
     (frozenInftreesSpecs h userExt).inflate_fixed (frozenInftreesSpecs h userExt).inflate_table
-    (inffastFrozenSpecs h userExt).inflate_fast hgaps hG
+    (inffastFrozenSpecs h userExt).inflate_fast
 
-/-- The `FrozenInflateExportSpecs` bundle: every field is a closed theorem / spec except that
-`inflate_safe` and `inflate` (`inflateSpecG`) take the open inputs of `inflate_safe_closed`. -/
+/-- The `FrozenInflateExportSpecs` bundle, every field closed. -/
 noncomputable def frozenInflateExportSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userWrite : BlockSet) (userExt : ExtHandler)
-    (hgaps : ∀ (ctx : IfCtx) (strict : Bool), IfOpenGaps ctx strict)
-    (hG : IfInvGap prog gEnv) :
+    (h : InitLibzAllProps prog gEnv m0 os0) (userWrite : BlockSet) (userExt : ExtHandler) :
     FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt where
   inflateReset_safe := Zlib.Proof.InflateReset.inflateReset_safe h
   inflateReset2_safe := Zlib.Proof.InflateInit.inflateReset2_safe h
@@ -54,7 +49,7 @@ noncomputable def frozenInflateExportSpecs {prog : Prog} {gEnv : Env} {m0 : Mem}
   inflateSync_safe := Zlib.Proof.InflateSyncCopy.inflateSync_safe h
   inflateCopy_safe := Zlib.Proof.InflateCopy.inflateCopy_safe h
   inflateMark_safe := Zlib.Proof.InflateDict.inflateMark_safe h
-  inflate_safe := inflate_safe_closed h hgaps hG
+  inflate_safe := inflate_safe_closed h
   inflateInit_ := Zlib.Proof.InflateCore.inflateInit_frozenSpec h userExt
   inflateInit2_ := Zlib.Proof.InflateCore.inflateInit2_frozenSpec h userExt
   inflateReset := Zlib.Proof.InflateInit.inflateReset_frozenSpec h userExt
@@ -62,6 +57,6 @@ noncomputable def frozenInflateExportSpecs {prog : Prog} {gEnv : Env} {m0 : Mem}
   inflate := inflateSpecG h (Zlib.Proof.InflateReset.inflateStateCheckSpec h userExt)
     (Zlib.Proof.InflateDict.updatewindow_frozenSpec h userExt)
     (frozenInftreesSpecs h userExt).inflate_fixed (frozenInftreesSpecs h userExt).inflate_table
-    (inffastFrozenSpecs h userExt).inflate_fast hgaps
+    (inffastFrozenSpecs h userExt).inflate_fast
 
 end Zlib.Proof.InflateMain

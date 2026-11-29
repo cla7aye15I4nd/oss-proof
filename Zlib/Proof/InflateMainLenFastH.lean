@@ -49,13 +49,25 @@ theorem ln_meas_lt2 {m m' l l' h h' b b' : Nat} (hm : 16199 ≤ m ∧ m ≤ 1620
 
 theorem ln_g8 (ctx : IfCtx) : LnG8 ctx := by
   intro m os args rv m' os' sb soff stBid hpo hhd hst hmd
-  obtain ⟨_, sb2, ob2, st2, soff2, ooff2, aO2, hhead, hrst2, _, _, _, hbad⟩ := hpo
+  obtain ⟨_, sb2, ob2, st2, soff2, ooff2, aO2, hhead, hrst2, _, _, _, hbad, _⟩ := hpo
   rw [hhd] at hhead
   injection hhead with h; injection h with h1 h2
   subst h1 h2
   rw [hst] at hrst2; injection hrst2 with h; injection h with h3
   subst h3
   exact hbad hmd
+
+theorem ln_g31 (ctx : IfCtx) : LnG31 ctx := by
+  intro m os args rv m' os' sb soff ob ooff aO hpo hhd hno hao hao'
+  obtain ⟨_, sb2, ob2, st2, soff2, ooff2, aO2, hhead, _, hrno2, hrao2, _, _, hout⟩ := hpo
+  rw [hhd] at hhead
+  injection hhead with h; injection h with h1 h2
+  subst h1 h2
+  rw [hno] at hrno2; injection hrno2 with h; injection h with h3 _
+  subst h3
+  rw [hao] at hrao2; injection hrao2 with h4
+  subst h4
+  exact hout hao'
 
 set_option maxHeartbeats 1600000 in
 theorem ln_fast_head {ctx : IfCtx} {strict : Bool} (hG31 : LnG31 ctx) : LnFastHeadOK ctx strict := by

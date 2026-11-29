@@ -26,7 +26,7 @@ import Zlib.Proof.InflateMainFrameObl3
 exported arm plugged in (`hda_*`; `Len.lna_lit`, `Len.tla_lenlens_arm3`, `Len.tla_codelens_arm3`,
 `Len.lna_len__arm3`, `Len.lna_len_arm3`; `Dx.dxa_lenext'` / `dxa_dist'` / `dxa_distext'` /
 `dxa_match'` with `Dx.dx_lenext_chain'`; the owner's eleven inside `if_main_loop`), and as inputs:
-* `IfOpenGaps` — only `IfArmGaps.g31` (`Len.LnG31`); G33 closed (`ifg33_dir` + `ifg33_alloc_ofE` +
+* no open gaps: G31 is `Len.ln_g31` (frozen `FrozenInflateFastPost`); G33 closed (`ifg33_dir` + `ifg33_alloc_ofE` +
   `ifg33_postE_of` + `ifg33_trans`), G32 is `ifuw_head`, the former `gS` / `HdDictGap` facts are in
   the loop invariant (`ifgs_head`, `hda_dict0`); every arm is proved (`IfOpenArms` is closed by
   `ifOpenArms_holds`);
@@ -92,7 +92,7 @@ theorem if_others {ctx : IfCtx} {strict : Bool}
     | exact Dx.dxa_lenext' hdx | exact Dx.dxa_dist' hdx | exact Dx.dxa_distext' hdx
     | exact Dx.dxa_match' hdx | exact Len.lna_lit
 
-/-- The only remaining input: G31 for `inflate_fast` (`Len.LnG31`, the frozen clause's form). -/
+/-- Former remaining input (G31 for `inflate_fast`), now `Len.ln_g31` from the frozen post. -/
 structure IfOpenGaps (ctx : IfCtx) (strict : Bool) : Prop where
   arms : IfArmGaps ctx
 
@@ -108,13 +108,12 @@ noncomputable def inflateSpecG {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (table : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inftrees.inftreesTU_fn_inflate_table
       (InflateTablePre prog gEnv m0 os0) (FrozenInflateTablePost prog gEnv m0 os0))
     (fast : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inffast.inffastTU_fn_inflate_fast
-      (InflateFastPre prog gEnv m0 os0) (FrozenInflateFastPost prog gEnv m0 os0))
-    (hgaps : ∀ (ctx : IfCtx) (strict : Bool), IfOpenGaps ctx strict) :
+      (InflateFastPre prog gEnv m0 os0) (FrozenInflateFastPost prog gEnv m0 os0)) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) inflateTU_fn_inflate
       (InflatePreG prog gEnv m0 os0) (FrozenInflatePostLG prog gEnv m0 os0) :=
   inflateSpec h ifpm_post_ext (@fun _ _ _ _ bs => ifpm_pre_mono bs) (@ifpm_post_stack prog gEnv m0 os0)
     (@ifpm_post_drop prog gEnv m0 os0)
-    (if_afterDecls h isc upd fixed table fast (fun ctx strict hbud =>
+    (if_afterDecls h isc upd fixed table fast (fun ctx _ hbud =>
       ⟨trivial,
         (fun _ _ _ _ _ _ hc hlf hpo _ => (ifuw_head hc hpo).trans (ifgs_head hc hlf.1.2.2.2)),
         (fun _ _ _ _ _ _ _ hc hlf hpo _ => (ifuw_head hc hpo).trans (ifgs_head hc hlf.1.2.2.2)),
@@ -124,8 +123,8 @@ noncomputable def inflateSpecG {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
             (ifg33_postE_of (ifg33_trans ctx) (fun _ _ _ _ hc hlf => ifgs_head hc hlf.1.2.2.2))),
         if_tableTail hbud (Tbl.tl_g40 ctx) (Tbl.tl_g40_lens ctx) (Tbl.tl_g40_dists ctx) (Tbl.tl_g3 ctx)
           (Dx.dx_g50 ctx)
-          (ifOpenArms_holds hbud (hgaps ctx strict).arms).lenSub
-          (ifOpenArms_holds hbud (hgaps ctx strict).arms).lenFast,
-        if_others hbud (ifOpenArms_holds hbud (hgaps ctx strict).arms)⟩))
+          (ifOpenArms_holds hbud (⟨Len.ln_g31 ctx⟩ : IfArmGaps ctx)).lenSub
+          (ifOpenArms_holds hbud (⟨Len.ln_g31 ctx⟩ : IfArmGaps ctx)).lenFast,
+        if_others hbud (ifOpenArms_holds hbud (⟨Len.ln_g31 ctx⟩ : IfArmGaps ctx))⟩))
 
 end Zlib.Proof.InflateMain

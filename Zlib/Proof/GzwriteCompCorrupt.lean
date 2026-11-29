@@ -144,7 +144,7 @@ theorem gzw_cl_corrupt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   have hli0 := hli'
   obtain ⟨_, _, gwM, gwY, _, _, hgY, _, T2, _⟩ := hli0
   have hP := gzw_pre_of_post T2.1
-  have L := gzwF_errLit_step h hP (ev := BitVec.ofInt 32 (-2)) (by decide) gzwCorruptMsg (by decide) (by decide)
+  have L := gzwF_errLit_step h hP (ev := BitVec.ofInt 32 (-2)) (by decide) (by decide) gzwCorruptMsg (by decide) (by decide)
     sb hle base
   obtain ⟨L1, L2⟩ := L
   rw [hgY] at L1

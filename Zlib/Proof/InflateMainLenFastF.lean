@@ -104,7 +104,7 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
       (ln_rf_eq (b := ctx.sb) (off := ctx.soff) (ln_zfl ctx (by zlib_schema_field_tac))) (k := .u32) rfl
       hc1.left_lt hres.2.1
   -- the frozen part of the post
-  obtain ⟨hpost, sb2, ob2, st2, soff2, ooff2, aO2, hhead, hrst2, hrno2, hrao2, heff, hbadF⟩ := hpo
+  obtain ⟨hpost, sb2, ob2, st2, soff2, ooff2, aO2, hhead, hrst2, hrno2, hrao2, heff, hbadF, _⟩ := hpo
   obtain ⟨_, hos', _, strmPtr, start, nI, nI', nO, nO', stP, aI, aI', aO, aO', bI, bI', md', stB, sbX, obX,
     inOff, outOff, soffX, hargs, hsp, hrst, hstp, hrni, hrai, hrno, hrao, hrbi0, _, hniRel, hrni', hrai',
     haiLe, _, hnoX, hno', hrno', hrao', haoLe, _, _, hrdBeg,

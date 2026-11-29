@@ -11,7 +11,7 @@ import Zlib.Proof.InflateMainTblG3
 
 Uniform hypothesis list `TlArmHyps ctx strict`:
 * `bud` — `strict = true → ctx.osIn.readBudget.isSome = true` (the frozen contracts' side condition);
-* callee gap `LnG31` (`inflate_fast` with `avail_out` unchanged leaves the output block unchanged).
+Callee gap `LnG31` is `ln_g31` (the final `inflate_fast` output-unchanged clause).
 Callee gap `LnG8` is `ln_g8` (the Phase 2a `inflate_fast` BAD clause).
 Discharged from the refrozen specs: `TlG40` / `TlG40Lens` / `TlG40Dists` (`tl_g40*`,
 `InflateTablePost.codes_bounds` / `lens_bounds` / `dists_bounds`), `TlG3` (`tl_g3`, the mode-16198
@@ -28,10 +28,9 @@ set_option maxRecDepth 200000
 
 structure TlArmHyps (ctx : IfCtx) (strict : Bool) : Prop where
   bud : strict = true → ctx.osIn.readBudget.isSome = true
-  g31 : LnG31 ctx
 
 theorem TlArmHyps.toFinal {ctx : IfCtx} {strict : Bool} (H : TlArmHyps ctx strict) : LnFinalHyps ctx strict :=
-  ⟨H.bud, tl_g40 ctx, tl_g40_lens ctx, tl_g40_dists ctx, tl_g3 ctx, dx_g50 ctx, ln_fast_head H.g31,
+  ⟨H.bud, tl_g40 ctx, tl_g40_lens ctx, tl_g40_dists ctx, tl_g3 ctx, dx_g50 ctx, ln_fast_head (ln_g31 ctx),
     dx_lenext_chain⟩
 
 theorem tla_lenlens_ok {ctx : IfCtx} {strict : Bool} (H : TlArmHyps ctx strict) :

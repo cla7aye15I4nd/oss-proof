@@ -6,7 +6,7 @@ import Zlib.Proof.InflateMainZInv
 # `Zlib.Proof.InflateMainSafe` — `inflate_safe`: `ContractSafe … inflate_contract`
 
 From `inflateSpecG` through `CallSafeSpec.to_contractSafe`: the pre bridge is `ifs_pre`
-(`InflateMainSafePre`, gaps G1 / G56 as `IfInvGap`), the `ZlibInv` bridge `ZlibInv.inflate_step`
+(`InflateMainSafePre`, no gap), the `ZlibInv` bridge `ZlibInv.inflate_step`
 (`InflateMainZInv`; the window allocated by `updatewindow` joins `owned'`, the view is unchanged).
 The `wsize` clause of `stream_step_post` comes from the post's B3 clause.
 -/
@@ -134,12 +134,10 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (table : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inftrees.inftreesTU_fn_inflate_table
       (InflateTablePre prog gEnv m0 os0) (FrozenInflateTablePost prog gEnv m0 os0))
     (fast : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inffast.inffastTU_fn_inflate_fast
-      (InflateFastPre prog gEnv m0 os0) (FrozenInflateFastPost prog gEnv m0 os0))
-    (hgaps : ∀ (ctx : IfCtx) (strict : Bool), IfOpenGaps ctx strict)
-    (hG : IfInvGap prog gEnv) :
+      (InflateFastPre prog gEnv m0 os0) (FrozenInflateFastPost prog gEnv m0 os0)) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
       Zlib.Inflate.inflate_contract := by
-  have hspec := inflateSpecG h isc upd fixed table fast hgaps
+  have hspec := inflateSpecG h isc upd fixed table fast
   have hcs : Zlib.Proof.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) inflateTU_fn_inflate
       (InflatePreG prog gEnv m0 os0) (FrozenInflatePostLG prog gEnv m0 os0) := by
     refine hspec.toZlibCallSafeSpec h.prog_fns_inflate rfl
@@ -162,7 +160,7 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       simp only [inflateTU_fn_inflate, List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl <;> simp [IsSimpleParamTy, CTy.unqual])
     hcs
-    (fun v owned m os args hInv hpre _ _ _ => ifs_pre h hG hInv hpre)
+    (fun v owned m os args hInv hpre _ _ _ => ifs_pre h hInv hpre)
     (fun v owned m os args ret m' os' hInv hcp _ _ hmodS hpo => ?_)
   obtain ⟨⟨⟨hos, _, sp, fl, r, hargs, hret, hcase⟩, sp2, mr, mb, al, hsp2, heff, hnullE, hptrE⟩, _⟩ := hpo
   subst hargs hret hos

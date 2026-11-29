@@ -5,21 +5,12 @@ import Zlib.Proof.InflateSyncCopy
 # `Zlib.Proof.InflateMainSafePre` — `InflatePreG` from `inflate_contract.pre` and `ZlibInv`
 
 Every clause follows from the contract's `requires` and `ZlibInv` (G1 `HeadLastZero` from
-`InflateStateInv.headLastZero`), except one fact not (yet) in `InflateStateInv` (`IfInvGap`):
-* G56: mode EXTRA ⇒ `flags` is non-negative (the contract states the `extra_len` bound with
-  `flags` read as a natural number, `IfHeadContract` with the raw `i32`).
+`InflateStateInv.headLastZero`; the `EXTRA` bound from the contract's `st->mode == 16185 ==> …`).
 -/
 
 namespace Zlib.Proof.InflateMain
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
-
-/-- Invariant gap G56 (G1 `HeadLastZero` is now `InflateStateInv.headLastZero`). -/
-def IfInvGap (prog : Prog) (gEnv : Env) : Prop :=
-  ∀ (m : Mem) (sb : BlockId) (iw : InflateWitness),
-    InflateStateInv prog.tags gEnv m (.ptr sb 0) iw →
-    readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "mode" = some 16185 →
-      ∃ fl, readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "flags" = some fl
 
 private theorem ifsp_dj {p : Val} {A B : BlockSet} (h : DisjointFrom p A) (hBA : ∀ b, B b → A b) :
     DisjointFrom p B := fun b hb hB => h b hb (hBA b hB)
@@ -38,35 +29,9 @@ private theorem ifsp_ready {tags : TypeEnv} {A B : BlockSet} {m : Mem} {hd : Val
     · exact Or.inl e
     · exact Or.inr ⟨w, ifsp_dj d hBA⟩
 
-private theorem ifsp_flags {tags : TypeEnv} {m : Mem} {p : Val} {fl : BitVec 32} {n : Nat}
-    (hf : readField? tags m p "inflate_state" "flags" = some (.int .i32 fl))
-    (hn : readNatField? tags m p "inflate_state" "flags" = some n)
-    (hb : (fl &&& 0x400#32) ≠ 0#32) : n &&& 1024 ≠ 0 := by
-  unfold readNatField? at hn
-  rw [hf] at hn
-  simp only [bind, Option.bind] at hn
-  have hsg : IntKind.i32.signed = true := rfl
-  simp only [hsg, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hn
-  split at hn
-  · rename_i h0
-    injection hn with hn
-    have hnat : fl.toInt.toNat = fl.toNat := by
-      have e := BitVec.toInt_eq_toNat_cond fl
-      have hl := fl.isLt
-      have h0' : (0 : Int) ≤ fl.toInt := h0
-      split at e <;> omega
-    erw [hnat] at hn
-    subst hn
-    intro hz
-    apply hb
-    apply BitVec.eq_of_toNat_eq
-    rw [BitVec.toNat_and]
-    exact hz
-  · cases hn
-
 /-- `InflatePreG` at a call of `inflate()` satisfying the contract. -/
 theorem ifs_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (hG : IfInvGap prog gEnv)
+    (h : InitLibzAllProps prog gEnv m0 os0)
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState} {args : List Val}
     (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
     (hcp : Zlib.Inflate.inflate_contract.pre prog.tags owned v m args) :
@@ -92,7 +57,6 @@ theorem ifs_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact Or.inl (hsw_own b hb)
     · exact Or.inr rfl
   have hHLZ := hiw.headLastZero
-  have hFl := hG m sb iw hiw
   have hst : readField? prog.tags m (.ptr sb 0) "z_stream_s" "state" = some (.ptr iw.stBid 0) := hiw.2.2.1
   rcases hrest with hnull | hrest
   · cases hnull
@@ -122,10 +86,8 @@ theorem ifs_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · rcases hout with hA | hB
       · exact Or.inl (hA avOut hao)
       · exact Or.inr (hB nOut hno)
-    · intro fl len elen hmd hfl hfb hln hel
-      obtain ⟨nfl, hnfl⟩ := hFl hmd
-      have hb := ifsp_flags hfl hnfl hfb
-      have hx' := hx 16185 hmd nfl hnfl ⟨rfl, hb⟩
+    · intro fl len elen hmd _ _ hln hel
+      have hx' := hx 16185 hmd rfl
       exact ⟨hx'.1 len hln elen hel, hx'.2 elen hel⟩
 
 end Zlib.Proof.InflateMain
