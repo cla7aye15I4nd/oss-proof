@@ -197,7 +197,7 @@ theorem slowBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Me
     have hob := hnoL_not (by omega) ob (by simp [e1, PtrBlock])
     subst e1 e2
     exact ⟨ob, ooff, rfl, rfl, readable_drop_blk hob e3, hslot.drop_preservesOutsideRange hob e4,
-      e5.imp id (writable_drop_blk hob)⟩
+      e5.1.imp id (writable_drop_blk hob), dbE_errno_drop hslot hos e5.2⟩
   · obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := hr13 h
     refine ⟨e1, (readField?_congr_block _ hst_d).trans e2, (readNatField?_congr_block _ hst_d).trans e3,
       fun hl => ?_, e5, e6, e7⟩

@@ -128,7 +128,7 @@ def DeflateBlockStep (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (aO' < aO → ∃ ob ooff, nO = .ptr ob ooff ∧
       nO' = .ptr ob (Int64.ofInt (ooff.toInt + (aO - aO'))) ∧
       Readable m' nO (aO - aO') ∧ PreservesOutsideRange m m' ob ooff aO ∧
-      (aO' = 0 ∨ Writable m' nO' aO')) ∧
+      (aO' = 0 ∨ Writable m' nO' aO') ∧ (ErrnoReadable m os → ErrnoReadable m' os)) ∧
     (Tuple5Lt (deflateEmitTuple prog.tags m' dw aI' flush.toInt) (deflateEmitTuple prog.tags m dw aI flush.toInt) ∨
       (deflateEmitTuple prog.tags m' dw aI' flush.toInt = deflateEmitTuple prog.tags m dw aI flush.toInt ∧
         aO' = aO)) ∧
@@ -216,8 +216,8 @@ theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     hmsgS, s_ni, s_ai, s_no, s_ao, s_ni1, s_ai1, s_no1, s_ao1, haIS, haOS, hniS_eq, hniS_lt, hnoS_eq, hnoS_lt,
     hprogS, hfldS, hpresS, hsppS, heffS⟩
   subst hargs
-  rcases hp with ⟨⟨_, sPp, flp, strmPp, sbp, soffp, dwp, nIp, nOp, aIp, aOp, hargsp, hspp_, hstrmp, _, _,
-      _, hinvp, _, _, _, _, _, _, _, _, _, _, r_nip, r_aip, r_nop, r_aop, _, hwrp, hdisjOp, hin_orp⟩, _⟩
+  rcases hp with ⟨⟨hlibp, sPp, flp, strmPp, sbp, soffp, dwp, nIp, nOp, aIp, aOp, hargsp, hspp_, hstrmp, _, _,
+      _, hinvp, _, _, _, _, _, _, _, hfreshp, _, hsberrp, r_nip, r_aip, r_nop, r_aop, _, hwrp, hdisjOp, hin_orp⟩, _⟩
   subst hspp_ hstrmp
   have ep : dwp.stBid = dw.stBid := by
     have := (List.cons.inj hargsp).1; injection this with e; exact e.symm
@@ -264,6 +264,25 @@ theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     · rw [hnoS_eq h10] at hb; exact hb
     · obtain ⟨ob1, ooff1, g1, g2, _⟩ := hnoS_lt (by omega)
       rw [g2] at hb; rw [g1]; exact hb
+  have hEN := dbE_errno_ne hlibp hfreshp hsberrp
+  have hE1 : ErrnoReadable m os → ErrnoReadable m1 os := fun h0 => by
+    by_cases h10 : aO1 = aO
+    · exact dbE_errno_of_localEffect heffS (by
+        rintro (h | h | ⟨h, _⟩)
+        · exact hEN.1 h
+        · exact hEN.2 h
+        · omega) h0
+    · obtain ⟨_, _, _, _, _, _, _, hE⟩ := hnoS_lt (by omega)
+      exact hE h0
+  have hE2 : ErrnoReadable m1 os → ErrnoReadable m2 os := fun h0 => by
+    by_cases h21 : aO2 = aO1
+    · exact dbE_errno_of_frame hfp2 (by
+        rintro (h | h | ⟨h, _⟩)
+        · exact hEN.1 h
+        · exact hEN.2 h
+        · omega) h0
+    · obtain ⟨_, _, _, _, _, _, _, hE⟩ := hno2_lt (by omega)
+      exact hE h0
   let S : BlockId → Prop := fun b => b = sb ∨ b ∈ dw.ownedList ∨ (aO2 < aO ∧ PtrBlock nO = some b)
   have hs1 : ∀ b, (b = sb ∨ b ∈ dw.ownedList ∨ (aO1 < aO ∧ PtrBlock nO = some b)) → S b := by
     rintro b (h | h | ⟨h1, h2⟩)
@@ -381,7 +400,7 @@ theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       obtain ⟨ob2, ooff2, g1, g2, g3, g4, g5⟩ := hno2_lt (by omega)
       simp only [Val.ptr.injEq] at g1
       obtain ⟨rfl, rfl⟩ := g1
-      refine ⟨ob, ooff, rfl, by rw [g2, h10], by rw [h10] at g3; exact g3, ?_, g5⟩
+      refine ⟨ob, ooff, rfl, by rw [g2, h10], by rw [h10] at g3; exact g3, ?_, g5.1, fun h0 => hE2 (hE1 h0)⟩
       exact (PreservesOutsideRange.of_blocks_eq (hm1ob_of h10)).trans (h10 ▸ g4)
     · obtain ⟨ob1, ooff1, g1, g2, g3, g4, g5⟩ := hnoS_lt (by omega)
       simp only [Val.ptr.injEq] at g1
@@ -390,10 +409,10 @@ theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       · have hs1' : (m1.blocks ob).isSome = true := by
           obtain ⟨blk1, hb1, _⟩ := g4.1 oblk hob; simp [hb1]
         have hm2ob := hm2ob_of h21 hs1'
-        refine ⟨ob, ooff, rfl, by rw [hno2_eq h21, g2, h21], ?_, ?_, ?_⟩
+        refine ⟨ob, ooff, rfl, by rw [hno2_eq h21, g2, h21], ?_, ?_, ?_, fun h0 => hE2 (hE1 h0)⟩
         · rw [h21]; exact readable_congr_dr (fun b hb => by cases hb; exact hm2ob) g3
         · exact g4.trans (PreservesOutsideRange.of_blocks_eq hm2ob)
-        · rcases g5 with h0 | hw
+        · rcases g5.1 with h0 | hw
           · exact Or.inl (by omega)
           · right; rw [hno2_eq h21, h21]
             exact writable_congr_dr (fun b hb => by rw [g2] at hb; cases hb; exact hm2ob) hw
@@ -403,7 +422,7 @@ theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
         obtain ⟨rfl, rfl⟩ := k1
         rw [g2] at k3
         have hR1 := hRO ((aO : Int) - (aO1 : Int)) (by omega) (by omega)
-        refine ⟨ob, ooff, rfl, ?_, ?_, ?_, k5⟩
+        refine ⟨ob, ooff, rfl, ?_, ?_, ?_, k5.1, fun h0 => hE2 (hE1 h0)⟩
         · rw [k2, hR1]; congr 2; omega
         · have hr1 : Readable m2 (.ptr ob ooff) (aO - aO1) :=
             readable_of_pres_bl g3 k4 (by rw [hR1]; omega)

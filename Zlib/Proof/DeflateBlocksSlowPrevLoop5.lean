@@ -253,11 +253,37 @@ def dbK2_Static (tags : TypeEnv) (m : Mem) (stBid hb pb : BlockId) (hs ws : Nat)
     m.blocks stBid = some sblk ∧ sblk.perm = .rw ∧ 5968 ≤ sblk.size ∧ sblk.baseAddr.toNat % 8 = 0 ∧
     stBid ≠ pb ∧ stBid ≠ hb ∧ pb ≠ hb ∧ stBid ≠ wb ∧ pb ≠ wb ∧ hb ≠ wb
 
+theorem dbK2_regEnv_set_self (r : RegEnv) (x : String) (v : Val) (t : CTy)
+    (h : r.lookup x = some (v, t)) : r.set x v t = r := by
+  induction r with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨y, w, ty⟩
+    by_cases hy : (y == x) = true
+    · simp only [RegEnv.lookup, hy, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      simp [RegEnv.set_cons, hy]
+    · have hyf : (y == x) = false := Bool.eq_false_iff.mpr hy
+      simp only [RegEnv.lookup, hyf, Bool.false_eq_true, ↓reduceIte] at h
+      simp [RegEnv.set_cons, hyf, ih h]
+
+theorem dbK2_regEnv_set_set (r : RegEnv) (x : String) (v v' : Val) (t t' : CTy) :
+    (r.set x v t).set x v' t' = r.set x v' t' := by
+  induction r with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨y, w, ty⟩
+    by_cases hy : (y == x) = true
+    · simp [RegEnv.set_cons, hy]
+    · have hyf : (y == x) = false := Bool.eq_false_iff.mpr hy
+      simp [RegEnv.set_cons, hyf, ih]
+
 /-- The strengthened loop invariant (`s0` the loop-entry state, `n` the current `prev_length`). -/
 def dbK2_insInv (prog : Prog) : SymState → Nat → SymState → Prop := fun s0 n s1 =>
   s1.stack = s0.stack ∧ s1.os = s0.os ∧ s1.regs.length = s0.regs.length ∧
   (∀ x, x ≠ "hash_head" → s1.regs.lookup x = s0.regs.lookup x) ∧
   (∃ v, s1.regs.lookup "hash_head" = some (v, ipTy)) ∧
+  (∃ v, s1.regs = s0.regs.set "hash_head" v ipTy) ∧
   ∃ (stBid hb pb : BlockId) (hs ws c0 j0 c : Nat) (hblk0 pblk0 : Block) (MI : BitVec 32),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) ∧
     s0.regs.lookup "max_insert" = some (.int .u32 MI, CTy.typedef "uInt" (CTy.int IntKind.u32)) ∧
@@ -284,6 +310,7 @@ theorem dbK2_after {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hstat : dbK2_Static prog.tags m stBid hb pb hs ws hblk0 pblk0 MI)
     (hlen : rX.length = r.length) (hreg : ∀ x, x ≠ "hash_head" → rX.lookup x = r.lookup x)
     (hhh : ∃ v, rX.lookup "hash_head" = some (v, ipTy))
+    (hrX : ∃ v, rX = r.set "hash_head" v ipTy)
     (hF : dbH2_Frame stBid hb pb m mX)
     (hss : Sem.readVal prog.tags mX stBid (Int64.ofNat 172) (.int .u32) =
       some (.int .u32 (BitVec.ofNat 32 (c + 1))))
@@ -335,12 +362,12 @@ theorem dbK2_after {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hz] at hpl0
     have hP0 := hP'
     rw [show c + 1 = c0 + j0 by omega] at hP0
-    exact vcBranch_zero_fb (hexit _ ⟨rfl, rfl, hlen, hreg, stBid, hb, pb, hs, ws, c0, j0, hblk0, pblk0, hs_r, hc0,
+    exact vcBranch_zero_fb (hexit _ ⟨rfl, rfl, hlen, hreg, hrX, stBid, hb, pb, hs, ws, c0, j0, hblk0, pblk0, hs_r, hc0,
       hj0, hss0, hpl0, hF', hP0⟩)
   · simp only [ne_eq, hz, not_false_eq_true, ↓reduceIte]
     refine vcBranch_one_fb ⟨by rw [hmeas]; omega, ?_⟩
     rw [hmeas]
-    exact ⟨rfl, rfl, hlen, hreg, hhh, stBid, hb, pb, hs, ws, c0, j0, c + 1, hblk0, pblk0, MI, hs_r, hmi, hc0, hj0,
+    exact ⟨rfl, rfl, hlen, hreg, hhh, hrX, stBid, hb, pb, hs, ws, c0, j0, c + 1, hblk0, pblk0, MI, hs_r, hmi, hc0, hj0,
       hssN, hplN, by omega, by omega, hcj, hF', hP', hstat⟩
 
 /-- The slow insert do-while, from the loop-entry state to `dbH2_LoopExit`. -/
@@ -371,12 +398,13 @@ theorem dbK2_loop_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rfl
   refine ⟨?_, fun n s1 hinv => ?_⟩
   · rw [hmeas0]
-    exact ⟨rfl, rfl, rfl, fun _ _ => rfl, hhh, stBid, hb, pb, hs, ws, c0, j0, c0, hblk0, pblk0, MI, hs_r, hmi,
+    exact ⟨rfl, rfl, rfl, fun _ _ => rfl, hhh,
+      hhh.elim (fun v hv => ⟨v, (dbK2_regEnv_set_self _ _ _ _ hv).symm⟩), stBid, hb, pb, hs, ws, c0, j0, c0, hblk0, pblk0, MI, hs_r, hmi,
       hc0, hj0, hc0, hj0, hj1, rfl, hcj, dbK2_Frame_refl _ _ _ _, hP0, hstat⟩
   obtain ⟨r1, stk1, mA, os1⟩ := s1
-  obtain ⟨hstk1, hos1, hlen1, hreg1, ⟨vh, hvh⟩, stB, hb', pb', hs', ws', c0', j0', c, hblk0', pblk0', MI', hsB,
+  obtain ⟨hstk1, hos1, hlen1, hreg1, ⟨vh, hvh⟩, ⟨vR, hvR⟩, stB, hb', pb', hs', ws', c0', j0', c, hblk0', pblk0', MI', hsB,
     hmiB, hc0', hj0', hc1, hn1, hn1pos, hsum, hcj', hF1, hP1, hstat1⟩ := hinv
-  dsimp only at hstk1 hos1 hlen1 hreg1 hvh hsB hmiB hc0' hj0' hc1 hn1 hF1 hP1 hstat1
+  dsimp only at hstk1 hos1 hlen1 hreg1 hvh hvR hsB hmiB hc0' hj0' hc1 hn1 hF1 hP1 hstat1
   subst stk1 os1
   have hstat1' := hstat1
   obtain ⟨wbits, hsh, wb, wblk, sblk, B, hws, hwbits, hhs1, hhs32, hhrw, hhev, hhsz, hprw, hpev, hpsz, r_sh, hsh16,
@@ -462,12 +490,12 @@ theorem dbK2_loop_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     simp only [dbK2_exit_mk _ _ _ _ hlenX]
     exact dbK2_after h hsB hmiB hc0' hj0' hstat1 (by rw [hlenX]; exact hlen1)
       (fun x hx => (RegEnv.lookup_set_ne r1 _ _ (fun e => hx e.symm)).trans (hreg1 x hx))
-      ⟨_, RegEnv.lookup_set_eq _ hvh⟩ hF3 hss3 hpl3 hn1pos hsum hcj' hP3 hexit
+      ⟨_, RegEnv.lookup_set_eq _ hvh⟩ ⟨.int .u32 (BitVec.ofNat 32 oldHv.toNat), by rw [hvR, dbK2_regEnv_set_set]⟩ hF3 hss3 hpl3 hn1pos hsum hcj' hP3 hexit
   · simp only [hle, ↓reduceIte]
     refine vcBranch_zero_fb ?_
     try dsimp only
     simp only [dbK2_exit_mk _ _ _ _ (rfl : r1.length = r1.length)]
-    exact dbK2_after h hsB hmiB hc0' hj0' hstat1 hlen1 hreg1 ⟨vh, hvh⟩ hF_a hrda hpl_a hn1pos hsum hcj'
+    exact dbK2_after h hsB hmiB hc0' hj0' hstat1 hlen1 hreg1 ⟨vh, hvh⟩ ⟨vR, hvR⟩ hF_a hrda hpl_a hn1pos hsum hcj'
       (dbK2_P_lift hPa) hexit
 
 end Zlib.Proof

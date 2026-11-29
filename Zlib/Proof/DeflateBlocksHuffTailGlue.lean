@@ -329,7 +329,7 @@ theorem blockPost_finish_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → dbN1_RestSlackO prog.tags m3 dw) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .i32 flush] (.int .u32 3) m3 os := by
   refine ⟨?_, fun h => absurd h (by decide), dbP1x_Y_same
-    (fun _ => ⟨readNatField?_of_readIntField?_nonneg hmav (by omega), hsn.1, hsn.2⟩) (fun h => absurd h (by decide))⟩
+    (fun _ => ⟨⟨readNatField?_of_readIntField?_nonneg hmav (by omega), hsn.1, hsn.2⟩, hlk⟩) (fun h => absurd h (by decide))⟩
   rcases hstep with ⟨hlib3, flush', sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO', hargs, hinv0, hinv1, _, _,
     _, _, _, _, s_ni1, s_ai1, s_no1, s_ao1, -⟩
   have hA : stBid = dw.stBid ∧ flush = flush' := by
@@ -396,7 +396,7 @@ theorem huffFinishObl_of_empty {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn (by omega) ⟨hx.1, hx.2.2.2.2⟩
-    (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
+    (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hlkE hsl => ?_)
     (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
   · have hsl := dbD1_slack_of_pre2 hpre3
     obtain ⟨⟨⟨_, _, _, _, _, _, dw3, _, _, _, _, hargs3, hsp3, _, _, _, _, hinv3, _, _, _, _, hpo3, hpd3, _⟩, _,
@@ -412,7 +412,7 @@ theorem huffFinishObl_of_empty {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       (blockPost_finish_of_step (hslkX := hsl) hstep hpd3 (hpo3.trans rpb3.symm) hsn3 (hlk3.trans hlk) hma3 ⟨lv3, hlv3, hlv30⟩
         (step_availIn_zero hstep hai) hf4')))
   · exact hKr _ _ _ (hcomp _ _ _ (deflateBlockPost_of_step hpre2.1 hstep
-      (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inr (by decide)) (fun _ => hf4'))))
+      (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inr (by decide)) (fun _ => hf4') (fun _ => hlkE.trans hlk))))
   · have hmav3 : readIntField? prog.tags m3 (.ptr dwq.stBid 0) "internal_state" "match_available" = some 0 := by
       unfold readIntField? at hmaP ⊢; rw [hflds _ (by simp)]; exact hmaP
     have hlv3 : readIntField? prog.tags m3 (.ptr dwq.stBid 0) "internal_state" "level" = some lvP := by

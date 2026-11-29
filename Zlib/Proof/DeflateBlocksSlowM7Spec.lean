@@ -88,7 +88,8 @@ def dbP4_FlushPendingPostM7 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState
     let pendAfterBits := pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0)
     (∀ b, (TouchesBlock mr b ∨ mb b) →
       b = sb ∨ b = dw.stBid ∨ (8 ≤ bv ∧ b = dw.pbufBid) ∨
-        (min pendAfterBits availOut > 0 ∧ PtrBlock nextOut = some b))
+        (min pendAfterBits availOut > 0 ∧ PtrBlock nextOut = some b)) ∧
+    (ErrnoReadable m os → ErrnoReadable m' os')
 
 /-- The relaxed `flush_pending` spec for `deflate_slow`. -/
 abbrev dbP4_FlushPendingSpecM7 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler) :=

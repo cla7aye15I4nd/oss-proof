@@ -134,7 +134,7 @@ theorem dbH2_prevTail_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨sblk7, hsb7, hms7, _⟩ := htbm.blk1Rel sblk hsb
   obtain ⟨sblk8, hsb8, hms8, _⟩ := hbm8.blkRel sblk7 hsb7
   obtain ⟨sblk9, hsb9, hms9, _⟩ := hbm9.blkRel sblk8 hsb8
-  obtain ⟨hstk1, hos1, _, hreg1, stB', hb', pb', hs', ws', c0, j0, hblk0, pblk0, hsL, _, _, hss1, _, hfr1, _⟩ := hex
+  obtain ⟨hstk1, hos1, _, hreg1, hrR, stB', hb', pb', hs', ws', c0, j0, hblk0, pblk0, hsL, _, _, hss1, _, hfr1, _⟩ := hex
   have hsM : (dbH2_rM MI r' bfv).lookup "s" = some (.ptr stBid 0, huffSPtrTy) := by
     unfold dbH2_rM
     rw [RegEnv.lookup_set_ne _ _ _ (by decide)]
@@ -195,7 +195,7 @@ theorem dbH2_prevTail_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   exact hF K L s0 r r' m m3 m5 m6 os n stB' flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf oldL oldD MI
     m7 m8 m9 bfv ⟨r1, stk1, mm1, os1⟩ (c0 + j0) m10 m11 m12 hctx hpost h3 hle hFa htbm hsn7 hL7 hD7 hby hbfv
     hbm8 hrd8 hbm9 hrd9
-    ⟨hstk1, hos1, by assumption, hreg1, stB', hb', pb', hs', ws', c0, j0, hblk0, pblk0, hsL, by assumption,
+    ⟨hstk1, hos1, by assumption, hreg1, hrR, stB', hb', pb', hs', ws', c0, j0, hblk0, pblk0, hsL, by assumption,
       by assumption, hss1, by assumption, hfr1, by assumption⟩
     hss1_rd hbm10 hrd10 hbm11 hrd11 hbm12 hrd12
 

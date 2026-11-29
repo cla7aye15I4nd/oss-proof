@@ -30,26 +30,40 @@ theorem dbTF_fastBreakM11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   rw [← hst] at hlvl
   exact dbA2_fhb_of_inv hinv hlvl (by omega)
 
-/-- The fast block contract under the dispatch entry conditions. -/
+/-- `deflate_fast` against exactly the frozen `DeflateFastPre` / `FrozenDeflateBlockPost`. -/
 noncomputable def dbTF_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (fun m os args => DeflateFastPre prog gEnv m0 os0 m os args ∧ dbN1_EntryOk prog m args)
-      (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbP1x_deflateFastSpec h userExt longestMatch_byteEffect dbTF_fastBreakM11
+      (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+  dbP1x_dropEntry (fun _ _ _ hp => hp.1)
+    (dbP1x_deflateFastSpec h userExt longestMatch_byteEffect dbTF_fastBreakM11)
 
-/-- `deflate_slow` against the frozen types: `hHor` (Q1) and `hLv` (M22 in the loop invariant) discharged;
-open `hFlO` (prev-arm re-entry at its exit memory), `hMaC` (lazy-literal arm after the tally,
-including the C9 callee obligation). -/
+/-- `deflate_huff` against exactly the frozen `DeflateFastPre` / `FrozenDeflateBlockPost`. -/
+noncomputable def dbTF_deflateHuffSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
+      (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+  dbP1x_dropEntry (fun _ _ _ hp => hp.1) (dbP1x_deflateHuffSpec h userExt)
+
+/-- `deflate_rle` against exactly the frozen `DeflateFastPre` / `FrozenDeflateBlockPost`. -/
+noncomputable def dbTF_deflateRleSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
+      (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+  dbP1x_dropEntry (fun _ _ _ hp => hp.1) (dbP1x_deflateRleSpec h userExt)
+
+/-- `deflate_slow` against exactly the frozen `DeflateSlowPre` / `FrozenDeflateBlockPost`; open `hFlO`
+(prev-arm re-entry at its exit memory), `hMaC` (lazy-literal arm after the tally, including the C9 callee
+obligation). -/
 noncomputable def dbTF_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hFlO : dbQ1_PrevFlushObl2 prog gEnv m0 os0)
     (hMaC : dbQ1_MaContObl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (fun m os args => DeflateSlowPre prog gEnv m0 os0 m os args ∧ dbN1_EntryOk prog m args)
-      (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbP1x_deflateSlowSpec h userExt longestMatch_byteEffect dbQ1_slowHorizon_holds
-    (dbQ1_prevFlush_of h userExt _ _ _ _ (dbQ1_prevFlushObl_of h hFlO))
-    (dbQ1_maArm_of h userExt _ _ _ _ (dbQ1_maFacts_holds h) hMaC) dbTF_slowLevel_holds
+      (DeflateSlowPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+  dbP1x_dropEntry (fun _ _ _ hp => hp.1.1)
+    (dbP1x_deflateSlowSpec h userExt longestMatch_byteEffect dbQ1_slowHorizon_holds
+      (dbQ1_prevFlush_of h userExt _ _ _ _ (dbQ1_prevFlushObl_of h hFlO))
+      (dbQ1_maArm_of h userExt _ _ _ _ (dbQ1_maFacts_holds h) hMaC) dbTF_slowLevel_holds)
 
 end Zlib.Proof.DeflateBlocks

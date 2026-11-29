@@ -123,7 +123,7 @@ theorem dbP1x_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem}
       readIntField? prog.tags (dropBlks m_after bs) (.ptr dw.stBid off) st fld =
         readIntField? prog.tags m_after (.ptr dw.stBid off) st fld :=
     fun _ _ _ => readIntField?_congr_block prog.tags hst_d
-  rcases fz with ⟨dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, f2, fI, f3, f4, f5, heff, htouch⟩
+  rcases fz with ⟨dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, f2, fI, f3, f4, f5, heff, htouch, hErr⟩
   have g1 : dw2.stBid = dw.stBid := by injection f1 with g; injection g with g1; exact g1.symm
   rw [g1] at f2
   have g2 : sb2 = sbL ∧ soff2 = soffL := by
@@ -148,7 +148,7 @@ theorem dbP1x_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem}
     dw2, sb2, soff2, nO2, aO2, aO2', mr, mb, f1, by rw [g1]; exact (readField?_congr_block _ hst_c.symm).trans f2,
     stackSlotExt_deflateStateInv_back hslot hsbL fI,
     (readField?_congr_block _ hsb_c.symm).trans f3, (readNatField?_congr_block _ hsb_c.symm).trans f4,
-    (readNatField?_congr_block _ hsb_d).trans f5, LocalEffect.post_drop hslot heff (fun _ _ hf => hf), htouch⟩
+    (readNatField?_congr_block _ hsb_d).trans f5, LocalEffect.post_drop hslot heff (fun _ _ hf => hf), htouch, dbE_errno_drop hslot hos hErr⟩
   · obtain ⟨ib, ioff, e1, e2, e3⟩ := hni_lt h
     have hib := hniL_not (by omega) ib (by simp [e1, PtrBlock])
     subst e1 e2
@@ -162,8 +162,8 @@ theorem dbP1x_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem}
     refine ⟨e1, (readField?_congr_block _ hst_d).trans e2, (readNatField?_congr_block _ hst_d).trans e3,
       fun hl => ?_, e5, e6, e7⟩
     rw [rid, rnd]; exact e4 (by rw [rid] at hl; exact hl)
-  · obtain ⟨e1, e2, e3⟩ := hrB h
-    exact ⟨e1, (readNatField?_congr_block _ hst_d).trans e2, by rw [rid, rnd]; exact e3⟩
+  · obtain ⟨e1, e0, e2, e3⟩ := hrB h
+    exact ⟨e1, e0, (readNatField?_congr_block _ hst_d).trans e2, by rw [rid, rnd]; exact e3⟩
   · have := h22 a b c ((readIntField?_congr_block _ hst_c.symm).symm.trans d)
     simp only [deflateEmitTuple, rnc, ric, rnd, rid] at this ⊢
     exact this
@@ -181,13 +181,47 @@ def dbP1x_StatusOk (prog : Prog) (m : Mem) (args : List Val) : Prop :=
   ∀ (stBid : BlockId) (fl : BitVec IntKind.i32.bits), args = [.ptr stBid 0, .int .i32 fl] →
     ∀ st, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "status" = some st → st ≠ 666
 
+/-- The errno clause of the frozen block post from the chain post: without output the errno block is outside
+the frame (it is neither the stream cell nor owned); with output the chain post carries it. -/
+theorem dbP1x_errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
+    (hp : DeflateBlockPre prog gEnv m0 os0 m os args)
+    (hpo : dbN1_BlockPostOld prog gEnv m0 os0 m os args rv m' os') :
+    ErrnoReadable m os → ErrnoReadable m' os' := by
+  rcases hp with ⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
+      _, hinv, _, _, _, _, _, _, _, hfresh, _, hsberr, -⟩
+  subst hsp hstrm
+  obtain ⟨hne_sb, hne_own⟩ := dbE_errno_ne hlib hfresh hsberr
+  rcases hpo with ⟨hos, _, sPtr2, flush2, strmPtr2, sb2, soff2, dw2, nI2, nI2', nO2, nO2', aI2, aI2', aO2, aO2',
+      look', mav', pend', r, hargs2, hsp2, hstrm2, _, _, hinv2, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, _, _, hno_lt, _, _, _, _, _, _, _, _, hfp, _, _, _⟩
+  subst hsp2 hstrm2 hos
+  have e1 : dw.stBid = dw2.stBid := (Val.ptr.inj (List.cons.inj (hargs.symm.trans hargs2)).1).1
+  have es : Val.ptr sb soff = Val.ptr sb2 soff2 := by
+    have g := hinv2.1.2.2.2.2.2.2.2.1
+    rw [← e1] at g
+    exact Option.some.inj (hinv.1.2.2.2.2.2.2.2.1.symm.trans g)
+  injection es with es1 es2
+  subst es1 es2
+  obtain rfl := deflateWitness_eq_of_inv hinv hinv2 e1
+  intro herr
+  by_cases hlt : aO2' < aO2
+  · obtain ⟨_, _, _, _, _, _, _, hE⟩ := hno_lt hlt
+    exact hE herr
+  · exact dbE_errno_of_frame hfp (by
+      rintro (h | h | ⟨h, _⟩)
+      · exact hne_sb h
+      · exact hne_own h
+      · exact hlt h) herr
+
 /-- The chain post (with `dbP1x_Y`) is the Phase-2 frozen block post. -/
 theorem dbP1x_frozenPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
-    (he : dbP1x_StatusOk prog m args)
+    (he : dbP1x_StatusOk prog m args) (hp : DeflateBlockPre prog gEnv m0 os0 m os args)
     (hpo : dbN1_BlockPostN prog gEnv m0 os0 m os args rv m' os') :
     FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m' os' := by
   have hsl := hpo.2
+  have hE := dbP1x_errno hp hpo.1.1.1
   obtain ⟨⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,
@@ -199,15 +233,17 @@ theorem dbP1x_frozenPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have hslN : DeflateRestSlack prog.tags m' dw := hsl dw (by rw [hargs]; rfl)
   refine ⟨⟨hos, hlib, _, flush, _, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO', look', mav', pend', r,
     hargs, rfl, rfl, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao, r_ni', r_ai', r_no', r_ao',
-    r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt, hr13,
-    fun h => ⟨Option.some.inj (r_mav'.symm.trans (of1 h).1), (of1 h).2.1, (of1 h).2.2⟩,
+    r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq,
+    fun h => (hno_lt h).imp fun _ => Exists.imp fun _ ⟨a, b, c, d, e, _⟩ => ⟨a, b, c, d, e⟩, hr13,
+    fun h => ⟨Option.some.inj (r_mav'.symm.trans (of1 h).1.1), Option.some.inj (r_lk'.symm.trans (of1 h).2),
+      (of1 h).1.2.1, (of1 h).1.2.2⟩,
     fun h1 => ⟨hr1 h1, ?_⟩,
     fun h0 hne => of21 h0 aO' pend' r_ao' r_pd' hne,
     fun _ _ _ h6 => absurd rfl (he _ _ hargs 666 h6),
     fun h0 h5 hr01 hlt => of23 dw aI aI' aO aO' rfl h0 h5 hr01 r_ai r_ai' r_ao r_ao' hlt,
     hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, hslN⟩,
     dw, sb, soff, nO, aO, aO', [], _, by rw [hargs]; rfl, hinv.1.2.2.2.2.2.2.2.1, hinv, r_no, r_ao, r_ao',
-    localEffect_tighten_gen heff hfp, fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) id⟩
+    localEffect_tighten_gen heff hfp, fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) id, hE⟩
   have hr1v : r = 1 := BitVec.eq_of_toInt_eq (by rw [h1]; decide)
   exact (hx _ flush hargs (by rw [hret, hr1v])).2
 
@@ -218,7 +254,7 @@ noncomputable def dbP1x_toFrozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hP : ∀ m os args, Pre m os args → DeflateBlockPre prog gEnv m0 os0 m os args ∧ dbN1_EntryOk prog m args) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn Pre (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   dbA1_FrozenCallSpec_convert f (fun _ _ _ hp => hp)
-    (fun _ _ _ _ _ _ hp hpo => dbP1x_frozenPost_of (fun st fl ha => (hP _ _ _ hp).2 st fl ha) hpo)
+    (fun _ _ _ _ _ _ hp hpo => dbP1x_frozenPost_of (fun st fl ha => (hP _ _ _ hp).2 st fl ha) (hP _ _ _ hp).1 hpo)
     (fun {mc m os args bs} hs hp => by
       have hm := f.spec.pre_mono (m_clean := mc) (m := m) (os := os) (args := args) bs hs.next_le hs.abs_clean
         hs.agree hs.lt_next hs.is_stack
@@ -269,5 +305,33 @@ noncomputable def dbP1x_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {o
       (fun m os args => DeflateSlowPre prog gEnv m0 os0 m os args ∧ dbN1_EntryOk prog m args)
       (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   dbP1x_toFrozen (dbN1_deflateSlowSpecS h userExt hLmEff hHor hFl hMa hLv) (fun _ _ _ hp => ⟨hp.1.1.1, hp.2⟩)
+
+/-- The `status ≠ FINISH_STATE` narrowing follows from the Phase-2c frozen `DeflateBlockPre`. -/
+theorem dbP1x_entry_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {args : List Val} (hp : DeflateBlockPre prog gEnv m0 os0 m os args) :
+    dbN1_EntryOk prog m args := by
+  rcases hp with ⟨_, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _, _, _,
+    ⟨st, hst, _, h666⟩, -⟩
+  subst hsp
+  intro stBid fl ha st' hst'
+  have e := (Val.ptr.inj (List.cons.inj (ha.symm.trans hargs)).1).1
+  subst e
+  obtain rfl := Option.some.inj (hst'.symm.trans hst)
+  exact h666
+
+/-- Drop the (now implied) `dbN1_EntryOk` conjunct of a block-function pre. -/
+noncomputable def dbP1x_dropEntry {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
+    {fn : FnDef} {P : Mem → OSState → List Val → Prop}
+    {Post : Mem → OSState → List Val → Val → Mem → OSState → Prop}
+    (hPB : ∀ m os args, P m os args → DeflateBlockPre prog gEnv m0 os0 m os args)
+    (f : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn
+      (fun m os args => P m os args ∧ dbN1_EntryOk prog m args) Post) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn P Post :=
+  dbN1_strengthenPre f (fun _ _ _ hp => ⟨hp, dbP1x_entry_of_pre (hPB _ _ _ hp)⟩)
+    (fun {mc m os args bs} hs hp => by
+      have hm := f.spec.pre_mono (m_clean := mc) (m := m) (os := os) (args := args) bs hs.next_le hs.abs_clean
+        hs.agree hs.lt_next hs.is_stack
+      rw [f.pre_eq] at hm
+      exact (hm ⟨hp, dbP1x_entry_of_pre (hPB _ _ _ hp)⟩).1)
 
 end Zlib.Proof

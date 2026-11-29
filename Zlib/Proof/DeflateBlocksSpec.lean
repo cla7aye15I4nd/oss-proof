@@ -452,7 +452,7 @@ def dbN1_BlockPostOld (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       nextOut' = .ptr ob (Int64.ofInt (ooff.toInt + (availOut - availOut'))) ∧
       Readable m' nextOut (availOut - availOut') ∧
       PreservesOutsideRange m m' ob ooff availOut ∧
-      (availOut' = 0 ∨ Writable m' nextOut' availOut')) ∧
+      (availOut' = 0 ∨ Writable m' nextOut' availOut') ∧ (ErrnoReadable m os → ErrnoReadable m' os')) ∧
     (r.toInt = 1 ∨ r.toInt = 3 →
       pend' = 0 ∧
       readField? prog.tags m' sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
@@ -514,6 +514,36 @@ def dbN1_BlockPreOld (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     dbN1_RestSlackO prog.tags m dw ∧
     (∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
 
+/-- `ErrnoReadable` across a frame that does not allow the errno block. -/
+theorem dbE_errno_of_frame {m m' : Mem} {os : OSState} {S : BlockId → Prop}
+    (hfp : FramePreserved m m' S) (hn : ¬ S os.errnoBlk) (h : ErrnoReadable m os) : ErrnoReadable m' os := by
+  obtain ⟨blk, hb, hc⟩ := h
+  exact ⟨blk, (hfp.1 _ (by simp [hb]) hn).trans hb, hc⟩
+
+/-- `ErrnoReadable` across a `LocalEffect` (no mutation ranges, no frees) whose block set excludes errno. -/
+theorem dbE_errno_of_localEffect {m m' : Mem} {os os' : OSState} {S A : BlockId → Prop}
+    (heff : LocalEffect m m' os os' [] S A (fun _ => False)) (hn : ¬ S os.errnoBlk)
+    (h : ErrnoReadable m os) : ErrnoReadable m' os := by
+  obtain ⟨blk, hb, hc⟩ := h
+  exact ⟨blk, (heff.2.2.1 _ (by simp [hb]) (touchesBlock_nil _) hn id).trans hb, hc⟩
+
+/-- The errno block is neither the stream cell nor an owned block. -/
+theorem dbE_errno_ne {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {sb : BlockId} {dw : DeflateWitness}
+    (hlib : LibGlobalsOk prog gEnv m0 os0 m os) (hfresh : HeapBlocksFreshFromLib m0 os0 dw.ownedList)
+    (hsberr : sb ≠ os0.errnoBlk) : os.errnoBlk ≠ sb ∧ os.errnoBlk ∉ dw.ownedList := by
+  have he : os.errnoBlk = os0.errnoBlk := hlib.2.2.errnoBlkEq
+  exact ⟨fun h => hsberr (by rw [← h, he]), fun h => (hfresh _ h).2 he⟩
+
+/-- `ErrnoReadable` transported to the clean memory / dropped exit memory of a stack-slot extension. -/
+theorem dbE_errno_drop {m_clean m m_after : Mem} {os os' : OSState} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m) (hos : os' = os)
+    (hErr : ErrnoReadable m os → ErrnoReadable m_after os') :
+    ErrnoReadable m_clean os → ErrnoReadable (dropBlks m_after bs) os' := fun h0 => by
+  have hnot : os.errnoBlk ∉ bs := hslot.not_mem_of_isSome (by obtain ⟨b, hb, _⟩ := h0; simp [hb])
+  have hA := hErr (h0.congr (hslot.agree _ hnot)); rw [hos] at hA ⊢
+  exact hA.congr (dropBlks_blocks_not_mem _ _ hnot)
+
 /-- C6: the two output disjunctions of the internal pres, combined into the frozen form. -/
 theorem dbC6_comb {m : Mem} {nO : Val} {aO : Nat} {S : BlockSet}
     (h1 : aO = 0 ∨ Writable m nO aO) (h2 : aO = 0 ∨ DisjointFrom nO S) :
@@ -570,6 +600,10 @@ def dbP1x_Fin (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   readIntField? tags m (.ptr stBid 0) "internal_state" "block_start" =
     (readNatField? tags m (.ptr stBid 0) "internal_state" "strstart").map Nat.cast
 
+/-- The finish-clause facts with `lookahead = 0` (Phase 2c). -/
+def dbP1x_FinL (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  dbP1x_Fin tags m stBid ∧ readNatField? tags m (.ptr stBid 0) "internal_state" "lookahead" = some 0
+
 /-- `sym_next = 0 ∧ block_start = strstart` (after `FLUSH_BLOCK`). -/
 def dbP1x_SnBs (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   readNatField? tags m (.ptr stBid 0) "internal_state" "sym_next" = some 0 ∧
@@ -589,7 +623,7 @@ def dbP1x_Y (prog : Prog) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : P
   ∀ (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (r : BitVec IntKind.u32.bits) sb soff,
     args = [.ptr stBid 0, .int .i32 flush] → ret = .int .u32 r →
     readField? prog.tags m' (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
-    (r.toInt = 2 ∨ r.toInt = 3 → dbP1x_Fin prog.tags m' stBid) ∧
+    (r.toInt = 2 ∨ r.toInt = 3 → dbP1x_FinL prog.tags m' stBid) ∧
     (r.toInt = 0 → ∀ aO' p', readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some aO' →
       readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "pending" = some p' → aO' ≠ 0 → p' = 0) ∧
     (∀ (dw : DeflateWitness) aI aI' aO aO', dw.stBid = stBid → 0 ≤ flush.toInt → flush.toInt ≤ 5 →
@@ -620,11 +654,15 @@ theorem dbP1x_Fin.congr {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
   simp only [readNatField?_congr_block tags h, readIntField?_congr_block tags h]
   exact hf
 
+theorem dbP1x_FinL.congr {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
+    (h : m2.blocks stBid = m1.blocks stBid) (hf : dbP1x_FinL tags m1 stBid) : dbP1x_FinL tags m2 stBid :=
+  ⟨hf.1.congr h, by rw [readNatField?_congr_block tags h]; exact hf.2⟩
+
 /-- `dbP1x_Y` at a return point whose `avail_out` is unchanged (clause 23 vacuous). -/
 theorem dbP1x_Y_intro {prog : Prog} {m m' : Mem} {args : List Val} {ret : Val}
     (hfin : ∀ (stBid : BlockId) (fl : BitVec IntKind.i32.bits) (r : BitVec IntKind.u32.bits),
       args = [.ptr stBid 0, .int .i32 fl] → ret = .int .u32 r → (r.toInt = 2 ∨ r.toInt = 3) →
-      dbP1x_Fin prog.tags m' stBid)
+      dbP1x_FinL prog.tags m' stBid)
     (h21 : ∀ (stBid : BlockId) (fl : BitVec IntKind.i32.bits) (r : BitVec IntKind.u32.bits) sb soff,
       args = [.ptr stBid 0, .int .i32 fl] → ret = .int .u32 r → r.toInt = 0 →
       readField? prog.tags m' (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
@@ -646,7 +684,7 @@ theorem dbP1x_Y_intro {prog : Prog} {m m' : Mem} {args : List Val} {ret : Val}
 theorem dbP1x_Y_mk {prog : Prog} {m m1 : Mem} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
     {r : BitVec IntKind.u32.bits} {sb : BlockId} {soff : Int64}
     (hstrm1 : readField? prog.tags m1 (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff))
-    (hfin : r.toInt = 2 ∨ r.toInt = 3 → dbP1x_Fin prog.tags m1 stBid)
+    (hfin : r.toInt = 2 ∨ r.toInt = 3 → dbP1x_FinL prog.tags m1 stBid)
     (h21 : r.toInt = 0 → ∀ aO' p', readNatField? prog.tags m1 (.ptr sb soff) "z_stream_s" "avail_out" = some aO' →
       readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "pending" = some p' → aO' ≠ 0 → p' = 0)
     (hao : readNatField? prog.tags m1 (.ptr sb soff) "z_stream_s" "avail_out" =
@@ -683,7 +721,7 @@ theorem dbP1x_Y_retarget {prog : Prog} {m m1 m2 : Mem} {args : List Val} {rv : V
 /-- `dbP1x_Y` at a return from `m` to itself (clause 23 vacuous). -/
 theorem dbP1x_Y_same {prog : Prog} {m : Mem} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
     {r : BitVec IntKind.u32.bits}
-    (hfin : r.toInt = 2 ∨ r.toInt = 3 → dbP1x_Fin prog.tags m stBid)
+    (hfin : r.toInt = 2 ∨ r.toInt = 3 → dbP1x_FinL prog.tags m stBid)
     (h21 : r.toInt = 0 → ∀ sb soff,
       readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
       ∀ aO' p', readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some aO' →
@@ -1180,7 +1218,8 @@ theorem deflateBlockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     exact ⟨ib, ioff, e1, e2, e3.imp id (readable_congr_dr (fun b _ => hblks b))⟩
   · obtain ⟨ob, ooff, e1, e2, e3, e4, e5⟩ := hno_lt h
     exact ⟨ob, ooff, e1, e2, readable_congr_dr (fun b _ => hblks b) e3,
-      PreservesOutsideRange.congr_blocks_right hblks e4, e5.imp id (writable_congr_dr (fun b _ => hblks b))⟩
+      PreservesOutsideRange.congr_blocks_right hblks e4, e5.1.imp id (writable_congr_dr (fun b _ => hblks b)),
+      fun h0 => (e5.2 h0).congr (hblks _)⟩
   · obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := hr13 h
     refine ⟨e1, by rw [rf]; exact e2, by rw [rn]; exact e3, fun hl => ?_, e5, e6, e7⟩
     rw [ri, rn]; exact e4 (by rw [ri] at hl; exact hl)
@@ -1381,7 +1420,7 @@ theorem deflateBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after :
     have hob := hnoL_not (by omega) ob (by simp [e1, PtrBlock])
     subst e1 e2
     exact ⟨ob, ooff, rfl, rfl, readable_drop_blk hob e3, hslot.drop_preservesOutsideRange hob e4,
-      e5.imp id (writable_drop_blk hob)⟩
+      e5.1.imp id (writable_drop_blk hob), dbE_errno_drop hslot hos e5.2⟩
   · obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := hr13 h
     refine ⟨e1, (readField?_congr_block _ hst_d).trans e2, (readNatField?_congr_block _ hst_d).trans e3,
       fun hl => ?_, e5, e6, e7⟩

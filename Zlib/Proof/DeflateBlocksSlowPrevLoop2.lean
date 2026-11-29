@@ -53,6 +53,7 @@ def dbH2_insInv (prog : Prog) : SymState → Nat → SymState → Prop := fun s0
 def dbH2_LoopExit (prog : Prog) (s0 s1 : SymState) : Prop :=
   s1.stack = s0.stack ∧ s1.os = s0.os ∧ s1.regs.length = s0.regs.length ∧
   (∀ x, x ≠ "hash_head" → s1.regs.lookup x = s0.regs.lookup x) ∧
+  (∃ v, s1.regs = s0.regs.set "hash_head" v ipTy) ∧
   ∃ (stBid hb pb : BlockId) (hs ws c0 j0 : Nat) (hblk0 pblk0 : Block),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) ∧
     readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "strstart" = some c0 ∧
@@ -61,6 +62,11 @@ def dbH2_LoopExit (prog : Prog) (s0 s1 : SymState) : Prop :=
     readNatField? prog.tags s1.mem (.ptr stBid 0) "internal_state" "prev_length" = some 0 ∧
     dbH2_Frame stBid hb pb s0.mem s1.mem ∧
     dbD4_P prog.tags stBid hb pb hs ws hblk0 pblk0 s1.mem (c0 + j0)
+
+/-- The register clause of the loop exit: the loop only assigns `hash_head`. -/
+theorem dbH2_LoopExit_regs {prog : Prog} {s0 s1 : SymState} (h : dbH2_LoopExit prog s0 s1) :
+    ∃ v, s1.regs = s0.regs.set "hash_head" v ipTy :=
+  h.2.2.2.2.1
 
 def dbH2_rest5 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat) : List AnnStmt :=

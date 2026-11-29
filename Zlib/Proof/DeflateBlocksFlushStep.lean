@@ -32,8 +32,8 @@ theorem flushBlock_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       DeflateStateInv prog.tags gEnv m2 (.ptr sb soff) dw)
     (hfpp : FrozenFlushPendingPost prog gEnv m0 os0 m2 os [.ptr sb soff] .void m3 os) :
     DeflateBlockStep prog gEnv m0 os0 me os [.ptr stBid 0, .int .i32 flush] m3 := by
-  rcases hp with ⟨⟨_, sPtr, flush', strmPtr, sbp, soffp, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
-      htc, hinv, _, _, _, _, _, _, hsb, _, _, _, r_ni, r_ai, r_no, r_ao, _, hwr, hdisj, _⟩,
+  rcases hp with ⟨⟨hlibE, sPtr, flush', strmPtr, sbp, soffp, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
+      htc, hinv, _, _, _, _, _, _, hsb, hfreshE, _, hsberrE, r_ni, r_ai, r_no, r_ao, _, hwr, hdisj, _⟩,
       sP2, fl2, lvl, hargs2, hlvl, hlvl0, _⟩
   subst hsp hstrmp
   have hA : stBid = dw.stBid ∧ flush = flush' := by
@@ -69,7 +69,7 @@ theorem flushBlock_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   -- `flush_pending`
   rcases hfpp with ⟨⟨_, _, hlib3, strmP3, sb3, soff3, dw3, nO2, nO3, aO2, aO3, pd2, pd3, bv2, bv3, hargs3,
     hstrm3, hinv3a, hinv3b, hacc3, hzs3, hint3, r_no2, r_ao2, r_no3, r_ao3, _, _, _, _, _, _, hrest⟩,
-    _, _, _, _, _, _, _, mr3, mb3, _, _, _, _, _, _, heff3, _⟩
+    _, _, _, _, _, _, _, mr3, mb3, _, _, _, _, _, _, heff3, _, hErr3⟩
   have e3 : strmP3 = .ptr sb soff := (List.cons.inj hargs3).1.symm
   subst e3
   simp only [Val.ptr.injEq] at hstrm3
@@ -193,7 +193,16 @@ theorem flushBlock_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hlen : ((min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO : Nat) : Int) =
         (aO : Int) - (aO3 : Int) := by omega
     have hlenN : aO - aO3 = min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO := by omega
-    refine ⟨ob, ooff, rfl, by rw [g2, hlen], by rw [hlenN]; exact g3, ?_, g5⟩
+    have hEN := dbE_errno_ne hlibE hfreshE hsberrE
+    have hnst : os.errnoBlk ≠ dw.stBid := fun h => hEN.2 (by rw [h]; simp [DeflateWitness.ownedList])
+    have hnpb : os.errnoBlk ≠ dw.pbufBid := fun h => hEN.2 (by rw [h]; simp [DeflateWitness.ownedList])
+    have hE1 : ErrnoReadable me os → ErrnoReadable m1 os := dbE_errno_of_frame hfp1 (by
+      rintro (h | h | h)
+      · exact hEN.1 h
+      · exact hnst h
+      · exact hnpb h)
+    have hE2 : ErrnoReadable m1 os → ErrnoReadable m2 os := dbE_errno_of_localEffect heff12 hnst
+    refine ⟨ob, ooff, rfl, by rw [g2, hlen], by rw [hlenN]; exact g3, ?_, g5, fun h0 => hErr3 (hE2 (hE1 h0))⟩
     exact (PreservesOutsideRange.of_blocks_eq (hob2.trans hob1)).trans g4
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
     rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
