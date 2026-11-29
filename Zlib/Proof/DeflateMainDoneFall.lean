@@ -106,7 +106,7 @@ theorem dm_done_fall_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   obtain ⟨_, hne, hfresh, hsbp3, hwr3, hin3, hrd3, hin3', hao3⟩ := dm_db_m3 E
   obtain ⟨_, hx, f0, f5, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
   subst hdw
-  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, _⟩, hstat, hpdm, hlex, hacc⟩ := hd
+  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, hmid9⟩, hstat, hpdm, hlex, hacc⟩ := hd
   obtain ⟨hsbpm, hobw, hdO, hdI⟩ := dm_mm_facts hpo hinv3 hsbp3 hwr3 hin3'
   have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
       m1 os := by
@@ -190,7 +190,7 @@ theorem dm_done_fall_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   have hsl4 : DeflateRestSlack prog.tags m4 dw :=
     dm_slack_ffp hsl' (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
         first | decide | exact absurd rfl h2)) ⟨_, rbvz⟩ hbv8r (by omega)
   have hStep : DMStep prog gEnv m0 os0 m2 m4 os sb soff dw :=
     dm_step_hfl hinv2 hsbo hsbrw hdisj hobrw hLH hbvN hfp (dmt_local_refl hlib4 hinv4 hsl4)
@@ -369,7 +369,8 @@ theorem dm_done_fall_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv3 hi; subst e
     rw [hsn4] at g1; injection g1 with g1; exact absurd g1.symm g2
-  refine ⟨⟨hC4, hprog, hinv4, hextra, hlf4, hidle, fun _ hs6 => h7 (hst4 ▸ hs6), h8, hkeepS⟩,
+  refine ⟨⟨hC4, hprog, hinv4, hextra, hlf4, hidle, fun _ hs6 => h7 (hst4 ▸ hs6), h8, hkeepS,
+    fun he => hStep.errno (S.errno (hmid9.2 he))⟩,
     by rw [hst4]; exact hstat, fun h4' => absurd h4' hf4, ?_,
     fun aI' aO' h1 _ _ => (by rw [r_ai4] at h1; injection h1 with h1; exact h1.symm),
     fun aO' p' _ _ hp => (by rw [hpd4] at hp; injection hp with hp; exact hp.symm),
@@ -405,7 +406,7 @@ theorem dm_done_ret_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
   obtain ⟨_, hne, hfresh, hsbp3, hwr3, hin3, hrd3, hin3', hao3⟩ := dm_db_m3 E
   obtain ⟨_, hx, f0, f5, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
   subst hdw
-  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, _⟩, hstat, hpdm, hlex, hacc⟩ := hd
+  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, hmid9⟩, hstat, hpdm, hlex, hacc⟩ := hd
   obtain ⟨hsbpm, hobw, hdO, hdI⟩ := dm_mm_facts hpo hinv3 hsbp3 hwr3 hin3'
   have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
       m1 os := by
@@ -488,7 +489,7 @@ theorem dm_done_ret_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
   have hsl4 : DeflateRestSlack prog.tags m4 dw :=
     dm_slack_ffp hsl' (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
         first | decide | exact absurd rfl h2)) ⟨_, rbvz⟩ hbv8r (by omega)
   have hstb4 : ∃ b, m4.blocks dw.stBid = some b := by
     obtain ⟨b, hb, _⟩ := hinv4.owned_heap _ hstO; exact ⟨b, hb⟩
@@ -696,7 +697,7 @@ theorem dm_done_ret_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
       have haI : aI3 = 0 := by unfold deflateEmitTuple at h0; simp only at h0; omega
       subst haI; subst hp0
       exact hidle s_ai3 hl hf4 rpd3
-  refine ⟨⟨hC5, ?_, hprog, ?_, ?_⟩, ?_, ?_, ?_⟩
+  refine ⟨⟨hC5, ?_, hprog, ?_, ?_⟩, ⟨?_, ?_, ?_⟩, fun he => hStep5.errno (S.errno (hmid9.2 he))⟩
   · intro _ _ _ _ _ aO' ha _ _ _ _ _ h2' h3
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     rw [r_ao5] at h2'; injection h2' with e; exact absurd e.symm h3

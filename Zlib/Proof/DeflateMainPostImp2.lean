@@ -84,7 +84,8 @@ theorem dmp_zlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hsb_tc : TypedCell prog.tags m (.ptr sb 0) (.structTy "z_stream_s"))
     (heff : LocalEffect m m' os os mr mb (fun _ => False) (fun _ => False))
     (hfoot : ∀ b, (TouchesBlock mr b ∨ mb b) → b = sb ∨ b ∈ dw.ownedList ∨ NB b)
-    (hNB : ∀ b, NB b → ¬ owned b ∧ (∀ p ∈ v.streams, p.1 ≠ b) ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw) :
+    (hNB : ∀ b, NB b → ¬ owned b ∧ (∀ p ∈ v.streams, p.1 ≠ b) ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
+    (hErrK : ErrnoReadable m os → ErrnoReadable m' os) :
     ZlibInv prog gEnv m0 os0 v owned m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
     hsw0_mem, hsw0_kind, hsw0_inv, hsb_not_own, hsw0_own, hsw0_fresh⟩ := hInv.lookup_stream hhas
@@ -180,7 +181,7 @@ theorem dmp_zlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         obtain ⟨b, hb, _⟩ := (hgz gw hgw).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
         have h1 := hgz_un gw hgw gw.gzBid (by simp [GzWitness.ownedList])
         exact heff.2.2.1 gw.gzBid (by simp [hb]) h1.1 h1.2 id))
-    (fun _ _ h1 h2 => absurd h1 h2)
+    (fun _ _ h1 h2 => absurd h1 h2) (Or.inr (hErrK hInv.errnoReadable))
 
 private theorem dmp_args_map_void_rev (args : List Val) :
     match args.reverse with
@@ -325,7 +326,8 @@ theorem dmp_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
        | some (.ptr inner) => match inner.unqual with | .structTy "z_stream_s" => true | _ => false
        | _ => false) ∧
       args[0]?.bind PtrBlock = some b)
-    (hpo : FrozenDeflatePostC prog gEnv m0 os0 m os args ret m' os') :
+    (hpo : FrozenDeflatePostC prog gEnv m0 os0 m os args ret m' os')
+    (hErrK : ErrnoReadable m os → ErrnoReadable m' os') :
     ∃ cv,
       (if deflateTU_fn_deflate.retTy.isVoid = true then cv = .void
         else Sem.castVal m' deflateTU_fn_deflate.retTy ret = some cv) ∧
@@ -397,7 +399,7 @@ theorem dmp_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
       rcases hwr with h0 | ⟨⟨b5, o5, blk5, hp5, hb5, hrw5, _⟩, _⟩
       · omega
       · subst hp5; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb; exact ⟨blk5, hb5, hrw5⟩
-    have hInv' := dmp_zlibInv hInv hhas hinv0 hinv' ⟨hacc'.2.2.2, hslk'⟩ htc heff hfoot' hNB
+    have hInv' := dmp_zlibInv hInv hhas hinv0 hinv' ⟨hacc'.2.2.2, hslk'⟩ htc heff hfoot' hNB hErrK
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r, mr, mb, (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect heff, fun b _ htm => ?_, (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_,
       hInv'⟩
@@ -529,6 +531,6 @@ theorem deflate_safe_of_tail38 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (fun v owned m os args hi hc hw => ⟨dm_preImp h hi hc,
       DMExtra.ofRest hi.2.2.2.1 (hobl.extra h v owned m os args hi hc hw)⟩)
     (fun v owned m os args ret m' os' hi hc hw hmod hpo =>
-      dmp_postImp v owned m os args ret m' os' hi hc hw hmod hpo.1.1)
+      dmp_postImp v owned m os args ret m' os' hi hc hw hmod hpo.1.1 hpo.2.2)
 
 end Zlib.Proof

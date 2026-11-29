@@ -31,7 +31,7 @@ theorem dmInitFallB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   obtain ⟨_, _, hne, _⟩ := dmI_inv8 E C.1 C.2.1 C.2.2.1 C.2.2.2.1
   have Sc := S
   obtain ⟨_, hinv10, _, _, _, haiE, _, _, _, nOa, nO10, aOa, aO10, s_noa, s_aoa, s_no10, s_ao10, _, hnoEq, hnoLt, _,
-    _, hle310, hsl10⟩ := Sc
+    _, hle310, hsl10, _⟩ := Sc
   obtain ⟨hpre, hx, f0, f5, hmu, hlibc, _, _, hao, _, hmut, hrd, hdw, hinv, hinv3, _, _, h6, _, hs42, _⟩ := E
   obtain ⟨_, _, _, _, _, hst9⟩ := C
   obtain ⟨p3, hp3, hp30, hfp1, _⟩ := h4b
@@ -271,7 +271,7 @@ theorem dmInitFallB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     rw [hai10] at h2; injection h2 with h2; subst h2
     exact (hLt _).2.2
   refine ⟨⟨⟨hC, hprog, hinv10, hextra, hlf10, fun _ _ _ hpd => ?_,
-    fun h6' => (by rw [hst10] at h6'; cases h6'), fun h6' => (by rw [hs3] at h6'; cases h6'), hkeep⟩,
+    fun h6' => (by rw [hst10] at h6'; cases h6'), fun h6' => (by rw [hs3] at h6'; cases h6'), hkeep, S.errno⟩,
     by rw [hst10]; decide, hpd10, hhdr, hlex,
     ⟨fun _ hs5 hlt5 => by rw [hst10] at hs5; injection hs5 with hs5; omega,
      fun aI3 aIm _ _ _ r1 r2 _ _ _ _ => Or.inr (by

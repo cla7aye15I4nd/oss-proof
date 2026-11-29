@@ -125,9 +125,37 @@ theorem dm_blk_i11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m1 
   obtain ⟨rfl, rfl⟩ := hs2
   have e4 := deflateStateInv_unique_de hinv hinvA
   subst e4
-  obtain ⟨hm0, hsn, hbk⟩ := r11 hb
+  obtain ⟨hm0, _, hsn, hbk⟩ := r11 hb
   subst hm0
   exact ⟨t_mv, hsn, hbk⟩
+
+/-- The block post's `finish_*` clause: `lookahead = 0` at the exit (I12 after `status = FINISH_STATE`). -/
+theorem dm_blk_look {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m1 : Mem} {os os1 : OSState}
+    {sb : BlockId} {soff : Int64} {dw : DeflateWitness} {flush : BitVec IntKind.i32.bits}
+    {bs : BitVec IntKind.u32.bits}
+    (hinv : DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw)
+    (hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs) m1 os1)
+    (hb : bs.toInt = 2 ∨ bs.toInt = 3) :
+    readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "lookahead" = some 0 := by
+  obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
+    hsp, hret, _, hinvA, _, _, _, _, _, _, _, _, _, _, _, t_lk, _, _, _, _, _, _, _, _, _, r11, _⟩, _⟩ := hbp
+  subst hsp hsP
+  injection hargs with e1 e2
+  injection e2 with e2 _
+  injection e2 with _ e2
+  subst e2
+  injection hret with _ e3
+  subst e3
+  have hs1 := dm_inv_strm hinv
+  have hs2 := dm_inv_strm hinvA
+  rw [← e1, hs1] at hs2
+  simp only [Option.some.injEq, Val.ptr.injEq] at hs2
+  obtain ⟨rfl, rfl⟩ := hs2
+  have e4 := deflateStateInv_unique_de hinv hinvA
+  subst e4
+  obtain ⟨_, hl0, _, _⟩ := r11 hb
+  subst hl0
+  exact t_lk
 
 /-- The I11 obligation of `dm_slack_st` after a `status = FINISH_STATE` store following `finish_*`. -/
 theorem dm_h11_fin {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {strm : Val} {dw : DeflateWitness}
@@ -190,12 +218,12 @@ theorem dm_db_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hstO : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have hpbO : dw.pbufBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have S1c := S1
-  obtain ⟨hlib1, hinv1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hleS, hsl1⟩ := S1c
+  obtain ⟨hlib1, hinv1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hleS, hsl1, _⟩ := S1c
   obtain ⟨stblk, hstb1, _, _⟩ := hinv1.owned_heap dw.stBid hstO
   have L12 : DMLocal prog gEnv m0 os0 m1 m2 os sb soff dw := by
     rcases h2 with ⟨hb, hmut, hrd⟩ | ⟨_, rfl⟩
     · have hinv2 := dmg_inv_after_statusK h hinv1 hsbo hne hmut hrd (by decide) (fun h => absurd h (by decide))
-        (fun _ => by decide)
+        (fun _ => by decide) (fun h => absurd rfl h)
       have hTs := dm_st_rf h hmut hstb1 hne
       exact dm_local_mut' "status" hlib1 hinv1 hfresh hmut hinv2 hTs
         (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hrd] at hv; injection hv with hv; omega)
@@ -203,7 +231,13 @@ theorem dm_db_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
           (dm_h11_fin hinv1 hTs (dm_blk_i11 hinv hbp (by
             rcases hb with e | e
             · exact Or.inl (by have := dm_u32_toInt e (by decide); simpa using this)
-            · exact Or.inr (by have := dm_u32_toInt e (by decide); simpa using this)))) hsl1)
+            · exact Or.inr (by have := dm_u32_toInt e (by decide); simpa using this))))
+          (fun _ => Or.inl (by
+            unfold readNatField?; rw [hTs _ (by decide)]
+            exact dm_blk_look hinv hbp (by
+              rcases hb with e | e
+              · exact Or.inl (by have := dm_u32_toInt e (by decide); simpa using this)
+              · exact Or.inr (by have := dm_u32_toInt e (by decide); simpa using this)))) hsl1)
         (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
     · exact dmt_local_refl hlib1 hinv1 hsl1
   obtain ⟨stblk2, hstb2, _, _⟩ := L12.2.1.owned_heap dw.stBid hstO
@@ -372,6 +406,7 @@ theorem dmDBRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   obtain ⟨hsbo, hne, hfresh, hsbp3, hwr3, hin3, hrd3, hin3', hao3⟩ := dm_db_m3 E
   obtain ⟨_, _, f0, _, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
   subst hdw
+  have hmidE := hd.1.errno
   obtain ⟨⟨hpo, _, hinvm, _⟩, _⟩ := hd
   obtain ⟨hsbpm, hobw, hdO, hdI⟩ := dm_mm_facts hpo hinv3 hsbp3 hwr3 hin3'
   have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
@@ -397,7 +432,8 @@ theorem dmDBRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
       readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt :=
     fun dw' hi => by
       have e := deflateStateInv_unique_de hinv3 hi; subst e; unfold readIntField?; rw [hrd]; simp
-  refine ⟨⟨dm_compose_in 0 hpo hinv3 hwr3 hin3 hrd3 S ?_, DeflateXCL0.toL f0 hlf3 hM'.2⟩, hXE'⟩
+  refine ⟨⟨dm_compose_in 0 hpo hinv3 hwr3 hin3 hrd3 S ?_, DeflateXCL0.toL f0 hlf3 hM'.2⟩, hXE',
+    fun he => S.errno (hmidE he)⟩
   intro aI aI' aO aO' wrap0 hd0 s_ai s_ao t_ai t_ao _ hgz
   rw [v_ai] at t_ai; injection t_ai with t_ai; subst t_ai
   rw [v_ao] at t_ao; injection t_ao with t_ao; subst t_ao

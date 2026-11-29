@@ -192,7 +192,7 @@ theorem dmTrailerC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rintro s' ⟨rfl, hf4⟩
   refine vcStmtListGen_append (J := fun s' => s' = dmS sb soff flush dw.stBid lf mm os ∧ 0 < w)
     (fun _ => rfl) (fun _ => rfl) ?_ ?_
-  · exact dmt_if2 h userExt B hwm ⟨hwr1, hwr2⟩
+  · exact dmt_if2 h userExt B hwm ⟨hwr1, hwr2.1⟩
       (fun _ => dmt_post_ret 1 hd.1 hd.2.1 hA3 (fun e => absurd e (by decide)) f1) (fun hp => ⟨rfl, hp⟩)
   rintro s' ⟨rfl, hwp⟩
   exact hw' hf4 w hwm hwp

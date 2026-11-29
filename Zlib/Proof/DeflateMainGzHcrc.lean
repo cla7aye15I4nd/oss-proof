@@ -41,7 +41,7 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨stblk, hstb, _⟩ := hinvm.owned_heap _ hstO
   have hrdI : readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "status" = some 113 := by
     unfold readIntField?; rw [hrd']; rfl
-  have hinv' := dm_inv_after_status h hinvm Fsbo Fne hmut' hrdI
+  have hinv' := dm_inv_after_status h hinvm Fsbo Fne hmut' hrdI (by rw [hs103]; simp)
   have hTs := dm_st_rf h hmut' hstb Fne
   have hl1 := dmt_local_mut_st hlibm hinvm hslm Ffresh hmut' hinv' hTs hrdI (fun h => absurd h (by decide)) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   obtain ⟨bv, hbvm, hbv8⟩ := dmg_bv8 h hxm hinvm
@@ -80,7 +80,7 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsl8 : DeflateRestSlack prog.tags mB dw :=
     dm_slack_ffp hl1.2.2.1 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
       (by omega)
   obtain ⟨⟨_, _, hsthd, _⟩, _⟩ := hnd
   have hTB : ∀ fld, fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) → fld ≠ "status" →
@@ -102,7 +102,7 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have s_aoC : readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "avail_out" = some aO8 := by
       rw [readNatField?_congr_block _ hSC]; exact s_ao8
     have hao8 : aO8 = 0 := by omega
-    refine dmtPostWCL_mk f1 (dmt_lf3 hinv3 hrd) (dmtXEC_hdr hinv3 (by rw [s_aoC, hao8]) hTl hstf hrdI (by decide) (by unfold readNatField?; rw [hTs "sym_next" (by decide)]; exact ho.2.2.2.2.1)) (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
+    refine dmtPostWCL_mk' (fun h => hstep.errno (hmid.errno h)) f1 (dmt_lf3 hinv3 hrd) (dmtXEC_hdr hinv3 (by rw [s_aoC, hao8]) hTl hstf hrdI (by decide) (by unfold readNatField?; rw [hTs "sym_next" (by decide)]; exact ho.2.2.2.2.1)) (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
       ?_ ?_ ?_ ?_
     · have eO : aO = aO3 := by rw [s_ao3] at h2; exact (Option.some.inj h2).symm
       have eO' : aO' = aO8 := by rw [s_aoC] at h4; exact (Option.some.inj h4).symm
@@ -156,7 +156,8 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := hmid.2.2.2.2.1
       unfold readIntField? at this ⊢; rw [hTB "last_flush" (by decide) (by decide)]; exact this
     refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha hi hg => ?_, hinv8, hxB, hlfB,
-      hmid.2.2.2.2.2.1, fun h6 => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, by rw [hstatusB]; decide, fun _ => by rw [hpd8, ep],
+      hmid.2.2.2.2.2.1, fun h6 => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0),
+      fun he => hstep.errno (hmid.errno he)⟩, by rw [hstatusB]; decide, fun _ => by rw [hpd8, ep],
       fun hh => absurd (hh 113 hstatusB) (by decide), fun hg => absurd hg hgz3,
       fun _ _ _ => by unfold readNatField?; rw [hTB "sym_next" (by decide) (by decide)]; exact ho.2.2.2.2.1, hpo8 ep, dmg_acct_vac hgz3⟩,
       fun sv hsv => ?_⟩

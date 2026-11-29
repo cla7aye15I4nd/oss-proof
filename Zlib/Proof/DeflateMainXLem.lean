@@ -287,11 +287,28 @@ theorem dmEntryFin_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   exact hf sb soff fl r dw rfl hr hr2 hfl hm
     ((readIntField?_congr_block _ (hslot.agree _ (hslot.not_mem_of_some hblk))).trans hstatus)
 
+/-- The errno clause of a post across a block-table extension. -/
+theorem dmErr_ext {m m1 m2 : Mem} {os os' : OSState} (hblks : ∀ b, m2.blocks b = m1.blocks b)
+    (h : ErrnoReadable m os → ErrnoReadable m1 os') : ErrnoReadable m os → ErrnoReadable m2 os' :=
+  fun h0 => (h h0).congr (hblks _)
+
+/-- The errno clause of a post across the stack-slot drop. -/
+theorem dmErr_drop {m_clean m m_after : Mem} {os os' : OSState} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m) (hos : os' = os)
+    (h : ErrnoReadable m os → ErrnoReadable m_after os') :
+    ErrnoReadable m_clean os → ErrnoReadable (dropBlks m_after bs) os' := fun h0 => by
+  have hnot : os.errnoBlk ∉ bs := hslot.not_mem_of_isSome (by obtain ⟨b, hb, _⟩ := h0; simp [hb])
+  have hA := h (h0.congr (hslot.agree _ hnot))
+  subst hos
+  exact hA.congr (dropBlks_blocks_not_mem _ _ hnot)
+
 /-- `DeflatePostW` frame obligations. -/
 theorem dm_frameW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : DeflateMainFrameW prog gEnv m0 os0 :=
   ⟨fun hs hp hpo => dm_heffC hs hp hpo.1.1,
-   fun hle hb hpo => ⟨⟨frozenDeflatePostC_ext hle hb hpo.1.1, dmX_ext hb hpo.1.2⟩, ⟨dmXETail_ext hb hpo.2.1, hpo.2.2⟩⟩,
-   fun hs hk hp hpo => ⟨⟨dm_dropC hs hk hp hpo.1.1, dmX_drop hs hp hpo.1.2⟩, ⟨dmXETail_drop hs hp hpo.2.1, dmEntryFin_drop hs hp hpo.2.2⟩⟩⟩
+   fun hle hb hpo => ⟨⟨frozenDeflatePostC_ext hle hb hpo.1.1, dmX_ext hb hpo.1.2⟩,
+     ⟨dmXETail_ext hb hpo.2.1.1, hpo.2.1.2⟩, dmErr_ext hb hpo.2.2⟩,
+   fun hs hk hp hpo => ⟨⟨dm_dropC hs hk hp hpo.1.1, dmX_drop hs hp hpo.1.2⟩,
+     ⟨dmXETail_drop hs hp hpo.2.1.1, dmEntryFin_drop hs hp hpo.2.1.2⟩, dmErr_drop hs hpo.1.1.1.1 hpo.2.2⟩⟩
 
 /-- Reads of `avail_in` / `avail_out` survive the `ERR_RETURN` `msg` write. -/
 theorem dm_msgw_nat {tags : TypeEnv} {m mc m1 : Mem} {os : OSState} {sb : BlockId} {soff : Int64}

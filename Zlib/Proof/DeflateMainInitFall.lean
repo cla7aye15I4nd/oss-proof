@@ -49,7 +49,7 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
   obtain ⟨hlib, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
   rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hd, hpt, htc, hinv0, ⟨ti, hti⟩, ⟨to_, hto⟩,
-    ⟨dt, hdt⟩, hown, hgz, _, _, hsbo, hfr, hm0, _, hni, hai, hno0, hao0, _, hwro, _⟩
+    ⟨dt, hdt⟩, hown, hgz, _, _, hsbo, hfr, hm0, hsbe0, hni, hai, hno0, hao0, _, hwro, _⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have hdw0 := deflateStateInv_unique_de hinv0 hinv; subst hdw0
@@ -109,7 +109,7 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
   obtain ⟨⟨_, _, hlib10, sp4, sb4, soff4, dw4, nO9', nO10, aO9', aO10, pend, pend', bv, bv', hargs4, hpt4, hinvA,
     hinv10, hacc10, hsf, hstf, hno9', hao9', hno10, hao10, hpd9, hpd10', hbv9, hbv10, hbvE, _, hlenA, hlenB, _, _,
     hlenP, hpor10, hfp10, hspp10, hnhl10⟩, sbF, soffF, dwF, nOF, aOF, pendF, bvF, mrF, mbF, hargsF, hinvF, hnoF, haoF,
-    hpdF, hbvF, hleF, hfootF⟩ := hfp
+    hpdF, hbvF, hleF, hfootF, hfpE⟩ := hfp
   injection hargs4 with e3 _; subst e3; injection hpt4 with e3 e4; subst e3 e4
   have e5 := deflateStateInv_unique_de hinv9 hinvA; subst e5
   injection hargsF with e6 _; injection e6 with e6 e7; subst e6 e7
@@ -211,13 +211,14 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
   have hsl9 : DeflateRestSlack prog.tags m9 dw0 :=
     dm_slack_st (fun fld hf h2 => F3 fld (fun e => by subst e; simp [restSlackFields] at hf) h2)
       (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega) ⟨_, hs42⟩
-      (fun v hv _ => by rw [hst9] at hv; injection hv with hv; omega) hsl3
+      (fun v hv _ => by rw [hst9] at hv; injection hv with hv; omega)
+      (fun hv => by rw [hst9] at hv; injection hv with hv; omega) hsl3
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13bv, _⟩ :=
     hinv9.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hsl10 : DeflateRestSlack prog.tags m10 dw0 :=
     dm_slack_ffp hsl9 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv10
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv10
       (by omega)
   -- the output block and read-only blocks
   have hobO : ob ∉ dw0.ownedList ∧ ob ≠ sb := by
@@ -396,7 +397,10 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
     injection h3 with h3; injection h4 with h4; omega
   refine ⟨⟨⟨hC, hprog, hinv10, hextra, hlf10, fun a b c _ => hidle a b c,
     fun h6' => (by rw [hst10] at h6'; cases h6'), dm_fc_of h rfl rfl hfc,
-    fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩,
+    fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_, fun he => hfpE (he.congr (F1 _
+      (by obtain ⟨b, hb, _⟩ := he; simp [hb]) (Ne.symm hne)
+      (by rw [hlib.2.2.errnoBlkEq]; exact Ne.symm (hfr dw0.pbufBid hpbO).2)
+      (by rw [hlib.2.2.errnoBlkEq]; exact Ne.symm hsbe0)))⟩,
     by rw [hst10]; decide, hpd10, hhdr, hlex,
     ⟨fun _ hs5 hlt5 => by rw [hst10] at hs5; injection hs5 with hs5; omega,
      fun aI3 aIm _ _ _ r1 r2 _ _ _ _ => Or.inr (by

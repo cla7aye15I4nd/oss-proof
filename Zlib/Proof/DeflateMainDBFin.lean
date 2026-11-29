@@ -36,12 +36,12 @@ theorem dm_db_step0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   have hstO : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have hpbO : dw.pbufBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have S1c := S1
-  obtain ⟨hlib1, hinv1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hleS, hsl1⟩ := S1c
+  obtain ⟨hlib1, hinv1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hleS, hsl1, _⟩ := S1c
   obtain ⟨stblk, hstb1, _, _⟩ := hinv1.owned_heap dw.stBid hstO
   have L12 : DMLocal prog gEnv m0 os0 m1 m2 os sb soff dw := by
     rcases h2 with ⟨hb, hmut, hrd⟩ | ⟨_, rfl⟩
     · have hinv2 := dmg_inv_after_statusK h hinv1 hsbo hne hmut hrd (by decide) (fun h => absurd h (by decide))
-        (fun _ => by decide)
+        (fun _ => by decide) (fun h => absurd rfl h)
       have hTs := dm_st_rf h hmut hstb1 hne
       exact dm_local_mut' "status" hlib1 hinv1 hfresh hmut hinv2 hTs
         (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hrd] at hv; injection hv with hv; omega)
@@ -49,7 +49,13 @@ theorem dm_db_step0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
           (dm_h11_fin hinv1 hTs (dm_blk_i11 hinv hbp (by
             rcases hb with e | e
             · exact Or.inl (by have := dm_u32_toInt e (by decide); simpa using this)
-            · exact Or.inr (by have := dm_u32_toInt e (by decide); simpa using this)))) hsl1)
+            · exact Or.inr (by have := dm_u32_toInt e (by decide); simpa using this))))
+          (fun _ => Or.inl (by
+            unfold readNatField?; rw [hTs _ (by decide)]
+            exact dm_blk_look hinv hbp (by
+              rcases hb with e | e
+              · exact Or.inl (by have := dm_u32_toInt e (by decide); simpa using this)
+              · exact Or.inr (by have := dm_u32_toInt e (by decide); simpa using this)))) hsl1)
         (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
     · exact dmt_local_refl hlib1 hinv1 hsl1
   have L13 := L12
@@ -183,7 +189,7 @@ theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   obtain ⟨hsbo, hne, hfresh, hsbp3, hwr3, hin3, hrd3, hin3', hao3⟩ := dm_db_m3 E
   obtain ⟨_, hx, f0, f5, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, hguard⟩ := E
   subst hdw
-  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, _⟩, hstat, _, hlex, _⟩ := hd
+  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, hmid9⟩, hstat, _, hlex, _⟩ := hd
   obtain ⟨hsbpm, hobw, hdO, hdI⟩ := dm_mm_facts hpo hinv3 hsbp3 hwr3 hin3'
   have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
       m1 os1 := by
@@ -329,7 +335,7 @@ theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     exact (hL hg).2
   have hinv2 := S.2.1
   have hS2 := S
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsl2⟩ := hS2
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsl2, _⟩ := hS2
   have hextra : DMExtra prog gEnv m0 m2 [.ptr sb soff, .int .i32 flush] := by
     refine ⟨hx.zerr, fun sb' soff' fl' dw' ha hi sn se ss bs' lvl bv r1 r2 r3 r4 r5 r6 => ?_,
       fun sb' soff' fl' dw' ha hi lf' hlf' => ?_, fun sb' soff' fl' dw' ha hi hp => ?_,
@@ -362,7 +368,8 @@ theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     rw [hN _ (by decide)] at g1
     obtain ⟨bs', ss', b1, b2', b3⟩ := gs mm os sb soff flush dw bs m1 os hinvm hbp sn g1 g2
     exact ⟨bs', ss', (hI _ (by decide)).trans b1, (hN _ (by decide)).trans b2', b3⟩
-  refine ⟨⟨hC, DeflateProgressG.toL lf f0 hlf3 hprog, hinv2, hextra, hlf2, hidle, fun hf hs6 => absurd hf4 hf, h8, hkeep⟩,
+  refine ⟨⟨hC, DeflateProgressG.toL lf f0 hlf3 hprog, hinv2, hextra, hlf2, hidle, fun hf hs6 => absurd hf4 hf, h8, hkeep,
+    fun he => S.errno (hmid9.2 he)⟩,
     Or.inr hst2, fun _ => hst2,
     fun _ _ _ _ _ _ _ _ _ _ _ _ hlt4 _ _ => absurd hf4 (by omega),
     fun aI' aO' h1 _ _ => (by rw [v_ai] at h1; injection h1 with h1; exact h1.symm),

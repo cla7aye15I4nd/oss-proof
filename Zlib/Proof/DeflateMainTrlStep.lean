@@ -23,6 +23,15 @@ def DMLocal (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mA mB : Mem) 
   LocalEffect mA mB os os [] (fun b => b = dw.stBid ∨ b = dw.pbufBid) (fun _ => False) (fun _ => False) ∧
   StackPostPreserved mA mB (fun _ => False)
 
+/-- A local state-block step keeps `errno` readable (its footprint is the heap state / `pending_buf`). -/
+theorem dmLocal_errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA mB : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
+    (hl : DMLocal prog gEnv m0 os0 mA mB os sb soff dw) : ErrnoReadable mA os → ErrnoReadable mB os :=
+  dm_errno_le hl.2.2.2.2.2.1 (touchesBlock_nil _) (by
+    rintro (e | e)
+    · exact dm_owned_ne_errno hl.1 hl.2.1 (b := dw.stBid) (by simp [DeflateWitness.ownedList]) e.symm
+    · exact dm_owned_ne_errno hl.1 hl.2.1 (b := dw.pbufBid) (by simp [DeflateWitness.ownedList]) e.symm)
+
 theorem dmt_local_blk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA mB : Mem} {os : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
     (hl : DMLocal prog gEnv m0 os0 mA mB os sb soff dw) {b : BlockId} (hs : (mA.blocks b).isSome = true)
@@ -64,7 +73,7 @@ theorem dmt_step_lfl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m
   have hS7 : m7.blocks sb = mm.blocks sb := dmt_local_blk hl1 (by simp [hsblk]) hsbst hsbpb
   obtain ⟨⟨_, _, _, sp, sbF, soffF, dwF, nO7, nO8, aO7, aO8, pend, pend', bv, bv', hargs, hpt, hinvA, hinv8, hacc8,
     hsf, hstf, s_no7, s_ao7, s_no8, s_ao8, hpd7, _, hbv7r, _, _, _, hlenA, _, _, hlenZ, hlenP, hpor8, hfp8, hspp8,
-    _⟩, sbF', soffF', dwF', nOF, aOF, pendF, bvF, mrF, mbF, hargsF, hinvF, hnoF, haoF, hpdF, hbvF, hleF, _⟩ := hfp
+    _⟩, sbF', soffF', dwF', nOF, aOF, pendF, bvF, mrF, mbF, hargsF, hinvF, hnoF, haoF, hpdF, hbvF, hleF, _, hfpE⟩ := hfp
   injection hargs with e3 _; subst e3; injection hpt with e3 e4; subst e3 e4
   have e5 := deflateStateInv_unique_de hinv7 hinvA; subst e5
   have hbvlt := hbv7 _ hbv7r
@@ -93,7 +102,8 @@ theorem dmt_step_lfl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m
   have hob7 : ∀ b, PtrBlock nO7 = some b → (mm.blocks b).isSome = true → m7.blocks b = mm.blocks b :=
     fun b hb hs => dmt_local_blk hl1 hs (hob_ne b hb).1 (hob_ne b hb).2.1
   refine ⟨hl2.1, hl2.2.1, fun h => ?_, ?_, ?_, ?_, ?_, fun w hw hw0 => ?_, fun b blk hb hp => ?_,
-    nO7, nO8, aO7, aO8, s_nom, s_aom, s_no9, s_ao9, by omega, fun h => ?_, fun h => ?_, ?_, ?_, ?_, hl2.2.2.1⟩
+    nO7, nO8, aO7, aO8, s_nom, s_aom, s_no9, s_ao9, by omega, fun h => ?_, fun h => ?_, ?_, ?_, ?_, hl2.2.2.1,
+    fun h => dmLocal_errno hl2 (hfpE (dmLocal_errno hl1 h))⟩
   · exact StreamAccumulatorsInit.congr_block hS9' (hacc8 (StreamAccumulatorsInit.congr_block hS7 h))
   · rw [readField?_congr_block _ hS9', hsf "msg" (by simp), readField?_congr_block _ hS7]
   · rw [readField?_congr_block _ hS9', hsf "next_in" (by simp), readField?_congr_block _ hS7]

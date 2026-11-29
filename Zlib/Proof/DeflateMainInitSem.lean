@@ -362,8 +362,22 @@ theorem dmI_inv9 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
   obtain ⟨hd, hro, hs8, hm8, hm9, hst9⟩ := C
   obtain ⟨i8, hsbo, hne, _⟩ := dmI_inv8 E hd hro hs8 hm8
   have hdw := E.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hinv5 := E.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hs42 := E.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hpo := E.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
   subst hdw
-  exact dm_inv_after_status h i8 hsbo hne hm9 hst9
+  have i6 := (dm_psm_inv hpo hinv5).1
+  have t6 := (dm_psm_inv hpo hinv5).2.1
+  have t7 := (dm_dict_inv hd i6).2.2
+  have hstO : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
+  have hst8 : m8.blocks dw.stBid = m7.blocks dw.stBid := by
+    obtain ⟨blk, hblk, _⟩ := (dm_dict_inv hd i6).1.owned_heap dw.stBid hstO
+    have hbne : dw.stBid ≠ sb := fun e => hsbo (e ▸ hstO)
+    exact (hm8.2.1 _ hbne).trans (hro.2.1 _ (lt_nextBlock_of_some hblk))
+  have e8 : readIntField? prog.tags m8 (.ptr dw.stBid 0) "internal_state" "status" =
+      readIntField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "status" := by
+    unfold readIntField?; rw [readField?_congr_block _ hst8, t7 _ (by decide), t6 _ (by decide)]
+  exact dm_inv_after_status h i8 hsbo hne hm9 hst9 (by rw [e8, hs42]; simp)
 
 theorem dmIPend_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) :

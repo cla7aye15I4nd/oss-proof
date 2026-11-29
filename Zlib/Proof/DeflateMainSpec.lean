@@ -328,6 +328,16 @@ theorem DeflateXExtraTail.toX {prog : Prog} {gEnv : Env} {m : Mem} {args : List 
     (he : DeflateEntryNotFinish prog gEnv m args ret m') :
     DeflateXExtra prog gEnv m args ret m' := ⟨h.1, h.2.1, h.2.2 hs, he⟩
 
+/-- The entry form of the not-finish clause (`DeflateXExtraT`'s second conjunct) is the frozen
+`DeflateEntryNotFinish` (both read `status` at the entry memory). -/
+theorem DeflateXExtraT.entry {prog : Prog} {gEnv : Env} {m : Mem} {args : List Val} {ret : Val} {m' : Mem}
+    (h : DeflateXExtraT prog gEnv m args ret m') : DeflateEntryNotFinish prog gEnv m args ret m' := h.2
+
+/-- `DeflateXExtraT` gives the frozen `DeflateXExtra`. -/
+theorem DeflateXExtraT.toX {prog : Prog} {gEnv : Env} {m : Mem} {args : List Val} {ret : Val} {m' : Mem}
+    (hs : DeflateSymRestAt prog gEnv m args m) (h : DeflateXExtraT prog gEnv m args ret m') :
+    DeflateXExtra prog gEnv m args ret m' := h.1.toX hs h.entry
+
 end DeflateMain
 
 
@@ -345,17 +355,27 @@ def DeflatePostWCL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (lf : I
 /-- `DeflatePostWF` as proved by the body (the `sym_next` clause under the entry rest clause). -/
 def DeflatePostWFT (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  DeflatePostW prog gEnv m0 os0 m os args ret m' os' ∧ DeflateMain.DeflateXExtraT prog gEnv m args ret m'
+  DeflatePostW prog gEnv m0 os0 m os args ret m' os' ∧ DeflateMain.DeflateXExtraT prog gEnv m args ret m' ∧
+    (ErrnoReadable m os → ErrnoReadable m' os')
 
 /-- `DeflatePostWF` as owed after the entry checks. -/
 def DeflatePostWFC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  DeflatePostWC prog gEnv m0 os0 m os args ret m' os' ∧ DeflateMain.DeflateXExtraC prog gEnv m args ret m'
+  DeflatePostWC prog gEnv m0 os0 m os args ret m' os' ∧ DeflateMain.DeflateXExtraC prog gEnv m args ret m' ∧
+    (ErrnoReadable m os → ErrnoReadable m' os')
 
 /-- `DeflatePostWF` as owed after the `last_flush` write. -/
 def DeflatePostWFCL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (lf : Int)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  DeflatePostWCL prog gEnv m0 os0 lf m os args ret m' os' ∧ DeflateMain.DeflateXExtraC prog gEnv m args ret m'
+  DeflatePostWCL prog gEnv m0 os0 lf m os args ret m' os' ∧ DeflateMain.DeflateXExtraC prog gEnv m args ret m' ∧
+    (ErrnoReadable m os → ErrnoReadable m' os')
+
+/-- The errno clause of `flush_pending`'s frozen post. -/
+theorem dm_fp_errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m' : Mem} {os os' : OSState}
+    {args : List Val} {ret : Val} (hfp : FrozenFlushPendingPost prog gEnv m0 os0 m os args ret m' os') :
+    ErrnoReadable m os → ErrnoReadable m' os' := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfoot⟩ := hfp
+  exact hfoot.2
 
 /-- Named hypothesis: the body VC of `deflate()` (segments 1–5). -/
 def DeflateMainVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -216,6 +216,12 @@ theorem dmGzElseFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := dm_int_le_nat hz hbv9
       omega)
     (fun hg => by rw [hgz9] at hg; cases hg)
+    (fun _ => by
+      have e8 : readIntField? prog.tags m8 (.ptr dw.stBid 0) "internal_state" "status" =
+          readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" := by
+        unfold readIntField?
+        rw [hTg "status" (by decide), readField?_congr_block _ hS65, hT5 _ (by decide), hT2 _ (by decide)]
+      rw [e8, (hs : readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 57)]; simp)
   have hl89 := dmt_local_mut_st hl68.1 hinv8 hl68.2.2.1 Ffresh hm9 hinv9 hTs hs9 (fun _ => by unfold readNatField?; rw [← hTs "sym_next" (by decide), hTF "sym_next" (by decide) (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide))) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl69 := dmt_local_trans hl68 hl89
   obtain ⟨sbk6, hsb6⟩ : ∃ sbk6, m6.blocks sb = some sbk6 := by
@@ -267,7 +273,7 @@ theorem dmGzElseFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hgi9 : readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "gzindex" = some 0 := by
     unfold readNatField?; rw [hTs _ (by decide), hr8]; rfl
   refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha' hi' hg _ _ _ _ _ _ _ _ => ?_, hinv9, hxB, hlf9,
-      hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, by rw [hs9]; decide,
+      hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0), fun he => hst09.errno (hmid.errno he)⟩, by rw [hs9]; decide,
       fun hh => by rcases hh with e | e | e <;> (rw [hs9] at e; injection e with e'; exact absurd e' (by decide)),
       fun _ => dmg_hdr_tr hhdrm ((hTF _ (by decide) (by decide) (by decide))) (hZF _ (by decide))
         (by unfold readNatField?; rw [hZF _ (by decide)]) (fun owned' b hown' hnb hbs hsm => ?_)

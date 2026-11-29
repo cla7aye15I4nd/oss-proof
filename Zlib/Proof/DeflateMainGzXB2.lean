@@ -121,7 +121,7 @@ theorem dmGzXFlushPure_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have haoC : readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "avail_out" = some 0 := by
       rw [readNatField?_congr_block _ hSC, s_aoB]; congr 1; omega
     show DeflatePostWFCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) mC os
-    refine dmtPostWCL_mk f1 (dmt_lf3 hinv3 hrd) (dmtXEC_hdr hinv3 haoC hTl hTB hsm (by decide) hi.2.2.2.2.1) (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO'' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
+    refine dmtPostWCL_mk' (fun h => hstep.errno (hmid.errno h)) f1 (dmt_lf3 hinv3 hrd) (dmtXEC_hdr hinv3 haoC hTl hTB hsm (by decide) hi.2.2.2.2.1) (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO'' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
       ?_ ?_ ?_ ?_
     · have hA := hA3 aO h2
       have hnn' : hd0 ≠ .null := fun hn => by rw [hn, hgz3] at h6; injection h6 with e; cases e
@@ -175,6 +175,7 @@ theorem dmGzXFlushPure_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := hmid.2.2.2.2.1
       unfold readIntField? at this ⊢; rw [hTBm "last_flush" (by decide)]; exact this
     -- next_out relation from the step
+    have hstepBE := hstepB.errno
     obtain ⟨_, _, _, _, _, _, _, _, _, nO1, nO2, aO1, aO2, t_no1, t_ao1, t_no2, t_ao2, hle12, heq12, hlt12, _⟩ :=
       hstepB
     rw [s_nom] at t_no1; injection t_no1 with e; subst e
@@ -204,7 +205,7 @@ theorem dmGzXFlushPure_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         hinvB, hxB, hlfB, hmid.2.2.2.2.2.1, fun h6' => by
           rw [hsB] at h6'; injection h6' with e
           exact absurd e (by decide),
-        hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, hsB, hhdrB,
+        hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0), fun he => hstepBE (hmid.errno he)⟩, hsB, hhdrB,
         fun hg' _ _ _ _ _ _ _ => (by rw [hgz3] at hg'; injection hg' with e; cases e),
         by unfold readNatField?; rw [hTBm "sym_next" (by decide)]; exact hi.2.2.2.2.1, hpoB ep⟩
     -- the header

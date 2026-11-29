@@ -79,6 +79,7 @@ theorem dmLeadRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpost' := hpost m mc m3 m4 os sb soff flush st lf dw hpre hx f1 f2 hao hmu hlibc hmut hrd hdw hinv hinv3 hpp hob
     hfp hao4
   subst hdw
+  have hfpE := dm_fp_errno hfp
   have hok_d := internalStateLayoutOK_of_init h
   obtain ⟨⟨_, _, _, sp4, sb4, soff4, dw4, _, _, _, _, _, _, _, _, hargs4, hpt4, hinvA, hinv4, _, _, hfldFP, _⟩, _⟩ := hfp
   injection hargs4 with e1 _; subst e1; injection hpt4 with e1 e2; subst e1 e2
@@ -124,7 +125,8 @@ theorem dmLeadRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   vc_steps
   rw [hK]
   refine ⟨⟨hP.1.toC, DeflateXCL0.toL f1 (fun dw' hi => by
-    have e := deflateStateInv_unique_de hinv3 hi; subst e; unfold readIntField?; rw [hrd]; simp) hP.2⟩, ?_⟩
+    have e := deflateStateInv_unique_de hinv3 hi; subst e; unfold readIntField?; rw [hrd]; simp) hP.2⟩, ?_,
+    fun he => (hfpE he).congr (hm5.2.1 _ (Ne.symm (dm_pre_stne hpre hlibc hinv)))⟩
   have hsbo := dm_pre_sbo hpre hinv
   have hne := dm_pre_stne hpre hlibc hinv
   have hsbst : sb ≠ dw4.stBid := fun e => hsbo (e ▸ by simp [DeflateWitness.ownedList])

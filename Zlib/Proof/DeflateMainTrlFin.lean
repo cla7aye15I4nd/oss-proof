@@ -106,13 +106,16 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hw9I : readIntField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "wrap" = some (-w0) := by
     have hw12 : w0 = 1 ∨ w0 = 2 := by omega
     rcases hw12 with rfl | rfl <;> (unfold readIntField?; rw [hrd9]; rfl)
-  have hinv9 := dmt_inv_after_wrap h hinv8 Fsbo Fne hm9 hw9I (by omega)
+  have hinv9 := dmt_inv_after_wrap h hinv8 Fsbo Fne hm9 hw9I (by omega) (fun _ => by
+    have h66 := hd.1.2.2.1 hf4
+    rw [← hI7 _ (by decide)] at h66
+    unfold readIntField? at h66 ⊢; rw [hstf "status" (by simp)]; exact h66)
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13bv, _⟩ :=
     hinv7.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hsl8 : DeflateRestSlack prog.tags m8 dw :=
     dm_slack_ffp hl1.2.2.1 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
       (by omega)
   have hl2 := dmt_local_mut "wrap" hlib8 hinv8 hsl8 Ffresh hm9 hinv9 hT9 (by simp [restSlackFields]) (by decide)
     (fun _ _ _ => ⟨-w0, hw9I, by omega⟩)
@@ -188,6 +191,7 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     intro e; injection e with e; omega
   refine dmtPostWCL_mkX (dmt_compose (if p9 = 0 then 1 else 0) hmid.1 hinv3 Fwr3 Fin3 hstep
     (fun aI aI' aO aO' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_)) ⟨?_, ?_, ?_, ?_⟩ hE
+    (fun he => hstep.errno (hmid.errno he))
   · have eO : aO = aO3 := by rw [s_ao3] at h2; exact (Option.some.inj h2).symm
     have eI : aI' = aIm := by rw [s_ai9] at h3; exact (Option.some.inj h3).symm
     have eO' : aO' = aO8 := by rw [s_ao9] at h4; exact (Option.some.inj h4).symm

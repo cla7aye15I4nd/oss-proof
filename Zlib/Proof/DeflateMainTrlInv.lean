@@ -30,7 +30,8 @@ theorem dmg_inv_setStatusK {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : Blo
     (hk : k ∈ ([42, 57, 69, 73, 91, 103, 113, 666] : List Int))
     (hbiK : k < 113 → ∀ bv, readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8)
     (hgzK : readField? tags m2 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null →
-      k ∉ ([69, 73, 91, 103] : List Int)) :
+      k ∉ ([69, 73, 91, 103] : List Int))
+    (hold : k ≠ 666 → readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666) :
     DeflateStateInv tags gEnv m2 (.ptr sb soff) dw := by
   have hn : ∀ fld, fld ≠ "status" →
       readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
@@ -49,7 +50,10 @@ theorem dmg_inv_setStatusK {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : Blo
     by rw [hzs]; exact hop, by unfold readNatField? at had ⊢; rw [hzs]; exact had,
     (hrf "strm" (by decide)).trans hstrm_f,
     ⟨k, hstN, hk⟩,
-    by rw [hi "wrap" (by decide)]; exact hwrap,
+    (let ⟨w, r, lo, hi', hn⟩ := hwrap; ⟨w, (hi "wrap" (by decide)).trans r, lo, hi', fun h => by
+      by_cases hk6 : k = 666
+      · rw [hstN, hk6]
+      · exact absurd (hn h) (hold hk6)⟩),
     by rw [hrf "gzhead" (by decide)]; exact hgz0,
     ?_, ?_, ?_, ?_, ?_,
     fun i hi' => by rw [hrv _ (by omega) (by omega), hrv _ (by omega) (by omega)]; exact hlt i hi',
@@ -168,7 +172,8 @@ theorem dmg_inv_after_statusK {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (hk : k ∈ ([42, 57, 69, 73, 91, 103, 113, 666] : List Int))
     (hbiK : k < 113 → ∀ bv, readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8)
     (hgzK : readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null →
-      k ∉ ([69, 73, 91, 103] : List Int)) :
+      k ∉ ([69, 73, 91, 103] : List Int))
+    (hold : k ≠ 666 → readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666) :
     DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw := by
   have hok := internalStateLayoutOK_of_init h
   have hcomp := internalStateSchemaComplete_of_init h
@@ -183,7 +188,7 @@ theorem dmg_inv_after_statusK {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   refine dmg_inv_setStatusK hinv (hother sb hsbne) (hother _ (Ne.symm n1)) (hother _ (Ne.symm n2))
     (hother _ (Ne.symm n3)) (hother _ (Ne.symm n4))
     ⟨sblk', hsb', hmeta.2.2.2.1.trans hsk, hmeta.2.2.1.trans hsp, by rw [hmeta.1]; exact hssz,
-      by rw [hmeta.2.1]; exact hsal⟩ ?_ ?_ hrd hk hbiK hgzK
+      by rw [hmeta.2.1]; exact hsal⟩ ?_ ?_ hrd hk hbiK hgzK hold
   · intro fld hfld
     unfold readField?
     cases hfl : fieldLayout? prog.tags (.structTy "internal_state") fld with
@@ -226,7 +231,8 @@ theorem dmt_inv_setWrap {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockI
     (hrv : ∀ (off : Nat), 212 ≤ off → off < 5968 → ∀ (ty : CTy),
       Sem.readVal tags m2 dw.stBid (Int64.ofNat off) ty = Sem.readVal tags m1 dw.stBid (Int64.ofNat off) ty)
     {w' : Int} (hwN : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "wrap" = some w')
-    (hw' : -2 ≤ w' ∧ w' ≤ 2) :
+    (hw' : -2 ≤ w' ∧ w' ≤ 2)
+    (hwS : w' < 0 → readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "status" = some 666) :
     DeflateStateInv tags gEnv m2 (.ptr sb soff) dw := by
   have hn : ∀ fld, fld ≠ "wrap" →
       readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
@@ -245,7 +251,7 @@ theorem dmt_inv_setWrap {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockI
     by rw [hzs]; exact hop, by unfold readNatField? at had ⊢; rw [hzs]; exact had,
     (hrf "strm" (by decide)).trans hstrm_f,
     by rw [hi "status" (by decide)]; exact hstat,
-    ⟨w', hwN, hw'⟩,
+    ⟨w', hwN, hw'.1, hw'.2, fun h => by rw [hi "status" (by decide)]; exact hwS h⟩,
     by rw [hrf "gzhead" (by decide)]; exact hgz0,
     ?_, ?_, ?_, ?_, ?_,
     fun i hi' => by rw [hrv _ (by omega) (by omega), hrv _ (by omega) (by omega)]; exact hlt i hi',
@@ -361,7 +367,8 @@ theorem dmt_inv_after_wrap {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hne : dw.stBid ≠ os.errnoBlk)
     (hmut : MemMutRange mc m3 dw.stBid 48 52)
     {w' : Int} (hrd : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "wrap" = some w')
-    (hw' : -2 ≤ w' ∧ w' ≤ 2) :
+    (hw' : -2 ≤ w' ∧ w' ≤ 2)
+    (hwS : w' < 0 → readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "status" = some 666) :
     DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw := by
   have hok := internalStateLayoutOK_of_init h
   have hcomp := internalStateSchemaComplete_of_init h
@@ -376,7 +383,7 @@ theorem dmt_inv_after_wrap {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine dmt_inv_setWrap hinv (hother sb hsbne) (hother _ (Ne.symm n1)) (hother _ (Ne.symm n2))
     (hother _ (Ne.symm n3)) (hother _ (Ne.symm n4))
     ⟨sblk', hsb', hmeta.2.2.2.1.trans hsk, hmeta.2.2.1.trans hsp, by rw [hmeta.1]; exact hssz,
-      by rw [hmeta.2.1]; exact hsal⟩ ?_ ?_ hrd hw'
+      by rw [hmeta.2.1]; exact hsal⟩ ?_ ?_ hrd hw' hwS
   · intro fld hfld
     unfold readField?
     cases hfl : fieldLayout? prog.tags (.structTy "internal_state") fld with

@@ -32,7 +32,7 @@ theorem dm_stepIn_of_blk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {
   obtain ⟨⟨hos, hlib, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
     hsp, _, _, hinvA, hinvB, hacc, hmsg, s_ni, s_ai, s_no, s_ao, t_ni, t_ai, t_no, t_ao, _, _, _, haI, haO, hniEq,
     hniLt, hnoEq, hnoLt, _, _, _, _, _, _, _, _, _, _, hflds, hpor, hfp, hspp, _, hslk⟩,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, hleF, _⟩ := hbp
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, hleF, _, hbE⟩ := hbp
   subst hos hsp hsP
   injection hargs with e1 _
   have hs1 := dm_inv_strm hinv
@@ -45,7 +45,7 @@ theorem dm_stepIn_of_blk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {
   refine ⟨rfl, hlib, hinvB, hacc, hmsg, ⟨nI, nI', aI, aI', s_ni, s_ai, t_ni, t_ai, haI, hniEq, hniLt⟩,
     hflds "gzhead" (by simp), fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hflds "wrap" (by simp)]; exact hw,
     hw0⟩, fun b blk hb hp => ?_, nO, nO', aO, aO', s_no, s_ao, t_no, t_ao, haO, hnoEq, hnoLt, hpor, hspp,
-    localEffect_tighten_gen hleF hfp, hslk⟩
+    localEffect_tighten_gen hleF hfp, hslk, hbE⟩
   by_cases hS : b = sb ∨ b ∈ dw.ownedList ∨ (aO' < aO ∧ PtrBlock nO = some b)
   · exfalso
     rcases hS with rfl | hO | ⟨hlt, hpb⟩
@@ -69,7 +69,7 @@ theorem dm_stepIn_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     DMStepIn prog gEnv m0 os0 mA mC os sb soff dw := by
   have hinvB := h1.2.1
   obtain ⟨_, _, hacc1, hmsg1, ⟨nI, nI', aI, aI', s_ni, s_ai, t_ni, t_ai, haI, hiEq, hiLt⟩, hgz1, hwr1, hro1, nO, nO',
-    aO, aO', s_no, s_ao, t_no, t_ao, haO, hnoEq, hnoLt, hpor1, hspp1, heff1, _⟩ := h1
+    aO, aO', s_no, s_ao, t_no, t_ao, haO, hnoEq, hnoLt, hpor1, hspp1, heff1, _, hE1⟩ := h1
   have hstO : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have hpbO : dw.pbufBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have hS : mC.blocks sb = mB.blocks sb :=
@@ -99,7 +99,7 @@ theorem dm_stepIn_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     haO, hnoEq, fun h => ?_, hpor1.trans (PreservesOutsideRange.of_blocks_eq hS),
     stackPost_trans_bl hspp1 hl.2.2.2.2.2.2 (fun _ h => h) (fun _ h => h.elim),
     LocalEffect.trans_noAlloc heff1 hl.2.2.2.2.2.1 (fun _ _ h => h) (fun _ _ h => h) (fun _ h => h) (fun _ h => h)
-      (fun _ h => h) (fun b hb => ?_), hl.2.2.1⟩
+      (fun _ h => h) (fun b hb => ?_), hl.2.2.1, fun h => dmLocal_errno hl (hE1 h)⟩
   · obtain ⟨ib, ioff, g1, g2, g3⟩ := hiLt h
     refine ⟨ib, ioff, g1, g2, g3.imp id (fun hr => hrd _ _ ?_ hr)⟩
     rcases hdI nI aI s_ni s_ai with h0 | hd

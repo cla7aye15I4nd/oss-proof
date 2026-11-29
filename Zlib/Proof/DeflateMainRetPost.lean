@@ -67,7 +67,7 @@ theorem dmRetPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨⟨_, _, hlib4, sp4, sb4, soff4, dw4, nO3, nO4, aO3, aO4, pend, pend', bv, bv', hargs4, hpt4, hinvA, hinv4,
     hacc4, hsf, hstf, hno3, hao3, hno4, hao4', hpd3, hpd4, hbv3, hbv4, hbvE, _, hlenA, hlenB, _, _, hlenP, hpor4, hfp4,
     hspp4, hnhl4⟩, sbF, soffF, dwF, nOF, aOF, pendF, bvF, mrF, mbF, hargsF, hinvF, hnoF, haoF, hpdF, hbvF, hleF,
-    hfootF⟩ := hfp
+    hfootF, _⟩ := hfp
   injection hargs4 with e3 _; subst e3; injection hpt4 with e3 e4; subst e3 e4
   have e5 := deflateStateInv_unique_de hinv3 hinvA; subst e5
   injection hargsF with e6 _; injection e6 with e6 e7; subst e6 e7
@@ -129,7 +129,7 @@ theorem dmRetPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsl4 : DeflateRestSlack prog.tags m4 dw0 :=
     dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   have hlib5 := LocalEffect.to_libGlobalsOk hlib4 (LocalEffect.of_memMutRange (os := os) hm5 (by simp [hst4]))
     (fun b hb _ => ⟨fun ht => (by
       rcases ht with ⟨r, hr, h1⟩

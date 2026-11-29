@@ -37,8 +37,10 @@ theorem dm3Tail'_of_rebase {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (ht m mc m3 os sb soff flush dw.stBid lf hpre0 hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw rfl hinv hinv3)
   refine ⟨fun s hs => ?_, fun _ hs => hs, fun _ hs => hs, fun v m' os' hs => ?_, fun _ _ hs => hs⟩
   · exact ⟨⟨frozenDeflatePost_lift_lf h hpre0 hmu hmut hinv hinv3 hrd hs.1.1,
-      dmXC_lift_lf f1 hinv hinv3 hS hTF hlf3 hlf hs.1.2⟩, dmXEC_lift hinv hinv3 hTF hs.2⟩
+      dmXC_lift_lf f1 hinv hinv3 hS hTF hlf3 hlf hs.1.2⟩, dmXEC_lift hinv hinv3 hTF hs.2.1,
+      fun he => hs.2.2 (he.congr ((hmut.2.1 _ (Ne.symm hne)).trans (hmu.2 _)))⟩
   · exact ⟨⟨frozenDeflatePost_lift_lf h hpre0 hmu hmut hinv hinv3 hrd hs.1.1,
-      dmXC_lift_lf f1 hinv hinv3 hS hTF hlf3 hlf hs.1.2⟩, dmXEC_lift hinv hinv3 hTF hs.2⟩
+      dmXC_lift_lf f1 hinv hinv3 hS hTF hlf3 hlf hs.1.2⟩, dmXEC_lift hinv hinv3 hTF hs.2.1,
+      fun he => hs.2.2 (he.congr ((hmut.2.1 _ (Ne.symm hne)).trans (hmu.2 _)))⟩
 
 end Zlib.Proof

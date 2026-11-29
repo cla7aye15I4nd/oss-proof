@@ -45,7 +45,14 @@ def DMStep (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mm m' : Mem) (
     StackPostPreserved mm m' (fun b => b = sb ∨ (aO' < aO ∧ PtrBlock nO = some b)) ∧
     LocalEffect mm m' os os [] (fun b => b = sb ∨ b ∈ dw.ownedList ∨ (aO' < aO ∧ PtrBlock nO = some b))
       (fun _ => False) (fun _ => False) ∧
-    DeflateRestSlack prog.tags m' dw
+    DeflateRestSlack prog.tags m' dw ∧
+    (ErrnoReadable mm os → ErrnoReadable m' os)
+
+theorem DMStep.errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m' : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {dw : DeflateWitness} (h : DMStep prog gEnv m0 os0 mm m' os sb soff dw) :
+    ErrnoReadable mm os → ErrnoReadable m' os := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, h⟩ := h
+  exact h.2.2.2.2.2.2.2.2.2.2.2
 
 /-- The return-specific clauses of `DeflatePostC`, for given reads. -/
 def DMRetClauses (prog : Prog) (m3 m' : Mem) (flush r : BitVec IntKind.i32.bits) (dw : DeflateWitness)
@@ -95,7 +102,7 @@ theorem dmt_compose {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm
   have e2 := deflateStateInv_unique_de hinv3 hinvA
   subst e2
   obtain ⟨hlib', hinv', hacc', hmsg', hni', hai', hgz', hwrap', hro', nO1', nO2, aO1', aO2, t_no1, t_ao1, t_no2,
-    t_ao2, haO2, hnoEq2, hnoLt2, hpres2, hspp2, heff2, hslk2⟩ := hst
+    t_ao2, haO2, hnoEq2, hnoLt2, hpres2, hspp2, heff2, hslk2, _⟩ := hst
   have f1 : nO1 = nO1' := Option.some.inj (s_no1.symm.trans t_no1)
   have f2 : aO1 = aO1' := Option.some.inj (s_ao1.symm.trans t_ao1)
   subst f1 f2

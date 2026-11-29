@@ -129,7 +129,7 @@ theorem dmTrlWrite_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [dmt_split3]
   refine vcStmtListGen_append (J := fun s' => ∃ m7, DMTrlEmit prog gEnv m0 os0 mm m7 os sb soff dw w' ∧
       s' = dmS sb soff flush dw.stBid lf m7 os) (fun _ => rfl) (fun _ => rfl) ?_ ?_
-  · refine dmt_ifw h userExt B hwm ⟨hwr1, hwr2⟩ had (fun e => ?_) hpre1 hmid
+  · refine dmt_ifw h userExt B hwm ⟨hwr1, hwr2.1⟩ had (fun e => ?_) hpre1 hmid
       (fun hw2 a b m6' m7 p1 p2 => ⟨m7, Or.inl ⟨hw2, a, b, m6', p1, p2⟩, rfl⟩)
     subst e
     exact h8' hwm

@@ -238,7 +238,7 @@ theorem dm5TailS_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have hrd5 := structAt_readField?_eq hs5 rfl (by deflate_schema_field_tac) (FieldVals.set_self _ _ _)
       have hst5 : readIntField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "status" = some 113 := by
         unfold readIntField?; rw [hrd5]; decide
-      exact ⟨m5, Or.inr ⟨hsv, hwv, hm5, hst5⟩, dm_inv_after_status h hinv4 hsbo hne hm5 hst5, by
+      exact ⟨m5, Or.inr ⟨hsv, hwv, hm5, hst5⟩, dm_inv_after_status h hinv4 hsbo hne hm5 hst5 (by rw [hsv]; simp), by
         simp [SymState.exitBlock, freeStack_nil, dmRegs3]⟩
     · simp only [hw, ↓reduceIte, vcBranch, vcTruthy, dm_zero', not_true_eq_false, false_implies, true_and,
         not_false_eq_true, true_implies]
@@ -459,9 +459,11 @@ theorem dm3Tail'S_of_rebase {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (ht m mc m3 os sb soff flush dw.stBid lf hpre0 hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw rfl hinv hinv3)
   refine ⟨fun s hs => ?_, fun _ hs => hs, fun _ hs => hs, fun v m' os' hs => ?_, fun _ _ hs => hs⟩
   · exact ⟨⟨frozenDeflatePost_lift_lf h hpre0 hmu hmut hinv hinv3 hrd hs.1.1,
-      dmXC_lift_lf f1 hinv hinv3 hS hTF hlf3 hlf hs.1.2⟩, dmXEC_lift hinv hinv3 hTF hs.2⟩
+      dmXC_lift_lf f1 hinv hinv3 hS hTF hlf3 hlf hs.1.2⟩, dmXEC_lift hinv hinv3 hTF hs.2.1,
+      fun he => hs.2.2 (he.congr ((hmut.2.1 _ (Ne.symm hne)).trans (hmu.2 _)))⟩
   · exact ⟨⟨frozenDeflatePost_lift_lf h hpre0 hmu hmut hinv hinv3 hrd hs.1.1,
-      dmXC_lift_lf f1 hinv hinv3 hS hTF hlf3 hlf hs.1.2⟩, dmXEC_lift hinv hinv3 hTF hs.2⟩
+      dmXC_lift_lf f1 hinv hinv3 hS hTF hlf3 hlf hs.1.2⟩, dmXEC_lift hinv hinv3 hTF hs.2.1,
+      fun he => hs.2.2 (he.congr ((hmut.2.1 _ (Ne.symm hne)).trans (hmu.2 _)))⟩
 
 def DM3TailS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

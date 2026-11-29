@@ -230,7 +230,8 @@ theorem dm_tr_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m'
     rw [hI _ (by decide)] at r4 r5 r7 r10 r11
     obtain ⟨a1, a2, a3, _, a5, a6, a7, a8, a9, a10⟩ :=
       hsl2 sn se ss bst lv biValid ma pl ml st lf r1 r2 r3 r4 r5 r13 r7 r8 r9 r10 r11
-    exact ⟨a1, a2, a3, hbv bv r6, a5, a6, a7, a8, a9, a10⟩
+    exact ⟨a1, a2, a3, hbv bv r6, a5, a6, a7, a8, a9, a10.1, a10.2.1,
+      fun h66 => (hN "lookahead" (by decide)).trans (a10.2.2 h66)⟩
   · obtain ⟨hnext, hos, hpres, hmut, hfr, hall⟩ := hle
     refine ⟨hnext, hos, fun b hs _ hnm _ => hfp.1 b hs hnm, fun b blk hb htm _ => ?_, hfr, hall⟩
     by_cases hT : TouchesBlock [] b ∨ (b = dw''.stBid ∨ b = dw''.pbufBid)

@@ -154,7 +154,12 @@ theorem dmGzNullFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨st4, hst4, _⟩ := hinv4.owned_heap _ hstO
   have hrdI : readIntField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "status" = some 113 := by
     unfold readIntField?; rw [hrd5]; rfl
-  have hinv5 := dm_inv_after_status h hinv4 Fsbo Fne hmut5 hrdI
+  have hold4 : readIntField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666 := by
+    have e4 : readIntField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "status" =
+        readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" := by
+      unfold readIntField?; rw [hb4.2.2.2.1 _ (by decide), hb.2.2.2.1 _ (by decide), readField?_congr_block _ hS1]
+    rw [e4, (hs : readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 57)]; simp
+  have hinv5 := dm_inv_after_status h hinv4 Fsbo Fne hmut5 hrdI hold4
   have hTs := dm_st_rf h hmut5 hst4 Fne
   have hl45 := dmt_local_mut_st hb4.1 hinv4 hl24.2.2.1 Ffresh hmut5 hinv5 hTs hrdI (fun h => absurd h (by decide)) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl15 := dmt_local_trans (dmt_local_trans hl12 hl24) hl45
@@ -236,7 +241,7 @@ theorem dmGzNullFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         exact (hTl _ (by decide)).trans (hTBm _ (by decide) (by decide))
     have hsC : readIntField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "status" = some 113 := by
       unfold readIntField? at hsB ⊢; rw [hTl _ (by decide)]; exact hsB
-    refine dmtPostWCL_mk f1 (dmt_lf3 hinv3 hrd) (dmtXEC_hdr hinv3 haoC hTl hTB hrdI (by decide) (by unfold readNatField?; rw [hT5 "sym_next" (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide)))) (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO'' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
+    refine dmtPostWCL_mk' (fun h => hstep.errno (hmid.errno h)) f1 (dmt_lf3 hinv3 hrd) (dmtXEC_hdr hinv3 haoC hTl hTB hrdI (by decide) (by unfold readNatField?; rw [hT5 "sym_next" (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide)))) (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO'' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
       ?_ ?_ ?_ ?_
     · have hA := hA3 aO h2
       rw [haoC] at h4; injection h4 with e; subst e
@@ -300,7 +305,7 @@ theorem dmGzNullFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := hmid.2.2.2.2.1
       unfold readIntField? at this ⊢; rw [hTBm "last_flush" (by decide) (by decide)]; exact this
     refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha' hi' hg _ _ h1 h2 _ _ _ _ => ?_, hinvB, hxB, hlfB,
-      hmid.2.2.2.2.2.1, fun h6 => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, by rw [hsB]; decide, fun _ => by rw [hpdB, ep],
+      hmid.2.2.2.2.2.1, fun h6 => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0), fun he => hstepB.errno (hmid.errno he)⟩, by rw [hsB]; decide, fun _ => by rw [hpdB, ep],
       fun hh => absurd (hh 113 hsB) (by decide),
       fun hg aI aI' aO h1 h2 _ _ => by
         rw [haiB] at h2; injection h2 with e; subst e
@@ -488,6 +493,12 @@ theorem dmGzElseFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := dm_int_le_nat hz hbv9
       omega)
     (fun hg => by rw [hgz9] at hg; cases hg)
+    (fun _ => by
+      have e8 : readIntField? prog.tags m8 (.ptr dw.stBid 0) "internal_state" "status" =
+          readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" := by
+        unfold readIntField?
+        rw [hTg "status" (by decide), readField?_congr_block _ hS65, hT5 _ (by decide), hT2 _ (by decide)]
+      rw [e8, (hs : readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 57)]; simp)
   have hl89 := dmt_local_mut_st hl68.1 hinv8 hl68.2.2.1 Ffresh hm9 hinv9 hTs hs9 (fun _ => by unfold readNatField?; rw [← hTs "sym_next" (by decide), hTF "sym_next" (by decide) (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide))) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl69 := dmt_local_trans hl68 hl89
   obtain ⟨sbk6, hsb6⟩ : ∃ sbk6, m6.blocks sb = some sbk6 := by
@@ -539,7 +550,7 @@ theorem dmGzElseFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hgi9 : readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "gzindex" = some 0 := by
     unfold readNatField?; rw [hTs _ (by decide), hr8]; rfl
   refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha' hi' hg _ _ _ _ _ _ _ _ => ?_, hinv9, hxB, hlf9,
-      hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, by rw [hs9]; decide,
+      hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0), fun he => hst09.errno (hmid.errno he)⟩, by rw [hs9]; decide,
       fun hh => by rcases hh with e | e | e <;> (rw [hs9] at e; injection e with e'; exact absurd e' (by decide)),
       fun _ => dmg_hdr_tr hhdrm ((hTF _ (by decide) (by decide) (by decide))) (hZF _ (by decide))
         (by unfold readNatField?; rw [hZF _ (by decide)]) (fun owned' b hown' hnb hbs hsm => ?_)

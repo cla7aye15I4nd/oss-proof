@@ -11,6 +11,22 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
+/-- A local effect whose footprint misses the `errno` block keeps it readable. -/
+theorem dm_errno_le {m m' : Mem} {os : OSState} {mr : List (BlockId × Nat × Nat)} {S : BlockId → Prop}
+    (heff : LocalEffect m m' os os mr S (fun _ => False) (fun _ => False))
+    (hT : ¬ TouchesBlock mr os.errnoBlk) (hS : ¬ S os.errnoBlk) :
+    ErrnoReadable m os → ErrnoReadable m' os := fun h =>
+  h.congr (heff.2.2.1 _ (by obtain ⟨b, hb, _⟩ := h; simp [hb]) hT hS id)
+
+/-- The deflate state's owned blocks are heap blocks, `errno` is a global block. -/
+theorem dm_owned_ne_errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {strm : Val} {dw : DeflateWitness} (hlib : LibGlobalsOk prog gEnv m0 os0 m os)
+    (hinv : DeflateStateInv prog.tags gEnv m strm dw) {b : BlockId} (hb : b ∈ dw.ownedList) : b ≠ os.errnoBlk := by
+  intro e; subst e
+  obtain ⟨blk, h1, hk, _⟩ := hinv.owned_heap _ hb
+  obtain ⟨blk', h2, _, _, _, hk'⟩ := hlib.2.2.errnoValid
+  rw [h1] at h2; cases h2; rw [hk] at hk'; cases hk'
+
 def dmS (sb : BlockId) (soff : Int64) (flush : BitVec IntKind.i32.bits) (st : BlockId) (lf : Int) (mm : Mem)
     (os : OSState) : SymState :=
   { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := mm, os := os }
@@ -30,7 +46,8 @@ def DMMid (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (o
   (readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
     readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0) ∧
   (DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3 →
-    DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm)
+    DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm) ∧
+  (ErrnoReadable m3 os → ErrnoReadable mm os)
 
 /-- `DMMid` with the progress clause relative to the entry `last_flush` (correction 33), for the trailer entry. -/
 def DMMidL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
@@ -47,7 +64,8 @@ def DMMidL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (
   (readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
     readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0) ∧
   (DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3 →
-    DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm)
+    DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm) ∧
+  (ErrnoReadable m3 os → ErrnoReadable mm os)
 
 /-- Lexicographic `≤` on the first three components of the emit tuple. -/
 def dmLex3Le (a b : Nat × Nat × Nat × Nat × Nat) : Prop :=
@@ -182,12 +200,22 @@ def DMMidOf5 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     DMGzPre prog gEnv m0 os0 m3 m5 os sb soff flush dw lf
 
 
+theorem DMMid.errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState} {sb : BlockId}
+    {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
+    (h : DMMid prog gEnv m0 os0 m3 mm os sb soff flush dw lf) : ErrnoReadable m3 os → ErrnoReadable mm os :=
+  h.2.2.2.2.2.2.2.2.2
+
+theorem DMMidL.errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState} {sb : BlockId}
+    {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
+    (h : DMMidL prog gEnv m0 os0 m3 mm os sb soff flush dw lf) : ErrnoReadable m3 os → ErrnoReadable mm os :=
+  h.2.2.2.2.2.2.2.2.2
+
 theorem DMMid.toL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState} {sb : BlockId}
     {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int} (f0 : 0 ≤ flush.toInt)
     (hlf3 : ∀ dw', DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw' →
       readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt)
     (h : DMMid prog gEnv m0 os0 m3 mm os sb soff flush dw lf) : DMMidL prog gEnv m0 os0 m3 mm os sb soff flush dw lf :=
   ⟨h.1, DeflateProgressG.toL lf f0 hlf3 h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1,
-    fun _ => h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
+    fun _ => h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2⟩
 
 end Zlib.Proof

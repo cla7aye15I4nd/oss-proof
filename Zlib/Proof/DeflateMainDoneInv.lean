@@ -182,7 +182,8 @@ theorem dm_ch_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
       (fun hb hhb => by rw [hhb0] at hhb; cases hhb; exact ⟨hblk2, hhd4.trans hhb2, hhm2⟩) r_ws hhs
       (NonPtrBytes.congr_block hprv4 hnp1)
       (fun i hi => ⟨0#16, hzero4 i hi, by simp; omega⟩) hnew ?_ ?_
-      ⟨wr, (hInt "wrap" (by rcases hcase with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide)).trans r_wr, w1, w2⟩
+      ⟨wr, (hInt "wrap" (by rcases hcase with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide)).trans r_wr, w1, w2.1,
+        fun hw => (hInt "status" (by rcases hcase with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide)).trans (w2.2 hw)⟩
     · refine ⟨hlib4, ⟨win4.1, win4.2.1, win4.2.2, hidle⟩,
         dm_frame_ctx hsbo C (fun b hs hb => hother b (fun e => hb (e ▸ mst)) (fun e => hb (e ▸ mhd)) hs),
         (hNat "sym_next" (by rcases hcase with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide)).trans hsn⟩

@@ -24,6 +24,13 @@ local macro "vc_steps" : tactic => `(tactic| (
   vc_unfold_to_loop
   try simp only [forall_eq, eq_self, true_and, and_true]))
 
+theorem dm_errno_ne_fresh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {b : BlockId} (h : InitLibzAllProps prog gEnv m0 os0) (hlib : LibGlobalsOk prog gEnv m0 os0 m os)
+    (hm0 : (m0.blocks b).isNone = true) : os.errnoBlk ≠ b := by
+  rw [hlib.2.2.errnoBlkEq]; intro e; subst e
+  obtain ⟨eblk, he, _⟩ := h.base.errno_blk
+  rw [he] at hm0; cases hm0
+
 theorem dm_padd4 {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Block} (hb : m.blocks b = some blk)
     (hsz : blk.size = 80) :
     evalPtrAdd zlibPointerConfig tags m (.ptr b 0) (CTy.int IntKind.i8).const_.ptr.const_ 4 =
@@ -139,8 +146,8 @@ theorem dmErr_of_zErrmsg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         unfold Mem.strlenAt at hstr_e ⊢; rw [hsbe1]; exact hstr_e⟩
     vc_steps
     first
-      | exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inl (by decide)) (fun hne => absurd (by decide) hne)).toC, dmX_noOut rfl rfl (by decide) (dm_msgw_nat hmu sh1 hcomp _ (by decide)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩, dmXET_r2 (by decide)⟩
-      | exact ⟨⟨(frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inl (by decide)) (fun hne => absurd (by decide) hne)).toC, dmX_noOut rfl rfl (by decide) (dm_msgw_nat hmu sh1 hcomp _ (by decide)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩, dmXET_r2 (by decide)⟩
+      | exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inl (by decide)) (fun hne => absurd (by decide) hne)).toC, dmX_noOut rfl rfl (by decide) (dm_msgw_nat hmu sh1 hcomp _ (by decide)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩, dmXET_r2 (by decide), fun he => he.congr ((dm_msgw_blk sh1 (dm_errno_ne_fresh h hlibc hm0sb) (by rw [hmu.2]; obtain ⟨b, hb, _⟩ := he; simp [hb])).trans (hmu.2 _))⟩
+      | exact ⟨⟨(frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inl (by decide)) (fun hne => absurd (by decide) hne)).toC, dmX_noOut rfl rfl (by decide) (dm_msgw_nat hmu sh1 hcomp _ (by decide)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩, dmXET_r2 (by decide), fun he => he.congr ((dm_msgw_blk sh1 (dm_errno_ne_fresh h hlibc hm0sb) (by rw [hmu.2]; obtain ⟨b, hb, _⟩ := he; simp [hb])).trans (hmu.2 _))⟩
   · vc_steps
     simp (config := { decide := true }) only [true_implies, false_implies, true_and, and_true]
     obtain ⟨sbe, sblk, len, hrv_e, hsbe, hpe, hke, hstr_e⟩ := hent 7 (by decide)
@@ -179,7 +186,7 @@ theorem dmErr_of_zErrmsg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           exact (dm_msgw_blk sh1 hne (by rw [hmu.2]; simp [hb])).trans (hmu.2 _)) (hfin5 rfl)
           (fun _ _ _ r dw' aO' ha _ _ _ h1 h2 => by
             obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
-            rw [dm_msgw_nat hmu sh1 hcomp _ (by decide), hao0] at h1; injection h1 with e; exact absurd e.symm h2)⟩
+            rw [dm_msgw_nat hmu sh1 hcomp _ (by decide), hao0] at h1; injection h1 with e; exact absurd e.symm h2), fun he => he.congr ((dm_msgw_blk sh1 (dm_errno_ne_fresh h hlibc hm0sb) (by rw [hmu.2]; obtain ⟨b, hb, _⟩ := he; simp [hb])).trans (hmu.2 _))⟩
       | exact ⟨⟨(frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inr (by decide)) (fun _ _ _ _ hao' hpos => by rw [hao0] at hao'; cases hao'; omega)).toC, dmX_noOut rfl rfl (by decide) (dm_msgw_nat hmu sh1 hcomp _ (by decide)) (fun _ _ _ aO' _ h2 h3 => by rw [dm_msgw_nat hmu sh1 hcomp _ (by decide), hao0] at h2; injection h2 with e; exact absurd e.symm h3) (fun _ _ aO' _ _ h2 h3 _ => by rw [dm_msgw_nat hmu sh1 hcomp _ (by decide), hao0] at h2; injection h2 with e; exact absurd e.symm h3)⟩, dmXET_stEq (fun sb' soff' fl' dw' ha hi => by
           obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
           have hsbo := dm_pre_sbo hpre0 hi
@@ -188,7 +195,7 @@ theorem dmErr_of_zErrmsg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           exact (dm_msgw_blk sh1 hne (by rw [hmu.2]; simp [hb])).trans (hmu.2 _)) (hfin5 rfl)
           (fun _ _ _ r dw' aO' ha _ _ _ h1 h2 => by
             obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
-            rw [dm_msgw_nat hmu sh1 hcomp _ (by decide), hao0] at h1; injection h1 with e; exact absurd e.symm h2)⟩
+            rw [dm_msgw_nat hmu sh1 hcomp _ (by decide), hao0] at h1; injection h1 with e; exact absurd e.symm h2), fun he => he.congr ((dm_msgw_blk sh1 (dm_errno_ne_fresh h hlibc hm0sb) (by rw [hmu.2]; obtain ⟨b, hb, _⟩ := he; simp [hb])).trans (hmu.2 _))⟩
 
 
 end Zlib.Proof

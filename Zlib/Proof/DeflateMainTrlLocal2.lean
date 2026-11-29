@@ -33,7 +33,7 @@ theorem dmt_slack_st0 {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness}
   have en : n = kst := by rw [hk] at h10; exact (Option.some.inj h10).symm
   subst en
   obtain ⟨i1, i2, i3, i4, i5, i6, _, i8, i9, i10, _⟩ := h a b c d e f g k l st0 o h1 h2 h3 h4 h5 h6 h7 h8 h9 r0 h11
-  refine ⟨i1, i2, i3, i4, i5, i6, fun hn => ?_, i8, i9, i10, fun h42 => ?_⟩
+  refine ⟨i1, i2, i3, i4, i5, i6, fun hn => ?_, i8, i9, i10, fun h42 => ?_, fun h6 => absurd h6 hk42.2⟩
   · have hs := hkx hn
     rw [hs] at h1; injection h1 with e; exact e.symm
   · rcases h42 with e | e <;> exact absurd e (by first | exact hk42.1 | exact hk42.2)

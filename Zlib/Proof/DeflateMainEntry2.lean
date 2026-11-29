@@ -196,8 +196,8 @@ theorem dm_kbc_le {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem
       DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some 666 → flush.toInt = 4) :
     (dmKBC prog gEnv m0 os0 m os args).Le (dmKB prog gEnv m0 os0 m os args) :=
-  ⟨fun _ hs => ⟨⟨hs.1.1, hs.1.2.toX hfact⟩, hs.2.toT hfact⟩, fun _ hs => hs, fun _ hs => hs,
-    fun _ _ _ hs => ⟨⟨hs.1.1, hs.1.2.toX hfact⟩, hs.2.toT hfact⟩, fun _ _ hs => hs⟩
+  ⟨fun _ hs => ⟨⟨hs.1.1, hs.1.2.toX hfact⟩, hs.2.1.toT hfact, hs.2.2⟩, fun _ hs => hs, fun _ hs => hs,
+    fun _ _ _ hs => ⟨⟨hs.1.1, hs.1.2.toX hfact⟩, hs.2.1.toT hfact, hs.2.2⟩, fun _ _ hs => hs⟩
 
 set_option hygiene false in
 local macro "ao_part" : tactic => `(tactic| (

@@ -161,9 +161,10 @@ theorem dmtXCL_mk {prog : Prog} {gEnv : Env} {m : Mem} {sb : BlockId} {soff : In
 theorem dmtPostWCL_mkX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {lf : Int} {m : Mem} {os : OSState}
     {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
     (hF : FrozenDeflatePostC prog gEnv m0 os0 m os args ret m' os') (hX : DeflateXCL prog gEnv m args ret m' lf)
-    (hE : DeflateMain.DeflateXExtraC prog gEnv m args ret m') :
+    (hE : DeflateMain.DeflateXExtraC prog gEnv m args ret m')
+    (hErr : ErrnoReadable m os → ErrnoReadable m' os') :
     DeflatePostWFCL prog gEnv m0 os0 lf m os args ret m' os' :=
-  ⟨⟨hF, hX⟩, hE⟩
+  ⟨⟨hF, hX⟩, hE, hErr⟩
 
 theorem dmtPostWCL_mk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {lf : Int} {m : Mem} {os : OSState}
     {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {ret : Val} {m' : Mem} {os' : OSState}
@@ -175,9 +176,26 @@ theorem dmtPostWCL_mk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {lf 
     (h1 : DeflateNoFlushDrainsC prog gEnv m [.ptr sb soff, .int .i32 flush] ret m')
     (h2 : DeflateProgressG prog gEnv m [.ptr sb soff, .int .i32 flush] m')
     (h3 : DeflateRepeatIdleL prog gEnv m [.ptr sb soff, .int .i32 flush] ret m' lf)
+    (h4 : DeflateMain.DeflatePendingDrained prog gEnv m [.ptr sb soff, .int .i32 flush] ret m')
+    (hErr : ErrnoReadable m os → ErrnoReadable m' os') :
+    DeflatePostWFCL prog gEnv m0 os0 lf m os [.ptr sb soff, .int .i32 flush] ret m' os' :=
+  dmtPostWCL_mkX hF (dmtXCL_mk f0 hlf3 h1 h2 h3 h4) hE hErr
+
+/-- `dmtPostWCL_mk` with the errno clause first. -/
+theorem dmtPostWCL_mk' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {lf : Int} {m : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {ret : Val} {m' : Mem} {os' : OSState}
+    (hErr : ErrnoReadable m os → ErrnoReadable m' os')
+    (f0 : 0 ≤ flush.toInt)
+    (hlf3 : ∀ dw, DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+      readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt)
+    (hE : DeflateMain.DeflateXExtraC prog gEnv m [.ptr sb soff, .int .i32 flush] ret m')
+    (hF : FrozenDeflatePostC prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush] ret m' os')
+    (h1 : DeflateNoFlushDrainsC prog gEnv m [.ptr sb soff, .int .i32 flush] ret m')
+    (h2 : DeflateProgressG prog gEnv m [.ptr sb soff, .int .i32 flush] m')
+    (h3 : DeflateRepeatIdleL prog gEnv m [.ptr sb soff, .int .i32 flush] ret m' lf)
     (h4 : DeflateMain.DeflatePendingDrained prog gEnv m [.ptr sb soff, .int .i32 flush] ret m') :
     DeflatePostWFCL prog gEnv m0 os0 lf m os [.ptr sb soff, .int .i32 flush] ret m' os' :=
-  dmtPostWCL_mkX hF (dmtXCL_mk f0 hlf3 h1 h2 h3 h4) hE
+  dmtPostWCL_mk f0 hlf3 hE hF h1 h2 h3 h4 hErr
 
 /-- The appended last clause of `DMTrlPre` (sym rest at the trailer entry). -/
 theorem dmt_pre_sym {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState}
@@ -233,6 +251,7 @@ theorem dmt_post_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 m
   refine dmtPostWCL_mkX ⟨⟨hos, hlib, .ptr sb soff, flush, r, rfl, rfl, Or.inr ⟨sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
     wrap0, hd0, rfl, hinv, hinv', hacc, hwrap, hgz, hgz', hwr', hni, hai, hno, hao, hni', hai', hno', hao', hle1,
     hle2, h19, h20, h21, h22, fun h0 => absurd h0 hAO, ?_, h25, ?_, h27, hpor, hfp, hspp, hnhl⟩⟩, hle⟩ ?_ hE
+    hd.1.errno
   · intro hw hn f0 f4 hp hr0
     have hf4 : flush.toInt < 4 := by have := hr hr0; omega
     have hgzn : readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null := by

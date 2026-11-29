@@ -89,7 +89,8 @@ theorem dmg_step_adl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     readField?_congr_block _ hSt, fun w hw hw0 => ⟨w, by rw [readIntField?_congr_block _ hSt]; exact hw, hw0⟩,
     fun b blk hb hp => ?_, nO, nO, aO, aO, s_no, s_ao, (hZ _ (by decide)).trans s_no, (hZN _ (by decide)).trans s_ao,
     Nat.le_refl _, fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _), ?_, ?_, localEffect_tighten_gen hle hfp,
-    DeflateRestSlack.congr_block hSt hslA⟩
+    DeflateRestSlack.congr_block hSt hslA,
+    fun he => he.congr (hOth _ (Ne.symm hne) (by obtain ⟨b, hb, _⟩ := he; simp [hb]))⟩
   · obtain ⟨⟨a, ha⟩, ⟨b, hb⟩, _, ⟨d, hd⟩⟩ := hacc
     exact ⟨⟨a, (hZN _ (by decide)).trans ha⟩, ⟨b, (hZN _ (by decide)).trans hb⟩, hadl,
       ⟨d, by unfold readIntField? at hd ⊢; rw [hZ _ (by decide)]; exact hd⟩⟩
@@ -115,9 +116,9 @@ theorem dmg_step_trans {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA
     (h1 : DMStep prog gEnv m0 os0 mA mB os sb soff dw) (h2 : DMStep prog gEnv m0 os0 mB mC os sb soff dw) :
     DMStep prog gEnv m0 os0 mA mC os sb soff dw := by
   obtain ⟨_, _, hacc1, hmsg1, hni1, hai1, hgz1, hwr1, hro1, nO, nO1, aO, aO1, s_no, s_ao, s_no1, s_ao1, haO1, hnoEq,
-    hnoLt, hpres1, hspp1, heff1, _⟩ := h1
+    hnoLt, hpres1, hspp1, heff1, _, hE1⟩ := h1
   obtain ⟨hlib2, hinv2, hacc2, hmsg2, hni2, hai2, hgz2, hwr2, hro2, nO1', nO2, aO1', aO2, t_no1, t_ao1, t_no2,
-    t_ao2, haO2, hnoEq2, hnoLt2, hpres2, hspp2, heff2, hslk2⟩ := h2
+    t_ao2, haO2, hnoEq2, hnoLt2, hpres2, hspp2, heff2, hslk2, hE2⟩ := h2
   have f1 : nO1 = nO1' := Option.some.inj (s_no1.symm.trans t_no1)
   have f2 : aO1 = aO1' := Option.some.inj (s_ao1.symm.trans t_ao1)
   subst f1 f2
@@ -133,7 +134,8 @@ theorem dmg_step_trans {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA
       hpres1.trans hpres2, stackPost_trans_bl hspp1 hspp2 (fun b hb => hb)
         (fun b hb => hb.imp id (fun h => absurd h.1 (Nat.lt_irrefl _))),
       LocalEffect.trans_noAlloc heff1 heff2 (fun _ _ h => h) (fun _ _ h => h) (fun _ h => h) (fun _ h => h)
-        (fun b hb => hb) (fun b hb => hb.imp id (Or.imp id (fun h => absurd h.1 (Nat.lt_irrefl _)))), hslk2⟩
+        (fun b hb => hb) (fun b hb => hb.imp id (Or.imp id (fun h => absurd h.1 (Nat.lt_irrefl _)))), hslk2,
+      fun h => hE2 (hE1 h)⟩
     obtain ⟨w1, hw1, hw10⟩ := hwr1 w hw hw0
     exact hwr2 w1 hw1 hw10
   obtain ⟨⟨ob, ooff, oblk, hnOeq, hob, _, hoin⟩, hdisjO⟩ := hwrA nO aO s_no s_ao hz
@@ -182,7 +184,7 @@ theorem dmg_step_trans {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA
     fun h => (hnoEq2 (by omega)).trans (hnoEq (by omega)), fun h => ?_, hpres1.trans hpres2,
     stackPost_trans_bl hspp1 hspp2 (fun b hb => ?_) (fun b hb => ?_),
     LocalEffect.trans_noAlloc heff1 heff2 (fun _ _ h => h) (fun _ _ h => h) (fun _ h => h) (fun _ h => h) hs1 hs2,
-    hslk2⟩
+    hslk2, fun h => hE2 (hE1 h)⟩
   · obtain ⟨w1, hw1, hw10⟩ := hwr1 w hw hw0
     exact hwr2 w1 hw1 hw10
   · have hRO : ∀ d : Int, 0 ≤ d → d ≤ aO →
@@ -253,6 +255,6 @@ theorem dmg_step_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA
       (hl.2.2.2.2.2.2.2 b blk hb hk).2⟩⟩,
     hl.2.2.2.2.2.1.mono (fun _ _ h => h) (fun _ h => h)
       (fun b hb => Or.inr (Or.inl (hb.elim (fun e => e ▸ hstO) (fun e => e ▸ hpbO)))) (fun _ h => h),
-    hl.2.2.1⟩
+    hl.2.2.1, DeflateMainTrl.dmLocal_errno hl⟩
 
 end Zlib.Proof.DeflateMainGz

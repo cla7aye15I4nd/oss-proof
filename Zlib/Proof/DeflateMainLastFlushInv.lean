@@ -47,7 +47,7 @@ theorem dm_inv_setLastFlush {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : Bl
     by rw [hzs]; exact hop, by unfold readNatField? at had ⊢; rw [hzs]; exact had,
     (hrf "strm" (by decide)).trans hstrm_f,
     by rw [hi "status" (by decide)]; exact hstat,
-    by rw [hi "wrap" (by decide)]; exact hwrap,
+    by rw [hi "wrap" (by decide), hi "status" (by decide)]; exact hwrap,
     by rw [hrf "gzhead" (by decide)]; exact hgz0,
     ?_, ?_, ?_, ?_, ?_,
     fun i hi' => by rw [hrv _ (by omega) (by omega), hrv _ (by omega) (by omega)]; exact hlt i hi',

@@ -76,7 +76,7 @@ theorem dmDBDoneParts4_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hdw : dw.stBid = st := E.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨hos, S, C2, hsbo, hlib2, hinv2, hsn2, _, hmv2⟩ := dm_done_m2 h B E hco h2 h1
   subst os1; subst hdw
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsl2⟩ := S
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsl2, _⟩ := S
   refine ⟨dmDoneOut prog gEnv m0 os0 m2 os sb soff dw flush, fun hf m' os' hpo => ?_, fun m' os' hpo hf1 hf5 => ?_,
     fun hf5 => ⟨rfl, hlib2, hinv2, C2, hsn2, Or.inl ⟨dmt_local_refl hlib2 hinv2 hsl2, fun _ _ => rfl⟩, fun _ _ => rfl,
       dm_slack_bv hinv2 hsl2, fun h5 => absurd hf5 h5,

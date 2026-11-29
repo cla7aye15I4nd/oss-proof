@@ -66,7 +66,7 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨⟨_, _, hlib4, sp4, sb4, soff4, dw4, nO3, nO4, aO3, aO4, pend, pend', bv, bv', hargs4, hpt4, hinvA, hinv4,
     hacc4, hsf, hstf, hno3, hao3, hno4, hao4', hpd3, hpd4, hbv3, hbv4, hbvE, _, hlenA, hlenB, _, _, hlenP, hpor4, hfp4,
     hspp4, hnhl4⟩, sbF, soffF, dwF, nOF, aOF, pendF, bvF, mrF, mbF, hargsF, hinvF, hnoF, haoF, hpdF, hbvF, hleF,
-    hfootF⟩ := hfp
+    hfootF, hfpE⟩ := hfp
   injection hargs4 with e3 _; subst e3; injection hpt4 with e3 e4; subst e3 e4
   have e5 := deflateStateInv_unique_de hinv3 hinvA; subst e5
   injection hargsF with e6 _; injection e6 with e6 e7; subst e6 e7
@@ -141,7 +141,7 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsl4 : DeflateRestSlack prog.tags m4 dw0 :=
     dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   have hsl5 : DeflateRestSlack prog.tags m5 dw0 :=
     dm_slack_st (fun f _ h => hT45 f h) (fun v hv hlt => by
       rcases hstat5 with e | ⟨_, h113⟩
@@ -154,6 +154,10 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun v hv _ => by
         rcases hstat5 with e | ⟨_, h113⟩
         · exact Or.inl (by rw [← e]; exact hv)
+        · rw [h113] at hv; injection hv with hv; omega)
+      (fun hv => by
+        rcases hstat5 with e | ⟨_, h113⟩
+        · exact Or.inr (by rw [← e]; exact hv)
         · rw [h113] at hv; injection hv with hv; omega) hsl4
   have hlib5 := LocalEffect.to_libGlobalsOk hlib4 (LocalEffect.of_memMutRange (os := os) hm5 (by simp [hst4]))
     (fun b hb _ => ⟨fun ht => (by
@@ -387,7 +391,8 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     injection h3 with h3; injection h4 with h4; omega
   refine ⟨⟨hC, hprog, hinv5, hextra, hlf5, fun _ _ _ hp3 => ?_, fun h6' => ?_,
     dm_fc_of h (hstf "status" (by decide)) (by unfold readNatField?; rw [hsf "avail_in" (by simp)]) hfc,
-    fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩, hne42, hpd5, hhdr, hlex, fun st5 hs5 hlt5 => ?_,
+    fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_, fun he => (hfpE he).congr (hob5 _ (Ne.symm hne))⟩,
+    hne42, hpd5, hhdr, hlex, fun st5 hs5 hlt5 => ?_,
     fun _ _ _ _ _ _ _ h3 h4 h5 _ => Or.inl (by
       rw [hao3] at h3; injection h3 with h3; subst h3
       rw [(hSN5 _).trans hao4'] at h4; injection h4 with h4; subst h4

@@ -436,7 +436,7 @@ theorem dmBodyObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · simp [DeflateStateCheckReady, readField?] at hbad
       subst hrv1
       simp only [vcBranch, vcTruthy, dm_one, dm_one', not_true_eq_false, false_implies, true_implies, and_true]
-      exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_null⟩, dmXET_r2 (by decide)⟩
+      exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_null⟩, dmXET_r2 (by decide), fun h => h.congr (hmu.2 _)⟩
     · refine ⟨Val.noConfusion, ?_⟩
       have hco : coerceCallArgs m fchk.spec.paramTys fchk.spec.variadic
           [(.ptr sb soff, .ptr (.typedef "z_stream" (.structTy "z_stream_s")))] = some [.ptr sb soff] := by
@@ -463,13 +463,13 @@ theorem dmBodyObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           ↓reduceIte, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, false_implies, true_implies, and_true,
           true_and, hf1]
         vc_steps
-        exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_noOut rfl rfl (by decide) (readNatField?_congr_block _ (hmu.2 _)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩, dmXET_r2 (by decide)⟩
+        exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_noOut rfl rfl (by decide) (readNatField?_congr_block _ (hmu.2 _)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩, dmXET_r2 (by decide), fun h => h.congr (hmu.2 _)⟩
       by_cases hf2 : flush.toInt < 0
       · simp only [vcBranch, vcTruthy, dm_one, dm_one', dm_zero, dm_zero', e5, e0, gt_iff_lt, decide_true, decide_false,
           ↓reduceIte, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, false_implies, true_implies, and_true,
           true_and, hf1, hf2]
         vc_steps
-        exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_noOut rfl rfl (by decide) (readNatField?_congr_block _ (hmu.2 _)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩, dmXET_r2 (by decide)⟩
+        exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_noOut rfl rfl (by decide) (readNatField?_congr_block _ (hmu.2 _)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩, dmXET_r2 (by decide), fun h => h.congr (hmu.2 _)⟩
       simp only [vcBranch, vcTruthy, dm_one, dm_one', dm_zero, dm_zero', e5, e0, gt_iff_lt, decide_true, decide_false,
           ↓reduceIte, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, false_implies, true_implies, and_true,
           true_and, hf1, hf2]

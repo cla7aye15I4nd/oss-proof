@@ -33,6 +33,15 @@ theorem DMLocal.toH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA mB
     LocalEffect.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => Or.imp_right Or.inl h) (fun _ h => h)
       hl.2.2.2.2.2.1, hl.2.2.2.2.2.2⟩
 
+theorem dmLocalH_errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA mB : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
+    (hl : DMLocalH prog gEnv m0 os0 mA mB os sb soff dw) : ErrnoReadable mA os → ErrnoReadable mB os :=
+  dm_errno_le hl.2.2.2.2.2.1 (touchesBlock_nil _) (by
+    rintro (e | e | e)
+    · exact dm_owned_ne_errno hl.1 hl.2.1 (b := dw.stBid) (by simp [DeflateWitness.ownedList]) e.symm
+    · exact dm_owned_ne_errno hl.1 hl.2.1 (b := dw.pbufBid) (by simp [DeflateWitness.ownedList]) e.symm
+    · exact dm_owned_ne_errno hl.1 hl.2.1 (b := dw.headBid) (by simp [DeflateWitness.ownedList]) e.symm)
+
 theorem dm_localH_blk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA mB : Mem} {os : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
     (hl : DMLocalH prog gEnv m0 os0 mA mB os sb soff dw) {b : BlockId} (hs : (mA.blocks b).isSome = true)
@@ -96,7 +105,7 @@ theorem dm_step_hfl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m7
   have hS7 : m7.blocks sb = mm.blocks sb := dm_localH_blk hl1 (by simp [hsblk]) hsbst hsbpb hsbhd
   obtain ⟨⟨_, _, _, sp, sbF, soffF, dwF, nO7, nO8, aO7, aO8, pend, pend', bv, bv', hargs, hpt, hinvA, hinv8, hacc8,
     hsf, hstf, s_no7, s_ao7, s_no8, s_ao8, hpd7, _, hbv7r, _, _, _, hlenA, _, _, hlenZ, hlenP, hpor8, hfp8, hspp8,
-    _⟩, sbF', soffF', dwF', nOF, aOF, pendF, bvF, mrF, mbF, hargsF, hinvF, hnoF, haoF, hpdF, hbvF, hleF, _⟩ := hfp
+    _⟩, sbF', soffF', dwF', nOF, aOF, pendF, bvF, mrF, mbF, hargsF, hinvF, hnoF, haoF, hpdF, hbvF, hleF, _, hfpE⟩ := hfp
   injection hargs with e3 _; subst e3; injection hpt with e3 e4; subst e3 e4
   have e5 := deflateStateInv_unique_de hinv7 hinvA; subst e5
   have hbvlt := hbv7 _ hbv7r
@@ -126,7 +135,8 @@ theorem dm_step_hfl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m7
   have hob7 : ∀ b, PtrBlock nO7 = some b → (mm.blocks b).isSome = true → m7.blocks b = mm.blocks b :=
     fun b hb hs => dm_localH_blk hl1 hs (hob_ne b hb).1 (hob_ne b hb).2.1 (hob_ne b hb).2.2.2
   refine ⟨hl2.1, hl2.2.1, fun h => ?_, ?_, ?_, ?_, ?_, fun w hw hw0 => ?_, fun b blk hb hp => ?_,
-    nO7, nO8, aO7, aO8, s_nom, s_aom, s_no9, s_ao9, by omega, fun h => ?_, fun h => ?_, ?_, ?_, ?_, hl2.2.2.1⟩
+    nO7, nO8, aO7, aO8, s_nom, s_aom, s_no9, s_ao9, by omega, fun h => ?_, fun h => ?_, ?_, ?_, ?_, hl2.2.2.1,
+    fun h => dmLocal_errno hl2 (hfpE (dmLocalH_errno hl1 h))⟩
   · exact StreamAccumulatorsInit.congr_block hS9' (hacc8 (StreamAccumulatorsInit.congr_block hS7 h))
   · rw [readField?_congr_block _ hS9', hsf "msg" (by simp), readField?_congr_block _ hS7]
   · rw [readField?_congr_block _ hS9', hsf "next_in" (by simp), readField?_congr_block _ hS7]
@@ -264,10 +274,13 @@ theorem dm_ch_localH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
         r7 r8 r9 r10 r11
       have hma0 : ma ≤ 0 := by
         have := dm_int_le_nat r7 hmav; omega
-      refine ⟨i1, by push_cast; omega, i3, i4, fun h0 => ?_, fun h1 => by omega, i7, i8, i9, i10.1, fun hs => ⟨(i10.2 hs).1, by simp, (i10.2 hs).2.2⟩⟩
+      refine ⟨i1, by push_cast; omega, i3, i4, fun h0 => ?_, fun h1 => by omega, i7, i8, i9, i10.1,
+        fun hs => ⟨(i10.2.1 hs).1, by simp, (i10.2.1 hs).2.2⟩, fun hs => (hNN "lookahead" (by decide)).trans (i10.2.2 hs)⟩
       rw [hsn] at r1; injection r1 with r1; exact absurd r1.symm h0
     · rw [hNN _ (by decide)] at r3; rw [hNI _ (by decide)] at r4
-      exact hl.2.2.1 sn se ss bs lv bv ma pl ml st lf r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11
+      obtain ⟨j1, j2, j3, j4, j5, j6, j7, j8, j9, j10, j11, j12⟩ :=
+        hl.2.2.1 sn se ss bs lv bv ma pl ml st lf r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11
+      exact ⟨j1, j2, j3, j4, j5, j6, j7, j8, j9, j10, j11, fun hs => (hNN "lookahead" (by decide)).trans (j12 hs)⟩
   · rw [hN _ (hWs _ (by simp))]; exact hl.2.2.2.1
   · obtain ⟨w1, hw1, hw10⟩ := hl.2.2.2.2.1 w hw hw0
     exact ⟨w1, (hNI _ (hWs _ (by simp))).trans hw1, hw10⟩

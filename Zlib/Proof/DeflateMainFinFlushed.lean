@@ -148,7 +148,13 @@ theorem dmFinErrFlushed_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         unfold readIntField?; rw [readField?_congr_block _ hS14, hfldFP _ (by decide)]
       rw [e2, hlf3' dw0 hinv3]; simp; omega)
   first
-    | exact ⟨⟨by decide, by decide⟩, ⟨hP.1, DeflateXCL0.toL f1 hlf3' hP.2⟩, hX⟩
-    | exact ⟨⟨hP.1, DeflateXCL0.toL f1 hlf3' hP.2⟩, hX⟩
+    | exact ⟨⟨by decide, by decide⟩, ⟨hP.1, DeflateXCL0.toL f1 hlf3' hP.2⟩, hX,
+      (fun he => by
+      have h4 := dm_fp_errno hfp0 he
+      exact h4.congr (dm_msgw_blk sh1 (dm_errno_ne_fresh h hlibc hm0sb) (by obtain ⟨b, hb, _⟩ := h4; simp [hb])))⟩
+    | exact ⟨⟨hP.1, DeflateXCL0.toL f1 hlf3' hP.2⟩, hX,
+      (fun he => by
+      have h4 := dm_fp_errno hfp0 he
+      exact h4.congr (dm_msgw_blk sh1 (dm_errno_ne_fresh h hlibc hm0sb) (by obtain ⟨b, hb, _⟩ := h4; simp [hb])))⟩
 
 end Zlib.Proof

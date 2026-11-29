@@ -154,6 +154,19 @@ theorem dm_slack_full {tags : TypeEnv} {gEnv : Env} {m : Mem} {strm : Val} {dw :
   exact ⟨sn0, se0, ss0, pl0, ml0, bs0, lv0, bv0, ma0, st0, lf0, rsn, rss, rbs, rst, rlf, i5, i7, i10.1, i4, rbv, i3,
     rlv, rfl, rfl, rfl, rfl⟩
 
+/-- I12 of the rest predicate at the invariant's reads: `FINISH_STATE` has no lookahead. -/
+theorem dm_slack_look {tags : TypeEnv} {gEnv : Env} {m : Mem} {strm : Val} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m strm dw) (hsl : DeflateRestSlack tags m dw)
+    (h6 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "status" = some 666) :
+    readNatField? tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some 0 := by
+  obtain ⟨_, _, _, _, _, _, _, _, ⟨st0, rst, _⟩, _, _, ⟨_, _, lf0, lv0, _, _, _, _, rlf, rlv, _⟩,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      ⟨bs0, ml0, _, ma0, ss0, _, _, pl0, _, _, _, _, _, _, _, _, rbs, rml, _, rma, rss, _, _, rpl, _⟩⟩,
+    ⟨_, _, _, _, sn0, se0, _, _, _, _, bv0, _, _, _, _, _, _, _, _, rsn, rse, _, _, _, _, rbv, _⟩, _⟩ := hinv.1
+  have e : st0 = 666 := by rw [rst] at h6; exact Option.some.inj h6
+  subst e
+  exact (hsl sn0 se0 ss0 bs0 lv0 bv0 ma0 pl0 ml0 666 lf0 rsn rse rss rbs rlv rbv rma rpl rml rst rlf).2.2.2.2.2.2.2.2.2.2.2 rfl
+
 /-- The `DMExtra.st` clause from the rest predicate (I1–I4, I2 via `DeflateRestSlack.i2_le`). -/
 theorem dm_slack_st6 {tags : TypeEnv} {gEnv : Env} {m : Mem} {strm : Val} {dw : DeflateWitness}
     (hinv : DeflateStateInv tags gEnv m strm dw) (hsl : DeflateRestSlack tags m dw) :
@@ -192,7 +205,8 @@ theorem dm_slack_lf {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {strm : Val} {dw 
   rw [tN _ (by decide)] at h1 h2 h3 h8 h9
   rw [tI _ (by decide)] at h4 h5 h6 h7 h10
   obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, i10⟩ := h a b c d e f g k l n lf0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 r3
-  exact ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, hnew o h11, i10.2⟩
+  exact ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, hnew o h11, i10.2.1,
+    fun h66 => (tN "lookahead" (by decide)).trans (i10.2.2 h66)⟩
 
 /-- The slack across a `status` write (I7: a new status below `BUSY_STATE` is the old one). -/
 theorem dm_slack_st {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness}
@@ -208,6 +222,9 @@ theorem dm_slack_st {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness}
         readNatField? tags m' (.ptr dw.stBid 0) "internal_state" "strstart" = some ss →
         readNatField? tags m' (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn →
         ma = 0 ∧ bs = (ss : Int) ∧ sn = 0)
+    (h12 : readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
+      readNatField? tags m' (.ptr dw.stBid 0) "internal_state" "lookahead" = some 0 ∨
+      readIntField? tags m (.ptr dw.stBid 0) "internal_state" "status" = some 666)
     (h : DeflateRestSlack tags m dw) : DeflateRestSlack tags m' dw := by
   intro a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11'
   have h1' := h1; have h3' := h3; have h4' := h4; have h7' := h7
@@ -223,12 +240,17 @@ theorem dm_slack_st {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness}
   rw [tN _ (by simp [restSlackFields]) (by decide)] at h1 h2 h3 h8 h9
   rw [tI _ (by simp [restSlackFields]) (by decide)] at h4 h5 h6 h7 h11'
   obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9, i10⟩ := h a b c d e f g k l st0 o h1 h2 h3 h4 h5 h6 h7 h8 h9 r0 h11'
-  refine ⟨i1, i2, i3, i4, i5, i6, fun hn => ?_, i8, i9, i10.1, fun hn => ?_⟩
+  refine ⟨i1, i2, i3, i4, i5, i6, fun hn => ?_, i8, i9, i10.1, fun hn => ?_, fun hn => ?_⟩
   · have e := Option.some.inj ((hnew n h10 hn).symm.trans r0)
     subst e; exact i7 hn
   · rcases h11 n h10 hn with e | hh
-    · have e' := Option.some.inj (e.symm.trans r0); subst e'; exact i10.2 hn
-    · exact hh g d c a h7' h4' h3' h1' 
+    · have e' := Option.some.inj (e.symm.trans r0); subst e'; exact i10.2.1 hn
+    · exact hh g d c a h7' h4' h3' h1'
+  · subst hn
+    rcases h12 h10 with hl | e
+    · exact hl
+    · have e' := Option.some.inj (e.symm.trans r0); subst e'
+      exact (tN "lookahead" (by simp [restSlackFields]) (by decide)).trans (i10.2.2 rfl)
 
 theorem dm_lf_new {tags : TypeEnv} {m : Mem} {p : Val} {flush : BitVec IntKind.i32.bits}
     (hrd : readField? tags m p "internal_state" "last_flush" = some (.int .i32 flush))
@@ -299,6 +321,7 @@ theorem dm_slack_ffp {tags : TypeEnv} {m3 m4 : Mem} {dw : DeflateWitness} {b : N
     ((tI _ (by simp [restSlackFields]) (by decide)).symm.trans h11)
   have hzle := dm_int_le_nat h6 hb4
   obtain ⟨i1, i2, i3, _, i5, i6, i7, i8, i9, i10⟩ := this
-  exact ⟨i1, i2, i3, by omega, i5, i6, i7, i8, i9, i10⟩
+  exact ⟨i1, i2, i3, by omega, i5, i6, i7, i8, i9, i10.1, i10.2.1,
+    fun h66 => (tN "lookahead" (by simp [restSlackFields]) (by decide)).trans (i10.2.2 h66)⟩
 
 end Zlib.Proof

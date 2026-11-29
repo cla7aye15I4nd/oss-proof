@@ -217,7 +217,12 @@ theorem dmGzNullFinIXE_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨st4, hst4, _⟩ := hinv4.owned_heap _ hstO
   have hrdI : readIntField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "status" = some 113 := by
     unfold readIntField?; rw [hrd5]; rfl
-  have hinv5 := dm_inv_after_status h hinv4 Fsbo Fne hmut5 hrdI
+  have hold4 : readIntField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666 := by
+    have e4 : readIntField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "status" =
+        readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" := by
+      unfold readIntField?; rw [hb4.2.2.2.1 _ (by decide), hb.2.2.2.1 _ (by decide), readField?_congr_block _ hS1]
+    rw [e4, (hs : readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 57)]; simp
+  have hinv5 := dm_inv_after_status h hinv4 Fsbo Fne hmut5 hrdI hold4
   have hTs := dm_st_rf h hmut5 hst4 Fne
   have hl45 := dmt_local_mut_st hb4.1 hinv4 hl24.2.2.1 Ffresh hmut5 hinv5 hTs hrdI (fun h => absurd h (by decide)) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl15 := dmt_local_trans (dmt_local_trans hl12 hl24) hl45
@@ -271,7 +276,7 @@ theorem dmGzHcrcFinXE_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨stblk, hstb, _⟩ := hinvm.owned_heap _ hstO
   have hrdI : readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "status" = some 113 := by
     unfold readIntField?; rw [hrd']; rfl
-  have hinv' := dm_inv_after_status h hinvm Fsbo Fne hmut' hrdI
+  have hinv' := dm_inv_after_status h hinvm Fsbo Fne hmut' hrdI (by rw [ho.2.1]; simp)
   have hTs := dm_st_rf h hmut' hstb Fne
   have hl1 := dmt_local_mut_st hlibm hinvm hslm Ffresh hmut' hinv' hTs hrdI (fun h => absurd h (by decide)) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   obtain ⟨bv, hbvm, hbv8⟩ := dmg_bv8 h hmid.2.2.2.1 hinvm

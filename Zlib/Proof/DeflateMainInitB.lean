@@ -110,7 +110,7 @@ theorem dmIStepB {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
   have hsl5 : DeflateRestSlack prog.tags m5 dw :=
     dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   -- `m5 → m7`: the `putShortMSB` calls
   obtain ⟨L56, T56⟩ := dmt_local_psm hinv5 hsl5 hpo
   have L57 : DMLocal prog gEnv m0 os0 m5 m7 os sb soff dw ∧
@@ -225,7 +225,7 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hsl5 : DeflateRestSlack prog.tags m5 dw :=
     dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   -- `m5 → m7`: the `putShortMSB` calls
   obtain ⟨L56, T56⟩ := dmt_local_psm hinv5 hsl5 hpo
   have L57 : DMLocal prog gEnv m0 os0 m5 m7 os sb soff dw ∧
@@ -249,7 +249,7 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hinv9 := dmI_inv9 h E0 C0
   obtain ⟨_, _, F3, _, _⟩ := dmI_frame h E0 C0
   have S1c := S1
-  obtain ⟨hlib7, _, _, _, _, _, _, _, _, nO3', nO7, aO3', aO7, _, _, s_no7, s_ao7, _, _, _, _, _, hle37, hsl7⟩ := S1c
+  obtain ⟨hlib7, _, _, _, _, _, _, _, _, nO3', nO7, aO3', aO7, _, _, s_no7, s_ao7, _, _, _, _, _, hle37, hsl7, _⟩ := S1c
   obtain ⟨sblk7, hsb7, hsbp7⟩ : ∃ blk, m7.blocks sb = some blk ∧ blk.perm = .rw := by
     obtain ⟨b', hb', hp'⟩ := DeflateMain.dm_le_perm hle37 hsb3; exact ⟨b', hb', hp'.trans hsbp3⟩
   have hs0 : 0 ≤ soff.toInt := by
@@ -272,13 +272,14 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have Sadl := dmg_step_adl h hinv7 hsbo hsb7 hsbp7 hsbe' hs0 hs1 hro hm8 hlib8 hinv8 hadl8 hsl7 s_no7 s_ao7
   -- `m8 → m9`: the status write
   have Sc := Sadl
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hle78, hsl8⟩ := Sc
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hle78, hsl8, _⟩ := Sc
   obtain ⟨stblk8, hstb8, _, _⟩ := hinv8.owned_heap dw.stBid hstO
   have hTs := dm_st_rf h hm9 hstb8 hne
   have L89 := DeflateMain.dm_local_mut' "status" hlib8 hinv8 (hfr _ hstO).1 hm9 hinv9 hTs
     (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega)
       (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv8.1; exact ⟨v, hv⟩)
-      (fun v hv _ => by rw [hst9] at hv; injection hv with hv; omega) hsl8)
+      (fun v hv _ => by rw [hst9] at hv; injection hv with hv; omega)
+      (fun hv => by rw [hst9] at hv; injection hv with hv; omega) hsl8)
     (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hbv9 : ∀ b, readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b → b < 8 := by
     intro b hb
@@ -302,7 +303,7 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hsl10 : DeflateRestSlack prog.tags m10 dw :=
     dm_slack_ffp L89.2.2.1 (fun fld h1 h2 => hstf9 fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv9⟩ hbv10r
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv9⟩ hbv10r
       hb108
   -- `m10 → m11`: `last_flush = -1`
   have hrd11I : readIntField? prog.tags m11 (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-1) := by
@@ -442,7 +443,7 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hsl5 : DeflateRestSlack prog.tags m5 dw :=
     dm_slack_ffp hsl3 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv4 hb48
   -- `m5 → m7`: the `putShortMSB` calls
   obtain ⟨L56, T56⟩ := dmt_local_psm hinv5 hsl5 hpo
   have L57 : DMLocal prog gEnv m0 os0 m5 m7 os sb soff dw ∧
@@ -466,7 +467,7 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hinv9 := dmI_inv9 h E0 C0
   obtain ⟨_, _, F3, _, _⟩ := dmI_frame h E0 C0
   have S1c := S1
-  obtain ⟨hlib7, _, _, _, _, _, _, _, _, nO3', nO7, aO3', aO7, _, _, s_no7, s_ao7, _, _, _, _, _, hle37, hsl7⟩ := S1c
+  obtain ⟨hlib7, _, _, _, _, _, _, _, _, nO3', nO7, aO3', aO7, _, _, s_no7, s_ao7, _, _, _, _, _, hle37, hsl7, _⟩ := S1c
   obtain ⟨sblk7, hsb7, hsbp7⟩ : ∃ blk, m7.blocks sb = some blk ∧ blk.perm = .rw := by
     obtain ⟨b', hb', hp'⟩ := DeflateMain.dm_le_perm hle37 hsb3; exact ⟨b', hb', hp'.trans hsbp3⟩
   have hs0 : 0 ≤ soff.toInt := by
@@ -489,13 +490,14 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have Sadl := dmg_step_adl h hinv7 hsbo hsb7 hsbp7 hsbe' hs0 hs1 hro hm8 hlib8 hinv8 hadl8 hsl7 s_no7 s_ao7
   -- `m8 → m9`: the status write
   have Sc := Sadl
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hle78, hsl8⟩ := Sc
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hle78, hsl8, _⟩ := Sc
   obtain ⟨stblk8, hstb8, _, _⟩ := hinv8.owned_heap dw.stBid hstO
   have hTs := dm_st_rf h hm9 hstb8 hne
   have L89 := DeflateMain.dm_local_mut' "status" hlib8 hinv8 (hfr _ hstO).1 hm9 hinv9 hTs
     (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega)
       (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv8.1; exact ⟨v, hv⟩)
-      (fun v hv _ => by rw [hst9] at hv; injection hv with hv; omega) hsl8)
+      (fun v hv _ => by rw [hst9] at hv; injection hv with hv; omega)
+      (fun hv => by rw [hst9] at hv; injection hv with hv; omega) hsl8)
     (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hbv9 : ∀ b, readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b → b < 8 := by
     intro b hb
@@ -519,7 +521,7 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hsl10 : DeflateRestSlack prog.tags m10 dw :=
     dm_slack_ffp L89.2.2.1 (fun fld h1 h2 => hstf9 fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv9⟩ hbv10r
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv9⟩ hbv10r
       hb108
   have L1011 := dmt_local_refl hlib10 hinv10 hsl10
   -- compose
@@ -721,7 +723,8 @@ theorem dmInitRetB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
   have hao10 := dm_ffp_out0 hinv9 hfp hpd10 hp0
   have hao11 : readNatField? prog.tags m11 (.ptr sb soff) "z_stream_s" "avail_out" = some 0 :=
     (readNatField?_congr_block _ (hm11.2.1 sb hsbne)).trans hao10
-  refine ⟨⟨dmt_compose 0 hpoR hinv3 (fun nO' aO' h1 h2 => ?_) (fun nI' aI' nO' h1 h2 h3 => ?_) S ?_, DeflateXCL0.toL f0 hlf3 ?_⟩, ?_⟩
+  refine ⟨⟨dmt_compose 0 hpoR hinv3 (fun nO' aO' h1 h2 => ?_) (fun nI' aI' nO' h1 h2 h3 => ?_) S ?_, DeflateXCL0.toL f0 hlf3 ?_⟩, ?_,
+    S.errno⟩
   · rw [hno3] at h1; injection h1 with h1; subst h1
     rw [hao3] at h2; injection h2 with h2; subst h2
     exact ⟨hAO, hwr3, hdj⟩

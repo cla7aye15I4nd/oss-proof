@@ -25,7 +25,8 @@ theorem dm_inv_setStatus {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : Block
         readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
     (hrv : ∀ (off : Nat), 212 ≤ off → off < 5968 → ∀ (ty : CTy),
       Sem.readVal tags m2 dw.stBid (Int64.ofNat off) ty = Sem.readVal tags m1 dw.stBid (Int64.ofNat off) ty)
-    (hstN : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "status" = some 113) :
+    (hstN : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "status" = some 113)
+    (hold : readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666) :
     DeflateStateInv tags gEnv m2 (.ptr sb soff) dw := by
   have hn : ∀ fld, fld ≠ "status" →
       readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
@@ -44,7 +45,7 @@ theorem dm_inv_setStatus {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : Block
     by rw [hzs]; exact hop, by unfold readNatField? at had ⊢; rw [hzs]; exact had,
     (hrf "strm" (by decide)).trans hstrm_f,
     ⟨113, hstN, by decide⟩,
-    by rw [hi "wrap" (by decide)]; exact hwrap,
+    (let ⟨w, r, lo, hi', hn⟩ := hwrap; ⟨w, (hi "wrap" (by decide)).trans r, lo, hi', fun h => absurd (hn h) hold⟩),
     by rw [hrf "gzhead" (by decide)]; exact hgz0,
     ?_, ?_, ?_, ?_, ?_,
     fun i hi' => by rw [hrv _ (by omega) (by omega), hrv _ (by omega) (by omega)]; exact hlt i hi',
@@ -159,7 +160,8 @@ theorem dm_inv_after_status {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hinv : DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw) (hsbo : sb ∉ dw.ownedList)
     (hne : dw.stBid ≠ os.errnoBlk)
     (hmut : MemMutRange mc m3 dw.stBid 8 12)
-    (hrd : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 113) :
+    (hrd : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 113)
+    (hold : readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666) :
     DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw := by
   have hok := internalStateLayoutOK_of_init h
   have hcomp := internalStateSchemaComplete_of_init h
@@ -174,7 +176,7 @@ theorem dm_inv_after_status {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   refine dm_inv_setStatus hinv (hother sb hsbne) (hother _ (Ne.symm n1)) (hother _ (Ne.symm n2))
     (hother _ (Ne.symm n3)) (hother _ (Ne.symm n4))
     ⟨sblk', hsb', hmeta.2.2.2.1.trans hsk, hmeta.2.2.1.trans hsp, by rw [hmeta.1]; exact hssz,
-      by rw [hmeta.2.1]; exact hsal⟩ ?_ ?_ hrd
+      by rw [hmeta.2.1]; exact hsal⟩ ?_ ?_ hrd hold
   · intro fld hfld
     unfold readField?
     cases hfl : fieldLayout? prog.tags (.structTy "internal_state") fld with

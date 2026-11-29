@@ -21,9 +21,9 @@ theorem dmDBBlockPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {lf : Int} {dw : DeflateWitness} {mm : Mem}
     (E : DMDBEnv prog gEnv m0 os0 m mc m3 os sb soff flush st lf dw mm) :
     DeflateBlockPre prog gEnv m0 os0 mm os [.ptr st 0, .int .i32 flush] := by
-  obtain ⟨hpre, hx, f1, f2, hmu, hlibc, hst, hno, hao, hlf, hmut, hrd, hdw, hinv, hinv3, hd, _⟩ := E
+  obtain ⟨hpre, hx, f1, f2, hmu, hlibc, hst, hno, hao, hlf, hmut, hrd, hdw, hinv, hinv3, hd, hdc⟩ := E
   subst hdw
-  obtain ⟨⟨hC, _, hinvm, hxm, hlfm, _, _, _⟩, hstat, hpdm, _⟩ := hd
+  obtain ⟨⟨hC, _, hinvm, hxm, hlfm, _, h66a, h66b⟩, hstat, hpdm, _⟩ := hd
   obtain ⟨⟨_, hlibm, strm, fl, r, hargsC, hretC, hor⟩, strm1, mr, mb, hhd, heff, _, _⟩ := hC
   injection hargsC with eS eT; subst eS
   injection eT with eT _; injection eT with _ eT; subst eT
@@ -137,10 +137,17 @@ theorem dmDBBlockPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact Or.inl hz'
     · exact Or.inr ⟨(hwrm hz').1, (hwrm hz').2.1⟩
   have hstm : ∃ status, readIntField? prog.tags mm (.ptr dw2.stBid 0) "internal_state" "status" = some status ∧
-      113 ≤ status := by
+      113 ≤ status ∧ status ≠ 666 := by
     rcases hstat with h1 | h1
-    · exact ⟨113, h1, by decide⟩
-    · exact ⟨666, h1, by decide⟩
+    · exact ⟨113, h1, by decide, by decide⟩
+    · exfalso
+      have hai30 := h66b.1 (h66a h1)
+      have e0 : aI3 = 0 := by rw [hai3] at hai30; exact Option.some.inj hai30
+      have hai'0 : aI' = 0 := by omega
+      rcases hdc with h | h | ⟨_, h⟩
+      · exact h (by rw [hai', hai'0])
+      · exact h (dm_slack_look hinvm hsl h1)
+      · exact h h1
   exact ⟨hlibm, .ptr dw2.stBid 0, flush, .ptr sb soff, sb, soff, dw2, nI', nO', aI', aO', rfl, rfl, rfl, f1, f2,
     tcm, hinvm, hstm, ⟨ti', hti'⟩, ⟨to', hto'⟩, Or.inr ⟨dt', hdt'⟩, hxm.pendOut _ _ _ dw2 rfl hinvm hpdm, hpdm,
     hsbo, hfr, hm0, hsbe, hni', hai', hno', hao'', hOut, hrdm, hsl,

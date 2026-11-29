@@ -68,7 +68,7 @@ theorem dmg_fp_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA m
     hinvA.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   refine ⟨hlib8, hinv8, dm_slack_ffp hslA (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
       (by omega), hstf, pend, pend', aO8, bv', L, hpd7, hpd8, s_ao8, hlenA, hlenB, by rw [← hLd]; omega,
     hLd ▸ Nat.min_le_right _ _, hpo8, hbv8r, by omega, hfp8, hpor8⟩
 
@@ -197,7 +197,7 @@ theorem dmGzHThen_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hinv1 := hstep1.2.1
   have hlib1 := hstep1.1
   have hstep1c := hstep1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, nO1, _, aO1, _, _, s_no1, s_ao1, _, _, _, _, _, _, hsl1⟩ := hstep1c
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, nO1, _, aO1, _, _, s_no1, s_ao1, _, _, _, _, _, _, hsl1, _⟩ := hstep1c
   have hsym1 : readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
     unfold readNatField? at hsym0 ⊢; rw [hT1 _ (by decide)]; exact hsym0
   refine dmg_hbytes h userExt B hinv1 hlib1 Fsbo hp1 hq1 hroom hpo1 hbv1 hbv18 hsym1 htc1 hs0 hs1

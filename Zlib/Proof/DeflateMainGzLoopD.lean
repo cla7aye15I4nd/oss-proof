@@ -162,7 +162,7 @@ theorem dmg_ifoutN_adl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hs9 : readIntField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "status" = some (dmgK i) := by
     unfold readIntField? at hsm ⊢; rw [hTs]; exact hsm
   refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha' hi' hg _ _ _ _ _ _ _ _ => ?_, hinv9, hxB, hlf9,
-      hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, hs9,
+      hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0), fun he => hst09.errno (hmid.errno he)⟩, hs9,
       dmg_hdrNB_tr hi.2.2.1 (hTs _) (hZ _ (by decide)) (by unfold readNatField?; rw [hZ _ (by decide)])
         (fun owned' b hown' hnb hbs hsm' => h9m b hbs hsm'),
       fun hg _ _ _ _ _ _ _ => (by rw [hgz3] at hg; injection hg with e; exact absurd e hnn),

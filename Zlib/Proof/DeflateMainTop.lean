@@ -236,6 +236,18 @@ appended in place because `dmt_extra_of` (`DeflateMainTrlPost`) reads its last c
 
 ## Hand-off (newest state, read this first)
 
+Round 18 (CURRENT STATE, after the merge "deflate spec pass 2, phase 2c + errno readability"): `DeflateMainAll`
+and `DeflateMainAxCheck` green, 0 warnings; `deflate_safe (h) (B)`, `deflateSpecWD`, `deflateSpecWFD`,
+`deflateSpecWFD_of_blocks` take only `B : DeflateBlockFns` (the five frozen block pres / `FrozenDeflateBlockPost`).
+Errno: `DMStep`, `DMStepIn` end with `ErrnoReadable mm os → ErrnoReadable m' os` (`DMStep.errno`,
+`DMStepIn.errno`); `DMMid` / `DMMidL` end with `ErrnoReadable m3 os → ErrnoReadable mm os` (`DMMid.errno`);
+`DeflatePostWFT` / `WFC` / `WFCL` end with the post's errno clause (`dmtPostWCL_mkX` / `_mk` / `_mk'` take it);
+helpers `dm_errno_le`, `dm_owned_ne_errno` (Boundary), `dmLocal_errno`, `dmLocalH_errno`, `dm_fp_errno`,
+`dm_errno_ne_fresh`, `dmErr_ext` / `dmErr_drop`. Phase 2c: I12 via `dm_slack_look` (dispatch `status ≠ 666`,
+`DeflateMainDBPre`) and `dm_blk_look` (finish store); `dm_slack_st` / `dmC_stw` take `h12`; the status / wrap
+store lemmas take the old-status (`hold`) / `hwS` facts for the Core `wrap < 0 → status = 666` clause; entry form
+`DeflateXExtraT.entry` / `DeflateXExtraT.toX` (`DeflateMainSpec`).
+
 Round 17 (CURRENT STATE, 04:50): `DeflateMainAll` green; `deflate_safe`, `deflateSpecW(F)`, `deflateSpecW(F)D`
 take only `DeflateGaps`, whose six fields are spec-pass phase-2 items:
 * `gz9 : DMGzGapZ9` — `DeflatePre` keeps the contract's NULL-field clauses (`status = 69 → extra = NULL →

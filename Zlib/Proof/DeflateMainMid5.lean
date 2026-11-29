@@ -33,7 +33,10 @@ theorem dmC_stw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m1 : Me
         readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "block_start" = some bs →
         readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss →
         readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn →
-        ma = 0 ∧ bs = (ss : Int) ∧ sn = 0) :
+        ma = 0 ∧ bs = (ss : Int) ∧ sn = 0)
+    (h12 : readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
+      readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "lookahead" = some 0 ∨
+      readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some 666) :
     FrozenDeflatePostC prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) m1 os := by
   obtain ⟨_, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
@@ -67,7 +70,7 @@ theorem dmC_stw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m1 : Me
     fun msg0 hm hok => ⟨msg0, (hS _).trans hm, ?_⟩,
     PreservesOutsideRange.of_blocks_eq (hob sb hsbne), ⟨fun b _ hnS => ?_, fun b blk hb1 hb2 hnS => ?_⟩,
     ⟨hmut.1, fun b blk hb hk => ?_⟩, fun b blk hb hk => ?_,
-    dm_slack_st (fun f _ h => hT f h) hnew hold h11 hslm⟩⟩,
+    dm_slack_st (fun f _ h => hT f h) hnew hold h11 h12 hslm⟩⟩,
     .ptr sb soff, [(dw0.stBid, 8, 12)], fun _ => False, rfl, hle,
     ⟨fun h0 => Val.noConfusion h0, fun sb2 soff2 dw2 nextOut2 aO aO' hp2 hi2 _ _ _ b hb => ?_⟩⟩
   · rcases h0 with ⟨⟨a, ha⟩, ⟨b', hb'⟩, ⟨c, hc⟩, ⟨d, hd'⟩⟩
@@ -198,7 +201,8 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           rw [Option.isNone_iff_eq_none.mp (hfr dw0.stBid hstO).1] at hb; simp at hb), id, id⟩)
       exact ⟨dmC_stw hpre3 hinv3 hinv5 hm35 hlib5 hT
         (fun v hv hlt => by rw [hs113] at hv; injection hv with hv; omega) ⟨_, hs42⟩
-        (fun v hv hv' => by rw [hs113] at hv; injection hv with hv; omega), hm35.2.1, hT, fun h6 => (by rw [hs113] at h6; cases h6),
+        (fun v hv hv' => by rw [hs113] at hv; injection hv with hv; omega)
+        (fun hv => by rw [hs113] at hv; injection hv with hv; omega), hm35.2.1, hT, fun h6 => (by rw [hs113] at h6; cases h6),
         Or.inr ⟨hs42, hs113⟩⟩
   obtain ⟨hC, hob5, hT5, h666, hsr⟩ := key
   have hS5 : m5.blocks sb = m3.blocks sb := hob5 sb hsbne
@@ -274,7 +278,8 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     subst e
     exact dm_lex_same hT5N hT5I hsr
   refine ⟨⟨hC, fun sb' soff' dw' fl' aI aI' aO aO' ha _ _ _ _ _ _ h3 h4 hlt _ => ?_, hinv5, hextra, hlf5,
-    fun a b c _ => hidle a b c, h666, dm_fc_of h rfl rfl hfc, fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩, hne42,
+    fun a b c _ => hidle a b c, h666, dm_fc_of h rfl rfl hfc, fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_,
+    fun he => he.congr (hob5 _ (Ne.symm hne))⟩, hne42,
     hpd5, hhdr, hlex, fun st5 hs5 hlt5 => ?_,
     fun _ _ _ _ _ _ _ h3 h4 _ _ => Or.inl (by
       rw [readNatField?_congr_block _ hS5, h3] at h4; injection h4 with e; omega), hgzi5⟩
