@@ -47,11 +47,10 @@ noncomputable def gzCompSpecCWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hFin : GzwFinHyp prog gEnv m0 os0) :
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=
-  gzCompSpecCX h userExt hInit2 (gzwDeflXOfWF D hFin) R
+  gzCompSpecCX h userExt hInit2 (gzwDeflXOfWF D) R
 
 /-- **`gz_zero`, closed**, against the upper layer's coherent post. -/
 noncomputable def gzZeroSpecCF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -75,11 +74,10 @@ noncomputable def gzZeroSpecCFWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hFin : GzwFinHyp prog gEnv m0 os0) :
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (GzwriteWr.GzZeroPostC prog gEnv m0 os0) :=
-  gzZeroSpecCWr h userExt (gzInitSpecCWr h userExt hInit2) (gzCompSpecCWF h userExt hInit2 D R hFin)
+  gzZeroSpecCWr h userExt (gzInitSpecCWr h userExt hInit2) (gzCompSpecCWF h userExt hInit2 D R)
 
 /-- **`gz_vacate`, closed** (frozen post). -/
 noncomputable def gzVacateSpecCF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -103,11 +101,10 @@ noncomputable def gzVacateSpecCFWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hFin : GzwFinHyp prog gEnv m0 os0) :
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
       (GzVacatePre prog gEnv m0 os0) (FrozenGzVacatePost prog gEnv m0 os0) :=
-  gzVacateSpecC h userExt (gzCompSpecCWF h userExt hInit2 D R hFin)
+  gzVacateSpecC h userExt (gzCompSpecCWF h userExt hInit2 D R)
 
 /-- `gz_comp` against the upper layer's `GzCompPostC2`: remaining the `size = 0` coherence `HI` only. -/
 noncomputable def gzCompSpecC2F {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -97,7 +97,7 @@ theorem gzw_dirInvE_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
       fun e => hdisj ib hpb (Or.inl e), fun e => hdisj ib hpb (Or.inr (Or.inr (Or.inr (Or.inl (e.trans heq.symm))))),
       (hfresh _ (by simp [GzWitness.ownedList])).2, heq, heb, hes, hea, hep, by rw [hek]; decide,
       fun old ho => ?_, fun _ _ _ => rfl, Nat.le_refl _, fun blk1 hb1 => ⟨blk1, hb1, BlockMetaEq.refl _, fun _ _ _ => rfl⟩,
-      fun blk1 hb1 => ⟨blk1, hb1, BlockMetaEq.refl _⟩, ⟨again, f6⟩, ⟨off.toInt.toNat, a, hni', hav, rfl, Nat.le_refl _⟩⟩,
+      fun blk1 hb1 => ⟨blk1, hb1, BlockMetaEq.refl _, id⟩, ⟨again, f6⟩, ⟨off.toInt.toNat, a, hni', hav, rfl, Nat.le_refl _⟩⟩,
       rfl⟩
     obtain ⟨h1, _, h3, sblk, hsb, hsk, _⟩ := hsv old ho
     exact ⟨fun e => h1 (by rw [e]; simp [GzWitness.ownedList]), fun e => h3 (e.trans heq.symm), sblk, hsb,

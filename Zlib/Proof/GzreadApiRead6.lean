@@ -22,7 +22,8 @@ def GzraReadAgainHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stri
     (contracts : ContractEnv) : Prop :=
   ∀ (m : Mem) (os : OSState) (buf : Val) (len : BitVec 32) (gw : GzWitness) (k : ContPost) (m2 : Mem)
     (os2 : OSState) (gw2 : GzWitness) (lv : BitVec 32),
-    GzStateInv prog.tags gEnv m gw →
+    GzStateInv prog.tags gEnv m gw → GzraErrnoOk m os →
+    DisjointFrom buf (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b) →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
     GzraRdStR prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m2 os2 gw2 →
     (∃ ag, readIntField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "again" = some ag ∧ ag ≠ 0) →
@@ -42,7 +43,7 @@ theorem gzra_read_zero {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     {strict : Bool} {contracts : ContractEnv}
     (HA : GzraReadAgainHyp prog gEnv m0 os0 strict contracts) :
     GzraReadZeroHyp prog gEnv m0 os0 strict contracts := by
-  intro m os buf len gw k m2 os2 gw2 r lv hgw hmode St _ _ _ hbud hk
+  intro m os buf len gw k m2 os2 gw2 r lv hgw hEO hdjB hmode St _ _ _ hbud hk
   have HA' := HA m os buf len gw
   unfold gzraReadAgainBlk at HA'
   unfold gzraReadZeroTail gzraReadRest at HA' ⊢
@@ -116,7 +117,7 @@ theorem gzra_read_zero {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
             · have := congrArg BitVec.toInt he
               have e2 : (BitVec.ofInt IntKind.i32.bits ag).toInt = ag := gzra_toInt32 ha1 ha2
               rw [e2] at this; simpa using this
-            exact HA' _ m2 os2 gw2 _ hgw hmode St ⟨ag, hag, ha0⟩ hbud hk)
+            exact HA' _ m2 os2 gw2 _ hgw hEO hdjB hmode St ⟨ag, hag, ha0⟩ hbud hk)
     · exact vcBranch_int_eq_zero rfl (by
           dsimp only
           rw [vcStmtListGen_singleton_mk, vcStmtGen_ifStmt_none_mk]
@@ -133,7 +134,7 @@ theorem gzra_read_zero {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
             · have := congrArg BitVec.toInt he
               have e2 : (BitVec.ofInt IntKind.i32.bits ag).toInt = ag := gzra_toInt32 ha1 ha2
               rw [e2] at this; simpa using this
-            exact HA' _ m2 os2 gw2 _ hgw hmode St ⟨ag, hag, ha0⟩ hbud hk)
+            exact HA' _ m2 os2 gw2 _ hgw hEO hdjB hmode St ⟨ag, hag, ha0⟩ hbud hk)
   · have hcmp : Sem.cmpOrd .eq (a' : Int) ((0 : Nat) : Int) = false := by simp [Sem.cmpOrd, hz]
     rw [hcmp]
     refine vcBranch_int_eq_zero rfl ?_

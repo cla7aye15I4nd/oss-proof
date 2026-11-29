@@ -21,7 +21,7 @@ private theorem gzwa_preservesBlockMeta {m m' : Mem} {os os' : OSState}
   intro blk hb
   by_cases hne : b = os.errnoBlk
   · subst hne
-    obtain ⟨eblk', he', hmeta⟩ := heff.2.2.2.2.2.2.1 blk hb hnf hse
+    obtain ⟨eblk', he', hmeta, _⟩ := heff.2.2.2.2.2.2.1 blk hb hnf hse
     exact ⟨eblk', he', hmeta.1, hmeta.2.1, hmeta.2.2.1, hmeta.2.2.2.1, hmeta.2.2.2.2⟩
   · by_cases htm : TouchesBlock mr b ∨ mb b
     · obtain ⟨blk', hb', hmeta, _⟩ := heff.2.2.2.2.2.1 b blk hb hne htm hnf hse

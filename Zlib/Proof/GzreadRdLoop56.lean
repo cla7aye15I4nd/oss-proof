@@ -29,7 +29,7 @@ theorem gzrd_frozenStep_of_gzBufC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       (fun b _ hna => let ⟨h1, h1', h2⟩ := hA b hna; ⟨hnt b h1 h1', id, id, h2, fun _ => rfl⟩) (fun _ _ _ hf => hf)
   obtain ⟨bblk, hbb, hbrw'⟩ := hbrw
   obtain ⟨eblk, heblk, hesz, heal, heperm, hekind⟩ := hlib.2.2.errnoValid
-  obtain ⟨eblk', heblk', hmeta⟩ := heff.2.2.2.2.2.2.1 eblk heblk id (fun _ => rfl)
+  obtain ⟨eblk', heblk', hmeta, _⟩ := heff.2.2.2.2.2.2.1 eblk heblk id (fun _ => rfl)
   have hlib' : LibGlobalsOk prog gEnv m0 os0 m' os :=
     LibGlobalsOk.of_framePreserved hlib (hfp_gen (fun b => b = gw.gzBid ∨ b = bb ∨ b = os.errnoBlk)
         (fun b hb => let ⟨h1, h2⟩ := not_or.mp hb; ⟨h1, (not_or.mp h2).1, (not_or.mp h2).2⟩))

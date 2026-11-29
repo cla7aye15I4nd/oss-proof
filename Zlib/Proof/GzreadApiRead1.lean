@@ -19,6 +19,19 @@ abbrev gzraReadRegs (gz : BlockId) (file buf : Val) (len : BitVec 32) : RegEnv :
 
 abbrev gzraRetI32W : List Val → Val → Prop := fun _ rv => ∃ r : BitVec 32, rv = .int .i32 r
 
+/-- `errno` facts at the entry of `gzread` (from `ZlibInv`): its cell is readable, it is a global block, and it
+is not the `strerror` buffer. -/
+def GzraErrnoOk (m : Mem) (os : OSState) : Prop :=
+  ErrnoReadable m os ∧ (∀ eblk, m.blocks os.errnoBlk = some eblk → eblk.kind = .global) ∧
+    os.strerrorBlk ≠ some os.errnoBlk
+
+theorem gzra_errnoOk_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {v : ClientView}
+    {owned : BlockSet} {m : Mem} {os : OSState} (hInv : ZlibInv prog gEnv m0 os0 v owned m os) :
+    GzraErrnoOk m os := by
+  refine ⟨hInv.errnoReadable, fun eblk heb => ?_, fun hs => (hInv.strerrorValid hs).2.2.1 rfl⟩
+  obtain ⟨b, hb, _, _, _, hk⟩ := hInv.toBaseInv.errnoValid
+  rw [hb] at heb; cases heb; exact hk
+
 /-- Caller facts of `gzread` (from its contract and the `ContractSafe` premises). -/
 def GzraReadExtra (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (args : List Val) : Prop :=
   ∃ (file buf : Val) (len : BitVec 32), args = [file, buf, .int .u32 len] ∧
@@ -26,7 +39,8 @@ def GzraReadExtra (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (args : Li
     DisjointFrom buf (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b) ∧
     (∀ gw : GzWitness, file = .ptr gw.gzBid 0 → GzStateInv prog.tags gEnv m gw →
       readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
-      DisjointFrom buf (fun b => b ∈ gw.ownedList))
+      DisjointFrom buf (fun b => b ∈ gw.ownedList)) ∧
+    GzraErrnoOk m os
 
 /-- Statements of the annotated `gzread` body after the prefix. -/
 def gzraReadRest : List AnnStmt :=

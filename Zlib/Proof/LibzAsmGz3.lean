@@ -4,9 +4,9 @@ import Zlib.Proof.GzreadApiProducer
 /-!
 # `Zlib.Proof.LibzAsmGz3` — ledger: `gzread`, `gzfread`, `gzgetc`, `gzgetc_`, `gzdirect` (gzread.c)
 
-`gzfread`, `gzgetc`, `gzgetc_`, `gzdirect` are closed with only the initial-state assumption; `gzread` needs in
-addition the readability of `errno` at the `zstrerror()` of its tail (`GzraErrnoReadable`, R16).
-`libz_safety_of_rest2`: `Goal.libz_safety` from that hypothesis and the deflate / gzwrite producers.
+All five are closed with only the initial-state assumption (`gzread`'s `zstrerror()` reads `errno`, readable by
+the `ErrnoReadable` conjunct of `ZlibInv`).
+`libz_safety_of_rest2`: `Goal.libz_safety` from the deflate and gzwrite producers.
 -/
 
 namespace Zlib.Proof.LibzAsm
@@ -25,17 +25,15 @@ example : CS Zlib.Gzread.gzfread_contract := GzreadApi.gzra_gzfread_safe0 h
 example : CS Zlib.Gzread.gzgetc_contract := GzreadApi.gzra_gzgetc_safe0 h
 example : CS Zlib.Gzread.gzgetc__contract := GzreadApi.gzra_gzgetc__safe0 h
 example : CS Zlib.Gzread.gzdirect_contract := GzreadApi.gzra_gzdirect_safe0 h
-example (hEr : GzreadApi.GzraErrnoReadable prog gEnv m0 os0) : CS Zlib.Gzread.gzread_contract :=
-  GzreadApi.gzra_gzread_safe0 h hEr
+example : CS Zlib.Gzread.gzread_contract := GzreadApi.gzra_gzread_safe0 h
 
 end Ledger
 
-/-- `Goal.libz_safety` from the `errno` readability (R16) and the deflate and gzwrite producers. -/
+/-- `Goal.libz_safety` from the deflate and gzwrite producers. -/
 theorem libz_safety_of_rest2
-    (hEr : ∀ prog gEnv m0 os0, InitLibzAllProps prog gEnv m0 os0 → GzreadApi.GzraErrnoReadable prog gEnv m0 os0)
     (mkDeflate : BundleProducer FrozenDeflateExportSpecs)
     (mkGzwrite : BundleProducer FrozenGzwriteSpecs) :
     Zlib.Spec.Goal.libz_safety :=
-  libz_safety_of_rest mkDeflate (GzreadApi.gzreadBundleProducer_of hEr) mkGzwrite
+  libz_safety_of_rest mkDeflate GzreadApi.gzreadBundleProducer mkGzwrite
 
 end Zlib.Proof.LibzAsm

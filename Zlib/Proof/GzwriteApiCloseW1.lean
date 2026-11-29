@@ -89,7 +89,8 @@ theorem gzwa_cw_zlibInv_slot {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       rw [hro.agree b (hro.not_mem_of_isSome (hbase.ownedActive b hown'))]
       exact hbase.ownedActive b hown'
   refine ⟨hbase', hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_, hapart⟩
+    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_,
+    ⟨hapart.1, hapart.2.congr (let ⟨_, hb, _⟩ := hapart.2; hro.agree _ (hro.not_mem_of_some hb))⟩⟩
   rotate_left 3
   · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
     obtain ⟨blk, hblk, _⟩ := (hgz gw hg).owned_heap gw.gzBid (by simp [GzWitness.ownedList])

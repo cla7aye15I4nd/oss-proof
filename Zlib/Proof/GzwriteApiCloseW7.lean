@@ -221,6 +221,12 @@ theorem gzwa_zlibInv_remove_gzR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (by rw [hv']; exact hnd_v) hnd_all' (fun _ => Iff.rfl) (fun p hp => ⟨hothers.1 p hp, ?_, ?_⟩)
     (fun g hg => hothers.2 g (List.mem_append.mp hg)) (fun g hg => hsafe_other g (List.mem_append.mp hg))
     (fun g hg => hrest_other g (List.mem_append.mp hg)) (noNewStreams (by rw [hv']; exact fun _ h => h))
+    (Or.inl (by
+      have herrS : (m.blocks os.errnoBlk).isSome = true := by
+        obtain ⟨eblk, heb, _⟩ := hbase.errnoValid; rw [heb]; rfl
+      have hng : os.errnoBlk ∉ gw0.ownedList := fun h =>
+        (hc.owned_heap_not_m0 (hold _ (Or.inr (Or.inr (Or.inl h))))).2.2 hbase.errnoBlkEq
+      exact ⟨(hunt_live _ herrS hng).1, (hunt_live _ herrS hng).2.1⟩))
   · exact fun ho => (hst p hp).2.1 (hown'_sub _ ho)
   · exact fun ibw heq => (hwin p hp ibw heq).2.2
 

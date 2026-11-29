@@ -101,7 +101,8 @@ def GzraReadZeroHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stric
     (contracts : ContractEnv) : Prop :=
   ∀ (m : Mem) (os : OSState) (buf : Val) (len : BitVec 32) (gw : GzWitness) (k : ContPost) (m2 : Mem)
     (os2 : OSState) (gw2 : GzWitness) (r : BitVec 64) (lv : BitVec 32),
-    GzStateInv prog.tags gEnv m gw →
+    GzStateInv prog.tags gEnv m gw → GzraErrnoOk m os →
+    DisjointFrom buf (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b) →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
     GzraRdStR prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m2 os2 gw2 →
     r.toNat ≤ len.toNat → len.toNat < 2 ^ 31 → lv.toNat = r.toNat →
@@ -118,12 +119,12 @@ theorem gzra_readExtra_get {prog : Prog} {gEnv : Env} {m : Mem} {os : OSState} {
     DisjointFrom buf (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b) ∧
     (∀ gw : GzWitness, file = .ptr gw.gzBid 0 → GzStateInv prog.tags gEnv m gw →
       readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
-      DisjointFrom buf (fun b => b ∈ gw.ownedList)) := by
-  obtain ⟨f', b', l', he, h1, h2, h3⟩ := h
+      DisjointFrom buf (fun b => b ∈ gw.ownedList)) ∧ GzraErrnoOk m os := by
+  obtain ⟨f', b', l', he, h1, h2, h3, h4⟩ := h
   simp only [List.cons.injEq, and_true] at he
   obtain ⟨rfl, rfl, hl⟩ := he
   cases hl
-  exact ⟨h1, h2, h3⟩
+  exact ⟨h1, h2, h3, h4⟩
 
 theorem gzra_lv_toNat {r : BitVec 64} (h : r.toNat < 2 ^ 31) :
     (BitVec.ofInt IntKind.u32.bits
@@ -210,7 +211,7 @@ theorem gzra_read_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     rw [hptR, hvaR, gzra_coerce_read gw.gzBid hbufT len]
     dsimp only
     have hg1 : gw1.gzBid = gw.gzBid := St.2.2.2.1
-    obtain ⟨hwr, hdjE, hdjO⟩ := gzra_readExtra_get hext
+    obtain ⟨hwr, hdjE, hdjO, _⟩ := gzra_readExtra_get hext
     have hdjO' := hdjO gw rfl hgw hmode
     have hW : len.toNat ≠ 0 → Writable m buf len.toNat := fun h0 => by
       rcases hwr with hn | h0' | hge | hw
@@ -271,6 +272,6 @@ theorem gzra_read_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       ⟨gzrd_stepPre_of_post F2.1, FT', hinvI St.2.2.1, F2.1.2.2.1.trans hg1,
         fun rb h => let ⟨rb1, h1, l1⟩ := St.2.2.2.2.1 rb h; let ⟨rb2, h2, l2⟩ := hb1 rb1 h1; ⟨rb2, h2, Nat.le_trans l2 l1⟩,
         fun h => hb2 (St.2.2.2.2.2 h), fun hr => hpoSH.2 gw.gzBid buf _ rfl (hR hr)⟩
-    exact HZ m os buf len gw k m2 os2 gw2 r _ hgw hmode St2 hrle' hlen hlv (fun hs => hb2 (hbud hs)) hk
+    exact HZ m os buf len gw k m2 os2 gw2 r _ hgw (gzra_readExtra_get hext).2.2.2 (gzra_readExtra_get hext).2.1 hmode St2 hrle' hlen hlv (fun hs => hb2 (hbud hs)) hk
 
 end Zlib.Proof.GzreadApi

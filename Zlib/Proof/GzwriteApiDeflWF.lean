@@ -16,7 +16,7 @@ theorem gzwa_fin_of_postWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       r ≠ BitVec.ofInt 32 (-2) → flush.toInt ≠ 4 → DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
       readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666 := by
   intro sb soff flush r dw ha hr hne hfl hd
-  refine hpo.2.2.1 sb soff flush r dw ha hr (fun h2 => hne ?_) hfl hd
+  refine hpo.2.1.2.1 sb soff flush r dw ha hr (fun h2 => hne ?_) hfl hd
   exact BitVec.eq_of_toInt_eq (h2.trans (by decide))
 
 end Zlib.Proof.GzwriteApi

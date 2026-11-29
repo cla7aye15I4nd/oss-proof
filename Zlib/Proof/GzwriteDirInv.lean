@@ -58,7 +58,8 @@ def GzDirInvAt (prog : Prog) (os0 : OSState) (gz : BlockId) (m1 m : Mem) (os : O
     m1.nextBlock ≤ m.nextBlock ∧
     (∀ blk1, m1.blocks gz = some blk1 → ∃ blk, m.blocks gz = some blk ∧ BlockMetaEq blk1 blk ∧
       ∀ i, ¬ (76 ≤ i ∧ i < 80) → ¬ (136 ≤ i ∧ i < 152) → blk.bytes i = blk1.bytes i) ∧
-    (∀ blk1, m1.blocks os0.errnoBlk = some blk1 → ∃ blk, m.blocks os0.errnoBlk = some blk ∧ BlockMetaEq blk1 blk) ∧
+    (∀ blk1, m1.blocks os0.errnoBlk = some blk1 → ∃ blk, m.blocks os0.errnoBlk = some blk ∧ BlockMetaEq blk1 blk ∧
+      (BytesConcrete blk1 4 → BytesConcrete blk 4)) ∧
     (∃ v, readIntField? prog.tags m (.ptr gz 0) "gz_state" "again" = some v) ∧
     (∃ xo1 a1, readField? prog.tags m1 (.ptr gz 136) "z_stream_s" "next_in" = some (.ptr ib (Int64.ofNat xo1)) ∧
       readNatField? prog.tags m1 (.ptr gz 136) "z_stream_s" "avail_in" = some a1 ∧ xo + a = xo1 + a1 ∧ a ≤ a1)
@@ -80,6 +81,32 @@ theorem blockMeta_of_writeVal {m m' : Mem} {b : BlockId} {off : Int64} {ty : CTy
   obtain ⟨_, _, _, blk0, blk', hb0, _, _, hb', hwa⟩ := writeBytes_spec hw
   rw [hb] at hb0; cases hb0
   exact ⟨blk', hb', hwa.1⟩
+
+
+theorem gzwDir_writeVal_int_writeBytes {m m' : Mem} {b : BlockId} {off : Int64} {blk : Block} {k : IntKind}
+    {v : BitVec k.bits} (hb : m.blocks b = some blk)
+    (hwr : Sem.writeVal m b off (.int k) (.int k v) = some m') :
+    m.writeBytes b off (Mem.encodeInt k v) = some m' := by
+  unfold Sem.writeVal at hwr
+  simp only [CTy.isConst, hb, CTy.unqual, CTy.intKind?, valAsInt?, bind, Option.bind,
+    guard, Pure.pure] at hwr
+  dsimp at hwr
+  have hal : Mem.isAligned blk off k.align = true := by
+    cases hg : Mem.isAligned blk off k.align
+    · simp [hg] at hwr
+    · rfl
+  simp only [hal, ↓reduceIte] at hwr
+  have heq : BitVec.ofInt k.bits (if k.signed then v.toInt else (v.toNat : Int)) = v := by
+    by_cases hs : k.signed <;> simp [hs]
+  simpa [heq] using hwr
+
+theorem gzwDir_concrete_of_writeVal_i32 {m m' : Mem} {b : BlockId} {blk blk' : Block} {v : BitVec 32}
+    (hb : m.blocks b = some blk) (hwr : Sem.writeVal m b 0 (.int .i32) (.int .i32 v) = some m')
+    (hb' : m'.blocks b = some blk') : BytesConcrete blk' 4 := by
+  have hwb := gzwDir_writeVal_int_writeBytes (k := .i32) hb hwr
+  obtain ⟨_, _, _, _, b1, _, _, _, hb1, hwa⟩ := writeBytes_spec hwb
+  rw [hb'] at hb1; cases hb1
+  exact hwa.concrete_i32
 
 theorem gzDirInvAt_head {prog : Prog} {os0 : OSState} {gz : BlockId} {m1 m mA m2 : Mem} {os : OSState}
     {fd : BitVec IntKind.i32.bits} {ib : BlockId} {xo a : Nat}
@@ -112,9 +139,10 @@ theorem gzDirInvAt_head {prog : Prog} {os0 : OSState} {gz : BlockId} {m1 m mA m2
     obtain ⟨blk2, hb2, hme2, hby2⟩ := hmut.2.2 blk (by rw [hgA]; exact hb)
     exact ⟨blk2, hb2, hme.trans hme2, fun i h1 h2 => by rw [hby2 i (by omega), hby i h1 h2]⟩
   · intro blk1 hb1
-    obtain ⟨blk, hb, hme⟩ := herrF blk1 hb1
+    obtain ⟨blk, hb, hme, _⟩ := herrF blk1 hb1
     rw [heb] at hb; cases hb
-    exact ⟨eblk', by rw [hm2 _ (Ne.symm hne)]; exact heb', hme.trans hmeta⟩
+    exact ⟨eblk', by rw [hm2 _ (Ne.symm hne)]; exact heb', hme.trans hmeta,
+      fun _ => gzwDir_concrete_of_writeVal_i32 heb hA heb'⟩
 
 theorem gzDirInvAt_errnoOnly {prog : Prog} {os0 : OSState} {gz : BlockId} {m1 m m' : Mem} {os os' : OSState}
     {fd : BitVec IntKind.i32.bits} {ib : BlockId} {xo a : Nat}
@@ -137,8 +165,8 @@ theorem gzDirInvAt_errnoOnly {prog : Prog} {os0 : OSState} {gz : BlockId} {m1 m 
     exact ⟨h1, h2, sblk, by rw [hbl old h2]; exact hsb, hsk⟩
   · intro b hb1 hb2
     rw [hbl b hb2]; exact hfr b hb1 hb2
-  · obtain ⟨blk, hb, hme⟩ := herrF blk1 hb1
+  · obtain ⟨blk, hb, hme, _⟩ := herrF blk1 hb1
     rw [heb] at hb; cases hb
-    exact ⟨eblk', heb', hme.trans hmeta⟩
+    exact ⟨eblk', heb', hme.trans hmeta, fun _ => hwa.concrete_i32⟩
 
 end Zlib.Proof

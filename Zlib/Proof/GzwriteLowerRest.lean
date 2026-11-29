@@ -230,12 +230,11 @@ noncomputable def gzZeroSpecCFRWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hFin : GzwFinHyp prog gEnv m0 os0) :
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (GzZeroPostCR prog gEnv m0 os0) :=
   (gzZeroSpecCQ h userExt (gzInitSpecC h userExt hInit2) (fun _ _ _ _ _ _ hp => ⟨hp.1, hp.2.1⟩)
-      (fun _ _ gz _ _ _ hp => hp.2.2 gz rfl) (gzCompSpecCWF h userExt hInit2 D R hFin)).weakenPost
+      (fun _ _ gz _ _ _ hp => hp.2.2 gz rfl) (gzCompSpecCWF h userExt hInit2 D R)).weakenPost
     (fun _ _ _ _ _ _ _ hpo => gzw_zeroCQ_to_R hpo)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_frozenZeroPost_stack ⟨h1, h2, h3, h4, h5⟩ hp (gzw_zeroR_to_CQ hpo).1.1)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_zeroCQ_to_R (gzw_zeroPostCQ_drop ⟨h1, h2, h3, h4, h5⟩
@@ -250,11 +249,10 @@ noncomputable def gzVacateSpecCFRWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hFin : GzwFinHyp prog gEnv m0 os0) :
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
       (GzVacatePre prog gEnv m0 os0) (GzwVacatePostR prog gEnv m0 os0) :=
-  gzVacateSpecR h userExt (gzCompSpecCWF h userExt hInit2 D R hFin)
+  gzVacateSpecR h userExt (gzCompSpecCWF h userExt hInit2 D R)
 
 /-- (From the frozen `deflate` spec.) **`gz_vacate`, closed, against the upper agent's `GzwaVacatePostR`** (restated as `GzwVacatePostRA`). -/
 noncomputable def gzVacateSpecCFRaWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -264,11 +262,10 @@ noncomputable def gzVacateSpecCFRaWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hFin : GzwFinHyp prog gEnv m0 os0) :
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
       (GzVacatePre prog gEnv m0 os0) (GzwVacatePostRA prog gEnv m0 os0) :=
-  (gzVacateSpecCFRWF h userExt hInit2 D R hFin).weakenPost
+  (gzVacateSpecCFRWF h userExt hInit2 D R).weakenPost
     (fun _ _ _ _ _ _ _ hpo => ⟨hpo.1, hpo.2.1, hpo.2.2.1⟩)
     (fun _ h1 h2 h3 h4 h5 hp hpo => frozenGzVacatePost_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_vacatePostRA_drop ⟨h1, h2, h3, h4, h5⟩

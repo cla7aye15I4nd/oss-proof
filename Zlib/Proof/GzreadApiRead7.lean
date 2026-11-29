@@ -16,8 +16,9 @@ import Zlib.Proof.GzreadLoadVC14
   `if (state->again) gz_error(state, Z_OK, NULL)` do not clear it. E.g. after an `EAGAIN` in one call,
   `gzread(file, buf, 0)` returns from `gz_read` at its `if (len == 0) return 0;` without any I/O and reaches
   `zstrerror()` with `errno` last written before the previous call returned (by the library or the client).
-  So `GzraErrnoReadable` (`hEr`) is an invariant item ("`errno` holds an `int`" at public entry), not a consequence
-  of the `read` contract. -/
+  So the readability of `errno` is an invariant item (`ErrnoReadable`, last conjunct of `ZlibInv`), not a consequence
+  of the `read` contract. `gzra_read_again` takes it at the entry of `gzread` (`GzraErrnoOk`, from `ZlibInv`) and
+  carries it across the `gz_read` step, whose footprint (the handle's blocks and the user buffer) excludes `errno`. -/
 
 namespace Zlib.Proof.GzreadApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
@@ -183,11 +184,6 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib
   Zlib.Proof.GzreadPub
 set_option maxRecDepth 200000
 
-/-- The `errno` cell holds an `int` value at a library-valid state (finding R16: not part of `LibGlobalsOk`). -/
-def GzraErrnoReadable (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ m os, LibGlobalsOk prog gEnv m0 os0 m os →
-    ∃ e : BitVec 32, Sem.readVal prog.tags m os0.errnoBlk 0 (.int .i32) = some (.int .i32 e)
-
 /-- The statement `gz_error(state, -1, strerror(errno));` with the `gzread` registers. -/
 theorem gzra_errno_stmt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} {retTy : CTy} {K : ContPost} {c2 c3 : CallContract}
@@ -234,7 +230,6 @@ theorem gzra_errno_stmt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   exact ⟨hp2, fun rv2 m'' os'' hpo2 => hk2 rv2 m'' os'' hpo2⟩
 
 theorem gzra_read_again {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hEr : GzraErrnoReadable prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} {cE c3 : CallContract}
     (hcE : contracts "gz_error" = some cE) (hsymE : cE.sym = "gz_error") (hretE : cE.retTy = .void)
     (hptE : cE.paramTys = Zlib.Gzlib.gzlibTU_fn_gz_error.params.map (·.ty)) (hvaE : cE.variadic = false)
@@ -245,7 +240,7 @@ theorem gzra_read_again {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (HS3 : ∀ m1 os1 args, (strict = true → os1.readBudget.isSome = true) → StrerrorPre m1 os1 args → c3.pre m1 os1 args)
     (hpost3 : c3.post = StrerrorPost) :
     GzraReadAgainHyp prog gEnv m0 os0 strict contracts := by
-  intro m os buf len gw k m2 os2 gw2 lv hgw hmode St ⟨ag, hag, ha0⟩ hbud hk
+  intro m os buf len gw k m2 os2 gw2 lv hgw hEO hdjB hmode St ⟨ag, hag, ha0⟩ hbud hk
   have hg2 : gw2.gzBid = gw.gzBid := St.2.2.2.1
   have hown : ∀ b ∈ gw.ownedList, (m.blocks b).isSome = true := fun b hb => by
     obtain ⟨blk, h1, _⟩ := hgw.owned_heap b hb; rw [h1]; rfl
@@ -261,7 +256,24 @@ theorem gzra_read_again {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
       have := (gzrp_inv_size0 hinvX hmodeX f3).2.2
       rw [hg2, hag] at this; cases this; exact absurd rfl ha0
     · exact hgzms size f3 hpos hmodeX old ho mb hmb
-  obtain ⟨e, hrd⟩ := hEr m2 os2 hlibX
+  -- `errno` stays readable across the `gz_read` step: it is outside the step's footprint
+  have hEr2 : ErrnoReadable m2 os2 := by
+    obtain ⟨_, ⟨_, mr, mb, heffS, hbndS⟩, _⟩ := St
+    obtain ⟨hER, hkd, hse0⟩ := hEO
+    have hnoE : ¬ (os.errnoBlk ∈ gw.ownedList ∨ os.errnoBlk ∈ gw2.ownedList ∨
+        gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1 os.errnoBlk) := by
+      rintro (h1 | h2 | h3)
+      · obtain ⟨blk, hb, hk, _⟩ := hgw.owned_heap _ h1
+        rw [hkd blk hb] at hk; cases hk
+      · exact (hfreshX _ h2).2 (heffS.2.1.symm.trans hlibX.2.2.errnoBlkEq)
+      · exact hdjB _ (by simpa using h3.1) (Or.inl rfl)
+    exact ErrnoReadable.of_osLocalEffect hER heffS (fun ht => hnoE (hbndS _ (Or.inl ht)))
+      (fun hm => hnoE (hbndS _ (Or.inr hm))) (fun hf => hnoE (Or.inl hf.1)) (fun h => absurd h hse0)
+  obtain ⟨e, hrd⟩ : ∃ e : BitVec 32, Sem.readVal prog.tags m2 os0.errnoBlk 0 (.int .i32) = some (.int .i32 e) := by
+    obtain ⟨eblk, heb, hsz, hal, _⟩ := hlibX.2.2.errnoValid
+    obtain ⟨e, hrd⟩ := ErrnoReadable.readVal (tags := prog.tags) hEr2 heb hsz hal
+    rw [hlibX.2.2.errnoBlkEq] at hrd
+    exact ⟨e, hrd⟩
   have herr : os2.errnoBlk = os0.errnoBlk := hlibX.2.2.errnoBlkEq
   have hblk : (m2.blocks os0.errnoBlk).isSome = true := by
     obtain ⟨eblk, heb, _⟩ := hlibX.2.2.errnoValid; rw [← herr, heb]; rfl
@@ -301,20 +313,19 @@ theorem gzra_read_again {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   rw [vcStmtListGen_singleton_mk]
   exact gzra_read_retNeg1 hgw hmode St3 hk
 
-/-- **`gzread` is safe**, from the closed `gz_read` spec, W10 and the readability of `errno` (R16). -/
+/-- **`gzread` is safe**, from the closed `gz_read` spec and W10. -/
 theorem gzra_gzread_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
     (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (R : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0))
-    (hEr : GzraErrnoReadable prog gEnv m0 os0) :
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzread_contract := by
   have FE := gzra_safeFacts (gz_errorCoreSpec h userExt).toSafeSpec
   exact gzra_gzread_safeA h hW10 R
-    (gzra_read_again h hEr rfl (gz_errorCoreSpec h userExt).sym_eq (gz_errorCoreSpec h userExt).retTy_eq
+    (gzra_read_again h rfl (gz_errorCoreSpec h userExt).sym_eq (gz_errorCoreSpec h userExt).retTy_eq
       (gz_errorCoreSpec h userExt).paramTys_eq (gz_errorCoreSpec h userExt).variadic_eq
       (fun m1 os1 args _ hp => FE m1 os1 args hp) rfl rfl rfl rfl rfl (fun _ _ _ _ hp => hp) rfl)
-    (gzra_read_again h hEr (cE := (gz_errorCoreSpec h userExt).toSafeSpec.spec.toTermSpec.toCallContract) rfl
+    (gzra_read_again h (cE := (gz_errorCoreSpec h userExt).toSafeSpec.spec.toTermSpec.toCallContract) rfl
       (gz_errorCoreSpec h userExt).sym_eq (gz_errorCoreSpec h userExt).retTy_eq
       (gz_errorCoreSpec h userExt).paramTys_eq (gz_errorCoreSpec h userExt).variadic_eq
       (fun m1 os1 args hb hp => ⟨⟨hb rfl, (FE m1 os1 args hp).1⟩, (FE m1 os1 args hp).2⟩)

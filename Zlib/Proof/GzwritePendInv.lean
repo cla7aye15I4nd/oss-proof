@@ -27,7 +27,8 @@ def GzPendInvAt (prog : Prog) (os0 : OSState) (gz : BlockId) (mS m : Mem) (os : 
     mS.nextBlock ≤ m.nextBlock ∧
     (∀ blk1, mS.blocks gz = some blk1 → ∃ blk, m.blocks gz = some blk ∧ BlockMetaEq blk1 blk ∧
       ∀ i, ¬ (8 ≤ i ∧ i < 16) → ¬ (76 ≤ i ∧ i < 80) → blk.bytes i = blk1.bytes i) ∧
-    (∀ blk1, mS.blocks os0.errnoBlk = some blk1 → ∃ blk, m.blocks os0.errnoBlk = some blk ∧ BlockMetaEq blk1 blk) ∧
+    (∀ blk1, mS.blocks os0.errnoBlk = some blk1 → ∃ blk, m.blocks os0.errnoBlk = some blk ∧ BlockMetaEq blk1 blk ∧
+      (BytesConcrete blk1 4 → BytesConcrete blk 4)) ∧
     (∃ v, readIntField? prog.tags m (.ptr gz 0) "gz_state" "again" = some v) ∧
     (∀ j < o1 - o2, ∃ u : UInt8, oblk.bytes (o2 + j) = .byte u)
 
@@ -70,9 +71,10 @@ theorem gzPendInvAt_head {prog : Prog} {os0 : OSState} {gz : BlockId} {mS m mA m
     obtain ⟨blk2, hb2, hme2, hby2⟩ := hmut.2.2 blk (by rw [hgA]; exact hb)
     exact ⟨blk2, hb2, hme.trans hme2, fun i h1 h2 => by rw [hby2 i (by omega), hby i h1 h2]⟩
   · intro blk1 hb1
-    obtain ⟨blk, hb, hme⟩ := herrF blk1 hb1
+    obtain ⟨blk, hb, hme, _⟩ := herrF blk1 hb1
     rw [heb] at hb; cases hb
-    exact ⟨eblk', by rw [hm2 _ (Ne.symm hne)]; exact heb', hme.trans hmeta⟩
+    exact ⟨eblk', by rw [hm2 _ (Ne.symm hne)]; exact heb', hme.trans hmeta,
+      fun _ => gzwDir_concrete_of_writeVal_i32 heb hA heb'⟩
 
 theorem gzPendInvAt_errnoOnly {prog : Prog} {os0 : OSState} {gz : BlockId} {mS m m' : Mem} {os os' : OSState}
     {fd : BitVec IntKind.i32.bits} {ob : BlockId} {o1 o2 : Nat}
@@ -95,9 +97,9 @@ theorem gzPendInvAt_errnoOnly {prog : Prog} {os0 : OSState} {gz : BlockId} {mS m
     exact ⟨h1, h2, sblk, by rw [hbl old h2]; exact hsb, hsk⟩
   · intro b hb1 hb2
     rw [hbl b hb2]; exact hfr b hb1 hb2
-  · obtain ⟨blk, hb, hme⟩ := herrF blk1 hb1
+  · obtain ⟨blk, hb, hme, _⟩ := herrF blk1 hb1
     rw [heb] at hb; cases hb
-    exact ⟨eblk', heb', hme.trans hmeta⟩
+    exact ⟨eblk', heb', hme.trans hmeta, fun _ => hwa.concrete_i32⟩
 
 theorem gzPendInvAt_store {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {gz : BlockId} {mS m3 m5 : Mem} {os : OSState}

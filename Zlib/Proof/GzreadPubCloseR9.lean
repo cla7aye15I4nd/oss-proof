@@ -57,7 +57,7 @@ theorem gzrp_closeR_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     simp only [PtrBlock, Option.some.injEq] at hpb
     subst hpb
     obtain ⟨owned', hsub, hInv'⟩ := gzrp_zlibInv_remove_gz hInv hhas hgw hmode heff (fun b hb => Or.inl (hmod b hb)) hfr hstr
-      (hgone _ (by simp [GzWitness.ownedList]))
+      (hgone _ (by simp [GzWitness.ownedList])) hmod
     have hgo : ∀ b ∈ gw.ownedList, owned b := by
       obtain ⟨_, _, gw0, _, _, _, _, _, _, _, _, hb0, hi0, ho0, _⟩ := hInv.lookup_gz hhas
       have e : gw0 = gw := GzStateInvBase.gzr_witness_unique hi0 hgw hb0 (by rw [hb0]; exact hmode)

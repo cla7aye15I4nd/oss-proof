@@ -22,7 +22,8 @@ theorem gzw_cli_pend {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
   have F4 : (∀ b, b ≠ gz → b ≠ os0.errnoBlk → m4.blocks b = m.blocks b) ∧ m.nextBlock ≤ m4.nextBlock ∧
       (∀ blk1, m.blocks gz = some blk1 → ∃ blk, m4.blocks gz = some blk ∧ BlockMetaEq blk1 blk ∧
         ∀ i, ¬ (8 ≤ i ∧ i < 16) → ¬ (76 ≤ i ∧ i < 80) → blk.bytes i = blk1.bytes i) ∧
-      (∀ blk1, m.blocks os0.errnoBlk = some blk1 → ∃ blk, m4.blocks os0.errnoBlk = some blk ∧ BlockMetaEq blk1 blk) ∧
+      (∀ blk1, m.blocks os0.errnoBlk = some blk1 → ∃ blk, m4.blocks os0.errnoBlk = some blk ∧ BlockMetaEq blk1 blk ∧
+      (BytesConcrete blk1 4 → BytesConcrete blk 4)) ∧
       (∃ v, readIntField? prog.tags m4 (.ptr gz 0) "gz_state" "again" = some v) ∧
       StructAt prog.tags m4 gz 0 gzFileSchema true vx ∧ StructAt prog.tags m4 gz 136 zStreamSchema true vz := by
     rcases hm4 with rfl | ⟨hmut, hag1⟩
@@ -33,8 +34,8 @@ theorem gzw_cli_pend {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
       · obtain ⟨blk, hb, hme, hby⟩ := hgzF blk1 hb1
         obtain ⟨blk2, hb2, hme2, hby2⟩ := hmut.2.2 blk hb
         exact ⟨blk2, hb2, hme.trans hme2, fun i h1 h2 => by rw [hby2 i (by omega), hby i h1 h2]⟩
-      · obtain ⟨blk, hb, hme⟩ := herrF blk1 hb1
-        exact ⟨blk, by rw [hmut.2.1 _ (Ne.symm hne)]; exact hb, hme⟩
+      · obtain ⟨blk, hb, hme, hc⟩ := herrF blk1 hb1
+        exact ⟨blk, by rw [hmut.2.1 _ (Ne.symm hne)]; exact hb, hme, hc⟩
   obtain ⟨hfr4, hnb4, hgzF4, herrF4, hag4, hsx4, hsZ4⟩ := F4
   obtain ⟨gwY, sz, outBid, dw, xOff, outOff, avOut, hgY, inv, _, hsz, h8, _, _, ⟨outBlk, _, _, _, hosz, _⟩,
     hof, _, _, _, hno, hao0, _, hoa, _⟩ := gzw_cli_defl hli

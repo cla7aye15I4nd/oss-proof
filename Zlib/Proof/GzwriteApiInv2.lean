@@ -267,6 +267,12 @@ theorem gzwa_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   refine OSLocalEffect_to_ZlibInv hc heff hm0 streamWits (l1 ++ gw' :: l2) hms hmg' hnd_v hnd_all'
     (fun _ => Iff.rfl) (fun p hp => ⟨hothers.1 p hp, ?_, ?_⟩) (fun g hg => ?_) (fun g hg => ?_)
     (fun g hg => ?_) (noNewStreams (fun _ h => h))
+    (Or.inl (by
+      have herrS : (m.blocks os.errnoBlk).isSome = true := by
+        obtain ⟨eblk, heb, _⟩ := hbase.errnoValid; rw [heb]; rfl
+      have hng : os.errnoBlk ∉ gw0.ownedList := fun h =>
+        (hc.owned_heap_not_m0 (hold _ (Or.inr (Or.inr (Or.inl h))))).2.2 hbase.errnoBlkEq
+      exact ⟨(hunt_live _ herrS hng).1, (hunt_live _ herrS hng).2.1⟩))
   · obtain ⟨hps, _⟩ := StreamStateInv.blk_active_ne_errno hc (hst p hp).1
     exact hnot_own' p.1 hps (hst p hp).2.1
   · exact fun ibw heq => (hwin p hp ibw heq).2.2.2

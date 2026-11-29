@@ -97,7 +97,7 @@ theorem gzra_gzread_safeT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun v owned m os args hInv hcp hdis => by
       dsimp only [gzread_contract] at hcp; split at hcp
       · rename_i f b l
-        refine ⟨f, b, l, rfl, hcp.2, hdis b (by simp), fun gw hf hgw hmode => ?_⟩
+        refine ⟨f, b, l, rfl, hcp.2, hdis b (by simp), fun gw hf hgw hmode => ?_, gzra_errnoOk_of_inv hInv⟩
         obtain ⟨⟨hrd, hdo⟩, _⟩ := hcp
         rcases hrd with hn | ⟨_, gb, hpb, hhas⟩
         · subst hn; cases hf

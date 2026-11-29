@@ -69,7 +69,7 @@ theorem gzra_safe_of_bodyWX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     exact Or.inr ⟨gw, rfl, hgwinv, hfresh,
       fun b hb => let ⟨h1, h2, h3, h4⟩ := hInv.strerrorValid hb; ⟨fun hm => h1 (hgw_own b hm), h2, h3, h4⟩,
       hInv.gzMsgSafe gw.gzBid hhas⟩
-  · intro v owned m os args ret m' os' hInv hcp _ _ hstrm hpo
+  · intro v owned m os args ret m' os' hInv hcp _ hdo hstrm hpo
     obtain ⟨⟨hr, _, _, hcase⟩, hRI⟩ := hpo
     obtain ⟨cv, hcv, hcpost⟩ := hcast owned v m args m' ret hcp hr
     refine ⟨cv, hcv, ?_⟩
@@ -95,7 +95,7 @@ theorem gzra_safe_of_bodyWX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       have h := (hstrm b k hk (hmod owned v m args b hcp hb.1)).1
       exact hp0 h
     obtain ⟨owned', hfr, hgw'own, hInv'⟩ := gzra_invStepW_of_apart hInv hhas hgwinv (hW10 _ _ _ _ hInv)
-      (fun b hb => hdisj owned v m args b hcp hb.1) (fun b hb => hb.2) hU_str F hT hrr
+      (fun b hb => hdisj owned v m args b hcp hb.1) (fun b hb => hb.2) hU_str F hT hrr (gzraBufSet_ne_errno hdo)
     obtain ⟨_, mr, mb, heff, hmodF⟩ := F
     refine ⟨owned', v, hcpost, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
       OSLocalEffect.to_noHeapLeak heff (fun b ha => hgw'own b ha.1), hInv'.empty_owned⟩

@@ -35,7 +35,7 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (hU_str : ∀ b k, U b → (b, k) ∉ v.streams)
     (F : FrozenGzReadStepPost prog gEnv m0 os0 m os gw U m' os' gw')
     (hinv' : GzStateInv prog.tags gEnv m' gw')
-    (hrr : GzReadRest prog.tags m' gw'.gzBid) :
+    (hrr : GzReadRest prog.tags m' gw'.gzBid) (hU_err : ∀ b, U b → b ≠ os.errnoBlk) :
     ∃ owned' : BlockSet, OwnedFresh m owned owned' ∧ (∀ b ∈ gw'.ownedList, owned' b) ∧
       ZlibInv prog gEnv m0 os0 v owned' m' os' := by
   have hc := hinv
@@ -250,6 +250,13 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   refine OSLocalEffect_to_ZlibInv hc heff hm0 streamWits (l1 ++ gw' :: l2) hms hmg' hnd_v hnd_all'
     (fun _ => Iff.rfl) (fun p hp => ⟨hothers.1 p hp, ?_, ?_⟩) (fun g hg => ?_) (fun g hg => ?_) (fun g hg => ?_)
     (noNewStreams (fun _ h => h))
+    (Or.inl (by
+      have herrS : (m.blocks os.errnoBlk).isSome = true := by
+        obtain ⟨eblk, heb, _⟩ := hbase.errnoValid; rw [heb]; rfl
+      have hng : os.errnoBlk ∉ gw0.ownedList := fun h =>
+        (hc.owned_heap_not_m0 (hold _ (Or.inr (Or.inr (Or.inl h))))).2.2 hbase.errnoBlkEq
+      exact ⟨(hunt_live _ herrS hng (fun hu => hU_err _ hu rfl)).1,
+        (hunt_live _ herrS hng (fun hu => hU_err _ hu rfl)).2.1⟩))
   · obtain ⟨hps, _⟩ := StreamStateInv.blk_active_ne_errno hc (hst p hp).1
     exact hnot_own' p.1 hps (hst p hp).2.1
   · exact fun ibw heq => (hwin p hp ibw heq).2.2.2
@@ -272,6 +279,18 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
 /-- The caller-buffer write set: the block of argument `bi`, when it is live and writable in `m`. -/
 def gzraBufSet (m : Mem) (args : List Val) (bi : Nat) : BlockSet := fun b =>
   (args[bi]?).bind PtrBlock = some b ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw
+
+/-- A buffer argument is not the `errno` block (the `ContractSafe` argument premise). -/
+theorem gzraBufSet_ne_errno {m : Mem} {os : OSState} {args : List Val} {bi : Nat}
+    (hdo : ∀ a ∈ args, DisjointFrom a (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b)) :
+    ∀ b, gzraBufSet m args bi b → b ≠ os.errnoBlk := by
+  intro b ⟨hb, _⟩ he
+  cases ha : args[bi]? with
+  | none => rw [ha] at hb; cases hb
+  | some a =>
+    rw [ha] at hb
+    obtain ⟨h1, h2⟩ := List.getElem?_eq_some_iff.mp ha
+    exact hdo a (h2 ▸ List.getElem_mem h1) b hb (Or.inl he)
 
 /-- Body precondition of a public read function with the handle at argument `fi` and an extra
 caller fact `extra` (e.g. writability of the buffer, from the contract's `requires`). -/
@@ -374,7 +393,7 @@ theorem gzra_safe_of_bodyW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact Or.inr ⟨gw, rfl, hgwinv, hfresh,
       fun b hb => let ⟨h1, h2, h3, h4⟩ := hInv.strerrorValid hb; ⟨fun hm => h1 (hgw_own b hm), h2, h3, h4⟩,
       hInv.gzMsgSafe gw.gzBid hhas⟩
-  · intro v owned m os args ret m' os' hInv hcp _ _ hstrm hpo
+  · intro v owned m os args ret m' os' hInv hcp _ hdo hstrm hpo
     obtain ⟨⟨hr, _, _, hcase⟩, hRI⟩ := hpo
     obtain ⟨cv, hcv, hcpost⟩ := hcast owned v m args m' ret hcp hr
     refine ⟨cv, hcv, ?_⟩
@@ -400,7 +419,7 @@ theorem gzra_safe_of_bodyW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have h := (hstrm b k hk (hmod owned v m args b hcp hb.1)).1
       exact hp0 h
     obtain ⟨owned', hfr, hgw'own, hInv'⟩ := gzra_invStepW_of_apart hInv hhas hgwinv (hW10 _ _ _ _ hInv)
-      (fun b hb => hdisj owned v m args b hcp hb.1) (fun b hb => hb.2) hU_str F hT hrr
+      (fun b hb => hdisj owned v m args b hcp hb.1) (fun b hb => hb.2) hU_str F hT hrr (gzraBufSet_ne_errno hdo)
     obtain ⟨_, mr, mb, heff, hmodF⟩ := F
     refine ⟨owned', v, hcpost, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
       OSLocalEffect.to_noHeapLeak heff (fun b ha => hgw'own b ha.1), hInv'.empty_owned⟩

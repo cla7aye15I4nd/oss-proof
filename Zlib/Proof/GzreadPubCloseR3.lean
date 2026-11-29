@@ -101,7 +101,8 @@ theorem gzrp_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (heff : OSLocalEffect m m' os os' mr mb al fr)
     (hmod : ∀ b, (TouchesBlock mr b ∨ mb b) → b ∈ gw.ownedList ∨ b = os.errnoBlk)
     (hfr : ∀ b, fr b → b ∈ gw.ownedList)
-    (hstr : os'.strerrorBlk = os.strerrorBlk) (hgone : m'.blocks gw.gzBid = none) :
+    (hstr : os'.strerrorBlk = os.strerrorBlk) (hgone : m'.blocks gw.gzBid = none)
+    (hmodO : ∀ b, (TouchesBlock mr b ∨ mb b) → b ∈ gw.ownedList) :
     ∃ owned', (∀ b, owned' b → owned b) ∧
       ZlibInv prog gEnv m0 os0 (v.closeGz (.ptr gw.gzBid 0) m') owned' m' os' := by
   obtain ⟨streamWits, gzWits, gw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hgw0_mem, hgw0_bid, hgw0_inv,
@@ -187,6 +188,8 @@ theorem gzrp_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   have hpg : ∀ g ∈ gzWits', g ∈ gzWits ∧ g.gzBid ≠ gw0.gzBid := fun g hg => by
     obtain ⟨hm, hne⟩ := List.mem_filter.mp hg
     exact ⟨hm, by simpa [bne_iff_ne] using hne⟩
+  have hown_ne_err' : os.errnoBlk ∈ gw0.ownedList → False := fun h =>
+    (hInv.owned_heap_not_m0 (hgw_own _ h)).2.2 hInv.toBaseInv.errnoBlkEq
   refine ⟨owned', hown'_sub, OSLocalEffect_to_ZlibInv hInv heff hm0_ok streamWits gzWits'
     (by rw [hms, hv']) hmg' (by rw [hv']; exact hnd_v) hnd_all' (fun _ => Iff.rfl) hsw_inv'
     (fun g hg => hunt_gz g (hpg g hg).1 (hpg g hg).2)
@@ -194,6 +197,7 @@ theorem gzrp_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       (hunt_gzb g (hpg g hg).1 (hpg g hg).2 _ (by simp [GzWitness.ownedList])) hstr)
     (fun g hg => hInv.gzRest_of_blocks hmg (hpg g hg).1
       (hunt_gzb g (hpg g hg).1 (hpg g hg).2 _ (by simp [GzWitness.ownedList])))
-    (noNewStreams (by rw [hv']; exact fun _ h => h))⟩
+    (noNewStreams (by rw [hv']; exact fun _ h => h))
+    (Or.inl ⟨fun ht => hown_ne_err' (hmodO _ (Or.inl ht)), fun hm => hown_ne_err' (hmodO _ (Or.inr hm))⟩)⟩
 
 end Zlib.Proof.GzreadPub

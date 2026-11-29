@@ -414,11 +414,10 @@ noncomputable def gzCompSpecC2RWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hFin : GzwFinHyp prog gEnv m0 os0) :
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC2R prog gEnv m0 os0) :=
-  gzCompSpecC2RX h userExt hInit2 (gzwDeflXOfWF D hFin) R
+  gzCompSpecC2RX h userExt hInit2 (gzwDeflXOfWF D) R
 
 /-- **`gz_comp` against `GzwriteWr.GzCompPostC2`, closed** (no `HI`). -/
 noncomputable def gzCompSpecC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -445,11 +444,10 @@ noncomputable def gzCompSpecC2WF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hFin : GzwFinHyp prog gEnv m0 os0) :
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzwriteWr.GzCompPostC2 prog gEnv m0 os0) :=
-  (gzCompSpecC2RWF h userExt hInit2 D R hFin).weakenPost (fun _ _ _ _ _ _ _ hpo => hpo.1)
+  (gzCompSpecC2RWF h userExt hInit2 D R).weakenPost (fun _ _ _ _ _ _ _ hpo => hpo.1)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzCompPostC_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_compPostC2_drop ⟨h1, h2, h3, h4, h5⟩
       (gzCompPostC_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1).2.1 hp hpo)

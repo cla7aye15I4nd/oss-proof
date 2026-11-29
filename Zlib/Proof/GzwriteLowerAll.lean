@@ -28,11 +28,11 @@ Rest-point variants (`GzwriteLowerRest.lean`, re-exported here):
   `gzw_vacate_r1_avail`.
 * `deflate` against the frozen post: `gzCompSpecCWF`, `gzCompSpecC2WF`, `gzCompSpecC2RWF`, `gzZeroSpecCFWF`,
   `gzZeroSpecCFRWF`, `gzVacateSpecCFWF`, `gzVacateSpecCFRWF` and `gzVacateSpecCFRaWF`. Each takes `D` against
-  `FrozenDeflatePost` and `hFin : GzwFinHyp`, and no `hLFO`.
+  `FrozenDeflatePost` only (no `hLFO`, no `hFin`).
   * The chain itself works against `GzwDeflPostX` (`GzwriteDeflXDef`, `…X` names in `GzwriteCompClosedF`).
   * The two conversions are `gzwDeflXOfW` and `gzwDeflXOfWF`.
-  * `hFin` stays a parameter: `gz_comp`'s loop exit needs `status ≠ FINISH_STATE` at the ENTRY of the `deflate` call,
-    which is the drain premise of the `deflate` post. The frozen `DeflateNotFinishState` states it at the exit.
+  * `gz_comp`'s loop exit needs `status ≠ FINISH_STATE` at the ENTRY of the `deflate` call; `gzwDeflXOfWF` reads it
+    off the frozen `DeflateEntryNotFinish` (and `DeflateLastFlushOut` off the frozen post as well).
 * `gzw_zeroDrop` / `gzw_compDrop`: the upper agent's `GzwaZeroDropHyp` / `GzwaCompDropHyp`. Every frozen step
   frees the blocks it drops (`gzw_step_drop_freed`).
 * `gzw_compPostC_rest`, `gzw_comp0Rest`, `gzw_initPostC_rest`, `gzw_vacatePost_rest0`, `gzw_vacatePost_r1`.

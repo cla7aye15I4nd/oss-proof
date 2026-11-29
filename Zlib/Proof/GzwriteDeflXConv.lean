@@ -1,15 +1,14 @@
 import Zlib.Proof.GzwriteDeflXDef
 import Zlib.Proof.GzwriteCompExit
-import Zlib.Proof.DeflateMainXLem
+import Zlib.Proof.GzwriteDeflXLem
 
 /-! # `deflate` specs against `GzwDeflPostX` (`Zlib.Proof.GzwriteDeflXConv`)
 
 * `gzwDeflXOfW D hLFO hFin`: from `DeflatePostW` and the two named facts.  `GzwLFOHyp` reads `DeflateStateInv`
   at the post-state, the frozen `DeflateLastFlushOut` at the pre-state; the two witnesses are the same by
   `deflateStateInv_unique_de` (the post's success branch gives one witness `dw` with the invariant at both states).
-* `gzwDeflXOfWF D hFin`: from the frozen `FrozenDeflatePost` (`= DeflatePostWF`): `DeflateLastFlushOut` is a
-  projection; `GzwFinHyp` (the entry check, pre-state) is still a named fact (the frozen `DeflateNotFinishState`
-  states the post-state). -/
+* `gzwDeflXOfWF D`: from the frozen `FrozenDeflatePost` (`= DeflatePostWF`): `DeflateLastFlushOut` and the entry
+  check `GzwDeflFinPre` (the frozen `DeflateEntryNotFinish`) are projections. -/
 
 namespace Zlib.Proof
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
@@ -34,11 +33,11 @@ theorem gzw_deflX_extra_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hTd := dropBlks_blocks_not_mem m_after bs hstn
   have hinvm := DeflateApi.DeflateStateInv.slot hslot ⟨sblk, hsb⟩ hinv0
   refine ⟨fun sb' soff' fl' r dw aO' ha hr hr2 hi h1 h2 => ?_, fun sb' soff' fl' r dw ha hr hr2 hf hi => ?_⟩
-  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+  · obtain ⟨rfl, rfl, rfl⟩ := gzwx_args_inj ha
     have e := deflateStateInv_unique_de hinv0 hi; subst e
     rw [readIntField?_congr_block _ hTd]
     exact hx.1 _ _ _ r dw0 aO' rfl hr hr2 hinvm ((readNatField?_congr_block _ hSd).symm.trans h1) h2
-  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+  · obtain ⟨rfl, rfl, rfl⟩ := gzwx_args_inj ha
     have e := deflateStateInv_unique_de hinv0 hi; subst e
     rw [← readIntField?_congr_block _ hT]
     exact hx.2 _ _ _ r dw0 rfl hr hr2 hf hinvm
@@ -64,7 +63,7 @@ theorem gzw_deflX_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hslot : StackSlotExt bs m_clean m) (hp : DeflatePre prog gEnv m0 os0 m_clean os args)
     (hpo : GzwDeflPostX prog gEnv m0 os0 m os args rv m_after os') :
     GzwDeflPostX prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' :=
-  ⟨⟨dm_dropC hslot (gzw_deflX_stack hslot hp hpo).2.1 hp hpo.1.1, dmX_drop hslot hp hpo.1.2⟩,
+  ⟨⟨dm_dropC hslot (gzw_deflX_stack hslot hp hpo).2.1 hp hpo.1.1, gzwx_X_drop hslot hp hpo.1.2⟩,
     gzw_deflX_extra_drop hslot hp hpo.2⟩
 
 /-- `deflate` against `GzwDeflPostX` from a `DeflatePostW` spec and the two named facts. -/
@@ -82,25 +81,25 @@ noncomputable def gzwDeflXOfW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         · subst hnull; rw [ha] at hargs; cases hargs
         · subst hstr
           rw [ha] at hargs
-          obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj hargs
+          obtain ⟨rfl, rfl, rfl⟩ := gzwx_args_inj hargs
           have e := deflateStateInv_unique_de hinvA hinv; subst e
           refine hLFO m os _ rv m' os' hpo sb soff dw1 fl aO' ha ?_ hinvB h1 h2 hl
           intro he; apply hr2; rw [hr] at he
-          have e2 := dm_ret_inj he; rw [e2]; decide,
+          have e2 := gzwx_ret_inj he; rw [e2]; decide,
       fun sb soff fl r dw ha hr hr2 hf hinv => hFin m os args rv m' os' hpo sb soff fl r dw ha hr hr2 hf hinv⟩)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_deflX_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_deflX_drop ⟨h1, h2, h3, h4, h5⟩ hp hpo)
 
-/-- `deflate` against `GzwDeflPostX` from the frozen `deflate` spec (`FrozenDeflatePost`) and `GzwFinHyp`. -/
+/-- `deflate` against `GzwDeflPostX` from the frozen `deflate` spec (`FrozenDeflatePost`) alone. -/
 noncomputable def gzwDeflXOfWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
-    (hFin : GzwFinHyp prog gEnv m0 os0) :
+      (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0) :=
   D.weakenPost
-    (fun m os args rv m' os' _ hpo => ⟨hpo.1, hpo.2.1,
-      fun sb soff fl r dw ha hr hr2 hf hinv => hFin m os args rv m' os' hpo.1 sb soff fl r dw ha hr hr2 hf hinv⟩)
+    (fun _ _ _ _ _ _ _ hpo => ⟨hpo.1, hpo.2.1.1,
+      fun sb soff fl r dw ha hr hr2 hf hinv => hpo.2.1.2.2.2 sb soff fl r dw ha hr
+        (fun h2 => hr2 (BitVec.eq_of_toInt_eq (h2.trans (by decide)))) hf hinv⟩)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_deflX_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_deflX_drop ⟨h1, h2, h3, h4, h5⟩ hp hpo)
 

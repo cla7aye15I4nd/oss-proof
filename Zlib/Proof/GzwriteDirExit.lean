@@ -19,7 +19,8 @@ theorem gzw_osLE_of_dirframe {m m' : Mem} {os : OSState} {gz e : BlockId}
     (hnb : m.nextBlock ≤ m'.nextBlock) (hfr : ∀ b, b ≠ gz → b ≠ e → m'.blocks b = m.blocks b)
     (hgzF : ∀ blk1, m.blocks gz = some blk1 → ∃ blk, m'.blocks gz = some blk ∧ BlockMetaEq blk1 blk ∧
       ∀ i, ¬ (76 ≤ i ∧ i < 80) → ¬ (136 ≤ i ∧ i < 152) → blk.bytes i = blk1.bytes i)
-    (herrF : ∀ blk1, m.blocks e = some blk1 → ∃ blk, m'.blocks e = some blk ∧ BlockMetaEq blk1 blk)
+    (herrF : ∀ blk1, m.blocks e = some blk1 → ∃ blk, m'.blocks e = some blk ∧ BlockMetaEq blk1 blk ∧
+      (BytesConcrete blk1 4 → BytesConcrete blk 4))
     (hgzS : (m.blocks gz).isSome = true) (herrS : (m.blocks e).isSome = true) (he : os.errnoBlk = e) :
     OSLocalEffect m m' os os [(gz, 76, 80), (gz, 136, 152)] (fun _ => False) (fun _ => False) (fun _ => False) := by
   subst he
@@ -27,7 +28,7 @@ theorem gzw_osLE_of_dirframe {m m' : Mem} {os : OSState} {gz e : BlockId}
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl <;> exact hrb.symm
   refine ⟨hnb, rfl, id, Or.inl rfl, fun b _ hnt _ _ hne _ => hfr b (fun h => hnt ⟨_, .head _, h.symm⟩) hne,
-    fun b blk hb _ htm _ _ => ?_, fun eblk heb _ _ => herrF eblk heb, fun _ h => h.elim, fun b blk hb hn => ?_,
+    fun b blk hb _ htm _ _ => ?_, fun eblk heb _ _ => let ⟨b, h1, h2, h3⟩ := herrF eblk heb; ⟨b, h1, h2, fun hc _ _ => h3 hc⟩, fun _ h => h.elim, fun b blk hb hn => ?_,
     fun b blk hn hs => ?_⟩
   · rcases htm with ht | h
     · have := hT b ht; subst this

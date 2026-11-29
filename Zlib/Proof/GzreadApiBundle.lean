@@ -21,8 +21,8 @@ Closed and used here: `gz_room` (`gzRoomSpec`), `gz_skip_have` (`gzSkipHaveSpec`
 Discharged after the gz spec pass, phase 1: `hErr` (`gzraErrRange`), `hW10` (`gzraW10`).
 Remaining hypotheses: `hi` (inflate exports),
 (R15's clause `skip ≠ 0 → x.have = 0` is now `GzReadRest` in `ZlibInv`: `gzgetc` / `gzgetc_` read it at entry
-(`GzraPreR`) and every public read function re-establishes it at exit (`GzraPostR` / `GzraPostWR`)), `gzread`'s `zstrerror()` (`hEr`, finding R16: the
-readability of `errno` is not part of `LibGlobalsOk`), `gzclose_r` (`CR`, `H_gzclose_r`), and the
+(`GzraPreR`) and every public read function re-establishes it at exit (`GzraPostR` / `GzraPostWR`)),
+`gzclose_r` (`CR`, `H_gzclose_r`), and the
 `ContractSafe` of `gzungetc`, `gzgets` (lower agent). `gzfread` is closed (`gzra_gzfread_safe`). -/
 
 namespace Zlib.Proof.GzreadApi
@@ -53,13 +53,11 @@ noncomputable def frozenGzreadSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     -- unfinished functions
     (CR : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzclose_r
       (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPost prog gEnv m0 os0))
-    -- R16: the `errno` cell holds an `int` at every library-valid state (`zstrerror()` in `gzread`)
-    (hEr : GzraErrnoReadable prog gEnv m0 os0)
     (H_gzungetc : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzungetc_contract)
     (H_gzgets : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzgets_contract)
     (H_gzclose_r : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzclose_r_contract) :
     FrozenGzreadSpecs prog gEnv m0 os0 userWrite userExt where
-  gzread_safe := gzra_gzread_safe h gzraW10 (gzraReadSpecFull h userExt hi gzraErrRange) hEr
+  gzread_safe := gzra_gzread_safe h gzraW10 (gzraReadSpecFull h userExt hi gzraErrRange)
   gzfread_safe := gzra_gzfread_safe h gzraW10 (gzraReadSpecFull h userExt hi gzraErrRange)
   gzgetc_safe := gzra_gzgetc_safeW h gzraW10 (gzraReadSpecFull h userExt hi gzraErrRange)
   gzgetc__safe := gzra_gzgetc__safeW h gzraW10 (gzraReadSpecFull h userExt hi gzraErrRange)
@@ -88,10 +86,10 @@ noncomputable abbrev gzraReadSpec0 (h : InitLibzAllProps prog gEnv m0 os0) (user
   gzraReadSpecFull h userExt (userWrite := fun _ => False)
     (Zlib.Proof.InflateMain.frozenInflateExportSpecs h (fun _ => False) userExt) gzraErrRange
 
-/-- **`gzread`** from `h` and the readability of `errno` at the `zstrerror()` of its tail (R16). -/
-theorem gzra_gzread_safe0 (h : InitLibzAllProps prog gEnv m0 os0) (hEr : GzraErrnoReadable prog gEnv m0 os0) :
+/-- **`gzread`**, closed with only the initial-state assumption. -/
+theorem gzra_gzread_safe0 (h : InitLibzAllProps prog gEnv m0 os0) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzread_contract :=
-  gzra_gzread_safe h gzraW10 (gzraReadSpec0 h userExt) hEr
+  gzra_gzread_safe h gzraW10 (gzraReadSpec0 h userExt)
 
 theorem gzra_gzfread_safe0 (h : InitLibzAllProps prog gEnv m0 os0) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzfread_contract :=

@@ -8,7 +8,8 @@ import Zlib.Proof.LibzSafety
 layer's `gz_zero` / `gz_comp` posts (`GzwaZeroDropHyp`, `GzwaCompDropHyp`: blocks of the handle dropped from the
 witness by the step are freed, which `gzclose_w`'s frozen post "every block of the handle gone" needs).  The
 `gzclose_w` tail is closed: VC `GzwriteApiCloseW5..8`, semantics `GzwriteApiCloseW9..11`.
-`gzwriteBundleProducer_of`: the `BundleProducer` in the style of `gzreadBundleProducer_of`. -/
+`gzwriteBundleProducer_ofR10`: the `BundleProducer` in the style of `gzreadBundleProducer_of` (superseded by
+`GzwriteApiTop8.gzwriteBundleProducer_of`, which takes only the frozen `deflate` / `deflateParams` specs). -/
 
 namespace Zlib.Proof.GzwriteApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
@@ -48,7 +49,7 @@ noncomputable def frozenGzwriteSpecsR10 {prog : Prog} {gEnv : Env} {m0 : Mem} {o
       (gzCompSpecC2 h userExt hInit2 D R hLFO hFin) gzwa_zeroRest HZD HCD (gzwa_cw_sem h userExt))
 
 /-- **The `FrozenGzwriteSpecs` producer** from the deflate-side inputs and the two drop facts. -/
-noncomputable def gzwriteBundleProducer_of
+noncomputable def gzwriteBundleProducer_ofR10
     (mkInit2 : ∀ prog gEnv m0 os0, InitLibzAllProps prog gEnv m0 os0 → ∀ userExt : ExtHandler,
       FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
         (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
