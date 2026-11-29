@@ -48,7 +48,7 @@ def dbQ4_Static (tags : TypeEnv) (m : Mem) (stBid : BlockId) (B cEnd : Nat) : Pr
 
 /-- The memory effect of one iteration `strstart++; INSERT_STRING; --match_length` from `strstart = c`. -/
 def dbQ4_Step (tags : TypeEnv) (stBid : BlockId) (m : Mem) (c : Nat) (m' : Mem) : Prop :=
-  ∃ (hm wm : Nat) (pb hb : BlockId) (pblk hblk blkP blkH : Block) (ma m1 m2 m3 : Mem) (W : BitVec 32)
+  ∃ (hm wm : Nat), hm < 2 ^ 32 ∧ wm < 2 ^ 32 ∧ ∃ (pb hb : BlockId) (pblk hblk blkP blkH : Block) (ma m1 m2 m3 : Mem) (W : BitVec 32)
     (I : Nat) (oldHv : BitVec 16) (j : Nat),
     readField? tags m (.ptr stBid 0) "internal_state" "hash_mask" = some (.int .u32 (BitVec.ofNat 32 hm)) ∧
     readField? tags m (.ptr stBid 0) "internal_state" "w_mask" = some (.int .u32 (BitVec.ofNat 32 wm)) ∧
@@ -273,7 +273,7 @@ theorem dbQ4_loop_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       hhb', hhm.2.2.1.trans hhp, by rw [hhm.1]; exact hhsz, by rw [hhm.2.2.2.2]; exact hhev,
       hhd', n1, n2, n3, n4, n5, n6⟩
   have hstep : dbQ4_Step prog.tags stBid m1' c m' :=
-    ⟨hm, wm, pb, hb, pblk, hblk, blkP, blkH, ma, m1, m2, m3, W, I, oldHv, n, r_hm, r_wm, r_pv, r_hd, hpb, hhb,
+    ⟨hm, wm, hm32, hwm, pb, hb, pblk, hblk, blkP, blkH, ma, m1, m2, m3, W, I, oldHv, n, r_hm, r_wm, r_pv, r_hd, hpb, hhb,
       hbm, hrd', hW, hbm1, hrd1, hold, hI, hpb2, hbwP, hmmP, hhb3, hbwH, hmmH, hbm', hml3, hrd''⟩
   have hhist' := dbQ4_Hist.step hhist hstep
   have hregs' : ∀ x, x ≠ "hash_head" →

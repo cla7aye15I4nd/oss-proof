@@ -5,7 +5,23 @@ import Zlib.Proof.GzwriteApiFlush3
 
 /-! # Top of the `gzwrite.c` upper layer (`Zlib.Proof.GzwriteApiTop`)
 
-## Hand-off (state at the end of this session)
+## Hand-off, round 2 (supersedes the round-1 list below where they differ)
+`hW3 : GzwwW3 prog gEnv` (exact clause and the W11 analysis at the top of `GzwriteWrW3.lean`), `hW10`.
+Closed body specs (parameters: lower-layer specs in the corrected types, `hW3`, `hW10` only):
+* `gzflush`: `gzwaFlushSpecC h userExt Zc Cc` and `gzwa_gzflush_closed h userExt Zc Cc hW10`
+  (`GzwriteApiFlushTop`); segments `GzwriteApiFlush{,2,3,4}`.
+* `gzwrite`: `gzwaWriteSpecC h userExt hW3 Wc` and `gzwa_gzwrite_closed h userExt hW3 hW10 Wc`
+  (`GzwriteApiWrite3`), `Wc : … gz_write GzWritePreT GzWritePostC`.
+Reusable segments: `gzwa_modeTest`, `gzwa_errOk`, `gzwa_zeroIf`, `gzwa_errLit_step` (+ `gzwa_err_after`),
+`gzwa_comp_inv5` (`checkWriteIn` restore after `gz_comp`), `gzwa_frozenStep_clearMsg`, `gzwaSpecOfVC`.
+Started, with narrowed continuations: `gz_write` segments 1-4 (`GzwwRest5Hyp`, `GzwriteWrInit`), `gzfwrite`
+(`GzwaFwriteIfHyp`, after `len = nitems * size`), `gzputs` (`GzwaPutsTailHyp`, after `gz_error`), `gzputc`
+(`GzwaPutcRestHyp`, after the `buf[1]` stack slot), `gzsetparams` (`GzwaSetpTailHyp`, after `strm = &state->strm`),
+`gzclose_w` (`GzwaCloseWTailHyp`, after the mode test; null / non-write exits proved), `gzvprintf`
+(`GzwaVprintfTailHyp`, after `strm = &state->strm`; null exit proved).  Bundle: `frozenGzwriteSpecsR2`
+(`GzwriteApiTop2`).
+
+## Hand-off (round 1)
 
 Files (all compile; no placeholders, no axioms, 0 warnings):
 * `GzwriteWrBase`: audit (call graph, frozen interfaces, findings W1-W9), corrected predicates `GzInitPostC`,

@@ -15,7 +15,9 @@ set_option maxHeartbeats 800000
 
 /-- Loop annotations of the `deflateSetDictionary` rest: loop 0 is `CLEAR_HASH`'s `do { … } while (0)`. -/
 def sdCfg : AnnConfig where
-  loops := fun i => if i = 0 then some ⟨fun s0 n s1 => s1 = s0 ∧ n = 0, fun _ => 0⟩ else none
+  loops := fun i => match i with
+    | 0 => some ⟨fun s0 n s1 => s1 = s0 ∧ n = 0, fun _ => 0⟩
+    | _ => none
 
 def sdRestAnn : List AnnStmt := (annotateCStmtListAux sdCfg 0 0 sdRestC).1
 

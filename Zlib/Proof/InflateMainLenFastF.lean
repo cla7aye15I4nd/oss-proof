@@ -83,7 +83,8 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
   injection hhead with hsb2 hsoff2
   subst hsb2 hsoff2
   have hst2 : st2 = ctx.iw.stBid := by
-    have := hc1.base.s_state
+    have : readField? ctx.prog.tags m1 (.ptr ctx.sb ctx.soff) "z_stream_s" "state" =
+        some (.ptr ctx.iw.stBid 0) := hc1.base.s_state
     rw [this] at hrst2; injection hrst2 with h; injection h with h; exact h.symm
   subst hst2
   have hob2 : Val.ptr ob2 ooff2 = .ptr ob po := by
@@ -105,15 +106,15 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
     (fun r hr hrb => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only at hrb ⊢ <;>
-        first | omega | exact absurd hrb (fun h => hob_sb h.symm) | exact absurd hrb (fun h => ctx.sb_ne_st h.symm))
+        first | omega | exact absurd hrb hob_sb | exact absurd hrb (Ne.symm hob_sb) | exact absurd hrb ctx.sb_ne_st | exact absurd hrb (Ne.symm ctx.sb_ne_st) | exact absurd hrb hob_st | exact absurd hrb (Ne.symm hob_st))
     (fun r hr hrb => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only at hrb ⊢ <;>
-        first | omega | exact absurd hrb hob_sb | exact absurd hrb (fun h => hob_st h.symm))
+        first | omega | exact absurd hrb hob_sb | exact absurd hrb (Ne.symm hob_sb) | exact absurd hrb ctx.sb_ne_st | exact absurd hrb (Ne.symm ctx.sb_ne_st) | exact absurd hrb hob_st | exact absurd hrb (Ne.symm hob_st))
     (fun r hr hrb => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only at hrb ⊢ <;>
-        first | omega | exact absurd hrb ctx.sb_ne_st | exact absurd hrb hob_st)
+        first | omega | exact absurd hrb hob_sb | exact absurd hrb (Ne.symm hob_sb) | exact absurd hrb ctx.sb_ne_st | exact absurd hrb (Ne.symm ctx.sb_ne_st) | exact absurd hrb hob_st | exact absurd hrb (Ne.symm hob_st))
     (fun r hr => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> simp)
@@ -121,13 +122,16 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
   -- the core through the three writes
   have hcA := hc1.step_sb_mut hmA (Nat.le_refl _) (by omega) (Or.inl (Nat.le_refl _))
   have hsomeB : (mA.blocks ob2).isSome = true := by rw [hmA.2.1 _ (fun h => hob_sb h)]; rw [hb]; rfl
+  have hleA := hc1.out_buf.1
+  have hpoN : ooff2.toInt.toNat = oo.toInt.toNat + (ctx.availOut0 - rv.left) := by omega
   have hcB := hcA.step_out_mut hmB hno hA (by omega) (by omega) hsomeB
   -- reads of the three new state fields
   have rMD : Sem.readVal ctx.prog.tags m' ctx.iw.stBid (Int64.ofNat 8) (.int .u32) =
       some (.int .u32 (BitVec.ofNat 32 md')) := by
     have h := Zlib.Proof.Infback.ib_readVal_of_readNat
       (readField?_state_eq (ctx := ctx) (fld := "mode") (by zlib_schema_field_tac)) (k := .u32) rfl rfl hrmd'
-    simpa [Sem.readVal, CTy.unqual] using h
+    simp only [Sem.readVal, CTy.unqual] at h ⊢
+    exact h
   have rBI : Sem.readVal ctx.prog.tags m' ctx.iw.stBid (Int64.ofNat 104) (.int .u32) =
       some (.int .u32 (BitVec.ofNat 32 bI')) :=
     Zlib.Proof.Infback.ib_readVal_of_readNat
@@ -169,7 +173,7 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
             | exact hgen (by decide) (fun r hr hrb => by
                 simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
                 rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only at hrb ⊢ <;>
-                  first | omega | exact absurd hrb ctx.sb_ne_st | exact absurd hrb hob_st))
+                  first | omega | exact absurd hrb hob_sb | exact absurd hrb (Ne.symm hob_sb) | exact absurd hrb ctx.sb_ne_st | exact absurd hrb (Ne.symm ctx.sb_ne_st) | exact absurd hrb hob_st | exact absurd hrb (Ne.symm hob_st)))
   have hcC := hcB.step_st_mut hmC hsaC
   have hcD := hcC.step_roExt hro
   refine ⟨md', ho, bI', rfl, hho, hbi8', hrmd', hrho, hrbi', hcD⟩

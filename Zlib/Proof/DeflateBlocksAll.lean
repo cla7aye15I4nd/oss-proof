@@ -15,6 +15,10 @@ import Zlib.Proof.DeflateBlocksFastTop2
 import Zlib.Proof.DeflateBlocksSlowLmFacts
 import Zlib.Proof.DeflateBlocksSlowTop
 import Zlib.Proof.DeflateBlocksE1
+import Zlib.Proof.DeflateBlocksFastInsGlue2
+import Zlib.Proof.DeflateBlocksE2M11
+import Zlib.Proof.DeflateBlocksM17
+import Zlib.Proof.DeflateBlocksM18
 
 
 /-! Aggregator: imports every `DeflateBlocks*` leaf (build check). -/

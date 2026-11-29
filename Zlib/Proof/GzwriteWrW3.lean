@@ -20,6 +20,23 @@ for `have < size`, then `have + 1 ≤ size`), `gzvprintf` (`len < size` is appen
 current invariant implies this clause; it becomes a projection once the clause is part of `GzStateInvBase`
 (until then it is not provable, and the frozen `GzVacatePre` must be relaxed for the second `gz_vacate`, lower audit 3).
 
+## W11: reply to the proposed conditional clause
+`err = Z_OK → (availIn = 0 ∨ (next_in = in ∧ availIn ≤ size))` is NOT invariant.  Scenario: a non-blocking direct
+write handle; `gzwrite` fills `in`, `gz_comp` writes part of it (`write` returns `0 < k < put`), the next `write`
+fails with `EAGAIN`: `gz_comp` returns -1 with `next_in = in + k`, `avail_in > 0`, `err = Z_ERRNO`, `again = 1`.  The
+next `gzwrite` passes `state->err != Z_OK && !state->again`, runs `gz_error(state, Z_OK, NULL)` (now `err = Z_OK`) and
+enters `gz_write` with `next_in ≠ in`, `avail_in ≠ 0`: the clause fails; `gz_write` is nevertheless safe there because
+`o + avail_in = (old avail_in) ≤ size`.  The bound that is preserved by every step (partial consumption keeps
+`o + avail_in`, `gz_error` does not touch it, `gz_vacate` memmoves to offset 0) is the unconditional
+`o + avail_in ≤ size` above (`GzwwW3`); the only state exceeding it is `gz_vacate`'s `r = 1` exit (`avail_in > size`
+at offset 0), which only `gzvprintf` consumes and which it repairs (`avail_in -= len` gives `≤ size`) before
+returning.  Hence the fix: the tight clause in `GzStateInvBase`'s write branch, and the relaxed core for
+`GzVacatePost` `r = 1` and for the pre of the second `gz_vacate` in `gzvprintf` (lower audit items 3-4).  Checked:
+every caller of `gz_write` (`gzwrite`, `gzfwrite`, `gzputs`, `gzputc`) runs `gz_error(state, Z_OK, NULL)` first and
+returns before `gz_write` on its own errors, so `err = Z_OK` at `gz_write` entry; `gz_write` does not need it.
+NB: against the CURRENT invariant `GzwwW3` is not satisfiable (it is the statement of the fix); every result using
+`hW3` (`gzwaWriteSpecC`, `gzwa_gzwrite_closed`, the `GzWritePreT` path) becomes unconditional once the clause lands.
+
 ## `hW10` (finding W10): `∀ v owned m os, ZlibInv … v owned m os → GzwaStrerrorApart v os` (in `GzwriteApiInv2`). -/
 
 namespace Zlib.Proof.GzwriteWr

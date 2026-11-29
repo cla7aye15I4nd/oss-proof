@@ -8,8 +8,37 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zli
   Zlib.Proof.GzwriteWr
 set_option maxRecDepth 200000
 
-theorem gzwa_fwrite_probe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv} (hX : False) :
+/-- Statements 7.. of the annotated `gzfwrite` body (after `len = nitems * size;`). -/
+def gzwaFwriteTail2 : List AnnStmt :=
+  match annotateCStmt {} gzwriteTU_fn_gzfwrite.body with
+  | .block ss => ss.drop 7
+  | _ => []
+
+/-- Named continuation: `if (size && len / size != nitems) { gz_error(…, "request does not fit in a size_t");
+return 0; } return len ? gz_write(state, buf, len) / size : 0;` from `len = nitems * size` (mod `2^64`). -/
+def GzwaFwriteIfHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contracts : ContractEnv) : Prop :=
+  ∀ (m : Mem) (os : OSState) (gw : GzWitness) (bufPtr : Val) (size nitems : BitVec 64) (k : ContPost) (m3 : Mem),
+    GzwaPre prog gEnv m0 os0 3 GzwaExtraFwrite m os [bufPtr, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] →
+    ValScalarTyped (.typedef "voidpc" CTy.void.const_.ptr) bufPtr →
+    GzStateInv prog.tags gEnv m gw →
+    readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 →
+    LibGlobalsOk prog gEnv m0 os0 m3 os →
+    FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m3 os { gw with msg? := none } →
+    readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some 0 →
+    k.onReturn = (fnEntryPost gzwriteTU_fn_gzfwrite (GzwaPost prog gEnv m0 os0 3 GzwaRetU64) m os
+      [bufPtr, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0]).onReturn →
+    vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.typedef "z_size_t" (.int .u64)) k
+      { regs := [("state", .ptr gw.gzBid 0, .typedef "gz_statep" (.ptr gzStateAnonTy)),
+          ("len", .int .u64 (nitems * size), .typedef "z_size_t" (.int .u64)),
+          ("file", .ptr gw.gzBid 0, .typedef "gzFile" (.ptr (.structTy "gzFile_s"))),
+          ("nitems", .int .u64 nitems, .typedef "z_size_t" (.int .u64)),
+          ("size", .int .u64 size, .typedef "z_size_t" (.int .u64)),
+          ("buf", bufPtr, .typedef "voidpc" CTy.void.const_.ptr)],
+        stack := [], mem := m3, os := os } gzwaFwriteTail2
+
+/-- Segment 3 of `gzfwrite`: `len = nitems * size;`. -/
+theorem gzwa_fwrite_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {contracts : ContractEnv} (HI : GzwaFwriteIfHyp prog gEnv m0 os0 contracts) :
     GzwaFwriteTailHyp prog gEnv m0 os0 contracts := by
   intro m os gw bufPtr size nitems k m3 hpre hbufT hinv0 hmode hlib3 F he hk
   dsimp only [gzwaFwriteTail, gzwriteTU_fn_gzfwrite, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, List.drop]
@@ -39,51 +68,6 @@ theorem gzwa_fwrite_probe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst hbv
   simp only [string_beq_eq_decide, decide_true, decide_false, ↓reduceIte, RegEnv.set, String.reduceEq,
     Bool.false_eq_true]
-  rw [vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk, vcExprR_logAnd_mk, vcExprR_var_mk]
-  dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
-  rw [vcVarCont_some]
-  refine ⟨by decide, List.not_mem_nil, Val.noConfusion, ?_⟩
-  by_cases hs0 : size = 0
-  · subst hs0
-    refine vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl ?_)
-    have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
-    rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk, vcExprR_cond_mk, vcExprR_var_mk]
-    dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
-    rw [vcVarCont_some]
-    refine ⟨by decide, List.not_mem_nil, Val.noConfusion, ?_⟩
-    refine vcBranch_int_eq_zero BitVec.mul_zero ?_
-    rw [vcExprR_lit_mk]
-    refine vcReturn_int (k := .u64) rfl ?_
-    dsimp only [SymState.exitFn, List.map]; rw [hk, hfs]
-    exact ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => by
-      cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, F⟩⟩⟩
-  · refine vcBranch_int_ne_zero hs0 ?_
-    rw [vcExprR_binary_mk, vcExprR_binary_mk, vcExprR_var_mk]
-    dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
-    rw [vcVarCont_some]
-    refine ⟨by decide, List.not_mem_nil, Val.noConfusion, ?_⟩
-    rw [vcExprR_var_mk]
-    dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
-    rw [vcVarCont_some]
-    refine ⟨by decide, List.not_mem_nil, Val.noConfusion, ?_⟩
-    unfold vcBinary
-    dsimp only [CTy.intKind?, CTy.unqual, CTy.decay, vcIntBinOp, valIntNum, Sem.ofIntCast]
-    rw [hua]
-    simp only [IntKind.signed, IntKind.bits, Bool.false_eq_true, false_implies, ↓reduceIte, true_and,
-      BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-    have hsN : (size.toNat : Int) ≠ 0 := by
-      intro h0; apply hs0; apply BitVec.eq_of_toNat_eq
-      have : size.toNat = 0 := by omega
-      rw [this]; rfl
-    refine ⟨⟨hsN, trivial⟩, ?_⟩
-    rw [vcExprR_var_mk]
-    dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
-    rw [vcVarCont_some]
-    refine ⟨by decide, List.not_mem_nil, Val.noConfusion, ?_⟩
-    dsimp only [CTy.decay, CTy.unqual, CTy.intKind?]
-    simp only [hua, IntKind.signed, IntKind.bits, Bool.false_eq_true, ↓reduceIte, true_and,
-      BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-    trace_state
-  exact hX.elim
+  exact HI m os gw bufPtr size nitems k m3 hpre hbufT hinv0 hmode hlib3 F he hk
 
 end Zlib.Proof.GzwriteApi
