@@ -148,6 +148,8 @@ theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hst : DeflateBlockStep prog gEnv m0 os0 m os args m1)
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m1 os args rv m2 os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m2 os' := by
+  obtain ⟨hpo, dbM3_hx⟩ := hpo
+  refine ⟨?_, dbM3_hx⟩
   rcases hst with ⟨_, flush, sb, soff, dw, nI, nI1, nO, nO1, aI, aI1, aO, aO1, hargs, hinv0, hinv1, haccS,
     hmsgS, s_ni, s_ai, s_no, s_ao, s_ni1, s_ai1, s_no1, s_ao1, haIS, haOS, hniS_eq, hniS_lt, hnoS_eq, hnoS_lt,
     hprogS, hfldS, hpresS, hsppS, heffS⟩

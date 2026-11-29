@@ -97,6 +97,7 @@ theorem slowBlockPost_stack {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem}
     (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
     (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
       ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) := by
+  obtain ⟨hpo, -⟩ := hpo
   obtain ⟨sbL, soffL, stL, nOL, aOL, nIL, aIL, hhd, hstrmL, hnoL, haoL, _, _, hsbL, _, _, _, hnoL_not, _⟩ :=
     slowBlock_link hslot hp
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
@@ -120,7 +121,9 @@ theorem slowBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Me
     (hp : DeflateSlowPre2 prog gEnv m0 os0 m_clean os args)
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m_after os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
-  have hstk := (slowBlockPost_stack hslot hp hpo).2.1
+  obtain ⟨hpo, dbM3_hx⟩ := hpo
+  refine ⟨?_, dbM3_hx⟩
+  have hstk := (slowBlockPost_stack hslot hp ⟨hpo, dbM3_hx⟩).2.1
   have hlib_c := hp.1.1.1
   obtain ⟨sbL, soffL, stL, nOL, aOL, nIL, aIL, hhd, hstrmL, hnoL, haoL, hniL, haiL, hsbL, hstL, hsb_c, hst_c,
     hnoL_not, hniL_not⟩ := slowBlock_link hslot hp

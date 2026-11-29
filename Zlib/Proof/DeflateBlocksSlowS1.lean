@@ -24,6 +24,8 @@ theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (hst : DeflateBlockStep prog gEnv m0 os0 m os args m1)
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m1 os args rv m2 os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m2 os' := by
+  obtain ⟨hpo, dbM3_hx⟩ := hpo
+  refine ⟨?_, dbM3_hx⟩
   rcases hst with ⟨_, flush, sb, soff, dw, nI, nI1, nO, nO1, aI, aI1, aO, aO1, hargs, hinv0, hinv1, haccS,
     hmsgS, s_ni, s_ai, s_no, s_ao, s_ni1, s_ai1, s_no1, s_ao1, haIS, haOS, hniS_eq, hniS_lt, hnoS_eq, hnoS_lt,
     hprogS, hfldS, hpresS, hsppS, heffS⟩
@@ -448,6 +450,7 @@ theorem slow_block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
     (hlk1 : readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "lookahead" = some look1)
     (hlt : look1 < 262) (hfl : flush.toInt = 0) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] (.int .u32 0) m1 os := by
+  refine ⟨?_, fun h => absurd h (by decide)⟩
   rcases hp with ⟨⟨⟨_, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
       _, hinv, _, _, _, _, _, hpend, _, _, _, _, r_ni, r_ai, r_no, r_ao, _, _, _, _⟩,
       sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩, stB3, fl3, hargs3, hx⟩

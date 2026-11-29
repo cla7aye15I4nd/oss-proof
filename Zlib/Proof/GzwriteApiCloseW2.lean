@@ -172,17 +172,16 @@ def GzwaCloseWEff (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (file : Va
       readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 ∧
       GzwaCwEff gw m m' os os' ∧ ∀ b ∈ gw.ownedList, m'.blocks b = none
 
-/-- Corrected `gzclose_w` post: `FrozenGzCloseWPost` with the effect restricted to the closed handle. -/
+/-- The `gzclose_w` post used by the body proof: the corrected frozen post itself (its effect clause
+`GzHandleEffW` admits fresh blocks and a replaced `strerror` buffer). -/
 def GzwaCloseWPostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenGzCloseWPost prog gEnv m0 os0 m os args ret m' os' ∧
-  ∀ v owned file, args = [file] → ZlibInv prog gEnv m0 os0 v owned m os → GzReady v file →
-    GzwaCloseWEff prog gEnv m os file m' os'
+  FrozenGzCloseWPost prog gEnv m0 os0 m os args ret m' os'
 
 theorem gzwa_closeWPostC_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
     (h : GzwaCloseWPostC prog gEnv m0 os0 m os args ret m' os') : FrozenGzCloseWPost prog gEnv m0 os0 m os args ret m' os' :=
-  h.1
+  h
 
 theorem gzwa_closeW_finalC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m' : Mem} {os os' : OSState} {gw : GzWitness} {r : BitVec 32}
@@ -190,10 +189,7 @@ theorem gzwa_closeW_finalC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153)
     (E : GzwaCwEff gw m m' os os') (hgone : ∀ b ∈ gw.ownedList, m'.blocks b = none) :
     GzwaCloseWPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 r) m' os' :=
-  ⟨gzwa_closeW_final hgw hmode E hgone, fun _ _ _ hargs _ _ => by
-    simp only [List.cons.injEq, and_true] at hargs
-    subst hargs
-    exact Or.inr ⟨gw, rfl, hgw, hmode, E, hgone⟩⟩
+  gzwa_closeW_final hgw hmode E hgone
 
 /-- An effect-free `gzclose_w` run (`NULL` handle or read mode). -/
 theorem gzwa_closeW_noopC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -202,8 +198,7 @@ theorem gzwa_closeW_noopC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hstr : os'.strerrorBlk = os.strerrorBlk) (hbud : os'.readBudget = os.readBudget)
     (hlive : ∀ b, PtrBlock file = some b → (m.blocks b).isSome = true → (m'.blocks b).isSome = true) :
     GzwaCloseWPostC prog gEnv m0 os0 m os [file] (.int .i32 r) m' os' := by
-  refine ⟨⟨fun v owned file' hargs hInv hrdy => ?_, fun v owned file' hargs hInv hrdy => ?_⟩, fun _ _ _ _ _ _ =>
-    Or.inl ⟨heff, hstr, hbud⟩⟩
+  refine ⟨fun v owned file' hargs hInv hrdy => ?_, fun v owned file' hargs hInv hrdy => ?_⟩
   · simp only [List.cons.injEq, and_true] at hargs; subst hargs
     have hInv' := hInv.os_ro heff hstr
     have hc : v.closeGz file m' = v := by

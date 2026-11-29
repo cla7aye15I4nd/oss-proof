@@ -176,8 +176,12 @@ theorem blockPost_done_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hai : ∀ sb soff, readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
       readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some 0)
     (hfl : flush.toInt ≠ 0)
-    (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m dw) :
+    (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m dw)
+    (hf4 : flush.toInt ≠ 4) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] (.int .u32 1) m os := by
+  refine ⟨?_, fun _ sp fl ha => by
+    have e := eq_of_heq (Val.int.inj (List.cons.inj (List.cons.inj ha).2).1).2
+    rw [← e]; exact hf4⟩
   rcases hp with ⟨⟨hlib, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
       _, hinv, _, _, _, _, hpo, hpend, _, _, _, _, r_ni, r_ai, r_no, r_ao, _⟩, sP2, fl2, lvl, hargs2, hlvl,
       hlvl0, hma⟩
@@ -296,11 +300,11 @@ theorem huffTailGlue_of_finish {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       (fun m3 hstep hpre3 hlk hsn3 => ?_) (fun m3 hstep hao _ hsl => ?_) (fun _ _ _ hl => absurd hl (by decide))
       (fun _ _ _ hl => absurd hl (by decide))
     · exact hKn m3 s0.os (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
-        (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre3) hpre3.1 hsn3 (hlk.trans hlk') (step_availIn_zero hstep hai') hfl0')))
+        (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre3) hpre3.1 hsn3 (hlk.trans hlk') (step_availIn_zero hstep hai') hfl0' hf4)))
     · exact hKr _ _ _ (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
         (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
   · subst hz
-    exact hcomp' _ _ _ (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre2') hpre2'.1 hsn' hlk' hai' hfl0')
+    exact hcomp' _ _ _ (blockPost_done_refl (hslkX := dbD1_slack_of_pre2 hpre2') hpre2'.1 hsn' hlk' hai' hfl0' hf4)
 
 /-- `return finish_done` after a step that emptied `pending` and `sym_next` (and kept `lookahead = 0`,
 `avail_in = 0`). -/
@@ -319,6 +323,7 @@ theorem blockPost_finish_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hf4 : flush.toInt = 4)
     (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m3 dw) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .i32 flush] (.int .u32 3) m3 os := by
+  refine ⟨?_, fun h => absurd h (by decide)⟩
   rcases hstep with ⟨hlib3, flush', sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO', hargs, hinv0, hinv1, _, _,
     _, _, _, _, s_ni1, s_ai1, s_no1, s_ao1, -⟩
   have hA : stBid = dw.stBid ∧ flush = flush' := by

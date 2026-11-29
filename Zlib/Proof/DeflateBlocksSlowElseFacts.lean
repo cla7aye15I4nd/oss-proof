@@ -64,17 +64,10 @@ def dbG6_SlowLevelClause (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :
       readIntField? prog.tags m (.ptr stBid 0) "internal_state" "strategy" = some stg →
       4 ≤ lvl ∧ stg ≠ 2 ∧ stg ≠ 3
 
-/-- Item 5 (M23): one unit of I2 slack before the else arm's symbol-free `strstart++`.
-
-Not derivable: the frozen invariant bounds `block_start` only by `0 ≤ strstart − block_start ≤ 2^30`
-(window clause) and I2 by `strstart − block_start + 86·(sym_end − sym_next) ≤ 2^30`, which may be
-tight; the else arm advances `strstart` by 1 with no symbol and sets `match_available := 1`, so I2 can
-exceed `2^30` by one. This is a frozen-spec issue, not only a local one: the next exit can be the
-prologue `need_more` return, where `FrozenDeflateBlockPost` demands I2. Unreachable in practice
-(`strstart − block_start ≤ 258·(sym_next/3) + 1`, ≈ 8.5M ≪ 2^30). Fix for the next spec pass: count the
-pending lazy literal, I2' := `strstart − block_start − match_available + 86·(sym_end − sym_next) ≤ 2^30`
-(a weakening; preserved by the else arm (LHS unchanged), the `match_available` arm (−257), the
-previous-match arm (≤ 0), the tail's pending literal, `fill_window`'s slide and `FLUSH_BLOCK`). -/
+/-- Item 5 (M23), now in the merged form: at the else arm's pre-state the I2' bound
+`strstart − block_start − match_available + 86·(sym_end − sym_next) ≤ 2^30` (the loop extra's I2 clause).
+The else arm runs only when `match_available = 0` (recorded in `dbG2_SlowElseChainW`), so its symbol-free
+`strstart++` with `match_available := 1` leaves the left side unchanged. Holds: `dbM1_elseI2Slack_holds`. -/
 def dbG6_ElseI2Slack (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
@@ -92,8 +85,7 @@ theorem dbM1_elseI2Slack_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   obtain ⟨⟨hmid, _, hss, _⟩, _⟩ := hpre
   obtain ⟨_, _, _, _, stB, flB, hl1', _, hspre, _⟩ := hmid
   rw [hs] at hl1'
-  simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
-    and_true] at hl1'
+  simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at hl1'
   subst hl1'
   dsimp only at hspre
   obtain ⟨_, stB3, fl3, hargs3, hx⟩ := hspre
@@ -126,7 +118,7 @@ noncomputable def dbG6_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
     (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbG5_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG6_elseFacts_of hLv hI2) hA2
 
 /-- G7: `deflate_slow` with G6's `hLm` (`dbG6_ElseLmFacts`) discharged: the three facts are now carried
@@ -147,7 +139,7 @@ noncomputable def dbG7_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
     (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbG6_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa hLv hI2 hA2
 
 end Zlib.Proof

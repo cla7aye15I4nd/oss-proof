@@ -217,7 +217,7 @@ noncomputable def dbH2_deflateSlowSpec3 {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
     (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbH2_deflateSlowSpec2 h userExt hH hfw hLmEff hDist hLoop (dbH2_prevTail_of h userExt _ _ _ _ hFl) hMa hLv hI2 hA2
 
 end Zlib.Proof

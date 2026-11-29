@@ -924,7 +924,7 @@ theorem fastNoInsGlue_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
             hmmP ⟨_, hrdP⟩ h1
         exact h2.congr_block (hpv63.trans hpv32))
       hst2 hrfE q2 hml10 (by decide) hms10 hlk hlk10 q5 hss10 r7 hsn10 r8 hroom hmllk
-      (fun bks hb => by obtain ⟨_, _, _, _, this⟩ := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
+      (fun bks hb => by obtain ⟨_, hmX, _, _, this⟩ := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; have := Option.some.inj (hmX.symm.trans hma); push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hlc573
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold GlueMod at hP; omega))
       (fun i hi hne' => hRv _ _ (by omega) (fun j hj hP => by

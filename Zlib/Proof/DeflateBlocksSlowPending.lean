@@ -37,7 +37,7 @@ theorem emit_step_and_pre2MA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hsn1 : readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "sym_next" = some sn)
     (hsn2 : readNatField? prog.tags m2 (.ptr stBid 0) "internal_state" "sym_next" = some (sn + 3))
     (hse : readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "sym_end" = some se)
-    (hk2 : k ≤ look) (hk3 : k ≤ 258)
+    (hk2 : k ≤ look) (hk3 : k ≤ 257)
     (hma1 : readIntField? prog.tags m1 (.ptr stBid 0) "internal_state" "match_available" = some 1)
     (hma2 : readIntField? prog.tags m2 (.ptr stBid 0) "internal_state" "match_available" = some 0)
     (hA2pl : ∀ pl, readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "prev_length" = some pl → pl < 3) :
@@ -157,7 +157,7 @@ theorem emit_step_and_pre2MA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       subst e1 e3 e4
       obtain ⟨ma, hm, _, _, this⟩ := hx3 ss bs sn se hss1 h2 hsn1 hse
       obtain rfl := Option.some.inj (hm.symm.trans hma1)
-      refine ⟨0, hma2, le_refl _, by decide, ?_⟩
+      refine ⟨0, hma2, by decide, by decide, ?_⟩
       push_cast
       omega
 

@@ -41,9 +41,9 @@ theorem dbD1_frozen_of_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
 noncomputable def dbD1_toFrozenPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     {fn : FnDef} (h : InitLibzAllProps prog gEnv m0 os0)
     (f : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn
-      (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0)) :
+      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn
-      (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbA1_FrozenCallSpec_convert f (fun _ _ _ hp => dbA1_fastPre2_of_frozen hp)
     (fun _ _ _ _ _ _ _ hpo => hpo)
     (fun hslot hp => dbD1_frozen_of_pre2 (deflateFastPre2_mono h hslot (dbA1_fastPre2_of_frozen hp)))
@@ -55,7 +55,7 @@ noncomputable def dbD1_deflateHuffSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
-      (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbD1_toFrozenPre h (deflateHuffSpec_closedAll h userExt)
 
 /-- `deflate_rle` against the frozen merged types. -/
@@ -63,7 +63,7 @@ noncomputable def dbD1_deflateRleSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbD1_toFrozenPre h (deflateRleSpec_full h userExt)
 
 /-- `deflate_fast` against the frozen merged types (remaining hypotheses as in `dbTop2_deflateFastSpec`). -/
@@ -74,7 +74,7 @@ noncomputable def dbD1_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hHW : dbP2_MidHW prog gEnv m0 os0) (hHor : dbC2_MidHorizon prog gEnv m0 os0)
     (hG : dbQ4_InsLoopGlue prog gEnv m0 os0) (hM11 : FastBreakM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateFastPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbD1_toFrozenPre h (dbTop2_deflateFastSpec h userExt hPL hBF hHW hHor hG hM11)
 
 end Zlib.Proof

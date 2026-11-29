@@ -98,9 +98,9 @@ theorem dbM1_slowEntryI2_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
 noncomputable def dbD1_toFrozenPreSlow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     {fn : FnDef} (h : InitLibzAllProps prog gEnv m0 os0) (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0)
     (f : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn
-      (DeflateSlowPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0)) :
+      (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn
-      (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbA1_FrozenCallSpec_convert f (fun _ _ _ hp => dbD1_slowPre2_of_frozen hEI hp)
     (fun _ _ _ _ _ _ _ hpo => hpo)
     (fun hslot hp => dbD1_frozen_of_spre2 (deflateSlowPre2_mono h hslot (dbD1_slowPre2_of_frozen hEI hp)))
@@ -126,7 +126,7 @@ noncomputable def dbD1_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)
     (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbD1_toFrozenPreSlow h hEI
     (dbC3_deflateSlowSpec h userExt insInv insMeas hH hfw hP hQ hPrev hMa hShort hM hB hA2)
 

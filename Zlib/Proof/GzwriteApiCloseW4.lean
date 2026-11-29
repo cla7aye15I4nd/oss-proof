@@ -1,5 +1,5 @@
 import Zlib.Proof.GzwriteApiCloseW3
-import Zlib.Proof.GzwriteApiZeroIf
+import Zlib.Proof.GzwriteApiZeroIfD
 import Zlib.Proof.GzwriteApiFlush4
 
 /-! # `gzclose_w`, segment 2 (`Zlib.Proof.GzwriteApiCloseW4`)
@@ -25,6 +25,7 @@ def GzwaCloseWTail2HypC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (c
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzclose_w (GzwaCloseWPostC prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0]).onReturn →
     FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m2 os2 gw2 →
+    (∀ b ∈ gw.ownedList, b ∉ gw2.ownedList → m2.blocks b = none) →
     (GzwaRest prog.tags m gw.gzBid → GzwaRest prog.tags m2 gw.gzBid) →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
       { regs := gzwaCloseWRegsR gw.gzBid (.int .i32 r), stack := [], mem := m2, os := os2 } (gzwaCloseWTail.drop 1)
@@ -34,7 +35,7 @@ theorem gzwa_cw_seg1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_zero" = some Zc.spec.toCallContract)
-    (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
+    (HZr : GzwaZeroRestHyp prog gEnv m0 os0) (HZD : GzwaZeroDropHyp prog gEnv m0 os0)
     (H2 : GzwaCloseWTail2HypC prog gEnv m0 os0 contracts) :
     GzwaCloseWTailHypC prog gEnv m0 os0 contracts := by
   intro m os v owned gw k hInv hhas hinv hmode hk
@@ -47,8 +48,10 @@ theorem gzwa_cw_seg1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact ⟨fun hm => hno (hown b hm), h0, hne, hblk⟩, hInv.gzMsgSafe _ hhas⟩
   dsimp only [gzwaCloseWTail, gzwriteTU_fn_gzclose_w, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
     List.drop]
-  refine gzwa_zeroIf h Zc hctr HZr rfl rfl (gzw_frozenStep_refl hstep)
-    (fun k' hk' m4 os4 gw4 F4 hR4 hk'n => ?_) (fun m4 os4 gw4 F4 _ _ hR4 _ => ?_)
+  refine gzwa_zeroIfD h Zc hctr HZr HZD rfl rfl (gzw_frozenStep_refl hstep)
+    (fun b hb => by obtain ⟨blk, hbk, _⟩ := hinv.owned_heap b hb; exact lt_nextBlock_of_some hbk)
+    (fun b hb hn => absurd hb hn)
+    (fun k' hk' m4 os4 gw4 F4 hd4 hR4 hk'n => ?_) (fun m4 os4 gw4 F4 hd4 _ _ hR4 _ => ?_)
   · -- `ret = state->err;`
     have hb4 : gw4.gzBid = gwL.gzBid := F4.1.2.2.2.1
     have hinv4 := F4.1.2.2.2.2.2.1
@@ -72,8 +75,8 @@ theorem gzwa_cw_seg1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨rfl, ?_⟩
     refine vcCast_int rfl ⟨vst_int _, vcBindVal_int_intro ?_⟩
     dsimp only [RegEnv.set, List.map, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
-    exact hk'n _ (H2 m os v owned gwL k m4 os4 gw4 _ hInv hhas hinv hmode hk F4 hR4)
-  · exact H2 m os v owned gwL k m4 os4 gw4 (BitVec.ofInt 32 0) hInv hhas hinv hmode hk F4 hR4
+    exact hk'n _ (H2 m os v owned gwL k m4 os4 gw4 _ hInv hhas hinv hmode hk F4 hd4 hR4)
+  · exact H2 m os v owned gwL k m4 os4 gw4 (BitVec.ofInt 32 0) hInv hhas hinv hmode hk F4 hd4 hR4
 
 /-- Named continuation: `gzclose_w` from `if (state->size) { … }` on (after both flushing calls). -/
 def GzwaCloseWTail3HypC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contracts : ContractEnv) : Prop :=
@@ -84,6 +87,7 @@ def GzwaCloseWTail3HypC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (c
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzclose_w (GzwaCloseWPostC prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0]).onReturn →
     FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m5 os5 gw5 →
+    (∀ b ∈ gw.ownedList, b ∉ gw5.ownedList → m5.blocks b = none) →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
       { regs := gzwaCloseWRegsR gw.gzBid (.int .i32 r), stack := [], mem := m5, os := os5 } (gzwaCloseWTail.drop 2)
 
@@ -93,9 +97,10 @@ theorem gzwa_cw_seg2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzwriteWr.GzCompPostC2 prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_comp" = some Cc.spec.toCallContract)
+    (HCD : GzwaCompDropHyp prog gEnv m0 os0)
     (H3 : GzwaCloseWTail3HypC prog gEnv m0 os0 contracts) :
     GzwaCloseWTail2HypC prog gEnv m0 os0 contracts := by
-  intro m os v owned gw k m4 os4 gw4 r0 hInv hhas hinv hmode hk F4 _
+  intro m os v owned gw k m4 os4 gw4 r0 hInv hhas hinv hmode hk F4 hd4 _
   have F4c := F4
   obtain ⟨⟨hlib4, _, _, hb4, _, hinv4, hmode4, hfresh4, _, hsv4, _, _, _, _, hms4⟩, _⟩ := F4c
   have hpre4 : GzWriteStepPre prog gEnv m0 os0 m4 os4 gw4 := ⟨hlib4, hinv4, hmode4, hfresh4, hsv4, hms4⟩
@@ -137,6 +142,11 @@ theorem gzwa_cw_seg2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · obtain ⟨gw5, _, hin5, hblk5, S⟩ := hpo.1.2 gw4 _ rfl hpreF s hs (by omega)
       exact ⟨gw5, S, gzwa_comp_inv5 hinv4 hmode4 hpo.1.1.1.1 S (Or.inr ⟨s, hs, by omega, hin5, hblk5⟩)⟩
   obtain ⟨gw5, S, hinv5⟩ := key
+  have hdrop5 : ∀ b ∈ gw.ownedList, b ∉ gw5.ownedList → m5.blocks b = none := by
+    have hnb4 : m.nextBlock ≤ m4.nextBlock := by obtain ⟨_, _, heff, _⟩ := F4.2; exact heff.1
+    obtain ⟨_, _, heffS, _⟩ := S.2
+    exact gzwa_drop_trans (fun b hb => by obtain ⟨blk, hbk, _⟩ := hinv.owned_heap b hb; exact lt_nextBlock_of_some hbk)
+      hnb4 heffS hd4 (fun b hb hn => HCD m4 os4 gw4 _ _ m5 os5 gw5 hpo S b hb hn)
   have Ff : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m5 os5 gw5 :=
     GzwriteWr.gzww_step_setInv (gzw_frozenStepPost_trans F4 S) hinv5
   obtain ⟨r, hr'⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
@@ -171,11 +181,11 @@ theorem gzwa_cw_seg2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨rfl, ?_⟩
     refine vcCast_int rfl ⟨vst_int _, vcBindVal_int_intro ?_⟩
     dsimp only [RegEnv.set, List.map, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
-    exact H3 m os v owned gw k m5 os5 gw5 _ hInv hhas hinv hmode hk Ff
+    exact H3 m os v owned gw k m5 os5 gw5 _ hInv hhas hinv hmode hk Ff hdrop5
   · have hne : decide (r.toInt = (BitVec.ofInt 32 (-1)).toInt) = false := by
       simp only [decide_eq_false_iff_not]; intro he; exact hr1 (BitVec.eq_of_toInt_eq he)
     simp only [hne, Bool.false_eq_true, ↓reduceIte]
     refine vcBranch_int_eq_zero rfl ?_
-    exact H3 m os v owned gw k m5 os5 gw5 r0 hInv hhas hinv hmode hk Ff
+    exact H3 m os v owned gw k m5 os5 gw5 r0 hInv hhas hinv hmode hk Ff hdrop5
 
 end Zlib.Proof.GzwriteApi

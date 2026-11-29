@@ -291,11 +291,6 @@ theorem gzwa_cw_ifSize {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   by_cases hw : w = 0
   · exact vcBranch_int_eq_zero hw (H0 hw)
   refine vcBranch_int_ne_zero hw ?_
-  have hIn : ∀ mX osX, GzwaCwInK prog gEnv contracts cf k gz rx s2 rest mX osX →
-      vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) k
-        { regs := gzwaCloseWRegsR gz rx, stack := [], mem := mX, os := osX } (s2 :: rest) →
-      True := fun _ _ _ _ => trivial
-  clear hIn
   rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk, vcExprR_unary_mk]
   refine vcExprR_arrow_gzState h rfl (by decide) hsat (by gz_schema_field_tac : gzStateSchema.field? "direct" = some _)
     (by decide) (fun _ hp => by cases hp) hvd ?_

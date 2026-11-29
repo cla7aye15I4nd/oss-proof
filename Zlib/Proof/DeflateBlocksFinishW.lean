@@ -63,6 +63,8 @@ theorem deflateBlockPost_of_stepW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (hrr : rv = .int .u32 2 ∨ rv = .int .u32 3)
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m1 os args rv m2 os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m2 os' := by
+  obtain ⟨hpo, dbM3_hx⟩ := hpo
+  refine ⟨?_, dbM3_hx⟩
   rcases hst with ⟨_, flush, sb, soff, dw, nI, nI1, nO, nO1, aI, aI1, aO, aO1, hargs, hinv0, hinv1, haccS,
     hmsgS, s_ni, s_ai, s_no, s_ao, s_ni1, s_ai1, s_no1, s_ao1, haIS, haOS, hniS_eq, hniS_lt, hnoS_eq, hnoS_lt,
     hprogS, hfldS, hpresS, hsppS, heffS⟩
@@ -676,6 +678,9 @@ theorem blockPost_refl_of_stepW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (hr : rr.toInt = 0 ∨ rr.toInt = 2) (hr23 : rr.toInt = 2 → flush.toInt = 4)
     (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m3 dw) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .i32 flush] (.int .u32 rr) m3 os := by
+  refine ⟨?_, fun h => by
+    simp only [Val.int.injEq, heq_eq_eq, true_and] at h
+    subst h; rcases hr with h | h <;> exact absurd h (by decide)⟩
   rcases hstep with ⟨hlib3, flush', sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO', hargs, hinv0, hinv1, _, _,
     _, _, _, _, s_ni1, s_ai1, s_no1, s_ao1, -⟩
   have hA : stBid = dw.stBid ∧ flush = flush' := by
@@ -726,6 +731,7 @@ theorem blockPost_finish_of_stepW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (hf4 : flush.toInt = 4)
     (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m3 dw) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .i32 flush] (.int .u32 3) m3 os := by
+  refine ⟨?_, fun h => absurd h (by decide)⟩
   rcases hstep with ⟨hlib3, flush', sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO', hargs, hinv0, hinv1, _, _,
     _, _, _, _, s_ni1, s_ai1, s_no1, s_ao1, -⟩
   have hA : stBid = dw.stBid ∧ flush = flush' := by

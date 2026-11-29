@@ -100,12 +100,12 @@ theorem dbA1_frozenPost_of_O {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os')
     (_hs : ∀ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) → DeflateRestSlack prog.tags m' dw) :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m' os' := hpo
+    FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m' os' := hpo.1
 
 theorem dbA1_O_of_frozenPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
     (hpo : FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m' os') :
-    dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os' ∧
+    FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m' os' ∧
       ∀ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) → DeflateRestSlack prog.tags m' dw := by
   refine ⟨hpo, fun dw' hd => ?_⟩
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
@@ -123,30 +123,5 @@ def dbA1_BlockPostOS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os' ∧
     ∀ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) → DeflateRestSlack prog.tags m' dw
 
-/-- Frozen-typed spec from a chain spec whose post also carries the exit slack. -/
-noncomputable def dbA1_toFrozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
-    {fn : FnDef}
-    (f : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn
-      (DeflateFastPre2 prog gEnv m0 os0) (dbA1_BlockPostOS prog gEnv m0 os0))
-    (hmono : ∀ {m_clean m : Mem} {os : OSState} {args : List Val} {bs : List BlockId},
-      StackSlotExt bs m_clean m → DeflateFastPre prog gEnv m0 os0 m_clean os args →
-      DeflateFastPre prog gEnv m0 os0 m os args) :
-    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn
-      (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbA1_FrozenCallSpec_convert f (fun _ _ _ hp => dbA1_fastPre2_of_frozen hp)
-    (fun _ _ _ _ _ _ _ hpo => dbA1_frozenPost_of_O hpo.1 hpo.2)
-    hmono
-    (fun hslot hp hpo => deflateBlockPost_stack hslot (dbA1_fastPre2_of_frozen hp) (dbA1_O_of_frozenPost hpo).1)
-    (fun {m_clean m m_after os os' args rv bs} hslot hp hpo => by
-      obtain ⟨hO, hsl⟩ := dbA1_O_of_frozenPost hpo
-      refine dbA1_frozenPost_of_O (deflateBlockPost_drop hslot (dbA1_fastPre2_of_frozen hp) hO) (fun dw hd => ?_)
-      have hsl' := hsl dw hd
-      have hp2 := dbA1_fastPre2_of_frozen hp
-      rcases hp2 with ⟨⟨⟨_, sPtr, flush, strmPtr, sb, soff, dw0, _, _, _, _, hargs, hsp, _, _, _, _, hinv0, _⟩, _⟩, _⟩
-      rw [hargs, hsp] at hd
-      simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hd
-      obtain ⟨s0, hs0, _⟩ := hinv0.1.2.1
-      have hnm : dw.stBid ∉ bs := hd ▸ hslot.not_mem_of_some hs0
-      exact DeflateRestSlack.congr_block (dropBlks_blocks_not_mem _ _ hnm) hsl')
 
 end Zlib.Proof

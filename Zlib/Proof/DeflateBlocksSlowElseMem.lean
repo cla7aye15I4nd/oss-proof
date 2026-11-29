@@ -945,7 +945,7 @@ theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       (fun ws hws => by
         have e := Option.some.inj (rws.symm.trans hws); subst e; exact hnp3.congr_block hpv73)
       hst7 hrf7 hrv7 hml7 hml258 hms7 hpl7 hpl hpm7 hma7 q7 hlk1 hlk7 q5 hss7
-      (fun bks hb => by have := hI2 bks snS seS 0 hb r7 r8 hma0m; omega)
+      (fun bks hb => by have := hI2 bks snS seS hb r7 r8 0 hma0m; omega)
       (fun ws hws h3 => by rw [hbvms]; exact hdist h3 ws hws) hlvl hlvl0
       (fun hs' h' => by have e := Option.some.inj (f3.symm.trans h'); subst e; exact hih3lt) hih7
       (fun hs' ws' h1 h2 => by
@@ -981,7 +981,7 @@ theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       obtain ⟨rfl, rfl⟩ := es
       exact hinv7)
     hrf7 q7 hlk7 q5 hss7 (dbG3_nat_of_int q4 (by omega)) (dbG3_nat_of_int hma7 (by decide)) hlk1
-    (fun bs sn se h1 h2 h3 => by have := hI2 bs sn se 0 h1 h2 h3 hma0m; omega) hma7
+    (fun bs sn se h1 h2 h3 => by have := hI2 bs sn se h1 h2 h3 0 hma0m; omega) hma7
     (fun pl' hpl' h3 ml' hml' => by
       have e1 := Option.some.inj (hpl7.symm.trans hpl'); have e2 := Option.some.inj (hml7.symm.trans hml')
       subst e1 e2; exact hEB9 h3)
@@ -1018,7 +1018,7 @@ noncomputable def dbG3_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hF : dbG3_ElseFacts prog gEnv m0 os0)
     (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbG2_deflateSlowSpec2 h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG3_elseMemW_holds h hF) hB hA2.1 hA2.2
 
 end Zlib.Proof

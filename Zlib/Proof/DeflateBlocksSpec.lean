@@ -192,6 +192,16 @@ Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField
   writes no input fields. Our break states (`HuffBreakStateS`, `SlowBreakStateS`) already record `avail_in = 0`.
   Status: VERIFIED (argument), not threaded into the posts yet.
 
+## C8. `ret = block_done → flush ≠ Z_NO_FLUSH ∧ flush ≠ Z_FINISH`
+- Clause for `FrozenDeflateBlockPost`: `ret = .int .u32 1 → ∀ sp fl, args = [sp, .int .i32 fl] →
+  fl.toInt ≠ 0 ∧ fl.toInt ≠ 4` (the `≠ 0` half is already `hr1`).
+- C justification: all four functions return `block_done` only at the tail after `if (flush == Z_FINISH)
+  { …; return finish_done; }` (false branch gives `≠ 4`), or reach the tail only via the `lookahead == 0` break
+  with `flush != Z_NO_FLUSH` (`≠ 0`); mid-loop `FLUSH_BLOCK` returns only `need_more`.
+- Proved: the chain post `dbA1_FrozenBlockPostO` carries `dbM3_X` (`≠ 4`); `dbM3_BlockPost` is the frozen post
+  plus the full clause, delivered by `dbM3_deflate{Huff,Rle,Fast,Slow}Spec` (DeflateBlocksM3Top.lean).
+  Status: VERIFIED (proved for all four).
+
 ## deflateParams agent's rest clause `(sym_next ≠ 0 → block_start < strstart) ∧ (status = 42 → sym_next = 0)`
 - First conjunct, per exit:
   - fast / rle / huff, prologue need_more: every tally since the last flush is followed in the same iteration by
@@ -340,10 +350,16 @@ abbrev dbA1_BlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   DeflateBlockPost prog gEnv m0 os0 m os args ret m' os'
 
-/-- The frozen block post (merged). -/
+/-- The new block-post clause (Phase 2): a `block_done` return implies `flush ∉ {Z_NO_FLUSH, Z_FINISH}`
+(the frozen post already has `≠ 0`; this adds `≠ 4`). -/
+def dbM3_X (args : List Val) (ret : Val) : Prop :=
+  ret = Val.int IntKind.u32 1 → ∀ (sp : Val) (fl : BitVec IntKind.i32.bits),
+    args = [sp, .int .i32 fl] → fl.toInt ≠ 4
+
+/-- The frozen block post plus the Phase-2 `block_done` clause `dbM3_X`. -/
 abbrev dbA1_FrozenBlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenDeflateBlockPost prog gEnv m0 os0 m os args ret m' os'
+  FrozenDeflateBlockPost prog gEnv m0 os0 m os args ret m' os' ∧ dbM3_X args ret
 
 /-! ## 1. Corrected predicates -/
 
@@ -730,6 +746,8 @@ theorem deflateBlockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m1 os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m2 os' := by
+  obtain ⟨hpo, dbM3_hx⟩ := hpo
+  refine ⟨?_, dbM3_hx⟩
   have rf : ∀ (b : BlockId) (off : Int64) (st fld : String),
       readField? prog.tags m2 (.ptr b off) st fld = readField? prog.tags m1 (.ptr b off) st fld :=
     fun b _ _ _ => readField?_congr_block prog.tags (hblks b)
@@ -866,6 +884,7 @@ theorem deflateBlockPost_stack {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem
     (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
     (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
       ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) := by
+  obtain ⟨hpo, -⟩ := hpo
   obtain ⟨sbL, soffL, stL, nOL, aOL, nIL, aIL, hhd, hstrmL, hnoL, haoL, _, _, hsbL, _, _, _, hnoL_not, _⟩ :=
     deflateBlock_link hslot hp
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
@@ -889,7 +908,9 @@ theorem deflateBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after :
     (hp : DeflateFastPre2 prog gEnv m0 os0 m_clean os args)
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m_after os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
-  have hstk := (deflateBlockPost_stack hslot hp hpo).2.1
+  obtain ⟨hpo, dbM3_hx⟩ := hpo
+  refine ⟨?_, dbM3_hx⟩
+  have hstk := (deflateBlockPost_stack hslot hp ⟨hpo, dbM3_hx⟩).2.1
   have hlib_c := hp.1.1.1
   obtain ⟨sbL, soffL, stL, nOL, aOL, nIL, aIL, hhd, hstrmL, hnoL, haoL, hniL, haiL, hsbL, hstL, hsb_c, hst_c,
     hnoL_not, hniL_not⟩ := deflateBlock_link hslot hp
