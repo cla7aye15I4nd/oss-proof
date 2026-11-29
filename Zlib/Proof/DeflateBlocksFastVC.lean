@@ -246,17 +246,17 @@ theorem fastBodyVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {use
 the insert-loop annotation and the three narrowed segments. -/
 noncomputable def deflateFastSpec_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (h1 : FastS1VC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (h2 : FastRestVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (h3 : FastTailVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateFastSpec h userExt (fillWindowSpec2_closed h userExt) (trFlushBlockSpecF_closed h userExt hHdrSmall)
+  deflateFastSpec h userExt (fillWindowSpec2_closed h userExt) (trFlushBlockSpecF_closed0 h userExt)
     (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas
     (deflateFastVC_of h userExt _ _ _ _ insInv insMeas (fastBodyVC_of h1 h2) h3)
 

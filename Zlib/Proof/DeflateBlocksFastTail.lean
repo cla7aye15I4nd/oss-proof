@@ -787,13 +787,13 @@ theorem fastTailVC_of_M11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 the `break` state. -/
 noncomputable def deflateFastSpec_closedAll8 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hNZ : FastAfterInsNZVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (hM : FastBreakM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateFastSpec_closedAll6 h userExt hHdrSmall insInv insMeas hNZ (fastTailVC_of_M11 h userExt _ _ _ _ hM)
+  deflateFastSpec_closedAll6 h userExt insInv insMeas hNZ (fastTailVC_of_M11 h userExt _ _ _ _ hM)
 
 end Zlib.Proof

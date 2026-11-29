@@ -5,9 +5,33 @@ import Zlib.Proof.GzwriteCompLI
 Statement-only restatement of the deflate agent's progress clause (copied from `DeflateMainSpec`, not imported):
 `GzwDeflateProgressG` says that every output-producing `deflate` call strictly decreases
 `gzwDeflateFlushMeasure` (lexicographically), provided that a call entered with `last_flush = -1` has
-`avail_out ≥ 8`. `GzwDeflateLastFlushOut` is the extra deflate fact the guard needs on the `gz_comp` side:
-a call that leaves output space does not leave `last_flush = -1` (in `deflate.c`, `last_flush = -1` is only
-set on the `avail_out == 0` returns). -/
+`avail_out ≥ 8`.  The extra `deflate` fact the guard needs (taken as the single hypothesis `hLFO` on the
+`deflate` post, `GzwLFOHyp` in `GzwriteCompTermD`) is
+
+    GzwDeflateLastFlushOut prog gEnv args ret m' :=
+      ∀ sb soff dw (flush : BitVec 32) availOut',
+        args = [.ptr sb soff, .int .i32 flush] → ret ≠ .int .i32 (BitVec.ofInt 32 (-2)) →
+        DeflateStateInv prog.tags gEnv m' (.ptr sb soff) dw →
+        readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' → availOut' ≠ 0 →
+        readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "last_flush" ≠ some (-1)
+
+Proof sketch from `deflate.c` (`deflate()`; the block functions, `flush_pending`, `_tr_*` never write
+`last_flush`):
+* returns before `old_flush = s->last_flush; s->last_flush = flush;` leave the old value (possibly `-1`):
+  `deflateStateCheck` / `flush > Z_BLOCK || flush < 0` → `Z_STREAM_ERROR`; `next_out == NULL`,
+  `avail_in != 0 && next_in == NULL`, `status == FINISH_STATE && flush != Z_FINISH` → `Z_STREAM_ERROR`
+  (hence the premise `ret ≠ -2`); `avail_out == 0` → `Z_BUF_ERROR` (then `availOut' = 0`);
+* after the assignment `last_flush = flush ∈ [0, 5]`, and `last_flush = -1` is written exactly at:
+  (1) `if (s->pending != 0) { flush_pending(strm); if (strm->avail_out == 0) { s->last_flush = -1; return Z_OK; } }`;
+  (2) the header states (`INIT_STATE` zlib header, `GZIP_STATE`, `EXTRA_STATE` / `NAME_STATE` / `COMMENT_STATE`
+      buffer-full flushes and ends, `HCRC_STATE`): `flush_pending(strm); if (s->pending != 0) { s->last_flush = -1;
+      return Z_OK; }` — `pending != 0` after `flush_pending` implies `avail_out == 0` (it copies
+      `min(pending, avail_out)`);
+  (3) `if (bstate == need_more || bstate == finish_started) { if (strm->avail_out == 0) s->last_flush = -1; return Z_OK; }`;
+  (4) `if (bstate == block_done) { …; flush_pending(strm); if (strm->avail_out == 0) { s->last_flush = -1; return Z_OK; } }`.
+  Every one of them returns with `avail_out == 0`; all other returns (`Z_BUF_ERROR` for a repeated flush or
+  `FINISH_STATE` with input, `Z_OK` / `Z_STREAM_END` at the end) keep `last_flush = flush`.  So `ret ≠ -2` and
+  `avail_out' ≠ 0` give `last_flush' ≠ -1`. -/
 
 namespace Zlib.Proof
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec

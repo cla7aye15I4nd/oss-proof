@@ -1009,16 +1009,16 @@ theorem slowPendingLit_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 register record of break states). -/
 noncomputable def deflateSlowSpec_closedS7 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hA : SlowArmsVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (hB : SlowBreakBflush prog gEnv m0 os0)
     (hFull : SlowPendingFullVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateSlowSpec_closedS6 h userExt hHdrSmall insInv insMeas hH hfw hA (slowPendingLit_of h userExt _ _ _ _ hB hFull)
+  deflateSlowSpec_closedS6 h userExt insInv insMeas hH hfw hA (slowPendingLit_of h userExt _ _ _ _ hB hFull)
 
 end Zlib.Proof

@@ -62,7 +62,7 @@ theorem gzw_zero_H4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   have ha32 : (BitVec.ofNat 32 a').toNat = a' := by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hlt
   have hsub : (nb - BitVec.ofNat 32 a').toNat = nb.toNat - a' := by
     rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def, ha32]; omega), ha32]
-  refine ⟨_, BitVec.ofNat 32 a', hZ1', by simp [FieldVals.set]; rfl,
+  refine ⟨_, BitVec.ofNat 32 a', hZ1', by simp [FieldVals.set]; try rfl,
     ⟨⟨hsz2, h8, hszM, by rw [hinc]; exact hin, fun fld hm => by rw [hflc fld (hfl5 fld hm)]; exact hfl fld hm⟩, W1⟩,
     by unfold readIntField? at hs0 ⊢; rw [hflc "skip" (by simp)]; exact hs0, h0,
     fun blk hb => by rw [hb2] at hb; cases hb; exact hII inBlk hin_m, by rw [hsub]; omega, hr, fun hr0 => ?_, herrc⟩

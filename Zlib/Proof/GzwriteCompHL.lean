@@ -31,7 +31,7 @@ theorem gzw_cli_entry {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨gwP, flP, hargsP, _, hf0, hf5, _⟩ := hpre
   have h2 := (List.cons.inj (List.cons.inj hargsP).2).1
   cases h2
-  obtain ⟨gwE, gwX, _, hgX, F, _, _, _, _, hdir, _, s, hs, hsp⟩ := hE
+  obtain ⟨gwE, gwX, _, hgX, F, _, _, _, _, hdir, _, hrd, s, hs, hsp⟩ := hE
   have hP : GzWriteStepPreCore false prog gEnv m0 os0 mm osm gwX := gzw_pre_of_post F.1
   have hs' := hs
   have inv := hP.2.1
@@ -41,7 +41,7 @@ theorem gzw_cli_entry {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have h8 : 8 ≤ s := by rcases b5 with h | h <;> omega
   exact ⟨hf0, hf5, gwX, gwX, s, hgX, hgX, hP, gzw_frozenStep_refl hP, rfl, fun _ _ => rfl, hs', hs', h8, rfl,
     fun nI aI hni hav => ⟨nI, aI, hni, hav, Nat.le_refl _, fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _)⟩,
-    rfl, fun _ _ => rfl, hdir⟩
+    rfl, fun _ _ => rfl, hdir, hrd⟩
 
 /-- Segments (a)+(b): the pending-output block, at the concrete invariant. -/
 def GzwCLFlushHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cfg : AnnConfig) (contracts : ContractEnv) :

@@ -96,14 +96,38 @@ Consumer clauses at the dispatch returns reached with `avail_out = 0`: `DeflateP
 `DeflateNoFlushDrains` are vacuous (`avail_out' ≠ 0` premise); clause 15 holds because the header bytes were
 output since `m3`.
 
-**C7. `FrozenDeflateBlockPost`: one return-value clause.** Requested (with `r` the returned `block_state`):
-`(r.toNat = 1 ∨ r.toNat = 3) → availIn' = 0`.
+**C7. `FrozenDeflateBlockPost`: one return-value clause — ALREADY FROZEN (withdrawn).** The frozen
+`DeflateBlockPost` (`Invariant.lean` l. 8619) already states `(r.toInt = 1 ∨ r.toInt = 3 → pend' = 0 ∧ … ∧
+availIn' = 0 ∧ look' = 0 ∧ mav' = 0)`; nothing to add. The code arguments below are kept for the record.
 Why (finding Z2): `block_done` / `finish_done` are returned only after the input is consumed (`deflate_stored`:
 `block_done` needs `avail_in == 0`, `last` needs `len == left + avail_in`; `deflate_fast` / `slow` / `rle` / `huff`:
 the loop ends with `lookahead == 0` after `fill_window` found no input). Needed by the trailer (`DMTrlPre`'s drain
 clause for every flush). UNCHECKED for all five block functions. (Finding Z1, `finish_done → pending = 0`, is already
 in the frozen post: `ds_finishDone_pending0`; the trailer entry gets `pending = 0` from it on the `finish_done` path
 and from `DMDispPre` on the skip path, where status is already `FINISH_STATE`.)
+
+**18 (C8). Invariant / `DMDBPre`: `match_available ≠ 0 → strategy selects deflate_slow`.** `DeflateFastPre`
+(fast / rle / huff) needs `match_available = 0`; only `deflate_slow` leaves it set, and the selection is fixed
+between `deflateParams` calls (which flush first). UNCHECKED. Carried as `DMDBGapC8`.
+
+**19. `DMTrlPre` (frozen boundary): drop `DMMid`'s conjunct `status mm = 666 → status m3 = 666`.** False on the
+`finish_done` path: the dispatch writes `status = FINISH_STATE` in this call (`m3` has 113), then falls through to
+the trailer. `DMDBFinDone` is unprovable as stated; the conjunct is only needed at `DMGzPre` / `DMDispPre`.
+
+**20. `DeflateBlockPost`: add `r.toInt = 1 → flush.toInt ≠ 4`.** `block_done` is never returned under
+`Z_FINISH` (`deflate_stored` l. 1241: `flush != Z_FINISH` guard; fast l. 1336, slow, rle, huff: `if (flush ==
+Z_FINISH) { FLUSH_BLOCK(s, 1); return finish_done; }` precedes `return block_done`). Needed for the `block_done`
+fall-through to `DMTrlPre`'s `flush = 4 → status = 666` (`DMDBDone`).
+
+**21. `DeflateBlockPost`: add `r.toInt = 0 → availOut' ≠ 0 → pend' = 0`.** Every block function that emits a
+block calls `flush_pending` right after (`FLUSH_BLOCK_ONLY`; `deflate_stored` l. 1182→1189 and l. 1275→1277), and the entry has
+`pending = 0`, so `need_more` with output space left has nothing pending. Needed for `DeflatePendingDrained` at the
+`need_more` return (`DMDBRetMeas2`). UNCHECKED beyond this source reading.
+
+**22. (suspected) `DeflateBlockPost`: strict progress at `finish_started`.** For `r = 2` the post gives only
+`t1.1 ≤ t0.1` (first two components); with `status` already `FINISH_STATE` at entry (so `lookahead ≠ 0` by the
+dispatch guard) the emit tuple of the return can fail `Tuple5Lt` unless the post says the lookahead was consumed.
+Open; carried inside `DMDBRetMeas2`.
 
 **Not needed** (derivable now): `pendOut` (`pending = 0 → pending_out = pending_buf`) follows from the invariant's
 `pending = 0 → pOutOff = 0`; the slack / `bi_valid < 8` facts follow from `DeflatePre`'s `DeflateRestSlack`

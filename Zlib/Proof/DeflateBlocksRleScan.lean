@@ -136,14 +136,14 @@ theorem rleScanVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- `deflate_rle` with the finished callees; remaining: the scan body and the match arm. -/
 noncomputable def deflateRleSpec_closedAll3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
     (hT : RleScanThenVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas)
     (hM : RleMatchArmVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateRleSpec_closedAll2 h userExt hHdrSmall scanInv scanMeas (rleScanVC_of h userExt _ _ _ _ scanInv scanMeas hT) hM
+  deflateRleSpec_closedAll2 h userExt scanInv scanMeas (rleScanVC_of h userExt _ _ _ _ scanInv scanMeas hT) hM
 
 end Zlib.Proof

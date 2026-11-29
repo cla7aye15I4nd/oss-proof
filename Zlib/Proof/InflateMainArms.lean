@@ -283,7 +283,9 @@ theorem if_main_tail_epi {W : (Val → Mem → OSState → Prop) → RunState �
       r ≠ 0 →
       readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
         readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head")
-    (hdir : ∀ s rv sf sv m' os' mF, IfCore ctx rv (restoreFields rv sf) sv s → IfRetOk ctx rv →
+    (hdir : ∀ s rv sf sv m' os' mF, (∀ r : BitVec 32, rv.ret = .int .i32 r → r.toInt = 1 → ctx.mode0 = M_HEAD → ctx.bits0 = 0 →
+        rv.have_ < ctx.availIn0) →
+      IfCore ctx rv (restoreFields rv sf) sv s → IfRetOk ctx rv →
       InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
       IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       IfWinCond ctx rv (restoreFields rv sf) →
@@ -292,6 +294,11 @@ theorem if_main_tail_epi {W : (Val → Mem → OSState → Prop) → RunState �
       (∃ m1 m2, MemMutRange m' m1 ctx.sb (ctx.soff.toInt.toNat + 16) (ctx.soff.toInt.toNat + 16 + 8) ∧
         MemMutRange m1 m2 ctx.sb (ctx.soff.toInt.toNat + 40) (ctx.soff.toInt.toNat + 40 + 8) ∧
         MemMutRange m2 mF ctx.iw.stBid 48 (48 + 8)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.sb (Int64.ofInt (ctx.soff.toInt + ((16 : Nat) : Int)))
+        (.typedef "uLong" (.int .u64)) = some (.int .u64 a)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.sb (Int64.ofInt (ctx.soff.toInt + ((40 : Nat) : Int)))
+        (.typedef "uLong" (.int .u64)) = some (.int .u64 a)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.iw.stBid (Int64.ofNat 48) (.int .u64) = some (.int .u64 a)) →
       ∀ J : SymState → Prop,
         (∀ m'', IfPostQ ctx rv m'' os' ∨ IfPostDirect ctx kp rv m'' os' → J (ifTailSt ctx rv m'' os')) →
         vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)

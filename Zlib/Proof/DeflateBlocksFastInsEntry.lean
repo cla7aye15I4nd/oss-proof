@@ -274,15 +274,15 @@ theorem dbC2_entry_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- `deflate_fast` top theorem with the insert-loop entry facts discharged. -/
 noncomputable def dbC2_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (hPL : dbQ3_FastPrevLenClause prog gEnv m0 os0) (hBF : dbQ3_LmByteFrame prog gEnv m0 os0)
     (hHW : dbP2_MidHW prog gEnv m0 os0) (hHor : dbC2_MidHorizon prog gEnv m0 os0)
     (hG : dbQ4_InsLoopGlue prog gEnv m0 os0)
     (hL : dbP1_FastLitAfterLmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
     (hM11 : FastBreakM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  dbTop_deflateFastSpec h userExt hHdrSmall hPL hBF hHW (dbC2_entry_holds h hHW hHor) hG hL hM11
+  dbTop_deflateFastSpec h userExt hPL hBF hHW (dbC2_entry_holds h hHW hHor) hG hL hM11
 
 end Zlib.Proof

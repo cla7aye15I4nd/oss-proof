@@ -98,7 +98,7 @@ theorem gzw_zero_H5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   have hpI : (BitVec.ofInt 64 xPos).toInt = xPos := gzw_toInt_ofInt64 (by omega) (by omega)
   have hne : gw.gzBid ≠ os.errnoBlk := fun e =>
     (hfresh _ (by simp [GzWitness.ownedList])).2 (e.trans hlib.2.2.errnoBlkEq)
-  refine ⟨_, BitVec.ofInt 64 xPos, hX, by simp [FieldVals.set]; rfl,
+  refine ⟨_, BitVec.ofInt 64 xPos, hX, by simp [FieldVals.set]; try rfl,
     by rw [hpI]; exact gzw_i64_inRange (by omega) (by omega), fun m1 hs1 hmut1 => ?_⟩
   have E1 : OSLocalEffect m m1 os os [(gw.gzBid, 16, 24)] (fun _ => False) (fun _ => False) (fun _ => False) :=
     (OSLocalEffect.refl_mr m os _).step_range_mem hmut1 (by rw [hgzb]; rfl) (.head _) (Nat.le_refl _) (Nat.le_refl _)
@@ -122,7 +122,7 @@ theorem gzw_zero_H5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     (by gz_schema_field_tac : gzStateSchema.field? "skip" = some _) rfl hs1'
   have hS1' := hS1.withField (by gz_schema_field_tac : gzStateSchema.field? "skip" = some _) hrk
   have hsI : (BitVec.ofInt 64 s0).toInt = s0 := gzw_toInt_ofInt64 hlo hhi
-  refine ⟨_, BitVec.ofInt 64 s0, hS1', by simp [FieldVals.set]; rfl,
+  refine ⟨_, BitVec.ofInt 64 s0, hS1', by simp [FieldVals.set]; try rfl,
     by rw [hsI]; exact gzw_i64_inRange (by omega) (by omega), fun m2 hs2 hmut2 => ?_⟩
   have hsk2 : readIntField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "skip" = some (s0 - n.toNat) := by
     have := structAt_readField?_eq_i hs2 rfl (by gz_schema_field_tac : gzStateSchema.field? "skip" = some _)

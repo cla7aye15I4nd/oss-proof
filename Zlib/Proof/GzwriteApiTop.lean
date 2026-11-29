@@ -5,6 +5,44 @@ import Zlib.Proof.GzwriteApiFlush3
 
 /-! # Top of the `gzwrite.c` upper layer (`Zlib.Proof.GzwriteApiTop`)
 
+## Return-state table (round 3): `next_in − in` (`o`) and `avail_in` (`a`) at every return
+Statement numbers are lines of the DSL text `Zlib/Gzwrite.lean` (patched source).  Entry: `GzStateInv` with
+`hW3`, i.e. `o0 + a0 ≤ size` (or `a0 = 0`, `next_in` null / anywhere in `[in, in + 2·size]`); `size = 0` makes the
+clause vacuous.  `gz_error` never touches `strm`.
+
+`gzvprintf` (361-419):
+| return (line) | condition | `o` | `a` | `o + a ≤ size` |
+|---|---|---|---|---|
+| 368 `Z_STREAM_ERROR` | `file == NULL` | — | — | no state |
+| 373 `Z_STREAM_ERROR` | mode / err test | `o0` | `a0` | entry |
+| 377 `state->err` | `gz_init` failed (`size = 0`) | — | `0` | vacuous (`size = 0`) |
+| 380 `state->err` | `gz_zero` failed (157-158 / 139: `gz_comp` keeps `o + a`) | `0` or `o0+k` | `0` or `a0−k` | yes |
+| 386 / 389 `state->err` | after `gz_vacate` (382) | `o1` | `a1` | unreachable: 382 returns 0 at 350 (`o1+a1 ≤ size`), `err = Z_OK` since 374 |
+| 398 `0` | `len == 0`, `len ≥ size`, or truncated | `o1` (`0` if `a1 = 0`, 392) | `a1` | yes (vsnprintf writes `in[o1+a1, o1+a1+size)` ⊆ `2·size`) |
+| 402 `state->err` | position overflow | `o1` | `a1` | yes |
+| 414 `state->err` | second `gz_vacate` (408) returned 1 | `0` (357) | `a2 − len`, `a2 > size > len` | yes: `a2 − len = a1 − k ≤ a1 ≤ size` |
+| 417 `state->err` | 408 returned 0, `err && !again` | `0` or `o1` | `≤ size − o` | yes |
+| 418 `len` | 408 returned 0 | `0` (353 / 357) or `o1` (350) | `0`, `a2 ≤ size` (358), or `a1+len` with `o1+a1+len ≤ size` (349) | yes |
+Here `(o1, a1)` is the state after 382-392 (`o1 + a1 ≤ size`), `k` the bytes consumed by the failing `gz_comp`,
+`a2 = a1 + len − k` the residue memmoved to offset 0 at 356-357.  Between 405 (`avail_in += len`) and the end of
+the second `gz_vacate` / line 410, `o + a ≤ o1 + a1 + len ≤ 2·size − 1` (the loose shape); no return sees it.
+
+`gzclose_w` (492-524):
+| return (line) | condition | `o` | `a` | `o + a ≤ size` |
+|---|---|---|---|---|
+| 500 `Z_STREAM_ERROR` | `file == NULL` | — | — | no state |
+| 504 `Z_STREAM_ERROR` | `mode != GZ_WRITE` | `o0` | `a0` | clause not applicable (read handle) |
+| 523 `ret` (`Z_OK` / `state->err` / `Z_ERRNO`) | always | — | — | handle freed (522), `view.closeGz`; before 511: `gz_zero` (506) and `gz_comp(Z_FINISH)` (509) keep `o + a ≤ size` (consumption advances `next_in` by exactly the consumed bytes, `GzCompPost`) |
+
+**W3 conclusion.**  The lower agent's scenario (a failing `gz_comp` inside `gzvprintf` leaves the `2·size` shape) is
+the call at line 351 inside the second `gz_vacate` (408): it leaves `o + a = o1 + a1 + len ≤ 2·size − 1`, but
+`gz_vacate` does not return that state: 352-354 reset to `(0, 0)` or 356-357 memmove to `(0, a2)`; `a2 > size` is
+returned as 1 (358) and line 410 restores `a2 − len ≤ size` before the return at 414.  The first `gz_vacate`
+(382) cannot reach 351 under `hW3`.  So the scenario does NOT violate `hW3`: the unconditional clause
+`o + a ≤ size` holds at every return of `gzvprintf` and `gzclose_w` (and of `gz_write`, `gzputc`, `gzflush`,
+`gzsetparams`); the loose bound is needed only for `gz_comp`'s / `gz_vacate`'s internal pre (lines 405-410).
+`hW3` is kept exactly (`GzwwW3`, `GzwriteWrW3.lean`).  Confirmed by the lower agent (coordinator, round 3).
+
 ## Hand-off, round 2 (supersedes the round-1 list below where they differ)
 `hW3 : GzwwW3 prog gEnv` (exact clause and the W11 analysis at the top of `GzwriteWrW3.lean`), `hW10`.
 Closed body specs (parameters: lower-layer specs in the corrected types, `hW3`, `hW10` only):

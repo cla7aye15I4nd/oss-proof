@@ -75,7 +75,8 @@ theorem gzComp_flushStmt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
       exact hnorm m5 os' put' writ' (H1 h0 m3 m4 m5 a b c d e f)
   · have ha0 : ao ≠ 0 := fun he => hcond (Or.inl he)
     refine hnorm m os put writ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, fun a' ha' _ => ha', fun sz h0 _ => ?_, rfl,
-      ⟨[], OSLocalEffect.refl m os, fun _ ⟨_, hr, _⟩ => by cases hr⟩, fun _ _ h => h⟩
+      ⟨[], OSLocalEffect.refl m os, fun _ ⟨_, hr, _⟩ => by cases hr⟩, fun _ _ h => h,
+      fun _ _ _ _ => rfl, rfl⟩
     rw [hrao] at h0; cases h0; exact absurd rfl ha0
 
 end Zlib.Proof

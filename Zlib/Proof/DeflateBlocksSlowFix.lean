@@ -886,15 +886,15 @@ theorem dbP5_slowPendingFull_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 /-- `deflate_slow` with the full-buffer pending literal (M16) discharged; remaining `SlowBreakBflush` (M15). -/
 noncomputable def dbP5_deflateSlowSpec_closedS8 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hA : SlowArmsVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (hB : SlowBreakBflush prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateSlowSpec_closedS7 h userExt hHdrSmall insInv insMeas hH hfw hA hB
+  deflateSlowSpec_closedS7 h userExt insInv insMeas hH hfw hA hB
     (dbP5_slowPendingFull_of h userExt _ _ _ _ hB)
 
 
@@ -2164,11 +2164,11 @@ literal handled). Remaining: M11 at entry (`SlowEntryHeadObl`), M11 through `fil
 `SlowArmsVCS` with break states carrying the `bflush` type; the arms contain no `break`). -/
 noncomputable def dbP5_deflateSlowSpec_closedT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hA : dbP5_SlowArmsVCST prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpecS h userExt _ _ _ _ insInv insMeas

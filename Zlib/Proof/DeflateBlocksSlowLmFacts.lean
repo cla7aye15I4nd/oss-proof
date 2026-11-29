@@ -217,23 +217,23 @@ theorem dbC3_midReads_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
 /-- `deflate_slow` with the `longest_match` block's field-read obligations discharged. -/
 noncomputable def dbC3_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hP : dbQ5_SlowLmPreObl prog gEnv m0 os0) (hQ : dbQ5_SlowLmPostObl prog gEnv m0 os0)
     (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hShort : dbP6_SlowElseShortVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
     (hM : SlowElseMemObl prog gEnv m0 os0)
     (hB : SlowBreakBflush prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  dbB4_deflateSlowSpec h userExt hHdrSmall insInv insMeas hH hfw (dbC3_lmFacts_holds h) hP hQ
+  dbB4_deflateSlowSpec h userExt insInv insMeas hH hfw (dbC3_lmFacts_holds h) hP hQ
     (dbC3_midReads_holds h) hPrev hMa hShort hM hB
 
 end Zlib.Proof

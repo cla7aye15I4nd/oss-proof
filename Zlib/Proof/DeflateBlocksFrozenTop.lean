@@ -53,28 +53,28 @@ noncomputable def dbD1_toFrozenPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
 /-- `deflate_huff` against the frozen merged types. -/
 noncomputable def dbD1_deflateHuffSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl) :
+    :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
       (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbD1_toFrozenPre h (deflateHuffSpec_closedAll h userExt hHdrSmall)
+  dbD1_toFrozenPre h (deflateHuffSpec_closedAll h userExt)
 
 /-- `deflate_rle` against the frozen merged types. -/
 noncomputable def dbD1_deflateRleSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl) :
+    :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbD1_toFrozenPre h (deflateRleSpec_full h userExt hHdrSmall)
+  dbD1_toFrozenPre h (deflateRleSpec_full h userExt)
 
 /-- `deflate_fast` against the frozen merged types (remaining hypotheses as in `dbTop2_deflateFastSpec`). -/
 noncomputable def dbD1_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (hPL : dbQ3_FastPrevLenClause prog gEnv m0 os0) (hBF : dbQ3_LmByteFrame prog gEnv m0 os0)
     (hHW : dbP2_MidHW prog gEnv m0 os0) (hHor : dbC2_MidHorizon prog gEnv m0 os0)
     (hG : dbQ4_InsLoopGlue prog gEnv m0 os0) (hM11 : FastBreakM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbD1_toFrozenPre h (dbTop2_deflateFastSpec h userExt hHdrSmall hPL hBF hHW hHor hG hM11)
+  dbD1_toFrozenPre h (dbTop2_deflateFastSpec h userExt hPL hBF hHW hHor hG hM11)
 
 end Zlib.Proof

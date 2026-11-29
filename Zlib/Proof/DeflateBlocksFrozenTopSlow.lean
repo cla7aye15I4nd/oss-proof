@@ -68,23 +68,23 @@ noncomputable def dbD1_toFrozenPreSlow {prog : Prog} {gEnv : Env} {m0 : Mem} {os
 /-- `deflate_slow` against the frozen merged types (remaining hypotheses as in `dbC3_deflateSlowSpec`). -/
 noncomputable def dbD1_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hP : dbQ5_SlowLmPreObl prog gEnv m0 os0) (hQ : dbQ5_SlowLmPostObl prog gEnv m0 os0)
     (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hShort : dbP6_SlowElseShortVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
     (hM : SlowElseMemObl prog gEnv m0 os0)
     (hB : SlowBreakBflush prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   dbD1_toFrozenPreSlow h
-    (dbC3_deflateSlowSpec h userExt hHdrSmall insInv insMeas hH hfw hP hQ hPrev hMa hShort hM hB)
+    (dbC3_deflateSlowSpec h userExt insInv insMeas hH hfw hP hQ hPrev hMa hShort hM hB)
 
 end Zlib.Proof

@@ -240,22 +240,22 @@ theorem dbQ3_fastLmPath_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 the call. -/
 noncomputable def dbB2_deflateFastSpec_closedAll9 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hPL : dbQ3_FastPrevLenClause prog gEnv m0 os0) (hBF : dbQ3_LmByteFrame prog gEnv m0 os0)
     (hP : dbP1_LmPreObl prog gEnv m0 os0)
     (hLoop : FastInsLoopVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hHW : dbP2_MidHW prog gEnv m0 os0)
     (hL : dbP1_FastLitAfterLmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
     (h3 : FastTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateFastSpec_closedAll7 h userExt hHdrSmall insInv insMeas
+  deflateFastSpec_closedAll7 h userExt insInv insMeas
     (dbQ3_fastLmPath_of h userExt _ _ _ _ hPL hBF hP
       (fastMatchArm_of2 h userExt _ _ _ _ hLoop (dbP2_fastNoInsWin h hHW) (fastNoInsGlue_holds h)) hL) h3
 

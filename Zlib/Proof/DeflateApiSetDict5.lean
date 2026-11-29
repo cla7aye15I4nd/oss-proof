@@ -19,7 +19,8 @@ theorem sdSpecs_adler {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       some (adler32_vcTermSpec (ext := zlibExt userExt) h.base).toCallContract := by
   have hs : (fillWindowSpecStrong h userExt).spec.sym = "fill_window" := (fillWindowSpecStrong h userExt).sym_eq
   dsimp only [sdSpecs]
-  rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [hs]; decide),
+  rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by show "adler32" ≠ "memset"; decide),
+    Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [hs]; decide),
     ← (show (adler32_vcTermSpec (ext := zlibExt userExt) h.base).sym = "adler32" from rfl),
     Zlib.Proof.SpecEnv.insert_self]
   rfl

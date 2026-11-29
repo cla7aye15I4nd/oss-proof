@@ -51,12 +51,12 @@ theorem dbE1_lmByteFrame {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 callee clause `hLmEff`. -/
 noncomputable def dbE1_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (hPL : dbQ3_FastPrevLenClause prog gEnv m0 os0)
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
     (hG : dbQ4_InsLoopGlue prog gEnv m0 os0) (hM11 : FastBreakM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbD1_deflateFastSpec h userExt hHdrSmall hPL (dbE1_lmByteFrame hLmEff) dbE1_midHW dbE1_midHor hG hM11
+  dbD1_deflateFastSpec h userExt hPL (dbE1_lmByteFrame hLmEff) dbE1_midHW dbE1_midHor hG hM11
 
 end Zlib.Proof

@@ -286,12 +286,12 @@ theorem rleDistEmitGlue_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     obtain ⟨lf, hlf1, hlf2⟩ := hx.1
     exact ⟨lf, (hiE _ (by decide)).trans hlf1, hlf2⟩
 
-/-- `deflate_rle` with the finished callees: closed up to `hHdrSmall`. -/
+/-- `deflate_rle` with the finished callees: closed (no `HdrSmallObl` since the Trees merge). -/
 noncomputable def deflateRleSpec_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl) :
+    :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateRleSpec_closedAll10 h userExt hHdrSmall (rleDistEmitGlue_holds h)
+  deflateRleSpec_closedAll10 h userExt (rleDistEmitGlue_holds h)
 
 end Zlib.Proof

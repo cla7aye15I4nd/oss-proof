@@ -859,14 +859,14 @@ theorem dbC1_fastLitAfterLm_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
 
 noncomputable def dbC1_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (hPL : dbQ3_FastPrevLenClause prog gEnv m0 os0) (hBF : dbQ3_LmByteFrame prog gEnv m0 os0)
     (hHW : dbP2_MidHW prog gEnv m0 os0)
     (hE : dbB3_EntryObl prog gEnv m0 os0) (hG : dbQ4_InsLoopGlue prog gEnv m0 os0)
     (hM11 : FastBreakM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  dbTop_deflateFastSpec h userExt hHdrSmall hPL hBF hHW hE hG
+  dbTop_deflateFastSpec h userExt hPL hBF hHW hE hG
     (dbC1_fastLitAfterLm_holds h userExt _ _ _ _ hBF) hM11
 
 end Zlib.Proof

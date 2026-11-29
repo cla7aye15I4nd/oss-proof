@@ -135,14 +135,14 @@ theorem fastEmitLook3_of_afterIns {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
 /-- `deflate_fast` with the finished callees; remaining: the emission after `INSERT_STRING` and the tail. -/
 noncomputable def deflateFastSpec_closedAll5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hA : FastAfterInsVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (h3 : FastTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateFastSpec_closedAll4 h userExt hHdrSmall insInv insMeas (fastEmitLook3_of_afterIns h userExt _ _ _ _ hA) h3
+  deflateFastSpec_closedAll4 h userExt insInv insMeas (fastEmitLook3_of_afterIns h userExt _ _ _ _ hA) h3
 
 end Zlib.Proof

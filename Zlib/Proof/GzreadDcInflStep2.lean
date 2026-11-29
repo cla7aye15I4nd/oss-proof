@@ -15,7 +15,7 @@ def GzdNewWit (m1 : Mem) (m0 : Mem) (os0 : OSState) (gw1 : GzWitness) (iw iw' : 
 
 theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0)
-    {m1 : Mem} {os1 : OSState} {gw1 : GzWitness} {sz a : Nat} {ob : BlockId} {o : Int64} {r : BitVec 32}
+    {m1 : Mem} {os1 : OSState} {gw1 : GzWitness} {sz : Nat} {ob : BlockId} {o : Int64} {r : BitVec 32}
     {m' : Mem} {os' : OSState}
     (hstep : GzReadStepPre prog gEnv m0 os0 m1 os1 gw1)
     (hsz : readNatField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "size" = some sz) (hpos : 0 < sz)
@@ -26,6 +26,11 @@ theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (hL : GzrInflatePostL prog gEnv m0 os0 m1 os1 [.ptr gw1.gzBid 136, .int .i32 (BitVec.ofInt 32 0)]
       (.int .i32 r) m' os') :
     os' = os1 ∧ ∃ iw iw', GzdNewWit m1 m0 os0 gw1 iw iw' ∧
+      InflateStateInv prog.tags gEnv m' (.ptr gw1.gzBid 136) iw' ∧
+      (∀ fld, fld ≠ "strm" →
+        readField? prog.tags m' (.ptr gw1.gzBid 0) "gz_state" fld = readField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" fld) ∧
+      (∀ fld, readField? prog.tags m' (.ptr gw1.gzBid 0) "gzFile_s" fld =
+        readField? prog.tags m1 (.ptr gw1.gzBid 0) "gzFile_s" fld) ∧
       GzReadStepPre prog gEnv m0 os0 m' os1 { gw1 with stream? := some (.inl iw') } := by
   have hL0 := hL
   obtain ⟨⟨hpost, _⟩, _⟩ := hL
@@ -67,7 +72,7 @@ theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     · exact Or.inl hw
     · refine Or.inr ⟨hw0, wb, hw1, fun hm => ?_⟩
       obtain ⟨blk, hb⟩ := hown wb hm; rw [hb] at hwn; cases hwn
-  refine ⟨iwA, iw', ⟨hstr, hstid, hwin'⟩, ?_⟩
+  refine ⟨iwA, iw', ⟨hstr, hstid, hwin'⟩, hisi', ?_⟩
   have hsub := gzL_stream_mem_owned hstr
   have hnO : nO = .ptr ob o := by rw [hno] at hno0; cases hno0; rfl
   subst hnO
@@ -141,7 +146,9 @@ theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         simp only [Val.ptr.injEq] at ho'
         obtain ⟨rfl, rfl⟩ := ho'
         refine Or.inr ⟨o' + (aI - aI'), ?_, by omega, fun j hj => ?_⟩
-        · rw [hnI'eq, gzd_ofNat_toInt (by omega), ← Int.natCast_add, Int64.ofInt_eq_ofNat]
+        · rw [hnI'eq, gzd_ofNat_toInt (by omega),
+            show ((o' : Int) + ((aI : Int) - (aI' : Int))) = ((o' + (aI - aI') : Nat) : Int) by omega,
+            Int64.ofInt_eq_ofNat]
         · obtain ⟨u, hu⟩ := hby ((aI - aI') + j) (by omega)
           exact ⟨u, by rw [Nat.add_assoc]; exact hu⟩
   have hmsgS : ∃ smsg, readField? prog.tags m' (.ptr gw1.gzBid 136) "z_stream_s" "msg" = some smsg ∧
@@ -158,9 +165,13 @@ theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     · simp only [Val.ptr.injEq] at hpe
       obtain ⟨rfl, rfl⟩ := hpe
       exact Or.inr ⟨mb', mblk', rfl, hmb', hk', hp', len2, hl2⟩
-  have inv' := gzd_inv_after_inflate hinv0 hstr hstid hwinG hsz hpos hmode hX0 hkeep hout4 hgzm hGS hGF hAIle hNIC
+  have hjunk : ∃ j, readIntField? prog.tags m' (.ptr gw1.gzBid 0) "gz_state" "junk" = some j ∧ -1 ≤ j ∧ j ≤ 1 := by
+    obtain ⟨j, hj, hjr⟩ := gzd_junk_range hinv0 hmode
+    exact ⟨j, readIntField?_of_field_eq (hGS "junk" (by decide)) hj, hjr⟩
+  have inv' := gzd_inv_after_inflate hinv0 hstr hstid hwinG hsz hpos hmode hX0 hkeep hout4 hgzm
+    (fun fld hf _ => hGS fld hf) hjunk hGF hAIle hNIC
     hisi' (hacc hacc0) hhead' hmsgS
-  refine ⟨hos ▸ hlib', inv', (gzd_readInt_congr (hGS "mode" (by decide))).trans hmode, fun b hb => ?_,
+  refine ⟨hGS, hGF, hos ▸ hlib', inv', (gzd_readInt_congr (hGS "mode" (by decide))).trans hmode, fun b hb => ?_,
     fun b hb => ?_, ?_⟩
   · rcases gzd_owned_win_sub hstr hstid hb with h1 | h1
     · exact hfresh b h1

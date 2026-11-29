@@ -15,7 +15,8 @@ theorem coerceCallArgs_memset_w (m : Mem) (b : BlockId) (off : Int64) (g : BitVe
   subst ht2 ht3
   simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.intKind?, CTy.isVoid, Sem.ofIntCast,
     IntKind.signed, guard]
-  exact ⟨rfl, rfl⟩
+  try exact ⟨rfl, rfl⟩
+  try rfl
 
 theorem gzZero_first {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none) (hgl : ∀ i, cfg.gotoLoops i = none)

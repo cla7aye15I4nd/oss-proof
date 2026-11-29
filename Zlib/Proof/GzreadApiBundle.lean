@@ -1,12 +1,12 @@
-import Zlib.Proof.GzreadRdLoop14
+import Zlib.Proof.GzreadRdLoop30
 import Zlib.Proof.GzreadApiGetc_
 
 /-! # The `FrozenGzreadSpecs` bundle from this layer (`Zlib.Proof.GzreadApiBundle`)
 
 Proved here or below: `gz_room` (`gzRoomSpec`), `gz_skip_have` (`gzSkipHaveSpec`; coherent `gzrdSkipHaveSpecCoh`),
 `gz_skip` (`gzrdSkipSpecFull`), `gzdirect` (`gzra_gzdirect_safe`, from the coherent `gz_look` and W10),
-`gz_read` up to the rest of its loop body after `n = gz_room(state, n);` (`gzrdReadSpecR`, hypotheses `RdS`/`RdT`
-= `GzrdReadAfterRoomObl` in both modes), `gzgetc_` (`gzra_gzgetc__safe`, from `gzgetc`'s body VC), `gzgetc` from its body VC (`gzra_gzgetc_safeOfVC`).
+`gz_read` with its loop dispatch, `eof` arm, `gz_fetch` arm, back edge and exit (tail and post) proved
+(`gzrdReadSpecA`, hypotheses `RdS`/`RdT` = `GzrdReadArms` in both modes: overflow, copy, `COPY`, `GZIP` arms), `gzgetc_` (`gzra_gzgetc__safe`, from `gzgetc`'s body VC), `gzgetc` from its body VC (`gzra_gzgetc_safeOfVC`).
 Remaining named hypotheses: W10 (`hW10`), `RdS`/`RdT`, the body VC `VG` of `gzgetc`,
 `gzclose_r` (`CR`, `H_gzclose_r`), and the `ContractSafe` of `gzread`, `gzfread`, `gzungetc`, `gzgets`.
 Lower layer: the frozen field types of `gz_load`, `gz_avail`, `gz_look`, `gz_decomp`, `gz_fetch`, and the coherent
@@ -42,8 +42,8 @@ noncomputable def frozenGzreadSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     -- W10 (shared with the write layer): no stream cell of the view is the current `strerror` buffer
     (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
     -- `gz_read`: the rest of one loop iteration after `n = gz_room(state, n);`, both modes
-    (RdS : GzrdReadAfterRoomObl false prog (gzrdReadSpecs h userExt FTc LDc DCc).toContracts gEnv m0 os0)
-    (RdT : GzrdReadAfterRoomObl true prog (gzrdReadSpecs h userExt FTc LDc DCc).toTermSpecs.toContracts gEnv m0 os0)
+    (RdS : GzrdReadArms false prog (gzrdReadSpecs h userExt FTc LDc DCc).toContracts gEnv m0 os0)
+    (RdT : GzrdReadArms true prog (gzrdReadSpecs h userExt FTc LDc DCc).toTermSpecs.toContracts gEnv m0 os0)
     -- `gzgetc`: its body VC against `GzraPre` / `GzraPost` (`gzgetc_` follows from it)
     (specsG : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt))
     (VG : vcFnSafeSplit prog zlibPointerConfig specsG gzreadTU_fn_gzgetc
@@ -75,6 +75,6 @@ noncomputable def frozenGzreadSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
   gz_fetch := FT
   gz_skip_have := gzSkipHaveSpec h userExt
   gz_skip := gzrdSkipSpecFrozen (gzrdSkipSpecFull h userExt FTc)
-  gz_read := gzrdReadSpecFrozen (gzrdReadSpecR h userExt FTc LDc DCc RdS RdT)
+  gz_read := gzrdReadSpecFrozen (gzrdReadSpecA h userExt FTc LDc DCc RdS RdT)
 
 end Zlib.Proof.GzreadApi

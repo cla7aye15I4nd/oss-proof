@@ -17,8 +17,10 @@ noncomputable def sdSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt) :=
   Zlib.Proof.SpecEnv.insert
-    (Zlib.Proof.SpecEnv.insert (chkSpecs h userExt) (adler32_vcTermSpec (ext := zlibExt userExt) h.base))
-    (fillWindowSpecStrong h userExt).spec
+    (Zlib.Proof.SpecEnv.insert
+      (Zlib.Proof.SpecEnv.insert (chkSpecs h userExt) (adler32_vcTermSpec (ext := zlibExt userExt) h.base))
+      (fillWindowSpecStrong h userExt).spec)
+    (memsetSpec h.prog_fns_memset (zlibExt_memset_iff_dw userExt))
 
 theorem sdSpecs_chk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
@@ -26,11 +28,22 @@ theorem sdSpecs_chk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       some (deflateStateCheckSpec h userExt).spec.toCallContract := by
   have hs : (fillWindowSpecStrong h userExt).spec.sym = "fill_window" := (fillWindowSpecStrong h userExt).sym_eq
   dsimp only [sdSpecs]
-  rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [hs]; decide),
+  rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by show "deflateStateCheck" ≠ "memset"; decide),
+    Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [hs]; decide),
     Zlib.Proof.SpecEnv.insert_ne _ _ (by show "deflateStateCheck" ≠ "adler32"; decide)]
   have := chkSpecs_ctr h userExt
   rw [SpecEnv.toContracts_apply] at this
   exact this
+
+theorem sdSpecs_ms {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
+    (sdSpecs h userExt).toContracts "memset" =
+      some (memsetSpec (cfg := zlibPointerConfig) h.prog_fns_memset (zlibExt_memset_iff_dw userExt)).toCallContract := by
+  dsimp only [sdSpecs]
+  rw [SpecEnv.toContracts_apply,
+    ← (show (memsetSpec (cfg := zlibPointerConfig) h.prog_fns_memset (zlibExt_memset_iff_dw userExt)).sym = "memset"
+      from rfl), Zlib.Proof.SpecEnv.insert_self]
+  rfl
 
 def sdBodyList : List CStmt :=
   match deflateTU_fn_deflateSetDictionary.body with

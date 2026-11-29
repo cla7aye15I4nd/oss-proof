@@ -1,4 +1,5 @@
 import Zlib.Proof.GzwriteCompMainC3
+import Zlib.Proof.GzwriteCompRD
 
 /-! # `gz_comp`: the `reset` handling and the loop-entry predicate (`Zlib.Proof.GzwriteCompResetC`)
 
@@ -28,7 +29,7 @@ def GzwCompLoopEntry (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mE :
     (∀ fld, fld ∈ (["want", "skip", "direct", "level", "strategy"] : List String) →
       readField? prog.tags mm (.ptr gz 0) "gz_state" fld = readField? prog.tags mE (.ptr gz 0) "gz_state" fld) ∧
     readIntField? prog.tags mm (.ptr gz 0) "gz_state" "direct" = some 0 ∧
-    readIntField? prog.tags mm (.ptr gz 0) "gz_state" "reset" = some 0 ∧
+    readIntField? prog.tags mm (.ptr gz 0) "gz_state" "reset" = some 0 ∧ GzwRD prog os0 gz mm gwX ∧
     ∃ s, readNatField? prog.tags mm (.ptr gz 0) "gz_state" "size" = some s ∧ 0 < s
 
 theorem gzw_comp_after_init_size {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -72,8 +73,11 @@ theorem gzw_loopEntry_noreset {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   · subst hm1 hos1
     refine ⟨gwP, gwP, hgP, hgP, gzw_frozenStep_refl hpP, fun sz' _ _ => ⟨hpP, rfl, fun _ _ => rfl, by assumption, rfl,
       rfl, rfl⟩,
-      fun h0 => ?_, rfl, fun _ _ => rfl, hd, hr, hS1⟩
-    rw [hsz] at h0; cases h0; exact absurd rfl hne
+      fun h0 => ?_, rfl, fun _ _ => rfl, hd, hr, ?_, hS1⟩
+    · rw [hsz] at h0; cases h0; exact absurd rfl hne
+    · obtain ⟨gwQ, hgQ, hpQ, hRD⟩ := gzw_rd_of_pre hpre hsz (Nat.pos_of_ne_zero hne)
+      have e : gwQ = gwP := gzw_gw_unique hpQ.2.1 hpP.2.1 (hgQ.trans hgP.symm) hpQ.2.2.1
+      subst e; rw [← hgP]; rw [← hgP] at hRD; exact hRD
   · obtain ⟨⟨gwa, r, gwa', hargsa, hrva, hr', hsta, hflds, hposa, _, _⟩, gwb, gwb', hargsb, hfz⟩ := hpo
     have hga : gwa.gzBid = gw.gzBid := by
       simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsa; exact hargsa.symm
@@ -82,10 +86,15 @@ theorem gzw_loopEntry_noreset {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     have hga' : gwa'.gzBid = gw.gzBid := hsta.2.2.2.1.trans hga
     rw [h0] at hsz
     refine ⟨gwb, gwb', hgb, hfz.1.2.2.2.1.trans hgb, ⟨hfz.1.weaken_in, hfz.2⟩, fun sz' hs hp => ?_,
-      fun _ => hfz.1.2.2.2.2.2.1, ?_, fun fld hf => ?_, hd, hr, hS1⟩
+      fun _ => hfz.1.2.2.2.2.2.1, ?_, fun fld hf => ?_, hd, hr, ?_, hS1⟩
     · rw [hsz] at hs; cases hs; omega
     · rw [hga', hga] at hposa; exact hposa
     · have := hflds fld hf; rw [hga', hga] at this; exact this
+    · have hgb' : gwb'.gzBid = gw.gzBid := hfz.1.2.2.2.1.trans hgb
+      obtain ⟨s1, hs1, hs1p⟩ := hS1
+      have := gzw_rd_of_inv hfz.1.2.2.2.2.2.1 hfz.1.2.2.2.2.2.2.1 (by rw [hgb']; exact hs1) hs1p
+        hfz.1.2.2.2.2.2.2.2.1
+      rw [hgb'] at this; exact this
 
 /-- `deflateReset(strm)` precondition with `direct = 0`. -/
 theorem gzw_resetPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)

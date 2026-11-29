@@ -122,7 +122,9 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
       ctx.iw.win?.isSome = true →
       readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
         readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head")
-    (hdir : ∀ s rv sf sv m' os' mF, IfCore ctx rv (restoreFields rv sf) sv s → IfRetOk ctx rv →
+    (hdir : ∀ s rv sf sv m' os' mF, (∀ r : BitVec 32, rv.ret = .int .i32 r → r.toInt = 1 → ctx.mode0 = M_HEAD → ctx.bits0 = 0 →
+        rv.have_ < ctx.availIn0) →
+      IfCore ctx rv (restoreFields rv sf) sv s → IfRetOk ctx rv →
       InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
       IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       IfWinCond ctx rv (restoreFields rv sf) →
@@ -131,6 +133,11 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
       (∃ m1 m2, MemMutRange m' m1 ctx.sb (ctx.soff.toInt.toNat + 16) (ctx.soff.toInt.toNat + 16 + 8) ∧
         MemMutRange m1 m2 ctx.sb (ctx.soff.toInt.toNat + 40) (ctx.soff.toInt.toNat + 40 + 8) ∧
         MemMutRange m2 mF ctx.iw.stBid 48 (48 + 8)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.sb (Int64.ofInt (ctx.soff.toInt + ((16 : Nat) : Int)))
+        (.typedef "uLong" (.int .u64)) = some (.int .u64 a)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.sb (Int64.ofInt (ctx.soff.toInt + ((40 : Nat) : Int)))
+        (.typedef "uLong" (.int .u64)) = some (.int .u64 a)) →
+      (∃ a, Sem.readVal ctx.prog.tags mF ctx.iw.stBid (Int64.ofNat 48) (.int .u64) = some (.int .u64 a)) →
       ∀ J : SymState → Prop,
         (∀ m'', IfPostQ ctx rv m'' os' ∨ IfPostDirect ctx kp rv m'' os' → J (ifTailSt ctx rv m'' os')) →
         vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
@@ -138,6 +145,8 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
     ∀ s rv sf sv m' os' mF, IfCore ctx rv (restoreFields rv sf) sv s → IfRetOk ctx rv →
       InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
       IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
+      (∀ r : BitVec 32, rv.ret = .int .i32 r → r.toInt = 1 → ctx.mode0 = M_HEAD → ctx.bits0 = 0 →
+        rv.have_ < ctx.availIn0) →
       ((m' = s.mem ∧ os' = s.os ∧ ¬ IfWinCond ctx rv (restoreFields rv sf)) ∨
         (IfWinCond ctx rv (restoreFields rv sf) ∧
           FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os')) →
@@ -153,7 +162,7 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
         (∀ m'', IfPostQ ctx rv m'' os' ∨ IfPostDirect ctx kp rv m'' os' → J (ifTailSt ctx rv m'' os')) →
         vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
           { ifLeaveK kp.onReturn with normal := J } (ifTailSt ctx rv mF os') ((ifLeaveAnn.drop 7).take 2) := by
-  intro s rv sf sv m' os' mF hc hok hinv hmsg hres hlf hupd hch hr1 hr2 hr3 J hJ
+  intro s rv sf sv m' os' mF hc hok hinv hmsg hres hlf hhd hupd hch hr1 hr2 hr3 J hJ
   obtain ⟨m1, m2, h1, h2, h3⟩ := hch
   obtain ⟨hstr, hacc, hhead, hout⟩ := hgS s rv sf sv hc
   have q0 := ifq_start hc hinv hmsg hres hlf.2.2 hstr hacc hhead hout
@@ -161,7 +170,9 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
   · exact hvc s rv sf sv mF s.os hc hok (q0.step_totals h1 h2 h3 hr1 hr2 hr3) J
       (fun m'' hq => hJ m'' (Or.inl hq))
   · cases hw : ctx.iw.win? with
-    | none => exact hdir s rv sf sv m' os' mF hc hok hinv hmsg hres hlf hwc hpo hw ⟨m1, m2, h1, h2, h3⟩ J hJ
+    | none =>
+      exact hdir s rv sf sv m' os' mF hhd hc hok hinv hmsg hres hlf hwc hpo hw ⟨m1, m2, h1, h2, h3⟩
+        hr1 hr2 hr3 J hJ
     | some w =>
       have hh' := hgU s rv sf sv m' os' hc hpo (by rw [hw]; rfl)
       obtain ⟨q1, hos⟩ := q0.step_upd (by rw [hw]; rfl) hpo rfl hh'

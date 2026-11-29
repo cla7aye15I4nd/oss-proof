@@ -332,12 +332,12 @@ theorem fastTailVCS3_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 (`FastBlockPost3`); the tail is proved, one loop iteration (`FastBodyVCS3`) remains. -/
 noncomputable def deflateFastSpecM11_2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hbody : FastBodyVCS3 prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre3 prog gEnv m0 os0) (FastBlockPost3 prog gEnv m0 os0) :=
-  deflateFastSpecM11 h userExt hHdrSmall insInv insMeas hbody (fastTailVCS3_of h userExt _ _ _ _ insInv insMeas)
+  deflateFastSpecM11 h userExt insInv insMeas hbody (fastTailVCS3_of h userExt _ _ _ _ insInv insMeas)
 
 end Zlib.Proof

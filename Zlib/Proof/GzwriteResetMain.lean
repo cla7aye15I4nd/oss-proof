@@ -174,14 +174,25 @@ theorem gzw_reset_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   have hS3 : ∃ s, readNatField? prog.tags m3 (.ptr gwY.gzBid 0) "gz_state" "size" = some s ∧ 0 < s :=
     ⟨s1, by unfold readNatField? at hs1 ⊢; rw [G13 "size" _ (by gz_schema_field_tac) (by decide) (by decide)]; exact hs1,
       hs1p⟩
+  have hfr3 : ∀ b, (m1.blocks b).isSome = true → b ≠ gwY.gzBid → b ≠ os0.errnoBlk → gwY.out? ≠ some b →
+      b ∉ GzWitness.streamOwnedList gwY.stream? → m3.blocks b = m1.blocks b :=
+    fun b hs hg _ _ hns => hblk3 b hg (fun hd' => hns (by rw [hstrw]; exact hd')) hs
+  have hniZ := Z13 "next_in" (by simp)
+  have haiZ : readNatField? prog.tags m3 (.ptr gwY.gzBid 136) "z_stream_s" "avail_in" =
+      readNatField? prog.tags m1 (.ptr gwY.gzBid 136) "z_stream_s" "avail_in" := by
+    unfold readNatField?; rw [Z13 "avail_in" (by simp)]
   rcases hc1 with ⟨hne, hm1, hos1⟩ | ⟨h0, rv0, hpoI, hrv0⟩
   · subst hm1 hos1
     refine ⟨gwY, gwY, rfl, rfl, F13, fun sz' hs _ => ⟨hpY, rfl, fun ib hi => by rw [hinw] at hi; cases hi; exact hinb3,
       by rw [hs1] at hs; cases hs; unfold readNatField? at hs1 ⊢
          rw [G13 "size" _ (by gz_schema_field_tac) (by decide) (by decide)]; exact hs1,
       G13 "in" _ (by gz_schema_field_tac) (by decide) (by decide),
-      Z13 "next_in" (by simp), by unfold readNatField?; rw [Z13 "avail_in" (by simp)]⟩, fun h0 => ?_, hpos3, hfl5, hdir3, hr3, hS3⟩
-    rw [hs1] at h0; cases h0; omega
+      Z13 "next_in" (by simp), by unfold readNatField?; rw [Z13 "avail_in" (by simp)]⟩, fun h0 => ?_, hpos3, hfl5, hdir3, hr3, ?_, hS3⟩
+    · rw [hs1] at h0; cases h0; omega
+    · obtain ⟨gwQ, hgQ, hpQ, hRD⟩ := gzw_rd_of_pre hpre hsz (Nat.pos_of_ne_zero hne)
+      have e : gwQ = gwY := gzw_gw_unique hpQ.2.1 inv hgQ hpQ.2.2.1
+      rw [e] at hRD
+      exact gzw_rd_transfer hRD hniZ haiZ hfr3
   · obtain ⟨⟨gwa, r, gwa', hargsa, hrva, hr, hsta, hflds, hposa, _, _⟩, gwb, gwb', hargsb, hfz⟩ := hpoI
     have hga : gwa.gzBid = gwY.gzBid := by
       simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsa; exact hargsa.symm
@@ -193,7 +204,7 @@ theorem gzw_reset_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     subst hYb
     have T := gzw_frozenStepPost_trans ⟨hfz.1.weaken_in, hfz.2⟩ F13
     refine ⟨gwb, gwb', hgb, rfl, T, fun sz' hs hp => ?_, fun _ => mkInv true (fun blk1 hb1 _ => ?_), ?_, fun fld hf => ?_,
-      hdir3, hr3, hS3⟩
+      hdir3, hr3, ?_, hS3⟩
     · rw [hsz, h0] at hs; cases hs; omega
     · obtain ⟨ib', blk', nI, a, hinw', _, hb', _, hni, hav, hcl⟩ :=
         gzw_inClause_of_inv hfz.1.2.2.2.2.2.1 hmode hs1 hs1p
@@ -203,6 +214,8 @@ theorem gzw_reset_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
         by unfold readNatField? at hav ⊢; rw [Z13 "avail_in" (by simp)]; exact hav, hcl⟩
     · rw [hga', hga] at hposa; rw [hpos3]; exact hposa
     · have := hflds fld hf; rw [hga', hga] at this; rw [hfl5 fld hf]; exact this
+    · exact gzw_rd_transfer (gzw_rd_of_inv hfz.1.2.2.2.2.2.1 hfz.1.2.2.2.2.2.2.1 hs1 hs1p hfz.1.2.2.2.2.2.2.2.1)
+        hniZ haiZ hfr3
 
 /-- **`gz_comp` against `GzCompPostC`**, with direct mode and the `reset` branch discharged; what remains is the
 compressed-loop obligation `HL` and the termination hypothesis `HT`. -/

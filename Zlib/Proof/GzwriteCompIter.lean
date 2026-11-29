@@ -30,7 +30,10 @@ def GzCompFlushOut (prog : Prog) (gEnv : Env) (os0 : OSState) (gz : BlockId) (m 
   (∃ mr, OSLocalEffect m mp os os mr (fun _ => False) (fun _ => False) (fun _ => False) ∧
     ∀ b, TouchesBlock mr b → b = gz) ∧
   (∀ gw : GzWitness, gw.gzBid = gz → GzStateInvBase true true false prog.tags gEnv m gw →
-    GzStateInvBase true true false prog.tags gEnv mp gw)
+    GzStateInvBase true true false prog.tags gEnv mp gw) ∧
+  (∀ fld fd, gzStateSchema.field? fld = some fd → fld ≠ "again" →
+    readField? prog.tags mp (.ptr gz 0) "gz_state" fld = readField? prog.tags m (.ptr gz 0) "gz_state" fld) ∧
+  readField? prog.tags mp (.ptr gz 0) "gzFile_s" "pos" = readField? prog.tags m (.ptr gz 0) "gzFile_s" "pos"
 
 /-- The facts available at the end of one iteration (`have = avail_out(mp) - avail_out(m')`). -/
 def GzCompIterFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (gz : BlockId) (flush : BitVec 32)

@@ -42,7 +42,29 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
       readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some md ∧
       readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "hold" = some ho ∧
       readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "bits" = some bi ∧
-      IfCore ctx rv (lnFastSf rv sf md ho bi) sv ⟨mkIfRegs ctx rv, ctx.stkEnv, m', os'⟩ := by
+      IfCore ctx rv (lnFastSf rv sf md ho bi) sv ⟨mkIfRegs ctx rv, ctx.stkEnv, m', os'⟩ ∧
+      ∃ (nI' nO' : Val) (aI' aO' : Nat),
+        readField? ctx.prog.tags m' ctx.strm "z_stream_s" "next_in" = some nI' ∧
+        readNatField? ctx.prog.tags m' ctx.strm "z_stream_s" "avail_in" = some aI' ∧
+        readField? ctx.prog.tags m' ctx.strm "z_stream_s" "next_out" = some nO' ∧
+        readNatField? ctx.prog.tags m' ctx.strm "z_stream_s" "avail_out" = some aO' ∧
+        aI' ≤ rv.have_ ∧ aO' ≤ rv.left ∧
+        (∃ ib inOff, rv.next = .ptr ib inOff ∧ nI' = .ptr ib (Int64.ofInt (inOff.toInt + (rv.have_ - aI')))) ∧
+        (∃ ob po, rv.put = .ptr ob po ∧ nO' = .ptr ob (Int64.ofInt (po.toInt + (rv.left - aO'))) ∧
+          Readable m' (.ptr ob (Int64.ofInt (po.toInt - ((BitVec.ofNat 32 rv.out).toNat - rv.left))))
+            ((BitVec.ofNat 32 rv.out).toNat - aO')) ∧
+        (md = 16200 ∨ md = 16191 ∨ md = 16209) ∧
+        (md = 16200 ∨ md = 16191 → 8 * aI' + bi < 8 * rv.have_ + rv.bits) ∧
+        (md ≠ 16209 → readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" =
+          readField? ctx.prog.tags s1.mem ctx.strm "z_stream_s" "msg") ∧
+        readField? ctx.prog.tags m' ctx.strm "z_stream_s" "total_in" =
+          readField? ctx.prog.tags s1.mem ctx.strm "z_stream_s" "total_in" ∧
+        readField? ctx.prog.tags m' ctx.strm "z_stream_s" "total_out" =
+          readField? ctx.prog.tags s1.mem ctx.strm "z_stream_s" "total_out" ∧
+        InflateStateInv ctx.prog.tags ctx.gEnv m' ctx.strm ctx.iw ∧
+        (∀ b, b ≠ ctx.sb → b ≠ ctx.iw.stBid → (∀ ob po, rv.put = .ptr ob po → b ≠ ob) →
+          (s1.mem.blocks b).isSome = true → m'.blocks b = s1.mem.blocks b) ∧
+        (∀ b blk, s1.mem.blocks b = none → m'.blocks b = some blk → s1.mem.nextBlock ≤ b) := by
   obtain ⟨hh, hm, h6, h258, hb8, hc1, hr1, hs1, hos1, hres, hinv1, hfr1⟩ := hR
   have hc := hh.core
   have hpos : 0 < rv.left := by omega
@@ -65,12 +87,15 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
   -- the frozen part of the post
   obtain ⟨hpost, sb2, ob2, st2, soff2, ooff2, aO2, hhead, hrst2, hrno2, hrao2, heff, _⟩ := hpo
   obtain ⟨_, hos', _, strmPtr, start, nI, nI', nO, nO', stP, aI, aI', aO, aO', bI, bI', md', stB, sbX, obX,
-    inOff, outOff, soffX, hargs, hsp, hrst, hstp, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    hrbi', hbi8', hrmd', _, _, _, _, _, _, _, _, _, _, _, _, hhold', _⟩ := hpost
+    inOff, outOff, soffX, hargs, hsp, hrst, hstp, hrni, hrai, hrno, hrao, hrbi0, _, hniRel, hrni', hrai',
+    haiLe, _, hnoX, hno', hrno', hrao', haoLe, _, _, hrdBeg,
+    hrbi', hbi8', hrmd', hmd3, hprog, _, hmsgS, htin, htout, _, _, _, _, _, _, hhold', _, _, _, _, _, hinvP, _⟩ := hpost
   unfold lnFastArgs at hargs
   simp only [List.cons.injEq, and_true] at hargs
-  obtain ⟨hsP, _⟩ := hargs
+  obtain ⟨hsP, hstart⟩ := hargs
   subst hsP
+  injection hstart with _ hstart
+  subst hstart
   have hstP : stP = .ptr ctx.iw.stBid 0 := by
     rw [hc1.base.s_state] at hrst; exact (Option.some.inj hrst).symm
   subst hstP
@@ -176,6 +201,36 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
                   first | omega | exact absurd hrb hob_sb | exact absurd hrb (Ne.symm hob_sb) | exact absurd hrb ctx.sb_ne_st | exact absurd hrb (Ne.symm ctx.sb_ne_st) | exact absurd hrb hob_st | exact absurd hrb (Ne.symm hob_st)))
   have hcC := hcB.step_st_mut hmC hsaC
   have hcD := hcC.step_roExt hro
-  refine ⟨md', ho, bI', rfl, hho, hbi8', hrmd', hrho, hrbi', hcD⟩
+  -- identify the entry values of the post
+  have rNI : readField? ctx.prog.tags m1 ctx.strm "z_stream_s" "next_in" = some rv.next := by
+    rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl, ln_rf_eq (ln_zfl ctx (by zlib_schema_field_tac))]
+    exact hres.2.2.1
+  have rAI : readNatField? ctx.prog.tags m1 ctx.strm "z_stream_s" "avail_in" = some rv.have_ :=
+    Zlib.Proof.Infback.ib_readNat_of_readVal
+      (ln_rf_eq (b := ctx.sb) (off := ctx.soff) (ln_zfl ctx (by zlib_schema_field_tac))) (k := .u32) rfl
+      hc1.have_lt hres.2.2.2
+  have rBI0 : readNatField? ctx.prog.tags m1 (.ptr ctx.iw.stBid 0) "inflate_state" "bits" = some rv.bits := by
+    rw [IfStateAt.readNat_u32 hc1.state_at (fld := "bits") (off := 104) (get := fun sf => sf.sbits)
+      (by simp [ifFieldTable]) (by zlib_schema_field_tac)]
+    show some (BitVec.ofNat 32 rv.bits).toNat = _
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := hc.bits_le; omega)]
+  rw [rNI] at hrni; injection hrni with hnI; subst hnI
+  rw [rAI] at hrai; injection hrai with haI; subst haI
+  rw [rNO] at hrno; injection hrno with hnO; subst hnO
+  rw [rAO] at hrao; injection hrao with haO; subst haO
+  rw [rBI0] at hrbi0; injection hrbi0 with hbI; subst hbI
+  rw [hput] at hnoX; injection hnoX with hobX hout; subst hobX hout
+  obtain ⟨ib, hnI1, hnI2⟩ := hniRel
+  refine ⟨md', ho, bI', rfl, hho, hbi8', hrmd', hrho, hrbi', hcD, nI', nO', aI', aO', hrni', hrai', hrno', hrao',
+    haiLe, haoLe, ⟨ib, inOff, hnI1, hnI2⟩, ⟨ob2, ooff2, hput, hno', hrdBeg⟩, hmd3, hprog, hmsgS, htin, htout,
+    hinvP _ hinv1, ?_, ?_⟩
+  · intro b h1 h2 h3 hs
+    have hb3 := h3 ob2 ooff2 hput
+    exact heff.2.2.1 b hs (fun ⟨r, hr, hrb⟩ => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl | rfl | rfl | rfl <;> simp only at hrb <;>
+        first | exact h1 hrb.symm | exact hb3 hrb.symm | exact h2 hrb.symm) id id
+  · intro b blk hn hs
+    exact (heff.2.2.2.2.2 b blk hn hs).1
 
 end Zlib.Proof.InflateMain.Len

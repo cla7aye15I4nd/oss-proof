@@ -359,24 +359,24 @@ theorem dbQ5_slowLmBlock_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
 full-buffer pending literal discharged (P5). -/
 noncomputable def dbB4_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hF : dbQ5_SlowLmFacts prog gEnv m0 os0) (hP : dbQ5_SlowLmPreObl prog gEnv m0 os0)
     (hQ : dbQ5_SlowLmPostObl prog gEnv m0 os0) (hR : dbB4_SlowLmMidReads prog gEnv m0 os0)
     (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hShort : dbP6_SlowElseShortVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
     (hM : SlowElseMemObl prog gEnv m0 os0)
     (hB : SlowBreakBflush prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  dbP6_deflateSlowSpec_closedS8 h userExt hHdrSmall insInv insMeas hH hfw
+  dbP6_deflateSlowSpec_closedS8 h userExt insInv insMeas hH hfw
     (dbQ5_slowLmBlock_of h userExt _ _ _ _ hF hP hQ hR) hPrev hMa hShort hM hB
     (dbP5_slowPendingFull_of h userExt _ _ _ _ hB)
 

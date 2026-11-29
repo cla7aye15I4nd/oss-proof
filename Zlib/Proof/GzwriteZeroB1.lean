@@ -52,7 +52,7 @@ theorem gzw_zero_H1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   obtain ⟨_, inBlk, hin_m, _, hin_p, hin_sz⟩ := gzw_in_of_field inv hpre.2.2.1 hsz (by omega) hin
   have hgz_ne : gw.gzBid ≠ ib := fun e => gzw_ne_in inv.1 hinw (b := gw.gzBid) (by simp [GzWitness.ownedList]) e
   have hs0n : ((s0.toNat : Nat) : Int) = s0 := Int.toNat_of_nonneg h0
-  refine ⟨_, sz, s0.toNat, ib, hS, by simp [FieldVals.set]; rfl, by simp [FieldVals.set, hs0n]; rfl, by simp [FieldVals.set],
+  refine ⟨_, sz, s0.toNat, ib, hS, by simp [FieldVals.set]; try rfl, by simp [FieldVals.set, hs0n]; try rfl, by simp [FieldVals.set],
     hlt, by omega, fun nb hnb => ⟨fun hf => ⟨B, hs0, h0, hnb, fun blk hb j hj => hbytes hf blk hb s0 hs0 j (by omega)
       (by omega)⟩, fun _ => ⟨⟨ib, 0, _, _, rfl, ?_⟩, fun rv' m' os' hpo => ?_⟩⟩⟩
   · have hnn : (BitVec.ofInt 64 (nb.toNat : Int)).toNat = nb.toNat := gzw_bv64_ofInt_nat (by have := nb.isLt; omega)

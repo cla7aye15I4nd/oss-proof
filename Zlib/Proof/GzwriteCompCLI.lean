@@ -1,5 +1,6 @@
 import Zlib.Proof.GzwriteCompTermD
 import Zlib.Proof.GzwriteCompLoopX
+import Zlib.Proof.GzwriteCompRD
 
 /-! # The concrete compressed-loop invariant of `gz_comp` (`Zlib.Proof.GzwriteCompCLI`)
 
@@ -25,12 +26,13 @@ def GzwCLI (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       ∃ nI' aI', readField? prog.tags m (.ptr gz 136) "z_stream_s" "next_in" = some nI' ∧
         readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_in" = some aI' ∧ aI' ≤ aI ∧
         (aI' = aI → nI' = nI) ∧
-        (aI' < aI → ∃ ib ioff, nI = .ptr ib ioff ∧ nI' = .ptr ib (Int64.ofInt (ioff.toInt + (aI - aI'))) ∧
-          (aI' = 0 ∨ Readable m nI' aI'))) ∧
+        (aI' < aI → ∃ ib ioff, nI = .ptr ib ioff ∧ (ib ≠ gz ∧ ib ≠ os0.errnoBlk) ∧
+          nI' = .ptr ib (Int64.ofInt (ioff.toInt + (aI - aI'))) ∧ (aI' = 0 ∨ Readable m nI' aI'))) ∧
     readIntField? prog.tags m (.ptr gz 0) "gzFile_s" "pos" = readIntField? prog.tags mm (.ptr gz 0) "gzFile_s" "pos" ∧
     (∀ fld, fld ∈ (["want", "skip", "direct", "level", "strategy"] : List String) →
       readField? prog.tags m (.ptr gz 0) "gz_state" fld = readField? prog.tags mm (.ptr gz 0) "gz_state" fld) ∧
-    readIntField? prog.tags m (.ptr gz 0) "gz_state" "direct" = some 0
+    readIntField? prog.tags m (.ptr gz 0) "gz_state" "direct" = some 0 ∧
+    GzwRD prog os0 gz m gwY
 
 /-- The deflate branch of the invariant at a loop state. -/
 theorem gzw_cli_defl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -48,7 +50,7 @@ theorem gzw_cli_defl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       readField? prog.tags m (.ptr gz 136) "z_stream_s" "next_out" = some (.ptr outBid (Int64.ofNat outOff)) ∧
       readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_out" = some avOut ∧
       xOff ≤ outOff ∧ outOff + avOut = sz ∧ DeflateRestSlack prog.tags m dw := by
-  obtain ⟨_, _, gwM, gwY, sz, _, hgY, _, ⟨⟨_, _, _, _, _, inv, mo, fr, _⟩, _⟩, _, _, _, hsz, h8, _, _, _, _, hdir⟩ := H
+  obtain ⟨_, _, gwM, gwY, sz, _, hgY, _, ⟨⟨_, _, _, _, _, inv, mo, fr, _⟩, _⟩, _, _, _, hsz, h8, _, _, _, _, hdir, _⟩ := H
   have inv0 := inv
   obtain ⟨_, _, _, _, mode, fd, size, want, direct, again, past, level, strat, skip, err, xHave, xPos,
     f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13,

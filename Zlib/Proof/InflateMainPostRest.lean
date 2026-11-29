@@ -119,6 +119,8 @@ theorem ifp_hrest {ctx : IfCtx} {strict : Bool} {kp : ContPost} (hR : IfRetKG ct
     (hmidQ : ∀ s rv sf sv m' os' mF, IfCore ctx rv (restoreFields rv sf) sv s → IfRetOk ctx rv →
       InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
       IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
+      (∀ r : BitVec 32, rv.ret = .int .i32 r → r.toInt = 1 → ctx.mode0 = M_HEAD → ctx.bits0 = 0 →
+        rv.have_ < ctx.availIn0) →
       ((m' = s.mem ∧ os' = s.os ∧ ¬ IfWinCond ctx rv (restoreFields rv sf)) ∨
         (IfWinCond ctx rv (restoreFields rv sf) ∧
           FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os')) →
@@ -162,7 +164,7 @@ theorem ifp_hrest {ctx : IfCtx} {strict : Bool} {kp : ContPost} (hR : IfRetKG ct
     have h1 := hc.out_le; have h2 := hc.out_lt; show rv.out - rv.left < _; omega
   refine if_leave_rest_of (s := ifTailSt ctx rv mF os') (rv := tailRegs rv) (r := r)
     (Q := fun m'' => IfPostQ ctx rv m'' os' ∨ IfPostDirect ctx kp rv m'' os') rfl hr hin32 hout32
-    (fun J hJ => hmidQ s rv sf sv m' os' mF hc hok hinv hmsg hres hlf hupd hch hrd1 hrd2 hrd3 J hJ) ?_
+    (fun J hJ => hmidQ s rv sf sv m' os' mF hc hok hinv hmsg hres hlf hhd hupd hch hrd1 hrd2 hrd3 J hJ) ?_
   intro m'' r' hq h1 h2
   rcases hq with hq | hd
   · obtain ⟨hR1, hR2, hR3, _⟩ := ifp_ret_clauses hok hr hc.in_eq hc.left_le hc.out_le

@@ -10,7 +10,7 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 theorem dbE2_histB_of_hist {tags : TypeEnv} {stBid : BlockId} {m : Mem} {c : Nat} {m' : Mem} {c' : Nat}
     (h : dbQ4_Hist tags stBid m c m' c') : dbD4_HistB tags stBid m c m' c' := by
   induction h with
-  | refl m c => exact .refl m c
+  | refl => exact .refl _ _
   | step _ hs ih => exact .step ih hs
 
 theorem dbE2_insLoopGlue_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -25,12 +25,12 @@ theorem dbE2_insLoopGlue_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
 /-- `deflate_fast` against the frozen types with the insert-loop glue discharged. -/
 noncomputable def dbE2_deflateFastSpec0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
+   
     (hPL : dbQ3_FastPrevLenClause prog gEnv m0 os0)
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
     (hM11 : FastBreakM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbE1_deflateFastSpec h userExt hHdrSmall hPL hLmEff (dbE2_insLoopGlue_holds h) hM11
+  dbE1_deflateFastSpec h userExt hPL hLmEff (dbE2_insLoopGlue_holds h) hM11
 
 end Zlib.Proof

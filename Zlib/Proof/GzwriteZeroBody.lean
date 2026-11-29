@@ -70,7 +70,7 @@ theorem gzw_zero_H6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     refine K m os (.int .u32 n) (.int .i32 r) 0 _ (BitVec.ofInt 64 (s0 - n.toNat))
       ⟨s0, s0 - n.toNat, hsH, hsk, fun hsk0 => ?_⟩
       ⟨sz, ib, B.1, B.2, hav0, ⟨_, hni0, Or.inr ⟨min sz s0.toNat, by omega, rfl⟩⟩,
-        fun _ blk hb s hs j hj1 hj2 => ?_⟩ hSk (by simp [FieldVals.set]; rfl)
+        fun _ blk hb s hs j hj1 hj2 => ?_⟩ hSk (by simp [FieldVals.set]; try rfl)
     · have hne0 : s0 - n.toNat ≠ 0 := fun e => hsk0 (by rw [e]; rfl)
       have h0 : 0 ≤ s0 := by omega
       have : (s0.toNat : Int) = s0 := Int.toNat_of_nonneg h0

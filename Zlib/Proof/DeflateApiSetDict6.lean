@@ -9,6 +9,19 @@ import Zlib.Proof.DeflateApiCopy18
 s->insert = 0; } dictionary += dictLength - s->w_size; dictLength = s->w_size; }`.
 The inner `wrap == 0` block is `SDClearSeg` (post `SDClearPost`); the branch structure, the pointer advance
 (inside the caller's dictionary buffer) and the new `dictLength` are proved here.
+Hand-off note on the `deflateSetDictionary` contract (do not change it here). Current clause
+(`Zlib/Deflate.lean:297`):
+`requires strm == NULL || (initialized(strm->next_in) && initialized(strm->avail_in) && initialized(strm->total_in));`
+What the proof actually needs is readability only, never particular values:
+* `next_in` holds an initialised pointer value or `NULL`: read once by `next = strm->next_in;` (l. 333) and
+  written back unchanged by `strm->next_in = next;` (l. 356); no invariant constrains the value.
+* `avail_in` holds an initialised `uInt`: read by `avail = strm->avail_in;` (l. 332), written back by
+  `strm->avail_in = avail;` (l. 357).
+* `total_in` holds an initialised `uLong`: `fill_window` (via `read_buf`) does `strm->total_in += len`;
+  `FillWindowPre` requires `∃ ti, readNatField? … "total_in" = some ti`.
+So the minimal clause is `strm == NULL || (initialized(strm->next_in) && initialized(strm->avail_in) &&
+initialized(strm->total_in))` read as "the three fields hold initialised values of their types", with no
+constraint on the values themselves (in particular `next_in` need not be readable for `avail_in` bytes).
 -/
 
 namespace Zlib.Proof.DeflateApi
@@ -24,12 +37,25 @@ def sdClearAnn : AnnStmt := match sdOverAnn with
   | .ifStmt _ (.block (.ifStmt _ t _ :: _)) _ => t
   | _ => .nop
 
+def sdOverThen : AnnStmt := match sdOverAnn with
+  | .ifStmt _ t _ => t
+  | _ => .nop
+
+theorem sdOverAnn_eq : sdOverAnn =
+    .ifStmt (CExpr.binary BinOp.ge (CExpr.var "dictLength") ((CExpr.var "s").arrow "w_size")) sdOverThen none := rfl
+
+theorem sdOverThen_eq : sdOverThen =
+    .block [.ifStmt (CExpr.binary BinOp.eq (CExpr.var "wrap") (CExpr.lit 0)) sdClearAnn none,
+      .expr (CExpr.assign AssignOp.addEq (CExpr.var "dictionary")
+        (CExpr.binary BinOp.sub (CExpr.var "dictLength") ((CExpr.var "s").arrow "w_size"))),
+      .expr (CExpr.assign AssignOp.eq (CExpr.var "dictLength") ((CExpr.var "s").arrow "w_size"))] := rfl
+
 /-- Effect of the inner block `CLEAR_HASH(s); s->strstart = 0; s->block_start = 0L; s->insert = 0;`:
 `head` zeroed, `slid`/`strstart`/`block_start`/`insert` zero, every other byte and block unchanged. -/
 def SDClearPost (tags : TypeEnv) (m2 m3 : Mem) (dw : DeflateWitness) (hsize : Nat) : Prop :=
   m2.nextBlock ≤ m3.nextBlock ∧
-  (∀ b, b ≠ dw.stBid → b ≠ dw.headBid → m3.blocks b = m2.blocks b) ∧
-  MemMutRange m2 m3 dw.headBid 0 (2 * hsize) ∧
+  (∀ b, (m2.blocks b).isSome = true → b ≠ dw.stBid → b ≠ dw.headBid → m3.blocks b = m2.blocks b) ∧
+  (∀ blk, m2.blocks dw.headBid = some blk → ∃ blk', m3.blocks dw.headBid = some blk' ∧ BlockMetaEq blk blk') ∧
   (∀ i < hsize, Sem.readVal tags m3 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 0#16)) ∧
   (∀ blk2, m2.blocks dw.stBid = some blk2 → ∃ blk3, m3.blocks dw.stBid = some blk3 ∧ BlockMetaEq blk2 blk3 ∧
     ∀ i, ¬ (5960 ≤ i ∧ i < 5964) → ¬ (172 ≤ i ∧ i < 176) → ¬ (152 ≤ i ∧ i < 160) → ¬ (5932 ≤ i ∧ i < 5936) →
@@ -131,9 +157,10 @@ theorem sdRest2Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         show i < 0 + 48 ∨ 0 + 48 + 4 ≤ i; omega))
   have hws_rf := (rdS "w_size" (dcFd "w_size") rfl (fun e n hh => by cases hh) (Or.inr (by decide))).trans
     (readField?_u32_of_readNatField? (fd := dcFd "w_size") hok_d rfl rfl rfl hws)
-  rw [show sdRestAnn.drop 4 = (sdRestAnn.drop 4).headD (.block []) :: (sdRestAnn.drop 5).headD (.block []) ::
-    (sdRestAnn.drop 6) from rfl]
+  rw [show sdRestAnn.drop 4 = sdOverAnn :: (sdRestAnn.drop 5).headD (.block []) :: (sdRestAnn.drop 6) from rfl,
+    sdOverAnn_eq]
   generalize hR : sdRestAnn.drop 6 = R
+  generalize hR5 : (sdRestAnn.drop 5).headD (.block []) = S5
   refine vcStmtListGen_if_join (fun s' => s'.stack = [] ∧ s'.os = os ∧ ∃ dictOff' dlen',
       s'.regs = sdRegsW dw.stBid (.ptr dictB dictOff') dlen' (.ptr sb soff) (BitVec.ofInt IntKind.i32.bits w) ∧
       SDOverPost prog.tags m2 s'.mem dw dictOff dictOff' dlen dlen' w wsize hsize) ?_ ?_
@@ -141,15 +168,127 @@ theorem sdRest2Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dapi_steps
     refine vcExprR_arrow_readField?_schema hok_d rfl (by decide) (by decide) rfl rfl rfl (by deflate_schema_field_tac)
       (by decide) hws_rf ?_
-    have hwty : (dcFd "w_size").ty.decay = CTy.int .u32 := rfl
-    simp only [hwty]
     dapi_steps
-    trace_state
-    exact absurd hws (by simp)
+    have hws_le : wsize ≤ 32768 := by
+      rw [hwpow]; exact Nat.le_trans (Nat.pow_le_pow_right (by decide) hwb15) (by decide)
+    have hwz : (BitVec.ofNat IntKind.u32.bits wsize).toNat = wsize := by
+      simp only [BitVec.toNat_ofNat]; show wsize % 2 ^ 32 = wsize; omega
+    obtain ⟨w', hw', hwlo, hwhi⟩ := hdw.1.2.2.2.2.2.2.2.2.2.1
+    rw [hw] at hw'; injection hw' with e; subst e
+    by_cases hge : wsize ≤ dlen.toNat
+    rotate_left
+    · have hlt : dlen.toNat < wsize := by omega
+      have hdec : decide ((dlen.toNat : Int) ≥ ((BitVec.ofNat IntKind.u32.bits wsize).toNat : Int)) = false := by
+        rw [hwz]; simp only [decide_eq_false_iff_not, ge_iff_le]; omega
+      constructor
+      · intro hc; rw [hdec] at hc; exact absurd rfl hc
+      · intro _
+        first
+          | exact ⟨rfl, rfl, dictOff, dlen, rfl, Or.inl ⟨hlt, rfl, rfl, rfl⟩⟩
+          | exact ⟨dictOff, dlen, rfl, Or.inl ⟨hlt, rfl, rfl, rfl⟩⟩
+          | exact ⟨dictOff, dlen, Or.inl ⟨hlt, rfl, rfl, rfl⟩⟩
+    have hdec : decide ((dlen.toNat : Int) ≥ ((BitVec.ofNat IntKind.u32.bits wsize).toNat : Int)) = true := by
+      rw [hwz]; simp only [decide_eq_true_eq, ge_iff_le]; omega
+    constructor
+    rotate_left
+    · intro hc; rw [hdec] at hc; exact absurd (by decide) hc
+    intro _
+    · -- oversize: `wsize ≤ dictLength`
+      rw [sdOverThen_eq, vcStmtGen_block_cons_mk]
+      refine vcStmtListGen_if_join (fun s' => s'.regs = sdRegsW dw.stBid (.ptr dictB dictOff) dlen (.ptr sb soff)
+          (BitVec.ofInt IntKind.i32.bits w) ∧ s'.stack = [] ∧ s'.os = os ∧
+          ((w ≠ 0 ∧ s'.mem = m2) ∨ (w = 0 ∧ SDClearPost prog.tags m2 s'.mem dw hsize))) ?_ ?_
+      · dapi_steps
+        constructor
+        · intro hc2
+          have hw0 : w = 0 := by
+            rcases (by omega : w = -2 ∨ w = -1 ∨ w = 0 ∨ w = 1 ∨ w = 2) with rfl | rfl | rfl | rfl | rfl <;>
+              first | rfl | exact absurd hc2 (by decide)
+          exact hclr _ mc os sb soff dw dictB dictOff dlen w mR m1 m2 hsize hlib htc hdw hsb_not hni hai hti hrd
+            hdisj hw hg hro hmut1 hmut2 hsS2 hhs (fun m3 hcp => ⟨rfl, rfl, rfl, Or.inr ⟨hw0, hcp⟩⟩)
+        · intro hc2
+          have hw0 : w ≠ 0 := by
+            rintro rfl; exact hc2 (by decide)
+          first
+            | exact ⟨rfl, Or.inl hw0⟩
+            | exact ⟨rfl, Or.inl ⟨hw0, rfl⟩⟩
+            | exact ⟨rfl, rfl, rfl, Or.inl ⟨hw0, rfl⟩⟩
+            | exact ⟨rfl, Or.inl ⟨hw0, trivial⟩⟩
+      · rintro ⟨r', stk', m3, os3⟩ ⟨hr', hstk', hos', hcase⟩
+        dsimp only at hr' hstk' hos' hcase
+        subst hr' hstk' hos'
+        -- `w_size` at `m3`
+        have hws3 : readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "w_size" =
+            some (.int .u32 (BitVec.ofNat IntKind.u32.bits wsize)) := by
+          rcases hcase with ⟨_, rfl⟩ | ⟨_, hcp⟩
+          · exact hws_rf
+          · obtain ⟨stblk, hstb, _⟩ := hdw.1.2.1
+            have hsA := Zlib.Proof.TreesCore.DeflateStateInvCore.to_structAt_empty h hdw.1
+            obtain ⟨blk', hb', _, hin', hal'⟩ := hsA.cell
+            rw [hstb] at hb'; cases hb'
+            have hba1 : stblk.baseAddr.toNat % 8 = 0 := by
+              have := hal'; simp [Mem.isAligned, show internalStateSchema.align = 8 from rfl] at this; omega
+            have hsz1 : 5968 ≤ stblk.size := by
+              have := (inBounds_iff.mp hin').2; simpa [show internalStateSchema.size = 5968 from rfl] using this
+            obtain ⟨blk2, hb2, hm2, hby2⟩ := hmut2.2.2 stblk (hst_c stblk hstb)
+            obtain ⟨blk3, hb3, hm3, hby3⟩ := hcp.2.2.2.2.1 blk2 hb2
+            refine (dapi_readField_cross_part hok_d hstb hb3 hba1
+              (by rw [hm3.2.2.2.2, hm2.2.2.2.2]; exact hba1) hsz1 (by rw [hm3.1, hm2.1]; exact hsz1)
+              (fd := dcFd "w_size") rfl (fun e n hh => by cases hh) (fun i h1 h2 => ?_)).trans
+              (readField?_u32_of_readNatField? (fd := dcFd "w_size") hok_d rfl rfl rfl hws)
+            have h1' : 80 ≤ i := h1
+            have h2' : i < 84 := h2
+            rw [hby3 i (by omega) (by omega) (by omega) (by omega), hby2 i (by show i < 0 + 48 ∨ 0 + 48 + 4 ≤ i; omega)]
+        rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
+        dsimp only [sdRegsW]
+        dapi_steps
+        refine vcExprR_arrow_readField?_schema hok_d rfl (by decide) (by decide) rfl rfl rfl
+          (by deflate_schema_field_tac) (by decide) hws3 ?_
+        dapi_steps
+        -- the dictionary pointer advance
+        obtain ⟨db', doff', dblk, hdp, hdb, hdin, _⟩ := id hrd
+        injection hdp with e1 e2; subst e1 e2
+        have hdS : dictB ≠ sb := fun e => hdisj dictB rfl (Or.inr e)
+        have hdSt : dictB ≠ dw.stBid := fun e => hdisj dictB rfl (Or.inl (by rw [e]; simp [DeflateWitness.ownedList]))
+        have hdH : dictB ≠ dw.headBid := fun e => hdisj dictB rfl
+          (Or.inl (by rw [e]; simp [DeflateWitness.ownedList]))
+        have hdb3 : m3.blocks dictB = some dblk := by
+          have hm2 : m2.blocks dictB = some dblk := by
+            rw [hmut2.2.1 _ hdSt, hmut1.2.1 _ hdS, hro.2.1 _ (mem_lt_nextBlock hdb)]; exact hdb
+          rcases hcase with ⟨_, rfl⟩ | ⟨_, hcp⟩
+          · exact hm2
+          · rw [hcp.2.1 _ (by rw [hm2]; rfl) hdSt hdH]; exact hm2
+        obtain ⟨hd0, hdsz⟩ := inBounds_iff.mp hdin
+        have hdsz' : dictOff.toInt.toNat + (dlen.toNat : Nat) ≤ dblk.size := hdsz
+        have hdlt : (dlen.toNat : Nat) < 2 ^ 32 := dlen.isLt
+        have hle' : (BitVec.ofNat IntKind.u32.bits wsize).toNat ≤ dlen.toNat := by rw [hwz]; exact hge
+        have hsubv : dlen - BitVec.ofNat IntKind.u32.bits wsize = BitVec.ofNat IntKind.u32.bits (dlen.toNat - wsize) := by
+          apply BitVec.eq_of_toNat_eq
+          rw [BitVec.toNat_sub_of_le hle', hwz, BitVec.toNat_ofNat]
+          exact (Nat.mod_eq_of_lt (by show dlen.toNat - wsize < 2 ^ 32; omega)).symm
+        rw [hsubv, applyBinary_ptr_add_u32 (el := (CTy.typedef "Bytef" (CTy.typedef "Byte" (CTy.int IntKind.u8))).const_)
+          rfl rfl rfl hdb3 hd0 (by omega) (by omega)]
+        dsimp only
+        dapi_steps
+        refine ⟨Or.inr ⟨_, _, rfl⟩, ?_⟩
+        refine vcExprR_arrow_readField?_schema hok_d rfl (by decide) (by decide) rfl rfl rfl
+          (by deflate_schema_field_tac) (by decide) hws3 ?_
+        dapi_steps
+        refine ⟨⟨_, rfl⟩, ?_⟩
+        dsimp only [kJoinOf]
+        exact ⟨rfl, rfl, Int64.ofInt (dictOff.toInt + ((dlen.toNat - wsize : Nat) : Int)), BitVec.ofNat 32 wsize, rfl,
+          Or.inr ⟨hge, rfl, rfl, hcase⟩⟩
   · rintro ⟨r', stk', m3, os3⟩ ⟨hstk, hos, dictOff', dlen', hr', hpost⟩
     dsimp only at hstk hos hr' hpost
-    subst hstk hos hr' hR
+    subst hstk hos hr' hR hR5
     exact hr3 K mc _ sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc hdw hsb_not hni
       hai hti hrd hdisj hw hg hro hmut1 hmut2 hsS2 hws hhs hpost hret
+
+theorem deflateSetDictionary_safe_of_rest3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0) (hclr : SDClearSeg h userExt) (hr3 : SDRest3Seg h userExt) :
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
+  deflateSetDictionary_safe_of_rest2 h (sdRest2Seg_of h userExt hclr hr3)
 
 end Zlib.Proof.DeflateApi
