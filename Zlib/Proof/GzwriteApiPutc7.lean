@@ -1,6 +1,7 @@
 import Zlib.Proof.GzwriteApiPutc6
 import Zlib.Proof.GzreadPubUngetc12
 import Zlib.Proof.GzwriteWrSmallC
+import Zlib.Proof.GzwriteWrSmallD
 import Zlib.Proof.GzwriteZeroAfterComp
 import Zlib.Proof.GzwriteZeroCompPre
 
@@ -89,7 +90,7 @@ theorem gzwa_vcBinary_i64_add_one {cfg : PointerConfig} {tags : TypeEnv} {m : Me
   exact (show BitVec.ofInt 64 (p.toInt + 1) = p + (1 : BitVec 64) by
     apply BitVec.eq_of_toInt_eq; rw [BitVec.toInt_ofInt, BitVec.toInt_add]; simp) ▸ hk
 
-theorem gzwa_putc_store_probe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+theorem gzwa_putc_store {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv} :
     GzwaPutcStoreHyp prog gEnv m0 os0 contracts := by
   intro m os gw c k bid mA mX os4 gw4 k' ib inBlk sz o a xPos hpre hk hslotA hinvA hbufA F hinw hb h2sz hsz hin hav
@@ -146,7 +147,7 @@ theorem gzwa_putc_store_probe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have e5 : (Int64.ofNat (o + a)).toInt.toNat = o + a := by rw [hoo]; rfl
   rw [e5] at hmut5
   have hmut5' : MemMutRange mX m5 ib (o + a) (o + a + 1) := hmut5
-  have F5 := gzww_in_bytes_step F hinw hmut5'
+  have F5 := gzw_frozenStepPost_trans F (gzww_in_bytes_step (gzw_frozenStep_refl (gzww_pre_of_post F.1)) hinw hmut5')
   have hgz_ib4 : gw4.gzBid ≠ ib := gzw_ne_in hinvX.1 hinw (by simp [GzWitness.ownedList])
   have hgz_ib : gw.gzBid ≠ ib := hbid ▸ hgz_ib4
   have hgz5 : m5.blocks gw.gzBid = mX.blocks gw.gzBid := hmut5'.2.1 _ hgz_ib
@@ -164,7 +165,7 @@ theorem gzwa_putc_store_probe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       have e1 := gzw_int64_ofNat_toInt (a := o) (by omega)
       have e2 := gzw_int64_ofNat_toInt (a := o') (by omega)
       rw [ho'] at e1; rw [e1] at e2
-      have : o = o' := by exact_mod_cast e2.symm
+      have : o = o' := by exact_mod_cast e2
       subst this; exact hby
   have hb5 := writeBytes_blocks_eq hb (writeVal_int_writeBytes hb hw5)
   rw [hoo] at hb5
@@ -183,7 +184,122 @@ theorem gzwa_putc_store_probe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       simp only [hn, ↓reduceIte]; exact hu
     · have hja' : j = a := by omega
       subst hja'
+      simp only [Int.toNat_natCast]
       simp [Mem.encodeInt, IntKind.bytes, IntKind.bits]
-  done
+  -- strm->avail_in++;
+  have hok_s := zStreamLayoutOK_of_init h
+  have hok_x := gzFileLayoutOK_of_init h
+  have h136 : Int64.ofInt ((0 : Int64).toInt + 136) = 136 := by decide
+  have hgzb5 : HeapRwBlock m5 gw.gzBid 248 8 := by
+    obtain ⟨gb, hgb, r1⟩ := hgzb; exact ⟨gb, by rw [hgz5]; exact hgb, r1⟩
+  have hpath5 := (readField?_congr_block prog.tags hgz5).trans hpath_f
+  have hav5 : readNatField? prog.tags m5 (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some a := by
+    rw [readNatField?_congr_block prog.tags hgz5]; exact hav
+  have hav_lt := (readVal_u32_of_readNatField?_schema hok_s rfl gzww_field_avail rfl hav5).1
+  have hzS5 := (by
+    have := gzState_strm_member (gzState_to_structAt_empty h hgzb5 hpath5) hok_s; rw [h136] at this; exact this :
+    StructAt prog.tags m5 gw.gzBid 136 zStreamSchema true FieldVals.empty).withField gzww_field_avail
+    (readVal_u32_of_readNatField?_schema hok_s rfl gzww_field_avail rfl hav5).2
+  rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk, vcExprDiscard_incDec_mk, vcExprR_incDec_arrow_mk]
+  unfold vcExprL; unfold vcExprR
+  dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
+  refine ⟨rfl, List.not_mem_nil, Val.noConfusion, ?_⟩
+  dsimp only [CTy.decay, CTy.unqual]
+  rw [gzStrm_fieldLayout h gzww_field_avail]
+  dsimp only
+  unfold vcIncDecPlaceFinish
+  refine ⟨hzS5.blk_some, fun _ hp => absurd hp List.not_mem_nil, ?_⟩
+  dsimp only
+  rw [hzS5.readField gzww_field_avail (by vc_field_vals_tac)]
+  dsimp only
+  refine gzwa_vcBinary_u32_add_one rfl ?_
+  obtain ⟨m6, hwr6, hz6, hmut6⟩ := hzS5.writeField_some gzww_field_avail rfl
+    (v := .int .u32 (BitVec.ofNat IntKind.u32.bits a + (1 : BitVec IntKind.u32.bits))) (@vst_int _ _ ⟨rfl⟩ _)
+  erw [hwr6]
+  dsimp only
+  have hmut6' : MemMutRange m5 m6 gw4.gzBid 144 148 := by
+    have e : (Int64.toInt 136).toNat = 136 := by decide
+    simp only [e] at hmut6; rw [hbid]; exact hmut6
+  have hav6 : readNatField? prog.tags m6 (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some (a + 1) := by
+    unfold readNatField?
+    rw [gzwa_sARF7 hz6 rfl gzww_field_avail (by vc_field_vals_tac)]
+    show some (BitVec.ofNat 32 a + 1).toNat = some (a + 1)
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hav_lt]
+    congr 1; exact Nat.mod_eq_of_lt (by simp; omega)
+  have hsz5g : readNatField? prog.tags m5 (.ptr gw4.gzBid 0) "gz_state" "size" = some sz := by
+    rw [hbid, readNatField?_congr_block prog.tags hgz5]; exact hsz
+  obtain ⟨_, _, _, hS6'⟩ := gzww_strm_store h (c' := false) F5 hsz5g hpos hmut6' (by decide) (by decide)
+    (fun hc => by cases hc)
+  have hni6 : readField? prog.tags m6 (.ptr gw4.gzBid 136) "z_stream_s" "next_in" = some (.ptr ib (Int64.ofNat o)) := by
+    rw [hS6' "next_in" _ (by gz_schema_field_tac) (Or.inl (by decide)), hbid, readField?_congr_block prog.tags hgz5]
+    exact hni
+  have hcl6 : ∀ ib' blk, gw4.in? = some ib' → m5.blocks ib' = some blk →
+      ∃ nextIn availIn,
+        readField? prog.tags m6 (.ptr gw4.gzBid 136) "z_stream_s" "next_in" = some nextIn ∧
+        readNatField? prog.tags m6 (.ptr gw4.gzBid 136) "z_stream_s" "avail_in" = some availIn ∧
+        ((availIn = 0 ∧ (nextIn = .null ∨ ∃ o' ≤ 2 * sz, nextIn = .ptr ib' (Int64.ofNat o'))) ∨
+         (∃ o' : Nat, nextIn = .ptr ib' (Int64.ofNat o') ∧ o' + availIn ≤ 2 * sz ∧
+           ∀ j < availIn, ∃ u : UInt8, blk.bytes (o' + j) = .byte u)) := by
+    intro ib' blk hib' hb'
+    rw [hinw] at hib'; cases hib'
+    rw [hb5] at hb'; cases hb'
+    exact ⟨_, _, hni6, by rw [hbid]; exact hav6, Or.inr ⟨o, rfl, by omega, hby5⟩⟩
+  obtain ⟨F6, hG6, hX6, _⟩ := gzww_strm_store h (c' := true) F5 hsz5g hpos hmut6' (by decide) (by decide)
+    (fun _ => hcl6)
+  -- state->x.pos++;
+  have hinv6 := F6.1.2.2.2.2.2.1
+  have hgzb6 := hinv6.2.1
+  obtain ⟨_, _, ⟨_, _, _, hpath6⟩, _⟩ := id hinv6
+  rw [hbid] at hgzb6 hpath6
+  have hp5 : readIntField? prog.tags m5 (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPos := by
+    rw [readIntField?_congr_block prog.tags hgz5]; exact hxr
+  have hp6 : readIntField? prog.tags m6 (.ptr gw4.gzBid 0) "gzFile_s" "pos" = some xPos := by
+    unfold readIntField? at hp5 ⊢; rw [hX6 "pos" (Or.inr (Or.inr rfl)), hbid]; exact hp5
+  have hsz6 : readNatField? prog.tags m6 (.ptr gw4.gzBid 0) "gz_state" "size" = some sz := by
+    unfold readNatField? at hsz5g ⊢; rw [hG6 "size" _ (by gz_schema_field_tac) (by decide)]; exact hsz5g
+  have hsk6 : readIntField? prog.tags m6 (.ptr gw4.gzBid 0) "gz_state" "skip" = some 0 := by
+    unfold readIntField? at hsk ⊢
+    rw [hG6 "skip" _ (by gz_schema_field_tac) (by decide), hbid, readField?_congr_block prog.tags hgz5]; exact hsk
+  have hp6' : readIntField? prog.tags m6 (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPos := by rw [← hbid]; exact hp6
+  obtain ⟨hxp_lo, hxp_hi, -⟩ := readVal_i64_of_readIntField?_schema hok_x rfl (by gz_schema_field_tac) rfl hp6'
+  have hsx6 : StructAt prog.tags m6 gw.gzBid 0 gzFileSchema true
+      (FieldVals.empty.set "pos" (.int .i64 (BitVec.ofInt 64 xPos))) :=
+    (by simpa using gzState_x_member (gzState_to_structAt_empty h hgzb6 hpath6) hok_x :
+      StructAt prog.tags m6 gw.gzBid 0 gzFileSchema true FieldVals.empty).withField
+      (by gz_schema_field_tac) (readVal_i64_of_readIntField?_schema hok_x rfl (by gz_schema_field_tac) rfl hp6').2.2
+  have hpi : (BitVec.ofInt 64 xPos).toInt = xPos := by
+    rw [BitVec.toInt_ofInt]; exact Int.bmod_eq_of_le (by omega) (by omega)
+  rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
+  refine GzreadPub.gzrp_incDec_gzFile h rfl (by gz_schema_field_tac : gzFileSchema.field? "pos" = some _) hsx6
+    (by vc_field_vals_tac) rfl (fun hQ => gzwa_vcBinary_i64_add_one rfl (by
+      unfold IntKind.inRange IntKind.minVal IntKind.maxVal
+      rw [hpi]; simp only [IntKind.signed, IntKind.bits, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
+      omega) hQ) (@vst_int _ _ ⟨rfl⟩ _) (fun m7 _ hs7 hmut7 => ?_)
+  have e0 : (Int64.toInt 0).toNat = 0 := by decide
+  rw [e0] at hmut7
+  have hmut7' : MemMutRange m6 m7 gw4.gzBid 16 24 := by rw [hbid]; exact hmut7
+  have hp7 : readIntField? prog.tags m7 (.ptr gw4.gzBid 0) "gzFile_s" "pos" = some (xPos + 1) := by
+    unfold readIntField?
+    rw [hbid, gzwa_sARF7 hs7 rfl (by gz_schema_field_tac : gzFileSchema.field? "pos" = some _) (by vc_field_vals_tac)]
+    show some (BitVec.ofInt 64 xPos + 1).toInt = some (xPos + 1)
+    rw [BitVec.toInt_add, hpi]
+    rw [show (1 : BitVec 64).toInt = 1 by decide, Int.bmod_eq_of_le (by omega) (by omega)]
+  obtain ⟨F7, _, _⟩ := gzww_pos_store h (c' := true) F6 hsz6 hpos hmut7' hsk6 hp6 hp7 (by omega) (by omega)
+    (fun _ ib' blk hib' hb' => by
+      have hm6ib : m6.blocks ib = m5.blocks ib := hmut6'.2.1 ib (Ne.symm hgz_ib4)
+      exact hcl6 ib' blk hib' (by rw [hinw] at hib'; cases hib'; rw [← hm6ib]; exact hb'))
+  -- return c & 0xff;
+  dsimp only
+  rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk, vcExprR_binary_mk, vcExprR_var_mk]
+  dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
+  rw [vcVarCont_some]
+  refine ⟨by decide, List.not_mem_nil, Val.noConfusion, ?_⟩
+  rw [vcExprR_lit_mk]
+  refine ⟨trivial, ?_⟩
+  refine vcReturn_int (k := .i32) rfl ?_
+  dsimp only [SymState.exitFn, List.map]
+  rw [hk']
+  exact gzwa_putc_ret hpre hk hslotA ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => by
+    cases gzWitness_eq_of_inv hb0 hi0 hinvA; exact ⟨_, F7⟩⟩⟩
 
 end Zlib.Proof.GzwriteApi

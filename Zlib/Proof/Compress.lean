@@ -886,6 +886,7 @@ private theorem compress_localEffect_to_ZlibInv
     (fun p hp => hpair.1 p hp trivial) (fun gw hgw => hpair.2 gw hgw trivial)
     (fun gw hgw => hinv_full.gzSafe_of_blocks hmg hgw (hpair'.2 gw hgw trivial _ (by simp [GzWitness.ownedList]))
       (congrArg OSState.strerrorBlk heff.2.1))
+      (fun gw hgw => hinv_full.gzRest_of_blocks hmg hgw (hpair'.2 gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))
 
 /-! ## 4. `compress2_z`: Pre/Post, Loop Invariant, VCGen Proof, `FrozenCallSpec`, and `ContractSafe` -/
 

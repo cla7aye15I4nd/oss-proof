@@ -75,6 +75,7 @@ def DMErr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DMExtra prog gEnv m0 m [.ptr sb soff, .int .i32 flush] →
     MemBlocksUnchanged m mc → LibGlobalsOk prog gEnv m0 os0 mc os →
     (n = 2 ∨ (n = 5 ∧ readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some 0)) →
+    (n = 5 → DeflateMain.DeflateEntryFin prog gEnv m [.ptr sb soff, .int .i32 flush]) →
     vcExprDiscard prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv
       { regs := dmRegs2 sb soff flush st, stack := [], mem := mc, os := os } [] [] (dmErrExpr n)
       (fun s1 _ _ => vcExprR prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv s1 [] []
@@ -195,34 +196,34 @@ theorem dm_kbc_le {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem
       DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some 666 → flush.toInt = 4) :
     (dmKBC prog gEnv m0 os0 m os args).Le (dmKB prog gEnv m0 os0 m os args) :=
-  ⟨fun _ hs => ⟨hs.1, hs.2.toX hfact⟩, fun _ hs => hs, fun _ hs => hs,
-    fun _ _ _ hs => ⟨hs.1, hs.2.toX hfact⟩, fun _ _ hs => hs⟩
+  ⟨fun _ hs => ⟨⟨hs.1.1, hs.1.2.toX hfact⟩, hs.2.toT hfact⟩, fun _ hs => hs, fun _ hs => hs,
+    fun _ _ _ hs => ⟨⟨hs.1.1, hs.1.2.toX hfact⟩, hs.2.toT hfact⟩, fun _ _ hs => hs⟩
 
 set_option hygiene false in
 local macro "ao_part" : tactic => `(tactic| (
   rdz "avail_out" , rAO
   rw [vcExprR_lit_mk]
   refine dm_eq0 hao32 ?_
+  have hfact : ∀ sb' soff' (fl : BitVec IntKind.i32.bits) dw',
+      [Val.ptr sb soff, Val.int IntKind.i32 flush] = [.ptr sb' soff', .int .i32 fl] →
+      DeflateStateInv prog.tags gEnv m (.ptr sb' soff') dw' →
+      readIntField? prog.tags m (.ptr dw'.stBid 0) "internal_state" "status" = some 666 → fl.toInt = 4 := by
+    intro sb' soff' fl dw' ha hi h6
+    injection ha with e1 e2; injection e1 with e3 e4; subst e3 e4
+    injection e2 with e5 _; injection e5 with _ e6; subst e6
+    have e7 := deflateStateInv_unique_de hinv hi; subst e7
+    first
+      | (rw [hF]; decide)
+      | (exfalso; rw [hstv] at h6; injection h6 with e8; subst e8; exact hS rfl)
   by_cases hz0 : availOut = 0
   · subst hz0
     try simp only [↓reduceIte, vcBranch, vcTruthy, dm_one']
     dm_clean
     vc_steps
     dm_clean
-    exact herr m mc os sb soff flush dw.stBid 5 hpre0 hx hmu hlibc (Or.inr ⟨rfl, hao⟩)
+    exact herr m mc os sb soff flush dw.stBid 5 hpre0 hx hmu hlibc (Or.inr ⟨rfl, hao⟩) (fun _ => hfact)
   · try simp only [hz0, ↓reduceIte, vcBranch, vcTruthy, dm_zero']
     dm_clean
-    have hfact : ∀ sb' soff' (fl : BitVec IntKind.i32.bits) dw',
-        [Val.ptr sb soff, Val.int IntKind.i32 flush] = [.ptr sb' soff', .int .i32 fl] →
-        DeflateStateInv prog.tags gEnv m (.ptr sb' soff') dw' →
-        readIntField? prog.tags m (.ptr dw'.stBid 0) "internal_state" "status" = some 666 → fl.toInt = 4 := by
-      intro sb' soff' fl dw' ha hi h6
-      injection ha with e1 e2; injection e1 with e3 e4; subst e3 e4
-      injection e2 with e5 _; injection e5 with _ e6; subst e6
-      have e7 := deflateStateInv_unique_de hinv hi; subst e7
-      first
-        | (rw [hF]; decide)
-        | (exfalso; rw [hstv] at h6; injection h6 with e8; subst e8; exact hS rfl)
     exact vcStmtListGen_mono (dm_kbc_le hfact) (ht m mc os sb soff flush dw.stBid hpre0 hx f1 f2 hmu hlibc
       hinv.1.2.2.1 (by rw [hno]; intro h0; cases h0) (by rw [hao]; exact fun h0 => hz0 (Option.some.inj h0)))))
 
@@ -242,7 +243,7 @@ local macro "status_part" : tactic => `(tactic| (
       dm_clean
       vc_steps
       dm_clean
-      exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl)
+      exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl) (fun h => absurd h (by decide))
   · try simp only [dm_ite_f (show ¬ (((BitVec.ofInt IntKind.i32.bits stv).toInt ==
         (BitVec.ofInt IntKind.i32.bits 666).toInt) = true) by simpa using hS)]
     try simp only [hS, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -296,7 +297,7 @@ theorem dm1Tail_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · vc_steps
     simp only [dm_one, dm_one', dm_zero, dm_zero', not_true_eq_false, not_false_eq_true, false_implies,
       true_implies, and_true, true_and]
-    exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl)
+    exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl) (fun h => absurd h (by decide))
   · vc_steps
     simp only [dm_one, dm_one', dm_zero, dm_zero', not_true_eq_false, not_false_eq_true, false_implies,
       true_implies, and_true, true_and]
@@ -321,7 +322,7 @@ theorem dm1Tail_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hsNI with rfl | ⟨ib, io, rfl⟩
       · vc_steps
         dm_clean
-        exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl)
+        exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl) (fun h => absurd h (by decide))
       · vc_steps
         dm_clean
         status_part

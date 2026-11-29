@@ -1,5 +1,6 @@
 import Zlib.Proof.GzwriteApiStep
 import Zlib.Proof.GzlibSeekRew
+import Zlib.Proof.GzwriteApiRest
 
 /-! # `gzflush` body, segment 1 (`Zlib.Proof.GzwriteApiFlush`)
 
@@ -30,6 +31,7 @@ def GzwaFlushTailHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cont
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 →
     (∀ err again, readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "err" = some err →
       readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "again" = some again → err = 0 ∨ again ≠ 0) →
+    GzwaRest prog.tags m gw.gzBid →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzflush (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, .int .i32 fl]).onReturn →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
@@ -49,7 +51,7 @@ theorem gzwa_flush_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [vcFn_nonVoid (ty := .int .i32) rfl rfl rfl]
   rintro m os args _ _ ⟨hlib, file, hfile, hcase⟩
   have hx : ∃ fl : BitVec 32, args = [file, .int .i32 fl] := by
-    rcases hcase with ⟨_, hx⟩ | ⟨_, _, _, _, _, _, hx⟩ <;> exact hx
+    rcases hcase with ⟨_, hx⟩ | ⟨_, _, _, _, _, _, hx, _⟩ <;> exact hx
   obtain ⟨fl, rfl⟩ := hx
   change vcStmt prog zlibPointerConfig _ (prog.fnStatics "gzflush" ++ prog.globalEnv) _ _ _ _
   rw [h.prog_fnStatics_gzflush, List.nil_append]
@@ -59,7 +61,7 @@ theorem gzwa_flush_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hfn_ne : file ≠ .undef := by
     rcases hcase with ⟨rfl, _⟩ | ⟨_, rfl, _⟩ <;> exact Val.noConfusion
   gz_file_entry hfn_ne
-  rcases hcase with ⟨rfl, _⟩ | ⟨gw, rfl, hgz_inv, hfresh, hstrv, hmsafe, _⟩
+  rcases hcase with ⟨rfl, _⟩ | ⟨gw, rfl, hgz_inv, hfresh, hstrv, hmsafe, _, hrest⟩
   · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_ne_zero (by decide) ?_)
     unfold vcStmtGen
     refine vcExprR_neg_lit_paren (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
@@ -121,7 +123,7 @@ theorem gzwa_flush_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             rw [f11] at he; cases he; rw [f6] at ha; cases ha
             by_cases h0 : err = 0
             · exact Or.inl h0
-            · exact Or.inr (fun ha0 => by simp [h0, ha0] at hQ)) rfl
+            · exact Or.inr (fun ha0 => by simp [h0, ha0] at hQ)) hrest rfl
 
 end Zlib.Proof.GzwriteApi
 
@@ -147,6 +149,7 @@ def GzwaFlushTail2Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (con
     OSLocalEffect m m3 os os [(gw.gzBid, 120, 136)] (fun _ => False) (fun _ => False) (fun b => gw.msg? = some b) →
     readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 →
     readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some 0 →
+    GzwaRest prog.tags m3 gw.gzBid →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzflush (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, .int .i32 fl]).onReturn →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
@@ -160,7 +163,7 @@ theorem gzwa_flush_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hlu_e : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
     (HT2 : GzwaFlushTail2Hyp prog gEnv m0 os0 contracts) :
     GzwaFlushTailHyp prog gEnv m0 os0 contracts := by
-  intro m os gw fl k hlib hinv0 hfresh hstrv _ hmode _ hk
+  intro m os gw fl k hlib hinv0 hfresh hstrv _ hmode _ hrest hk
   dsimp only [gzwaFlushTail, gzwriteTU_fn_gzflush, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, List.drop]
   have hgz_inv := hinv0
   rcases hgz_inv with ⟨hnd, hgz_blk, ⟨plen, ⟨pblk, hpb_m, hpk_m, hpp_m, _, _⟩, hplen_m, hpath_f⟩, hmsg_m,
@@ -276,6 +279,20 @@ theorem gzwa_flush_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         id, fun hf => by
           have hn0 := (hfresh b (by simp [GzWitness.ownedList, hf])).1
           cases hm0 : m0.blocks b <;> simp [hm0] at hm0b hn0, fun _ => rfl⟩) (fun _ => rfl)
-    exact HT2 m os gw fl k m3 hlib hinv0 hfresh hstrv hmode hlib3 hgz_inv3 heff3 hmode3 he3 hk
+    have hrest3 : GzwaRest prog.tags m3 gw.gzBid := GzwaRest.of_fields
+      (fun fld hfld => by
+        rcases hfld with rfl | rfl | rfl
+        · exact hpr_e "size" _ (by gz_schema_field_tac) (by decide)
+        · exact hpr_e "mode" _ (by gz_schema_field_tac) (by decide)
+        · exact hpr_e "in" _ (by gz_schema_field_tac) (by decide))
+      (fun fld hfld => by
+        rcases hfld with rfl | rfl
+        · exact readField?_strm_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg (fun _ => rfl)
+            (by gz_schema_field_tac : zStreamSchema.field? "next_in" = some _)
+            (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; decide)
+        · exact readField?_strm_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg (fun _ => rfl)
+            (by gz_schema_field_tac : zStreamSchema.field? "avail_in" = some _)
+            (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; decide)) hrest
+    exact HT2 m os gw fl k m3 hlib hinv0 hfresh hstrv hmode hlib3 hgz_inv3 heff3 hmode3 he3 hrest3 hk
 
 end Zlib.Proof.GzwriteApi

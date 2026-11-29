@@ -240,7 +240,8 @@ def GzResetCorePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : M
     GzStateInv prog.tags gEnv m' { gw with msg? := none } ∧ OSLocalEffect m m' os os' [] (fun b => b = gw.gzBid) (fun _ => False) (fun b => gw.msg? = some b) ∧
     readIntField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "pos" = some 0 ∧ readNatField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "have" = some 0 ∧
     readIntField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 ∧ readIntField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "past" = some 0 ∧
-    (GzStrmMsgSafe prog.tags m os gw.gzBid → GzStrmMsgSafe prog.tags m' os' gw.gzBid)
+    (GzStrmMsgSafe prog.tags m os gw.gzBid → GzStrmMsgSafe prog.tags m' os' gw.gzBid) ∧
+    (GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m' gw.gzBid)
 
 set_option maxHeartbeats 600000 in
 theorem gz_reset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
@@ -495,7 +496,7 @@ theorem gz_reset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
           by unfold readIntField?; rw [hgz_eq8 "level" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hlev_f,
           by unfold readIntField?; rw [hgz_eq8 "strategy" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hstr_f,
           hskip8, herr8_f, hhave8, hpos8,
-          hmode_or, (fun h => by cases h), hwant_lo, hwant_hi, hsize_or,
+          hmode_or, ⟨(fun h => by cases h), by decide, by decide⟩, hwant_lo, hwant_hi, hsize_or,
           by decide, by decide, by decide, by decide, (fun _ => by decide), ?_, ?_, ?_, ?_, ?_⟩
         · intro hm_r; obtain ⟨heof3, hhow3, hjunk3⟩ := hr_flds3 hm_r; obtain ⟨start, hstart_f, hstart_0⟩ := hstart_r hm_r
           refine ⟨-1, 0, start, 0,
@@ -585,7 +586,10 @@ theorem gz_reset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
       subst heq_gw
       exact ⟨hgz_inv8, heff_blk, hpos8, hhave8, hskip8, hpast8,
         gzStrmMsgSafe_of_osLocalEffect h heff8 hgz_m hgz_ne_err hgz_not_msg rfl
-          (fun r hr _ => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega))⟩
+          (fun r hr _ => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega)),
+        gzWriteRest_of_osLocalEffect_availZero h heff8 hgz_m hgz_ne_err hgz_not_msg rfl
+          (fun r hr _ => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega))
+          hav8 (fun sz hsz hpos => (hszp_2 sz hsz hpos).availIn_some)⟩
 
 private theorem gz_reset_params_scalar : ∀ p ∈ gzlibTU_fn_gz_reset.params, isScalarPlaceTy p.ty = true :=
   fun p hp => by simp only [gzlibTU_fn_gz_reset, List.mem_cons, List.not_mem_nil, or_false] at hp; subst hp; rfl
@@ -615,7 +619,7 @@ private theorem gz_resetCorePost_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} 
       ⟨GzStateInv.congr_blocks (fun b _ => hblks b) (fun b _ _ _ _ => hblks b) hi, he.post_ext hle hblks,
        (readIntField?_congr_block prog.tags (hblks g.gzBid)).trans h1, (readNatField?_congr_block prog.tags (hblks g.gzBid)).trans h2,
        (readIntField?_congr_block prog.tags (hblks g.gzBid)).trans h3, (readIntField?_congr_block prog.tags (hblks g.gzBid)).trans h4,
-       fun hs => (h5 hs).congr_block (hblks g.gzBid) rfl⟩⟩
+       fun hs => (h5.1 hs).congr_block (hblks g.gzBid) rfl, fun hr => (h5.2 hr).congr_block (hblks g.gzBid)⟩⟩
 
 private theorem gzResetPre_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m : Mem} {os : OSState} {args : List Val} {bs : List BlockId}
@@ -662,7 +666,7 @@ private theorem gz_resetCorePost_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem}
     dropBlks_blocks_not_mem _ _ (hslot.drop_blocks_eq_of_nonStack hstk (hi.owned_heap g.gzBid (by simp [GzWitness.ownedList])).choose_spec.1 (by rw [(hi.owned_heap g.gzBid (by simp [GzWitness.ownedList])).choose_spec.2.1]; decide)).1
   exact ⟨hslot.drop_gzStateInv hstk hi, he.post_drop_no_stack_freed hslot, (readIntField?_congr_block prog.tags hgd).trans h1, (readNatField?_congr_block prog.tags hgd).trans h2,
     (readIntField?_congr_block prog.tags hgd).trans h3, (readIntField?_congr_block prog.tags hgd).trans h4,
-    fun hs => (h5 (hs.congr_block hga rfl)).congr_block hgd rfl⟩
+    fun hs => (h5.1 (hs.congr_block hga rfl)).congr_block hgd rfl, fun hr => (h5.2 (hr.congr_block hga)).congr_block hgd⟩
 
 noncomputable def gz_resetCoreSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzlibTU_fn_gz_reset (GzResetPre prog gEnv m0 os0) (GzResetCorePost prog gEnv m0 os0) :=
@@ -795,7 +799,7 @@ theorem gzWitness_eq_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw1 gw2 : G
     | some mb =>
       have hm := hg.2.2.2.1; rw [hmg] at hm; obtain ⟨_, _, _, hmf⟩ := hm
       rcases hg.2.2.2.2 with ⟨_, _, _, _, _, _, _, _, _, _, err, _, _, _, _, _, _, _, _, _, _, _, _, herr_f, _, _, _, hne4, _⟩
-      exact ⟨by rw [herr_f]; intro h; cases h; exact hne4 (by simp [hmg]) rfl, hmf⟩
+      exact ⟨by rw [herr_f]; intro h; cases h; exact hne4.1 (by simp [hmg]) rfl, hmf⟩
   have hsz0 : ∀ gw, GzStateInv tags gEnv m gw → readNatField? tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0 → gw.in? = none ∧ gw.out? = none ∧ gw.stream? = none := by
     intro gw hg h0; rcases hg.2.2.2.2 with ⟨_, _, sz, _, _, _, _, _, _, _, _, _, _, _, _, hsz, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsz0_i, _, _⟩
     rw [h0] at hsz; cases hsz; exact ⟨(hsz0_i rfl).1, (hsz0_i rfl).2.1, (hsz0_i rfl).2.2.1⟩
@@ -822,7 +826,7 @@ theorem gzStateInv_to_gzResetPre {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os
   cases hmg : gw.msg? with
   | none => rw [hmg] at hmsg_f; exact Or.inl hmsg_f
   | some mb => rw [hmg] at hmsg_f; obtain ⟨mlen, ⟨mblk, hmb, hmk, hmp, _, _⟩, hmlen, hmf⟩ := hmsg_f
-               exact ⟨b2 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, mlen, hmlen⟩
+               exact ⟨b2.1 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, mlen, hmlen⟩
 
 theorem gzStateInv_of_gz_mut {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState} {gw : GzWitness}
     {mr : List (BlockId × Nat × Nat)} {clearMsg : Bool} {past' skip' err' xPos' : Int} {wantN xHaveN : Nat}
@@ -853,7 +857,8 @@ theorem gzStateInv_of_gz_mut {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os 
         ∃ xOff, readField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr outBid (Int64.ofNat xOff)) ∧
           xOff + xHaveN ≤ 2 * sz ∧ ∀ j < xHaveN, ∃ u : UInt8, outBlk.bytes (xOff + j) = .byte u))
     (hwrite_ok : ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → 0 < sz → readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 →
-      xHaveN = 0 ∧ (∀ r ∈ mr, r.2.2 ≤ 144 ∨ 148 ≤ r.2.1) ∧ (∀ r ∈ mr, r.2.2 ≤ 8 ∨ 16 ≤ r.2.1)) :
+      xHaveN = 0 ∧ (∀ r ∈ mr, r.2.2 ≤ 144 ∨ 148 ≤ r.2.1) ∧ (∀ r ∈ mr, r.2.2 ≤ 8 ∨ 16 ≤ r.2.1))
+    (herr_rng' : -5 ≤ err' ∧ err' ≤ 0 := by decide) :
     GzStateInv prog.tags gEnv m' (if clearMsg then { gw with msg? := none } else gw) := by
   rcases hinv with ⟨hnd, ⟨gzBlk, hgz_m, hgz_k, hgz_p, hgz_sz, hgz_al⟩, ⟨plen, ⟨pblk, hpb_m, hpk_m, hpp_m, hpsz_m, hpal_m⟩, hplen_m, hpath_f⟩, hmsg_m,
     mode, fd, size, want, direct, again, past, level, strat, skip, err, xHave, xPos,
@@ -918,7 +923,7 @@ theorem gzStateInv_of_gz_mut {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os 
   · unfold readIntField?; rw [hpres_gz "again" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact f6
   · unfold readIntField?; rw [hpres_gz "level" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.1; dsimp only; omega)]; exact f8
   · unfold readIntField?; rw [hpres_gz "strategy" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.1; dsimp only; omega)]; exact f9
-  · dsimp only [gw']; cases clearMsg; simpa using hmsg_ok.2; simp
+  · dsimp only [gw']; refine ⟨?_, herr_rng'⟩; cases clearMsg; simpa using hmsg_ok.2; simp
   · intro hm_r
     obtain ⟨junk, how, start, eof0, hj, hh, hst, heof0, hst0, hjb, hs0h, hsph, hhow1_0, heof_ag0⟩ := hmr hm_r
     obtain ⟨eof', heof', heof_or⟩ := heof_f' (hm_r ▸ f1)
@@ -1035,7 +1040,8 @@ def GzFileMutPost (prog : Prog) (gEnv : Env) (retOk : Val → Prop) (m : Mem) (o
      ∀ gw : GzWitness, gw.gzBid = gb → GzStateInv prog.tags gEnv m gw →
        let gw' := if clearMsg then { gw with msg? := none } else gw
        GzStateInv prog.tags gEnv m' gw' ∧ (∀ b, freed b → b ∈ gw.ownedList ∧ b ∉ gw'.ownedList) ∧
-       (GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb))
+       (GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb) ∧
+       (GzWriteRest prog.tags m gb → GzWriteRest prog.tags m' gb))
 
 private theorem gzFileMutPost_eff {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {extra : List Val → Prop} {retOk : Val → Prop}
@@ -1059,7 +1065,7 @@ private theorem gzFileMutPost_post_ext {prog : Prog} {gEnv : Env} {retOk : Val �
   rcases hpo with ⟨hr, hstr, hdisj⟩
   exact ⟨hr, hstr, hdisj.imp (fun he => he.post_ext hle hblks) fun ⟨gb, cm, fr, hhd, he, hall⟩ =>
     ⟨gb, cm, fr, hhd, he.post_ext hle hblks, fun gw hbid hinv => let ⟨hi', hfr, hsf⟩ := hall gw hbid hinv; ⟨GzStateInv.congr_blocks (fun b _ => hblks b) (fun b _ _ _ _ => hblks b) hi', hfr,
-      fun hs => (hsf hs).congr_block (hblks gb) rfl⟩⟩⟩
+      fun hs => (hsf.1 hs).congr_block (hblks gb) rfl, fun hr => (hsf.2 hr).congr_block (hblks gb)⟩⟩⟩
 
 private theorem gzFileMutPost_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {extra : List Val → Prop} {retOk : Val → Prop}
@@ -1078,7 +1084,8 @@ private theorem gzFileMutPost_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {o
          have hga : m.blocks gb = m_clean.blocks gb := hbid ▸ hslot.agree gw.gzBid (hslot.not_mem_of_some hinv_c.2.1.choose_spec.1)
          have hgd : (dropBlks m_after bs).blocks gb = m_after.blocks gb := hbid ▸
            dropBlks_blocks_not_mem _ _ (hslot.not_mem_of_some hinv_c.2.1.choose_spec.1)
-         ⟨hslot.drop_gzStateInv hstk hi', hfr, fun hs => (hsf (hs.congr_block hga rfl)).congr_block hgd rfl⟩⟩⟩
+         ⟨hslot.drop_gzStateInv hstk hi', hfr, fun hs => (hsf.1 (hs.congr_block hga rfl)).congr_block hgd rfl,
+           fun hr => (hsf.2 (hr.congr_block hga)).congr_block hgd⟩⟩⟩
 
 noncomputable def gzFileMutSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     {extra : List Val → Prop} {retOk : Val → Prop} (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt)) (fn : FnDef)
@@ -1114,7 +1121,8 @@ def GzRewindPost (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (args : Lis
        GzStateInv prog.tags gEnv m' { gw with msg? := none } ∧ (∀ b, freed b ↔ gw.msg? = some b) ∧
        readIntField? prog.tags m' (.ptr gb 0) "gzFile_s" "pos" = some 0 ∧ readNatField? prog.tags m' (.ptr gb 0) "gzFile_s" "have" = some 0 ∧
        readIntField? prog.tags m' (.ptr gb 0) "gz_state" "skip" = some 0 ∧ readIntField? prog.tags m' (.ptr gb 0) "gz_state" "past" = some 0 ∧
-       (GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb)))
+       (GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb) ∧
+       (GzWriteRest prog.tags m gb → GzWriteRest prog.tags m' gb)))
 
 private noncomputable def gzrewindSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) : SpecEnv prog zlibPointerConfig (zlibExt userExt) :=
@@ -1203,7 +1211,7 @@ private theorem gzrewind_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         | none => have hm := hgz_inv1.2.2.2.1; rw [hmg] at hm; exact Or.inl hm
         | some mb => have hm := hgz_inv1.2.2.2.1; rw [hmg] at hm; obtain ⟨_, _, _, hmf⟩ := hm
                      rcases hgz_inv1.2.2.2.2 with ⟨_, _, _, _, _, _, _, _, _, _, err1, _, _, _, _, _, _, _, _, _, _, _, _, herr1, _, _, _, hne4, _⟩
-                     exact ⟨by rw [herr1]; intro hc; cases hc; exact hne4 (by simp [hmg]) rfl, hmf⟩
+                     exact ⟨by rw [herr1]; intro hc; cases hc; exact hne4.1 (by simp [hmg]) rfl, hmf⟩
       obtain ⟨hgz_inv2, heffR, hpos2, hhave2, hskip2, hpast2, hsafe2⟩ := hall2 gw rfl hgz_inv1.2.2.1.choose_spec.2.2 hmsg1
         (fun h0 => by rcases hgz_inv1.2.2.2.2 with ⟨_, _, sz1, _, _, _, _, _, _, _, _, _, _, _, _, hsz1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsz0_1, _, _⟩; rw [h0] at hsz1; cases hsz1; exact ⟨(hsz0_1 rfl).1, (hsz0_1 rfl).2.1, (hsz0_1 rfl).2.2.1⟩)
         (fun _ _ _ => hgz_inv1)
@@ -1214,8 +1222,10 @@ private theorem gzrewind_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       rw [vcStmtListGen_singleton_mk]; gz_steps h
       refine ⟨⟨0, rfl⟩, hstr2, Or.inr ⟨rfl, gw.gzBid, fun b => gw.msg? = some b, rfl, heff2, fun gw2 hbid2 hinv2 => ?_⟩⟩
       cases gzWitness_eq_of_inv hbid2.symm hinv0 hinv2
-      exact ⟨hgz_inv2, fun _ => Iff.rfl, hpos2, hhave2, hskip2, hpast2, fun hs => hsafe2 (hs.congr_block
-        (heo1.2.2.1 gw.gzBid (by rw [hlib.2.2.errnoBlkEq]; exact (hfresh gw.gzBid (by simp [GzWitness.ownedList])).2)) rfl)⟩
+      exact ⟨hgz_inv2, fun _ => Iff.rfl, hpos2, hhave2, hskip2, hpast2, fun hs => hsafe2.1 (hs.congr_block
+        (heo1.2.2.1 gw.gzBid (by rw [hlib.2.2.errnoBlkEq]; exact (hfresh gw.gzBid (by simp [GzWitness.ownedList])).2)) rfl),
+        fun hr => hsafe2.2 (hr.congr_block
+        (heo1.2.2.1 gw.gzBid (by rw [hlib.2.2.errnoBlkEq]; exact (hfresh gw.gzBid (by simp [GzWitness.ownedList])).2)))⟩
 
 private theorem gzrewind_params_scalar : ∀ q ∈ gzlibTU_fn_gzrewind.params, isScalarPlaceTy q.ty = true :=
   fun q hq => by simp only [gzlibTU_fn_gzrewind, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; rfl
@@ -1243,7 +1253,7 @@ private theorem gzrewindPost_post_ext {prog : Prog} {gEnv : Env}
       ⟨GzStateInv.congr_blocks (fun b _ => hblks b) (fun b _ _ _ _ => hblks b) hi', hfr,
        (readIntField?_congr_block prog.tags (hblks gb)).trans h1, (readNatField?_congr_block prog.tags (hblks gb)).trans h2,
        (readIntField?_congr_block prog.tags (hblks gb)).trans h3, (readIntField?_congr_block prog.tags (hblks gb)).trans h4,
-       fun hs => (h5 hs).congr_block (hblks gb) rfl⟩⟩⟩
+       fun hs => (h5.1 hs).congr_block (hblks gb) rfl, fun hr => (h5.2 hr).congr_block (hblks gb)⟩⟩⟩
 
 private theorem gzrewindPost_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
@@ -1263,7 +1273,7 @@ private theorem gzrewindPost_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     dropBlks_blocks_not_mem _ _ (hslot.drop_blocks_eq_of_nonStack hstk hi'.2.1.choose_spec.1 (by rw [hi'.2.1.choose_spec.2.1]; decide)).1
   exact ⟨hslot.drop_gzStateInv hstk hi', hfr, (readIntField?_congr_block prog.tags hgd).trans h1, (readNatField?_congr_block prog.tags hgd).trans h2,
     (readIntField?_congr_block prog.tags hgd).trans h3, (readIntField?_congr_block prog.tags hgd).trans h4,
-    fun hs => (h5 (hs.congr_block hga rfl)).congr_block hgd rfl⟩
+    fun hs => (h5.1 (hs.congr_block hga rfl)).congr_block hgd rfl, fun hr => (h5.2 (hr.congr_block hga)).congr_block hgd⟩
 
 noncomputable def gzrewindSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzlibTU_fn_gzrewind (GzFilePre prog gEnv m0 os0 (· = [])) (GzRewindPost prog gEnv) :=

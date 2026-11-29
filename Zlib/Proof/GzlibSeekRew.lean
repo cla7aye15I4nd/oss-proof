@@ -143,7 +143,7 @@ theorem gzseek64_tail6_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSSt
           have heff0' : OSLocalEffect m m os os [] (fun b => false = true ∧ b = gw.gzBid) (fun _ => False) (fun b => false = true ∧ gw.msg? = some b) :=
             ((OSLocalEffect.refl m os).mono (fun _ _ hc => hc) (fun _ hc => hc) (fun _ hc => False.elim hc) (fun _ hc => hc)).congr_freed
               fun _ => ⟨False.elim, fun ⟨hc, _⟩ => Bool.noConfusion hc⟩
-          exact ⟨rfl, rfl, false, xHave, xPos, rfl, hinv0, hlib, heff0', f12, f13, by seek_omega, by by_cases hx : xPos < 0; (have := hg3 xPos f13 hx; seek_omega); seek_omega, id⟩
+          exact ⟨rfl, rfl, false, xHave, xPos, rfl, hinv0, hlib, heff0', f12, f13, by seek_omega, by by_cases hx : xPos < 0; (have := hg3 xPos f13 hx; seek_omega); seek_omega, id, id⟩
       · exact gzseek64_tail4_vc h userExt hinv0 hfresh hgz_ne_err hpos1_hi hk)
 
 theorem gzseek64_tail10_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}

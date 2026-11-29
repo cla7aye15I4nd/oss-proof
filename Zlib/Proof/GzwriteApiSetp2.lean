@@ -105,7 +105,7 @@ theorem gzwa_setp_ret_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv}
     {m : Mem} {os : OSState} {gw : GzWitness} {lv st : BitVec 32} {k : ContPost} {m4 : Mem} {os4 : OSState}
     {gw4 : GzWitness} (hinv0 : GzStateInv prog.tags gEnv m gw)
-    (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4)
+    (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4) (hR : GzwaRest prog.tags m4 gw.gzBid)
     (hk : k.onReturn = (fnEntryPost gzwriteTU_fn_gzsetparams (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, .int .i32 lv, .int .i32 st]).onReturn) :
     vcStmtGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
@@ -128,7 +128,7 @@ theorem gzwa_setp_ret_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   dsimp only [SymState.exitFn, List.map]; rw [hk, hfs]
   refine ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => ?_⟩⟩
   cases gzWitness_eq_of_inv hb0 hi0 hinv0
-  exact ⟨_, F⟩
+  exact ⟨_, F, hR⟩
 
 /-- Statements 9.. of the annotated `gzsetparams` body (the `size` block, the stores, `return Z_OK`). -/
 def gzwaSetpTail3 : List AnnStmt :=
@@ -143,6 +143,7 @@ def GzwaSetpTail3Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cont
     GzStateInv prog.tags gEnv m gw →
     FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4 →
     readIntField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" "direct" = some 0 →
+    GzwaRest prog.tags m4 gw.gzBid →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzsetparams (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, .int .i32 lv, .int .i32 st]).onReturn →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k

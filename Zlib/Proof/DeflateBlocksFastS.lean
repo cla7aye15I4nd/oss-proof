@@ -341,9 +341,23 @@ theorem fastS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hrv : rv = .void := hpo.1.1.1
     have hos1 : os1 = os := hpo.1.1.2.1
     subst hrv; subst os1
-    have hgF : dbK3_G fastScratch prog gEnv m0 os0 s0 { regs := r, stack := stk, mem := m1, os := os } dw.stBid :=
-      fun e a c => a.1 _ _ _ _ _ hpo (hg e a c)
     obtain ⟨hstep, hpre1⟩ := fill_step_and_pre2 hpre hpo
+    have hgF : dbK3_G fastScratch prog gEnv m0 os0 s0 { regs := r, stack := stk, mem := m1, os := os } dw.stBid := by
+      intro e a c
+      have hc0 : ∀ sb' soff' dw', dw'.stBid = dw.stBid → DeflateStateInv prog.tags gEnv m (.ptr sb' soff') dw' →
+          dbK3_Clause prog.tags m dw'.stBid dw'.headBid := fun sb' soff' dw' hst' hinv' => by
+        have := deflateWitness_eq_of_inv hinvS hinv' hst'.symm; subst this
+        exact dbK3_clause_of_m11 hinvS (hg e a c)
+      have hpre1K := hpre1
+      obtain ⟨⟨⟨_, sPtr1, flp1, strmPtr1, sb1, soff1, dw1, _, _, _, _, hargs1, hsp1, hstrmp1, _, _, _, hinv1, _⟩,
+        _⟩, _⟩ := hpre1K
+      subst hsp1 hstrmp1
+      have hst1 : dw1.stBid = dw.stBid := by
+        simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs1; exact hargs1.1.symm
+      have hc1 := a.1 m os dw.stBid m1 os hpo hc0 sb1 soff1 dw1 hst1 hinv1
+      have hM1 := dbK3_m11_of_clause hinv1 hc1
+      rw [hst1] at hM1
+      exact hM1
     have hos0 : os = s0.os := hos
     have hcomp1 := blockPostComposes_step hcomp (hos0 ▸ hpre) (hos0 ▸ hstep)
     have hpo' := hpo

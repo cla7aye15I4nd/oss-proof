@@ -3115,7 +3115,7 @@ def GzStateInvBase (tightPos checkReadX checkWriteIn : Bool)
     readNatField? tags m g "gzFile_s" "have" = some xHave ∧
     readIntField? tags m g "gzFile_s" "pos" = some xPos ∧
     (mode = 7247 ∨ mode = 31153) ∧
-    (gw.msg?.isSome = true → err ≠ -4) ∧
+    ((gw.msg?.isSome = true → err ≠ -4) ∧ -5 ≤ err ∧ err ≤ 0) ∧
     8 ≤ want ∧ want < 2 ^ 31 ∧ (size = 0 ∨ size = want) ∧
     0 ≤ skip ∧ xPos + skip ≤ 2 ^ 63 - 1 ∧
     0 ≤ xPos + (xHave : Int) ∧
@@ -3444,6 +3444,114 @@ theorem GzStateInv.congr_blocks {tags : TypeEnv} {gEnv : Env}
     (h : GzStateInv tags gEnv m1 gw) :
     GzStateInv tags gEnv m2 gw :=
   GzStateInvBase.congr_blocks hpres hroG h
+
+/-- D3: `state->err` of a live handle is one of `Z_OK`, `Z_ERRNO`, `Z_STREAM_ERROR`, `Z_DATA_ERROR`,
+`Z_MEM_ERROR`, `Z_BUF_ERROR` (every store in the four gz sources is one of these literals). -/
+theorem GzStateInvBase.errRange {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
+    (hinv : GzStateInvBase tP cX cI tags gEnv m gw) {e : Int}
+    (he : readIntField? tags m (.ptr gw.gzBid 0) "gz_state" "err" = some e) : -5 ≤ e ∧ e ≤ 0 := by
+  rcases hinv with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, err, _, _,
+    _, _, _, _, _, _, _, _, _, _, f11, _, _, _, hb2, _⟩
+  have he' : err = e := Option.some.inj (f11.symm.trans he)
+  rw [← he']; exact hb2.2
+
+/-- W3 rest point of a `GZ_WRITE` handle with buffers: `next_in − in + avail_in ≤ size`. It holds at every
+public-API boundary (normal and error returns) and is carried by `ZlibInv` beside `GzStateInv`, NOT inside the
+working `GzStateInvBase` (whose write clause allows `≤ 2 * size`: `gz_vacate`'s `r = 1` exit and the second
+`gz_vacate` of `gzvprintf` exceed `size` transiently). Stated on the `gz_state` fields only. -/
+def GzWriteRest (tags : TypeEnv) (m : Mem) (gz : BlockId) : Prop :=
+  ∀ size, readNatField? tags m (.ptr gz 0) "gz_state" "size" = some size → 0 < size →
+    readIntField? tags m (.ptr gz 0) "gz_state" "mode" = some 31153 →
+    ∀ inBid, readField? tags m (.ptr gz 0) "gz_state" "in" = some (.ptr inBid 0) →
+    ∀ nextIn availIn, readField? tags m (.ptr gz 136) "z_stream_s" "next_in" = some nextIn →
+      readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_in" = some availIn →
+      (availIn = 0 ∧ (nextIn = .null ∨ ∃ o ≤ size, nextIn = .ptr inBid (Int64.ofNat o))) ∨
+      (∃ o : Nat, nextIn = .ptr inBid (Int64.ofNat o) ∧ o + availIn ≤ size)
+
+/-- `GzWriteRest` from equal reads of the five fields it mentions. -/
+theorem GzWriteRest.of_reads {tags : TypeEnv} {m m' : Mem} {gz : BlockId} (h : GzWriteRest tags m gz)
+    (hs : readNatField? tags m' (.ptr gz 0) "gz_state" "size" = readNatField? tags m (.ptr gz 0) "gz_state" "size")
+    (hm : readIntField? tags m' (.ptr gz 0) "gz_state" "mode" = readIntField? tags m (.ptr gz 0) "gz_state" "mode")
+    (hi : readField? tags m' (.ptr gz 0) "gz_state" "in" = readField? tags m (.ptr gz 0) "gz_state" "in")
+    (hn : readField? tags m' (.ptr gz 136) "z_stream_s" "next_in" = readField? tags m (.ptr gz 136) "z_stream_s" "next_in")
+    (ha : readNatField? tags m' (.ptr gz 136) "z_stream_s" "avail_in" =
+      readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_in") :
+    GzWriteRest tags m' gz := by
+  intro size hsz hpos hmd inBid hin nextIn availIn hni hav
+  rw [hs] at hsz; rw [hm] at hmd; rw [hi] at hin; rw [hn] at hni; rw [ha] at hav
+  exact h size hsz hpos hmd inBid hin nextIn availIn hni hav
+
+theorem GzWriteRest.congr_block {tags : TypeEnv} {m m' : Mem} {gz : BlockId}
+    (hgz : m'.blocks gz = m.blocks gz) (h : GzWriteRest tags m gz) : GzWriteRest tags m' gz :=
+  h.of_reads (readNatField?_congr_block tags hgz) (readIntField?_congr_block tags hgz)
+    (readField?_congr_block tags hgz) (readField?_congr_block tags hgz) (readNatField?_congr_block tags hgz)
+
+/-- A `GZ_READ` handle satisfies `GzWriteRest` vacuously. -/
+theorem GzWriteRest.of_mode_read {tags : TypeEnv} {m : Mem} {gz : BlockId}
+    (hmd : readIntField? tags m (.ptr gz 0) "gz_state" "mode" = some 7247) : GzWriteRest tags m gz := by
+  intro _ _ _ hmd'; rw [hmd] at hmd'; cases hmd'
+
+/-- A handle without an input buffer (e.g. fresh from `gz_open`, `size = 0`) satisfies `GzWriteRest`. -/
+theorem GzWriteRest.of_in_none {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
+    (hinv : GzStateInvBase tP cX cI tags gEnv m gw) (hin : gw.in? = none) : GzWriteRest tags m gw.gzBid := by
+  intro size hsz hpos hmd
+  rcases hinv with ⟨_, _, _, _, mode, _, size0, _, _, _, _, _, _, _, _, _, _,
+    f1, _, f3, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hwrite⟩
+  have e1 : size0 = size := Option.some.inj (f3.symm.trans hsz)
+  have e2 : mode = 31153 := Option.some.inj (f1.symm.trans hmd)
+  subst e1
+  obtain ⟨_, _, _, _, hinw, _⟩ := hwrite ⟨hpos, e2⟩
+  rw [hin] at hinw; cases hinw
+
+private theorem gzRest_bounds {o o' a size want : Nat} (hle : o + a ≤ size) (hle' : o' + a ≤ 2 * size)
+    (hpos : 0 < size) (b3 : want < 2 ^ 31) (b4 : size = 0 ∨ size = want) : o < 2 ^ 63 ∧ o' < 2 ^ 63 := by
+  omega
+
+private theorem gzRest_ofNat_inj {a b : Nat} (ha : a < 2 ^ 63) (hb : b < 2 ^ 63)
+    (h : Int64.ofNat a = Int64.ofNat b) : a = b := by
+  have h2 : (BitVec.ofNat 64 a).toNat = (BitVec.ofNat 64 b).toNat :=
+    congrArg BitVec.toNat (congrArg Int64.toBitVec h)
+  rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at h2
+  exact h2
+
+/-- W3 for the upper `gzwrite` layer: the working invariant (with `checkWriteIn`) plus the rest point give the
+tight write-mode input clause (`GzwwInClause 1` of `Zlib.Proof.GzwriteWrW3`, definitionally). -/
+theorem GzWriteRest.inClause {tP cX : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
+    (hinv : GzStateInvBase tP cX true tags gEnv m gw) (hr : GzWriteRest tags m gw.gzBid)
+    (hmode : readIntField? tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153)
+    {sz : Nat} (hsz : readNatField? tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz) (hpos : 0 < sz)
+    {inBid : BlockId} {inBlk : Block} (hin : gw.in? = some inBid) (hb : m.blocks inBid = some inBlk) :
+    ∃ nextIn availIn,
+      readField? tags m (.ptr gw.gzBid 136) "z_stream_s" "next_in" = some nextIn ∧
+      readNatField? tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some availIn ∧
+      ((availIn = 0 ∧ (nextIn = .null ∨ ∃ o ≤ 1 * sz, nextIn = .ptr inBid (Int64.ofNat o))) ∨
+       (∃ o : Nat, nextIn = .ptr inBid (Int64.ofNat o) ∧ o + availIn ≤ 1 * sz ∧
+         ∀ j < availIn, ∃ u : UInt8, inBlk.bytes (o + j) = .byte u)) := by
+  simp only [Nat.one_mul]
+  rcases hinv with ⟨_, _, _, _, mode, _, size, _, _, _, _, _, _, _, _, _, _,
+    f1, _, f3, _, _, _, _, _, _, _, _, _, _, _, _, _, b4, b5, _, _, _, _, _, _, _, _, _, hwrite⟩
+  have e1 : size = sz := Option.some.inj (f3.symm.trans hsz)
+  have e2 : mode = 31153 := Option.some.inj (f1.symm.trans hmode)
+  subst e1
+  obtain ⟨_, _, inBid', inBlk', hinw, hb1, _, _, _, _, hb6, hwin, _⟩ := hwrite ⟨hpos, e2⟩
+  rw [hin] at hinw; cases hinw
+  rw [hb] at hb1; cases hb1
+  obtain ⟨nextIn, availIn, hni, hav, hc⟩ := hwin rfl
+  refine ⟨nextIn, availIn, hni, hav, ?_⟩
+  rcases hr size hsz hpos hmode inBid hb6 nextIn availIn hni hav with hl | ⟨o, hno, hle⟩
+  · exact Or.inl hl
+  · rcases hc with ⟨ha0, _⟩ | ⟨o', hno', hle', hbytes⟩
+    · exact Or.inr ⟨o, hno, hle, fun j hj => absurd (ha0 ▸ hj) (Nat.not_lt_zero j)⟩
+    · rw [hno] at hno'
+      have hbd := gzRest_bounds hle hle' hpos b4 b5
+      have hoo : o = o' := gzRest_ofNat_inj hbd.1 hbd.2 (by injection hno')
+      subst hoo
+      exact Or.inr ⟨o, hno, hle, hbytes⟩
+
+/-- W10: no stream cell of the client view is the current `strerror` buffer (the form of
+`GzwriteApi.GzwaStrerrorApart`). -/
+def StreamsApartStrerror (v : ClientView) (os : OSState) : Prop :=
+  ∀ b k, (b, k) ∈ v.streams → os.strerrorBlk ≠ some b
 
 /-! ## 4. Unified Library Invariant (`ZlibInv`) & Ownership Partition -/
 
@@ -3929,7 +4037,9 @@ def ZlibInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∀ b, os.strerrorBlk = some b →
       ¬ owned b ∧ (m0.blocks b).isNone = true ∧ b ≠ os.errnoBlk ∧
       ∃ blk, m.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
-    (∀ gb ∈ v.gzFiles, GzStrmMsgSafe prog.tags m os gb)
+    (∀ gb ∈ v.gzFiles, GzStrmMsgSafe prog.tags m os gb) ∧
+    (∀ gb ∈ v.gzFiles, GzWriteRest prog.tags m gb) ∧
+    StreamsApartStrerror v os
 
 theorem ZlibInv.toBaseInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
@@ -4062,7 +4172,8 @@ theorem ZlibInv.init {globBase staticBase strBase : Nat → UInt64} {errnoBase :
     zErrmsgReady_of_initLibz hinit, [], [], rfl, rfl, List.nodup_nil, ?_,
     ?_, (fun _ hmem => by cases hmem), (fun _ hmem => by cases hmem),
     (fun _ hb => by rw [hall.base.strerror_none] at hb; cases hb),
-    (fun _ hgb => by simp [ClientView.empty] at hgb)⟩
+    (fun _ hgb => by simp [ClientView.empty] at hgb), (fun _ hgb => by simp [ClientView.empty] at hgb),
+    (fun _ _ hs => by simp [ClientView.empty] at hs)⟩
   · simp [allOwnedList]
   · intro b
     simp [allOwnedList]
@@ -4073,17 +4184,21 @@ theorem ZlibInv.clientFrame {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hcf : ClientFrame prog.tags m0 v owned m m' os os') :
     ZlibInv prog gEnv m0 os0 v owned m' os' := by
   rcases hinv with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe⟩
+    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart⟩
   have hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
       m'.blocks b = m.blocks b := by
     intro b blk hmb hbk hbp
     exact hcf.2.2.1 b (Or.inr (Or.inr (Or.inr (Or.inr ⟨blk, hmb, hbk, hbp⟩))))
   refine ⟨BaseInv.clientFrame hbase hcf, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_⟩
+    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_,
+    fun b k hbk => by rw [hcf.2.1]; exact hapart b k hbk⟩
   rotate_left 3
   · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
     exact (hsafe gw.gzBid hgb).congr_block
       (hcf.2.2.1 gw.gzBid (Or.inl ((hown _).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList]))))) hcf.2.1
+  · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
+    exact (hrest gw.gzBid hgb).congr_block
+      (hcf.2.2.1 gw.gzBid (Or.inl ((hown _).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList])))))
   · intro p hp
     rcases hst p hp with ⟨hss, hnotown, hnotwin⟩
     refine ⟨?_, hnotown, hnotwin⟩
@@ -4141,13 +4256,16 @@ theorem ZlibInv.roExt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hro : C99.Proof.ROExt m m') :
     ZlibInv prog gEnv m0 os0 v owned m' os := by
   rcases hinv with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe⟩
+    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart⟩
   refine ⟨BaseInv.roExt hbase hro, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_⟩
+    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_, hapart⟩
   rotate_left 3
   · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
     obtain ⟨blk, hblk, _⟩ := (hgz gw hg).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
     exact (hsafe gw.gzBid hgb).congr_block (hro.2.1 _ (mem_lt_nextBlock hblk)) rfl
+  · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
+    obtain ⟨blk, hblk, _⟩ := (hgz gw hg).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
+    exact (hrest gw.gzBid hgb).congr_block (hro.2.1 _ (mem_lt_nextBlock hblk))
   · intro p hp
     rcases hst p hp with ⟨hss, hnotown, hnotwin⟩
     refine ⟨?_, hnotown, hnotwin⟩
@@ -4177,6 +4295,22 @@ theorem ZlibInv.roExt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hro.2.1 b (mem_lt_nextBlock hblk)]
     exact hblk
 
+/-- The cell of every registered stream is an allocated block. -/
+theorem ZlibInv.stream_blk_some {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {b : BlockId} {k : StreamKind}
+    (hbk : (b, k) ∈ v.streams) : (m.blocks b).isSome = true := by
+  rcases hinv with ⟨_, _, _, _, streamWits, gzWits, hms, _, _, _, hown, hst, _⟩
+  rw [← hms] at hbk
+  obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hbk
+  have hb : p.1 = b := congrArg Prod.fst hpe
+  subst hb
+  rcases hst p hp with ⟨hss, hnotown, _⟩
+  have hown_st : owned p.2.stBid := (hown _).mpr (mem_allOwnedList_of_stream hp p.2.stBid_mem_ownedList)
+  have hne : p.1 ≠ p.2.stBid := fun heq => hnotown (heq ▸ hown_st)
+  rcases readField?_ptr_ne_some_blk hne hss.state_eq with ⟨blk, hblk⟩
+  simp [hblk]
+
 theorem ZlibInv.strerrorValid {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
@@ -4190,7 +4324,26 @@ theorem ZlibInv.gzMsgSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os) :
     ∀ gb ∈ v.gzFiles, GzStrmMsgSafe prog.tags m os gb :=
-  hinv.2.2.2.2.choose_spec.choose_spec.2.2.2.2.2.2.2.2
+  hinv.2.2.2.2.choose_spec.choose_spec.2.2.2.2.2.2.2.2.1
+
+/-- Every live `gzFile` handle is at its W3 rest point (`GzWriteRest`). -/
+theorem ZlibInv.gzWriteRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) :
+    ∀ gb ∈ v.gzFiles, GzWriteRest prog.tags m gb :=
+  hinv.2.2.2.2.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.1
+
+/-- W10: no registered stream cell is the current `strerror` buffer (discharges `hW10` /
+`GzwriteApi.GzwaStrerrorApart v os`, which has the same body). -/
+theorem ZlibInv.strerrorApart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) : StreamsApartStrerror v os :=
+  hinv.2.2.2.2.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.2
+
+/-- The bridge side condition on newly registered streams, for calls registering none. -/
+theorem noNewStreams {v v' : ClientView} {m : Mem} (h : ∀ x ∈ v'.streams, x ∈ v.streams) :
+    ∀ b k, (b, k) ∈ v'.streams → (b, k) ∉ v.streams → ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw :=
+  fun _ _ h1 h2 => absurd (h _ h1) h2
 
 /-- Well-formedness and disjointness of `os.strerrorBlk` against a protected block set `disj`
 (threaded across `gzread` / `gzwrite` internal step invariants so `gz_error` and `ZlibInv`

@@ -116,7 +116,7 @@ def GzwaFlushTail3Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (con
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 →
     FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m3 os { gw with msg? := none } →
     readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some 0 →
-    0 ≤ fl.toInt → fl.toInt ≤ 4 →
+    0 ≤ fl.toInt → fl.toInt ≤ 4 → GzwaRest prog.tags m3 gw.gzBid →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzflush (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, .int .i32 fl]).onReturn →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
@@ -128,7 +128,7 @@ def GzwaFlushTail3Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (con
 theorem gzwa_flush_tail2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {contracts : ContractEnv} (HT3 : GzwaFlushTail3Hyp prog gEnv m0 os0 contracts) :
     GzwaFlushTail2Hyp prog gEnv m0 os0 contracts := by
-  intro m os gw fl k m3 hlib hinv0 hfresh hstrv hmode _ hinv3 heff3 hmode3 herr3 hk
+  intro m os gw fl k m3 hlib hinv0 hfresh hstrv hmode _ hinv3 heff3 hmode3 herr3 hrest3 hk
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   have F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m3 os { gw with msg? := none } :=
     gzwa_frozenStep_clearMsg ⟨hlib, hinv0, hmode, hfresh, hstrv, gzStrmMsgSafe_of_write hmode⟩ heff3
@@ -152,9 +152,9 @@ theorem gzwa_flush_tail2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dsimp only [SymState.exitFn, List.map]; rw [hk, hfs]
     refine ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => ?_⟩⟩
     cases gzWitness_eq_of_inv hb0 hi0 hinv0
-    exact ⟨_, F⟩
+    exact ⟨_, F, hrest3⟩
   · have h0 : 0 ≤ fl.toInt := by simpa using hP
     have h4 : fl.toInt ≤ 4 := by simpa using hQ
-    exact HT3 m os gw fl k m3 hlib hinv0 hfresh hstrv hmode F herr3 h0 h4 hk
+    exact HT3 m os gw fl k m3 hlib hinv0 hfresh hstrv hmode F herr3 h0 h4 hrest3 hk
 
 end Zlib.Proof.GzwriteApi

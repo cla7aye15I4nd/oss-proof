@@ -22,6 +22,34 @@ set_option maxHeartbeats 4000000
 /-- The `max_insert` value: `strstart + lookahead - 3` in `uInt` arithmetic. -/
 def dbK2_MIok (MI : BitVec 32) (ss look : Nat) : Prop := MI.toNat = (ss + look + (2 ^ 32 - 3)) % 2 ^ 32
 
+theorem dbK2_vu (x : BitVec IntKind.u32.bits) : BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32 x) = x := by
+  show BitVec.ofInt 32 (x.toNat : Int) = x
+  rw [BitVec.ofInt_natCast]
+  exact BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt x.isLt)
+
+theorem dbK2_tn (x : BitVec IntKind.u32.bits) :
+    (BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32 x)).toNat = x.toNat := by
+  rw [dbK2_vu]
+
+theorem dbK2_tn32 (n : Nat) :
+    (BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32 (BitVec.ofNat 32 n))).toNat = n % 4294967296 := by
+  show (BitVec.ofInt 32 ((BitVec.ofNat 32 n).toNat : Int)).toNat = _
+  rw [BitVec.ofInt_natCast, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_mod]
+
+theorem dbK2_c3 : (BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.i32 (BitVec.ofInt IntKind.i32.bits 3))).toNat = 3 :=
+  rfl
+
+theorem dbK2_mi_val (ss look : Nat) :
+    (BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32
+      (BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32
+        (BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32 (BitVec.ofNat 32 ss)) +
+          BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32 (BitVec.ofNat 32 look)))) -
+        BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.i32 (BitVec.ofInt IntKind.i32.bits 3))))).toNat =
+      (ss + look + (2 ^ 32 - 3)) % 2 ^ 32 := by
+  have e32 : (2 : Nat) ^ IntKind.u32.bits = 4294967296 := rfl
+  rw [dbK2_tn, BitVec.toNat_sub, dbK2_tn, BitVec.toNat_add, dbK2_tn32, dbK2_tn32, dbK2_c3, e32]
+  omega
+
 def dbK2_PrevRestVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
@@ -35,16 +63,16 @@ def dbK2_PrevRestVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (user
     dbK2_MIok MI ss look →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
+        (2504 + 4 * fdDCode (dbK4_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbK4_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     Sem.readVal prog.tags m7 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
     Sem.readVal prog.tags m7 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (ss - 1 - pm) + 0)) (.int .u16) =
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbK4_ud ss pm) + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
     (∀ pblk7, m7.blocks pbufBid = some pblk7 →
-      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((ss - 1 - pm) % 256)) ∧
-      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((ss - 1 - pm) / 256)) ∧
+      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbK4_ud ss pm) % 256)) ∧
+      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbK4_ud ss pm) / 256)) ∧
       pblk7.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3))) →
     (bfv.toInt ≠ 0 ↔ sn + 3 = se) →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
@@ -67,16 +95,16 @@ def dbK2_PrevLoopVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (user
     dbK2_MIok MI ss look →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
+        (2504 + 4 * fdDCode (dbK4_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbK4_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     Sem.readVal prog.tags m7 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
     Sem.readVal prog.tags m7 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (ss - 1 - pm) + 0)) (.int .u16) =
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbK4_ud ss pm) + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
     (∀ pblk7, m7.blocks pbufBid = some pblk7 →
-      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((ss - 1 - pm) % 256)) ∧
-      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((ss - 1 - pm) / 256)) ∧
+      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbK4_ud ss pm) % 256)) ∧
+      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbK4_ud ss pm) / 256)) ∧
       pblk7.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3))) →
     (bfv.toInt ≠ 0 ↔ sn + 3 = se) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
@@ -102,16 +130,16 @@ def dbK2_PrevLoop2VCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (use
     dbK2_MIok MI ss look →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
+        (2504 + 4 * fdDCode (dbK4_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbK4_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     Sem.readVal prog.tags m7 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
     Sem.readVal prog.tags m7 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (ss - 1 - pm) + 0)) (.int .u16) =
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbK4_ud ss pm) + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
     (∀ pblk7, m7.blocks pbufBid = some pblk7 →
-      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((ss - 1 - pm) % 256)) ∧
-      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((ss - 1 - pm) / 256)) ∧
+      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbK4_ud ss pm) % 256)) ∧
+      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbK4_ud ss pm) / 256)) ∧
       pblk7.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3))) →
     (bfv.toInt ≠ 0 ↔ sn + 3 = se) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
@@ -185,7 +213,7 @@ theorem dbK2_prevArm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨b_lc, blk_lc, _, _, _, _, _, _, _, hrd_lc⟩ := h._length_code_prop
       obtain ⟨bv_lc, _, hbv_lc_eq, hbv_lt⟩ := hrd_lc (ml - 3) (by omega)
       unfold rlLIdx; rw [← hbv_lc_eq]; omega
-    have hdc30 : fdDCode (ss - 1 - pm) < 30 := fdDCode_lt h (by omega) hd
+    have hdc30 : fdDCode (dbK4_ud ss pm) < 30 := fdDCode_lt h hms1.2 hd
     rw [htbm.readVal1_nat_unchanged hsb (by omega) (fun j hj hP => by
       rw [sizeofTy_int] at hj; dsimp only [IntKind.bytes, IntKind.bits] at hj; omega)]
     exact hserd
@@ -207,7 +235,7 @@ theorem dbK2_prevArm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [hex]
   simp only [hL', List.length_nil]
   exact hR K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf oldL oldD _ m7
-    bfv hctx hpost h3 hle hFa (by unfold dbK2_MIok; omega) htbm hsn7 hL7 hD7
+    bfv hctx hpost h3 hle hFa (dbK2_mi_val ss look) htbm hsn7 hL7 hD7
     (fun pblk' hp' => by rw [hp7, Option.some.injEq] at hp'; subst hp'; exact ⟨hb0, hb1, hb2⟩) hbfv
 
 theorem dbK2_prevRest_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -344,7 +372,7 @@ def dbK2_PrevLoop3VCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (use
     dbK2_MIok MI ss look →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
+        (2504 + 4 * fdDCode (dbK4_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbK4_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
     BlkMut m8 m9 stBid (fun i => 184 ≤ i ∧ i < 184 + 4) →
@@ -367,7 +395,7 @@ def dbK2_LoopEntryObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pr
     dbK2_MIok MI ss look →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
+        (2504 + 4 * fdDCode (dbK4_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbK4_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
     BlkMut m8 m9 stBid (fun i => 184 ≤ i ∧ i < 184 + 4) →
@@ -451,6 +479,15 @@ theorem dbK2_prevLoop2_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun s1 hex => hTail K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf
       oldL oldD MI m7 m8 m9 bfv s1 hctx hpost h3 hle hFa htbm hsn7 hL7 hD7 hby hbfv hbm8 hrd8 hbm9 hrd9 hex)
 
+/-- The match-available arm's obligation does not depend on the prev-arm loop annotation. -/
+theorem dbK2_maArm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (userExt : ExtHandler)
+    (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
+    {insInv insInv' : SymState → Nat → SymState → Prop} {insMeas insMeas' : SymState → Nat}
+    (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas) :
+    dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv' insMeas' := hMa
+
+
 /-- `deflate_slow` with the prev-match arm's insert loop proved (annotation `dbK2_insInv` / `dbH2_insMeas`);
 remaining: the loop-entry facts `hEntry` and the arm's final flush / glue `hFl`. -/
 noncomputable def dbK2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -463,7 +500,7 @@ noncomputable def dbK2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
     (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
-      (dbK2_insInv prog) (dbH2_insMeas prog.tags))
+      (dbH2_insInv prog) (dbH2_insMeas prog.tags))
     (hLv : dbG6_SlowLevelClause prog gEnv m0 os0)
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
@@ -473,6 +510,6 @@ noncomputable def dbK2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (dbK2_prevRest_of h userExt _ _ _ _ (dbK2_prevLoop_of h userExt _ _ _ _
         (dbK2_prevLoop2_of userExt _ _ _ _ (dbK2_prevLoop3_holds h userExt _ _ _ _ hEntry)
           (dbH2_prevTail_of h userExt _ _ _ _ hFl)))))
-    hMa hLv hI2
+    (dbK2_maArm_of userExt _ _ _ _ hMa) hLv hI2
 
 end Zlib.Proof

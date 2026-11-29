@@ -172,13 +172,13 @@ theorem gzseek64_copy_body_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : 
       | none => rw [hmg] at hmsg_m; rw [hmsg5_eq]; exact Or.inl hmsg_m
       | some mb => rw [hmg] at hmsg_m; obtain ⟨ml, ⟨mblk, hmb, hmk, hmp, _, _⟩, hml, hmf⟩ := hmsg_m
                    have hmb_eq5 := heff5.2.2.2.2.1 mb (Option.isSome_iff_exists.mpr ⟨mblk, hmb⟩) (hnt5 mb (hmb_ne mb hmg).1) id id (by rw [hlib.2.2.errnoBlkEq]; exact (hfresh mb (by simp [GzWitness.ownedList, hmg])).2) (fun _ => rfl)
-                   exact ⟨b2 (by simp [hmg]), hmsg5_eq.trans hmf, mblk, hmb_eq5.trans hmb, hmk, hmp, ml, by rwa [strlenAt_of_blocks_eq hmb_eq5]⟩
+                   exact ⟨b2.1 (by simp [hmg]), hmsg5_eq.trans hmf, mblk, hmb_eq5.trans hmb, hmk, hmp, ml, by rwa [strlenAt_of_blocks_eq hmb_eq5]⟩
     · rintro _ m6 os6 ⟨rfl, hos6, _, _, _, gbe, _, mbe?, mbe'?, hargs_e, hst_e, _, heff_e, hnull_e, hmn_e, hfr_e, _, herr_e⟩
       subst os6; injection hargs_e with h1 hr1; subst h1; injection hst_e with hgb; subst hgb; injection hr1 with h2 hr2; cases h2; injection hr2 with h3 _; subst h3
       obtain ⟨hmbe'_none, _⟩ := hnull_e rfl; subst hmbe'_none
       have hmbe_eq : mbe? = gw.msg? := by
         cases hme : mbe? with
-        | none => cases hmg : gw.msg? with | none => rfl | some mb0 => exfalso; rw [hmg] at hmsg_m; exact (hmn_e hme).elim (fun hn => by rw [hmsg5_eq, hmsg_m.choose_spec.2.2] at hn; cases hn) (fun hm4 => by rw [herr5] at hm4; cases hm4; exact b2 (by simp [hmg]) rfl)
+        | none => cases hmg : gw.msg? with | none => rfl | some mb0 => exfalso; rw [hmg] at hmsg_m; exact (hmn_e hme).elim (fun hn => by rw [hmsg5_eq, hmsg_m.choose_spec.2.2] at hn; cases hn) (fun hm4 => by rw [herr5] at hm4; cases hm4; exact b2.1 (by simp [hmg]) rfl)
         | some mb => obtain ⟨hmf5, _, _⟩ := hfr_e mb hme; cases hmg : gw.msg? with
                      | none => exfalso; rw [hmg] at hmsg_m; rw [hmsg5_eq, hmsg_m] at hmf5; cases hmf5
                      | some mb0 => rw [hmg] at hmsg_m; rw [hmsg5_eq, hmsg_m.choose_spec.2.2] at hmf5; cases hmf5; rfl
@@ -251,6 +251,8 @@ theorem gzseek64_copy_body_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : 
       cases gzWitness_eq_of_inv hbid2.symm hinv0 hinv2
       exact ⟨hgz_inv8, fun _ hmb => gw_msg_owned_not_clear hnd hmb,
         gzStrmMsgSafe_of_osLocalEffect h heff8 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
-          (fun r hr _ => by simp only [mrCp, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega))⟩
+          (fun r hr _ => by simp only [mrCp, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega)),
+        fun _ => gzWriteRest_of_osLocalEffect_read h heff8 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
+          (fun r hr _ => by simp only [mrCp, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega)) hmr_eq⟩
 
 end Zlib.Proof

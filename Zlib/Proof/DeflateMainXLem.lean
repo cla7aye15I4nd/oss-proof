@@ -201,11 +201,77 @@ theorem dmX_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact hx.2.2.2 _ _ _ r dw0 aO' p' rfl hr hr2 hinvm ((readNatField?_congr_block _ hSd).symm.trans h1) h2
       ((readNatField?_congr_block _ hTd).symm.trans h3)
 
+/-- `DeflateXExtraT` only reads the stream and state blocks of the post memory. -/
+theorem dmXET_post_congr {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {args : List Val} {ret : Val}
+    (hb : ∀ sb soff (flush : BitVec IntKind.i32.bits) dw, args = [.ptr sb soff, .int .i32 flush] →
+      DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+      m2.blocks sb = m1.blocks sb ∧ m2.blocks dw.stBid = m1.blocks dw.stBid)
+    (hx : DeflateMain.DeflateXExtraT prog gEnv m args ret m1) : DeflateMain.DeflateXExtraT prog gEnv m args ret m2 := by
+  refine ⟨fun sb soff fl r dw aO' ha hr hr2 hi h1 h2 => ?_, fun sb soff fl r dw ha hr hr2 hf hi => ?_,
+    fun hs r hr hr2 sb soff fl dw sn ha hi h1 h2 => ?_⟩
+  · obtain ⟨e, eT⟩ := hb sb soff fl dw ha hi
+    rw [readIntField?_congr_block _ eT]
+    exact hx.1 sb soff fl r dw aO' ha hr hr2 hi ((readNatField?_congr_block _ e).symm.trans h1) h2
+  · obtain ⟨_, eT⟩ := hb sb soff fl dw ha hi
+    rw [readIntField?_congr_block _ eT]
+    exact hx.2.1 sb soff fl r dw ha hr hr2 hf hi
+  · obtain ⟨_, eT⟩ := hb sb soff fl dw ha hi
+    rw [readNatField?_congr_block _ eT] at h1
+    obtain ⟨bs, ss, b1, b2, b3⟩ := hx.2.2 hs r hr hr2 sb soff fl dw sn ha hi h1 h2
+    exact ⟨bs, ss, (readIntField?_congr_block _ eT).trans b1, (readNatField?_congr_block _ eT).trans b2, b3⟩
+
+theorem dmXET_ext {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {args : List Val} {ret : Val}
+    (hblks : ∀ b, m2.blocks b = m1.blocks b) (hx : DeflateMain.DeflateXExtraT prog gEnv m args ret m1) :
+    DeflateMain.DeflateXExtraT prog gEnv m args ret m2 :=
+  dmXET_post_congr (fun _ _ _ _ _ _ => ⟨hblks _, hblks _⟩) hx
+
+/-- `DeflateXExtraT` under the stack-slot drop. -/
+theorem dmXET_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m) (hpre : DeflatePre prog gEnv m0 os0 m_clean os args)
+    (hx : DeflateMain.DeflateXExtraT prog gEnv m args rv m_after) :
+    DeflateMain.DeflateXExtraT prog gEnv m_clean args rv (dropBlks m_after bs) := by
+  obtain ⟨_, sp, fl, rfl, hst⟩ := hpre
+  rcases hst with rfl | ⟨sb, soff, dw0, _, _, _, _, _, _, rfl, htc, hinv0, _⟩
+  · refine ⟨fun _ _ _ _ _ _ ha => ?_, fun _ _ _ _ _ ha => ?_, fun _ _ _ _ _ _ _ _ _ ha => ?_⟩ <;> cases ha
+  obtain ⟨_, _, sblk, hpt2, hsb, _⟩ := htc; cases hpt2
+  have hsbn := hslot.not_mem_of_some hsb
+  have hS : m.blocks sb = m_clean.blocks sb := hslot.agree sb hsbn
+  have hSd := dropBlks_blocks_not_mem m_after bs hsbn
+  have hnot_own : ∀ b ∈ dw0.ownedList, b ∉ bs := fun b hb => by
+    obtain ⟨blk, hblk, _⟩ := hinv0.owned_heap b hb; exact hslot.not_mem_of_some hblk
+  have hstn := hnot_own _ (by simp [DeflateWitness.ownedList] : dw0.stBid ∈ dw0.ownedList)
+  have hT : m.blocks dw0.stBid = m_clean.blocks dw0.stBid := hslot.agree _ hstn
+  have hTd := dropBlks_blocks_not_mem m_after bs hstn
+  have hinvm := DeflateApi.DeflateStateInv.slot hslot ⟨sblk, hsb⟩ hinv0
+  refine ⟨fun sb' soff' fl' r dw aO' ha hr hr2 hi h1 h2 => ?_, fun sb' soff' fl' r dw ha hr hr2 hf hi => ?_,
+    fun hs r hr hr2 sb' soff' fl' dw sn ha hi h1 h2 => ?_⟩
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv0 hi; subst e
+    rw [readIntField?_congr_block _ hTd]
+    exact hx.1 _ _ _ r dw0 aO' rfl hr hr2 hinvm ((readNatField?_congr_block _ hSd).symm.trans h1) h2
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv0 hi; subst e
+    rw [readIntField?_congr_block _ hTd]
+    exact hx.2.1 _ _ _ r dw0 rfl hr hr2 hf hinvm
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv0 hi; subst e
+    have hs' : DeflateMain.DeflateSymRestAt prog gEnv m [.ptr sb soff, .int .i32 fl] m := by
+      intro sb2 soff2 fl2 dw sn2 ha2 hi2 g1 g2
+      obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha2
+      have e := deflateStateInv_unique_de hinvm hi2; subst e
+      rw [readNatField?_congr_block _ hT] at g1
+      obtain ⟨bs', ss', b1, b2, b3⟩ := hs _ _ _ dw0 sn2 rfl hinv0 g1 g2
+      exact ⟨bs', ss', (readIntField?_congr_block _ hT).trans b1, (readNatField?_congr_block _ hT).trans b2, b3⟩
+    rw [readNatField?_congr_block _ hTd] at h1
+    obtain ⟨bs', ss', b1, b2, b3⟩ := hx.2.2 hs' r hr hr2 _ _ _ dw0 sn rfl hinvm h1 h2
+    exact ⟨bs', ss', (readIntField?_congr_block _ hTd).trans b1, (readNatField?_congr_block _ hTd).trans b2, b3⟩
+
 /-- `DeflatePostW` frame obligations. -/
 theorem dm_frameW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : DeflateMainFrameW prog gEnv m0 os0 :=
-  ⟨fun hs hp hpo => dm_heffC hs hp hpo.1,
-   fun hle hb hpo => ⟨frozenDeflatePostC_ext hle hb hpo.1, dmX_ext hb hpo.2⟩,
-   fun hs hk hp hpo => ⟨dm_dropC hs hk hp hpo.1, dmX_drop hs hp hpo.2⟩⟩
+  ⟨fun hs hp hpo => dm_heffC hs hp hpo.1.1,
+   fun hle hb hpo => ⟨⟨frozenDeflatePostC_ext hle hb hpo.1.1, dmX_ext hb hpo.1.2⟩, dmXET_ext hb hpo.2⟩,
+   fun hs hk hp hpo => ⟨⟨dm_dropC hs hk hp hpo.1.1, dmX_drop hs hp hpo.1.2⟩, dmXET_drop hs hp hpo.2⟩⟩
 
 /-- Reads of `avail_in` / `avail_out` survive the `ERR_RETURN` `msg` write. -/
 theorem dm_msgw_nat {tags : TypeEnv} {m mc m1 : Mem} {os : OSState} {sb : BlockId} {soff : Int64}
@@ -224,13 +290,13 @@ theorem dmX_null {prog : Prog} {gEnv : Env} {m m' : Mem} {ret : Val} {flush : Bi
 
 /-- `DeflateXC` over the `last_flush = flush` write: the measure only drops at `m3`. -/
 theorem dmXC_lift_lf {prog : Prog} {gEnv : Env} {m m3 m' : Mem} {ret : Val} {sb : BlockId} {soff : Int64}
-    {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} (f0 : 0 ≤ flush.toInt)
+    {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} (_f0 : 0 ≤ flush.toInt)
     (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw)
     (hinv3 : DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw)
     (hS : m3.blocks sb = m.blocks sb)
     (hTF : ∀ fld, fld ≠ "last_flush" → readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
       readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld)
-    (hlf3 : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt)
+    (_hlf3 : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt)
     {lf : Int} (hlf : readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf)
     (hx : DeflateXCL prog gEnv m3 [.ptr sb soff, .int .i32 flush] ret m' lf) :
     DeflateXC prog gEnv m [.ptr sb soff, .int .i32 flush] ret m' := by
@@ -241,7 +307,7 @@ theorem dmXC_lift_lf {prog : Prog} {gEnv : Env} {m m3 m' : Mem} {ret : Val} {sb 
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => by unfold readIntField?; rw [hTF fld hf]
   refine ⟨fun sb' soff' fl r aI' aO' ha hr hf hr2 hst h1 h2 h3 => ?_,
-    fun sb' soff' dw' fl aI aI' aO aO' ha hi hg f0' f5 h1 h2 h3 h4 hlt _ => ?_,
+    fun sb' soff' dw' fl aI aI' aO aO' ha hi hg f0' f5 h1 h2 h3 h4 hlt hguard => ?_,
     fun sb' soff' fl dw' aO ha hi f0' f5 f4 hlf' hai hpd hao hpos => ?_,
     fun sb' soff' fl r dw' aO' p' ha hr hr2 hi h1 h2 h3 => ?_⟩
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
@@ -252,15 +318,14 @@ theorem dmXC_lift_lf {prog : Prog} {gEnv : Env} {m m3 m' : Mem} {ret : Val} {sb 
     have e := deflateStateInv_unique_de hinv hi; subst e
     have hlt3 := hx.2.1 _ _ dw _ aI aI' aO aO' rfl hinv3 ((hTF _ (by decide)).trans hg) f0' f5
       ((readNatField?_congr_block _ hS).trans h1) h2 ((readNatField?_congr_block _ hS).trans h3) h4 hlt
-      (fun hl => by rw [hlf3] at hl; injection hl with e; omega)
-    refine dm_t5' _ _ _ ?_ ?_ ?_ ?_ ?_ hlt3 <;> unfold deflateFlushMeasure deflateEmitTuple <;>
+      (fun hl => hguard (by rw [hlf, hl]))
+    have heq : deflateFlushMeasureL prog.tags m3 dw aI flush.toInt lf =
+        deflateFlushMeasure prog.tags m dw aI flush.toInt := by
+      unfold deflateFlushMeasureL deflateFlushMeasure deflateEmitTuple
       simp only [hTN "lookahead" (by decide), hTN "match_available" (by decide), hTI "level" (by decide),
         hTN "strstart" (by decide), hTI "block_start" (by decide), hTN "sym_next" (by decide),
-        hTI "status" (by decide), hTI "wrap" (by decide), hTN "pending" (by decide), hlf3, Option.getD_some,
-        true_or, ↓reduceIte, Nat.add_zero]
-    · exact Nat.le_add_right _ _
-    · intro _; have : ¬ flush.toInt = -1 := by omega
-      simp only [this, ↓reduceIte]; exact Nat.zero_le _
+        hTI "status" (by decide), hTI "wrap" (by decide), hTN "pending" (by decide), hlf, Option.getD_some]
+    rwa [heq] at hlt3
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv hi; subst e
     exact hx.2.2.1 _ _ _ dw aO rfl hinv3 f0' f5 f4 (by rw [hlf] at hlf'; exact Option.some.inj hlf')
@@ -274,5 +339,203 @@ theorem dm_msgw_blk {tags : TypeEnv} {mc m1 : Mem} {os : OSState} {sb : BlockId}
     {vals : FieldVals} (sh : SymHeap1 tags mc os m1 os sb soff zStreamSchema vals ["msg"] (fun _ => False))
     {b : BlockId} (hb : b ≠ sb) (hs : (mc.blocks b).isSome) : m1.blocks b = mc.blocks b :=
   sh.eff.2.2.1 b hs (fun ⟨r, hr, h1⟩ => by simp only [List.mem_singleton] at hr; subst hr; exact hb h1.symm) id id
+
+
+/-- Correction 33: the `m3`-relative clause implies the `lf`-relative one when `last_flush = flush` is stored. -/
+theorem DeflateProgressG.toL {prog : Prog} {gEnv : Env} {m3 m' : Mem} {sb : BlockId} {soff : Int64}
+    {flush : BitVec IntKind.i32.bits} (lf : Int) (f0 : 0 ≤ flush.toInt)
+    (hlf3 : ∀ dw, DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw →
+      readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt)
+    (h : DeflateProgressG prog gEnv m3 [.ptr sb soff, .int .i32 flush] m') :
+    DeflateProgressGL prog gEnv m3 [.ptr sb soff, .int .i32 flush] m' lf := by
+  intro sb' soff' dw fl aI aI' aO aO' ha hi hg f0' f5 h1 h2 h3 h4 hlt _
+  obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+  have hl3 := hlf3 dw hi
+  have hlt3 := h _ _ dw _ aI aI' aO aO' rfl hi hg f0' f5 h1 h2 h3 h4 hlt
+    (fun hl => by rw [hl3] at hl; injection hl with e; omega)
+  refine dm_t5' _ _ _ ?_ ?_ ?_ ?_ ?_ hlt3 <;> unfold deflateFlushMeasureL deflateFlushMeasure <;>
+    simp only [hl3, Option.getD_some, true_or, ↓reduceIte, Nat.add_zero]
+  · exact Nat.le_add_right _ _
+  · intro _; have : ¬ flush.toInt = -1 := by omega
+    simp only [this, ↓reduceIte]; exact Nat.zero_le _
+
+
+/-- `DeflateXExtraC` lifted over the `last_flush` store (`m → m3`), as `dmXC_lift_lf`. -/
+theorem dmXEC_lift {prog : Prog} {gEnv : Env} {m m3 m' : Mem} {ret : Val} {sb : BlockId} {soff : Int64}
+    {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness}
+    (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw)
+    (hinv3 : DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw)
+    (hTF : ∀ fld, fld ≠ "last_flush" → readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
+      readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld)
+    (hx : DeflateMain.DeflateXExtraC prog gEnv m3 [.ptr sb soff, .int .i32 flush] ret m') :
+    DeflateMain.DeflateXExtraC prog gEnv m [.ptr sb soff, .int .i32 flush] ret m' := by
+  have hTN : ∀ fld, fld ≠ "last_flush" → readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
+      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld :=
+    fun fld hf => by unfold readNatField?; rw [hTF fld hf]
+  have hTI : ∀ fld, fld ≠ "last_flush" → readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
+      readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld :=
+    fun fld hf => by unfold readIntField?; rw [hTF fld hf]
+  have hS3 : ∀ m'', DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m'' →
+      DeflateMain.DeflateSymRestAt prog gEnv m [.ptr sb soff, .int .i32 flush] m'' := by
+    intro m'' h sb' soff' fl dw' sn ha hi
+    obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv hi; subst e
+    exact h _ _ _ dw sn rfl hinv3
+  refine ⟨fun sb' soff' fl r dw' aO' ha hr hr2 hi h1 h2 => ?_, fun hf => ?_, fun hs => ?_⟩
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv hi; subst e
+    exact hx.1 _ _ _ r dw aO' rfl hr hr2 hinv3 h1 h2
+  · have hf3 : DeflateMain.DeflateEntryFin prog gEnv m3 [.ptr sb soff, .int .i32 flush] := by
+      intro sb' soff' fl dw' ha hi h6
+      obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+      have e := deflateStateInv_unique_de hinv3 hi; subst e
+      exact hf _ _ _ dw rfl hinv (by rw [← hTI _ (by decide)]; exact h6)
+    intro sb' soff' fl r dw' ha hr hr2 hf4 hi
+    obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv hi; subst e
+    exact hx.2.1 hf3 _ _ _ r dw rfl hr hr2 hf4 hinv3
+  · have hs3 : DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3 := by
+      intro sb' soff' fl dw' sn ha hi h1 h2
+      obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+      have e := deflateStateInv_unique_de hinv3 hi; subst e
+      rw [hTN _ (by decide)] at h1
+      obtain ⟨bs, ss, b1, b2, b3⟩ := hs _ _ _ dw sn rfl hinv h1 h2
+      exact ⟨bs, ss, (hTI _ (by decide)).trans b1, (hTN _ (by decide)).trans b2, b3⟩
+    intro r hr hr2
+    exact hS3 _ (hx.2.2 hs3 r hr hr2)
+
+
+/-- `Z_STREAM_ERROR` returns owe no extra clause. -/
+theorem dmXET_r2 {prog : Prog} {gEnv : Env} {m m' : Mem} {args : List Val} {r : BitVec IntKind.i32.bits}
+    (hr : r.toInt = -2) : DeflateMain.DeflateXExtraT prog gEnv m args (.int .i32 r) m' :=
+  ⟨fun _ _ _ r' _ _ _ he hne => absurd (by injection he with _ e; subst e; exact hr) hne,
+   fun _ _ _ r' _ _ he hne => absurd (by injection he with _ e; subst e; exact hr) hne,
+   fun _ r' he hne => absurd (by injection he with _ e; subst e; exact hr) hne⟩
+
+theorem dmXEC_r2 {prog : Prog} {gEnv : Env} {m m' : Mem} {args : List Val} {r : BitVec IntKind.i32.bits}
+    (hr : r.toInt = -2) : DeflateMain.DeflateXExtraC prog gEnv m args (.int .i32 r) m' :=
+  ⟨fun _ _ _ r' _ _ _ he hne => absurd (by injection he with _ e; subst e; exact hr) hne,
+   fun _ _ _ _ r' _ _ he hne => absurd (by injection he with _ e; subst e; exact hr) hne,
+   fun _ r' he hne => absurd (by injection he with _ e; subst e; exact hr) hne⟩
+
+
+/-- The `sym_next` rest clause is carried by an unchanged state block. -/
+theorem dm_symRest_stEq {prog : Prog} {gEnv : Env} {m m1 m' : Mem} {args : List Val}
+    (hst : ∀ sb soff (flush : BitVec IntKind.i32.bits) dw, args = [.ptr sb soff, .int .i32 flush] →
+      DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw → m'.blocks dw.stBid = m1.blocks dw.stBid)
+    (hs : DeflateMain.DeflateSymRestAt prog gEnv m args m1) : DeflateMain.DeflateSymRestAt prog gEnv m args m' := by
+  intro sb soff fl dw sn ha hi h1 h2
+  have e := hst sb soff fl dw ha hi
+  rw [readNatField?_congr_block _ e] at h1
+  obtain ⟨bs, ss, b1, b2, b3⟩ := hs sb soff fl dw sn ha hi h1 h2
+  exact ⟨bs, ss, (readIntField?_congr_block _ e).trans b1, (readNatField?_congr_block _ e).trans b2, b3⟩
+
+/-- The not-finish clause when `status` did not change. -/
+theorem dm_notFin_stEq {prog : Prog} {gEnv : Env} {m m' : Mem} {args : List Val} {ret : Val}
+    (hst : ∀ sb soff (flush : BitVec IntKind.i32.bits) dw, args = [.ptr sb soff, .int .i32 flush] →
+      DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+      readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "status" =
+        readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status")
+    (hfin : DeflateMain.DeflateEntryFin prog gEnv m args) :
+    DeflateMain.DeflateNotFinishState prog gEnv m args ret m' := by
+  intro sb soff fl r dw ha hr hr2 hf4 hi
+  rw [hst sb soff fl dw ha hi]
+  intro h6; exact hf4 (hfin sb soff fl dw ha hi h6)
+
+theorem dmXEC_stEq {prog : Prog} {gEnv : Env} {m m' : Mem} {args : List Val} {ret : Val}
+    (hst : ∀ sb soff (flush : BitVec IntKind.i32.bits) dw, args = [.ptr sb soff, .int .i32 flush] →
+      DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw → m'.blocks dw.stBid = m.blocks dw.stBid)
+    (hlo : DeflateMain.DeflateLastFlushOut prog gEnv m args ret m') :
+    DeflateMain.DeflateXExtraC prog gEnv m args ret m' :=
+  ⟨hlo, fun hf => dm_notFin_stEq (fun sb soff fl dw ha hi => readIntField?_congr_block _ (hst sb soff fl dw ha hi)) hf,
+   fun hs _ _ _ => dm_symRest_stEq hst hs⟩
+
+theorem dmXET_stEq {prog : Prog} {gEnv : Env} {m m' : Mem} {args : List Val} {ret : Val}
+    (hst : ∀ sb soff (flush : BitVec IntKind.i32.bits) dw, args = [.ptr sb soff, .int .i32 flush] →
+      DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw → m'.blocks dw.stBid = m.blocks dw.stBid)
+    (hfin : DeflateMain.DeflateEntryFin prog gEnv m args)
+    (hlo : DeflateMain.DeflateLastFlushOut prog gEnv m args ret m') :
+    DeflateMain.DeflateXExtraT prog gEnv m args ret m' :=
+  (dmXEC_stEq hst hlo).toT hfin
+
+
+theorem dm_pre_sbo {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness}
+    (hpre : DeflatePre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush])
+    (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw) : sb ∉ dw.ownedList := by
+  obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
+  injection hargs with e1 _
+  rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, hinv0, _, _, _, _, _, _, _, hsbo, _⟩
+  · subst hbad; cases e1
+  subst hpt; injection e1 with e1 e2; subst e1 e2
+  have e' := deflateStateInv_unique_de hinv0 hinv; subst e'
+  exact hsbo
+
+
+/-- `DeflateXExtraC` when `status` and the `sym_next` fields did not change. -/
+theorem dmXEC_fld {prog : Prog} {gEnv : Env} {m m' : Mem} {args : List Val} {ret : Val}
+    (hF : ∀ sb soff (flush : BitVec IntKind.i32.bits) dw, args = [.ptr sb soff, .int .i32 flush] →
+      DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+      ∀ fld ∈ (["status", "sym_next", "block_start", "strstart"] : List String),
+        readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" fld =
+          readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld)
+    (hlo : DeflateMain.DeflateLastFlushOut prog gEnv m args ret m') :
+    DeflateMain.DeflateXExtraC prog gEnv m args ret m' := by
+  refine ⟨hlo, fun hf sb soff fl r dw ha hr hr2 hf4 hi => ?_, fun hs r hr hr2 sb soff fl dw sn ha hi h1 h2 => ?_⟩
+  · have e : readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "status" =
+        readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" := by
+      unfold readIntField?; rw [hF sb soff fl dw ha hi "status" (by decide)]
+    rw [e]; intro h6; exact hf4 (hf sb soff fl dw ha hi h6)
+  · have eN : ∀ f ∈ (["sym_next", "strstart"] : List String),
+        readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" f =
+          readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" f := fun f hf => by
+      unfold readNatField?; rw [hF sb soff fl dw ha hi f (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢; rcases hf with rfl | rfl <;> simp)]
+    have eB : readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "block_start" =
+        readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "block_start" := by
+      unfold readIntField?; rw [hF sb soff fl dw ha hi "block_start" (by decide)]
+    rw [eN _ (by decide)] at h1
+    obtain ⟨bs, ss, b1, b2, b3⟩ := hs sb soff fl dw sn ha hi h1 h2
+    exact ⟨bs, ss, eB.trans b1, (eN _ (by decide)).trans b2, b3⟩
+
+theorem dm_pre_stne {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness}
+    (hpre : DeflatePre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush])
+    (hlibc : LibGlobalsOk prog gEnv m0 os0 mc os)
+    (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw) : dw.stBid ≠ os.errnoBlk := by
+  obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
+  injection hargs with e1 _
+  rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, hinv0, _, _, _, _, _, _, _, _, hfr, _⟩
+  · subst hbad; cases e1
+  subst hpt; injection e1 with e1 e2; subst e1 e2
+  have e' := deflateStateInv_unique_de hinv0 hinv; subst e'
+  rw [hlibc.2.2.errnoBlkEq]; exact (hfr dw0.stBid (by simp [DeflateWitness.ownedList])).2
+
+theorem dm_lf_rf0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) {mc m3 : Mem} {os : OSState} {st : BlockId} {stblk : Block}
+    (hmut : MemMutRange mc m3 st 76 80) (hstc : mc.blocks st = some stblk) (hne : st ≠ os.errnoBlk) :
+    ∀ fld, fld ≠ "last_flush" → readField? prog.tags m3 (.ptr st 0) "internal_state" fld =
+      readField? prog.tags mc (.ptr st 0) "internal_state" fld := by
+  have hok := internalStateLayoutOK_of_init h
+  have hcomp := internalStateSchemaComplete_of_init h
+  intro fld hfld
+  unfold readField?
+  cases hfl : fieldLayout? prog.tags (.structTy "internal_state") fld with
+  | none => rfl
+  | some p =>
+    obtain ⟨foff, fty⟩ := p
+    simp only [bind, Option.bind]
+    obtain ⟨fd, hmem, hname, hoff, hty⟩ := hcomp fld foff fty hfl
+    have hlf_mem := (StructSchema.field?_mem (fld := "last_flush") (s := internalStateSchema)
+      (fd := ⟨"last_flush", 76, .int .i32, 4, 4⟩) (by deflate_schema_field_tac)).1
+    have hdisj := hok.pairwise_disjoint hmem hlf_mem (by rw [hname]; exact hfld)
+    have hsz := (hok.fieldSizesAligns fd hmem).1
+    have hlt := (hok.fieldMeta hmem).2.1
+    have hsize : internalStateSchema.size = 5968 := rfl
+    subst hoff hty
+    refine GzlibCore.readVal_eq_of_memMutRange hmut hstc hne (d7_off_nonneg _ (by omega)) ?_
+    rw [d7_off _ (by omega), hsz]
+    dsimp only at hdisj
+    omega
 
 end Zlib.Proof

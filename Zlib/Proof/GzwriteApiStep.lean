@@ -21,6 +21,41 @@ owned blocks `own`); `gzwa_safe_of_body` turns a body spec into `ContractSafe`, 
 namespace Zlib.Proof.GzwriteApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
+/-- The write-handle rest point: the body of the frozen `GzWriteRest` (`ZlibInv`'s per-handle clause): for a write
+handle with buffers, `next_in − in + avail_in ≤ size`, or `avail_in = 0` with `next_in` null or within `size`. -/
+def GzwaRest (tags : TypeEnv) (m : Mem) (gz : BlockId) : Prop :=
+  ∀ size, readNatField? tags m (.ptr gz 0) "gz_state" "size" = some size → 0 < size →
+    readIntField? tags m (.ptr gz 0) "gz_state" "mode" = some 31153 →
+    ∀ inBid, readField? tags m (.ptr gz 0) "gz_state" "in" = some (.ptr inBid 0) →
+    ∀ nextIn availIn, readField? tags m (.ptr gz 136) "z_stream_s" "next_in" = some nextIn →
+      readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_in" = some availIn →
+      (availIn = 0 ∧ (nextIn = .null ∨ ∃ o ≤ size, nextIn = .ptr inBid (Int64.ofNat o))) ∨
+      (∃ o : Nat, nextIn = .ptr inBid (Int64.ofNat o) ∧ o + availIn ≤ size)
+
+theorem GzwaRest.congr_block {tags : TypeEnv} {m m' : Mem} {gz : BlockId} (hb : m'.blocks gz = m.blocks gz)
+    (hr : GzwaRest tags m gz) : GzwaRest tags m' gz := by
+  intro size hs hp hmo inBid hin nI aI hni hav
+  rw [readNatField?_congr_block tags hb] at hs
+  rw [readIntField?_congr_block tags hb] at hmo
+  rw [readField?_congr_block tags hb] at hin hni
+  rw [readNatField?_congr_block tags hb] at hav
+  exact hr size hs hp hmo inBid hin nI aI hni hav
+
+theorem GzwaRest.of_fields {tags : TypeEnv} {m m' : Mem} {gz : BlockId}
+    (hG : ∀ fld, fld = "size" ∨ fld = "mode" ∨ fld = "in" →
+      readField? tags m' (.ptr gz 0) "gz_state" fld = readField? tags m (.ptr gz 0) "gz_state" fld)
+    (hS : ∀ fld, fld = "next_in" ∨ fld = "avail_in" →
+      readField? tags m' (.ptr gz 136) "z_stream_s" fld = readField? tags m (.ptr gz 136) "z_stream_s" fld)
+    (hr : GzwaRest tags m gz) : GzwaRest tags m' gz := by
+  intro size hs hp hmo inBid hin nI aI hni hav
+  unfold readNatField? at hs hav; unfold readIntField? at hmo
+  rw [hG "size" (Or.inl rfl)] at hs
+  rw [hG "mode" (Or.inr (Or.inl rfl))] at hmo
+  rw [hG "in" (Or.inr (Or.inr rfl))] at hin
+  rw [hS "next_in" (Or.inl rfl)] at hni
+  rw [hS "avail_in" (Or.inr rfl)] at hav
+  exact hr size hs hp hmo inBid hin nI aI hni hav
+
 /-- Body pre of a public write function: library globals, the `gzFile` at position `idx` is `NULL` or a live handle
 with the step-pre facts of `GzWriteStepPre` other than `mode` (tested by the code), and `extra` for the handle's
 owned blocks. -/
@@ -31,7 +66,8 @@ def GzwaPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (idx : Nat)
     ((file = .null ∧ extra file (fun _ => False) m os args) ∨
      ∃ gw : GzWitness, file = .ptr gw.gzBid 0 ∧ GzStateInv prog.tags gEnv m gw ∧
        HeapBlocksFreshFromLib m0 os0 gw.ownedList ∧ OsStrerrorValid m0 m os (fun b => b ∈ gw.ownedList) ∧
-       GzStrmMsgSafe prog.tags m os gw.gzBid ∧ extra file (fun b => b ∈ gw.ownedList) m os args)
+       GzStrmMsgSafe prog.tags m os gw.gzBid ∧ extra file (fun b => b ∈ gw.ownedList) m os args ∧
+       GzwaRest prog.tags m gw.gzBid)
 
 /-- Body post of a public write function: `retOk ret`, and either no effect or one coherent write step of the
 handle at position `idx`. -/
@@ -42,13 +78,14 @@ def GzwaPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (idx : Nat) (
       os'.strerrorBlk = os.strerrorBlk) ∨
    ∃ gb, args[idx]? = some (.ptr gb 0) ∧
      ∀ gw : GzWitness, gw.gzBid = gb → GzStateInv prog.tags gEnv m gw →
-       ∃ gw', FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw')
+       ∃ gw', FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw' ∧ GzwaRest prog.tags m' gb)
 
 /-- Named hypothesis: `ZlibInv` across one coherent write step of one of its handles. -/
 def GzwaInvStep (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  (∀ v owned m os gb, ZlibInv prog gEnv m0 os0 v owned m os → gb ∈ v.gzFiles → GzwaRest prog.tags m gb) ∧
   ∀ (v : ClientView) (owned : BlockSet) (m : Mem) (os : OSState) (m' : Mem) (os' : OSState) (gw gw' : GzWitness),
     ZlibInv prog gEnv m0 os0 v owned m os → gw.gzBid ∈ v.gzFiles → GzStateInv prog.tags gEnv m gw →
-    FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw' →
+    FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw' → GzwaRest prog.tags m' gw'.gzBid →
     ∃ owned' : BlockSet, OwnedFresh m owned owned' ∧ (∀ b ∈ gw'.ownedList, owned' b) ∧
       ZlibInv prog gEnv m0 os0 v owned' m' os'
 
@@ -80,7 +117,8 @@ theorem gzwa_safe_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     · injection hpb with hgb; subst hgb
       obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hbid, hinv, hown, hfr⟩ := hInv.lookup_gz hhas
       subst hbid
-      refine Or.inr ⟨gw, rfl, hinv, hfr, fun b hb => ?_, hInv.gzMsgSafe _ hhas, hex _ hown⟩
+      refine Or.inr ⟨gw, rfl, hinv, hfr, fun b hb => ?_, hInv.gzMsgSafe _ hhas, hex _ hown,
+        hstep.1 v owned m os gw.gzBid hInv hhas⟩
       obtain ⟨hno, h0, hne, hblk⟩ := hInv.strerrorValid hb
       exact ⟨fun hm => hno (hown b hm), h0, hne, hblk⟩
   · intro v owned m os args ret m' os' hInv hcp _ hdo _ hpo
@@ -96,8 +134,9 @@ theorem gzwa_safe_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       · cases hc
       injection hpb with hgb; subst hgb
       obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hbid, hinv, hown, _⟩ := hInv.lookup_gz hhas
-      obtain ⟨gw', F⟩ := hall gw hbid hinv
-      obtain ⟨owned', hownf, hown', hInv'⟩ := hstep v owned m os m' os' gw gw' hInv (by rw [hbid]; exact hhas) hinv F
+      obtain ⟨gw', F, hR⟩ := hall gw hbid hinv
+      obtain ⟨owned', hownf, hown', hInv'⟩ := hstep.2 v owned m os m' os' gw gw' hInv (by rw [hbid]; exact hhas) hinv F
+        (by rw [F.1.2.2.2.1, hbid]; exact hR)
       obtain ⟨_, mr, mb, heff, hbnd⟩ := F
       refine ⟨cv, hcv, mr, mb, _, _, owned', v, heff, fun b _ hb => ?_, fun b ha => hown' b ha.1, hownf, hcp', hInv'⟩
       rcases hb with h1 | h1 | h1

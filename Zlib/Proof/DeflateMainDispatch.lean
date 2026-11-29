@@ -60,7 +60,7 @@ theorem dm_trl_of_skip {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3
     (hcf : flush.toInt = 0 ∨ readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666) :
     DMTrlPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf := by
   refine ⟨hd.1, hd.2.1, fun h4 => ?_, fun aI aI' aO aO' w ha1 ha2 _ _ _ _ _ hf4 hpos hs3 => ?_,
-    fun aI' aO' h1 _ _ => ?_, fun aO' p' _ _ h3 => ?_, fun _ => hd.2.2.1, fun _ => hd.2.2.2⟩
+    fun aI' aO' h1 _ _ => ?_, fun aO' p' _ _ h3 => ?_, fun _ => hd.2.2.1, fun _ => hd.2.2.2, hd.1.2.2.2.2.2.2.2.2⟩
   · rcases hcf with h0 | h6
     · omega
     · exact h6

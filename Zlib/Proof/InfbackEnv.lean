@@ -572,7 +572,7 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
       m_ret.blocks b = ctx.mInit.blocks b) :
     ZlibInv ctx.prog ctx.gEnv ctx.m0 ctx.os0 ctx.v ctx.owned m_ret os := by
   rcases ctx.hInv0 with ⟨hBase0, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg,
-    hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe⟩
+    hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart⟩
   obtain ⟨hnd_sflat, _, hdisj_sg⟩ := (by
     exact ⟨(List.nodup_append.mp hnd_all).1, (List.nodup_append.mp hnd_all).2.1,
       fun x hx1 hx2 => (List.nodup_append.mp hnd_all).2.2 x hx1 x hx2 rfl⟩ :
@@ -620,7 +620,7 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
         rwa [hpres_ret b hinit_act (fun h => ctx.hsb_not_own (h ▸ ho)) hst_eq
           (fun h => hnot_own_win (h ▸ ho)) (Or.inl ho)]
   refine ⟨hBase_ret, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg,
-    hnd_v, hnd_all, hown, ?_, ?_, ?_, ?_⟩
+    hnd_v, hnd_all, hown, ?_, ?_, ?_, ?_, ?_, fun b k hbk => by rw [hf.strerror_eq]; exact hapart b k hbk⟩
   · intro p hp
     obtain ⟨hp_inv, hp_no, hp_nw⟩ := hst p hp
     refine ⟨?_, hp_no, hp_nw⟩
@@ -724,6 +724,16 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
       (List.mem_flatMap.mpr ⟨gw, hgw, h ▸ hyg⟩)
     exact (hsafe gw.gzBid hgb).congr_block (hpres_ret gw.gzBid (Option.isSome_iff_exists.mpr ⟨_, hyb⟩)
       (fun h => ctx.hsb_not_own (h ▸ hy_own)) hy_ne_st (fun h => hnot_own_win (h ▸ hy_own)) (Or.inl hy_own)) hf.strerror_eq
+  · intro gb hgb
+    obtain ⟨gw, hgw, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
+    have hyg : gw.gzBid ∈ gw.ownedList := by simp [GzWitness.ownedList]
+    obtain ⟨_, hyb, _⟩ := (hgz gw hgw).owned_heap gw.gzBid hyg
+    have hy_own : ctx.owned gw.gzBid := (hown _).mpr (mem_allOwnedList_of_gz hgw hyg)
+    have hy_ne_st : gw.gzBid ≠ ctx.ibw.stBid := fun h => hdisj_sg ctx.ibw.stBid
+      (List.mem_flatMap.mpr ⟨_, hsw0_mem, by simp [StreamWit.ownedList, InflateBackWitness.ownedList]⟩)
+      (List.mem_flatMap.mpr ⟨gw, hgw, h ▸ hyg⟩)
+    exact (hrest gw.gzBid hgb).congr_block (hpres_ret gw.gzBid (Option.isSome_iff_exists.mpr ⟨_, hyb⟩)
+      (fun h => ctx.hsb_not_own (h ▸ hy_own)) hy_ne_st (fun h => hnot_own_win (h ▸ hy_own)) (Or.inl hy_own))
 
 theorem IbFrame.exit_to_contractPost {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
     {args : List Val} {r : BitVec 32}

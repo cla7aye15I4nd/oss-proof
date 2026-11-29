@@ -20,7 +20,7 @@ noncomputable def deflateSpecWE {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (B : DeflateBlockFns prog gEnv m0 os0 userExt)
     (hgz : DeflateMainGz.DMGzStatesE h userExt B) (hdisp : DMDispatchE h userExt B) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0) :=
   deflateMainSpecWS h userExt B (dm_frameW prog gEnv m0 os0) dm_mono dm_xmono
     (dmBodyObl_of h userExt B
       (dm1TailS_of h userExt B (dmErr_of_zErrmsg h userExt B)

@@ -66,7 +66,7 @@ theorem inv (F : GzLoadFin prog gEnv m0 os0 m os gw bb bo len hb hoff mf osf hv 
       r.2 = (76, 80) ∨ r.2 = (88, 92) ∨ r.2 = (0, 4) := fun r hr => by
     have hr' := List.mem_filter.mp hr
     exact F.ranges r (F.mrE_sub hr'.1) (by simpa using hr'.2)
-  have key := gzStateInvBase_of_gz_mut_again (tP := false) (clearMsg := false) (wantN := want) (xHaveN := xHaveN)
+  have key := gzStateInvBase_of_gz_mut_again (tP := false) (herr_rng' := b2.2) (clearMsg := false) (wantN := want) (xHaveN := xHaveN)
     (past' := past) (skip' := skip) (err' := err) (xPos' := xPos) (again' := again')
     h hlib1 hinv1 hfresh
     (heff1.congr_freed (fun _ => ⟨False.elim, fun ⟨hc, _⟩ => by cases hc⟩)) rfl
@@ -85,7 +85,7 @@ theorem inv (F : GzLoadFin prog gEnv m0 os0 m os gw bb bo len hb hoff mf osf hv 
     (fun h0 => by rw [hm1N _ _ f3] at h0; cases h0; omega)
     (fun _ => ⟨eof', F.eof⟩)
     (by simp only [Bool.false_eq_true, ↓reduceIte]
-        exact ⟨fun r hr => by rcases hfilter r hr with h1 | h1 | h1 <;> rw [h1] <;> dsimp only <;> omega, b2⟩)
+        exact ⟨fun r hr => by rcases hfilter r hr with h1 | h1 | h1 <;> rw [h1] <;> dsimp only <;> omega, b2.1⟩)
     b3 b4
     (fun s hs => by rw [hm1N _ _ f3] at hs; cases hs; exact b5)
     (by

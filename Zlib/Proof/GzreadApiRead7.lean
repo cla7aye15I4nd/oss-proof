@@ -2,7 +2,22 @@ import Zlib.Proof.GzreadApiRead6
 import Zlib.Proof.GzreadErrPost
 import Zlib.Proof.GzreadLoadVC14
 
-/-! # `gz_error(state, Z_ERRNO, zstrerror())` as a `GZ_READ` step (`Zlib.Proof.GzreadApiRead7`) -/
+/-! # `gz_error(state, Z_ERRNO, zstrerror())` as a `GZ_READ` step (`Zlib.Proof.GzreadApiRead7`)
+
+## Hand-off: finding R16 (where `errno` is read)
+* `gzread` reads `errno` only in its tail (`Zlib/Gzread.lean` `gzread`, the block
+  `if (len == 0) { …; if (state->again) { gz_error(state, Z_ERRNO, zstrerror()); return -1; } }`,
+  `zstrerror()` = `strerror(errno)`); `gz_read` itself never reads `errno`.
+* `gz_load` (l. 20–48) writes `errno = 0` (l. 25) before reading and reads `BLOCKED(errno)` (l. 37) right after a
+  failing `read()`; the libc `read` model writes `errno` with an `int` on failure (`C99/Libc.lean` `writeErrno`), so
+  that read needs no invariant.
+* The `gzread` read is NOT always preceded by a failing `read()` in the same call: `state->again` is set by `gz_load`
+  (l. 38) and is cleared only by the next `gz_load` (l. 24) — `gz_error` (`Zlib/Gzlib.lean`) and `gzread`'s prefix
+  `if (state->again) gz_error(state, Z_OK, NULL)` do not clear it. E.g. after an `EAGAIN` in one call,
+  `gzread(file, buf, 0)` returns from `gz_read` at its `if (len == 0) return 0;` without any I/O and reaches
+  `zstrerror()` with `errno` last written before the previous call returned (by the library or the client).
+  So `GzraErrnoReadable` (`hEr`) is an invariant item ("`errno` holds an `int`" at public entry), not a consequence
+  of the `read` contract. -/
 
 namespace Zlib.Proof.GzreadApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd

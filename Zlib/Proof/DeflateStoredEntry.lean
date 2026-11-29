@@ -191,7 +191,7 @@ theorem storedLoopState_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   refine ⟨hlib, dw, sb, soff, nI, aI, nO, aO, nI, aI, nO, aO, rfl, hp0, hinv.1.2.2.2.2.2.2.2.1,
     r_ni, r_ai, r_no, r_ao, htc, hinv, hx, hpo, hpend, hti, hto, r_ni, r_ai, r_no, r_ao,
     Nat.le_refl _, Nat.le_refl _, fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _),
-    hin_or.imp id (fun h => h.1), fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _), Or.inr hwr,
+    hin_or.imp id (fun h => h.1), fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _), hwr,
     fun _ _ => rfl, fun h => absurd h (Nat.lt_irrefl _), Nat.le_refl _,
     id, rfl, PreservesOutsideRange.refl _ _ _ _,
     ⟨fun _ _ _ => rfl, fun b blk h0 h1 _ => by rw [h0] at h1; cases h1⟩,

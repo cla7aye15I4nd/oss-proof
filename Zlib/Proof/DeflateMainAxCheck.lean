@@ -80,10 +80,9 @@ import Zlib.Proof.DeflateMainAll
 #print axioms Zlib.Proof.dm_done_pres
 #print axioms Zlib.Proof.dmDBDoneParts3_of
 #print axioms Zlib.Proof.DeflateMain.dmDBDoneParts4_of
+#print axioms Zlib.Proof.DeflateMain.dmDBDoneParts5_of
+#print axioms Zlib.Proof.DeflateMain.dm_ch_inv
 #print axioms Zlib.Proof.DeflateMain.dm_done_m2
-#print axioms Zlib.Proof.DeflateMain.dm_tra_local
-#print axioms Zlib.Proof.DeflateMain.dm_tsb_local
 #print axioms Zlib.Proof.DeflateMain.deflate_safe
 #print axioms Zlib.Proof.DeflateMain.deflateSpecW
 #print axioms Zlib.Proof.DeflateMain.deflateSpecWD
-#print axioms Zlib.Proof.DeflateMain.DeflateGaps.gz

@@ -123,7 +123,7 @@ noncomputable def gzwaWriteSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
 /-- **`gzwrite_safe`, closed** modulo `hW3`, `hW10` and the corrected `gz_write` spec. -/
 theorem gzwa_gzwrite_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hW3 : GzwwW3 prog gEnv)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : GzwaZlibInvGap prog gEnv m0 os0)
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzwrite_contract :=

@@ -241,7 +241,11 @@ theorem ZlibInv.remove_deflate_stream
   exact ⟨owned', hown'_sub, fun _ hb => Or.inl (hown'_sub _ hb),
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
-      (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))⟩
+      (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
+      (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun x hx => by
+        have hx' : x ∈ (v.removeStream (.ptr sb 0)).streams := hx
+        simp only [ClientView.removeStream, PtrBlock, List.mem_filter] at hx'
+        exact hx'.1))⟩
 
 
 /-- End-to-end public API safety (`ContractSafe`) for `Zlib.Deflate.deflateEnd_contract`. -/

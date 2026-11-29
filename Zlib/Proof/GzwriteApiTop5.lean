@@ -1,11 +1,13 @@
 import Zlib.Proof.GzwriteApiTop4
 import Zlib.Proof.GzwriteApiSetp7
-import Zlib.Proof.GzwriteApiPutc5
+import Zlib.Proof.GzwriteApiPutc7
 
 /-! # Round-5 bundle (`Zlib.Proof.GzwriteApiTop5`)
 
 `gzsetparams` closed: `gzwaSetpSpecC h userExt Zc Cc DP` (the `gzwaSetpSpecs` environment with `deflateParams`
-against its frozen pre / post; segments `GzwriteApiSetp{,2..7}`, `GzwriteApiLvst`, `GzwriteApiDpInv`). -/
+against its frozen pre / post; segments `GzwriteApiSetp{,2..7}`, `GzwriteApiLvst`, `GzwriteApiDpInv`).
+`gzputc` closed: `gzwaPutcSpecF h userExt Zc Cc Wc hW3 (gzwa_putc_fast h hW3 (gzwa_putc_store h))` over
+`gzwaPutcSpecs` (`gzwaSpecs` plus the corrected `gz_write`; segments `GzwriteApiPutc{,2..7}`). -/
 
 namespace Zlib.Proof.GzwriteApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
@@ -56,22 +58,19 @@ noncomputable def frozenGzwriteSpecsR5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0))
     (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0)
     (hW3 : GzwwW3 prog gEnv)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : GzwaZlibInvGap prog gEnv m0 os0)
     (hVP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzvprintf
       (GzVprintfPre prog gEnv m0 os0) (FrozenGzVprintfPost prog gEnv m0 os0))
     (hCW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzclose_w
       (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
-    (HFast : GzwaPutcFastHyp prog gEnv m0 os0
-      (gzwaPutcSpecs h userExt (gzZeroSpecCF h userExt hInit2 D R hLFO hFin)
-        (gzCompSpecC2 h userExt hInit2 D R hLFO hFin)
-        (gzwwWriteSpec h userExt hW3 (gzInitSpecCWr h userExt hInit2) (gzZeroSpecCF h userExt hInit2 D R hLFO hFin)
-          (gzCompSpecC2 h userExt hInit2 D R hLFO hFin))).toContracts)
     (hgzprintf : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzprintf_contract) :
     FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
   frozenGzwriteSpecsR3 h userExt (gzInitSpecCWr h userExt hInit2) (gzZeroSpecCF h userExt hInit2 D R hLFO hFin)
     (gzCompSpecC2 h userExt hInit2 D R hLFO hFin) (gzwwCompF (gzCompSpecC2 h userExt hInit2 D R hLFO hFin))
     (gzVacateSpecCF h userExt hInit2 D R hLFO hFin) hVP hCW hW3 hW10
     (gzwaSetpSpecC h userExt (gzZeroSpecCF h userExt hInit2 D R hLFO hFin) (gzCompSpecC2 h userExt hInit2 D R hLFO hFin) DP)
-    (gzwaPutcSpecF h userExt _ _ _ hW3 HFast) hgzprintf
+    (gzwaPutcSpecF h userExt (gzZeroSpecCF h userExt hInit2 D R hLFO hFin) (gzCompSpecC2 h userExt hInit2 D R hLFO hFin)
+      (gzwwWriteSpec h userExt hW3 (gzInitSpecCWr h userExt hInit2) (gzZeroSpecCF h userExt hInit2 D R hLFO hFin)
+        (gzCompSpecC2 h userExt hInit2 D R hLFO hFin)) hW3 (gzwa_putc_fast h hW3 (gzwa_putc_store h))) hgzprintf
 
 end Zlib.Proof.GzwriteApi

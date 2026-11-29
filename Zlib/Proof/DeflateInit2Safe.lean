@@ -179,7 +179,13 @@ theorem ZlibInv.add_deflate_stream
   exact ⟨owned', hown'_iff, hownf,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
-      (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))⟩
+      (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
+      (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (fun b k hbk hold => by
+        have hbk' : (b, k) ∈ (v.addStream (.ptr sb 0) .deflate).streams := hbk
+        simp only [ClientView.addStream, PtrBlock, List.mem_cons] at hbk'
+        rcases hbk' with h | h
+        · cases h; exact ⟨sblk0, hsblk0, hsperm0⟩
+        · exact absurd h hold)⟩
 
 theorem le_roExt_empty_i2 {m m' : Mem} {os : OSState}
     (heff : LocalEffect m m' os os [] (fun _ => False) (fun _ => False) (fun _ => False)) :

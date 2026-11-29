@@ -318,7 +318,10 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
     (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw)
-    (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid) :
+    (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid)
+    (hgz_rest : ∀ gw ∈ gzWits', GzWriteRest prog.tags m' gw.gzBid)
+    (hstr_new : ∀ b k, (b, k) ∈ v'.streams → (b, k) ∉ v.streams →
+      ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw) :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   have hstr_err : os.strerrorBlk = some os.errnoBlk → os'.strerrorBlk = os.strerrorBlk := by
     intro hs
@@ -334,10 +337,24 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   have hbase' : BaseInv m0 os0 v' owned' m' os' :=
     ⟨hlib'.2.2.roGlobals, hlib'.2.2.errnoBlkEq, hlib'.2.2.errnoValid, hown_active, hempty⟩
   refine ⟨hbase', hinv.2.1, hinv.2.2.1, hinv.2.2.2.1, streamWits', gzWits',
-    hsw_map, hgz_map, hnd_v, hnd_all, hown_iff, hsw_inv, hgz_inv, ?_, fun gb hgb => ?_⟩
+    hsw_map, hgz_map, hnd_v, hnd_all, hown_iff, hsw_inv, hgz_inv, ?_, fun gb hgb => ?_, fun gb hgb => ?_, ?_⟩
   rotate_left
   · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits'.map GzWitness.gzBid by rw [hgz_map]; exact hgb)
     exact hgz_safe gw hg
+  · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits'.map GzWitness.gzBid by rw [hgz_map]; exact hgb)
+    exact hgz_rest gw hg
+  · intro b k hbk hs
+    by_cases hold : (b, k) ∈ v.streams
+    · rcases heff.2.2.2.1 with hstr_eq | ⟨bid, _, h3s, hm_none, _⟩
+      · exact hinv.strerrorApart b k hold (by rw [← hstr_eq]; exact hs)
+      · rw [h3s] at hs; cases hs
+        have hsome := hinv.stream_blk_some hold
+        rw [hm_none] at hsome; cases hsome
+    · obtain ⟨blk, hmb, hperm⟩ := hstr_new b k hbk hold
+      rcases heff.2.2.2.1 with hstr_eq | ⟨bid, _, h3s, hm_none, _⟩
+      · obtain ⟨_, _, _, sblk, hsb, _, hsp⟩ := hinv.strerrorValid (by rw [← hstr_eq]; exact hs)
+        rw [hmb] at hsb; cases hsb; rw [hperm] at hsp; cases hsp
+      · rw [h3s] at hs; cases hs; rw [hmb] at hm_none; cases hm_none
   intro b hbs'
   rcases heff.2.2.2.1 with hstr_eq | ⟨bid, blk, h3s, hm_none, hm'_some, _, _, hgk, hgp, _⟩
   · have hbs : os.strerrorBlk = some b := hstr_eq ▸ hbs'
@@ -406,10 +423,13 @@ theorem LocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
     (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw)
-    (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid) :
+    (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid)
+    (hgz_rest : ∀ gw ∈ gzWits', GzWriteRest prog.tags m' gw.gzBid)
+    (hstr_new : ∀ b k, (b, k) ∈ v'.streams → (b, k) ∉ v.streams →
+      ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw) :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   refine OSLocalEffect_to_ZlibInv hinv (LocalEffect.to_osLocalEffect heff) ?_ streamWits' gzWits'
-    hsw_map hgz_map hnd_v hnd_all hown_iff hsw_inv hgz_inv hgz_safe
+    hsw_map hgz_map hnd_v hnd_all hown_iff hsw_inv hgz_inv hgz_safe hgz_rest hstr_new
   intro b hb hne
   obtain ⟨h1, h2, h3⟩ := hm0 b hb hne
   exact ⟨h1, h2, h3, fun _ => heff.2.1 ▸ rfl⟩
@@ -550,6 +570,28 @@ theorem ZlibInv.gzSafe_of_blocks {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hstr : os'.strerrorBlk = os.strerrorBlk) :
     GzStrmMsgSafe prog.tags m' os' gw.gzBid :=
   (hinv.gzMsgSafe gw.gzBid (by rw [← hmg]; exact List.mem_map_of_mem hgw)).congr_block hblk hstr
+
+/-- `GzWriteRest` for a `gzFile` witness whose `gz_state` block is unchanged. -/
+theorem ZlibInv.gzRest_of_blocks {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os : OSState} {gzWits : List GzWitness}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) (hmg : gzWits.map GzWitness.gzBid = v.gzFiles)
+    {gw : GzWitness} (hgw : gw ∈ gzWits) (hblk : m'.blocks gw.gzBid = m.blocks gw.gzBid) :
+    GzWriteRest prog.tags m' gw.gzBid :=
+  (hinv.gzWriteRest gw.gzBid (by rw [← hmg]; exact List.mem_map_of_mem hgw)).congr_block hblk
+
+/-- `GzWriteRest` for an untouched live `gzFile` block (side conditions of `ZlibInv.gzSafe_untouched`). -/
+theorem ZlibInv.gzRest_untouched {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (heff : OSLocalEffect m m' os os' mr mb alloced freed)
+    {gw : GzWitness} (hgv : gw.gzBid ∈ v.gzFiles) (hg : GzStateInv prog.tags gEnv m gw)
+    (hunt : ¬ TouchesBlock mr gw.gzBid ∧ ¬ mb gw.gzBid ∧ ¬ freed gw.gzBid ∧ gw.gzBid ≠ os.errnoBlk ∧
+      (os.strerrorBlk = some gw.gzBid → os'.strerrorBlk = os.strerrorBlk)) :
+    GzWriteRest prog.tags m' gw.gzBid := by
+  obtain ⟨blk, hbm, _, _⟩ := hg.owned_heap gw.gzBid (by simp [GzWitness.ownedList])
+  exact (hinv.gzWriteRest gw.gzBid hgv).congr_block
+    (OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) hunt.1 hunt.2.1 hunt.2.2.1 hunt.2.2.2.1 hunt.2.2.2.2)
 
 /-- Same as `ZlibInv.gzSafe_untouched` for a pure `LocalEffect` (`os' = os`). -/
 theorem ZlibInv.gzSafe_untouched_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

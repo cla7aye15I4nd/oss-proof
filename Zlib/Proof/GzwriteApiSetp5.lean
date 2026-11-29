@@ -21,7 +21,8 @@ def GzwaSetpDPHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :
     readIntField? prog.tags m5 (.ptr gw5.gzBid 0) "gz_state" "direct" = some 0 →
     DeflateParamsPre prog gEnv m0 os0 m5 os5 [.ptr gw5.gzBid 136, .int .i32 lv, .int .i32 st] ∧
     ∀ rv m6 os6, FrozenDeflateParamsPost prog gEnv m0 os0 m5 os5 [.ptr gw5.gzBid 136, .int .i32 lv, .int .i32 st]
-      rv m6 os6 → ∃ gw6, FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m6 os6 gw6
+      rv m6 os6 → ∃ gw6, FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m6 os6 gw6 ∧
+        (GzwaRest prog.tags m5 gw5.gzBid → GzwaRest prog.tags m6 gw5.gzBid)
 
 private theorem gzwa_readField_u32 {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {schema : StructSchema} {stTag fld : String} {fd : FieldDesc} {n : Nat}
@@ -66,14 +67,15 @@ theorem gzwa_setp_dpCall {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m5 os5 gw5)
     (hsz : ∃ sz, readNatField? prog.tags m5 (.ptr gw5.gzBid 0) "gz_state" "size" = some sz ∧ 0 < sz)
     (hdir : readIntField? prog.tags m5 (.ptr gw5.gzBid 0) "gz_state" "direct" = some 0)
-    (K : ∀ m6 os6 gw6, FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m6 os6 gw6 →
+    (hR5 : GzwaRest prog.tags m5 gw5.gzBid)
+    (K : ∀ m6 os6 gw6, FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m6 os6 gw6 → GzwaRest prog.tags m6 gw.gzBid →
       k''.normal { regs := gzwaSetpRegs gw.gzBid lv st, stack := [], mem := m6, os := os6 }) :
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k''
       { regs := gzwaSetpRegs gw.gzBid lv st, stack := [], mem := m5, os := os5 }
       [.expr ((CExpr.var "deflateParams").call [CExpr.var "strm", CExpr.var "level", CExpr.var "strategy"])] := by
   have hbid : gw5.gzBid = gw.gzBid := F.1.2.2.2.1
   obtain ⟨hpre, hpost⟩ := HDP m os gw m5 os5 gw5 lv st hinv0 F hsz hdir
-  rw [hbid] at hpre hpost
+  rw [hbid] at hpre hpost hR5
   rw [vcStmtListGen_singleton_mk, vcStmtGen_expr_mk]
   unfold vcExprDiscard; unfold vcExprR; unfold vcExprR
   dsimp only [RegEnv.lookup, List.lookup, CTy.unqual, String.reduceBEq, ↓reduceIte]
@@ -99,8 +101,8 @@ theorem gzwa_setp_dpCall {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [DP.pre_eq]
   refine ⟨hpre, fun rv m6 os6 hpo => ?_⟩
   rw [DP.post_eq] at hpo
-  obtain ⟨gw6, F6⟩ := hpost rv m6 os6 hpo
-  exact K m6 os6 gw6 F6
+  obtain ⟨gw6, F6, hR6⟩ := hpost rv m6 os6 hpo
+  exact K m6 os6 gw6 F6 (hR6 hR5)
 
 theorem gzwa_setp_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
@@ -110,9 +112,9 @@ theorem gzwa_setp_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_comp" = some Cc.spec.toCallContract)
     (hdp : contracts "deflateParams" = some DP.spec.toCallContract)
-    (HDP : GzwaSetpDPHyp prog gEnv m0 os0) :
+    (HDP : GzwaSetpDPHyp prog gEnv m0 os0) (HC0 : GzwaComp0RestHyp prog gEnv m0 os0) :
     GzwaSetpTail3Hyp prog gEnv m0 os0 contracts := by
-  intro m os gw lv st k m4 os4 gw4 hinv0 F hdir4 hk
+  intro m os gw lv st k m4 os4 gw4 hinv0 F hdir4 hrest4 hk
   have hbid : gw4.gzBid = gw.gzBid := F.1.2.2.2.1
   have hinv4 := F.1.2.2.2.2.2.1
   have hinv4' := hinv4
@@ -131,7 +133,7 @@ theorem gzwa_setp_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   by_cases hs0 : size = 0
   · subst hs0
     refine vcBranch_int_eq_zero rfl ?_
-    exact gzwa_setp_tail4 h hinv0 F hk
+    exact gzwa_setp_tail4 h hinv0 F hrest4 hk
   · refine vcBranch_int_ne_zero (gzwa_ofNat32_ne hs0 hszlt) ?_
     have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
     have hsz4 : readNatField? prog.tags m4 (.ptr gw4.gzBid 0) "gz_state" "size" = some size := by rw [hbid]; exact f3
@@ -148,12 +150,13 @@ theorem gzwa_setp_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hrf := gzwa_readField_u32 (zStreamLayoutOK_of_init h) rfl (by gz_schema_field_tac) rfl haI
     rw [hbid] at hrf
     have Kfin : ∀ m6 os6 gw6, FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m6 os6 gw6 →
+        GzwaRest prog.tags m6 gw.gzBid →
         vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
           (SymState.exitBlock { regs := gzwaSetpRegs gw.gzBid lv st, stack := [], mem := m6, os := os6 }
-            (gzwaSetpRegs gw.gzBid lv st).length 0) gzwaSetpTail4 := fun m6 os6 gw6 F6 => by
+            (gzwaSetpRegs gw.gzBid lv st).length 0) gzwaSetpTail4 := fun m6 os6 gw6 F6 hR6 => by
       rw [symState_exitBlock_mk]
       simp only [List.length_cons, List.length_nil, Nat.sub_self, List.drop_zero, List.take_zero, List.map_nil, hfs]
-      exact gzwa_setp_tail4 h hinv0 F6 hk
+      exact gzwa_setp_tail4 h hinv0 F6 hR6 hk
     rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk, vcExprR_logAnd_mk]
     refine vcExprR_arrow_readField?_schema (zStreamLayoutOK_of_init h) (x := "strm") (stTag := "z_stream_s")
       (pty := gzwStrmTy) (sty := .typedef "z_stream" (.structTy "z_stream_s")) rfl (by decide) (by decide) rfl rfl rfl
@@ -162,7 +165,7 @@ theorem gzwa_setp_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · subst ha0
       refine vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl ?_)
       exact gzwa_setp_dpCall h DP hdp HDP hinv0 _ m4 os4 gw4 F ⟨size, hsz4, Nat.pos_of_ne_zero hs0⟩ (by rw [hbid]; exact hdir4)
-        (fun m6 os6 gw6 F6 => Kfin m6 os6 gw6 F6)
+        (by rw [hbid]; exact hrest4) (fun m6 os6 gw6 F6 hR6 => Kfin m6 os6 gw6 F6 hR6)
     · refine vcBranch_int_ne_zero (gzwa_ofNat32_ne ha0 hrf.1) ?_
       have hpre4 : GzWriteStepPre prog gEnv m0 os0 m4 os4 gw4 := gzww_pre_of_post F.1
       obtain ⟨hlib4, _, _, hfresh4, hsv4, hms4⟩ := hpre4
@@ -187,6 +190,9 @@ theorem gzwa_setp_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       refine ⟨by rw [hargs4]; exact gzwa_compPre ⟨hlib4, hinv4, hmode4, hfresh4, hsv4, hms4⟩ (by decide) (by decide),
         fun rv m5 os5 hpo => ?_⟩
       rw [Cc.post_eq, hargs4] at hpo
+      have hrest5 : GzwaRest prog.tags m5 gw4.gzBid :=
+        gzwa_rest_compC h HC0 ⟨hlib4, hinv4, hmode4, hfresh4, hsv4, hms4⟩
+          (gzwa_compPre ⟨hlib4, hinv4, hmode4, hfresh4, hsv4, hms4⟩ (by decide) (by decide)) hpo (by rw [hbid]; exact hrest4)
       have hpreF : GzWriteStepPreCore false prog gEnv m0 os0 m4 os4 gw4 :=
         ⟨hlib4, GzStateInvBase.weaken id id (fun _ => rfl) hinv4, hmode4, hfresh4, hsv4, hms4⟩
       obtain ⟨gw5, _, hin5, hblk5, S⟩ := hpo.1.2 gw4 _ rfl hpreF size hsz4 (Nat.pos_of_ne_zero hs0)
@@ -215,10 +221,12 @@ theorem gzwa_setp_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · subst hr
         simp only [decide_true, ↓reduceIte]
         refine vcBranch_int_ne_zero (by decide) (vcBranch_int_ne_zero (by decide) ?_)
-        exact gzwa_setp_ret_err h hinv0 Ff hk
+        exact gzwa_setp_ret_err h hinv0 Ff (by rw [← hbid]; exact hrest5) hk
       · split
         · rename_i hc; exact absurd (BitVec.eq_of_toInt_eq (of_decide_eq_true hc)) hr
         refine vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl ?_)
-        exact gzwa_setp_dpCall h DP hdp HDP hinv0 _ m5 os5 gw5 Ff hsz5 hdir5 (fun m6 os6 gw6 F6 => Kfin m6 os6 gw6 F6)
+        have hb5' : gw5.gzBid = gw4.gzBid := S.1.2.2.2.1
+        exact gzwa_setp_dpCall h DP hdp HDP hinv0 _ m5 os5 gw5 Ff hsz5 hdir5 (by rw [hb5']; exact hrest5)
+          (fun m6 os6 gw6 F6 hR6 => Kfin m6 os6 gw6 F6 hR6)
 
 end Zlib.Proof.GzwriteApi

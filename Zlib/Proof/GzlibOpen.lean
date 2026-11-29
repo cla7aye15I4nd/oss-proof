@@ -481,11 +481,11 @@ private theorem gzopen_common_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (fun v owned m os args hInv hcp _ hdisj_os => let ⟨p, md, hargs, hp, hmd⟩ := hpre_eq owned v m args hcp
       ⟨hInv.toLibGlobalsOk, p, md, hargs, hp, hmd, hdisj_os p (by rw [hargs]; simp), hdisj_os md (by rw [hargs]; simp)⟩)
     (fun v owned m os args ret m' os' hInv _ _ _ _ ⟨p, md, hargs, ⟨⟨_, _, hstr, _, _, hdisj⟩, alloced, heff, hna, hpa⟩⟩ => by
-      subst hargs; rcases hdisj with ⟨rfl, _, _⟩ | ⟨gw, rfl, _, _, _, hstrm, hfm, _, hgz_inv, _, _⟩
+      subst hargs; rcases hdisj with ⟨rfl, _, _⟩ | ⟨gw, rfl, hin, _, _, hstrm, hfm, _, hgz_inv, _, _⟩
       · exact ⟨.null, by rw [hretTy]; rfl, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h) (fun x h => False.elim (hna rfl x h)),
           fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim), fun _ hf => False.elim hf, fun _ h => Or.inl h, hpost_mk owned v m m' p md .null v (by simp), hInv.os_ro (heff.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h) (fun x h => False.elim (hna rfl x h))) hstr⟩
       · obtain ⟨ha_own, hownf, hInv'⟩ := hInv.add_gz gw hfm hgz_inv heff (fun b hb => (hpa gw rfl hgz_inv b hb).1) hstr
-          (GzStrmMsgSafe.of_stream_none hgz_inv hstrm)
+          (GzStrmMsgSafe.of_stream_none hgz_inv hstrm) (GzWriteRest.of_in_none hgz_inv hin)
         exact ⟨.ptr gw.gzBid 0, by rw [hretTy]; rfl, [], fun _ => False, alloced, fun _ => False, (fun b => owned b ∨ b ∈ gw.ownedList), v.addGz (.ptr gw.gzBid 0), heff,
           fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim), ha_own, hownf, hpost_mk owned v m m' p md (.ptr gw.gzBid 0) _ (by simp), hInv'⟩)
 

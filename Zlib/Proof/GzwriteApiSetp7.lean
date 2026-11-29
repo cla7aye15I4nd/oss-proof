@@ -57,7 +57,7 @@ theorem gzwa_setp_dpPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
   have hm : mode = 31153 := by rw [f1] at hmode; exact Option.some.inj hmode
   have hd0' : direct = 0 := by rw [f5] at hdir; exact Option.some.inj hdir
   subst hss
-  obtain ⟨_, _, inBid, inBlk, hinw, hin_m, _, _, hin_sz, _, _, hinC, _, hD⟩ := b15 ⟨hpos, hm⟩
+  obtain ⟨_, _, inBid, inBlk, hinw, hin_m, _, _, hin_sz, _, hin_f0, hinC, _, hD⟩ := b15 ⟨hpos, hm⟩
   obtain ⟨outBid, dw, outBlk, xOff, outOff, avOut, ho, hs, hob, hok, hop, hosz, _, hof, hdsi, hgzh, ⟨w0, hw0, hw0nz⟩,
     hacc, hxn, hno, hao, hxo, hoa, _, hrs⟩ := hD hd0'
   obtain ⟨⟨hos', _, strm, lv', st', r', hargs, hret, hor⟩, strmPtr, mr, mb, hhead, hLE, _, htch⟩ := hpo
@@ -195,6 +195,18 @@ theorem gzwa_setp_dpPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
       · exact hdwo b e
       · simp only [PtrBlock, Option.some.injEq] at e; rw [← e]; simp [GzWitness.ownedList, ho])
     inv6 hmode' (gzStrmMsgSafe_of_write hmode')
-  exact ⟨gw, T3⟩
+  have hsz_lt := readNatField?_u32_lt (gzStateLayoutOK_of_init h) rfl (by gz_schema_field_tac) rfl hsz
+  refine ⟨gw, T3, fun hr => ?_⟩
+  intro size' hsz' hpos' hmode2 inBid' hin' nI2 aI2 hniA haA
+  have hsz6 : readNatField? prog.tags m6 (.ptr gw.gzBid 0) "gz_state" "size" = some size := by
+    unfold readNatField? at hsz ⊢; rw [hG "size" _ (by gz_schema_field_tac) (by decide)]; exact hsz
+  rw [hsz6] at hsz'; cases hsz'
+  have hin6 : readField? prog.tags m6 (.ptr gw.gzBid 0) "gz_state" "in" = some (.ptr inBid 0) := by
+    rw [hG "in" _ (by gz_schema_field_tac) (by decide)]; exact hin_f0
+  rw [hin6] at hin'; cases hin'
+  rw [hni'] at hniA; cases hniA
+  rw [hai'] at haA; cases haA
+  exact gzwa_restclause_step (by omega) (hr size hsz hpos hmode inBid hin_f0 nI aI hni hai) hle1 h19
+    (fun hl => let ⟨ib2, ioff, h4, h5, _⟩ := h20 hl; ⟨ib2, ioff, h4, h5⟩)
 
 end Zlib.Proof.GzwriteApi

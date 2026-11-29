@@ -1,5 +1,6 @@
 import Zlib.Proof.DeflateBlocksFastTail3
 import Zlib.Proof.DeflateBlocksFastInsGlue2
+import Zlib.Proof.DeflateBlocksSlowS1
 
 /-!
 # `deflate_fast` against the M11-strengthened pre/post (`Zlib.Proof.DeflateBlocksK3Top`)
@@ -17,6 +18,9 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 1600000
+
+theorem dbK3_fillM11_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : FillWindowM11 prog gEnv m0 os0) : dbK3_FillM11 prog gEnv m0 os0 := h
 
 theorem dbK3_m11At_iff {tags : TypeEnv} {m : Mem} {stBid : BlockId} :
     dbK3_M11At tags m stBid ↔ FastM11At tags m stBid := Iff.rfl
@@ -100,13 +104,13 @@ theorem dbK3_fastEmit_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
 
 /-- `deflate_fast` against `DeflateFastPre3` / `FastBlockPost3` (M11 required at entry and re-established
 at every return). Hypotheses: M17 (`hPL`), M18 (`hLmEff`), M21 (`hTfbHash`: `_tr_flush_block` keeps the
-hash fields) and the `fill_window` M11 fact (`hfwM11`). -/
+hash fields) and the `fill_window` M11 fact (`hfwM11 : FillWindowM11`, the slow side's premise). -/
 noncomputable def dbK3_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hPL : dbQ3_FastPrevLenClause prog gEnv m0 os0)
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
     (hTfbHash : dbK3_TfbHash prog gEnv m0 os0)
-    (hfwM11 : dbK3_FillM11 prog gEnv m0 os0) :
+    (hfwM11 : FillWindowM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre3 prog gEnv m0 os0) (FastBlockPost3 prog gEnv m0 os0) :=
   FrozenCallSpec.of_vcFn_local
@@ -118,7 +122,7 @@ noncomputable def dbK3_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (by intro p hp; simp [deflateTU_fn_deflate_fast] at hp; rcases hp with rfl | rfl <;> rfl)
     (Or.inl rfl) fastBlockPost3_ext (deflateFastPre3_mono h) fastBlockPost3_stack
     fastBlockPost3_drop
-    (dbK3_deflateFastVC h userExt _ _ _ _ _ _ ⟨hfwM11, hTfbHash⟩
+    (dbK3_deflateFastVC h userExt _ _ _ _ _ _ ⟨dbK3_fillM11_of hfwM11, hTfbHash⟩
       (fastBodyVC_ofS (fastS1VC_holdsS h userExt _ _ _ _ _ _)
         (fastRestVC_ofS (dbK3_fastEmit_closed h userExt hPL hLmEff)
           (fastFlushBlockVC_of_glueS h userExt _ _ _ _ (fastFlushGlue_holdsS h))))

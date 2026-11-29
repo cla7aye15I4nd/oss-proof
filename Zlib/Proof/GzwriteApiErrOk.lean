@@ -26,6 +26,7 @@ theorem gzwa_errOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some 0 →
       (∀ fld fd, gzStateSchema.field? fld = some fd → (136 ≤ fd.off ∨ fd.off + fd.sz ≤ 120) →
         readField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m (.ptr gw.gzBid 0) "gz_state" fld) →
+      (GzwaRest prog.tags m gw.gzBid → GzwaRest prog.tags m3 gw.gzBid) →
       vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv retTy k
         { regs := R, stack := stk, mem := m3, os := os } (r1 :: rest))
     (hSe : List.lookup "gz_error" stk = none := by rfl) :
@@ -149,6 +150,19 @@ theorem gzwa_errOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       gzStrmMsgSafe_of_write hmode⟩ heff3
       (fun b ⟨r, hr, hrx⟩ => by
         simp only [List.mem_singleton] at hr; subst hr; rw [← hrx]; simp [GzWitness.ownedList])
-      hgz_inv3 hmode3 (gzStrmMsgSafe_of_write hmode3)) he3 hpr_e
+      hgz_inv3 hmode3 (gzStrmMsgSafe_of_write hmode3)) he3 hpr_e (GzwaRest.of_fields
+      (fun fld hfld => by
+        rcases hfld with rfl | rfl | rfl
+        · exact hpr_e "size" _ (by gz_schema_field_tac) (by decide)
+        · exact hpr_e "mode" _ (by gz_schema_field_tac) (by decide)
+        · exact hpr_e "in" _ (by gz_schema_field_tac) (by decide))
+      (fun fld hfld => by
+        rcases hfld with rfl | rfl
+        · exact readField?_strm_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg (fun _ => rfl)
+            (by gz_schema_field_tac : zStreamSchema.field? "next_in" = some _)
+            (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; decide)
+        · exact readField?_strm_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg (fun _ => rfl)
+            (by gz_schema_field_tac : zStreamSchema.field? "avail_in" = some _)
+            (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; decide)))
 
 end Zlib.Proof.GzwriteApi

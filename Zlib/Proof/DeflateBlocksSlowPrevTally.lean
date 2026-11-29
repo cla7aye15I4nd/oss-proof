@@ -70,24 +70,27 @@ theorem dbG4_armRest_shape (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat) :
     dbG4_armRest prog gEnv m0 os0 insInv insMeas = dbG4_laSub :: dbG4_armRest2 prog gEnv m0 os0 insInv insMeas := rfl
 
-theorem dbG4_dist_val {ss ms : Nat} (hss : ss < 2 ^ 32) (hms : ms + 1 ≤ ss) (hd : ss - 1 - ms < 65536) :
+/-- K4: the `uInt` distance `strstart - 1 - prev_match` (mod 2^32), as the C code computes it. -/
+def dbK4_ud (ss pm : Nat) : Nat :=
+  (BitVec.ofNat IntKind.u32.bits ss - BitVec.ofInt IntKind.u32.bits 1 - BitVec.ofNat IntKind.u32.bits pm).toNat
+
+theorem dbG4_dist_val {ss ms : Nat} (hd : dbK4_ud ss ms < 65536) :
     BitVec.ofInt IntKind.u16.bits (valIntNum IntKind.u16 (BitVec.ofInt IntKind.u16.bits
       (valIntNum IntKind.u32 (BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32
         (BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32 (BitVec.ofNat IntKind.u32.bits ss)) -
           BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.i32 (BitVec.ofInt IntKind.i32.bits 1)))) -
         BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32 (BitVec.ofNat IntKind.u32.bits ms)))))) =
-      BitVec.ofNat 16 (ss - 1 - ms) := by
+      BitVec.ofNat 16 (dbK4_ud ss ms) := by
   have e1 : valIntNum IntKind.i32 (BitVec.ofInt IntKind.i32.bits 1) = 1 := by decide
+  have hA : ∀ x : BitVec IntKind.u32.bits, BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32 x) = x := fun x => by
+    show BitVec.ofInt 32 (x.toNat : Int) = x
+    rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
   rw [e1]
-  erw [fd_val32 hss]
-  have hin : BitVec.ofInt IntKind.u32.bits (ss : Int) - BitVec.ofInt IntKind.u32.bits 1 =
-      BitVec.ofNat IntKind.u32.bits (ss - 1) := by
-    apply BitVec.eq_of_toNat_eq
-    rw [BitVec.toNat_sub, BitVec.ofInt_natCast, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
-      show (BitVec.ofInt IntKind.u32.bits 1).toNat = 1 from rfl]
-    simp only [IntKind.bits]; omega
-  rw [hin]
-  exact fd_dist_val (ss := ss - 1) (ms := ms) (by omega) (by omega) hd
+  simp only [hA]
+  show BitVec.ofInt 16 (valIntNum IntKind.u16 (BitVec.ofInt 16 ((dbK4_ud ss ms : Nat) : Int))) = _
+  rw [BitVec.ofInt_natCast]
+  show BitVec.ofInt 16 (((BitVec.ofNat 16 (dbK4_ud ss ms)).toNat : Nat) : Int) = _
+  rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
 
 theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv} {K : ContPost}
@@ -99,7 +102,7 @@ theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (r_ss : readField? prog.tags m (.ptr stBid 0) "internal_state" "strstart" = some (.int .u32 (BitVec.ofNat 32 ss)))
     (r_ms : readField? prog.tags m (.ptr stBid 0) "internal_state" "prev_match" =
       some (.int .u32 (BitVec.ofNat 32 ms)))
-    (hss32 : ss < 2 ^ 32) (hms1 : ms + 2 ≤ ss) (hd : ss - 1 - ms ≤ 32768)
+    (hss32 : ss < 2 ^ 32) (hms1 : ms < 2 ^ 32 ∧ 1 ≤ dbK4_ud ss ms) (hd : dbK4_ud ss ms ≤ 32768)
     (hne : stBid ≠ pbufBid)
     (hsb : m.blocks stBid = some sblk) (hrw : sblk.perm = .rw) (hsz : 5968 ≤ sblk.size)
     (hba : sblk.baseAddr.toNat % 8 = 0)
@@ -113,15 +116,15 @@ theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
         (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
       Sem.readVal prog.tags m3 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
       m3.blocks pbufBid = some pblk3 →
-      pblk3.bytes (litBuf + sn) = .byte (UInt8.ofNat ((ss - 1 - ms) % 256)) →
-      pblk3.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((ss - 1 - ms) / 256)) →
+      pblk3.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbK4_ud ss ms) % 256)) →
+      pblk3.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbK4_ud ss ms) / 256)) →
       pblk3.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3)) →
       vcStmtListGen true prog zlibPointerConfig contracts gEnv huffRetTy
         { normal := fun s' => K.normal (s'.exitBlock r.length 0),
           onBreak := fun s' => K.onBreak (s'.exitBlock r.length 0),
           onContinue := fun s' => K.onContinue (s'.exitBlock r.length 0), onReturn := K.onReturn,
           onGoto := fun lbl s' => K.onGoto lbl (s'.exitBlock r.length 0) }
-        { regs := ("dist", .int .u16 (BitVec.ofNat 16 (ss - 1 - ms)), CTy.typedef "ush" (CTy.int IntKind.u16)) ::
+        { regs := ("dist", .int .u16 (BitVec.ofNat 16 (dbK4_ud ss ms)), CTy.typedef "ush" (CTy.int IntKind.u16)) ::
             ("len", .int .u8 (BitVec.ofNat 8 (ml - 3)), CTy.typedef "uch" (CTy.int IntKind.u8)) :: r,
           stack := [], mem := m3, os := os }
         [.expr (.incDec .postDec (.var "dist")), rlLtreeInc, rlDtreeInc, rlBflushStmt]) :
@@ -172,15 +175,15 @@ theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   refine vcCast_int_pure (k2 := .u16) rfl ⟨hsz2, hal2, rfl, ⟨_, rfl⟩, fun v1 hv1 => ?_⟩
   subst hv1
   rw [vcDeclList_nil_mk, contPost_normal_mk]
-  erw [dbG4_dist_val hss32 (by omega) (by omega)]
+  erw [dbG4_dist_val (by omega)]
   try dsimp only
-  let rD : RegEnv := ("dist", .int .u16 (BitVec.ofNat 16 (ss - 1 - ms)), CTy.typedef "ush" (CTy.int IntKind.u16)) ::
+  let rD : RegEnv := ("dist", .int .u16 (BitVec.ofNat 16 (dbK4_ud ss ms)), CTy.typedef "ush" (CTy.int IntKind.u16)) ::
     ("len", .int .u8 (BitVec.ofNat 8 (ml - 3)), CTy.typedef "uch" (CTy.int IntKind.u8)) :: r
   have hs_r' : RegEnv.lookup rD "s" = some (.ptr stBid 0, huffSPtrTy) := by
     simp only [rD, RegEnv.lookup_cons, string_beq_eq_decide, String.reduceEq, decide_false, Bool.false_eq_true,
       ↓reduceIte]; exact hs_r
   have hd_l : RegEnv.lookup rD "dist" =
-      some (.int .u16 (BitVec.ofNat 16 (ss - 1 - ms)), CTy.typedef "ush" (CTy.int IntKind.u16)) := by
+      some (.int .u16 (BitVec.ofNat 16 (dbK4_ud ss ms)), CTy.typedef "ush" (CTy.int IntKind.u16)) := by
     simp only [rD, RegEnv.lookup_cons, beq_self_eq_true, ↓reduceIte]
   have hl_l : RegEnv.lookup rD "len" = some (.int .u8 (BitVec.ofNat 8 (ml - 3)), CTy.typedef "uch" (CTy.int IntKind.u8)) := by
     simp only [rD, RegEnv.lookup_cons, string_beq_eq_decide, String.reduceEq, decide_false, Bool.false_eq_true,
@@ -188,10 +191,10 @@ theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   show vcStmtListGen true prog zlibPointerConfig contracts gEnv huffRetTy _ { regs := rD, stack := [], mem := m, os := os } _
   -- push 1: `(uch)dist`
   rw [vcStmtListGen_cons_mk]; unfold rlSymPush; rw [vcStmtGen_expr_mk]
-  refine vcD_symBuf_push_byte_bl (u := BitVec.ofNat 8 ((ss - 1 - ms) % 256)) (k := .u8)
-    (w := BitVec.ofNat 8 ((ss - 1 - ms) % 256))
-    (by rw [show valIntNum IntKind.u8 (BitVec.ofNat 8 ((ss - 1 - ms) % 256)) =
-        ((BitVec.ofNat 8 ((ss - 1 - ms) % 256)).toNat : Int) from rfl,
+  refine vcD_symBuf_push_byte_bl (u := BitVec.ofNat 8 ((dbK4_ud ss ms) % 256)) (k := .u8)
+    (w := BitVec.ofNat 8 ((dbK4_ud ss ms) % 256))
+    (by rw [show valIntNum IntKind.u8 (BitVec.ofNat 8 ((dbK4_ud ss ms) % 256)) =
+        ((BitVec.ofNat 8 ((dbK4_ud ss ms) % 256)).toNat : Int) from rfl,
       BitVec.ofInt_natCast, BitVec.ofNat_toNat]; exact BitVec.setWidth_eq _) h.prog_tags_eq hne
     hs_r' hsb hrw hsz hba hpb hprw (by omega) (by omega) (by omega) hsymBuf hsn
     (fun _ => fd_rhs1 (by omega) hd_l)
@@ -203,10 +206,10 @@ theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       some (.ptr pbufBid (Int64.ofNat litBuf)) := by
     rw [htbm01.readVal1_unchanged hsb (fun j hj => by
       rw [sizeofTy_ptr] at hj; rw [show (5888 : Int64).toInt.toNat = 5888 from rfl]; omega)]; exact hsymBuf
-  refine vcD_symBuf_push_byte_bl (u := BitVec.ofNat 8 ((ss - 1 - ms) / 256)) (k := .u8)
-    (w := BitVec.ofNat 8 ((ss - 1 - ms) / 256))
-    (by rw [show valIntNum IntKind.u8 (BitVec.ofNat 8 ((ss - 1 - ms) / 256)) =
-        ((BitVec.ofNat 8 ((ss - 1 - ms) / 256)).toNat : Int) from rfl,
+  refine vcD_symBuf_push_byte_bl (u := BitVec.ofNat 8 ((dbK4_ud ss ms) / 256)) (k := .u8)
+    (w := BitVec.ofNat 8 ((dbK4_ud ss ms) / 256))
+    (by rw [show valIntNum IntKind.u8 (BitVec.ofNat 8 ((dbK4_ud ss ms) / 256)) =
+        ((BitVec.ofNat 8 ((dbK4_ud ss ms) / 256)).toNat : Int) from rfl,
       BitVec.ofInt_natCast, BitVec.ofNat_toNat]; exact BitVec.setWidth_eq _) h.prog_tags_eq hne hs_r'
     hsb1 (hms1.2.2.1.trans hrw) (hms1.1.symm ▸ hsz) (hms1.2.2.2.2.symm ▸ hba)
     hp1 (hmp1.2.2.1.trans hprw) (by rw [hmp1.1]; omega) (by omega) (by omega) hsymBuf_rd1 hsn_rd1
@@ -233,9 +236,9 @@ theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have htbm03 := htbm02.trans htbm23
   obtain ⟨_, hp3_2, _, hbp23⟩ := htbm23.blk2Rel pblk2 hp2; rw [hp3, Option.some.injEq] at hp3_2; subst hp3_2
   obtain ⟨_, hp2_1, _, hbp12⟩ := htbm12.blk2Rel pblk1 hp1; rw [hp2, Option.some.injEq] at hp2_1; subst hp2_1
-  have e0 : (BitVec.ofNat 8 ((ss - 1 - ms) % 256)).toNat = (ss - 1 - ms) % 256 := by
+  have e0 : (BitVec.ofNat 8 ((dbK4_ud ss ms) % 256)).toNat = (dbK4_ud ss ms) % 256 := by
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
-  have e1 : (BitVec.ofNat 8 ((ss - 1 - ms) / 256)).toNat = (ss - 1 - ms) / 256 := by
+  have e1 : (BitVec.ofNat 8 ((dbK4_ud ss ms) / 256)).toNat = (dbK4_ud ss ms) / 256 := by
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
   have e2 : (BitVec.ofNat 8 (ml - 3)).toNat = ml - 3 := by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
   refine hrest m3 pblk3 (htbm03.mono ?_ ?_) hsn_rd3 hp3 ?_ ?_ ?_
@@ -259,7 +262,7 @@ theorem dbG4_slow_tally_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (r_ss : readField? prog.tags m (.ptr stBid 0) "internal_state" "strstart" = some (.int .u32 (BitVec.ofNat 32 ss)))
     (r_ms : readField? prog.tags m (.ptr stBid 0) "internal_state" "prev_match" =
       some (.int .u32 (BitVec.ofNat 32 ms)))
-    (hss32 : ss < 2 ^ 32) (hms1 : ms + 2 ≤ ss) (hd : ss - 1 - ms ≤ 32768)
+    (hss32 : ss < 2 ^ 32) (hms1 : ms < 2 ^ 32 ∧ 1 ≤ dbK4_ud ss ms) (hd : dbK4_ud ss ms ≤ 32768)
     (hne : stBid ≠ pbufBid)
     (hsb : m.blocks stBid = some sblk) (hk0 : sblk.kind = .heap) (hrw : sblk.perm = .rw) (hsz : 5968 ≤ sblk.size)
     (hba : sblk.baseAddr.toNat % 8 = 0)
@@ -270,33 +273,33 @@ theorem dbG4_slow_tally_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hsn : Sem.readVal prog.tags m stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 sn)))
     (hrdL : Sem.readVal prog.tags m stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 oldL))) (hL : oldL + 1 < 65536)
-    (hrdD : Sem.readVal prog.tags m stBid (Int64.ofNat (2504 + 4 * fdDCode (ss - 1 - ms) + 0)) (.int .u16) =
+    (hrdD : Sem.readVal prog.tags m stBid (Int64.ofNat (2504 + 4 * fdDCode (dbK4_ud ss ms) + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 oldD))) (hD : oldD + 1 < 65536)
     (hres : ∀ (m5 : Mem) (pblk5 : C99.Block),
       TwoBlkMut m m5 stBid pbufBid
         (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-          (2504 + 4 * fdDCode (ss - 1 - ms) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - ms) + 2))
+          (2504 + 4 * fdDCode (dbK4_ud ss ms) ≤ i ∧ i < 2504 + 4 * fdDCode (dbK4_ud ss ms) + 2))
         (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
       Sem.readVal prog.tags m5 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
       Sem.readVal prog.tags m5 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
         some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
-      Sem.readVal prog.tags m5 stBid (Int64.ofNat (2504 + 4 * fdDCode (ss - 1 - ms) + 0)) (.int .u16) =
+      Sem.readVal prog.tags m5 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbK4_ud ss ms) + 0)) (.int .u16) =
         some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
       m5.blocks pbufBid = some pblk5 →
-      pblk5.bytes (litBuf + sn) = .byte (UInt8.ofNat ((ss - 1 - ms) % 256)) →
-      pblk5.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((ss - 1 - ms) / 256)) →
+      pblk5.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbK4_ud ss ms) % 256)) →
+      pblk5.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbK4_ud ss ms) / 256)) →
       pblk5.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3)) →
       vcStmtListGen true prog zlibPointerConfig contracts gEnv huffRetTy
         { normal := fun s' => K.normal (s'.exitBlock r.length 0),
           onBreak := fun s' => K.onBreak (s'.exitBlock r.length 0),
           onContinue := fun s' => K.onContinue (s'.exitBlock r.length 0), onReturn := K.onReturn,
           onGoto := fun lbl s' => K.onGoto lbl (s'.exitBlock r.length 0) }
-        { regs := ("dist", .int .u16 (BitVec.ofNat 16 (ss - 1 - ms - 1)), CTy.typedef "ush" (CTy.int IntKind.u16)) ::
+        { regs := ("dist", .int .u16 (BitVec.ofNat 16 (dbK4_ud ss ms - 1)), CTy.typedef "ush" (CTy.int IntKind.u16)) ::
             ("len", .int .u8 (BitVec.ofNat 8 (ml - 3)), CTy.typedef "uch" (CTy.int IntKind.u8)) :: r,
           stack := [], mem := m5, os := os } [rlBflushStmt]) :
     vcStmtGen true prog zlibPointerConfig contracts gEnv huffRetTy K
       { regs := r, stack := [], mem := m, os := os } dbG4_tallyBlk := by
-  have hdc_lt : fdDCode (ss - 1 - ms) < 30 := fdDCode_lt h (by omega) hd
+  have hdc_lt : fdDCode (dbK4_ud ss ms) < 30 := fdDCode_lt h hms1.2 hd
   obtain ⟨b_lc, blk_lc, _, _, _, _, _, _, _, hrd_lc⟩ := h._length_code_prop
   obtain ⟨bv_lc, _, hbv_lc_eq, hbv_lt⟩ := hrd_lc (ml - 3) (by omega)
   have hlidx_lt : rlLIdx ml < 286 := by unfold rlLIdx; rw [← hbv_lc_eq]; omega
@@ -310,7 +313,7 @@ theorem dbG4_slow_tally_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [sizeofTy_int] at hj; dsimp only [IntKind.bytes, IntKind.bits] at hj; omega)
   refine fast_tally_dist_tail_vc h hlib3 hs_r hdc_none hlc_none hsb3 (hms3.2.2.2.1.trans hk0)
     (hms3.2.2.1.trans hrw) (by rw [hms3.1]; exact hsz) (by rw [hms3.2.2.2.2]; exact hba) h3 h258
-    (by omega) hd ((hrd3 _ (by omega)).trans hrdL) hL ((hrd3 _ (by omega)).trans hrdD) hD
+    hms1.2 hd ((hrd3 _ (by omega)).trans hrdL) hL ((hrd3 _ (by omega)).trans hrdD) hD
     (fun m5 hbm35 hrdL5 hrdD5 => ?_)
   have hp5 : m5.blocks pbufBid = some pblk3 := (hbm35.otherEq _ (Ne.symm hne)).trans hp3
   refine hres m5 pblk3 ((htbm.trans (TwoBlkMut.of_blkMut1 hne hbm35)).mono

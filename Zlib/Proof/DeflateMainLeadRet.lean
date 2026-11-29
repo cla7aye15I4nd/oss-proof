@@ -53,7 +53,7 @@ theorem dmLeadRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     hfp hao4
   subst hdw
   have hok_d := internalStateLayoutOK_of_init h
-  obtain ⟨⟨_, _, _, sp4, sb4, soff4, dw4, _, _, _, _, _, _, _, _, hargs4, hpt4, hinvA, hinv4, _⟩, _⟩ := hfp
+  obtain ⟨⟨_, _, _, sp4, sb4, soff4, dw4, _, _, _, _, _, _, _, _, hargs4, hpt4, hinvA, hinv4, _, _, hfldFP, _⟩, _⟩ := hfp
   injection hargs4 with e1 _; subst e1; injection hpt4 with e1 e2; subst e1 e2
   have hdw4 := deflateStateInv_unique_de hinvA hinv3; subst hdw4
   have hsa : StructAt prog.tags m4 dw4.stBid 0 internalStateSchema true FieldVals.empty := by
@@ -95,6 +95,20 @@ theorem dmLeadRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     structAt_readField?_eq hs5 rfl (by deflate_schema_field_tac) (FieldVals.set_self _ _ _)
   have hP := hpost' m5 hm5 hrd5
   vc_steps
-  rw [hK]; exact ⟨hP.1.toC, hP.2⟩
+  rw [hK]
+  refine ⟨⟨hP.1.toC, hP.2⟩, ?_⟩
+  have hsbo := dm_pre_sbo hpre hinv
+  have hne := dm_pre_stne hpre hlibc hinv
+  have hsbst : sb ≠ dw4.stBid := fun e => hsbo (e ▸ by simp [DeflateWitness.ownedList])
+  obtain ⟨stb4, hstb4, _⟩ := hinv4.1.2.1
+  have hlfr := dm_lf_rf0 h hm5 hstb4 hne
+  refine dmXEC_fld (fun sb' soff' fl' dw' ha hi fld hfld => ?_) (fun _ _ _ r dw' aO' ha _ _ _ h1 h2 => ?_)
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv3 hi; subst e
+    rw [hlfr fld (by simp at hfld; rcases hfld with rfl | rfl | rfl | rfl <;> decide)]
+    exact hfldFP fld (by simp at hfld ⊢; rcases hfld with rfl | rfl | rfl | rfl <;> decide)
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    rw [readNatField?_congr_block _ (hm5.2.1 sb hsbst), hao4] at h1
+    injection h1 with e; exact absurd e.symm h2
 
 end Zlib.Proof

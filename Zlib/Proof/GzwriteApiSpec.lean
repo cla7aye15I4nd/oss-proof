@@ -18,7 +18,8 @@ theorem gzwaPost_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {idx 
     GzwaPost prog gEnv m0 os0 idx retOk m os args rv m2 os' := by
   rcases hpo with ⟨hr, ⟨heff, hstr⟩ | ⟨gb, hgb, hall⟩⟩
   · exact ⟨hr, Or.inl ⟨heff.post_ext hle hblks, hstr⟩⟩
-  · exact ⟨hr, Or.inr ⟨gb, hgb, fun gw hb hi => let ⟨gw', F⟩ := hall gw hb hi; ⟨gw', F.post_ext hle hblks⟩⟩⟩
+  · exact ⟨hr, Or.inr ⟨gb, hgb, fun gw hb hi => let ⟨gw', F, hR⟩ := hall gw hb hi;
+      ⟨gw', F.post_ext hle hblks, hR.congr_block (hblks gb)⟩⟩⟩
 
 theorem gzwaPost_spp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {idx : Nat}
     {extra : Val → BlockSet → Mem → OSState → List Val → Prop} {retOk : Val → Prop}
@@ -34,7 +35,7 @@ theorem gzwaPost_spp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {idx 
     rcases hcase with ⟨hnull, _⟩ | ⟨gw, hgwf, hinv, _⟩
     · cases hnull
     · simp only [Val.ptr.injEq, and_true] at hgwf; subst hgwf
-      obtain ⟨gw', F⟩ := hall gw rfl (hslot.mono_gzStateInv hinv)
+      obtain ⟨gw', F, _⟩ := hall gw rfl (hslot.mono_gzStateInv hinv)
       exact F.1.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 theorem gzwaPost_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {idx : Nat}
@@ -61,8 +62,11 @@ theorem gzwaPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {idx
   rcases hpo with ⟨hr, ⟨heff, hstr⟩ | ⟨gb, hgb, hall⟩⟩
   · exact ⟨hr, Or.inl ⟨heff.post_drop hslot (fun _ _ h => h), hstr⟩⟩
   · refine ⟨hr, Or.inr ⟨gb, hgb, fun gw hbid hinv_c => ?_⟩⟩
-    obtain ⟨gw', F⟩ := hall gw hbid (hslot.mono_gzStateInv hinv_c)
-    exact ⟨gw', F.drop hslot hstk hlib0⟩
+    obtain ⟨gw', F, hR⟩ := hall gw hbid (hslot.mono_gzStateInv hinv_c)
+    have hgzn : gb ∉ bs := by
+      obtain ⟨gblk, hgb', hgk, _⟩ := hinv_c.owned_heap gw.gzBid (by simp [GzWitness.ownedList])
+      rw [hbid] at hgb'; exact hslot.not_mem_of_some hgb'
+    exact ⟨gw', F.drop hslot hstk hlib0, hR.congr_block (dropBlks_blocks_not_mem _ _ hgzn)⟩
 
 theorem gzwaPre_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {idx : Nat}
     {extra : Val → BlockSet → Mem → OSState → List Val → Prop}
@@ -73,12 +77,12 @@ theorem gzwaPre_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {idx 
     GzwaPre prog gEnv m0 os0 idx extra m os args := by
   obtain ⟨hlib0, file, hfile, hcase⟩ := hp
   refine ⟨hslot.libGlobalsOk hlib0, file, hfile, ?_⟩
-  rcases hcase with ⟨hn, hx⟩ | ⟨gw, hf, hinv, hfr, hsv, hms, hx⟩
+  rcases hcase with ⟨hn, hx⟩ | ⟨gw, hf, hinv, hfr, hsv, hms, hx, hR⟩
   · exact Or.inl ⟨hn, hextra _ _ _ hslot hx⟩
   · have hga : m.blocks gw.gzBid = m_clean.blocks gw.gzBid :=
       hslot.agree gw.gzBid (hslot.not_mem_of_some hinv.2.1.choose_spec.1)
     exact Or.inr ⟨gw, hf, hslot.mono_gzStateInv hinv, hfr, hslot.osStrerrorValid hsv, hms.congr_block hga rfl,
-      hextra _ _ _ hslot hx⟩
+      hextra _ _ _ hslot hx, hR.congr_block hga⟩
 
 /-- The body spec of a public write function from its `vcFn`. -/
 noncomputable def gzwaSpecOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}

@@ -380,5 +380,11 @@ theorem ZlibInv.mut_deflate_state
         (fun heq => hdisj_sg dw.stBid
           (List.mem_flatMap.mpr ⟨(sb, .deflate dw), hsw0_mem, by simp [StreamWit.ownedList, DeflateWitness.ownedList]⟩)
           (List.mem_flatMap.mpr ⟨gw, hgw, heq ▸ by simp [GzWitness.ownedList]⟩)) id) rfl)
+      (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (heff.2.2.1 gw.gzBid
+        (by obtain ⟨b, hb, _⟩ := (hgz gw hgw).owned_heap gw.gzBid (by simp [GzWitness.ownedList]); simp [hb])
+        (touchesBlock_nil _)
+        (fun heq => hdisj_sg dw.stBid
+          (List.mem_flatMap.mpr ⟨(sb, .deflate dw), hsw0_mem, by simp [StreamWit.ownedList, DeflateWitness.ownedList]⟩)
+          (List.mem_flatMap.mpr ⟨gw, hgw, heq ▸ by simp [GzWitness.ownedList]⟩)) id)) (noNewStreams (fun _ h => h))
 
 end Zlib.Proof.DeflateApi

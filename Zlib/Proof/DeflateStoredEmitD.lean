@@ -44,8 +44,15 @@ theorem ds_tuple1_emit {tags : TypeEnv} {m mX : Mem} {dw : DeflateWitness} {f : 
   simp only [Option.getD_some, beq_self_eq_true, Bool.true_and, h0, h1, decide_true, ↓reduceIte]
   omega
 
-theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) : DsTailEmitEndOk prog gEnv m0 os0 := by
+theorem ds_ao_zero (aO bv len pd : Nat) (hA : aO ≤ (bv + 42) / 8 + len) (hpd : pd = 0 + (bv + 10) / 8 + 4 + len) :
+    aO - min pd aO = 0 := by omega
+
+theorem ds_le3 (a b c len : Nat) (h1 : a + len = b) (h2 : b ≤ c) (h3 : c ≤ a) : a = c := by omega
+
+theorem ds_lt3 (a b c len : Nat) (h1 : a + len = b) (h2 : b ≤ c) (h3 : 1 ≤ len) : a < c := by omega
+
+theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    DsTailEmitEndOk prog gEnv m0 os0 := by
   intro s0 s stBid flush mb used n hr0 hs0 hent hg3
   obtain ⟨r, stk, m3, os⟩ := s
   obtain ⟨s2, hg2, hreg3, hstk3, sbF, soffF, hstrmF, _, hpostF⟩ := hg3
@@ -71,16 +78,13 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have e6 : lenv = lenv' := ds_reg_u32_uniq (by rw [← hreg1]; exact hlen1) hlen
   subst e5 e6
   have hlt2 : sh.regs.lookup "last" = some (.int .i32 lastv', .int .i32) := by
-    rw [hregs0]; exact RegEnv.lookup_set_eq _ (by
-      obtain ⟨l0, hl0, _⟩ : ∃ l0 : BitVec 32, (r0.set "len" (.int .u32 lenv) (.int .u32)).lookup "last" =
-          some (.int .i32 l0, .int .i32) ∧ True :=
-        ⟨0, by rw [RegEnv.lookup_set_ne _ _ _ (by decide)]; exact hlast0, trivial⟩
-      exact hl0)
+    rw [hregs0]
+    exact RegEnv.lookup_set_eq (ov := .int .i32 0) (oty := .int .i32) _
+      (by rw [RegEnv.lookup_set_ne _ _ _ (by decide)]; exact hlast0)
   have elv : lastv = lastv' := by
     have := hlastR.symm.trans hlt2
-    simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, and_true, true_and] at this
-    exact this
-  subst elv
+    cases this; rfl
+  subst lastv
   obtain ⟨⟨_, hos1, hlib1, sPtr, bufPtr, sl, lst, strmPtr, dw', pd, bvv, pd', hargs, hsp, hinvPre, hinv1, rpd, rbvv,
     rpd', hpd', rbv0, _, hflds, hfr1, _, _⟩, dwT0, _, hleT⟩ := hpost
   have hT0 := hT
@@ -102,7 +106,7 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   obtain ⟨esA1, esA2⟩ := esA
   subst sbA soffA
   have eai := Option.some.inj (haiA.symm.trans rai)
-  subst eai
+  subst ai
   have e3 : bs' = bs := by
     have : readIntField? prog.tags s1.mem (.ptr dw.stBid 0) "internal_state" "block_start" =
         readIntField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" "block_start" := by
@@ -112,7 +116,7 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have ebB : bsB = bs := Option.some.inj (hbsB.symm.trans rbs)
   subst bsB
   have ebv := Option.some.inj (rbvv.symm.trans rbvN)
-  subst ebv
+  subst bvv
   have epd := Option.some.inj (rpd.symm.trans hpendB)
   subst epd
   -- blocks
@@ -177,7 +181,7 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         simp only [Val.ptr.injEq] at es
         obtain ⟨e1, e2⟩ := es
         subst sb2 soff2
-        refine ⟨hinv1, ⟨_, _, by rw [← hos1]; exact hleT⟩, fun b hb hs => hfr1.1 b hs (by
+        refine ⟨hinv1, ⟨_, _, by rw [hos1] at hleT; exact hleT⟩, fun b hb hs => hfr1.1 b hs (by
           rintro (e | e)
           · exact hb (by simp [e, DeflateWitness.ownedList])
           · exact hb (by simp [e, DeflateWitness.ownedList]))⟩)
@@ -212,7 +216,7 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have hpd4 : readNatField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "pending" = some pd' := by
     unfold readNatField? at rpd' ⊢; rw [hrf4 _ (by decide)]; exact rpd'
   have hbv4 : readNatField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some 0 := by
-    have := readNatField?_of_readIntField?_nonneg rbv0 (le_refl 0)
+    have := readNatField?_of_readIntField?_nonneg rbv0 (Int.le_refl 0)
     unfold readNatField? at this ⊢; rw [hrf4 _ (by decide)]; exact this
   obtain ⟨hao3, hpd3, hbv3⟩ := hvals aOut pd' hao4 hpd4 hbv4
   -- the stored length
@@ -232,7 +236,7 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   rcases hinvC.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨lbI, pbsI, _, _, _, _, _, _, _, _, biValid, _, _, _, rpbsI, _, _, _, _,
     _, _, _, _, _, _, r13, _, k1, _, k3, _, _, _, k7, _⟩
   have epbs := Option.some.inj (rpbsI.symm.trans rpbs)
-  subst epbs
+  have hpbs8 : 8 ≤ pbs := by rw [← epbs, k3]; omega
   have hbv8 : bvN < 8 := by
     obtain ⟨bvI, hbvI, hlt⟩ := hbvB
     have e1 := Option.some.inj (hbvI.symm.trans r13)
@@ -241,10 +245,9 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     omega
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨wbits, wsizeI, _, _, _, rwsI, _, _, b9, _, ews, _⟩
   have ewsI := Option.some.inj (rwsI.symm.trans rwz)
-  subst ewsI
-  have hw0 : 0 < wsizeI := by rw [ews]; exact Nat.two_pow_pos _
+  have hw0 : 0 < wsz := by rw [← ewsI, ews]; exact Nat.two_pow_pos _
   obtain ⟨_, _, _, _, _, rwz2, _, _, _, _, _, hw32, _, _⟩ := ds_inv_win hinv
-  have hw32' : wsizeI ≤ 32768 := by have := Option.some.inj (rwz2.symm.trans rwz); omega
+  have hw32' : wsz ≤ 32768 := by have := Option.some.inj (rwz2.symm.trans rwz); omega
   -- the loop's `min_block`
   obtain ⟨_, sbE, soffE, pbsE, wszE, _, hstrmE0, rpbsE, rwzE, _, hmbE, _⟩ := hent
   have hfzN : ∀ fld, fld ∈ dsTailFixed → readNatField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" fld =
@@ -252,7 +255,7 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     unfold readNatField?; rw [hfz fld hf]
   have q1 := Option.some.inj (rpbsE.symm.trans ((hfzN _ (by decide)).symm.trans rpbs))
   have q2 := Option.some.inj (rwzE.symm.trans ((hfzN _ (by decide)).symm.trans rwz))
-  subst q1 q2
+  subst pbsE wszE
   -- the break reason, at `sh`
   have hmb0 : s0.regs.lookup "min_block" = some (.int .u32 mb, .int .u32) := by rw [hr0]; rfl
   obtain ⟨sbX, soffX, bvX, aInX, aOutX, ssX, bksX, g1, g2, g3, g4, g5, g6, hc⟩ := hbrk 0 mb hlast0 rfl hmb0
@@ -265,21 +268,21 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have x3 := Option.some.inj (g4.symm.trans rao)
   have x4 := Option.some.inj (g5.symm.trans rss)
   have x5 := Option.some.inj (g6.symm.trans rbs)
-  subst x1 x2 x3 x4 x5
-  have hT' : (ssX : Int) - bksX + aInX = (lft.toNat : Int) + aInX := by rw [elft]
+  subst bvX aInX aOutX ssX bksX
+  have hT' : (ss : Int) - bs + aIn = (lft.toNat : Int) + aIn := by rw [elft]
   rw [hT'] at hc
   -- the final-block condition and the fill facts
-  have hcp := (hC13 hv mbk lft sb soff aInX hH hM' hL hstrmSh rai).mpr rfl
+  have hcp := (hC13 hv mbk lft sb soff aIn hH hM' hL hstrmSh rai).mpr rfl
   have hcond : mbk.toNat ≤ lft.toNat ∨
-      ((((lft.toNat ≠ 0 ∨ flush.toInt = 4) ∧ flush.toInt ≠ 0) ∧ aInX = 0) ∧ lft.toNat ≤ hv.toNat) := by
+      ((((lft.toNat ≠ 0 ∨ flush.toInt = 4) ∧ flush.toInt ≠ 0) ∧ aIn = 0) ∧ lft.toNat ≤ hv.toNat) := by
     rcases hcp with h1 | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
     · exact Or.inl h1
     · refine Or.inr ⟨⟨⟨h1.imp_left (fun hne h0 => hne (BitVec.eq_of_toNat_eq (by rw [h0]; rfl))), h2⟩, h3⟩, h4⟩
-  have hfill' : 0 < aInX → wsizeI ≤ lft.toNat := fun hp => by
-    have := (hfill sb soff aInX ssX bksX wsizeI hstrmSh rai rss rbs rwz).1 hp
+  have hfill' : 0 < aIn → wsz ≤ lft.toNat := fun hp => by
+    have := (hfill sb soff aIn ss bs wsz hstrmSh rai rss rbs rwz).1 hp
     omega
-  obtain ⟨O1, O2⟩ := ds_emit_out bvN (4 * lbI) wsizeI aOutX aInX lft.toNat hv.toNat mbk.toNat lenv.toNat mb.toNat
-    flush.toInt hbv8 hw0 hw32' (by omega) ehv embk elen hmbE hc hcond hfill'
+  obtain ⟨O1, O2⟩ := ds_emit_out bvN pbs wsz aOut aIn lft.toNat hv.toNat mbk.toNat lenv.toNat mb.toNat
+    flush.toInt hbv8 hw0 hw32' hpbs8 ehv embk elen hmbE hc hcond hfill'
   have hH42 : (bvN + 10) / 8 + 4 = (bvN + 42) / 8 := by omega
   -- the emission tuple
   have hlvlSh : readIntField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" "level" = some 0 := by
@@ -302,23 +305,29 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have hbs3 : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" =
       some (bs + lenv.toNat) := by
     unfold readIntField? at hbs4 ⊢; rw [hstF _ (by decide)]; exact hbs4
-  have hss3 : readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "strstart" = some ssX := by
+  have hss3 : readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss := by
     rw [hRN _ (by decide)]; exact rss
   have hsym3 : readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
     rw [hRN _ (by decide)]; exact hsym
-  have key := ds_tuple1_emit (m := sh.mem) (mX := m3) (dw := dw) (f := flush.toInt) (a := aInX)
+  have key := ds_tuple1_emit (m := sh.mem) (mX := m3) (dw := dw) (f := flush.toInt) (a := aIn)
     (fun fld hf => hRN fld (by
       rcases (by simpa using hf : fld = "lookahead" ∨ fld = "match_available") with rfl | rfl <;> decide))
     (hRI _ (by decide)) rss hss3 rbs hbs3 hlvlSh hbsB0 A1
   have hzm3 : ∀ fld, readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" fld = readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" fld →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" fld = readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" fld :=
     fun _ h => h
-  have hai3 : readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aInX := by
+  have hai3 : readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aIn := by
     unfold readNatField?; rw [hzF "avail_in" (by simp)]
     have := rai; unfold readNatField? at this; rw [readField?_congr_block _ hsb4]; exact this
   -- the invariant at `m3`
   have hT3c := hT3
   obtain ⟨_, dw3, sb3, soff3, _, _, _, _, _, _, _, _, hstd3, _, _, _, _, _, _, _, hinv3, _⟩ := hT3c
+  have hdw3 : dw3 = dw := ds_dw_unique2 hinv3.1 hinv.1 hstd3.symm (fun fld hf => by
+    rw [← hstd3]
+    exact hR3 fld (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+      rcases hf with rfl | rfl | rfl | rfl <;> decide))
+  subst dw3
   -- registers
   have hRr : ∀ x, x ≠ "len" → x ≠ "last" → r.lookup x = r0.lookup x := fun x h1 h2 => by
     rw [hreg3, hreg, hreg1, hregs0, RegEnv.lookup_set_ne _ _ _ (Ne.symm h2), RegEnv.lookup_set_ne _ _ _ (Ne.symm h1)]
@@ -330,16 +339,15 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   rw [SymState.exitBlock_self_ds (SymState.mk r [] m3 sh.os) (S := 0) hlenr rfl]
   refine ⟨rfl, hosB, (hRr "s" (by decide) (by decide)).trans hsr0, (hRr _ (by decide) (by decide)).trans hfs0,
     (hRr _ (by decide) (by decide)).trans hnm0, lastv', hlastr, ?_, hT3, fun d hd => ?_, ?_⟩
-  · rw [elast]; split <;> simp
+  · rw [elast]; split
+    · exact Or.inr rfl
+    · exact Or.inl rfl
   · rcases hinv3.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, biV3, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, r13', _, _, _, _, _, _, _, k7', _⟩
-    rw [← hstd3] at r13'
     have := Option.some.inj ((readNatField?_of_readIntField?_nonneg r13' k7').symm.trans hbv3)
-    have hst3 : dw.stBid = dw3.stBid := hstd3
-    exact ds_restSlack_stBid (hd.trans hst3) (ds_restSlack_bs0 hinv3 (by rw [← hst3]; exact hsym3)
-      ⟨_, by rw [← hst3]; exact hbs3, by omega⟩ ⟨biV3, by rw [← hst3]; exact r13', by omega⟩)
+    exact ds_restSlack_stBid hd (ds_restSlack_bs0 hinv3 hsym3 ⟨_, hbs3, by omega⟩ ⟨biV3, r13', by omega⟩)
   · intro d sb2 soff2 aInE2 aIn2 aOE2 aOut2 look mav hst2 hinv2 f1 f2 f3 f4 f5 _ _
-    have ed : d = dw := ds_dw_unique hinv2.1 hinv.1 hst2.symm
+    have ed : d = dw := ds_dw_unique hinv2.1 hinv3.1 hst2.symm
     subst d
     have es := f1.symm.trans hstrmE
     simp only [Option.some.injEq, Val.ptr.injEq] at es
@@ -349,33 +357,34 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     have y2 := Option.some.inj (f3.symm.trans raoE)
     have y3 := Option.some.inj (f4.symm.trans hai3)
     have y4 := Option.some.inj (f5.symm.trans hao3)
-    subst y1 y2 y3 y4
+    subst aInE2 aOE2 aIn2 aOut2
     refine ⟨_, hpd3, ?_⟩
-    have hP := htup 0 hlast0 rfl dw sb soff aInE aOE aInX aOutX rfl hstrmE raiE raoE rai rao
-    by_cases hcnd : (flush.toInt = 4 ∧ aInX = 0) ∧ lenv.toNat = lft.toNat
-    · have hl1 : lastv' = 1 := by rw [elast, if_pos hcnd]
-      rw [if_pos hl1]
+    have hP := htup 0 hlast0 rfl dw sb soff aInE aOE aIn aOut rfl hstrmE raiE raoE rai rao
+    by_cases hcnd : (flush.toInt = 4 ∧ aIn = 0) ∧ lenv.toNat = lft.toNat
+    · have hl1 : lastv' = 1 := by rw [elast]; simp only [hcnd, and_self, ↓reduceIte]
+      rw [hl1]
       have hA := O1 hcnd.1.1 hcnd.1.2 hcnd.2
-      refine ⟨fun h => absurd h (by decide), fun h => absurd h (by decide), fun _ => by omega,
-        fun _ => hcnd.1.1, fun h => absurd h (by decide), fun h0 h5 => ⟨?_, fun h => absurd h (by decide),
-        fun _ h => absurd h (by decide)⟩⟩
-      rcases Nat.lt_or_ge (deflateEmitTuple prog.tags m3 dw aInX flush.toInt).1
+      refine ⟨fun h => absurd h (by decide), fun h => absurd h (by decide),
+        fun _ => ds_ao_zero aOut bvN lenv.toNat pd' hA hpd', fun _ => hcnd.1.1, fun h => absurd h (by decide),
+        fun h0 h5 => ⟨?_, fun h => absurd h (by decide), fun _ h => absurd h (by decide)⟩⟩
+      rcases Nat.lt_or_ge (deflateEmitTuple prog.tags m3 dw aIn flush.toInt).1
           (deflateEmitTuple prog.tags s0.mem dw aInE flush.toInt).1 with hlt | hge
       · exact Or.inl hlt
-      · refine Or.inr ⟨by omega, ?_⟩
+      · refine Or.inr ⟨ds_le3 _ _ _ _ key hP.1 hge, ?_⟩
         simp only [deflateEmitTuple, hsym3, Option.getD_some]
         exact Nat.zero_le _
-    · have hl0 : lastv' = 0 := by rw [elast, if_neg hcnd]
-      rw [hl0, if_neg (by decide)]
-      have hlen1 := ds_emit_len bvN (4 * lbI) wsizeI aInX lft.toNat hv.toNat mbk.toNat lenv.toNat flush.toInt hbv8 hw0
-        (by omega) ehv embk elen hcond hcnd
-      have hlt : (deflateEmitTuple prog.tags m3 dw aInX flush.toInt).1 <
-          (deflateEmitTuple prog.tags s0.mem dw aInE flush.toInt).1 := by omega
-      refine ⟨fun h => absurd h (by decide), fun h => absurd h (by decide), fun h => absurd h (by decide),
-        fun h => absurd h (by decide), fun _ => ?_, fun _ _ => ⟨Or.inl hlt, fun _ => ⟨Or.inr (Or.inl hlt),
-        fun _ _ _ => Or.inl hlt⟩, fun _ h => absurd h (by decide)⟩⟩
+    · have hl0 : lastv' = 0 := by rw [elast]; simp only [hcnd, ↓reduceIte]
+      rw [hl0]
+      have hlen1 := ds_emit_len bvN pbs wsz aIn lft.toNat hv.toNat mbk.toNat lenv.toNat flush.toInt hbv8 hw0
+        hpbs8 ehv embk elen hcond hcnd
+      have hlt : (deflateEmitTuple prog.tags m3 dw aIn flush.toInt).1 <
+          (deflateEmitTuple prog.tags s0.mem dw aInE flush.toInt).1 := ds_lt3 _ _ _ _ key hP.1 hlen1
+      refine ⟨fun h => absurd h (by decide), fun h => absurd h (by decide),
+        fun h => absurd h (by decide), fun h => absurd h (by decide), fun _ => ?_,
+        fun _ _ => ⟨Or.inl hlt, fun _ => ⟨Or.inr (Or.inl hlt), fun _ _ _ => Or.inl hlt⟩,
+        fun _ h => absurd h (by decide)⟩⟩
       rcases O2 with h | ⟨h1, h2⟩
-      · left; omega
+      · exact Or.inl (ds_ao_zero aOut bvN lenv.toNat pd' h hpd')
       · right; exact ⟨h1, h2⟩
 
 end Zlib.Proof

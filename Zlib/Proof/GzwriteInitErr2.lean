@@ -101,7 +101,7 @@ theorem gzInitErrRet2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [hmg] at hmsg
       obtain ⟨mlen, ⟨mblk, hmb, hmk, hmp, _, _⟩, hml, hmf⟩ := hmsg
       have hpr := hpres1 mb (by simp [hmb]) (hmsg_ne mb hmg).1 (hne_err_of mb (hmsg_own mb hmg))
-      exact ⟨b2 (by simp [hmg]), by rw [hG1 "msg" _ (by gz_schema_field_tac) (by decide)]; exact hmf,
+      exact ⟨b2.1 (by simp [hmg]), by rw [hG1 "msg" _ (by gz_schema_field_tac) (by decide)]; exact hmf,
         mblk, hpr.trans hmb, hmk, hmp, mlen, by rw [strlenAt_congr_block hpr hml]⟩
   · exact hmsg_ne
   · intro b hb hbad
@@ -153,7 +153,7 @@ theorem gzInitErrRet2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         | none =>
           rcases hmnone hc with h0 | h0
           · rw [hmsgm1, hmf] at h0; cases h0
-          · rw [herrm1] at h0; cases h0; exact absurd rfl (b2 (by simp [hmg]))
+          · rw [herrm1] at h0; cases h0; exact absurd rfl (b2.1 (by simp [hmg]))
         | some x => have := (hmsome x hc).1; rw [hmsgm1, hmf] at this; cases this; rfl
     subst hmbq
     let L : List (BlockId × Nat × Nat) := L0 ++ [(gw.gzBid, 120, 136)]
@@ -234,7 +234,7 @@ theorem gzInitErrRet2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rI "skip" _ (by gz_schema_field_tac) (by decide) _ f10, herr2,
         by unfold readNatField? at f12 ⊢; rw [hXh]; exact f12,
         by unfold readIntField? at f13 ⊢; rw [hXp]; exact f13,
-        b1, fun hc => by simp [gw2] at hc, b3, b4, Or.inl rfl, b6, b7, b8, b9, b10,
+        b1, ⟨fun hc => by simp [gw2] at hc, by rw [he']; decide, by rw [he']; decide⟩, b3, b4, Or.inl rfl, b6, b7, b8, b9, b10,
         fun h7 => absurd h7 (by decide), ?_, fun _ => ⟨hin0, hout0, hst0, hxh0, hag0, ?_, hdirr, hdirw⟩,
         fun ⟨h0, _⟩ => absurd h0 (by decide), fun ⟨h0, _⟩ => absurd h0 (by decide)⟩
       · intro hm; obtain ⟨rst, hrst⟩ := hmw hm; exact ⟨rst, rI "reset" _ (by gz_schema_field_tac) (by decide) _ hrst⟩

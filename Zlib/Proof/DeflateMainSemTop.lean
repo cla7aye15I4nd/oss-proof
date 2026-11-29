@@ -237,26 +237,26 @@ local macro "ao_part" : tactic => `(tactic| (
   rdz "avail_out" , rAO
   rw [vcExprR_lit_mk]
   refine dm_eq0 hao32 ?_
+  have hfact : ∀ sb' soff' (fl : BitVec IntKind.i32.bits) dw',
+      [Val.ptr sb soff, Val.int IntKind.i32 flush] = [.ptr sb' soff', .int .i32 fl] →
+      DeflateStateInv prog.tags gEnv m (.ptr sb' soff') dw' →
+      readIntField? prog.tags m (.ptr dw'.stBid 0) "internal_state" "status" = some 666 → fl.toInt = 4 := by
+    intro sb' soff' fl dw' ha hi h6
+    injection ha with e1 e2; injection e1 with e3 e4; subst e3 e4
+    injection e2 with e5 _; injection e5 with _ e6; subst e6
+    have e7 := deflateStateInv_unique_de hinv hi; subst e7
+    first
+      | (rw [hF]; decide)
+      | (exfalso; rw [hstv] at h6; injection h6 with e8; subst e8; exact hS rfl)
   by_cases hz0 : availOut = 0
   · subst hz0
     try simp only [↓reduceIte, vcBranch, vcTruthy, dm_one']
     dm_clean
     vc_steps
     dm_clean
-    exact herr m mc os sb soff flush dw.stBid 5 hpre0 hx hmu hlibc (Or.inr ⟨rfl, hao⟩)
+    exact herr m mc os sb soff flush dw.stBid 5 hpre0 hx hmu hlibc (Or.inr ⟨rfl, hao⟩) (fun _ => hfact)
   · try simp only [hz0, ↓reduceIte, vcBranch, vcTruthy, dm_zero']
     dm_clean
-    have hfact : ∀ sb' soff' (fl : BitVec IntKind.i32.bits) dw',
-        [Val.ptr sb soff, Val.int IntKind.i32 flush] = [.ptr sb' soff', .int .i32 fl] →
-        DeflateStateInv prog.tags gEnv m (.ptr sb' soff') dw' →
-        readIntField? prog.tags m (.ptr dw'.stBid 0) "internal_state" "status" = some 666 → fl.toInt = 4 := by
-      intro sb' soff' fl dw' ha hi h6
-      injection ha with e1 e2; injection e1 with e3 e4; subst e3 e4
-      injection e2 with e5 _; injection e5 with _ e6; subst e6
-      have e7 := deflateStateInv_unique_de hinv hi; subst e7
-      first
-        | (rw [hF]; decide)
-        | (exfalso; rw [hstv] at h6; injection h6 with e8; subst e8; exact hS rfl)
     subst hJ
     exact dmSemL_mono (dm_kbc_le hfact) (ht m mc os sb soff flush dw.stBid hpre0 hx f1 f2 hmu hlibc
       hinv.1.2.2.1 (by rw [hno]; intro h0; cases h0) (by rw [hao]; exact fun h0 => hz0 (Option.some.inj h0)))))
@@ -277,7 +277,7 @@ local macro "status_part" : tactic => `(tactic| (
       dm_clean
       vc_steps
       dm_clean
-      exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl)
+      exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl) (fun h => absurd h (by decide))
   · try simp only [dm_ite_f (show ¬ (((BitVec.ofInt IntKind.i32.bits stv).toInt ==
         (BitVec.ofInt IntKind.i32.bits 666).toInt) = true) by simpa using hS)]
     try simp only [hS, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -337,7 +337,7 @@ theorem dm1TailS_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · vc_steps
     simp only [dm_one, dm_one', dm_zero, dm_zero', not_true_eq_false, not_false_eq_true, false_implies,
       true_implies, and_true, true_and]
-    exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl)
+    exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl) (fun h => absurd h (by decide))
   · vc_steps
     simp only [dm_one, dm_one', dm_zero, dm_zero', not_true_eq_false, not_false_eq_true, false_implies,
       true_implies, and_true, true_and]
@@ -362,7 +362,7 @@ theorem dm1TailS_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hsNI with rfl | ⟨ib, io, rfl⟩
       · vc_steps
         dm_clean
-        exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl)
+        exact herr m mc os sb soff flush dw.stBid 2 hpre0 hx hmu hlibc (Or.inl rfl) (fun h => absurd h (by decide))
       · vc_steps
         dm_clean
         status_part
@@ -372,7 +372,7 @@ theorem dmBodyObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (B : DeflateBlockFns prog gEnv m0 os0 userExt) (ht : DM1TailS h userExt B) :
     DMBodyObl prog (zlibExt userExt) deflateTU_fn_deflate (DeflatePreW prog gEnv m0 os0)
-      (DeflatePostW prog gEnv m0 os0) := by
+      (DeflatePostWFT prog gEnv m0 os0) := by
   intro m os args hpreW W hm Q cur' callEnv callBlks m' k hr hk
   let fchk := deflateStateCheckSpec h userExt
   obtain ⟨hpre, hx⟩ := hpreW
@@ -388,13 +388,13 @@ theorem dmBodyObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       { normal := fun s' => ∃ sb soff mc, strmPtr = .ptr sb soff ∧ 0 ≤ flush.toInt ∧
           flush.toInt ≤ 5 ∧ MemBlocksUnchanged m mc ∧ LibGlobalsOk prog gEnv m0 os0 mc os ∧
           s' = { regs := dmRegs1 sb soff flush, stack := [], mem := mc, os := os }
-        onBreak := fun s' => (fnEntryPost deflateTU_fn_deflate (DeflatePostW prog gEnv m0 os0) m os
+        onBreak := fun s' => (fnEntryPost deflateTU_fn_deflate (DeflatePostWFT prog gEnv m0 os0) m os
           [strmPtr, .int .i32 flush]).onBreak (s'.exitBlock 2 0)
-        onContinue := fun s' => (fnEntryPost deflateTU_fn_deflate (DeflatePostW prog gEnv m0 os0) m os
+        onContinue := fun s' => (fnEntryPost deflateTU_fn_deflate (DeflatePostWFT prog gEnv m0 os0) m os
           [strmPtr, .int .i32 flush]).onContinue (s'.exitBlock 2 0)
-        onReturn := (fnEntryPost deflateTU_fn_deflate (DeflatePostW prog gEnv m0 os0) m os
+        onReturn := (fnEntryPost deflateTU_fn_deflate (DeflatePostWFT prog gEnv m0 os0) m os
           [strmPtr, .int .i32 flush]).onReturn
-        onGoto := fun lbl s' => (fnEntryPost deflateTU_fn_deflate (DeflatePostW prog gEnv m0 os0) m os
+        onGoto := fun lbl s' => (fnEntryPost deflateTU_fn_deflate (DeflatePostWFT prog gEnv m0 os0) m os
           [strmPtr, .int .i32 flush]).onGoto lbl (s'.exitBlock 2 0) }
       (fnEntryState deflateTU_fn_deflate m os [strmPtr, .int .i32 flush]) (dmStmts.take 3) := by
     show vcStmtListGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32) _
@@ -495,10 +495,10 @@ noncomputable def deflateMainSpecWS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
       StackSlotExt bs m_clean m → DeflatePre prog gEnv m0 os0 m_clean os args →
       DMExtra prog gEnv m0 m_clean args → DMExtra prog gEnv m0 m args)
     (hb : DMBodyObl prog (zlibExt userExt) deflateTU_fn_deflate (DeflatePreW prog gEnv m0 os0)
-      (DeflatePostW prog gEnv m0 os0)) :
+      (DeflatePostWFT prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
-  dmFrozenSpecOfBody deflateTU_fn_deflate (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0)
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0) :=
+  dmFrozenSpecOfBody deflateTU_fn_deflate (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0)
     h.prog_fns_deflate
     (fun p hp => by
       simp [deflateTU_fn_deflate] at hp

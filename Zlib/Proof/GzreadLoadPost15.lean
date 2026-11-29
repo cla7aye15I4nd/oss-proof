@@ -105,7 +105,7 @@ theorem gzErrorCorePre_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     | some mb =>
       rw [hmg] at hmsg
       obtain ⟨mlen, ⟨mblk, hmb, hmk, hmp, _⟩, hml, hmf⟩ := hmsg
-      exact ⟨b2 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, mlen, hml⟩
+      exact ⟨b2.1 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, mlen, hml⟩
   · rw [hmb] at hnd'
     simp only [Option.toList_some, List.cons_append] at hnd'
     refine ⟨fun he => (List.nodup_cons.mp hnd').1 (by simp [he]), fun he => ?_⟩

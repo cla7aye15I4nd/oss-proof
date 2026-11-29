@@ -47,7 +47,7 @@ theorem gzwa_write_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpre0 := hpre
   obtain ⟨hlib, file, hfile, hcase⟩ := hpre
   obtain ⟨bufPtr, len, rfl⟩ : ∃ (bufPtr : Val) (len : BitVec 32), args = [file, bufPtr, .int .u32 len] := by
-    rcases hcase with ⟨_, b, l, hx, _⟩ | ⟨_, _, _, _, _, _, b, l, hx, _⟩ <;> exact ⟨b, l, hx⟩
+    rcases hcase with ⟨_, b, l, hx, _⟩ | ⟨_, _, _, _, _, _, ⟨b, l, hx, _⟩, _⟩ <;> exact ⟨b, l, hx⟩
   change vcStmt prog zlibPointerConfig _ (prog.fnStatics "gzwrite" ++ prog.globalEnv) _ _ _ _
   rw [h.prog_fnStatics_gzwrite, List.nil_append]
   dsimp only [gzwriteTU_fn_gzwrite, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, fnEntryState, fnEntryPost]
@@ -71,7 +71,7 @@ theorem gzwa_write_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       dsimp only [SymState.exitFn, List.map]; rw [hfs]
       exact ⟨⟨_, rfl⟩, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
     · exact gzwa_errOk h userExt hlu_e rfl rfl hlib hgz_inv hfresh hstrv hmode
-        (fun m3 hlib3 F he _ => HT m os gw bufPtr len _ m3 hpre0
+        (fun m3 hlib3 F he _ hR3 => HT m os gw bufPtr len _ m3 hpre0
           (hvt ⟨⟨"buf", .typedef "voidpc" CTy.void.const_.ptr⟩, bufPtr⟩ (by simp [gzwriteTU_fn_gzwrite]))
           hgz_inv hmode hlib3 F he rfl)
 

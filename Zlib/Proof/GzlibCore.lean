@@ -1263,6 +1263,110 @@ theorem gzStrmMsgSafe_of_osLocalEffect {prog : Prog} {gEnv : Env} {m0 m m' : Mem
   · unfold readNatField? at hsz ⊢; rw [← hS]; exact hsz
   · unfold readIntField? at hmd ⊢; rw [← hM]; exact hmd
 
+/-- `GzWriteRest` survives an `OSLocalEffect` whose byte ranges on the `gz_state` block avoid `mode`/`size`
+(`[24, 44)`), `in` (`[48, 56)`) and `strm.next_in`/`strm.avail_in` (`[136, 148)`). -/
+theorem gzWriteRest_of_osLocalEffect {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {gzBid : BlockId} {blk : Block} {a f : BlockId → Prop}
+    (h : InitLibzAllProps prog gEnv m0 os0) (heff : OSLocalEffect m m' os os' mr (fun _ => False) a f)
+    (hb : m.blocks gzBid = some blk) (hne : gzBid ≠ os.errnoBlk) (hnf : ¬ f gzBid)
+    (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
+    (hdisj : ∀ r ∈ mr, r.1 = gzBid → (r.2.2 ≤ 24 ∨ 44 ≤ r.2.1) ∧ (r.2.2 ≤ 48 ∨ 56 ≤ r.2.1) ∧
+      (r.2.2 ≤ 136 ∨ 148 ≤ r.2.1))
+    (hs : GzWriteRest prog.tags m gzBid) : GzWriteRest prog.tags m' gzBid := by
+  have hS := readField?_gz_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : gzStateSchema.field? "size" = some _)
+    (fun r hr hr1 => by have := (hdisj r hr hr1).1; dsimp only; omega)
+  have hM := readField?_gz_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : gzStateSchema.field? "mode" = some _)
+    (fun r hr hr1 => by have := (hdisj r hr hr1).1; dsimp only; omega)
+  have hI := readField?_gz_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : gzStateSchema.field? "in" = some _)
+    (fun r hr hr1 => by have := (hdisj r hr hr1).2.1; dsimp only; omega)
+  have hN := readField?_strm_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : zStreamSchema.field? "next_in" = some _)
+    (fun r hr hr1 => by have := (hdisj r hr hr1).2.2; dsimp only; omega)
+  have hA := readField?_strm_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : zStreamSchema.field? "avail_in" = some _)
+    (fun r hr hr1 => by have := (hdisj r hr hr1).2.2; dsimp only; omega)
+  exact hs.of_reads (by unfold readNatField?; rw [hS]) (by unfold readIntField?; rw [hM]) hI hN
+    (by unfold readNatField?; rw [hA])
+
+/-- `strm.avail_in` of a live handle is readable. -/
+theorem _root_.Zlib.Proof.GzStateInvBase.availIn_some {tP cX : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
+    (hinv : GzStateInvBase tP cX true tags gEnv m gw) :
+    ∃ a, readNatField? tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some a := by
+  rcases hinv with ⟨_, _, _, _, mode, _, size, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, b1, _, _, _, _, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
+  rcases Nat.eq_zero_or_pos size with h0 | hpos
+  · exact ⟨0, (hsz0 h0).2.2.2.2.2.1⟩
+  · rcases b1 with hr | hw
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hnin, _⟩ := hread ⟨hpos, hr⟩
+      obtain ⟨_, a, _, ha, _⟩ := hnin
+      exact ⟨a, ha⟩
+    · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hwin, _⟩ := hwrite ⟨hpos, hw⟩
+      obtain ⟨_, a, _, ha, _⟩ := hwin rfl
+      exact ⟨a, ha⟩
+
+/-- `GzWriteRest` when `avail_in` is set to 0 and `size`/`mode`/`in`/`next_in` are unchanged (`gz_reset`). -/
+theorem _root_.Zlib.Proof.GzWriteRest.of_avail_zero {tags : TypeEnv} {m m' : Mem} {gz : BlockId}
+    (h : GzWriteRest tags m gz)
+    (hs : readNatField? tags m' (.ptr gz 0) "gz_state" "size" = readNatField? tags m (.ptr gz 0) "gz_state" "size")
+    (hm : readIntField? tags m' (.ptr gz 0) "gz_state" "mode" = readIntField? tags m (.ptr gz 0) "gz_state" "mode")
+    (hi : readField? tags m' (.ptr gz 0) "gz_state" "in" = readField? tags m (.ptr gz 0) "gz_state" "in")
+    (hn : readField? tags m' (.ptr gz 136) "z_stream_s" "next_in" = readField? tags m (.ptr gz 136) "z_stream_s" "next_in")
+    (ha' : readNatField? tags m' (.ptr gz 136) "z_stream_s" "avail_in" = some 0)
+    (ha : ∀ size, readNatField? tags m (.ptr gz 0) "gz_state" "size" = some size → 0 < size →
+      ∃ a, readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_in" = some a) :
+    GzWriteRest tags m' gz := by
+  intro size hsz hpos hmd inBid hin nextIn availIn hni hav
+  rw [ha'] at hav; cases hav
+  rw [hs] at hsz; rw [hm] at hmd; rw [hi] at hin; rw [hn] at hni
+  obtain ⟨a, hav0⟩ := ha size hsz hpos
+  rcases h size hsz hpos hmd inBid hin nextIn a hni hav0 with ⟨_, hl⟩ | ⟨o, hno, hle⟩
+  · exact Or.inl ⟨rfl, hl⟩
+  · exact Or.inl ⟨rfl, Or.inr ⟨o, by omega, hno⟩⟩
+
+/-- `GzWriteRest` across an `OSLocalEffect` avoiding `mode`/`size`, `in`, `strm.next_in`, that leaves
+`avail_in = 0` (`gz_reset`). -/
+theorem gzWriteRest_of_osLocalEffect_availZero {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {gzBid : BlockId} {blk : Block} {a f : BlockId → Prop}
+    (h : InitLibzAllProps prog gEnv m0 os0) (heff : OSLocalEffect m m' os os' mr (fun _ => False) a f)
+    (hb : m.blocks gzBid = some blk) (hne : gzBid ≠ os.errnoBlk) (hnf : ¬ f gzBid)
+    (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
+    (hdisj : ∀ r ∈ mr, r.1 = gzBid → (r.2.2 ≤ 24 ∨ 44 ≤ r.2.1) ∧ (r.2.2 ≤ 48 ∨ 56 ≤ r.2.1) ∧
+      (r.2.2 ≤ 136 ∨ 144 ≤ r.2.1))
+    (ha' : readNatField? prog.tags m' (.ptr gzBid 136) "z_stream_s" "avail_in" = some 0)
+    (ha : ∀ size, readNatField? prog.tags m (.ptr gzBid 0) "gz_state" "size" = some size → 0 < size →
+      ∃ a, readNatField? prog.tags m (.ptr gzBid 136) "z_stream_s" "avail_in" = some a)
+    (hs : GzWriteRest prog.tags m gzBid) : GzWriteRest prog.tags m' gzBid := by
+  have hS := readField?_gz_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : gzStateSchema.field? "size" = some _)
+    (fun r hr hr1 => by have := (hdisj r hr hr1).1; dsimp only; omega)
+  have hM := readField?_gz_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : gzStateSchema.field? "mode" = some _)
+    (fun r hr hr1 => by have := (hdisj r hr hr1).1; dsimp only; omega)
+  have hI := readField?_gz_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : gzStateSchema.field? "in" = some _)
+    (fun r hr hr1 => by have := (hdisj r hr hr1).2.1; dsimp only; omega)
+  have hN := readField?_strm_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : zStreamSchema.field? "next_in" = some _)
+    (fun r hr hr1 => by have := (hdisj r hr hr1).2.2; dsimp only; omega)
+  exact hs.of_avail_zero (by unfold readNatField?; rw [hS]) (by unfold readIntField?; rw [hM]) hI hN ha' ha
+
+/-- `GzWriteRest` after an `OSLocalEffect` avoiding `mode` (`[24, 28)`) on a `GZ_READ` handle (vacuous). -/
+theorem gzWriteRest_of_osLocalEffect_read {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {gzBid : BlockId} {blk : Block} {a f : BlockId → Prop}
+    (h : InitLibzAllProps prog gEnv m0 os0) (heff : OSLocalEffect m m' os os' mr (fun _ => False) a f)
+    (hb : m.blocks gzBid = some blk) (hne : gzBid ≠ os.errnoBlk) (hnf : ¬ f gzBid)
+    (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
+    (hdisj : ∀ r ∈ mr, r.1 = gzBid → (r.2.2 ≤ 24 ∨ 44 ≤ r.2.1))
+    (hmd : readIntField? prog.tags m (.ptr gzBid 0) "gz_state" "mode" = some 7247) :
+    GzWriteRest prog.tags m' gzBid := by
+  have hM := readField?_gz_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : gzStateSchema.field? "mode" = some _)
+    (fun r hr hr1 => by have := hdisj r hr hr1; dsimp only; omega)
+  exact GzWriteRest.of_mode_read (by unfold readIntField? at hmd ⊢; rw [hM]; exact hmd)
+
 theorem readVal_congr_block_gz (tags : TypeEnv) {m1 m2 : Mem} {b : BlockId}
     {off : Int64} {ty : CTy} (heq : m1.blocks b = m2.blocks b) :
     Sem.readVal tags m1 b off ty = Sem.readVal tags m2 b off ty := by
@@ -1856,6 +1960,8 @@ theorem _root_.Zlib.Proof.ZlibInv.os_ro {prog : Prog} {gEnv : Env} {m0 m m' : Me
   exact OSLocalEffect_to_ZlibInv hc heff (fun b _ _ => ⟨touchesBlock_nil b, id, id, fun _ => hstr_eq⟩)
     streamWits gzWits hms hmg hnd_v hnd_all hown (fun p hp => hsw' p hp trivial) (fun gw hg => hgz' gw hg trivial)
     (fun gw hg => hc.gzSafe_of_blocks hmg hg (hgzb' gw hg trivial _ (by simp [GzWitness.ownedList])) hstr_eq)
+    (fun gw hg => hc.gzRest_of_blocks hmg hg (hgzb' gw hg trivial _ (by simp [GzWitness.ownedList])))
+    (noNewStreams (fun _ h => h))
 
 theorem _root_.Zlib.Proof.ZlibInv.add_gz {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
     {v : ClientView} {owned : BlockSet} {alloced : BlockId → Prop}
@@ -1863,7 +1969,7 @@ theorem _root_.Zlib.Proof.ZlibInv.add_gz {prog : Prog} {gEnv : Env} {m0 m m' : M
     (hfresh_m : ∀ b ∈ gw.ownedList, (m.blocks b).isNone = true) (hgz_new : GzStateInv prog.tags gEnv m' gw)
     (heff : OSLocalEffect m m' os os' [] (fun _ => False) alloced (fun _ => False))
     (halloc_sub : ∀ b, alloced b → b ∈ gw.ownedList) (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
-    (hsafe_new : GzStrmMsgSafe prog.tags m' os' gw.gzBid) :
+    (hsafe_new : GzStrmMsgSafe prog.tags m' os' gw.gzBid) (hrest_new : GzWriteRest prog.tags m' gw.gzBid) :
     let owned' : BlockSet := fun b => owned b ∨ b ∈ gw.ownedList
     (∀ b, alloced b → owned' b) ∧ OwnedFresh m owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.addGz (.ptr gw.gzBid 0)) owned' m' os' := by
@@ -1902,7 +2008,10 @@ theorem _root_.Zlib.Proof.ZlibInv.add_gz {prog : Prog} {gEnv : Env} {m0 m m' : M
       streamWits (gw :: gzWits) hms (by simp [ClientView.addGz, PtrBlock, hmg]) hnd_v hnd_all' hown'
       (fun p hp => hsw' p hp trivial) (fun g hg => (List.mem_cons.mp hg).elim (fun r => r ▸ hgz_new) (fun ht => hgz' g ht trivial))
       (fun g hg => (List.mem_cons.mp hg).elim (fun r => r ▸ hsafe_new)
-        (fun ht => hc.gzSafe_of_blocks hmg ht (hgzb' g ht trivial _ (by simp [GzWitness.ownedList])) hstr_eq))⟩
+        (fun ht => hc.gzSafe_of_blocks hmg ht (hgzb' g ht trivial _ (by simp [GzWitness.ownedList])) hstr_eq))
+      (fun g hg => (List.mem_cons.mp hg).elim (fun r => r ▸ hrest_new)
+        (fun ht => hc.gzRest_of_blocks hmg ht (hgzb' g ht trivial _ (by simp [GzWitness.ownedList]))))
+      (noNewStreams (fun _ h => h))⟩
 
 theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
     {v : ClientView} {owned : BlockSet} {gb : BlockId} {freed : BlockId → Prop}
@@ -1912,7 +2021,8 @@ theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' 
       (∀ b, freed b → b ∈ gw.ownedList ∧ b ∉ gw'.ownedList))
     (heff : OSLocalEffect m m' os os' [] (fun b => b = gb) (fun _ => False) freed)
     (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
-    (hsafe : GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb) :
+    (hsafe : GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb)
+    (hrest : GzWriteRest prog.tags m gb → GzWriteRest prog.tags m' gb) :
     ∃ owned' : BlockSet, (∀ b, owned' b → owned b) ∧ OwnedFresh m owned owned' ∧ ZlibInv prog gEnv m0 os0 v owned' m' os' := by
   have hc := hinv
   obtain ⟨streamWits, gzWits, gw, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hgw_mem, hgw_bid, hgw_inv, hgw_own, hfresh⟩ := hinv.lookup_gz hhas
@@ -1971,7 +2081,14 @@ theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' 
         rcases hg with h1 | rfl | h2
         · exact hc.gzSafe_of_blocks hmg (by simp [h1]) (hgz_blk' g (by simp [h1]) (Or.inl h1) _ (by simp [GzWitness.ownedList])) hstr_eq
         · rw [hbid', hgw_bid]; exact hsafe (hc.gzMsgSafe gb hhas)
-        · exact hc.gzSafe_of_blocks hmg (by simp [h2]) (hgz_blk' g (by simp [h2]) (Or.inr h2) _ (by simp [GzWitness.ownedList])) hstr_eq)⟩
+        · exact hc.gzSafe_of_blocks hmg (by simp [h2]) (hgz_blk' g (by simp [h2]) (Or.inr h2) _ (by simp [GzWitness.ownedList])) hstr_eq)
+      (fun g hg => by
+        simp only [gzWits', List.mem_append, List.mem_cons] at hg
+        rcases hg with h1 | rfl | h2
+        · exact hc.gzRest_of_blocks hmg (by simp [h1]) (hgz_blk' g (by simp [h1]) (Or.inl h1) _ (by simp [GzWitness.ownedList]))
+        · rw [hbid', hgw_bid]; exact hrest (hc.gzWriteRest gb hhas)
+        · exact hc.gzRest_of_blocks hmg (by simp [h2]) (hgz_blk' g (by simp [h2]) (Or.inr h2) _ (by simp [GzWitness.ownedList])))
+      (noNewStreams (fun _ h => h))⟩
 
 theorem _root_.Zlib.Proof.ZlibInv.update_caller_cell {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
     {v : ClientView} {owned : BlockSet} {eb : BlockId} (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
@@ -1985,11 +2102,16 @@ theorem _root_.Zlib.Proof.ZlibInv.update_caller_cell {prog : Prog} {gEnv : Env} 
     intro b hm0b hne0; obtain ⟨m0blk, hm0blk⟩ := Option.isSome_iff_exists.mp hm0b
     have hro0 := (hnon b m0blk hm0blk hne0).1; have hmb0 := (hbase.roGlobals b hm0b hne0).trans hm0blk
     exact ⟨touchesBlock_nil b, (fun heq => by subst b; rw [heb_m] at hmb0; cases hmb0; rw [heb_perm] at hro0; cases hro0), id, fun _ => hstr_eq⟩
-  refine OSLocalEffect_to_ZlibInv hc heff hm0 streamWits gzWits hms hmg hnd_v hnd_all hown ?_ ?_ ?_
+  refine OSLocalEffect_to_ZlibInv hc heff hm0 streamWits gzWits hms hmg hnd_v hnd_all hown ?_ ?_ ?_ ?_
+    (noNewStreams (fun _ h => h))
   rotate_left 2
   · intro gw hg
     have hb_own := (hown gw.gzBid).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList]))
     exact hc.gzSafe_untouched heff hstr_eq (by rw [← hmg]; exact List.mem_map_of_mem hg) (hgz gw hg)
+      ⟨touchesBlock_nil _, fun heq => hnot_own (heq ▸ hb_own), id, by rw [hbase.errnoBlkEq]; exact (hc.owned_heap_not_m0 hb_own).2.2, fun _ => hstr_eq⟩
+  · intro gw hg
+    have hb_own := (hown gw.gzBid).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList]))
+    exact hc.gzRest_untouched heff (by rw [← hmg]; exact List.mem_map_of_mem hg) (hgz gw hg)
       ⟨touchesBlock_nil _, fun heq => hnot_own (heq ▸ hb_own), id, by rw [hbase.errnoBlkEq]; exact (hc.owned_heap_not_m0 hb_own).2.2, fun _ => hstr_eq⟩
   · intro p hp
     have ⟨hp_some, hp_ne_err⟩ := StreamStateInv.blk_active_ne_errno hc (hst p hp).1

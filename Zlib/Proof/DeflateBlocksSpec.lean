@@ -2,6 +2,217 @@ import Zlib.Proof.DeflateResetFlush
 import Zlib.Proof.DeflateLongestMatchVC
 
 /-!
+# FROZEN-SPEC CORRECTIONS REQUESTED
+
+Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField? tags m s "internal_state" fld`,
+`readIntField? …`). Line numbers refer to `Zlib/Deflate.lean` unless stated otherwise. Each item ends with its status
+(VERIFIED = every writer of the fields involved checked against the C; UNCHECKED = not fully checked).
+
+## M6. `FrozenDeflateBlockPost`: pin the footprint witness
+- Predicate: `FrozenDeflateBlockPost` (FrozenSpecs.lean, second conjunct).
+- Clause: in `∃ dw : DeflateWitness, ∃ sb soff …, args.head? = some (.ptr dw.stBid 0) ∧ …`, add
+  `DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw ∧` (as `FrozenFlushPendingPost` does). Today `dw` is constrained
+  only by `dw.stBid`, so `b ∈ dw.ownedList` in the touched-block bound admits arbitrary blocks.
+- C justification: the block functions touch only the state's owned blocks (window, prev, head, pending buf, state),
+  `sb`, and `next_out`. Our posts already prove this with `dw` = the invariant's witness.
+- Discharges: none of our hypotheses (this strengthens the post for callers). Status: VERIFIED (our proofs construct
+  the post with the invariant witness).
+
+## M7 / M12. `flush_pending` at `deflate_slow`'s lazy-literal `FLUSH_BLOCK_ONLY`
+- Site: `deflate_slow` `match_available` arm (1395–1410): `_tr_flush_block`, then `block_start = strstart` (1141),
+  then `flush_pending` (1142), all while `match_available = 1`. Then the invariant's
+  `match_available = 1 → … ∧ block_start < strstart` (`DeflateBaseRestExtra`) is false until `strstart++`.
+- Local predicates (DeflateBlocksSlowM7.lean / DeflateBlocksSlowM7Spec.lean):
+  - `DeflateStateInvM7` = `DeflateStateInv` with that one clause weakened to `block_start ≤ strstart`.
+  - `FlushPendingPreM7` = `FlushPendingPre2` with `DeflateStateInv` replaced by `DeflateStateInvM7`:
+    ```
+    LibGlobalsOk prog gEnv m0 os0 m os ∧
+    ∃ strmPtr sb soff dw nextOut availOut,
+      args = [strmPtr] ∧ strmPtr = .ptr sb soff ∧
+      TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
+      DeflateStateInvM7 prog.tags gEnv m strmPtr dw ∧
+      (∃ to_, readNatField? prog.tags m strmPtr "z_stream_s" "total_out" = some to_) ∧
+      sb ∉ dw.ownedList ∧
+      readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
+      readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
+      (availOut = 0 ∨ (Writable m nextOut availOut ∧ DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
+      (∀ bv, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
+        8 ≤ bv → readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0)
+    ```
+  - `dbP4_FlushPendingPostM7` = `FrozenFlushPendingPost` with `DeflateStateInv` replaced by `DeflateStateInvM7`
+    at entry and exit (in the `FlushPendingPost` part and in the frozen extra); every other clause verbatim
+    (`ret = void`, `os' = os`, LibGlobalsOk, unchanged `z_stream_s` fields, every `internal_state` field except
+    `pending`/`pending_out`/`bi_buf`/`bi_valid` unchanged, the `bv'`/`pending`/`avail_out`/`next_out` arithmetic,
+    PreservesOutsideRange / FramePreserved / StackPostPreserved / NoHeapLeak / LocalEffect / touched-block bound).
+- Recommended fix: relax the FROZEN `FlushPendingPre` / `FlushPendingPost` for everyone (one contract) rather than a
+  second contract. `flush_pending` (688–705) and `_tr_flush_bits` read/write only `strm->state`, `pending`,
+  `pending_out`, `bi_buf`, `bi_valid`, `pending_buf` bytes and the output-side `z_stream` fields; they never read
+  `block_start`, `strstart` or `match_available`. Every other caller has the full invariant and recovers it after the
+  call from `DeflateStateInv m → DeflateStateInvM7 m' ∧ (all fields but the four unchanged)`, via the lemma
+  `DeflateStateInvM7 m' ∧ (match_available = 1 → block_start < strstart) at m' → DeflateStateInv m'` (our
+  `deflateStateInv_of_M7`); this lemma should be frozen alongside.
+- Discharges: slow `hMa` (`dbP6_SlowMaArmVCS`) needs exactly this contract. Status: VERIFIED (field reads of
+  flush_pending / _tr_flush_bits checked).
+
+## M11. Head-entry horizon (invariant clause)
+- Predicate: `DeflateStrictHeadExtra` (Invariant.lean), in the `level ≠ 0 ∨ matches = 0` branch, add
+  ```
+  ∀ i < hsize, ∃ hv : BitVec 16,
+    Sem.readVal tags m dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+    (hv.toNat = 0 ∨ hv.toNat + 3 ≤ strstart + lookahead)
+  ```
+  (binders `strstart`, `lookahead` from the existing `readNatField?` reads; add the `lookahead` read). In the
+  `level = 0 ∧ matches = 1` branch (`SlidOnceValid` form), the shifted variant
+  `hv.toNat ≤ wsize ∨ hv.toNat - wsize + 3 ≤ strstart + lookahead`.
+  Same clause in the strong `fill_window` post (`FrozenFillWindowPost`).
+- Writers of head / strstart / lookahead and why the clause is re-established:
+  - `lm_init` (423–440), `CLEAR_HASH` (63–67; also `deflateSetDictionary` 323, `deflate()` Z_FULL_FLUSH 955–961,
+    `deflateParams` 577): all entries 0. ✓
+  - `fill_window` (110–176): slide (126–134): `strstart -= wsize` and `slide_hash` (69–87) maps `m ↦ m ≥ wsize ?
+    m − wsize : 0`, so `hv − wsize + 3 ≤ (strstart − wsize) + lookahead`. ✓ `read_buf` raises lookahead. ✓ Insert
+    loop (141–152) hashes `str = strstart − insert` while `lookahead + insert ≥ 3`, so `str + 3 ≤ strstart + lookahead`. ✓
+  - `deflateSetDictionary` (295–360): inserts `str .. strstart + lookahead − 3`, then `strstart += lookahead;
+    lookahead = 0`: horizon unchanged. ✓
+  - `deflate_fast` / `deflate_slow`: INSERT_STRING at `strstart` only under `lookahead ≥ 3`; insert loops up to
+    `strstart + lookahead − 3` (fast: `lookahead − match_length ≥ 3`; slow: `max_insert`); emission moves bytes
+    from lookahead to strstart. ✓ (proved per arm in our files: `dbE2_m11_insert`, `dbE2_m11_of_frame`, D4's loop).
+  - `deflate_rle` / `deflate_huff`: no insert; horizon constant. ✓
+  - `deflate_stored` (level 0): advances strstart without hashing (horizon grows ✓); its window slide (1246–1249)
+    does `strstart −= w_size` without `slide_hash` but sets `matches++`, which switches the guard to the
+    `level = 0 ∧ matches = 1` (shifted) branch or off (`matches = 2`). ✓
+  - `deflateParams` level-0 → non-zero (574–580): `matches = 1` → `slide_hash` (applies the shift); `matches ≥ 2` →
+    `CLEAR_HASH`. The shifted form becomes the plain form after `slide_hash`. Entering level 0 is only possible with
+    `lookahead = 0` (deflate(Z_BLOCK) at 567–570), so `look0 = 0 ≤` the bytes stored meanwhile. ✓
+- Discharges: fast `hM11` (`FastBreakM11`, together with M21), slow `hH` (`SlowEntryHeadObl`) and `hfw`
+  (`FillWindowM11`). Status: VERIFIED by this walk; the level-0 shifted branch is UNCHECKED in Lean.
+
+## M17. `prev_length` rest clause (invariant clause)
+- Predicate: `DeflateBaseRestExtra` (Invariant.lean). Clauses (C1), (C2):
+  ```
+  ∀ ma pl ml,
+    readIntField? tags m s "internal_state" "match_available" = some ma →
+    readNatField? tags m s "internal_state" "prev_length" = some pl →
+    readNatField? tags m s "internal_state" "match_length" = some ml →
+    (ma = 0 → pl < 3) ∧ (ma = 1 → 3 ≤ pl → pl < ml)
+  ```
+  (recorded as `dbM17_PrevLenClause`, DeflateBlocksM17.lean).
+- Why: `LongestMatchPre` requires only `prev_length ≤ 258`; `LongestMatchPost` gives
+  `1 ≤ strstart − match_start ≤ w_size − 262` only when `prev_length < r` (C `best_len = prev_length; … return
+  best_len`, 1078–1133). `deflate_fast` runs with `ma = 0`, so (C1) gives `pl ≤ 2 < r` whenever its match arm runs.
+- Exit table (ma / pl):
+  | exit | ma | pl |
+  |---|---|---|
+  | lm_init 438–439, deflateResetKeep 417–418, deflateSetDictionary 354–355 | 0 | 2 |
+  | deflate_fast / rle / huff / stored (never write pl, ma) | entry | entry |
+  | slow previous-match arm (1380–1397; incl. its FLUSH_BLOCK need_more) | 0 | 0 |
+  | slow ma arm `avail_out == 0` need_more (1398–1404) | 1 | `pl ≥ 3 → ml > pl` |
+  | slow else arm (1405–1409) | 1 | old ml ≤ 2 (`3 ≤ ml → ma = 1`) |
+  | slow break + tail (1355–1358, 1411–1414) | 0 | ≤ 2 |
+  | deflateParams slow→fast switch (565–572) | 0 | ≤ 2 (switch needs `strstart − block_start + lookahead = 0`, impossible with ma = 1 since `ma = 1 → block_start < strstart`) |
+- (C2) is needed only to re-establish (C1) through slow's break/tail: `ma = 1 ∧ pl ≥ 3` forces `ml > pl ≥ 3`,
+  `ml ≤ lookahead + 1`, so `lookahead ≥ 3` and no `lookahead == 0` break occurs.
+- Discharges: fast `hPL` (`dbQ3_FastPrevLenClause`). Status: VERIFIED (no C issue).
+
+## M18. `longest_match` writes only `match_start`
+- Predicate: `FrozenLongestMatchPost` (FrozenSpecs.lean ~1792). Clause (our `dbM18_LmByteEffect`):
+  ```
+  ∃ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) ∧
+    BlkMut m m' dw.stBid (fun i => 176 ≤ i ∧ i < 180)
+  ```
+  i.e. the whole memory is unchanged except bytes 176..180 (`match_start`) of the state block; no new blocks.
+- Why: `longest_match` (1078–1133) assigns only `s->match_start = cur_match` (and locals). The current post's
+  field-level frame does not imply it (padding bytes 12..16, 52..56, 73..76, 92..96, 148..152, 5881..5888,
+  5908..5912, 5938..5940, 5948..5952, 5964..5968; array fields read as pointers; `LocalEffect` allows new global ro
+  blocks: see DeflateBlocksM18.lean).
+- Discharges: fast/slow `hLmEff`. Status: VERIFIED (C body read).
+
+## M21. `_tr_flush_block` keeps the hash fields
+- Predicate: `TrFlushBlockPost` (FrozenSpecs.lean 1292–1319), unchanged `internal_state` field list: add
+  `"head", "prev", "ins_h", "hash_size", "hash_bits", "hash_mask", "hash_shift"` (`strstart`, `lookahead` are
+  already there; `FramePreserved m m' (b = sb ∨ b = dw.stBid ∨ b = dw.pbufBid)` already keeps the head/prev blocks).
+- Why: the trees code (`Zlib/Trees.lean`) assigns only `bi_buf`, `bi_used`, `bi_valid`, `heap_len`, `heap_max`,
+  `matches` (init_block), `opt_len`, `pending`, `static_len`, `sym_next` and the tree / bl arrays and pending
+  bytes; it never names `head`, `prev`, `ins_h` or `hash_*` (grep: 0 occurrences).
+- Discharges: with M11, fast `hM11` (`FastBreakM11`) and the in-loop FLUSH_BLOCK M11 step. Status: VERIFIED.
+
+## M22. `deflate_slow`'s precondition and the lazy distance
+- (a) Predicate: the slow function's pre `DeflateLevelPosPre` (FrozenSpecs.lean ~1759), NOT the generic block pre.
+  Clause: `readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 4 ≤ lvl ∧
+  ∃ stg, readIntField? prog.tags m sPtr "internal_state" "strategy" = some stg ∧ stg ≠ 2 ∧ stg ≠ 3`.
+  Why: the dispatch (936–939, also reached from `deflateParams`' `deflate(Z_BLOCK)`) calls the table function
+  only when `level ≠ 0`, strategy ≠ Z_HUFFMAN_ONLY (2), ≠ Z_RLE (3); `configuration_table` (44–54) maps levels
+  4–9 to `deflate_slow`, 1–3 to `deflate_fast`. It is a fact the DISPATCH establishes.
+  Discharges: slow `hLv` (`dbG6_SlowLevelClause`). Status: VERIFIED.
+- (b) `match_start < strstart` in plain Nat form (G4's `dbG4_DistClause`): NOT an invariant. After a
+  `fill_window` slide (126–130) `match_start -= wsize` wraps when `match_start < wsize`; e.g. `ma = 1`,
+  `3 ≤ ml`, `strstart = wsize + MAX_DIST`, `match_start = strstart − 1 − MAX_DIST = wsize − 1` slides to
+  `2^32 − 1` while the uInt distance `strstart − 1 − match_start` stays `MAX_DIST`. The C code computes the
+  distance in `uInt` (1384), so it is correct and safe. Fix: LOCAL (consume the existing invariant clause
+  `ma = 1 ∧ 3 ≤ ml → 1 ≤ (ofNat ss − 1 − ofNat ms).toNat ≤ wsize − 262` in BitVec form in G4's arm), no spec change.
+  Status: VERIFIED (counterexample constructed by hand; reachability of the edge UNCHECKED).
+
+## M23. I2 with the pending lazy literal (`DeflateRestSlack`)
+- Predicate: `DeflateRestSlack` (Invariant.lean 2395–2406), I2. Clause (replaces I2; weaker, so existing proofs of
+  I2 still apply):
+  ```
+  (strstart : Int) - blockStart - matchAvail + 86 * ((symEnd : Int) - symNext) ≤ 1073741824
+  ```
+  with an added binder `matchAvail` from `readIntField? tags m s "internal_state" "match_available"` (add
+  `"match_available"` to `restSlackFields`).
+- Why the old I2 can fail: slow's else arm (1405–1409) does `strstart++` with no symbol and `ma := 1`; at a tight I2
+  the next prologue need_more return violates it by 1 (unreachable in practice: `86·sym_end ≈ 8.5M ≪ 2^30`).
+- Per-writer check of I2' (Δ = change of the left side):
+  | step | Δ |
+  |---|---|
+  | literal tally + `strstart++` (fast 1325–1328, rle, huff, slow ma arm 1398–1402) | −258 + 1 |
+  | fast match: tally + `strstart += ml` (ml ≤ 258) | −258 + ml ≤ 0 |
+  | slow previous-match arm (ma 1→0, `strstart += prev_length − 1`) | −258 + (pl − 1) + 1 ≤ 0 |
+  | slow else arm (ma 0→1, `strstart++`) | +1 − 1 = 0 |
+  | slow tail pending literal (ma 1→0) | −258 + 1 |
+  | FLUSH_BLOCK (`sym_next = 0`, `block_start = strstart`) | left side = −ma + 86·sym_end ≤ 86·3·32767 |
+  | fill_window slide (strstart, block_start −= wsize) | 0 |
+  | lm_init / deflateResetKeep / deflateSetDictionary (`block_start = strstart`, sn = 0) | as after a flush |
+  | deflate_stored (level 0, sn = 0; `block_start` reset to strstart or shifted with it) | UNCHECKED bound on `strstart − block_start` (≤ window_size expected) |
+  | deflateParams | 0 |
+- Discharges: slow `hI2` (`dbG6_ElseI2Slack`). Status: VERIFIED except the deflate_stored row (UNCHECKED).
+
+## C6. Block functions with `avail_out = 0` at entry
+- Our proofs use the pre's `avail_out > 0` (`haO`) only to RE-ESTABLISH the pre (the loop invariant's copy) at a
+  later memory where `avail_out` is unchanged (DeflateBlocksEmitStep 119, HuffTailGlue 139, FastTail 311, Fill 132);
+  no VC step needs it. If the frozen `DeflateBlockPre` drops `aO > 0`, the loop invariant relaxes identically; the
+  FLUSH_BLOCK `avail_out == 0 → return need_more` (1145–1150) already handles `aO = 0`, and `FlushPendingPre`
+  allows `availOut = 0`. Change needed: delete the `aO > 0` conjunct from our local `dbA1_BlockPreO` copy and rerun.
+  Status: VERIFIED by grep of all `haO` uses (no proof re-run).
+
+## C7. `ret ∈ {block_done, finish_done} → avail_in' = 0`
+- fast / slow / rle / huff return block_done / finish_done only after the `lookahead == 0` break that follows
+  `fill_window` with `flush != Z_NO_FLUSH`; the strong `fill_window` post gives `262 ≤ lookahead ∨ avail_in = 0`,
+  so `avail_in = 0` at the break ("window full with input remaining" is excluded: with `lookahead = 0`,
+  `more = window_size − strstart ≥ MIN_LOOKAHEAD` after the slide check, so read_buf would have read). The tail
+  writes no input fields. Our break states (`HuffBreakStateS`, `SlowBreakStateS`) already record `avail_in = 0`.
+  Status: VERIFIED (argument), not threaded into the posts yet.
+
+## deflateParams agent's rest clause `(sym_next ≠ 0 → block_start < strstart) ∧ (status = 42 → sym_next = 0)`
+- First conjunct, per exit:
+  - fast / rle / huff, prologue need_more: every tally since the last flush is followed in the same iteration by
+    `strstart += ≥ 1`, and FLUSH_BLOCK sets `sym_next = 0` first → CONFIRMED.
+  - fast / rle / huff, FLUSH_BLOCK need_more / finish_started (avail_out == 0 after the flush): `sym_next = 0` →
+    CONFIRMED (vacuous).
+  - fast / rle / huff, tail block_done / finish_done: FLUSH_BLOCK(…, last) or `if (sym_next) FLUSH_BLOCK` → `sym_next = 0`
+    at return → CONFIRMED.
+  - slow, prologue need_more: tallies are followed by strstart advances (prev arm advances `prev_length`; ma arm
+    `strstart++` after its optional FLUSH_BLOCK_ONLY, which sets `block_start = strstart` before the `++`) →
+    CONFIRMED.
+  - slow, ma arm `avail_out == 0` need_more: if flushed, `block_start = strstart − 1`; else `block_start < strstart`
+    from `ma = 1` and the `++` → CONFIRMED.
+  - slow, prev arm FLUSH_BLOCK need_more: `sym_next = 0` → CONFIRMED.
+  - slow tail: pending literal tallied with `ma = 1` (`block_start < strstart`), then flushes → CONFIRMED.
+  - stored: `sym_next = 0` (level 0, I3) → CONFIRMED.
+- Second conjunct: block functions run only with `status = BUSY_STATE (113)` (`DeflateBlockPre`), so it is vacuous for
+  them → CONFIRMED.
+
+UNCHECKED items: 3 (the level-0 shifted M11 branch in Lean; reachability of the M22(b) edge; the deflate_stored row of M23).
+
 # Block compressors (`deflate_huff`, `deflate_rle`, ...): corrected predicates, the
 `FLUSH_BLOCK` precondition lemma, and `dbA1_FrozenBlockPostO` framing (`Zlib.Proof.DeflateBlocksSpec`)
 

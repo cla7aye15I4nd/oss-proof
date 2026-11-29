@@ -32,7 +32,7 @@ theorem gzr_copy_rf {tags : TypeEnv} {m m1 m2 m3 m4 m5 m6 : Mem} {os : OSState} 
 
 theorem gzr_err_of_inv {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
     (h : GzStateInvBase tP cX cI tags gEnv m gw) :
-    ∃ e, readIntField? tags m (.ptr gw.gzBid 0) "gz_state" "err" = some e ∧ (gw.msg?.isSome = true → e ≠ -4) := by
+    ∃ e, readIntField? tags m (.ptr gw.gzBid 0) "gz_state" "err" = some e ∧ ((gw.msg?.isSome = true → e ≠ -4) ∧ -5 ≤ e ∧ e ≤ 0) := by
   rcases h with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, err, _, _,
     _, _, _, _, _, _, _, _, _, _, f11, _, _, _, b2, _⟩
   exact ⟨err, f11, b2⟩
@@ -220,7 +220,7 @@ theorem gzr_lookAt_copy_noerr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       have e := hkeepO mb hmbmem hmb_gz hmb_ob
       exact ⟨mlen, hm_blk.congr_blocks e, strlenAt_congr_block e hm_str, by rw [hGNE "msg" (Or.inr rfl)]; exact hm_fld⟩
   have herr : ∃ e, readIntField? prog.tags m6 (.ptr gw.gzBid 0) "gz_state" "err" = some e ∧
-      (gw.msg?.isSome = true → e ≠ -4) := by
+      ((gw.msg?.isSome = true → e ≠ -4) ∧ -5 ≤ e ∧ e ≤ 0) := by
     obtain ⟨e, he, he4⟩ := gzr_err_of_inv hstep.2.1
     exact ⟨e, readIntField?_of_field_eq (hGNE "err" (Or.inl rfl)) he, he4⟩
   exact gzr_lookAt_of_copy (nm := gw.msg?) hstep hszF hpos hout hhave0 hnd

@@ -586,7 +586,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     -- entry precondition: the input block exists at entry
     have hpreE' := hpreE
     obtain ⟨⟨⟨_, sPE, flE, strmPE, sbE, soffE, dwE, nIE, nOE', aIE, aOE', hargsE, hspE, hstrmPE, _, _, _, hinvE, _, _, _, _, _, _, _, _, _, _,
-      r_niE, r_aiE, r_noE, _, _, hwrE, _, hin_orE, _, _⟩, _⟩, _⟩ := hpreE'
+      r_niE, r_aiE, r_noE, r_aoE, _, hwrE, _, hin_orE, _, _⟩, _⟩, _⟩ := hpreE'
     subst hstrmPE hspE
     have eE : dwE.stBid = dw.stBid := by
       have := (List.cons.inj hargsE).1
@@ -629,7 +629,14 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       refine ⟨haOle, fun h => ⟨hnoe h, fun b0 o0 hb0 => ds_por_of_eq ?_⟩, hnol⟩
       have hb : PtrBlock nOE = some b0 := by rw [hb0]; rfl
       have hnS := hdisjO b0 hb
-      obtain ⟨_, _, blkE, hpE, hbE, _⟩ := hwrE
+      have hwrE' : Writable s0.mem nOE aOE := by
+        rw [Option.some.inj (r_aoE.symm.trans raoE)] at hwrE
+        rcases hwrE with h0 | hw
+        · rcases hwr with h1 | _
+          · omega
+          · omega
+        · exact hw
+      obtain ⟨_, _, blkE, hpE, hbE, _⟩ := hwrE'
       rw [hpE] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
       exact hfrE.1 _ (by rw [hbE]; rfl) (by
         rintro (e | e | ⟨hc, _⟩)

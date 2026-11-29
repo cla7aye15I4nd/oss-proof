@@ -146,7 +146,7 @@ noncomputable def frozenGzwriteSpecsR4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hCW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzclose_w
       (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
     (hW3 : GzwwW3 prog gEnv)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : GzwaZlibInvGap prog gEnv m0 os0)
     (DP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateParams
       (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0))
     (HTsp : GzwaSetpTail3Hyp prog gEnv m0 os0

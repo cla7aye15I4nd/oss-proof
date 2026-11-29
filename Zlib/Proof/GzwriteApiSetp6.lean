@@ -92,14 +92,15 @@ def GzwaSetpDPPostHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pr
     readNatField? prog.tags m5 (.ptr gw5.gzBid 0) "gz_state" "size" = some sz → 0 < sz →
     readIntField? prog.tags m5 (.ptr gw5.gzBid 0) "gz_state" "direct" = some 0 →
     ∀ rv m6 os6, FrozenDeflateParamsPost prog gEnv m0 os0 m5 os5 [.ptr gw5.gzBid 136, .int .i32 lv, .int .i32 st]
-      rv m6 os6 → ∃ gw6, FrozenGzWriteStepPost prog gEnv m0 os0 m5 os5 gw5 m6 os6 gw6
+      rv m6 os6 → ∃ gw6, FrozenGzWriteStepPost prog gEnv m0 os0 m5 os5 gw5 m6 os6 gw6 ∧
+        (GzwaRest prog.tags m5 gw5.gzBid → GzwaRest prog.tags m6 gw5.gzBid)
 
 theorem gzwa_setp_dp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     (HP : GzwaSetpDPPostHyp prog gEnv m0 os0) : GzwaSetpDPHyp prog gEnv m0 os0 := by
   intro m os gw m5 os5 gw5 lv st _ F ⟨sz, hsz, hpos⟩ hdir
   obtain ⟨hlib5, hinv5, hmode5, hfresh5, hsv5, hms5⟩ := gzww_pre_of_post F.1
   refine ⟨gzwa_setp_dpPre h lv st hlib5 hinv5 hmode5 hfresh5 hsz hpos hdir, fun rv m6 os6 hpo => ?_⟩
-  obtain ⟨gw6, F6⟩ := HP m5 os5 gw5 lv st sz ⟨hlib5, hinv5, hmode5, hfresh5, hsv5, hms5⟩ hsz hpos hdir rv m6 os6 hpo
-  exact ⟨gw6, gzw_frozenStepPost_trans F F6⟩
+  obtain ⟨gw6, F6, hR6⟩ := HP m5 os5 gw5 lv st sz ⟨hlib5, hinv5, hmode5, hfresh5, hsv5, hms5⟩ hsz hpos hdir rv m6 os6 hpo
+  exact ⟨gw6, gzw_frozenStepPost_trans F F6, hR6⟩
 
 end Zlib.Proof.GzwriteApi

@@ -238,7 +238,7 @@ theorem gzFileMut_to_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
           intro gw0 hbid0 hinv0; cases gzWitness_eq_of_inv (hbid.trans hbid0.symm) hgw_inv hinv0
           obtain ⟨hi', hfr, _⟩ := hall gw hbid hgw_inv
           exact ⟨by cases cm <;> rfl, fun b hb => by cases cm; exact hb; exact gw_clear_msg_owned_sub hb, hi', hfr⟩
-        obtain ⟨owned', _, hownf, hInv'⟩ := hInv.update_gz hhas gw' hupd heff hstr (hall gw hbid hgw_inv).2.2
+        obtain ⟨owned', _, hownf, hInv'⟩ := hInv.update_gz hhas gw' hupd heff hstr (hall gw hbid hgw_inv).2.2.1 (hall gw hbid hgw_inv).2.2.2
         exact ⟨cv, hcv, [], fun b => b = gb, fun _ => False, freed, owned', v, heff,
           fun b _ hmut => hmut.elim (fun ht => False.elim (touchesBlock_nil _ ht)) fun h2 => h2.elim (fun heq => Or.inl (heq ▸ hgw_own gb (hbid ▸ by simp [GzWitness.ownedList]))) (fun hfr => Or.inl (hgw_own b ((hall gw hbid hgw_inv).2.1 b hfr).1)),
           fun _ hf => False.elim hf, hownf, hcp', hInv'⟩)

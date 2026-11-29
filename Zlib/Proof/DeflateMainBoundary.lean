@@ -19,7 +19,7 @@ def dmS (sb : BlockId) (soff : Int64) (flush : BitVec IntKind.i32.bits) (st : Bl
 def DMMid (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
   FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) mm os ∧
-  DeflateProgressG prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm ∧
+  DeflateProgressGL prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm lf ∧
   DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw ∧
   DMExtra prog gEnv m0 mm [.ptr sb soff, .int .i32 flush] ∧
   readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt ∧
@@ -28,7 +28,9 @@ def DMMid (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (o
   (readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
     readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666) ∧
   (readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
-    readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0)
+    readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0) ∧
+  (DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3 →
+    DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm)
 
 /-- Lexicographic `≤` on the first three components of the emit tuple. -/
 def dmLex3Le (a b : Nat × Nat × Nat × Nat × Nat) : Prop :=
@@ -105,7 +107,9 @@ def DMTrlPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem)
   (∀ aO' p', readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some aO' → aO' ≠ 0 →
     readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some p' → p' = 0) ∧
   (flush.toInt = 4 → readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some 0) ∧
-  (flush.toInt = 4 → dmLex prog m3 mm sb soff flush dw)
+  (flush.toInt = 4 → dmLex prog m3 mm sb soff flush dw) ∧
+  (DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3 →
+    DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm)
 
 /-- Named hypothesis (pure assembly): when the INIT_STATE block is skipped (`status ≠ INIT_STATE` at `m5`), the
 memory after the leading block and the BUSY write satisfies the gzip-states entry predicate. -/

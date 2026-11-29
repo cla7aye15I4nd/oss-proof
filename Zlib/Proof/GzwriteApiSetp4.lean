@@ -21,7 +21,7 @@ theorem gzwa_setp_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv}
     {m : Mem} {os : OSState} {gw : GzWitness} {lv st : BitVec 32} {k : ContPost} {m4 : Mem} {os4 : OSState}
     {gw4 : GzWitness} (hinv0 : GzStateInv prog.tags gEnv m gw)
-    (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4)
+    (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4) (hR4 : GzwaRest prog.tags m4 gw.gzBid)
     (hk : k.onReturn = (fnEntryPost gzwriteTU_fn_gzsetparams (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, .int .i32 lv, .int .i32 st]).onReturn) :
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
@@ -88,6 +88,18 @@ theorem gzwa_setp_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine vcReturn_int (k := .i32) rfl ?_
   dsimp only [SymState.exitFn, List.map]; rw [hk, hfs]
   exact ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => by
-    cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, F46⟩⟩⟩
+    cases gzWitness_eq_of_inv hb0 hi0 hinv0
+    refine ⟨_, F46, ?_⟩
+    rw [← hbid]; rw [← hbid] at hR4
+    exact GzwaRest.of_fields
+      (fun fld hfld => by
+        rcases hfld with rfl | rfl | rfl
+        · exact hG "size" _ (by gz_schema_field_tac) (by decide)
+        · exact hG "mode" _ (by gz_schema_field_tac) (by decide)
+        · exact hG "in" _ (by gz_schema_field_tac) (by decide))
+      (fun fld hfld => by
+        rcases hfld with rfl | rfl
+        · exact hS "next_in" _ (by gz_schema_field_tac)
+        · exact hS "avail_in" _ (by gz_schema_field_tac)) hR4⟩⟩
 
 end Zlib.Proof.GzwriteApi

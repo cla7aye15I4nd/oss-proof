@@ -223,7 +223,7 @@ theorem gzSkipHave_inv {tP : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
   have hb9 : if tP = true then xPos + (n : Int) + ((xHave - n : Nat) : Int) ≤ 2 ^ 63 - 1
       else xPos + (n : Int) + ((xHave - n : Nat) : Int) ≤ 2 ^ 63 := by
     cases tP <;> dsimp only [ite_bool_true, ite_bool_false] at b9 ⊢ <;> omega
-  have := gzStateInvBase_of_gz_mut (tP := tP) (gw := gw) (clearMsg := false) (wantN := want) (past' := past)
+  have := gzStateInvBase_of_gz_mut (tP := tP) (gw := gw) (herr_rng' := b2.2) (clearMsg := false) (wantN := want) (past' := past)
       (skip' := skip - n) (err' := err) (xHaveN := xHave - n) (xPos' := xPos + n)
     h hlib hinv hfresh (heff.congr_freed fun _ => by simp) rfl
     (fun r hr => by rcases gzSkipHaveMr_mem hr with rfl | rfl <;> rfl) hdisj
@@ -235,7 +235,7 @@ theorem gzSkipHave_inv {tP : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (fun _ => by
       obtain ⟨_, _, _, eof, _, _, _, he, _⟩ := hmr rfl
       exact ⟨eof, by unfold readIntField?; rw [hprF "eof" _ (by gz_schema_field_tac) (fun r hr => by rcases gzSkipHaveMr_mem hr with rfl | rfl <;> (dsimp only; decide))]; exact he, Or.inr he⟩)
-    ⟨fun r hr => by rcases gzSkipHaveMr_mem hr with rfl | rfl <;> (dsimp only; decide), b2⟩
+    ⟨fun r hr => by rcases gzSkipHaveMr_mem hr with rfl | rfl <;> (dsimp only; decide), b2.1⟩
     b3 b4 (fun sz hs => by rw [f3] at hs; cases hs; exact b5)
     ⟨by omega, by omega, by omega, hb9, fun hm => by rw [hmode] at hm; cases hm⟩
     (fun hs0 => by

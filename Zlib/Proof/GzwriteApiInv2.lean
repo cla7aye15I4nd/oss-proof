@@ -257,10 +257,16 @@ theorem gzwa_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       · exact hmsg'
       · exact hsafe_other g (Or.inr h2)
 
-/-- `GzwaInvStep` from W10's apartness, stated for `ZlibInv`. -/
+/-- The two facts of `ZlibInv` the public layer needs and the frozen `ZlibInv` did not state (W10's apartness
+and the W3 rest point); both are conjuncts of the refrozen `ZlibInv`. -/
+def GzwaZlibInvGap (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  (∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os) ∧
+  (∀ v owned m os gb, ZlibInv prog gEnv m0 os0 v owned m os → gb ∈ v.gzFiles → GzwaRest prog.tags m gb)
+
+/-- `GzwaInvStep` from the two `ZlibInv` facts. -/
 theorem gzwa_invStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os) :
+    (hW10 : GzwaZlibInvGap prog gEnv m0 os0) :
     GzwaInvStep prog gEnv m0 os0 :=
-  fun _ _ _ _ _ _ _ _ hinv hhas hgw F => gzwa_invStep_of_apart hinv hhas hgw (hW10 _ _ _ _ hinv) F
+  ⟨hW10.2, fun _ _ _ _ _ _ _ _ hinv hhas hgw F _ => gzwa_invStep_of_apart hinv hhas hgw (hW10.1 _ _ _ _ hinv) F⟩
 
 end Zlib.Proof.GzwriteApi

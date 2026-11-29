@@ -49,7 +49,7 @@ theorem gzwa_fwrite_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hlib, file, hfile, hcase⟩ := hpre
   obtain ⟨bufPtr, size, nitems, rfl⟩ : ∃ (bufPtr : Val) (size nitems : BitVec 64),
       args = [bufPtr, .int .u64 size, .int .u64 nitems, file] := by
-    rcases hcase with ⟨_, b, s1, n1, hx, _⟩ | ⟨_, _, _, _, _, _, b, s1, n1, hx, _⟩ <;> exact ⟨b, s1, n1, hx⟩
+    rcases hcase with ⟨_, b, s1, n1, hx, _⟩ | ⟨_, _, _, _, _, _, ⟨b, s1, n1, hx, _⟩, _⟩ <;> exact ⟨b, s1, n1, hx⟩
   change vcStmt prog zlibPointerConfig _ (prog.fnStatics "gzfwrite" ++ prog.globalEnv) _ _ _ _
   rw [h.prog_fnStatics_gzfwrite, List.nil_append]
   dsimp only [gzwriteTU_fn_gzfwrite, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, fnEntryState, fnEntryPost]
@@ -73,7 +73,7 @@ theorem gzwa_fwrite_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       dsimp only [SymState.exitFn, List.map]; rw [hfs]
       exact ⟨⟨_, rfl⟩, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
     · exact gzwa_errOk h userExt hlu_e rfl rfl hlib hgz_inv hfresh hstrv hmode
-        (fun m3 hlib3 F he _ => HT m os gw bufPtr size nitems _ m3 hpre0
+        (fun m3 hlib3 F he _ hR3 => HT m os gw bufPtr size nitems _ m3 hpre0
           (hvt ⟨⟨"buf", .typedef "voidpc" CTy.void.const_.ptr⟩, bufPtr⟩ (by simp [gzwriteTU_fn_gzfwrite]))
           hgz_inv hmode hlib3 F he rfl)
 
@@ -113,7 +113,7 @@ theorem gzwa_puts_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpre0 := hpre
   obtain ⟨hlib, file, hfile, hcase⟩ := hpre
   obtain ⟨sPtr, rfl⟩ : ∃ sPtr : Val, args = [file, sPtr] := by
-    rcases hcase with ⟨_, b, hx, _⟩ | ⟨_, _, _, _, _, _, b, hx, _⟩ <;> exact ⟨b, hx⟩
+    rcases hcase with ⟨_, b, hx, _⟩ | ⟨_, _, _, _, _, _, ⟨b, hx, _⟩, _⟩ <;> exact ⟨b, hx⟩
   change vcStmt prog zlibPointerConfig _ (prog.fnStatics "gzputs" ++ prog.globalEnv) _ _ _ _
   rw [h.prog_fnStatics_gzputs, List.nil_append]
   dsimp only [gzwriteTU_fn_gzputs, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, fnEntryState, fnEntryPost]
@@ -137,6 +137,6 @@ theorem gzwa_puts_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       dsimp only [SymState.exitFn, List.map]; rw [hfs]
       exact ⟨⟨_, rfl⟩, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
     · exact gzwa_errOk h userExt hlu_e rfl rfl hlib hgz_inv hfresh hstrv hmode
-        (fun m3 hlib3 F he _ => HT m os gw sPtr _ m3 hpre0 hgz_inv hmode hlib3 F he rfl)
+        (fun m3 hlib3 F he _ hR3 => HT m os gw sPtr _ m3 hpre0 hgz_inv hmode hlib3 F he rfl)
 
 end Zlib.Proof.GzwriteApi

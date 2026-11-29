@@ -54,10 +54,10 @@ def dmStmts : List AnnStmt :=
 /-- Function-level continuation of `deflate` (as produced by `vcFn_nonVoid`). -/
 def dmKF (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
     (args : List Val) : ContPost :=
-  { normal := fun s' => DeflatePostW prog gEnv m0 os0 m os args .undef s'.exitFn s'.os
+  { normal := fun s' => DeflatePostWFT prog gEnv m0 os0 m os args .undef s'.exitFn s'.os
     onBreak := fun _ => False
     onContinue := fun _ => False
-    onReturn := fun rv m' os' => DeflatePostW prog gEnv m0 os0 m os args rv m' os' }
+    onReturn := fun rv m' os' => DeflatePostWFT prog gEnv m0 os0 m os args rv m' os' }
 
 /-- Block-level continuation (exit of the outer body block with 2 parameter registers). -/
 def dmKB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
@@ -71,10 +71,10 @@ def dmKB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : O
 /-- `dmKF`/`dmKB` against the corrected post (used after the entry checks). -/
 def dmKFC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
     (args : List Val) : ContPost :=
-  { normal := fun s' => DeflatePostWC prog gEnv m0 os0 m os args .undef s'.exitFn s'.os
+  { normal := fun s' => DeflatePostWFC prog gEnv m0 os0 m os args .undef s'.exitFn s'.os
     onBreak := fun _ => False
     onContinue := fun _ => False
-    onReturn := fun rv m' os' => DeflatePostWC prog gEnv m0 os0 m os args rv m' os' }
+    onReturn := fun rv m' os' => DeflatePostWFC prog gEnv m0 os0 m os args rv m' os' }
 
 /-- Block-level continuation (exit of the outer body block with 2 parameter registers). -/
 def dmKBC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
@@ -88,10 +88,10 @@ def dmKBC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : 
 /-- `dmKFC`/`dmKBC` after the `last_flush` write (entry value `lf` as a parameter). -/
 def dmKFCL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
     (args : List Val) (lf : Int) : ContPost :=
-  { normal := fun s' => DeflatePostWCL prog gEnv m0 os0 lf m os args .undef s'.exitFn s'.os
+  { normal := fun s' => DeflatePostWFCL prog gEnv m0 os0 lf m os args .undef s'.exitFn s'.os
     onBreak := fun _ => False
     onContinue := fun _ => False
-    onReturn := fun rv m' os' => DeflatePostWCL prog gEnv m0 os0 lf m os args rv m' os' }
+    onReturn := fun rv m' os' => DeflatePostWFCL prog gEnv m0 os0 lf m os args rv m' os' }
 
 /-- Block-level continuation (exit of the outer body block with 2 parameter registers). -/
 def dmKBCL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
@@ -179,7 +179,7 @@ theorem deflateMainVC_of_tail1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       · simp [DeflateStateCheckReady, readField?] at hbad
     subst hrv1
     simp only [vcBranch, vcTruthy, dm_one, dm_one', not_true_eq_false, false_implies, true_implies, and_true]
-    exact ⟨⟨by decide, by decide⟩, (frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_null⟩
+    exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_null⟩, dmXET_r2 (by decide)⟩
   · refine ⟨Val.noConfusion, ?_⟩
     have hco : coerceCallArgs m fchk.spec.paramTys fchk.spec.variadic
         [(.ptr sb soff, .ptr (.typedef "z_stream" (.structTy "z_stream_s")))] = some [.ptr sb soff] := by
@@ -206,13 +206,13 @@ theorem deflateMainVC_of_tail1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
         ↓reduceIte, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, false_implies, true_implies, and_true,
         true_and, hf1]
       vc_steps
-      exact ⟨⟨by decide, by decide⟩, (frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_noOut rfl rfl (by decide) (readNatField?_congr_block _ (hmu.2 _)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩
+      exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_noOut rfl rfl (by decide) (readNatField?_congr_block _ (hmu.2 _)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩, dmXET_r2 (by decide)⟩
     by_cases hf2 : flush.toInt < 0
     · simp only [vcBranch, vcTruthy, dm_one, dm_one', dm_zero, dm_zero', e5, e0, gt_iff_lt, decide_true, decide_false,
         ↓reduceIte, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, false_implies, true_implies, and_true,
         true_and, hf1, hf2]
       vc_steps
-      exact ⟨⟨by decide, by decide⟩, (frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_noOut rfl rfl (by decide) (readNatField?_congr_block _ (hmu.2 _)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩
+      exact ⟨⟨by decide, by decide⟩, ⟨(frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_noOut rfl rfl (by decide) (readNatField?_congr_block _ (hmu.2 _)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩, dmXET_r2 (by decide)⟩
     simp only [vcBranch, vcTruthy, dm_one, dm_one', dm_zero, dm_zero', e5, e0, gt_iff_lt, decide_true, decide_false,
         ↓reduceIte, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, false_implies, true_implies, and_true,
         true_and, hf1, hf2]

@@ -97,11 +97,101 @@ def DsAccOk (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   ∀ sb soff, readField? tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
     StreamAccumulatorsInit tags m (.ptr sb soff)
 
+/-- The block precondition the proof uses: `DeflateBlockPre` with `availOut > 0 ∧ Writable next_out availOut`
+weakened to `True ∧ (availOut = 0 ∨ Writable next_out availOut)` (same conjunct positions). -/
+def DsBlockPreW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  LibGlobalsOk prog gEnv m0 os0 m os ∧
+  ∃ sPtr flush strmPtr sb soff dw nextIn nextOut availIn availOut,
+    args = [sPtr, .int .i32 flush] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
+    0 ≤ flush.toInt ∧ flush.toInt ≤ 5 ∧
+    TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
+    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
+    (∃ status, readIntField? prog.tags m sPtr "internal_state" "status" = some status ∧ 113 ≤ status) ∧
+    (∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) ∧
+    (∃ to_, readNatField? prog.tags m strmPtr "z_stream_s" "total_out" = some to_) ∧
+    ((∃ lvl, readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ lvl ≤ 0) ∨
+      ∃ dt, readIntField? prog.tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
+    readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
+    readNatField? prog.tags m sPtr "internal_state" "pending" = some 0 ∧
+    sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
+    (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
+    readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
+    readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
+    readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
+    readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
+    True ∧ (availOut = 0 ∨ Writable m nextOut availOut) ∧
+    DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+    (availIn = 0 ∨ (Readable m nextIn availIn ∧
+      DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+      PtrBlock nextIn ≠ PtrBlock nextOut)) ∧
+    DeflateRestSlack prog.tags m dw ∧
+    (∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
+
+/-- `DeflateStoredPre` over `DsBlockPreW`. -/
+def DsStoredPreW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  DsBlockPreW prog gEnv m0 os0 m os args ∧
+  ∃ sPtr flush, args = [sPtr, .int .i32 flush] ∧
+    readIntField? prog.tags m sPtr "internal_state" "level" = some 0
+
+/-- C6: the frozen `DeflateBlockPre` with `availOut > 0 ∧ Writable m nextOut availOut` replaced by
+`availOut = 0 ∨ Writable m nextOut availOut`. -/
+def DsBlockPre0 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  LibGlobalsOk prog gEnv m0 os0 m os ∧
+  ∃ sPtr flush strmPtr sb soff dw nextIn nextOut availIn availOut,
+    args = [sPtr, .int .i32 flush] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
+    0 ≤ flush.toInt ∧ flush.toInt ≤ 5 ∧
+    TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
+    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
+    (∃ status, readIntField? prog.tags m sPtr "internal_state" "status" = some status ∧ 113 ≤ status) ∧
+    (∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) ∧
+    (∃ to_, readNatField? prog.tags m strmPtr "z_stream_s" "total_out" = some to_) ∧
+    ((∃ lvl, readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ lvl ≤ 0) ∨
+      ∃ dt, readIntField? prog.tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
+    readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
+    readNatField? prog.tags m sPtr "internal_state" "pending" = some 0 ∧
+    sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
+    (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
+    readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
+    readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
+    readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
+    readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
+    (availOut = 0 ∨ Writable m nextOut availOut) ∧
+    DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+    (availIn = 0 ∨ (Readable m nextIn availIn ∧
+      DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+      PtrBlock nextIn ≠ PtrBlock nextOut)) ∧
+    DeflateRestSlack prog.tags m dw ∧
+    (∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
+
+/-- C6: `DeflateStoredPre` over `DsBlockPre0`. -/
+def DsStoredPre0 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  DsBlockPre0 prog gEnv m0 os0 m os args ∧
+  ∃ sPtr flush, args = [sPtr, .int .i32 flush] ∧
+    readIntField? prog.tags m sPtr "internal_state" "level" = some 0
+
+theorem ds_preW_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {args : List Val} (hp : DeflateStoredPre prog gEnv m0 os0 m os args) : DsStoredPreW prog gEnv m0 os0 m os args := by
+  rcases hp with ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
+    a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, _, hwr, a24, a25, a26, a27⟩, h2⟩
+  exact ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
+    a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, trivial, Or.inr hwr, a24, a25, a26, a27⟩, h2⟩
+
+theorem ds_preW_of_pre0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {args : List Val} (hp : DsStoredPre0 prog gEnv m0 os0 m os args) : DsStoredPreW prog gEnv m0 os0 m os args := by
+  rcases hp with ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
+    a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, hwr, a24, a25, a26, a27⟩, h2⟩
+  exact ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11,
+    a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, trivial, hwr, a24, a25, a26, a27⟩, h2⟩
+
 /-- With the consolidated `DeflateBlockPre` (last conjuncts `DeflateRestSlack` and `last_flush ≠ -2`),
 the S1/S2 facts follow from the frozen precondition. -/
 theorem ds_extra_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
     {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
-    (hp : DeflateStoredPre prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush]) :
+    (hp : DsStoredPreW prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush]) :
     DeflateStoredExtra prog.tags m stBid := by
   obtain ⟨⟨_, sPtr, fl, strmPtr, sb, soff, dw, _, _, _, _, hargs, hsp, hstrm, _, _, _, hinv, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslk0, lf, hlf, hne⟩,
     sP2, fl2, hargs2, hlvl⟩ := hp
@@ -129,7 +219,7 @@ theorem ds_extra_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
 /-- Corrected precondition of `deflate_stored`. -/
 def DeflateStoredPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  DeflateStoredPre prog gEnv m0 os0 m os args ∧
+  DsStoredPreW prog gEnv m0 os0 m os args ∧
   ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧ DsAccOk prog.tags m stBid
 
 /-! ## 2. Arithmetic facts -/
@@ -233,7 +323,7 @@ theorem deflateStoredPre2_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
       by rw [readNatField?_congr_block _ hsb_eq]; exact r_ai,
       by rw [readField?_congr_block _ hsb_eq]; exact r_no,
       by rw [readNatField?_congr_block _ hsb_eq]; exact r_ao,
-      haO, hslot.writable hwr, hdisj, hin_or.imp id (fun ⟨a, b, c⟩ => ⟨hslot.readable a, b, c⟩),
+      haO, hwr.imp id hslot.writable, hdisj, hin_or.imp id (fun ⟨a, b, c⟩ => ⟨hslot.readable a, b, c⟩),
       hslk0.congr_block hst_eq, ⟨lf, by rw [readIntField?_congr_block _ hst_eq]; exact hlf, hne⟩⟩,
     .ptr dw.stBid 0, fl2, hargs2, by rw [readIntField?_congr_block _ hst_eq]; exact hlvl⟩,
     dw.stBid, fl3, hargs3, fun sb' soff' hs => ?_⟩
@@ -265,7 +355,7 @@ theorem ds_link {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
       readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_in" = some nI ∧
       readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some aI ∧
       sb ∉ bs ∧ stBid ∉ bs ∧ m.blocks sb = m_clean.blocks sb ∧ m.blocks stBid = m_clean.blocks stBid ∧
-      (∀ b, PtrBlock nO = some b → b ∉ bs) ∧ (0 < aI → ∀ b, PtrBlock nI = some b → b ∉ bs) := by
+      (0 < aO → ∀ b, PtrBlock nO = some b → b ∉ bs) ∧ (0 < aI → ∀ b, PtrBlock nI = some b → b ∉ bs) := by
   rcases hp with ⟨⟨⟨_, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
       htc, hinv, _, _, _, _, _, _, _, _, _, _, r_ni, r_ai, r_no, r_ao, haO, hwr, _, hin_or, _, _⟩, _⟩, _⟩
   subst hsp hstrm hargs
@@ -282,8 +372,10 @@ theorem ds_link {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
     by rw [readField?_congr_block _ hsb_eq]; exact r_ni,
     by rw [readNatField?_congr_block _ hsb_eq]; exact r_ai,
     hsb_not, hst_not, hsb_eq, hst_eq, ?_, ?_⟩
-  · obtain ⟨ob, ooff, oblk, rfl, hob, _⟩ := hwr
-    intro b hb; cases hb; exact hslot.not_mem_of_some hob
+  · intro hpos
+    rcases hwr with h0 | ⟨ob, ooff, oblk, rfl, hob, _⟩
+    · omega
+    · intro b hb; cases hb; exact hslot.not_mem_of_some hob
   · intro hpos
     rcases hin_or with h0 | ⟨⟨ib, ioff, iblk, rfl, hib, _⟩, _⟩
     · omega
@@ -311,9 +403,10 @@ theorem ds_blockPost_stack {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem}
   have e6 := Option.some.inj (hnoL.symm.trans r_no); subst e6
   refine ⟨hspp.1, fun b hb blk hblk hk => (hspp.2 b blk hblk hk).1 ?_,
     fun b blk hblk hk => (hspp.2 b blk hblk hk).2⟩
-  rintro (rfl | ⟨_, hpb⟩)
+  have e7 : aOL = aO := Option.some.inj (haoL.symm.trans r_ao)
+  rintro (rfl | ⟨hlt, hpb⟩)
   · exact hsbL hb
-  · exact hnoL_not b hpb hb
+  · exact hnoL_not (by omega) b hpb hb
 
 theorem ds_blockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
@@ -390,7 +483,7 @@ theorem ds_blockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem
     subst e1 e2
     exact ⟨ib, ioff, rfl, rfl, e3.imp id (ds_readable_drop_blk hib)⟩
   · obtain ⟨ob, ooff, e1, e2, e3, e4, e5⟩ := hno_lt h
-    have hob := hnoL_not ob (by simp [e1, PtrBlock])
+    have hob := hnoL_not (by omega) ob (by simp [e1, PtrBlock])
     subst e1 e2
     exact ⟨ob, ooff, rfl, rfl, ds_readable_drop_blk hob e3, hslot.drop_preservesOutsideRange hob e4,
       e5.imp id (ds_writable_drop_blk hob)⟩

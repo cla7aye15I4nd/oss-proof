@@ -95,7 +95,7 @@ theorem gzdopen_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
     ((ret = .null ∧ OSLocalEffect m m' os os' [] (fun _ => False) (fun _ => False) (fun _ => False)) ∨
      (∃ gw : GzWitness, ∃ alloced, ret = .ptr gw.gzBid 0 ∧ (∀ b ∈ gw.ownedList, (m.blocks b).isNone = true) ∧ GzStateInv prog.tags gEnv m' gw ∧
         OSLocalEffect m m' os os' [] (fun _ => False) alloced (fun _ => False) ∧ (∀ b, alloced b → b ∈ gw.ownedList) ∧
-        gw.stream? = none))
+        gw.stream? = none ∧ gw.in? = none))
   let specs : SpecEnv prog zlibPointerConfig (zlibExt userExt) := SpecEnv.insert (gzlibLibcSpecEnv h userExt) (gz_openSpec h userExt).spec
   have hlu_open : specs.toContracts "gz_open" = some (gz_openSpec h userExt).spec.toCallContract := by
     have h1 : specs "gz_open" = some (gz_openSpec h userExt).spec := (gz_openSpec h userExt).insert_lookup _
@@ -212,7 +212,7 @@ theorem gzdopen_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
             rintro _ m5 os5 ⟨_, hos5, hle5, _, hfr5⟩; subst hos5
             obtain ⟨hn5, ho5⟩ := hfr5 tmpBid rfl; exact hcont m5 hle5 hn5 ho5
           dsimp only [RegEnv.lookup, String.reduceBEq, Sem.assignOpToBin?, ↓reduceIte]; refine ⟨by decide, rfl, rfl, ?_⟩
-          rcases hdisj4 with ⟨rfl, _, _⟩ | ⟨gw, rfl, _, _, _, hstrm4, hfm3, _, hgz4, _, _⟩
+          rcases hdisj4 with ⟨rfl, _, _⟩ | ⟨gw, rfl, hin4, _, _, hstrm4, hfm3, _, hgz4, _, _⟩
           · apply vcCast_ptr_null; refine ⟨vst_null, ?_⟩; dsimp only [vcBindVal, RegEnv.set, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]; refine hfree_step .null fun m5 hle5 hn5 ho5 => ?_
             rw [vcStmtListGen_singleton_mk]; unfold vcStmtGen; unfold vcExprR; dsimp only [RegEnv.lookup, String.reduceBEq, ↓reduceIte]
             refine ⟨rfl, by decide, Val.noConfusion, vcReturn_ptr_null ?_⟩; dsimp only [SymState.exitFn, List.map]; rw [hfs]
@@ -235,7 +235,7 @@ theorem gzdopen_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
             have heff5 : OSLocalEffect m m5 os os4 [] (fun _ => False) alloc4 (fun _ => False) :=
               OSLocalEffect.step_free_fresh heff34 htmp_none_m (OSLocalEffect.of_free_heap hle5 htmp_m4 htmp_k3 hn5 ho5) (fun _ ⟨h1, h2⟩ => h1.elim (fun he => False.elim (h2 he)) id)
             have hgz5 := GzStateInv.congr_blocks (fun b hb => ho5 b (fun heq => htmp_not_gw (heq ▸ hb))) (fun b _ hbm hbk _ => ho5 b (fun heq => by subst heq; rw [htmp_m4] at hbm; cases hbm; rw [htmp_k3] at hbk; cases hbk)) hgz4
-            exact ⟨hstr4, Or.inr ⟨gw, alloc4, rfl, hgw_fm, hgz5, heff5, fun b ha => (hpa4 gw rfl hgz4 b ha).1, hstrm4⟩⟩
+            exact ⟨hstr4, Or.inr ⟨gw, alloc4, rfl, hgw_fm, hgz5, heff5, fun b ha => (hpa4 gw rfl hgz4 b ha).1, hstrm4, hin4⟩⟩
   let fspec := FrozenCallSpec.of_vcFn_osLocalEffect specs gzlibTU_fn_gzdopen (annotateCStmt {} gzlibTU_fn_gzdopen.body) Pre Post h.prog_fns_gzdopen (erase_annotateCStmt {} _)
     (fun q hq => by simp only [gzlibTU_fn_gzdopen, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> rfl)
     (Or.inl rfl) (fun hp => hp.1)
@@ -259,10 +259,11 @@ theorem gzdopen_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       · exact False.elim hcp)
     (fun v owned m os args ret m' os' hInv hcp _ _ _ ⟨hstr, hdisj⟩ => by
       dsimp only [gzdopen_contract] at hcp; split at hcp
-      · rcases hdisj with ⟨rfl, heff⟩ | ⟨gw, alloced, rfl, hfm, hgz_inv, heff, hasub, hstrm⟩
+      · rcases hdisj with ⟨rfl, heff⟩ | ⟨gw, alloced, rfl, hfm, hgz_inv, heff, hasub, hstrm, hin⟩
         · exact ⟨.null, rfl, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff, fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim),
             fun _ hf => False.elim hf, fun _ h => Or.inl h, by simp [gzdopen_contract], hInv.os_ro heff hstr⟩
         · obtain ⟨ha_own, hownf, hInv'⟩ := hInv.add_gz gw hfm hgz_inv heff hasub hstr (GzStrmMsgSafe.of_stream_none hgz_inv hstrm)
+            (GzWriteRest.of_in_none hgz_inv hin)
           exact ⟨.ptr gw.gzBid 0, rfl, [], fun _ => False, alloced, fun _ => False, (fun b => owned b ∨ b ∈ gw.ownedList), v.addGz (.ptr gw.gzBid 0), heff,
             fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim), ha_own, hownf, by simp [gzdopen_contract], hInv'⟩
       · exact False.elim hcp)
@@ -338,7 +339,7 @@ theorem gzbuffer_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {use
             have hgz_inv1 : GzStateInv prog.tags gEnv m1 gw := by
               have hdisj : ∀ r ∈ [(gw.gzBid, 44, 48)], (r.2.2 ≤ 24 ∨ 44 ≤ r.2.1) ∧ (r.2.2 ≤ 48 ∨ 88 ≤ r.2.1) ∧ (r.2.2 ≤ 96 ∨ 112 ≤ r.2.1) ∧ (r.2.2 ≤ 136 ∨ 144 ≤ r.2.1) ∧ (r.2.2 ≤ 148 ∨ 248 ≤ r.2.1) := by intro r hr; simp only [List.mem_singleton] at hr; subst hr; dsimp only; decide
               have hpr := fun (fld : String) (fd : FieldDesc) (hf : gzStateSchema.field? fld = some fd) (hd : 48 ≤ fd.off ∨ fd.off + fd.sz ≤ 44) => readField?_gz_of_osLocalEffect h heff1 hgz_blk.choose_spec.1 hgz_ne_err id (fun _ => rfl) hf (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; exact hd)
-              refine gzStateInv_of_gz_mut (clearMsg := false) (wantN := sz'.toNat) (past' := past) (skip' := skip) (err' := err) (xHaveN := xHave) (xPos' := xPos)
+              refine gzStateInv_of_gz_mut (herr_rng' := b2.2) (clearMsg := false) (wantN := sz'.toNat) (past' := past) (skip' := skip) (err' := err) (xHaveN := xHave) (xPos' := xPos)
                 h hlib hinv0 hfresh (heff1.congr_freed fun _ => by simp) rfl (fun r hr => by simp only [List.mem_singleton] at hr; subst hr; rfl) hdisj
                 (hsat1.readNatField?_u32 rfl (by gz_schema_field_tac) (by vc_field_vals_tac) rfl)
                 (by unfold readIntField?; rw [hpr "past" _ (by gz_schema_field_tac) (by decide)]; exact f7)
@@ -347,13 +348,15 @@ theorem gzbuffer_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {use
                 (by unfold readNatField?; rw [readField?_eq_of_osLocalEffect_ranges heff1 hgz_blk.choose_spec.1 hgz_ne_err id (fun _ => rfl) (h.base.prog_tags_eq ▸ fieldLayout_gzFile_s_have) (by decide) (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; rw [sizeofTy_int]; dsimp only; decide)]; exact f12)
                 (by unfold readIntField?; rw [readField?_eq_of_osLocalEffect_ranges heff1 hgz_blk.choose_spec.1 hgz_ne_err id (fun _ => rfl) (h.base.prog_tags_eq ▸ fieldLayout_gzFile_s_pos) (by decide) (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; rw [sizeofTy_typedef, sizeofTy_int]; dsimp only; decide)]; exact f13)
                 (fun hm => by rw [hm] at f1; cases f1; obtain ⟨_, _, _, eof, _, _, _, he, _⟩ := hmr rfl; exact ⟨eof, by unfold readIntField?; rw [hpr "eof" _ (by gz_schema_field_tac) (by decide)]; exact he, Or.inr he⟩)
-                ⟨fun r hr => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; decide, b2⟩ hlo' hhi' (fun sz0 hs0 => by rw [f3] at hs0; cases hs0; exact Or.inl rfl)
+                ⟨fun r hr => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; decide, b2.1⟩ hlo' hhi' (fun sz0 hs0 => by rw [f3] at hs0; cases hs0; exact Or.inl rfl)
                 ⟨b6, b7, b8, b9, fun hm => by rw [hm] at f1; cases f1; exact b10 rfl⟩
                 (fun _ => ⟨(hsz0 rfl).2.2.2.1, by unfold readNatField?; rw [readField?_strm_of_osLocalEffect h heff1 hgz_blk.choose_spec.1 hgz_ne_err id (fun _ => rfl) (by gz_schema_field_tac : zStreamSchema.field? "avail_in" = some _) (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; decide)]; exact (hsz0 rfl).2.2.2.2.2.1⟩)
                 (fun sz0 hs0 hpos => by rw [f3] at hs0; cases hs0; omega) (fun sz0 hs0 hpos => by rw [f3] at hs0; cases hs0; omega)
             refine ⟨⟨_, rfl⟩, rfl, Or.inr ⟨gw.gzBid, false, fun _ => False, rfl, OSLocalEffect.ranges_to_block1 (fun r hr => by simp at hr; subst hr; rfl) heff1, fun gw2 hbid2 hinv2 => ?_⟩⟩
             cases gzWitness_eq_of_inv hbid2.symm hinv0 hinv2
             exact ⟨hgz_inv1, fun _ hf => False.elim hf, gzStrmMsgSafe_of_osLocalEffect h heff1 hgz_blk.choose_spec.1 hgz_ne_err id rfl
+              (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; omega),
+              gzWriteRest_of_osLocalEffect h heff1 hgz_blk.choose_spec.1 hgz_ne_err id rfl
               (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; omega)⟩
   refine gzFileMut_to_contractSafe (gzFileMutSpec _ gzlibTU_fn_gzbuffer h.prog_fns_gzbuffer (fun q hq => by simp only [gzlibTU_fn_gzbuffer, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> rfl) (Or.inl rfl) hvc)
     rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzbuffer rfl (fun q hq => by simp only [gzlibTU_fn_gzbuffer, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> trivial)
@@ -683,13 +686,13 @@ theorem gzclearerr_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
           | none => rw [hmg] at hmsg_m; rw [hmsg2_eq]; exact Or.inl hmsg_m
           | some mb => rw [hmg] at hmsg_m; obtain ⟨ml, ⟨mblk, hmb, hmk, hmp, _, _⟩, hml, hmf⟩ := hmsg_m
                        have hmb_eq2 := heff2.2.2.2.2.1 mb (Option.isSome_iff_exists.mpr ⟨_, hmb⟩) (hnt2 mb (hmb_ne mb hmg).1) id id (by rw [hlib.2.2.errnoBlkEq]; exact (hfresh mb (by simp [GzWitness.ownedList, hmg])).2) (fun _ => rfl)
-                       exact ⟨b2 (by simp [hmg]), hmsg2_eq.trans hmf, mblk, hmb_eq2.trans hmb, hmk, hmp, ml, by rwa [strlenAt_of_blocks_eq hmb_eq2]⟩
+                       exact ⟨b2.1 (by simp [hmg]), hmsg2_eq.trans hmf, mblk, hmb_eq2.trans hmb, hmk, hmp, ml, by rwa [strlenAt_of_blocks_eq hmb_eq2]⟩
         · rintro _ m3 os3 ⟨rfl, hos3, _, _, _, gbe, _, mbe?, mbe'?, hargs_e, hst_e, _, heff_e, hnull_e, hmn_e, hfr_e, _, herr_e⟩
           subst os3; injection hargs_e with h1 hr1; subst h1; injection hst_e with hgb; subst hgb; injection hr1 with h2 hr2; cases h2; injection hr2 with h3 _; subst h3
           obtain ⟨hmbe'_none, _⟩ := hnull_e rfl; subst hmbe'_none
           have hmbe_eq : mbe? = gw.msg? := by
             cases hme : mbe? with
-            | none => cases hmg : gw.msg? with | none => rfl | some mb0 => exfalso; rw [hmg] at hmsg_m; exact (hmn_e hme).elim (fun hn => by rw [hmsg2_eq, hmsg_m.choose_spec.2.2] at hn; cases hn) (fun hm4 => by rw [herr2] at hm4; cases hm4; exact b2 (by simp [hmg]) rfl)
+            | none => cases hmg : gw.msg? with | none => rfl | some mb0 => exfalso; rw [hmg] at hmsg_m; exact (hmn_e hme).elim (fun hn => by rw [hmsg2_eq, hmsg_m.choose_spec.2.2] at hn; cases hn) (fun hm4 => by rw [herr2] at hm4; cases hm4; exact b2.1 (by simp [hmg]) rfl)
             | some mb => obtain ⟨hmf2, _, _⟩ := hfr_e mb hme; cases hmg : gw.msg? with
                          | none => exfalso; rw [hmg] at hmsg_m; rw [hmsg2_eq, hmsg_m] at hmf2; cases hmf2
                          | some mb0 => rw [hmg] at hmsg_m; rw [hmsg2_eq, hmsg_m.choose_spec.2.2] at hmf2; cases hmf2; rfl
@@ -733,6 +736,8 @@ theorem gzclearerr_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
           cases gzWitness_eq_of_inv hbid2.symm hinv0 hinv2
           exact ⟨hgz_inv3, fun _ hmb => gw_msg_owned_not_clear hnd hmb,
             gzStrmMsgSafe_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
+              (fun r hr _ => by simp only [mrCl, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl <;> (dsimp only; omega)),
+            gzWriteRest_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
               (fun r hr _ => by simp only [mrCl, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl <;> (dsimp only; omega))⟩
   refine gzFileMut_to_contractSafe (gzFileMutSpec specs gzlibTU_fn_gzclearerr h.prog_fns_gzclearerr (fun q hq => by simp only [gzlibTU_fn_gzclearerr, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; rfl) (Or.inr ⟨rfl, fun _ h => h⟩) hvc)
     rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzclearerr rfl (fun q hq => by simp only [gzlibTU_fn_gzclearerr, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; trivial)
@@ -886,7 +891,7 @@ theorem gzrewind_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {use
           intro gw0 hb0 hi0; cases gzWitness_eq_of_inv (hbid.trans hb0.symm) hgw_inv hi0; obtain ⟨hi', hfr, _⟩ := hall gw hbid hgw_inv
           exact ⟨rfl, fun b hb => gw_clear_msg_owned_sub hb,
             hi', fun b hfb => gw_msg_owned_not_clear hgw_inv.1 ((hfr b).mp hfb)⟩
-        obtain ⟨owned', _, hownf, hInv'⟩ := hInv.update_gz hhas { gw with msg? := none } hupd heff hstr (hall gw hbid hgw_inv).2.2.2.2.2.2
+        obtain ⟨owned', _, hownf, hInv'⟩ := hInv.update_gz hhas { gw with msg? := none } hupd heff hstr (hall gw hbid hgw_inv).2.2.2.2.2.2.1 (hall gw hbid hgw_inv).2.2.2.2.2.2.2
         exact ⟨.int .i32 r, castVal_i32_eq _ r, [], fun b => b = gb, fun _ => False, fr, owned', v, heff,
           fun b _ hm => hm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim (fun he => Or.inl (he ▸ hgw_own gb (hbid ▸ by simp [GzWitness.ownedList]))) (fun hfb => Or.inl (hgw_own b (by simp [GzWitness.ownedList, ((hall gw hbid hgw_inv).2.1 b).mp hfb])))),
           fun _ hf => False.elim hf, hownf, by simp [gzrewind_contract], hInv'⟩)

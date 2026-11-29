@@ -186,7 +186,8 @@ def gzseek64AfterRewindInv (prog : Prog) (gEnv : Env) (m0 m : Mem) (os0 os : OSS
     readNatField? prog.tags sA.mem (.ptr gw.gzBid 0) "gzFile_s" "have" = some xHaveA ∧
     readIntField? prog.tags sA.mem (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPosA ∧
     xPosA ≤ pos1.toInt ∧ pos1.toInt - xPosA ≤ 2 ^ 63 - 1 ∧
-    (GzStrmMsgSafe prog.tags m os gw.gzBid → GzStrmMsgSafe prog.tags sA.mem sA.os gw.gzBid)
+    (GzStrmMsgSafe prog.tags m os gw.gzBid → GzStrmMsgSafe prog.tags sA.mem sA.os gw.gzBid) ∧
+    (GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags sA.mem gw.gzBid)
 
 theorem gw_clear_msg_owned_sub {gw : GzWitness} {b : BlockId}
     (hb : b ∈ ({ gw with msg? := none } : GzWitness).ownedList) : b ∈ gw.ownedList := by
@@ -206,7 +207,8 @@ private theorem gzseek64_tail2_vc {prog : Prog} {gEnv : Env} {m0 m mA : Mem} {os
     (hinvA0 : GzStateInv prog.tags gEnv mA (if rew then { gw with msg? := none } else gw))
     (hlibA : LibGlobalsOk prog gEnv m0 os0 mA osA)
     (heffA : OSLocalEffect m mA os osA [] (fun b => rew = true ∧ b = gw.gzBid) (fun _ => False) (fun b => rew = true ∧ gw.msg? = some b))
-    (hsafeA : GzStrmMsgSafe prog.tags m os gw.gzBid → GzStrmMsgSafe prog.tags mA osA gw.gzBid)
+    (hsafeA : (GzStrmMsgSafe prog.tags m os gw.gzBid → GzStrmMsgSafe prog.tags mA osA gw.gzBid) ∧
+      (GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags mA gw.gzBid))
     (hmA : readIntField? prog.tags mA (.ptr gw.gzBid 0) "gz_state" "mode" = some modeA)
     (hszA : readNatField? prog.tags mA (.ptr gw.gzBid 0) "gz_state" "size" = some sizeA)
     (hk : k.onReturn = (fnEntryPost gzlibTU_fn_gzseek64 (GzFileMutPost prog gEnv (fun v => ∃ r : BitVec 64, v = .int .i64 r)) m os [.ptr gw.gzBid 0, .int .i64 off0, .int .i32 wh0]).onReturn)
@@ -265,7 +267,7 @@ private theorem gzseek64_tail2_vc {prog : Prog} {gEnv : Env} {m0 m mA : Mem} {os
     have hinvA0' : GzStateInv prog.tags gEnv mA gwA' := hgwA'_eq ▸ hinvA0
     have hgwA'_fresh : HeapBlocksFreshFromLib m0 os0 gwA'.ownedList := hgwA'_eq ▸ hgwA_fresh
     have hgwA'_out : gwA.out? = gwA'.out? := by rw [hgwA'_eq]
-    have hgwA'_msg : gwA'.msg?.isSome = true → errA ≠ -4 := by rw [← hgwA'_eq]; exact b2A
+    have hgwA'_msg : gwA'.msg?.isSome = true → errA ≠ -4 := by rw [← hgwA'_eq]; exact b2A.1
     have hsame : (if false then { gwA' with msg? := none } else gwA') = gwA := hgwA'_eq.symm
     rw [← hsame]
     have hdisj : ∀ r ∈ mrSk, (r.2.2 ≤ 24 ∨ 44 ≤ r.2.1) ∧ (r.2.2 ≤ 48 ∨ 88 ≤ r.2.1) ∧ (r.2.2 ≤ 96 ∨ 112 ≤ r.2.1) ∧ (r.2.2 ≤ 136 ∨ 144 ≤ r.2.1) ∧ (r.2.2 ≤ 148 ∨ 248 ≤ r.2.1) := by intro r hr; rcases hmrSk_mem r hr with rfl | rfl <;> (dsimp only; decide)
@@ -278,7 +280,7 @@ private theorem gzseek64_tail2_vc {prog : Prog} {gEnv : Env} {m0 m mA : Mem} {os
       unfold readIntField? readField? at hposK ⊢; rw [h.base.prog_tags_eq, fieldLayout_gzFile_s_pos, ← h.base.prog_tags_eq] at hposK ⊢
       simp only [bind, Option.bind, Int64.toInt_zero, Int.zero_add] at hposK ⊢
       rw [readVal_eq_of_memMutRange hmutFin hsatK.blk_some.choose_spec hgz_ne_errA (by decide) (Or.inr (by rw [sizeofTy_typedef, sizeofTy_int]; change 16 + 8 ≤ 0 + 112; omega))]; exact hposK
-    exact gzStateInv_of_gz_mut (gw := gwA') (clearMsg := false) (wantN := wantA) (past' := pastA) (skip' := offK.toInt) (err' := errA) (xHaveN := xHaveK) (xPos' := xPosK)
+    exact gzStateInv_of_gz_mut (gw := gwA') (herr_rng' := b2A.2) (clearMsg := false) (wantN := wantA) (past' := pastA) (skip' := offK.toInt) (err' := errA) (xHaveN := xHaveK) (xPos' := xPosK)
       h hlibA hinvA0' hgwA'_fresh (heffA_Fin.congr_freed fun _ => by simp) rfl (fun r hr => by rcases hmrSk_mem r hr with rfl | rfl <;> rfl) hdisj
       (by unfold readNatField?; rw [hprF "want" _ (by gz_schema_field_tac) (fun r hr => by rcases hmrSk_mem r hr with rfl | rfl <;> (dsimp only; decide))]; exact f4A)
       (by unfold readIntField?; rw [hprF "past" _ (by gz_schema_field_tac) (fun r hr => by rcases hmrSk_mem r hr with rfl | rfl <;> (dsimp only; decide))]; exact f7A)
@@ -307,8 +309,10 @@ private theorem gzseek64_tail2_vc {prog : Prog} {gEnv : Env} {m0 m mA : Mem} {os
   refine ⟨⟨pos1, rfl⟩, hstrA, Or.inr ⟨gw.gzBid, rew, fun b => rew = true ∧ gw.msg? = some b, rfl, heff_blkFin, fun gw2 hbid2 hinv2 => ?_⟩⟩
   cases gzWitness_eq_of_inv hbid2.symm hinv0 hinv2
   exact ⟨hgz_invFin, fun _ ⟨hrew, hmb⟩ => by subst hrew; exact gw_msg_owned_not_clear hnd hmb,
-    fun hs => gzStrmMsgSafe_of_osLocalEffect h heffA_Fin hgbA hgz_ne_errA id rfl
-      (fun r hr _ => by rcases hmrSk_mem r hr with rfl | rfl <;> (dsimp only; omega)) (hsafeA hs)⟩
+    ⟨fun hs => gzStrmMsgSafe_of_osLocalEffect h heffA_Fin hgbA hgz_ne_errA id rfl
+      (fun r hr _ => by rcases hmrSk_mem r hr with rfl | rfl <;> (dsimp only; omega)) (hsafeA.1 hs),
+     fun hr => gzWriteRest_of_osLocalEffect h heffA_Fin hgbA hgz_ne_errA id rfl
+      (fun r hr _ => by rcases hmrSk_mem r hr with rfl | rfl <;> (dsimp only; omega)) (hsafeA.2 hr)⟩⟩
 
 theorem gzseek64_tail4_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

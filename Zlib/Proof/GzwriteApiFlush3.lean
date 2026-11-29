@@ -23,7 +23,7 @@ def GzwaFlushTail4Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (con
     (gw4 : GzWitness),
     GzStateInv prog.tags gEnv m gw →
     FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4 →
-    0 ≤ fl.toInt → fl.toInt ≤ 4 →
+    0 ≤ fl.toInt → fl.toInt ≤ 4 → GzwaRest prog.tags m4 gw.gzBid →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzflush (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, .int .i32 fl]).onReturn →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
@@ -36,7 +36,7 @@ theorem gzwa_flush_ret_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv}
     {m : Mem} {os : OSState} {gw : GzWitness} {fl : BitVec 32} {k : ContPost} {m4 : Mem} {os4 : OSState}
     {gw4 : GzWitness} (hinv0 : GzStateInv prog.tags gEnv m gw)
-    (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4)
+    (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4) (hR : GzwaRest prog.tags m4 gw.gzBid)
     (hk : k.onReturn = (fnEntryPost gzwriteTU_fn_gzflush (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, .int .i32 fl]).onReturn) :
     vcStmtGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
@@ -61,7 +61,7 @@ theorem gzwa_flush_ret_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   dsimp only [SymState.exitFn, List.map]; rw [hk, hfs]
   refine ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => ?_⟩⟩
   cases gzWitness_eq_of_inv hb0 hi0 hinv0
-  exact ⟨_, F⟩
+  exact ⟨_, F, hR⟩
 
 /-- Segment 4. -/
 theorem gzwa_flush_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -69,9 +69,10 @@ theorem gzwa_flush_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (GzwriteWr.GzZeroPostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_zero" = some Zc.spec.toCallContract)
+    (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
     (HT4 : GzwaFlushTail4Hyp prog gEnv m0 os0 contracts) :
     GzwaFlushTail3Hyp prog gEnv m0 os0 contracts := by
-  intro m os gw fl k m3 _ hinv0 _ _ _ F _ h0 h4 hk
+  intro m os gw fl k m3 _ hinv0 _ _ _ F _ h0 h4 hrest3 hk
   have F0 := F
   obtain ⟨⟨hlib3, _, _, _, _, hinv3, hmode3, hfresh3, _, hsv3, _, _, _, _, hms3⟩, _⟩ := F
   have hpre3 : GzWriteStepPre prog gEnv m0 os0 m3 os { gw with msg? := none } :=
@@ -89,7 +90,7 @@ theorem gzwa_flush_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   gz_read h, hsat, "skip"
   by_cases hs0 : BitVec.ofInt 64 skip = 0
   · refine vcBranch_int_eq_zero hs0 (vcBranch_int_eq_zero rfl ?_)
-    exact HT4 m os gw fl k m3 os { gw with msg? := none } hinv0 F0 h0 h4 hk
+    exact HT4 m os gw fl k m3 os { gw with msg? := none } hinv0 F0 h0 h4 hrest3 hk
   · refine vcBranch_int_ne_zero hs0 ?_
     rw [vcExprR_binary_mk, vcExprR_call_mk]
     unfold vcExprR
@@ -111,6 +112,7 @@ theorem gzwa_flush_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [Zc.pre_eq]
     refine ⟨⟨{ gw with msg? := none }, rfl, hpre3⟩, fun rv m4 os4 hpo => ?_⟩
     rw [Zc.post_eq] at hpo
+    have hrest4 : GzwaRest prog.tags m4 gw.gzBid := HZr m3 os { gw with msg? := none } _ m4 os4 ⟨_, rfl, hpre3⟩ hpo hrest3
     obtain ⟨gw4, _, F4, _⟩ := hpo.2 { gw with msg? := none } rfl hpre3
     have F34 := gzw_frozenStepPost_trans F0 F4
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
@@ -123,11 +125,11 @@ theorem gzwa_flush_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · subst hr
       simp only [decide_true, ↓reduceIte]
       refine vcBranch_int_ne_zero (by decide) (vcBranch_int_ne_zero (by decide) ?_)
-      exact gzwa_flush_ret_err h hinv0 F34 hk
+      exact gzwa_flush_ret_err h hinv0 F34 hrest4 hk
     · have hne : decide (r.toInt = (BitVec.ofInt 32 (-1)).toInt) = false := by
         simp only [decide_eq_false_iff_not]; intro he; exact hr (BitVec.eq_of_toInt_eq he)
       simp only [hne, Bool.false_eq_true, ↓reduceIte]
       refine vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl ?_)
-      exact HT4 m os gw fl k m4 os4 gw4 hinv0 F34 h0 h4 hk
+      exact HT4 m os gw fl k m4 os4 gw4 hinv0 F34 h0 h4 hrest4 hk
 
 end Zlib.Proof.GzwriteApi

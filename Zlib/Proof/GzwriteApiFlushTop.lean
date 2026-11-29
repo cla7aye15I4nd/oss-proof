@@ -50,18 +50,18 @@ theorem gzwaSpecs_comp : (gzwaSpecs h userExt Zc Cc).toContracts "gz_comp" = som
   simp [SpecEnv.toContracts, h1]
 
 /-- **`gzflush` body spec, closed** (parameters: the corrected lower-layer specs only). -/
-noncomputable def gzwaFlushSpecC :
+noncomputable def gzwaFlushSpecC (HL : GzwaLowerRest prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzflush
       (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) :=
   gzwaFlushSpec h userExt (gzwaSpecs h userExt Zc Cc) (gzwaSpecs_err h userExt Zc Cc)
-    (gzwa_flush_tail3 h Zc (gzwaSpecs_zero h userExt Zc Cc) (gzwa_flush_tail4 h Cc (gzwaSpecs_comp h userExt Zc Cc)))
+    (gzwa_flush_tail3 h Zc (gzwaSpecs_zero h userExt Zc Cc) HL.1 (gzwa_flush_tail4 h Cc (gzwaSpecs_comp h userExt Zc Cc) HL.2))
 
 include h Zc Cc in
 /-- **`gzflush_safe`, closed** modulo `hW10`. -/
 theorem gzwa_gzflush_closed {userWrite : BlockSet}
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os) :
+    (hW10 : GzwaZlibInvGap prog gEnv m0 os0) (HL : GzwaLowerRest prog gEnv m0 os0) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzflush_contract :=
-  gzwa_gzflush_safe h (gzwa_invStep hW10) (gzwaFlushSpecC h userExt Zc Cc)
+  gzwa_gzflush_safe h (gzwa_invStep hW10) (gzwaFlushSpecC h userExt Zc Cc HL)
 
 end
 

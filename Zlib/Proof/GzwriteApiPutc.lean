@@ -48,7 +48,7 @@ theorem gzwa_putc_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpre0 := hpre
   obtain ⟨hlib, file, hfile, hcase⟩ := hpre
   obtain ⟨c, rfl⟩ : ∃ c : BitVec 32, args = [file, .int .i32 c] := by
-    rcases hcase with ⟨_, hx⟩ | ⟨_, _, _, _, _, _, hx⟩ <;> exact hx
+    rcases hcase with ⟨_, hx⟩ | ⟨_, _, _, _, _, _, hx, _⟩ <;> exact hx
   change vcStmt prog zlibPointerConfig _ (prog.fnStatics "gzputc" ++ prog.globalEnv) _ _ _ _
   rw [h.prog_fnStatics_gzputc, List.nil_append]
   have HR' := HR m os file c

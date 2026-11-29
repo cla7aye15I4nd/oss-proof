@@ -20,7 +20,8 @@ theorem gzErr_after_gzError {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hfresh : HeapBlocksFreshFromLib m0 os0 gw.ownedList)
     (hmode : readIntField? prog.tags m'' (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
     (hev : ev.toInt ≠ 0)
-    (hG : GzErrorCorePost prog gEnv m0 os0 m'' os'' [.ptr gw.gzBid 0, .int .i32 ev, .ptr sb 0] rv m3 os3) :
+    (hG : GzErrorCorePost prog gEnv m0 os0 m'' os'' [.ptr gw.gzBid 0, .int .i32 ev, .ptr sb 0] rv m3 os3)
+    (hevr : -5 ≤ ev.toInt ∧ ev.toInt ≤ 0 := by decide) :
     ∃ nm : Option BlockId, os3 = os'' ∧
       OSLocalEffect m'' m3 os'' os'' [(gw.gzBid, 120, 136)] (fun _ => False) (fun b => nm = some b)
         (fun b => gw.msg? = some b) ∧
@@ -61,7 +62,7 @@ theorem gzErr_after_gzError {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       | none =>
         rcases hmn hmb with h1 | h1
         · rw [hmf] at h1; cases h1
-        · rw [f11] at h1; cases h1; exact absurd rfl (b2 (by simp [hgm]))
+        · rw [f11] at h1; cases h1; exact absurd rfl (b2.1 (by simp [hgm]))
       | some mb2 =>
         obtain ⟨hmf2, _⟩ := hfr mb2 hmb
         rw [hmf] at hmf2; cases hmf2; rfl
@@ -97,6 +98,13 @@ theorem gzErr_after_gzError {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       · rw [h1]; exact hev
       · rw [h1]; decide
     | some _ => rw [(hs1 (by simp [hn])).1]; exact hev
+  have herng : -5 ≤ e' ∧ e' ≤ 0 := by
+    cases hn : msgBid'? with
+    | none =>
+      rcases hs2 hn with h1 | h1
+      · rw [h1]; exact hevr
+      · rw [h1]; decide
+    | some _ => rw [(hs1 (by simp [hn])).1]; exact hevr
   have hxh : readNatField? prog.tags m3 (.ptr gw.gzBid 0) "gzFile_s" "have" = some xHave :=
     readNatField?_of_field_eq (hpX "have" (by simp)) f12
   have hxp : readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPos :=
@@ -127,7 +135,7 @@ theorem gzErr_after_gzError {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       obtain ⟨blk2, hb2, _, hlt, _⟩ := strlenAt_spec hsl'
       rw [hb'] at hb2; cases hb2
       exact ⟨ml', ⟨mblk', hb', hk', hp', by simp at hlt; omega, mblk'.alignPos⟩, hsl', hms⟩
-  have hinv3 := gzStateInvBase_of_gz_mut_msg (tP := false) (nm := msgBid'?) (fr := fun b => gw.msg? = some b)
+  have hinv3 := gzStateInvBase_of_gz_mut_msg (tP := false) (herr_rng' := herng) (nm := msgBid'?) (fr := fun b => gw.msg? = some b)
     (past' := past) (skip' := skip) (err' := e') (xPos' := xPos) (wantN := want) (xHaveN := xHave)
     h hlib hinv0 hfresh heff (fun _ h => h) rfl (fun r hr => by simp only [List.mem_singleton] at hr; subst hr; rfl)
     (fun r hr => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; omega)

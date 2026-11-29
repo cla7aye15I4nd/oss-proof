@@ -43,6 +43,41 @@ returned as 1 (358) and line 410 restores `a2 − len ≤ size` before the retur
 `gzsetparams`); the loose bound is needed only for `gz_comp`'s / `gz_vacate`'s internal pre (lines 405-410).
 `hW3` is kept exactly (`GzwwW3`, `GzwriteWrW3.lean`).  Confirmed by the lower agent (coordinator, round 3).
 
+## Hand-off, round 5 (supersedes rounds 1-4 where they differ)
+Bundle: `frozenGzwriteSpecsR5 h userExt hInit2 D R DP hLFO hFin hW3 hW10 hVP hCW hgzprintf` (`GzwriteApiTop5`).
+* `gzsetparams` is closed: `gzwaSetpSpecC h userExt Zc Cc DP`.
+  - `GzwriteApiSetp{,2..7}` cover the mode / err / `direct` test, `gz_error`, the early return on equal
+    `level` / `strategy`, and `gz_zero`.
+  - They also cover the `size` block: `gz_comp(Z_BLOCK)`, then `deflateParams` against `DP`.
+    `DeflateParamsPre` is built by `gzwa_setp_dpPre`, from the deflate branch of the invariant and
+    `gzw_rd_of_inv`.
+  - The invariant after `deflateParams` comes from `gzwa_inv_dp` and `gzwa_setp_dpPost`.
+  - The final pieces are the two stores (`gzwa_setp_tail4`) and `return Z_OK`.
+* `gzputc` is closed: `gzwaPutcSpecF … hW3 (gzwa_putc_fast h hW3 (gzwa_putc_store h))` over `gzwaPutcSpecs`
+  (`GzwriteApiPutc{,2..7}`).
+  - The prefix runs on the allocated memory (`gzwaPre_mono`), and every return goes through `gzwa_putc_ret`
+    (`gzwaPost_drop`).
+  - The `gz_write(state, buf, 1)` path drops the slot before and after the call (`gzwa_slot_of_write`,
+    `FrozenGzWriteStepPostCore.drop`).
+  - The fast path is three local steps: `gzww_in_bytes_step`, `gzww_strm_store`, `gzww_pos_store`.
+* W16 (`level` / `strategy`): no invariant clause constrains the values of `gz_state.level` / `strategy`.
+  `GzStateInvBase` and `GzResetPre` only require that both read as `int`s.
+  - The stores are therefore a pure frame fact (`gzwa_inv_lvst`, bytes `[96,104)`).
+  - `gzsetparams` stores `level` / `strategy` whatever `deflateParams` returns, and also when `size == 0`.
+  - Example: after `gzsetparams(f, 99, 0)`, a later `gz_init` passes 99 to `deflateInit2`.
+    That call fails with `Z_STREAM_ERROR`, which goes to the `gz_init` error exit. This is safe and needs no
+    clause.
+* W17: `deflateParams` needs `direct = 0`, but the write step does not carry it.
+  - It is carried through `gz_error` (bytes `[120,136)`), `gz_zero` (`direct` in its preserved-field list,
+    added to `gzwa_zeroIf`) and `gz_comp`.
+* W18: `gzputc` calls `gz_write`, which `gzwaSpecs` lacks. The new environment `gzwaPutcSpecs` adds it.
+  Round 4's `HRpc` over `gzwaSpecs` could not be proved.
+* W19: the fast path's `x.pos++` needs `skip = 0`, because the invariant has `pos + skip ≤ GZ_OFF_MAX`.
+  - The write step does not carry it.
+  - It comes from `gz_zero`'s post (`r = 0 → skip = 0`), and `gzwa_zeroIf` now passes it on.
+* Still open: `hVP` (`gzvprintf` tail), `hCW` (`gzclose_w` tail), `hgzprintf`.
+  The `deflateEnd` spec will enter with `hCW`.
+
 ## Hand-off, round 4 (supersedes rounds 1-3 where they differ)
 Bundle: `frozenGzwriteSpecsR4 h userExt hInit2 D R hLFO hFin hVP hCW hW3 hW10 DP HTsp HRpc hgzprintf`
 (`GzwriteApiTop4`).  The lower layer comes from `GzwriteLowerAll`: `gzInitSpecCWr`, `gzZeroSpecCF`, `gzCompSpecC2`,
@@ -136,66 +171,4 @@ Next steps, in order: (1) `GzwaFlushTail4Hyp` (needs `GzCompPostC2` and a `check
 (3) `gzputc` (fast path; slow path through a coherent `gz_write` spec); (4) `GzwwRestHyp` once W3 is fixed in
 `GzStateInvBase` (otherwise only against `GzWritePreT`, which public callers cannot supply). -/
 
-namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
-/-- `gzflush_safe` from W10 and the `gzflush` tail continuation. -/
-theorem gzwa_gzflush_safe2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
-    (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt))
-    (hlu_e : specs.toContracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
-    (HT3 : GzwaFlushTail3Hyp prog gEnv m0 os0 specs.toContracts) :
-    ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzflush_contract :=
-  gzwa_gzflush_safe h (gzwa_invStep hW10) (gzwaFlushSpec h userExt specs hlu_e HT3)
-
-/-- `gzflush_safe` from W10, a coherent `gz_zero` spec and the segment-5 continuation. -/
-theorem gzwa_gzflush_safe3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
-    (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt))
-    (hlu_e : specs.toContracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
-    (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (GzwriteWr.GzZeroPostC prog gEnv m0 os0))
-    (hlu_z : specs.toContracts "gz_zero" = some Zc.spec.toCallContract)
-    (HT4 : GzwaFlushTail4Hyp prog gEnv m0 os0 specs.toContracts) :
-    ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzflush_contract :=
-  gzwa_gzflush_safe2 h hW10 specs hlu_e (gzwa_flush_tail3 h Zc hlu_z HT4)
-
-/-- The bundle with `gzflush`'s body spec reduced to `GzwaFlushTail3Hyp`. -/
-noncomputable def frozenGzwriteSpecsT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
-    (Z : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
-      (GzZeroPre prog gEnv m0 os0) (FrozenGzZeroPost prog gEnv m0 os0))
-    (CF : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (FrozenGzCompPost prog gEnv m0 os0))
-    (hW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
-      (GzWritePre prog gEnv m0 os0) (FrozenGzWritePost prog gEnv m0 os0))
-    (hV : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
-      (GzVacatePre prog gEnv m0 os0) (FrozenGzVacatePost prog gEnv m0 os0))
-    (hVP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzvprintf
-      (GzVprintfPre prog gEnv m0 os0) (FrozenGzVprintfPost prog gEnv m0 os0))
-    (hCW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzclose_w
-      (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
-    (specsF : SpecEnv prog zlibPointerConfig (zlibExt userExt))
-    (hlu_e : specsF.toContracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
-    (HT3 : GzwaFlushTail3Hyp prog gEnv m0 os0 specsF.toContracts)
-    (Bputc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzputc
-      (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
-    (Bsetp : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzsetparams
-      (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32I32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
-    (Bwrite : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzwrite
-      (GzwaPre prog gEnv m0 os0 0 GzwaExtraWrite) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
-    (Bfwrite : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzfwrite
-      (GzwaPre prog gEnv m0 os0 3 GzwaExtraFwrite) (GzwaPost prog gEnv m0 os0 3 GzwaRetU64))
-    (Bputs : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzputs
-      (GzwaPre prog gEnv m0 os0 0 GzwaExtraPuts) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
-    (hgzprintf : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzprintf_contract) :
-    FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
-  frozenGzwriteSpecsB h userExt I Z CF hW hV hVP hCW hW10 (gzwaFlushSpec h userExt specsF hlu_e HT3)
-    Bputc Bsetp Bwrite Bfwrite Bputs hgzprintf
-
-end Zlib.Proof.GzwriteApi

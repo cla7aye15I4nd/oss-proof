@@ -318,6 +318,7 @@ private theorem localEffect_preserve_zlibInv_same
     hms hmg hnd_v hnd_all hown (fun p hp => hsw' p hp trivial) (fun gw hgw => hgz' gw hgw trivial)
     (fun gw hgw => hinv_copy.gzSafe_of_blocks hmg hgw (hgzb' gw hgw trivial _ (by simp [GzWitness.ownedList]))
       (congrArg OSState.strerrorBlk heff.2.1))
+      (fun gw hgw => hinv_copy.gzRest_of_blocks hmg hgw (hgzb' gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))
   intro b hm0b hne0
   refine ⟨touchesBlock_nil _, fun hmb => ?_, id⟩
   obtain ⟨blk, hb, hrw⟩ := hmb_rw b hmb

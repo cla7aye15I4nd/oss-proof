@@ -46,7 +46,8 @@ theorem gzStateInvBase_of_gz_mut_msg {tP : Bool} {prog : Prog} {gEnv : Env} {m0 
         ∃ xOff, readField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr outBid (Int64.ofNat xOff)) ∧
           xOff + xHaveN ≤ 2 * sz ∧ ∀ j < xHaveN, ∃ u : UInt8, outBlk.bytes (xOff + j) = .byte u))
     (hwrite_ok : ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → 0 < sz → readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 →
-      xHaveN = 0 ∧ (∀ r ∈ mr, r.2.2 ≤ 144 ∨ 148 ≤ r.2.1) ∧ (∀ r ∈ mr, r.2.2 ≤ 8 ∨ 16 ≤ r.2.1)) :
+      xHaveN = 0 ∧ (∀ r ∈ mr, r.2.2 ≤ 144 ∨ 148 ≤ r.2.1) ∧ (∀ r ∈ mr, r.2.2 ≤ 8 ∨ 16 ≤ r.2.1))
+    (herr_rng' : -5 ≤ err' ∧ err' ≤ 0 := by decide) :
     GzStateInvBase tP true true prog.tags gEnv m' { gw with msg? := nm } := by
   rcases hinv with ⟨hnd, ⟨gzBlk, hgz_m, hgz_k, hgz_p, hgz_sz, hgz_al⟩, ⟨plen, ⟨pblk, hpb_m, hpk_m, hpp_m, hpsz_m, hpal_m⟩, hplen_m, hpath_f⟩, _,
     mode, fd, size, want, direct, again, past, level, strat, skip, err, xHave, xPos,
@@ -97,7 +98,7 @@ theorem gzStateInvBase_of_gz_mut_msg {tP : Bool} {prog : Prog} {gEnv : Env} {m0 
   · unfold readIntField?; rw [hpres_gz "again" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact f6
   · unfold readIntField?; rw [hpres_gz "level" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.1; dsimp only; omega)]; exact f8
   · unfold readIntField?; rw [hpres_gz "strategy" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.1; dsimp only; omega)]; exact f9
-  · exact herr4
+  · exact ⟨herr4, herr_rng'⟩
   · intro hm_r
     obtain ⟨junk, how, start, eof0, hj, hh, hst, heof0, hst0, hjb, hs0h, hsph, hhow1_0, heof_ag0⟩ := hmr hm_r
     obtain ⟨eof', heof', heof_or⟩ := heof_f' (hm_r ▸ f1)

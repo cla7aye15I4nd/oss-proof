@@ -16,9 +16,10 @@ theorem gzwa_setp_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {contracts : ContractEnv}
     (hlu_e : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
     (hctr : contracts "gz_zero" = some Zc.spec.toCallContract)
+    (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
     (HT3 : GzwaSetpTail3Hyp prog gEnv m0 os0 contracts) :
     GzwaSetpTailHyp prog gEnv m0 os0 contracts := by
-  intro m os gw lv st k hpre hinv hfresh hstrv hk
+  intro m os gw lv st k hpre hinv hfresh hstrv hrest hk
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   have hlib := hpre.1
   dsimp only [gzwaSetpTail, gzwriteTU_fn_gzsetparams, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
@@ -55,7 +56,7 @@ theorem gzwa_setp_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       refine vcBranch_int_eq_zero hd (vcBranch_int_eq_zero rfl ?_)
       obtain ⟨hmode, _⟩ := hPQ rfl
       show vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k _ _
-      refine gzwa_errOk h userExt hlu_e rfl rfl hlib hinv hfresh hstrv hmode (fun m3 hlib3 F he hpr3 => ?_)
+      refine gzwa_errOk h userExt hlu_e rfl rfl hlib hinv hfresh hstrv hmode (fun m3 hlib3 F he hpr3 hR3 => ?_)
       have hinv3 := F.1.2.2.2.2.2.1
       rcases hinv3 with ⟨_, hgz3, ⟨_, _, _, hpath3⟩, _, _, _, _, _, _, _, _, level, strategy, _, _, _, _,
         _, _, _, _, _, _, _, g8, g9, _⟩
@@ -74,17 +75,18 @@ theorem gzwa_setp_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         refine vcReturn_int (k := .i32) rfl ?_
         dsimp only [SymState.exitFn, List.map]; rw [hk', hk, hfs]
         exact ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => by
-          cases gzWitness_eq_of_inv hb0 hi0 hinv; exact ⟨_, F⟩⟩⟩
+          cases gzWitness_eq_of_inv hb0 hi0 hinv; exact ⟨_, F, hR3 hrest⟩⟩⟩
       have Hnext : vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
           { regs := gzwaSetpRegs gw.gzBid lv st, stack := [], mem := m3, os := os }
           (.ifStmt gzwaZeroCond (.returnStmt (some (.arrow (.var "state") "err"))) none :: gzwaSetpTail3) := by
         dsimp only [gzwaSetpTail3, gzwriteTU_fn_gzsetparams, annotateCStmt, annotateCStmtAux,
           annotateCStmtListAux, List.drop]
-        exact gzwa_zeroIf h Zc hctr rfl rfl F
-          (fun k' hk' m4 os4 gw4 F4 => gzwa_setp_ret_err h hinv F4 (hk'.trans hk))
-          (fun m4 os4 gw4 F4 hfz _ => HT3 m os gw lv st k m4 os4 gw4 hinv F4 (by
+        exact gzwa_zeroIf h Zc hctr HZr rfl rfl F
+          (fun k' hk' m4 os4 gw4 F4 hR4 => gzwa_setp_ret_err h hinv F4 (hR4 (hR3 hrest)) (hk'.trans hk))
+          (fun m4 os4 gw4 F4 hfz _ hR4 => HT3 m os gw lv st k m4 os4 gw4 hinv F4 (by
             unfold readIntField? at hdir0 ⊢
-            rw [hfz "direct" (by simp), hpr3 "direct" _ (by gz_schema_field_tac) (by decide)]; exact hdir0) hk)
+            rw [hfz "direct" (by simp), hpr3 "direct" _ (by gz_schema_field_tac) (by decide)]; exact hdir0)
+            (hR4 (hR3 hrest)) hk)
       rw [vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk, vcExprR_logAnd_mk]
       unfold vcExprR; unfold vcExprR; dsimp only [RegEnv.lookup, String.reduceBEq, ↓reduceIte]
       refine ⟨rfl, by decide, Val.noConfusion, ?_⟩

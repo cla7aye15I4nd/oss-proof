@@ -60,7 +60,7 @@ theorem gzr_lookAt_of_copy {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hAI : readNatField? prog.tags mF (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0)
     (hhow : readIntField? prog.tags mF (.ptr gw.gzBid 0) "gz_state" "how" = some 1)
     (hmsgC : GzrMsgOk prog.tags mF gw.gzBid nm)
-    (herr : ∃ e, readIntField? prog.tags mF (.ptr gw.gzBid 0) "gz_state" "err" = some e ∧ (nm.isSome = true → e ≠ -4))
+    (herr : ∃ e, readIntField? prog.tags mF (.ptr gw.gzBid 0) "gz_state" "err" = some e ∧ ((nm.isSome = true → e ≠ -4) ∧ -5 ≤ e ∧ e ≤ 0))
     (hr : r ≤ sz)
     (hbound : ∀ x, readIntField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "pos" = some x → x + (r : Int) ≤ 2 ^ 63 - 1) :
     GzrLookAt prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 0)) mF os := by

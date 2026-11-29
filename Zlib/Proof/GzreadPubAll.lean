@@ -1,7 +1,7 @@
 import Zlib.Proof.GzreadPubCloseRC
 import Zlib.Proof.GzreadPubUngetcS
 import Zlib.Proof.GzreadPubUngetcS2
-import Zlib.Proof.GzreadPubGets3
+import Zlib.Proof.GzreadPubGets6
 import Zlib.Proof.GzreadGlueSkip
 import Zlib.Proof.GzreadInflPostL
 import Zlib.Proof.GzreadSpecs0

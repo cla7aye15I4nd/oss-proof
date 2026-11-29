@@ -306,7 +306,7 @@ theorem gzr_lookAt_copy_ovf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       exact ⟨mlen, hm_blk.congr_blocks e6, strlenAt_congr_block e6 hm_str,
         by rw [hME "msg" (Or.inr rfl)]; exact hm_fld⟩
   have herr : ∃ e, readIntField? prog.tags m6 (.ptr gw.gzBid 0) "gz_state" "err" = some e ∧
-      (nm.isSome = true → e ≠ -4) := by
+      ((nm.isSome = true → e ≠ -4) ∧ -5 ≤ e ∧ e ≤ 0) := by
     obtain ⟨e, he, he4⟩ := gzr_err_of_inv hinv3
     exact ⟨e, readIntField?_of_field_eq (hME "err" (Or.inl rfl)) he, he4⟩
   have hobm : ∀ blk, m.blocks ob = some blk → ∃ blk', m6.blocks ob = some blk' ∧ BlockMetaEq blk blk' ∧

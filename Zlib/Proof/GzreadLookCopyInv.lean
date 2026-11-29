@@ -47,7 +47,7 @@ theorem gzr_inv_after_copy {tP : Bool} {tags : TypeEnv} {gEnv : Env} {m mF : Mem
       (readIntField? tags mF (.ptr gw.gzBid 0) "gz_state" "how" = some 1 ∧
         readNatField? tags mF (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0))
     (hmsgC : GzrMsgOk tags mF gw.gzBid nm)
-    (herr : ∃ e, readIntField? tags mF (.ptr gw.gzBid 0) "gz_state" "err" = some e ∧ (nm.isSome = true → e ≠ -4))
+    (herr : ∃ e, readIntField? tags mF (.ptr gw.gzBid 0) "gz_state" "err" = some e ∧ ((nm.isSome = true → e ≠ -4) ∧ -5 ≤ e ∧ e ≤ 0))
     (hr : r ≤ sz)
     (hbound : ∀ x, readIntField? tags m (.ptr gw.gzBid 0) "gzFile_s" "pos" = some x → x + (r : Int) ≤ 2 ^ 63 - 1) :
     GzStateInvBase tP true true tags gEnv mF { gw with msg? := nm } := by
@@ -101,7 +101,7 @@ theorem gzr_inv_after_copy {tP : Bool} {tags : TypeEnv} {gEnv : Env} {m mF : Mem
     hRI (by decide) hmodeF, hRI (by decide) f2, hRN (by decide) hszF, hRN (by decide) f4, hRI (by decide) f5,
     hRI (by decide) f6, hRI (by decide) f7, hRI (by decide) f8, hRI (by decide) f9, hRI (by decide) f10, he', hhave,
     readIntField?_of_field_eq hposF f13,
-    b1, fun hs => he4 hs, b3, b4, b5, b6, b7, hb8 _ f13, gzr_tight_bound (hbound _ f13), b10, fun _ => ?_,
+    b1, he4, b3, b4, b5, b6, b7, hb8 _ f13, gzr_tight_bound (hbound _ f13), b10, fun _ => ?_,
     fun hw => absurd hw (by decide), fun h0 => absurd h0 (by omega), fun _ => ?_, fun hw => absurd hw.2 (by decide)⟩
   rotate_left
   refine ⟨hdr, inBid, ob, iw0, inBlk, outBlk', hin, hout, hst0, hik4.trans hib, hik, hip, hisz, hial,

@@ -192,19 +192,29 @@ ret m'` with `m3` the memory after the `last_flush` write (rebased to the entry 
 * `gapM11` = `DMDBGapM11` ← 24 (block post carries `dmM11HeadClause`).
 * `lfRange` ← C4 (`last_flush ∈ [-2, 5]` in the rest predicate, read off `DeflatePre`).
 * `m11` ← C5 (M11 in the rest predicate, read off `DeflatePre`).
-* `done` = `DMDBDoneParts5` (`DeflateMainDoneOut`; the `block_done` branch after every proved step: the `_tr_*`
-  preconditions, `FlushPendingPre` on every non-`CLEAR_HASH` path, the state-local `_tr_*` steps (`DMLocal`) and
-  the `StructAt` after `flush_pending` are proved). Its fields: (a) `_tr_align` leaves `bi_valid < 8` ← frozen
-  `TrAlignPost` clause `readIntField? … "bi_valid" = some bv → bv < 8` (new request 31); (b) the state invariant
-  (+ `DMFpCtx`, `sym_next = 0`) after `CLEAR_HASH` and the `lookahead == 0` reset (no frozen change; the
-  `deflateParams` agent's `DapR6`-style reassembly with `dap_chain_of_zero_head`); (c) the `avail_out == 0`
-  return post and (d) `DMTrlPre` on the fall-through, both from `dmDoneOut` (no frozen change except 20
-  `r = block_done → flush ≠ Z_FINISH`, and, for `DMTrlPre`'s progress clause under `Z_PARTIAL_FLUSH`, a lower
-  bound on `_tr_align`'s output: request 32, `TrAlignPost`: `pend + 1 ≤ pend'` or `bi_valid` growth — the
-  frozen post only bounds `pend' ≤ pend + 4`). Measure note for (c): `block_done` leaves `pending = 0`, the
-  `_tr_*` calls add ≤ 6 bytes, so with `avail_out ≥ 8` the return is unreachable unless the block step
-  produced output, and then the block post's strict decrease is in the first three tuple components (`pending`
-  is 0 on both sides), which the `_tr_*` steps do not touch.
+* `done` = `DMDBDoneParts6` (`DeflateMainDoneInv`): every statement of the `block_done` branch, the `_tr_*`
+  preconditions and steps, `FlushPendingPre`, and the state invariant after `CLEAR_HASH` + the `lookahead == 0`
+  reset (`dm_ch_inv`) are proved. Left: (a) request 31, (c) the `avail_out == 0` return post, (d) `DMTrlPre` on the
+  fall-through. (c) and (d) are NOT provable as stated: see 33.
+
+**31. `TrAlignPost`: `∀ bv', readIntField? prog.tags m' sPtr "internal_state" "bi_valid" = some bv' → bv' < 8`.**
+Holds: `_tr_align` ends in `bi_flush`, whose post (`BiFlushPost`) leaves `bi_valid ∈ {0, bv - 8, bv}` with
+`bv < 8` after the reduction; the frozen `TrAlignPost` drops it. Block-post-style clause for the Trees pass.
+
+**32. `TrAlignPost`: `pend + 1 ≤ pend'`.** `_tr_align` emits 10 bits (`send_bits(STATIC_TREES<<1, 3)` +
+`send_code(END_BLOCK)`) and then `bi_flush`: from `bi_valid < 8` at entry at least one byte reaches `pending`.
+Needed by `DMTrlPre`'s progress clause `aI' < aI ∨ aO' < aO` on the `Z_PARTIAL_FLUSH` fall-through.
+
+**33. `DeflateXCL` / `DMMid`: `DeflateProgressG` relative to `m3` is too strong — must use the entry `last_flush`.**
+Both state `DeflateProgressG prog gEnv m3 args m'` (measure at `m3`, where `last_flush = flush` has already been
+stored, so `deflateFlushMeasure`'s 4th component has no `+8` credit and its guard is vacuous). Counterexample on
+the `block_done` path: entry `last_flush = Z_NO_FLUSH`, `flush = Z_FULL_FLUSH`, `avail_in = 0`, `pending = 0`,
+`avail_out = 3`, no block progress: `_tr_stored_block` adds 5 bytes, `flush_pending` drains 3 → return with
+`pending = 2`: measure `(…, 2, 1)` vs `(…, 0, 0)` at `m3`: not `Tuple5Lt`. Relative to the ENTRY memory (as in
+`DeflateX`) it holds (`+8` credit). The fall-through is the same with `pending = 0` (equal tuples). Fix (local
+boundary, both agents' files): replace it in `DeflateXCL` and `DMMid` by the `lf`-aware form, i.e. the reference
+tuple `(t₁, t₂, t₃, pend(m3) + (if lf = flush ∨ lf = -1 then 0 else 8), if lf = -1 then 1 else 0)` with the
+guard `lf = -1 → 8 ≤ availOut` (weaker than the current clause, so every existing proof adapts by one lemma).
 
 **Trailer-entry facts (second agent, `DeflateMainXExtra`):** `DMTrlFinFlush` (`status m3 = 666 → flush = 4`)
 and `DMTrlSymRest` (the `sym_next` rest clause at the trailer entry), packaged as `DMTrlPreX := DMTrlPre ∧ …`.

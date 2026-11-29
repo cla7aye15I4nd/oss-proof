@@ -152,7 +152,7 @@ theorem gzwa_puts_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpre0 := hpre
   obtain ⟨_, file, hfile, hcase⟩ := hpre
   simp only [List.getElem?_cons_zero, Option.some.injEq] at hfile; subst hfile
-  rcases hcase with ⟨hn, _⟩ | ⟨gw', hgw', hinv', _, _, _, s', hargs', hdj, hcs⟩
+  rcases hcase with ⟨hn, _⟩ | ⟨gw', hgw', hinv', _, _, _, ⟨s', hargs', hdj, hcs⟩, _⟩
   · cases hn
   simp only [Val.ptr.injEq, and_true] at hgw'
   have hgg : gw' = gw := gzWitness_eq_of_inv hgw'.symm hinv' hinv0

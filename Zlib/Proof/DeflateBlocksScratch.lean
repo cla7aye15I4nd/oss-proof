@@ -149,11 +149,24 @@ def dbK3_M11At (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
         Sem.readVal tags m hb (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
         (hv.toNat = 0 ∨ hv.toNat + 3 ≤ ss + look)
 
-/-- M11 through `fill_window`, as a named premise on the `fill_window` parameter. -/
+/-- The M11 head clause for the state block `stBid` and head block `hb` (`M11HeadClause` unfolded). -/
+def dbK3_Clause (tags : TypeEnv) (m : Mem) (stBid hb : BlockId) : Prop :=
+  ∀ ss look hsize,
+    readNatField? tags m (.ptr stBid 0) "internal_state" "strstart" = some ss →
+    readNatField? tags m (.ptr stBid 0) "internal_state" "lookahead" = some look →
+    readNatField? tags m (.ptr stBid 0) "internal_state" "hash_size" = some hsize →
+    ∀ i < hsize, ∃ hv : BitVec 16,
+      Sem.readVal tags m hb (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+      (hv.toNat = 0 ∨ hv.toNat + 3 ≤ ss + look)
+
+/-- `fill_window` keeps M11 (definitionally `FillWindowM11`, stated per invariant witness). -/
 def dbK3_FillM11 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (m : Mem) (os : OSState) (stBid : BlockId) (m1 : Mem) (os1 : OSState),
     FillWindowPost2 prog gEnv m0 os0 m os [.ptr stBid 0] .void m1 os1 →
-    dbK3_M11At prog.tags m stBid → dbK3_M11At prog.tags m1 stBid
+    (∀ sb soff dw, dw.stBid = stBid → DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+      dbK3_Clause prog.tags m dw.stBid dw.headBid) →
+    ∀ sb soff dw, dw.stBid = stBid → DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw →
+      dbK3_Clause prog.tags m1 dw.stBid dw.headBid
 
 def dbK3_Ante (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   dbK3_FillM11 prog gEnv m0 os0 ∧ dbK3_TfbHash prog gEnv m0 os0
@@ -241,6 +254,23 @@ theorem dbK3_head_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val}
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhash, _⟩
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, f6, _⟩ := hhash
   exact f6
+
+theorem dbK3_m11_of_clause {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m strmPtr dw) (hc : dbK3_Clause tags m dw.stBid dw.headBid) :
+    dbK3_M11At tags m dw.stBid := by
+  obtain ⟨sblk, hsb, hk, _⟩ := hinv.1.2.1
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhash, _⟩
+  obtain ⟨_, _, _, _, _, hblk, _, _, _, _, _, _, _, _, _, _, _, _, f6, hmb, k1, _⟩ := hhash
+  exact ⟨dw.headBid, sblk, hblk, f6, hsb, hk, hmb, k1, hc⟩
+
+theorem dbK3_clause_of_m11 {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m strmPtr dw) (h : dbK3_M11At tags m dw.stBid) :
+    dbK3_Clause tags m dw.stBid dw.headBid := by
+  obtain ⟨hb, _, _, hhd, _, _, _, _, hcl⟩ := h
+  have e1 := Option.some.inj (hhd.symm.trans (dbK3_head_of_inv hinv))
+  injection e1 with e2
+  subst e2
+  exact hcl
 
 /-- M11 along a step of the state with a known witness: head field, `hash_size` and the head block kept,
 the horizon `strstart + lookahead` not decreasing. -/

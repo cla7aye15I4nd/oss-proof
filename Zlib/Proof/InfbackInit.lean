@@ -292,7 +292,13 @@ theorem ZlibInv.add_inflateBack_stream
   exact ⟨owned', hown'_iff, hownf,
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
-      (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))⟩
+      (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
+      (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (fun b k hbk hold => by
+        have hbk' : (b, k) ∈ (v.addStream (.ptr sb 0) .inflateBack).streams := hbk
+        simp only [ClientView.addStream, PtrBlock, List.mem_cons] at hbk'
+        rcases hbk' with h | h
+        · cases h; exact ⟨sblk0, hsblk0, hsperm0⟩
+        · exact absurd h hold)⟩
 
 private theorem mem_flatMap_filter_ib {α β : Type _} [DecidableEq α]
     {f : α → List β} {l : List α} {p : α → Bool} {x : β}
@@ -461,7 +467,11 @@ theorem ZlibInv.remove_inflateBack_stream
   exact ⟨owned', hown'_sub, fun b hb => Or.inl (hown'_sub b hb),
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v' hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
-      (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))⟩
+      (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
+      (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun x hx => by
+        have hx' : x ∈ (v.removeStream (.ptr sb 0)).streams := hx
+        simp only [ClientView.removeStream, PtrBlock, List.mem_filter] at hx'
+        exact hx'.1))⟩
 
 /-- Preserve `ZlibInv` across a pure mutation of a non-stream, non-owned writable caller block `sb`. -/
 theorem ZlibInv.mut_user_block_infback
@@ -520,6 +530,7 @@ theorem ZlibInv.mut_user_block_infback
   exact LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits gzWits hms hmg hnd_v hnd_all
     hown (fun p hp => hunt_sw p hp trivial) (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
+      (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))
 
 /-! ## 2. `inflateBackInit_` Proof & `ContractSafe` -/
 

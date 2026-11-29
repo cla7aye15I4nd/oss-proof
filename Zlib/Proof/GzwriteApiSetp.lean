@@ -26,7 +26,7 @@ def GzwaSetpTailHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contr
   ∀ (m : Mem) (os : OSState) (gw : GzWitness) (lv st : BitVec 32) (k : ContPost),
     GzwaPre prog gEnv m0 os0 0 GzwaExtraI32I32 m os [.ptr gw.gzBid 0, .int .i32 lv, .int .i32 st] →
     GzStateInv prog.tags gEnv m gw → HeapBlocksFreshFromLib m0 os0 gw.ownedList →
-    OsStrerrorValid m0 m os (fun b => b ∈ gw.ownedList) →
+    OsStrerrorValid m0 m os (fun b => b ∈ gw.ownedList) → GzwaRest prog.tags m gw.gzBid →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzsetparams (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, .int .i32 lv, .int .i32 st]).onReturn →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
@@ -43,7 +43,7 @@ theorem gzwa_setp_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpre0 := hpre
   obtain ⟨hlib, file, hfile, hcase⟩ := hpre
   obtain ⟨lv, st, rfl⟩ : ∃ lv st : BitVec 32, args = [file, .int .i32 lv, .int .i32 st] := by
-    rcases hcase with ⟨_, a, b, hx⟩ | ⟨_, _, _, _, _, _, a, b, hx⟩ <;> exact ⟨a, b, hx⟩
+    rcases hcase with ⟨_, a, b, hx⟩ | ⟨_, _, _, _, _, _, ⟨a, b, hx⟩, _⟩ <;> exact ⟨a, b, hx⟩
   change vcStmt prog zlibPointerConfig _ (prog.fnStatics "gzsetparams" ++ prog.globalEnv) _ _ _ _
   rw [h.prog_fnStatics_gzsetparams, List.nil_append]
   dsimp only [gzwriteTU_fn_gzsetparams, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, fnEntryState,
@@ -53,7 +53,7 @@ theorem gzwa_setp_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hfn_ne : file ≠ .undef := by
     rcases hcase with ⟨rfl, _⟩ | ⟨_, rfl, _⟩ <;> exact Val.noConfusion
   gz_file_entry hfn_ne
-  rcases hcase with ⟨rfl, _⟩ | ⟨gw, rfl, hgz_inv, hfresh, hstrv, _, _⟩
+  rcases hcase with ⟨rfl, _⟩ | ⟨gw, rfl, hgz_inv, hfresh, hstrv, _, _, hrest⟩
   · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_ne_zero (by decide) ?_)
     unfold vcStmtGen
     refine vcExprR_neg_lit_paren (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
@@ -85,6 +85,6 @@ theorem gzwa_setp_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     intro off' hoff'
     subst hoff'
     simp only [string_beq_eq_decide, decide_true, ↓reduceIte, RegEnv.set]
-    exact HT m os gw lv st _ hpre0 hgz_inv hfresh hstrv rfl
+    exact HT m os gw lv st _ hpre0 hgz_inv hfresh hstrv hrest rfl
 
 end Zlib.Proof.GzwriteApi

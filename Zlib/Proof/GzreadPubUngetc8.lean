@@ -1,5 +1,6 @@
 import Zlib.Proof.GzreadPubUngetc7
 import Zlib.Proof.GzreadPostsCoh
+import Zlib.Proof.GzreadRdSkip
 
 /-! # `gzungetc` tail, segment 4: `if (state->skip && gz_skip(state) == -1) return -1;` (`Zlib.Proof.GzreadPubUngetc8`) -/
 
@@ -46,8 +47,7 @@ theorem gzrp_ungetc_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     (hptS : cS.paramTys = gzreadTU_fn_gz_skip.params.map (·.ty)) (hvaS : cS.variadic = false)
     (HS : ∀ m1 os1 args, (strict = true → os1.readBudget.isSome = true) → GzSkipPre prog gEnv m0 os0 m1 os1 args →
       cS.pre m1 os1 args ∧ ∀ rv m2 os2, cS.post m1 os1 args rv m2 os2 →
-        Zlib.Proof.FrozenGzSkipPostCoh prog gEnv m0 os0 m1 os1 args rv m2 os2)
-    (HSS : GzrpSkipSizeHyp prog gEnv m0 os0)
+        FrozenGzSkipPostCohSz prog gEnv m0 os0 m1 os1 args rv m2 os2)
     (H5 : GzrpUngetcTail5Hyp prog gEnv m0 os0 strict contracts) :
     GzrpUngetcTail4Hyp prog gEnv m0 os0 strict contracts := by
   intro m os cv gw k m1 os1 gw1 hcv hgw hmode St hpos hbud hk
@@ -94,9 +94,10 @@ theorem gzrp_ungetc_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     rw [hptS, hvaS, gzrp_coerce_skip]
     dsimp only
     refine ⟨(HS _ _ _ hbud hpS).1, fun rv m2 os2 hpo => ?_⟩
-    have hcoh := (HS _ _ _ hbud hpS).2 rv m2 os2 hpo
+    have hcohSz := (HS _ _ _ hbud hpS).2 rv m2 os2 hpo
+    have hcoh := hcohSz.1
+    have hszOK := (hcohSz.2 gw.gzBid rfl).1
     obtain ⟨r, gw2, hrv, _, hinvI, _, hb1', hb2', F⟩ := hcoh gw1 (by rw [hg1]) St.1
-    have hcoh' := hcoh
     subst hrv
     have hg2 : gw2.gzBid = gw.gzBid := F.1.2.2.1.trans hg1
     have St2 : GzrpUSt prog gEnv m0 os0 m os gw m2 os2 gw2 := by
@@ -125,7 +126,8 @@ theorem gzrp_ungetc_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
         · rfl) (vcBranch_int_eq_zero rfl ?_)
       refine H5' m2 os2 gw2 hcv hgw hmode St2 (fun sz hs => ?_) (fun hs => hb2' (hbud hs)) hk
       rw [← hg1] at hs
-      rcases HSS m1 os1 gw1 _ m2 os2 St.1 (by rw [hg1]; exact hcoh') with e | e
+      rw [← hg1] at hszOK
+      rcases hszOK with e | e
       · rw [e] at hs; exact hpos sz (by rw [← hg1]; exact hs)
       · exact absurd rfl (hpos 0 (by rw [← hg1]; exact e))
 
