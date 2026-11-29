@@ -1,4 +1,5 @@
 import Zlib.Proof.GzreadLoadSafe
+import Zlib.Proof.GzreadWitnessUnique
 
 /-! # `gz_load` packaging (`Zlib.Proof.GzreadLoadSpec`)
 
@@ -214,6 +215,7 @@ def GzLoadPostCoh (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem
     (args : List Val) (m' : Mem) (os' : OSState) : Prop :=
   ∃ (gw gw' : GzWitness) (bufPtr : Val) (len : BitVec 32) (hb : BlockId) (hoff : Int64),
     args = [.ptr gw.gzBid 0, bufPtr, .int .u32 len, .ptr hb hoff] ∧
+    GzReadStepPre prog gEnv m0 os0 m os gw ∧
     FrozenGzReadStepPost prog gEnv m0 os0 m os gw
       (fun b => (hb ≠ gw.gzBid ∧ b = hb) ∨ (len.toNat > 0 ∧ PtrBlock bufPtr = some b)) m' os' gw' ∧
     gw'.in? = gw.in? ∧ gw'.out? = gw.out? ∧ gw'.stream? = gw.stream? ∧
@@ -227,8 +229,8 @@ theorem gzLoadPostCoh_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 m2 : Mem} {os os' : OSState} {args : List Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
     (hc : GzLoadPostCoh prog gEnv m0 os0 m os args m1 os') : GzLoadPostCoh prog gEnv m0 os0 m os args m2 os' := by
-  obtain ⟨gw, gw', bp, len, hb, hoff, hargs, P, hin, hout, hstr, hob⟩ := hc
-  exact ⟨gw, gw', bp, len, hb, hoff, hargs, P.post_ext hle hblks, hin, hout, hstr,
+  obtain ⟨gw, gw', bp, len, hb, hoff, hargs, hst, P, hin, hout, hstr, hob⟩ := hc
+  exact ⟨gw, gw', bp, len, hb, hoff, hargs, hst, P.post_ext hle hblks, hin, hout, hstr,
     fun ob ho hc => (hblks ob).trans (hob ob ho hc)⟩
 
 theorem gzLoadPostCoh_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -240,8 +242,16 @@ theorem gzLoadPostCoh_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     GzLoadPostCoh prog gEnv m0 os0 m_clean os args (dropBlks m_after bs) os' := by
   have hlib0 := (show GzLoadPre prog gEnv m0 os0 m_clean os args from hp).elim fun _ h => h.elim fun _ h => h.elim
     fun _ h => h.elim fun _ h => h.elim fun _ h => h.elim fun _ h => h.2.1.1
-  obtain ⟨gw, gw', bp, len, hb, hoff, hargs, P, hin, hout, hstr, hob⟩ := hc
-  refine ⟨gw, gw', bp, len, hb, hoff, hargs, P.drop hslot hstk hlib0, hin, hout, hstr, fun ob ho hcnd => ?_⟩
+  obtain ⟨gw, gw', bp, len, hb, hoff, hargs, hst, P, hin, hout, hstr, hob⟩ := hc
+  have hst0 : GzReadStepPre prog gEnv m0 os0 m_clean os gw := by
+    obtain ⟨gw0, _, _, _, _, _, hargs0, hstep0, _⟩ := hp
+    have ha := hargs
+    rw [hargs0] at ha
+    simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha
+    have hm := hslot.gzReadStepPreCore hstep0
+    have e := GzStateInvBase.gzr_witness_unique hm.2.1 hst.2.1 ha.1 hm.2.2.1
+    rw [← e]; exact hstep0
+  refine ⟨gw, gw', bp, len, hb, hoff, hargs, hst0, P.drop hslot hstk hlib0, hin, hout, hstr, fun ob ho hcnd => ?_⟩
   by_cases hobs : ob ∈ bs
   · rw [dropBlks_blocks_mem _ _ hobs, hslot.abs_clean ob hobs]
   · rw [dropBlks_blocks_not_mem _ _ hobs, hob ob ho hcnd, hslot.agree ob hobs]

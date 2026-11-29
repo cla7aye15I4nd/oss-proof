@@ -44,7 +44,7 @@ theorem headMethodEval (ctx : IfCtx) (contracts : ContractEnv) : HeadMethodEval 
   subst hr
   have hlu : (mkIfRegs ctx rv).lookup "hold" =
       some (.int .u64 (BitVec.ofNat 64 rv.hold), .int .u64) := rfl
-  simp only [ifBitsE, vcExprR_binary_mk, vcExprR_paren_mk, vcExprR_cast_mk, vcExprR_var_mk,
+  simp only [hdBitsE, vcExprR_binary_mk, vcExprR_paren_mk, vcExprR_cast_mk, vcExprR_var_mk,
     vcExprR_lit_mk, hlu, vcVarCont_some, vcCast, vcPureCast?, CTy.intKind?, CTy.unqual,
     CTy.isVoid, Sem.ofIntCast, Bool.false_eq_true, ↓reduceIte, valIntNum, IntKind.signed,
     Zlib.Proof.Infback.vcBinary_shl_u32, Zlib.Proof.Infback.vcBinary_sub_u32_i32,
@@ -92,7 +92,7 @@ theorem headCheckEval (ctx : IfCtx) (contracts : ContractEnv) : HeadCheckEval ct
   have h16 : Int64.ofInt ((0 : Int64).toInt + (16 : Nat)) = Int64.ofNat 16 := rfl
   have hrd := hc.state_at.rd_wrap
   obtain ⟨stblk, hstb, _⟩ := hc.base.st_meta
-  simp only [ifHeadCheckC, ifBitsE, vcExprR_binary_mk, vcExprR_paren_mk, vcExprR_cast_mk,
+  simp only [ifHeadCheckC, hdBitsE, vcExprR_binary_mk, vcExprR_paren_mk, vcExprR_cast_mk,
     vcExprR_var_mk, vcExprR_lit_mk, vcExprR_logOr_mk, vcExprR_unary_mk, vcExprR_arrow_mk, hlu,
     hlu_st, vcVarCont_some, vcCast, vcPureCast?, CTy.intKind?, CTy.unqual,
     CTy.isVoid, Sem.ofIntCast, Bool.false_eq_true, ↓reduceIte, valIntNum, IntKind.signed,
@@ -114,7 +114,7 @@ theorem headLenVC (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv) :
       some (.int .u64 (BitVec.ofNat 64 rv.hold), .int .u64) := rfl
   have hlu_len : (mkIfRegs ctx rv).lookup "len" = some (rv.len, .int .u32) := rfl
   rw [vcStmtGen_expr_mk, vcExprDiscard_assign_var_mk, hlu_len, vcDiscardAssignVarCont_some]
-  simp only [ifBitsE, vcExprR_binary_mk, vcExprR_paren_mk, vcExprR_cast_mk, vcExprR_var_mk,
+  simp only [hdBitsE, vcExprR_binary_mk, vcExprR_paren_mk, vcExprR_cast_mk, vcExprR_var_mk,
     vcExprR_lit_mk, hlu, hlu_len, vcVarCont_some, vcCast, vcPureCast?, CTy.intKind?, CTy.unqual,
     CTy.isVoid, Sem.ofIntCast, Bool.false_eq_true, ↓reduceIte, valIntNum, IntKind.signed,
     Zlib.Proof.Infback.vcBinary_shl_u32, Zlib.Proof.Infback.vcBinary_sub_u32_i32,
@@ -178,14 +178,14 @@ theorem headWinEval (ctx : IfCtx) (contracts : ContractEnv) : HeadWinEval ctx co
 theorem vc_head_case_main {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
-    (hstep : IfInvStep ctx) (hgz : HeadGzipVC ctx strict contracts)
+    (hTI : HdTotalsInv ctx) (hstep : IfInvStep ctx) (hgz : HeadGzipVC ctx strict contracts)
     (hdone : HeadDoneVC ctx strict contracts) (hset : HeadSetVC ctx strict contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (he : HeadEntry ctx rv sf sv s) (hn : n = ifMeas ctx s) (hK : IfCaseK ctx n k) :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (ifHeadTail ctx strict ++ rest) :=
-  vc_head_case hstep
-    (headRestVC_of hgz hdone (headZlibVC_of hstep (headCheckEval ctx contracts)
+  vc_head_case hTI hstep
+    (headRestVC_of hgz hdone (headZlibVC_of hTI hstep (headCheckEval ctx contracts)
       (headMethodEval ctx contracts) (headLenVC ctx strict contracts) (headWinEval ctx contracts)
       hset))
     hrest he hn hK

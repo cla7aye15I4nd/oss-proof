@@ -59,19 +59,19 @@ unfinished callees (`fill_window` against `FillWindowPost2`, `_tr_flush_block`) 
 noncomputable def deflateHuffSpec_fp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (hvc : DeflateHuffVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt)) :
+    (hvc : DeflateHuffVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  deflateHuffSpec h userExt ffw ftfb (flushPendingSpec h userExt) hvc
+  deflateHuffSpec h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) hvc
 
 /-- `deflate_rle` with the proved `flush_pending` spec plugged in. -/
 noncomputable def deflateRleSpec_fp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (hvc : DeflateRleVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas) :
+    (hvc : DeflateRleVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  deflateRleSpec h userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas hvc
+  deflateRleSpec h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas hvc
 
 end Zlib.Proof

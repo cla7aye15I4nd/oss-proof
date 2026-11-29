@@ -41,10 +41,12 @@ def GzInitDirRestHyp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
   ∀ m os gz m'' os', GzInitInOk prog gEnv m0 os0 m os gz m'' os' →
     ∀ n ob m3 os3 m4, MallocPost m'' os' [.int .u64 n] (.ptr ob 0) m3 os3 →
       Sem.writeVal m3 gz gzwOffOut (CTy.int IntKind.u8).ptr (.ptr ob 0) = some m4 →
+      (∀ want, readNatField? prog.tags m (.ptr gz 0) "gz_state" "want" = some want → n.toNat = want) →
       ∀ kk : ContPost,
         kk.normal = (fun s1 => vcStmtListGen true prog zlibPointerConfig specs.toContracts gEnv (.int .i32)
           (gzInitK prog gEnv m0 os0 m os gz) s1 (gzInitBodyList.drop 5)) →
         kk.onReturn = (gzInitK prog gEnv m0 os0 m os gz).onReturn →
+        readIntField? prog.tags m (.ptr gz 0) "gz_state" "direct" = some 0 →
         vcStmtListGen true prog zlibPointerConfig specs.toContracts gEnv (.int .i32) (gzwDirK kk)
           { regs := gzInitRegs gz, stack := [], mem := m4, os := os3 } (gzInitDirList.drop 2)
 
@@ -61,7 +63,7 @@ def GzInitDirectRetHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : P
 theorem gzInitAfterIn_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+      (DeflateInit2Pre prog gEnv m0 os0) (DeflateInit2PostW prog gEnv m0 os0))
     (HOF : GzInitOutFailHyp (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzInitSpecs h userExt D))
     (HDR : GzInitDirRestHyp (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzInitSpecs h userExt D))
     (HDT : GzInitDirectRetHyp prog gEnv m0 os0) :
@@ -99,7 +101,21 @@ theorem gzInitAfterIn_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rfl rfl rfl rfl rfl (fun n => ⟨n, rfl⟩) rfl hsat3 (by vc_field_vals_tac)
       (fun rv m4 os4 m5 hpo4 hw4 hrv k2 hk2 => ?_) (fun ob m4 os4 m5 hpo4 hw4 => ?_)
     · subst hrv; exact HOF m os gw.gzBid m3 os' hok _ m4 os4 m5 hpo4 hw4 k2 (hk2.trans hkr)
-    · exact HDR m os gw.gzBid m3 os' hok _ ob m4 os4 m5 hpo4 hw4 kk hkn hkr
+    · refine HDR m os gw.gzBid m3 os' hok _ ob m4 os4 m5 hpo4 hw4 (fun want' hw' => ?_) kk hkn hkr ?_
+      · rw [f4] at hw'; cases hw'
+        have hlt := readNatField?_u32_lt hok_g rfl (by gz_schema_field_tac : gzStateSchema.field? "want" = some _) rfl f4
+        have e : (BitVec.ofNat IntKind.u32.bits want).toNat = want := by
+          show (BitVec.ofNat 32 want).toNat = want; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hlt
+        rw [BitVec.ofInt_natCast]; erw [e]; show (BitVec.ofNat 64 want).toNat = want
+        rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+      have hb := readVal_i32_of_readIntField?_schema hok_g rfl
+        (by gz_schema_field_tac : gzStateSchema.field? "direct" = some _) rfl f5
+      have e := congrArg BitVec.toInt hd
+      rw [BitVec.toInt_ofInt] at e
+      have e2 : direct.bmod (2 ^ IntKind.i32.bits) = direct := Int.bmod_eq_of_le (by
+        have := hb.1; simp [IntKind.bits] at this ⊢; omega) (by have := hb.2.1; simp [IntKind.bits] at this ⊢; omega)
+      rw [e2] at e
+      rw [f5, e]; rfl
   · refine gzInit_tail h hsat3 hst3 (by vc_field_vals_tac) (by vc_field_vals_tac) (fun h0 => absurd h0 hd)
       (fun m1 m2 hmut1 hni1 hmut2 hsz2 => ⟨fun _ rv hrv => ?_, fun h0 => absurd h0 hd⟩)
     subst hrv

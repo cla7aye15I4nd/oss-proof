@@ -355,7 +355,22 @@ theorem dm_xmono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hslot : StackSlotExt bs m_clean m) (hpre : DeflatePre prog gEnv m0 os0 m_clean os args)
     (hx : DMExtra prog gEnv m0 m_clean args) : DMExtra prog gEnv m0 m args := by
   refine ⟨hx.zerr, fun sb soff flush dw ha hi sn se ss bs' lvl bv h1 h2 h3 h4 h5 h6 => ?_,
-    fun sb soff flush dw ha hi lf hlf => ?_⟩
+    fun sb soff flush dw ha hi lf hlf => ?_, fun sb soff flush dw ha hi hp0 => ?_⟩
+  rotate_left
+  rotate_left
+  · subst ha
+    obtain ⟨_, sp, fl, hargs, hst⟩ := hpre
+    injection hargs with e1 _
+    rcases hst with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, htc, hinv0, _⟩
+    · subst hbad; cases e1
+    subst hpt; injection e1 with e1 e2; subst e1 e2
+    obtain ⟨_, _, sblk, hpt2, hsb, _⟩ := htc; cases hpt2
+    have hdw : dw = dw0 := deflateStateInv_unique_de hi (DeflateApi.DeflateStateInv.slot hslot ⟨sblk, hsb⟩ hinv0)
+    subst hdw
+    obtain ⟨stblk, hstb, _⟩ := hinv0.owned_heap dw.stBid (by simp [DeflateWitness.ownedList])
+    have hT := dm_blk hslot ⟨stblk, hstb⟩
+    exact (readField?_congr_block _ hT).trans
+      (hx.pendOut sb soff flush dw rfl hinv0 ((readNatField?_congr_block _ hT).symm.trans hp0))
   rotate_left
   · subst ha
     obtain ⟨_, sp, fl, hargs, hst⟩ := hpre

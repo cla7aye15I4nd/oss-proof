@@ -24,7 +24,7 @@ structure DeflateSafeObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (
     ZlibInv prog gEnv m0 os0 v owned m os →
     deflate_contract.pre prog.tags owned v m args →
     Zlib.Spec.ArgsWellTyped prog deflate_contract.paramTys false args →
-    FrozenDeflatePost prog gEnv m0 os0 m os args ret m' os' →
+    FrozenDeflatePostC prog gEnv m0 os0 m os args ret m' os' →
     ∃ cv,
       (if deflateTU_fn_deflate.retTy.isVoid = true then cv = .void
         else Sem.castVal m' deflateTU_fn_deflate.retTy ret = some cv) ∧
@@ -44,7 +44,7 @@ theorem deflate_safe_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (fspec : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (FrozenDeflatePostC prog gEnv m0 os0))
     (hobl : DeflateSafeObl prog gEnv m0 os0 userWrite) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=

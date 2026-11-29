@@ -31,7 +31,7 @@ def gzInitOutFailTail : List AnnStmt :=
 theorem gzw_errRet_list {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler}
     {D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)}
+      (DeflateInit2Pre prog gEnv m0 os0) (DeflateInit2PostW prog gEnv m0 os0)}
     {kk : ContPost} {m : Mem} {os : OSState} {gz : BlockId}
     (H : ∀ (sb : BlockId) (hle : m.nextBlock ≤ sb) (base : UInt64),
       GzErrorCorePre prog gEnv m0 os0 (gzwOomMem m sb hle base) os
@@ -80,7 +80,7 @@ theorem gzw_errRet_list {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
 theorem gzInitOutFail_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)) :
+      (DeflateInit2Pre prog gEnv m0 os0) (DeflateInit2PostW prog gEnv m0 os0)) :
     GzInitOutFailHyp (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzInitSpecs h userExt D) := by
   intro m os gz m'' os' hok n m3 os3 m4 hpo3 hw4 k2 hk2
   obtain ⟨gw0, n0, bid, m', hgz0, hp, hpo0, _, hw0⟩ := hok

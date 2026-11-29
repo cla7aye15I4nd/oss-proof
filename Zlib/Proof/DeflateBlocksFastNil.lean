@@ -46,7 +46,7 @@ def ipTy : CTy := .typedef "IPos" (.int .u32)
 /-- Narrowed: the emission after `hash_head = NIL`. -/
 def FastEmitAfterNilVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat) : Prop :=
   ∀ (K : ContPost) (s0 : SymState) (r : RegEnv) (m : Mem) (os : OSState) (n : Nat) (stBid : BlockId)
     (flush : BitVec IntKind.i32.bits),
@@ -57,17 +57,17 @@ def FastEmitAfterNilVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (u
     r.lookup "hash_head" = some (.int .u32 0, ipTy) →
     (∀ s2, s2.regs.length = r.length → s2.stack.length = 0 →
       HuffEmittedS fastScratch prog gEnv m0 os0 s0 n s2 → K.normal s2) →
-    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K { regs := r, stack := [], mem := m, os := os }
       [fastEA prog gEnv m0 os0 insInv insMeas, fastEB prog gEnv m0 os0 insInv insMeas,
         fastEC prog gEnv m0 os0 insInv insMeas]
 
 theorem fastEmitVC_of_afterNil {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     {ffw : FillWindowSpec2 prog gEnv m0 os0 userExt} {ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt}
-    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt}
+    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {flm : LongestMatchSpecB prog gEnv m0 os0 userExt}
     {insInv : SymState → Nat → SymState → Prop} {insMeas : SymState → Nat}
-    (hA : FastEmitAfterNilVCS prog gEnv m0 os0 userExt ffw ftfb ffp insInv insMeas) :
-    FastEmitVCS prog gEnv m0 os0 userExt ffw ftfb ffp insInv insMeas := by
+    (hA : FastEmitAfterNilVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas) :
+    FastEmitVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hmid hN
   obtain ⟨r, stk, m, os⟩ := s1
   obtain ⟨_, hstkE, _, _, _, _, _, _, _, _, _, _, _, hty⟩ := id hmid
@@ -108,9 +108,9 @@ noncomputable def deflateFastSpec_closedAll3 {prog : Prog} {gEnv : Env} {m0 : Me
     (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hA : FastEmitAfterNilVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) insInv insMeas)
+      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (h3 : FastTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) insInv insMeas) :
+      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateFastSpec_closedAll2 h userExt hHdrSmall insInv insMeas (fastEmitVC_of_afterNil hA) h3

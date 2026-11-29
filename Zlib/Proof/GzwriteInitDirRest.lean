@@ -34,7 +34,7 @@ theorem vcBinary_i32_15_16 {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {K :
 theorem gzInit_dirRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler}
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+      (DeflateInit2Pre prog gEnv m0 os0) (DeflateInit2PostW prog gEnv m0 os0))
     {kk : ContPost} {gz : BlockId} {m : Mem} {os : OSState} {vals : FieldVals} {lv st : BitVec 32}
     (hsat : StructAt prog.tags m gz 0 gzStateSchema true vals)
     (hst : StructAt prog.tags m gz 136 zStreamSchema true FieldVals.empty)
@@ -45,7 +45,7 @@ theorem gzInit_dirRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       readField? prog.tags m3 (.ptr gz 136) "z_stream_s" "opaque" = some .null →
       ∀ (vb : BlockId) (hle : m3.nextBlock ≤ vb) (base : UInt64),
         DeflateInit2Pre prog gEnv m0 os0 (gzwVerMem m3 vb hle base) os (gzwDeflArgs prog gz vb lv st) ∧
-        ∀ rv m4 os4, FrozenDeflateInit2Post prog gEnv m0 os0 (gzwVerMem m3 vb hle base) os
+        ∀ rv m4 os4, DeflateInit2PostW prog gEnv m0 os0 (gzwVerMem m3 vb hle base) os
           (gzwDeflArgs prog gz vb lv st) rv m4 os4 →
           ∀ r : BitVec 32, rv = .int .i32 r →
           vcStmtListGen true prog zlibPointerConfig (gzInitSpecs h userExt D).toContracts gEnv (.int .i32) (gzwDirK kk)
@@ -150,7 +150,7 @@ theorem gzInit_dirRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   refine ⟨Hpre, fun rv m4 os4 hpo => ?_⟩
   rw [D.post_eq] at hpo
   have hpo' := hpo
-  obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, r, _, hret, _⟩, _⟩ := hpo
+  obtain ⟨⟨⟨_, _, _, _, _, _, _, _, _, _, r, _, hret, _⟩, _⟩, _⟩ := hpo
   subst hret
   refine ⟨List.not_mem_nil, rfl, ?_⟩
   dsimp only [vcDiscardAssignStepCont, RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false,

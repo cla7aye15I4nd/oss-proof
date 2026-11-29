@@ -22,7 +22,7 @@ set_option maxRecDepth 200000
 /-- Obligations of the loop rule on a case body's continuation (`n` = measure at the head). -/
 def IfStepK (ctx : IfCtx) (strict : Bool) (n : Nat) (kp : ContPost) : Prop :=
   (∀ s rv sf sv, IfHead ctx rv sf sv s → (strict = true → ifMeas ctx s < n) → kp.onBreak s) ∧
-  (∀ s, IfLeavePost ctx s → kp.onGoto "inf_leave" s)
+  (∀ s, IfLeavePostG ctx s → kp.onGoto "inf_leave" s)
 
 theorem InflateStateInv.wbits8 {ctx : IfCtx} {m : Mem} {md w : Nat}
     (h : InflateStateInv ctx.prog.tags ctx.gEnv m (.ptr ctx.sb ctx.soff) ctx.iw)
@@ -54,7 +54,9 @@ theorem IfHead.headBlk_ok {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfSt
   have hb' : IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b := by
     rcases hb with h | ⟨f, hf, p, hrd, hp⟩
     · exact Or.inl h
-    · exact Or.inr ⟨f, hf, p, by rw [← hh.headFix f (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢; rcases hf with rfl | rfl | rfl <;> simp)]; exact hrd, hp⟩
+    · rcases hh.headFix f (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢; rcases hf with rfl | rfl | rfl <;> simp) with h | ⟨_, hn⟩
+      · exact Or.inr ⟨f, hf, p, by rw [← h]; exact hrd, hp⟩
+      · rw [hn] at hrd; cases hrd; simp [PtrBlock] at hp
   obtain ⟨⟨blk, hblk, _⟩, hsb, hown, _⟩ := ctx.hheadBlks b hb'
   exact ⟨hsb, fun he => hown (he ▸ ctx.st_mem_owned), by rw [hblk]; rfl⟩
 
@@ -132,7 +134,9 @@ theorem if_step_typedo {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
       InflateStateInv.of_mode (ctx := ctx) hh.inv hmut 16206 (by rw [hc'.readNat_mode]; rfl)
         ⟨by decide, by decide⟩ (by decide)
         (fun w hw _ => InflateStateInv.wbits8 hh.inv hc.readNat_mode hrange hw)
-    refine hK.1 s' _ _ _ (IfHead.step_nonExtra hh hc' hinv'
+    refine hK.1 s' _ _ _ (IfHead.step_nonExtra
+      (hlf := hh.lf.step (Or.inl (by dsimp only; decide)) rfl (hh.lf.2.2.of_sb_eq (hmut.2.1 _ ctx.sb_ne_st)))
+      hh hc' hinv'
       ⟨fun hm0' hb0' hhv => absurd (hh.ghost.noInput hm0' hb0' hhv).2.1 hl, fun _ => Or.inl rfl⟩
       (IfMsgOk.of_pres hh.msg (hmut.2.1 _ ctx.sb_ne_st)
         (fun b blk hb hk => hmut.2.1 b (hc.glob_ne_st hb hk)))
@@ -144,9 +148,10 @@ theorem if_step_typedo {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     rcases hmode with h | h <;> rw [h] <;> decide
   · -- NEEDBITS(3) out of input
     intro rv' s' hc' h0 _ hag hm _
-    obtain ⟨a1, _, _, _, a5, _, _, _, a9⟩ := hag
+    obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag
     refine hK.2 s' ⟨rv', sf, sv, hc', by rw [hm]; exact hh.inv, ⟨?_, ?_⟩, by rw [hm]; exact hh.msg,
-      ⟨0, a1.trans hret, fun _ => Or.inl h0, Or.inl rfl⟩, ?_⟩
+      ⟨0, a1.trans hret, fun _ => Or.inl h0, Or.inl rfl⟩, ?_,
+      hh.lf.step (Or.inr ⟨a7, a5, rfl⟩) rfl (by rw [hm]; exact hh.lf.2.2)⟩
     · intro hm0' hb0' hhv
       have hA : ctx.availIn0 = 0 := by omega
       have hle := hc.in_buf.1
@@ -158,12 +163,15 @@ theorem if_step_typedo {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   · -- `flush == Z_TREES` exit of the fixed arm
     intro hl0 rv1 sf' s' hag hhv hn3 hc' _ h6 ⟨m1, hmut1, hlast1, hfo, lc, dc, lb, db, hsf⟩
     obtain ⟨a1, _, _, _, a5, _, _, _, a9⟩ := hag
+    obtain ⟨sblkF, hsbF, _⟩ := hc.strm_bounds
     have inv1 := InflateStateInv.of_last (ctx := ctx) hh.inv hmut1 hlast1
     have hsb1 : m1.blocks ctx.sb = s.mem.blocks ctx.sb := hmut1.2.1 _ ctx.sb_ne_st
     have hmsg1 : IfMsgOk ctx m1 := IfMsgOk.of_pres hh.msg hsb1
       (fun b blk hb hk => hmut1.2.1 b (hc.glob_ne_st hb hk))
     refine hK.2 s' ⟨_, sf', sv, hc', hfo.2.1 inv1, ⟨fun hm0' hb0' hhv' => ?_, fun hlt => ?_⟩,
-      hfo.2.2.1 hmsg1, ⟨0, a1.trans hret, fun _ => Or.inr (Or.inr (Or.inr h6)), Or.inl rfl⟩, ?_⟩
+      hfo.2.2.1 hmsg1, ⟨0, a1.trans hret, fun _ => Or.inr (Or.inr (Or.inr h6)), Or.inl rfl⟩, ?_,
+      hh.lf.step (Or.inl (by rw [hsf]; unfold fixedFields; dsimp only; decide)) (by rw [hsf]; rfl)
+        (hh.lf.2.2.of_sb_eq ((hfo.2.2.2 _ ctx.sb_ne_st (by rw [hsb1, hsbF]; rfl)).trans hsb1))⟩
     · have hle := hc.in_buf.1
       change rv1.have_ = ctx.availIn0 at hhv'
       obtain ⟨hb, _, _⟩ := hh.ghost.noInput hm0' hb0' (by omega)
@@ -206,7 +214,9 @@ theorem if_step_typedo {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
           (by rw [hc'.readNat_mode]; rcases hmv' with rfl | rfl <;> rfl)
           (by rcases hmv' with rfl | rfl <;> decide) (by rcases hmv' with rfl | rfl <;> decide)
           (fun w hw _ => InflateStateInv.wbits8 inv1 hmodeM1 hrange hw)
-      refine hK.1 s' _ _ _ (IfHead.step_nonExtra hh hc' hinv' hg'
+      refine hK.1 s' _ _ _ (IfHead.step_nonExtra (hent := by dsimp only; rcases hmv' with rfl | rfl <;> decide)
+        (hlf := hh.lf.step (Or.inl (by dsimp only; rcases hmv' with rfl | rfl <;> decide)) rfl
+          (hh.lf.2.2.of_sb_eq ((hmutM.2.1 _ ctx.sb_ne_st).trans hsb1))) hh hc' hinv' hg'
         (IfMsgOk.of_pres hh.msg ((hmutM.2.1 _ ctx.sb_ne_st).trans hsb1)
           (fun b blk hb hk => (hmutM.2.1 b (hc.glob_ne_st hb hk)).trans (hmut1.2.1 b (hc.glob_ne_st hb hk))))
         hret' rfl (by dsimp only; rcases hmv' with rfl | rfl <;> exact ⟨by decide, by decide⟩)
@@ -230,7 +240,12 @@ theorem if_step_typedo {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
         InflateStateInv.of_mode (ctx := ctx) invB hmutT 16209 (by rw [hc'.readNat_mode]; rfl)
           (by decide) (by decide)
           (fun w hw _ => InflateStateInv.wbits8 invB hmodeB hrange hw)
-      refine hK.1 s' _ _ _ (IfHead.step_nonExtra hh hc' hinv' hg' (IfMsgOk.of_fresh hb3 hb2 hb4)
+      have hTA : IfTotals ctx mA := (hh.lf.2.2.of_sb_eq hsb1).of_sb_eq
+        (hro.2.1 _ (mem_lt_nextBlock (hsb1.trans hsb)))
+      have hTB : IfTotals ctx mB := hTA.of_sb_mut hmutS (Nat.le_refl _) ⟨sblk, hsbA, h0, hsize⟩
+      refine hK.1 s' _ _ _ (IfHead.step_nonExtra
+        (hlf := hh.lf.step (Or.inl (by dsimp only; decide)) rfl (hTB.of_sb_eq (hmutT.2.1 _ ctx.sb_ne_st)))
+        hh hc' hinv' hg' (IfMsgOk.of_fresh hb3 hb2 hb4)
         hret' rfl ⟨by dsimp only; decide, by dsimp only; decide⟩ (fun b hb => ?_)) hmeas
       obtain ⟨hbs, hbt, hbin⟩ := hh.headBlk_ok hb
       rcases Option.isSome_iff_exists.mp hbin with ⟨blk, hblk⟩
@@ -240,7 +255,11 @@ theorem if_step_typedo {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     · obtain ⟨_, hinvF, hmsgF, hblkF⟩ := hfo
       have hmsg1 : IfMsgOk ctx m1 := IfMsgOk.of_pres hh.msg hsb1
         (fun b blk hb hk => hmut1.2.1 b (hc.glob_ne_st hb hk))
-      refine hK.1 s' _ _ _ (IfHead.step_nonExtra hh hc' (hinvF inv1) hg' (hmsgF hmsg1) hret' rfl
+      obtain ⟨sblkF, hsbF, _⟩ := hc.strm_bounds
+      refine hK.1 s' _ _ _ (IfHead.step_nonExtra (hent := by unfold fixedFields; dsimp only; decide)
+        (hlf := hh.lf.step (Or.inl (by unfold fixedFields; dsimp only; decide)) rfl
+          (hh.lf.2.2.of_sb_eq ((hblkF _ ctx.sb_ne_st (by rw [hsb1, hsbF]; rfl)).trans hsb1)))
+        hh hc' (hinvF inv1) hg' (hmsgF hmsg1) hret' rfl
         ⟨by unfold fixedFields; dsimp only; decide, by unfold fixedFields; dsimp only; decide⟩
         (fun b hb => (hblkF b (hh.headBlk_ok hb).2.1
           (by rw [hmut1.2.1 b (hh.headBlk_ok hb).2.1]; exact hh.headBlk_some hb)).trans
@@ -259,7 +278,7 @@ theorem if_step_type {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
       (ifTypeAnn ctx strict) := by
   have hnb : sf.mode.toNat ≠ M_BAD := by rcases hmode with h | h <;> rw [h] <;> decide
   refine vc_type hh.core (fun hfl => hK.2 s ⟨rv, sf, sv, hh.core, hh.inv, hh.ghost, hh.msg,
-      ⟨0, hh.ret0 hnb, fun _ => Or.inr (Or.inr hfl), Or.inl rfl⟩, ?_⟩)
+      ⟨0, hh.ret0 hnb, fun _ => Or.inr (Or.inr hfl), Or.inl rfl⟩, ?_, hh.lf⟩)
     (fun _ => if_step_typedo hK hh hn hmode hfix)
   intro r hr h1
   rw [hh.ret0 hnb] at hr; injection hr with _ h; subst h; exact absurd h1 (by decide)

@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateResetFlush
+import Zlib.Proof.DeflateLongestMatchVC
 
 /-!
 # Block compressors (`deflate_huff`, `deflate_rle`, ...): corrected predicates, the
@@ -443,13 +444,18 @@ abbrev FlushPendingSpec2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (
   FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_flush_pending
     (FlushPendingPre2 prog gEnv m0 os0) (FrozenFlushPendingPost prog gEnv m0 os0)
 
+/-- `longest_match` against `LongestMatchPre2` / the frozen post (inhabited by `longestMatchSpec2`). -/
+abbrev LongestMatchSpecB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler) :=
+  FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_longest_match
+    (LongestMatchPre2 prog gEnv m0 os0) (FrozenLongestMatchPost prog gEnv m0 os0)
+
 noncomputable def deflateBlocksSpecEnv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userExt : ExtHandler}
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) :
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt) :=
-  Zlib.Proof.SpecEnv.insert (Zlib.Proof.SpecEnv.insert (Zlib.Proof.SpecEnv.insert
-    (SpecEnv.empty prog zlibPointerConfig (zlibExt userExt)) ffw.spec) ftfb.spec) ffp.spec
+  Zlib.Proof.SpecEnv.insert (Zlib.Proof.SpecEnv.insert (Zlib.Proof.SpecEnv.insert (Zlib.Proof.SpecEnv.insert
+    (SpecEnv.empty prog zlibPointerConfig (zlibExt userExt)) flm.spec) ffw.spec) ftfb.spec) ffp.spec
 
 /-! ## 5. Loop annotation: measure `lookahead + avail_in` and a compositional invariant -/
 
@@ -500,8 +506,8 @@ theorem deflateHuffAnn_erase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
 unfinished segment, kept as an explicit named obligation. -/
 def DeflateHuffVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) : Prop :=
-  vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp) deflateTU_fn_deflate_huff
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) : Prop :=
+  vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_huff
     (deflateHuffAnn prog gEnv m0 os0) (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0)
 
 /-- `deflate_huff` packaged as a `FrozenCallSpec` (corrected precondition `DeflateFastPre2`, frozen
@@ -509,11 +515,11 @@ postcondition), given the callee specs and the body VC. All framing side conditi
 noncomputable def deflateHuffSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
-    (hvc : DeflateHuffVC prog gEnv m0 os0 userExt ffw ftfb ffp) :
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
+    (hvc : DeflateHuffVC prog gEnv m0 os0 userExt ffw ftfb ffp flm) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp) deflateTU_fn_deflate_huff
+  FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_huff
     (deflateHuffAnn prog gEnv m0 os0) (DeflateFastPre2 prog gEnv m0 os0)
     (FrozenDeflateBlockPost prog gEnv m0 os0)
     h.prog_fns_deflate_huff (deflateHuffAnn_erase prog gEnv m0 os0)

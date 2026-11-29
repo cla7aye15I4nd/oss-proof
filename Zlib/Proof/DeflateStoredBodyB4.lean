@@ -1,5 +1,6 @@
 import Zlib.Proof.DeflateStoredBodyB3
 import Zlib.Proof.DeflateFillWindowReadMid
+import Zlib.Proof.DeflateStoredIterA
 
 /-!
 # `deflate_stored` segment 2b-iv: the facts available after `flush_pending` (`Zlib.Proof.DeflateStoredBodyB4`)
@@ -37,19 +38,72 @@ def DsPostFlush (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s4 : SymS
     StreamAccumulatorsInit prog.tags s4.mem (.ptr sb soff) ∧
     readField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "window" = some (.ptr dw.winBid 0) ∧
     (∃ wblk : Block, s4.mem.blocks dw.winBid = some wblk ∧ ss ≤ wblk.size ∧
-      ∀ j < ss, ∃ u : UInt8, wblk.bytes j = .byte u)
+      ∀ j < ss, ∃ u : UInt8, wblk.bytes j = .byte u) ∧
+    readIntField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "level" = some 0 ∧
+    (∃ lf, readIntField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
 
-theorem ds_postflush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s4 : SymState} {n : Nat}
+/-- Input-side facts after `flush_pending` (stated for any witness pinned by the registers). -/
+def DsPostFlushIn (prog : Prog) (gEnv : Env) (s4 : SymState) : Prop :=
+  ∀ (dw : DeflateWitness) (sb : BlockId) (soff : Int64) (lft len : BitVec IntKind.u32.bits),
+    s4.regs.lookup "s" = some (.ptr dw.stBid 0, dsSPtrTy) →
+    readField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+    DeflateStateInv prog.tags gEnv s4.mem (.ptr sb soff) dw →
+    s4.regs.lookup "left" = some (.int .u32 lft, .int .u32) →
+    s4.regs.lookup "len" = some (.int .u32 len, .int .u32) →
+    ∃ nIn aIn, readField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "next_in" = some nIn ∧
+      readNatField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "avail_in" = some aIn ∧
+      len.toNat ≤ lft.toNat + aIn ∧
+      (aIn = 0 ∨ Readable s4.mem nIn aIn) ∧
+      (aIn = 0 ∨ (DisjointFrom nIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+        ∀ nO, readField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "next_out" = some nO →
+          PtrBlock nIn ≠ PtrBlock nO)) ∧
+      (∃ ti, readNatField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "total_in" = some ti) ∧
+      (∀ l f, s4.regs.lookup "last" = some (.int .i32 l, .int .i32) →
+        s4.regs.lookup "flush" = some (.int .i32 f, .int .i32) → l = 1 →
+        f.toInt = 4 ∧ lft.toNat ≤ len.toNat ∧ len.toNat - lft.toNat = aIn)
+
+/-- Emission-measure facts after `flush_pending` relative to the loop-entry state `s0`. -/
+def DsPostFlushE (prog : Prog) (s0 s4 : SymState) (flush : BitVec IntKind.i32.bits)
+    (mb : BitVec IntKind.u32.bits) : Prop :=
+  ∀ (dw : DeflateWitness) (sb : BlockId) (soff : Int64) (len : BitVec IntKind.u32.bits),
+    s4.regs.lookup "s" = some (.ptr dw.stBid 0, dsSPtrTy) →
+    readField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+    s4.regs.lookup "len" = some (.int .u32 len, .int .u32) →
+    (∀ l, s4.regs.lookup "last" = some (.int .i32 l, .int .i32) → l = 0 → mb.toNat ≤ len.toNat ∨ 0 < len.toNat) ∧
+    readField? prog.tags s0.mem (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
+    ∃ aIn, readNatField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "avail_in" = some aIn ∧
+      ∀ aInE, readNatField? prog.tags s0.mem (.ptr sb soff) "z_stream_s" "avail_in" = some aInE →
+        (deflateEmitTuple prog.tags s4.mem dw aIn flush.toInt).1 ≤
+          (deflateEmitTuple prog.tags s0.mem dw aInE flush.toInt).1
+
+/-- Footprint from loop entry to after `flush_pending`, in canonical form. -/
+def DsPostFlushC (prog : Prog) (gEnv : Env) (s0 s4 : SymState) : Prop :=
+  ∀ (dw : DeflateWitness) (sb : BlockId) (soff : Int64) (nOE : Val),
+    s4.regs.lookup "s" = some (.ptr dw.stBid 0, dsSPtrTy) →
+    readField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+    DeflateStateInv prog.tags gEnv s4.mem (.ptr sb soff) dw →
+    readField? prog.tags s0.mem (.ptr sb soff) "z_stream_s" "next_out" = some nOE →
+    DsCanon s0.mem s4.mem s4.os sb soff (fun b => b ∈ dw.ownedList ∨ PtrBlock nOE = some b) ∧
+    ∀ nO4, readField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "next_out" = some nO4 →
+      PtrBlock nO4 = PtrBlock nOE
+
+theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s4 : SymState} {n : Nat}
     {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {mb used : BitVec IntKind.u32.bits}
     (hr0 : s0.regs = dsRegs0 stBid flush mb used) (hmid : DsMidB3 prog gEnv m0 os0 s0 n s4) :
-    DsPostFlush prog gEnv m0 os0 s4 := by
+    DsPostFlush prog gEnv m0 os0 s4 ∧ DsPostFlushIn prog gEnv s4 ∧ storedLoopMeas prog.tags s4 < n ∧
+      s4.regs.lookup "flush" = some (.int .i32 flush, .int .i32) ∧
+      s4.regs.lookup "s" = some (.ptr stBid 0, dsSPtrTy) ∧ DsPostFlushE prog s0 s4 flush mb ∧
+      DsPostFlushC prog gEnv s0 s4 ∧ StoredLoopState prog gEnv m0 os0 s0.mem s4.mem s4.os stBid flush ∧
+      (∀ sb soff a a', readField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+        readNatField? prog.tags s0.mem (.ptr sb soff) "z_stream_s" "avail_out" = some a' →
+        readNatField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "avail_out" = some a → a < a') := by
   have hs0s : s0.regs.lookup "s" = some (.ptr stBid 0, dsSPtrTy) := by rw [hr0]; rfl
   obtain ⟨s3, hB2, hr4, _, stB3, sb3, soff3, hsr3, hstrm3, hpre3, hpost3⟩ := hmid
   obtain ⟨s2, hB1, hr3, _, ho3, stB2, pb, p, m1, m2, m3, x1, x2, x3, x4, hsr2, hpb2, hpd2, _, hw1, hw2, hw3, hw4⟩ :=
     hB2
   obtain ⟨sh, hA, hr2, _, stB1, sl, lastv, hsrh, _, hsl, hpost⟩ := hB1
-  obtain ⟨_, _, hregsA, stA, _, _, sbA, soffA, lenA, leftA, hvA, _, _, bvA, _, aOutA, ssA, bksA, hsA, _, _,
-    hlenA, hleftA, hhaveA, _, _, hstL, _, hstrmA, hbvA, _, haoA, hssA, hbksA, hleA, hhvA, hLA, hlenvA, _⟩ := hA
+  obtain ⟨_, _, hregsA, stA, flA, mbA, sbA, soffA, lenA, leftA, hvA, allA, lastA, bvA, aInA, aOutA, ssA, bksA, hsA, hflA, hmbA,
+    hlenA, hleftA, hhaveA, hallA, hlastA, hstL, hmeasA, hstrmA, hbvA, haiA, haoA, hssA, hbksA, hleA, hhvA, hLA, hlenvA, hall01, hallIff, hnob, hlastv⟩ := hA
   have eA : stA = stBid := by
     have := hsA.symm.trans hs0s; cases this; rfl
   subst stA
@@ -64,7 +118,7 @@ theorem ds_postflush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s
     rw [hr3, hr2] at hsr3; have := hsr3.symm.trans hsh_s; cases this; rfl
   subst stB3
   obtain ⟨⟨_, hos2, hlib2, sPtr, bufPtr, storedLen, lst, strmPtr, dw, pend, bv, pend', hargs, hsp, hinv_h,
-    hinv2, r_pd, r_bv, r_pd', hpend', r_bv0, _, hflds, hfp, _, _⟩, _⟩ := hpost
+    hinv2, r_pd, r_bv, r_pd', hpend', r_bv0, _, hflds, hfp, _, _⟩, hfz2⟩ := hpost
   subst hsp
   have est : dw.stBid = stBid := by
     have := congrArg List.head? hargs
@@ -76,9 +130,9 @@ theorem ds_postflush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s
     obtain ⟨e, _⟩ := List.cons.inj t2
     cases e; rfl
   subst esl
-  obtain ⟨hlibh, dwL, sbL, soffL, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, _, _, _, _,
-    htc, hinvL, hx, _, hpendL, _, hto, _, _, rno, rao, _, haOle, _, _, _, hnoe, hnol, hwr, hfz, _, _, haccL,
-    _, _, _, _, _, hsbo, hdisjO, _, _⟩ := hstL
+  obtain ⟨hlibh, dwL, sbL, soffL, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE, raoE,
+    htc, hinvL, hx, _, hpendL, htiL, hto, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol, hwr, hfz,
+    hbsE, hemit, haccL, hmsgE, hporE, hfrE, _, _, hsbo, hdisjO, hinE, hleE⟩ := hstL
   have edw : dwL = dw := (ds_dw_unique hinv_h.1 hinvL.1 (est.trans hstd)).symm
   subst dwL
   have estrm : strmPtr = .ptr sbL soffL := by
@@ -133,8 +187,8 @@ theorem ds_postflush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s
     cases this; exact ⟨rfl, rfl⟩
   obtain ⟨rfl, rfl⟩ := e3s
   obtain ⟨⟨_, hos4, hlib4, strmP, sb', soff', dw', nextOut, nextOut', availOut, availOut', pd3, pd4, bv3, bv4,
-    hargs', hsp', hinv3', hinv4, hacc4, _, hstun, r_no, r_ao, r_no', r_ao', r_pd3, _, r_bv3, _, _, _, hao4, _, _, _,
-    hlenpos, hpres4, _, _, _⟩, _⟩ := hpost3
+    hargs', hsp', hinv3', hinv4, hacc4, hzfl4, hstun, r_no, r_ao, r_no', r_ao', r_pd3, r_pd4, r_bv3, _, _, _, hao4, hpd4, hpz4, _,
+    hlenpos, hpres4, hfr4, _, _⟩, hfz4⟩ := hpost3
   subst hsp'
   have esb' : sbA = sb' ∧ soffA = soff' := by
     have := (List.cons.inj hargs').1; cases this; exact ⟨rfl, rfl⟩
@@ -158,8 +212,8 @@ theorem ds_postflush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s
   have hpab : (pend' + (if (0 : Nat) = 16 then 2 else if 8 ≤ (0 : Nat) then 1 else 0)) = pend' := by simp
   have hhdr : pend' = (bv + 42) / 8 := by rw [hpend', hsl]; omega
   have hmin : min pend' aOut = pend' := Nat.min_eq_left (by omega)
-  rw [hpab, hmin] at hao4 hlenpos
-  obtain ⟨ob, ooff, hob, hno', _, hpresO, _⟩ := hlenpos (by omega)
+  rw [hpab, hmin] at hao4 hlenpos hpd4
+  obtain ⟨ob, ooff, hob, hno', hrdO, hpresO, _⟩ := hlenpos (by omega)
   have hdisO : DisjointFrom nOut (fun b => b ∈ dw.ownedList ∨ b = sbA) := by
     intro b hb
     rcases Nat.lt_or_ge aOut aOE with hlt | hge
@@ -208,20 +262,27 @@ theorem ds_postflush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s
     rw [hto', m1']
     omega
   -- `0 ≤ block_start` (level 0)
-  have hbks0 : 0 ≤ bksA := by
+  have hlvl_sh : readIntField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" "level" = some 0 := by
     obtain ⟨sPl, fll, hargsl, hlvl⟩ := hpreE.1.2
     have esp : sPl = .ptr stBid 0 := by
       have := (List.cons.inj hargsl).1; rw [hstd]; exact this.symm
     subst esp
-    have hlvl_sh : readIntField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" "level" = some 0 := by
-      have : readIntField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" "level" =
-          readIntField? prog.tags s0.mem (.ptr dw.stBid 0) "internal_state" "level" := by
-        unfold readIntField?; rw [hfz "level" (by decide)]
-      rw [this, ← hstd]; exact hlvl
+    have : readIntField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" "level" =
+        readIntField? prog.tags s0.mem (.ptr dw.stBid 0) "internal_state" "level" := by
+      unfold readIntField?; rw [hfz "level" (by decide)]
+    rw [this, ← hstd]; exact hlvl
+  have hbks0 : 0 ≤ bksA := by
     rcases hinvL.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, lkS, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, q7, _⟩
     rcases hinvL.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, lf, _, _, _, _, _, hlf, _⟩
     exact ((hinvL.2.2.2 _ _ _ _ _ q7 hlvl_sh hlf hbksA hssA).1 rfl).2
+  have hlvl4 : readIntField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "level" = some 0 := by
+    unfold readIntField?; rw [hrf4 "level" (by decide)]; exact hlvl_sh
+  have hlf4 : ∃ lf, readIntField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf ∧
+      lf ≠ -2 := by
+    obtain ⟨lf, hlf, hne⟩ := hx.1
+    refine ⟨lf, ?_, hne⟩
+    unfold readIntField?; rw [hrf4 "last_flush" (by decide)]; exact hlf
   -- window facts at `s4`
   have hwinfacts : readField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "window" = some (.ptr dw.winBid 0) ∧
       (∃ wblk : Block, s4.mem.blocks dw.winBid = some wblk ∧ ssA ≤ wblk.size ∧
@@ -246,13 +307,505 @@ theorem ds_postflush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s
   have hacc3 : StreamAccumulatorsInit prog.tags s3.mem (.ptr sbA soffA) :=
     (hacc_sh.congr_block (hfp.1 sbA hsbS (fun h => h.elim hsb'.1 hsb'.2.2.2.2))).congr_block
       (hs23 sbA hsb'.2.2.2.2)
-  refine ⟨dw, sbA, soffA, leftA, lenA, hvA, ssA, bksA, nextOut', availOut', by rw [hregs4]; exact hsh_s,
+  refine ⟨⟨dw, sbA, soffA, leftA, lenA, hvA, ssA, bksA, nextOut', availOut', by rw [hregs4]; exact hsh_s,
     by rw [hregs4]; exact hleftA, by rw [hregs4]; exact hlenA, by rw [hregs4]; exact hhaveA, hLA,
     by rw [hlenvA]; exact Nat.min_le_right _ _, by rw [hao4, hhvA, hhdr],
     (hrf4 "strm" (by decide)).trans hinvL.1.2.2.2.2.2.2.2.1, hinv4, hlib4, hsbo,
     by unfold readNatField?; rw [hrf4 "strstart" (by decide)]; exact hssA,
     by unfold readIntField?; rw [hrf4 "block_start" (by decide)]; exact hbksA,
     r_no', r_ao', by rw [hao4]; exact hwr4, hdis, hbks0, fw_typedCell_meta' htc3 hpres4, hacc4 hacc3,
-    hwinfacts.1, hwinfacts.2⟩
+    hwinfacts.1, hwinfacts.2, hlvl4, hlf4⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rotate_left
+  · have hstrm4m : readField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sbA soffA) :=
+      (hrf4 "strm" (by decide)).trans hinvL.1.2.2.2.2.2.2.2.1
+    have hm4 : storedLoopMeas prog.tags s4 = availOut' := by
+      unfold storedLoopMeas; rw [hregs4, hsh_s]; dsimp only; rw [hstrm4m]; dsimp only; rw [r_ao']; rfl
+    have hmsh : storedLoopMeas prog.tags sh = aOut := by
+      unfold storedLoopMeas; rw [hsh_s]; dsimp only; rw [hinvL.1.2.2.2.2.2.2.2.1]; dsimp only; rw [rao]; rfl
+    rw [← hmeasA, hm4, hmsh, hao4]
+    omega
+  · rw [hregs4, hregsA "flush" (by decide), hr0]; rfl
+  · rw [hregs4]; exact (hregsA "s" (by decide)).trans hs0s
+  · intro dw2 sb2 soff2 len2 hs2 hstrm2 hn2
+    rw [hregs4] at hs2 hn2
+    have est2 : dw2.stBid = dw.stBid := by
+      have := hs2.symm.trans hsh_s
+      simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at this
+      exact this
+    have hstrm4 : readField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sbA soffA) :=
+      (hrf4 "strm" (by decide)).trans hinvL.1.2.2.2.2.2.2.2.1
+    rw [est2] at hstrm2
+    have es := Option.some.inj (hstrm2.symm.trans hstrm4)
+    simp only [Val.ptr.injEq] at es
+    obtain ⟨es1, es2⟩ := es
+    subst sb2 soff2
+    have en := hn2.symm.trans hlenA
+    simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at en
+    subst en
+    have efl : flA = flush := by
+      have := hflA.symm.trans (by rw [hr0]; rfl : s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32))
+      simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at this
+      exact this
+    have emb : mbA = mb := by
+      have := hmbA.symm.trans (by rw [hr0]; rfl : s0.regs.lookup "min_block" = some (.int .u32 mb, .int .u32))
+      simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at this
+      exact this
+    subst efl emb
+    refine ⟨fun l hl h0 => ?_, by rw [est2]; exact hstrmE, aIn, ?_, fun aInE' hE => ?_⟩
+    · rw [hregs4] at hl
+      have el := hl.symm.trans hlastA
+      simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at el
+      subst el
+      refine Classical.byContradiction (fun hc => ?_)
+      apply hnob
+      refine ⟨by omega, ?_⟩
+      by_cases hf4 : flA.toInt = 4
+      · rcases hall01 with ha | ha
+        · exact Or.inr (Or.inr ha)
+        · exfalso; rw [hlastv] at h0; simp only [hf4, ha, and_self, ↓reduceIte] at h0; exact absurd h0 (by decide)
+      · exact Or.inl ⟨by omega, hf4⟩
+    · unfold readNatField?; rw [hzfl4 "avail_in" (by simp), readField?_congr_block _ hsbE]; exact rai
+    · have e := Option.some.inj (hE.symm.trans raiE)
+      subst e
+      have hN : ∀ fld, fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid", "bi_used"] : List String) →
+          readNatField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" fld =
+            readNatField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" fld := fun fld hf => by
+        unfold readNatField?; rw [hrf4 fld hf]
+      have hI : ∀ fld, fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid", "bi_used"] : List String) →
+          readIntField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" fld =
+            readIntField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" fld := fun fld hf => by
+        unfold readIntField?; rw [hrf4 fld hf]
+      have heq : (deflateEmitTuple prog.tags s4.mem dw aIn flA.toInt).1 =
+          (deflateEmitTuple prog.tags sh.mem dw aIn flA.toInt).1 := by
+        simp only [deflateEmitTuple]
+        rw [hN "lookahead" (by decide), hN "match_available" (by decide), hI "level" (by decide),
+          hN "strstart" (by decide), hI "block_start" (by decide)]
+      have hdw : ∀ m a f, deflateEmitTuple prog.tags m dw2 a f = deflateEmitTuple prog.tags m dw a f :=
+        fun _ _ _ => by unfold deflateEmitTuple; rw [est2]
+      rw [hdw, hdw, heq]; exact hemit
+  · intro dw2 sb2 soff2 nOE2 hs2 hstrm2 hinv2' hnoE2
+    rw [hregs4] at hs2
+    have est2 : dw2.stBid = dw.stBid := by
+      have := hs2.symm.trans hsh_s
+      simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at this
+      exact this
+    have edw2 := ds_dw_unique hinv2'.1 hinv4.1 est2
+    subst edw2
+    have hstrm4 : readField? prog.tags s4.mem (.ptr dw2.stBid 0) "internal_state" "strm" = some (.ptr sbA soffA) :=
+      (hrf4 "strm" (by decide)).trans hinvL.1.2.2.2.2.2.2.2.1
+    have es := Option.some.inj (hstrm2.symm.trans hstrm4)
+    simp only [Val.ptr.injEq] at es
+    obtain ⟨es1, es2⟩ := es
+    subst sb2 soff2
+    have e := Option.some.inj (hnoE2.symm.trans rnoE)
+    subst e
+    have hob' : PtrBlock nOut = some ob := by rw [hob]; rfl
+    have hnOE : PtrBlock nOE2 = some ob := by
+      rcases Nat.lt_or_ge aOut aOE with hlt | hge
+      · obtain ⟨ob2, ooff2, e1, e2, _, _⟩ := hnol hlt
+        rw [e2] at hob'; rw [e1]; exact hob'
+      · rw [← hnoe (by omega)]; exact hob'
+    have hpbS : dw2.pbufBid ∈ dw2.ownedList := by simp [DeflateWitness.ownedList]
+    have hsbpb : sbA ≠ dw2.pbufBid := hsb'.2.2.2.2
+    -- loop entry → loop head
+    obtain ⟨mrE, mbE, hleE1, hsubE⟩ := hleE
+    have c1 : DsCanon s0.mem sh.mem sh.os sbA soffA (fun b => b ∈ dw2.ownedList ∨ PtrBlock nOE2 = some b) :=
+      ds_canon_of_sub hleE1 (fun b h => (hsubE b h).elim Or.inl
+        (fun h' => Or.inr (h'.elim Or.inl (fun hp => Or.inr hp.2)))) hporE
+    -- `_tr_stored_block`
+    obtain ⟨dwF2, _, hleT⟩ := hfz2
+    rw [hos2] at hleT
+    have c2 : DsCanon sh.mem s2.mem sh.os sbA soffA (fun b => b ∈ dw2.ownedList ∨ PtrBlock nOE2 = some b) :=
+      ds_canon hleT (fun x hs h1 h2 => hfp.1 x hs (fun h => h2 (Or.inl (by
+          rcases h with rfl | rfl <;> simp [DeflateWitness.ownedList]))))
+        (ds_por_of_eq (hfp.1 sbA hsbS (fun h => h.elim hsb'.1 hsb'.2.2.2.2)))
+    -- the four length bytes
+    rcases hinv2.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpb0, _⟩
+    obtain ⟨_, _, hb1⟩ := writeVal_blocks_eq hpb0 hw1
+    obtain ⟨_, _, hb2⟩ := writeVal_blocks_eq hb1 hw2
+    obtain ⟨_, _, hb3⟩ := writeVal_blocks_eq hb2 hw3
+    have hwc : ∀ {ma mb' : Mem} {off : Int64} {x : BitVec IntKind.u8.bits} {blk : Block},
+        ma.blocks dw2.pbufBid = some blk → Sem.writeVal ma dw2.pbufBid off dsBytefTy (.int .u8 x) = some mb' →
+        DsCanon ma mb' sh.os sbA soffA (fun b => b ∈ dw2.ownedList ∨ PtrBlock nOE2 = some b) :=
+      fun hb hw => ds_canon_of_sub (ds_eff_writeVal hb hw)
+        (fun b h => Or.inr (Or.inl (by
+          rcases h with ⟨r, hr, _⟩ | h
+          · simp at hr
+          · rw [h]; exact hpbS)))
+        (ds_por_of_eq (writeVal_blocks_ne hw hsbpb))
+    have c3 := ds_canon_trans (ds_canon_trans (ds_canon_trans (hwc hpb0 hw1) (hwc hb1 hw2)) (hwc hb2 hw3))
+      (hwc hb3 hw4)
+    -- `flush_pending`
+    obtain ⟨sbF, soffF, dwF4, nOF, aOF, pdF, bvF, mr4, mb4, hargsF, hinvF, hnoF, _, _, hbvF, hle4, hsub4⟩ := hfz4
+    have eF := (List.cons.inj hargsF).1
+    simp only [Val.ptr.injEq] at eF
+    obtain ⟨eF1, eF2⟩ := eF
+    subst sbF soffF
+    have edF : dwF4 = dw2 := ds_dw_unique hinvF.1 i4.1 (by
+      have := hinvF.1.2.2.1.symm.trans i4.1.2.2.1
+      simp only [Option.some.injEq, Val.ptr.injEq, and_true] at this
+      exact this)
+    subst edF
+    have ebF := Option.some.inj (hbvF.symm.trans r_bv3)
+    subst ebF
+    have enF := Option.some.inj (hnoF.symm.trans r_no)
+    subst enF
+    rw [hos4] at hle4
+    have c4 : DsCanon s3.mem s4.mem s3.os sbA soffA (fun b => b ∈ dwF4.ownedList ∨ PtrBlock nOE2 = some b) :=
+      ds_canon_of_sub hle4 (fun b h => by
+        rcases hsub4 b h with h1 | h1 | ⟨h1, _⟩ | ⟨_, h1⟩
+        · exact Or.inl h1
+        · exact Or.inr (Or.inl (by rw [h1]; simp [DeflateWitness.ownedList]))
+        · exact absurd h1 (by decide)
+        · rw [hob'] at h1; exact Or.inr (Or.inr (by rw [hnOE, h1])))
+        hpres4
+    have hos23 : s3.os = sh.os := ho3.trans hos2
+    rw [hos23] at c4
+    rw [hos4, hos23]
+    refine ⟨ds_canon_trans (ds_canon_trans (ds_canon_trans c1 c2) c3) c4, fun nO4 hn4 => ?_⟩
+    have := Option.some.inj (hn4.symm.trans r_no')
+    subst this
+    rw [hno', hnOE]; rfl
+  · have hCC : DsPostFlushC prog gEnv s0 s4 := by
+      intro dw2 sb2 soff2 nOE2 hs2 hstrm2 hinv2' hnoE2
+      rw [hregs4] at hs2
+      have est2 : dw2.stBid = dw.stBid := by
+        have := hs2.symm.trans hsh_s
+        simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at this
+        exact this
+      have edw2 := ds_dw_unique hinv2'.1 hinv4.1 est2
+      subst edw2
+      have hstrm4 : readField? prog.tags s4.mem (.ptr dw2.stBid 0) "internal_state" "strm" = some (.ptr sbA soffA) :=
+        (hrf4 "strm" (by decide)).trans hinvL.1.2.2.2.2.2.2.2.1
+      have es := Option.some.inj (hstrm2.symm.trans hstrm4)
+      simp only [Val.ptr.injEq] at es
+      obtain ⟨es1, es2⟩ := es
+      subst sb2 soff2
+      have e := Option.some.inj (hnoE2.symm.trans rnoE)
+      subst e
+      have hob' : PtrBlock nOut = some ob := by rw [hob]; rfl
+      have hnOE : PtrBlock nOE2 = some ob := by
+        rcases Nat.lt_or_ge aOut aOE with hlt | hge
+        · obtain ⟨ob2, ooff2, e1, e2, _, _⟩ := hnol hlt
+          rw [e2] at hob'; rw [e1]; exact hob'
+        · rw [← hnoe (by omega)]; exact hob'
+      have hpbS : dw2.pbufBid ∈ dw2.ownedList := by simp [DeflateWitness.ownedList]
+      have hsbpb : sbA ≠ dw2.pbufBid := hsb'.2.2.2.2
+      -- loop entry → loop head
+      obtain ⟨mrE, mbE, hleE1, hsubE⟩ := hleE
+      have c1 : DsCanon s0.mem sh.mem sh.os sbA soffA (fun b => b ∈ dw2.ownedList ∨ PtrBlock nOE2 = some b) :=
+        ds_canon_of_sub hleE1 (fun b h => (hsubE b h).elim Or.inl
+          (fun h' => Or.inr (h'.elim Or.inl (fun hp => Or.inr hp.2)))) hporE
+      -- `_tr_stored_block`
+      obtain ⟨dwF2, _, hleT⟩ := hfz2
+      rw [hos2] at hleT
+      have c2 : DsCanon sh.mem s2.mem sh.os sbA soffA (fun b => b ∈ dw2.ownedList ∨ PtrBlock nOE2 = some b) :=
+        ds_canon hleT (fun x hs h1 h2 => hfp.1 x hs (fun h => h2 (Or.inl (by
+            rcases h with rfl | rfl <;> simp [DeflateWitness.ownedList]))))
+          (ds_por_of_eq (hfp.1 sbA hsbS (fun h => h.elim hsb'.1 hsb'.2.2.2.2)))
+      -- the four length bytes
+      rcases hinv2.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpb0, _⟩
+      obtain ⟨_, _, hb1⟩ := writeVal_blocks_eq hpb0 hw1
+      obtain ⟨_, _, hb2⟩ := writeVal_blocks_eq hb1 hw2
+      obtain ⟨_, _, hb3⟩ := writeVal_blocks_eq hb2 hw3
+      have hwc : ∀ {ma mb' : Mem} {off : Int64} {x : BitVec IntKind.u8.bits} {blk : Block},
+          ma.blocks dw2.pbufBid = some blk → Sem.writeVal ma dw2.pbufBid off dsBytefTy (.int .u8 x) = some mb' →
+          DsCanon ma mb' sh.os sbA soffA (fun b => b ∈ dw2.ownedList ∨ PtrBlock nOE2 = some b) :=
+        fun hb hw => ds_canon_of_sub (ds_eff_writeVal hb hw)
+          (fun b h => Or.inr (Or.inl (by
+            rcases h with ⟨r, hr, _⟩ | h
+            · simp at hr
+            · rw [h]; exact hpbS)))
+          (ds_por_of_eq (writeVal_blocks_ne hw hsbpb))
+      have c3 := ds_canon_trans (ds_canon_trans (ds_canon_trans (hwc hpb0 hw1) (hwc hb1 hw2)) (hwc hb2 hw3))
+        (hwc hb3 hw4)
+      -- `flush_pending`
+      obtain ⟨sbF, soffF, dwF4, nOF, aOF, pdF, bvF, mr4, mb4, hargsF, hinvF, hnoF, _, _, hbvF, hle4, hsub4⟩ := hfz4
+      have eF := (List.cons.inj hargsF).1
+      simp only [Val.ptr.injEq] at eF
+      obtain ⟨eF1, eF2⟩ := eF
+      subst sbF soffF
+      have edF : dwF4 = dw2 := ds_dw_unique hinvF.1 i4.1 (by
+        have := hinvF.1.2.2.1.symm.trans i4.1.2.2.1
+        simp only [Option.some.injEq, Val.ptr.injEq, and_true] at this
+        exact this)
+      subst edF
+      have ebF := Option.some.inj (hbvF.symm.trans r_bv3)
+      subst ebF
+      have enF := Option.some.inj (hnoF.symm.trans r_no)
+      subst enF
+      rw [hos4] at hle4
+      have c4 : DsCanon s3.mem s4.mem s3.os sbA soffA (fun b => b ∈ dwF4.ownedList ∨ PtrBlock nOE2 = some b) :=
+        ds_canon_of_sub hle4 (fun b h => by
+          rcases hsub4 b h with h1 | h1 | ⟨h1, _⟩ | ⟨_, h1⟩
+          · exact Or.inl h1
+          · exact Or.inr (Or.inl (by rw [h1]; simp [DeflateWitness.ownedList]))
+          · exact absurd h1 (by decide)
+          · rw [hob'] at h1; exact Or.inr (Or.inr (by rw [hnOE, h1])))
+          hpres4
+      have hos23 : s3.os = sh.os := ho3.trans hos2
+      rw [hos23] at c4
+      rw [hos4, hos23]
+      refine ⟨ds_canon_trans (ds_canon_trans (ds_canon_trans c1 c2) c3) c4, fun nO4 hn4 => ?_⟩
+      have := Option.some.inj (hn4.symm.trans r_no')
+      subst this
+      rw [hno', hnOE]; rfl
+    have efl : flA = flush := by
+      have := hflA.symm.trans (by rw [hr0]; rfl : s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32))
+      simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at this
+      exact this
+    subst efl
+    have hosE : s4.os = sh.os := hos4.trans (ho3.trans hos2)
+    rw [hosE]
+    have hlib4' := hlib4
+    rw [hosE] at hlib4'
+    have hstrm4 : readField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sbA soffA) :=
+      (hrf4 "strm" (by decide)).trans hinvL.1.2.2.2.2.2.2.2.1
+    obtain ⟨hC4, _⟩ := hCC dw sbA soffA nOE (by rw [hregs4]; exact hsh_s) hstrm4 hinv4 rnoE
+    rw [hosE] at hC4
+    have hob' : PtrBlock nOut = some ob := by rw [hob]; rfl
+    have hnOE : PtrBlock nOE = some ob := by
+      rcases Nat.lt_or_ge aOut aOE with hlt | hge
+      · obtain ⟨ob2, ooff2, e1, e2, _, _⟩ := hnol hlt
+        rw [e2] at hob'; rw [e1]; exact hob'
+      · rw [← hnoe (by omega)]; exact hob'
+    have hz : ∀ fld, fld ∈ (["next_in", "avail_in", "total_in", "data_type", "msg"] : List String) →
+        readField? prog.tags s4.mem (.ptr sbA soffA) "z_stream_s" fld =
+          readField? prog.tags sh.mem (.ptr sbA soffA) "z_stream_s" fld := fun fld hf =>
+      (hzfl4 fld hf).trans (readField?_congr_block _ hsbE)
+    have hN : ∀ fld, fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid", "bi_used"] : List String) →
+        readNatField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" fld =
+          readNatField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" fld := fun fld hf => by
+      unfold readNatField?; rw [hrf4 fld hf]
+    have hI : ∀ fld, fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid", "bi_used"] : List String) →
+        readIntField? prog.tags s4.mem (.ptr dw.stBid 0) "internal_state" fld =
+          readIntField? prog.tags sh.mem (.ptr dw.stBid 0) "internal_state" fld := fun fld hf => by
+      unfold readIntField?; rw [hrf4 fld hf]
+    have hpd0 : pd4 = 0 := by rw [hpd4]; omega
+    subst hpd0
+    -- entry precondition: the input block exists at entry
+    have hpreE' := hpreE
+    obtain ⟨⟨⟨_, sPE, flE, strmPE, sbE, soffE, dwE, nIE, nOE', aIE, aOE', hargsE, hspE, hstrmPE, _, _, _, hinvE, _, _, _, _, _, _, _, _, _, _,
+      r_niE, r_aiE, r_noE, _, _, hwrE, _, hin_orE⟩, _⟩, _⟩ := hpreE'
+    subst hstrmPE hspE
+    have eE : dwE.stBid = dw.stBid := by
+      have := (List.cons.inj hargsE).1
+      simp only [Val.ptr.injEq, and_true] at this
+      exact this.symm
+    have esE := Option.some.inj (hinvE.1.2.2.2.2.2.2.2.1.symm.trans (by rw [eE]; exact hstrmE))
+    simp only [Val.ptr.injEq] at esE
+    obtain ⟨esE1, esE2⟩ := esE
+    subst sbE soffE
+    have e1 := Option.some.inj (r_niE.symm.trans rniE)
+    have e2 := Option.some.inj (r_aiE.symm.trans raiE)
+    have e3 := Option.some.inj (r_noE.symm.trans rnoE)
+    subst nIE aIE nOE'
+    -- input block untouched
+    have hinblk : ∀ b, aIn < aInE → PtrBlock nInE = some b → s4.mem.blocks b = sh.mem.blocks b := by
+      intro b hlt hb
+      rcases hinE with hE0 | ⟨hdE, hneE⟩
+      · omega
+      rcases hin_orE with h0 | ⟨hrdE, _⟩
+      · omega
+      have hnS := hdE b hb
+      simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
+      have hbo : b ≠ ob := fun e => hneE (by rw [hb, hnOE, e])
+      obtain ⟨ib, ioff, blkI, hpI, hbI, _⟩ := hrdE
+      rw [hpI] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+      obtain ⟨ib', ioff', e1', e2', hbib⟩ := hnil hlt
+      have hsome : (sh.mem.blocks ib).isSome = true := by
+        rw [hpI] at e1'; simp only [Val.ptr.injEq] at e1'; obtain ⟨rfl, _⟩ := e1'
+        rw [hbib, hbI]; rfl
+      have h3 := hframe ib hnS.1.1 hnS.1.2.2.2.2 hsome
+      have h4 : s4.mem.blocks ib = s3.mem.blocks ib := hfr4.1 ib (by rw [h3]; exact hsome) (by
+        rintro (e | e | ⟨hc, _⟩ | ⟨_, hc⟩)
+        · exact hnS.2 e
+        · exact hnS.1.1 e
+        · exact absurd hc (by decide)
+        · rw [hob'] at hc; exact hbo (Option.some.inj hc).symm)
+      exact h4.trans h3
+    -- output relation
+    have hrelsh : DsOutRel s0.mem sh.mem nOE aOE nOut aOut := by
+      refine ⟨haOle, fun h => ⟨hnoe h, fun b0 o0 hb0 => ds_por_of_eq ?_⟩, hnol⟩
+      have hb : PtrBlock nOE = some b0 := by rw [hb0]; rfl
+      have hnS := hdisjO b0 hb
+      obtain ⟨_, _, blkE, hpE, hbE, _⟩ := hwrE
+      rw [hpE] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+      exact hfrE.1 _ (by rw [hbE]; rfl) (by
+        rintro (e | e | ⟨hc, _⟩)
+        · exact hnS (Or.inr e)
+        · exact hnS (Or.inl e)
+        · omega)
+    have hwrsh : Writable sh.mem nOut aOut := by
+      rcases hwr with h0 | h
+      · omega
+      · exact h
+    have hrel3 : DsOutRel s0.mem s3.mem nOE aOE nOut aOut := ds_out_frame hrelsh (fun b hb => by
+      rw [hnOE] at hb; cases hb
+      have hnS := hdisO ob hob'
+      simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
+      obtain ⟨_, _, blkS, hpS, hbS, _⟩ := hwrsh
+      rw [hob] at hpS; cases hpS
+      exact hframe _ hnS.1.1 hnS.1.2.2.2.2 (by rw [hbS]; rfl))
+    rw [hob] at hrel3 hwr3'
+    have hout := ds_out_write hrel3 (k := pend') (by rw [← hmin]; exact Nat.min_le_right _ _) hwr3' (by rw [← hob]; exact hrdO) hpresO
+    rw [← hno', ← hao4] at hout
+    have heq : (deflateEmitTuple prog.tags s4.mem dw aIn flA.toInt).1 =
+        (deflateEmitTuple prog.tags sh.mem dw aIn flA.toInt).1 := by
+      simp only [deflateEmitTuple]
+      rw [hN "lookahead" (by decide), hN "match_available" (by decide), hI "level" (by decide),
+        hN "strstart" (by decide), hI "block_start" (by decide)]
+    have hsoff : 0 ≤ soffA.toInt := by
+      obtain ⟨_, _, blkT, hpT, _, _, hinT, _⟩ := htc
+      cases hpT
+      exact (inBounds_iff.mp hinT).1
+    have hfoot := ds_foot (aOut := availOut') (aOE := aOE) hC4 hinv4 hsoff hsbo
+      (fun h => hdisjO sbA h (Or.inr rfl)) (by
+        have hp0 : 0 < pend' := by rw [hhdr]; omega
+        have hpa : pend' ≤ aOut := by rw [← hmin]; exact Nat.min_le_right _ _
+        rw [hao4]; exact Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.lt_of_lt_of_le hp0 hpa) hp0) haOle)
+    obtain ⟨ti, hti⟩ := htiL
+    refine ⟨⟨hlib4', dw, sbA, soffA, nInE, aInE, nOE, aOE, nIn, aIn, nextOut', availOut', est.symm, hpreE, hstrmE,
+      rniE, raiE, rnoE, raoE, fw_typedCell_meta' htc3 hpres4, hinv4,
+      ⟨hlf4, by rw [hN "sym_next" (by decide)]; exact hx.2⟩, hpz4 rfl, r_pd4,
+      ⟨ti, by unfold readNatField?; rw [hz "total_in" (by simp)]; exact hti⟩, (hacc4 hacc3).2.1,
+      (hz "next_in" (by simp)).trans rni,
+      by unfold readNatField?; rw [hz "avail_in" (by simp)]; exact rai, r_no', r_ao', haIle, hout.1, hnie,
+      fun hlt => ?_, ?_, fun h => (hout.2.1 h).1, hout.2.2, Or.inr (by rw [hao4]; exact hwr4),
+      fun fld hf => ?_, fun hlt bks' ss' h1 h2 => hbsE hlt bks' ss' (by rw [← hI "block_start" (by decide)]; exact h1)
+        (by rw [← hN "strstart" (by decide)]; exact h2),
+      Nat.le_trans (Nat.le_of_eq heq) hemit,
+      fun hA => hacc4 (((haccL hA).congr_block (hfp.1 sbA hsbS (fun h => h.elim hsb'.1 hsb'.2.2.2.2))).congr_block
+        (hs23 sbA hsb'.2.2.2.2)),
+      (hz "msg" (by simp)).trans hmsgE, hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, hinE,
+      hfoot.2.2.2.2⟩, fun sb' soff' a a' h1 h2 h3 => ?_⟩
+    · obtain ⟨ib, ioff, e1', e2', hbib⟩ := hnil hlt
+      exact ⟨ib, ioff, e1', e2', (hinblk ib hlt (by rw [e1']; rfl)).trans hbib⟩
+    · rcases hrdi with h0 | hrd
+      · exact Or.inl h0
+      rcases Nat.eq_zero_or_pos aIn with h0 | hpos
+      · exact Or.inl h0
+      right
+      rcases hinE with hE0 | ⟨hdE, hneE⟩
+      · omega
+      obtain ⟨b, off, blk, rfl, hb, hrest⟩ := hrd
+      have hbE : PtrBlock nInE = some b := by
+        rcases Nat.lt_or_ge aIn aInE with hlt | hge
+        · obtain ⟨ib, ioff, e1', e2', _⟩ := hnil hlt
+          simp only [Val.ptr.injEq] at e2'; obtain ⟨rfl, _⟩ := e2'; rw [e1']; rfl
+        · rw [← hnie (by omega)]; rfl
+      have hnS := hdE b hbE
+      simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
+      have hbo : b ≠ ob := fun e => hneE (by rw [hbE, hnOE, e])
+      have h3 := hframe b hnS.1.1 hnS.1.2.2.2.2 (by rw [hb]; rfl)
+      have h4 : s4.mem.blocks b = s3.mem.blocks b := hfr4.1 b (by rw [h3, hb]; rfl) (by
+        rintro (e | e | ⟨hc, _⟩ | ⟨_, hc⟩)
+        · exact hnS.2 e
+        · exact hnS.1.1 e
+        · exact absurd hc (by decide)
+        · rw [hob'] at hc; exact hbo (Option.some.inj hc).symm)
+      exact readable_congr_block (h4.trans h3) ⟨b, off, blk, rfl, hb, hrest⟩
+    · refine (hrf4 fld (fun hm => ?_)).trans (hfz fld hf)
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl <;> exact absurd hf (by decide)
+    · rw [← est] at h1
+      have e := Option.some.inj (h1.symm.trans hstrmE)
+      simp only [Val.ptr.injEq] at e
+      obtain ⟨e1, e2⟩ := e
+      subst sb' soff'
+      have ea := Option.some.inj (h2.symm.trans raoE)
+      have eb := Option.some.inj (h3.symm.trans r_ao')
+      subst ea eb
+      have hp0 : 0 < pend' := by rw [hhdr]; omega
+      have hpa : pend' ≤ aOut := by rw [← hmin]; exact Nat.min_le_right _ _
+      rw [hao4]; exact Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.lt_of_lt_of_le hp0 hpa) hp0) haOle
+  intro dw2 sb2 soff2 lft2 len2 hs2 hstrm2 hinv2' hl2 hn2
+  rw [hregs4] at hs2 hl2 hn2
+  have est2 : dw2.stBid = dw.stBid := by
+    have := hs2.symm.trans hsh_s
+    simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at this
+    exact this
+  have edw2 := ds_dw_unique hinv2'.1 hinv4.1 est2
+  subst edw2
+  have hstrm4 : readField? prog.tags s4.mem (.ptr dw2.stBid 0) "internal_state" "strm" = some (.ptr sbA soffA) :=
+    (hrf4 "strm" (by decide)).trans hinvL.1.2.2.2.2.2.2.2.1
+  have es := Option.some.inj (hstrm2.symm.trans hstrm4)
+  simp only [Val.ptr.injEq] at es
+  obtain ⟨es1, es2⟩ := es
+  subst sb2 soff2
+  have el := hl2.symm.trans hleftA
+  have en := hn2.symm.trans hlenA
+  simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at el en
+  subst el en
+  have hz : ∀ fld, fld ∈ (["next_in", "avail_in", "total_in", "data_type", "msg"] : List String) →
+      readField? prog.tags s4.mem (.ptr sbA soffA) "z_stream_s" fld =
+        readField? prog.tags sh.mem (.ptr sbA soffA) "z_stream_s" fld := fun fld hf =>
+    (hzfl4 fld hf).trans (readField?_congr_block _ hsbE)
+  have hai4 : readNatField? prog.tags s4.mem (.ptr sbA soffA) "z_stream_s" "avail_in" = some aIn := by
+    unfold readNatField?; rw [hz "avail_in" (by simp)]; exact rai
+  have eaI : aInA = aIn := Option.some.inj (haiA.symm.trans rai)
+  subst eaI
+  have hob' : PtrBlock nOut = some ob := by rw [hob]; rfl
+  have hnOE : PtrBlock nOE = some ob := by
+    rcases Nat.lt_or_ge aOut aOE with hlt | hge
+    · obtain ⟨ob2, ooff2, e1, e2, _, _⟩ := hnol hlt
+      rw [e2] at hob'; rw [e1]; exact hob'
+    · rw [← hnoe (by omega)]; exact hob'
+  have hblk : ∀ b, PtrBlock nIn = some b → PtrBlock nInE = some b := by
+    intro b hb
+    rcases Nat.lt_or_ge aInA aInE with hlt | hge
+    · obtain ⟨ib, ioff, e1, e2, _⟩ := hnil hlt
+      rw [e2] at hb; rw [e1]; exact hb
+    · rw [← hnie (by omega)]; exact hb
+  refine ⟨nIn, aInA, (hz "next_in" (by simp)).trans rni, hai4, by split at hlenvA <;> omega, ?_, ?_, ?_, ?_⟩
+  · rcases hrdi with h0 | hrd
+    · exact Or.inl h0
+    rcases Nat.eq_zero_or_pos aInA with h0 | hpos
+    · exact Or.inl h0
+    right
+    rcases hinE with hE0 | ⟨hdE, hneE⟩
+    · omega
+    obtain ⟨b, off, blk, rfl, hb, _⟩ := hrd
+    have hbE := hblk b rfl
+    have hnS := hdE b hbE
+    simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
+    have hbo : b ≠ ob := fun e => hneE (by rw [hbE, hnOE, e])
+    have h3 := hframe b hnS.1.1 hnS.1.2.2.2.2 (by rw [hb]; rfl)
+    have h4 : s4.mem.blocks b = s3.mem.blocks b := hfr4.1 b (by rw [h3, hb]; rfl) (by
+      rintro (e | e | ⟨hc, _⟩ | ⟨_, hc⟩)
+      · exact hnS.2 e
+      · exact hnS.1.1 e
+      · exact absurd hc (by decide)
+      · rw [hob'] at hc; exact hbo (Option.some.inj hc).symm)
+    exact readable_congr_block (h4.trans h3) ⟨b, off, blk, rfl, hb, by assumption⟩
+  · rcases Nat.eq_zero_or_pos aInA with h0 | hpos
+    · exact Or.inl h0
+    right
+    rcases hinE with hE0 | ⟨hdE, hneE⟩
+    · omega
+    refine ⟨fun b hb => hdE b (hblk b hb), fun nO hnO hpp => ?_⟩
+    have enO := Option.some.inj (hnO.symm.trans r_no')
+    subst enO
+    rw [hno'] at hpp
+    obtain ⟨b, hb⟩ : ∃ b, PtrBlock nIn = some b := ⟨ob, hpp⟩
+    have hbE := hblk b hb
+    rw [hpp] at hb
+    exact hneE (by rw [hbE, hnOE, ← Option.some.inj hb])
+  · obtain ⟨ti, hti⟩ := htiL
+    exact ⟨ti, by unfold readNatField?; rw [hz "total_in" (by simp)]; exact hti⟩
+  · intro l f hl hf h1
+    rw [hregs4] at hl hf
+    have el := hl.symm.trans hlastA
+    have ef := ((hregsA "flush" (by decide)).symm.trans hf).symm.trans hflA
+    simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at el ef
+    subst el ef
+    by_cases hc : f.toInt = 4 ∧ allA = 1
+    · exact ⟨hc.1, hallIff.mp hc.2⟩
+    · rw [hlastv] at h1; simp only [hc, ↓reduceIte] at h1; exact absurd h1 (by decide)
+
+theorem ds_postflush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s4 : SymState} {n : Nat}
+    {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {mb used : BitVec IntKind.u32.bits}
+    (hr0 : s0.regs = dsRegs0 stBid flush mb used) (hmid : DsMidB3 prog gEnv m0 os0 s0 n s4) :
+    DsPostFlush prog gEnv m0 os0 s4 := (ds_postflush_full hr0 hmid).1
 
 end Zlib.Proof

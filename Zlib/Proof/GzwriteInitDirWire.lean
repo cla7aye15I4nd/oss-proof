@@ -17,10 +17,12 @@ def GzInitDeflHyp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt
   ∀ m os gz m'' os', GzInitInOk prog gEnv m0 os0 m os gz m'' os' →
     ∀ n ob m3 os3 m4, MallocPost m'' os' [.int .u64 n] (.ptr ob 0) m3 os3 →
       Sem.writeVal m3 gz gzwOffOut (CTy.int IntKind.u8).ptr (.ptr ob 0) = some m4 →
+      (∀ want, readNatField? prog.tags m (.ptr gz 0) "gz_state" "want" = some want → n.toNat = want) →
       ∀ kk : ContPost,
         kk.normal = (fun s1 => vcStmtListGen true prog zlibPointerConfig specs.toContracts gEnv (.int .i32)
           (gzInitK prog gEnv m0 os0 m os gz) s1 (gzInitBodyList.drop 5)) →
         kk.onReturn = (gzInitK prog gEnv m0 os0 m os gz).onReturn →
+        readIntField? prog.tags m (.ptr gz 0) "gz_state" "direct" = some 0 →
         ∀ level strat, readIntField? prog.tags m (.ptr gz 0) "gz_state" "level" = some level →
           readIntField? prog.tags m (.ptr gz 0) "gz_state" "strategy" = some strat →
         ∀ m1 m2 m5, MemMutRange m4 m1 gz 200 208 → MemMutRange m1 m2 gz 208 216 → MemMutRange m2 m5 gz 216 224 →
@@ -30,7 +32,7 @@ def GzInitDeflHyp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt
           ∀ (vb : BlockId) (hle : m5.nextBlock ≤ vb) (base : UInt64),
             DeflateInit2Pre prog gEnv m0 os0 (gzwVerMem m5 vb hle base) os3
               (gzwDeflArgs prog gz vb (BitVec.ofInt 32 level) (BitVec.ofInt 32 strat)) ∧
-            ∀ rv m6 os6, FrozenDeflateInit2Post prog gEnv m0 os0 (gzwVerMem m5 vb hle base) os3
+            ∀ rv m6 os6, DeflateInit2PostW prog gEnv m0 os0 (gzwVerMem m5 vb hle base) os3
               (gzwDeflArgs prog gz vb (BitVec.ofInt 32 level) (BitVec.ofInt 32 strat)) rv m6 os6 →
               ∀ r : BitVec 32, rv = .int .i32 r →
               vcStmtListGen true prog zlibPointerConfig specs.toContracts gEnv (.int .i32) (gzwDirK kk)
@@ -40,10 +42,10 @@ def GzInitDeflHyp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt
 theorem gzInitDirRest_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+      (DeflateInit2Pre prog gEnv m0 os0) (DeflateInit2PostW prog gEnv m0 os0))
     (HD : GzInitDeflHyp (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzInitSpecs h userExt D)) :
     GzInitDirRestHyp (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzInitSpecs h userExt D) := by
-  intro m os gz m'' os' hok n ob m3 os3 m4 hpo3 hw4 kk hkn hkr
+  intro m os gz m'' os' hok n ob m3 os3 m4 hpo3 hw4 hnw kk hkn hkr hdir
   have hok0 := hok
   obtain ⟨gw0, n0, bid, m', hgz0, hp, hpo0, _, hw0⟩ := hok
   obtain ⟨gw, hargs, hstep, _⟩ := hp
@@ -97,7 +99,7 @@ theorem gzInitDirRest_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have := gzState_strm_member hsat6 (zStreamLayoutOK_of_init h); rw [h136] at this; exact this
   refine gzInit_dirRest h D hsat6 hst6 (by vc_field_vals_tac) (by vc_field_vals_tac) ?_
   intro m1 m2 m7 hm1 hm2 hm7 hza hzf hop vb hle7 base
-  exact HD m os gw.gzBid m'' os hok0 n ob m3 os m4 ⟨rfl, hle3, hres3⟩ hw4 kk hkn hkr level strat f8 f9
+  exact HD m os gw.gzBid m'' os hok0 n ob m3 os m4 ⟨rfl, hle3, hres3⟩ hw4 hnw kk hkn hkr hdir level strat f8 f9
     m1 m2 m7 hm1 hm2 hm7 hza hzf hop vb hle7 base
 
 end Zlib.Proof

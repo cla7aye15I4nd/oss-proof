@@ -15,7 +15,7 @@ theorem gzAvail_regs_inj {A A' Q Q' : Nat} {b b' : BlockId} {n1 n2 q1 q2 p1 p2 :
     A' = A ∧ Q' = Q ∧ b' = b ∧ n2 = n1 ∧ q2 = q1 ∧ p2 = p1 ∧ r2 = r1 := by
   simp only [List.cons.injEq, Prod.mk.injEq, Val.int.injEq, Val.ptr.injEq, true_and] at h
   obtain ⟨⟨hv, hn⟩, ⟨⟨hb, hq⟩, hqt⟩, ⟨_, hpt⟩, hr⟩ := h
-  exact ⟨(gzAvail_bv32_ofNat_inj hA hA' (eq_of_heq hv)).symm, (int64_ofNat_inj_lt hQ hQ' hq).symm, hb.symm,
+  exact ⟨(gzAvail_bv32_ofNat_inj hA hA' (eq_of_heq hv)).symm, (gzr_int64_ofNat_inj_lt hQ hQ' hq).symm, hb.symm,
     hn.symm, hqt.symm, hpt.symm, hr.symm⟩
 
 theorem gzAvail_memMut_step {m0 m1 m2 : Mem} {b : BlockId} {j : Nat}

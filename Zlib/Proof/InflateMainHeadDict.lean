@@ -128,7 +128,7 @@ theorem vc_check_adler_e {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
 
 /-- Break of a header mode into `TYPE` (rank 3 → 1). -/
 theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFields} {sv : IfStkVals}
-    {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hc' : IfCore ctx rv' sf' sv s')
+    {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hTI : HdTotalsInv ctx) (hc' : IfCore ctx rv' sf' sv s')
     (hsf : sf' = { sf with mode := sf'.mode, check := sf'.check })
     (hmode : sf'.mode.toNat = 16191)
     (hmsg : IfMsgOk ctx s'.mem) (hho : IfHeadOk ctx s'.mem)
@@ -142,9 +142,9 @@ theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFiel
       ⟨by rw [hsf], by omega, by omega, by omega, Or.inl (by rw [hsf]),
         fun _ => by rw [hsf]; exact hw8⟩ hc.base hc'.base hc.frame hc'.frame
   have hmeas : ifMeas ctx s = ifMeasOf sf.mode.toNat rv.left rv.have_ rv.bits :=
-    ifMeas_eq hc hc.state_at.readNat_mode
+    ifMeas_eq hc hc.state_at.hd_readNat_mode
   have hmeas' : ifMeas ctx s' = ifMeasOf sf'.mode.toNat rv'.left rv'.have_ rv'.bits :=
-    ifMeas_eq hc' hc'.state_at.readNat_mode
+    ifMeas_eq hc' hc'.state_at.hd_readNat_mode
   have hlo := h.lo; have hhi := h.hi
   have hnt : ifTerminal sf.mode.toNat = false := by
     show (decide (16208 ≤ sf.mode.toNat) || decide (sf.mode.toNat < 16180)) = false
@@ -158,7 +158,8 @@ theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFiel
     simp only [n1, n2, n3, ↓reduceIte]
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ hmsg rfl (fun _ => hret.trans h.ret0)
     (by rw [hsf]; exact h.headC) hho (by omega)
-    (fun h1 => by have e0 : M_HEAD = 16180 := rfl; omega)⟩
+    (fun h1 => by have e0 : M_HEAD = 16180 := rfl; omega)
+    ⟨fun _ => by omega, by rw [hsf]; exact h.ws, hTI _ _ _ _ hc'⟩⟩
   · refine Nat.lt_of_lt_of_le ?_ h.meas
     rw [hmeas, hmeas', hmode]
     exact ifMeasOf_lt_of_rank hnt hprog (by rw [hrk]; decide)
@@ -203,7 +204,7 @@ def dictidTail (ctx : IfCtx) (strict : Bool) : List AnnStmt :=
   [ ifNeedAnnM ctx strict 32,
     .expr (.assign .eq (.arrow (.var "strm") "adler") (.assign .eq (.arrow (.var "state") "check") zswapE)),
     ifInitBitsAnn,
-    .expr (ifSetMode "DICT") ]
+    .expr (hdSetMode "DICT") ]
 
 theorem ifSwitchList_dictid (ctx : IfCtx) (strict : Bool) :
     (ifSwitchList.drop 58).take 5 = .caseStmt 16189 .nop :: AnnStmt.eraseList (dictidTail ctx strict) :=
@@ -227,7 +228,7 @@ theorem vc_dictid_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
       (nbv := BitVec.ofInt IntKind.i32.bits ((32 : Nat) : Int)) h.core (by decide) rfl
       (fun rv1 s1 K _ _ _ hK => by rcases s1; rw [vcExprR_lit_mk]; exact hK) ?_ ?_
     · intro rv' s' hc' h0 _ hag hmem _
-      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem)
+      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem hK.tot)
     · intro rv' s' hc' hlo _ hag hhv hmem hos
       exact ⟨rv', hc', hlo, hag, hhv, hmem, hos⟩
   rintro s2 ⟨rv2, hc2, hlo2, hag2, hhv2, hmem2, _⟩
@@ -267,7 +268,7 @@ theorem vc_dictid_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     rw [ctx.h.prog_tags_eq]; exact enumConst_DICT
   rcases s4 with ⟨regs4, stk4, m4, os4⟩
   change vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k _
-    (.expr (ifSetMode "DICT") :: rest)
+    (.expr (hdSetMode "DICT") :: rest)
   refine if_seq1 (fun s5 => IfCore ctx { rv2 with hold := 0, bits := 0 }
       { { sf with check := ck3 } with mode := BitVec.ofNat 32 16190 } sv s5 ∧
       SetFr ctx ⟨regs4, stk4, m4, os4⟩ s5) (fun _ => rfl) (fun lbl => hrest lbl)
@@ -286,7 +287,7 @@ def ifDictAdlerE : CExpr :=
     (.call (.var "adler32") [.lit 0 .i64 .L, .lit 0, .lit 0]))
 
 def dictTail : List AnnStmt :=
-  [ dictRetAnn, .expr ifDictAdlerE, .expr (ifSetMode "TYPE") ]
+  [ dictRetAnn, .expr ifDictAdlerE, .expr (hdSetMode "TYPE") ]
 
 theorem ifSwitchList_dict :
     (ifSwitchList.drop 63).take 4 = .caseStmt 16190 .nop :: AnnStmt.eraseList dictTail := rfl
@@ -298,6 +299,7 @@ strictly smaller measure. -/
 theorem vc_dict_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
+    (hTI : HdTotalsInv ctx)
     (hctr : IfHdrContracts ctx contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (h : HdrState ctx n rv sf sv s) (_hmode : sf.mode.toNat = 16190)
@@ -324,7 +326,7 @@ theorem vc_dict_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
     (vc_set_mode hc3 rfl rfl hlu_g henum (by decide) (fun s' hc' _ hblk => ⟨hc', SetFr.of_st hblk⟩)) ?_
   rintro s4 ⟨hc4, hfr4⟩
   have hfr := hfr3.trans hfr4
-  obtain ⟨hlt, hinv'⟩ := hdr_type_brk' h hc4 rfl rfl (h.msg.of_fr h.core.frame hfr)
+  obtain ⟨hlt, hinv'⟩ := hdr_type_brk' h hTI hc4 rfl rfl (h.msg.of_fr h.core.frame hfr)
     (h.headOk.of_fr hfr) (Nat.le_refl _) (Nat.le_refl _) rfl rfl
   exact hnext s4 hlt hinv'
 

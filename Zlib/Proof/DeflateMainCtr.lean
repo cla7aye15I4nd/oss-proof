@@ -52,4 +52,10 @@ theorem dm_ctr_fp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       some (flushPendingSpec h userExt).spec.toCallContract := by
   dm_ctr e9
 
+theorem dm_ctr_psm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (B : DeflateBlockFns prog gEnv m0 os0 userExt) :
+    (deflateMainSpecs h userExt B).toContracts "putShortMSB" =
+      some (putShortMSBSpec h userExt).spec.toCallContract := by
+  dm_ctr e8
+
 end Zlib.Proof

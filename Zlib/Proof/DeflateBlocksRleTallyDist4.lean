@@ -62,9 +62,9 @@ def RleDistEmitGlue (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop
 theorem rleDistBflushVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (hG : RleDistEmitGlue prog gEnv m0 os0) :
-    RleDistBflushVC prog gEnv m0 os0 userExt ffw ftfb ffp := by
+    RleDistBflushVC prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   intro K s0 r m ma m5 os n ml stBid flush sb soff dw litBuf sn oldL oldD hl1 hl2 hr0 hs0 hmid hbm hrd h3 h258
     hrun hst hinv hlb hsn hrdLm hrdDm htbm hsn5 hrdL5 hrdD5 hbytes hN
   subst hst
@@ -195,6 +195,6 @@ noncomputable def deflateRleSpec_closedAll10 {prog : Prog} {gEnv : Env} {m0 : Me
     (hG : RleDistEmitGlue prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  deflateRleSpec_closedAll9 h userExt hHdrSmall (rleDistBflushVC_of h userExt _ _ _ hG)
+  deflateRleSpec_closedAll9 h userExt hHdrSmall (rleDistBflushVC_of h userExt _ _ _ _ hG)
 
 end Zlib.Proof

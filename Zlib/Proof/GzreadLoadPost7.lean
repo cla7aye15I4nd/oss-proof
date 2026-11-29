@@ -40,7 +40,7 @@ theorem post (F : GzLoadFin prog gEnv m0 os0 m os gw bb bo len hb hoff mf osf hv
     ?ob, fun h1 => absurd h1 (by decide), fun _ h0 => ⟨⟨eof', F.eof, (bud0 h0).1⟩, (bud0 h0).2⟩,
     fun _ hpos => F.budpos hpos, F.budle, fun fld hfld => ?_, fun fld hfld => ?_, F.eff.2.2.1, F.stepPost⟩,
     fun gb bp ln hb' ho' ha => ?_, gw, gw, .ptr bb (Int64.ofNat bo), len, hb, hoff, mrE gw.gzBid bb bo len hb hoff,
-    fun _ => False, rfl, ?eff, ?foot⟩, gw, gw, .ptr bb (Int64.ofNat bo), len, hb, hoff, rfl,
+    fun _ => False, rfl, ?eff, ?foot⟩, gw, gw, .ptr bb (Int64.ofNat bo), len, hb, hoff, rfl, F.step,
     ⟨F.stepPost, mrE gw.gzBid bb bo len hb hoff, fun _ => False, ?eff, ?foot⟩, rfl, rfl, rfl, ?ob⟩
   · have hsz : bo + len.toNat ≤ bblk.size := by
       obtain ⟨_, _, blkw, hpw, hbw, _, hin⟩ := F.wr

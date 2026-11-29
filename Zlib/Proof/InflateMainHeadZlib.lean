@@ -52,7 +52,7 @@ theorem vc_if_bad {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   refine hev _ (fun ik v t mv mh hP => ?_)
   unfold vcBranch vcTruthy
   refine ⟨fun _ => ?_, fun heq => hnorm (hP (Classical.not_not.mp heq))⟩
-  unfold ifBadBlock ifMsg ifSetMode
+  unfold ifBadBlock ifMsg hdSetMode
   rw [vcStmtGen_block_cons_mk]
   refine vc_bad_msg_fr hsz hc (fun s' bid hc' _ hr hst _ hin hrd hblk hfr => ?_)
   dsimp only
@@ -67,14 +67,14 @@ def HeadCheckEval (ctx : IfCtx) (contracts : ContractEnv) : Prop :=
 
 def HeadMethodEval (ctx : IfCtx) (contracts : ContractEnv) : Prop :=
   ∀ rv sf sv s, IfCore ctx rv sf sv s →
-    CondEval ctx contracts s (.binary .ne (ifBitsE 4) (.lit 8)) True
+    CondEval ctx contracts s (.binary .ne (hdBitsE 4) (.lit 8)) True
 
 def HeadLenVC (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv) : Prop :=
   ∀ rv sf sv s (k : ContPost), IfCore ctx rv sf sv s →
     (∀ s', IfCore ctx { rv with len := .int .u32 (BitVec.ofNat 32 (rv.hold % 16 + 8)) } sf sv s' →
       s'.mem = s.mem → s'.os = s.os → k.normal s') →
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
-      (.expr (.assign .eq (.var "len") (.binary .add (ifBitsE 4) (.lit 8))))
+      (.expr (.assign .eq (.var "len") (.binary .add (hdBitsE 4) (.lit 8))))
 
 def HeadWinEval (ctx : IfCtx) (contracts : ContractEnv) : Prop :=
   ∀ rv sf sv s (L : Nat), IfCore ctx rv sf sv s → rv.len = .int .u32 (BitVec.ofNat 32 L) →
@@ -111,7 +111,7 @@ theorem wbits_cases {ctx : IfCtx} {m : Mem} {sf : IfFields}
   rw [← e1]; exact hc2
 
 theorem head_final_brk {ctx : IfCtx} {rv rv3 : IfRegs} {sf sf' : IfFields} {sv : IfStkVals}
-    {s s' : SymState} {L : Nat} (hstep : IfInvStep ctx) (he : HeadEntry ctx rv sf sv s)
+    {s s' : SymState} {L : Nat} (hstep : IfInvStep ctx) (hTI : HdTotalsInv ctx) (he : HeadEntry ctx rv sf sv s)
     (hc' : IfCore ctx { rv3 with hold := 0, bits := 0 } sf' sv s') (hmsg : IfMsgOk ctx s'.mem)
     (hho : IfHeadOk ctx s'.mem)
     (hpost : HeadSetPost sf sf' L) (hL : 8 ≤ L ∧ L ≤ 15)
@@ -122,9 +122,9 @@ theorem head_final_brk {ctx : IfCtx} {rv rv3 : IfRegs} {sf sf' : IfFields} {sv :
   have hc := he.core
   obtain ⟨hsf', hmode', hwb'⟩ := hpost
   have hmeas : ifMeas ctx s = ifMeasOf M_HEAD rv.left rv.have_ rv.bits := by
-    rw [ifMeas_eq hc hc.state_at.readNat_mode, he.mode]
+    rw [ifMeas_eq hc hc.state_at.hd_readNat_mode, he.mode]
   have hmeas' : ifMeas ctx s' = ifMeasOf sf'.mode.toNat rv3.left rv3.have_ 0 :=
-    ifMeas_eq hc' hc'.state_at.readNat_mode
+    ifMeas_eq hc' hc'.state_at.hd_readNat_mode
   have hwc := wbits_cases he.inv hc.state_at
   have hinv' : InflateStateInv ctx.prog.tags ctx.gEnv s'.mem ctx.strm ctx.iw := by
     refine hstep s.mem s'.mem s.os s'.os sf sf' he.inv hc.state_at hc'.state_at
@@ -146,7 +146,9 @@ theorem head_final_brk {ctx : IfCtx} {rv rv3 : IfRegs} {sf sf' : IfFields} {sv :
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ hmsg rfl
     (fun _ => hret.trans he.ret0) ?_ hho
     (fun h => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1] at h; exact absurd h (by decide)))
-    (fun h => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1] at h; exact absurd h (by decide)))⟩
+    (fun h => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1] at h; exact absurd h (by decide)))
+    ⟨fun _ => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1]; decide), by rw [hsf']; exact he.ws,
+      hTI _ _ _ _ hc'⟩⟩
   · rw [hmeas, hmeas']
     exact ifMeasOf_lt_of_prog (by decide) (by unfold ifProg; rw [hleft]; omega)
   · intro hm0 hb0 hhv
@@ -163,8 +165,8 @@ theorem head_meas_needbits {ctx : IfCtx} {rv rv2 : IfRegs} {sf : IfFields} {sv :
     {s s2 : SymState} (he : HeadEntry ctx rv sf sv s) (hc2 : IfCore ctx rv2 sf sv s2)
     (hag : NbAgree rv rv2) : ifMeas ctx s2 = ifMeas ctx s := by
   have hrd2 : readNatField? ctx.prog.tags s2.mem ctx.st "inflate_state" "mode" = some sf.mode.toNat :=
-    hc2.state_at.readNat_mode
-  rw [ifMeas_eq hc2 hrd2, ifMeas_eq he.core he.core.state_at.readNat_mode]
+    hc2.state_at.hd_readNat_mode
+  rw [ifMeas_eq hc2 hrd2, ifMeas_eq he.core he.core.state_at.hd_readNat_mode]
   unfold ifMeasOf ifProg
   rw [hag.2.2.2.2.2.2.1, hag.2.2.2.2.2.2.2.2]
 
@@ -175,6 +177,7 @@ def hzL (rv2 : IfRegs) : Nat := rv2.hold / 2 ^ 4 % 16 + 8
 def hzR4 (rv2 : IfRegs) : IfRegs := { hzR3 rv2 with len := .int .u32 (BitVec.ofNat 32 (hzL rv2)) }
 
 theorem headZlibVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
+    (hTI : HdTotalsInv ctx)
     (hstep : IfInvStep ctx) (hchk : HeadCheckEval ctx contracts)
     (hmeth : HeadMethodEval ctx contracts) (hlen : HeadLenVC ctx strict contracts)
     (hwin : HeadWinEval ctx contracts) (hset : HeadSetVC ctx strict contracts) :
@@ -195,12 +198,12 @@ theorem headZlibVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
         s'.mem.blocks b = sx.mem.blocks b) →
       k.onBreak s' := by
     intro rvx sx s' bid hcx hmx hhx _ _ _ hc' hin hrd hblk hfrx
-    obtain ⟨hlt, hinv'⟩ := hdr_bad_brk hstep hcx (by rw [hmx]; exact hinv2) hnt he.headC
+    obtain ⟨hlt, hinv'⟩ := hdr_bad_brk hstep hTI he.ws hcx (by rw [hmx]; exact hinv2) hnt he.headC
       (by rw [hmx]; exact hho2) hfrx
       (fun a b => by have := hcons2 a b; omega) hc' hin hrd hblk
     refine hK.brk s' ?_ hinv'
     have : ifMeas ctx sx ≤ ifMeas ctx s2 := by
-      rw [ifMeas_eq hcx hcx.state_at.readNat_mode, ifMeas_eq hc2 hc2.state_at.readNat_mode]
+      rw [ifMeas_eq hcx hcx.state_at.hd_readNat_mode, ifMeas_eq hc2 hc2.state_at.hd_readNat_mode]
       simp only [ifMeasOf, hnt, Bool.false_eq_true, ↓reduceIte]
       unfold ifProg; omega
     omega
@@ -268,7 +271,7 @@ theorem headZlibVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     have : m7 = s6.mem := hm7
     rw [this]; exact hho6
   obtain ⟨hlt, hinv'⟩ := head_final_brk (rv3 := hzR4 rv2)
-    hstep he hc7 hmsg7 hho7 hp6 ⟨hL8, hL15⟩
+    hstep hTI he hc7 hmsg7 hho7 hp6 ⟨hL8, hL15⟩
     (by show 8 * rv2.have_ < _; omega) hag.2.2.2.2.2.2.1 hag.2.2.2.2.1 hag.1
     (fun a b => by have := hcons2 a b; show rv2.have_ < _; omega)
   exact hK.brk _ (hn ▸ hlt) hinv'

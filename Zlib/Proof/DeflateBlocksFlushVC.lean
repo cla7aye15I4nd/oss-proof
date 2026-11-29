@@ -182,7 +182,7 @@ theorem fbTfb_coerce (m : Mem) (v : Val) (hv : v = .null ∨ ∃ b o, v = .ptr b
 theorem fbTfbCall_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     {ffw : FillWindowSpec2 prog gEnv m0 os0 userExt} {ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt}
-    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt}
+    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {flm : LongestMatchSpecB prog gEnv m0 os0 userExt}
     {r : RegEnv} {m : Mem} {os : OSState} {stBid winBid : BlockId} {bs : Int} {ss : Nat} {lastV : Int}
     {K : SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy))
@@ -200,11 +200,11 @@ theorem fbTfbCall_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       ∀ m1 os1, FrozenTrFlushBlockPost prog gEnv m0 os0 m os
         [.ptr stBid 0, bufPtr, .int .u64 storedLen, .int .i32 (BitVec.ofInt 32 lastV)] .void m1 os1 →
         K { regs := r, stack := [], mem := m1, os := os1 } [] []) :
-    vcExprDiscard prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv
+    vcExprDiscard prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv
       { regs := r, stack := [], mem := m, os := os } [] [] (fbTfbCall lastV) K := by
   have hok := internalStateLayoutOK_of_init h
   have hsym : ftfb.spec.sym = "_tr_flush_block" := ftfb.sym_eq
-  have hctr : (deflateBlocksSpecEnv ffw ftfb ffp).toContracts "_tr_flush_block" =
+  have hctr : (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts "_tr_flush_block" =
       some ftfb.spec.toCallContract := by
     dsimp only [deflateBlocksSpecEnv]
     rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [ffp.sym_eq]; decide), ← hsym,
@@ -231,7 +231,7 @@ theorem fbTfbCall_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨trivial, ?_⟩
   rw [hbs_rt, hz_rt]
   have hrest : ∀ v : Val, (v = .null ∨ (0 ≤ bs ∧ v = .ptr winBid (Int64.ofNat bs.toNat))) →
-      vcCallArgs prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv
+      vcCallArgs prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv
         { regs := r, stack := [], mem := m, os := os } [] []
         [CExpr.cast (CTy.typedef "ulg" (CTy.int IntKind.u64))
           (CExpr.binary BinOp.sub (CExpr.cast (CTy.int IntKind.i64) ((CExpr.var "s").arrow "strstart"))
@@ -356,7 +356,7 @@ theorem vc_assign_blockStart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
 theorem fbFlushPendingCall_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     {ffw : FillWindowSpec2 prog gEnv m0 os0 userExt} {ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt}
-    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt}
+    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {flm : LongestMatchSpecB prog gEnv m0 os0 userExt}
     {r : RegEnv} {m : Mem} {os : OSState} {stBid sb : BlockId} {soff : Int64}
     {K : SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy))
@@ -365,12 +365,12 @@ theorem fbFlushPendingCall_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (hk : FlushPendingPre2 prog gEnv m0 os0 m os [.ptr sb soff] ∧
       ∀ rv m1 os1, FrozenFlushPendingPost prog gEnv m0 os0 m os [.ptr sb soff] rv m1 os1 →
         K { regs := r, stack := [], mem := m1, os := os1 } [] []) :
-    vcExprDiscard prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv
+    vcExprDiscard prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv
       { regs := r, stack := [], mem := m, os := os } [] []
       ((CExpr.var "flush_pending").call [(CExpr.var "s").arrow "strm"]) K := by
   have hok := internalStateLayoutOK_of_init h
   have hsym : ffp.spec.sym = "flush_pending" := ffp.sym_eq
-  have hctr : (deflateBlocksSpecEnv ffw ftfb ffp).toContracts "flush_pending" =
+  have hctr : (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts "flush_pending" =
       some ffp.spec.toCallContract := by
     dsimp only [deflateBlocksSpecEnv]
     rw [SpecEnv.toContracts_apply, ← hsym, Zlib.Proof.SpecEnv.insert_self]; rfl
@@ -398,7 +398,7 @@ theorem fbFlushPendingCall_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
 theorem fbOnlyList_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     {ffw : FillWindowSpec2 prog gEnv m0 os0 userExt} {ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt}
-    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {K : ContPost}
+    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {flm : LongestMatchSpecB prog gEnv m0 os0 userExt} {K : ContPost}
     {r : RegEnv} {m : Mem} {os : OSState} {stBid winBid : BlockId} {bs : Int} {ss : Nat} {lastV : Int}
     (hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy))
     (hreg1 : r.lookup "_tr_flush_block" = none) (hreg2 : r.lookup "flush_pending" = none)
@@ -424,7 +424,7 @@ theorem fbOnlyList_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             FlushPendingPre2 prog gEnv m0 os0 m2 os1 [.ptr sb soff] ∧
             ∀ rv m3 os3, FrozenFlushPendingPost prog gEnv m0 os0 m2 os1 [.ptr sb soff] rv m3 os3 →
               K.normal { regs := r, stack := [], mem := m3, os := os3 }) :
-    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy K
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy K
       { regs := r, stack := [], mem := m, os := os } (fbOnlyList lastV) := by
   unfold fbOnlyList
   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
@@ -535,7 +535,7 @@ def fbAvailStmt (lastV : Int) : AnnStmt :=
 theorem fbAvail_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     {ffw : FillWindowSpec2 prog gEnv m0 os0 userExt} {ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt}
-    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {K : ContPost}
+    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {flm : LongestMatchSpecB prog gEnv m0 os0 userExt} {K : ContPost}
     {r : RegEnv} {m : Mem} {os : OSState} {stBid sb : BlockId} {soff : Int64} {aO : Nat} {lastV : Int}
     (hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy))
     (hstrm : readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff))
@@ -550,7 +550,7 @@ theorem fbAvail_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       K.normal { regs := r, stack := [], mem := m, os := os })
     (hR0 : aO = 0 → lastV = 0 → K.onReturn (.int .u32 0) m os)
     (hR2 : aO = 0 → lastV = 1 → K.onReturn (.int .u32 2) m os) :
-    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy K
+    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy K
       { regs := r, stack := [], mem := m, os := os } (fbAvailStmt lastV) := by
   have hokz := zStreamLayoutOK_of_init h
   obtain ⟨hao32, hao_rf⟩ := readField?_u32_of_readNatField?_bl hokz rfl (by zlib_schema_field_tac) rfl hao
@@ -597,7 +597,7 @@ theorem fbAvail_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       unfold vcBinary vcIntBinOp
       dsimp only [CTy.intKind?, CTy.unqual, CTy.decay, Sem.ofIntCast, FieldDesc.ty]
       refine ⟨trivial, ?_⟩
-      have hret : vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+      have hret : vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
           { normal := fun s' => K.normal (s'.exitBlock r.length ([] : Env).length),
             onBreak := fun s' => K.onBreak (s'.exitBlock r.length ([] : Env).length),
             onContinue := fun s' => K.onContinue (s'.exitBlock r.length ([] : Env).length), onReturn := K.onReturn,
@@ -670,10 +670,10 @@ def FlushBlockObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (K : Con
 theorem flushBlock_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     {ffw : FillWindowSpec2 prog gEnv m0 os0 userExt} {ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt}
-    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {K : ContPost}
+    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {flm : LongestMatchSpecB prog gEnv m0 os0 userExt} {K : ContPost}
     {r : RegEnv} {m : Mem} {os : OSState} {stBid : BlockId} {lastV : Int}
     (hO : FlushBlockObl prog gEnv m0 os0 K r m os stBid lastV) :
-    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy K
+    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy K
       { regs := r, stack := [], mem := m, os := os } (flushBlockAnn lastV) := by
   obtain ⟨hs_r, hreg1, hreg2, hreg_nm, hreg_fs, hlast, winBid, bs, ss, hbs, hbs0, hlen32, hwin, hss, hwb, hk⟩ := hO
   unfold flushBlockAnn fbOnlyList
@@ -686,7 +686,7 @@ theorem flushBlock_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨b1, b2, hk3⟩ := hk2 m2 hbm hrd
   refine ⟨b1, b2, fun rv m3 os3 hp3 => ?_⟩
   obtain ⟨aO, c1, c2, c3, c4, hN, hN0, hR0, hR2⟩ := hk3 rv m3 os3 hp3
-  show vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy _
+  show vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy _
     (SymState.exitBlock { regs := r, stack := [], mem := m3, os := os3 } r.length ([] : Env).length) _
   rw [SymState.exitBlock_self_bl _ rfl rfl, vcStmtListGen_singleton_mk]
   refine fbAvail_vc h hs_r c1 c2 hreg_nm hreg_fs hlast c3 c4 (fun hp => ?_) (fun h1 h2 pdv hpd hp0 => ?_) hR0 hR2
@@ -694,5 +694,16 @@ theorem flushBlock_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [SymState.exitBlock_self_bl _ rfl rfl]; exact hN hp
   · show K.normal (SymState.exitBlock { regs := r, stack := [], mem := m3, os := os3 } r.length ([] : Env).length)
     rw [SymState.exitBlock_self_bl _ rfl rfl]; exact hN0 h1 h2 pdv hpd hp0
+
+
+theorem deflateBlocks_lm_lookup {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
+    (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) :
+    (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts "longest_match" = some flm.spec.toCallContract := by
+  have hsym : flm.spec.sym = "longest_match" := flm.sym_eq
+  dsimp only [deflateBlocksSpecEnv]
+  rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [ffp.sym_eq]; decide),
+    Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [ftfb.sym_eq]; decide),
+    Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [ffw.sym_eq]; decide), ← hsym, Zlib.Proof.SpecEnv.insert_self]; rfl
 
 end Zlib.Proof

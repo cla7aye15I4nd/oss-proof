@@ -47,14 +47,16 @@ def DM3Tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     ∀ dw, dw.stBid = st → DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
     DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw →
     vcStmtListGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
-      (dmKB prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush])
+      (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf)
       { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m3, os := os }
       (dmStmts.drop 8)
 
 /-- State after the leading block (when it falls through). -/
 def DM4St (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 m4 : Mem) (os : OSState)
-    (sb : BlockId) (soff : Int64) (st : BlockId) : Prop :=
-  (m4 = m3 ∧ readNatField? prog.tags m3 (.ptr st 0) "internal_state" "pending" = some 0) ∨
+    (sb : BlockId) (soff : Int64) (st : BlockId) (flush : BitVec IntKind.i32.bits) (lf : Int) : Prop :=
+  (m4 = m3 ∧ readNatField? prog.tags m3 (.ptr st 0) "internal_state" "pending" = some 0 ∧
+    (readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0 → lf = flush.toInt →
+      flush.toInt ≠ 4 → False)) ∨
   (∃ p, readNatField? prog.tags m3 (.ptr st 0) "internal_state" "pending" = some p ∧ p ≠ 0 ∧
     FrozenFlushPendingPost prog gEnv m0 os0 m3 os [.ptr sb soff] .void m4 os ∧
     readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "avail_out" ≠ some 0)
@@ -79,7 +81,7 @@ def DMLeadThen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw →
     ∀ p, readNatField? prog.tags m3 (.ptr st 0) "internal_state" "pending" = some p → p ≠ 0 →
     vcStmtGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
-      (kJoinOf (dmKB prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush]) (fun s' => ∃ m4, DM4St prog gEnv m0 os0 m3 m4 os sb soff st ∧
+      (kJoinOf (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf) (fun s' => ∃ m4, DM4St prog gEnv m0 os0 m3 m4 os sb soff st flush lf ∧
         s' = { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m4, os := os }))
       { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m3, os := os } dmLeadThen
 
@@ -104,7 +106,7 @@ def DMLeadElse {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw →
     readNatField? prog.tags m3 (.ptr st 0) "internal_state" "pending" = some 0 →
     vcStmtGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
-      (kJoinOf (dmKB prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush]) (fun s' => ∃ m4, DM4St prog gEnv m0 os0 m3 m4 os sb soff st ∧
+      (kJoinOf (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf) (fun s' => ∃ m4, DM4St prog gEnv m0 os0 m3 m4 os sb soff st flush lf ∧
         s' = { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m4, os := os }))
       { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m3, os := os } dmLeadElse
 
@@ -126,9 +128,9 @@ def DM4Tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     readField? prog.tags m3 (.ptr st 0) "internal_state" "last_flush" = some (.int .i32 flush) →
     ∀ dw, dw.stBid = st → DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
     DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw →
-    ∀ m4, DM4St prog gEnv m0 os0 m3 m4 os sb soff st →
+    ∀ m4, DM4St prog gEnv m0 os0 m3 m4 os sb soff st flush lf →
     vcStmtListGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
-      (dmKB prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush])
+      (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf)
       { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m4, os := os }
       (dmStmts.drop 9)
 
@@ -172,7 +174,7 @@ theorem dm3Tail'_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsplit : dmStmts.drop 8 = dmLeadIf :: dmStmts.drop 9 := by rfl
   have hif : dmLeadIf = .ifStmt dmLeadCond dmLeadThen (some dmLeadElse) := by rfl
   rw [hsplit, hif]
-  refine vcStmtListGen_if_join (fun s' => ∃ m4, DM4St prog gEnv m0 os0 m3 m4 os sb soff st ∧
+  refine vcStmtListGen_if_join (fun s' => ∃ m4, DM4St prog gEnv m0 os0 m3 m4 os sb soff st flush lf ∧
         s' = { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m4, os := os }) ?_ ?_
   rotate_left
   · rintro s' ⟨m4, h4, rfl⟩

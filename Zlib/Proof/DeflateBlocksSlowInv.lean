@@ -16,7 +16,8 @@ the top of the next iteration). Hence the fast loop invariant (`blockLoopInvS` o
 * `SlowLazyExtra`: what the next iteration's `_tr_tally_dist(s, strstart - 1 - prev_match, …)` and the
   lazy literal `window[strstart - 1]` additionally need: `match_available ∈ {0, 1}`,
   `match_available = 1 → 1 ≤ strstart`, and for a pending match (`3 ≤ match_length`)
-  `match_start + 1 < strstart` with distance `strstart - 1 - match_start ≤ MAX_DIST = w_size - 262`;
+  `match_available = 1` and the `uInt` distance `strstart - 1 - match_start ∈ [1, MAX_DIST]`,
+  `MAX_DIST = w_size - 262` (exactly the window clause of `DeflateStateInv`, see `slowLazyExtra_of_inv`);
 * `FastHeadBound` (the M9 bound; the slow insert loop inserts only up to
   `max_insert = strstart + lookahead - MIN_MATCH`, so it is preserved the same way).
 
@@ -43,7 +44,8 @@ def SlowLazyExtra (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
     readNatField? tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some look →
     readNatField? tags m (.ptr dw.stBid 0) "internal_state" "w_size" = some wsize →
     (ma = 0 ∨ ma = 1) ∧ (ma = 1 → 1 ≤ ss) ∧
-    (3 ≤ ml → ms + 1 < ss ∧ ss - 1 - ms ≤ wsize - 262)
+    (3 ≤ ml → ma = 1 ∧ 1 ≤ (BitVec.ofNat 32 ss - 1#32 - BitVec.ofNat 32 ms).toNat ∧
+      (BitVec.ofNat 32 ss - 1#32 - BitVec.ofNat 32 ms).toNat ≤ wsize - 262)
 
 /-- The `deflate_slow` loop-head invariant (scratch registers `bflush`, `hash_head`). -/
 def slowLoopInvS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :

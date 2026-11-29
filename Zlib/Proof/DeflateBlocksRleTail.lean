@@ -46,9 +46,9 @@ def RleTailGlue (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
 theorem rleTailVC_of_glue {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (hG : RleTailGlue prog gEnv m0 os0) :
-    RleTailVC prog gEnv m0 os0 userExt ffw ftfb ffp := by
+    RleTailVC prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   intro K s0 s2 stBid flush hl1 hl2 hr0 hs0 hbrk hR
   obtain ⟨r, stk, m, os⟩ := s2
   have hstk : stk = [] := hbrk.2.1.trans hs0
@@ -339,9 +339,9 @@ theorem rleFinishEmptyObl_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 theorem rleTailVC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) :
-    RleTailVC prog gEnv m0 os0 userExt ffw ftfb ffp :=
-  rleTailVC_of_glue h userExt ffw ftfb ffp
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) :
+    RleTailVC prog gEnv m0 os0 userExt ffw ftfb ffp flm :=
+  rleTailVC_of_glue h userExt ffw ftfb ffp flm
     (rleTailGlue_of_finish h (rleFinishObl_of_empty h (rleFinishEmptyObl_holds h)))
 
 /-- `deflate_rle` as a `FrozenCallSpec` from `h`, `userExt`, the two callee specs, the scan annotation
@@ -350,10 +350,10 @@ noncomputable def deflateRleSpec_closed2 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (hB : RleBodyVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas) :
+    (hB : RleBodyVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateRleSpec_closed h userExt ffw ftfb scanInv scanMeas hB
-    (rleTailVC_holds h userExt ffw ftfb (flushPendingSpec h userExt))
+    (rleTailVC_holds h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
 
 end Zlib.Proof

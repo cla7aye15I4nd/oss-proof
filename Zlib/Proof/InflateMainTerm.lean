@@ -129,6 +129,30 @@ theorem vc_ret_goto_tail {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
 
 /-! ## 3. DONE / BAD -/
 
+/-- G27: `strm->total_in` / `strm->total_out` readable (as `uLong` values). -/
+def IfTotals (ctx : IfCtx) (m : Mem) : Prop :=
+  (∃ ti, Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofInt (ctx.soff.toInt + ((16 : Nat) : Int)))
+    (.typedef "uLong" (.int .u64)) = some (.int .u64 ti)) ∧
+  (∃ to_, Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofInt (ctx.soff.toInt + ((40 : Nat) : Int)))
+    (.typedef "uLong" (.int .u64)) = some (.int .u64 to_))
+
+/-- G26 / G27: the facts the epilogue needs about every loop state: output is only produced after
+the header modes, `state->wsize` is unchanged since entry, and the totals are readable. -/
+def IfLeaveFacts (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (m : Mem) : Prop :=
+  (rv.left ≠ rv.out → 16181 ≤ sf.mode.toNat) ∧ sf.wsize.toNat = ctx.wsize0 ∧ IfTotals ctx m
+
+/-- G22: modes that no in-loop transition produces (`MEM`, `SYNC`, and every value reaching the
+switch's `default:`); they can only be seen at the first loop head. -/
+abbrev IfEntryMode (mode : Nat) : Prop :=
+  mode = M_MEM ∨ mode = 16211 ∨ mode < M_HEAD ∨ 16211 < mode
+
+/-- G22: the call is still at its loop entry: no input or output consumed, the entry blocks
+unchanged, and the only new blocks are the three stack cells. -/
+def IfAtEntry (ctx : IfCtx) (rv : IfRegs) (s : SymState) : Prop :=
+  rv.have_ = ctx.availIn0 ∧ rv.left = ctx.availOut0 ∧ rv.next = ctx.nextIn0 ∧ rv.put = ctx.nextOut0 ∧
+  (∀ b, (ctx.mIn.blocks b).isSome = true → s.mem.blocks b = ctx.mIn.blocks b) ∧
+  (∀ b, ctx.mIn.blocks b = none → (s.mem.blocks b).isSome = true → b ∈ ctx.stkBlks)
+
 /-- Facts available at the head of an iteration (the loop invariant without the measure). -/
 structure IfHead (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s : SymState) :
     Prop where
@@ -150,7 +174,156 @@ structure IfHead (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s
   /-- G12b: the header's pointer / capacity fields are unchanged since entry. -/
   headFix : ∀ f ∈ (["extra", "extra_max", "name", "name_max", "comment", "comm_max"] : List String),
     readField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" f =
-      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f
+      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f ∨
+    /- G15: `EXLEN` / `NAME` / `COMMENT` store `Z_NULL` into these three pointer fields. -/
+    ((f = "extra" ∨ f = "name" ∨ f = "comment") ∧
+      readField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" f = some .null)
+  /-- G22: entry-only modes are only seen at the loop entry. -/
+  entry : IfEntryMode sf.mode.toNat → IfAtEntry ctx rv s
+  /-- G26 / G27 (discharge with `IfLeaveFacts.step`). -/
+  lf : IfLeaveFacts ctx rv sf s.mem
+
+/-- Discharges `IfHead.entry` for every state whose mode is not entry-only
+(`ifEntry_vacuous (by decide)` for a literal mode, `(by rw [hmode]; decide)` otherwise). -/
+theorem ifEntry_vacuous {ctx : IfCtx} {rv : IfRegs} {s : SymState} {mode : Nat}
+    (h : ¬ IfEntryMode mode) : IfEntryMode mode → IfAtEntry ctx rv s := fun h' => absurd h' h
+
+/-- Totals stay readable when the stream block is unchanged. -/
+theorem IfTotals.of_sb_eq {ctx : IfCtx} {m m' : Mem} (h : IfTotals ctx m)
+    (heq : m'.blocks ctx.sb = m.blocks ctx.sb) : IfTotals ctx m' := by
+  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩⟩ := h
+  exact ⟨⟨ti, by rw [readVal_of_blocks_eq heq]; exact h1⟩, ⟨to_, by rw [readVal_of_blocks_eq heq]; exact h2⟩⟩
+
+/-- Totals stay readable across a write into the stream block at or after offset 48. -/
+theorem IfTotals.of_sb_mut {ctx : IfCtx} {m m' : Mem} {lo hi : Nat} (h : IfTotals ctx m)
+    (hmut : MemMutRange m m' ctx.sb lo hi) (hlo : ctx.soff.toInt.toNat + 48 ≤ lo)
+    (hb : ∃ blk, m.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧ ctx.soff.toInt.toNat + 112 ≤ blk.size) :
+    IfTotals ctx m' := by
+  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩⟩ := h
+  obtain ⟨blk, hblk, h0, hsz⟩ := hb
+  have hlt := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlt
+  have hsz8 : sizeofTy ctx.prog.tags (.typedef "uLong" (.int .u64)) = 8 := by
+    rw [← sizeofTy_unqual]; exact sizeofTy_int _ _
+  have ho : ∀ off : Nat, off ≤ 104 →
+      (Int64.ofInt (ctx.soff.toInt + (off : Int))).toInt = ctx.soff.toInt + off := fun off hoff =>
+    int64_ofInt_toInt (by omega) (by omega)
+  refine ⟨⟨ti, ?_⟩, ⟨to_, ?_⟩⟩
+  · rw [Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hblk (by rw [ho 16 (by decide)]; omega)
+      (by rw [hsz8, ho 16 (by decide)]; omega) (Or.inr (by rw [hsz8, ho 16 (by decide)]; omega))]
+    exact h1
+  · rw [Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hblk (by rw [ho 40 (by decide)]; omega)
+      (by rw [hsz8, ho 40 (by decide)]; omega) (Or.inr (by rw [hsz8, ho 40 (by decide)]; omega))]
+    exact h2
+
+private theorem ift_readVal_u64 {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
+    {v : Val} (h : Sem.readVal tags m b off (.typedef "uLong" (.int .u64)) = some v) :
+    ∃ bv, v = .int .u64 bv := by
+  unfold Sem.readVal at h
+  dsimp only [CTy.unqual, CTy.intKind?] at h
+  cases hb : m.blocks b with
+  | none => simp [hb, bind, Option.bind] at h
+  | some blk =>
+    rw [hb] at h
+    cases hal : Mem.isAligned blk off IntKind.u64.align
+    · simp [hal, guard, bind, Option.bind] at h
+    · cases hrb : m.readBytes b off IntKind.u64.bytes with
+      | none => simp [hal, hrb, guard, bind, Option.bind] at h
+      | some bs =>
+        cases hd : Mem.decodeInt .u64 bs with
+        | none => simp [hal, hrb, hd, guard, bind, Option.bind] at h
+        | some bv =>
+          simp [hal, hrb, hd, guard, bind, Option.bind, pure] at h
+          exact ⟨bv, h.symm⟩
+
+private theorem ift_of_nat {ctx : IfCtx} {m : Mem} {fld : String} {off : Nat}
+    (hf : zStreamSchema.field? fld = some ⟨fld, off, .typedef "uLong" (.int .u64), 8, 8⟩)
+    (h : ∃ n, readNatField? ctx.prog.tags m (.ptr ctx.sb ctx.soff) "z_stream_s" fld = some n) :
+    ∃ t, Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofInt (ctx.soff.toInt + (off : Int)))
+      (.typedef "uLong" (.int .u64)) = some (.int .u64 t) := by
+  obtain ⟨n, h⟩ := h
+  unfold readNatField? at h
+  rw [show (Val.ptr ctx.sb ctx.soff) = ctx.strm from rfl, readField?_strm_eq (ctx := ctx) hf] at h
+  dsimp only at h
+  cases hv : Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofInt (ctx.soff.toInt + (off : Int)))
+      (.typedef "uLong" (.int .u64)) with
+  | none => rw [hv] at h; simp at h
+  | some v =>
+    obtain ⟨bv, rfl⟩ := ift_readVal_u64 hv
+    exact ⟨bv, rfl⟩
+
+/-- G27/G28: `IfTotals` at entry (from `ctx.htin` / `ctx.htout`). -/
+theorem IfTotals.entry (ctx : IfCtx) : IfTotals ctx ctx.mIn :=
+  ⟨ift_of_nat (by zlib_schema_field_tac) ctx.htin, ift_of_nat (by zlib_schema_field_tac) ctx.htout⟩
+
+/-- G28: the discharge lemma for any memory step: `IfTotals` survives a write that is not to the
+stream cell, or to the stream cell outside `total_in` (`[16, 24)`) and `total_out` (`[40, 48)`). -/
+theorem IfTotals.of_mut {ctx : IfCtx} {m m' : Mem} {b : BlockId} {lo hi : Nat} (h : IfTotals ctx m)
+    (hmut : MemMutRange m m' b lo hi)
+    (hd : b ≠ ctx.sb ∨ ((hi ≤ ctx.soff.toInt.toNat + 16 ∨ ctx.soff.toInt.toNat + 24 ≤ lo) ∧
+      (hi ≤ ctx.soff.toInt.toNat + 40 ∨ ctx.soff.toInt.toNat + 48 ≤ lo)))
+    (hb : ∃ blk, m.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧ ctx.soff.toInt.toNat + 112 ≤ blk.size) :
+    IfTotals ctx m' := by
+  by_cases hbs : b = ctx.sb
+  case neg => exact h.of_sb_eq (hmut.2.1 _ (fun e => hbs e.symm))
+  subst hbs
+  obtain ⟨d1, d2⟩ := hd.resolve_left (fun h => h rfl)
+  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩⟩ := h
+  obtain ⟨blk, hblk, h0, hsz⟩ := hb
+  have hlt := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlt
+  have hsz8 : sizeofTy ctx.prog.tags (.typedef "uLong" (.int .u64)) = 8 := by
+    rw [← sizeofTy_unqual]; exact sizeofTy_int _ _
+  have ho : ∀ off : Nat, off ≤ 104 →
+      (Int64.ofInt (ctx.soff.toInt + (off : Int))).toInt = ctx.soff.toInt + off := fun off hoff =>
+    int64_ofInt_toInt (by omega) (by omega)
+  refine ⟨⟨ti, ?_⟩, ⟨to_, ?_⟩⟩
+  · rw [Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hblk (by rw [ho 16 (by decide)]; omega)
+      (by rw [hsz8, ho 16 (by decide)]; omega)
+      (by rcases d1 with d | d
+          · exact Or.inl (by rw [ho 16 (by decide)]; omega)
+          · exact Or.inr (by rw [hsz8, ho 16 (by decide)]; omega))]
+    exact h1
+  · rw [Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hblk (by rw [ho 40 (by decide)]; omega)
+      (by rw [hsz8, ho 40 (by decide)]; omega)
+      (by rcases d2 with d | d
+          · exact Or.inl (by rw [ho 40 (by decide)]; omega)
+          · exact Or.inr (by rw [hsz8, ho 40 (by decide)]; omega))]
+    exact h2
+
+/-- `IfTotals` survives a read-only extension (string literal allocation). -/
+theorem IfTotals.of_roExt {ctx : IfCtx} {m m' : Mem} (h : IfTotals ctx m) (hro : ROExt m m')
+    (hsb : (m.blocks ctx.sb).isSome = true) : IfTotals ctx m' := by
+  rcases Option.isSome_iff_exists.mp hsb with ⟨blk, hb⟩
+  exact h.of_sb_eq (hro.2.1 _ (mem_lt_nextBlock hb))
+
+/-- Transfer of `IfLeaveFacts` to a successor state: the new mode is past the header (or `left`,
+`out` and the mode are unchanged), `wsize` is unchanged, and the totals are still readable. -/
+theorem IfLeaveFacts.step {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {m m' : Mem}
+    (h : IfLeaveFacts ctx rv sf m)
+    (hm : 16181 ≤ sf'.mode.toNat ∨ (rv'.left = rv.left ∧ rv'.out = rv.out ∧ sf'.mode = sf.mode))
+    (hws : sf'.wsize = sf.wsize) (ht : IfTotals ctx m') : IfLeaveFacts ctx rv' sf' m' := by
+  obtain ⟨h1, h2, _⟩ := h
+  refine ⟨fun hne => ?_, by rw [hws]; exact h2, ht⟩
+  rcases hm with hm | ⟨hl, ho, hmd⟩
+  · exact hm
+  · rw [hmd]; exact h1 (by rw [← hl, ← ho]; exact hne)
+
+/-- The strengthened leave post: `IfLeavePost` plus `IfLeaveFacts` for the same state. Every
+`goto inf_leave` exit establishes it (from its `IfHead` via `IfLeaveFacts.step`). -/
+def IfLeavePostG (ctx : IfCtx) (s : SymState) : Prop :=
+  ∃ rv sf sv,
+    IfCore ctx rv sf sv s ∧
+    InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw ∧
+    IfGhost ctx rv sf ∧ IfMsgOk ctx s.mem ∧ IfRetOk ctx rv ∧
+    (∀ r : BitVec 32, rv.ret = .int .i32 r → r.toInt = 1 → ctx.mode0 = M_HEAD →
+      ctx.bits0 = 0 → rv.have_ < ctx.availIn0) ∧
+    IfLeaveFacts ctx rv sf s.mem
+
+theorem IfLeavePostG.toPost {ctx : IfCtx} {s : SymState} (h : IfLeavePostG ctx s) :
+    IfLeavePost ctx s := by
+  obtain ⟨rv, sf, sv, a, b, c, d, e, f, _⟩ := h
+  exact ⟨rv, sf, sv, a, b, c, d, e, f⟩
 
 /-- The shared loop invariant of `for (;;) switch (state->mode)` (supersedes `IfLoopInv`): all
 `IfHead` facts plus the measure. -/

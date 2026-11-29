@@ -68,7 +68,7 @@ theorem gzComp_errnoTail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
 theorem gzComp_dirErrBlock {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none) {A : LoopAnn} (hl0 : cfg.loops 0 = some A)
     {contracts : ContractEnv} {kk : ContPost} {c2 c3 : CallContract} {gz : BlockId} {flush : BitVec 32}
-    {m : Mem} {os : OSState} {pb wb : BitVec 32} {e : BitVec 32}
+    {m : Mem} {os : OSState} {pb wb : BitVec 32} {e : BitVec 32} {hv ret : Val}
     (hc2 : contracts "gz_error" = some c2) (hsym2 : c2.sym = "gz_error") (hret2 : c2.retTy = .void)
     (hpt2 : c2.paramTys = Zlib.Gzlib.gzlibTU_fn_gz_error.params.map (·.ty)) (hva2 : c2.variadic = false)
     (hc3 : contracts "strerror" = some c3) (hsym3 : c3.sym = "strerror") (hret3 : c3.retTy = .ptr (.int .i8))
@@ -87,7 +87,7 @@ theorem gzComp_dirErrBlock {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         ∀ rv2 m'' os'', c2.post m' os' [.ptr gz 0, .int .i32 (BitVec.ofInt 32 (-1)), .ptr sb 0] rv2 m'' os'' →
           kk.onReturn (.int .i32 (BitVec.ofInt 32 (-1))) m'' os'') :
     vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kk
-      { regs := (gzCompRegsV gz flush (.int .u32 pb) .undef (.int .i32 wb) .undef), stack := [], mem := m, os := os }
+      { regs := (gzCompRegsV gz flush (.int .u32 pb) hv (.int .i32 wb) ret), stack := [], mem := m, os := os }
       (gzCompDirErrBlock cfg) := by
   unfold gzCompDirErrBlock gzCompDirList gzCompDirBody gzCompDirBlock gzCompBodyList
   dsimp only [gzwriteTU_fn_gz_comp, annotateCStmt, annotateCStmtAux, annotateCStmtListAux]
@@ -98,7 +98,7 @@ theorem gzComp_dirErrBlock {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         readIntField? prog.tags m1 (.ptr gz 0) "gz_state" "again" = some 1)) =>
     let ⟨hb1, hr1, ho1, H1⟩ := H m1 hm1
     gzComp_errnoTail (kk := gzwKBlk kk 8)
-      (r := gzCompRegsV gz flush (.int .u32 pb) .undef (.int .i32 wb) .undef) (os := os)
+      (r := gzCompRegsV gz flush (.int .u32 pb) hv (.int .i32 wb) ret) (os := os)
       h rfl rfl rfl rfl hc2 hsym2 hret2 hpt2 hva2 hc3 hsym3 hret3 hpt3 hva3 hpre3 hpost3 hb1 hr1 ho1 H1
   by_cases he : e.toInt = 35
   · simp only [he, ↓reduceIte]

@@ -29,14 +29,21 @@ theorem gzCompRegsRet_inj {gz gz' : BlockId} {flush flush' : BitVec 32}
   have h7 := he.2.2.2.2.2.2.1.2.1
   cases h7; rfl
 
+/-- A per-`gz_state` measure read through the `state` register. -/
+def gzStateMeas (μ : BlockId → Mem → OSState → Nat) (s : SymState) : Nat :=
+  match s.regs.lookup "state" with
+  | some (.ptr g _, _) => μ g s.mem s.os
+  | _ => 0
+
 /-- The compressed-loop invariant, parametric in a relation `LI` from the loop-entry state. -/
 def gzCompLoopInv (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)
-    (μ : Mem → OSState → Nat) : SymState → Nat → SymState → Prop := fun s0 n s =>
-  ∀ gz flush, s0.regs = gzCompRegsRet gz flush → n = μ s.mem s.os ∧ s.stack = [] ∧
-    ∃ put hv writ ret, s.regs = gzCompRegsV gz flush put hv writ ret ∧ LI gz flush s0.mem s0.os s.mem s.os
+    (μ : BlockId → Mem → OSState → Nat) : SymState → Nat → SymState → Prop := fun s0 n s =>
+  ∀ gz flush, s0.regs = gzCompRegsRet gz flush → n = μ gz s.mem s.os ∧ s.stack = [] ∧
+    ∃ (put hv writ : Val) (r : BitVec 32), s.regs = gzCompRegsV gz flush put hv writ (.int .i32 r) ∧
+      LI gz flush s0.mem s0.os s.mem s.os
 
 def gzCompLoopAnn (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)
-    (μ : Mem → OSState → Nat) : LoopAnn := ⟨gzCompLoopInv LI μ, fun s => μ s.mem s.os⟩
+    (μ : BlockId → Mem → OSState → Nat) : LoopAnn := ⟨gzCompLoopInv LI μ, gzStateMeas μ⟩
 
 /-- The compressed-loop body. -/
 def gzCompIterBody (cfg : AnnConfig) : AnnStmt :=
@@ -46,21 +53,23 @@ def gzCompIterBody (cfg : AnnConfig) : AnnStmt :=
 
 theorem gzComp_loop {prog : Prog} {gEnv : Env} {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none)
     (hgl : ∀ i, cfg.gotoLoops i = none)
-    {LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop} {μ : Mem → OSState → Nat}
+    {LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop} {μ : BlockId → Mem → OSState → Nat}
     {IF : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → BitVec 32 → Prop}
     (hl1 : cfg.loops 1 = some (gzCompLoopAnn LI μ))
     {contracts : ContractEnv} {K : ContPost} {gz : BlockId} {flush : BitVec 32} {mm : Mem} {osm : OSState}
     (hrefl : LI gz flush mm osm mm osm)
-    (HB : ∀ m os put hv writ ret, LI gz flush mm osm m os → ∀ kk : ContPost, kk.onReturn = K.onReturn →
-      (∀ m' os' put' (hv' : BitVec 32) writ' ret', IF gz flush m os m' os' hv' → LI gz flush mm osm m' os' →
-        kk.normal { regs := gzCompRegsV gz flush put' (.int .u32 hv') writ' ret', stack := [], mem := m', os := os' }) →
+    (HB : ∀ m os put hv writ (ret : BitVec 32), LI gz flush mm osm m os → ∀ kk : ContPost, kk.onReturn = K.onReturn →
+      (∀ m' os' put' (hv' : BitVec 32) writ' (ret' : BitVec 32), IF gz flush m os m' os' hv' → LI gz flush mm osm m' os' →
+        kk.normal { regs := (gzCompRegsV gz flush put' (.int .u32 hv') writ' (.int .i32 ret')), stack := [],
+                    mem := m', os := os' }) →
       vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kk
-        { regs := gzCompRegsV gz flush put hv writ ret, stack := [], mem := m, os := os } (gzCompIterBody cfg))
+        { regs := (gzCompRegsV gz flush put hv writ (.int .i32 ret)), stack := [], mem := m, os := os }
+        (gzCompIterBody cfg))
     (HT : ∀ m os m' os' (hv : BitVec 32), LI gz flush mm osm m os → IF gz flush m os m' os' hv → hv ≠ 0 →
-      μ m' os' < μ m os)
-    (HX : ∀ m' os' put writ ret, LI gz flush mm osm m' os' →
+      μ gz m' os' < μ gz m os)
+    (HX : ∀ m' os' put writ (ret : BitVec 32), LI gz flush mm osm m' os' →
       vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) K
-        { regs := gzCompRegsV gz flush put (.int .u32 0) writ ret, stack := [], mem := m', os := os' }
+        { regs := (gzCompRegsV gz flush put (.int .u32 0) writ (.int .i32 ret)), stack := [], mem := m', os := os' }
         ((gzCompBodyList cfg).drop 8)) :
     vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) K
       { regs := gzCompRegsRet gz flush, stack := [], mem := mm, os := osm } ((gzCompBodyList cfg).drop 7) := by
@@ -70,9 +79,9 @@ theorem gzComp_loop {prog : Prog} {gEnv : Env} {cfg : AnnConfig} (hjoins : ∀ i
   simp only [List.drop, hjoins, hgl, hl1] at HB HX ⊢
   rw [vcStmtListGen_cons_mk, vcStmtGen_doWhileLoop_mk]
   simp only [gzCompLoopAnn, ↓reduceIte]
-  refine ⟨fun gz' flush' he => ⟨rfl, rfl, ?_⟩, ?_⟩
+  refine ⟨fun gz' flush' he => ?_, ?_⟩
   · obtain ⟨rfl, rfl⟩ := gzCompRegsRet_inj he
-    exact ⟨_, _, _, _, gzCompRegsRet_eq gz flush, hrefl⟩
+    exact ⟨rfl, rfl, _, _, _, _, gzCompRegsRet_eq _ _, hrefl⟩
   intro n s1 hinv
   obtain ⟨r1, st1, m1, os1⟩ := s1
   obtain ⟨hn, hst, put, hv, writ, ret, hr, hli⟩ := hinv gz flush rfl

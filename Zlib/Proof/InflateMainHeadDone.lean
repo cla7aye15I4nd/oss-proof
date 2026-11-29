@@ -222,14 +222,14 @@ theorem IfHeadOk.step_cell {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64
       (rN f_nmax).trans hnm, f_comm.trans hcp, (rN f_cmax).trans hcm,
       hbuf ep emax d1 hwe, hbuf np nmax d2 hwn, hbuf cp cmax d3 hwc, d1, d2, d3, d4, d5, d6⟩⟩, ?_⟩
   intro f hf
-  simp only [hdrFixFields, List.mem_cons, List.not_mem_nil, or_false] at hf
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact f_extra.trans (htie _ (by simp))
-  · exact f_emax.trans (htie _ (by simp))
-  · exact f_name.trans (htie _ (by simp))
-  · exact f_nmax.trans (htie _ (by simp))
-  · exact f_comm.trans (htie _ (by simp))
-  · exact f_cmax.trans (htie _ (by simp))
+  · exact HdrFix.tr f_extra (htie _ (by simp))
+  · exact HdrFix.tr f_emax (htie _ (by simp))
+  · exact HdrFix.tr f_name (htie _ (by simp))
+  · exact HdrFix.tr f_nmax (htie _ (by simp))
+  · exact HdrFix.tr f_comm (htie _ (by simp))
+  · exact HdrFix.tr f_cmax (htie _ (by simp))
 
 theorem vcUnary_neg_i32 (bv : BitVec IntKind.i32.bits) {K : Val → CTy → Prop} :
     vcUnary .neg (.int .i32 bv) K =

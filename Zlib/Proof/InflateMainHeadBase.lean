@@ -47,7 +47,7 @@ def ifDw0 (ss : List AnnStmt) : AnnStmt :=
   .doWhileLoop (.block ss) (.lit 0) (fun s0 _ s1 => s1 = s0) (fun _ => 0)
 
 /-- `BITS(n)` = `((unsigned)hold & ((1U << (n)) - 1))`. -/
-def ifBitsE (n : Int) : CExpr :=
+def hdBitsE (n : Int) : CExpr :=
   .paren (.binary .bitAnd (.cast (.int .u32) (.var "hold"))
     (.paren (.binary .sub (.paren (.binary .shl (.lit 1 .u32 .U) (.paren (.lit n)))) (.lit 1))))
 
@@ -67,14 +67,14 @@ def ifDropAnn (n : Int) : AnnStmt :=
   ifDw0 [ .expr (.assign .shrEq (.var "hold") (.paren (.lit n))),
           .expr (.assign .subEq (.var "bits") (.cast (.int .u32) (.paren (.lit n)))) ]
 
-def ifSetMode (name : String) : CExpr := .assign .eq (.arrow (.var "state") "mode") (.var name)
+def hdSetMode (name : String) : CExpr := .assign .eq (.arrow (.var "state") "mode") (.var name)
 
 def ifMsg (str : String) : CExpr :=
   .assign .eq (.arrow (.var "strm") "msg") (.cast (.ptr (.const_ (.int .i8))) (.strLit str))
 
 /-- `strm->msg = "..."; state->mode = BAD; break;` -/
 def ifBadBlock (str : String) : AnnStmt :=
-  .block [ .expr (ifMsg str), .expr (ifSetMode "BAD"), .breakStmt ]
+  .block [ .expr (ifMsg str), .expr (hdSetMode "BAD"), .breakStmt ]
 
 /-- `CRC2(state->check, hold)`. -/
 def ifCrc2Ann : AnnStmt :=
@@ -88,7 +88,7 @@ def ifCrc2Ann : AnnStmt :=
 /-- `if (state->wrap == 0) { state->mode = TYPEDO; break; }` -/
 def ifHeadWrap0 : AnnStmt :=
   .ifStmt (.binary .eq (.arrow (.var "state") "wrap") (.lit 0))
-    (.block [ .expr (ifSetMode "TYPEDO"), .breakStmt ]) none
+    (.block [ .expr (hdSetMode "TYPEDO"), .breakStmt ]) none
 
 /-- The gzip-magic arm. -/
 def ifHeadGzip : AnnStmt :=
@@ -101,7 +101,7 @@ def ifHeadGzip : AnnStmt :=
         (.call (.var "crc32") [.lit 0 .i64 .L, .lit 0, .lit 0])),
       ifCrc2Ann,
       ifInitBitsAnn,
-      .expr (ifSetMode "FLAGS"),
+      .expr (hdSetMode "FLAGS"),
       .breakStmt ]) none
 
 /-- `if (state->head != Z_NULL) state->head->done = -1;` -/
@@ -113,7 +113,7 @@ def ifHeadDone : AnnStmt :=
 def ifHeadCheckC : CExpr :=
   .logOr (.unary .logNot (.paren (.binary .bitAnd (.arrow (.var "state") "wrap") (.lit 1))))
     (.binary .mod
-      (.paren (.binary .add (.paren (.binary .shl (ifBitsE 8) (.lit 8)))
+      (.paren (.binary .add (.paren (.binary .shl (hdBitsE 8) (.lit 8)))
         (.paren (.binary .shr (.var "hold") (.lit 8)))))
       (.lit 31))
 
@@ -125,9 +125,9 @@ def ifHeadWinC : CExpr :=
 /-- The zlib-header part after the `head` store (items 5..16). -/
 def ifHeadZlib : List AnnStmt :=
   [ .ifStmt ifHeadCheckC (ifBadBlock "incorrect header check") none,
-    .ifStmt (.binary .ne (ifBitsE 4) (.lit 8)) (ifBadBlock "unknown compression method") none,
+    .ifStmt (.binary .ne (hdBitsE 4) (.lit 8)) (ifBadBlock "unknown compression method") none,
     ifDropAnn 4,
-    .expr (.assign .eq (.var "len") (.binary .add (ifBitsE 4) (.lit 8))),
+    .expr (.assign .eq (.var "len") (.binary .add (hdBitsE 4) (.lit 8))),
     .ifStmt ifHeadWinC (ifBadBlock "invalid window size") none,
     .ifStmt (.binary .eq (.arrow (.var "state") "wbits") (.lit 0))
       (.expr (.assign .eq (.arrow (.var "state") "wbits") (.var "len"))) none,
@@ -152,13 +152,36 @@ theorem ifSwitchList_head (ctx : IfCtx) (strict : Bool) :
 /-- The six header fields `IfHead.headFix` pins. -/
 abbrev hdrFixFields : List String := ["extra", "extra_max", "name", "name_max", "comment", "comm_max"]
 
-/-- G12b (as carried by these proofs): `InflateHeaderReady` at the current memory and the six
-pointer / capacity fields unchanged since entry (`IfHead.headFix`). -/
+/-- `IfHead.headFix` (relaxed form, G15): the six pointer / capacity fields unchanged since entry,
+or (for `extra` / `name` / `comment`) now `Z_NULL`. -/
+abbrev HdrFix (ctx : IfCtx) (m : Mem) : Prop :=
+  ∀ f ∈ (["extra", "extra_max", "name", "name_max", "comment", "comm_max"] : List String),
+    readField? ctx.prog.tags m ctx.head0 "gz_header_s" f =
+      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f ∨
+    ((f = "extra" ∨ f = "name" ∨ f = "comment") ∧
+      readField? ctx.prog.tags m ctx.head0 "gz_header_s" f = some .null)
+
+/-- G12b (as carried by these proofs): `InflateHeaderReady` at the current memory and
+`HdrFix` (`IfHead.headFix`). -/
 def IfHeadOk (ctx : IfCtx) (m : Mem) : Prop :=
   ctx.head0 = .null ∨
-  (InflateHeaderReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) m ctx.head0 ∧
-   ∀ f ∈ hdrFixFields, readField? ctx.prog.tags m ctx.head0 "gz_header_s" f =
-     readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f)
+  (InflateHeaderReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) m ctx.head0 ∧ HdrFix ctx m)
+
+/-- Transport of one `HdrFix` clause along an equality of the current reads. -/
+theorem HdrFix.tr {ctx : IfCtx} {m m' : Mem} {f : String}
+    (e : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" f =
+      readField? ctx.prog.tags m ctx.head0 "gz_header_s" f)
+    (h : readField? ctx.prog.tags m ctx.head0 "gz_header_s" f =
+        readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f ∨
+      ((f = "extra" ∨ f = "name" ∨ f = "comment") ∧
+        readField? ctx.prog.tags m ctx.head0 "gz_header_s" f = some .null)) :
+    readField? ctx.prog.tags m' ctx.head0 "gz_header_s" f =
+        readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f ∨
+      ((f = "extra" ∨ f = "name" ∨ f = "comment") ∧
+        readField? ctx.prog.tags m' ctx.head0 "gz_header_s" f = some .null) := by
+  rcases h with h | ⟨a, b⟩
+  · exact Or.inl (e.trans h)
+  · exact Or.inr ⟨a, e.trans b⟩
 
 /-- Body of the shared `IfLoopInv` at given witnesses. -/
 def IfLoopBody (ctx : IfCtx) (n : Nat) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals)
@@ -183,18 +206,20 @@ theorem Writable.congr_blk {m m' : Mem} {p : Val} {n : Nat} (h : Writable m p n)
 theorem IfHeadOk.entry (ctx : IfCtx) : IfHeadOk ctx ctx.mIn := by
   rcases ctx.hheadC with h0 | ⟨hr, _⟩
   · exact Or.inl h0
-  · exact Or.inr ⟨hr, fun _ _ => rfl⟩
+  · exact Or.inr ⟨hr, fun _ _ => Or.inl rfl⟩
 
 /-- Current header blocks are entry header blocks. -/
 theorem IfHeadOk.tie {ctx : IfCtx} {m : Mem} {b : BlockId}
-    (hfix : ∀ f ∈ hdrFixFields, readField? ctx.prog.tags m ctx.head0 "gz_header_s" f =
-      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f)
+    (hfix : HdrFix ctx m)
     (hb : IfHeadBlk ctx.prog.tags m ctx.head0 b) : IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b := by
   rcases hb with h1 | ⟨f, hf, p, hp, hpb⟩
   · exact Or.inl h1
-  · refine Or.inr ⟨f, hf, p, (hfix f ?_).symm.trans hp, hpb⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-    rcases hf with rfl | rfl | rfl <;> simp [hdrFixFields]
+  · have hmem : f ∈ (["extra", "extra_max", "name", "name_max", "comment", "comm_max"] : List String) := by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+      rcases hf with rfl | rfl | rfl <;> simp
+    rcases hfix f hmem with e | ⟨_, e⟩
+    · exact Or.inr ⟨f, hf, p, e.symm.trans hp, hpb⟩
+    · rw [e] at hp; cases hp; cases hpb
 
 /-- `IfHeadOk` only depends on the entry header blocks. -/
 theorem IfHeadOk.congr {ctx : IfCtx} {m m' : Mem} (h : IfHeadOk ctx m)
@@ -236,26 +261,28 @@ theorem IfHeadOk.congr {ctx : IfCtx} {m m' : Mem} (h : IfHeadOk ctx m)
       (rn _).trans hnm, (rf _).trans hcp, (rn _).trans hcm,
       hW "extra" (by simp) ep emax hep hwe, hW "name" (by simp) np nmax hnp hwn,
       hW "comment" (by simp) cp cmax hcp hwc, d1, d2, d3, d4, d5, d6⟩⟩,
-    fun f hf => (rf f).trans (hfix f hf)⟩
+    fun f hf => HdrFix.tr (rf f) (hfix f hf)⟩
 
 theorem HeaderDisjoint.of_fix {ctx : IfCtx} {m : Mem} {p : Val}
-    (hfix : ∀ f ∈ hdrFixFields, readField? ctx.prog.tags m ctx.head0 "gz_header_s" f =
-      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f)
+    (hfix : HdrFix ctx m)
     (h : HeaderDisjoint ctx.prog.tags ctx.mIn ctx.head0 p) :
-    HeaderDisjoint ctx.prog.tags m ctx.head0 p :=
-  ⟨h.1, fun ep he => h.2.1 ep ((hfix "extra" (by simp)).symm.trans he),
-    fun np hn => h.2.2.1 np ((hfix "name" (by simp)).symm.trans hn),
-    fun cp hc => h.2.2.2 cp ((hfix "comment" (by simp)).symm.trans hc)⟩
+    HeaderDisjoint ctx.prog.tags m ctx.head0 p := by
+  have g : ∀ f, f ∈ (["extra", "extra_max", "name", "name_max", "comment", "comm_max"] : List String) →
+      (∀ q, readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f = some q → PtrDisjoint q p) →
+      ∀ q, readField? ctx.prog.tags m ctx.head0 "gz_header_s" f = some q → PtrDisjoint q p := by
+    intro f hf hd q hq
+    rcases hfix f hf with e | ⟨_, e⟩
+    · exact hd q (e.symm.trans hq)
+    · rw [e] at hq; cases hq; intro b hb; cases hb
+  exact ⟨h.1, g "extra" (by simp) h.2.1, g "name" (by simp) h.2.2.1, g "comment" (by simp) h.2.2.2⟩
 
 /-- `IfHeadOk` outside EXTRA gives `IfHead.headC` and `IfHead.headFix`. -/
 theorem IfHeadOk.toHead {ctx : IfCtx} {m : Mem} (h : IfHeadOk ctx m)
     (hmode : readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "mode" ≠ some 16185) :
     IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0 ctx.availIn0
-      ctx.availOut0 m ctx.head0 ∧
-    ∀ f ∈ hdrFixFields, readField? ctx.prog.tags m ctx.head0 "gz_header_s" f =
-      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f := by
+      ctx.availOut0 m ctx.head0 ∧ HdrFix ctx m := by
   rcases h with h0 | ⟨hr, hfix⟩
-  · refine ⟨Or.inl h0, fun f _ => ?_⟩
+  · refine ⟨Or.inl h0, fun f _ => Or.inl ?_⟩
     rw [h0]; rfl
   refine ⟨?_, hfix⟩
   rcases ctx.hheadC with h0 | ⟨_, hd1, hd2, hd3, _⟩
@@ -271,8 +298,7 @@ theorem IfHeadOk.toHead {ctx : IfCtx} {m : Mem} (h : IfHeadOk ctx m)
 theorem IfHeadOk.ofHead {ctx : IfCtx} {m : Mem}
     (hc : IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0 ctx.availIn0
       ctx.availOut0 m ctx.head0)
-    (hfix : ∀ f ∈ hdrFixFields, readField? ctx.prog.tags m ctx.head0 "gz_header_s" f =
-      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f) : IfHeadOk ctx m := by
+    (hfix : HdrFix ctx m) : IfHeadOk ctx m := by
   rcases hc with h0 | ⟨hr, _⟩
   · exact Or.inl h0
   · exact Or.inr ⟨hr, hfix⟩
@@ -284,6 +310,14 @@ theorem IfStateAt.readNat_mode_b {ctx : IfCtx} {m : Mem} {sf : IfFields} (h : If
       (by simpa [Sem.readVal, CTy.unqual] using h _ (List.Mem.tail _ (List.Mem.head _)))
   unfold readNatField?; unfold IfCtx.st at h1; rw [h1]; rfl
 
+/-- G28: totals readable at every state satisfying `IfCore` (not carried by `IfCore`). -/
+def HdTotalsInv (ctx : IfCtx) : Prop :=
+  ∀ rv sf sv s, IfCore ctx rv sf sv s → IfTotals ctx s.mem
+
+theorem notEntry_of_range {m : Nat} (h1 : 16180 ≤ m) (h2 : m ≤ 16209) : ¬ IfEntryMode m := by
+  have e1 : M_MEM = 16210 := rfl; have e2 : M_HEAD = 16180 := rfl
+  simp only [IfEntryMode, e1, e2]; omega
+
 /-- Building the shared loop invariant from the facts these proofs carry. -/
 theorem IfLoopInvL.mk' {ctx : IfCtx} {n : Nat} {s : SymState} {rv : IfRegs} {sf : IfFields}
     {sv : IfStkVals} (hc : IfCore ctx rv sf sv s)
@@ -291,16 +325,20 @@ theorem IfLoopInvL.mk' {ctx : IfCtx} {n : Nat} {s : SymState} {rv : IfRegs} {sf 
     (hg : IfGhost ctx rv sf) (hm : IfMsgOk ctx s.mem) (hn : n = ifMeas ctx s)
     (hret : sf.mode.toNat ≠ M_BAD → rv.ret = .int .i32 0) (hhe : sf.head = ctx.head0)
     (hho : IfHeadOk ctx s.mem) (hnx : sf.mode.toNat ≠ 16185)
-    (hin : sf.mode.toNat = M_HEAD → rv.have_ = ctx.availIn0) : IfLoopInvL ctx n s := by
+    (hin : sf.mode.toNat = M_HEAD → rv.have_ = ctx.availIn0)
+    (hlf : IfLeaveFacts ctx rv sf s.mem)
+    (hent : ¬ IfEntryMode sf.mode.toNat := by
+      first | (dsimp only; decide) | decide | exact notEntry_of_range (by omega) (by omega)) :
+    IfLoopInvL ctx n s := by
   obtain ⟨hC, hF⟩ := hho.toHead (by rw [hc.state_at.readNat_mode_b]; intro h; exact hnx (Option.some.inj h))
-  exact ⟨rv, sf, sv, ⟨hc, hi, hg, hm, hret, hhe, hin, hC, hF⟩, hn⟩
+  exact ⟨rv, sf, sv, ⟨hc, hi, hg, hm, hret, hhe, hin, hC, hF, fun h => absurd h hent, hlf⟩, hn⟩
 
 /-- Constraint on the header-mode scalar stores (`mode`, `wbits`, `check`, `dmax`, `flags`,
 `length`): everything else unchanged, the new mode is not one of the decode modes with their own
 `InflateStateInv` clauses, and `wbits` only moves from `0` to a value in `[8, 15]`. -/
 def HdrFieldsStep (sf sf' : IfFields) : Prop :=
   sf' = { sf with mode := sf'.mode, wbits := sf'.wbits, check := sf'.check, dmax := sf'.dmax,
-                  flags := sf'.flags, length := sf'.length } ∧
+                  flags := sf'.flags, length := sf'.length, total := sf'.total } ∧
   16180 ≤ sf'.mode.toNat ∧ sf'.mode.toNat ≤ 16211 ∧
   ¬ (16197 ≤ sf'.mode.toNat ∧ sf'.mode.toNat ≤ 16205) ∧
   (sf'.wbits = sf.wbits ∨ (sf.wbits = 0 ∧ 8 ≤ sf'.wbits.toNat ∧ sf'.wbits.toNat ≤ 15)) ∧
@@ -320,7 +358,8 @@ def IfInvStep (ctx : IfCtx) : Prop :=
 measure; on `goto inf_leave`, `IfLeavePost`. -/
 structure IfCaseK (ctx : IfCtx) (n : Nat) (k : ContPost) : Prop where
   brk : ∀ s', ifMeas ctx s' < n → IfLoopInvL ctx (ifMeas ctx s') s' → k.onBreak s'
-  leave : ∀ s', IfLeavePost ctx s' → k.onGoto "inf_leave" s'
+  leave : ∀ s', IfLeavePostG ctx s' → k.onGoto "inf_leave" s'
+  tot : HdTotalsInv ctx
 
 /-- Facts available at the `case HEAD:` label (from `IfLoopInvL` with `mode = HEAD`). -/
 structure HeadEntry (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s : SymState) :
@@ -334,6 +373,8 @@ structure HeadEntry (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals)
   headC : sf.head = ctx.head0
   headOk : IfHeadOk ctx s.mem
   headIn : rv.have_ = ctx.availIn0
+  ws : sf.wsize.toNat = ctx.wsize0
+  lout : rv.left = rv.out
 
 theorem HeadEntry.of_loopInvL {ctx : IfCtx} {n : Nat} {s : SymState} (h : IfLoopInvL ctx n s)
     (hmode : ∀ sf, (∃ rv sv, IfCore ctx rv sf sv s) → sf.mode.toNat = M_HEAD) :
@@ -341,7 +382,8 @@ theorem HeadEntry.of_loopInvL {ctx : IfCtx} {n : Nat} {s : SymState} (h : IfLoop
   obtain ⟨rv, sf, sv, hh, hn⟩ := h
   have hmo := hmode sf ⟨rv, sv, hh.core⟩
   exact ⟨rv, sf, sv, ⟨hh.core, hh.inv, hh.ghost, hh.msg, hmo, hh.ret0 (by rw [hmo]; decide),
-    hh.head_eq, IfHeadOk.ofHead hh.headC hh.headFix, hh.headIn hmo⟩, hn⟩
+    hh.head_eq, IfHeadOk.ofHead hh.headC hh.headFix, hh.headIn hmo, hh.lf.2.1,
+    Classical.byContradiction fun hne => absurd (hh.lf.1 hne) (by rw [hmo]; decide)⟩, hn⟩
 
 /-! ## 4. Sequencing helper (local copy of `Infback.ib_seq1`) -/
 

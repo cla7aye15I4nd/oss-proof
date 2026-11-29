@@ -5,7 +5,7 @@ import Zlib.Proof.GzwriteBase
 Corrections of frozen predicates found by the audit in `GzwriteBase.lean`, under distinct names, to be
 folded into `FrozenSpecs.lean` by the consolidation pass:
 * `GzCompPostW` (audit item 13): `FrozenGzCompPost` + `state->in` unchanged when `size > 0` on entry.
-* `DeflatePostW` (audit item 1, as revised with the `deflate()` proof): `FrozenDeflatePost` + tuple
+* `GzwDeflatePostW` (audit item 1, as revised with the `deflate()` proof): `FrozenDeflatePost` + tuple
   non-increase when `8 ≤ availOut` or `flush ∈ {0,4,5}`, strict decrease when `avail_out` hits `0` from
   `≥ 8`.  (The earlier unguarded version was false: `Z_SYNC_FLUSH`, `pending = 0`, `avail_out = 3`.)
 
@@ -14,7 +14,7 @@ Audit additions (continuing the list in `GzwriteBase.lean`):
    fields (in particular `avail_in`) may change; `gz_init` returns `-1` right after a failed
    `deflateInit2` with `size = 0`, and the `size = 0` write invariant needs `avail_in = 0`: the failure
    post of `gz_init` is not derivable.  Fix: all `z_stream` fields except `state`/`msg` preserved on failure.
-18. `gz_comp` termination with the revised `DeflatePostW`: `size ≥ 8` holds (`8 ≤ want`,
+18. `gz_comp` termination with the revised `GzwDeflatePostW`: `size ≥ 8` holds (`8 ≤ want`,
    `size = 0 ∨ size = want`), so every `deflate` call right after the `avail_out = state->size` reset and
    every call with `flush ∈ {0,4,5}` is covered.  NOT covered: `flush ∈ {Z_PARTIAL_FLUSH, Z_SYNC_FLUSH,
    Z_FULL_FLUSH}` (reachable via `gzflush`) with `deflate` entered at `0 < avail_out < 8`, i.e. the residue
@@ -43,7 +43,7 @@ def GzCompPostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 /-- Corrected `deflate` post (the clause agreed with the `deflate()` proof): frozen post + the emit tuple
 does not increase when output is produced with `8 ≤ availOut` or `flush ∈ {Z_NO_FLUSH, Z_FINISH, Z_BLOCK}`,
 and strictly decreases when `avail_out` is driven to `0` from `8 ≤ availOut`. -/
-def DeflatePostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def GzwDeflatePostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   FrozenDeflatePost prog gEnv m0 os0 m os args ret m' os' ∧
   ∀ sb soff dw (flush : BitVec 32) availIn availIn' availOut availOut',

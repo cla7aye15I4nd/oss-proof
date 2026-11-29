@@ -90,9 +90,9 @@ theorem ifInvStep_holds (ctx : IfCtx) : IfInvStep ctx := by
   have r_check : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "check" =
       some (.int .u64 sf'.check) :=
     IfStateAt.readField_of h' (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _))))))))) (fd := ⟨"check", 40, .int .u64, 8, 8⟩) (by zlib_schema_field_tac) rfl (fun _ => rfl)
-  have f_total : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "total" =
-      readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "total" :=
-    fld_eq h h' (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))))))))) (by rw [hsf']) (fd := ⟨"total", 48, .int .u64, 8, 8⟩) (by zlib_schema_field_tac) rfl (fun _ => rfl)
+  have r_total : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "total" =
+      some (.int .u64 sf'.total) :=
+    IfStateAt.readField_of h' (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))))))))) (fd := ⟨"total", 48, .int .u64, 8, 8⟩) (by zlib_schema_field_tac) rfl (fun _ => rfl)
   have f_head : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
       readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "head" :=
     fld_eq h h' (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _))))))))))) (by rw [hsf']) (fd := ⟨"head", 56, .typedef "gz_headerp" (.ptr (.typedef "gz_header" (.structTy "gz_header_s"))), 8, 8⟩) (by zlib_schema_field_tac) rfl (fun _ => rfl)
@@ -166,7 +166,7 @@ theorem ifInvStep_holds (ctx : IfCtx) : IfInvStep ctx := by
       readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "was" :=
     fld_eq h h' (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))))))))))))))))))))))))))))))))) (by rw [hsf']) (fd := ⟨"was", 8320, .int .u32, 4, 4⟩) (by zlib_schema_field_tac) rfl (fun _ => rfl)
   rcases hinv with ⟨_, hdisj, _, _, _, _, hstrm, _, hlast, hwrap, hreqw,
-    hhd, _, _, _, htot, hhead, hwin, hsc, hnext, hcodes, _⟩
+    hhd, _, _, _, _, hhead, hwin, hsc, hnext, hcodes, _⟩
   have hrm : readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "mode" =
       some sf'.mode.toNat := by unfold readNatField?; rw [r_mode]; rfl
   have hrw' : readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "wbits" =
@@ -188,7 +188,7 @@ theorem ifInvStep_holds (ctx : IfCtx) : IfInvStep ctx := by
   · exact ⟨_, by unfold readIntField?; rw [r_flags]; rfl⟩
   · exact ⟨_, by unfold readNatField?; rw [r_dmax]; rfl⟩
   · exact ⟨_, by unfold readNatField?; rw [r_check]; rfl⟩
-  · rw [nat_eq_of f_total]; exact htot
+  · exact ⟨_, by unfold readNatField?; rw [r_total]; rfl⟩
   · rw [f_head]; exact hhead
   · rcases hwin with ⟨rb, wb, ws, wh, wn, wr, rwr, md,
       hrb, hwb, hws, hwh, hwn, hwr, hrwr, hmd, hrb_b, hwb_b, hrw_b, hw_b, _, hmatch⟩

@@ -134,7 +134,7 @@ theorem gzAvailOkRest_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hinv2' := P.1.2.2.2.2.1
   have hin2' : gw2'.in? = some inBid :=
     gzAv_in_of_inv hinv2' (by rw [hb2']; exact hszm') hszpos P.1.2.2.2.2.2.1 (by rw [hb2']; exact hinm')
-  refine ⟨⟨gw2, BitVec.ofInt 32 0, gw2', by rw [hgz2], rfl, Or.inl (by decide), hin2, hout2, hstr2,
+  refine ⟨⟨Or.inl (by decide), hin2, hout2, hstr2,
     fun ob hob => ?_, fun fld hf => ?_, fun fld hf => ?_, fun fld hf => ?_, fun h1 => absurd h1 (by decide),
     fun _ a0 a' ha0 ha' => ?_, hbudle, hbudS, T⟩, ?eofc⟩
   · have hob' : gw2'.out? = some ob := by rw [hout2]; exact hob

@@ -36,7 +36,7 @@ def GzAvailOkRest (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem
       ((FieldVals.empty.set "avail_in" (.int .u32 (BitVec.ofNat 32 A + hv))).set "next_in" (.ptr inBid 0)) →
     GzStateInvCore true true prog.tags gEnv m5 gw2' ∧
     (GzReadStepPost prog gEnv m0 os0 m os gw2 (fun _ => False) (m5.freeStack [bid]) os' gw2' →
-      GzAvailPost prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 (BitVec.ofInt 32 0)) (m5.freeStack [bid]) os' ∧
+      GzrAvailPostW prog gEnv m0 os0 m os gw2 (BitVec.ofInt 32 0) gw2' (m5.freeStack [bid]) os' ∧
       GzAvailPostEof prog m os [.ptr gz 0] (.int .i32 (BitVec.ofInt 32 0)) (m5.freeStack [bid]) os')
 
 theorem gzAvail_ookPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -47,7 +47,7 @@ theorem gzAvail_ookPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     GzAvailOOkPost prog gEnv m0 os0 m os gz := by
   intro bid inBid A sz mm r m' os' hv hcop hin0 hav0 hszA heofA hpo hr hgot
   have hpo0 := hpo
-  obtain ⟨gw2, gw2', bufP, len2, hb2, hoff2, hargs2, P, hin2, hout2, hstr2, hob2⟩ := HC _ _ _ _ _ _ hpo
+  obtain ⟨gw2, gw2', bufP, len2, hb2, hoff2, hargs2, hst2, P, hin2, hout2, hstr2, hob2⟩ := HC _ _ _ _ _ _ hpo
   obtain ⟨⟨gw1, bufPtr, len, havePtr, hb, hoff, r1, have', gw1', hargs, hhp, _, _, hrd, _, _, _, _, _, _, _,
     _, _, _, _, hflds, _, _, hstepP⟩, _, _⟩ := hpo.1
   subst hhp
@@ -116,6 +116,9 @@ theorem gzAvail_ookPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     rcases hb with h1 | h1
     · exact Or.inl h1.2
     · have := h1.2; simp [PtrBlock] at this; exact Or.inr this.symm) P'
-  exact ⟨⟨(Hpost T.1).1, gw2, _, gw2', by rw [← hgz2], rfl, T⟩, (Hpost T.1).2⟩
+  have hmm := (gzAvail_ostep gw bid inBid A mm hstep ⟨sz0, hszf, hszpos⟩ hin0 hcop).1
+  have hgw2 : gw2 = gw := GzStateInvBase.gzr_witness_unique hst2.2.1 hmm.2.1 hgz2.symm hst2.2.2.1
+  exact ⟨⟨⟨gw2, _, gw2', by rw [← hgz2], rfl, (Hpost T.1).1⟩, gw2, _, gw2', by rw [← hgz2], rfl, T⟩, (Hpost T.1).2,
+    gw2, _, gw2', by rw [← hgz2], rfl, by rw [hgw2]; exact hstep, (Hpost T.1).1, T⟩
 
 end Zlib.Proof

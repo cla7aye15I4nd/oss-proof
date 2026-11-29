@@ -139,8 +139,8 @@ theorem dmErr_of_zErrmsg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         unfold Mem.strlenAt at hstr_e ⊢; rw [hsbe1]; exact hstr_e⟩
     vc_steps
     first
-      | exact ⟨⟨by decide, by decide⟩, frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inl (by decide)) (fun hne => absurd (by decide) hne)⟩
-      | exact frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inl (by decide)) (fun hne => absurd (by decide) hne)
+      | exact ⟨⟨by decide, by decide⟩, (frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inl (by decide)) (fun hne => absurd (by decide) hne)).toC, dmX_noOut rfl rfl (by decide) (dm_msgw_nat hmu sh1 hcomp _ (by decide)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩
+      | exact ⟨(frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inl (by decide)) (fun hne => absurd (by decide) hne)).toC, dmX_noOut rfl rfl (by decide) (dm_msgw_nat hmu sh1 hcomp _ (by decide)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩
   · vc_steps
     simp (config := { decide := true }) only [true_implies, false_implies, true_and, and_true]
     obtain ⟨sbe, sblk, len, hrv_e, hsbe, hpe, hke, hstr_e⟩ := hent 7 (by decide)
@@ -171,8 +171,8 @@ theorem dmErr_of_zErrmsg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         unfold Mem.strlenAt at hstr_e ⊢; rw [hsbe1]; exact hstr_e⟩
     vc_steps
     first
-      | exact ⟨⟨by decide, by decide⟩, frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inr (by decide)) (fun _ _ _ _ hao' hpos => by rw [hao0] at hao'; cases hao'; omega)⟩
-      | exact frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inr (by decide)) (fun _ _ _ _ hao' hpos => by rw [hao0] at hao'; cases hao'; omega)
+      | exact ⟨⟨by decide, by decide⟩, (frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inr (by decide)) (fun _ _ _ _ hao' hpos => by rw [hao0] at hao'; cases hao'; omega)).toC, dmX_noOut rfl rfl (by decide) (dm_msgw_nat hmu sh1 hcomp _ (by decide)) (fun _ _ _ aO' _ h2 h3 => by rw [dm_msgw_nat hmu sh1 hcomp _ (by decide), hao0] at h2; injection h2 with e; exact absurd e.symm h3) (fun _ _ aO' _ _ h2 h3 _ => by rw [dm_msgw_nat hmu sh1 hcomp _ (by decide), hao0] at h2; injection h2 with e; exact absurd e.symm h3)⟩
+      | exact ⟨(frozenDeflatePost_err hpre0 hmu sh1 hcomp hmsgv hmsgok hlib1 (Or.inr (by decide)) (fun _ _ _ _ hao' hpos => by rw [hao0] at hao'; cases hao'; omega)).toC, dmX_noOut rfl rfl (by decide) (dm_msgw_nat hmu sh1 hcomp _ (by decide)) (fun _ _ _ aO' _ h2 h3 => by rw [dm_msgw_nat hmu sh1 hcomp _ (by decide), hao0] at h2; injection h2 with e; exact absurd e.symm h3) (fun _ _ aO' _ _ h2 h3 _ => by rw [dm_msgw_nat hmu sh1 hcomp _ (by decide), hao0] at h2; injection h2 with e; exact absurd e.symm h3)⟩
 
 
 end Zlib.Proof

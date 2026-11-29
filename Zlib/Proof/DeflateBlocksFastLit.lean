@@ -19,7 +19,7 @@ set_option maxHeartbeats 1600000
 theorem fastLitArm_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     {K : ContPost} {s0 : SymState} {r : RegEnv} {m : Mem} {mlv : Nat} {os : OSState} {n : Nat} {stBid : BlockId}
     {flush : BitVec IntKind.i32.bits}
     (hl1 : s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy))
@@ -29,7 +29,7 @@ theorem fastLitArm_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hmlv2 : mlv ≤ 2)
     (hN : ∀ s2, s2.regs.length = r.length → s2.stack.length = 0 →
       HuffEmittedS fastScratch prog gEnv m0 os0 s0 n s2 → K.normal s2) :
-    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy K
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy K
       { regs := r, stack := [], mem := m, os := os }
       [huffTallyBlock, .expr (.incDec .postDec (.arrow (.var "s") "lookahead")),
        .expr (.incDec .postInc (.arrow (.var "s") "strstart"))] := by

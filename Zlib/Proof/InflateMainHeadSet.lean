@@ -14,12 +14,20 @@ open Zlib.Proof.Infback (infStatePtrTy strmParamTy)
 
 set_option maxRecDepth 200000
 
-/-- The call-contract entries the header modes need. -/
-structure IfHdrContracts (ctx : IfCtx) (contracts : ContractEnv) : Prop where
-  adler : contracts "adler32" =
-    some (adler32_vcTermSpec (ext := zlibExt ctx.userExt) ctx.h.base).toCallContract
-  crc : contracts "crc32" =
-    some (crc32ProtoCallSpec (ext := zlibExt ctx.userExt) ctx.h.base).toCallContract
+/-- A contract-env entry for `sym` agreeing with `sp` (what `contractsFor_lookup` yields: same
+signature and post, pre implied by `sp.pre` under the strict-mode read budget). -/
+def HdCallC (contracts : ContractEnv) (st : Bool) (sym : String) (sp : CallContract) : Prop :=
+  ∃ c, contracts sym = some c ∧ c.sym = sp.sym ∧ c.retTy = sp.retTy ∧ c.paramTys = sp.paramTys ∧
+    c.variadic = sp.variadic ∧
+    (∀ m os args, (st = true → os.readBudget.isSome = true) → sp.pre m os args → c.pre m os args) ∧
+    c.post = sp.post
+
+/-- The call-contract entries the header modes need (G29: matches `IfCtx.contracts strict`). -/
+structure IfHdrContracts (ctx : IfCtx) (contracts : ContractEnv) where
+  st : Bool
+  bud : st = true → ctx.osIn.readBudget.isSome = true
+  adler : HdCallC contracts st "adler32" (adler32_vcTermSpec (ext := zlibExt ctx.userExt) ctx.h.base).toCallContract
+  crc : HdCallC contracts st "crc32" (crc32ProtoCallSpec (ext := zlibExt ctx.userExt) ctx.h.base).toCallContract
 
 theorem vcExprR_var_fnProto_if {ctx : IfCtx} {contracts : ContractEnv}
     {s : SymState} {mv : List String} {mh : List (BlockId × Int64 × Nat)}
@@ -121,12 +129,14 @@ theorem vc_adler_init {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   have hpr_ad := Zlib.Proof.prog_fnProtos_adler32 ctx.h.base
   rw [vcStmtGen_expr_mk]
   unfold vcExprDiscard ifAdlerInitE
+  obtain ⟨cX, hluX, hsX, hrX, hpX, hvX, hpreX, hpostX⟩ := hctr.adler
+  have hos0X : os = ctx.osIn := hc.frame.os_eq
   simp only [vcExprL_arrow_mk, vcExprR_var_mk, hlu_strm, hlu_st, vcVarCont_some,
     vcExprR_assign_arrow_mk, vcExprR_call_mk, infStatePtrTy, strmParamTy, CTy.decay, CTy.unqual,
     hfl_ad', hfl_ck, isAggTy, Bool.false_eq_true, ↓reduceIte, hlu_ad, vcVarCont_none,
-    hstk_ad, hbe_ad, hen_ad, hpr_ad, hctr.adler]
+    hstk_ad, hbe_ad, hen_ad, hpr_ad, hluX]
   refine ⟨rfl, List.not_mem_nil, Val.noConfusion, rfl, List.not_mem_nil, Val.noConfusion,
-    rfl, rfl, rfl, rfl, ?_⟩
+    (by rw [hsX]; rfl), (by rw [hrX]; rfl), (by rw [hpX]; rfl), (by rw [hvX]; rfl), ?_⟩
   unfold vcCallArgs; rw [vcExprR_lit_mk]
   unfold vcCallArgs; rw [vcExprR_lit_mk]
   unfold vcCallArgs; rw [vcExprR_lit_mk]
@@ -143,9 +153,11 @@ theorem vc_adler_init {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     rw [hp_a, hv_a]
     simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast,
       IntKind.signed]
-  rw [hco]; dsimp only
-  refine ⟨⟨0, .null, 0, rfl, Or.inl rfl, fun h1 => absurd h1 (by decide), fun _ => Or.inl rfl⟩, ?_⟩
-  rintro rv_ad m7 os7 ⟨rfl, hro7, bv_ad, rfl⟩
+  rw [hpX, hvX, hco]; dsimp only
+  refine ⟨hpreX _ _ _ (fun hs => by rw [hos0X]; exact hctr.bud hs) ⟨0, .null, 0, rfl, Or.inl rfl, fun h1 => absurd h1 (by decide), fun _ => Or.inl rfl⟩, ?_⟩
+  intro rv_ad m7 os7 hpoX
+  rw [hpostX] at hpoX
+  obtain ⟨rfl, hro7, bv_ad, rfl⟩ := hpoX
   have hc7 := hc.step_roExt hro7
   unfold vcAssignPlaceFinish
   obtain ⟨stblk, hstb, _⟩ := hc7.base.st_meta
@@ -230,7 +242,7 @@ theorem vc_adler_init {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
 
 /-- `state->fld = e;` for a pure `e` whose values satisfy `P`; each value `v` casts to
 `cvf v` and the flat table becomes `sff v`. -/
-theorem vc_st_set_e {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
+theorem hd_vc_st_set_e {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {fld : String} {e : CExpr} {foff sz al : Nat} {fty rty : CTy} {P : Val → CTy → Prop}
     {cvf : Val → Val} {sff : Val → IfFields}
@@ -372,7 +384,7 @@ theorem headSetVC_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
           show sf.wbits.toNat = 0
           omega
         · exact absurd rfl hne
-      refine vc_st_set_e (P := fun v t => v = .int .u32 (BitVec.ofNat IntKind.u32.bits L) ∧ t = .int .u32)
+      refine hd_vc_st_set_e (P := fun v t => v = .int .u32 (BitVec.ofNat IntKind.u32.bits L) ∧ t = .int .u32)
         (cvf := fun v => v) (sff := fun _ => { sf with wbits := BitVec.ofNat 32 L }) (rty := .int .u32)
         hc hfl_wb rfl
         (fun K hK => by rw [vcExprR_var_mk, hlu_len, vcVarCont_some]
@@ -398,7 +410,7 @@ theorem headSetVC_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   -- item 11: `state->dmax = 1U << len;`
   refine if_seq1 (fun s2 => IfCore ctx rv (hzS2 sf1 L) sv s2 ∧ SetFr ctx s s2)
     (fun _ => rfl) (fun _ => rfl) ?_ ?_
-  · refine vc_st_set_e (P := fun v t => v = .int .u32 (BitVec.ofNat IntKind.u32.bits (2 ^ L)) ∧ t = .int .u32)
+  · refine hd_vc_st_set_e (P := fun v t => v = .int .u32 (BitVec.ofNat IntKind.u32.bits (2 ^ L)) ∧ t = .int .u32)
       (cvf := fun v => v) (sff := fun _ => hzS2 sf1 L) (rty := .int .u32)
       hc1 hfl_dm rfl ?_
       (fun v t hP m K => by obtain ⟨rfl, rfl⟩ := hP; exact Zlib.Proof.Infback.vcCast_u32_id _)
@@ -435,7 +447,7 @@ theorem headSetVC_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   -- item 12: `state->flags = 0;`
   refine if_seq1 (fun s3 => IfCore ctx rv (hzS3 sf1 L) sv s3 ∧ SetFr ctx s s3)
     (fun _ => rfl) (fun _ => rfl) ?_ ?_
-  · refine vc_st_set_e (P := fun v t => v = .int .i32 (BitVec.ofInt IntKind.i32.bits 0) ∧ t = .int .i32)
+  · refine hd_vc_st_set_e (P := fun v t => v = .int .i32 (BitVec.ofInt IntKind.i32.bits 0) ∧ t = .int .i32)
       (cvf := fun v => v) (sff := fun _ => hzS3 sf1 L) (rty := .int .i32)
       hc2 hfl_fl rfl
       (fun K hK => by rcases s2; rw [vcExprR_lit_mk]; exact hK _ _ ⟨rfl, rfl⟩)
@@ -460,7 +472,7 @@ theorem headSetVC_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   rcases s4 with ⟨regs4, stk4, m4, os4⟩
   change vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k _ [_]
   rw [vcStmtListGen_singleton_mk]
-  refine vc_st_set_e (P := fun v t => (v = .int .i32 (BitVec.ofInt IntKind.i32.bits 16189) ∨
+  refine hd_vc_st_set_e (P := fun v t => (v = .int .i32 (BitVec.ofInt IntKind.i32.bits 16189) ∨
       v = .int .i32 (BitVec.ofInt IntKind.i32.bits 16191)) ∧ t = .int .i32)
     (cvf := fun v => .int .u32 (hdModeOf v))
     (sff := fun v => { hzS4 sf1 L bv4 with mode := hdModeOf v }) (rty := .int .u32) (sz := 4) (al := 4)

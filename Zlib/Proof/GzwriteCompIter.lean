@@ -28,7 +28,7 @@ def GzCompIterFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (gz : 
     (m : Mem) (_os : OSState) (m' : Mem) (os' : OSState) (hv : BitVec 32) : Prop :=
   ∃ mp osp rv ao ao', GzCompFlushOut prog os0 gz m mp ∧
     DeflatePre prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] ∧
-    DeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' ∧
+    GzwDeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' ∧
     rv ≠ .int .i32 (BitVec.ofInt 32 (-2)) ∧
     readNatField? prog.tags mp (.ptr gz 136) "z_stream_s" "avail_out" = some ao ∧
     readNatField? prog.tags m' (.ptr gz 136) "z_stream_s" "avail_out" = some ao' ∧
@@ -38,9 +38,9 @@ def GzCompIterFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (gz : 
 the post-iteration state that decreases on every iteration with `have ≠ 0`. -/
 def GzCompTermHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop) : Prop :=
-  ∃ μ : Mem → OSState → Nat, ∀ gz flush mm osm m os m' os' (hv : BitVec 32),
+  ∃ μ : BlockId → Mem → OSState → Nat, ∀ gz flush mm osm m os m' os' (hv : BitVec 32),
     LI gz flush mm osm m os → GzCompIterFacts prog gEnv m0 os0 gz flush m os m' os' hv → hv ≠ 0 →
-    μ m' os' < μ m os
+    μ gz m' os' < μ gz m os
 
 /-- The pending-output statement (first statement of the loop body). -/
 def gzCompFlushStmt (cfg : AnnConfig) : AnnStmt :=
@@ -59,21 +59,22 @@ theorem gzComp_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     {userExt : ExtHandler} {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none)
     (hgl : ∀ i, cfg.gotoLoops i = none) {A : LoopAnn} (hl1 : cfg.loops 1 = some A)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflatePostW prog gEnv m0 os0))
     {contracts : ContractEnv} (hctrD : contracts "deflate" = some D.spec.toCallContract)
     (hctrE : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
     {LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop}
     {K : ContPost} {gz : BlockId} {flush : BitVec 32} {mm : Mem} {osm : OSState}
-    (HF : ∀ m os put hv writ ret, LI gz flush mm osm m os → ∀ kf : ContPost, kf.onReturn = K.onReturn →
+    (HF : ∀ m os put hv writ (ret : BitVec 32), LI gz flush mm osm m os → ∀ kf : ContPost, kf.onReturn = K.onReturn →
       (∀ mp osp put' writ', GzCompFlushOut prog os0 gz m mp →
-        kf.normal { regs := gzCompRegsV gz flush put' hv writ' ret, stack := [], mem := mp, os := osp }) →
+        kf.normal { regs := (gzCompRegsV gz flush put' hv writ' (.int .i32 ret)), stack := [], mem := mp, os := osp }) →
       vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kf
-        { regs := gzCompRegsV gz flush put hv writ ret, stack := [], mem := m, os := os } (gzCompFlushStmt cfg))
+        { regs := (gzCompRegsV gz flush put hv writ (.int .i32 ret)), stack := [], mem := m, os := os }
+        (gzCompFlushStmt cfg))
     (HDefl : ∀ m os mp osp, LI gz flush mm osm m os → GzCompFlushOut prog os0 gz m mp →
       StructAt prog.tags mp gz 136 zStreamSchema true FieldVals.empty ∧
       (∃ ao, readNatField? prog.tags mp (.ptr gz 136) "z_stream_s" "avail_out" = some ao) ∧
       DeflatePre prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] ∧
-      ∀ rv m' os', DeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' →
+      ∀ rv m' os', GzwDeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' →
         ∃ r : BitVec 32, rv = .int .i32 r ∧
           (r = BitVec.ofInt 32 (-2) → ∀ (sb : BlockId) (hle : m'.nextBlock ≤ sb) (base : UInt64),
             GzErrorCorePre prog gEnv m0 os0 (gzwCorruptMem m' sb hle base) os'
@@ -84,12 +85,14 @@ theorem gzComp_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
           (r ≠ BitVec.ofInt 32 (-2) → StructAt prog.tags m' gz 136 zStreamSchema true FieldVals.empty ∧
             (∃ ao', readNatField? prog.tags m' (.ptr gz 136) "z_stream_s" "avail_out" = some ao') ∧
             LI gz flush mm osm m' os')) :
-    ∀ m os put hv writ ret, LI gz flush mm osm m os → ∀ kk : ContPost, kk.onReturn = K.onReturn →
-      (∀ m' os' put' (hv' : BitVec 32) writ' ret',
+    ∀ m os put hv writ (ret : BitVec 32), LI gz flush mm osm m os → ∀ kk : ContPost, kk.onReturn = K.onReturn →
+      (∀ m' os' put' (hv' : BitVec 32) writ' (ret' : BitVec 32),
         GzCompIterFacts prog gEnv m0 os0 gz flush m os m' os' hv' → LI gz flush mm osm m' os' →
-        kk.normal { regs := gzCompRegsV gz flush put' (.int .u32 hv') writ' ret', stack := [], mem := m', os := os' }) →
+        kk.normal { regs := (gzCompRegsV gz flush put' (.int .u32 hv') writ' (.int .i32 ret')), stack := [],
+                    mem := m', os := os' }) →
       vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kk
-        { regs := gzCompRegsV gz flush put hv writ ret, stack := [], mem := m, os := os } (gzCompIterBody cfg) := by
+        { regs := (gzCompRegsV gz flush put hv writ (.int .i32 ret)), stack := [], mem := m, os := os }
+        (gzCompIterBody cfg) := by
   intro m os put hv writ ret hli kk hret hnorm
   obtain ⟨s2, rest, hsr⟩ : ∃ s2 rest, (gzCompIterList cfg).drop 1 = s2 :: rest := by
     unfold gzCompIterList gzCompIterBody gzCompBodyList

@@ -1,4 +1,5 @@
 import Zlib.Proof.GzreadAvailTrans
+import Zlib.Proof.GzreadAvailOStep2
 
 /-! # `gz_avail`: the `gz_load` failure exit, `GzAvailOFail` (`Zlib.Proof.GzreadAvailFail`)
 
@@ -33,7 +34,7 @@ theorem gzAvail_ofail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       GzLoadPostCoh prog gEnv m0 os0 mm os1 args m' os') :
     GzAvailOFail prog gEnv m0 os0 m os gz := by
   intro bid inBid A sz mm m' os' hcop hin0 hpo
-  obtain ⟨gw2, gw2', bufP, len2, hb2, hoff2, hargs2, P, hin2, hout2, hstr2, hob2⟩ := HC _ _ _ _ _ _ hpo
+  obtain ⟨gw2, gw2', bufP, len2, hb2, hoff2, hargs2, hst2, P, hin2, hout2, hstr2, hob2⟩ := HC _ _ _ _ _ _ hpo
   obtain ⟨⟨gw1, bufPtr, len, havePtr, hb, hoff, r1, have', gw1', hargs, hhp, hret1, _, hrd, _, _, _, _, _, _, _,
     herr, _, _, hbudle, hflds, hsflds, hbudS, hstepP⟩, hextra, _⟩ := hpo.1
   subst hhp
@@ -75,35 +76,40 @@ theorem gzAvail_ofail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases hb with h1 | h1
     · exact Or.inl h1.2
     · have := h1.2; simp [PtrBlock] at this; exact Or.inr this.symm) P
-  refine ⟨⟨⟨gw2, BitVec.ofInt 32 (-1), gw2', by rw [← hgz2], rfl, Or.inr (by decide), hin2, hout2, hstr2,
-    fun ob hob => ?_, fun fld hf => ?_, fun fld hf => ?_, fun fld hf => ?_, fun _ => ?_,
-    fun h0 => absurd h0 (by decide), hbudle, hbudS, T.1⟩, gw2, _, gw2', by rw [← hgz2], rfl, T⟩, ?eofc⟩
-  · have hne : inBid ≠ ob := gzAv_in_ne_out hinv2'.1 hin2' (by rw [hout2]; exact hob)
-    have h1 := hob2 ob hob (Or.inr (fun h => hne (by simp [PtrBlock] at h; exact h)))
-    have hobne : ob ≠ bid := fun he => by
-      subst he
-      obtain ⟨blk, hblk, hk, _⟩ := hinv2'.owned_heap ob (by simp [GzWitness.ownedList, hout2, hob])
-      rw [h1, (hmut.2.1 _ hbne).trans (allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _)] at hblk
-      cases hblk; cases hk
-    have e1 : mm.blocks ob = m.blocks ob :=
-      (hmut.2.1 ob (Ne.symm hne)).trans (allocAt_blocks_ne _ _ _ _ _ _ _ _ _ _ _ _ hobne)
-    have e2 : (m'.freeStack [bid]).blocks ob = m'.blocks ob := by simp [Mem.freeStack, hobne]
-    rw [e2, h1, e1]
-  · rw [hb2', ← hgz2, readField?_congr_block prog.tags hfs]; exact hF fld hf
-  · rw [hb2', ← hgz2, readField?_congr_block prog.tags hfs]
-    obtain ⟨hnp, hhave, _⟩ := hextra _ _ _ _ _ rfl
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-    rcases hf with rfl | rfl | rfl
-    · rw [hhave (Ne.symm hgzne), readField?_congr_block prog.tags hgzmm]
-    · rw [hnp "next" (by simp), readField?_congr_block prog.tags hgzmm]
-    · rw [hnp "pos" (by simp), readField?_congr_block prog.tags hgzmm]
-  · rw [hb2', ← hgz2, readField?_congr_block prog.tags hfs]
-    have := hsflds fld (by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢; rcases hf with rfl | rfl <;> simp)
-    rw [hbid1', ← hgz1] at this; rw [this, readField?_congr_block prog.tags hgzmm]
-  · obtain ⟨e, he, hne⟩ := herr (by decide)
-    refine ⟨e, ?_, hne⟩
-    rw [hb2', readIntField?_congr_block prog.tags hfs, ← hbid1']; exact he
+  have B : GzrAvailPostW prog gEnv m0 os0 m os gw2 (BitVec.ofInt 32 (-1)) gw2' (m'.freeStack [bid]) os' := by
+    refine ⟨Or.inr (by decide), hin2, hout2, hstr2,
+      fun ob hob => ?_, fun fld hf => ?_, fun fld hf => ?_, fun fld hf => ?_, fun _ => ?_,
+      fun h0 => absurd h0 (by decide), hbudle, hbudS, T.1⟩
+    · have hne : inBid ≠ ob := gzAv_in_ne_out hinv2'.1 hin2' (by rw [hout2]; exact hob)
+      have h1 := hob2 ob hob (Or.inr (fun h => hne (by simp [PtrBlock] at h; exact h)))
+      have hobne : ob ≠ bid := fun he => by
+        subst he
+        obtain ⟨blk, hblk, hk, _⟩ := hinv2'.owned_heap ob (by simp [GzWitness.ownedList, hout2, hob])
+        rw [h1, (hmut.2.1 _ hbne).trans (allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _)] at hblk
+        cases hblk; cases hk
+      have e1 : mm.blocks ob = m.blocks ob :=
+        (hmut.2.1 ob (Ne.symm hne)).trans (allocAt_blocks_ne _ _ _ _ _ _ _ _ _ _ _ _ hobne)
+      have e2 : (m'.freeStack [bid]).blocks ob = m'.blocks ob := by simp [Mem.freeStack, hobne]
+      rw [e2, h1, e1]
+    · rw [hb2', ← hgz2, readField?_congr_block prog.tags hfs]; exact hF fld hf
+    · rw [hb2', ← hgz2, readField?_congr_block prog.tags hfs]
+      obtain ⟨hnp, hhave, _⟩ := hextra _ _ _ _ _ rfl
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+      rcases hf with rfl | rfl | rfl
+      · rw [hhave (Ne.symm hgzne), readField?_congr_block prog.tags hgzmm]
+      · rw [hnp "next" (by simp), readField?_congr_block prog.tags hgzmm]
+      · rw [hnp "pos" (by simp), readField?_congr_block prog.tags hgzmm]
+    · rw [hb2', ← hgz2, readField?_congr_block prog.tags hfs]
+      have := hsflds fld (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢; rcases hf with rfl | rfl <;> simp)
+      rw [hbid1', ← hgz1] at this; rw [this, readField?_congr_block prog.tags hgzmm]
+    · obtain ⟨e, he, hne⟩ := herr (by decide)
+      refine ⟨e, ?_, hne⟩
+      rw [hb2', readIntField?_congr_block prog.tags hfs, ← hbid1']; exact he
+  have hmm := (gzAvail_ostep gw bid inBid A mm hstep ⟨sz0, hszf, hszpos⟩ hin0 hcop).1
+  have hgw2 : gw2 = gw := GzStateInvBase.gzr_witness_unique hst2.2.1 hmm.2.1 hgz2.symm hst2.2.2.1
+  refine ⟨⟨⟨gw2, _, gw2', by rw [← hgz2], rfl, B⟩, gw2, _, gw2', by rw [← hgz2], rfl, T⟩, ?eofc,
+    gw2, _, gw2', by rw [← hgz2], rfl, by rw [hgw2]; exact hstep, B, T⟩
 
   case eofc =>
     intro _ r' _ _ hr' hr0 _ _

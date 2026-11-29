@@ -193,10 +193,12 @@ theorem vc_crc_hbuf {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   obtain ⟨stblk, hstb, _⟩ := hc.base.st_meta
   rw [vcStmtGen_expr_mk]
   unfold vcExprDiscard
+  obtain ⟨cX, hluX, hsX, hrX, hpX, hvX, hpreX, hpostX⟩ := hctr.crc
+  have hos0X : os = ctx.osIn := hc.frame.os_eq
   simp only [vcExprL_arrow_mk, vcExprR_var_mk, hlu_st, vcVarCont_some, vcExprR_call_mk,
     infStatePtrTy, CTy.decay, CTy.unqual, hfl_ck, isAggTy, Bool.false_eq_true, ↓reduceIte, hlu_cr,
-    vcVarCont_none, hstk_cr, hbe_cr, hen_cr, hpr_cr, hctr.crc]
-  refine ⟨rfl, List.not_mem_nil, Val.noConfusion, rfl, rfl, rfl, rfl, ?_⟩
+    vcVarCont_none, hstk_cr, hbe_cr, hen_cr, hpr_cr, hluX]
+  refine ⟨rfl, List.not_mem_nil, Val.noConfusion, (by rw [hsX]; rfl), (by rw [hrX]; rfl), (by rw [hpX]; rfl), (by rw [hvX]; rfl), ?_⟩
   unfold vcCallArgs
   simp only [vcExprR_arrow_mk, vcExprR_var_mk, hlu_st, vcVarCont_some, infStatePtrTy, CTy.decay,
     CTy.unqual, hfl_ck, vcReadHeapPlace, h40, hrdck]
@@ -222,11 +224,13 @@ theorem vc_crc_hbuf {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     refine ⟨congrArg _ (BitVec.eq_of_toNat_eq ((BitVec.toNat_ofNat _ _).trans
       (Nat.mod_eq_of_lt sf.check.isLt))), ?_⟩
     rcases (show n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 by omega) with rfl | rfl | rfl | rfl | rfl <;> rfl
-  rw [hco]; dsimp only
+  rw [hpX, hvX, hco]; dsimp only
   have hnn : (BitVec.ofNat 32 n).toNat = n := by rw [BitVec.toNat_ofNat]; omega
-  refine ⟨crc32Pre_of_baseInv ctx.h.base hc.frame.libOk.2.2 (Or.inr ⟨_, _, rfl⟩)
-    (Or.inr (Or.inr (by rw [hnn]; exact hrd))), ?_⟩
-  rintro rv_cr m7 os7 ⟨rfl, hro7, bv_cr, rfl⟩
+  refine ⟨hpreX _ _ _ (fun hs => by rw [hos0X]; exact hctr.bud hs) (crc32Pre_of_baseInv ctx.h.base hc.frame.libOk.2.2 (Or.inr ⟨_, _, rfl⟩)
+    (Or.inr (Or.inr (by rw [hnn]; exact hrd)))), ?_⟩
+  intro rv_cr m7 os7 hpoX
+  rw [hpostX] at hpoX
+  obtain ⟨rfl, hro7, bv_cr, rfl⟩ := hpoX
   have hc7 := hc.step_roExt hro7
   unfold vcAssignPlaceFinish
   obtain ⟨stblk7, hstb7, _⟩ := hc7.base.st_meta

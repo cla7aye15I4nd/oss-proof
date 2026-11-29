@@ -41,8 +41,17 @@ follow from the first-loop exit reason (`avail_out < have`, or `have_out < min_b
   `DeflateBlockPre` does not give `data_type` (its disjunct `level ≤ 0 ∨ data_type` takes the first
   branch). `flush_pending` updates `total_out`, and `deflate_stored` then executes
   `s->strm->total_out += left` / `+= len`, which reads `total_out`: its readability is not derivable from
-  the frozen callee post. True in zlib (`deflateReset` sets `data_type`). Needed: `data_type` initialized at
-  entry (local `DsAccOk`), or `FlushPendingPost` reporting `total_out'` readable.
+  the frozen callee post. Re-checked (round 4): `TypedCell … "z_stream_s"` only gives bounds/alignment/`rw`,
+  not initialized bytes; `FlushPendingPost`'s unchanged-field list is `next_in, avail_in, total_in,
+  data_type, msg` (it writes `total_out`), and its only `total_out` clause is the
+  `StreamAccumulatorsInit m → StreamAccumulatorsInit m'` implication, whose premise needs `data_type`, which
+  `DeflateStoredPre` provides only in its `level > 0` disjunct. So the fact is not derivable.
+  Preferred fix (callee side): `FlushPendingPost` (`Zlib/Proof/FrozenSpecs.lean`, after the
+  `StreamAccumulatorsInit` implication) should add `∃ to', readNatField? m' strmPtr "z_stream_s" "total_out" =
+  some to'`; `FlushPendingPre` already requires `total_out` readable and `flush_pending` itself performs
+  `total_out += len`. Alternative (caller side): drop the `level ≤ 0 ∨` escape in `DeflateStoredPre`'s
+  `data_type` clause; every internal caller (`deflate` via `deflateResetKeep`, which sets
+  `strm->data_type = Z_UNKNOWN`) establishes it. Locally carried as `DsAccOk`.
 
 Local corrections: `DeflateStoredExtra` (S1 + S2), `DsAccOk` (S3),
 `DeflateStoredPre2 = DeflateStoredPre ∧ DeflateStoredExtra ∧ DsAccOk`.

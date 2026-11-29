@@ -174,6 +174,7 @@ theorem ds_copy_updates {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           "total_out" cvT) ["total_out", "avail_out", "next_out"]
         stBid 0 internalStateSchema (v2.set "block_start" cvB) ["block_start"] →
       (∃ m3, (∀ x, x ≠ sb → m3.blocks x = m.blocks x) ∧ MemMutRange m3 m' stBid 152 160) →
+      (∃ w, cvT = .int .u64 w) →
       cvA = .int .u32 (BitVec.ofNat IntKind.u32.bits aO - lft) →
       cvB = .int .i64 (BitVec.ofInt IntKind.i64.bits (valIntNum .i64
         (BitVec.ofInt IntKind.i64.bits (valIntNum .i64 (BitVec.ofInt IntKind.i64.bits bks)) +
@@ -249,6 +250,6 @@ theorem ds_copy_updates {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨⟨_, rfl⟩, fun m4 sh4 hmut4 => ?_⟩
   -- `len -= left;`
   rw [vcStmtListGen_singleton_mk, dsS17g]
-  exact ds_subEq_u32_stmt' hlen (dsEval_var_mk hleft rfl Val.noConfusion) rfl (hk m4 _ _ _ sh4 ⟨m3, fun x hx => (he3 x hx).trans ((he2 x hx).trans (he1 x hx)), hmut4⟩ rfl rfl)
+  exact ds_subEq_u32_stmt' hlen (dsEval_var_mk hleft rfl Val.noConfusion) rfl (hk m4 _ _ _ sh4 ⟨m3, fun x hx => (he3 x hx).trans ((he2 x hx).trans (he1 x hx)), hmut4⟩ ⟨_, rfl⟩ rfl rfl)
 
 end Zlib.Proof

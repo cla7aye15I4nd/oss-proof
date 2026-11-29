@@ -39,8 +39,8 @@ theorem uint8_ofNat_toNat_bl {n : Nat} (h : n < 256) : (UInt8.ofNat n).toNat = n
 theorem huffEmitVC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) :
-    HuffEmitVC prog gEnv m0 os0 userExt ffw ftfb ffp := by
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) :
+    HuffEmitVC prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hmid hN
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h

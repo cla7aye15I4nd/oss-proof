@@ -159,12 +159,14 @@ theorem vc_crc_adler {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   have hpr_cr := Zlib.Proof.prog_fnProtos_crc32 ctx.h.base
   rw [vcStmtGen_expr_mk]
   unfold vcExprDiscard ifCrcAdlerE
+  obtain ⟨cX, hluX, hsX, hrX, hpX, hvX, hpreX, hpostX⟩ := hctr.crc
+  have hos0X : os = ctx.osIn := hc.frame.os_eq
   simp only [vcExprL_arrow_mk, vcExprR_var_mk, hlu_strm, hlu_st, vcVarCont_some,
     vcExprR_assign_arrow_mk, vcExprR_call_mk, infStatePtrTy, strmParamTy, CTy.decay, CTy.unqual,
     hfl_ad', hfl_ck, isAggTy, Bool.false_eq_true, ↓reduceIte, hlu_cr, vcVarCont_none,
-    hstk_cr, hbe_cr, hen_cr, hpr_cr, hctr.crc]
+    hstk_cr, hbe_cr, hen_cr, hpr_cr, hluX]
   refine ⟨rfl, List.not_mem_nil, Val.noConfusion, rfl, List.not_mem_nil, Val.noConfusion,
-    rfl, rfl, rfl, rfl, ?_⟩
+    (by rw [hsX]; rfl), (by rw [hrX]; rfl), (by rw [hpX]; rfl), (by rw [hvX]; rfl), ?_⟩
   unfold vcCallArgs; rw [vcExprR_lit_mk]
   unfold vcCallArgs; rw [vcExprR_lit_mk]
   unfold vcCallArgs; rw [vcExprR_lit_mk]
@@ -181,9 +183,11 @@ theorem vc_crc_adler {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     rw [hp_c, hv_c]
     simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast,
       IntKind.signed]
-  rw [hco]; dsimp only
-  refine ⟨crc32Pre_of_baseInv ctx.h.base hc.frame.libOk.2.2 (Or.inl rfl) (Or.inl rfl), ?_⟩
-  rintro rv_ad m7 os7 ⟨rfl, hro7, bv_ad, rfl⟩
+  rw [hpX, hvX, hco]; dsimp only
+  refine ⟨hpreX _ _ _ (fun hs => by rw [hos0X]; exact hctr.bud hs) (crc32Pre_of_baseInv ctx.h.base hc.frame.libOk.2.2 (Or.inl rfl) (Or.inl rfl)), ?_⟩
+  intro rv_ad m7 os7 hpoX
+  rw [hpostX] at hpoX
+  obtain ⟨rfl, hro7, bv_ad, rfl⟩ := hpoX
   have hc7 := hc.step_roExt hro7
   unfold vcAssignPlaceFinish
   obtain ⟨stblk, hstb, _⟩ := hc7.base.st_meta
@@ -299,7 +303,7 @@ def hcrcTail (ctx : IfCtx) (strict : Bool) : List AnnStmt :=
             (.lit 9))) (.lit 1))))),
         .expr (.assign .eq (.arrow (.arrow (.var "state") "head") "done") (.lit 1)) ]) none,
     .expr ifCrcAdlerE,
-    .expr (ifSetMode "TYPE"),
+    .expr (hdSetMode "TYPE"),
     .breakStmt ]
 
 theorem ifSwitchList_hcrc (ctx : IfCtx) (strict : Bool) :
@@ -308,7 +312,7 @@ theorem ifSwitchList_hcrc (ctx : IfCtx) (strict : Bool) :
 
 /-- Break of a header mode into `TYPE` (rank 3 → 1). -/
 theorem hdr_type_brk {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFields} {sv : IfStkVals}
-    {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hc' : IfCore ctx rv' sf' sv s')
+    {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hTI : HdTotalsInv ctx) (hc' : IfCore ctx rv' sf' sv s')
     (hsf : sf' = { sf with mode := sf'.mode, check := sf'.check })
     (hmode : sf'.mode.toNat = 16191)
     (hmsg : IfMsgOk ctx s'.mem) (hho : IfHeadOk ctx s'.mem)
@@ -322,9 +326,9 @@ theorem hdr_type_brk {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfField
       ⟨by rw [hsf], by omega, by omega, by omega, Or.inl (by rw [hsf]),
         fun _ => by rw [hsf]; exact hw8⟩ hc.base hc'.base hc.frame hc'.frame
   have hmeas : ifMeas ctx s = ifMeasOf sf.mode.toNat rv.left rv.have_ rv.bits :=
-    ifMeas_eq hc hc.state_at.readNat_mode
+    ifMeas_eq hc hc.state_at.hd_readNat_mode
   have hmeas' : ifMeas ctx s' = ifMeasOf sf'.mode.toNat rv'.left rv'.have_ rv'.bits :=
-    ifMeas_eq hc' hc'.state_at.readNat_mode
+    ifMeas_eq hc' hc'.state_at.hd_readNat_mode
   have hlo := h.lo; have hhi := h.hi
   have hnt : ifTerminal sf.mode.toNat = false := by
     show (decide (16208 ≤ sf.mode.toNat) || decide (sf.mode.toNat < 16180)) = false
@@ -338,7 +342,8 @@ theorem hdr_type_brk {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfField
     simp only [n1, n2, n3, ↓reduceIte]
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ hmsg rfl (fun _ => hret.trans h.ret0)
     (by rw [hsf]; exact h.headC) hho (by omega)
-    (fun h1 => by have e0 : M_HEAD = 16180 := rfl; omega)⟩
+    (fun h1 => by have e0 : M_HEAD = 16180 := rfl; omega)
+    ⟨fun _ => by omega, by rw [hsf]; exact h.ws, hTI _ _ _ _ hc'⟩⟩
   · refine Nat.lt_of_lt_of_le ?_ h.meas
     rw [hmeas, hmeas', hmode]
     exact ifMeasOf_lt_of_rank hnt hprog (by rw [hrk]; decide)
@@ -361,6 +366,7 @@ set_option linter.unusedSimpArgs false in
 theorem vc_hcrc_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
+    (hTI : HdTotalsInv ctx)
     (hctr : IfHdrContracts ctx contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (h : HdrState ctx n rv sf sv s) (hmode : sf.mode.toNat = 16188) (hK : IfCaseK ctx n k) :
@@ -402,7 +408,7 @@ theorem vc_hcrc_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
           try dsimp only
           rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (rLen := (mkIfRegs ctx rv).length)
             (sLen := ctx.stkEnv.length) (by rw [hc'.regs_eq]; rfl) (by rw [hc'.stack_eq])]
-          exact hdr_leave_of_pull h hc' h0 hag hmem
+          exact hdr_leave_of_pull h hc' h0 hag hmem hK.tot
         · intro rv' s' hc' hlo _ hag hhv hmem hos
           exact ⟨rv', hc', hlo, hag, hhv, hmem, hos⟩
       rintro s2 ⟨rv2, hc2, hlo2, hag2, hhv2, hmem2, _⟩
@@ -432,7 +438,7 @@ theorem vc_hcrc_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
             hfl_wr, hfl_ck, vcReadHeapPlace, h16, h40, hrd_wr, hrd_ck, vcExprR_lit_mk, Sem.ofIntCast,
             vcBranch, vcTruthy]
           repeat' (first | exact ⟨stblk, hstb⟩ | exact hK _ _ _ _ _ (fun _ => trivial) | decide | exact Val.noConfusion | exact List.not_mem_nil | exact (fun h => absurd h (by decide)) | trivial | rfl | apply And.intro | intro _)
-        · obtain ⟨hlt, hinv'⟩ := hdr_bad_brk (ifInvStep_holds ctx) h2.core h2.inv
+        · obtain ⟨hlt, hinv'⟩ := hdr_bad_brk (ifInvStep_holds ctx) hTI h2.ws h2.core h2.inv
             (by rw [hmode]; decide) h2.headC h2.headOk hfr h2.cons hc' hin hrd hblk
           dsimp only
           rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (rLen := (mkIfRegs ctx rv).length)
@@ -526,7 +532,7 @@ theorem vc_hcrc_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
   rcases s7 with ⟨regs7, stk7, m7, os7⟩
   rw [vcStmtGen_breakStmt_mk]
   have hfr := hfr6.trans hfr7
-  obtain ⟨hlt, hinv'⟩ := hdr_type_brk h1 hc7 rfl rfl (h5.msg.of_fr h5.core.frame hfr)
+  obtain ⟨hlt, hinv'⟩ := hdr_type_brk h1 hTI hc7 rfl rfl (h5.msg.of_fr h5.core.frame hfr)
     (h5.headOk.of_fr hfr) (Nat.le_refl _) (Nat.le_refl _) rfl rfl
   exact hK.brk _ hlt hinv'
 

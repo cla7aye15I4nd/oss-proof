@@ -46,9 +46,9 @@ theorem vcExprR_minLookahead_fl {prog : Prog} {cfg : PointerConfig} {contracts :
 theorem fastS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat) :
-    FastS1VC prog gEnv m0 os0 userExt ffw ftfb ffp insInv insMeas := by
+    FastS1VC prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hinv hN hB hR
   have hok_d := internalStateLayoutOK_of_init h
   obtain ⟨hos, hstk, hregs, hbfx, stBid', flush', hl1', hl2', hpre, hcomp, hk⟩ := id hinv
@@ -93,7 +93,7 @@ theorem fastS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             (.block [.returnStmt (some (CExpr.var "need_more"))]) none,
           .ifStmt (.binary .eq ((CExpr.var "s").arrow "lookahead") (.lit 0)) .breakStmt none] := rfl
     have hsym_fw : ffw.spec.sym = "fill_window" := ffw.sym_eq
-    have hctr : (deflateBlocksSpecEnv ffw ftfb ffp).toContracts "fill_window" =
+    have hctr : (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts "fill_window" =
         some ffw.spec.toCallContract := by
       dsimp only [deflateBlocksSpecEnv]
       rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [ffp.sym_eq]; decide),
@@ -165,7 +165,7 @@ theorem fastS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [u32_rt_bl _ hlk1_32, u32_262_fl]
     -- the `need_more` return
     have hret : flush.toInt = 0 → look5 < 262 → ∀ K' : ContPost, K'.onReturn = K.onReturn →
-        vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+        vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
           K' { regs := r, stack := stk, mem := m1, os := os } (.block [.returnStmt (some (CExpr.var "need_more"))]) := by
       intro hf0 hle K' hK'
       have hreg_nm : r.lookup "need_more" = none := by
@@ -180,7 +180,7 @@ theorem fastS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact hR _ _ _ (hcomp _ _ _ (hos0 ▸ block_fill_needMore_post hpre hpo r_lkf' (by omega) hf0))
     -- the rest: `if (s->lookahead == 0) break;` and the fall-through
     have hrest : ¬ (flush.toInt = 0 ∧ look5 < 262) →
-        vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+        vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
           { normal := fun s' => K.normal (s'.exitBlock r.length stk.length),
             onBreak := fun s' => K.onBreak (s'.exitBlock r.length stk.length),
             onContinue := fun s' => K.onContinue (s'.exitBlock r.length stk.length), onReturn := K.onReturn,

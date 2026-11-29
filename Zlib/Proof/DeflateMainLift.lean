@@ -5,7 +5,7 @@ import Zlib.Proof.DeflateMainFrame
 # `deflate()` — lifting a post over the `s->last_flush = flush` write (`Zlib.Proof.DeflateMainLift`)
 
 Every return after segment 2a is proved against the post-`last_flush` memory `m3`;
-`frozenDeflatePost_lift_lf` turns `FrozenDeflatePost m3 … m'` into `FrozenDeflatePost m … m'`.
+`frozenDeflatePost_lift_lf` turns `FrozenDeflatePostC m3 … m'` into `FrozenDeflatePostC m … m'`.
 The emitted-progress tuple only improves: its last component is `0` at `m3`.
 -/
 
@@ -45,8 +45,8 @@ theorem frozenDeflatePost_lift_lf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw)
     (hinv3 : DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw)
     (hrd : readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "last_flush" = some (.int .i32 flush))
-    (hpo : FrozenDeflatePost prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] ret m' os') :
-    FrozenDeflatePost prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush] ret m' os' := by
+    (hpo : FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] ret m' os') :
+    FrozenDeflatePostC prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush] ret m' os' := by
   have hok := internalStateLayoutOK_of_init h
   have hcomp := internalStateSchemaComplete_of_init h
   have hpre0 := hpre

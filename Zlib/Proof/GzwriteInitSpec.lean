@@ -1,4 +1,4 @@
-import Zlib.Proof.GzwriteBase
+import Zlib.Proof.GzwriteInitPreds
 
 /-! # `gz_init` frame obligations and packaging (`Zlib.Proof.GzwriteInitSpec`)
 
@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 noncomputable def gzInitSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)) :
+      (DeflateInit2Pre prog gEnv m0 os0) (DeflateInit2PostW prog gEnv m0 os0)) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt)
   | "deflateInit2_" => some D.spec
   | "gz_error" => some (gz_errorCoreSpec h userExt).spec

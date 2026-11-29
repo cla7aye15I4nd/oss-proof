@@ -32,9 +32,9 @@ theorem u32_258_rl :
 theorem rleS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat) :
-    RleS1VC prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas := by
+    RleS1VC prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hinv hN hB hR
   have hok_d := internalStateLayoutOK_of_init h
   obtain ⟨hos, hstk, hregs, hbfx, stBid', flush', hl1', hl2', hpre, hcomp, hk⟩ := id hinv
@@ -79,7 +79,7 @@ theorem rleS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             (.block [.returnStmt (some (CExpr.var "need_more"))]) none,
           .ifStmt (.binary .eq ((CExpr.var "s").arrow "lookahead") (.lit 0)) .breakStmt none] := rfl
     have hsym_fw : ffw.spec.sym = "fill_window" := ffw.sym_eq
-    have hctr : (deflateBlocksSpecEnv ffw ftfb ffp).toContracts "fill_window" =
+    have hctr : (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts "fill_window" =
         some ffw.spec.toCallContract := by
       dsimp only [deflateBlocksSpecEnv]
       rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [ffp.sym_eq]; decide),
@@ -151,7 +151,7 @@ theorem rleS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [u32_rt_bl _ hlk1_32, u32_258_rl]
     -- the `need_more` return
     have hret : flush.toInt = 0 → look5 ≤ 258 → ∀ K' : ContPost, K'.onReturn = K.onReturn →
-        vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+        vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
           K' { regs := r, stack := stk, mem := m1, os := os } (.block [.returnStmt (some (CExpr.var "need_more"))]) := by
       intro hf0 hle K' hK'
       have hreg_nm : r.lookup "need_more" = none := by
@@ -166,7 +166,7 @@ theorem rleS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact hR _ _ _ (hcomp _ _ _ (hos0 ▸ block_fill_needMore_post hpre hpo r_lkf' (by omega) hf0))
     -- the rest: `if (s->lookahead == 0) break;` and the fall-through
     have hrest : ¬ (flush.toInt = 0 ∧ look5 ≤ 258) →
-        vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+        vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
           { normal := fun s' => K.normal (s'.exitBlock r.length stk.length),
             onBreak := fun s' => K.onBreak (s'.exitBlock r.length stk.length),
             onContinue := fun s' => K.onContinue (s'.exitBlock r.length stk.length), onReturn := K.onReturn,
@@ -226,10 +226,10 @@ noncomputable def deflateRleSpec_closed4 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (h2 : RleRestVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas) :
+    (h2 : RleRestVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateRleSpec_closed3 h userExt ffw ftfb scanInv scanMeas
-    (rleS1VC_holds h userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas) h2
+    (rleS1VC_holds h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) h2
 
 end Zlib.Proof

@@ -17,7 +17,7 @@ def timeTail (ctx : IfCtx) (strict : Bool) : List AnnStmt :=
       (.expr (.assign .eq (.arrow (.arrow (.var "state") "head") "time") (.var "hold"))) none,
     .ifStmt (ifHdrCrcCond 4) ifCrc4Ann none,
     ifInitBitsAnn,
-    .expr (ifSetMode "OS") ]
+    .expr (hdSetMode "OS") ]
 
 theorem ifSwitchList_time (ctx : IfCtx) (strict : Bool) :
     (ifSwitchList.drop 26).take 6 = .caseStmt 16182 .nop :: AnnStmt.eraseList (timeTail ctx strict) :=
@@ -44,7 +44,7 @@ theorem vc_time_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
       (nbv := BitVec.ofInt IntKind.i32.bits ((32 : Nat) : Int)) h.core (by decide) rfl
       (fun rv1 s1 K _ _ _ hK => by rcases s1; rw [vcExprR_lit_mk]; exact hK) ?_ ?_
     · intro rv' s' hc' h0 _ hag hmem _
-      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem)
+      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem hK.tot)
     · intro rv' s' hc' hlo _ hag hhv hmem hos
       exact ⟨rv', hc', hlo, hag, hhv, hmem, hos⟩
   rintro s2 ⟨rv2, hc2, hlo2, hag2, hhv2, hmem2, _⟩
@@ -99,7 +99,7 @@ theorem vc_time_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
     rw [ctx.h.prog_tags_eq]; exact enumConst_OS
   rcases s7 with ⟨regs7, stk7, m7, os7⟩
   change vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k _
-    (.expr (ifSetMode "OS") :: rest)
+    (.expr (hdSetMode "OS") :: rest)
   refine if_seq1 (fun s8 => IfCore ctx { rv2 with hold := 0, bits := 0 }
       { { sf with check := ck6 } with mode := BitVec.ofNat 32 16183 } sv s8 ∧
       SetFr ctx ⟨regs7, stk7, m7, os7⟩ s8) (fun _ => rfl) (fun lbl => hrest lbl)

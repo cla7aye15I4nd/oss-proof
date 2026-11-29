@@ -3,7 +3,7 @@ import Zlib.Proof.GzwritePreds
 /-! # `gz_comp` frame obligations and packaging (`Zlib.Proof.GzwriteCompSpec`)
 
 `gzCompSpecs`: callee environment of `gz_comp` (`gz_init` with its frozen field type, `deflate` against the
-corrected `DeflatePostW`, `deflateReset` with its frozen field type, `gz_error` (core), libc `write` and
+corrected `GzwDeflatePostW`, `deflateReset` with its frozen field type, `gz_error` (core), libc `write` and
 `strerror`).  `gzCompSpecOfVC` turns a `vcFn` proof of the body against `GzCompPre` / `GzCompPostW` into a
 `FrozenCallSpec`; `FrozenCallSpec.weakenPost`-style projection to the frozen post is by `GzCompPostW.toFrozen`. -/
 
@@ -16,7 +16,7 @@ noncomputable def gzCompSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflatePostW prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     SpecEnv prog zlibPointerConfig (zlibExt userExt)

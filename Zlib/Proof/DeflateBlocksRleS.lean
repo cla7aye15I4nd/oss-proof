@@ -41,7 +41,7 @@ theorem deflateRleAnn_shapeS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
 /-- Narrowed obligation 1: one iteration of the `deflate_rle` loop body from an invariant state. -/
 def RleBodyVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat) : Prop :=
   ∀ (K : ContPost) (s0 s1 : SymState) (n : Nat) (stBid : BlockId) (flush : BitVec IntKind.i32.bits),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
@@ -55,13 +55,13 @@ def RleBodyVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     (∀ s2, HuffBreakStateS rleScratch prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
     (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
-    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (rleForBodyS prog gEnv m0 os0 scanInv scanMeas)
 
 /-- Narrowed obligation 2: the statements after the loop, from a `break` state. -/
 def RleTailVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) : Prop :=
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) : Prop :=
   ∀ (K : ContPost) (s0 s2 : SymState) (stBid : BlockId) (flush : BitVec IntKind.i32.bits),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
@@ -69,17 +69,17 @@ def RleTailVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     HuffBreakStateS rleScratch prog gEnv m0 os0 s0 s2 →
     (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
-    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (huffTail prog gEnv m0 os0)
 
 theorem deflateRleVC_ofS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (hbody : RleBodyVCS prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas)
-    (htail : RleTailVCS prog gEnv m0 os0 userExt ffw ftfb ffp) :
-    DeflateRleVCS prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas := by
+    (hbody : RleBodyVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas)
+    (htail : RleTailVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm) :
+    DeflateRleVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas := by
   unfold DeflateRleVCS
   rw [vcFn_nonVoid rfl rfl rfl, deflateRleAnn_shapeS]
   rintro m os args _ _ hp
@@ -117,12 +117,12 @@ noncomputable def deflateRleSpec_closedS {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (hB : RleBodyVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas)
-    (hT : RleTailVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt)) :
+    (hB : RleBodyVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas)
+    (hT : RleTailVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateRleSpecS_fp h userExt ffw ftfb scanInv scanMeas
-    (deflateRleVC_ofS h userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas hB hT)
+    (deflateRleVC_ofS h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas hB hT)
 
 
 
@@ -159,9 +159,9 @@ def RleTailGlueS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
 theorem rleTailVC_of_glueS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (hG : RleTailGlueS prog gEnv m0 os0) :
-    RleTailVCS prog gEnv m0 os0 userExt ffw ftfb ffp := by
+    RleTailVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   intro K s0 s2 stBid flush hl1 hl2 hr0 hs0 hbrk hR
   obtain ⟨r, stk, m, os⟩ := s2
   have hstk : stk = [] := hbrk.2.1.trans hs0
@@ -452,9 +452,9 @@ theorem rleFinishEmptyObl_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
 theorem rleTailVC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) :
-    RleTailVCS prog gEnv m0 os0 userExt ffw ftfb ffp :=
-  rleTailVC_of_glueS h userExt ffw ftfb ffp
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) :
+    RleTailVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm :=
+  rleTailVC_of_glueS h userExt ffw ftfb ffp flm
     (rleTailGlue_of_finishS h (rleFinishObl_of_emptyS h (rleFinishEmptyObl_holdsS h)))
 
 /-- `deflate_rle` as a `FrozenCallSpec` from `h`, `userExt`, the two callee specs, the scan annotation
@@ -463,11 +463,11 @@ noncomputable def deflateRleSpec_closed2S {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (hB : RleBodyVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas) :
+    (hB : RleBodyVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateRleSpec_closedS h userExt ffw ftfb scanInv scanMeas hB
-    (rleTailVC_holdsS h userExt ffw ftfb (flushPendingSpec h userExt))
+    (rleTailVC_holdsS h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
 
 
 
@@ -499,7 +499,7 @@ theorem rleForBody_shapeS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 /-- Narrowed obligation 1a: the prologue `if (s->lookahead <= MAX_MATCH) { fill_window(s); ... }`. -/
 def RleS1VCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat) : Prop :=
   ∀ (K : ContPost) (s0 s1 : SymState) (n : Nat) (stBid : BlockId) (flush : BitVec IntKind.i32.bits),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
@@ -512,14 +512,14 @@ def RleS1VCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : Ex
       HuffBreakStateS rleScratch prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
     (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
-    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (rleS1S prog gEnv m0 os0 scanInv scanMeas)
 
 /-- Narrowed obligation 1b: `match_length = 0`, the run-length scan, the match / literal arms,
 `if (bflush) FLUSH_BLOCK(s, 0)`, from a `HuffMid` state. -/
 def RleRestVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat) : Prop :=
   ∀ (K : ContPost) (s0 s1 : SymState) (n : Nat) (stBid : BlockId) (flush : BitVec IntKind.i32.bits),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
@@ -531,16 +531,16 @@ def RleRestVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
       blockLoopInvS rleScratch prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.normal s2) →
     (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
-    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (rleS2S prog gEnv m0 os0 scanInv scanMeas :: rleRest2S prog gEnv m0 os0 scanInv scanMeas)
 
 theorem rleBodyVC_ofS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     {ffw : FillWindowSpec2 prog gEnv m0 os0 userExt} {ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt}
-    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt}
+    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {flm : LongestMatchSpecB prog gEnv m0 os0 userExt}
     {scanInv : SymState → Nat → SymState → Prop} {scanMeas : SymState → Nat}
-    (h1 : RleS1VCS prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas)
-    (h2 : RleRestVCS prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas) :
-    RleBodyVCS prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas := by
+    (h1 : RleS1VCS prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas)
+    (h2 : RleRestVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas) :
+    RleBodyVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hinv hN _ hB hR
   obtain ⟨r, stk, m, os⟩ := s1
   rw [rleForBody_shapeS, vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk]
@@ -562,8 +562,8 @@ noncomputable def deflateRleSpec_closed3S {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (h1 : RleS1VCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas)
-    (h2 : RleRestVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas) :
+    (h1 : RleS1VCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas)
+    (h2 : RleRestVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateRleSpec_closed2S h userExt ffw ftfb scanInv scanMeas (rleBodyVC_ofS h1 h2)
@@ -591,9 +591,9 @@ theorem u32_258_rlS :
 theorem rleS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat) :
-    RleS1VCS prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas := by
+    RleS1VCS prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hinv hN hB hR
   have hok_d := internalStateLayoutOK_of_init h
   obtain ⟨hos, hstk, hregs, hbfx, stBid', flush', hl1', hl2', hpre, hcomp, hk, hty⟩ := id hinv
@@ -638,7 +638,7 @@ theorem rleS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             (.block [.returnStmt (some (CExpr.var "need_more"))]) none,
           .ifStmt (.binary .eq ((CExpr.var "s").arrow "lookahead") (.lit 0)) .breakStmt none] := rfl
     have hsym_fw : ffw.spec.sym = "fill_window" := ffw.sym_eq
-    have hctr : (deflateBlocksSpecEnv ffw ftfb ffp).toContracts "fill_window" =
+    have hctr : (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts "fill_window" =
         some ffw.spec.toCallContract := by
       dsimp only [deflateBlocksSpecEnv]
       rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [ffp.sym_eq]; decide),
@@ -710,7 +710,7 @@ theorem rleS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [u32_rt_bl _ hlk1_32, u32_258_rlS]
     -- the `need_more` return
     have hret : flush.toInt = 0 → look5 ≤ 258 → ∀ K' : ContPost, K'.onReturn = K.onReturn →
-        vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+        vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
           K' { regs := r, stack := stk, mem := m1, os := os } (.block [.returnStmt (some (CExpr.var "need_more"))]) := by
       intro hf0 hle K' hK'
       have hreg_nm : r.lookup "need_more" = none := by
@@ -725,7 +725,7 @@ theorem rleS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact hR _ _ _ (hcomp _ _ _ (hos0 ▸ block_fill_needMore_post hpre hpo r_lkf' (by omega) hf0))
     -- the rest: `if (s->lookahead == 0) break;` and the fall-through
     have hrest : ¬ (flush.toInt = 0 ∧ look5 ≤ 258) →
-        vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+        vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
           { normal := fun s' => K.normal (s'.exitBlock r.length stk.length),
             onBreak := fun s' => K.onBreak (s'.exitBlock r.length stk.length),
             onContinue := fun s' => K.onContinue (s'.exitBlock r.length stk.length), onReturn := K.onReturn,
@@ -785,11 +785,11 @@ noncomputable def deflateRleSpec_closed4S {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (h2 : RleRestVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas) :
+    (h2 : RleRestVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateRleSpec_closed3S h userExt ffw ftfb scanInv scanMeas
-    (rleS1VC_holdsS h userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas) h2
+    (rleS1VC_holdsS h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) h2
 
 
 
@@ -819,7 +819,7 @@ theorem rleS6_shapeS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 /-- Narrowed obligation: `match_length = 0`, the run-length scan and the match / literal arms. -/
 def RleEmitVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat) : Prop :=
   ∀ (K : ContPost) (s0 s1 : SymState) (n : Nat) (stBid : BlockId) (flush : BitVec IntKind.i32.bits),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
@@ -828,13 +828,13 @@ def RleEmitVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     HuffMidS rleScratch prog gEnv m0 os0 s0 n s1 →
     (∀ s2, s2.regs.length = s1.regs.length → s2.stack.length = s1.stack.length →
       HuffEmittedS rleScratch prog gEnv m0 os0 s0 n s2 → K.normal s2) →
-    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (rleEmitListS prog gEnv m0 os0 scanInv scanMeas)
 
 /-- Narrowed obligation 1b-ii: the `FLUSH_BLOCK(s, 0)` block when `bflush != 0`. -/
 def RleFlushBlockVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) : Prop :=
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) : Prop :=
   ∀ (K : ContPost) (s0 s2 : SymState) (n : Nat) (stBid : BlockId) (flush bfv : BitVec IntKind.i32.bits),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
@@ -846,16 +846,16 @@ def RleFlushBlockVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (user
       blockLoopInvS rleScratch prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s3) s3 → K.normal s3) →
     (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
-    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (flushBlockAnn 0)
 
 theorem rleRestVC_ofS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     {ffw : FillWindowSpec2 prog gEnv m0 os0 userExt} {ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt}
-    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt}
+    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {flm : LongestMatchSpecB prog gEnv m0 os0 userExt}
     {scanInv : SymState → Nat → SymState → Prop} {scanMeas : SymState → Nat}
-    (hE : RleEmitVCS prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas)
-    (hF : RleFlushBlockVCS prog gEnv m0 os0 userExt ffw ftfb ffp) :
-    RleRestVCS prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas := by
+    (hE : RleEmitVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas)
+    (hF : RleFlushBlockVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm) :
+    RleRestVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hmid hN hR
   rw [rleRest_shapeS]
   refine vcStmtListGen_append (J := fun s2 => s2.regs.length = s1.regs.length ∧
@@ -903,9 +903,9 @@ def RleFlushGlueS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :
 theorem rleFlushBlockVC_of_glueS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (hG : RleFlushGlueS prog gEnv m0 os0) :
-    RleFlushBlockVCS prog gEnv m0 os0 userExt ffw ftfb ffp := by
+    RleFlushBlockVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   intro K s0 s2 n stBid flush bfv hl1 hl2 hr0 hs0 hem hbf hbf0 hN hR
   obtain ⟨r, stk, m, os⟩ := s2
   have hstk : stk = [] := hem.2.1.trans hs0
@@ -949,11 +949,11 @@ noncomputable def deflateRleSpec_closed5S {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (hE : RleEmitVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas) :
+    (hE : RleEmitVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateRleSpec_closed4S h userExt ffw ftfb scanInv scanMeas
-    (rleRestVC_ofS hE (rleFlushBlockVC_of_glueS h userExt ffw ftfb (flushPendingSpec h userExt) (rleFlushGlue_holdsS h)))
+    (rleRestVC_ofS hE (rleFlushBlockVC_of_glueS h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) (rleFlushGlue_holdsS h)))
 
 
 end Zlib.Proof

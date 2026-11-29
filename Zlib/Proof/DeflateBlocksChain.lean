@@ -13,7 +13,7 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
-theorem PrevReachable.le_bound {tags : TypeEnv} {m : Mem} {hB pB : BlockId} {hsize wsize bound p : Nat}
+theorem PrevReachable.le_bound_blk {tags : TypeEnv} {m : Mem} {hB pB : BlockId} {hsize wsize bound p : Nat}
     (h : PrevReachable tags m hB pB hsize wsize bound p) : p ≤ bound := by
   cases h with
   | head _ _ hle _ _ => exact hle
@@ -37,7 +37,7 @@ theorem prevReachable_of_add {tags : TypeEnv} {m : Mem} {hB pB : BlockId} {hsize
     simp only [Option.some.injEq] at hrv'
     have hpv := eq_of_heq (Val.int.inj hrv').2
     subst hpv
-    have := ih.le_bound
+    have := ih.le_bound_blk
     exact .step ih hp0 (by omega) (by omega) hrv
 
 /-- `ValidPrevChain` with bound `strstart` gives it with bound `strstart + k` under strict heads. -/

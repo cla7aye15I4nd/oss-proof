@@ -28,7 +28,7 @@ abbrev gzwOomMem (m : Mem) (sb : BlockId) (hle : m.nextBlock ≤ sb) (base : UIn
 theorem gzInit_inFail_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler}
     {D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
-      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0)}
+      (DeflateInit2Pre prog gEnv m0 os0) (DeflateInit2PostW prog gEnv m0 os0)}
     {kk : ContPost} {m : Mem} {os : OSState} {gz : BlockId}
     (H : ∀ (sb : BlockId) (hle : m.nextBlock ≤ sb) (base : UInt64),
       GzErrorCorePre prog gEnv m0 os0 (gzwOomMem m sb hle base) os

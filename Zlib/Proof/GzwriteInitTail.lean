@@ -58,7 +58,7 @@ theorem sh_vcExprR_arrow_i
 
 theorem gzInit_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {contracts : ContractEnv} {K : ContPost} {gz : BlockId} {m : Mem} {os : OSState} {vals : FieldVals}
-    {w : BitVec IntKind.u32.bits} {d : BitVec IntKind.i32.bits}
+    {w : BitVec IntKind.u32.bits} {d : BitVec IntKind.i32.bits} {rv0 : Val}
     (hsat : StructAt prog.tags m gz 0 gzStateSchema true vals)
     (hst : StructAt prog.tags m gz 136 zStreamSchema true FieldVals.empty)
     (hvw : vals "want" = some (.int .u32 w)) (hvd : vals "direct" = some (.int .i32 d))
@@ -76,7 +76,8 @@ theorem gzInit_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
         readField? prog.tags m5 (.ptr gz 0) "gzFile_s" "next" = some (.ptr ob 0) →
         ∀ rv : Val, rv = .int .i32 0 → K.onReturn rv m5 os)) :
     vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) K
-      { regs := gzInitRegs gz, stack := [], mem := m, os := os } (gzInitBodyList.drop 5) := by
+      { regs := [("strm", .ptr gz 136, gzwStrmTy), ("ret", rv0, .int .i32), ("state", .ptr gz 0, gzwStateTy)],
+        stack := [], mem := m, os := os } (gzInitBodyList.drop 5) := by
   have hok_x := gzFileLayoutOK_of_init h
   dsimp only [gzInitBodyList, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzwriteTU_fn_gz_init]
   simp only [List.drop]

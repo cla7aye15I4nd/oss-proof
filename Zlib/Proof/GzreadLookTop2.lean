@@ -22,6 +22,8 @@ def GzLookInitObl (prog : Prog) (gEnv : Env) (strict : Bool) (contracts : Contra
     (∀ rv1 rv2 m4 os4, GzLookAfterAlloc prog.tags m os gz (FieldVals.empty.set "want" (.int .u32 (BitVec.ofNat 32 wantN)))
         (BitVec.ofNat 32 wantN) rv1 rv2 m4 os4 → rv1 ≠ .null → rv2 ≠ .null →
       ∀ m5, StructAt prog.tags m5 gz 136 zStreamSchema true (gzLookStrmVals FieldVals.empty) →
+      GzLookAfterStores prog.tags m4 gz (((FieldVals.empty.set "want" (.int .u32 (BitVec.ofNat 32 wantN))).set "in" rv1).set "out" rv2)
+        (BitVec.ofNat 32 wantN) m5 →
       GzLookInit2Obl prog gEnv strict contracts ci (gzLookBlkK { gzLoadKBlk k 1 with normal := J }) m5 os4 gz)
 
 theorem gzLook_size0_C {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -64,36 +66,39 @@ branch, `inflateInit2` call) and `GzLookMainObl`, in both modes. -/
 noncomputable def gzLookSpecTop2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) {userWrite : BlockSet}
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt)
+    {P2 : Mem → OSState → List Val → Val → Mem → OSState → Prop}
+    (I2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflateInit2_
+      (InflateInit2Pre prog gEnv m0 os0) P2)
     (IS : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
       readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0 →
-      GzLookInitObl prog gEnv false (gzLookSpecsC h userExt hi).toContracts hi.inflateInit2_.spec.toSafeSpec.toCallContract
+      GzLookInitObl prog gEnv false (gzLookSpecsC h userExt hi I2).toContracts I2.spec.toSafeSpec.toCallContract
         (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
-        (gzLookAfterInit prog gEnv false (gzLookSpecsC h userExt hi).toContracts
+        (gzLookAfterInit prog gEnv false (gzLookSpecsC h userExt hi I2).toContracts
           (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0])) m os gw.gzBid)
     (IT : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] → os.readBudget.isSome = true →
       readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0 →
-      GzLookInitObl prog gEnv true (gzLookSpecsC h userExt hi).toTermSpecs.toContracts
-        hi.inflateInit2_.spec.toSafeSpec.toTermSpec.toCallContract
+      GzLookInitObl prog gEnv true (gzLookSpecsC h userExt hi I2).toTermSpecs.toContracts
+        I2.spec.toSafeSpec.toTermSpec.toCallContract
         (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
-        (gzLookAfterInit prog gEnv true (gzLookSpecsC h userExt hi).toTermSpecs.toContracts
+        (gzLookAfterInit prog gEnv true (gzLookSpecsC h userExt hi I2).toTermSpecs.toContracts
           (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0])) m os gw.gzBid)
     (OS : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
       ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0 →
-      GzLookMainObl prog gEnv m0 os0 false (gzLookSpecsC h userExt hi).toContracts
+      GzLookMainObl prog gEnv m0 os0 false (gzLookSpecsC h userExt hi I2).toContracts
         (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
     (OT : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] → os.readBudget.isSome = true →
       ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0 →
-      GzLookMainObl prog gEnv m0 os0 true (gzLookSpecsC h userExt hi).toTermSpecs.toContracts
+      GzLookMainObl prog gEnv m0 os0 true (gzLookSpecsC h userExt hi I2).toTermSpecs.toContracts
         (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid) :
     FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Zlib.Gzread.gzreadTU_fn_gz_look
       (GzLookPre prog gEnv m0 os0) (FrozenGzLookPost prog gEnv m0 os0) :=
-  gzLookSpecTop h userExt hi
+  gzLookSpecTop h userExt hi I2
     (fun m os gw hp hs0 => gzLook_size0_C h rfl rfl rfl rfl rfl (fun _ _ n _ => ⟨n, rfl⟩) rfl rfl
-      hi.inflateInit2_.sym_eq hi.inflateInit2_.retTy_eq hi.inflateInit2_.paramTys_eq hi.inflateInit2_.variadic_eq
+      I2.sym_eq I2.retTy_eq I2.paramTys_eq I2.variadic_eq
       hp hs0 _ (IS m os gw hp hs0) (fun _ h => h))
     (fun m os gw hp hb hs0 => gzLook_size0_C h rfl rfl rfl rfl rfl
       (fun _ _ n he => ⟨by rw [he]; exact hb, n, rfl⟩) rfl rfl
-      hi.inflateInit2_.sym_eq hi.inflateInit2_.retTy_eq hi.inflateInit2_.paramTys_eq hi.inflateInit2_.variadic_eq
+      I2.sym_eq I2.retTy_eq I2.paramTys_eq I2.variadic_eq
       hp hs0 _ (IT m os gw hp hb hs0) (fun _ h => h))
     OS OT
 

@@ -66,7 +66,7 @@ theorem gzLoad_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     · obtain ⟨rfl, h2⟩ := hn; exact ⟨h2, fun _ => rfl⟩
   obtain ⟨⟨gz', bb', bo', len', hb', hoff', gv0, rv0, hv, hreg, hbo', hregs1, hstk1, hrd, hle, hrel, hmeas⟩, hn0⟩ := hn'
   obtain ⟨rfl, rfl, hbo_eq, rfl, rfl, rfl⟩ := gzLoadRegs1_inj hreg.symm
-  have hbo_eq' : bo = bo' := int64_ofNat_inj_lt (by omega) (by omega) hbo_eq.symm
+  have hbo_eq' : bo = bo' := gzr_int64_ofNat_inj_lt (by omega) (by omega) hbo_eq.symm
   subst hbo_eq'
   obtain ⟨r1, st1, mc, osc⟩ := s1
   dsimp only at hregs1 hstk1 hrd hrel

@@ -29,11 +29,20 @@ def DsCopyWin (prog : Prog) (s4 s5 : SymState) : Prop :=
     ((lft0 = 0 ∧ s5 = s4) ∨
      (lft0 ≠ 0 ∧ ∃ (lft len : BitVec IntKind.u32.bits) (m_mc : Mem) (ob winBid sb stBid : BlockId)
         (ooff soff : Int64) (bks : Int) (aO to_ : Nat) (cvA cvT cvB : Val),
-        s4.regs.lookup "len" = some (.int .u32 len, .int .u32) ∧ lft.toNat = min lft0.toNat len.toNat ∧
+        s4.regs.lookup "len" = some (.int .u32 len, .int .u32) ∧
+        s4.regs.lookup "s" = some (.ptr stBid 0, dsSPtrTy) ∧
+        readField? prog.tags s4.mem (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
+        readField? prog.tags s4.mem (.ptr stBid 0) "internal_state" "window" = some (.ptr winBid 0) ∧
+        readField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "next_out" = some (.ptr ob ooff) ∧
+        readIntField? prog.tags s4.mem (.ptr stBid 0) "internal_state" "block_start" = some bks ∧
+        readNatField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "avail_out" = some aO ∧
+        lft.toNat = min lft0.toNat len.toNat ∧
         s5.regs = (s4.regs.set "left" (.int .u32 lft) (.int .u32)).set "len" (.int .u32 (len - lft)) (.int .u32) ∧
         s5.stack = s4.stack ∧ s5.os = s4.os ∧
         MemcpyPost s4.mem s4.os [.ptr ob ooff, .ptr winBid (Int64.ofNat bks.toNat),
           .int .u64 (BitVec.ofNat 64 lft.toNat)] (.ptr ob ooff) m_mc s4.os ∧
+        MemMutRange s4.mem m_mc ob ooff.toInt.toNat (ooff.toInt.toNat + lft.toNat) ∧
+        Readable m_mc (.ptr ob ooff) lft.toNat ∧ (∃ w, cvT = .int .u64 w) ∧
         SymHeap2 prog.tags m_mc s4.os s5.mem s4.os sb soff zStreamSchema
           ((((((FieldVals.empty.set "next_out" (.ptr ob ooff)).set "avail_out"
               (.int .u32 (BitVec.ofNat IntKind.u32.bits aO))).set "total_out"
@@ -109,6 +118,8 @@ theorem ds_s17_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hk : ∀ m_mc m' cvA cvT cvB,
       MemcpyPost m os [.ptr ob ooff, .ptr dw.winBid (Int64.ofNat bks.toNat),
         .int .u64 (BitVec.ofNat 64 lft.toNat)] (.ptr ob ooff) m_mc os →
+      MemMutRange m m_mc ob ooff.toInt.toNat (ooff.toInt.toNat + lft.toNat) →
+      Readable m_mc (.ptr ob ooff) lft.toNat →
       SymHeap2 prog.tags m_mc os m' os sb soff zStreamSchema
           ((((((FieldVals.empty.set "next_out" (.ptr ob ooff)).set "avail_out"
               (.int .u32 (BitVec.ofNat IntKind.u32.bits aO))).set "total_out"
@@ -119,6 +130,7 @@ theorem ds_s17_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           (((FieldVals.empty.set "strm" (.ptr sb soff)).set "block_start"
             (.int .i64 (BitVec.ofInt IntKind.i64.bits bks))).set "block_start" cvB) ["block_start"] →
       (∃ m3, (∀ x, x ≠ sb → m3.blocks x = m_mc.blocks x) ∧ MemMutRange m3 m' dw.stBid 152 160) →
+      (∃ w, cvT = .int .u64 w) →
       cvA = .int .u32 (BitVec.ofNat IntKind.u32.bits aO - lft) →
       cvB = .int .i64 (BitVec.ofInt IntKind.i64.bits (valIntNum .i64
         (BitVec.ofInt IntKind.i64.bits (valIntNum .i64 (BitVec.ofInt IntKind.i64.bits bks)) +
@@ -145,7 +157,7 @@ theorem ds_s17_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   injection t2 with e2 _; have e_n := eq_of_heq (Val.int.inj e2).2
   subst bd od bs os_ nn
   obtain ⟨bblk2, hbb2, hwa2⟩ := hwr2 bblk1 bytes hbb1 hrd_mc
-  obtain ⟨_, hread_dst2, _⟩ := memcpy_post_facts hlen_bytes hconcr_bytes hbb1 hin_b1 hnext2 hother2 hbb2 hwa2
+  obtain ⟨hmm2, hread_dst2, _⟩ := memcpy_post_facts hlen_bytes hconcr_bytes hbb1 hin_b1 hnext2 hother2 hbb2 hwa2
   have hsbE : m2.blocks sb = m.blocks sb := hother2 sb hsb_ne
   have hownE : ∀ b, b ∈ dw.ownedList → m2.blocks b = m.blocks b := fun b hb =>
     hother2 b (fun e => hob (Or.inl (e ▸ hb)))
@@ -174,7 +186,7 @@ theorem ds_s17_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         exact FieldVals.set_self _ _ _)
     (by rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact FieldVals.set_self _ _ _)
     (FieldVals.set_self _ _ _) (FieldVals.set_self _ _ _) hread_dst2 hbks0 hbks1
-    (fun m' cvA cvT cvB sh' hm3 hA hB => hk m2 m' cvA cvT cvB hpost sh' hm3 hA hB)
+    (fun m' cvA cvT cvB sh' hm3 hT hA hB => hk m2 m' cvA cvT cvB hpost hmm2 hread_dst2 sh' hm3 hT hA hB)
 
 theorem dsBodyB4VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {h : InitLibzAllProps prog gEnv m0 os0} {userExt : ExtHandler}
@@ -182,7 +194,7 @@ theorem dsBodyB4VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   intro K s0 s4 n stBid flush mb used hr0 hs0 hent hmid hN hR
   have hstk0 := ds_stack_nil_B3 hs0 hmid
   obtain ⟨dw, sb, soff, lft0, len, hv, ss, bks, nO, aO, hsr, hleft, hlen, _, hL, hlenle, haO, hstrm, hinv, _,
-    hsbo, hss, hbks, hno, hao, hwr, hdis, hbks0, htc, hacc, hwin, wblk, hwb, hsswb, hwbytes⟩ := ds_postflush hr0 hmid
+    hsbo, hss, hbks, hno, hao, hwr, hdis, hbks0, htc, hacc, hwin, ⟨wblk, hwb, hsswb, hwbytes⟩, _, _⟩ := ds_postflush hr0 hmid
   have hmid' := hmid
   obtain ⟨s3, ⟨s2, ⟨sh, ⟨_, _, hregsA, _⟩, hr2, _⟩, hr3, _⟩, hr4, _⟩ := hmid'
   obtain ⟨r, stk, m, os⟩ := s4
@@ -226,12 +238,12 @@ theorem dsBodyB4VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           rw [hto64, Int.toNat_natCast]; omega⟩,
           fun i hi => by rw [hto64, Int.toNat_natCast]; exact hwbytes _ (by omega)⟩
         ⟨ob, ooff, wblkO, rfl, hwbO, hpermO, inBounds_mono hinO (by omega)⟩ hob
-        (fun m_mc m' cvA cvT cvB hpost sh' hm3 hA hB => ?_)
+        (fun m_mc m' cvA cvT cvB hpost hmm hrdm sh' hm3 hT hA hB => ?_)
       dsimp only
       rw [SymState.exitBlock_self_ds _ (by simp) rfl]
       exact hB5 K s0 _ n stBid flush mb used hr0 hs0 hent
         ⟨SymState.mk r [] m os, hmid, by simp, rfl, lft0, hleft, Or.inr ⟨hnz', w, len, m_mc, ob, dw.winBid, sb,
-          dw.stBid, ooff, soff, bks, aO, to_, cvA, cvT, cvB, hlen, hwm, rfl, rfl, rfl, hpost, sh', hm3, hA, hB⟩⟩
+          dw.stBid, ooff, soff, bks, aO, to_, cvA, cvT, cvB, hlen, hsr, hstrm, hwin, hno, hbks, hao, hwm, rfl, rfl, rfl, hpost, hmm, hrdm, hT, sh', hm3, hA, hB⟩⟩
           (fun s6 h1 h2 => hN s6 (by simpa using h1) (by simpa using h2)) hR
     · have hwm0 : lft0.toNat = min lft0.toNat len.toNat := by have := ds_ite_eq7 (not_not_intro hb); omega
       obtain ⟨w, hw', hwm⟩ : ∃ w, lft0 = w ∧ w.toNat = min lft0.toNat len.toNat := ⟨lft0, rfl, hwm0⟩
@@ -246,12 +258,12 @@ theorem dsBodyB4VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           rw [hto64, Int.toNat_natCast]; omega⟩,
           fun i hi => by rw [hto64, Int.toNat_natCast]; exact hwbytes _ (by omega)⟩
         ⟨ob, ooff, wblkO, rfl, hwbO, hpermO, inBounds_mono hinO (by omega)⟩ hob
-        (fun m_mc m' cvA cvT cvB hpost sh' hm3 hA hB => ?_)
+        (fun m_mc m' cvA cvT cvB hpost hmm hrdm sh' hm3 hT hA hB => ?_)
       dsimp only
       rw [SymState.exitBlock_self_ds _ (by simp) rfl]
       exact hB5 K s0 _ n stBid flush mb used hr0 hs0 hent
         ⟨SymState.mk r [] m os, hmid, by simp, rfl, lft0, hleft, Or.inr ⟨hnz', w, len, m_mc, ob, dw.winBid, sb,
-          dw.stBid, ooff, soff, bks, aO, to_, cvA, cvT, cvB, hlen, hwm, rfl, rfl, rfl, hpost, sh', hm3, hA, hB⟩⟩
+          dw.stBid, ooff, soff, bks, aO, to_, cvA, cvT, cvB, hlen, hsr, hstrm, hwin, hno, hbks, hao, hwm, rfl, rfl, rfl, hpost, hmm, hrdm, hT, sh', hm3, hA, hB⟩⟩
           (fun s6 h1 h2 => hN s6 (by simpa using h1) (by simpa using h2)) hR
   · have hz' : lft0 = 0 := Classical.byContradiction hz
     exact hB5 K s0 _ n stBid flush mb used hr0 hs0 hent

@@ -316,6 +316,14 @@ structure IfCtx where
   hbufBid : BlockId
   hstk_abs : mIn.blocks hereBid = none ∧ mIn.blocks lastBid = none ∧ mIn.blocks hbufBid = none
   hstk_nd : hereBid ≠ lastBid ∧ hereBid ≠ hbufBid ∧ lastBid ≠ hbufBid
+  /-- G25: the prologue's `strm->next_out == Z_NULL` test has passed. -/
+  hnout_nn : nextOut0 ≠ .null
+  /-- G23: the stream accumulators are readable at entry (`InflatePre`). -/
+  htin : ∃ ti, readNatField? prog.tags mIn (.ptr sb soff) "z_stream_s" "total_in" = some ti
+  htout : ∃ to_, readNatField? prog.tags mIn (.ptr sb soff) "z_stream_s" "total_out" = some to_
+  /-- G24: `state->wsize` at entry. -/
+  wsize0 : Nat
+  hwsize0 : readNatField? prog.tags mIn (.ptr iw.stBid 0) "inflate_state" "wsize" = some wsize0
 
 namespace IfCtx
 
@@ -526,6 +534,9 @@ structure IfFrame (ctx : IfCtx) (m : Mem) (os : OSState) : Prop where
   new_ok : ∀ b blk, ctx.mIn.blocks b = none → m.blocks b = some blk →
     b ∈ ctx.stkBlks ∨ (blk.kind = .global ∧ blk.perm = .ro)
   stk_kind : ∀ b ∈ ctx.stkBlks, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack
+  /-- G28: the caller's `gz_header` blocks (cell, `extra` / `name` / `comment` buffers, as read at
+  entry) keep their metadata (only byte writes reach them). -/
+  head_meta : ∀ b, IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b → PreservesBlockMeta ctx.mIn m b
 
 /-- Flat core invariant at every program point of the main loop. -/
 structure IfCore (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s : SymState) :
@@ -925,7 +936,7 @@ theorem IfFrame.step_memMutRange {ctx : IfCtx} {m m' : Mem} {os : OSState}
     · exact Or.inr (Or.inr (Or.inl ⟨hpos, by simp [IfCtx.outBlk?, hno, PtrBlock]⟩))
     · exact Or.inr (Or.inr (Or.inr (Or.inl hstk)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr hhd)))
-  refine ⟨hlib', Nat.le_trans hf.next_le hmut.1, hf.os_eq, ?_, ?_, PreservesBlockMeta.step_mut hf.st_meta hmut, ?_, ?_, ?_⟩
+  refine ⟨hlib', Nat.le_trans hf.next_le hmut.1, hf.os_eq, ?_, ?_, PreservesBlockMeta.step_mut hf.st_meta hmut, ?_, ?_, ?_, ?_⟩
   · intro x hx hnw
     have hxb : x ≠ b := fun h => hnw (h ▸ hmw)
     exact (hmut.2.1 x hxb).trans (hf.pres_other x hx hnw)
@@ -965,6 +976,7 @@ theorem IfFrame.step_memMutRange {ctx : IfCtx} {m m' : Mem} {os : OSState}
     · subst hxb; obtain ⟨sblk', hsblk', hmeta', _⟩ := hmut.2.2 sblk hsblk
       exact ⟨sblk', hsblk', hmeta'.2.2.2.1.trans hsk⟩
     · exact ⟨sblk, (hmut.2.1 x hxb).trans hsblk, hsk⟩
+  · exact fun x hx => PreservesBlockMeta.step_mut (hf.head_meta x hx) hmut
 
 /-! ## 8. Buffer congruence and `state` field writes -/
 
@@ -1119,7 +1131,7 @@ theorem IfFrame.step_roExt {ctx : IfCtx} {m m' : Mem} {os : OSState}
     PreservesOutsideRange.congr_some hf.sb_range hpres,
     PreservesBlockMeta.congr_some hf.st_meta hpres,
     fun ob oo hpos hno => PreservesOutsideRange.congr_some (hf.out_range ob oo hpos hno) hpres,
-    ?_, ?_⟩
+    ?_, ?_, fun x hx => PreservesBlockMeta.congr_some (hf.head_meta x hx) hpres⟩
   · intro x hx hnw
     have hmx := hf.pres_other x hx hnw
     exact (hpres x (by rw [hmx]; exact hx)).trans hmx

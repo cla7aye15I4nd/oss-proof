@@ -213,8 +213,8 @@ theorem dCopyCont2Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
          (.ptr dw.prevBid 0, (CTy.typedef "Posf" (CTy.typedef "Pos" (CTy.typedef "ush" (CTy.int IntKind.u16)))).ptr),
          (.int .u64 X, .int .u64)] = some [.ptr bP 0, .ptr dw.prevBid 0, .int .u64 X] := by
       simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?, Sem.ofIntCast, IntKind.signed,
-        IntKind.bits, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-      congr 1; apply BitVec.eq_of_toNat_eq; simp
+        IntKind.bits]
+      congr 1; apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt X.isLt
     rw [hp, hv, hd, hco]; dsimp only
     have h0 : (0 : Int64).toInt = 0 := rfl
     have hp_in : Mem.inBounds pblk0 0 X.toNat = true := by
@@ -253,24 +253,20 @@ theorem dCopyCont2Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [← sizeofTy_unqual]; simp only [CTy.unqual, sizeofTy_int]; rfl
   rcases hslid01 with rfl | rfl
   all_goals (iterate 60 (all_goals (try (first
-    | (refine fin _ wsize ?_ (Or.inl rfl)
-       rw [hwz, BitVec.ofInt_natCast, BitVec.toNat_mul, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
-       simp only [IntKind.bits]; omega)
-    | (refine fin _ (strstart - insert) ?_ (Or.inr ⟨?_, rfl⟩)
-       · rw [hsub, BitVec.ofInt_natCast, BitVec.toNat_mul, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
-         simp only [IntKind.bits]; omega
-       · simp only [hsub, hwz, decide_eq_true_eq] at hc
-         split at hc
-         · exact absurd (by decide) hc
-         · omega)
+    | exact fin _ wsize (by
+        rw [hwz, BitVec.ofInt_natCast, BitVec.toNat_mul, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+        simp only [IntKind.bits]; omega) (Or.inl rfl)
+    | exact fin _ (strstart - insert) (by
+        rw [hsub, BitVec.ofInt_natCast, BitVec.toNat_mul, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+        simp only [IntKind.bits]; omega) (Or.inr ⟨by
+          simp only [hsub, hwz, decide_eq_true_eq] at hc
+          split at hc <;> first | exact absurd (by decide) hc | omega, rfl⟩)
     | pv_rd
     | (refine ⟨fun hc => absurd rfl hc, fun _ => ?_⟩)
     | (refine ⟨fun _ => ?_, fun hc => absurd (by decide) hc⟩)
     | (simp only [hwty, hsz2]; dapi_steps)
     | (refine ⟨fun hc => ?_, fun hc => ?_⟩)
-    | dapi_steps)))))
-  all_goals trace_state
-  all_goals sorry
+    | dapi_steps))))
 
 theorem deflateCopy_safe_of_cont3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}

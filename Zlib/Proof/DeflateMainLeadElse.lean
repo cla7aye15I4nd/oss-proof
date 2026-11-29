@@ -45,7 +45,7 @@ def DMLeadRank {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     readNatField? prog.tags m3 (.ptr st 0) "internal_state" "pending" = some 0 →
     readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some 0 →
     vcStmtGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
-      (kJoinOf (dmKB prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush]) (fun s' => ∃ m4, DM4St prog gEnv m0 os0 m3 m4 os sb soff st ∧
+      (kJoinOf (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf) (fun s' => ∃ m4, DM4St prog gEnv m0 os0 m3 m4 os sb soff st flush lf ∧
         s' = { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m4, os := os }))
       { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m3, os := os } dmLeadElse
 
@@ -86,7 +86,7 @@ theorem dmLeadElse_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · simp only [hz, ↓reduceIte, vcBranch, vcTruthy, dm_zero', not_true_eq_false, false_implies, true_and,
       not_false_eq_true, true_implies]
     try dsimp only [kJoinOf]
-    refine ⟨m3, Or.inl ⟨rfl, hp0⟩, ?_⟩
+    refine ⟨m3, Or.inl ⟨rfl, hp0, fun h0 _ _ => hai ((readNatField?_congr_block _ hS).symm.trans h0)⟩, ?_⟩
     simp [SymState.exitBlock, freeStack_nil, dmRegs3]
 
 end Zlib.Proof

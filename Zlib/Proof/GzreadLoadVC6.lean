@@ -32,7 +32,7 @@ theorem OSLocalEffect.some_of_some {m m' : Mem} {os os' : OSState} {mr : List (B
   · have hn := not_or.mp ht
     exact ⟨blk, (heff.2.2.2.2.1 b (by simp [hb]) hn.1 hn.2 id hne (fun h => absurd h hs)).trans hb, BlockMetaEq.refl _⟩
 
-theorem int64_ofNat_inj_lt {a b : Nat} (ha : a < 2 ^ 63) (hb : b < 2 ^ 63) (h : Int64.ofNat a = Int64.ofNat b) :
+theorem gzr_int64_ofNat_inj_lt {a b : Nat} (ha : a < 2 ^ 63) (hb : b < 2 ^ 63) (h : Int64.ofNat a = Int64.ofNat b) :
     a = b := by
   have h1 := int64_ofNat_toInt_toNat ha
   have h2 := int64_ofNat_toInt_toNat hb

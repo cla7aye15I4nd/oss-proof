@@ -11,12 +11,15 @@ set_option maxRecDepth 200000
 noncomputable def gzLookSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) {userWrite : BlockSet}
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt)
+    {P2 : Mem → OSState → List Val → Val → Mem → OSState → Prop}
+    (I2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflateInit2_
+      (InflateInit2Pre prog gEnv m0 os0) P2)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_room
       (GzRoomPre prog gEnv m0 os0) (GzRoomPost prog)) :
     SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)
-  | "inflateInit2_" => some hi.inflateInit2_.spec.toSafeSpec
+  | "inflateInit2_" => some I2.spec.toSafeSpec
   | "inflateReset" => some hi.inflateReset.spec.toSafeSpec
   | "gz_avail" => some A.spec
   | "gz_room" => some R.spec.toSafeSpec
@@ -113,13 +116,16 @@ theorem gz_look_vcFnSafeSplit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
 noncomputable def gzLookSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) {userWrite : BlockSet}
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt)
+    {P2 : Mem → OSState → List Val → Val → Mem → OSState → Prop}
+    (I2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflateInit2_
+      (InflateInit2Pre prog gEnv m0 os0) P2)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_room
       (GzRoomPre prog gEnv m0 os0) (GzRoomPost prog))
-    (V : GzLookBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzLookSpecs h userExt hi A R)) :
+    (V : GzLookBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzLookSpecs h userExt hi I2 A R)) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_look
       (GzLookPre prog gEnv m0 os0) (FrozenGzLookPost prog gEnv m0 os0) :=
-  gzLookSpecOfVC h userExt (gzLookSpecs h userExt hi A R) {} {} (gz_look_vcFnSafeSplit h _ V)
+  gzLookSpecOfVC h userExt (gzLookSpecs h userExt hi I2 A R) {} {} (gz_look_vcFnSafeSplit h _ V)
 
 end Zlib.Proof

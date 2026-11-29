@@ -70,7 +70,7 @@ gzwrite field, PROVIDED the deflate loop of `gz_comp` has a termination measure 
 15. `DeflateInit2Post` (success): `total_in = total_out = 0` is NOT needed by `gz_init`; the write-mode
    invariant only asks for `StreamAccumulatorsInit` (fields readable), which the frozen post provides.
 16. Corrected predicates used locally (see `GzwritePreds.lean`): `GzCompPostW` (item 13) and
-   `DeflatePostW` (item 1: `availOut' < availOut → Tuple5Le …` and `availOut' = 0 → Tuple5Lt …`, no
+   `GzwDeflatePostW` (item 1: `availOut' < availOut → Tuple5Le …` and `availOut' = 0 → Tuple5Lt …`, no
    `availOut ≥ 8` guard).  `gz_vacate` is proved against the frozen `GzVacatePre`/`Post` with the
    relaxed internal invariant handled by `gzwInv_restore` (so items 2-4 only bite `gz_write`/`gzvprintf`).
 

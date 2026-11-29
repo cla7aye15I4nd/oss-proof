@@ -22,7 +22,9 @@ theorem IfHead.headBlk_mIn {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfS
     (hb : IfHeadBlk ctx.prog.tags s.mem ctx.head0 b) : IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b := by
   rcases hb with h | ⟨f, hf, p, hrd, hp⟩
   · exact Or.inl h
-  · exact Or.inr ⟨f, hf, p, by rw [← hh.headFix f (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢; rcases hf with rfl | rfl | rfl <;> simp)]; exact hrd, hp⟩
+  · rcases hh.headFix f (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hf ⊢; rcases hf with rfl | rfl | rfl <;> simp) with h | ⟨_, hn⟩
+    · exact Or.inr ⟨f, hf, p, by rw [← h]; exact hrd, hp⟩
+    · rw [hn] at hrd; cases hrd; simp [PtrBlock] at hp
 
 theorem mkIfRegs_lookup_next (ctx : IfCtx) (rv : IfRegs) :
     (mkIfRegs ctx rv).lookup "next" = some (rv.next, u8ConstPtrTy) := rfl
@@ -90,7 +92,8 @@ theorem if_copy_body (ctx : IfCtx) (strict : Bool) (n : Nat)
     try dsimp only
     rw [Zlib.Proof.Infback.exitBlock_same_len (by rfl) (by rfl)]
     refine ⟨rfl, hgt _ ⟨_, sf, sv, hc2, hh.inv, ⟨hh.ghost.1, hh.ghost.2⟩, hh.msg,
-      ⟨0, hret, fun _ => ?_, Or.inl rfl⟩, fun r hr h1 => ?_⟩⟩
+      ⟨0, hret, fun _ => ?_, Or.inl rfl⟩, fun r hr h1 => ?_,
+      hh.lf.step (Or.inr ⟨rfl, rfl, rfl⟩) rfl hh.lf.2.2⟩⟩
     · by_cases h0 : rv.have_ = 0
       · exact Or.inl h0
       · exact Or.inr (Or.inl ⟨by dsimp only; omega, hout_eq⟩)
@@ -176,7 +179,11 @@ theorem if_copy_body (ctx : IfCtx) (strict : Bool) (n : Nat)
   have hmsg9 : IfMsgOk ctx m9 := IfMsgOk.of_pres
     (IfMsgOk.step_rw hh.msg hmut4 (ctx.out_foreign hApos ob hpbO).2.1 hrw)
     (hmut9.2.1 _ ctx.sb_ne_st) (fun b blk hb hk => hmut9.2.1 b (hc8.glob_ne_st hb hk))
-  refine hbrk _ _ _ _ (IfHead.step_nonExtra hh hc9 inv9
+  have hsbne : ctx.sb ≠ ob := fun h => (ctx.out_foreign hApos ob hpbO).2.1 h.symm
+  refine hbrk _ _ _ _ (IfHead.step_nonExtra (hent := by dsimp only; rw [hmode]; decide)
+    (hlf := hh.lf.step (Or.inl (by dsimp only; rw [hmode]; decide)) rfl
+      (hh.lf.2.2.of_sb_eq ((hmut9.2.1 _ ctx.sb_ne_st).trans (hmut4.2.1 _ hsbne))))
+    hh hc9 inv9
     ⟨fun _ _ hhv => absurd hhv (by have := hc.in_buf.1; simp only [copyRegs]; omega),
      fun hlt => absurd hlt (by simp only [copyRegs]; rw [hout_eq]; omega)⟩ hmsg9 (fun _ => hret) rfl
     ⟨by dsimp only; rw [hmode]; decide, by dsimp only; rw [hmode]; decide⟩ (fun b hb => ?_)) (fun hs => ?_)
@@ -191,9 +198,6 @@ theorem if_copy_body (ctx : IfCtx) (strict : Bool) (n : Nat)
     simp only [ifProg, copyRegs]
     omega
 
-end Zlib.Proof.InflateMain
-
-namespace Zlib.Proof.InflateMain
 
 /-- `case COPY_:` / `case COPY:` as loop steps against `IfCtx.contracts` (no open obligations). -/
 theorem if_copy_step (ctx : IfCtx) (strict : Bool) (n : Nat) (kp : ContPost)
@@ -205,5 +209,35 @@ theorem if_copy_entry (ctx : IfCtx) (strict : Bool) (n : Nat) (kp : ContPost)
     (hbud : strict = true → ctx.osIn.readBudget.isSome = true) (hK : IfStepK ctx strict n kp) :
     IfCopyEntry ctx strict (ctx.contracts strict) n kp :=
   if_step_copy_entry (if_copy_arm hK (if_copy_body ctx strict n hbud))
+
+/-- STORED / COPY_ / COPY as a loop step against `IfCtx.contracts` (no open obligations). -/
+theorem if_step_stored_ctx {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost}
+    {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState}
+    (hbud : strict = true → ctx.osIn.readBudget.isSome = true) (hK : IfStepK ctx strict n kp)
+    (hh : IfHead ctx rv sf sv s) (hn : strict = true → n = ifMeas ctx s)
+    (hmode : sf.mode.toNat = 16193) :
+    vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) kp s
+      (ifStoredAnn ctx strict) :=
+  if_step_stored hK hh hn hmode (if_copy_step ctx strict n kp hbud hK)
+
+/-- TYPEDO as a loop step against `IfCtx.contracts` (no open obligations). -/
+theorem if_step_typedo_ctx {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost}
+    {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState}
+    (hbud : strict = true → ctx.osIn.readBudget.isSome = true) (hK : IfStepK ctx strict n kp)
+    (hh : IfHead ctx rv sf sv s) (hn : strict = true → n = ifMeas ctx s)
+    (hmode : sf.mode.toNat = 16191 ∨ sf.mode.toNat = 16192) :
+    vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) kp s
+      (ifTypedoAnn ctx strict) :=
+  if_step_typedo hK hh hn hmode (if_fixed_arm_ctx ctx strict hbud)
+
+/-- TYPE as a loop step against `IfCtx.contracts` (no open obligations). -/
+theorem if_step_type_ctx {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost}
+    {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState}
+    (hbud : strict = true → ctx.osIn.readBudget.isSome = true) (hK : IfStepK ctx strict n kp)
+    (hh : IfHead ctx rv sf sv s) (hn : strict = true → n = ifMeas ctx s)
+    (hmode : sf.mode.toNat = 16191 ∨ sf.mode.toNat = 16192) :
+    vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) kp s
+      (ifTypeAnn ctx strict) :=
+  if_step_type hK hh hn hmode (if_fixed_arm_ctx ctx strict hbud)
 
 end Zlib.Proof.InflateMain

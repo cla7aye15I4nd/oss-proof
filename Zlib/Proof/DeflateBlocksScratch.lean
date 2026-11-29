@@ -150,21 +150,21 @@ theorem deflateRleAnnS_erase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
 /-- The remaining VC of `deflate_rle` for a chosen run-length scan invariant / measure. -/
 def DeflateRleVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat) : Prop :=
-  vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp) deflateTU_fn_deflate_rle
+  vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_rle
     (deflateRleAnnS prog gEnv m0 os0 scanInv scanMeas) (DeflateFastPre2 prog gEnv m0 os0)
     (FrozenDeflateBlockPost prog gEnv m0 os0)
 
 noncomputable def deflateRleSpecS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (hvc : DeflateRleVCS prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas) :
+    (hvc : DeflateRleVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp) deflateTU_fn_deflate_rle
+  FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_rle
     (deflateRleAnnS prog gEnv m0 os0 scanInv scanMeas) (DeflateFastPre2 prog gEnv m0 os0)
     (FrozenDeflateBlockPost prog gEnv m0 os0)
     h.prog_fns_deflate_rle (deflateRleAnnS_erase prog gEnv m0 os0 scanInv scanMeas)
@@ -193,21 +193,21 @@ theorem deflateFastAnnS_erase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSSta
 /-- The remaining VC of `deflate_fast` for a chosen run-length scan invariant / measure. -/
 def DeflateFastVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat) : Prop :=
-  vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp) deflateTU_fn_deflate_fast
+  vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_fast
     (deflateFastAnnS prog gEnv m0 os0 insInv insMeas) (DeflateFastPre2 prog gEnv m0 os0)
     (FrozenDeflateBlockPost prog gEnv m0 os0)
 
 noncomputable def deflateFastSpecS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
-    (hvc : DeflateFastVCS prog gEnv m0 os0 userExt ffw ftfb ffp insInv insMeas) :
+    (hvc : DeflateFastVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp) deflateTU_fn_deflate_fast
+  FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_fast
     (deflateFastAnnS prog gEnv m0 os0 insInv insMeas) (DeflateFastPre2 prog gEnv m0 os0)
     (FrozenDeflateBlockPost prog gEnv m0 os0)
     h.prog_fns_deflate_fast (deflateFastAnnS_erase prog gEnv m0 os0 insInv insMeas)
@@ -221,19 +221,19 @@ noncomputable def deflateRleSpecS_fp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (hvc : DeflateRleVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas) :
+    (hvc : DeflateRleVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  deflateRleSpecS h userExt ffw ftfb (flushPendingSpec h userExt) scanInv scanMeas hvc
+  deflateRleSpecS h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas hvc
 
 /-- `deflate_fast` with the proved `flush_pending` spec plugged in. -/
 noncomputable def deflateFastSpecS_fp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
-    (hvc : DeflateFastVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) insInv insMeas) :
+    (hvc : DeflateFastVCS prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  deflateFastSpecS h userExt ffw ftfb (flushPendingSpec h userExt) insInv insMeas hvc
+  deflateFastSpecS h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas hvc
 
 end Zlib.Proof

@@ -145,7 +145,7 @@ theorem gzErr_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
     fun hs => by rw [hbud'']; exact M.budS hs, ?step⟩, ?_, gw, { gw with msg? := nm }, .ptr bb (Int64.ofNat bo), len, hb,
     hoff, GzLoadFin.mrE gw.gzBid bb bo len hb hoff ++ [(gw.gzBid, 120, 136)],
     fun b => False ∨ False ∨ ((m.blocks b).isNone = true ∧ False), rfl, ?eff, ?foot⟩,
-    gw, { gw with msg? := nm }, .ptr bb (Int64.ofNat bo), len, hb, hoff, rfl,
+    gw, { gw with msg? := nm }, .ptr bb (Int64.ofNat bo), len, hb, hoff, rfl, F.step,
     ⟨?step, GzLoadFin.mrE gw.gzBid bb bo len hb hoff ++ [(gw.gzBid, 120, 136)],
       fun b => False ∨ False ∨ ((m.blocks b).isNone = true ∧ False), ?eff, ?foot⟩, rfl, rfl, rfl, ?ob⟩
   · rcases M.rdbl with h0 | hr

@@ -18,6 +18,9 @@ open Zlib.Proof.Infback (infStatePtrTy strmParamTy vcStmtGen_doWhileZero)
 
 set_option maxRecDepth 200000
 
+theorem SetFr.of_mem_eq' {ctx : IfCtx} {s s' : SymState} (h : s'.mem = s.mem) : SetFr ctx s s' :=
+  ⟨fun b _ _ _ _ => by rw [h], by rw [h]⟩
+
 /-- Facts at a point of a gzip header mode (FLAGS … COMMENT), measured against the entry `n`. -/
 structure HdrState (ctx : IfCtx) (n : Nat) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals)
     (s : SymState) : Prop where
@@ -31,12 +34,13 @@ structure HdrState (ctx : IfCtx) (n : Nat) (rv : IfRegs) (sf : IfFields) (sv : I
   meas : ifMeas ctx s ≤ n
   lo : 16181 ≤ sf.mode.toNat
   hi : sf.mode.toNat ≤ 16190
+  ws : sf.wsize.toNat = ctx.wsize0
 
 theorem HdrState.of_loop {ctx : IfCtx} {n : Nat} {s : SymState}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} (hh : IfHead ctx rv sf sv s) (hn : n = ifMeas ctx s)
     (hlo : 16181 ≤ sf.mode.toNat) (hhi : sf.mode.toNat ≤ 16190) : HdrState ctx n rv sf sv s :=
   ⟨hh.core, hh.inv, hh.ghost, hh.msg, hh.ret0 (by have e : M_BAD = 16209 := rfl; omega), hh.head_eq,
-    IfHeadOk.ofHead hh.headC hh.headFix, by omega, hlo, hhi⟩
+    IfHeadOk.ofHead hh.headC hh.headFix, by omega, hlo, hhi, hh.lf.2.1⟩
 
 /-- In a header mode, input has been consumed whenever the call started at HEAD with `bits = 0`. -/
 theorem HdrState.cons {ctx : IfCtx} {n : Nat} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
@@ -53,11 +57,12 @@ theorem HdrState.cons {ctx : IfCtx} {n : Nat} {rv : IfRegs} {sf : IfFields} {sv 
 
 theorem hdr_leave_of_pull {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf : IfFields} {sv : IfStkVals}
     {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hc' : IfCore ctx rv' sf sv s')
-    (h0 : rv'.have_ = 0) (hag : NbAgree rv rv') (hmem : s'.mem = s.mem) :
-    IfLeavePost ctx s' := by
+    (h0 : rv'.have_ = 0) (hag : NbAgree rv rv') (hmem : s'.mem = s.mem) (hTI : HdTotalsInv ctx) :
+    IfLeavePostG ctx s' := by
   obtain ⟨a1, _, _, _, a5, _, _, _, a9⟩ := hag
   have hret : rv'.ret = .int .i32 0 := a1.trans h.ret0
-  refine ⟨rv', sf, sv, hc', hmem ▸ h.inv, ⟨?_, ?_⟩, hmem ▸ h.msg, ?_, ?_⟩
+  refine ⟨rv', sf, sv, hc', hmem ▸ h.inv, ⟨?_, ?_⟩, hmem ▸ h.msg, ?_, ?_,
+    ⟨fun _ => h.lo, h.ws, hTI _ _ _ _ hc'⟩⟩
   · intro hm0 hb0 hhv
     have := h.cons hm0 hb0
     omega
@@ -98,9 +103,9 @@ theorem hdr_step {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFields} {
       ⟨by rw [hsf], by omega, by omega, by omega, Or.inl (by rw [hsf]),
         fun _ => by rw [hsf]; exact hw8⟩ hc.base hc'.base hc.frame hc'.frame
   have hmeas : ifMeas ctx s = ifMeasOf sf.mode.toNat rv.left rv.have_ rv.bits :=
-    ifMeas_eq hc hc.state_at.readNat_mode
+    ifMeas_eq hc hc.state_at.hd_readNat_mode
   have hmeas' : ifMeas ctx s' = ifMeasOf sf'.mode.toNat rv'.left rv'.have_ rv'.bits :=
-    ifMeas_eq hc' hc'.state_at.readNat_mode
+    ifMeas_eq hc' hc'.state_at.hd_readNat_mode
   have hnt : ∀ x, 16181 ≤ x → x ≤ 16190 → ifTerminal x = false := by
     intro x h1 h2
     show (decide (16208 ≤ x) || decide (x < 16180)) = false
@@ -113,7 +118,8 @@ theorem hdr_step {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFields} {
     have n2 : ¬(x = 16191 ∨ x = 16192) := by omega
     have n3 : ¬(x = 16194 ∨ x = 16195) := by omega
     simp only [n1, n2, n3, ↓reduceIte]
-  refine ⟨hc', hinv', ⟨?_, ?_⟩, hmsg, hret.trans h.ret0, by rw [hsf]; exact h.headC, hho, ?_, hlo, hhi⟩
+  refine ⟨hc', hinv', ⟨?_, ?_⟩, hmsg, hret.trans h.ret0, by rw [hsf]; exact h.headC, hho, ?_, hlo, hhi,
+    by rw [hsf]; exact h.ws⟩
   · intro hm0 hb0 hhv
     have := h.cons hm0 hb0
     omega

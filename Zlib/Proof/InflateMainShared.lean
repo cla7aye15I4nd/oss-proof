@@ -93,7 +93,9 @@ theorem IfHead.step_nonExtra {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields}
     (hret' : sf'.mode.toNat ≠ M_BAD → rv'.ret = .int .i32 0)
     (hhead : sf'.head = sf.head)
     (hmode : sf'.mode.toNat ≠ M_HEAD ∧ sf'.mode.toNat ≠ 16185)
-    (hblk : ∀ b, IfHeadBlk ctx.prog.tags s.mem ctx.head0 b → s'.mem.blocks b = s.mem.blocks b) :
+    (hblk : ∀ b, IfHeadBlk ctx.prog.tags s.mem ctx.head0 b → s'.mem.blocks b = s.mem.blocks b)
+    (hlf : IfLeaveFacts ctx rv' sf' s'.mem)
+    (hent : ¬ IfEntryMode sf'.mode.toNat := by first | decide | (dsimp only; decide) | (dsimp only [IfEntryMode]; omega) | (simp only [IfEntryMode] at *; omega)) :
     IfHead ctx rv' sf' sv' s' := by
   have hrfc : ∀ f, readField? ctx.prog.tags s'.mem ctx.head0 "gz_header_s" f =
       readField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" f := by
@@ -103,7 +105,8 @@ theorem IfHead.step_nonExtra {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields}
     | _ => rfl
   refine ⟨hc', hinv', hg', hmsg', hret', hhead.trans hh.head_eq, fun h => absurd h hmode.1,
     hh.headC.congr hblk (fun _ fl len elen hmd _ _ _ _ => ?_),
-    fun f hf => (hrfc f).trans (hh.headFix f hf)⟩
+    fun f hf => (hh.headFix f hf).imp (fun h => (hrfc f).trans h) (fun h => ⟨h.1, (hrfc f).trans h.2⟩),
+    ifEntry_vacuous hent, hlf⟩
   rw [hc'.readNat_mode] at hmd
   exact absurd (Option.some.inj hmd) hmode.2
 

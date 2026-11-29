@@ -35,15 +35,21 @@ output buffer (`avail_out == 0`). -/
 def DMLeadRet {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (B : DeflateBlockFns prog gEnv m0 os0 userExt) : Prop :=
-  ∀ (m m3 m4 : Mem) (os : OSState) (sb : BlockId) (soff : Int64) (flush : BitVec IntKind.i32.bits)
-    (st : BlockId) (lf : Int) (K : ContPost),
+  ∀ (m mc m3 m4 : Mem) (os : OSState) (sb : BlockId) (soff : Int64) (flush : BitVec IntKind.i32.bits)
+    (st : BlockId) (lf : Int) (K : ContPost) (dw : DeflateWitness),
     DeflatePre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush] →
     DMExtra prog gEnv m0 m [.ptr sb soff, .int .i32 flush] →
     0 ≤ flush.toInt → flush.toInt ≤ 5 →
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" ≠ some 0 →
+    MemBlocksUnchanged m mc → LibGlobalsOk prog gEnv m0 os0 mc os → MemMutRange mc m3 st 76 80 →
+    readField? prog.tags m3 (.ptr st 0) "internal_state" "last_flush" = some (.int .i32 flush) →
+    dw.stBid = st → DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+    DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw →
+    (∃ p, readNatField? prog.tags m3 (.ptr st 0) "internal_state" "pending" = some p ∧ p ≠ 0) →
     (∀ x, x ≠ st → m3.blocks x = m.blocks x) →
     FrozenFlushPendingPost prog gEnv m0 os0 m3 os [.ptr sb soff] .void m4 os →
     readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "avail_out" = some 0 →
-    K.onReturn = (dmKB prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush]).onReturn →
+    K.onReturn = (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf).onReturn →
     vcStmtGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32) K
       { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m4, os := os }
       dmLeadRetBlk
@@ -155,7 +161,8 @@ theorem dmLeadThen_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · subst hz
     simp only [↓reduceIte, vcBranch, vcTruthy, dm_one', not_true_eq_false, false_implies, and_true,
       not_false_eq_true, true_implies]
-    exact hret m m3 m4 os sb soff flush dw0.stBid lf _ hpre0 hx f1 f2 hob hpo0 hao2 rfl
+    exact hret m mc m3 m4 os sb soff flush dw0.stBid lf _ dw0 hpre0 hx f1 f2 hao hmu hlibc hmut hrd rfl hinv hinv3
+      ⟨p, hp, hp0⟩ hob hpo0 hao2 rfl
   · simp only [hz, ↓reduceIte, vcBranch, vcTruthy, dm_zero', not_true_eq_false, false_implies, true_and,
       not_false_eq_true, true_implies]
     refine ⟨m4, Or.inr ⟨p, hp, hp0, hpo0, by rw [hao2]; exact fun h0 => hz (Option.some.inj h0)⟩, ?_⟩

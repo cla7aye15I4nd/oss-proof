@@ -32,7 +32,7 @@ theorem gzwStepPost_restore_at {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   subst hb
   exact gzwStepPost_restore h P hsz hpos hin1 hav1 ha hmut12 hbytes2 hmut23 hni3
 
-theorem int64_ofNat_inj_lt {x y : Nat} (hx : x < 2 ^ 63) (hy : y < 2 ^ 63) (h : Int64.ofNat x = Int64.ofNat y) : x = y := by
+private theorem gzwv_int64_ofNat_inj_lt {x y : Nat} (hx : x < 2 ^ 63) (hy : y < 2 ^ 63) (h : Int64.ofNat x = Int64.ofNat y) : x = y := by
   have := congrArg Int64.toInt h
   rw [int64_ofNat_toInt_of_lt hx, int64_ofNat_toInt_of_lt hy] at this; omega
 
@@ -77,7 +77,7 @@ theorem gzVacatePostHypW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     rcases hc with ⟨h0, _⟩ | ⟨o', ho', hle'', hb'⟩
     · omega
     · injection ho' with _ ho''
-      have := int64_ofNat_inj_lt (Nat.lt_of_le_of_lt (by omega : o ≤ blk.size) (block_size_lt_2_63 blk))
+      have := gzwv_int64_ofNat_inj_lt (Nat.lt_of_le_of_lt (by omega : o ≤ blk.size) (block_size_lt_2_63 blk))
         (Nat.lt_of_le_of_lt (by omega : o' ≤ blk.size) (block_size_lt_2_63 blk)) ho''
       subst this; exact hb' j hj
   -- the post-call `next_in`

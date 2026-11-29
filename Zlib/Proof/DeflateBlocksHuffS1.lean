@@ -96,8 +96,8 @@ theorem huffS1_shape (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :
 theorem huffS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) :
-    HuffS1VC prog gEnv m0 os0 userExt ffw ftfb ffp := by
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) :
+    HuffS1VC prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hinv hN hB hR
   have hok_d := internalStateLayoutOK_of_init h
   obtain ⟨hos, hstk, hregs, hbfx, stBid', flush', hl1', hl2', hpre, hcomp, hk⟩ := id hinv
@@ -139,7 +139,7 @@ theorem huffS1VC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hthen : huffS1Then prog gEnv m0 os0 =
         .block [.expr ((CExpr.var "fill_window").call [CExpr.var "s"]), huffS1Inner prog gEnv m0 os0] := rfl
     have hsym_fw : ffw.spec.sym = "fill_window" := ffw.sym_eq
-    have hctr : (deflateBlocksSpecEnv ffw ftfb ffp).toContracts "fill_window" =
+    have hctr : (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts "fill_window" =
         some ffw.spec.toCallContract := by
       dsimp only [deflateBlocksSpecEnv]
       rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by rw [ffp.sym_eq]; decide),

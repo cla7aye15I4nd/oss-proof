@@ -206,7 +206,8 @@ theorem vc_bad_msg_fr {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
 /-- After `strm->msg = "..."; state->mode = BAD; break;` (the facts `vc_bad_msg` exports), the
 corrected loop invariant holds and the measure drops to `0`. -/
 theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
-    {s s' : SymState} {bid : BlockId} (hstep : IfInvStep ctx)
+    {s s' : SymState} {bid : BlockId} (hstep : IfInvStep ctx) (hTI : HdTotalsInv ctx)
+    (hws : sf.wsize.toNat = ctx.wsize0)
     (hc : IfCore ctx rv sf sv s)
     (hinv : InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw)
     (hnt : ifTerminal sf.mode.toNat = false)
@@ -220,9 +221,9 @@ theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     (hblk : ∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) :
     ifMeas ctx s' < ifMeas ctx s ∧ IfLoopInvL ctx (ifMeas ctx s') s' := by
   have hmeas : ifMeas ctx s = ifMeasOf sf.mode.toNat rv.left rv.have_ rv.bits :=
-    ifMeas_eq hc hc.state_at.readNat_mode
+    ifMeas_eq hc hc.state_at.hd_readNat_mode
   have hmeas' : ifMeas ctx s' = ifMeasOf M_BAD rv.left rv.have_ rv.bits := by
-    rw [ifMeas_eq hc' (by rw [hc'.state_at.readNat_mode])]; rfl
+    rw [ifMeas_eq hc' (by rw [hc'.state_at.hd_readNat_mode])]; rfl
   have hinv' : InflateStateInv ctx.prog.tags ctx.gEnv s'.mem ctx.strm ctx.iw :=
     hstep s.mem s'.mem s.os s'.os sf _ hinv hc.state_at hc'.state_at
       ⟨rfl, by dsimp only; decide, by dsimp only; decide, by dsimp only; decide, Or.inl rfl,
@@ -230,7 +231,8 @@ theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ (IfMsgOk.of_fresh hrd hin hblk) rfl
     (fun h => absurd rfl h) hhead
     (hho.congr (fun b hb hs => hfr b hs (ctx.headBlk_ne_st hb) (ctx.headBlk_ne_sb hb)))
-    (by dsimp only; decide) (fun h => absurd h (by dsimp only; decide))⟩
+    (by dsimp only; decide) (fun h => absurd h (by dsimp only; decide))
+    ⟨fun _ => by dsimp only; decide, hws, hTI _ _ _ _ hc'⟩⟩
   · rw [hmeas, hmeas']
     exact ifMeasOf_lt_of_terminal hnt (by decide)
   · intro hm0 hb0 hhv
@@ -300,7 +302,7 @@ theorem headRestVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     HeadRestVC ctx strict contracts := by
   intro rv rv2 sf sv s s2 k n rest hrest he hn hw hc2 hlo hhi hag hmem hos hK
   refine if_seq1 (fun s' => s' = s2) (fun _ => rfl) (fun lbl => hrest lbl)
-    (hgz rv rv2 sf sv s s2 _ n he hn hw hc2 hlo hhi hag hmem hos ⟨hK.brk, hK.leave⟩ rfl) ?_
+    (hgz rv rv2 sf sv s s2 _ n he hn hw hc2 hlo hhi hag hmem hos ⟨hK.brk, hK.leave, hK.tot⟩ rfl) ?_
   intro s' hs'; rw [hs']
   refine if_seq1 (fun s3 => IfCore ctx rv2 sf sv s3 ∧ IfHeadOk ctx s3.mem ∧
       InflateStateInv ctx.prog.tags ctx.gEnv s3.mem ctx.strm ctx.iw ∧ IfMsgOk ctx s3.mem)

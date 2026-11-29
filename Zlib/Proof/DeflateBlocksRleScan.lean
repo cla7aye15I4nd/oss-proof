@@ -33,7 +33,7 @@ theorem rleScanIf_shape (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 /-- Narrowed: the body of `if (lookahead >= MIN_MATCH && strstart > 0) { scan ... }`. -/
 def RleScanThenVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat) : Prop :=
   ∀ (K : ContPost) (s0 : SymState) (r : RegEnv) (m ma : Mem) (os : OSState) (n look ss : Nat) (stBid : BlockId)
     (flush : BitVec IntKind.i32.bits),
@@ -47,16 +47,16 @@ def RleScanThenVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt
     readNatField? prog.tags m (.ptr stBid 0) "internal_state" "strstart" = some ss → 0 < ss →
     (∀ s2, s2.regs.length = r.length → s2.stack.length = 0 →
       RleScanned prog gEnv m0 os0 s0 n s2 → K.normal s2) →
-    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K { regs := r, stack := [], mem := ma, os := os } (rleScanThenS prog gEnv m0 os0 scanInv scanMeas)
 
 theorem rleScanVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (hT : RleScanThenVC prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas) :
-    RleScanVC prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas := by
+    (hT : RleScanThenVC prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas) :
+    RleScanVC prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hmid hN
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
@@ -139,11 +139,11 @@ noncomputable def deflateRleSpec_closedAll3 {prog : Prog} {gEnv : Env} {m0 : Mem
     (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
     (hT : RleScanThenVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) scanInv scanMeas)
+      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas)
     (hM : RleMatchArmVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) scanInv scanMeas) :
+      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  deflateRleSpec_closedAll2 h userExt hHdrSmall scanInv scanMeas (rleScanVC_of h userExt _ _ _ scanInv scanMeas hT) hM
+  deflateRleSpec_closedAll2 h userExt hHdrSmall scanInv scanMeas (rleScanVC_of h userExt _ _ _ _ scanInv scanMeas hT) hM
 
 end Zlib.Proof

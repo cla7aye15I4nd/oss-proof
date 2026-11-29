@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateMainNoop
+import Zlib.Proof.DeflateMainXLem
 import Zlib.Proof.DeflateMainCtr
 
 /-!
@@ -53,10 +54,10 @@ def dmStmts : List AnnStmt :=
 /-- Function-level continuation of `deflate` (as produced by `vcFn_nonVoid`). -/
 def dmKF (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
     (args : List Val) : ContPost :=
-  { normal := fun s' => FrozenDeflatePost prog gEnv m0 os0 m os args .undef s'.exitFn s'.os
+  { normal := fun s' => DeflatePostW prog gEnv m0 os0 m os args .undef s'.exitFn s'.os
     onBreak := fun _ => False
     onContinue := fun _ => False
-    onReturn := fun rv m' os' => FrozenDeflatePost prog gEnv m0 os0 m os args rv m' os' }
+    onReturn := fun rv m' os' => DeflatePostW prog gEnv m0 os0 m os args rv m' os' }
 
 /-- Block-level continuation (exit of the outer body block with 2 parameter registers). -/
 def dmKB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
@@ -66,6 +67,40 @@ def dmKB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : O
     onContinue := fun s' => (dmKF prog gEnv m0 os0 m os args).onContinue (s'.exitBlock 2 0)
     onReturn := (dmKF prog gEnv m0 os0 m os args).onReturn
     onGoto := fun lbl s' => (dmKF prog gEnv m0 os0 m os args).onGoto lbl (s'.exitBlock 2 0) }
+
+/-- `dmKF`/`dmKB` against the corrected post (used after the entry checks). -/
+def dmKFC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
+    (args : List Val) : ContPost :=
+  { normal := fun s' => DeflatePostWC prog gEnv m0 os0 m os args .undef s'.exitFn s'.os
+    onBreak := fun _ => False
+    onContinue := fun _ => False
+    onReturn := fun rv m' os' => DeflatePostWC prog gEnv m0 os0 m os args rv m' os' }
+
+/-- Block-level continuation (exit of the outer body block with 2 parameter registers). -/
+def dmKBC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
+    (args : List Val) : ContPost :=
+  { normal := fun s' => (dmKFC prog gEnv m0 os0 m os args).normal (s'.exitBlock 2 0)
+    onBreak := fun s' => (dmKFC prog gEnv m0 os0 m os args).onBreak (s'.exitBlock 2 0)
+    onContinue := fun s' => (dmKFC prog gEnv m0 os0 m os args).onContinue (s'.exitBlock 2 0)
+    onReturn := (dmKFC prog gEnv m0 os0 m os args).onReturn
+    onGoto := fun lbl s' => (dmKFC prog gEnv m0 os0 m os args).onGoto lbl (s'.exitBlock 2 0) }
+
+/-- `dmKFC`/`dmKBC` after the `last_flush` write (entry value `lf` as a parameter). -/
+def dmKFCL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
+    (args : List Val) (lf : Int) : ContPost :=
+  { normal := fun s' => DeflatePostWCL prog gEnv m0 os0 lf m os args .undef s'.exitFn s'.os
+    onBreak := fun _ => False
+    onContinue := fun _ => False
+    onReturn := fun rv m' os' => DeflatePostWCL prog gEnv m0 os0 lf m os args rv m' os' }
+
+/-- Block-level continuation (exit of the outer body block with 2 parameter registers). -/
+def dmKBCL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
+    (args : List Val) (lf : Int) : ContPost :=
+  { normal := fun s' => (dmKFCL prog gEnv m0 os0 m os args lf).normal (s'.exitBlock 2 0)
+    onBreak := fun s' => (dmKFCL prog gEnv m0 os0 m os args lf).onBreak (s'.exitBlock 2 0)
+    onContinue := fun s' => (dmKFCL prog gEnv m0 os0 m os args lf).onContinue (s'.exitBlock 2 0)
+    onReturn := (dmKFCL prog gEnv m0 os0 m os args lf).onReturn
+    onGoto := fun lbl s' => (dmKFCL prog gEnv m0 os0 m os args lf).onGoto lbl (s'.exitBlock 2 0) }
 
 /-- Registers after the two declarations. -/
 def dmRegs1 (sb : BlockId) (soff : Int64) (flush : BitVec IntKind.i32.bits) : RegEnv :=
@@ -144,7 +179,7 @@ theorem deflateMainVC_of_tail1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       · simp [DeflateStateCheckReady, readField?] at hbad
     subst hrv1
     simp only [vcBranch, vcTruthy, dm_one, dm_one', not_true_eq_false, false_implies, true_implies, and_true]
-    exact ⟨⟨by decide, by decide⟩, frozenDeflatePost_noop' hpre0 (by decide) hmu hlib'⟩
+    exact ⟨⟨by decide, by decide⟩, (frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_null⟩
   · refine ⟨Val.noConfusion, ?_⟩
     have hco : coerceCallArgs m fchk.spec.paramTys fchk.spec.variadic
         [(.ptr sb soff, .ptr (.typedef "z_stream" (.structTy "z_stream_s")))] = some [.ptr sb soff] := by
@@ -171,13 +206,13 @@ theorem deflateMainVC_of_tail1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
         ↓reduceIte, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, false_implies, true_implies, and_true,
         true_and, hf1]
       vc_steps
-      exact ⟨⟨by decide, by decide⟩, frozenDeflatePost_noop' hpre0 (by decide) hmu hlib'⟩
+      exact ⟨⟨by decide, by decide⟩, (frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_noOut rfl rfl (by decide) (readNatField?_congr_block _ (hmu.2 _)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩
     by_cases hf2 : flush.toInt < 0
     · simp only [vcBranch, vcTruthy, dm_one, dm_one', dm_zero, dm_zero', e5, e0, gt_iff_lt, decide_true, decide_false,
         ↓reduceIte, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, false_implies, true_implies, and_true,
         true_and, hf1, hf2]
       vc_steps
-      exact ⟨⟨by decide, by decide⟩, frozenDeflatePost_noop' hpre0 (by decide) hmu hlib'⟩
+      exact ⟨⟨by decide, by decide⟩, (frozenDeflatePost_noop' hpre0 (by decide) hmu hlib').toC, dmX_noOut rfl rfl (by decide) (readNatField?_congr_block _ (hmu.2 _)) (fun _ h => absurd (by decide) h) (fun h => absurd (by decide) h)⟩
     simp only [vcBranch, vcTruthy, dm_one, dm_one', dm_zero, dm_zero', e5, e0, gt_iff_lt, decide_true, decide_false,
         ↓reduceIte, Bool.false_eq_true, not_true_eq_false, not_false_eq_true, false_implies, true_implies, and_true,
         true_and, hf1, hf2]

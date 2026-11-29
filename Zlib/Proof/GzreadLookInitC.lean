@@ -1,5 +1,6 @@
 import Zlib.Proof.GzreadLookAllocC
 import Zlib.Proof.GzreadLookVC29
+import Zlib.Proof.GzreadLookStoresM
 
 /-! # `gz_look`, `size = 0`: the initialisation block assembled (`Zlib.Proof.GzreadLookInitC`)
 
@@ -58,6 +59,7 @@ theorem gzLook_initBlock_C {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             ("state", .ptr gz 0, gzLookStateTy)], stack := [], mem := m4, os := os4 } gzLookAllocFail)
     (HI : ∀ rv1 rv2 m4 os4, GzLookAfterAlloc prog.tags m os gz vals w rv1 rv2 m4 os4 → rv1 ≠ .null → rv2 ≠ .null →
       ∀ m5, StructAt prog.tags m5 gz 136 zStreamSchema true (gzLookStrmVals FieldVals.empty) →
+      GzLookAfterStores prog.tags m4 gz ((vals.set "in" rv1).set "out" rv2) w m5 →
       GzLookInit2Obl prog gEnv strict contracts ci (gzLookBlkK K) m5 os4 gz) :
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K
       { regs := [("strm", .ptr gz (Int64.ofInt ((0 : Int64).toInt + ((136 : Nat) : Int))), gzLookStrmTy),
@@ -68,8 +70,8 @@ theorem gzLook_initBlock_C {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rintro s' ⟨rv1, rv2, m4, os4, rfl, hA, h1, h2⟩
   have hs4 := hA.2.2.1
   refine gzLook_setSize h hs4 ((FieldVals.set_ne _ _ (by decide)).trans ((FieldVals.set_ne _ _ (by decide)).trans hvw))
-    (fun m' hs' _ => ?_)
-  refine gzLook_strmStores h (zvals := FieldVals.empty) (gzStrm_structAt h hs') (fun m5 hz5 => ?_)
-  exact gzLook_inflateInit2 h hci hsymi hreti hpti hvai (HI rv1 rv2 m4 os4 hA h1 h2 m5 hz5)
+    (fun m' hs' hr' => ?_)
+  refine gzLook_strmStoresM h (zvals := FieldVals.empty) (gzStrm_structAt h hs') (fun m5 hz5 hr5 => ?_)
+  exact gzLook_inflateInit2 h hci hsymi hreti hpti hvai (HI rv1 rv2 m4 os4 hA h1 h2 m5 hz5 ⟨m', hs', hr', hr5, hz5⟩)
 
 end Zlib.Proof

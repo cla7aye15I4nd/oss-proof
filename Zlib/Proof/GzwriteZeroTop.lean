@@ -24,15 +24,15 @@ noncomputable def gzZeroSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   | "memset" => some (memsetSpec h.prog_fns_memset fun _ _ _ _ => by simp [zlibExt, isStdLibcSym, stdLibcProtos])
   | _ => none
 
-def gzZeroCfg (LI : BlockId → Mem → OSState → Mem → OSState → Prop) (μ : Mem → OSState → Nat) : AnnConfig :=
+def gzZeroCfg (LI : BlockId → Mem → OSState → Mem → OSState → Prop) (μ : BlockId → Mem → OSState → Nat) : AnnConfig :=
   { loops := fun i => if i = 0 then some (gzZeroLoopAnn LI μ) else none }
 
 /-- **Isolated termination hypothesis of `gz_zero`** (audit item 20): for the invariant `LI` and the iteration
 relation `IF` (ending with `state->skip = sk`), a measure decreasing on every iteration with `sk ≠ 0`. -/
 def GzZeroTermHyp (LI : BlockId → Mem → OSState → Mem → OSState → Prop)
     (IF : BlockId → Mem → OSState → Mem → OSState → BitVec 64 → Prop) : Prop :=
-  ∃ μ : Mem → OSState → Nat, ∀ gz mm osm m os m' os' (sk : BitVec 64),
-    LI gz mm osm m os → IF gz m os m' os' sk → sk ≠ 0 → μ m' os' < μ m os
+  ∃ μ : BlockId → Mem → OSState → Nat, ∀ gz mm osm m os m' os' (sk : BitVec 64),
+    LI gz mm osm m os → IF gz m os m' os' sk → sk ≠ 0 → μ gz m' os' < μ gz m os
 
 /-- The state-level residual of `gz_zero` for one call. -/
 def GzZeroResidual (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cfg : AnnConfig) (contracts : ContractEnv)
@@ -58,12 +58,12 @@ def GzZeroResidual (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cfg : 
               rv ≠ .int .i32 (BitVec.ofInt 32 (-1)))) →
           LI gz m2 os2 m2 os2 ∧
           -- the loop body
-          (∀ m os nv rv fv, LI gz m2 os2 m os → ∀ kk : ContPost, kk.onReturn = k.onReturn →
-            (∀ m' os' nv' rv' fv' (vals : FieldVals) (sk : BitVec 64), IF gz m os m' os' sk → LI gz m2 os2 m' os' →
+          (∀ m os nv rv (f : BitVec 32), LI gz m2 os2 m os → ∀ kk : ContPost, kk.onReturn = k.onReturn →
+            (∀ m' os' nv' rv' (f' : BitVec 32) (vals : FieldVals) (sk : BitVec 64), IF gz m os m' os' sk → LI gz m2 os2 m' os' →
               StructAt prog.tags m' gz 0 gzStateSchema true vals → vals "skip" = some (.int .i64 sk) →
-              kk.normal { regs := gzZeroRegsV gz nv' rv' fv', stack := [], mem := m', os := os' }) →
+              kk.normal { regs := (gzZeroRegsV gz nv' rv' (.int .i32 f')), stack := [], mem := m', os := os' }) →
             vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kk
-              { regs := gzZeroRegsV gz nv rv fv, stack := [], mem := m, os := os } (gzZeroIterBody cfg)) ∧
+              { regs := (gzZeroRegsV gz nv rv (.int .i32 f)), stack := [], mem := m, os := os } (gzZeroIterBody cfg)) ∧
           -- loop exit
           (∀ m' os', LI gz m2 os2 m' os' → k.onReturn (.int .i32 0) m' os')
 

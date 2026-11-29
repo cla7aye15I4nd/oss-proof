@@ -41,8 +41,8 @@ theorem rl_mlval {ss i : Nat} (h1 : 1 ≤ i) (h2 : i ≤ 256) :
 theorem rleRunPostVC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) :
-    RleRunPostVC prog gEnv m0 os0 userExt ffw ftfb ffp := by
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) :
+    RleRunPostVC prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   intro K s0 r m ma os n look ss i stBid wb flush v0 hl1 hl2 hr0 hs0 hmid hbm hrd hlk h3 hss h0 hwin hi1 hi2 hN
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
@@ -238,7 +238,7 @@ noncomputable def deflateRleSpec_closedAll7 {prog : Prog} {gEnv : Env} {m0 : Mem
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl)
     (hM : RleMatchArmVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) rleScanInv rleScanMeas) :
+      (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) rleScanInv rleScanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateRleSpec_closedAll6 h userExt hHdrSmall (rleRunPostVC_holds h userExt _ _ _) hM

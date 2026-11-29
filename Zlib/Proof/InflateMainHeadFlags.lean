@@ -29,7 +29,7 @@ def flagsTail (ctx : IfCtx) (strict : Bool) : List AnnStmt :=
           (.lit 1)))))) none,
     .ifStmt (ifHdrCrcCond 4) ifCrc2Ann none,
     ifInitBitsAnn,
-    .expr (ifSetMode "TIME") ]
+    .expr (hdSetMode "TIME") ]
 
 theorem ifSwitchList_flags (ctx : IfCtx) (strict : Bool) :
     (ifSwitchList.drop 17).take 9 = .caseStmt 16181 .nop :: AnnStmt.eraseList (flagsTail ctx strict) :=
@@ -74,6 +74,7 @@ theorem hdr_cond_eval {ctx : IfCtx} {contracts : ContractEnv} {rv : IfRegs} {sf 
 theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
+    (hTI : HdTotalsInv ctx)
     (hctr : IfHdrContracts ctx contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (h : HdrState ctx n rv sf sv s) (hmode : sf.mode.toNat = 16181) (hK : IfCaseK ctx n k)
@@ -91,7 +92,7 @@ theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       (nbv := BitVec.ofInt IntKind.i32.bits ((16 : Nat) : Int)) h.core (by decide) rfl
       (fun rv1 s1 K _ _ _ hK => by rcases s1; rw [vcExprR_lit_mk]; exact hK) ?_ ?_
     · intro rv' s' hc' h0 _ hag hmem _
-      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem)
+      exact hK.leave s' (hdr_leave_of_pull h hc' h0 hag hmem hK.tot)
     · intro rv' s' hc' hlo _ hag hhv hmem hos
       exact ⟨rv', hc', hlo, hag, hhv, hmem, hos⟩
   rintro s2 ⟨rv2, hc2, hlo2, hag2, hhv2, hmem2, _⟩
@@ -105,7 +106,7 @@ theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       (by zlib_schema_field_tac : inflateStateSchema.field? "flags" = some _)
   refine if_seq1 (fun s3 => ∃ v, IfCore ctx rv2 { sf with flags := i32Of v } sv s3 ∧ SetFr ctx s2 s3)
     (fun _ => rfl) (fun lbl => hrest lbl) ?_ ?_
-  · refine vc_st_set_e (P := fun v t => (∃ bv : BitVec IntKind.i32.bits, v = .int .i32 bv) ∧ t = .int .i32)
+  · refine hd_vc_st_set_e (P := fun v t => (∃ bv : BitVec IntKind.i32.bits, v = .int .i32 bv) ∧ t = .int .i32)
       (cvf := fun v => v) (sff := fun v => { sf with flags := i32Of v }) (rty := .int .i32)
       h2.core hfl_fl rfl ?_
       (fun v t hP m K => by obtain ⟨⟨bv, rfl⟩, rfl⟩ := hP; exact vcCast_i32_id m bv K)
@@ -144,7 +145,7 @@ theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       (∀ b, (s3.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb →
         s'.mem.blocks b = s3.mem.blocks b) → k.onBreak s' := by
     intro s' bid hc' hin hrd hblk hfr
-    obtain ⟨hlt, hinv'⟩ := hdr_bad_brk (ifInvStep_holds ctx) h3.core h3.inv
+    obtain ⟨hlt, hinv'⟩ := hdr_bad_brk (ifInvStep_holds ctx) hTI h3.ws h3.core h3.inv
       (by rw [show ({ sf with flags := i32Of v3 } : IfFields).mode = sf.mode from rfl]; exact hnt)
       h3.headC h3.headOk hfr hcons3 hc' hin hrd hblk
     exact hK.brk s' (Nat.lt_of_lt_of_le hlt h3.meas) hinv'
@@ -202,7 +203,7 @@ theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
     rw [ctx.h.prog_tags_eq]; exact enumConst_TIME
   rcases s7 with ⟨regs7, stk7, m7, os7⟩
   change vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k _
-    (.expr (ifSetMode "TIME") :: rest)
+    (.expr (hdSetMode "TIME") :: rest)
   refine if_seq1 (fun s8 => IfCore ctx { rv2 with hold := 0, bits := 0 }
       { { { sf with flags := i32Of v3 } with check := ck6 } with mode := BitVec.ofNat 32 16182 } sv s8 ∧
       SetFr ctx ⟨regs7, stk7, m7, os7⟩ s8) (fun _ => rfl) (fun lbl => hrest lbl)

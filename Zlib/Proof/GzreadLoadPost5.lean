@@ -117,7 +117,7 @@ theorem inv (F : GzLoadFin prog gEnv m0 os0 m os gw bb bo len hb hoff mf osf hv 
           rw [hob] at hob'; cases hob'
           simp only [Val.ptr.injEq] at hbp
           obtain ⟨rfl, hbo0⟩ := hbp
-          have hbo0' : bo = 0 := int64_ofNat_inj_lt (by have := F.bo_lt; omega) (by decide) hbo0
+          have hbo0' : bo = 0 := gzr_int64_ofNat_inj_lt (by have := F.bo_lt; omega) (by decide) hbo0
           subst hbo0'
           have hblkf : mf.blocks bb = some outBlk := by rw [← hoth1 bb F.bb_ne_gz]; exact hblk1
           refine ⟨0, ?_, ?_, fun j hj => ?_⟩

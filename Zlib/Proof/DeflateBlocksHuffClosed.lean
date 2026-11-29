@@ -32,9 +32,9 @@ def HuffFlushGlue (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :
 theorem huffFlushBlockVC_of_glue {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (hG : HuffFlushGlue prog gEnv m0 os0) :
-    HuffFlushBlockVC prog gEnv m0 os0 userExt ffw ftfb ffp := by
+    HuffFlushBlockVC prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   intro K s0 s2 n stBid flush bfv hl1 hl2 hr0 hs0 hem hbf hbf0 hN hR
   obtain ⟨r, stk, m, os⟩ := s2
   have hstk : stk = [] := hem.2.1.trans hs0
@@ -49,11 +49,11 @@ noncomputable def deflateHuffSpec_closed2 {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (hG : HuffFlushGlue prog gEnv m0 os0)
-    (hT : HuffTailVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt)) :
+    (hT : HuffTailVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateHuffSpec_closed h userExt ffw ftfb
-    (huffEmitVC_holds h userExt ffw ftfb (flushPendingSpec h userExt))
-    (huffFlushBlockVC_of_glue h userExt ffw ftfb (flushPendingSpec h userExt) hG) hT
+    (huffEmitVC_holds h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
+    (huffFlushBlockVC_of_glue h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) hG) hT
 
 end Zlib.Proof

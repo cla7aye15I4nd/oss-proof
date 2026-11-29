@@ -1,0 +1,143 @@
+import Zlib.Proof.DeflateStoredIterE
+
+/-!
+# `deflate_stored` tail: the tail state and tail returns (`Zlib.Proof.DeflateStoredTailSt`)
+
+`DsTailSt` is `StoredLoopState` with everything the tail rewrites removed: the loop-frozen field list
+shrinks to the eight fields `DeflateBlockPost` fixes, and the `pending`, `sym_next`, accumulator
+readability, `block_start = strstart` and emission clauses are dropped (they move into `DsRetFacts`).
+-/
+
+namespace Zlib.Proof
+
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+
+set_option maxRecDepth 200000
+set_option maxHeartbeats 3200000
+
+/-- `internal_state` fields the tail never writes. -/
+def dsTailFixed : List String :=
+  ["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method", "last_flush",
+   "window", "prev", "head", "pending_buf", "strm"]
+
+/-- State relation used while the tail runs (entry memory `mE`). -/
+def DsTailSt (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (mE m : Mem) (os : OSState) (stBid : BlockId) (flush : BitVec 32) : Prop :=
+  LibGlobalsOk prog gEnv m0 os0 m os ∧
+  ∃ dw : DeflateWitness, ∃ sb soff nInE aInE nOE aOE nIn aIn nOut aOut,
+    stBid = dw.stBid ∧
+    DeflateStoredPre2 prog gEnv m0 os0 mE os [.ptr dw.stBid 0, .int .i32 flush] ∧
+    readField? prog.tags mE (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
+    readField? prog.tags mE (.ptr sb soff) "z_stream_s" "next_in" = some nInE ∧
+    readNatField? prog.tags mE (.ptr sb soff) "z_stream_s" "avail_in" = some aInE ∧
+    readField? prog.tags mE (.ptr sb soff) "z_stream_s" "next_out" = some nOE ∧
+    readNatField? prog.tags mE (.ptr sb soff) "z_stream_s" "avail_out" = some aOE ∧
+    TypedCell prog.tags m (.ptr sb soff) (.structTy "z_stream_s") ∧
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw ∧
+    readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_in" = some nIn ∧
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some aIn ∧
+    readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_out" = some nOut ∧
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some aOut ∧
+    aIn ≤ aInE ∧ aOut ≤ aOE ∧
+    (aIn = aInE → nIn = nInE) ∧
+    (aIn < aInE → ∃ ib ioff, nInE = .ptr ib ioff ∧
+      nIn = .ptr ib (Int64.ofInt (ioff.toInt + (aInE - aIn))) ∧ m.blocks ib = mE.blocks ib) ∧
+    (aIn = 0 ∨ Readable m nIn aIn) ∧
+    (aOut = aOE → nOut = nOE) ∧
+    (aOut < aOE → ∃ ob ooff, nOE = .ptr ob ooff ∧
+      nOut = .ptr ob (Int64.ofInt (ooff.toInt + (aOE - aOut))) ∧
+      Readable m nOE (aOE - aOut) ∧ PreservesOutsideRange mE m ob ooff aOE) ∧
+    (aOut = 0 ∨ Writable m nOut aOut) ∧
+    (∀ fld, fld ∈ dsTailFixed →
+      readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld =
+        readField? prog.tags mE (.ptr dw.stBid 0) "internal_state" fld) ∧
+    (StreamAccumulatorsInit prog.tags mE (.ptr sb soff) → StreamAccumulatorsInit prog.tags m (.ptr sb soff)) ∧
+    readField? prog.tags m (.ptr sb soff) "z_stream_s" "msg" =
+      readField? prog.tags mE (.ptr sb soff) "z_stream_s" "msg" ∧
+    PreservesOutsideRange mE m sb soff 112 ∧
+    FramePreserved mE m (fun b =>
+      b = sb ∨ b ∈ dw.ownedList ∨ (aOut < aOE ∧ PtrBlock nOE = some b)) ∧
+    StackPostPreserved mE m (fun b => b = sb ∨ (aOut < aOE ∧ PtrBlock nOE = some b)) ∧
+    NoHeapLeak mE m (fun _ => False) ∧
+    sb ∉ dw.ownedList ∧ DisjointFrom nOE (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+    (aInE = 0 ∨ (DisjointFrom nInE (fun b => b ∈ dw.ownedList ∨ b = sb) ∧ PtrBlock nInE ≠ PtrBlock nOE)) ∧
+    ∃ mr mb, LocalEffect mE m os os mr mb (fun _ => False) (fun _ => False) ∧
+      (∀ b, (TouchesBlock mr b ∨ mb b) →
+        b = sb ∨ b ∈ dw.ownedList ∨ (aOut < aOE ∧ PtrBlock nOE = some b))
+
+theorem ds_tailSt_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE m : Mem} {os : OSState}
+    {stBid : BlockId} {flush : BitVec 32}
+    (hL : StoredLoopState prog gEnv m0 os0 mE m os stBid flush) :
+    DsTailSt prog gEnv m0 os0 mE m os stBid flush := by
+  obtain ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
+    raoE, htc, hinv, _, _, _, _, _, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
+    hwr, hfz, _, _, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hL
+  refine ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
+    raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol, hwr, fun fld hf => hfz fld ?_,
+    hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩
+  simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+
+/-- Every tail return: tail state + return-code/emission facts give the frozen block post. -/
+theorem ds_blockPost_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE m : Mem} {os : OSState}
+    {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {r : BitVec 32}
+    (hT : DsTailSt prog gEnv m0 os0 mE m os stBid flush)
+    (hr : r.toInt = 0 ∨ r.toInt = 1 ∨ r.toInt = 2 ∨ r.toInt = 3)
+    (hret : ∀ (dw : DeflateWitness) sb soff aInE aIn aOE aOut look mav,
+      stBid = dw.stBid →
+      readField? prog.tags mE (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+      readNatField? prog.tags mE (.ptr sb soff) "z_stream_s" "avail_in" = some aInE →
+      readNatField? prog.tags mE (.ptr sb soff) "z_stream_s" "avail_out" = some aOE →
+      readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some aIn →
+      readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some aOut →
+      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some look →
+      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some mav →
+      ∃ pend, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some pend ∧
+        DsRetFacts prog mE m (.ptr dw.stBid 0) dw aInE aIn aOE aOut look mav pend r flush) :
+    FrozenDeflateBlockPost prog gEnv m0 os0 mE os [.ptr stBid 0, .int .i32 flush] (.int .u32 r) m os := by
+  obtain ⟨hlib, dw, sb, soff, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstd, hpreE, hstrmE, rniE, raiE, rnoE,
+    raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol,
+    hwr, hfz, hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩ := hT
+  subst hstd
+  have hpreE' := hpreE
+  obtain ⟨⟨⟨_, sPE, flE, strmPE, sbE, soffE, dwE, _, _, _, _, hargsE, hspE, hstrmPE, _, _, _, hinvE, _⟩, _⟩, _⟩ := hpreE'
+  subst hstrmPE hspE
+  have eE : dwE.stBid = dw.stBid := by
+    have := (List.cons.inj hargsE).1
+    simp only [Val.ptr.injEq, and_true] at this
+    exact this.symm
+  have edE : dwE = dw := ds_dw_unique2 hinvE.1 hinv.1 eE (fun fld hf => by
+    rw [eE]
+    refine (hfz fld ?_).symm
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+    simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false]
+    rcases hf with rfl | rfl | rfl | rfl <;> simp)
+  subst dwE
+  have esE := Option.some.inj (hinvE.1.2.2.2.2.2.2.2.1.symm.trans hstrmE)
+  simp only [Val.ptr.injEq] at esE
+  obtain ⟨esE1, esE2⟩ := esE
+  subst sbE soffE
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos⟩
+  rcases hpos with ⟨_, _, _, mavS, _, _, lkS, _, _, _, _, _, _, _, _, _, _, _, _, q4, _, _, q7, _, _, _, _, _, _, _, _, _, _, _, _, _, _, c7, _⟩
+  have hmav : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some mavS.toNat :=
+    readNatField?_of_readIntField?_nonneg q4 (by rcases c7 with h | h <;> omega)
+  obtain ⟨pend, hpd, r1, r2, r3, r4, r5, r6⟩ :=
+    hret dw sb soff aInE aIn aOE aOut lkS mavS.toNat rfl hstrmE raiE raoE rai rao q7 hmav
+  have hsub8 : ∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method",
+      "last_flush"] : List String) → fld ∈ dsTailFixed := by
+    intro fld hf
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+    rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  refine ⟨⟨rfl, hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nInE, nIn, nOE, nOut, aInE, aIn, aOE, aOut,
+    lkS, mavS.toNat, pend, r, rfl, rfl, rfl, rfl, hr, hinvE, hinv, hacc, hmsg, rniE, raiE, rnoE, raoE, rni, rai, rno,
+    rao, q7, hmav, hpd, haIle, haOle, hnie, fun h1 => ?_, hnoe, fun h1 => ?_,
+    r1, r2, r3, r4, r5, r6, fun fld hf => hfz fld (hsub8 fld hf), hpor, hfr, hstk, hnl⟩,
+    dw, sb, soff, nOE, aOE, aOut, ?_⟩
+  · obtain ⟨ib, ioff, e1, e2, _⟩ := hnil h1
+    exact ⟨ib, ioff, e1, e2, hrdi⟩
+  · obtain ⟨ob, ooff, e1, e2, e3, e4⟩ := hnol h1
+    exact ⟨ob, ooff, e1, e2, e3, e4, hwr⟩
+  · obtain ⟨mr, mb, hle, hsub⟩ := hleE
+    exact ⟨mr, mb, rfl, hstrmE, rnoE, raoE, rao, hle, hsub⟩
+
+end Zlib.Proof

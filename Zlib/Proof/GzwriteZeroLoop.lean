@@ -21,12 +21,17 @@ theorem gzZeroRegsV_inj {gz gz' : BlockId} {n r f n' r' f' : Val}
   exact he.1.2.1.1
 
 def gzZeroLoopInv (LI : BlockId → Mem → OSState → Mem → OSState → Prop)
-    (μ : Mem → OSState → Nat) : SymState → Nat → SymState → Prop := fun s0 n s =>
-  ∀ gz, s0.regs = gzZeroRegsV gz .undef .undef (.int .i32 1) → n = μ s.mem s.os ∧ s.stack = [] ∧
-    ∃ nv rv fv, s.regs = gzZeroRegsV gz nv rv fv ∧ LI gz s0.mem s0.os s.mem s.os
+    (μ : BlockId → Mem → OSState → Nat) : SymState → Nat → SymState → Prop := fun s0 n s =>
+  ∀ gz, s0.regs = gzZeroRegsV gz .undef .undef (.int .i32 1) → n = μ gz s.mem s.os ∧ s.stack = [] ∧
+    ∃ (nv rv : Val) (f : BitVec 32), s.regs = gzZeroRegsV gz nv rv (.int .i32 f) ∧ LI gz s0.mem s0.os s.mem s.os
 
-def gzZeroLoopAnn (LI : BlockId → Mem → OSState → Mem → OSState → Prop) (μ : Mem → OSState → Nat) : LoopAnn :=
-  ⟨gzZeroLoopInv LI μ, fun s => μ s.mem s.os⟩
+def gzZeroMeas (μ : BlockId → Mem → OSState → Nat) (s : SymState) : Nat :=
+  match s.regs.lookup "state" with
+  | some (.ptr g _, _) => μ g s.mem s.os
+  | _ => 0
+
+def gzZeroLoopAnn (LI : BlockId → Mem → OSState → Mem → OSState → Prop) (μ : BlockId → Mem → OSState → Nat) : LoopAnn :=
+  ⟨gzZeroLoopInv LI μ, gzZeroMeas μ⟩
 
 /-- The `gz_zero` loop body. -/
 def gzZeroIterBody (cfg : AnnConfig) : AnnStmt :=
@@ -36,19 +41,19 @@ def gzZeroIterBody (cfg : AnnConfig) : AnnStmt :=
 
 theorem gzZero_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none) (hgl : ∀ i, cfg.gotoLoops i = none)
-    {LI : BlockId → Mem → OSState → Mem → OSState → Prop} {μ : Mem → OSState → Nat}
+    {LI : BlockId → Mem → OSState → Mem → OSState → Prop} {μ : BlockId → Mem → OSState → Nat}
     {IF : BlockId → Mem → OSState → Mem → OSState → BitVec 64 → Prop}
     (hl0 : cfg.loops 0 = some (gzZeroLoopAnn LI μ))
     {contracts : ContractEnv} {K : ContPost} {gz : BlockId} {mm : Mem} {osm : OSState}
     (hrefl : LI gz mm osm mm osm)
-    (HB : ∀ m os nv rv fv, LI gz mm osm m os → ∀ kk : ContPost, kk.onReturn = K.onReturn →
-      (∀ m' os' nv' rv' fv' (vals : FieldVals) (sk : BitVec 64), IF gz m os m' os' sk → LI gz mm osm m' os' →
+    (HB : ∀ m os nv rv (f : BitVec 32), LI gz mm osm m os → ∀ kk : ContPost, kk.onReturn = K.onReturn →
+      (∀ m' os' nv' rv' (f' : BitVec 32) (vals : FieldVals) (sk : BitVec 64), IF gz m os m' os' sk → LI gz mm osm m' os' →
         StructAt prog.tags m' gz 0 gzStateSchema true vals → vals "skip" = some (.int .i64 sk) →
-        kk.normal { regs := gzZeroRegsV gz nv' rv' fv', stack := [], mem := m', os := os' }) →
+        kk.normal { regs := (gzZeroRegsV gz nv' rv' (.int .i32 f')), stack := [], mem := m', os := os' }) →
       vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kk
-        { regs := gzZeroRegsV gz nv rv fv, stack := [], mem := m, os := os } (gzZeroIterBody cfg))
+        { regs := (gzZeroRegsV gz nv rv (.int .i32 f)), stack := [], mem := m, os := os } (gzZeroIterBody cfg))
     (HT : ∀ m os m' os' (sk : BitVec 64), LI gz mm osm m os → IF gz m os m' os' sk → sk ≠ 0 →
-      μ m' os' < μ m os)
+      μ gz m' os' < μ gz m os)
     (HX : ∀ m' os', LI gz mm osm m' os' → K.onReturn (.int .i32 0) m' os') :
     vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) K
       { regs := gzZeroRegs gz, stack := [], mem := mm, os := osm } ((gzZeroBodyList cfg).drop 5) := by
@@ -69,9 +74,9 @@ theorem gzZero_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   -- the loop
   rw [vcStmtListGen_cons_mk, vcStmtGen_doWhileLoop_mk]
   simp only [gzZeroLoopAnn, ↓reduceIte]
-  refine ⟨fun gz' he => ⟨rfl, rfl, ?_⟩, ?_⟩
+  refine ⟨fun gz' he => ?_, ?_⟩
   · have := gzZeroRegsV_inj he; subst this
-    exact ⟨_, _, _, he, hrefl⟩
+    exact ⟨rfl, rfl, _, _, _, he, hrefl⟩
   intro n s1 hinv
   obtain ⟨r1, st1, m1, os1⟩ := s1
   obtain ⟨hn, hst, nv, rv, fv, hr, hli⟩ := hinv gz rfl

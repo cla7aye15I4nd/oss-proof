@@ -63,7 +63,7 @@ def HuffBreakState (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 s2 
 /-- Narrowed obligation 1: one iteration of the loop body from an invariant state. -/
 def HuffBodyVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) : Prop :=
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) : Prop :=
   ∀ (K : ContPost) (s0 s1 : SymState) (n : Nat) (stBid : BlockId) (flush : BitVec IntKind.i32.bits),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
@@ -76,13 +76,13 @@ def HuffBodyVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     (∀ s2, HuffBreakState prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
     (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
-    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (huffForBody prog gEnv m0 os0)
 
 /-- Narrowed obligation 2: the statements after the loop, from a `break` state. -/
 def HuffTailVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) : Prop :=
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) : Prop :=
   ∀ (K : ContPost) (s0 s2 : SymState) (stBid : BlockId) (flush : BitVec IntKind.i32.bits),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
@@ -90,16 +90,16 @@ def HuffTailVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
     HuffBreakState prog gEnv m0 os0 s0 s2 →
     (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
-    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s2 (huffTail prog gEnv m0 os0)
 
 theorem deflateHuffVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
-    (hbody : HuffBodyVC prog gEnv m0 os0 userExt ffw ftfb ffp)
-    (htail : HuffTailVC prog gEnv m0 os0 userExt ffw ftfb ffp) :
-    DeflateHuffVC prog gEnv m0 os0 userExt ffw ftfb ffp := by
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
+    (hbody : HuffBodyVC prog gEnv m0 os0 userExt ffw ftfb ffp flm)
+    (htail : HuffTailVC prog gEnv m0 os0 userExt ffw ftfb ffp flm) :
+    DeflateHuffVC prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   unfold DeflateHuffVC
   rw [vcFn_nonVoid rfl rfl rfl, deflateHuffAnn_shape]
   rintro m os args _ _ hp
@@ -169,7 +169,7 @@ def HuffMid (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState
 /-- Narrowed obligation 1a: the prologue `if (s->lookahead == 0) { fill_window(s); ... }`. -/
 def HuffS1VC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) : Prop :=
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) : Prop :=
   ∀ (K : ContPost) (s0 s1 : SymState) (n : Nat) (stBid : BlockId) (flush : BitVec IntKind.i32.bits),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
@@ -181,14 +181,14 @@ def HuffS1VC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : Ex
       HuffBreakState prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
     (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
-    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (huffS1 prog gEnv m0 os0)
 
 /-- Narrowed obligation 1b: `match_length = 0`, the inline tally, `lookahead--; strstart++`,
 `if (bflush) FLUSH_BLOCK(s, 0)`, from a `HuffMid` state. -/
 def HuffRestVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) : Prop :=
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) : Prop :=
   ∀ (K : ContPost) (s0 s1 : SymState) (n : Nat) (stBid : BlockId) (flush : BitVec IntKind.i32.bits),
     s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
@@ -199,15 +199,15 @@ def HuffRestVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : 
       blockLoopInv prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.normal s2) →
     (∀ rv m' os', FrozenDeflateBlockPost prog gEnv m0 os0 s0.mem s0.os
       [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
-    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (huffS2 prog gEnv m0 os0 :: huffRest2 prog gEnv m0 os0)
 
 theorem huffBodyVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     {ffw : FillWindowSpec2 prog gEnv m0 os0 userExt} {ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt}
-    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt}
-    (h1 : HuffS1VC prog gEnv m0 os0 userExt ffw ftfb ffp)
-    (h2 : HuffRestVC prog gEnv m0 os0 userExt ffw ftfb ffp) :
-    HuffBodyVC prog gEnv m0 os0 userExt ffw ftfb ffp := by
+    {ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt} {flm : LongestMatchSpecB prog gEnv m0 os0 userExt}
+    (h1 : HuffS1VC prog gEnv m0 os0 userExt ffw ftfb ffp flm)
+    (h2 : HuffRestVC prog gEnv m0 os0 userExt ffw ftfb ffp flm) :
+    HuffBodyVC prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hinv hN _ hB hR
   obtain ⟨r, stk, m, os⟩ := s1
   rw [huffForBody_shape, vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk]

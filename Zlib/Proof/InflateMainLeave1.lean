@@ -58,6 +58,9 @@ structure IfRestoreFrame (ctx : IfCtx) (m m' : Mem) : Prop where
   strm_hi : ∀ fld fd, zStreamSchema.field? fld = some fd → 36 ≤ fd.off →
     readField? ctx.prog.tags m' ctx.strm "z_stream_s" fld =
       readField? ctx.prog.tags m ctx.strm "z_stream_s" fld
+  /-- `total_in` (offset 16) is not written by `RESTORE()` either. -/
+  strm_tin : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "total_in" =
+      readField? ctx.prog.tags m ctx.strm "z_stream_s" "total_in"
 
 theorem vc_restore_inv {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
@@ -202,7 +205,7 @@ theorem vc_restore_inv {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       show some (BitVec.ofNat 32 rv.bits).toNat = some rv.bits
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := hc.bits_le; omega)], hc.bits_le⟩
   have hframe : IfRestoreFrame ctx m m6 := by
-    refine ⟨fun b h1 h2 => ?_, fun fld fd hf hoff => ?_⟩
+    refine ⟨fun b h1 h2 => ?_, fun fld fd hf hoff => ?_, ?_⟩
     · rw [hmut6.2.1 b h2, hmut5.2.1 b h2, hmut4.2.1 b h1, hmut3.2.1 b h1, hmut2.2.1 b h1,
         hmut1.2.1 b h1]
     · have hok := zStreamLayoutOK_of_init ctx.h
@@ -221,6 +224,21 @@ theorem vc_restore_inv {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
         ctx.strm_field_pres hsb2 h02 hsz2 hmut3 hfit (Or.inl (by omega)) hf,
         ctx.strm_field_pres hsb1 h01 hsz1 hmut2 hfit (Or.inl (by omega)) hf,
         ctx.strm_field_pres hsb0 h00 hsz0 hmut1 hfit (Or.inl (by omega)) hf]
+    · have hf : zStreamSchema.field? "total_in" = some ⟨"total_in", 16, .typedef "uLong" (.int .u64), 8, 8⟩ := by
+        zlib_schema_field_tac
+      have hsz8 : sizeofTy ctx.prog.tags (.typedef "uLong" (.int .u64)) = 8 := by
+        rw [← sizeofTy_unqual]; exact sizeofTy_int _ _
+      have hfit : 16 + sizeofTy ctx.prog.tags (.typedef "uLong" (.int .u64)) ≤ 112 := by rw [hsz8]; decide
+      have heq56 : m6.blocks ctx.sb = m4.blocks ctx.sb :=
+        (hmut6.2.1 _ ctx.sb_ne_st).trans (hmut5.2.1 _ ctx.sb_ne_st)
+      have e1 : readField? ctx.prog.tags m6 ctx.strm "z_stream_s" "total_in" =
+          readField? ctx.prog.tags m4 ctx.strm "z_stream_s" "total_in" :=
+        readField?_congr_block _ heq56
+      rw [e1,
+        ctx.strm_field_pres hsb3 h03 hsz3 hmut4 hfit (by first | exact Or.inl (by omega) | exact Or.inr (by dsimp only; rw [hsz8]; omega) | exact Or.inr (by rw [hsz8]; omega) | exact Or.inr (by omega) | exact Or.inl (by dsimp only; omega)) hf,
+        ctx.strm_field_pres hsb2 h02 hsz2 hmut3 hfit (by first | exact Or.inl (by omega) | exact Or.inr (by dsimp only; rw [hsz8]; omega) | exact Or.inr (by rw [hsz8]; omega) | exact Or.inr (by omega) | exact Or.inl (by dsimp only; omega)) hf,
+        ctx.strm_field_pres hsb1 h01 hsz1 hmut2 hfit (by first | exact Or.inl (by omega) | exact Or.inr (by dsimp only; rw [hsz8]; omega) | exact Or.inr (by rw [hsz8]; omega) | exact Or.inr (by omega) | exact Or.inl (by dsimp only; omega)) hf,
+        ctx.strm_field_pres hsb0 h00 hsz0 hmut1 hfit (by first | exact Or.inl (by omega) | exact Or.inr (by dsimp only; rw [hsz8]; omega) | exact Or.inr (by rw [hsz8]; omega) | exact Or.inr (by omega) | exact Or.inl (by dsimp only; omega)) hf]
   refine ⟨rfl, rfl, hk _ hc6 rfl rfl rfl ?_ hinv6 hframe⟩
   -- readbacks: strm cell untouched by the two state writes
   have hsb56 : m6.blocks ctx.sb = m4.blocks ctx.sb :=

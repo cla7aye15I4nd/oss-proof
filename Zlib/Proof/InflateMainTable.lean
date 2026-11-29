@@ -337,9 +337,19 @@ theorem if_mod_add_lt (h n c : Nat) (hn : n ≤ 5) (hc : c ≤ 257) : h % 2 ^ n 
   have h3 : (2 : Nat) ^ 5 = 32 := by decide
   omega
 
+def tabF1 (sf : IfFields) (h : Nat) : IfFields := { sf with nlen := BitVec.ofNat 32 (h % 2 ^ 5 + 257) }
+def tabF2 (sf : IfFields) (h : Nat) : IfFields := { tabF1 sf h with ndist := BitVec.ofNat 32 (h / 2 ^ 5 % 2 ^ 5 + 1) }
+def tabF3 (sf : IfFields) (h : Nat) : IfFields := { tabF2 sf h with ncode := BitVec.ofNat 32 (h / 2 ^ 5 / 2 ^ 5 % 2 ^ 4 + 4) }
+def tabF4 (sf : IfFields) (h : Nat) : IfFields := { tabF3 sf h with shave := 0 }
+
 /-- Flat fields after the TABLE header (`h` = `hold` after `NEEDBITS(14)`). -/
-def tableFields (sf : IfFields) (h : Nat) : IfFields :=
-  { sf with nlen := BitVec.ofNat 32 (h % 2 ^ 5 + 257), ndist := BitVec.ofNat 32 (h / 2 ^ 5 % 2 ^ 5 + 1), ncode := BitVec.ofNat 32 (h / 2 ^ 5 / 2 ^ 5 % 2 ^ 4 + 4), shave := 0, mode := BitVec.ofNat 32 16197 }
+def tableFields (sf : IfFields) (h : Nat) : IfFields := { tabF4 sf h with mode := BitVec.ofNat 32 16197 }
+
+/-- Intermediate memories of the TABLE header (`nlen`, `ndist`, `ncode` stores). -/
+def IfTabChain (ctx : IfCtx) (m m3 : Mem) (sf : IfFields) (h : Nat) : Prop :=
+  ∃ m1 m2, MemMutRange m m1 ctx.iw.stBid 148 (148 + 4) ∧ IfStateAt ctx m1 (tabF1 sf h) ∧
+    MemMutRange m1 m2 ctx.iw.stBid 152 (152 + 4) ∧ IfStateAt ctx m2 (tabF2 sf h) ∧
+    MemMutRange m2 m3 ctx.iw.stBid 144 (144 + 4) ∧ IfStateAt ctx m3 (tabF3 sf h)
 
 /-- The TABLE header (items 93..102) followed by any tail. -/
 theorem vc_table_head {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
@@ -351,21 +361,19 @@ theorem vc_table_head {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       NbAgree rv rv1 → 14 ≤ rv1.bits → rv1.have_ ≤ rv.have_ →
       IfCore ctx { rv1 with hold := rv1.hold / 2 ^ 5 / 2 ^ 5 / 2 ^ 4, bits := rv1.bits - 5 - 5 - 4 }
         { sf1 with mode := BitVec.ofNat 32 M_BAD } sv s' →
-      sf1 = { sf with nlen := BitVec.ofNat 32 (rv1.hold % 2 ^ 5 + 257), ndist := BitVec.ofNat 32 (rv1.hold / 2 ^ 5 % 2 ^ 5 + 1), ncode := BitVec.ofNat 32 (rv1.hold / 2 ^ 5 / 2 ^ 5 % 2 ^ 4 + 4) } →
+      sf1 = tabF3 sf rv1.hold →
       s'.os = s.os → ctx.mIn.blocks bid = none →
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
-      (∃ m1 m2 m3, MemMutRange s.mem m1 ctx.iw.stBid 148 (148 + 4) ∧
-        MemMutRange m1 m2 ctx.iw.stBid 152 (152 + 4) ∧ MemMutRange m2 m3 ctx.iw.stBid 144 (144 + 4) ∧
-        m3.blocks bid = none ∧ IfBadChain ctx m3 s'.mem) → k.onBreak s')
+      (∃ m3, IfTabChain ctx s.mem m3 sf rv1.hold ∧ m3.blocks bid = none ∧ IfBadChain ctx m3 s'.mem) →
+      k.onBreak s')
     (htl : ∀ (rv1 : IfRegs) s',
       NbAgree rv rv1 → 14 ≤ rv1.bits → rv1.have_ ≤ rv.have_ →
       IfCore ctx { rv1 with hold := rv1.hold / 2 ^ 5 / 2 ^ 5 / 2 ^ 4, bits := rv1.bits - 5 - 5 - 4 }
         (tableFields sf rv1.hold) sv s' →
       s'.os = s.os → rv1.hold % 2 ^ 5 + 257 ≤ 286 → rv1.hold / 2 ^ 5 % 2 ^ 5 + 1 ≤ 30 →
-      (∃ m1 m2 m3 m4, MemMutRange s.mem m1 ctx.iw.stBid 148 (148 + 4) ∧
-        MemMutRange m1 m2 ctx.iw.stBid 152 (152 + 4) ∧ MemMutRange m2 m3 ctx.iw.stBid 144 (144 + 4) ∧
-        MemMutRange m3 m4 ctx.iw.stBid 156 (156 + 4) ∧ MemMutRange m4 s'.mem ctx.iw.stBid 8 (8 + 4)) →
+      (∃ m3 m4, IfTabChain ctx s.mem m3 sf rv1.hold ∧ MemMutRange m3 m4 ctx.iw.stBid 156 (156 + 4) ∧
+        IfStateAt ctx m4 (tabF4 sf rv1.hold) ∧ MemMutRange m4 s'.mem ctx.iw.stBid 8 (8 + 4)) →
       k.normal s') :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (ifTableHeadAnn ctx strict) := by
@@ -446,7 +454,8 @@ theorem vc_table_head {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   -- the check
   rw [vcStmtListGen_cons_mk]
   refine vc_if_table_check hc8 (fun s' bid hc' hos h1 h2 h3 h4 h5 =>
-    hbad rv2 _ s' bid hag hn hhv hc' rfl hos h2 h3 h4 ⟨_, _, _, hmut3, hmut5, hmut7, h1, h5⟩) ?_
+    hbad rv2 _ s' bid hag hn hhv hc' rfl hos h2 h3 h4
+      ⟨_, ⟨_, _, hmut3, hc3.state_at, hmut5, hc5.state_at, hmut7, hc7.state_at⟩, h1, h5⟩) ?_
   intro hnl hnd
   try dsimp only
   rw [vcStmtListGen_cons_mk]
@@ -471,6 +480,7 @@ theorem vc_table_head {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   have hnd' : rv2.hold / 2 ^ 5 % 2 ^ 5 + 1 ≤ 30 := by
     have := hnd; dsimp only at this
     rwa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (if_mod_add_lt _ _ _ (by decide) (by decide))] at this
-  exact htl rv2 _ hag hn hhv hc10 rfl hnl' hnd' ⟨_, _, _, _, hmut3, hmut5, hmut7, hmut9, hmut10⟩
+  exact htl rv2 _ hag hn hhv hc10 rfl hnl' hnd'
+    ⟨_, _, ⟨_, _, hmut3, hc3.state_at, hmut5, hc5.state_at, hmut7, hc7.state_at⟩, hmut9, hc9.state_at, hmut10⟩
 
 end Zlib.Proof.InflateMain

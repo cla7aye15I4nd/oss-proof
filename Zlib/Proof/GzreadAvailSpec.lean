@@ -1,4 +1,5 @@
 import Zlib.Proof.GzreadLoadClosed
+import Zlib.Proof.GzreadWitnessUnique
 
 /-! # `gz_avail` frame obligations and packaging (`Zlib.Proof.GzreadAvailSpec`)
 
@@ -123,6 +124,125 @@ noncomputable def gzAvailSpecOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     frozenGzAvailPost_ext gzAvailPre_mono frozenGzAvailPost_stack
     (fun hslot hp hpo => frozenGzAvailPost_drop hslot (frozenGzAvailPost_stack hslot hp hpo).2.1 hp hpo) hvc
 
+/-! ## The `gz_avail` post for a fixed witness pair (`GzrAvailPostW`) and the pre-tied pack -/
+
+/-- The value and step part of `GzAvailPost` for the witnesses `gw` (pre) and `gw'` (post). -/
+abbrev GzrAvailPostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
+    (gw : GzWitness) (r : BitVec 32) (gw' : GzWitness) (m' : Mem) (os' : OSState) : Prop :=
+  (r.toInt = 0 ∨ r.toInt = -1) ∧
+    gw'.in? = gw.in? ∧ gw'.out? = gw.out? ∧ gw'.stream? = gw.stream? ∧
+    (∀ ob, gw.out? = some ob → m'.blocks ob = m.blocks ob) ∧
+    (∀ fld, fld ∈ (["mode", "size", "want", "fd", "direct", "junk", "how", "start",
+        "past", "level", "strategy", "reset", "skip", "in", "out", "path"] : List String) →
+      readField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" fld =
+        readField? prog.tags m (.ptr gw.gzBid 0) "gz_state" fld) ∧
+    (∀ fld, fld ∈ (["have", "next", "pos"] : List String) →
+      readField? prog.tags m' (.ptr gw'.gzBid 0) "gzFile_s" fld =
+        readField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" fld) ∧
+    (∀ fld, fld ∈ (["next_out", "avail_out"] : List String) →
+      readField? prog.tags m' (.ptr gw'.gzBid 136) "z_stream_s" fld =
+        readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" fld) ∧
+    (r.toInt = -1 →
+      ∃ err', readIntField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" "err" = some err' ∧ err' ≠ 0) ∧
+    (r.toInt = 0 →
+      ∀ availIn0 availIn',
+        readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some availIn0 →
+        readNatField? prog.tags m' (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some availIn' →
+        (availIn' = 0 →
+          ∃ eof', readIntField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" "eof" = some eof' ∧ eof' ≠ 0) ∧
+        (availIn' = availIn0 →
+          os'.readBudget = os.readBudget ∧
+          (readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "eof" = some 0 →
+            ∃ eof', readIntField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" "eof" = some eof' ∧ eof' ≠ 0)) ∧
+        (availIn0 < availIn' →
+          ∀ rb, os.readBudget = some rb → ∃ rb', os'.readBudget = some rb' ∧ rb' < rb) ∧
+        availIn0 ≤ availIn') ∧
+    (∀ rb, os.readBudget = some rb → ∃ rb', os'.readBudget = some rb' ∧ rb' ≤ rb) ∧
+    (os.readBudget.isSome = true → os'.readBudget.isSome = true) ∧
+    GzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m' os' gw'
+
+/-- Pre-tied pack: the `gz_avail` post for a witness that satisfies the step precondition at entry. -/
+def GzrAvailAt (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  ∃ gw r gw', args = [.ptr gw.gzBid 0] ∧ ret = .int .i32 r ∧ GzReadStepPre prog gEnv m0 os0 m os gw ∧
+    GzrAvailPostW prog gEnv m0 os0 m os gw r gw' m' os' ∧
+    FrozenGzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m' os' gw'
+
+theorem gzrAvailW_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m2 : Mem} {os os' : OSState} {gw gw' : GzWitness} {r : BitVec 32}
+    (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
+    (hw : GzrAvailPostW prog gEnv m0 os0 m os gw r gw' m1 os') : GzrAvailPostW prog gEnv m0 os0 m os gw r gw' m2 os' := by
+  obtain ⟨hr, hin, hout, hstrm, hob, hf1, hf2, hf3, herr, hr0, hbud1, hbud2, hstep⟩ := hw
+  refine ⟨hr, hin, hout, hstrm, fun ob ho => (hblks ob).trans (hob ob ho),
+    fun f hf => by rw [readField?_congr_block prog.tags (hblks _)]; exact hf1 f hf,
+    fun f hf => by rw [readField?_congr_block prog.tags (hblks _)]; exact hf2 f hf,
+    fun f hf => by rw [readField?_congr_block prog.tags (hblks _)]; exact hf3 f hf,
+    fun h => let ⟨e, he, hne⟩ := herr h; ⟨e, by rw [readIntField?_congr_block prog.tags (hblks _)]; exact he, hne⟩,
+    fun h0 a0 a' ha0 ha' => ?_, hbud1, hbud2, hstep.post_ext hle hblks⟩
+  rw [readNatField?_congr_block prog.tags (hblks _)] at ha'
+  obtain ⟨c1, c2, c3, c4⟩ := hr0 h0 a0 a' ha0 ha'
+  refine ⟨fun hz => let ⟨e, he, hne⟩ := c1 hz; ⟨e, by rw [readIntField?_congr_block prog.tags (hblks _)]; exact he, hne⟩,
+    fun hq => ⟨(c2 hq).1, fun hz => let ⟨e, he, hne⟩ := (c2 hq).2 hz;
+      ⟨e, by rw [readIntField?_congr_block prog.tags (hblks _)]; exact he, hne⟩⟩, c3, c4⟩
+
+theorem gzrAvailAt_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
+    (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
+    (hpo : GzrAvailAt prog gEnv m0 os0 m os args rv m1 os') : GzrAvailAt prog gEnv m0 os0 m os args rv m2 os' := by
+  obtain ⟨gw, r, gw', hargs, hrv, hst, hw, F⟩ := hpo
+  exact ⟨gw, r, gw', hargs, hrv, hst, gzrAvailW_ext hle hblks hw, F.post_ext hle hblks⟩
+
+theorem gzrAvailAt_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m)
+    (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
+    (hp : GzAvailPre prog gEnv m0 os0 m_clean os args)
+    (hpo : GzrAvailAt prog gEnv m0 os0 m os args rv m_after os') :
+    GzrAvailAt prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+  obtain ⟨gw0, _, hargs0, hstep0, _⟩ := hp
+  have hlib0 := hstep0.1
+  obtain ⟨gblk, hgb, _⟩ := hstep0.2.1.2.1
+  have hgz_n : gw0.gzBid ∉ bs := hslot.not_mem_of_some hgb
+  have hD : ∀ x, x ∉ bs → (dropBlks m_after bs).blocks x = m_after.blocks x := fun x hx => dropBlks_blocks_not_mem _ _ hx
+  have hA : ∀ x, x ∉ bs → m.blocks x = m_clean.blocks x := fun x hx => hslot.agree x hx
+  obtain ⟨gw, r, gw', hargs, hrv, hst, ⟨hr, hin, hout, hstrm, hob, hf1, hf2, hf3, herr, hr0, hbud1, hbud2, hstep⟩, hfz⟩ := hpo
+  have hgeq : gw.gzBid = gw0.gzBid := by
+    have ha := hargs
+    rw [hargs0] at ha; simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.symm
+  have hgw : gw = gw0 := by
+    have hm := hslot.gzReadStepPreCore hstep0
+    exact (GzStateInvBase.gzr_witness_unique hm.2.1 hst.2.1 hgeq.symm hm.2.2.1).symm
+  subst hgw
+  have hbid' : gw'.gzBid = gw.gzBid := hstep.2.2.1
+  have hgz' : gw'.gzBid ∉ bs := by rw [hbid']; exact hgz_n
+  have hDg := hD _ hgz'
+  have hAg := hA _ hgz_n
+  refine ⟨gw, r, gw', hargs, hrv, hstep0, ⟨hr, hin, hout, hstrm, fun ob ho => ?_,
+    fun f hf => by rw [readField?_congr_block prog.tags hDg, hf1 f hf, readField?_congr_block prog.tags hAg],
+    fun f hf => by rw [readField?_congr_block prog.tags hDg, hf2 f hf, readField?_congr_block prog.tags hAg],
+    fun f hf => by rw [readField?_congr_block prog.tags hDg, hf3 f hf, readField?_congr_block prog.tags hAg],
+    fun h => let ⟨e, he, hne⟩ := herr h; ⟨e, by rw [readIntField?_congr_block prog.tags hDg]; exact he, hne⟩,
+    fun h0 a0 a' ha0 ha' => ?_, hbud1, hbud2, hstep.drop hslot hstk hlib0⟩, hfz.drop hslot hstk hlib0⟩
+  · by_cases hobs : ob ∈ bs
+    · rw [dropBlks_blocks_mem _ _ hobs, hslot.abs_clean ob hobs]
+    · rw [hD ob hobs, hob ob ho, hA ob hobs]
+  · rw [readNatField?_congr_block prog.tags hDg] at ha'
+    rw [← readNatField?_congr_block prog.tags hAg] at ha0
+    obtain ⟨c1, c2, c3, c4⟩ := hr0 h0 a0 a' ha0 ha'
+    refine ⟨fun hz => let ⟨e, he, hne⟩ := c1 hz; ⟨e, by rw [readIntField?_congr_block prog.tags hDg]; exact he, hne⟩,
+      fun hq => ?_, c3, c4⟩
+    obtain ⟨hb1, hb2⟩ := c2 hq
+    refine ⟨hb1, fun hz => ?_⟩
+    obtain ⟨e, he, hne⟩ := hb2 (by rwa [readIntField?_congr_block prog.tags hAg])
+    exact ⟨e, by rw [readIntField?_congr_block prog.tags hDg]; exact he, hne⟩
+
+/-- The frozen post from the pre-tied pack. -/
+theorem gzrAvailAt_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
+    (h : GzrAvailAt prog gEnv m0 os0 m os args rv m' os') : FrozenGzAvailPost prog gEnv m0 os0 m os args rv m' os' := by
+  obtain ⟨gw, r, gw', hargs, hrv, _, hw, F⟩ := h
+  exact ⟨⟨gw, r, gw', hargs, hrv, hw⟩, gw, r, gw', hargs, hrv, F⟩
+
 /-! ## `FrozenGzAvailPostE`: the frozen post with the "no progress ⇒ `eof` set" clause -/
 
 /-- An unchanged `avail_in` after `gz_avail` returned `0` means `eof` is now set. -/
@@ -135,7 +255,8 @@ def GzAvailPostEof (prog : Prog) (m : Mem) (_os : OSState) (args : List Val) (re
 
 def FrozenGzAvailPostE (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenGzAvailPost prog gEnv m0 os0 m os args ret m' os' ∧ GzAvailPostEof prog m os args ret m' os'
+  FrozenGzAvailPost prog gEnv m0 os0 m os args ret m' os' ∧ GzAvailPostEof prog m os args ret m' os' ∧
+    GzrAvailAt prog gEnv m0 os0 m os args ret m' os'
 
 theorem gzAvailPostEof_ext {prog : Prog} {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
     (hblks : ∀ b, m2.blocks b = m1.blocks b) (hp : GzAvailPostEof prog m os args rv m1 os') :
@@ -165,7 +286,7 @@ theorem frozenGzAvailPostE_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
     (hpo : FrozenGzAvailPostE prog gEnv m0 os0 m os args rv m1 os') :
     FrozenGzAvailPostE prog gEnv m0 os0 m os args rv m2 os' :=
-  ⟨frozenGzAvailPost_ext hle hblks hpo.1, gzAvailPostEof_ext hblks hpo.2⟩
+  ⟨frozenGzAvailPost_ext hle hblks hpo.1, gzAvailPostEof_ext hblks hpo.2.1, gzrAvailAt_ext hle hblks hpo.2.2⟩
 
 noncomputable def gzAvailSpecOfVCE {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -179,10 +300,11 @@ noncomputable def gzAvailSpecOfVCE {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
   FrozenCallSafeSpec.of_vcFnSafeSplit_local (gzAvailSpecs L) gzreadTU_fn_gz_avail
     (annotateCStmt cfgS gzreadTU_fn_gz_avail.body) (annotateCStmt cfgT gzreadTU_fn_gz_avail.body) _ _
     h.prog_fns_gz_avail (erase_annotateCStmt _ _) (erase_annotateCStmt _ _) gz_avail_params_scalar (Or.inl rfl)
-    (fun hle hblks hpo => ⟨frozenGzAvailPost_ext hle hblks hpo.1, gzAvailPostEof_ext hblks hpo.2⟩)
+    (fun hle hblks hpo => ⟨frozenGzAvailPost_ext hle hblks hpo.1, gzAvailPostEof_ext hblks hpo.2.1,
+      gzrAvailAt_ext hle hblks hpo.2.2⟩)
     gzAvailPre_mono (fun hslot hp hpo => frozenGzAvailPost_stack hslot hp hpo.1)
     (fun hslot hp hpo => ⟨frozenGzAvailPost_drop hslot (frozenGzAvailPost_stack hslot hp hpo.1).2.1 hp hpo.1,
-      gzAvailPostEof_drop hslot hp hpo.2⟩) hvc
+      gzAvailPostEof_drop hslot hp hpo.2.1, gzrAvailAt_drop hslot (frozenGzAvailPost_stack hslot hp hpo.1).2.1 hp hpo.2.2⟩) hvc
 
 /-- The `E` spec implies the frozen-typed one. -/
 noncomputable def gzAvailSpecOfE {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}

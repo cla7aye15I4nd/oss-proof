@@ -24,7 +24,8 @@ theorem deflateStateRestExtra_emitIns {tags : TypeEnv} {m1 m2 : Mem} {dw : Defla
     (hins0 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "insert" = some 0)
     (hnew_hd : Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * hix)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 ss))) (hss16 : ss < 65536)
-    (hoth_hd : ∀ i, i ≠ hix → Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) =
+    {HB : Nat} (hHB : ∀ hs, readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs → 2 * hs ≤ HB)
+    (hoth_hd : ∀ i, i ≠ hix → 2 * i + 2 ≤ HB → Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) =
       Sem.readVal tags m1 dw.headBid (Int64.ofNat (2 * i)) (.int .u16))
     (hml1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "match_length" = some ml1)
     (hml2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "match_length" = some ml1) (hml3 : ml1 ≤ 2)
@@ -77,7 +78,7 @@ theorem deflateStateRestExtra_emitIns {tags : TypeEnv} {m1 m2 : Mem} {dw : Defla
       refine ⟨BitVec.ofNat 16 ss, hnew_hd, Or.inr ?_⟩
       rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hss16]; omega
     · obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi'
-      exact ⟨hv, by rw [hoth_hd i hih]; exact hrv, by omega⟩
+      exact ⟨hv, by rw [hoth_hd i hih (by have := hHB _ f3; omega)]; exact hrv, by omega⟩
   · intro lk lv lf bs ss' f1 f2 f3 f4 f5
     rw [hi "level" (by decide)] at f2; rw [hi "last_flush" (by decide)] at f3
     obtain ⟨lf0, hlf0, hne⟩ := hlf
@@ -138,7 +139,8 @@ theorem deflateStateInvCore_emitIns {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} 
     (hold_rd : Sem.readVal tags m1 dw.headBid (Int64.ofNat (2 * hix)) (.int .u16) = some (.int .u16 oldHv))
     (hnew_hd : Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * hix)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 ss)))
-    (hoth_hd : ∀ i, i ≠ hix → Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) =
+    {HB : Nat} (hHB : ∀ hs, readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs → 2 * hs ≤ HB)
+    (hoth_hd : ∀ i, i ≠ hix → 2 * i + 2 ≤ HB → Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) =
       Sem.readVal tags m1 dw.headBid (Int64.ofNat (2 * i)) (.int .u16))
     (hpv : ∀ ws, readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "w_size" = some ws →
       Sem.readVal tags m2 dw.prevBid (Int64.ofNat (2 * (ss % ws))) (.int .u16) = some (.int .u16 oldHv) ∧
@@ -231,7 +233,7 @@ theorem deflateStateInvCore_emitIns {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} 
         refine ⟨BitVec.ofNat 16 ss, hnew_hd, ?_⟩
         rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hss16]; exact hss2w
       · obtain ⟨hv, hrv, hlt⟩ := hrd i hi'
-        exact ⟨hv, by rw [hoth_hd i hih]; exact hrv, hlt⟩
+        exact ⟨hv, by rw [hoth_hd i hih (by have := hHB _ f3; omega)]; exact hrv, hlt⟩
     · rcases hpos with ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, wblk1,
         q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15,
         c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, hmwb1, hbytes1⟩
@@ -306,7 +308,7 @@ theorem deflateStateInvCore_emitIns {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} 
       subst this
       omega)
     obtain ⟨v2, hs2⟩ := validPrevChain_insert_step (str := ss) (ins := 1) hlt1 hwpos rfl (Nat.le_refl 1) hss16
-      hold_rd hnew_hd (fun i _ hne => hoth_hd i hne) hnew_pv hoth_pv v1
+      hold_rd hnew_hd (fun i hi0 hne => hoth_hd i hne (by have := hHB _ f5; omega)) hnew_pv hoth_pv v1
       (fun i hi' => by
         obtain ⟨hv', hrv'', hlt'⟩ := hh1 ho i hi'
         exact ⟨hv', hrv'', by omega⟩)
@@ -332,7 +334,8 @@ theorem deflateStateInv_emitIns {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb 
     (hins0 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "insert" = some 0)
     (hnew_hd : Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * hix)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 ss))) (hss16 : ss < 65536)
-    (hoth_hd : ∀ i, i ≠ hix → Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) =
+    {HB : Nat} (hHB : ∀ hs, readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs → 2 * hs ≤ HB)
+    (hoth_hd : ∀ i, i ≠ hix → 2 * i + 2 ≤ HB → Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) =
       Sem.readVal tags m1 dw.headBid (Int64.ofNat (2 * i)) (.int .u16))
     (hml1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "match_length" = some ml1)
     (hml2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "match_length" = some ml1) (hml3 : ml1 ≤ 2)
@@ -344,6 +347,6 @@ theorem deflateStateInv_emitIns {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb 
     (hlvl : readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "level" = some lvl) (hlvl0 : 0 < lvl)
     (hlf : ∃ lf, readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) :
     DeflateStateInv tags gEnv m2 (.ptr sb soff) dw :=
-  ⟨hcore, deflateStateRestExtra_emitIns hinv.2 hrf hk1 hins0 hnew_hd hss16 hoth_hd hml1 hml2 hml3 hlk1 hlk2 hss1 hss2 hma hlvl hlvl0 hlf⟩
+  ⟨hcore, deflateStateRestExtra_emitIns hinv.2 hrf hk1 hins0 hnew_hd hss16 hHB hoth_hd hml1 hml2 hml3 hlk1 hlk2 hss1 hss2 hma hlvl hlvl0 hlf⟩
 
 end Zlib.Proof

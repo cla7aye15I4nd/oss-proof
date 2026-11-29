@@ -50,7 +50,7 @@ def DM3Tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     MemMutRange mc m3 st 76 80 →
     readField? prog.tags m3 (.ptr st 0) "internal_state" "last_flush" = some (.int .i32 flush) →
     vcStmtListGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
-      (dmKB prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush])
+      (dmKBC prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush])
       { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m3, os := os }
       (dmStmts.drop 8)
 

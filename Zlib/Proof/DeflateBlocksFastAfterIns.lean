@@ -30,9 +30,17 @@ def FastInsPost (prog : Prog) (m : Mem) (stBid : BlockId) (ss : Nat) (oldHv : Bi
     I = ss &&& wm ∧ m2.blocks pb = some blkP ∧
     BlockWrittenAt pblk blkP (Int64.ofNat (2 * I)) (Mem.encodeInt .u16 oldHv) ∧
     MemMutRange m1 m2 pb (2 * I) (2 * I + 2) ∧
+    Sem.readVal prog.tags m2 pb (Int64.ofNat (2 * I)) (.int .u16) = some (.int .u16 oldHv) ∧
+    (∀ j, j ≠ I → 2 * j + 2 ≤ pblk.size →
+      Sem.readVal prog.tags m2 pb (Int64.ofNat (2 * j)) (.int .u16) =
+        Sem.readVal prog.tags m1 pb (Int64.ofNat (2 * j)) (.int .u16)) ∧
     m3.blocks hb = some blkH ∧
     BlockWrittenAt hblk blkH (Int64.ofNat (2 * W.toNat)) (Mem.encodeInt .u16 (BitVec.ofNat 16 ss)) ∧
-    MemMutRange m2 m3 hb (2 * W.toNat) (2 * W.toNat + 2)
+    MemMutRange m2 m3 hb (2 * W.toNat) (2 * W.toNat + 2) ∧
+    Sem.readVal prog.tags m3 hb (Int64.ofNat (2 * W.toNat)) (.int .u16) = some (.int .u16 (BitVec.ofNat 16 ss)) ∧
+    (∀ j, j ≠ W.toNat → 2 * j + 2 ≤ hblk.size →
+      Sem.readVal prog.tags m3 hb (Int64.ofNat (2 * j)) (.int .u16) =
+        Sem.readVal prog.tags m2 hb (Int64.ofNat (2 * j)) (.int .u16))
 
 /-- Common premises of the post-insert obligations. -/
 def FastInsCtx (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (n : Nat)
@@ -50,21 +58,21 @@ def FastInsCtx (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymSt
 /-- Narrowed: old chain head `≠ NIL` (distance guard, `longest_match`, both arms). -/
 def FastAfterInsNZVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat) : Prop :=
   ∀ (K : ContPost) (s0 : SymState) (r : RegEnv) (m : Mem) (os : OSState) (n : Nat) (stBid : BlockId)
     (flush : BitVec IntKind.i32.bits) (look ss : Nat) (oldHv : BitVec 16) (m3 : Mem),
     FastInsCtx prog gEnv m0 os0 s0 n r m os stBid flush look ss oldHv m3 → oldHv ≠ 0 →
     (∀ s2, s2.regs.length = r.length → s2.stack.length = 0 →
       HuffEmittedS fastScratch prog gEnv m0 os0 s0 n s2 → K.normal s2) →
-    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K (SymState.mk (RegEnv.set r "hash_head" (.int .u32 (BitVec.ofNat 32 oldHv.toNat)) ipTy) [] m3 os)
       [fastEB prog gEnv m0 os0 insInv insMeas, fastEC prog gEnv m0 os0 insInv insMeas]
 
 /-- Narrowed: the literal arm after an `INSERT_STRING` (`match_length ≤ 2`). -/
 def FastLitInsVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) : Prop :=
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt) : Prop :=
   ∀ (K : ContPost) (s0 : SymState) (r : RegEnv) (m : Mem) (os : OSState) (n : Nat) (stBid : BlockId)
     (flush : BitVec IntKind.i32.bits) (look ss : Nat) (oldHv : BitVec 16) (m3 : Mem) (mlv : Nat),
     FastInsCtx prog gEnv m0 os0 s0 n r m os stBid flush look ss oldHv m3 →
@@ -72,7 +80,7 @@ def FastLitInsVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt
     mlv ≤ 2 →
     (∀ s2, s2.regs.length = r.length → s2.stack.length = 0 →
       HuffEmittedS fastScratch prog gEnv m0 os0 s0 n s2 → K.normal s2) →
-    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp).toContracts gEnv huffRetTy
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K (SymState.mk (RegEnv.set r "hash_head" (.int .u32 (BitVec.ofNat 32 oldHv.toNat)) ipTy) [] m3 os)
       [huffTallyBlock, .expr (.incDec .postDec (.arrow (.var "s") "lookahead")),
         .expr (.incDec .postInc (.arrow (.var "s") "strstart"))]
@@ -80,17 +88,17 @@ def FastLitInsVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt
 theorem fastAfterIns_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     {insInv : SymState → Nat → SymState → Prop} {insMeas : SymState → Nat}
-    (hNZ : FastAfterInsNZVCS prog gEnv m0 os0 userExt ffw ftfb ffp insInv insMeas)
-    (hLit : FastLitInsVCS prog gEnv m0 os0 userExt ffw ftfb ffp) :
-    FastAfterInsVCS prog gEnv m0 os0 userExt ffw ftfb ffp insInv insMeas := by
+    (hNZ : FastAfterInsNZVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
+    (hLit : FastLitInsVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm) :
+    FastAfterInsVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
   intro K s0 r m os n stBid flush look ss wm hm pb hb pblk hblk W I oldHv m1 m2 m3 blkP blkH hl1 hl2 hr0 hs0 hmid
-    hhh hlk h3 hss hwm hhm hpv hhd hpb hhb hW hbm hrd1 hold hI hpb2 hbwP hmmP hhb3 hbwH hmmH hN
+    hhh hlk h3 hss hwm hhm hpv hhd hpb hhb hW hbm hrd1 hold hI hpb2 hbwP hmmP hrdP hothP hhb3 hbwH hmmH hrdH hothH hN
   have hctx : FastInsCtx prog gEnv m0 os0 s0 n r m os stBid flush look ss oldHv m3 :=
     ⟨hl1, hl2, hr0, hs0, hmid, hhh, hlk, h3, hss,
       wm, hm, pb, hb, pblk, hblk, W, I, m1, m2, blkP, blkH, hwm, hhm, hpv, hhd, hpb, hhb, hW, hbm, hrd1, hold, hI,
-      hpb2, hbwP, hmmP, hhb3, hbwH, hmmH⟩
+      hpb2, hbwP, hmmP, hrdP, hothP, hhb3, hbwH, hmmH, hrdH, hothH⟩
   by_cases hz : oldHv ≠ 0
   · exact hNZ K s0 r m os n stBid flush look ss oldHv m3 hctx hz hN
   have hz' : oldHv = 0 := Decidable.of_not_not hz

@@ -29,7 +29,7 @@ def DM3Tail' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     ∀ dw, dw.stBid = st → DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
     DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw →
     vcStmtListGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
-      (dmKB prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush])
+      (dmKBC prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush])
       { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m3, os := os }
       (dmStmts.drop 8)
 

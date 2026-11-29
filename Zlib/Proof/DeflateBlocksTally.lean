@@ -173,21 +173,21 @@ theorem deflateRleAnn_erase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState
 /-- The remaining VC of `deflate_rle` for a chosen run-length scan invariant / measure. -/
 def DeflateRleVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat) : Prop :=
-  vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp) deflateTU_fn_deflate_rle
+  vcFn prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_rle
     (deflateRleAnn prog gEnv m0 os0 scanInv scanMeas) (DeflateFastPre2 prog gEnv m0 os0)
     (FrozenDeflateBlockPost prog gEnv m0 os0)
 
 noncomputable def deflateRleSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
-    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     (scanInv : SymState → Nat → SymState → Prop) (scanMeas : SymState → Nat)
-    (hvc : DeflateRleVC prog gEnv m0 os0 userExt ffw ftfb ffp scanInv scanMeas) :
+    (hvc : DeflateRleVC prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp) deflateTU_fn_deflate_rle
+  FrozenCallSpec.of_vcFn_local (deflateBlocksSpecEnv ffw ftfb ffp flm) deflateTU_fn_deflate_rle
     (deflateRleAnn prog gEnv m0 os0 scanInv scanMeas) (DeflateFastPre2 prog gEnv m0 os0)
     (FrozenDeflateBlockPost prog gEnv m0 os0)
     h.prog_fns_deflate_rle (deflateRleAnn_erase prog gEnv m0 os0 scanInv scanMeas)

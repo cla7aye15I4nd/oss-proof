@@ -32,7 +32,7 @@ theorem IfStateAt.rd_wbits {ctx : IfCtx} {m : Mem} {sf : IfFields} (h : IfStateA
     (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _
     (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))))))))))))
 
-theorem IfStateAt.readNat_mode {ctx : IfCtx} {m : Mem} {sf : IfFields} (h : IfStateAt ctx m sf) :
+theorem IfStateAt.hd_readNat_mode {ctx : IfCtx} {m : Mem} {sf : IfFields} (h : IfStateAt ctx m sf) :
     readNatField? ctx.prog.tags m ctx.st "inflate_state" "mode" = some sf.mode.toNat := by
   have h1 : readField? ctx.prog.tags m ctx.st "inflate_state" "mode" = some (.int .u32 sf.mode) :=
     (readField?_state_eq (fd := ⟨"mode", 8, .typedef "inflate_mode" (.int .u32), 4, 4⟩)).trans
@@ -160,11 +160,12 @@ theorem vc_head_wrap0 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
 
 theorem head_leave_of_pull {ctx : IfCtx} {rv rv' : IfRegs} {sf : IfFields} {sv : IfStkVals}
     {s s' : SymState} (he : HeadEntry ctx rv sf sv s) (hc' : IfCore ctx rv' sf sv s')
-    (h0 : rv'.have_ = 0) (hag : NbAgree rv rv') (hmem : s'.mem = s.mem) :
-    IfLeavePost ctx s' := by
-  obtain ⟨a1, _, _, _, a5, _, _, _, a9⟩ := hag
+    (h0 : rv'.have_ = 0) (hag : NbAgree rv rv') (hmem : s'.mem = s.mem) (hTI : HdTotalsInv ctx) :
+    IfLeavePostG ctx s' := by
+  obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag
   have hret : rv'.ret = .int .i32 0 := a1.trans he.ret0
-  refine ⟨rv', sf, sv, hc', hmem ▸ he.inv, ⟨?_, ?_⟩, hmem ▸ he.msg, ?_, ?_⟩
+  refine ⟨rv', sf, sv, hc', hmem ▸ he.inv, ⟨?_, ?_⟩, hmem ▸ he.msg, ?_, ?_,
+    ⟨fun hne => absurd (by rw [a7, a5]; exact he.lout) hne, he.ws, hTI _ _ _ _ hc'⟩⟩
   · intro hm0 hb0 hhv
     have hA : ctx.availIn0 = 0 := by rw [← hhv, h0]
     have hhv0 : rv.have_ = ctx.availIn0 := he.headIn
@@ -187,16 +188,16 @@ theorem IfCtx.headBlk_ne_sb (ctx : IfCtx) {b : BlockId}
 /-! ## 5. The `TYPEDO` break of the `wrap == 0` shortcut -/
 
 theorem head_wrap0_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
-    {s s' : SymState} (hstep : IfInvStep ctx) (he : HeadEntry ctx rv sf sv s) (hw : sf.wrap = 0)
+    {s s' : SymState} (hstep : IfInvStep ctx) (hTI : HdTotalsInv ctx) (he : HeadEntry ctx rv sf sv s) (hw : sf.wrap = 0)
     (hc' : IfCore ctx rv { sf with mode := BitVec.ofNat 32 M_TYPEDO } sv s')
     (hblk : ∀ b, b ≠ ctx.iw.stBid → s'.mem.blocks b = s.mem.blocks b) :
     ifMeas ctx s' < ifMeas ctx s ∧ IfLoopInvL ctx (ifMeas ctx s') s' := by
   have hc := he.core
   have hmode0 : sf.mode.toNat = M_HEAD := he.mode
   have hmeas : ifMeas ctx s = ifMeasOf M_HEAD rv.left rv.have_ rv.bits := by
-    rw [ifMeas_eq hc (by rw [hc.state_at.readNat_mode]), hmode0]
+    rw [ifMeas_eq hc (by rw [hc.state_at.hd_readNat_mode]), hmode0]
   have hmeas' : ifMeas ctx s' = ifMeasOf M_TYPEDO rv.left rv.have_ rv.bits := by
-    rw [ifMeas_eq hc' (by rw [hc'.state_at.readNat_mode])]; rfl
+    rw [ifMeas_eq hc' (by rw [hc'.state_at.hd_readNat_mode])]; rfl
   have hw8 : 8 ≤ sf.wbits.toNat := wbits_ge8_of_wrap0 he.inv hc.state_at hw
   have hinv' : InflateStateInv ctx.prog.tags ctx.gEnv s'.mem ctx.strm ctx.iw :=
     hstep s.mem s'.mem s.os s'.os sf _ he.inv hc.state_at hc'.state_at
@@ -204,7 +205,8 @@ theorem head_wrap0_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVa
         fun _ => hw8⟩ hc.base hc'.base hc.frame hc'.frame
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ (he.msg.congr_ne_st hblk) rfl
     (fun _ => he.ret0) he.headC (he.headOk.congr (fun b hb _ => hblk b (ctx.headBlk_ne_st hb)))
-    (by dsimp only; decide) (fun h => absurd h (by dsimp only; decide))⟩
+    (by dsimp only; decide) (fun h => absurd h (by dsimp only; decide))
+    ⟨fun _ => by dsimp only; decide, he.ws, hTI _ _ _ _ hc'⟩⟩
   · rw [hmeas, hmeas']
     exact ifMeasOf_lt_of_rank (by decide) (Nat.le_refl _) (by decide)
   · intro hm0 hb0 hhv
@@ -237,6 +239,7 @@ the loop `break` with `IfLoopInvL` at a strictly smaller measure, or `goto inf_l
 theorem vc_head_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
     {rest : List AnnStmt}
+    (hTI : HdTotalsInv ctx)
     (hstep : IfInvStep ctx) (hrestVC : HeadRestVC ctx strict contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (he : HeadEntry ctx rv sf sv s) (hn : n = ifMeas ctx s) (hK : IfCaseK ctx n k) :
@@ -246,7 +249,7 @@ theorem vc_head_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
     (ifHeadWrap0 :: ifNeedAnn ctx strict 16 :: (ifHeadGzip :: ifHeadDone :: (ifHeadZlib ++ rest)))
   refine if_seq1 (fun s' => s' = s ∧ sf.wrap ≠ 0) (fun _ => rfl) (fun lbl => hrest lbl)
     (vc_head_wrap0 he.core (fun hw s' hc' _ hblk => ?_) (fun hw => ⟨rfl, hw⟩)) ?_
-  · obtain ⟨hlt, hinv⟩ := head_wrap0_brk hstep he hw hc' hblk
+  · obtain ⟨hlt, hinv⟩ := head_wrap0_brk hstep hTI he hw hc' hblk
     exact hK.brk s' (hn ▸ hlt) hinv
   rintro s1 ⟨rfl, hw⟩
   refine if_seq1 (fun s2 => ∃ rv2, IfCore ctx rv2 sf sv s2 ∧ 16 ≤ rv2.bits ∧
@@ -257,7 +260,7 @@ theorem vc_head_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
       (nbv := BitVec.ofInt IntKind.i32.bits ((16 : Nat) : Int)) he.core (by decide) rfl
       (fun rv1 s1 K _ _ _ hK => by rcases s1; rw [vcExprR_lit_mk]; exact hK) ?_ ?_
     · intro rv' s' hc' h0 _ hag hmem _
-      exact hK.leave s' (head_leave_of_pull he hc' h0 hag hmem)
+      exact hK.leave s' (head_leave_of_pull he hc' h0 hag hmem hK.tot)
     · intro rv' s' hc' hlo hhi hag hmem hos
       exact ⟨rv', hc', hlo, hhi, hag, hmem, hos⟩
   rintro s2 ⟨rv2, hc2, hlo2, hhi2, hag2, hmem2, hos2⟩
