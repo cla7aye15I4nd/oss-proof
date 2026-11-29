@@ -1,6 +1,7 @@
 import Zlib.Proof.GzreadPubGets8
 import Zlib.Proof.GzreadPubUngetcS
 import Zlib.Proof.GzreadDcGlue
+import Zlib.Proof.GzreadRdRoom
 
 /-! # `gzgets`: `H_gzgets` from the inflate bundle and the do-while loop (`Zlib.Proof.GzreadPubGets9`) -/
 
@@ -23,7 +24,7 @@ noncomputable def gzrpGetsSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   | "gz_error" => some (gz_errorCoreSpec h userExt).toSafeSpec.spec
   | "gz_skip" => some (gzrdSkipSpecSz h userExt (gzrpFetchF h userExt hi)).spec
   | "gz_fetch" => some (gzrpFetchF h userExt hi).spec
-  | "gz_room" => some (gzRoomSpec h userExt).toSafeSpec.spec
+  | "gz_room" => some (gzrdRoomSpecS h userExt).toSafeSpec.spec
   | _ => none
 
 /-- **`H_gzgets`** from the inflate bundle and the do-while loop `HLS` / `HLT` (both modes, for loop annotations

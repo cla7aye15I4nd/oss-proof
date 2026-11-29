@@ -673,12 +673,17 @@ private theorem lmInit_assemble_rest {prog : Prog} {m m' : Mem} {dw : DeflateWit
     have hlk0 : lk0 = 0 := Option.some.inj (f_lk.symm.trans rf_lk); subst hlk0
     have hins0 : ins0 = 0 := Option.some.inj (f_ins.symm.trans rf_ins); subst hins0
     exact ⟨fun h3 => by omega, fun h1 => by omega, fun _ => rfl⟩
-  · intro _ mt hs _ _ _ _ f_mt f_hs _ _ _
-    have hmt0 : mt = 0 := Option.some.inj (f_mt.symm.trans rf_matches); subst hmt0
-    have hhs_f' : hs = hsize :=
-      Option.some.inj (f_hs.symm.trans ((hunch_nat "hash_size" (by decide)).trans hhsize_f))
-    subst hhs_f'
-    exact ⟨fun _ i hi => ⟨0#16, hhd_zero i hi, Or.inl (by decide)⟩, fun ⟨_, h1⟩ => by omega⟩
+  · refine ⟨fun _ mt hs _ _ _ _ f_mt f_hs _ _ _ => ?_, fun _ mt hs _ _ _ _ f_mt f_hs _ _ _ => ?_⟩
+    · have hmt0 : mt = 0 := Option.some.inj (f_mt.symm.trans rf_matches); subst hmt0
+      have hhs_f' : hs = hsize :=
+        Option.some.inj (f_hs.symm.trans ((hunch_nat "hash_size" (by decide)).trans hhsize_f))
+      subst hhs_f'
+      exact ⟨fun _ i hi => ⟨0#16, hhd_zero i hi, Or.inl (by decide)⟩, fun ⟨_, h1⟩ => by omega⟩
+    · have hmt0 : mt = 0 := Option.some.inj (f_mt.symm.trans rf_matches); subst hmt0
+      have hhs_f' : hs = hsize :=
+        Option.some.inj (f_hs.symm.trans ((hunch_nat "hash_size" (by decide)).trans hhsize_f))
+      subst hhs_f'
+      exact ⟨fun _ i hi => ⟨0#16, hhd_zero i hi, Or.inl (by decide)⟩, fun ⟨_, h1⟩ => by omega⟩
   · intro lk0 _ _ bs0 ss0 f_lk _ _ f_bs f_ss
     have hlk0 : lk0 = 0 := Option.some.inj (f_lk.symm.trans rf_lk); subst hlk0
     have hbs0 : bs0 = 0 := Option.some.inj (f_bs.symm.trans rf_bs); subst hbs0
@@ -989,6 +994,9 @@ theorem lmInit_assemble_post {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os 
       simp only [lmInitWrittenFields, List.mem_cons, List.not_mem_nil, or_false] at hmem hbad
       rcases hbad with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
         simp at hmem),
+    hs'.readIntField?_i32 (hf := by deflate_schema_field_tac) (hv := hvals_ma) (hz := rfl),
+    hs'.readNatField?_u32 (hf := by deflate_schema_field_tac) (hv := hvals_pl) (hn := rfl),
+    hs'.readNatField?_u32 (hf := by deflate_schema_field_tac) (hv := hvals_mlen) (hn := rfl),
     LocalEffect.to_framePreserved heff (fun _ _ hna => ⟨touchesBlock_nil _, hna, id⟩) (fun _ _ _ => id),
     ⟨heff.1, fun b blk hb hk => by
       have hnm : ¬ (b = dw.stBid ∨ b = dw.headBid) := by

@@ -184,45 +184,86 @@ theorem dCopyFinalHead_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       (by omega)
       (by rw [hwP.1.1, hbP_sz]; simp only [BitVec.toNat_ofNat]; omega) hcpP hj
   -- the clause
-  intro level matches_ hs ws ss ins h1 h2 h3 h4 h5 h6
-  have r1 := (show readIntField? prog.tags m17 (.ptr cBid 0) "internal_state" "level" =
-    readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "level" by
-      unfold readIntField?; rw [hfe "level" 196 4 rfl rfl rfl (fun e n h => by cases h)
-        (by intro i a b; simp only [dapiCopyMod]; omega)])
-  have r2 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "matches" =
-    readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "matches" by
-      unfold readNatField?; rw [hfe "matches" 5928 4 rfl rfl rfl (fun e n h => by cases h)
-        (by intro i a b; simp only [dapiCopyMod]; omega)])
-  have r3 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "hash_size" =
-    readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "hash_size" by
-      unfold readNatField?; rw [hfe "hash_size" 132 4 rfl rfl rfl (fun e n h => by cases h)
-        (by intro i a b; simp only [dapiCopyMod]; omega)])
-  have r4 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "w_size" =
-    readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "w_size" by
-      unfold readNatField?; rw [hfe "w_size" 80 4 rfl rfl rfl (fun e n h => by cases h)
-        (by intro i a b; simp only [dapiCopyMod]; omega)])
-  have r5 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "strstart" =
-    readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "strstart" by
-      unfold readNatField?; rw [hfe "strstart" 172 4 rfl rfl rfl (fun e n h => by cases h)
-        (by intro i a b; simp only [dapiCopyMod]; omega)])
-  have r6 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "insert" =
-    readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "insert" by
-      unfold readNatField?; rw [hfe "insert" 5932 4 rfl rfl rfl (fun e n h => by cases h)
-        (by intro i a b; simp only [dapiCopyMod]; omega)])
-  have h1' := r1 ▸ h1
-  have h2' := r2 ▸ h2
-  have h3' := r3 ▸ h3
-  have h4' := r4 ▸ h4
-  have h5' := r5 ▸ h5
-  have h6' := r6 ▸ h6
-  rw [r_hs] at h3'; injection h3' with e; subst e
-  rw [r_ws] at h4'; injection h4' with e; subst e
-  rw [hss0] at h5'; injection h5' with e; subst e
-  rw [hins0] at h6'; injection h6' with e; subst e
-  obtain ⟨hA, hB⟩ := hsrc level matches_ hsize wsize ss0 ins0 h1' h2' r_hs r_ws hss0 hins0
-  refine ⟨fun hl i hi => ?_, fun hl => ?_⟩
-  · obtain ⟨hv, hrd, hb⟩ := hA hl i hi
-    exact ⟨hv, (hhead_eq i hi).trans hrd, hb⟩
-  · exact slidOnceValid_transport hhead_eq hprev_eq (dapi_cover hw0 hcnt) (hB hl)
+  refine ⟨?_, ?_⟩
+  · intro level matches_ hs ws ss ins h1 h2 h3 h4 h5 h6
+    have r1 := (show readIntField? prog.tags m17 (.ptr cBid 0) "internal_state" "level" =
+      readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "level" by
+        unfold readIntField?; rw [hfe "level" 196 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have r2 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "matches" =
+      readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "matches" by
+        unfold readNatField?; rw [hfe "matches" 5928 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have r3 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "hash_size" =
+      readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "hash_size" by
+        unfold readNatField?; rw [hfe "hash_size" 132 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have r4 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "w_size" =
+      readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "w_size" by
+        unfold readNatField?; rw [hfe "w_size" 80 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have r5 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "strstart" =
+      readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "strstart" by
+        unfold readNatField?; rw [hfe "strstart" 172 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have r6 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "insert" =
+      readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "insert" by
+        unfold readNatField?; rw [hfe "insert" 5932 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have h1' := r1 ▸ h1
+    have h2' := r2 ▸ h2
+    have h3' := r3 ▸ h3
+    have h4' := r4 ▸ h4
+    have h5' := r5 ▸ h5
+    have h6' := r6 ▸ h6
+    rw [r_hs] at h3'; injection h3' with e; subst e
+    rw [r_ws] at h4'; injection h4' with e; subst e
+    rw [hss0] at h5'; injection h5' with e; subst e
+    rw [hins0] at h6'; injection h6' with e; subst e
+    obtain ⟨hA, hB⟩ := hsrc.1 level matches_ hsize wsize ss0 ins0 h1' h2' r_hs r_ws hss0 hins0
+    refine ⟨fun hl i hi => ?_, fun hl => ?_⟩
+    · obtain ⟨hv, hrd, hb⟩ := hA hl i hi
+      exact ⟨hv, (hhead_eq i hi).trans hrd, hb⟩
+    · exact slidOnceValid_transport hhead_eq hprev_eq (dapi_cover hw0 hcnt) (hB hl)
+
+  · intro level matches_ hs ws ss lk h1 h2 h3 h4 h5 h6
+    have r1 := (show readIntField? prog.tags m17 (.ptr cBid 0) "internal_state" "level" =
+      readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "level" by
+        unfold readIntField?; rw [hfe "level" 196 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have r2 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "matches" =
+      readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "matches" by
+        unfold readNatField?; rw [hfe "matches" 5928 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have r3 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "hash_size" =
+      readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "hash_size" by
+        unfold readNatField?; rw [hfe "hash_size" 132 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have r4 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "w_size" =
+      readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "w_size" by
+        unfold readNatField?; rw [hfe "w_size" 80 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have r5 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "strstart" =
+      readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "strstart" by
+        unfold readNatField?; rw [hfe "strstart" 172 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have r6 := (show readNatField? prog.tags m17 (.ptr cBid 0) "internal_state" "lookahead" =
+      readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "lookahead" by
+        unfold readNatField?; rw [hfe "lookahead" 180 4 rfl rfl rfl (fun e n h => by cases h)
+          (by intro i a b; simp only [dapiCopyMod]; omega)])
+    have h1' := r1 ▸ h1
+    have h2' := r2 ▸ h2
+    have h3' := r3 ▸ h3
+    have h4' := r4 ▸ h4
+    have h5' := r5 ▸ h5
+    have h6' := r6 ▸ h6
+    rw [r_hs] at h3'; injection h3' with e; subst e
+    rw [r_ws] at h4'; injection h4' with e; subst e
+    obtain ⟨hA, hB⟩ := hsrc.2 level matches_ hsize wsize ss lk h1' h2' r_hs r_ws h5' h6'
+    refine ⟨fun hl i hi => ?_, fun hl i hi => ?_⟩
+    · obtain ⟨hv, hrd, hb⟩ := hA hl i hi
+      exact ⟨hv, (hhead_eq i hi).trans hrd, hb⟩
+    · obtain ⟨hv, hrd, hb⟩ := hB hl i hi
+      exact ⟨hv, (hhead_eq i hi).trans hrd, hb⟩
 
 end Zlib.Proof.DeflateApi

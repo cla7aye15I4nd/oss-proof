@@ -663,13 +663,8 @@ theorem DeflateStrictHeadExtra'.congr_blocks {tags : TypeEnv} {m1 m2 : Mem} {dw 
     (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
     (hprv : m2.blocks dw.prevBid = m1.blocks dw.prevBid)
     (h : DeflateStrictHeadExtra' tags m1 dw) :
-    DeflateStrictHeadExtra' tags m2 dw := by
-  intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
-  simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] at f1 f2 f3 f4 f5 f6
-  obtain ⟨hh1, hh2⟩ := h lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
-  refine ⟨fun ho i hi => ?_, fun ha => (hh2 ha).congr_blocks hhd hprv⟩
-  obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
-  exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, hlt⟩
+    DeflateStrictHeadExtra' tags m2 dw :=
+  ⟨DeflateStrictHeadCore.congr_blocks hst hhd hprv h.1, DeflateHeadHorizon.congr_blocks hst hhd h.2⟩
 
 theorem DeflateIdleLookExtra'.congr_block {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     (hst : m2.blocks dw.stBid = m1.blocks dw.stBid)

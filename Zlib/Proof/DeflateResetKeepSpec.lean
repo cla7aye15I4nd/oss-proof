@@ -41,7 +41,10 @@ theorem deflateResetKeep_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
   subst hsp
   exact ⟨⟨hrv, hos, LibGlobalsOk.congr_blocks hblks hlib, .ptr sb soff, sb, soff, dw, harg, rfl, halloc,
     hready.congr_blocks (hblks sb) (fun b _ => hblks b),
-    fun hi => Zlib.Proof.TreesCore.deflateStateInv_congr_all hblks (himp hi),
+    fun hi => (himp hi).congr_blocks (fun b _ => hblks b)
+      ⟨readField?_congr_block prog.tags (hblks sb), readField?_congr_block prog.tags (hblks sb),
+       readField?_congr_block prog.tags (hblks sb), readField?_congr_block prog.tags (hblks sb),
+       readField?_congr_block prog.tags (hblks sb)⟩,
     hacc.congr_block (hblks sb),
     (readNatField?_congr_block prog.tags (hblks sb)).trans hti,
     (readNatField?_congr_block prog.tags (hblks sb)).trans hto,
@@ -85,8 +88,10 @@ theorem deflateResetKeep_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_af
   exact ⟨⟨hrv, hos, hslot.drop_libGlobalsOk hlib_c (hos ▸ hlib_a), .ptr sb soff, sb, soff, dw, rfl, rfl,
     allocInv_back_dr hslot hsb_not halloc,
     hready.congr_blocks hsb_d hown_d,
-    fun hi => Zlib.Proof.TreesCore.stackSlotExt_drop_deflateStateInv hslot hstk hsb_not
-      (himp (Zlib.Proof.TreesCore.stackSlotExt_deflateStateInv h hslot hi)),
+    fun hi => (himp (Zlib.Proof.TreesCore.stackSlotExt_deflateStateInv h hslot hi)).congr_blocks hown_d
+      ⟨readField?_congr_block prog.tags hsb_d, readField?_congr_block prog.tags hsb_d,
+       readField?_congr_block prog.tags hsb_d, readField?_congr_block prog.tags hsb_d,
+       readField?_congr_block prog.tags hsb_d⟩,
     hacc.congr_block hsb_d,
     (readNatField?_congr_block prog.tags hsb_d).trans hti,
     (readNatField?_congr_block prog.tags hsb_d).trans hto,

@@ -912,10 +912,11 @@ theorem lm_extras_frame {tags : TypeEnv} {mInit m : Mem} {dw : DeflateWitness}
     rw [hrn _ (by decide)] at f1 f5
     rw [hri _ (by decide)] at f2 f3 f4
     exact h lk lv lf bs ss f1 f2 f3 f4 f5
-  · intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+  · refine ⟨?_, DeflateHeadHorizon.of_reads (hri _ (by decide)) (hrn _ (by decide)) (hrn _ (by decide)) (hrn _ (by decide)) (hrn _ (by decide)) (hrn _ (by decide)) hhead_eq h.2⟩
+    intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
     rw [hri _ (by decide)] at f1
     rw [hrn _ (by decide)] at f2 f3 f4 f5 f6
-    obtain ⟨hh1, hh2⟩ := h lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+    obtain ⟨hh1, hh2⟩ := h.1 lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
     refine ⟨fun ho i hi => ?_, fun ha => (hh2 ha).congr_blocks hhead_eq hprev_eq⟩
     obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
     exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhead_eq]; exact hrv, hlt⟩

@@ -291,7 +291,7 @@ theorem deflateTune_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hslk : DeflateRestSlack prog.tags m dw → DeflateRestSlack prog.tags m_cur dw := fun hs =>
       DeflateRestSlack.of_fields (fun fld hf => (shb0.sh.readField?_unchanged hcomp rfl (fun hm => by
           simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at hf hm
-          rcases hf with rfl | rfl | rfl | rfl | rfl | rfl <;> simp at hm)).trans
+          rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp at hm)).trans
         (readField?_congr_block prog.tags (hmu.2 _))) hs
     exact ⟨rfl, shb0.sh.libGlobalsOk hlib', .ptr sb soff, a, b, c, d, 0, rfl, rfl,
       Or.inr ⟨sb, soff, dw, rfl, hdw, hdw', heff, hslk⟩⟩

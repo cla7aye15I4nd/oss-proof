@@ -40,7 +40,7 @@ def FwNewVals (tags : TypeEnv) (m m' : Mem) (dw : DeflateWitness) (wsize hsize :
         readIntField? tags m s "internal_state" "level" = some level →
         readIntField? tags m s "internal_state" "strategy" = some strategy →
         readIntField? tags m s "internal_state" "last_flush" = some lastFlush →
-        4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart < (strstart : Int))) ∧
+        4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart ≤ (strstart : Int))) ∧
     (3 ≤ look → ins = 0) ∧
     m'.blocks dw.winBid = some wblk' ∧ (∀ j < hw, ∃ u : UInt8, wblk'.bytes j = .byte u)
 

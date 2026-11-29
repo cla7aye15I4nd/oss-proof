@@ -243,9 +243,25 @@ theorem fw_slide_win {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hc := hchain lv mt wsize hsize strstart insert f1 f2 r_ws r_hs r_ss0 r_ins0
     exact ⟨fun hc1 => fw_validPrevChain_slide (hc.1 hc1) (by omega) hH hP,
       fun _ => fw_slidOnce_after (by omega) hhd hH⟩
+  have hhz' : DeflateHeadHorizon prog.tags m3 dw := by
+    intro lv mt hs' w' s'' l'' f1 f2 f3 f4 f5 f6
+    rw [hI3 _ (by decide)] at f1
+    rw [hN3 _ (by decide)] at f2 f3 f4 f6
+    have eh : hsize = hs' := Option.some.inj (r_hs.symm.trans f3)
+    have ew : wsize = w' := Option.some.inj (r_ws.symm.trans f4)
+    have es : strstart - wsize = s'' := Option.some.inj (r3_ss.symm.trans f5)
+    subst eh ew es
+    have hz := hstrict.2 lv mt hsize wsize strstart l'' f1 f2 r_hs r_ws r_ss0 f6
+    refine ⟨fun hc1 i hi => ?_, fun _ i hi => ?_⟩
+    · obtain ⟨v0, hr0, hc0⟩ := hz.1 hc1 i hi
+      refine ⟨fwSl wsize v0, hH i hi v0 hr0, ?_⟩
+      rw [fwSl_toNat]; split <;> omega
+    · obtain ⟨v0, hr0, hl0⟩ := hhd i hi
+      exact ⟨fwSl wsize v0, hH i hi v0 hr0, Or.inl (Nat.le_of_lt (fwSl_lt hl0 (by omega)))⟩
   have hstrict' : DeflateStrictHeadExtra' prog.tags m3 dw := by
-    show DeflateStrictHeadExtra prog.tags m3 dw
-    dsimp only [DeflateStrictHeadExtra]
+    refine ⟨?_, hhz'⟩
+    show DeflateStrictHeadCore prog.tags m3 dw
+    dsimp only [DeflateStrictHeadCore]
     intro lv mt hs' w' s'' i'' f1 f2 f3 f4 f5 f6
     rw [hI3 _ (by decide)] at f1
     rw [hN3 _ (by decide)] at f2 f3 f4
@@ -254,7 +270,7 @@ theorem fw_slide_win {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have es : strstart - wsize = s'' := Option.some.inj (r3_ss.symm.trans f5)
     have ei : min insert (strstart - wsize) = i'' := Option.some.inj (r3_ins.symm.trans f6)
     subst eh ew es ei
-    have hc := hstrict lv mt hsize wsize strstart insert f1 f2 r_hs r_ws r_ss0 r_ins0
+    have hc := hstrict.1 lv mt hsize wsize strstart insert f1 f2 r_hs r_ws r_ss0 r_ins0
     refine ⟨fun hc1 i hi => ?_, fun _ => fw_slidOnce_after (by omega) hhd hH⟩
     obtain ⟨v0, hr0, hc0⟩ := hc.1 hc1 i hi
     refine ⟨fwSl wsize v0, hH i hi v0 hr0, ?_⟩

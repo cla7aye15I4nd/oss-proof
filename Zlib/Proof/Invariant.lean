@@ -2304,11 +2304,93 @@ def DeflateBaseRestExtra (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop
     readNatField? tags m s "internal_state" "insert" = some insert →
     (3 ≤ matchLen → matchAvail = 1 ∧ matchLen ≤ lookahead + 1) ∧
     (matchAvail = 1 →
-      4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart < (strstart : Int)) ∧
+      4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart ≤ (strstart : Int)) ∧
     (3 ≤ lookahead → insert = 0))
 
+/-- Head horizon (M11): every hashed string lies inside the valid data, `head[i] = 0` or
+`head[i] + MIN_MATCH ≤ strstart + lookahead` (`INSERT_STRING` stores `strstart` only with
+`lookahead ≥ 3`, `fill_window` / `deflateSetDictionary` insert `str` with `str + 3 ≤ strstart + lookahead`,
+`slide_hash` and the window slide lower both sides by `w_size`, `CLEAR_HASH` zeroes); in the deferred-slide
+regime `level = 0 ∧ matches = 1` (`deflate_stored` slid the window without `slide_hash`) the shifted form. -/
+def DeflateHeadHorizon (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
+  let s : Val := .ptr dw.stBid 0
+  ∀ level matches_ hsize wsize strstart lookahead,
+    readIntField? tags m s "internal_state" "level" = some level →
+    readNatField? tags m s "internal_state" "matches" = some matches_ →
+    readNatField? tags m s "internal_state" "hash_size" = some hsize →
+    readNatField? tags m s "internal_state" "w_size" = some wsize →
+    readNatField? tags m s "internal_state" "strstart" = some strstart →
+    readNatField? tags m s "internal_state" "lookahead" = some lookahead →
+    ((level ≠ 0 ∨ matches_ = 0) →
+      ∀ i < hsize, ∃ hv : BitVec 16,
+        Sem.readVal tags m dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+        (hv.toNat = 0 ∨ hv.toNat + 3 ≤ strstart + lookahead)) ∧
+    (level = 0 ∧ matches_ = 1 →
+      ∀ i < hsize, ∃ hv : BitVec 16,
+        Sem.readVal tags m dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+        (hv.toNat ≤ wsize ∨ hv.toNat - wsize + 3 ≤ strstart + lookahead))
+
+theorem DeflateHeadHorizon.congr_blocks {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (hst : m2.blocks dw.stBid = m1.blocks dw.stBid)
+    (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
+    (h : DeflateHeadHorizon tags m1 dw) :
+    DeflateHeadHorizon tags m2 dw := by
+  intro lv mt hs ws ss lk f1 f2 f3 f4 f5 f6
+  simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] at f1 f2 f3 f4 f5 f6
+  obtain ⟨hh1, hh2⟩ := h lv mt hs ws ss lk f1 f2 f3 f4 f5 f6
+  refine ⟨fun ho i hi => ?_, fun ha i hi => ?_⟩
+  · obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, hlt⟩
+  · obtain ⟨hv, hrv, hlt⟩ := hh2 ha i hi
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, hlt⟩
+
+/-- `DeflateHeadHorizon` transfers along a memory change that keeps the `head` block and the six
+`internal_state` fields it reads. -/
+theorem DeflateHeadHorizon.of_fields {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (hf : ∀ fld, fld ∈ (["level", "matches", "hash_size", "w_size", "strstart", "lookahead"] : List String) →
+      readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
+    (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
+    (h : DeflateHeadHorizon tags m1 dw) : DeflateHeadHorizon tags m2 dw := by
+  intro lv mt hs ws ss lk f1 f2 f3 f4 f5 f6
+  unfold readIntField? at f1; unfold readNatField? at f2 f3 f4 f5 f6
+  rw [hf "level" (by simp)] at f1; rw [hf "matches" (by simp)] at f2
+  rw [hf "hash_size" (by simp)] at f3; rw [hf "w_size" (by simp)] at f4
+  rw [hf "strstart" (by simp)] at f5; rw [hf "lookahead" (by simp)] at f6
+  obtain ⟨hh1, hh2⟩ := h lv mt hs ws ss lk f1 f2 f3 f4 f5 f6
+  refine ⟨fun ho i hi => ?_, fun ha i hi => ?_⟩
+  · obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, hlt⟩
+  · obtain ⟨hv, hrv, hlt⟩ := hh2 ha i hi
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, hlt⟩
+
+/-- `DeflateHeadHorizon` transfers along read equalities of its six fields and an unchanged `head` block. -/
+theorem DeflateHeadHorizon.of_reads {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (e1 : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "level" =
+      readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "level")
+    (e2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "matches" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "matches")
+    (e3 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "hash_size" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size")
+    (e4 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "w_size" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "w_size")
+    (e5 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "strstart" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "strstart")
+    (e6 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "lookahead")
+    (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
+    (h : DeflateHeadHorizon tags m1 dw) : DeflateHeadHorizon tags m2 dw := by
+  intro lv mt hs ws ss lk f1 f2 f3 f4 f5 f6
+  rw [e1] at f1; rw [e2] at f2; rw [e3] at f3; rw [e4] at f4; rw [e5] at f5; rw [e6] at f6
+  obtain ⟨hh1, hh2⟩ := h lv mt hs ws ss lk f1 f2 f3 f4 f5 f6
+  refine ⟨fun ho i hi => ?_, fun ha i hi => ?_⟩
+  · obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, hlt⟩
+  · obtain ⟨hv, hrv, hlt⟩ := hh2 ha i hi
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, hlt⟩
+
 /-- Strict `hv + insert < strstart` bound on `head` between `INSERT_STRING` steps. -/
-def DeflateStrictHeadExtra (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
+def DeflateStrictHeadCore (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
   let s : Val := .ptr dw.stBid 0
   ∀ level matches_ hsize wsize strstart insert,
     readIntField? tags m s "internal_state" "level" = some level →
@@ -2323,6 +2405,10 @@ def DeflateStrictHeadExtra (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Pr
         (hv.toNat = 0 ∨ hv.toNat + insert < strstart)) ∧
     (level = 0 ∧ matches_ = 1 →
       SlidOnceValid tags m dw.headBid dw.prevBid hsize wsize strstart insert)
+
+/-- The strict head bound (`DeflateStrictHeadCore`) together with the head horizon (M11). -/
+def DeflateStrictHeadExtra (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
+  DeflateStrictHeadCore tags m dw ∧ DeflateHeadHorizon tags m dw
 
 /-- Idle `lookahead = 0` invariant for `level = 0` and fresh-reset (`last_flush = -2`) boundaries. -/
 def DeflateIdleLookExtra (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
@@ -2353,18 +2439,26 @@ theorem DeflateBaseRestExtra.congr_block {tags : TypeEnv} {m1 m2 : Mem} {dw : De
     simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] at f1 f2 f3 f4 f5 f6 f7 f8 f9
     exact hmatch ml ma lk lv sg lf bs ss ins f1 f2 f3 f4 f5 f6 f7 f8 f9
 
-theorem DeflateStrictHeadExtra.congr_blocks {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+theorem DeflateStrictHeadCore.congr_blocks {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     (hst : m2.blocks dw.stBid = m1.blocks dw.stBid)
     (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
     (hprv : m2.blocks dw.prevBid = m1.blocks dw.prevBid)
-    (h : DeflateStrictHeadExtra tags m1 dw) :
-    DeflateStrictHeadExtra tags m2 dw := by
+    (h : DeflateStrictHeadCore tags m1 dw) :
+    DeflateStrictHeadCore tags m2 dw := by
   intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
   simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] at f1 f2 f3 f4 f5 f6
   obtain ⟨hh1, hh2⟩ := h lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
   refine ⟨fun ho i hi => ?_, fun ha => (hh2 ha).congr_blocks hhd hprv⟩
   obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
   exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, hlt⟩
+
+theorem DeflateStrictHeadExtra.congr_blocks {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (hst : m2.blocks dw.stBid = m1.blocks dw.stBid)
+    (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
+    (hprv : m2.blocks dw.prevBid = m1.blocks dw.prevBid)
+    (h : DeflateStrictHeadExtra tags m1 dw) :
+    DeflateStrictHeadExtra tags m2 dw :=
+  ⟨h.1.congr_blocks hst hhd hprv, h.2.congr_blocks hst hhd⟩
 
 theorem DeflateIdleLookExtra.congr_block {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     (hst : m2.blocks dw.stBid = m1.blocks dw.stBid)
@@ -2392,74 +2486,124 @@ def DeflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
 
 /-- `internal_state` fields read by `DeflateRestSlack`. -/
 def restSlackFields : List String :=
-  ["sym_next", "sym_end", "strstart", "block_start", "level", "bi_valid"]
+  ["sym_next", "sym_end", "strstart", "block_start", "level", "bi_valid",
+   "match_available", "prev_length", "match_length", "status", "last_flush"]
 
-/-- At-rest slack of a live `deflate` stream (I1–I4). It holds at every public-API boundary
+/-- At-rest slack of a live `deflate` stream (I1–I9). It holds at every public-API boundary
 (carried by `StreamStateInv` and the public `deflate*` pre/postconditions) and at block-function
 entry/exit (`DeflateBlockPre` / `DeflateBlockPost`), but deliberately NOT inside `DeflateStateInv`:
 inside `FLUSH_BLOCK` (`_tr_flush_block` resets `sym_next` before `block_start := strstart`, and
 `bi_valid` may reach `16` before `flush_pending`), after an inline tally with `bflush = 1`
-(`sym_next = sym_end`) and inside `deflatePrime`'s bit loop it is false.
+(`sym_next = sym_end`), between a tally and the `strstart` advance that follows it, at
+`deflate_slow`'s `longest_match` call (`prev_length := match_length` with `match_length := 2`),
+in `deflate_slow`'s lazy-literal `FLUSH_BLOCK_ONLY` (`match_available = 1 ∧ block_start = strstart`)
+and inside `deflatePrime`'s bit loop it is false.
 * (I1) `sym_next + 3 ≤ sym_end`;
-* (I2) `strstart - block_start + 86 * (sym_end - sym_next) ≤ 2^30` (each symbol advances
-  `strstart` by at most `258 = 86 * 3`; `FLUSH_BLOCK` restores it via `block_start := strstart`);
+* (I2) `strstart - block_start - match_available + 86 * (sym_end - sym_next) ≤ 2^30` (each symbol
+  advances `strstart` by at most `258 = 86 * 3`; the pending lazy literal of `deflate_slow` advances it by
+  one more; `FLUSH_BLOCK` restores it via `block_start := strstart`);
 * (I3) `level = 0 → sym_next = 0` (`deflate_stored` never tallies);
-* (I4) `bi_valid < 8` (every bit-writing path ends in `flush_pending` / `bi_windup` / `bi_flush`). -/
+* (I4) `bi_valid < 8` (every bit-writing path ends in `flush_pending` / `bi_windup` / `bi_flush`);
+* (I5) `sym_next ≠ 0 → block_start < strstart` (every tally is followed by a `strstart` advance,
+  `FLUSH_BLOCK` resets `sym_next` before `block_start := strstart`);
+* (I6) `match_available = 1 → block_start < strstart` (the lazy literal at `strstart - 1` is pending);
+* (I7) `status < BUSY_STATE → sym_next = 0` (only the block functions tally, and only in `BUSY` / `FINISH`);
+* (I8) `match_available = 0 → prev_length < MIN_MATCH`;
+* (I9) `match_available = 1 → prev_length ≥ MIN_MATCH → match_length > prev_length`
+  (`deflate_slow` defers only when the new match is longer);
+* (I10) `-2 ≤ last_flush ≤ 5` (writers: `deflateResetKeep` `-2`, `deflate` a validated flush value or `-1`,
+  `deflateCopy` a copy; so `RANK(old_flush)` cannot overflow). -/
 def DeflateRestSlack (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
   let s : Val := .ptr dw.stBid 0
-  ∀ symNext symEnd strstart blockStart level biValid,
+  ∀ symNext symEnd strstart blockStart level biValid matchAvail prevLen matchLen status lastFlush,
     readNatField? tags m s "internal_state" "sym_next" = some symNext →
     readNatField? tags m s "internal_state" "sym_end" = some symEnd →
     readNatField? tags m s "internal_state" "strstart" = some strstart →
     readIntField? tags m s "internal_state" "block_start" = some blockStart →
     readIntField? tags m s "internal_state" "level" = some level →
     readIntField? tags m s "internal_state" "bi_valid" = some biValid →
+    readIntField? tags m s "internal_state" "match_available" = some matchAvail →
+    readNatField? tags m s "internal_state" "prev_length" = some prevLen →
+    readNatField? tags m s "internal_state" "match_length" = some matchLen →
+    readIntField? tags m s "internal_state" "status" = some status →
+    readIntField? tags m s "internal_state" "last_flush" = some lastFlush →
     symNext + 3 ≤ symEnd ∧
-    (strstart : Int) - blockStart + 86 * ((symEnd : Int) - symNext) ≤ 1073741824 ∧
-    (level = 0 → symNext = 0) ∧ biValid < 8
+    (strstart : Int) - blockStart - matchAvail + 86 * ((symEnd : Int) - symNext) ≤ 1073741824 ∧
+    (level = 0 → symNext = 0) ∧ biValid < 8 ∧
+    (symNext ≠ 0 → blockStart < (strstart : Int)) ∧
+    (matchAvail = 1 → blockStart < (strstart : Int)) ∧
+    (status < 113 → symNext = 0) ∧
+    (matchAvail = 0 → prevLen < 3) ∧
+    (matchAvail = 1 → 3 ≤ prevLen → prevLen < matchLen) ∧
+    (-2 ≤ lastFlush ∧ lastFlush ≤ 5)
 
 theorem DeflateRestSlack.congr_block {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     (hst : m2.blocks dw.stBid = m1.blocks dw.stBid) (h : DeflateRestSlack tags m1 dw) :
     DeflateRestSlack tags m2 dw := by
-  intro a b c d e f h1 h2 h3 h4 h5 h6
-  simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] at h1 h2 h3 h4 h5 h6
-  exact h a b c d e f h1 h2 h3 h4 h5 h6
+  intro a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+  simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+  exact h a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
 
-/-- `DeflateRestSlack` transfers along any memory change that keeps the six fields it reads. -/
+/-- `DeflateRestSlack` transfers along any memory change that keeps the ten fields it reads. -/
 theorem DeflateRestSlack.of_fields {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     (hf : ∀ fld, fld ∈ restSlackFields →
       readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
         readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
     (h : DeflateRestSlack tags m1 dw) : DeflateRestSlack tags m2 dw := by
-  intro a b c d e f h1 h2 h3 h4 h5 h6
-  unfold readNatField? at h1 h2 h3; unfold readIntField? at h4 h5 h6
+  intro a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+  unfold readNatField? at h1 h2 h3 h8 h9; unfold readIntField? at h4 h5 h6 h7 h10 h11
   rw [hf "sym_next" (by simp [restSlackFields])] at h1
   rw [hf "sym_end" (by simp [restSlackFields])] at h2
   rw [hf "strstart" (by simp [restSlackFields])] at h3
   rw [hf "block_start" (by simp [restSlackFields])] at h4
   rw [hf "level" (by simp [restSlackFields])] at h5
   rw [hf "bi_valid" (by simp [restSlackFields])] at h6
-  exact h a b c d e f h1 h2 h3 h4 h5 h6
+  rw [hf "match_available" (by simp [restSlackFields])] at h7
+  rw [hf "prev_length" (by simp [restSlackFields])] at h8
+  rw [hf "match_length" (by simp [restSlackFields])] at h9
+  rw [hf "status" (by simp [restSlackFields])] at h10
+  rw [hf "last_flush" (by simp [restSlackFields])] at h11
+  exact h a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
 
 /-- Constructor of `DeflateRestSlack` from concrete field values. -/
 theorem DeflateRestSlack.of_vals {tags : TypeEnv} {m : Mem} {dw : DeflateWitness}
-    {sn se ss : Nat} {bs lv bv : Int}
+    {sn se ss pl ml : Nat} {bs lv bv ma st lf : Int}
     (h1 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn)
     (h2 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_end" = some se)
     (h3 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
     (h4 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bs)
     (h5 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "level" = some lv)
     (h6 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv)
-    (hI1 : sn + 3 ≤ se) (hI2 : (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824)
-    (hI3 : lv = 0 → sn = 0) (hI4 : bv < 8) : DeflateRestSlack tags m dw := by
-  intro a b c d e f g1 g2 g3 g4 g5 g6
+    (h7 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some ma)
+    (h8 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "prev_length" = some pl)
+    (h9 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "match_length" = some ml)
+    (h10 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "status" = some st)
+    (h11 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf)
+    (hI1 : sn + 3 ≤ se) (hI2 : (ss : Int) - bs - ma + 86 * ((se : Int) - sn) ≤ 1073741824)
+    (hI3 : lv = 0 → sn = 0) (hI4 : bv < 8)
+    (hI5 : sn ≠ 0 → bs < (ss : Int)) (hI6 : ma = 1 → bs < (ss : Int)) (hI7 : st < 113 → sn = 0)
+    (hI8 : ma = 0 → pl < 3) (hI9 : ma = 1 → 3 ≤ pl → pl < ml) (hI10 : -2 ≤ lf ∧ lf ≤ 5) :
+    DeflateRestSlack tags m dw := by
+  intro a b c d e f g k l n o g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11
   obtain rfl := Option.some.inj (g1.symm.trans h1)
   obtain rfl := Option.some.inj (g2.symm.trans h2)
   obtain rfl := Option.some.inj (g3.symm.trans h3)
   obtain rfl := Option.some.inj (g4.symm.trans h4)
   obtain rfl := Option.some.inj (g5.symm.trans h5)
   obtain rfl := Option.some.inj (g6.symm.trans h6)
-  exact ⟨hI1, hI2, hI3, hI4⟩
+  obtain rfl := Option.some.inj (g7.symm.trans h7)
+  obtain rfl := Option.some.inj (g8.symm.trans h8)
+  obtain rfl := Option.some.inj (g9.symm.trans h9)
+  obtain rfl := Option.some.inj (g10.symm.trans h10)
+  obtain rfl := Option.some.inj (g11.symm.trans h11)
+  exact ⟨hI1, hI2, hI3, hI4, hI5, hI6, hI7, hI8, hI9, hI10⟩
+
+/-- The pre-correction I2 (`strstart - block_start + 86 * (sym_end - sym_next) ≤ 2^30 + 1`) and the
+invariant bound follow from the corrected one (`match_available ∈ {0, 1}`). -/
+theorem DeflateRestSlack.i2_le {ss se sn : Nat} {bs ma : Int} (hma : ma = 0 ∨ ma = 1)
+    (h : (ss : Int) - bs - ma + 86 * ((se : Int) - sn) ≤ 1073741824) :
+    (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741825 := by
+  rcases hma with rfl | rfl <;> omega
 
 def DeflateWindowInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
     (strmPtr : Val) (dw : DeflateWitness) : Prop :=

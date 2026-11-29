@@ -38,7 +38,7 @@ theorem gzwa_vprintfPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     hstrv', hms', hstrc, hfp, hnhl⟩⟩, _, mr, mb, _, _, rfl, heff, hbud, fun h => Val.noConfusion h,
     fun gw0 hf hi => ?_⟩, fun gz hgz hr => ?_⟩
   · simp only [Val.ptr.injEq, and_true] at hf
-    cases gzWitness_eq_of_inv hf.symm hinv hi
+    cases gzWitness_eq_of_inv hf.symm hi hinv
     exact ⟨gw', hinv', fun b hb => by
       rcases hb with hb | hb | ⟨hb, _⟩
       · exact hmod b (Or.inl hb)

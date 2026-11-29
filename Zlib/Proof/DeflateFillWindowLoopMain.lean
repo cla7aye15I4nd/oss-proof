@@ -40,7 +40,7 @@ theorem fw_loopExit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     FwLoopLeaves4 h userExt m os dw wsize more mX os := by
   intro sb soff vals strstart look hstart hwinX htcX hsbn hs hsh hm ins hw wz hex hexw r_wsX hmeq v_strm v_ss v_lk
     v_win r_ss r_lk m' os' r hrb mL shb h3 mA b0 H hH shbA dw' vws' vmore' vn' S' L' I0' ins' hsh' hm' wk' vals0'
-    vals1 wblk' pblk' hblk' m1 hregs hstI hdI hleI horI
+    vals1 wblk' pblk' hblk' m1 hregs hstI hdI hleI horI hgeI
   have hrb0 := hrb
   have hstart0 := hstart
   obtain ⟨v_hsh, v_hm, v_ins, v_hw, v_wz, r_hsh, r_hm, r_ins, r_hw, r_wz⟩ := hex
@@ -217,7 +217,7 @@ theorem fw_loopExit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     simpa only [BitVec.toNat_ofNat] using this
   obtain ⟨v0_lk, v0_ss, _, v0_hm, _, v0_pv, v0_hd, v0_wm, _, hhm', hwk', hIS', hSL', hS2w', _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _⟩ := hstI
-  obtain ⟨hs1, hfeq, v1_ins, ⟨H1, v1_ih, hH1⟩, ⟨w1, hw1, hbo1⟩, heff1, hhash1, _, hnp1⟩ := hdI
+  obtain ⟨hs1, hfeq, v1_ins, ⟨H1, v1_ih, hH1⟩, ⟨w1, hw1, hbo1⟩, heff1, hhash1, _, hnp1, hhz1⟩ := hdI
   rw [← hstq] at hs1 hbo1 heff1
   obtain ⟨stbA, hstA⟩ := shbA.sh.sAt.blk_some
   obtain ⟨stb1, hst1⟩ := hs1.blk_some
@@ -272,14 +272,14 @@ theorem fw_loopExit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have h1 := Nat.two_pow_pos wk'
     have h2 : 1 ≤ wsize := by rw [hws_eq]; exact Nat.two_pow_pos _
     omega
-  rw [e2w] at hhash1
+  rw [e2w] at hhash1 hhz1
   have r1_pv := (hF1 "prev" (by decide)).trans ((hRL _ (by decide)).trans r_prevX)
   have r1_hd := (hF1 "head" (by decide)).trans ((hRL _ (by decide)).trans r_headX)
   rw [q_pv] at r1_pv; rw [q_hd] at r1_hd
   injection r1_pv with ep1; injection ep1 with hpq
   injection r1_hd with eh1; injection eh1 with hhq
   rw [hpq] at heff1 hhash1 hnp1
-  rw [hhq] at heff1 hhash1
+  rw [hhq] at heff1 hhash1 hhz1
   -- blocks
   have hnd' : [dw.stBid, dw.winBid, dw.prevBid, dw.headBid, dw.pbufBid].Nodup := hnd
   simp only [List.nodup_cons, List.mem_cons, not_or] at hnd'
@@ -325,7 +325,7 @@ theorem fw_loopExit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hFHA : FwHashState prog.tags mA dw.headBid dw.prevBid hsize wsize strstart ins (lvlX ≠ 0 ∨ mtX = 0)
       (lvlX = 0 ∧ mtX = 1) := by
     have hc := hchainA lvlX mtX wsize hsize strstart ins r'_lv r'_mt r'_ws r'_hs r'_ss r'_ins
-    have hsx := hwinA'.2.2 lvlX mtX hsize wsize strstart ins r'_lv r'_mt r'_hs r'_ws r'_ss r'_ins
+    have hsx := hwinA'.2.2.1 lvlX mtX hsize wsize strstart ins r'_lv r'_mt r'_hs r'_ws r'_ss r'_ins
     refine ⟨fun hA => (hc.1 hA).congr_blocks hhdA hpvA, fun hB => (hc.2 hB).congr_blocks hhdA hpvA,
       fun hA i hi => ?_, fun i hi => ?_⟩
     · obtain ⟨v, hv, hc'⟩ := hsx.1 hA i hi
@@ -334,8 +334,13 @@ theorem fw_loopExit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact ⟨v, (readVal_eq_of_blocks_eq prog.tags hhdA _ _).trans hv, hc'⟩
   have hsize1 : 1 ≤ hsize := by rw [hhs_eq]; exact Nat.two_pow_pos _
   have ehs : hm + 1 = hsize := by rw [hhm_eq]; exact Nat.sub_add_cancel hsize1
-  rw [ehs] at hhash1
+  rw [ehs] at hhash1 hhz1
   have hFH1 := hhash1 _ _ hFHA
+  have hFZA : FwHorizon prog.tags mA dw.headBid hsize wsize (strstart + (look + r.toNat)) (lvlX ≠ 0 ∨ mtX = 0)
+      (lvlX = 0 ∧ mtX = 1) :=
+    ((DeflateHeadHorizon.toFw hwinA'.2.2.2 r'_lv r'_mt r'_hs r'_ws r'_ss ((fw_readNat_congr (hfldA _)).trans r_lk)).congr_blocks
+      hhdA).mono (by omega)
+  have hFZ1 := hhz1 _ _ _ (by omega) hFZA
   have hnpm1 : NonPtrBytes m1 dw.prevBid (2 * wsize) := hnp1 _ (NonPtrBytes.congr_block hpvA hnpA)
   -- the relaxed mid state at the loop exit
   have hins'32 : ins' < 2 ^ 32 := fw_ar1 hleI hins_le hfitL hw15
@@ -371,7 +376,7 @@ theorem fw_loopExit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       by rw [hwmeta.1, ← hwinsz]; exact hwsz, hsw,
       fun j hj => hinit' j (by rwa [Nat.add_assoc]), r1_ins, r1_ih, r1_hs, r1_ws, r1_lv, r1_mt,
       Nat.le_trans hleI hins_le, Nat.lt_of_le_of_lt hH1 (ehs ▸ Nat.lt_succ_self hm),
-      fun h3' => horI.resolve_right (Nat.not_lt.mpr (Nat.le_trans h3' (Nat.le_add_right _ _))), hnpm1, hFH1⟩
+      fun h3' => horI.resolve_right (Nat.not_lt.mpr (Nat.le_trans h3' (Nat.le_add_right _ _))), hnpm1, hFH1, hFZ1⟩
   have hsb1 : m1.blocks sb = m'.blocks sb := hrel1 sb hsbst
     (fun e => hsbn (e ▸ by simp [DeflateWitness.ownedList]))
     (fun e => hsbn (e ▸ by simp [DeflateWitness.ownedList])) hsbS'

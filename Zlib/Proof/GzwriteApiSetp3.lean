@@ -83,7 +83,7 @@ theorem gzwa_setp_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           annotateCStmtListAux, List.drop]
         exact gzwa_zeroIf h Zc hctr HZr rfl rfl F
           (fun k' hk' m4 os4 gw4 F4 hR4 _ => gzwa_setp_ret_err h hinv F4 (hR4 (hR3 hrest)) (hk'.trans hk))
-          (fun m4 os4 gw4 F4 hfz _ hR4 => HT3 m os gw lv st k m4 os4 gw4 hinv F4 (by
+          (fun m4 os4 gw4 F4 hfz _ hR4 _ => HT3 m os gw lv st k m4 os4 gw4 hinv F4 (by
             unfold readIntField? at hdir0 ⊢
             rw [hfz "direct" (by simp), hpr3 "direct" _ (by gz_schema_field_tac) (by decide)]; exact hdir0)
             (hR4 (hR3 hrest)) hk)

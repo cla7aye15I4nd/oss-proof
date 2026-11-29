@@ -46,7 +46,7 @@ def FwInsLeaves2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
               (.int .u32 r) dw.stBid = fwStrRegs (S' - I0') vws' vmore' vn' dw'.stBid →
           FwInsStatic prog.tags mA dw' S' L' I0' hsh' hm' wk' vals0' wblk' pblk' hblk' →
           FwInsData prog.tags mA m1 osL dw' S' I0' ins' hm' wk' vals0' vals1 →
-          ins' ≤ I0' → (ins' = 0 ∨ L' + ins' < 3) →
+          ins' ≤ I0' → (ins' = 0 ∨ L' + ins' < 3) → 2 ≤ L' + ins' →
           (fwBlkK (fwBlkK (fwAfterK prog gEnv m0 os0 m os dw (fwSpecs h userExt).toContracts
             (fwInsInv prog) fwInsMeas))).normal
             (SymState.mk (fwStrRegs (S' - ins') vws' vmore' vn' dw'.stBid) [] m1 osL)))
@@ -69,7 +69,7 @@ theorem fwInsLeaves_of_2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       ⟨[], ⟨fun _ hf => absurd hf (List.not_mem_nil), StBytesOutside.refl _ _ _ _⟩⟩,
       LocalEffect.mono (fun _ _ hi => hi) (fun _ hi => hi) (fun _ hf => hf.elim) (fun _ hf => hf)
         (LocalEffect.refl mA osL),
-      fun _ _ hfs => hfs, hrd, fun _ h => h⟩
+      fun _ _ hfs => hfs, hrd, fun _ h => h, fun _ _ _ _ h => h⟩
   exact fw_ins_while_vc hst hd0 h3 hexit
 
 /-- `FwRestLeaves` with `FwInsLeaves2`. -/
@@ -243,7 +243,7 @@ def FwInsLeaves3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
                 (.int .u32 r) dw.stBid = fwStrRegs (S' - I0') vws' vmore' vn' dw'.stBid →
             FwInsStatic prog.tags mA dw' S' L' I0' hsh' hm' wk' vals0' wblk' pblk' hblk' →
             FwInsData prog.tags mA m1 osL dw' S' I0' ins' hm' wk' vals0' vals1 →
-            ins' ≤ I0' → (ins' = 0 ∨ L' + ins' < 3) →
+            ins' ≤ I0' → (ins' = 0 ∨ L' + ins' < 3) → 2 ≤ L' + ins' →
             (fwBlkK (fwBlkK (fwAfterK prog gEnv m0 os0 m os dw (fwSpecs h userExt).toContracts
               (fwInsInv prog) fwInsMeas))).normal
               (SymState.mk (fwStrRegs (S' - ins') vws' vmore' vn' dw'.stBid) [] m1 osL)))

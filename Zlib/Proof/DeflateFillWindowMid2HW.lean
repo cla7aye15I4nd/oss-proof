@@ -53,6 +53,8 @@ theorem fw_hw_winL2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hnp1 : NonPtrBytes m1 dw.prevBid (2 * wsize1))
     (hhs1 : FwHashState prog.tags m1 dw.headBid dw.prevBid hsize1 wsize1 s ins1 (lv1 ≠ 0 ∨ mt1 = 0)
       (lv1 = 0 ∧ mt1 = 1))
+    (hhz1 : FwHorizon prog.tags m1 dw.headBid hsize1 wsize1 (s + look) (lv1 ≠ 0 ∨ mt1 = 0)
+      (lv1 = 0 ∧ mt1 = 1))
     (hsbn : sb ∉ dw.ownedList) (hsbS : (mV.blocks sb).isSome)
     (r_ss : readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some s)
     (r_lk : readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "lookahead" = some look)
@@ -223,9 +225,26 @@ theorem fw_hw_winL2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have e6 : ins1 = i'' := Option.some.inj (r_ins1.symm.trans f6)
     subst e1 e2 e3 e4 e5 e6
     exact ⟨fun hc1 => (hhs1.1 hc1).congr_blocks hhd3 hpv3, fun hc2 => (hhs1.2.1 hc2).congr_blocks hhd3 hpv3⟩
+  have hhz' : DeflateHeadHorizon prog.tags m3 dw := by
+    intro lv mt hs' w' s'' l'' f1 f2 f3 f4 f5 f6
+    rw [fw_readInt_congr (hF _ (by decide))] at f1
+    rw [fw_readNat_congr (hF _ (by decide))] at f2 f3 f4 f5 f6
+    have e1 : lv1 = lv := Option.some.inj (r_lv1.symm.trans f1)
+    have e2 : mt1 = mt := Option.some.inj (r_mt1.symm.trans f2)
+    have e3 : hsize = hs' := Option.some.inj (r_hs1.symm.trans f3)
+    have e4 : wsize = w' := Option.some.inj (r_ws1.symm.trans f4)
+    have e5 : s = s'' := Option.some.inj (r_ss.symm.trans f5)
+    have e6 : look = l'' := Option.some.inj (r_lk.symm.trans f6)
+    subst e1 e2 e3 e4 e5 e6
+    refine ⟨fun hc1 i hi => ?_, fun hc2 i hi => ?_⟩
+    · obtain ⟨v0, hr0, hc0⟩ := hhz1.1 hc1 i hi
+      exact ⟨v0, by rw [readVal_eq_of_blocks_eq prog.tags hhd3]; exact hr0, hc0⟩
+    · obtain ⟨v0, hr0, hc0⟩ := hhz1.2 hc2 i hi
+      exact ⟨v0, by rw [readVal_eq_of_blocks_eq prog.tags hhd3]; exact hr0, hc0⟩
   have hstrict' : DeflateStrictHeadExtra' prog.tags m3 dw := by
-    show DeflateStrictHeadExtra prog.tags m3 dw
-    dsimp only [DeflateStrictHeadExtra]
+    refine ⟨?_, hhz'⟩
+    show DeflateStrictHeadCore prog.tags m3 dw
+    dsimp only [DeflateStrictHeadCore]
     intro lv mt hs' w' s'' i'' f1 f2 f3 f4 f5 f6
     rw [fw_readInt_congr (hF _ (by decide))] at f1
     rw [fw_readNat_congr (hF _ (by decide))] at f2 f3 f4 f5 f6

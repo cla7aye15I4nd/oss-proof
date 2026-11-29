@@ -345,7 +345,7 @@ theorem dmDBRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
       · exact h0
     · have := rb2 (hr2 e); omega
 
-/-- Named hypothesis (narrower than `DMDBRetMeas`): the emit-tuple clause, `DeflateProgressG0` and
+/-- Named hypothesis (narrower than `DMDBRetMeas`): the emit-tuple clause, `DeflateProgressG` and
 `DeflatePendingDrained` at the `need_more` / `finish_started` return (`DeflateNoFlushDrainsC` and
 `DeflateRepeatIdleL` are proved by `dmDBRetMeas_of`). -/
 def DMDBRetMeas2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
@@ -368,7 +368,7 @@ def DMDBRetMeas2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt 
         (deflateEmitTuple prog.tags m3 dw aI flush.toInt)) ∧
       (aO' = 0 → aO ≥ 8 → Tuple5Lt (deflateEmitTuple prog.tags m3' dw aI' flush.toInt)
         (deflateEmitTuple prog.tags m3 dw aI flush.toInt))) ∧
-    DeflateProgressG0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3' ∧
+    DeflateProgressG prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3' ∧
     DeflateMain.DeflatePendingDrained prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 0) m3'
 
 theorem dmDBRetMeas_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)

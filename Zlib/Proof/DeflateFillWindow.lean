@@ -247,6 +247,65 @@ theorem FwHashState.mono_ins {tags : TypeEnv} {m : Mem}
   obtain ⟨hv, hrv, hb⟩ := hS a i hi
   exact ⟨hv, hrv, by omega⟩
 
+/-- Head horizon (M11) for the two regimes, with an explicit bound `T` (`= strstart + lookahead`). -/
+def FwHorizon (tags : TypeEnv) (m : Mem) (headBid : BlockId) (hsize wsize T : Nat) (A B : Prop) : Prop :=
+  (A → ∀ i < hsize, ∃ hv : BitVec 16,
+    Sem.readVal tags m headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+    (hv.toNat = 0 ∨ hv.toNat + 3 ≤ T)) ∧
+  (B → ∀ i < hsize, ∃ hv : BitVec 16,
+    Sem.readVal tags m headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+    (hv.toNat ≤ wsize ∨ hv.toNat - wsize + 3 ≤ T))
+
+theorem FwHorizon.congr_blocks {tags : TypeEnv} {m1 m2 : Mem} {headBid : BlockId} {hsize wsize T : Nat}
+    {A B : Prop} (hhd : m2.blocks headBid = m1.blocks headBid)
+    (h : FwHorizon tags m1 headBid hsize wsize T A B) : FwHorizon tags m2 headBid hsize wsize T A B := by
+  refine ⟨fun a i hi => ?_, fun b i hi => ?_⟩
+  · obtain ⟨hv, hrv, hb⟩ := h.1 a i hi
+    exact ⟨hv, (readVal_eq_of_blocks_eq tags hhd _ _).trans hrv, hb⟩
+  · obtain ⟨hv, hrv, hb⟩ := h.2 b i hi
+    exact ⟨hv, (readVal_eq_of_blocks_eq tags hhd _ _).trans hrv, hb⟩
+
+theorem FwHorizon.mono {tags : TypeEnv} {m : Mem} {headBid : BlockId} {hsize wsize T T' : Nat}
+    {A B : Prop} (hle : T ≤ T') (h : FwHorizon tags m headBid hsize wsize T A B) :
+    FwHorizon tags m headBid hsize wsize T' A B := by
+  refine ⟨fun a i hi => ?_, fun b i hi => ?_⟩
+  · obtain ⟨hv, hrv, hb⟩ := h.1 a i hi; exact ⟨hv, hrv, by omega⟩
+  · obtain ⟨hv, hrv, hb⟩ := h.2 b i hi; exact ⟨hv, hrv, by omega⟩
+
+/-- One `INSERT_STRING` store `head[insH] = str` with `str + MIN_MATCH ≤ T` keeps the horizon. -/
+theorem FwHorizon.insert_step {tags : TypeEnv} {m m' : Mem} {headBid : BlockId} {hsize wsize T str insH : Nat}
+    {A B : Prop} (hstr16 : str < 65536) (hstrT : str + 3 ≤ T)
+    (hnew_hd : Sem.readVal tags m' headBid (Int64.ofNat (2 * insH)) (.int .u16) =
+      some (.int .u16 (BitVec.ofNat 16 str)))
+    (hoth_hd : ∀ i < hsize, i ≠ insH →
+      Sem.readVal tags m' headBid (Int64.ofNat (2 * i)) (.int .u16) =
+        Sem.readVal tags m headBid (Int64.ofNat (2 * i)) (.int .u16))
+    (h : FwHorizon tags m headBid hsize wsize T A B) : FwHorizon tags m' headBid hsize wsize T A B := by
+  have hstr_nat : (BitVec.ofNat 16 str).toNat = str := by
+    simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hstr16]
+  refine ⟨fun a i hi => ?_, fun b i hi => ?_⟩
+  · by_cases heq : i = insH
+    · subst heq; exact ⟨_, hnew_hd, Or.inr (by rw [hstr_nat]; exact hstrT)⟩
+    · obtain ⟨hv, hrv, hb⟩ := h.1 a i hi
+      exact ⟨hv, (hoth_hd i hi heq).trans hrv, hb⟩
+  · by_cases heq : i = insH
+    · subst heq; exact ⟨_, hnew_hd, Or.inr (by rw [hstr_nat]; omega)⟩
+    · obtain ⟨hv, hrv, hb⟩ := h.2 b i hi
+      exact ⟨hv, (hoth_hd i hi heq).trans hrv, hb⟩
+
+/-- `DeflateHeadHorizon` at given field values is `FwHorizon` with `T = strstart + lookahead`. -/
+theorem DeflateHeadHorizon.toFw {tags : TypeEnv} {m : Mem} {dw : DeflateWitness}
+    {lv : Int} {mt hsize wsize ss lk : Nat}
+    (h : DeflateHeadHorizon tags m dw)
+    (f1 : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "level" = some lv)
+    (f2 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "matches" = some mt)
+    (f3 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "hash_size" = some hsize)
+    (f4 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "w_size" = some wsize)
+    (f5 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
+    (f6 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some lk) :
+    FwHorizon tags m dw.headBid hsize wsize (ss + lk) (lv ≠ 0 ∨ mt = 0) (lv = 0 ∧ mt = 1) :=
+  h lv mt hsize wsize ss lk f1 f2 f3 f4 f5 f6
+
 /-! ## 2. Witness uniqueness -/
 
 theorem fw_windowInv_unique {tags : TypeEnv} {gEnv : Env} {m : Mem}

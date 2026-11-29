@@ -53,7 +53,7 @@ theorem fw_ins_while_vc {prog : Prog} {contracts : ContractEnv} {gEnv : Env} {m0
       fwStrRegs (S - I0) vws vmore vn dw.stBid = fwStrRegs (S' - I0') vws' vmore' vn' dw'.stBid →
       FwInsStatic prog.tags m0 dw' S' L' I0' hsh' hm' wk' vals0' wblk' pblk' hblk' →
       FwInsData prog.tags m0 m1 os dw' S' I0' ins hm' wk' vals0' vals1 →
-      ins ≤ I0' → (ins = 0 ∨ L' + ins < 3) →
+      ins ≤ I0' → (ins = 0 ∨ L' + ins < 3) → 2 ≤ L' + ins →
       K.normal (SymState.mk (fwStrRegs (S' - ins) vws' vmore' vn' dw'.stBid) [] m1 os)) :
     vcStmtGen true prog zlibPointerConfig contracts gEnv .void K
       (SymState.mk (fwStrRegs (S - I0) vws vmore vn dw.stBid) [] m0 os)
@@ -85,7 +85,7 @@ theorem fw_ins_while_vc {prog : Prog} {contracts : ContractEnv} {gEnv : Env} {m0
   · have h0 : ins = 0 := by
       exact Classical.byContradiction fun hne' => heq (fw_ofNat32_ne_zero (by omega) hne')
     exact hk_exit dw' vws' vmore' vn' S' L' I0' ins hsh' hm' wk' vals0' vals1 wblk' pblk' hblk' mem1 hr0 hst' hd'
-      hinsI (Or.inl h0)
+      hinsI (Or.inl h0) (by omega)
   have hins0 : ins ≠ 0 := by rintro rfl; exact hne rfl
   rw [vcStmtGen_block_cons_mk]
   refine fw_uh_vc (strv := S' - ins) (j := S' - ins + 2) (vws := vws') (vmore := vmore') (vn := vn') shb1 hv_ih1
@@ -121,7 +121,7 @@ theorem fw_ins_while_vc {prog : Prog} {contracts : ContractEnv} {gEnv : Env} {m0
     simp only [symState_exitBlock_mk, fwStrRegs, fwRegs, List.length, List.drop, List.take, List.map,
       freeStack_nil, Nat.sub_self, he]
     exact hk_exit dw' vws' vmore' vn' S' L' I0' (ins - 1) hsh' hm' wk' vals0' _ wblk' pblk' hblk' m3 hr0 hst' hdat
-      (by omega) (Or.inr hbrk)
+      (by omega) (Or.inr hbrk) (by omega)
   · dsimp only
     simp only [symState_exitBlock_mk, fwStrRegs, fwRegs, List.length, List.drop, List.take, List.map,
       freeStack_nil, Nat.sub_self, he]

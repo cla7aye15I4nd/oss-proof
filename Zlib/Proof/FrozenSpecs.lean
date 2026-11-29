@@ -1127,7 +1127,7 @@ def DeflateStateRestTail (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop
       readNatField? tags m s "internal_state" "insert" = some insert →
       (3 ≤ matchLen → matchAvail = 1 ∧ matchLen ≤ lookahead + 1) ∧
       (matchAvail = 1 →
-        4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart < (strstart : Int)) ∧
+        4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart ≤ (strstart : Int)) ∧
       (3 ≤ lookahead → insert = 0))) ∧
   DeflateStrictHeadExtra tags m dw ∧
   DeflateIdleLookExtra tags m dw
@@ -1248,7 +1248,8 @@ def TrAlignPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
     readNatField? prog.tags m sPtr "internal_state" "pending" = some pend ∧
     readNatField? prog.tags m' sPtr "internal_state" "pending" = some pend' ∧
-    pend' ≤ pend + 4 ∧
+    pend' ≤ pend + 4 ∧ pend + 1 ≤ pend' ∧
+    (∀ bv', readIntField? prog.tags m' sPtr "internal_state" "bi_valid" = some bv' → bv' < 8) ∧
     (∀ fld, fld ∉ (["bi_buf", "bi_valid", "pending"] : List String) →
       readField? prog.tags m' sPtr "internal_state" fld =
         readField? prog.tags m sPtr "internal_state" fld) ∧
@@ -1306,7 +1307,7 @@ def TrFlushBlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         "block_start", "lookahead", "match_available", "match_length", "prev_length",
         "match_start", "prev_match", "insert", "slid", "high_water", "pending_out",
         "pending_buf", "pending_buf_size", "sym_buf", "lit_bufsize", "sym_end",
-        "strm"] : List String) →
+        "strm", "head", "prev", "ins_h", "hash_size", "hash_bits", "hash_mask", "hash_shift"] : List String) →
       readField? prog.tags m' sPtr "internal_state" fld =
         readField? prog.tags m sPtr "internal_state" fld) ∧
     (∀ fld, fld ∈ (["next_in", "avail_in", "total_in", "next_out", "avail_out",
@@ -1427,6 +1428,40 @@ def DeflateResetKeepLivePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState
     DeflateAllocInv prog.tags m strmPtr dw ∧
     sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList
 
+/-- `DeflateStateInv` without the head horizon (M11). `deflateResetKeep` breaks the horizon: it sets
+`lookahead = 0` but leaves the stale `head` entries (up to `strstart - 1`) for `lm_init`'s `CLEAR_HASH`. -/
+def DeflateStateInvNoHz (tags : TypeEnv) (gEnv : Env) (m : Mem) (strmPtr : Val) (dw : DeflateWitness) : Prop :=
+  DeflateStateInvCore tags gEnv m strmPtr dw ∧ DeflateBaseRestExtra tags m dw ∧
+  DeflateStrictHeadCore tags m dw ∧ DeflateIdleLookExtra tags m dw
+
+theorem DeflateStateInvNoHz.congr_blocks {tags : TypeEnv} {gEnv : Env}
+    {m1 m2 : Mem} {strmPtr : Val} {dw : DeflateWitness}
+    (hpres : ∀ b, b ∈ dw.ownedList → m2.blocks b = m1.blocks b)
+    (hsa : readField? tags m2 strmPtr "z_stream_s" "state" = readField? tags m1 strmPtr "z_stream_s" "state" ∧
+           readField? tags m2 strmPtr "z_stream_s" "zalloc" = readField? tags m1 strmPtr "z_stream_s" "zalloc" ∧
+           readField? tags m2 strmPtr "z_stream_s" "zfree" = readField? tags m1 strmPtr "z_stream_s" "zfree" ∧
+           readField? tags m2 strmPtr "z_stream_s" "opaque" = readField? tags m1 strmPtr "z_stream_s" "opaque" ∧
+           readField? tags m2 strmPtr "z_stream_s" "adler" = readField? tags m1 strmPtr "z_stream_s" "adler")
+    (h : DeflateStateInvNoHz tags gEnv m1 strmPtr dw) : DeflateStateInvNoHz tags gEnv m2 strmPtr dw :=
+  ⟨DeflateStateInvCore.congr_blocks hpres hsa h.1,
+   DeflateBaseRestExtra.congr_block (hpres dw.stBid (by simp [DeflateWitness.ownedList])) h.2.1,
+   DeflateStrictHeadCore.congr_blocks (hpres dw.stBid (by simp [DeflateWitness.ownedList]))
+     (hpres dw.headBid (by simp [DeflateWitness.ownedList])) (hpres dw.prevBid (by simp [DeflateWitness.ownedList]))
+     h.2.2.1,
+   DeflateIdleLookExtra.congr_block (hpres dw.stBid (by simp [DeflateWitness.ownedList])) h.2.2.2⟩
+
+/-- What `deflateResetKeep` establishes towards `DeflateRestSlack` (`sym_next = 0` from `_tr_init`,
+`bi_valid = 0`); `lm_init` (`deflateReset`) supplies the remaining at-rest clauses. -/
+def DeflateResetKeepSlack (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
+  readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 ∧
+  ∀ biValid, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some biValid → biValid < 8
+
+theorem DeflateResetKeepSlack.congr_block {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (hst : m2.blocks dw.stBid = m1.blocks dw.stBid) (h : DeflateResetKeepSlack tags m1 dw) :
+    DeflateResetKeepSlack tags m2 dw :=
+  ⟨by rw [readNatField?_congr_block tags hst]; exact h.1,
+   fun bv hb => h.2 bv (by rw [readIntField?_congr_block tags hst] at hb; exact hb)⟩
+
 def DeflateResetKeepLivePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   ret = .int .i32 0 ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
@@ -1434,7 +1469,7 @@ def DeflateResetKeepLivePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
     DeflateAllocInv prog.tags m strmPtr dw ∧
     DeflateLmInitReady prog.tags gEnv m' strmPtr dw ∧
     (DeflateStateInv prog.tags gEnv m strmPtr dw →
-      DeflateStateInv prog.tags gEnv m' strmPtr dw) ∧
+      DeflateStateInvNoHz prog.tags gEnv m' strmPtr dw) ∧
     StreamAccumulatorsInit prog.tags m' strmPtr ∧
     readNatField? prog.tags m' strmPtr "z_stream_s" "total_in" = some 0 ∧
     readNatField? prog.tags m' strmPtr "z_stream_s" "total_out" = some 0 ∧
@@ -1450,7 +1485,7 @@ def DeflateResetKeepLivePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
     FramePreserved m m' (fun b => b = sb ∨ b ∈ dw.ownedList) ∧
     StackPostPreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
     NoHeapLeak m m' (fun _ => False) ∧
-    DeflateRestSlack prog.tags m' dw ∧
+    DeflateResetKeepSlack prog.tags m' dw ∧
     readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-2)
 
 def FrozenDeflateResetKeepLivePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -1497,6 +1532,9 @@ def LmInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         "strm"] : List String) →
       readField? prog.tags m' sPtr "internal_state" fld =
         readField? prog.tags m sPtr "internal_state" fld) ∧
+    readIntField? prog.tags m' sPtr "internal_state" "match_available" = some 0 ∧
+    readNatField? prog.tags m' sPtr "internal_state" "prev_length" = some 2 ∧
+    readNatField? prog.tags m' sPtr "internal_state" "match_length" = some 2 ∧
     FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.headBid) ∧
     StackPostPreserved m m' (fun _ => False) ∧
     NoHeapLeak m m' (fun _ => False)

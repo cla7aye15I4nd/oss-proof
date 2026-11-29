@@ -1153,18 +1153,33 @@ private theorem trTally_finish_tail
         hidle lk lv lf bs_v ss ((hrnf_un "lookahead" (by decide)).symm.trans f1)
           ((hrif_un "level" (by decide)).symm.trans f2) ((hrif_un "last_flush" (by decide)).symm.trans f3)
           ((hrif_un "block_start" (by decide)).symm.trans f4) ((hrnf_un "strstart" (by decide)).symm.trans f5)⟩
-    intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
-    rw [hrif_un "level" (by decide)] at f1; rw [hrnf_un "hash_size" (by decide)] at f3
-    rw [hrnf_un "w_size" (by decide)] at f4; rw [hrnf_un "strstart" (by decide)] at f5
-    rw [hrnf_un "insert" (by decide)] at f6; rw [hma_mf, Option.some.injEq] at f2; subst mt
-    obtain ⟨hh1, hh2⟩ := hhash lv matches0 hs ws ss ins f1 hm.hma0_m f3 f4 f5 f6
-    by_cases hd0 : dist = 0#32
-    · rw [hma'_eq hd0]
-      exact ⟨fun ho i hi => let ⟨hv, hrv, hlt⟩ := hh1 ho i hi
-        ⟨hv, (readVal_eq_of_blocks_eq prog.tags hhead_eq _ _).trans hrv, hlt⟩, fun ha => (hh2 ha).congr_blocks hhead_eq hprev_eq⟩
-    · have hlvl_ne0 : lv ≠ 0 := fun hl0 => hd0 (hlvl0 lv f1 hl0)
-      exact ⟨fun _ i hi => let ⟨hv, hrv, hlt⟩ := hh1 (Or.inl hlvl_ne0) i hi
-        ⟨hv, (readVal_eq_of_blocks_eq prog.tags hhead_eq _ _).trans hrv, hlt⟩, fun ⟨hl0, _⟩ => False.elim (hlvl_ne0 hl0)⟩
+    refine ⟨?_, ?_⟩
+    · intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+      rw [hrif_un "level" (by decide)] at f1; rw [hrnf_un "hash_size" (by decide)] at f3
+      rw [hrnf_un "w_size" (by decide)] at f4; rw [hrnf_un "strstart" (by decide)] at f5
+      rw [hrnf_un "insert" (by decide)] at f6; rw [hma_mf, Option.some.injEq] at f2; subst mt
+      obtain ⟨hh1, hh2⟩ := hhash.1 lv matches0 hs ws ss ins f1 hm.hma0_m f3 f4 f5 f6
+      by_cases hd0 : dist = 0#32
+      · rw [hma'_eq hd0]
+        exact ⟨fun ho i hi => let ⟨hv, hrv, hlt⟩ := hh1 ho i hi
+          ⟨hv, (readVal_eq_of_blocks_eq prog.tags hhead_eq _ _).trans hrv, hlt⟩, fun ha => (hh2 ha).congr_blocks hhead_eq hprev_eq⟩
+      · have hlvl_ne0 : lv ≠ 0 := fun hl0 => hd0 (hlvl0 lv f1 hl0)
+        exact ⟨fun _ i hi => let ⟨hv, hrv, hlt⟩ := hh1 (Or.inl hlvl_ne0) i hi
+          ⟨hv, (readVal_eq_of_blocks_eq prog.tags hhead_eq _ _).trans hrv, hlt⟩, fun ⟨hl0, _⟩ => False.elim (hlvl_ne0 hl0)⟩
+    · intro lv mt hs ws ss lk f1 f2 f3 f4 f5 f6
+      rw [hrif_un "level" (by decide)] at f1; rw [hrnf_un "hash_size" (by decide)] at f3
+      rw [hrnf_un "w_size" (by decide)] at f4; rw [hrnf_un "strstart" (by decide)] at f5
+      rw [hrnf_un "lookahead" (by decide)] at f6; rw [hma_mf, Option.some.injEq] at f2; subst mt
+      obtain ⟨hh1, hh2⟩ := hhash.2 lv matches0 hs ws ss lk f1 hm.hma0_m f3 f4 f5 f6
+      by_cases hd0 : dist = 0#32
+      · rw [hma'_eq hd0]
+        exact ⟨fun ho i hi => let ⟨hv, hrv, hlt⟩ := hh1 ho i hi
+          ⟨hv, (readVal_eq_of_blocks_eq prog.tags hhead_eq _ _).trans hrv, hlt⟩,
+          fun ha i hi => let ⟨hv, hrv, hlt⟩ := hh2 ha i hi
+          ⟨hv, (readVal_eq_of_blocks_eq prog.tags hhead_eq _ _).trans hrv, hlt⟩⟩
+      · have hlvl_ne0 : lv ≠ 0 := fun hl0 => hd0 (hlvl0 lv f1 hl0)
+        exact ⟨fun _ i hi => let ⟨hv, hrv, hlt⟩ := hh1 (Or.inl hlvl_ne0) i hi
+          ⟨hv, (readVal_eq_of_blocks_eq prog.tags hhead_eq _ _).trans hrv, hlt⟩, fun ⟨hl0, _⟩ => False.elim (hlvl_ne0 hl0)⟩
   obtain ⟨sblk', hsb', _, _⟩ := htbm.blk1Rel sblk0 hm.hsb0
   rw [vcStmtGen_returnStmt_some_mk, vcExprR_paren_mk, vcExprR_binary_mk]
   refine vcExprR_stField_read h.prog_tags_eq hlook_s hsb' fd_sym_next

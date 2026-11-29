@@ -156,22 +156,24 @@ theorem primeFlushSeg_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have hpo2 := (hun2 "pending_out" (by decide)).trans hpo
   have hmp2 : PrimeMutPost prog gEnv s0.mem s0.os (.ptr sb soff) m2 :=
     PrimeMutPost.trans hmp1 (Or.inr ⟨sb, soff, dw, rfl, hdw1, hinv2, localEffect_owned_trans heffw heff2, by
-      intro hs1 a b' c d e f g1 g2 g3 g4 g5 g6
+      intro hs1 a b' c d e f g k l n o g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11
       have e1 : ∀ fld, fld ∉ (["bi_buf", "bi_valid", "pending"] : List String) →
           readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" fld =
             readField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
         fun fld hf => (hun2 fld hf).trans (hunw fld (fun hm => hf (by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢
           rcases hm with h | h <;> simp [h])))
-      unfold readNatField? at g1 g2 g3; unfold readIntField? at g4 g5
+      unfold readNatField? at g1 g2 g3 g8 g9; unfold readIntField? at g4 g5 g7 g10 g11
       rw [e1 "sym_next" (by decide)] at g1; rw [e1 "sym_end" (by decide)] at g2
       rw [e1 "strstart" (by decide)] at g3; rw [e1 "block_start" (by decide)] at g4
-      rw [e1 "level" (by decide)] at g5
+      rw [e1 "level" (by decide)] at g5; rw [e1 "match_available" (by decide)] at g7
+      rw [e1 "prev_length" (by decide)] at g8; rw [e1 "match_length" (by decide)] at g9
+      rw [e1 "status" (by decide)] at g10; rw [e1 "last_flush" (by decide)] at g11
       rcases hdw1.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, x1, _, _,
           _, _, _, _, _, _, _, _, _, _, _, _, rx1, _⟩
-      obtain ⟨i1, i2, i3, _⟩ := hs1 a b' c d e x1 g1 g2 g3 g4 g5 rx1
+      obtain ⟨i1, i2, i3, _, i5, i6, i7, i8, i9, i10⟩ := hs1 a b' c d e x1 g k l n o g1 g2 g3 g4 g5 rx1 g7 g8 g9 g10 g11
       have hfx : f = x := Option.some.inj (g6.symm.trans rx)
-      exact ⟨i1, i2, i3, by omega⟩⟩)
+      exact ⟨i1, i2, i3, by omega, i5, i6, i7, i8, i9, i10⟩⟩)
   have hbudr := hbudeq (b.toInt - p.toInt).toNat
   have hbn := bv32_toNat_of_toInt_nonneg hb0
   have hbpn := bv32_toNat_of_toInt_nonneg (x := b - p) (by rw [hbp]; omega)

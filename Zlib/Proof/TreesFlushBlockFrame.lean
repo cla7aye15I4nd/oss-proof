@@ -176,7 +176,7 @@ theorem tfb_link {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem}
             "block_start", "lookahead", "match_available", "match_length", "prev_length",
             "match_start", "prev_match", "insert", "slid", "high_water", "pending_out",
             "pending_buf", "pending_buf_size", "sym_buf", "lit_bufsize", "sym_end",
-            "strm"] : List String) →
+            "strm", "head", "prev", "ins_h", "hash_size", "hash_bits", "hash_mask", "hash_shift"] : List String) →
           readField? prog.tags m' sPtr "internal_state" fld =
             readField? prog.tags m sPtr "internal_state" fld) ∧
         (∀ fld, fld ∈ (["next_in", "avail_in", "total_in", "next_out", "avail_out",

@@ -338,7 +338,7 @@ theorem rkInvObl_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hmm := hmvT _ g2
     have hlv : lv = lvl0 := Option.some.inj (g1.symm.trans r_lvl0)
     subst hlv
-    obtain ⟨hh1, hh2⟩ := hstrict lv _ hs' ws' ss' ins' g1 r_mt0 g3 g4 g5 g6
+    obtain ⟨hh1, hh2⟩ := hstrict.1 lv _ hs' ws' ss' ins' g1 r_mt0 g3 g4 g5 g6
     refine ⟨fun hcase i hi => ?_, fun hcase => (hh2 ?_).congr_blocks hhead hprev⟩
     · have hc' : lv ≠ 0 ∨ mt0 = 0 := by
         by_cases hl0 : lv = 0

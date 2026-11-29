@@ -2165,11 +2165,12 @@ theorem BitStreamHeap.to_deflateStateInv {prog : Prog} {gEnv : Env} {m0 mInit m 
       rw [hri_un "block_start" rfl] at f7; rw [hrn_un "strstart" rfl] at f8
       rw [hrn_un "insert" rfl] at f9
       exact hmatch ml ma lk lv sg lf bs ss ins f1 f2 f3 f4 f5 f6 f7 f8 f9
-    · intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+    · refine ⟨?_, DeflateHeadHorizon.of_reads (hri_un "level" rfl) (hrn_un "matches" rfl) (hrn_un "hash_size" rfl) (hrn_un "w_size" rfl) (hrn_un "strstart" rfl) (hrn_un "lookahead" rfl) hhead_eq hhash.2⟩
+      intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
       rw [hri_un "level" rfl] at f1; rw [hrn_un "matches" rfl] at f2
       rw [hrn_un "hash_size" rfl] at f3; rw [hrn_un "w_size" rfl] at f4
       rw [hrn_un "strstart" rfl] at f5; rw [hrn_un "insert" rfl] at f6
-      obtain ⟨hh1, hh2⟩ := hhash lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+      obtain ⟨hh1, hh2⟩ := hhash.1 lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
       refine ⟨fun ho i hi => ?_, fun ha => (hh2 ha).congr_blocks hhead_eq hprev_eq⟩
       obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
       exact ⟨hv, by rw [readVal_eq_of_blocks_eq prog.tags hhead_eq]; exact hrv, hlt⟩
@@ -4716,10 +4717,24 @@ private theorem trAlign_finish_bi_flush {prog : Prog} {gEnv : Env} {m0 m m2 : Me
     unfold readNatField?
     rw [sh_all.sAt.readField?_eq rfl fd_pending (by vc_field_vals_tac)]
     simp [IntKind.signed, IntKind.bits, Nat.mod_eq_of_lt (by omega : pend2 + delta3 < 2 ^ 64)]
+  have hpend_lo : pend + 1 ≤ pend2 + delta3 := by
+    have a1 : (16 - 3 < bv ∧ pend1 = pend + 2 ∧ bv1 = bv + 3 - 16) ∨ (¬ 16 - 3 < bv ∧ pend1 = pend ∧ bv1 = bv + 3) := by
+      by_cases hc : 16 - 3 < bv <;> simp only [hc, ↓reduceIte] at hpend1_def hbv1_def <;> omega
+    have a2 : (16 - 7 < bv1 ∧ pend2 = pend1 + 2 ∧ bv2 = bv1 + 7 - 16) ∨ (¬ 16 - 7 < bv1 ∧ pend2 = pend1 ∧ bv2 = bv1 + 7) := by
+      by_cases hc : 16 - 7 < bv1 <;> simp only [hc, ↓reduceIte] at hpend2_def hbv2_def <;> omega
+    have a3 : (bv2 = 16 ∧ delta3 = 2) ∨ (bv2 ≠ 16 ∧ 8 ≤ bv2 ∧ delta3 = 1) ∨ (bv2 ≠ 16 ∧ ¬ 8 ≤ bv2 ∧ delta3 = 0) := by
+      by_cases hc : bv2 = 16
+      · simp only [hc, ↓reduceIte] at hdelta3_def; omega
+      · by_cases hc2 : 8 ≤ bv2 <;> simp only [hc, hc2, ↓reduceIte] at hdelta3_def <;> omega
+    omega
+  have hbv3_rd : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some (bv3 : Int) :=
+    sh_all.sAt.readIntField?_i32 (fld := "bi_valid") (hv := by vc_field_vals_tac)
+      (hz := by simp only [IntKind.bits, BitVec.toInt_ofInt]; exact Int.bmod_eq_of_le (by omega) (by omega))
   dsimp only [SymState.exitBlock, SymState.exitFn, r0]
   simp only [List.length_nil, Nat.sub_self, List.drop_zero, List.take_zero, List.map_nil, freeStack_nil]
   exact ⟨⟨rfl, rfl, hlib', .ptr dw.stBid 0, .ptr sb soff, dw, pend, pend2 + delta3,
-      rfl, rfl, hinv, hinv', hpend, hpend3_rd, hpend_bound,
+      rfl, rfl, hinv, hinv', hpend, hpend3_rd, hpend_bound, hpend_lo,
+      fun bv' hb => by rw [hbv3_rd] at hb; injection hb with hb; omega,
       fun fld hnf => sh_all.readField?_unchanged hcomp hsblk0 hnf,
       sh_all.framePreserved (fun _ h => h.imp id (·.2)),
       sh_all.stackPostPreserved ⟨sblk0, hsblk0, hsk0⟩ hpb_heap, sh_all.noHeapLeak⟩,
@@ -4813,7 +4828,7 @@ noncomputable def trAlignSpec' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     ?heff ?hext ?hpre ?hdrop (trAlign_vcFn' h userExt)
   case heff =>
     rintro m_clean m m' os os' args rv bs hslot _
-      ⟨⟨_, _, _, _, _, dw, _, _, _, _, hinv_m, _, _, _, _, _, hfp, _, _⟩, _, _, heff⟩
+      ⟨⟨_, _, _, _, _, dw, _, _, _, _, hinv_m, _, _, _, _, _, _, _, hfp, _, _⟩, _, _, heff⟩
     have hst_not : dw.stBid ∉ bs :=
       not_mem_bs_of_heap hslot (let ⟨b0, hb0, hk0, _⟩ := hinv_m.1.2.1; ⟨b0, hb0, hk0⟩)
     have hpb_not : dw.pbufBid ∉ bs :=
@@ -4825,7 +4840,7 @@ noncomputable def trAlignSpec' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   case hext =>
     rintro m0' m1 m2 os0' os' args rv hnb hblks
       ⟨⟨hrv, hos, hlib', sPtr, strmPtr, dw, pend, pend', harg, hsp, hinv0, hinv1,
-        hp0, hp1, hple4, hun, hfp, hspost, hnhl⟩, dw2, harg2, heff⟩
+        hp0, hp1, hple4, hplo, hbvlt, hun, hfp, hspost, hnhl⟩, dw2, harg2, heff⟩
     rcases hsp with rfl
     obtain ⟨sb, soff, rfl⟩ : ∃ sb soff, strmPtr = .ptr sb soff := by
       cases strmPtr with
@@ -4833,7 +4848,8 @@ noncomputable def trAlignSpec' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       | _ => have := hinv1.1.2.2.1; simp [readField?] at this
     refine ⟨⟨hrv, hos, LibGlobalsOk.congr_blocks hblks hlib', .ptr dw.stBid 0, .ptr sb soff, dw,
         pend, pend', harg, rfl, hinv0, deflateStateInv_congr_all hblks hinv1,
-        hp0, (readNatField?_congr_block prog.tags (hblks dw.stBid)).trans hp1, hple4,
+        hp0, (readNatField?_congr_block prog.tags (hblks dw.stBid)).trans hp1, hple4, hplo,
+        fun bv' hb => hbvlt bv' ((readIntField?_congr_block prog.tags (hblks dw.stBid)).symm.trans hb),
         fun fld hnf => (readField?_congr_block prog.tags (hblks dw.stBid)).trans (hun fld hnf),
         FramePreserved.congr_blocks_right hblks hfp, StackPostPreserved.congr_blocks_right hnb hblks hspost,
         NoHeapLeak.congr_blocks_right hblks hnhl⟩,
@@ -4852,7 +4868,7 @@ noncomputable def trAlignSpec' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     rintro m_clean m m_after os os' args rv bs hslot hstk
       ⟨hlib_c, _, _, sb_c, soff_c, dw_c, _, _, harg_c, rfl, rfl, hinv_c, _⟩
       ⟨⟨hrv, hos, hlib_a, sPtr, strmPtr, dw, pend, pend', harg, hsp, hinv_m, hinv_a,
-        hp_m, hp_a, hple4, hun, hfp, hspost, hnhl⟩, _, _, heff⟩
+        hp_m, hp_a, hple4, hplo, hbvlt, hun, hfp, hspost, hnhl⟩, _, _, heff⟩
     rcases hsp with rfl
     have hst_not : dw.stBid ∉ bs :=
       not_mem_bs_of_heap hslot (let ⟨b0, hb0, hk0, _⟩ := hinv_m.1.2.1; ⟨b0, hb0, hk0⟩)
@@ -4877,7 +4893,8 @@ noncomputable def trAlignSpec' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     have heff_d := (localEffect_tighten_of_framePreserved heff hfp).post_drop hslot (fun _ _ h => h)
     exact ⟨⟨hrv, hos, hos ▸ hlib_d, .ptr dw.stBid 0, .ptr sb soff, dw, pend, pend', harg, rfl, hinv_c', hinv_d,
         (readNatField?_congr_block prog.tags hst_c.symm).trans hp_m,
-        (readNatField?_congr_block prog.tags hst_d).trans hp_a, hple4,
+        (readNatField?_congr_block prog.tags hst_d).trans hp_a, hple4, hplo,
+        fun bv' hb => hbvlt bv' ((readIntField?_congr_block prog.tags hst_d).symm.trans hb),
         fun fld hnf => (readField?_congr_block prog.tags hst_d).trans ((hun fld hnf).trans (readField?_congr_block prog.tags hst_c)),
         FramePreserved.dropBlks_step hslot hfp, StackPostPreserved.dropBlks_step hslot hspost,
         hslot.drop_noHeapLeak hnhl⟩,

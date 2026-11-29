@@ -48,7 +48,7 @@ theorem gzwa_cw_seg1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   dsimp only [gzwaCloseWTail, gzwriteTU_fn_gzclose_w, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
     List.drop]
   refine gzwa_zeroIf h Zc hctr HZr rfl rfl (gzw_frozenStep_refl hstep)
-    (fun k' hk' m4 os4 gw4 F4 hR4 hk'n => ?_) (fun m4 os4 gw4 F4 _ _ hR4 => ?_)
+    (fun k' hk' m4 os4 gw4 F4 hR4 hk'n => ?_) (fun m4 os4 gw4 F4 _ _ hR4 _ => ?_)
   · -- `ret = state->err;`
     have hb4 : gw4.gzBid = gwL.gzBid := F4.1.2.2.2.1
     have hinv4 := F4.1.2.2.2.2.2.1

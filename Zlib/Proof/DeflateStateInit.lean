@@ -766,9 +766,12 @@ theorem lmInit_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     (hpo : FrozenLmInitPost' prog gEnv m0 os0 m os args rv m1 os') :
     FrozenLmInitPost' prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hpo with ⟨⟨hrv, hos, hlib, sPtr, strmPtr, dw, hargs, hsptr, hready, hinv,
-      hunch, hfp, hsp, hnhl⟩, dw2, hargs2, r_hd2, heff⟩
+      hunch, hma, hpl, hml, hfp, hsp, hnhl⟩, dw2, hargs2, r_hd2, heff⟩
   refine ⟨⟨hrv, hos, LibGlobalsOk.congr_blocks hblks hlib, sPtr, strmPtr, dw, hargs, hsptr, hready,
-    ?_, ?_, FramePreserved.congr_blocks_right hblks hfp,
+    ?_, ?_, by rw [hsptr, readIntField?_congr_block prog.tags (hblks dw.stBid), ← hsptr]; exact hma,
+    by rw [hsptr, readNatField?_congr_block prog.tags (hblks dw.stBid), ← hsptr]; exact hpl,
+    by rw [hsptr, readNatField?_congr_block prog.tags (hblks dw.stBid), ← hsptr]; exact hml,
+    FramePreserved.congr_blocks_right hblks hfp,
     StackPostPreserved.congr_blocks_right hle hblks hsp,
     NoHeapLeak.congr_blocks_right hblks hnhl⟩,
     dw2, hargs2, r_hd2, heff.post_ext hle hblks⟩
@@ -805,7 +808,7 @@ theorem lmInit_post_stack {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem}
     (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
     (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
       ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) := by
-  rcases hpo with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, hsp, _⟩, _⟩
+  rcases hpo with ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsp, _⟩, _⟩
   exact ⟨hsp.1, fun b _ blk hb hk => (hsp.2 b blk hb hk).1 id,
     fun b blk hb hk => (hsp.2 b blk hb hk).2⟩
 
@@ -819,7 +822,7 @@ theorem lmInit_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem}
   have hstk := (lmInit_post_stack hslot hp hpo).2.1
   rcases hp with ⟨hlib_c, _, _, sb, soff, dw0, rfl, rfl, rfl, hready_c, hsb_not⟩
   rcases hpo with ⟨⟨hrv, hos, hlib_a, _, strmPtr, dw1, hargs1, hsptr1, hready_m, hinv_a,
-      hunch_a, _, _, _⟩, dw2, hargs2, r_hd2, heff⟩
+      hunch_a, hma_a, hpl_a, hml_a, _, _, _⟩, dw2, hargs2, r_hd2, heff⟩
   injection hargs1 with hs1; rw [hsptr1] at hs1; injection hs1 with hst01 _
   injection hargs2 with hs2; injection hs2 with hst02 _
   obtain ⟨sblk, hsblk_c⟩ := strm_blk_some_of_state_field h hready_c.1.2.1.1
@@ -857,6 +860,9 @@ theorem lmInit_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem}
     fun fld hmem => by
       rw [readField?_congr_block prog.tags (hown_drop dw0.stBid (by simp [DeflateWitness.ownedList])),
           hunch_a fld hmem, readField?_congr_block prog.tags (hslot.agree dw0.stBid hst_not_bs)],
+    by rw [readIntField?_congr_block prog.tags (hown_drop dw0.stBid (by simp [DeflateWitness.ownedList]))]; exact hma_a,
+    by rw [readNatField?_congr_block prog.tags (hown_drop dw0.stBid (by simp [DeflateWitness.ownedList]))]; exact hpl_a,
+    by rw [readNatField?_congr_block prog.tags (hown_drop dw0.stBid (by simp [DeflateWitness.ownedList]))]; exact hml_a,
     LocalEffect.to_framePreserved heff_d0 (fun _ _ hna => ⟨touchesBlock_nil _, hna, id⟩) (fun _ _ _ => id),
     ⟨heff_d0.1, fun b blk hb hk => by
       have hnm : ¬ (b = dw0.stBid ∨ b = dw0.headBid) := by

@@ -315,7 +315,7 @@ theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     exact ⟨fun h0 => absurd h0 (hao3 _ s_ao), fun _ _ _ _ _ hr => absurd hr (by decide),
       fun hn _ _ _ => ⟨fun _ => Or.inr (hL (by rw [hgz, hn])).1.1, fun _ _ => (hL (by rw [hgz, hn])).1.1⟩,
       fun _ _ _ _ hr => absurd rfl hr⟩
-  have hprog : DeflateProgressG0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] m2 := by
+  have hprog : DeflateProgressG prog gEnv m3 [.ptr sb soff, .int .i32 flush] m2 := by
     intro sb' soff' dw' fl aI0 aI' aO0 aO' ha hi hg _ _ h1 h2' _ _ _ _
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv3 hi; subst e
@@ -358,7 +358,7 @@ theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     rw [hN _ (by decide)] at g1
     obtain ⟨bs', ss', b1, b2', b3⟩ := gs mm os sb soff flush dw bs m1 os hinvm hbp sn g1 g2
     exact ⟨bs', ss', (hI _ (by decide)).trans b1, (hN _ (by decide)).trans b2', b3⟩
-  refine ⟨⟨hC, DeflateProgressG0.toL lf f0 hlf3 hprog, hinv2, hextra, hlf2, hidle, fun hs6 => G19 hs6, h8, hkeep⟩,
+  refine ⟨⟨hC, DeflateProgressG.toL lf f0 hlf3 hprog, hinv2, hextra, hlf2, hidle, fun hs6 => G19 hs6, h8, hkeep⟩,
     Or.inr hst2, fun _ => hst2,
     fun _ _ _ _ _ _ _ _ _ _ _ _ hlt4 _ _ => absurd hf4 (by omega),
     fun aI' aO' h1 _ _ => (by rw [v_ai] at h1; injection h1 with h1; exact h1.symm),

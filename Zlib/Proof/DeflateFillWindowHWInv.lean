@@ -189,12 +189,13 @@ theorem fw_hw_win {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hc := hchain lv mt w' hs' s'' i'' f1 f2 f3 f4 f5 f6
     exact ⟨fun hc1 => (hc.1 hc1).congr_blocks hhd3 hpv3, fun hc2 => (hc.2 hc2).congr_blocks hhd3 hpv3⟩
   have hstrict' : DeflateStrictHeadExtra' prog.tags m3 dw := by
-    show DeflateStrictHeadExtra prog.tags m3 dw
-    dsimp only [DeflateStrictHeadExtra]
+    refine ⟨?_, DeflateHeadHorizon.of_fields (fun f hf => hF f (fun he => by subst he; simp at hf)) hhd3 hstrict.2⟩
+    show DeflateStrictHeadCore prog.tags m3 dw
+    dsimp only [DeflateStrictHeadCore]
     intro lv mt hs' w' s'' i'' f1 f2 f3 f4 f5 f6
     rw [hI _ (by decide)] at f1
     rw [hN _ (by decide)] at f2 f3 f4 f5 f6
-    have hc := hstrict lv mt hs' w' s'' i'' f1 f2 f3 f4 f5 f6
+    have hc := hstrict.1 lv mt hs' w' s'' i'' f1 f2 f3 f4 f5 f6
     refine ⟨fun hc1 i hi => ?_, fun hc2 => (hc.2 hc2).congr_blocks hhd3 hpv3⟩
     obtain ⟨v0, hr0, hc0⟩ := hc.1 hc1 i hi
     exact ⟨v0, by rw [readVal_eq_of_blocks_eq prog.tags hhd3]; exact hr0, hc0⟩

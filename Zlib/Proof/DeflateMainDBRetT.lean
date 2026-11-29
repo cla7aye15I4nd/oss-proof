@@ -99,7 +99,7 @@ def DMDBRetMeas3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt 
         (deflateEmitTuple prog.tags m3 dw aI flush.toInt)) ∧
       (aO' = 0 → aO ≥ 8 → Tuple5Lt (deflateEmitTuple prog.tags m3' dw aI' flush.toInt)
         (deflateEmitTuple prog.tags m3 dw aI flush.toInt))) ∧
-    DeflateProgressG0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3' ∧
+    DeflateProgressG prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3' ∧
     DeflateMain.DeflatePendingDrained prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 0) m3'
 
 theorem dmDBRetMeas2_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)

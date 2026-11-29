@@ -340,11 +340,12 @@ theorem primeCopyPostInv_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     rw [hri_un "block_start" rfl] at f7; rw [hrn_un "strstart" rfl] at f8
     rw [hrn_un "insert" rfl] at f9
     exact hmatch ml ma lk lv sg lf bs ss ins f1 f2 f3 f4 f5 f6 f7 f8 f9
-  · intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+  · refine ⟨?_, DeflateHeadHorizon.of_reads (hri_un "level" rfl) (hrn_un "matches" rfl) (hrn_un "hash_size" rfl) (hrn_un "w_size" rfl) (hrn_un "strstart" rfl) (hrn_un "lookahead" rfl) hhead_eq hhash.2⟩
+    intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
     rw [hri_un "level" rfl] at f1; rw [hrn_un "matches" rfl] at f2
     rw [hrn_un "hash_size" rfl] at f3; rw [hrn_un "w_size" rfl] at f4
     rw [hrn_un "strstart" rfl] at f5; rw [hrn_un "insert" rfl] at f6
-    obtain ⟨hh1, hh2⟩ := hhash lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+    obtain ⟨hh1, hh2⟩ := hhash.1 lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
     refine ⟨fun ho i hi => ?_, fun ha => (hh2 ha).congr_blocks hhead_eq hprev_eq⟩
     obtain ⟨hv, hrv, hlt⟩ := hh1 ho i hi
     exact ⟨hv, by rw [readVal_eq_of_blocks_eq prog.tags hhead_eq]; exact hrv, hlt⟩

@@ -45,7 +45,7 @@ def RKInvObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (m mc mA mB mG : Mem) (os : OSState) (sb : BlockId) (soff : Int64) (dw : DeflateWitness)
     (v1 v2 v4 : FieldVals) (w1 w2 w4 : List String) (w0 wv st : Int) (mv : BitVec 32) (ss : Nat),
     RKFinal prog gEnv m0 os0 m mc mA mB mG os sb soff dw v1 v2 v4 w1 w2 w4 w0 wv st mv ss →
-    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw → DeflateStateInv prog.tags gEnv mG (.ptr sb soff) dw
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw → DeflateStateInvNoHz prog.tags gEnv mG (.ptr sb soff) dw
 
 theorem RKH.readField1 {tags : TypeEnv} {mI m : Mem} {os : OSState} {sb : BlockId} {soff : Int64}
     {stBid : BlockId} {v1 v2 : FieldVals} {w1 w2 : List String} {fld : String}
@@ -187,7 +187,6 @@ theorem rkAsm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     sb, soff, dw, rfl, pa.alloc, heffAll⟩
   rotate_right
   · -- at-rest slack: `sym_next = 0`, `bi_valid = 0`, `block_start = strstart` after `deflateResetKeep`
-    have hLR := hr _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ F
     have hnwlf : "last_flush" ∉ w4 := fun hm => by
       rcases hw4 _ hm with e | e | e | e | e | e <;> exact absurd e (by decide)
     refine ⟨?_, ?_⟩
@@ -197,31 +196,19 @@ theorem rkAsm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := pa.rk.sh.s2.readIntField?_i32 (fld := "last_flush") rfl (by deflate_schema_field_tac) pa.vlf
         (by decide : (BitVec.ofInt 32 (-2)).toInt = -2)
       unfold readIntField? at this; exact this
-    obtain ⟨_, _, _, _, _, _, _, ⟨lb, _, se, _, _, _, _, _, _, r5, _, k1, k2, _, k4, _⟩, _⟩ := hLR.1
     have tB : ∀ fld, fld ∉ w4 → readField? prog.tags mG (.ptr dw.stBid 0) "internal_state" fld =
         readField? prog.tags mB (.ptr dw.stBid 0) "internal_state" fld := fun fld hnw =>
       rkG.readField2 hcomp_d hnw
-    have nw : ∀ fld, fld ∈ (["sym_next", "bi_valid", "strstart"] : List String) → fld ∉ w4 :=
+    have nw : ∀ fld, fld ∈ (["sym_next", "bi_valid"] : List String) → fld ∉ w4 :=
       fun fld hf hm => by
         rcases hw4 _ hm with e | e | e | e | e | e <;> subst e <;> simp at hf
     have hsnG : readNatField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
       unfold readNatField?; rw [tB _ (nw _ (by simp))]; unfold readNatField? at hsnT; exact hsnT
     have hbvG : readNatField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "bi_valid" = some 0 := by
       unfold readNatField?; rw [tB _ (nw _ (by simp))]; unfold readNatField? at hbvT; exact hbvT
-    have hnw2 : "strstart" ∉ w2 := fun hm => by
-      rcases pa.hw2 _ hm with e | e | e | e | e | e <;> exact absurd e (by decide)
-    have hssG : readNatField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "strstart" = some ss := by
-      unfold readNatField?
-      rw [tB _ (nw _ (by simp)), hunchT "strstart" (by decide), pa.rk.readField2 hcomp_d hnw2,
-        readField?_congr_block prog.tags (pa.mu.2 dw.stBid)]
-      unfold readNatField? at r_ss; exact r_ss
-    intro a b c d e f g1 g2 g3 g4 g5 g6
-    obtain rfl := Option.some.inj (g1.symm.trans hsnG)
-    obtain rfl := Option.some.inj (g2.symm.trans r5)
-    obtain rfl := Option.some.inj (g3.symm.trans hssG)
-    obtain rfl := Option.some.inj (g4.symm.trans h_bs)
+    refine ⟨hsnG, fun f g6 => ?_⟩
     have hf0 := readIntField?_zero_of_nat0 hbvG g6
-    refine ⟨by omega, by omega, fun _ => rfl, by omega⟩
+    omega
   · refine ⟨⟨0, ?_⟩, ⟨0, ?_⟩, ?_, ⟨2, ?_⟩⟩
     · rw [hnatA]; exact pa.rk.sh.s1.readNatField?_u64 (fld := "total_in") rfl (by deflate_schema_field_tac)
         pa.vals1.ti rfl

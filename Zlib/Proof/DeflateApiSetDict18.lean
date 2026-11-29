@@ -7,6 +7,15 @@ import Zlib.Proof.DeflateApiSetDict17
 data `sdQData` at `str = ss`, `n = la - 2` (state view with `ins_h` / `hash_shift` / `hash_mask` / `window` /
 `prev` / `head` / `w_mask`, the hash and window geometry, the `prev` / `head` blocks, the window bytes below
 `high_water ≥ strstart + lookahead`). `SDLQInit` then reduces to the core's entry `SDLQCInit`.
+
+Remaining obligations of `deflateSetDictionary_safe_of_core''`: `SDLQCInit`, `SDLQCStep` (a core `QC` of the
+inner invariant, to be chosen), `SDLAFillPre` (`FillWindowPre` and `DeflateWindowInv` at the second `fill_window`
+call) and `SDTailPost`. Notes for `SDLAFillPre`: at a loop head `lookahead ≥ 3`, so `DeflateBaseRestExtra`'s
+`3 ≤ lookahead → insert = 0` gives `insert = 0`, which the loop does not change; the inserted `head` entries are
+`str < strstart'` (`strstart' = str` at the call), so `DeflateStrictHeadExtra`'s `hv = 0 ∨ hv + insert < strstart`
+is restored; the transfer from the loop-head window invariant is `dapiW_transfer` (changed fields `ins_h`,
+`strstart`, `lookahead`, plus the `prev` / `head` contents), so `QC` should carry the `StBytesOutside` frame of the
+state block, `NonPtrBytes` of `prev`, and the relaxed head bound `hv = 0 ∨ hv < str` with `hv < 2 * w_size`.
 -/
 
 namespace Zlib.Proof.DeflateApi
@@ -33,7 +42,7 @@ theorem sdQData_init {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rcases hhash with ⟨insH, hbits, hsz, hmask, hshift, hblk, hih_r, _, _, hhm_r, hsh_r, _, hh2, hh3, hh4, _, hh6,
     _, hhd_ptr, hhblk, _, hhperm, hhsize, _, hhba, hhrd⟩
   rcases hpos with ⟨_, _, _, _, st, _, lk, _, _, _, _, _, _, _, hw, wblk, _, _, _, _, hst, _, hlk, _, _, _, _, _, _, _,
-    _, _, _, _, hle2, _, _, _, _, _, _, _, _, hwblk, hwinit⟩
+    _, _, hle1, _, hle2, _, _, _, _, _, _, _, _, hwblk, hwinit⟩
   rw [hss] at hst; rw [hla] at hlk
   injection hst with e1; injection hlk with e2
   subst e1 e2
@@ -68,7 +77,40 @@ theorem sdQData_init {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     by vc_field_vals_tac, by vc_field_vals_tac, by vc_field_vals_tac, by vc_field_vals_tac, by vc_field_vals_tac,
     by vc_field_vals_tac, hb2, by omega, by omega, by omega, by omega, hwblk, by omega, hwinit _ (by omega), hpb,
     hpperm, hpsz, hprv_ba pblk hpb, hhblk, hhperm, hhsize, hhba, fun i hi => ?_, hsp, hsh, hph⟩, fun j hj => ?_⟩,
-    hS0, hstrm, rfl, by rw [hsbm]; rfl, hwp.symm ∘ (fun e => e.symm) |>.mt ?_ , hwh, ?_, hsb'.1, hsb'.2.2.1, hsb'.2.2.2⟩
-  all_goals sorry
+    hS0, hstrm, rfl, by rw [hsbm]; rfl, Ne.symm hsw, hwp, hwh, hsb'.1, hsb'.2.2.1, hsb'.2.2.2⟩
+  · obtain ⟨hv, h1, _⟩ := hhrd i hi
+    exact ⟨hv, h1⟩
+  · exact ⟨by omega, hwinit _ (by omega), by omega⟩
+
+/-- (inner core entry) The abstract core holds at the inner-loop entry. -/
+def SDLQCInit (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (QC : SymState → Nat → Nat → Mem → Prop) :
+    Prop :=
+  ∀ mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv (m : Mem) (la ss : Nat),
+    SDLHead prog gEnv m0 os0 (sdP prog gEnv m0 os0) mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff'
+      dlen' wsize hsize mA m4 m5 av nv m la ss →
+    QC (sdLIn dw dictB dictOff' dlen' sb soff w av nv ss (la - 2) m os) ss (la - 2) m
+
+theorem sdLQInit_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (QC : SymState → Nat → Nat → Mem → Prop)
+    (hqi : SDLQCInit prog gEnv m0 os0 QC) :
+    SDLQInit prog gEnv m0 os0 (sdP prog gEnv m0 os0) (sdQ prog gEnv QC) := by
+  intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv m la ss hH
+  obtain ⟨hp, hP, hla, _, hss⟩ := id hH
+  obtain ⟨_, hwinm, htcm, _, _⟩ := sdP_pin h hp hP
+  exact ⟨sb, soff, dw, by simp [sdLS1, sdRegsY], by simp [sdLS1, sdRegsY], hwinm,
+    sdQData_init h hwinm.1 htcm hp.2.2.2.2.1 hss hla,
+    hqi mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv m la ss hH⟩
+
+/-- `deflateSetDictionary_safe` from the inner invariant's core (`SDLQCInit`, `SDLQCStep`), the state at the
+second `fill_window` call (`SDLAFillPre`) and the tail's post (`SDTailPost`). -/
+theorem deflateSetDictionary_safe_of_core'' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0) (QC : SymState → Nat → Nat → Mem → Prop)
+    (hqci : SDLQCInit prog gEnv m0 os0 QC) (hqc : SDLQCStep prog gEnv m0 os0 QC)
+    (hfpre : SDLAFillPre prog gEnv m0 os0 (sdP prog gEnv m0 os0) (sdQ prog gEnv QC))
+    (hpost : SDTailPost prog gEnv m0 os0 (sdX prog gEnv m0 os0)) :
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
+  deflateSetDictionary_safe_of_core' h QC (sdLQInit_of h QC hqci) hqc hfpre hpost
 
 end Zlib.Proof.DeflateApi

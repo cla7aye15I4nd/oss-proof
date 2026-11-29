@@ -156,7 +156,7 @@ theorem dmInitFallB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       rw [hai3] at s_ai; injection s_ai with s_ai; subst s_ai
       exact ⟨fun _ => ⟨by decide, by decide⟩, fun _ _ _ _ _ hr => absurd hr (by decide),
         fun _ _ _ _ => ⟨fun _ => Or.inr (hLt _).1, fun _ _ => (hLt _).1⟩, fun _ _ _ _ hr => absurd rfl hr⟩
-  have hprog : DeflateProgressG0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] m10 := by
+  have hprog : DeflateProgressG prog gEnv m3 [.ptr sb soff, .int .i32 flush] m10 := by
     intro sb' soff' dw' fl aI0 aI' aO0 aO' ha hi _ _ _ h1 h2 _ _ _ _
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv3 hi; subst e

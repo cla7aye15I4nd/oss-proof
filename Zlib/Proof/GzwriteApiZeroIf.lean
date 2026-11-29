@@ -38,6 +38,8 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         readField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" fld) →
       readIntField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
       (GzwaRest prog.tags m3 gw.gzBid → GzwaRest prog.tags m4 gw.gzBid) →
+      (∀ s, readNatField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "size" = some s → 0 < s →
+        readNatField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" "size" = some s) →
       vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv retTy k
         { regs := R, stack := stk, mem := m4, os := os4 } (r1 :: rest))
     (hSz : List.lookup "gz_zero" stk = none := by rfl) :
@@ -62,7 +64,7 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · have hsk0 : skip = 0 := by
       have := congrArg BitVec.toInt hs0
       rw [BitVec.toInt_ofInt, Int.bmod_eq_of_le (by omega) (by omega)] at this; simpa using this
-    exact vcBranch_int_eq_zero hs0 (vcBranch_int_eq_zero rfl (Hc m3 os3 gw3 F0 (fun _ _ => rfl) (by rw [f10, hsk0]) id))
+    exact vcBranch_int_eq_zero hs0 (vcBranch_int_eq_zero rfl (Hc m3 os3 gw3 F0 (fun _ _ => rfl) (by rw [f10, hsk0]) id (fun _ h _ => h)))
   · refine vcBranch_int_ne_zero hs0 ?_
     rw [vcExprR_binary_mk, vcExprR_call_mk]
     unfold vcExprR
@@ -97,6 +99,13 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsz; exact hargsz.symm
       have hz' : gwz'.gzBid = gw.gzBid := hstepz.2.2.2.1.trans hz
       intro fld hfld; have := hfldz fld hfld; rw [hz, hz'] at this; exact this
+    have hszZ : ∀ s, readNatField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "size" = some s → 0 < s →
+        readNatField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" "size" = some s := by
+      obtain ⟨⟨⟨gwz, _, gwz', hargsz, _, _, hstepz, _, hszp, _, _⟩, _⟩, _⟩ := hpo
+      have hz : gwz.gzBid = gw.gzBid := by
+        simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsz; exact hargsz.symm
+      have hz' : gwz'.gzBid = gw.gzBid := hstepz.2.2.2.1.trans hz
+      intro s hs hp; have := hszp s (by rw [hz]; exact hs) hp; rw [hz'] at this; exact this
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
       obtain ⟨⟨⟨_, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
     subst hrv
@@ -124,6 +133,6 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
               rw [show (BitVec.ofInt 32 (-1)).toInt = -1 by decide]; exact h1
             exact absurd (BitVec.eq_of_toInt_eq h1') hr
         have := hskz hr0; rw [hz'] at this; exact this
-      exact vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl (Hc m4 os4 gw4 F34 hfz hsk4 hR34))
+      exact vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl (Hc m4 os4 gw4 F34 hfz hsk4 hR34 hszZ))
 
 end Zlib.Proof.GzwriteApi

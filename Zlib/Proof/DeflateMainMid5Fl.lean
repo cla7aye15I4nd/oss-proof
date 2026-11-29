@@ -279,7 +279,7 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · simp only [List.mem_singleton] at hr; subst hr
           exact Or.inr (Or.inl (h1 ▸ hstO))
       · exact hmapS b (hfootF b (Or.inr hmb))
-  have hprog : DeflateProgressG0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] m5 := by
+  have hprog : DeflateProgressG prog gEnv m3 [.ptr sb soff, .int .i32 flush] m5 := by
     intro sb' soff' dw fl aI0 aI' aO aO' ha hi hg f0 f5 h1 h2 h3 h4 hlt _
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv3 hi; subst e

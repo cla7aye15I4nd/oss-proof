@@ -55,7 +55,7 @@ theorem deflateReset_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os 
   have hdwF : dwF = dw1 := DeflateWitness.unique_of_alloc
     (Val.ptr.inj (Option.some.inj (hallocF.2.1.1.symm.trans halloc.2.1.1))).1 hallocF halloc
   subst hdwF
-  rcases hpo2 with ⟨⟨_, _, hlib2, sPtr, strmPtr2, dw2, harg2, hsp2, hready2, hinv2, hun2, hfp2, _, _⟩,
+  rcases hpo2 with ⟨⟨_, _, hlib2, sPtr, strmPtr2, dw2, harg2, hsp2, hready2, hinv2, hun2, hma2, hpl2, hml2, hfp2, _, _⟩,
     dwL, hargL, hhdL, heff2⟩
   subst hsp2
   injection harg2 with e2; injection e2 with e2a _
@@ -100,12 +100,14 @@ theorem deflateReset_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os 
         unfold readIntField?; rw [hun2' "last_flush" (by simp)]; unfold readIntField? at hlf1; exact hlf1
       exact Option.some.inj (r_lf.symm.trans this)
     have hbsS : bsS = (ssS : Int) := ((hinv2.2.2.2 lkS lv2 lf2 bsS ssS q7 r_lv r_lf q1 q5).2 hlf2).2
-    obtain ⟨_, _, _, _, _, _, ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      ⟨bs1, _, _, _, ss1, _, _, _, _, _, _, _, _, _, _, _, p1, _, _, _, p5, _⟩⟩, ⟨lb, _, _, _, _, _, _, _, _, r5, _, k1, k2, _, k4, _⟩, _⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, ⟨lb, _, _, _, _, _, _, _, _, r5, _, k1, k2, _, _, _⟩, _⟩ :=
       hready1.1
-    intro a b c d e f g1 g2 g3 g4 g5 g6
+    intro a b c d e f g k l n o g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11
     obtain rfl := Option.some.inj (g3.symm.trans q5)
     obtain rfl := Option.some.inj (g4.symm.trans q1)
+    obtain rfl := Option.some.inj (g11.symm.trans r_lf)
+    obtain rfl := Option.some.inj (g7.symm.trans hma2)
+    obtain rfl := Option.some.inj (g8.symm.trans hpl2)
     have tN : ∀ fld, fld ∈ (["level", "last_flush", "sym_next", "sym_end", "bi_valid"] : List String) →
         readNatField? prog.tags m2 (.ptr dw2.stBid 0) "internal_state" fld =
           readNatField? prog.tags m1 (.ptr dw2.stBid 0) "internal_state" fld := fun fld hf => by
@@ -115,11 +117,13 @@ theorem deflateReset_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os 
           readIntField? prog.tags m1 (.ptr dw2.stBid 0) "internal_state" fld := fun fld hf => by
       unfold readIntField?; rw [hun2' fld hf]
     rw [tN "sym_next" (by simp)] at g1; rw [tN "sym_end" (by simp)] at g2
-    rw [tI "level" (by simp)] at g5; rw [tI "bi_valid" (by simp)] at g6
+    rw [tI "bi_valid" (by simp)] at g6
+    obtain rfl := Option.some.inj (g1.symm.trans hslk1.1)
     have hb : b = (lb - 1) * 3 := by
       have := Option.some.inj (g2.symm.trans r5); omega
-    obtain ⟨i1, _, i3, i4⟩ := hslk1 a b ss1 bs1 e f g1 g2 p5 p1 g5 g6
-    exact ⟨i1, by rw [hbsS]; omega, i3, i4⟩
+    have i4 := hslk1.2 f g6
+    refine ⟨by omega, by rw [hbsS]; omega, fun _ => rfl, i4, fun h => absurd rfl h, fun h => by omega,
+      fun _ => rfl, fun _ => by omega, fun h _ => by omega, by rw [hlf2]; decide⟩
   refine ⟨⟨rfl, rfl, hlib2, .ptr sb soff, sb, soff, dw2, rfl, rfl, halloc, hinv2,
     hacc1.congr_block hsb2,
     (readNatField?_congr_block prog.tags hsb2).trans hti,

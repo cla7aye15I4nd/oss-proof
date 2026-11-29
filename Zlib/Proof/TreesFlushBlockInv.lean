@@ -226,18 +226,31 @@ theorem deflateStateInv_after_flush {tags : TypeEnv} {gEnv : Env}
     rw [hrn_un "strstart" (by simp [tfbCoreFields])] at f8
     rw [hrn_un "insert" (by simp [tfbCoreFields])] at f9
     exact hinv.2.1.2.2 ml ma lk lv sg lf bs ss ins f1 f2 f3 f4 f5 f6 f7 f8 f9
-  · intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
-    rw [hri_un "level" (by simp [tfbCoreFields])] at f1
-    rw [hrn_un "hash_size" (by simp [tfbCoreFields])] at f3
-    rw [hrn_un "w_size" (by simp [tfbCoreFields])] at f4
-    rw [hrn_un "strstart" (by simp [tfbCoreFields])] at f5
-    rw [hrn_un "insert" (by simp [tfbCoreFields])] at f6
-    have hm0 : mt = 0 := Option.some.inj (f2.symm.trans hmatch0)
-    subst hm0
-    obtain ⟨hh1, _⟩ := hinv.2.2.1 lv mtI hs ws ss ins f1 hmtI f3 f4 f5 f6
-    refine ⟨fun _ i hi => ?_, fun h => absurd h.2 (by decide)⟩
-    obtain ⟨hv, hrv, hlt⟩ := hh1 (hlvl_or lv mtI f1 hmtI) i hi
-    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhead_eq]; exact hrv, hlt⟩
+  · refine ⟨?_, ?_⟩
+    · intro lv mt hs ws ss ins f1 f2 f3 f4 f5 f6
+      rw [hri_un "level" (by simp [tfbCoreFields])] at f1
+      rw [hrn_un "hash_size" (by simp [tfbCoreFields])] at f3
+      rw [hrn_un "w_size" (by simp [tfbCoreFields])] at f4
+      rw [hrn_un "strstart" (by simp [tfbCoreFields])] at f5
+      rw [hrn_un "insert" (by simp [tfbCoreFields])] at f6
+      have hm0 : mt = 0 := Option.some.inj (f2.symm.trans hmatch0)
+      subst hm0
+      obtain ⟨hh1, _⟩ := hinv.2.2.1.1 lv mtI hs ws ss ins f1 hmtI f3 f4 f5 f6
+      refine ⟨fun _ i hi => ?_, fun h => absurd h.2 (by decide)⟩
+      obtain ⟨hv, hrv, hlt⟩ := hh1 (hlvl_or lv mtI f1 hmtI) i hi
+      exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhead_eq]; exact hrv, hlt⟩
+    · intro lv mt hs ws ss lk f1 f2 f3 f4 f5 f6
+      rw [hri_un "level" (by simp [tfbCoreFields])] at f1
+      rw [hrn_un "hash_size" (by simp [tfbCoreFields])] at f3
+      rw [hrn_un "w_size" (by simp [tfbCoreFields])] at f4
+      rw [hrn_un "strstart" (by simp [tfbCoreFields])] at f5
+      rw [hrn_un "lookahead" (by simp [tfbCoreFields])] at f6
+      have hm0 : mt = 0 := Option.some.inj (f2.symm.trans hmatch0)
+      subst hm0
+      obtain ⟨hh1, _⟩ := hinv.2.2.1.2 lv mtI hs ws ss lk f1 hmtI f3 f4 f5 f6
+      refine ⟨fun _ i hi => ?_, fun h => absurd h.2 (by decide)⟩
+      obtain ⟨hv, hrv, hlt⟩ := hh1 (hlvl_or lv mtI f1 hmtI) i hi
+      exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhead_eq]; exact hrv, hlt⟩
   · intro lk lv lf bs ss f1 f2 f3 f4 f5
     rw [hrn_un "lookahead" (by simp [tfbCoreFields])] at f1
     rw [hri_un "level" (by simp [tfbCoreFields])] at f2

@@ -27,7 +27,7 @@ theorem dCopyCoreChain_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     hoth9 hcntf hpcopy hbH hnext10 hoth10 hhcopy hbB hpout hmut11 hsB11 hnext12 hoth12 hbcopy hmut13 hsB13 hnext14
     hoth14 hscopy hbm15 hld15 hbm16 hld16 hbm17 hld17
   subst hbW hbP hbH hbB
-  have hsrc := hdw.2.2.1
+  have hsrc := hdw.2.2.1.1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨wbits, wsz, wmask, winSize, _, hws', _, _, _, _, hwpow, _,
     _, _, _, hprvp, hprvblk, hprval, _, ⟨insH, hbits, hsz', hmask, hshift, hblk, _, _, hhs, _, _, _, _, hhpow, _, _,
     _, _, hhp, hhblk, _, _, hhsize2, _, hhba, _⟩, _⟩, _⟩ := hdw.1

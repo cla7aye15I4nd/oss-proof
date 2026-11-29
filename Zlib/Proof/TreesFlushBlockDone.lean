@@ -18,7 +18,8 @@ def tfbPostFields : List String :=
    "last_flush", "w_size", "w_bits", "w_mask", "window", "window_size", "strstart",
    "block_start", "lookahead", "match_available", "match_length", "prev_length",
    "match_start", "prev_match", "insert", "slid", "high_water", "pending_out",
-   "pending_buf", "pending_buf_size", "sym_buf", "lit_bufsize", "sym_end", "strm"]
+   "pending_buf", "pending_buf_size", "sym_buf", "lit_bufsize", "sym_end", "strm",
+   "head", "prev", "ins_h", "hash_size", "hash_bits", "hash_mask", "hash_shift"]
 
 /-- `z_stream_s` fields unchanged by `_tr_flush_block` (everything but `data_type`). -/
 def tfbStrmFields : List String :=

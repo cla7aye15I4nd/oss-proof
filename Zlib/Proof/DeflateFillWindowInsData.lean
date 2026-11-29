@@ -44,7 +44,9 @@ def FwInsData (tags : TypeEnv) (m0 m1 : Mem) (os : OSState) (dw : DeflateWitness
     FwHashState tags m1 dw.headBid dw.prevBid (hm + 1) (2 ^ wk) S ins A B) ∧
   (∀ i < hm + 1, ∃ hv : BitVec 16,
     Sem.readVal tags m1 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv)) ∧
-  (∀ len, NonPtrBytes m0 dw.prevBid len → NonPtrBytes m1 dw.prevBid len)
+  (∀ len, NonPtrBytes m0 dw.prevBid len → NonPtrBytes m1 dw.prevBid len) ∧
+  (∀ A B T, S + 2 ≤ T + ins → FwHorizon tags m0 dw.headBid (hm + 1) (2 ^ wk) T A B →
+    FwHorizon tags m1 dw.headBid (hm + 1) (2 ^ wk) T A B)
 
 /-- A `u16` store into `[lo, lo + 2)` that reads back as an integer keeps the block non-pointer. -/
 theorem fw_nonPtr_mut {tags : TypeEnv} {m m' : Mem} {b : BlockId} {blk : Block} {lo len : Nat}
@@ -131,7 +133,7 @@ theorem fwInsData_step {tags : TypeEnv} {m0 m1 mA m1' m2 m3 : Mem} {os : OSState
   obtain ⟨_, ⟨pblk', hpb', _⟩, ⟨hblk', hhb', _⟩⟩ := fwIns_blocks hst hd.2.2.2.2.2.1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hIS, _, hS2w, _, _, _, _, _, _, _, _, _, _, _,
     _, hne_sp, hne_sh, _, _, hne_ph⟩ := hst
-  obtain ⟨hs1, hfeq, _, _, ⟨w, hw, hbo⟩, heff, hhash, hrd, hnp⟩ := hd
+  obtain ⟨hs1, hfeq, _, _, ⟨w, hw, hbo⟩, heff, hhash, hrd, hnp, hhz⟩ := hd
   have hf_ins : internalStateSchema.field? "insert" = some ⟨"insert", 5932, .typedef "uInt" (.int .u32), 4, 4⟩ := by
     deflate_schema_field_tac
   have hA_hd : mA.blocks dw.headBid = m1.blocks dw.headBid :=
@@ -150,7 +152,7 @@ theorem fwInsData_step {tags : TypeEnv} {m0 m1 mA m1' m2 m3 : Mem} {os : OSState
   have hstr2w : S - ins < 2 * 2 ^ wk := by omega
   have hstr16 : S - ins < 65536 := by omega
   refine ⟨hs3, fun f h1 h2 => ?_, FieldVals.set_self _ _ _,
-    ⟨H', by rw [FieldVals.set_ne _ _ (by decide), FieldVals.set_self], hH'⟩, ?_, ?_, ?_, ?_, ?_⟩
+    ⟨H', by rw [FieldVals.set_ne _ _ (by decide), FieldVals.set_self], hH'⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [FieldVals.set_ne _ _ h1, FieldVals.set_ne _ _ h2]; exact hfeq f h1 h2
   · have hbA := StBytesOutside.trans hs1.blk_some hbo shbA.bytesOut
     have hb2 := StBytesOutside.of_blocks_eq hm2_st hbA
@@ -195,5 +197,10 @@ theorem fwInsData_step {tags : TypeEnv} {m0 m1 mA m1' m2 m3 : Mem} {os : OSState
       fw_nonPtr_mut hpbC (by have : (S - ins) % 2 ^ wk < 2 ^ wk := Nat.mod_lt _ (Nat.two_pow_pos wk); omega)
         hmut1 ⟨hv, hrd_same1⟩ h1
     exact NonPtrBytes.congr_block h3_pv (NonPtrBytes.congr_block h2_pv h2)
+  · intro A B T hT h0
+    have hA := FwHorizon.congr_blocks hA_hd (hhz A B T (by omega) h0)
+    have h2 := FwHorizon.insert_step (insH := H'.toNat) (str := S - ins) hstr16 (by omega) hrd_same2
+      (fun i hi hne => (hrd_oth2 i hne (by omega)).trans (readVal_eq_of_blocks_eq tags h1'_hd _ _)) hA
+    exact FwHorizon.congr_blocks h3_hd h2
 
 end Zlib.Proof

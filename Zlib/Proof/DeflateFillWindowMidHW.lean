@@ -220,13 +220,26 @@ theorem fw_hw_winL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hN _ (by decide)] at f2 f3 f4 f5 f6
     have hc := hchain lv mt w' hs' s'' i'' f1 f2 f3 f4 f5 f6
     exact ⟨fun hc1 => (hc.1 hc1).congr_blocks hhd3 hpv3, fun hc2 => (hc.2 hc2).congr_blocks hhd3 hpv3⟩
+  have hhz' : DeflateHeadHorizon prog.tags m3 dw := by
+    intro lv mt hs' w' s'' l'' f1 f2 f3 f4 f5 f6
+    rw [hI _ (by decide)] at f1
+    rw [hN _ (by decide)] at f2 f3 f4 f5
+    have el : look = l'' := Option.some.inj (r3_lk.symm.trans f6)
+    subst el
+    have hz := hstrict.2 lv mt hs' w' s'' _ f1 f2 f3 f4 f5 r_lk0
+    refine ⟨fun hc1 i hi => ?_, fun hc2 i hi => ?_⟩
+    · obtain ⟨v0, hr0, hc0⟩ := hz.1 hc1 i hi
+      exact ⟨v0, by rw [readVal_eq_of_blocks_eq prog.tags hhd3]; exact hr0, by omega⟩
+    · obtain ⟨v0, hr0, hc0⟩ := hz.2 hc2 i hi
+      exact ⟨v0, by rw [readVal_eq_of_blocks_eq prog.tags hhd3]; exact hr0, by omega⟩
   have hstrict' : DeflateStrictHeadExtra' prog.tags m3 dw := by
-    show DeflateStrictHeadExtra prog.tags m3 dw
-    dsimp only [DeflateStrictHeadExtra]
+    refine ⟨?_, hhz'⟩
+    show DeflateStrictHeadCore prog.tags m3 dw
+    dsimp only [DeflateStrictHeadCore]
     intro lv mt hs' w' s'' i'' f1 f2 f3 f4 f5 f6
     rw [hI _ (by decide)] at f1
     rw [hN _ (by decide)] at f2 f3 f4 f5 f6
-    have hc := hstrict lv mt hs' w' s'' i'' f1 f2 f3 f4 f5 f6
+    have hc := hstrict.1 lv mt hs' w' s'' i'' f1 f2 f3 f4 f5 f6
     refine ⟨fun hc1 i hi => ?_, fun hc2 => (hc.2 hc2).congr_blocks hhd3 hpv3⟩
     obtain ⟨v0, hr0, hc0⟩ := hc.1 hc1 i hi
     exact ⟨v0, by rw [readVal_eq_of_blocks_eq prog.tags hhd3]; exact hr0, hc0⟩

@@ -42,7 +42,8 @@ def FwMidW2 (prog : Prog) (gEnv : Env) (dw : DeflateWitness) (sb : BlockId) (sof
     readNatField? prog.tags m' sPtr "internal_state" "matches" = some mt1 ∧
     ins1 ≤ s ∧ ih1 < hsize1 ∧ (3 ≤ look → ins1 = 0) ∧
     NonPtrBytes m' dw.prevBid (2 * wsize1) ∧
-    FwHashState prog.tags m' dw.headBid dw.prevBid hsize1 wsize1 s ins1 (lv1 ≠ 0 ∨ mt1 = 0) (lv1 = 0 ∧ mt1 = 1)
+    FwHashState prog.tags m' dw.headBid dw.prevBid hsize1 wsize1 s ins1 (lv1 ≠ 0 ∨ mt1 = 0) (lv1 = 0 ∧ mt1 = 1) ∧
+    FwHorizon prog.tags m' dw.headBid hsize1 wsize1 (s + look) (lv1 ≠ 0 ∨ mt1 = 0) (lv1 = 0 ∧ mt1 = 1)
 
 /-- `FwPost0L` with `FwMidW2`. -/
 def FwPost0L2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -129,7 +130,7 @@ theorem fw_post0L2_hw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst hos
   obtain ⟨mV, stb1, lV, lkM, sM, hwM, wzM, wblkM, ins1, ih1, hsize1, wsize1, mt1, lv1, hwinV, hrel, hsbSV, hpmeta1,
     hhmeta1, hboV, hst1, r_lkV, hlV, r_lkM, r_ssM, r_hwM, r_wzM, hfitM, _, _, hwbM, hwpM, _, _, hinitM, r_ins1, r_ih1,
-    r_hs1, r_ws1, r_lv1, r_mt1, hins1, hih1, h3M, hnp1, hhs1⟩ := hwin1
+    r_hs1, r_ws1, r_lv1, r_mt1, hins1, hih1, h3M, hnp1, hhs1, hhz1⟩ := hwin1
   have e_s : sM = s := Option.some.inj (r_ssM.symm.trans r_ss)
   have e_l : lkM = look := Option.some.inj (r_lkM.symm.trans r_lk)
   have e_h : hwM = hw := Option.some.inj (r_hwM.symm.trans r_hw)
@@ -139,7 +140,7 @@ theorem fw_post0L2_hw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsbne : sb ≠ dw.stBid := fun e => hsbn (e ▸ by simp [DeflateWitness.ownedList])
   obtain ⟨hwin3, hframe, r3_hw, hF, heff13⟩ :=
     fw_hw_winL2 h hwinV hrel hpmeta1 hhmeta1 hboV hst1 r_lkV hlV hfitM hinitM r_ins1 r_ih1 r_hs1 r_ws1 r_lv1 r_mt1
-      hins1 hih1 h3M hnp1 hhs1 hsbn hsbSV r_ss r_lk r_hw r_wz hwb hnext e2 hwb2 hbw shb hv
+      hins1 hih1 h3M hnp1 hhs1 hhz1 hsbn hsbSV r_ss r_lk r_hw r_wz hwb hnext e2 hwb2 hbw shb hv
   have hown : ∀ x, x ∉ dw.ownedList → x ≠ dw.winBid ∧ x ≠ dw.stBid := fun x hx =>
     ⟨fun e => hx (e ▸ by simp [DeflateWitness.ownedList]), fun e => hx (e ▸ by simp [DeflateWitness.ownedList])⟩
   have hsb3 : m3.blocks sb = m1.blocks sb := hframe sb (hown sb hsbn).1 (hown sb hsbn).2 hsbS

@@ -26,7 +26,7 @@ def FwInsExitP2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
                 (.int .u32 r) dw.stBid = fwStrRegs (S' - I0') vws' vmore' vn' dw'.stBid →
             FwInsStatic prog.tags mA dw' S' L' I0' hsh' hm' wk' vals0' wblk' pblk' hblk' →
             FwInsData prog.tags mA m1 osL dw' S' I0' ins' hm' wk' vals0' vals1 →
-            ins' ≤ I0' → (ins' = 0 ∨ L' + ins' < 3) →
+            ins' ≤ I0' → (ins' = 0 ∨ L' + ins' < 3) → 2 ≤ L' + ins' →
             FwPost0L2 prog gEnv m0 os0 m os dw m1 osL ∧
               TypedCell prog.tags m1 (.ptr sb soff) (.structTy "z_stream_s"))
 
@@ -38,9 +38,9 @@ theorem fw_insExit_of_P2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hstrmM : readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff)) :
     FwInsExit h userExt m os dw wsize more r mL osL valsL strstart lookL ins hsh hm := by
   intro mA b0 H hH shbA dw' vws' vmore' vn' S' L' I0' ins' hsh' hm' wk' vals0' vals1 wblk' pblk' hblk' m1 hregs hst
-    hd hle hor
+    hd hle hor hge
   obtain ⟨hp, htc1⟩ := hP mA b0 H hH shbA dw' vws' vmore' vn' S' L' I0' ins' hsh' hm' wk' vals0' vals1 wblk' pblk'
-    hblk' m1 hregs hst hd hle hor
+    hblk' m1 hregs hst hd hle hor hge
   injection hregs with _ h2
   simp only [fwRegs, List.cons.injEq, Prod.mk.injEq, Val.ptr.injEq] at h2
   obtain ⟨⟨_, rfl, _⟩, ⟨_, rfl, _⟩, ⟨_, rfl, _⟩, ⟨_, ⟨hstq, _⟩, _⟩, _⟩ := h2

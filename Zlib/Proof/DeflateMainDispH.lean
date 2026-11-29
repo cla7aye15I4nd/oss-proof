@@ -1,4 +1,7 @@
-import Zlib.Proof.DeflateMainSafeW3
+import Zlib.Proof.DeflateMainDBRet
+import Zlib.Proof.DeflateMainDBFin
+import Zlib.Proof.DeflateMainDBRetT
+import Zlib.Proof.DeflateMainSemTop
 
 /-!
 # `deflate()` — the dispatch with a trivial `CLEAR_HASH` loop annotation (`Zlib.Proof.DeflateMainDispH`)
