@@ -123,7 +123,7 @@ noncomputable def gzCompSpecM {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       (GzInitPre prog gEnv m0 os0) PI)
     (hI : ∀ m os args rv m1 os1, PI m os args rv m1 os1 → FrozenGzInitPost prog gEnv m0 os0 m os args rv m1 os1)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (A0 A2 : LoopAnn) (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)

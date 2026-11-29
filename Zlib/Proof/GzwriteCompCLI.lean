@@ -92,7 +92,7 @@ theorem gzw_cli_hli {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 /-- **`gz_comp` termination for the concrete loop invariant**, from the single `deflate` hypothesis `hLFO`. -/
 theorem gzw_compTerm_cli {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (hLFO : GzwLFOHyp prog gEnv m0 os0) : GzCompTermHyp prog gEnv m0 os0 (GzwCLI prog gEnv m0 os0) :=
-  gzCompTermHyp_of_lex (gzw_compTermLex hLFO (fun _ _ _ _ _ _ H => gzw_cli_hli H))
+    : GzCompTermHyp prog gEnv m0 os0 (GzwCLI prog gEnv m0 os0) :=
+  gzCompTermHyp_of_lex (gzw_compTermLex (fun _ _ _ _ _ _ H => gzw_cli_hli H))
 
 end Zlib.Proof

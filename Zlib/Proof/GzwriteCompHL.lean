@@ -66,7 +66,7 @@ def GzwCLDeflHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (_cfg : A
     StructAt prog.tags mp gw.gzBid 136 zStreamSchema true FieldVals.empty ∧
     (∃ ao, readNatField? prog.tags mp (.ptr gw.gzBid 136) "z_stream_s" "avail_out" = some ao) ∧
     DeflatePre prog gEnv m0 os0 mp osp [.ptr gw.gzBid 136, .int .i32 flush] ∧
-    ∀ rv m' os', DeflatePostW prog gEnv m0 os0 mp osp [.ptr gw.gzBid 136, .int .i32 flush] rv m' os' →
+    ∀ rv m' os', GzwDeflPostX prog gEnv m0 os0 mp osp [.ptr gw.gzBid 136, .int .i32 flush] rv m' os' →
       ∃ r : BitVec 32, rv = .int .i32 r ∧
         (r = BitVec.ofInt 32 (-2) → ∀ (sb : BlockId) (hle : m'.nextBlock ≤ sb) (base : UInt64),
           GzErrorCorePre prog gEnv m0 os0 (gzwCorruptMem m' sb hle base) os'
@@ -101,10 +101,9 @@ theorem gzwCompLoopHyp_cli {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       HX m os gw flush hpre mm osm hE⟩
 
 /-- The annotation config of `gz_comp` with the concrete loop invariant and termination measure. -/
-noncomputable def gzwCompCfgC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (hLFO : GzwLFOHyp prog gEnv m0 os0) : AnnConfig :=
+noncomputable def gzwCompCfgC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : AnnConfig :=
   gzCompCfg (gzCompDirAnn (GzDirInvE prog os0) prog.tags) (gzCompPendAnn (GzPendInv prog os0) prog.tags)
-    (GzwCLI prog gEnv m0 os0) (Classical.choose (gzw_compTerm_cli hLFO))
+    (GzwCLI prog gEnv m0 os0) (Classical.choose (gzw_compTerm_cli (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0)))
 
 /-- **`gz_comp` against `GzCompPostC`** with direct mode, `reset`, the loop entry and termination discharged;
 remaining: the three per-iteration obligations of the compressed loop. -/
@@ -113,20 +112,19 @@ noncomputable def gzCompSpec6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
       (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hLFO : GzwLFOHyp prog gEnv m0 os0)
-    (HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
+    (HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0)
       (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts)
-    (HD : GzwCLDeflHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
+    (HD : GzwCLDeflHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0)
       (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts)
-    (HX : GzwCLExitHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
+    (HX : GzwCLExitHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0)
       (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=
   gzCompSpec5 h userExt hInit2 D R (gzCompPendAnn (GzPendInv prog os0) prog.tags) (GzwCLI prog gEnv m0 os0)
-    (gzw_compTerm_cli hLFO) (gzwCompLoopHyp_cli HF HD HX)
+    gzw_compTerm_cli (gzwCompLoopHyp_cli HF HD HX)
 
 /-- **`gz_vacate`** (frozen post) from the coherent `gz_comp` spec. -/
 noncomputable def gzVacateSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

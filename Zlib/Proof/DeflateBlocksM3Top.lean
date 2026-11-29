@@ -18,27 +18,15 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 def dbM3_BlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args ret m' os' ∧
-  (∀ (sp : Val) (flush : BitVec IntKind.i32.bits), args = [sp, .int .i32 flush] →
-    ret = .int .u32 1 → flush.toInt ≠ 0 ∧ flush.toInt ≠ 4) ∧
-  ∀ (stBid : BlockId) (flush : BitVec IntKind.i32.bits), args = [.ptr stBid 0, .int .i32 flush] →
-    ∀ r : BitVec IntKind.u32.bits, ret = .int .u32 r → (r.toInt = 2 ∨ r.toInt = 3) →
-      dbN2_Fin prog.tags m' stBid
+  ∀ (sp : Val) (flush : BitVec IntKind.i32.bits), args = [sp, .int .i32 flush] →
+    ret = .int .u32 1 → flush.toInt ≠ 0 ∧ flush.toInt ≠ 4
 
 theorem dbM3_post_of_O {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os') :
     dbM3_BlockPost prog gEnv m0 os0 m os args rv m' os' := by
   obtain ⟨hF, hx⟩ := hpo
-  refine ⟨hF, fun sp fl ha hr => ⟨?_, (hx (Or.inl hr) sp fl ha).1 hr⟩, fun stB fl ha r hret hr23 => ?_⟩
-  rotate_left
-  · subst hret
-    rcases hr23 with h | h
-    · have e : r = 2 := BitVec.eq_of_toInt_eq (by rw [h]; decide)
-      subst e
-      exact (hx (Or.inr (Or.inl rfl)) _ fl ha).2 (by decide) stB rfl
-    · have e : r = 3 := BitVec.eq_of_toInt_eq (by rw [h]; decide)
-      subst e
-      exact (hx (Or.inr (Or.inr rfl)) _ fl ha).2 (by decide) stB rfl
+  refine ⟨hF, fun sp fl ha hr => ⟨?_, hx hr sp fl ha⟩⟩
   rcases hF with ⟨⟨_, _, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, _, _, hret, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -54,13 +42,7 @@ theorem dbM3_O_of_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
     (hpo : dbM3_BlockPost prog gEnv m0 os0 m os args rv m' os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os' :=
-  by
-  refine ⟨hpo.1, fun hr sp fl ha => ⟨fun h1 => (hpo.2.1 sp fl ha h1).2, fun hne stB hsp => ?_⟩⟩
-  subst hsp
-  rcases hr with h | h | h
-  · exact absurd h hne
-  · exact hpo.2.2 stB fl ha 2 h (Or.inl (by decide))
-  · exact hpo.2.2 stB fl ha 3 h (Or.inr (by decide))
+  ⟨hpo.1, fun hr sp fl ha => (hpo.2 sp fl ha hr).2⟩
 
 /-- Retype a frozen call spec along a post equivalence. -/
 noncomputable def dbM3_convPost {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {fn : FnDef}

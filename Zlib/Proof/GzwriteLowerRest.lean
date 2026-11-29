@@ -221,4 +221,86 @@ theorem gzw_vacate_r1_avail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (ha' : readNatField? prog.tags m' (.ptr gz 136) "z_stream_s" "avail_in" = some a') : a' ≤ a :=
   hpo.2.2.2 gz a a' rfl rfl ha ha'
 
+/-- (From the frozen `deflate` spec.) **`gz_zero`, closed, with the rest point**: parameters the `deflate`-family specs and the two `deflate` facts
+only. -/
+noncomputable def gzZeroSpecCFRWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hFin : GzwFinHyp prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
+      (GzZeroPre prog gEnv m0 os0) (GzZeroPostCR prog gEnv m0 os0) :=
+  (gzZeroSpecCQ h userExt (gzInitSpecC h userExt hInit2) (fun _ _ _ _ _ _ hp => ⟨hp.1, hp.2.1⟩)
+      (fun _ _ gz _ _ _ hp => hp.2.2 gz rfl) (gzCompSpecCWF h userExt hInit2 D R hFin)).weakenPost
+    (fun _ _ _ _ _ _ _ hpo => gzw_zeroCQ_to_R hpo)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_frozenZeroPost_stack ⟨h1, h2, h3, h4, h5⟩ hp (gzw_zeroR_to_CQ hpo).1.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_zeroCQ_to_R (gzw_zeroPostCQ_drop ⟨h1, h2, h3, h4, h5⟩
+      (gzw_frozenZeroPost_stack ⟨h1, h2, h3, h4, h5⟩ hp (gzw_zeroR_to_CQ hpo).1.1).2.1 hp (gzw_zeroR_to_CQ hpo)))
+
+/-- (From the frozen `deflate` spec.) **`gz_vacate`, closed, against `GzwVacatePostR`** (frozen post, coherent step, rest point → `0`,
+return `1` → `avail_in` does not grow). -/
+noncomputable def gzVacateSpecCFRWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hFin : GzwFinHyp prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
+      (GzVacatePre prog gEnv m0 os0) (GzwVacatePostR prog gEnv m0 os0) :=
+  gzVacateSpecR h userExt (gzCompSpecCWF h userExt hInit2 D R hFin)
+
+/-- (From the frozen `deflate` spec.) **`gz_vacate`, closed, against the upper agent's `GzwaVacatePostR`** (restated as `GzwVacatePostRA`). -/
+noncomputable def gzVacateSpecCFRaWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hFin : GzwFinHyp prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
+      (GzVacatePre prog gEnv m0 os0) (GzwVacatePostRA prog gEnv m0 os0) :=
+  (gzVacateSpecCFRWF h userExt hInit2 D R hFin).weakenPost
+    (fun _ _ _ _ _ _ _ hpo => ⟨hpo.1, hpo.2.1, hpo.2.2.1⟩)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => frozenGzVacatePost_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_vacatePostRA_drop ⟨h1, h2, h3, h4, h5⟩
+      (frozenGzVacatePost_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1).2.1 hp hpo)
+
+/-! ## Dropped handle blocks are freed -/
+
+/-- Any relaxed frozen step frees the blocks it drops from the witness (the `freed` set of its `OSLocalEffect`). -/
+theorem gzw_step_drop_freed {c : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {gw : GzWitness} {m' : Mem} {os' : OSState} {gw' : GzWitness}
+    (S : FrozenGzWriteStepPostCore c prog gEnv m0 os0 m os gw m' os' gw') :
+    ∀ b ∈ gw.ownedList, b ∉ gw'.ownedList → m'.blocks b = none := by
+  intro b hb hnb
+  obtain ⟨_, _, heff, _⟩ := S.2
+  obtain ⟨_, _, _, hnone⟩ := heff.2.2.2.2.2.2.2.1 b ⟨hb, hnb⟩
+  exact hnone
+
+/-- The upper agent's `GzwaZeroDropHyp`, restated. -/
+theorem gzw_zeroDrop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    ∀ (m : Mem) (os : OSState) (gw : GzWitness) (rv : Val) (m' : Mem) (os' : OSState) (gw' : GzWitness),
+      GzZeroPostCR prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' →
+      FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw' →
+      ∀ b ∈ gw.ownedList, b ∉ gw'.ownedList → m'.blocks b = none :=
+  fun _ _ _ _ _ _ _ _ S => gzw_step_drop_freed S
+
+/-- The upper agent's `GzwaCompDropHyp`, restated. -/
+theorem gzw_compDrop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    ∀ (m : Mem) (os : OSState) (gw : GzWitness) (fl : BitVec 32) (rv : Val) (m' : Mem) (os' : OSState)
+      (gw' : GzWitness),
+      GzwriteWr.GzCompPostC2 prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .int .i32 fl] rv m' os' →
+      FrozenGzWriteStepPostCore false prog gEnv m0 os0 m os gw m' os' gw' →
+      ∀ b ∈ gw.ownedList, b ∉ gw'.ownedList → m'.blocks b = none :=
+  fun _ _ _ _ _ _ _ _ _ S => gzw_step_drop_freed S
+
 end Zlib.Proof.Gzwrite

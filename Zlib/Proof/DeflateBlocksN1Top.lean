@@ -314,14 +314,20 @@ noncomputable def dbN1_deflateSlowSpecS {prog : Prog} {gEnv : Env} {m0 : Mem} {o
   exact ⟨⟨q.1, _, flush, lvl, stg, ha, (readIntField?_congr_block _ heq).trans hl, hl4,
     (readIntField?_congr_block _ heq).trans hs1, hs2, hs3⟩, q.2⟩
 
-/-- The Phase-2 block-post clauses the chain does not prove yet (the finish clause is proved, N2, via
-`dbM3_X` / `dbN2_Fin`): clause 21 (`need_more` with output space → nothing pending), clause 23 (strict emit-tuple decrease whenever output was produced and `r ∈ {0,1}`), and
+/-- The Phase-2 block-post clauses the chain does not prove yet: the finish clause (`r ∈ {2,3}` →
+`match_available = 0 ∧ sym_next = 0 ∧ block_start = strstart`), clause 21 (`need_more` with output space →
+nothing pending), clause 23 (strict emit-tuple decrease whenever output was produced and `r ∈ {0,1}`), and
 the M6-pinned footprint witness. -/
 def dbN1_PostOpen (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (args : List Val) (ret : Val)
     (m' : Mem) (os' : OSState) : Prop :=
   ∀ (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (r : BitVec IntKind.u32.bits) sb soff,
     args = [.ptr stBid 0, .int .i32 flush] → ret = .int .u32 r →
     readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+    (r.toInt = 2 ∨ r.toInt = 3 →
+      readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "match_available" = some 0 ∧
+      readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "sym_next" = some 0 ∧
+      readIntField? prog.tags m' (.ptr stBid 0) "internal_state" "block_start" =
+        (readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "strstart").map Nat.cast) ∧
     (r.toInt = 0 → ∀ aO' p', readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some aO' →
       readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "pending" = some p' → aO' ≠ 0 → p' = 0) ∧
     (∀ (dw : DeflateWitness) aI aI' aO aO', dw.stBid = stBid → 0 ≤ flush.toInt → flush.toInt ≤ 5 →
@@ -352,17 +358,16 @@ theorem dbN1_frozenPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,
-      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, _hslk⟩, _fz⟩, hx, hfx⟩ := hpo.1
+      hr13, hr1, hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, _hslk⟩, _fz⟩, hx⟩ := hpo.1
   subst hsp hstrm
   have hstrmR := hinv.1.2.2.2.2.2.2.2.1
-  obtain ⟨of21, of23, dw2, nO2, aO2, aO2', mr, mb, e2, hinv2, f3, f4, f5, heff, htouch⟩ :=
+  obtain ⟨of1, of21, of23, dw2, nO2, aO2, aO2', mr, mb, e2, hinv2, f3, f4, f5, heff, htouch⟩ :=
     ho dw.stBid flush r sb soff hargs hret hstrmR
   have hslN : DeflateRestSlack prog.tags m' dw := hsl dw (by rw [hargs]; rfl)
   refine ⟨⟨hos, hlib, _, flush, _, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO', look', mav', pend', r,
     hargs, rfl, rfl, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao, r_ni', r_ai', r_no', r_ao',
     r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt, hr13,
-    fun h => ⟨Option.some.inj (r_mav'.symm.trans (hfx _ flush hargs r hret h).1),
-      (hfx _ flush hargs r hret h).2.1, (hfx _ flush hargs r hret h).2.2⟩,
+    fun h => ⟨Option.some.inj (r_mav'.symm.trans (of1 h).1), (of1 h).2.1, (of1 h).2.2⟩,
     fun h1 => ⟨hr1 h1, ?_⟩,
     fun h0 hne => of21 h0 aO' pend' r_ao' r_pd' hne,
     fun _ _ _ h6 => absurd rfl ((he _ _ hargs).1 666 h6),

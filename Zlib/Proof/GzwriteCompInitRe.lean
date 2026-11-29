@@ -45,7 +45,7 @@ theorem gzComp_rest4C {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) PI)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (A0 A2 : LoopAnn) (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)
@@ -232,7 +232,7 @@ theorem gzComp_body_of_residualC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
       (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (A0 A2 : LoopAnn) (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)
@@ -329,7 +329,7 @@ noncomputable def gzCompSpecOfResC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
       (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (A0 A2 : LoopAnn) (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)
@@ -358,29 +358,28 @@ noncomputable def gzCompSpecOfResC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
 
 /-- **`gz_comp` against `GzCompPostC2R`, closed**: parameters the `deflate`-family specs and the two `deflate`
 facts only. -/
-noncomputable def gzCompSpecC2R {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+noncomputable def gzCompSpecC2RX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
       (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
-      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0) :
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC2R prog gEnv m0 os0) :=
   let C := (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts
-  let HT := gzw_compTerm_cli hLFO
+  let HT := gzw_compTerm_cli (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0)
   let A2 := gzCompPendAnn (GzPendInv prog os0) prog.tags
   let LI := GzwCLI prog gEnv m0 os0
-  have HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO) C :=
-    gzw_cl_flush h userExt hInit2 D R hLFO (gzw_cl_pendErr h userExt) (gzw_cl_pendExit h)
+  have HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0) C :=
+    gzw_cl_flush h userExt hInit2 D R (gzw_cl_pendErr h userExt) (gzw_cl_pendExit h)
   have HE : GzwCLCorruptHyp prog gEnv m0 os0 := gzw_cl_corrupt h
-  have HD : GzwCLDeflHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO) C :=
+  have HD : GzwCLDeflHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0) C :=
     gzw_cl_defl h (gzw_cl_deflPre h) HE (gzw_cl_deflStep h) _ _
   have HIn : GzwCLExitInHyp prog gEnv m0 os0 := gzw_cl_exitIn
   have HFT : GzwCLFinishTailHyp prog gEnv m0 os0 := gzw_cl_finishTail h HIn
-  have HX : GzwCLExitHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO) C := gzw_cl_exit h hFin HIn HFT _ _
+  have HX : GzwCLExitHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0) C := gzw_cl_exit h HIn HFT _ _
   have HL : GzwCompLoopHyp prog gEnv m0 os0 userExt
       (gzCompCfg (gzCompDirAnn (GzDirInvE prog os0) prog.tags) A2 LI (Classical.choose HT)) C LI :=
     gzwCompLoopHyp_cli HF HD HX
@@ -392,6 +391,34 @@ noncomputable def gzCompSpecC2R {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     gzwCompMainHyp_of2 h userExt _ D R A2 LI _ (gzwCompMainHyp2_of3 h userExt _ _ LI HM3)
   gzCompSpecOfResC2 h userExt hInit2 D R _ A2 LI HT
     (fun m os gw flush hp => gzw_comp_residualC h _ _ LI HM m os gw flush hp)
+
+/-- **`gz_comp` against `GzCompPostC2R`, closed**. -/
+noncomputable def gzCompSpecC2R {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC2R prog gEnv m0 os0) :=
+  gzCompSpecC2RX h userExt hInit2 (gzwDeflXOfW D hLFO hFin) R
+
+/-- **`gz_comp` against `GzCompPostC2R`, closed**, from the frozen `deflate` spec. -/
+noncomputable def gzCompSpecC2RWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hFin : GzwFinHyp prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC2R prog gEnv m0 os0) :=
+  gzCompSpecC2RX h userExt hInit2 (gzwDeflXOfWF D hFin) R
 
 /-- **`gz_comp` against `GzwriteWr.GzCompPostC2`, closed** (no `HI`). -/
 noncomputable def gzCompSpecC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -406,6 +433,23 @@ noncomputable def gzCompSpecC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzwriteWr.GzCompPostC2 prog gEnv m0 os0) :=
   (gzCompSpecC2R h userExt hInit2 D R hLFO hFin).weakenPost (fun _ _ _ _ _ _ _ hpo => hpo.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzCompPostC_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_compPostC2_drop ⟨h1, h2, h3, h4, h5⟩
+      (gzCompPostC_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1).2.1 hp hpo)
+
+/-- **`gz_comp` against `GzwriteWr.GzCompPostC2`, closed**, from the frozen `deflate` spec. -/
+noncomputable def gzCompSpecC2WF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hFin : GzwFinHyp prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
+      (GzCompPre prog gEnv m0 os0) (GzwriteWr.GzCompPostC2 prog gEnv m0 os0) :=
+  (gzCompSpecC2RWF h userExt hInit2 D R hFin).weakenPost (fun _ _ _ _ _ _ _ hpo => hpo.1)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzCompPostC_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1)
     (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_compPostC2_drop ⟨h1, h2, h3, h4, h5⟩
       (gzCompPostC_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1).2.1 hp hpo)

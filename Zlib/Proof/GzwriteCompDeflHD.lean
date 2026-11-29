@@ -23,7 +23,7 @@ def GzwCLCorruptHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop
     GzCompPre prog gEnv m0 os0 mE osE [.ptr gw.gzBid 0, .int .i32 flush] →
   ∀ mm osm, GzwCompLoopEntry prog gEnv m0 os0 mE osE gw.gzBid flush mm osm →
   ∀ mp osp, GzwCLI prog gEnv m0 os0 gw.gzBid flush mm osm mp osp →
-  ∀ m' os', DeflatePostW prog gEnv m0 os0 mp osp [.ptr gw.gzBid 136, .int .i32 flush]
+  ∀ m' os', GzwDeflPostX prog gEnv m0 os0 mp osp [.ptr gw.gzBid 136, .int .i32 flush]
       (.int .i32 (BitVec.ofInt 32 (-2))) m' os' →
   ∀ (sb : BlockId) (hle : m'.nextBlock ≤ sb) (base : UInt64),
     GzErrorCorePre prog gEnv m0 os0 (gzwCorruptMem m' sb hle base) os'
@@ -37,7 +37,7 @@ def GzwCLDeflStepHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pro
     GzCompPre prog gEnv m0 os0 mE osE [.ptr gw.gzBid 0, .int .i32 flush] →
   ∀ mm osm, GzwCompLoopEntry prog gEnv m0 os0 mE osE gw.gzBid flush mm osm →
   ∀ mp osp, GzwCLI prog gEnv m0 os0 gw.gzBid flush mm osm mp osp →
-  ∀ (r : BitVec 32) m' os', DeflatePostW prog gEnv m0 os0 mp osp [.ptr gw.gzBid 136, .int .i32 flush]
+  ∀ (r : BitVec 32) m' os', GzwDeflPostX prog gEnv m0 os0 mp osp [.ptr gw.gzBid 136, .int .i32 flush]
       (.int .i32 r) m' os' → r ≠ BitVec.ofInt 32 (-2) →
     GzwCLI prog gEnv m0 os0 gw.gzBid flush mm osm m' os'
 
@@ -60,7 +60,7 @@ theorem gzw_cl_defl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   have hlp := gzw_cli_flushOut hli hfo
   obtain ⟨hst, hao⟩ := gzw_cli_strm h hlp
   refine ⟨hst, hao, HP mE osE gw flush hpre mm osm hE mp osp hlp, fun rv m' os' hpo => ?_⟩
-  obtain ⟨⟨_, _, _, _, r, _, hret, _⟩, _⟩ := hpo.1
+  obtain ⟨⟨_, _, _, _, r, _, hret, _⟩, _⟩ := hpo.1.1
   subst hret
   refine ⟨r, rfl, fun hr sb hle base => ?_, fun hr => ?_⟩
   · subst hr; exact HE mE osE gw flush hpre mm osm hE mp osp hlp m' os' hpo sb hle base

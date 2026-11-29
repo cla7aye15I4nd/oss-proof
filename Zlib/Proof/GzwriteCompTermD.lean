@@ -99,7 +99,6 @@ theorem gzwFM_congr {tags : TypeEnv} {m1 m2 : Mem} {gz b : BlockId} {f : BitVec 
 
 /-- **`GzCompTermHypLex`** from `GzwDeflateLastFlushOut` and loop-invariant facts. -/
 theorem gzw_compTermLex {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (hLFO : GzwLFOHyp prog gEnv m0 os0)
     {LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop}
     (HLI : ∀ gz flush mm osm m os, LI gz flush mm osm m os →
       0 ≤ flush.toInt ∧ flush.toInt ≤ 5 ∧ ∃ sz b aom,
@@ -119,7 +118,7 @@ theorem gzw_compTermLex {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_in" := by
     unfold readNatField?; rw [hfo2 "avail_in" (by simp)]
   -- the deflate call's post
-  obtain ⟨⟨_, _, strm, fl, r, hargs, hret, hor⟩, _⟩ := hpo.1
+  obtain ⟨⟨_, _, strm, fl, r, hargs, hret, hor⟩, _⟩ := hpo.1.1
   simp only [List.cons.injEq, and_true] at hargs
   obtain ⟨rfl, hfl⟩ := hargs
   cases hfl
@@ -152,12 +151,12 @@ theorem gzw_compTermLex {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exfalso
       obtain ⟨hp, _, hc⟩ := hc
       rcases hc with hl | ⟨_, _, _, hpd⟩
-      · exact hLFO _ _ _ _ _ _ hpo gz 136 dw flush aO' rfl hrv hinv' haO' (by omega) hl
+      · exact hpo.2.1 gz 136 flush r dw aO' rfl hret hr2 hinv haO' (by omega) hl
       · cases hpr : readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" with
         | none => rw [hpr] at hpd; exact hpd rfl
         | some p' =>
           rw [hpr] at hpd
-          exact hpd (hpo.2.2.2.2 gz 136 flush r dw aO' p' rfl hret hr2 hinv haO' (by omega) hpr)
+          exact hpd (hpo.1.2.2.2.2 gz 136 flush r dw aO' p' rfl hret hr2 hinv haO' (by omega) hpr)
     · rfl
   have hS : gzwStB prog.tags m gz = b := gzwStB_eq hst
   have hSp : gzwStB prog.tags mp gz = b := gzwStB_eq hstp
@@ -216,7 +215,7 @@ theorem gzw_compTermLex {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         split at hfl0
         · exact absurd hfl0 (by decide)
         · next hn => exact hn ⟨by omega, by omega, Or.inl hl⟩
-    have hP := hpo.2.2.1 gz 136 dw flush aI aI' aO aO' rfl hinv
+    have hP := hpo.1.2.2.1 gz 136 dw flush aI aI' aO aO' rfl hinv
       (by rw [hdwb, readField?_congr_block prog.tags hbp]; exact hgzh)
       hf0 hf5 hai hai' haO haO' hlt hguard hguard2
     have hP' : Tuple5Lt (gzwFM prog.tags m' gz flush) (gzwFM prog.tags m gz flush) := by

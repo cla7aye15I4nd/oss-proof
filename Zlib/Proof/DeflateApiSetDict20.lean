@@ -154,6 +154,12 @@ theorem sdLQCStep_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact hsreg.symm
   have := DeflateWitness.unique_of_alloc e hwinC.1.toAllocInv hwm.1.toAllocInv
   subst dwC
+  have epin : readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sbC soffC) :=
+    hwinC.1.2.2.2.2.2.2.2.1
+  rw [hwm.1.2.2.2.2.2.2.2.1] at epin
+  simp only [Option.some.injEq, Val.ptr.injEq] at epin
+  obtain ⟨epin1, epin2⟩ := epin
+  subst sbC soffC
   obtain ⟨_, _, ws2, hs2, _, _, _, _, _, _, _, _, fws2, fhs2, _, _, _, _, _, _, _, _, _, _, hw1, hw2, hw3, hp1', hp2', hp3',
     ⟨hm', wm', rhm, ehm, rwm, ewm⟩, _⟩ := dapiS_head hwm.1 hss hla
   have ews2 : ws2 = ws := Option.some.inj (fws2.symm.trans fws)
@@ -216,7 +222,7 @@ theorem sdLQCStep_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨pbk, hpbk, _⟩ := DeflateStateInvCore'.owned_heap hwm.1 dw.pbufBid (by simp [DeflateWitness.ownedList])
   have hmodlt := Nat.mod_lt str (show 0 < 2 ^ wk by omega)
   have hnp1 := fw_nonPtr_mut (hApv.trans hpb) (by omega) hmut1 ⟨hv, hrd1⟩ hnpA
-  refine ⟨sbC, soffC, dw, lv, mt, 2 ^ wk, hs, ss0, la0, hsreg, hwinC, flv, fmt, fws, fhs, fss0, fla0, by omega, hbd,
+  refine ⟨sb, soff, dw, lv, mt, 2 ^ wk, hs, ss0, la0, hsreg, hwinC, flv, fmt, fws, fhs, fss0, fla0, by omega, hbd,
     hlib2, ⟨wl ++ ["ins_h"], fun f hf => ?_, (StBytesOutside.trans ⟨stbI, hstbI⟩ hbo shbA.bytesOut).of_blocks_eq hst2⟩,
     (hframe _ (by rw [hwb13]; rfl) hw1 hw2 hw3).trans hwinI,
     (hframe _ (by rw [hpbI]; show (m.blocks dw.pbufBid).isSome = true; rw [hpbk]; rfl) hp1' hp2' hp3').trans hpbI,

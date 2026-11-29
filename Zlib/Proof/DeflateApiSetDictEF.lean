@@ -102,8 +102,8 @@ theorem sdEF_fill {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m' : 
   refine ⟨heff.mono (fun _ _ h => h) (fun _ h => h) (fun b hb => ?_) (fun _ h => h), fun g hg => ?_, ?_⟩
   · simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false]
     rcases hb with h | h | h | h <;> simp [h]
-  · exact hfs g (by simp only [sdKeep, List.mem_cons, List.not_mem_nil, or_false] at hg ⊢
-      rcases hg with rfl | rfl | rfl <;> simp)
+  · simp only [sdKeep, List.mem_cons, List.not_mem_nil, or_false] at hg
+    rcases hg with rfl | rfl | rfl <;> exact hfs _ (by simp)
   · exact hfz "data_type" (by simp)
 
 end Zlib.Proof.DeflateApi

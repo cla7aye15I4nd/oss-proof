@@ -24,7 +24,9 @@ theorem block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hlk1 : readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "lookahead" = some look1)
     (hlt : look1 < 262) (hfl : flush.toInt = 0) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] (.int .u32 0) m1 os := by
-  refine ⟨?_, fun h => absurd h (by decide)⟩
+  suffices hY : dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] (.int .u32 0) m1 os ∧
+      dbP1x_Y prog m [.ptr stBid 0, .int .i32 flush] (.int .u32 0) m1 from
+    ⟨hY.1, fun h => absurd h (by decide), hY.2⟩
   rcases hp with ⟨⟨⟨_, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
       _, hinv, _, _, _, _, _, hpend, _, _, _, _, r_ni, r_ai, r_no, r_ao, _, _, _, _⟩,
       sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩, stB3, fl3, hargs3, hx⟩
@@ -103,7 +105,7 @@ theorem block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     rintro b (h | h | h | h | h) <;> subst h <;> simp [DeflateWitness.ownedList]
   have ao1 : readNatField? prog.tags m1 (.ptr sb soff) "z_stream_s" "avail_out" = some aO := by
     unfold readNatField? at r_ao ⊢; rw [hzs "avail_out" (by simp)]; exact r_ao
-  refine ⟨⟨rfl, hlib1, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, nIf', nO, nO, aI, aIf', aO, aO,
+  refine ⟨⟨⟨rfl, hlib1, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, nIf', nO, nO, aI, aIf', aO, aO,
     look1, 0, 0, 0, rfl, rfl, rfl, rfl, Or.inl (by decide), hinv, hinvS1, haccf, hzs "msg" (by simp),
     r_ni, r_ai, r_no, r_ao, r_nif', r_aif', (hzs "next_out" (by simp)).trans r_no, ao1,
     hlk1, by rw [hN "match_available" (by simp)]; exact readNatField?_of_readIntField?_nonneg hma (Int.le_refl _),
@@ -111,7 +113,7 @@ theorem block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     fun h => absurd h (Nat.lt_irrefl _), fun h => absurd h (by decide), fun h => absurd h (by decide),
     fun h => absurd h (by decide), fun h => absurd h (by decide), fun _ => Or.inr ⟨hai0, hfl⟩,
     fun _ _ => ?_, fun fld hm => hint fld ?_, hpres, ?_, ?_, hnhl, dbD1_slack_of_pre2 hp1 dw rfl⟩,
-    dw, sb, soff, nO, aO, aO, _, _, rfl, hstrmE, r_no, r_ao, ao1, heff, ?_⟩
+    dw, sb, soff, nO, aO, aO, _, _, rfl, hstrmE, r_no, r_ao, ao1, heff, ?_⟩, ?_⟩
   · dsimp only
     rw [key]
     exact ⟨Or.inr ⟨rfl, Nat.le_refl _⟩, fun _ => ⟨Or.inl rfl, fun h => absurd h (Nat.lt_irrefl _)⟩,
@@ -127,5 +129,9 @@ theorem block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       subst hr
       exact Or.inl hrb.symm
     · exact hS b (Or.inr h)
+  · exact dbP1x_Y_mk hinvS1.1.2.2.2.2.2.2.2.1 (fun h => absurd h (by decide))
+      (fun _ _ _ _ hp _ => Option.some.inj (hp.symm.trans (by rw [hN "pending" (by simp)]; exact hpend)))
+      (ao1.trans r_ao.symm)
+
 
 end Zlib.Proof

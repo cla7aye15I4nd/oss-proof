@@ -26,6 +26,15 @@ Rest-point variants (`GzwriteLowerRest.lean`, re-exported here):
   "rest point → returns 0", and "returns 1 → `avail_in` does not grow". `gzVacateSpecCFRa` is the same spec against
   `GzwVacatePostRA`, the upper agent's `GzwaVacatePostR` restated. The lemmas are `gzw_vacate_rest_ret0` and
   `gzw_vacate_r1_avail`.
+* `deflate` against the frozen post: `gzCompSpecCWF`, `gzCompSpecC2WF`, `gzCompSpecC2RWF`, `gzZeroSpecCFWF`,
+  `gzZeroSpecCFRWF`, `gzVacateSpecCFWF`, `gzVacateSpecCFRWF` and `gzVacateSpecCFRaWF`. Each takes `D` against
+  `FrozenDeflatePost` and `hFin : GzwFinHyp`, and no `hLFO`.
+  * The chain itself works against `GzwDeflPostX` (`GzwriteDeflXDef`, `…X` names in `GzwriteCompClosedF`).
+  * The two conversions are `gzwDeflXOfW` and `gzwDeflXOfWF`.
+  * `hFin` stays a parameter: `gz_comp`'s loop exit needs `status ≠ FINISH_STATE` at the ENTRY of the `deflate` call,
+    which is the drain premise of the `deflate` post. The frozen `DeflateNotFinishState` states it at the exit.
+* `gzw_zeroDrop` / `gzw_compDrop`: the upper agent's `GzwaZeroDropHyp` / `GzwaCompDropHyp`. Every frozen step
+  frees the blocks it drops (`gzw_step_drop_freed`).
 * `gzw_compPostC_rest`, `gzw_comp0Rest`, `gzw_initPostC_rest`, `gzw_vacatePost_rest0`, `gzw_vacatePost_r1`.
 
 `FrozenGzInitPostC` now also carries `GzWriteRest m'`. The old form is `FrozenGzInitPostC0`, which the `gz_zero`

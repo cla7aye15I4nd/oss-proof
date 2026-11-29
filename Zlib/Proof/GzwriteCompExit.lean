@@ -18,7 +18,6 @@ def GzwFinHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666
 
 theorem gzw_exit_drain {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hFin : GzwFinHyp prog gEnv m0 os0)
     {gz : BlockId} {flush : BitVec 32} {mm : Mem} {osm : OSState} {m1 : Mem} {os1 : OSState} {m' : Mem} {os' : OSState}
     (hli : GzwCLI prog gEnv m0 os0 gz flush mm osm m1 os1)
     (hif : GzCompIterFacts prog gEnv m0 os0 gz flush m1 os1 m' os' 0) (hf4 : flush ≠ 4) :
@@ -29,7 +28,7 @@ theorem gzw_exit_drain {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   have hstp : readField? prog.tags mp (.ptr gz 136) "z_stream_s" "state" = some (.ptr b 0) := by
     rw [hfo2 "state" (by simp)]; exact hst
   have hpo0 := hpo
-  obtain ⟨⟨_, _, strm, fl, r, hargs, hret, hor⟩, _⟩ := hpo.1
+  obtain ⟨⟨_, _, strm, fl, r, hargs, hret, hor⟩, _⟩ := hpo.1.1
   simp only [List.cons.injEq, and_true] at hargs
   obtain ⟨rfl, hfl⟩ := hargs
   cases hfl
@@ -60,7 +59,7 @@ theorem gzw_exit_drain {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     rw [hdwb, readField?_congr_block prog.tags hbp, hgzh] at hgz; cases hgz; rfl
   have hr2 : r ≠ BitVec.ofInt 32 (-2) := fun e => hrv (by rw [hret, e])
   have hf4' : flush.toInt ≠ 4 := fun e => hf4 (BitVec.eq_of_toInt_eq (e.trans (by decide)))
-  have hst6 := hFin _ _ _ _ _ _ hpo0 gz 136 flush r dw rfl hret hr2 hf4' hinv
+  have hst6 := hpo0.2.2 gz 136 flush r dw rfl hret hr2 hf4' hinv
   have hr2' : r.toInt ≠ -2 := fun e => hr2 (BitVec.eq_of_toInt_eq (e.trans (by decide)))
   have := hdr hd0n hf0 hf5 hpos hr2' heq hst6
   subst this
@@ -136,7 +135,7 @@ def GzwCLFinishTailHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : P
 
 /-- **Segment (e)**: the loop exit, from the `deflate` entry check `hFin` and the two narrowed hypotheses. -/
 theorem gzw_cl_exit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hFin : GzwFinHyp prog gEnv m0 os0) (HIn : GzwCLExitInHyp prog gEnv m0 os0)
+    (HIn : GzwCLExitInHyp prog gEnv m0 os0)
     (HFT : GzwCLFinishTailHyp prog gEnv m0 os0) (cfg : AnnConfig) (contracts : ContractEnv) :
     GzwCLExitHyp prog gEnv m0 os0 cfg contracts := by
   intro mE osE gw flush hpre mm osm hE m1 os1 m' os' hli1 hif hli'
@@ -148,7 +147,7 @@ theorem gzw_cl_exit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   rw [hgY] at hS
   refine ⟨hS, fun hf4 m2 hm hr => HFT mE osE gw flush mm osm hpre hE m1 os1 m' os' hli1 hif hli' hf4 m2 hm hr,
     fun hf4 => ?_⟩
-  exact gzw_cl_post0 hE hli' (fun _ => gzw_exit_drain h hFin hli1 hif hf4)
+  exact gzw_cl_post0 hE hli' (fun _ => gzw_exit_drain h hli1 hif hf4)
     (fun h0 gwY' hg inv' => HIn mE osE gw flush mm osm m' os' hpre hE hli' h0 gwY' hg inv')
 
 /-- **`gz_comp` against `GzCompPostC`**: remaining the flush segment `HF`, the `deflate` segment `HD`, the two
@@ -158,17 +157,16 @@ noncomputable def gzCompSpec7 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
       (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0)
-    (HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
+    (HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0)
       (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts)
-    (HD : GzwCLDeflHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
+    (HD : GzwCLDeflHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0)
       (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts)
     (HIn : GzwCLExitInHyp prog gEnv m0 os0) (HFT : GzwCLFinishTailHyp prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=
-  gzCompSpec6 h userExt hInit2 D R hLFO HF HD (gzw_cl_exit h hFin HIn HFT _ _)
+  gzCompSpec6 h userExt hInit2 D R HF HD (gzw_cl_exit h HIn HFT _ _)
 
 end Zlib.Proof

@@ -38,7 +38,7 @@ def GzCompLoopRes (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (_userEx
     StructAt prog.tags mp gz 136 zStreamSchema true FieldVals.empty ∧
     (∃ ao, readNatField? prog.tags mp (.ptr gz 136) "z_stream_s" "avail_out" = some ao) ∧
     DeflatePre prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] ∧
-    ∀ rv m' os', DeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' →
+    ∀ rv m' os', GzwDeflPostX prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' →
       ∃ r : BitVec 32, rv = .int .i32 r ∧
         (r = BitVec.ofInt 32 (-2) → ∀ (sb : BlockId) (hle : m'.nextBlock ≤ sb) (base : UInt64),
           GzErrorCorePre prog gEnv m0 os0 (gzwCorruptMem m' sb hle base) os'
@@ -98,7 +98,7 @@ theorem gzComp_body_of_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (A0 A2 : LoopAnn) (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)
@@ -148,7 +148,7 @@ noncomputable def gzCompSpecW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (A0 A2 : LoopAnn) (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop)

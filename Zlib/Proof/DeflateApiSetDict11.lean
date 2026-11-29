@@ -84,6 +84,9 @@ def SDTailPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (X : SDExit
     (m' : Mem) (la ss : Nat) (mF mA mB mC : Mem),
     LibGlobalsOk prog gEnv m0 os0 m' os → sb ≠ dw.stBid →
     StructAt prog.tags m' sb soff zStreamSchema true FieldVals.empty →
+    StructAt prog.tags m' dw.stBid 0 internalStateSchema true
+      ((FieldVals.empty.set "lookahead" (.int .u32 (BitVec.ofNat 32 la))).set "strstart"
+        (.int .u32 (BitVec.ofNat 32 ss))) →
     la < 3 → ss + la < 2 ^ 31 → (nv = .null ∨ ∃ pb po, nv = .ptr pb po) → X mc os sb soff dw av nv w m' →
     SymHeap1B prog.tags m' os mF os dw.stBid 0 internalStateSchema (sdTailVals6 la ss)
       ["match_available", "match_length", "prev_length", "lookahead", "insert", "block_start", "strstart"] →
@@ -236,7 +239,7 @@ theorem sdTail_mech {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     -- 10. `return Z_OK;`
     rw [vcStmtListGen_singleton_mk]
     dapi_steps
-    obtain ⟨hlC, hmpC⟩ := hpost mc os sb soff dw av _ w m' la ss m_cur mA mB mC hlib hsb_st hsZ hla hss
+    obtain ⟨hlC, hmpC⟩ := hpost mc os sb soff dw av _ w m' la ss m_cur mA mB mC hlib hsb_st hsZ hsS hla hss
       (by first | exact Or.inl rfl | exact Or.inr ⟨_, _, rfl⟩) hX shb hmA hsA hmB hsB hmC hsCC
     exact hret _ _ hlC hmpC
 

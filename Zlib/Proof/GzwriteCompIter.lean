@@ -40,7 +40,7 @@ def GzCompIterFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (gz : 
     (m : Mem) (os : OSState) (m' : Mem) (os' : OSState) (hv : BitVec 32) : Prop :=
   ∃ mp osp rv ao ao', GzCompFlushOut prog gEnv os0 gz m os mp osp ∧
     DeflatePre prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] ∧
-    DeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' ∧
+    GzwDeflPostX prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' ∧
     rv ≠ .int .i32 (BitVec.ofInt 32 (-2)) ∧
     readNatField? prog.tags mp (.ptr gz 136) "z_stream_s" "avail_out" = some ao ∧
     readNatField? prog.tags m' (.ptr gz 136) "z_stream_s" "avail_out" = some ao' ∧
@@ -71,7 +71,7 @@ theorem gzComp_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     {userExt : ExtHandler} {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none)
     (hgl : ∀ i, cfg.gotoLoops i = none) {A : LoopAnn} (hl1 : cfg.loops 1 = some A)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     {contracts : ContractEnv} (hctrD : contracts "deflate" = some D.spec.toCallContract)
     (hctrE : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
     {LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop}
@@ -86,7 +86,7 @@ theorem gzComp_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
       StructAt prog.tags mp gz 136 zStreamSchema true FieldVals.empty ∧
       (∃ ao, readNatField? prog.tags mp (.ptr gz 136) "z_stream_s" "avail_out" = some ao) ∧
       DeflatePre prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] ∧
-      ∀ rv m' os', DeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' →
+      ∀ rv m' os', GzwDeflPostX prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' →
         ∃ r : BitVec 32, rv = .int .i32 r ∧
           (r = BitVec.ofInt 32 (-2) → ∀ (sb : BlockId) (hle : m'.nextBlock ≤ sb) (base : UInt64),
             GzErrorCorePre prog gEnv m0 os0 (gzwCorruptMem m' sb hle base) os'

@@ -81,7 +81,7 @@ def GzCompLoopResX (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (_userE
     StructAt prog.tags mp gz 136 zStreamSchema true FieldVals.empty ∧
     (∃ ao, readNatField? prog.tags mp (.ptr gz 136) "z_stream_s" "avail_out" = some ao) ∧
     DeflatePre prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] ∧
-    ∀ rv m' os', DeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' →
+    ∀ rv m' os', GzwDeflPostX prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] rv m' os' →
       ∃ r : BitVec 32, rv = .int .i32 r ∧
         (r = BitVec.ofInt 32 (-2) → ∀ (sb : BlockId) (hle : m'.nextBlock ≤ sb) (base : UInt64),
           GzErrorCorePre prog gEnv m0 os0 (gzwCorruptMem m' sb hle base) os'

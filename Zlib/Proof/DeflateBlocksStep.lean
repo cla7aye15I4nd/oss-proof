@@ -141,6 +141,66 @@ def DeflateBlockStep (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     LocalEffect m m' os os [] (fun b => b = sb ∨ b ∈ dw.ownedList ∨ (aO' < aO ∧ PtrBlock nO = some b))
       (fun _ => False) (fun _ => False)
 
+/-- `dbP1x_Y` composes with a non-returning step `m → m1`. -/
+theorem dbP1x_Y_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
+    (hst : DeflateBlockStep prog gEnv m0 os0 m os args m1)
+    (hpo : dbN1_FrozenBlockPostOld prog gEnv m0 os0 m1 os args rv m2 os')
+    (hy : dbP1x_Y prog m1 args rv m2) :
+    dbP1x_Y prog m args rv m2 := by
+  rcases hst with ⟨_, flush, sb, soff, dw, nI, nI1, nO, nO1, aI, aI1, aO, aO1, hargs, hinv0, hinv1, _,
+    _, _, s_ai, _, s_ao, _, s_ai1, _, s_ao1, _, _, _, _, _, _, hprogS, -⟩
+  rcases hpo with ⟨⟨_, _, sP', fl', stP', sb', soff', dw', nI1', nI2, nO1', nO2, aI1', aI2, aO1', aO2,
+      look2, mav2, pend2, r', hargs2, hsp2, hst2, hret, _, hinv1', hinv2, _, _, _, r_ai1, _,
+      r_ao1, _, r_ai2, _, r_ao2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, htup, -⟩, -⟩
+  subst hsp2 hst2
+  intro stBid fl r sbx soffx ha hrr hs
+  obtain ⟨f1, f2, f3⟩ := hy stBid fl r sbx soffx ha hrr hs
+  refine ⟨f1, f2, fun dwx aIx aIx' aOx aOx' hdwx h0 h5 hr01 rA rA' rO rO' hlt => ?_⟩
+  have eA : dw.stBid = stBid ∧ flush = fl := by
+    rw [hargs] at ha
+    simp only [List.cons.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at ha
+    exact ha
+  obtain ⟨rfl, rfl⟩ := eA
+  have eB : dw'.stBid = dw.stBid ∧ fl' = flush := by
+    rw [hargs] at hargs2
+    simp only [List.cons.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at hargs2
+    exact ⟨hargs2.1.symm, hargs2.2.symm⟩
+  obtain ⟨eB1, rfl⟩ := eB
+  have er : r' = r := by
+    rw [hret] at hrr; simp only [Val.int.injEq, heq_eq_eq, true_and] at hrr; exact hrr
+  subst er
+  -- stream block agreement
+  have g1 := hs.symm.trans (eB1 ▸ hinv2.1.2.2.2.2.2.2.2.1)
+  have g1' : sbx = sb' ∧ soffx = soff' := by
+    injection g1 with g; injection g with g3 g4; exact ⟨g3, g4⟩
+  obtain ⟨rfl, rfl⟩ := g1'
+  have g2 := hinv1.1.2.2.2.2.2.2.2.1.symm.trans (eB1 ▸ hinv1'.1.2.2.2.2.2.2.2.1)
+  have g2' : sb = sbx ∧ soff = soffx := by
+    injection g2 with g; injection g with g3 g4; exact ⟨g3, g4⟩
+  obtain ⟨rfl, rfl⟩ := g2'
+  have q1 : aIx = aI := Option.some.inj (rA.symm.trans s_ai)
+  have q2 : aOx = aO := Option.some.inj (rO.symm.trans s_ao)
+  have q3 : aIx' = aI2 := Option.some.inj (rA'.symm.trans r_ai2)
+  have q4 : aOx' = aO2 := Option.some.inj (rO'.symm.trans r_ao2)
+  have q5 : aI1' = aI1 := Option.some.inj (r_ai1.symm.trans s_ai1)
+  have q6 : aO1' = aO1 := Option.some.inj (r_ao1.symm.trans s_ao1)
+  subst q1 q2 q3 q4 q5 q6
+  have tw : ∀ (mm : Mem) (a : Nat), deflateEmitTuple prog.tags mm dw a flush.toInt =
+      deflateEmitTuple prog.tags mm dwx a flush.toInt := fun mm a => dbP1x_tuple_stBid hdwx.symm a _
+  have tw' : ∀ (mm : Mem) (a : Nat), deflateEmitTuple prog.tags mm dw' a flush.toInt =
+      deflateEmitTuple prog.tags mm dwx a flush.toInt := fun mm a => dbP1x_tuple_stBid (eB1.trans hdwx.symm) a _
+  have hle : Tuple5Le (deflateEmitTuple prog.tags m2 dwx aIx' flush.toInt)
+      (deflateEmitTuple prog.tags m1 dwx aI1' flush.toInt) := by
+    have := ((htup h0 h5).2.1 hr01).1
+    rw [tw', tw'] at this; exact this
+  rcases hprogS with hlt0 | ⟨heq0, haO0⟩
+  · rw [tw, tw] at hlt0
+    exact tuple5Le_lt_trans hle hlt0
+  · rw [tw, tw] at heq0
+    rw [← heq0]
+    exact f3 dwx aI1' aIx' aO1' aOx' hdwx h0 h5 hr01 s_ai1 rA' s_ao1 rO' (by omega)
+
 /-- A frozen block post from `m1` composes with a non-returning step `m → m1`. -/
 theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
@@ -149,7 +209,7 @@ theorem deflateBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m1 os args rv m2 os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m2 os' := by
   obtain ⟨hpo, dbM3_hx⟩ := hpo
-  refine ⟨?_, dbM3_hx⟩
+  refine ⟨?_, dbM3_hx.1, dbP1x_Y_step hst hpo dbM3_hx.2⟩
   rcases hst with ⟨_, flush, sb, soff, dw, nI, nI1, nO, nO1, aI, aI1, aO, aO1, hargs, hinv0, hinv1, haccS,
     hmsgS, s_ni, s_ai, s_no, s_ao, s_ni1, s_ai1, s_no1, s_ao1, haIS, haOS, hniS_eq, hniS_lt, hnoS_eq, hnoS_lt,
     hprogS, hfldS, hpresS, hsppS, heffS⟩

@@ -532,55 +532,173 @@ abbrev dbA1_BlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   dbN1_BlockPostOld prog gEnv m0 os0 m os args ret m' os'
 
-/-- Phase-2 finish clause at state `m` (N2): `match_available = 0 ∧ sym_next = 0 ∧ block_start = strstart`. -/
-def dbN2_Fin (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+/-- The new block-post clause (Phase 2): a `block_done` return implies `flush ∉ {Z_NO_FLUSH, Z_FINISH}`
+(the frozen post already has `≠ 0`; this adds `≠ 4`). -/
+def dbM3_X (args : List Val) (ret : Val) : Prop :=
+  ret = Val.int IntKind.u32 1 → ∀ (sp : Val) (fl : BitVec IntKind.i32.bits),
+    args = [sp, .int .i32 fl] → fl.toInt ≠ 4
+
+/-- The finish-clause facts (`match_available = 0 ∧ sym_next = 0 ∧ block_start = strstart`). -/
+def dbP1x_Fin (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   readNatField? tags m (.ptr stBid 0) "internal_state" "match_available" = some 0 ∧
   readNatField? tags m (.ptr stBid 0) "internal_state" "sym_next" = some 0 ∧
   readIntField? tags m (.ptr stBid 0) "internal_state" "block_start" =
     (readNatField? tags m (.ptr stBid 0) "internal_state" "strstart").map Nat.cast
 
-/-- The new block-post clause (Phase 2): a `block_done` return implies `flush ∉ {Z_NO_FLUSH, Z_FINISH}`
-(the frozen post already has `≠ 0`; this adds `≠ 4`). -/
-def dbM3_X (tags : TypeEnv) (m' : Mem) (args : List Val) (ret : Val) : Prop :=
-  ret = Val.int IntKind.u32 1 ∨ ret = Val.int IntKind.u32 2 ∨ ret = Val.int IntKind.u32 3 →
-    ∀ (sp : Val) (fl : BitVec IntKind.i32.bits), args = [sp, .int .i32 fl] →
-      (ret = Val.int IntKind.u32 1 → fl.toInt ≠ 4) ∧
-      (ret ≠ Val.int IntKind.u32 1 → ∀ stBid : BlockId, sp = .ptr stBid 0 → dbN2_Fin tags m' stBid)
+/-- The Phase-2 block-post clauses beyond `dbN1_FrozenBlockPostOld`: the finish clause (`r ∈ {2,3}`),
+clause 21 (`need_more` with output space → nothing pending) and clause 23 (strict emit-tuple decrease when
+output was produced and `r ∈ {0,1}`). -/
+def dbP1x_Y (prog : Prog) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  ∀ (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (r : BitVec IntKind.u32.bits) sb soff,
+    args = [.ptr stBid 0, .int .i32 flush] → ret = .int .u32 r →
+    readField? prog.tags m' (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+    (r.toInt = 2 ∨ r.toInt = 3 → dbP1x_Fin prog.tags m' stBid) ∧
+    (r.toInt = 0 → ∀ aO' p', readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some aO' →
+      readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "pending" = some p' → aO' ≠ 0 → p' = 0) ∧
+    (∀ (dw : DeflateWitness) aI aI' aO aO', dw.stBid = stBid → 0 ≤ flush.toInt → flush.toInt ≤ 5 →
+      (r.toInt = 0 ∨ r.toInt = 1) →
+      readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some aI →
+      readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some aI' →
+      readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
+      readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some aO' → aO' < aO →
+      Tuple5Lt (deflateEmitTuple prog.tags m' dw aI' flush.toInt) (deflateEmitTuple prog.tags m dw aI flush.toInt))
 
-theorem dbN2_X_congr {tags : TypeEnv} {m1 m2 : Mem} {args : List Val} {ret : Val}
-    (hx : dbM3_X tags m1 args ret)
-    (hb : ∀ stB, args.head? = some (.ptr stB 0) → m2.blocks stB = m1.blocks stB) :
-    dbM3_X tags m2 args ret := by
-  intro hr sp fl ha
-  refine ⟨(hx hr sp fl ha).1, fun hne stB hsp => ?_⟩
-  have e := hb stB (by rw [ha, hsp]; rfl)
-  obtain ⟨h1, h2, h3⟩ := (hx hr sp fl ha).2 hne stB hsp
-  refine ⟨(readNatField?_congr_block tags e).trans h1, (readNatField?_congr_block tags e).trans h2, ?_⟩
-  rw [readIntField?_congr_block tags e, readNatField?_congr_block tags e]; exact h3
-
-/-- `dbM3_X` at a non-`block_done` return from the finish facts (N2). -/
-theorem dbN2_X_of_fin {tags : TypeEnv} {m' : Mem} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
-    {rr : BitVec IntKind.u32.bits} (hr1 : rr.toInt ≠ 1)
-    (hfin : rr.toInt = 2 ∨ rr.toInt = 3 → dbN2_Fin tags m' stBid) :
-    dbM3_X tags m' [.ptr stBid 0, .int .i32 flush] (.int .u32 rr) := by
-  intro h sp fl ha
-  have hne : Val.int IntKind.u32 rr ≠ Val.int IntKind.u32 1 := fun e => hr1 (by
-    rw [eq_of_heq (Val.int.inj e).2]; decide)
-  refine ⟨fun h1 => absurd h1 hne, fun _ stB hsp => ?_⟩
-  have e : sp = .ptr stBid 0 := (List.cons.inj ha).1.symm
-  rw [e] at hsp
-  simp only [Val.ptr.injEq, and_true] at hsp
-  subst hsp
-  apply hfin
-  rcases h with h | h | h
-  · exact absurd h hne
-  · rw [eq_of_heq (Val.int.inj h).2]; decide
-  · rw [eq_of_heq (Val.int.inj h).2]; decide
-
-/-- The frozen block post plus the Phase-2 `block_done` clause `dbM3_X`. -/
+/-- The frozen block post plus the Phase-2 `block_done` clause `dbM3_X` and the clauses `dbP1x_Y`. -/
 abbrev dbA1_FrozenBlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args ret m' os' ∧ dbM3_X prog.tags m' args ret
+  dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args ret m' os' ∧ (dbM3_X args ret ∧ dbP1x_Y prog m args ret m')
+
+theorem dbP1x_tuple_stBid {tags : TypeEnv} {m : Mem} {dw dw' : DeflateWitness} (h : dw.stBid = dw'.stBid)
+    (a : Nat) (f : Int) : deflateEmitTuple tags m dw a f = deflateEmitTuple tags m dw' a f := by
+  simp only [deflateEmitTuple, h]
+
+theorem dbP1x_tuple_congr {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (h : m2.blocks dw.stBid = m1.blocks dw.stBid) (a : Nat) (f : Int) :
+    deflateEmitTuple tags m2 dw a f = deflateEmitTuple tags m1 dw a f := by
+  simp only [deflateEmitTuple, readNatField?_congr_block tags h, readIntField?_congr_block tags h]
+
+theorem dbP1x_Fin.congr {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
+    (h : m2.blocks stBid = m1.blocks stBid) (hf : dbP1x_Fin tags m1 stBid) : dbP1x_Fin tags m2 stBid := by
+  unfold dbP1x_Fin at *
+  simp only [readNatField?_congr_block tags h, readIntField?_congr_block tags h]
+  exact hf
+
+/-- `dbP1x_Y` at a return point whose `avail_out` is unchanged (clause 23 vacuous). -/
+theorem dbP1x_Y_intro {prog : Prog} {m m' : Mem} {args : List Val} {ret : Val}
+    (hfin : ∀ (stBid : BlockId) (fl : BitVec IntKind.i32.bits) (r : BitVec IntKind.u32.bits),
+      args = [.ptr stBid 0, .int .i32 fl] → ret = .int .u32 r → (r.toInt = 2 ∨ r.toInt = 3) →
+      dbP1x_Fin prog.tags m' stBid)
+    (h21 : ∀ (stBid : BlockId) (fl : BitVec IntKind.i32.bits) (r : BitVec IntKind.u32.bits) sb soff,
+      args = [.ptr stBid 0, .int .i32 fl] → ret = .int .u32 r → r.toInt = 0 →
+      readField? prog.tags m' (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+      ∀ aO' p', readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some aO' →
+      readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "pending" = some p' → aO' ≠ 0 → p' = 0)
+    (hsame : ∀ (stBid : BlockId) (fl : BitVec IntKind.i32.bits) sb soff,
+      args = [.ptr stBid 0, .int .i32 fl] →
+      readField? prog.tags m' (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+      readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" =
+        readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out") :
+    dbP1x_Y prog m args ret m' := by
+  intro stBid fl r sb soff ha hr hs
+  refine ⟨hfin stBid fl r ha hr, fun h0 => h21 stBid fl r sb soff ha hr h0 hs,
+    fun dw aI aI' aO aO' _ _ _ _ _ _ h1 h2 hlt => ?_⟩
+  have e := Option.some.inj (h2.symm.trans ((hsame stBid fl sb soff ha hs).trans h1))
+  omega
+
+/-- `dbP1x_Y` at a concrete return (`r`) from `m` to `m1` with `avail_out` unchanged. -/
+theorem dbP1x_Y_mk {prog : Prog} {m m1 : Mem} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
+    {r : BitVec IntKind.u32.bits} {sb : BlockId} {soff : Int64}
+    (hstrm1 : readField? prog.tags m1 (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff))
+    (hfin : r.toInt = 2 ∨ r.toInt = 3 → dbP1x_Fin prog.tags m1 stBid)
+    (h21 : r.toInt = 0 → ∀ aO' p', readNatField? prog.tags m1 (.ptr sb soff) "z_stream_s" "avail_out" = some aO' →
+      readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "pending" = some p' → aO' ≠ 0 → p' = 0)
+    (hao : readNatField? prog.tags m1 (.ptr sb soff) "z_stream_s" "avail_out" =
+      readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out") :
+    dbP1x_Y prog m [.ptr stBid 0, .int .i32 flush] (.int .u32 r) m1 := by
+  intro st fl r' sb' soff' ha hr hs
+  have e1 : st = stBid ∧ fl = flush := by
+    simp only [List.cons.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at ha
+    exact ⟨ha.1.symm, ha.2.symm⟩
+  obtain ⟨rfl, rfl⟩ := e1
+  have e2 : r' = r := by
+    simp only [Val.int.injEq, heq_eq_eq, true_and] at hr; exact hr.symm
+  subst e2
+  have e3 := hs.symm.trans hstrm1
+  have e4 : sb' = sb ∧ soff' = soff := by
+    injection e3 with e3; injection e3 with e4 e5; exact ⟨e4, e5⟩
+  obtain ⟨rfl, rfl⟩ := e4
+  refine ⟨hfin, h21, fun dw aI aI' aO aO' _ _ _ _ _ _ h1 h2 hlt => ?_⟩
+  have e := Option.some.inj (h2.symm.trans (hao.trans h1))
+  omega
+
+/-- For `r ∈ {2,3}` clause 23 is vacuous, so `dbP1x_Y` does not depend on the start memory. -/
+theorem dbP1x_Y_retarget {prog : Prog} {m m1 m2 : Mem} {args : List Val} {rv : Val}
+    (hrr : rv = .int .u32 2 ∨ rv = .int .u32 3) (hy : dbP1x_Y prog m1 args rv m2) :
+    dbP1x_Y prog m args rv m2 := by
+  intro stBid fl r sb soff ha hr hs
+  obtain ⟨f1, f2, -⟩ := hy stBid fl r sb soff ha hr hs
+  refine ⟨f1, f2, fun _ _ _ _ _ _ _ _ hr01 _ _ _ _ _ => ?_⟩
+  rcases hrr with rfl | rfl <;>
+  · simp only [Val.int.injEq, heq_eq_eq, true_and] at hr
+    subst hr
+    rcases hr01 with h | h <;> exact absurd h (by decide)
+
+theorem dbP1x_Y_ext {prog : Prog} {m m1 m2 : Mem} {args : List Val} {ret : Val}
+    (hblks : ∀ b, m2.blocks b = m1.blocks b) (hy : dbP1x_Y prog m args ret m1) :
+    dbP1x_Y prog m args ret m2 := by
+  intro stBid fl r sb soff ha hr hs
+  rw [readField?_congr_block _ (hblks _)] at hs
+  obtain ⟨f1, f2, f3⟩ := hy stBid fl r sb soff ha hr hs
+  refine ⟨fun h => (f1 h).congr (hblks _), fun h aO' p' h1 h2 => f2 h aO' p'
+      (by rwa [readNatField?_congr_block _ (hblks _)] at h1) (by rwa [readNatField?_congr_block _ (hblks _)] at h2),
+    fun dw aI aI' aO aO' hdw a b c d e g k hlt => ?_⟩
+  rw [dbP1x_tuple_congr (hblks _)]
+  exact f3 dw aI aI' aO aO' hdw a b c d (by rwa [readNatField?_congr_block _ (hblks _)] at e) g
+    (by rwa [readNatField?_congr_block _ (hblks _)] at k) hlt
+
+/-- Transport of `dbP1x_Y` along the stack-slot drop (state and stream blocks are not stack slots). -/
+theorem dbP1x_Y_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    {stL sbL : BlockId} {soffL : Int64}
+    (hpo : dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args rv m_after os')
+    (hy : dbP1x_Y prog m args rv m_after)
+    (hhd : args.head? = some (.ptr stL 0))
+    (hstrmL : readField? prog.tags m (.ptr stL 0) "internal_state" "strm" = some (.ptr sbL soffL))
+    (hsbL : sbL ∉ bs) (hstL : stL ∉ bs) (hsb_c : m.blocks sbL = m_clean.blocks sbL)
+    (hst_c : m.blocks stL = m_clean.blocks stL) :
+    dbP1x_Y prog m_clean args rv (dropBlks m_after bs) := by
+  rcases hpo with ⟨⟨_, _, sPtr, flush, strmPtr, sb, soff, dw, _, _, _, _, _, _, _, _,
+      _, _, _, _, hargs, hsp, hstrm, _, _, hinv, hinv', -⟩, -⟩
+  subst hsp hstrm hargs
+  have e1 : stL = dw.stBid := by injection hhd with e1; injection e1 with e2; exact e2.symm
+  subst stL
+  have e3 := hstrmL.symm.trans hinv.1.2.2.2.2.2.2.2.1
+  have e4 : sbL = sb ∧ soffL = soff := by
+    injection e3 with e3; injection e3 with e4 e5; exact ⟨e4, e5⟩
+  obtain ⟨rfl, rfl⟩ := e4
+  have hst_d : (dropBlks m_after bs).blocks dw.stBid = m_after.blocks dw.stBid :=
+    dropBlks_blocks_not_mem m_after bs hstL
+  have hsb_d : (dropBlks m_after bs).blocks sbL = m_after.blocks sbL :=
+    dropBlks_blocks_not_mem m_after bs hsbL
+  intro stBid fl r sb' soff' ha hr hs
+  have eS : stBid = dw.stBid := by
+    have := (List.cons.inj ha).1; injection this with e; exact e.symm
+  subst eS
+  rw [readField?_congr_block _ hst_d] at hs
+  have e5 := hs.symm.trans hinv'.1.2.2.2.2.2.2.2.1
+  have e6 : sb' = sbL ∧ soff' = soffL := by
+    injection e5 with e5; injection e5 with e6 e7; exact ⟨e6, e7⟩
+  obtain ⟨rfl, rfl⟩ := e6
+  obtain ⟨f1, f2, f3⟩ := hy dw.stBid fl r sb' soff' ha hr hs
+  refine ⟨fun h => (f1 h).congr hst_d, fun h aO' p' h1 h2 => f2 h aO' p'
+      (by rwa [readNatField?_congr_block _ hsb_d] at h1) (by rwa [readNatField?_congr_block _ hst_d] at h2),
+    fun dwx aI aI' aO aO' hdw a b c d e g k hlt => ?_⟩
+  have hx_d : (dropBlks m_after bs).blocks dwx.stBid = m_after.blocks dwx.stBid := by rw [hdw]; exact hst_d
+  have hx_c : m_clean.blocks dwx.stBid = m.blocks dwx.stBid := by rw [hdw]; exact hst_c.symm
+  rw [dbP1x_tuple_congr hx_d, dbP1x_tuple_congr hx_c]
+  exact f3 dwx aI aI' aO aO' hdw a b c (by rwa [readNatField?_congr_block _ hsb_c.symm] at d)
+    (by rwa [readNatField?_congr_block _ hsb_d] at e) (by rwa [readNatField?_congr_block _ hsb_c.symm] at g)
+    (by rwa [readNatField?_congr_block _ hsb_d] at k) hlt
 
 /-! ## 1. Corrected predicates -/
 
@@ -968,7 +1086,7 @@ theorem deflateBlockPost_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m1 os') :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m2 os' := by
   obtain ⟨hpo, dbM3_hx⟩ := hpo
-  refine ⟨?_, dbN2_X_congr dbM3_hx (fun b _ => hblks b)⟩
+  refine ⟨?_, dbM3_hx.1, dbP1x_Y_ext hblks dbM3_hx.2⟩
   have rf : ∀ (b : BlockId) (off : Int64) (st fld : String),
       readField? prog.tags m2 (.ptr b off) st fld = readField? prog.tags m1 (.ptr b off) st fld :=
     fun b _ _ _ => readField?_congr_block prog.tags (hblks b)
@@ -1134,10 +1252,7 @@ theorem deflateBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after :
   have hlib_c := hp.1.1.1
   obtain ⟨sbL, soffL, stL, nOL, aOL, nIL, aIL, hhd, hstrmL, hnoL, haoL, hniL, haiL, hsbL, hstL, hsb_c, hst_c,
     hnoL_not, hniL_not⟩ := deflateBlock_link hslot hp
-  refine ⟨?_, dbN2_X_congr dbM3_hx (fun stB hh => by
-    have e : some (Val.ptr stL 0) = some (Val.ptr stB 0) := hhd.symm.trans hh
-    simp only [Option.some.injEq, Val.ptr.injEq, and_true] at e
-    subst e; exact dropBlks_blocks_not_mem m_after bs hstL)⟩
+  refine ⟨?_, dbM3_hx.1, dbP1x_Y_drop hpo dbM3_hx.2 hhd hstrmL hsbL hstL hsb_c hst_c⟩
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
       r_ni', r_ai', r_no', r_ao', r_lk', r_mav', r_pd', haI, haO, hni_eq, hni_lt, hno_eq, hno_lt,

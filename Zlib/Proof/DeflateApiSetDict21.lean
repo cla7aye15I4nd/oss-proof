@@ -53,6 +53,12 @@ theorem sdLAFillPre_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact hsreg.symm
   have := DeflateWitness.unique_of_alloc e hwinC.1.toAllocInv hwinm.1.toAllocInv
   subst dwC
+  have epin : readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sbC soffC) :=
+    hwinC.1.2.2.2.2.2.2.2.1
+  rw [hwinm.1.2.2.2.2.2.2.2.1] at epin
+  simp only [Option.some.injEq, Val.ptr.injEq] at epin
+  obtain ⟨epin1, epin2⟩ := epin
+  subst sbC soffC
   have ess : ss0 = ss := Option.some.inj (fss0.symm.trans hss)
   have ela : la0 = la := Option.some.inj (fla0.symm.trans hla)
   subst ss0 la0

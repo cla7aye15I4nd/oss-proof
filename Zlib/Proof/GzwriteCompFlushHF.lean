@@ -113,12 +113,11 @@ theorem gzw_cl_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
     (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
       (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+      (DeflatePre prog gEnv m0 os0) (GzwDeflPostX prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
-    (hLFO : GzwLFOHyp prog gEnv m0 os0)
     (HErr : GzwCLPendErrHyp prog gEnv m0 os0 h userExt) (HX : GzwCLPendExitHyp prog gEnv m0 os0) :
-    GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
+    GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0)
       (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts := by
   intro mE osE gw flush hpre mm osm hE
   exact gzComp_flushStmt_inv h (fun _ => rfl) (fun _ => rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
