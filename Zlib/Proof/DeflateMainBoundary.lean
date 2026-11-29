@@ -42,7 +42,7 @@ def DMMidL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (
   readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt ∧
   (readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0 → lf = flush.toInt →
     flush.toInt ≠ 4 → readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "pending" = some 0 → False) ∧
-  (readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
+  (flush.toInt ≠ 4 → readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
     readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666) ∧
   (readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
     readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0) ∧
@@ -81,6 +81,15 @@ def DMAcctAt (prog : Prog) (m3 mm : Mem) (sb : BlockId) (soff : Int64) (flush : 
         ((deflateEmitTuple prog.tags m3 dw aI3 flush.toInt).1, (deflateEmitTuple prog.tags m3 dw aI3 flush.toInt).2.1,
           (deflateEmitTuple prog.tags m3 dw aI3 flush.toInt).2.2.1, 0, 0)
 
+/-- Z9: in a resumed `EXTRA_STATE` with NULL `extra`, or `NAME_STATE` with NULL `name`, `gzindex = 0`. -/
+def dmGzIdx (prog : Prog) (mm : Mem) (dw : DeflateWitness) : Prop :=
+  ∀ status gzidx hd,
+    readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some status →
+    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzindex" = some gzidx →
+    readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzhead" = some hd →
+    (status = 69 → readField? prog.tags mm hd "gz_header_s" "extra" = some .null → gzidx = 0) ∧
+    (status = 73 → readField? prog.tags mm hd "gz_header_s" "name" = some .null → gzidx = 0)
+
 /-- The gzip-header facts of `DeflatePre`, at the current memory (Z5). -/
 def dmHdr (prog : Prog) (mm : Mem) (sb : BlockId) (soff : Int64) (dw : DeflateWitness) : Prop :=
   ∃ owned hd nextOut availOut,
@@ -112,7 +121,7 @@ def DMGzPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) 
   dmHdr prog mm sb soff dw ∧ dmLex prog m3 mm sb soff flush dw ∧
   (∀ s, readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some s → s < 113 →
     readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0) ∧
-  DMAcctAt prog m3 mm sb soff flush dw
+  DMAcctAt prog m3 mm sb soff flush dw ∧ dmGzIdx prog mm dw
 
 def DMDispPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
@@ -178,6 +187,7 @@ theorem DMMid.toL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm :
     (hlf3 : ∀ dw', DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw' →
       readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt)
     (h : DMMid prog gEnv m0 os0 m3 mm os sb soff flush dw lf) : DMMidL prog gEnv m0 os0 m3 mm os sb soff flush dw lf :=
-  ⟨h.1, DeflateProgressG.toL lf f0 hlf3 h.2.1, h.2.2⟩
+  ⟨h.1, DeflateProgressG.toL lf f0 hlf3 h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1,
+    fun _ => h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
 
 end Zlib.Proof

@@ -92,6 +92,80 @@ theorem dm_mm_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm
     · obtain ⟨ib, ioff, g1, g2, _⟩ := hniLt (by omega)
       rw [g2] at hb; apply hd b; rw [g1]; exact hb
 
+theorem dm_u32_toInt {bs : BitVec IntKind.u32.bits} {k : Nat} (h : bs.toNat = k) (hk : k < 8) :
+    bs.toInt = k := by
+  rw [BitVec.toInt_eq_toNat_cond]
+  have : IntKind.u32.bits = 32 := rfl
+  split <;> simp_all <;> omega
+
+/-- The block post's `finish_*` clause (I11 at the exit). -/
+theorem dm_blk_i11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m1 : Mem} {os os1 : OSState}
+    {sb : BlockId} {soff : Int64} {dw : DeflateWitness} {flush : BitVec IntKind.i32.bits}
+    {bs : BitVec IntKind.u32.bits}
+    (hinv : DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw)
+    (hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs) m1 os1)
+    (hb : bs.toInt = 2 ∨ bs.toInt = 3) :
+    readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "match_available" = some 0 ∧
+    readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 ∧
+    readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "block_start" =
+      (readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "strstart").map Nat.cast := by
+  obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
+    hsp, hret, _, hinvA, _, _, _, _, _, _, _, _, _, _, _, _, t_mv, _, _, _, _, _, _, _, _, r11, _⟩, _⟩ := hbp
+  subst hsp hsP
+  injection hargs with e1 e2
+  injection e2 with e2 _
+  injection e2 with _ e2
+  subst e2
+  injection hret with _ e3
+  subst e3
+  have hs1 := dm_inv_strm hinv
+  have hs2 := dm_inv_strm hinvA
+  rw [← e1, hs1] at hs2
+  simp only [Option.some.injEq, Val.ptr.injEq] at hs2
+  obtain ⟨rfl, rfl⟩ := hs2
+  have e4 := deflateStateInv_unique_de hinv hinvA
+  subst e4
+  obtain ⟨hm0, hsn, hbk⟩ := r11 hb
+  subst hm0
+  exact ⟨t_mv, hsn, hbk⟩
+
+/-- The I11 obligation of `dm_slack_st` after a `status = FINISH_STATE` store following `finish_*`. -/
+theorem dm_h11_fin {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {strm : Val} {dw : DeflateWitness}
+    (hinv1 : DeflateStateInv tags gEnv m1 strm dw)
+    (hTs : ∀ fld, fld ≠ "status" → readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+      readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
+    (hi : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "match_available" = some 0 ∧
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 ∧
+      readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "block_start" =
+        (readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "strstart").map Nat.cast) :
+    ∀ v, readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "status" = some v → (v = 42 ∨ v = 666) →
+      readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "status" = some v ∨
+      ∀ ma bs ss sn, readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "match_available" = some ma →
+        readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "block_start" = some bs →
+        readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss →
+        readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn →
+        ma = 0 ∧ bs = (ss : Int) ∧ sn = 0 := by
+  intro v _ _
+  right
+  intro ma bs ss sn r1 r2 r3 r4
+  have eI : ∀ f, f ≠ "status" → readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" f =
+      readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" f := fun f hf => by
+    unfold readIntField?; rw [hTs f hf]
+  have eN : ∀ f, f ≠ "status" → readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" f =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" f := fun f hf => by
+    unfold readNatField?; rw [hTs f hf]
+  rw [eI _ (by decide)] at r1 r2
+  rw [eN _ (by decide)] at r3 r4
+  obtain ⟨h1, h2, h3⟩ := hi
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    ⟨_, _, _, ma0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rma, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, hma, _⟩⟩ := hinv1.1.2.2.2.2.2.2.2.2.2.2.2.2.1
+  rw [rma] at r1; injection r1 with r1; subst r1
+  have hle := dm_int_le_nat rma h1
+  rw [r2, r3] at h3; injection h3 with h3
+  rw [h2] at r4; injection r4 with r4
+  exact ⟨by omega, h3, r4.symm⟩
+
 theorem dm_db_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {mm m1 m2 m3' : Mem} {os os1 : OSState} {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
     {flush : BitVec IntKind.i32.bits} {bs : BitVec IntKind.u32.bits} {a : Nat}
@@ -119,13 +193,17 @@ theorem dm_db_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   obtain ⟨hlib1, hinv1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hleS, hsl1⟩ := S1c
   obtain ⟨stblk, hstb1, _, _⟩ := hinv1.owned_heap dw.stBid hstO
   have L12 : DMLocal prog gEnv m0 os0 m1 m2 os sb soff dw := by
-    rcases h2 with ⟨_, hmut, hrd⟩ | ⟨_, rfl⟩
+    rcases h2 with ⟨hb, hmut, hrd⟩ | ⟨_, rfl⟩
     · have hinv2 := dmg_inv_after_statusK h hinv1 hsbo hne hmut hrd (by decide) (fun h => absurd h (by decide))
         (fun _ => by decide)
       have hTs := dm_st_rf h hmut hstb1 hne
       exact dm_local_mut' "status" hlib1 hinv1 hfresh hmut hinv2 hTs
         (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hrd] at hv; injection hv with hv; omega)
-          (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv1.1; exact ⟨v, hv⟩) hsl1)
+          (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv1.1; exact ⟨v, hv⟩)
+          (dm_h11_fin hinv1 hTs (dm_blk_i11 hinv hbp (by
+            rcases hb with e | e
+            · exact Or.inl (by have := dm_u32_toInt e (by decide); simpa using this)
+            · exact Or.inr (by have := dm_u32_toInt e (by decide); simpa using this)))) hsl1)
         (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
     · exact dmt_local_refl hlib1 hinv1 hsl1
   obtain ⟨stblk2, hstb2, _, _⟩ := L12.2.1.owned_heap dw.stBid hstO
@@ -223,12 +301,6 @@ theorem dm_db_m3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact Or.inl h0
     · exact Or.inr hdjI
 
-theorem dm_u32_toInt {bs : BitVec IntKind.u32.bits} {k : Nat} (h : bs.toNat = k) (hk : k < 8) :
-    bs.toInt = k := by
-  rw [BitVec.toInt_eq_toNat_cond]
-  have : IntKind.u32.bits = 32 := rfl
-  split <;> simp_all <;> omega
-
 /-- The return-code facts of a block post, at the stream. -/
 theorem dm_blk_r {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m1 : Mem} {os os1 : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness} {flush : BitVec IntKind.i32.bits}
@@ -239,7 +311,7 @@ theorem dm_blk_r {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m1 : 
       readNatField? prog.tags m1 (.ptr sb soff) "z_stream_s" "avail_out" = some aO1 ∧
       (bs.toInt = 0 → aO1 = 0 ∨ (aI1 = 0 ∧ flush.toInt = 0)) ∧ (bs.toInt = 2 → aO1 = 0) := by
   obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
-    hsp, hret, _, hinvA, _, _, _, _, _, _, _, _, t_ai, _, t_ao, _, _, _, _, _, _, _, _, _, _, _, r2, _, r0, _⟩, _⟩ := hbp
+    hsp, hret, _, hinvA, _, _, _, _, _, _, _, _, t_ai, _, t_ao, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r2, _, r0, _⟩, _⟩ := hbp
   subst hsp hsP
   injection hargs with e1 e2
   injection e2 with e2 _

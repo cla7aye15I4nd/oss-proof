@@ -120,7 +120,8 @@ theorem ds_pres_widen {m m' : Mem} {b : BlockId} {off off' : Int64} {len len' : 
 
 /-- Output-side relation of the loop state (entry `nOE`/`aOE`, current `nOut`/`aOut`). -/
 def DsOutRel (mE m : Mem) (nOE : Val) (aOE : Nat) (nOut : Val) (aOut : Nat) : Prop :=
-  aOut ≤ aOE ∧ (aOut = aOE → nOut = nOE ∧ ∀ ob ooff, nOE = .ptr ob ooff → PreservesOutsideRange mE m ob ooff aOE) ∧
+  aOut ≤ aOE ∧ (aOut = aOE → nOut = nOE ∧
+    (0 < aOE → ∀ ob ooff, nOE = .ptr ob ooff → PreservesOutsideRange mE m ob ooff aOE)) ∧
   (aOut < aOE → ∃ ob ooff, nOE = .ptr ob ooff ∧
     nOut = .ptr ob (Int64.ofInt (ooff.toInt + (aOE - aOut))) ∧
     Readable m nOE (aOE - aOut) ∧ PreservesOutsideRange mE m ob ooff aOE)
@@ -136,6 +137,14 @@ theorem ds_out_write {mE m m' : Mem} {nOE : Val} {aOE aOut k : Nat} {ob : BlockI
   obtain ⟨hi0, hisz⟩ := inBounds_iff.mp hinW
   have hlim := blkW.sizeLt; rw [ptrDiffLimit_val] at hlim
   have hok : (Int64.ofInt (ooff.toInt + k)).toInt = ooff.toInt + k := int64_ofInt_toInt (by omega) (by omega)
+  rcases Nat.eq_zero_or_pos aOE with hE0 | hEpos
+  · have hz : aOut = 0 := by have := hrel.1; omega
+    subst hz
+    have hk0 : k = 0 := by omega
+    subst hk0
+    have e1 := (hrel.2.1 (by omega)).1
+    refine ⟨by omega, fun _ => ⟨?_, fun hp => absurd hp (by omega)⟩, fun h => absurd h (by omega)⟩
+    rw [← e1]; congr 1; apply Int64.toInt_inj.mp; rw [hok]; omega
   -- unify the two cases of `hrel` into one description of the entry offset
   obtain ⟨ooffE, hnOE, hoffE, hrdE, hporE⟩ : ∃ ooffE : Int64, nOE = .ptr ob ooffE ∧
       ooff.toInt = ooffE.toInt + (aOE - aOut) ∧ Readable m (.ptr ob ooffE) (aOE - aOut) ∧
@@ -155,7 +164,7 @@ theorem ds_out_write {mE m m' : Mem} {nOE : Val} {aOE aOut k : Nat} {ob : BlockI
       rw [e2]; exact int64_ofInt_toInt (by omega) (by omega)
     · obtain ⟨e1, hbe⟩ := heq (by omega)
       refine ⟨ooff, e1.symm, by omega, ⟨ob, ooff, blkW, rfl, hbW, inBounds_iff.mpr ⟨hi0, by omega⟩,
-        fun i hi => absurd hi (by omega)⟩, hbe ob ooff e1.symm⟩
+        fun i hi => absurd hi (by omega)⟩, hbe hEpos ob ooff e1.symm⟩
   subst hnOE
   have hleO := hrel.1
   have hrdE' := hrdE
@@ -163,7 +172,7 @@ theorem ds_out_write {mE m m' : Mem} {nOE : Val} {aOE aOut k : Nat} {ob : BlockI
   cases hpE
   rw [hbW] at hbE; cases hbE
   obtain ⟨hE0, hEsz⟩ := inBounds_iff.mp hinE
-  refine ⟨by omega, fun h => ⟨?_, fun ob' ooff' he => ?_⟩, fun h => ⟨ob, ooffE, rfl, ?_, ?_, ?_⟩⟩
+  refine ⟨by omega, fun h => ⟨?_, fun _ ob' ooff' he => ?_⟩, fun h => ⟨ob, ooffE, rfl, ?_, ?_, ?_⟩⟩
   · have hk0 : k = 0 := by omega
     subst hk0
     congr 1; apply Int64.toInt_inj.mp; rw [hok]; omega
@@ -186,7 +195,7 @@ theorem ds_out_frame {mE m m' : Mem} {nOE nOut : Val} {aOE aOut : Nat}
     (heq : ∀ b, PtrBlock nOE = some b → m'.blocks b = m.blocks b) :
     DsOutRel mE m' nOE aOE nOut aOut := by
   obtain ⟨hle, h1, h2⟩ := hrel
-  refine ⟨hle, fun h => ⟨(h1 h).1, fun ob ooff he => ((h1 h).2 ob ooff he).trans
+  refine ⟨hle, fun h => ⟨(h1 h).1, fun hp ob ooff he => ((h1 h).2 hp ob ooff he).trans
     (ds_por_of_eq (heq ob (by rw [he]; rfl)))⟩, fun h => ?_⟩
   obtain ⟨ob, ooff, e1, e2, hr, hp⟩ := h2 h
   have hb := heq ob (by rw [e1]; rfl)

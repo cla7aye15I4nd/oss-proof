@@ -165,7 +165,7 @@ theorem ds_loop_s5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · omega
     have hnS := hdE b hb
     simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-    exact hfr b hnS.1.1 hnS.2 (fun e => hneE (by rw [hb, hnOE, e]))
+    exact hfr b hnS.1.1 hnS.2 (fun e => (ds_or0 hneE (by omega)) (by rw [hb, hnOE, e]))
   have hblkI : ∀ b, PtrBlock nIn = some b → PtrBlock nInE = some b := by
     intro b hb
     rcases Nat.lt_or_ge aIn aInE with h1 | h1
@@ -208,7 +208,7 @@ theorem ds_loop_s5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     cases hpT
     exact (inBounds_iff.mp hinT).1
   have hfoot := ds_foot (aOut := aO - lft.toNat) (aOE := aOE) c5 hinv5 hsoff hsbo
-    (fun hh => hdisjO sb hh (Or.inr rfl)) (by omega)
+    (fun hh => (ds_or0 hdisjO (by omega)) sb hh (Or.inr rfl)) (by omega)
   -- emission measure
   have hemit5 : (deflateEmitTuple prog.tags s5.mem dw aIn flush.toInt).1 ≤
       (deflateEmitTuple prog.tags s4.mem dw aIn flush.toInt).1 := by

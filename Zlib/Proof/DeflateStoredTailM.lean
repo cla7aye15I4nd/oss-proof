@@ -27,8 +27,9 @@ theorem ds_restSlack_bs0 {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId} 
     (hbv : ∃ bv, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧ bv < 8)
     (hx : DsRestX tags m dw.stBid) :
     DeflateRestSlack tags m dw := by
-  intro sn se ss bs lv bv ma pl ml st lf h1 h2 h3 h4 _ h6 h7 h8 _ _ h11
-  obtain ⟨hma, hpl, hlf1, hlf2⟩ := hx ma pl lf h7 h8 h11
+  intro sn se ss bs lv bv ma pl ml st lf h1 h2 h3 h4 _ h6 h7 h8 _ h10 h11
+  obtain ⟨hma, hpl, hlf1, hlf2⟩ := hx.1 ma pl lf h7 h8 h11
+  have hst := hx.2 st h10
   subst hma
   have e1 := Option.some.inj (h1.symm.trans hsym)
   subst e1
@@ -47,7 +48,7 @@ theorem ds_restSlack_bs0 {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId} 
   subst se
   obtain ⟨a1, a2⟩ := ds_slack_arith ss look ws wsz lb seI bs l2 w9 w15 k1 k2 k4 hbsnn
   exact ⟨a1, by omega, fun _ => rfl, hlt, fun h => absurd rfl h, fun h => absurd h (by decide), fun _ => rfl,
-    fun _ => hpl, fun h => absurd h (by decide), hlf1, hlf2⟩
+    fun _ => hpl, fun h => absurd h (by decide), ⟨hlf1, hlf2⟩, fun h => absurd h (by omega)⟩
 
 /-- Obligation (C2b-else progress accounting): the progress tuple at the `need_more` return. -/
 def DsTailElseTupleOk (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=

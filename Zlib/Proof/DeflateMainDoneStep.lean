@@ -264,7 +264,7 @@ theorem dm_ch_localH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
         r7 r8 r9 r10 r11
       have hma0 : ma ≤ 0 := by
         have := dm_int_le_nat r7 hmav; omega
-      refine ⟨i1, by push_cast; omega, i3, i4, fun h0 => ?_, fun h1 => by omega, i7, i8, i9, i10⟩
+      refine ⟨i1, by push_cast; omega, i3, i4, fun h0 => ?_, fun h1 => by omega, i7, i8, i9, i10.1, fun hs => ⟨(i10.2 hs).1, by simp, (i10.2 hs).2.2⟩⟩
       rw [hsn] at r1; injection r1 with r1; exact absurd r1.symm h0
     · rw [hNN _ (by decide)] at r3; rw [hNI _ (by decide)] at r4
       exact hl.2.2.1 sn se ss bs lv bv ma pl ml st lf r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11

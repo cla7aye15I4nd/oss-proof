@@ -81,11 +81,12 @@ def sdTailVals6 (la ss : Nat) : FieldVals :=
 (`LibGlobalsOk` and `SetDictMutPost`: `DeflateStateInv`, `data_type`, rest slack, local effect). -/
 def SDTailPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (X : SDExitX) : Prop :=
   ∀ (mc : Mem) (os : OSState) (sb : BlockId) (soff : Int64) (dw : DeflateWitness) (av : Nat) (nv : Val) (w : Int)
-    (m' : Mem) (la ss : Nat) (mF mA mB mC : Mem) (written : List String),
+    (m' : Mem) (la ss : Nat) (mF mA mB mC : Mem),
     LibGlobalsOk prog gEnv m0 os0 m' os → sb ≠ dw.stBid →
     StructAt prog.tags m' sb soff zStreamSchema true FieldVals.empty →
     la < 3 → ss + la < 2 ^ 31 → (nv = .null ∨ ∃ pb po, nv = .ptr pb po) → X mc os sb soff dw av nv w m' →
-    SymHeap1B prog.tags m' os mF os dw.stBid 0 internalStateSchema (sdTailVals6 la ss) written →
+    SymHeap1B prog.tags m' os mF os dw.stBid 0 internalStateSchema (sdTailVals6 la ss)
+      ["match_available", "match_length", "prev_length", "lookahead", "insert", "block_start", "strstart"] →
     MemMutRange mF mA sb (soff.toInt.toNat + 0) (soff.toInt.toNat + 0 + 8) →
     StructAt prog.tags mA sb soff zStreamSchema true (FieldVals.empty.set "next_in" nv) →
     MemMutRange mA mB sb (soff.toInt.toNat + 8) (soff.toInt.toNat + 8 + 4) →
@@ -235,7 +236,7 @@ theorem sdTail_mech {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     -- 10. `return Z_OK;`
     rw [vcStmtListGen_singleton_mk]
     dapi_steps
-    obtain ⟨hlC, hmpC⟩ := hpost mc os sb soff dw av _ w m' la ss m_cur mA mB mC _ hlib hsb_st hsZ hla hss
+    obtain ⟨hlC, hmpC⟩ := hpost mc os sb soff dw av _ w m' la ss m_cur mA mB mC hlib hsb_st hsZ hla hss
       (by first | exact Or.inl rfl | exact Or.inr ⟨_, _, rfl⟩) hX shb hmA hsA hmB hsB hmC hsCC
     exact hret _ _ hlC hmpC
 

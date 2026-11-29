@@ -277,7 +277,8 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hTs := dm_st_rf h hm9 hstb8 hne
   have L89 := DeflateMain.dm_local_mut' "status" hlib8 hinv8 (hfr _ hstO).1 hm9 hinv9 hTs
     (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega)
-      (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv8.1; exact ⟨v, hv⟩) hsl8)
+      (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv8.1; exact ⟨v, hv⟩)
+      (fun v hv _ => by rw [hst9] at hv; injection hv with hv; omega) hsl8)
     (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hbv9 : ∀ b, readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b → b < 8 := by
     intro b hb
@@ -493,7 +494,8 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hTs := dm_st_rf h hm9 hstb8 hne
   have L89 := DeflateMain.dm_local_mut' "status" hlib8 hinv8 (hfr _ hstO).1 hm9 hinv9 hTs
     (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega)
-      (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv8.1; exact ⟨v, hv⟩) hsl8)
+      (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv8.1; exact ⟨v, hv⟩)
+      (fun v hv _ => by rw [hst9] at hv; injection hv with hv; omega) hsl8)
     (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hbv9 : ∀ b, readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b → b < 8 := by
     intro b hb

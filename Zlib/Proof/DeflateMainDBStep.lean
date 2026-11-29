@@ -31,8 +31,8 @@ theorem dm_stepIn_of_blk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {
     os1 = os ∧ DMStepIn prog gEnv m0 os0 mm m1 os sb soff dw := by
   obtain ⟨⟨hos, hlib, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
     hsp, _, _, hinvA, hinvB, hacc, hmsg, s_ni, s_ai, s_no, s_ao, t_ni, t_ai, t_no, t_ao, _, _, _, haI, haO, hniEq,
-    hniLt, hnoEq, hnoLt, _, _, _, _, _, _, hflds, hpor, hfp, hspp, _, hslk⟩,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, hleF, _⟩ := hbp
+    hniLt, hnoEq, hnoLt, _, _, _, _, _, _, _, _, _, _, hflds, hpor, hfp, hspp, _, hslk⟩,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, hleF, _⟩ := hbp
   subst hos hsp hsP
   injection hargs with e1 _
   have hs1 := dm_inv_strm hinv

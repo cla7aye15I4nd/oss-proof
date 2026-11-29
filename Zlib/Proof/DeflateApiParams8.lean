@@ -100,9 +100,10 @@ theorem dap_pre_congr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact Or.inl h0
       · exact Or.inr ⟨hpd', fun e h => he' e ((rF _).symm.trans h), fun e h => hn' e ((rF _).symm.trans h),
           fun e h => hc' e ((rF _).symm.trans h)⟩
-    · obtain ⟨k1, k2, k3⟩ := hst status gzidx (hst'.symm.trans hs) (hgi'.symm.trans hg)
+    · obtain ⟨k1, k2, k3, k4, k5⟩ := hst status gzidx (hst'.symm.trans hs) (hgi'.symm.trans hg)
       refine ⟨fun h69 el hel => k1 h69 el ((rN _).symm.trans hel), fun h73 np' nb noff nlen hnp hpe hl => ?_,
-        fun h91 cp' cb coff clen hcp hpe hl => ?_⟩
+        fun h91 cp' cb coff clen hcp hpe hl => ?_, fun h69 he => k4 h69 ((rF _).symm.trans he),
+        fun h73 hn => k5 h73 ((rF _).symm.trans hn)⟩
       · have e : np' = np := by rw [(rF _).symm.trans hnp] at rn; exact Option.some.inj rn
         subst e; subst hpe
         exact k2 h73 _ nb noff nlen ((rF _).symm.trans hnp) rfl (by
@@ -257,13 +258,13 @@ theorem dap_dmextra {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : M
     fun sb' soff' flush dw ha hinv lvl mt hl hm hc => ?_⟩
   · injection ha with e1 _; injection e1 with e3 e4; subst e3 e4
     obtain ⟨_, _, _, _, _, _, ma, pl, ml, st, lf, _, _, _, _, _, _, q7, q8, q9, q10, q11⟩ := dap_core_reads hinv.1
-    obtain ⟨i1, i2, i3, i4, _, _, _, _, _, _⟩ :=
+    obtain ⟨i1, i2, i3, i4, _, _, _, _, _, _, _⟩ :=
       dap_pre_slack hpre hinv sn se ss bs lvl bv ma pl ml st lf r1 r2 r3 r4 r5 r6 q7 q8 q9 q10 q11
     exact ⟨i1, DeflateRestSlack.i2_le (dap_ma01 hinv.1 q7) i2, i3, i4⟩
   · injection ha with e1 _; injection e1 with e3 e4; subst e3 e4
     obtain ⟨sn, se, ss, bs, lv, bv, ma, pl, ml, st, _, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, _⟩ :=
       dap_core_reads hinv.1
-    exact (dap_pre_slack hpre hinv sn se ss bs lv bv ma pl ml st lf q1 q2 q3 q4 q5 q6 q7 q8 q9 q10 hlf).2.2.2.2.2.2.2.2.2
+    exact (dap_pre_slack hpre hinv sn se ss bs lv bv ma pl ml st lf q1 q2 q3 q4 q5 q6 q7 q8 q9 q10 hlf).2.2.2.2.2.2.2.2.2.1
   · obtain ⟨lb, pbs, pOut, pd, _, _, _, _, _, _, _, _, _, r1, r2, _, r4, r5, _, _, _, _, _, _, _, _, _, k1, _, k3, _,
       _, _, _, _, k9, _⟩ := hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     have epd : pd = 0 := by rw [hp] at r5; exact (Option.some.inj r5).symm

@@ -26,7 +26,19 @@ def DsRetFacts (prog : Prog) (m m' : Mem) (sPtr : Val) (dw : DeflateWitness)
         readIntField? prog.tags m' sPtr "internal_state" "block_start" =
           (readNatField? prog.tags m' sPtr "internal_state" "strstart").map Nat.cast) ∧
       availIn' = 0 ∧ look' = 0 ∧ mav' = 0) ∧
-    (r.toInt = 1 → flush.toInt ≠ 0) ∧
+    (r.toInt = 2 ∨ r.toInt = 3 →
+      mav' = 0 ∧ readNatField? prog.tags m' sPtr "internal_state" "sym_next" = some 0 ∧
+      readIntField? prog.tags m' sPtr "internal_state" "block_start" =
+        (readNatField? prog.tags m' sPtr "internal_state" "strstart").map Nat.cast) ∧
+    (r.toInt = 1 → flush.toInt ≠ 0 ∧ flush.toInt ≠ 4) ∧
+    (r.toInt = 0 → availOut' ≠ 0 → pend' = 0) ∧
+    (0 ≤ flush.toInt → flush.toInt ≤ 5 → r.toInt = 2 →
+      readIntField? prog.tags m sPtr "internal_state" "status" = some 666 →
+      Tuple5Lt (deflateEmitTuple prog.tags m' dw availIn' flush.toInt)
+        (deflateEmitTuple prog.tags m dw availIn flush.toInt)) ∧
+    (0 ≤ flush.toInt → flush.toInt ≤ 5 → (r.toInt = 0 ∨ r.toInt = 1) → availOut' < availOut →
+      Tuple5Lt (deflateEmitTuple prog.tags m' dw availIn' flush.toInt)
+        (deflateEmitTuple prog.tags m dw availIn flush.toInt)) ∧
     (r.toInt = 2 → availOut' = 0) ∧
     (r.toInt = 2 ∨ r.toInt = 3 → flush.toInt = 4) ∧
     (r.toInt = 0 → availOut' = 0 ∨ (availIn' = 0 ∧ flush.toInt = 0)) ∧
@@ -113,11 +125,12 @@ theorem ds_blockPost_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   rcases hpos with ⟨_, _, _, mavS, _, _, lkS, _, _, _, _, _, _, _, _, _, _, _, _, q4, _, _, q7, _, _, _, _, _, _, _, _, _, _, _, _, _, _, c7, _⟩
   have hmav : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some mavS.toNat :=
     readNatField?_of_readIntField?_nonneg q4 (by rcases c7 with h | h <;> omega)
-  obtain ⟨r1, r2, r3, r4, r5, r6⟩ := hret dw sb soff aInE aIn aOE aOut lkS mavS.toNat rfl hstrmE raiE raoE rai rao q7 hmav
+  obtain ⟨r1, rB, rC, r21, r22, r23, r3, r4, r5, r6⟩ :=
+    hret dw sb soff aInE aIn aOE aOut lkS mavS.toNat rfl hstrmE raiE raoE rai rao q7 hmav
   refine ⟨⟨rfl, hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nInE, nIn, nOE, nOut, aInE, aIn, aOE, aOut,
     lkS, mavS.toNat, 0, r, rfl, rfl, rfl, rfl, hr, hinvE, hinv, hacc, hmsg, rniE, raiE, rnoE, raoE, rni, rai, rno,
     rao, q7, hmav, hpd, haIle, haOle, hnie, fun h1 => ?_, hnoe, fun h1 => ?_,
-    r1, r2, r3, r4, r5, r6,
+    r1, rB, rC, r21, r22, r23, r3, r4, r5, r6,
     fun fld hf => hfz fld (hsubF8 fld hf),
     hpor, hfr, hstk, hnl, hslk dw rfl⟩, dw, sb, soff, nOE, aOE, aOut, ?_⟩
   · obtain ⟨ib, ioff, e1, e2, _⟩ := hnil h1
@@ -125,6 +138,6 @@ theorem ds_blockPost_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   · obtain ⟨ob, ooff, e1, e2, e3, e4⟩ := hnol h1
     exact ⟨ob, ooff, e1, e2, e3, e4, hwr⟩
   · obtain ⟨mr, mb, hle, hsub⟩ := hleE
-    exact ⟨mr, mb, rfl, hstrmE, rnoE, raoE, rao, hle, hsub⟩
+    exact ⟨mr, mb, rfl, hstrmE, hinvE, rnoE, raoE, rao, hle, hsub⟩
 
 end Zlib.Proof

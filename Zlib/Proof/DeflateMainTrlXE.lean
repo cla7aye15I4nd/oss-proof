@@ -58,7 +58,7 @@ theorem dmtXE_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm :
     (hff : DMTrlFinFlush prog m3 flush dw) (hsr : DMTrlSymRest prog mm dw) :
     DeflateMain.DeflateXExtra prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 r) mm := by
   have hmid := hd.1
-  refine dmtXE_of hinv3 (fun _ _ _ => ?_) (fun hf h6 => hf (hff (hmid.2.2.2.2.2.2.1 h6))) hsr
+  refine dmtXE_of hinv3 (fun _ _ _ => ?_) (fun hf h6 => hf (hff (hmid.2.2.2.2.2.2.1 hf h6))) hsr
   rw [hmid.2.2.2.2.1]; intro e; injection e with e; omega
 
 def DMTrlFinXE (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=

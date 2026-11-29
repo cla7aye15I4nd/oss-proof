@@ -40,7 +40,7 @@ theorem block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   subst e3a
   rcases hfw with ⟨⟨⟨_, _, hlib1, sPf, strmPf, sbf, sofff, dwf, nIf, nIf', aIf, aIf', lkf, lkf', hargsf, hspf,
       hstrmf, hwin, _, hinvc, haccf, r_nif, r_aif, r_nif', r_aif', r_lkf, r_lkf', haI_le, haI_sum, hni_eq,
-      hni_lt, hzs, hint, _, _, hpres, hfp, hspp, hnhl⟩, dw4, sb4, soff4, hargs4, hstrm4, hwin4, heff⟩,
+      hni_lt, hzs, hint, _, _, hpres, hfp, hspp, ⟨hnhl, -⟩⟩, dw4, sb4, soff4, hargs4, hstrm4, hwin4, heff⟩,
     stB5, sb5, soff5, look5, aI5, hargs5, hstrm5, hlk5, hai5, hprog, _⟩
   subst hspf hstrmf
   have ef : dw.stBid = dwf.stBid := by

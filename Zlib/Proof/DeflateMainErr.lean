@@ -35,7 +35,7 @@ theorem frozenDeflatePost_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       ∀ dw, DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
       (flush.toInt ≠ 4 ∨ readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666) →
       ai = 0) :
-    FrozenDeflatePost prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush] (.int .i32 r) m1 os := by
+    FrozenDeflatePostC prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush] (.int .i32 r) m1 os := by
   obtain ⟨_, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
   rcases hst with hbad | ⟨sb', soff', dw, nextIn, nextOut, availIn, availOut, owned, hd, hpt, htc, hinv, _, _, _,
@@ -98,7 +98,7 @@ theorem frozenDeflatePost_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     fun h => absurd h (Nat.lt_irrefl _), fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _),
     fun _ => ⟨by omega, by omega⟩, fun _ _ _ _ h0 => by omega,
     fun _ _ _ h => absurd h (Nat.lt_irrefl _),
-    fun _ _ _ hao0 hne _ hst => hbuf hne _ _ hai hao hao0 dw hinv hst,
+    fun _ _ _ hao0 hne _ hst => hbuf hne _ _ hai hao hao0 dw hinv (Or.inr hst),
     fun _ _ _ => ⟨msgv, hmsgv, Or.inr hmsgok⟩,
     LocalEffect.to_preservesOutsideRange hle id id (fun i ⟨r, hr, h1, h2, h3⟩ => by
       simp only [List.mem_singleton] at hr; subst hr; dsimp only at h2 h3

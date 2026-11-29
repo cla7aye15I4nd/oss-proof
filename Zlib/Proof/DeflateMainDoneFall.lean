@@ -39,7 +39,7 @@ theorem dm_blk_t1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m1 :
       readField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" fld =
         readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" fld) := by
   obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
-    hsp, hret, _, hinvA, _, _, _, _, s_ai, _, s_ao, _, t_ai, _, t_ao, _, _, _, _, haO, _, _, _, _, _, _, _, _, _,
+    hsp, hret, _, hinvA, _, _, _, _, s_ai, _, s_ao, _, t_ai, _, t_ao, _, _, _, _, haO, _, _, _, _, _, _, _, _, _, _, _, _, _,
     htup, hflds, _⟩, _⟩ := hbp
   subst hsp hsP
   injection hargs with e1 e2
@@ -369,7 +369,7 @@ theorem dm_done_fall_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv3 hi; subst e
     rw [hsn4] at g1; injection g1 with g1; exact absurd g1.symm g2
-  refine ⟨⟨hC4, hprog, hinv4, hextra, hlf4, hidle, fun hs6 => h7 (hst4 ▸ hs6), h8, hkeepS⟩,
+  refine ⟨⟨hC4, hprog, hinv4, hextra, hlf4, hidle, fun _ hs6 => h7 (hst4 ▸ hs6), h8, hkeepS⟩,
     by rw [hst4]; exact hstat, fun h4' => absurd h4' hf4, ?_,
     fun aI' aO' h1 _ _ => (by rw [r_ai4] at h1; injection h1 with h1; exact h1.symm),
     fun aO' p' _ _ hp => (by rw [hpd4] at hp; injection hp with hp; exact hp.symm),
@@ -747,5 +747,45 @@ theorem dmDBDoneRest_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   fun m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 E hco h2 h1 m' os' ho =>
     ⟨hret m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 E hco h2 h1 m' os' ho,
       fun _ _ hfp ha ha0 => dm_done_fall_core h B gbd E hco h2 h1 ho hfp ha ha0⟩
+
+theorem dm_blkDoneFlush_proved {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    DMBlkDoneFlush prog gEnv m0 os0 := by
+  intro mm os dw flush r m1 os1 hbp hr
+  obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r', hargs, hsP,
+    hsp, hret, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r1, _⟩, _⟩ := hbp
+  injection hargs with _ e2
+  injection e2 with e2 _
+  injection e2 with _ e2
+  subst e2
+  injection hret with _ e3
+  subst e3
+  exact r1 hr
+
+theorem dm_blockPostX_proved {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    DMBlockPostX prog gEnv m0 os0 := by
+  intro mm os dw flush r m1 os1 sb soff hbp hinv aI aO aI' aO' h1 h2 h3 h4
+  obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aIx, aIx', aOx, aOx', lk, mv, pd, r', hargs, hsP,
+    hsp, hret, _, hinvA, _, _, _, _, s_ai, _, s_ao, _, t_ai, _, t_ao, _, _, t_pd, _, _, _, _, _, _, _, _, _,
+    c21, c22, c23, _⟩, _⟩ := hbp
+  subst hsp hsP
+  injection hargs with e1 e2
+  injection e2 with e2 _
+  injection e2 with _ e2
+  subst e2
+  injection hret with _ e3
+  subst e3
+  have hs1 := dm_inv_strm hinv
+  have hs2 := dm_inv_strm hinvA
+  rw [← e1, hs1] at hs2
+  simp only [Option.some.injEq, Val.ptr.injEq] at hs2
+  obtain ⟨rfl, rfl⟩ := hs2
+  have e4 := deflateStateInv_unique_de hinv hinvA
+  subst e4
+  rw [s_ai] at h1; injection h1 with h1; subst h1
+  rw [s_ao] at h2; injection h2 with h2; subst h2
+  rw [t_ai] at h3; injection h3 with h3; subst h3
+  rw [t_ao] at h4; injection h4 with h4; subst h4
+  refine ⟨fun h0 hA => ?_, c22, c23⟩
+  rw [t_pd, c21 h0 hA]
 
 end Zlib.Proof.DeflateMain

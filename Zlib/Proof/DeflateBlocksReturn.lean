@@ -40,8 +40,8 @@ theorem deflateBlockPost_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (hr1 : r.toInt = 1 → flush.toInt ≠ 0) (hr2 : r.toInt = 2 → aO = 0)
     (hr23 : r.toInt = 2 ∨ r.toInt = 3 → flush.toInt = 4)
     (hr0 : r.toInt = 0 → aO = 0 ∨ (aI = 0 ∧ flush.toInt = 0))
-    (hslk : DeflateRestSlack prog.tags m dw) :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 r) m os := by
+    (hslk : dbN1_RestSlackO prog.tags m dw) :
+    dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 r) m os := by
   refine ⟨⟨rfl, hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, nI, nO, nO, aI, aI, aO, aO,
     look, mav, pend, r, rfl, rfl, rfl, rfl, hr, hinv, hinv, id, rfl, r_ni, r_ai, r_no, r_ao,
     r_ni, r_ai, r_no, r_ao, r_lk, r_mav, r_pd, Nat.le_refl _, Nat.le_refl _, fun _ => rfl,

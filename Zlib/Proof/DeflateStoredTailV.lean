@@ -169,13 +169,13 @@ theorem ds_tailSt_rbWin {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
         rintro (e | e | ⟨_, hc⟩)
         · exact hnS.2 e
         · exact hnS0 (Or.inl e)
-        · exact hneE (by rw [hpE, hc]; rfl))
+        · exact (ds_or0 hneE (by omega)) (by rw [hpE, hc]; rfl))
   have hib1 : m1.blocks ib = mE.blocks ib :=
     (hkeep ib hibW hnS.2 (by rw [hibm, hbE]; rfl)).trans hibm
   -- output blocks
-  have houtblk : ∀ b, PtrBlock nOE = some b → (m.blocks b).isSome = true → m1.blocks b = m.blocks b := by
-    intro b hb hs
-    have hnb := hdisjO b hb
+  have houtblk : 0 < aOE → ∀ b, PtrBlock nOE = some b → (m.blocks b).isSome = true → m1.blocks b = m.blocks b := by
+    intro hpos b hb hs
+    have hnb := (ds_or0 hdisjO hpos) b hb
     simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnb
     exact hkeep b (fun e => hnb.1.2.1 e) hnb.2 hs
   have hblkO : ∀ b, PtrBlock nOut = some b → PtrBlock nOE = some b := by
@@ -206,7 +206,7 @@ theorem ds_tailSt_rbWin {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
           · exact Or.inl h1
           · simp only [PtrBlock, Option.some.injEq] at h1
             subst h1; exact Or.inr (Or.inl hown)) hporS
-      exact ds_foot (ds_canon_trans c5 cr) hinv1 hsoff hsbo (fun hh => hdisjO sb hh (Or.inr rfl)) hlt
+      exact ds_foot (ds_canon_trans c5 cr) hinv1 hsoff hsbo (fun hh => (ds_or0 hdisjO (by omega)) sb hh (Or.inr rfl)) hlt
     · have c5 : DsCanon mE m os sb soff (fun b => b ∈ dw.ownedList) :=
         ds_canon_of_sub hle0 (fun b h => (hsub b h).elim Or.inl
           (fun h' => Or.inr (h'.elim id (fun hp => absurd hp.1 (by omega))))) hpor
@@ -233,11 +233,13 @@ theorem ds_tailSt_rbWin {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     have hs : (m.blocks ob).isSome = true := by
       obtain ⟨_, _, blkO, hpO, hbO, _⟩ := f3
       rw [f1] at hpO; simp only [Val.ptr.injEq] at hpO; obtain ⟨rfl, rfl⟩ := hpO; rw [hbO]; rfl
-    have hb := houtblk ob (by rw [f1]; rfl) hs
+    have hb := houtblk (by omega) ob (by rw [f1]; rfl) hs
     exact ⟨ob, ooff, f1, f2, by rw [f1] at f3 ⊢; exact readable_congr_block hb f3, f4.trans (ds_por_of_eq hb)⟩
   · rcases hwr with h0 | hw
     · exact Or.inl h0
-    · refine Or.inr (writable_congr_dr (fun b hb => houtblk b (hblkO b hb) ?_) hw)
+    · by_cases hz : aOut = 0
+      · exact Or.inl hz
+      refine Or.inr (writable_congr_dr (fun b hb => houtblk (by omega) b (hblkO b hb) ?_) hw)
       obtain ⟨_, _, blkW, hpW, hbW, _⟩ := hw
       rw [hpW] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb; rw [hbW]; rfl
 

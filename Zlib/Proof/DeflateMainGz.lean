@@ -92,7 +92,7 @@ theorem dmgInv_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 
     (hp : DMGzPreC prog gEnv m0 os0 m3 mm os sb soff flush dw lf) :
     DMGzInv prog gEnv m0 os0 m3 mm os sb soff flush dw lf :=
   ⟨hp.1.1, hp.1.2.1, fun _ => hp.1.2.2.1, fun _ => hp.1.2.2.2.1, hp.1.2.2.2.2.1, hp.2,
-    hp.1.1.2.2.2.1.pendOut _ _ _ _ rfl hp.1.1.2.2.1 hp.1.2.2.1, hp.1.2.2.2.2.2.2⟩
+    hp.1.1.2.2.2.1.pendOut _ _ _ _ rfl hp.1.1.2.2.1 hp.1.2.2.1, hp.1.2.2.2.2.2.2.1⟩
 
 theorem dmgDisp_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState}
     {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}

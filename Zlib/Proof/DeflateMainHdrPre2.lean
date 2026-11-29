@@ -14,15 +14,6 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
-/-- Z9: in a resumed `EXTRA_STATE` with NULL `extra`, or `NAME_STATE` with NULL `name`, `gzindex = 0`. -/
-def dmGzIdx (prog : Prog) (mm : Mem) (dw : DeflateWitness) : Prop :=
-  ∀ status gzidx hd,
-    readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some status →
-    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzindex" = some gzidx →
-    readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzhead" = some hd →
-    (status = 69 → readField? prog.tags mm hd "gz_header_s" "extra" = some .null → gzidx = 0) ∧
-    (status = 73 → readField? prog.tags mm hd "gz_header_s" "name" = some .null → gzidx = 0)
-
 def DMGzPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
   DMGzPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf ∧
@@ -65,10 +56,10 @@ def DMGzGapZ9 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
 
 theorem dmGzStates_of2pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
-    (g9 : DMGzGapZ9 prog gEnv m0 os0) (hs : DMGzStates2 h userExt B) :
+    (hs : DMGzStates2 h userExt B) :
     DMGzStates h userExt B :=
   fun m mc m3 os sb soff flush st lf hpre hx f0 f5 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm hp =>
     hs m mc m3 os sb soff flush st lf hpre hx f0 f5 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm
-      ⟨hp, hp.2.2.2.2.2.1, g9 _ _ _ _ _ _ _ _ hp⟩
+      ⟨hp, hp.2.2.2.2.2.1, hp.2.2.2.2.2.2.2⟩
 
 end Zlib.Proof

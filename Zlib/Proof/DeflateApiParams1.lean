@@ -7,8 +7,8 @@ import Zlib.Proof.DeflateWinBase
 
 Top theorem: `deflateParams_safe_final (h) (fd)` (`DeflateApiParams33`), in the type of the bundle field
 `FrozenDeflateExportSpecs.deflateParams_safe`.  Only hypotheses: `h : InitLibzAllProps …` and the `deflate` spec
-parameter `fd : DapDeflateSpec …` = exactly the type of `DeflateMain.deflateSpecWD` (frozen `DeflatePre`,
-`DeflatePostW`).  P1 (`DapExtra`) is gone: with `fd` against `DeflatePre` no `DMExtra` is needed (`dap_dmextra`,
+parameter `fd : DapDeflateSpec …` = `FrozenCallSpec … deflateTU_fn_deflate DeflatePre FrozenDeflatePost` (the type
+of `DeflateMain.deflateSpecWFD` and of `FrozenDeflateExportSpecs.deflate`).  P1 (`DapExtra`) is gone: with `fd` against `DeflatePre` no `DMExtra` is needed (`dap_dmextra`,
 `Params8`, still proves it from `DeflatePre`).  P2 (`DapSymHyp`) is discharged (`dapSymHyp_proved`, `Params33`):
 it is clause I5 of the frozen `DeflateRestSlack`.  merge7: the head horizon (M11) after `CLEAR_HASH` (all 0,
 `Params26`) and after `slide_hash` (from the old deferred-slide branch, `Params25`; `DapR6.hz2`, `DapR7.hz2`);

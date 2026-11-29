@@ -28,7 +28,8 @@ def SDLAFillPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (P : SymSt
         (.int .u32 (BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 3).toInt -
           BitVec.ofInt IntKind.i32.bits (BitVec.ofInt IntKind.i32.bits 1).toInt))) ["lookahead", "strstart"] →
     FillWindowPre prog gEnv m0 os0 mW os [.ptr dw.stBid 0] ∧
-      DeflateWindowInv prog.tags gEnv mW (.ptr sb soff) dw
+      DeflateWindowInv prog.tags gEnv mW (.ptr sb soff) dw ∧ sdPX prog dw sb soff mW ∧
+      sdEF prog os sb soff dw m5 mW
 
 set_option maxHeartbeats 8000000 in
 theorem sdLAFillP_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -37,9 +38,11 @@ theorem sdLAFillP_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     SDLAFillP prog gEnv m0 os0 (sdP prog gEnv m0 os0) (sdQ prog gEnv QC) := by
   intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv m la ss str mI mW
     hH hQ shb
-  obtain ⟨hfp, hwW⟩ := hpre mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av
+  obtain ⟨hfp, hwW, hxW, heW⟩ := hpre mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av
     nv m la ss str mI mW hH hQ shb
   refine ⟨hfp, fun mP hpo => ?_⟩
+  have hxP := sdPX_fill hxW hwW hpo
+  have heP := sdEF_trans' heW (sdEF_fill hwW hpo) (sdEF_hex (sdLPrem_win5 h hH.1).2.1 (sdLPrem_win5 h hH.1).2.2.1)
   have hw5 := (sdLPrem_win5 h hH.1).2.1
   obtain ⟨_, _, htcm, _, _⟩ := sdP_pin h hH.1 hH.2.1
   obtain ⟨_, hd, _⟩ := sdQ_pin h hH hQ
@@ -66,19 +69,19 @@ theorem sdLAFillP_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨str1, _, _, hs1, _⟩ := hss5
   obtain ⟨sblk', hsbP, hmeta⟩ := hpres.1 sblk hsbW
   exact ⟨sb, soff, dwB, by simp [sdLS0, sdRegsX], by simp [sdLS0, sdRegsX], hlibP, hwinPB, hw5,
-    dc_typedCell_of_metaEq htcW hsbW hsbP hmeta, ⟨_, hlk'⟩, ⟨_, hs1⟩⟩
+    dc_typedCell_of_metaEq htcW hsbW hsbP hmeta, ⟨_, hlk'⟩, ⟨_, hs1⟩, hxP, heP⟩
 
 /-- `deflateSetDictionary_safe` from the inner-loop entry (`SDLQInit`), the core step (`SDLQCStep`), the state at
 the second `fill_window` call (`SDLAFillPre`) and the tail's post (`SDTailPost`). -/
 theorem deflateSetDictionary_safe_of_core' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (QC : SymState → Nat → Nat → Mem → Prop)
+    (h : InitLibzAllProps prog gEnv m0 os0) (hneg : SDNegWrap prog gEnv) (QC : SymState → Nat → Nat → Mem → Prop)
     (hqi : SDLQInit prog gEnv m0 os0 (sdP prog gEnv m0 os0) (sdQ prog gEnv QC))
     (hqc : SDLQCStep prog gEnv m0 os0 QC)
     (hfpre : SDLAFillPre prog gEnv m0 os0 (sdP prog gEnv m0 os0) (sdQ prog gEnv QC))
     (hpost : SDTailPost prog gEnv m0 os0 (sdX prog gEnv m0 os0)) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
-  deflateSetDictionary_safe_of_core h QC hqi hqc (sdLAFillP_of h QC hfpre) hpost
+  deflateSetDictionary_safe_of_core h hneg QC hqi hqc (sdLAFillP_of h QC hfpre) hpost
 
 end Zlib.Proof.DeflateApi

@@ -279,7 +279,7 @@ theorem slow_fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   subst e3a
   rcases hfw with ⟨⟨⟨_, _, hlib1, sPf, strmPf, sbf, sofff, dwf, nIf, nIf', aIf, aIf', lkf, lkf', hargsf, hspf,
       hstrmf, hwin, _, hinvc, haccf, r_nif, r_aif, r_nif', r_aif', r_lkf, r_lkf', haI_le, haI_sum, hni_eq,
-      hni_lt, hzs, hint, hdiff, _, hpres, hfp, hspp, hnhl⟩, dw4, sb4, soff4, hargs4, hstrm4, hwin4, heff⟩,
+      hni_lt, hzs, hint, hdiff, _, hpres, hfp, hspp, ⟨hnhl, -⟩⟩, dw4, sb4, soff4, hargs4, hstrm4, hwin4, heff⟩,
     stB5, sb5, soff5, look5, aI5, hargs5, hstrm5, hlk5, hai5, _, hflds5⟩
   subst hspf hstrmf
   have ef : dw.stBid = dwf.stBid := by
@@ -469,7 +469,7 @@ theorem slow_block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
   subst e3a
   rcases hfw with ⟨⟨⟨_, _, hlib1, sPf, strmPf, sbf, sofff, dwf, nIf, nIf', aIf, aIf', lkf, lkf', hargsf, hspf,
       hstrmf, hwin, _, hinvc, haccf, r_nif, r_aif, r_nif', r_aif', r_lkf, r_lkf', haI_le, haI_sum, hni_eq,
-      hni_lt, hzs, hint, _, _, hpres, hfp, hspp, hnhl⟩, dw4, sb4, soff4, hargs4, hstrm4, hwin4, heff⟩,
+      hni_lt, hzs, hint, _, _, hpres, hfp, hspp, ⟨hnhl, -⟩⟩, dw4, sb4, soff4, hargs4, hstrm4, hwin4, heff⟩,
     stB5, sb5, soff5, look5, aI5, hargs5, hstrm5, hlk5, hai5, hprog, _⟩
   subst hspf hstrmf
   have ef : dw.stBid = dwf.stBid := by
@@ -575,6 +575,28 @@ theorem slow_hwOk_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {
     e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, wb, wbytes⟩
   have el := Option.some.inj (q7.symm.trans hlk)
   exact ⟨ssS, hwS, q5, q15, by omega⟩
+
+theorem dbN3_hor_of_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {look : Nat}
+    (hp : DeflateSlowPre2 prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush])
+    (hlk : readNatField? prog.tags m (.ptr stBid 0) "internal_state" "lookahead" = some look)
+    (h262 : 262 ≤ look) : dbN3_Hor prog.tags m stBid := by
+  rcases hp with ⟨⟨⟨_, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
+      _, hinv, _⟩, _⟩, _⟩
+  subst hsp hstrmp
+  have hst : stBid = dw.stBid := by
+    simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.1
+  subst hst
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨wbits, wsize, wmask, winSize, w1, w2, w3, w4, w5, w6, w7, w8,
+    w9, w10, w11, w12, w13, w14, w15, _hh,
+    bsS, mlS, pmS, maS, ssS, msS, lkS, plS, mcS, mlzS, gmS, nmS, insS, slS, hwS, wblk,
+    q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15,
+    e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, wb, wbytes⟩
+  intro ss ws hs hws
+  have el := Option.some.inj (q7.symm.trans hlk)
+  have e1' := Option.some.inj (q5.symm.trans hs)
+  have e2' := Option.some.inj (w4.symm.trans hws)
+  omega
 
 theorem slow_fillWindowPre_of_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {look : Nat}
@@ -802,7 +824,7 @@ theorem slowS1VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         show K.normal (SymState.exitBlock _ r.length stk.length)
         rw [SymState.exitBlock_self_bl _ rfl rfl]
         exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hos0 ▸ hpre1, hcomp1,
-          ⟨look5, r_lkf', by omega⟩, hmeas1, hwOk_of_fill hpo r_lkf' (by omega), hty, hext1⟩
+          ⟨look5, r_lkf', by omega, dbN3_hor_of_extra (hwOkExtra_of_fill hpo)⟩, hmeas1, hwOk_of_fill hpo r_lkf' (by omega), hty, hext1⟩
     by_cases hle5 : look5 < 262
     · rw [cmpOrd_lt_true (by omega)]
       refine vcBranch_one_fb ?_
@@ -823,7 +845,7 @@ theorem slowS1VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact vcBranch_zero_fb (vcBranch_zero_fb (hrest (fun hc => hle5 hc.2)))
   · rw [cmpOrd_lt_false (by omega)]
     refine vcBranch_zero_fb ?_
-    exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hpre, hcomp, ⟨look, hlk, by omega⟩, hk.symm, slow_hwOk_of_pre hpre hlk (by omega), hty, hext⟩
+    exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hpre, hcomp, ⟨look, hlk, by omega, dbN3_hor_of_pre2 hpre hlk (by omega)⟩, hk.symm, slow_hwOk_of_pre hpre hlk (by omega), hty, hext⟩
 
 
 

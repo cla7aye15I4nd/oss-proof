@@ -5,7 +5,7 @@ import Zlib.Proof.DeflateBlocksK3Top
 
 /-! # Block functions with the Phase-2 `block_done` clause (`Zlib.Proof.DeflateBlocksM3Top`)
 
-Post of every block function: the frozen `FrozenDeflateBlockPost` plus
+Post of every block function: the frozen `dbN1_FrozenBlockPostOld` plus
 `ret = 1 (block_done) → flush ≠ Z_NO_FLUSH ∧ flush ≠ Z_FINISH`. The chain post
 `dbA1_FrozenBlockPostO` now carries `dbM3_X` (the `≠ 4` half); the `≠ 0` half is the frozen `hr1`.
 -/
@@ -17,7 +17,7 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 /-- The block post with the `block_done` clause. -/
 def dbM3_BlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenDeflateBlockPost prog gEnv m0 os0 m os args ret m' os' ∧
+  dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args ret m' os' ∧
   ∀ (sp : Val) (flush : BitVec IntKind.i32.bits), args = [sp, .int .i32 flush] →
     ret = .int .u32 1 → flush.toInt ≠ 0 ∧ flush.toInt ≠ 4
 
@@ -74,14 +74,14 @@ noncomputable def dbM3_ofO {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 noncomputable def dbM3_deflateHuffSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
-      (DeflateFastPre prog gEnv m0 os0) (dbM3_BlockPost prog gEnv m0 os0) :=
+      (dbN1_FastPreOld prog gEnv m0 os0) (dbM3_BlockPost prog gEnv m0 os0) :=
   dbM3_ofO (dbD1_deflateHuffSpec h userExt)
 
 /-- `deflate_rle`: frozen pre, post with the `block_done` clause; closed. -/
 noncomputable def dbM3_deflateRleSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
-      (DeflateFastPre prog gEnv m0 os0) (dbM3_BlockPost prog gEnv m0 os0) :=
+      (dbN1_FastPreOld prog gEnv m0 os0) (dbM3_BlockPost prog gEnv m0 os0) :=
   dbM3_ofO (dbD1_deflateRleSpec h userExt)
 
 /-- `deflate_fast`: frozen pre, post with the `block_done` clause (open: `hLmEff`, `hM11`). -/
@@ -90,7 +90,7 @@ noncomputable def dbM3_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
     (hM11 : FastBreakM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (DeflateFastPre prog gEnv m0 os0) (dbM3_BlockPost prog gEnv m0 os0) :=
+      (dbN1_FastPreOld prog gEnv m0 os0) (dbM3_BlockPost prog gEnv m0 os0) :=
   dbM3_ofO (dbE2_deflateFastSpec0 h userExt dbA2_fastPrevLen_holds hLmEff hM11)
 
 /-- `deflate_slow`: frozen pre, post with the `block_done` clause (open as in `dbM1_deflateSlowSpec`). -/
@@ -106,7 +106,7 @@ noncomputable def dbM3_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (dbH2_insInv prog) (dbH2_insMeas prog.tags))
     (hLv : dbG6_SlowLevelClause prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateLevelPosPre prog gEnv m0 os0) (dbM3_BlockPost prog gEnv m0 os0) :=
+      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbM3_BlockPost prog gEnv m0 os0) :=
   dbM3_ofO (dbM1_deflateSlowSpec h userExt hLmEff hDist hEntry hFl hMa hLv)
 
 end Zlib.Proof

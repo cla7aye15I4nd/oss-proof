@@ -167,6 +167,18 @@ entry precondition by `ds_restX_of_pre` and carried by `dsTailFixed` / `dsLoopFr
 increase by `ds_hz_ssUp`, the level-0 slide (`strstart -= w_size`, `matches` 0 → 1) by `ds_hz_slide` /
 `ds_hz_of_matches` (`SlideB`/`SlideH`) and `ds_hz_gen` (`A1bcX`/`A1bcY`); `matches = 2` (A1) makes it vacuous.
 
+Fourteenth round (deflate spec pass 2, phase 2): the frozen `DeflateBlockPre` carries C6 and S3. `DsBlockPreW` is
+it with the output clause split (`availOut = 0 ∨ Writable`, `availOut = 0 ∨ DisjointFrom`), S3 moved to
+`DeflateStoredPre2`'s `DsAccOk` (`ds_acc_of_frozen`), and `status ≠ 666`. The loop/tail states and `DsOutRel`
+weaken the output disjointness / preservation clauses to `aOE = 0 ∨ …` (`ds_or0`). `DsRetFacts` carries the new
+post clauses (I11-post `r = 2 ∨ 3 → mav' = 0 ∧ sym_next = 0 ∧ block_start = strstart`, 20 with `flush ≠ 4`
+from the `block_done` guard, 21, 22, 23); `DsRestX` adds `113 ≤ status ≠ 666`, giving I11 vacuously.
+The one clause beyond the frozen pre is `DsNotFinish` (`status ≠ FINISH_STATE`): with `status = 666`,
+`avail_in = 0`, `strstart = block_start`, `flush = Z_FINISH`, `bi_valid = 0`, `0 < avail_out < 5`, the first loop
+breaks (`avail_out < have = 5`), the tail emits an empty last stored block (pending 5), `flush_pending` leaves
+`pending = 5 - avail_out > 0`, return `finish_started`: clause 22 fails (tuple equal except `pending` 0 → > 0);
+and with `status = 666`, `avail_in > 0` the exit has `block_start < strstart`: I11 fails.
+
 Precondition: `DeflateStoredPre2 = DeflateStoredPre ∧ ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧
 DsAccOk prog.tags m stBid`. After the consolidated spec pass S1 (`last_flush ≠ -2`) and S2 (`sym_next = 0`,
 via `DeflateRestSlack` I3) follow from the frozen `DeflateStoredPre` (`ds_extra_of_pre`); the only local
@@ -202,28 +214,25 @@ noncomputable def deflateStoredSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     (dsTailVC_of (dsTail2VC_of (dsTailAVC_of (dsTailA1VC_of (dsTailA1aVC_of (dsTailA1aEndOk_holds h)) (dsTailA1bcVC_of (dsTailA1bcEndOk_holds h)) (dsTailA1dVC_holds h userExt) (dsTailNoUsedOk_holds h))) (dsTailBVC_of (dsTailT4VC_of (dsBlockDoneVC_holds h)))
       (dsTailCVC_of (dsTailC1VC_of (dsTailSlideVC_of (dsTailSlideAVC_holds h userExt) (dsTailSlideBVC_of (dsTailSlideBEndOk_holds h))) (dsTailFillVC_of (dsTailFill2VC_of (dsTailFillEndOk_holds h))) (dsTailNoFillOk_holds h)) (dsTailC2VC_of (dsTailC2aVC_of (dsTailC2bVC_of (dsTailThenVC_of (dsTailEmitVC_of (dsTailEmit2VC_of (dsTailEmit3VC_of dsTailFlushPreOk_holds dsTailEmitEndOk_holds)))) (dsTailElseOk_of (dsTailElseReadyOk_of dsTailElseTupleOk_holds))))))))
 
-/-- `deflate_stored` against the frozen precondition `DeflateStoredPre` plus the single extra clause
-`DsStoredS3`, and the frozen postcondition `FrozenDeflateBlockPost`. -/
-noncomputable def deflateStoredSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    :
-    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_stored
-      (fun m os args => DeflateStoredPre prog gEnv m0 os0 m os args ∧ DsStoredS3 prog m args)
-      (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  ds_strengthenPre (deflateStoredSpec2 h userExt) (fun _ _ _ hp => ⟨ds_preW_of_frozen hp.1, hp.2⟩)
-    (fun hslot hp => ds_frozenS3_mono h hslot hp)
-
-/-- C6 variant: `deflate_stored` against `DsStoredPre0` (the frozen precondition with `availOut > 0 ∧ Writable
-next_out availOut` replaced by `availOut = 0 ∨ Writable next_out availOut`) plus `DsStoredS3`, and the frozen
-postcondition. With `avail_out = 0` the first loop iteration breaks at `avail_out < have` (`have =
-(bi_valid + 42) >> 3 ≥ 5`), so nothing is written at `next_out`. -/
+/-- `deflate_stored` against the frozen precondition `DeflateStoredPre` (C6, S3 folded in) plus the one clause
+`DsNotFinish` (`status ≠ FINISH_STATE`), and the frozen postcondition `FrozenDeflateBlockPost`. -/
 noncomputable def deflateStoredSpec0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_stored
-      (fun m os args => DsStoredPre0 prog gEnv m0 os0 m os args ∧ DsStoredS3 prog m args)
+      (fun m os args => DeflateStoredPre prog gEnv m0 os0 m os args ∧ DsNotFinish prog m args)
       (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  ds_strengthenPre (deflateStoredSpec2 h userExt) (fun _ _ _ hp => ⟨ds_preW_of_pre0 hp.1, hp.2⟩)
-    (fun hslot hp => ds_pre0S3_mono h hslot hp)
+  ds_strengthenPre (deflateStoredSpec2 h userExt)
+    (fun _ _ _ hp => ⟨ds_preW_of_frozen hp.1 hp.2, ds_acc_of_frozen hp.1⟩)
+    (fun hslot hp => ds_frozenNF_mono h hslot hp)
+
+/-- Alias of `deflateStoredSpec0`. -/
+noncomputable def deflateStoredSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_stored
+      (fun m os args => DeflateStoredPre prog gEnv m0 os0 m os args ∧ DsNotFinish prog m args)
+      (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+  deflateStoredSpec0 h userExt
 
 end Zlib.Proof

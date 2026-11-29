@@ -42,8 +42,8 @@ theorem ds_tailSt_own {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE 
     rcases hinE with h0 | ⟨hd, _⟩
     · exact absurd h0 hne
     · exact hkeep b (fun hm => hd b hb (Or.inl hm)) hs
-  have houtblk : ∀ b, PtrBlock nOE = some b → (m.blocks b).isSome = true → m1.blocks b = m.blocks b :=
-    fun b hb hs => hkeep b (fun hm => hdisjO b hb (Or.inl hm)) hs
+  have houtblk : 0 < aOE → ∀ b, PtrBlock nOE = some b → (m.blocks b).isSome = true → m1.blocks b = m.blocks b :=
+    fun hpos b hb hs => hkeep b (fun hm => (ds_or0 hdisjO hpos) b hb (Or.inl hm)) hs
   have hblkI : ∀ b, PtrBlock nIn = some b → PtrBlock nInE = some b := by
     intro b hb
     rcases Nat.lt_or_ge aIn aInE with h1 | h1
@@ -73,7 +73,7 @@ theorem ds_tailSt_own {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE 
           (fun h' => Or.inr (h'.elim Or.inl (fun hp => Or.inr hp.2)))) hpor
       have cr : DsCanon m m1 os sb soff (fun b => b ∈ dw.ownedList ∨ PtrBlock nOE = some b) :=
         ds_canon hle1 (fun x hs _ h2 => hkeep x (fun hm => h2 (Or.inl hm)) hs) (ds_por_of_eq hsbE)
-      exact ds_foot (ds_canon_trans c5 cr) hinv1 hsoff hsbo (fun hh => hdisjO sb hh (Or.inr rfl)) hlt
+      exact ds_foot (ds_canon_trans c5 cr) hinv1 hsoff hsbo (fun hh => (ds_or0 hdisjO (by omega)) sb hh (Or.inr rfl)) hlt
     · have c5 : DsCanon mE m os sb soff (fun b => b ∈ dw.ownedList) :=
         ds_canon_of_sub hle0 (fun b h => (hsub b h).elim Or.inl
           (fun h' => Or.inr (h'.elim id (fun hp => absurd hp.1 (by omega))))) hpor
@@ -120,11 +120,13 @@ theorem ds_tailSt_own {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE 
     have hs : (m.blocks ob).isSome = true := by
       obtain ⟨_, _, blkO, hpO, hbO, _⟩ := f3
       rw [f1] at hpO; simp only [Val.ptr.injEq] at hpO; obtain ⟨rfl, rfl⟩ := hpO; rw [hbO]; rfl
-    have hb := houtblk ob (by rw [f1]; rfl) hs
+    have hb := houtblk (by omega) ob (by rw [f1]; rfl) hs
     exact ⟨ob, ooff, f1, f2, by rw [f1] at f3 ⊢; exact readable_congr_block hb f3, f4.trans (ds_por_of_eq hb)⟩
   · rcases hwr with h0 | hw
     · exact Or.inl h0
-    · refine Or.inr (writable_congr_dr (fun b hb => houtblk b (hblkO b hb) ?_) hw)
+    · by_cases hz : aOut = 0
+      · exact Or.inl hz
+      refine Or.inr (writable_congr_dr (fun b hb => houtblk (by omega) b (hblkO b hb) ?_) hw)
       obtain ⟨_, _, blkW, hpW, hbW, _⟩ := hw
       rw [hpW] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb; rw [hbW]; rfl
 

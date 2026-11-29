@@ -141,23 +141,25 @@ theorem dsTailFlushPreOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     rw [hreg, hreg1, hregs0, RegEnv.lookup_set_ne _ _ _ (by decide), RegEnv.lookup_set_ne _ _ _ (by decide)]
     exact hoth _ (by simp)
   -- output buffer
-  have hdisO : DisjointFrom nOut (fun b => b ∈ dw.ownedList ∨ b = sb) := by
-    intro b hb
+  have hdisO : aOut ≠ 0 → DisjointFrom nOut (fun b => b ∈ dw.ownedList ∨ b = sb) := by
+    intro hne b hb
     rcases Nat.lt_or_ge aOut aOE with hlt | hge
     · obtain ⟨ob, ooff, rfl, rfl, _, _⟩ := hnol hlt
       simp only [PtrBlock, Option.some.injEq] at hb; subst hb
-      exact hdisjO _ rfl
-    · rw [hnoe (by omega)] at hb; exact hdisjO b hb
+      exact (ds_or0 hdisjO (by omega)) _ rfl
+    · rw [hnoe (by omega)] at hb; exact (ds_or0 hdisjO (by omega)) b hb
   have hwr4 : aOut = 0 ∨ (Writable m4 nOut aOut ∧ DisjointFrom nOut (fun b => b ∈ dw.ownedList ∨ b = sb)) := by
     rcases hwr with h0 | ⟨b, off, blk, hpe, hb, hp, hin⟩
     · exact Or.inl h0
-    · right
+    · by_cases hz : aOut = 0
+      · exact Or.inl hz
+      right
       subst hpe
-      have hnb := hdisO b rfl
+      have hnb := hdisO hz b rfl
       simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnb
       have hb1 : s1.mem.blocks b = sh.mem.blocks b :=
         hfr1.1 b (by simp [hb]) (fun hh => hh.elim (fun e => hnb.1.1 e) (fun e => hnb.1.2.2.2.2 e))
-      exact ⟨⟨b, off, blk, rfl, ((hmut.2.1 b hnb.1.1).trans hb1).trans hb, hp, hin⟩, hdisO⟩
+      exact ⟨⟨b, off, blk, rfl, ((hmut.2.1 b hnb.1.1).trans hb1).trans hb, hp, hin⟩, hdisO hz⟩
   have hsym4 : readNatField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
     unfold readNatField? at hsym ⊢; rw [hrf4 _ (by decide), hflds _ (by decide)]; exact hsym
   obtain ⟨stB3, fl3, hargs3, hacc3⟩ := hpreE.2

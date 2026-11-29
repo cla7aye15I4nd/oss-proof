@@ -40,6 +40,18 @@ theorem slowForBody_shape (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         .expr (.assign .eq ((CExpr.var "s").arrow "match_length") (.binary .sub (.lit 3) (.lit 1))),
         slowBodyAt 5 prog gEnv m0 os0 insInv insMeas, slowBodyAt 6 prog gEnv m0 os0 insInv insMeas] := rfl
 
+/-- N3: the slow loop horizon `strstart + MIN_LOOKAHEAD ≤ window_size` after the prologue. -/
+def dbN3_Hor (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  ∀ ss ws, readNatField? tags m (.ptr stBid 0) "internal_state" "strstart" = some ss →
+    readNatField? tags m (.ptr stBid 0) "internal_state" "window_size" = some ws → ss + 262 ≤ ws
+
+theorem dbN3_hor_of_extra {tags : TypeEnv} {m : Mem} {stBid : BlockId}
+    (h : HWOkExtra tags m stBid) : dbN3_Hor tags m stBid := by
+  obtain ⟨ss0, _, h1, _, _, h4⟩ := h
+  intro ss ws hs hw
+  have := Option.some.inj (h1.symm.trans hs); subst this
+  exact h4 ws hw
+
 /-- Mid-iteration state after the prologue (the slow analog of `HuffMidS`: lazy state allowed). -/
 def SlowMidS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (n : Nat)
     (s2 : SymState) : Prop :=
@@ -52,7 +64,7 @@ def SlowMidS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymStat
     DeflateSlowPre2 prog gEnv m0 os0 s2.mem s2.os [.ptr stBid 0, .int .i32 flush] ∧
     BlockPostComposes prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush] s2.mem ∧
     (∃ look, readNatField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "lookahead" = some look ∧
-      1 ≤ look) ∧
+      1 ≤ look ∧ dbN3_Hor prog.tags s2.mem stBid) ∧
     blockLoopMeas prog.tags s2 = n ∧ HWOk prog.tags s2.mem stBid ∧ ScratchTyped fastScratch s0 s2 ∧
     ∀ sb soff dw, dw.stBid = stBid → DeflateStateInv prog.tags gEnv s2.mem (.ptr sb soff) dw →
       SlowLazyExtra prog.tags s2.mem dw ∧ FastHeadBound prog.tags s2.mem dw

@@ -59,8 +59,9 @@ def DsTailSt (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       b = sb ∨ b ∈ dw.ownedList ∨ (aOut < aOE ∧ PtrBlock nOE = some b)) ∧
     StackPostPreserved mE m (fun b => b = sb ∨ (aOut < aOE ∧ PtrBlock nOE = some b)) ∧
     NoHeapLeak mE m (fun _ => False) ∧
-    sb ∉ dw.ownedList ∧ DisjointFrom nOE (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-    (aInE = 0 ∨ (DisjointFrom nInE (fun b => b ∈ dw.ownedList ∨ b = sb) ∧ PtrBlock nInE ≠ PtrBlock nOE)) ∧
+    sb ∉ dw.ownedList ∧ (aOE = 0 ∨ DisjointFrom nOE (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
+    (aInE = 0 ∨ (DisjointFrom nInE (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+      (aOE = 0 ∨ PtrBlock nInE ≠ PtrBlock nOE))) ∧
     ∃ mr mb, LocalEffect mE m os os mr mb (fun _ => False) (fun _ => False) ∧
       (∀ b, (TouchesBlock mr b ∨ mb b) →
         b = sb ∨ b ∈ dw.ownedList ∨ (aOut < aOE ∧ PtrBlock nOE = some b))
@@ -91,8 +92,9 @@ theorem ds_restSlack_idle {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId}
     (hbv : ∃ bv, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv ∧ bv < 8)
     (hx : DsRestX tags m dw.stBid) :
     DeflateRestSlack tags m dw := by
-  intro sn se ss bs lv bv ma pl ml st lf h1 h2 h3 h4 _ h6 h7 h8 _ _ h11
-  obtain ⟨hma, hpl, hlf1, hlf2⟩ := hx ma pl lf h7 h8 h11
+  intro sn se ss bs lv bv ma pl ml st lf h1 h2 h3 h4 _ h6 h7 h8 _ h10 h11
+  obtain ⟨hma, hpl, hlf1, hlf2⟩ := hx.1 ma pl lf h7 h8 h11
+  have hst := hx.2 st h10
   subst hma
   have e1 := Option.some.inj (h1.symm.trans hsym)
   subst e1
@@ -104,7 +106,7 @@ theorem ds_restSlack_idle {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId}
   have e4 := Option.some.inj (h2.symm.trans r8)
   subst e4
   exact ⟨by omega, by omega, fun _ => rfl, hlt, fun h => absurd rfl h, fun h => absurd h (by decide), fun _ => rfl,
-    fun _ => hpl, fun h => absurd h (by decide), hlf1, hlf2⟩
+    fun _ => hpl, fun h => absurd h (by decide), ⟨hlf1, hlf2⟩, fun h => absurd h (by omega)⟩
 
 /-- `DsRestX` at any tail memory, from the entry precondition and the fixed fields. -/
 theorem ds_restX_of_tailSt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE m : Mem} {os : OSState}
@@ -115,7 +117,26 @@ theorem ds_restX_of_tailSt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst hstd
   refine DsRestX.of_fields (fun fld hf => hfz fld ?_) (ds_restX_of_pre hpreE.1)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl <;> decide
+  rcases hf with rfl | rfl | rfl | rfl <;> decide
+
+/-- `DsRestX` at the entry memory of a tail state. -/
+theorem ds_restXE_of_tailSt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE m : Mem} {os : OSState}
+    {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
+    (hT : DsTailSt prog gEnv m0 os0 mE m os stBid flush) : DsRestX prog.tags mE stBid := by
+  obtain ⟨_, dw, _, _, _, _, _, _, _, _, _, _, hstd, hpreE, _⟩ := hT
+  subst hstd
+  exact ds_restX_of_pre hpreE.1
+
+/-- `match_available = 0` from `DsRestX` (level 0) and the invariant's reads. -/
+theorem ds_mav0 {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
+    {mav : Nat} (hinv : DeflateStateInv tags gEnv m (.ptr sb soff) dw) (hx : DsRestX tags m dw.stBid)
+    (hmv : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some mav) : mav = 0 := by
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos⟩
+  rcases hpos with ⟨_, _, _, maS, _, _, _, plS, _, _, _, _, _, _, _, _, _, _, _, q4, _, _, _, q8, _⟩
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, lfS, _, _, _, _, _, rlf, _⟩
+  have h0 := (hx.1 maS plS lfS q4 q8 rlf).1
+  subst h0
+  exact Option.some.inj (hmv.symm.trans (readNatField?_of_readIntField?_nonneg q4 (by decide)))
 
 /-- Every tail return: tail state + return-code/emission facts give the frozen block post. -/
 theorem ds_blockPost_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE m : Mem} {os : OSState}
@@ -161,7 +182,7 @@ theorem ds_blockPost_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   rcases hpos with ⟨_, _, _, mavS, _, _, lkS, _, _, _, _, _, _, _, _, _, _, _, _, q4, _, _, q7, _, _, _, _, _, _, _, _, _, _, _, _, _, _, c7, _⟩
   have hmav : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some mavS.toNat :=
     readNatField?_of_readIntField?_nonneg q4 (by rcases c7 with h | h <;> omega)
-  obtain ⟨pend, hpd, r1, r2, r3, r4, r5, r6⟩ :=
+  obtain ⟨pend, hpd, r1, rB, rC, r21, r22, r23, r3, r4, r5, r6⟩ :=
     hret dw sb soff aInE aIn aOE aOut lkS mavS.toNat rfl hinv hstrmE raiE raoE rai rao q7 hmav
   have hsub8 : ∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method",
       "last_flush"] : List String) → fld ∈ dsTailFixed := by
@@ -171,13 +192,13 @@ theorem ds_blockPost_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   refine ⟨⟨rfl, hlib, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nInE, nIn, nOE, nOut, aInE, aIn, aOE, aOut,
     lkS, mavS.toNat, pend, r, rfl, rfl, rfl, rfl, hr, hinvE, hinv, hacc, hmsg, rniE, raiE, rnoE, raoE, rni, rai, rno,
     rao, q7, hmav, hpd, haIle, haOle, hnie, fun h1 => ?_, hnoe, fun h1 => ?_,
-    r1, r2, r3, r4, r5, r6, fun fld hf => hfz fld (hsub8 fld hf), hpor, hfr, hstk, hnl, hslk dw rfl⟩,
+    r1, rB, rC, r21, r22, r23, r3, r4, r5, r6, fun fld hf => hfz fld (hsub8 fld hf), hpor, hfr, hstk, hnl, hslk dw rfl⟩,
     dw, sb, soff, nOE, aOE, aOut, ?_⟩
   · obtain ⟨ib, ioff, e1, e2, _⟩ := hnil h1
     exact ⟨ib, ioff, e1, e2, hrdi⟩
   · obtain ⟨ob, ooff, e1, e2, e3, e4⟩ := hnol h1
     exact ⟨ob, ooff, e1, e2, e3, e4, hwr⟩
   · obtain ⟨mr, mb, hle, hsub⟩ := hleE
-    exact ⟨mr, mb, rfl, hstrmE, rnoE, raoE, rao, hle, hsub⟩
+    exact ⟨mr, mb, rfl, hstrmE, hinvE, rnoE, raoE, rao, hle, hsub⟩
 
 end Zlib.Proof

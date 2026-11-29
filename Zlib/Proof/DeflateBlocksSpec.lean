@@ -8,8 +8,8 @@ Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField
 `readIntField? …`). Line numbers refer to `Zlib/Deflate.lean` unless stated otherwise. Each item ends with its status
 (VERIFIED = every writer of the fields involved checked against the C; UNCHECKED = not fully checked).
 
-## M6. `FrozenDeflateBlockPost`: pin the footprint witness
-- Predicate: `FrozenDeflateBlockPost` (FrozenSpecs.lean, second conjunct).
+## M6. `dbN1_FrozenBlockPostOld`: pin the footprint witness
+- Predicate: `dbN1_FrozenBlockPostOld` (FrozenSpecs.lean, second conjunct).
 - Clause: in `∃ dw : DeflateWitness, ∃ sb soff …, args.head? = some (.ptr dw.stBid 0) ∧ …`, add
   `DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw ∧` (as `FrozenFlushPendingPost` does). Today `dw` is constrained
   only by `dw.stBid`, so `b ∈ dw.ownedList` in the touched-block bound admits arbitrary blocks.
@@ -136,7 +136,7 @@ Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField
 - Discharges: with M11, fast `hM11` (`FastBreakM11`) and the in-loop FLUSH_BLOCK M11 step. Status: VERIFIED.
 
 ## M22. `deflate_slow`'s precondition and the lazy distance
-- (a) Predicate: the slow function's pre `DeflateLevelPosPre` (FrozenSpecs.lean ~1759), NOT the generic block pre.
+- (a) Predicate: the slow function's pre `dbN1_LevelPosPreOld` (FrozenSpecs.lean ~1759), NOT the generic block pre.
   Clause: `readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 4 ≤ lvl ∧
   ∃ stg, readIntField? prog.tags m sPtr "internal_state" "strategy" = some stg ∧ stg ≠ 2 ∧ stg ≠ 3`.
   Why: the dispatch (936–939, also reached from `deflateParams`' `deflate(Z_BLOCK)`) calls the table function
@@ -151,8 +151,8 @@ Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField
   `ma = 1 ∧ 3 ≤ ml → 1 ≤ (ofNat ss − 1 − ofNat ms).toNat ≤ wsize − 262` in BitVec form in G4's arm), no spec change.
   Status: VERIFIED (counterexample constructed by hand; reachability of the edge UNCHECKED).
 
-## M23. I2 with the pending lazy literal (`DeflateRestSlack`)
-- Predicate: `DeflateRestSlack` (Invariant.lean 2395–2406), I2. Clause (replaces I2; weaker, so existing proofs of
+## M23. I2 with the pending lazy literal (`dbN1_RestSlackO`)
+- Predicate: `dbN1_RestSlackO` (Invariant.lean 2395–2406), I2. Clause (replaces I2; weaker, so existing proofs of
   I2 still apply):
   ```
   (strstart : Int) - blockStart - matchAvail + 86 * ((symEnd : Int) - symNext) ≤ 1073741824
@@ -193,7 +193,7 @@ Conventions: `s := .ptr dw.stBid 0`; reads as in `Invariant.lean` (`readNatField
   Status: VERIFIED (argument), not threaded into the posts yet.
 
 ## C8. `ret = block_done → flush ≠ Z_NO_FLUSH ∧ flush ≠ Z_FINISH`
-- Clause for `FrozenDeflateBlockPost`: `ret = .int .u32 1 → ∀ sp fl, args = [sp, .int .i32 fl] →
+- Clause for `dbN1_FrozenBlockPostOld`: `ret = .int .u32 1 → ∀ sp fl, args = [sp, .int .i32 fl] →
   fl.toInt ≠ 0 ∧ fl.toInt ≠ 4` (the `≠ 0` half is already `hr1`).
 - C justification: all four functions return `block_done` only at the tail after `if (flush == Z_FINISH)
   { …; return finish_done; }` (false branch gives `≠ 4`), or reach the tail only via the `lookahead == 0` break
@@ -298,7 +298,7 @@ open Zlib.Proof.TreesCore (stackSlotExt_deflateStateInv stackSlotExt_deflateStat
 
 /-! ## 0. Pre-merge block predicates (A1 adaptation)
 
-The consolidated spec pass added `DeflateRestSlack` (and `last_flush ≠ -2`) as final conjuncts of the
+The consolidated spec pass added `dbN1_RestSlackO` (and `last_flush ≠ -2`) as final conjuncts of the
 frozen `DeflateBlockPre` / `DeflateBlockPost`. The loop-internal reasoning of this chain uses the
 pre-merge shapes below (`…O`); `dbA1_frozenPre_toO` / the exit-slack obligations bridge to the frozen
 predicates. -/
@@ -345,10 +345,192 @@ def dbA1_LevelPosPreO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ sPtr flush lvl, args = [sPtr, .int .i32 flush] ∧
     readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 0 < lvl
 
+/-! ### Pre-Phase-2 local copies (N1)
+
+The chain proves the pre-Phase-2 block post (`dbN1_BlockPostOld`, with the 10-clause rest predicate
+`dbN1_RestSlackO`); `DeflateBlocksN1Top` bridges to the Phase-2 frozen text. -/
+
+def dbN1_RestSlackO (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
+  let s : Val := .ptr dw.stBid 0
+  ∀ symNext symEnd strstart blockStart level biValid matchAvail prevLen matchLen status lastFlush,
+    readNatField? tags m s "internal_state" "sym_next" = some symNext →
+    readNatField? tags m s "internal_state" "sym_end" = some symEnd →
+    readNatField? tags m s "internal_state" "strstart" = some strstart →
+    readIntField? tags m s "internal_state" "block_start" = some blockStart →
+    readIntField? tags m s "internal_state" "level" = some level →
+    readIntField? tags m s "internal_state" "bi_valid" = some biValid →
+    readIntField? tags m s "internal_state" "match_available" = some matchAvail →
+    readNatField? tags m s "internal_state" "prev_length" = some prevLen →
+    readNatField? tags m s "internal_state" "match_length" = some matchLen →
+    readIntField? tags m s "internal_state" "status" = some status →
+    readIntField? tags m s "internal_state" "last_flush" = some lastFlush →
+    symNext + 3 ≤ symEnd ∧
+    (strstart : Int) - blockStart - matchAvail + 86 * ((symEnd : Int) - symNext) ≤ 1073741824 ∧
+    (level = 0 → symNext = 0) ∧ biValid < 8 ∧
+    (symNext ≠ 0 → blockStart < (strstart : Int)) ∧
+    (matchAvail = 1 → blockStart < (strstart : Int)) ∧
+    (status < 113 → symNext = 0) ∧
+    (matchAvail = 0 → prevLen < 3) ∧
+    (matchAvail = 1 → 3 ≤ prevLen → prevLen < matchLen) ∧
+    (-2 ≤ lastFlush ∧ lastFlush ≤ 5)
+
+theorem dbN1_RestSlackO.congr_block {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (hst : m2.blocks dw.stBid = m1.blocks dw.stBid) (h : dbN1_RestSlackO tags m1 dw) :
+    dbN1_RestSlackO tags m2 dw := by
+  intro a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+  simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+  exact h a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+
+/-- `dbN1_RestSlackO` transfers along any memory change that keeps the ten fields it reads. -/
+theorem dbN1_RestSlackO.of_fields {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (hf : ∀ fld, fld ∈ restSlackFields →
+      readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
+    (h : dbN1_RestSlackO tags m1 dw) : dbN1_RestSlackO tags m2 dw := by
+  intro a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+  unfold readNatField? at h1 h2 h3 h8 h9; unfold readIntField? at h4 h5 h6 h7 h10 h11
+  rw [hf "sym_next" (by simp [restSlackFields])] at h1
+  rw [hf "sym_end" (by simp [restSlackFields])] at h2
+  rw [hf "strstart" (by simp [restSlackFields])] at h3
+  rw [hf "block_start" (by simp [restSlackFields])] at h4
+  rw [hf "level" (by simp [restSlackFields])] at h5
+  rw [hf "bi_valid" (by simp [restSlackFields])] at h6
+  rw [hf "match_available" (by simp [restSlackFields])] at h7
+  rw [hf "prev_length" (by simp [restSlackFields])] at h8
+  rw [hf "match_length" (by simp [restSlackFields])] at h9
+  rw [hf "status" (by simp [restSlackFields])] at h10
+  rw [hf "last_flush" (by simp [restSlackFields])] at h11
+  exact h a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+
+def dbN1_BlockPostOld (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
+  ∃ sPtr flush strmPtr sb soff dw nextIn nextIn' nextOut nextOut'
+    availIn availIn' availOut availOut' look' mav' pend' r,
+    args = [sPtr, .int .i32 flush] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
+    ret = .int .u32 r ∧ (r.toInt = 0 ∨ r.toInt = 1 ∨ r.toInt = 2 ∨ r.toInt = 3) ∧
+    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
+    DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
+    (StreamAccumulatorsInit prog.tags m strmPtr → StreamAccumulatorsInit prog.tags m' strmPtr) ∧
+    readField? prog.tags m' strmPtr "z_stream_s" "msg" =
+      readField? prog.tags m strmPtr "z_stream_s" "msg" ∧
+    readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
+    readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
+    readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
+    readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
+    readField? prog.tags m' strmPtr "z_stream_s" "next_in" = some nextIn' ∧
+    readNatField? prog.tags m' strmPtr "z_stream_s" "avail_in" = some availIn' ∧
+    readField? prog.tags m' strmPtr "z_stream_s" "next_out" = some nextOut' ∧
+    readNatField? prog.tags m' strmPtr "z_stream_s" "avail_out" = some availOut' ∧
+    readNatField? prog.tags m' sPtr "internal_state" "lookahead" = some look' ∧
+    readNatField? prog.tags m' sPtr "internal_state" "match_available" = some mav' ∧
+    readNatField? prog.tags m' sPtr "internal_state" "pending" = some pend' ∧
+    availIn' ≤ availIn ∧ availOut' ≤ availOut ∧
+    (availIn' = availIn → nextIn' = nextIn) ∧
+    (availIn' < availIn → ∃ ib ioff, nextIn = .ptr ib ioff ∧
+      nextIn' = .ptr ib (Int64.ofInt (ioff.toInt + (availIn - availIn'))) ∧
+      (availIn' = 0 ∨ Readable m' nextIn' availIn')) ∧
+    (availOut' = availOut → nextOut' = nextOut) ∧
+    (availOut' < availOut → ∃ ob ooff, nextOut = .ptr ob ooff ∧
+      nextOut' = .ptr ob (Int64.ofInt (ooff.toInt + (availOut - availOut'))) ∧
+      Readable m' nextOut (availOut - availOut') ∧
+      PreservesOutsideRange m m' ob ooff availOut ∧
+      (availOut' = 0 ∨ Writable m' nextOut' availOut')) ∧
+    (r.toInt = 1 ∨ r.toInt = 3 →
+      pend' = 0 ∧
+      readField? prog.tags m' sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
+      readNatField? prog.tags m' sPtr "internal_state" "sym_next" = some 0 ∧
+      (readIntField? prog.tags m' sPtr "internal_state" "level" = some 0 →
+        readIntField? prog.tags m' sPtr "internal_state" "block_start" =
+          (readNatField? prog.tags m' sPtr "internal_state" "strstart").map Nat.cast) ∧
+      availIn' = 0 ∧ look' = 0 ∧ mav' = 0) ∧
+    (r.toInt = 1 → flush.toInt ≠ 0) ∧
+    (r.toInt = 2 → availOut' = 0) ∧
+    (r.toInt = 2 ∨ r.toInt = 3 → flush.toInt = 4) ∧
+    (r.toInt = 0 → availOut' = 0 ∨ (availIn' = 0 ∧ flush.toInt = 0)) ∧
+    (0 ≤ flush.toInt → flush.toInt ≤ 5 →
+      let t0 := deflateEmitTuple prog.tags m dw availIn flush.toInt
+      let t1 := deflateEmitTuple prog.tags m' dw availIn' flush.toInt
+      (t1.1 < t0.1 ∨ (t1.1 = t0.1 ∧ t1.2.1 ≤ t0.2.1)) ∧
+      (r.toInt = 0 ∨ r.toInt = 1 →
+        Tuple5Le t1 t0 ∧
+        (availOut' < availOut → availOut' = 0 → availOut ≥ 8 → Tuple5Lt t1 t0)) ∧
+      (availOut' = availOut → r.toInt = 1 ∨ r.toInt = 3 → availIn' = 0)) ∧
+    (∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method",
+        "last_flush"] : List String) →
+      readField? prog.tags m' sPtr "internal_state" fld =
+        readField? prog.tags m sPtr "internal_state" fld) ∧
+    PreservesOutsideRange m m' sb soff 112 ∧
+    FramePreserved m m' (fun b =>
+      b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+    StackPostPreserved m m' (fun b => b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+    NoHeapLeak m m' (fun _ => False) ∧
+    dbN1_RestSlackO prog.tags m' dw
+
+
+def dbN1_BlockPreOld (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  LibGlobalsOk prog gEnv m0 os0 m os ∧
+  ∃ sPtr flush strmPtr sb soff dw nextIn nextOut availIn availOut,
+    args = [sPtr, .int .i32 flush] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
+    0 ≤ flush.toInt ∧ flush.toInt ≤ 5 ∧
+    TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
+    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
+    (∃ status, readIntField? prog.tags m sPtr "internal_state" "status" = some status ∧ 113 ≤ status) ∧
+    (∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) ∧
+    (∃ to_, readNatField? prog.tags m strmPtr "z_stream_s" "total_out" = some to_) ∧
+    ((∃ lvl, readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ lvl ≤ 0) ∨
+      ∃ dt, readIntField? prog.tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
+    readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
+    readNatField? prog.tags m sPtr "internal_state" "pending" = some 0 ∧
+    sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
+    (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
+    readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
+    readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
+    readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
+    readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
+    availOut > 0 ∧ Writable m nextOut availOut ∧
+    DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+    (availIn = 0 ∨ (Readable m nextIn availIn ∧
+      DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+      PtrBlock nextIn ≠ PtrBlock nextOut)) ∧
+    dbN1_RestSlackO prog.tags m dw ∧
+    (∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
+
+/-- Shared postcondition for the 5 block compressors. -/
+
+def dbN1_FastPreOld (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  dbN1_BlockPreOld prog gEnv m0 os0 m os args ∧
+  ∃ sPtr flush lvl, args = [sPtr, .int .i32 flush] ∧
+    readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 0 < lvl ∧
+    readIntField? prog.tags m sPtr "internal_state" "match_available" = some 0
+
+def dbN1_LevelPosPreOld (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  dbN1_BlockPreOld prog gEnv m0 os0 m os args ∧
+  ∃ sPtr flush lvl, args = [sPtr, .int .i32 flush] ∧
+    readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 0 < lvl
+
+
+
+def dbN1_FrozenBlockPostOld (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  dbN1_BlockPostOld prog gEnv m0 os0 m os args ret m' os' ∧
+  ∃ dw : DeflateWitness, ∃ sb soff nextOut availOut availOut' mr mb,
+    args.head? = some (.ptr dw.stBid 0) ∧
+    readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
+    readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_out" = some nextOut ∧
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some availOut ∧
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' ∧
+    LocalEffect m m' os os' mr mb (fun _ => False) (fun _ => False) ∧
+    (∀ b, (TouchesBlock mr b ∨ mb b) →
+      b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b))
+
 /-- The block post: now exactly the frozen merged `DeflateBlockPost` (with the exit slack). -/
 abbrev dbA1_BlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  DeflateBlockPost prog gEnv m0 os0 m os args ret m' os'
+  dbN1_BlockPostOld prog gEnv m0 os0 m os args ret m' os'
 
 /-- The new block-post clause (Phase 2): a `block_done` return implies `flush ∉ {Z_NO_FLUSH, Z_FINISH}`
 (the frozen post already has `≠ 0`; this adds `≠ 4`). -/
@@ -359,11 +541,11 @@ def dbM3_X (args : List Val) (ret : Val) : Prop :=
 /-- The frozen block post plus the Phase-2 `block_done` clause `dbM3_X`. -/
 abbrev dbA1_FrozenBlockPostO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenDeflateBlockPost prog gEnv m0 os0 m os args ret m' os' ∧ dbM3_X args ret
+  dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args ret m' os' ∧ dbM3_X args ret
 
 /-! ## 1. Corrected predicates -/
 
-/-- Rest-slack clauses I5–I10 of the merged `DeflateRestSlack` (plus `match_available ∈ {0,1}`),
+/-- Rest-slack clauses I5–I10 of the merged `dbN1_RestSlackO` (plus `match_available ∈ {0,1}`),
 carried at every loop head. -/
 def dbA2_LoopX (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   ∀ symNext strstart blockStart matchAvail prevLen status lastFlush,
@@ -638,7 +820,7 @@ def DeflateFastPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 theorem dbD1_slack_of_extra {tags : TypeEnv} {m : Mem} {stBid : BlockId} {dw : DeflateWitness} {lvl : Int}
     (hx : DeflateBlockLoopExtra tags m stBid) (hst : dw.stBid = stBid)
     (hlvl : readIntField? tags m (.ptr stBid 0) "internal_state" "level" = some lvl) (hlvl0 : 0 < lvl) :
-    DeflateRestSlack tags m dw := by
+    dbN1_RestSlackO tags m dw := by
   subst hst
   intro sn se ss bs lv bv ma pl ml st lf h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
   have e : lv = lvl := Option.some.inj (h5.symm.trans hlvl)
@@ -652,7 +834,7 @@ theorem dbD1_slack_of_extra {tags : TypeEnv} {m : Mem} {stBid : BlockId} {dw : D
 theorem dbD1_slack_of_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
     {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
     (hp : DeflateFastPre2 prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush]) :
-    ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m dw := by
+    ∀ dw : DeflateWitness, dw.stBid = stBid → dbN1_RestSlackO prog.tags m dw := by
   intro dw hst
   rcases hp with ⟨⟨_, sP2, fl2, lvl, hargs2, hlvl, hlvl0, _⟩, stB3, fl3, hargs3, hx⟩
   obtain ⟨rfl, -⟩ := List.cons.inj hargs2

@@ -5,9 +5,9 @@ import Zlib.Proof.DeflateBlocksRleDistGlue
 # Bridge to the consolidated frozen block pre/post (`Zlib.Proof.DeflateBlocksFrozenBridge`)
 
 The chain is proved against the pre-merge block predicates (`dbA1_…O`, `DeflateFastPre2`). The frozen
-`DeflateFastPre` (`DeflateBlockPre` now ends with `DeflateRestSlack ∧ last_flush ≠ -2`) implies
+`dbN1_FastPreOld` (`DeflateBlockPre` now ends with `dbN1_RestSlackO ∧ last_flush ≠ -2`) implies
 `DeflateFastPre2` (the local `DeflateBlockLoopExtra` = `last_flush ≠ -2` + slack I1 + I2), and the
-pre-merge post plus `DeflateRestSlack` at the exit memory is the frozen `FrozenDeflateBlockPost`.
+pre-merge post plus `dbN1_RestSlackO` at the exit memory is the frozen `dbN1_FrozenBlockPostOld`.
 The remaining obligation is the exit slack, `dbA1_ExitSlackObl`.
 -/
 
@@ -48,13 +48,13 @@ noncomputable def dbA1_FrozenCallSpec_convert {prog : Prog} {cfg : PointerConfig
     pre_eq := rfl, post_eq := rfl }
 
 theorem dbA1_slack_stBid {tags : TypeEnv} {m : Mem} {dw dw' : DeflateWitness} (he : dw.stBid = dw'.stBid)
-    (h : DeflateRestSlack tags m dw) : DeflateRestSlack tags m dw' := by
-  unfold DeflateRestSlack at *; rw [← he]; exact h
+    (h : dbN1_RestSlackO tags m dw) : dbN1_RestSlackO tags m dw' := by
+  unfold dbN1_RestSlackO at *; rw [← he]; exact h
 
 /-- The frozen pre implies the local `DeflateFastPre2`. -/
 theorem dbA1_fastPre2_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val}
-    (hp : DeflateFastPre prog gEnv m0 os0 m os args) : DeflateFastPre2 prog gEnv m0 os0 m os args := by
+    (hp : dbN1_FastPreOld prog gEnv m0 os0 m os args) : DeflateFastPre2 prog gEnv m0 os0 m os args := by
   rcases hp with ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, a8, a9,
       a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, hslk, hlf⟩,
       sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩
@@ -99,14 +99,14 @@ theorem dbA1_fastPre2_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 theorem dbA1_frozenPost_of_O {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
     (hpo : dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os')
-    (_hs : ∀ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) → DeflateRestSlack prog.tags m' dw) :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m' os' := hpo.1
+    (_hs : ∀ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) → dbN1_RestSlackO prog.tags m' dw) :
+    dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args rv m' os' := hpo.1
 
 theorem dbA1_O_of_frozenPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}
-    (hpo : FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m' os') :
-    FrozenDeflateBlockPost prog gEnv m0 os0 m os args rv m' os' ∧
-      ∀ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) → DeflateRestSlack prog.tags m' dw := by
+    (hpo : dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args rv m' os') :
+    dbN1_FrozenBlockPostOld prog gEnv m0 os0 m os args rv m' os' ∧
+      ∀ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) → dbN1_RestSlackO prog.tags m' dw := by
   refine ⟨hpo, fun dw' hd => ?_⟩
   rcases hpo with ⟨⟨hos, hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, hsp, hstrm, hret, hr, hinv, hinv', hacc, hmsg, r_ni, r_ai, r_no, r_ao,
@@ -121,7 +121,7 @@ frozen post). -/
 def dbA1_BlockPostOS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
   dbA1_FrozenBlockPostO prog gEnv m0 os0 m os args rv m' os' ∧
-    ∀ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) → DeflateRestSlack prog.tags m' dw
+    ∀ dw : DeflateWitness, args.head? = some (.ptr dw.stBid 0) → dbN1_RestSlackO prog.tags m' dw
 
 
 end Zlib.Proof

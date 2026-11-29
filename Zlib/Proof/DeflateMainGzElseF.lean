@@ -216,7 +216,7 @@ theorem dmGzElseFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := dm_int_le_nat hz hbv9
       omega)
     (fun hg => by rw [hgz9] at hg; cases hg)
-  have hl89 := dmt_local_mut_st hl68.1 hinv8 hl68.2.2.1 Ffresh hm9 hinv9 hTs (fun _ _ _ => by unfold readNatField?; rw [← hTs "sym_next" (by decide), hTF "sym_next" (by decide) (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide))) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl89 := dmt_local_mut_st hl68.1 hinv8 hl68.2.2.1 Ffresh hm9 hinv9 hTs hs9 (fun _ => by unfold readNatField?; rw [← hTs "sym_next" (by decide), hTF "sym_next" (by decide) (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide))) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl69 := dmt_local_trans hl68 hl89
   obtain ⟨sbk6, hsb6⟩ : ∃ sbk6, m6.blocks sb = some sbk6 := by
     rcases h6 with rfl | ⟨⟨m7', hro', hmut'⟩, _⟩

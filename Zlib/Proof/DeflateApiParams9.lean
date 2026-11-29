@@ -42,7 +42,7 @@ theorem dap_preD {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem dap_coerce_deflate {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {gEnv : Env} {m0 m : Mem}
     {os0 : OSState}
     (D : FrozenCallSpec prog cfg ext Zlib.Deflate.deflateTU_fn_deflate
-      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0)) (sb : BlockId) (soff : Int64)
+      (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0)) (sb : BlockId) (soff : Int64)
     (flush : BitVec IntKind.i32.bits) (t1 t2 : CTy) :
     Sem.coerceCallArgs m D.spec.paramTys D.spec.variadic
       [(.ptr sb soff, t1), (.int .i32 flush, t2)] = some [.ptr sb soff, .int .i32 flush] := by
@@ -171,6 +171,7 @@ theorem dapFlushBlock_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [fd.post_eq] at hpo
   have e5 : (BitVec.ofInt IntKind.i32.bits 5) = (5 : BitVec IntKind.i32.bits) := by decide
   rw [e5] at hpo
+  replace hpo := hpo.1
   obtain ⟨hos', _, sp1, fl1, r, hargs1, hret, _⟩ := hpo.1.1
   subst hret hos'
   refine vcCast_of_pure (rv := Sem.ofIntCast .i32 (valIntNum .i32 r)) (by rfl) ?_

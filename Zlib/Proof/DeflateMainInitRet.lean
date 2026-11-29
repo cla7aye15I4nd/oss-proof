@@ -212,7 +212,8 @@ theorem dmIRet_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
     dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv)
   have hsl9 : DeflateRestSlack prog.tags m9 dw0 :=
     dm_slack_st (fun fld hf h2 => F3 fld (fun e => by subst e; simp [restSlackFields] at hf) h2)
-      (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega) ⟨_, hs42⟩ hsl3
+      (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega) ⟨_, hs42⟩
+      (fun v hv _ => by rw [hst9] at hv; injection hv with hv; omega) hsl3
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13bv, _⟩ :=
     hinv9.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hsl10 : DeflateRestSlack prog.tags m10 dw0 :=

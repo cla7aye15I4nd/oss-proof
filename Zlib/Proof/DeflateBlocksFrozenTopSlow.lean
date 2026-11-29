@@ -7,10 +7,10 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
-/-- At slow entry the merged I2' (`… - match_available …`) bound, as the frozen pre's `DeflateRestSlack`
+/-- At slow entry the merged I2' (`… - match_available …`) bound, as the frozen pre's `dbN1_RestSlackO`
 gives it (`dbM1_slowEntryI2_holds`). -/
 def dbA2_SlowEntryI2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ m os args, DeflateLevelPosPre prog gEnv m0 os0 m os args → ∀ stBid flush, args = [.ptr stBid 0, .int .i32 flush] →
+  ∀ m os args, dbN1_LevelPosPreOld prog gEnv m0 os0 m os args → ∀ stBid flush, args = [.ptr stBid 0, .int .i32 flush] →
     ∀ ss bs sn se, readNatField? prog.tags m (.ptr stBid 0) "internal_state" "strstart" = some ss →
       readIntField? prog.tags m (.ptr stBid 0) "internal_state" "block_start" = some bs →
       readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_next" = some sn →
@@ -20,7 +20,7 @@ def dbA2_SlowEntryI2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pro
 
 theorem dbD1_slowPre2_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0)
-    (hp : DeflateLevelPosPre prog gEnv m0 os0 m os args) : DeflateSlowPre2 prog gEnv m0 os0 m os args := by
+    (hp : dbN1_LevelPosPreOld prog gEnv m0 os0 m os args) : DeflateSlowPre2 prog gEnv m0 os0 m os args := by
   have hp0 := hp
   rcases hp with ⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, a8, a9,
       a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, hslk, hlf⟩,
@@ -57,7 +57,7 @@ theorem dbD1_slowPre2_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 
 theorem dbD1_frozen_of_spre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val}
-    (hp : DeflateSlowPre2 prog gEnv m0 os0 m os args) : DeflateLevelPosPre prog gEnv m0 os0 m os args := by
+    (hp : DeflateSlowPre2 prog gEnv m0 os0 m os args) : dbN1_LevelPosPreOld prog gEnv m0 os0 m os args := by
   rcases hp with ⟨⟨⟨hlib, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, a8, a9,
       a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25⟩,
       sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩, stB3, fl3, hargs3, hx⟩
@@ -100,7 +100,7 @@ noncomputable def dbD1_toFrozenPreSlow {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (f : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn
-      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
+      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbA1_FrozenCallSpec_convert f (fun _ _ _ hp => dbD1_slowPre2_of_frozen hEI hp)
     (fun _ _ _ _ _ _ _ hpo => hpo)
     (fun hslot hp => dbD1_frozen_of_spre2 (deflateSlowPre2_mono h hslot (dbD1_slowPre2_of_frozen hEI hp)))
@@ -126,7 +126,7 @@ noncomputable def dbD1_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)
     (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
+      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbD1_toFrozenPreSlow h hEI
     (dbC3_deflateSlowSpec h userExt insInv insMeas hH hfw hP hQ hPrev hMa hShort hM hB hA2)
 

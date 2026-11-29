@@ -68,7 +68,7 @@ def DMRetPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "avail_out" = some 0 →
     ∀ m5, MemMutRange m4 m5 st 76 80 →
     readField? prog.tags m5 (.ptr st 0) "internal_state" "last_flush" = some (.int .i32 (-1)) →
-    FrozenDeflatePost prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) m5 os ∧
+    FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) m5 os ∧
     DeflateXCL0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 0) m5 lf
 
 theorem dmLeadRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -73,7 +73,7 @@ theorem dap_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (v : Cl
   · rcases hhd with rfl | ⟨hdj1, hdj2, h69, h73, h91⟩
     · exact Or.inl rfl
     refine Or.inr ⟨hdj1, ?_, fun status gzidx rst rgz => ⟨fun e69 elen rel => ?_, fun e73 np nb noff nlen rnp enp hl => ?_,
-      fun e91 cp cb coff clen rcp ecp hl => ?_⟩⟩
+      fun e91 cp cb coff clen rcp ecp hl => ?_, fun e69 hex => ?_, fun e73 hnm => ?_⟩⟩
     · rcases hdj2 with h0 | h1
       · exact Or.inl (h0 aO hao)
       · exact Or.inr (h1 nO hno)
@@ -95,6 +95,10 @@ theorem dap_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (v : Cl
       by_cases hcp' : cp = .null
       · subst hcp'; cases ecp
       · exact h91 _ rs rfl cp rcp hcp' gzidx rgz cb coff clen ecp hl
+    · subst e69
+      exact (h69 _ (dap_status_nat h rst (by decide)) rfl).1 .null hex rfl gzidx rgz
+    · subst e73
+      exact (h73 _ (dap_status_nat h rst (by decide)) rfl).1 .null hnm rfl gzidx rgz
   · rcases hrd with h0 | ⟨hr1, hr2⟩
     · exact Or.inl h0
     · exact Or.inr ⟨hr1, fun b hb hm => hr2 b hb (by rcases hm with hm | rfl; exact Or.inl (hown b hm); exact Or.inr rfl)⟩

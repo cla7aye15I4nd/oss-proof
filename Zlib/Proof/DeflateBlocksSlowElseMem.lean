@@ -743,7 +743,7 @@ theorem dbG3_stage {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- Named premise for the else arm: facts its chain (`dbG2_SlowElseChainW`) does not record. The
 `longest_match` post (`match_length ≤ 258`, the match distance `1 ≤ strstart - match_start ≤ MAX_DIST` for
 a usable match) and `prev_length ≤ 258`; `deflate_slow` is entered only for `level ≥ 4` and
-`strategy ∉ {Z_HUFFMAN_ONLY, Z_RLE}` (not in `DeflateLevelPosPre`); and one unit of slack in the at-rest
+`strategy ∉ {Z_HUFFMAN_ONLY, Z_RLE}` (not in `dbN1_LevelPosPreOld`); and one unit of slack in the at-rest
 bound I2 (`strstart - block_start + 86 (sym_end - sym_next) ≤ 2^30`) for the pending literal of the arm. -/
 def dbG3_ElseFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat)
@@ -1018,7 +1018,7 @@ noncomputable def dbG3_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hF : dbG3_ElseFacts prog gEnv m0 os0)
     (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
+      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbG2_deflateSlowSpec2 h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG3_elseMemW_holds h hF) hB hA2.1 hA2.2
 
 end Zlib.Proof

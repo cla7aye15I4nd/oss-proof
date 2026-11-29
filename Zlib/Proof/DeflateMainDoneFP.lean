@@ -179,7 +179,7 @@ theorem dm_done_m2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   obtain ⟨hsn, hmv2⟩ : readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 ∧
       readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "match_available" = some 0 := by
     obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
-      hsp, hret, _, hinvA, _, _, _, _, _, _, _, _, _, _, _, _, r_mv, _, _, _, _, _, _, _, hr13, _⟩, _⟩ := hbp
+      hsp, hret, _, hinvA, _, _, _, _, _, _, _, _, _, _, _, _, r_mv, _, _, _, _, _, _, _, hr13, _, _⟩, _⟩ := hbp
     subst hsp hsP
     injection hargs with e1 e2
     injection e2 with e2 _

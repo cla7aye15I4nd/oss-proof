@@ -219,8 +219,8 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     rcases Nat.lt_or_ge aOut aOE with hlt | hge
     · obtain ⟨ob, ooff, rfl, rfl, _, _⟩ := hnol hlt
       simp only [PtrBlock, Option.some.injEq] at hb; subst hb
-      exact hdisjO _ rfl
-    · rw [hnoe (by omega)] at hb; exact hdisjO b hb
+      exact (ds_or0 hdisjO (by omega)) _ rfl
+    · rw [hnoe (by omega)] at hb; exact (ds_or0 hdisjO (by omega)) b hb
   have hdis : DisjointFrom nextOut' (fun b => b ∈ dw.ownedList ∨ b = sbA) := by
     intro b hb
     rw [hno'] at hb
@@ -609,7 +609,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       · omega
       have hnS := hdE b hb
       simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-      have hbo : b ≠ ob := fun e => hneE (by rw [hb, hnOE, e])
+      have hbo : b ≠ ob := fun e => (ds_or0 hneE (by omega)) (by rw [hb, hnOE, e])
       obtain ⟨ib, ioff, blkI, hpI, hbI, _⟩ := hrdE
       rw [hpI] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
       obtain ⟨ib', ioff', e1', e2', hbib⟩ := hnil hlt
@@ -626,9 +626,9 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       exact h4.trans h3
     -- output relation
     have hrelsh : DsOutRel s0.mem sh.mem nOE aOE nOut aOut := by
-      refine ⟨haOle, fun h => ⟨hnoe h, fun b0 o0 hb0 => ds_por_of_eq ?_⟩, hnol⟩
+      refine ⟨haOle, fun h => ⟨hnoe h, fun _ b0 o0 hb0 => ds_por_of_eq ?_⟩, hnol⟩
       have hb : PtrBlock nOE = some b0 := by rw [hb0]; rfl
-      have hnS := hdisjO b0 hb
+      have hnS := (ds_or0 hdisjO (by omega)) b0 hb
       have hwrE' : Writable s0.mem nOE aOE := by
         rw [Option.some.inj (r_aoE.symm.trans raoE)] at hwrE
         rcases hwrE with h0 | hw
@@ -667,7 +667,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       cases hpT
       exact (inBounds_iff.mp hinT).1
     have hfoot := ds_foot (aOut := availOut') (aOE := aOE) hC4 hinv4 hsoff hsbo
-      (fun h => hdisjO sbA h (Or.inr rfl)) (by
+      (fun h => (ds_or0 hdisjO (by omega)) sbA h (Or.inr rfl)) (by
         have hp0 : 0 < pend' := by rw [hhdr]; omega
         have hpa : pend' ≤ aOut := by rw [← hmin]; exact Nat.min_le_right _ _
         rw [hao4]; exact Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.lt_of_lt_of_le hp0 hpa) hp0) haOle)
@@ -703,7 +703,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
         · rw [← hnie (by omega)]; rfl
       have hnS := hdE b hbE
       simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-      have hbo : b ≠ ob := fun e => hneE (by rw [hbE, hnOE, e])
+      have hbo : b ≠ ob := fun e => (ds_or0 hneE (by omega)) (by rw [hbE, hnOE, e])
       have h3 := hframe b hnS.1.1 hnS.1.2.2.2.2 (by rw [hb]; rfl)
       have h4 : s4.mem.blocks b = s3.mem.blocks b := hfr4.1 b (by rw [h3, hb]; rfl) (by
         rintro (e | e | ⟨hc, _⟩ | ⟨_, hc⟩)
@@ -776,7 +776,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     have hbE := hblk b rfl
     have hnS := hdE b hbE
     simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-    have hbo : b ≠ ob := fun e => hneE (by rw [hbE, hnOE, e])
+    have hbo : b ≠ ob := fun e => (ds_or0 hneE (by omega)) (by rw [hbE, hnOE, e])
     have h3 := hframe b hnS.1.1 hnS.1.2.2.2.2 (by rw [hb]; rfl)
     have h4 : s4.mem.blocks b = s3.mem.blocks b := hfr4.1 b (by rw [h3, hb]; rfl) (by
       rintro (e | e | ⟨hc, _⟩ | ⟨_, hc⟩)
@@ -797,7 +797,7 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     obtain ⟨b, hb⟩ : ∃ b, PtrBlock nIn = some b := ⟨ob, hpp⟩
     have hbE := hblk b hb
     rw [hpp] at hb
-    exact hneE (by rw [hbE, hnOE, ← Option.some.inj hb])
+    exact (ds_or0 hneE (by omega)) (by rw [hbE, hnOE, ← Option.some.inj hb])
   · obtain ⟨ti, hti⟩ := htiL
     exact ⟨ti, by unfold readNatField?; rw [hz "total_in" (by simp)]; exact hti⟩
   · intro l f hl hf h1

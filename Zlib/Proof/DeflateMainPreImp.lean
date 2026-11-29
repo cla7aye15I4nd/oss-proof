@@ -72,7 +72,7 @@ theorem dm_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · rcases hcl with hn | ⟨hdS, hO, h69, h73, h91⟩
     · exact Or.inl hn
     refine Or.inr ⟨hdS, ?_, fun status gzidx hs hg => ⟨fun e elen hel => ?_, fun e np nb noff nlen hnp hnpe hlen => ?_,
-      fun e cp cb coff clen hcp' hcpe hlen => ?_⟩⟩
+      fun e cp cb coff clen hcp' hcpe hlen => ?_, fun e hnull => ?_, fun e hnull => ?_⟩⟩
     · rcases hO with hA | hB
       · exact Or.inl (hA avOut hao)
       · exact Or.inr (hB nOut hno)
@@ -90,6 +90,12 @@ theorem dm_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · subst e
       have hsN := dm_nat_of_int hs (by decide)
       exact h91 _ hsN rfl cp hcp' (by rw [hcpe]; exact fun h => Val.noConfusion h) gzidx hg cb coff clen hcpe hlen
+    · subst e
+      have hsN := dm_nat_of_int hs (by decide)
+      exact (h69 _ hsN rfl).1 .null hnull rfl gzidx hg
+    · subst e
+      have hsN := dm_nat_of_int hs (by decide)
+      exact (h73 _ hsN rfl).1 .null hnull rfl gzidx hg
   · rcases hinb with h0 | ⟨hr, hd⟩
     · exact Or.inl h0
     · exact Or.inr ⟨hr, dmp_dj hd hown⟩

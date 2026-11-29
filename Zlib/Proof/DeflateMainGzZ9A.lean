@@ -156,7 +156,7 @@ theorem dmGzNullFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField?; rw [hrd5]; rfl
   have hinv5 := dm_inv_after_status h hinv4 Fsbo Fne hmut5 hrdI
   have hTs := dm_st_rf h hmut5 hst4 Fne
-  have hl45 := dmt_local_mut_st hb4.1 hinv4 hl24.2.2.1 Ffresh hmut5 hinv5 hTs (dmt_st113 hrdI) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl45 := dmt_local_mut_st hb4.1 hinv4 hl24.2.2.1 Ffresh hmut5 hinv5 hTs hrdI (fun h => absurd h (by decide)) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl15 := dmt_local_trans (dmt_local_trans hl12 hl24) hl45
   -- state fields m5 vs mm (other than pending / status)
   have hT5 : ∀ fld, fld ≠ "pending" → fld ≠ "status" →
@@ -488,7 +488,7 @@ theorem dmGzElseFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := dm_int_le_nat hz hbv9
       omega)
     (fun hg => by rw [hgz9] at hg; cases hg)
-  have hl89 := dmt_local_mut_st hl68.1 hinv8 hl68.2.2.1 Ffresh hm9 hinv9 hTs (fun _ _ _ => by unfold readNatField?; rw [← hTs "sym_next" (by decide), hTF "sym_next" (by decide) (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide))) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl89 := dmt_local_mut_st hl68.1 hinv8 hl68.2.2.1 Ffresh hm9 hinv9 hTs hs9 (fun _ => by unfold readNatField?; rw [← hTs "sym_next" (by decide), hTF "sym_next" (by decide) (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide))) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl69 := dmt_local_trans hl68 hl89
   obtain ⟨sbk6, hsb6⟩ : ∃ sbk6, m6.blocks sb = some sbk6 := by
     rcases h6 with rfl | ⟨⟨m7', hro', hmut'⟩, _⟩

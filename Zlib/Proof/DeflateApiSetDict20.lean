@@ -101,6 +101,8 @@ def sdQC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : SymState → Na
     LibGlobalsOk prog gEnv m0 os0 mI s0.os ∧
     (∃ w : List String, (∀ f ∈ w, f = "ins_h") ∧ StBytesOutside s0.mem mI dwC.stBid 0 internalStateSchema w) ∧
     mI.blocks dwC.winBid = s0.mem.blocks dwC.winBid ∧ mI.blocks dwC.pbufBid = s0.mem.blocks dwC.pbufBid ∧
+    (∀ b, (s0.mem.blocks b).isSome = true → b ≠ dwC.stBid → b ≠ dwC.prevBid → b ≠ dwC.headBid →
+      mI.blocks b = s0.mem.blocks b) ∧
     (∀ pblk, s0.mem.blocks dwC.prevBid = some pblk →
       ∃ pblk', mI.blocks dwC.prevBid = some pblk' ∧ BlockMetaEq pblk pblk') ∧
     (∀ hblk, s0.mem.blocks dwC.headBid = some hblk →
@@ -108,7 +110,8 @@ def sdQC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : SymState → Na
     NonPtrBytes mI dwC.prevBid (2 * ws) ∧
     (∃ ih, readNatField? prog.tags mI (.ptr dwC.stBid 0) "internal_state" "ins_h" = some ih ∧ ih < hs) ∧
     FwHashState prog.tags mI dwC.headBid dwC.prevBid hs ws (str + n) n (lv ≠ 0 ∨ mt = 0) (lv = 0 ∧ mt = 1) ∧
-    FwHorizon prog.tags mI dwC.headBid hs ws (str + n + 2) (lv ≠ 0 ∨ mt = 0) (lv = 0 ∧ mt = 1)
+    FwHorizon prog.tags mI dwC.headBid hs ws (str + n + 2) (lv ≠ 0 ∨ mt = 0) (lv = 0 ∧ mt = 1) ∧
+    sdEF prog s0.os sbC soffC dwC s0.mem mI
 
 set_option maxHeartbeats 8000000 in
 theorem sdLQCInit_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -125,9 +128,10 @@ theorem sdLQCInit_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨sb, soff, dw, lv, mt, ws, hs, ss, la, by simp [sdLS1, sdRegsY], hwinm, flv, fmt, fws, fhs, hss, hla,
     by omega, hbd, hlibm,
     ⟨[], ⟨fun f hf => by simp at hf, StBytesOutside.refl m dw.stBid 0 internalStateSchema⟩⟩, rfl, rfl,
+    fun _ _ _ _ _ => rfl,
     fun pblk hb => ⟨pblk, hb, BlockMetaEq.refl _⟩, fun hblk hb => ⟨hblk, hb, BlockMetaEq.refl _⟩, hnp, hih,
     ⟨fun a => dapiM_validPrevChain_up (by omega) (hcA a), fun b => dapiM_slidOnce_up (hcB b),
-      fun a i hi => ?_, hhv⟩, ?_⟩
+      fun a i hi => ?_, hhv⟩, ?_, sdEF_refl prog os sb soff dw m⟩
   · obtain ⟨hv, r, hb⟩ := hstr.1 a i hi
     exact ⟨hv, r, by omega⟩
   · rw [show ss + (la - 2) + 2 = ss + la by omega]; exact hhz
@@ -141,9 +145,10 @@ theorem sdLQCStep_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hcomp : StructSchemaComplete prog.tags internalStateSchema :=
     h.base.prog_tags_eq ▸ internalStateSchemaComplete
   obtain ⟨sbC, soffC, dwC, lv, mt, ws, hs, ss0, la0, hsreg, hwinC, flv, fmt, fws, fhs, fss0, fla0, hS, hbd, hlibI,
-    ⟨wl, hwl, hbo⟩, hwinI, hpbI, hpmI, hhmI, hnpI, _, hfw, hhz⟩ := hqc
+    ⟨wl, hwl, hbo⟩, hwinI, hpbI, hfrI, hpmI, hhmI, hnpI, _, hfw, hhz, hef⟩ := hqc
   obtain ⟨hp, hP, hla, _, hss⟩ := id hH
   have hwm := (sdP_pin h hp hP).2.1
+  have htcm := (sdP_pin h hp hP).2.2.1
   have e : dwC.stBid = dw.stBid := by
     simp [sdLS1, sdRegsY] at hsreg
     exact hsreg.symm
@@ -215,6 +220,7 @@ theorem sdLQCStep_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     hlib2, ⟨wl ++ ["ins_h"], fun f hf => ?_, (StBytesOutside.trans ⟨stbI, hstbI⟩ hbo shbA.bytesOut).of_blocks_eq hst2⟩,
     (hframe _ (by rw [hwb13]; rfl) hw1 hw2 hw3).trans hwinI,
     (hframe _ (by rw [hpbI]; show (m.blocks dw.pbufBid).isSome = true; rw [hpbk]; rfl) hp1' hp2' hp3').trans hpbI,
+    fun b hb h1 h2 h3 => (hframe b (by rw [hfrI b hb h1 h2 h3]; exact hb) h1 h2 h3).trans (hfrI b hb h1 h2 h3),
     fun pblk0 h0 => by
       obtain ⟨pI, hI, hme⟩ := hpmI pblk0 h0
       rw [hpb] at hI; cases hI
@@ -226,7 +232,50 @@ theorem sdLQCStep_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     NonPtrBytes.congr_block hm2pv hnp1,
     ⟨H.toNat, by rw [readNatField?_congr_block prog.tags hst2]; exact hihA, by omega⟩,
     by rw [show str + 1 + (n - 1) = str + n by omega]; exact hfw',
-    by rw [show str + 1 + (n - 1) + 2 = str + n + 2 by omega]; exact hhz'⟩
+    by rw [show str + 1 + (n - 1) + 2 = str + n + 2 by omega]; exact hhz', ?_⟩
+  rotate_left
+  · have hex := sdEF_hex hwm htcm
+    have hsbm : (m.blocks sb).isSome = true := hex sb (Or.inl ⟨_, List.mem_singleton_self _, rfl⟩)
+    have hsbn := hp.2.2.2.2.1
+    simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hsbn
+    obtain ⟨hsst, _, hsprv, hshd, _⟩ := hsbn
+    have hsbI : mI.blocks sb = m.blocks sb := hfrI sb hsbm hsst hsprv hshd
+    have hown_st : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
+    have hown_pv : dw.prevBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
+    have hown_hd : dw.headBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
+    have heA := sdEF_trans hef shbA.sh.eff
+      (fun b i hin hno => absurd (by
+        obtain ⟨r, hr, hrb, _⟩ := hin
+        simp only [List.mem_singleton] at hr; subst hr; simp only at hrb; rw [← hrb]; exact hown_st) hno)
+      (fun b ht hno => absurd (by
+        obtain ⟨r, hr, hrb⟩ := ht
+        simp only [List.mem_singleton] at hr; subst hr; simp only at hrb; rw [← hrb]; exact hown_st) hno)
+      (fun _ h => h.elim) hex
+      (fun g hg => by
+        simp only [sdKeep, List.mem_cons, List.not_mem_nil, or_false] at hg
+        rcases hg with rfl | rfl | rfl <;> exact sd_readField_unchanged shbA.sh hok_d rfl (by decide))
+      (readField?_congr_block prog.tags (shbA.sh.eff_block.2.2.1 sb (by rw [hsbI]; exact hsbm)
+        (touchesBlock_nil _) hsst id))
+    have he1 := sdEF_trans heA (LocalEffect.of_memMutRange (os := os) hmut1 (by rw [hApv, hpb]; rfl))
+      (fun b i hin hno => absurd (by
+        obtain ⟨r, hr, hrb, _⟩ := hin
+        simp only [List.mem_singleton] at hr; subst hr; simp only at hrb; rw [← hrb]; exact hown_pv) hno)
+      (fun b ht hno => absurd (by
+        obtain ⟨r, hr, hrb⟩ := ht
+        simp only [List.mem_singleton] at hr; subst hr; simp only at hrb; rw [← hrb]; exact hown_pv) hno)
+      (fun _ h => h.elim) hex
+      (fun g _ => readField?_congr_block prog.tags (hmut1.2.1 _ hsp))
+      (readField?_congr_block prog.tags (hmut1.2.1 _ hsprv))
+    exact sdEF_trans he1 (LocalEffect.of_memMutRange (os := os) hmut2 (by rw [hm1hd, hAhd, hhb]; rfl))
+      (fun b i hin hno => absurd (by
+        obtain ⟨r, hr, hrb, _⟩ := hin
+        simp only [List.mem_singleton] at hr; subst hr; simp only at hrb; rw [← hrb]; exact hown_hd) hno)
+      (fun b ht hno => absurd (by
+        obtain ⟨r, hr, hrb⟩ := ht
+        simp only [List.mem_singleton] at hr; subst hr; simp only at hrb; rw [← hrb]; exact hown_hd) hno)
+      (fun _ h => h.elim) hex
+      (fun g _ => readField?_congr_block prog.tags (hmut2.2.1 _ hsh'))
+      (readField?_congr_block prog.tags (hmut2.2.1 _ hshd))
   rcases List.mem_append.mp hf with h1 | h1
   · exact hwl f h1
   · simpa using h1
@@ -235,11 +284,11 @@ theorem sdLQCStep_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 second `fill_window` call and the tail's post. -/
 theorem deflateSetDictionary_safe_of_fillTail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0)
+    (h : InitLibzAllProps prog gEnv m0 os0) (hneg : SDNegWrap prog gEnv)
     (hfpre : SDLAFillPre prog gEnv m0 os0 (sdP prog gEnv m0 os0) (sdQ prog gEnv (sdQC prog gEnv m0 os0)))
     (hpost : SDTailPost prog gEnv m0 os0 (sdX prog gEnv m0 os0)) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
-  deflateSetDictionary_safe_of_core'' h (sdQC prog gEnv m0 os0) (sdLQCInit_holds h) (sdLQCStep_holds h) hfpre hpost
+  deflateSetDictionary_safe_of_core'' h hneg (sdQC prog gEnv m0 os0) (sdLQCInit_holds h) (sdLQCStep_holds h) hfpre hpost
 
 end Zlib.Proof.DeflateApi

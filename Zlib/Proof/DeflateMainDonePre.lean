@@ -46,7 +46,7 @@ theorem dm_done_pres {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · rw [B.fast.post_eq] at hpo; exact hpo
     · rw [B.slow.post_eq] at hpo; exact hpo
   obtain ⟨⟨_, hlib, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
-    hsp, hret, _, hinvA, hinvB, _, _, _, _, _, _, _, _, _, _, _, _, hpd, _, _, _, _, _, _, hr13, _⟩, _⟩ := hbp
+    hsp, hret, _, hinvA, hinvB, _, _, _, _, _, _, _, _, _, _, _, _, hpd, _, _, _, _, _, _, hr13, _, _⟩, _⟩ := hbp
   subst hsp hsP
   injection hargs with e1 e2
   injection e2 with e2 _

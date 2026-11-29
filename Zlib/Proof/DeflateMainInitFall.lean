@@ -210,7 +210,8 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
     dm_slack_lf hinv hT3 (dm_lf_new hrd f1 f2) (dm_pre_slack hpre0 hinv)
   have hsl9 : DeflateRestSlack prog.tags m9 dw0 :=
     dm_slack_st (fun fld hf h2 => F3 fld (fun e => by subst e; simp [restSlackFields] at hf) h2)
-      (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega) ⟨_, hs42⟩ hsl3
+      (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega) ⟨_, hs42⟩
+      (fun v hv _ => by rw [hst9] at hv; injection hv with hv; omega) hsl3
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13bv, _⟩ :=
     hinv9.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hsl10 : DeflateRestSlack prog.tags m10 dw0 :=
@@ -407,7 +408,10 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
         hT10I "level" (by decide) (by decide) (by decide), hT10N "strstart" (by decide) (by decide) (by decide),
         hT10I "block_start" (by decide) (by decide) (by decide), hT10N "sym_next" (by decide) (by decide) (by decide),
         hT10I "wrap" (by decide) (by decide) (by decide), hst10, hs42, Option.getD_some] <;>
-      simp [deflatePhaseRank])⟩⟩, hinv10⟩
+      simp [deflatePhaseRank]),
+     fun _ _ _ hs _ _ => by
+      rw [hst10] at hs; injection hs with hs; subst hs
+      exact ⟨fun h => absurd h (by decide), fun h => absurd h (by decide)⟩⟩⟩, hinv10⟩
   obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
   have e := deflateStateInv_unique_de hinv5 hi; subst e
   rw [hT10N _ (by decide) (by decide) (by decide)] at g1

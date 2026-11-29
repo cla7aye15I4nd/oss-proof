@@ -221,9 +221,9 @@ theorem dap_final_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hN13 _ (by decide)] at f1 f2 f3 f8 f9; rw [hI13 _ (by decide)] at f4 f6 f7 f10 f11
     rw [hI2 _ (by decide), R.lv2] at f5; injection f5 with e5; subst e5
     obtain ⟨_, _, _, l1, _, _, _, _, _, rl1, _⟩ := R.inv1.1.2.2.2.2.2.2.2.2.2.2.2.1
-    obtain ⟨a1, a2, _, a4, a5, a6, a7, a8, a9, a10⟩ :=
+    obtain ⟨a1, a2, _, a4, a5, a6, a7, a8, a9, a10, a11⟩ :=
       R.slk1 sn se ss bs l1 bv ma pl ml stt lf f1 f2 f3 f4 rl1 f6 f7 f8 f9 f10 f11
-    exact ⟨a1, a2, fun h0 => R.i3 h0 sn f1, a4, a5, a6, a7, a8, a9, a10⟩
+    exact ⟨a1, a2, fun h0 => R.i3 h0 sn f1, a4, a5, a6, a7, a8, a9, a10, a11⟩
   exact dap_post_comp R.pre hpo1c R.inv1 heff13 hinv3 hslk3 (hrf13 _ (by decide)) (hI13 _ (by decide)) h3lib r
 
 end Zlib.Proof.DeflateApiParams

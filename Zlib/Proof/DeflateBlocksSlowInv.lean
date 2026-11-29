@@ -38,7 +38,7 @@ def DeflateSlowPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 theorem dbD1_slack_of_spre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
     {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
     (hp : DeflateSlowPre2 prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush]) :
-    ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m dw := by
+    ∀ dw : DeflateWitness, dw.stBid = stBid → dbN1_RestSlackO prog.tags m dw := by
   intro dw hst
   rcases hp with ⟨⟨_, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩, stB3, fl3, hargs3, hx⟩
   obtain ⟨rfl, -⟩ := List.cons.inj hargs2

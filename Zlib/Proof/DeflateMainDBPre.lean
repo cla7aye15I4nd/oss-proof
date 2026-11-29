@@ -19,8 +19,7 @@ theorem dmDBBlockPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (_h : InitLibzAllProps prog gEnv m0 os0)
     {m mc m3 : Mem} {os : OSState} {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {st : BlockId}
     {lf : Int} {dw : DeflateWitness} {mm : Mem}
-    (E : DMDBEnv prog gEnv m0 os0 m mc m3 os sb soff flush st lf dw mm)
-    (hao' : readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" ≠ some 0) :
+    (E : DMDBEnv prog gEnv m0 os0 m mc m3 os sb soff flush st lf dw mm) :
     DeflateBlockPre prog gEnv m0 os0 mm os [.ptr st 0, .int .i32 flush] := by
   obtain ⟨hpre, hx, f1, f2, hmu, hlibc, hst, hno, hao, hlf, hmut, hrd, hdw, hinv, hinv3, hd, _⟩ := E
   subst hdw
@@ -56,8 +55,7 @@ theorem dmDBBlockPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have eAI : aI3 = aI := by
     rw [readNatField?_congr_block _ hS3, hai] at hai3; exact (Option.some.inj hai3).symm
   subst eN eA eNI eAI
-  have hAOm : aO' ≠ 0 := fun h0 => hao' (by rw [hao'', h0])
-  have hAO : aO3 ≠ 0 := by omega
+  have hAO : aO3 ≠ 0 := fun h0 => hao (by rw [hao0, h0])
   -- the frame `m3 → mm`
   have hkeep : ∀ x, (m3.blocks x).isSome = true → x ≠ sb → x ∉ dw2.ownedList →
       ¬ (aO' < aO3 ∧ PtrBlock nO3 = some x) → mm.blocks x = m3.blocks x := by
@@ -73,8 +71,9 @@ theorem dmDBBlockPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact absurd h0 hAO
     · have hbne : b ≠ dw2.stBid := fun e => hdj b rfl (Or.inl (by rw [e]; exact hstO))
       exact ⟨⟨b, o, blk, rfl, (hob b hbne).trans hb, hp, hin⟩, hdj⟩
-  have hwrm : Writable mm nO' aO' ∧ DisjointFrom nO' (fun b => b ∈ dw2.ownedList ∨ b = sb) ∧
+  have hwrm : aO' ≠ 0 → Writable mm nO' aO' ∧ DisjointFrom nO' (fun b => b ∈ dw2.ownedList ∨ b = sb) ∧
       PtrBlock nO' = PtrBlock nO3 := by
+    intro hAOm
     by_cases hlt : aO' < aO3
     · obtain ⟨ob, ooff, hnOb, hnO', _, _, hw⟩ := h22 hlt
       rcases hw with h0 | hw
@@ -92,7 +91,7 @@ theorem dmDBBlockPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact hb
   -- readable input at `mm`
   have hrdm : aI' = 0 ∨ (Readable mm nI' aI' ∧ DisjointFrom nI' (fun b => b ∈ dw2.ownedList ∨ b = sb) ∧
-      PtrBlock nI' ≠ PtrBlock nO') := by
+      (aO' = 0 ∨ PtrBlock nI' ≠ PtrBlock nO')) := by
     by_cases hz : aI' = 0
     · exact Or.inl hz
     right
@@ -109,11 +108,17 @@ theorem dmDBBlockPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have hpbI : PtrBlock nI' = PtrBlock nI3 := by rw [hnI', hnIb]; rfl
       rcases hr with h0 | hr
       · exact absurd h0 hz
-      · exact ⟨hr, fun b hb => hdjI b (hpbI ▸ hb), by rw [hpbI, hwrm.2.2]; exact hne3⟩
+      · refine ⟨hr, fun b hb => hdjI b (hpbI ▸ hb), ?_⟩
+        by_cases hz' : aO' = 0
+        · exact Or.inl hz'
+        · exact Or.inr (by rw [hpbI, (hwrm hz').2.2]; exact hne3)
     · have eA' : aI' = aI3 := by omega
       have eN' := h19 eA'
       subst eN'; subst eA'
-      refine ⟨?_, hdjI, by rw [hwrm.2.2]; exact hne3⟩
+      refine ⟨?_, hdjI, by
+        by_cases hz' : aO' = 0
+        · exact Or.inl hz'
+        · exact Or.inr (by rw [(hwrm hz').2.2]; exact hne3)⟩
       obtain ⟨b, o, blk, hp, hb, hin, hbytes⟩ := hrd3
       subst hp
       have hbne : b ≠ dw2.stBid := fun e => hdjI b rfl (Or.inl (by rw [e]; exact hstO))
@@ -127,6 +132,10 @@ theorem dmDBBlockPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨ad, had⟩ := hinv3.1.2.2.2.2.2.2.1
   obtain ⟨⟨ti', hti'⟩, ⟨to', hto'⟩, _, ⟨dt', hdt'⟩⟩ := hacc ⟨⟨ti, (readNatField?_congr_block _ hS3).trans hti⟩,
     ⟨to_, (readNatField?_congr_block _ hS3).trans hto⟩, ⟨ad, had⟩, ⟨dt, (readIntField?_congr_block _ hS3).trans hdt⟩⟩
+  have hOut : aO' = 0 ∨ (Writable mm nO' aO' ∧ DisjointFrom nO' (fun b => b ∈ dw2.ownedList ∨ b = sb)) := by
+    by_cases hz' : aO' = 0
+    · exact Or.inl hz'
+    · exact Or.inr ⟨(hwrm hz').1, (hwrm hz').2.1⟩
   have hstm : ∃ status, readIntField? prog.tags mm (.ptr dw2.stBid 0) "internal_state" "status" = some status ∧
       113 ≤ status := by
     rcases hstat with h1 | h1
@@ -134,8 +143,9 @@ theorem dmDBBlockPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact ⟨666, h1, by decide⟩
   exact ⟨hlibm, .ptr dw2.stBid 0, flush, .ptr sb soff, sb, soff, dw2, nI', nO', aI', aO', rfl, rfl, rfl, f1, f2,
     tcm, hinvm, hstm, ⟨ti', hti'⟩, ⟨to', hto'⟩, Or.inr ⟨dt', hdt'⟩, hxm.pendOut _ _ _ dw2 rfl hinvm hpdm, hpdm,
-    hsbo, hfr, hm0, hsbe, hni', hai', hno', hao'', by omega, hwrm.1, hwrm.2.1, hrdm, hsl,
-    ⟨flush.toInt, hlfm, by omega⟩⟩
+    hsbo, hfr, hm0, hsbe, hni', hai', hno', hao'', hOut, hrdm, hsl,
+    ⟨flush.toInt, hlfm, by omega⟩, hacc ⟨⟨ti, (readNatField?_congr_block _ hS3).trans hti⟩,
+      ⟨to_, (readNatField?_congr_block _ hS3).trans hto⟩, ⟨ad, had⟩, ⟨dt, (readIntField?_congr_block _ hS3).trans hdt⟩⟩⟩
 
 /-- Named hypothesis (correction C6): the block functions' frozen precondition also when the dispatch is entered
 with `avail_out = 0` (the header exactly filled the output). False for the current frozen `DeflateBlockPre`. -/
@@ -156,14 +166,36 @@ def DMDBGapC8 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     lvl ≠ 0 → (sg = 2 ∨ sg = 3 ∨ (configurationTableVals[lvl.toNat]!).2.2.2.2 = "deflate_fast") →
     readIntField? prog.tags mm (.ptr st 0) "internal_state" "match_available" = some 0
 
+/-- C8 from the invariant: `match_available = 1` forces `level ≥ 4` and `strategy ∉ {2, 3}`, and rows 4–9 of the
+configuration table are not `deflate_fast`. -/
+theorem dm_c8_proved {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} : DMDBGapC8 prog gEnv m0 os0 := by
+  intro m mc m3 os sb soff flush st lf dw mm lvl sg E hlv hsg hz hsel
+  have hinvm : DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw := E.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1.2.2.1
+  have hdw : dw.stBid = st := E.2.2.2.2.2.2.2.2.2.2.2.2.1
+  subst hdw
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, ⟨_, _, lf0, lv0, sg0, _, _, _, rlf, rlv, hl0, hl9, rsg, _⟩,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      ⟨bs0, ml0, _, ma0, ss0, _, lk0, _, _, _, _, _, ins0, _, _, _, rbs, rml, _, rma, rss, _, rlk, _, _, _, _, _, rins,
+        _, _, _, _, _, _, _, _, hma, _⟩⟩, _⟩ := hinvm.1
+  have e1 : lv0 = lvl := Option.some.inj (rlv.symm.trans hlv)
+  have e2 : sg0 = sg := Option.some.inj (rsg.symm.trans hsg)
+  subst e1 e2
+  rcases hma with h0 | h1
+  · rw [rma, h0]
+  · exfalso
+    obtain ⟨_, hm, _⟩ := hinvm.2.1.2.2 ml0 ma0 lk0 lv0 sg0 lf0 bs0 ss0 ins0 rml rma rlk rlv rsg rlf rbs rss rins
+    obtain ⟨h4, hs2, hs3, _⟩ := hm h1
+    rcases hsel with e | e | e
+    · exact hs2 e
+    · exact hs3 e
+    · have : ∀ k, k < 10 → 4 ≤ k → (configurationTableVals[k]!).2.2.2.2 ≠ "deflate_fast" := by decide
+      exact this lv0.toNat (by omega) (by omega) e
+
 theorem dmDBPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
-    (g6 : DMDBGapC6 prog gEnv m0 os0) (g8 : DMDBGapC8 prog gEnv m0 os0) : DMDBPre B := by
+    (g8 : DMDBGapC8 prog gEnv m0 os0) : DMDBPre B := by
   intro m mc m3 os sb soff flush st lf dw mm E lvl sg hlv hsg
-  have hbp : DeflateBlockPre prog gEnv m0 os0 mm os [.ptr st 0, .int .i32 flush] := by
-    by_cases h0 : readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some 0
-    · exact g6 m mc m3 os sb soff flush st lf dw mm E h0
-    · exact dmDBBlockPre_of h E h0
+  have hbp : DeflateBlockPre prog gEnv m0 os0 mm os [.ptr st 0, .int .i32 flush] := dmDBBlockPre_of h E
   have hinvm : DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw := E.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1.2.2.1
   have hdw := E.2.2.2.2.2.2.2.2.2.2.2.2.1
   obtain ⟨_, _, _, lvl', _, _, _, _, _, hlv', hl0, _, _, _, _⟩ := hinvm.1.2.2.2.2.2.2.2.2.2.2.2.1
@@ -187,6 +219,13 @@ theorem dmDBPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userEx
       rw [B.fast.sym_eq] at hcs
       exact ⟨hbp, _, _, lvl', rfl, hlv, by omega,
         g8 m mc m3 os sb soff flush st lf dw mm lvl' sg E hlv hsg hz (Or.inr (Or.inr hcs.symm))⟩
-    · rw [B.slow.pre_eq]; exact ⟨hbp, _, _, lvl', rfl, hlv, by omega⟩
+    · rw [B.slow.pre_eq]
+      rw [B.slow.sym_eq] at hcs
+      have hk4 : 4 ≤ lvl' := by
+        have : ∀ k, k < 10 → 1 ≤ k → k < 4 → (configurationTableVals[k]!).2.2.2.2 ≠ "deflate_slow" := by decide
+        rcases Int.lt_or_le lvl' 4 with hlt | hge
+        · exact absurd hcs.symm (this lvl'.toNat (by omega) (by omega) (by omega))
+        · exact hge
+      exact ⟨⟨hbp, _, _, lvl', rfl, hlv, by omega⟩, _, _, lvl', sg, rfl, hlv, hk4, hsg, h2, h3⟩
 
 end Zlib.Proof

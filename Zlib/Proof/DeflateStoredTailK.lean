@@ -23,7 +23,7 @@ def DsTupleNM (prog : Prog) (m m' : Mem) (dw : DeflateWitness) (availIn availIn'
     let t0 := deflateEmitTuple prog.tags m dw availIn flush.toInt
     let t1 := deflateEmitTuple prog.tags m' dw availIn' flush.toInt
     (t1.1 < t0.1 ∨ (t1.1 = t0.1 ∧ t1.2.1 ≤ t0.2.1)) ∧
-    (Tuple5Le t1 t0 ∧ (availOut' < availOut → availOut' = 0 → availOut ≥ 8 → Tuple5Lt t1 t0))
+    (Tuple5Le t1 t0 ∧ (availOut' < availOut → Tuple5Lt t1 t0))
 
 /-- Accounting facts needed at the `need_more` return. -/
 def DsElseReady (prog : Prog) (s0 : SymState) (stBid : BlockId) (flush : BitVec IntKind.i32.bits)
@@ -62,7 +62,10 @@ theorem dsTailElseOk_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [e0]
   have ht := htup dw sb soff aInE aIn aOE aOut rfl hstrmE haiE haoE hai hao
   refine ⟨fun h => absurd h (by decide), fun h => absurd h (by decide), fun h => absurd h (by decide),
-    fun h => absurd h (by decide), fun _ => ?_, fun h0 h5 => ⟨(ht h0 h5).1, fun _ => (ht h0 h5).2,
+    fun _ _ => rfl, fun _ _ h => absurd h (by decide), fun h0 h5 _ hlt => (ht h0 h5).2.2 hlt,
+    fun h => absurd h (by decide),
+    fun h => absurd h (by decide), fun _ => ?_, fun h0 h5 => ⟨(ht h0 h5).1,
+      fun _ => ⟨(ht h0 h5).2.1, fun hlt _ _ => (ht h0 h5).2.2 hlt⟩,
     fun _ h => absurd h (by decide)⟩⟩
   -- `need_more`: no input left and `flush == Z_NO_FLUSH`
   have key := hcf hv mbk lft sb soff aIn hH hM hL hstrm_m hai

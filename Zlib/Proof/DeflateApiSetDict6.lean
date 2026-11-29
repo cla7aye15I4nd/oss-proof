@@ -65,7 +65,9 @@ def SDClearPost (tags : TypeEnv) (m2 m3 : Mem) (dw : DeflateWitness) (hsize : Na
   readIntField? tags m3 (.ptr dw.stBid 0) "internal_state" "slid" = some 0 ∧
   readNatField? tags m3 (.ptr dw.stBid 0) "internal_state" "strstart" = some 0 ∧
   readIntField? tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" = some 0 ∧
-  readNatField? tags m3 (.ptr dw.stBid 0) "internal_state" "insert" = some 0
+  readNatField? tags m3 (.ptr dw.stBid 0) "internal_state" "insert" = some 0 ∧
+  (∀ b blk, m2.blocks b = none → m3.blocks b = some blk →
+    m2.nextBlock ≤ b ∧ b < m3.nextBlock ∧ blk.kind = .global ∧ blk.perm = .ro)
 
 /-- State after the oversize branch. -/
 def SDOverPost (tags : TypeEnv) (m2 m3 : Mem) (dw : DeflateWitness) (dictOff dictOff' : Int64)

@@ -39,13 +39,17 @@ theorem dm_db_step0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   obtain ⟨hlib1, hinv1, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hleS, hsl1⟩ := S1c
   obtain ⟨stblk, hstb1, _, _⟩ := hinv1.owned_heap dw.stBid hstO
   have L12 : DMLocal prog gEnv m0 os0 m1 m2 os sb soff dw := by
-    rcases h2 with ⟨_, hmut, hrd⟩ | ⟨_, rfl⟩
+    rcases h2 with ⟨hb, hmut, hrd⟩ | ⟨_, rfl⟩
     · have hinv2 := dmg_inv_after_statusK h hinv1 hsbo hne hmut hrd (by decide) (fun h => absurd h (by decide))
         (fun _ => by decide)
       have hTs := dm_st_rf h hmut hstb1 hne
       exact dm_local_mut' "status" hlib1 hinv1 hfresh hmut hinv2 hTs
         (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hrd] at hv; injection hv with hv; omega)
-          (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv1.1; exact ⟨v, hv⟩) hsl1)
+          (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv1.1; exact ⟨v, hv⟩)
+          (dm_h11_fin hinv1 hTs (dm_blk_i11 hinv hbp (by
+            rcases hb with e | e
+            · exact Or.inl (by have := dm_u32_toInt e (by decide); simpa using this)
+            · exact Or.inr (by have := dm_u32_toInt e (by decide); simpa using this)))) hsl1)
         (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
     · exact dmt_local_refl hlib1 hinv1 hsl1
   have L13 := L12
@@ -82,7 +86,7 @@ theorem dm_blk_r3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m1 :
       readField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" fld =
         readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" fld) := by
   obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
-    hsp, hret, hrng, hinvA, _, _, _, _, _, _, _, _, t_ai, _, _, t_lk, t_mv, t_pd, _, _, _, _, _, _, r13, _, _, r23,
+    hsp, hret, hrng, hinvA, _, _, _, _, _, _, _, _, t_ai, _, _, t_lk, t_mv, t_pd, _, _, _, _, _, _, r13, _, _, _, _, _, _, r23,
     _, _, hflds, _⟩, _⟩ := hbp
   subst hsp hsP
   injection hargs with e1 e2
@@ -171,11 +175,10 @@ def DMBlockSymRest (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop 
         readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss ∧ bs < ss
 
 theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (g19 : DMDBGap19 B) (gm : DMDBGapM11 B)
+    {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (gm : DMDBGapM11 B)
     (gs : DMBlockSymRest prog gEnv m0 os0) :
     DMDBFinDone B := by
   intro m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 E hco h2 hn02 hn1
-  have G19 := g19 m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 E hco h2 hn02 hn1
   have GM := gm m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 E hco h2 hn02 hn1
   obtain ⟨hsbo, hne, hfresh, hsbp3, hwr3, hin3, hrd3, hin3', hao3⟩ := dm_db_m3 E
   obtain ⟨_, hx, f0, f5, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, hguard⟩ := E
@@ -359,7 +362,7 @@ theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     rw [hN _ (by decide)] at g1
     obtain ⟨bs', ss', b1, b2', b3⟩ := gs mm os sb soff flush dw bs m1 os hinvm hbp sn g1 g2
     exact ⟨bs', ss', (hI _ (by decide)).trans b1, (hN _ (by decide)).trans b2', b3⟩
-  refine ⟨⟨hC, DeflateProgressG.toL lf f0 hlf3 hprog, hinv2, hextra, hlf2, hidle, fun hs6 => G19 hs6, h8, hkeep⟩,
+  refine ⟨⟨hC, DeflateProgressG.toL lf f0 hlf3 hprog, hinv2, hextra, hlf2, hidle, fun hf hs6 => absurd hf4 hf, h8, hkeep⟩,
     Or.inr hst2, fun _ => hst2,
     fun _ _ _ _ _ _ _ _ _ _ _ _ hlt4 _ _ => absurd hf4 (by omega),
     fun aI' aO' h1 _ _ => (by rw [v_ai] at h1; injection h1 with h1; exact h1.symm),

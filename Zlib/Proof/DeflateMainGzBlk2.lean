@@ -265,7 +265,8 @@ theorem dmGzStStepG_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := dm_int_le_nat hz hbv9
       omega)
     (fun hg => by rw [hgz9] at hg; injection hg with e; exact absurd e hnn)
-  have hl := dmt_local_mut_st hlibm hinvm hslm Ffresh hm9 hinv9 hTs (fun _ _ _ => hi.2.2.2.2.1) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl := dmt_local_mut_st hlibm hinvm hslm Ffresh hm9 hinv9 hTs hs9 (fun _ => hi.2.2.2.2.1)
+    (by rcases (show i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl <;> decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hst09 := dmg_step_local hinvm Fsbo hsblk s_nom s_aom hl
   have hpost := dmt_compose (-2) hmid.1 hinv3 Fwr3 Fin3 hst09 (by
     intro aI aI' aO aO'' wrap0 hd0 _ _ _ _ _ h6'

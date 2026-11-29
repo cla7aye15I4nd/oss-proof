@@ -187,7 +187,7 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hnS0 := hdE ib0 (by rw [hpE]; rfl)
   have hnS := hnS0
   simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-  have hib_ob : ib0 ≠ ob := fun e => hneE (by rw [hpE, hnOE, e]; rfl)
+  have hib_ob : ib0 ≠ ob := fun e => (ds_or0 hneE (by omega)) (by rw [hpE, hnOE, e]; rfl)
   have hib5 : s5.mem.blocks ib0 = mE.blocks ib0 := hfrE.1 ib0 (by rw [hbE]; rfl) (by
     rintro (e | e | ⟨_, hc⟩)
     · exact hnS.2 e
@@ -264,7 +264,7 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     cases hpT
     exact (inBounds_iff.mp hinT).1
   have hfoot := ds_foot (aOut := aO - len5.toNat) (aOE := aOE) c6 hinv6 hsoff hsboP
-    (fun hh => hdisjO sb hh (Or.inr rfl)) (by omega)
+    (fun hh => (ds_or0 hdisjO (by omega)) sb hh (Or.inr rfl)) (by omega)
   -- emission measure
   have key : ∀ (m : Mem) (a : Nat), (deflateEmitTuple prog.tags m dwP a flush.toInt).1 =
       a + (deflateEmitTuple prog.tags m dwP 0 flush.toInt).1 := by

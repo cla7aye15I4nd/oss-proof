@@ -32,7 +32,7 @@ theorem dm_blk_t {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m1 : 
         readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" ∧
       DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw := by
   obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
-    hsp, hret, _, hinvA, hinvB, _, _, _, s_ai, _, s_ao, _, t_ai, _, t_ao, _, _, _, _, haO, _, _, _, _, _, _, _, _, _,
+    hsp, hret, _, hinvA, hinvB, _, _, _, s_ai, _, s_ao, _, t_ai, _, t_ao, _, _, _, _, haO, _, _, _, _, _, _, _, _, _, _, _, _, _,
     htup, hflds, _⟩, _⟩ := hbp
   subst hsp hsP
   injection hargs with e1 e2
@@ -397,7 +397,7 @@ theorem dm_blk_t2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m1 :
       readField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "wrap" =
         readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "wrap" := by
   obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r, hargs, hsP,
-    hsp, hret, _, hinvA, _, _, _, _, s_ai, _, _, _, t_ai, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    hsp, hret, _, hinvA, _, _, _, _, s_ai, _, _, _, t_ai, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     htup, hflds, _⟩, _⟩ := hbp
   subst hsp hsP
   injection hargs with e1 e2

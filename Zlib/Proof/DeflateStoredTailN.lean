@@ -208,7 +208,7 @@ theorem dsTailElseTupleOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have c5 : (deflateEmitTuple prog.tags s.mem dw aIn flush.toInt).2.2.2.2 =
       (deflateEmitTuple prog.tags s0.mem dw aInE flush.toInt).2.2.2.2 := by
     simp only [deflateEmitTuple]; rw [hI "last_flush" (by decide)]
-  refine ⟨?_, ds_tuple5Le_of _ _ P.1 c2 c3 c4 c5, fun hlt _ _ => ds_tuple5Lt_of_fst _ _ (P.2 hlt)⟩
+  refine ⟨?_, ds_tuple5Le_of _ _ P.1 c2 c3 c4 c5, fun hlt => ds_tuple5Lt_of_fst _ _ (P.2 hlt)⟩
   rcases Nat.lt_or_ge (deflateEmitTuple prog.tags s.mem dw aIn flush.toInt).1
       (deflateEmitTuple prog.tags s0.mem dw aInE flush.toInt).1 with h | h
   · exact Or.inl h

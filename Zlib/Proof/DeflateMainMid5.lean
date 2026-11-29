@@ -26,7 +26,14 @@ theorem dmC_stw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m1 : Me
       readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld)
     (hnew : ∀ v, readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "status" = some v → v < 113 →
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some v)
-    (hold : ∃ v, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some v) :
+    (hold : ∃ v, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some v)
+    (h11 : ∀ v, readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "status" = some v → (v = 42 ∨ v = 666) →
+      readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some v ∨
+      ∀ ma bs ss sn, readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "match_available" = some ma →
+        readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "block_start" = some bs →
+        readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss →
+        readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn →
+        ma = 0 ∧ bs = (ss : Int) ∧ sn = 0) :
     FrozenDeflatePostC prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) m1 os := by
   obtain ⟨_, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
@@ -60,7 +67,7 @@ theorem dmC_stw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m1 : Me
     fun msg0 hm hok => ⟨msg0, (hS _).trans hm, ?_⟩,
     PreservesOutsideRange.of_blocks_eq (hob sb hsbne), ⟨fun b _ hnS => ?_, fun b blk hb1 hb2 hnS => ?_⟩,
     ⟨hmut.1, fun b blk hb hk => ?_⟩, fun b blk hb hk => ?_,
-    dm_slack_st (fun f _ h => hT f h) hnew hold hslm⟩⟩,
+    dm_slack_st (fun f _ h => hT f h) hnew hold h11 hslm⟩⟩,
     .ptr sb soff, [(dw0.stBid, 8, 12)], fun _ => False, rfl, hle,
     ⟨fun h0 => Val.noConfusion h0, fun sb2 soff2 dw2 nextOut2 aO aO' hp2 hi2 _ _ _ b hb => ?_⟩⟩
   · rcases h0 with ⟨⟨a, ha⟩, ⟨b', hb'⟩, ⟨c, hc⟩, ⟨d, hd'⟩⟩
@@ -190,7 +197,8 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           simp only [List.mem_singleton] at hr; subst hr; dsimp only at h1; subst h1
           rw [Option.isNone_iff_eq_none.mp (hfr dw0.stBid hstO).1] at hb; simp at hb), id, id⟩)
       exact ⟨dmC_stw hpre3 hinv3 hinv5 hm35 hlib5 hT
-        (fun v hv hlt => by rw [hs113] at hv; injection hv with hv; omega) ⟨_, hs42⟩, hm35.2.1, hT, fun h6 => (by rw [hs113] at h6; cases h6),
+        (fun v hv hlt => by rw [hs113] at hv; injection hv with hv; omega) ⟨_, hs42⟩
+        (fun v hv hv' => by rw [hs113] at hv; injection hv with hv; omega), hm35.2.1, hT, fun h6 => (by rw [hs113] at h6; cases h6),
         Or.inr ⟨hs42, hs113⟩⟩
   obtain ⟨hC, hob5, hT5, h666, hsr⟩ := key
   have hS5 : m5.blocks sb = m3.blocks sb := hob5 sb hsbne
@@ -243,8 +251,8 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpd5 : readNatField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" "pending" = some 0 :=
     (hT5N _ (by decide)).trans hp0
   have hSm : m5.blocks sb = m.blocks sb := hS5.trans (hob sb hsbne)
-  have hhdr : dmHdr prog m5 sb soff dw0 := by
-    refine dm_hdr_transport (dm_hdr_of_pre hpre0 hinv) ((hT5 _ (by decide)).trans (hTm _ (by decide)))
+  have hhdr2 : dmHdr prog m5 sb soff dw0 ∧ (dmGzIdx prog m dw0 → dmGzIdx prog m5 dw0) := by
+    refine dm_hdr_transport2 (dm_hdr_of_pre hpre0 hinv) ((hT5 _ (by decide)).trans (hTm _ (by decide)))
       ((hT5N _ (by decide)).trans (by unfold readNatField?; rw [hTm _ (by decide)])) (fun s hs => ?_)
       (fun nO hn => ⟨nO, (readField?_congr_block _ hSm).trans hn, rfl⟩)
       (fun aO ha => ⟨aO, (readNatField?_congr_block _ hSm).trans ha, Classical.em _⟩)
@@ -257,6 +265,8 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases hsr with e | ⟨_, e2⟩
     · left; rw [← e3, ← e]; exact hs
     · right; rw [e2] at hs; injection hs with hs; exact hs.symm
+  have hhdr := hhdr2.1
+  have hgzi5 := hhdr2.2 (dm_gzidx_of_pre hpre0 hinv)
   have hlex : dmLex prog m3 m5 sb soff flush dw0 := by
     intro _ aI aI' aO h1 h2 _ _
     have e : aI' = aI := by
@@ -267,7 +277,7 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     fun a b c _ => hidle a b c, h666, dm_fc_of h rfl rfl hfc, fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩, hne42,
     hpd5, hhdr, hlex, fun st5 hs5 hlt5 => ?_,
     fun _ _ _ _ _ _ _ h3 h4 _ _ => Or.inl (by
-      rw [readNatField?_congr_block _ hS5, h3] at h4; injection h4 with e; omega)⟩
+      rw [readNatField?_congr_block _ hS5, h3] at h4; injection h4 with e; omega), hgzi5⟩
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     rw [readNatField?_congr_block _ hS5, h3] at h4; injection h4 with e; omega
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha

@@ -285,7 +285,10 @@ theorem dmInitFallB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
         hTI "block_start" (by decide) (by decide),
         hTN "sym_next" (by decide) (by decide),
         hTI "wrap" (by decide) (by decide), hst10, hs3, Option.getD_some] <;>
-      simp [deflatePhaseRank])⟩⟩, hinv10⟩
+      simp [deflatePhaseRank]),
+     fun _ _ _ hs _ _ => by
+      rw [hst10] at hs; injection hs with hs; subst hs
+      exact ⟨fun h => absurd h (by decide), fun h => absurd h (by decide)⟩⟩⟩, hinv10⟩
   rw [hp3] at hpd; injection hpd with hpd; exact absurd hpd hp30
 
 /-- `DMInitExitsB`, proved. -/

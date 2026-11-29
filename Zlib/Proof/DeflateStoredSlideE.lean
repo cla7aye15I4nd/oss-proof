@@ -63,8 +63,8 @@ theorem ds_tailSt_three {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     rcases hinE with h0 | ⟨hd, _⟩
     · exact absurd h0 hne
     · exact hnot b (fun hm => hd b hb (Or.inl hm))
-  have houtblk : ∀ b, PtrBlock nOE = some b → m2.blocks b = m.blocks b :=
-    fun b hb => hnot b (fun hm => hdisjO b hb (Or.inl hm))
+  have houtblk : 0 < aOE → ∀ b, PtrBlock nOE = some b → m2.blocks b = m.blocks b :=
+    fun hpos b hb => hnot b (fun hm => (ds_or0 hdisjO hpos) b hb (Or.inl hm))
   have hblkI : ∀ b, PtrBlock nIn = some b → PtrBlock nInE = some b := by
     intro b hb
     rcases Nat.lt_or_ge aIn aInE with h1 | h1
@@ -101,10 +101,12 @@ theorem ds_tailSt_three {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     obtain ⟨b, off, blk, rfl, hb, hrest⟩ := hr
     exact readable_congr_block (hinblk b (hblkI b rfl) (by omega)) ⟨b, off, blk, rfl, hb, hrest⟩
   · obtain ⟨ob, ooff, f1, f2, f3, f4⟩ := hnol h1
-    have hb := houtblk ob (by rw [f1]; rfl)
+    have hb := houtblk (by omega) ob (by rw [f1]; rfl)
     exact ⟨ob, ooff, f1, f2, by rw [f1] at f3 ⊢; exact readable_congr_block hb f3, f4.trans (ds_por_of_eq hb)⟩
   · rcases hwr with h0 | hw
     · exact Or.inl h0
-    · exact Or.inr (writable_congr_dr (fun b hb => houtblk b (hblkO b hb)) hw)
+    · by_cases hz : aOut = 0
+      · exact Or.inl hz
+      · exact Or.inr (writable_congr_dr (fun b hb => houtblk (by omega) b (hblkO b hb)) hw)
 
 end Zlib.Proof

@@ -26,7 +26,7 @@ theorem ds_post_idle {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hbss : ∀ bks ss, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "block_start" = some bks →
       readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss → bks = ss)
     (hr : r.toInt = 1 ∨ r.toInt = 3)
-    (hfl1 : r.toInt = 1 → flush.toInt ≠ 0) (hfl3 : r.toInt = 3 → flush.toInt = 4)
+    (hfl1 : r.toInt = 1 → flush.toInt ≠ 0 ∧ flush.toInt ≠ 4) (hfl3 : r.toInt = 3 → flush.toInt = 4)
     (hprog : ∀ aInE aOE aOut, readNatField? prog.tags mE (.ptr sb soff) "z_stream_s" "avail_in" = some aInE →
       readNatField? prog.tags mE (.ptr sb soff) "z_stream_s" "avail_out" = some aOE →
       readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some aOut → aOut < aOE →
@@ -113,7 +113,13 @@ theorem ds_post_idle {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases Nat.eq_zero_or_pos (deflateEmitTuple prog.tags mE dw'' aInE flush.toInt).1 with h0 | h0
     · exact Or.inr ⟨ht1.trans h0.symm, Nat.le_trans (Nat.le_of_eq ht2) (Nat.zero_le _)⟩
     · exact Or.inl (Nat.lt_of_le_of_lt (Nat.le_of_eq ht1) h0)
-  refine ⟨0, hpd, fun _ => ⟨rfl, hpb2, hsym, fun _ => by rw [q1, q5, ebs]; rfl, rfl, rfl, rfl⟩, hfl1,
+  refine ⟨0, hpd, fun _ => ⟨rfl, hpb2, hsym, fun _ => by rw [q1, q5, ebs]; rfl, rfl, rfl, rfl⟩,
+    fun _ => ⟨rfl, hsym, by rw [q1, q5, ebs]; rfl⟩, hfl1,
+    fun h0 => absurd h0 (by rcases hr with h1 | h1 <;> omega),
+    fun _ _ h2 => absurd h2 (by rcases hr with h1 | h1 <;> omega),
+    fun _ _ h01 hlt => by
+      have hr1 : r.toInt = 1 := by rcases h01 with h1 | h1 <;> rcases hr with h2 | h2 <;> omega
+      exact Or.inl (Nat.lt_of_le_of_lt (Nat.le_of_eq ht1) (hprog aInE aOE aOut raiE raoE hao hlt hr1)),
     fun h2 => absurd h2 (by rcases hr with h1 | h1 <;> omega),
     fun h23 => hfl3 (h23.resolve_left (by rcases hr with h1 | h1 <;> omega)),
     fun h0 => absurd h0 (by rcases hr with h1 | h1 <;> omega), fun _ _ => ⟨hA, fun h01 => ⟨hle, fun hlt _ _ => ?_⟩,
@@ -133,7 +139,7 @@ theorem dsBlockDoneVC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have hstrm := hinv.1.2.2.2.2.2.2.2.1
   obtain ⟨hai0, hbss⟩ := hfacts sb soff hstrm
   rw [hos] at hT ⊢
-  refine ds_post_idle h hT hinv hstrm hpd hsym hpb hai0 hbss (Or.inl (by decide)) (fun _ => hf0)
+  refine ds_post_idle h hT hinv hstrm hpd hsym hpb hai0 hbss (Or.inl (by decide)) (fun _ => ⟨hf0, hf4⟩)
     (fun h3 => absurd h3 (by decide)) (fun aInE aOE aOut h1 h2 h3 hlt _ => ?_) hbv
   exact hprog 0 dw sb soff aInE aOE aOut hl0 rfl rfl hstrmE h1 h2 h3 hlt
 

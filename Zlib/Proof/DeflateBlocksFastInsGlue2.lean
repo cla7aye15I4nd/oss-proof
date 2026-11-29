@@ -30,7 +30,7 @@ noncomputable def dbE2_deflateFastSpec0 {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
     (hM11 : FastBreakM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
-      (DeflateFastPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
+      (dbN1_FastPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbE1_deflateFastSpec h userExt hPL hLmEff (dbE2_insLoopGlue_holds h) hM11
 
 end Zlib.Proof

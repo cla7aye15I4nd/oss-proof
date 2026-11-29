@@ -217,7 +217,7 @@ theorem dmRetPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     fun hw => ⟨wrap0, (hT5I "wrap" (by decide) (by decide)).trans hwrap3, hw⟩,
     hni3, hai3, hno3, hao3, hni5, hai5, (hSF5 _).trans hno4, (hSN5 _).trans hao4, Nat.le_refl _, Nat.zero_le _,
     fun _ => rfl, fun h0 => absurd h0 (Nat.lt_irrefl _), fun h0 => absurd h0.symm hAO, fun _ => ?_,
-    fun h0 => absurd h0 hAO, fun _ _ _ _ _ => Or.inr (by omega),
+    fun h0 => absurd h0 hAO, fun _ _ _ _ _ _ => Or.inr (by omega),
     fun _ _ _ _ => ⟨fun h0 => absurd h0 (Nat.lt_irrefl 0), fun _ _ => hTup⟩,
     fun _ _ _ _ _ h0 _ => absurd h0.symm hAO,
     fun msg0 hm0 hok0 => ⟨msg0, (hSF5 _).trans ((hsf "msg" (by simp)).trans hm0), ?_⟩,

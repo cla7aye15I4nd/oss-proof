@@ -348,7 +348,7 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     have hx3 := ds_restX_of_tailSt hT3
     exact ds_restSlack_stBid hd (ds_restSlack_bs0 hinv3 hsym3 ⟨_, hbs3, by omega⟩ ⟨biV3, r13', by omega⟩
       (by first | exact hx3 | (rw [← hd]; exact hx3) | (rw [hd]; exact hx3) | (subst hd; exact hx3)))
-  · intro d sb2 soff2 aInE2 aIn2 aOE2 aOut2 look mav hst2 hinv2 f1 f2 f3 f4 f5 _ _
+  · intro d sb2 soff2 aInE2 aIn2 aOE2 aOut2 look mav hst2 hinv2 f1 f2 f3 f4 f5 _ hmv
     have ed : d = dw := ds_dw_unique hinv2.1 hinv3.1 hst2.symm
     subst d
     have es := f1.symm.trans hstrmE
@@ -366,7 +366,17 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     · have hl1 : lastv' = 1 := by rw [elast]; simp only [hcnd, and_self, ↓reduceIte]
       rw [hl1]
       have hA := O1 hcnd.1.1 hcnd.1.2 hcnd.2
-      refine ⟨fun h => absurd h (by decide), fun h => absurd h (by decide),
+      have hxE := ds_restXE_of_tailSt hT3
+      have hmv0 : mav = 0 := ds_mav0 hinv3 (ds_restX_of_tailSt hT3) hmv
+      have hbsss : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" =
+          (readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "strstart").map Nat.cast := by
+        rw [hbs3, hss3]
+        have e := hcnd.2
+        simp only [Option.map_some, Option.some.injEq]
+        omega
+      refine ⟨fun h => absurd h (by decide), fun _ => ⟨hmv0, hsym3, hbsss⟩, fun h => absurd h (by decide),
+        fun h => absurd h (by decide), fun _ _ _ hs => absurd rfl (hxE.2 _ hs).2,
+        fun _ _ h => absurd h (by decide),
         fun _ => ds_ao_zero aOut bvN lenv.toNat pd' hA hpd', fun _ => hcnd.1.1, fun h => absurd h (by decide),
         fun h0 h5 => ⟨?_, fun h => absurd h (by decide), fun _ h => absurd h (by decide)⟩⟩
       rcases Nat.lt_or_ge (deflateEmitTuple prog.tags m3 dw aIn flush.toInt).1
@@ -381,7 +391,8 @@ theorem dsTailEmitEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         hpbs8 ehv embk elen hcond hcnd
       have hlt : (deflateEmitTuple prog.tags m3 dw aIn flush.toInt).1 <
           (deflateEmitTuple prog.tags s0.mem dw aInE flush.toInt).1 := ds_lt3 _ _ _ _ key hP.1 hlen1
-      refine ⟨fun h => absurd h (by decide), fun h => absurd h (by decide),
+      refine ⟨fun h => absurd h (by decide), fun h => absurd h (by decide), fun h => absurd h (by decide),
+        fun _ hne => by omega, fun _ _ h => absurd h (by decide), fun _ _ _ _ => Or.inl hlt,
         fun h => absurd h (by decide), fun h => absurd h (by decide), fun _ => ?_,
         fun _ _ => ⟨Or.inl hlt, fun _ => ⟨Or.inr (Or.inl hlt), fun _ _ _ => Or.inl hlt⟩,
         fun _ h => absurd h (by decide)⟩⟩

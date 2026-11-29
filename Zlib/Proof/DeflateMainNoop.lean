@@ -11,10 +11,16 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
+/-- Identity: the corrected-post builders below already produce `FrozenDeflatePostC`. -/
+theorem FrozenDeflatePostC.toC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
+    (hpo : FrozenDeflatePostC prog gEnv m0 os0 m os args ret m' os') :
+    FrozenDeflatePostC prog gEnv m0 os0 m os args ret m' os' := hpo
+
 theorem frozenDeflatePost_noop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {strmPtr : Val} {flush r : BitVec IntKind.i32.bits}
     (hpre : DeflatePre prog gEnv m0 os0 m os [strmPtr, .int .i32 flush]) (hr : r.toInt = -2) :
-    FrozenDeflatePost prog gEnv m0 os0 m os [strmPtr, .int .i32 flush] (.int .i32 r) m os := by
+    FrozenDeflatePostC prog gEnv m0 os0 m os [strmPtr, .int .i32 flush] (.int .i32 r) m os := by
   obtain ⟨hlib, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
   subst e1
@@ -55,7 +61,7 @@ theorem frozenDeflatePost_noop' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     {m m' : Mem} {os : OSState} {strmPtr : Val} {flush r : BitVec IntKind.i32.bits}
     (hpre : DeflatePre prog gEnv m0 os0 m os [strmPtr, .int .i32 flush]) (hr : r.toInt = -2)
     (hmu : MemBlocksUnchanged m m') (hlib' : LibGlobalsOk prog gEnv m0 os0 m' os) :
-    FrozenDeflatePost prog gEnv m0 os0 m os [strmPtr, .int .i32 flush] (.int .i32 r) m' os := by
+    FrozenDeflatePostC prog gEnv m0 os0 m os [strmPtr, .int .i32 flush] (.int .i32 r) m' os := by
   obtain ⟨hlib, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
   subst e1

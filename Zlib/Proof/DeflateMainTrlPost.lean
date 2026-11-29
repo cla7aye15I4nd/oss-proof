@@ -219,7 +219,7 @@ theorem dmt_post_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 m
       · cases hbad
       cases e
       have e2 := deflateStateInv_unique_de hd.1.2.2.1 hinv'; subst e2
-      exact hef sb soff flush dw rfl hinv (hd.1.2.2.2.2.2.2.1 h6)
+      exact hef sb soff flush dw rfl hinv (hd.1.2.2.2.2.2.2.1 hf h6)
   obtain ⟨⟨⟨hos, hlib, sp, fl, r0, hargs, _, hor⟩, hle⟩, hG, hinvm, _, _, hidle, _⟩ := hd.1
   cases hargs
   rcases hor with ⟨hbad, _⟩ | ⟨sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', wrap0, hd0, e, hinv, hinv',

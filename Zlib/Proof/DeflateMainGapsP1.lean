@@ -52,7 +52,7 @@ theorem dm_symRestBlk_proved {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     DMBlockSymRest prog gEnv m0 os0 := by
   intro mm os sb soff flush dw r m1 os1 hinv hbp sn g1 g2
   obtain ⟨⟨_, _, sP, fl, sp, sb', soff', dw', nI, nI', nO, nO', aI, aI', aO, aO', lk, mv, pd, r', hargs, hsP,
-    hsp, hret, _, hinvA, hinvB, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslk⟩,
+    hsp, hret, _, hinvA, hinvB, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslk⟩,
     _⟩ := hbp
   subst hsp hsP
   injection hargs with e1 e2

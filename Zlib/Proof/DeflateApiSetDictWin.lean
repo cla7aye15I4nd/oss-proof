@@ -123,7 +123,9 @@ def dapiW_SDClearPost (tags : TypeEnv) (m2 m3 : Mem) (dw : DeflateWitness) (hsiz
   readIntField? tags m3 (.ptr dw.stBid 0) "internal_state" "slid" = some 0 ∧
   readNatField? tags m3 (.ptr dw.stBid 0) "internal_state" "strstart" = some 0 ∧
   readIntField? tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" = some 0 ∧
-  readNatField? tags m3 (.ptr dw.stBid 0) "internal_state" "insert" = some 0
+  readNatField? tags m3 (.ptr dw.stBid 0) "internal_state" "insert" = some 0 ∧
+  (∀ b blk, m2.blocks b = none → m3.blocks b = some blk →
+    m2.nextBlock ≤ b ∧ b < m3.nextBlock ∧ blk.kind = .global ∧ blk.perm = .ro)
 
 def dapiW_SDOverPost (tags : TypeEnv) (m2 m3 : Mem) (dw : DeflateWitness) (dictOff dictOff' : Int64)
     (dlen dlen' : BitVec IntKind.u32.bits) (w : Int) (wsize hsize : Nat) : Prop :=
@@ -661,7 +663,20 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       ((FieldVals.empty.set "avail_in" (.int .u32 dlen')).set "next_in" (.ptr dictB dictOff')) →
     FillWindowPre prog gEnv m0 os0 m4 os [.ptr dw.stBid 0] ∧
       DeflateWindowInv prog.tags gEnv m4 (.ptr sb soff) dw ∧
-      TypedCell prog.tags m4 (.ptr sb soff) (.structTy "z_stream_s") := by
+      TypedCell prog.tags m4 (.ptr sb soff) (.structTy "z_stream_s") ∧
+      readNatField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "lookahead" = some 0 ∧
+      (∃ n, readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "total_in" = some n) ∧
+      readField? prog.tags m4 (.ptr sb soff) "z_stream_s" "next_in" = some (.ptr dictB dictOff') ∧
+      readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "avail_in" = some dlen'.toNat ∧
+      Readable m4 (.ptr dictB dictOff') dlen'.toNat ∧
+      DisjointFrom (.ptr dictB dictOff') (fun b => b = sb ∨ b ∈ dw.ownedList) ∧
+      readIntField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "match_available" = readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "match_available" ∧
+      ((readNatField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "strstart" = readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "strstart" ∧
+        readIntField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "block_start" = readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "block_start") ∨
+       (readNatField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "strstart" = some 0 ∧
+        readIntField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "block_start" = some 0)) ∧
+      (∀ g ∈ (["sym_next", "bi_valid", "last_flush"] : List String), readField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" g = readField? prog.tags mc (.ptr dw.stBid 0) "internal_state" g) ∧
+      readField? prog.tags m4 (.ptr sb soff) "z_stream_s" "data_type" = readField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" := by
   intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc hdw hent hsb_not _ _
     hti hrd hdisj hw hg hro hmut1 hadl1 hmut2 hsS2 hws hhs hover mA m4 hmA hm4 hs4
   have hok_s := zStreamLayoutOK_of_init h
@@ -742,11 +757,20 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have key : DeflateWindowInv' prog.tags gEnv m3 (.ptr sb soff) dw ∧
       (∀ b, b ≠ dw.stBid → b ≠ dw.headBid → (m1.blocks b).isSome = true → m3.blocks b = m1.blocks b) ∧
       readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "lookahead" = some 0 ∧
-      LibGlobalsOk prog gEnv m0 os0 m3 os := by
-    rcases hcase with e3 | ⟨hw0, _, hc1, hc2, hc4, hc5, z_sl, z_ss, z_bs, z_ins⟩
+      LibGlobalsOk prog gEnv m0 os0 m3 os ∧ readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "match_available" = readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "match_available" ∧
+      ((readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "strstart" = readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "strstart" ∧
+        readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" = readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "block_start") ∨
+       (readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "strstart" = some 0 ∧
+        readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" = some 0)) ∧
+      (∀ g ∈ (["sym_next", "bi_valid", "last_flush"] : List String), readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" g = readField? prog.tags mc (.ptr dw.stBid 0) "internal_state" g) := by
+    rcases hcase with e3 | ⟨hw0, _, hc1, hc2, hc4, hc5, z_sl, z_ss, z_bs, z_ins, _⟩
     · subst e3
       have hN3 := dapiW_stFrameW hok_d hcomp hbo12 dapiW_disj_wrap hstb1 hstb2
-      refine ⟨?_, fun b h1 _ _ => hm2o b h1, (dapiW_nat_of_eq (hN3 "lookahead" (by decide))).trans r_lk1, hlib2⟩
+      refine ⟨?_, fun b h1 _ _ => hm2o b h1, (dapiW_nat_of_eq (hN3 "lookahead" (by decide))).trans r_lk1, hlib2,
+        (dapiW_int_of_eq (hN3 "match_available" (by decide))).trans (readIntField?_congr_block prog.tags hst1),
+        Or.inl ⟨(dapiW_nat_of_eq (hN3 "strstart" (by decide))).trans (readNatField?_congr_block prog.tags hst1),
+          (dapiW_int_of_eq (hN3 "block_start" (by decide))).trans (readIntField?_congr_block prog.tags hst1)⟩,
+        fun g hg => (hN3 g (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hg; rcases hg with rfl | rfl | rfl <;> decide)).trans (readField?_congr_block prog.tags hst1)⟩
       refine dapiW_transfer hok_d hcomp hwin1 hbo12 (by decide) ⟨_, hstb2⟩ (hm2o _ hsb_st) (hm2o _ hpb_st)
         (fun wb hwb => ⟨wb, (hm2o _ hwin_st).trans hwb, BlockMetaEq.refl _⟩)
         (fun pb hpb => ⟨pb, hprv2.trans hpb, BlockMetaEq.refl _⟩)
@@ -827,7 +851,10 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           have hhb2 : m2.blocks dw.headBid = some hblk := hhd2.trans ((hown1 _ mhd).trans hhb)
           obtain ⟨hblk', hhb3, hhm⟩ := hc2 hblk hhb2
           exact ⟨hblk, hblk', hhb2, hhp, hhb3, hhm⟩
-      refine ⟨?_, hother, (dapiW_nat_of_eq (hN3 "lookahead" (by decide))).trans r_lk1, hlib3⟩
+      refine ⟨?_, hother, (dapiW_nat_of_eq (hN3 "lookahead" (by decide))).trans r_lk1, hlib3,
+        (dapiW_int_of_eq (hN3 "match_available" (by decide))).trans (readIntField?_congr_block prog.tags hst1),
+        Or.inr ⟨z_ss, z_bs⟩,
+        fun g hg => (hN3 g (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hg; rcases hg with rfl | rfl | rfl <;> decide)).trans (readField?_congr_block prog.tags hst1)⟩
       refine dapiW_transfer hok_d hcomp hwin1 hbo13 (by decide) ⟨_, hstb3⟩
         (hother _ hsb_st hsb_hd (by rw [hsb1]; rfl)) (hother _ hpb_st hpb_hd hispb)
         (fun wb hwb => ⟨wb, (hother _ hwin_st hwin_hd hisw).trans hwb, BlockMetaEq.refl _⟩)
@@ -854,7 +881,7 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           have e := Option.some.inj (((dapiW_nat_of_eq (hN3 "hash_size" (by decide))).symm.trans f3).symm.trans r_hs1)
           subst e
           exact ⟨fun _ i hi => ⟨0#16, hc4 i hi, Or.inl (by simp)⟩, fun _ i hi => ⟨0#16, hc4 i hi, Or.inl (by simp)⟩⟩
-  obtain ⟨hwin3, hother3, hlk3, hlib3⟩ := key
+  obtain ⟨hwin3, hother3, hlk3, hlib3, hma3, hssbs3, hfr3⟩ := key
   have hsb31 : m3.blocks sb = m1.blocks sb := hother3 sb hsb_st hsb_hd (by rw [hsb1]; rfl)
   have hsb3 : m3.blocks sb = some blk1 := hsb31.trans hsb1
   obtain ⟨blkA, hsbA, hmA', _⟩ := hmA.2.2 blk1 hsb3
@@ -926,7 +953,15 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hlibA := dapiW_lib_mut hlib3 hmA hsb3 (hm1.2.2.1.trans hsrw)
   have hlib4 := dapiW_lib_mut hlibA hm4 hsbA (hmA'.2.2.1.trans (hm1.2.2.1.trans hsrw))
   exact ⟨⟨hlib4, .ptr dw.stBid 0, .ptr sb soff, sb, soff, dw, .ptr dictB dictOff', dlen'.toNat, 0, rfl, rfl, rfl,
-    htc4, hwin4, hti4, hsb_not, hlk4, by decide, hni4, hai4, Or.inr ⟨hrd4, hdisj4⟩⟩, hwin4, htc4⟩
+    htc4, hwin4, hti4, hsb_not, hlk4, by decide, hni4, hai4, Or.inr ⟨hrd4, hdisj4⟩⟩, hwin4, htc4, hlk4, hti4, hni4, hai4, hrd4, hdisj4,
+    (readIntField?_congr_block prog.tags hst43).trans hma3,
+    hssbs3.imp (fun ⟨a, b⟩ => ⟨(readNatField?_congr_block prog.tags hst43).trans a,
+      (readIntField?_congr_block prog.tags hst43).trans b⟩)
+      (fun ⟨a, b⟩ => ⟨(readNatField?_congr_block prog.tags hst43).trans a,
+      (readIntField?_congr_block prog.tags hst43).trans b⟩),
+    fun g hg => (readField?_congr_block prog.tags hst43).trans (hfr3 g hg),
+    (rd4 "data_type" (dapiW_zFd "data_type") rfl rfl (by decide) (by decide)).trans
+      ((readField?_congr_block prog.tags hsb31).trans (rd1 "data_type" (dapiW_zFd "data_type") rfl rfl (by decide)))⟩
 
 theorem dapiW_sdWinInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) :

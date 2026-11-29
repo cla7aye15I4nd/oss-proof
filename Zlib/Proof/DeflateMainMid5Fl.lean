@@ -150,7 +150,11 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (by rcases hstat5 with e | ⟨h42, _⟩
           · obtain ⟨_, _, _, _, _, _, _, _, hstx, _⟩ := hinv4.1
             obtain ⟨v, hv, _⟩ := hstx; exact ⟨v, hv⟩
-          · exact ⟨_, h42⟩) hsl4
+          · exact ⟨_, h42⟩)
+      (fun v hv _ => by
+        rcases hstat5 with e | ⟨_, h113⟩
+        · exact Or.inl (by rw [← e]; exact hv)
+        · rw [h113] at hv; injection hv with hv; omega) hsl4
   have hlib5 := LocalEffect.to_libGlobalsOk hlib4 (LocalEffect.of_memMutRange (os := os) hm5 (by simp [hst4]))
     (fun b hb _ => ⟨fun ht => (by
       rcases ht with ⟨r, hr, h1⟩
@@ -352,8 +356,8 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         ((hTN _ (by decide) (by decide) (by decide)).symm.trans q2)
         ((hTN _ (by decide) (by decide) (by decide)).symm.trans q3) i hi'
       exact ⟨hv, by rw [readVal_eq_of_blocks_eq _ hH5]; exact e, hb⟩
-  have hhdr : dmHdr prog m5 sb soff dw0 := by
-    refine dm_hdr_transport (dm_hdr_of_pre hpre0 hinv)
+  have hhdr2 : dmHdr prog m5 sb soff dw0 ∧ (dmGzIdx prog m dw0 → dmGzIdx prog m5 dw0) := by
+    refine dm_hdr_transport2 (dm_hdr_of_pre hpre0 hinv)
       ((hT5 _ (by decide) (by decide)).trans (hT3 _ (by decide)))
       (by unfold readNatField?; rw [hT5 _ (by decide) (by decide), hT3 _ (by decide)]) (fun s hs => ?_)
       (fun nO hn => ⟨nO4, (hSF5 _).trans hno4, by
@@ -375,6 +379,8 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact hxst e
       · exact hf.elim
       · exact hxo aOF nOF hao0 hno hAO e
+  have hhdr := hhdr2.1
+  have hgzi5 := hhdr2.2 (dm_gzidx_of_pre hpre0 hinv)
   have hlex : dmLex prog m3 m5 sb soff flush dw0 := by
     intro _ aI aI' aO h1 h2 h3 h4
     rw [hao3] at h3; rw [(hSN5 _).trans hao4'] at h4
@@ -386,7 +392,7 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [hao3] at h3; injection h3 with h3; subst h3
       rw [(hSN5 _).trans hao4'] at h4; injection h4 with h4; subst h4
       rw [hpd3] at h5; injection h5 with h5; subst h5
-      omega)⟩
+      omega), hgzi5⟩
   · rw [hp0] at hp3; injection hp3 with e; exact hp0ne e
   · rcases hstat5 with e | ⟨_, e2⟩
     · rw [← hst43, ← e]; exact h6'

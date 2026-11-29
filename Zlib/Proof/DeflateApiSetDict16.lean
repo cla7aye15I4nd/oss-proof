@@ -171,7 +171,7 @@ theorem sdLQStep_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 the inner invariant `sdQ QC`. -/
 theorem deflateSetDictionary_safe_of_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (QC : SymState → Nat → Nat → Mem → Prop)
+    (h : InitLibzAllProps prog gEnv m0 os0) (hneg : SDNegWrap prog gEnv) (QC : SymState → Nat → Nat → Mem → Prop)
     (hqi : SDLQInit prog gEnv m0 os0 (sdP prog gEnv m0 os0) (sdQ prog gEnv QC))
     (hqc : SDLQCStep prog gEnv m0 os0 QC)
     (hfillP : SDLAFillP prog gEnv m0 os0 (sdP prog gEnv m0 os0) (sdQ prog gEnv QC))
@@ -179,7 +179,7 @@ theorem deflateSetDictionary_safe_of_core {prog : Prog} {gEnv : Env} {m0 : Mem} 
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
   deflateSetDictionary_safe_of_loopHyps' h (sdP prog gEnv m0 os0) (sdQ prog gEnv QC) (sdX prog gEnv m0 os0)
-    (sdLInit_holds h) sdLRead_holds sdLReadSS_holds (sdLExit_holds h) hqi (sdLQPre_holds h QC)
+    (sdLInit_holds h hneg) sdLRead_holds sdLReadSS_holds (sdLExit_holds h) hqi (sdLQPre_holds h QC)
     (sdLQStep_of h QC hqc) (sdLAView_holds h QC) hfillP (sdLAPin_holds h QC) hpost
 
 end Zlib.Proof.DeflateApi

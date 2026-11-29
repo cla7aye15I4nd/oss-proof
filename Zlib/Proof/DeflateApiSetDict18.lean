@@ -105,12 +105,12 @@ theorem sdLQInit_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 second `fill_window` call (`SDLAFillPre`) and the tail's post (`SDTailPost`). -/
 theorem deflateSetDictionary_safe_of_core'' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (QC : SymState → Nat → Nat → Mem → Prop)
+    (h : InitLibzAllProps prog gEnv m0 os0) (hneg : SDNegWrap prog gEnv) (QC : SymState → Nat → Nat → Mem → Prop)
     (hqci : SDLQCInit prog gEnv m0 os0 QC) (hqc : SDLQCStep prog gEnv m0 os0 QC)
     (hfpre : SDLAFillPre prog gEnv m0 os0 (sdP prog gEnv m0 os0) (sdQ prog gEnv QC))
     (hpost : SDTailPost prog gEnv m0 os0 (sdX prog gEnv m0 os0)) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
-  deflateSetDictionary_safe_of_core' h QC (sdLQInit_of h QC hqci) hqc hfpre hpost
+  deflateSetDictionary_safe_of_core' h hneg QC (sdLQInit_of h QC hqci) hqc hfpre hpost
 
 end Zlib.Proof.DeflateApi

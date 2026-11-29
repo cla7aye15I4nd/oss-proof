@@ -338,7 +338,7 @@ theorem dapSymHyp_proved {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
     exact dap_symClause_of_slack hinv1 hslk'
 
 /-- The `deflateParams_safe` field of `FrozenDeflateExportSpecs`; remaining: only `fd`, `deflate`'s internal spec
-(exactly the type of `DeflateMain.deflateSpecWD`: frozen `DeflatePre`, `DeflatePostW`). -/
+(frozen `DeflatePre` → `FrozenDeflatePost`: the type of `DeflateMain.deflateSpecWFD` / `FrozenDeflateExportSpecs.deflate`). -/
 theorem deflateParams_safe_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0) (fd : DapDeflateSpec prog gEnv m0 os0 userExt) :

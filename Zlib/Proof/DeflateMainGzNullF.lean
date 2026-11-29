@@ -135,7 +135,7 @@ theorem dmGzNullFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField?; rw [hrd5]; rfl
   have hinv5 := dm_inv_after_status h hinv4 Fsbo Fne hmut5 hrdI
   have hTs := dm_st_rf h hmut5 hst4 Fne
-  have hl45 := dmt_local_mut_st hb4.1 hinv4 hl24.2.2.1 Ffresh hmut5 hinv5 hTs (dmt_st113 hrdI) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl45 := dmt_local_mut_st hb4.1 hinv4 hl24.2.2.1 Ffresh hmut5 hinv5 hTs hrdI (fun h => absurd h (by decide)) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl15 := dmt_local_trans (dmt_local_trans hl12 hl24) hl45
   -- state fields m5 vs mm (other than pending / status)
   have hT5 : ∀ fld, fld ≠ "pending" → fld ≠ "status" →

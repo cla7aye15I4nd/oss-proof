@@ -35,13 +35,13 @@ def dbP5_PreW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧
     dbA2_LF prog.tags m stBid ∧
     (∀ dw : DeflateWitness, dw.stBid = stBid →
-      readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_next" = some 0 → DeflateRestSlack prog.tags m dw)
+      readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_next" = some 0 → dbN1_RestSlackO prog.tags m dw)
 
 theorem dbD1_slackW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
     {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
     (hp : dbP5_PreW prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush])
     (hs0 : readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_next" = some 0) :
-    ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m dw := by
+    ∀ dw : DeflateWitness, dw.stBid = stBid → dbN1_RestSlackO prog.tags m dw := by
   intro dw he
   obtain ⟨_, stB, fl, hargs, _, hcl⟩ := hp
   have e := (List.cons.inj hargs).1
@@ -213,7 +213,7 @@ theorem dbP5_insertMinW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     intro fld hm
     rw [he]; apply hrf
     intro e; subst e; simp [restSlackFields] at hm
-  exact DeflateRestSlack.of_fields hrf' hsl1
+  exact dbN1_RestSlackO.of_fields hrf' hsl1
 
 
 def dbP5_FastFinishOblW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
@@ -1217,7 +1217,7 @@ theorem dbP5_slowS1VC_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         show K.normal (SymState.exitBlock _ r.length stk.length)
         rw [SymState.exitBlock_self_bl _ rfl rfl]
         exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hos0 ▸ hpre1, hcomp1,
-          ⟨look5, r_lkf', by omega⟩, hmeas1, hwOk_of_fill hpo r_lkf' (by omega), hty, hext1⟩
+          ⟨look5, r_lkf', by omega, dbN3_hor_of_extra (hwOkExtra_of_fill hpo)⟩, hmeas1, hwOk_of_fill hpo r_lkf' (by omega), hty, hext1⟩
     by_cases hle5 : look5 < 262
     · rw [cmpOrd_lt_true (by omega)]
       refine vcBranch_one_fb ?_
@@ -1238,7 +1238,7 @@ theorem dbP5_slowS1VC_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact vcBranch_zero_fb (vcBranch_zero_fb (hrest (fun hc => hle5 hc.2)))
   · rw [cmpOrd_lt_false (by omega)]
     refine vcBranch_zero_fb ?_
-    exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hpre, hcomp, ⟨look, hlk, by omega⟩, hk.symm, slow_hwOk_of_pre hpre hlk (by omega), hty, hext⟩
+    exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hpre, hcomp, ⟨look, hlk, by omega, dbN3_hor_of_pre2 hpre hlk (by omega)⟩, hk.symm, slow_hwOk_of_pre hpre hlk (by omega), hty, hext⟩
 
 theorem dbP5_slow_after_nilT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

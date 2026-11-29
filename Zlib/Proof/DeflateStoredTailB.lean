@@ -188,7 +188,9 @@ theorem ds_post_finish_done {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have ht2 : (deflateEmitTuple prog.tags m' dw'' 0 flush.toInt).2.1 = 0 := by
     simp only [deflateEmitTuple]; rw [hsym']; rfl
   refine ⟨0, (hN' "pending" (by decide)).trans hpd, fun _ => ⟨rfl, (hrf' "pending_out" (by decide)).trans hpb2,
-    hsym', fun _ => by rw [hbs', hss', ebs]; rfl, rfl, rfl, rfl⟩, fun h1 => absurd h1 (by decide),
+    hsym', fun _ => by rw [hbs', hss', ebs]; rfl, rfl, rfl, rfl⟩,
+    fun _ => ⟨rfl, hsym', by rw [hbs', hss', ebs]; rfl⟩, fun h1 => absurd h1 (by decide),
+    fun h1 => absurd h1 (by decide), fun _ _ h1 => absurd h1 (by decide), fun _ _ h1 => absurd h1 (by decide),
     fun h1 => absurd h1 (by decide), fun _ => hfl4, fun h1 => absurd h1 (by decide), fun _ _ => ?_⟩
   refine ⟨?_, fun h1 => absurd h1 (by decide), fun _ _ => rfl⟩
   rcases Nat.eq_zero_or_pos (deflateEmitTuple prog.tags mE dw'' aInE flush.toInt).1 with h0 | h0

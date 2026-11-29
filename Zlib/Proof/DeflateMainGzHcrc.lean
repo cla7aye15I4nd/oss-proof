@@ -43,7 +43,7 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField?; rw [hrd']; rfl
   have hinv' := dm_inv_after_status h hinvm Fsbo Fne hmut' hrdI
   have hTs := dm_st_rf h hmut' hstb Fne
-  have hl1 := dmt_local_mut_st hlibm hinvm hslm Ffresh hmut' hinv' hTs (dmt_st113 hrdI) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl1 := dmt_local_mut_st hlibm hinvm hslm Ffresh hmut' hinv' hTs hrdI (fun h => absurd h (by decide)) ⟨by decide, by decide⟩ (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   obtain ⟨bv, hbvm, hbv8⟩ := dmg_bv8 h hxm hinvm
   have hbv' : ∀ b, readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b → b < 8 := by
     intro b hb; unfold readNatField? at hb hbvm; rw [hTs _ (by decide)] at hb; rw [hb] at hbvm

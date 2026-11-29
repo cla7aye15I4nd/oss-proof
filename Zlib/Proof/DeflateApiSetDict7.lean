@@ -309,7 +309,7 @@ theorem sdClearSeg_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [(StructSchema.field?_mem hf).2] at this; exact this
     unfold readField?; rw [hfl]; exact hrv
   refine hk m_cur ⟨Nat.le_trans hmut_hd.1 shb.sh.eff.1, fun b hb hbs hbh => ?_, fun blk hb => ?_,
-    fun i hi => ?_, fun blk2' hb2' => ?_, ?_, ?_, ?_, ?_⟩
+    fun i hi => ?_, fun blk2' hb2' => ?_, ?_, ?_, ?_, ?_, fun b blk hb2n hb3 => ?_⟩
   · rw [hfr b (by rw [hm2h2 b hbh]; exact hb) hbs, hm2h2 b hbh]
   · rw [hhb2] at hb; injection hb with e; subst e
     exact ⟨_, hhd_cur.trans hmb2, hwa1.1.trans hwa2.1⟩
@@ -329,6 +329,13 @@ theorem sdClearSeg_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [rdF "block_start" _ rfl (shb.sh.sAt.readField (fld := "block_start") (fd := dcFd "block_start") rfl (by vc_field_vals_tac))]; rfl
   · unfold readNatField?
     rw [rdF "insert" _ rfl (shb.sh.sAt.readField (fld := "insert") (fd := dcFd "insert") rfl (by vc_field_vals_tac))]; rfl
+  · have hne : b ≠ dw.headBid := fun e => by subst e; rw [hhb2] at hb2n; cases hb2n
+    have hbh2 : m_h2.blocks b = none := (hm2h2 b hne).trans hb2n
+    obtain ⟨h1, h2, h3⟩ := shb.sh.eff.2.2.2.2.2 b blk hbh2 hb3
+    refine ⟨Nat.le_trans hmut_hd.1 h1, h2, ?_⟩
+    rcases h3 with h3 | ⟨h3, _⟩
+    · exact h3
+    · exact h3.elim
 
 theorem deflateSetDictionary_safe_of_rest3' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}

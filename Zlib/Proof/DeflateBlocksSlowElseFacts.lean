@@ -18,10 +18,10 @@ different reasons; each group becomes one named premise here.
   `pl ≤ 258 ∧ ml6 ≤ 258 ∧ (3 ≤ ml6 → distance)` to `dbG2_SlowElseChainW` and supply it where the chain is
   built (`dbG2_slowArms_of` from `dbP6_SlowPostLm` plus the call post). Purely local; no spec change.
 * `dbG6_SlowLevelClause` (item 4: `4 ≤ level ∧ strategy ≠ Z_HUFFMAN_ONLY ∧ strategy ≠ Z_RLE`). The frozen
-  `DeflateLevelPosPre` gives only `0 < level`; the invariant's `match_available = 1 → 4 ≤ level ∧ …`
+  `dbN1_LevelPosPreOld` gives only `0 < level`; the invariant's `match_available = 1 → 4 ≤ level ∧ …`
   clause does not help because the else arm runs with `match_available = 0`. `deflate()` dispatches to
   `deflate_slow` only through `configuration_table[level].func` for levels 4..9, after the
-  `Z_HUFFMAN_ONLY` / `Z_RLE` cases. Frozen-pre gap: `DeflateLevelPosPre` for `deflate_slow` should carry
+  `Z_HUFFMAN_ONLY` / `Z_RLE` cases. Frozen-pre gap: `dbN1_LevelPosPreOld` for `deflate_slow` should carry
   `4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3`.
 * `dbG6_ElseI2Slack` (item 5: one unit of slack in I2, `(strstart + 1) − block_start + 86·(sym_end − sym_next)
   ≤ 2^30`). The else arm advances `strstart` without emitting a symbol, so I2 (`≤ 2^30`) is not
@@ -118,7 +118,7 @@ noncomputable def dbG6_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
     (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
+      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbG5_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG6_elseFacts_of hLv hI2) hA2
 
 /-- G7: `deflate_slow` with G6's `hLm` (`dbG6_ElseLmFacts`) discharged: the three facts are now carried
@@ -139,7 +139,7 @@ noncomputable def dbG7_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
     (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
-      (DeflateLevelPosPre prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
+      (dbN1_LevelPosPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbG6_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa hLv hI2 hA2
 
 end Zlib.Proof

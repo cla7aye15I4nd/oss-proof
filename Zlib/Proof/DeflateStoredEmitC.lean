@@ -49,16 +49,16 @@ theorem ds_por_keep {m m1 : Mem} {b : BlockId} {off : Int64} {n : Nat}
 /-- The output relation across a step that keeps every existing block of the entry output buffer. -/
 theorem ds_out_keep {mE m m1 : Mem} {nOE nOut : Val} {aOE aOut : Nat}
     (hrel : DsOutRel mE m nOE aOE nOut aOut)
-    (hk : ∀ b, PtrBlock nOE = some b → (m.blocks b).isSome = true → m1.blocks b = m.blocks b) :
+    (hk : 0 < aOE → ∀ b, PtrBlock nOE = some b → (m.blocks b).isSome = true → m1.blocks b = m.blocks b) :
     DsOutRel mE m1 nOE aOE nOut aOut := by
   obtain ⟨hle, h1, h2⟩ := hrel
-  refine ⟨hle, fun h => ⟨(h1 h).1, fun ob ooff he => ((h1 h).2 ob ooff he).trans
-    (ds_por_keep (hk ob (by rw [he]; rfl)))⟩, fun h => ?_⟩
+  refine ⟨hle, fun h => ⟨(h1 h).1, fun hp ob ooff he => ((h1 h).2 hp ob ooff he).trans
+    (ds_por_keep (hk hp ob (by rw [he]; rfl)))⟩, fun h => ?_⟩
   obtain ⟨ob, ooff, e1, e2, hr, hp⟩ := h2 h
   have hs : (m.blocks ob).isSome = true := by
     rw [e1] at hr; obtain ⟨_, _, blk, hpb, hb, _⟩ := hr
     simp only [Val.ptr.injEq] at hpb; obtain ⟨rfl, rfl⟩ := hpb; rw [hb]; rfl
-  have hb := hk ob (by rw [e1]; rfl) hs
+  have hb := hk (by omega) ob (by rw [e1]; rfl) hs
   exact ⟨ob, ooff, e1, e2, by rw [e1] at hr ⊢; exact readable_congr_block hb hr, hp.trans (ds_por_of_eq hb)⟩
 
 /-- `DsTailSt` across `flush_pending(strm)`. -/
@@ -138,24 +138,26 @@ theorem ds_tailSt_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
       · omega
       · exact h3 (hblkO b e))
   have hrel0 : DsOutRel mE m nOE aOE nOut aOut := by
-    refine ⟨haOle, fun h => ⟨hnoe h, fun ob ooff he => ?_⟩, hnol⟩
+    refine ⟨haOle, fun h => ⟨hnoe h, fun hp ob ooff he => ?_⟩, hnol⟩
     refine ds_por_keep (fun hs => ?_)
     exact hfr.1 ob hs (by
       rintro (e | e | ⟨hlt, _⟩)
-      · exact hdisjO ob (by rw [he]; rfl) (Or.inr e)
-      · exact hdisjO ob (by rw [he]; rfl) (Or.inl e)
+      · exact (ds_or0 hdisjO hp) ob (by rw [he]; rfl) (Or.inr e)
+      · exact (ds_or0 hdisjO hp) ob (by rw [he]; rfl) (Or.inl e)
       · omega)
   obtain ⟨hrel1, hwr1⟩ : DsOutRel mE m1 nOE aOE nO' aO' ∧ (aO' = 0 ∨ Writable m1 nO' aO') := by
     rcases Nat.eq_zero_or_pos (min (pd + (if bvq = 16 then 2 else if 8 ≤ bvq then 1 else 0)) aOut) with hk0 | hkp
     · have hn' := hlen0 hk0
       rw [hk0, Nat.sub_zero] at hav'
       subst hav' hn'
-      have hk : ∀ b, PtrBlock nOE = some b → (m.blocks b).isSome = true → m1.blocks b = m.blocks b :=
-        fun b hb hs => hkeepG b (fun e => hdisjO b hb (Or.inr e)) (fun e => hdisjO b hb (Or.inl e)) (Or.inl hk0) hs
+      have hk : 0 < aOE → ∀ b, PtrBlock nOE = some b → (m.blocks b).isSome = true → m1.blocks b = m.blocks b :=
+        fun hp b hb hs => hkeepG b (fun e => (ds_or0 hdisjO hp) b hb (Or.inr e)) (fun e => (ds_or0 hdisjO hp) b hb (Or.inl e)) (Or.inl hk0) hs
       refine ⟨ds_out_keep hrel0 hk, ?_⟩
       rcases hwr with h0 | hw
       · exact Or.inl h0
-      · refine Or.inr (writable_congr_dr (fun b hb => hk b (hblkO b hb) ?_) hw)
+      · by_cases hz : aO' = 0
+        · exact Or.inl hz
+        refine Or.inr (writable_congr_dr (fun b hb => hk (by omega) b (hblkO b hb) ?_) hw)
         obtain ⟨_, _, blkW, hpW, hbW, _⟩ := hw
         rw [hpW] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb; rw [hbW]; rfl
     · obtain ⟨ob, ooff, hnO, hnO', hrdO, hporO, hwrO⟩ := hlenP hkp
@@ -173,7 +175,10 @@ theorem ds_tailSt_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     rcases hinE with h0 | ⟨hd, hneO⟩
     · exact absurd h0 hne
     · exact hkeepG ib (fun e => hd ib hib (Or.inr e)) (fun e => hd ib hib (Or.inl e))
-        (Or.inr (fun e => hneO (by rw [hib, e]))) hs
+        (by
+          rcases Nat.eq_zero_or_pos aOE with h0 | hp
+          · left; rw [show aOut = 0 by omega, Nat.min_zero]
+          · exact Or.inr (fun e => (ds_or0 hneO hp) (by rw [hib, e]))) hs
   have hblkI : ∀ b, PtrBlock nIn = some b → PtrBlock nInE = some b := by
     intro b hb
     rcases Nat.lt_or_ge aIn aInE with h1 | h1
@@ -206,7 +211,7 @@ theorem ds_tailSt_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
           · exact Or.inr (Or.inl (e ▸ hstO))
           · exact Or.inr (Or.inl (e ▸ hpbO))
           · exact Or.inr (Or.inr (hblkO b e))) hporS
-      exact ds_foot (ds_canon_trans c5 cr) hinv1 hsoff hsbo (fun hh => hdisjO sb hh (Or.inr rfl)) hlt
+      exact ds_foot (ds_canon_trans c5 cr) hinv1 hsoff hsbo (fun hh => (ds_or0 hdisjO (by omega)) sb hh (Or.inr rfl)) hlt
     · have hk0 : min (pd + (if bvq = 16 then 2 else if 8 ≤ bvq then 1 else 0)) aOut = 0 := by omega
       have hge' : aOE ≤ aOut := by omega
       have c5 : DsCanon mE m os sb soff (fun b => b ∈ dw.ownedList) :=

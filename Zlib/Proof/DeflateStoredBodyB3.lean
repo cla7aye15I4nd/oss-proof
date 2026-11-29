@@ -144,8 +144,10 @@ theorem ds_flush_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s
   have hsbS : (sh.mem.blocks sbL).isSome := by
     rcases htc with ⟨_, _, sblk, hpeq, hsblk, _⟩; cases hpeq; simp [hsblk]
   have hsbE := hframe sbL hsb'.1 hsb'.2.2.2.2 hsbS
-  have hdis : DisjointFrom nOut (fun b => b ∈ dw.ownedList ∨ b = sbL) := by
-    intro b hb
+  have hdis : aOut ≠ 0 → DisjointFrom nOut (fun b => b ∈ dw.ownedList ∨ b = sbL) := by
+    intro hne b hb
+    rcases hdisjO with h0 | hdisjO
+    · omega
     rcases Nat.lt_or_ge aOut aOE with hlt | hge
     · obtain ⟨ob, ooff, rfl, rfl, _, _⟩ := hnol hlt
       simp only [PtrBlock, Option.some.injEq] at hb; subst hb
@@ -160,8 +162,10 @@ theorem ds_flush_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s
   · obtain ⟨to_, hto'⟩ := hto; exact ⟨to_, (readNatField?_congr_block _ hsbE).trans hto'⟩
   · rcases hwr with h0 | hwr'
     · exact Or.inl h0
-    · refine Or.inr ⟨writable_congr_dr (fun b hb => ?_) hwr', hdis⟩
-      have hd := hdis b hb
+    · by_cases hz : aOut = 0
+      · exact Or.inl hz
+      refine Or.inr ⟨writable_congr_dr (fun b hb => ?_) hwr', hdis hz⟩
+      have hd := hdis hz b hb
       have h1 : b ≠ dw.stBid := fun e => hd (Or.inl (by simp [e, DeflateWitness.ownedList]))
       have h2 : b ≠ dw.pbufBid := fun e => hd (Or.inl (by simp [e, DeflateWitness.ownedList]))
       rcases hwr' with ⟨wb, woff, wblk, hpeq, hwb, _⟩

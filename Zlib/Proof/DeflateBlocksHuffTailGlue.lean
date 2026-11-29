@@ -176,7 +176,7 @@ theorem blockPost_done_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hai : ∀ sb soff, readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
       readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some 0)
     (hfl : flush.toInt ≠ 0)
-    (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m dw)
+    (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → dbN1_RestSlackO prog.tags m dw)
     (hf4 : flush.toInt ≠ 4) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] (.int .u32 1) m os := by
   refine ⟨?_, fun _ sp fl ha => by
@@ -321,7 +321,7 @@ theorem blockPost_finish_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hai : ∀ sb soff, readField? prog.tags m3 (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0)
     (hf4 : flush.toInt = 4)
-    (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateRestSlack prog.tags m3 dw) :
+    (hslkX : ∀ dw : DeflateWitness, dw.stBid = stBid → dbN1_RestSlackO prog.tags m3 dw) :
     dbA1_FrozenBlockPostO prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .i32 flush] (.int .u32 3) m3 os := by
   refine ⟨?_, fun h => absurd h (by decide)⟩
   rcases hstep with ⟨hlib3, flush', sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO', hargs, hinv0, hinv1, _, _,

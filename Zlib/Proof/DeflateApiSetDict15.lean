@@ -1,4 +1,4 @@
-import Zlib.Proof.DeflateApiSetDict14
+import Zlib.Proof.DeflateApiSetDictEF
 
 /-!
 # `deflateSetDictionary`: a concrete outer loop invariant (`Zlib.Proof.DeflateApiSetDict15`)
@@ -28,7 +28,8 @@ def sdP (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : SymState → Mem
     DeflateWindowInv prog.tags gEnv s0.mem (.ptr sbP soffP) dwP ∧
     TypedCell prog.tags m (.ptr sbP soffP) (.structTy "z_stream_s") ∧
     (∃ la, readNatField? prog.tags m (.ptr dwP.stBid 0) "internal_state" "lookahead" = some la) ∧
-    (∃ ss, readNatField? prog.tags m (.ptr dwP.stBid 0) "internal_state" "strstart" = some ss)
+    (∃ ss, readNatField? prog.tags m (.ptr dwP.stBid 0) "internal_state" "strstart" = some ss) ∧
+    sdPX prog dwP sbP soffP m ∧ sdEF prog s0.os sbP soffP dwP s0.mem m
 
 set_option maxHeartbeats 8000000 in
 /-- After the first `fill_window`: `LibGlobalsOk`, the window invariant for the entry witness and stream, and
@@ -46,7 +47,7 @@ theorem sdLPrem_win5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (∃ ss, readNatField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss) := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, _, _,
     a23, a24, a25, _, a27⟩ := hp
-  obtain ⟨_, hw, htc4⟩ := dapiW_sdWinInv2 h mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize
+  obtain ⟨_, hw, htc4, _⟩ := dapiW_sdWinInv2 h mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize
     hsize a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 mA m4 a23 a24 a25
   obtain ⟨⟨hbase, _⟩, _⟩ := a27
   obtain ⟨_, _, hlib5, sP, strmP, sbB, soffB, dwB, nI, nI', aI, aI', lk, lk', hargsB, hspB, hstrmB, hwinB, hwin5B,
@@ -73,7 +74,7 @@ theorem sdP_stBid {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hP : sdP prog gEnv m0 os0 (sdLS0 dw dictB dictOff' dlen' sb soff w av nv m5 os) m) :
     (∃ la, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some la) ∧
     (∃ ss, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss) := by
-  obtain ⟨sbP, soffP, dwP, hs, _, _, _, _, _, hla, hss⟩ := hP
+  obtain ⟨sbP, soffP, dwP, hs, _, _, _, _, _, hla, hss, _⟩ := hP
   have e : dwP.stBid = dw.stBid := by
     simp [sdLS0, sdRegsX] at hs
     exact hs.symm
@@ -81,10 +82,13 @@ theorem sdP_stBid {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   exact ⟨hla, hss⟩
 
 theorem sdLInit_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) : SDLInit prog gEnv m0 os0 (sdP prog gEnv m0 os0) := by
+    (h : InitLibzAllProps prog gEnv m0 os0) (hneg : SDNegWrap prog gEnv) :
+    SDLInit prog gEnv m0 os0 (sdP prog gEnv m0 os0) := by
   intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv hp
   obtain ⟨hlib5, hwin5, htc5, hla, hss⟩ := sdLPrem_win5 h hp
-  exact ⟨sb, soff, dw, by simp [sdLS0, sdRegsX], by simp [sdLS0, sdRegsX], hlib5, hwin5, hwin5, htc5, hla, hss⟩
+  obtain ⟨hx4, hw4⟩ := sdPX_m4 h hneg hp
+  have hx5 := sdPX_fill hx4 hw4 hp.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  exact ⟨sb, soff, dw, by simp [sdLS0, sdRegsX], by simp [sdLS0, sdRegsX], hlib5, hwin5, hwin5, htc5, hla, hss, hx5, sdEF_refl prog os sb soff dw m5⟩
 
 theorem sdLRead_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
     SDLRead prog gEnv m0 os0 (sdP prog gEnv m0 os0) := by
@@ -109,8 +113,9 @@ theorem sdP_pin {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     LibGlobalsOk prog gEnv m0 os0 m os ∧ DeflateWindowInv prog.tags gEnv m (.ptr sb soff) dw ∧
     TypedCell prog.tags m (.ptr sb soff) (.structTy "z_stream_s") ∧
     (∃ la, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some la) ∧
-    (∃ ss, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss) := by
-  obtain ⟨sbP, soffP, dwP, hs, hst, hlib, hwin, hwin0, htc, hla, hss⟩ := hP
+    (∃ ss, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss) ∧
+    sdPX prog dw sb soff m ∧ sdEF prog os sb soff dw m5 m := by
+  obtain ⟨sbP, soffP, dwP, hs, hst, hlib, hwin, hwin0, htc, hla, hss, hx, he⟩ := hP
   have e : dwP.stBid = dw.stBid := by
     simp [sdLS0, sdRegsX] at hs
     exact hs.symm
@@ -121,7 +126,7 @@ theorem sdP_pin {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hw5 := (sdLPrem_win5 h hp).2.1
   have := DeflateWitness.unique_of_alloc e hwin0.1.toAllocInv hw5.1.toAllocInv
   subst this
-  exact ⟨hlib, hwin, htc, hla, hss⟩
+  exact ⟨hlib, hwin, htc, hla, hss, hx, he⟩
 
 theorem sd_core_bound {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {dw : DeflateWitness} {ss la : Nat}
     (h : DeflateStateInvCore tags gEnv m strmPtr dw)
@@ -145,14 +150,14 @@ def sdX (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : SDExitX :=
     ∃ (dictB : BlockId) (dictOff : Int64) (dlen : BitVec IntKind.u32.bits) (mR m1 m2 m3 : Mem) (dictOff' : Int64)
       (dlen' : BitVec IntKind.u32.bits) (wsize hsize : Nat) (mA m4 m5 : Mem),
       SDLPrem prog gEnv m0 os0 mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize
-        mA m4 m5 av nv
+        mA m4 m5 av nv ∧ sdEF prog os sb soff dw m5 m'
 
 theorem sdLExit_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) :
     SDLExit prog gEnv m0 os0 (sdP prog gEnv m0 os0) (sdX prog gEnv m0 os0) := by
   intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av nv m la strV nV
     hp hP hla hla3
-  obtain ⟨hlibm, hwinm, htcm, _, ⟨ss, hss⟩⟩ := sdP_pin h hp hP
+  obtain ⟨hlibm, hwinm, htcm, _, ⟨ss, hss⟩, _, hem⟩ := sdP_pin h hp hP
   have hok_d := internalStateLayoutOK_of_init h
   have hok_s := zStreamLayoutOK_of_init h
   have hsb_st : sb ≠ dw.stBid := fun e => hp.2.2.2.2.1 (by rw [e]; simp [DeflateWitness.ownedList])
@@ -168,6 +173,6 @@ theorem sdLExit_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dapi_readVal_ptr_shape rfl (readVal_of_readField?_schema hok_s rfl rfl hnv)
   exact ⟨.ptr dictB dictOff', dlen', strV, nV, m, la, ss, rfl, hlibm, hsb_st, hS,
     Zlib.Proof.typedCell_to_structAt_zStream h htcm, hla3, by omega, hnv_sh, hwinm,
-    dictB, dictOff, dlen, mR, m1, m2, m3, dictOff', dlen', wsize, hsize, mA, m4, m5, hp⟩
+    dictB, dictOff, dlen, mR, m1, m2, m3, dictOff', dlen', wsize, hsize, mA, m4, m5, hp, hem⟩
 
 end Zlib.Proof.DeflateApi
