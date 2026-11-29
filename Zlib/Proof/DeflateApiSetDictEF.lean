@@ -17,7 +17,7 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
 /-- The state fields the function never writes and the rest predicate reads. -/
-abbrev sdKeep : List String := ["sym_next", "bi_valid", "last_flush"]
+abbrev sdKeep : List String := ["sym_next", "bi_valid", "last_flush", "status"]
 
 def sdEF (prog : Prog) (os : OSState) (sb : BlockId) (soff : Int64) (dw : DeflateWitness) (mA mB : Mem) : Prop :=
   LocalEffect mA mB os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)] (fun b => b ∈ dw.ownedList)
@@ -103,7 +103,7 @@ theorem sdEF_fill {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m' : 
   · simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false]
     rcases hb with h | h | h | h <;> simp [h]
   · simp only [sdKeep, List.mem_cons, List.not_mem_nil, or_false] at hg
-    rcases hg with rfl | rfl | rfl <;> exact hfs _ (by simp)
+    rcases hg with rfl | rfl | rfl | rfl <;> exact hfs _ (by simp)
   · exact hfz "data_type" (by simp)
 
 end Zlib.Proof.DeflateApi

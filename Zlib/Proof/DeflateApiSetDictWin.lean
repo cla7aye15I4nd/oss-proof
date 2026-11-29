@@ -207,7 +207,8 @@ theorem dapiW_transfer {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : BlockId}
       (level = 0 ∧ matches_ = 1 →
         SlidOnceValid tags m' dw.headBid dw.prevBid hsize wsize strstart insert))
     (hstrict' : DeflateStrictHeadExtra' tags m' dw)
-    (hwrap' : ∃ wr, readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "wrap" = some wr ∧ -2 ≤ wr ∧ wr ≤ 2) :
+    (hwrap' : ∃ wr, readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "wrap" = some wr ∧ -2 ≤ wr ∧ wr ≤ 2 ∧
+      (wr < 0 → readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "status" = some 666)) :
     DeflateWindowInv' tags gEnv m' (.ptr sb soff) dw := by
   obtain ⟨hcore, hbase, _⟩ := hwin
   have hst0 := hcore.2.1
@@ -675,7 +676,7 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         readIntField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "block_start" = readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "block_start") ∨
        (readNatField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "strstart" = some 0 ∧
         readIntField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "block_start" = some 0)) ∧
-      (∀ g ∈ (["sym_next", "bi_valid", "last_flush"] : List String), readField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" g = readField? prog.tags mc (.ptr dw.stBid 0) "internal_state" g) ∧
+      (∀ g ∈ (["sym_next", "bi_valid", "last_flush", "status"] : List String), readField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" g = readField? prog.tags mc (.ptr dw.stBid 0) "internal_state" g) ∧
       readField? prog.tags m4 (.ptr sb soff) "z_stream_s" "data_type" = readField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" := by
   intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc hdw hent hsb_not _ _
     hti hrd hdisj hw hg hro hmut1 hadl1 hmut2 hsS2 hws hhs hover mA m4 hmA hm4 hs4
@@ -762,7 +763,7 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" = readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "block_start") ∨
        (readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "strstart" = some 0 ∧
         readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "block_start" = some 0)) ∧
-      (∀ g ∈ (["sym_next", "bi_valid", "last_flush"] : List String), readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" g = readField? prog.tags mc (.ptr dw.stBid 0) "internal_state" g) := by
+      (∀ g ∈ (["sym_next", "bi_valid", "last_flush", "status"] : List String), readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" g = readField? prog.tags mc (.ptr dw.stBid 0) "internal_state" g) := by
     rcases hcase with e3 | ⟨hw0, _, hc1, hc2, hc4, hc5, z_sl, z_ss, z_bs, z_ins, _⟩
     · subst e3
       have hN3 := dapiW_stFrameW hok_d hcomp hbo12 dapiW_disj_wrap hstb1 hstb2
@@ -770,7 +771,7 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (dapiW_int_of_eq (hN3 "match_available" (by decide))).trans (readIntField?_congr_block prog.tags hst1),
         Or.inl ⟨(dapiW_nat_of_eq (hN3 "strstart" (by decide))).trans (readNatField?_congr_block prog.tags hst1),
           (dapiW_int_of_eq (hN3 "block_start" (by decide))).trans (readIntField?_congr_block prog.tags hst1)⟩,
-        fun g hg => (hN3 g (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hg; rcases hg with rfl | rfl | rfl <;> decide)).trans (readField?_congr_block prog.tags hst1)⟩
+        fun g hg => (hN3 g (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hg; rcases hg with rfl | rfl | rfl | rfl <;> decide)).trans (readField?_congr_block prog.tags hst1)⟩
       refine dapiW_transfer hok_d hcomp hwin1 hbo12 (by decide) ⟨_, hstb2⟩ (hm2o _ hsb_st) (hm2o _ hpb_st)
         (fun wb hwb => ⟨wb, (hm2o _ hwin_st).trans hwb, BlockMetaEq.refl _⟩)
         (fun pb hpb => ⟨pb, hprv2.trans hpb, BlockMetaEq.refl _⟩)
@@ -780,7 +781,7 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           ⟨hv, (readVal_eq_of_blocks_eq prog.tags hhd2 _ _).trans e, lt⟩)
         (dapiW_fwNewVals_congr hself (fun g hg => hN3 g (by
           intro hm; simp only [List.mem_singleton] at hm; subst hm; exact absurd hg (by decide)))
-          (hm2o _ hwin_st)) ?_ ?_ ⟨0, hwr2, by decide, by decide⟩
+          (hm2o _ hwin_st)) ?_ ?_ ⟨0, hwr2, by decide, by decide, fun h => absurd h (by decide)⟩
       · intro lv mt ws hs ss ins f1 f2 f3 f4 f5 f6
         rw [dapiW_int_of_eq (hN3 _ (by decide))] at f1
         rw [dapiW_nat_of_eq (hN3 _ (by decide))] at f2 f3 f4 f5 f6
@@ -854,7 +855,7 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       refine ⟨?_, hother, (dapiW_nat_of_eq (hN3 "lookahead" (by decide))).trans r_lk1, hlib3,
         (dapiW_int_of_eq (hN3 "match_available" (by decide))).trans (readIntField?_congr_block prog.tags hst1),
         Or.inr ⟨z_ss, z_bs⟩,
-        fun g hg => (hN3 g (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hg; rcases hg with rfl | rfl | rfl <;> decide)).trans (readField?_congr_block prog.tags hst1)⟩
+        fun g hg => (hN3 g (by simp only [List.mem_cons, List.not_mem_nil, or_false] at hg; rcases hg with rfl | rfl | rfl | rfl <;> decide)).trans (readField?_congr_block prog.tags hst1)⟩
       refine dapiW_transfer hok_d hcomp hwin1 hbo13 (by decide) ⟨_, hstb3⟩
         (hother _ hsb_st hsb_hd (by rw [hsb1]; rfl)) (hother _ hpb_st hpb_hd hispb)
         (fun wb hwb => ⟨wb, (hother _ hwin_st hwin_hd hisw).trans hwb, BlockMetaEq.refl _⟩)
@@ -865,7 +866,7 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (dapiW_fwNewVals_clear hwin1 r_ws1 r_hs1 r_lk1 hss1 (fun g hg => hN3 g (by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
           rcases hg with rfl | rfl | rfl | rfl <;> decide))
-          (hother _ hwin_st hwin_hd hisw) z_ss z_bs z_ins z_sl (DeflateRestSlack.congr_block hst1 hent.2)) ?_ ?_ ⟨0, hwr3, by decide, by decide⟩
+          (hother _ hwin_st hwin_hd hisw) z_ss z_bs z_ins z_sl (DeflateRestSlack.congr_block hst1 hent.2)) ?_ ?_ ⟨0, hwr3, by decide, by decide, fun h => absurd h (by decide)⟩
       · intro lv mt ws hs ss ins _ _ _ f4 _ _
         have e := Option.some.inj (((dapiW_nat_of_eq (hN3 "hash_size" (by decide))).symm.trans f4).symm.trans r_hs1)
         subst e

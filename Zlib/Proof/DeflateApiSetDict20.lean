@@ -259,7 +259,7 @@ theorem sdLQCStep_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun _ h => h.elim) hex
       (fun g hg => by
         simp only [sdKeep, List.mem_cons, List.not_mem_nil, or_false] at hg
-        rcases hg with rfl | rfl | rfl <;> exact sd_readField_unchanged shbA.sh hok_d rfl (by decide))
+        rcases hg with rfl | rfl | rfl | rfl <;> exact sd_readField_unchanged shbA.sh hok_d rfl (by decide))
       (readField?_congr_block prog.tags (shbA.sh.eff_block.2.2.1 sb (by rw [hsbI]; exact hsbm)
         (touchesBlock_nil _) hsst id))
     have he1 := sdEF_trans heA (LocalEffect.of_memMutRange (os := os) hmut1 (by rw [hApv, hpb]; rfl))

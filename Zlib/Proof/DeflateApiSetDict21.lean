@@ -181,8 +181,9 @@ theorem sdLAFillPre_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         have hz := FwHorizon.congr_blocks hhdW hhz
         rw [show str + 0 + 2 = str + 2 by omega] at hz
         exact hz
-    · obtain ⟨wr, hwr, hb1, hb2⟩ := hwinm.1.2.2.2.2.2.2.2.2.2.1
-      exact ⟨wr, (dapiW_int_of_eq (hN "wrap" (by decide))).trans hwr, hb1, hb2⟩
+    · obtain ⟨wr, hwr, hb1, hb2, hbN⟩ := hwinm.1.2.2.2.2.2.2.2.2.2.1
+      exact ⟨wr, (dapiW_int_of_eq (hN "wrap" (by decide))).trans hwr, hb1, hb2,
+        fun hlt => (dapiW_int_of_eq (hN "status" (by decide))).trans (hbN hlt)⟩
   -- the input at `mW` is the loop-head input (the stream block and the input block are untouched)
   have hniW := (readField?_congr_block prog.tags hsbW).trans hniM
   have haiW := (readNatField?_congr_block prog.tags hsbW).trans haiM
@@ -226,7 +227,7 @@ theorem sdLAFillPre_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun _ h => h.elim) hex5
     (fun g hg => by
       simp only [sdKeep, List.mem_cons, List.not_mem_nil, or_false] at hg
-      rcases hg with rfl | rfl | rfl <;> exact sd_readField_unchanged shb.sh hok_d rfl (by decide))
+      rcases hg with rfl | rfl | rfl | rfl <;> exact sd_readField_unchanged shb.sh hok_d rfl (by decide))
     (readField?_congr_block prog.tags (hWfr sb hsbIs hs1))
 
 /-- `deflateSetDictionary_safe` from the tail's post and the negative-`wrap` fact (the state at the second

@@ -31,7 +31,7 @@ theorem dapiS_ma01 {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {dw :
 theorem dapiS_wrap_range {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {dw : DeflateWitness}
     (h : DeflateStateInvCore tags gEnv m strmPtr dw) {w : Int}
     (hw : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "wrap" = some w) : -2 ≤ w ∧ w ≤ 2 := by
-  rcases h with ⟨_, _, _, _, _, _, _, _, _, ⟨w', hw', h1, h2⟩, _⟩
+  rcases h with ⟨_, _, _, _, _, _, _, _, _, ⟨w', hw', h1, h2, _⟩, _⟩
   rw [hw] at hw'; injection hw' with e; subst e; exact ⟨h1, h2⟩
 
 /-- The entry state is idle (`match_available = 0`, `block_start = strstart`, `sym_next = 0`) for every
@@ -50,7 +50,7 @@ theorem sd_entry_idle {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {d
       readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
   obtain ⟨sn, se, ss, bs, lv, bv, ma, pl, ml, st, lf, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11⟩ :=
     dapiW_core_reads hcore
-  obtain ⟨_, _, _, _, hI5, hI6, _, _, _, _, hI11⟩ :=
+  obtain ⟨_, _, _, _, hI5, hI6, _, _, _, _, hI11, _⟩ :=
     hslk sn se ss bs lv bv ma pl ml st lf r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11
   have hwr := dapiS_wrap_range hcore hw
   have hidle : (st = 42 ∨ st = 666) → ∃ ss : Nat, readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss ∧

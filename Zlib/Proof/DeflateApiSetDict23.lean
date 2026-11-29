@@ -99,7 +99,8 @@ theorem dapiT_transfer {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : BlockId}
       (level = 0 ∧ matches_ = 1 →
         SlidOnceValid tags m' dw.headBid dw.prevBid hsize wsize strstart insert))
     (hstrict' : DeflateStrictHeadExtra' tags m' dw)
-    (hwrap' : ∃ wr, readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "wrap" = some wr ∧ -2 ≤ wr ∧ wr ≤ 2) :
+    (hwrap' : ∃ wr, readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "wrap" = some wr ∧ -2 ≤ wr ∧ wr ≤ 2 ∧
+      (wr < 0 → readIntField? tags m' (.ptr dw.stBid 0) "internal_state" "status" = some 666)) :
     DeflateWindowInv' tags gEnv m' (.ptr sb soff) dw := by
   obtain ⟨hcore, hbase, _⟩ := hwin
   have hst0 := hcore.2.1

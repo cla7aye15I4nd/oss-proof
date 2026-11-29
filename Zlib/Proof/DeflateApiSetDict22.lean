@@ -189,7 +189,7 @@ theorem sdTailPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun _ h => h.elim) hex
     (fun g hg => by
       simp only [sdKeep, List.mem_cons, List.not_mem_nil, or_false] at hg
-      rcases hg with rfl | rfl | rfl <;> exact sd_readField_unchanged shb.sh hok_d rfl (by decide))
+      rcases hg with rfl | rfl | rfl | rfl <;> exact sd_readField_unchanged shb.sh hok_d rfl (by decide))
     (readField?_congr_block prog.tags (shb.sh.eff_block.2.2.1 sb (by rw [hsbM]; rfl) (touchesBlock_nil _) hsbst id))
   obtain ⟨sbF, hsbF, hmeF⟩ := dapiT_leff_meta heF.1 hsbmc
   have htcF := dc_typedCell_of_metaEq a2 hsbmc hsbF hmeF
@@ -226,7 +226,7 @@ theorem sdTailPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (dapiT_owned_range hown_st).1 (dapiT_owned_range hown_st).2 (fun _ h => h.elim) hex
     (fun g hg => hNC g (by
       simp only [sdKeep, List.mem_cons, List.not_mem_nil, or_false] at hg
-      rcases hg with rfl | rfl | rfl <;> decide))
+      rcases hg with rfl | rfl | rfl | rfl <;> decide))
     (readField?_congr_block prog.tags (hmC.2.1 _ hsbst))
   -- `LibGlobalsOk` along the tail
   have hlibF : LibGlobalsOk prog gEnv m0 os0 mF os := by
@@ -298,6 +298,9 @@ theorem sdTailPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine DeflateRestSlack.of_vals r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 (by omega) (by rw [hbs]; omega)
     (fun _ => rfl) i4 (fun h => absurd rfl h) (fun h => absurd h (by decide)) (fun _ => rfl) (fun _ => by decide)
     (fun h => absurd h (by decide)) i10 (fun _ => ⟨rfl, by rw [hbs], rfl⟩)
+    (fun _ => by
+      have hrv := dapiT_rf hok_d hsC (f := "lookahead") rfl (by vc_field_vals_tac)
+      unfold readNatField?; rw [hrv]; rfl)
 
 /-- `deflateSetDictionary_safe` from the negative-`wrap` fact and the exit invariant. -/
 theorem deflateSetDictionary_safe_of_tailInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

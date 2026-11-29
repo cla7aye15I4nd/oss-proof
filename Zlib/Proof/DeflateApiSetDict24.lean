@@ -156,7 +156,11 @@ theorem sdTailInv_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have r_maC : readIntField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "match_available" = some 0 := by
     have hrv := dapiT_rf hok_d hsC (f := "match_available") rfl (by vc_field_vals_tac)
     unfold readIntField?; rw [hrv]; rfl
-  obtain ⟨wc, hwc, hwc1, hwc2⟩ := hp.2.2.1.1.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨wc, hwc, hwc1, hwc2, hwcN⟩ := hp.2.2.1.1.2.2.2.2.2.2.2.2.2.1
+  have heM := sdEF_trans' (sdEF_m5 h hp) he5 (sdEF_hex hp.2.2.1.toWindowInv hp.2.1)
+  have hstM : readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "status" =
+      readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "status" :=
+    dapiW_int_of_eq (heM.2.1 "status" (by simp [sdKeep]))
   have ewc : wc = w := Option.some.inj (hwc.symm.trans hp.2.2.2.2.2.2.2.2.2.2.1)
   subst w
   have r_wrC : readIntField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "wrap" = some wc := by
@@ -180,7 +184,8 @@ theorem sdTailInv_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (fun pb hpb => ⟨pb, hprvC.trans hpb, BlockMetaEq.refl _⟩) (fun hb hhb => ⟨hb, hhdC.trans hhb, BlockMetaEq.refl _⟩)
       fws fhs (NonPtrBytes.congr_block hprvC hnp)
       (fun i hi => let ⟨hv, r, b⟩ := hhv i hi; ⟨hv, (hhd_eq i).trans r, b⟩)
-      r_ss0 r_lk0 r_ssC r_lkC r_insC r_bsC r_mlC r_plC r_maC ?_ ?_ ⟨wc, r_wrC, hwc1, hwc2⟩
+      r_ss0 r_lk0 r_ssC r_lkC r_insC r_bsC r_mlC r_plC r_maC ?_ ?_
+      ⟨wc, r_wrC, hwc1, hwc2, fun hlt => ((hI _ (by decide)).trans hstM).trans (hwcN hlt)⟩
     · intro lv' mt' ws' hs' ss' ins' f1 f2 f3 f4 f5 f6
       rw [hI _ (by decide)] at f1
       rw [hN _ (by decide)] at f2 f3 f4
@@ -232,6 +237,15 @@ theorem sdTailInv_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst a1 a4 a5
   exact ⟨fun _ => ⟨rfl, by omega⟩, fun _ => ⟨rfl, rfl⟩⟩
 
+/-- `SDNegWrap` holds: the fourth conjunct of the `wrap` clause of `DeflateStateInvCore`
+(`wrap < 0 → status = FINISH_STATE`). -/
+theorem sdNegWrap_holds {prog : Prog} {gEnv : Env} : SDNegWrap prog gEnv := by
+  intro m strmPtr dw w hinv hw hlt
+  obtain ⟨w', hw', _, _, hneg⟩ := hinv.1.2.2.2.2.2.2.2.2.2.1
+  have e : w' = w := Option.some.inj (hw'.symm.trans hw)
+  subst e
+  exact Or.inr (hneg hlt)
+
 /-- `deflateSetDictionary` is safe given only the negative-`wrap` fact. -/
 theorem deflateSetDictionary_safe_of_negWrap {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
@@ -239,5 +253,13 @@ theorem deflateSetDictionary_safe_of_negWrap {prog : Prog} {gEnv : Env} {m0 : Me
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
   deflateSetDictionary_safe_of_tailInv h hneg (sdTailInv_holds h)
+
+/-- `deflateSetDictionary` is safe (no hypothesis beyond `InitLibzAllProps`). -/
+theorem deflateSetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0) :
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
+  deflateSetDictionary_safe_of_negWrap h sdNegWrap_holds
 
 end Zlib.Proof.DeflateApi
