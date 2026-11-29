@@ -63,16 +63,16 @@ def dbK2_PrevRestVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (user
     dbK2_MIok MI ss look →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
+        (2504 + 4 * fdDCode (dbM2_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     Sem.readVal prog.tags m7 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
     Sem.readVal prog.tags m7 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (ss - 1 - pm) + 0)) (.int .u16) =
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbM2_ud ss pm) + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
     (∀ pblk7, m7.blocks pbufBid = some pblk7 →
-      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((ss - 1 - pm) % 256)) ∧
-      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((ss - 1 - pm) / 256)) ∧
+      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbM2_ud ss pm) % 256)) ∧
+      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbM2_ud ss pm) / 256)) ∧
       pblk7.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3))) →
     (bfv.toInt ≠ 0 ↔ sn + 3 = se) →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
@@ -95,16 +95,16 @@ def dbK2_PrevLoopVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (user
     dbK2_MIok MI ss look →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
+        (2504 + 4 * fdDCode (dbM2_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     Sem.readVal prog.tags m7 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
     Sem.readVal prog.tags m7 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (ss - 1 - pm) + 0)) (.int .u16) =
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbM2_ud ss pm) + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
     (∀ pblk7, m7.blocks pbufBid = some pblk7 →
-      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((ss - 1 - pm) % 256)) ∧
-      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((ss - 1 - pm) / 256)) ∧
+      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbM2_ud ss pm) % 256)) ∧
+      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbM2_ud ss pm) / 256)) ∧
       pblk7.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3))) →
     (bfv.toInt ≠ 0 ↔ sn + 3 = se) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
@@ -130,16 +130,16 @@ def dbK2_PrevLoop2VCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (use
     dbK2_MIok MI ss look →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
+        (2504 + 4 * fdDCode (dbM2_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     Sem.readVal prog.tags m7 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
     Sem.readVal prog.tags m7 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (ss - 1 - pm) + 0)) (.int .u16) =
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbM2_ud ss pm) + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
     (∀ pblk7, m7.blocks pbufBid = some pblk7 →
-      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((ss - 1 - pm) % 256)) ∧
-      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((ss - 1 - pm) / 256)) ∧
+      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbM2_ud ss pm) % 256)) ∧
+      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbM2_ud ss pm) / 256)) ∧
       pblk7.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3))) →
     (bfv.toInt ≠ 0 ↔ sn + 3 = se) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
@@ -213,7 +213,7 @@ theorem dbK2_prevArm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨b_lc, blk_lc, _, _, _, _, _, _, _, hrd_lc⟩ := h._length_code_prop
       obtain ⟨bv_lc, _, hbv_lc_eq, hbv_lt⟩ := hrd_lc (ml - 3) (by omega)
       unfold rlLIdx; rw [← hbv_lc_eq]; omega
-    have hdc30 : fdDCode (ss - 1 - pm) < 30 := fdDCode_lt h (by omega) hd
+    have hdc30 : fdDCode (dbM2_ud ss pm) < 30 := fdDCode_lt h hpm2.2 hd
     rw [htbm.readVal1_nat_unchanged hsb (by omega) (fun j hj hP => by
       rw [sizeofTy_int] at hj; dsimp only [IntKind.bytes, IntKind.bits] at hj; omega)]
     exact hserd
@@ -372,7 +372,7 @@ def dbK2_PrevLoop3VCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (use
     dbK2_MIok MI ss look →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
+        (2504 + 4 * fdDCode (dbM2_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
     BlkMut m8 m9 stBid (fun i => 184 ≤ i ∧ i < 184 + 4) →
@@ -395,7 +395,7 @@ def dbK2_LoopEntryObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pr
     dbK2_MIok MI ss look →
     TwoBlkMut m6 m7 stBid pbufBid
       (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (ss - 1 - pm) ≤ i ∧ i < 2504 + 4 * fdDCode (ss - 1 - pm) + 2))
+        (2504 + 4 * fdDCode (dbM2_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
     BlkMut m8 m9 stBid (fun i => 184 ≤ i ∧ i < 184 + 4) →

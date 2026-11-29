@@ -236,6 +236,26 @@ appended in place because `dmt_extra_of` (`DeflateMainTrlPost`) reads its last c
 
 ## Hand-off (newest state, read this first)
 
+Round 17 (CURRENT STATE, 04:50): `DeflateMainAll` green; `deflate_safe`, `deflateSpecW(F)`, `deflateSpecW(F)D`
+take only `DeflateGaps`, whose six fields are spec-pass phase-2 items:
+* `gz9 : DMGzGapZ9` — `DeflatePre` keeps the contract's NULL-field clauses (`status = 69 → extra = NULL →
+  gzindex = 0`, `status = 73 → name = NULL → gzindex = 0`), item 27;
+* `c6 : DMDBGapC6` — `DeflateBlockPre`: `availOut = 0 ∨ Writable m nextOut availOut` in place of
+  `availOut > 0 ∧ …`, item C6;
+* `c8 : DMDBGapC8` — `match_available = 0` when the dispatch selects `deflate_fast` / `rle` / `huff` (rest
+  predicate or those block pres), item C8;
+* `blockPostX : DMBlockPostX` — `DeflateBlockPost`: `r = 0 → availOut' ≠ 0 → pend' = 0`; `r = 2 ∧ status = 666 →
+  Tuple5Lt t1 t0`; `(r = 0 ∨ r = 1) → availOut' < availOut → Tuple5Lt t1 t0`, items 21–23;
+* `blkDoneFlush : DMBlkDoneFlush` — `DeflateBlockPost`: `r = 1 → flush ≠ 0 ∧ flush ≠ 4`, item 20;
+* `gap19 : DMDBGap19` — `DMTrlPre` drops `DMMidL`'s conjunct `status mm = 666 → status m3 = 666` (false at
+  `finish_done`), item 19.
+Correction 34: `DeflateProgressGC` (in `DeflatePostW`) and `DeflateProgressGL` carry the guard
+`last_flush = flush → flush ∉ {0, 4} → pending ≠ 0 → 8 ≤ avail_out`; the internal m3-relative form is
+`DeflateProgressG`. `DMAcctAt` (output accounting of the leading `flush_pending`) is the last conjunct of
+`DMGzPre` and of `DMDispPre`; `DMGzPre` also ends with `status < 113 → sym_next = 0` (ex-`gz7`). `doneRest`:
+`DeflateMainDoneFall` (`dm_done_fall_core`, `dm_done_ret_core`).
+
+
 Round 16b (newest): correction 34 is in (`DeflateProgressGC` in `DeflatePostW`, the `lf = flush ∧ pending ≠ 0`
 guard in `DeflateProgressGL`). `doneRest` is proved: `DeflateMainDoneFall` (`dm_done_fall_core`: `DMTrlPre` on the
 fall-through; `dm_done_ret_core`: the `avail_out == 0` return with `DeflatePostWFCL`), from the step lemmas of

@@ -99,4 +99,22 @@ theorem dmt_emit_drop {tags : TypeEnv} {mm m9 : Mem} {dw : DeflateWitness} {a : 
   have h1 : ¬ w < 0 := by omega
   refine ⟨?_, ?_, ?_⟩ <;> first | trivial | rfl | simp [deflatePhaseRank, h1, hw]
 
+/-- The output accounting from a strict drop of the emit tuple's first three components. -/
+theorem dmt_acct_lt {prog : Prog} {m3 mm : Mem} {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits}
+    {dw : DeflateWitness} {aIm : Nat}
+    (haim : readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_in" = some aIm)
+    (h : ∀ aI, readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI →
+      readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null →
+      dmtLex3Lt (deflateEmitTuple prog.tags mm dw aIm flush.toInt)
+        (deflateEmitTuple prog.tags m3 dw aI flush.toInt)) :
+    DMAcctAt prog m3 mm sb soff flush dw := by
+  intro aI3 aIm' aO3 aOm p3 h1 h2 _ _ _ hg
+  have e : aIm' = aIm := by rw [haim] at h2; exact (Option.some.inj h2).symm
+  subst e
+  right
+  have := h aI3 h1 hg
+  simp only [dmtLex3Lt] at this
+  simp only [Tuple5Lt]
+  omega
+
 end Zlib.Proof.DeflateMainTrl

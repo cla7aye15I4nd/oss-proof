@@ -106,7 +106,7 @@ theorem dm_done_fall_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   obtain ⟨_, hne, hfresh, hsbp3, hwr3, hin3, hrd3, hin3', hao3⟩ := dm_db_m3 E
   obtain ⟨_, hx, f0, f5, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
   subst hdw
-  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, _⟩, hstat, hpdm, hlex⟩ := hd
+  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, _⟩, hstat, hpdm, hlex, hacc⟩ := hd
   obtain ⟨hsbpm, hobw, hdO, hdI⟩ := dm_mm_facts hpo hinv3 hsbp3 hwr3 hin3'
   have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
       m1 os := by
@@ -384,29 +384,11 @@ theorem dm_done_fall_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     exact dm_fp_lt hp1 hlenA hlenB hpend0 hO1m hOm
   · left; exact h0
 
-/-- Named gap (the leading `flush_pending`'s output accounting at the dispatch entry): unless the first three
-emit-tuple components dropped, the output written since `m3` is at most the entry `pending`. -/
-def DMDispAcct (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ m mc m3 os sb soff flush st lf dw mm,
-    DMDBEnv prog gEnv m0 os0 m mc m3 os sb soff flush st lf dw mm →
-    ∀ aI3 aIm aO3 aOm p3,
-      readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI3 →
-      readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_in" = some aIm →
-      readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO3 →
-      readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some aOm →
-      readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "pending" = some p3 →
-      readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null →
-      aO3 ≤ aOm + p3 ∨
-        Tuple5Lt ((deflateEmitTuple prog.tags mm dw aIm flush.toInt).1, (deflateEmitTuple prog.tags mm dw aIm flush.toInt).2.1,
-            (deflateEmitTuple prog.tags mm dw aIm flush.toInt).2.2.1, 0, 0)
-          ((deflateEmitTuple prog.tags m3 dw aI3 flush.toInt).1, (deflateEmitTuple prog.tags m3 dw aI3 flush.toInt).2.1,
-            (deflateEmitTuple prog.tags m3 dw aI3 flush.toInt).2.2.1, 0, 0)
-
 set_option maxHeartbeats 1600000 in
 /-- The `avail_out == 0` return: `last_flush = -1; return Z_OK;` with `DeflatePostWFCL`. -/
 theorem dm_done_ret_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (gbd : DMBlkDoneFlush prog gEnv m0 os0)
-    (hX : DMBlockPostX prog gEnv m0 os0) (hacc : DMDispAcct prog gEnv m0 os0)
+    (hX : DMBlockPostX prog gEnv m0 os0)
     {m mc m3 : Mem} {os : OSState} {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {st : BlockId}
     {lf : Int} {dw : DeflateWitness} {mm m1 : Mem} {os1 : OSState} {bs : BitVec IntKind.u32.bits} {m2 : Mem}
     (E : DMDBEnv prog gEnv m0 os0 m mc m3 os sb soff flush st lf dw mm)
@@ -423,7 +405,7 @@ theorem dm_done_ret_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
   obtain ⟨_, hne, hfresh, hsbp3, hwr3, hin3, hrd3, hin3', hao3⟩ := dm_db_m3 E
   obtain ⟨_, hx, f0, f5, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
   subst hdw
-  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, _⟩, hstat, hpdm, hlex⟩ := hd
+  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, _⟩, hstat, hpdm, hlex, hacc⟩ := hd
   obtain ⟨hsbpm, hobw, hdO, hdI⟩ := dm_mm_facts hpo hinv3 hsbp3 hwr3 hin3'
   have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
       m1 os := by
@@ -666,7 +648,7 @@ theorem dm_done_ret_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
         have := (hX mm os dw flush bs m2 os sb soff hbp hinvm aIm aOm 0 aO1 r_aim r_aom r_ai1 r_ao1).2.2 f0 f5
           (Or.inr hb1) hlt
         exact this)
-      (by rw [e34]; exact hacc _ _ _ _ _ _ _ _ _ _ _ E0 aI3 aIm aO3 aOm pd3 s_ai3 r_aim s_ao3 r_aom rpd3 hgzn)
+      (by rw [e34]; exact hacc aI3 aIm aO3 aOm pd3 s_ai3 r_aim s_ao3 r_aom rpd3 hgzn)
       hO1m hOm
   -- the post
   have hC5 : FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) m5 os := by
@@ -755,9 +737,9 @@ def DMDBDoneRet {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 theorem dmDBDoneRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (gbd : DMBlkDoneFlush prog gEnv m0 os0)
-    (hX : DMBlockPostX prog gEnv m0 os0) (hacc : DMDispAcct prog gEnv m0 os0) : DMDBDoneRet h userExt B :=
+    (hX : DMBlockPostX prog gEnv m0 os0) : DMDBDoneRet h userExt B :=
   fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ E hco h2 h1 _ _ ho _ hfp ha4 _ hm5 hrd5 =>
-    dm_done_ret_core h B gbd hX hacc E hco h2 h1 ho hfp ha4 hm5 hrd5
+    dm_done_ret_core h B gbd hX E hco h2 h1 ho hfp ha4 hm5 hrd5
 
 theorem dmDBDoneRest_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (gbd : DMBlkDoneFlush prog gEnv m0 os0)

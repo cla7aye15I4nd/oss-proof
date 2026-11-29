@@ -339,7 +339,8 @@ theorem insertMin_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     exact hx2 sn' se' h1 h2
   · rw [hn "strstart" (by decide)] at h1; rw [hi "block_start" (by decide)] at h2
     rw [hn "sym_next" (by decide)] at h3; rw [hn "sym_end" (by decide)] at h4
-    exact hx3 ss' bs sn' se' h1 h2 h3 h4
+    obtain ⟨ma, hm, hm0, hm1, hI⟩ := hx3 ss' bs sn' se' h1 h2 h3 h4
+    exact ⟨ma, (hi "match_available" (by decide)).trans hm, hm0, hm1, hI⟩
 
 
 theorem fastTail0_shape (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

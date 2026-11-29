@@ -64,6 +64,23 @@ def dmLex (prog : Prog) (m3 mm : Mem) (sb : BlockId) (soff : Int64) (flush : Bit
     readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
     dmLex3Le (deflateEmitTuple prog.tags mm dw aI' flush.toInt) (deflateEmitTuple prog.tags m3 dw aI flush.toInt)
 
+/-- The leading `flush_pending`'s output accounting between `m3` and `mm`: unless the first three emit-tuple
+components dropped, the output written is at most the entry `pending`. -/
+def DMAcctAt (prog : Prog) (m3 mm : Mem) (sb : BlockId) (soff : Int64) (flush : BitVec IntKind.i32.bits)
+    (dw : DeflateWitness) : Prop :=
+  ∀ aI3 aIm aO3 aOm p3,
+    readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI3 →
+    readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_in" = some aIm →
+    readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO3 →
+    readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some aOm →
+    readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "pending" = some p3 →
+    readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null →
+    aO3 ≤ aOm + p3 ∨
+      Tuple5Lt ((deflateEmitTuple prog.tags mm dw aIm flush.toInt).1, (deflateEmitTuple prog.tags mm dw aIm flush.toInt).2.1,
+          (deflateEmitTuple prog.tags mm dw aIm flush.toInt).2.2.1, 0, 0)
+        ((deflateEmitTuple prog.tags m3 dw aI3 flush.toInt).1, (deflateEmitTuple prog.tags m3 dw aI3 flush.toInt).2.1,
+          (deflateEmitTuple prog.tags m3 dw aI3 flush.toInt).2.2.1, 0, 0)
+
 /-- The gzip-header facts of `DeflatePre`, at the current memory (Z5). -/
 def dmHdr (prog : Prog) (mm : Mem) (sb : BlockId) (soff : Int64) (dw : DeflateWitness) : Prop :=
   ∃ owned hd nextOut availOut,
@@ -94,7 +111,8 @@ def DMGzPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) 
   readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some 0 ∧
   dmHdr prog mm sb soff dw ∧ dmLex prog m3 mm sb soff flush dw ∧
   (∀ s, readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some s → s < 113 →
-    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0)
+    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0) ∧
+  DMAcctAt prog m3 mm sb soff flush dw
 
 def DMDispPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
@@ -102,7 +120,7 @@ def DMDispPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem
   (readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 113 ∨
     readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666) ∧
   readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some 0 ∧
-  dmLex prog m3 mm sb soff flush dw
+  dmLex prog m3 mm sb soff flush dw ∧ DMAcctAt prog m3 mm sb soff flush dw
 
 def DMTrlPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=

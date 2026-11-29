@@ -273,7 +273,19 @@ theorem dmInitFallB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   refine ⟨⟨⟨hC, hprog, hinv10, hextra, hlf10, fun _ _ _ hpd => ?_,
     fun h6' => (by rw [hst10] at h6'; cases h6'), fun h6' => (by rw [hs3] at h6'; cases h6'), hkeep⟩,
     by rw [hst10]; decide, hpd10, hhdr, hlex,
-    fun _ hs5 hlt5 => by rw [hst10] at hs5; injection hs5 with hs5; omega⟩, hinv10⟩
+    ⟨fun _ hs5 hlt5 => by rw [hst10] at hs5; injection hs5 with hs5; omega,
+     fun aI3 aIm _ _ _ r1 r2 _ _ _ _ => Or.inr (by
+      rw [hai3] at r1; injection r1 with r1; subst r1
+      rw [hai10] at r2; injection r2 with r2; subst r2
+      apply dm_t5_lt3 <;> simp only <;> unfold deflateEmitTuple <;>
+      simp only [hTN "lookahead" (by decide) (by decide),
+        hTN "match_available" (by decide) (by decide),
+        hTI "level" (by decide) (by decide),
+        hTN "strstart" (by decide) (by decide),
+        hTI "block_start" (by decide) (by decide),
+        hTN "sym_next" (by decide) (by decide),
+        hTI "wrap" (by decide) (by decide), hst10, hs3, Option.getD_some] <;>
+      simp [deflatePhaseRank])⟩⟩, hinv10⟩
   rw [hp3] at hpd; injection hpd with hpd; exact absurd hpd hp30
 
 /-- `DMInitExitsB`, proved. -/

@@ -7,16 +7,16 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
-/-- (A2) Narrowed: at slow entry the pre-merge I2 bound (no `- match_available`) holds. The frozen pre
-gives only the merged I2' (`… - match_available …`), one unit weaker when `match_available = 1`
-(the M23 gap; the chain's loop extra still carries the old I2). -/
+/-- At slow entry the merged I2' (`… - match_available …`) bound, as the frozen pre's `DeflateRestSlack`
+gives it (`dbM1_slowEntryI2_holds`). -/
 def dbA2_SlowEntryI2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ m os args, DeflateLevelPosPre prog gEnv m0 os0 m os args → ∀ stBid flush, args = [.ptr stBid 0, .int .i32 flush] →
     ∀ ss bs sn se, readNatField? prog.tags m (.ptr stBid 0) "internal_state" "strstart" = some ss →
       readIntField? prog.tags m (.ptr stBid 0) "internal_state" "block_start" = some bs →
       readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_next" = some sn →
       readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_end" = some se →
-      (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824
+      ∀ ma, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "match_available" = some ma →
+      (ss : Int) - bs - ma + 86 * ((se : Int) - sn) ≤ 1073741824
 
 theorem dbD1_slowPre2_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0)
@@ -41,7 +41,8 @@ theorem dbD1_slowPre2_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     dw.stBid, flush, a1, hlf, fun sn se h1 h2 => ?_, fun ss bs sn se h1 h2 h3 h4 => ?_, fun bvv h6 => ?_,
     fun sn ss bs ma pl st lf h1 h2 h3 h4 h5 h7 h8 => ?_⟩
   · exact (hslk sn se ssS bsS level bv maS plS mlS stS lfS h1 h2 q5 q1 r5 r13 q4 q8 q2 rst r3).1
-  · exact hEI _ _ _ hp0 dw.stBid flush a1 ss bs sn se h1 h2 h3 h4
+  · exact ⟨maS, q4, by rcases e7 with h | h <;> omega, by rcases e7 with h | h <;> omega,
+      hEI _ _ _ hp0 dw.stBid flush a1 ss bs sn se h1 h2 h3 h4 maS q4⟩
   · have e : bvv = bv := Option.some.inj (h6.symm.trans r13)
     subst e
     exact (hslk snP seP ssS bsS level bvv maS plS mlS stS lfS rP7 rP8 q5 q1 r5 r13 q4 q8 q2 rst r3).2.2.2.1
@@ -74,6 +75,25 @@ theorem dbD1_frozen_of_spre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   exact ⟨⟨hlib, _, flush, _, sb, soff, dw, nI, nO, aI, aO, a1, rfl, rfl, a4, a5, a6, a7, a8, a9, a10, a11,
       a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25,
       dbD1_slack_of_extra hx rfl hlvl' hlvl0, hx.1⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩
+
+theorem dbM1_slowEntryI2_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    dbA2_SlowEntryI2 prog gEnv m0 os0 := by
+  intro m os args hp stBid flush hargs ss bs sn se h1 h2 h3 h4 ma h5
+  rcases hp with ⟨⟨hlib, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, a1, a2, a3, a4, a5, a6, a7, a8, a9,
+      a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, hslk, hlf⟩, _⟩
+  subst a2 a3
+  have e := (List.cons.inj (hargs.symm.trans a1)).1
+  injection e with e1 _
+  subst e1
+  have hinv := a7
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, mlS, _, _, _, _, _, plS, _, _, _, _, _, _, _, _,
+    _, q2, _, _, _, _, _, q8, _⟩
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, lfS, level, _, _, _, _, r3, r5, _⟩
+  obtain ⟨stS, rst, _⟩ := hinv.1.2.2.2.2.2.2.2.2.1
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bv, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, r13, _⟩
+  exact (hslk sn se ss bs level bv ma plS mlS stS lfS h3 h4 h1 h2 r5 r13 h5 q8 q2 rst r3).2.1
 
 noncomputable def dbD1_toFrozenPreSlow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
     {fn : FnDef} (h : InitLibzAllProps prog gEnv m0 os0) (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0)

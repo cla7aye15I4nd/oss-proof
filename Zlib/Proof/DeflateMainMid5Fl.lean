@@ -381,7 +381,12 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     injection h3 with h3; injection h4 with h4; omega
   refine ⟨⟨hC, hprog, hinv5, hextra, hlf5, fun _ _ _ hp3 => ?_, fun h6' => ?_,
     dm_fc_of h (hstf "status" (by decide)) (by unfold readNatField?; rw [hsf "avail_in" (by simp)]) hfc,
-    fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩, hne42, hpd5, hhdr, hlex, fun st5 hs5 hlt5 => ?_⟩
+    fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩, hne42, hpd5, hhdr, hlex, fun st5 hs5 hlt5 => ?_,
+    fun _ _ _ _ _ _ _ h3 h4 h5 _ => Or.inl (by
+      rw [hao3] at h3; injection h3 with h3; subst h3
+      rw [(hSN5 _).trans hao4'] at h4; injection h4 with h4; subst h4
+      rw [hpd3] at h5; injection h5 with h5; subst h5
+      omega)⟩
   · rw [hp0] at hp3; injection hp3 with e; exact hp0ne e
   · rcases hstat5 with e | ⟨_, e2⟩
     · rw [← hst43, ← e]; exact h6'

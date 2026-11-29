@@ -135,7 +135,7 @@ theorem dmGzNullBytes_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   dsimp only; rw [vcStmtListGen_singleton_mk]
   refine shf.vc_put_byte (by reg_lookup_tac) (by omega) (fun _ _ _ => dmg_val_lit hne) (fun mg shg => ?_)
   have hpo2 : readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) :=
-    (hT2 _ (by decide)).trans hi.2.2.2.2.2.2
+    (hT2 _ (by decide)).trans hi.2.2.2.2.2.2.1
   have hsym2 := (hN2 _ (by decide)).trans (hi.2.2.2.2.2.1 _ hs (by decide))
   exact ⟨mg, dmg_bytesOut_of_bsh (k := 7) h hb.1 hinv2 Fsbo hpo2 hpd2 r2 hbv8 (Or.inl hsym2)
     (fun w hw => by simp at hw; omega) shg, rfl⟩

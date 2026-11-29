@@ -724,7 +724,7 @@ theorem dbC1_fastLitAfterLm_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         exact h2.congr_block (hpv63.trans hpv32))
       hst2 hrfE hmlm hml6 hmlv2 hms6 hlk hlk6 q5 hss6 r7 hsn6 r8 hroom hlk1
 
-      (fun bks hb => by have := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
+      (fun bks hb => by obtain ⟨_, _, _, _, this⟩ := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hcc573
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold HuffEmitMod at hP; omega)
         (fun j hj hP => by omega))

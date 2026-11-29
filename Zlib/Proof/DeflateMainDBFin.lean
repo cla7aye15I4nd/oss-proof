@@ -180,7 +180,7 @@ theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   obtain ⟨hsbo, hne, hfresh, hsbp3, hwr3, hin3, hrd3, hin3', hao3⟩ := dm_db_m3 E
   obtain ⟨_, hx, f0, f5, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, hguard⟩ := E
   subst hdw
-  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, _⟩, hstat, _, hlex⟩ := hd
+  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, _⟩, hstat, _, hlex, _⟩ := hd
   obtain ⟨hsbpm, hobw, hdO, hdI⟩ := dm_mm_facts hpo hinv3 hsbp3 hwr3 hin3'
   have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
       m1 os1 := by

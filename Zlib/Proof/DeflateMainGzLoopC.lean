@@ -78,7 +78,7 @@ theorem dmGzIfThenE2_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨g, hg⟩ := dmg_gzidx_some hinvm
     have hlen' : dmgLen prog.tags 2 mm dw.stBid = len := by
       simp [dmgLen, hgz, hfp, hlen]
-    refine ⟨⟨hi.1, hs, dmg_hdrNB_of hhdr, hi.2.2.2.2.1, hi.2.2.2.2.2.1 _ hs (by decide), hi.2.2.2.2.2.2⟩,
+    refine ⟨⟨hi.1, hs, dmg_hdrNB_of hhdr, hi.2.2.2.2.1, hi.2.2.2.2.2.1 _ hs (by decide), hi.2.2.2.2.2.2.1⟩,
       ⟨hb, ho, fb, fo, len, hgz, hfp, hlen⟩, ⟨g, hg, ?_⟩, ⟨p0, hp0, Nat.le_refl _⟩⟩
     rw [hlen']
     rcases hcase with h0 | ⟨_, _, hbnd⟩

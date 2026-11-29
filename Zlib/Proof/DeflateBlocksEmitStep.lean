@@ -147,7 +147,8 @@ theorem emit_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have e1 := Option.some.inj h1; have e3 := Option.some.inj h3
       have e4 := Option.some.inj (hse.symm.trans h4)
       subst e1 e3 e4
-      have := hx3 ss bs sn se hss1 h2 hsn1 hse
+      obtain ⟨ma, hm, hm0, hm1, this⟩ := hx3 ss bs sn se hss1 h2 hsn1 hse
+      refine ⟨ma, (hi "match_available" (by decide)).trans hm, hm0, hm1, ?_⟩
       push_cast
       omega
 

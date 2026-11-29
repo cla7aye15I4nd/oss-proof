@@ -578,6 +578,17 @@ theorem dbA2_loopX_flush {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId}
   exact ⟨Or.inl rfl, Int.le_refl _, fun h => absurd rfl h, fun h => absurd h (by decide), fun _ => rfl, x8,
     fun h => absurd h (by decide), x10⟩
 
+/-- `match_available` reads as `0` or `1` under the state invariant. -/
+theorem dbM1_ma_of_core {tags : TypeEnv} {gEnv : Env} {m : Mem} {p : Val} {dw : DeflateWitness}
+    (hinv : DeflateStateInvCore tags gEnv m p dw) :
+    ∃ ma, readIntField? tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some ma ∧
+      0 ≤ ma ∧ ma ≤ 1 := by
+  rcases hinv.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, maS, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, q4, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, e7, _⟩
+  exact ⟨maS, q4, by rcases e7 with rfl | rfl <;> decide, by rcases e7 with rfl | rfl <;> decide⟩
+
 /-- (M1) + (M2) + (M3): loop-carried facts missing from `dbA1_BlockPreO` / `DeflateStateInv`. -/
 def DeflateBlockLoopExtra (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
   (∃ lf, readIntField? tags m (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∧
@@ -590,7 +601,9 @@ def DeflateBlockLoopExtra (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
     readIntField? tags m (.ptr stBid 0) "internal_state" "block_start" = some blockStart →
     readNatField? tags m (.ptr stBid 0) "internal_state" "sym_next" = some symNext →
     readNatField? tags m (.ptr stBid 0) "internal_state" "sym_end" = some symEnd →
-    (strstart : Int) - blockStart + 86 * ((symEnd : Int) - symNext) ≤ 1073741824) ∧
+    ∃ matchAvail, readIntField? tags m (.ptr stBid 0) "internal_state" "match_available" = some matchAvail ∧
+      0 ≤ matchAvail ∧ matchAvail ≤ 1 ∧
+      (strstart : Int) - blockStart - matchAvail + 86 * ((symEnd : Int) - symNext) ≤ 1073741824) ∧
   (∀ biValid, readIntField? tags m (.ptr stBid 0) "internal_state" "bi_valid" = some biValid → biValid < 8) ∧
   dbA2_LoopX tags m stBid
 
@@ -614,7 +627,8 @@ theorem dbD1_slack_of_extra {tags : TypeEnv} {m : Mem} {stBid : BlockId} {dw : D
   intro sn se ss bs lv bv ma pl ml st lf h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
   have e : lv = lvl := Option.some.inj (h5.symm.trans hlvl)
   obtain ⟨x0, _, x5, x6, x7, x8, x9, x10⟩ := hx.2.2.2.2 sn ss bs ma pl st lf h1 h3 h4 h7 h8 h10 h11
-  have hI2 := hx.2.2.1 ss bs sn se h3 h4 h1 h2
+  obtain ⟨ma', hma', _, _, hI2⟩ := hx.2.2.1 ss bs sn se h3 h4 h1 h2
+  obtain rfl := Option.some.inj (hma'.symm.trans h7)
   exact ⟨hx.2.1 sn se h1 h2, by rcases x0 with rfl | rfl <;> omega, fun h => by omega, hx.2.2.2.1 bv h6,
     x5, x6, x7, x8, fun q1 q2 => x9 q1 q2 ml h9, x10⟩
 

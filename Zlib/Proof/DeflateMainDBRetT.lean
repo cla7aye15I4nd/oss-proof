@@ -114,7 +114,7 @@ theorem dmDBRetMeas2_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   obtain ⟨hsbo, hne, _, _, _, _, _, _, _⟩ := dm_db_m3 E
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
   subst hdw
-  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex⟩ := hd
+  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex, _⟩ := hd
   have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
       m1 os1 := by
     obtain ⟨c, hc, hpo'⟩ := hco
@@ -280,7 +280,7 @@ theorem dmDBRetMeas3_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   obtain ⟨hsbo, hne, _, _, _, _, _, _, _⟩ := dm_db_m3 E
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
   subst hdw
-  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex⟩ := hd
+  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex, _⟩ := hd
   have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
       m1 os1 := by
     obtain ⟨c, hc, hpo'⟩ := hco
@@ -493,7 +493,7 @@ theorem dmDBRetMeas4_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     obtain ⟨hsbo, hne, _, _, _, _, _, _, _⟩ := dm_db_m3 E
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
     subst hdw
-    obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex⟩ := hd
+    obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex, _⟩ := hd
     have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
         m1 os1 := by
       obtain ⟨c, hc, hpo'⟩ := hco
@@ -662,7 +662,7 @@ theorem dmDBRetMeas4_ofX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨hsbo, hne, _, _, _, _, _, _, _⟩ := dm_db_m3 E
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
     subst hdw
-    obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex⟩ := hd
+    obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex, _⟩ := hd
     have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
         m1 os1 := by
       obtain ⟨c, hc, hpo'⟩ := hco
@@ -772,7 +772,7 @@ theorem dmDBRetMeas4_ofX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨hsbo, hne, _, _, _, _, _, _, _⟩ := dm_db_m3 E
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
     subst hdw
-    obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex⟩ := hd
+    obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex, _⟩ := hd
     have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
         m1 os1 := by
       obtain ⟨c, hc, hpo'⟩ := hco
@@ -904,7 +904,7 @@ theorem dmDBRetMeas4_ofX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨hsbo, hne, _, _, _, _, _, _, _⟩ := dm_db_m3 E
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
     subst hdw
-    obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex⟩ := hd
+    obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, _, _, _⟩, _, hpdm, hlex, _⟩ := hd
     have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
         m1 os1 := by
       obtain ⟨c, hc, hpo'⟩ := hco

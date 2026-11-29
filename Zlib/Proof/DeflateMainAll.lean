@@ -32,7 +32,6 @@ structure DeflateGaps {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   c6 : DMDBGapC6 prog gEnv m0 os0
   c8 : DMDBGapC8 prog gEnv m0 os0
   blockPostX : DMBlockPostX prog gEnv m0 os0
-  dispAcct : DMDispAcct prog gEnv m0 os0
   blkDoneFlush : DMBlkDoneFlush prog gEnv m0 os0
   gap19 : DMDBGap19 B
 
@@ -43,7 +42,7 @@ theorem dmGzStatesE_of2pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hs : DeflateMainGz.DMGzStates2E h userExt B) : DeflateMainGz.DMGzStatesE h userExt B :=
   fun m mc m3 os sb soff flush st lf hpre hx f0 f5 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm hp =>
     hs m mc m3 os sb soff flush st lf hpre hx f0 f5 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm
-      ⟨hp, hp.2.2.2.2.2, g9 _ _ _ _ _ _ _ _ hp⟩
+      ⟨hp, hp.2.2.2.2.2.1, g9 _ _ _ _ _ _ _ _ hp⟩
 
 /-- The gzip header states from the second agent's hypothesis-free `dmGzStates2E_proved0`. -/
 theorem DeflateGaps.gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -79,7 +78,7 @@ theorem DeflateGaps.dispatch {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B g.blockPostX))))
     (dmDBRetXE_of h B dm_symRestBlk_proved)
   have hDone := dmDBDoneH_of h userExt B (dmDBDoneParts_of h userExt B (dmDBDoneParts2_of h userExt B
-    (dmDBDoneParts3_of h userExt B (dmDBDoneParts4_of h userExt B (dmDBDoneParts5_of h userExt B (dmDBDoneRest_of h B g.blkDoneFlush (dmDBDoneRet_of h B g.blkDoneFlush g.blockPostX g.dispAcct)))))))
+    (dmDBDoneParts3_of h userExt B (dmDBDoneParts4_of h userExt B (dmDBDoneParts5_of h userExt B (dmDBDoneRest_of h B g.blkDoneFlush (dmDBDoneRet_of h B g.blkDoneFlush g.blockPostX)))))))
   dmDispatchE_ofH h userExt B (dmDispatch_ofH h userExt B (dmDispBody_ofH h userExt B
     (dmDBCall_of h userExt B (dmDBPre_of h B g.c6 g.c8))
     (dmDBIfs_ofH h userExt B (dmDBIf23_ofH h userExt B hRet

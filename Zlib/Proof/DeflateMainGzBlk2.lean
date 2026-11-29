@@ -305,7 +305,7 @@ theorem dmGzStStepG_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (fun hb' ho' hg' sv gzidx h1 h2 => ?_),
       fun hg _ _ _ _ _ _ _ => (by rw [hgz3] at hg; injection hg with e; exact absurd e hnn),
       fun _ _ _ => by unfold readNatField?; rw [hTs "sym_next" (by decide)]; exact hi.2.2.2.2.1,
-      hpo9⟩, fun sv hsv => ?_⟩
+      hpo9, dmg_acct_vac (fun hg => by rw [hgz3] at hg; injection hg with e; exact hnn e)⟩, fun sv hsv => ?_⟩
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha'
     have e := deflateStateInv_unique_de hinv3 hi'; subst e
     rw [hgz3] at hg; injection hg with e; exact absurd e hnn

@@ -785,7 +785,7 @@ theorem dbP5_slowPendingFull_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       (htbm.otherEq _ (Ne.symm hnd.1.1) hnd.2.1.2.2) (htbm.otherEq _ (Ne.symm hnd.1.2.1) hnd.2.2.1.2)
       (htbm.otherEq _ (Ne.symm hnd.1.2.2.1) hnd.2.2.2.1) hst4 hrfE q2 hml4 hml2 q7 hlk4 q5 hss4 r7 hsn4n r8 hroom
       (Nat.zero_le _)
-      (fun bks hb => by have := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
+      (fun bks hb => by obtain ⟨_, _, _, _, this⟩ := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hcc256
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold HuffEmitMod at hP; omega))
       (fun i hi hne' => hRv _ _ (by omega) (fun j hj hP => by
@@ -1738,7 +1738,7 @@ theorem dbP5_slowPendingLit_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       (htbm.otherEq _ (Ne.symm hnd.1.1) hnd.2.1.2.2) (htbm.otherEq _ (Ne.symm hnd.1.2.1) hnd.2.2.1.2)
       (htbm.otherEq _ (Ne.symm hnd.1.2.2.1) hnd.2.2.2.1) hst4 hrfE q2 hml4 hml2 q7 hlk4 q5 hss4 r7 hsn4n r8 hroom
       (Nat.zero_le _)
-      (fun bks hb => by have := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
+      (fun bks hb => by obtain ⟨_, _, _, _, this⟩ := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hcc256
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold HuffEmitMod at hP; omega))
       (fun i hi hne' => hRv _ _ (by omega) (fun j hj hP => by
@@ -2078,7 +2078,7 @@ theorem dbP5_slowPendingFull_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       (htbm.otherEq _ (Ne.symm hnd.1.1) hnd.2.1.2.2) (htbm.otherEq _ (Ne.symm hnd.1.2.1) hnd.2.2.1.2)
       (htbm.otherEq _ (Ne.symm hnd.1.2.2.1) hnd.2.2.2.1) hst4 hrfE q2 hml4 hml2 q7 hlk4 q5 hss4 r7 hsn4n r8 hroom
       (Nat.zero_le _)
-      (fun bks hb => by have := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
+      (fun bks hb => by obtain ⟨_, _, _, _, this⟩ := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hcc256
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold HuffEmitMod at hP; omega))
       (fun i hi hne' => hRv _ _ (by omega) (fun j hj hP => by

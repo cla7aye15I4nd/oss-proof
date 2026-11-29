@@ -1277,7 +1277,7 @@ theorem dbD4_insLoopGlueB_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       (fun hblk' hh' => by rw [hhb, Option.some.injEq] at hh'; subst hh'; exact ⟨hblk9, hhb9, hhme9⟩)
       (fun ws hws => by have e := Option.some.inj (rws.symm.trans hws); subst e; exact hnp9)
       hst2 hrfE q2 hml9 (by decide) hms9 hlk hlk9 q5 hss9 r7 hsn9 r8 hroom hmllk
-      (fun bks hb => by have := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
+      (fun bks hb => by obtain ⟨_, _, _, _, this⟩ := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hlc573
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold GlueMod at hP; omega))
       (fun i hi hne' => hRv _ _ (by omega) (fun j hj hP => by

@@ -195,7 +195,7 @@ theorem dmGzIfThenE1_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · cases h0
     exact (hbnd _ g hs hg).1 rfl elen hel
   have hQ0 : DMGzXQ prog gEnv m0 os0 m3 os sb soff flush dw lf mm p0 (elen % 65536 - g) :=
-    ⟨⟨hi.1, hs, dmg_hdrNB_of hhdr, hi.2.2.2.2.1, hi.2.2.2.2.2.1 _ hs (by decide), hi.2.2.2.2.2.2⟩,
+    ⟨⟨hi.1, hs, dmg_hdrNB_of hhdr, hi.2.2.2.2.1, hi.2.2.2.2.2.1 _ hs (by decide), hi.2.2.2.2.2.2.1⟩,
       ⟨hb, ho, _, elen, g, hgz, hfp, fun e => Val.noConfusion e, hel, hg, by omega⟩, ⟨p0, hp0, Nat.le_refl _⟩⟩
   have hsa := dmg_structAt h hinvm
   have hsaG := hsa.withField (fld := "gzhead") (by deflate_schema_field_tac)

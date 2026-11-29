@@ -881,7 +881,8 @@ def dbG2_SlowElseChainW (prog : Prog) (m m6 : Mem) (stBid : BlockId) (look ss : 
     (3 ≤ ml6 → ∀ ws, readNatField? prog.tags m (.ptr stBid 0) "internal_state" "w_size" = some ws →
       1 ≤ (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ∧
       (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ≤ ws - 262) ∧
-    (3 ≤ pl → pl < ml6)
+    (3 ≤ pl → pl < ml6) ∧
+    readField? prog.tags m6 (.ptr stBid 0) "internal_state" "match_available" = some (.int .i32 0)
 
 /-- The precise pre-state of the else arm. -/
 def dbG2_SlowElsePre2W (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (n : Nat)
@@ -996,7 +997,7 @@ theorem dbG2_slowArms_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       ⟨hv, m3, m5, ml, ms, ml6, ms6, hins,
         hbm35.mono (fun i hi => by rcases hi with h1 | h1 | h1 <;> omega), hpl5, hpm5, hbm56, hml6, hms6,
         hml6b, hml258, hml6258, fun h3 ws hws => hdist ms6 hms6 h3 (Nat.lt_of_not_le fun h' => hnp ⟨by omega, h'⟩) ws hws,
-        fun h3 => Nat.lt_of_not_le fun h' => hnp ⟨h3, h'⟩⟩
+        fun h3 => Nat.lt_of_not_le fun h' => hnp ⟨h3, h'⟩, hmaf⟩
     have hh0 : ∃ v0, s0.regs.lookup "hash_head" = some (v0, ipTy) := ⟨.undef, by rw [hr0]; rfl⟩
     have hpre2 : dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss :=
       ⟨⟨hmid, hlk, hss, by rw [hL, hL'], hr', ⟨hv, m3, hins⟩, ⟨sblk, hsb, hrw, hsz, hba⟩, hss6, hlk6, hlk1, hlk32⟩,

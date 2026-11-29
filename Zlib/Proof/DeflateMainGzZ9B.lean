@@ -243,7 +243,7 @@ theorem dmGzNullElseI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpd2 := hbo.2.2.1 0 hpd1
   obtain ⟨bv, hbvm, hbv8⟩ := dmg_bv8 h hxm hinvm
   have hbv2 := (hN2 _ (by decide)).trans hbvm
-  have hpo2 := (hT2 "pending_out" (by decide)).trans hi.2.2.2.2.2.2
+  have hpo2 := (hT2 "pending_out" (by decide)).trans hi.2.2.2.2.2.2.1
   have hsym2 := (hN2 "sym_next" (by decide)).trans (hi.2.2.2.2.2.1 _ hs (by decide))
   -- the header
   obtain ⟨owned, hd, _, _, hown, hgzm, hready, _, _, hcase⟩ :=

@@ -265,7 +265,9 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact dm_lex_same hT5N hT5I hsr
   refine ⟨⟨hC, fun sb' soff' dw' fl' aI aI' aO aO' ha _ _ _ _ _ _ h3 h4 hlt _ => ?_, hinv5, hextra, hlf5,
     fun a b c _ => hidle a b c, h666, dm_fc_of h rfl rfl hfc, fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩, hne42,
-    hpd5, hhdr, hlex, fun st5 hs5 hlt5 => ?_⟩
+    hpd5, hhdr, hlex, fun st5 hs5 hlt5 => ?_,
+    fun _ _ _ _ _ _ _ h3 h4 _ _ => Or.inl (by
+      rw [readNatField?_congr_block _ hS5, h3] at h4; injection h4 with e; omega)⟩
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     rw [readNatField?_congr_block _ hS5, h3] at h4; injection h4 with e; omega
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha

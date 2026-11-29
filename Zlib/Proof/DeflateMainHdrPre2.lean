@@ -69,6 +69,6 @@ theorem dmGzStates_of2pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DMGzStates h userExt B :=
   fun m mc m3 os sb soff flush st lf hpre hx f0 f5 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm hp =>
     hs m mc m3 os sb soff flush st lf hpre hx f0 f5 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm
-      ⟨hp, hp.2.2.2.2.2, g9 _ _ _ _ _ _ _ _ hp⟩
+      ⟨hp, hp.2.2.2.2.2.1, g9 _ _ _ _ _ _ _ _ hp⟩
 
 end Zlib.Proof

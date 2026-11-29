@@ -437,8 +437,8 @@ theorem slow_fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       have e1 : str1 = ss := Option.some.inj (k1.symm.trans h1)
       have e2 : bks1 = bs := Option.some.inj (k2.symm.trans h2)
       subst e1 e2
-      have := hx3 ssS bsS sn se q5 q1 ((hN "sym_next" (by simp)).symm.trans h3) (hseN se h4)
-      omega
+      obtain ⟨ma, hm, hm0, hm1, this⟩ := hx3 ssS bsS sn se q5 q1 ((hN "sym_next" (by simp)).symm.trans h3) (hseN se h4)
+      exact ⟨ma, (hI "match_available" (by simp)).trans hm, hm0, hm1, by omega⟩
 
 theorem slow_block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 : Mem} {os : OSState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {look1 : Nat}

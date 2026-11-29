@@ -219,7 +219,7 @@ theorem rleDistEmitGlue_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     refine deflateStateInvCore_emitD (k := ml) (lc := rlLIdx ml) (dc := 0) hinv.1 hinv.2.2.1 hsb6
       (Tt.otherEq _ (Ne.symm hnd.1.1) hnd.2.1.2.2) (Tt.otherEq _ (Ne.symm hnd.1.2.1) hnd.2.2.1.2)
       (Tt.otherEq _ (Ne.symm hnd.1.2.2.1) hnd.2.2.2.1) hst2 hrfE hml6 hlk hlk6 hss hss6 r7 hsn6 r8 hroom hmlk
-      (fun bks hb => by have := hx.2.2.1 ss bks snS seS hss hb r7 r8; push_cast; omega)
+      (fun bks hb => by obtain ⟨_, _, _, _, this⟩ := hx.2.2.1 ss bks snS seS hss hb r7 r8; push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hlidx573
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold DistEmitMod HuffEmitMod at hP; omega))
       (fun i hi hne' => hRv _ _ (by omega) (fun j hj hP => by

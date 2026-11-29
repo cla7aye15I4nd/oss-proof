@@ -284,7 +284,8 @@ theorem dmGzNullFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       fun hg aI aI' aO h1 h2 _ _ => by
         rw [haiB] at h2; injection h2 with e; subst e
         exact hlt3 _ _ (key mB aI hTF hsB h1 hg),
-      fun _ _ _ => by unfold readNatField?; rw [hTBm "sym_next" (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide)), hpoB ep⟩,
+      fun _ _ _ => by unfold readNatField?; rw [hTBm "sym_next" (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide)), hpoB ep,
+      dmt_acct_lt haiB (fun aI h1 hg => key mB aI hTF hsB h1 hg)⟩,
       fun sv hsv => ?_⟩
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha'
       have e := deflateStateInv_unique_de hinv3 hi'; subst e

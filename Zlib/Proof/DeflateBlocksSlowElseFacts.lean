@@ -77,17 +77,38 @@ pending lazy literal, I2' := `strstart − block_start − match_available + 86�
 previous-match arm (≤ 0), the tail's pending literal, `fill_window`'s slide and `FLUSH_BLOCK`). -/
 def dbG6_ElseI2Slack (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat),
+    s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
     dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss →
     ∀ bs sn se, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "block_start" = some bs →
       readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_next" = some sn →
       readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_end" = some se →
-      ((ss + 1 : Nat) : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824
+      ∀ ma, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "match_available" = some ma →
+      (ss : Int) - bs - ma + 86 * ((se : Int) - sn) ≤ 1073741824
+
+/-- M1: the merged I2' at the else arm's pre-state is the loop extra's (now merged) I2 clause. -/
+theorem dbM1_elseI2Slack_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    dbG6_ElseI2Slack prog gEnv m0 os0 := by
+  intro s0 n r r' m m6 os stBid look ss hs hpre bs sn se h1 h2 h3 ma h4
+  obtain ⟨⟨hmid, _, hss, _⟩, _⟩ := hpre
+  obtain ⟨_, _, _, _, stB, flB, hl1', _, hspre, _⟩ := hmid
+  rw [hs] at hl1'
+  simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
+    and_true] at hl1'
+  subst hl1'
+  dsimp only at hspre
+  obtain ⟨_, stB3, fl3, hargs3, hx⟩ := hspre
+  have e3 := (List.cons.inj hargs3).1
+  injection e3 with e3a _
+  subst e3a
+  obtain ⟨ma', hma', _, _, hI⟩ := hx.2.2.1 ss bs sn se hss h1 h2 h3
+  obtain rfl := Option.some.inj (hma'.symm.trans h4)
+  exact hI
 
 theorem dbG6_elseFacts_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hLv : dbG6_SlowLevelClause prog gEnv m0 os0)
     (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0) : dbG3_ElseFacts prog gEnv m0 os0 := by
-  intro s0 n r r' m m6 os stBid look ss _ _ _ _ _ _ _ hpre _ _ _ _ _ _ _
-  exact ⟨hLv s0 n r r' m m6 os stBid look ss hpre, hI2 s0 n r r' m m6 os stBid look ss hpre⟩
+  intro s0 n r r' m m6 os stBid look ss _ _ _ _ _ _ _ hs hpre _ _ _ _ _ _ _
+  exact ⟨hLv s0 n r r' m m6 os stBid look ss hpre, hI2 s0 n r r' m m6 os stBid look ss hs hpre⟩
 
 /-- `deflate_slow` against the frozen types with the else-arm facts split into their three gaps. -/
 noncomputable def dbG6_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

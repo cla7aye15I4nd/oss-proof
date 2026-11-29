@@ -429,6 +429,8 @@ theorem flushBlock_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have e1 := Option.some.inj h1; have e2 := Option.some.inj h2
       have e3 := Option.some.inj h3; have e4 := Option.some.inj h4
       subst e1 e2 e3 e4
+      obtain ⟨ma, hm, hm0, hm1⟩ := dbM1_ma_of_core hinv3b.1
+      refine ⟨ma, hm, hm0, hm1, ?_⟩
       push_cast
       omega
     · rcases hinv3b.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bvB, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rB13, _, _, _, _, _, _, _, kB7, kB8, _⟩
@@ -593,6 +595,8 @@ theorem dbD1_flushBlock_extra {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     have e1 := Option.some.inj h1; have e2 := Option.some.inj h2
     have e3 := Option.some.inj h3; have e4 := Option.some.inj h4
     subst e1 e2 e3 e4
+    obtain ⟨ma, hm, hm0, hm1⟩ := dbM1_ma_of_core hinv3b.1
+    refine ⟨ma, hm, hm0, hm1, ?_⟩
     push_cast
     omega
   · rcases hinv3b.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bvB, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rB13, _, _, _, _, _, _, _, kB7, kB8, _⟩

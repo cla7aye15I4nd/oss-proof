@@ -80,6 +80,7 @@ theorem dbA1_fastPre2_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     have f2 : bsS = bs := Option.some.inj (q1.symm.trans h2)
     subst f1 f2
     have hma0 : maS = 0 := Option.some.inj (q4.symm.trans hma)
+    refine ⟨maS, q4, by omega, by omega, ?_⟩
     have := (hslk sn se ssS bsS level bv maS plS mlS stS lfS h3 h4 q5 q1 r5 r13 q4 q8 q2 rst r3).2.1
     omega
   · have e : bvv = bv := Option.some.inj (h6.symm.trans r13)

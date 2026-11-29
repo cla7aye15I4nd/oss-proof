@@ -305,7 +305,8 @@ theorem dmGzNullFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       fun hg aI aI' aO h1 h2 _ _ => by
         rw [haiB] at h2; injection h2 with e; subst e
         exact hlt3 _ _ (key mB aI hTF hsB h1 hg),
-      fun _ _ _ => by unfold readNatField?; rw [hTBm "sym_next" (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide)), hpoB ep⟩,
+      fun _ _ _ => by unfold readNatField?; rw [hTBm "sym_next" (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide)), hpoB ep,
+      dmt_acct_lt haiB (fun aI h1 hg => key mB aI hTF hsB h1 hg)⟩,
       fun sv hsv => ?_, hsB⟩
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha'
       have e := deflateStateInv_unique_de hinv3 hi'; subst e
@@ -524,7 +525,7 @@ theorem dmGzElseFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hhd9 : m9.blocks dw.headBid = mm.blocks dw.headBid :=
     hBF _ (fun e => Fsbo (e ▸ hhdO)) (Ne.symm hsthd) hpbst (by simp [hdbS])
   have hpo9 : readField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) :=
-    (hTF _ (by decide) (by decide) (by decide)).trans hi.2.2.2.2.2.2
+    (hTF _ (by decide) (by decide) (by decide)).trans hi.2.2.2.2.2.2.1
   have hxB : DMExtra prog gEnv m0 m9 [.ptr sb soff, .int .i32 flush] := by
     refine dmg_extra_tr hxm hinvm hinv9 (fun fld hm => ?_) (fun z hz => ?_) hhd9 (fun _ => hpo9)
     · simp only [dmgXFields, List.mem_cons, List.not_mem_nil, or_false] at hm
@@ -545,7 +546,7 @@ theorem dmGzElseFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (fun hb' ho' hg' sv gzidx h1 h2 => ?_),
       fun hg _ _ _ _ _ _ _ => (by rw [hgz3] at hg; cases hg),
       fun _ _ _ => by unfold readNatField?; rw [hTF "sym_next" (by decide) (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide)),
-      hpo9⟩, fun sv hsv => ?_, hgi9⟩
+      hpo9, dmg_acct_vac (fun hg => by rw [hgz3] at hg; cases hg)⟩, fun sv hsv => ?_, hgi9⟩
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha'
     have e := deflateStateInv_unique_de hinv3 hi'; subst e
     rw [hgz3] at hg; cases hg

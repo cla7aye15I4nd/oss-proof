@@ -397,7 +397,17 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
     fun h6' => (by rw [hst10] at h6'; cases h6'), dm_fc_of h rfl rfl hfc,
     fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩,
     by rw [hst10]; decide, hpd10, hhdr, hlex,
-    fun _ hs5 hlt5 => by rw [hst10] at hs5; injection hs5 with hs5; omega⟩, hinv10⟩
+    ⟨fun _ hs5 hlt5 => by rw [hst10] at hs5; injection hs5 with hs5; omega,
+     fun aI3 aIm _ _ _ r1 r2 _ _ _ _ => Or.inr (by
+      rw [hai3] at r1; injection r1 with r1; subst r1
+      rw [hai10] at r2; injection r2 with r2; subst r2
+      apply dm_t5_lt3 <;> simp only <;> unfold deflateEmitTuple <;>
+      simp only [hT10N "lookahead" (by decide) (by decide) (by decide),
+        hT10N "match_available" (by decide) (by decide) (by decide),
+        hT10I "level" (by decide) (by decide) (by decide), hT10N "strstart" (by decide) (by decide) (by decide),
+        hT10I "block_start" (by decide) (by decide) (by decide), hT10N "sym_next" (by decide) (by decide) (by decide),
+        hT10I "wrap" (by decide) (by decide) (by decide), hst10, hs42, Option.getD_some] <;>
+      simp [deflatePhaseRank])⟩⟩, hinv10⟩
   obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
   have e := deflateStateInv_unique_de hinv5 hi; subst e
   rw [hT10N _ (by decide) (by decide) (by decide)] at g1

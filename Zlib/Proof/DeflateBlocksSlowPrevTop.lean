@@ -6,7 +6,7 @@ import Zlib.Proof.DeflateBlocksSlowPrevFacts
 (`Zlib.Proof.DeflateBlocksSlowPrevTop`)
 
 `dbG4_deflateSlowSpec3` is `dbG2_deflateSlowSpec2` with `hPrev` replaced by
-`hDist : dbG4_DistClause` (M22, Nat-form pending-match distance) and
+`hDist : dbG4_DistClause` (M22, `uInt` pending-match distance, discharged by `dbM2_dist_holds`) and
 `hPL : dbG4_PrevLoopVCS` (`prev_length -= 2`, insert loop, `match_available = 0`,
 `match_length = MIN_MATCH-1`, `strstart++`, `FLUSH_BLOCK(s, 0)`).
 -/

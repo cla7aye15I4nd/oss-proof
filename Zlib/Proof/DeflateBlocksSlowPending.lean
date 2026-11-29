@@ -155,7 +155,9 @@ theorem emit_step_and_pre2MA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       have e1 := Option.some.inj h1; have e3 := Option.some.inj h3
       have e4 := Option.some.inj (hse.symm.trans h4)
       subst e1 e3 e4
-      have := hx3 ss bs sn se hss1 h2 hsn1 hse
+      obtain ⟨ma, hm, _, _, this⟩ := hx3 ss bs sn se hss1 h2 hsn1 hse
+      obtain rfl := Option.some.inj (hm.symm.trans hma1)
+      refine ⟨0, hma2, le_refl _, by decide, ?_⟩
       push_cast
       omega
 
@@ -924,7 +926,7 @@ theorem slowPendingLit_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (htbm.otherEq _ (Ne.symm hnd.1.1) hnd.2.1.2.2) (htbm.otherEq _ (Ne.symm hnd.1.2.1) hnd.2.2.1.2)
       (htbm.otherEq _ (Ne.symm hnd.1.2.2.1) hnd.2.2.2.1) hst4 hrfE q2 hml4 hml2 q7 hlk4 q5 hss4 r7 hsn4n r8 hroom
       (Nat.zero_le _)
-      (fun bks hb => by have := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
+      (fun bks hb => by obtain ⟨_, _, _, _, this⟩ := hx.2.2.1 ssS bks snS seS q5 hb r7 r8; push_cast; omega)
       hlvl hlvl0 hpend (fun pblk hp => ?_) hcc256
       (fun off h1 h2 ty hsz => hRv off ty (by omega) (fun j hj hP => by unfold HuffEmitMod at hP; omega))
       (fun i hi hne' => hRv _ _ (by omega) (fun j hj hP => by

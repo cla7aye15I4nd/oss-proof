@@ -91,7 +91,7 @@ theorem dmGzHThen_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hA3 : ∀ aO, readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO → aO ≠ 0 :=
     fun aO h1 h0 => dmt_ao3 hpre hmu hmut hinv hao (by rw [h1, h0])
   have hsym0 := hi.2.2.2.2.2.1 _ hs (by decide)
-  have hpout := hi.2.2.2.2.2.2
+  have hpout := hi.2.2.2.2.2.2.1
   have hstO : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have hpbO : dw.pbufBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have hhdO : dw.headBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]

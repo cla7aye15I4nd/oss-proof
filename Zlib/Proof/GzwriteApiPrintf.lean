@@ -22,8 +22,8 @@ theorem gzwa_vcFn_conseq {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig} 
   intro m os args h1 h2 hp
   have H := hvc m os args h1 h2 (hpre _ _ _ hp)
   unfold vcStmt at H ⊢
-  refine vcStmtGen_mono ⟨fun s hs => ?_, fun _ h => h, fun _ h => h, fun v m' os' h => hpost _ _ _ _ _ _ hp h,
-    fun _ _ h => h⟩ H
+  refine vcStmtGen_mono ?_ H
+  refine ⟨fun s hs => ?_, fun _ h => h, fun _ h => h, fun v m' os' h => hpost _ _ _ _ _ _ hp h, fun _ _ h => h⟩
   dsimp only [fnEntryPost] at hs ⊢
   split at hs <;> split <;> first | exact hpost _ _ _ _ _ _ hp hs | contradiction
 

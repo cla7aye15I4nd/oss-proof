@@ -338,7 +338,7 @@ theorem dbG3_step_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hI2 : ∀ bs sn se, readIntField? prog.tags m1 (.ptr stBid 0) "internal_state" "block_start" = some bs →
       readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "sym_next" = some sn →
       readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "sym_end" = some se →
-      ((ss + 1 : Nat) : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824)
+      (ss : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824)
     (hA2ma : readIntField? prog.tags m2 (.ptr stBid 0) "internal_state" "match_available" = some 1)
     (hA2_9 : ∀ pl, readNatField? prog.tags m2 (.ptr stBid 0) "internal_state" "prev_length" = some pl → 3 ≤ pl →
       ∀ ml, readNatField? prog.tags m2 (.ptr stBid 0) "internal_state" "match_length" = some ml → pl < ml) :
@@ -475,7 +475,7 @@ theorem dbG3_step_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hn "sym_end" (by decide)] at h4
     have e1 := Option.some.inj h1
     subst e1
-    exact hI2 bs sn' se' h2 h3 h4
+    exact ⟨1, hA2ma, by decide, by decide, by have := hI2 bs sn' se' h2 h3 h4; push_cast; omega⟩
 
 /-- An `int` field read with a nonnegative value also reads as a `Nat`. -/
 theorem dbG3_nat_of_int {tags : TypeEnv} {m : Mem} {p : Val} {st fld : String} {z : Int}
@@ -529,6 +529,28 @@ theorem dbG3_ma_field {tags : TypeEnv} {m : Mem} {b : BlockId} {v : BitVec 32}
   rw [show CTy.structTy "internal_state" = internalStateSchema.ty from rfl, hfl]
   simp only [bind, Option.bind, i64_ofInt_zero_add_bl]
   exact hrd
+
+theorem dbM1_ma_readVal {tags : TypeEnv} {m : Mem} {b : BlockId} {v : BitVec 32}
+    (hok : StructLayoutOK tags internalStateSchema)
+    (h : readField? tags m (.ptr b 0) "internal_state" "match_available" = some (.int .i32 v)) :
+    Sem.readVal tags m b (Int64.ofNat 168) (.int .i32) = some (.int .i32 v) := by
+  have hf : internalStateSchema.field? "match_available" = some ⟨"match_available", 168, .int .i32, 4, 4⟩ := by
+    deflate_schema_field_tac
+  have hfl := hok.fieldLayoutSome _ (StructSchema.field?_mem hf).1
+  rw [(StructSchema.field?_mem hf).2] at hfl
+  unfold readField? at h
+  rw [show CTy.structTy "internal_state" = internalStateSchema.ty from rfl, hfl] at h
+  simp only [bind, Option.bind, i64_ofInt_zero_add_bl] at h
+  exact h
+
+theorem dbM1_ri32 {tags : TypeEnv} {m m' : Mem} {b : BlockId} {P : Nat → Prop} {off : Nat}
+    (h : BlkMut m m' b P) (hs : ∃ s, m.blocks b = some s) (hoff : off < 2 ^ 63)
+    (hd : ∀ j, j < 4 → ¬ P (off + j)) :
+    Sem.readVal tags m' b (Int64.ofNat off) (.int .i32) = Sem.readVal tags m b (Int64.ofNat off) (.int .i32) := by
+  obtain ⟨s, hs⟩ := hs
+  exact h.readVal_nat_unchanged hs hoff (fun j hj => hd j (by
+    have e : sizeofTy tags (.int .i32) = 4 := by simp [IntKind.bytes]
+    omega))
 
 theorem dbG3_ru32 {tags : TypeEnv} {m m' : Mem} {b : BlockId} {P : Nat → Prop} {off : Nat}
     (h : BlkMut m m' b P) (hs : ∃ s, m.blocks b = some s) (hoff : off < 2 ^ 63)
@@ -726,6 +748,7 @@ bound I2 (`strstart - block_start + 86 (sym_end - sym_next) ≤ 2^30`) for the p
 def dbG3_ElseFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat)
     (hv : Nat) (m3 m5 : Mem) (pl pm ml6 ms6 : Nat),
+    s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
     dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss →
     SlowInsRel prog m stBid look ss hv m3 →
     BlkMut m3 m5 stBid (fun i => (160 ≤ i ∧ i < 168) ∨ (184 ≤ i ∧ i < 188)) →
@@ -740,7 +763,8 @@ def dbG3_ElseFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop 
     (∀ bs sn se, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "block_start" = some bs →
       readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_next" = some sn →
       readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_end" = some se →
-      ((ss + 1 : Nat) : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824)
+      ∀ ma, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "match_available" = some ma →
+      (ss : Int) - bs - ma + 86 * ((se : Int) - sn) ≤ 1073741824)
 
 /-- (A2) Narrowed: the else arm runs only when the previous match is not taken, i.e.
 `prev_length ≥ MIN_MATCH → match_length > prev_length` (the `if` condition of the previous-match arm,
@@ -770,9 +794,10 @@ theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have hcs := internalStateSchemaComplete_of_init h
   have hpre0 := hpre
   obtain ⟨⟨hmid, hlk, hss, _, _, _, _, _, _, hlk1, hlk32⟩, _, _,
-    ⟨hv, m3, m5, pl, pm, ml6, ms6, hins, hbm35, r184, r164, hbm56, r160, r176, hml6, hpl, hml258, hdist, hbr⟩⟩ := hpre
+    ⟨hv, m3, m5, pl, pm, ml6, ms6, hins, hbm35, r184, r164, hbm56, r160, r176, hml6, hpl, hml258, hdist, hbr,
+      hma6⟩⟩ := hpre
   obtain ⟨hlvl4f, hI2⟩ := hF s0 n r r' m m6 os stBid look ss hv m3 m5 pl pm ml6 ms6
-    hpre0 hins hbm35 r184 r164 hbm56 r160 r176
+    hl1 hpre0 hins hbm35 r184 r164 hbm56 r160 r176
   have hEB9 : 3 ≤ pl → pl < ml6 := hbr
   obtain ⟨_, _, _, _, stB, flB, hl1', hl2', hspre, _, _, _, _, _, hlazy⟩ := hmid
   rw [hl1] at hl1'; rw [hl2] at hl2'
@@ -831,6 +856,17 @@ theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   obtain ⟨s3, hs3, hme3, _⟩ := hfr.2 sblk0 hsb0
   obtain ⟨s5, hs5, hme5, _⟩ := hbm35.blkRel s3 hs3
   obtain ⟨s6, hs6, hme6, _⟩ := hbm56.blkRel s5 hs5
+  have hma0m : readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some 0 := by
+    have hbm36 : BlkMut m3 m6 dw.stBid (fun i => (160 ≤ i ∧ i < 168) ∨ (176 ≤ i ∧ i < 188)) :=
+      (hbm35.trans hbm56).mono (fun i hi => by omega)
+    have e1 := dbM1_ri32 (tags := prog.tags) (off := 168) hbm36 ⟨_, hs3⟩ (by decide) (fun j hj hP => by omega)
+    have e2 : Sem.readVal prog.tags m3 dw.stBid (Int64.ofNat 168) (.int .i32) =
+        Sem.readVal prog.tags m dw.stBid (Int64.ofNat 168) (.int .i32) :=
+      hfr.readVal_st hsb0 (by decide) (fun j _ hP => by omega)
+    have r := (e1.trans e2).symm.trans (dbM1_ma_readVal hok hma6)
+    unfold readIntField?
+    rw [dbG3_ma_field hok r]
+    rfl
   obtain ⟨s7, hs7, hme7, _⟩ := hbm67.blkRel s6 hs6
   have hm07 : BlockMetaEq sblk0 s7 := ((hme3.trans hme5).trans hme6).trans hme7
   have hbm37 : BlkMut m3 m7 dw.stBid (fun i => 160 ≤ i ∧ i < 188) :=
@@ -909,7 +945,7 @@ theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       (fun ws hws => by
         have e := Option.some.inj (rws.symm.trans hws); subst e; exact hnp3.congr_block hpv73)
       hst7 hrf7 hrv7 hml7 hml258 hms7 hpl7 hpl hpm7 hma7 q7 hlk1 hlk7 q5 hss7
-      (fun bks hb => by have := hI2 bks snS seS hb r7 r8; omega)
+      (fun bks hb => by have := hI2 bks snS seS 0 hb r7 r8 hma0m; omega)
       (fun ws hws h3 => by rw [hbvms]; exact hdist h3 ws hws) hlvl hlvl0
       (fun hs' h' => by have e := Option.some.inj (f3.symm.trans h'); subst e; exact hih3lt) hih7
       (fun hs' ws' h1 h2 => by
@@ -945,7 +981,7 @@ theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       obtain ⟨rfl, rfl⟩ := es
       exact hinv7)
     hrf7 q7 hlk7 q5 hss7 (dbG3_nat_of_int q4 (by omega)) (dbG3_nat_of_int hma7 (by decide)) hlk1
-    (fun bs sn se h1 h2 h3 => hI2 bs sn se h1 h2 h3) hma7
+    (fun bs sn se h1 h2 h3 => by have := hI2 bs sn se 0 h1 h2 h3 hma0m; omega) hma7
     (fun pl' hpl' h3 ml' hml' => by
       have e1 := Option.some.inj (hpl7.symm.trans hpl'); have e2 := Option.some.inj (hml7.symm.trans hml')
       subst e1 e2; exact hEB9 h3)
