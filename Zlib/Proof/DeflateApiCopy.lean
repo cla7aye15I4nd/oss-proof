@@ -30,6 +30,7 @@ def DeflateCopyPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
      ∃ sb soff dw, srcPtr = .ptr sb soff ∧
        TypedCell prog.tags m srcPtr (.structTy "z_stream_s") ∧
        DeflateStateInv prog.tags gEnv m srcPtr dw ∧
+       (∃ dt, readIntField? prog.tags m srcPtr "z_stream_s" "data_type" = some dt) ∧
        sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
        (∀ db doff, destPtr = .ptr db doff → db ≠ sb ∧ db ∉ dw.ownedList))
 
@@ -100,10 +101,12 @@ noncomputable def deflateCopySpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         hd.imp id fun ⟨db, doff, hpt, ⟨_, _, dblk, hp2, hdb, h1, h2, h3⟩, hm0, hne⟩ => by
           subst hpt; cases hp2
           exact ⟨db, doff, rfl, ⟨db, doff, dblk, rfl, hslot.blocks_eq_of_some hdb, h1, h2, h3⟩, hm0, hne⟩,
-        hs.imp id fun ⟨sb, soff, iw, hpt, ⟨_, _, sblk, hp2, hsb, h1, h2, h3⟩, hiw, hnot, hfr, hdisj⟩ => by
+        hs.imp id fun ⟨sb, soff, iw, hpt, ⟨_, _, sblk, hp2, hsb, h1, h2, h3⟩, hiw, ⟨dt, hdt⟩, hnot, hfr, hdisj⟩ => by
           subst hpt; cases hp2
           exact ⟨sb, soff, iw, rfl, ⟨sb, soff, sblk, rfl, hslot.blocks_eq_of_some hsb, h1, h2, h3⟩,
-            DeflateStateInv.slot hslot ⟨_, hsb⟩ hiw, hnot, hfr, hdisj⟩⟩)
+            DeflateStateInv.slot hslot ⟨_, hsb⟩ hiw,
+            ⟨dt, (readIntField?_congr_block prog.tags ((hslot.blocks_eq_of_some hsb).trans hsb.symm)).trans hdt⟩,
+            hnot, hfr, hdisj⟩⟩)
     (by
       rintro m_clean m m_after os os' args rv bs hslot hstk
         ⟨hlib_c, d0, s0, rfl, hd0, _⟩ ⟨hos_a, hlib_a, d1, s1, r, hargs1, hret, hor⟩
@@ -155,7 +158,7 @@ theorem deflateCopy_safe_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
           cases sw with
           | inflate _ | inflateBack _ => cases hk
           | deflate iw =>
-            refine Or.inr ⟨sb, 0, iw, rfl, htc_s, hsw_inv.1, fun hm => hnot_sb (hsw_own sb hm), hfr,
+            refine Or.inr ⟨sb, 0, iw, rfl, htc_s, hsw_inv.1, hsw_inv.2, fun hm => hnot_sb (hsw_own sb hm), hfr,
               fun db doff hdp => ?_⟩
             subst hdp
             rcases hne_ds with hbad | hne_p

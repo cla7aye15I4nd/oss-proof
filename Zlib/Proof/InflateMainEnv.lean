@@ -324,6 +324,11 @@ structure IfCtx where
   /-- G24: `state->wsize` at entry. -/
   wsize0 : Nat
   hwsize0 : readNatField? prog.tags mIn (.ptr iw.stBid 0) "inflate_state" "wsize" = some wsize0
+  /-- Pointer shapes of `next_in` / `next_out` at entry (header agent's G31; from the
+  precondition's pointer-typed fields and the prologue's `Z_NULL` tests). -/
+  hnin_shape : nextIn0 = .null ∨ ∃ b o, nextIn0 = .ptr b o
+  hnin_nn : 0 < availIn0 → nextIn0 ≠ .null
+  hnout_shape : ∃ b o, nextOut0 = .ptr b o
 
 namespace IfCtx
 
@@ -537,6 +542,9 @@ structure IfFrame (ctx : IfCtx) (m : Mem) (os : OSState) : Prop where
   /-- G28: the caller's `gz_header` blocks (cell, `extra` / `name` / `comment` buffers, as read at
   entry) keep their metadata (only byte writes reach them). -/
   head_meta : ∀ b, IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b → PreservesBlockMeta ctx.mIn m b
+  /-- Blocks new since entry were allocated at or above `mIn.nextBlock` (needed by the post's
+  `LocalEffect`). -/
+  new_ge : ∀ b, ctx.mIn.blocks b = none → (m.blocks b).isSome = true → ctx.mIn.nextBlock ≤ b
 
 /-- Flat core invariant at every program point of the main loop. -/
 structure IfCore (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s : SymState) :
@@ -936,7 +944,7 @@ theorem IfFrame.step_memMutRange {ctx : IfCtx} {m m' : Mem} {os : OSState}
     · exact Or.inr (Or.inr (Or.inl ⟨hpos, by simp [IfCtx.outBlk?, hno, PtrBlock]⟩))
     · exact Or.inr (Or.inr (Or.inr (Or.inl hstk)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr hhd)))
-  refine ⟨hlib', Nat.le_trans hf.next_le hmut.1, hf.os_eq, ?_, ?_, PreservesBlockMeta.step_mut hf.st_meta hmut, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlib', Nat.le_trans hf.next_le hmut.1, hf.os_eq, ?_, ?_, PreservesBlockMeta.step_mut hf.st_meta hmut, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hx hnw
     have hxb : x ≠ b := fun h => hnw (h ▸ hmw)
     exact (hmut.2.1 x hxb).trans (hf.pres_other x hx hnw)
@@ -977,6 +985,10 @@ theorem IfFrame.step_memMutRange {ctx : IfCtx} {m m' : Mem} {os : OSState}
       exact ⟨sblk', hsblk', hmeta'.2.2.2.1.trans hsk⟩
     · exact ⟨sblk, (hmut.2.1 x hxb).trans hsblk, hsk⟩
   · exact fun x hx => PreservesBlockMeta.step_mut (hf.head_meta x hx) hmut
+  · intro x hnone hs
+    by_cases hxb : x = b
+    · subst hxb; exact hf.new_ge x hnone hb_some
+    · exact hf.new_ge x hnone (by rw [← hmut.2.1 x hxb]; exact hs)
 
 /-! ## 8. Buffer congruence and `state` field writes -/
 
@@ -1131,7 +1143,7 @@ theorem IfFrame.step_roExt {ctx : IfCtx} {m m' : Mem} {os : OSState}
     PreservesOutsideRange.congr_some hf.sb_range hpres,
     PreservesBlockMeta.congr_some hf.st_meta hpres,
     fun ob oo hpos hno => PreservesOutsideRange.congr_some (hf.out_range ob oo hpos hno) hpres,
-    ?_, ?_, fun x hx => PreservesBlockMeta.congr_some (hf.head_meta x hx) hpres⟩
+    ?_, ?_, fun x hx => PreservesBlockMeta.congr_some (hf.head_meta x hx) hpres, ?_⟩
   · intro x hx hnw
     have hmx := hf.pres_other x hx hnw
     exact (hpres x (by rw [hmx]; exact hx)).trans hmx
@@ -1142,6 +1154,10 @@ theorem IfFrame.step_roExt {ctx : IfCtx} {m m' : Mem} {os : OSState}
   · intro x hx
     obtain ⟨sblk, hsblk, hsk⟩ := hf.stk_kind x hx
     exact ⟨sblk, (hpres x (by rw [hsblk]; rfl)).trans hsblk, hsk⟩
+  · intro x hnone hs
+    by_cases hlt : x < m.nextBlock
+    · exact hf.new_ge x hnone (by rw [← hro.2.1 x hlt]; exact hs)
+    · exact Nat.le_trans hf.next_le (Nat.le_of_not_lt hlt)
 
 theorem IfStateAt.congr_st {ctx : IfCtx} {m m' : Mem} {sf : IfFields}
     (h : IfStateAt ctx m sf) (heq : m'.blocks ctx.iw.stBid = m.blocks ctx.iw.stBid) :

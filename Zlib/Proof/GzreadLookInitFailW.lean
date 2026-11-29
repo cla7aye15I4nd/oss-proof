@@ -26,7 +26,7 @@ theorem gzr_initFailObl_of_W {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hpre2 : ∀ m' os' args, os' = os → GzErrorCorePre prog gEnv m0 os0 m' os' args → c2.pre m' os' args)
     (hpost2 : ∀ m' os' args rv m'' os'', c2.post m' os' args rv m'' os'' →
       GzErrorCorePost prog gEnv m0 os0 m' os' args rv m'' os'')
-    (hk : K.onReturn = fun rv m'' os'' => FrozenGzLookPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m'' os'')
+    (hk : K.onReturn = fun rv m'' os'' => GzrLookAt prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m'' os'')
     (hp : GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0])
     (hs0 : readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0)
     (hA : GzLookAfterAlloc prog.tags m os gw.gzBid vals0 w rv1 rv2 m4 os4)

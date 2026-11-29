@@ -53,14 +53,13 @@ def tlBadF (sf : IfFields) (nx c : Val) (L : Nat) : IfFields :=
   { sf with mode := BitVec.ofNat 32 M_BAD, snext := nx, lencode := c, distcode := c, lenbits := BitVec.ofNat 32 L }
 
 theorem tl_lenlens_bad_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv1 sv : IfStkVals}
-    {s1 s' : SymState} {m3 : Mem} {x r : BitVec 32} {nx : Val} {L : Nat} {bid : BlockId}
+    {s1 s' : SymState} {m3 m3r : Mem} {x r : BitVec 32} {nx : Val} {L : Nat} {bid : BlockId}
     (hh1 : IfHead ctx rv sf sv1 s1) (hm1 : sf.mode.toNat = 16197)
     (hc' : IfCore ctx { rv with ret := .int .i32 r }
       (tlBadF { sf with shave := x } nx (.ptr ctx.iw.stBid 1384) L) sv s')
     (hmutA : MemMutRange s1.mem m3 ctx.iw.stBid 120 8312)
-    (hc3sb : ∃ sblk, m3.blocks ctx.sb = some sblk ∧ sblk.perm = .rw ∧ 0 ≤ ctx.soff.toInt ∧
-      ctx.soff.toInt.toNat + 112 ≤ sblk.size)
-    (hchain : IfBadChain ctx m3 s'.mem)
+    (hroA : ROExt m3 m3r)
+    (hchain : IfBadChain ctx m3r s'.mem)
     (hbin : ctx.mIn.blocks bid = none)
     (hrd : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0))
     (hblkm : ∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro)
@@ -68,14 +67,16 @@ theorem tl_lenlens_bad_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv1 sv 
     IfHead ctx { rv with ret := .int .i32 r } (tlBadF { sf with shave := x } nx (.ptr ctx.iw.stBid 1384) L)
       sv s' ∧ ifMeas ctx s' = 0 := by
   have hc1 := hh1.core
-  obtain ⟨mA, mB, hro, hmutS, hmutT⟩ := hchain
+  obtain ⟨mA, mB, hro0, hmutS, hmutT⟩ := hchain
+  have hro : ROExt m3 mA := ROExt.trans hroA hro0
   have hstb1 := hc1.st_blk8328
   have hstb3 := tl_st_blk_of_mut hmutA hstb1
   obtain ⟨stb3, hb3, _⟩ := hstb3
   have hstA : mA.blocks ctx.iw.stBid = m3.blocks ctx.iw.stBid := hro.2.1 _ (mem_lt_nextBlock hb3)
   have hstB : mB.blocks ctx.iw.stBid = m3.blocks ctx.iw.stBid :=
     (hmutS.2.1 _ (Ne.symm ctx.sb_ne_st)).trans hstA
-  obtain ⟨sblk, hsb3, hsp, h0, hsize⟩ := hc3sb
+  obtain ⟨sblk, hsb1, hsp, h0, hsize, _⟩ := hc1.strm_bounds
+  have hsb3 : m3.blocks ctx.sb = some sblk := (hmutA.2.1 _ ctx.sb_ne_st).trans hsb1
   have hsbA : mA.blocks ctx.sb = some sblk := by rw [hro.2.1 _ (mem_lt_nextBlock hsb3)]; exact hsb3
   -- blocks other than the state and stream cells that existed at `s1`
   have hne : ∀ b, b ≠ ctx.iw.stBid → b ≠ ctx.sb → (s1.mem.blocks b).isSome = true →

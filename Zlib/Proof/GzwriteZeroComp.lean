@@ -17,11 +17,11 @@ theorem gzZero_comp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     {userExt : ExtHandler} {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none) (hgl : ∀ i, cfg.gotoLoops i = none)
     {A : LoopAnn} (hl0 : cfg.loops 0 = some A)
     (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostW prog gEnv m0 os0))
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_comp" = some C.spec.toCallContract)
     {K : ContPost} {gz : BlockId} {m : Mem} {os : OSState} {nb : BitVec 32} {rv fv : Val}
     (hpreC : GzCompPre prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0])
-    (H : ∀ (r : BitVec 32) m1 os1, GzCompPostW prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0] (.int .i32 r) m1 os1 →
+    (H : ∀ (r : BitVec 32) m1 os1, GzCompPostC prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0] (.int .i32 r) m1 os1 →
       ∃ (vz : FieldVals) (a : BitVec 32), StructAt prog.tags m1 gz 136 zStreamSchema true vz ∧
         vz "avail_in" = some (.int .u32 a) ∧
         vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) K
@@ -52,7 +52,7 @@ theorem gzZero_comp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   refine ⟨hpreC, fun rv' m1 os1 hpo => ?_⟩
   rw [C.post_eq] at hpo
   obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv' = .int .i32 r := by
-    obtain ⟨⟨⟨_, _, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
+    obtain ⟨⟨⟨⟨_, _, r, _, _, hrv, _⟩, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
   subst hrv
   obtain ⟨vz, a, hsz, hva, Hk⟩ := H r m1 os1 hpo
   rw [C.retTy_eq]

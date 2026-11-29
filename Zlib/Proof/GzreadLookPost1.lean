@@ -1,3 +1,4 @@
+import Zlib.Proof.GzreadPostsCoh
 import Zlib.Proof.GzreadLookSpec
 
 /-! # `gz_look` returns right after a `gz_avail` call (`Zlib.Proof.GzreadLookPost1`)
@@ -33,12 +34,11 @@ theorem frozenGzLookPost_of_avail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     {m : Mem} {os : OSState} {gz : BlockId} {m' : Mem} {os' : OSState} {r : BitVec 32} {sz : Nat}
     (hp : GzLookPre prog gEnv m0 os0 m os [.ptr gz 0])
     (hsz : readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some sz) (hszpos : 0 < sz)
-    (hpo : FrozenGzAvailPost prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 r) m' os')
+    (hpo : FrozenGzAvailPostE prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 r) m' os')
     (HX : r.toInt = 0 → ∃ a0 a', readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_in" = some a0 ∧
       readNatField? prog.tags m' (.ptr gz 136) "z_stream_s" "avail_in" = some a' ∧ (a' = 0 ∨ a0 < a')) :
-    FrozenGzLookPost prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 r) m' os' := by
-  obtain ⟨⟨gw, r1, gw', hargs, hrv, hr01, _, _, _, _, hf1, hf2, _, _, hr0, hbud1, hbud2, hstep⟩,
-    gwa, ra, gwa', hargsa, hrva, hfz⟩ := hpo
+    GzrLookAt prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 r) m' os' := by
+  obtain ⟨gw, r1, gw', hargs, hrv, hstA, ⟨hr01, _, _, _, _, hf1, hf2, _, _, hr0, hbud1, hbud2, hstep⟩, hfz⟩ := hpo.2.2
   cases hrv
   have hargs' := hargs
   simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs'
@@ -56,11 +56,11 @@ theorem frozenGzLookPost_of_avail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     rw [← hargsL] at hhowL
     have e := hf1 "how" (by simp); rw [hbid'] at e ⊢
     exact readIntField?_of_field_eq e hhowL
-  refine ⟨⟨gw, r, gw', hargs, rfl, hr01, fun hI => hI.tighten hstep.2.2.2.2.1 hpos hhave,
+  refine ⟨gw, r, gw', hargs, rfl, hstA, hr01, fun hI => hI.tighten hstep.2.2.2.2.1 hpos hhave,
     hpos, by unfold readIntField?; rw [hf1 "skip" (by simp)],
-    fun h0 _ => by rw [hhave]; exact h0, fun h0 hr0' _ => ⟨by rw [hhave]; exact h0, ?_⟩, hbud1, hbud2, hstep,
+    fun h0 _ => by rw [hhave]; exact h0, fun h0 hr0' _ => ⟨by rw [hhave]; exact h0, ?_⟩, hbud1, hbud2, hfz,
     fun _ => ⟨sz, 0, by have e := hf1 "size" (by simp); rw [hbid'] at e ⊢; exact readNatField?_of_field_eq e hsz, ?_, hhow', Or.inl rfl,
-      fun h2 => absurd h2 (by decide)⟩⟩, gwa, gwa', hargsa, hfz⟩
+      fun h2 => absurd h2 (by decide)⟩⟩
   · obtain ⟨a0, a', ha0, ha', hc⟩ := HX hr0'
     rw [← hbid'] at ha'
     obtain ⟨c1, _, c3, _⟩ := hr0 hr0' a0 a' ha0 ha'

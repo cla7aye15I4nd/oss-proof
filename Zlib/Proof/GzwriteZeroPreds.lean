@@ -29,6 +29,17 @@ def GzwDeflateNoFlushDrains (prog : Prog) (_m : Mem) (args : List Val) (ret : Va
     (∃ ao', readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some ao' ∧ ao' ≠ 0) →
     readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some 0
 
+/-- Coherent `gz_comp` post (used by `gz_zero`): the frozen post plus, for every witness of the pre-state, a
+frozen step from that witness (the frozen post's own witnesses are existential, hence not composable), keeping
+the `in` buffer. -/
+def GzCompPostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  GzCompPostW prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ (gw : GzWitness) (flush : BitVec 32), args = [.ptr gw.gzBid 0, .int .i32 flush] →
+    GzWriteStepPreCore false prog gEnv m0 os0 m os gw →
+    ∃ gw', gw'.gzBid = gw.gzBid ∧ gw'.in? = gw.in? ∧ (∀ ib, gw.in? = some ib → m'.blocks ib = m.blocks ib) ∧
+      FrozenGzWriteStepPostCore false prog gEnv m0 os0 m os gw m' os' gw'
+
 theorem GzCompPostZ.toW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
     (h : GzCompPostZ prog gEnv m0 os0 m os args ret m' os') : GzCompPostW prog gEnv m0 os0 m os args ret m' os' := h.1

@@ -31,7 +31,7 @@ theorem gzLook_mainAvail_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (hpt : c.paramTys = gzreadTU_fn_gz_avail.params.map (·.ty)) (hva : c.variadic = false)
     (hpre_c : GzAvailPre prog gEnv m0 os0 m os [.ptr gz 0] → c.pre m os [.ptr gz 0])
     (hpost_c : ∀ m os args rv m' os', c.post m os args rv m' os' → FrozenGzAvailPostE prog gEnv m0 os0 m os args rv m' os')
-    (hk : k.onReturn = fun rv m' os' => FrozenGzLookPost prog gEnv m0 os0 m os [.ptr gz 0] rv m' os')
+    (hk : k.onReturn = fun rv m' os' => GzrLookAt prog gEnv m0 os0 m os [.ptr gz 0] rv m' os')
     (hp : GzLookPre prog gEnv m0 os0 m os [.ptr gz 0])
     (hsz : readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some sz) (hs0 : sz ≠ 0)
     (HN : ∀ r m' os', FrozenGzAvailPostE prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 r) m' os' → r.toInt ≠ -1 →
@@ -59,7 +59,7 @@ theorem gzLook_mainAvail_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     exact ⟨availIn, hai⟩
   refine gzLook_main_availF h hc hsym hret hpt hva hpre_c hpost_c hp0 hsz hs0 (fun m' os' hpo => ?_)
     (fun r m' os' hpo hr => ?_)
-  · rw [hk]; exact frozenGzLookPost_of_avail hp0 hsz hspos hpo.1 (fun h0 => absurd h0 (by decide))
+  · rw [hk]; exact frozenGzLookPost_of_avail hp0 hsz hspos hpo (fun h0 => absurd h0 (by decide))
   · have hpo0 := hpo
     obtain ⟨⟨⟨gw, r1, gw', hargs, hrv, hr01, _, _, _, _, hf1, _, _, _, hr0, _, _, hstep⟩, _⟩, hEof, _⟩ := hpo
     cases hrv
@@ -90,7 +90,7 @@ theorem gzLook_mainAvail_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       by rw [h136]; exact gzL_readField?_u32_of_readNat (zStreamLayoutOK_of_init h) rfl (by gz_schema_field_tac) rfl hai,
       ha32, fun hcnd => ?_, fun h1 h2 => HN _ m' os' hpo0 hr a hai h1⟩
     rw [hk]
-    refine frozenGzLookPost_of_avail hp0 hsz hspos hpo0.1 (fun _ => ⟨a0, a, ha0, hai, ?_⟩)
+    refine frozenGzLookPost_of_avail hp0 hsz hspos hpo0 (fun _ => ⟨a0, a, ha0, hai, ?_⟩)
     have hai'' : readNatField? prog.tags m' (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some a := by
       rw [hbid']; exact hai
     have ha0' : readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some a0 := by

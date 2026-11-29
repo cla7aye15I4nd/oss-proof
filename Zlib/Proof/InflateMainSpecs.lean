@@ -1,11 +1,12 @@
 import Zlib.Proof.InflateMainFixed
+import Zlib.Proof.DeflateWinReadHelpers
 
 /-!
 # `Zlib.Proof.InflateMainSpecs` — the Contract Environment of `inflate()` (gap G21)
 
 `IfCtx.specs`: libc (`zlibLibcSafeSpecEnv`) + the callees `inflate_fixed`, `inflate_table`,
 `inflate_fast`, `updatewindow` (from the `IfCtx` frozen specs), `crc32`, `adler32`
-(`crc32_vcTermSpec` / `adler32_vcTermSpec`). `IfCtx.contracts strict := contractsFor strict
+(`crc32ProtoCallSpec` — prototype-typed, `const Bytef *`, as at the call sites — / `adler32_vcTermSpec`). `IfCtx.contracts strict := contractsFor strict
 ctx.specs` is the contract environment of all case theorems. Lookups: `IfCtx.specs_*`;
 `IfHasContract.of_frozen` turns a lookup into an `IfHasContract` (budget-conditional pre in strict
 mode); `if_fixed_arm_ctx` discharges G21 for `inflate_fixed`.
@@ -27,7 +28,7 @@ noncomputable def IfCtx.specs (ctx : IfCtx) : SafeSpecEnv ctx.prog zlibPointerCo
             ctx.inflateTable.spec.toSafeSpec)
           ctx.inflateFast.spec.toSafeSpec)
         ctx.updatewindow.spec.toSafeSpec)
-      (crc32_vcTermSpec (ext := zlibExt ctx.userExt) ctx.h.base).toSafeSpec)
+      (crc32ProtoCallSpec (ext := zlibExt ctx.userExt) ctx.h.base).toSafeSpec)
     (adler32_vcTermSpec (ext := zlibExt ctx.userExt) ctx.h.base).toSafeSpec
 
 noncomputable def IfCtx.contracts (ctx : IfCtx) (strict : Bool) : ContractEnv :=
@@ -45,7 +46,7 @@ private theorem sym_fast : ctx.inflateFast.spec.toSafeSpec.sym = "inflate_fast" 
 private theorem sym_upd : ctx.updatewindow.spec.toSafeSpec.sym = "updatewindow" := by
   change ctx.updatewindow.spec.sym = _; rw [ctx.updatewindow.sym_eq]; rfl
 private theorem sym_crc :
-    (crc32_vcTermSpec (ext := zlibExt ctx.userExt) ctx.h.base).toSafeSpec.sym = "crc32" := rfl
+    (crc32ProtoCallSpec (ext := zlibExt ctx.userExt) ctx.h.base).toSafeSpec.sym = "crc32" := rfl
 private theorem sym_adl :
     (adler32_vcTermSpec (ext := zlibExt ctx.userExt) ctx.h.base).toSafeSpec.sym = "adler32" := rfl
 
@@ -54,7 +55,7 @@ theorem IfCtx.specs_adler32 :
   unfold IfCtx.specs; rw [← sym_adl ctx, SafeSpecEnv.insert_self]
 
 theorem IfCtx.specs_crc32 :
-    ctx.specs "crc32" = some (crc32_vcTermSpec (ext := zlibExt ctx.userExt) ctx.h.base).toSafeSpec := by
+    ctx.specs "crc32" = some (crc32ProtoCallSpec (ext := zlibExt ctx.userExt) ctx.h.base).toSafeSpec := by
   unfold IfCtx.specs
   rw [SafeSpecEnv.insert_ne _ _ (by rw [sym_adl]; decide), ← sym_crc ctx, SafeSpecEnv.insert_self]
 

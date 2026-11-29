@@ -70,15 +70,16 @@ theorem ifMeasOf_codelens_eq (l h b : Nat) : ifMeasOf 16198 l h b = ifMeasOf 161
 
 /-- The fall-through into CODELENS: `IfHead` in mode 16198, same measure as at the CL-loop exit. -/
 theorem tl_codelens_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv1 sv : IfStkVals}
-    {s1 s5 : SymState} {m3 m4 : Mem} {x : BitVec 32} {nx : Val} {L count : Nat}
+    {s1 s5 : SymState} {m3 m3r m4 : Mem} {x : BitVec 32} {nx : Val} {L count : Nat}
     (hh1 : IfHead ctx rv sf sv1 s1) (hm1 : sf.mode.toNat = 16197)
     (hc5 : IfCore ctx { rv with ret := .int .i32 0 }
       (tlCLF { sf with shave := x } nx (.ptr ctx.iw.stBid 1384) L) sv s5)
     (hmutA : MemMutRange s1.mem m3 ctx.iw.stBid 120 8312)
-    (hmutB : MemMutRange m3 m4 ctx.iw.stBid 156 160)
+    (hroA : ROExt m3 m3r) (hstA : m3r.blocks ctx.iw.stBid = m3.blocks ctx.iw.stBid)
+    (hmutB : MemMutRange m3r m4 ctx.iw.stBid 156 160)
     (hmutC : MemMutRange m4 s5.mem ctx.iw.stBid 8 12)
     (hL : L ≤ 7)
-    (hct : CodeTableValid ctx.prog.tags m3 (.ptr ctx.iw.stBid 1384) L count false) (hcnt : count ≤ 128)
+    (hct : CodeTableValid ctx.prog.tags m3r (.ptr ctx.iw.stBid 1384) L count false) (hcnt : count ≤ 128)
     (hnx : ∃ ni : Nat, ni ≤ 1732 ∧ nx = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * ni))) :
     IfHead ctx { rv with ret := .int .i32 0 } (tlCLF { sf with shave := x } nx (.ptr ctx.iw.stBid 1384) L)
       sv s5 ∧ ifMeas ctx s5 = ifMeas ctx s1 := by
@@ -86,10 +87,19 @@ theorem tl_codelens_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv1 sv : I
   obtain ⟨_, _, hnl1, hnl2, hnd1, hnd2⟩ := tl_lenlens_facts hh1 hm1
   have hstb1 := hc1.st_blk8328
   have hstb3 := tl_st_blk_of_mut hmutA hstb1
-  have hstb4 := tl_st_blk_of_mut hmutB hstb3
-  have hne : ∀ b, b ≠ ctx.iw.stBid → s5.mem.blocks b = s1.mem.blocks b := fun b hb =>
-    (hmutC.2.1 b hb).trans ((hmutB.2.1 b hb).trans (hmutA.2.1 b hb))
-  have hsbeq := hne _ ctx.sb_ne_st
+  have hstb3r : ∃ blk, m3r.blocks ctx.iw.stBid = some blk ∧ 8328 ≤ blk.size := by
+    rw [hstA]; exact hstb3
+  have hstb4 := tl_st_blk_of_mut hmutB hstb3r
+  have hne : ∀ b, b ≠ ctx.iw.stBid → (s1.mem.blocks b).isSome = true →
+      s5.mem.blocks b = s1.mem.blocks b := fun b hb hs => by
+    have h3 : m3.blocks b = s1.mem.blocks b := hmutA.2.1 b hb
+    have hlt : b < m3.nextBlock := by
+      rcases Option.isSome_iff_exists.mp (h3 ▸ hs) with ⟨blk, hblk⟩
+      exact mem_lt_nextBlock hblk
+    rw [hmutC.2.1 b hb, hmutB.2.1 b hb, hroA.2.1 b hlt, h3]
+  have hsbeq : s5.mem.blocks ctx.sb = s1.mem.blocks ctx.sb := by
+    obtain ⟨sblk, hsb, _⟩ := hc1.strm_bounds
+    exact hne _ ctx.sb_ne_st (by rw [hsb]; rfl)
   have hL32 : (BitVec.ofNat 32 L).toNat = L := by
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   have sa := hc5.state_at
@@ -124,13 +134,15 @@ theorem tl_codelens_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv1 sv : I
       readField? ctx.prog.tags s5.mem (.ptr ctx.iw.stBid 0) "inflate_state" fld =
         readField? ctx.prog.tags s1.mem (.ptr ctx.iw.stBid 0) "inflate_state" fld := fun fld fd hf hd =>
     (tl_keep_of_mut hmutC hstb4 (Or.inr ⟨Nat.le_refl _, Nat.le_refl _⟩) fld hf hd).trans
-      ((tl_keep_of_mut hmutB hstb3 (Or.inl ⟨by omega, by omega⟩) fld hf hd).trans
-        (tl_keep_of_mut hmutA hstb1 (Or.inl ⟨Nat.le_refl _, Nat.le_refl _⟩) fld hf hd))
+      ((tl_keep_of_mut hmutB hstb3r (Or.inl ⟨by omega, by omega⟩) fld hf hd).trans
+        ((readField?_congr_block _ hstA).trans
+          (tl_keep_of_mut hmutA hstb1 (Or.inl ⟨Nat.le_refl _, Nat.le_refl _⟩) fld hf hd)))
   obtain ⟨stb5, hstb5, hk5, hp5, hsz5, hal5, _⟩ := hc5.base.st_meta
   have hinv5 : InflateStateInv ctx.prog.tags ctx.gEnv s5.mem (.ptr ctx.sb ctx.soff) ctx.iw :=
     tlInv_rebuild hh1.inv ⟨stb5, hstb5, hk5, hp5, hsz5, hal5⟩
       (fun f _ => readField?_congr_block _ hsbeq) hkeep
-      (fun wb hw => hne wb (hc1.base.win_ne wb hw)) hmd5 (by decide)
+      (fun wb hw => hne wb (hc1.base.win_ne wb hw)
+        (by rw [(hc1.base.win_blk wb hw).2]; exact (hc1.base.win_blk wb hw).1)) hmd5 (by decide)
       (fun _ w hw => InflateStateInv.wbits8 hh1.inv hc1.readNat_mode (by rw [hm1]; decide) hw)
       ⟨_, _, _, _, _, _, rLB, rDB, rNC, rNL, rND, rHV⟩
       (by
@@ -144,9 +156,9 @@ theorem tl_codelens_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv1 sv : I
         Or.inl ⟨rfl, 0, rfl, Nat.zero_le _⟩⟩
       hcl
   have hmsg5 : IfMsgOk ctx s5.mem := IfMsgOk.of_pres hh1.msg hsbeq
-    (fun b blk hb hk => hne b (hc1.glob_ne_st hb hk))
+    (fun b blk hb hk => hne b (hc1.glob_ne_st hb hk) (by rw [hb]; rfl))
   refine ⟨tl_head_mk hh1 (by rw [hm1]; decide) hc5 hinv5 hmsg5 (by simp only [tlCLF]; decide)
-    (fun _ => rfl) rfl (Nat.le_refl _) rfl rfl (fun b hb _ _ => hne b hb)
+    (fun _ => rfl) rfl (Nat.le_refl _) rfl rfl (fun b hb _ hs => hne b hb hs)
     (IfTotals.of_sb_eq hh1.lf.2.2 hsbeq), ?_⟩
   rw [hc5.ifMeas_eq', hc1.ifMeas_eq', hm1]
   simp only [tlCLF]

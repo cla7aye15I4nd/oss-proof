@@ -80,7 +80,8 @@ def DCopyRestSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     TypedCell prog.tags mc (.ptr db doff) (.structTy "z_stream_s") →
     (m0.blocks db).isNone = true → db ≠ os0.errnoBlk →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
+    (∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) → sb ∉ dw.ownedList →
     HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
     (∀ r m', DCopyPostCore prog gEnv m0 os0 mc os db doff r m' → K.onReturn (.int .i32 r) m' os) →
     vcStmtListGen true prog zlibPointerConfig (dcSpecs h userExt).toContracts gEnv (.int .i32) K
@@ -142,7 +143,7 @@ theorem deflateCopy_vcFn_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     rw [dcSpecs_chk h userExt]; dsimp only [CallSpec.toCallContract]
     refine ⟨fchk.sym_eq.symm, fchk.retTy_eq.symm, by rw [fchk.paramTys_eq]; rfl, fchk.variadic_eq.symm, ?_⟩
     dapi_steps
-    rcases hsrc_or with rfl | ⟨sb, soff, dw, rfl, htc_s, hdw, hsb_not, hfresh, hdest_disj⟩
+    rcases hsrc_or with rfl | ⟨sb, soff, dw, rfl, htc_s, hdw, hdt_s, hsb_not, hfresh, hdest_disj⟩
     · have hco : Sem.coerceCallArgs m fchk.spec.paramTys fchk.spec.variadic
           [(.null, .ptr (.typedef "z_stream" (.structTy "z_stream_s")))] = some [.null] := by
         rw [fchk.paramTys_eq, fchk.variadic_eq]; exact coerceCallArgs_singleton_scalar (Or.inl rfl)
@@ -196,6 +197,8 @@ theorem deflateCopy_vcFn_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       refine ⟨fun hc => False.elim (hc rfl), fun _ => ?_⟩
       have hok_s := zStreamLayoutOK_of_init h
       have hdw_c : DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw := DeflateStateInv.congr_all hmu1.2 hdw
+      have hdt_c : ∃ dt, readIntField? prog.tags m1 (.ptr sb soff) "z_stream_s" "data_type" = some dt := by
+        obtain ⟨dt, hdt⟩ := hdt_s; exact ⟨dt, (readIntField?_congr_block prog.tags (hmu1.2 sb)).trans hdt⟩
       have hst_f := hdw_c.1.2.2.1
       refine vcExprR_arrow_readField?_schema hok_s
         (pty := .typedef "z_streamp" (.ptr (.typedef "z_stream" (.structTy "z_stream_s"))))
@@ -207,7 +210,7 @@ theorem deflateCopy_vcFn_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       refine ⟨by decide, rfl, Or.inr ⟨dw.stBid, 0, rfl⟩, ?_⟩; rintro _ rfl
       dapi_steps
       exact hseg _ m1 os db doff sb soff dw hlib1 (typedCell_congr_blocks (fun b => hmu1.2 b) htc_d) hm0_db hdb_ne_err
-        (typedCell_congr_blocks (fun b => hmu1.2 b) htc_s) hdw_c hsb_not hfresh hdb_ne_sb hdb_not_own
+        (typedCell_congr_blocks (fun b => hmu1.2 b) htc_s) hdw_c hdt_c hsb_not hfresh hdb_ne_sb hdb_not_own
         (fun r m' hp => dCopyPostCore_pre hmu1 hp)
 
 /-- `DeflateCopyVC` from the remaining segment `DCopyRestSeg`. -/

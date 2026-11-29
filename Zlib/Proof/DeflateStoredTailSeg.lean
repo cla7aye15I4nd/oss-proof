@@ -43,7 +43,14 @@ def DsTailB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState
   readNatField? prog.tags s.mem (.ptr stBid 0) "internal_state" "pending" = some 0 ∧
   readNatField? prog.tags s.mem (.ptr stBid 0) "internal_state" "sym_next" = some 0 ∧
   (∃ pb, readField? prog.tags s.mem (.ptr stBid 0) "internal_state" "pending_buf" = some (.ptr pb 0) ∧
-    readField? prog.tags s.mem (.ptr stBid 0) "internal_state" "pending_out" = some (.ptr pb 0))
+    readField? prog.tags s.mem (.ptr stBid 0) "internal_state" "pending_out" = some (.ptr pb 0)) ∧
+  (∀ (l : BitVec IntKind.i32.bits) (dw : DeflateWitness) sb soff aInE aOE aOut,
+    s.regs.lookup "last" = some (.int .i32 l, .int .i32) → l = 0 → stBid = dw.stBid →
+    readField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
+    readNatField? prog.tags s0.mem (.ptr sb soff) "z_stream_s" "avail_in" = some aInE →
+    readNatField? prog.tags s0.mem (.ptr sb soff) "z_stream_s" "avail_out" = some aOE →
+    readNatField? prog.tags s.mem (.ptr sb soff) "z_stream_s" "avail_out" = some aOut → aOut < aOE →
+    0 < (deflateEmitTuple prog.tags s0.mem dw aInE flush.toInt).1)
 
 /-- State after `if (last) ...` and the `flush` early return, both not taken. -/
 def DsTailC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (stBid : BlockId)

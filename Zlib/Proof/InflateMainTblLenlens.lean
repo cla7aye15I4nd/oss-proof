@@ -71,7 +71,9 @@ def TlCodesPreVC (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv) : Prop 
     (∀ (r : BitVec 32) (L : Nat) (nx : Val) s',
       IfCore ctx { rv with ret := .int .i32 r }
         { sf with snext := nx, lencode := .ptr ctx.iw.stBid 1384, distcode := .ptr ctx.iw.stBid 1384, lenbits := BitVec.ofNat 32 L } sv s' →
-      s'.os = s.os → MemMutRange s.mem s'.mem ctx.iw.stBid 120 8312 → L ≤ 7 →
+      s'.os = s.os →
+      (∃ m3, MemMutRange s.mem m3 ctx.iw.stBid 120 8312 ∧ ROExt m3 s'.mem ∧
+        s'.mem.blocks ctx.iw.stBid = m3.blocks ctx.iw.stBid) → L ≤ 7 →
       (∃ ni : Nat, ni ≤ 1732 ∧ nx = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * ni))) →
       (r = 0 → ∃ count, CodeTableValid ctx.prog.tags s'.mem (.ptr ctx.iw.stBid 1384) L count false ∧
         count ≤ 128) →
@@ -126,9 +128,9 @@ theorem tl_lenlens_body {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} 
   refine vcStmtListGen_append (fun _ => rfl) (fun _ => rfl)
     (hpre _ _ _ s2 _ hc2 hlens (fun r L nx s3 hc3 hos3 hmut23 hL hnx hsucc => ?_)) (fun s3 h => h)
   -- items 110..112 at `s3`
-  have hmutA : MemMutRange m1 s3.mem ctx.iw.stBid 120 8312 :=
-    (hmut12.widen (by omega) (by omega)).trans hmut23
-  obtain ⟨sblk3, hsb3, hsp3, h03, hsz3, _⟩ := hc3.strm_bounds
+  obtain ⟨m3a, hm23, hro3, hst3⟩ := hmut23
+  have hmutA : MemMutRange m1 m3a ctx.iw.stBid 120 8312 :=
+    (hmut12.widen (by omega) (by omega)).trans hm23
   rcases s3 with ⟨r3, st3, m3, os3⟩
   have hr3 := hc3.regs_eq
   have hs3 := hc3.stack_eq
@@ -149,8 +151,8 @@ theorem tl_lenlens_body {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} 
     refine vc_msg_bad_brk (by decide) hc3 (fun s' bid hc' _ hr' hs' _ hbin hrd hblk hch => ?_)
     try dsimp only
     rw [Zlib.Proof.Infback.exitBlock_same_len (by rw [hr']) (by rw [hs'])]
-    obtain ⟨hh', hm'⟩ := tl_lenlens_bad_head (L := L) (nx := nx) hh1 hm1 hc' hmutA
-      ⟨sblk3, hsb3, hsp3, h03, hsz3⟩ hch hbin hrd hblk hnx
+    obtain ⟨hh', hm'⟩ := tl_lenlens_bad_head (L := L) (nx := nx) hh1 hm1 hc' hmutA hro3
+      hch hbin hrd hblk hnx
     exact hK.1 s' _ _ _ hh' (fun hs => by rw [hm']; have := hn hs; omega)
   · have hr0 : r = 0 := Classical.byContradiction fun hne => h0 hne
     subst hr0
@@ -167,7 +169,7 @@ theorem tl_lenlens_body {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} 
     refine vc_set_mode_mut hc4 rfl rfl
       (ifCtx_baseEnv_lookup_none ctx _ (by decide) (ctx.h.base.gEnv_lookup_none _ (by decide)))
       henum (by decide) (fun s5 hc5 _ _ _ hmut5 => ?_)
-    obtain ⟨hh5, hme5⟩ := tl_codelens_head (x := x) (nx := nx) (L := L) hh1 hm1 hc5 hmutA hmut4 hmut5
+    obtain ⟨hh5, hme5⟩ := tl_codelens_head (x := x) (nx := nx) (L := L) hh1 hm1 hc5 hmutA hro3 hst3 hmut4 hmut5
       hL hct hcnt hnx
     exact ⟨_, _, _, hh5, rfl, rfl, fun hs => by rw [hme5]; exact Nat.le_trans hme1 (hn hs)⟩
 

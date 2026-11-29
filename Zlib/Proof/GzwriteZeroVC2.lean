@@ -1,5 +1,6 @@
 import Zlib.Proof.GzwriteZeroVC1
 import Zlib.Proof.GzwritePreds
+import Zlib.Proof.GzwriteZeroPreds
 import Zlib.Proof.GzwriteVacateVC2
 
 /-! # `gz_zero`, segment 3: `if (strm->avail_in && gz_comp(state, Z_NO_FLUSH) == -1) return -1;`
@@ -12,7 +13,7 @@ set_option maxRecDepth 200000
 theorem coerceCallArgs_gz_comp_w {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {gEnv : Env} {m0 m : Mem}
     {os0 : OSState}
     (C : FrozenCallSpec prog cfg ext gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostW prog gEnv m0 os0)) (gzBid : BlockId) {stateTy : CTy} :
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0)) (gzBid : BlockId) {stateTy : CTy} :
     Sem.coerceCallArgs m C.spec.paramTys C.spec.variadic
       [(.ptr gzBid 0, stateTy), (Sem.ofIntCast .i32 0, .int .i32)] = some [.ptr gzBid 0, .int .i32 0] := by
   rw [C.paramTys_eq, C.variadic_eq]
@@ -23,16 +24,16 @@ theorem coerceCallArgs_gz_comp_w {prog : Prog} {cfg : PointerConfig} {ext : ExtH
 theorem gzZero_compTest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler} (cfg : AnnConfig) (hjoins : ∀ i, cfg.joins i = none)
     (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostW prog gEnv m0 os0))
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_comp" = some C.spec.toCallContract)
     {k : ContPost} {m : Mem} {os : OSState} {gz : BlockId} {a : Nat}
     (hst : StructAt prog.tags m gz 136 zStreamSchema true FieldVals.empty)
     (hav : readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_in" = some a)
     (hpreC : a ≠ 0 → GzCompPre prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0])
-    (Hret : a ≠ 0 → ∀ rv m1 os1, GzCompPostW prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0] rv m1 os1 →
+    (Hret : a ≠ 0 → ∀ rv m1 os1, GzCompPostC prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0] rv m1 os1 →
       rv = .int .i32 (BitVec.ofInt 32 (-1)) → k.onReturn (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1)
     (Hmain : ∀ m1 os1, ((a = 0 ∧ m1 = m ∧ os1 = os) ∨
-        (a ≠ 0 ∧ ∃ rv, GzCompPostW prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0] rv m1 os1 ∧
+        (a ≠ 0 ∧ ∃ rv, GzCompPostC prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0] rv m1 os1 ∧
           rv ≠ .int .i32 (BitVec.ofInt 32 (-1)))) →
       vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) (gzwKBlk k 1)
         { regs := gzZeroRegs gz, stack := [], mem := m1, os := os1 } ((gzZeroBodyList cfg).drop 5)) :
@@ -78,7 +79,7 @@ theorem gzZero_compTest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   refine ⟨hpreC ha, fun rv m1 os1 hpo => ?_⟩
   rw [C.post_eq] at hpo
   obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
-    obtain ⟨⟨⟨_, _, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
+    obtain ⟨⟨⟨⟨_, _, r, _, _, hrv, _⟩, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
   subst hrv
   refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) ?_
   rw [C.retTy_eq]

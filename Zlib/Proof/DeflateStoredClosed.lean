@@ -1,5 +1,5 @@
 import Zlib.Proof.DeflateStoredBodyA3P
-import Zlib.Proof.DeflateStoredIterE
+import Zlib.Proof.DeflateStoredTailC
 import Zlib.Proof.DeflateStoredTail1
 
 /-!
@@ -59,16 +59,40 @@ footprint of the whole iteration); `DeflateStoredIterC` (`ds_loop_s5`: `StoredLo
 `DeflateStoredIterE` (`ds_blockPost_of_loop`: `StoredLoopState mE m` + the return-code/emission clauses
 `DsRetFacts` give `FrozenDeflateBlockPost`; `ds_dw_unique2`).
 
-Remaining named obligation (the only hypothesis of `deflateStoredSpec2`):
-* `DsTail2VC` (not started): everything after `used -= s->strm->avail_in;` (`DeflateStoredTail1`:
-  `dsTailVC_of`, mid-state `DsTailM1`, which carries `StoredLoopExit`, i.e. `StoredLoopState` at loop exit
-  plus `StoredLastFacts`/`StoredBreakFacts`), from `DsTailM1` to `FrozenDeflateBlockPost`: the `if (used)`
-  window copy with its two slide branches, `high_water`, `if (last) { bi_used = 8; return finish_done; }`, the
-  `flush` early return, the fill section, and the final stored block. Plan: the tail changes frozen loop fields
-  (`strstart`, `insert`, `matches`, `high_water`, `block_start`, `bi_used`), so generalize
-  `ds_blockPost_of_loop` to a tail relation that keeps only the eight `DeflateBlockPost` frozen fields, then
-  give each segment a transfer lemma in the style of `ds_loop_s5`/`ds_loop_s6`; the window-side invariant
-  transfer can reuse `fwWin_transfer` / `fw_slide_win` (`DeflateFillWindowWinXfer` / `DeflateFillWindowSlideMain`).
+Sixth round (tail): `DeflateStoredTailSt` (`DsTailSt`: the loop state minus everything the tail rewrites,
+with the fixed `internal_state` fields `dsTailFixed`; `ds_tailSt_of_loop`; `ds_blockPost_of_tail`: tail state +
+`DsRetFacts` give `FrozenDeflateBlockPost`), `DeflateStoredTailSeg` (`dsTailRest = [T1, T2] ++ [T3, T4] ++ R`,
+states `DsTailB` (after the first `high_water` update) / `DsTailC` (both early returns not taken),
+`dsTail2VC_of`), `DeflateStoredTailInv` (`ds_inv_setBiUsed`), `DeflateStoredTailW` (`ds_tailSt_stwrite`:
+`DsTailSt` across a write into the `internal_state` block), `DeflateStoredTailB` (`if (last) { bi_used = 8;
+return finish_done; }`: `ds_t3_body`, `ds_post_finish_done`, `dsTailBVC_of`), `DeflateStoredTailT4`
+(`flush` early return VC: `dsTailT4VC_of`), `DeflateStoredTailPost` (`ds_post_idle`: block post for
+`block_done`/`finish_done` at the current memory, including the `Tuple5Le`/strict emission clauses;
+`dsBlockDoneVC_holds`), `DeflateStoredTailA` (first `high_water` update `ds_t2_vc`; state `DsTailA1`: segment
+A1 must give `DsTailB` after the `high_water` fix `DsHwStep`, i.e. the only invariant breakage allowed between
+the window copy and the update is `high_water < strstart`), `DeflateStoredTailC` (segment C split at the
+second `high_water` update, proved by `ds_t2_vc_gen`; states `DsHwPre`, `DsTailD`).
+
+Remaining named obligations (the only hypotheses of `deflateStoredSpec2`):
+* `DsTailA1VC`: `if (used) { ... }` (both branches, the slide, `block_start = strstart`) from `DsTailM1` to
+  `DsTailA1`. Ingredients: `DsTailM1` carries `StoredLoopExit` (so `StoredLoopState` at loop exit, which via
+  `ds_tailSt_of_loop` gives `DsTailSt`), `StoredLastFacts`, `StoredStrict` (for the `DsTailB` progress clause).
+  The source of the copy is the consumed input `next_in - used`: `StoredLoopState`'s `next_in` clause keeps the
+  entry pointer and `m.blocks ib = mE.blocks ib`, and `DeflateStoredPre` gives `Readable mE nInE aInE`.
+  Reuse `fw_slide_win` / `fwWin_transfer` for the window invariant.
+* `DsTailC1VC`: `have = window_size - strstart`, second slide, the `have` clamp, `if (have) { read_buf(...);
+  strstart += have; insert += ...; }`, ending in `DsHwPre (DsTailD ...)`.
+* `DsTailC2VC`: final section from `DsTailD`: `min_block`, `left`, the conditional `_tr_stored_block` +
+  `block_start += len` + `flush_pending`, `if (last) bi_used = 8;`, and the return value; returns go through
+  `ds_blockPost_of_tail` (+ `ds_tailSt_stwrite` / `ds_inv_setBiUsed` for `bi_used`); `r = 0` needs
+  `availOut' = 0 ∨ (availIn' = 0 ∧ flush = 0)` and the strict emission clause; `r = 2` needs `availOut' = 0`.
+  `DsTailD` (= `DsTailB` ∧ `last = 0`) may need strengthening for these.
+
+Precondition differences (`DeflateStoredPre2` vs the frozen `DeflateStoredPre`), to be folded into the
+consolidated spec: `DeflateStoredPre2 = DeflateStoredPre ∧ ∃ stBid flush, args = [.ptr stBid 0, .int .i32
+flush] ∧ DeflateStoredExtra prog.tags m stBid ∧ DsAccOk prog.tags m stBid`, i.e. three extra clauses:
+(S1) `last_flush ≠ -2`; (S2) `sym_next = 0`; (S3) `StreamAccumulatorsInit` of the stream (`DsAccOk`; the
+preferred fix is the `FlushPendingPost` strengthening instead).
 
 S3 note (round 5): `flushPendingSpec`'s proof (`DeflateResetFlush.lean`) does establish `total_out` readable
 internally (`hto_F`), but `dsSpecs` calls `flush_pending` through the frozen post, so the fact is not
@@ -90,10 +114,10 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 see S1-S3 in `Zlib.Proof.DeflateStoredSpec`. -/
 noncomputable def deflateStoredSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hT2 : DsTail2VC h userExt) :
+    (hA1 : DsTailA1VC h userExt) (hC1 : DsTailC1VC h userExt) (hC2 : DsTailC2VC h userExt) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_stored
       (DeflateStoredPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateStoredSpecOf h userExt (dsBodyAVC_of (dsBodyA2VC_of (dsBodyA3VC_holds h userExt)))
-    (dsBodyBVC_of (dsBodyB2VC_of (dsBodyB3VC_of (dsBodyB4VC_of (dsBodyB5VC_of (dsReadPreVC_holds h) (dsBodyB6VC_of (dsIterMemVC_of (dsIterStateVC_of (dsIterLoopVC_holds h))))))))) (dsTailVC_of hT2)
+    (dsBodyBVC_of (dsBodyB2VC_of (dsBodyB3VC_of (dsBodyB4VC_of (dsBodyB5VC_of (dsReadPreVC_holds h) (dsBodyB6VC_of (dsIterMemVC_of (dsIterStateVC_of (dsIterLoopVC_holds h))))))))) (dsTailVC_of (dsTail2VC_of (dsTailAVC_of hA1) (dsTailBVC_of (dsTailT4VC_of (dsBlockDoneVC_holds h))) (dsTailCVC_of hC1 hC2)))
 
 end Zlib.Proof

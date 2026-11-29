@@ -55,7 +55,7 @@ theorem IfFrame.step_st_local {ctx : IfCtx} {m m' : Mem} {os : OSState}
   have hsome_of_meta : ∀ b blk, ctx.mIn.blocks b = some blk → PreservesBlockMeta ctx.mIn m b →
       (m.blocks b).isSome = true := fun b blk hb hp => by
     obtain ⟨blk', hb', _⟩ := hp blk hb; rw [hb']; rfl
-  refine ⟨hlib', Nat.le_trans hf.next_le hnb, hf.os_eq, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlib', Nat.le_trans hf.next_le hnb, hf.os_eq, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hx hnw
     have hne : x ≠ ctx.iw.stBid := fun h => hnw (h ▸ hst_mw)
     have hm := hf.pres_other x hx hnw
@@ -90,6 +90,12 @@ theorem IfFrame.step_st_local {ctx : IfCtx} {m m' : Mem} {os : OSState}
     have hne : x ≠ ctx.iw.stBid := fun h => hnown (h ▸ ctx.st_mem_owned)
     exact (hf.head_meta x hx).trans
       (PreservesBlockMeta.of_blocks_eq (hun x (hsome_of_meta _ _ hm0 (hf.head_meta x hx)) hne))
+  · intro x hnone hs
+    cases hmx : m.blocks x with
+    | none =>
+      rcases Option.isSome_iff_exists.mp hs with ⟨blk, hb⟩
+      exact Nat.le_trans hf.next_le (heff.2.2.2.2.2 x blk hmx hb).1
+    | some _ => exact hf.new_ge x hnone (by rw [hmx]; rfl)
 
 /-- The core after a "state block only" effect (inflate_fixed), given the new flat state. -/
 theorem IfCore.step_st_local {ctx : IfCtx} {rv : IfRegs} {sf sf' : IfFields} {sv : IfStkVals}

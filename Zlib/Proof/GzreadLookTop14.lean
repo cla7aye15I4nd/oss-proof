@@ -30,7 +30,7 @@ theorem gzr_lookInitObl8_of9 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hs0 : readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0)
     (O : GzrLookInitObl9 prog gEnv m0 os0 m os gw.gzBid) :
     GzLookInitObl8 prog gEnv m0 os0 c2
-      (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid :=
+      (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid :=
   fun wantN hw rv1 rv2 m4 os4 hA h1 h2 m5 hS hsz vb hle base r m' os' hpo =>
     ⟨fun hr => gzr_initFailObl_of_W h hpre2 hpost2 rfl hp hs0 hA hS hpo hr,
       O wantN hw rv1 rv2 m4 os4 hA h1 h2 m5 hS hsz vb hle base r m' os' hpo⟩
@@ -48,13 +48,13 @@ noncomputable def gzrLookSpecTop14 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (OS : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
       ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0 →
       GzLookMainObl6 prog gEnv m0 os0 (gzLookSpecsC h userExt hi I2).toContracts
-        (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
+        (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
     (OT : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] → os.readBudget.isSome = true →
       ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0 →
       GzLookMainObl6 prog gEnv m0 os0 (gzLookSpecsC h userExt hi I2).toTermSpecs.toContracts
-        (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid) :
+        (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid) :
     FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Zlib.Gzread.gzreadTU_fn_gz_look
-      (GzLookPre prog gEnv m0 os0) (FrozenGzLookPost prog gEnv m0 os0) :=
+      (GzLookPre prog gEnv m0 os0) (GzrLookAt prog gEnv m0 os0) :=
   gzLookSpecTop13 h userExt hi I2
     (fun m os gw hp hs0 => gzr_lookInitObl8_of9 h
       (fun _ _ _ _ hp' => by show (gz_errorCoreSpec h userExt).spec.pre _ _ _; rw [(gz_errorCoreSpec h userExt).pre_eq]; exact hp')

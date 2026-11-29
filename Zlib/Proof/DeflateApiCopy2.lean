@@ -57,7 +57,8 @@ def DCopyBufSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     TypedCell prog.tags mc (.ptr db doff) (.structTy "z_stream_s") →
     (m0.blocks db).isNone = true → db ≠ os0.errnoBlk →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
+    (∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) → sb ∉ dw.ownedList →
     HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
@@ -77,7 +78,7 @@ theorem dCopyRestSeg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (annB : AnnStmt) (annTl : List AnnStmt)
     (hbuf : DCopyBufSeg h userExt (annB :: annTl)) :
     DCopyRestSeg h userExt (dcAllocAnn ++ annB :: annTl) := by
-  intro K mc os db doff sb soff dw hlib htc_d hm0_db hdb_ne_err htc_s hdw hsb_not hfresh hdb_ne_sb hdb_not_own hret
+  intro K mc os db doff sb soff dw hlib htc_d hm0_db hdb_ne_err htc_s hdw hdt_s hsb_not hfresh hdb_ne_sb hdb_not_own hret
   dsimp only [dcAllocAnn, dcAllocC, dcRestC, dcBodyList, deflateTU_fn_deflateCopy, annotateCStmtAux,
     annotateCStmtListAux, List.cons_append, List.nil_append]
   have hok_s := zStreamLayoutOK_of_init h
@@ -169,7 +170,7 @@ theorem dCopyRestSeg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     injection ha23 with ha2 ha3; injection ha2 with e1 e2; subst e1 e2
     injection ha3 with ha3'; injection ha3' with _ hn1; subst hn1
     obtain ⟨cblk1, hc_mc1, hwa⟩ := hwr_mc1 cBlk0 _ hc_some hrd
-    refine hbuf K mc os db doff sb soff dw cBid cblk1 m_mc hlib htc_d hm0_db hdb_ne_err htc_s hdw hsb_not hfresh
+    refine hbuf K mc os db doff sb soff dw cBid cblk1 m_mc hlib htc_d hm0_db hdb_ne_err htc_s hdw hdt_s hsb_not hfresh
       hdb_ne_sb hdb_not_own hc_none_mc hc_ge1 ?_ (fun x hx => (hoth_mc1 x hx).trans (hoth_c x hx)) hc_mc1
       ((hwa.1.2.2.2.1).trans hc_k) ((hwa.1.2.2.1).trans hc_p) (by rw [hwa.1.1]; exact hcsz) ((hwa.1.2.1).trans hc_al)
       (by rw [hwa.1.2.2.2.2]; exact hc_ba16) ?_ hret

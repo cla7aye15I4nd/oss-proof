@@ -5,24 +5,19 @@ import Zlib.Proof.InflateMainHeadCrc
 /-!
 # `Zlib.Proof.InflateMainHeadCase` — `case HEAD:` of `inflate()` (current top of the header work)
 
-## Hand-off (round 4)
-Loop invariant: `IfLoopInvL` is `abbrev` for the shared `IfLoopInvS` (`InflateMainTerm`);
-`IfHeadOk` (Base) = `InflateHeaderReady` at the current memory + the relaxed `IfHead.headFix`
-(`HdrFix`); `IfLoopInvL.mk'` builds `IfHead` (incl. `entry` by auto-param, `lf` explicit).
-`HdrState` / `HeadEntry` carry `ws : sf.wsize.toNat = ctx.wsize0` (from `IfHead.lf`).
-
-Case theorems (all compile, 0 sorry / 0 axiom / 0 warnings; inputs: `IfHdrContracts` and, for
-every case that breaks to the loop head, `hTI : HdTotalsInv ctx` (G28)):
-* fully proved: HEAD `vc_head_case_all` (GzipArm), FLAGS `vc_flags_case`, TIME, OS, EXLEN
-  `vc_exlen_case_full` (ExlenNull), HCRC `vc_hcrc_case`, DICTID `vc_dictid_case`, LENGTH
-  `vc_length_case`, NAME `vc_name_case_full` / COMMENT `vc_comment_case_full` (NameStore; the
-  byte loop is annotated `hdStrInv` / `hdStrMeas`, which the switch annotation must use).
-* EXTRA `vc_extra_case_full` (ExtraMem): needs `IfMemcpyContract`, `hbud`, and the entry fact
-  `hlen` (`length ≤ extra_len`).
-* DICT `vc_dict_case_ret` (DictRet): `RESTORE()`, `total_in +=`, `return 2` proved against
-  `IfRetK`; open: `htot` (total_in readable after RESTORE) and `hpost` (`IfCallPost ctx 2` from
-  `HdDictRetPre`, i.e. `FrozenInflatePostL` for `Z_NEED_DICT`).
-* CHECK: not started (G17: `IfCore.left_le` is broken by `out -= left` until `out = left`).
+## Hand-off (round 5)
+Switch arms: `InflateMainHeadAll` gives one `IfArmOK ctx strict (ifSwitchList.drop (i+1)) v` per
+header/trailer mode (`hda_head`, `hda_flags`, `hda_time`, `hda_os`, `hda_exlen`, `hda_extra`,
+`hda_name`, `hda_comment`, `hda_hcrc`, `hda_dictid`, `hda_dict`, `hda_check`, `hda_length`), with the
+contract environment `ctx.contracts strict` and the uniform hypotheses
+`hTI : HdTotalsInv ctx` (G28), `hbud`, `hcrc : HdCrcC ctx strict` (G29: the shared `crc32` entry
+uses the definition's parameter types, the call site the prototype's). Fall-through arms carry
+the whole chain to the next `break` (FLAGS … HCRC; DICTID → DICT → TYPE via `if_step_type_ctx`;
+CHECK → LENGTH → DONE via `ifa_case_doneG`); NAME / COMMENT carry `hdStrInv` / `hdStrMeas` in
+their own `ann`. `IfCaseK` (Base) now owes `IfLeavePostG` at `inf_leave` and carries `tot`.
+Remaining hypotheses: `hda_dict` / `hda_dictid`: `HdDictPost ctx` (G30, `IfCallPostG ctx 2` at the
+`Z_NEED_DICT` return) and `HdPtrs0 ctx` (G31); `hda_check`: `HdChkMidVC` (G17: the statements
+`out -= left … BAD-check` between `NEEDBITS(32)` and `INITBITS()`).
 -/
 
 namespace Zlib.Proof.InflateMain

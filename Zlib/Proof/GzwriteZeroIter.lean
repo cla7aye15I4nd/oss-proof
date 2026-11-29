@@ -22,12 +22,12 @@ theorem gzZero_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     {userExt : ExtHandler} {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none) (hgl : ∀ i, cfg.gotoLoops i = none)
     {A : LoopAnn} (hl0 : cfg.loops 0 = some A)
     (C : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostW prog gEnv m0 os0))
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_comp" = some C.spec.toCallContract) {c : CallContract}
     (hc : contracts "memset" = some c) (hsym : c.sym = "memset") (hret : c.retTy = .ptr .void)
     (hpt : c.paramTys = [.ptr .void, .int .i32, .int .u64]) (hva : c.variadic = false)
     (hpre : c.pre = MemsetPre) (hpost : c.post = MemsetPost)
-    {kk : ContPost} {gz : BlockId}
+    {kk : ContPost} {gz : BlockId} {f : BitVec 32}
     {Z1 : Mem → OSState → Prop} {Z2 Z3 : Mem → OSState → BitVec 32 → Prop}
     {Z4 Z5 : Mem → OSState → BitVec 32 → BitVec 32 → Prop}
     (H1 : ∀ m os, Z1 m os → ∃ (vals : FieldVals) (sz s : Nat) (ib : BlockId),
@@ -35,8 +35,8 @@ theorem gzZero_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
       vals "skip" = some (.int .i64 (BitVec.ofInt 64 (s : Int))) ∧ vals "in" = some (.ptr ib 0) ∧
       sz < 2 ^ 32 ∧ s < 2 ^ 63 ∧
       ∀ nb : BitVec 32, nb.toNat = min sz s →
-        Z2 m os nb ∧
-        (MemsetPre m os [.ptr ib 0, .int .i32 (BitVec.ofInt 32 0), .int .u64 (BitVec.ofInt 64 (nb.toNat : Int))] ∧
+        (f = 0 → Z2 m os nb) ∧
+        (f ≠ 0 → MemsetPre m os [.ptr ib 0, .int .i32 (BitVec.ofInt 32 0), .int .u64 (BitVec.ofInt 64 (nb.toNat : Int))] ∧
           ∀ rv' m' os', MemsetPost m os [.ptr ib 0, .int .i32 (BitVec.ofInt 32 0),
             .int .u64 (BitVec.ofInt 64 (nb.toNat : Int))] rv' m' os' → Z2 m' os' nb))
     (H3 : ∀ m os nb, Z2 m os nb → ∃ (vals vz : FieldVals) (ib : BlockId),
@@ -49,7 +49,7 @@ theorem gzZero_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
           ∀ m2, StructAt prog.tags m2 gz 136 zStreamSchema true (vz1.set "next_in" (.ptr ib 0)) →
             MemMutRange m1 m2 gz 136 144 → Z3 m2 os nb)
     (H4 : ∀ m os nb, Z3 m os nb → GzCompPre prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0] ∧
-      ∀ (r : BitVec 32) m1 os1, GzCompPostW prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0] (.int .i32 r) m1 os1 →
+      ∀ (r : BitVec 32) m1 os1, GzCompPostC prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 0] (.int .i32 r) m1 os1 →
         ∃ (vz : FieldVals) (a : BitVec 32), StructAt prog.tags m1 gz 136 zStreamSchema true vz ∧
           vz "avail_in" = some (.int .u32 a) ∧ Z4 m1 os1 (nb - a) r)
     (H5 : ∀ m os n r, Z4 m os n r → ∃ (vx : FieldVals) (p : BitVec 64),
@@ -72,15 +72,15 @@ theorem gzZero_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
         v = Sem.ofIntCast .u32 (valIntNum .i32 (BitVec.ofInt 32 0)) → MemMutRange m m1 gz 144 148 →
         StructAt prog.tags m2 gz 136 zStreamSchema true ((vz.set "avail_in" v).set "next_in" (.ptr ib 0)) →
         MemMutRange m1 m2 gz 136 144 → kk.onReturn (.int .i32 (BitVec.ofInt 32 (-1))) m2 os)) :
-    ∀ m os nv rv (f : BitVec 32), Z1 m os →
+    ∀ m os nv rv, Z1 m os →
       vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kk
         { regs := (gzZeroRegsV gz nv rv (.int .i32 f)), stack := [], mem := m, os := os } (gzZeroIterBody cfg) := by
-  intro m os nv rv f hz1
+  intro m os nv rv hz1
   obtain ⟨s0, rest, hb, hl⟩ := gzZeroIterBody_eq hjoins hgl hl0
   rw [hb, vcStmtGen_block_cons_mk, ← hl]
   obtain ⟨vals, sz, s, ib, hsat, hvs, hvk, hvi, hsz, hs, Hn⟩ := H1 m os hz1
   refine gzZero_nAssign h hjoins hgl hl0 hsat hvs hvk hsz hs (fun nb hnb => ?_)
-  obtain ⟨hz2a, hmp, Hmp⟩ := Hn nb hnb
+  obtain ⟨hz2a, hmp⟩ := Hn nb hnb
   have K3 : ∀ m' os', Z2 m' os' nb →
       vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) (gzwKBlk kk 5)
         { regs := gzZeroRegsV gz (.int .u32 nb) rv (.int .i32 0), stack := [], mem := m', os := os' }
@@ -106,7 +106,8 @@ theorem gzZero_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     simp only [symState_exitBlock_mk, List.length, Nat.sub_self, List.drop, List.take, List.map, freeStack_nil]
     exact HQ hr
   refine gzZero_first h hjoins hgl hl0 hc hsym hret hpt hva hpre hpost hsat hvi (fun hf0 => ?_)
-    (fun _ => ⟨hmp, fun rv' m' os' hpo => K3 m' os' (Hmp rv' m' os' hpo)⟩)
-  subst hf0; exact K3 m os hz2a
+    (fun hf => ⟨(hmp hf).1, fun rv' m' os' hpo => K3 m' os' ((hmp hf).2 rv' m' os' hpo)⟩)
+  have hz2 := hz2a hf0
+  subst hf0; exact K3 m os hz2
 
 end Zlib.Proof

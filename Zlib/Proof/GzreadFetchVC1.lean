@@ -106,12 +106,12 @@ theorem gzr_fetch_vcFnSafeSplit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       h.base.globalEnv_eq]
     exact gzr_fetch_decl h (V.term m os gw hpre0 hbud)
 
-/-- Callee environment of `gz_fetch`: `gz_look` and `gz_decomp` against their coherent posts,
+/-- Callee environment of `gz_fetch`: `gz_look` against the pre-tied `GzrLookAt`, `gz_decomp` against its coherent post,
 `gz_load` against `FrozenGzLoadPostCoh`, `gz_room`, `gz_error`. -/
 noncomputable def gzrFetchSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (L : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_look
-      (GzLookPre prog gEnv m0 os0) (FrozenGzLookPostCoh prog gEnv m0 os0))
+      (GzLookPre prog gEnv m0 os0) (GzrLookAt prog gEnv m0 os0))
     (D : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_decomp
       (GzDecompPre prog gEnv m0 os0) (FrozenGzDecompPostCoh prog gEnv m0 os0))
     (LD : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_load

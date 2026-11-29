@@ -1,4 +1,4 @@
-import Zlib.Proof.GzreadLookSpec
+import Zlib.Proof.GzreadLookSpecAt
 
 /-! # `gz_look`: callee environment, top-level assembly and the `strm` declaration
 (`Zlib.Proof.GzreadLookVC1`) -/
@@ -83,10 +83,10 @@ structure GzLookBodyVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {us
     (specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)) : Prop where
   safe : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
     GzLookRestVC prog false specs.toContracts gEnv
-      (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid
+      (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid
   term : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] → os.readBudget.isSome = true →
     GzLookRestVC prog true specs.toTermSpecs.toContracts gEnv
-      (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid
+      (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid
 
 theorem gz_look_vcFnSafeSplit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
@@ -94,7 +94,7 @@ theorem gz_look_vcFnSafeSplit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (V : GzLookBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) specs) :
     vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gz_look
       (annotateCStmt {} gzreadTU_fn_gz_look.body) (annotateCStmt {} gzreadTU_fn_gz_look.body)
-      (GzLookPre prog gEnv m0 os0) (FrozenGzLookPost prog gEnv m0 os0) := by
+      (GzLookPre prog gEnv m0 os0) (GzrLookAt prog gEnv m0 os0) := by
   intro m os args _ _ hpre
   have hpre0 := hpre
   obtain ⟨gw, rfl, _⟩ := hpre
@@ -125,7 +125,7 @@ noncomputable def gzLookSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       (GzRoomPre prog gEnv m0 os0) (GzRoomPost prog))
     (V : GzLookBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzLookSpecs h userExt hi I2 A R)) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_look
-      (GzLookPre prog gEnv m0 os0) (FrozenGzLookPost prog gEnv m0 os0) :=
-  gzLookSpecOfVC h userExt (gzLookSpecs h userExt hi I2 A R) {} {} (gz_look_vcFnSafeSplit h _ V)
+      (GzLookPre prog gEnv m0 os0) (GzrLookAt prog gEnv m0 os0) :=
+  Zlib.Proof.Gzread.gzrLookSpecOfVCAt h userExt (gzLookSpecs h userExt hi I2 A R) {} {} (gz_look_vcFnSafeSplit h _ V)
 
 end Zlib.Proof

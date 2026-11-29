@@ -1,4 +1,4 @@
-import Zlib.Proof.DeflateMainBusy
+import Zlib.Proof.DeflateMainBoundary
 
 /-!
 # `deflate()` segment 3b (`Zlib.Proof.DeflateMainInitIf`): the `if (s->status == INIT_STATE) { … }` split
@@ -26,16 +26,6 @@ def dmInitIf : AnnStmt := match dmStmts.drop 11 with | s :: _ => s | [] => .bloc
 def dmInitCond : CExpr := match dmInitIf with | .ifStmt c _ _ => c | _ => .lit 0
 def dmInitThen : AnnStmt := match dmInitIf with | .ifStmt _ t _ => t | x => x
 
-/-- Memory after the INIT_STATE block when it falls through: unchanged (status was not `INIT_STATE`), or
-the zlib header was emitted and flushed completely (`pending = 0`, `status = BUSY_STATE`). -/
-def DM7St (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m5 m6 : Mem) (os : OSState)
-    (sb : BlockId) (soff : Int64) (st : BlockId) : Prop :=
-  (m6 = m5 ∧ readIntField? prog.tags m5 (.ptr st 0) "internal_state" "status" ≠ some 42) ∨
-  (readIntField? prog.tags m5 (.ptr st 0) "internal_state" "status" = some 42 ∧
-    readIntField? prog.tags m6 (.ptr st 0) "internal_state" "status" = some 113 ∧
-    readNatField? prog.tags m6 (.ptr st 0) "internal_state" "pending" = some 0 ∧
-    ∃ mh, FrozenFlushPendingPost prog gEnv m0 os0 mh os [.ptr sb soff] .void m6 os)
-
 /-- Named hypothesis (segment 3b body): the INIT_STATE zlib-header block, entered with `status == INIT_STATE`. -/
 def DMInitBlk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -60,7 +50,7 @@ def DMInitBlk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     ∀ m5, DM6St prog m4 m5 st → DeflateStateInv prog.tags gEnv m5 (.ptr sb soff) dw →
     readIntField? prog.tags m5 (.ptr st 0) "internal_state" "status" = some 42 →
     vcStmtGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
-      (kJoinOf (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf) (fun s' => ∃ m6, DM7St prog gEnv m0 os0 m5 m6 os sb soff st ∧ DeflateStateInv prog.tags gEnv m6 (.ptr sb soff) dw ∧ s' = { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m6, os := os })) { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m5, os := os } dmInitThen
+      (kJoinOf (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf) (fun s' => ∃ m6, DMGzPre prog gEnv m0 os0 m3 m6 os sb soff flush dw lf ∧ DeflateStateInv prog.tags gEnv m6 (.ptr sb soff) dw ∧ s' = { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m6, os := os })) { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m5, os := os } dmInitThen
 
 /-- Named hypothesis (segments 3c–5): the body after the INIT_STATE block (`dmStmts.drop 12`). -/
 def DM7Tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -84,19 +74,21 @@ def DM7Tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (readField? prog.tags m4 (.ptr st 0) "internal_state" "status" ≠ some (.int .i32 (BitVec.ofInt IntKind.i32.bits 666)) ∨
       readNatField? prog.tags m4 (.ptr sb soff) "z_stream_s" "avail_in" = some 0) →
     ∀ m5, DM6St prog m4 m5 st → DeflateStateInv prog.tags gEnv m5 (.ptr sb soff) dw →
-    ∀ m6, DM7St prog gEnv m0 os0 m5 m6 os sb soff st → DeflateStateInv prog.tags gEnv m6 (.ptr sb soff) dw →
+    ∀ m6, DMGzPre prog gEnv m0 os0 m3 m6 os sb soff flush dw lf → DeflateStateInv prog.tags gEnv m6 (.ptr sb soff) dw →
     vcStmtListGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
       (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf) { regs := dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m6, os := os } (dmStmts.drop 12)
 
 theorem dm6Tail_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hib : DMInitBlk h userExt B) (ht7 : DM7Tail h userExt B) :
-    DM6Tail h userExt B := by
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hm5 : DMMidOf5 prog gEnv m0 os0) (hib : DMInitBlk h userExt B)
+    (ht7 : DM7Tail h userExt B) : DM6Tail h userExt B := by
   intro m mc m3 os sb soff flush st lf hpre hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 m4 h4 hfc
     m5 h6 hinv5
   have hib' := hib m mc m3 os sb soff flush st lf hpre hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3
     m4 h4 hfc m5 h6 hinv5
   have ht7' := ht7 m mc m3 os sb soff flush st lf hpre hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3
+    m4 h4 hfc m5 h6 hinv5
+  have hm5' := hm5 m mc m3 os sb soff flush st lf hpre hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3
     m4 h4 hfc m5 h6 hinv5
   subst hdw
   have hok_d := internalStateLayoutOK_of_init h
@@ -106,7 +98,7 @@ theorem dm6Tail_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsplit : dmStmts.drop 11 = dmInitIf :: dmStmts.drop 12 := by rfl
   have hif : dmInitIf = .ifStmt dmInitCond dmInitThen none := by rfl
   rw [hsplit, hif]
-  refine vcStmtListGen_if_join (fun s' => ∃ m6, DM7St prog gEnv m0 os0 m5 m6 os sb soff dw.stBid ∧ DeflateStateInv prog.tags gEnv m6 (.ptr sb soff) dw ∧ s' = { regs := dmRegs3 sb soff flush dw.stBid (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m6, os := os }) ?_ ?_
+  refine vcStmtListGen_if_join (fun s' => ∃ m6, DMGzPre prog gEnv m0 os0 m3 m6 os sb soff flush dw lf ∧ DeflateStateInv prog.tags gEnv m6 (.ptr sb soff) dw ∧ s' = { regs := dmRegs3 sb soff flush dw.stBid (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m6, os := os }) ?_ ?_
   rotate_left
   · rintro s' ⟨m6, h7, hi6, rfl⟩; exact ht7' m6 h7 hi6
   dsimp only [dmInitCond, dmInitIf, dmStmts, deflateMainAnn, deflateTU_fn_deflate, annotateCStmt,
@@ -131,6 +123,6 @@ theorem dm6Tail_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       not_false_eq_true, true_implies]
     have hne : readIntField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "status" ≠ some 42 := by
       rw [hsv]; intro e; exact hc (hs42.mpr (Option.some.inj e))
-    first | exact ⟨m5, Or.inl ⟨rfl, hne⟩, hinv5, rfl⟩ | exact ⟨m5, Or.inl ⟨rfl, hne⟩, hinv5⟩
+    first | exact ⟨m5, hm5' hne, hinv5, rfl⟩ | exact ⟨m5, hm5' hne, hinv5⟩
 
 end Zlib.Proof

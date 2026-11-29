@@ -536,6 +536,6 @@ noncomputable def deflateFastSpec_closedAll6 {prog : Prog} {gEnv : Env} {m0 : Me
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   deflateFastSpec_closedAll5 h userExt hHdrSmall insInv insMeas
-    (fastAfterIns_of h userExt _ _ _ _ hNZ (fastLitIns_holds h userExt _ _ _)) h3
+    (fastAfterIns_of h userExt _ _ _ _ hNZ (fastLitIns_holds h userExt _ _ _ _)) h3
 
 end Zlib.Proof

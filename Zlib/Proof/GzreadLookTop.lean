@@ -34,7 +34,7 @@ theorem gzLookMain_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
     (hpt : c.paramTys = gzreadTU_fn_gz_avail.params.map (·.ty)) (hva : c.variadic = false)
     (hpre_c : GzAvailPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] → c.pre m os [.ptr gw.gzBid 0])
     (hpost_c : ∀ m os args rv m' os', c.post m os args rv m' os' → FrozenGzAvailPostE prog gEnv m0 os0 m os args rv m' os')
-    (hk : k.onReturn = fun rv m' os' => FrozenGzLookPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os')
+    (hk : k.onReturn = fun rv m' os' => GzrLookAt prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os')
     (hp : GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0])
     (hsz : readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz) (hs0 : sz ≠ 0)
     (O : GzLookMainObl prog gEnv m0 os0 strict contracts k m os gw.gzBid) :
@@ -65,21 +65,21 @@ noncomputable def gzLookSpecTop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (IS : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
       readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0 →
       GzLookRestVC prog false (gzLookSpecsC h userExt hi I2).toContracts gEnv
-        (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
+        (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
     (IT : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] → os.readBudget.isSome = true →
       readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0 →
       GzLookRestVC prog true (gzLookSpecsC h userExt hi I2).toTermSpecs.toContracts gEnv
-        (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
+        (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
     (OS : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
       ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0 →
       GzLookMainObl prog gEnv m0 os0 false (gzLookSpecsC h userExt hi I2).toContracts
-        (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
+        (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
     (OT : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] → os.readBudget.isSome = true →
       ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0 →
       GzLookMainObl prog gEnv m0 os0 true (gzLookSpecsC h userExt hi I2).toTermSpecs.toContracts
-        (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid) :
+        (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid) :
     FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) Zlib.Gzread.gzreadTU_fn_gz_look
-      (GzLookPre prog gEnv m0 os0) (FrozenGzLookPost prog gEnv m0 os0) :=
+      (GzLookPre prog gEnv m0 os0) (GzrLookAt prog gEnv m0 os0) :=
   let A := gzAvailSpecClosed h userExt
   gzLookSpec h userExt hi I2 A (gzRoomSpec h userExt)
     (gzLookBodyVC_of h _ IS

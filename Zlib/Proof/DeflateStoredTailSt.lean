@@ -84,7 +84,7 @@ theorem ds_blockPost_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hT : DsTailSt prog gEnv m0 os0 mE m os stBid flush)
     (hr : r.toInt = 0 ∨ r.toInt = 1 ∨ r.toInt = 2 ∨ r.toInt = 3)
     (hret : ∀ (dw : DeflateWitness) sb soff aInE aIn aOE aOut look mav,
-      stBid = dw.stBid →
+      stBid = dw.stBid → DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
       readField? prog.tags mE (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
       readNatField? prog.tags mE (.ptr sb soff) "z_stream_s" "avail_in" = some aInE →
       readNatField? prog.tags mE (.ptr sb soff) "z_stream_s" "avail_out" = some aOE →
@@ -122,7 +122,7 @@ theorem ds_blockPost_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hmav : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "match_available" = some mavS.toNat :=
     readNatField?_of_readIntField?_nonneg q4 (by rcases c7 with h | h <;> omega)
   obtain ⟨pend, hpd, r1, r2, r3, r4, r5, r6⟩ :=
-    hret dw sb soff aInE aIn aOE aOut lkS mavS.toNat rfl hstrmE raiE raoE rai rao q7 hmav
+    hret dw sb soff aInE aIn aOE aOut lkS mavS.toNat rfl hinv hstrmE raiE raoE rai rao q7 hmav
   have hsub8 : ∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method",
       "last_flush"] : List String) → fld ∈ dsTailFixed := by
     intro fld hf

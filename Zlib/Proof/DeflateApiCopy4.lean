@@ -35,7 +35,8 @@ def DCopyFreeSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     TypedCell prog.tags mc (.ptr db doff) (.structTy "z_stream_s") →
     (m0.blocks db).isNone = true → db ≠ os0.errnoBlk →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
+    (∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) → sb ∉ dw.ownedList →
     HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
@@ -77,7 +78,8 @@ def DCopyContSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     TypedCell prog.tags mc (.ptr db doff) (.structTy "z_stream_s") →
     (m0.blocks db).isNone = true → db ≠ os0.errnoBlk →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
+    (∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) → sb ∉ dw.ownedList →
     HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
@@ -123,10 +125,10 @@ local macro "dc_rd" : tactic => `(tactic| first
 macro "dc_disj" : tactic => `(tactic| first | exact Or.inl rfl | exact Or.inr (Or.inl rfl) | exact Or.inr (Or.inr (Or.inl rfl)) | exact Or.inr (Or.inr (Or.inr rfl)))
 
 set_option hygiene false in
-macro "dc_free" : tactic => `(tactic| exact hfree K _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hlib htc_d hm0_db hdb_ne_err htc_s hdw hsb_not hfresh hdb_ne_sb hdb_not_own hc_none hc_ge hnb hoth hcb hck hcp hcsz hcal hcba hcby r_ws r_hs r_lb hca1 hmut1 hca2 hmut2 hca3 hmut3 hca4 hmut4 hsB (by dc_disj) hret)
+macro "dc_free" : tactic => `(tactic| exact hfree K _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hlib htc_d hm0_db hdb_ne_err htc_s hdw hdt_s hsb_not hfresh hdb_ne_sb hdb_not_own hc_none hc_ge hnb hoth hcb hck hcp hcsz hcal hcba hcby r_ws r_hs r_lb hca1 hmut1 hca2 hmut2 hca3 hmut3 hca4 hmut4 hsB (by dc_disj) hret)
 
 set_option hygiene false in
-macro "dc_cont" : tactic => `(tactic| exact hcont _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hlib htc_d hm0_db hdb_ne_err htc_s hdw hsb_not hfresh hdb_ne_sb hdb_not_own hc_none hc_ge hnb hoth hcb hck hcp hcsz hcal hcba hcby r_ws r_hs r_lb hca1 hmut1 hca2 hmut2 hca3 hmut3 hca4 hmut4 hsB nofun nofun nofun nofun hret)
+macro "dc_cont" : tactic => `(tactic| exact hcont _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hlib htc_d hm0_db hdb_ne_err htc_s hdw hdt_s hsb_not hfresh hdb_ne_sb hdb_not_own hc_none hc_ge hnb hoth hcb hck hcp hcsz hcal hcba hcby r_ws r_hs r_lb hca1 hmut1 hca2 hmut2 hca3 hmut3 hca4 hmut4 hsB nofun nofun nofun nofun hret)
 
 macro "dc_ptrs" : tactic => `(tactic| simp only [show (dcFd "window").ty.decay.isPtr = true from rfl, show (dcFd "prev").ty.decay.isPtr = true from rfl, show (dcFd "head").ty.decay.isPtr = true from rfl, show (dcFd "pending_buf").ty.decay.isPtr = true from rfl, true_or, ↓reduceIte])
 
@@ -138,7 +140,7 @@ theorem dCopyCheckSeg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (annB : AnnStmt) (annTl : List AnnStmt)
     (hfree : DCopyFreeSeg h userExt) (hcont : DCopyContSeg h userExt (annB :: annTl)) :
     DCopyCheckSeg h userExt ((annotateCStmtAux {} 0 0 dcCheckC).1 :: annB :: annTl) := by
-  intro K mc os db doff sb soff dw cBid cblk mcp wsize hsize lit rvW rvP rvH rvB a1 m1 a2 m2 a3 m3 a4 m4 hlib htc_d hm0_db hdb_ne_err htc_s hdw hsb_not hfresh hdb_ne_sb hdb_not_own hc_none hc_ge hnb hoth hcb hck hcp hcsz hcal hcba hcby r_ws r_hs r_lb hca1 hmut1 hca2 hmut2 hca3 hmut3 hca4 hmut4 hsB hret
+  intro K mc os db doff sb soff dw cBid cblk mcp wsize hsize lit rvW rvP rvH rvB a1 m1 a2 m2 a3 m3 a4 m4 hlib htc_d hm0_db hdb_ne_err htc_s hdw hdt_s hsb_not hfresh hdb_ne_sb hdb_not_own hc_none hc_ge hnb hoth hcb hck hcp hcsz hcal hcba hcby r_ws r_hs r_lb hca1 hmut1 hca2 hmut2 hca3 hmut3 hca4 hmut4 hsB hret
   have hW := zcallocPost_rv hca1
   have hP := zcallocPost_rv hca2
   have hH := zcallocPost_rv hca3

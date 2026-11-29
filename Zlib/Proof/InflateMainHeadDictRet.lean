@@ -78,14 +78,14 @@ set_option linter.unusedSimpArgs false in
 /-- `hret` of `vc_dict_case`. -/
 theorem if_dict_return {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
-    (hc : IfCore ctx rv sf sv s) (hR : IfRetK ctx k)
+    (hc : IfCore ctx rv sf sv s) (hR : IfRetKG ctx k)
     (hput : rv.put = .null ∨ ∃ b o, rv.put = .ptr b o)
     (hnxt : rv.next = .null ∨ ∃ b o, rv.next = .ptr b o)
     (htot : ∀ s2, IfCore ctx rv (restoreFields rv sf) sv s2 → IfRestored ctx rv s2.mem →
       ∃ t : BitVec 64, Sem.readVal ctx.prog.tags s2.mem ctx.sb (Int64.ofInt (ctx.soff.toInt + ((16 : Nat) : Int)))
         hdULongTy = some (.int .u64 t))
     (hpost : ∀ s', HdDictRetPre ctx rv sf sv s' →
-      IfCallPost ctx (.int .i32 (BitVec.ofInt IntKind.i32.bits 2)) s'.exitFn s'.os) :
+      IfCallPostG ctx (.int .i32 (BitVec.ofInt IntKind.i32.bits 2)) s'.exitFn s'.os) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32)
       { k with normal := fun s' => s' = s } s dictRetAnn := by
   rcases s with ⟨regs, stk, m, os⟩
@@ -218,15 +218,16 @@ theorem vc_dict_case_ret {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (hctr : IfHdrContracts ctx contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (hTI : HdTotalsInv ctx)
-    (h : HdrState ctx n rv sf sv s) (hmode : sf.mode.toNat = 16190) (hR : IfRetK ctx k)
+    (h : HdrState ctx n rv sf sv s) (hmode : sf.mode.toNat = 16190) (hR : IfRetKG ctx k)
     (hput : rv.put = .null ∨ ∃ b o, rv.put = .ptr b o)
     (hnxt : rv.next = .null ∨ ∃ b o, rv.next = .ptr b o)
     (htot : ∀ s2, IfCore ctx rv (restoreFields rv sf) sv s2 → IfRestored ctx rv s2.mem →
       ∃ t : BitVec 64, Sem.readVal ctx.prog.tags s2.mem ctx.sb (Int64.ofInt (ctx.soff.toInt + ((16 : Nat) : Int)))
         hdULongTy = some (.int .u64 t))
     (hpost : ∀ s', HdDictRetPre ctx rv sf sv s' →
-      IfCallPost ctx (.int .i32 (BitVec.ofInt IntKind.i32.bits 2)) s'.exitFn s'.os)
+      IfCallPostG ctx (.int .i32 (BitVec.ofInt IntKind.i32.bits 2)) s'.exitFn s'.os)
     (hnext : ∀ s', ifMeas ctx s' < n → IfLoopInvS ctx (ifMeas ctx s') s' →
+      (∀ rv' sf' sv', IfCore ctx rv' sf' sv' s' → sf'.mode.toNat = 16191) →
       vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s' rest) :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (dictTail ++ rest) :=

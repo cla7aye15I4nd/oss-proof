@@ -230,7 +230,7 @@ theorem dmFinFlushPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     hni3, hai3, hno3, hao3, hni5, hai5, (hSF5 _ (by decide)).trans hno4, (hSN5 _ (by decide)).trans hao4',
     Nat.le_refl _, by omega,
     fun _ => rfl, fun h0 => absurd h0 (Nat.lt_irrefl _), fun h0 => absurd h0 (by omega), fun _ => ?_,
-    fun h0 => absurd h0 hAO, fun _ _ _ _ _ h0 => absurd h0 (by decide),
+    fun h0 => absurd h0 hAO, fun _ _ _ _ _ _ h0 => absurd h0 (by decide),
     fun _ _ _ _ => ⟨fun _ => Or.inr hTup, fun _ _ => hTup⟩,
     fun _ _ _ _ _ _ hs => absurd hst3 hs,
     fun _ _ _ => ⟨msgv, hmsgv, Or.inr hmsgok⟩,

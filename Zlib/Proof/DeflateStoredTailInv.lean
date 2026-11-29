@@ -21,7 +21,7 @@ theorem ds_inv_setBiUsed {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : Block
     (hrf : ∀ fld, fld ≠ "bi_used" →
       readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
         readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
-    (hrv : ∀ (off : Nat), 212 ≤ off → off < 5968 → ∀ (ty : CTy), off + sizeofTy tags ty ≤ 5968 →
+    (hrv : ∀ (off : Nat), 212 ≤ off → off < 5968 → ∀ (ty : CTy), off + sizeofTy tags ty ≤ 5944 →
       Sem.readVal tags m2 dw.stBid (Int64.ofNat off) ty = Sem.readVal tags m1 dw.stBid (Int64.ofNat off) ty)
     (hbu2 : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "bi_used" = some 8) :
     DeflateStateInv tags gEnv m2 (.ptr sb soff) dw := by

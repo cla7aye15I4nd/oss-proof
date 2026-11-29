@@ -28,6 +28,7 @@ structure LPV where
   wB : Nat → Nat
   wD : Nat → Nat
   dd : Nat → Nat
+  da : Nat → Nat
   qL : Nat → Nat
   qD : Nat → Nat
   qL16 : Nat
@@ -93,10 +94,11 @@ structure LPCons (DL DD : Nat) (v : LPV) : Prop where
   wubA : ∀ l, v.wA l ≤ 251 * v.hA l
   wubB : ∀ l, v.wB l ≤ 251 * v.hB l
   wubD : ∀ l, v.wD l ≤ 251 * v.hD l
-  fwA : ∀ l, l ≤ DL → fib (DL - l + 1) * v.hA l ≤ v.wA l
+  fwA : ∀ l, l ≤ DL → fib (DL - l + 1) * v.hA l ≤ v.wA l + fib (DL - l + 1) * v.da l
   fwB : ∀ l, l ≤ DL → fib (DL - l + 1) * v.hB l ≤ v.wB l
   fwD : ∀ l, l ≤ DD → fib (DD - l + 1) * v.hD l ≤ v.wD l + fib (DD - l + 1) * v.dd l
-  dummies : S11 v.dd ≤ 2
+  dummies : S11 v.dd ≤ if DD = 1 then 3 else 0
+  dummiesL : S11 v.da ≤ if DL = 1 then 3 else 0
   sumA : S11 v.wA = v.Lc
   sumB : S11 v.wB = v.M
   sumD : S11 v.wD = v.M

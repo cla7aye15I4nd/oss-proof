@@ -363,6 +363,25 @@ noncomputable def deflateMainSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (Or.inl rfl) hframe.heff hframe.ext hframe.mono hframe.drop hvc
 
 
+/-- M11 (copy of `M11HeadClause`, `DeflateBlocksFastInv`): every hash-head entry is `0` or ends a full
+`MIN_MATCH` before `strstart + lookahead`. -/
+def dmM11HeadClause (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
+  ∀ ss look hsize,
+    readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss →
+    readNatField? tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some look →
+    readNatField? tags m (.ptr dw.stBid 0) "internal_state" "hash_size" = some hsize →
+    ∀ i < hsize, ∃ hv : BitVec 16,
+      Sem.readVal tags m dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+      (hv.toNat = 0 ∨ hv.toNat + 3 ≤ ss + look)
+
+theorem dmM11_congr {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
+    (hst : m2.blocks dw.stBid = m1.blocks dw.stBid) (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
+    (h : dmM11HeadClause tags m1 dw) : dmM11HeadClause tags m2 dw := by
+  intro ss look hsize h1 h2 h3 i hi
+  rw [readNatField?_congr_block tags hst] at h1 h2 h3
+  obtain ⟨hv, e, hb⟩ := h ss look hsize h1 h2 h3 i hi
+  exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact e, hb⟩
+
 /-- The extra entry facts of `DeflatePreW` (to be folded into the shared invariant by the consolidated
 pass: M1, M3, S2, correction 10, correction 9). -/
 structure DMExtra (prog : Prog) (gEnv : Env) (m0 m : Mem) (args : List Val) : Prop where
@@ -387,6 +406,13 @@ structure DMExtra (prog : Prog) (gEnv : Env) (m0 m : Mem) (args : List Val) : Pr
     DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
     readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some 0 →
     readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending_out" = some (.ptr dw.pbufBid 0)
+  /-- M11 (from the block-function proofs; destined for the invariant like M1/M3). -/
+  m11 :
+  ∀ sb soff (flush : BitVec IntKind.i32.bits) dw, args = [.ptr sb soff, .int .i32 flush] →
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+    ∀ lvl mt, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "level" = some lvl →
+      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "matches" = some mt →
+      (lvl ≠ 0 ∨ mt = 0) → dmM11HeadClause prog.tags m dw
 
 /-- Locally strengthened precondition of `deflate()`. -/
 def DeflatePreW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

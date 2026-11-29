@@ -63,19 +63,19 @@ theorem gzLookBodyVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (IS : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
       readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0 →
       GzLookRestVC prog false specs.toContracts gEnv
-        (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
+        (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
     (MS : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
       ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0 →
       GzLookMainVC prog false specs.toContracts gEnv
-        (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
+        (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
     (IT : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] → os.readBudget.isSome = true →
       readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0 →
       GzLookRestVC prog true specs.toTermSpecs.toContracts gEnv
-        (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
+        (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid)
     (MT : ∀ m os (gw : GzWitness), GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] → os.readBudget.isSome = true →
       ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0 →
       GzLookMainVC prog true specs.toTermSpecs.toContracts gEnv
-        (fnEntryPost gzreadTU_fn_gz_look (FrozenGzLookPost prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid) :
+        (fnEntryPost gzreadTU_fn_gz_look (GzrLookAt prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) m os gw.gzBid) :
     GzLookBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) specs :=
   ⟨fun m os gw hp => gzLook_rest h hp (IS m os gw hp) (MS m os gw hp),
     fun m os gw hp hb => gzLook_rest h hp (IT m os gw hp hb) (MT m os gw hp hb)⟩

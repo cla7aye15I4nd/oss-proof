@@ -102,7 +102,8 @@ def DCopyCheckSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     TypedCell prog.tags mc (.ptr db doff) (.structTy "z_stream_s") →
     (m0.blocks db).isNone = true → db ≠ os0.errnoBlk →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw →
+    (∃ dt, readIntField? prog.tags mc (.ptr sb soff) "z_stream_s" "data_type" = some dt) → sb ∉ dw.ownedList →
     HeapBlocksFreshFromLib m0 os0 dw.ownedList → db ≠ sb → db ∉ dw.ownedList →
     mc.blocks cBid = none → mc.nextBlock ≤ cBid → mc.nextBlock ≤ mcp.nextBlock →
     (∀ x, x ≠ cBid → mcp.blocks x = mc.blocks x) →
@@ -138,7 +139,7 @@ theorem dCopyBufSeg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (annB : AnnStmt) (annTl : List AnnStmt)
     (hchk : DCopyCheckSeg h userExt (annB :: annTl)) :
     DCopyBufSeg h userExt (dcBufAllocAnn ++ annB :: annTl) := by
-  intro K mc os db doff sb soff dw cBid cblk mcp hlib htc_d hm0_db hdb_ne_err htc_s hdw hsb_not hfresh hdb_ne_sb
+  intro K mc os db doff sb soff dw cBid cblk mcp hlib htc_d hm0_db hdb_ne_err htc_s hdw hdt_s hsb_not hfresh hdb_ne_sb
     hdb_not_own hc_none hc_ge hnb hoth hcb hck hcp hcsz hcal hcba hcby hret
   have hok_d := internalStateLayoutOK_of_init h
   have hok_s := zStreamLayoutOK_of_init h
@@ -346,7 +347,7 @@ theorem dCopyBufSeg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsbM4 : m4.blocks sb = mcp.blocks sb :=
     (hmut4.2.1 sb hsb_ne).trans ((hkeep4 sb (by rw [hsbM3, hsbM0, hsb0]; rfl)).trans hsbM3)
   exact hchk K mc os db doff sb soff dw cBid cblk mcp wsize hsize lit rvW rvP rvH rvB a1 m1 a2 m2 a3 m3 a4 m4
-    hlib htc_d hm0_db hdb_ne_err htc_s hdw hsb_not hfresh hdb_ne_sb hdb_not_own hc_none hc_ge hnb hoth hcb hck hcp hcsz
+    hlib htc_d hm0_db hdb_ne_err htc_s hdw hdt_s hsb_not hfresh hdb_ne_sb hdb_not_own hc_none hc_ge hnb hoth hcb hck hcp hcsz
     hcal hcba hcby r_ws r_hs r_lb hca1 hmut1 hca2 hmut2 hca3 hmut3 hca4 hmut4 hsB4 hret
 
 end Zlib.Proof.DeflateApi

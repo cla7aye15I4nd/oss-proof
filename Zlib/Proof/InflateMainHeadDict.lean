@@ -306,6 +306,7 @@ theorem vc_dict_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
     (hret : vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32)
       { k with normal := fun s' => s' = s } s dictRetAnn)
     (hnext : ∀ s', ifMeas ctx s' < n → IfLoopInvS ctx (ifMeas ctx s') s' →
+      (∀ rv' sf' sv', IfCore ctx rv' sf' sv' s' → sf'.mode.toNat = 16191) →
       vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s' rest) :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (dictTail ++ rest) := by
@@ -328,6 +329,7 @@ theorem vc_dict_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
   have hfr := hfr3.trans hfr4
   obtain ⟨hlt, hinv'⟩ := hdr_type_brk' h hTI hc4 rfl rfl (h.msg.of_fr h.core.frame hfr)
     (h.headOk.of_fr hfr) (Nat.le_refl _) (Nat.le_refl _) rfl rfl
-  exact hnext s4 hlt hinv'
+  exact hnext s4 hlt hinv' (fun rv' sf' sv' hc' => (Option.some.inj (hc'.state_at.readNat_mode_b.symm.trans
+    hc4.state_at.readNat_mode_b)).trans (by dsimp only; decide))
 
 end Zlib.Proof.InflateMain

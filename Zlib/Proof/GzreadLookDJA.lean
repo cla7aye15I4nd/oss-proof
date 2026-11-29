@@ -15,7 +15,7 @@ theorem gzLook_dj_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (hpt : c.paramTys = gzreadTU_fn_gz_avail.params.map (·.ty)) (hva : c.variadic = false)
     (hpre_c : GzAvailPre prog gEnv m0 os0 m os [.ptr gz 0] → c.pre m os [.ptr gz 0])
     (hpost_c : ∀ m os args rv m' os', c.post m os args rv m' os' → FrozenGzAvailPostE prog gEnv m0 os0 m os args rv m' os')
-    (hk : k.onReturn = fun rv m' os' => FrozenGzLookPost prog gEnv m0 os0 m os [.ptr gz 0] rv m' os')
+    (hk : k.onReturn = fun rv m' os' => GzrLookAt prog gEnv m0 os0 m os [.ptr gz 0] rv m' os')
     (hp : GzLookPre prog gEnv m0 os0 m os [.ptr gz 0])
     (hsz : readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some sz) (hs0 : sz ≠ 0)
     (HR2 : ∀ r m' os' a', FrozenGzAvailPostE prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 r) m' os' → r.toInt ≠ -1 →
@@ -55,7 +55,7 @@ theorem gzLook_dj_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       exact ⟨r, hrv⟩)
     (fun m' os' hpo => by
       show k.onReturn _ m' os'
-      rw [hk]; exact frozenGzLookPost_of_avail hp0 hsz hspos (hpost_c _ _ _ _ _ _ hpo).1 (fun h0 => absurd h0 (by decide)))
+      rw [hk]; exact frozenGzLookPost_of_avail hp0 hsz hspos (hpost_c _ _ _ _ _ _ hpo) (fun h0 => absurd h0 (by decide)))
     (fun r m' os' hpo hr => ?_) (HTAIL junk a j1 hai)
   have hpoF := hpost_c _ _ _ _ _ _ hpo
   have hpoF0 := hpoF
@@ -83,6 +83,6 @@ theorem gzLook_dj_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     ha32', fun ha0 => ?_, fun hne => HR2 _ m' os' a' hpoF0 hr hai' hne⟩
   show k.onReturn _ m' os'
   rw [hk]
-  exact frozenGzLookPost_of_avail hp0 hsz hspos hpoF0.1 (fun _ => ⟨a, a', hai, hai', Or.inl ha0⟩)
+  exact frozenGzLookPost_of_avail hp0 hsz hspos hpoF0 (fun _ => ⟨a, a', hai, hai', Or.inl ha0⟩)
 
 end Zlib.Proof

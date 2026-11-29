@@ -20,17 +20,17 @@ theorem gzZeroRegsV_inj {gz gz' : BlockId} {n r f n' r' f' : Val}
   simp only [gzZeroRegsV, List.cons.injEq, Prod.mk.injEq, Val.ptr.injEq] at he
   exact he.1.2.1.1
 
-def gzZeroLoopInv (LI : BlockId → Mem → OSState → Mem → OSState → Prop)
+def gzZeroLoopInv (LI : BlockId → Mem → OSState → Mem → OSState → BitVec 32 → Prop)
     (μ : BlockId → Mem → OSState → Nat) : SymState → Nat → SymState → Prop := fun s0 n s =>
   ∀ gz, s0.regs = gzZeroRegsV gz .undef .undef (.int .i32 1) → n = μ gz s.mem s.os ∧ s.stack = [] ∧
-    ∃ (nv rv : Val) (f : BitVec 32), s.regs = gzZeroRegsV gz nv rv (.int .i32 f) ∧ LI gz s0.mem s0.os s.mem s.os
+    ∃ (nv rv : Val) (f : BitVec 32), s.regs = gzZeroRegsV gz nv rv (.int .i32 f) ∧ LI gz s0.mem s0.os s.mem s.os f
 
 def gzZeroMeas (μ : BlockId → Mem → OSState → Nat) (s : SymState) : Nat :=
   match s.regs.lookup "state" with
   | some (.ptr g _, _) => μ g s.mem s.os
   | _ => 0
 
-def gzZeroLoopAnn (LI : BlockId → Mem → OSState → Mem → OSState → Prop) (μ : BlockId → Mem → OSState → Nat) : LoopAnn :=
+def gzZeroLoopAnn (LI : BlockId → Mem → OSState → Mem → OSState → BitVec 32 → Prop) (μ : BlockId → Mem → OSState → Nat) : LoopAnn :=
   ⟨gzZeroLoopInv LI μ, gzZeroMeas μ⟩
 
 /-- The `gz_zero` loop body. -/
@@ -41,20 +41,21 @@ def gzZeroIterBody (cfg : AnnConfig) : AnnStmt :=
 
 theorem gzZero_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none) (hgl : ∀ i, cfg.gotoLoops i = none)
-    {LI : BlockId → Mem → OSState → Mem → OSState → Prop} {μ : BlockId → Mem → OSState → Nat}
+    {LI : BlockId → Mem → OSState → Mem → OSState → BitVec 32 → Prop} {μ : BlockId → Mem → OSState → Nat}
     {IF : BlockId → Mem → OSState → Mem → OSState → BitVec 64 → Prop}
     (hl0 : cfg.loops 0 = some (gzZeroLoopAnn LI μ))
     {contracts : ContractEnv} {K : ContPost} {gz : BlockId} {mm : Mem} {osm : OSState}
-    (hrefl : LI gz mm osm mm osm)
-    (HB : ∀ m os nv rv (f : BitVec 32), LI gz mm osm m os → ∀ kk : ContPost, kk.onReturn = K.onReturn →
-      (∀ m' os' nv' rv' (f' : BitVec 32) (vals : FieldVals) (sk : BitVec 64), IF gz m os m' os' sk → LI gz mm osm m' os' →
+    (hrefl : LI gz mm osm mm osm 1)
+    (HB : ∀ m os nv rv (f : BitVec 32), LI gz mm osm m os f → ∀ kk : ContPost, kk.onReturn = K.onReturn →
+      (∀ m' os' nv' rv' (f' : BitVec 32) (vals : FieldVals) (sk : BitVec 64), IF gz m os m' os' sk → LI gz mm osm m' os' f' →
         StructAt prog.tags m' gz 0 gzStateSchema true vals → vals "skip" = some (.int .i64 sk) →
         kk.normal { regs := (gzZeroRegsV gz nv' rv' (.int .i32 f')), stack := [], mem := m', os := os' }) →
       vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kk
         { regs := (gzZeroRegsV gz nv rv (.int .i32 f)), stack := [], mem := m, os := os } (gzZeroIterBody cfg))
-    (HT : ∀ m os m' os' (sk : BitVec 64), LI gz mm osm m os → IF gz m os m' os' sk → sk ≠ 0 →
+    (HT : ∀ m os (f : BitVec 32) m' os' (sk : BitVec 64), LI gz mm osm m os f → IF gz m os m' os' sk → sk ≠ 0 →
       μ gz m' os' < μ gz m os)
-    (HX : ∀ m' os', LI gz mm osm m' os' → K.onReturn (.int .i32 0) m' os') :
+    (HX : ∀ m' os' (f : BitVec 32) (vals : FieldVals), LI gz mm osm m' os' f → StructAt prog.tags m' gz 0 gzStateSchema true vals →
+      vals "skip" = some (.int .i64 0) → K.onReturn (.int .i32 0) m' os') :
     vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) K
       { regs := gzZeroRegs gz, stack := [], mem := mm, os := osm } ((gzZeroBodyList cfg).drop 5) := by
   unfold gzZeroIterBody at HB
@@ -92,9 +93,9 @@ theorem gzZero_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
     refine vcReturn_int rfl ?_
     dsimp only [SymState.exitFn, freeStack_nil]
-    exact HX m' os' hli'
+    exact HX m' os' _ vals hli' hsat hsk
   · refine vcBranch_int_ne_zero h0 ⟨?_, fun gz' he => ?_⟩
-    · rw [hn]; exact HT m1 os1 m' os' sk hli hif h0
+    · rw [hn]; exact HT m1 os1 fv m' os' sk hli hif h0
     · have := gzZeroRegsV_inj he; subst this
       exact ⟨rfl, rfl, _, _, _, rfl, hli'⟩
 

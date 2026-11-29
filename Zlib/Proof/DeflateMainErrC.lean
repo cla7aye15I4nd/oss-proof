@@ -92,7 +92,7 @@ theorem frozenDeflatePostC_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     hni, hai, hno, hao, (hS _ (by decide)).trans hni, (hSN _ (by decide)).trans hai, (hS _ (by decide)).trans hno,
     (hSN _ (by decide)).trans hao, Nat.le_refl _, Nat.le_refl _, fun _ => rfl,
     fun h => absurd h (Nat.lt_irrefl _), fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _),
-    fun _ => ⟨by omega, by omega⟩, fun _ _ _ _ _ h0 => by omega,
+    fun _ => ⟨by omega, by omega⟩, fun _ _ _ _ _ _ h0 => by omega,
     fun _ _ _ h => absurd h (Nat.lt_irrefl _),
     fun _ _ _ hao0 hne _ hst => hbuf hne _ _ hai hao hao0 dw hinv hst,
     fun _ _ _ => ⟨msgv, hmsgv, Or.inr hmsgok⟩,

@@ -1,5 +1,6 @@
 import Zlib.Proof.DeflateMainInitPsm
 import Zlib.Proof.DeflateMainRankErr
+import Zlib.Proof.DeflateMainLeadThen
 
 /-!
 # `deflate()` — `PutShortMSBPre2` for the zlib header (`Zlib.Proof.DeflateMainPsmPre`): `DMPsmPre` is proved.
@@ -91,7 +92,7 @@ theorem dmPsmPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · obtain ⟨_, _, _, _, _, _, _, _, _, _, bvI, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r13, _, _, _, _, _, _,
         _, k7, k8, _⟩ := hinv3.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
       have hrf := dm_rf_i32 hok_d rfl (by deflate_schema_field_tac) rfl r13
-      have hnat : readNatField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "bi_valid" = some bvI.toNat := by
+      have hnat : readNatField? prog.tags m4 (.ptr dw0.stBid 0) "internal_state" "bi_valid" = some bvI.toNat := by
         unfold readNatField?; rw [hrf]
         obtain ⟨k, rfl⟩ : ∃ k : Nat, bvI = k := ⟨bvI.toNat, by omega⟩
         simp [IntKind.signed, dm_toInt_small' k (by omega)]

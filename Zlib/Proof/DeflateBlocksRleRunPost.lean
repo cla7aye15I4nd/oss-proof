@@ -241,6 +241,6 @@ noncomputable def deflateRleSpec_closedAll7 {prog : Prog} {gEnv : Env} {m0 : Mem
       (trFlushBlockSpecF_closed h userExt hHdrSmall) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) rleScanInv rleScanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  deflateRleSpec_closedAll6 h userExt hHdrSmall (rleRunPostVC_holds h userExt _ _ _) hM
+  deflateRleSpec_closedAll6 h userExt hHdrSmall (rleRunPostVC_holds h userExt _ _ _ _) hM
 
 end Zlib.Proof

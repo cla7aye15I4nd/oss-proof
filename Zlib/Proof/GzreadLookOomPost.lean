@@ -16,7 +16,7 @@ theorem frozenGzLookPost_oom {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hpo : GzErrorCorePost prog gEnv m0 os0 (allocAt m2 sb hle (gzLookOomStr.utf8ByteSize + 1) 1 .ro .global base
       (fun i => .byte ((gzLookOomStr.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)) os2
       [.ptr gw.gzBid 0, .int .i32 (BitVec.ofInt 32 (-4)), .ptr sb 0] rv m'' os'') :
-    FrozenGzLookPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m'' os'' := by
+    GzrLookAt prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 (BitVec.ofInt 32 (-1))) m'' os'' := by
   obtain ⟨gwL, hargsL, hstepL, _, _⟩ := hp
   simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsL
   -- work with the precondition's witness `gwL`
@@ -162,13 +162,13 @@ theorem frozenGzLookPost_oom {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       · exact memNm b ha
     · intro size hs hpos
       rw [hsize''] at hs; cases hs; exact absurd hpos (Nat.lt_irrefl 0)
-  refine ⟨⟨gw, BitVec.ofInt 32 (-1), { gw with msg? := nm }, rfl, rfl, Or.inr (by decide),
+  refine ⟨gw, BitVec.ofInt 32 (-1), { gw with msg? := nm }, rfl, rfl, hstepL, Or.inr (by decide),
     fun hI => hI.tighten hinv3 hpos_eq hhave_eq, hpos_eq, hskip_eq, fun h0 _ => by rw [hhave_eq]; exact h0,
-    fun _ hr0 => absurd hr0 (by decide), fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, STEP,
-    fun hr0 => absurd hr0 (by decide)⟩, gw, { gw with msg? := nm }, rfl, STEP, _, _,
+    fun _ hr0 => absurd hr0 (by decide), fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, ⟨STEP, _, _,
     gzAv_osEff_congr (a2 := fun b => b ∈ ({ gw with msg? := nm } : GzWitness).ownedList ∧ b ∉ gw.ownedList)
       (f2 := fun b => b ∈ gw.ownedList ∧ b ∉ ({ gw with msg? := nm } : GzWitness).ownedList)
-      (fun b => ⟨fun ha => ?a1, fun hh => ?a2⟩) (fun b => ⟨fun hf => ?f1, fun hh => ?f2⟩) C, ?tch⟩
+      (fun b => ⟨fun ha => ?a1, fun hh => ?a2⟩) (fun b => ⟨fun hf => ?f1, fun hh => ?f2⟩) C, ?tch⟩,
+    fun hr0 => absurd hr0 (by decide)⟩
   case a1 =>
     rcases ha with ⟨ha, _⟩ | ha
     · exact ha.elim

@@ -21,37 +21,6 @@ theorem gzr_frozenStepPost_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     · cases hr
     · exact hb.elim
 
-/-- Witness-coherent `gz_decomp` post: the frozen post's step for the precondition's witness. -/
-def FrozenGzDecompPostCoh (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  GzDecompPost prog gEnv m0 os0 m os args ret m' os' ∧
-  ∀ gw, args = [.ptr gw.gzBid 0] → GzReadStepPre prog gEnv m0 os0 m os gw →
-    ∃ gw' nextOut, readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "next_out" = some nextOut ∧
-      FrozenGzReadStepPostCore false prog gEnv m0 os0 m os gw (fun b => PtrBlock nextOut = some b) m' os' gw'
-
-theorem frozenGzDecompPost_of_coh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
-    (hp : GzDecompPre prog gEnv m0 os0 m os args) (h : FrozenGzDecompPostCoh prog gEnv m0 os0 m os args ret m' os') :
-    FrozenGzDecompPost prog gEnv m0 os0 m os args ret m' os' := by
-  obtain ⟨gw, _, _, _, hargs, hstep, _⟩ := hp
-  obtain ⟨gw', nextOut, hno, hst⟩ := h.2 gw hargs hstep
-  exact ⟨h.1, gw, gw', nextOut, hargs, hno, hst⟩
-
-/-- Witness-coherent `gz_fetch` post. -/
-def FrozenGzFetchPostCoh (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  GzFetchPost prog gEnv m0 os0 m os args ret m' os' ∧
-  ∀ gw, args = [.ptr gw.gzBid 0] → GzReadStepPre prog gEnv m0 os0 m os gw →
-    ∃ gw', FrozenGzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m' os' gw'
-
-theorem frozenGzFetchPost_of_coh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
-    (hp : GzFetchPre prog gEnv m0 os0 m os args) (h : FrozenGzFetchPostCoh prog gEnv m0 os0 m os args ret m' os') :
-    FrozenGzFetchPost prog gEnv m0 os0 m os args ret m' os' := by
-  obtain ⟨gw, hargs, hstep, _⟩ := hp
-  obtain ⟨gw', hst⟩ := h.2 gw hargs hstep
-  exact ⟨h.1, gw, gw', hargs, hst⟩
-
 /-- `gz_fetch` loop invariant relative to the entry `(m, os, gw)`: the current state satisfies the
 step precondition for `gw1`, the composed step from the entry, and `pos`/`skip`/budget bookkeeping. -/
 def GzrFetchInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState) (gw : GzWitness)
@@ -108,24 +77,16 @@ theorem gzr_fetchInv_decomp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       GzReadStepPre prog gEnv m0 os0 m2 os2 gw2) :
     ∃ gw2, GzrFetchInv prog gEnv m0 os0 m os gw m2 os2 gw2 := by
   obtain ⟨S1, F1, p1, s1, b1, b2⟩ := I
-  obtain ⟨gw2, nextOut, _, hC⟩ := H.2 gw1 rfl S1
+  obtain ⟨r, gw2, nextOut, _, ⟨_, _, _, _, W⟩, _, hC⟩ := H gw1 rfl S1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hpos, hskip, _, _, _, _, hb1, hb2, _⟩ := W
   obtain ⟨F2, S2⟩ := U gw2 nextOut hC
-  obtain ⟨gwA, r, gwB, _, _, _, _, hargs, _, _, _, _, _, _, _, _, _, _, _, hpos, hskip, _, _, _, _, hb1, hb2,
-    hcore⟩ := H.1
-  simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs
-  have hA : gwA.gzBid = gw1.gzBid := hargs.symm
-  have hB : gwB.gzBid = gw1.gzBid := hcore.2.2.1.trans hA
-  have h2 : gw2.gzBid = gw1.gzBid := hC.1.2.2.1
   have hown : ∀ b ∈ gw.ownedList, (m.blocks b).isSome = true := fun b hb => by
     obtain ⟨blk, h1, _⟩ := hstep0.2.1.owned_heap b hb; rw [h1]; rfl
-  rw [hB, ← h2] at hpos hskip
-  rw [hA, ← h2] at hpos hskip
-  refine ⟨gw2, S2, frozenGzReadStepPost_trans hown F1 F2, ?_, ?_, fun rb hb => ?_, fun hb => hb2 (b2 hb)⟩
-  · rw [hpos, h2]; exact p1
-  · rw [hskip, h2]; exact s1
-  · obtain ⟨rb1, e1, e2⟩ := b1 rb hb
-    obtain ⟨rb2, e3, e4⟩ := hb1 rb1 e1
-    exact ⟨rb2, e3, Nat.le_trans e4 e2⟩
+  refine ⟨gw2, S2, frozenGzReadStepPost_trans hown F1 F2, hpos.trans p1, hskip.trans s1, fun rb hb => ?_,
+    fun hb => hb2 (b2 hb)⟩
+  obtain ⟨rb1, e1, e2⟩ := b1 rb hb
+  obtain ⟨rb2, e3, e4⟩ := hb1 rb1 e1
+  exact ⟨rb2, e3, Nat.le_trans e4 e2⟩
 
 /-- Dropping an extra modified set whose blocks are owned (before or after) and not stack blocks. -/
 theorem gzr_frozenStep_shrinkExtra {cX : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
