@@ -350,11 +350,14 @@ theorem fastS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         exact dbK3_clause_of_m11 hinvS (hg e a c)
       have hpre1K := hpre1
       obtain ⟨⟨⟨_, sPtr1, flp1, strmPtr1, sb1, soff1, dw1, _, _, _, _, hargs1, hsp1, hstrmp1, _, _, _, hinv1, _⟩,
-        _⟩, _⟩ := hpre1K
+        sPL, flL, lvL, hargsL, hlvL, hlvL0, _⟩, _⟩ := hpre1K
       subst hsp1 hstrmp1
       have hst1 : dw1.stBid = dw.stBid := by
         simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs1; exact hargs1.1.symm
-      have hc1 := a.1 m os dw.stBid m1 os hpo hc0 sb1 soff1 dw1 hst1 hinv1
+      have eL := (List.cons.inj hargsL).1
+      subst eL
+      have hc1 := a.1 m os dw.stBid m1 os hpo hc0
+        (fun lv hl => by have := Option.some.inj (hlvL.symm.trans hl); omega) sb1 soff1 dw1 hst1 hinv1
       have hM1 := dbK3_m11_of_clause hinv1 hc1
       rw [hst1] at hM1
       exact hM1

@@ -3647,6 +3647,70 @@ theorem GzWriteRest.of_in_none {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {
   obtain ⟨_, _, _, _, hinw, _⟩ := hwrite ⟨hpos, e2⟩
   rw [hin] at hinw; cases hinw
 
+/-- Pending-skip rest point of a live handle (all modes): a pending seek (`skip ≠ 0`) has an empty output
+buffer (`x.have = 0`). False inside `gz_skip`, and inside `gzungetc` / `gzdirect` between the look-ahead and
+the skip, hence carried by `ZlibInv` (rest point), not by the working `GzStateInvBase`. Write handles satisfy it
+through `x.have = 0`. -/
+def GzReadRest (tags : TypeEnv) (m : Mem) (gz : BlockId) : Prop :=
+  ∀ skip xHave, readIntField? tags m (.ptr gz 0) "gz_state" "skip" = some skip →
+    readNatField? tags m (.ptr gz 0) "gzFile_s" "have" = some xHave → skip ≠ 0 → xHave = 0
+
+theorem GzReadRest.of_reads {tags : TypeEnv} {m m' : Mem} {gz : BlockId} (h : GzReadRest tags m gz)
+    (hs : readIntField? tags m' (.ptr gz 0) "gz_state" "skip" = readIntField? tags m (.ptr gz 0) "gz_state" "skip")
+    (hh : readNatField? tags m' (.ptr gz 0) "gzFile_s" "have" = readNatField? tags m (.ptr gz 0) "gzFile_s" "have") :
+    GzReadRest tags m' gz := by
+  intro skip xh hsk hxh; rw [hs] at hsk; rw [hh] at hxh; exact h skip xh hsk hxh
+
+theorem GzReadRest.congr_block {tags : TypeEnv} {m m' : Mem} {gz : BlockId}
+    (hgz : m'.blocks gz = m.blocks gz) (h : GzReadRest tags m gz) : GzReadRest tags m' gz :=
+  h.of_reads (readIntField?_congr_block tags hgz) (readNatField?_congr_block tags hgz)
+
+/-- Re-establishment from `skip = 0` alone. -/
+theorem GzReadRest.of_skip0 {tags : TypeEnv} {m : Mem} {gz : BlockId}
+    (hs : readIntField? tags m (.ptr gz 0) "gz_state" "skip" = some 0) : GzReadRest tags m gz := by
+  intro skip _ hsk _ hne; rw [hs] at hsk; cases hsk; exact absurd rfl hne
+
+/-- Re-establishment from `x.have = 0` alone. -/
+theorem GzReadRest.of_have0 {tags : TypeEnv} {m : Mem} {gz : BlockId}
+    (hh : readNatField? tags m (.ptr gz 0) "gzFile_s" "have" = some 0) : GzReadRest tags m gz := by
+  intro _ xh _ hxh _; rw [hh] at hxh; cases hxh; rfl
+
+/-- From the two values. -/
+theorem GzReadRest.of_vals {tags : TypeEnv} {m : Mem} {gz : BlockId} {skip : Int} {xHave : Nat}
+    (hs : readIntField? tags m (.ptr gz 0) "gz_state" "skip" = some skip)
+    (hh : readNatField? tags m (.ptr gz 0) "gzFile_s" "have" = some xHave) (himp : skip ≠ 0 → xHave = 0) :
+    GzReadRest tags m gz := by
+  intro sk xh hsk hxh hne; rw [hs] at hsk; cases hsk; rw [hh] at hxh; cases hxh; exact himp hne
+
+/-- A handle without an input buffer (fresh from `gz_open`, `size = 0`) has `x.have = 0`. -/
+theorem GzReadRest.of_in_none {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
+    (hinv : GzStateInvBase tP cX cI tags gEnv m gw) (hin : gw.in? = none) : GzReadRest tags m gw.gzBid := by
+  intro _ xh _ hxh _
+  rcases hinv with ⟨_, _, _, _, mode, _, size, _, _, _, _, _, _, _, _, xHave, _,
+    _, _, _, _, _, _, _, _, _, _, _, f12, _, b1, _, _, _, _, _, _, _, _, _, _, _, hsz0, hread, hwrite⟩
+  have e : xHave = xh := Option.some.inj (f12.symm.trans hxh)
+  subst e
+  rcases Nat.eq_zero_or_pos size with h0 | hpos
+  · exact (hsz0 h0).2.2.2.1
+  · rcases b1 with hr | hw
+    · obtain ⟨_, _, _, _, _, _, hinw, _⟩ := hread ⟨hpos, hr⟩
+      rw [hin] at hinw; cases hinw
+    · obtain ⟨_, _, _, _, hinw, _⟩ := hwrite ⟨hpos, hw⟩
+      rw [hin] at hinw; cases hinw
+
+/-- The two rest points of a registered `gzFile` (W3 `GzWriteRest` and the pending-skip `GzReadRest`),
+carried together by `ZlibInv`. -/
+def GzRest (tags : TypeEnv) (m : Mem) (gz : BlockId) : Prop :=
+  GzWriteRest tags m gz ∧ GzReadRest tags m gz
+
+theorem GzRest.congr_block {tags : TypeEnv} {m m' : Mem} {gz : BlockId}
+    (hgz : m'.blocks gz = m.blocks gz) (h : GzRest tags m gz) : GzRest tags m' gz :=
+  ⟨h.1.congr_block hgz, h.2.congr_block hgz⟩
+
+theorem GzRest.of_in_none {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
+    (hinv : GzStateInvBase tP cX cI tags gEnv m gw) (hin : gw.in? = none) : GzRest tags m gw.gzBid :=
+  ⟨GzWriteRest.of_in_none hinv hin, GzReadRest.of_in_none hinv hin⟩
+
 private theorem gzRest_bounds {o o' a size want : Nat} (hle : o + a ≤ size) (hle' : o' + a ≤ 2 * size)
     (hpos : 0 < size) (b3 : want < 2 ^ 31) (b4 : size = 0 ∨ size = want) : o < 2 ^ 63 ∧ o' < 2 ^ 63 := by
   omega
@@ -4182,7 +4246,7 @@ def ZlibInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       ¬ owned b ∧ (m0.blocks b).isNone = true ∧ b ≠ os.errnoBlk ∧
       ∃ blk, m.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
     (∀ gb ∈ v.gzFiles, GzStrmMsgSafe prog.tags m os gb) ∧
-    (∀ gb ∈ v.gzFiles, GzWriteRest prog.tags m gb) ∧
+    (∀ gb ∈ v.gzFiles, GzRest prog.tags m gb) ∧
     StreamsApartStrerror v os
 
 theorem ZlibInv.toBaseInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -4475,7 +4539,21 @@ theorem ZlibInv.gzWriteRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os) :
     ∀ gb ∈ v.gzFiles, GzWriteRest prog.tags m gb :=
+  fun gb hgb => (hinv.2.2.2.2.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.1 gb hgb).1
+
+/-- Both rest points of every live `gzFile` handle. -/
+theorem ZlibInv.gzRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) :
+    ∀ gb ∈ v.gzFiles, GzRest prog.tags m gb :=
   hinv.2.2.2.2.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.1
+
+/-- Every live `gzFile` handle is at its pending-skip rest point (discharges `hSkipHave`). -/
+theorem ZlibInv.gzReadRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) :
+    ∀ gb ∈ v.gzFiles, GzReadRest prog.tags m gb :=
+  fun gb hgb => (hinv.2.2.2.2.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.1 gb hgb).2
 
 /-- W10: no registered stream cell is the current `strerror` buffer (discharges `hW10` /
 `GzwriteApi.GzwaStrerrorApart v os`, which has the same body). -/

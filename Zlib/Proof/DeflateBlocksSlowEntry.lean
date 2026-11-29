@@ -37,6 +37,16 @@ def SlowEntryHeadObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pro
     ∀ sb soff dw, dw.stBid = stBid → DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
       FastHeadBound prog.tags m dw
 
+/-- (A2) `SlowEntryHeadObl` (M11 at entry) discharged: the frozen invariant now contains
+`DeflateHeadHorizon`, and the slow pre has `0 < level`. -/
+theorem dbA2_slowEntryHead_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    SlowEntryHeadObl prog gEnv m0 os0 := by
+  intro m os stBid flush hp sb soff dw hst hinv
+  obtain ⟨⟨_, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩, _⟩ := hp
+  have e := (List.cons.inj hargs2).1
+  subst e hst
+  exact dbA2_fhb_of_inv hinv hlvl (by omega)
+
 theorem slowEntryObl_of_head {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hH : SlowEntryHeadObl prog gEnv m0 os0) : SlowEntryObl prog gEnv m0 os0 :=
   fun m os stBid flush hp sb soff dw hst hinv => ⟨slowLazyExtra_of_inv hinv, hH m os stBid flush hp sb soff dw hst hinv⟩

@@ -225,7 +225,11 @@ theorem dbG3_rest {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     (hHashS : ∀ hs, readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
       ∀ i < hs, ∃ hv : BitVec 16,
         Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
-        (hv.toNat = 0 ∨ hv.toNat + ins1 < ss + 1)) :
+        (hv.toNat = 0 ∨ hv.toNat + ins1 < ss + 1))
+    (hA2Hz : ∀ hs, readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
+      ∀ i < hs, ∃ hv : BitVec 16,
+        Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+        (hv.toNat = 0 ∨ hv.toNat + 3 ≤ ss + look)) :
     DeflateStateRestExtra tags m2 dw := by
   rcases h with ⟨⟨hbi, hgz, hmatch⟩, _, _⟩
   have hn : ∀ fld, fld ∉ dbG3_L8 →
@@ -236,7 +240,7 @@ theorem dbG3_rest {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
       readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
         readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => by unfold readIntField?; rw [hrf fld hf]
-  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩
   · intro st bv h1 h2
     rw [hi "status" (by decide)] at h1; rw [hi "bi_valid" (by decide)] at h2
     exact hbi st bv h1 h2
@@ -269,12 +273,45 @@ theorem dbG3_rest {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     have elv := Option.some.inj (hlvl.symm.trans f1); subst elv
     have ei := Option.some.inj (hins1.symm.trans f6); subst ei
     exact ⟨fun _ i hi' => hHashS hs f3 i hi', fun ha => absurd ha.1 (by omega)⟩
+  · intro lv mt hs ws ss' lk' f1 f2 f3 f4 f5 f6
+    rw [hss2] at f5; rw [hlk2] at f6
+    rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
+    rw [hn "hash_size" (by decide)] at f3; rw [hn "w_size" (by decide)] at f4
+    have e5 := Option.some.inj f5; have e6 := Option.some.inj f6; subst e5 e6
+    have elv := Option.some.inj (hlvl.symm.trans f1); subst elv
+    refine ⟨fun _ i hi' => ?_, fun ha => absurd ha.1 (by omega)⟩
+    obtain ⟨hv, hrv, hc⟩ := hA2Hz hs f3 i hi'
+    exact ⟨hv, hrv, by omega⟩
   · intro lk lv lf bs ss' f1 f2 f3 f4 f5
     rw [hi "level" (by decide)] at f2; rw [hi "last_flush" (by decide)] at f3
     obtain ⟨lf0, hlf0, hne⟩ := hlf
     have elv := Option.some.inj (hlvl.symm.trans f2)
     have elf := Option.some.inj (hlf0.symm.trans f3)
     exact ⟨fun h0 => absurd h0 (by omega), fun h2 => absurd h2 (by omega)⟩
+
+/-- (A2) `dbA2_LoopX` across the else arm (`strstart += 1`, `match_available := 1`, no symbol). -/
+theorem dbA2_loopX_else {tags : TypeEnv} {m1 m2 : Mem} {stBid : BlockId} {ss : Nat}
+    (hx : dbA2_LoopX tags m1 stBid)
+    (hf : ∀ fld, fld ∈ (["block_start", "sym_next", "status", "last_flush"] : List String) →
+      readField? tags m2 (.ptr stBid 0) "internal_state" fld = readField? tags m1 (.ptr stBid 0) "internal_state" fld)
+    (hss1 : readNatField? tags m1 (.ptr stBid 0) "internal_state" "strstart" = some ss)
+    (hss2 : readNatField? tags m2 (.ptr stBid 0) "internal_state" "strstart" = some (ss + 1))
+    (hma1 : ∃ ma, readIntField? tags m1 (.ptr stBid 0) "internal_state" "match_available" = some ma)
+    (hpl1 : ∃ pl, readNatField? tags m1 (.ptr stBid 0) "internal_state" "prev_length" = some pl)
+    (hma2 : readIntField? tags m2 (.ptr stBid 0) "internal_state" "match_available" = some 1)
+    (h9 : ∀ pl, readNatField? tags m2 (.ptr stBid 0) "internal_state" "prev_length" = some pl → 3 ≤ pl →
+      ∀ ml, readNatField? tags m2 (.ptr stBid 0) "internal_state" "match_length" = some ml → pl < ml) :
+    dbA2_LoopX tags m2 stBid := by
+  intro sn ss' bs ma pl st lf h1 h2 h3 h4 h5 h7 h8
+  have e2 := Option.some.inj (hss2.symm.trans h2); subst e2
+  have e4 := Option.some.inj (hma2.symm.trans h4); subst e4
+  unfold readNatField? at h1; unfold readIntField? at h3 h7 h8
+  rw [hf "sym_next" (by simp)] at h1; rw [hf "block_start" (by simp)] at h3
+  rw [hf "status" (by simp)] at h7; rw [hf "last_flush" (by simp)] at h8
+  obtain ⟨ma1, hma1⟩ := hma1; obtain ⟨pl1, hpl1⟩ := hpl1
+  obtain ⟨_, xle, _, _, x7, _, _, x10⟩ := hx sn ss bs ma1 pl1 st lf h1 hss1 h3 hma1 hpl1 h7 h8
+  exact ⟨Or.inr rfl, by push_cast; omega, fun _ => by push_cast; omega, fun _ => by push_cast; omega, x7,
+    fun h => absurd h (by decide), fun _ h3' ml hml => h9 pl h5 h3' ml hml, x10⟩
 
 /-- The step relation and the slow pre at the else-arm exit (no symbol, `strstart += 1`,
 `match_available := 1`; `head` / `prev` may have changed by one insert). -/
@@ -301,7 +338,10 @@ theorem dbG3_step_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hI2 : ∀ bs sn se, readIntField? prog.tags m1 (.ptr stBid 0) "internal_state" "block_start" = some bs →
       readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "sym_next" = some sn →
       readNatField? prog.tags m1 (.ptr stBid 0) "internal_state" "sym_end" = some se →
-      ((ss + 1 : Nat) : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824) :
+      ((ss + 1 : Nat) : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824)
+    (hA2ma : readIntField? prog.tags m2 (.ptr stBid 0) "internal_state" "match_available" = some 1)
+    (hA2_9 : ∀ pl, readNatField? prog.tags m2 (.ptr stBid 0) "internal_state" "prev_length" = some pl → 3 ≤ pl →
+      ∀ ml, readNatField? prog.tags m2 (.ptr stBid 0) "internal_state" "match_length" = some ml → pl < ml) :
     DeflateBlockStep prog gEnv m0 os0 m1 os [.ptr stBid 0, .int .i32 flush] m2 ∧
     DeflateSlowPre2 prog gEnv m0 os0 m2 os [.ptr stBid 0, .int .i32 flush] := by
   rcases hp with ⟨⟨⟨hlib, sPtr, flush', strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, hf0, hf5,
@@ -420,9 +460,15 @@ theorem dbG3_step_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         have hib2 : m2.blocks ib = m1.blocks ib := hunch ib (by simp [hib]) hib_n.1.1 hib_n.1.2.2.2.2 hib_n.1.2.2.2.1 hib_n.1.2.2.1
         exact Or.inr ⟨⟨ib, ioff, iblk, rfl, hib2.trans hib, hiin, hiby⟩, hdI, hne⟩
   refine ⟨hFP, dw.stBid, flush, rfl, ?_⟩
-  obtain ⟨⟨lf, hlf, hlf2⟩, hx2, _, hx4⟩ := hx
+  obtain ⟨⟨lf, hlf, hlf2⟩, hx2, _, hx4, hx5⟩ := hx
+  have hA2X : dbA2_LoopX prog.tags m2 dw.stBid := by
+    rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, _, maS, _, _, _, plS, _, _, _, _, _, _, _, _, _, _, _, q4, _, _, _, q8, _⟩
+    refine dbA2_loopX_else hx5 (fun fld hm => hrf fld (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl | rfl | rfl <;> decide)) hss1 hss2 ⟨maS, q4⟩ ⟨plS, q8⟩ hA2ma hA2_9
   refine ⟨⟨lf, (hi "last_flush" (by decide)).trans hlf, hlf2⟩, fun sn' se' h1 h2 => ?_,
-    fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hi "bi_valid" (by decide)).symm.trans hb)⟩
+    fun ss' bs sn' se' h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hi "bi_valid" (by decide)).symm.trans hb), hA2X⟩
   · rw [hn "sym_next" (by decide)] at h1; rw [hn "sym_end" (by decide)] at h2
     exact hx2 sn' se' h1 h2
   · rw [hss2] at h1; rw [hi "block_start" (by decide)] at h2; rw [hn "sym_next" (by decide)] at h3
@@ -562,7 +608,7 @@ theorem dbG3_stage {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨sblk0, hsb0, hk0, _, _, _⟩ := hinv.1.2.1
   rcases hrel with ⟨hl3, rfl, rfl⟩ | ⟨hl3, oldHv, rfl, hpost⟩
   · -- no insert
-    obtain ⟨hh1, _⟩ := hinv.2.2.1 lvl mt hsS wsize ssS insS hlvl hmt hhs hws hss hins
+    obtain ⟨hh1, _⟩ := hinv.2.2.1.1 lvl mt hsS wsize ssS insS hlvl hmt hhs hws hss hins
     rcases hinv.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hchain, _⟩
     obtain ⟨c2', _⟩ := hchain lvl mt wsize hsS ssS insS hlvl hmt hws hhs hss hins
     have hvc := c2' (Or.inl (by omega))
@@ -696,8 +742,29 @@ def dbG3_ElseFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop 
       readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_end" = some se →
       ((ss + 1 : Nat) : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824)
 
+/-- (A2) Narrowed: the else arm runs only when the previous match is not taken, i.e.
+`prev_length ≥ MIN_MATCH → match_length > prev_length` (the `if` condition of the previous-match arm,
+not recorded by `dbG2_SlowElsePre2W`). Needed for RestSlack I9 at the else-arm exit. -/
+def dbA2_ElseBranch (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat)
+    (hv : Nat) (m3 m5 : Mem) (pl pm ml6 ms6 : Nat),
+    dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss →
+    SlowInsRel prog m stBid look ss hv m3 →
+    BlkMut m3 m5 stBid (fun i => (160 ≤ i ∧ i < 168) ∨ (184 ≤ i ∧ i < 188)) →
+    Sem.readVal prog.tags m5 stBid (Int64.ofNat 184) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 pl)) →
+    Sem.readVal prog.tags m5 stBid (Int64.ofNat 164) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 pm)) →
+    BlkMut m5 m6 stBid (fun i => (160 ≤ i ∧ i < 164) ∨ (176 ≤ i ∧ i < 180)) →
+    Sem.readVal prog.tags m6 stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ml6)) →
+    Sem.readVal prog.tags m6 stBid (Int64.ofNat 176) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ms6)) →
+    3 ≤ pl → pl < ml6
+
+/-- (A2) The two narrowed `deflate_slow` facts introduced by the Phase-1 RestSlack clauses I8/I9. -/
+def dbA2_SlowNarrow (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  dbA2_SlowBreakPl prog gEnv m0 os0 ∧ dbA2_ElseBranch prog gEnv m0 os0
+
 theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (hF : dbG3_ElseFacts prog gEnv m0 os0) :
+    (h : InitLibzAllProps prog gEnv m0 os0) (hF : dbG3_ElseFacts prog gEnv m0 os0)
+    (hEB : dbA2_ElseBranch prog gEnv m0 os0) :
     dbG2_SlowElseMemOblW prog gEnv m0 os0 := by
   intro s0 n r r' m m6 m7 os stBid flush look ss hl1 hl2 hpre hbm67 r168 r172 r180
   have hok := internalStateLayoutOK_of_init h
@@ -706,6 +773,8 @@ theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   obtain ⟨⟨hmid, hlk, hss, _, _, _, _, _, _, hlk1, hlk32⟩, _, _,
     ⟨hv, m3, m5, pl, pm, ml6, ms6, hins, hbm35, r184, r164, hbm56, r160, r176, hml6, hpl, hml258, hdist⟩⟩ := hpre
   obtain ⟨hlvl4f, hI2⟩ := hF s0 n r r' m m6 os stBid look ss hv m3 m5 pl pm ml6 ms6
+    hpre0 hins hbm35 r184 r164 hbm56 r160 r176
+  have hEB9 := hEB s0 n r r' m m6 os stBid look ss hv m3 m5 pl pm ml6 ms6
     hpre0 hins hbm35 r184 r164 hbm56 r160 r176
   obtain ⟨_, _, _, _, stB, flB, hl1', hl2', hspre, _, _, _, _, _, hlazy⟩ := hmid
   rw [hl1] at hl1'; rw [hl2] at hl2'
@@ -858,6 +927,10 @@ theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
         have e := Option.some.inj (f3.symm.trans h'); subst e
         obtain ⟨x, hx', h1, _⟩ := hhd3 i hi
         exact ⟨x, by rw [readVal_eq_of_blocks_eq prog.tags hhd73]; exact hx', h1⟩)
+      (fun hs' h' i hi => by
+        have e := Option.some.inj (f3.symm.trans h'); subst e
+        obtain ⟨x, hx', _, h2⟩ := hhd3 i hi
+        exact ⟨x, by rw [readVal_eq_of_blocks_eq prog.tags hhd73]; exact hx', h2⟩)
   have hinv7 : DeflateStateInv prog.tags gEnv m7 (.ptr sb soff) dw := ⟨hcore7, hrest7⟩
   have hle7 : LocalEffect m m7 os os [] (fun b => b = dw.stBid ∨ b = dw.pbufBid ∨ b = dw.headBid ∨ b = dw.prevBid)
       (fun _ => False) (fun _ => False) :=
@@ -874,7 +947,10 @@ theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       obtain ⟨rfl, rfl⟩ := es
       exact hinv7)
     hrf7 q7 hlk7 q5 hss7 (dbG3_nat_of_int q4 (by omega)) (dbG3_nat_of_int hma7 (by decide)) hlk1
-    (fun bs sn se h1 h2 h3 => hI2 bs sn se h1 h2 h3)
+    (fun bs sn se h1 h2 h3 => hI2 bs sn se h1 h2 h3) hma7
+    (fun pl' hpl' h3 ml' hml' => by
+      have e1 := Option.some.inj (hpl7.symm.trans hpl'); have e2 := Option.some.inj (hml7.symm.trans hml')
+      subst e1 e2; exact hEB9 h3)
   refine ⟨hpre7, hstep, hlk7, fun sb' soff' hsr => ?_, fun sb' soff' dw' hst' hinv' => ?_⟩
   · have es := hinv.1.2.2.2.2.2.2.2.1.symm.trans hsr
     simp only [Option.some.injEq, Val.ptr.injEq] at es
@@ -906,9 +982,9 @@ noncomputable def dbG3_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hF : dbG3_ElseFacts prog gEnv m0 os0)
-    (hB : SlowBreakBflush prog gEnv m0 os0) :
+    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbG2_deflateSlowSpec2 h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG3_elseMemW_holds h hF) hB
+  dbG2_deflateSlowSpec2 h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG3_elseMemW_holds h hF hA2.2) hB hA2.1
 
 end Zlib.Proof

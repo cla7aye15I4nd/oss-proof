@@ -165,6 +165,7 @@ def dbK3_FillM11 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     FillWindowPost2 prog gEnv m0 os0 m os [.ptr stBid 0] .void m1 os1 →
     (∀ sb soff dw, dw.stBid = stBid → DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
       dbK3_Clause prog.tags m dw.stBid dw.headBid) →
+    (∀ lv, readIntField? prog.tags m1 (.ptr stBid 0) "internal_state" "level" = some lv → lv ≠ 0) →
     ∀ sb soff dw, dw.stBid = stBid → DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw →
       dbK3_Clause prog.tags m1 dw.stBid dw.headBid
 

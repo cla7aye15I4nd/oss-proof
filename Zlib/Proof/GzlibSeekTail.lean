@@ -171,7 +171,8 @@ private def gzseek64SkipInv (prog : Prog) (mA : Mem) (osA : OSState)
     (modeA = 31153 → 0 ≤ xPosK ∧ xHaveK = 0 ∧ sK.mem = mA) ∧ (sizeA = 0 → xHaveK = 0) ∧
     (0 < sizeA ∧ modeA = 7247 → xHaveK ≤ 2 * sizeA ∧ (xHaveK = 0 ∨ ∀ outBid outBlk, gwA.out? = some outBid → mA.blocks outBid = some outBlk →
       ∃ xOff, readField? prog.tags sK.mem (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr outBid (Int64.ofNat xOff)) ∧
-        xOff + xHaveK ≤ 2 * sizeA ∧ ∀ j < xHaveK, ∃ u : UInt8, outBlk.bytes (xOff + j) = .byte u))
+        xOff + xHaveK ≤ 2 * sizeA ∧ ∀ j < xHaveK, ∃ u : UInt8, outBlk.bytes (xOff + j) = .byte u)) ∧
+    (offK.toInt ≠ 0 → xHaveK = 0)
 
 def gzseek64AfterRewindInv (prog : Prog) (gEnv : Env) (m0 m : Mem) (os0 os : OSState)
     (gw : GzWitness) (off0 pos0 pos1 : BitVec 64) (wh0 : BitVec 32) (sA : SymState) : Prop :=
@@ -187,7 +188,7 @@ def gzseek64AfterRewindInv (prog : Prog) (gEnv : Env) (m0 m : Mem) (os0 os : OSS
     readIntField? prog.tags sA.mem (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPosA ∧
     xPosA ≤ pos1.toInt ∧ pos1.toInt - xPosA ≤ 2 ^ 63 - 1 ∧
     (GzStrmMsgSafe prog.tags m os gw.gzBid → GzStrmMsgSafe prog.tags sA.mem sA.os gw.gzBid) ∧
-    (GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags sA.mem gw.gzBid)
+    (GzRest prog.tags m gw.gzBid → GzRest prog.tags sA.mem gw.gzBid)
 
 theorem gw_clear_msg_owned_sub {gw : GzWitness} {b : BlockId}
     (hb : b ∈ ({ gw with msg? := none } : GzWitness).ownedList) : b ∈ gw.ownedList := by
@@ -208,7 +209,7 @@ private theorem gzseek64_tail2_vc {prog : Prog} {gEnv : Env} {m0 m mA : Mem} {os
     (hlibA : LibGlobalsOk prog gEnv m0 os0 mA osA)
     (heffA : OSLocalEffect m mA os osA [] (fun b => rew = true ∧ b = gw.gzBid) (fun _ => False) (fun b => rew = true ∧ gw.msg? = some b))
     (hsafeA : (GzStrmMsgSafe prog.tags m os gw.gzBid → GzStrmMsgSafe prog.tags mA osA gw.gzBid) ∧
-      (GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags mA gw.gzBid))
+      (GzRest prog.tags m gw.gzBid → GzRest prog.tags mA gw.gzBid))
     (hmA : readIntField? prog.tags mA (.ptr gw.gzBid 0) "gz_state" "mode" = some modeA)
     (hszA : readNatField? prog.tags mA (.ptr gw.gzBid 0) "gz_state" "size" = some sizeA)
     (hk : k.onReturn = (fnEntryPost gzlibTU_fn_gzseek64 (GzFileMutPost prog gEnv (fun v => ∃ r : BitVec 64, v = .int .i64 r)) m os [.ptr gw.gzBid 0, .int .i64 off0, .int .i32 wh0]).onReturn)
@@ -231,7 +232,7 @@ private theorem gzseek64_tail2_vc {prog : Prog} {gEnv : Env} {m0 m mA : Mem} {os
   obtain ⟨gzBlkA, hgbA, hgkA, hgpA, hgsA, hgaA⟩ := hgzA_blk
   rw [hmA] at f1A; cases f1A; rw [hszA] at f3A; cases f3A
   rcases sK with ⟨rK, stkK, mK, osK⟩
-  rcases hJK with ⟨hstkK, hosK, offK, _, xHaveK, xPosK, hregsK, heffK, hhaveK, hposK, hoffK0, hxpk_sk, hxpk_lo, hxpk_hi, hwk, hsz0k, hreadk⟩
+  rcases hJK with ⟨hstkK, hosK, offK, _, xHaveK, xPosK, hregsK, heffK, hhaveK, hposK, hoffK0, hxpk_sk, hxpk_lo, hxpk_hi, hwk, hsz0k, hreadk, hskh⟩
   dsimp only at hstkK hosK hregsK heffK hhaveK hposK; subst stkK; subst osK; subst rK
   have hgz_blkK : HeapRwBlock mK gw.gzBid 248 8 := by
     by_cases htb : TouchesBlock [(gw.gzBid, 0, 24)] gw.gzBid
@@ -311,8 +312,12 @@ private theorem gzseek64_tail2_vc {prog : Prog} {gEnv : Env} {m0 m mA : Mem} {os
   exact ⟨hgz_invFin, fun _ ⟨hrew, hmb⟩ => by subst hrew; exact gw_msg_owned_not_clear hnd hmb,
     ⟨fun hs => gzStrmMsgSafe_of_osLocalEffect h heffA_Fin hgbA hgz_ne_errA id rfl
       (fun r hr _ => by rcases hmrSk_mem r hr with rfl | rfl <;> (dsimp only; omega)) (hsafeA.1 hs),
-     fun hr => gzWriteRest_of_osLocalEffect h heffA_Fin hgbA hgz_ne_errA id rfl
-      (fun r hr _ => by rcases hmrSk_mem r hr with rfl | rfl <;> (dsimp only; omega)) (hsafeA.2 hr)⟩⟩
+     fun hr => ⟨gzWriteRest_of_osLocalEffect h heffA_Fin hgbA hgz_ne_errA id rfl
+      (fun r hr _ => by rcases hmrSk_mem r hr with rfl | rfl <;> (dsimp only; omega)) (hsafeA.2 hr).1,
+      GzReadRest.of_vals (hsatFin.readIntField?_i64 rfl (by gz_schema_field_tac) (by vc_field_vals_tac) rfl) (by
+        unfold readNatField? readField? at hhaveK ⊢; rw [h.base.prog_tags_eq, fieldLayout_gzFile_s_have, ← h.base.prog_tags_eq] at hhaveK ⊢
+        simp only [bind, Option.bind, Int64.toInt_zero, Int.zero_add] at hhaveK ⊢; have h0e : Int64.ofInt ((0 : Nat) : Int) = (0 : Int64) := rfl; rw [h0e] at hhaveK ⊢
+        rw [readVal_eq_of_memMutRange hmutFin hsatK.blk_some.choose_spec hgz_ne_errA (by decide) (Or.inr (by rw [sizeofTy_int]; change 0 + 4 ≤ 0 + 112; omega))]; exact hhaveK) hskh⟩⟩⟩
 
 theorem gzseek64_tail4_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -366,7 +371,7 @@ theorem gzseek64_tail4_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSSt
     · simp only [decide_true, ↓reduceIte]; apply vcBranch_int_ne_zero (by decide)
       unfold vcStmtGen
       let J_n : SymState → Prop := fun sN => ∃ nBv : BitVec 32, nBv.toNat ≤ xHaveA ∧ (nBv.toNat : Int) ≤ off2.toInt ∧
-        sN = { regs := [("state", .ptr gw.gzBid 0, .typedef "gz_statep" (.ptr gzStateAnonTy)), ("pos", .int .i64 pos1, .typedef "z_off64_t" (.int .i64)),
+        ((nBv.toNat : Int) = off2.toInt ∨ nBv.toNat = xHaveA) ∧ sN = { regs := [("state", .ptr gw.gzBid 0, .typedef "gz_statep" (.ptr gzStateAnonTy)), ("pos", .int .i64 pos1, .typedef "z_off64_t" (.int .i64)),
           ("ret", .undef, .typedef "z_off64_t" (.int .i64)), ("n", .int .u32 nBv, .int .u32), ("whence", .int .i32 wh0, .int .i32),
           ("offset", .int .i64 off2, .typedef "z_off64_t" (.int .i64)), ("file", .ptr gw.gzBid 0, .typedef "gzFile" (.ptr (.structTy "gzFile_s")))], stack := [], mem := mA, os := osA }
       refine vcStmtListGen_split1 J_n (by intro _; rfl) (by intro _; rfl) ?_ ?_
@@ -392,7 +397,7 @@ theorem gzseek64_tail4_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSSt
           refine ⟨by decide, rfl, rfl, vcCast_u32 ⟨vst_int _, vcBindVal_u32 fun v hv => by
             have hn_nat : v.toNat = off2.toInt.toNat := by
               rw [hv, BitVec.toNat_ofInt, Int.emod_eq_of_lt (by seek_omega) (by seek_omega)]
-            exact ⟨v, by seek_omega, by seek_omega, rfl⟩⟩⟩
+            exact ⟨v, by seek_omega, by seek_omega, by first | exact Or.inr hn_nat | exact Or.inl (by seek_omega), rfl⟩⟩⟩
         · have hcmp_f : Sem.cmpOrd .gt (xHaveA : Int) off2.toInt = false := decide_eq_false hgt
           simp only [hcmp_f, Bool.false_eq_true, ↓reduceIte]
           apply vcBranch_int_eq_zero rfl; apply vcBranch_int_eq_zero rfl
@@ -400,8 +405,8 @@ theorem gzseek64_tail4_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSSt
           dsimp only [RegEnv.lookup, RegEnv.set, String.reduceBEq, Sem.assignOpToBin?, ite_bool_true, ite_bool_false, ↓reduceIte]
           refine ⟨by decide, rfl, rfl, vcCast_u32 ⟨vst_int _, vcBindVal_u32 fun v hv => by
             have hn_nat : v.toNat = xHaveA := by rw [hv, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hxhA_lt
-            exact ⟨v, by seek_omega, by seek_omega, rfl⟩⟩⟩
-      · rintro _ ⟨nBv, hn_le_xh, hn_le_off, rfl⟩
+            exact ⟨v, by seek_omega, by seek_omega, by first | exact Or.inr hn_nat | exact Or.inl (by seek_omega), rfl⟩⟩⟩
+      · rintro _ ⟨nBv, hn_le_xh, hn_le_off, hn_or, rfl⟩
         have heff0A : OSLocalEffect mA mA osA osA [(gw.gzBid, 0, 24)] (fun _ => False) (fun _ => False) (fun _ => False) :=
           OSLocalEffect.refl_mr mA osA _
         -- `state->x.have -= n;`
@@ -507,7 +512,8 @@ theorem gzseek64_tail4_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSSt
           refine ⟨rfl, rfl, offK, .int .u32 nBv, xHaveA - nBv.toNat, xPosA + (nBv.toNat : Int), rfl, heffK3,
             hsxK3.readNatField?_u32 rfl (by gz_schema_field_tac) (by vc_field_vals_tac) (by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by seek_omega)),
             hsxK3.readIntField?_i64 rfl (by gz_schema_field_tac) (by vc_field_vals_tac) hxpk_i,
-            by seek_omega, by seek_omega, by seek_omega, by seek_omega, (fun hc => by cases hc), fun h0 => by have := (hsz0A h0).2.2.2.1; seek_omega, fun ⟨hp, _⟩ => ?_⟩
+            by seek_omega, by seek_omega, by seek_omega, by seek_omega, (fun hc => by cases hc), fun h0 => by have := (hsz0A h0).2.2.2.1; seek_omega, fun ⟨hp, _⟩ => ?_,
+            fun hne => by rcases hn_or with h1 | h1 <;> seek_omega⟩
           obtain ⟨hle2s, hnx2⟩ := hreadK2 hp
           exact ⟨hle2s, hnx2.imp id fun hx ob oblk hob hoblk => let ⟨xo, hxf, h1, h2⟩ := hx ob oblk hob hoblk
             ⟨xo, by unfold readField? at hxf ⊢; rw [h.base.prog_tags_eq, fieldLayout_gzFile_s_next, ← h.base.prog_tags_eq] at hxf ⊢; simp only [bind, Option.bind, Int64.toInt_zero, Int.zero_add] at hxf ⊢
@@ -515,7 +521,8 @@ theorem gzseek64_tail4_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSSt
     · simp only [show ¬ ((31153 : Int) = 7247) by decide, decide_false, Bool.false_eq_true, ↓reduceIte]; apply vcBranch_int_eq_zero rfl
       refine ⟨rfl, rfl, off2, .undef, xHaveA, xPosA, rfl, (OSLocalEffect.refl mA osA).mono (fun _ _ hc => False.elim (inMutRanges_nil _ _ hc)) (fun _ hc => False.elim (touchesBlock_nil _ hc)) (fun _ hc => hc) (fun _ hc => hc),
         hhaveA, hposA, by seek_omega, by seek_omega, b8A, b9A, fun _ => ⟨b10A rfl, by rcases Nat.eq_zero_or_pos sizeA with h0 | hp; exact (hsz0A h0).2.2.2.1; exact (hwriteA ⟨hp, rfl⟩).2.1, rfl⟩,
-        fun h0 => (hsz0A h0).2.2.2.1, fun ⟨_, hc⟩ => by cases hc⟩
+        fun h0 => (hsz0A h0).2.2.2.1, fun ⟨_, hc⟩ => (by cases hc),
+        fun _ => (Nat.eq_zero_or_pos sizeA).elim (fun h0 => (hsz0A h0).2.2.2.1) (fun hp => (hwriteA ⟨hp, rfl⟩).2.1)⟩
   · exact gzseek64_tail2_vc h userExt hinv0 hfresh hgz_ne_errA hstrA hinvA0 hlibA heffA hsafeA f1A f3A hk
 
 end Zlib.Proof

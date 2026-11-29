@@ -26,7 +26,8 @@ def dmGzIdx (prog : Prog) (mm : Mem) (dw : DeflateWitness) : Prop :=
 def DMGzPre2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
   DMGzPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf ∧
-  readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 ∧
+  (∀ s, readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some s → s < 113 →
+    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0) ∧
   dmGzIdx prog mm dw
 
 /-- `DMGzStates` with the strengthened entry `DMGzPre2`. -/
@@ -55,7 +56,8 @@ def DMGzStates2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- Entry gap Z7 (correction 26): `sym_next = 0` in the gzip header states. -/
 def DMGzGapZ7 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ m3 mm os sb soff flush dw lf, DMGzPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf →
-    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0
+    ∀ s, readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some s → s < 113 →
+      readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0
 
 /-- Entry gap Z9 (correction 27): the contract's NULL-field `gzindex = 0` clauses at the gzip-state entry. -/
 def DMGzGapZ9 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=

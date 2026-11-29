@@ -309,7 +309,7 @@ theorem dmXC_lift_lf {prog : Prog} {gEnv : Env} {m m3 m' : Mem} {ret : Val} {sb 
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => by unfold readIntField?; rw [hTF fld hf]
   refine ⟨fun sb' soff' fl r aI' aO' ha hr hf hr2 hst h1 h2 h3 => ?_,
-    fun sb' soff' dw' fl aI aI' aO aO' ha hi hg f0' f5 h1 h2 h3 h4 hlt hguard _ => ?_,
+    fun sb' soff' dw' fl aI aI' aO aO' ha hi hg f0' f5 h1 h2 h3 h4 hlt hguard hg34 => ?_,
     fun sb' soff' fl dw' aO ha hi f0' f5 f4 hlf' hai hpd hao hpos => ?_,
     fun sb' soff' fl r dw' aO' p' ha hr hr2 hi h1 h2 h3 => ?_⟩
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
@@ -321,6 +321,7 @@ theorem dmXC_lift_lf {prog : Prog} {gEnv : Env} {m m3 m' : Mem} {ret : Val} {sb 
     have hlt3 := hx.2.1 _ _ dw _ aI aI' aO aO' rfl hinv3 ((hTF _ (by decide)).trans hg) f0' f5
       ((readNatField?_congr_block _ hS).trans h1) h2 ((readNatField?_congr_block _ hS).trans h3) h4 hlt
       (fun hl => hguard (by rw [hlf, hl]))
+      (fun hl f1 f4 p hp hp0 => hg34 (by rw [hlf, hl]) f1 f4 p ((hTN _ (by decide)).symm.trans hp) hp0)
     have heq : deflateFlushMeasureL prog.tags m3 dw aI flush.toInt lf =
         deflateFlushMeasure prog.tags m dw aI flush.toInt := by
       unfold deflateFlushMeasureL deflateFlushMeasure deflateEmitTuple
@@ -350,7 +351,7 @@ theorem DeflateProgressG.toL {prog : Prog} {gEnv : Env} {m3 m' : Mem} {sb : Bloc
       readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt)
     (h : DeflateProgressG prog gEnv m3 [.ptr sb soff, .int .i32 flush] m') :
     DeflateProgressGL prog gEnv m3 [.ptr sb soff, .int .i32 flush] m' lf := by
-  intro sb' soff' dw fl aI aI' aO aO' ha hi hg f0' f5 h1 h2 h3 h4 hlt _
+  intro sb' soff' dw fl aI aI' aO aO' ha hi hg f0' f5 h1 h2 h3 h4 hlt _ _
   obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
   have hl3 := hlf3 dw hi
   have hlt3 := h _ _ dw _ aI aI' aO aO' rfl hi hg f0' f5 h1 h2 h3 h4 hlt

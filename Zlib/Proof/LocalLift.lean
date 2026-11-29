@@ -319,7 +319,7 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
     (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw)
     (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid)
-    (hgz_rest : ∀ gw ∈ gzWits', GzWriteRest prog.tags m' gw.gzBid)
+    (hgz_rest : ∀ gw ∈ gzWits', GzRest prog.tags m' gw.gzBid)
     (hstr_new : ∀ b k, (b, k) ∈ v'.streams → (b, k) ∉ v.streams →
       ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw) :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
@@ -424,7 +424,7 @@ theorem LocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
     (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw)
     (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid)
-    (hgz_rest : ∀ gw ∈ gzWits', GzWriteRest prog.tags m' gw.gzBid)
+    (hgz_rest : ∀ gw ∈ gzWits', GzRest prog.tags m' gw.gzBid)
     (hstr_new : ∀ b k, (b, k) ∈ v'.streams → (b, k) ∉ v.streams →
       ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw) :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
@@ -576,8 +576,8 @@ theorem ZlibInv.gzRest_of_blocks {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     {v : ClientView} {owned : BlockSet} {m m' : Mem} {os : OSState} {gzWits : List GzWitness}
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os) (hmg : gzWits.map GzWitness.gzBid = v.gzFiles)
     {gw : GzWitness} (hgw : gw ∈ gzWits) (hblk : m'.blocks gw.gzBid = m.blocks gw.gzBid) :
-    GzWriteRest prog.tags m' gw.gzBid :=
-  (hinv.gzWriteRest gw.gzBid (by rw [← hmg]; exact List.mem_map_of_mem hgw)).congr_block hblk
+    GzRest prog.tags m' gw.gzBid :=
+  (hinv.gzRest gw.gzBid (by rw [← hmg]; exact List.mem_map_of_mem hgw)).congr_block hblk
 
 /-- `GzWriteRest` for an untouched live `gzFile` block (side conditions of `ZlibInv.gzSafe_untouched`). -/
 theorem ZlibInv.gzRest_untouched {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -588,9 +588,9 @@ theorem ZlibInv.gzRest_untouched {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     {gw : GzWitness} (hgv : gw.gzBid ∈ v.gzFiles) (hg : GzStateInv prog.tags gEnv m gw)
     (hunt : ¬ TouchesBlock mr gw.gzBid ∧ ¬ mb gw.gzBid ∧ ¬ freed gw.gzBid ∧ gw.gzBid ≠ os.errnoBlk ∧
       (os.strerrorBlk = some gw.gzBid → os'.strerrorBlk = os.strerrorBlk)) :
-    GzWriteRest prog.tags m' gw.gzBid := by
+    GzRest prog.tags m' gw.gzBid := by
   obtain ⟨blk, hbm, _, _⟩ := hg.owned_heap gw.gzBid (by simp [GzWitness.ownedList])
-  exact (hinv.gzWriteRest gw.gzBid hgv).congr_block
+  exact (hinv.gzRest gw.gzBid hgv).congr_block
     (OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) hunt.1 hunt.2.1 hunt.2.2.1 hunt.2.2.2.1 hunt.2.2.2.2)
 
 /-- Same as `ZlibInv.gzSafe_untouched` for a pure `LocalEffect` (`os' = os`). -/

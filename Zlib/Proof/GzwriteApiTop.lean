@@ -43,6 +43,17 @@ returned as 1 (358) and line 410 restores `a2 − len ≤ size` before the retur
 `gzsetparams`); the loose bound is needed only for `gz_comp`'s / `gz_vacate`'s internal pre (lines 405-410).
 `hW3` is kept exactly (`GzwwW3`, `GzwriteWrW3.lean`).  Confirmed by the lower agent (coordinator, round 3).
 
+## Hand-off, round 8: `gzvprintf` (`GzwriteApiVprintf2` … `Vprintf9`, `Vprintf10a`)
+* Corrected spec `GzwaVprintfPreC` / `GzwaVprintfPostC` (frozen ∧ rest point; W22).  `gzwa_vprintf_vc_of_tail10`
+  proves the `vcFn` through the `vsnprintf` call from `I` (`GzInitPostCWrR`), `Zc` (`GzZeroPostCR`), `V`
+  (`gz_vacate` with `GzwaVacatePostR`: the coherent step and "a call at a rest point returns 0", a lower-layer
+  obligation) and the libc `vsnprintfSpec`; `gzwa_vp_seg10` adds the `len` test.  Open: `GzwaVprintfTail11HypC`
+  (overflow test; its exit is `gzwa_vp_ovf`), the accounting stores and the second `gz_vacate` (whose return-1 repair
+  needs "returned `avail_in ≤` entry `avail_in`" from the lower layer).
+* `vsnprintf` model vs contract: the model needs a `printfFmtOk` format (given by `safe_fmt`, unchanged since entry
+  by disjointness), a writable destination, and the `.vaList true` token; it never reads the variadic arguments and
+  returns an arbitrary `int` (handled: `(unsigned)len >= size` with `size < 2^31` rejects negatives).
+
 ## Hand-off, round 7 (supersedes rounds 1-6 where they differ)
 Bundle: `frozenGzwriteSpecsR7 h userExt hInit2 D R DP hLFO hFin HPT hVP hCW hgzprintf` (`GzwriteApiTop5`).
 * `HWr` is gone.  `GzWritePostC` carries `GzWriteRest m gz → GzWriteRest m' gz`, and `gzwa_writeRest` derives

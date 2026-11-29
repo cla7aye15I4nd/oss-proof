@@ -11,6 +11,52 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 set_option maxRecDepth 200000
 set_option maxHeartbeats 3200000
 
+/-- M11 across the A1bc step: `strstart` grows, or the window slid (`strstart` lowered by `w_size`, `matches`
+0 → 1, or `matches ≥ 2`); `head`, `level`, `hash_size`, `w_size`, `lookahead` unchanged. -/
+theorem ds_hz_gen {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness} {ss1 ss2 mt1 mt2 w : Nat}
+    (e1 : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "level" =
+      readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "level")
+    (e3 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "hash_size" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size")
+    (e4 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "w_size" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "w_size")
+    (e6 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "lookahead" =
+      readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "lookahead")
+    (hlv : readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "level" = some 0)
+    (hw : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "w_size" = some w)
+    (hss1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss1)
+    (hss2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss2)
+    (hmt1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "matches" = some mt1)
+    (hmt2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "matches" = some mt2)
+    (hcase : (mt2 = mt1 ∧ ss1 ≤ ss2) ∨ (mt2 ≠ 0 ∧ (mt2 = 1 → mt1 = 0) ∧ w ≤ ss1 ∧ ss1 - w ≤ ss2))
+    (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
+    (h : DeflateHeadHorizon tags m1 dw) : DeflateHeadHorizon tags m2 dw := by
+  intro lv mt hs ws ss lk f1 f2 f3 f4 f5 f6
+  rw [e1] at f1; rw [e3] at f3; rw [e4] at f4; rw [e6] at f6
+  have elv : lv = 0 := Option.some.inj (f1.symm.trans hlv)
+  have ews : ws = w := Option.some.inj (f4.symm.trans hw)
+  have emt : mt = mt2 := Option.some.inj (f2.symm.trans hmt2)
+  have ess : ss = ss2 := Option.some.inj (f5.symm.trans hss2)
+  obtain ⟨hh1, hh2⟩ := h 0 mt1 hs w ss1 lk hlv hmt1 f3 hw hss1 f6
+  rcases hcase with ⟨hm, hle⟩ | ⟨hne, h10, hwle, hle⟩
+  · refine ⟨fun ho i hi => ?_, fun ha i hi => ?_⟩
+    · have ho' : (0 : Int) ≠ 0 ∨ mt1 = 0 := by
+        rcases ho with h' | h'
+        · exact absurd elv h'
+        · exact Or.inr (by omega)
+      obtain ⟨hv, hrv, hlt⟩ := hh1 ho' i hi
+      exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, by omega⟩
+    · obtain ⟨hv, hrv, hlt⟩ := hh2 ⟨rfl, by omega⟩ i hi
+      exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, by omega⟩
+  · refine ⟨fun ho => ?_, fun ha i hi => ?_⟩
+    · exfalso
+      rcases ho with h' | h'
+      · exact h' elv
+      · exact hne (by omega)
+    · have hm1 : mt1 = 0 := h10 (by omega)
+      obtain ⟨hv, hrv, hlt⟩ := hh1 (Or.inr hm1) i hi
+      exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv, by omega⟩
+
 /-- `ds_inv_setA1` with the level-0 chain clauses supplied for every `matches` value. -/
 theorem ds_inv_setGen {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     {soff : Int64} {dw : DeflateWitness} {ss ins ss2 ins2 hw2 winS : Nat} {bs bs2 : Int} {lvl : Int}
@@ -42,6 +88,7 @@ theorem ds_inv_setGen {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
           Sem.readVal tags m2 dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
           (hv.toNat = 0 ∨ hv.toNat + ins2 < ss2)) ∧
       (mt2 = 1 → SlidOnceValid tags m2 dw.headBid dw.prevBid hs ws ss2 ins2))
+    (hhz : DeflateHeadHorizon tags m2 dw)
     (hbs2 : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "block_start" = some bs2)
     (hinsle : ins2 ≤ ss2) (hssws : ss2 ≤ winS) (hbs20 : 0 ≤ bs2)
     (hhwws : hw2 ≤ winS) (hsshw : ss2 ≤ hw2) (hbsA : 0 ≤ (ss2 : Int) - bs2) (hbsB : (ss2 : Int) - bs2 ≤ 2 ^ 30)
@@ -181,7 +228,8 @@ theorem ds_inv_setGen {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     have elv := Option.some.inj (hlvl.symm.trans f4)
     have hlk : lk = 0 := ((hidl lk lv lf bs ss f3 f4 f6 hbs1 hss1).1 (by omega)).1
     exact ⟨hm.1, fun h => absurd (hm.2.1 h).1 (by omega), fun h => absurd h (by omega)⟩
-  · intro lv mt hs ws' ss' ins' f1 f2 f3 f4 f5 f6
+  · refine ⟨?_, hhz⟩
+    intro lv mt hs ws' ss' ins' f1 f2 f3 f4 f5 f6
     rw [hi "level" (by decide)] at f1
     have elv := Option.some.inj (hlvl.symm.trans f1)
     have emt := Option.some.inj (hmt2.symm.trans f2)

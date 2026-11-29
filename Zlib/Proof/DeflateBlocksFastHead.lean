@@ -77,4 +77,16 @@ theorem fastHead_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} 
   obtain ⟨hv, hrd, hc⟩ := hh1 (Or.inl hlvl0) i hi
   exact ⟨hv, hrd, by omega⟩
 
+/-- (A2) After the Phase-1 merge `FastHeadBound` is part of the invariant (`DeflateHeadHorizon`, `level ≠ 0`). -/
+theorem dbA2_fhb_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {p : Val} {dw : DeflateWitness} {lvl : Int}
+    (hinv : DeflateStateInv tags gEnv m p dw)
+    (hlvl : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "level" = some lvl) (hlvl0 : lvl ≠ 0) :
+    FastHeadBound tags m dw := by
+  intro ss look hsize h1 h2 h3 i hi
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, wsize, _, _, _, rws, _⟩
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, mt, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, rmt, _⟩
+  obtain ⟨hh1, _⟩ := hinv.2.2.1.2 lvl mt hsize wsize ss look hlvl rmt h3 rws h1 h2
+  exact hh1 (Or.inl hlvl0) i hi
+
 end Zlib.Proof

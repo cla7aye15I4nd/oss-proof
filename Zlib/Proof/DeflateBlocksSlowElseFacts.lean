@@ -102,10 +102,11 @@ noncomputable def dbG6_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hLv : dbG6_SlowLevelClause prog gEnv m0 os0)
-    (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0) :
+    (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
+    (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbG5_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG6_elseFacts_of hLv hI2)
+  dbG5_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG6_elseFacts_of hLv hI2) hA2
 
 /-- G7: `deflate_slow` with G6's `hLm` (`dbG6_ElseLmFacts`) discharged: the three facts are now carried
 by `dbG2_SlowElseChainW` (from `dbP6_SlowPostLm` and the `longest_match` post's `prevLen < r` distance
@@ -122,9 +123,10 @@ noncomputable def dbG7_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hLv : dbG6_SlowLevelClause prog gEnv m0 os0)
-    (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0) :
+    (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
+    (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbG6_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa hLv hI2
+  dbG6_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa hLv hI2 hA2
 
 end Zlib.Proof

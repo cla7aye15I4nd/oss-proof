@@ -502,7 +502,8 @@ noncomputable def dbK2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       (dbH2_insInv prog) (dbH2_insMeas prog.tags))
     (hLv : dbG6_SlowLevelClause prog gEnv m0 os0)
-    (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0) :
+    (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
+    (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   dbG7_deflateSlowSpec h userExt (dbK2_insInv prog) (dbH2_insMeas prog.tags) hH hfw hLmEff
@@ -510,6 +511,25 @@ noncomputable def dbK2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (dbK2_prevRest_of h userExt _ _ _ _ (dbK2_prevLoop_of h userExt _ _ _ _
         (dbK2_prevLoop2_of userExt _ _ _ _ (dbK2_prevLoop3_holds h userExt _ _ _ _ hEntry)
           (dbH2_prevTail_of h userExt _ _ _ _ hFl)))))
-    (dbK2_maArm_of userExt _ _ _ _ hMa) hLv hI2
+    (dbK2_maArm_of userExt _ _ _ _ hMa) hLv hI2 hA2
+
+/-- (A2) `deflate_slow` with `hH` (M11 at entry) and `hfw` (M11 through `fill_window`) discharged. -/
+noncomputable def dbA2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
+    (hDist : dbG4_DistClause prog gEnv m0 os0)
+    (hEntry : dbK2_LoopEntryObl prog gEnv m0 os0)
+    (hFl : dbH2_PrevFlushVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
+    (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (dbH2_insInv prog) (dbH2_insMeas prog.tags))
+    (hLv : dbG6_SlowLevelClause prog gEnv m0 os0)
+    (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0)
+    (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
+      (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+  dbK2_deflateSlowSpec h userExt dbA2_slowEntryHead_holds dbA2_fillWindowM11_holds hLmEff hDist hEntry hFl
+    hMa hLv hI2 hA2
 
 end Zlib.Proof

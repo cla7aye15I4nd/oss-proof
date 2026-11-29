@@ -241,7 +241,7 @@ def GzResetCorePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : M
     readIntField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "pos" = some 0 ∧ readNatField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "have" = some 0 ∧
     readIntField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 ∧ readIntField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "past" = some 0 ∧
     (GzStrmMsgSafe prog.tags m os gw.gzBid → GzStrmMsgSafe prog.tags m' os' gw.gzBid) ∧
-    (GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m' gw.gzBid)
+    (GzRest prog.tags m gw.gzBid → GzRest prog.tags m' gw.gzBid)
 
 set_option maxHeartbeats 600000 in
 theorem gz_reset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
@@ -587,9 +587,9 @@ theorem gz_reset_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
       exact ⟨hgz_inv8, heff_blk, hpos8, hhave8, hskip8, hpast8,
         gzStrmMsgSafe_of_osLocalEffect h heff8 hgz_m hgz_ne_err hgz_not_msg rfl
           (fun r hr _ => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega)),
-        gzWriteRest_of_osLocalEffect_availZero h heff8 hgz_m hgz_ne_err hgz_not_msg rfl
+        fun hr => ⟨gzWriteRest_of_osLocalEffect_availZero h heff8 hgz_m hgz_ne_err hgz_not_msg rfl
           (fun r hr _ => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega))
-          hav8 (fun sz hsz hpos => (hszp_2 sz hsz hpos).availIn_some)⟩
+          hav8 (fun sz hsz hpos => (hszp_2 sz hsz hpos).availIn_some) hr.1, GzReadRest.of_have0 hhave8⟩⟩
 
 private theorem gz_reset_params_scalar : ∀ p ∈ gzlibTU_fn_gz_reset.params, isScalarPlaceTy p.ty = true :=
   fun p hp => by simp only [gzlibTU_fn_gz_reset, List.mem_cons, List.not_mem_nil, or_false] at hp; subst hp; rfl
@@ -1041,7 +1041,7 @@ def GzFileMutPost (prog : Prog) (gEnv : Env) (retOk : Val → Prop) (m : Mem) (o
        let gw' := if clearMsg then { gw with msg? := none } else gw
        GzStateInv prog.tags gEnv m' gw' ∧ (∀ b, freed b → b ∈ gw.ownedList ∧ b ∉ gw'.ownedList) ∧
        (GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb) ∧
-       (GzWriteRest prog.tags m gb → GzWriteRest prog.tags m' gb))
+       (GzRest prog.tags m gb → GzRest prog.tags m' gb))
 
 private theorem gzFileMutPost_eff {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {extra : List Val → Prop} {retOk : Val → Prop}
@@ -1122,7 +1122,7 @@ def GzRewindPost (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (args : Lis
        readIntField? prog.tags m' (.ptr gb 0) "gzFile_s" "pos" = some 0 ∧ readNatField? prog.tags m' (.ptr gb 0) "gzFile_s" "have" = some 0 ∧
        readIntField? prog.tags m' (.ptr gb 0) "gz_state" "skip" = some 0 ∧ readIntField? prog.tags m' (.ptr gb 0) "gz_state" "past" = some 0 ∧
        (GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb) ∧
-       (GzWriteRest prog.tags m gb → GzWriteRest prog.tags m' gb)))
+       (GzRest prog.tags m gb → GzRest prog.tags m' gb)))
 
 private noncomputable def gzrewindSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) : SpecEnv prog zlibPointerConfig (zlibExt userExt) :=

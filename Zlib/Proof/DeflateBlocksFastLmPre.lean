@@ -524,7 +524,7 @@ theorem dbB1_lmPre_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, mt, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, rmt, _⟩
       exact ⟨mt, rmt⟩
-    obtain ⟨hh1, _⟩ := hinv.2.2.1 lvl mt hsS wsize ssS 0 hlvl rmt f3 rws q5 hins0
+    obtain ⟨hh1, _⟩ := hinv.2.2.1.1 lvl mt hsS wsize ssS 0 hlvl rmt f3 rws q5 hins0
     obtain ⟨hv, hrv, hb⟩ := hh1 (Or.inl (by omega)) W.toNat (by omega)
     rw [hold] at hrv; injection hrv with h1; injection h1 with _ h2; subst h2
     rcases hb with hb | hb

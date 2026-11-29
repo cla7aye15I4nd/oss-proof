@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateMainDispH
+import Zlib.Proof.DeflateMainSafeW3
 
 /-!
 # `deflate()` — `postImp` (`Zlib.Proof.DeflateMainPostImp2`)

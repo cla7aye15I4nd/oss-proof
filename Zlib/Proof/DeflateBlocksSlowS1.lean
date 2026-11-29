@@ -406,9 +406,29 @@ theorem slow_fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     have hseN : ∀ x, readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "sym_end" = some x →
         readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "sym_end" = some x := by
       intro x h; unfold readNatField? at h ⊢; rw [← hse]; exact h
-    obtain ⟨⟨lf, hlf, hlf2⟩, hx2, hx3, hx4⟩ := hx
+    obtain ⟨⟨lf, hlf, hlf2⟩, hx2, hx3, hx4, hx5⟩ := hx
+    have hpN : ∀ fld, fld ∈ (["prev_length", "match_length"] : List String) →
+        readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" fld =
+          readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld := fun fld hm => by
+      unfold readNatField?; rw [hflds5 fld (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl <;> simp)]
     refine ⟨⟨lf, (hI "last_flush" (by simp)).trans hlf, hlf2⟩, fun sn se h1 h2 => ?_,
-      fun ss bs sn se h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hI "bi_valid" (by simp)).symm.trans hb)⟩
+      fun ss bs sn se h1 h2 h3 h4 => ?_, fun bv hb => hx4 bv ((hI "bi_valid" (by simp)).symm.trans hb),
+      fun sn ss bs ma pl st lf' h1 h2 h3 h4 h5 h7 h8 => ?_⟩
+    rotate_left 2
+    · rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        bsS, _, _, _, ssS, _, _, _, _, _, _, _, _, _, _, _, q1, _, _, _, q5, _⟩
+      obtain ⟨str1, bks1, k1, k2, k3⟩ := hdiff ssS bsS q5 q1
+      have e1 : str1 = ss := Option.some.inj (k1.symm.trans h2)
+      have e2 : bks1 = bs := Option.some.inj (k2.symm.trans h3)
+      subst e1 e2
+      obtain ⟨x0, xle, x5, x6, x7, x8, x9, x10⟩ := hx5 sn ssS bsS ma pl st lf'
+        ((hN "sym_next" (by simp)).symm.trans h1) q5 q1 ((hI "match_available" (by simp)).symm.trans h4)
+        ((hpN "prev_length" (by simp)).symm.trans h5)
+        ((hI "status" (by simp)).symm.trans h7) ((hI "last_flush" (by simp)).symm.trans h8)
+      exact ⟨x0, by omega, fun h => by have := x5 h; omega, fun h => by have := x6 h; omega, x7, x8,
+        fun q1 q2 ml hm => x9 q1 q2 ml ((hpN "match_length" (by simp)).symm.trans hm), x10⟩
     · exact hx2 sn se ((hN "sym_next" (by simp)).symm.trans h1) (hseN se h2)
     · -- `strstart - block_start` is preserved
       rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -577,8 +597,17 @@ def FillWindowM11 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :
     FillWindowPost2 prog gEnv m0 os0 m os [.ptr stBid 0] .void m1 os1 →
     (∀ sb soff dw, dw.stBid = stBid → DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
       M11HeadClause prog.tags m dw) →
+    (∀ lv, readIntField? prog.tags m1 (.ptr stBid 0) "internal_state" "level" = some lv → lv ≠ 0) →
     ∀ sb soff dw, dw.stBid = stBid → DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw →
       M11HeadClause prog.tags m1 dw
+
+/-- (A2) `FillWindowM11` discharged from the merged invariant's `DeflateHeadHorizon` (`level ≠ 0`). -/
+theorem dbA2_fillWindowM11_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    FillWindowM11 prog gEnv m0 os0 := by
+  intro m os stBid m1 os1 _ _ hlv sb soff dw hst hinv1
+  subst hst
+  rcases hinv1.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, lvS, _, _, _, _, _, r5, _⟩
+  exact dbA2_fhb_of_inv hinv1 r5 (hlv _ r5)
 
 def slowS1ThenS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat) : AnnStmt :=
@@ -677,7 +706,12 @@ theorem slowS1VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         DeflateStateInv prog.tags gEnv m1 (.ptr sb' soff') dw' →
         SlowLazyExtra prog.tags m1 dw' ∧ FastHeadBound prog.tags m1 dw' := fun sb' soff' dw' hst' hinv' =>
       ⟨slowLazyExtra_of_inv hinv', hfw m os dw.stBid m1 os hpo
-        (fun sb2 soff2 dw2 hst2 hinv2 => (hext sb2 soff2 dw2 hst2 hinv2).2) sb' soff' dw' hst' hinv'⟩
+        (fun sb2 soff2 dw2 hst2 hinv2 => (hext sb2 soff2 dw2 hst2 hinv2).2)
+        (fun lv hl => by
+          obtain ⟨⟨_, sPL, flL, lvL, hargsL, hlvL, hlvL0⟩, _⟩ := hpre1
+          have eL := (List.cons.inj hargsL).1
+          subst eL
+          have := Option.some.inj (hlvL.symm.trans hl); omega) sb' soff' dw' hst' hinv'⟩
     have hos0 : os = s0.os := hos
     have hcomp1 := slowBlockPostComposes_step hcomp (hos0 ▸ hpre) (hos0 ▸ hstep)
     have hpo' := hpo

@@ -296,7 +296,10 @@ theorem deflateStateInv_setMa0 {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb :
     have ema : ma = 0 := (Option.some.inj f2).symm
     have hml := hmlS ml f1
     exact ⟨fun h => absurd h (by omega), fun h => absurd h (by omega), hm.2.2⟩
-  · intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+  · refine ⟨?_, DeflateHeadHorizon.of_fields (fun fld hm => hrf fld (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) hhd hstrict.2⟩
+    intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
     rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
     rw [hn "hash_size" (by decide)] at f3; rw [hn "w_size" (by decide)] at f4
     rw [hn "strstart" (by decide)] at f5; rw [hn "insert" (by decide)] at f6
@@ -647,6 +650,17 @@ theorem ma_field_untouched {fld : String} (hnf : fld ≠ "match_available") :
   · exact hnf h
   all_goals omega
 
+/-- (A2) Narrowed: at a loop break (`lookahead = 0`) with a pending literal (`match_available = 1`),
+`prev_length < MIN_MATCH`. True in zlib (the last else/lazy arm ran with `lookahead = 1`, so
+`match_length ≤ 1`, and `prev_length ≥ 3` would have taken the match branch), but it needs the loop
+invariant `match_available = 1 → 3 ≤ prev_length → prev_length < match_length ≤ lookahead + 1`, not yet
+carried; required for RestSlack I8 after the final `match_available = 0`. -/
+def dbA2_SlowBreakPl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ s0 s2, SlowBreakStateS prog gEnv m0 os0 s0 s2 → ∀ stBid,
+    s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
+    readIntField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "match_available" = some 1 →
+    ∀ pl, readNatField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "prev_length" = some pl → pl < 3
+
 /-- Narrowed: break states record the `bflush` register (as `ScratchTyped` does inside the loop;
 `SlowBreakStateS` does not carry it). -/
 def SlowBreakBflush (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
@@ -678,9 +692,11 @@ theorem slowPendingLit_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     {insInv : SymState → Nat → SymState → Prop} {insMeas : SymState → Nat}
     (hB : SlowBreakBflush prog gEnv m0 os0)
-    (hFull : SlowPendingFullVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas) :
+    (hFull : SlowPendingFullVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
+    (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
     SlowPendingLitVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
   intro K s0 s2 stBid flush hl1 hl2 hr0 hs0 hbrk hma1 hR
+  have hA2pl := hA2 s0 s2 hbrk stBid hl1 hma1
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
   obtain ⟨vbf, hbf⟩ := hB s0 s2 hbrk
@@ -977,7 +993,7 @@ theorem slowPendingLit_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨rfl, rfl⟩ := es
       exact hinv5)
     hrfE5 q7 ((hnE5 _ (by decide)).trans hlk4) q5 ((hnE5 _ (by decide)).trans hss4) r7
-    ((hnE5 _ (by decide)).trans hsn4n) r8 (Nat.le_refl _) (by decide) hma1 hma5
+    ((hnE5 _ (by decide)).trans hsn4n) r8 (Nat.le_refl _) (by decide) hma1 hma5 hA2pl
   have hFP2 := hP2 hroom6
   have hsb5 : m5.blocks sb = m.blocks sb := (hbm5.otherEq _ hsb'.1).trans hsb4
   have hlk5 : readNatField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "lookahead" = some 0 :=
@@ -1029,9 +1045,10 @@ noncomputable def deflateSlowSpec_closedS7 {prog : Prog} {gEnv : Env} {m0 : Mem}
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (hB : SlowBreakBflush prog gEnv m0 os0)
     (hFull : SlowPendingFullVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+    (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateSlowSpec_closedS6 h userExt insInv insMeas hH hfw hA (slowPendingLit_of h userExt _ _ _ _ hB hFull)
+  deflateSlowSpec_closedS6 h userExt insInv insMeas hH hfw hA (slowPendingLit_of h userExt _ _ _ _ hB hFull hA2)
 
 end Zlib.Proof

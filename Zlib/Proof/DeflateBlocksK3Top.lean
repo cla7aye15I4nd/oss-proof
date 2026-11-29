@@ -128,4 +128,23 @@ noncomputable def dbK3_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
           (fastFlushBlockVC_of_glueS h userExt _ _ _ _ (fastFlushGlue_holdsS h))))
       (fastTailVCS3_of h userExt _ _ _ _ _ _))
 
+/-- (A2) M21 discharged: the merged `_tr_flush_block` post keeps the hash fields. -/
+theorem dbA2_tfbHash_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    dbK3_TfbHash prog gEnv m0 os0 := by
+  intro m os args ret m' os' hpost stBid hhd fld hfld
+  rcases hpost with ⟨⟨_, _, _, sP1, bP1, sL1, lt1, strmP1, sb1, soff1, dw1, hargs1, hsp1, _, _, _, _, _, hint1, _⟩, _⟩
+  subst hargs1 hsp1
+  simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hhd
+  subst hhd
+  exact hint1 fld (dbA2_mem_sub hfld)
+
+/-- (A2) `deflate_fast` with `hTfbHash` (M21) and `hfwM11` (M11 through `fill_window`) discharged. -/
+noncomputable def dbA2_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hPL : dbQ3_FastPrevLenClause prog gEnv m0 os0)
+    (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
+      (DeflateFastPre3 prog gEnv m0 os0) (FastBlockPost3 prog gEnv m0 os0) :=
+  dbK3_deflateFastSpec h userExt hPL hLmEff dbA2_tfbHash_holds dbA2_fillWindowM11_holds
+
 end Zlib.Proof

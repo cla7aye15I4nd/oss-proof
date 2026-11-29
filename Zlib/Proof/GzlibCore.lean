@@ -1353,6 +1353,38 @@ theorem gzWriteRest_of_osLocalEffect_availZero {prog : Prog} {gEnv : Env} {m0 m 
     (fun r hr hr1 => by have := (hdisj r hr hr1).2.2; dsimp only; omega)
   exact hs.of_avail_zero (by unfold readNatField?; rw [hS]) (by unfold readIntField?; rw [hM]) hI hN ha' ha
 
+/-- `GzReadRest` survives an `OSLocalEffect` whose byte ranges on the `gz_state` block avoid `x.have`
+(`[0, 4)`) and `skip` (`[112, 120)`). -/
+theorem gzReadRest_of_osLocalEffect {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {gzBid : BlockId} {blk : Block} {a f : BlockId → Prop}
+    (h : InitLibzAllProps prog gEnv m0 os0) (heff : OSLocalEffect m m' os os' mr (fun _ => False) a f)
+    (hb : m.blocks gzBid = some blk) (hne : gzBid ≠ os.errnoBlk) (hnf : ¬ f gzBid)
+    (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
+    (hdisj : ∀ r ∈ mr, r.1 = gzBid → (r.2.2 ≤ 0 ∨ 4 ≤ r.2.1) ∧ (r.2.2 ≤ 112 ∨ 120 ≤ r.2.1))
+    (hs : GzReadRest prog.tags m gzBid) : GzReadRest prog.tags m' gzBid := by
+  have hK := readField?_gz_of_osLocalEffect h heff hb hne hnf (fun _ => hstr_eq)
+    (by gz_schema_field_tac : gzStateSchema.field? "skip" = some _)
+    (fun r hr hr1 => by have := (hdisj r hr hr1).2; dsimp only; omega)
+  have hx0 : (Int64.ofInt ((0 : Int64).toInt + ((0 : Nat) : Int))).toInt.toNat = 0 := by decide
+  have hH := readField?_eq_of_osLocalEffect_ranges (off := 0) heff hb hne hnf (fun _ => hstr_eq)
+    (h.base.prog_tags_eq ▸ fieldLayout_gzFile_s_have) (by decide)
+    (fun r hr hr1 => by rw [hx0, sizeofTy_int]; exact (hdisj r hr hr1).1)
+  exact hs.of_reads (by unfold readIntField?; rw [hK]) (by unfold readNatField?; rw [hH])
+
+/-- Both rest points across an `OSLocalEffect` avoiding all their fields. -/
+theorem gzRest_of_osLocalEffect {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {gzBid : BlockId} {blk : Block} {a f : BlockId → Prop}
+    (h : InitLibzAllProps prog gEnv m0 os0) (heff : OSLocalEffect m m' os os' mr (fun _ => False) a f)
+    (hb : m.blocks gzBid = some blk) (hne : gzBid ≠ os.errnoBlk) (hnf : ¬ f gzBid)
+    (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
+    (hdisj : ∀ r ∈ mr, r.1 = gzBid → (r.2.2 ≤ 24 ∨ 44 ≤ r.2.1) ∧ (r.2.2 ≤ 48 ∨ 56 ≤ r.2.1) ∧
+      (r.2.2 ≤ 136 ∨ 148 ≤ r.2.1) ∧ (r.2.2 ≤ 0 ∨ 4 ≤ r.2.1) ∧ (r.2.2 ≤ 112 ∨ 120 ≤ r.2.1))
+    (hs : GzRest prog.tags m gzBid) : GzRest prog.tags m' gzBid :=
+  ⟨gzWriteRest_of_osLocalEffect h heff hb hne hnf hstr_eq
+      (fun r hr hr1 => ⟨(hdisj r hr hr1).1, (hdisj r hr hr1).2.1, (hdisj r hr hr1).2.2.1⟩) hs.1,
+   gzReadRest_of_osLocalEffect h heff hb hne hnf hstr_eq
+      (fun r hr hr1 => ⟨(hdisj r hr hr1).2.2.2.1, (hdisj r hr hr1).2.2.2.2⟩) hs.2⟩
+
 /-- `GzWriteRest` after an `OSLocalEffect` avoiding `mode` (`[24, 28)`) on a `GZ_READ` handle (vacuous). -/
 theorem gzWriteRest_of_osLocalEffect_read {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {gzBid : BlockId} {blk : Block} {a f : BlockId → Prop}
@@ -1969,7 +2001,7 @@ theorem _root_.Zlib.Proof.ZlibInv.add_gz {prog : Prog} {gEnv : Env} {m0 m m' : M
     (hfresh_m : ∀ b ∈ gw.ownedList, (m.blocks b).isNone = true) (hgz_new : GzStateInv prog.tags gEnv m' gw)
     (heff : OSLocalEffect m m' os os' [] (fun _ => False) alloced (fun _ => False))
     (halloc_sub : ∀ b, alloced b → b ∈ gw.ownedList) (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
-    (hsafe_new : GzStrmMsgSafe prog.tags m' os' gw.gzBid) (hrest_new : GzWriteRest prog.tags m' gw.gzBid) :
+    (hsafe_new : GzStrmMsgSafe prog.tags m' os' gw.gzBid) (hrest_new : GzRest prog.tags m' gw.gzBid) :
     let owned' : BlockSet := fun b => owned b ∨ b ∈ gw.ownedList
     (∀ b, alloced b → owned' b) ∧ OwnedFresh m owned owned' ∧
       ZlibInv prog gEnv m0 os0 (v.addGz (.ptr gw.gzBid 0)) owned' m' os' := by
@@ -2022,7 +2054,7 @@ theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' 
     (heff : OSLocalEffect m m' os os' [] (fun b => b = gb) (fun _ => False) freed)
     (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
     (hsafe : GzStrmMsgSafe prog.tags m os gb → GzStrmMsgSafe prog.tags m' os' gb)
-    (hrest : GzWriteRest prog.tags m gb → GzWriteRest prog.tags m' gb) :
+    (hrest : GzRest prog.tags m gb → GzRest prog.tags m' gb) :
     ∃ owned' : BlockSet, (∀ b, owned' b → owned b) ∧ OwnedFresh m owned owned' ∧ ZlibInv prog gEnv m0 os0 v owned' m' os' := by
   have hc := hinv
   obtain ⟨streamWits, gzWits, gw, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hgw_mem, hgw_bid, hgw_inv, hgw_own, hfresh⟩ := hinv.lookup_gz hhas
@@ -2086,7 +2118,7 @@ theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' 
         simp only [gzWits', List.mem_append, List.mem_cons] at hg
         rcases hg with h1 | rfl | h2
         · exact hc.gzRest_of_blocks hmg (by simp [h1]) (hgz_blk' g (by simp [h1]) (Or.inl h1) _ (by simp [GzWitness.ownedList]))
-        · rw [hbid', hgw_bid]; exact hrest (hc.gzWriteRest gb hhas)
+        · rw [hbid', hgw_bid]; exact hrest (hc.gzRest gb hhas)
         · exact hc.gzRest_of_blocks hmg (by simp [h2]) (hgz_blk' g (by simp [h2]) (Or.inr h2) _ (by simp [GzWitness.ownedList])))
       (noNewStreams (fun _ h => h))⟩
 

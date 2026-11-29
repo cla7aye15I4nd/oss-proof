@@ -60,23 +60,39 @@ theorem dbA1_fastPre2_of_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩
   subst a2 a3
   have hinv := a7
-  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    bsS, _, _, _, ssS, _, _, _, _, _, _, _, _, _, _, _, q1, _, _, _, q5, _⟩
-  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, level, _, _, _, _, _, r5, _⟩
+  have esP := (List.cons.inj (a1.symm.trans hargs2)).1
+  subst esP
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨wbits, wsize, wmask, winSize, w1, w2, w3, w4, w5, w6, w7, w8,
+    w9, w10, w11, w12, w13, w14, w15, _hh,
+    bsS, mlS, pmS, maS, ssS, msS, lkS, plS, mcS, mlzS, gmS, nmS, insS, slS, hwS, wblk,
+    q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15,
+    e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, wb, wbytes⟩
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, lfS, level, _, _, _, _, r3, r5, _⟩
+  obtain ⟨stS, rst, _⟩ := hinv.1.2.2.2.2.2.2.2.2.1
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, snP, seP, _, _, _, _, bv, _, _,
     _, _, _, _, _, _, rP7, rP8, _, _, _, _, r13, _⟩
   refine ⟨⟨⟨hlib, _, flush, _, sb, soff, dw, nI, nO, aI, aO, a1, rfl, rfl, a4, a5, a6, a7, a8, a9, a10, a11,
-      a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩,
-    dw.stBid, flush, a1, hlf, fun sn se h1 h2 => (hslk sn se ssS bsS level bv h1 h2 q5 q1 r5 r13).1,
-    fun ss bs sn se h1 h2 h3 h4 => ?_,
-    fun bvv h6 => by
-      have e : bvv = bv := Option.some.inj (h6.symm.trans r13)
-      subst e
-      exact (hslk snP seP ssS bsS level bvv rP7 rP8 q5 q1 r5 r13).2.2.2⟩
-  have e1 : ssS = ss := Option.some.inj (q5.symm.trans h1)
-  have e2 : bsS = bs := Option.some.inj (q1.symm.trans h2)
-  subst e1 e2
-  exact (hslk sn se ssS bsS level bv h3 h4 q5 q1 r5 r13).2.1
+      a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25⟩, _, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩,
+    dw.stBid, flush, a1, hlf, fun sn se h1 h2 => ?_, fun ss bs sn se h1 h2 h3 h4 => ?_, fun bvv h6 => ?_,
+    fun sn ss bs ma pl st lf h1 h2 h3 h4 h5 h7 h8 => ?_⟩
+  · exact (hslk sn se ssS bsS level bv maS plS mlS stS lfS h1 h2 q5 q1 r5 r13 q4 q8 q2 rst r3).1
+  · have f1 : ssS = ss := Option.some.inj (q5.symm.trans h1)
+    have f2 : bsS = bs := Option.some.inj (q1.symm.trans h2)
+    subst f1 f2
+    have hma0 : maS = 0 := Option.some.inj (q4.symm.trans hma)
+    have := (hslk sn se ssS bsS level bv maS plS mlS stS lfS h3 h4 q5 q1 r5 r13 q4 q8 q2 rst r3).2.1
+    omega
+  · have e : bvv = bv := Option.some.inj (h6.symm.trans r13)
+    subst e
+    exact (hslk snP seP ssS bsS level bvv maS plS mlS stS lfS rP7 rP8 q5 q1 r5 r13 q4 q8 q2 rst r3).2.2.2.1
+  · obtain ⟨_, _, _, _, i5, i6, i7, i8, i9, i10⟩ :=
+      hslk sn seP ss bs level bv ma pl mlS st lf h1 rP8 h2 h3 r5 r13 h4 h5 q2 h7 h8
+    have f1 : ssS = ss := Option.some.inj (q5.symm.trans h2)
+    have f2 : bsS = bs := Option.some.inj (q1.symm.trans h3)
+    have f4 : (0 : Int) = ma := Option.some.inj (hma.symm.trans h4)
+    subst f1 f2 f4
+    refine ⟨Or.inl rfl, by omega, i5, i6, i7, i8, fun a b ml hml => ?_, i10⟩
+    have := Option.some.inj (q2.symm.trans hml); subst this; exact i9 a b
 
 /-- Pre-merge post plus the exit slack is the frozen post. -/
 theorem dbA1_frozenPost_of_O {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

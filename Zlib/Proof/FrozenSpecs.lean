@@ -3603,7 +3603,9 @@ def GzCloseRPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     StackPostPreserved m m' (fun _ => False) ∧
     os'.readBudget = os.readBudget
 
-def FrozenGzCloseRPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+/-- The previous (weak) `gzclose_r` effect clause: it lets the call modify any library-owned block, so the
+drop-frame obligation of a spec with this post is not provable. Kept for reference only. -/
+def FrozenGzCloseRPostWeak (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   GzCloseRPost prog gEnv m0 os0 m os args ret m' os' ∧
   ∀ v owned file, args = [file] → ZlibInv prog gEnv m0 os0 v owned m os → GzReady v file →
@@ -3612,6 +3614,26 @@ def FrozenGzCloseRPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∀ b, (TouchesBlock mr b ∨ mb b ∨ freed b) → owned b ∨
       Zlib.Gzread.gzclose_r_contract.modSet prog.tags owned v m [file] b) ∧
     (∀ b, alloced b → False)
+
+/-- Effect of closing the read handle `gw`: every mutated range / block and every freed block is one of the
+handle's own blocks, nothing is allocated, the read budget and the `strerror` buffer are unchanged
+(`errno` only through `OSLocalEffect`). Same text as `GzreadPub.GzrpEff`. -/
+def GzHandleEffR (gw : GzWitness) (m m' : Mem) (os os' : OSState) : Prop :=
+  ∃ mr mb al fr, OSLocalEffect m m' os os' mr mb al fr ∧
+    (∀ b, (TouchesBlock mr b ∨ mb b) → b ∈ gw.ownedList) ∧ (∀ b, fr b → b ∈ gw.ownedList) ∧
+    (∀ b, al b → False) ∧ os'.readBudget = os.readBudget ∧ os'.strerrorBlk = os.strerrorBlk
+
+/-- Corrected `gzclose_r` post (finding of the read-side agent, `GzreadPub.GzrpCloseRPostC`): the effect is
+restricted to the closed handle's own blocks (state, path, msg, in, out, inflate state and window). -/
+def FrozenGzCloseRPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  GzCloseRPost prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ v owned file, args = [file] → ZlibInv prog gEnv m0 os0 v owned m os → GzReady v file →
+    (OSLocalEffect m m' os os' [] (fun _ => False) (fun _ => False) (fun _ => False) ∧
+        os'.strerrorBlk = os.strerrorBlk ∧ os'.readBudget = os.readBudget) ∨
+      ∃ gw : GzWitness, file = .ptr gw.gzBid 0 ∧ GzStateInv prog.tags gEnv m gw ∧
+        readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 ∧
+        GzHandleEffR gw m m' os os' ∧ ∀ b ∈ gw.ownedList, m'.blocks b = none
 
 def GzLoadPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -3756,6 +3778,15 @@ def GzRoomPost (prog : Prog) (m : Mem) (os : OSState) (args : List Val) (ret : V
   (∃ max r, args.tail = [.int .u32 max] ∧ ret = .int .u32 r ∧ r.toNat ≤ max.toNat) ∧
   ∀ (gb : BlockId) (r : BitVec 32) (xPos : Int), args.head? = some (.ptr gb 0) → ret = .int .u32 r →
     readIntField? prog.tags m' (.ptr gb 0) "gzFile_s" "pos" = some xPos → xPos + (r.toNat : Int) ≤ 2 ^ 63 - 1
+
+/-- R12: the patched `gz_room` returns less than `max` only for `x.pos > 0`, and then exactly
+`GZ_OFF_MAX - x.pos` (same text as `GzreadRd.GzRoomPostS`). -/
+def FrozenGzRoomPost (prog : Prog) (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) :
+    Prop :=
+  GzRoomPost prog m os args ret m' os' ∧
+  ∀ (gb : BlockId) (mx r : BitVec 32) (xPos : Int), args = [.ptr gb 0, .int .u32 mx] → ret = .int .u32 r →
+    readIntField? prog.tags m' (.ptr gb 0) "gzFile_s" "pos" = some xPos → r.toNat < mx.toNat →
+    0 < xPos ∧ xPos + (r.toNat : Int) = 2 ^ 63 - 1
 
 def GzLookPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -4058,7 +4089,8 @@ def GzCloseWPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     StackPostPreserved m m' (fun _ => False) ∧
     os'.readBudget = os.readBudget
 
-def FrozenGzCloseWPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+/-- The previous (weak) `gzclose_w` effect clause (see `FrozenGzCloseRPostWeak`). -/
+def FrozenGzCloseWPostWeak (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   GzCloseWPost prog gEnv m0 os0 m os args ret m' os' ∧
   ∀ v owned file, args = [file] → ZlibInv prog gEnv m0 os0 v owned m os → GzReady v file →
@@ -4067,6 +4099,28 @@ def FrozenGzCloseWPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∀ b, (TouchesBlock mr b ∨ mb b ∨ freed b) → owned b ∨
       Zlib.Gzwrite.gzclose_w_contract.modSet prog.tags owned v m [file] b) ∧
     (∀ b, alloced b → False)
+
+/-- Effect of closing the write handle `gw`. As `GzHandleEffR`, except: blocks allocated during the call
+(`gz_comp` may run `gz_init` when `size = 0`, then everything is freed again) may be touched, and the
+`strerror` buffer may be replaced (`gz_comp`'s `gz_error(state, Z_ERRNO, zstrerror())`; `OSLocalEffect`
+makes the new buffer fresh). -/
+def GzHandleEffW (gw : GzWitness) (m m' : Mem) (os os' : OSState) : Prop :=
+  ∃ mr mb al fr, OSLocalEffect m m' os os' mr mb al fr ∧
+    (∀ b, (TouchesBlock mr b ∨ mb b) → b ∈ gw.ownedList ∨ (m.blocks b).isNone = true) ∧
+    (∀ b, fr b → b ∈ gw.ownedList ∨ (m.blocks b).isNone = true) ∧
+    (∀ b, al b → False) ∧ os'.readBudget = os.readBudget
+
+/-- Corrected `gzclose_w` post: the effect is restricted to the closed handle's own blocks (state, path, msg,
+in, out, deflate state blocks) and blocks allocated during the call. -/
+def FrozenGzCloseWPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  GzCloseWPost prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ v owned file, args = [file] → ZlibInv prog gEnv m0 os0 v owned m os → GzReady v file →
+    (OSLocalEffect m m' os os' [] (fun _ => False) (fun _ => False) (fun _ => False) ∧
+        os'.strerrorBlk = os.strerrorBlk ∧ os'.readBudget = os.readBudget) ∨
+      ∃ gw : GzWitness, file = .ptr gw.gzBid 0 ∧ GzStateInv prog.tags gEnv m gw ∧
+        readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 ∧
+        GzHandleEffW gw m m' os os' ∧ ∀ b ∈ gw.ownedList, m'.blocks b = none
 
 def GzInitPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -4306,20 +4360,19 @@ structure FrozenGzwriteSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
   gz_zero : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Gzwrite.gzwriteTU_fn_gz_zero
     (GzZeroPre prog gEnv m0 os0) (FrozenGzZeroPost prog gEnv m0 os0)
-  gz_write : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-    Zlib.Gzwrite.gzwriteTU_fn_gz_write
-    (GzWritePre prog gEnv m0 os0) (FrozenGzWritePost prog gEnv m0 os0)
   gz_vacate : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Gzwrite.gzwriteTU_fn_gz_vacate
     (GzVacatePre prog gEnv m0 os0) (FrozenGzVacatePost prog gEnv m0 os0)
-  gzvprintf : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-    Zlib.Gzwrite.gzwriteTU_fn_gzvprintf
-    (GzVprintfPre prog gEnv m0 os0) (FrozenGzVprintfPost prog gEnv m0 os0)
 
-/-- Project `FrozenGzwriteSpecs` into `Invariant.GzwriteSpecs` for Stage 3. -/
+/-- Project `FrozenGzwriteSpecs` into `Invariant.GzwriteSpecs` for Stage 3 (the `gz_write` / `gzvprintf`
+fields were dropped from the bundle — nothing consumed them — so their specs are explicit arguments here). -/
 theorem FrozenGzwriteSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (s : FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt) :
+    (s : FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt)
+    (sW : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+      Zlib.Gzwrite.gzwriteTU_fn_gz_write (GzWritePre prog gEnv m0 os0) (FrozenGzWritePost prog gEnv m0 os0))
+    (sVP : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+      Zlib.Gzwrite.gzwriteTU_fn_gzvprintf (GzVprintfPre prog gEnv m0 os0) (FrozenGzVprintfPost prog gEnv m0 os0)) :
     GzwriteSpecs prog gEnv m0 os0 userWrite userExt where
   gzwrite_safe := s.gzwrite_safe
   gzfwrite_safe := s.gzfwrite_safe
@@ -4371,7 +4424,7 @@ theorem FrozenGzwriteSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     refine CallWPTermSpec.mono (Pre1 := GzWritePre prog gEnv m0 os0)
       (Post1 := FrozenGzWritePost prog gEnv m0 os0)
       (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gz_write.toCallWPTermSpec_of_norm h.prog_fns_gz_write rfl ?_ ?_ ?_
+    refine sW.toCallWPTermSpec_of_norm h.prog_fns_gz_write rfl ?_ ?_ ?_
     · intro m os args hpre _ pv hpv
       rcases hpre with ⟨gw, bufPtr, len, rfl, _⟩
       simp only [Zlib.Gzwrite.gzwriteTU_fn_gz_write, List.zip, List.zipWith,
@@ -4416,7 +4469,7 @@ theorem FrozenGzwriteSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     refine CallWPTermSpec.mono (Pre1 := GzVprintfPre prog gEnv m0 os0)
       (Post1 := FrozenGzVprintfPost prog gEnv m0 os0)
       (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gzvprintf.toCallWPTermSpec_of_norm h.prog_fns_gzvprintf rfl ?_ ?_ ?_
+    refine sVP.toCallWPTermSpec_of_norm h.prog_fns_gzvprintf rfl ?_ ?_ ?_
     · intro m os args hpre _ pv hpv
       rcases hpre with ⟨file, fmtPtr, rfl, hf⟩
       simp only [Zlib.Gzwrite.gzwriteTU_fn_gzvprintf, List.zip, List.zipWith,

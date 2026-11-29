@@ -559,9 +559,10 @@ theorem dbP5_slowPendingFull_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     {insInv : SymState → Nat → SymState → Prop} {insMeas : SymState → Nat}
-    (hB : SlowBreakBflush prog gEnv m0 os0)
+    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)
     : SlowPendingFullVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
   intro K s0 s2 stBid flush snF hl1 hl2 hr0 hs0 hbrk hma1 hsnF hseF hR
+  have hA2pl := hA2 s0 s2 hbrk stBid hl1 hma1
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
   obtain ⟨vbf, hbf⟩ := hB s0 s2 hbrk
@@ -851,7 +852,7 @@ theorem dbP5_slowPendingFull_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       obtain ⟨rfl, rfl⟩ := es
       exact hinv5)
     hrfE5 q7 ((hnE5 _ (by decide)).trans hlk4) q5 ((hnE5 _ (by decide)).trans hss4) r7
-    ((hnE5 _ (by decide)).trans hsn4n) r8 (Nat.le_refl _) (by decide) hma1 hma5
+    ((hnE5 _ (by decide)).trans hsn4n) r8 (Nat.le_refl _) (by decide) hma1 hma5 hA2pl
   have hFP2 : dbP5_PreW prog gEnv m0 os0 m5 os [.ptr dw.stBid 0, .int .i32 flush] := by
     obtain ⟨lf, hlf, hlf2⟩ := hx.1
     refine ⟨hFP5, dw.stBid, flush, rfl, ⟨lf, ?_, hlf2⟩, fun dw' _ hs0 => ?_⟩
@@ -900,11 +901,11 @@ noncomputable def dbP5_deflateSlowSpec_closedS8 {prog : Prog} {gEnv : Env} {m0 :
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hA : SlowArmsVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
-    (hB : SlowBreakBflush prog gEnv m0 os0) :
+    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpec_closedS7 h userExt insInv insMeas hH hfw hA hB
-    (dbP5_slowPendingFull_of h userExt _ _ _ _ hB)
+    (dbP5_slowPendingFull_of h userExt _ _ _ _ hB hA2) hA2
 
 
 /-! ## M15: break states carrying the `bflush` register type -/
@@ -1117,7 +1118,12 @@ theorem dbP5_slowS1VC_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         DeflateStateInv prog.tags gEnv m1 (.ptr sb' soff') dw' →
         SlowLazyExtra prog.tags m1 dw' ∧ FastHeadBound prog.tags m1 dw' := fun sb' soff' dw' hst' hinv' =>
       ⟨slowLazyExtra_of_inv hinv', hfw m os dw.stBid m1 os hpo
-        (fun sb2 soff2 dw2 hst2 hinv2 => (hext sb2 soff2 dw2 hst2 hinv2).2) sb' soff' dw' hst' hinv'⟩
+        (fun sb2 soff2 dw2 hst2 hinv2 => (hext sb2 soff2 dw2 hst2 hinv2).2)
+        (fun lv hl => by
+          obtain ⟨⟨_, sPL, flL, lvL, hargsL, hlvL, hlvL0⟩, _⟩ := hpre1
+          have eL := (List.cons.inj hargsL).1
+          subst eL
+          have := Option.some.inj (hlvL.symm.trans hl); omega) sb' soff' dw' hst' hinv'⟩
     have hos0 : os = s0.os := hos
     have hcomp1 := slowBlockPostComposes_step hcomp (hos0 ▸ hpre) (hos0 ▸ hstep)
     have hpo' := hpo
@@ -1493,10 +1499,12 @@ theorem dbP5_slowPendingLit_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     {insInv : SymState → Nat → SymState → Prop} {insMeas : SymState → Nat}
-    (hFull : dbP5_SlowPendingFullVCST prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas) :
+    (hFull : dbP5_SlowPendingFullVCST prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
+    (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
     dbP5_SlowPendingLitVCST prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
   intro K s0 s2 stBid flush hl1 hl2 hr0 hs0 hbrkT hma1 hR
   have hbrk := hbrkT.1
+  have hA2pl := hA2 s0 s2 hbrk stBid hl1 hma1
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
   obtain ⟨vbf, hbf⟩ := hbrkT.2
@@ -1793,7 +1801,7 @@ theorem dbP5_slowPendingLit_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       obtain ⟨rfl, rfl⟩ := es
       exact hinv5)
     hrfE5 q7 ((hnE5 _ (by decide)).trans hlk4) q5 ((hnE5 _ (by decide)).trans hss4) r7
-    ((hnE5 _ (by decide)).trans hsn4n) r8 (Nat.le_refl _) (by decide) hma1 hma5
+    ((hnE5 _ (by decide)).trans hsn4n) r8 (Nat.le_refl _) (by decide) hma1 hma5 hA2pl
   have hFP2 := hP2 hroom6
   have hsb5 : m5.blocks sb = m.blocks sb := (hbm5.otherEq _ hsb'.1).trans hsb4
   have hlk5 : readNatField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "lookahead" = some 0 :=
@@ -1839,9 +1847,11 @@ theorem dbP5_slowPendingFull_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     {insInv : SymState → Nat → SymState → Prop} {insMeas : SymState → Nat}
+    (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)
     : dbP5_SlowPendingFullVCST prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
   intro K s0 s2 stBid flush snF hl1 hl2 hr0 hs0 hbrkT hma1 hsnF hseF hR
   have hbrk := hbrkT.1
+  have hA2pl := hA2 s0 s2 hbrk stBid hl1 hma1
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
   obtain ⟨vbf, hbf⟩ := hbrkT.2
@@ -2131,7 +2141,7 @@ theorem dbP5_slowPendingFull_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       obtain ⟨rfl, rfl⟩ := es
       exact hinv5)
     hrfE5 q7 ((hnE5 _ (by decide)).trans hlk4) q5 ((hnE5 _ (by decide)).trans hss4) r7
-    ((hnE5 _ (by decide)).trans hsn4n) r8 (Nat.le_refl _) (by decide) hma1 hma5
+    ((hnE5 _ (by decide)).trans hsn4n) r8 (Nat.le_refl _) (by decide) hma1 hma5 hA2pl
   have hFP2 : dbP5_PreW prog gEnv m0 os0 m5 os [.ptr dw.stBid 0, .int .i32 flush] := by
     obtain ⟨lf, hlf, hlf2⟩ := hx.1
     refine ⟨hFP5, dw.stBid, flush, rfl, ⟨lf, ?_, hlf2⟩, fun dw' _ hs0 => ?_⟩
@@ -2183,13 +2193,14 @@ noncomputable def dbP5_deflateSlowSpec_closedT {prog : Prog} {gEnv : Env} {m0 : 
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hA : dbP5_SlowArmsVCST prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+    (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpecS h userExt _ _ _ _ insInv insMeas
     (dbP5_deflateSlowVC_ofST h userExt _ _ _ _ insInv insMeas (slowEntryObl_of_head hH)
       (dbP5_slowBodyVC_ofT h userExt _ _ _ _ (dbP5_slowS1VC_ofT h userExt _ _ _ _ insInv insMeas hfw) hA)
       (dbP5_slowTailVC_ofT h userExt _ _ _ _
-        (dbP5_slowPendingLit_ofT h userExt _ _ _ _ (dbP5_slowPendingFull_ofT h userExt _ _ _ _))))
+        (dbP5_slowPendingLit_ofT h userExt _ _ _ _ (dbP5_slowPendingFull_ofT h userExt _ _ _ _ hA2) hA2)))
 
 end Zlib.Proof

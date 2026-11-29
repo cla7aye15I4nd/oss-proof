@@ -789,7 +789,7 @@ theorem dbG2_lmPre_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, mt, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, rmt, _⟩
       exact ⟨mt, rmt⟩
-    obtain ⟨hh1, _⟩ := hinv.2.2.1 lvl mt hsS wsize ssS 0 hlvl rmt f3 rws q5 hins0
+    obtain ⟨hh1, _⟩ := hinv.2.2.1.1 lvl mt hsS wsize ssS 0 hlvl rmt f3 rws q5 hins0
     obtain ⟨hv, hrv, hb⟩ := hh1 (Or.inl (by omega)) W.toNat (by omega)
     rw [hold] at hrv; injection hrv with h1; injection h1 with _ h2; subst h2
     rcases hb with hb | hb
@@ -860,11 +860,11 @@ noncomputable def dbG2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hShort : dbP6_SlowElseShortVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
     (hM : SlowElseMemObl prog gEnv m0 os0)
-    (hB : SlowBreakBflush prog gEnv m0 os0) :
+    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   dbD1_deflateSlowSpec h userExt insInv insMeas hH hfw (dbG2_lmPre_holds h)
-    (dbG2_lmPost_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) hPrev hMa hShort hM hB
+    (dbG2_lmPost_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) hPrev hMa hShort hM hB hA2
 
 def dbG2_SlowElseChainW (prog : Prog) (m m6 : Mem) (stBid : BlockId) (look ss : Nat) : Prop :=
   ∃ (hv : Nat) (m3 m5 : Mem) (pl pm ml6 ms6 : Nat),
@@ -1051,7 +1051,7 @@ noncomputable def dbG2_deflateSlowSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {o
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hM : dbG2_SlowElseMemOblW prog gEnv m0 os0)
-    (hB : SlowBreakBflush prog gEnv m0 os0) :
+    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   dbD1_toFrozenPreSlow h
@@ -1060,6 +1060,6 @@ noncomputable def dbG2_deflateSlowSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {o
         (dbG7_slowLmBlockD_of h userExt _ _ _ _ (dbC3_lmFacts_holds h) (dbG2_lmPre_holds h)
           (dbG7_lmPostD_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) (dbC3_midReads_holds h))
         hPrev hMa hM) hB
-      (dbP5_slowPendingFull_of h userExt _ _ _ _ hB))
+      (dbP5_slowPendingFull_of h userExt _ _ _ _ hB hA2) hA2)
 
 end Zlib.Proof

@@ -295,7 +295,7 @@ theorem dsTailA1bcEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         ((ds_readVal_mm hmut3 hst2 (by omega) (Or.inr (by omega))).trans
         ((ds_readVal_mm hmut2 hstC (by omega) (Or.inl (by omega))).trans
         ((ds_readVal_blk hSC).trans (hrvB off h1 (by omega) ty hsz))))))
-      hssF hinsF hhwF hmtFF ?_ hbsF A3 (by omega) (Nat.le_max_right _ _) (by omega) (by omega)
+      hssF hinsF hhwF hmtFF ?_ ?_ hbsF A3 (by omega) (Nat.le_max_right _ _) (by omega) (by omega)
       (fun w hw' => by
         have := Option.some.inj (hw'.symm.trans hwz); subst this
         exact ⟨A4, Nat.max_le.mpr ⟨by rw [← e_ws]; exact hhwws, A4⟩⟩)
@@ -315,7 +315,7 @@ theorem dsTailA1bcEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
           rw [h0] at e4
           subst e4
           have hvpc := (hchain 0 0 ws' hs ssB insB hlvlm hmt fw0 fh0 hss hins).1 (Or.inr rfl)
-          have hstr := (hstrictH 0 0 hs ws' ssB insB hlvlm hmt fh0 fw0 hss hins).1 (Or.inr rfl)
+          have hstr := (hstrictH.1 0 0 hs ws' ssB insB hlvlm hmt fh0 fw0 hss hins).1 (Or.inr rfl)
           refine ⟨ValidPrevChain.congr_blocks hHd hPv (ds_vpc_mono hvpc (Nat.le_add_right _ _)), fun i hi => ?_⟩
           obtain ⟨x, hrx, hx2⟩ := hstr i hi
           exact ⟨x, by rw [readVal_eq_of_blocks_eq _ hHd]; exact hrx, by omega⟩
@@ -329,7 +329,7 @@ theorem dsTailA1bcEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         · have hm0 := h10 h1
           subst hm0
           have hvpc := (hchain 0 0 ws' hs ss0 ins0 hlvlm hmt fw0 fh0 hss hins).1 (Or.inr rfl)
-          have hstr := (hstrictH 0 0 hs ws' ss0 ins0 hlvlm hmt fh0 fw0 hss hins).1 (Or.inr rfl)
+          have hstr := (hstrictH.1 0 0 hs ws' ss0 ins0 hlvlm hmt fh0 fw0 hss hins).1 (Or.inr rfl)
           have hstr' : ∀ i < hs, ∃ x : BitVec 16,
               Sem.readVal prog.tags s2.mem dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 x) ∧
               (x.toNat = 0 ∨ x.toNat + (insB + d.toNat) < ss0 + u.toNat) := fun i hi => by
@@ -338,6 +338,14 @@ theorem dsTailA1bcEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
           have hso := ds_slidOnce_of_vpc (ds_vpc_mono hvpc (Nat.le_add_right ss0 u.toNat)) hstr' (by omega) (Nat.le_refl _)
           rw [show ssB + u.toNat = ss0 + u.toNat - ws' by omega]
           exact SlidOnceValid.congr_blocks hHd hPv hso
+    · have eLv : readIntField? prog.tags mF (.ptr dw.stBid 0) "internal_state" "level" =
+          readIntField? prog.tags s2.mem (.ptr dw.stBid 0) "internal_state" "level" := by
+        unfold readIntField?; rw [hRF _ (by decide)]
+      refine ds_hz_gen eLv (hNFb _ (by decide)) (hNFb _ (by decide)) (hNFb _ (by decide)) hlvlm hwz hss hssF hmt
+        hmtFF ?_ hHd hstrictH.2
+      rcases hcaseB with ⟨e1, _, _, e4⟩ | ⟨e1, _, _, e5, _, hne, h10⟩
+      · exact Or.inl ⟨e4, by omega⟩
+      · exact Or.inr ⟨hne, h10, e5, by omega⟩
   -- the tail state
   have hmutAll : MemMutRange mC mF dw.stBid 0 5968 :=
     ((ds_memMut_widen hmut2 (Nat.zero_le _) (by decide)).trans (ds_memMut_widen hmut3 (Nat.zero_le _) (by decide))).trans

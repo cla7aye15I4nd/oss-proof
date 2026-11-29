@@ -146,6 +146,7 @@ theorem ds_gen_inv {tags : TypeEnv} {gEnv : Env} {m mX : Mem} {sb : BlockId} {so
           Sem.readVal tags mX dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
           (hv.toNat = 0 ∨ hv.toNat + ins2 < ss2)) ∧
       (mt2 = 1 → SlidOnceValid tags mX dw.headBid dw.prevBid hs ws ss2 ins2))
+    (hhz : DeflateHeadHorizon tags mX dw)
     (hbs2 : readIntField? tags mX (.ptr dw.stBid 0) "internal_state" "block_start" = some bs2)
     (hinsle : ins2 ≤ ss2) (hbs20 : 0 ≤ bs2) (hsshw : ss2 ≤ hw2)
     (hbsA : 0 ≤ (ss2 : Int) - bs2) (hbsB : (ss2 : Int) - bs2 ≤ 2 ^ 30)
@@ -176,7 +177,7 @@ theorem ds_gen_inv {tags : TypeEnv} {gEnv : Env} {m mX : Mem} {sb : BlockId} {so
     (hoth _ (fun e => hnd.1.2.1 e.symm) (fun e => hnd.2.1.1 e.symm))
     (hoth _ (fun e => hnd.1.2.2.1 e.symm) (fun e => hnd.2.1.2.1 e.symm))
     (hoth _ (fun e => hnd.1.2.2.2 e.symm) (fun e => hnd.2.1.2.2 e.symm))
-    hstX hrf hrv hss hins hbs hwsR hss2 hins2 hhw2 hmt2 hch hbs2 hinsle (by omega) hbs20 (by omega) hsshw hbsA hbsB
+    hstX hrf hrv hss hins hbs hwsR hss2 hins2 hhw2 hmt2 hch hhz hbs2 hinsle (by omega) hbs20 (by omega) hsshw hbsA hbsB
     (fun wb hb => by rw [hwbX] at hb; cases hb; exact hbytes) hlvl rfl hlf
 
 

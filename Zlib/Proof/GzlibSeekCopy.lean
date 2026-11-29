@@ -252,7 +252,8 @@ theorem gzseek64_copy_body_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : 
       exact ⟨hgz_inv8, fun _ hmb => gw_msg_owned_not_clear hnd hmb,
         gzStrmMsgSafe_of_osLocalEffect h heff8 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
           (fun r hr _ => by simp only [mrCp, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega)),
-        fun _ => gzWriteRest_of_osLocalEffect_read h heff8 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
-          (fun r hr _ => by simp only [mrCp, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega)) hmr_eq⟩
+        fun _ => ⟨gzWriteRest_of_osLocalEffect_read h heff8 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
+          (fun r hr _ => by simp only [mrCp, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl | rfl <;> (dsimp only; omega)) hmr_eq,
+          GzReadRest.of_have0 hhave8⟩⟩
 
 end Zlib.Proof

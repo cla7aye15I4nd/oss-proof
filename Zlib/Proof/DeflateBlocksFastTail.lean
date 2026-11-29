@@ -78,7 +78,7 @@ theorem deflateStateInv_setInsertMin {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem}
     rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, insS, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, q13, _⟩
     exact ⟨insS, q13⟩
-  rcases hinv with ⟨hcore, ⟨hbi, hgz, hmatch⟩, _, hidle⟩
+  rcases hinv with ⟨hcore, ⟨hbi, hgz, hmatch⟩, hstrict, hidle⟩
   rcases hcore with ⟨hnd, _hhst, hs1, hs2, hs3, hop, had, hstrm_f, hstat, hwrap, hgz0, hsc,
     hw, hpbuf, hdesc, htr, hlt, hdt, hblt, hblc, hdep, hchain, hsym⟩
   refine ⟨⟨hnd, hst2, (hzs _).trans hs1, (hzs _).trans hs2, (hzs _).trans hs3,
@@ -177,7 +177,10 @@ theorem deflateStateInv_setInsertMin {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem}
     have hm := hmatch ml ma lk lv sg lf bs ss' ins1 f1 f2 f3 f4 f5 f6 f7 f8 hins1
     have eins := Option.some.inj f9
     exact ⟨hm.1, hm.2.1, fun h3 => by rw [← eins]; exact hv3 lk f3 h3⟩
-  · intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+  · refine ⟨?_, DeflateHeadHorizon.of_fields (fun fld hm => hrf fld (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) hhd hstrict.2⟩
+    intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
     rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
     rw [hn "hash_size" (by decide)] at f3; rw [hn "w_size" (by decide)] at f4
     rw [hn "strstart" (by decide)] at f5; rw [hins2] at f6

@@ -485,7 +485,7 @@ private theorem gzopen_common_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       · exact ⟨.null, by rw [hretTy]; rfl, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h) (fun x h => False.elim (hna rfl x h)),
           fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim), fun _ hf => False.elim hf, fun _ h => Or.inl h, hpost_mk owned v m m' p md .null v (by simp), hInv.os_ro (heff.mono (fun _ _ h => h) (fun _ h => h) (fun _ h => h) (fun x h => False.elim (hna rfl x h))) hstr⟩
       · obtain ⟨ha_own, hownf, hInv'⟩ := hInv.add_gz gw hfm hgz_inv heff (fun b hb => (hpa gw rfl hgz_inv b hb).1) hstr
-          (GzStrmMsgSafe.of_stream_none hgz_inv hstrm) (GzWriteRest.of_in_none hgz_inv hin)
+          (GzStrmMsgSafe.of_stream_none hgz_inv hstrm) (GzRest.of_in_none hgz_inv hin)
         exact ⟨.ptr gw.gzBid 0, by rw [hretTy]; rfl, [], fun _ => False, alloced, fun _ => False, (fun b => owned b ∨ b ∈ gw.ownedList), v.addGz (.ptr gw.gzBid 0), heff,
           fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim), ha_own, hownf, hpost_mk owned v m m' p md (.ptr gw.gzBid 0) _ (by simp), hInv'⟩)
 

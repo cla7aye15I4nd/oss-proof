@@ -263,7 +263,7 @@ theorem gzdopen_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
         · exact ⟨.null, rfl, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff, fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim),
             fun _ hf => False.elim hf, fun _ h => Or.inl h, by simp [gzdopen_contract], hInv.os_ro heff hstr⟩
         · obtain ⟨ha_own, hownf, hInv'⟩ := hInv.add_gz gw hfm hgz_inv heff hasub hstr (GzStrmMsgSafe.of_stream_none hgz_inv hstrm)
-            (GzWriteRest.of_in_none hgz_inv hin)
+            (GzRest.of_in_none hgz_inv hin)
           exact ⟨.ptr gw.gzBid 0, rfl, [], fun _ => False, alloced, fun _ => False, (fun b => owned b ∨ b ∈ gw.ownedList), v.addGz (.ptr gw.gzBid 0), heff,
             fun _ _ h => h.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim), ha_own, hownf, by simp [gzdopen_contract], hInv'⟩
       · exact False.elim hcp)
@@ -356,7 +356,7 @@ theorem gzbuffer_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {use
             cases gzWitness_eq_of_inv hbid2.symm hinv0 hinv2
             exact ⟨hgz_inv1, fun _ hf => False.elim hf, gzStrmMsgSafe_of_osLocalEffect h heff1 hgz_blk.choose_spec.1 hgz_ne_err id rfl
               (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; omega),
-              gzWriteRest_of_osLocalEffect h heff1 hgz_blk.choose_spec.1 hgz_ne_err id rfl
+              gzRest_of_osLocalEffect h heff1 hgz_blk.choose_spec.1 hgz_ne_err id rfl
               (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; omega)⟩
   refine gzFileMut_to_contractSafe (gzFileMutSpec _ gzlibTU_fn_gzbuffer h.prog_fns_gzbuffer (fun q hq => by simp only [gzlibTU_fn_gzbuffer, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> rfl) (Or.inl rfl) hvc)
     rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzbuffer rfl (fun q hq => by simp only [gzlibTU_fn_gzbuffer, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> trivial)
@@ -737,7 +737,7 @@ theorem gzclearerr_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {u
           exact ⟨hgz_inv3, fun _ hmb => gw_msg_owned_not_clear hnd hmb,
             gzStrmMsgSafe_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
               (fun r hr _ => by simp only [mrCl, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl <;> (dsimp only; omega)),
-            gzWriteRest_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
+            gzRest_of_osLocalEffect h heff3 hgz_blk.choose_spec.1 hgz_ne_err hgz_not_msg rfl
               (fun r hr _ => by simp only [mrCl, List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl <;> (dsimp only; omega))⟩
   refine gzFileMut_to_contractSafe (gzFileMutSpec specs gzlibTU_fn_gzclearerr h.prog_fns_gzclearerr (fun q hq => by simp only [gzlibTU_fn_gzclearerr, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; rfl) (Or.inr ⟨rfl, fun _ h => h⟩) hvc)
     rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzclearerr rfl (fun q hq => by simp only [gzlibTU_fn_gzclearerr, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; trivial)

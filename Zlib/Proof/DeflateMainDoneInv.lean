@@ -191,11 +191,17 @@ theorem dm_ch_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
       subst e
       exact ⟨fun _ => (dapiW_chain_zero (pb := dw.prevBid) (ss := ss) (ins := ins) hzero4).1,
         fun _ => (dapiW_chain_zero (pb := dw.prevBid) (ss := ss) (ins := ins) hzero4).2⟩
-    · intro lv mt hs ws' ss ins _ _ f3 _ _ _
-      have e := Option.some.inj (((hNat "hash_size" hhsW).symm.trans f3).symm.trans hhs)
-      subst e
-      exact ⟨fun _ i hi => ⟨0#16, hzero4 i hi, Or.inl (by simp)⟩,
-        fun _ => (dapiW_chain_zero (pb := dw.prevBid) (ss := ss) (ins := ins) hzero4).2⟩
+    · refine ⟨?_, ?_⟩
+      · intro lv mt hs ws' ss ins _ _ f3 _ _ _
+        have e := Option.some.inj (((hNat "hash_size" hhsW).symm.trans f3).symm.trans hhs)
+        subst e
+        exact ⟨fun _ i hi => ⟨0#16, hzero4 i hi, Or.inl (by simp)⟩,
+          fun _ => (dapiW_chain_zero (pb := dw.prevBid) (ss := ss) (ins := ins) hzero4).2⟩
+      · intro lv mt hs ws' ss lk _ _ f3 _ _ _
+        have e := Option.some.inj (((hNat "hash_size" hhsW).symm.trans f3).symm.trans hhs)
+        subst e
+        exact ⟨fun _ i hi => ⟨0#16, hzero4 i hi, Or.inl (by simp)⟩,
+          fun _ i hi => ⟨0#16, hzero4 i hi, Or.inl (by simp)⟩⟩
   rcases hcase with ⟨rfl, hlk0, z_ss, z_bs, z_ins⟩ | ⟨rfl, hlkne⟩
   · refine key (dm_fwNewVals_clear hwinX r_ws hhs hlk0 r_ma (fun g hg => hN g (by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hg

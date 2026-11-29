@@ -160,6 +160,13 @@ frozen block pre with exactly that conjunct replaced by `availOut = 0 ∨ Writab
 
 No named obligations remain.
 
+Thirteenth round (deflate spec pass 2, phase 1): `DeflateRestSlack` I1–I10 at every exit (`ds_restSlack_idle` /
+`ds_restSlack_bs0` take `DsRestX`: `match_available = 0`, `prev_length < 3`, `last_flush ∈ [-2, 5]`, read from the
+entry precondition by `ds_restX_of_pre` and carried by `dsTailFixed` / `dsLoopFrozenFields`, which now also hold
+`match_available` and `prev_length`). M11 (`DeflateHeadHorizon`): unchanged-field frames by `of_reads`, `strstart`
+increase by `ds_hz_ssUp`, the level-0 slide (`strstart -= w_size`, `matches` 0 → 1) by `ds_hz_slide` /
+`ds_hz_of_matches` (`SlideB`/`SlideH`) and `ds_hz_gen` (`A1bcX`/`A1bcY`); `matches = 2` (A1) makes it vacuous.
+
 Precondition: `DeflateStoredPre2 = DeflateStoredPre ∧ ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧
 DsAccOk prog.tags m stBid`. After the consolidated spec pass S1 (`last_flush ≠ -2`) and S2 (`sym_next = 0`,
 via `DeflateRestSlack` I3) follow from the frozen `DeflateStoredPre` (`ds_extra_of_pre`); the only local

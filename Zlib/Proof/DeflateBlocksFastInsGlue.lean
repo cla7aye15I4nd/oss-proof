@@ -440,6 +440,7 @@ theorem dbD4_deflateStateRestExtra_emitH {tags : TypeEnv} {m1 m2 : Mem} {dw : De
     (hHG : ∀ hs ws, readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
       readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "w_size" = some ws →
       dbD4_HG tags m2 dw.headBid dw.prevBid hs ws (ss + k))
+    (hA2k : k + 2 ≤ look)
     (hml1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "match_length" = some ml1)
     {ml2 : Nat} (hml2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "match_length" = some ml2) (hml3 : ml2 ≤ 2)
     (hlk1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "lookahead" = some look)
@@ -459,7 +460,7 @@ theorem dbD4_deflateStateRestExtra_emitH {tags : TypeEnv} {m1 m2 : Mem} {dw : De
       readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
         readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
     fun fld hf => by unfold readIntField?; rw [hrf fld hf]
-  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩
   · intro st bv h1 h2
     rw [hi "status" (by decide)] at h1; rw [hi "bi_valid" (by decide)] at h2
     exact hbi st bv h1 h2
@@ -484,6 +485,15 @@ theorem dbD4_deflateStateRestExtra_emitH {tags : TypeEnv} {m1 m2 : Mem} {dw : De
     have e5 := Option.some.inj f5; subst e5
     have elv := Option.some.inj (hlvl.symm.trans f1); subst elv
     have ei := Option.some.inj (hins0.symm.trans f6); subst ei
+    refine ⟨fun _ i hi' => ?_, fun ha => absurd ha.1 (by omega)⟩
+    obtain ⟨hv, hrv, hc, _⟩ := (hHG hs ws f3 f4).2 i hi'
+    exact ⟨hv, hrv, by omega⟩
+  · intro lv mt hs ws ss' lk' f1 f2 f3 f4 f5 f6
+    rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
+    rw [hn "hash_size" (by decide)] at f3; rw [hn "w_size" (by decide)] at f4
+    rw [hss2] at f5; rw [hlk2] at f6
+    have e5 := Option.some.inj f5; have e6 := Option.some.inj f6; subst e5 e6
+    have elv := Option.some.inj (hlvl.symm.trans f1); subst elv
     refine ⟨fun _ i hi' => ?_, fun ha => absurd ha.1 (by omega)⟩
     obtain ⟨hv, hrv, hc, _⟩ := (hHG hs ws f3 f4).2 i hi'
     exact ⟨hv, hrv, by omega⟩
@@ -704,6 +714,7 @@ theorem dbD4_deflateStateInv_emitH {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {
     (hHG : ∀ hs ws, readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "hash_size" = some hs →
       readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "w_size" = some ws →
       dbD4_HG tags m2 dw.headBid dw.prevBid hs ws (ss + k))
+    (hA2k : k + 2 ≤ look)
     (hml1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "match_length" = some ml1)
     {ml2 : Nat} (hml2 : readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" "match_length" = some ml2) (hml3 : ml2 ≤ 2)
     (hlk1 : readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" "lookahead" = some look)
@@ -714,7 +725,7 @@ theorem dbD4_deflateStateInv_emitH {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {
     (hlvl : readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "level" = some lvl) (hlvl0 : 0 < lvl)
     (hlf : ∃ lf, readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) :
     DeflateStateInv tags gEnv m2 (.ptr sb soff) dw :=
-  ⟨hcore, dbD4_deflateStateRestExtra_emitH hinv.2 hrf hins0 hHG hml1 hml2 hml3 hlk1 hlk2 hss1 hss2 hma hlvl hlvl0 hlf⟩
+  ⟨hcore, dbD4_deflateStateRestExtra_emitH hinv.2 hrf hins0 hHG hA2k hml1 hml2 hml3 hlk1 hlk2 hss1 hss2 hma hlvl hlvl0 hlf⟩
 
 /-! ## The state-block / other-block frame of the insert loop -/
 
@@ -1291,7 +1302,7 @@ theorem dbD4_insLoopGlueB_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
         · have hj2 : j = snS + 2 := by omega
           subst hj2; exact ⟨_, by rw [← Nat.add_assoc]; exact hb5.2.2⟩
   have hinv9 : DeflateStateInv prog.tags gEnv m9 (.ptr sb soff) dw :=
-    dbD4_deflateStateInv_emitH hinv hcore hrfE hins0 hHG q2 hml9 (by decide) hlk hlk9 q5 hss9 hma hlvl hlvl0 hx.1
+    dbD4_deflateStateInv_emitH (k := ml) hinv hcore hrfE hins0 hHG (by omega) q2 hml9 (by decide) hlk hlk9 q5 hss9 hma hlvl hlvl0 hx.1
   obtain ⟨pbk, hpbk, hpk0, _⟩ := hinv.1.owned_heap dw.pbufBid (by simp [DeflateWitness.ownedList])
   rw [pb1, Option.some.injEq] at hpbk; subst hpbk
   obtain ⟨hbk, hhbk, hhk0, _⟩ := hinv.1.owned_heap dw.headBid (by simp [DeflateWitness.ownedList])
