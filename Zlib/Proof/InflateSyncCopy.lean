@@ -348,7 +348,7 @@ private theorem inflateStateInv_update_nonCodeMode
     {iw : InflateWitness} {mode1 : Nat}
     (hiw : InflateStateInv tags gEnv m (.ptr sb soff) iw)
     (hmode1_f : readNatField? tags m1 (.ptr iw.stBid 0) "inflate_state" "mode" = some mode1)
-    (hmode1_bd : 16180 ≤ mode1 ∧ mode1 ≤ 16211)
+    (hmode1_bd : 16180 < mode1 ∧ mode1 ≤ 16211)
     (hmode1_nc : mode1 ≠ 16197 ∧ mode1 ≠ 16198 ∧ ¬ (16199 ≤ mode1 ∧ mode1 ≤ 16205))
     (hsb_4 : ∀ fld ∈ (["state", "zalloc", "zfree", "opaque"] : List String),
       readField? tags m1 (.ptr sb soff) "z_stream_s" fld =
@@ -417,7 +417,7 @@ private theorem inflateStateInv_update_nonCodeMode
     (hsb_4 "zfree" (by decide)).trans hs_zf,
     by simpa [hsb_4 "opaque" (by decide)] using hs_op,
     (hunch_st "strm" (by decide)).trans hstrm,
-    ⟨mode1, hmode1_f, hmode1_bd.1, hmode1_bd.2⟩,
+    ⟨mode1, hmode1_f, Nat.le_of_lt hmode1_bd.1, hmode1_bd.2, fun h => absurd h (by omega)⟩,
     by simpa [hui "last" (by decide)] using hlast,
     hwrap1,
     by simpa [hui "reqwrap" (by decide)] using hreqw,
@@ -2637,7 +2637,7 @@ private theorem inflatePrime_finish_inv
   obtain ⟨stblk', hstb', _, _⟩ := heff.2.2.2.1 iw.stBid stblk0 hstb0 (Or.inr rfl) id
   rcases hiw.2.2.2.2.2.2.2.1 with ⟨mode0, hm0_f, hm0_lo, hm0_hi⟩
   refine ⟨InflateStateInv.preserve_low_state_only hiw rfl hiw.2.1 hsb_eq hroG hbytes_hi ⟨stblk', hstb'⟩
-    ⟨mode0, (hun "mode" (by decide) (by decide)).trans hm0_f, hm0_lo, hm0_hi, fun _ => hun "mode" (by decide) (by decide)⟩
+    ⟨mode0, (hun "mode" (by decide) (by decide)).trans hm0_f, hm0_lo, hm0_hi.1, fun _ => hun "mode" (by decide) (by decide)⟩
     (fun fld hm => hoth_st fld (by intro h; subst h; simp at hm) (by intro h; subst h; simp at hm))
     (by simpa [hoth_st "head" (by decide) (by decide)] using hiw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
     (by simpa [hui "havedict" (by decide) (by decide)] using hiw.2.2.2.2.2.2.2.2.2.2.2.1)

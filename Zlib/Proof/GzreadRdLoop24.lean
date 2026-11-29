@@ -59,7 +59,7 @@ theorem gzrd_read_fetchArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem}
   have hb1 : strict = true → os1.readBudget.isSome = true := fun hs =>
     hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2 (hbud hs))
   have hgzne : gw1.gzBid ≠ bid := by
-    obtain ⟨sblk, hsb, _, hsk, _⟩ := hHR.2.2.2.2.2.2.2.2.2.2.2.2
+    obtain ⟨sblk, hsb, _, hsk, _⟩ := hHR.2.2.2.2.2.2.2.2.2.2.2.2.1
     obtain ⟨blk, h1, h2, _⟩ := hHR.1.2.1.owned_heap gw1.gzBid (by simp [GzWitness.ownedList])
     exact gzrd_ne_of_stack h1 hsb hsk (by rw [h2]; decide)
   have hph1 : 1 ≤ gzrdReadPhase prog.tags m1 gw.gzBid := by
@@ -92,6 +92,7 @@ theorem gzrd_read_fetchArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem}
     · exact Or.inl (W.2.2.2.1 x hx hlt)
     · right; rw [W.2.1, hx]; congr 1; omega
   have H3 := gzrd_head_step hown2 hHR F hst3 W.2.2.2.2.2.1 W.2.2.2.2.2.2.1 hrel3
+    (W.2.2.1.trans hHR.2.2.2.2.2.2.2.2.2.2.2.2.2)
   have MEAS : (gzrdReadPhase prog.tags m3 gw.gzBid = 0 ∨
       ∀ rb, os1.readBudget = some rb → ∃ rb', os3.readBudget = some rb' ∧ rb' < rb) → strict = true →
       gzrdReadMeas prog

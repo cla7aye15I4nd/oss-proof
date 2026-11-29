@@ -58,7 +58,7 @@ theorem gzrd_read_s4 {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
   have hgz : gw1.gzBid = gw.gzBid := hgz12.trans hgz2
   rw [vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk, vcExprR_logAnd_mk, vcExprR_binary_mk]
   rw [← gzrd_u32_ofNat_toNat r] at hrR
-  refine gzrd_nRead rfl (let ⟨blk, hb, _⟩ := hHR.2.2.2.2.2.2.2.2.2.2.2.2; ⟨blk, hb⟩) hrR ?_
+  refine gzrd_nRead rfl (let ⟨blk, hb, _⟩ := hHR.2.2.2.2.2.2.2.2.2.2.2.2.1; ⟨blk, hb⟩) hrR ?_
   rw [vcExprR_lit_mk]
   refine vcBinary_u32_lit_cmp (n := 0) (Or.inl rfl) r.isLt (by decide) rfl ?_
   by_cases hr0 : r.toNat = 0

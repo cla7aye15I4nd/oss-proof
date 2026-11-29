@@ -19,6 +19,7 @@ import Zlib.Proof.DeflateBlocksFastInsGlue2
 import Zlib.Proof.DeflateBlocksE2M11
 import Zlib.Proof.DeflateBlocksM17
 import Zlib.Proof.DeflateBlocksM18
+import Zlib.Proof.DeflateBlocksSlowLmPP
 
 
 /-! Aggregator: imports every `DeflateBlocks*` leaf (build check). -/

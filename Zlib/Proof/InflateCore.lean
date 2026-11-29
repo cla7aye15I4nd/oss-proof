@@ -643,10 +643,10 @@ theorem inflateEnd_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 /-! ## 2. `inflateInit2_` (`FrozenCallSpec` and `ContractSafe`) -/
 
-/-- Strong postcondition for `inflateInit2_` (implies both `FrozenInflateInit2Post` and `StreamInitPost`). -/
+/-- Strong postcondition for `inflateInit2_` (implies both `FrozenInflateInit2PostBase` and `StreamInitPost`). -/
 def InflateInit2CorePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenInflateInit2Post prog gEnv m0 os0 m os args ret m' os' ∧
+  FrozenInflateInit2PostBase prog gEnv m0 os0 m os args ret m' os' ∧
   ∀ strmPtr wb streamSz verPtr r,
     args = [strmPtr, .int .i32 wb, verPtr, .int .i32 streamSz] →
     ret = .int .i32 r →
@@ -660,7 +660,12 @@ def InflateInit2CorePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         (strmPtr = .null → LocalEffect m m' os os [] (fun _ => False) (fun _ => False) (fun _ => False)) ∧
         (∀ sb soff, strmPtr = .ptr sb soff →
           LocalEffect m m' os os [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
-            (fun _ => False) (fun _ => False) (fun _ => False))))
+            (fun _ => False) (fun _ => False) (fun _ => False) ∧
+          (∀ fld, fld ∉ (["msg", "zalloc", "zfree", "opaque", "state"] : List String) →
+            readField? prog.tags m' strmPtr "z_stream_s" fld = readField? prog.tags m strmPtr "z_stream_s" fld) ∧
+          (readField? prog.tags m' strmPtr "z_stream_s" "state" =
+              readField? prog.tags m strmPtr "z_stream_s" "state" ∨
+            readField? prog.tags m' strmPtr "z_stream_s" "state" = some .null))))
 
 private def inflateInit2Ann : AnnStmt :=
   annotateCStmt {} inflateTU_fn_inflateInit2_.body
@@ -722,12 +727,22 @@ private theorem readVal_i8_of_strlenAt {tags : TypeEnv} {m : Mem} {vb : BlockId}
         exact ⟨_, rfl⟩
       · cases hstr
 
+private theorem strm_blk_of_or {tags : TypeEnv} {m : Mem} {strmPtr : Val} {Q : BlockId → Int64 → Prop}
+    (h : strmPtr = .null ∨ ∃ sb soff, strmPtr = .ptr sb soff ∧
+      TypedCell tags m strmPtr (.structTy "z_stream_s") ∧ Q sb soff) :
+    ∀ sb soff, strmPtr = .ptr sb soff → ∃ blk, m.blocks sb = some blk := by
+  rintro sb soff rfl
+  rcases h with h0 | ⟨_, _, hp1, ⟨_, _, sblk, hp2, hsb, _⟩, _⟩
+  · cases h0
+  · cases hp1; cases hp2; exact ⟨sblk, hsb⟩
+
 /-- Build `InflateInit2CorePost` for an error return after pure `ROExt m m'` (e.g. `Z_VERSION_ERROR`, `Z_STREAM_ERROR`). -/
 private theorem inflateInit2_fail_of_roExt
     {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OSState}
     {strmPtr verPtr : Val} {wb streamSz r : BV32}
     (hlib : LibGlobalsOk prog gEnv m0 os0 m os)
-    (hro : ROExt m m') (hne0 : r.toInt ≠ 0) :
+    (hro : ROExt m m') (hne0 : r.toInt ≠ 0)
+    (hsb : ∀ sb soff, strmPtr = .ptr sb soff → ∃ blk, m.blocks sb = some blk) :
     InflateInit2CorePost prog gEnv m0 os0 m os [strmPtr, .int .i32 wb, verPtr, .int .i32 streamSz]
       (.int .i32 r) m' os := by
   have heff := LocalEffect.of_roExt (os := os) hro
@@ -741,8 +756,14 @@ private theorem inflateInit2_fail_of_roExt
     fun _ h => False.elim h⟩,
     fun sp _ _ _ r' hargs hret => by
       injection hargs with hs _; subst hs; injection hret with _ hr; subst hr
-      exact Or.inr ⟨hne0, fun _ => heff, fun sb soff _ =>
-        le_widen heff (fun _ h => by cases h)⟩⟩
+      have hkeep : ∀ sb soff, strmPtr = .ptr sb soff → ∀ fld,
+          readField? prog.tags m' strmPtr "z_stream_s" fld = readField? prog.tags m strmPtr "z_stream_s" fld := by
+        intro sb soff hp fld; subst hp
+        obtain ⟨blk, hb⟩ := hsb sb soff rfl
+        exact readField?_congr_block _ (hro.2.1 sb (m.lt_nextBlock_of_some hb))
+      exact Or.inr ⟨hne0, fun _ => heff, fun sb soff hp =>
+        ⟨le_widen heff (fun _ h => by cases h), fun fld _ => hkeep sb soff hp fld,
+          Or.inl (hkeep sb soff hp "state")⟩⟩⟩
 
 /-- Reading any `u32` or `u64` field from a zeroed 8328-byte aligned `inflate_state` block yields `some 0`. -/
 private theorem readNatField?_zeroed_inflate
@@ -870,7 +891,8 @@ theorem inflateInit2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
     refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
     vc_steps
-    exact ⟨⟨by decide, by decide⟩, inflateInit2_fail_of_roExt hlib (ROExt.refl m) (by decide)⟩
+    exact ⟨⟨by decide, by decide⟩, inflateInit2_fail_of_roExt hlib (ROExt.refl m) (by decide)
+      (strm_blk_of_or hst_or)⟩
   · -- `version = .ptr vb voff`
     vc_steps
     refine ⟨fun hc => False.elim (hc (by decide)), fun _ => ?_⟩
@@ -928,7 +950,8 @@ theorem inflateInit2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
       refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
       vc_steps
-      exact ⟨⟨by decide, by decide⟩, inflateInit2_fail_of_roExt hlib hro_str (by decide)⟩
+      exact ⟨⟨by decide, by decide⟩, inflateInit2_fail_of_roExt hlib hro_str (by decide)
+        (strm_blk_of_or hst_or)⟩
     · -- `version[0] == '1'`: check `stream_size != (int)(sizeof(z_stream))`
       vc_steps
       refine ⟨fun hc => False.elim (hc (by decide)), fun _ => ?_⟩
@@ -943,7 +966,8 @@ theorem inflateInit2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         vc_steps
         refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
         vc_steps
-        exact ⟨⟨by decide, by decide⟩, inflateInit2_fail_of_roExt hlib hro_str (by decide)⟩
+        exact ⟨⟨by decide, by decide⟩, inflateInit2_fail_of_roExt hlib hro_str (by decide)
+          (strm_blk_of_or hst_or)⟩
       · -- `stream_size == 112`: pass version check!
         vc_steps
         refine ⟨fun hc => False.elim (hc (by decide)), fun _ => ?_⟩
@@ -954,7 +978,8 @@ theorem inflateInit2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           vc_steps
           refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
           vc_steps
-          exact ⟨⟨by decide, by decide⟩, inflateInit2_fail_of_roExt hlib hro_str (by decide)⟩
+          exact ⟨⟨by decide, by decide⟩, inflateInit2_fail_of_roExt hlib hro_str (by decide)
+            (fun _ _ h => by cases h)⟩
         · -- Valid `strm = .ptr sb soff`
           vc_steps
           refine ⟨fun hc => False.elim (hc (by decide)), fun _ => ?_⟩
@@ -1135,8 +1160,21 @@ theorem inflateInit2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
                   fun _ h => False.elim h⟩,
                   fun sp _ _ _ r' hargs hret => by
                     injection hargs with hs _; subst hs; injection hret with _ hr; subst hr
+                    have hsb_lt : sb < m.nextBlock := by
+                      rcases htc with ⟨_, _, sblk, hp, hsb, _⟩; cases hp; exact m.lt_nextBlock_of_some hsb
+                    have hkeep : ∀ fld, fld ∉ (["zalloc", "zfree", "msg", "opaque"] : List String) →
+                        readField? prog.tags m_ca (.ptr sb soff) "z_stream_s" fld =
+                          readField? prog.tags m (.ptr sb soff) "z_stream_s" fld := fun fld hnf =>
+                      (readField?_congr_block _ (hro_ca.2.1 sb (Nat.lt_of_lt_of_le hsb_lt heff_m_zf.1))).trans
+                        ((sh_zf.readField?_unchanged (fld := fld) hcomp_s rfl (by
+                          intro h; apply hnf; simp only [List.mem_cons, List.not_mem_nil, or_false] at h ⊢
+                          rcases h with h | h | h | h <;> simp [h])).trans
+                          (readField?_congr_block _ hsb_eq_str))
                     exact Or.inr ⟨by decide, (fun hbad => by cases hbad), fun sb' so' hpt => by
-                      injection hpt with h1 h2; subst h1 h2; exact heff_oom⟩⟩
+                      injection hpt with h1 h2; subst h1 h2
+                      refine ⟨heff_oom, fun fld hnf => hkeep fld ?_, Or.inl (hkeep "state" (by decide))⟩
+                      intro h; apply hnf; simp only [List.mem_cons, List.not_mem_nil, or_false] at h ⊢
+                      rcases h with h | h | h | h <;> simp [h]⟩⟩
               · -- Allocated `stBid`! `if (state == Z_NULL)` is FALSE
                 vc_steps; refine ⟨Or.inr ⟨stBid, 0, rfl⟩, ?_⟩; (try vc_bind); vc_steps
                 refine ⟨fun hc => False.elim (hc (by decide)), fun _ => ?_⟩
@@ -1528,8 +1566,25 @@ theorem inflateInit2_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
                     fun _ h => False.elim h⟩,
                     fun sp _ _ _ r' hargs hret => by
                       injection hargs with hs _; subst hs; injection hret with _ hr; subst hr
+                      have hkeep : ∀ fld, fld ∉ (["msg", "zalloc", "zfree", "opaque", "state"] : List String) →
+                          readField? prog.tags sh_f.mem (.ptr sb soff) "z_stream_s" fld =
+                            readField? prog.tags m (.ptr sb soff) "z_stream_s" fld := fun fld hnf =>
+                        (sh_f.readField?_unchanged (fld := fld) hcomp_s rfl (by
+                          intro h; apply hnf; simp only [List.mem_cons, List.not_mem_nil, or_false] at h ⊢
+                          rcases h with h | h | h | h <;> simp_all)).trans
+                        ((readField?_congr_block _ (hoth_f sb hst_ne_sb.symm)).trans
+                        ((readField?_congr_block _ (hmu_r2.2 sb)).trans
+                        ((sh2.readField?_unchanged1 (fld := fld) hcomp_s rfl (by
+                          intro h; apply hnf; simp only [List.mem_cons, List.not_mem_nil, or_false] at h ⊢
+                          rcases h with h | h | h | h <;> simp_all)).trans
+                        ((readField?_congr_block _ hsb_ms_eq).trans
+                        ((sh_zf.readField?_unchanged (fld := fld) hcomp_s rfl (by
+                          intro h; apply hnf; simp only [List.mem_cons, List.not_mem_nil, or_false] at h ⊢
+                          rcases h with h | h | h | h <;> simp [h])).trans
+                          (readField?_congr_block _ hsb_eq_str))))))
                       exact Or.inr ⟨hr_ne0, (fun hbad => by cases hbad), fun sb' so' hpt => by
-                        injection hpt with h1 h2; subst h1 h2; exact heff_fail⟩⟩
+                        injection hpt with h1 h2; subst h1 h2
+                        exact ⟨heff_fail, hkeep, Or.inr sh_f.sAt.readField?_eq⟩⟩⟩
 
 private theorem inflateInit2Pre_stack_ext {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem} {os0 os : OSState}
     {args : List Val} {bs : List BlockId}
@@ -1554,8 +1609,8 @@ private theorem frozenInflateInit2Post_stack_drop {prog : Prog} {gEnv : Env} {m0
     (hslot : StackSlotExt bs m_clean m)
     (hstk : ∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m_after.blocks b = some blk)
     (hpre : InflateInit2Pre prog gEnv m0 os0 m_clean os args)
-    (hpost : FrozenInflateInit2Post prog gEnv m0 os0 m os args rv m_after os') :
-    FrozenInflateInit2Post prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+    (hpost : FrozenInflateInit2PostBase prog gEnv m0 os0 m os args rv m_after os') :
+    FrozenInflateInit2PostBase prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   rcases hpre with ⟨hlib_c, strm0, wb0, ss0, ver0, rfl, _, hst0⟩
   rcases hpost with ⟨⟨hos_a, hlib_a, strm1, wb1, ss1, ver1, r, hargs1, hret, hsp, hor⟩, strm2, mr, mb, alloced, hhd, heff, htouch, hall⟩
   subst os'
@@ -1697,7 +1752,11 @@ noncomputable def inflateInit2_CoreSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {o
                 heff0.post_ext hle hblks⟩)
             (fun ⟨hne0, hnull, hptr⟩ =>
               ⟨hne0, fun hn => (hnull hn).post_ext hle hblks,
-                fun sb so hp => (hptr sb so hp).post_ext hle hblks⟩)⟩)
+                fun sb so hp => by
+                  obtain ⟨h1, h2, h3⟩ := hptr sb so hp; subst hp
+                  refine ⟨h1.post_ext hle hblks, fun fld hf => ?_, ?_⟩
+                  · rw [readField?_congr_block _ (hblks sb)]; exact h2 fld hf
+                  · rw [readField?_congr_block _ (hblks sb)]; exact h3⟩)⟩)
     (fun hslot hpre => inflateInit2Pre_stack_ext hslot hpre)
     (by
       rintro m_clean m m_after os os' args rv bs hslot hstk hpre ⟨hfroz, htot⟩
@@ -1722,7 +1781,22 @@ noncomputable def inflateInit2_CoreSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {o
             heff0.post_drop hslot (fun _ _ h => False.elim h)⟩)
         (fun ⟨hne0, hnull, hptr⟩ =>
           ⟨hne0, fun hn => (hnull hn).post_drop hslot (fun _ _ h => False.elim h),
-            fun sb so hp => (hptr sb so hp).post_drop hslot (fun _ _ h => False.elim h)⟩))
+            fun sb so hp => by
+              obtain ⟨h1, h2, h3⟩ := hptr sb so hp
+              subst hp
+              rcases hst0 with hbad | ⟨sb', so', hpt, ⟨_, _, sblk0, hp2, hsb0, _⟩, _⟩
+              · cases hbad
+              injection hpt with e1 e2; subst e1 e2; cases hp2
+              have hnot_sb := hslot.not_mem_of_some hsb0
+              have hdsb := dropBlks_blocks_not_mem m_after bs hnot_sb
+              have hcl : ∀ fld, readField? prog.tags m_clean (.ptr sb so) "z_stream_s" fld =
+                  readField? prog.tags m (.ptr sb so) "z_stream_s" fld := fun fld => by
+                first
+                  | exact readField?_congr_block _ (hslot.agree sb hnot_sb)
+                  | exact readField?_congr_block _ (hslot.agree sb hnot_sb).symm
+              refine ⟨h1.post_drop hslot (fun _ _ h => False.elim h), fun fld hf => ?_, ?_⟩
+              · rw [readField?_congr_block _ hdsb]; (try rw [hcl]); exact h2 fld hf
+              · rw [readField?_congr_block _ hdsb]; (try rw [hcl]); exact h3⟩))
     (inflateInit2_vcFn h userExt)
 
 /-- Frozen export spec for `inflateInit2_` matching `FrozenInflateExportSpecs.inflateInit2_`! -/
@@ -1734,15 +1808,39 @@ noncomputable def inflateInit2_frozenSpec {prog : Prog} {gEnv : Env} {m0 : Mem} 
   (inflateInit2_CoreSpec h userExt).adapt
     (Pre2 := InflateInit2Pre prog gEnv m0 os0) (Post2 := FrozenInflateInit2Post prog gEnv m0 os0)
     (fun _ _ _ hp => hp)
-    (fun _ _ _ _ _ _ _ hpo => hpo.1)
+    (fun _ _ _ _ _ _ _ hpo => ⟨hpo.1, fun sp rest r hargs hret hne => by
+      obtain ⟨_, _, _, wb, ss, ver, _, hargs', _⟩ := hpo.1.1
+      rw [hargs] at hargs'
+      injection hargs' with e1 e2; subst e1
+      rcases hpo.2 sp wb ss ver r (by rw [hargs, e2]) hret with ⟨hr0, _⟩ | ⟨_, _, hptr⟩
+      · exact absurd hr0 hne
+      · cases sp with
+        | ptr sb soff => exact (hptr sb soff rfl).2
+        | _ => exact ⟨fun _ _ => rfl, Or.inl rfl⟩⟩)
     (fun hslot hpre => inflateInit2Pre_stack_ext hslot hpre)
-    (fun hslot ⟨_, strm0, _, _, _, hargs0, _, hst0⟩ ⟨⟨_, _, strm, _, _, _, _, hargs, _, hsp, _⟩, _⟩ => by
+    (fun hslot ⟨_, strm0, _, _, _, hargs0, _, hst0⟩ ⟨⟨⟨_, _, strm, _, _, _, _, hargs, _, hsp, _⟩, _⟩, _⟩ => by
       rw [hargs0] at hargs; injection hargs with h1 _; subst h1
       refine ⟨hsp.1, fun b hb blk hbm hk => (hsp.2 b blk hbm hk).1 ?_, fun b blk hbm hk => (hsp.2 b blk hbm hk).2⟩
       rcases hst0 with rfl | ⟨sb, so, rfl, ⟨_, _, sblk, hp, hsb, _⟩, _⟩
       · simp [PtrBlock]
       · cases hp; simp only [PtrBlock, Option.some.injEq]; intro heq; exact hslot.not_mem_of_some hsb (heq ▸ hb))
-    (fun hslot hstk hpre hpost => frozenInflateInit2Post_stack_drop hslot hstk hpre hpost)
+    (fun hslot hstk hpre hpost => ⟨frozenInflateInit2Post_stack_drop hslot hstk hpre hpost.1,
+      fun sp rest r hargs hret hne => by
+        obtain ⟨h2, h3⟩ := hpost.2 sp rest r hargs hret hne
+        cases sp with
+        | ptr sb so =>
+          rcases hpre with ⟨_, strm0, _, _, _, hargs0, _, hst0⟩
+          rw [hargs0] at hargs; injection hargs with e1 _; subst e1
+          rcases hst0 with hbad | ⟨sb', so', hpt, ⟨_, _, sblk0, hp2, hsb0, _⟩, _⟩
+          · cases hbad
+          injection hpt with e1 e2; subst e1 e2; cases hp2
+          have hnot_sb := hslot.not_mem_of_some hsb0
+          have hcl := fun (fld : String) => readField?_congr_block prog.tags (st := "z_stream_s") (fld := fld)
+            (off := so) (hslot.agree sb hnot_sb)
+          refine ⟨fun fld hf => ?_, ?_⟩
+          · rw [readField?_congr_block _ (dropBlks_blocks_not_mem _ _ hnot_sb), ← hcl]; exact h2 fld hf
+          · rw [readField?_congr_block _ (dropBlks_blocks_not_mem _ _ hnot_sb), ← hcl]; exact h3
+        | _ => exact ⟨fun _ _ => rfl, Or.inl rfl⟩⟩)
 
 /-- End-to-end public API safety (`ContractSafe`) for `Zlib.Inflate.inflateInit2__contract`! -/
 theorem inflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -1828,7 +1926,7 @@ theorem inflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         by simp only [Zlib.Inflate.inflateInit2__contract, hr_beq, Bool.false_eq_true, ↓reduceIte]; exact ⟨trivial, Or.inl hr_ne0⟩,
         hInv.roExt (LocalEffect.to_roExt_empty heff_n)⟩
     · have heff_p : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun _ => False) (fun _ => False) := by
-        simpa using hptr_eff sb 0 rfl
+        simpa using (hptr_eff sb 0 rfl).1
       rcases htc0 with ⟨_, _, sblk0, hp, hsb0, hp0, _, _⟩; cases hp
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
         ZlibInv.mut_user_blocks hInv heff_p
@@ -1941,7 +2039,8 @@ theorem inflateInit_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     strmPtr, mr, mb, alloced, rfl, heff, htouch, hall⟩,
     fun sp vp ss' r' ha1 hr1 => by
       injection ha1 with h1 h23; injection h23 with h2 h3; subst h1 h2; cases h3
-      exact htot strmPtr 15 streamSz verPtr r' rfl hr1⟩
+      exact (htot strmPtr 15 streamSz verPtr r' rfl hr1).imp id
+        (fun ⟨a, b, c⟩ => ⟨a, b, fun sb so hp => (c sb so hp).1⟩)⟩
 
 private theorem inflateInitPre_stack_ext {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem} {os0 os : OSState}
     {args : List Val} {bs : List BlockId}

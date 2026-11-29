@@ -15,7 +15,7 @@ def GzwRD (prog : Prog) (os0 : OSState) (gz : BlockId) (m : Mem) (gw : GzWitness
   ∀ nI aI, readField? prog.tags m (.ptr gz 136) "z_stream_s" "next_in" = some nI →
     readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_in" = some aI →
     aI = 0 ∨ (Readable m nI aI ∧ DisjointFrom nI (fun b => b = gz ∨ b = os0.errnoBlk ∨ gw.out? = some b ∨
-      b ∈ GzWitness.streamOwnedList gw.stream?))
+      b ∈ GzWitness.streamOwnedList gw.stream? ∨ gw.msg? = some b))
 
 /-- From the write-mode input clause of the invariant (input inside `state->in`). -/
 theorem gzw_rd_of_inv {prog : Prog} {tP cX : Bool} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem}
@@ -40,11 +40,12 @@ theorem gzw_rd_of_inv {prog : Prog} {tP cX : Bool} {gEnv : Env} {m0 : Mem} {os0 
     · rw [ho]; simpa using hby i hi
     · rw [hnI] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
       have hown : ib ∈ gw.ownedList := by simp [GzWitness.ownedList, hinw]
-      rcases hbad with e | e | e | e
+      rcases hbad with e | e | e | e | e
       · exact gzw_ne_in hnd hinw (b := gw.gzBid) (by simp [GzWitness.ownedList]) e.symm
       · exact (hfresh _ hown).2 e
       · exact gzw_ne_in hnd hinw (b := ib) (by simp [GzWitness.ownedList, e]) rfl
       · exact gzw_ne_in hnd hinw (b := ib) (by simp only [GzWitness.ownedList, List.mem_cons, List.mem_append, e, or_true]) rfl
+      · exact gzw_ne_in hnd hinw (b := ib) (by simp [GzWitness.ownedList, e]) rfl
 
 /-- From `gz_comp`'s pre (allocated buffers). -/
 theorem gzw_rd_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
@@ -65,11 +66,12 @@ theorem gzw_rd_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m :
     · exact Or.inl h
     · refine Or.inr ⟨h, fun b hb hbad => hdj b hb ?_⟩
       have heq := hpP.1.2.2.errnoBlkEq
-      rcases hbad with e | e | e | e
+      rcases hbad with e | e | e | e | e
       · exact Or.inl e
       · exact Or.inr (Or.inr (Or.inr (Or.inl (e.trans heq.symm))))
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl e)))))
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e)))))
+      · exact Or.inr (Or.inr (Or.inl e))
 
 theorem gzw_rd_transfer {prog : Prog} {os0 : OSState} {gz : BlockId} {m m' : Mem} {gw : GzWitness}
     (H : GzwRD prog os0 gz m gw)
@@ -88,7 +90,7 @@ theorem gzw_rd_transfer {prog : Prog} {os0 : OSState} {gz : BlockId} {m m' : Mem
     have hbad := hd b (by rw [hp]; rfl)
     refine ⟨b, off, blk, hp, ?_, hin, hby⟩
     rw [hfr b (by rw [hb]; rfl) (fun e => hbad (Or.inl e)) (fun e => hbad (Or.inr (Or.inl e)))
-      (fun e => hbad (Or.inr (Or.inr (Or.inl e)))) (fun e => hbad (Or.inr (Or.inr (Or.inr e))))]
+      (fun e => hbad (Or.inr (Or.inr (Or.inl e)))) (fun e => hbad (Or.inr (Or.inr (Or.inr (Or.inl e)))))]
     exact hb
 
 end Zlib.Proof

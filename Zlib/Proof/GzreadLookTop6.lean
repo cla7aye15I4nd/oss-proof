@@ -69,7 +69,7 @@ theorem gzLookInitObl4_of6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hos4 : os4 = os := hA.1
   refine ⟨hpre _ _ _ hos4 (gzLook_init2Pre hp hA hS hsz vb hle base), fun rv m' os' hpo => ?_⟩
   have hpo' := hpost _ _ _ _ _ _ hpo
-  obtain ⟨_, _, _, _, _, _, r, hargs, hret, _⟩ := hpo'.1.1
+  obtain ⟨_, _, _, _, _, _, r, hargs, hret, _⟩ := hpo'.1.1.1
   subst hret
   exact ⟨r, rfl, O wantN hw rv1 rv2 m4 os4 hA h1 h2 m5 hS hsz vb hle base r m' os' hpo'⟩
 

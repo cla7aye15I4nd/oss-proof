@@ -32,7 +32,8 @@ theorem gzrd_readCore_init {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hst : GzReadStepPre prog gEnv m0 os0 m os gw) (hne : len ≠ 0)
     (I : GzrdSkipInv prog gEnv m0 os0
       (allocAt m bid hle (max 1 (sizeofTy prog.tags (.int .u32))) (max 1 (alignofTy prog.tags (.int .u32)))
-        .rw .stack base (fun _ => .undef) hsz hal hba) os gw m2 os2 gw2) :
+        .rw .stack base (fun _ => .undef) hsz hal hba) os gw m2 os2 gw2)
+    (hskip0 : readIntField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0) :
     ∃ bb boff, bufPtr = .ptr bb boff ∧
       GzrdReadLoopCore prog gEnv m0 os0
         { regs := gzrdReadRegs gw.gzBid bufPtr len (.int .u64 0) (.int .i32 0), stack := [("n", bid, .int .u32)],
@@ -83,6 +84,6 @@ theorem gzrd_readCore_init {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨gw2, bb, boff, len, bid, by dsimp only; rw [hgz2], rfl, I.1, gw2, 0, len, boff, by dsimp only; rw [hgz2]; exact rfl, rfl, I.1,
     gzrd_frozenStepPost_reflX I.1, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, fun h => Or.inl h, by simp, hlen,
     by simp, Or.inl rfl, PreservesOutsideRange.refl _ _ _ _, ⟨bb, boff, blk, rfl, by rw [hb2, hbA]; exact hb, hperm, hin⟩,
-    hd2, hs2⟩
+    hd2, hs2, by rw [hgz2]; exact hskip0⟩
 
 end Zlib.Proof.GzreadRd

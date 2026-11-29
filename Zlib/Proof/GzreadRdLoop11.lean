@@ -21,7 +21,7 @@ theorem gzrd_head_slotMut {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hH : GzrdReadHead prog gEnv m0 os0 bb boff len0 bid m2 os2 gw2 m1 os1 gw1 got len boffC)
     (hm0 : (m0.blocks bid).isNone = true) (hmut : MemMutRange m1 m' bid lo hi) :
     GzrdReadHead prog gEnv m0 os0 bb boff len0 bid m2 os2 gw2 m' os1 gw1 got len boffC := by
-  obtain ⟨S, F, B1, B2, T, hsum, hlen, hoff, hrd, hpor, hwr, hdj, hslot⟩ := hH
+  obtain ⟨S, F, B1, B2, T, hsum, hlen, hoff, hrd, hpor, hwr, hdj, hslot, hskip⟩ := hH
   obtain ⟨sblk, hsb, _, hsk, _⟩ := id hslot
   have hblk : ∀ b, b ≠ bid → m'.blocks b = m1.blocks b := hmut.2.1
   have hbb : m'.blocks bb = m1.blocks bb := hblk bb (fun h => hdj (Or.inr (Or.inr (Or.inr h))))
@@ -31,7 +31,7 @@ theorem gzrd_head_slotMut {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hgz := hown gw1.gzBid (by simp [GzWitness.ownedList])
   refine ⟨gzrd_stepPre_slotMut S hm0 hsb hsk hmut, gzrd_frozenStep_slotMut F (Or.inr rfl) hm0 hsb hsk hmut,
     B1, B2, fun hi => ?_, hsum, hlen, hoff, ?_, PreservesOutsideRange.congr_block rfl hbb hpor, ?_, hdj,
-    gzrd_slotOK_mut hslot hmut⟩
+    gzrd_slotOK_mut hslot hmut, by rw [readIntField?_congr_block prog.tags hgz]; exact hskip⟩
   · rcases T hi with h | h
     · exact Or.inl (GzStateInvBase.congr_blocks hown (fun b blk h1 h2 _ => hblk b (gzrd_ne_of_stack h1 hsb hsk
         (by rw [h2]; decide))) h)

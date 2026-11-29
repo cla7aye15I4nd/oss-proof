@@ -268,7 +268,18 @@ theorem dapFlushBlock_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (sty := CTy.typedef "deflate_state" (CTy.structTy "internal_state")) (mv := []) hok_d rfl
       · exact rLK
       refine dap_add_vc rfl hv hbs0 hbs1 hlk32 fun w hw => ?_
-      done
+      by_cases hw0 : w = 0
+      · subst hw0
+        refine vcBranch_int_eq_zero rfl ?_
+        have hrI : (BitVec.ofInt 32 r.toInt).toInt = r.toInt := congrArg BitVec.toInt (BitVec.ofInt_toInt (x := r))
+        have hr2 : r.toInt ≠ -2 := fun hc => hr (by rw [hrI, hc]; decide)
+        have hzero : (ss : Int) - bs + look = 0 := by rw [← hw]; decide
+        exact ⟨fun hc => absurd rfl hc,
+          fun _ => ⟨m', rfl, Or.inr ⟨r, hr2, hpo, hai', ss, look, bs, rss, rbs, rlook, hzero⟩⟩⟩
+      · refine vcBranch_int_ne_zero hw0 ?_
+        refine ⟨fun _ => ?_, fun hc => absurd (by decide) hc⟩
+        vc_steps
+        exact ⟨⟨by decide, by decide⟩, dap_post_ret hpost Val.noConfusion _⟩
     · have hnz : (BitVec.ofNat 32 aI') ≠ 0 := by
         intro h0; apply hz
         have := congrArg BitVec.toNat h0

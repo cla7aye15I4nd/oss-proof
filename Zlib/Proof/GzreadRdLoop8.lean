@@ -40,10 +40,10 @@ def GzrdReadIterObl (strict : Bool) (prog : Prog) (contracts : ContractEnv) (gEn
 theorem gzrd_read_loopObl {strict : Bool} {prog : Prog} {contracts : ContractEnv} {gEnv : Env}
     {m0 : Mem} {os0 : OSState} (HIt : GzrdReadIterObl strict prog contracts gEnv m0 os0) :
     GzrdReadLoopObl strict prog contracts gEnv m0 os0 (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog) := by
-  intro m os gw bufPtr len hpre hst hbud hne bid hle base hba hsz hal m2 os2 gw2 I _
+  intro m os gw bufPtr len hpre hst hbud hne bid hle base hba hsz hal m2 os2 gw2 I hsk
   have hslot := gzrd_slot (init := fun _ => .undef) hle hsz hal hba
   refine gzrd_read_loop ?_ (fun n s1 hn => HIt m os gw bufPtr len bid _ m2 os2 gw2 ⟨hpre, hst, hne, hslot, I⟩ hbud n s1 hn)
-  obtain ⟨bb, boff, _, hcore⟩ := gzrd_readCore_init hle hba hsz hal hpre hst hne I
+  obtain ⟨bb, boff, _, hcore⟩ := gzrd_readCore_init hle hba hsz hal hpre hst hne I hsk
   cases strict
   · exact hcore
   · exact ⟨hcore, rfl⟩

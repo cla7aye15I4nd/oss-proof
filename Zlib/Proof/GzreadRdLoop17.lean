@@ -97,7 +97,7 @@ theorem gzrd_read_s5 {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     simp only [show decide (how = 0) = false from decide_eq_false hh0, Bool.false_eq_true, ↓reduceIte]
     refine vcBranch_int_eq_zero rfl ?_
     rw [vcExprR_binary_mk]
-    refine gzrd_nRead rfl (let ⟨blk, hb, _⟩ := hHR.2.2.2.2.2.2.2.2.2.2.2.2; ⟨blk, hb⟩) hrR ?_
+    refine gzrd_nRead rfl (let ⟨blk, hb, _⟩ := hHR.2.2.2.2.2.2.2.2.2.2.2.2.1; ⟨blk, hb⟩) hrR ?_
     rw [vcExprR_paren_mk, vcExprR_binary_mk]
     refine vcExprR_arrow_gzState h rfl (by decide) hsat (by gz_schema_field_tac : gzStateSchema.field? "size" = some _)
       (by decide) (fun _ hp => by cases hp) (by vc_field_vals_tac) ?_

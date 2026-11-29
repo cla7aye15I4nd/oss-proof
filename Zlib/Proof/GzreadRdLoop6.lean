@@ -44,7 +44,7 @@ def GzrdReadHead (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (bb : Blo
   PreservesOutsideRange m2 m1 bb boff len0.toNat ∧
   Writable m1 (.ptr bb boffC) len.toNat ∧
   ¬ (bb ∈ gw1.ownedList ∨ bb = os1.errnoBlk ∨ os1.strerrorBlk = some bb ∨ bb = bid) ∧
-  GzrdSlotOK m1 bid
+  GzrdSlotOK m1 bid ∧ readIntField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "skip" = some 0
 
 /-- The loop invariant on symbolic states (`s0` is the loop-entry state). -/
 def GzrdReadLoopCore (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 s : SymState) : Prop :=

@@ -1769,7 +1769,8 @@ def InflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
   let st : Val := .ptr iw.stBid 0
   readField? tags m st "inflate_state" "strm" = some strmPtr ∧
   (∃ mode, readNatField? tags m st "inflate_state" "mode" = some mode ∧
-    16180 ≤ mode ∧ mode ≤ 16211) ∧
+    16180 ≤ mode ∧ mode ≤ 16211 ∧
+    (mode = 16180 → readIntField? tags m st "inflate_state" "last" = some 0)) ∧
   (∃ last_, readIntField? tags m st "inflate_state" "last" = some last_) ∧
   (∃ wrap, readIntField? tags m st "inflate_state" "wrap" = some wrap ∧
     0 ≤ wrap ∧ wrap ≤ 7 ∧ wrap ≠ 4) ∧
@@ -1860,6 +1861,7 @@ def InflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
         257 ≤ nlen ∧ nlen ≤ 286 ∧ 1 ≤ ndist ∧ ndist ≤ 30 ∧ have_ ≤ nlen + ndist ∧
         lenbits ≤ 7 ∧
         CodeTableValid tags m (.ptr iw.stBid 1384) lenbits count false ∧ count ≤ 128 ∧
+        readField? tags m st "inflate_state" "distcode" = some (.ptr iw.stBid 1384) ∧
         ∀ i < have_, ∃ v : BitVec 16,
           Sem.readVal tags m iw.stBid (Int64.ofNat (168 + 2 * i)) (.int .u16) = some (.int .u16 v) ∧
           v.toNat ≤ 15) ∧
@@ -1877,7 +1879,9 @@ def InflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
         lenbits ≤ 10 ∧ distbits ≤ 8 ∧
         (∃ lcount, CodeTableValid tags m lcode lenbits lcount false ∧
           (lcode = .ptr iw.stBid 1384 → lcount ≤ 1332)) ∧
-        (∃ dcount, CodeTableValid tags m dcode distbits dcount true) ∧
+        (∃ dcount, CodeTableValid tags m dcode distbits dcount true ∧
+          (∀ doff : Nat, doff ≤ 1732 → dcode = .ptr iw.stBid (Int64.ofNat (1384 + 4 * doff)) →
+            doff + dcount ≤ 1732)) ∧
         (mode = 16201 → 1 ≤ length_ ∧ extra ≤ 15 ∧ length_ + (1 <<< extra) - 1 ≤ 258 ∧
           0 ≤ back ∧ back ≤ 15) ∧
         (mode = 16202 → 1 ≤ length_ ∧ length_ ≤ 258 ∧ was = length_ ∧
@@ -1887,6 +1891,15 @@ def InflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
           0 ≤ back ∧ back ≤ 45) ∧
         (mode = 16204 → 1 ≤ length_ ∧ length_ ≤ 258 ∧
           1 ≤ offset_ ∧ offset_ ≤ 32768 ∧ length_ ≤ was ∧ was ≤ 258)))
+
+/-- An entry offset inside `state->codes` is never offset `0`. -/
+theorem codes_off_ne_zero {doff : Nat} (h : doff ≤ 1732) :
+    (0 : Int64) ≠ Int64.ofNat (1384 + 4 * doff) := by
+  intro he
+  have h1 := (int64_ofNat_toInt_small (n := 1384 + 4 * doff) (by have : ptrDiffLimit = 2 ^ 63 := rfl; omega)).1
+  rw [← he] at h1
+  have : (0 : Int64).toInt = 0 := rfl
+  omega
 
 /-- Ownership and state invariant for `inflateBack` stream (window block is caller-owned). -/
 structure InflateBackWitness where
@@ -2746,7 +2759,7 @@ theorem InflateStateInv.congr_blocks {tags : TypeEnv} {gEnv : Env}
   · rw [hsa.2.2.1]; exact hs_zf
   · rw [hsa.2.2.2]; exact hs_op
   · rw [readField?_congr_block tags hst]; exact hstrm
-  · simpa [readNatField?_congr_block tags hst] using hmode
+  · simpa [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] using hmode
   · simpa [readIntField?_congr_block tags hst] using hlast
   · simpa [readIntField?_congr_block tags hst] using hwrap
   · simpa [readIntField?_congr_block tags hst] using hreqw
@@ -2810,19 +2823,20 @@ theorem InflateStateInv.congr_blocks {tags : TypeEnv} {gEnv : Env}
         rcases hord j hj with ⟨v, hrv, hvle⟩
         exact ⟨v, by rw [readVal_eq_of_blocks_eq tags hst]; exact hrv, hvle⟩
     · intro hm
-      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hlens⟩
-      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt, ?_⟩
+      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hdc98, hlens⟩
+      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt, ?_, ?_⟩
       · rw [readNatField?_congr_block tags hst]; exact h1
       · rw [readNatField?_congr_block tags hst]; exact h2
       · rw [readNatField?_congr_block tags hst]; exact h3
       · rw [readNatField?_congr_block tags hst]; exact h4
       · exact htab.congr_block rfl hst
+      · rw [readField?_congr_block tags hst]; exact hdc98
       · intro i hi
         rcases hlens i hi with ⟨v, hrv, hle⟩
         exact ⟨v, by rw [readVal_eq_of_blocks_eq tags hst]; exact hrv, hle⟩
     · intro hm
       rcases hm3 hm with ⟨lc, dc, lb, db, len_, off_, ex, ws, bk,
-        h1, h2, h3, h4, h5, h6, h7, h8, h9, hlb, hdb, ⟨lcnt, hlct, hlptr⟩, ⟨dcnt, hdct⟩, pm1, pm2, pm3, pm4⟩
+        h1, h2, h3, h4, h5, h6, h7, h8, h9, hlb, hdb, ⟨lcnt, hlct, hlptr⟩, ⟨dcnt, hdct, hdlay⟩, pm1, pm2, pm3, pm4⟩
       refine ⟨lc, dc, lb, db, len_, off_, ex, ws, bk,
         ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hlb, hdb, ?_, ?_, pm1, pm2, pm3, pm4⟩
       · rw [readField?_congr_block tags hst]; exact h1
@@ -2840,7 +2854,7 @@ theorem InflateStateInv.congr_blocks {tags : TypeEnv} {gEnv : Env}
         rcases hcds with ⟨rfl, _⟩ | ⟨b_lf, blk_lf, _, _, _, hm_lf, hk_lf, hp_lf, rfl, _⟩
         · exact hlct.congr_block rfl hst
         · exact hlct.congr_block rfl (hroG b_lf blk_lf hm_lf hk_lf hp_lf)
-      · refine ⟨dcnt, ?_⟩
+      · refine ⟨dcnt, ?_, hdlay⟩
         rcases hcodes with ⟨_, dc', _, hdc', hcds⟩
         rw [hdc'] at h2; cases h2
         rcases hcds with ⟨_, doff, rfl, _⟩ | ⟨_, _, b_df, blk_df, _, _, _, _, _, _, hm_df, hk_df, hp_df, rfl⟩
@@ -7155,12 +7169,12 @@ def InflateTablePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           Sem.readVal prog.tags m' tpb tpo huffCodeCTy.ptr = some (.ptr tb newOff) ∧
           Sem.readVal prog.tags m' bpb bpo (.int .u32) = some (.int .u32 (BitVec.ofNat 32 root')) ∧
           newOff.toInt = toff.toInt + 4 * used ∧
-          1 ≤ root' ∧ root' ≤ root0 ∧ root' ≤ 15 ∧ 2 ^ root' ≤ used ∧ used ≤ cap ∧
+          1 ≤ root' ∧ root' ≤ (BitVec.ofNat 32 root0).toNat ∧ root' ≤ 15 ∧ 2 ^ root' ≤ used ∧ used ≤ cap ∧
           (typeCode.toNat = 0 →
             (∀ i < codesVal.toNat, ∃ v : BitVec 16,
               Sem.readVal prog.tags m lb (Int64.ofInt (loff.toInt + 2 * i)) (.int .u16) =
                 some (.int .u16 v) ∧ v.toNat ≤ 7) →
-            root0 ≤ 7 → used ≤ 128) ∧
+            (BitVec.ofNat 32 root0).toNat ≤ 7 → used ≤ 128) ∧
           (typeCode.toNat = 1 → used ≤ 1332) ∧
           (typeCode.toNat = 2 → used ≤ 400) ∧
           CodeTableValid prog.tags m' (.ptr tb toff) root' used (decide (typeCode.toNat = 2)))))
@@ -7708,6 +7722,59 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           StackPostPreserved m m' (fun b => b = hb) ∧
           NoHeapLeak m m' (fun _ => False))
 
+/-- G1: `mode = HEAD → last = 0` (part of `InflateStateInv`; restated for `InflatePre`). -/
+def HeadLastZero (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  readNatField? tags m (.ptr stBid 0) "inflate_state" "mode" = some 16180 →
+    readIntField? tags m (.ptr stBid 0) "inflate_state" "last" = some 0
+
+theorem InflateStateInv.headLastZero {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val}
+    {iw : InflateWitness} (h : InflateStateInv tags gEnv m strmPtr iw) : HeadLastZero tags m iw.stBid := by
+  obtain ⟨_, _, _, _, _, _, _, ⟨mode, hm, _, _, himp⟩, _⟩ := h
+  intro h16
+  rw [hm] at h16
+  cases h16
+  exact himp rfl
+
+/-- G7: after the call, `strm->msg` is either the old value or points at a block that did not
+exist before the call (every `strm->msg = "..."` in `inflate()` stores a freshly allocated string
+literal). -/
+def InflateMsgFresh (prog : Prog) (m : Mem) (args : List Val) (m' : Mem) : Prop :=
+  ∀ sb soff msg0, args.head? = some (.ptr sb soff) →
+    readField? prog.tags m (.ptr sb soff) "z_stream_s" "msg" = some msg0 →
+    ∃ msg', readField? prog.tags m' (.ptr sb soff) "z_stream_s" "msg" = some msg' ∧
+      (msg' = msg0 ∨ ∃ b, msg' = .ptr b 0 ∧ (m.blocks b).isNone = true)
+
+/-- Blocks reachable from a `gz_header` that `inflate` may write: the header cell itself and the
+non-null `extra` / `name` / `comment` buffers (read in memory `m`). -/
+def IfHeadBlk (tags : TypeEnv) (m : Mem) (head : Val) (b : BlockId) : Prop :=
+  PtrBlock head = some b ∨
+  ∃ f ∈ (["extra", "name", "comment"] : List String), ∃ p,
+    readField? tags m head "gz_header_s" f = some p ∧ PtrBlock p = some b
+
+theorem IfHeadBlk.not_null {tags : TypeEnv} {m : Mem} {b : BlockId} : ¬ IfHeadBlk tags m .null b := by
+  rintro (h | ⟨f, _, p, hp, _⟩)
+  · simp [PtrBlock] at h
+  · simp [readField?] at hp
+
+/-- The public contract's facts about `head` (`inflate_contract`): null, or
+`inflate_header_ready(h)`, `header_disjoint(h, strm)`, `header_disjoint(h, next_in)` when
+`avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`, and the EXTRA-mode clause
+`(mode == 16185 && (flags & 0x0400)) ==> length <= extra_len <= 65535`. -/
+def IfHeadContract (tags : TypeEnv) (iw : InflateWitness) (strmPtr nextIn nextOut : Val)
+    (availIn availOut : Nat) (m : Mem) (head : Val) : Prop :=
+  head = .null ∨
+  (Zlib.Spec.InflateHeaderReady tags (fun b => b ∈ iw.ownedList) m head ∧
+   Zlib.Spec.HeaderDisjoint tags m head strmPtr ∧
+   (availIn = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextIn) ∧
+   (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextOut) ∧
+   (∀ (fl : BitVec 32) (len elen : Nat),
+     readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "mode" = some 16185 →
+     readField? tags m (.ptr iw.stBid 0) "inflate_state" "flags" = some (.int .i32 fl) →
+     (fl &&& 0x400#32) ≠ 0#32 →
+     readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "length" = some len →
+     readNatField? tags m head "gz_header_s" "extra_len" = some elen →
+     len ≤ elen ∧ elen ≤ 65535))
+
 /-- Decoupled verification interface for `Zlib.Inflate.inflate` (public contract +
 internal progress-tracked spec for `uncompress2_z` and `gzread`). -/
 structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -7743,7 +7810,8 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                 readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
                 ws = 0 ∨ Readable m nextOut 0) ∧
               (∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →
-                hd = .null)))
+                IfHeadContract prog.tags iw strmPtr nextIn nextOut availIn availOut m hd) ∧
+              HeadLastZero prog.tags m iw.stBid))
       (fun m os args ret m' os' =>
         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         ∃ strmPtr flush r,
@@ -7757,7 +7825,8 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               (∃ to_', readNatField? prog.tags m' strmPtr "z_stream_s" "total_out" = some to_') ∧
               (StreamAccumulatorsInit prog.tags m strmPtr →
                 StreamAccumulatorsInit prog.tags m' strmPtr) ∧
-              readField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "head" = some .null ∧
+              readField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "head" =
+                readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" ∧
               iw'.stBid = iw.stBid ∧
               (iw'.win? = iw.win? ∨
                 (availOut' < availOut ∧ iw.win? = none ∧ ∃ wb, iw'.win? = some wb ∧
@@ -7796,9 +7865,13 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                     mblk'.kind = .global ∧ mblk'.perm = .ro ∧ CString m' msg')) ∧
               PreservesOutsideRange m m' sb soff 112 ∧
               FramePreserved m m' (fun b =>
-                b = sb ∨ b ∈ iw'.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+                b = sb ∨ b ∈ iw'.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b) ∨
+                (∃ h, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some h ∧
+                  IfHeadBlk prog.tags m h b)) ∧
               StackPostPreserved m m' (fun b =>
-                b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+                b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b) ∨
+                (∃ h, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some h ∧
+                  IfHeadBlk prog.tags m h b)) ∧
               NoHeapLeak m m' (fun b => b ∈ iw'.ownedList))))
 
 /-- Decoupled verification interface for `Zlib.Infback` (`inflateBackInit_`, `inflateBack`,

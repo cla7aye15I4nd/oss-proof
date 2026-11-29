@@ -187,6 +187,62 @@ private theorem memcpy_window_step
     exact ⟨u, hget.trans hu⟩
   · rw [hwa.2 i, ite_eq_right_iff.mpr (fun ⟨h1, h2⟩ => False.elim (by rw [hlen] at h2; omega))]
 
+theorem uw_hi_of_lo {m m' : Mem} {st : BlockId}
+    (h : ∀ stblk stblk', m.blocks st = some stblk → m'.blocks st = some stblk' →
+      BlockMetaEq stblk stblk' ∧ ∀ i, ¬ (72 ≤ i ∧ i < 84) → ¬ (88 ≤ i ∧ i < 96) → stblk'.bytes i = stblk.bytes i) :
+    ∀ stblk stblk', m.blocks st = some stblk → m'.blocks st = some stblk' →
+      BlockMetaEq stblk stblk' ∧ ∀ i, 168 ≤ i → i < stblk.size → stblk'.bytes i = stblk.bytes i :=
+  fun a b h1 h2 => ⟨(h a b h1 h2).1, fun i hlo _ => (h a b h1 h2).2 i (by omega) (by omega)⟩
+
+theorem uw_touch_st {iw : InflateWitness} {b : BlockId}
+    (h : TouchesBlock [(iw.stBid, 72, 84), (iw.stBid, 88, 96)] b) : b = iw.stBid := by
+  rcases h with ⟨r, hr, hrb⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl <;> exact hrb.symm
+
+theorem uw_touch_owned {iw : InflateWitness} {b : BlockId}
+    (h : TouchesBlock [(iw.stBid, 72, 84), (iw.stBid, 88, 96)] b) : b ∈ iw.ownedList := by
+  rw [uw_touch_st h]; simp [InflateWitness.ownedList]
+
+theorem win_owned {iw : InflateWitness} {b : BlockId} (h : iw.win? = some b) : b ∈ iw.ownedList := by
+  simp [InflateWitness.ownedList, h]
+
+/-- G32: the coarse `updatewindow` effect (all owned blocks writable) refined to the precise one: the
+`inflate_state` ranges `[72, 84)` (`wsize`, `whave`, `wnext`) and `[88, 96)` (`window`) plus the window block. -/
+theorem uw_le_refine {m m' : Mem} {os : OSState} {iw : InflateWitness} {alloc1 : BlockId → Prop}
+    (heff : LocalEffect m m' os os [] (fun b => b ∈ iw.ownedList) alloc1 (fun _ => False))
+    (hst : ∀ stblk stblk', m.blocks iw.stBid = some stblk → m'.blocks iw.stBid = some stblk' →
+      BlockMetaEq stblk stblk' ∧ ∀ i, ¬ (72 ≤ i ∧ i < 84) → ¬ (88 ≤ i ∧ i < 96) → stblk'.bytes i = stblk.bytes i) :
+    LocalEffect m m' os os [(iw.stBid, 72, 84), (iw.stBid, 88, 96)] (fun b => iw.win? = some b) alloc1
+      (fun _ => False) := by
+  have hown : ∀ b, b ∈ iw.ownedList → b = iw.stBid ∨ iw.win? = some b := by
+    intro b hb
+    simp only [InflateWitness.ownedList, List.mem_cons] at hb
+    rcases hb with rfl | hb
+    · exact Or.inl rfl
+    · right; cases hw : iw.win? with
+      | none => rw [hw] at hb; simp at hb
+      | some w => rw [hw] at hb; simp at hb; rw [hb]
+  have htst : TouchesBlock [(iw.stBid, 72, 84), (iw.stBid, 88, 96)] iw.stBid := ⟨_, .head _, rfl⟩
+  refine ⟨heff.1, heff.2.1, fun b hs ht hmb hfr => ?_, fun b blk hb htm hfr => ?_, heff.2.2.2.2.1, heff.2.2.2.2.2⟩
+  · by_cases hbo : b ∈ iw.ownedList
+    · rcases hown b hbo with rfl | hw
+      · exact absurd htst ht
+      · exact absurd hw hmb
+    · exact heff.2.2.1 b hs (touchesBlock_nil b) hbo hfr
+  · have hbo : b ∈ iw.ownedList := by
+      rcases htm with ⟨r, hr, hrb⟩ | hw
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+        rcases hr with rfl | rfl <;> (dsimp only at hrb; subst hrb; simp [InflateWitness.ownedList])
+      · simp [InflateWitness.ownedList, hw]
+    obtain ⟨blk', hb', hmeta, _⟩ := heff.2.2.2.1 b blk hb (Or.inr hbo) hfr
+    refine ⟨blk', hb', hmeta, fun hnmb i hni => ?_⟩
+    rcases hown b hbo with rfl | hw
+    · refine (hst blk blk' hb hb').2 i ?_ ?_
+      · intro h; exact hni ⟨_, .head _, rfl, h.1, h.2⟩
+      · intro h; exact hni ⟨_, .tail _ (.head _), rfl, h.1, h.2⟩
+    · exact absurd hw hnmb
+
 /-- Package `FrozenUpdatewindowPost` for any `return 0` exit of `updatewindow`. -/
 private theorem updatewindow_finish_ok
     {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OSState}
@@ -205,7 +261,7 @@ private theorem updatewindow_finish_ok
         (m0.blocks wb).isNone = true ∧ wb ≠ os0.errnoBlk ∧ wb ∉ iw.ownedList))
     (heff : LocalEffect m m' os os [] (fun b => b ∈ iw.ownedList) alloc1 (fun _ => False))
     (hbytes_hi : ∀ stblk stblk', m.blocks iw.stBid = some stblk → m'.blocks iw.stBid = some stblk' →
-      BlockMetaEq stblk stblk' ∧ ∀ i, 168 ≤ i → i < stblk.size → stblk'.bytes i = stblk.bytes i)
+      BlockMetaEq stblk stblk' ∧ ∀ i, ¬ (72 ≤ i ∧ i < 84) → ¬ (88 ≤ i ∧ i < 96) → stblk'.bytes i = stblk.bytes i)
     (hoth_st : ∀ fld, fld ∉ (["window", "wsize", "whave", "wnext"] : List String) →
       readField? prog.tags m' (.ptr iw.stBid 0) "inflate_state" fld =
         readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" fld)
@@ -264,8 +320,8 @@ private theorem updatewindow_finish_ok
   have hiw1_inv : InflateStateInv prog.tags gEnv m' (.ptr sb soff) iw1 :=
     InflateStateInv.preserve_low_state_only hiw rfl
       (fun wb' h => by simp only [iw1, Option.some.injEq] at h; subst h; exact hwb_ne_st)
-      hsb_eq hroG hbytes_hi ⟨stblk', hstb'⟩
-      ⟨mode0, (hun "mode" (by decide)).trans hm0_f, hm0_lo, hm0_hi, fun _ => hun "mode" (by decide)⟩
+      hsb_eq hroG (uw_hi_of_lo hbytes_hi) ⟨stblk', hstb'⟩
+      ⟨mode0, (hun "mode" (by decide)).trans hm0_f, hm0_lo, hm0_hi.1, fun _ => hun "mode" (by decide)⟩
       (fun fld hm => hoth_st fld (by
         intro hbad
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hbad
@@ -310,7 +366,8 @@ private theorem updatewindow_finish_ok
         (fun b _ hna => ⟨touchesBlock_nil b, fun hm => hna (hsub_iw b hm), id⟩)
         (fun b _ hna ha => hna (halloc_iw1 b ha)),
       LocalEffect.to_noHeapLeak heff halloc_iw1⟩⟩,
-    sb, soff, iw, (fun b => b ∈ iw.ownedList), alloc1, rfl, hiw, heff, fun _ hb => hb, fun b ha => ?_⟩
+    sb, soff, iw, (fun b => iw.win? = some b), alloc1, rfl, hiw, uw_le_refine heff hbytes_hi, fun _ hb => hb,
+    fun b ha => ?_⟩
   · rcases hwin_rel with ⟨hws, _⟩ | ⟨hwn, _, h1, h2, h3, h4⟩
     · exact Or.inl (by simp [iw1, hws])
     · exact Or.inr ⟨hwn, wb, rfl, h1, hwb_ne_sb, h2, h3, h4⟩
@@ -353,7 +410,7 @@ private theorem updatewindow_stage3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
         "wnext" (.int .u32 (BitVec.ofNat IntKind.u32.bits wnext2))).set "window" (.ptr wb 0)))
     (heff2 : LocalEffect m m2 os os [] (fun b => b ∈ iw.ownedList) alloc1 (fun _ => False))
     (hbytes2 : ∀ stblk stblk', m.blocks iw.stBid = some stblk → m2.blocks iw.stBid = some stblk' →
-      BlockMetaEq stblk stblk' ∧ ∀ i, 168 ≤ i → i < stblk.size → stblk'.bytes i = stblk.bytes i)
+      BlockMetaEq stblk stblk' ∧ ∀ i, ¬ (72 ≤ i ∧ i < 84) → ¬ (88 ≤ i ∧ i < 96) → stblk'.bytes i = stblk.bytes i)
     (hoth2 : ∀ fld, fld ∉ (["window", "wsize", "whave", "wnext"] : List String) →
       readField? prog.tags m2 (.ptr iw.stBid 0) "inflate_state" fld =
         readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" fld)
@@ -1168,7 +1225,7 @@ theorem updatewindow_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         StructAt prog.tags s'.mem iw.stBid 0 inflateStateSchema true (mkValsSt1 (.ptr wb 0)) ∧
         LocalEffect m s'.mem os os [] (fun b => b ∈ iw.ownedList) alloc1 (fun _ => False) ∧
         (∀ stblk stblk', m.blocks iw.stBid = some stblk → s'.mem.blocks iw.stBid = some stblk' →
-          BlockMetaEq stblk stblk' ∧ ∀ i, 168 ≤ i → i < stblk.size → stblk'.bytes i = stblk.bytes i) ∧
+          BlockMetaEq stblk stblk' ∧ ∀ i, ¬ (72 ≤ i ∧ i < 84) → ¬ (88 ≤ i ∧ i < 96) → stblk'.bytes i = stblk.bytes i) ∧
         (∀ fld, fld ≠ "window" →
           readField? prog.tags s'.mem (.ptr iw.stBid 0) "inflate_state" fld =
             readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" fld)) ?_ ?_
@@ -1258,7 +1315,7 @@ theorem updatewindow_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
               readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" fld :=
           fun fld hne => sh_za.readField?_unchanged hcomp_i rfl (by simpa using hne)
         have hbytes_hi : ∀ stblk stblk', m.blocks iw.stBid = some stblk → m_cur.blocks iw.stBid = some stblk' →
-            BlockMetaEq stblk stblk' ∧ ∀ i, 168 ≤ i → i < stblk.size → stblk'.bytes i = stblk.bytes i := by
+            BlockMetaEq stblk stblk' ∧ ∀ i, ¬ (72 ≤ i ∧ i < 84) → ¬ (88 ≤ i ∧ i < 96) → stblk'.bytes i = stblk.bytes i := by
           intro stblk stblk' h1 h2
           obtain ⟨sb', hsb', hmeta, _⟩ := sh_za.eff.2.2.2.1 iw.stBid stblk h1 (Or.inl ⟨_, .head _, rfl⟩) id
           rw [h2] at hsb'; cases hsb'
@@ -1287,8 +1344,8 @@ theorem updatewindow_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
               readIntField? prog.tags m (.ptr iw.stBid 0) "inflate_state" fld := by
           intro fld hn; unfold readIntField?; rw [hoth_st fld hn]
         have hiw_oom : InflateStateInv prog.tags gEnv m_cur (.ptr sb soff) iw :=
-          InflateStateInv.preserve_low_state_only hiw rfl hiw.2.1 hsb_eq hroG hbytes_hi ⟨stblk', hstb'⟩
-            ⟨mode0, (hun "mode" (by decide)).trans hm0_f, hm0_lo, hm0_hi, fun _ => hun "mode" (by decide)⟩
+          InflateStateInv.preserve_low_state_only hiw rfl hiw.2.1 hsb_eq hroG (uw_hi_of_lo hbytes_hi) ⟨stblk', hstb'⟩
+            ⟨mode0, (hun "mode" (by decide)).trans hm0_f, hm0_lo, hm0_hi.1, fun _ => hun "mode" (by decide)⟩
             (fun fld hm => hoth_st fld (by intro h; subst h; simp at hm))
             (by simpa [hoth_st "head" (by decide)] using hiw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
             (by simpa [hui "havedict" (by decide)] using hiw.2.2.2.2.2.2.2.2.2.2.2.1)
@@ -1314,7 +1371,8 @@ theorem updatewindow_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           rfl, rfl, hiw, rfl, hsp_oom, Or.inr ⟨by decide, hiw_oom,
             LocalEffect.to_framePreserved heff_oom (fun b _ hna => ⟨touchesBlock_nil b, hna, id⟩) (fun _ _ _ h => False.elim h),
             LocalEffect.to_noHeapLeak heff_oom (fun _ h => False.elim h)⟩⟩,
-          sb, soff, iw, (fun b => b ∈ iw.ownedList), (fun _ => False), rfl, hiw, heff_oom, fun _ hb => hb, fun _ h => False.elim h⟩
+          sb, soff, iw, (fun b => iw.win? = some b), (fun _ => False), rfl, hiw, uw_le_refine heff_oom hbytes_hi,
+          fun _ hb => hb, fun _ h => False.elim h⟩
       · -- Allocated `wb`!
         have hwb_ne_st : wb ≠ iw.stBid := fun heq => by
           obtain ⟨_, hstb0, _⟩ := hiw.1; subst heq; rw [hwb_none] at hstb0; cases hstb0
@@ -1430,7 +1488,7 @@ theorem updatewindow_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         StructAt prog.tags s'.mem iw.stBid 0 inflateStateSchema true (mkValsSt2 whave2 wnext2) ∧
         LocalEffect m s'.mem os os [] (fun b => b ∈ iw.ownedList) alloc1 (fun _ => False) ∧
         (∀ stblk stblk', m.blocks iw.stBid = some stblk → s'.mem.blocks iw.stBid = some stblk' →
-          BlockMetaEq stblk stblk' ∧ ∀ i, 168 ≤ i → i < stblk.size → stblk'.bytes i = stblk.bytes i) ∧
+          BlockMetaEq stblk stblk' ∧ ∀ i, ¬ (72 ≤ i ∧ i < 84) → ¬ (88 ≤ i ∧ i < 96) → stblk'.bytes i = stblk.bytes i) ∧
         (∀ fld, fld ∉ (["window", "wsize", "whave", "wnext"] : List String) →
           readField? prog.tags s'.mem (.ptr iw.stBid 0) "inflate_state" fld =
             readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" fld)) ?_ ?_
@@ -1567,8 +1625,10 @@ noncomputable def updatewindow_frozenSpec {prog : Prog} {gEnv : Env} {m0 : Mem} 
             obtain ⟨_, hstb, _⟩ := hiw0.1; rw [hst_f.1] at hsb_b; rw [hsb_b] at hstb; cases hstb
       have hiw_eq : iw1 = iw0 := hiw1_m.toPreReset.unique (hslot.inflateStateInv hsb_some hiw0).toPreReset
       subst iw1
-      refine ⟨[], mb, alloced, (fun _ => False), heff, fun x hx => ⟨touchesBlock_nil x, fun hmb_x => ?_⟩⟩
-      exact hslot.not_mem_of_some (hiw0.owned_heap x (hmb x hmb_x)).choose_spec.1 hx)
+      refine ⟨[(iw0.stBid, 72, 84), (iw0.stBid, 88, 96)], mb, alloced, (fun _ => False), heff, fun x hx =>
+        ⟨fun ht => hslot.not_mem_of_some (hiw0.owned_heap x (uw_touch_owned ht)).choose_spec.1 hx,
+          fun hmb_x => ?_⟩⟩
+      exact hslot.not_mem_of_some (hiw0.owned_heap x (win_owned (hmb x hmb_x))).choose_spec.1 hx)
     (by
       rintro m0' m1 m2 os0' os' args rv hle hblks
         ⟨⟨hos, hlib, sp, sb, so, ep, cp, iw, r, hargs, hsp, hiw, hret, hst_sp, hdisj⟩,
@@ -1639,7 +1699,8 @@ noncomputable def updatewindow_frozenSpec {prog : Prog} {gEnv : Env} {m0 : Mem} 
         have hnot_iw : b ∉ iw0.ownedList := fun hm => by
           obtain ⟨_, hhb, hhk, _⟩ := hiw0.owned_heap b hm
           rw [hbm] at hhb; cases hhb; rw [hk] at hhk; cases hhk
-        have heq := heff_d.2.2.1 b (by simp [hbm]) (touchesBlock_nil b) (fun hm => hnot_iw (hmb b hm)) id
+        have heq := heff_d.2.2.1 b (by simp [hbm]) (fun ht => hnot_iw (uw_touch_owned ht))
+          (fun hm => hnot_iw (win_owned (hmb b hm))) id
         exact ⟨fun _ => heq.trans hbm, blk, heq.trans hbm, hk⟩
       have hmc_none_of_m_none : ∀ b, (m.blocks b).isNone = true → (m_clean.blocks b).isNone = true := by
         intro b hnone
@@ -1654,8 +1715,9 @@ noncomputable def updatewindow_frozenSpec {prog : Prog} {gEnv : Env} {m0 : Mem} 
                 ⟨hwn, wb, hws, hmc_none_of_m_none wb hmn, h1, h2, h3, h4⟩,
               hslot.drop_inflateStateInv hstk hnot_sb_bs hiw'_a,
               LocalEffect.to_framePreserved heff_d
-                (fun b _ hna => ⟨touchesBlock_nil b, fun hmb_b => hna (by
-                  have hm := hmb b hmb_b
+                (fun b _ hna => ⟨fun ht => hna (by
+                  rw [uw_touch_st ht]; simp [InflateWitness.ownedList, hsteq]), fun hmb_b => hna (by
+                  have hm := win_owned (hmb b hmb_b)
                   simp only [InflateWitness.ownedList, List.mem_cons] at hm ⊢
                   rcases hm with rfl | hwm
                   · exact Or.inl hsteq.symm
@@ -1670,7 +1732,7 @@ noncomputable def updatewindow_frozenSpec {prog : Prog} {gEnv : Env} {m0 : Mem} 
           (fun ⟨hr1, hiw'_a, _, hnhl⟩ =>
             ⟨hr1, hslot.drop_inflateStateInv hstk hnot_sb_bs hiw'_a,
               LocalEffect.to_framePreserved heff_d
-                (fun b _ hna => ⟨touchesBlock_nil b, fun hmb_b => hna (hmb b hmb_b), id⟩)
+                (fun b _ hna => ⟨fun ht => hna (uw_touch_owned ht), fun hmb_b => hna (win_owned (hmb b hmb_b)), id⟩)
                 (fun b _ hna ha => hna (by
                   obtain ⟨_, _, _, _, hnot_own, iw_a, hiw_a, hws_a⟩ := hall b ha
                   have heq_a := hiw_a.toPreReset.unique hiw'_a.toPreReset

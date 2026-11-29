@@ -547,7 +547,6 @@ theorem dbG2_lmPre_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpl5 : readNatField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "prev_length" = some mlS :=
     readNatField?_of_readVal_u32_bl hok (fld := "prev_length")
       (fd := ⟨"prev_length", 184, .typedef "uInt" (.int .u32), 4, 4⟩) rfl rfl hrd184 (by omega)
-  have hms32 : ms < 2 ^ 32 ∨ True := Or.inr trivial
   have hpm5 : readNatField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "prev_match" = some (ms % 2 ^ 32) :=
     dbG2_readNat_ipos hok (fld := "prev_match") (fd := ⟨"prev_match", 164, .typedef "IPos" (.int .u32), 4, 4⟩) rfl rfl
       (by rw [hrd164]; congr 2; apply BitVec.eq_of_toNat_eq; simp) (Nat.mod_lt _ (by decide))
@@ -625,8 +624,8 @@ theorem dbG2_lmPre_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact (readField?_u32_of_readNatField?_bl hok rfl (by deflate_schema_field_tac) rfl rws).2
   have hBV : BitVec.ofNat 32 ws = BitVec.ofNat 32 wsize := by
     have := hws5.symm.trans hws_rf
-    simp only [Option.some.injEq, Val.int.injEq, heq_eq_eq, true_and] at this
-    exact this
+    simp only [Option.some.injEq] at this
+    exact eq_of_heq (Val.int.inj this).2
   have hdist : ssS - oldHv.toNat ≤ wsize - 262 := by
     have := hguard
     unfold fastDistGuard at this
@@ -687,5 +686,197 @@ noncomputable def dbG2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   dbD1_deflateSlowSpec h userExt insInv insMeas hH hfw (dbG2_lmPre_holds h)
     (dbG2_lmPost_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) hPrev hMa hShort hM hB
+
+def dbG2_SlowElseChainW (prog : Prog) (m m6 : Mem) (stBid : BlockId) (look ss : Nat) : Prop :=
+  ∃ (hv : Nat) (m3 m5 : Mem) (pl pm ml6 ms6 : Nat),
+    SlowInsRel prog m stBid look ss hv m3 ∧
+    BlkMut m3 m5 stBid (fun i => (160 ≤ i ∧ i < 168) ∨ (184 ≤ i ∧ i < 188)) ∧
+    Sem.readVal prog.tags m5 stBid (Int64.ofNat 184) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 pl)) ∧
+    Sem.readVal prog.tags m5 stBid (Int64.ofNat 164) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 pm)) ∧
+    BlkMut m5 m6 stBid (fun i => (160 ≤ i ∧ i < 164) ∨ (176 ≤ i ∧ i < 180)) ∧
+    Sem.readVal prog.tags m6 stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ml6)) ∧
+    Sem.readVal prog.tags m6 stBid (Int64.ofNat 176) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ms6)) ∧
+    (3 ≤ ml6 → ml6 ≤ look)
+
+/-- The precise pre-state of the else arm. -/
+def dbG2_SlowElsePre2W (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (n : Nat)
+    (r r' : RegEnv) (m m6 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat) : Prop :=
+  SlowElsePre prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss ∧
+  (∃ v, r'.lookup "hash_head" = some (v, ipTy)) ∧ (∃ v0, s0.regs.lookup "hash_head" = some (v0, ipTy)) ∧
+  dbG2_SlowElseChainW prog m m6 stBid look ss
+
+/-- Narrowed: the memory-level invariant re-establishment after the else arm. -/
+def dbG2_SlowElseMemOblW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 m7 : Mem) (os : OSState) (stBid : BlockId)
+    (flush : BitVec IntKind.i32.bits) (look ss : Nat),
+    s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
+    s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) →
+    dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss →
+    BlkMut m6 m7 stBid (fun i => (168 ≤ i ∧ i < 172) ∨ (172 ≤ i ∧ i < 176) ∨ (180 ≤ i ∧ i < 184)) →
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat 168) (.int .i32) = some (.int .i32 1) →
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat 172) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (ss + 1))) →
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat 180) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (look - 1))) →
+    SlowElseStep prog gEnv m0 os0 m m7 os stBid flush look
+
+/-- `SlowElseGlue` with the precise pre-state. -/
+def dbG2_SlowElseGlue2W (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 m7 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat),
+    s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
+    dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss →
+    BlkMut m6 m7 stBid (fun i => (168 ≤ i ∧ i < 172) ∨ (172 ≤ i ∧ i < 176) ∨ (180 ≤ i ∧ i < 184)) →
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat 168) (.int .i32) = some (.int .i32 1) →
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat 172) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (ss + 1))) →
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat 180) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (look - 1))) →
+    blockLoopMeas prog.tags { regs := r', stack := [], mem := m7, os := os } < n ∧
+    slowLoopInvS prog gEnv m0 os0 s0 (blockLoopMeas prog.tags { regs := r', stack := [], mem := m7, os := os })
+      { regs := r', stack := [], mem := m7, os := os }
+
+theorem dbG2_slowElseGlue2W_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (hM : dbG2_SlowElseMemOblW prog gEnv m0 os0) : dbG2_SlowElseGlue2W prog gEnv m0 os0 := by
+  intro s0 n r r' m m6 m7 os stBid look ss hl1 hpre2 hbm hrd1 hrd2 hrd3
+  obtain ⟨hpre, ⟨vh, hhr'⟩, ⟨vh0, hh0⟩, _⟩ := id hpre2
+  obtain ⟨hmid, hlk, _, hlen, hr', _, _, _, _, hlk1, _⟩ := hpre
+  obtain ⟨hos, hstk, hregs, ⟨vbf, hbf⟩, stBid', flush, hl1', hl2, hpreM, hcomp, _, hmeas, _, hty, _⟩ := hmid
+  rw [hl1] at hl1'
+  simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at hl1'
+  subst hl1'
+  dsimp only at hos hstk hregs hbf hpreM hcomp hmeas hty
+  obtain ⟨hpre7, hstep, hlk7, hstrm7, hext7⟩ := hM s0 n r r' m m6 m7 os stBid flush look ss hl1 hl2 hpre2 hbm hrd1 hrd2 hrd3
+  have hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hregs "s" (by decide)).trans hl1
+  have hs_r' : r'.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hr' "s" (by decide)).trans hs_r
+  -- the measure
+  have hpreM0 := hpreM
+  rcases hpreM with ⟨⟨⟨_, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
+      _, hinv, _, _, _, _, _, _, _, _, _, _, _, r_ai, _, _, _, _, _, _⟩, _⟩, _⟩
+  subst hsp hstrmp
+  have hst : stBid = dw.stBid := by
+    simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs; exact hargs.1
+  subst hst
+  have hstrm := hinv.1.2.2.2.2.2.2.2.1
+  obtain ⟨hstrm7', hai7⟩ := hstrm7 sb soff hstrm
+  have hmeasE : blockLoopMeas prog.tags { regs := r, stack := [], mem := m, os := os } = look + aI :=
+    blockLoopMeas_eq hs_r hlk hstrm r_ai
+  have hmeas7 : blockLoopMeas prog.tags { regs := r', stack := [], mem := m7, os := os } = (look - 1) + aI :=
+    blockLoopMeas_eq hs_r' hlk7 hstrm7' (hai7.trans r_ai)
+  refine ⟨by omega, hos, hstk, fun x hx => ?_, ⟨vbf, ?_⟩, dw.stBid, flush, hl1, hl2, hpre7,
+    slowBlockPostComposes_step hcomp (hos ▸ hpreM0) (hos ▸ hstep), rfl, fun x hx => ?_, hext7⟩
+  · by_cases hxh : x = "hash_head"
+    · subst hxh; exact absurd (by decide) hx
+    · exact (hr' x hxh).trans (hregs x hx)
+  · exact (hr' "bflush" (by decide)).trans hbf
+  · simp only [fastScratch, List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl
+    · obtain ⟨v, t, v0, h1, h2⟩ := hty "bflush" (by decide)
+      exact ⟨v, t, v0, (hr' _ (by decide)).trans h1, h2⟩
+    · exact ⟨vh, ipTy, vh0, hhr', hh0⟩
+
+
+theorem dbG2_slowArms_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
+    {insInv : SymState → Nat → SymState → Prop} {insMeas : SymState → Nat}
+    (hLm : dbP6_SlowLmBlockVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
+    (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
+    (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
+    (hM : dbG2_SlowElseMemOblW prog gEnv m0 os0) :
+    SlowArmsVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
+  intro K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hl1 hl2 hr0 hs0 hL hmid hlk hss hml hms hins
+    hL' hhh hr' hbm35 hpl5 hpm5 hml5 hN hC hB hR
+  have hctx : dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv :=
+    ⟨hl1, hl2, hr0, hs0, hL, hmid, hlk, hss, hml, hms, hins, hL', hhh, hr', hbm35, hpl5, hpm5, hml5, hN, hC, hB, hR⟩
+  have hok := internalStateLayoutOK_of_init h
+  have hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hmid.2.2.1 "s" (by decide)).trans hl1
+  have hs_r' : r'.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hr' "s" (by decide)).trans hs_r
+  refine hLm K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hctx (fun m6 ml6 ma6 hpost => ?_)
+  have hpost0 := hpost
+  obtain ⟨hbm56, hml6, ⟨ms6, hms6⟩, hml6b, hml6258, hml258, hml6f, hplf, hmaf, ⟨sblk, hsb, hrw, hsz, hba⟩,
+    hss6, hlk6, hlk1, hlk32⟩ := hpost
+  -- the else-of-else: `match_available` test, then pending-literal arm or else arm
+  have helse : ¬ (3 ≤ ml ∧ ml6 ≤ ml) →
+      vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
+        (dbP6_KB K L) (SymState.mk r' [] m6 os)
+        (.ifStmt ((CExpr.var "s").arrow "match_available") (slowArmMaT prog gEnv m0 os0 insInv insMeas)
+          (some slowElseBlk)) := by
+    intro hnp
+    rw [vcStmtGen_ifStmt_some_mk]
+    refine vcExprR_arrow_readField?_schema hok hs_r' (by decide) (by decide) rfl rfl rfl
+      (by deflate_schema_field_tac) (by decide) hmaf ?_
+    unfold vcBranch vcTruthy
+    refine ⟨fun hne => hMa K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost0 hnp hne,
+      fun hz => ?_⟩
+    have hz' : ma6 = 0 := Decidable.of_not_not hz
+    subst hz'
+    have hchain : dbG2_SlowElseChainW prog m m6 stBid look ss :=
+      ⟨hv, m3, m5, ml, ms, ml6, ms6, hins,
+        hbm35.mono (fun i hi => by rcases hi with h1 | h1 | h1 <;> omega), hpl5, hpm5, hbm56, hml6, hms6,
+        hml6b⟩
+    have hh0 : ∃ v0, s0.regs.lookup "hash_head" = some (v0, ipTy) := ⟨.undef, by rw [hr0]; rfl⟩
+    have hpre2 : dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss :=
+      ⟨⟨hmid, hlk, hss, by rw [hL, hL'], hr', ⟨hv, m3, hins⟩, ⟨sblk, hsb, hrw, hsz, hba⟩, hss6, hlk6, hlk1, hlk32⟩,
+        ⟨_, hhh⟩, hh0, hchain⟩
+    refine slow_else_vc h hs_r' hsb hrw hsz hba hss6 hlk6 hlk1 hlk32 (fun m7 hbm hrd1 hrd2 hrd3 => ?_)
+    obtain ⟨hlt, hinv⟩ := dbG2_slowElseGlue2W_of hM s0 n r r' m m6 m7 os stBid look ss hl1 hpre2 hbm hrd1 hrd2 hrd3
+    show K.normal (SymState.exitBlock (SymState.mk r' [] m7 os) L 0)
+    rw [SymState.exitBlock_self_bl _ hL' (show List.length ([] : Env) = 0 from rfl)]
+    exact hN _ hlt hinv
+  -- the arm split
+  rw [vcStmtListGen_singleton_mk, slowArms_shape, vcStmtGen_ifStmt_some_mk]
+  show vcExprR _ _ _ _ _ _ _ (.logAnd (.binary .ge ((CExpr.var "s").arrow "prev_length") (.lit 3))
+    (.binary .le ((CExpr.var "s").arrow "match_length") ((CExpr.var "s").arrow "prev_length"))) _
+  rw [vcExprR_logAnd_mk, vcExprR_binary_mk]
+  refine vcExprR_arrow_readField?_schema hok hs_r' (by decide) (by decide) rfl rfl rfl
+    (by deflate_schema_field_tac) (by decide) hplf ?_
+  rw [vcExprR_lit_mk]
+  unfold vcBinary vcIntBinOp
+  dsimp only [CTy.intKind?, CTy.unqual, CTy.decay, Sem.ofIntCast, FieldDesc.ty]
+  rw [show IntKind.u32.usualArith .i32 = .u32 from rfl]
+  refine ⟨trivial, ?_⟩
+  erw [u32_rt_bl ml (by omega)]
+  refine vcBranch_ite_fb (fun hc => ?_) (fun hc => ?_)
+  · have h3 : 3 ≤ ml := by unfold Sem.cmpOrd at hc; simp at hc; omega
+    rw [vcExprR_binary_mk]
+    refine vcExprR_arrow_readField?_schema hok hs_r' (by decide) (by decide) rfl rfl rfl
+      (by deflate_schema_field_tac) (by decide) hml6f ?_
+    refine vcExprR_arrow_readField?_schema hok hs_r' (by decide) (by decide) rfl rfl rfl
+      (by deflate_schema_field_tac) (by decide) hplf ?_
+    unfold vcBinary vcIntBinOp
+    dsimp only [CTy.intKind?, CTy.unqual, CTy.decay, FieldDesc.ty]
+    rw [show IntKind.u32.usualArith .u32 = .u32 from rfl]
+    refine ⟨trivial, ?_⟩
+    erw [u32_rt_bl ml6 (by omega), u32_rt_bl ml (by omega)]
+    refine vcBranch_ite_fb (fun hc2 => vcBranch_one_fb ?_) (fun hc2 => vcBranch_zero_fb ?_)
+    · have h4 : ml6 ≤ ml := by unfold Sem.cmpOrd at hc2; simp at hc2; omega
+      exact hPrev K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost0 h3 h4
+    · have h4 : ¬ ml6 ≤ ml := by unfold Sem.cmpOrd at hc2; simp at hc2; omega
+      exact helse (fun ⟨_, h⟩ => h4 h)
+  · have h3 : ¬ 3 ≤ ml := by unfold Sem.cmpOrd at hc; simp at hc; omega
+    exact vcBranch_zero_fb (helse (fun ⟨h, _⟩ => h3 h))
+
+
+/-- `deflate_slow` against the frozen types: `longest_match` block proved (pre/post here, under the M18
+clause `hLmEff`), the else arm for all lookahead values via the weakened chain (M20, `hM`). -/
+noncomputable def dbG2_deflateSlowSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
+    (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
+    (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
+    (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      insInv insMeas)
+    (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      insInv insMeas)
+    (hM : dbG2_SlowElseMemOblW prog gEnv m0 os0)
+    (hB : SlowBreakBflush prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
+      (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+  dbD1_toFrozenPreSlow h
+    (deflateSlowSpec_closedS7 h userExt insInv insMeas hH hfw
+      (dbG2_slowArms_of h userExt _ _ _ _
+        (dbQ5_slowLmBlock_of h userExt _ _ _ _ (dbC3_lmFacts_holds h) (dbG2_lmPre_holds h)
+          (dbG2_lmPost_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) (dbC3_midReads_holds h))
+        hPrev hMa hM) hB
+      (dbP5_slowPendingFull_of h userExt _ _ _ _ hB))
 
 end Zlib.Proof

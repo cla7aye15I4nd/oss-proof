@@ -43,16 +43,17 @@ theorem gzrd_head_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {bb
     (hb1 : ∀ rb, os1.readBudget = some rb → ∃ rb', os3.readBudget = some rb' ∧ rb' ≤ rb)
     (hb2 : os1.readBudget.isSome = true → os3.readBudget.isSome = true)
     (hrel : GzStateInv prog.tags gEnv m2 gw2 → GzStateInv prog.tags gEnv m3 gw3 ∨
-      readIntField? prog.tags m3 (.ptr gw3.gzBid 0) "gzFile_s" "pos" = some (2 ^ 63 - 1)) :
+      readIntField? prog.tags m3 (.ptr gw3.gzBid 0) "gzFile_s" "pos" = some (2 ^ 63 - 1))
+    (hsk3 : readIntField? prog.tags m3 (.ptr gw3.gzBid 0) "gz_state" "skip" = some 0) :
     GzrdReadHead prog gEnv m0 os0 bb boff len0 bid m2 os2 gw2 m3 os3 gw3 got len boffC := by
-  obtain ⟨_, F1, b1, b2, _, hsum, hlen, hoff, hrd, hpres, hwr, hd, hslot⟩ := H
+  obtain ⟨_, F1, b1, b2, _, hsum, hlen, hoff, hrd, hpres, hwr, hd, hslot, _⟩ := H
   have hbS : (m1.blocks bb).isSome = true := by
     obtain ⟨b', o', blk, hp, hb, _⟩ := hwr; cases hp; rw [hb]; rfl
   obtain ⟨heq, _, hd3, hslot3⟩ := gzrd_step_keep F hd hbS hslot
   refine ⟨hst3, gzrd_frozenStep_mono (fun b h => h.elim id False.elim) (gzrd_frozenStep_trans hown2 F1 F),
     fun rb h => ?_, fun h => hb2 (b2 h), hrel, hsum, hlen, hoff, ?_,
     hpres.trans (PreservesOutsideRange.congr_block rfl heq (PreservesOutsideRange.refl m1 bb boff _)),
-    ?_, hd3, hslot3⟩
+    ?_, hd3, hslot3, hsk3⟩
   · obtain ⟨rb', h1, hle⟩ := b1 rb h
     obtain ⟨rb'', h2, hle'⟩ := hb1 rb' h1
     exact ⟨rb'', h2, Nat.le_trans hle' hle⟩
@@ -79,8 +80,33 @@ theorem gzrd_exit_of_head {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     (H : GzrdReadHead prog gEnv m0 os0 bb boff len0 bid m2 os2 gw2 m1 os1 gw1 got len boffC)
     (ht : GzStateInv prog.tags gEnv m2 gw2 → GzStateInv prog.tags gEnv m1 gw1) :
     GzrdReadExitFacts prog gEnv m0 os0 bb boff len0 bid m2 os2 gw2 m1 os1 gw1 got len boffC :=
-  let ⟨a1, a2, a3, a4, _, a6, _, a8, a9, a10, a11, a12, a13⟩ := H
+  let ⟨a1, a2, a3, a4, _, a6, _, a8, a9, a10, a11, a12, a13, _⟩ := H
   ⟨a1, a2, a3, a4, ht, a6, a8, a9, a10, a12, a13, by
     obtain ⟨b', o', blk, hp, hb, _⟩ := a11; cases hp; rw [hb]; rfl⟩
+
+theorem gzrd_exit_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {bb : BlockId} {boff : Int64}
+    {len0 : BitVec 64} {bid : BlockId} {m2 : Mem} {os2 : OSState} {gw2 : GzWitness}
+    {m1 : Mem} {os1 : OSState} {gw1 : GzWitness} {got len : BitVec 64} {boffC : Int64}
+    {m3 : Mem} {os3 : OSState} {gw3 : GzWitness}
+    (hown2 : ∀ b ∈ gw2.ownedList, (m2.blocks b).isSome = true)
+    (H : GzrdReadExitFacts prog gEnv m0 os0 bb boff len0 bid m2 os2 gw2 m1 os1 gw1 got len boffC)
+    (F : FrozenGzReadStepPost prog gEnv m0 os0 m1 os1 gw1 (fun _ => False) m3 os3 gw3)
+    (hst3 : GzReadStepPre prog gEnv m0 os0 m3 os3 gw3)
+    (hb1 : ∀ rb, os1.readBudget = some rb → ∃ rb', os3.readBudget = some rb' ∧ rb' ≤ rb)
+    (hb2 : os1.readBudget.isSome = true → os3.readBudget.isSome = true)
+    (hT : GzStateInv prog.tags gEnv m1 gw1 → GzStateInv prog.tags gEnv m3 gw3) :
+    GzrdReadExitFacts prog gEnv m0 os0 bb boff len0 bid m2 os2 gw2 m3 os3 gw3 got len boffC := by
+  obtain ⟨_, F1, b1, b2, ht, hsum, hoff, hrd, hpres, hd, hslot, hbS⟩ := H
+  obtain ⟨heq, _, hd3, hslot3⟩ := gzrd_step_keep F hd hbS hslot
+  refine ⟨hst3, gzrd_frozenStep_mono (fun b h => h.elim id False.elim) (gzrd_frozenStep_trans hown2 F1 F),
+    fun rb h => ?_, fun h => hb2 (b2 h), fun hi => hT (ht hi), hsum, hoff, ?_,
+    hpres.trans (PreservesOutsideRange.congr_block rfl heq (PreservesOutsideRange.refl m1 bb boff _)),
+    hd3, hslot3, by rw [heq]; exact hbS⟩
+  · obtain ⟨rb', h1, hle⟩ := b1 rb h
+    obtain ⟨rb'', h2, hle'⟩ := hb1 rb' h1
+    exact ⟨rb'', h2, Nat.le_trans hle' hle⟩
+  · rcases hrd with h0 | hr
+    · exact Or.inl h0
+    · exact Or.inr (Readable.congr_block heq hr)
 
 end Zlib.Proof.GzreadRd

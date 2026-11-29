@@ -44,6 +44,7 @@ structure GzdExits (strict : Bool) : Prop where
   infl : ∀ m os (gwE : GzWitness) had ob ooff n mC osC gwC aoutC ainC,
     GzdEntry prog gEnv m0 os0 m os gwE had ob ooff → GzdState prog gEnv m0 os0 m os gwE had ob ooff mC osC gwC aoutC →
     readNatField? prog.tags mC (.ptr gwE.gzBid 136) "z_stream_s" "avail_in" = some ainC → 0 < ainC →
+    (strict = true → osC.readBudget.isSome = true) →
     ∀ r m' os', GzrInflatePostL prog gEnv m0 os0 mC osC [.ptr gwE.gzBid 136, .int .i32 (BitVec.ofInt 32 0)]
         (.int .i32 r) m' os' →
       (r.toInt ≠ 0 → GzdOblJ (gzdCtxOf h userExt A Inf strict m os gwE.gzBid had n) r m' os') ∧
@@ -74,9 +75,9 @@ theorem gzd_oblC_state {strict : Bool} (EX : GzdExits h userExt A Inf strict)
   have hL' := hL
   rw [hg] at hL'
   have J := gzd_oblJ_back h userExt A Inf hE hSC0 (by rw [← hg]; exact hainC) hM hL'
-    (fun hr => (EX.infl m os gwE had ob ooff n mC osC gwC aoutC ainC hE hSC0 (by rw [← hg]; exact hainC) hpos r m' os'
+    (fun hr => (EX.infl m os gwE had ob ooff n mC osC gwC aoutC ainC hE hSC0 (by rw [← hg]; exact hainC) hpos hb r m' os'
       hL').1 hr)
-    (fun hr ha => (EX.infl m os gwE had ob ooff n mC osC gwC aoutC ainC hE hSC0 (by rw [← hg]; exact hainC) hpos r m' os'
+    (fun hr ha => (EX.infl m os gwE had ob ooff n mC osC gwC aoutC ainC hE hSC0 (by rw [← hg]; exact hainC) hpos hb r m' os'
       hL').2 hr ha)
   rw [← hg] at J
   exact J

@@ -15,16 +15,13 @@ open C99 C99.Sem
 /-- Documented permissive C17 pointer-arithmetic / uninitialized-integer exceptions used by patched zlib. -/
 def zlibPointerConfig : PointerConfig :=
   { allowAddZeroAny := true, allowNullDiffNull := true, allowUndefUIntRead := true }
-
 def isStdLibcSym (sym : String) : Bool :=
   (stdLibcProtos.map Prod.fst).contains sym
-
 /-- External call relation mapping `LSEEK` -> `lseek64`, standard libc/POSIX, and user callbacks. -/
 def zlibExt (userExt : ExtHandler) : ExtHandler := fun sym args m os out =>
   if sym == "LSEEK" then Libc.ExtStep "lseek64" args m os out
   else if isStdLibcSym sym then Libc.ExtStep sym args m os out
   else userExt sym args m os out
-
 /-- Initialize patched `libz` globals, string literals, statics, `errno`, and `LSEEK` alias. -/
 def initLibz (globBase staticBase strBase : Nat → UInt64) (errnoBase : UInt64) :
     Option (Prog × Env × Mem × OSState) := do
@@ -32,7 +29,6 @@ def initLibz (globBase staticBase strBase : Nat → UInt64) (errnoBase : UInt64)
   let prog := { p with fnProtos := fun sym =>
     if sym == "LSEEK" then p.fnProtos "lseek64" else p.fnProtos sym }
   return (prog, env, m, os)
-
 /-- Initial small-step execution state calling public symbol `fnName` with ABI arguments `args`. -/
 def callState (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState)
     (fnName : String) (args : List Val) : Option RunState := do
@@ -46,12 +42,10 @@ def callState (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState)
     let done := revInit.reverse.map (·, .void)
     return .running (.expr (.ret (.rval last .void) [.callArgF fnName fnTy done []]) .returnVal [])
       gEnv [] m os (.stop retTy)
-
 /-- Memory blocks protected against client tampering between library API calls. -/
 def LibProtected (m0 : Mem) (owned : BlockSet) (os : OSState) (m : Mem) (b : BlockId) : Prop :=
   owned b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ (m0.blocks b).isSome ∨
   ∃ blk, m.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro
-
 /-- Permitted client mutations between consecutive `libz` calls (buffer updates, budget changes, rebuffering). -/
 def ClientFrame (tags : TypeEnv) (m0 : Mem) (v : ClientView) (owned : BlockSet)
     (m m' : Mem) (os os' : OSState) : Prop :=
@@ -66,7 +60,6 @@ def ClientFrame (tags : TypeEnv) (m0 : Mem) (v : ClientView) (owned : BlockSet)
       let win := (readField? tags m st "inflate_state" "window").getD .null
       let wsz := (readNatField? tags m st "inflate_state" "wsize").getD 0
       Writable m' win wsz)
-
 /-- Safety contract required of caller-supplied `inflateBack` `in_func` / `out_func` callbacks. -/
 def SafeUserCallbacks (tags : TypeEnv) (m0 : Mem) (v : ClientView)
     (owned userWrite userIn : BlockSet) (userExt : ExtHandler) : Prop :=
@@ -105,7 +98,6 @@ def SafeUserCallbacks (tags : TypeEnv) (m0 : Mem) (v : ClientView)
       (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
         ((∀ op noff, args ≠ [op, .ptr b noff]) → m'.blocks b = some blk) ∧
         ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack)
-
 /-- C ABI well-typedness predicate for incoming arguments passed to `callState`. -/
 def ValHasCTy (ty : CTy) (v : Val) : Prop :=
   match ty.unqual with
@@ -116,7 +108,6 @@ def ValHasCTy (ty : CTy) (v : Val) : Prop :=
   | .vaList => v = .vaList true
   | .void => v = .void
   | _ => True
-
 /-- Arity and fixed-parameter C ABI typing check for `callState` arguments. -/
 def ArgsWellTyped (prog : Prog) (paramTys : List CTy) (variadic : Bool) (args : List Val) : Prop :=
   (if variadic then paramTys.length ≤ args.length else args.length = paramTys.length) ∧
@@ -127,7 +118,6 @@ def ArgsWellTyped (prog : Prog) (paramTys : List CTy) (variadic : Bool) (args : 
     | .fnPtr _ _ _, some (.fnPtr sym) =>
         prog.fns sym = none ∧ sym ≠ "LSEEK" ∧ isStdLibcSym sym = false
     | _, _ => True
-
 /-- Safety, bounded termination, frame, and leak-freedom obligations for one Verus contract `c`. -/
 def ContractSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
     (Inv : ClientView → BlockSet → Mem → OSState → Prop)
@@ -156,7 +146,6 @@ def ContractSafe (prog : Prog) (gEnv : Env) (ext : ExtHandler)
           userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
         NoHeapLeak m m' owned' ∧
         (v'.isEmpty → ∀ b, ¬ owned' b))
-
 /-- `ContractSafe` under a per-call client obligation `cb v owned m args`, evaluated at the actual client view, library-owned set, memory and arguments of the call. -/
 def ContractSafeCb (cb : ClientView → BlockSet → Mem → List Val → Prop) (prog : Prog) (gEnv : Env) (ext : ExtHandler)
     (Inv : ClientView → BlockSet → Mem → OSState → Prop)
@@ -186,7 +175,6 @@ def ContractSafeCb (cb : ClientView → BlockSet → Mem → List Val → Prop) 
           userWrite b ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
         NoHeapLeak m m' owned' ∧
         (v'.isEmpty → ∀ b, ¬ owned' b))
-
 /-- Top-level whole-library safety claim across all 86 Verus-contracted public `zlib.h` APIs. -/
 def Goal.libz_safety : Prop :=
   ∀ globBase staticBase strBase errnoBase prog gEnv m0 os0,

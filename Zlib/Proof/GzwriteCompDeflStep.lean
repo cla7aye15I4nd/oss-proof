@@ -184,9 +184,10 @@ theorem gzw_cli_deflStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     inv' hmode' (gzStrmMsgSafe_of_write hmode')
   have T := gzw_frozenStepPost_trans T2 T3
   have hD3 : ∀ b, (mp.blocks b).isSome = true →
-      ¬ (b = gwY.gzBid ∨ b = os0.errnoBlk ∨ gwY.out? = some b ∨ b ∈ GzWitness.streamOwnedList gwY.stream?) →
+      ¬ (b = gwY.gzBid ∨ b = os0.errnoBlk ∨ gwY.out? = some b ∨ b ∈ GzWitness.streamOwnedList gwY.stream? ∨
+        gwY.msg? = some b) →
       m'.blocks b = mp.blocks b := fun b hsm hn =>
-    hfr b hsm (fun e => hn (Or.inl e)) (fun e => hn (Or.inr (Or.inr (Or.inr (by rw [hs]; exact e)))))
+    hfr b hsm (fun e => hn (Or.inl e)) (fun e => hn (Or.inr (Or.inr (Or.inr (Or.inl (by rw [hs]; exact e))))))
       (fun e => hn (Or.inr (Or.inr (Or.inl (by rw [ho, e])))))
   obtain ⟨_, hrdc⟩ := hrd
   refine ⟨hf0, hf5, gwM, gwY, sz, hgM, rfl, hpM, T, hinY, fun ib hi => ?_, hszmm, ?_, h8, ?_,
@@ -204,7 +205,8 @@ theorem gzw_cli_deflStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     · have ea : aI1 = aI0 := by omega
       rw [h19 (by omega), heq ea]
     · have hdisj : aI' < aI1 → DisjointFrom nI1
-          (fun b => b = gwY.gzBid ∨ b = os0.errnoBlk ∨ gwY.out? = some b ∨ b ∈ GzWitness.streamOwnedList gwY.stream?) ∧
+          (fun b => b = gwY.gzBid ∨ b = os0.errnoBlk ∨ gwY.out? = some b ∨ b ∈ GzWitness.streamOwnedList gwY.stream? ∨
+            gwY.msg? = some b) ∧
           Readable mp nI1 aI1 := fun hl2 => by
         rcases hrdc nI1 aI1 hni1 hai1 with h0 | ⟨hR, hDj⟩
         · omega

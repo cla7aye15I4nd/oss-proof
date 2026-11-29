@@ -58,7 +58,7 @@ theorem gzw_cl_deflPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     · exact Or.inl h0
     · refine Or.inr ⟨hR, fun b hb hbad => hD b hb ?_⟩
       rcases hbad with e | e
-      · exact Or.inr (Or.inr (Or.inr (by rw [hs]; exact e)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl (by rw [hs]; exact e))))
       · exact Or.inl e
   · by_cases ha : avOut = 0
     · exact Or.inl ha

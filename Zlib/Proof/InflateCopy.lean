@@ -499,7 +499,7 @@ theorem inflateGetHeader_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         ⟨hold0, bits0, _, _, _, _, _, _, _, _, _, _, _, _, hhold0, hbits0, hbits_le0, _⟩
       have hiw' : InflateStateInv prog.tags gEnv m' (.ptr sb soff) iw :=
         InflateStateInv.preserve_low_state_only hiw rfl hiw.2.1 hsb_eq hroG hbytes_hi ⟨stblk', hstb'⟩
-          ⟨mode0, (hun "mode" (by decide)).trans hm0_f, hm0_lo, hm0_hi, fun _ => hun "mode" (by decide)⟩
+          ⟨mode0, (hun "mode" (by decide)).trans hm0_f, hm0_lo, hm0_hi.1, fun _ => hun "mode" (by decide)⟩
           (fun fld hm => hoth_st fld (by intro h; subst h; simp at hm))
           ⟨.ptr hb hoff, sh'.s2.readField?_eq (fld := "head") (v := .ptr hb hoff), Or.inr ⟨hb, hoff, rfl⟩⟩
           (by simpa [hui "havedict" (by decide)] using hiw.2.2.2.2.2.2.2.2.2.2.2.1)
@@ -1067,7 +1067,8 @@ private theorem InflateStateInv.of_copy
     (hdest_3 "zfree" (by decide)).trans hs_zf,
     by simpa [hdest_3 "opaque" (by decide)] using hs_op,
     hcopy_strm,
-    ⟨mode0, hcopy_nat "mode" mode0 (by decide) hmode0, hmlo, hmhi⟩,
+    ⟨mode0, hcopy_nat "mode" mode0 (by decide) hmode0, hmlo, hmhi.1,
+      fun h => hcopy_int "last" 0 (by decide) (hmhi.2 h)⟩,
     ⟨la0, hcopy_int "last" la0 (by decide) hla0⟩,
     ⟨wr0, hcopy_int "wrap" wr0 (by decide) hwr0, hwr1, hwr2, hwr3⟩,
     ⟨rw0, hcopy_int "reqwrap" rw0 (by decide) hrw0, hrw1, hrw2, hrw3⟩,
@@ -1194,16 +1195,21 @@ private theorem InflateStateInv.of_copy
       have hord19 : ∀ k < 19, inflateOrder[k]?.getD 0 ≤ 18 := by decide
       have hidx_le := hord19 j hj19
       exact ⟨v, hlens_copy _ v (by omega) (by omega) (by omega) hrv, hvle⟩
-    · obtain ⟨nl0, nd0, hv0, lb0, cnt0, hnl, hnd, hhv, hlb, b1, b2, b3, b4, b5, b6, hct, hcle, hlen⟩ :=
+    · obtain ⟨nl0, nd0, hv0, lb0, cnt0, hnl, hnd, hhv, hlb, b1, b2, b3, b4, b5, b6, hct, hcle, hdc98, hlen⟩ :=
         (hmodes0 mode0 hmode0).2.1 hm98
       refine ⟨nl0, nd0, hv0, lb0, cnt0, hcopy_nat "nlen" nl0 (by decide) hnl, hcopy_nat "ndist" nd0 (by decide) hnd,
         hcopy_nat "have" hv0 (by decide) hhv, hcopy_nat "lenbits" lb0 (by decide) hlb, b1, b2, b3, b4, b5, b6,
-        hct_copy _ _ lb0 cnt0 false hct (Or.inl ⟨rfl, rfl⟩), hcle, fun i hi => ?_⟩
+        hct_copy _ _ lb0 cnt0 false hct (Or.inl ⟨rfl, rfl⟩), hcle, ?_, fun i hi => ?_⟩
+      · rcases hcd_disj with ⟨rfl, doff_d, rfl, hdoff_le⟩ | ⟨_, _, _, _, _, _, _, _, rfl, _, _, _, _, rfl⟩
+        · rw [hdc0] at hdc98; injection hdc98 with h98; injection h98 with _ h98
+          rw [(hcopy_cd_int doff_d hdoff_le hlc0 hdc0).2, h98]
+        · rw [hdc0] at hdc98; injection hdc98 with h98; injection h98 with _ h98
+          exact absurd h98 (by decide)
       obtain ⟨v, hrv, hvle⟩ := hlen i hi
       exact ⟨v, hlens_copy _ v (by omega) (by omega) (by omega) hrv, hvle⟩
     · obtain ⟨lc1, dc1, lb0, db0, le0, off0, ex0, was0, back0,
         hlc1, hdc1, hlb, hdb, hle, hoff, hex, hwas, hback,
-        blb, bdb, ⟨lcnt, hctl, hcl_le⟩, ⟨dcnt, hctd⟩, m1, m2, m3, m4⟩ := (hmodes0 mode0 hmode0).2.2 hm99
+        blb, bdb, ⟨lcnt, hctl, hcl_le⟩, ⟨dcnt, hctd, hdlay⟩, m1, m2, m3, m4⟩ := (hmodes0 mode0 hmode0).2.2 hm99
       rw [hlc0] at hlc1; injection hlc1 with heql; subst heql
       rw [hdc0] at hdc1; injection hdc1 with heqd; subst heqd
       rcases hcd_disj with ⟨rfl, doff_d, rfl, hdoff_le⟩ | ⟨blf, blklf, bdf, blkdf, g1, g2, g3, g4, rfl, g5, g6, g7, g8, rfl⟩
@@ -1214,7 +1220,8 @@ private theorem InflateStateInv.of_copy
           hcopy_nat "extra" ex0 (by decide) hex, hcopy_nat "was" was0 (by decide) hwas,
           hcopy_int "back" back0 (by decide) hback,
           blb, bdb, ⟨lcnt, hct_copy _ _ lb0 lcnt false hctl (Or.inl ⟨rfl, rfl⟩), fun _ => hcl_le rfl⟩,
-          ⟨dcnt, hct_copy _ _ db0 dcnt true hctd (Or.inr (Or.inl ⟨doff_d, rfl, rfl, hdoff_le⟩))⟩, m1, m2, m3, m4⟩
+          ⟨dcnt, hct_copy _ _ db0 dcnt true hctd (Or.inr (Or.inl ⟨doff_d, rfl, rfl, hdoff_le⟩)),
+            fun doff hd he => hdlay doff hd (by injection he with _ h; rw [h])⟩, m1, m2, m3, m4⟩
       · obtain ⟨hlc', hdc'⟩ := hcopy_cd_fix blf blklf bdf blkdf g1 g2 g3 g4 hlc0 g5 g6 g7 g8 hdc0
         have hne_lf : blf ≠ iw_c.stBid := by
           intro heq; subst heq; obtain ⟨_, hc, hck, _⟩ := hst_c
@@ -1226,7 +1233,8 @@ private theorem InflateStateInv.of_copy
           hcopy_int "back" back0 (by decide) hback,
           blb, bdb, ⟨lcnt, hct_copy _ _ lb0 lcnt false hctl (Or.inr (Or.inr ⟨rfl, blf, blklf, rfl, g2, g3, g4⟩)),
             fun hbad => by injection hbad with h; exact absurd h hne_lf⟩,
-          ⟨dcnt, hct_copy _ _ db0 dcnt true hctd (Or.inr (Or.inr ⟨rfl, bdf, blkdf, rfl, g6, g7, g8⟩))⟩, m1, m2, m3, m4⟩
+          ⟨dcnt, hct_copy _ _ db0 dcnt true hctd (Or.inr (Or.inr ⟨rfl, bdf, blkdf, rfl, g6, g7, g8⟩)),
+            fun doff hd he => by injection he with _ h; exact absurd h (codes_off_ne_zero hd)⟩, m1, m2, m3, m4⟩
 
 theorem inflateCopy_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :

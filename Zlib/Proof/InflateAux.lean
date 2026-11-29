@@ -1460,7 +1460,7 @@ theorem InflateStateInv.preserve_low_state_only
     (hst_some' : ∃ stblk', m'.blocks iw.stBid = some stblk')
     (hmode_ok : ∃ mode', readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "mode" = some mode' ∧
       16180 ≤ mode' ∧ mode' ≤ 16211 ∧
-      (mode' = 16197 ∨ mode' = 16198 ∨ (16199 ≤ mode' ∧ mode' ≤ 16205) →
+      (mode' = 16180 ∨ mode' = 16197 ∨ mode' = 16198 ∨ (16199 ≤ mode' ∧ mode' ≤ 16205) →
         readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "mode" =
           readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "mode"))
     (hlow_unch : ∀ fld, fld ∈ (["strm", "last", "wrap", "reqwrap", "flags", "dmax", "check", "total",
@@ -1500,6 +1500,7 @@ theorem InflateStateInv.preserve_low_state_only
                (whave < wsize → wnext = whave) ∧
                ∀ j < whave, ∃ u : UInt8, wblk.bytes j = .byte u))) :
     InflateStateInv tags gEnv m' (.ptr sb soff) iw' := by
+  have hhlz := hiw.headLastZero
   rcases hiw with ⟨hst_hrw, _, hs_st, hs_za, hs_zf, hs_op, hstrm, _, hlast, hwrap, hreqw,
     _, hflags, hdmax, hcheck, htotal, _, _, hrest, hnext, hlcdc, hmodes⟩
   rcases hst_hrw with ⟨stblk, hstb, hstk, hstp, hstsz, hstal⟩
@@ -1529,7 +1530,8 @@ theorem InflateStateInv.preserve_low_state_only
     (readField?_congr_block tags hsb_eq).trans hs_zf,
     by simpa [readField?_congr_block tags hsb_eq] using hs_op,
     hst_eq ▸ (hlow_unch "strm" (by decide)).trans hstrm,
-    ⟨mode', hst_eq ▸ hmode_rf', hmlo', hmhi'⟩,
+    ⟨mode', hst_eq ▸ hmode_rf', hmlo', hmhi', fun h16 => hst_eq ▸ ((hui "last" (by decide)).trans
+      (hhlz ((hmode_same (Or.inl h16)).symm.trans (by rw [← h16]; exact hmode_rf'))))⟩,
     by simpa [hst_eq, hui "last" (by decide)] using hlast,
     by simpa [hst_eq, hui "wrap" (by decide)] using hwrap,
     by simpa [hst_eq, hui "reqwrap" (by decide)] using hreqw,
@@ -1620,7 +1622,7 @@ theorem InflateStateInv.preserve_low_state_only
     have hmc_eq : m_cur = mode' := by rw [hm_cur] at hmode_rf'; exact Option.some.inj hmode_rf'
     subst m_cur
     refine ⟨fun hm97 => ?_, fun hm98 => ?_, fun hm99 => ?_⟩
-    · have hm_old := (hmode_same (Or.inl hm97)).symm.trans hm_cur
+    · have hm_old := (hmode_same (Or.inr (Or.inl hm97))).symm.trans hm_cur
       obtain ⟨nc0, nl0, nd0, hv0, hnc, hnl, hnd, hhv, b1, b2, b3, b4, b5, b6, hord⟩ := (hmodes mode' hm_old).1 hm97
       refine ⟨nc0, nl0, nd0, hv0, hst_eq ▸ (hun "ncode" (by decide)).trans hnc,
         hst_eq ▸ (hun "nlen" (by decide)).trans hnl, hst_eq ▸ (hun "ndist" (by decide)).trans hnd,
@@ -1629,19 +1631,20 @@ theorem InflateStateInv.preserve_low_state_only
       have hidx_all : ∀ k < 19, inflateOrder[k]?.getD 0 ≤ 18 := by decide
       have hidx_le : inflateOrder[j]?.getD 0 ≤ 18 := hidx_all j (by omega)
       exact ⟨v, hst_eq ▸ hlens_same _ v (by omega) (by omega) hrv, hvle⟩
-    · have hm_old := (hmode_same (Or.inr (Or.inl hm98))).symm.trans hm_cur
-      obtain ⟨nl0, nd0, hv0, lb0, cnt0, hnl, hnd, hhv, hlb, b1, b2, b3, b4, b5, b6, hct, hcle, hlen⟩ :=
+    · have hm_old := (hmode_same (Or.inr (Or.inr (Or.inl hm98)))).symm.trans hm_cur
+      obtain ⟨nl0, nd0, hv0, lb0, cnt0, hnl, hnd, hhv, hlb, b1, b2, b3, b4, b5, b6, hct, hcle, hdc98, hlen⟩ :=
         (hmodes mode' hm_old).2.1 hm98
       refine ⟨nl0, nd0, hv0, lb0, cnt0, hst_eq ▸ (hun "nlen" (by decide)).trans hnl,
         hst_eq ▸ (hun "ndist" (by decide)).trans hnd, hst_eq ▸ (hun "have" (by decide)).trans hhv,
         hst_eq ▸ (hun "lenbits" (by decide)).trans hlb, b1, b2, b3, b4, b5, b6,
-        hst_eq ▸ hct_same _ lb0 cnt0 false hct (Or.inl rfl), hcle, fun i hi => ?_⟩
+        hst_eq ▸ hct_same _ lb0 cnt0 false hct (Or.inl rfl), hcle,
+        hst_eq ▸ (hlow_unch "distcode" (by decide)).trans hdc98, fun i hi => ?_⟩
       obtain ⟨v, hrv, hvle⟩ := hlen i hi
       exact ⟨v, hst_eq ▸ hlens_same _ v (by omega) (by omega) hrv, hvle⟩
-    · have hm_old := (hmode_same (Or.inr (Or.inr hm99))).symm.trans hm_cur
+    · have hm_old := (hmode_same (Or.inr (Or.inr (Or.inr hm99)))).symm.trans hm_cur
       obtain ⟨lc0, dc0, lb0, db0, le0, off0, ex0, was0, back0,
         hlc, hdc, hlb, hdb, hle, hoff, hex, hwas, hback,
-        blb, bdb, ⟨lcnt, hctl, hcl_le⟩, ⟨dcnt, hctd⟩, m1, m2, m3, m4⟩ := (hmodes mode' hm_old).2.2 hm99
+        blb, bdb, ⟨lcnt, hctl, hcl_le⟩, ⟨dcnt, hctd, hdlay⟩, m1, m2, m3, m4⟩ := (hmodes mode' hm_old).2.2 hm99
       rcases hlcdc with ⟨lc1, dc1, hlc1, hdc1, hdisj⟩
       rw [hlc] at hlc1; injection hlc1 with hlc_eq; subst hlc_eq
       rw [hdc] at hdc1; injection hdc1 with hdc_eq; subst hdc_eq
@@ -1663,7 +1666,7 @@ theorem InflateStateInv.preserve_low_state_only
         hst_eq ▸ (hun "extra" (by decide)).trans hex,
         hst_eq ▸ (hun "was" (by decide)).trans hwas,
         hst_eq ▸ (hui "back" (by decide)).trans hback,
-        blb, bdb, ⟨lcnt, hctl', hst_eq ▸ hcl_le⟩, ⟨dcnt, hctd'⟩, m1, m2, m3, m4⟩
+        blb, bdb, ⟨lcnt, hctl', hst_eq ▸ hcl_le⟩, ⟨dcnt, hctd', by rw [hst_eq]; exact hdlay⟩, m1, m2, m3, m4⟩
 
 
 local macro "vc_decl_state" : tactic => `(tactic| (

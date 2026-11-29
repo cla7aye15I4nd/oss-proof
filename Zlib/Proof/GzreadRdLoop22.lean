@@ -59,8 +59,7 @@ theorem gzrd_read_eofArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {
   have hown2 : ∀ b ∈ gw2.ownedList, (m2.blocks b).isSome = true := gzrd_own_isSome E.2.2.2.2.1
   have hT0 := gzrd_tight_of_have0 hHR.1 hHR.2.2.2.2.1 hh0
   -- the exit after `break`, from any state reached by the arm
-  have HT : ∀ mX gwX, GzrdReadHead prog gEnv m0 os0 bb boff len bid m2 os2 gw2 mX os1 gwX got lenC boffC →
-      (GzStateInv prog.tags gEnv m2 gw2 → GzStateInv prog.tags gEnv mX gwX) →
+  have HT : ∀ mX gwX, GzrdReadExitFacts prog gEnv m0 os0 bb boff len bid m2 os2 gw2 mX os1 gwX got lenC boffC →
       (gzrdBlk51 (gzrdReadLoopK strict prog contracts gEnv (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog)
         (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
@@ -68,7 +67,7 @@ theorem gzrd_read_eofArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {
           stack := [("n", bid, .int .u32)], mem := m2, os := os2 } n)).onBreak
       { regs := gzrdReadRegs gw.gzBid (.ptr bb boffC) lenC (.int .u64 got) (.int .i32 0),
         stack := [("n", bid, .int .u32)], mem := mX, os := os1 } :=
-    fun mX gwX HXh hT => gzrd_break_exit HX E (gzrd_exit_of_head HXh hT)
+    fun mX gwX HXf => gzrd_break_exit HX E HXf
   have S1 := hHR.1
   obtain ⟨_, hgz_blk, ⟨_, _, _, hpath_f⟩, _, mode, _, _, _, _, _, _, _, _, _, err, _, _,
     f1, _, _, _, _, _, _, _, _, _, f11, _, _, _, _, _, _, _, _, _, _, _, _, hmr, _⟩ := S1.2.1
@@ -130,18 +129,16 @@ theorem gzrd_read_eofArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {
     rw [← hgz] at hpoE
     obtain ⟨gw3, hos, F, hp, hh⟩ := gzrd_gzError_step h S1 (by decide) sb hle base hpoE
     subst hos
-    have hT3 : GzStateInv prog.tags gEnv m2 gw2 → GzStateInv prog.tags gEnv m'' gw3 := fun hi =>
-      GzStateInvBase.tighten (hT0 hi) F.1.2.2.2.2.1 hp hh
-    have H3 := gzrd_head_step hown2 hHR F (gzrd_stepPre_of_post F.1) (fun rb h => ⟨rb, h, Nat.le_refl _⟩) id
-      (fun hi => Or.inl (hT3 hi))
+    have H3 := gzrd_exit_step hown2 (gzrd_exit_of_head hHR hT0) F (gzrd_stepPre_of_post F.1)
+      (fun rb h => ⟨rb, h, Nat.le_refl _⟩) id (fun hi => GzStateInvBase.tighten hi F.1.2.2.2.2.1 hp hh)
     rw [vcStmtListGen_singleton_mk, vcStmtGen_breakStmt_mk]
     dsimp only
     rw [gzrd_exitBlock51']
-    exact HT m'' gw3 H3 hT3
+    exact HT m'' gw3 H3
   · dsimp only
     rw [vcStmtListGen_singleton_mk, vcStmtGen_breakStmt_mk]
     dsimp only
     rw [gzrd_exitBlock51']
-    exact HT mR gw1 hHR hT0
+    exact HT mR gw1 (gzrd_exit_of_head hHR hT0)
 
 end Zlib.Proof.GzreadRd

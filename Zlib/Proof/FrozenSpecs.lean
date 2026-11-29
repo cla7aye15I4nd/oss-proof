@@ -813,6 +813,106 @@ def FrozenInflateTablePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
        (wb, woff.toInt.toNat, woff.toInt.toNat + 2 * 288)]
       (fun _ => False) (fun _ => False) (fun _ => False)
 
+/-- Success facts of `inflate_table` for the caller's own `*table = (tb, toff)` and `*bits = root0`
+(G40): the new `*bits` is at most the stored `root0` and the table is `CodeTableValid`. -/
+theorem InflateTablePost.ok_facts {prog : Prog} {gEnv : Env} {m0 : Mem}
+    {os0 : OSState} {m : Mem} {os : OSState} {r : BitVec 32} {m' : Mem} {os' : OSState}
+    {tc cv : BitVec 32} {lb tpb bpb tb : BlockId} {loff tpo bpo toff : Int64} {wp : Val} {root0 : Nat}
+    (hp : InflateTablePost prog gEnv m0 os0 m os
+      [.int .u32 tc, .ptr lb loff, .int .u32 cv, .ptr tpb tpo, .ptr bpb bpo, wp] (.int .i32 r) m' os')
+    (hr : r.toInt = 0)
+    (hrd : Sem.readVal prog.tags m tpb tpo huffCodeCTy.ptr = some (.ptr tb toff))
+    (hbits : Sem.readVal prog.tags m bpb bpo (.int .u32) = some (.int .u32 (BitVec.ofNat 32 root0)))
+    (hroot0 : root0 ≤ 15) :
+    ∃ (newOff : Int64) (root' used : Nat),
+      Sem.readVal prog.tags m' tpb tpo huffCodeCTy.ptr = some (.ptr tb newOff) ∧
+      Sem.readVal prog.tags m' bpb bpo (.int .u32) = some (.int .u32 (BitVec.ofNat 32 root')) ∧
+      newOff.toInt = toff.toInt + 4 * used ∧ 1 ≤ root' ∧ root' ≤ root0 ∧ 2 ^ root' ≤ used ∧
+      (tc.toNat = 0 →
+        (∀ i < cv.toNat, ∃ v : BitVec 16,
+          Sem.readVal prog.tags m lb (Int64.ofInt (loff.toInt + 2 * i)) (.int .u16) =
+            some (.int .u16 v) ∧ v.toNat ≤ 7) →
+        root0 ≤ 7 → used ≤ 128) ∧
+      (tc.toNat = 1 → used ≤ 1332) ∧ (tc.toNat = 2 → used ≤ 400) ∧
+      CodeTableValid prog.tags m' (.ptr tb toff) root' used (decide (tc.toNat = 2)) := by
+  rcases hp with ⟨_, _, r', hret', _, tc', cv', lp', tp', bp', wp', lb', tpb', bpb', tb', wb', loff', tpo',
+    bpo', toff', woff', cap', root0', hargs', hlp', htp', hbp', hrtp', hrb', _, _, _, _, _, _, hok⟩
+  cases hret'
+  cases hargs'
+  cases hlp'; cases htp'; cases hbp'
+  rw [hrd] at hrtp'; cases hrtp'
+  rw [hbits] at hrb'
+  have hrr : (BitVec.ofNat 32 root0').toNat = root0 := by
+    injection hrb' with h; injection h with _ h; rw [← h, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+  obtain ⟨newOff, root', used, h1, h2, h3, h4, h5, _, h7, _, h9, h10, h11, h12⟩ := hok hr
+  exact ⟨newOff, root', used, h1, h2, h3, h4, hrr ▸ h5, h7, fun h0 hl hle => h9 h0 hl (hrr ▸ hle),
+    h10, h11, h12⟩
+
+/-- G40, `CODES` (`root0 = 7`, code lengths `≤ 7`): `root' ≤ 7` and `used ≤ 128`. -/
+theorem InflateTablePost.codes_bounds {prog : Prog} {gEnv : Env} {m0 : Mem}
+    {os0 : OSState} {m : Mem} {os : OSState} {r : BitVec 32} {m' : Mem} {os' : OSState}
+    {tc cv : BitVec 32} {lb tpb bpb tb : BlockId} {loff tpo bpo toff : Int64} {wp : Val}
+    (hp : InflateTablePost prog gEnv m0 os0 m os
+      [.int .u32 tc, .ptr lb loff, .int .u32 cv, .ptr tpb tpo, .ptr bpb bpo, wp] (.int .i32 r) m' os')
+    (hr : r.toInt = 0) (htc : tc.toNat = 0)
+    (hrd : Sem.readVal prog.tags m tpb tpo huffCodeCTy.ptr = some (.ptr tb toff))
+    (hbits : Sem.readVal prog.tags m bpb bpo (.int .u32) = some (.int .u32 (BitVec.ofNat 32 7)))
+    (hlens : ∀ i < cv.toNat, ∃ v : BitVec 16,
+      Sem.readVal prog.tags m lb (Int64.ofInt (loff.toInt + 2 * i)) (.int .u16) =
+        some (.int .u16 v) ∧ v.toNat ≤ 7) :
+    ∃ (newOff : Int64) (root' used : Nat), root' ≤ 7 ∧ used ≤ 128 ∧
+      Sem.readVal prog.tags m' tpb tpo huffCodeCTy.ptr = some (.ptr tb newOff) ∧
+      Sem.readVal prog.tags m' bpb bpo (.int .u32) = some (.int .u32 (BitVec.ofNat 32 root')) ∧
+      newOff.toInt = toff.toInt + 4 * used ∧
+      CodeTableValid prog.tags m' (.ptr tb toff) root' used false := by
+  obtain ⟨newOff, root', used, h1, h2, h3, _, h5, _, h7, _, _, h10⟩ :=
+    hp.ok_facts hr hrd hbits (by decide)
+  exact ⟨newOff, root', used, h5, h7 htc hlens (Nat.le_refl _), h1, h2, h3, by simpa [htc] using h10⟩
+
+/-- G40, `LENS` (stored `root0 ≤ 10`, e.g. 9): `root' ≤ 10` and `used ≤ 1332`. -/
+theorem InflateTablePost.lens_bounds {prog : Prog} {gEnv : Env} {m0 : Mem}
+    {os0 : OSState} {m : Mem} {os : OSState} {r : BitVec 32} {m' : Mem} {os' : OSState}
+    {tc cv : BitVec 32} {lb tpb bpb tb : BlockId} {loff tpo bpo toff : Int64} {wp : Val} {root0 : Nat}
+    (hp : InflateTablePost prog gEnv m0 os0 m os
+      [.int .u32 tc, .ptr lb loff, .int .u32 cv, .ptr tpb tpo, .ptr bpb bpo, wp] (.int .i32 r) m' os')
+    (hr : r.toInt = 0) (htc : tc.toNat = 1)
+    (hrd : Sem.readVal prog.tags m tpb tpo huffCodeCTy.ptr = some (.ptr tb toff))
+    (hbits : Sem.readVal prog.tags m bpb bpo (.int .u32) = some (.int .u32 (BitVec.ofNat 32 root0)))
+    (hroot0 : root0 ≤ 10) :
+    ∃ (newOff : Int64) (root' used : Nat), root' ≤ 10 ∧ used ≤ 1332 ∧
+      Sem.readVal prog.tags m' tpb tpo huffCodeCTy.ptr = some (.ptr tb newOff) ∧
+      Sem.readVal prog.tags m' bpb bpo (.int .u32) = some (.int .u32 (BitVec.ofNat 32 root')) ∧
+      newOff.toInt = toff.toInt + 4 * used ∧
+      CodeTableValid prog.tags m' (.ptr tb toff) root' used false := by
+  obtain ⟨newOff, root', used, h1, h2, h3, _, h5, _, _, h8, _, h10⟩ :=
+    hp.ok_facts hr hrd hbits (by omega)
+  exact ⟨newOff, root', used, by omega, h8 htc, h1, h2, h3, by simpa [htc] using h10⟩
+
+/-- G40, `DISTS` (stored `root0 ≤ 8`, e.g. 6): `root' ≤ 8` and `used ≤ 400`. -/
+theorem InflateTablePost.dists_bounds {prog : Prog} {gEnv : Env} {m0 : Mem}
+    {os0 : OSState} {m : Mem} {os : OSState} {r : BitVec 32} {m' : Mem} {os' : OSState}
+    {tc cv : BitVec 32} {lb tpb bpb tb : BlockId} {loff tpo bpo toff : Int64} {wp : Val} {root0 : Nat}
+    (hp : InflateTablePost prog gEnv m0 os0 m os
+      [.int .u32 tc, .ptr lb loff, .int .u32 cv, .ptr tpb tpo, .ptr bpb bpo, wp] (.int .i32 r) m' os')
+    (hr : r.toInt = 0) (htc : tc.toNat = 2)
+    (hrd : Sem.readVal prog.tags m tpb tpo huffCodeCTy.ptr = some (.ptr tb toff))
+    (hbits : Sem.readVal prog.tags m bpb bpo (.int .u32) = some (.int .u32 (BitVec.ofNat 32 root0)))
+    (hroot0 : root0 ≤ 8) :
+    ∃ (newOff : Int64) (root' used : Nat), root' ≤ 8 ∧ used ≤ 400 ∧
+      Sem.readVal prog.tags m' tpb tpo huffCodeCTy.ptr = some (.ptr tb newOff) ∧
+      Sem.readVal prog.tags m' bpb bpo (.int .u32) = some (.int .u32 (BitVec.ofNat 32 root')) ∧
+      newOff.toInt = toff.toInt + 4 * used ∧
+      CodeTableValid prog.tags m' (.ptr tb toff) root' used true := by
+  obtain ⟨newOff, root', used, h1, h2, h3, _, h5, _, _, _, h9, h10⟩ :=
+    hp.ok_facts hr hrd hbits (by omega)
+  exact ⟨newOff, root', used, by omega, h9 htc, h1, h2, h3, by simpa [htc] using h10⟩
+
+/-- G50 layout from the two `CODELENS` calls: the `LENS` table at `codes + 0` with `used_l ≤ 1332`
+entries, `distcode = next = codes + used_l`, the `DISTS` table with `used_d ≤ 400` entries ends at or
+before `codes + 1732` (offset 8312, `sane`). -/
+theorem codes_layout_of_used {ul ud : Nat} (hl : ul ≤ 1332) (hd : ud ≤ 400) :
+    ul ≤ 1732 ∧ ul + ud ≤ 1732 := ⟨by omega, by omega⟩
+
 /-- Caller-side footprint of `inflate_table`: for the call's own `*table = (tb, toff)` and any
 `hi ≥ toff + 4 * inflateTableMinCap typeCode` (e.g. the `4 * cap` end supplied to `InflateTablePre`,
 or the end of `state->codes`), the call only writes the `*table` / `*bits` slots, `work[288]` and
@@ -2686,7 +2786,7 @@ def InflateInit2Post (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         FramePreserved m m' (fun b => PtrBlock strmPtr = some b) ∧
         NoHeapLeak m m' (fun _ => False)))
 
-def FrozenInflateInit2Post (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def FrozenInflateInit2PostBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   InflateInit2Post prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ strmPtr mr mb alloced, args.head? = some strmPtr ∧
@@ -2695,6 +2795,17 @@ def FrozenInflateInit2Post (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∀ b, alloced b →
       (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧ b ≠ os0.errnoBlk ∧
       ∃ sb soff iw, strmPtr = .ptr sb soff ∧ InflateStateInv prog.tags gEnv m' strmPtr iw ∧ b = iw.stBid)
+
+/-- Frozen `inflateInit2_` post: `FrozenInflateInit2PostBase` plus, on failure, preservation of every
+`z_stream` field except `msg`, `zalloc`, `zfree`, `opaque` and `state` (`state` unchanged or `NULL`). -/
+def FrozenInflateInit2Post (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenInflateInit2PostBase prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ strmPtr rest r, args = strmPtr :: rest → ret = .int .i32 r → r.toInt ≠ 0 →
+    (∀ fld, fld ∉ (["msg", "zalloc", "zfree", "opaque", "state"] : List String) →
+      readField? prog.tags m' strmPtr "z_stream_s" fld = readField? prog.tags m strmPtr "z_stream_s" fld) ∧
+    (readField? prog.tags m' strmPtr "z_stream_s" "state" = readField? prog.tags m strmPtr "z_stream_s" "state" ∨
+      readField? prog.tags m' strmPtr "z_stream_s" "state" = some .null)
 
 def InflateInitPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -2812,8 +2923,8 @@ def FrozenUpdatewindowPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   UpdatewindowPost prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ sb soff iw mb alloced, args.head? = some (.ptr sb soff) ∧
     InflateStateInv prog.tags gEnv m (.ptr sb soff) iw ∧
-    LocalEffect m m' os os' [] mb alloced (fun _ => False) ∧
-    (∀ b, mb b → b ∈ iw.ownedList) ∧
+    LocalEffect m m' os os' [(iw.stBid, 72, 84), (iw.stBid, 88, 96)] mb alloced (fun _ => False) ∧
+    (∀ b, mb b → iw.win? = some b) ∧
     (∀ b, alloced b →
       (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧ b ≠ os0.errnoBlk ∧
       b ≠ sb ∧ b ∉ iw.ownedList ∧
@@ -2875,7 +2986,8 @@ def InflatePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
           ws = 0 ∨ Readable m nextOut 0) ∧
         (∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →
-          hd = .null))
+          IfHeadContract prog.tags iw strmPtr nextIn nextOut availIn availOut m hd) ∧
+        HeadLastZero prog.tags m iw.stBid)
 
 def InflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -2890,7 +3002,8 @@ def InflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         (∃ ti', readNatField? prog.tags m' strmPtr "z_stream_s" "total_in" = some ti') ∧
         (∃ to_', readNatField? prog.tags m' strmPtr "z_stream_s" "total_out" = some to_') ∧
         (StreamAccumulatorsInit prog.tags m strmPtr → StreamAccumulatorsInit prog.tags m' strmPtr) ∧
-        readField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "head" = some .null ∧
+        readField? prog.tags m' (.ptr iw'.stBid 0) "inflate_state" "head" =
+          readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" ∧
         iw'.stBid = iw.stBid ∧
         (iw'.win? = iw.win? ∨
           (availOut' < availOut ∧ iw.win? = none ∧ ∃ wb, iw'.win? = some wb ∧
@@ -2929,12 +3042,16 @@ def InflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               mblk'.kind = .global ∧ mblk'.perm = .ro ∧ CString m' msg')) ∧
         PreservesOutsideRange m m' sb soff 112 ∧
         FramePreserved m m' (fun b =>
-          b = sb ∨ b ∈ iw'.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+          b = sb ∨ b ∈ iw'.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b) ∨
+          (∃ h, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some h ∧
+            IfHeadBlk prog.tags m h b)) ∧
         StackPostPreserved m m' (fun b =>
-          b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+          b = sb ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b) ∨
+          (∃ h, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some h ∧
+            IfHeadBlk prog.tags m h b)) ∧
         NoHeapLeak m m' (fun b => b ∈ iw'.ownedList)))
 
-def FrozenInflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+def FrozenInflatePostBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   InflatePost prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ strmPtr mr mb alloced, args.head? = some strmPtr ∧
@@ -2946,11 +3063,18 @@ def FrozenInflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut →
       readNatField? prog.tags m' strmPtr "z_stream_s" "avail_out" = some availOut' →
       (∀ b, (TouchesBlock mr b ∨ mb b) →
-        b = sb ∨ b ∈ iw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+        b = sb ∨ b ∈ iw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b) ∨
+        (∃ h, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some h ∧
+            IfHeadBlk prog.tags m h b)) ∧
       (∀ b, alloced b →
         (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧ b ≠ os0.errnoBlk ∧
         b ≠ sb ∧ b ∉ iw.ownedList ∧
         ∃ iw', InflateStateInv prog.tags gEnv m' strmPtr iw' ∧ iw'.win? = some b))
+
+/-- Frozen post of `inflate` (G5 + G7): `FrozenInflatePostBase` plus msg freshness. -/
+def FrozenInflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenInflatePostBase prog gEnv m0 os0 m os args ret m' os' ∧ InflateMsgFresh prog m args m'
 
 /-- Internal helper specs proved inside `Zlib.Inflate` (M2A). -/
 structure FrozenInflateInternalSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -3090,7 +3214,7 @@ theorem toInvariantInflateCoreSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
   inflateInit2__spec := by
     refine CallWPTermSpec.mono (Pre1 := InflateInit2Pre prog gEnv m0 os0)
       (Post1 := FrozenInflateInit2Post prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
+      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1.1) ?_
     refine sexp.inflateInit2_.toCallWPTermSpec h.prog_fns_inflateInit2_ rfl fun m os args hpre _ pv hpv => ?_
     rcases hpre with ⟨_, strmPtr, wb, ssz, verPtr, rfl, hcs, hst⟩
     simp only [Zlib.Inflate.inflateTU_fn_inflateInit2_, List.zip, List.zipWith, List.mem_cons,
@@ -3183,7 +3307,7 @@ theorem FrozenInflateExportSpecs.toInflateMainSpecs {prog : Prog} {gEnv : Env} {
   inflate_spec := by
     refine CallWPTermSpec.mono (Pre1 := InflatePre prog gEnv m0 os0)
       (Post1 := FrozenInflatePost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
+      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1.1) ?_
     refine sexp.inflate.toCallWPTermSpec h.prog_fns_inflate rfl fun m os args hpre _ pv hpv => ?_
     rcases hpre with ⟨_, strmPtr, flush, rfl, hst⟩
     simp only [Zlib.Inflate.inflateTU_fn_inflate, List.zip, List.zipWith, List.mem_cons,

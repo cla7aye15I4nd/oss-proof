@@ -472,7 +472,7 @@ theorem inflateSetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
             have hiw_u2_eq := (hiw_u2.toPreReset.unique hiw1.toPreReset).symm; subst hiw_u2_eq
             have heff12 : LocalEffect m m2 os os [] (fun b => b ∈ iw.ownedList) alloc_u (fun _ => False) :=
               LocalEffect.step_roExt_left hro1
-                (le_to_mb (fun _ ⟨_, hm, _⟩ => by cases hm) (fun b hb => hmb_u b hb) (fun _ h => h) heff_u)
+                (le_to_mb (fun _ ht => uw_touch_owned ht) (fun b hb => win_owned (hmb_u b hb)) (fun _ h => h) heff_u)
             have hall_none0 : ∀ b, alloc_u b → (m.blocks b).isNone = true := by
               intro b ha
               have h1 := (hall_u b ha).1
@@ -543,7 +543,7 @@ theorem inflateSetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
                 ⟨hd2, bt2, _, _, _, _, _, _, _, _, _, _, _, _, hhd2, hbt2, hbt2_le, _⟩
               have hiw3' : InflateStateInv prog.tags gEnv m_cur (.ptr sb soff) iw' :=
                 InflateStateInv.preserve_low_state_only hiw2' rfl hiw2'.2.1 hsb_eq23 hroG23 hbytes23 ⟨stblk3, hsteq ▸ hstb3⟩
-                  ⟨md2, (hun23 "mode" (by decide)).trans hmd2_f, hmd2_lo, hmd2_hi, fun _ => hun23 "mode" (by decide)⟩
+                  ⟨md2, (hun23 "mode" (by decide)).trans hmd2_f, hmd2_lo, hmd2_hi.1, fun _ => hun23 "mode" (by decide)⟩
                   (fun fld hm => hoth23 fld (by intro heq; subst heq; simp at hm))
                   (by simpa [hoth23 "head" (by decide)] using hiw2'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1)
                   ⟨1, hsteq ▸ sh2.sAt.readIntField?_i32 (bv := 1) (hz := rfl)⟩

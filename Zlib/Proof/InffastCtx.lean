@@ -1218,13 +1218,13 @@ theorem InffastMut.preserve_inflateStateInv {ctx : InffastCtx} {m' : Mem}
     subst hm_is
     obtain ⟨lcode, dcode, lenbits, distbits, length_, offset_, extra, was, back,
       hlc_r, hdc_r, hlb_r, hdb_r, hlen_r, hoff_r, hext_r, hwas_r, hback_r,
-      hlb_le, hdb_le, ⟨lcnt, hlct, hlcnt_b⟩, ⟨dcnt, hdct⟩, hc1, hc2, hc3, hc4⟩ :=
+      hlb_le, hdb_le, ⟨lcnt, hlct, hlcnt_b⟩, ⟨dcnt, hdct, hdlay⟩, hc1, hc2, hc3, hc4⟩ :=
       (hmode_cases 16200 ctx.hstate0_mode).2.2 (by omega)
     rcases hlcdc0 with ⟨lcode0, dcode0, hlc0_r, hdc0_r, hkind0⟩
     rw [hlc0_r] at hlc_r; cases hlc_r
     rw [hdc0_r] at hdc_r; cases hdc_r
     refine ⟨lcode, dcode, lenbits, distbits, length_, offset_, extra, was, back,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hlb_le, hdb_le, ⟨lcnt, ?_, hlcnt_b⟩, ⟨dcnt, ?_⟩, hc1, hc2, hc3, hc4⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hlb_le, hdb_le, ⟨lcnt, ?_, hlcnt_b⟩, ⟨dcnt, ?_, hdlay⟩, hc1, hc2, hc3, hc4⟩
     · rw [hst_rd "lencode" 120 (.ptr codeConstTy) (hst_fl _ _ _ rfl)
         (Or.inr (Or.inr (by decide)))
         (by rw [ctx.htags, sizeofTy_ptr]; decide)]; exact hlc0_r

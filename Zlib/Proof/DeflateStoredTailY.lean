@@ -371,7 +371,8 @@ def DsAa4 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) 
     MemMutRange m3 s.mem stBid 5932 5936 ∧
     readNatField? prog.tags s.mem (.ptr stBid 0) "internal_state" "insert" = some wsz ∧
     (∀ fld, fld ≠ "insert" → readField? prog.tags s.mem (.ptr stBid 0) "internal_state" fld =
-      readField? prog.tags m3 (.ptr stBid 0) "internal_state" fld)
+      readField? prog.tags m3 (.ptr stBid 0) "internal_state" fld) ∧
+    TypedCell prog.tags s.mem (.ptr stBid 0) (.structTy "internal_state")
 
 /-- Obligation (A1a end, a pure state implication): the block exit after the A1a statements gives `DsA1Q`. -/
 def DsTailA1aEndOk (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
@@ -538,7 +539,8 @@ theorem dsTailA1aVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine hEnd s0 _ dw.stBid flush mb used r.length hr0 hs0 hent
     ⟨SymState.mk r [] m os, u, m1, m2, m3, wsz, dw, sb, soff, wblk, hpre, rfl, rfl, rfl, rfl, rfl, rfl, hinv, hwz,
       hwle', hwb, hmut1, hmt1, hf1, hmm2', hread_dst2, hmut3, hss3,
-      fun fld hf => sh3.readField?_unchanged2 hcs rfl (by simp [hf]), hmut4, hins4, fun fld hf => ?_⟩
+      fun fld hf => sh3.readField?_unchanged2 hcs rfl (by simp [hf]), hmut4, hins4, fun fld hf => ?_,
+      ds_structAt_typedCell sh4.s2⟩
   by_cases hfs : fld = "strstart"
   · subst hfs; rw [hrfS4, hrfS3]
   · rw [sh4.readField?_unchanged2 hcs rfl (by simp [hf, hfs]), sh3.readField?_unchanged2 hcs rfl (by simp [hfs])]

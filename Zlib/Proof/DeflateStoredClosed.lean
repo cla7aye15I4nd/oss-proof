@@ -1,6 +1,6 @@
 import Zlib.Proof.DeflateStoredBodyA3P
 import Zlib.Proof.DeflateStoredTailX
-import Zlib.Proof.DeflateStoredTailY
+import Zlib.Proof.DeflateStoredTailZ
 import Zlib.Proof.DeflateStoredTail1
 
 /-!
@@ -156,7 +156,7 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 see S1-S3 in `Zlib.Proof.DeflateStoredSpec`. -/
 noncomputable def deflateStoredSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hA1a : DsTailA1aEndOk prog gEnv m0 os0) (hA1bc : DsTailA1bcVC h userExt)
+    (hA1bc : DsTailA1bcVC h userExt)
     (hSB : DsTailSlideBVC h userExt)
     (hEnd : DsTailEmitEndOk prog gEnv m0 os0)
     :
@@ -165,7 +165,7 @@ noncomputable def deflateStoredSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
   deflateStoredSpecOf h userExt (dsBodyAVC_of (dsBodyA2VC_of (dsBodyA3VC_holds h userExt)))
     (dsBodyBVC_of (dsBodyB2VC_of (dsBodyB3VC_of (dsBodyB4VC_of (dsBodyB5VC_of (dsReadPreVC_holds h)
       (dsBodyB6VC_of (dsIterMemVC_of (dsIterStateVC_of (dsIterLoopVC_holds h)))))))))
-    (dsTailVC_of (dsTail2VC_of (dsTailAVC_of (dsTailA1VC_of (dsTailA1aVC_of hA1a) hA1bc (dsTailA1dVC_holds h userExt) (dsTailNoUsedOk_holds h))) (dsTailBVC_of (dsTailT4VC_of (dsBlockDoneVC_holds h)))
+    (dsTailVC_of (dsTail2VC_of (dsTailAVC_of (dsTailA1VC_of (dsTailA1aVC_of dsTailA1aEndOk_holds) hA1bc (dsTailA1dVC_holds h userExt) (dsTailNoUsedOk_holds h))) (dsTailBVC_of (dsTailT4VC_of (dsBlockDoneVC_holds h)))
       (dsTailCVC_of (dsTailC1VC_of (dsTailSlideVC_of (dsTailSlideAVC_holds h userExt) hSB) (dsTailFillVC_of (dsTailFill2VC_of (dsTailFillEndOk_holds h))) (dsTailNoFillOk_holds h)) (dsTailC2VC_of (dsTailC2aVC_of (dsTailC2bVC_of (dsTailThenVC_of (dsTailEmitVC_of (dsTailEmit2VC_of (dsTailEmit3VC_of dsTailFlushPreOk_holds hEnd)))) (dsTailElseOk_of (dsTailElseReadyOk_of dsTailElseTupleOk_holds))))))))
 
 /-- Mismatch S3 as one named precondition clause: the `z_stream` accumulators are initialized. -/
@@ -176,13 +176,13 @@ def DsStoredS3 (prog : Prog) (m : Mem) (args : List Val) : Prop :=
 `DsStoredS3`, and the frozen postcondition `FrozenDeflateBlockPost`. -/
 noncomputable def deflateStoredSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hA1a : DsTailA1aEndOk prog gEnv m0 os0) (hA1bc : DsTailA1bcVC h userExt)
+    (hA1bc : DsTailA1bcVC h userExt)
     (hSB : DsTailSlideBVC h userExt)
     (hEnd : DsTailEmitEndOk prog gEnv m0 os0)
     :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_stored
       (fun m os args => DeflateStoredPre prog gEnv m0 os0 m os args ∧ DsStoredS3 prog m args)
       (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  deflateStoredSpec2 h userExt hA1a hA1bc hSB hEnd
+  deflateStoredSpec2 h userExt hA1bc hSB hEnd
 
 end Zlib.Proof

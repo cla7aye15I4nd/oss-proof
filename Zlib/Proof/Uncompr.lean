@@ -1782,7 +1782,8 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                       availInBv_i.toNat, availOutBv_i.toNat, rfl, structAt_to_typedCell_zStream hs_i,
                       hiw_inv_i, htot_in_i, htot_out_i, hiw_not_sb, hiw_fresh_lib, hm0_s, herr_s,
                       hnext_in_i, havail_in_i, hnext_out_i, havail_out_i, ?_, ?_, ?_, ?_,
-                      fun hd hhd => by rw [hhead_i] at hhd; exact (Option.some.inj hhd).symm⟩⟩
+                      fun hd hhd => by rw [hhead_i] at hhd; exact Or.inl (Option.some.inj hhd).symm,
+                      hiw_inv_i.headLastZero⟩⟩
                     · -- Readable nextIn
                       by_cases h0 : availInBv_i.toNat = 0
                       · exact Or.inl h0
@@ -1853,8 +1854,8 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                   · -- Postcondition `FrozenInflatePost`
                     intro rv_inf m_inf os_inf hpost_inf
                     rw [hi.inflate.post_eq] at hpost_inf
-                    rcases hpost_inf with ⟨⟨hos_inf, hlib_inf, strmP, flP, r_inf, hargs_inf, hret_inf, hinf_cases⟩,
-                      strmP2, mr_inf, mb_inf, alloc_inf, hhd_inf, heff_inf, _, hinf_eff_props⟩
+                    rcases hpost_inf with ⟨⟨⟨hos_inf, hlib_inf, strmP, flP, r_inf, hargs_inf, hret_inf, hinf_cases⟩,
+                      strmP2, mr_inf, mb_inf, alloc_inf, hhd_inf, heff_inf, _, hinf_eff_props⟩, _⟩
                     injection hargs_inf with hs_eq _; subst hs_eq; subst os_inf; subst hret_inf
                     simp only [List.head?_cons, Option.some.injEq] at hhd_inf; subst hhd_inf
                     rcases hinf_cases with ⟨hbad, _⟩ | ⟨sb_inf, soff_inf, iw_old, iw', nextIn_old, nextIn',
@@ -1887,6 +1888,10 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                           simp [InflateWitness.ownedList, hiw_eq_old.1, hiw_st, heq]
                         exact ⟨wb, hwb, hwb_fresh_8, hwb_ne_s, hwb_m0, hwb_err, hwb_ne_st⟩
                     -- Compose `LocalEffect m8 m_inf`
+                    replace hmut_inf := fun b htm => (hmut_inf b htm).imp_right (Or.imp_right (fun h =>
+                      h.resolve_right (by
+                        rintro ⟨hh, hhr, hhb⟩
+                        rw [hhead_i] at hhr; cases hhr; exact IfHeadBlk.not_null hhb)))
                     have heff_inf_clean : LocalEffect mem_i m_inf os os []
                         (fun b => b = streamBid ∨ b ∈ iw.ownedList ∨
                           (left0Bv.toNat > 0 ∧ PtrBlock dest1 = some b))
@@ -1975,7 +1980,8 @@ private theorem uncompress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
                         rfl, rfl, rfl, rfl, rfl, hmeas_next, hlib_inf, hstk_inf, hs_inf, hm0_s, herr_s,
                         hiw0_inv8, hiw0_win, hiw0_not_sb,
                         (fun b hb => by simp [InflateWitness.ownedList, hiw0_win] at hb; subst b; exact ⟨hiw0_m0, hiw0_err⟩),
-                        hiw'_inv, hiw'_st, hiw'_win_props, htot_in_inf, htot_out_inf, hhead_inf,
+                        hiw'_inv, hiw'_st, hiw'_win_props, htot_in_inf, htot_out_inf,
+                        hhead_inf.trans (by rw [hiw_eq_old.1]; exact hhead_i),
                         hni', hai'_nat ▸ hai', hno', hao'_nat ▸ hao',
                         by omega, by omega, ?_, ?_, ?_, heff_8_inf⟩
                       · -- Source invariant after `inflate`

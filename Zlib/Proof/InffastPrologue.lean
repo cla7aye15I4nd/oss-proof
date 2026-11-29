@@ -419,7 +419,7 @@ theorem InffastCtx.of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hm16200 := (hm_clauses 16200 hmode_r).2.2 ⟨by decide, by decide⟩
     rcases hm16200 with ⟨lc, dc, lenbits, distbits, length_, offset_, extra, was, _,
       hlc_r, hdc_r, hlenb_r, hdistb_r, _, _, _, _, _, hlenb_le10, hdistb_le8,
-      ⟨lcnt, hlc_valid, _⟩, ⟨dcnt, hdc_valid⟩, _⟩
+      ⟨lcnt, hlc_valid, _⟩, ⟨dcnt, hdc_valid, _⟩, _⟩
     have hlc_eq : lc0 = lc := by rw [hlc0_r] at hlc_r; exact Option.some.inj hlc_r
     have hdc_eq : dc0 = dc := by rw [hdc0_r] at hdc_r; exact Option.some.inj hdc_r
     rw [← hlc_eq] at hlc_valid hlc_r

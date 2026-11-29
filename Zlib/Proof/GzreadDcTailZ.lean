@@ -94,17 +94,65 @@ theorem gzd_tailObl_exit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     ⟨j0, by rw [gzd_readInt_congr (hGS4 (by decide))]; exact hj0, hj0r⟩
   have hhow4 : ∃ hw, readIntField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" "how" = some hw ∧ (hw = 0 ∨ hw = 2) := by
     obtain ⟨hw, h1, h2⟩ := hhow2; exact ⟨hw, by rw [gzd_readInt_congr (hGS4 (by decide))]; exact h1, h2⟩
+  have hfs4' : StructAt prog.tags m4 gw.gzBid 0 gzFileSchema true
+      ((FieldVals.empty.set "have" (.int .u32 (BitVec.ofNat 32 (had - aout2)))).set "next"
+        (.ptr ob (Int64.ofInt ((Int64.ofInt (ooff.toInt + ((had - aout2 : Nat) : Int))).toInt -
+          ((had - aout2 : Nat) : Int))))) := hfs4
   have hhave4 : readNatField? prog.tags m4 (.ptr gw.gzBid 0) "gzFile_s" "have" = some (had - aout2) :=
-    gzd_readNat_u32_set (by omega) hfs4 (by simp [FieldVals.set])
+    gzd_readNat_u32_set (by omega) hfs4' (by rw [FieldVals.set_ne _ _ (by decide)]; exact FieldVals.set_self _ _ _)
   have hnext4 : readField? prog.tags m4 (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr ob ooff) := by
-    rw [gzL_structAt_readField? hfs4 rfl (by gz_schema_field_tac : gzFileSchema.field? "next" = some _)
+    rw [gzL_structAt_readField? hfs4' rfl (by gz_schema_field_tac : gzFileSchema.field? "next" = some _)
       (FieldVals.set_self _ _ _)]
-    simp only [gzdCtxOf, e1, add_sub_cancel_right, int64_ofInt_toInt_self]
+    rw [e1, show ooff.toInt + ((had - aout2 : Nat) : Int) - ((had - aout2 : Nat) : Int) = ooff.toInt by omega,
+      int64_ofInt_toInt_self]
   have hpos4 : readField? prog.tags m4 (.ptr gw.gzBid 0) "gzFile_s" "pos" =
       readField? prog.tags m2 (.ptr gw.gzBid 0) "gzFile_s" "pos" :=
     (gzd_mut_gf h hmut4' hb3 hne (by decide)).trans (gzd_mut_gf h hmut3' hgzb hne (by decide))
   refine ⟨FieldVals.empty, hsat4, fun hr1 m5 hs5 hmut5 m6 hs6 hmut6 => ?_, fun hr1 hr0 => ?_, fun hr0 => ?_⟩
-  · exact absurd hr1 hr1
+  · have hmut5' : MemMutRange m4 m5 gw.gzBid 68 72 := hmut5
+    have hmut6' : MemMutRange m5 m6 gw.gzBid 72 76 := hmut6
+    obtain ⟨b5, hb5, hm5⟩ := gzd_mut_meta hmut5' hb4
+    obtain ⟨b6, hb6, hm6⟩ := gzd_mut_meta hmut6' hb5
+    have hs6' : StructAt prog.tags m6 gw.gzBid 0 gzStateSchema true
+        ((FieldVals.empty.set "junk" (.int .i32 (BitVec.ofInt 32 0))).set "how" (.int .i32 (BitVec.ofInt 32 0))) := hs6
+    have E6 : OSLocalEffect m2 m6 os2 os2 [(gw.gzBid, 0, 4), (gw.gzBid, 8, 16), (gw.gzBid, 68, 72), (gw.gzBid, 72, 76)]
+        (fun _ => False) (fun _ => False) (fun _ => False) :=
+      gzd_tail_eff (gzd_tail_eff (gzd_tail_eff (gzd_tail_eff (gzd_tail_eff0 m2 os2 _) hmut3' (by rw [hgzb]; rfl)
+        (by simp)) hmut4' (by rw [hb3]; rfl) (by simp)) hmut5' (by rw [hb4]; rfl) (by simp)) hmut6'
+        (by rw [hb5]; rfl) (by simp)
+    have honly6 : ∀ r ∈ [(gw.gzBid, 0, 4), (gw.gzBid, 8, 16), (gw.gzBid, 68, 72), (gw.gzBid, 72, 76)],
+        r.1 = gw.gzBid := fun r hr => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr; rcases hr with rfl | rfl | rfl | rfl <;> rfl
+    have hZS6 : ∀ fld, readField? prog.tags m6 (.ptr gw.gzBid 136) "z_stream_s" fld =
+        readField? prog.tags m2 (.ptr gw.gzBid 136) "z_stream_s" fld := fun fld =>
+      (gzd_mut_zs h hmut6' hb5 hne (by decide) fld).trans ((gzd_mut_zs h hmut5' hb4 hne (by decide) fld).trans (hZS4 fld))
+    have hGS6 : ∀ fld, fld ≠ "strm" → fld ≠ "junk" → fld ≠ "how" → fld ≠ "x" →
+        readField? prog.tags m6 (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" fld :=
+      fun fld _ hj hh hx => (gzd_mut_gs_exc h hmut6' hb5 hne "how" (by decide) hh).trans
+        ((gzd_mut_gs_exc h hmut5' hb4 hne "junk" (by decide) hj).trans (hGS4 hx))
+    have hGF6 : ∀ fld, fld ∈ ["have", "next", "pos"] → readField? prog.tags m6 (.ptr gw.gzBid 0) "gzFile_s" fld =
+        readField? prog.tags m4 (.ptr gw.gzBid 0) "gzFile_s" fld := fun fld hf => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+      rcases hf with rfl | rfl | rfl
+      · exact (gzd_mut_gf h hmut6' hb5 hne (by decide)).trans (gzd_mut_gf h hmut5' hb4 hne (by decide))
+      · exact (gzd_mut_gf h hmut6' hb5 hne (by decide)).trans (gzd_mut_gf h hmut5' hb4 hne (by decide))
+      · exact (gzd_mut_gf h hmut6' hb5 hne (by decide)).trans (gzd_mut_gf h hmut5' hb4 hne (by decide))
+    have hj6 := gzr_readInt_of_structAt hs6' (by gz_schema_field_tac : gzStateSchema.field? "junk" = some _)
+      (by rw [FieldVals.set_ne _ _ (by decide)]; exact FieldVals.set_self _ _ _)
+    have hh6 := gzr_readInt_of_structAt hs6' (by gz_schema_field_tac : gzStateSchema.field? "how" = some _)
+      (FieldVals.set_self _ _ _)
+    have z0 : (BitVec.ofInt 32 0).toInt = 0 := by decide
+    rw [z0] at hj6 hh6
+    exact gzd_post_of h hE hX0 E6 honly6
+      (fun b hb => (hmut6'.2.1 b hb).trans ((hmut5'.2.1 b hb).trans (hblk4 b hb)))
+      (fun blk hb => by
+        rw [hgzb] at hb; cases hb
+        exact ⟨b6, hb6, gzd_meta_trans (gzd_meta_trans (gzd_meta_trans hm3 hm4) hm5) hm6⟩)
+      hZS6 hGS6 ⟨0, hj6, by decide, by decide⟩ ⟨0, hh6, Or.inl rfl⟩
+      (by rw [gzd_readNat_congr (hGF6 "have" (by simp))]; exact hhave4)
+      (by rw [hGF6 "next" (by simp)]; exact hnext4)
+      ((hGF6 "pos" (by simp)).trans hpos4) (Or.inl (by decide))
+      (fun _ hk => Or.inr ⟨hh6, gzd_budCl_congr (hZS6 "avail_in") (hP1 hr1 hk)⟩)
   · exact gzd_post_of h hE hX0 E4 honly4 hblk4 hgzm4 hZS4 (fun _ _ _ _ hx => hGS4 hx) hjunk4 hhow4 hhave4 hnext4
       hpos4 (Or.inr (by decide)) (fun h0 => absurd h0 (by decide))
   · have r0 : r = 0 := BitVec.eq_of_toInt_eq (by rw [hr0]; rfl)

@@ -135,7 +135,7 @@ theorem _root_.Zlib.Proof.InflateStateInv.toPreReset {tags : TypeEnv} {gEnv : En
     hrb, hwb, hws, hwh, hwn, hwr, hrwr, _, hrb_b, hwb_b, hrw_b, hw_b, _, hmatch⟩
   rcases hsc with ⟨_, _, le, off, ex, lb, db, nc, nl, nd, hv, _, _, was,
     _, _, _, h3, h4, h5, h6, h7, h8, h9, h10, h11, _, _, _, _, _, h14⟩
-  exact ⟨hh, hdisj, hst, hza, hzf, hop, hstrm, hmode, hwrap, hreqw, hck,
+  exact ⟨hh, hdisj, hst, hza, hzf, hop, hstrm, hmode.imp (fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩), hwrap, hreqw, hck,
     ⟨rb, wb, ws, wh, wn, wr, rwr, hrb, hwb, hws, hwh, hwn, hwr, hrwr,
       hrb_b, hwb_b, hrw_b, hw_b, hmatch⟩,
     ⟨le, off, ex, lb, db, nc, nl, nd, hv, was, h3, h4, h5, h6, h7, h8, h9, h10, h11, h14⟩⟩
@@ -761,7 +761,7 @@ theorem inflateResetKeep_core_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
         (hs1_unch "zfree" _ (by zlib_schema_field_tac) (by decide)).trans hs_zf,
         ⟨op, (hs1_unch "opaque" _ (by zlib_schema_field_tac) (by decide)).trans hs_op, hop_ok⟩,
         (hoth_st "strm" (by decide)).trans hstrm,
-        ⟨16180, hmode_new, by omega, by omega⟩,
+        ⟨16180, hmode_new, by omega, by omega, fun _ => hlast_new⟩,
         ⟨0, sh.s2.readIntField?_i32⟩,
         ⟨wrap0, (hoth_int "wrap" (by decide)).trans hwrap_f, hwrap_lo, hwrap_hi, hwrap_ne4⟩,
         by simpa [hoth_int "reqwrap" (by decide)] using hreqw,
