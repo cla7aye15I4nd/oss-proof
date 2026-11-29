@@ -171,15 +171,16 @@ theorem gzw_reset_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   have hpos3 : readIntField? prog.tags m3 (.ptr gwY.gzBid 0) "gzFile_s" "pos" =
       readIntField? prog.tags m1 (.ptr gwY.gzBid 0) "gzFile_s" "pos" := by
     unfold readIntField?; rw [X13 "pos" (Or.inr (Or.inr rfl))]
+  have hS3 : ∃ s, readNatField? prog.tags m3 (.ptr gwY.gzBid 0) "gz_state" "size" = some s ∧ 0 < s :=
+    ⟨s1, by unfold readNatField? at hs1 ⊢; rw [G13 "size" _ (by gz_schema_field_tac) (by decide) (by decide)]; exact hs1,
+      hs1p⟩
   rcases hc1 with ⟨hne, hm1, hos1⟩ | ⟨h0, rv0, hpoI, hrv0⟩
   · subst hm1 hos1
     refine ⟨gwY, gwY, rfl, rfl, F13, fun sz' hs _ => ⟨hpY, rfl, fun ib hi => by rw [hinw] at hi; cases hi; exact hinb3,
       by rw [hs1] at hs; cases hs; unfold readNatField? at hs1 ⊢
          rw [G13 "size" _ (by gz_schema_field_tac) (by decide) (by decide)]; exact hs1,
       G13 "in" _ (by gz_schema_field_tac) (by decide) (by decide),
-      fun nI aI hni hav => ⟨nI, aI, by rw [Z13 "next_in" (by simp)]; exact hni,
-        by unfold readNatField? at hav ⊢; rw [Z13 "avail_in" (by simp)]; exact hav, Nat.le_refl _, fun _ => rfl,
-        fun h => absurd h (Nat.lt_irrefl _)⟩⟩, fun h0 => ?_, hpos3, hfl5, hdir3, hr3⟩
+      Z13 "next_in" (by simp), by unfold readNatField?; rw [Z13 "avail_in" (by simp)]⟩, fun h0 => ?_, hpos3, hfl5, hdir3, hr3, hS3⟩
     rw [hs1] at h0; cases h0; omega
   · obtain ⟨⟨gwa, r, gwa', hargsa, hrva, hr, hsta, hflds, hposa, _, _⟩, gwb, gwb', hargsb, hfz⟩ := hpoI
     have hga : gwa.gzBid = gwY.gzBid := by
@@ -192,7 +193,7 @@ theorem gzw_reset_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     subst hYb
     have T := gzw_frozenStepPost_trans ⟨hfz.1.weaken_in, hfz.2⟩ F13
     refine ⟨gwb, gwb', hgb, rfl, T, fun sz' hs hp => ?_, fun _ => mkInv true (fun blk1 hb1 _ => ?_), ?_, fun fld hf => ?_,
-      hdir3, hr3⟩
+      hdir3, hr3, hS3⟩
     · rw [hsz, h0] at hs; cases hs; omega
     · obtain ⟨ib', blk', nI, a, hinw', _, hb', _, hni, hav, hcl⟩ :=
         gzw_inClause_of_inv hfz.1.2.2.2.2.2.1 hmode hs1 hs1p

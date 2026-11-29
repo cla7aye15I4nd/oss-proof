@@ -6,6 +6,7 @@ import Zlib.Proof.TreesBitlenRepair
 import Zlib.Proof.TreesBitlen
 import Zlib.Proof.Math.HuffmanOpt2
 import Zlib.Proof.Math.HuffmanOpt3
+import Zlib.Proof.Math.HuffFib2
 
 /-!
 # `build_tree` Setup, Combinators, Pure Merge Invariant, & Post-Merge Tail (`Zlib.Proof.TreesBuildTreeSetup`)
@@ -1388,7 +1389,11 @@ def BuildTreePost (prog : Prog) (m : Mem) (os : OSState) (args : List Val) (rv :
         rs (fun i => freq0 i * lenFinal i) tk.elems ≤
           rs (fun i => freq0 i * alt i) tk.elems + 2 * rs freq0 tk.elems) ∧
     -- Kraft inequality of the nonzero final lengths (scale `2 ^ 15`)
-    rs (fun i => if lenFinal i = 0 then 0 else 2 ^ (15 - lenFinal i)) tk.elems ≤ 2 ^ 15
+    rs (fun i => if lenFinal i = 0 then 0 else 2 ^ (15 - lenFinal i)) tk.elems ≤ 2 ^ 15 ∧
+    -- named tree facts (dummies; Fibonacci depth / weight bounds below the overflow threshold; non-empty)
+    Zlib.Proof.Math.HuffFib.HfFacts tk.maxLen tk.elems freq0 lenFinal ∧
+    -- pure model of the final lengths for any `max_length` (overflow repair included)
+    (rs freq0 tk.elems < 65536 → Zlib.Proof.Math.HuffFib.HfLimModel tk.maxLen tk.elems freq0 lenFinal)
 
 def btLoop0Ann (prog : Prog) : LoopAnn := {
   inv := fun s0 meas s1 =>

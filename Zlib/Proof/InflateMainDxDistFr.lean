@@ -16,7 +16,8 @@ set_option maxRecDepth 200000
 of the state block, the `here` / `last` cells and the stream block. -/
 def DxTabSafe (ctx : IfCtx) (p : Val) (c : Nat) : Prop :=
   (∀ off, p = .ptr ctx.iw.stBid off → 1384 ≤ off.toInt ∧ off.toInt + 4 * c ≤ 8312) ∧
-  (∀ b off, p = .ptr b off → b ≠ ctx.iw.stBid → b ≠ ctx.hereBid ∧ b ≠ ctx.lastBid ∧ b ≠ ctx.sb)
+  (∀ b off, p = .ptr b off → b ≠ ctx.iw.stBid → b ≠ ctx.hereBid ∧ b ≠ ctx.lastBid ∧ b ≠ ctx.sb ∧
+    (0 < ctx.availOut0 → PtrBlock ctx.nextOut0 ≠ some b))
 
 def DxFrT (ctx : IfCtx) (m m' : Mem) : Prop :=
   ∀ (p : Val) (r c : Nat) (d : Bool), DxTabSafe ctx p c →
@@ -50,8 +51,21 @@ theorem DxFrT.of_blocks {ctx : IfCtx} {m m' : Mem}
   have hne : b ≠ ctx.hereBid ∧ b ≠ ctx.lastBid ∧ b ≠ ctx.sb := by
     by_cases hbs : b = ctx.iw.stBid
     · subst hbs; exact ⟨dx_st_ne_here ctx, dx_st_ne_last ctx, fun e => ctx.sb_ne_st e.symm⟩
-    · exact hs.2 b off rfl hbs
+    · exact ⟨(hs.2 b off rfl hbs).1, (hs.2 b off rfl hbs).2.1, (hs.2 b off rfl hbs).2.2.1⟩
   exact CodeTableValid.congr_block rfl (h b hne.1 hne.2.1 hne.2.2) ⟨h1, h2, h3, h4, b, off, blk, rfl, hb, hin, hal, hsl⟩
+
+/-- A write into the output block keeps every safely placed table. -/
+theorem DxFrT.of_out {ctx : IfCtx} {m m' : Mem} {ob : BlockId} {lo hi : Nat}
+    (hmut : MemMutRange m m' ob lo hi) (hpos : 0 < ctx.availOut0)
+    (hpb : PtrBlock ctx.nextOut0 = some ob) : DxFrT ctx m m' := by
+  intro p r c d hs hct
+  rcases hct with ⟨h1, h2, h3, h4, b, off, blk, rfl, hb, hin, hal, hsl⟩
+  have hne : b ≠ ob := by
+    by_cases hbs : b = ctx.iw.stBid
+    · subst hbs
+      exact fun h => (ctx.out_foreign hpos ctx.iw.stBid (by rw [h]; exact hpb)).1 ctx.st_mem_owned
+    · exact fun h => (hs.2 b off rfl hbs).2.2.2 hpos (by rw [h]; exact hpb)
+  exact CodeTableValid.congr_block rfl (hmut.2.1 b hne) ⟨h1, h2, h3, h4, b, off, blk, rfl, hb, hin, hal, hsl⟩
 
 theorem DxFrT.of_mut_st {ctx : IfCtx} {m m' : Mem} {lo hi : Nat}
     (hmut : MemMutRange m m' ctx.iw.stBid lo hi) (hr : hi ≤ 1384 ∨ 8312 ≤ lo) : DxFrT ctx m m' :=
@@ -65,18 +79,25 @@ theorem DxFrT.of_bad {ctx : IfCtx} {m m' : Mem}
   intro p r c d hs h
   refine htb p r c d (fun off hp => by have := hs.1 off hp; omega) (fun off hp => ?_) h
   have := hs.2 ctx.sb off hp (fun e => ctx.sb_ne_st e)
-  exact this.2.2 rfl
+  exact this.2.2.1 rfl
 
 theorem dx_glob_safe {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState}
     (hc : IfCore ctx rv sf sv s) {b : BlockId} {blk : Block} (hb : s.mem.blocks b = some blk)
     (hk : blk.kind = .global) (hp : blk.perm = .ro) :
-    b ≠ ctx.hereBid ∧ b ≠ ctx.lastBid ∧ b ≠ ctx.sb := by
+    b ≠ ctx.hereBid ∧ b ≠ ctx.lastBid ∧ b ≠ ctx.sb ∧
+      (0 < ctx.availOut0 → PtrBlock ctx.nextOut0 ≠ some b) := by
   obtain ⟨_, ⟨⟨hblk, hhb, _, _, _, hkind, _⟩, _⟩, ⟨⟨lblk, hlb, _, _, _, lkind, _⟩, _⟩⟩ := hc.stk_at
   obtain ⟨sblk, hsb, hsp, _⟩ := hc.strm_bounds
-  refine ⟨fun he => ?_, fun he => ?_, fun he => ?_⟩
+  refine ⟨fun he => ?_, fun he => ?_, fun he => ?_, fun hA hpb => ?_⟩
   · subst he; rw [hhb] at hb; cases hb; rw [hkind] at hk; cases hk
   · subst he; rw [hlb] at hb; cases hb; rw [lkind] at hk; cases hk
   · subst he; rw [hsb] at hb; cases hb; rw [hsp] at hp; cases hp
+  · rcases hc.out_buf.2.2.1 with h0 | ⟨ob, oo, oblk, hpo, hob, hperm, _⟩
+    · omega
+    · rw [hpo] at hpb
+      simp only [PtrBlock, Option.some.injEq] at hpb
+      subst hpb
+      rw [hob] at hb; cases hb; rw [hperm] at hp; cases hp
 
 /-- The `htabL` / `htabD` inputs of `dxInvStep` across a `DxFrT` step. -/
 theorem dx_tabsT {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {m' : Mem}

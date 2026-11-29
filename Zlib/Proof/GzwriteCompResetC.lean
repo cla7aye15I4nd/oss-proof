@@ -19,54 +19,17 @@ def GzwCompLoopEntry (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mE :
       (∀ ib, gwE.in? = some ib → mm.blocks ib = mE.blocks ib) ∧
       readNatField? prog.tags mm (.ptr gz 0) "gz_state" "size" = some sz ∧
       readField? prog.tags mm (.ptr gz 0) "gz_state" "in" = readField? prog.tags mE (.ptr gz 0) "gz_state" "in" ∧
-      ∀ nI aI, readField? prog.tags mE (.ptr gz 136) "z_stream_s" "next_in" = some nI →
-        readNatField? prog.tags mE (.ptr gz 136) "z_stream_s" "avail_in" = some aI →
-        ∃ nI' aI', readField? prog.tags mm (.ptr gz 136) "z_stream_s" "next_in" = some nI' ∧
-          readNatField? prog.tags mm (.ptr gz 136) "z_stream_s" "avail_in" = some aI' ∧ aI' ≤ aI ∧
-          (aI' = aI → nI' = nI) ∧
-          (aI' < aI → ∃ ib ioff, nI = .ptr ib ioff ∧ nI' = .ptr ib (Int64.ofInt (ioff.toInt + (aI - aI'))) ∧
-            (aI' = 0 ∨ Readable mm nI' aI'))) ∧
+      readField? prog.tags mm (.ptr gz 136) "z_stream_s" "next_in" = readField? prog.tags mE (.ptr gz 136) "z_stream_s" "next_in" ∧
+      readNatField? prog.tags mm (.ptr gz 136) "z_stream_s" "avail_in" =
+        readNatField? prog.tags mE (.ptr gz 136) "z_stream_s" "avail_in") ∧
     (readNatField? prog.tags mE (.ptr gz 0) "gz_state" "size" = some 0 →
       GzStateInvBase true true true prog.tags gEnv mm gwX) ∧
     readIntField? prog.tags mm (.ptr gz 0) "gzFile_s" "pos" = readIntField? prog.tags mE (.ptr gz 0) "gzFile_s" "pos" ∧
     (∀ fld, fld ∈ (["want", "skip", "direct", "level", "strategy"] : List String) →
       readField? prog.tags mm (.ptr gz 0) "gz_state" fld = readField? prog.tags mE (.ptr gz 0) "gz_state" fld) ∧
     readIntField? prog.tags mm (.ptr gz 0) "gz_state" "direct" = some 0 ∧
-    readIntField? prog.tags mm (.ptr gz 0) "gz_state" "reset" = some 0
-
-/-- After the optional `gz_init`, with `direct = 0` and no pending reset: the loop entry. -/
-theorem gzw_loopEntry_noreset {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {m : Mem} {os : OSState} {gw : GzWitness} {flush : BitVec 32} {sz : Nat} {m1 : Mem} {os1 : OSState}
-    (hpre : GzCompPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .int .i32 flush])
-    (hsz : readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz)
-    (hc1 : (sz ≠ 0 ∧ m1 = m ∧ os1 = os) ∨
-        (sz = 0 ∧ ∃ rv, FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m1 os1 ∧
-          rv ≠ .int .i32 (BitVec.ofInt 32 (-1))))
-    (hd : readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "direct" = some 0)
-    (hr : readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "reset" = some 0) :
-    GzwCompLoopEntry prog gEnv m0 os0 m os gw.gzBid flush m1 os1 := by
-  have hpre0 := hpre
-  obtain ⟨gwP, flP, hargsP, hpP, _, _, _⟩ := hpre0
-  have hgP : gwP.gzBid = gw.gzBid := by
-    simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsP; exact hargsP.1.symm
-  rcases hc1 with ⟨hne, hm1, hos1⟩ | ⟨h0, rv, hpo, hrv⟩
-  · subst hm1 hos1
-    refine ⟨gwP, gwP, hgP, hgP, gzw_frozenStep_refl hpP, fun sz' _ _ => ⟨hpP, rfl, fun _ _ => rfl, by assumption, rfl,
-      fun nI aI hni hav => ⟨nI, aI, hni, hav, Nat.le_refl _, fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _)⟩⟩,
-      fun h0 => ?_, rfl, fun _ _ => rfl, hd, hr⟩
-    rw [hsz] at h0; cases h0; exact absurd rfl hne
-  · obtain ⟨⟨gwa, r, gwa', hargsa, hrva, hr', hsta, hflds, hposa, _, _⟩, gwb, gwb', hargsb, hfz⟩ := hpo
-    have hga : gwa.gzBid = gw.gzBid := by
-      simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsa; exact hargsa.symm
-    have hgb : gwb.gzBid = gw.gzBid := by
-      simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsb; exact hargsb.symm
-    have hga' : gwa'.gzBid = gw.gzBid := hsta.2.2.2.1.trans hga
-    rw [h0] at hsz
-    refine ⟨gwb, gwb', hgb, hfz.1.2.2.2.1.trans hgb, ⟨hfz.1.weaken_in, hfz.2⟩, fun sz' hs hp => ?_,
-      fun _ => hfz.1.2.2.2.2.2.1, ?_, fun fld hf => ?_, hd, hr⟩
-    · rw [hsz] at hs; cases hs; omega
-    · rw [hga', hga] at hposa; exact hposa
-    · have := hflds fld hf; rw [hga', hga] at this; exact this
+    readIntField? prog.tags mm (.ptr gz 0) "gz_state" "reset" = some 0 ∧
+    ∃ s, readNatField? prog.tags mm (.ptr gz 0) "gz_state" "size" = some s ∧ 0 < s
 
 theorem gzw_comp_after_init_size {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {gw : GzWitness} {flush : BitVec 32} {sz : Nat} {m1 : Mem} {os1 : OSState}
@@ -88,6 +51,41 @@ theorem gzw_comp_after_init_size {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     obtain ⟨_, s, hs, h8⟩ := hok hr0
     rw [hsta.2.2.2.1.trans hga] at hs
     exact ⟨s, hs, by omega⟩
+
+/-- After the optional `gz_init`, with `direct = 0` and no pending reset: the loop entry. -/
+theorem gzw_loopEntry_noreset {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {gw : GzWitness} {flush : BitVec 32} {sz : Nat} {m1 : Mem} {os1 : OSState}
+    (hpre : GzCompPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .int .i32 flush])
+    (hsz : readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz)
+    (hc1 : (sz ≠ 0 ∧ m1 = m ∧ os1 = os) ∨
+        (sz = 0 ∧ ∃ rv, FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m1 os1 ∧
+          rv ≠ .int .i32 (BitVec.ofInt 32 (-1))))
+    (hd : readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "direct" = some 0)
+    (hr : readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "reset" = some 0) :
+    GzwCompLoopEntry prog gEnv m0 os0 m os gw.gzBid flush m1 os1 := by
+  have hpre0 := hpre
+  obtain ⟨gwP, flP, hargsP, hpP, _, _, _⟩ := hpre0
+  have hgP : gwP.gzBid = gw.gzBid := by
+    simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsP; exact hargsP.1.symm
+  have hS1 := gzw_comp_after_init_size hpre hsz hc1
+  rcases hc1 with ⟨hne, hm1, hos1⟩ | ⟨h0, rv, hpo, hrv⟩
+  · subst hm1 hos1
+    refine ⟨gwP, gwP, hgP, hgP, gzw_frozenStep_refl hpP, fun sz' _ _ => ⟨hpP, rfl, fun _ _ => rfl, by assumption, rfl,
+      rfl, rfl⟩,
+      fun h0 => ?_, rfl, fun _ _ => rfl, hd, hr, hS1⟩
+    rw [hsz] at h0; cases h0; exact absurd rfl hne
+  · obtain ⟨⟨gwa, r, gwa', hargsa, hrva, hr', hsta, hflds, hposa, _, _⟩, gwb, gwb', hargsb, hfz⟩ := hpo
+    have hga : gwa.gzBid = gw.gzBid := by
+      simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsa; exact hargsa.symm
+    have hgb : gwb.gzBid = gw.gzBid := by
+      simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsb; exact hargsb.symm
+    have hga' : gwa'.gzBid = gw.gzBid := hsta.2.2.2.1.trans hga
+    rw [h0] at hsz
+    refine ⟨gwb, gwb', hgb, hfz.1.2.2.2.1.trans hgb, ⟨hfz.1.weaken_in, hfz.2⟩, fun sz' hs hp => ?_,
+      fun _ => hfz.1.2.2.2.2.2.1, ?_, fun fld hf => ?_, hd, hr, hS1⟩
+    · rw [hsz] at hs; cases hs; omega
+    · rw [hga', hga] at hposa; exact hposa
+    · have := hflds fld hf; rw [hga', hga] at this; exact this
 
 /-- `deflateReset(strm)` precondition with `direct = 0`. -/
 theorem gzw_resetPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -128,7 +126,7 @@ def GzwCompLoopHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userEx
     (LI : BlockId → BitVec 32 → Mem → OSState → Mem → OSState → Prop) : Prop :=
   ∀ m os (gw : GzWitness) (flush : BitVec 32), GzCompPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .int .i32 flush] →
   ∀ mm osm, GzwCompLoopEntry prog gEnv m0 os0 m os gw.gzBid flush mm osm →
-    GzCompLoopRes prog gEnv m0 os0 userExt cfg contracts LI
+    GzCompLoopResX prog gEnv m0 os0 userExt cfg contracts LI
       (gzwKBlk (fnEntryPost gzwriteTU_fn_gz_comp (GzCompPostC prog gEnv m0 os0) m os
         [.ptr gw.gzBid 0, .int .i32 flush]) 2) gw.gzBid flush mm osm
 

@@ -1,11 +1,12 @@
 import Zlib.Proof.DeflateMainTop
 import Zlib.Proof.DeflateMainDispBody
 import Zlib.Proof.DeflateMainInitRet
+import Zlib.Proof.DeflateMainDBPre
 
 /-!
 # `deflate()` — `DeflateSafeOblW.extra` from the frozen precondition (`Zlib.Proof.DeflateMainSafeW`)
 
-Newest top-level theorems: `deflateSpecW_of_tail25` / `deflate_safe_of_tail25` (this file). Remaining named
+Newest top-level theorems: `deflateSpecW_of_tail27` / `deflate_safe_of_tail27` (this file). Remaining named
 hypotheses: `DMInitExitsB` (`DeflateMainInitRet`: INIT_STATE return and fall-through, only in the case that the
 leading block flushed), `DMGzStates`, `DMTrailer` (second agent), `DMDBCall` (block-function call), `DMDBRet` (need_more /
 finish_started return), `DMDBDone` (block_done then-block), `DMDBFinDone` (finish_done → `DMTrlPre`)
@@ -197,5 +198,49 @@ theorem deflate_safe_of_tail25 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
   deflate_safe_of_tail24 h B (dmInitExits2_of h hx) hgz hc hr hd hf htrl hobl
+
+/-- `deflate` against `DeflatePreW` / `DeflatePostW`; remaining: `DMInitExitsB`, `DMGzStates`, `DMDBPre`,
+`DMDBRet`, `DMDBDone`, `DMDBFinDone`, `DMTrailer`. -/
+noncomputable def deflateSpecW_of_tail26 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hx : DMInitExitsB prog gEnv m0 os0)
+    (hgz : DMGzStates h userExt B) (hp : DMDBPre B) (hr : DMDBRet B) (hd : DMDBDone h userExt B)
+    (hf : DMDBFinDone B) (htrl : DMTrailer h userExt B) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+  deflateSpecW_of_tail25 h userExt B hx hgz (dmDBCall_of h userExt B hp) hr hd hf htrl
+
+/-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail26`, plus `DeflateSafeOblW2`. -/
+theorem deflate_safe_of_tail26 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (hx : DMInitExitsB prog gEnv m0 os0) (hgz : DMGzStates h userExt B) (hp : DMDBPre B)
+    (hr : DMDBRet B) (hd : DMDBDone h userExt B) (hf : DMDBFinDone B) (htrl : DMTrailer h userExt B)
+    (hobl : DeflateSafeOblW2 prog gEnv m0 os0 userWrite) :
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
+  deflate_safe_of_tail25 h B hx hgz (dmDBCall_of h userExt B hp) hr hd hf htrl hobl
+
+/-- `deflate` against `DeflatePreW` / `DeflatePostW`; remaining: `DMInitExitsB`, `DMGzStates`, `DMDBGapC6`,
+`DMDBGapC8`, `DMDBRet`, `DMDBDone`, `DMDBFinDone`, `DMTrailer`. -/
+noncomputable def deflateSpecW_of_tail27 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hx : DMInitExitsB prog gEnv m0 os0)
+    (hgz : DMGzStates h userExt B) (g6 : DMDBGapC6 prog gEnv m0 os0) (g8 : DMDBGapC8 prog gEnv m0 os0)
+    (hr : DMDBRet B) (hd : DMDBDone h userExt B) (hf : DMDBFinDone B) (htrl : DMTrailer h userExt B) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+  deflateSpecW_of_tail26 h userExt B hx hgz (dmDBPre_of h B g6 g8) hr hd hf htrl
+
+/-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail27`, plus `DeflateSafeOblW2`. -/
+theorem deflate_safe_of_tail27 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {userWrite : BlockSet} {userExt : ExtHandler}
+    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (hx : DMInitExitsB prog gEnv m0 os0) (hgz : DMGzStates h userExt B) (g6 : DMDBGapC6 prog gEnv m0 os0)
+    (g8 : DMDBGapC8 prog gEnv m0 os0) (hr : DMDBRet B) (hd : DMDBDone h userExt B) (hf : DMDBFinDone B)
+    (htrl : DMTrailer h userExt B) (hobl : DeflateSafeOblW2 prog gEnv m0 os0 userWrite) :
+    Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
+      (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
+  deflate_safe_of_tail26 h B hx hgz (dmDBPre_of h B g6 g8) hr hd hf htrl hobl
 
 end Zlib.Proof

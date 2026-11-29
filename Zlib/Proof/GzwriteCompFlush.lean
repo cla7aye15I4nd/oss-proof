@@ -41,16 +41,16 @@ theorem gzComp_flushStmt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
           StructAt prog.tags m' gz 0 gzStateSchema true vals ∧ vals "size" = some (.int .u32 w) ∧
           vals "out" = some (.ptr ob 0) ∧ StructAt prog.tags m' gz 136 zStreamSchema true vn ∧
           vn "avail_out" = some (.int .u32 (BitVec.ofNat 32 ao')) ∧ ao' < 2 ^ 32 ∧
-          (ao' ≠ 0 → GzCompFlushOut prog os0 gz m m') ∧
+          (ao' ≠ 0 → GzCompFlushOut prog gEnv os0 gz m os m' os') ∧
           (ao' = 0 → ∀ m3 m4 m5, MemMutRange m' m3 gz 168 172 →
             readField? prog.tags m3 (.ptr gz 136) "z_stream_s" "avail_out" = some (.int .u32 w) →
             MemMutRange m3 m4 gz 160 168 →
             readField? prog.tags m4 (.ptr gz 136) "z_stream_s" "next_out" = some (.ptr ob 0) →
             MemMutRange m4 m5 gz 8 16 →
             readField? prog.tags m5 (.ptr gz 0) "gzFile_s" "next" = some (.ptr ob 0) →
-            GzCompFlushOut prog os0 gz m m5))) :
+            GzCompFlushOut prog gEnv os0 gz m os m5 os'))) :
     ∀ m os put hv writ (ret : BitVec 32), LI gz flush mm osm m os → ∀ kf : ContPost, kf.onReturn = K.onReturn →
-      (∀ mp osp put' writ', GzCompFlushOut prog os0 gz m mp →
+      (∀ mp osp put' writ', GzCompFlushOut prog gEnv os0 gz m os mp osp →
         kf.normal { regs := (gzCompRegsV gz flush put' hv writ' (.int .i32 ret)), stack := [], mem := mp, os := osp }) →
       vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kf
         { regs := (gzCompRegsV gz flush put hv writ (.int .i32 ret)), stack := [], mem := m, os := os }
@@ -74,7 +74,8 @@ theorem gzComp_flushStmt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
       simp only [symState_exitBlock_mk, List.length, Nat.sub_self, List.drop, List.take, List.map, freeStack_nil]
       exact hnorm m5 os' put' writ' (H1 h0 m3 m4 m5 a b c d e f)
   · have ha0 : ao ≠ 0 := fun he => hcond (Or.inl he)
-    refine hnorm m os put writ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, fun a' ha' _ => ha', fun sz h0 _ => ?_⟩
+    refine hnorm m os put writ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, fun a' ha' _ => ha', fun sz h0 _ => ?_, rfl,
+      ⟨[], OSLocalEffect.refl m os, fun _ ⟨_, hr, _⟩ => by cases hr⟩, fun _ _ h => h⟩
     rw [hrao] at h0; cases h0; exact absurd rfl ha0
 
 end Zlib.Proof

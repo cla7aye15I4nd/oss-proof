@@ -42,7 +42,8 @@ def DsFill3 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState
     readNatField? prog.tags s.mem (.ptr stBid 0) "internal_state" "insert" =
       some ((ins + min hv.toNat (BitVec.ofNat IntKind.u32.bits wsz - BitVec.ofNat IntKind.u32.bits ins).toNat) % 2 ^ 32) ∧
     SymHeap2 prog.tags s1.mem s1.os s.mem s.os sb soff zStreamSchema FieldVals.empty [] stBid 0
-      internalStateSchema v2 w2 ∧ (∀ x, x ∈ w2 → x = "strstart" ∨ x = "insert")
+      internalStateSchema v2 w2 ∧ (∀ x, x ∈ w2 → x = "strstart" ∨ x = "insert") ∧
+    ∃ mm, MemMutRange s1.mem mm stBid 172 176 ∧ MemMutRange mm s.mem stBid 5932 5936
 
 /-- Obligation (C1 fill, end): after the two field updates, the block exit is ready for the `high_water`
 update (`DsHwPre (DsTailD ...)`). -/
@@ -127,7 +128,7 @@ theorem dsTailFill2VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   dsimp only [FieldDesc.ty, CTy.decay, CTy.unqual, CTy.intKind?]
   refine ⟨ds_s_u32 .add _ _ (Or.inr rfl), ?_⟩
   refine vcCast_of_pure rfl ?_
-  refine ⟨⟨_, rfl⟩, fun m2 sh2 _ => ?_⟩
+  refine ⟨⟨_, rfl⟩, fun m2 sh2 hmut2 => ?_⟩
   -- `s->insert += MIN(have, s->w_size - s->insert);`
   rw [vcStmtListGen_singleton_mk, dsF3_eq]
   unfold dsF3'
@@ -169,12 +170,12 @@ theorem dsTailFill2VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   dsimp only [FieldDesc.ty, CTy.decay, CTy.unqual, CTy.intKind?]
   refine ⟨ds_s_u32 .add _ _ (Or.inr rfl), ?_⟩
   refine vcCast_of_pure rfl ?_
-  refine ⟨⟨_, rfl⟩, fun m3 sh3 _ => ?_⟩
+  refine ⟨⟨_, rfl⟩, fun m3 sh3 hmut3 => ?_⟩
   have hrfS := sh3.s2.readField?_eq (fld := "strstart") rfl (by deflate_schema_field_tac)
     (by rw [FieldVals.set_ne _ _ (by decide), FieldVals.set_self])
   have hrfI := sh3.s2.readField?_eq (fld := "insert") rfl (by deflate_schema_field_tac) (FieldVals.set_self _ _ _)
   refine hEnd s0 _ dw.stBid flush mb used n hr0 hs0 hent ⟨SymState.mk r [] m1 os1, hv, ss, insV, wsz, sb, soff,
-    _, _, hf1, rfl, rfl, rfl, hHr, hss1, hins1, hws1, ?_, ?_, sh3, ?_⟩
+    _, _, hf1, rfl, rfl, rfl, hHr, hss1, hins1, hws1, ?_, ?_, sh3, ?_, m2, hmut2, hmut3⟩
   · unfold readNatField?; rw [hrfS]
     simp only [bind, Option.bind, ofIntCast, show (!IntKind.u32.signed) = true from rfl, ↓reduceIte]
     exact congrArg some ((ds_u32_addcast2 _ _).trans (by rw [hssT]))

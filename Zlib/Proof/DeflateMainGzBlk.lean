@@ -48,7 +48,9 @@ def DMGzIfOut (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm' : Me
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) (i : Nat) : Prop :=
   DMMid prog gEnv m0 os0 m3 mm' os sb soff flush dw lf ∧
   readIntField? prog.tags mm' (.ptr dw.stBid 0) "internal_state" "status" = some (dmgK i) ∧
-  (i < 4 → dmgHdr prog mm' sb soff dw) ∧ dmgLex prog m3 mm' sb soff flush dw
+  (i < 4 → dmgHdr prog mm' sb soff dw) ∧ dmgLex prog m3 mm' sb soff flush dw ∧
+  readNatField? prog.tags mm' (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 ∧
+  readField? prog.tags mm' (.ptr dw.stBid 0) "internal_state" "pending_out" = some (.ptr dw.pbufBid 0)
 
 /-- Named hypothesis: the VC of the leading `if` of block `i` (`1 ≤ i ≤ 4`). -/
 def DMGzIfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

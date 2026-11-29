@@ -2,50 +2,64 @@ import Zlib.Proof.InflateMainProTop
 import Zlib.Proof.InflateMainHeadAll
 import Zlib.Proof.InflateMainLenLen_
 import Zlib.Proof.InflateMainTblFacts
+import Zlib.Proof.InflateMainLenArms2
+import Zlib.Proof.InflateMainDxAll
 import Zlib.Proof.InflateMainPreMono
+import Zlib.Proof.InflateMainFrameObl
+import Zlib.Proof.InflateMainFrameObl2
+import Zlib.Proof.InflateMainFrameObl3
 
 /-!
 # `Zlib.Proof.InflateMainSafeTop` — `inflateSpecG`: the `FrozenCallSafeSpec` of `inflate()`
 
-`inflateSpec` (`InflateMainSpecTop`) with `IfAfterDeclsW` discharged by `if_afterDecls`, the
-proved arms plugged in (`hda_*` of the header agent, `Len.lna_lit`, `Len.lna_len_`,
-`Tbl.tla_lenlens_G40`, the owner's eleven inside `if_main_loop`), and the rest as named inputs:
-* `IfOpenArms` — the arms not yet proved (CODELENS, LEN, LENEXT, DIST, DISTEXT, MATCH) and the
-  fall-through continuations `TlCodelensStep` / `LnLenStep` that `tla_lenlens_G40` / `lna_len_` take;
-* `IfOpenGaps` — G29b/G31/G32 (`gS`/`gU`/`gUf`), G33 (`dir`), TABLE's LENLENS tail (`len`),
-  `HdDictGap`;
-* the callee specs and the `CallSafeSpec` framing obligations `hpost_ext` / `hpost_stack` /
-  `hpost_drop` (`pre_mono` is `ifpm_pre_mono`).
+`inflateSpec` (`InflateMainSpecTop`) with `IfAfterDeclsW` discharged by `if_afterDecls`, every
+exported arm plugged in (`hda_*`; `Len.lna_lit`, `Len.tla_lenlens_arm3`, `Len.tla_codelens_arm3`,
+`Len.lna_len__arm3`, `Len.lna_len_arm3`; `Dx.dxa_lenext'` / `dxa_dist'` / `dxa_distext'` /
+`dxa_match'` with `Dx.dx_lenext_chain'`; the owner's eleven inside `if_main_loop`), and as inputs:
+* `IfOpenArms` — `lenSub`, `lenFast`, `tableTail` (third agent), `matchLoop` (header agent);
+* `IfOpenGaps` — G29b/G31/G32 (`gS`/`gU`/`gUf`), G33 (`dir`), `HdDictGap`, and `IfArmGaps`
+  (G40 / G40Lens / G40Dists / G3 / G50 = G42);
+* the callee specs (the framing obligations are `ifpm_pre_mono` / `ifpm_post_ext` /
+  `ifpm_post_stack` / `ifpm_post_drop`).
 -/
 
 namespace Zlib.Proof.InflateMain
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
-/-- Arms of other agents not yet proved, and the step continuations of the plugged arms. -/
+/-- The still-open pieces of other agents' arms (everything else is plugged in):
+* third agent (`Len`): `lenSub` (`LnLenSubVC`, LEN item 134) and `lenFast` (`LnLenFastVC`, the
+  fast path), and `tableTail` (TABLE's fall-through into `case LENLENS:`, `IfLenlensStep`, not yet
+  exported in step form);
+* header agent (`Dx`): `matchLoop` (`DxMatchLoopVC`, the MATCH copy loop). -/
 structure IfOpenArms (ctx : IfCtx) (strict : Bool) : Prop where
-  codelens : IfArmOK ctx strict (ifSwitchList.drop 114) 16198
-  len : IfArmOK ctx strict (ifSwitchList.drop 131) 16200
-  lenext : IfArmOK ctx strict (ifSwitchList.drop 144) 16201
-  dist : IfArmOK ctx strict (ifSwitchList.drop 148) 16202
-  distext : IfArmOK ctx strict (ifSwitchList.drop 157) 16203
-  match_ : IfArmOK ctx strict (ifSwitchList.drop 160) 16204
+  lenSub : Len.LnLenSubVC ctx strict
+  lenFast : ∃ fast : AnnStmt, fast.erase = Len.lnFastBodyRaw ∧ (∀ lbl, AnnStmt.annHasLabel lbl fast = false) ∧
+    Len.LnLenFastVC ctx strict (ctx.contracts strict) fast
+  tableTail : ∃ tl : List AnnStmt, AnnStmt.eraseList tl = ifSwitchList.drop 103 ∧
+    (∀ lbl, AnnStmt.annHasLabelList lbl tl = false) ∧
+    (∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
+      IfLenlensStep ctx strict (ctx.contracts strict) n kp tl)
+  matchLoop : Dx.DxMatchLoopVC ctx strict
+
+/-- Callee / invariant gaps the arms of other agents take (G40, G3, G42 = G50). -/
+structure IfArmGaps (ctx : IfCtx) : Prop where
   g40 : Tbl.TlG40 ctx
-  cl : ∃ rest : List AnnStmt, AnnStmt.eraseList rest = ifSwitchList.drop 113 ∧
-    (∀ lbl, AnnStmt.annHasLabelList lbl rest = false) ∧
-    ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
-      Tbl.TlCodelensStep ctx strict (ctx.contracts strict) n kp rest
-  lnStep : ∃ restLen : List AnnStmt, AnnStmt.eraseList restLen = ifSwitchList.drop 130 ∧
-    ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
-      Len.LnLenStep ctx strict (ctx.contracts strict) n kp restLen
+  g40Lens : Tbl.TlG40Lens ctx
+  g40Dists : Tbl.TlG40Dists ctx
+  g3 : Tbl.TlG3 ctx
+  g50 : Dx.DxG50 ctx
 
 /-- Every arm outside the owner's list. -/
 theorem if_others {ctx : IfCtx} {strict : Bool}
     (hbud : strict = true → ctx.osIn.readBudget.isSome = true) (hdg : HdDictGap ctx)
-    (ha : IfOpenArms ctx strict) :
+    (hg : IfArmGaps ctx) (ha : IfOpenArms ctx strict) :
     ∀ v i, (v, i) ∈ ifCaseTbl → v ∉ ifMineVals → IfArmOK ctx strict (ifSwitchList.drop (i + 1)) v := by
-  obtain ⟨rest, hrr, hnor, hcl⟩ := ha.cl
-  obtain ⟨restLen, hrl, hln⟩ := ha.lnStep
+  have hdx : Dx.DxOpen ctx strict := ⟨hg.g50, ha.matchLoop⟩
+  obtain ⟨rest, hr, hnoR, hlx⟩ := Dx.dx_lenext_chain' hdx
+  obtain ⟨fast, hf, hnoF, hfast⟩ := ha.lenFast
+  have hlx' : ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
+      Len.LnLenextStep ctx strict (ctx.contracts strict) n kp rest := hlx
   intro v i hv hnm
   simp only [ifCaseTbl, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hv
   rcases hv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
@@ -59,12 +73,15 @@ theorem if_others {ctx : IfCtx} {strict : Bool}
     | exact hda_exlen hbud | exact hda_extra hbud | exact hda_name hbud | exact hda_comment hbud
     | exact hda_hcrc hbud | exact hda_dictid hbud hdg | exact hda_dict hbud hdg
     | exact hda_check hbud | exact hda_length hbud
-    | exact hda_head | exact hda_flags | exact hda_time | exact hda_os | exact hda_exlen
-    | exact hda_extra | exact hda_name | exact hda_comment | exact hda_dictid hdg | exact hda_dict hdg
-    | exact hda_check | exact hda_length
-    | exact Tbl.tla_lenlens_G40 hbud ha.g40 hrr hnor hcl | exact Len.lna_len_ hrl hln | exact Len.lna_lit
-    | exact ha.codelens | exact ha.len | exact ha.lenext | exact ha.dist | exact ha.distext
-    | exact ha.match_
+    | exact hda_check | exact hda_length | exact hda_head | exact hda_extra
+    | exact Len.tla_lenlens_arm3 hbud hg.g40 hg.g40Lens hg.g40Dists hg.g3 hg.g50 ha.lenSub hf hr hfast
+        hnoF hnoR hlx'
+    | exact Len.tla_codelens_arm3 hbud hg.g40Lens hg.g40Dists hg.g3 hg.g50 ha.lenSub hf hr hfast
+        hnoF hnoR hlx'
+    | exact Len.lna_len__arm3 hg.g50 ha.lenSub hf hr hfast hnoF hnoR hlx'
+    | exact Len.lna_len_arm3 hg.g50 ha.lenSub hf hr hfast hnoF hnoR hlx'
+    | exact Dx.dxa_lenext' hdx | exact Dx.dxa_dist' hdx | exact Dx.dxa_distext' hdx
+    | exact Dx.dxa_match' hdx | exact Len.lna_lit
 
 /-- The loop gaps other than the arms. -/
 structure IfOpenGaps (ctx : IfCtx) (strict : Bool) : Prop where
@@ -100,10 +117,7 @@ structure IfOpenGaps (ctx : IfCtx) (strict : Bool) : Prop where
         (∀ m'', IfPostQ ctx rv m'' os' ∨ IfPostDirect ctx kp rv m'' os' → J (ifTailSt ctx rv m'' os')) →
         vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
           { ifLeaveK kp.onReturn with normal := J } (ifTailSt ctx rv mF os') ((ifLeaveAnn.drop 7).take 2)
-  len : ∃ tl : List AnnStmt, AnnStmt.eraseList tl = ifSwitchList.drop 103 ∧
-    (∀ lbl, AnnStmt.annHasLabelList lbl tl = false) ∧
-    (∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
-      IfLenlensStep ctx strict (ctx.contracts strict) n kp tl)
+  arms : IfArmGaps ctx
   dict : HdDictGap ctx
 
 /-- **`inflate()` call spec** against `InflatePreG` / `FrozenInflatePostLG`. -/
@@ -120,37 +134,14 @@ noncomputable def inflateSpecG {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (fast : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inffast.inffastTU_fn_inflate_fast
       (InflateFastPre prog gEnv m0 os0) (FrozenInflateFastPost prog gEnv m0 os0))
     (harms : ∀ (ctx : IfCtx) (strict : Bool), IfOpenArms ctx strict)
-    (hgaps : ∀ (ctx : IfCtx) (strict : Bool), IfOpenGaps ctx strict)
-    (hpost_ext : ∀ m0' os0' args rv m1 m2 os', m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
-      FrozenInflatePostLG prog gEnv m0 os0 m0' os0' args rv m1 os' →
-      FrozenInflatePostLG prog gEnv m0 os0 m0' os0' args rv m2 os')
-    (hpost_stack : ∀ {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} (bs : List BlockId),
-      m_clean.nextBlock ≤ m.nextBlock →
-      (∀ b ∈ bs, m_clean.blocks b = none) →
-      (∀ b, b ∉ bs → m.blocks b = m_clean.blocks b) →
-      (∀ b ∈ bs, b < m.nextBlock) →
-      (∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack) →
-      InflatePreG prog gEnv m0 os0 m_clean os args →
-      FrozenInflatePostLG prog gEnv m0 os0 m os args rv m' os' →
-      m.nextBlock ≤ m'.nextBlock ∧
-      (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
-      (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
-        ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack))
-    (hpost_drop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val}
-      (bs : List BlockId),
-      m_clean.nextBlock ≤ m.nextBlock →
-      (∀ b ∈ bs, m_clean.blocks b = none) →
-      (∀ b, b ∉ bs → m.blocks b = m_clean.blocks b) →
-      (∀ b ∈ bs, b < m.nextBlock) →
-      (∀ b ∈ bs, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack) →
-      InflatePreG prog gEnv m0 os0 m_clean os args →
-      FrozenInflatePostLG prog gEnv m0 os0 m os args rv m_after os' →
-      FrozenInflatePostLG prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os') :
+    (hgaps : ∀ (ctx : IfCtx) (strict : Bool), IfOpenGaps ctx strict) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) inflateTU_fn_inflate
       (InflatePreG prog gEnv m0 os0) (FrozenInflatePostLG prog gEnv m0 os0) :=
-  inflateSpec h hpost_ext (@fun _ _ _ _ bs => ifpm_pre_mono bs) @hpost_stack @hpost_drop
+  inflateSpec h ifpm_post_ext (@fun _ _ _ _ bs => ifpm_pre_mono bs) (@ifpm_post_stack prog gEnv m0 os0)
+    (@ifpm_post_drop prog gEnv m0 os0)
     (if_afterDecls h isc upd fixed table fast (fun ctx strict hbud =>
       ⟨(hgaps ctx strict).gS, (hgaps ctx strict).gU, (hgaps ctx strict).gUf, (hgaps ctx strict).dir,
-        (hgaps ctx strict).len, if_others hbud (hgaps ctx strict).dict (harms ctx strict)⟩))
+        (harms ctx strict).tableTail,
+        if_others hbud (hgaps ctx strict).dict (hgaps ctx strict).arms (harms ctx strict)⟩))
 
 end Zlib.Proof.InflateMain

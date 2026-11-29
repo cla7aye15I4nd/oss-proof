@@ -41,13 +41,15 @@ theorem gzr_copy_facts_of_inv {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m
     exact ⟨outBid, outBlk, inBlk, o, hout, houf, hob, hop, hosz, hin, hib, e2, hoa, hisz, hby⟩
 
 /-- The `GZ_READ` step precondition after `state->x.next = state->out; memcpy(out, next_in, avail_in);`. -/
-theorem gzr_stepPre_copyHead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+theorem gzr_stepPre_copyHeadG {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 m2 : Mem} {os : OSState} {gw : GzWitness} {ob : BlockId} {sz a : Nat}
     (hstep : GzReadStepPre prog gEnv m0 os0 m os gw)
     (hszF : readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz) (hpos : 0 < sz)
     (hout : gw.out? = some ob)
     (hhave0 : readNatField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "have" = some 0)
-    (hhow0 : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "how" = some 0)
+    (hHA0 : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "how" = some 0 ∨
+      (readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "how" = some 1 ∧
+        readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0))
     (hm1 : MemMutRange m m1 gw.gzBid 8 16)
     (hnx1 : readField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr ob 0))
     (hm2 : MemMutRange m1 m2 ob 0 a) :
@@ -145,7 +147,9 @@ theorem gzr_stepPre_copyHead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       (fun fld h1 _ _ _ _ => hGS fld h1) (hGF "pos" (by decide))
       (by rw [readField?_congr_block prog.tags e2]; exact hnx1)
       (readNatField?_of_field_eq (hGF "have" (by decide)) hhave0) (gzr_b8_of_inv hstep.2.1 hhave0)
-      (fun fld _ => hZS fld) (Or.inl ⟨readIntField?_of_field_eq (hGS "how" (by decide)) hhow0, hZS _⟩) hmsgC
+      (fun fld _ => hZS fld) (hHA0.imp (fun h0 => ⟨readIntField?_of_field_eq (hGS "how" (by decide)) h0, hZS _⟩)
+        (fun ⟨h1, h2⟩ => ⟨readIntField?_of_field_eq (hGS "how" (by decide)) h1,
+          readNatField?_of_field_eq (hZS _) h2⟩)) hmsgC
       ⟨err, readIntField?_of_field_eq (hGS "err" (by decide)) herr, herr4⟩ (Nat.zero_le _) (gzr_pos_le_of_inv hstep.2.1)
   refine ⟨OSLocalEffect.to_libGlobalsOk hstep.1 E2 (fun b hm0 _ => ⟨fun ht => hgzm0 b hm0 (htm b ht), id, id,
       fun _ => rfl⟩) (fun _ => rfl), hinv, readIntField?_of_field_eq (hGS "mode" (by decide)) hstep.2.2.1,
@@ -160,5 +164,18 @@ theorem gzr_stepPre_copyHead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     · exact readNatField?_of_field_eq (hGS "size" (by decide)).symm hs
     · exact readIntField?_of_field_eq (hGS "mode" (by decide)).symm hmd
     · rw [← hZS "msg"]; exact hmb
+
+theorem gzr_stepPre_copyHead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m2 : Mem} {os : OSState} {gw : GzWitness} {ob : BlockId} {sz a : Nat}
+    (hstep : GzReadStepPre prog gEnv m0 os0 m os gw)
+    (hszF : readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz) (hpos : 0 < sz)
+    (hout : gw.out? = some ob)
+    (hhave0 : readNatField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "have" = some 0)
+    (hhow0 : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "how" = some 0)
+    (hm1 : MemMutRange m m1 gw.gzBid 8 16)
+    (hnx1 : readField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr ob 0))
+    (hm2 : MemMutRange m1 m2 ob 0 a) :
+    GzReadStepPre prog gEnv m0 os0 m2 os gw :=
+  gzr_stepPre_copyHeadG hstep hszF hpos hout hhave0 (Or.inl hhow0) hm1 hnx1 hm2
 
 end Zlib.Proof.Gzread

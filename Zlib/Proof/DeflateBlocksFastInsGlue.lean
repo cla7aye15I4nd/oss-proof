@@ -866,6 +866,9 @@ def dbD4_InsLoopGlueB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pr
     HuffEmittedS fastScratch prog gEnv m0 os0 s0 n { regs := s3.regs, stack := [], mem := m9, os := os }
 
 
+private theorem dbD4_meas_lt {a e n b c d : Nat} (h9 : a = b - c + d) (hE : e = b + d) (hn : e = n)
+    (hc : 1 ≤ c) (hb : c < b) : a < n := by omega
+
 set_option maxHeartbeats 16000000 in
 theorem dbD4_insLoopGlueB_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) : dbD4_InsLoopGlueB prog gEnv m0 os0 := by
@@ -1068,6 +1071,7 @@ theorem dbD4_insLoopGlueB_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (by omega) hImod hne_sp hne_sh hne_ph hhb k3 hpb hpszR hpnp hbm hold hpb2 hbwP hmmP hrdP hothP hhb3 hbwH hmmH hrdH
     hothH (T7.otherEq _ (Ne.symm hne_sh) hnd.2.2.2.1) (T7.otherEq _ (Ne.symm hne_sp) hnd.2.2.1.2)
     ((hrf7 "prev" (by decide)).trans r6') ((hrf7 "head" (by decide)).trans f6') hhm' hwm' ⟨s7, hs7⟩ hih7
+  have hD4ml1 : 1 ≤ ml := by omega
   have F3 := dbD4_hist_STF (E := ssS + (ml - 1)) hok hcs wb3 wb2 (by omega) (by omega) hne_sp hne_sh hne_ph k2 k5 k3
     hprwR (hpba pblk hpb) hpszR (by omega) (by omega) hhist (Nat.le_refl _) hP7
   obtain ⟨hg9, ⟨hblk9, hhb9, hhme9⟩, ⟨pblk9, hpb9, hpme9⟩, hnp9, ⟨ih9, hih9, hihlt⟩⟩ :=
@@ -1368,7 +1372,8 @@ theorem dbD4_insLoopGlueB_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       exact ⟨_, _, v0, hv3, h2⟩
   have hos0 : os = s0.os := hos
   refine ⟨hos, hs0, fun x hx' => ?_, dw.stBid, flush, bfv, hl1, hl2, hbf3, hFP,
-    blockPostComposes_step hcomp (hos0 ▸ hpre) (hos0 ▸ hstep), by omega, fun hz => hP2 ?_, fun hnz => ?_, hty9⟩
+    blockPostComposes_step hcomp (hos0 ▸ hpre) (hos0 ▸ hstep),
+    dbD4_meas_lt hmeas9 hmeasE hmeas hD4ml1 (Nat.lt_of_sub_pos (Nat.lt_of_lt_of_le (by decide) h3lk)), fun hz => hP2 ?_, fun hnz => ?_, hty9⟩
   · have h1 : x ≠ "hash_head" := fun e => hx' (by rw [e]; decide)
     exact (hreg3 x h1).trans ((RegEnv.lookup_set_ne _ _ _ (fun e => hx' (by rw [← e]; decide))).trans
       ((RegEnv.lookup_set_ne rI _ _ (fun e => hx' (by rw [← e]; decide))).trans (hregs x hx')))

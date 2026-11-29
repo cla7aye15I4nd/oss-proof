@@ -45,3 +45,7 @@ import Zlib.Proof.DeflateMainSafeW
 #print axioms Zlib.Proof.deflate_safe_of_tail24
 #print axioms Zlib.Proof.deflateSpecW_of_tail25
 #print axioms Zlib.Proof.deflate_safe_of_tail25
+#print axioms Zlib.Proof.deflateSpecW_of_tail26
+#print axioms Zlib.Proof.deflate_safe_of_tail26
+#print axioms Zlib.Proof.deflateSpecW_of_tail27
+#print axioms Zlib.Proof.deflate_safe_of_tail27

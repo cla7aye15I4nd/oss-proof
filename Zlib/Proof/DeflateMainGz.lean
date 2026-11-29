@@ -51,10 +51,13 @@ abbrev dmgLex (prog : Prog) (m3 mm : Mem) (sb : BlockId) (soff : Int64) (flush :
     (dw : DeflateWitness) : Prop :=
   dmLex prog m3 mm sb soff flush dw
 
-/-- Z5 (adopted): the gzip-state entry is now the shared `DMGzPre`. -/
-abbrev DMGzPreC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
+/-- The gzip-state entry: the shared `DMGzPre` (Z5 adopted) plus Z7: `sym_next = 0` (no symbols are buffered
+while the header is written; needed because header bytes may fill `pending_buf` beyond `lit_bufsize`, where
+`sym_buf` lives — the NAME / COMMENT loops fill it up to `pending_buf_size`). -/
+def DMGzPreC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
-  DMGzPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf
+  DMGzPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf ∧
+  readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0
 
 /-- The invariant between the five status blocks. -/
 def DMGzInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
@@ -67,7 +70,9 @@ def DMGzInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) 
     readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some 0) ∧
   ((∀ sv, readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some sv →
     sv ∈ ([57, 69, 73, 91, 103] : List Int)) → dmgHdr prog mm sb soff dw) ∧
-  dmgLex prog m3 mm sb soff flush dw
+  dmgLex prog m3 mm sb soff flush dw ∧
+  readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 ∧
+  readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending_out" = some (.ptr dw.pbufBid 0)
 
 /-- The status is none of `l`. -/
 def dmgNotIn (prog : Prog) (mm : Mem) (dw : DeflateWitness) (l : List Int) : Prop :=
@@ -77,7 +82,8 @@ theorem dmgInv_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 
     {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
     (hp : DMGzPreC prog gEnv m0 os0 m3 mm os sb soff flush dw lf) :
     DMGzInv prog gEnv m0 os0 m3 mm os sb soff flush dw lf :=
-  ⟨hp.1, hp.2.1, fun _ => hp.2.2.1, fun _ => hp.2.2.2.1, hp.2.2.2.2⟩
+  ⟨hp.1.1, hp.1.2.1, fun _ => hp.1.2.2.1, fun _ => hp.1.2.2.2.1, hp.1.2.2.2.2, hp.2,
+    hp.1.1.2.2.2.1.pendOut _ _ _ _ rfl hp.1.1.2.2.1 hp.1.2.2.1⟩
 
 theorem dmgDisp_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState}
     {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
@@ -94,7 +100,7 @@ theorem dmgDisp_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3
     rcases hs with rfl | rfl
     · exact Or.inl hsv
     · exact Or.inr hsv
-  exact ⟨hi.1, hs', hi.2.2.1 (Or.inr hs'), hi.2.2.2.2⟩
+  exact ⟨hi.1, hs', hi.2.2.1 (Or.inr hs'), hi.2.2.2.2.1⟩
 
 /-- The five status blocks. -/
 def dmgBlk (i : Nat) : AnnStmt := (dmGzStmts.drop i).headD (.block [])

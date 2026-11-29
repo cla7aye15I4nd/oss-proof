@@ -28,13 +28,13 @@ def GzCompLoopRes (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (_userEx
   LI gz flush mm osm mm osm ∧
   -- the pending-output block
   (∀ m os put hv writ (ret : BitVec 32), LI gz flush mm osm m os → ∀ kf : ContPost, kf.onReturn = K.onReturn →
-    (∀ mp osp put' writ', GzCompFlushOut prog os0 gz m mp →
+    (∀ mp osp put' writ', GzCompFlushOut prog gEnv os0 gz m os mp osp →
       kf.normal { regs := (gzCompRegsV gz flush put' hv writ' (.int .i32 ret)), stack := [], mem := mp, os := osp }) →
     vcStmtGen true prog zlibPointerConfig contracts gEnv (.int .i32) kf
       { regs := (gzCompRegsV gz flush put hv writ (.int .i32 ret)), stack := [], mem := m, os := os }
       (gzCompFlushStmt cfg)) ∧
   -- the facts the `deflate` step consumes and the invariant it must re-establish
-  (∀ m os mp osp, LI gz flush mm osm m os → GzCompFlushOut prog os0 gz m mp →
+  (∀ m os mp osp, LI gz flush mm osm m os → GzCompFlushOut prog gEnv os0 gz m os mp osp →
     StructAt prog.tags mp gz 136 zStreamSchema true FieldVals.empty ∧
     (∃ ao, readNatField? prog.tags mp (.ptr gz 136) "z_stream_s" "avail_out" = some ao) ∧
     DeflatePre prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] ∧

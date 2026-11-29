@@ -158,7 +158,9 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       unfold readIntField? at this ⊢; rw [hTB "last_flush" (by decide) (by decide)]; exact this
     refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha hi hg => ?_, hinv8, hxB, hlfB,
       hmid.2.2.2.2.2.1, fun h6 => ?_, hmid.2.2.2.2.2.2.2⟩, by rw [hstatusB]; decide, fun _ => by rw [hpd8, ep],
-      fun hh => absurd (hh 113 hstatusB) (by decide), fun hg => absurd hg hgz3⟩, fun sv hsv => ?_⟩
+      fun hh => absurd (hh 113 hstatusB) (by decide), fun hg => absurd hg hgz3,
+      by unfold readNatField?; rw [hTB "sym_next" (by decide) (by decide)]; exact ho.2.2.2.2.1, hpo8 ep⟩,
+      fun sv hsv => ?_⟩
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv3 hi; subst e
       exact absurd hg hgz3

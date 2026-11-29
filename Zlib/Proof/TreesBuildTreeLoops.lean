@@ -203,7 +203,7 @@ private theorem buildTree_tail_genCodes_vc {prog : Prog} {gEnv : Env} {m0 m mL3 
     (hbm_BCD.readVal_nat_unchanged (off := 5304) hsbB (by omega) (by
       rw [sizeofTy_int]; dsimp only [IntKind.bytes, IntKind.bits]
       rintro j hj ((⟨k, hk, _, _, _⟩ | ⟨_, _⟩ | ⟨_, _⟩ | ⟨_, _⟩) | ⟨k, hk, _, _, _⟩) <;> omega)).trans hhm_mB,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i hi_el
     by_cases hi : i ≤ maxCode
     · simp only [lenFinal, hi, ↓reduceIte]
@@ -365,6 +365,107 @@ private theorem buildTree_tail_genCodes_vc {prog : Prog} {gEnv : Env} {m0 m mL3 
         rs_congr (fun i hi => by simp only [lenFinal, show i ≤ maxCode by omega, ↓reduceIte])
       rw [e2, Nat.add_zero, e3] at e1
       exact e1
+  · -- named tree facts (`Zlib.Proof.Math.HuffFib.HfFacts`)
+    have hDof : ∀ i < tk.elems, freq0 i = 0 → lenFinal i ≠ 0 → i ≤ maxCode ∧ D i = true := by
+      intro i hi hf0 hl
+      have hic : i ≤ maxCode := by
+        apply Classical.byContradiction; intro hc; exact hl (by simp only [lenFinal, hc, ↓reduceIte])
+      have hf1 := (hlen_iff_f1 i hic).mpr (by omega)
+      rw [hfreq1_def i hi] at hf1
+      cases hDi : D i
+      · rw [hDi] at hf1; simp only [Bool.false_eq_true, ↓reduceIte] at hf1; exact absurd hf0 hf1
+      · exact ⟨hic, rfl⟩
+    refine ⟨fun i hi hf0 hl => ?_, fun ⟨i0, hi0, hf00, hl0⟩ i hi => ?_, fun hml15 hW => ?_, ?_⟩
+    · obtain ⟨_, hDi⟩ := hDof i hi hf0 hl
+      have := (hD_prop i hi hDi).2.1; omega
+    · obtain ⟨_, hD0⟩ := hDof i0 hi0 hf00 hl0
+      by_cases hic : i ≤ maxCode
+      · by_cases hz : lenFinal i = 0
+        · omega
+        · have := hdummy_len1 ⟨i0, hi0, hD0⟩ i hic (by omega); omega
+      · simp only [lenFinal, hic, ↓reduceIte]; omega
+    · by_cases hK2eq : K = 2
+      · have hJ1 : K - 1 = 1 := by omega
+        have hle1 : ∀ i < tk.elems, lenFinal i ≠ 0 → lenFinal i = 1 := by
+          intro i hi hl
+          have hi' : i ≤ maxCode := by
+            apply Classical.byContradiction; intro hc; exact hl (by simp only [lenFinal, hc, ↓reduceIte])
+          have hpos0 : 1 ≤ lenFinal0 i := by
+            have : lenFinal i ≠ 0 := hl; simp only [lenFinal, hi', ↓reduceIte] at this; omega
+          have := lenFinal_eq_one_of_J1 (hJ1 ▸ hS') (hJ1 ▸ hC') (hJ1 ▸ hov0) (hJ1 ▸ hlen_iff) i hi' hpos0
+          simp only [lenFinal, hi', ↓reduceIte]; omega
+        refine ⟨fun i hi hl => ?_, fun i hi j hj hli hlj hlt => ?_⟩
+        · rw [hle1 i hi hl]; have : fib (1 + 2) = 2 := by decide
+          omega
+        · have := hle1 i hi hli; have := hle1 j hj hlj; omega
+      · have hnoD : ∀ i < tk.elems, D i = false := fun i hi => by
+          cases hD : D i
+          · rfl
+          · exact absurd (hdummy_K2 ⟨i, hi, hD⟩) hK2eq
+        have hf01 : ∀ i < tk.elems, freq1 i = freq0 i := fun i hi => by rw [hfreq1_def i hi, hnoD i hi]; rfl
+        rw [hml15] at hC' hov0
+        have hHS : HEAP_SIZE = 573 := rfl
+        obtain ⟨P, hP, hPinj, hcov, hpos, hH⟩ :=
+          Zlib.Proof.Math.HuffFib.hf_huffLen_of_mergeHist (f := freq0) (len := lenFinal)
+            hhist hK2 hmc_lt hhm_def hS' hC'
+            (fun q hq1 hq2 => by rw [hH_eq q (by omega) (by omega), hHf, ite_eq_right (by omega)])
+            (by rw [hH_eq hm (Nat.le_refl _) (by omega), hHf, ite_eq_left rfl])
+            (fun u hu hnz => by
+              obtain ⟨q, hq1, hq2, hq⟩ := (hleaf_iff u hu).mpr (by rw [← hfw u (by omega)]; exact hnz)
+              exact ⟨q, hq1, hq2, (hH_eq q (by omega) hq2).trans hq⟩)
+            (fun hz i hi hq => by simp only [lenFinal, hi, ↓reduceIte]; exact hov0 hz i hi hq)
+            (fun u hu => by rw [hfw u (by omega), hf01 u (by omega)])
+            (fun u hu1 hu2 => (hhi_zero u hu1 hu2).1) hW
+        have hsupp : ∀ v < tk.elems, lenFinal v ≠ 0 → freq0 v ≠ 0 := fun v hv hl => by
+          have hvc : v ≤ maxCode := by
+            apply Classical.byContradiction; intro hc; exact hl (by simp only [lenFinal, hc, ↓reduceIte])
+          have := (hlen_iff_f1 v hvc).mpr (by omega)
+          rwa [hf01 v hv] at this
+        exact ⟨Zlib.Proof.Math.HuffFib.hf_fibDepth_of_huffLen hP hPinj hcov hpos hsupp hH,
+          Zlib.Proof.Math.HuffFib.hf_fibWeight_of_huffLen hcov hpos hsupp hH⟩
+    · obtain ⟨Hc, _, _, hl1, _⟩ := hhist
+      obtain ⟨hle, hnz⟩ := hl1 1 (Nat.le_refl _) (by omega)
+      have hp := (hlen_iff_f1 _ hle).mp (by rw [← hfw _ (by omega)]; exact hnz)
+      exact ⟨Hc 0 1, by omega, by omega⟩
+  · -- pure model of the final lengths (`Zlib.Proof.Math.HuffFib.HfLimModel`)
+    intro hW
+    have hHS : HEAP_SIZE = 573 := rfl
+    have hmlb : 1 ≤ tk.maxLen ∧ tk.maxLen ≤ 15 := by cases tk <;> decide
+    by_cases hK2eq : K = 2
+    · have hJ1 : K - 1 = 1 := by omega
+      refine Or.inl (fun i hi hnz => ?_)
+      have hi' : i ≤ maxCode := by
+        apply Classical.byContradiction; intro hc; exact hnz (hhi_zero i (by omega) hi).1
+      have hpos : 1 ≤ lenFinal i := (hlen_iff_f1 i hi').mp (by rw [hfreq1_def i hi]; cases D i <;> simp [hnz])
+      have hpos0 : 1 ≤ lenFinal0 i := by simpa [lenFinal, hi'] using hpos
+      have := lenFinal_eq_one_of_J1 (hJ1 ▸ hS') (hJ1 ▸ hC') (hJ1 ▸ hov0) (hJ1 ▸ hlen_iff) i hi' hpos0
+      simp only [lenFinal, hi', ↓reduceIte]; omega
+    · have hnoD : ∀ i < tk.elems, D i = false := fun i hi => by
+        cases hD : D i
+        · rfl
+        · exact absurd (hdummy_K2 ⟨i, hi, hD⟩) hK2eq
+      have hf01 : ∀ i < tk.elems, freq1 i = freq0 i := fun i hi => by rw [hfreq1_def i hi, hnoD i hi]; rfl
+      refine Or.inr (Zlib.Proof.Math.HuffFib.hf_limModelCore_of_mergeHist hmlb.1 hhist hK2 hmc_lt hhm_def hS' hC'
+        (mkClamped_spec hS')
+        (fun q hq1 hq2 => by rw [hH_eq q (by omega) (by omega), hHf, ite_eq_right (by omega)])
+        (by rw [hH_eq hm (Nat.le_refl _) (by omega), hHf, ite_eq_left rfl])
+        (fun u hu hnz => by
+          obtain ⟨q, hq1, hq2, hq⟩ := (hleaf_iff u hu).mpr (by rw [← hfw u (by omega)]; exact hnz)
+          exact ⟨q, hq1, hq2, (hH_eq q (by omega) hq2).trans hq⟩)
+        (fun q hq1 hq2 hql => by
+          rw [hfw _ (by omega)]
+          exact (hleaf_iff _ hql).mp ⟨q, hq1, hq2, (hH_eq q (by omega) hq2).symm⟩)
+        hblF hbl0
+        (fun b hb1 hbL => by
+          rw [← hcnt_eq b hb1 (by omega), countBefore_eq_rs]
+          exact rs_congr (fun i hi => by simp only [lenFinal, show i ≤ maxCode by omega, ↓reduceIte]))
+        (fun i hi => by have := (hlen_rd i hi).1; simp only [lenFinal, hi, ↓reduceIte]; omega)
+        (fun i hi => by simp only [lenFinal, hi, ↓reduceIte]; exact hlen_iff i hi)
+        (fun hz i hi hq => by simp only [lenFinal, hi, ↓reduceIte]; exact hov0 hz i hi hq)
+        (fun hp q1 q2 h1 h2 h3 h4 h5 => by
+          simp only [lenFinal, h4, h5, ↓reduceIte]; exact hmonoL hp q1 q2 h1 h2 h3 h4 h5)
+        (fun u hu => by rw [hfw u (by omega), hf01 u (by omega)])
+        (fun u hu1 hu2 => (hhi_zero u hu1 hu2).1) hW)
 
 theorem buildTree_after_loop3_vc {prog : Prog} {gEnv : Env} {m0 m mL3 : Mem} {os0 os : OSState}
     {contracts : ContractEnv} {stBid : BlockId} {sblk sblkL3 : Block} {tk : TreeKind}

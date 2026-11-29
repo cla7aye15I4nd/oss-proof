@@ -15,7 +15,7 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zli
 theorem dmg_zs_rf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {mc m3 : Mem} {os : OSState} {sb : BlockId} {soff : Int64} {blk : Block}
     (hmut : MemMutRange mc m3 sb (soff.toInt.toNat + 96) (soff.toInt.toNat + 104)) (hstc : mc.blocks sb = some blk)
-    (hne : sb ≠ os.errnoBlk) (hs0 : 0 ≤ soff.toInt) (hs1 : soff.toInt + 112 < 2 ^ 62) :
+    (hne : sb ≠ os.errnoBlk) (hs0 : 0 ≤ soff.toInt) (hs1 : soff.toInt + 112 < 2 ^ 63) :
     ∀ fld, fld ≠ "adler" → readField? prog.tags m3 (.ptr sb soff) "z_stream_s" fld =
       readField? prog.tags mc (.ptr sb soff) "z_stream_s" fld := by
   have hok := zStreamLayoutOK_of_init h
@@ -48,7 +48,7 @@ theorem dmg_step_adl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {dw : DeflateWitness} {sblk : Block}
     (hinvA : DeflateStateInv prog.tags gEnv mA (.ptr sb soff) dw) (hsbo : sb ∉ dw.ownedList)
     (hsb : mA.blocks sb = some sblk) (hsbp : sblk.perm = .rw) (hne : sb ≠ os.errnoBlk)
-    (hs0 : 0 ≤ soff.toInt) (hs1 : soff.toInt + 112 < 2 ^ 62)
+    (hs0 : 0 ≤ soff.toInt) (hs1 : soff.toInt + 112 < 2 ^ 63)
     (hro : ROExt mA m7) (hmut : MemMutRange m7 mC sb (soff.toInt.toNat + 96) (soff.toInt.toNat + 104))
     (hlibC : LibGlobalsOk prog gEnv m0 os0 mC os) (hinvC : DeflateStateInv prog.tags gEnv mC (.ptr sb soff) dw)
     (hadl : ∃ c, readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "adler" = some c)

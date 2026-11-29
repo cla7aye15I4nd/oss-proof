@@ -96,15 +96,14 @@ Consumer clauses at the dispatch returns reached with `avail_out = 0`: `DeflateP
 `DeflateNoFlushDrains` are vacuous (`avail_out' ≠ 0` premise); clause 15 holds because the header bytes were
 output since `m3`.
 
-**C7. `FrozenDeflateBlockPost`: two return-value clauses.** Requested (with `r` the returned `block_state`):
-`(r.toNat = 1 ∨ r.toNat = 3) → availIn' = 0` and
-`r.toNat = 3 → readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" = some 0`.
-Why (findings Z1, Z2): `block_done` / `finish_done` are returned only after the input is consumed (`deflate_stored`:
+**C7. `FrozenDeflateBlockPost`: one return-value clause.** Requested (with `r` the returned `block_state`):
+`(r.toNat = 1 ∨ r.toNat = 3) → availIn' = 0`.
+Why (finding Z2): `block_done` / `finish_done` are returned only after the input is consumed (`deflate_stored`:
 `block_done` needs `avail_in == 0`, `last` needs `len == left + avail_in`; `deflate_fast` / `slow` / `rle` / `huff`:
-the loop ends with `lookahead == 0` after `fill_window` found no input), and the patched `FLUSH_BLOCK(s, 1)`
-(l. 1145) returns `finish_started` when `avail_out == 0` unless `pending == 0 && wrap == 0`, so a later
-`finish_done` has `pending == 0` (with `avail_out ≠ 0`, `flush_pending` drained it). Needed by the trailer (`DMTrlPre`'s drain clause for every flush and its
-`flush = Z_FINISH → pending = 0`). UNCHECKED: `deflate_stored`'s `finish_done` after the direct copy loop.
+the loop ends with `lookahead == 0` after `fill_window` found no input). Needed by the trailer (`DMTrlPre`'s drain
+clause for every flush). UNCHECKED for all five block functions. (Finding Z1, `finish_done → pending = 0`, is already
+in the frozen post: `ds_finishDone_pending0`; the trailer entry gets `pending = 0` from it on the `finish_done` path
+and from `DMDispPre` on the skip path, where status is already `FINISH_STATE`.)
 
 **Not needed** (derivable now): `pendOut` (`pending = 0 → pending_out = pending_buf`) follows from the invariant's
 `pending = 0 → pOutOff = 0`; the slack / `bi_valid < 8` facts follow from `DeflatePre`'s `DeflateRestSlack`

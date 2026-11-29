@@ -25,6 +25,7 @@ abbrev gzwaFwriteRegs (gz : BlockId) (bufPtr : Val) (size nitems : BitVec 64) : 
 def GzwaFwriteTailHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contracts : ContractEnv) : Prop :=
   ∀ (m : Mem) (os : OSState) (gw : GzWitness) (bufPtr : Val) (size nitems : BitVec 64) (k : ContPost) (m3 : Mem),
     GzwaPre prog gEnv m0 os0 3 GzwaExtraFwrite m os [bufPtr, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] →
+    ValScalarTyped (.typedef "voidpc" CTy.void.const_.ptr) bufPtr →
     GzStateInv prog.tags gEnv m gw →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 →
     LibGlobalsOk prog gEnv m0 os0 m3 os →
@@ -43,7 +44,7 @@ theorem gzwa_fwrite_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     vcFn prog zlibPointerConfig specs gzwriteTU_fn_gzfwrite (annotateCStmt {} gzwriteTU_fn_gzfwrite.body)
       (GzwaPre prog gEnv m0 os0 3 GzwaExtraFwrite) (GzwaPost prog gEnv m0 os0 3 GzwaRetU64) := by
   rw [vcFn_nonVoid (ty := .typedef "z_size_t" (.int .u64)) rfl rfl rfl]
-  rintro m os args _ _ hpre
+  rintro m os args hvt _ hpre
   have hpre0 := hpre
   obtain ⟨hlib, file, hfile, hcase⟩ := hpre
   obtain ⟨bufPtr, size, nitems, rfl⟩ : ∃ (bufPtr : Val) (size nitems : BitVec 64),
@@ -72,7 +73,9 @@ theorem gzwa_fwrite_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       dsimp only [SymState.exitFn, List.map]; rw [hfs]
       exact ⟨⟨_, rfl⟩, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
     · exact gzwa_errOk h userExt hlu_e rfl rfl hlib hgz_inv hfresh hstrv hmode
-        (fun m3 hlib3 F he => HT m os gw bufPtr size nitems _ m3 hpre0 hgz_inv hmode hlib3 F he rfl)
+        (fun m3 hlib3 F he => HT m os gw bufPtr size nitems _ m3 hpre0
+          (hvt ⟨⟨"buf", .typedef "voidpc" CTy.void.const_.ptr⟩, bufPtr⟩ (by simp [gzwriteTU_fn_gzfwrite]))
+          hgz_inv hmode hlib3 F he rfl)
 
 def gzwaPutsTail : List AnnStmt :=
   match annotateCStmt {} gzwriteTU_fn_gzputs.body with

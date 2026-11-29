@@ -18,6 +18,14 @@ theorem coerceCallArgs_gz_load_one {m : Mem} (gz bb hb : BlockId) (bo hoff : Int
     IntKind.signed, guard]
   decide
 
+/-- The `gz_load` length `room ? room : 1`. -/
+def gzrRoomLen (rr : BitVec 32) : BitVec 32 := if rr = 0 then 1 else rr
+
+theorem gzrRoomLen_ne {rr : BitVec 32} (hz : ¬ rr = 0) : gzrRoomLen rr = rr := by
+  unfold gzrRoomLen; split
+  · rename_i h0; exact absurd h0 hz
+  · rfl
+
 theorem gzr_fetch_copyArm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} {inv : SymState → Nat → SymState → Prop} {meas : SymState → Nat}
     {cr cl : CallContract} {K : ContPost} {gz ob : BlockId} {room : Val} {m1 : Mem} {os1 : OSState}
@@ -33,8 +41,8 @@ theorem gzr_fetch_copyArm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       ∃ rr : BitVec 32, rv = .int .u32 rr ∧ (∀ b, m2.blocks b = m1.blocks b) ∧
         ∀ m3, StructAt prog.tags m3 gz 0 gzFileSchema true (fvals.set "next" (.ptr ob 0)) →
           MemMutRange m2 m3 gz 8 16 →
-          cl.pre m3 os2 [.ptr gz 0, .ptr ob 0, .int .u32 (if rr = 0 then 1 else rr), .ptr gz 0] ∧
-          ∀ rv' m4 os4, cl.post m3 os2 [.ptr gz 0, .ptr ob 0, .int .u32 (if rr = 0 then 1 else rr), .ptr gz 0]
+          cl.pre m3 os2 [.ptr gz 0, .ptr ob 0, .int .u32 (gzrRoomLen rr), .ptr gz 0] ∧
+          ∀ rv' m4 os4, cl.post m3 os2 [.ptr gz 0, .ptr ob 0, .int .u32 (gzrRoomLen rr), .ptr gz 0]
               rv' m4 os4 →
             ∃ rl : BitVec 32, rv' = .int .i32 rl ∧
               (rl.toInt = -1 → K.onReturn (.int .i32 (BitVec.ofInt 32 (-1))) m4 os4) ∧
@@ -101,7 +109,79 @@ theorem gzr_fetch_copyArm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     rw [vcCallArgs_nil_mk]
     dsimp only [List.nil_append, List.cons_append]
     rw [hptl, hval]
-    done
-  · done
+    have e0 : Int64.ofInt ((Int64.ofInt (Int64.toInt 0 + ((0 : Nat) : Int))).toInt + ((0 : Nat) : Int)) = (0 : Int64) := by
+      decide
+    rw [e0]
+    erw [show ofIntCast IntKind.i32 1 = Val.int .i32 (BitVec.ofInt IntKind.i32.bits 1) from rfl,
+      coerceCallArgs_gz_load_one]
+    dsimp only
+    refine ⟨hpreL, fun rv' m4 os4 hpo => ?_⟩
+    obtain ⟨rl, rfl, HM1, HM0⟩ := HL rv' m4 os4 hpo
+    refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) ?_
+    rw [hretl]
+    refine vcBinary_i32_eq (a' := rl) (ha := ⟨rfl⟩) ?_
+    have hm1 : (BitVec.ofInt 32 (-1)).toInt = -1 := by decide
+    by_cases hr : rl.toInt = -1
+    · have hr' : rl = BitVec.ofInt 32 (-1) := BitVec.eq_of_toInt_eq (by rw [hr]; decide)
+      subst hr'
+      refine vcBranch_int_ne_zero (by simp; decide) ?_
+      rw [vcStmtGen_returnStmt_some_mk]
+      refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
+      simp only [SymState.exitFn_of_stack_nil]
+      exact HM1 hr
+    · refine vcBranch_int_eq_zero (by
+        split
+        · rename_i hc'; exact absurd ((of_decide_eq_true hc').trans hm1) hr
+        · rfl) ?_
+      try dsimp only
+      rw [vcStmtListGen_cons_mk, vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
+      refine vcReturn_i32 ?_
+      simp only [SymState.exitFn_of_stack_nil]
+      exact HM0 hr
+  · refine vcBranch_int_ne_zero hz ?_
+    unfold vcExprR; try dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false,
+      ↓reduceIte]
+    refine ⟨rfl, by decide, Val.noConfusion, ?_⟩
+    try dsimp only
+    rw [vcCallArgs_cons_mk, vcExprR_addrOf_mk, vcExprL_paren_mk, vcExprL_member_mk, vcExprL_arrow_mk]
+    unfold vcExprR; try dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false,
+      ↓reduceIte]
+    refine ⟨rfl, by decide, Val.noConfusion, ?_⟩
+    dsimp only [gzLookStateTy, CTy.decay, CTy.unqual]
+    rw [fieldLayout?_gzStateAnon_of_field h (by gz_schema_field_tac : gzStateSchema.field? "x" = some _)]
+    dsimp only
+    rw [h.base.prog_tags_eq, fieldLayout_gzFile_s_have, ← h.base.prog_tags_eq]
+    dsimp only
+    rw [vcCallArgs_nil_mk]
+    dsimp only [List.nil_append, List.cons_append]
+    rw [hptl, hval]
+    have e0 : Int64.ofInt ((Int64.ofInt (Int64.toInt 0 + ((0 : Nat) : Int))).toInt + ((0 : Nat) : Int)) = (0 : Int64) := by
+      decide
+    rw [e0]
+    erw [coerceCallArgs_gz_load]
+    dsimp only
+    refine ⟨by rw [gzrRoomLen_ne hz] at hpreL; exact hpreL, fun rv' m4 os4 hpo => ?_⟩
+    obtain ⟨rl, rfl, HM1, HM0⟩ := HL rv' m4 os4 (by rw [gzrRoomLen_ne hz]; exact hpo)
+    refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) ?_
+    rw [hretl]
+    refine vcBinary_i32_eq (a' := rl) (ha := ⟨rfl⟩) ?_
+    have hm1 : (BitVec.ofInt 32 (-1)).toInt = -1 := by decide
+    by_cases hr : rl.toInt = -1
+    · have hr' : rl = BitVec.ofInt 32 (-1) := BitVec.eq_of_toInt_eq (by rw [hr]; decide)
+      subst hr'
+      refine vcBranch_int_ne_zero (by simp; decide) ?_
+      rw [vcStmtGen_returnStmt_some_mk]
+      refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
+      simp only [SymState.exitFn_of_stack_nil]
+      exact HM1 hr
+    · refine vcBranch_int_eq_zero (by
+        split
+        · rename_i hc'; exact absurd ((of_decide_eq_true hc').trans hm1) hr
+        · rfl) ?_
+      try dsimp only
+      rw [vcStmtListGen_cons_mk, vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
+      refine vcReturn_i32 ?_
+      simp only [SymState.exitFn_of_stack_nil]
+      exact HM0 hr
 
 end Zlib.Proof.Gzread

@@ -122,7 +122,7 @@ theorem tfb_dyn_lens {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dsimp only [BuildTreeModByte, TreeKind.treeOff, TreeKind.treeCap, TreeKind.elems, TreeKind.descOff]
     omega
   rcases hpostBl with ⟨_, _, stB, maxLB, maxDB, mbi, lLenB, dLenB, blLen, optB, _, harg, hrv, hr3, hr18,
-    hmcLB, hmcDB, hoptB, _, hlLenB, hdLenB, hbmBl, h65L, h65D, hblLen, hblCode, hoptB', _, _, _, hmL2B, hmD2B⟩
+    hmcLB, hmcDB, hoptB, _, hlLenB, hdLenB, hbmBl, h65L, h65D, hblLen, hblCode, hoptB', _, _, ⟨_, hmL2B, hmD2B⟩, _⟩
   injection harg with e1; injection e1 with e1'; subst e1'
   have hbvE : bv = BitVec.ofInt IntKind.i32.bits (mbi : Int) := by injection hrv
   have hmc3L : Sem.readVal prog.tags m3 dw.stBid (Int64.ofNat 2912) (.int .i32) =

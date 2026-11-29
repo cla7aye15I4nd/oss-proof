@@ -271,7 +271,7 @@ theorem codeLen_of_buildTreePost {prog : Prog} {m m' : Mem} {os os' : OSState} {
     (∀ i < tk.elems, F i ≠ 0 → 1 ≤ L i ∧ L i ≤ tk.maxLen) ∧ (∀ i < tk.elems, L i ≤ tk.maxLen) ∧
       rs (fun i => if L i = 0 then 0 else 2 ^ (15 - L i)) tk.elems ≤ 2 ^ 15 := by
   obtain ⟨_, _, stBid', tk', _, _, freq0, lenFinal, _, _, harg, _, _, hfreq0,
-    _, _, _, _, _, _, _, _, hlen, _, hpos, _, _, _, _, _, _, _, _, hkr⟩ := hpost
+    _, _, _, _, _, _, _, _, hlen, _, hpos, _, _, _, _, _, _, _, _, hkr, _⟩ := hpost
   injection harg with h1 t1; injection t1 with h2 _
   injection h1 with hsb _; subst stBid'
   injection h2 with _ hd_eq

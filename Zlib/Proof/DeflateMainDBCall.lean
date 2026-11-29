@@ -188,17 +188,114 @@ theorem dm_bpost_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m
   obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r, _, _, _, hret, _⟩, _⟩ := hpo
   exact ⟨r, hret⟩
 
-example {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+set_option hygiene false in
+/-- The tail of an indirect block-function call, after the callee is known. -/
+local macro "dm_bcall2 " F:term ", " ctr:term ", " hpre:term ", " sym:term : tactic => `(tactic| (
+  try dsimp only
+  try dsimp only [CTy.unqual]
+  try change match (deflateMainSpecs h userExt B).toContracts $sym with
+    | none => False | some spec => _
+  rw [$ctr h userExt B]; dsimp only [CallSpec.toCallContract]
+  refine ⟨($F).sym_eq, ($F).retTy_eq.symm, by rw [($F).paramTys_eq]; rfl, ($F).variadic_eq.symm, ?_⟩
+  vc_steps
+  rw [show (dmRegs3 sb soff flush dw.stBid (BitVec.ofInt IntKind.i32.bits lf)).lookup "s" =
+    some (Val.ptr dw.stBid 0, (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr) from rfl]
+  unfold vcVarCont
+  refine ⟨by decide, by simp, by simp, ?_⟩
+  vc_steps
+  rw [show (dmRegs3 sb soff flush dw.stBid (BitVec.ofInt IntKind.i32.bits lf)).lookup "flush" =
+    some (Val.int IntKind.i32 flush, CTy.int IntKind.i32) from rfl]
+  unfold vcVarCont
+  refine ⟨by decide, by simp, by simp, ?_⟩
+  vc_steps
+  have hco : coerceCallArgs mm ($F).spec.paramTys ($F).spec.variadic
+      [(.ptr dw.stBid 0, (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr),
+        (.int .i32 flush, (CTy.int IntKind.i32).decay)] = some [.ptr dw.stBid 0, .int .i32 flush] := by
+    rw [($F).paramTys_eq, ($F).variadic_eq]
+    simp [deflateTU_fn_deflate_stored, deflateTU_fn_deflate_huff, deflateTU_fn_deflate_rle,
+      deflateTU_fn_deflate_fast, deflateTU_fn_deflate_slow, Sem.coerceCallArgs, Sem.castVal, CTy.unqual,
+      CTy.intKind?, CTy.isVoid, Sem.ofIntCast, IntKind.signed, guard, CTy.decay]
+  first | rw [hco] | (simp only [CTy.decay] at hco ⊢; rw [hco])
+  dsimp only
+  refine ⟨$hpre, fun rv m' os' hpo => ?_⟩
+  have hpo' := hpo
+  rw [($F).post_eq] at hpo'
+  obtain ⟨r, rfl⟩ := dm_bpost_ret hpo'
+  refine vcCast_of_pure (dm_bs_cast r) ⟨⟨_, rfl⟩, ?_⟩
+  have hco' : DMDBCallOut B mm os dw.stBid flush m' os' r := ⟨_, by simp, hpo⟩
+  intro bv' e; rw [e]; exact hK m' os' r hco'))
+
+set_option hygiene false in
+/-- The tail of a direct block-function call `bstate = f(s, flush)`. -/
+local macro "dm_bcall " F:term ", " ctr:term ", " proto:term ", " hpre:term ", " sym:term : tactic => `(tactic| (
+  vc_steps
+  refine dm_vc_fn (by simp [dmRegs3]) (h.base.gEnv_lookup_none _ (by decide))
+    (by rw [h.prog_tags_eq]; exact enumConst_none_of_not_mem (by decide)) $proto ?_
+  try dsimp only
+  try dsimp only [CTy.unqual]
+  try change match (deflateMainSpecs h userExt B).toContracts $sym with
+    | none => False | some spec => _
+  rw [$ctr h userExt B]; dsimp only [CallSpec.toCallContract]
+  refine ⟨($F).sym_eq, ($F).retTy_eq.symm, by rw [($F).paramTys_eq], ($F).variadic_eq.symm, ?_⟩
+  vc_steps
+  rw [show (dmRegs3 sb soff flush dw.stBid (BitVec.ofInt IntKind.i32.bits lf)).lookup "s" =
+    some (Val.ptr dw.stBid 0, (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr) from rfl]
+  unfold vcVarCont
+  refine ⟨by decide, by simp, by simp, ?_⟩
+  vc_steps
+  rw [show (dmRegs3 sb soff flush dw.stBid (BitVec.ofInt IntKind.i32.bits lf)).lookup "flush" =
+    some (Val.int IntKind.i32 flush, CTy.int IntKind.i32) from rfl]
+  unfold vcVarCont
+  refine ⟨by decide, by simp, by simp, ?_⟩
+  vc_steps
+  have hco : coerceCallArgs mm ($F).spec.paramTys ($F).spec.variadic
+      [(.ptr dw.stBid 0, (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr),
+        (.int .i32 flush, (CTy.int IntKind.i32).decay)] = some [.ptr dw.stBid 0, .int .i32 flush] := by
+    rw [($F).paramTys_eq, ($F).variadic_eq]
+    simp [deflateTU_fn_deflate_stored, deflateTU_fn_deflate_huff, deflateTU_fn_deflate_rle,
+      deflateTU_fn_deflate_fast, deflateTU_fn_deflate_slow, Sem.coerceCallArgs, Sem.castVal, CTy.unqual,
+      CTy.intKind?, CTy.isVoid, Sem.ofIntCast, IntKind.signed, guard, CTy.decay]
+  first | rw [hco] | (simp only [CTy.decay] at hco ⊢; rw [hco])
+  dsimp only
+  refine ⟨$hpre, fun rv m' os' hpo => ?_⟩
+  have hpo' := hpo
+  rw [($F).post_eq] at hpo'
+  obtain ⟨r, rfl⟩ := dm_bpost_ret hpo'
+  refine vcCast_of_pure (dm_bs_cast r) ⟨⟨_, rfl⟩, ?_⟩
+  have hco' : DMDBCallOut B mm os dw.stBid flush m' os' r := ⟨_, by simp, hpo⟩
+  intro bv' e; rw [e]; exact hK m' os' r hco'))
+
+/-- Named hypothesis (semantic): the frozen preconditions of the block function selected by `level` / `strategy`
+(for the table branch, the function named in `configuration_table[level]`). -/
+def DMDBPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) : Prop :=
+  ∀ m mc m3 os sb soff flush st lf dw mm,
+    DMDBEnv prog gEnv m0 os0 m mc m3 os sb soff flush st lf dw mm →
+    ∀ lvl sg, readIntField? prog.tags mm (.ptr st 0) "internal_state" "level" = some lvl →
+      readIntField? prog.tags mm (.ptr st 0) "internal_state" "strategy" = some sg →
+      (lvl = 0 → B.stored.spec.pre mm os [.ptr st 0, .int .i32 flush]) ∧
+      (lvl ≠ 0 → sg = 2 → B.huff.spec.pre mm os [.ptr st 0, .int .i32 flush]) ∧
+      (lvl ≠ 0 → sg ≠ 2 → sg = 3 → B.rle.spec.pre mm os [.ptr st 0, .int .i32 flush]) ∧
+      (lvl ≠ 0 → sg ≠ 2 → sg ≠ 3 → ∀ c ∈ [B.stored.spec, B.fast.spec, B.slow.spec],
+        c.sym = (configurationTableVals[lvl.toNat]!).2.2.2.2 → c.pre mm os [.ptr st 0, .int .i32 flush])
+
+theorem dmDBCall_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (B : DeflateBlockFns prog gEnv m0 os0 userExt) (K : ContPost) (mm : Mem) (os : OSState)
-    (sb : BlockId) (soff : Int64) (flush : BitVec IntKind.i32.bits) (st : BlockId) (lf : Int) (lvl : Int)
-    (hK : ∀ m1 os1 bs, DMDBCallOut B mm os st flush m1 os1 bs →
-      K.normal { regs := dmRegsB sb soff flush st lf (.int .u32 bs), stack := [], mem := m1, os := os1 })
-    (hlv : readIntField? prog.tags mm (.ptr st 0) "internal_state" "level" = some lvl) (hl0 : lvl = 0)
-    (hpre : B.stored.spec.pre mm os [.ptr st 0, .int .i32 flush]) :
-    vcStmtListGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32) K
-      { regs := dmRegsB sb soff flush st lf .undef, stack := [], mem := mm, os := os } ((dmDBStmts.drop 1).take 1) := by
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hP : DMDBPre B) : DMDBCall h userExt B := by
+  intro m mc m3 os sb soff flush st lf dw mm K E
   have hok_d := internalStateLayoutOK_of_init h
+  have hinvm : DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw := E.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1.2.2.1
+  have hdw := E.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨_, _, _, lvl, sg, _, _, _, _, hlv, hl0, hl9, hsg, hs0, hs4⟩ := hinvm.1.2.2.2.2.2.2.2.2.2.2.2.1
+  have P := hP m mc m3 os sb soff flush st lf dw mm E lvl sg (hdw ▸ hlv) (hdw ▸ hsg)
+  subst hdw
+  obtain ⟨k, rfl⟩ : ∃ k : Nat, lvl = k := ⟨lvl.toNat, by omega⟩
+  obtain ⟨j, rfl⟩ : ∃ j : Nat, sg = j := ⟨sg.toNat, by omega⟩
+  have hK : ∀ m1 os1 bs, DMDBCallOut B mm os dw.stBid flush m1 os1 bs →
+      ({ K with normal := fun s' => ∃ m1 os1 bs, DMDBCallOut B mm os dw.stBid flush m1 os1 bs ∧
+        s' = { regs := dmRegsB sb soff flush dw.stBid lf (.int .u32 bs), stack := [], mem := m1, os := os1 } } :
+        ContPost).normal { regs := dmRegsB sb soff flush dw.stBid lf (.int .u32 bs), stack := [], mem := m1, os := os1 } :=
+    fun m1 os1 bs hc => ⟨m1, os1, bs, hc, rfl⟩
   dsimp only [dmDBStmts, dmDispThen, dmDispStmts, dmStmts, deflateMainAnn, deflateTU_fn_deflate, annotateCStmt,
     annotateCStmtAux, annotateCStmtListAux, List.append_eq, List.cons_append, List.nil_append]
   simp only [List.drop, List.take, List.headD, List.contains_nil, Bool.false_eq_true, ↓reduceIte]
@@ -206,47 +303,65 @@ example {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   vc_steps
   have rLV := dm_rf_i32 hok_d rfl (by deflate_schema_field_tac) rfl hlv
   apply vcExprR_arrow_readField?_schema (x := "s") (stTag := "internal_state") (fld := "level")
-    (b := st) (off := 0) (pty := (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr)
+    (b := dw.stBid) (off := 0) (pty := (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr)
     (sty := CTy.typedef "deflate_state" (CTy.structTy "internal_state")) (mv := []) hok_d rfl
   · exact rLV
   rw [vcExprR_lit_mk]
   refine dm_eqi ?_
-  subst hl0
-  simp only [↓reduceIte, vcBranch, vcTruthy, dm_one', not_true_eq_false, false_implies, and_true, true_implies]
-  vc_steps
-  refine dm_vc_fn (by simp [dmRegs3]) (h.base.gEnv_lookup_none _ (by decide))
-    (by rw [h.prog_tags_eq]; exact enumConst_none_of_not_mem (by decide)) h.prog_fnProtos_deflate_stored ?_
-  try dsimp only
-  try dsimp only [CTy.unqual]
-  try change match (deflateMainSpecs h userExt B).toContracts "deflate_stored" with
-    | none => False | some spec => _
-  rw [dm_ctr_stored h userExt B]; dsimp only [CallSpec.toCallContract]
-  refine ⟨B.stored.sym_eq, B.stored.retTy_eq.symm, by rw [B.stored.paramTys_eq], B.stored.variadic_eq.symm, ?_⟩
-  vc_steps
-  rw [show (dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf)).lookup "s" =
-    some (Val.ptr st 0, (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr) from rfl]
-  unfold vcVarCont
-  refine ⟨by decide, by simp, by simp, ?_⟩
-  vc_steps
-  rw [show (dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf)).lookup "flush" =
-    some (Val.int IntKind.i32 flush, CTy.int IntKind.i32) from rfl]
-  unfold vcVarCont
-  refine ⟨by decide, by simp, by simp, ?_⟩
-  vc_steps
-  have hco : coerceCallArgs mm B.stored.spec.paramTys B.stored.spec.variadic
-      [(.ptr st 0, (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr),
-        (.int .i32 flush, (CTy.int IntKind.i32).decay)] = some [.ptr st 0, .int .i32 flush] := by
-    rw [B.stored.paramTys_eq, B.stored.variadic_eq]
-    simp [deflateTU_fn_deflate_stored, Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.intKind?, CTy.isVoid,
-      Sem.ofIntCast, IntKind.signed, guard, CTy.decay]
-  first | rw [hco] | (simp only [CTy.decay] at hco ⊢; rw [hco])
-  dsimp only
-  refine ⟨hpre, fun rv m' os' hpo => ?_⟩
-  have hpo' := hpo
-  rw [B.stored.post_eq] at hpo'
-  obtain ⟨r, rfl⟩ := dm_bpost_ret hpo'
-  refine vcCast_of_pure (dm_bs_cast r) ⟨⟨_, rfl⟩, ?_⟩
-  have hco' : DMDBCallOut B mm os st flush m' os' r := ⟨_, by simp, hpo⟩
-  intro bv' e; rw [e]; exact hK m' os' r hco'
+  rw [dm_toInt_small k (by omega), show (BitVec.ofInt IntKind.i32.bits 0).toInt = 0 by decide]
+  by_cases hk0 : (k : Int) = 0
+  · simp only [hk0, ↓reduceIte, vcBranch, vcTruthy, dm_one', not_true_eq_false, false_implies, and_true,
+      true_implies]
+    dm_bcall B.stored, dm_ctr_stored, h.prog_fnProtos_deflate_stored, P.1 hk0, "deflate_stored"
+  · simp only [hk0, ↓reduceIte, vcBranch, vcTruthy, dm_zero', false_implies, true_and, not_false_eq_true,
+      true_implies]
+    have rSG := dm_rf_i32 hok_d rfl (by deflate_schema_field_tac) rfl hsg
+    vc_steps
+    apply vcExprR_arrow_readField?_schema (x := "s") (stTag := "internal_state") (fld := "strategy")
+      (b := dw.stBid) (off := 0) (pty := (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr)
+      (sty := CTy.typedef "deflate_state" (CTy.structTy "internal_state")) (mv := []) hok_d rfl
+    · exact rSG
+    rw [vcExprR_lit_mk]
+    refine dm_eqi ?_
+    rw [dm_toInt_small j (by omega), show (BitVec.ofInt IntKind.i32.bits 2).toInt = 2 by decide]
+    by_cases hj2 : (j : Int) = 2
+    · simp only [hj2, ↓reduceIte, vcBranch, vcTruthy, dm_one', not_true_eq_false, false_implies, and_true,
+        true_implies]
+      dm_bcall B.huff, dm_ctr_huff, h.prog_fnProtos_deflate_huff, P.2.1 hk0 hj2, "deflate_huff"
+    · simp only [hj2, ↓reduceIte, vcBranch, vcTruthy, dm_zero', false_implies, true_and, not_false_eq_true,
+        true_implies]
+      vc_steps
+      apply vcExprR_arrow_readField?_schema (x := "s") (stTag := "internal_state") (fld := "strategy")
+        (b := dw.stBid) (off := 0) (pty := (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr)
+        (sty := CTy.typedef "deflate_state" (CTy.structTy "internal_state")) (mv := []) hok_d rfl
+      · exact rSG
+      rw [vcExprR_lit_mk]
+      refine dm_eqi ?_
+      rw [dm_toInt_small j (by omega), show (BitVec.ofInt IntKind.i32.bits 3).toInt = 3 by decide]
+      by_cases hj3 : (j : Int) = 3
+      · simp only [hj3, ↓reduceIte, vcBranch, vcTruthy, dm_one', not_true_eq_false, false_implies, and_true,
+          true_implies]
+        dm_bcall B.rle, dm_ctr_rle, h.prog_fnProtos_deflate_rle, P.2.2.1 hk0 hj2 hj3, "deflate_rle"
+      · simp only [hj3, ↓reduceIte, vcBranch, vcTruthy, dm_zero', false_implies, true_and, not_false_eq_true,
+          true_implies]
+        vc_steps
+        obtain ⟨b_ct, blk_ct, hlu_ct, hm0_ct, hro_ct, _, hsz_ct, _, hct_rows⟩ := h.configuration_table_prop
+        have hlibm : LibGlobalsOk prog gEnv m0 os0 mm os := E.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1.1.1.2.1
+        have hm_ct : mm.blocks b_ct = some blk_ct := libGlobals_ro_block_eq_dw h hlibm hm0_ct hro_ct
+        obtain ⟨_, _, _, _, fnm, _, _, _, _, hrvf, _, _, _, _, hfnm, _, _, _, _, hfn3⟩ := hct_rows k (by omega)
+        have hrvf' : Sem.readVal prog.tags mm b_ct (Int64.ofNat (16 * k + 8)) configFuncFieldTy =
+            some (.fnPtr fnm) := by rw [readVal_eq_of_blocks_eq _ (hm_ct.trans hm0_ct.symm)]; exact hrvf
+        have hsa := (dm_stCell h hinvm).withField (fld := "level") (by deflate_schema_field_tac)
+          (readVal_of_readField?_schema hok_d rfl (by deflate_schema_field_tac) rLV)
+        refine dm_vcExprR_config_table_func (lvl := (k : Int)) (fnm := fnm)
+          (fd := ⟨"func", 8, configFuncFieldTy, 8, 8⟩) h hlu_ct hm_ct hsz_ct (by simp [dmRegsB, dmRegs3])
+          rfl rfl hsa (by simp) rfl (FieldVals.set_self _ _ _) (by omega) (by omega) rfl rfl
+          (by simpa using hrvf') ?_
+        have hPt := P.2.2.2 hk0 hj2 hj3
+        simp only [Int.toNat_natCast] at hPt
+        rcases hfn3 with rfl | rfl | rfl
+        · dm_bcall2 B.stored, dm_ctr_stored, hPt _ (by simp) (B.stored.sym_eq.trans hfnm), "deflate_stored"
+        · dm_bcall2 B.fast, dm_ctr_fast, hPt _ (by simp) (B.fast.sym_eq.trans hfnm), "deflate_fast"
+        · dm_bcall2 B.slow, dm_ctr_slow, hPt _ (by simp) (B.slow.sym_eq.trans hfnm), "deflate_slow"
 
 end Zlib.Proof

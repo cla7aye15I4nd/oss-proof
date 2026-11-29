@@ -30,10 +30,10 @@ def GzwCompMainHyp2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userE
           StructAt prog.tags m2 gw.gzBid 0 gzStateSchema true FieldVals.empty ∧
           ∀ m3, MemMutRange m2 m3 gw.gzBid 104 108 →
             readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "reset" = some 0 →
-            GzCompLoopRes prog gEnv m0 os0 userExt cfg contracts LI
+            GzCompLoopResX prog gEnv m0 os0 userExt cfg contracts LI
               (gzwKBlk (fnEntryPost gzwriteTU_fn_gz_comp (GzCompPostC prog gEnv m0 os0) m os
                 [.ptr gw.gzBid 0, .int .i32 flush]) 2) gw.gzBid flush m3 os2) ∧
-      (rr = 0 → GzCompLoopRes prog gEnv m0 os0 userExt cfg contracts LI
+      (rr = 0 → GzCompLoopResX prog gEnv m0 os0 userExt cfg contracts LI
         (gzwKBlk (fnEntryPost gzwriteTU_fn_gz_comp (GzCompPostC prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .int .i32 flush]) 2) gw.gzBid flush m1 os1))
 

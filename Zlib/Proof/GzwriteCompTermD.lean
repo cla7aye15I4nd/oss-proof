@@ -56,12 +56,10 @@ theorem gzw_rnf_lt {tags : TypeEnv} {m : Mem} {p : Val} {s f : String} :
       have hb : bv.toNat < 2 ^ 64 := Nat.lt_of_lt_of_le bv.isLt (Nat.pow_le_pow_right (by decide) hk)
       have hti : bv.toInt ≤ (bv.toNat : Int) := by
         rw [BitVec.toInt_eq_toNat_cond]; split <;> omega
-      simp only [Option.bind_some]
-      split
-      · simpa using hb
-      · split
-        · simp only [Option.getD_some]; omega
-        · simp
+      cases hsg : k.signed
+      · simp [hsg]; omega
+      · simp [hsg]
+        split <;> simp only [Option.getD_some, Option.getD_none] <;> omega
     all_goals simp
 
 theorem gzw_phaseRank_le (s w : Int) : deflatePhaseRank s w ≤ 9 := by
@@ -109,7 +107,7 @@ theorem gzw_compTermLex {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨gzwNu prog.tags, gzwNu_bounded prog.tags, ?_⟩
   intro gz flush mm osm m os m' os' hv hli hif hne
   obtain ⟨hf0, hf5, sz, b, aom, hsz, h8, hst, hbg, hbe, hgzh, haom⟩ := HLI gz flush mm osm m os hli
-  obtain ⟨mp, osp, rv, ao, ao', ⟨hfo1, hfo2, hfo3, hfo4⟩, _, hpo, hrv, hao, hao', hhv⟩ := hif
+  obtain ⟨mp, osp, rv, ao, ao', ⟨hfo1, hfo2, hfo3, hfo4, _⟩, _, hpo, hrv, hao, hao', hhv⟩ := hif
   have hbp : mp.blocks b = m.blocks b := hfo1 b hbg hbe
   have hstp : readField? prog.tags mp (.ptr gz 136) "z_stream_s" "state" = some (.ptr b 0) := by
     rw [hfo2 "state" (by decide) (by decide)]; exact hst

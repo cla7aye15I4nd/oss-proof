@@ -220,7 +220,10 @@ def BuildBlTreePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         (14 + 3 * (maxBlIdx + 1) + rleTotalBits lLen maxL blLen + rleTotalBits dLen maxD blLen))) ∧
     Sem.readVal prog.tags m' stBid 5920 (.int .u64) = some (.int .u64 staticLen0) ∧
     BuildBlTreeShape prog.tags m' stBid ∧
-    (256 ≤ maxL ∧ maxL < 286 ∧ maxD < 30)
+    (256 ≤ maxL ∧ maxL < 286 ∧ maxD < 30) ∧
+    -- pure model of the bit-length code lengths (`build_tree(&s->bl_desc)`, `max_length = 7`)
+    (∃ f : Nat → Nat, (∀ b < 19, f b = rleTotalFreq lLen maxL b + rleTotalFreq dLen maxD b) ∧
+      Zlib.Proof.Math.HuffFib.HfLimModel 7 19 f blLen)
 
 def blLoopAnn (prog : Prog) : LoopAnn := {
   inv := fun s0 meas s1 =>
@@ -300,7 +303,9 @@ private theorem buildBlTree_after_bt_vc
       some (.int .u64 (optLen0 + BitVec.ofNat 64
         (rleTotalBits lLen maxL blLen + rleTotalBits dLen maxD blLen))))
     (hstat_3 : Sem.readVal prog.tags m3 stBid 5920 (.int .u64) = some (.int .u64 staticLen0))
-    (hshape_3 : BuildBlTreeShape prog.tags m3 stBid) :
+    (hshape_3 : BuildBlTreeShape prog.tags m3 stBid)
+    (hlim_3 : ∃ f : Nat → Nat, (∀ b < 19, f b = rleTotalFreq lLen maxL b + rleTotalFreq dLen maxD b) ∧
+      Zlib.Proof.Math.HuffFib.HfLimModel 7 19 f blLen) :
     vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32)
       { normal := fun s' => fnNormal (s'.exitBlock 1 0)
         onBreak := fun _ => False
@@ -510,7 +515,7 @@ private theorem buildBlTree_after_bt_vc
               exact ⟨v, tr _ (by rw [sizeofTy_int]; dsimp only [IntKind.bytes, IntKind.bits]; omega) a⟩
             · obtain ⟨v, a⟩ := s6 i hi
               exact ⟨v, tr _ (by rw [sizeofTy_int]; dsimp only [IntKind.bytes, IntKind.bits]; omega) a⟩,
-          ⟨hmaxL1, hmaxL2, hmaxD2⟩⟩
+          ⟨hmaxL1, hmaxL2, hmaxD2⟩, hlim_3⟩
       · have hbl_z : blLen (blOrderNat r) = 0 := Classical.not_not.mp hnz
         rw [cmpOrd_ne_false (by omega), show (if false = true then (1 : BV32) else 0) = 0 from rfl, vcBranch_i32]
         refine ⟨fun hc => False.elim (hc rfl), fun _ => ?_⟩
@@ -801,7 +806,7 @@ theorem buildBlTree_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [fbt.post_eq] at hpost3
   rcases hpost3 with ⟨rfl, rfl, stBid3, tk3, mcBl, hmBl, freqBl, blLen, optLen2, staticLen2,
     harg3, hopt2_rd, hstat2_rd, hfreqBl_rd, hbm23, hmcBl1, hmcBl_lt, hhm1, hhm2,
-    hmcBl_rd, hhl_rd, hhm_rd, hblLen_3, hhi_z, hpos_len, hcode_rd, hent_rd, hcnt_rd, hdep_rd, hopt_3, hstat_3, _, _, _⟩
+    hmcBl_rd, hhl_rd, hhm_rd, hblLen_3, hhi_z, hpos_len, hcode_rd, hent_rd, hcnt_rd, hdep_rd, hopt_3, hstat_3, _, _, _, _, hlimBl⟩
   injection harg3 with hp1 t1; injection hp1 with hst3 _; subst stBid3
   injection t1 with hp2 _; injection hp2 with _ htk3
   have etk3 : tk3 = .bl := TreeKind.descOff_inj (by
@@ -882,6 +887,13 @@ theorem buildBlTree_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         exact hnz (hhi_z b (by omega) hb).1
       exact ⟨hpos, hcode_rd b hle_mc (by omega)⟩)
     hopt_3 hstat_3 ⟨⟨_, hmcBl_rd⟩, hhl_rd, ⟨hmBl, hhm1, hhm2, hhm_rd⟩, hent_rd, hcnt_rd, hdep_rd⟩
+    ⟨freqBl, hfreqBl_eq, hlimBl (by
+      have h1 := rleTotalFreq_sum_le (fun i hi => (hlLen_rd i hi).1)
+      have h2 := rleTotalFreq_sum_le (fun i hi => (hdLen_rd i hi).1)
+      have e : rs freqBl 19 = rs (rleTotalFreq lLen maxL) 19 + rs (rleTotalFreq dLen maxD) 19 := by
+        rw [← rs_add]; exact rs_congr hfreqBl_eq
+      show rs freqBl 19 < 65536
+      omega)⟩
   dsimp only [buildBlTreeStmts, buildBlTreeAnn, loopAt1, treesTU_fn_build_bl_tree, annotateCStmt,
     annotateCStmtAux, annotateCStmtListAux, List.any, List.contains, List.elem, Bool.or, List.drop] at hres
   exact hres

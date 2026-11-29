@@ -13,7 +13,11 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
-def sdRestAnn : List AnnStmt := (annotateCStmtListAux {} 0 0 sdRestC).1
+/-- Loop annotations of the `deflateSetDictionary` rest: loop 0 is `CLEAR_HASH`'s `do { … } while (0)`. -/
+def sdCfg : AnnConfig where
+  loops := fun i => if i = 0 then some ⟨fun s0 n s1 => s1 = s0 ∧ n = 0, fun _ => 0⟩ else none
+
+def sdRestAnn : List AnnStmt := (annotateCStmtListAux sdCfg 0 0 sdRestC).1
 
 def sdRegsW (stBid : BlockId) (dictPtr : Val) (dlen : BitVec IntKind.u32.bits) (strmPtr : Val)
     (w : BitVec IntKind.i32.bits) : RegEnv :=

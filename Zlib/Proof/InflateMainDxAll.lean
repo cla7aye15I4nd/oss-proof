@@ -1,12 +1,14 @@
 import Zlib.Proof.InflateMainDxDistext
 import Zlib.Proof.InflateMainDxDistLink
 import Zlib.Proof.InflateMainDxMatchWin
+import Zlib.Proof.InflateMainDxMatchLoop
 
 /-!
 # `Zlib.Proof.InflateMainDxAll` — the arms `LENEXT`, `DIST`, `DISTEXT`, `MATCH`
 
 All four arms and `dx_lenext_chain'` (the `LEN` arm's continuation, `DxLenextStep`) hold under
-`DxOpen`: gap G50 and one narrowed statement obligation.
+gap G50 alone (`DxG50`): `dx_open_of_g50` builds `DxOpen` (kept with its two fields for the
+callers) from `DxG50`, and the `*_g50` forms take `DxG50` only.
 * LENEXT (`dx_lenext_body`), DISTEXT (`dx_distext_body`): proved modulo G50.
 * DIST (`dx_dist_body` + `dx_distSub_of_link` + `dx_link_holds`): root loop, the second-level
   `if` (`last = here;` the sub-table loop via the third agent's generic `tl_vc_sub_loop` on
@@ -16,9 +18,10 @@ All four arms and `dx_lenext_chain'` (the `LEN` arm's continuation, `DxLenextSte
   the source guard and output branch (`from = put - offset`, readable prefix of this call),
   `if (copy > left) copy = left`, `if (length == 0) mode = LEN; break` with the outer measure and
   the window branch of item 162 (`dx_win_holds`: "too far back" arm with `sane = 1`, `from`
-  inside `window[0, whave)`, the `length` clamp) are proved; open: `DxMatchLoopVC` (items
-  164..166: `left -= copy; state->length -= copy;` and the byte loop; `IfCore`'s output-buffer
-  clause only holds again after the loop, so these three are one obligation).
+  inside `window[0, whave)`, the `length` clamp) and items 164..166 (`dx_loop_holds`:
+  `left -= copy; state->length -= copy; do { *put++ = *from++; } while (--copy);`, invariant
+  `DxByteInv` with a virtual `IfCore` whose `left` follows `put`, measure `copy`; overlapping
+  source `d` bytes behind `put`) are proved.
 
 ## G50 = the third agent's G42 (`InflateMainLenInvLow`, `doff + count ≤ 1732`)
 The clause wanted in `InflateStateInv` (mode-indexed part, `16199 ≤ mode ∧ mode ≤ 16205`), replacing
@@ -37,7 +40,7 @@ open Zlib.Proof.InflateMain
 
 variable {ctx : IfCtx} {strict : Bool}
 
-/-- The open inputs of the four arms (gap G50 and one narrowed statement obligation). -/
+/-- The inputs of the four arms: gap G50 and `DxMatchLoopVC` (now proved, `dx_loop_holds`). -/
 structure DxOpen (ctx : IfCtx) (strict : Bool) : Prop where
   g50 : DxG50 ctx
   loop : DxMatchLoopVC ctx strict
@@ -67,5 +70,24 @@ theorem dx_lenext_chain' (h : DxOpen ctx strict) :
       ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
         DxLenextStep ctx strict (ctx.contracts strict) n kp restLenext :=
   dx_lenext_chain (dx_lenext_body h.g50) (dx_bodyD h) (dx_distext_body h.g50) (dx_bodyM h)
+
+theorem dx_open_of_g50 (hg50 : DxG50 ctx) : DxOpen ctx strict := ⟨hg50, dx_loop_holds⟩
+
+theorem dxa_lenext_g50 (hg50 : DxG50 ctx) : IfArmOK ctx strict (ifSwitchList.drop 144) 16201 :=
+  dxa_lenext' (dx_open_of_g50 hg50)
+theorem dxa_dist_g50 (hg50 : DxG50 ctx) : IfArmOK ctx strict (ifSwitchList.drop 148) 16202 :=
+  dxa_dist' (dx_open_of_g50 hg50)
+theorem dxa_distext_g50 (hg50 : DxG50 ctx) : IfArmOK ctx strict (ifSwitchList.drop 157) 16203 :=
+  dxa_distext' (dx_open_of_g50 hg50)
+theorem dxa_match_g50 (hg50 : DxG50 ctx) : IfArmOK ctx strict (ifSwitchList.drop 160) 16204 :=
+  dxa_match' (dx_open_of_g50 hg50)
+
+theorem dx_lenext_chain_g50 (hg50 : DxG50 ctx) :
+    ∃ restLenext : List AnnStmt,
+      AnnStmt.eraseList restLenext = ifSwitchList.drop 143 ∧
+      (∀ lbl, AnnStmt.annHasLabelList lbl restLenext = false) ∧
+      ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
+        DxLenextStep ctx strict (ctx.contracts strict) n kp restLenext :=
+  dx_lenext_chain' (dx_open_of_g50 hg50)
 
 end Zlib.Proof.InflateMain.Dx

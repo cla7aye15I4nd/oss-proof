@@ -1,4 +1,4 @@
-import Zlib.Proof.GzwriteCompTop
+import Zlib.Proof.GzwriteCompLoopX
 import Zlib.Proof.GzwriteCompSpecC
 
 /-! # `gz_comp` assembly against the coherent post `GzCompPostC` (`Zlib.Proof.GzwriteCompTopC`)
@@ -74,8 +74,8 @@ def GzCompResidualC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userE
               StructAt prog.tags m2 gz 0 gzStateSchema true FieldVals.empty ∧
               ∀ m3, MemMutRange m2 m3 gz 104 108 →
                 readIntField? prog.tags m3 (.ptr gz 0) "gz_state" "reset" = some 0 →
-                GzCompLoopRes prog gEnv m0 os0 userExt cfg contracts LI K gz flush m3 os2) ∧
-          (rr = 0 → GzCompLoopRes prog gEnv m0 os0 userExt cfg contracts LI K gz flush m1 os1))
+                GzCompLoopResX prog gEnv m0 os0 userExt cfg contracts LI K gz flush m3 os2) ∧
+          (rr = 0 → GzCompLoopResX prog gEnv m0 os0 userExt cfg contracts LI K gz flush m1 os1))
 
 theorem gzComp_body_of_residualC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -106,7 +106,7 @@ theorem gzComp_body_of_residualC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   obtain ⟨vals, d, rr, a, hsat1, hvd, hvr, HD, HC⟩ := Hmain m1 os1 hcase
   refine gzComp_direct h hj hsat1 hvd HD (fun hd0 => ?_)
   obtain ⟨hst, hav, Hret0, HR, HN⟩ := HC hd0
-  have hloop : ∀ mm osm, GzCompLoopRes prog gEnv m0 os0 userExt (gzCompCfg A0 A2 LI μ)
+  have hloop : ∀ mm osm, GzCompLoopResX prog gEnv m0 os0 userExt (gzCompCfg A0 A2 LI μ)
       (gzCompSpecs h userExt I D R).toContracts LI
       (gzwKBlk (fnEntryPost gzwriteTU_fn_gz_comp (GzCompPostC prog gEnv m0 os0) m os
         [.ptr gw.gzBid 0, .int .i32 flush]) 2) gw.gzBid flush mm osm →
@@ -116,10 +116,10 @@ theorem gzComp_body_of_residualC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
         { regs := gzCompRegsRet gw.gzBid flush, stack := [], mem := mm, os := osm }
         ((gzCompBodyList (gzCompCfg A0 A2 LI μ)).drop 7) := by
     intro mm osm ⟨hrefl, HF, HDefl, HX⟩
-    refine gzComp_loop hj hg hl1 hrefl
+    refine gzComp_loopX hj hg hl1 hrefl
       (gzComp_iter h hj hg hl1 D rfl rfl HF HDefl) (fun m' os' m'' os'' hv hli hif hne => HT _ _ _ _ _ _ _ _ hv hli hif hne)
-      (fun m' os' put writ ret hli => ?_)
-    obtain ⟨hsat', Hfin, Hnf⟩ := HX m' os' hli
+      (fun m1 os1 m' os' put writ ret hli hif hli' => ?_)
+    obtain ⟨hsat', Hfin, Hnf⟩ := HX m1 os1 m' os' hli hif hli'
     exact gzComp_tail h hj hsat' Hfin Hnf
   exact gzComp_reset h hj R rfl hsat1 hvr hst hav Hret0
     (fun hr hna => ⟨(HR hr hna).1, fun rv m2 os2 hpo => ⟨((HR hr hna).2 rv m2 os2 hpo).1,
