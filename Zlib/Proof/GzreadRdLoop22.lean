@@ -30,7 +30,7 @@ theorem gzrd_break_exit {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     {gwX : GzWitness} {gotX lenX : BitVec 64} {boffX : Int64} {errX : BitVec 32} {mX : Mem} {osX : OSState}
     (HF : GzrdReadExitFacts prog gEnv m0 os0 bb boff len bid m2 os2 gw2 mX osX gwX gotX lenX boffX) :
     (gzrdBlk51 (gzrdReadLoopK strict prog contracts gEnv (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog)
-        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
         { regs := gzrdReadRegs gw.gzBid (.ptr bb boff) len (.int .u64 0) (.int .i32 0),
           stack := [("n", bid, .int .u32)], mem := m2, os := os2 } n)).onBreak
@@ -54,14 +54,14 @@ theorem gzrd_read_eofArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {
         readNatField? prog.tags mR (.ptr gw1.gzBid 136) "z_stream_s" "avail_in" = some 0) (gzrdEofArm :: gzrdAcct) := by
   intro m os gw bb boff len bid mA m2 os2 gw2 E hbud n gw1 got lenC boffC m1 os1 _ mR r hHR _ _ _ _ hgz hP
   have hb1 : strict = true → os1.readBudget.isSome = true := fun hs =>
-    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2 (hbud hs))
+    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2.1 (hbud hs))
   obtain ⟨hh0, _, _⟩ := hP
   have hown2 : ∀ b ∈ gw2.ownedList, (m2.blocks b).isSome = true := gzrd_own_isSome E.2.2.2.2.1
   have hT0 := gzrd_tight_of_have0 hHR.1 hHR.2.2.2.2.1 hh0
   -- the exit after `break`, from any state reached by the arm
   have HT : ∀ mX gwX, GzrdReadExitFacts prog gEnv m0 os0 bb boff len bid m2 os2 gw2 mX os1 gwX got lenC boffC →
       (gzrdBlk51 (gzrdReadLoopK strict prog contracts gEnv (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog)
-        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
         { regs := gzrdReadRegs gw.gzBid (.ptr bb boff) len (.int .u64 0) (.int .i32 0),
           stack := [("n", bid, .int .u32)], mem := m2, os := os2 } n)).onBreak
@@ -127,10 +127,10 @@ theorem gzrd_read_eofArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {
     try dsimp only
     have hpoE := hk2 rv2 m'' os'' hpo2
     rw [← hgz] at hpoE
-    obtain ⟨gw3, hos, F, hp, hh⟩ := gzrd_gzError_step h S1 (by decide) sb hle base hpoE
+    obtain ⟨gw3, hos, F, hp, hh, -, hsk⟩ := gzrd_gzError_step h S1 (by decide) sb hle base hpoE
     subst hos
     have H3 := gzrd_exit_step hown2 (gzrd_exit_of_head hHR hT0) F (gzrd_stepPre_of_post F.1)
-      (fun rb h => ⟨rb, h, Nat.le_refl _⟩) id (fun hi => GzStateInvBase.tighten hi F.1.2.2.2.2.1 hp hh)
+      (fun rb h => ⟨rb, h, Nat.le_refl _⟩) id (fun hi => GzStateInvBase.tighten hi F.1.2.2.2.2.1 hp hh) hsk hh
     rw [vcStmtListGen_singleton_mk, vcStmtGen_breakStmt_mk]
     dsimp only
     rw [gzrd_exitBlock51']

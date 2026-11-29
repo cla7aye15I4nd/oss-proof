@@ -89,7 +89,7 @@ def SDRestSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (dictB : BlockId) (dictOff : Int64) (dlen : BitVec IntKind.u32.bits),
     LibGlobalsOk prog gEnv m0 os0 mc os →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → SDEnt prog.tags mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
     (∃ v, readField? prog.tags mc (.ptr sb soff) "z_stream_s" "next_in" = some v) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "avail_in" = some n) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "total_in" = some n) →
@@ -148,7 +148,7 @@ theorem deflateSetDict_vcFn_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   rw [sdSpecs_chk h userExt]; dsimp only [CallSpec.toCallContract]
   refine ⟨fchk.sym_eq.symm, fchk.retTy_eq.symm, by rw [fchk.paramTys_eq]; rfl, fchk.variadic_eq.symm, ?_⟩
   dapi_steps
-  rcases hst_or with rfl | ⟨sb, soff, dw, rfl, htc, hdw, hsb_not, hni, hai, hti, hdict⟩
+  rcases hst_or with rfl | ⟨sb, soff, dw, rfl, htc, hdw, hent, hsb_not, hni, hai, hti, hdict⟩
   · have hco : Sem.coerceCallArgs m fchk.spec.paramTys fchk.spec.variadic
         [(.null, .ptr (.typedef "z_stream" (.structTy "z_stream_s")))] = some [.null] := by
       rw [fchk.paramTys_eq, fchk.variadic_eq]; exact coerceCallArgs_singleton_scalar (Or.inl rfl)
@@ -212,7 +212,7 @@ theorem deflateSetDict_vcFn_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       refine ⟨by decide, rfl, Or.inr ⟨dw.stBid, 0, rfl⟩, ?_⟩; rintro _ rfl
       dapi_steps
       have hag := fun b => hmu.2 b
-      exact hseg _ m_chk os sb soff dw dB dOff dlen hlib' (typedCell_congr_blocks' hag htc) hdw_c hsb_not
+      exact hseg _ m_chk os sb soff dw dB dOff dlen hlib' (typedCell_congr_blocks' hag htc) hdw_c (sdEnt_congr hag hent) hsb_not
         (let ⟨v, hv⟩ := hni; ⟨v, (readField?_congr_block prog.tags (hag sb)).trans hv⟩)
         (let ⟨v, hv⟩ := hai; ⟨v, (readNatField?_congr_block prog.tags (hag sb)).trans hv⟩)
         (let ⟨v, hv⟩ := hti; ⟨v, (readNatField?_congr_block prog.tags (hag sb)).trans hv⟩)

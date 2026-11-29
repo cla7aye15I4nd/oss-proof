@@ -581,7 +581,7 @@ theorem fastTailGlue_of_finishS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have hcs := internalStateSchemaComplete_of_init h
   intro s0 r m os stBid flush hl1 hl2 hr0 hs0 hbrk
   have hM' := hM s0 _ hbrk stBid hl1
-  obtain ⟨hos, _, hregs, stBid', flush', sb, soff, hl1', hl2', hpre2, hcomp, hlk0, hstrm0, hai0, hfl0⟩ := hbrk
+  obtain ⟨hos, _, hregs, stBid', flush', sb, soff, hl1', hl2', hpre2, hcomp, hlk0, hstrm0, hai0, hfl0, -⟩ := hbrk
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'

@@ -43,7 +43,7 @@ theorem gzrd_skipInv_eofWrites {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (hskip' : readIntField? prog.tags mC (.ptr gwA.gzBid 0) "gz_state" "skip" = some 0)
     (hpast' : readIntField? prog.tags mC (.ptr gwA.gzBid 0) "gz_state" "past" = some 1) :
     GzrdSkipInv prog gEnv m0 os0 m os gw mC osA gwA := by
-  obtain ⟨S, F, T, B1, B2⟩ := I
+  obtain ⟨S, F, T, B1, B2, SZ⟩ := I
   have S0 := S
   obtain ⟨hlib, hinv, hmode, hfresh, hstrV, hsafe⟩ := S
   have hc := hinv
@@ -114,6 +114,10 @@ theorem gzrd_skipInv_eofWrites {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   have hfz := frozenGzReadStepPost_of_gzOnly S0 heff
     (fun r hr => by rcases gzrdEofMr_mem hr with rfl | rfl <;> rfl) hcore hmode' hsafe'
   exact ⟨gzrd_stepPre_of_post hfz.1, frozenGzReadStepPost_trans (gzrd_own_isSome hst0) F hfz,
-    fun hi => GzStateInvBase.tighten (T hi) hcore hpos_eq hhave_eq, B1, B2⟩
+    fun hi => GzStateInvBase.tighten (T hi) hcore hpos_eq hhave_eq, B1, B2,
+    gzrd_skipSzOK_step SZ F.1.2.2.1 (Or.inl (by
+      unfold readNatField?
+      rw [hprF "size" _ (by gz_schema_field_tac)
+        (fun r hr => by rcases gzrdEofMr_mem hr with rfl | rfl <;> (dsimp only; decide))]))⟩
 
 end Zlib.Proof.GzreadRd

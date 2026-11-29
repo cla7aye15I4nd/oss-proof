@@ -108,6 +108,28 @@ structure IfPostQ (ctx : IfCtx) (rv : IfRegs) (m : Mem) (os : OSState) : Prop wh
     m.blocks b = ctx.mIn.blocks b
   stm : StBlockMeta m ctx.iw.stBid
   sbal : ∃ sblk, m.blocks ctx.sb = some sblk ∧ Mem.isAligned sblk ctx.soff 8 = true
+  /-- B3: no output and an empty entry window keep `wsize = 0`. -/
+  ws : rv.left = ctx.availOut0 →
+    readNatField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 →
+    readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0
+
+/-- B3 at the loop exit: `wsize` is the entry `wsize` (`IfLeaveFacts`). -/
+theorem ifq_ws_of {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState}
+    (hc : IfCore ctx rv sf sv s) (hlf : IfLeaveFacts ctx rv sf s.mem) :
+    rv.left = ctx.availOut0 →
+    readNatField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 →
+    readNatField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 := by
+  intro _ h0
+  have e : ctx.wsize0 = 0 := by
+    have h := ctx.hwsize0; rw [h0] at h; injection h with h; exact h.symm
+  have hrd := hc.state_at (72, 4, .int .u32, fun sf => .int .u32 sf.wsize) (by simp [ifFieldTable])
+  have hn : readNatField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" =
+      some sf.wsize.toNat := by
+    unfold readNatField?
+    rw [show (Val.ptr ctx.iw.stBid 0) = ctx.st from rfl, readField?_state_eq (ctx := ctx) (fld := "wsize")]
+    dsimp only at hrd ⊢
+    rw [hrd]; rfl
+  rw [hn, hlf.2.1, e]
 
 /-- The post itself at `return ret;` (used for paths outside `IfPostQ`). -/
 def IfPostDirect (ctx : IfCtx) (kp : ContPost) (rv : IfRegs) (m : Mem) (os : OSState) : Prop :=
@@ -171,7 +193,7 @@ theorem ifp_hrest {ctx : IfCtx} {strict : Bool} {kp : ContPost} (hR : IfRetKG ct
       (fun h1 hm hb => hhd r hr h1 hm hb) h1 h2
     exact hR _ _ _ (ifp_post_of (s := ifTailSt ctx rv m'' os') rfl hq.frame hq.inv hq.msg hq.str.toStr
       hq.rni hq.rai hq.rno hq.rao hq.ib hq.ob hq.ti hq.to_ hq.acc hq.head hq.win hq.out
-      hR1 hR2 (fun hm hb h => hR3 hm hb h))
+      hR1 hR2 (fun hm hb h => hR3 hm hb h) hq.ws)
   · exact hd r r' hr h1 h2
 
 end Zlib.Proof.InflateMain

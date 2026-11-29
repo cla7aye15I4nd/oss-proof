@@ -52,10 +52,12 @@ def dmSX (lv bg : Nat) (sb : BlockId) (soff : Int64) (flush : BitVec IntKind.i32
       ("beg", .int .u64 (BitVec.ofNat 64 bg), .typedef "ulg" (.int .u64)) ::
       dmRegs3 sb soff flush st (BitVec.ofInt IntKind.i32.bits lf), stack := [], mem := m, os := os }
 
-def dmgXMeas (s : SymState) : Nat :=
-  match s.regs.lookup "left" with
-  | some (.int _ v, _) => v.toNat
-  | _ => 0
+def dmgXMeas (tags : TypeEnv) (st : BlockId) (s : SymState) : Nat :=
+  2 * (match s.regs.lookup "left" with
+    | some (.int _ v, _) => v.toNat
+    | _ => 0) +
+  (if (readNatField? tags s.mem (.ptr st 0) "internal_state" "pending").getD 0 =
+      (readNatField? tags s.mem (.ptr st 0) "internal_state" "pending_buf_size").getD 0 then 1 else 0)
 
 def DMGzXQ (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) (mc : Mem)
@@ -69,8 +71,8 @@ def DMGzXQ (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 : Mem) (os 
 
 def dmgXLoopL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : LoopAnn :=
-  ⟨fun _ n s => ∃ lv bg mc, s = dmSX lv bg sb soff flush dw.stBid lf mc os ∧ n = lv ∧
-      DMGzXQ prog gEnv m0 os0 m3 os sb soff flush dw lf mc bg lv, dmgXMeas⟩
+  ⟨fun _ n s => ∃ lv bg mc, s = dmSX lv bg sb soff flush dw.stBid lf mc os ∧ n = dmgXMeas prog.tags dw.stBid s ∧
+      DMGzXQ prog gEnv m0 os0 m3 os sb soff flush dw lf mc bg lv, dmgXMeas prog.tags dw.stBid⟩
 
 /-- Named hypothesis: one iteration of the EXTRA copy loop (buffer would overflow: copy a chunk, update the
 header CRC, flush, return or continue with `beg = 0`). -/
@@ -84,7 +86,8 @@ def DMGzXBody {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (∃ p ps, readNatField? prog.tags mA (.ptr dw.stBid 0) "internal_state" "pending" = some p ∧
       readNatField? prog.tags mA (.ptr dw.stBid 0) "internal_state" "pending_buf_size" = some ps ∧ ps < p + lv) →
     vcStmtGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
-      { normal := fun s => ∃ lv' bg' mB, s = dmSX lv' bg' sb soff flush dw.stBid lf mB os ∧ lv' < lv ∧
+      { normal := fun s => ∃ lv' bg' mB, s = dmSX lv' bg' sb soff flush dw.stBid lf mB os ∧
+          dmgXMeas prog.tags dw.stBid s < dmgXMeas prog.tags dw.stBid (dmSX lv bg sb soff flush dw.stBid lf mA os) ∧
           DMGzXQ prog gEnv m0 os0 m3 os sb soff flush dw lf mB bg' lv'
         onBreak := fun _ => False, onContinue := fun _ => False,
         onReturn := (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf).onReturn,
@@ -277,7 +280,7 @@ theorem dmGzIfThenE1_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [vcStmtListGen_singleton_mk, vcStmtGen_whileLoop_mk]
   dsimp only [↓reduceIte, dmgXLoopL]
   refine ⟨?_, fun n s1 hinv1 => ?_⟩
-  · exact ⟨_, _, mm, rfl, by simp [dmgXMeas, Nat.mod_eq_of_lt (show elen % 65536 - g < 2 ^ 64 by omega)], hQ0⟩
+  · exact ⟨_, _, mm, rfl, rfl, hQ0⟩
   obtain ⟨lv, bg, mA, rfl, hn, hq⟩ := hinv1
   have hinvA := hq.1.1.2.2.1
   obtain ⟨_, _, _, _, _, gA, _, _, _, hgA, hsum⟩ := hq.2.1
@@ -315,9 +318,10 @@ theorem dmGzIfThenE1_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine vcStmtGen_mono ?_ (hxb' lv bg mA hq ⟨pdA, pbsA, hpA, r2A, hlt⟩)
     refine ⟨fun s3 hs3 => ?_, fun _ h => h.elim, fun _ h => h.elim, fun _ _ _ h => h, fun _ _ h => h.elim⟩
     obtain ⟨lv', bg', mB, rfl, hlt', hq'⟩ := hs3
-    have hm : dmgXMeas (dmSX lv' bg' sb soff flush dw.stBid lf mB os) = lv' := by
-      simp [dmgXMeas, dmSX, Nat.mod_eq_of_lt (show lv' < 2 ^ 64 by omega)]
-    refine ⟨by rw [hm, hn]; exact hlt', lv', bg', mB, rfl, hm, hq'⟩
+    refine ⟨by rw [hn]; exact hlt', ?_⟩
+    first
+      | exact ⟨lv', bg', mB, rfl, rfl, hq'⟩
+      | exact ⟨lv', bg', mB, rfl, hq'⟩
   · simp only [hlt, ↓reduceIte]
     refine dmg_vcbr (k := .i32) (fun h0 => absurd h0 (by decide)) (fun _ => ?_)
     exact ⟨lv, bg, mA, rfl, hq, pdA, pbsA, hpA, r2A, by omega⟩

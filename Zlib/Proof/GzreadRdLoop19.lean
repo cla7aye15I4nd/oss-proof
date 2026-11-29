@@ -21,14 +21,14 @@ theorem gzrd_read_next {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (HF : (lenX = 0 ∨ errX ≠ 0) →
       GzrdReadExitFacts prog gEnv m0 os0 bb boff len bid m2 os2 gw2 mX osX gwX gotX lenX boffX) :
     (gzrdReadLoopK strict prog contracts gEnv (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog)
-        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
         { regs := gzrdReadRegs gw.gzBid (.ptr bb boff) len (.int .u64 0) (.int .i32 0),
           stack := [("n", bid, .int .u32)], mem := m2, os := os2 } n).normal
       { regs := gzrdReadRegs gw.gzBid (.ptr bb boffX) lenX (.int .u64 gotX) (.int .i32 errX),
         stack := [("n", bid, .int .u32)], mem := mX, os := osX } ∧
     (gzrdReadLoopK strict prog contracts gEnv (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog)
-        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
         { regs := gzrdReadRegs gw.gzBid (.ptr bb boff) len (.int .u64 0) (.int .i32 0),
           stack := [("n", bid, .int .u32)], mem := m2, os := os2 } n).onContinue
@@ -54,7 +54,7 @@ theorem gzrd_read_next {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os
             { regs := gzrdReadRegs gw.gzBid (.ptr bb boff) len (.int .u64 0) (.int .i32 0),
               stack := [("n", bid, .int .u32)], mem := m2, os := os2 } 0 s3)
         (vcStmtListGen strict prog zlibPointerConfig contracts gEnv gzrdLenTy
-          (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+          (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
             [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len])) s3 gzrdReadTail) := by
     refine gzrd_readCond (fun hl he => ?_) (fun hq => HX m os gw bb boff len bid mA m2 os2 gw2 E gwX gotX lenX boffX errX
       mX osX (HF hq))

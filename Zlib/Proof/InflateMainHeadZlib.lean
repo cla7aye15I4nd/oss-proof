@@ -41,7 +41,8 @@ theorem vc_if_bad {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
       (∀ b, (s.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb →
-        s'.mem.blocks b = s.mem.blocks b) → (IfTotals ctx s.mem → IfTotals ctx s'.mem) → k.onBreak s')
+        s'.mem.blocks b = s.mem.blocks b) → (IfTotals ctx s.mem → IfTotals ctx s'.mem) →
+      CString s'.mem (.ptr bid 0) → k.onBreak s')
     (hnorm : P → k.normal s) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (.ifStmt c (ifBadBlock str) none) := by
@@ -54,11 +55,11 @@ theorem vc_if_bad {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   refine ⟨fun _ => ?_, fun heq => hnorm (hP (Classical.not_not.mp heq))⟩
   unfold ifBadBlock ifMsg hdSetMode
   rw [vcStmtGen_block_cons_mk]
-  refine vc_bad_msg_fr hsz hc (fun s' bid hc' _ hr hst _ hin hrd hblk _ hfr htf => ?_)
+  refine vc_bad_msg_fr hsz hc (fun s' bid hc' _ hr hst _ hin hrd hblk hcs hfr htf => ?_)
   dsimp only
   rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (by rw [hr, hregs0])
     (by rw [hst, hstk0])]
-  exact hbad s' bid hc' hin hrd hblk hfr htf
+  exact hbad s' bid hc' hin hrd hblk hfr htf hcs
 
 /-! ## 2. Open expression-level obligations -/
 
@@ -95,7 +96,7 @@ def HeadSetVC (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv) : Prop :=
     rv.len = .int .u32 (BitVec.ofNat 32 L) → 8 ≤ L → L ≤ 15 →
     (sf.wbits.toNat = 0 ∨ L ≤ sf.wbits.toNat) → IfMsgOk ctx s.mem → IfHeadOk ctx s.mem →
     (∀ s' sf', IfCore ctx rv sf' sv s' → IfMsgOk ctx s'.mem → IfHeadOk ctx s'.mem →
-      HeadSetPost sf sf' L → k.normal s') →
+      HdOutFr ctx s.mem s'.mem → HeadSetPost sf sf' L → k.normal s') →
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       headSetList
 
@@ -117,7 +118,8 @@ theorem head_final_brk {ctx : IfCtx} {rv rv3 : IfRegs} {sf sf' : IfFields} {sv :
     (hpost : HeadSetPost sf sf' L) (hL : 8 ≤ L ∧ L ≤ 15)
     (hprog : 8 * rv3.have_ < 8 * rv.have_ + rv.bits) (hleft : rv3.left = rv.left)
     (hout : rv3.out = rv.out) (hret : rv3.ret = rv.ret)
-    (hcons : ctx.mode0 = M_HEAD → ctx.bits0 = 0 → rv3.have_ < ctx.availIn0) :
+    (hcons : ctx.mode0 = M_HEAD → ctx.bits0 = 0 → rv3.have_ < ctx.availIn0)
+    (hofr : HdOutFr ctx s.mem s'.mem) :
     ifMeas ctx s' < ifMeas ctx s ∧ IfLoopInvL ctx (ifMeas ctx s') s' := by
   have hc := he.core
   obtain ⟨hsf', hmode', hwb'⟩ := hpost
@@ -148,8 +150,8 @@ theorem head_final_brk {ctx : IfCtx} {rv rv3 : IfRegs} {sf sf' : IfFields} {sv :
     (fun _ => hret.trans he.ret0) ?_ hho
     (fun h => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1] at h; exact absurd h (by decide)))
     (fun h => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1] at h; exact absurd h (by decide)))
-    ⟨fun _ => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1]; decide), by rw [hsf']; exact he.ws,
-      hho.2⟩⟩
+    ⟨⟨fun _ => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1]; decide), hofr.ou he.ou hleft,
+      hofr.mc he.mc⟩, by rw [hsf']; exact he.ws, hho.2⟩⟩
   · rw [hmeas, hmeas']
     exact ifMeasOf_lt_of_prog (by decide) (by unfold ifProg; rw [hleft]; omega)
   · intro hm0 hb0 hhv
@@ -182,7 +184,7 @@ theorem headZlibVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (hmeth : HeadMethodEval ctx contracts) (hlen : HeadLenVC ctx strict contracts)
     (hwin : HeadWinEval ctx contracts) (hset : HeadSetVC ctx strict contracts) :
     HeadZlibVC ctx strict contracts := by
-  intro rv rv2 sf sv s s2 k n rest hrest he hn hw hc2 hlo hhi hag hinv2 hmsg2 hho2 hK
+  intro rv rv2 sf sv s s2 k n rest hrest he hn hw hc2 hlo hhi hag hinv2 hmsg2 hho2 hofr2 hK
   have hcons2 := head_consumed he hlo hag
   have hm2 : ifMeas ctx s2 = n := by rw [hn]; exact head_meas_needbits he hc2 hag
   have hnt : ifTerminal sf.mode.toNat = false := by rw [he.mode]; decide
@@ -196,11 +198,12 @@ theorem headZlibVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
       (∀ b, (sx.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb →
         s'.mem.blocks b = sx.mem.blocks b) → (IfTotals ctx sx.mem → IfTotals ctx s'.mem) →
-      k.onBreak s' := by
-    intro rvx sx s' bid hcx hmx hhx _ _ _ hc' hin hrd hblk hfrx htf
+      CString s'.mem (.ptr bid 0) → k.onBreak s' := by
+    intro rvx sx s' bid hcx hmx hhx hlx _ _ hc' hin hrd hblk hfrx htf hcs
     obtain ⟨hlt, hinv'⟩ := hdr_bad_brk hstep he.ws hcx (by rw [hmx]; exact hinv2) hnt he.headC
       (by rw [hmx]; exact hho2) hfrx
       (fun a b => by have := hcons2 a b; omega) hc' hin hrd hblk (htf (hd_tot_of_eq hho2.2 hmx))
+      ((hofr2.trans (HdOutFr.of_eq hmx)).ou he.ou (hlx.trans hag.2.2.2.2.2.2.1)) hcs
     refine hK.brk s' ?_ hinv'
     have : ifMeas ctx sx ≤ ifMeas ctx s2 := by
       rw [ifMeas_eq hcx hcx.state_at.hd_readNat_mode, ifMeas_eq hc2 hc2.state_at.hd_readNat_mode]
@@ -212,14 +215,14 @@ theorem headZlibVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   -- item 5: header check
   refine if_seq1 (fun s' => s' = s2) (fun _ => rfl) (fun lbl => hrest lbl)
     (vc_if_bad (by decide) hc2 (hchk _ _ _ _ hc2)
-      (fun s' bid hc' hin hrd hblk hf htf => hbad rv2 s2 s' bid hc2 rfl rfl rfl rfl (Nat.le_refl _) hc'
-        hin hrd hblk hf htf) (fun _ => rfl)) ?_
+      (fun s' bid hc' hin hrd hblk hf htf hcs => hbad rv2 s2 s' bid hc2 rfl rfl rfl rfl (Nat.le_refl _) hc'
+        hin hrd hblk hf htf hcs) (fun _ => rfl)) ?_
   intro s' hs'; rw [hs']
   -- item 6: method check
   refine if_seq1 (fun s' => s' = s2) (fun _ => rfl) (fun lbl => hrest lbl)
     (vc_if_bad (by decide) hc2 (hmeth _ _ _ _ hc2)
-      (fun s' bid hc' hin hrd hblk hf htf => hbad rv2 s2 s' bid hc2 rfl rfl rfl rfl (Nat.le_refl _) hc'
-        hin hrd hblk hf htf) (fun _ => rfl)) ?_
+      (fun s' bid hc' hin hrd hblk hf htf hcs => hbad rv2 s2 s' bid hc2 rfl rfl rfl rfl (Nat.le_refl _) hc'
+        hin hrd hblk hf htf hcs) (fun _ => rfl)) ?_
   intro s' hs'; rw [hs']
   -- item 7: `DROPBITS(4)`
   refine if_seq1 (fun s' => IfCore ctx (hzR3 rv2) sf sv s' ∧ s'.mem = s2.mem ∧ s'.os = s2.os)
@@ -243,16 +246,16 @@ theorem headZlibVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       (sf.wbits.toNat = 0 ∨ hzL rv2 ≤ sf.wbits.toNat)))
     (fun _ => rfl) (fun lbl => hrest lbl)
     (vc_if_bad (by decide) hc4 (hwin _ _ _ _ _ hc4 rfl hL16)
-      (fun s' bid hc' hin hrd hblk hf htf => hbad _ s4 s' bid hc4 hm4 rfl rfl rfl e4
-        hc' hin hrd hblk hf htf) (fun hP => ⟨rfl, hP⟩)) ?_
+      (fun s' bid hc' hin hrd hblk hf htf hcs => hbad _ s4 s' bid hc4 hm4 rfl rfl rfl e4
+        hc' hin hrd hblk hf htf hcs) (fun hP => ⟨rfl, hP⟩)) ?_
   rintro s5 ⟨rfl, hL15, hwbL⟩
   -- items 10..14
   refine vcStmtListGen_append (ss1 := headSetList) (fun _ => rfl) (fun lbl => hrest lbl)
     (J := fun s' => ∃ sf', IfCore ctx (hzR4 rv2) sf' sv s' ∧
-      IfMsgOk ctx s'.mem ∧ IfHeadOk ctx s'.mem ∧ HeadSetPost sf sf' (hzL rv2))
+      IfMsgOk ctx s'.mem ∧ IfHeadOk ctx s'.mem ∧ HdOutFr ctx s5.mem s'.mem ∧ HeadSetPost sf sf' (hzL rv2))
     (hset _ _ _ _ _ _ hc4 rfl hL8 hL15 hwbL (by rw [hm4]; exact hmsg2) (by rw [hm4]; exact hho2)
-      (fun s' sf' hc' hm' ho' hp => ⟨sf', hc', hm', ho', hp⟩)) ?_
-  rintro s6 ⟨sf6, hc6, hmsg6, hho6, hp6⟩
+      (fun s' sf' hc' hm' ho' hf' hp => ⟨sf', hc', hm', ho', hf', hp⟩)) ?_
+  rintro s6 ⟨sf6, hc6, hmsg6, hho6, hfr6, hp6⟩
   -- item 15: `INITBITS()`
   refine if_seq1 (fun s' => IfCore ctx { hzR4 rv2 with hold := 0, bits := 0 } sf6 sv s' ∧
       s'.mem = s6.mem) (fun _ => rfl) (fun lbl => hrest lbl) ?_ ?_
@@ -274,6 +277,8 @@ theorem headZlibVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     hstep he hc7 hmsg7 hho7 hp6 ⟨hL8, hL15⟩
     (by show 8 * rv2.have_ < _; omega) hag.2.2.2.2.2.2.1 hag.2.2.2.2.1 hag.1
     (fun a b => by have := hcons2 a b; show rv2.have_ < _; omega)
+    (((hofr2.trans (HdOutFr.of_eq hm4)).trans hfr6).trans
+      (HdOutFr.of_eq hm7))
   exact hK.brk _ (hn ▸ hlt) hinv'
 
 end Zlib.Proof.InflateMain

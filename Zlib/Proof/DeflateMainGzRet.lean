@@ -26,7 +26,7 @@ theorem dmg_ret_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 m
     (hst : DMStep prog gEnv m0 os0 mA mC os sb soff dw)
     (hao : readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "avail_out" = some 0) :
     DeflatePostWCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) mC os := by
-  refine ⟨dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hst (fun aI aI' aO aO' wrap0 hd0 _ h2 _ h4 _ h6 => ?_), ?_, ?_, ?_, ?_⟩
+  refine dmtPostWCL_mk (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hst (fun aI aI' aO aO' wrap0 hd0 _ h2 _ h4 _ h6 => ?_)) ?_ ?_ ?_ ?_
   · have hA := hA3 aO h2
     rw [hao] at h4; injection h4 with e; subst e
     exact ⟨fun h0 => absurd h0 hA, fun _ _ _ _ _ _ => Or.inr (by omega),

@@ -70,6 +70,7 @@ def DxMatchLoopVC (ctx : IfCtx) (strict : Bool) : Prop :=
       rv'.have_ = rv0.have_ → rv'.bits = rv0.bits →
       (∀ b, IfHeadBlk ctx.prog.tags s0.mem ctx.head0 b → s'.mem.blocks b = s0.mem.blocks b) →
       s'.mem.blocks ctx.sb = s0.mem.blocks ctx.sb → IfMsgOk ctx s'.mem →
+      (IfMsgC ctx s0.mem → IfMsgC ctx s'.mem) →
       DxFrT ctx s0.mem s'.mem → s'.os = s0.os →
       vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) kp s' T) →
     vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) kp s (Lps ++ T)
@@ -135,8 +136,9 @@ theorem dx_head_regs {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
   · have := hg.noInput a b (by rw [← h2]; exact c)
     rw [h3]; exact this
   · exact hg.outReset (by rw [← h4]; exact hlt)
-  · obtain ⟨l1, l2, l3⟩ := hlf
-    exact ⟨fun h => l1 (by rw [← h4, ← h5]; exact h), l2, hmem ▸ l3⟩
+  · obtain ⟨⟨l1, lo, lm⟩, l2, l3⟩ := hlf
+    exact ⟨⟨fun h => l1 (by rw [← h4, ← h5]; exact h), (HdOutFr.of_eq hmem).ou lo h5,
+      (HdOutFr.of_eq hmem).mc lm⟩, l2, hmem ▸ l3⟩
 
 theorem dx_mid_of_split {ctx : IfCtx} {strict : Bool} (hsrc : DxMatchSrcVC ctx strict)
     (hloop : DxMatchLoopVC ctx strict) : DxMatchMidVC ctx strict := by
@@ -183,8 +185,8 @@ theorem dx_mid_of_split {ctx : IfCtx} {strict : Bool} (hsrc : DxMatchSrcVC ctx s
   have hpos : 0 < rv.left := Nat.pos_of_ne_zero hnz
   refine hLv kp T rv _ sf sv s s3 (min C rv.left) C hh hm hTl hc3 hm3 ho3 rfl (by omega) (Nat.min_le_right _ _)
     (Nat.min_le_left _ _) hCL rfl rfl rfl rfl rfl (by rw [hm3]; exact hsrcok)
-    (fun rv' L' s' hc' hL hleft hret' hout' hhv' hbits' hhb hsb hmsg' hfrT hos' =>
+    (fun rv' L' s' hc' hL hleft hret' hout' hhv' hbits' hhb hsb hmsg' hmc' hfrT hos' =>
       hpost rv' L' (min C rv.left) s' hc' (by omega) (Nat.min_le_right _ _) hL hleft hret' hout' hhv' hbits'
-        hhb hsb hmsg' hfrT hos')
+        hhb hsb hmsg' (hmc' hh.lf.1.2.2) hfrT hos')
 
 end Zlib.Proof.InflateMain.Dx

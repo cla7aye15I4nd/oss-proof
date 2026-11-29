@@ -124,18 +124,36 @@ theorem gzrd_skip_bound {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
 
 /-! ## 2. The `gz_skip` loop invariant (relative to the entry `(m, os, gw)`) -/
 
+/-- `size` unchanged, or it was `0` (only `gz_look`'s first-call allocation writes it). -/
+def GzrdSkipSzOK (tags : TypeEnv) (gz : BlockId) (m m1 : Mem) : Prop :=
+  readNatField? tags m1 (.ptr gz 0) "gz_state" "size" = readNatField? tags m (.ptr gz 0) "gz_state" "size" ∨
+    readNatField? tags m (.ptr gz 0) "gz_state" "size" = some 0
+
+theorem gzrd_skipSzOK_step {tags : TypeEnv} {gz gz1 : BlockId} {m m1 m2 : Mem}
+    (h1 : GzrdSkipSzOK tags gz m m1) (hg : gz1 = gz)
+    (h2 : readNatField? tags m2 (.ptr gz1 0) "gz_state" "size" = readNatField? tags m1 (.ptr gz1 0) "gz_state" "size" ∨
+      readNatField? tags m1 (.ptr gz1 0) "gz_state" "size" = some 0) :
+    GzrdSkipSzOK tags gz m m2 := by
+  subst hg
+  rcases h1 with e1 | z1
+  · rcases h2 with e2 | z2
+    · exact Or.inl (e2.trans e1)
+    · exact Or.inr (e1 ▸ z2)
+  · exact Or.inr z1
+
 def GzrdSkipInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState) (gw : GzWitness)
     (m1 : Mem) (os1 : OSState) (gw1 : GzWitness) : Prop :=
   GzReadStepPre prog gEnv m0 os0 m1 os1 gw1 ∧
   FrozenGzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m1 os1 gw1 ∧
   (GzStateInv prog.tags gEnv m gw → GzStateInv prog.tags gEnv m1 gw1) ∧
   (∀ rb, os.readBudget = some rb → ∃ rb', os1.readBudget = some rb' ∧ rb' ≤ rb) ∧
-  (os.readBudget.isSome = true → os1.readBudget.isSome = true)
+  (os.readBudget.isSome = true → os1.readBudget.isSome = true) ∧
+  GzrdSkipSzOK prog.tags gw.gzBid m m1
 
 theorem gzrd_skipInv_init {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {gw : GzWitness} (hstep : GzReadStepPre prog gEnv m0 os0 m os gw) :
     GzrdSkipInv prog gEnv m0 os0 m os gw m os gw :=
-  ⟨hstep, gzrd_frozenStepPost_refl hstep, id, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id⟩
+  ⟨hstep, gzrd_frozenStepPost_refl hstep, id, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl rfl⟩
 
 theorem gzrd_own_isSome {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {gw : GzWitness} (hstep0 : GzReadStepPre prog gEnv m0 os0 m os gw) :
@@ -155,11 +173,11 @@ theorem gzrd_skipInv_have {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       readIntField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "skip" = some skip →
       xHave > 0 → skip > 0 →
       ∃ skip', readIntField? prog.tags m2 (.ptr gw1.gzBid 0) "gz_state" "skip" = some skip' ∧ skip' < skip) := by
-  obtain ⟨S1, F1, t1, b1, b2⟩ := I
+  obtain ⟨S1, F1, t1, b1, b2, sz⟩ := I
   obtain ⟨_, hos, hinvT, hsk, F⟩ := H.2 gw1 rfl S1
   subst hos
   exact ⟨⟨gzrd_stepPre_of_post F.1, frozenGzReadStepPost_trans (gzrd_own_isSome hstep0) F1 F,
-    fun hi => hinvT (t1 hi), b1, b2⟩, rfl, hsk⟩
+    fun hi => hinvT (t1 hi), b1, b2, gzrd_skipSzOK_step sz F1.1.2.2.1 (Or.inl (H.1.2 gw1.gzBid rfl).1)⟩, rfl, hsk⟩
 
 /-- One `gz_fetch` call (coherent post), with `skip > 0` at the call. -/
 theorem gzrd_skipInv_fetch {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -171,15 +189,17 @@ theorem gzrd_skipInv_fetch {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (H : Zlib.Proof.Gzread.FrozenGzFetchPostCoh prog gEnv m0 os0 m1 os1 [.ptr gw1.gzBid 0] rv m2 os2) :
     ∃ r gw2, rv = .int .i32 r ∧ Zlib.Proof.Gzread.GzrFetchPostW prog gEnv m0 os0 m1 os1 gw1 r gw2 m2 os2 ∧
       GzrdSkipInv prog gEnv m0 os0 m os gw m2 os2 gw2 := by
-  obtain ⟨S1, F1, t1, b1, b2⟩ := I
+  obtain ⟨S1, F1, t1, b1, b2, sz⟩ := I
   obtain ⟨r, gw2, hrv, W, F⟩ := H gw1 rfl S1
   obtain ⟨_, hposE, _, hinvT, _, w6, w7, _⟩ := id W
   have hpl := gzrd_pos_lt_of_skip S1.2.1 hsk hskp
   have hinv2 : GzStateInv prog.tags gEnv m2 gw2 := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, xPos0, _, _, _, _, _, _, _, _, _, _, _, _, f13, _⟩ := S1.2.1
     exact hinvT xPos0 f13 (hpl xPos0 f13)
+  have hszW := W.2.2.2.2.2.2.2.2
+  rw [show gw2.gzBid = gw1.gzBid from F.1.2.2.1] at hszW
   refine ⟨r, gw2, hrv, W, gzrd_stepPre_of_post F.1, frozenGzReadStepPost_trans (gzrd_own_isSome hstep0) F1 F,
-    fun _ => hinv2, fun rb hb => ?_, fun hb => w7 (b2 hb)⟩
+    fun _ => hinv2, fun rb hb => ?_, fun hb => w7 (b2 hb), gzrd_skipSzOK_step sz F1.1.2.2.1 hszW⟩
   obtain ⟨rb1, e1, e2⟩ := b1 rb hb
   obtain ⟨rb2, e3, e4⟩ := w6 rb1 e1
   exact ⟨rb2, e3, Nat.le_trans e4 e2⟩
@@ -195,7 +215,7 @@ theorem gzrd_skipPost_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hX
   have e := GzStateInvBase.gzr_witness_unique hstep0.2.1 hsX.2.1 hX hstep0.2.2.1
   subst e
-  obtain ⟨_, F1, t1, b1, b2⟩ := I
+  obtain ⟨_, F1, t1, b1, b2, _⟩ := I
   exact ⟨r, gw1, rfl, hr, t1, hsk0, b1, b2, F1⟩
 
 /-! ## 3. Termination measure -/
@@ -402,5 +422,87 @@ noncomputable def gzrdSkipSpecFrozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
   gzrdWeakenPostPre S (fun _ _ _ _ _ _ hp h => gzr_skipFrozen_of_coh hp h)
     (fun hslot hp hpo => gzrd_skipPostFrozen_stack hslot hp hpo)
     (fun hslot hp hpo => gzrd_skipPostFrozen_drop hslot (gzrd_skipPostFrozen_stack hslot hp hpo).2.1 hp hpo)
+
+/-! ## 5. The strengthened post: `size` unchanged or was `0`, and `ret = -1 → x.have' = 0`
+(with `FrozenGzSkipPostCoh`'s `ret = 0 → skip' = 0` this exports `skip ≠ 0 → x.have = 0`) -/
+
+def GzrdSkipSzPost (tags : TypeEnv) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  ∀ gz, args = [.ptr gz 0] → GzrdSkipSzOK tags gz m m' ∧
+    (∀ r : BitVec 32, ret = .int .i32 r → r.toInt = -1 →
+      readNatField? tags m' (.ptr gz 0) "gzFile_s" "have" = some 0)
+
+def FrozenGzSkipPostCohSz (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenGzSkipPostCoh prog gEnv m0 os0 m os args ret m' os' ∧ GzrdSkipSzPost prog.tags m args ret m'
+
+theorem gzrd_skipPostSz_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {gw : GzWitness} {m1 : Mem} {os1 : OSState} {gw1 : GzWitness} {r : BitVec 32}
+    (hstep0 : GzReadStepPre prog gEnv m0 os0 m os gw)
+    (I : GzrdSkipInv prog gEnv m0 os0 m os gw m1 os1 gw1) (hr : r.toInt = 0 ∨ r.toInt = -1)
+    (hsk0 : r.toInt = 0 → readIntField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "skip" = some 0)
+    (hh : r.toInt = -1 → readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" "have" = some 0) :
+    FrozenGzSkipPostCohSz prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 r) m1 os1 := by
+  refine ⟨gzrd_skipPost_of_inv hstep0 I hr hsk0, fun gz hgz => ?_⟩
+  simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hgz
+  subst hgz
+  exact ⟨I.2.2.2.2.2, fun r' hr' h1 => by cases hr'; exact hh h1⟩
+
+theorem gzrd_skipPostSz_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
+    (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
+    (hpo : FrozenGzSkipPostCohSz prog gEnv m0 os0 m os args rv m1 os') :
+    FrozenGzSkipPostCohSz prog gEnv m0 os0 m os args rv m2 os' := by
+  refine ⟨gzrd_skipPostCoh_ext hle hblks hpo.1, fun gz hgz => ?_⟩
+  obtain ⟨a, b⟩ := hpo.2 gz hgz
+  refine ⟨?_, fun r hr h1 => (readNatField?_congr_block _ (hblks _)).trans (b r hr h1)⟩
+  rcases a with e | z
+  · exact Or.inl ((readNatField?_congr_block _ (hblks _)).trans e)
+  · exact Or.inr z
+
+theorem gzrd_skipPostSz_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m)
+    (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
+    (hp : GzSkipPre prog gEnv m0 os0 m_clean os args)
+    (hpo : FrozenGzSkipPostCohSz prog gEnv m0 os0 m os args rv m_after os') :
+    FrozenGzSkipPostCohSz prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+  refine ⟨gzrd_skipPostCoh_drop hslot hstk hp hpo.1, fun gz hgz => ?_⟩
+  obtain ⟨gw0, hargs0, hst0, _⟩ := hp
+  have e0 : gz = gw0.gzBid := by
+    rw [hargs0] at hgz; simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hgz; exact hgz.symm
+  subst e0
+  obtain ⟨gblk, hgb, _⟩ := hst0.2.1.2.1
+  have hnb : gw0.gzBid ∉ bs := hslot.not_mem_of_some hgb
+  have hag : m.blocks gw0.gzBid = m_clean.blocks gw0.gzBid := hslot.agree _ hnb
+  have hdr : (dropBlks m_after bs).blocks gw0.gzBid = m_after.blocks gw0.gzBid := dropBlks_blocks_not_mem _ _ hnb
+  obtain ⟨a, b⟩ := hpo.2 _ hgz
+  refine ⟨?_, fun r hr h1 => (readNatField?_congr_block _ hdr).trans (b r hr h1)⟩
+  rcases a with e | z
+  · exact Or.inl (by rw [readNatField?_congr_block _ hdr, e, readNatField?_congr_block _ hag])
+  · exact Or.inr (by rw [← readNatField?_congr_block _ hag]; exact z)
+
+/-- `gz_skip` against the strengthened post, from a `vcFnSafeSplit` proof of its body. -/
+noncomputable def gzrdSkipSpecSzOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)) (cfgS cfgT : AnnConfig)
+    (hvc : vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gz_skip
+      (annotateCStmt cfgS gzreadTU_fn_gz_skip.body) (annotateCStmt cfgT gzreadTU_fn_gz_skip.body)
+      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCohSz prog gEnv m0 os0)) :
+    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_skip
+      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCohSz prog gEnv m0 os0) :=
+  FrozenCallSafeSpec.of_vcFnSafeSplit_local specs gzreadTU_fn_gz_skip
+    (annotateCStmt cfgS gzreadTU_fn_gz_skip.body) (annotateCStmt cfgT gzreadTU_fn_gz_skip.body) _ _
+    h.prog_fns_gz_skip (erase_annotateCStmt _ _) (erase_annotateCStmt _ _) gzrd_skip_params_scalar (Or.inl rfl)
+    gzrd_skipPostSz_ext gzrd_skipPre_mono (fun hslot hp hpo => gzrd_skipPostCoh_stack hslot hp hpo.1)
+    (fun hslot hp hpo => gzrd_skipPostSz_drop hslot (gzrd_skipPostCoh_stack hslot hp hpo.1).2.1 hp hpo) hvc
+
+/-- The coherent `gz_skip` spec from the strengthened one. -/
+noncomputable def gzrdSkipCohOfSz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
+    (S : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_skip
+      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCohSz prog gEnv m0 os0)) :
+    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_skip
+      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCoh prog gEnv m0 os0) :=
+  gzrdWeakenPostPre S (fun _ _ _ _ _ _ _ h => h.1) (fun hslot hp hpo => gzrd_skipPostCoh_stack hslot hp hpo)
+    (fun hslot hp hpo => gzrd_skipPostCoh_drop hslot (gzrd_skipPostCoh_stack hslot hp hpo).2.1 hp hpo)
 
 end Zlib.Proof.GzreadRd

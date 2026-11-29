@@ -109,14 +109,7 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
       ∀ J : SymState → Prop, (∀ m'', IfPostQ ctx rv m'' os' → J (ifTailSt ctx rv m'' os')) →
         vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
           { ifLeaveK kp.onReturn with normal := J } (ifTailSt ctx rv m os') ((ifLeaveAnn.drop 7).take 2))
-    (hgS : ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
-      IfMsgStrE ctx s.mem ∧
-      (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
-        StreamAccumulatorsInit ctx.prog.tags s.mem ctx.strm) ∧
-      readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
-        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
-      (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
-        s.mem.blocks b = ctx.mIn.blocks b))
+    (hgS : IfGS ctx)
     (hgU : ∀ s rv sf sv m' os', IfCore ctx rv (restoreFields rv sf) sv s →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os' →
       ctx.iw.win?.isSome = true →
@@ -164,8 +157,8 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
           { ifLeaveK kp.onReturn with normal := J } (ifTailSt ctx rv mF os') ((ifLeaveAnn.drop 7).take 2) := by
   intro s rv sf sv m' os' mF hc hok hinv hmsg hres hlf hhd hupd hch hr1 hr2 hr3 J hJ
   obtain ⟨m1, m2, h1, h2, h3⟩ := hch
-  obtain ⟨hstr, hacc, hhead, hout⟩ := hgS s rv sf sv hc
-  have q0 := ifq_start hc hinv hmsg hres hlf.2.2 hstr hacc hhead hout
+  obtain ⟨hstr, hacc, hhead, hout⟩ := ifgs_full hgS hc hlf
+  have q0 := ifq_start hc hinv hmsg hres hlf.2.2 hstr hacc hhead hout (ifq_ws_of hc hlf)
   rcases hupd with ⟨rfl, rfl, _⟩ | ⟨hwc, hpo⟩
   · exact hvc s rv sf sv mF s.os hc hok (q0.step_totals h1 h2 h3 hr1 hr2 hr3) J
       (fun m'' hq => hJ m'' (Or.inl hq))
@@ -176,6 +169,7 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
     | some w =>
       have hh' := hgU s rv sf sv m' os' hc hpo (by rw [hw]; rfl)
       obtain ⟨q1, hos⟩ := q0.step_upd (by rw [hw]; rfl) hpo rfl hh'
+        (fun hl hw0 => (ifws_noWin hc hwc hlf hl hw0).elim)
       subst hos
       exact hvc s rv sf sv mF s.os hc hok (q1.step_totals h1 h2 h3 hr1 hr2 hr3) J
         (fun m'' hq => hJ m'' (Or.inl hq))
@@ -184,20 +178,14 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
 /-- `hmgap` of `ifp_hmem` from the restored-state gaps (`hgS`) and G32 after a failed
 `updatewindow` (`hgUf`: `state->head` survives). -/
 theorem ifq_hmgap {ctx : IfCtx}
-    (hgS : ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
-      IfMsgStrE ctx s.mem ∧
-      (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
-        StreamAccumulatorsInit ctx.prog.tags s.mem ctx.strm) ∧
-      readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
-        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
-      (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
-        s.mem.blocks b = ctx.mIn.blocks b))
+    (hgS : IfGS ctx)
     (hgUf : ∀ s rv sf sv (r : BitVec 32) m' os', IfCore ctx rv (restoreFields rv sf) sv s →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
       r ≠ 0 →
       readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
         readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head") :
     ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+      IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
       r ≠ 0 → MemMutRange m' m3 ctx.iw.stBid 8 (8 + 4) →
@@ -208,8 +196,8 @@ theorem ifq_hmgap {ctx : IfCtx}
         readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
       (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
         m3.blocks b = ctx.mIn.blocks b) := by
-  intro s rv sf sv r m' os' m3 hc hinv hupd hr hmut
-  obtain ⟨hstr, hacc, _, hout⟩ := hgS s rv sf sv hc
+  intro s rv sf sv r m' os' m3 hc hlf hinv hupd hr hmut
+  obtain ⟨hstr, hacc, _, hout⟩ := ifgs_full hgS hc hlf
   have hh' := hgUf s rv sf sv r m' os' hc hupd hr
   obtain ⟨_, sb2, soff2, iw2, mb, alloced, hhd2, hiw2, heff, hmb, _⟩ := hupd
   have h2 : Val.ptr ctx.sb ctx.soff = .ptr sb2 soff2 := by simpa [ifUpdArgs, IfCtx.strm] using hhd2

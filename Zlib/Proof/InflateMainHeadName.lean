@@ -368,7 +368,8 @@ theorem strElse_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
     have hc' := hc.step_head_mut hmut hhb hsome
     have hho' := hstep hho hptr hmut rfl rfl hnull
     refine hk _ (hdr_step h hc' rfl h.lo h.hi (IfMsgOk.step_head h.msg hmut hhb) hho'
-      (Nat.le_refl _) (Nat.le_refl _) rfl rfl)
+      (Nat.le_refl _) (Nat.le_refl _) rfl rfl
+      (hofr := HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm)))
   · rename_i hnp; exact absurd (by decide) hnp
 
 end Zlib.Proof.InflateMain

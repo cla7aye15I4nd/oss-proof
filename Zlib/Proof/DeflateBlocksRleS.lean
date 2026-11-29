@@ -106,7 +106,7 @@ theorem deflateRleVC_ofS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [vcStmtListGen_cons_mk]
   apply vcStmtGen_forLoop_intro
   · exact ⟨rfl, rfl, fun _ _ => rfl, ⟨_, rfl⟩, stBid, flush, rfl, rfl, hp, blockPostComposes_refl, rfl,
-      (fun x hx => by simp only [rleScratch, List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl | rfl | rfl <;> exact ⟨_, _, _, rfl, rfl⟩)⟩
+      (fun x hx => by simp only [rleScratch, List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl | rfl | rfl <;> exact ⟨_, _, _, rfl, rfl⟩), dbK3_G_of_ne (by decide)⟩
   · intro n s1 hinv
     exact hbody _ _ s1 n stBid flush rfl rfl rfl rfl hinv (fun s2 h1 h2 => ⟨h1, h2⟩) (fun s2 h1 h2 => ⟨h1, h2⟩)
       (fun s2 hb => htail _ _ s2 stBid flush rfl rfl rfl rfl hb (fun rv m' os' h => h)) (fun rv m' os' h => h)
@@ -264,7 +264,7 @@ theorem rleTailGlue_of_finishS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
   intro s0 r m os stBid flush hl1 hl2 hr0 hs0 hbrk
-  obtain ⟨hos, _, hregs, stBid', flush', sb, soff, hl1', hl2', hpre2, hcomp, hlk0, hstrm0, hai0, hfl0⟩ := hbrk
+  obtain ⟨hos, _, hregs, stBid', flush', sb, soff, hl1', hl2', hpre2, hcomp, hlk0, hstrm0, hai0, hfl0, -⟩ := hbrk
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -598,7 +598,7 @@ theorem rleS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     RleS1VCS prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hinv hN hB hR
   have hok_d := internalStateLayoutOK_of_init h
-  obtain ⟨hos, hstk, hregs, hbfx, stBid', flush', hl1', hl2', hpre, hcomp, hk, hty⟩ := id hinv
+  obtain ⟨hos, hstk, hregs, hbfx, stBid', flush', hl1', hl2', hpre, hcomp, hk, hty, -⟩ := id hinv
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -752,13 +752,13 @@ theorem rleS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rw [SymState.exitBlock_self_bl _ rfl rfl]
         have hf0 : flush.toInt ≠ 0 := fun hf => hnot ⟨hf, by omega⟩
         exact hB _ rfl rfl ⟨hos, hstk, hregs, dw.stBid, flush, sbf, sofff, hl1, hl2, hos0 ▸ hpre1, hcomp1,
-          by rw [r_lkf', hz1], hstrm_m1, by rw [r_aif', hprog.resolve_left (by omega)], hf0⟩
+          by rw [r_lkf', hz1], hstrm_m1, by rw [r_aif', hprog.resolve_left (by omega)], hf0, dbK3_G_of_ne (by decide)⟩
       · rw [cmpOrd_eq_false (by omega)]
         refine vcBranch_zero_fb ?_
         show K.normal (SymState.exitBlock _ r.length stk.length)
         rw [SymState.exitBlock_self_bl _ rfl rfl]
         exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hos0 ▸ hpre1, hcomp1,
-          ⟨look5, r_lkf', by omega⟩, hmeas1, ⟨hwOk_of_fill hpo r_lkf' (by omega), fun hc => absurd hc (by decide)⟩, hty⟩
+          ⟨look5, r_lkf', by omega⟩, hmeas1, ⟨hwOk_of_fill hpo r_lkf' (by omega), fun hc => absurd hc (by decide)⟩, hty, dbK3_G_of_ne (by decide)⟩
     by_cases hle5 : look5 ≤ 258
     · rw [cmpOrd_le_true (by omega)]
       refine vcBranch_one_fb ?_
@@ -779,7 +779,7 @@ theorem rleS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact vcBranch_zero_fb (vcBranch_zero_fb (hrest (fun hc => hle5 hc.2)))
   · rw [cmpOrd_le_false (by omega)]
     refine vcBranch_zero_fb ?_
-    exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hpre, hcomp, ⟨look, hlk, by omega⟩, hk.symm, ⟨hwOk_of_pre hpre hlk (by omega), fun hc => absurd hc (by decide)⟩, hty⟩
+    exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hpre, hcomp, ⟨look, hlk, by omega⟩, hk.symm, ⟨hwOk_of_pre hpre hlk (by omega), fun hc => absurd hc (by decide)⟩, hty, dbK3_G_of_ne (by decide)⟩
 
 /-- `deflate_rle` as a `FrozenCallSpec` from `h`, `userExt`, the two callee specs, the scan annotation
 and the single narrowed obligation `RleRestVCS` (scan, match/literal arms, in-loop `FLUSH_BLOCK`). -/
@@ -867,7 +867,7 @@ theorem rleRestVC_ofS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {use
   rintro s2 ⟨hl, hs, he⟩
   obtain ⟨r, stk, m, os⟩ := s2
   rw [vcStmtListGen_singleton_mk, rleS6_shapeS, vcStmtGen_ifStmt_none_mk]
-  obtain ⟨hos, hstk, hregs, stBid', flush', bfv, hl1', hl2', hbf, hpre, hcomp, hmeas, hz, hnz, hty⟩ := id he
+  obtain ⟨hos, hstk, hregs, stBid', flush', bfv, hl1', hl2', hbf, hpre, hcomp, hmeas, hz, hnz, hty, -⟩ := id he
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -883,7 +883,7 @@ theorem rleRestVC_ofS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {use
   refine ⟨fun hne => hF K s0 _ n stBid flush bfv hl1 hl2 hr0 hs0 he hbf (fun h0 => hne (key.mp h0))
       (fun s3 h1 h2 hm hi => hN s3 (h1.trans hl) (h2.trans hs) hm hi) hR, fun hz0 => ?_⟩
   have hb0 : bfv = 0 := by simpa using hz0
-  exact hN _ hl hs hmeas ⟨hos, hstk, hregs, ⟨_, hbf⟩, stBid, flush, hl1, hl2, hz (key.mpr hb0), hcomp, rfl, hty⟩
+  exact hN _ hl hs hmeas ⟨hos, hstk, hregs, ⟨_, hbf⟩, stBid, flush, hl1, hl2, hz (key.mpr hb0), hcomp, rfl, hty, dbK3_G_of_ne (by decide)⟩
 
 /-- Narrowed semantic obligation for the in-loop `FLUSH_BLOCK(s, 0)`: from a post-emission state with
 `bflush != 0`, the `FLUSH_BLOCK` obligations `FlushBlockObl` hold for the loop continuation. -/
@@ -918,7 +918,7 @@ theorem rleFlushBlockVC_of_glueS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
 theorem rleFlushGlue_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) : RleFlushGlueS prog gEnv m0 os0 := by
   intro K s0 r m os n stBid flush bfv hl1 hl2 hr0 hs0 hem hbf hbf0 hN hR
-  obtain ⟨hos, _, hregs, stBid', flush', bfv', hl1', hl2', hbf', hFP, hcomp, hmeas, _, hnz, hty⟩ := hem
+  obtain ⟨hos, _, hregs, stBid', flush', bfv', hl1', hl2', hbf', hFP, hcomp, hmeas, _, hnz, hty, -⟩ := hem
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -941,7 +941,7 @@ theorem rleFlushGlue_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (fun _ _ _ hl => absurd hl (by decide))
   · have hle := blockLoopMeas_step_le (stk := []) (stk' := []) (os3 := s0.os) (os' := s0.os) hs_r hstep hlk
     refine hN _ rfl rfl (by omega) ⟨rfl, hs0.symm, hregs, ⟨_, hbf⟩, stBid, flush, hl1, hl2, hpre2,
-      fun _ _ _ hh => hcomp _ _ _ (deflateBlockPost_of_step hFP hstep hh), rfl, hty⟩
+      fun _ _ _ hh => hcomp _ _ _ (deflateBlockPost_of_step hFP hstep hh), rfl, hty, dbK3_G_of_ne (by decide)⟩
   · exact hR _ _ _ (hcomp _ _ _ (deflateBlockPost_of_step hFP hstep
       (blockPost_refl_of_step (hslkX := hsl) hstep hao (Or.inl (by decide)) (fun h => absurd h (by decide)))))
 

@@ -46,7 +46,7 @@ theorem ln_mk_head {ctx : IfCtx} {rv rvX : IfRegs} {sf sfX : IfFields} {sv svX :
     (hinv8 : InflateStateInv ctx.prog.tags ctx.gEnv s8.mem ctx.strm ctx.iw)
     (hmr' : 16181 ≤ sfX.mode.toNat ∧ sfX.mode.toNat ≤ 16209 ∧ sfX.mode.toNat ≠ 16185)
     (hret' : sfX.mode.toNat ≠ M_BAD → rvX.ret = .int .i32 0)
-    (hout : rvX.out = rv.out) (hhv : rvX.have_ ≤ rv.have_)
+    (hout : rvX.out = rv.out) (hlft : rvX.left = rv.left) (hhv : rvX.have_ ≤ rv.have_)
     (hhead : sfX.head = sf.head) (hws : sfX.wsize = sf.wsize)
     (hfrB8 : ∀ b, b ≠ ctx.iw.stBid → b ≠ ctx.hereBid → b ≠ ctx.lastBid → s8.mem.blocks b = s.mem.blocks b) :
     IfHead ctx rvX sfX svX s8 := by
@@ -58,7 +58,7 @@ theorem ln_mk_head {ctx : IfCtx} {rv rvX : IfRegs} {sf sfX : IfFields} {sv svX :
     obtain ⟨_, _, sblk, hinj, hsb, _⟩ := ctx.htc0; cases hinj; rw [hsb]; rfl
   have hsb8 : s8.mem.blocks ctx.sb = s.mem.blocks ctx.sb :=
     hfrB8 _ (fun e => ctx.sb_ne_st e) (hsbne _ hsb_in).1 (hsbne _ hsb_in).2
-  have hmsg8 : IfMsgOk ctx s8.mem := IfMsgOk.of_pres hh.msg hsb8
+  have hg8 : ∀ b blk, s.mem.blocks b = some blk → blk.kind = .global → s8.mem.blocks b = s.mem.blocks b :=
     (fun b blk hb hk => by
       by_cases hp : blk.perm = .ro
       · have hs := dx_glob_safe hc hb hk hp
@@ -71,8 +71,10 @@ theorem ln_mk_head {ctx : IfCtx} {rv rvX : IfRegs} {sf sfX : IfFields} {sv svX :
             subst e
             obtain ⟨_, _, ⟨⟨lblk, hlb, _, _, _, lkind, _⟩, _⟩⟩ := hc.stk_at
             rw [hlb] at hb; cases hb; rw [lkind] at hk; cases hk))
+  have hmsg8 : IfMsgOk ctx s8.mem := IfMsgOk.of_pres hh.msg hsb8 hg8
   exact tl_head_mk2 hh hmr hc8 hinv8 hmsg8 hmr' hret' hout hhv hhead hws
-    (fun b h1 _ h3 => hfrB8 b h1 (hsbne b h3).1 (hsbne b h3).2) (hh.lf.2.2.of_sb_eq hsb8)
+    (fun b h1 _ h3 => hfrB8 b h1 (hsbne b h3).1 (hsbne b h3).2) (hh.lf.2.2.of_sb_eq hsb8) hlft
+    (tl_mc_of_pres hh hsb8 hg8)
 
 theorem ln_meas_lt {m m' l h b h' b' : Nat} (hm : 16199 ≤ m ∧ m ≤ 16205)
     (hm' : ifTerminal m' = false) (hr' : ifRank m' ≤ 3)

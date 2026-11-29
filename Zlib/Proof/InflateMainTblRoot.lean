@@ -71,7 +71,12 @@ theorem tl_leave_here {ctx : IfCtx} {rv rv' : IfRegs} {sf : IfFields} {sv sv' : 
       rw [hhb] at hb; cases hb; rw [hkind] at hk; cases hk))
   refine ⟨rv', sf, sv', hc', hinv', ⟨?_, ?_⟩, hmsg',
     ⟨0, a1.trans hret, fun _ => Or.inl h0, Or.inl rfl⟩, ?_,
-    IfLeaveFacts.step hh.lf (Or.inl (by omega)) rfl (IfTotals.of_sb_eq hh.lf.2.2 hsbeq)⟩
+    IfLeaveFacts.step hh.lf (Or.inl (by omega)) rfl (IfTotals.of_sb_eq hh.lf.2.2 hsbeq)
+      (tl_ou_mIn hh.lf.1.2.1 a7 (fun b _ _ hs => hblk b (hne_mIn b hs)))
+      (hh.lf.1.2.2.congr (readField?_congr_block _ hsbeq) (fun b blk hb hk _ => hblk b (fun he => by
+        subst he
+        obtain ⟨_, ⟨⟨hblk', hhb, _, _, _, hkind, _⟩, _⟩, _⟩ := hh.core.stk_at
+        rw [hhb] at hb; cases hb; rw [hkind] at hk; cases hk)))⟩
   · intro hm0' hb0' hhv
     exact absurd (by omega) (hnoin hm0' hb0')
   · intro hlt; rw [a5, hout_eq] at hlt; exact absurd hlt (Nat.lt_irrefl _)

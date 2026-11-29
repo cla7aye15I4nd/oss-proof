@@ -124,6 +124,159 @@ theorem hwOkExtra_of_fill {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
 def rleScratch : List String := ["bflush", "prev", "scan", "strend"]
 def fastScratch : List String := ["bflush", "hash_head"]
 
+/-- The hash fields M21 asks `_tr_flush_block`'s post to keep. -/
+def dbK3_hashFields : List String := ["head", "prev", "ins_h", "hash_size", "hash_bits", "hash_mask", "hash_shift"]
+
+/-- M21, as a named premise on the `_tr_flush_block` parameter: every post leaves the hash fields unchanged. -/
+def dbK3_TfbHash (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState),
+    FrozenTrFlushBlockPost prog gEnv m0 os0 m os args ret m' os' →
+    ∀ stBid, args.head? = some (.ptr stBid 0) →
+    ∀ fld, fld ∈ dbK3_hashFields →
+      readField? prog.tags m' (.ptr stBid 0) "internal_state" fld =
+        readField? prog.tags m (.ptr stBid 0) "internal_state" fld
+
+/-- M11 at the head block the state points to (same content as `FastM11At`). -/
+def dbK3_M11At (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  ∃ (hb : BlockId) (sblk hblk : Block),
+    readField? tags m (.ptr stBid 0) "internal_state" "head" = some (.ptr hb 0) ∧
+    m.blocks stBid = some sblk ∧ sblk.kind = .heap ∧ m.blocks hb = some hblk ∧ hblk.kind = .heap ∧
+    ∀ ss look hsize,
+      readNatField? tags m (.ptr stBid 0) "internal_state" "strstart" = some ss →
+      readNatField? tags m (.ptr stBid 0) "internal_state" "lookahead" = some look →
+      readNatField? tags m (.ptr stBid 0) "internal_state" "hash_size" = some hsize →
+      ∀ i < hsize, ∃ hv : BitVec 16,
+        Sem.readVal tags m hb (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+        (hv.toNat = 0 ∨ hv.toNat + 3 ≤ ss + look)
+
+/-- M11 through `fill_window`, as a named premise on the `fill_window` parameter. -/
+def dbK3_FillM11 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (m : Mem) (os : OSState) (stBid : BlockId) (m1 : Mem) (os1 : OSState),
+    FillWindowPost2 prog gEnv m0 os0 m os [.ptr stBid 0] .void m1 os1 →
+    dbK3_M11At prog.tags m stBid → dbK3_M11At prog.tags m1 stBid
+
+def dbK3_Ante (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  dbK3_FillM11 prog gEnv m0 os0 ∧ dbK3_TfbHash prog gEnv m0 os0
+
+/-- Ghost M11 conjunct of the fast loop predicates (vacuous for rle / huff). -/
+def dbK3_G (sc : List String) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 s2 : SymState)
+    (stBid : BlockId) : Prop :=
+  sc = fastScratch → dbK3_Ante prog gEnv m0 os0 → dbK3_M11At prog.tags s0.mem stBid →
+    dbK3_M11At prog.tags s2.mem stBid
+
+
+/-- M11 holds outright when `lookahead ≥ 2` (strict-head clause: `hv < strstart`, so `hv + 3 ≤ strstart + 2`). -/
+theorem dbK3_m11_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {dw : DeflateWitness}
+    {lvl : Int} {look : Nat}
+    (hinv : DeflateStateInv tags gEnv m strmPtr dw)
+    (hlvl : readIntField? tags m (.ptr dw.stBid 0) "internal_state" "level" = some lvl) (hlvl0 : lvl ≠ 0)
+    (hlk : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some look) (h2 : 2 ≤ look) :
+    dbK3_M11At tags m dw.stBid := by
+  obtain ⟨sblk, hsb, hk, _⟩ := hinv.1.2.1
+  rcases hinv with ⟨hcore, _, hstrict, _⟩
+  rcases hcore.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨wbits, wsize, wmask, winSize, w1, w2, w3, w4, w5, w6, w7, w8,
+    w9, w10, w11, w12, w13, w14, w15, hh,
+    bsS, mlS, pmS, maS, ssS, msS, lkS, plS, mcS, mlzS, gmS, nmS, insS, slS, hwS, wblk,
+    q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15,
+    e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, wb, wbytes⟩
+  obtain ⟨_, _, _, _, _, hblk, _, _, _, _, _, _, _, _, _, _, _, _, f6, hmb, k1, _⟩ := hh
+  rcases hcore.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨gzidx, method, lastFlush, level, strategy, rg, rm, eme, r3, r5, l1, l2,
+    r6, l3, l4⟩
+  have elv : level = lvl := Option.some.inj (r5.symm.trans hlvl)
+  subst elv
+  obtain ⟨matches_, rmt⟩ : ∃ mt, readNatField? tags m (.ptr dw.stBid 0) "internal_state" "matches" = some mt := by
+    rcases hcore.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, mt, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, _, rmt, _⟩
+    exact ⟨mt, rmt⟩
+  refine ⟨dw.headBid, sblk, hblk, f6, hsb, hk, hmb, k1, fun ss look' hsize hss hlk' hhs i hi => ?_⟩
+  have el : look' = look := Option.some.inj (hlk'.symm.trans hlk)
+  subst look'
+  have ess : ssS = ss := Option.some.inj (q5.symm.trans hss)
+  subst ess
+  obtain ⟨hh1, _⟩ := hstrict level matches_ hsize wsize ssS insS r5 rmt hhs w2 q5 q13
+  obtain ⟨hv, hrd, hc⟩ := hh1 (Or.inl hlvl0) i hi
+  exact ⟨hv, hrd, by omega⟩
+
+/-- M11 transfers along a step that keeps the head pointer, the head block, `hash_size` and
+`strstart + lookahead` (or raises the horizon), and keeps the state block a heap block. -/
+theorem dbK3_m11_of_frame {tags : TypeEnv} {m m' : Mem} {stBid : BlockId}
+    (h : dbK3_M11At tags m stBid)
+    (hhd : readField? tags m' (.ptr stBid 0) "internal_state" "head" =
+      readField? tags m (.ptr stBid 0) "internal_state" "head")
+    (hhs : readField? tags m' (.ptr stBid 0) "internal_state" "hash_size" =
+      readField? tags m (.ptr stBid 0) "internal_state" "hash_size")
+    (hT : ∀ ss look ss' look', readNatField? tags m (.ptr stBid 0) "internal_state" "strstart" = some ss →
+      readNatField? tags m (.ptr stBid 0) "internal_state" "lookahead" = some look →
+      readNatField? tags m' (.ptr stBid 0) "internal_state" "strstart" = some ss' →
+      readNatField? tags m' (.ptr stBid 0) "internal_state" "lookahead" = some look' → ss + look ≤ ss' + look')
+    (hreads : ∃ ss look, readNatField? tags m (.ptr stBid 0) "internal_state" "strstart" = some ss ∧
+      readNatField? tags m (.ptr stBid 0) "internal_state" "lookahead" = some look)
+    (hblk : ∀ hb, readField? tags m (.ptr stBid 0) "internal_state" "head" = some (.ptr hb 0) →
+      m'.blocks hb = m.blocks hb)
+    (hst : ∀ sblk, m.blocks stBid = some sblk → sblk.kind = .heap →
+      ∃ sblk', m'.blocks stBid = some sblk' ∧ sblk'.kind = .heap) :
+    dbK3_M11At tags m' stBid := by
+  obtain ⟨hb, sblk, hblk0, hhd0, hsb, hk, hhb, hk2, hm⟩ := h
+  obtain ⟨sblk', hsb', hk'⟩ := hst sblk hsb hk
+  have hbe := hblk hb hhd0
+  refine ⟨hb, sblk', hblk0, hhd.trans hhd0, hsb', hk', hbe.trans hhb, hk2, fun ss' look' hsize hss' hlk' hhs' i hi => ?_⟩
+  obtain ⟨ss, look, q1, q2⟩ := hreads
+  have hle := hT ss look ss' look' q1 q2 hss' hlk'
+  have hhs0 : readNatField? tags m (.ptr stBid 0) "internal_state" "hash_size" = some hsize := by
+    unfold readNatField? at hhs' ⊢; rw [← hhs]; exact hhs'
+  obtain ⟨hv, hrd, hc⟩ := hm ss look hsize q1 q2 hhs0 i hi
+  refine ⟨hv, by rw [readVal_eq_of_blocks_eq tags hbe]; exact hrd, ?_⟩
+  rcases hc with h0 | h3
+  · exact Or.inl h0
+  · right; omega
+
+
+/-- The return-side ghost: M11 at the function entry memory gives M11 at the returned memory. -/
+def dbK3_GM (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (me m' : Mem) (stBid : BlockId) : Prop :=
+  dbK3_Ante prog gEnv m0 os0 → dbK3_M11At prog.tags me stBid → dbK3_M11At prog.tags m' stBid
+
+theorem dbK3_head_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m strmPtr dw) :
+    readField? tags m (.ptr dw.stBid 0) "internal_state" "head" = some (.ptr dw.headBid 0) := by
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhash, _⟩
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, f6, _⟩ := hhash
+  exact f6
+
+/-- M11 along a step of the state with a known witness: head field, `hash_size` and the head block kept,
+the horizon `strstart + lookahead` not decreasing. -/
+theorem dbK3_m11_frameD {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {strmPtr : Val} {dw : DeflateWitness}
+    {ss look ss' look' : Nat}
+    (hinv : DeflateStateInv tags gEnv m strmPtr dw) (h : dbK3_M11At tags m dw.stBid)
+    (hhd : readField? tags m' (.ptr dw.stBid 0) "internal_state" "head" =
+      readField? tags m (.ptr dw.stBid 0) "internal_state" "head")
+    (hhs : readField? tags m' (.ptr dw.stBid 0) "internal_state" "hash_size" =
+      readField? tags m (.ptr dw.stBid 0) "internal_state" "hash_size")
+    (q1 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
+    (q2 : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some look)
+    (q1' : readNatField? tags m' (.ptr dw.stBid 0) "internal_state" "strstart" = some ss')
+    (q2' : readNatField? tags m' (.ptr dw.stBid 0) "internal_state" "lookahead" = some look')
+    (hle : ss + look ≤ ss' + look')
+    (hblk : m'.blocks dw.headBid = m.blocks dw.headBid)
+    (hst : ∃ sblk : Block, m'.blocks dw.stBid = some sblk ∧ sblk.kind = .heap) :
+    dbK3_M11At tags m' dw.stBid := by
+  refine dbK3_m11_of_frame h hhd hhs (fun a b c d r1 r2 r3 r4 => ?_) ⟨ss, look, q1, q2⟩ (fun hb hh => ?_)
+    (fun _ _ _ => hst)
+  · rw [q1, Option.some.injEq] at r1; rw [q2, Option.some.injEq] at r2
+    rw [q1', Option.some.injEq] at r3; rw [q2', Option.some.injEq] at r4
+    subst r1 r2 r3 r4; exact hle
+  · have e := Option.some.inj (hh.symm.trans (dbK3_head_of_inv hinv))
+    injection e with e1
+    subst e1; exact hblk
+
+theorem dbK3_G_of_ne {sc : List String} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s2 : SymState}
+    {stBid : BlockId} (h : sc ≠ fastScratch) : dbK3_G sc prog gEnv m0 os0 s0 s2 stBid :=
+  fun e => absurd e h
+
+theorem dbK3_G_of_mem {sc : List String} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 s1 s2 : SymState}
+    {stBid : BlockId} (hg : dbK3_G sc prog gEnv m0 os0 s0 s1 stBid) (he : s2.mem = s1.mem) :
+    dbK3_G sc prog gEnv m0 os0 s0 s2 stBid :=
+  fun a b c => he ▸ hg a b c
+
 def blockLoopInvS (sc : List String) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :
     SymState → Nat → SymState → Prop := fun s0 k s1 =>
   s1.os = s0.os ∧ s1.stack = s0.stack ∧
@@ -134,7 +287,7 @@ def blockLoopInvS (sc : List String) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 
     s0.regs.lookup "flush" = some (.int .i32 flush, .int .i32) ∧
     DeflateFastPre2 prog gEnv m0 os0 s1.mem s1.os [.ptr stBid 0, .int .i32 flush] ∧
     BlockPostComposes prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush] s1.mem ∧
-    k = blockLoopMeas prog.tags s1 ∧ ScratchTyped sc s0 s1
+    k = blockLoopMeas prog.tags s1 ∧ ScratchTyped sc s0 s1 ∧ dbK3_G sc prog gEnv m0 os0 s0 s1 stBid
 
 def HuffBreakStateS (sc : List String) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 s2 : SymState) : Prop :=
   s2.os = s0.os ∧ s2.stack = s0.stack ∧
@@ -147,7 +300,7 @@ def HuffBreakStateS (sc : List String) (prog : Prog) (gEnv : Env) (m0 : Mem) (os
     readNatField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "lookahead" = some 0 ∧
     readField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
     readNatField? prog.tags s2.mem (.ptr sb soff) "z_stream_s" "avail_in" = some 0 ∧
-    flush.toInt ≠ 0
+    flush.toInt ≠ 0 ∧ dbK3_G sc prog gEnv m0 os0 s0 s2 stBid
 
 def HuffMidS (sc : List String) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (n : Nat)
     (s2 : SymState) : Prop :=
@@ -161,7 +314,8 @@ def HuffMidS (sc : List String) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSS
     BlockPostComposes prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush] s2.mem ∧
     (∃ look, readNatField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "lookahead" = some look ∧
       1 ≤ look) ∧
-    blockLoopMeas prog.tags s2 = n ∧ HWOkS sc prog.tags s2.mem stBid ∧ ScratchTyped sc s0 s2
+    blockLoopMeas prog.tags s2 = n ∧ HWOkS sc prog.tags s2.mem stBid ∧ ScratchTyped sc s0 s2 ∧
+    dbK3_G sc prog gEnv m0 os0 s0 s2 stBid
 
 def HuffEmittedS (sc : List String) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (n : Nat)
     (s2 : SymState) : Prop :=
@@ -178,7 +332,7 @@ def HuffEmittedS (sc : List String) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 :
     (bfv.toInt ≠ 0 →
       (∃ sn, readNatField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "sym_next" = some sn ∧ 0 < sn) ∧
       ∃ lf, readIntField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∧
-    ScratchTyped sc s0 s2
+    ScratchTyped sc s0 s2 ∧ dbK3_G sc prog gEnv m0 os0 s0 s2 stBid
 
 /-- `deflate_rle` has two loops: `for (;;)` (index 0, `blockLoopInv`) and the run-length
 `do {} while (prev == *++scan && ... && scan < strend)` (index 1, given by the caller). -/

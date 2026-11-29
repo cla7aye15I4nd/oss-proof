@@ -67,7 +67,8 @@ def FastBodyVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt :
       blockLoopInvS fastScratch prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.onContinue s2) →
     (∀ s2, HuffBreakStateS fastScratch prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
     (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
-      [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
+      [.ptr stBid 0, .int .i32 flush] rv m' os' → dbK3_GM prog gEnv m0 os0 s0.mem m' stBid →
+      K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (fastForBodyS prog gEnv m0 os0 insInv insMeas)
 
@@ -115,10 +116,10 @@ theorem deflateFastVC_ofS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [vcStmtListGen_cons_mk]
   apply vcStmtGen_forLoop_intro
   · exact ⟨rfl, rfl, fun _ _ => rfl, ⟨_, rfl⟩, stBid, flush, rfl, rfl, hp, blockPostComposes_refl, rfl,
-      (fun x hx => by simp only [fastScratch, List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl <;> exact ⟨_, _, _, rfl, rfl⟩)⟩
+      (fun x hx => by simp only [fastScratch, List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl <;> exact ⟨_, _, _, rfl, rfl⟩), fun _ _ h => h⟩
   · intro n s1 hinv
     exact hbody _ _ s1 n stBid flush rfl rfl rfl rfl hinv (fun s2 h1 h2 => ⟨h1, h2⟩) (fun s2 h1 h2 => ⟨h1, h2⟩)
-      (fun s2 hb => htail _ _ s2 stBid flush rfl rfl rfl rfl hb (fun rv m' os' h => h)) (fun rv m' os' h => h)
+      (fun s2 hb => htail _ _ s2 stBid flush rfl rfl rfl rfl hb (fun rv m' os' h => h)) (fun rv m' os' h _ => h)
 
 
 def fastS1S (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -160,7 +161,8 @@ def FastS1VCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : E
     (∀ s2, s2.regs.length = s1.regs.length → s2.stack.length = s1.stack.length →
       HuffBreakStateS fastScratch prog gEnv m0 os0 s0 s2 → K.onBreak s2) →
     (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
-      [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
+      [.ptr stBid 0, .int .i32 flush] rv m' os' → dbK3_GM prog gEnv m0 os0 s0.mem m' stBid →
+      K.onReturn rv m' os') →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (fastS1S prog gEnv m0 os0 insInv insMeas)
 
@@ -179,7 +181,8 @@ def FastRestVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt :
       blockLoopMeas prog.tags s2 < n →
       blockLoopInvS fastScratch prog gEnv m0 os0 s0 (blockLoopMeas prog.tags s2) s2 → K.normal s2) →
     (∀ rv m' os', dbA1_FrozenBlockPostO prog gEnv m0 os0 s0.mem s0.os
-      [.ptr stBid 0, .int .i32 flush] rv m' os' → K.onReturn rv m' os') →
+      [.ptr stBid 0, .int .i32 flush] rv m' os' → dbK3_GM prog gEnv m0 os0 s0.mem m' stBid →
+      K.onReturn rv m' os') →
     vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       K s1 (fastS2S prog gEnv m0 os0 insInv insMeas :: fastRest2S prog gEnv m0 os0 insInv insMeas)
 
@@ -266,7 +269,7 @@ theorem fastS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     FastS1VCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hinv hN hB hR
   have hok_d := internalStateLayoutOK_of_init h
-  obtain ⟨hos, hstk, hregs, hbfx, stBid', flush', hl1', hl2', hpre, hcomp, hk, hty⟩ := id hinv
+  obtain ⟨hos, hstk, hregs, hbfx, stBid', flush', hl1', hl2', hpre, hcomp, hk, hty, hg⟩ := id hinv
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -338,6 +341,8 @@ theorem fastS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hrv : rv = .void := hpo.1.1.1
     have hos1 : os1 = os := hpo.1.1.2.1
     subst hrv; subst os1
+    have hgF : dbK3_G fastScratch prog gEnv m0 os0 s0 { regs := r, stack := stk, mem := m1, os := os } dw.stBid :=
+      fun e a c => a.1 _ _ _ _ _ hpo (hg e a c)
     obtain ⟨hstep, hpre1⟩ := fill_step_and_pre2 hpre hpo
     have hos0 : os = s0.os := hos
     have hcomp1 := blockPostComposes_step hcomp (hos0 ▸ hpre) (hos0 ▸ hstep)
@@ -393,6 +398,7 @@ theorem fastS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       simp only [hstk0, SymState.exitFn_of_stack_nil]
       rw [hos0, hK']
       exact hR _ _ _ (hcomp _ _ _ (hos0 ▸ block_fill_needMore_post hpre hpo hpre1 r_lkf' (by omega) hf0))
+        (fun a c => hgF rfl a c)
     -- the rest: `if (s->lookahead == 0) break;` and the fall-through
     have hrest : ¬ (flush.toInt = 0 ∧ look5 < 262) →
         vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
@@ -420,13 +426,13 @@ theorem fastS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rw [SymState.exitBlock_self_bl _ rfl rfl]
         have hf0 : flush.toInt ≠ 0 := fun hf => hnot ⟨hf, by omega⟩
         exact hB _ rfl rfl ⟨hos, hstk, hregs, dw.stBid, flush, sbf, sofff, hl1, hl2, hos0 ▸ hpre1, hcomp1,
-          by rw [r_lkf', hz1], hstrm_m1, by rw [r_aif', hprog.resolve_left (by omega)], hf0⟩
+          by rw [r_lkf', hz1], hstrm_m1, by rw [r_aif', hprog.resolve_left (by omega)], hf0, hgF⟩
       · rw [cmpOrd_eq_false (by omega)]
         refine vcBranch_zero_fb ?_
         show K.normal (SymState.exitBlock _ r.length stk.length)
         rw [SymState.exitBlock_self_bl _ rfl rfl]
         exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hos0 ▸ hpre1, hcomp1,
-          ⟨look5, r_lkf', by omega⟩, hmeas1, ⟨hwOk_of_fill hpo r_lkf' (by omega), fun _ => hwOkExtra_of_fill hpo⟩, hty⟩
+          ⟨look5, r_lkf', by omega⟩, hmeas1, ⟨hwOk_of_fill hpo r_lkf' (by omega), fun _ => hwOkExtra_of_fill hpo⟩, hty, hgF⟩
     by_cases hle5 : look5 < 262
     · rw [cmpOrd_lt_true (by omega)]
       refine vcBranch_one_fb ?_
@@ -447,7 +453,7 @@ theorem fastS1VC_holdsS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact vcBranch_zero_fb (vcBranch_zero_fb (hrest (fun hc => hle5 hc.2)))
   · rw [cmpOrd_lt_false (by omega)]
     refine vcBranch_zero_fb ?_
-    exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hpre, hcomp, ⟨look, hlk, by omega⟩, hk.symm, ⟨hwOk_of_pre hpre hlk (by omega), fun _ => hwOkExtra_of_pre hpre hlk (by omega)⟩, hty⟩
+    exact hN _ rfl rfl ⟨hos, hstk, hregs, hbfx, dw.stBid, flush, hl1, hl2, hpre, hcomp, ⟨look, hlk, by omega⟩, hk.symm, ⟨hwOk_of_pre hpre hlk (by omega), fun _ => hwOkExtra_of_pre hpre hlk (by omega)⟩, hty, hg⟩
 
 
 

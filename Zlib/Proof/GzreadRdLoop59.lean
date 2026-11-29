@@ -24,7 +24,7 @@ noncomputable def gzrdReadSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (D : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_decomp
       (GzDecompPre prog gEnv m0 os0) (Zlib.Proof.Gzread.FrozenGzDecompPostCoh prog gEnv m0 os0)) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0) :=
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0) :=
   gzrdReadSpecE h userExt F L D
     (gzrd_read_decompArm h rfl D.sym_eq D.retTy_eq D.paramTys_eq D.variadic_eq
       (fun mS osS args _ hp => ⟨by

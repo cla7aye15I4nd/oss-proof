@@ -289,7 +289,9 @@ theorem hd_store_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   have hne_hb : nb ≠ hb := fun e => hdp hb (by rw [hptr]; rfl) (by rw [← e]; rfl)
   have hho2 : IfHeadOk ctx m2 := h.headOk.of_fr hfr2
   exact hk _ _ (hdr_step h hc3 rfl h.lo h.hi (IfMsgOk.step_head (h.msg.of_fr h.core.frame hfr2) hmut3 hhbN)
-    (IfHeadOk.step_buf hho2 hptr hmut3 hne_hb (ctx.headBlk_ne_sb hhbN)) (Nat.le_refl _) (Nat.le_refl _) rfl rfl) rfl
+    (IfHeadOk.step_buf hho2 hptr hmut3 hne_hb (ctx.headBlk_ne_sb hhbN)) (Nat.le_refl _) (Nat.le_refl _) rfl rfl
+    (hofr := (HdOutFr.of_setFrH h hfr2).trans
+      (HdOutFr.of_head hmut3 hhbN (fun blk h => by rw [hnb2] at h; cases h; exact hnperm)))) rfl
 
 /-- `case NAME:` fully proved (inputs: `IfHdrContracts`). -/
 theorem vc_name_case_full {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}

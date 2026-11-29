@@ -96,7 +96,12 @@ theorem IfPostQ.step_st {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os : OSState} 
     (R _).trans hq.rni, (ifq_rdN (R _)).trans hq.rai, (R _).trans hq.rno, (ifq_rdN (R _)).trans hq.rao,
     IfInBuf.congr hq.ib hfor, IfOutBuf.congr hq.ob hfor,
     ?_, ?_, ?_, ?_, fun wb hw => PreservesBlockMeta.step_mut (hq.win wb hw) hmut, ?_,
-    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (ifq_hp_mut hmut)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_mut hmut)).2 hq.sbal⟩
+    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (ifq_hp_mut hmut)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_mut hmut)).2 hq.sbal,
+    fun hl hw0 => by
+      rw [show (Val.ptr ctx.iw.stBid 0) = ctx.st from rfl,
+        ctx.st_readNat_pres hmut ⟨stblk, hstb, hstsz⟩ (fld := "wsize") (by zlib_schema_field_tac)
+          (Or.inr (by dsimp only; omega))]
+      exact hq.ws hl hw0⟩
   · obtain ⟨ti, h⟩ := hq.ti; exact ⟨ti, (ifq_rdN (R _)).trans h⟩
   · obtain ⟨to_, h⟩ := hq.to_; exact ⟨to_, (ifq_rdN (R _)).trans h⟩
   · intro h0
@@ -198,7 +203,8 @@ theorem IfPostQ.step_sbHi {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os : OSState
     Rni.trans hq.rni, (ifq_rdN Rai).trans hq.rai, Rno.trans hq.rno, (ifq_rdN Rao).trans hq.rao,
     IfInBuf.congr hq.ib hfor, IfOutBuf.congr hq.ob hfor,
     ?_, ?_, hacc, ?_, fun wb hw => PreservesBlockMeta.step_mut (hq.win wb hw) hmut, ?_,
-    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (ifq_hp_mut hmut)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_mut hmut)).2 hq.sbal⟩
+    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (ifq_hp_mut hmut)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_mut hmut)).2 hq.sbal,
+    fun hl hw0 => by rw [readNatField?_congr_block _ (hmut.2.1 _ (Ne.symm ctx.sb_ne_st))]; exact hq.ws hl hw0⟩
   · obtain ⟨ti, h⟩ := hq.ti; exact ⟨ti, (ifq_rdN Rti).trans h⟩
   · obtain ⟨to_, h⟩ := hq.to_; exact ⟨to_, (ifq_rdN Rto).trans h⟩
   · rw [readField?_congr_block _ (hmut.2.1 _ (Ne.symm ctx.sb_ne_st))]; exact hq.head
@@ -231,7 +237,8 @@ theorem IfPostQ.step_ro {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os : OSState}
     (R _).trans hq.rni, (ifq_rdN (R _)).trans hq.rai, (R _).trans hq.rno, (ifq_rdN (R _)).trans hq.rao,
     IfInBuf.congr hq.ib (fun b _ hs => hpres b hs), IfOutBuf.congr hq.ob (fun b _ hs => hpres b hs),
     ?_, ?_, ?_, ?_, fun wb hw => PreservesBlockMeta.congr_some (hq.win wb hw) hpres, ?_,
-    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (ifq_hp_eq hstE)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_eq hsbE)).2 hq.sbal⟩
+    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (ifq_hp_eq hstE)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_eq hsbE)).2 hq.sbal,
+    fun hl hw0 => by rw [readNatField?_congr_block _ hstE]; exact hq.ws hl hw0⟩
   · obtain ⟨ti, h⟩ := hq.ti; exact ⟨ti, (ifq_rdN (R _)).trans h⟩
   · obtain ⟨to_, h⟩ := hq.to_; exact ⟨to_, (ifq_rdN (R _)).trans h⟩
   · intro h0

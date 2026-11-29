@@ -128,7 +128,7 @@ theorem ds_tailB_regs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 
     (hn : ∀ x, x ∈ (["have", "min_block", "left"] : List String) →
       ∃ v : Val, r'.lookup x = some (v, .int .u32)) :
     DsTailB prog gEnv m0 os0 s0 stBid flush (SymState.mk r' stk m os) := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, ⟨l, hl, hl2, hl3⟩, h8, h9, h10, h11, h12, h13, h15, h16, h17, h18, h19, h20⟩ := hd
+  obtain ⟨h1, h2, h3, h4, h5, h6, ⟨l, hl, hl2, hl3⟩, h8, h9, h10, h11, h12, h13, h15, h16, h17, h18, h19, h20, h21⟩ := hd
   have eL : r'.lookup "last" = r.lookup "last" := e _ (by decide) (by decide) (by decide)
   refine ⟨h1, h2, (e _ (by decide) (by decide) (by decide)).trans h3, (e _ (by decide) (by decide) (by decide)).trans h4,
     (e _ (by decide) (by decide) (by decide)).trans h5, (e _ (by decide) (by decide) (by decide)).trans h6,
@@ -136,7 +136,7 @@ theorem ds_tailB_regs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 
     fun l' dw sb soff aInE aOE aOut hl' => h12 l' dw sb soff aInE aOE aOut (eL.symm.trans hl'), h13, fun x hx => ?_,
     (e _ (by decide) (by decide) (by decide)).trans h16, (e _ (by decide) (by decide) (by decide)).trans h17,
     fun x hx => (e x (fun h => hx (by simp [h])) (fun h => hx (by simp [h])) (fun h => hx (by simp [h]))).trans
-      (h18 x hx), h19, fun l' hl' => h20 l' (eL.symm.trans hl')⟩
+      (h18 x hx), h19, fun l' hl' => h20 l' (eL.symm.trans hl'), fun l' mbv hl' => h21 l' mbv (eL.symm.trans hl')⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
   rcases hx with rfl | rfl | rfl | rfl
   · exact hn _ (by simp)

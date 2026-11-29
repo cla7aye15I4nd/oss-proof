@@ -38,7 +38,10 @@ theorem IfPostQ.step_updN {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os os' : OSS
     (hargs : args.head? = some ctx.strm)
     (hhead : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
       readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head")
-    (hinvN : InflateStateInv ctx.prog.tags ctx.gEnv m' ctx.strm ctx.iw) :
+    (hinvN : InflateStateInv ctx.prog.tags ctx.gEnv m' ctx.strm ctx.iw)
+    (hws' : rv.left = ctx.availOut0 →
+      readNatField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 →
+      readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0) :
     IfPostQ ctx rv m' os ∧ os' = os := by
   obtain ⟨⟨hos', hlib', strmPtr, sb1, soff1, endPtr, copy, iw1, r1, hargs1, hsp, hiw1, hret1, _,
     hcase⟩, sb2, soff2, iw2, mb, alloced, hhd2, hiw2, heff, hmb, hal⟩ := hupd
@@ -82,7 +85,8 @@ theorem IfPostQ.step_updN {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os os' : OSS
     hq.str.congr (R _) (fun b blk hb hk _ => hg b blk hb hk),
     (R _).trans hq.rni, (ifg_rdN (R _)).trans hq.rai, (R _).trans hq.rno, (ifg_rdN (R _)).trans hq.rao,
     IfInBuf.congr hq.ib hfor, IfOutBuf.congr hq.ob hfor, ?_, ?_, ?_, hhead, ?_, ?_,
-    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (fun blk hb => ?_)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_eq hsbE)).2 hq.sbal⟩, hos'⟩
+    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (fun blk hb => ?_)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_eq hsbE)).2 hq.sbal,
+    hws'⟩, hos'⟩
   · obtain ⟨ti, h⟩ := hq.ti; exact ⟨ti, (ifg_rdN (R _)).trans h⟩
   · obtain ⟨to_, h⟩ := hq.to_; exact ⟨to_, (ifg_rdN (R _)).trans h⟩
   · intro h0
@@ -143,14 +147,7 @@ def IfG32None (ctx : IfCtx) : Prop :=
 `ifq_hmidQ`, but not passed to `hdir` there). -/
 theorem ifg33_dir {ctx : IfCtx} {strict : Bool}
     (hbud : strict = true → ctx.osIn.readBudget.isSome = true)
-    (hgS : ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
-      IfMsgStrE ctx s.mem ∧
-      (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
-        StreamAccumulatorsInit ctx.prog.tags s.mem ctx.strm) ∧
-      readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
-        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
-      (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
-        s.mem.blocks b = ctx.mIn.blocks b))
+    (hgS : IfGS ctx)
     (hgUn : IfG32None ctx) (hAlloc : IfG33Alloc ctx strict) :
     ∀ (kp : ContPost), IfRetKG ctx kp →
     ∀ s rv sf sv m' os' mF, (∀ r : BitVec 32, rv.ret = .int .i32 r → r.toInt = 1 → ctx.mode0 = M_HEAD → ctx.bits0 = 0 →
@@ -187,9 +184,10 @@ theorem ifg33_dir {ctx : IfCtx} {strict : Bool}
     · have hiw : iw' = ctx.iw := by
         cases iw'; cases e : ctx.iw; rw [e] at hst hweq; simp only at hst hweq; rw [hst, hweq]
       subst hiw
-      obtain ⟨hstr, hacc, hhead, hout⟩ := hgS s rv sf sv hc
-      have q0 := ifq_start hc hinv hmsg hres hlf.2.2 hstr hacc hhead hout
+      obtain ⟨hstr, hacc, hhead, hout⟩ := ifgs_full hgS hc hlf
+      have q0 := ifq_start hc hinv hmsg hres hlf.2.2 hstr hacc hhead hout (ifq_ws_of hc hlf)
       obtain ⟨q1, hos⟩ := q0.step_updN hpo rfl (hgUn s rv sf sv m' os' hc hpo hw) hinvw
+        (fun hl hw0 => (ifws_noWin hc hwc hlf hl hw0).elim)
       subst hos
       obtain ⟨m1, m2, h1, h2, h3⟩ := hch
       exact ifm_hvc (ifm_crcC ctx strict) (ifm_adlC ctx strict) hbud s rv sf sv mF s.os hc hok

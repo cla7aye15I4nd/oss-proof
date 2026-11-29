@@ -86,12 +86,12 @@ structure GzrdReadBodyVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {
     (invS invT : SymState → Nat → SymState → Prop) (measS measT : SymState → Nat) : Prop where
   safe : ∀ m os (gw : GzWitness) bufPtr len, GzReadPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len] →
     GzrdReadRestVC prog false specs.toContracts gEnv invS measS
-      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len])
+      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len])
       m os gw.gzBid bufPtr len
   term : ∀ m os (gw : GzWitness) bufPtr len, GzReadPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len] →
     os.readBudget.isSome = true →
     GzrdReadRestVC prog true specs.toTermSpecs.toContracts gEnv invT measT
-      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len])
+      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len])
       m os gw.gzBid bufPtr len
 
 theorem gzrd_read_vcFnSafeSplit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -102,7 +102,7 @@ theorem gzrd_read_vcFnSafeSplit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gz_read
       (annotateCStmt (gzrdReadCfg invS measS) gzreadTU_fn_gz_read.body)
       (annotateCStmt (gzrdReadCfg invT measT) gzreadTU_fn_gz_read.body)
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0) := by
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0) := by
   intro m os args _ _ hpre
   have hpre0 := hpre
   obtain ⟨gw, bufPtr, len, rfl, _⟩ := hpre
@@ -127,7 +127,7 @@ noncomputable def gzrdReadSpecCoh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (invS invT : SymState → Nat → SymState → Prop) (measS measT : SymState → Nat)
     (V : GzrdReadBodyVC (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) specs invS invT measS measT) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0) :=
-  gzrdReadSpecCohOfVC h userExt specs _ _ (gzrd_read_vcFnSafeSplit h specs V)
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0) :=
+  gzrdReadSpecSHOfVC h userExt specs _ _ (gzrd_read_vcFnSafeSplit h specs V)
 
 end Zlib.Proof.GzreadRd

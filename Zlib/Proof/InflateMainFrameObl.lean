@@ -69,16 +69,17 @@ theorem ifpm_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
     · refine ⟨Nat.le_trans c30.1 hle, fun b blk hb hk => ?_⟩
       obtain ⟨h1, blk', h2, h3⟩ := c30.2 b blk hb hk
       exact ⟨fun hn => (hE b).trans (h1 hn), blk', (hE b).trans h2, h3⟩
-    · intro b blk hb hk
-      exact c31 b blk ((hE b).symm.trans hb) hk
+    · exact ⟨fun b blk hb hk => c31.1 b blk ((hE b).symm.trans hb) hk,
+        fun ha hw => by rw [readNatField?_congr_block _ (hE _)]; exact c31.2 ha hw⟩
   · intro sb soff iw nO aO aO' h1 h2 h3 h4 h5
     obtain ⟨t1, t2⟩ := hall sb soff iw nO aO aO' h1 h2 h3 h4 (by subst h1; rw [← Rn]; exact h5)
     refine ⟨t1, fun b hb => ?_⟩
     obtain ⟨a1, a2, a3, a4, a5, iw', hi, hw⟩ := t2 b hb
     subst h1
     exact ⟨a1, a2, a3, a4, a5, iw', InflateStateInv.congr_all_blocks hE hi, hw⟩
-  · intro sb soff msg0 hh h0
-    obtain ⟨msg', h1, h2⟩ := hmsg sb soff msg0 hh h0
-    exact ⟨msg', (Rf _ _ _ _).trans h1, h2⟩
+  · intro sb soff msg' hh h0
+    rcases hmsg sb soff msg' hh ((Rf _ _ _ _).symm.trans h0) with h1 | ⟨mb', mblk', e1, e2, e3, e4, e5, e6⟩
+    · exact Or.inl h1
+    · exact Or.inr ⟨mb', mblk', e1, e2, (hE mb').trans e3, e4, e5, ifo_cs hE e6⟩
 
 end Zlib.Proof.InflateMain

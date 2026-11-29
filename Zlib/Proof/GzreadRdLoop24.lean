@@ -34,7 +34,7 @@ theorem gzrd_continue_next {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem}
     (HF : (lenX = 0 ∨ errX ≠ 0) →
       GzrdReadExitFacts prog gEnv m0 os0 bb boff len bid m2 os2 gw2 mX osX gwX gotX lenX boffX) :
     (gzrdBlk51 (gzrdReadLoopK strict prog contracts gEnv (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog)
-        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
         { regs := gzrdReadRegs gw.gzBid (.ptr bb boff) len (.int .u64 0) (.int .i32 0),
           stack := [("n", bid, .int .u32)], mem := m2, os := os2 } n)).onContinue
@@ -57,7 +57,7 @@ theorem gzrd_read_fetchArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem}
   intro m os gw bb boff len bid mA m2 os2 gw2 E hbud n gw1 got lenC boffC m1 os1 hn mR r hHR hmut _ _ hpos hgz hND
   have hown2 : ∀ b ∈ gw2.ownedList, (m2.blocks b).isSome = true := gzrd_own_isSome E.2.2.2.2.1
   have hb1 : strict = true → os1.readBudget.isSome = true := fun hs =>
-    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2 (hbud hs))
+    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2.1 (hbud hs))
   have hgzne : gw1.gzBid ≠ bid := by
     obtain ⟨sblk, hsb, _, hsk, _⟩ := hHR.2.2.2.2.2.2.2.2.2.2.2.2.1
     obtain ⟨blk, h1, h2, _⟩ := hHR.1.2.1.owned_heap gw1.gzBid (by simp [GzWitness.ownedList])
@@ -112,7 +112,7 @@ theorem gzrd_read_fetchArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem}
   have CONT0 : (gzrdReadPhase prog.tags m3 gw.gzBid = 0 ∨
       ∀ rb, os1.readBudget = some rb → ∃ rb', os3.readBudget = some rb' ∧ rb' < rb) →
       (gzrdBlk51 (gzrdReadLoopK strict prog contracts gEnv (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog)
-        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
         { regs := gzrdReadRegs gw.gzBid (.ptr bb boff) len (.int .u64 0) (.int .i32 0),
           stack := [("n", bid, .int .u32)], mem := m2, os := os2 } n)).onContinue

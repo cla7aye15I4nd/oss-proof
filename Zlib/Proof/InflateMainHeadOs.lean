@@ -31,7 +31,7 @@ theorem headIfStore2 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (hinv : InflateStateInv ctx.prog.tags ctx.gEnv s2.mem ctx.strm ctx.iw) (hmsg : IfMsgOk ctx s2.mem)
     (hk : ∀ s3, IfCore ctx rv2 sf sv s3 → IfHeadOk ctx s3.mem →
       InflateStateInv ctx.prog.tags ctx.gEnv s3.mem ctx.strm ctx.iw → IfMsgOk ctx s3.mem →
-      k.normal s3) :
+      HdOutFr ctx s2.mem s3.mem → k.normal s3) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s2
       (.ifStmt (.binary .ne (.arrow (.var "state") "head") (.lit 0))
         (.block [.expr (.assign .eq (.arrow (.arrow (.var "state") "head") fld) rhs),
@@ -68,7 +68,7 @@ theorem headIfStore2 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     erw [vcBinary_null_zero_ne]
     split
     · unfold vcBranch vcTruthy
-      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg⟩
+      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg (HdOutFr.refl _ _)⟩
     · rename_i hnp; exact absurd (by decide) hnp
   have hho : IfHeadOk ctx m := ⟨Or.inr ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   have htc0 := htc
@@ -85,7 +85,7 @@ theorem headIfStore2 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     refine if_seq1 (fun s1 => IfCore ctx rv2 sf sv s1 ∧ IfHeadOk ctx s1.mem ∧
         InflateStateInv ctx.prog.tags ctx.gEnv s1.mem ctx.strm ctx.iw ∧ IfMsgOk ctx s1.mem ∧
         (∃ blk1, s1.mem.blocks hb = some blk1 ∧ blk1.perm = .rw) ∧
-        TypedCell ctx.prog.tags s1.mem (.ptr hb ho) (.structTy "gz_header_s"))
+        TypedCell ctx.prog.tags s1.mem (.ptr hb ho) (.structTy "gz_header_s") ∧ HdOutFr ctx m s1.mem)
       (fun _ => rfl) (fun _ => rfl) ?_ ?_
     · refine vc_head_store_i32 hfl_f hfo hfa (hrhsAll _ _ _ _ hc) hc hh htc (fun m' hmut => ?_)
       have hsome : (m.blocks hb).isSome = true := by rw [hbk]; rfl
@@ -97,8 +97,8 @@ theorem headIfStore2 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       exact ⟨hc.step_head_mut hmut hhb hsome, hho.step_cell hptr hmut (Or.inl (by omega)),
         InflateStateInv.step_head hinv hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm),
         IfMsgOk.step_head hmsg hmut hhb, ⟨blk', hb', hp'.trans hperm⟩,
-        PreservesBlockMeta.typedCell hpres htc⟩
-    rintro s1 ⟨hc1, hho1, hinv1, hmsg1, ⟨blk1, hbk1, hperm1⟩, htc1⟩
+        PreservesBlockMeta.typedCell hpres htc, (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))⟩
+    rintro s1 ⟨hc1, hho1, hinv1, hmsg1, ⟨blk1, hbk1, hperm1⟩, htc1, hfo1⟩
     rcases s1 with ⟨regs1, stk1, m1, os1⟩
     have hr1 : regs1 = mkIfRegs ctx rv2 := hc1.regs_eq
     have hs1 : stk1 = ctx.stkEnv := hc1.stack_eq
@@ -112,6 +112,7 @@ theorem headIfStore2 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     refine hk _ (hc1.step_head_mut hmut hhb hsome) (hho1.step_cell hptr hmut (Or.inl (by omega)))
       (InflateStateInv.step_head hinv1 hmut hhb (fun blk h => by rw [hbk1] at h; cases h; exact hperm1))
       (IfMsgOk.step_head hmsg1 hmut hhb)
+      (hfo1.trans (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk1] at h; cases h; exact hperm1)))
   · rename_i hnp; exact absurd (by decide) hnp
 
 def osTail (ctx : IfCtx) (strict : Bool) : List AnnStmt :=
@@ -171,9 +172,9 @@ theorem vc_os_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : 
       (sty := .typedef "gz_header" (.structTy "gz_header_s")) rfl
       (by zlib_schema_field_tac : gzHeaderSchema.field? "os" = some _)
   refine if_seq1 (fun s5 => IfCore ctx rv2 sf sv s5 ∧ IfHeadOk ctx s5.mem ∧
-      IfMsgOk ctx s5.mem) (fun _ => rfl) (fun lbl => hrest lbl)
+      IfMsgOk ctx s5.mem ∧ HdOutFr ctx s2.mem s5.mem) (fun _ => rfl) (fun lbl => hrest lbl)
     (headIfStore2 hfl_x (by decide) (by decide) (by decide) hfl_o (by decide) (by decide) (by decide)
-      ?_ ?_ hc2 h2.headC h2.headOk h2.inv h2.msg (fun s5 hc5 hho5 _ hm5 => ⟨hc5, hho5, hm5⟩)) ?_
+      ?_ ?_ hc2 h2.headC h2.headOk h2.inv h2.msg (fun s5 hc5 hho5 _ hm5 hfo => ⟨hc5, hho5, hm5, hfo⟩)) ?_
   · intro rvx sfx svx sx hcx K hK
     rcases sx with ⟨regsx, stkx, mx, osx⟩
     have hrx : regsx = mkIfRegs ctx rvx := hcx.regs_eq
@@ -192,9 +193,9 @@ theorem vc_os_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : 
     simp only [vcExprR_cast_mk, vcExprR_paren_mk, vcExprR_binary_mk, vcExprR_var_mk, hlu_h,
       vcVarCont_some, vcExprR_lit_mk, Sem.ofIntCast, CTy.decay]
     repeat' (first | exact hK _ | decide | exact Val.noConfusion | exact List.not_mem_nil | exact (fun h => absurd h (by decide)) | trivial | rfl | apply And.intro | intro _)
-  rintro s5 ⟨hc5, hho5, hm5⟩
+  rintro s5 ⟨hc5, hho5, hm5, hfo5⟩
   have h5 : HdrState ctx n rv2 sf sv s5 :=
-    hdr_step h2 hc5 rfl h.lo h.hi hm5 hho5 (Nat.le_refl _) (Nat.le_refl _) rfl rfl
+    hdr_step h2 hc5 rfl h.lo h.hi hm5 hho5 (Nat.le_refl _) (Nat.le_refl _) rfl rfl (hofr := hfo5)
   -- conditional `CRC2`
   refine if_seq1 (fun s6 => ∃ ck : BitVec 64, IfCore ctx rv2 { sf with check := ck } sv s6 ∧
       SetFr ctx s5 s6) (fun _ => rfl) (fun lbl => hrest lbl)

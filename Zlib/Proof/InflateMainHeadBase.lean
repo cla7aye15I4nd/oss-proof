@@ -341,6 +341,81 @@ theorem notEntry_of_range {m : Nat} (h1 : 16180 ≤ m) (h2 : m ≤ 16209) : ¬ I
   have e1 : M_MEM = 16210 := rfl; have e2 : M_HEAD = 16180 := rfl
   simp only [IfEntryMode, e1, e2]; omega
 
+/-- Out-block / `msg` frame of a header-mode step: transports `IfOutUnch` and `IfMsgC`. -/
+def HdOutFr (ctx : IfCtx) (m m' : Mem) : Prop :=
+  (∀ b, 0 < ctx.availOut0 → PtrBlock ctx.nextOut0 = some b → m'.blocks b = m.blocks b) ∧
+  readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" =
+    readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg" ∧
+  (∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro → m'.blocks b = m.blocks b)
+
+theorem HdOutFr.refl (ctx : IfCtx) (m : Mem) : HdOutFr ctx m m :=
+  ⟨fun _ _ _ => rfl, rfl, fun _ _ _ _ _ => rfl⟩
+
+theorem HdOutFr.of_eq {ctx : IfCtx} {m m' : Mem} (e : m' = m) : HdOutFr ctx m m' := by
+  subst e; exact HdOutFr.refl ctx _
+
+theorem HdOutFr.trans {ctx : IfCtx} {m1 m2 m3 : Mem} (h1 : HdOutFr ctx m1 m2) (h2 : HdOutFr ctx m2 m3) :
+    HdOutFr ctx m1 m3 :=
+  ⟨fun b hp hb => (h2.1 b hp hb).trans (h1.1 b hp hb), h2.2.1.trans h1.2.1,
+   fun b blk hb hk hp => by
+     have e := h1.2.2 b blk hb hk hp
+     exact (h2.2.2 b blk (e.trans hb) hk hp).trans e⟩
+
+theorem HdOutFr.ou {ctx : IfCtx} {rv rv' : IfRegs} {m m' : Mem} (h : HdOutFr ctx m m')
+    (hu : IfOutUnch ctx rv m) (hl : rv'.left = rv.left) : IfOutUnch ctx rv' m' :=
+  fun hl' b hpos hob => (h.1 b hpos hob).trans (hu (by rw [← hl]; exact hl') b hpos hob)
+
+theorem HdOutFr.mc {ctx : IfCtx} {m m' : Mem} (h : HdOutFr ctx m m') (hm : IfMsgC ctx m) :
+    IfMsgC ctx m' := hm.congr h.2.1 h.2.2
+
+/-- A step that keeps every block other than the state, the stream and the stack cells. -/
+theorem HdOutFr.of_oth {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState}
+    {m' : Mem} (hc : IfCore ctx rv sf sv s)
+    (hoth : ∀ b, (s.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb → b ∉ ctx.stkBlks →
+      m'.blocks b = s.mem.blocks b)
+    (hrd : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" =
+      readField? ctx.prog.tags s.mem ctx.strm "z_stream_s" "msg") : HdOutFr ctx s.mem m' := by
+  refine ⟨fun b hpos hpb => ?_, hrd, fun b blk hb hk hp => ?_⟩
+  · have F := ctx.out_foreign hpos b hpb
+    have hs : (s.mem.blocks b).isSome = true := by
+      rcases hc.out_buf.2.2.1 with h0 | ⟨ob, oo, oblk, hpo, hob, _, _⟩
+      · omega
+      · rw [hpo] at hpb; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb; rw [hob]; rfl
+    exact hoth b hs (fun e => F.1 (e ▸ ctx.st_mem_owned)) F.2.1 F.2.2
+  · have hst : b ≠ ctx.iw.stBid := by
+      obtain ⟨stblk, hstb, hstk, _⟩ := hc.base.st_meta
+      intro he; subst he; rw [hstb] at hb; cases hb; rw [hstk] at hk; cases hk
+    refine hoth b (by rw [hb]; rfl) hst ?_ ?_
+    · intro he; subst he
+      obtain ⟨_, _, blk', hpt, hb', hperm, _⟩ := hc.sb_tc
+      cases hpt; rw [hb'] at hb; cases hb; rw [hperm] at hp; cases hp
+    · intro hin
+      obtain ⟨⟨hbk, hbb, _, _, hbkind⟩, ⟨⟨hblk, hhb, _, _, _, hkind, _⟩, _⟩,
+        ⟨⟨lblk, hlb, _, _, _, lkind, _⟩, _⟩⟩ := hc.stk_at
+      simp only [IfCtx.stkBlks, List.mem_cons, List.not_mem_nil, or_false] at hin
+      rcases hin with rfl | rfl | rfl
+      · rw [hbb] at hb; cases hb; rw [hbkind] at hk; cases hk
+      · rw [hlb] at hb; cases hb; rw [lkind] at hk; cases hk
+      · rw [hhb] at hb; cases hb; rw [hkind] at hk; cases hk
+
+/-- A step that keeps every block other than the state block. -/
+theorem HdOutFr.of_ne_st {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState}
+    {m' : Mem} (hc : IfCore ctx rv sf sv s)
+    (hblk : ∀ b, b ≠ ctx.iw.stBid → m'.blocks b = s.mem.blocks b) : HdOutFr ctx s.mem m' :=
+  HdOutFr.of_oth hc (fun b _ h1 _ _ => hblk b h1)
+    (readField?_congr_block _ (hblk _ ctx.sb_ne_st))
+
+/-- A write into a `gz_header` block. -/
+theorem HdOutFr.of_head {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {lo hi : Nat}
+    (hmut : MemMutRange m m' hb lo hi) (hhb : IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 hb)
+    (hrw : ∀ blk, m.blocks hb = some blk → blk.perm = .rw) : HdOutFr ctx m m' := by
+  have H := ctx.hheadBlks hb hhb
+  refine ⟨fun b hpos hpb => hmut.2.1 b (fun e => H.2.2.2.1 hpos (e ▸ hpb)),
+    readField?_congr_block _ (hmut.2.1 _ (fun e => H.2.1 e.symm)), fun b blk hb' _ hp => ?_⟩
+  refine hmut.2.1 b (fun e => ?_)
+  subst e
+  rw [hrw blk hb'] at hp; cases hp
+
 /-- Building the shared loop invariant from the facts these proofs carry. -/
 theorem IfLoopInvL.mk' {ctx : IfCtx} {n : Nat} {s : SymState} {rv : IfRegs} {sf : IfFields}
     {sv : IfStkVals} (hc : IfCore ctx rv sf sv s)
@@ -398,6 +473,8 @@ structure HeadEntry (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals)
   headIn : rv.have_ = ctx.availIn0
   ws : sf.wsize.toNat = ctx.wsize0
   lout : rv.left = rv.out
+  ou : IfOutUnch ctx rv s.mem
+  mc : IfMsgC ctx s.mem
 
 theorem HeadEntry.of_loopInvL {ctx : IfCtx} {n : Nat} {s : SymState} (h : IfLoopInvL ctx n s)
     (hmode : ∀ sf, (∃ rv sv, IfCore ctx rv sf sv s) → sf.mode.toNat = M_HEAD) :
@@ -406,7 +483,8 @@ theorem HeadEntry.of_loopInvL {ctx : IfCtx} {n : Nat} {s : SymState} (h : IfLoop
   have hmo := hmode sf ⟨rv, sv, hh.core⟩
   exact ⟨rv, sf, sv, ⟨hh.core, hh.inv, hh.ghost, hh.msg, hmo, hh.ret0 (by rw [hmo]; decide),
     hh.head_eq, IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2, hh.headIn hmo, hh.lf.2.1,
-    Classical.byContradiction fun hne => absurd (hh.lf.1 hne) (by rw [hmo]; decide)⟩, hn⟩
+    Classical.byContradiction fun hne => absurd (hh.lf.1.1 hne) (by rw [hmo]; decide),
+    hh.lf.1.2.1, hh.lf.1.2.2⟩, hn⟩
 
 /-! ## 4. Sequencing helper (local copy of `Infback.ib_seq1`) -/
 

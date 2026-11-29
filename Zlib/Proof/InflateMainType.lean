@@ -609,7 +609,7 @@ theorem vc_msg_bad_nobreak {ctx : IfCtx} {strict : Bool} {contracts : ContractEn
       s.mem.blocks bid = none → ctx.mIn.blocks bid = none →
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
-      IfBadChain ctx s.mem s'.mem →
+      IfBadChain ctx s.mem s'.mem → CString s'.mem (.ptr bid 0) →
       k.normal s') :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       [ .expr (.assign .eq (.arrow (.var "strm") "msg")
@@ -705,9 +705,13 @@ theorem vc_msg_bad_nobreak {ctx : IfCtx} {strict : Bool} {contracts : ContractEn
     rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl, readField?_congr_block _ hsb3]
     rw [show (Val.ptr ctx.sb ctx.soff) = ctx.strm from rfl, readField?_strm_eq]
     exact hrd_msg
-  exact hk_brk _ bid hc3 hos3 rfl rfl hbid_m hbid_in hrd_msg3
-    ⟨_, by rw [hm3_bid, hm2_bid]; exact allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _, rfl, rfl⟩
-    ⟨m1, m2, hro1, hmut_msg, hmut3⟩
+  have hb3 : m3.blocks bid = some ⟨str.utf8ByteSize + 1, 1, .ro, .global, base,
+      fun i => .byte ((str.toUTF8[i]?).getD 0), hsz_str, by decide, Nat.mod_one _⟩ := by
+    rw [hm3_bid, hm2_bid]; exact allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _
+  obtain ⟨len, hlen⟩ := ifm_strlen_of_zero hb3 (fun i _ => ⟨_, rfl⟩)
+    ⟨str.utf8ByteSize, Nat.lt_succ_self _, by simp⟩
+  exact hk_brk _ bid hc3 hos3 rfl rfl hbid_m hbid_in hrd_msg3 ⟨_, hb3, rfl, rfl⟩
+    ⟨m1, m2, hro1, hmut_msg, hmut3⟩ ⟨bid, 0, len, rfl, hlen⟩
 
 
 /-! ## Inner `switch (BITS(2))` of TYPEDO (item 74) -/
@@ -772,7 +776,7 @@ theorem vc_typedo_switch {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       s.mem.blocks bid = none → ctx.mIn.blocks bid = none →
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
-      IfBadChain ctx s.mem s'.mem →
+      IfBadChain ctx s.mem s'.mem → CString s'.mem (.ptr bid 0) →
       k.normal s') :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       ifTypeInnerSwitch := by
@@ -834,10 +838,10 @@ theorem vc_typedo_switch {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_nop_mk]
       try dsimp only
       refine vc_msg_bad_nobreak (by decide) hc
-        (fun s3 bid hc3 hos3 hr3 hs3 hb1 hb2 hb3 hb4 hb5 => ?_)
+        (fun s3 bid hc3 hos3 hr3 hs3 hb1 hb2 hb3 hb4 hb5 hb6 => ?_)
       show k.normal _
       rw [exitBlock_same_len (by rw [hr3]) (by rw [hs3])]
-      exact hbad h s3 bid hc3 hos3 hr3 hs3 hb1 hb2 hb3 hb4 hb5
+      exact hbad h s3 bid hc3 hos3 hr3 hs3 hb1 hb2 hb3 hb4 hb5 hb6
 
 
 /-! ## TYPEDO: switch + `DROPBITS(2); break;` -/
@@ -876,7 +880,7 @@ def IfSwOut (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (m m' : Mem) (sf' : IfFi
     ∃ bid, m.blocks bid = none ∧ ctx.mIn.blocks bid = none ∧
       readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) ∧
       (∃ blk, m'.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
-      IfBadChain ctx m m') ∨
+      IfBadChain ctx m m' ∧ CString m' (.ptr bid 0)) ∨
   (rv.hold % 4 = 1 ∧ IfFixedOut ctx m m' sf' ∧
     ∃ lc dc lb db, sf' = fixedFields sf lc dc lb db)
 
@@ -942,8 +946,8 @@ theorem vc_typedo_sw_tail {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
         · rename_i heq; rw [htl1] at heq; cases heq
         · exact ⟨htl2, hgt sf' s' hc' ho h6 h1 hfo hsf⟩))
     (fun mv s' hmv hc' ho hr hs hmut => htail _ s' hc' hr hs ho (Or.inl ⟨mv, hmv, rfl, hmut⟩))
-    (fun h3 s' bid hc' ho hr hs hb1 hb2' hb3 hb4 hb5 =>
-      htail _ s' hc' hr hs ho (Or.inr (Or.inl ⟨h3, rfl, bid, hb1, hb2', hb3, hb4, hb5⟩)))
+    (fun h3 s' bid hc' ho hr hs hb1 hb2' hb3 hb4 hb5 hb6 =>
+      htail _ s' hc' hr hs ho (Or.inr (Or.inl ⟨h3, rfl, bid, hb1, hb2', hb3, hb4, hb5, hb6⟩)))
 
 
 /-- The TYPEDO case body (items 70..76). -/

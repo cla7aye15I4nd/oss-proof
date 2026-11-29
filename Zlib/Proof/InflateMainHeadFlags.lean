@@ -142,11 +142,12 @@ theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
       (∀ b, (s3.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb →
-        s'.mem.blocks b = s3.mem.blocks b) → (IfTotals ctx s3.mem → IfTotals ctx s'.mem) → k.onBreak s' := by
-    intro s' bid hc' hin hrd hblk hfr htf
+        s'.mem.blocks b = s3.mem.blocks b) → (IfTotals ctx s3.mem → IfTotals ctx s'.mem) →
+      CString s'.mem (.ptr bid 0) → k.onBreak s' := by
+    intro s' bid hc' hin hrd hblk hfr htf hcs
     obtain ⟨hlt, hinv'⟩ := hdr_bad_brk (ifInvStep_holds ctx) h3.ws h3.core h3.inv
       (by rw [show ({ sf with flags := i32Of v3 } : IfFields).mode = sf.mode from rfl]; exact hnt)
-      h3.headC h3.headOk hfr hcons3 hc' hin hrd hblk (htf h3.headOk.2)
+      h3.headC h3.headOk hfr hcons3 hc' hin hrd hblk (htf h3.headOk.2) h3.ou hcs
     exact hK.brk s' (Nat.lt_of_lt_of_le hlt h3.meas) hinv'
   refine if_seq1 (fun s' => s' = s3) (fun _ => rfl) (fun lbl => hrest lbl)
     (vc_if_bad (by decide) hc3 (hdr_cond_eval hc3 _ (Or.inl rfl)) hbadK (fun _ => rfl)) ?_
@@ -161,9 +162,9 @@ theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       (sty := .typedef "gz_header" (.structTy "gz_header_s")) rfl
       (by zlib_schema_field_tac : gzHeaderSchema.field? "text" = some _)
   refine if_seq1 (fun s5 => IfCore ctx rv2 { sf with flags := i32Of v3 } sv s5 ∧ IfHeadOk ctx s5.mem ∧
-      IfMsgOk ctx s5.mem) (fun _ => rfl) (fun lbl => hrest lbl)
+      IfMsgOk ctx s5.mem ∧ HdOutFr ctx s3.mem s5.mem) (fun _ => rfl) (fun lbl => hrest lbl)
     (headIfStore_holds hfl_tx (by decide) (by decide) (Or.inl (by decide)) ?_ hc3 h3.headC h3.headOk
-      h3.inv h3.msg (fun s5 hc5 hho5 _ hm5 _ => ⟨hc5, hho5, hm5⟩)) ?_
+      h3.inv h3.msg (fun s5 hc5 hho5 _ hm5 _ hfo => ⟨hc5, hho5, hm5, hfo⟩)) ?_
   · intro rvx sfx svx sx hcx K hK
     rcases sx with ⟨regsx, stkx, mx, osx⟩
     have hrx : regsx = mkIfRegs ctx rvx := hcx.regs_eq
@@ -173,9 +174,9 @@ theorem vc_flags_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
     simp only [vcExprR_cast_mk, vcExprR_paren_mk, vcExprR_binary_mk, vcExprR_var_mk, hlu_h,
       vcVarCont_some, vcExprR_lit_mk, Sem.ofIntCast, CTy.decay]
     repeat' (first | exact hK _ | decide | exact Val.noConfusion | exact List.not_mem_nil | exact (fun h => absurd h (by decide)) | trivial | rfl | apply And.intro | intro _)
-  rintro s5 ⟨hc5, hho5, hm5⟩
+  rintro s5 ⟨hc5, hho5, hm5, hfo5⟩
   have h5 : HdrState ctx n rv2 { sf with flags := i32Of v3 } sv s5 :=
-    hdr_step h3 hc5 rfl h3.lo h3.hi hm5 hho5 (Nat.le_refl _) (Nat.le_refl _) rfl rfl
+    hdr_step h3 hc5 rfl h3.lo h3.hi hm5 hho5 (Nat.le_refl _) (Nat.le_refl _) rfl rfl (hofr := hfo5)
   -- conditional `CRC2`
   refine if_seq1 (fun s6 => ∃ ck : BitVec 64, IfCore ctx rv2 { { sf with flags := i32Of v3 } with check := ck } sv s6 ∧
       SetFr ctx s5 s6) (fun _ => rfl) (fun lbl => hrest lbl)

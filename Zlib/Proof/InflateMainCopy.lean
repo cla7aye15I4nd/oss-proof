@@ -93,7 +93,7 @@ theorem if_copy_body (ctx : IfCtx) (strict : Bool) (n : Nat)
     rw [Zlib.Proof.Infback.exitBlock_same_len (by rfl) (by rfl)]
     refine ⟨rfl, hgt _ ⟨_, sf, sv, hc2, hh.inv, ⟨hh.ghost.1, hh.ghost.2⟩, hh.msg,
       ⟨0, hret, fun _ => ?_, Or.inl rfl⟩, fun r hr h1 => ?_,
-      hh.lf.step (Or.inr ⟨rfl, rfl, rfl⟩) rfl hh.lf.2.2⟩⟩
+      hh.lf.step_eq (Or.inr ⟨rfl, rfl, rfl⟩) rfl (fun h => h)⟩⟩
     · by_cases h0 : rv.have_ = 0
       · exact Or.inl h0
       · exact Or.inr (Or.inl ⟨by dsimp only; omega, hout_eq⟩)
@@ -182,7 +182,11 @@ theorem if_copy_body (ctx : IfCtx) (strict : Bool) (n : Nat)
   have hsbne : ctx.sb ≠ ob := fun h => (ctx.out_foreign hApos ob hpbO).2.1 h.symm
   refine hbrk _ _ _ _ (IfHead.step_nonExtra (hent := by dsimp only; rw [hmode]; decide)
     (hlf := hh.lf.step (Or.inl (by dsimp only; rw [hmode]; decide)) rfl
-      (hh.lf.2.2.of_sb_eq ((hmut9.2.1 _ ctx.sb_ne_st).trans (hmut4.2.1 _ hsbne))))
+      (hh.lf.2.2.of_sb_eq ((hmut9.2.1 _ ctx.sb_ne_st).trans (hmut4.2.1 _ hsbne)))
+      (IfOutUnch.of_ne (by have := hc.out_buf.1; simp only [copyRegs]; omega))
+      ((hh.lf.1.2.2.step_rw hmut4 (ctx.out_foreign hApos ob hpbO).2.1 hrw).congr
+        (readField?_congr_block _ (hmut9.2.1 _ ctx.sb_ne_st))
+        (fun b blk hb hk _ => hmut9.2.1 b (hc8.glob_ne_st hb hk))))
     hh hc9 inv9
     ⟨fun _ _ hhv => absurd hhv (by have := hc.in_buf.1; simp only [copyRegs]; omega),
      fun hlt => absurd hlt (by simp only [copyRegs]; rw [hout_eq]; omega)⟩ hmsg9 (fun _ => hret) rfl

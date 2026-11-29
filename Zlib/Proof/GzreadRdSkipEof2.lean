@@ -53,7 +53,11 @@ theorem gzrd_gzError_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       readIntField? prog.tags m'' (.ptr gw'.gzBid 0) "gzFile_s" "pos" =
         readIntField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "pos" ∧
       readNatField? prog.tags m'' (.ptr gw'.gzBid 0) "gzFile_s" "have" =
-        readNatField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "have" := by
+        readNatField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "have" ∧
+      readNatField? prog.tags m'' (.ptr gw'.gzBid 0) "gz_state" "size" =
+        readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" ∧
+      readIntField? prog.tags m'' (.ptr gw'.gzBid 0) "gz_state" "skip" =
+        readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "skip" := by
   obtain ⟨hro, _⟩ := gzrd_eofStr_alloc (base := base) hle hsz
   generalize allocAt m sb hle (gzrdEofStr.utf8ByteSize + 1) 1 .ro .global base
     (fun i => .byte ((gzrdEofStr.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = mS at hro hpo
@@ -95,6 +99,9 @@ theorem gzrd_gzError_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   have hhave_eq : readNatField? prog.tags m'' (.ptr gw.gzBid 0) "gzFile_s" "have" =
       readNatField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "have" := by
     unfold readNatField?; rw [hpF "have" (by simp), readField?_congr_block prog.tags hSg]
+  have hsize_eq : readNatField? prog.tags m'' (.ptr gw.gzBid 0) "gz_state" "size" =
+      readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" := by
+    unfold readNatField?; rw [hpG "size" _ (by gz_schema_field_tac) (by decide), readField?_congr_block prog.tags hSg]
   have hmode'' : readIntField? prog.tags m'' (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 :=
     readIntField?_of_field_eq (hpG "mode" _ (by gz_schema_field_tac) (by decide)) hmodeS
   have hmemR : ∀ r, r ∈ ([] ++ [(gw.gzBid, 120, 136)] : List (BlockId × Nat × Nat)) → r = (gw.gzBid, 120, 136) := by
@@ -160,7 +167,8 @@ theorem gzrd_gzError_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     gzAv_osEff_congr (a2 := fun b => b ∈ ({ gw with msg? := nm } : GzWitness).ownedList ∧ b ∉ gw.ownedList)
       (f2 := fun b => b ∈ gw.ownedList ∧ b ∉ ({ gw with msg? := nm } : GzWitness).ownedList)
       (fun b => ⟨fun ha => ?a1, fun hh => ?a2⟩) (fun b => ⟨fun hf => ?f1, fun hh => ?f2⟩) C, ?tch⟩,
-    hpos_eq, hhave_eq⟩
+    hpos_eq, hhave_eq, hsize_eq, by
+      unfold readIntField?; rw [hpG "skip" _ (by gz_schema_field_tac) (by decide), readField?_congr_block prog.tags hSg]⟩
   case a1 =>
     rcases ha with ⟨ha, _⟩ | ha
     · exact ha.elim
@@ -200,9 +208,12 @@ theorem gzrd_skipInv_gzError {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       (fun i => .byte ((gzrdEofStr.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)) os1
       [.ptr gw1.gzBid 0, .int .i32 (BitVec.ofInt 32 (-5)), .ptr sb 0] rv m'' os'') :
     ∃ gw3, os'' = os1 ∧ GzrdSkipInv prog gEnv m0 os0 m os gw m'' os1 gw3 ∧ gw3.gzBid = gw1.gzBid := by
-  obtain ⟨S1, F1, T1, B1, B2⟩ := I
-  obtain ⟨gw3, hos, F, hp, hh⟩ := gzrd_gzError_step h S1 hsz sb hle base hpo
+  obtain ⟨S1, F1, T1, B1, B2, SZ⟩ := I
+  obtain ⟨gw3, hos, F, hp, hh, hs, -⟩ := gzrd_gzError_step h S1 hsz sb hle base hpo
+  have hg3 : gw3.gzBid = gw1.gzBid := F.1.2.2.1
+  rw [hg3] at hs
   exact ⟨gw3, hos, ⟨gzrd_stepPre_of_post F.1, frozenGzReadStepPost_trans (gzrd_own_isSome hst0) F1 F,
-    fun hi => GzStateInvBase.tighten (T1 hi) F.1.2.2.2.2.1 hp hh, B1, B2⟩, F.1.2.2.1⟩
+    fun hi => GzStateInvBase.tighten (T1 hi) F.1.2.2.2.2.1 hp hh, B1, B2, gzrd_skipSzOK_step SZ F1.1.2.2.1 (Or.inl hs)⟩,
+    F.1.2.2.1⟩
 
 end Zlib.Proof.GzreadRd

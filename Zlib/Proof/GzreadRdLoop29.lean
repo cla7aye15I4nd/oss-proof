@@ -11,7 +11,7 @@ theorem gzrd_read_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} : Gz
   intro m os gw bb boff len bid mA m2 os2 gw2 E gwX gotX lenX boffX mX osX HF
   obtain ⟨hpre, hst, hne, hslot, I⟩ := E
   obtain ⟨_, F1, T1, B1, B2⟩ := I
-  obtain ⟨_, F2, b1, b2, ht, hsum, _, hrd, hpres, hd, hslotX, _⟩ := HF
+  obtain ⟨_, F2, b1, b2, ht, hsum, _, hrd, hpres, hd, hslotX, -, hSHX⟩ := HF
   obtain ⟨gwP, bufP, lenP, hargsP, hstP, _, hdj⟩ := hpre
   have eP := hargsP
   simp only [List.cons.injEq, Val.ptr.injEq, and_true] at eP
@@ -19,6 +19,15 @@ theorem gzrd_read_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} : Gz
   have eu := GzStateInvBase.gzr_witness_unique hst.2.1 hstP.2.1 eP1 hst.2.2.1
   subst eu
   subst eP2
+  refine ⟨?coh, fun gz b l ha _ => ?sh⟩
+  case sh =>
+    simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha
+    obtain ⟨rfl, -⟩ := ha
+    have hgX : gwX.gzBid = gw.gzBid := F2.1.2.2.1.trans F1.1.2.2.1
+    obtain ⟨gblk, hgb, _⟩ := hst.2.1.2.1
+    have hnb : gw.gzBid ∉ [bid] := hslot.not_mem_of_some hgb
+    rw [hgX] at hSHX
+    exact hSHX.congr (freeStack_blocks_not_mem _ _ hnb)
   intro gw' bufX lenX' hX hsX
   have e1 := hX
   simp only [List.cons.injEq, Val.ptr.injEq, and_true] at e1
@@ -44,7 +53,7 @@ theorem gzrd_read_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} : Gz
   have hbbeq : (dropBlks mX [bid]).blocks bb = mX.blocks bb := dropBlks_blocks_not_mem _ _ hbbnm
   refine ⟨gotX, gwX, rfl, Nat.le_trans (Nat.le_add_right _ _) (Nat.le_of_eq hsum),
     fun hi => gzrd_drop_gzStateInvBase hstk (ht (T1 (hslot.mono_gzStateInv hi))),
-    hrd.imp id (Readable.congr_block hbbeq), fun bb' boff' hbp => ?_, fun rb h => ?_, fun h => b2 (B2 h),
+    hrd.imp id (Readable.congr_block hbbeq), fun bb' boff' hbp => ?_, fun rb h => ?_, fun h => b2 (B2.1 h),
     gzrd_frozenStep_mono (fun b hb => ⟨hlen, by rw [hb]; rfl⟩) FD⟩
   · simp only [Val.ptr.injEq] at hbp
     obtain ⟨rfl, rfl⟩ := hbp

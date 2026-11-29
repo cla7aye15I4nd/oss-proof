@@ -116,7 +116,7 @@ theorem rleLitArm_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
        .expr (.incDec .postInc (.arrow (.var "s") "strstart"))] := by
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
-  obtain ⟨hos, hs0, hregs, ⟨vbf, hbf⟩, stBid', flush', hl1', hl2', hpre, hcomp, ⟨look, hlk, hlk1⟩, hmeas, _, htyM⟩ := id hmid
+  obtain ⟨hos, hs0, hregs, ⟨vbf, hbf⟩, stBid', flush', hl1', hl2', hpre, hcomp, ⟨look, hlk, hlk1⟩, hmeas, _, htyM, -⟩ := id hmid
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -451,7 +451,7 @@ theorem rleLitArm_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨hos, hs0, fun x hx' => (RegEnv.lookup_set_ne r _ _ (fun e => hx' (by rw [← e]; decide))).trans (hregs x hx'),
     dw.stBid, flush, bfv, hl1, hl2, RegEnv.lookup_set_eq _ hbf, hFP,
     blockPostComposes_step hcomp (hos0 ▸ hpre) (hos0 ▸ hstep), by omega, fun hz => hP2 ?_, fun hnz => ?_,
-    scratchTyped_set htyM hbf⟩
+    scratchTyped_set htyM hbf, dbK3_G_of_ne (by decide)⟩
   · have : ¬ (snS + 3 = seS) := fun hq => (hbfv_prop.mpr hq) hz
     omega
   · refine ⟨⟨snS + 3, hsn6, by omega⟩, ?_⟩

@@ -119,7 +119,7 @@ theorem hd_vc_tot_out {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   rcases s with ⟨regs, stk, m, os⟩
   dsimp only at hregs hc
   subst hregs
-  obtain ⟨t, hrdt⟩ := htot.2
+  obtain ⟨t, hrdt⟩ := htot.2.1
   dsimp only at hrdt
   have hlu_strm : (mkIfRegs ctx { rv with out := o }).lookup "strm" = some (.ptr ctx.sb ctx.soff, strmParamTy) := rfl
   have hlu_out : (mkIfRegs ctx { rv with out := o }).lookup "out" =
@@ -181,8 +181,24 @@ theorem hd_vc_tot_out {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   refine hk ⟨_, stk, m3, os⟩ ⟨hc3, rfl, ho⟩ ⟨fun b _ _ hb _ => hmut.2.1 b hb, ?_, ?_⟩ rfl
   rotate_left
   · intro ht
-    obtain ⟨⟨ti, h1⟩, _⟩ := ht
-    refine ⟨⟨ti, ?_⟩, ⟨_, hrb⟩⟩
+    obtain ⟨⟨ti, h1⟩, _, hacc⟩ := ht
+    refine ⟨⟨ti, ?_⟩, ⟨_, hrb⟩, fun hA => ?_⟩
+    rotate_left
+    · obtain ⟨⟨a, ha⟩, _, ⟨c, hc'⟩, ⟨d, hd⟩⟩ := hacc hA
+      have hbB : ∃ blk, m.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧
+          ctx.soff.toInt.toNat + 112 ≤ blk.size := ⟨sblk, hsb, h0, hsize⟩
+      have hto3 : ∃ b, readNatField? ctx.prog.tags m3 ctx.strm "z_stream_s" "total_out" = some b := by
+        unfold readNatField?
+        rw [readField?_strm_eq (fd := ⟨"total_out", 40, .typedef "uLong" (.int .u64), 8, 8⟩)]
+        erw [hrb]
+        exact ⟨_, rfl⟩
+      refine ⟨⟨a, ?_⟩, hto3, ⟨c, ?_⟩, ⟨d, ?_⟩⟩
+      · unfold readNatField? at ha ⊢
+        rw [ifacc_rf_pres (fld := "total_in") (by zlib_schema_field_tac) hmut hbB (by dsimp only; omega)]; exact ha
+      · unfold readNatField? at hc' ⊢
+        rw [ifacc_rf_pres (fld := "adler") (by zlib_schema_field_tac) hmut hbB (by dsimp only; omega)]; exact hc'
+      · unfold readIntField? at hd ⊢
+        rw [ifacc_rf_pres (fld := "data_type") (by zlib_schema_field_tac) hmut hbB (by dsimp only; omega)]; exact hd
     have ho16 : (Int64.ofInt (ctx.soff.toInt + ((16 : Nat) : Int))).toInt = ctx.soff.toInt + 16 :=
       int64_ofInt_toInt (by omega) (by omega)
     rw [Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hsb (by rw [ho16]; omega)
@@ -418,7 +434,7 @@ theorem hd_chkMid_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   have hho7 : IfHeadOk ctx s7.mem := (IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2).of_fr hfr
   rcases s7 with ⟨regs7, stk7, m7, os7⟩
   rw [vcStmtListGen_singleton_mk, hd_chkCmp_eq]
-  refine vc_if_bad (P := True) (by decide) hc7 (hd_chkCmp_eval hc7) (fun s' bid hc' hin hrd hblk hfr' htf => ?_)
+  refine vc_if_bad (P := True) (by decide) hc7 (hd_chkCmp_eval hc7) (fun s' bid hc' hin hrd hblk hfr' htf hcs => ?_)
     (fun _ => ⟨_, ck, hdAddOut sf.total (rv2.out - rv2.left), hc7, hfr, by dsimp only; omega, rfl, rfl, rfl, rfl⟩)
   have hcons : ctx.mode0 = M_HEAD → ctx.bits0 = 0 → ({ rv2 with out := rv2.left } : IfRegs).have_ < ctx.availIn0 := by
     intro hm0 hb0
@@ -432,6 +448,7 @@ theorem hd_chkMid_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   obtain ⟨_, hinv'⟩ := hdr_bad_brk (sf := { { sf with total := hdAddOut sf.total (rv2.out - rv2.left) } with check := ck })
     (ifInvStep_holds ctx) hh.lf.2.1 hc7 hinv7
     (by show ifTerminal sf.mode.toNat = false; rw [hmode]; decide) hh.head_eq hho7 hfr' hcons hc' hin hrd hblk (htf hho7.2)
+    ((HdOutFr.of_oth hc hfr.1 hfr.2.1).ou hh.lf.1.2.1 hag.2.2.2.2.2.2.1) hcs
   refine hbrk s' ?_ hinv'
   rw [hn, ifMeas_eq hc' hc'.state_at.hd_readNat_mode, ifMeas_eq hc hc.state_at.hd_readNat_mode]
   exact ifMeasOf_lt_of_terminal (by rw [hmode]; decide) (by dsimp only; decide)

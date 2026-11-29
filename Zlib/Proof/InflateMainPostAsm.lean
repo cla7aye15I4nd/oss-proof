@@ -83,7 +83,10 @@ theorem ifp_post_of {ctx : IfCtx} {s : SymState} {os : OSState} {have_ left : Na
     (hR1 : r'.toInt = 0 → have_ < ctx.availIn0 ∨ left < ctx.availOut0)
     (hR2 : ctx.flush.toInt = 0 → ctx.availIn0 > 0 → ctx.availOut0 > 0 →
       r'.toInt = 0 ∨ r'.toInt = 1 ∨ r'.toInt = 2 ∨ r'.toInt = -2 ∨ r'.toInt = -3 ∨ r'.toInt = -4)
-    (hR3 : ctx.mode0 = 16180 → ctx.bits0 = 0 → r'.toInt = 1 → have_ < ctx.availIn0) :
+    (hR3 : ctx.mode0 = 16180 → ctx.bits0 = 0 → r'.toInt = 1 → have_ < ctx.availIn0)
+    (hws : left = ctx.availOut0 →
+      readNatField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 →
+      readNatField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0) :
     IfCallPostG ctx (.int .i32 r') s.exitFn os := by
   have hos : os = ctx.osIn := hf.os_eq
   subst hos
@@ -133,7 +136,7 @@ theorem ifp_post_of {ctx : IfCtx} {s : SymState} {os : OSState} {have_ left : Na
       · refine Or.inr (ifpa_wr h fun b off hp => ?_)
         rw [h1] at hp; cases hp; exact he
   refine ⟨⟨⟨rfl, ifp_libOk hst hf, ctx.strm, ctx.flush, r', rfl, rfl, Or.inr ?_⟩, ?_⟩,
-    ifp_msgFresh hst hf hmsg⟩
+    ifp_msgFresh hst hf hstr.revC⟩
   · refine ⟨ctx.sb, ctx.soff, ctx.iw, ctx.iw, ctx.nextIn0, next, ctx.nextOut0, put,
       ctx.availIn0, have_, ctx.availOut0, left, rfl, ctx.hinv0,
       ifp_inv_exit hst hf.stk_kind hinv, ?_, ?_, ?_, ?_, rfl, Or.inl rfl,
@@ -141,7 +144,7 @@ theorem ifp_post_of {ctx : IfCtx} {s : SymState} {os : OSState} {have_ left : Na
       (Fs _).trans hrni, (Ns _).trans hrai, (Fs _).trans hrno, (Ns _).trans hrao,
       hinle, houtle, hineq, hinlt', houteq, houtlt', hR1, hR2, ?_, ?_,
       ifp_sb_range hst hf, ifp_frame hst hf (fun _ h => h) hout, ifp_stack hst hf hout,
-      ifp_noLeak _ hst hf⟩
+      ⟨ifp_noLeak _ hst hf, fun hl hw0 => by rw [readNatField?_congr_block _ hstE]; exact hws hl hw0⟩⟩
     · obtain ⟨ti, h⟩ := hti; exact ⟨ti, (Ns _).trans h⟩
     · obtain ⟨to_, h⟩ := hto; exact ⟨to_, (Ns _).trans h⟩
     · intro h0

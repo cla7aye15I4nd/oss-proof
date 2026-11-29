@@ -191,8 +191,8 @@ theorem gzwaWriteSpecs_write {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
 
 /-- **Round-3 bundle.**  Lower layer: `I`, `Zc`, `Cc` (coherent), `CF` (frozen `gz_comp`), `hV` (`gz_vacate`),
 `hVP` / `hCW` (internal `gzvprintf` / `gzclose_w` fields).  Invariant gaps: `hW3`, `hW10`.  Open upper-layer
-obligations: `HTsp` (`gzsetparams`),
-`HRpc` (`gzputc`), `hgzprintf`. -/
+obligations: `Bsetp` (`gzsetparams`),
+`Bputc` (`gzputc`), `hgzprintf`. -/
 noncomputable def frozenGzwriteSpecsR3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
@@ -211,14 +211,16 @@ noncomputable def frozenGzwriteSpecsR3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
     (hW3 : GzwwW3 prog gEnv)
     (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
-    (HTsp : GzwaSetpTailHyp prog gEnv m0 os0 (gzwaSpecs h userExt Zc Cc).toContracts)
-    (HRpc : GzwaPutcRestHyp prog gEnv m0 os0 (gzwaSpecs h userExt Zc Cc).toContracts)
+    (Bsetp : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzsetparams
+      (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32I32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
+    (Bputc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzputc
+      (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
     (hgzprintf : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzprintf_contract) :
     FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
   let Wc := gzwwWriteSpec h userExt hW3 I Zc Cc
   frozenGzwriteSpecsR2 h userExt (gzwwInitF I) (gzwwZeroF Zc) CF (gzwwWriteSpecF userExt hW3 Wc) hV hVP hCW
     hW3 hW10 Zc Cc Wc
     (gzwa_fwrite_if h userExt hW3 Wc (gzwaWriteSpecs_write h userExt Wc) (gzwaWriteSpecs_err h userExt Wc))
-    (gzwaPutsSpecC h userExt hW3 Wc) HTsp HRpc hgzprintf
+    (gzwaPutsSpecC h userExt hW3 Wc) Bsetp Bputc hgzprintf
 
 end Zlib.Proof.GzwriteApi

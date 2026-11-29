@@ -33,7 +33,7 @@ def GzrdArmObl (strict : Bool) (prog : Prog) (contracts : ContractEnv) (gEnv : E
       gw1.gzBid = gw.gzBid → P mR gw1 r →
       vcStmtListGen strict prog zlibPointerConfig contracts gEnv gzrdLenTy
         (gzrdBlk51 (gzrdReadLoopK strict prog contracts gEnv (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog)
-          (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+          (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
             [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
           { regs := gzrdReadRegs gw.gzBid (.ptr bb boff) len (.int .u64 0) (.int .i32 0),
             stack := [("n", bid, .int .u32)], mem := m2, os := os2 } n))

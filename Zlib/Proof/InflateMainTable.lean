@@ -226,7 +226,7 @@ theorem vc_if_table_check {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
       s'.os = s.os → s.mem.blocks bid = none → ctx.mIn.blocks bid = none →
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
-      IfBadChain ctx s.mem s'.mem → k.onBreak s')
+      IfBadChain ctx s.mem s'.mem → CString s'.mem (.ptr bid 0) → k.onBreak s')
     (hok : sf.nlen.toNat ≤ 286 → sf.ndist.toNat ≤ 30 → k.normal s) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (.ifStmt (.logOr (.binary .gt (.arrow (.var "state") "nlen") (.lit 286 .i32 sfx1 lb1 raw1))
@@ -249,10 +249,10 @@ theorem vc_if_table_check {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
     have hstk0 : stk = ctx.stkEnv := hc.stack_eq
     subst hregs0 hstk0
     rw [vcStmtGen_block_cons_mk]
-    refine vc_msg_bad_brk (by decide) hc (fun s' bid hc' hos hr hs h1 h2 h3 h4 h5 => ?_)
+    refine vc_msg_bad_brkS (by decide) hc (fun s' bid hc' hos hr hs h1 h2 h3 h4 h5 h6 => ?_)
     try dsimp only
     rw [Zlib.Proof.Infback.exitBlock_same_len (by rw [hr]) (by rw [hs])]
-    exact hbad s' bid hc' hos h1 h2 h3 h4 h5
+    exact hbad s' bid hc' hos h1 h2 h3 h4 h5 h6
   have hfl1 := if_fl_u32 ctx "nlen" 148 (by zlib_schema_field_tac)
   have hfl2 := if_fl_u32 ctx "ndist" 152 (by zlib_schema_field_tac)
   have h286 : (BitVec.ofInt IntKind.u32.bits (BitVec.ofInt IntKind.i32.bits 286).toInt).toNat = 286 := rfl
@@ -366,6 +366,7 @@ theorem vc_table_head {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
       (∃ m3, IfTabChain ctx s.mem m3 sf rv1.hold ∧ m3.blocks bid = none ∧ IfBadChain ctx m3 s'.mem) →
+      CString s'.mem (.ptr bid 0) →
       k.onBreak s')
     (htl : ∀ (rv1 : IfRegs) s',
       NbAgree rv rv1 → 14 ≤ rv1.bits → rv1.have_ ≤ rv.have_ →
@@ -453,9 +454,9 @@ theorem vc_table_head {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   try dsimp only
   -- the check
   rw [vcStmtListGen_cons_mk]
-  refine vc_if_table_check hc8 (fun s' bid hc' hos h1 h2 h3 h4 h5 =>
+  refine vc_if_table_check hc8 (fun s' bid hc' hos h1 h2 h3 h4 h5 h6 =>
     hbad rv2 _ s' bid hag hn hhv hc' rfl hos h2 h3 h4
-      ⟨_, ⟨_, _, hmut3, hc3.state_at, hmut5, hc5.state_at, hmut7, hc7.state_at⟩, h1, h5⟩) ?_
+      ⟨_, ⟨_, _, hmut3, hc3.state_at, hmut5, hc5.state_at, hmut7, hc7.state_at⟩, h1, h5⟩ h6) ?_
   intro hnl hnd
   try dsimp only
   rw [vcStmtListGen_cons_mk]

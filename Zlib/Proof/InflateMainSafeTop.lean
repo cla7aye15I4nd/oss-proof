@@ -93,14 +93,9 @@ theorem if_others {ctx : IfCtx} {strict : Bool}
 
 /-- The loop gaps other than the arms. -/
 structure IfOpenGaps (ctx : IfCtx) (strict : Bool) : Prop where
-  gS : ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
-      IfMsgStrE ctx s.mem ∧
-      (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
-        StreamAccumulatorsInit ctx.prog.tags s.mem ctx.strm) ∧
-      readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
-        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
-      (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
-        s.mem.blocks b = ctx.mIn.blocks b)
+  /-- `state->head` as at entry on the restored states (the rest of the former `gS` is in the
+  loop invariant: `IfLeaveFacts`' `IfOutUnch` / `IfMsgC`, `IfTotals`' `IfAccOk`). -/
+  gS : IfGS ctx
   arms : IfArmGaps ctx
   dict : HdDictGap ctx
 
@@ -124,12 +119,12 @@ noncomputable def inflateSpecG {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (@ifpm_post_drop prog gEnv m0 os0)
     (if_afterDecls h isc upd fixed table fast (fun ctx strict hbud =>
       ⟨(hgaps ctx strict).gS,
-        (fun s rv sf sv _ _ hc hpo _ => (ifuw_head hc hpo).trans ((hgaps ctx strict).gS s rv sf sv hc).2.2.1),
-        (fun s rv sf sv _ _ _ hc hpo _ => (ifuw_head hc hpo).trans ((hgaps ctx strict).gS s rv sf sv hc).2.2.1),
+        (fun s rv sf sv _ _ hc hpo _ => (ifuw_head hc hpo).trans (hgaps ctx strict).gS s rv sf sv hc),
+        (fun s rv sf sv _ _ _ hc hpo _ => (ifuw_head hc hpo).trans (hgaps ctx strict).gS s rv sf sv hc),
         ifg33_dir hbud (hgaps ctx strict).gS
-          (fun s rv sf sv _ _ hc hpo _ => (ifuw_head hc hpo).trans ((hgaps ctx strict).gS s rv sf sv hc).2.2.1)
+          (fun s rv sf sv _ _ hc hpo _ => (ifuw_head hc hpo).trans (hgaps ctx strict).gS s rv sf sv hc)
           (ifg33_alloc_ofE hbud (hgaps ctx strict).gS
-            (ifg33_postE_of (ifg33_trans ctx) (fun s rv sf sv hc => ((hgaps ctx strict).gS s rv sf sv hc).2.2.1))),
+            (ifg33_postE_of (ifg33_trans ctx) (fun s rv sf sv hc => (hgaps ctx strict).gS s rv sf sv hc))),
         if_tableTail hbud (Tbl.tl_g40 ctx) (Tbl.tl_g40_lens ctx) (Tbl.tl_g40_dists ctx) (Tbl.tl_g3 ctx)
           (Dx.dx_g50 ctx)
           (ifOpenArms_holds hbud (hgaps ctx strict).arms).lenSub

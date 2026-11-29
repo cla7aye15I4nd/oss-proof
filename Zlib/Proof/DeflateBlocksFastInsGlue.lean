@@ -882,7 +882,7 @@ theorem dbD4_insLoopGlueB_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   obtain ⟨hl1, hl2, _, _, hmid, hhh, hlkC, h3C, hssC, hpost⟩ := hctx
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
-  obtain ⟨hos, hs0, hregs, ⟨vbf, hbf⟩, stBid', flush', hl1', hl2', hpre, hcomp, ⟨lookM, hlk, hlk1⟩, hmeas, _, htyM⟩ :=
+  obtain ⟨hos, hs0, hregs, ⟨vbf, hbf⟩, stBid', flush', hl1', hl2', hpre, hcomp, ⟨lookM, hlk, hlk1⟩, hmeas, _, htyM, hgM⟩ :=
     id hmid
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
@@ -1373,7 +1373,8 @@ theorem dbD4_insLoopGlueB_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have hos0 : os = s0.os := hos
   refine ⟨hos, hs0, fun x hx' => ?_, dw.stBid, flush, bfv, hl1, hl2, hbf3, hFP,
     blockPostComposes_step hcomp (hos0 ▸ hpre) (hos0 ▸ hstep),
-    dbD4_meas_lt hmeas9 hmeasE hmeas hD4ml1 (Nat.lt_of_sub_pos (Nat.lt_of_lt_of_le (by decide) h3lk)), fun hz => hP2 ?_, fun hnz => ?_, hty9⟩
+    dbD4_meas_lt hmeas9 hmeasE hmeas hD4ml1 (Nat.lt_of_sub_pos (Nat.lt_of_lt_of_le (by decide) h3lk)), fun hz => hP2 ?_, fun hnz => ?_, hty9,
+    fun _ _ _ => dbK3_m11_of_inv hinv9 ((hiE "level" (by decide)).trans hlvl) (by omega) hlk9 (by omega)⟩
   · have h1 : x ≠ "hash_head" := fun e => hx' (by rw [e]; decide)
     exact (hreg3 x h1).trans ((RegEnv.lookup_set_ne _ _ _ (fun e => hx' (by rw [← e]; decide))).trans
       ((RegEnv.lookup_set_ne rI _ _ (fun e => hx' (by rw [← e]; decide))).trans (hregs x hx')))

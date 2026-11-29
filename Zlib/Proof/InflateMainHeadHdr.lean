@@ -35,12 +35,27 @@ structure HdrState (ctx : IfCtx) (n : Nat) (rv : IfRegs) (sf : IfFields) (sv : I
   lo : 16181 ≤ sf.mode.toNat
   hi : sf.mode.toNat ≤ 16190
   ws : sf.wsize.toNat = ctx.wsize0
+  ou : IfOutUnch ctx rv s.mem
+  mc : IfMsgC ctx s.mem
 
 theorem HdrState.of_loop {ctx : IfCtx} {n : Nat} {s : SymState}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} (hh : IfHead ctx rv sf sv s) (hn : n = ifMeas ctx s)
     (hlo : 16181 ≤ sf.mode.toNat) (hhi : sf.mode.toNat ≤ 16190) : HdrState ctx n rv sf sv s :=
   ⟨hh.core, hh.inv, hh.ghost, hh.msg, hh.ret0 (by have e : M_BAD = 16209 := rfl; omega), hh.head_eq,
-    IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2, by omega, hlo, hhi, hh.lf.2.1⟩
+    IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2, by omega, hlo, hhi, hh.lf.2.1, hh.lf.1.2.1, hh.lf.1.2.2⟩
+
+theorem HdOutFr.of_setFrH {ctx : IfCtx} {n : Nat} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
+    {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hf : SetFr ctx s s') : HdOutFr ctx s.mem s'.mem :=
+  HdOutFr.of_oth h.core hf.1 hf.2.1
+
+theorem hd_nb_left {rv rv' : IfRegs} (h : NbAgree rv rv') : rv'.left = rv.left := h.2.2.2.2.2.2.1
+
+/-- Default discharger for `hdr_step`'s out-block / `msg` frame. -/
+macro "hd_ofr" : tactic => `(tactic| first
+  | exact HdOutFr.refl _ _
+  | exact HdOutFr.of_eq (by assumption)
+  | exact HdOutFr.of_eq (Eq.symm (by assumption))
+  | exact HdOutFr.of_setFrH (by assumption) (by assumption))
 
 /-- In a header mode, input has been consumed whenever the call started at HEAD with `bits = 0`. -/
 theorem HdrState.cons {ctx : IfCtx} {n : Nat} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
@@ -59,10 +74,11 @@ theorem hdr_leave_of_pull {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf : IfFiel
     {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hc' : IfCore ctx rv' sf sv s')
     (h0 : rv'.have_ = 0) (hag : NbAgree rv rv') (hmem : s'.mem = s.mem) :
     IfLeavePostG ctx s' := by
-  obtain ⟨a1, _, _, _, a5, _, _, _, a9⟩ := hag
+  obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag
   have hret : rv'.ret = .int .i32 0 := a1.trans h.ret0
   refine ⟨rv', sf, sv, hc', hmem ▸ h.inv, ⟨?_, ?_⟩, hmem ▸ h.msg, ?_, ?_,
-    ⟨fun _ => h.lo, h.ws, hd_tot_of_eq h.headOk.2 hmem⟩⟩
+    ⟨⟨fun _ => h.lo, (HdOutFr.of_eq hmem).ou h.ou a7, (HdOutFr.of_eq hmem).mc h.mc⟩, h.ws,
+      hd_tot_of_eq h.headOk.2 hmem⟩⟩
   · intro hm0 hb0 hhv
     have := h.cons hm0 hb0
     omega
@@ -94,7 +110,9 @@ theorem hdr_step {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFields} {
     (hlo : 16181 ≤ sf'.mode.toNat) (hhi : sf'.mode.toNat ≤ 16190)
     (hmsg : IfMsgOk ctx s'.mem) (hho : IfHeadOk ctx s'.mem)
     (hprog : ifProg rv'.left rv'.have_ rv'.bits ≤ ifProg rv.left rv.have_ rv.bits)
-    (hhave : rv'.have_ ≤ rv.have_) (hout : rv'.out = rv.out) (hret : rv'.ret = rv.ret) :
+    (hhave : rv'.have_ ≤ rv.have_) (hout : rv'.out = rv.out) (hret : rv'.ret = rv.ret)
+    (hleft : rv'.left = rv.left := by first | rfl | assumption | exact hd_nb_left (by assumption))
+    (hofr : HdOutFr ctx s.mem s'.mem := by hd_ofr) :
     HdrState ctx n rv' sf' sv s' := by
   have hc := h.core
   have hw8 := wbits_ge8_of_mode h.inv hc.state_at ⟨h.lo, by have := h.hi; omega⟩
@@ -119,7 +137,7 @@ theorem hdr_step {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFields} {
     have n3 : ¬(x = 16194 ∨ x = 16195) := by omega
     simp only [n1, n2, n3, ↓reduceIte]
   refine ⟨hc', hinv', ⟨?_, ?_⟩, hmsg, hret.trans h.ret0, by rw [hsf]; exact h.headC, hho, ?_, hlo, hhi,
-    by rw [hsf]; exact h.ws⟩
+    by rw [hsf]; exact h.ws, hofr.ou h.ou hleft, hofr.mc h.mc⟩
   · intro hm0 hb0 hhv
     have := h.cons hm0 hb0
     omega
@@ -227,7 +245,7 @@ theorem headIfStore_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
       InflateStateInv ctx.prog.tags ctx.gEnv s3.mem ctx.strm ctx.iw → IfMsgOk ctx s3.mem →
       (∀ b, b ≠ ctx.iw.stBid → b ≠ ctx.sb → b ∉ ctx.stkBlks →
         IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b ∨ s3.mem.blocks b = s2.mem.blocks b) →
-      k.normal s3) :
+      HdOutFr ctx s2.mem s3.mem → k.normal s3) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s2
       (.ifStmt (.binary .ne (.arrow (.var "state") "head") (.lit 0))
         (.expr (.assign .eq (.arrow (.arrow (.var "state") "head") fld) rhs)) none) := by
@@ -263,7 +281,7 @@ theorem headIfStore_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
     erw [vcBinary_null_zero_ne]
     split
     · unfold vcBranch vcTruthy
-      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg (fun _ _ _ _ => Or.inr rfl)⟩
+      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg (fun _ _ _ _ => Or.inr rfl) (HdOutFr.refl _ _)⟩
     · rename_i hnp; exact absurd (by decide) hnp
   have hho : IfHeadOk ctx m := ⟨Or.inr ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   have htc0 := htc
@@ -289,6 +307,7 @@ theorem headIfStore_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
         by_cases hbe : b = hb
         · exact Or.inl (hbe ▸ hhb)
         · exact Or.inr (hmut.2.1 b hbe))
+      (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
   · rename_i hnp; exact absurd (by decide) hnp
 
 /-- Loop invariant of `while (bits < (unsigned)(n)) PULLBYTE();` relative to the entry state `s0`. -/
@@ -587,7 +606,7 @@ theorem headIfStore_u64 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       InflateStateInv ctx.prog.tags ctx.gEnv s3.mem ctx.strm ctx.iw → IfMsgOk ctx s3.mem →
       (∀ b, b ≠ ctx.iw.stBid → b ≠ ctx.sb → b ∉ ctx.stkBlks →
         IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b ∨ s3.mem.blocks b = s2.mem.blocks b) →
-      k.normal s3) :
+      HdOutFr ctx s2.mem s3.mem → k.normal s3) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s2
       (.ifStmt (.binary .ne (.arrow (.var "state") "head") (.lit 0))
         (.expr (.assign .eq (.arrow (.arrow (.var "state") "head") fld) rhs)) none) := by
@@ -623,7 +642,7 @@ theorem headIfStore_u64 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     erw [vcBinary_null_zero_ne]
     split
     · unfold vcBranch vcTruthy
-      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg (fun _ _ _ _ => Or.inr rfl)⟩
+      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg (fun _ _ _ _ => Or.inr rfl) (HdOutFr.refl _ _)⟩
     · rename_i hnp; exact absurd (by decide) hnp
   have hho : IfHeadOk ctx m := ⟨Or.inr ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   have htc0 := htc
@@ -649,6 +668,7 @@ theorem headIfStore_u64 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
         by_cases hbe : b = hb
         · exact Or.inl (hbe ▸ hhb)
         · exact Or.inr (hmut.2.1 b hbe))
+      (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
   · rename_i hnp; exact absurd (by decide) hnp
 
 def ifCrc4Ann : AnnStmt := ifDw0 (ifCrcStores 4 ++ [crcStmt 4])

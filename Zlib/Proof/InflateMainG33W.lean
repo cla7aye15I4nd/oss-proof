@@ -395,19 +395,12 @@ def IfG33Post (ctx : IfCtx) : Prop :=
 witness-generic `ifmI_hvc` at `IfPostQW`. -/
 theorem ifg33_alloc_of {ctx : IfCtx} {strict : Bool}
     (hbud : strict = true → ctx.osIn.readBudget.isSome = true)
-    (hgS : ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
-      IfMsgStrE ctx s.mem ∧
-      (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
-        StreamAccumulatorsInit ctx.prog.tags s.mem ctx.strm) ∧
-      readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
-        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
-      (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
-        s.mem.blocks b = ctx.mIn.blocks b))
+    (hgS : IfGS ctx)
     (hpost : IfG33Post ctx) : IfG33Alloc ctx strict := by
   intro kp hR s rv sf sv m' os' mF wb iw' hhd hc hok hinv hmsg hres hlf _hwc hpo hw hst hwb hnone hinvw
     hch hr1 hr2 hr3 J hJ
-  obtain ⟨hstr, hacc, hhead, hout⟩ := hgS s rv sf sv hc
-  have q0 := ifq_start hc hinv hmsg hres hlf.2.2 hstr hacc hhead hout
+  obtain ⟨hstr, hacc, hhead, hout⟩ := ifgs_full hgS hc hlf
+  have q0 := ifq_start hc hinv hmsg hres hlf.2.2 hstr hacc hhead hout (ifq_ws_of hc hlf)
   have hch' := hch
   obtain ⟨m1, m2, h1, h2, h3⟩ := hch'
   have qW := ifw_entry q0 hpo hw hst hinvw h1 h2 h3 hr1 hr2 hr3

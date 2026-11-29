@@ -148,6 +148,7 @@ theorem headGzipVC_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       ⟨by rw [hsf1]; try rfl, Or.inr (Or.inr rfl), hwb1⟩ ⟨by decide, by decide⟩
       (by omega) hag.2.2.2.2.2.2.1 hag.2.2.2.2.1 hag.1
       (fun a b => by have := hcons a b; omega)
+      ((HdOutFr.of_eq hmem').trans (HdOutFr.of_oth hc hfr5.1 hfr5.2.1))
     exact hK.brk _ (hn ▸ hlt) hinv'
   -- the condition `(state->wrap & 2) && hold == 0x8b1f`
   have hlu_st : (mkIfRegs ctx rv).lookup "state" = some (.ptr ctx.iw.stBid 0, infStatePtrTy) := rfl

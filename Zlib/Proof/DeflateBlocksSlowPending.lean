@@ -1002,7 +1002,12 @@ theorem slowPendingLit_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     ⟨hos, hs0.symm, fun x hx' => (RegEnv.lookup_set_ne r _ _ (fun e => hx' (by rw [← e]; decide))).trans
       (hregs x hx'), dw.stBid, flush, sbS, soffS, hl1, hl2, hFP2,
       slowBlockPostComposes_step hcomp (hos ▸ hpre) (hos ▸ hstep), hlk5,
-      (hrfE5 _ (by decide)).trans hstrm0, hai5, hfl0⟩
+      (hrfE5 _ (by decide)).trans hstrm0, hai5, hfl0, fun _ _ _ => by
+        obtain ⟨sblkK, hsbK, hkK, _⟩ := hinv5.1.2.1
+        rcases hinv5.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+          hhashK, _⟩
+        obtain ⟨_, _, _, _, _, hblkK, _, _, _, _, _, _, _, _, _, _, _, _, f6K, hmbK, k1K, _⟩ := hhashK
+        exact ⟨dw.headBid, sblkK, hblkK, f6K, hsbK, hkK, hmbK, k1K, hM11 sb soff dw rfl hinv5⟩⟩
     hM11 hR
 
 /-- `deflate_slow` with the pending-literal tail proved (up to the full-buffer corner and the `bflush`

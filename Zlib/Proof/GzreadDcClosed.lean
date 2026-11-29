@@ -48,7 +48,7 @@ variable {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllP
   (userExt : ExtHandler)
   (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
     (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
-  (Inf : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+  (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
     (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0))
 
 theorem gzd_restK (strict : Bool) : GzdRestK h userExt A Inf strict where

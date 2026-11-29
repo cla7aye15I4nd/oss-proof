@@ -440,7 +440,7 @@ theorem dx_win_holds {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) : DxMatchW
     dsimp only at hr1 hs1
     subst r1 st1
     rw [vcStmtGen_block_cons_mk, vcStmtListGen_singleton_mk]
-    refine dx_vc_if_bad (by decide) hc1 (dx_cond_sane hc1) (fun s' bid hc' hin hrd hblk _ hfr2 htf htb => ?_)
+    refine dx_vc_if_badS (by decide) hc1 (dx_cond_sane hc1) (fun s' bid hc' hin hrd hblk _ hfr2 htf htb hcs => ?_)
       (fun h0 => absurd h0 hsane)
     show k.onBreak ((s'.exitBlock _ _).exitBlock _ _)
     rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (by rw [hc'.regs_eq]; try simp [mkIfRegs]) (by rw [hc'.stack_eq]; try rfl)]
@@ -457,7 +457,8 @@ theorem dx_win_holds {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) : DxMatchW
       (fun h => absurd hmd' h) rfl (Nat.le_refl _) rfl rfl
       (fun b h1 h2 h3 => by
         have hbid : b ≠ bid := fun e => by subst e; rw [hin] at h3; cases h3
-        exact hfr2 b h1 h2 hbid) (htf hh.lf.2.2)
+        exact hfr2 b h1 h2 hbid) (htf hh.lf.2.2) rfl
+      (by obtain ⟨blk, hb, hk, hp⟩ := hblk; exact IfMsgC.of_lit hrd hin hb hk hp hcs)
     refine hK.1 s' _ _ _ hh' (fun hs => ?_)
     have := hn hs
     rw [hc0.ifMeas_eq', hm] at this

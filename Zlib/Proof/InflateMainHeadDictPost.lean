@@ -1,14 +1,15 @@
 import Zlib.Proof.InflateMainHeadDictRet
 import Zlib.Proof.InflateMainPostMem
+import Zlib.Proof.InflateMainTableStep
 
 /-!
 # `Zlib.Proof.InflateMainHeadDictPost` — the `Z_NEED_DICT` return post (G30)
 
 `hd_dict_post`: `IfCallPostG ctx 2` at `return Z_NEED_DICT;` via the owner's `ifp_post_of`, every
 input derived from `HdDictRetPre` except the three that the frozen loop invariant does not carry
-(`HdDictGap`, the same inputs as the owner's `hmgap` for the `Z_MEM_ERROR` return): `IfMsgStr`
-(G29b), the accumulator clause (`hacc`), and the unchanged output block when nothing was written
-(G31 `hout`). The return code enters only `hR1`..`hR3`, which hold for `2` by evaluation.
+(`HdDictGap`): `IfMsgStr` (G29b) and the unchanged output block when nothing was written
+(G31 `hout`).  The accumulator clause (`hacc`) now comes from the loop-carried `IfTotals`
+(`IfAccOk`, third component). The return code enters only `hR1`..`hR3`, which hold for `2` by evaluation.
 -/
 
 namespace Zlib.Proof.InflateMain
@@ -26,17 +27,24 @@ abbrev HdDictPost (ctx : IfCtx) : Prop :=
 abbrev HdDictGap (ctx : IfCtx) : Prop :=
   ∀ rv sf sv s', HdDictRetPre ctx rv sf sv s' →
     IfMsgStr ctx s'.mem ∧
-    (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
-      StreamAccumulatorsInit ctx.prog.tags s'.mem ctx.strm) ∧
     (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
       s'.mem.blocks b = ctx.mIn.blocks b)
 
+/-- `HdDictGap` holds: `IfMsgC` and `IfOutUnch` are carried by the loop invariant (`IfHead.lf`)
+to the `Z_NEED_DICT` return (`HdDictRetPre`). -/
+theorem hd_dictGap_holds (ctx : IfCtx) : HdDictGap ctx := by
+  intro rv sf sv s' hp
+  obtain ⟨s2, hc2, _, _, _, _, _, _, hou, hmc, _⟩ := hp
+  refine ⟨hmc, fun b hpos hob hnl => hou ?_ b hpos hob⟩
+  have := hc2.left_le; have := hc2.out_le
+  omega
+
 theorem hd_dict_post {ctx : IfCtx} (hgap : HdDictGap ctx) : HdDictPost ctx := by
   intro rv sf sv s' hp
-  obtain ⟨hstr, hacc, hout⟩ := hgap rv sf sv s' hp
-  obtain ⟨s2, hc2, hres, hinv2, hmsg2, hhd, htotP, hr, hst, ho, lo, hi, hmut, hlo, hhi⟩ := hp
+  obtain ⟨hstr, hout⟩ := hgap rv sf sv s' hp
+  obtain ⟨s2, hc2, hres, hinv2, hmsg2, hhd, hws0, htotP, _, _, hr, hst, ho, lo, hi, hmut, hlo, hhi⟩ := hp
   rcases s' with ⟨r', st', m', o'⟩
-  dsimp only at hr hst ho hmut hstr hacc hout htotP ⊢
+  dsimp only at hr hst ho hmut hstr hout htotP ⊢
   subst hr hst ho
   obtain ⟨sblk, hsb, hsp, h0, hsize, _⟩ := hc2.strm_bounds
   have hc' : IfCore ctx rv (restoreFields rv sf) sv { s2 with mem := m' } :=
@@ -77,9 +85,16 @@ theorem hd_dict_post {ctx : IfCtx} (hgap : HdDictGap ctx) : HdDictPost ctx := by
     simpa [Sem.readVal, CTy.unqual, restoreFields] using hc'.state_at.rd_head
   exact ifp_post_of (s := { s2 with mem := m' }) hc'.stack_eq hc'.frame hinv' hmsg' hstr
     (p1.trans h1) (by unfold readNatField? at h2 ⊢; rw [p2]; exact h2) (p3.trans h3)
-    (by unfold readNatField? at h4 ⊢; rw [p4]; exact h4) hc'.in_buf hc'.out_buf hti hto hacc hhead
+    (by unfold readNatField? at h4 ⊢; rw [p4]; exact h4) hc'.in_buf hc'.out_buf hti hto htotP.2.2 hhead
     (fun wb hw => PreservesBlockMeta.of_blocks_eq (hc'.base.win_blk wb hw).2) hout
     (fun h => absurd h (by decide)) (fun _ _ _ => Or.inr (Or.inr (Or.inl (by decide))))
     (fun _ _ h => absurd h (by decide))
+    (fun _ hw0 => by
+      have e : ctx.wsize0 = 0 := by
+        have h := ctx.hwsize0; rw [hw0] at h; injection h with h; exact h.symm
+      rw [IfStateAt.readNat_u32 hc'.state_at (fld := "wsize") (off := 72)
+        (get := fun sf => sf.wsize) (by simp [ifFieldTable]) (by zlib_schema_field_tac)]
+      show some (restoreFields rv sf).wsize.toNat = some 0
+      rw [show (restoreFields rv sf).wsize = sf.wsize from rfl, hws0, e])
 
 end Zlib.Proof.InflateMain

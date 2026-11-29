@@ -410,14 +410,14 @@ theorem hd_chain_dict (hpost : HdDictPost ctx) : ∀ (n : Nat) (kp : ContPost) r
     (fun hs => Nat.le_of_lt (Nat.lt_of_lt_of_le hlt (hle hs)))) hh' (fun _ => rfl) (Or.inl (hmd _ _ _ hh'.core))
 
 include hbud in
-theorem hda_dict (hgap : HdDictGap ctx) :
+theorem hda_dict (_hgap : HdDictGap ctx) :
     IfArmOK ctx strict (ifSwitchList.drop 64) 16190 := by
   intro n kp rv sf sv s hK hR hh hm hn
-  exact ⟨_, hd_erase_dict, hd_chain_dict hbud (hd_dict_post hgap) n kp rv sf sv s hK hR
+  exact ⟨_, hd_erase_dict, hd_chain_dict hbud (hd_dict_post (hd_dictGap_holds ctx)) n kp rv sf sv s hK hR
     (fun hs => Nat.le_of_eq (hn hs).symm) (HdrState.of_loop hh rfl (by omega) (by omega)) hm⟩
 
 include hbud in
-theorem hda_dictid (hgap : HdDictGap ctx) :
+theorem hda_dictid (_hgap : HdDictGap ctx) :
     IfArmOK ctx strict (ifSwitchList.drop 59) 16189 := by
   intro n kp rv sf sv s hK hR hh hm hn
   refine ⟨hdAnnDictid ctx strict, hd_erase_dictid, ?_⟩
@@ -433,7 +433,16 @@ theorem hda_dictid (hgap : HdDictGap ctx) :
       have hm0 : ifMeas ctx s' ≤ ifMeas ctx s := h'.meas
       exact (show vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
         kp s' (hdAnnDict ctx strict) from
-        hd_chain_dict hbud (hd_dict_post hgap) n kp rv' sf' _ s' hK hR
+        hd_chain_dict hbud (hd_dict_post (hd_dictGap_holds ctx)) n kp rv' sf' _ s' hK hR
           (fun hs => by rw [hn hs]; exact hm0) (h'.hd_mono (Nat.le_refl _)) hm'))
+
+include hbud in
+/-- `case DICT:` with `hbud` only (`HdDictGap` is proved: `hd_dictGap_holds`). -/
+theorem hda_dict0 : IfArmOK ctx strict (ifSwitchList.drop 64) 16190 := hda_dict hbud (hd_dictGap_holds ctx)
+
+include hbud in
+/-- `case DICTID:` with `hbud` only. -/
+theorem hda_dictid0 : IfArmOK ctx strict (ifSwitchList.drop 59) 16189 :=
+  hda_dictid hbud (hd_dictGap_holds ctx)
 
 end Zlib.Proof.InflateMain

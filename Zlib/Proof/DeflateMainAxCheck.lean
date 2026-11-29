@@ -1,4 +1,4 @@
-import Zlib.Proof.DeflateMainPostImp2
+import Zlib.Proof.DeflateMainAll
 
 #print axioms Zlib.Proof.deflateSpecW_of_tail3
 #print axioms Zlib.Proof.deflate_safe_of_tail3
@@ -65,4 +65,25 @@ import Zlib.Proof.DeflateMainPostImp2
 #print axioms Zlib.Proof.deflate_safe_of_tail37
 #print axioms Zlib.Proof.deflate_safe_of_tail38
 #print axioms Zlib.Proof.deflate_safe_of_tail39
+#print axioms Zlib.Proof.deflate_safe_of_tail40
+#print axioms Zlib.Proof.deflate_safe_of_tail41
+#print axioms Zlib.Proof.deflate_safe_of_tail42
+#print axioms Zlib.Proof.deflate_safe_of_tail43
 #print axioms Zlib.Proof.deflateSpecWE
+#print axioms Zlib.Proof.DeflateMain.dmp_postImp
+#print axioms Zlib.Proof.dm_clear_hash_inv
+#print axioms Zlib.Proof.dm_full_flush_vc
+#print axioms Zlib.Proof.dmDBDoneH_of
+#print axioms Zlib.Proof.dm_tr_align_vc
+#print axioms Zlib.Proof.dm_tr_stored_vc
+#print axioms Zlib.Proof.dm_done_tail_vc
+#print axioms Zlib.Proof.dm_done_pres
+#print axioms Zlib.Proof.dmDBDoneParts3_of
+#print axioms Zlib.Proof.DeflateMain.dmDBDoneParts4_of
+#print axioms Zlib.Proof.DeflateMain.dm_done_m2
+#print axioms Zlib.Proof.DeflateMain.dm_tra_local
+#print axioms Zlib.Proof.DeflateMain.dm_tsb_local
+#print axioms Zlib.Proof.DeflateMain.deflate_safe
+#print axioms Zlib.Proof.DeflateMain.deflateSpecW
+#print axioms Zlib.Proof.DeflateMain.deflateSpecWD
+#print axioms Zlib.Proof.DeflateMain.DeflateGaps.gz

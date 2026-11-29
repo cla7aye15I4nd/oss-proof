@@ -173,6 +173,46 @@ Frozen-predicate change. Not yet threaded.
 `sym_next = 0`; so the return paths preserve it given a block-post clause carrying it. Invariant clause +
 block-post clause.
 
+**28–30 as Lean (`DeflateMainXExtra`):** `DeflateLastFlushOut`, `DeflateNotFinishState`, `DeflateSymNextRest`,
+`DeflateXExtra` (their conjunction) and `DeflateXFull := DeflateX ∧ DeflateXExtra`. The spec pass should freeze
+`DeflateXFull` as the consumer clauses (in its isolated copy `DeflateX` can simply become `DeflateXFull`). Not yet
+a conjunct of `DeflateX` in the main tree: `DeflateX` / `DeflateXCL` are built by anonymous constructors on every
+return path, including the gzip-state and trailer proofs that this chain imports, so an in-place edit breaks the
+whole chain until all return paths prove the new clauses. Owed per return path: `DeflateXExtra prog gEnv m3 args
+ret m'` with `m3` the memory after the `last_flush` write (rebased to the entry memory as `DeflateX` is, via
+`DeflateStateInv m3 … dw`).
+
+**Gap hypotheses → the frozen clause that discharges each** (structure `DeflateGaps`, `DeflateMainAll`):
+* `gz7` = `DMGzGapZ7` ← 26 (invariant: header status ⇒ `sym_next = 0`).
+* `gz9` = `DMGzGapZ9` ← 27 (`DeflatePre` keeps the NULL-field `gzindex = 0` clauses).
+* `c6` = `DMDBGapC6` ← C6 (`DeflateBlockPre` without `availOut > 0`).
+* `c8` = `DMDBGapC8` ← 18 (invariant: `match_available ≠ 0 → strategy selects deflate_slow`).
+* `blockPostX` = `DMBlockPostX` ← 21, 22, 23 (block-post clauses; exact texts in `DMBlockPostX`).
+* `gap19` = `DMDBGap19` ← 19 (local boundary `DMTrlPre` without `status mm = 666 → status m3 = 666`).
+* `gapM11` = `DMDBGapM11` ← 24 (block post carries `dmM11HeadClause`).
+* `lfRange` ← C4 (`last_flush ∈ [-2, 5]` in the rest predicate, read off `DeflatePre`).
+* `m11` ← C5 (M11 in the rest predicate, read off `DeflatePre`).
+* `done` = `DMDBDoneParts5` (`DeflateMainDoneOut`; the `block_done` branch after every proved step: the `_tr_*`
+  preconditions, `FlushPendingPre` on every non-`CLEAR_HASH` path, the state-local `_tr_*` steps (`DMLocal`) and
+  the `StructAt` after `flush_pending` are proved). Its fields: (a) `_tr_align` leaves `bi_valid < 8` ← frozen
+  `TrAlignPost` clause `readIntField? … "bi_valid" = some bv → bv < 8` (new request 31); (b) the state invariant
+  (+ `DMFpCtx`, `sym_next = 0`) after `CLEAR_HASH` and the `lookahead == 0` reset (no frozen change; the
+  `deflateParams` agent's `DapR6`-style reassembly with `dap_chain_of_zero_head`); (c) the `avail_out == 0`
+  return post and (d) `DMTrlPre` on the fall-through, both from `dmDoneOut` (no frozen change except 20
+  `r = block_done → flush ≠ Z_FINISH`, and, for `DMTrlPre`'s progress clause under `Z_PARTIAL_FLUSH`, a lower
+  bound on `_tr_align`'s output: request 32, `TrAlignPost`: `pend + 1 ≤ pend'` or `bi_valid` growth — the
+  frozen post only bounds `pend' ≤ pend + 4`). Measure note for (c): `block_done` leaves `pending = 0`, the
+  `_tr_*` calls add ≤ 6 bytes, so with `avail_out ≥ 8` the return is unreachable unless the block step
+  produced output, and then the block post's strict decrease is in the first three tuple components (`pending`
+  is 0 on both sides), which the `_tr_*` steps do not touch.
+
+**Trailer-entry facts (second agent, `DeflateMainXExtra`):** `DMTrlFinFlush` (`status m3 = 666 → flush = 4`)
+and `DMTrlSymRest` (the `sym_next` rest clause at the trailer entry), packaged as `DMTrlPreX := DMTrlPre ∧ …`.
+They replace `DMTrlPre` in the dispatch / trailer interface at the `DeflateX` flip; `DMTrlPre` itself is not
+appended in place because `dmt_extra_of` (`DeflateMainTrlPost`) reads its last conjunct by position. At the flip:
+`DMTrlFinFlush` needs the entry check `status == FINISH_STATE && flush != Z_FINISH → Z_STREAM_ERROR` carried in
+`DMMid` (a new `DMMid` conjunct, local boundary); `DMTrlSymRest` comes from gap 30 (block post / rest predicate).
+
 **Classification for the spec pass** (exact texts above): frozen-predicate changes: 1 (C1), 2 (C2), 3 (C3),
 6 (C6, `DeflateBlockPre`), 19 (`DMTrlPre`, local boundary), 27 (`DeflatePre`), 28, 29; invariant clauses:
 4 (C4 / correction 11), 5 (C5, M11), 13 (`pendOut`, derivable), 18, 26, 30; block-post clauses: 20, 21, 22, 23
@@ -185,6 +225,19 @@ block-post clause.
 (proved in `DeflateSafeOblW2.toW`). `ZErrmsgReady` comes from `LibGlobalsOk`.
 
 ## Hand-off (newest state, read this first)
+
+Round 10 (newest): top theorem `deflate_safe_of_tail43` (`DeflateMainTop10`); the `block_done` branch is
+`DMDBDoneParts3` (`DeflateMainDoneTail`): every statement's VC is proved (`dm_tr_align_vc`, `dm_tr_stored_vc`,
+`dm_full_flush_vc`, `dm_done_tail_vc`, glue `dmDBDoneH_of`); left are semantic facts (callee pres, the
+out-relation after the first `if`, the return post, `DMTrlPre` on fall-through). Z10 (loop annotations
+chosen per segment): `DMDispatchE` / `DMTrailerE` (`DeflateMainSemTop`) and the second agent's
+`DeflateMainGz.DMGzStatesE` are `∃ ann, AnnStmt.eraseList ann = … ∧ vcStmtListGen … ann`, composed operationally
+(`DMSemL`, `DeflateMainSem`). The dispatch is re-annotated (`dmDispStmtsH`, `DeflateMainDispH`: `dmCfgH` gives
+every loop `fun s0 n s1 => s1 = s0 ∧ n = 0`), so the `block_done` branch is `DMDBDoneH` (provable; `DMDBDone`
+with the `False` `CLEAR_HASH` invariant is not). `CLEAR_HASH` itself: `dm_clear_hash_inv` (`DeflateMainDoneCH`).
+`postImp` is proved (`dmp_postImp`); `DeflateSafeOblW4` = `lfRange` + `m11`. Clauses 28–30 are not threaded:
+`DeflateX` sits in the return continuation (`dmKBCL`) of every return path, incl. the second agent's gz and
+trailer proofs, so adding them needs those proofs to establish them too.
 
 Spec at the top: `DeflatePreW` / `DeflatePostW` (`DeflateMainSpec`). `DeflatePostW` = `FrozenDeflatePostC`
 (the merged frozen `DeflatePost`, incl. its `DeflateRestSlack` conjunct, with two corrected clauses —

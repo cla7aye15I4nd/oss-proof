@@ -16,7 +16,7 @@ def GzrpLookFailHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop
     ∃ e, readIntField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" "err" = some e ∧ e ≠ 0 ∧ e ≠ -5
 
 theorem gzrp_lookFail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} : GzrpLookFailHyp prog gEnv m0 os0 :=
-  fun _ _ _ _ _ _ _ _ W hr hs => W.2.2.2.2.2.2.2.2.2.2 hr hs
+  fun _ _ _ _ _ _ _ _ W hr hs => W.2.2.2.2.2.2.2.2.2.2.1 hr hs
 
 /-- Unallocated read handle: `how == LOOK`, `x.have == 0`, `again == 0`. -/
 theorem gzrp_inv_size0 {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
@@ -47,7 +47,7 @@ def GzrpUngetcTail2Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (st
     (strict = true → os1.readBudget.isSome = true) →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os [cv, .ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
-      { regs := gzrpURegs gw.gzBid cv, stack := [], mem := m1, os := os1 } (gzrpUngetcTail.drop 1)
+      { regs := gzrpURegs gw.gzBid cv, stack := [], mem := m1, os := os1 } ((gzrpUngetcTail strict).drop 1)
 
 theorem gzrp_ungetc_tail1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} {cL : CallContract}
@@ -68,7 +68,7 @@ theorem gzrp_ungetc_tail1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   obtain ⟨how, hhw⟩ := hhow rfl
   have H2' := H2 m os cv gw k
   unfold gzrpUngetcTail at H2' ⊢
-  dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc] at H2' ⊢
+  dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc, gzrpUCfg] at H2' ⊢
   simp only [List.drop] at H2' ⊢
   rw [vcStmtListGen_cons_mk]
   refine gzrp_ungetc_if1 h hblk hpath hhw hhv (fun hw0 hx0 => ?_) (fun hn => H2' m os gw hcv hgw hmode St0
@@ -77,7 +77,7 @@ theorem gzrp_ungetc_tail1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   have hlp : GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] := ⟨gw, rfl, hst, by rw [hhw, hw0], by rw [hhv, hx0]⟩
   refine gzrp_ungetc_look_stmt h hcL hsymL hretL hptL hvaL (HL _ _ _ hbud hlp).1 (fun rv m2 os2 hpo => ?_)
   obtain ⟨r, gw2, _, W⟩ := (HL _ _ _ hbud hlp).2 rv m2 os2 hpo gw rfl hst
-  obtain ⟨a1, a2, _, _, _, _, a7, a8, a9, a10, a11⟩ := W
+  obtain ⟨a1, a2, _, _, _, _, a7, a8, a9, a10, a11, _⟩ := W
   have hg2 : gw2.gzBid = gw.gzBid := a9.1.2.2.1
   refine H2' m2 os2 gw2 hcv hgw hmode ⟨gzrd_stepPre_of_post a9.1, a9, a2 hgw, hg2, a7, a8⟩ (fun hs0 => ?_)
     (fun hs => a8 (hbud hs)) hk

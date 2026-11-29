@@ -356,7 +356,7 @@ theorem IfEntryMemOK.head {ctx : IfCtx} {mH : Mem} (h : IfEntryMemOK ctx mH) {nh
   refine ⟨hc, h.inv, ⟨fun hm0 hb0 _ => ?_, fun hlt => absurd hlt (Nat.lt_irrefl _)⟩,
     fun msg0 h0 => ⟨msg0, (readField?_congr_block _ hsbE).trans h0, Or.inl rfl⟩,
     fun _ => rfl, ifh_sf_head hhd, fun _ => rfl,
-    ?_, fun f _ => Or.inl (hrfc f), ?_, ⟨fun hne => absurd rfl hne, ?_, ?_⟩⟩
+    ?_, fun f _ => Or.inl (hrfc f), ?_, ⟨⟨fun hne => absurd rfl hne, ?_, ?_⟩, ?_, ?_⟩⟩
   · -- noInput
     refine ⟨hbits0.trans hb0, ?_, ?_⟩
     · have hl0 : readIntField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "last" = some 0 :=
@@ -394,6 +394,15 @@ theorem IfEntryMemOK.head {ctx : IfCtx} {mH : Mem} (h : IfEntryMemOK ctx mH) {nh
       · exact h.eq_of_mIn hs he
     · rename_i hmode
       rw [ifh_sf_mode hmode] at hent; exact absurd hent (by decide)
+  · -- no output yet: the output block is as at entry
+    intro _ b hpos hob
+    obtain ⟨⟨b1, o1, blk1, hp1, hb1, _⟩, hd⟩ := ctx.out_writable hpos
+    have hob' : PtrBlock ctx.nextOut0 = some b := hob
+    rw [hp1] at hob'; simp only [PtrBlock, Option.some.injEq] at hob'; subst hob'
+    exact h.eq_of_mIn (by rw [hb1]; rfl) (fun he => hd b1 hob (Or.inl (he ▸ ctx.st_mem_owned)))
+  · -- `msg` as at entry
+    intro msg' hm
+    exact Or.inl ((readField?_congr_block _ hsbE).symm.trans hm)
   · -- wsize
     have hws : readNatField? ctx.prog.tags mH ctx.st "inflate_state" "wsize" = some ctx.wsize0 := by
       unfold readNatField?

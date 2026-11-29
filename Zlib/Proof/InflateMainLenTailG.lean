@@ -30,7 +30,7 @@ theorem ln_len_tail_c {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) (hsub : L
   intro rv sf sv s n kp rest rv' sv' cv s' cnt tb toff hK hlx hno hh hm hb0 hn hlc htb hct
     hc' hhere hag hhv hblk _ hbits hent
   have hmr : 16197 ≤ sf.mode.toNat ∧ sf.mode.toNat ≤ 16205 := by omega
-  have hh' := tl_head_regs hh hmr hc' hblk hag.1 hag.2.2.2.2.1 hhv
+  have hh' := tl_head_regs hh hmr hc' hblk hag.1 hag.2.2.2.2.1 hhv hag.2.2.2.2.2.2.1
   have hct' : CodeTableValid ctx.prog.tags s'.mem (.ptr tb toff) sf.lenbits.toNat cnt false :=
     CodeTableValid.congr_block rfl (hblk tb htb) hct
   have hn' : strict = true → ifMeas ctx s' ≤ n := fun hs => by

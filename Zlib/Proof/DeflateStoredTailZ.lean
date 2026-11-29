@@ -111,18 +111,76 @@ theorem ds_aa_inv {tags : TypeEnv} {gEnv : Env} {m mX : Mem} {sb : BlockId} {sof
     hstX hrf hrv hss hins hbs hwsR hss2 hins2 hhw2 hmt2 hbs2 hinsle (by omega) hbs20 (by omega) hsshw hbsA hbsB
     (fun wb hb => by rw [hwbX] at hb; cases hb; exact hbytes) hlvl rfl hlf
 
-theorem dsTailA1aEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+theorem ds_sub_toNat_pos (a b : Nat) (hb : b ≤ a)
+    (hu0 : BitVec.ofNat IntKind.u32.bits a - BitVec.ofNat IntKind.u32.bits b ≠ 0) : b < a := by
+  rcases Nat.lt_or_ge b a with h1 | h1
+  · exact h1
+  · exfalso; apply hu0
+    have e : a = b := by omega
+    subst e; exact BitVec.sub_self _
+
+/-- At the loop exit, input consumed by the loop (`used != 0`) means `block_start = strstart`. -/
+theorem ds_m1_bkss {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {s0 s3 : SymState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {mb used u : BitVec IntKind.u32.bits}
+    (hr0 : s0.regs = dsRegs0 stBid flush mb used)
+    (hent : DsEntryFacts prog gEnv m0 os0 s0.mem s0.os stBid flush mb used)
+    (hm : DsTailM1 prog gEnv m0 os0 s0 s3) (hu : s3.regs.lookup "used" = some (.int .u32 u, .int .u32))
+    (hu0 : u ≠ 0) :
+    ∀ (bks : Int) (ss : Nat), readIntField? prog.tags s3.mem (.ptr stBid 0) "internal_state" "block_start" = some bks →
+      readNatField? prog.tags s3.mem (.ptr stBid 0) "internal_state" "strstart" = some ss → bks = ss := by
+  intro bks ss hb hs
+  obtain ⟨s2, ⟨⟨_, _, hreg2, _, _⟩, l, stB, fl, mb', _, _, hs0s, _, _, hL, _⟩, hm3, _, _, _, _, u0, u', aI2, hu0r, hu',
+    hueq, stB', sbA, soffA, hs0sB, hstrm2, hai2⟩ := hm
+  rw [hm3] at hb hs
+  obtain ⟨_, dwL, sbL, soffL, nInE, aInE, nOE, aOE, nIn, aIn, nOut, aOut, hstdL, _, hstrmE, _, raiE, _, _, _, hinvL, _,
+    _, _, _, _, _, rai, _, _, haIle, _, _, _, _, _, _, _, _, hbkss, _⟩ := hL
+  have e1 : s0.regs.lookup "s" = some (.ptr stBid 0, dsSPtrTy) := by rw [hr0]; rfl
+  have hq := hs0s.symm.trans e1
+  have hq' := hs0sB.symm.trans e1
+  simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, and_true] at hq hq'
+  subst hq hq'
+  subst hstdL
+  have eu : u' = u := ds_reg_u32_uniq hu' hu
+  subst eu
+  have hu0' : s0.regs.lookup "used" = some (.int .u32 used, .int .u32) := by rw [hr0]; rfl
+  have eu0 : u0 = used := ds_reg_u32_uniq ((hreg2 "used" (by simp [dsLoopLocals])).symm.trans hu0r) hu0'
+  subst eu0
+  have hstrm3 := hinvL.1.2.2.2.2.2.2.2.1
+  have es := Option.some.inj (hstrm2.symm.trans hstrm3)
+  simp only [Val.ptr.injEq] at es
+  obtain ⟨e2, e3⟩ := es
+  subst sbA soffA
+  have eai := Option.some.inj (hai2.symm.trans rai)
+  subst aI2
+  obtain ⟨_, sbE0, soffE0, _, _, aIE0, hstrmE0, _, _, haiE0, _, husedE⟩ := hent
+  have es0 := Option.some.inj (hstrmE0.symm.trans hstrmE)
+  simp only [Val.ptr.injEq] at es0
+  obtain ⟨e4, e5⟩ := es0
+  subst sbE0 soffE0
+  have eaE := Option.some.inj (haiE0.symm.trans raiE)
+  subst eaE
+  obtain ⟨hai32, _⟩ := ds_rf_u32 (zStreamLayoutOK_of_init h) rfl (by deflate_schema_field_tac) rfl raiE
+  have hlt : aIn < aIE0 := by
+    apply ds_sub_toNat_pos aIE0 aIn haIle
+    rw [hueq, show u0 = BitVec.ofNat IntKind.u32.bits aIE0 from by
+      apply BitVec.eq_of_toNat_eq; rw [husedE, ds_toNat_ofNat32 aIE0 hai32]] at hu0
+    exact hu0
+  exact hbkss hlt bks ss hb hs
+
+theorem dsTailA1aEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) :
     DsTailA1aEndOk prog gEnv m0 os0 := by
-  intro s0 s stBid flush mb used n hr0 hs0 _ hA
+  intro s0 s stBid flush mb used n hr0 hs0 hent hA
   obtain ⟨r, stk, m4, os⟩ := s
   obtain ⟨sp, u, m1, m2, m3, wsz, dw, sb, soff, wblk, hpre, hspstk, hsplen, hsreg, hsstk, hsos, hstd, hinv, hwz,
     _, hwb, hmut1, hmt1, hf1, hmm2, hrd2, hmut3, hss3, hf3, hmut4, hins4, hf4, htc4⟩ := hA
   obtain ⟨rp, stkp, mp, osp⟩ := sp
   simp only at hsreg hsstk hsos hmut4 hins4 hf4 htc4 hspstk hsplen hinv hwz hwb hmut1 hf1 hpre hmt1
   subst hsreg hsstk hstd hspstk hsos
-  obtain ⟨hm, _, _⟩ := hpre
+  obtain ⟨hm, hu, hu0⟩ := hpre
+  have hbkss := ds_m1_bkss h hr0 hent hm hu hu0
   have hm' := hm
-  obtain ⟨s2, ⟨⟨hos2, _, hreg2, hloc2, _⟩, l, stB, fl, mb', hl, hl01, hs0s, hs0f, _, hL, hlastF, hstrict, _⟩,
+  obtain ⟨s2, ⟨⟨hos2, _, hreg2, hloc2, _⟩, l, stB, fl, mb', hl, hl01, hs0s, hs0f, hs0m, hL, hlastF, hstrict, hbrk⟩,
     hm3, hos3, _, _, hregs3, _⟩ := hm'
   obtain ⟨_, hsr, hT⟩ := ds_m1_facts hr0 hs0 hm
   simp only at hm3 hos3 hregs3 hsr hT
@@ -297,7 +355,7 @@ theorem dsTailA1aEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       exact hinv1)
     (fun fld hf => hf1' fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   have hTF := ds_tailSt_two hT1 hwin1 hmm2 hmutS
     (fun dw' sb' soff' e hinvm => by
       have ed := ds_dw_unique hinvm.1 hinv1.1 e.symm
@@ -309,7 +367,7 @@ theorem dsTailA1aEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       exact hinvF)
     (fun fld hf => hRF1 fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   -- remaining `DsTailB` components
   rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, biValid, _, _,
       _, _, r3, _, _, _, _, _, _, _, _, _, r13, _, _, _, _, _, _, _, k7, _⟩
@@ -334,7 +392,7 @@ theorem dsTailA1aEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     ⟨biValid, by rw [hIF _ (by decide)]; exact r13, by omega⟩, fun x hx => ?_,
     (hR3 "finish_started" (by simp [dsLoopLocals]) (by decide)).trans rfl,
     (hR3 "need_more" (by simp [dsLoopLocals]) (by decide)).trans rfl, fun x hx => ?_,
-    ⟨ssB, hbsF, by omega⟩, ?_⟩
+    ⟨ssB, hbsF, by omega⟩, ?_, ?_⟩
   · obtain ⟨hf4', sbX, soffX, hstrmX, haiX, _⟩ := hlastF h1
     have es := hstrmX.symm.trans hstrm0
     simp only [Option.some.injEq, Val.ptr.injEq] at es
@@ -401,5 +459,18 @@ theorem dsTailA1aEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     have := hstrict hl0 dw' sb' soff' aInE aOE' aIn aOut' hst'.symm f1 f2 f3 f4 f5 hlt
     rw [edw, edw] at this
     exact this
+  · intro l' mbv hl' hl0 hmb
+    have el : l' = l := by
+      have := hl'.symm.trans ((hregs3 "last" (by decide)).trans hl)
+      simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, and_true, true_and] at this
+      exact this
+    subst el
+    have emb := hmb.symm.trans hs0m
+    simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, and_true, true_and] at emb
+    subst emb
+    have ebs := hbkss bs0 ss hbs0r rss
+    exact ds_brk_move (hbrk hl0) hstrm0 ((hRF _ (by decide)).trans hstrm0)
+      (by unfold readNatField?; rw [hRF _ (by decide)]) (hzN _) rss hbs0r rai hssF hbsF (by rw [hzN]; exact rai)
+      (by rw [ebs]; omega)
 
 end Zlib.Proof

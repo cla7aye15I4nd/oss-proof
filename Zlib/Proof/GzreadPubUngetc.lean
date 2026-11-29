@@ -12,7 +12,7 @@ theorem gzrp_ungetc_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (HTS : GzrpUngetcTailHyp prog gEnv m0 os0 false specs.toContracts)
     (HTT : GzrpUngetcTailHyp prog gEnv m0 os0 true specs.toTermSpecs.toContracts) :
     vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gzungetc
-      (annotateCStmt {} gzreadTU_fn_gzungetc.body) (annotateCStmt {} gzreadTU_fn_gzungetc.body)
+      (annotateCStmt (gzrpUCfg false) gzreadTU_fn_gzungetc.body) (annotateCStmt (gzrpUCfg true) gzreadTU_fn_gzungetc.body)
       (GzrpUPre prog gEnv m0 os0) (GzrpUPost prog gEnv m0 os0) := by
   intro m os args _ _ hpre
   obtain ⟨cv, file, rfl, hcv, hp⟩ := hpre

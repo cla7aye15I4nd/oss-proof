@@ -8,28 +8,12 @@ import Zlib.Proof.InflateMainZInv
 From `inflateSpecG` through `CallSafeSpec.to_contractSafe`: the pre bridge is `ifs_pre`
 (`InflateMainSafePre`, gaps G1 / G56 as `IfInvGap`), the `ZlibInv` bridge `ZlibInv.inflate_step`
 (`InflateMainZInv`; the window allocated by `updatewindow` joins `owned'`, the view is unchanged).
-The contract's `stream_step_post` needs one fact the post does not state (`IfPostWsGap`, G57):
-with no output space and `wsize = 0`, `wsize` stays `0`.
+The `wsize` clause of `stream_step_post` comes from the post's B3 clause.
 -/
 
 namespace Zlib.Proof.InflateMain
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
-
-/-- Gap G57: with no output space and an empty window, `inflate` leaves `state->wsize = 0`
-(`updatewindow` is the only writer of `wsize`, and it is not called when no output was produced);
-`FrozenInflatePostLG` does not state it, and the contract's `stream_step_post` needs it for its
-last clause `avail_out' > 0 ∨ state->wsize' = 0 ∨ readable(next_out', 0)`. -/
-def IfPostWsGap (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ m os (sb : BlockId) (flush : BitVec 32) ret m' os',
-    InflatePreG prog gEnv m0 os0 m os [.ptr sb 0, .int .i32 flush] →
-    FrozenInflatePostLG prog gEnv m0 os0 m os [.ptr sb 0, .int .i32 flush] ret m' os' →
-    ∀ (stb : BlockId),
-      readField? prog.tags m (.ptr sb 0) "z_stream_s" "state" = some (.ptr stb 0) →
-      readNatField? prog.tags m (.ptr sb 0) "z_stream_s" "avail_out" = some 0 →
-      readNatField? prog.tags m (.ptr stb 0) "inflate_state" "wsize" = some 0 →
-      readNatField? prog.tags m' (.ptr sb 0) "z_stream_s" "avail_out" = some 0 →
-      readNatField? prog.tags m' (.ptr stb 0) "inflate_state" "wsize" = some 0
 
 private theorem ifz_rd0 {m m' : Mem} {p : Val} (h : Readable m p 0)
     (hM : ∀ b blk, m.blocks b = some blk → ∃ blk', m'.blocks b = some blk' ∧ BlockMetaEq blk blk') :
@@ -152,7 +136,7 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fast : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inffast.inffastTU_fn_inflate_fast
       (InflateFastPre prog gEnv m0 os0) (FrozenInflateFastPost prog gEnv m0 os0))
     (hgaps : ∀ (ctx : IfCtx) (strict : Bool), IfOpenGaps ctx strict)
-    (hG : IfInvGap prog gEnv) (hWs : IfPostWsGap prog gEnv m0 os0) :
+    (hG : IfInvGap prog gEnv) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
       Zlib.Inflate.inflate_contract := by
   have hspec := inflateSpecG h isc upd fixed table fast hgaps
@@ -180,8 +164,6 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     hcs
     (fun v owned m os args hInv hpre _ _ _ => ifs_pre h hG hInv hpre)
     (fun v owned m os args ret m' os' hInv hcp _ _ hmodS hpo => ?_)
-  have hpre := ifs_pre h hG hInv hcp
-  have hpo0 := hpo
   obtain ⟨⟨⟨hos, _, sp, fl, r, hargs, hret, hcase⟩, sp2, mr, mb, al, hsp2, heff, hnullE, hptrE⟩, _⟩ := hpo
   subst hargs hret hos
   simp only [List.head?, Option.some.injEq] at hsp2
@@ -192,7 +174,7 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       C99.Proof.castVal_int_self m' .i32 r, ?_⟩
   rcases hcase with ⟨rfl, _, hmu⟩ | ⟨sb, soff, iw, iw', nIn, nIn', nOut, nOut', aIn, aIn', aOut, aOut',
     rfl, hiw, hiw', hti', hto', _, hhead, hstEq, hwin, hni, hai, hno, hao, hni', hai', hno', hao',
-    hlei, hleo, heqi, hlti, heqo, hlto, _⟩
+    hlei, hleo, heqi, hlti, heqo, hlto, _, _, _, _, _, _, _, _, hwsC⟩
   · -- `strm == Z_NULL`
     obtain ⟨hmr, hmb, hal⟩ := hnullE rfl
     subst hmr
@@ -372,7 +354,9 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
             ⟨_, _, ws, _, _, _, _, _, _, _, hws, _⟩, _⟩
           have hws0 := hB ws hws
           subst hws0
-          exact Or.inr (Or.inl (hWs m os' sb fl (.int .i32 r) m' os' hpre hpo0 iw0.stBid hst hao hws hao'))
+          have := hwsC rfl hws
+          rw [hstEq] at this
+          exact Or.inr (Or.inl this)
         · exact Or.inr (Or.inr (ifz_rd0 (hC nOut hno) hM))
     · exact Or.inl hpos
   · refine OSLocalEffect.to_framePreserved hosl (fun b hs hna => ?_)

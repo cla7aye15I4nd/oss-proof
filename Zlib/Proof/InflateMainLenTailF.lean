@@ -13,6 +13,43 @@ open Zlib.Proof.Infback (infStatePtrTy CodeVal)
 
 set_option maxRecDepth 200000
 
+/-- `dx_vc_if_bad` also handing the `CString` fact of the stored literal to the continuation. -/
+theorem ln_vc_if_badS {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
+    {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
+    {c : CExpr} {str : String} {P : Prop}
+    (hsz : str.utf8ByteSize + 1 < ptrDiffLimit)
+    (hc : IfCore ctx rv sf sv s) (hev : CondEval ctx contracts s c P)
+    (hbad : ∀ s' bid, IfCore ctx rv { sf with mode := BitVec.ofNat 32 M_BAD } sv s' →
+      ctx.mIn.blocks bid = none →
+      readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
+      (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
+      CString s'.mem (.ptr bid 0) →
+      (∀ b, (s.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb →
+        s'.mem.blocks b = s.mem.blocks b) →
+      (∀ b, b ≠ ctx.iw.stBid → b ≠ ctx.sb → b ≠ bid → s'.mem.blocks b = s.mem.blocks b) →
+      (IfTotals ctx s.mem → IfTotals ctx s'.mem) →
+      (∀ (p : Val) (r c : Nat) (d : Bool), (∀ off, p = .ptr ctx.iw.stBid off → 12 ≤ off.toInt) →
+        (∀ off, p ≠ .ptr ctx.sb off) →
+        CodeTableValid ctx.prog.tags s.mem p r c d → CodeTableValid ctx.prog.tags s'.mem p r c d) →
+      k.onBreak s')
+    (hnorm : P → k.normal s) :
+    vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
+      (.ifStmt c (ifBadBlock str) none) := by
+  rcases s with ⟨regs, stk, m, os⟩
+  have hregs0 : regs = mkIfRegs ctx rv := hc.regs_eq
+  have hstk0 : stk = ctx.stkEnv := hc.stack_eq
+  rw [vcStmtGen_ifStmt_none_mk]
+  refine hev _ (fun ik v t mv mh hP => ?_)
+  unfold vcBranch vcTruthy
+  refine ⟨fun _ => ?_, fun heq => hnorm (hP (Classical.not_not.mp heq))⟩
+  unfold ifBadBlock ifMsg hdSetMode
+  rw [vcStmtGen_block_cons_mk]
+  refine dx_vc_bad_msg_fr hsz hc (fun s' bid hc' _ hr hst _ hin hrd hblk hcs hfr hfr2 htf htb => ?_)
+  dsimp only
+  rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (by rw [hr, hregs0])
+    (by rw [hst, hstk0])]
+  exact hbad s' bid hc' hin hrd hblk hcs hfr hfr2 htf htb
+
 set_option maxHeartbeats 400000 in
 theorem ln_len_post {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R : List AnnStmt}
     (hg50 : DxG50 ctx) (hK : IfStepK ctx strict n kp)
@@ -132,7 +169,7 @@ theorem ln_len_post {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R :
         hc.frame hc'.frame tabs.1 tabs.2 hbk
         ⟨fun h => absurd h (by rw [hmd']; decide), fun h => absurd h (by rw [hmd']; decide),
           fun h => absurd h (by rw [hmd']; decide), fun h => absurd h (by rw [hmd']; decide)⟩
-    have hh' := ln_mk_head hh hmr hc' hinv' (by rw [hmd']; decide) (fun _ => hret0) hout
+    have hh' := ln_mk_head hh hmr hc' hinv' (by rw [hmd']; decide) (fun _ => hret0) hout hleft
       (by dsimp only; omega) rfl rfl
       (fun b h1 h2 h3 => by rw [hmut.2.1 b h1]; exact hfrB5 b h1 h2 h3)
     refine hK.1 _ _ _ _ hh' (fun hs => ?_)
@@ -159,7 +196,7 @@ theorem ln_len_post {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R :
         hc.frame hcM.frame tabsM.1 tabsM.2 ⟨by rw [lnBM1_toInt]; decide, by rw [lnBM1_toInt]; decide⟩
         ⟨fun h => absurd h (by rw [hmdM]; decide), fun h => absurd h (by rw [hmdM]; decide),
           fun h => absurd h (by rw [hmdM]; decide), fun h => absurd h (by rw [hmdM]; decide)⟩
-    have hhM := ln_mk_head hh hmr hcM hinvM (by rw [hmdM]; decide) (fun _ => hret0) hout
+    have hhM := ln_mk_head hh hmr hcM hinvM (by rw [hmdM]; decide) (fun _ => hret0) hout hleft
       (by dsimp only; omega) rfl rfl
       (fun b h1 h2 h3 => by rw [hmutM.2.1 b h1]; exact hfrB5 b h1 h2 h3)
     rcases sM with ⟨rM, stM, mM, oM⟩
@@ -188,7 +225,8 @@ theorem ln_len_post {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R :
     have hh' := tl_head_mk2 hhM (by rw [hmdM]; decide) hc' hinv'
       (IfMsgOk.of_pres hhM.msg hsbeq (fun b blk hb hk => hmut.2.1 b (hc'.glob_ne_st (by rw [hmut.2.1 b (hhM.core.glob_ne_st hb hk)]; exact hb) hk)))
       (by rw [hmd']; decide) (fun _ => hret0) rfl (Nat.le_refl _) rfl rfl
-      (fun b h1 _ _ => hmut.2.1 b h1) (hhM.lf.2.2.of_sb_eq hsbeq)
+      (fun b h1 _ _ => hmut.2.1 b h1) (hhM.lf.2.2.of_sb_eq hsbeq) rfl
+      (tl_mc_of_pres hhM hsbeq (fun b blk hb hk => hmut.2.1 b (hhM.core.glob_ne_st hb hk)))
     refine hK.1 _ _ _ _ hh' (fun hs => ?_)
     have := hn hs
     rw [hc.ifMeas_eq', hm] at this
@@ -200,8 +238,8 @@ theorem ln_len_post {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R :
   rw [hs7]
   -- `if (here.op & 64) { "invalid literal/length code"; BAD; break; }`
   refine if_seq1 (fun s' => s' = s5 ∧ cv2.op.toNat &&& 64 = 0) (fun _ => rfl) nE
-    (dx_vc_if_bad (by decide) hc5 (dx_cond_op64 hc5 hhere)
-      (fun s' bid hc' hin hrd hblk _ hfr2 htf htb => ?_) (fun hP => ⟨rfl, hP⟩)) ?_
+    (ln_vc_if_badS (by decide) hc5 (dx_cond_op64 hc5 hhere)
+      (fun s' bid hc' hin hrd hblk hcs _ hfr2 htf htb => ?_) (fun hP => ⟨rfl, hP⟩)) ?_
   · have hfrT' : DxFrT ctx s.mem s'.mem := hfrT5.trans (DxFrT.of_bad htb)
     have tabs := dx_tabsT hg50 hc hh.inv hfrT'
     have hmd' : ({ sf with back := dxBackAddU8 B2 cv2.bits, length := BitVec.ofNat 32 cv2.val.toNat, mode := BitVec.ofNat 32 M_BAD } : IfFields).mode.toNat
@@ -219,7 +257,7 @@ theorem ln_len_post {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R :
       (fun b h1 h2 h3 => by
         have hbid : b ≠ bid := fun e => by subst e; rw [hin] at h3; cases h3
         rw [hfr2 b h1 h2 hbid]
-        exact hfrB5 b h1 (hsbne b h3).1 (hsbne b h3).2) (htf ht5)
+        exact hfrB5 b h1 (hsbne b h3).1 (hsbne b h3).2) (htf ht5) rfl (tl_mc_lit hin hrd hblk hcs)
     refine hK.1 s' _ _ _ hh' (fun hs => ?_)
     have := hn hs
     rw [hc.ifMeas_eq', hm] at this
@@ -295,7 +333,7 @@ theorem ln_len_post {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R :
           by show (dxBackAddU8 B2 cv2.bits).toInt ≤ 15; omega⟩,
         fun h => absurd h (by rw [hmd10]; decide), fun h => absurd h (by rw [hmd10]; decide),
         fun h => absurd h (by rw [hmd10]; decide)⟩
-  have hh10 := ln_mk_head hh hmr hc10 hinv10 (by rw [hmd10]; decide) (fun _ => hret0) hout
+  have hh10 := ln_mk_head hh hmr hc10 hinv10 (by rw [hmd10]; decide) (fun _ => hret0) hout hleft
     (by dsimp only; omega) rfl rfl hfrB10
   refine hnext _ _ sv2 s10 hh10 hmd10 (fun hs => ?_)
   rw [hc10.ifMeas_eq']

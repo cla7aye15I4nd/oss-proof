@@ -37,7 +37,7 @@ theorem gzrd_skip_iterObl {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} 
   have hgz1 : gw1.gzBid = gwP.gzBid := I.2.1.1.2.2.1
   obtain ⟨c1, hc1, hsym1, hret1, hpt1, hva1, HC1⟩ := CC.have_c
   obtain ⟨c2, hc2, hsym2, hret2, hpt2, hva2, HC2⟩ := CC.fetch_c
-  have hbud1 : strict = true → os1.readBudget.isSome = true := fun hs => I.2.2.2.2 (hbud0 hs)
+  have hbud1 : strict = true → os1.readBudget.isSome = true := fun hs => I.2.2.2.2.1 (hbud0 hs)
   rw [← hgP]
   exact gzrd_skip_iter h hc1 hsym1 hret1 hpt1 hva1 (HC1 m1 os1 _ hbud1) hc2 hsym2 hret2 hpt2 hva2
     (HC2 m1 os1 _ hbud1) HE hstP I hgz1 hsk hpos (fun hs => by rw [hn hs, ← hgP]; rfl) hbud1
@@ -88,7 +88,7 @@ noncomputable def gzrdSkipSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (ES : GzrdSkipEofArmVC false prog (gzrdSkipSpecs h userExt F).toContracts gEnv m0 os0)
     (ET : GzrdSkipEofArmVC true prog (gzrdSkipSpecs h userExt F).toTermSpecs.toContracts gEnv m0 os0) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_skip
-      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCoh prog gEnv m0 os0) :=
+      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCohSz prog gEnv m0 os0) :=
   gzrdSkipSpecCoh h userExt F (gzrd_skip_iterObl h (gzrd_skipCallees_safe h userExt F) ES)
     (gzrd_skip_iterObl h (gzrd_skipCallees_term h userExt F) ET)
 

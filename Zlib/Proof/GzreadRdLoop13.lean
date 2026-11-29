@@ -37,7 +37,7 @@ theorem gzrd_read_iterObl {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} 
   have hm0 : (m0.blocks bid).isNone = true :=
     gzrd_m0_none hst.1 (hslotE.abs_clean bid (List.mem_singleton.mpr rfl))
   have hgz12 : gw1.gzBid = gw2.gzBid := hH.2.1.1.2.2.1
-  have hb1 : strict = true → os1.readBudget.isSome = true := fun hs => hH.2.2.2.1 (I.2.2.2.2 (hbud hs))
+  have hb1 : strict = true → os1.readBudget.isSome = true := fun hs => hH.2.2.2.1 (I.2.2.2.2.1 (hbud hs))
   have hslot : GzrdSlotOK m1 bid := hH.2.2.2.2.2.2.2.2.2.2.2.2.1
   have hlenpos : 0 < lenC.toNat := hH.2.2.2.2.2.2.1
   rw [gzrd_readLoopBody_eq, show ([gzrdS1, gzrdS2, gzrdS3, gzrdS4, gzrdS5] ++ gzrdAcct) =

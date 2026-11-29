@@ -27,7 +27,7 @@ theorem gzrd_skip_eofArm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     (I : GzrdSkipInv prog gEnv m0 os0 m os gw m1 os1 gw1) (hgz : gw1.gzBid = gw.gzBid) :
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32)
       (gzrdSkipIterK strict prog contracts gEnv m0 os0
-        (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+        (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
         { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n)
       { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m1, os := os1 } gzrdSkipEofBlk := by
   have S1 := I.1
@@ -49,19 +49,19 @@ theorem gzrd_skip_eofArm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
   have HT : ∀ mA gwA, GzrdSkipInv prog gEnv m0 os0 m os gw mA os1 gwA → gwA.gzBid = gw.gzBid →
       vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32)
         { normal := fun s' => (gzrdSkipIterK strict prog contracts gEnv m0 os0
-            (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+            (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
             { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n).normal (s'.exitBlock 1 0)
           onBreak := fun s' => (gzrdSkipIterK strict prog contracts gEnv m0 os0
-            (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+            (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
             { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n).onBreak (s'.exitBlock 1 0)
           onContinue := fun s' => (gzrdSkipIterK strict prog contracts gEnv m0 os0
-            (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+            (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
             { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n).onContinue (s'.exitBlock 1 0)
           onReturn := (gzrdSkipIterK strict prog contracts gEnv m0 os0
-            (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+            (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
             { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n).onReturn
           onGoto := fun lbl s' => (gzrdSkipIterK strict prog contracts gEnv m0 os0
-            (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+            (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
             { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n).onGoto lbl (s'.exitBlock 1 0) }
         { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := mA, os := os1 } gzrdEofTail := by
     intro mA gwA IA hgA
@@ -69,7 +69,8 @@ theorem gzrd_skip_eofArm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     show gzrdSkipAfter strict prog contracts gEnv _
       ((({ regs := gzrdSkipRegs gw.gzBid, stack := [], mem := mC, os := os1 } : SymState).exitBlock 1 0).exitBlock 1 0)
     rw [gzrd_exitBlock1, gzrd_exitBlock1]
-    exact gzrd_skipAfter_ret0 (gzrd_skipPost_of_inv hst0 IC (Or.inl (by decide)) (fun _ => by rw [hgA]; exact hskC))
+    exact gzrd_skipAfter_ret0 (gzrd_skipPostSz_of_inv hst0 IC (Or.inl (by decide)) (fun _ => by rw [hgA]; exact hskC)
+      (fun h => absurd h (by decide)))
   rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk]
   refine vcStmt_if_logAnd_pure (P := decide (how = 2)) (Q := decide (err = 0)) ?_ (fun _ => ?_) (fun _ _ => ?_)
     (fun _ => HT m1 gw1 I hgz)

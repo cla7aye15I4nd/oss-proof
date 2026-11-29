@@ -21,7 +21,7 @@ theorem gzd_oblB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     (userExt : ExtHandler)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
-    (Inf : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+    (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
       (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0))
     {strict : Bool} {m : Mem} {os : OSState} {had n : Nat} {m1 : Mem} {os1 : OSState} {gw : GzWitness}
     (hb : strict = true → os1.readBudget.isSome = true) (hstep : GzReadStepPre prog gEnv m0 os0 m1 os1 gw)

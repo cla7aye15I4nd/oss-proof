@@ -42,6 +42,117 @@ def FastInsPost (prog : Prog) (m : Mem) (stBid : BlockId) (ss : Nat) (oldHv : Bi
       Sem.readVal prog.tags m3 hb (Int64.ofNat (2 * j)) (.int .u16) =
         Sem.readVal prog.tags m2 hb (Int64.ofNat (2 * j)) (.int .u16))
 
+
+/-- M11 after `INSERT_STRING` at `strstart = ss` with `lookahead ≥ 3`. -/
+theorem dbK3_m11_insPost {prog : Prog} {gEnv : Env} {m m3 : Mem} {strmPtr : Val} {dw : DeflateWitness}
+    {ss look : Nat} {oldHv : BitVec 16}
+    (hinv : DeflateStateInv prog.tags gEnv m strmPtr dw) (hM : dbK3_M11At prog.tags m dw.stBid)
+    (hp : FastInsPost prog m dw.stBid ss oldHv m3)
+    (hss : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
+    (hlk : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some look)
+    (h3 : 3 ≤ look) (hss16 : ss < 65536)
+    (hf : ∀ fld, fld ∈ (["head", "hash_size", "strstart", "lookahead"] : List String) →
+      readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld)
+    (hst : ∃ sblk : Block, m3.blocks dw.stBid = some sblk ∧ sblk.kind = .heap) :
+    dbK3_M11At prog.tags m3 dw.stBid := by
+  obtain ⟨wm, hm, pb, hb, pblk, hblk, W, I, m1, m2, blkP, blkH, hwm, hhm, hpv, hhd, hpb, hhb, hW, hbm, hrd1, hold,
+    hI, hpb2, hbwP, hmmP, hrdP, hothP, hhb3, hbwH, hmmH, hrdH, hothH⟩ := hp
+  have hnd0 := hinv.1.1
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨wbits, wsize, wmask, winSize, _, _, _, _, _, _, _, _, _,
+    _, _, r6', _, _, _, hhash, _⟩
+  obtain ⟨_, _, hsS, _, _, hblkS, _, _, f3, _, _, _, _, _, _, _, _, _, f6', hmbS, k1, _, k3, _, _, _⟩ := hhash
+  have epb : pb = dw.prevBid := by have := Option.some.inj (hpv.symm.trans r6'); injection this
+  have ehb : hb = dw.headBid := by have := Option.some.inj (hhd.symm.trans f6'); injection this
+  subst epb ehb
+  have ehblk : hblkS = hblk := Option.some.inj (hmbS.symm.trans hhb)
+  subst hblkS
+  have hHS : dw.headBid ≠ dw.stBid := fun e => by simp [DeflateWitness.ownedList, e] at hnd0
+  have hHP : dw.headBid ≠ dw.prevBid := fun e => by simp [DeflateWitness.ownedList, e] at hnd0
+  have e20 : m2.blocks dw.headBid = m.blocks dw.headBid := (hmmP.2.1 _ hHP).trans (hbm.otherEq _ hHS)
+  obtain ⟨sblk3, hsb3, hk3⟩ := hst
+  refine ⟨dw.headBid, sblk3, blkH, (hf "head" (by simp)).trans f6', hsb3, hk3, hhb3,
+    hbwH.1.2.2.2.1.trans k1, fun ss' look' hsize r1 r2 r3 i hi => ?_⟩
+  have r1' : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss' := by
+    unfold readNatField? at r1 ⊢; rw [hf _ (by simp)] at r1; exact r1
+  have r2' : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some look' := by
+    unfold readNatField? at r2 ⊢; rw [hf _ (by simp)] at r2; exact r2
+  have r3' : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "hash_size" = some hsize := by
+    unfold readNatField? at r3 ⊢; rw [hf _ (by simp)] at r3; exact r3
+  have e1 : ss' = ss := Option.some.inj (r1'.symm.trans hss)
+  have e2 : look' = look := Option.some.inj (r2'.symm.trans hlk)
+  have e3 : hsize = hsS := Option.some.inj (r3'.symm.trans f3)
+  subst e1 e2 e3
+  by_cases hiW : i = W.toNat
+  · subst hiW
+    refine ⟨BitVec.ofNat 16 ss', hrdH, Or.inr ?_⟩
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hss16]; omega
+  · obtain ⟨hb', _, _, hhd', _, _, _, _, hcl⟩ := hM
+    have e : hb' = dw.headBid := by have := Option.some.inj (hhd'.symm.trans f6'); injection this
+    subst e
+    obtain ⟨hv, hrd, hc⟩ := hcl ss' look' hsize r1' r2' r3' i hi
+    exact ⟨hv, (hothH i hiW (by omega)).trans (by rw [readVal_eq_of_blocks_eq prog.tags e20]; exact hrd), hc⟩
+
+
+theorem dbK3_ins_fields_disjoint :
+    internalStateSchema.fields.all (fun f =>
+      decide (f.name = "ins_h") || decide (f.off + f.sz ≤ 128) || decide (132 ≤ f.off)) = true := by
+  decide
+
+theorem dbK3_ins_field_untouched {fld : String} (hnf : fld ≠ "ins_h") :
+    ∀ fd ∈ internalStateSchema.fields, fd.name = fld → ∀ j < fd.sz, ¬ (128 ≤ fd.off + j ∧ fd.off + j < 128 + 4) := by
+  intro fd hmem hname j hj hmod
+  subst hname
+  have := List.all_eq_true.mp dbK3_ins_fields_disjoint fd hmem
+  simp only [Bool.or_eq_true, decide_eq_true_eq] at this
+  rcases this with (h | h) | h
+  · exact hnf h
+  all_goals omega
+
+/-- `INSERT_STRING` from a state with `lookahead ≥ 3`: M11 at the post-insert memory, and every state
+field other than `ins_h` kept. -/
+theorem dbK3_m11_ins {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0)
+    {m m3 : Mem} {strmPtr : Val} {dw : DeflateWitness} {ss look : Nat} {oldHv : BitVec 16}
+    (hinv : DeflateStateInv prog.tags gEnv m strmPtr dw) (hM : dbK3_M11At prog.tags m dw.stBid)
+    (hp : FastInsPost prog m dw.stBid ss oldHv m3)
+    (hss : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
+    (hlk : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some look)
+    (h3 : 3 ≤ look) :
+    dbK3_M11At prog.tags m3 dw.stBid ∧
+    (∀ fld, fld ≠ "ins_h" → readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
+      readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld) := by
+  have hok := internalStateLayoutOK_of_init h
+  have hcs := internalStateSchemaComplete_of_init h
+  have hp0 := hp
+  obtain ⟨wm, hm, pb, hb, pblk, hblk, W, I, m1, m2, blkP, blkH, hwm, hhm, hpv, hhd, hpb, hhb, hW, hbm, hrd1, hold,
+    hI, hpb2, hbwP, hmmP, hrdP, hothP, hhb3, hbwH, hmmH, hrdH, hothH⟩ := hp0
+  have hnd0 := hinv.1.1
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, r6', _, _, _, hhash, _⟩
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, f6', _⟩ := hhash
+  have epb : pb = dw.prevBid := by have := Option.some.inj (hpv.symm.trans r6'); injection this
+  have ehb : hb = dw.headBid := by have := Option.some.inj (hhd.symm.trans f6'); injection this
+  subst epb ehb
+  have hSP : dw.stBid ≠ dw.prevBid := fun e => by simp [DeflateWitness.ownedList, e] at hnd0
+  have hSH : dw.stBid ≠ dw.headBid := fun e => by simp [DeflateWitness.ownedList, e] at hnd0
+  obtain ⟨sblk0, hsb0, hk0, _⟩ := hinv.1.2.1
+  have e31 : m3.blocks dw.stBid = m1.blocks dw.stBid := (hmmH.2.1 _ hSH).trans (hmmP.2.1 _ hSP)
+  have hf : ∀ fld, fld ≠ "ins_h" → readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
+      readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld := fun fld hne =>
+    (readField?_congr_block _ e31).trans (hbm.readField?_unchanged hok hcs hsb0 (dbK3_ins_field_untouched hne))
+  obtain ⟨s1, hs1, hme1, _⟩ := hbm.blkRel sblk0 hsb0
+  have hss16 : ss < 65536 := by
+    obtain ⟨wbits, wsize, _, winSize, _, _, _, _, _, w6, w7, _, w9, _, _, _, _, _, _, _, _, _, _, _, ssX, _, lkX,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, q5', _, q7', _, _, _, _, _, _, _, _, _, e2', _⟩ :=
+      hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have e5' : ssX = ss := Option.some.inj (q5'.symm.trans hss)
+    have e7' : lkX = look := Option.some.inj (q7'.symm.trans hlk)
+    have hpw : 2 ^ wbits ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) w6
+    omega
+  refine ⟨dbK3_m11_insPost hinv hM hp hss hlk h3 hss16
+    (fun fld hm => hf fld (fun e => by subst e; simp at hm)) ⟨s1, e31.trans hs1, hme1.2.2.2.1.trans hk0⟩, hf⟩
+
 /-- Common premises of the post-insert obligations. -/
 def FastInsCtx (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (n : Nat)
     (r : RegEnv) (m : Mem) (os : OSState) (stBid : BlockId) (flush : BitVec IntKind.i32.bits)

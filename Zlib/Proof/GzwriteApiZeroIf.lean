@@ -30,6 +30,9 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       vcStmtGen true prog zlibPointerConfig contracts prog.globalEnv retTy k'
         { regs := R, stack := stk, mem := m4, os := os4 } t)
     (Hc : ∀ m4 os4 gw4, FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4 →
+      (∀ fld, fld ∈ (["want", "direct", "level", "strategy"] : List String) →
+        readField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" fld) →
+      readIntField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
       vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv retTy k
         { regs := R, stack := stk, mem := m4, os := os4 } (r1 :: rest))
     (hSz : List.lookup "gz_zero" stk = none := by rfl) :
@@ -43,7 +46,7 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     _, _, _, _, _, _, _, _, _, f10, _, _, _, _⟩
   rw [hb3] at hgz_blk hpath_f f10
   have hok_g := gzStateLayoutOK_of_init h
-  obtain ⟨_, _, hsv⟩ := readVal_i64_of_readIntField?_schema hok_g rfl (by gz_schema_field_tac) rfl f10
+  obtain ⟨hsk1, hsk2, hsv⟩ := readVal_i64_of_readIntField?_schema hok_g rfl (by gz_schema_field_tac) rfl f10
   have hsat : StructAt prog.tags m3 gw.gzBid 0 gzStateSchema true
       (FieldVals.empty.set "skip" (.int .i64 (BitVec.ofInt 64 skip))) :=
     (gzState_to_structAt_empty h hgz_blk hpath_f).withField (by gz_schema_field_tac) hsv
@@ -51,7 +54,10 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine vcExprR_arrow_gzState h hR (by decide) hsat (by gz_schema_field_tac : gzStateSchema.field? "skip" = some _)
     (by decide) (fun _ hp => by cases hp) (by vc_field_vals_tac) ?_
   by_cases hs0 : BitVec.ofInt 64 skip = 0
-  · exact vcBranch_int_eq_zero hs0 (vcBranch_int_eq_zero rfl (Hc m3 os3 gw3 F0))
+  · have hsk0 : skip = 0 := by
+      have := congrArg BitVec.toInt hs0
+      rw [BitVec.toInt_ofInt, Int.bmod_eq_of_le (by omega) (by omega)] at this; simpa using this
+    exact vcBranch_int_eq_zero hs0 (vcBranch_int_eq_zero rfl (Hc m3 os3 gw3 F0 (fun _ _ => rfl) (by rw [f10, hsk0])))
   · refine vcBranch_int_ne_zero hs0 ?_
     rw [vcExprR_binary_mk, vcExprR_call_mk]
     unfold vcExprR
@@ -74,6 +80,13 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [Zc.post_eq] at hpo
     obtain ⟨gw4, _, F4, _⟩ := hpo.2 gw3 (by rw [hb3]) hpre3
     have F34 := gzw_frozenStepPost_trans F0 F4
+    have hfz : ∀ fld, fld ∈ (["want", "direct", "level", "strategy"] : List String) →
+        readField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" fld := by
+      obtain ⟨⟨⟨gwz, _, gwz', hargsz, _, _, hstepz, hfldz, _⟩, _⟩, _⟩ := hpo
+      have hz : gwz.gzBid = gw.gzBid := by
+        simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsz; exact hargsz.symm
+      have hz' : gwz'.gzBid = gw.gzBid := hstepz.2.2.2.1.trans hz
+      intro fld hfld; have := hfldz fld hfld; rw [hz, hz'] at this; exact this
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
       obtain ⟨⟨⟨_, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
     subst hrv
@@ -88,6 +101,19 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · have hne : decide (r.toInt = (BitVec.ofInt 32 (-1)).toInt) = false := by
         simp only [decide_eq_false_iff_not]; intro he; exact hr (BitVec.eq_of_toInt_eq he)
       simp only [hne, Bool.false_eq_true, ↓reduceIte]
-      exact vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl (Hc m4 os4 gw4 F34))
+      have hsk4 : readIntField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 := by
+        obtain ⟨⟨⟨gwz, r', gwz', hargsz, hrvz, hr01, hstepz, _, _, _, hskz⟩, _⟩, _⟩ := hpo
+        have hz : gwz.gzBid = gw.gzBid := by
+          simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsz; exact hargsz.symm
+        have hz' : gwz'.gzBid = gw.gzBid := hstepz.2.2.2.1.trans hz
+        cases hrvz
+        have hr0 : r.toInt = 0 := by
+          rcases hr01 with h0 | h1
+          · exact h0
+          · have h1' : r.toInt = (BitVec.ofInt 32 (-1)).toInt := by
+              rw [show (BitVec.ofInt 32 (-1)).toInt = -1 by decide]; exact h1
+            exact absurd (BitVec.eq_of_toInt_eq h1') hr
+        have := hskz hr0; rw [hz'] at this; exact this
+      exact vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl (Hc m4 os4 gw4 F34 hfz hsk4))
 
 end Zlib.Proof.GzwriteApi

@@ -13,13 +13,13 @@ noncomputable def gzdCtxOf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
-    (Inf : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+    (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
       (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0))
     (strict : Bool) (m : Mem) (os : OSState) (gz : BlockId) (had n : Nat) : GzdCtx where
   strict := strict
   prog := prog
-  contracts := if strict then (gzrDecompSpecs h userExt A Inf).toTermSpecs.toContracts
-    else (gzrDecompSpecs h userExt A Inf).toContracts
+  contracts := if strict then (gzdSpecs h userExt A Inf).toTermSpecs.toContracts
+    else (gzdSpecs h userExt A Inf).toContracts
   gEnv := gEnv
   inv := if strict then gzdInvT prog gEnv m0 os0 else gzdInvS prog gEnv m0 os0
   meas := if strict then gzdMeas prog.tags else fun _ => 0
@@ -29,7 +29,7 @@ noncomputable def gzdCtxOf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   gz := gz
   had := had
   cA := if strict then A.spec.toTermSpec.toCallContract else A.spec.toCallContract
-  cI := if strict then Inf.spec.toSafeSpec.toTermSpec.toCallContract else Inf.spec.toSafeSpec.toCallContract
+  cI := if strict then Inf.spec.toTermSpec.toCallContract else Inf.spec.toCallContract
   cE := if strict then (gz_errorCoreSpec h userExt).spec.toSafeSpec.toTermSpec.toCallContract
     else (gz_errorCoreSpec h userExt).spec.toSafeSpec.toCallContract
 
@@ -37,7 +37,7 @@ theorem gzd_callees {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
-    (Inf : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+    (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
       (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0))
     (strict : Bool) (m : Mem) (os : OSState) (gz : BlockId) (had n : Nat) :
     GzdCallees (gzdCtxOf h userExt A Inf strict m os gz had n) := by
@@ -54,7 +54,7 @@ def GzdLoopObl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
-    (Inf : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+    (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
       (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0)) (strict : Bool) : Prop :=
   ∀ m os (gw gw' : GzWitness) had ob ooff, GzDecompPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
     os.readBudget.isSome = strict → gw'.gzBid = gw.gzBid → GzdEntry prog gEnv m0 os0 m os gw' had ob ooff →
@@ -76,10 +76,10 @@ theorem gzd_iterObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
-    (Inf : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+    (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
       (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0)) (strict : Bool)
     (O : GzdLoopObl h userExt A Inf strict) :
-    GzdIterObl (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzrDecompSpecs h userExt A Inf) strict := by
+    GzdIterObl (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzdSpecs h userExt A Inf) strict := by
   intro m os gw gw' had ob ooff hp hb hg hE n s1 hinv
   have hhad : had < 2 ^ 32 := hE.2.2.2.2.2.2.1
   cases strict
@@ -99,7 +99,7 @@ noncomputable def gzdDecompSpecCohL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
-    (Inf : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+    (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
       (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0))
     (OS : GzdLoopObl h userExt A Inf false) (OT : GzdLoopObl h userExt A Inf true) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_decomp

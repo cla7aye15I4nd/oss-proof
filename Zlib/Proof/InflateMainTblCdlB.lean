@@ -97,7 +97,7 @@ theorem tl_vc_lens256 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       s'.os = s.os → s.mem.blocks bid = none → ctx.mIn.blocks bid = none →
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
-      IfBadChain ctx s.mem s'.mem → k.onBreak s')
+      IfBadChain ctx s.mem s'.mem → CString s'.mem (.ptr bid 0) → k.onBreak s')
     (hok : k.normal s) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s tlLens256Check := by
   obtain ⟨stblk, hstb, _⟩ := hc.st_blk8328
@@ -128,10 +128,10 @@ theorem tl_vc_lens256 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   refine Zlib.Proof.Infback.ib_vcBinary_int ⟨trivial, ?_⟩
   refine Zlib.Proof.Infback.ib_vcBranch_int ?_ hok
   rw [vcStmtGen_block_cons_mk]
-  refine vc_msg_bad_brk (by decide) hc (fun s' bid hc' hos hr hs h1 h2 h3 h4 h5 => ?_)
+  refine vc_msg_bad_brkS (by decide) hc (fun s' bid hc' hos hr hs h1 h2 h3 h4 h5 h6 => ?_)
   try dsimp only
   rw [Zlib.Proof.Infback.exitBlock_same_len (by rw [hr]) (by rw [hs])]
-  exact hbad s' bid hc' hos h1 h2 h3 h4 h5
+  exact hbad s' bid hc' hos h1 h2 h3 h4 h5 h6
 
 /-- The shared head in mode BAD after the `IfBadChain` from a head in modes 16197..16205. -/
 theorem tl_bad_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
@@ -140,7 +140,8 @@ theorem tl_bad_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     (hc' : IfCore ctx rv { sf with mode := BitVec.ofNat 32 M_BAD } sv s')
     (hch : IfBadChain ctx s.mem s'.mem) (hbin : ctx.mIn.blocks bid = none)
     (hrd : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0))
-    (hblkm : ∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) :
+    (hblkm : ∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro)
+    (hcs : CString s'.mem (.ptr bid 0)) :
     IfHead ctx rv { sf with mode := BitVec.ofNat 32 M_BAD } sv s' ∧ ifMeas ctx s' = 0 := by
   have hc := hh.core
   obtain ⟨mA, mB, hro, hmutS, hmutT⟩ := hch
@@ -167,7 +168,7 @@ theorem tl_bad_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
       have hlt : b < s.mem.nextBlock := by
         rcases Option.isSome_iff_exists.mp hs with ⟨blk, hblk⟩; exact mem_lt_nextBlock hblk
       rw [hmutT.2.1 b hb, hmutS.2.1 b hbs, hro.2.1 b hlt])
-    (hTB.of_sb_eq (hmutT.2.1 _ ctx.sb_ne_st)), ?_⟩
+    (hTB.of_sb_eq (hmutT.2.1 _ ctx.sb_ne_st)) rfl (tl_mc_lit hbin hrd hblkm hcs), ?_⟩
   rw [hc'.ifMeas_eq']
   simp [ifMeasOf, ifTerminal, M_BAD, M_DONE, M_HEAD]
 

@@ -18,20 +18,33 @@ def GzdIterObl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : 
       (gzLoadKBlk (fnEntryPost gzreadTU_fn_gz_decomp (FrozenGzDecompPostCoh prog gEnv m0 os0) m os
         [.ptr gw.gzBid 0]) 1) (gzdS0 gw.gzBid had m os)
 
+/-- The `gz_decomp` callee environment (as `gzrDecompSpecs`, with `inflate` given as a safe spec). -/
+noncomputable def gzdSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
+      (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
+    (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+      (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0)) :
+    SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)
+  | "gz_avail" => some A.spec
+  | "inflate" => some Inf.spec
+  | "gz_error" => some (gz_errorCoreSpec h userExt).spec.toSafeSpec
+  | _ => none
+
 /-- `gz_decomp` against the coherent post, for the callee environment `gzrDecompSpecs h userExt A Inf`,
 from the two per-iteration obligations. -/
 noncomputable def gzdDecompSpecCohI {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
-    (Inf : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+    (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
       (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0))
-    (IS : GzdIterObl (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzrDecompSpecs h userExt A Inf) false)
-    (IT : GzdIterObl (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzrDecompSpecs h userExt A Inf) true) :
+    (IS : GzdIterObl (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzdSpecs h userExt A Inf) false)
+    (IT : GzdIterObl (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) (gzdSpecs h userExt A Inf) true) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_decomp
       (GzDecompPre prog gEnv m0 os0) (FrozenGzDecompPostCoh prog gEnv m0 os0) :=
-  gzdDecompSpecCohV h userExt (gzrDecompSpecs h userExt A Inf) _ _ _ _
-    (gzd_bodyVC_of_iter h (gzrDecompSpecs h userExt A Inf)
+  gzdDecompSpecCohV h userExt (gzdSpecs h userExt A Inf) _ _ _ _
+    (gzd_bodyVC_of_iter h (gzdSpecs h userExt A Inf)
       (fun m os gw gw' had ob ooff hp hb hg hE => IS m os gw gw' had ob ooff hp hb hg hE)
       (fun m os gw gw' had ob ooff hp hb hg hE => IT m os gw gw' had ob ooff hp hb hg hE))
 

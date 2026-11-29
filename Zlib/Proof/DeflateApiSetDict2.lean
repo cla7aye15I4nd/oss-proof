@@ -15,6 +15,26 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
+/-- Entry facts carried from `StreamStateInv` (`data_type` initialised and the rest slack). -/
+abbrev SDEnt (tags : TypeEnv) (m : Mem) (strmPtr : Val) (dw : DeflateWitness) : Prop :=
+  (∃ dt, readIntField? tags m strmPtr "z_stream_s" "data_type" = some dt) ∧ DeflateRestSlack tags m dw
+
+theorem sdEnt_congr {tags : TypeEnv} {m1 m2 : Mem} {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
+    (hb : ∀ b, m2.blocks b = m1.blocks b) (h : SDEnt tags m1 (.ptr sb soff) dw) : SDEnt tags m2 (.ptr sb soff) dw :=
+  ⟨let ⟨dt, hdt⟩ := h.1; ⟨dt, (readIntField?_congr_block tags (hb sb)).trans hdt⟩,
+    DeflateRestSlack.congr_block (hb _) h.2⟩
+
+theorem dapi_lookup_deflate_ent {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os) {sb : BlockId}
+    (hhas : (sb, .deflate) ∈ v.streams) :
+    ∃ dw, DeflateStateInv prog.tags gEnv m (.ptr sb 0) dw ∧ SDEnt prog.tags m (.ptr sb 0) dw ∧
+      ¬ owned sb ∧ (∀ b ∈ dw.ownedList, owned b) := by
+  obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, _⟩ := hInv.lookup_stream hhas
+  cases sw with
+  | inflate _ | inflateBack _ => cases hk
+  | deflate dw => exact ⟨dw, hsw_inv.1, hsw_inv.2, hnot_sb, hsw_own⟩
+
 /-- Post-state shape of `deflateSetDictionary` (mutates the `z_stream` cell and the owned blocks). -/
 def SetDictMutPost (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (strmPtr : Val) (m' : Mem) : Prop :=
   MemBlocksUnchanged m m' ∨
@@ -33,7 +53,7 @@ def DeflateSetDictPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (strmPtr = .null ∨
      ∃ sb soff dw, strmPtr = .ptr sb soff ∧
        TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
-       DeflateStateInv prog.tags gEnv m strmPtr dw ∧ sb ∉ dw.ownedList ∧
+       DeflateStateInv prog.tags gEnv m strmPtr dw ∧ SDEnt prog.tags m strmPtr dw ∧ sb ∉ dw.ownedList ∧
        (∃ v, readField? prog.tags m strmPtr "z_stream_s" "next_in" = some v) ∧
        (∃ n, readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some n) ∧
        (∃ n, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some n) ∧
@@ -98,13 +118,17 @@ noncomputable def deflateSetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
             DeflateRestSlack.congr_block (hblks _) hslk⟩, heff.post_ext hle hblks⟩)
     (by
       rintro m_clean m os args bs hslot ⟨hlib, sp, dp, l, rfl, hor⟩
-      refine ⟨hslot.libGlobalsOk hlib, sp, dp, l, rfl, hor.imp id fun ⟨sb, so, dw, h1, htc, hdw, hn, hni, hai, hti, hd⟩ => ?_⟩
+      refine ⟨hslot.libGlobalsOk hlib, sp, dp, l, rfl, hor.imp id fun ⟨sb, so, dw, h1, htc, hdw, hent, hn, hni, hai, hti, hd⟩ => ?_⟩
       subst h1
       have hsb : ∃ sblk, m_clean.blocks sb = some sblk := by
         rcases htc with ⟨_, _, sblk, hpt, hsb, _⟩; cases hpt; exact ⟨sblk, hsb⟩
       obtain ⟨sblk, hsb'⟩ := hsb
       have hag := hslot.agree sb (hslot.not_mem_of_some hsb')
-      refine ⟨sb, so, dw, rfl, TypedCell.slot hslot htc, DeflateStateInv.slot hslot ⟨sblk, hsb'⟩ hdw, hn, ?_, ?_, ?_,
+      refine ⟨sb, so, dw, rfl, TypedCell.slot hslot htc, DeflateStateInv.slot hslot ⟨sblk, hsb'⟩ hdw,
+        ⟨let ⟨dt, hdt⟩ := hent.1; ⟨dt, (readIntField?_congr_block prog.tags hag).trans hdt⟩,
+          DeflateRestSlack.congr_block (by
+            obtain ⟨sb', hsb'', _⟩ := hdw.1.2.1; exact (hslot.blocks_eq_of_some hsb'').trans hsb''.symm) hent.2⟩,
+        hn, ?_, ?_, ?_,
         hd.imp id fun ⟨hrd, hdj⟩ => ⟨hslot.readable hrd, hdj⟩⟩
       · obtain ⟨v, hv⟩ := hni; exact ⟨v, (readField?_congr_block prog.tags hag).trans hv⟩
       · obtain ⟨v, hv⟩ := hai; exact ⟨v, (readNatField?_congr_block prog.tags hag).trans hv⟩
@@ -157,10 +181,10 @@ theorem deflateSetDictionary_safe_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
       · exact Or.inl rfl
       · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨dw, hdw, hnot_sb, hown, _⟩ := ZlibInv.lookup_deflate hInv hhas
+        obtain ⟨dw, hdw, hent, hnot_sb, hown⟩ := dapi_lookup_deflate_ent hInv hhas
         rcases hinit with hbad | ⟨hni, hai, hti⟩
         · cases hbad
-        refine Or.inr ⟨sb, 0, dw, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm), hni, hai, hti, ?_⟩
+        refine Or.inr ⟨sb, 0, dw, rfl, htc, hdw, hent, fun hm => hnot_sb (hown sb hm), hni, hai, hti, ?_⟩
         rcases hdict_or with hbad | rfl | ⟨hrd, hdisj_o, hpd⟩
         · cases hbad
         · exact Or.inl rfl

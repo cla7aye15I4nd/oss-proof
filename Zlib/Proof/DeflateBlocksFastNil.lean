@@ -70,7 +70,7 @@ theorem fastEmitVC_of_afterNil {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     FastEmitVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
   intro K s0 s1 n stBid flush hl1 hl2 hr0 hs0 hmid hN
   obtain ⟨r, stk, m, os⟩ := s1
-  obtain ⟨_, hstkE, _, _, _, _, _, _, _, _, _, _, _, hty⟩ := id hmid
+  obtain ⟨_, hstkE, _, _, _, _, _, _, _, _, _, _, _, hty, -⟩ := id hmid
   dsimp only at hstkE
   rw [hs0] at hstkE
   subst hstkE

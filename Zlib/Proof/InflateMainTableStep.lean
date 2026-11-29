@@ -139,15 +139,15 @@ theorem if_step_table {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
     obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag
     refine hK.2 s' ⟨rv', sf, sv, hc', by rw [hm]; exact hh.inv, ⟨?_, ?_⟩, by rw [hm]; exact hh.msg,
       ⟨0, a1.trans hret, fun _ => Or.inl h0, Or.inl rfl⟩, ?_,
-      hh.lf.step (Or.inr ⟨a7, a5, rfl⟩) rfl (by rw [hm]; exact hh.lf.2.2)⟩
+      by rw [hm]; exact hh.lf.step_eq (Or.inr ⟨a7, a5, rfl⟩) rfl (fun h => by rw [← a7]; exact h)⟩
     · intro hm0' hb0' hhv
       exact absurd (by omega) (hnoin hm0' hb0')
     · intro hlt; rw [a5, hout_eq] at hlt; exact absurd hlt (Nat.lt_irrefl _)
     · intro r hr h1
       rw [a1, hret] at hr; injection hr with _ h; subst h; exact absurd h1 (by decide)
   · -- too many length or distance symbols
-    intro rv1 sf1 s' bid hag hn14 hhv hc' hsf1 _ hb2 hb3 hb4 ⟨m3, hch, _, mA, mB, hro, hmutS, hmutT⟩
-    obtain ⟨a1, _, _, _, a5, _, _, _, a9⟩ := hag
+    intro rv1 sf1 s' bid hag hn14 hhv hc' hsf1 _ hb2 hb3 hb4 ⟨m3, hch, _, mA, mB, hro, hmutS, hmutT⟩ hcs
+    obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag
     have inv3 := hch.inv hh.inv hc.readNat_mode hmdn
     obtain ⟨_, _, _, _, _, _, _, s3⟩ := id hch
     have hg' : IfGhost ctx { rv1 with hold := rv1.hold / 2 ^ 5 / 2 ^ 5 / 2 ^ 4, bits := rv1.bits - 5 - 5 - 4 }
@@ -176,7 +176,13 @@ theorem if_step_table {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       (hro.2.1 _ (mem_lt_nextBlock hsb3))).of_sb_mut hmutS (Nat.le_refl _) ⟨sblk, hsbA, h0, hsize⟩
     refine hK.1 s' _ _ _ (IfHead.step_nonExtra
       (hlf := hh.lf.step (Or.inl (by dsimp only; decide)) (by rw [hsf1]; simp only [tabF3, tabF2, tabF1])
-        (hTB.of_sb_eq (hmutT.2.1 _ ctx.sb_ne_st)))
+        (hTB.of_sb_eq (hmutT.2.1 _ ctx.sb_ne_st))
+        (hh.lf.1.2.1.of_oth (fun h => by first | exact h | (rw [← a7]; exact h)) (fun b hs h1 h2 => by
+          rcases Option.isSome_iff_exists.mp hs with ⟨blk, hblk⟩
+          have hlt : b < m3.nextBlock :=
+            Nat.lt_of_lt_of_le (mem_lt_nextBlock hblk) hch.next_le
+          rw [hmutT.2.1 b h2, hmutS.2.1 b h1, hro.2.1 b hlt, hch.blocks b h2]))
+        (by obtain ⟨blk, hb, hk, hp⟩ := hb4; exact IfMsgC.of_lit hb3 hb2 hb hk hp hcs))
       hh hc' hinv' hg' (IfMsgOk.of_fresh hb3 hb2 hb4)
       (fun h => absurd rfl h) (by rw [hsf1]; simp only [tabF3, tabF2, tabF1])
       ⟨by dsimp only; decide, by dsimp only; decide⟩ (fun b hb => ?_))
@@ -228,9 +234,13 @@ theorem if_step_table {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       dsimp only at hlt; rw [a5, hout_eq] at hlt; exact absurd hlt (Nat.lt_irrefl _)
     have hmT : (tableFields sf rv1.hold).mode = BitVec.ofNat 32 16197 := by simp only [tableFields]
     refine hlen _ _ _ s' (IfHead.step_nonExtra (hent := by rw [hmT]; decide)
-      (hlf := hh.lf.step (Or.inl (by rw [hmT]; decide))
+      (hlf := hh.lf.step_oth hh.core (Or.inl (by rw [hmT]; decide))
         (by simp only [tableFields, tabF4, tabF3, tabF2, tabF1])
         (hh.lf.2.2.of_sb_eq ((hmut5.2.1 _ ctx.sb_ne_st).trans
+          ((hmut4.2.1 _ ctx.sb_ne_st).trans (hch.blocks _ ctx.sb_ne_st))))
+        (fun h => by first | exact h | (rw [← a7]; exact h))
+        (fun b _ _ h2 => by rw [hmut5.2.1 b h2, hmut4.2.1 b h2, hch.blocks b h2])
+        (readField?_congr_block _ ((hmut5.2.1 _ ctx.sb_ne_st).trans
           ((hmut4.2.1 _ ctx.sb_ne_st).trans (hch.blocks _ ctx.sb_ne_st))))) hh hc' hinv' hg' hmsg' (fun _ => a1.trans hret)
       (by simp only [tableFields, tabF4, tabF3, tabF2, tabF1])
       ⟨by rw [hmT]; decide, by rw [hmT]; decide⟩

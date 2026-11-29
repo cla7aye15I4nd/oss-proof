@@ -74,9 +74,10 @@ theorem tl_arm16 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} :
   dsimp only
   have hag3 := tl_nb_trans hag hag2
   have hh3 := tl_head_regs hh hmr hc3 (fun b hb => hblk b hb) hag3.1 hag3.2.2.2.2.1 (by dsimp only; omega)
+    hag3.2.2.2.2.2.2.1
   rw [vcStmtListGen_cons_mk]
-  refine tl_vc_have0 hc3 (fun s' bid hc' _ _ hbin hrd hblkm hch => ?_) (fun hne => ?_)
-  · have hhb' := (tl_bad_head hh3 hmr hc' hch hbin hrd hblkm).1
+  refine tl_vc_have0 hc3 (fun s' bid hc' _ _ hbin hrd hblkm hch hcs => ?_) (fun hne => ?_)
+  · have hhb' := (tl_bad_head hh3 hmr hc' hch hbin hrd hblkm hcs).1
     show k.onBreak (s'.exitBlock _ _)
     rw [hexit s' _ _ _ hc']
     exact hbrk _ _ _ _ hhb' rfl
@@ -119,7 +120,7 @@ theorem tl_arm16 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} :
   dsimp only
   rw [hexit s6 _ _ _ hc6]
   have hh6 := tl_head_regs hh hmr hc6 (fun b hb => by rw [hm6]; exact hblk b hb) hag3.1
-    hag3.2.2.2.2.1 (by dsimp only; omega)
+    hag3.2.2.2.2.1 (by dsimp only; omega) hag3.2.2.2.2.2.2.1
   refine hk _ _ _ (3 + (rv2.hold / 2 ^ cv.bits.toNat) % 2 ^ 2) v.toNat hh6 rfl rfl hv15
     (by omega) (by omega) ?_
   rw [hc6.ifMeas_eq', hh.core.ifMeas_eq']

@@ -11,11 +11,12 @@ import Zlib.Proof.InflateMainTblG3
 
 Uniform hypothesis list `TlArmHyps ctx strict`:
 * `bud` — `strict = true → ctx.osIn.readBudget.isSome = true` (the frozen contracts' side condition);
-* callee gap `LnG8` (`inflate_fast`'s BAD message is a fresh read-only global; Phase 2).
+* callee gap `LnG31` (`inflate_fast` with `avail_out` unchanged leaves the output block unchanged).
+Callee gap `LnG8` is `ln_g8` (the Phase 2a `inflate_fast` BAD clause).
 Discharged from the refrozen specs: `TlG40` / `TlG40Lens` / `TlG40Dists` (`tl_g40*`,
 `InflateTablePost.codes_bounds` / `lens_bounds` / `dists_bounds`), `TlG3` (`tl_g3`, the mode-16198
 `distcode = codes` clause), `Dx.DxG50` (`Dx.dx_g50`, the guarded 16199..16205 layout clause).
-The LENEXT continuation is the header agent's `Dx.dx_lenext_chain_g50`.
+The LENEXT continuation is the header agent's `Dx.dx_lenext_chain` (hypothesis-free).
 -/
 
 namespace Zlib.Proof.InflateMain.Len
@@ -27,11 +28,11 @@ set_option maxRecDepth 200000
 
 structure TlArmHyps (ctx : IfCtx) (strict : Bool) : Prop where
   bud : strict = true → ctx.osIn.readBudget.isSome = true
-  g8 : LnG8 ctx
+  g31 : LnG31 ctx
 
 theorem TlArmHyps.toFinal {ctx : IfCtx} {strict : Bool} (H : TlArmHyps ctx strict) : LnFinalHyps ctx strict :=
-  ⟨H.bud, tl_g40 ctx, tl_g40_lens ctx, tl_g40_dists ctx, tl_g3 ctx, dx_g50 ctx, ln_fast_head H.g8,
-    dx_lenext_chain_g50 (dx_g50 ctx)⟩
+  ⟨H.bud, tl_g40 ctx, tl_g40_lens ctx, tl_g40_dists ctx, tl_g3 ctx, dx_g50 ctx, ln_fast_head H.g31,
+    dx_lenext_chain⟩
 
 theorem tla_lenlens_ok {ctx : IfCtx} {strict : Bool} (H : TlArmHyps ctx strict) :
     IfArmOK ctx strict (ifSwitchList.drop 104) 16197 := tla_lenlens_fin H.toFinal

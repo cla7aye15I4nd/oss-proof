@@ -20,7 +20,7 @@ def GzrdReadExitFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (bb 
   (got.toNat = 0 ∨ Readable m1 (.ptr bb boff) got.toNat) ∧
   PreservesOutsideRange m2 m1 bb boff len0.toNat ∧
   ¬ (bb ∈ gw1.ownedList ∨ bb = os1.errnoBlk ∨ os1.strerrorBlk = some bb ∨ bb = bid) ∧
-  GzrdSlotOK m1 bid ∧ (m1.blocks bb).isSome = true
+  GzrdSlotOK m1 bid ∧ (m1.blocks bb).isSome = true ∧ GzrdSkipHaveOK prog.tags m1 gw1.gzBid
 
 /-- The loop tail `if (len && state->eof) state->past = 1; return got;` and the function post, at a loop exit. -/
 def GzrdReadExitObl (strict : Bool) (prog : Prog) (contracts : ContractEnv) (gEnv : Env) (m0 : Mem) (os0 : OSState) :
@@ -30,7 +30,7 @@ def GzrdReadExitObl (strict : Bool) (prog : Prog) (contracts : ContractEnv) (gEn
     ∀ (gwX : GzWitness) (gotX lenX : BitVec 64) (boffX : Int64) (errX : BitVec 32) (mX : Mem) (osX : OSState),
       GzrdReadExitFacts prog gEnv m0 os0 bb boff len bid m2 os2 gw2 mX osX gwX gotX lenX boffX →
       vcStmtListGen strict prog zlibPointerConfig contracts gEnv gzrdLenTy
-        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
         { regs := gzrdReadRegs gw.gzBid (.ptr bb boffX) lenX (.int .u64 gotX) (.int .i32 errX),
           stack := [("n", bid, .int .u32)], mem := mX, os := osX } gzrdReadTail

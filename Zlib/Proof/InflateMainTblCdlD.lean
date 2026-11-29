@@ -173,8 +173,8 @@ theorem tl_codelens_body {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     obtain ⟨a0, t0, hat⟩ : ∃ a t, tlCdlSegT ++ [tlA126, tlA127] = a :: t := ⟨_, _, rfl⟩
     rw [hat, vcStmtListGen_cons_mk]
     refine tl_vc_lens256 hc1 hv256
-      (fun s' bid hc' _ _ hbin hrd hblk hch =>
-        hbadK s' ⟨_, _, _, (tl_bad_head hh1 (by rw [hm1]; decide) hc' hch hbin hrd hblk).1, rfl⟩) ?_
+      (fun s' bid hc' _ _ hbin hrd hblk hch hcs =>
+        hbadK s' ⟨_, _, _, (tl_bad_head hh1 (by rw [hm1]; decide) hc' hch hbin hrd hblk hcs).1, rfl⟩) ?_
     dsimp only
     rw [← hat]
     refine vcStmtListGen_append (J := fun s3 => ∃ (L D : Nat) (nx dc : Val) (lcnt dcnt : Nat) (m3 : Mem),

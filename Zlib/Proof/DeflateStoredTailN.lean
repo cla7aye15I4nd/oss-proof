@@ -37,7 +37,7 @@ theorem dsTailNoUsedOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   intro s0 s3 stBid flush mb used hr0 hs0 _ hm _
   obtain ⟨r, stk, m, os⟩ := s3
   have hm' := hm
-  obtain ⟨s2, ⟨⟨hos2, _, hreg2, hloc2, _⟩, l, stB, fl, mb', hl, hl01, hs0s, hs0f, _, hL, hlastF, hstrict, _⟩,
+  obtain ⟨s2, ⟨⟨hos2, _, hreg2, hloc2, _⟩, l, stB, fl, mb', hl, hl01, hs0s, hs0f, hs0m, hL, hlastF, hstrict, hbrk⟩,
     hm3, hos3, _, _, hregs3, _⟩ := hm'
   obtain ⟨hstk, hsr, hT⟩ := ds_m1_facts hr0 hs0 hm
   simp only at hm3 hos3 hregs3 hstk hsr hT
@@ -84,7 +84,7 @@ theorem dsTailNoUsedOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     ⟨l, (hregs3 "last" (by decide)).trans hl, hl01, hlastF⟩, hT, hpend, hsym, ⟨dw.pbufBid, r3, hpo⟩, ?_,
     ⟨biValid, r13, by omega⟩, fun x hx => ?_,
     (hR3 "finish_started" (by simp [dsLoopLocals]) (by decide)).trans rfl,
-    (hR3 "need_more" (by simp [dsLoopLocals]) (by decide)).trans rfl, fun x hx => ?_, ds_bs_nonneg hinv hlvlm, ?_⟩
+    (hR3 "need_more" (by simp [dsLoopLocals]) (by decide)).trans rfl, fun x hx => ?_, ds_bs_nonneg hinv hlvlm, ?_, ?_⟩
   · intro l' dw' sb' soff' aInE' aOE' aOut' hl' hl0 hst' f1 f2 f3 f4 hlt
     have el : l' = l := by
       have := hl'.symm.trans ((hregs3 "last" (by decide)).trans hl)
@@ -131,6 +131,16 @@ theorem dsTailNoUsedOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     have edw : ∀ mm a, deflateEmitTuple prog.tags mm dw' a fl.toInt = deflateEmitTuple prog.tags mm dw a fl.toInt :=
       fun mm a => by simp only [deflateEmitTuple, hst']
     refine ⟨by rw [edw, edw]; exact hemit, fun hlt => hstrict hl0 dw' sb' soff' aInE aOE' aIn aOut' hst'.symm f1 f2 f3 f4 f5 hlt⟩
+  · intro l' mbv hl' hl0 hmb
+    have el : l' = l := by
+      have := hl'.symm.trans ((hregs3 "last" (by decide)).trans hl)
+      simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, and_true, true_and] at this
+      exact this
+    subst el
+    have emb := hmb.symm.trans hs0m
+    simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, and_true, true_and] at emb
+    subst emb
+    exact hbrk hl0
 
 /-- At a `finish_done` return (`r = 3`) of any block function, `pending = 0`: this is the `r = 1 ∨ r = 3`
 clause of the frozen `DeflateBlockPost`, which `deflateStoredSpec` establishes. -/
@@ -173,7 +183,7 @@ theorem ds_tuple5Lt_of_fst (t0 t1 : Nat × Nat × Nat × Nat × Nat) (h1 : t1.1 
 theorem dsTailElseTupleOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
     DsTailElseTupleOk prog gEnv m0 os0 := by
   intro s0 s stBid flush mb used _ _ _ hf _ dw sb soff aInE aIn aOE aOut hst e1 e2 e3 e4 e5
-  obtain ⟨⟨⟨_, _, _, _, _, _, _, hT, hpend, hsym, _, _, _, _, _, _, _, _, htupB⟩, hlast0, _, _⟩, _⟩ := hf
+  obtain ⟨⟨⟨_, _, _, _, _, _, _, hT, hpend, hsym, _, _, _, _, _, _, _, _, htupB, _⟩, hlast0, _, _⟩, _⟩ := hf
   have P := htupB 0 hlast0 rfl dw sb soff aInE aOE aIn aOut hst e1 e2 e3 e4 e5
   obtain ⟨_, dw', _, _, _, _, _, _, _, _, _, _, hstd', hpreE, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, hfz, _⟩ := hT

@@ -72,7 +72,11 @@ def DsTailB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState
     s.regs.lookup x = none) ∧
   (∃ bs, readIntField? prog.tags s.mem (.ptr stBid 0) "internal_state" "block_start" = some bs ∧ 0 ≤ bs) ∧
   (∀ l : BitVec IntKind.i32.bits, s.regs.lookup "last" = some (.int .i32 l, .int .i32) → l = 0 →
-    DsTupleProg prog s0.mem s.mem stBid flush)
+    DsTupleProg prog s0.mem s.mem stBid flush) ∧
+  (∀ (l : BitVec IntKind.i32.bits) (mbv : BitVec IntKind.u32.bits),
+    s.regs.lookup "last" = some (.int .i32 l, .int .i32) → l = 0 →
+    s0.regs.lookup "min_block" = some (.int .u32 mbv, .int .u32) →
+    StoredBreakFacts prog.tags s.mem stBid flush mbv.toNat)
 
 /-- State after `if (last) ...` and the `flush` early return, both not taken. -/
 def DsTailC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (stBid : BlockId)
@@ -135,5 +139,36 @@ theorem dsTail2VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun s' hB' => vcStmtListGen_append (fun _ => rfl) (fun _ => rfl)
       (hB K s0 s' stBid flush mb used hr0 hs0 hent hB' hR)
       (fun s'' hC' => hC K s0 s'' stBid flush mb used hr0 hs0 hent hC' hR))
+
+/-- `StoredBreakFacts` survives a step that keeps `strm`, `bi_valid`, `avail_out` and
+`strstart - block_start + avail_in`. -/
+theorem ds_brk_move {tags : TypeEnv} {m m' : Mem} {stBid sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits}
+    {mbN ss ss' aI aI' : Nat} {bks bks' : Int}
+    (hB : StoredBreakFacts tags m stBid flush mbN)
+    (hstrm : readField? tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff))
+    (hstrm' : readField? tags m' (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff))
+    (hbv : readNatField? tags m' (.ptr stBid 0) "internal_state" "bi_valid" =
+      readNatField? tags m (.ptr stBid 0) "internal_state" "bi_valid")
+    (hao : readNatField? tags m' (.ptr sb soff) "z_stream_s" "avail_out" =
+      readNatField? tags m (.ptr sb soff) "z_stream_s" "avail_out")
+    (hss : readNatField? tags m (.ptr stBid 0) "internal_state" "strstart" = some ss)
+    (hbs : readIntField? tags m (.ptr stBid 0) "internal_state" "block_start" = some bks)
+    (hai : readNatField? tags m (.ptr sb soff) "z_stream_s" "avail_in" = some aI)
+    (hss' : readNatField? tags m' (.ptr stBid 0) "internal_state" "strstart" = some ss')
+    (hbs' : readIntField? tags m' (.ptr stBid 0) "internal_state" "block_start" = some bks')
+    (hai' : readNatField? tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some aI')
+    (hT : (ss' : Int) - bks' + aI' = (ss : Int) - bks + aI) :
+    StoredBreakFacts tags m' stBid flush mbN := by
+  obtain ⟨sb0, soff0, bv, aIn, aOut, ss0, bks0, f1, f2, f3, f4, f5, f6, hc⟩ := hB
+  have es := Option.some.inj (f1.symm.trans hstrm)
+  simp only [Val.ptr.injEq] at es
+  obtain ⟨e1, e2⟩ := es
+  subst e1 e2
+  have q1 := Option.some.inj (f3.symm.trans hai)
+  have q2 := Option.some.inj (f5.symm.trans hss)
+  have q3 := Option.some.inj (f6.symm.trans hbs)
+  subst q1 q2 q3
+  refine ⟨sb0, soff0, bv, aI', aOut, ss', bks', hstrm', by rw [hbv]; exact f2, hai', by rw [hao]; exact f4, hss', hbs', ?_⟩
+  rw [hT]; exact hc
 
 end Zlib.Proof

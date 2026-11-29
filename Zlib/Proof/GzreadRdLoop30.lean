@@ -34,7 +34,7 @@ noncomputable def gzrdReadSpecA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (AS : GzrdReadArms false prog (gzrdReadSpecs h userExt F L D).toContracts gEnv m0 os0)
     (AT : GzrdReadArms true prog (gzrdReadSpecs h userExt F L D).toTermSpecs.toContracts gEnv m0 os0) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0) :=
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0) :=
   gzrdReadSpecO h userExt F L D ⟨AS.overflow, AS.copy, AS.load, AS.decomp, gzrd_read_exit h gzrd_read_ret⟩
     ⟨AT.overflow, AT.copy, AT.load, AT.decomp, gzrd_read_exit h gzrd_read_ret⟩
 

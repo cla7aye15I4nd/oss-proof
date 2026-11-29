@@ -104,7 +104,7 @@ theorem ifa_case_doneG {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   refine vc_ret_goto_tail (r := BitVec.ofInt 32 1) hh.core rfl rfl
     (fun K hK => by rcases s with ⟨_, _, _, _⟩; rw [vcExprR_lit_mk]; exact hK)
     (fun s' hc' hm ho => hk s' ⟨_, sf, sv, hc', hm ▸ hh.inv, ⟨hh.ghost.noInput, hh.ghost.outReset⟩, hm ▸ hh.msg, ?_, ?_,
-      hh.lf.step (Or.inr ⟨rfl, rfl, rfl⟩) rfl (hm ▸ hh.lf.2.2)⟩)
+      hm ▸ hh.lf.step_eq (Or.inr ⟨rfl, rfl, rfl⟩) rfl (fun h => h)⟩)
   · exact ⟨BitVec.ofInt 32 1, rfl, fun h => absurd h (by decide), Or.inr (Or.inl (by decide))⟩
   · intro r hr _ hm0 hb0
     have hr' : r = BitVec.ofInt 32 1 := by injection hr with _ h; exact h.symm
@@ -134,7 +134,7 @@ theorem ifa_case_badG {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       change K (.int .i32 (BitVec.ofInt 32 (-3))) (.int .i32) _ _ _
       exact hK)
     (fun s' hc' hm ho => hk s' ⟨_, sf, sv, hc', hm ▸ hh.inv, ⟨hh.ghost.noInput, hh.ghost.outReset⟩, hm ▸ hh.msg, ?_, ?_,
-      hh.lf.step (Or.inr ⟨rfl, rfl, rfl⟩) rfl (hm ▸ hh.lf.2.2)⟩)
+      hm ▸ hh.lf.step_eq (Or.inr ⟨rfl, rfl, rfl⟩) rfl (fun h => h)⟩)
   · exact ⟨BitVec.ofInt 32 (-3), rfl, fun h => absurd h (by decide), Or.inr (Or.inr (by decide))⟩
   · intro r hr h1
     have hr' : r = BitVec.ofInt 32 (-3) := by injection hr with _ h; exact h.symm
@@ -265,14 +265,7 @@ theorem if_main_tail_epi {W : (Val → Mem → OSState → Prop) → RunState �
     (hr : Refines ctx.prog.tags ctx.baseEnv cur outer s env blks m)
     (hinit : IfLoopInvM ctx strict (ifMeas ctx s) s)
     (hret : IfRetKG ctx kp)
-    (hgS : ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
-      IfMsgStrE ctx s.mem ∧
-      (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
-        StreamAccumulatorsInit ctx.prog.tags s.mem ctx.strm) ∧
-      readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
-        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
-      (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
-        s.mem.blocks b = ctx.mIn.blocks b))
+    (hgS : IfGS ctx)
     (hgU : ∀ s rv sf sv m' os', IfCore ctx rv (restoreFields rv sf) sv s →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os' →
       ctx.iw.win?.isSome = true →

@@ -18,7 +18,7 @@ def GzrdSkipEofArmVC (strict : Bool) (prog : Prog) (contracts : ContractEnv) (gE
     (strict = true → os1.readBudget.isSome = true) →
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32)
       (gzrdSkipIterK strict prog contracts gEnv m0 os0
-        (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+        (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
         { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n)
       { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m1, os := os1 } gzrdSkipEofBlk
 
@@ -42,7 +42,7 @@ theorem gzrd_skip_iter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (hmeas : strict = true → n = gzrdSkipMeasAt prog.tags m1 os1 gw.gzBid)
     (hbud : strict = true → os1.readBudget.isSome = true) :
     GzrdSkipIterVC strict prog contracts gEnv m0 os0
-      (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+      (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
       { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n
       { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m1, os := os1 } := by
   unfold GzrdSkipIterVC

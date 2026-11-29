@@ -12,8 +12,8 @@ import Zlib.Proof.InflateMainLenFastE
 * invariant gaps `TlG3` (CODELENS `distcode` in `codes`), `LnG42` (= `Dx.DxG50`);
 * open `LnFastHeadOK` (spec-level: `inflate_fast`'s frozen post back into the shared head);
 * the LENEXT continuation (`LnLenextStep`).
-`LnFinalGlueHyps`: the same with the header agent's `Dx.DxOpen` replacing `LnG42` and the
-continuation (`ln_lenext_of_dx`).
+`LnFinalGlueHyps`: the same without `LnG42` and the
+continuation (`Dx.dx_g50`, `ln_lenext_of_dx`).
 
 ## Hand-off (current state of the `InflateMainTbl*` / `InflateMainLen*` files)
 
@@ -75,11 +75,10 @@ structure LnFinalGlueHyps (ctx : IfCtx) (strict : Bool) : Prop where
   g40lens : TlG40Lens ctx
   g40dists : TlG40Dists ctx
   g3 : TlG3 ctx
-  dx : DxOpen ctx strict
   fastHead : LnFastHeadOK ctx strict
 
 theorem LnFinalGlueHyps.toFinal {ctx : IfCtx} {strict : Bool} (H : LnFinalGlueHyps ctx strict) :
     LnFinalHyps ctx strict :=
-  ⟨H.bud, H.g40, H.g40lens, H.g40dists, H.g3, H.dx.g50, H.fastHead, ln_lenext_of_dx H.dx⟩
+  ⟨H.bud, H.g40, H.g40lens, H.g40dists, H.g3, dx_g50 ctx, H.fastHead, ln_lenext_of_dx⟩
 
 end Zlib.Proof.InflateMain.Len

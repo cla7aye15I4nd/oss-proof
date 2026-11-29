@@ -176,8 +176,8 @@ theorem dx_dist_tail {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R 
   have ht4 : IfTotals ctx s4.mem := hh.lf.2.2.of_sb_eq hsb4
   -- `if (here.op & 64) { "invalid distance code"; BAD; break; }`
   refine if_seq1 (fun s5 => s5 = s4 ∧ cv2.op.toNat &&& 64 = 0) (fun _ => rfl) nO
-    (dx_vc_if_bad (by decide) hc4 (dx_cond_op64 hc4 hhere)
-      (fun s' bid hc' hin hrd hblk _ hfr2 htf htb => ?_) (fun hP => ⟨rfl, hP⟩)) ?_
+    (dx_vc_if_badS (by decide) hc4 (dx_cond_op64 hc4 hhere)
+      (fun s' bid hc' hin hrd hblk _ hfr2 htf htb hcs => ?_) (fun hP => ⟨rfl, hP⟩)) ?_
   · have hfrT' : DxFrT ctx s.mem s'.mem := hfrT4.trans (DxFrT.of_bad htb)
     have tabs := dx_tabsT hg50 hc hh.inv hfrT'
     have hmd' : ({ sf with back := dxBackAddU8 B2 cv2.bits, mode := BitVec.ofNat 32 M_BAD } : IfFields).mode.toNat
@@ -193,7 +193,8 @@ theorem dx_dist_tail {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R 
       (fun b h1 h2 h3 => by
         have hbid : b ≠ bid := fun e => by subst e; rw [hin] at h3; cases h3
         rw [hfr2 b h1 h2 hbid]
-        exact hfrB4 b h1 (hsbne b h3).1 (hsbne b h3).2) (htf ht4)
+        exact hfrB4 b h1 (hsbne b h3).1 (hsbne b h3).2) (htf ht4) (by first | rfl | assumption | exact (by assumption : NbAgree _ _).2.2.2.2.2.2.1)
+      (by obtain ⟨blk, hb, hk, hp⟩ := hblk; exact IfMsgC.of_lit hrd hin hb hk hp hcs)
     refine hK.1 s' _ _ _ hh' (fun hs => ?_)
     have := hn hs
     rw [hc.ifMeas_eq', hm] at this
@@ -311,7 +312,9 @@ theorem dx_dist_tail {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R 
             rw [hlb] at hb; cases hb; rw [lkind] at hk; cases hk))
   have hh8 := tl_head_mk2 hh hmr hc8 hinv8 hmsg8 (by rw [hmd8]; decide)
     (fun _ => hret.trans (hh.ret0 (by rw [hm]; decide))) (by rw [← hout]) (by dsimp only; omega) rfl rfl
-    (fun b h1 _ h3 => hfrB8 b h1 (hsbne b h3).1 (hsbne b h3).2) (hh.lf.2.2.of_sb_eq hsb8)
+    (fun b h1 _ h3 => hfrB8 b h1 (hsbne b h3).1 (hsbne b h3).2) (hh.lf.2.2.of_sb_eq hsb8) (by first | rfl | assumption | exact (by assumption : NbAgree _ _).2.2.2.2.2.2.1)
+    (hh.lf.1.2.2.congr (readField?_congr_block _ hsb8) (fun b blk hb hk hp =>
+      hfrB8 b (hc.glob_ne_st hb hk) (dx_glob_safe hc hb hk hp).1 (dx_glob_safe hc hb hk hp).2.1))
   refine hnext _ _ sv2 s8 hh8 hmd8 (fun hs => ?_)
   rw [hc8.ifMeas_eq']
   have := hn hs
@@ -410,7 +413,8 @@ theorem dx_dist_body {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) (hsub : Dx
   obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag
   have hh1 := tl_head_mk2 hh hmr hc1 hinv1 hmsg1 (by rw [hm]; decide)
     (fun _ => a1.trans (hh.ret0 (by rw [hm]; decide))) a5 hhv rfl rfl
-    (fun b _ _ h3 => hblk1 b (hsbne b h3).1) (hh.lf.2.2.of_sb_eq hsb1)
+    (fun b _ _ h3 => hblk1 b (hsbne b h3).1) (hh.lf.2.2.of_sb_eq hsb1) (by first | rfl | assumption | exact (by assumption : NbAgree _ _).2.2.2.2.2.2.1)
+    (hh.lf.1.2.2.congr (readField?_congr_block _ hsb1) (fun b blk hb hk hp => hblk1 b (dx_glob_safe hc hb hk hp).1))
   have hct1 : CodeTableValid ctx.prog.tags s1.mem (.ptr tb toff) sf.distbits.toNat dcnt true := by
     rcases hdct with ⟨h1, h2, h3, h4, b, off, blk, hp, hb, hin, hal, hsl⟩
     obtain ⟨rfl, rfl⟩ := Val.ptr.inj hp

@@ -240,7 +240,7 @@ theorem deflateFastVC_ofS3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [vcStmtListGen_cons_mk]
   apply vcStmtGen_forLoop_intro
   · exact ⟨⟨rfl, rfl, fun _ _ => rfl, ⟨_, rfl⟩, stBid, flush, rfl, rfl, hp.1, blockPostComposes_refl, rfl,
-      (fun x hx => by simp only [fastScratch, List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl <;> exact ⟨_, _, _, rfl, rfl⟩)⟩,
+      (fun x hx => by simp only [fastScratch, List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl <;> exact ⟨_, _, _, rfl, rfl⟩), fun _ _ h => h⟩,
       stBid, rfl, hp.2 stBid flush rfl⟩
   · intro n s1 hinv
     exact hbody _ _ s1 n stBid flush rfl rfl rfl rfl hinv (fun s2 h1 h2 => ⟨h1, h2⟩) (fun s2 h1 h2 => ⟨h1, h2⟩)

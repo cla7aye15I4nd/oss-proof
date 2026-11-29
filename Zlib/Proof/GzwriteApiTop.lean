@@ -43,6 +43,33 @@ returned as 1 (358) and line 410 restores `a2 − len ≤ size` before the retur
 `gzsetparams`); the loose bound is needed only for `gz_comp`'s / `gz_vacate`'s internal pre (lines 405-410).
 `hW3` is kept exactly (`GzwwW3`, `GzwriteWrW3.lean`).  Confirmed by the lower agent (coordinator, round 3).
 
+## Hand-off, round 4 (supersedes rounds 1-3 where they differ)
+Bundle: `frozenGzwriteSpecsR4 h userExt hInit2 D R hLFO hFin hVP hCW hW3 hW10 DP HTsp HRpc hgzprintf`
+(`GzwriteApiTop4`).  The lower layer comes from `GzwriteLowerAll`: `gzInitSpecCWr`, `gzZeroSpecCF`, `gzCompSpecC2`,
+`gzVacateSpecCF`.  The frozen `gz_comp` field is `gzwwCompF` (stack / drop lemmas `gzww_frozenCompPost_stack` /
+`_drop`).
+* `gz_write` closed: `gzwwWriteSpec h userExt hW3 I Zc Cc` (`GzwriteApiTop3`), with no loop hypotheses.
+  `HSB := gzww_small_body` (`GzwriteWrSmallA..G`), and `HB6 := gzww_large_b6` (`GzwriteWrLargeG`).
+  Hence `gzwrite`, `gzfwrite` and `gzputs` are closed.
+* W14: one small-loop iteration can copy nothing (`have == size`).  Termination therefore uses the measure
+  `2·len + [avail_in ≠ 0]` (`gzwwSmallMu`).  A successful `gz_comp(Z_NO_FLUSH)` drains `avail_in`.
+* W15: `gzsetparams` calls `deflateParams`, but `gzwaSpecs` has no contract for it, so the round-3 `HTsp` over
+  `gzwaSpecs` could not be proved.  The fix is the environment `gzwaSetpSpecs` (`gzwaSpecs` plus `DP`).
+* `gzsetparams` (`GzwriteApiSetp2/3`) proves everything up to the `size` block: the mode / err / `direct` test,
+  `gz_error`, the `level` / `strategy` early return, and `gz_zero`.
+  Open: `HTsp : GzwaSetpTail3Hyp` (the `size` block with `gz_comp(Z_BLOCK)` + `deflateParams`, the two stores,
+  `return Z_OK`).
+  Missing tool: a store lemma for `gz_state` bytes `[96,104)`.  `gzStateInv_of_gz_mut` excludes `[96,112)`, and
+  `gzww_inv_transfer` keeps every field at offset ≥ 24.
+* Stack-slot generalisation (W13): `gzwa_modeTest`, `gzwa_errOk` and `gzwa_zeroIf` take any `stk`.
+  `HRpc` (`gzputc` after `buf[1]`) is still open.
+* `FrozenGzCloseWPost`: `gzclose_w` has no `modifies` clause, so `modSet = False` and the effect clause reduces to
+  `TouchesBlock mr b ∨ mb b ∨ freed b → owned b`.  `owned` is the global library set, so the call may change or
+  free blocks of every other handle and stream.  This does not block `hCW` itself, but a caller cannot frame
+  other handles across it.  Corrected clause: `… → b ∈ gw.ownedList`, where `gw` is the closed handle's
+  witness (`gz_state`, path, msg, in, out, deflate-state blocks).
+* Still open: `hVP`, `hCW` (tails), `hgzprintf`.
+
 ## Hand-off, round 3 (supersedes rounds 1-2 where they differ)
 Bundle: `frozenGzwriteSpecsR3 h userExt I Zc Cc CF hV hVP hCW hW3 hW10 HSB HB6 HTsp HRpc hgzprintf`
 (`GzwriteApiTop3`; `I := gzInitSpecCWr h userExt hInit2`, `Zc := gzZeroSpecCWr h userExt I (gzwwCompC Cc)`,

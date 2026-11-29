@@ -18,7 +18,7 @@ theorem gzrd_read_decompArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem
   intro m os gw bb boff len bid mA m2 os2 gw2 E hbud n gw1 got lenC boffC m1 os1 hn mR r hHR hmut hrR hle hpos hgz hB
   obtain ⟨hND, hhow, sz, hsz, hszp, h2sz⟩ := hB
   have hb1 : strict = true → os1.readBudget.isSome = true := fun hs =>
-    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2 (hbud hs))
+    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2.1 (hbud hs))
   have hown2 : ∀ b ∈ gw2.ownedList, (m2.blocks b).isSome = true := gzrd_own_isSome E.2.2.2.2.1
   have hI := h
   have S := hHR.1

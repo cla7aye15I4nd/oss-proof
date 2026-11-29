@@ -109,7 +109,8 @@ theorem ln_head_back_type {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfSt
   exact IfHead.step_nonExtra hh hc' hinv' hg' hmsg' (fun h => hh.ret0 h) rfl
     ⟨by dsimp only; unfold M_HEAD; omega, by dsimp only; omega⟩
     (fun bb hbb => hne bb (hh.headBlk_ok hbb).2.1)
-    (IfLeaveFacts.step hh.lf (Or.inl (by dsimp only; omega)) rfl (IfTotals.of_sb_eq hh.lf.2.2 hsbeq))
+    (IfLeaveFacts.step_oth hh.lf hh.core (Or.inl (by dsimp only; omega)) rfl (IfTotals.of_sb_eq hh.lf.2.2 hsbeq)
+      id (fun bb _ _ hbb => hne bb hbb) (readField?_congr_block _ hsbeq))
     (by dsimp only [IfEntryMode]; unfold M_MEM M_HEAD; omega)
 
 end Zlib.Proof.InflateMain.Len

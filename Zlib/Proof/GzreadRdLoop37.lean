@@ -35,7 +35,7 @@ theorem gzrd_read_loadArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} 
       (fun mR gw1 r => GzrdBigArm prog.tags mR gw1.gzBid 1 r) (gzrdLoadArm :: gzrdAcct) := by
   intro m os gw bb boff len bid mA m2 os2 gw2 E hbud n gw1 got lenC boffC m1 os1 hn mR r hHR hmut hrR hle hpos hgz hB
   have hb1 : strict = true → os1.readBudget.isSome = true := fun hs =>
-    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2 (hbud hs))
+    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2.1 (hbud hs))
   have hpre := gzrd_load_pre hHR (Nat.le_trans hle (Nat.min_le_left _ _)) hB
   rw [hgz] at hpre
   refine gzrd_read_loadCall h hc hsym hret hpt hva hHR.2.2.2.2.2.2.2.2.2.2.2.2.1 hrR (HCL _ _ _ hb1 hpre).1

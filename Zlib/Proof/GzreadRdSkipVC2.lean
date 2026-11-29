@@ -39,9 +39,9 @@ theorem gzrd_skipCond {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
 /-- The final `return 0;` with the coherent post. -/
 theorem gzrd_skipAfter_ret0 {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {contracts : ContractEnv} {m : Mem} {os : OSState} {gz : BlockId} {m3 : Mem} {os3 : OSState}
-    (H : FrozenGzSkipPostCoh prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 (BitVec.ofInt 32 0)) m3 os3) :
+    (H : FrozenGzSkipPostCohSz prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 (BitVec.ofInt 32 0)) m3 os3) :
     gzrdSkipAfter strict prog contracts gEnv
-      (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gz 0])
+      (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gz 0])
       { regs := gzrdSkipRegs gz, stack := [], mem := m3, os := os3 } := by
   unfold gzrdSkipAfter
   rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
@@ -60,7 +60,7 @@ theorem gzrd_skip_afterBody {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem
       [] [] gzrdSkipCond (fun vc _ s3 _ _ => vcBranch vc
         (GzrdSkipBE strict prog gEnv m0 os0 { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n s3)
         (gzrdSkipAfter strict prog contracts gEnv
-          (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) s3)) := by
+          (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0]) s3)) := by
   have hinv2 := I.1.2.1
   obtain ⟨_, hgz_blk, ⟨_, _, _, hpath_f⟩, _, _, _, _, _, _, _, _, _, _, skip2, _, _, _, _, _, _, _, _, _, _, _, _,
     f10, _⟩ := hinv2
@@ -69,7 +69,8 @@ theorem gzrd_skip_afterBody {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem
   refine gzrd_skipCond h hgz_blk hpath_f f10 (fun hne => ?_) (fun h0 => ?_)
   · exact gzrd_skipBE_of ⟨rfl, rfl, gw, gw2, rfl, hst0, I, skip2, f10, by omega⟩ hmeas
   · subst h0
-    refine gzrd_skipAfter_ret0 (gzrd_skipPost_of_inv hst0 I (Or.inl (by decide)) (fun _ => ?_))
+    refine gzrd_skipAfter_ret0 (gzrd_skipPostSz_of_inv hst0 I (Or.inl (by decide)) (fun _ => ?_)
+      (fun h => absurd h (by decide)))
     rw [hgz]; exact f10
 
 theorem gzrd_coerceCallArgs_state1 {m : Mem} (gz : BlockId) {t1 : CTy} :

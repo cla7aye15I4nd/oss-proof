@@ -19,6 +19,15 @@ open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 set_option maxRecDepth 200000
 set_option maxHeartbeats 1600000
 
+theorem dbK3_m11_of_fhb' {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m (.ptr sb soff) dw) (hf : FastHeadBound tags m dw) :
+    dbK3_M11At tags m dw.stBid := by
+  obtain ⟨sblk, hsb, hk, _⟩ := hinv.1.2.1
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhash, _⟩
+  obtain ⟨_, _, _, _, _, hblk, _, _, _, _, _, _, _, _, _, _, _, _, f6, hmb, k1, _⟩ := hhash
+  exact ⟨dw.headBid, sblk, hblk, f6, hsb, hk, hmb, k1, hf⟩
+
+
 /-- The tail precondition without the symbol-room / block-size clauses. -/
 def dbP5_PreW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -1475,7 +1484,8 @@ theorem dbP5_slowTailVC_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   exact fastTailVCM h userExt ffw ftfb ffp flm
     (fastTailGlue_of_finishM h (fastFinishObl_of_emptyS h (fastFinishEmptyObl_holdsS h)))
     K s0 _ dw.stBid flush hl1 hl2 (hr0.trans rfl) hs0
-    ⟨hos, hstk, hregs, dw.stBid, flush, sb, soff, hl1, hl2, hfp, hcomp, hlk0, hstrm0, hai0, hfl0⟩
+    ⟨hos, hstk, hregs, dw.stBid, flush, sb, soff, hl1, hl2, hfp, hcomp, hlk0, hstrm0, hai0, hfl0,
+      fun _ _ _ => dbK3_m11_of_fhb' hinv (hext _ _ dw rfl hinv).2⟩
     (fun sb' soff' dw' hst' hinv' => (hext sb' soff' dw' hst' hinv').2) hR
 
 theorem dbP5_slowPendingLit_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -1816,7 +1826,12 @@ theorem dbP5_slowPendingLit_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     ⟨hos, hs0.symm, fun x hx' => (RegEnv.lookup_set_ne r _ _ (fun e => hx' (by rw [← e]; decide))).trans
       (hregs x hx'), dw.stBid, flush, sbS, soffS, hl1, hl2, hFP2,
       slowBlockPostComposes_step hcomp (hos ▸ hpre) (hos ▸ hstep), hlk5,
-      (hrfE5 _ (by decide)).trans hstrm0, hai5, hfl0⟩
+      (hrfE5 _ (by decide)).trans hstrm0, hai5, hfl0, fun _ _ _ => by
+        obtain ⟨sblkK, hsbK, hkK, _⟩ := hinv5.1.2.1
+        rcases hinv5.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+          hhashK, _⟩
+        obtain ⟨_, _, _, _, _, hblkK, _, _, _, _, _, _, _, _, _, _, _, _, f6K, hmbK, k1K, _⟩ := hhashK
+        exact ⟨dw.headBid, sblkK, hblkK, f6K, hsbK, hkK, hmbK, k1K, hM11 sb soff dw rfl hinv5⟩⟩
     hM11 hR
 
 theorem dbP5_slowPendingFull_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

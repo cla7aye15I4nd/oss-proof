@@ -13,7 +13,7 @@ def GzrdReadRetObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop 
     GzrdReadEntry prog gEnv m0 os0 m os gw (.ptr bb boff) len bid mA m2 os2 gw2 →
     ∀ (gwX : GzWitness) (gotX lenX : BitVec 64) (boffX : Int64) (mX : Mem) (osX : OSState),
       GzrdReadExitFacts prog gEnv m0 os0 bb boff len bid m2 os2 gw2 mX osX gwX gotX lenX boffX →
-      FrozenGzReadPostCoh prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len] (.int .u64 gotX)
+      FrozenGzReadPostCohSH prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len] (.int .u64 gotX)
         (mX.freeStack [bid]) osX
 
 theorem gzrd_read_exit {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -25,7 +25,7 @@ theorem gzrd_read_exit {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os
   have hgzX : gwX.gzBid = gw.gzBid := HF.2.1.1.2.2.1.trans hgz2
   have RET : ∀ mY osY gwY, GzrdReadExitFacts prog gEnv m0 os0 bb boff len bid m2 os2 gw2 mY osY gwY gotX lenX boffX →
       vcStmtListGen strict prog zlibPointerConfig contracts gEnv gzrdLenTy
-        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
         { regs := gzrdReadRegs gw.gzBid (.ptr bb boffX) lenX (.int .u64 gotX) (.int .i32 errX),
           stack := [("n", bid, .int .u32)], mem := mY, os := osY } [.returnStmt (some (CExpr.var "got"))] := by
@@ -79,8 +79,8 @@ theorem gzrd_read_exit {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os
   have hpastC : readIntField? prog.tags mC (.ptr gw.gzBid 0) "gz_state" "past" = some 1 :=
     hsatC.readIntField?_i32 rfl (by gz_schema_field_tac) (by vc_field_vals_tac) (by decide)
   rw [← hgzX] at heffC hpastC
-  obtain ⟨F, hpos, hhave⟩ := gzrd_pastWrite_step h S heffC hpastC
+  obtain ⟨F, hpos, hhave, hskE⟩ := gzrd_pastWrite_step h S heffC hpastC
   exact RET mC osX gwX (gzrd_exit_step hown2 HF F (gzrd_stepPre_of_post F.1) (fun rb h => ⟨rb, h, Nat.le_refl _⟩) id
-    (fun hi => GzStateInvBase.tighten hi F.1.2.2.2.2.1 hpos hhave))
+    (fun hi => GzStateInvBase.tighten hi F.1.2.2.2.2.1 hpos hhave) hskE hhave)
 
 end Zlib.Proof.GzreadRd

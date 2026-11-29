@@ -127,7 +127,7 @@ theorem dsTailFillEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have hc' := hc
   obtain ⟨hb, hlast0, _⟩ := hc'
   obtain ⟨_, hosp, hsr, hfr, hfd, hbd, _, hT, hpend, hsym, ⟨pb, hpb1, hpb2⟩, hprog, ⟨bvI, hbvI, hbv8⟩, hpres, hfs,
-    hnm, hoth, ⟨bsB, hbsB, hbsB0⟩, htup⟩ := hb
+    hnm, hoth, ⟨bsB, hbsB, hbsB0⟩, htup, hbrk⟩ := hb
   simp only at hosp hsr hfr hfd hbd hT hpend hsym hpb1 hpb2 hprog hbvI hpres hfs hnm hoth hbsB htup hlast0
   obtain ⟨_, _, _, dw, sbT, soffT, ai, hstd, hinv, hstrmT, hai, htc, hsbo⟩ := ds_tailC_facts hc
   subst hstd
@@ -273,7 +273,7 @@ theorem dsTailFillEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       exact hinvF)
     (fun fld hf => hRF1 fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   have hfzR : ∀ fld, fld ∈ dsTailFixed → readField? prog.tags mp (.ptr dw1.stBid 0) "internal_state" fld =
       readField? prog.tags s0.mem (.ptr dw1.stBid 0) "internal_state" fld := by
     rw [hstdT]; exact hfz
@@ -293,7 +293,7 @@ theorem dsTailFillEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     rw [readNatField?_congr_block _ hmF]; exact hai1 ai hai
   refine ⟨⟨rfl, hos.trans (hosE.trans hosp), hsr, hfr, hfd, hbd, ⟨0, hlast0, Or.inl rfl, fun h => absurd h (by decide)⟩,
     (by show DsTailSt prog gEnv m0 os0 s0.mem mF os3 dw1.stBid flush; rw [hos, hosE]; exact hTF), ?_, ?_, ⟨pb, (hRF _ (by decide)).trans hpb1, (hRF _ (by decide)).trans hpb2⟩, ?_, ⟨bvI, ?_, hbv8⟩, hpres,
-    hfs, hnm, hoth, ⟨bs, ?_, hbsB0⟩, ?_⟩, hlast0, hpres, ?_⟩
+    hfs, hnm, hoth, ⟨bs, ?_, hbsB0⟩, ?_, ?_⟩, hlast0, hpres, ?_⟩
   · unfold readNatField? at hpend ⊢; rw [hRF _ (by decide)]; exact hpend
   · unfold readNatField? at hsym ⊢; rw [hRF _ (by decide)]; exact hsym
   · intro l dw' sb' soff' aInE aOE aOut' hl hl0 hst' f1 f2 f3 f4 hlt
@@ -322,6 +322,11 @@ theorem dsTailFillEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       (by rw [← hst']; exact hssC) (by rw [← hst']; exact hssF) (by rw [← hst']; exact hlvlp)
       (by rw [← hst']; exact hbs) hbsB0 (by omega) hleA
     exact ⟨by rw [keyT]; exact hT0.1, fun hlt => by rw [keyT]; exact hT0.2 hlt⟩
+  · intro l mbv hl hl0 hmb
+    have hleA : hv.toNat ≤ ai := by rw [hmin]; exact Nat.min_le_right _ _
+    exact ds_brk_move (hbrk l mbv hl hl0 hmb) hstrmT ((hRF _ (by decide)).trans hstrmT)
+      (by unfold readNatField?; rw [hRF _ (by decide)]) (hzF _ (by simp)) hssC hbs hai hssF
+      (by unfold readIntField? at hbs ⊢; rw [hRF _ (by decide)]; exact hbs) haiF (by omega)
   · intro sb' soff' ai' ss' bs' wsz'' f1 f2 f3 f4 f5
     have es := f1.symm.trans ((hRF _ (by decide)).trans hstrmT)
     simp only [Option.some.injEq, Val.ptr.injEq] at es

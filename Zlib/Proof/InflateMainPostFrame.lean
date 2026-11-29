@@ -171,21 +171,34 @@ theorem ifp_sb_some (ctx : IfCtx) : (ctx.mIn.blocks ctx.sb).isSome = true := by
   rcases ctx.htc0 with ⟨_, _, sblk0, hinj, hsb0, _⟩
   cases hinj; rw [hsb0]; rfl
 
-/-- `InflateMsgFresh` (G7 clause of `FrozenInflatePostLG`) at the exit, from `IfMsgOk`. -/
+/-- B4: `InflateMsgFresh` at the exit, from the reverse `msg` fact at `s.mem` (the post-call `msg`
+is the pre-call one, or a fresh read-only global C string). -/
 theorem ifp_msgFresh {ctx : IfCtx} {s : SymState} {os : OSState} (hst : s.stack = ctx.stkEnv)
-    (hf : IfFrame ctx s.mem os) (hmsg : IfMsgOk ctx s.mem) :
+    (hf : IfFrame ctx s.mem os)
+    (hrevC : ∀ msg', readField? ctx.prog.tags s.mem ctx.strm "z_stream_s" "msg" = some msg' →
+      readField? ctx.prog.tags ctx.mIn ctx.strm "z_stream_s" "msg" = some msg' ∨
+      ∃ b blk, msg' = .ptr b 0 ∧ (ctx.mIn.blocks b).isNone = true ∧ s.mem.blocks b = some blk ∧
+        blk.kind = .global ∧ blk.perm = .ro ∧ CString s.mem msg') :
     InflateMsgFresh ctx.prog ctx.mIn [ctx.strm, .int .i32 ctx.flush] s.exitFn := by
-  intro sb soff msg0 hargs h0
-  simp only [List.head?_cons, Option.some.injEq] at hargs
-  have hs : ctx.strm = .ptr sb soff := hargs
-  rw [← hs] at h0 ⊢
-  obtain ⟨msg', hrd, hor⟩ := hmsg msg0 h0
-  refine ⟨msg', ?_, ?_⟩
-  · rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl, ifp_exit_read hst hf (ifp_sb_some ctx)]
-    exact hrd
-  · rcases hor with h | ⟨b, _, hb, hin, _⟩
-    · exact Or.inl h
-    · exact Or.inr ⟨b, hb, by rw [hin]; rfl⟩
+  intro sb soff msg' hh hm'
+  simp only [List.head?_cons, Option.some.injEq] at hh
+  have hs : ctx.strm = .ptr sb soff := hh
+  rw [← hs] at hm' ⊢
+  have hm2 : readField? ctx.prog.tags s.mem ctx.strm "z_stream_s" "msg" = some msg' := by
+    rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl, ← ifp_exit_read hst hf (ifp_sb_some ctx)]
+    exact hm'
+  rcases hrevC msg' hm2 with h | ⟨b, blk, rfl, hin, hb, hk, hp, hcs⟩
+  · exact Or.inl h
+  · have hns : b ∉ ctx.stkBlks := by
+      intro hm
+      obtain ⟨sblk, hsb, hsk⟩ := hf.stk_kind b hm
+      rw [hb] at hsb; cases hsb; rw [hk] at hsk; cases hsk
+    have he : s.exitFn.blocks b = s.mem.blocks b := by
+      rw [ifp_exit_blocks hst hf.stk_kind b]; simp only [hns, ↓reduceIte]
+    refine Or.inr ⟨b, blk, rfl, hin, he.trans hb, hk, hp, ?_⟩
+    obtain ⟨b1, off1, len, hp1, hlen⟩ := hcs
+    cases hp1
+    exact ⟨b, 0, len, rfl, by rw [strlenAt_of_blocks_eq he]; exact hlen⟩
 
 /-- `LibGlobalsOk` at the exit (the freed stack cells are neither `m0` globals nor `errno`). -/
 theorem ifp_libOk {ctx : IfCtx} {s : SymState} {os : OSState} (hst : s.stack = ctx.stkEnv)

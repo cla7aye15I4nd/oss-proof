@@ -19,6 +19,15 @@ open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
 set_option maxRecDepth 200000
 set_option maxHeartbeats 1600000
 
+theorem dbK3_m11_of_fhb {tags : TypeEnv} {gEnv : Env} {m : Mem} {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m (.ptr sb soff) dw) (hf : FastHeadBound tags m dw) :
+    dbK3_M11At tags m dw.stBid := by
+  obtain ⟨sblk, hsb, hk, _⟩ := hinv.1.2.1
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhash, _⟩
+  obtain ⟨_, _, _, _, _, hblk, _, _, _, _, _, _, _, _, _, _, _, _, f6, hmb, k1, _⟩ := hhash
+  exact ⟨dw.headBid, sblk, hblk, f6, hsb, hk, hmb, k1, hf⟩
+
+
 /-! ## State-local versions of the fast tail glue (M11 at the given state only) -/
 
 def FastTailGlueM (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
@@ -56,7 +65,7 @@ theorem fastTailGlue_of_finishM {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
   intro s0 r m os stBid flush hl1 hl2 hr0 hs0 hbrk hM'
-  obtain ⟨hos, _, hregs, stBid', flush', sb, soff, hl1', hl2', hpre2, hcomp, hlk0, hstrm0, hai0, hfl0⟩ := hbrk
+  obtain ⟨hos, _, hregs, stBid', flush', sb, soff, hl1', hl2', hpre2, hcomp, hlk0, hstrm0, hai0, hfl0, -⟩ := hbrk
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -312,7 +321,8 @@ theorem slowTailVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   exact fastTailVCM h userExt ffw ftfb ffp flm
     (fastTailGlue_of_finishM h (fastFinishObl_of_emptyS h (fastFinishEmptyObl_holdsS h)))
     K s0 _ dw.stBid flush hl1 hl2 (hr0.trans rfl) hs0
-    ⟨hos, hstk, hregs, dw.stBid, flush, sb, soff, hl1, hl2, hfp, hcomp, hlk0, hstrm0, hai0, hfl0⟩
+    ⟨hos, hstk, hregs, dw.stBid, flush, sb, soff, hl1, hl2, hfp, hcomp, hlk0, hstrm0, hai0, hfl0,
+      fun _ _ _ => dbK3_m11_of_fhb hinv (hext.1 _ _ dw rfl hinv).2⟩
     (fun sb' soff' dw' hst' hinv' => (hext.1 sb' soff' dw' hst' hinv').2) hR
 
 /-- `deflate_slow` with its lazy-match loop invariant; remaining: the entry head bound (M11), the prologue,

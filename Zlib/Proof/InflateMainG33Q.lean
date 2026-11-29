@@ -144,19 +144,31 @@ theorem ifpW_exit_read {ctx : IfCtx} {wb : BlockId} {s : SymState} {os : OSState
 
 
 theorem ifpW_msgFresh {ctx : IfCtx} {wb : BlockId} {s : SymState} {os : OSState} (hst : s.stack = ctx.stkEnv)
-    (hf : IfFrameW ctx wb s.mem os) (hmsg : IfMsgOk ctx s.mem) :
+    (hf : IfFrameW ctx wb s.mem os)
+    (hrevC : ∀ msg', readField? ctx.prog.tags s.mem ctx.strm "z_stream_s" "msg" = some msg' →
+      readField? ctx.prog.tags ctx.mIn ctx.strm "z_stream_s" "msg" = some msg' ∨
+      ∃ b blk, msg' = .ptr b 0 ∧ (ctx.mIn.blocks b).isNone = true ∧ s.mem.blocks b = some blk ∧
+        blk.kind = .global ∧ blk.perm = .ro ∧ CString s.mem msg') :
     InflateMsgFresh ctx.prog ctx.mIn [ctx.strm, .int .i32 ctx.flush] s.exitFn := by
-  intro sb soff msg0 hargs h0
-  simp only [List.head?_cons, Option.some.injEq] at hargs
-  have hs : ctx.strm = .ptr sb soff := hargs
-  rw [← hs] at h0 ⊢
-  obtain ⟨msg', hrd, hor⟩ := hmsg msg0 h0
-  refine ⟨msg', ?_, ?_⟩
-  · rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl, ifpW_exit_read hst hf (ifp_sb_some ctx)]
-    exact hrd
-  · rcases hor with h | ⟨b, _, hb, hin, _⟩
-    · exact Or.inl h
-    · exact Or.inr ⟨b, hb, by rw [hin]; rfl⟩
+  intro sb soff msg' hh hm'
+  simp only [List.head?_cons, Option.some.injEq] at hh
+  have hs : ctx.strm = .ptr sb soff := hh
+  rw [← hs] at hm' ⊢
+  have hm2 : readField? ctx.prog.tags s.mem ctx.strm "z_stream_s" "msg" = some msg' := by
+    rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl, ← ifpW_exit_read hst hf (ifp_sb_some ctx)]
+    exact hm'
+  rcases hrevC msg' hm2 with h | ⟨b, blk, rfl, hin, hb, hk, hp, hcs⟩
+  · exact Or.inl h
+  · have hns : b ∉ ctx.stkBlks := by
+      intro hm
+      obtain ⟨sblk, hsb, hsk⟩ := hf.stk_kind b hm
+      rw [hb] at hsb; cases hsb; rw [hk] at hsk; cases hsk
+    have he : s.exitFn.blocks b = s.mem.blocks b := by
+      rw [ifp_exit_blocks hst hf.stk_kind b]; simp only [hns, ↓reduceIte]
+    refine Or.inr ⟨b, blk, rfl, hin, he.trans hb, hk, hp, ?_⟩
+    obtain ⟨b1, off1, len, hp1, hlen⟩ := hcs
+    cases hp1
+    exact ⟨b, 0, len, rfl, by rw [strlenAt_of_blocks_eq he]; exact hlen⟩
 
 /-- `LibGlobalsOk` at the exit (the freed stack cells are neither `m0` globals nor `errno`). -/
 theorem ifpW_libOk {ctx : IfCtx} {wb : BlockId} {s : SymState} {os : OSState} (hst : s.stack = ctx.stkEnv)
@@ -287,10 +299,11 @@ theorem ifpW_out_clauses {ctx : IfCtx} {wb : BlockId} {m' : Mem} {os' : OSState}
 theorem ifmW_post_msg {ctx : IfCtx} {wb : BlockId} {m' : Mem} {os' : OSState} (hf : IfFrameW ctx wb m' os')
     (hmsg : IfMsgOk ctx m') (hstr : IfMsgStr ctx m') : IfPostMsg ctx m' := by
   intro msg0 h0 hpre
-  obtain ⟨msg', hrd, hor⟩ := hmsg msg0 h0
+  obtain ⟨msg', hrd, _⟩ := hmsg msg0 h0
   refine ⟨msg', hrd, ?_⟩
-  rcases hor with rfl | ⟨b, blk, rfl, hin, hb, hk, hp⟩
-  · rcases hpre with rfl | ⟨mb0, mblk0, rfl, hb0, hk0, hp0, hcs⟩
+  rcases hstr msg' hrd with he | ⟨b, blk, rfl, _, hb, hk, hp, hcs⟩
+  · rw [h0] at he; cases he
+    rcases hpre with rfl | ⟨mb0, mblk0, rfl, hb0, hk0, hp0, hcs⟩
     · exact Or.inl rfl
     · have heq : m'.blocks mb0 = ctx.mIn.blocks mb0 :=
         hf.pres_other mb0 (by rw [hb0]; rfl) (ifm_not_mayWrite_ro hb0 hp0)
@@ -298,7 +311,7 @@ theorem ifmW_post_msg {ctx : IfCtx} {wb : BlockId} {m' : Mem} {os' : OSState} (h
       obtain ⟨b1, off1, len, hp1, hlen⟩ := hcs
       cases hp1
       exact ⟨mb0, 0, len, rfl, by rw [strlenAt_of_blocks_eq heq]; exact hlen⟩
-  · exact Or.inr ⟨b, blk, rfl, hb, hk, hp, hstr b blk hrd hin hb hk hp⟩
+  · exact Or.inr ⟨b, blk, rfl, hb, hk, hp, hcs⟩
 
 
 
@@ -434,7 +447,7 @@ theorem ifpW_post_of {ctx : IfCtx} {wb : BlockId} {s : SymState} {os : OSState} 
       · refine Or.inr (ifpaW_wr h fun b off hp => ?_)
         rw [h1] at hp; cases hp; exact he
   refine ⟨⟨⟨rfl, ifpW_libOk hst hf, ctx.strm, ctx.flush, r', rfl, rfl, Or.inr ?_⟩, ?_⟩,
-    ifpW_msgFresh hst hf hmsg⟩
+    ifpW_msgFresh hst hf hstr.revC⟩
   · refine ⟨ctx.sb, ctx.soff, ctx.iw, iw', ctx.nextIn0, next, ctx.nextOut0, put,
       ctx.availIn0, have_, ctx.availOut0, left, rfl, ctx.hinv0,
       ifp_inv_exit hst hf.stk_kind hinv, ?_, ?_, ?_, ?_, hstw,
@@ -443,7 +456,7 @@ theorem ifpW_post_of {ctx : IfCtx} {wb : BlockId} {s : SymState} {os : OSState} 
       (Fs _).trans hrni, (Ns _).trans hrai, (Fs _).trans hrno, (Ns _).trans hrao,
       hinle, houtle, hineq, hinlt', houteq, houtlt', hR1, hR2, ?_, ?_,
       ifpW_sb_range hst hf, ifpW_frame hst hf hown hwbo hout, ifpW_stack hst hf hout,
-      ifpW_noLeak _ hst hf hwbo⟩
+      ⟨ifpW_noLeak _ hst hf hwbo, fun hl _ => absurd hl (Nat.ne_of_lt hlt)⟩⟩
     · obtain ⟨ti, h⟩ := hti; exact ⟨ti, (Ns _).trans h⟩
     · obtain ⟨to_, h⟩ := hto; exact ⟨to_, (Ns _).trans h⟩
     · intro h0

@@ -43,7 +43,7 @@ theorem dx_dx_ifstmt {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (hk : ∀ rv1 (L1 B1 : BitVec 32) s1, IfCore ctx rv1 { sf with offset := L1, back := B1 } sv s1 →
       1 ≤ L1.toNat → L1.toNat ≤ 32768 → 0 ≤ B1.toInt → B1.toInt ≤ 60 → rv1.ret = rv.ret →
       rv1.out = rv.out → rv1.have_ ≤ rv.have_ →
-      ifProg rv1.left rv1.have_ rv1.bits ≤ ifProg rv.left rv.have_ rv.bits →
+      ifProg rv1.left rv1.have_ rv1.bits ≤ ifProg rv.left rv.have_ rv.bits → rv1.left = rv.left →
       DxFr ctx s.mem s1.mem → s1.os = s.os → k.normal s1) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s (dxDxIf ctx strict) := by
   have h2X : 1 ≤ 2 ^ sf.extra.toNat := Nat.one_le_two_pow
@@ -59,7 +59,7 @@ theorem dx_dx_ifstmt {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   refine dx_vcBranch_both ?_ ?_
   rotate_left
   · exact hk rv sf.offset sf.back _ hc hL1 (by omega) hB0 (by omega) rfl rfl (Nat.le_refl _)
-      (Nat.le_refl _) (DxFr.refl _ _) rfl
+      (Nat.le_refl _) rfl (DxFr.refl _ _) rfl
   rw [vcStmtGen_block_cons_mk]
   have hfn : dxExFn ctx ⟨mkIfRegs ctx rv, ctx.stkEnv, m, os⟩ = sf.extra.toNat := by
     unfold dxExFn
@@ -141,7 +141,7 @@ theorem dx_dx_ifstmt {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   have hBv := dxBackAdd_toInt (w := sf.extra) hB0 hX31
   obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag1
   refine hk _ _ _ s' hc' (by rw [hL1v]; omega) (by rw [hL1v]; omega) (by rw [hBv]; omega)
-    (by rw [hBv]; omega) a1 a5 hhv1 (by unfold ifProg; dsimp only; rw [a7]; omega) ?_ ?_
+    (by rw [hBv]; omega) a1 a5 hhv1 (by unfold ifProg; dsimp only; rw [a7]; omega) a7 ?_ ?_
   · have h1 : DxFr ctx m s2.mem := by rw [← hm1]; exact DxFr.of_mut hmut2 (Or.inl (by decide))
     have h2 : DxFr ctx s2.mem m3 := DxFr.of_eq hm3
     exact (h1.trans h2).trans (DxFr.of_mut hmut (Or.inr (by decide)))
@@ -186,14 +186,14 @@ theorem dx_distext_body {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) :
   refine if_seq1 (fun s1 => ∃ (rv1 : IfRegs) (L1 B1 : BitVec 32), IfCore ctx rv1 { sf with offset := L1, back := B1 } sv s1 ∧
       1 ≤ L1.toNat ∧ L1.toNat ≤ 32768 ∧ 0 ≤ B1.toInt ∧ B1.toInt ≤ 60 ∧ rv1.ret = rv.ret ∧
       rv1.out = rv.out ∧ rv1.have_ ≤ rv.have_ ∧
-      ifProg rv1.left rv1.have_ rv1.bits ≤ ifProg rv.left rv.have_ rv.bits ∧
+      ifProg rv1.left rv1.have_ rv1.bits ≤ ifProg rv.left rv.have_ rv.bits ∧ rv1.left = rv.left ∧
       DxFr ctx s.mem s1.mem ∧ s1.os = s.os)
     (fun _ => rfl) (hnl1 _ (fun _ => rfl))
     (dx_dx_ifstmt hc c3 c5 c4 c8 c9
       (fun rv' s' hc' h0 hag hmem => hK.2 s' (tl_leave_nb hh ⟨by omega, by omega⟩ hc' h0 hag hmem))
-      (fun rv1 L1 B1 s1 hc1 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 =>
-        ⟨rv1, L1, B1, hc1, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩)) ?_
-  rintro s1 ⟨rv1, L1, B1, hc1, hL1a, hL1b, hB1a, hB1b, hret1, hout1, hhv1, hprog1, hfr1, hos1⟩
+      (fun rv1 L1 B1 s1 hc1 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 =>
+        ⟨rv1, L1, B1, hc1, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11⟩)) ?_
+  rintro s1 ⟨rv1, L1, B1, hc1, hL1a, hL1b, hB1a, hB1b, hret1, hout1, hhv1, hprog1, hlf1, hfr1, hos1⟩
   -- `state->mode = MATCH;`
   refine if_seq1 (fun s3 => IfCore ctx rv1 { sf with offset := L1, back := B1, mode := BitVec.ofNat 32 16204 } sv s3 ∧ s3.os = s1.os ∧ MemMutRange s1.mem s3.mem ctx.iw.stBid 8 (8 + 4))
     (fun _ => rfl) hRl ?_ ?_
@@ -216,7 +216,8 @@ theorem dx_distext_body {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) :
     (fun b blk hb hk => hfrT.1 b (hc.glob_ne_st hb hk))
   have hh3 := tl_head_mk hh ⟨by omega, by omega⟩ hc3 hinv3 hmsg3 (by rw [hmd3]; decide)
     (fun _ => hret1.trans (hh.ret0 (by rw [hm]; decide))) hout1 hhv1 rfl rfl
-    (fun b hb _ _ => hfrT.1 b hb) (hh.lf.2.2.of_sb_eq (hfrT.1 _ ctx.sb_ne_st))
+    (fun b hb _ _ => hfrT.1 b hb) (hh.lf.2.2.of_sb_eq (hfrT.1 _ ctx.sb_ne_st)) (by first | rfl | assumption | exact (by assumption : NbAgree _ _).2.2.2.2.2.2.1)
+    (hh.lf.1.2.2.of_oth hc (readField?_congr_block _ (hfrT.1 _ ctx.sb_ne_st)) (fun b _ _ hst => hfrT.1 b hst))
   refine hnext rv1 _ sv s3 hh3 hmd3 (fun hs => ?_)
   rw [hc3.ifMeas_eq']
   have := hn hs

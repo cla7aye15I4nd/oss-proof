@@ -149,13 +149,13 @@ theorem tl_tables_dists {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       hcf.len_ty hcf.from_ty hcf.copy_ty hcf.bits_le hcf.hold_lt hcf.in_eq hcf.left_le hcf.out_le
       hcf.in_buf hcf.out_buf
     rw [vcStmtGen_block_cons_mk]
-    refine vc_msg_bad_brk (by decide) hc7 (fun s' bid hc' _ hr' hs' _ hbin hrd hblk hch => ?_)
+    refine vc_msg_bad_brkS (by decide) hc7 (fun s' bid hc' _ hr' hs' _ hbin hrd hblk hch hcs => ?_)
     try dsimp only
     rw [Zlib.Proof.Infback.exitBlock_same_len (by rw [hr']) (by rw [hs'])]
     refine hbad s' ⟨_, _, _, tl_bad_head_tbl
       (sf1 := { sf with snext := .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * u1)), lencode := .ptr ctx.iw.stBid 1384, lenbits := BitVec.ofNat 32 L, distcode := .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * u1)), distbits := 8 })
       (rv1 := { { rv with ret := .int .i32 0 } with ret := .int .i32 r }) (hc' := hc') (hch := hch) (hbin := hbin) (hrd := hrd)
-      (hblkm := hblk) hh hmode hmS hroS hstS rfl (Nat.le_refl _) rfl rfl rfl
+      (hblkm := hblk) (hcs := hcs) (hlft := rfl) hh hmode hmS hroS hstS rfl (Nat.le_refl _) rfl rfl rfl
       ⟨u1, rfl, by omega⟩ ⟨u1, by omega, rfl⟩, by show (BitVec.ofNat 32 M_BAD).toNat = M_BAD; decide⟩
   · have hr0 : r = 0 := Classical.byContradiction fun hne => h0 hne
     subst hr0

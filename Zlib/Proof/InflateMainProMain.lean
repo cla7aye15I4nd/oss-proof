@@ -17,14 +17,7 @@ open Zlib.Proof.Infback (ModeW)
 /-- The open inputs of `if_main_tail_epi` (gaps G29b/G31/G32 `hgS`/`hgU`/`hgUf`, G33 `dir`,
 the LENLENS tail `tl`/`hlen`, and the arms of other agents `others`). -/
 structure IfLoopGaps (ctx : IfCtx) (strict : Bool) : Prop where
-  gS : ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
-      IfMsgStrE ctx s.mem ∧
-      (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
-        StreamAccumulatorsInit ctx.prog.tags s.mem ctx.strm) ∧
-      readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
-        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
-      (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
-        s.mem.blocks b = ctx.mIn.blocks b)
+  gS : IfGS ctx
   gU : ∀ s rv sf sv m' os', IfCore ctx rv (restoreFields rv sf) sv s →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os' →
       ctx.iw.win?.isSome = true →

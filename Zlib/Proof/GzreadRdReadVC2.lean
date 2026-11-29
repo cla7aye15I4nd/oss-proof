@@ -89,10 +89,10 @@ theorem gzrd_read_lenCheck {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {strict : Bool} {contracts : ContractEnv} {inv : SymState → Nat → SymState → Prop} {meas : SymState → Nat}
     {m : Mem} {os : OSState} {gz : BlockId} {bufPtr : Val} {len : BitVec 64}
     (H : GzrdReadAfterLenVC prog strict contracts gEnv inv meas
-      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os [.ptr gz 0, bufPtr, .int .u64 len])
+      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os [.ptr gz 0, bufPtr, .int .u64 len])
       m os gz bufPtr len) :
     GzrdReadRestVC prog strict contracts gEnv inv meas
-      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os [.ptr gz 0, bufPtr, .int .u64 len])
+      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os [.ptr gz 0, bufPtr, .int .u64 len])
       m os gz bufPtr len := by
   intro bid hle base hba hsz hal
   have H' := fun hne => H hne bid hle base hba hsz hal
@@ -111,7 +111,8 @@ theorem gzrd_read_lenCheck {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
     refine vcReturn_int rfl ?_
     dsimp only [SymState.exitFn, List.map]
-    exact gzrd_readPostCoh_ext (Nat.le_succ_of_le hle) (gzrd_freeStack_alloc_blocks hle hsz hal hba) gzrd_readPostCoh_zero
+    exact gzrd_readPostSH_ext (Nat.le_succ_of_le hle) (gzrd_freeStack_alloc_blocks hle hsz hal hba)
+      ⟨gzrd_readPostCoh_zero, fun _ _ _ _ h => h⟩
   · have hcmp : Sem.cmpOrd .eq ((len.toNat : Nat) : Int) ((0 : Nat) : Int) = false := by
       have : len.toNat ≠ 0 := fun h => h0 (BitVec.eq_of_toNat_eq h)
       simp [Sem.cmpOrd, this]

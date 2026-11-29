@@ -18,7 +18,7 @@ set_option maxHeartbeats 3200000
 /-- `internal_state` fields the tail never writes. -/
 def dsTailFixed : List String :=
   ["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method", "last_flush",
-   "window", "prev", "head", "pending_buf", "strm"]
+   "window", "prev", "head", "pending_buf", "strm", "w_size", "pending_buf_size"]
 
 /-- State relation used while the tail runs (entry memory `mE`). -/
 def DsTailSt (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -76,7 +76,7 @@ theorem ds_tailSt_of_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     raoE, htc, hinv, rni, rai, rno, rao, haIle, haOle, hnie, hnil, hrdi, hnoe, hnol, hwr, fun fld hf => hfz fld ?_,
     hacc, hmsg, hpor, hfr, hstk, hnl, hsbo, hdisjO, hinE, hleE⟩
   simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
 theorem ds_restSlack_stBid {tags : TypeEnv} {m : Mem} {dw1 dw2 : DeflateWitness} (e : dw1.stBid = dw2.stBid)
     (h : DeflateRestSlack tags m dw1) : DeflateRestSlack tags m dw2 := by

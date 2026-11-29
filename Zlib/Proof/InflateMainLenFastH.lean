@@ -47,12 +47,22 @@ theorem ln_meas_lt2 {m m' l l' h h' b b' : Nat} (hm : 16199 ≤ m ∧ m ≤ 1620
   unfold ifProg
   omega
 
+theorem ln_g8 (ctx : IfCtx) : LnG8 ctx := by
+  intro m os args rv m' os' sb soff stBid hpo hhd hst hmd
+  obtain ⟨_, sb2, ob2, st2, soff2, ooff2, aO2, hhead, hrst2, _, _, _, hbad⟩ := hpo
+  rw [hhd] at hhead
+  injection hhead with h; injection h with h1 h2
+  subst h1 h2
+  rw [hst] at hrst2; injection hrst2 with h; injection h with h3
+  subst h3
+  exact hbad hmd
+
 set_option maxHeartbeats 1600000 in
-theorem ln_fast_head {ctx : IfCtx} {strict : Bool} (hG8 : LnG8 ctx) : LnFastHeadOK ctx strict := by
+theorem ln_fast_head {ctx : IfCtx} {strict : Bool} (hG31 : LnG31 ctx) : LnFastHeadOK ctx strict := by
   intro rv sf sv s s1 rv' m' os' n hR hn hpo
   obtain ⟨md, ho, bi, hos', hho, hbi8, hrmd, hrho, hrbi, hcD, nI', nO', aI', aO', hrni', hrai', hrno', hrao',
     haiLe, haoLe, ⟨ib, inOff, hnI1, hnI2⟩, ⟨ob, po, hput, hnO2, hrdBeg⟩, hmd3, hprog, hmsgS, htin, htout,
-    hinv', hblkS, hnewS⟩ := ln_fast_core hR hpo
+    hinv', hblkS, hnewS, hacc1, hbad1, hg31c⟩ := ln_fast_core hR hpo
   have hR0 := hR
   obtain ⟨hh, hm, h6, h258, hb8, hc1, hr1, hs1, hos1, hres, hinv1, hfr1⟩ := hR
   have hc := hh.core
@@ -162,8 +172,7 @@ theorem ln_fast_head {ctx : IfCtx} {strict : Bool} (hG8 : LnG8 ctx) : LnFastHead
     · exact Or.inl h
     · exact Or.inr ⟨b, blk', hb', hin, by rw [hglob b blk' hbb hk hp]; exact hbb, hk, hp⟩
   have hmsgB : md = 16209 → IfMsgOk ctx m' := fun h => by
-    obtain ⟨mb, blk', hrd, hb', hk, hp, hnone⟩ := hG8 s1.mem s1.os (lnFastArgs ctx rv) rv' m' os' ctx.sb ctx.soff
-      ctx.iw.stBid hpo rfl hc1.base.s_state (by rw [hrmd, h])
+    obtain ⟨mb, blk', hrd, hb', hk, hp, hnone, _⟩ := hbad1 h
     intro msg0 _
     refine ⟨.ptr mb 0, hrd, Or.inr ⟨mb, blk', rfl, ?_, hb', hk, hp⟩⟩
     have hlt := hnewS mb blk' (Option.isNone_iff_eq_none.mp hnone) hb'
@@ -189,7 +198,7 @@ theorem ln_fast_head {ctx : IfCtx} {strict : Bool} (hG8 : LnG8 ctx) : LnFastHead
     rcases Option.isSome_iff_exists.mp h3 with ⟨x, hx⟩
     rw [hblk' b h1 h2 h4 (Nat.lt_of_lt_of_le (mem_lt_nextBlock hx) hc1.frame.next_le), hfr1.others b h1 h2]
   have htot : IfTotals ctx m' := by
-    obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩⟩ := hh.lf.2.2
+    obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩, hacc⟩ := hh.lf.2.2
     have e1 := ln_rf_eq (tags := ctx.prog.tags) (m := m') (b := ctx.sb) (off := ctx.soff)
       (ln_zfl ctx (by zlib_schema_field_tac : zStreamSchema.field? "total_in" = some _))
     have e0 := ln_rf_eq (tags := ctx.prog.tags) (m := s.mem) (b := ctx.sb) (off := ctx.soff)
@@ -198,7 +207,10 @@ theorem ln_fast_head {ctx : IfCtx} {strict : Bool} (hG8 : LnG8 ctx) : LnFastHead
       (ln_zfl ctx (by zlib_schema_field_tac : zStreamSchema.field? "total_out" = some _))
     have f0 := ln_rf_eq (tags := ctx.prog.tags) (m := s.mem) (b := ctx.sb) (off := ctx.soff)
       (ln_zfl ctx (by zlib_schema_field_tac : zStreamSchema.field? "total_out" = some _))
-    refine ⟨⟨ti, ?_⟩, ⟨to_, ?_⟩⟩
+    refine ⟨⟨ti, ?_⟩, ⟨to_, ?_⟩, fun h0 => hacc1 (ln_sai_congr hfr1.strm_tin
+      (hfr1.strm_hi "total_out" _ (by zlib_schema_field_tac) (by decide))
+      (hfr1.strm_hi "adler" _ (by zlib_schema_field_tac) (by decide))
+      (hfr1.strm_hi "data_type" _ (by zlib_schema_field_tac) (by decide)) (hacc h0))⟩
     · rw [← e1]
       have := htin.trans hfr1.strm_tin
       rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl] at this
@@ -207,13 +219,38 @@ theorem ln_fast_head {ctx : IfCtx} {strict : Bool} (hG8 : LnG8 ctx) : LnFastHead
       have := htout.trans (hfr1.strm_hi "total_out" _ (by zlib_schema_field_tac) (by decide))
       rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl] at this
       rw [this, f0]; exact h2
+  have hmc1 : IfMsgC ctx s1.mem := hh.lf.1.2.2.of_oth hc
+    (hfr1.strm_hi "msg" _ (by zlib_schema_field_tac) (by decide)) (fun b _ h1 h2 => hfr1.others b h1 h2)
+  have hmc : IfMsgC ctx m' := by
+    by_cases h : md = 16209
+    · obtain ⟨mb, blk', hrd, hb', hk, hp, hnone, hcs⟩ := hbad1 h
+      have hlt := hnewS mb blk' (Option.isNone_iff_eq_none.mp hnone) hb'
+      exact IfMsgC.of_lit hrd (ctx.mIn.fresh mb (Nat.le_trans hc1.frame.next_le hlt)) hb' hk hp hcs
+    · exact hmc1.congr (hmsgS h) hglob
+  have hou : IfOutUnch ctx rvL m' := by
+    intro hl' b hpos hob
+    have hl0 : rv.left = ctx.availOut0 := by
+      have : aO' = ctx.availOut0 := hl'
+      have := hc.left_le; have := hc.out_le; omega
+    have haeq : aO' = rv.left := by have : aO' = ctx.availOut0 := hl'; omega
+    have hb1 : b ≠ ctx.sb := fun he => by
+      subst he
+      have : PtrBlock ctx.nextOut0 = some ctx.sb := hob
+      rw [hpb] at this; exact hob_sb (Option.some.inj this)
+    have hb2 : b ≠ ctx.iw.stBid := fun he => by
+      subst he
+      have : PtrBlock ctx.nextOut0 = some ctx.iw.stBid := hob
+      rw [hpb] at this; exact hob_st (Option.some.inj this)
+    rw [hg31c hG31 haeq b hob, hfr1.others b hb1 hb2]
+    exact hh.lf.1.2.1 hl0 b hpos hob
   have hhL : IfHead ctx rvL (lnFastSf rv sf md ho bi) sv ⟨mkIfRegs ctx rvL, ctx.stkEnv, m', os'⟩ :=
     IfHead.step_nonExtra hh hcL hinv' hg' hmsgM (fun _ => hh.ret0 (by rw [hm]; decide)) rfl
       (by show (BitVec.ofNat 32 md).toNat ≠ M_HEAD ∧ (BitVec.ofNat 32 md).toNat ≠ 16185
           rw [hmdN]; unfold M_HEAD; rcases hmd3 with h | h | h <;> omega)
       hblkH
       (IfLeaveFacts.step hh.lf (Or.inl (by
-        show 16181 ≤ (BitVec.ofNat 32 md).toNat; rw [hmdN]; rcases hmd3 with h | h | h <;> omega)) rfl htot)
+        show 16181 ≤ (BitVec.ofNat 32 md).toNat; rw [hmdN]; rcases hmd3 with h | h | h <;> omega)) rfl htot
+        hou hmc)
       (by show ¬ IfEntryMode (BitVec.ofNat 32 md).toNat
           rw [hmdN]; unfold IfEntryMode M_MEM M_HEAD; rcases hmd3 with h | h | h <;> omega)
   have hmeas0 : strict = true → ifMeasOf 16200 rv.left rv.have_ rv.bits ≤ n := fun hs => by

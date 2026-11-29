@@ -33,6 +33,30 @@ theorem ln_readNat_bound {tags : TypeEnv} {m : Mem} {p : Val} {tag fld : String}
     subst h
     exact bv.isLt
 
+theorem ln_sai_congr {tags : TypeEnv} {m m' : Mem} {p : Val}
+    (h1 : readField? tags m' p "z_stream_s" "total_in" = readField? tags m p "z_stream_s" "total_in")
+    (h2 : readField? tags m' p "z_stream_s" "total_out" = readField? tags m p "z_stream_s" "total_out")
+    (h3 : readField? tags m' p "z_stream_s" "adler" = readField? tags m p "z_stream_s" "adler")
+    (h4 : readField? tags m' p "z_stream_s" "data_type" = readField? tags m p "z_stream_s" "data_type")
+    (h : StreamAccumulatorsInit tags m p) : StreamAccumulatorsInit tags m' p := by
+  obtain ⟨⟨a, ha⟩, ⟨b, hb⟩, ⟨c, hc⟩, ⟨d, hd⟩⟩ := h
+  refine ⟨⟨a, ?_⟩, ⟨b, ?_⟩, ⟨c, ?_⟩, ⟨d, ?_⟩⟩
+  · unfold readNatField? at ha ⊢; rw [h1]; exact ha
+  · unfold readNatField? at hb ⊢; rw [h2]; exact hb
+  · unfold readNatField? at hc ⊢; rw [h3]; exact hc
+  · unfold readIntField? at hd ⊢; rw [h4]; exact hd
+
+/-- Gap G31 (callee, `inflate_fast`): when `avail_out` is unchanged by the call, the output block is
+unchanged. -/
+def LnG31 (ctx : IfCtx) : Prop :=
+  ∀ m os args rv m' os' sb soff ob ooff availOut,
+    FrozenInflateFastPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 m os args rv m' os' →
+    args.head? = some (.ptr sb soff) →
+    readField? ctx.prog.tags m (.ptr sb soff) "z_stream_s" "next_out" = some (.ptr ob ooff) →
+    readNatField? ctx.prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some availOut →
+    readNatField? ctx.prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut →
+    m'.blocks ob = m.blocks ob
+
 set_option maxHeartbeats 1600000 in
 theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s s1 : SymState}
     {rv' : Val} {m' : Mem} {os' : OSState}
@@ -64,7 +88,12 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
         InflateStateInv ctx.prog.tags ctx.gEnv m' ctx.strm ctx.iw ∧
         (∀ b, b ≠ ctx.sb → b ≠ ctx.iw.stBid → (∀ ob po, rv.put = .ptr ob po → b ≠ ob) →
           (s1.mem.blocks b).isSome = true → m'.blocks b = s1.mem.blocks b) ∧
-        (∀ b blk, s1.mem.blocks b = none → m'.blocks b = some blk → s1.mem.nextBlock ≤ b) := by
+        (∀ b blk, s1.mem.blocks b = none → m'.blocks b = some blk → s1.mem.nextBlock ≤ b) ∧
+        (StreamAccumulatorsInit ctx.prog.tags s1.mem ctx.strm → StreamAccumulatorsInit ctx.prog.tags m' ctx.strm) ∧
+        (md = 16209 → ∃ mb blk, readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" = some (.ptr mb 0) ∧
+          m'.blocks mb = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ (s1.mem.blocks mb).isNone = true ∧
+          CString m' (.ptr mb 0)) ∧
+        (LnG31 ctx → aO' = rv.left → ∀ b, ctx.outBlk? = some b → m'.blocks b = s1.mem.blocks b) := by
   obtain ⟨hh, hm, h6, h258, hb8, hc1, hr1, hs1, hos1, hres, hinv1, hfr1⟩ := hR
   have hc := hh.core
   have hpos : 0 < rv.left := by omega
@@ -72,6 +101,7 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
   rcases s1 with ⟨r1, st1, m1, o1⟩
   simp only at hr1 hs1 hos1 hres hinv1 hpo
   subst hr1 hs1
+  have hpoK := hpo
   obtain ⟨ob, oo, po, blk, hno, hput, hb, hperm, hoo0, hsz, hpo', hpo0, hpob⟩ := hc1.out_buf.put_bounds hpos
   have hpb : PtrBlock ctx.nextOut0 = some ob := by rw [hno]; rfl
   obtain ⟨hob_own, hob_sb, _⟩ := ctx.out_foreign hA ob hpb
@@ -85,11 +115,11 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
       (ln_rf_eq (b := ctx.sb) (off := ctx.soff) (ln_zfl ctx (by zlib_schema_field_tac))) (k := .u32) rfl
       hc1.left_lt hres.2.1
   -- the frozen part of the post
-  obtain ⟨hpost, sb2, ob2, st2, soff2, ooff2, aO2, hhead, hrst2, hrno2, hrao2, heff, _⟩ := hpo
+  obtain ⟨hpost, sb2, ob2, st2, soff2, ooff2, aO2, hhead, hrst2, hrno2, hrao2, heff, hbadF⟩ := hpo
   obtain ⟨_, hos', _, strmPtr, start, nI, nI', nO, nO', stP, aI, aI', aO, aO', bI, bI', md', stB, sbX, obX,
     inOff, outOff, soffX, hargs, hsp, hrst, hstp, hrni, hrai, hrno, hrao, hrbi0, _, hniRel, hrni', hrai',
     haiLe, _, hnoX, hno', hrno', hrao', haoLe, _, _, hrdBeg,
-    hrbi', hbi8', hrmd', hmd3, hprog, _, hmsgS, htin, htout, _, _, _, _, _, _, hhold', _, _, _, _, _, hinvP, _⟩ := hpost
+    hrbi', hbi8', hrmd', hmd3, hprog, hbadP, hmsgS, htin, htout, _, _, _, _, _, _, hhold', _, _, _, _, _, hinvP, _⟩ := hpost
   unfold lnFastArgs at hargs
   simp only [List.cons.injEq, and_true] at hargs
   obtain ⟨hsP, hstart⟩ := hargs
@@ -223,7 +253,7 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
   obtain ⟨ib, hnI1, hnI2⟩ := hniRel
   refine ⟨md', ho, bI', rfl, hho, hbi8', hrmd', hrho, hrbi', hcD, nI', nO', aI', aO', hrni', hrai', hrno', hrao',
     haiLe, haoLe, ⟨ib, inOff, hnI1, hnI2⟩, ⟨ob2, ooff2, hput, hno', hrdBeg⟩, hmd3, hprog, hmsgS, htin, htout,
-    hinvP _ hinv1, ?_, ?_⟩
+    hinvP _ hinv1, ?_, ?_, ?_, ?_, ?_⟩
   · intro b h1 h2 h3 hs
     have hb3 := h3 ob2 ooff2 hput
     exact heff.2.2.1 b hs (fun ⟨r, hr, hrb⟩ => by
@@ -232,5 +262,39 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
         first | exact h1 hrb.symm | exact hb3 hrb.symm | exact h2 hrb.symm) id id
   · intro b blk hn hs
     exact (heff.2.2.2.2.2 b blk hn hs).1
+  · have hCA : mC.blocks ctx.sb = mA.blocks ctx.sb := by
+      rw [hmC.2.1 _ ctx.sb_ne_st, hmB.2.1 _ (fun h => hob_sb h.symm)]
+    have hsbm : m'.blocks ctx.sb = mA.blocks ctx.sb := by
+      obtain ⟨blkA, hblkA, _⟩ := hmA.2.2 sblk hsb
+      rw [hro.2.1 _ (mem_lt_nextBlock (show mC.blocks ctx.sb = some blkA by rw [hCA]; exact hblkA)), hCA]
+    have hbS : ∃ blk, m1.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧ ctx.soff.toInt.toNat + 112 ≤ blk.size := by
+      obtain ⟨sb0, hsb0, h0a, h0b, h0c, h0d⟩ := hc1.strm_bounds
+      exact ⟨sb0, hsb0, by omega, by omega⟩
+    refine ln_sai_congr htin htout ?_ ?_
+    · exact (readField?_congr_block _ hsbm).trans
+        (ifacc_rf_pres (fd := ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩) (by zlib_schema_field_tac) hmA hbS
+          (Or.inl (by dsimp only; omega)))
+    · exact (readField?_congr_block _ hsbm).trans
+        (ifacc_rf_pres (fd := ⟨"data_type", 88, .int .i32, 4, 4⟩) (by zlib_schema_field_tac) hmA hbS
+          (Or.inl (by dsimp only; omega)))
+
+  · intro h
+    obtain ⟨mb, blk, hrd, hb1, hk, hp, hn⟩ := hbadF (by rw [← h]; exact hrmd')
+    obtain ⟨msg, hrd2, hor⟩ := hbadP h
+    have hmsg : msg = .ptr mb 0 := by
+      have : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" = some (.ptr mb 0) := hrd
+      rw [this] at hrd2; exact (Option.some.inj hrd2).symm
+    subst hmsg
+    refine ⟨mb, blk, hrd, hb1, hk, hp, hn, ?_⟩
+    rcases hor with h0 | h0
+    · cases h0
+    · exact h0
+  · intro hG31 haeq b hob
+    have hb2 : b = ob2 := by
+      have : (some b : Option BlockId) = some ob2 := (show PtrBlock ctx.nextOut0 = some b from hob).symm.trans hpb
+      exact Option.some.inj this
+    subst hb2
+    exact hG31 m1 o1 (lnFastArgs ctx rv) rv' m' os' ctx.sb ctx.soff b ooff2 rv.left hpoK rfl
+      (by rw [← hput]; exact rNO) rAO (by rw [haeq] at hrao'; exact hrao')
 
 end Zlib.Proof.InflateMain.Len

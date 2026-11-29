@@ -132,7 +132,8 @@ theorem tl_len__head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv sv' : IfStk
     (fun b blk hb hk => hne b (hc.glob_ne_st hb hk) (by rw [hb]; rfl))
   refine ⟨tl_head_mk hh (by rw [hm]; decide) hc5 hinv5 hmsg5 (by simp only [tlLenF]; decide)
     (fun _ => rfl) rfl (Nat.le_refl _) rfl rfl (fun b hb _ hs => hne b hb hs)
-    (IfTotals.of_sb_eq hh.lf.2.2 hsbeq), ?_⟩
+    (IfTotals.of_sb_eq hh.lf.2.2 hsbeq) rfl
+    (tl_mc_keep hh (readField?_congr_block _ hsbeq) (fun b hb _ hs => hne b hb hs)), ?_⟩
   rw [hc5.ifMeas_eq', hc.ifMeas_eq', hm]
   simp only [tlLenF]
   exact ifMeasOf_len__eq _ _ _

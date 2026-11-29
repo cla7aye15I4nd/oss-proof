@@ -51,7 +51,8 @@ theorem tl_bad_head_tbl {ctx : IfCtx} {rv rv1 : IfRegs} {sf sf1 : IfFields} {sv 
     (hc' : IfCore ctx rv1 { sf1 with mode := BitVec.ofNat 32 M_BAD } sv s')
     (hch : IfBadChain ctx s1.mem s'.mem) (hbin : ctx.mIn.blocks bid = none)
     (hrd : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0))
-    (hblkm : ∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) :
+    (hblkm : ∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro)
+    (hcs : CString s'.mem (.ptr bid 0)) (hlft : rv1.left = rv.left) :
     IfHead ctx rv1 { sf1 with mode := BitVec.ofNat 32 M_BAD } sv s' := by
   have hc := hh.core
   obtain ⟨mA, mB, hro, hmutS, hmutT⟩ := hch
@@ -166,6 +167,6 @@ theorem tl_bad_head_tbl {ctx : IfCtx} {rv rv1 : IfRegs} {sf sf1 : IfFields} {sv 
     ⟨sblk, hsbA', h0, hsize⟩
   exact tl_head_mk hh (by rw [hm]; decide) hc' hinv' (IfMsgOk.of_fresh hrd hbin hblkm)
     (by dsimp only; decide) (fun h => absurd rfl h) hout hhv hhead hws
-    (fun b hb hbs hs => hneAll b hb hbs hs) (hTB.of_sb_eq hsbB)
+    (fun b hb hbs hs => hneAll b hb hbs hs) (hTB.of_sb_eq hsbB) hlft (tl_mc_lit hbin hrd hblkm hcs)
 
 end Zlib.Proof.InflateMain.Tbl

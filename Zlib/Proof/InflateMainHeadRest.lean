@@ -213,6 +213,21 @@ theorem vc_bad_msg_fr {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
 
 
 
+/-- G29b at a `BAD` exit: the facts `vc_bad_msg_fr` / `dx_vc_bad_msg_fr` export give the C-string
+half of `IfMsgStrE` (the new `msg` is a fresh read-only global C string). -/
+theorem hd_msgStr_bad {ctx : IfCtx} {m : Mem} {bid : BlockId}
+    (hrd : readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg" = some (.ptr bid 0))
+    (hblk : ∃ blk, m.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro)
+    (hcs : CString m (.ptr bid 0)) :
+    ∀ b, readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg" = some (.ptr b 0) →
+      ctx.mIn.blocks b = none →
+      ∃ blk, m.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ CString m (.ptr b 0) := by
+  intro b hrd' _
+  rw [hrd] at hrd'
+  cases hrd'
+  obtain ⟨blk, h1, h2, h3⟩ := hblk
+  exact ⟨blk, h1, h2, h3, hcs⟩
+
 /-- After `strm->msg = "..."; state->mode = BAD; break;` (the facts `vc_bad_msg` exports), the
 corrected loop invariant holds and the measure drops to `0`. -/
 theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
@@ -229,7 +244,7 @@ theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     (hin : ctx.mIn.blocks bid = none)
     (hrd : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0))
     (hblk : ∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro)
-    (htot : IfTotals ctx s'.mem) :
+    (htot : IfTotals ctx s'.mem) (hou : IfOutUnch ctx rv s.mem) (hcs : CString s'.mem (.ptr bid 0)) :
     ifMeas ctx s' < ifMeas ctx s ∧ IfLoopInvL ctx (ifMeas ctx s') s' := by
   have hmeas : ifMeas ctx s = ifMeasOf sf.mode.toNat rv.left rv.have_ rv.bits :=
     ifMeas_eq hc hc.state_at.hd_readNat_mode
@@ -243,7 +258,8 @@ theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     (fun h => absurd rfl h) hhead
     (hho.congr (fun b hb hs => hfr b hs (ctx.headBlk_ne_st hb) (ctx.headBlk_ne_sb hb)) htot)
     (by dsimp only; decide) (fun h => absurd h (by dsimp only; decide))
-    ⟨fun _ => by dsimp only; decide, hws, htot⟩⟩
+    ⟨⟨fun _ => by dsimp only; decide, IfOutUnch.of_oth hou id (fun b hs h1 h2 => hfr b hs h2 h1),
+      by obtain ⟨blk, hb, hk, hp⟩ := hblk; exact IfMsgC.of_lit hrd hin hb hk hp hcs⟩, hws, htot⟩⟩
   · rw [hmeas, hmeas']
     exact ifMeasOf_lt_of_terminal hnt (by decide)
   · intro hm0 hb0 hhv
@@ -280,7 +296,7 @@ def HeadDoneVC (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv) : Prop :=
     InflateStateInv ctx.prog.tags ctx.gEnv s2.mem ctx.strm ctx.iw → IfMsgOk ctx s2.mem →
     (∀ s3, IfCore ctx rv2 sf sv s3 → IfHeadOk ctx s3.mem →
       InflateStateInv ctx.prog.tags ctx.gEnv s3.mem ctx.strm ctx.iw → IfMsgOk ctx s3.mem →
-      k.normal s3) →
+      HdOutFr ctx s2.mem s3.mem → k.normal s3) →
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s2 ifHeadDone
 
 /-- The `head == NULL` instance of `HeadDoneVC`'s body. -/
@@ -291,9 +307,9 @@ theorem headDone_null {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (hmsg : IfMsgOk ctx s2.mem)
     (hk : ∀ s3, IfCore ctx rv2 sf sv s3 → IfHeadOk ctx s3.mem →
       InflateStateInv ctx.prog.tags ctx.gEnv s3.mem ctx.strm ctx.iw → IfMsgOk ctx s3.mem →
-      k.normal s3) :
+      HdOutFr ctx s2.mem s3.mem → k.normal s3) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s2 ifHeadDone :=
-  vc_head_done hc hh (hk s2 hc hho hinv hmsg)
+  vc_head_done hc hh (hk s2 hc hho hinv hmsg (HdOutFr.refl _ _))
 
 /-- Obligation: the zlib-header part (items 5..16). -/
 def HeadZlibVC (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv) : Prop :=
@@ -303,7 +319,7 @@ def HeadZlibVC (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv) : Prop :=
     HeadEntry ctx rv sf sv s → n = ifMeas ctx s → sf.wrap ≠ 0 →
     IfCore ctx rv2 sf sv s2 → 16 ≤ rv2.bits → rv2.bits ≤ max rv.bits 23 → NbAgree rv rv2 →
     InflateStateInv ctx.prog.tags ctx.gEnv s2.mem ctx.strm ctx.iw → IfMsgOk ctx s2.mem →
-    IfHeadOk ctx s2.mem → IfCaseK ctx n k →
+    IfHeadOk ctx s2.mem → HdOutFr ctx s.mem s2.mem → IfCaseK ctx n k →
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s2
       (ifHeadZlib ++ rest)
 
@@ -316,11 +332,13 @@ theorem headRestVC_of {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (hgz rv rv2 sf sv s s2 _ n he hn hw hc2 hlo hhi hag hmem hos ⟨hK.brk, hK.leave⟩ rfl) ?_
   intro s' hs'; rw [hs']
   refine if_seq1 (fun s3 => IfCore ctx rv2 sf sv s3 ∧ IfHeadOk ctx s3.mem ∧
-      InflateStateInv ctx.prog.tags ctx.gEnv s3.mem ctx.strm ctx.iw ∧ IfMsgOk ctx s3.mem)
+      InflateStateInv ctx.prog.tags ctx.gEnv s3.mem ctx.strm ctx.iw ∧ IfMsgOk ctx s3.mem ∧
+      HdOutFr ctx s2.mem s3.mem)
     (fun _ => rfl) (fun lbl => hrest lbl)
     (hdone rv2 sf sv s2 _ hc2 he.headC (by rw [hmem]; exact he.headOk) (by rw [hmem]; exact he.inv)
-      (by rw [hmem]; exact he.msg) (fun s3 a b c d => ⟨a, b, c, d⟩)) ?_
-  rintro s3 ⟨hc3, hho3, hinv3, hmsg3⟩
-  exact hzl rv rv2 sf sv s s3 k n rest hrest he hn hw hc3 hlo hhi hag hinv3 hmsg3 hho3 hK
+      (by rw [hmem]; exact he.msg) (fun s3 a b c d e => ⟨a, b, c, d, e⟩)) ?_
+  rintro s3 ⟨hc3, hho3, hinv3, hmsg3, hfo3⟩
+  exact hzl rv rv2 sf sv s s3 k n rest hrest he hn hw hc3 hlo hhi hag hinv3 hmsg3 hho3
+    ((HdOutFr.of_eq hmem).trans hfo3) hK
 
 end Zlib.Proof.InflateMain

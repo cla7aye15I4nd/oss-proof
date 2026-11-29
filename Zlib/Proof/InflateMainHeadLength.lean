@@ -44,7 +44,8 @@ theorem len_cons {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s
 def LenJ (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s : SymState) (s1 : SymState) :
     Prop :=
   ∃ rv1, IfCore ctx rv1 sf sv s1 ∧ SetFr ctx s s1 ∧ rv1.have_ ≤ rv.have_ ∧ rv1.out = rv.out ∧
-    rv1.ret = rv.ret ∧ ifProg rv1.left rv1.have_ rv1.bits ≤ ifProg rv.left rv.have_ rv.bits
+    rv1.ret = rv.ret ∧ ifProg rv1.left rv1.have_ rv1.bits ≤ ifProg rv.left rv.have_ rv.bits ∧
+    rv1.left = rv.left
 
 set_option linter.unusedSimpArgs false in
 /-- `case LENGTH:` -/
@@ -80,7 +81,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   have h48 : Int64.ofInt ((0 : Int64).toInt + (48 : Nat)) = Int64.ofNat 48 := rfl
   refine if_seq1 (LenJ ctx rv sf sv s) (fun _ => rfl) (fun lbl => hrest lbl) ?_ ?_
   · have hnorm : LenJ ctx rv sf sv s s :=
-      ⟨rv, hc, SetFr.refl _ _, Nat.le_refl _, rfl, rfl, Nat.le_refl _⟩
+      ⟨rv, hc, SetFr.refl _ _, Nat.le_refl _, rfl, rfl, Nat.le_refl _, rfl⟩
     have hblock : vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32)
         { k with normal := LenJ ctx rv sf sv s } s (lengthBlock ctx strict) := by
       rcases s with ⟨regs, stk, m, os⟩
@@ -100,11 +101,12 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
           try dsimp only
           rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (rLen := (mkIfRegs ctx rv).length)
             (sLen := ctx.stkEnv.length) (by rw [hc'.regs_eq]; rfl) (by rw [hc'.stack_eq])]
-          obtain ⟨a1, _, _, _, a5, _, _, _, a9⟩ := hag
+          obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag
           have hret' : rv'.ret = .int .i32 0 := a1.trans hret0
           refine ⟨rv', sf, sv, hc', by rw [hmem]; exact hh.inv, ⟨?_, ?_⟩, by rw [hmem]; exact hh.msg,
             ⟨0, hret', fun _ => Or.inl h0, Or.inl rfl⟩, ?_,
-            ⟨fun _ => by rw [hmode]; decide, hh.lf.2.1, hd_tot_of_eq hh.lf.2.2 hmem⟩⟩
+            ⟨⟨fun _ => by rw [hmode]; decide, (HdOutFr.of_eq hmem).ou hh.lf.1.2.1 a7,
+            (HdOutFr.of_eq hmem).mc hh.lf.1.2.2⟩, hh.lf.2.1, hd_tot_of_eq hh.lf.2.2 hmem⟩⟩
           · intro hm0 hb0 hhv
             have := hcons hm0 hb0
             omega
@@ -118,7 +120,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
       rintro s2 ⟨rv2, hc2, hlo2, hag2, hhv2, hmem2, _⟩
       have h9 := hag2.2.2.2.2.2.2.2.2
       refine if_seq1 (fun s' => s' = s2) (fun _ => rfl) (fun _ => rfl) ?_ ?_
-      · refine vc_if_bad (P := True) (by decide) hc2 ?_ (fun s' bid hc' hin hrd hblk hfr htf => ?_) (fun _ => rfl)
+      · refine vc_if_bad (P := True) (by decide) hc2 ?_ (fun s' bid hc' hin hrd hblk hfr htf hcs => ?_) (fun _ => rfl)
         · intro K hK
           rcases s2 with ⟨regs2, stk2, m2, os2⟩
           have hr2 : regs2 = mkIfRegs ctx rv2 := hc2.regs_eq
@@ -145,6 +147,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
           have hho2 : IfHeadOk ctx s2.mem := by rw [hmem2]; exact hho
           obtain ⟨hlt, hinv'⟩ := hdr_bad_brk (ifInvStep_holds ctx) hh.lf.2.1 hc2c hinv2 hnt hh.head_eq hho2 hfr
             (fun a b => by have := hcons a b; omega) hc' hin hrd hblk (htf hho2.2)
+            ((HdOutFr.of_eq hmem2).ou hh.lf.1.2.1 (by first | rfl | assumption | exact hd_nb_left (by assumption))) hcs
           dsimp only
           rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (rLen := (mkIfRegs ctx rv).length)
             (sLen := ctx.stkEnv.length) (by rw [hc'.regs_eq]; rfl) (by rw [hc'.stack_eq])]
@@ -164,7 +167,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
       dsimp only
       rw [Zlib.Proof.Infback.exitBlock_same_len (s := ⟨mkIfRegs ctx { rv2 with hold := 0, bits := 0 },
         ctx.stkEnv, _, os3⟩) (rLen := (mkIfRegs ctx rv).length) (sLen := ctx.stkEnv.length) rfl rfl]
-      refine ⟨_, hc3, SetFr.of_mem_eq' hmem2, hhv2, hag2.2.2.2.2.1, hag2.1, ?_⟩
+      refine ⟨_, hc3, SetFr.of_mem_eq' hmem2, hhv2, hag2.2.2.2.2.1, hag2.1, ?_, hag2.2.2.2.2.2.2.1⟩
       unfold ifProg; dsimp only; rw [hag2.2.2.2.2.2.2.1]; omega
     rcases s with ⟨regs, stk, m, os⟩
     have hregs0 : regs = mkIfRegs ctx rv := hc.regs_eq
@@ -179,7 +182,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
       infStatePtrTy, CTy.unqual, CTy.decay, hfl_fl, hfl_wr, vcReadHeapPlace, h28, h16, hrd_fl, hrd_wr,
       vcBranch, vcTruthy]
     repeat' (first | exact hblock | exact hnorm | exact ⟨stblk, hstb⟩ | decide | exact Val.noConfusion | exact List.not_mem_nil | exact (fun h => absurd h (by decide)) | trivial | rfl | apply And.intro | intro _)
-  rintro s1 ⟨rv1, hc1, hfr1, hhv1, hout1, hret1, hpr1⟩
+  rintro s1 ⟨rv1, hc1, hfr1, hhv1, hout1, hret1, hpr1, hlf1⟩
   -- `state->mode = DONE;`
   have hlu_g : ctx.baseEnv.lookup "DONE" = none :=
     baseEnv_lookup_none' ctx _ (by decide) (ctx.h.base.gEnv_lookup_none "DONE" (by decide))
@@ -203,7 +206,8 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   refine hnext s2 hlt (IfLoopInvL.mk' hc2 hinv' ⟨?_, ?_⟩ (hh.msg.of_fr hc.frame hfr) rfl
     (fun _ => hret1.trans hret0) hh.head_eq (hho.of_fr hfr) (by dsimp only; decide)
     (fun h1 => absurd h1 (by dsimp only; decide))
-    ⟨fun _ => by dsimp only; decide, hh.lf.2.1, (hho.of_fr hfr).2⟩)
+    ⟨⟨fun _ => by dsimp only; decide, (HdOutFr.of_oth hc hfr.1 hfr.2.1).ou hh.lf.1.2.1 (by first | rfl | assumption | exact hd_nb_left (by assumption)),
+      (HdOutFr.of_oth hc hfr.1 hfr.2.1).mc hh.lf.1.2.2⟩, hh.lf.2.1, (hho.of_fr hfr).2⟩)
     (fun rv' sf' sv' hc' => (Option.some.inj (hc'.state_at.readNat_mode_b.symm.trans
       hc2.state_at.readNat_mode_b)).trans (by dsimp only; decide))
   · intro hm0 hb0 hhv

@@ -30,7 +30,7 @@ theorem tl_head_mk2 {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {sv sv' 
     (hhead : sf'.head = sf.head) (hws : sf'.wsize = sf.wsize)
     (hblk : ∀ b, b ≠ ctx.iw.stBid → b ≠ ctx.sb → (ctx.mIn.blocks b).isSome = true →
       s'.mem.blocks b = s.mem.blocks b)
-    (ht : IfTotals ctx s'.mem) :
+    (ht : IfTotals ctx s'.mem) (hlft : rv'.left = rv.left) (hmc : IfMsgC ctx s'.mem) :
     IfHead ctx rv' sf' sv' s' := by
   have hle := hh.core.in_buf.1
   have hg' : IfGhost ctx rv' sf' := by
@@ -44,7 +44,7 @@ theorem tl_head_mk2 {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {sv sv' 
     hh hc' hinv' hg' hmsg' hret' hhead
     ⟨by unfold M_HEAD; omega, hmr'.2.2⟩
     (fun b hb => hblk b (hh.headBlk_ok hb).2.1 (hh.headBlk_ok hb).1 (hh.headBlk_ok hb).2.2)
-    (IfLeaveFacts.step hh.lf (Or.inl hmr'.1) hws ht)
+    (IfLeaveFacts.step hh.lf (Or.inl hmr'.1) hws ht (tl_ou_mIn hh.lf.1.2.1 hlft hblk) hmc)
 
 /-- `DROPBITS(here.bits);` -/
 def tlDropHere : AnnStmt :=

@@ -51,7 +51,7 @@ theorem gzrd_read_copyArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} 
   intro m os gw bb boff len bid mA m2 os2 gw2 E hbud n gw1 got lenC boffC m1 os1 hn mR r hHR hmut hrR hle hpos hgz hP
   obtain ⟨xh, hxh, hx0, hr0⟩ := hP
   have hb1 : strict = true → os1.readBudget.isSome = true := fun hs =>
-    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2 (hbud hs))
+    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2.1 (hbud hs))
   have hown2 : ∀ b ∈ gw2.ownedList, (m2.blocks b).isSome = true := gzrd_own_isSome E.2.2.2.2.1
   have S := hHR.1
   obtain ⟨sz, ob, oblk, xOff, hszF, hsz31, hout, hob, hosz, hnxt, hxle, hbytes⟩ :=
@@ -279,7 +279,7 @@ theorem gzrd_read_copyArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} 
   · refine (gzrd_read_next HXo E (fun hl _ => ⟨⟨hst4, FT, HR1.2.2.1, HR1.2.2.2.1, fun hi => Or.inl (hT4 hi), hsum4,
       Nat.pos_of_ne_zero (fun h0 => hl (BitVec.eq_of_toNat_eq (by rw [h0]; rfl))), hoff4, hrd4, hpres4, hwr4, hd1,
       hslot4, hskip4⟩, fun hs => ?_⟩) (fun _ => ⟨hst4, FT, HR1.2.2.1, HR1.2.2.2.1, hT4, hsum4, hoff4, hrd4, hpres4, hd1,
-      hslot4, by rw [hbb4]; rfl⟩)).1
+      hslot4, by rw [hbb4]; rfl, GzrdSkipHaveOK.of_skip0 hskip4⟩)).1
     rw [hn hs, gzrdReadMeas_eq, gzrdReadMeas_eq]
     obtain ⟨rb, hrb⟩ := Option.isSome_iff_exists.mp (hb1 hs)
     rw [hrb]

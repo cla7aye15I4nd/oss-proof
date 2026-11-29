@@ -509,7 +509,10 @@ theorem dx_loop_holds {ctx : IfCtx} {strict : Bool} : DxMatchLoopVC ctx strict :
       (by
         show m'.blocks ctx.sb = s0.mem.blocks ctx.sb
         rw [hmutT.2.1 _ (fun h => hfor.2.1 h.symm), hmutL.2.1 _ ctx.sb_ne_st, hms])
-      (IfMsgOk.step_rw hmsg2 hmutT hfor.2.1 hrw) hfr
+      (IfMsgOk.step_rw hmsg2 hmutT hfor.2.1 hrw)
+      (fun h0 => IfMsgC.step_rw (IfMsgC.of_oth (by rw [hms]; exact h0) hc0
+        (readField?_congr_block _ (hmutL.2.1 _ ctx.sb_ne_st)) (fun b _ _ h => hmutL.2.1 b h)) hmutT hfor.2.1 hrw)
+      hfr
       (by show os1 = s0.os; rw [hos1, hos])
 
 end Zlib.Proof.InflateMain.Dx

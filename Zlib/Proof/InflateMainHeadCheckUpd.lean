@@ -365,7 +365,7 @@ theorem hd_vc_check_adler_mid {ctx : IfCtx} {strict : Bool} {contracts : Contrac
     rw [ho']
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal1 ⊢
     omega
-  obtain ⟨m9, hwr9, _, hmut9⟩ :=
+  obtain ⟨m9, hwr9, hrd9, hmut9⟩ :=
     Zlib.Proof.Infback.writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags)
       (off := Int64.ofInt (ctx.soff.toInt + ((96 : Nat) : Int))) (ty := .typedef "uLong" (.int .u64))
       (v := .int .u64 bv_ad) hsb hsp hin halg rfl (by simp only [ValScalarTyped, CTy.unqual]; exact ⟨_, rfl⟩)
@@ -390,8 +390,13 @@ theorem hd_vc_check_adler_mid {ctx : IfCtx} {strict : Bool} {contracts : Contrac
     rw [readField?_congr_block _ hsb8, readField?_congr_block _ hsb7]
   · intro ht
     obtain ⟨sb8, hsb8', _, h08, hsz8', _⟩ := hc8.strm_bounds
-    exact ((ht.of_roExt hro (by rw [hsb0]; rfl)).of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)).of_mut hmut9
-      (Or.inr ⟨Or.inr (by omega), Or.inr (by omega)⟩) ⟨sb8, hsb8', h08, hsz8'⟩
+    have had : ∃ a, readNatField? ctx.prog.tags m9 ctx.strm "z_stream_s" "adler" = some a := by
+      unfold readNatField?
+      rw [readField?_strm_eq (fd := ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩)]
+      erw [hrd9]
+      exact ⟨_, rfl⟩
+    exact ((ht.of_roExt hro (by rw [hsb0]; rfl)).of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)).of_adler hmut9
+      (by omega) (by omega) ⟨sb8, hsb8', h08, hsz8'⟩ had
 
 set_option linter.unusedSimpArgs false in
 /-- `HdChkUpdVC` holds. -/

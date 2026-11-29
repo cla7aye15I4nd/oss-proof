@@ -12,12 +12,13 @@ theorem gzrp_coerce_skip {m : Mem} (gz : BlockId) {t1 : CTy} :
     Sem.coerceCallArgs m (gzreadTU_fn_gz_skip.params.map (·.ty)) false [(.ptr gz 0, t1)] = some [.ptr gz 0] := by
   simp [gzreadTU_fn_gz_skip, Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.intKind?, CTy.isVoid, guard]
 
-/-- Narrowed `gz_skip` fact (absent from the frozen post): `gz_skip` does not change `state->size`. -/
+/-- Narrowed `gz_skip` fact (absent from the frozen post): `gz_skip` leaves `state->size` unchanged or it was 0. -/
 def GzrpSkipSizeHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ m os (gw : GzWitness) rv m' os', GzReadStepPre prog gEnv m0 os0 m os gw →
     Zlib.Proof.FrozenGzSkipPostCoh prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' →
-    ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz →
-      readNatField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "size" = some sz
+    readNatField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "size" =
+        readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" ∨
+      readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0
 
 /-- Named continuation (segment 5 on): after the `skip` processing. -/
 def GzrpUngetcTail5Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (strict : Bool)
@@ -30,7 +31,7 @@ def GzrpUngetcTail5Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (st
     (strict = true → os1.readBudget.isSome = true) →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os [cv, .ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
-      { regs := gzrpURegs gw.gzBid cv, stack := [], mem := m1, os := os1 } (gzrpUngetcTail.drop 4)
+      { regs := gzrpURegs gw.gzBid cv, stack := [], mem := m1, os := os1 } ((gzrpUngetcTail strict).drop 4)
 
 theorem gzrp_skip_field {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
     (hinv : GzStateInvBase tP cX cI tags gEnv m gw) :
@@ -58,7 +59,7 @@ theorem gzrp_ungetc_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     obtain ⟨blk, h1, _⟩ := hgw.owned_heap b hb; rw [h1]; rfl
   have H5' := H5 m os cv gw k
   unfold gzrpUngetcTail at H5' ⊢
-  dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc] at H5' ⊢
+  dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc, gzrpUCfg] at H5' ⊢
   simp only [List.drop] at H5' ⊢
   have hok_g := gzStateLayoutOK_of_init h
   obtain ⟨hs1, hs2, hsrv⟩ := readVal_i64_of_readIntField?_schema hok_g rfl (by gz_schema_field_tac) rfl hsk
@@ -122,15 +123,10 @@ theorem gzrp_ungetc_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
         split
         · rename_i hc'; exact absurd ((of_decide_eq_true hc').trans hm1) hr
         · rfl) (vcBranch_int_eq_zero rfl ?_)
-      refine H5' m2 os2 gw2 hcv hgw hmode St2 (fun sz hs => hpos sz ?_) (fun hs => hb2' (hbud hs)) hk
-      rw [← hg1] at hs ⊢
-      exact Classical.byContradiction fun hne => by
-        cases hsz : readNatField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "size" with
-        | none =>
-          obtain ⟨_, _, _, _, s, hs'⟩ := gzrp_ungetc_fields St.2.2.1
-          rw [hsz] at hs'; cases hs'
-        | some s =>
-          have h2 := HSS m1 os1 gw1 _ m2 os2 St.1 (by rw [hg1]; exact hcoh') s hsz
-          rw [h2] at hs; cases hs; exact hne hsz
+      refine H5' m2 os2 gw2 hcv hgw hmode St2 (fun sz hs => ?_) (fun hs => hb2' (hbud hs)) hk
+      rw [← hg1] at hs
+      rcases HSS m1 os1 gw1 _ m2 os2 St.1 (by rw [hg1]; exact hcoh') with e | e
+      · rw [e] at hs; exact hpos sz (by rw [← hg1]; exact hs)
+      · exact absurd rfl (hpos 0 (by rw [← hg1]; exact e))
 
 end Zlib.Proof.GzreadPub

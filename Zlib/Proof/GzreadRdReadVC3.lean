@@ -38,14 +38,14 @@ theorem gzrd_read_skipCheck {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hc : contracts "gz_skip" = some c) (hsym : c.sym = "gz_skip") (hret : c.retTy = .int .i32)
     (hpt : c.paramTys = gzreadTU_fn_gz_skip.params.map (·.ty)) (hva : c.variadic = false)
     (HC : ∀ mA args, GzSkipPre prog gEnv m0 os0 mA os args →
-      c.pre mA os args ∧ ∀ rv m2 os2, c.post mA os args rv m2 os2 → FrozenGzSkipPostCoh prog gEnv m0 os0 mA os args rv m2 os2)
+      c.pre mA os args ∧ ∀ rv m2 os2, c.post mA os args rv m2 os2 → FrozenGzSkipPostCohSz prog gEnv m0 os0 mA os args rv m2 os2)
     (hpre : GzReadPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len])
     (hst : GzReadStepPre prog gEnv m0 os0 m os gw)
     (H : GzrdReadAfterSkipVC prog strict contracts gEnv m0 os0 inv meas
-      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len])
+      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len])
       m os gw bufPtr len) :
     GzrdReadAfterLenVC prog strict contracts gEnv inv meas
-      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len])
+      (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os [.ptr gw.gzBid 0, bufPtr, .int .u64 len])
       m os gw.gzBid bufPtr len := by
   intro hne bid hle base hba hsz hal
   have hslot := gzrd_slot (init := fun _ => .undef) hle hsz hal hba
@@ -86,7 +86,9 @@ theorem gzrd_read_skipCheck {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     dsimp only
     have hsp : GzSkipPre prog gEnv m0 os0 _ os [.ptr gw.gzBid 0] := ⟨gw, rfl, hstA, skip, f10, by omega⟩
     refine ⟨(HC _ _ hsp).1, fun rv m2 os2 hpo => ?_⟩
-    obtain ⟨r, gw2, rfl, hr, hT, hsk0, hb1, hb2, F⟩ := (HC _ _ hsp).2 rv m2 os2 hpo gw rfl hstA
+    have hpoS := (HC _ _ hsp).2 rv m2 os2 hpo
+    have hszS := (hpoS.2 gw.gzBid rfl).1
+    obtain ⟨r, gw2, rfl, hr, hT, hsk0, hb1, hb2, F⟩ := hpoS.1 gw rfl hstA
     refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) ?_
     rw [hret]
     refine vcBinary_i32_eq (a' := r) (ha := ⟨rfl⟩) ?_
@@ -97,7 +99,15 @@ theorem gzrd_read_skipCheck {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
       refine vcReturn_int rfl ?_
       dsimp only [SymState.exitFn, List.map]
-      exact gzrd_readPost_afterSkipFail hslot hpre hst hT hb1 hb2 F
+      refine ⟨gzrd_readPost_afterSkipFail hslot hpre hst hT hb1 hb2 F, fun gz b l ha _ => ?_⟩
+      simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha
+      obtain ⟨rfl, -⟩ := ha
+      have hh0 := (hpoS.2 gw.gzBid rfl).2 (BitVec.ofInt 32 (-1)) rfl (by decide)
+      obtain ⟨gblk, hgb, _⟩ := hst.2.1.2.1
+      have hnb : gw.gzBid ∉ [bid] := hslot.not_mem_of_some hgb
+      refine GzrdSkipHaveOK.of_have0 ?_
+      rw [readNatField?_congr_block prog.tags (freeStack_blocks_not_mem _ _ hnb)]
+      exact hh0
     · have hr0 : r.toInt = 0 := hr.resolve_right hr1
       have hm1' : (BitVec.ofInt 32 (-Int.ofNat 1)).toInt = -1 := by decide
       refine vcBranch_int_eq_zero (by
@@ -107,6 +117,6 @@ theorem gzrd_read_skipCheck {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       have hgz2 : gw2.gzBid = gw.gzBid := F.1.2.2.1
       have hs0 := hsk0 hr0
       rw [hgz2] at hs0
-      exact H' m2 os2 gw2 ⟨gzrd_stepPre_of_post F.1, F, hT, hb1, hb2⟩ hs0
+      exact H' m2 os2 gw2 ⟨gzrd_stepPre_of_post F.1, F, hT, hb1, hb2, hszS⟩ hs0
 
 end Zlib.Proof.GzreadRd

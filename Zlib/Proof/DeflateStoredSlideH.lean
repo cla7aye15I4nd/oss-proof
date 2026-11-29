@@ -30,6 +30,9 @@ theorem ds_slB_hv (a : BitVec IntKind.u32.bits) (w X : Nat) (hw : w < 2 ^ 32) (h
 theorem ds_slB_ne (ss w : Nat) (bs : Int) (hbs : bs ≤ ss) (h : (ss : Int) ≠ bs) :
     ((ss - w : Nat) : Int) ≠ bs - w := by omega
 
+theorem ds_slB_T (ss w : Nat) (bs : Int) (a : Nat) (h : w ≤ ss) :
+    ((ss - w : Nat) : Int) - (bs - w) + a = ss - bs + a := by omega
+
 theorem dsTailSlideBEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) : DsTailSlideBEndOk prog gEnv m0 os0 := by
   intro s0 t stBid flush mb used n _ _ _ hB
@@ -53,7 +56,7 @@ theorem dsTailSlideBEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   subst hstd
   have hC' := hC
   obtain ⟨⟨_, hos0, hsr0, hfl0, hfd0, hbd0, _, hT0, hpend0, hsym0, hpb0, hprog0, hbv0, hpres0, hfs0, hnm0, hoth0,
-    _, htup0⟩, hlast0, hflc⟩ := hC'
+    _, htup0, hbrk0⟩, hlast0, hflc⟩ := hC'
   simp only at hos0 hsr0 hfl0 hfd0 hbd0 hT0 hpend0 hsym0 hpb0 hprog0 hbv0 hpres0 hfs0 hnm0 hoth0 htup0 hlast0 hflc
   -- the invariant at the slide entry
   have hnd := hinv.1.1
@@ -265,7 +268,7 @@ theorem dsTailSlideBEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       exact hinvF)
     (fun fld hf => hRF fld (by
       simp only [dsTailFixed, List.mem_cons, List.not_mem_nil, or_false] at hf
-      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
+      rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide))
   have hFsb : m2.blocks sb = mp.blocks sb := hothF sb hsbS hsbW
   have hzN : ∀ fld, readNatField? prog.tags m2 (.ptr sb soff) "z_stream_s" fld =
       readNatField? prog.tags mp (.ptr sb soff) "z_stream_s" fld := fun _ => readNatField?_congr_block _ hFsb
@@ -286,7 +289,7 @@ theorem dsTailSlideBEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     ⟨0, (hL "last" (by decide)).trans hlast0, Or.inl rfl, fun h1 => absurd h1 (by decide)⟩, hTF,
     by rw [hNF _ (by decide)]; exact hpend0, by rw [hNF _ (by decide)]; exact hsym0, ?_, ?_, ?_, ?_,
     (hL "finish_started" (by decide)).trans hfs0, (hL "need_more" (by decide)).trans hnm0, ?_,
-    ⟨bsI - wszC, hbs2F, A4⟩, ?_⟩, (hL "last" (by decide)).trans hlast0, ?_⟩,
+    ⟨bsI - wszC, hbs2F, A4⟩, ?_, ?_⟩, (hL "last" (by decide)).trans hlast0, ?_⟩,
     hv0 + BitVec.ofNat IntKind.u32.bits wszC, ws, ssA - wszC, RegEnv.lookup_set_eq _ hH0,
     by rw [hNF _ (by decide)]; exact hwsI, hss2F, ?_, ?_⟩
   · obtain ⟨pb, a1, a2⟩ := hpb0
@@ -319,6 +322,10 @@ theorem dsTailSlideBEndOk_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       (hIF _ (by decide)) hssI hss2F hbsI hbs2F hlvlm hc5.2 hbss
     rw [edw, edw] at P ⊢
     rw [key]; exact P
+  · intro l mbv hl hl0 hmb
+    exact ds_brk_move (hbrk0 l mbv ((hL "last" (by decide)).symm.trans hl) hl0 hmb) hstrm
+      ((hRF _ (by decide)).trans hstrm) (by unfold readNatField?; rw [hRF _ (by decide)]) (hzN _) hssI hbsI hai
+      hss2F hbs2F (by rw [hzN]; exact hai) (ds_slB_T ssA wszC bsI ai A2)
   · rcases hflc with h0 | h4 | hall
     · exact Or.inl h0
     · exact Or.inr (Or.inl h4)

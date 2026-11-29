@@ -20,7 +20,8 @@ theorem tl_head_regs {ctx : IfCtx} {rv rv' : IfRegs} {sf : IfFields} {sv sv' : I
     (hh : IfHead ctx rv sf sv s) (hmr : 16197 ≤ sf.mode.toNat ∧ sf.mode.toNat ≤ 16205)
     (hc' : IfCore ctx rv' sf sv' s')
     (hblk : ∀ b, b ≠ ctx.hereBid → s'.mem.blocks b = s.mem.blocks b)
-    (hret : rv'.ret = rv.ret) (hout : rv'.out = rv.out) (hhv : rv'.have_ ≤ rv.have_) :
+    (hret : rv'.ret = rv.ret) (hout : rv'.out = rv.out) (hhv : rv'.have_ ≤ rv.have_)
+    (hlft : rv'.left = rv.left) :
     IfHead ctx rv' sf sv' s' := by
   have hc := hh.core
   have hne_mIn : ∀ b, (ctx.mIn.blocks b).isSome = true → b ≠ ctx.hereBid := fun b hb he => by
@@ -37,7 +38,11 @@ theorem tl_head_regs {ctx : IfCtx} {rv rv' : IfRegs} {sf : IfFields} {sv sv' : I
     ⟨by omega, by unfold M_BAD at hnb; omega, by omega⟩
     (fun _ => hret.trans (hh.ret0 hnb)) hout hhv rfl rfl
     (fun b _ _ hs => hblk b (hne_mIn b hs))
-    (IfTotals.of_sb_eq hh.lf.2.2 hsbeq)
+    (IfTotals.of_sb_eq hh.lf.2.2 hsbeq) hlft
+    (tl_mc_of_pres hh hsbeq (fun b blk hb hk => hblk b (fun he => by
+      subst he
+      obtain ⟨_, ⟨⟨hblk', hhb, _, _, _, hkind, _⟩, _⟩, _⟩ := hc.stk_at
+      rw [hhb] at hb; cases hb; rw [hkind] at hk; cases hk)))
 
 theorem tl_lens_step_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     {s s' : SymState} {mA : Mem} {v : BitVec 16}
@@ -94,7 +99,7 @@ theorem tl_lens_step_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfSt
       tl_readField_st sa0 (fld := "next") (get := fun sf => sf.snext) (by zlib_schema_field_tac)
       (by simp [ifFieldTable])]
   have hinv' := tlInv_of_mid hh.inv hmut (Nat.le_refl _) (Nat.le_refl _) ⟨_, hhv2⟩ hnext' hcl
-  refine ⟨tl_head_step hh hc' hinv' hmut rfl hmr rfl rfl (Nat.le_refl _) rfl rfl, ?_⟩
+  refine ⟨tl_head_step hh hc' hinv' hmut rfl hmr rfl rfl (Nat.le_refl _) rfl rfl rfl, ?_⟩
   rw [hc'.ifMeas_eq', hc.ifMeas_eq']
 
 end Zlib.Proof.InflateMain.Tbl

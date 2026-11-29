@@ -244,11 +244,10 @@ theorem vc_adler_init {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     obtain ⟨sb0, hsb0, _⟩ := hc.strm_bounds
     obtain ⟨sb8, hsb8', _, h08, hsz8', _⟩ := hc8.strm_bounds
     have had : ∃ a, readNatField? ctx.prog.tags m9 ctx.strm "z_stream_s" "adler" = some a := by
-      refine ⟨_, ?_⟩
       unfold readNatField?
       rw [readField?_strm_eq (fd := ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩)]
       erw [hrd9]
-      rfl
+      exact ⟨_, rfl⟩
     exact ((ht.of_roExt hro7 (by rw [hsb0]; rfl)).of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)).of_adler hmut9
       (by omega) (by omega) ⟨sb8, hsb8', h08, hsz8'⟩ had
 
@@ -537,7 +536,7 @@ theorem headSetVC_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       simp only [hs2, hbe2, hen2]
       exact hK _ _ ⟨Or.inr rfl, rfl⟩
   · have hfr5 := hfr4.trans hfr
-    refine hk s' _ hc' (hmsg.of_fr hc.frame hfr5) (hho.of_fr hfr5) ⟨?_, ?_, ?_⟩
+    refine hk s' _ hc' (hmsg.of_fr hc.frame hfr5) (hho.of_fr hfr5) (HdOutFr.of_oth hc hfr5.1 hfr5.2.1) ⟨?_, ?_, ?_⟩
     · rw [hsf1]; try rfl
     · obtain ⟨rfl | rfl, rfl⟩ := hP
       · exact Or.inl rfl

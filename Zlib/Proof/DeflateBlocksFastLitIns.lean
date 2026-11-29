@@ -26,7 +26,7 @@ theorem fastLitIns_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hl1, hl2, _, _, hmid, hhh, hlkC, h3, hssC, hpost⟩ := hctx
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
-  obtain ⟨hos, hs0, hregs, ⟨vbf, hbf⟩, stBid', flush', hl1', hl2', hpre, hcomp, ⟨look, hlk, hlk1⟩, hmeas, _, htyM⟩ := id hmid
+  obtain ⟨hos, hs0, hregs, ⟨vbf, hbf⟩, stBid', flush', hl1', hl2', hpre, hcomp, ⟨look, hlk, hlk1⟩, hmeas, _, htyM, hgM⟩ := id hmid
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -70,6 +70,15 @@ theorem fastLitIns_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hins0 : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "insert" = some 0 := by
     have := (hinv.2.1.2.2 mlS maS look levelS strategyS lastFlushS bsS ssS insS q2 q4 q7 r5l r6l r3l q1 q5 q13).2.2 h3'
     rw [← this]; exact q13
+  have hpostK := hpost
+  have hss16K : ssS < 65536 := by
+    obtain ⟨wbits, wsize, _, winSize, _, _, _, _, _, w6, w7, _, w9, _, _, _, _, _, _, _, _, _, _, _, ssX, _, lkX,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, q5', _, q7', _, _, _, _, _, _, _, _, _, e2', _⟩ :=
+      hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1
+    have e5' : ssX = ssS := Option.some.inj (q5'.symm.trans q5)
+    have e7' : lkX = look := Option.some.inj (q7'.symm.trans hlk)
+    have hpw : 2 ^ wbits ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) w6
+    omega
   -- the insertion frame `m → m3`
   obtain ⟨wm, hm, pb, hb, pblk, hblk, W, I, m1, m2, blkP, blkH, hwm, hhm, hpv, hhd, hpb, hhb, hW, hbm, hrd1, hold, hI,
     hpb2, hbwP, hmmP, hrdP, hothP, hhb3, hbwH, hmmH, hrdH, hothH⟩ := hpost
@@ -515,7 +524,24 @@ theorem fastLitIns_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨hos, hs0, fun x hx' => (RegEnv.lookup_set_ne rH _ _ (fun e => hx' (by rw [← e]; decide))).trans (hregsH x hx'),
     dw.stBid, flush, bfv, hl1, hl2, RegEnv.lookup_set_eq _ hbfH, hFP,
     blockPostComposes_step hcomp (hos0 ▸ hpre) (hos0 ▸ hstep), by omega, fun hz => hP2 ?_, fun hnz => ?_,
-    scratchTyped_set htyH hbfH⟩
+    scratchTyped_set htyH hbfH, fun e a c => by
+      have hM3 : dbK3_M11At prog.tags m3 dw.stBid :=
+        dbK3_m11_insPost hinv (hgM e a c) hpostK q5 hlk h3' hss16K
+          (fun fld hm => hrfA fld (fun e' => by subst e'; simp at hm)) ⟨sA, hsA, hmA.2.2.2.1.trans hk0⟩
+      exact dbK3_m11_of_frame hM3 ((hrfE "head" (by decide)).trans (hrfA "head" (by decide)).symm)
+        ((hrfE "hash_size" (by decide)).trans (hrfA "hash_size" (by decide)).symm)
+        (fun a1 b1 c1 d1 r1 r2 r3 r4 => by
+          rw [hnA _ (by decide), q5, Option.some.injEq] at r1
+          rw [hnA _ (by decide), hlk, Option.some.injEq] at r2
+          rw [hss6, Option.some.injEq] at r3; rw [hlk6, Option.some.injEq] at r4
+          subst r1 r2 r3 r4; omega)
+        ⟨ssS, look, (hnA _ (by decide)).trans q5, (hnA _ (by decide)).trans hlk⟩
+        (fun hb hh => by
+          have e1 := Option.some.inj (hh.symm.trans ((hrfA "head" (by decide)).trans (dbK3_head_of_inv hinv)))
+          injection e1 with e2
+          subst e2
+          exact Tt.otherEq _ (Ne.symm hnd.1.2.2.1) hnd.2.2.2.1)
+        (fun _ _ _ => ⟨s6, hs6, hm6.2.2.2.1.trans hk0⟩)⟩
   · have : ¬ (snS + 3 = seS) := fun hq => (hbfv_prop.mpr hq) hz
     omega
   · refine ⟨⟨snS + 3, hsn6, by omega⟩, ?_⟩

@@ -111,7 +111,7 @@ theorem tl_vc_fill {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
         BitVec.ofInt IntKind.u32.bits (BitVec.ofInt IntKind.i32.bits (-1)).toInt) }
     have hc2 := hc1'.with_regs rv2 hc1'.ret_ty hc1'.len_ty hc1'.from_ty (Or.inl ⟨_, rfl⟩) hc1'.bits_le
       hc1'.hold_lt hc1'.in_eq hc1'.left_le hc1'.out_le hc1'.in_buf hc1'.out_buf
-    have hh2 := tl_head_regs hh1 (by rw [hm1]; decide) hc2 (fun _ _ => rfl) rfl rfl (Nat.le_refl _)
+    have hh2 := tl_head_regs hh1 (by rw [hm1]; decide) hc2 (fun _ _ => rfl) rfl rfl (Nat.le_refl _) rfl
     refine hk _ _ _ _ ⟨hh2, hm1⟩ (by omega) ?_
     have e := hc2.ifMeas_eq'
     rw [hc1'.ifMeas_eq'] at hme1
@@ -139,7 +139,7 @@ theorem tl_vc_fill {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   have hc2 : IfCore ctx rv2 sf1 sv1 { regs := mkIfRegs ctx rv2, stack := ctx.stkEnv, mem := m1, os := os1 } :=
     hc1'.with_regs rv2 hc1'.ret_ty hc1'.len_ty hc1'.from_ty (Or.inl ⟨_, rfl⟩) hc1'.bits_le
       hc1'.hold_lt hc1'.in_eq hc1'.left_le hc1'.out_le hc1'.in_buf hc1'.out_buf
-  have hh2 := tl_head_regs hh1 (by rw [hm1]; decide) hc2 (fun _ _ => rfl) rfl rfl (Nat.le_refl _)
+  have hh2 := tl_head_regs hh1 (by rw [hm1]; decide) hc2 (fun _ _ => rfl) rfl rfl (Nat.le_refl _) rfl
   unfold tlFillBody
   refine tl_vc_lens_have_assign (ik := .u16)
     (bw := BitVec.ofInt IntKind.u16.bits (((BitVec.ofNat 32 L1).toNat : Nat) : Int)) hc2 (by omega)

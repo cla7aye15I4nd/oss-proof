@@ -140,22 +140,20 @@ theorem ifCallPostG_of_unchanged (ctx : IfCtx) {m' : Mem} {r : BitVec 32}
         fun blk hb => ⟨blk, (hbl _).trans hb, fun _ _ => rfl⟩⟩,
       ⟨fun b _ _ => hbl b, fun b blk hn hs _ => by rw [hbl b, hn] at hs; cases hs⟩,
       ⟨hnb, fun b blk hb hk => ⟨fun _ => (hbl b).trans hb, blk, (hbl b).trans hb, hk⟩⟩,
-      fun b blk hb _ => Or.inl (by rw [← hbl b, hb]; rfl)⟩⟩,
+      fun b blk hb _ => Or.inl (by rw [← hbl b, hb]; rfl),
+      fun _ hws0 => by rw [readNatField?_congr_block _ (hbl _)]; exact hws0⟩⟩,
     ctx.strm, [], (fun _ => False), (fun _ => False), rfl,
     ⟨hnb, rfl, fun b _ _ _ _ => hbl b, fun b blk _ h _ => by rcases h with h | h; exact absurd h (hnt b); exact h.elim,
       fun b h => h.elim, fun b blk hn hs => by rw [hbl b, hn] at hs; cases hs⟩,
     ⟨(fun h => by cases h),
     fun sb soff iw nextOut availOut availOut' _ _ _ _ _ =>
       ⟨fun b h => by rcases h with h | h; exact absurd h (hnt b); exact h.elim, fun b h => h.elim⟩⟩⟩,
-    fun sb' soff' msg0 hargs hm0 => ⟨msg0, ?_, Or.inl rfl⟩⟩
+    fun sb soff msg' hh hm' => Or.inl (by cases hh; rwa [readField?_congr_block _ (hbl _)] at hm')⟩
   · rcases hsh with h | ⟨mb0, mblk0, rfl, hmb, hk, hp, ⟨b, off, len, hp', hlen⟩⟩
     · exact Or.inl h
     · refine Or.inr ⟨mb0, mblk0, rfl, (hbl _).trans hmb, hk, hp, ⟨b, off, len, hp', ?_⟩⟩
       cases hp'
       exact strlenAt_congr_block (hbl _) hlen
-  · simp only [List.head?_cons, Option.some.injEq] at hargs
-    rw [← hargs]
-    exact (Fs _).trans (by rw [hargs]; exact hm0)
 
 /-- G22 against the corrected post, with no extra hypotheses. -/
 theorem if_return_errG (ctx : IfCtx) : IfReturnErrE ctx (IfCallPostG ctx) := by

@@ -21,7 +21,7 @@ theorem gzrd_read_overflowArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : M
   intro m os gw bb boff len bid mA m2 os2 gw2 E hbud n gw1 got lenC boffC m1 os1 _ mR r hHR _ _ _ _ hgz hP
   obtain ⟨_, _, hposM⟩ := hP
   have hb1 : strict = true → os1.readBudget.isSome = true := fun hs =>
-    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2 (hbud hs))
+    hHR.2.2.2.1 (E.2.2.2.2.2.2.2.2.1 (hbud hs))
   have hown2 : ∀ b ∈ gw2.ownedList, (m2.blocks b).isSome = true := gzrd_own_isSome E.2.2.2.2.1
   have HX := gzrd_read_exit (strict := strict) (contracts := contracts) h gzrd_read_ret
   have S := hHR.1
@@ -88,10 +88,10 @@ theorem gzrd_read_overflowArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : M
   try dsimp only
   have hpoE := hk2 rv2 m'' os'' hpo2
   rw [← hgz] at hpoE
-  obtain ⟨gw3, hos, F, hp, hh⟩ := gzrd_gzErrorOvf_step h S1 (by decide) sb hle base hpoE
+  obtain ⟨gw3, hos, F, hp, hh, hsk⟩ := gzrd_gzErrorOvf_step h S1 (by decide) sb hle base hpoE
   subst hos
   have EX2 := gzrd_exit_step hown2 EX1 F (gzrd_stepPre_of_post F.1) (fun rb h => ⟨rb, h, Nat.le_refl _⟩) id
-    (fun hi => GzStateInvBase.tighten hi F.1.2.2.2.2.1 hp hh)
+    (fun hi => GzStateInvBase.tighten hi F.1.2.2.2.2.1 hp hh) hsk hh
   rw [vcStmtListGen_singleton_mk, vcStmtGen_breakStmt_mk]
   dsimp only
   rw [gzrd_exitBlock51']

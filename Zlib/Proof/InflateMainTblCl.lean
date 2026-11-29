@@ -20,6 +20,20 @@ set_option maxRecDepth 200000
 
 /-! ## 1. Generic steps of the shared head predicate inside modes 16197..16205 -/
 
+/-- `IfOutUnch` across a step keeping `left` and every entry block other than the stream and state. -/
+theorem tl_ou_mIn {ctx : IfCtx} {rv rv' : IfRegs} {m m' : Mem} (h : IfOutUnch ctx rv m)
+    (hl : rv'.left = rv.left)
+    (hblk : ∀ b, b ≠ ctx.iw.stBid → b ≠ ctx.sb → (ctx.mIn.blocks b).isSome = true →
+      m'.blocks b = m.blocks b) : IfOutUnch ctx rv' m' := by
+  intro hl' b hpos hob
+  obtain ⟨⟨b1, o1, blk1, hp1, hb1', _⟩, hd⟩ := ctx.out_writable hpos
+  have hb1 : b ≠ ctx.sb := fun he => hd b hob (Or.inr he)
+  have hb2 : b ≠ ctx.iw.stBid := fun he => hd b hob (Or.inl (he ▸ ctx.st_mem_owned))
+  have he := h (hl.symm.trans hl') b hpos hob
+  have hob' : PtrBlock ctx.nextOut0 = some b := hob
+  rw [hp1] at hob'; simp only [PtrBlock, Option.some.injEq] at hob'; subst hob'
+  exact (hblk b1 hb2 hb1 (by rw [hb1']; rfl)).trans he
+
 /-- `IfHead` after a step that only writes the state block, keeps the mode (inside
 `16197..16205`), `ret`, `out`, `state->head`, and does not increase `have`. -/
 theorem tl_head_step {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {sv sv' : IfStkVals}
@@ -30,7 +44,7 @@ theorem tl_head_step {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {sv sv'
     (hmd : sf'.mode = sf.mode)
     (hmr : 16197 ≤ sf.mode.toNat ∧ sf.mode.toNat ≤ 16205)
     (hret : rv'.ret = rv.ret) (hout : rv'.out = rv.out) (hhv : rv'.have_ ≤ rv.have_)
-    (hhead : sf'.head = sf.head) (hws : sf'.wsize = sf.wsize) :
+    (hhead : sf'.head = sf.head) (hws : sf'.wsize = sf.wsize) (hlft : rv'.left = rv.left) :
     IfHead ctx rv' sf' sv' s' := by
   have hnb : sf.mode.toNat ≠ M_BAD := by unfold M_BAD; omega
   have hle := hh.core.in_buf.1
@@ -46,8 +60,9 @@ theorem tl_head_step {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {sv sv'
     hh hc' hinv' hg' hmsg' (fun _ => hret.trans (hh.ret0 hnb)) hhead
     ⟨by rw [hmd]; unfold M_HEAD; omega, by rw [hmd]; omega⟩
     (fun b hb => hmut.2.1 b (hh.headBlk_ok hb).2.1)
-    (IfLeaveFacts.step hh.lf (Or.inl (by rw [hmd]; omega)) hws
-      (IfTotals.of_sb_eq hh.lf.2.2 (hmut.2.1 _ ctx.sb_ne_st)))
+    (IfLeaveFacts.step_oth hh.lf hh.core (Or.inl (by rw [hmd]; omega)) hws
+      (IfTotals.of_sb_eq hh.lf.2.2 (hmut.2.1 _ ctx.sb_ne_st)) (fun h => hlft ▸ h)
+      (fun b _ _ hb => hmut.2.1 b hb) (readField?_congr_block _ (hmut.2.1 _ ctx.sb_ne_st)))
 
 /-- `NEEDBITS(n)` out of input inside modes 16197..16205 (memory unchanged): `IfLeavePost`. -/
 theorem tl_leave_nb {ctx : IfCtx} {rv rv' : IfRegs} {sf : IfFields} {sv : IfStkVals}
@@ -57,6 +72,7 @@ theorem tl_leave_nb {ctx : IfCtx} {rv rv' : IfRegs} {sf : IfFields} {sv : IfStkV
     (hm : s'.mem = s.mem) :
     IfLeavePostG ctx s' := by
   obtain ⟨a1, _, _, _, a5, a6, a7, _, _⟩ := hag
+  have a7' := a7
   have hnb : sf.mode.toNat ≠ M_BAD := by unfold M_BAD; omega
   have hret := hh.ret0 hnb
   have hle := hh.core.in_buf.1
@@ -71,7 +87,7 @@ theorem tl_leave_nb {ctx : IfCtx} {rv rv' : IfRegs} {sf : IfFields} {sv : IfStkV
     unfold M_HEAD M_TYPEDO at this; omega
   refine ⟨rv', sf, sv, hc', by rw [hm]; exact hh.inv, ⟨?_, ?_⟩, by rw [hm]; exact hh.msg,
     ⟨0, a1.trans hret, fun _ => Or.inl h0, Or.inl rfl⟩, ?_,
-    IfLeaveFacts.step hh.lf (Or.inl (by omega)) rfl (by rw [hm]; exact hh.lf.2.2)⟩
+    by rw [hm]; exact IfLeaveFacts.step_eq hh.lf (Or.inl (by omega)) rfl (fun h => a7' ▸ h)⟩
   · intro hm0' hb0' hhv
     exact absurd (by omega) (hnoin hm0' hb0')
   · intro hlt; rw [a5, hout_eq] at hlt; exact absurd hlt (Nat.lt_irrefl _)
@@ -382,7 +398,7 @@ theorem tl_vc_cl_body {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   have hinv3 : InflateStateInv ctx.prog.tags ctx.gEnv m3 (.ptr ctx.sb ctx.soff) ctx.iw :=
     tlInv_of_mid hinv0 hmut (Nat.le_refl _) (Nat.le_refl _) ⟨_, hhv3⟩ hnext3 hcl3
   have hh4 := tl_head_step hh hc4 (by rw [hm4']; exact hinv3) (by rw [hm4']; exact hmut) rfl hmr
-    hag.1 hag.2.2.2.2.1 hhv rfl rfl
+    hag.1 hag.2.2.2.2.1 hhv rfl rfl hag.2.2.2.2.2.2.1
   refine hk _ _ _ hh4 rfl hsucc rfl ?_
   rw [hc4.ifMeas_eq', hm0]
   refine ifMeasOf_lt_of_prog (by rw [hmode]; decide) ?_

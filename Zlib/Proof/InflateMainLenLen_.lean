@@ -85,8 +85,9 @@ theorem ln_len__body {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
       (fun b blk hb hk => hmut.2.1 b (hc.glob_ne_st hb hk)))
     (fun _ => hh.ret0 (by rw [hmode]; decide)) rfl ⟨by dsimp only; decide, by dsimp only; decide⟩
     (fun b hb => hmut.2.1 b (hh.headBlk_ok hb).2.1)
-    (IfLeaveFacts.step hh.lf (Or.inl (by dsimp only; decide)) rfl
-      (IfTotals.of_sb_eq hh.lf.2.2 (hmut.2.1 _ ctx.sb_ne_st)))
+    (IfLeaveFacts.step_oth hh.lf hh.core (Or.inl (by dsimp only; decide)) rfl
+      (IfTotals.of_sb_eq hh.lf.2.2 (hmut.2.1 _ ctx.sb_ne_st)) id (fun b _ _ hb => hmut.2.1 b hb)
+      (readField?_congr_block _ (hmut.2.1 _ ctx.sb_ne_st)))
   refine hlen rv _ sv _ hh' rfl (fun hs => ?_)
   rw [hc'.ifMeas_eq']
   have := hn hs

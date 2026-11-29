@@ -22,7 +22,7 @@ theorem gzd_tailObl_exit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     (userExt : ExtHandler)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
-    (Inf : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+    (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
       (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0))
     {strict : Bool} {m : Mem} {os : OSState} {gw : GzWitness} {had : Nat} {ob : BlockId} {ooff : Int64} {n : Nat}
     (hE : GzdEntry prog gEnv m0 os0 m os gw had ob ooff)

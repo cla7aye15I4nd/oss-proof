@@ -136,7 +136,11 @@ theorem tl_vc_arm_lt16 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (fun _ => (hag.1).trans (hh.ret0 (by rw [hmode]; decide))) hag.2.2.2.2.1
     (by dsimp only; omega) rfl rfl
     (fun b hb hbs hs => hblk' b hb (hne_mIn b hs))
-    (IfTotals.of_sb_eq hh.lf.2.2 hsbeq)
+    (IfTotals.of_sb_eq hh.lf.2.2 hsbeq) hag.2.2.2.2.2.2.1
+    (tl_mc_of_pres hh hsbeq (fun b blk hb hk => hblk' b (hc.glob_ne_st hb hk) (fun he => by
+      subst he
+      obtain ⟨_, ⟨⟨hblk', hhb, _, _, _, hkind, _⟩, _⟩, _⟩ := hc.stk_at
+      rw [hhb] at hb; cases hb; rw [hkind] at hk; cases hk)))
   refine hk _ _ _ _ ⟨hh', by dsimp only; exact hmode⟩ (by dsimp only; omega) ?_
   rw [hc'.ifMeas_eq', hc.ifMeas_eq']
   dsimp only

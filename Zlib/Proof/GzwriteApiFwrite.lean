@@ -73,7 +73,7 @@ theorem gzwa_fwrite_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       dsimp only [SymState.exitFn, List.map]; rw [hfs]
       exact ⟨⟨_, rfl⟩, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
     · exact gzwa_errOk h userExt hlu_e rfl rfl hlib hgz_inv hfresh hstrv hmode
-        (fun m3 hlib3 F he => HT m os gw bufPtr size nitems _ m3 hpre0
+        (fun m3 hlib3 F he _ => HT m os gw bufPtr size nitems _ m3 hpre0
           (hvt ⟨⟨"buf", .typedef "voidpc" CTy.void.const_.ptr⟩, bufPtr⟩ (by simp [gzwriteTU_fn_gzfwrite]))
           hgz_inv hmode hlib3 F he rfl)
 
@@ -137,6 +137,6 @@ theorem gzwa_puts_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       dsimp only [SymState.exitFn, List.map]; rw [hfs]
       exact ⟨⟨_, rfl⟩, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
     · exact gzwa_errOk h userExt hlu_e rfl rfl hlib hgz_inv hfresh hstrv hmode
-        (fun m3 hlib3 F he => HT m os gw sPtr _ m3 hpre0 hgz_inv hmode hlib3 F he rfl)
+        (fun m3 hlib3 F he _ => HT m os gw sPtr _ m3 hpre0 hgz_inv hmode hlib3 F he rfl)
 
 end Zlib.Proof.GzwriteApi

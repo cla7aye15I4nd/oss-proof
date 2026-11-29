@@ -42,7 +42,10 @@ theorem ifq_start {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} {sv
     (hhead : readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
       readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head")
     (hout : ∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
-      s.mem.blocks b = ctx.mIn.blocks b) :
+      s.mem.blocks b = ctx.mIn.blocks b)
+    (hws : rv.left = ctx.availOut0 →
+      readNatField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 →
+      readNatField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0) :
     IfPostQ ctx rv s.mem s.os := by
   have hh : rv.have_ < 2 ^ 32 := Nat.lt_of_le_of_lt hc.in_buf.1 hc.in_lt
   have hl : rv.left < 2 ^ 32 := Nat.lt_of_le_of_lt (Nat.le_trans hc.left_le hc.out_le) hc.out_lt
@@ -51,7 +54,7 @@ theorem ifq_start {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} {sv
   obtain ⟨sblk, hsb, _, _, _, hal⟩ := hc.strm_bounds
   exact ⟨hc.frame, hinv, hmsg, hstr, h1, h2, h3, h4, hc.in_buf, hc.out_buf, hti, hto, hacc, hhead,
     fun wb hw => PreservesBlockMeta.of_blocks_eq (hc.base.win_blk wb hw).2, hout, hc.base.st_meta,
-    ⟨sblk, hsb, hal⟩⟩
+    ⟨sblk, hsb, hal⟩, hws⟩
 
 /-- Through `updatewindow` (`r = 0`) when the window already exists (nothing allocated); `hhead`
 (G32) at the new memory is an input; the output block is not owned, so `updatewindow` keeps it. -/
@@ -60,7 +63,10 @@ theorem IfPostQ.step_upd {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os os' : OSSt
     (hupd : FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 m os args (.int .i32 0) m' os')
     (hargs : args.head? = some ctx.strm)
     (hhead : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
-      readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head") :
+      readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head")
+    (hws' : rv.left = ctx.availOut0 →
+      readNatField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 →
+      readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0) :
     IfPostQ ctx rv m' os ∧ os' = os := by
   obtain ⟨⟨hos', hlib', strmPtr, sb1, soff1, endPtr, copy, iw1, r1, hargs1, hsp, hiw1, hret1, _,
     hcase⟩, sb2, soff2, iw2, mb, alloced, hhd2, hiw2, heff, hmb, hal⟩ := hupd
@@ -113,7 +119,8 @@ theorem IfPostQ.step_upd {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os os' : OSSt
     hq.str.congr (R _) (fun b blk hb hk _ => hg b blk hb hk),
     (R _).trans hq.rni, (ifqe_rdN (R _)).trans hq.rai, (R _).trans hq.rno, (ifqe_rdN (R _)).trans hq.rao,
     IfInBuf.congr hq.ib hfor, IfOutBuf.congr hq.ob hfor, ?_, ?_, ?_, hhead, ?_, ?_,
-    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (fun blk hb => ?_)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_eq hsbE)).2 hq.sbal⟩, hos'⟩
+    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (fun blk hb => ?_)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_eq hsbE)).2 hq.sbal,
+    hws'⟩, hos'⟩
   · obtain ⟨ti, h⟩ := hq.ti; exact ⟨ti, (ifqe_rdN (R _)).trans h⟩
   · obtain ⟨to_, h⟩ := hq.to_; exact ⟨to_, (ifqe_rdN (R _)).trans h⟩
   · intro h0
@@ -201,7 +208,8 @@ theorem IfPostQ.step_sbTot {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os : OSStat
     Rni.trans hq.rni, (ifqe_rdN Rai).trans hq.rai, Rno.trans hq.rno, (ifqe_rdN Rao).trans hq.rao,
     IfInBuf.congr hq.ib hfor, IfOutBuf.congr hq.ob hfor, hti, hto, ?_, ?_,
     fun wb hw => PreservesBlockMeta.step_mut (hq.win wb hw) hmut, ?_,
-    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (ifq_hp_mut hmut)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_mut hmut)).2 hq.sbal⟩
+    (ifq_meta_tr (b := ctx.iw.stBid) (o := 0) (ifq_hp_mut hmut)).1 hq.stm, (ifq_meta_tr (b := ctx.sb) (o := ctx.soff) (ifq_hp_mut hmut)).2 hq.sbal,
+    fun hl hw0 => by rw [readNatField?_congr_block _ (hmut.2.1 _ (Ne.symm ctx.sb_ne_st))]; exact hq.ws hl hw0⟩
   · intro h0'
     obtain ⟨_, _, ⟨c, hc⟩, ⟨d, hd⟩⟩ := hq.acc h0'
     exact ⟨hti, hto, ⟨c, (ifqe_rdN Rad).trans hc⟩, ⟨d, (ifqe_rdI Rdt).trans hd⟩⟩

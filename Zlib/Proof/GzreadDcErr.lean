@@ -47,7 +47,7 @@ theorem gzd_errCall_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (userExt : ExtHandler)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))
-    (Inf : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
+    (Inf : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Inflate.inflateTU_fn_inflate
       (InflatePre prog gEnv m0 os0) (GzrInflatePostL prog gEnv m0 os0))
     {strict : Bool} {m : Mem} {os : OSState} {gz : BlockId} {had n : Nat} {m1 : Mem} {os1 : OSState}
     {gw : GzWitness} {k : Int} {str : String} {Q : Mem → OSState → Prop}

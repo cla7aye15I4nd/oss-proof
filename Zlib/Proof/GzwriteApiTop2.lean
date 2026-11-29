@@ -37,6 +37,17 @@ theorem gzwa_extraFwrite_mono {m_clean m : Mem} {os : OSState} {bs : List BlockI
   · exact Or.inr (Or.inr (Or.inl h1))
   · exact Or.inr (Or.inr (Or.inr ⟨bb, off, blk, rfl, hslot.blocks_eq_of_some hb, hin, hby⟩))
 
+/-- `gzputc`'s body spec from `gzwa_putc_vc` over a given environment. -/
+noncomputable def gzwaPutcSpecOf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt))
+    (HRpc : GzwaPutcRestHyp prog gEnv m0 os0 specs.toContracts) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzputc
+      (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) :=
+  gzwaSpecOfVC specs gzwriteTU_fn_gzputc gzwaPutcCfg h.prog_fns_gzputc
+    (fun q hq => by simp only [gzwriteTU_fn_gzputc, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> rfl)
+    rfl (fun _ _ _ _ hx => hx) (gzwa_putc_vc h userExt _ HRpc)
+
 noncomputable def frozenGzwriteSpecsR2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
@@ -64,18 +75,16 @@ noncomputable def frozenGzwriteSpecsR2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (HIfw : GzwaFwriteIfHyp prog gEnv m0 os0 (gzwaWriteSpecs h userExt Wc).toContracts)
     (Bputs : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzputs
       (GzwaPre prog gEnv m0 os0 0 GzwaExtraPuts) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
-    (HTsp : GzwaSetpTailHyp prog gEnv m0 os0 (gzwaSpecs h userExt Zc Cc).toContracts)
-    (HRpc : GzwaPutcRestHyp prog gEnv m0 os0 (gzwaSpecs h userExt Zc Cc).toContracts)
+    (Bsetp : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzsetparams
+      (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32I32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
+    (Bputc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzputc
+      (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
     (hgzprintf : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzprintf_contract) :
     FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
   frozenGzwriteSpecsB h userExt I Z CF hW hV hVP hCW hW10
     (gzwaFlushSpecC h userExt Zc Cc)
-    (gzwaSpecOfVC (gzwaSpecs h userExt Zc Cc) gzwriteTU_fn_gzputc gzwaPutcCfg h.prog_fns_gzputc
-      (fun q hq => by simp only [gzwriteTU_fn_gzputc, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> rfl)
-      rfl (fun _ _ _ _ hx => hx) (gzwa_putc_vc h userExt _ HRpc))
-    (gzwaSpecOfVC (gzwaSpecs h userExt Zc Cc) gzwriteTU_fn_gzsetparams {} h.prog_fns_gzsetparams
-      (fun q hq => by simp only [gzwriteTU_fn_gzsetparams, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl | rfl <;> rfl)
-      rfl (fun _ _ _ _ hx => hx) (gzwa_setp_vc h userExt _ HTsp))
+    Bputc
+    Bsetp
     (gzwaWriteSpecC h userExt hW3 Wc)
     (gzwaSpecOfVC (gzwaWriteSpecs h userExt Wc) gzwriteTU_fn_gzfwrite {} h.prog_fns_gzfwrite
       (fun q hq => by simp only [gzwriteTU_fn_gzfwrite, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl | rfl | rfl <;> rfl)

@@ -51,7 +51,9 @@ theorem gzrd_gzErrorOvf_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       readIntField? prog.tags m'' (.ptr gw'.gzBid 0) "gzFile_s" "pos" =
         readIntField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "pos" ∧
       readNatField? prog.tags m'' (.ptr gw'.gzBid 0) "gzFile_s" "have" =
-        readNatField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "have" := by
+        readNatField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "have" ∧
+      readIntField? prog.tags m'' (.ptr gw'.gzBid 0) "gz_state" "skip" =
+        readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "skip" := by
   obtain ⟨hro, _⟩ := gzrd_ovfStr_alloc (base := base) hle hsz
   generalize allocAt m sb hle (gzrdOvfStr.utf8ByteSize + 1) 1 .ro .global base
     (fun i => .byte ((gzrdOvfStr.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = mS at hro hpo
@@ -158,7 +160,8 @@ theorem gzrd_gzErrorOvf_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     gzAv_osEff_congr (a2 := fun b => b ∈ ({ gw with msg? := nm } : GzWitness).ownedList ∧ b ∉ gw.ownedList)
       (f2 := fun b => b ∈ gw.ownedList ∧ b ∉ ({ gw with msg? := nm } : GzWitness).ownedList)
       (fun b => ⟨fun ha => ?a1, fun hh => ?a2⟩) (fun b => ⟨fun hf => ?f1, fun hh => ?f2⟩) C, ?tch⟩,
-    hpos_eq, hhave_eq⟩
+    hpos_eq, hhave_eq, by
+      unfold readIntField?; rw [hpG "skip" _ (by gz_schema_field_tac) (by decide), readField?_congr_block prog.tags hSg]⟩
   case a1 =>
     rcases ha with ⟨ha, _⟩ | ha
     · exact ha.elim

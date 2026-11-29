@@ -10,6 +10,8 @@ namespace Zlib.Proof.DeflateApi
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
+variable {L1 L2 : LoopAnn}
+
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
@@ -70,12 +72,12 @@ theorem dapi_readable_one {m : Mem} {p : Val} {n : Nat} (h : Readable m p n) (hn
 
 /-- `deflateSetDictionary` after `if (wrap == 1) strm->adler = adler32(...)` and `s->wrap = 0`. -/
 def SDRest2Seg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) : Prop :=
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (L1 L2 : LoopAnn) : Prop :=
   ∀ (K : ContPost) (mc : Mem) (os : OSState) (sb : BlockId) (soff : Int64) (dw : DeflateWitness)
     (dictB : BlockId) (dictOff : Int64) (dlen : BitVec IntKind.u32.bits) (w : Int) (mR m1 m2 : Mem),
     LibGlobalsOk prog gEnv m0 os0 mc os →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → SDEnt prog.tags mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
     (∃ v, readField? prog.tags mc (.ptr sb soff) "z_stream_s" "next_in" = some v) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "avail_in" = some n) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "total_in" = some n) →
@@ -84,6 +86,7 @@ def SDRest2Seg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "wrap" = some w →
     SDGuardOK prog.tags mc dw.stBid w →
     ROExt mc mR → MemMutRange mR m1 sb (soff.toInt.toNat + 96) (soff.toInt.toNat + 96 + 8) →
+    (∃ ad, readNatField? prog.tags m1 (.ptr sb soff) "z_stream_s" "adler" = some ad) →
     MemMutRange m1 m2 dw.stBid ((0 : Int64).toInt.toNat + (dcFd "wrap").off)
       ((0 : Int64).toInt.toNat + (dcFd "wrap").off + (dcFd "wrap").sz) →
     StructAt prog.tags m2 dw.stBid 0 internalStateSchema true (FieldVals.empty.set "wrap" (.int .i32 0)) →
@@ -91,13 +94,13 @@ def SDRest2Seg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       SetDictMutPost prog gEnv mc os (.ptr sb soff) m' → K.onReturn (.int .i32 r) m' os) →
     vcStmtListGen true prog zlibPointerConfig (sdSpecs h userExt).toContracts gEnv (.int .i32) K
       { regs := sdRegsW dw.stBid (.ptr dictB dictOff) dlen (.ptr sb soff) (BitVec.ofInt IntKind.i32.bits w),
-        stack := [], mem := m2, os := os } (sdRestAnn.drop 4)
+        stack := [], mem := m2, os := os } ((sdRestAnn L1 L2).drop 4)
 
 set_option maxHeartbeats 40000000 in
 theorem sdRest1Seg_of_rest2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hr2 : SDRest2Seg h userExt) :
-    SDRest1Seg h userExt := by
-  intro K mc os sb soff dw dictB dictOff dlen w hlib htc hdw hsb_not hni hai hti hrd hdisj hw hg hret
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hr2 : SDRest2Seg h userExt L1 L2) :
+    SDRest1Seg h userExt L1 L2 := by
+  intro K mc os sb soff dw dictB dictOff dlen w hlib htc hdw hent hsb_not hni hai hti hrd hdisj hw hg hret
   have hok_s := zStreamLayoutOK_of_init h
   have hok_d := internalStateLayoutOK_of_init h
   have hsZ := Zlib.Proof.typedCell_to_structAt_zStream h htc
@@ -106,22 +109,23 @@ theorem sdRest1Seg_of_rest2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have had_rf := dapi_readField_u64td (fd := ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩) (nm := "uLong")
     hok_s rfl rfl rfl had
   have hsb_st : sb ≠ dw.stBid := fun e => hsb_not (by rw [e]; simp [DeflateWitness.ownedList])
-  rw [show sdRestAnn.drop 2 = (sdRestAnn.drop 2).headD (.block []) :: (sdRestAnn.drop 3).headD (.block []) ::
-    (sdRestAnn.drop 4).headD (.block []) :: (sdRestAnn.drop 5) from rfl]
-  generalize hR : sdRestAnn.drop 5 = R
+  rw [show (sdRestAnn L1 L2).drop 2 = ((sdRestAnn L1 L2).drop 2).headD (.block []) :: ((sdRestAnn L1 L2).drop 3).headD (.block []) ::
+    ((sdRestAnn L1 L2).drop 4).headD (.block []) :: ((sdRestAnn L1 L2).drop 5) from rfl]
+  generalize hR : (sdRestAnn L1 L2).drop 5 = R
   dsimp only [sdRestAnn, sdRestC, sdBodyList, deflateTU_fn_deflateSetDictionary, annotateCStmtAux,
     annotateCStmtListAux, List.drop, List.headD, sdRegsW]
   refine vcStmtListGen_if_join (fun s' => s'.regs = sdRegsW dw.stBid (.ptr dictB dictOff) dlen (.ptr sb soff)
       (BitVec.ofInt IntKind.i32.bits w) ∧ s'.stack = [] ∧ s'.os = os ∧
+      (∃ ad', readNatField? prog.tags s'.mem (.ptr sb soff) "z_stream_s" "adler" = some ad') ∧
       ∃ mR, ROExt mc mR ∧ MemMutRange mR s'.mem sb (soff.toInt.toNat + 96) (soff.toInt.toNat + 96 + 8)) ?_ ?_
   · dapi_steps
     refine ⟨fun _ => ?_, fun _ => ?_⟩
     rotate_left
     · first
-        | exact ⟨mc, ROExt.refl _, MemMutRange.refl _ _ _ _⟩
-        | exact ⟨rfl, mc, ROExt.refl _, MemMutRange.refl _ _ _ _⟩
-        | exact ⟨rfl, rfl, mc, ROExt.refl _, MemMutRange.refl _ _ _ _⟩
-        | exact ⟨rfl, rfl, rfl, mc, ROExt.refl _, MemMutRange.refl _ _ _ _⟩
+        | exact ⟨⟨ad, had⟩, mc, ROExt.refl _, MemMutRange.refl _ _ _ _⟩
+        | exact ⟨rfl, ⟨ad, had⟩, mc, ROExt.refl _, MemMutRange.refl _ _ _ _⟩
+        | exact ⟨rfl, rfl, ⟨ad, had⟩, mc, ROExt.refl _, MemMutRange.refl _ _ _ _⟩
+        | exact ⟨rfl, rfl, rfl, ⟨ad, had⟩, mc, ROExt.refl _, MemMutRange.refl _ _ _ _⟩
     try rw [vcStmtGen_expr_mk]
     refine vcExprDiscard_assign_arrow_var_structAt (x := "strm") (fld := "adler") rfl (by decide) List.not_mem_nil
       rfl rfl hsZ (fd := ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩) rfl (by decide) ?_
@@ -160,12 +164,22 @@ theorem sdRest1Seg_of_rest2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     refine (hsZ.of_roExt hro).vc_write_match (fld := "adler")
       (fd := ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩) rfl (by decide) (fun _ hp => by cases hp) ?_
     refine vcCast_of_pure (vcPureCast_uLong_self bv) ?_
-    refine ⟨⟨_, rfl⟩, fun m8 _ _ hmut8 => ?_⟩
+    refine ⟨⟨_, rfl⟩, fun m8 _ hs8 hmut8 => ?_⟩
+    have hadl8 : readNatField? prog.tags m8 (.ptr sb soff) "z_stream_s" "adler" = some bv.toNat := by
+      have hrv := hs8.readField (fld := "adler") (fd := ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩) rfl
+        (by vc_field_vals_tac)
+      have hfl : fieldLayout? prog.tags (.structTy "z_stream_s") "adler" = some (96, .typedef "uLong" (.int .u64)) := by
+        have hf : zStreamSchema.field? "adler" = some ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩ := rfl
+        have := hok_s.fieldLayoutSome _ (StructSchema.field?_mem hf).1
+        rw [(StructSchema.field?_mem hf).2] at this; exact this
+      have hrf : readField? prog.tags m8 (.ptr sb soff) "z_stream_s" "adler" = some (.int .u64 bv) := by
+        unfold readField?; rw [hfl]; exact hrv
+      unfold readNatField?; rw [hrf]; rfl
     dapi_steps
     dsimp only [kJoinOf]
-    exact ⟨rfl, rfl, rfl, m7, hro, hmut8⟩
-  · rintro ⟨r', stk', m1, os1⟩ ⟨hr', hstk', hos', mR, hro, hmut1⟩
-    dsimp only at hr' hstk' hos' hmut1
+    exact ⟨rfl, rfl, rfl, ⟨_, hadl8⟩, m7, hro, hmut8⟩
+  · rintro ⟨r', stk', m1, os1⟩ ⟨hr', hstk', hos', hadl1, mR, hro, hmut1⟩
+    dsimp only at hr' hstk' hos' hmut1 hadl1
     subst hr' hstk' hos'
     subst hR
     have hsS1 := (hsS.of_roExt hro).of_blocks_eq (hmut1.2.1 _ (Ne.symm hsb_st))
@@ -178,12 +192,12 @@ theorem sdRest1Seg_of_rest2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     refine vcCast_of_pure (rv := .int .i32 0) rfl ?_
     refine ⟨⟨_, rfl⟩, fun m2 _ hsS2 hmut2 => ?_⟩
     dsimp only
-    exact hr2 K mc _ sb soff dw dictB dictOff dlen w mR m1 m2 hlib htc hdw hsb_not hni hai hti hrd hdisj hw hg
-      hro hmut1 hmut2 hsS2 hret
+    exact hr2 K mc _ sb soff dw dictB dictOff dlen w mR m1 m2 hlib htc hdw hent hsb_not hni hai hti hrd hdisj hw hg
+      hro hmut1 hadl1 hmut2 hsS2 hret
 
 theorem deflateSetDictionary_safe_of_rest2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (hr2 : SDRest2Seg h userExt) :
+    (h : InitLibzAllProps prog gEnv m0 os0) (hr2 : SDRest2Seg h userExt L1 L2) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
   deflateSetDictionary_safe_of_rest1 h (sdRest1Seg_of_rest2 h userExt hr2)

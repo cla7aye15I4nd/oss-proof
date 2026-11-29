@@ -14,12 +14,21 @@ set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
 /-- Loop annotations of the `deflateSetDictionary` rest: loop 0 is `CLEAR_HASH`'s `do { … } while (0)`. -/
-def sdCfg : AnnConfig where
+def sdCfg (L1 L2 : LoopAnn) : AnnConfig where
   loops := fun i => match i with
     | 0 => some ⟨fun s0 n s1 => s1 = s0 ∧ n = 0, fun _ => 0⟩
+    | 1 => some L1
+    | 2 => some L2
     | _ => none
 
-def sdRestAnn : List AnnStmt := (annotateCStmtListAux sdCfg 0 0 sdRestC).1
+/-- Loop 1 is `while (s->lookahead >= MIN_MATCH)`, loop 2 its inner `do … while (--n)`; their
+annotations are parameters, fixed only by the segment that contains them. -/
+def sdRestAnn (L1 L2 : LoopAnn) : List AnnStmt := (annotateCStmtListAux (sdCfg L1 L2) 0 0 sdRestC).1
+
+/-- Placeholder loop annotation for definitions that only look at the statements before the loop. -/
+def sdLA0 : LoopAnn := ⟨fun _ _ _ => False, fun _ => 0⟩
+
+variable {L1 L2 : LoopAnn}
 
 def sdRegsW (stBid : BlockId) (dictPtr : Val) (dlen : BitVec IntKind.u32.bits) (strmPtr : Val)
     (w : BitVec IntKind.i32.bits) : RegEnv :=
@@ -46,12 +55,12 @@ def SDGuardOK (tags : TypeEnv) (m : Mem) (stBid : BlockId) (w : Int) : Prop :=
 
 /-- `deflateSetDictionary` after `wrap = s->wrap;` and the guard. -/
 def SDRest1Seg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) : Prop :=
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (L1 L2 : LoopAnn) : Prop :=
   ∀ (K : ContPost) (mc : Mem) (os : OSState) (sb : BlockId) (soff : Int64) (dw : DeflateWitness)
     (dictB : BlockId) (dictOff : Int64) (dlen : BitVec IntKind.u32.bits) (w : Int),
     LibGlobalsOk prog gEnv m0 os0 mc os →
     TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
-    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → SDEnt prog.tags mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
     (∃ v, readField? prog.tags mc (.ptr sb soff) "z_stream_s" "next_in" = some v) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "avail_in" = some n) →
     (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "total_in" = some n) →
@@ -63,7 +72,7 @@ def SDRest1Seg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       SetDictMutPost prog gEnv mc os (.ptr sb soff) m' → K.onReturn (.int .i32 r) m' os) →
     vcStmtListGen true prog zlibPointerConfig (sdSpecs h userExt).toContracts gEnv (.int .i32) K
       { regs := sdRegsW dw.stBid (.ptr dictB dictOff) dlen (.ptr sb soff) (BitVec.ofInt IntKind.i32.bits w),
-        stack := [], mem := mc, os := os } (sdRestAnn.drop 2)
+        stack := [], mem := mc, os := os } ((sdRestAnn L1 L2).drop 2)
 
 set_option hygiene false in
 local macro "sd_go" : tactic => `(tactic| iterate 40 (all_goals (try (first
@@ -107,12 +116,12 @@ local macro "sd_go" : tactic => `(tactic| iterate 40 (all_goals (try (first
 
 set_option maxHeartbeats 20000000 in
 theorem sdRestSeg_of_rest1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hr1 : SDRest1Seg h userExt) :
-    SDRestSeg h userExt sdRestAnn := by
-  intro K mc os sb soff dw dictB dictOff dlen hlib htc hdw hsb_not hni hai hti hrd hdisj hret
-  rw [show sdRestAnn = sdRestAnn.headD (.block []) :: (sdRestAnn.drop 1).headD (.block []) ::
-    (sdRestAnn.drop 2) from rfl]
-  generalize hR : sdRestAnn.drop 2 = R
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hr1 : SDRest1Seg h userExt L1 L2) :
+    SDRestSeg h userExt (sdRestAnn L1 L2) := by
+  intro K mc os sb soff dw dictB dictOff dlen hlib htc hdw hent hsb_not hni hai hti hrd hdisj hret
+  rw [show (sdRestAnn L1 L2) = (sdRestAnn L1 L2).headD (.block []) :: ((sdRestAnn L1 L2).drop 1).headD (.block []) ::
+    ((sdRestAnn L1 L2).drop 2) from rfl]
+  generalize hR : (sdRestAnn L1 L2).drop 2 = R
   dsimp only [sdRestAnn, sdRestC, sdBodyList, deflateTU_fn_deflateSetDictionary, annotateCStmtAux,
     annotateCStmtListAux, List.drop, List.headD, sdRegs]
   have hok_d := internalStateLayoutOK_of_init h
@@ -143,7 +152,7 @@ theorem sdRestSeg_of_rest1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rotate_left
   · rintro s' ⟨rfl, hg⟩
     subst hR
-    exact hr1 K mc os sb soff dw dictB dictOff dlen w hlib htc hdw hsb_not hni hai hti hrd hdisj hw hg hret
+    exact hr1 K mc os sb soff dw dictB dictOff dlen w hlib htc hdw hent hsb_not hni hai hti hrd hdisj hw hg hret
   have hla32 : lookahead < 2 ^ 32 :=
     (readVal_u32_of_readNatField?_schema (fd := dcFd "lookahead") hok_d rfl rfl rfl hla).1
   have hss32 : strstart < 2 ^ 32 :=
@@ -161,11 +170,11 @@ theorem sdRestSeg_of_rest1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 theorem deflateSetDictionary_safe_of_rest1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (hr1 : SDRest1Seg h userExt) :
+    (h : InitLibzAllProps prog gEnv m0 os0) (hr1 : SDRest1Seg h userExt L1 L2) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract := by
   refine deflateSetDictionary_safe_of_rest h ?_
-  obtain ⟨annA, annTl, e⟩ : ∃ annA annTl, sdRestAnn = annA :: annTl := ⟨_, _, rfl⟩
+  obtain ⟨annA, annTl, e⟩ : ∃ annA annTl, (sdRestAnn L1 L2) = annA :: annTl := ⟨_, _, rfl⟩
   exact ⟨annA, annTl, by rw [← e]; rfl, e ▸ sdRestSeg_of_rest1 h userExt hr1⟩
 
 end Zlib.Proof.DeflateApi

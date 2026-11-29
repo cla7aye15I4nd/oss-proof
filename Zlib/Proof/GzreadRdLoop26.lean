@@ -23,7 +23,9 @@ theorem gzrd_pastWrite_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     readIntField? prog.tags mC (.ptr gwA.gzBid 0) "gzFile_s" "pos" =
       readIntField? prog.tags mA (.ptr gwA.gzBid 0) "gzFile_s" "pos" ∧
     readNatField? prog.tags mC (.ptr gwA.gzBid 0) "gzFile_s" "have" =
-      readNatField? prog.tags mA (.ptr gwA.gzBid 0) "gzFile_s" "have" := by
+      readNatField? prog.tags mA (.ptr gwA.gzBid 0) "gzFile_s" "have" ∧
+    readIntField? prog.tags mC (.ptr gwA.gzBid 0) "gz_state" "skip" =
+      readIntField? prog.tags mA (.ptr gwA.gzBid 0) "gz_state" "skip" := by
   have S0 := S
   obtain ⟨hlib, hinv, hmode, hfresh, hstrV, hsafe⟩ := S
   have hc := hinv
@@ -93,6 +95,8 @@ theorem gzrd_pastWrite_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (fun r hr _ => by rcases gzrdPastMr_mem hr with rfl <;> (dsimp only; omega)) hsafe
   have hfz := frozenGzReadStepPost_of_gzOnly S0 heff
     (fun r hr => by rcases gzrdPastMr_mem hr with rfl <;> rfl) hcore hmode' hsafe'
-  exact ⟨hfz, hpos_eq, hhave_eq⟩
+  exact ⟨hfz, hpos_eq, hhave_eq, by
+    unfold readIntField?
+    rw [hprF "skip" _ (by gz_schema_field_tac) (fun r hr => by rcases gzrdPastMr_mem hr with rfl <;> (dsimp only; decide))]⟩
 
 end Zlib.Proof.GzreadRd

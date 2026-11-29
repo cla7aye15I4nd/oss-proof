@@ -19,9 +19,9 @@ theorem huffMidS_setScratch {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (h : HuffMidS sc prog gEnv m0 os0 s0 n { regs := r, stack := stk, mem := m, os := os })
     (hx : x ∈ sc) (hxb : x ≠ "bflush") (hxs : x ≠ "s") (hl : r.lookup x = some (v', t)) :
     HuffMidS sc prog gEnv m0 os0 s0 n { regs := r.set x v t, stack := stk, mem := m, os := os } := by
-  obtain ⟨hos, hstk, hregs, ⟨vb, hb⟩, stB, fl, h1, h2, hpre, hcomp, hlk, hmeas, hhw, hty⟩ := h
+  obtain ⟨hos, hstk, hregs, ⟨vb, hb⟩, stB, fl, h1, h2, hpre, hcomp, hlk, hmeas, hhw, hty, hg⟩ := h
   refine ⟨hos, hstk, fun y hy => ?_, ⟨vb, (RegEnv.lookup_set_ne r _ _ hxb).trans hb⟩, stB, fl, h1, h2, hpre, hcomp,
-    hlk, ?_, hhw, scratchTyped_set hty hl⟩
+    hlk, ?_, hhw, scratchTyped_set hty hl, hg⟩
   · have hne : x ≠ y := fun e => hy (e ▸ hx)
     exact (RegEnv.lookup_set_ne r _ _ hne).trans (hregs y hy)
   · unfold blockLoopMeas at hmeas ⊢
@@ -142,7 +142,7 @@ theorem rleGuardVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     RleGuardVC prog gEnv m0 os0 userExt ffw ftfb ffp flm scanInv scanMeas := by
   intro K s0 r m ma os n look ss stBid wb flush v0 hl1 hl2 hr0 hs0 hmid hbm hrd hlk h3 hss h0 hwin hv0 hN
   have hmid0 := hmid
-  obtain ⟨_, _, hregs, _, stBid', flush', hl1', hl2', hpre, _, _, _, ⟨⟨ssH, hwH, rssH, rhwH, hhw⟩, _⟩, hty⟩ := hmid0
+  obtain ⟨_, _, hregs, _, stBid', flush', hl1', hl2', hpre, _, _, _, ⟨⟨ssH, hwH, rssH, rhwH, hhw⟩, _⟩, hty, -⟩ := hmid0
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'

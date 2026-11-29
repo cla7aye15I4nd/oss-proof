@@ -161,7 +161,8 @@ theorem ln_head_back {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
   have hmsg' : IfMsgOk ctx s'.mem := IfMsgOk.of_pres hh.msg hsbeq
     (fun bb blk hbb hk => hne bb (hnotst _ _ hbb hk))
   exact tl_head_mk hh hmr hc' hinv' hmsg' (by dsimp only; omega) (fun h => hh.ret0 h) rfl (Nat.le_refl _) rfl rfl
-    (fun bb hb _ _ => hne bb hb) (IfTotals.of_sb_eq hh.lf.2.2 hsbeq)
+    (fun bb hb _ _ => hne bb hb) (IfTotals.of_sb_eq hh.lf.2.2 hsbeq) rfl
+    (tl_mc_keep hh (readField?_congr_block _ hsbeq) (fun bb hb _ _ => hne bb hb))
 
 def lnT132 : AnnStmt := .expr (.assign .eq (.arrow (.var "state") "back") (.lit 0))
 

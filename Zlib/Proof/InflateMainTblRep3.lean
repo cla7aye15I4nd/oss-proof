@@ -70,7 +70,7 @@ theorem tl_vc_rep_tail {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       s'.os = s.os → s.mem.blocks bid = none → ctx.mIn.blocks bid = none →
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
-      IfBadChain ctx s.mem s'.mem → k.onBreak s')
+      IfBadChain ctx s.mem s'.mem → CString s'.mem (.ptr bid 0) → k.onBreak s')
     (hok : sf.shave.toNat + c ≤ sf.nlen.toNat + sf.ndist.toNat → k.normal s) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s tlRepTail := by
   have r14 : Sem.readVal ctx.prog.tags s.mem ctx.iw.stBid (Int64.ofInt ((0 : Int64).toInt + ((156 : Nat) : Int)))
@@ -90,10 +90,10 @@ theorem tl_vc_rep_tail {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       ⟨mkIfRegs ctx rv, ctx.stkEnv, m, os⟩ tlRepBad := by
     unfold tlRepBad
     rw [vcStmtGen_block_cons_mk]
-    refine vc_msg_bad_brk (by decide) hc (fun s' bid hc' hos hr hs h1 h2 h3 h4 h5 => ?_)
+    refine vc_msg_bad_brkS (by decide) hc (fun s' bid hc' hos hr hs h1 h2 h3 h4 h5 h6 => ?_)
     try dsimp only
     rw [Zlib.Proof.Infback.exitBlock_same_len (by rw [hr]) (by rw [hs])]
-    exact hbad s' bid hc' hos h1 h2 h3 h4 h5
+    exact hbad s' bid hc' hos h1 h2 h3 h4 h5 h6
   unfold tlRepTail
   rw [vcStmtGen_ifStmt_none_mk, vcExprR_binary_mk, vcExprR_binary_mk]
   refine if_read_state_u32 hc (if_fl_u32 ctx "have" 156 (by zlib_schema_field_tac)) r14 (by simp) rfl ?_

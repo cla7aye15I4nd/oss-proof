@@ -40,8 +40,8 @@ def DxMatchMidVC (ctx : IfCtx) (strict : Bool) : Prop :=
       L'.toNat + c = sf.length.toNat → rv'.left + c = rv.left → rv'.ret = rv.ret → rv'.out = rv.out →
       rv'.have_ = rv.have_ → rv'.bits = rv.bits →
       (∀ b, IfHeadBlk ctx.prog.tags s.mem ctx.head0 b → s'.mem.blocks b = s.mem.blocks b) →
-      s'.mem.blocks ctx.sb = s.mem.blocks ctx.sb → IfMsgOk ctx s'.mem → DxFrT ctx s.mem s'.mem →
-      s'.os = s.os →
+      s'.mem.blocks ctx.sb = s.mem.blocks ctx.sb → IfMsgOk ctx s'.mem → IfMsgC ctx s'.mem →
+      DxFrT ctx s.mem s'.mem → s'.os = s.os →
       vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) kp s' T) →
     vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) kp s (M ++ T)
 
@@ -162,6 +162,7 @@ theorem dx_match_fin {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost}
     (hret' : rv'.ret = rv.ret) (hout' : rv'.out = rv.out) (hhv' : rv'.have_ = rv.have_) (hbits' : rv'.bits = rv.bits)
     (hhb : ∀ b, IfHeadBlk ctx.prog.tags s.mem ctx.head0 b → s''.mem.blocks b = s.mem.blocks b)
     (hsb : s''.mem.blocks ctx.sb = s.mem.blocks ctx.sb) (hmsg : IfMsgOk ctx s''.mem)
+    (hmc : IfMsgC ctx s''.mem)
     (hfrT : DxFrT ctx s.mem s''.mem) :
     kp.onBreak s'' := by
   have hc := hh.core
@@ -197,7 +198,8 @@ theorem dx_match_fin {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost}
       unfold IfEntryMode M_MEM M_HEAD; omega) hh hc'' hinv'' hg'' hmsg
     (fun _ => hret'.trans hret) rfl ⟨by show md.toNat ≠ M_HEAD; unfold M_HEAD; omega,
       by show md.toNat ≠ 16185; omega⟩
-    hhb (IfLeaveFacts.step hh.lf (Or.inl (by show 16181 ≤ md.toNat; omega)) rfl (hh.lf.2.2.of_sb_eq hsb))
+    hhb (IfLeaveFacts.step hh.lf (Or.inl (by show 16181 ≤ md.toNat; omega)) rfl (hh.lf.2.2.of_sb_eq hsb)
+      (IfOutUnch.of_ne (by have := hc.left_le; have := hc.out_le; omega)) hmc)
   refine hK.1 _ _ _ _ hh'' (fun hs => ?_)
   have := hn hs
   rw [hc.ifMeas_eq', hm] at this
@@ -277,7 +279,7 @@ theorem dx_match_body {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) (hmid : D
         hh.lf⟩⟩
   dsimp only
   refine hMv n kp rv sf sv _ (dxLenIf :: .breakStmt :: R) hK hR hh hm hnz hn hT
-    (fun rv' L' c s' hc' hc1 hcl hL hleft hret' hout' hhv' hbits' hhb hsb hmsg' hfrT hos' => ?_)
+    (fun rv' L' c s' hc' hc1 hcl hL hleft hret' hout' hhv' hbits' hhb hsb hmsg' hmc' hfrT hos' => ?_)
   rcases s' with ⟨r', st', m', os'⟩
   have hr' : r' = mkIfRegs ctx rv' := hc'.regs_eq
   have hs' : st' = ctx.stkEnv := hc'.stack_eq
@@ -294,11 +296,12 @@ theorem dx_match_body {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) (hmid : D
       (fun b hb => (hmut.2.1 b (hh.headBlk_ok hb).2.1).trans (hhb b hb))
       ((hmut.2.1 _ hsbst).trans hsb)
       (IfMsgOk.of_pres hmsg' (hmut.2.1 _ hsbst) (fun b blk hb hk => hmut.2.1 b (hc'.glob_ne_st hb hk)))
+      (hmc'.of_oth hc' (readField?_congr_block _ (hmut.2.1 _ hsbst)) (fun b _ _ h => hmut.2.1 b h))
       (hfrT.trans (DxFrT.of_mut_st hmut (Or.inl (by decide))))
   · refine vcStmtListGen_break_cons ?_
     have hc'' : IfCore ctx rv' { sf with length := L', mode := sf.mode } sv
         { regs := mkIfRegs ctx rv', stack := ctx.stkEnv, mem := m', os := os' } := hc'
     exact dx_match_fin hg50 hK hh hm hn c2 c3 c4 c5 c6 hc'' (Or.inl ⟨hm, by have : L'.toNat ≠ 0 := hl0; omega⟩) hc1 hL hleft
-      hret' hout' hhv' hbits' hhb hsb hmsg' hfrT
+      hret' hout' hhv' hbits' hhb hsb hmsg' hmc' hfrT
 
 end Zlib.Proof.InflateMain.Dx

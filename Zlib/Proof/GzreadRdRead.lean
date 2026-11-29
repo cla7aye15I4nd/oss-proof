@@ -172,4 +172,76 @@ noncomputable def gzrdReadSpecFrozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     (fun hslot hp hpo => gzrd_readPostFrozen_stack hslot hp hpo)
     (fun hslot hp hpo => gzrd_readPostFrozen_drop hslot (gzrd_readPostFrozen_stack hslot hp hpo).2.1 hp hpo)
 
+/-! ## The post with the exported clause `skip ≠ 0 → x.have = 0` (preserved from entry) -/
+
+/-- The invariant clause "a pending skip implies an empty output buffer" for the handle at `gz`. -/
+def GzrdSkipHaveOK (tags : TypeEnv) (m : Mem) (gz : BlockId) : Prop :=
+  ∀ s h, readIntField? tags m (.ptr gz 0) "gz_state" "skip" = some s →
+    readNatField? tags m (.ptr gz 0) "gzFile_s" "have" = some h → s ≠ 0 → h = 0
+
+theorem GzrdSkipHaveOK.congr {tags : TypeEnv} {m m' : Mem} {gz : BlockId} (hb : m'.blocks gz = m.blocks gz)
+    (h : GzrdSkipHaveOK tags m gz) : GzrdSkipHaveOK tags m' gz := fun s hv hs hh hne =>
+  h s hv (by rw [← readIntField?_congr_block tags hb]; exact hs) (by rw [← readNatField?_congr_block tags hb]; exact hh) hne
+
+theorem GzrdSkipHaveOK.of_have0 {tags : TypeEnv} {m : Mem} {gz : BlockId}
+    (h : readNatField? tags m (.ptr gz 0) "gzFile_s" "have" = some 0) : GzrdSkipHaveOK tags m gz :=
+  fun _ hv _ hh _ => by rw [h] at hh; cases hh; rfl
+
+theorem GzrdSkipHaveOK.of_skip0 {tags : TypeEnv} {m : Mem} {gz : BlockId}
+    (h : readIntField? tags m (.ptr gz 0) "gz_state" "skip" = some 0) : GzrdSkipHaveOK tags m gz :=
+  fun s _ hs _ hne => by rw [h] at hs; cases hs; exact absurd rfl hne
+
+def FrozenGzReadPostCohSH (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenGzReadPostCoh prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ gz bufPtr len, args = [.ptr gz 0, bufPtr, .int .u64 len] →
+    GzrdSkipHaveOK prog.tags m gz → GzrdSkipHaveOK prog.tags m' gz
+
+theorem gzrd_readPostSH_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
+    (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
+    (hpo : FrozenGzReadPostCohSH prog gEnv m0 os0 m os args rv m1 os') :
+    FrozenGzReadPostCohSH prog gEnv m0 os0 m os args rv m2 os' :=
+  ⟨gzrd_readPostCoh_ext hle hblks hpo.1, fun gz b l ha h0 => (hpo.2 gz b l ha h0).congr (hblks gz)⟩
+
+theorem gzrd_readPostSH_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m)
+    (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
+    (hp : GzReadPre prog gEnv m0 os0 m_clean os args)
+    (hpo : FrozenGzReadPostCohSH prog gEnv m0 os0 m os args rv m_after os') :
+    FrozenGzReadPostCohSH prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+  refine ⟨gzrd_readPostCoh_drop hslot hstk hp hpo.1, fun gz b l ha h0 => ?_⟩
+  obtain ⟨gw0, _, _, hargs0, hst0, _, _⟩ := hp
+  have e0 : gz = gw0.gzBid := by
+    rw [hargs0] at ha; simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.1.symm
+  subst e0
+  obtain ⟨gblk, hgb, _⟩ := hst0.2.1.2.1
+  have hnb : gw0.gzBid ∉ bs := hslot.not_mem_of_some hgb
+  exact (hpo.2 _ b l ha (h0.congr (hslot.agree _ hnb))).congr (dropBlks_blocks_not_mem _ _ hnb)
+
+/-- `gz_read` against `FrozenGzReadPostCohSH`, from a `vcFnSafeSplit` proof of its body. -/
+noncomputable def gzrdReadSpecSHOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)) (cfgS cfgT : AnnConfig)
+    (hvc : vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gz_read
+      (annotateCStmt cfgS gzreadTU_fn_gz_read.body) (annotateCStmt cfgT gzreadTU_fn_gz_read.body)
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0)) :
+    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0) :=
+  FrozenCallSafeSpec.of_vcFnSafeSplit_local specs gzreadTU_fn_gz_read
+    (annotateCStmt cfgS gzreadTU_fn_gz_read.body) (annotateCStmt cfgT gzreadTU_fn_gz_read.body) _ _
+    h.prog_fns_gz_read (erase_annotateCStmt _ _) (erase_annotateCStmt _ _) gzrd_read_params_scalar (Or.inl rfl)
+    gzrd_readPostSH_ext gzrd_readPre_mono (fun hslot hp hpo => gzrd_readPostCoh_stack hslot hp hpo.1)
+    (fun hslot hp hpo => gzrd_readPostSH_drop hslot (gzrd_readPostCoh_stack hslot hp hpo.1).2.1 hp hpo) hvc
+
+/-- The coherent `gz_read` spec from the one with the exported clause. -/
+noncomputable def gzrdReadCohOfSH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
+    (S : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0)) :
+    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0) :=
+  gzrdWeakenPostPre S (fun _ _ _ _ _ _ _ h => h.1) (fun hslot hp hpo => gzrd_readPostCoh_stack hslot hp hpo)
+    (fun hslot hp hpo => gzrd_readPostCoh_drop hslot (gzrd_readPostCoh_stack hslot hp hpo).2.1 hp hpo)
+
 end Zlib.Proof.GzreadRd

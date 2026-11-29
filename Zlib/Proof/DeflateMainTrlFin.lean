@@ -154,8 +154,8 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hA3 : aO3 ≠ 0 := fun h0 => dmt_ao3 hpre hmu hmut hinv hao (by rw [s_ao3, h0])
   have hrT : ∀ (pp : Nat), (if pp = 0 then (1 : BitVec IntKind.i32.bits) else 0).toInt = if pp = 0 then 1 else 0 := by
     intro pp; split <;> rfl
-  refine ⟨dmt_compose (if p9 = 0 then 1 else 0) hmid.1 hinv3 Fwr3 Fin3 hstep
-    (fun aI aI' aO aO' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_), ?_, ?_, ?_, ?_⟩
+  refine dmtPostWCL_mk (dmt_compose (if p9 = 0 then 1 else 0) hmid.1 hinv3 Fwr3 Fin3 hstep
+    (fun aI aI' aO aO' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_)) ?_ ?_ ?_ ?_
   · have eO : aO = aO3 := by rw [s_ao3] at h2; exact (Option.some.inj h2).symm
     have eI : aI' = aIm := by rw [s_ai9] at h3; exact (Option.some.inj h3).symm
     have eO' : aO' = aO8 := by rw [s_ao9] at h4; exact (Option.some.inj h4).symm

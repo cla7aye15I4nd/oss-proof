@@ -518,7 +518,8 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     have hsome : (m.blocks eb).isSome = true := by rw [hEblk]; rfl
     have hc3 := hc2.step_head_mut hmut hhbE hsome
     exact hk _ rv2 (hdr_step h1 hc3 rfl h1.lo h1.hi (IfMsgOk.step_head h1.msg hmut hhbE)
-      (IfHeadOk.step_buf h1.headOk hptr hmut hne_eh (ctx.headBlk_ne_sb hhbE)) (Nat.le_refl _) (Nat.le_refl _) rfl rfl) rfl rfl rfl
+      (IfHeadOk.step_buf h1.headOk hptr hmut hne_eh (ctx.headBlk_ne_sb hhbE)) (Nat.le_refl _) (Nat.le_refl _) rfl rfl
+      (hofr := HdOutFr.of_head hmut hhbE (fun blk h => by rw [hEblk] at h; cases h; exact hEperm))) rfl rfl rfl
   · have hcmp : Sem.cmpOrd .lt (lv : Int) (emax : Int) = false := by simp [Sem.cmpOrd]; omega
     simp only [hcmp, Bool.false_eq_true, ↓reduceIte]
     refine vcBranch_i32_zero (vcBranch_i32_zero (hk _ rv2 ?_ rfl rfl rfl))

@@ -1,4 +1,5 @@
 import Zlib.Proof.InflateMainLeave
+import Zlib.Proof.InflateMainMsg
 
 /-!
 # `Zlib.Proof.InflateMainTerm` — `BITS(n)` and the Terminal Cases of `inflate()`
@@ -142,10 +143,30 @@ def IfTotals (ctx : IfCtx) (m : Mem) : Prop :=
     (.typedef "uLong" (.int .u64)) = some (.int .u64 to_)) ∧
   IfAccOk ctx m
 
+/-- G31 (`hout`): while no output was produced in this call (`left = availOut0`), the output
+block is unchanged since entry. -/
+def IfOutUnch (ctx : IfCtx) (rv : IfRegs) (m : Mem) : Prop :=
+  rv.left = ctx.availOut0 → ∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b →
+    m.blocks b = ctx.mIn.blocks b
+
+theorem IfOutUnch.entry (ctx : IfCtx) (rv : IfRegs) : IfOutUnch ctx rv ctx.mIn :=
+  fun _ _ _ _ => rfl
+
+/-- Steps keeping the output block (and not lowering `left` from `availOut0` back up). -/
+theorem IfOutUnch.of_blocks {ctx : IfCtx} {rv rv' : IfRegs} {m m' : Mem} (h : IfOutUnch ctx rv m)
+    (hl : rv'.left = ctx.availOut0 → rv.left = ctx.availOut0)
+    (hb : ∀ b, ctx.outBlk? = some b → m'.blocks b = m.blocks b) : IfOutUnch ctx rv' m' :=
+  fun hl' b hpos hob => (hb b hob).trans (h (hl hl') b hpos hob)
+
+/-- Vacuous once output was produced. -/
+theorem IfOutUnch.of_ne {ctx : IfCtx} {rv : IfRegs} {m : Mem} (hne : rv.left ≠ ctx.availOut0) :
+    IfOutUnch ctx rv m := fun h => absurd h hne
+
 /-- G26 / G27: the facts the epilogue needs about every loop state: output is only produced after
 the header modes, `state->wsize` is unchanged since entry, and the totals are readable. -/
 def IfLeaveFacts (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (m : Mem) : Prop :=
-  (rv.left ≠ rv.out → 16181 ≤ sf.mode.toNat) ∧ sf.wsize.toNat = ctx.wsize0 ∧ IfTotals ctx m
+  ((rv.left ≠ rv.out → 16181 ≤ sf.mode.toNat) ∧ IfOutUnch ctx rv m ∧ IfMsgC ctx m) ∧
+    sf.wsize.toNat = ctx.wsize0 ∧ IfTotals ctx m
 
 /-- G22: modes that no in-loop transition produces (`MEM`, `SYNC`, and every value reaching the
 switch's `default:`); they can only be seen at the first loop head. -/
@@ -408,12 +429,90 @@ theorem IfTotals.of_adler {ctx : IfCtx} {m m' : Mem} {lo hi : Nat} (h : IfTotals
 theorem IfLeaveFacts.step {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {m m' : Mem}
     (h : IfLeaveFacts ctx rv sf m)
     (hm : 16181 ≤ sf'.mode.toNat ∨ (rv'.left = rv.left ∧ rv'.out = rv.out ∧ sf'.mode = sf.mode))
-    (hws : sf'.wsize = sf.wsize) (ht : IfTotals ctx m') : IfLeaveFacts ctx rv' sf' m' := by
-  obtain ⟨h1, h2, _⟩ := h
-  refine ⟨fun hne => ?_, by rw [hws]; exact h2, ht⟩
+    (hws : sf'.wsize = sf.wsize) (ht : IfTotals ctx m') (hou : IfOutUnch ctx rv' m')
+    (hmc : IfMsgC ctx m') : IfLeaveFacts ctx rv' sf' m' := by
+  obtain ⟨⟨h1, _, _⟩, h2, _⟩ := h
+  refine ⟨⟨fun hne => ?_, hou, hmc⟩, by rw [hws]; exact h2, ht⟩
   rcases hm with hm | ⟨hl, ho, hmd⟩
   · exact hm
   · rw [hmd]; exact h1 (by rw [← hl, ← ho]; exact hne)
+
+/-- `IfOutUnch` across a step changing only the stream and state blocks. -/
+theorem IfOutUnch.of_oth {ctx : IfCtx} {rv rv' : IfRegs} {m m' : Mem} (h : IfOutUnch ctx rv m)
+    (hl : rv'.left = ctx.availOut0 → rv.left = ctx.availOut0)
+    (hoth : ∀ b, (m.blocks b).isSome = true → b ≠ ctx.sb → b ≠ ctx.iw.stBid →
+      m'.blocks b = m.blocks b) : IfOutUnch ctx rv' m' := by
+  intro hl' b hpos hob
+  obtain ⟨⟨b1, o1, blk1, hp1, hb1', _⟩, hd⟩ := ctx.out_writable hpos
+  have hb1 : b ≠ ctx.sb := fun he => hd b hob (Or.inr he)
+  have hb2 : b ≠ ctx.iw.stBid := fun he => hd b hob (Or.inl (he ▸ ctx.st_mem_owned))
+  have he := h (hl hl') b hpos hob
+  have hob' : PtrBlock ctx.nextOut0 = some b := hob
+  rw [hp1] at hob'; simp only [PtrBlock, Option.some.injEq] at hob'; subst hob'
+  exact (hoth b1 (by rw [he, hb1']; rfl) hb1 hb2).trans he
+
+/-- `IfMsgC` across a step keeping `msg` and changing only the stream and state blocks. -/
+theorem IfMsgC.of_oth {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState}
+    {m' : Mem} (h : IfMsgC ctx s.mem) (hc : IfCore ctx rv sf sv s)
+    (hrd : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" =
+      readField? ctx.prog.tags s.mem ctx.strm "z_stream_s" "msg")
+    (hoth : ∀ b, (s.mem.blocks b).isSome = true → b ≠ ctx.sb → b ≠ ctx.iw.stBid →
+      m'.blocks b = s.mem.blocks b) : IfMsgC ctx m' := by
+  refine h.congr hrd (fun b blk hb hk hp => hoth b (by rw [hb]; rfl) ?_ ?_)
+  · intro he; subst he
+    obtain ⟨_, _, blk', hpt, hb', hperm, _⟩ := hc.sb_tc
+    cases hpt; rw [hb'] at hb; cases hb; rw [hperm] at hp; cases hp
+  · intro he; subst he
+    obtain ⟨stblk, hstb, hstk, _⟩ := hc.base.st_meta
+    rw [hstb] at hb; cases hb; rw [hstk] at hk; cases hk
+
+/-- `IfMsgC` across a write into a read-write block other than the stream cell. -/
+theorem IfMsgC.step_rw {ctx : IfCtx} {m m' : Mem} {ob : BlockId} {lo hi : Nat}
+    (h : IfMsgC ctx m) (hmut : MemMutRange m m' ob lo hi) (hne_sb : ob ≠ ctx.sb)
+    (hrw : ∀ blk, m.blocks ob = some blk → blk.perm = .rw) : IfMsgC ctx m' :=
+  h.congr (readField?_congr_block _ (hmut.2.1 _ (fun h => hne_sb h.symm)))
+    (fun b blk hb _ hp => hmut.2.1 b (fun he => by subst he; rw [hrw blk hb] at hp; cases hp))
+
+/-- `IfLeaveFacts.step` for a step changing only the stream and state blocks and keeping `msg`. -/
+theorem IfLeaveFacts.step_oth {ctx : IfCtx} {rv rv' rv0 : IfRegs} {sf sf' sf0 : IfFields} {sv0 : IfStkVals}
+    {s0 : SymState} {m' : Mem}
+    (h : IfLeaveFacts ctx rv sf s0.mem) (hc : IfCore ctx rv0 sf0 sv0 s0)
+    (hm : 16181 ≤ sf'.mode.toNat ∨ (rv'.left = rv.left ∧ rv'.out = rv.out ∧ sf'.mode = sf.mode))
+    (hws : sf'.wsize = sf.wsize) (ht : IfTotals ctx m')
+    (hl : rv'.left = ctx.availOut0 → rv.left = ctx.availOut0)
+    (hoth : ∀ b, (s0.mem.blocks b).isSome = true → b ≠ ctx.sb → b ≠ ctx.iw.stBid →
+      m'.blocks b = s0.mem.blocks b)
+    (hrd : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" =
+      readField? ctx.prog.tags s0.mem ctx.strm "z_stream_s" "msg") : IfLeaveFacts ctx rv' sf' m' :=
+  h.step hm hws ht (h.1.2.1.of_oth hl hoth) (h.1.2.2.of_oth hc hrd hoth)
+
+/-- `IfLeaveFacts.step` without a memory change. -/
+theorem IfLeaveFacts.step_eq {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {m : Mem}
+    (h : IfLeaveFacts ctx rv sf m)
+    (hm : 16181 ≤ sf'.mode.toNat ∨ (rv'.left = rv.left ∧ rv'.out = rv.out ∧ sf'.mode = sf.mode))
+    (hws : sf'.wsize = sf.wsize) (hl : rv'.left = ctx.availOut0 → rv.left = ctx.availOut0) :
+    IfLeaveFacts ctx rv' sf' m :=
+  h.step hm hws h.2.2 (h.1.2.1.of_oth hl (fun _ _ _ _ => rfl)) h.1.2.2
+
+/-- What remains of the restored-state gap `gS`: `state->head` as at entry. -/
+def IfGS (ctx : IfCtx) : Prop :=
+  ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
+    readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
+      readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head"
+
+/-- The former `gS` facts from `IfGS` and the loop clauses of `IfLeaveFacts`. -/
+theorem ifgs_full {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
+    (hgS : IfGS ctx) (hc : IfCore ctx rv (restoreFields rv sf) sv s)
+    (hlf : IfLeaveFacts ctx rv (restoreFields rv sf) s.mem) :
+    IfMsgStrE ctx s.mem ∧
+      (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
+        StreamAccumulatorsInit ctx.prog.tags s.mem ctx.strm) ∧
+      readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
+        readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
+      (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
+        s.mem.blocks b = ctx.mIn.blocks b) :=
+  ⟨hlf.1.2.2, hlf.2.2.2.2, hgS s rv sf sv hc,
+    fun b hpos hob hnlt => hlf.1.2.1 (by have := hc.out_buf.1; omega) b hpos hob⟩
 
 /-- The strengthened leave post: `IfLeavePost` plus `IfLeaveFacts` for the same state. Every
 `goto inf_leave` exit establishes it (from its `IfHead` via `IfLeaveFacts.step`). -/

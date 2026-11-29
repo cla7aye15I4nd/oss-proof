@@ -369,6 +369,7 @@ theorem headDoneVC_holds (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv)
     refine hk _ (hc.step_head_mut hmut hhb hsome) (hho.step_cell hptr hmut (Or.inr (by omega)))
       (InflateStateInv.step_head hinv hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
       (IfMsgOk.step_head hmsg hmut hhb)
+      (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
   · rename_i hnp; exact absurd (by decide) hnp
 
 end Zlib.Proof.InflateMain

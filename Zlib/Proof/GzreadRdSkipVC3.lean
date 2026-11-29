@@ -86,7 +86,7 @@ theorem gzrd_skip_fetchArm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hbud : strict = true → os1.readBudget.isSome = true) :
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32)
       (gzrdSkipIterK strict prog contracts gEnv m0 os0
-        (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+        (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
         { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n)
       { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m1, os := os1 } gzrdSkipFetchBlk := by
   rw [vcStmtGen_block_cons_mk, vcStmtListGen_singleton_mk, vcStmtGen_ifStmt_none_mk, vcExprR_logAnd_mk,
@@ -138,7 +138,7 @@ theorem gzrd_skip_fetchArm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [vcStmtGen_returnStmt_some_mk]
       refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
       simp only [SymState.exitFn_of_stack_nil]
-      exact gzrd_skipPost_of_inv hst0 I2 (Or.inr (by decide)) (fun h => absurd h (by decide))
+      exact gzrd_skipPostSz_of_inv hst0 I2 (Or.inr (by decide)) (fun h => absurd h (by decide)) (fun _ => hxh2)
     · have hcmp : Sem.cmpOrd .eq (xh2 : Int) ((0 : Nat) : Int) = false := by
         simp [Sem.cmpOrd, h0]
       rw [hcmp]

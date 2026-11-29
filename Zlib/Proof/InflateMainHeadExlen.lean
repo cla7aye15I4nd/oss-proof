@@ -187,7 +187,7 @@ theorem headIfStore_elen {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       InflateStateInv ctx.prog.tags ctx.gEnv s3.mem ctx.strm ctx.iw → IfMsgOk ctx s3.mem →
       (ctx.head0 ≠ .null →
         readNatField? ctx.prog.tags s3.mem ctx.head0 "gz_header_s" "extra_len" = some bv0.toNat) →
-      k.normal s3) :
+      HdOutFr ctx s2.mem s3.mem → k.normal s3) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s2
       (.ifStmt (.binary .ne (.arrow (.var "state") "head") (.lit 0))
         (.expr (.assign .eq (.arrow (.arrow (.var "state") "head") "extra_len") rhs)) none) := by
@@ -223,7 +223,7 @@ theorem headIfStore_elen {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     erw [vcBinary_null_zero_ne]
     split
     · unfold vcBranch vcTruthy
-      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg (fun hn => absurd h0 hn)⟩
+      exact ⟨fun h => absurd rfl h, fun _ => hk _ hc ⟨Or.inl h0, hhoT⟩ hinv hmsg (fun hn => absurd h0 hn) (HdOutFr.refl _ _)⟩
     · rename_i hnp; exact absurd (by decide) hnp
   have hho : IfHeadOk ctx m := ⟨Or.inr ⟨⟨htc, hrest⟩, hfix⟩, hhoT⟩
   have htc0 := htc
@@ -252,7 +252,7 @@ theorem headIfStore_elen {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     exact hk _ (hc.step_head_mut hmut hhb hsome)
       (hho.step_elen hptr hmut rfl rfl ⟨_, hel⟩)
       (InflateStateInv.step_head hinv hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
-      (IfMsgOk.step_head hmsg hmut hhb) (fun _ => hel)
+      (IfMsgOk.step_head hmsg hmut hhb) (fun _ => hel) (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
   · rename_i hnp; exact absurd (by decide) hnp
 
 def lenBv (hold : Nat) : BitVec 32 :=
@@ -400,19 +400,19 @@ theorem vc_exlen_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       refine if_seq1 (fun s4 => IfCore ctx rv2 { sf with length := lenBv rv2.hold } sv s4 ∧
           IfHeadOk ctx s4.mem ∧ IfMsgOk ctx s4.mem ∧ (ctx.head0 ≠ .null →
             readNatField? ctx.prog.tags s4.mem ctx.head0 "gz_header_s" "extra_len" =
-              some (lenBv rv2.hold).toNat))
+              some (lenBv rv2.hold).toNat) ∧ HdOutFr ctx s3.mem s4.mem)
         (fun _ => rfl) (fun _ => rfl)
         (headIfStore_elen (bv0 := lenBv rv2.hold) ?_ hc3 h3.headC h3.headOk h3.inv h3.msg
-          (fun s4 hc4 hho4 _ hm4 hel4 => ⟨hc4, hho4, hm4, hel4⟩)) ?_
+          (fun s4 hc4 hho4 _ hm4 hel4 hfo => ⟨hc4, hho4, hm4, hel4, hfo⟩)) ?_
       · intro sx hcx K hK
         rcases sx with ⟨regsx, stkx, mx, osx⟩
         have hrx : regsx = mkIfRegs ctx rv2 := hcx.regs_eq
         subst hrx
         rw [vcExprR_cast_mk, vcExprR_var_mk, hlu_h, vcVarCont_some]
         exact ⟨rfl, List.not_mem_nil, Val.noConfusion, hK⟩
-      rintro s4 ⟨hc4, hho4, hm4, hel4⟩
+      rintro s4 ⟨hc4, hho4, hm4, hel4, hfo4⟩
       have h4 : HdrState ctx n rv2 { sf with length := lenBv rv2.hold } sv s4 :=
-        hdr_step h3 hc4 rfl h.lo h.hi hm4 hho4 (Nat.le_refl _) (Nat.le_refl _) rfl rfl
+        hdr_step h3 hc4 rfl h.lo h.hi hm4 hho4 (Nat.le_refl _) (Nat.le_refl _) rfl rfl (hofr := hfo4)
       -- conditional `CRC2`
       refine if_seq1 (fun s5 => ∃ ck : BitVec 64,
           IfCore ctx rv2 { { sf with length := lenBv rv2.hold } with check := ck } sv s5 ∧ SetFr ctx s4 s5)

@@ -59,9 +59,9 @@ theorem vc_time_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
       (sty := .typedef "gz_header" (.structTy "gz_header_s")) rfl
       (by zlib_schema_field_tac : gzHeaderSchema.field? "time" = some _)
   refine if_seq1 (fun s5 => IfCore ctx rv2 sf sv s5 ∧ IfHeadOk ctx s5.mem ∧
-      IfMsgOk ctx s5.mem) (fun _ => rfl) (fun lbl => hrest lbl)
+      IfMsgOk ctx s5.mem ∧ HdOutFr ctx s2.mem s5.mem) (fun _ => rfl) (fun lbl => hrest lbl)
     (headIfStore_u64 hfl_tm (by decide) (by decide) (Or.inl (by decide)) ?_ hc2 h2.headC h2.headOk
-      h2.inv h2.msg (fun s5 hc5 hho5 _ hm5 _ => ⟨hc5, hho5, hm5⟩)) ?_
+      h2.inv h2.msg (fun s5 hc5 hho5 _ hm5 _ hfo => ⟨hc5, hho5, hm5, hfo⟩)) ?_
   · intro rvx sfx svx sx hcx K hK
     rcases sx with ⟨regsx, stkx, mx, osx⟩
     have hrx : regsx = mkIfRegs ctx rvx := hcx.regs_eq
@@ -70,9 +70,9 @@ theorem vc_time_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n 
         some (.int .u64 (BitVec.ofNat IntKind.u64.bits rvx.hold), .int .u64) := rfl
     rw [vcExprR_var_mk, hlu_h, vcVarCont_some]
     exact ⟨rfl, List.not_mem_nil, Val.noConfusion, hK _⟩
-  rintro s5 ⟨hc5, hho5, hm5⟩
+  rintro s5 ⟨hc5, hho5, hm5, hfo5⟩
   have h5 : HdrState ctx n rv2 sf sv s5 :=
-    hdr_step h2 hc5 rfl h.lo h.hi hm5 hho5 (Nat.le_refl _) (Nat.le_refl _) rfl rfl
+    hdr_step h2 hc5 rfl h.lo h.hi hm5 hho5 (Nat.le_refl _) (Nat.le_refl _) rfl rfl (hofr := hfo5)
   -- conditional `CRC4`
   refine if_seq1 (fun s6 => ∃ ck : BitVec 64, IfCore ctx rv2 { sf with check := ck } sv s6 ∧
       SetFr ctx s5 s6) (fun _ => rfl) (fun lbl => hrest lbl)

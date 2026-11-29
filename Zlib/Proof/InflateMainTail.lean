@@ -676,7 +676,7 @@ theorem vc_leave_s25 {ctx : IfCtx} {strict : Bool}
     (hc : IfCore ctx rv sf sv s) (hr : IfRestored ctx rv s.mem)
     (hinv : InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw)
     (hw : IfLeaveWin ctx rv sf s.mem)
-    (hret : ∀ (r : BitVec 32) m' os',
+    (hret : ∀ (r : BitVec 32) m' os', IfWinCond ctx rv sf →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
       r ≠ 0 → ∀ m3, MemMutRange m' m3 ctx.iw.stBid 8 (8 + 4) →
       readNatField? ctx.prog.tags m3 (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some 16210 →
@@ -696,7 +696,7 @@ theorem vc_leave_s25 {ctx : IfCtx} {strict : Bool}
     obtain ⟨_, _, _, _, _, _, _, _, heff, _, _⟩ := id hpo
     exact vc_leave_membl (s := { s with mem := m', os := os' }) hc.regs_eq hc.stack_eq
       (StBlockMeta.of_localEffect hc.base.st_meta heff id)
-      (fun m3 hmut hrd => hret r m' os' hpo hr0 m3 hmut hrd)
+      (fun m3 hmut hrd => hret r m' os' hcnd hpo hr0 m3 hmut hrd)
   · rcases s with ⟨regs, stk, m, os⟩
     exact hnorm m os (Or.inl ⟨rfl, rfl, hn⟩)
 
@@ -1291,6 +1291,7 @@ theorem if_leave_tail_of {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSSt
       (∃ to_, Sem.readVal ctx.prog.tags s.mem ctx.sb (Int64.ofInt (ctx.soff.toInt + ((40 : Nat) : Int)))
         (.typedef "uLong" (.int .u64)) = some (.int .u64 to_)))
     (hmem : ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+      IfWinCond ctx rv (restoreFields rv sf) →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
       r ≠ 0 → MemMutRange m' m3 ctx.iw.stBid 8 (8 + 4) →
       readNatField? ctx.prog.tags m3 (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some 16210 →
@@ -1317,7 +1318,7 @@ theorem if_leave_tail_of {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSSt
     (_ :: _ :: _)
   rw [vcStmtListGen_cons_mk]
   refine vc_leave_s25 hbud hc hr hinv (hwin _ _ _ _ hc hr)
-    (fun r m' os' hpo hr0 m3 hmut hrd => hmem _ _ _ _ r m' os' m3 hc hpo hr0 hmut hrd)
+    (fun r m' os' hcnd hpo hr0 m3 hmut hrd => hmem _ _ _ _ r m' os' m3 hc hcnd hpo hr0 hmut hrd)
     (fun m' os' h25 => ?_)
   try dsimp only
   change vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) _ _
@@ -1368,6 +1369,7 @@ theorem if_leave_tail_ofG {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSS
     (hro0 : ∀ s rv sf sv, IfCore ctx rv sf sv s → ctx.availOut0 = 0 →
       Readable ctx.mIn ctx.nextOut0 0 → Readable s.mem ctx.nextOut0 0)
     (hmem : ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+      IfWinCond ctx rv (restoreFields rv sf) →
       InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
       IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
@@ -1396,7 +1398,7 @@ theorem if_leave_tail_ofG {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSS
     IfLeaveTailG ctx strict (ctx.contracts strict) R := by
   intro s rv sf sv hc hr hinv _ hmsg hret hhd1 hlf
   have hwin : IfLeaveWin ctx rv (restoreFields rv sf) s.mem := by
-    refine ⟨hlf.1, fun hA hws => ?_⟩
+    refine ⟨hlf.1.1, fun hA hws => ?_⟩
     have hw0 : ctx.wsize0 ≠ 0 := by
       rw [← hlf.2.1]; intro h; exact hws (BitVec.eq_of_toNat_eq h)
     rcases ctx.hout0 hA _ ctx.hwsize0 with h | h
@@ -1412,7 +1414,7 @@ theorem if_leave_tail_ofG {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSS
     (_ :: _ :: _)
   rw [vcStmtListGen_cons_mk]
   refine vc_leave_s25 hbud hc hr hinv hwin
-    (fun r m' os' hpo hr0 m3 hmut hrd => hmem _ _ _ _ r m' os' m3 hc hinv hmsg hr hlf hpo hr0 hmut hrd)
+    (fun r m' os' hcnd hpo hr0 m3 hmut hrd => hmem _ _ _ _ r m' os' m3 hc hcnd hinv hmsg hr hlf hpo hr0 hmut hrd)
     (fun m' os' h25 => ?_)
   try dsimp only
   change vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) _ _
@@ -1455,7 +1457,9 @@ theorem if_leave_of_tailG {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
   have hshape := ctx.ptrShapes
   refine vc_restore_inv hc (hc.out_buf.shape hshape) (hc.in_buf.shape hshape) hinv
     (fun s' hc' _ _ _ hrest hinv' hfr => htail s' rv sf sv hc' hrest hinv' hg (hmsg.of_restore hc hfr)
-      hret hr1 ⟨hlf.1, hlf.2.1, ?_⟩)
+      hret hr1 ⟨⟨hlf.1.1, hlf.1.2.1.of_oth (fun h => h) (fun b _ h1 h2 => hfr.others b h1 h2),
+        hlf.1.2.2.of_oth hc (hfr.strm_hi "msg" _ (by zlib_schema_field_tac) (by decide))
+          (fun b _ h1 h2 => hfr.others b h1 h2)⟩, hlf.2.1, ?_⟩)
   obtain ⟨⟨ti, hti⟩, ⟨to_, hto⟩, hac⟩ := hlf.2.2
   have eA : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "adler" =
       readField? ctx.prog.tags m ctx.strm "z_stream_s" "adler" :=
@@ -1492,6 +1496,7 @@ theorem if_epilogue {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSState �
     (hro0 : ∀ s rv sf sv, IfCore ctx rv sf sv s → ctx.availOut0 = 0 →
       Readable ctx.mIn ctx.nextOut0 0 → Readable s.mem ctx.nextOut0 0)
     (hmem : ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+      IfWinCond ctx rv (restoreFields rv sf) →
       InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
       IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →

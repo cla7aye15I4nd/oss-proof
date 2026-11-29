@@ -7,7 +7,7 @@ import Zlib.Proof.InflateMainLenFastB
 
 `LnArmHyps2 ctx strict`: `hbud`; callee gaps `TlG40`, `TlG40Lens`, `TlG40Dists`; invariant gaps
 `TlG3`, `LnG42`; open `LnFastPreOK` (spec-level) and `LnFastPostVC`; the LENEXT continuation.
-`LnGlueHyps2`: the same with the header agent's `DxOpen` in place of `LnG42` + the continuation.
+`LnGlueHyps2`: the same without `LnG42` and the continuation (`Dx.dx_g50`, `Dx.dx_lenext_chain`).
 -/
 
 namespace Zlib.Proof.InflateMain.Len
@@ -52,11 +52,10 @@ structure LnGlueHyps2 (ctx : IfCtx) (strict : Bool) : Prop where
   g40lens : TlG40Lens ctx
   g40dists : TlG40Dists ctx
   g3 : TlG3 ctx
-  dx : DxOpen ctx strict
   fastPre : LnFastPreOK ctx
   fastPost : LnFastPostVC ctx strict (ctx.contracts strict)
 
 theorem LnGlueHyps2.toArm2 {ctx : IfCtx} {strict : Bool} (H : LnGlueHyps2 ctx strict) : LnArmHyps2 ctx strict :=
-  ⟨H.bud, H.g40, H.g40lens, H.g40dists, H.g3, H.dx.g50, H.fastPre, H.fastPost, ln_lenext_of_dx H.dx⟩
+  ⟨H.bud, H.g40, H.g40lens, H.g40dists, H.g3, dx_g50 ctx, H.fastPre, H.fastPost, ln_lenext_of_dx⟩
 
 end Zlib.Proof.InflateMain.Len

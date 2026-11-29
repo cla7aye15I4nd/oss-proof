@@ -35,6 +35,16 @@ theorem gzrd_skipEof_term {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         have hpo' : (gz_errorCoreSpec h userExt).spec.post mS _ args rv m'' os'' := hpo
         rw [(gz_errorCoreSpec h userExt).post_eq] at hpo'; exact hpo'⟩) hst0 I hgz
 
+/-- **`gz_skip` against the strengthened post** `FrozenGzSkipPostCohSz` (`size` unchanged or was `0`,
+`ret = -1 → x.have' = 0`, besides `ret = 0 → skip' = 0`), for any coherent `gz_fetch` spec. -/
+noncomputable def gzrdSkipSpecSz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (F : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_fetch
+      (GzFetchPre prog gEnv m0 os0) (Zlib.Proof.Gzread.FrozenGzFetchPostCoh prog gEnv m0 os0)) :
+    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_skip
+      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCohSz prog gEnv m0 os0) :=
+  gzrdSkipSpec h userExt F (gzrd_skipEof_safe h userExt F) (gzrd_skipEof_term h userExt F)
+
 /-- `gz_skip` against `FrozenGzSkipPostCoh`, for any coherent `gz_fetch` spec (no further hypotheses). -/
 noncomputable def gzrdSkipSpecFull {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -42,6 +52,6 @@ noncomputable def gzrdSkipSpecFull {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       (GzFetchPre prog gEnv m0 os0) (Zlib.Proof.Gzread.FrozenGzFetchPostCoh prog gEnv m0 os0)) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_skip
       (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCoh prog gEnv m0 os0) :=
-  gzrdSkipSpec h userExt F (gzrd_skipEof_safe h userExt F) (gzrd_skipEof_term h userExt F)
+  gzrdSkipCohOfSz (gzrdSkipSpecSz h userExt F)
 
 end Zlib.Proof.GzreadRd

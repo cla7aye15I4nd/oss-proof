@@ -31,7 +31,7 @@ def GzrpUngetcTail6Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (st
     k.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os
       [.int .i32 cb, .ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
-      { regs := gzrpURegs gw.gzBid (.int .i32 cb), stack := [], mem := m1, os := os1 } (gzrpUngetcTail.drop 5)
+      { regs := gzrpURegs gw.gzBid (.int .i32 cb), stack := [], mem := m1, os := os1 } ((gzrpUngetcTail strict).drop 5)
 
 theorem gzrp_ungetc_tail5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {strict : Bool} {contracts : ContractEnv}
@@ -41,7 +41,7 @@ theorem gzrp_ungetc_tail5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨cb, rfl⟩ := hcv
   have H6' := H6 m os cb gw k
   unfold gzrpUngetcTail at H6' ⊢
-  dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc] at H6' ⊢
+  dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc, gzrpUCfg] at H6' ⊢
   simp only [List.drop] at H6' ⊢
   rw [vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk, vcExprR_binary_mk]
   unfold vcExprR; try dsimp only [gzrpURegs, RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true,

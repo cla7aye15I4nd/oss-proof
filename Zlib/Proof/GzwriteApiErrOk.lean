@@ -24,6 +24,8 @@ theorem gzwa_errOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (K : ∀ m3, LibGlobalsOk prog gEnv m0 os0 m3 os →
       FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m3 os { gw with msg? := none } →
       readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some 0 →
+      (∀ fld fd, gzStateSchema.field? fld = some fd → (136 ≤ fd.off ∨ fd.off + fd.sz ≤ 120) →
+        readField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m (.ptr gw.gzBid 0) "gz_state" fld) →
       vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv retTy k
         { regs := R, stack := stk, mem := m3, os := os } (r1 :: rest))
     (hSe : List.lookup "gz_error" stk = none := by rfl) :
@@ -147,6 +149,6 @@ theorem gzwa_errOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       gzStrmMsgSafe_of_write hmode⟩ heff3
       (fun b ⟨r, hr, hrx⟩ => by
         simp only [List.mem_singleton] at hr; subst hr; rw [← hrx]; simp [GzWitness.ownedList])
-      hgz_inv3 hmode3 (gzStrmMsgSafe_of_write hmode3)) he3
+      hgz_inv3 hmode3 (gzStrmMsgSafe_of_write hmode3)) he3 hpr_e
 
 end Zlib.Proof.GzwriteApi

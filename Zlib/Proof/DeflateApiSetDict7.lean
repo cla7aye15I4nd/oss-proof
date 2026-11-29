@@ -12,6 +12,8 @@ namespace Zlib.Proof.DeflateApi
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
+variable {L1 L2 : LoopAnn}
+
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
@@ -236,7 +238,7 @@ local macro "sd_shb_step " shb:ident " , " fld:term : tactic => `(tactic| (
 set_option maxHeartbeats 40000000 in
 theorem sdClearSeg_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) : SDClearSeg h userExt := by
-  intro k mc os sb soff dw dictB dictOff dlen w mR m1 m2 hsize hlib htc hdw hsb_not hni hai hti hrd hdisj hw hg
+  intro k mc os sb soff dw dictB dictOff dlen w mR m1 m2 hsize hlib htc hdw hent hsb_not hni hai hti hrd hdisj hw hg
     hro hmut1 hmut2 hsS2 hhs hk
   have hok_d := internalStateLayoutOK_of_init h
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨wbits, wsize, wmask, winSize, _, _, _, _, _, _, _, _,
@@ -330,7 +332,7 @@ theorem sdClearSeg_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 theorem deflateSetDictionary_safe_of_rest3' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (hr3 : SDRest3Seg h userExt) :
+    (h : InitLibzAllProps prog gEnv m0 os0) (hr3 : SDRest3Seg h userExt L1 L2) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
   deflateSetDictionary_safe_of_rest3 h (sdClearSeg_holds h userExt) hr3

@@ -43,7 +43,8 @@ theorem hd_chkMid_nolabel (lbl : String) : AnnStmt.annHasLabelList lbl hdChkMid 
 /-- Post of the CHECK block: core facts with `check` / `total` updated, frame, progress. -/
 def HdChkJ (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s s1 : SymState) : Prop :=
   ∃ rv1 ck tt, IfCore ctx rv1 { sf with check := ck, total := tt } sv s1 ∧ SetFr ctx s s1 ∧
-    rv1.have_ ≤ rv.have_ ∧ rv1.ret = rv.ret ∧ ifProg rv1.left rv1.have_ rv1.bits ≤ ifProg rv.left rv.have_ rv.bits
+    rv1.have_ ≤ rv.have_ ∧ rv1.ret = rv.ret ∧ ifProg rv1.left rv1.have_ rv1.bits ≤ ifProg rv.left rv.have_ rv.bits ∧
+    rv1.left = rv.left
 
 /-- `case CHECK:` given the block `hWrap`. -/
 theorem hd_vc_check_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
@@ -64,7 +65,7 @@ theorem hd_vc_check_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   have hmeasS : ifMeas ctx s = ifMeasOf sf.mode.toNat rv.left rv.have_ rv.bits :=
     ifMeas_eq hc hc.state_at.hd_readNat_mode
   refine if_seq1 (HdChkJ ctx rv sf sv s) (fun _ => rfl) (fun lbl => hrest lbl) hWrap ?_
-  rintro s1 ⟨rv1, ck, tt, hc1, hfr1, hhv1, hret1, hpr1⟩
+  rintro s1 ⟨rv1, ck, tt, hc1, hfr1, hhv1, hret1, hpr1, hlf1⟩
   have hlu_g : ctx.baseEnv.lookup "LENGTH" = none :=
     baseEnv_lookup_none' ctx _ (by decide) (ctx.h.base.gEnv_lookup_none "LENGTH" (by decide))
   have henum : Sem.enumConst? ctx.prog.tags "LENGTH" = some ((16207 : Nat) : Int) := by
@@ -101,7 +102,8 @@ theorem hd_vc_check_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (hh.msg.of_fr hc.frame hfr) rfl
     (fun _ => hret1.trans hret0) hh.head_eq (hho.of_fr hfr) (by dsimp only; decide)
     (fun h1 => absurd h1 (by dsimp only; decide))
-    ⟨fun _ => by dsimp only; decide, hh.lf.2.1, (hho.of_fr hfr).2⟩
+    ⟨⟨fun _ => by dsimp only; decide, (HdOutFr.of_oth hc hfr.1 hfr.2.1).ou hh.lf.1.2.1 (by first | rfl | assumption | exact hd_nb_left (by assumption)),
+      (HdOutFr.of_oth hc hfr.1 hfr.2.1).mc hh.lf.1.2.2⟩, hh.lf.2.1, (hho.of_fr hfr).2⟩
   exact hnext _ _ _ s2 hhL ((Option.some.inj (hhL.core.state_at.readNat_mode_b.symm.trans
     hc2.state_at.readNat_mode_b)).trans (by dsimp only; decide)) hle
 
@@ -136,7 +138,7 @@ theorem hd_check_wrap {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
     (inflateStateLayoutOK_of_init ctx.h).fieldLayout?_some (sty := .structTy "inflate_state") rfl
       (by zlib_schema_field_tac : inflateStateSchema.field? "wrap" = some _)
   have h16 : Int64.ofInt ((0 : Int64).toInt + (16 : Nat)) = Int64.ofNat 16 := rfl
-  have hnorm : HdChkJ ctx rv sf sv s s := ⟨rv, sf.check, sf.total, hc, SetFr.refl _ _, Nat.le_refl _, rfl, Nat.le_refl _⟩
+  have hnorm : HdChkJ ctx rv sf sv s s := ⟨rv, sf.check, sf.total, hc, SetFr.refl _ _, Nat.le_refl _, rfl, Nat.le_refl _, rfl⟩
   have hblock : vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32)
       { k with normal := HdChkJ ctx rv sf sv s } s
       (.block (ifNeedAnnM ctx strict 32 :: (hdChkMid ++ [ifInitBitsAnn]))) := by
@@ -156,11 +158,12 @@ theorem hd_check_wrap {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
         try dsimp only
         rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (rLen := (mkIfRegs ctx rv).length)
           (sLen := ctx.stkEnv.length) (by rw [hc'.regs_eq]; rfl) (by rw [hc'.stack_eq])]
-        obtain ⟨a1, _, _, _, a5, _, _, _, a9⟩ := hag
+        obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag
         have hret' : rv'.ret = .int .i32 0 := a1.trans hret0
         refine ⟨rv', sf, sv, hc', by rw [hmem]; exact hh.inv, ⟨?_, ?_⟩, by rw [hmem]; exact hh.msg,
           ⟨0, hret', fun _ => Or.inl h0, Or.inl rfl⟩, ?_,
-          ⟨fun _ => by rw [hmode]; decide, hh.lf.2.1, hd_tot_of_eq hh.lf.2.2 hmem⟩⟩
+          ⟨⟨fun _ => by rw [hmode]; decide, (HdOutFr.of_eq hmem).ou hh.lf.1.2.1 a7,
+            (HdOutFr.of_eq hmem).mc hh.lf.1.2.2⟩, hh.lf.2.1, hd_tot_of_eq hh.lf.2.2 hmem⟩⟩
         · intro hm0 hb0 hhv
           have hle0 := hc.in_buf.1
           rcases Nat.lt_or_ge rv.have_ ctx.availIn0 with hlt | hge
@@ -196,7 +199,7 @@ theorem hd_check_wrap {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
     rw [Zlib.Proof.Infback.exitBlock_same_len (s := ⟨mkIfRegs ctx { rv3 with hold := 0, bits := 0 },
       ctx.stkEnv, _, os4⟩) (rLen := (mkIfRegs ctx rv).length) (sLen := ctx.stkEnv.length) rfl rfl]
     refine ⟨_, ck, tt, hc4, hfr3.trans (SetFr.of_mem_eq' rfl), by dsimp only; omega,
-      by dsimp only; rw [hret3]; exact hag2.1, ?_⟩
+      by dsimp only; rw [hret3]; exact hag2.1, ?_, by dsimp only; rw [hl3]; exact hag2.2.2.2.2.2.2.1⟩
     unfold ifProg; dsimp only; rw [hl3, hh3, hag2.2.2.2.2.2.2.1]; omega
   rcases s with ⟨regs, stk, m, os⟩
   have hregs0 : regs = mkIfRegs ctx rv := hc.regs_eq

@@ -216,8 +216,8 @@ theorem dmGzNullFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         exact (hTl _ (by decide)).trans (hTBm _ (by decide) (by decide))
     have hsC : readIntField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "status" = some 113 := by
       unfold readIntField? at hsB ⊢; rw [hTl _ (by decide)]; exact hsB
-    refine ⟨dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO'' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_),
-      ?_, ?_, ?_, ?_⟩
+    refine dmtPostWCL_mk (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO'' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
+      ?_ ?_ ?_ ?_
     · have hA := hA3 aO h2
       rw [haoC] at h4; injection h4 with e; subst e
       rw [haiC] at h3; injection h3 with e; subst e

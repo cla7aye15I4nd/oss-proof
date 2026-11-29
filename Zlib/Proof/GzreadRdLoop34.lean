@@ -40,7 +40,7 @@ theorem gzrd_read_afterArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem}
     (A : GzrdAfterArm strict prog gEnv m0 os0 bb boff len bid m2 os2 gw2 m1 os1 gw.gzBid m3 os3 gw3 got lenC boffC k e) :
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv gzrdLenTy
       (gzrdBlk51 (gzrdReadLoopK strict prog contracts gEnv (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog)
-        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os
+        (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCohSH prog gEnv m0 os0) m os
           [.ptr gw.gzBid 0, .ptr bb boff, .int .u64 len]))
         { regs := gzrdReadRegs gw.gzBid (.ptr bb boff) len (.int .u64 0) (.int .i32 0),
           stack := [("n", bid, .int .u32)], mem := m2, os := os2 } n))
@@ -126,7 +126,7 @@ theorem gzrd_read_afterArm {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem}
   · refine (gzrd_read_next HXo E (fun hl he0 => ⟨⟨hst4, FT, b1, b2, fun hi => Or.inl (hT4 hi), hsum4,
       Nat.pos_of_ne_zero (fun h0 => hl (BitVec.eq_of_toNat_eq (by rw [h0]; rfl))), hoff4, hrd4, hpres4, hwr4, hd,
       hslot4, hskip4⟩, fun hs => ?_⟩) (fun _ => ⟨hst4, FT, b1, b2, hT4, hsum4, hoff4, hrd4, hpres4, hd, hslot4,
-      by rw [hbb4, hbb]; rfl⟩)).1
+      by rw [hbb4, hbb]; rfl, GzrdSkipHaveOK.of_skip0 hskip4⟩)).1
     rw [hn hs, gzrdReadMeas_eq, gzrdReadMeas_eq]
     obtain ⟨hb13, hcase⟩ := hmeas hs
     obtain ⟨rb, hrb⟩ := Option.isSome_iff_exists.mp (hbud1 hs)

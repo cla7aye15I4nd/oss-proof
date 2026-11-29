@@ -191,4 +191,42 @@ theorem dx_vc_if_bad {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (by rw [hst, hstk0])]
   exact hbad s' bid hc' hin hrd hblk hfr hfr2 htf htb
 
+/-- `if (c) { strm->msg = "..."; state->mode = BAD; break; }` for a pure condition (exports the
+literal's C string). -/
+theorem dx_vc_if_badS {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
+    {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
+    {c : CExpr} {str : String} {P : Prop}
+    (hsz : str.utf8ByteSize + 1 < ptrDiffLimit)
+    (hc : IfCore ctx rv sf sv s) (hev : CondEval ctx contracts s c P)
+    (hbad : ∀ s' bid, IfCore ctx rv { sf with mode := BitVec.ofNat 32 M_BAD } sv s' →
+      ctx.mIn.blocks bid = none →
+      readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
+      (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
+      (∀ b, (s.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb →
+        s'.mem.blocks b = s.mem.blocks b) →
+      (∀ b, b ≠ ctx.iw.stBid → b ≠ ctx.sb → b ≠ bid → s'.mem.blocks b = s.mem.blocks b) →
+      (IfTotals ctx s.mem → IfTotals ctx s'.mem) →
+      (∀ (p : Val) (r c : Nat) (d : Bool), (∀ off, p = .ptr ctx.iw.stBid off → 12 ≤ off.toInt) →
+        (∀ off, p ≠ .ptr ctx.sb off) →
+        CodeTableValid ctx.prog.tags s.mem p r c d → CodeTableValid ctx.prog.tags s'.mem p r c d) →
+      CString s'.mem (.ptr bid 0) → k.onBreak s')
+    (hnorm : P → k.normal s) :
+    vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
+      (.ifStmt c (ifBadBlock str) none) := by
+  rcases s with ⟨regs, stk, m, os⟩
+  have hregs0 : regs = mkIfRegs ctx rv := hc.regs_eq
+  have hstk0 : stk = ctx.stkEnv := hc.stack_eq
+  rw [vcStmtGen_ifStmt_none_mk]
+  refine hev _ (fun ik v t mv mh hP => ?_)
+  unfold vcBranch vcTruthy
+  refine ⟨fun _ => ?_, fun heq => hnorm (hP (Classical.not_not.mp heq))⟩
+  unfold ifBadBlock ifMsg hdSetMode
+  rw [vcStmtGen_block_cons_mk]
+  refine dx_vc_bad_msg_fr hsz hc (fun s' bid hc' _ hr hst _ hin hrd hblk hcs hfr hfr2 htf htb => ?_)
+  dsimp only
+  rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (by rw [hr, hregs0])
+    (by rw [hst, hstk0])]
+  exact hbad s' bid hc' hin hrd hblk hfr hfr2 htf htb hcs
+
+
 end Zlib.Proof.InflateMain.Dx

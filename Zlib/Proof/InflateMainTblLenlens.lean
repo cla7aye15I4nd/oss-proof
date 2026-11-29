@@ -148,11 +148,11 @@ theorem tl_lenlens_body {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} 
   refine ⟨fun _ => ?_, fun h0 => ?_⟩
   · -- `if (ret) { msg; BAD; break; }`
     rw [vcStmtGen_block_cons_mk]
-    refine vc_msg_bad_brk (by decide) hc3 (fun s' bid hc' _ hr' hs' _ hbin hrd hblk hch => ?_)
+    refine vc_msg_bad_brkS (by decide) hc3 (fun s' bid hc' _ hr' hs' _ hbin hrd hblk hch hcs => ?_)
     try dsimp only
     rw [Zlib.Proof.Infback.exitBlock_same_len (by rw [hr']) (by rw [hs'])]
     obtain ⟨hh', hm'⟩ := tl_lenlens_bad_head (L := L) (nx := nx) hh1 hm1 hc' hmutA hro3
-      hch hbin hrd hblk hnx
+      hch hbin hrd hblk hcs hnx
     exact hK.1 s' _ _ _ hh' (fun hs => by rw [hm']; have := hn hs; omega)
   · have hr0 : r = 0 := Classical.byContradiction fun hne => h0 hne
     subst hr0

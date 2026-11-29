@@ -8,8 +8,33 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib
   Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
-def gzrpUngetcTail : List AnnStmt :=
-  match annotateCStmt {} gzreadTU_fn_gzungetc.body with
+abbrev gzrpUPtrU8 : CTy := (CTy.int IntKind.u8).ptr
+
+/-- Invariant of the move-to-end loop `while (src > state->out) *--dest = *--src;` relative to its entry
+state `s0` (registers `dest`, `src` on top): `src = out + i`, `dest = out + (d0 - xs + i)`, the bytes at
+`[d0 - xs + i, d0)` written, the rest of `out` and all other blocks as at the entry. In the terminating mode the
+counter is `i`. -/
+def gzrpUCopyInv (strict : Bool) (s0 : SymState) (n : Nat) (s : SymState) : Prop :=
+  ∃ (r0 : RegEnv) (ob : BlockId) (xs d0 i : Nat),
+    s0.regs = ("dest", .ptr ob (Int64.ofNat d0), gzrpUPtrU8) :: ("src", .ptr ob (Int64.ofNat xs), gzrpUPtrU8) :: r0 ∧
+    (strict = true → n = i) ∧ i ≤ xs ∧ xs ≤ d0 ∧ d0 < 2 ^ 63 ∧
+    s.regs = ("dest", .ptr ob (Int64.ofNat (d0 - xs + i)), gzrpUPtrU8) ::
+      ("src", .ptr ob (Int64.ofNat i), gzrpUPtrU8) :: r0 ∧
+    s.stack = s0.stack ∧ s.os = s0.os ∧
+    MemMutRange s0.mem s.mem ob (d0 - xs + i) d0 ∧
+    ∀ blk, s.mem.blocks ob = some blk → ∀ j, d0 - xs + i ≤ j → j < d0 → ∃ u : UInt8, blk.bytes j = .byte u
+
+/-- Measure of the move-to-end loop: the offset of `src`. -/
+def gzrpUCopyMeas (s : SymState) : Nat :=
+  match s.regs with
+  | _ :: (_, .ptr _ o, _) :: _ => o.toInt.toNat
+  | _ => 0
+
+/-- Annotation of `gzungetc` (its only loop is the move-to-end loop). -/
+def gzrpUCfg (strict : Bool) : AnnConfig := { loops := fun _ => some ⟨gzrpUCopyInv strict, gzrpUCopyMeas⟩ }
+
+def gzrpUngetcTail (strict : Bool) : List AnnStmt :=
+  match annotateCStmt (gzrpUCfg strict) gzreadTU_fn_gzungetc.body with
   | .block ss => ss.drop 4
   | _ => []
 
@@ -28,7 +53,7 @@ def GzrpUngetcTailHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (str
     (strict = true → os.readBudget.isSome = true) →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os [cv, .ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
-      { regs := gzrpURegs gw.gzBid cv, stack := [], mem := m, os := os } gzrpUngetcTail
+      { regs := gzrpURegs gw.gzBid cv, stack := [], mem := m, os := os } (gzrpUngetcTail strict)
 
 theorem gzrp_ungetc_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv}
@@ -38,11 +63,12 @@ theorem gzrp_ungetc_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     (hbud : strict = true → os.readBudget.isSome = true) :
     vcStmtGen strict prog zlibPointerConfig contracts gEnv gzreadTU_fn_gzungetc.retTy
       (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os [cv, file])
-      (fnEntryState gzreadTU_fn_gzungetc m os [cv, file]) (annotateCStmt {} gzreadTU_fn_gzungetc.body) := by
+      (fnEntryState gzreadTU_fn_gzungetc m os [cv, file]) (annotateCStmt (gzrpUCfg strict) gzreadTU_fn_gzungetc.body) := by
   obtain ⟨hlib, f, rest, hargs, hcase⟩ := hpre
   simp only [List.cons.injEq] at hargs
   obtain ⟨rfl, rfl⟩ := hargs
-  dsimp only [gzreadTU_fn_gzungetc, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, fnEntryState, fnEntryPost]
+  dsimp only [gzreadTU_fn_gzungetc, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, fnEntryState, fnEntryPost,
+    gzrpUCfg]
   simp only [List.zip, List.zipWith, List.take, List.reverse, List.reverseAux, List.map, List.length]
   rw [vcStmtGen_block_cons_mk]
   simp only [List.contains, List.elem, Bool.false_eq_true, ↓reduceIte]

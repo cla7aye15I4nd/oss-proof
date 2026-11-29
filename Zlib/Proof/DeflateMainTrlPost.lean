@@ -50,13 +50,42 @@ def DMTrlPreC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem
   DMTrlPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf ∧ dmtDrain prog mm sb soff ∧
     dmtPend0 prog mm flush dw ∧ dmtLex prog m3 mm sb soff flush dw
 
+/-- The last original clause of `DMTrlPre` (robust to appended conjuncts). -/
+theorem dmt_pre_lex {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
+    (hd : DMTrlPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf) :
+    flush.toInt = 4 → dmLex prog m3 mm sb soff flush dw := by
+  first | exact hd.2.2.2.2.2.2.2 | exact hd.2.2.2.2.2.2.2.1
+
+/-- The one constructor of the consumer clauses at a return (`DeflateXCL`). -/
+theorem dmtXCL_mk {prog : Prog} {gEnv : Env} {m : Mem} {args : List Val} {ret : Val} {m' : Mem} {lf : Int}
+    (h1 : DeflateNoFlushDrainsC prog gEnv m args ret m') (h2 : DeflateProgressG prog gEnv m args m')
+    (h3 : DeflateRepeatIdleL prog gEnv m args ret m' lf) (h4 : DeflateMain.DeflatePendingDrained prog gEnv m args ret m') :
+    DeflateXCL prog gEnv m args ret m' lf :=
+  ⟨h1, h2, h3, h4⟩
+
+/-- The one constructor of a return post (`DeflatePostWCL`). -/
+theorem dmtPostWCL_mkX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {lf : Int} {m : Mem} {os : OSState}
+    {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
+    (hF : FrozenDeflatePostC prog gEnv m0 os0 m os args ret m' os') (hX : DeflateXCL prog gEnv m args ret m' lf) :
+    DeflatePostWCL prog gEnv m0 os0 lf m os args ret m' os' :=
+  ⟨hF, hX⟩
+
+theorem dmtPostWCL_mk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {lf : Int} {m : Mem} {os : OSState}
+    {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
+    (hF : FrozenDeflatePostC prog gEnv m0 os0 m os args ret m' os')
+    (h1 : DeflateNoFlushDrainsC prog gEnv m args ret m') (h2 : DeflateProgressG prog gEnv m args m')
+    (h3 : DeflateRepeatIdleL prog gEnv m args ret m' lf) (h4 : DeflateMain.DeflatePendingDrained prog gEnv m args ret m') :
+    DeflatePostWCL prog gEnv m0 os0 lf m os args ret m' os' :=
+  dmtPostWCL_mkX hF (dmtXCL_mk h1 h2 h3 h4)
+
 /-- Z1–Z3 are now clauses of the shared `DMTrlPre`. -/
 theorem dmt_extra_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState}
     {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
     (hd : DMTrlPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf) :
     dmtDrain prog mm sb soff ∧ dmtPend0 prog mm flush dw ∧ dmtLex prog m3 mm sb soff flush dw :=
   ⟨fun aO' aI' h1 h2 h3 => hd.2.2.2.2.1 aI' aO' h3 h1 h2, hd.2.2.2.2.2.2.1,
-    fun h4 hg aI aI' aO a b c d => hd.2.2.2.2.2.2.2 h4 hg aI aI' aO a b c d⟩
+    fun h4 hg aI aI' aO a b c d => dmt_pre_lex hd h4 hg aI aI' aO a b c d⟩
 
 /-- The post of `return Z_OK` (`flush ≠ Z_FINISH`) / `return Z_STREAM_END` at the trailer entry memory. -/
 theorem dmt_post_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState}
@@ -77,9 +106,9 @@ theorem dmt_post_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 m
   have e2 := deflateStateInv_unique_de hinvm hinv'
   subst e2
   have hAO : aO ≠ 0 := fun h0 => hA3 (by rw [hao, h0])
-  refine ⟨⟨⟨hos, hlib, .ptr sb soff, flush, r, rfl, rfl, Or.inr ⟨sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
+  refine dmtPostWCL_mkX ⟨⟨hos, hlib, .ptr sb soff, flush, r, rfl, rfl, Or.inr ⟨sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
     wrap0, hd0, rfl, hinv, hinv', hacc, hwrap, hgz, hgz', hwr', hni, hai, hno, hao, hni', hai', hno', hao', hle1,
-    hle2, h19, h20, h21, h22, fun h0 => absurd h0 hAO, ?_, h25, ?_, h27, hpor, hfp, hspp, hnhl⟩⟩, hle⟩, ?_⟩
+    hle2, h19, h20, h21, h22, fun h0 => absurd h0 hAO, ?_, h25, ?_, h27, hpor, hfp, hspp, hnhl⟩⟩, hle⟩ ?_
   · intro hw hn f0 f4 hp hr0
     have hf4 : flush.toInt < 4 := by have := hr hr0; omega
     have hgzn : readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null := by
@@ -90,9 +119,9 @@ theorem dmt_post_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 m
     · exact hd.2.2.2.1 aI aI' aO aO' wrap0 hai hai' hao hao' hwrap hw hgzn hf4 (Or.inr hp1) (Or.inl hp2)
   · intro _ _ _ hpos _ heq _
     exact hdr aO' aI' hao' (by omega) hai'
-  refine ⟨fun sb2 soff2 fl2 r2 aI2 aO2 ha _ _ _ _ h1 h2 h3 => ?_, hG,
-    fun sb2 soff2 fl2 dw2 aO2 ha hi _ _ f4 hlf hai2 hpd _ _ => ?_,
-    fun sb2 soff2 fl2 r2 dw2 aO2 p2 ha _ _ hi h1 h2 h3 => ?_⟩
+  refine dmtXCL_mk (fun sb2 soff2 fl2 r2 aI2 aO2 ha _ _ _ _ h1 h2 h3 => ?_) hG
+    (fun sb2 soff2 fl2 dw2 aO2 ha hi _ _ f4 hlf hai2 hpd _ _ => ?_)
+    (fun sb2 soff2 fl2 r2 dw2 aO2 p2 ha _ _ hi h1 h2 h3 => ?_)
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     exact hdr _ _ h2 h3 h1
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha

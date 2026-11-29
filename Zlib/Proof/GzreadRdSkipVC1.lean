@@ -178,7 +178,7 @@ def GzrdSkipIterObl (strict : Bool) (prog : Prog) (contracts : ContractEnv) (gEn
         { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m1, os := os1 } →
       (strict = true → n = gzrdSkipMeas prog { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m1, os := os1 }) →
       GzrdSkipIterVC strict prog contracts gEnv m0 os0
-        (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCoh prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
+        (fnEntryPost gzreadTU_fn_gz_skip (FrozenGzSkipPostCohSz prog gEnv m0 os0) m os [.ptr gw.gzBid 0])
         { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m, os := os } n
         { regs := gzrdSkipRegs gw.gzBid, stack := [], mem := m1, os := os1 }
 
@@ -190,7 +190,7 @@ theorem gzrd_skip_vcFnSafeSplit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gz_skip
       (annotateCStmt (gzrdSkipCfg (gzrdSkipInv false prog gEnv m0 os0) (gzrdSkipMeas prog)) gzreadTU_fn_gz_skip.body)
       (annotateCStmt (gzrdSkipCfg (gzrdSkipInv true prog gEnv m0 os0) (gzrdSkipMeas prog)) gzreadTU_fn_gz_skip.body)
-      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCoh prog gEnv m0 os0) := by
+      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCohSz prog gEnv m0 os0) := by
   intro m os args _ _ hpre
   have hpre0 := hpre
   obtain ⟨gw, rfl, hst, skip, hsk, hpos⟩ := hpre
@@ -219,7 +219,7 @@ noncomputable def gzrdSkipSpecCoh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (HS : GzrdSkipIterObl false prog (gzrdSkipSpecs h userExt F).toContracts gEnv m0 os0)
     (HT : GzrdSkipIterObl true prog (gzrdSkipSpecs h userExt F).toTermSpecs.toContracts gEnv m0 os0) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_skip
-      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCoh prog gEnv m0 os0) :=
-  gzrdSkipSpecCohOfVC h userExt (gzrdSkipSpecs h userExt F) _ _ (gzrd_skip_vcFnSafeSplit h _ HS HT)
+      (GzSkipPre prog gEnv m0 os0) (FrozenGzSkipPostCohSz prog gEnv m0 os0) :=
+  gzrdSkipSpecSzOfVC h userExt (gzrdSkipSpecs h userExt F) _ _ (gzrd_skip_vcFnSafeSplit h _ HS HT)
 
 end Zlib.Proof.GzreadRd

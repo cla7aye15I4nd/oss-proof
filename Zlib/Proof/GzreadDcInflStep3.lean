@@ -115,7 +115,7 @@ theorem gzd_stepPost_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       · subst hx; rw [hgzb] at hb; cases hb; rw [hgzk] at hk; cases hk
       · exact hn hx
       · exact absurd hx (gzd_ifhead_none hhd0 b)), (hspp.2 b blk hb hk).2⟩⟩,
-    fun b blk hb hk => (hnhl b blk hb hk).imp id (hiw'sub b), ms2⟩, ?_⟩
+    fun b blk hb hk => (hnhl.1 b blk hb hk).imp id (hiw'sub b), ms2⟩, ?_⟩
   obtain ⟨sP2, mr, mb, alloced, hhd, hle, _, hcl⟩ := hfz
   simp only [List.head?, Option.some.injEq] at hhd
   subst hhd

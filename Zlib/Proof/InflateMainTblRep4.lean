@@ -38,8 +38,8 @@ theorem tl_cdl_rep_vc {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {c
     dsimp only
     rw [vcStmtListGen_cons_mk]
     refine tl_vc_rep_tail hc2 hcp (by omega) (by omega)
-      (fun s' bid hc' _ _ hbin hrd hblkm hch => ?_) (fun hle => ?_)
-    · have hhb := (tl_bad_head hh2 (by rw [hmode]; decide) hc' hch hbin hrd hblkm).1
+      (fun s' bid hc' _ _ hbin hrd hblkm hch hcs => ?_) (fun hle => ?_)
+    · have hhb := (tl_bad_head hh2 (by rw [hmode]; decide) hc' hch hbin hrd hblkm hcs).1
       show k.onBreak (s'.exitBlock _ _)
       rw [hexit s' _ _ _ hc']
       exact hbrk _ _ _ _ hhb rfl

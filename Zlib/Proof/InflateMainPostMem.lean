@@ -97,6 +97,22 @@ theorem ifp_upd_fail_noalloc {tags : TypeEnv} {gEnv : Env} {m m' m0 : Mem} {os0 
   subst he
   exact hno (by simp [InflateWitness.ownedList, hw])
 
+/-- B3: with no output produced and an empty entry window, the `updatewindow` call condition is
+false. -/
+theorem ifws_noWin {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState}
+    {m : Mem} (hc : IfCore ctx rv sf sv s) (hwc : IfWinCond ctx rv sf) (hlf : IfLeaveFacts ctx rv sf m)
+    (hl : rv.left = ctx.availOut0)
+    (hw0 : readNatField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0) :
+    False := by
+  have e : ctx.wsize0 = 0 := by
+    have h := ctx.hwsize0; rw [hw0] at h; injection h with h; exact h.symm
+  have hws : sf.wsize = 0 := BitVec.eq_of_toNat_eq (by rw [hlf.2.1, e]; rfl)
+  have hlo := hc.left_le
+  have hou := hc.out_le
+  rcases hwc with h | ⟨h, _⟩
+  · exact h hws
+  · exact h (by omega)
+
 /-- `hmem`: `return Z_MEM_ERROR` after a failed `updatewindow` and `state->mode = MEM`.
 Remaining inputs: the restored `strm` reads (`hrni`..`hrao`, from `IfRestored`), `hstr` (G29b),
 `hti` / `hto` (`IfTotals`), `hacc`, `hhead` (G32: `FrozenUpdatewindowPost` lets `updatewindow`
@@ -122,7 +138,10 @@ theorem ifp_mem_post {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} 
     (hhead : readField? ctx.prog.tags m3 (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
       readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head")
     (hout : ∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
-      m3.blocks b = ctx.mIn.blocks b) :
+      m3.blocks b = ctx.mIn.blocks b)
+    (hws3 : rv.left = ctx.availOut0 →
+      readNatField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 →
+      readNatField? ctx.prog.tags m3 (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0) :
     IfCallPostG ctx (.int .i32 (BitVec.ofInt 32 (-((4 : Nat) : Int))))
       ({ s with mem := m3, os := os' } : SymState).exitFn os' := by
   obtain ⟨⟨hos', hlib', strmPtr, sb1, soff1, endPtr, copy, iw1, r1, hargs, hsp, hiw1, hret1, _,
@@ -200,7 +219,7 @@ theorem ifp_mem_post {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} 
     (by obtain ⟨ti, h⟩ := hti; exact ⟨ti, (Ns _).trans h⟩)
     (by obtain ⟨to_, h⟩ := hto; exact ⟨to_, (Ns _).trans h⟩)
     hacc hhead hwin hout (fun h => absurd h (by decide)) (fun _ _ _ => by decide)
-    (fun _ _ h => absurd h (by decide))
+    (fun _ _ h => absurd h (by decide)) hws3
 
 /-- The `strm` reads after `RESTORE()` in `readField?` form (`hrni`..`hrao` of `ifp_post_of`). -/
 theorem ifp_restored_reads {ctx : IfCtx} {rv : IfRegs} {m : Mem} (hr : IfRestored ctx rv m)
@@ -233,6 +252,7 @@ theorem ifp_totals_reads {ctx : IfCtx} {m : Mem} (h : IfTotals ctx m) :
 from the per-state gaps (G29b `IfMsgStr`, `hacc`, G32 `head`, G31 output block). -/
 theorem ifp_hmem {ctx : IfCtx} {kp : ContPost} (hR : IfRetKG ctx kp)
     (hgap : ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+      IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
       r ≠ 0 → MemMutRange m' m3 ctx.iw.stBid 8 (8 + 4) →
@@ -244,6 +264,7 @@ theorem ifp_hmem {ctx : IfCtx} {kp : ContPost} (hR : IfRetKG ctx kp)
       (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
         m3.blocks b = ctx.mIn.blocks b)) :
     ∀ s rv sf sv (r : BitVec 32) m' os' m3, IfCore ctx rv (restoreFields rv sf) sv s →
+      IfWinCond ctx rv (restoreFields rv sf) →
       InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw → IfMsgOk ctx s.mem →
       IfRestored ctx rv s.mem → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
@@ -251,12 +272,13 @@ theorem ifp_hmem {ctx : IfCtx} {kp : ContPost} (hR : IfRetKG ctx kp)
       readNatField? ctx.prog.tags m3 (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some 16210 →
       kp.onReturn (.int .i32 (BitVec.ofInt 32 (-((4 : Nat) : Int))))
         ({ s with mem := m3, os := os' } : SymState).exitFn os' := by
-  intro s rv sf sv r m' os' m3 hc hinv hmsg hres hlf hupd hr hmut hmode
-  obtain ⟨hstr, hacc, hhead, hout⟩ := hgap s rv sf sv r m' os' m3 hc hinv hupd hr hmut
+  intro s rv sf sv r m' os' m3 hc hwc hinv hmsg hres hlf hupd hr hmut hmode
+  obtain ⟨hstr, hacc, hhead, hout⟩ := hgap s rv sf sv r m' os' m3 hc hlf hinv hupd hr hmut
   have hh : rv.have_ < 2 ^ 32 := Nat.lt_of_le_of_lt hc.in_buf.1 hc.in_lt
   have hl : rv.left < 2 ^ 32 := Nat.lt_of_le_of_lt (Nat.le_trans hc.left_le hc.out_le) hc.out_lt
   obtain ⟨h1, h2, h3, h4⟩ := ifp_restored_reads hres hh hl
   obtain ⟨hti, hto⟩ := ifp_totals_reads hlf.2.2
-  exact hR _ _ _ (ifp_mem_post hc hinv hmsg hupd hr hmut hmode h1 h2 h3 h4 hstr hti hto hacc hhead hout)
+  exact hR _ _ _ (ifp_mem_post hc hinv hmsg hupd hr hmut hmode h1 h2 h3 h4 hstr hti hto hacc hhead hout
+    (fun hl hw0 => (ifws_noWin hc hwc hlf hl hw0).elim))
 
 end Zlib.Proof.InflateMain

@@ -69,18 +69,29 @@ theorem hd_vcCast_ulong (m : Mem) (bv : BitVec 64) (K : Val → CTy → Prop) :
 
 theorem hd_tot_restore {ctx : IfCtx} {m m' : Mem} (h : IfTotals ctx m) (hfr : IfRestoreFrame ctx m m') :
     IfTotals ctx m' := by
-  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩⟩ := h
+  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩, hacc⟩ := h
   have e1 := hfr.strm_tin
   have e2 := hfr.strm_hi "total_out" _ (by zlib_schema_field_tac) (by decide)
+  have f1 := hfr.strm_tin
+  have f2 := hfr.strm_hi "total_out" _ (by zlib_schema_field_tac) (by decide)
+  have f3 := hfr.strm_hi "adler" _ (by zlib_schema_field_tac) (by decide)
+  have f4 := hfr.strm_hi "data_type" _ (by zlib_schema_field_tac) (by decide)
   rw [readField?_strm_eq, readField?_strm_eq] at e1 e2
-  exact ⟨⟨ti, e1.trans h1⟩, ⟨to_, e2.trans h2⟩⟩
+  refine ⟨⟨ti, e1.trans h1⟩, ⟨to_, e2.trans h2⟩, fun hA => ?_⟩
+  obtain ⟨⟨a, ha⟩, ⟨b, hb⟩, ⟨c, hc⟩, ⟨d, hd⟩⟩ := hacc hA
+  refine ⟨⟨a, ?_⟩, ⟨b, ?_⟩, ⟨c, ?_⟩, ⟨d, ?_⟩⟩
+  · unfold readNatField? at ha ⊢; rw [f1]; exact ha
+  · unfold readNatField? at hb ⊢; rw [f2]; exact hb
+  · unfold readNatField? at hc ⊢; rw [f3]; exact hc
+  · unfold readIntField? at hd ⊢; rw [f4]; exact hd
 
 /-- The facts at the `return Z_NEED_DICT;` (after `RESTORE()` and the `total_in` update) from
 which `FrozenInflatePostL` (return code 2) has to be shown. -/
 def HdDictRetPre (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s' : SymState) : Prop :=
   ∃ s2 : SymState, IfCore ctx rv (restoreFields rv sf) sv s2 ∧ IfRestored ctx rv s2.mem ∧
     InflateStateInv ctx.prog.tags ctx.gEnv s2.mem ctx.strm ctx.iw ∧ IfMsgOk ctx s2.mem ∧
-    sf.head = ctx.head0 ∧ IfTotals ctx s'.mem ∧ s'.regs = s2.regs ∧ s'.stack = s2.stack ∧ s'.os = s2.os ∧
+    sf.head = ctx.head0 ∧ sf.wsize.toNat = ctx.wsize0 ∧ IfTotals ctx s'.mem ∧
+    IfOutUnch ctx rv s'.mem ∧ IfMsgC ctx s'.mem ∧ s'.regs = s2.regs ∧ s'.stack = s2.stack ∧ s'.os = s2.os ∧
     ∃ lo hi, MemMutRange s2.mem s'.mem ctx.sb lo hi ∧ ctx.soff.toInt.toNat + 16 ≤ lo ∧
       hi ≤ ctx.soff.toInt.toNat + 24
 
@@ -92,8 +103,8 @@ theorem if_dict_return {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (hput : rv.put = .null ∨ ∃ b o, rv.put = .ptr b o)
     (hnxt : rv.next = .null ∨ ∃ b o, rv.next = .ptr b o)
     (hinv : InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw) (hmsg : IfMsgOk ctx s.mem)
-    (hhd : sf.head = ctx.head0)
-    (htot0 : IfTotals ctx s.mem)
+    (hhd : sf.head = ctx.head0) (hws0 : sf.wsize.toNat = ctx.wsize0)
+    (htot0 : IfTotals ctx s.mem) (hou : IfOutUnch ctx rv s.mem) (hmc : IfMsgC ctx s.mem)
     (hpost : ∀ s', HdDictRetPre ctx rv sf sv s' →
       IfCallPostG ctx (.int .i32 (BitVec.ofInt IntKind.i32.bits 2)) s'.exitFn s'.os) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32)
@@ -128,11 +139,13 @@ theorem if_dict_return {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   refine if_seq1 (fun s2 => IfCore ctx rv (restoreFields rv sf) sv s2 ∧ s2.regs = mkIfRegs ctx rv ∧
       s2.stack = ctx.stkEnv ∧ s2.os = os ∧ IfRestored ctx rv s2.mem ∧
       InflateStateInv ctx.prog.tags ctx.gEnv s2.mem ctx.strm ctx.iw ∧ IfMsgOk ctx s2.mem ∧
-      IfTotals ctx s2.mem)
+      IfTotals ctx s2.mem ∧ HdOutFr ctx m s2.mem)
     (fun _ => rfl) (fun _ => rfl)
     (vc_restore_inv hc hput hnxt hinv (fun s' a b c d e f g =>
-      ⟨a, b, c, d, e, f, IfMsgOk.of_restore hc hmsg g, hd_tot_restore htot0 g⟩)) ?_
-  rintro s2 ⟨hc2, hr2, hs2, ho2, hrest2, hinv2, hmsg2, htot2⟩
+      ⟨a, b, c, d, e, f, IfMsgOk.of_restore hc hmsg g, hd_tot_restore htot0 g,
+        HdOutFr.of_oth hc (fun b _ h1 h2 _ => g.others b h2 h1)
+          (g.strm_hi "msg" _ (by zlib_schema_field_tac) (by decide))⟩)) ?_
+  rintro s2 ⟨hc2, hr2, hs2, ho2, hrest2, hinv2, hmsg2, htot2, hfo2⟩
   obtain ⟨t, hrdt⟩ := htot2.1
   rcases s2 with ⟨regs2, stk2, m2, os2⟩
   dsimp only at hr2 hs2 ho2 hrdt hrest2
@@ -214,16 +227,39 @@ theorem if_dict_return {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     try dsimp only
     have ho40 : (Int64.ofInt (ctx.soff.toInt + ((40 : Nat) : Int))).toInt = ctx.soff.toInt + 40 :=
       int64_ofInt_toInt (by omega) (by omega)
-    obtain ⟨to_, hto2⟩ := htot2.2
+    obtain ⟨to_, hto2⟩ := htot2.2.1
+    have hbB : ∃ blk, m2.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧
+        ctx.soff.toInt.toNat + 112 ≤ blk.size := ⟨sblk, hsb, h0, hsize⟩
     have htot3 : IfTotals ctx m3 := ⟨⟨_, hrb⟩, ⟨to_, by
       rw [Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hsb (by rw [ho40]; omega)
         (by rw [hsz8, ho40]; omega) (Or.inl (by rw [ho40]; omega))]
-      exact hto2⟩⟩
-    exact ⟨⟨mkIfRegs ctx rv, ctx.stkEnv, m2, _⟩, hc2, hrest2, hinv2, hmsg2, hhd, htot3, rfl, rfl, rfl, _, _, hmut,
+      exact hto2⟩, fun hA => by
+      obtain ⟨_, ⟨b, hb⟩, ⟨c, hc'⟩, ⟨d, hd⟩⟩ := htot2.2.2 hA
+      have hti3 : ∃ a, readNatField? ctx.prog.tags m3 ctx.strm "z_stream_s" "total_in" = some a := by
+        unfold readNatField?
+        rw [readField?_strm_eq (fd := ⟨"total_in", 16, .typedef "uLong" (.int .u64), 8, 8⟩)]
+        erw [hrb]
+        exact ⟨_, rfl⟩
+      refine ⟨hti3, ⟨b, ?_⟩, ⟨c, ?_⟩, ⟨d, ?_⟩⟩
+      · unfold readNatField? at hb ⊢
+        rw [ifacc_rf_pres (fld := "total_out") (by zlib_schema_field_tac) hmut hbB (by dsimp only; omega)]; exact hb
+      · unfold readNatField? at hc' ⊢
+        rw [ifacc_rf_pres (fld := "adler") (by zlib_schema_field_tac) hmut hbB (by dsimp only; omega)]; exact hc'
+      · unfold readIntField? at hd ⊢
+        rw [ifacc_rf_pres (fld := "data_type") (by zlib_schema_field_tac) hmut hbB (by dsimp only; omega)]; exact hd⟩
+    have hfo3 : HdOutFr ctx m m3 := hfo2.trans
+      ⟨fun b hpos hpb => hmut.2.1 b (fun e => (ctx.out_foreign hpos b hpb).2.1 e),
+        ifacc_rf_pres (fld := "msg") (by zlib_schema_field_tac) hmut hbB (by dsimp only; omega),
+        fun b blk hb hk hp => hmut.2.1 b (fun e => by
+          subst e
+          obtain ⟨_, _, blk', hpt, hb', hperm, _⟩ := hc2.sb_tc
+          cases hpt; rw [hb'] at hb; cases hb; rw [hperm] at hp; cases hp)⟩
+    exact ⟨⟨mkIfRegs ctx rv, ctx.stkEnv, m2, _⟩, hc2, hrest2, hinv2, hmsg2, hhd, hws0, htot3,
+      hfo3.ou hou rfl, hfo3.mc hmc, rfl, rfl, rfl, _, _, hmut,
       Nat.le_refl _, Nat.le_refl _⟩
   intro s3 hs3
   have hs3' := hs3
-  obtain ⟨_, _, _, _, _, _, _, hr3, hst3, ho3, _⟩ := hs3'
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hr3, hst3, ho3, _⟩ := hs3'
   rcases s3 with ⟨regs3, stk3, m3, os3⟩
   dsimp only at hr3 hst3 ho3
   subst hr3 hst3 ho3
@@ -248,6 +284,6 @@ theorem vc_dict_case_ret {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s' rest) :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (dictTail ++ rest) :=
-  vc_dict_case hctr hrest h hmode (if_dict_return h.core hR hput hnxt h.inv h.msg h.headC h.headOk.2 hpost) hnext
+  vc_dict_case hctr hrest h hmode (if_dict_return h.core hR hput hnxt h.inv h.msg h.headC h.ws h.headOk.2 h.ou h.mc hpost) hnext
 
 end Zlib.Proof.InflateMain

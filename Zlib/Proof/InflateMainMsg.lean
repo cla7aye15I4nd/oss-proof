@@ -41,19 +41,51 @@ def IfPostMsg (ctx : IfCtx) (m' : Mem) : Prop :=
       (msg' = .null ∨ ∃ mb' mblk', msg' = .ptr mb' 0 ∧ m'.blocks mb' = some mblk' ∧
         mblk'.kind = .global ∧ mblk'.perm = .ro ∧ CString m' msg')
 
-/-- G29b: the `CString` fact for a fresh `msg` literal (not recorded by `IfMsgOk`). -/
-def IfMsgStr (ctx : IfCtx) (m' : Mem) : Prop :=
-  ∀ b blk, readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" = some (.ptr b 0) →
-    ctx.mIn.blocks b = none → m'.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
-    CString m' (.ptr b 0)
+/-- B4: the current `msg` is the entry one or a fresh read-only global block (the reverse of
+`IfMsgOk`, which assumes the entry `msg` readable). -/
+def IfMsgRev (ctx : IfCtx) (m : Mem) : Prop :=
+  ∀ msg', readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg" = some msg' →
+    readField? ctx.prog.tags ctx.mIn ctx.strm "z_stream_s" "msg" = some msg' ∨
+    ∃ b blk, msg' = .ptr b 0 ∧ ctx.mIn.blocks b = none ∧ m.blocks b = some blk ∧
+      blk.kind = .global ∧ blk.perm = .ro
+
+theorem IfMsgRev.congr {ctx : IfCtx} {m m' : Mem} (h : IfMsgRev ctx m)
+    (hrd : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" =
+      readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg")
+    (hg : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
+      m'.blocks b = m.blocks b) : IfMsgRev ctx m' := by
+  intro msg' hm
+  rw [hrd] at hm
+  rcases h msg' hm with h1 | ⟨b, blk, rfl, hin, hb, hk, hp⟩
+  · exact Or.inl h1
+  · exact Or.inr ⟨b, blk, rfl, hin, (hg b blk hb hk hp).trans hb, hk, hp⟩
+
+/-- G29b / B4 loop clause: the current `msg` is the entry one, or a fresh read-only global block
+holding a C string (no assumption on the entry `msg`). -/
+def IfMsgC (ctx : IfCtx) (m : Mem) : Prop :=
+  ∀ msg', readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg" = some msg' →
+    readField? ctx.prog.tags ctx.mIn ctx.strm "z_stream_s" "msg" = some msg' ∨
+    ∃ b blk, msg' = .ptr b 0 ∧ (ctx.mIn.blocks b).isNone = true ∧ m.blocks b = some blk ∧
+      blk.kind = .global ∧ blk.perm = .ro ∧ CString m msg'
+
+/-- G29b / B4 (the loop clause `IfMsgC`). -/
+def IfMsgStr (ctx : IfCtx) (m' : Mem) : Prop := IfMsgC ctx m'
+
+/-- B4 at a memory: the reverse fact with the C-string fact. -/
+theorem IfMsgStr.revC {ctx : IfCtx} {m : Mem} (h : IfMsgStr ctx m) :
+    ∀ msg', readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg" = some msg' →
+      readField? ctx.prog.tags ctx.mIn ctx.strm "z_stream_s" "msg" = some msg' ∨
+      ∃ b blk, msg' = .ptr b 0 ∧ (ctx.mIn.blocks b).isNone = true ∧ m.blocks b = some blk ∧
+        blk.kind = .global ∧ blk.perm = .ro ∧ CString m msg' := h
 
 theorem ifm_post_msg {ctx : IfCtx} {m' : Mem} {os' : OSState} (hf : IfFrame ctx m' os')
     (hmsg : IfMsgOk ctx m') (hstr : IfMsgStr ctx m') : IfPostMsg ctx m' := by
   intro msg0 h0 hpre
-  obtain ⟨msg', hrd, hor⟩ := hmsg msg0 h0
+  obtain ⟨msg', hrd, _⟩ := hmsg msg0 h0
   refine ⟨msg', hrd, ?_⟩
-  rcases hor with rfl | ⟨b, blk, rfl, hin, hb, hk, hp⟩
-  · rcases hpre with rfl | ⟨mb0, mblk0, rfl, hb0, hk0, hp0, hcs⟩
+  rcases hstr msg' hrd with he | ⟨b, blk, rfl, _, hb, hk, hp, hcs⟩
+  · rw [h0] at he; cases he
+    rcases hpre with rfl | ⟨mb0, mblk0, rfl, hb0, hk0, hp0, hcs⟩
     · exact Or.inl rfl
     · have heq : m'.blocks mb0 = ctx.mIn.blocks mb0 :=
         hf.pres_other mb0 (by rw [hb0]; rfl) (ifm_not_mayWrite_ro hb0 hp0)
@@ -61,30 +93,98 @@ theorem ifm_post_msg {ctx : IfCtx} {m' : Mem} {os' : OSState} (hf : IfFrame ctx 
       obtain ⟨b1, off1, len, hp1, hlen⟩ := hcs
       cases hp1
       exact ⟨mb0, 0, len, rfl, by rw [strlenAt_of_blocks_eq heq]; exact hlen⟩
-  · exact Or.inr ⟨b, blk, rfl, hb, hk, hp, hstr b blk hrd hin hb hk hp⟩
+  · exact Or.inr ⟨b, blk, rfl, hb, hk, hp, hcs⟩
 
-/-- G29b with existence: the fresh `msg` block is a read-only global C string (transportable along
-any step that keeps the read-only global blocks). -/
-def IfMsgStrE (ctx : IfCtx) (m : Mem) : Prop :=
-  ∀ b, readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg" = some (.ptr b 0) →
-    ctx.mIn.blocks b = none →
-    ∃ blk, m.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ CString m (.ptr b 0)
+/-- G29b loop form (now the B4 clause `IfMsgC`). -/
+def IfMsgStrE (ctx : IfCtx) (m : Mem) : Prop := IfMsgC ctx m
 
-theorem IfMsgStrE.toStr {ctx : IfCtx} {m : Mem} (h : IfMsgStrE ctx m) : IfMsgStr ctx m := by
-  intro b _ hrd hin _ _ _
-  obtain ⟨_, _, _, _, hc⟩ := h b hrd hin
-  exact hc
+theorem IfMsgStrE.toStr {ctx : IfCtx} {m : Mem} (h : IfMsgStrE ctx m) : IfMsgStr ctx m := h
+
+theorem IfMsgStr.toC {ctx : IfCtx} {m : Mem} (h : IfMsgStr ctx m) : IfMsgC ctx m := h
+
+theorem IfMsgStrE.toC {ctx : IfCtx} {m : Mem} (h : IfMsgStrE ctx m) : IfMsgC ctx m := h
+
+/-- At entry. -/
+theorem IfMsgC.entry (ctx : IfCtx) : IfMsgC ctx ctx.mIn := fun _ h => Or.inl h
+
+/-- Steps keeping `msg` and the read-only global blocks. -/
+theorem IfMsgC.congr {ctx : IfCtx} {m m' : Mem} (h : IfMsgC ctx m)
+    (hrd : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" =
+      readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg")
+    (hg : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
+      m'.blocks b = m.blocks b) : IfMsgC ctx m' := by
+  intro msg' hm
+  rw [hrd] at hm
+  rcases h msg' hm with h1 | ⟨b, blk, rfl, hin, hb, hk, hp, b1, o1, len, hp1, hl⟩
+  · exact Or.inl h1
+  · have he := hg b blk hb hk hp
+    refine Or.inr ⟨b, blk, rfl, hin, he.trans hb, hk, hp, b1, o1, len, hp1, ?_⟩
+    cases hp1; rw [strlenAt_of_blocks_eq he]; exact hl
+
+/-- The `strm->msg = "literal"` store: the new `msg` is a fresh read-only global C string. -/
+theorem IfMsgC.of_lit {ctx : IfCtx} {m' : Mem} {b : BlockId} {blk : Block}
+    (hrd : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" = some (.ptr b 0))
+    (hin : ctx.mIn.blocks b = none) (hb : m'.blocks b = some blk) (hk : blk.kind = .global)
+    (hp : blk.perm = .ro) (hcs : CString m' (.ptr b 0)) : IfMsgC ctx m' := by
+  intro msg' hm
+  rw [hrd] at hm; cases hm
+  exact Or.inr ⟨b, blk, rfl, by rw [hin]; rfl, hb, hk, hp, hcs⟩
+
+/-- `IfPostMsg` from `IfMsgOk` and the loop clause. -/
+theorem ifm_post_msgC {ctx : IfCtx} {m' : Mem} {os' : OSState} (hf : IfFrame ctx m' os')
+    (hmsg : IfMsgOk ctx m') (hstr : IfMsgC ctx m') : IfPostMsg ctx m' := by
+  intro msg0 h0 hpre
+  obtain ⟨msg', hrd, _⟩ := hmsg msg0 h0
+  refine ⟨msg', hrd, ?_⟩
+  rcases hstr msg' hrd with he | ⟨b, blk, rfl, _, hb, hk, hp, hcs⟩
+  · rw [h0] at he; cases he
+    rcases hpre with rfl | ⟨mb0, mblk0, rfl, hb0, hk0, hp0, hcs⟩
+    · exact Or.inl rfl
+    · have heq : m'.blocks mb0 = ctx.mIn.blocks mb0 :=
+        hf.pres_other mb0 (by rw [hb0]; rfl) (ifm_not_mayWrite_ro hb0 hp0)
+      refine Or.inr ⟨mb0, mblk0, rfl, heq.trans hb0, hk0, hp0, ?_⟩
+      obtain ⟨b1, off1, len, hp1, hlen⟩ := hcs
+      cases hp1
+      exact ⟨mb0, 0, len, rfl, by rw [strlenAt_of_blocks_eq heq]; exact hlen⟩
+  · exact Or.inr ⟨b, blk, rfl, hb, hk, hp, hcs⟩
+
+/-- A block whose bytes are all initialised and contain a `0` has a C string at offset 0. -/
+theorem ifm_strlen_of_zero {m : Mem} {b : BlockId} {blk : Block} (hb : m.blocks b = some blk)
+    (hby : ∀ i < blk.size, ∃ u, blk.bytes i = .byte u) (hz : ∃ j < blk.size, blk.bytes j = .byte 0) :
+    ∃ len, m.strlenAt b 0 = some len := by
+  obtain ⟨j, hj, hj0⟩ := hz
+  unfold Mem.strlenAt; rw [hb]
+  have h0 : (0 : Int64).toInt = 0 := rfl
+  have hg : (0 ≤ (0 : Int64).toInt && decide ((0 : Int64).toInt.toNat ≤ blk.size)) = true := by
+    simp [h0]
+  dsimp only [bind, Option.bind, pure, Pure.pure, guard]
+  have hrec : ∀ rem pos, pos + rem = j → ∃ len, Mem.strlenAt.go blk 0 pos = some len := by
+    intro rem
+    induction rem with
+    | zero =>
+      intro pos hsum
+      have hpj : pos = j := by omega
+      subst hpj
+      unfold Mem.strlenAt.go
+      simp only [hj, ↓reduceDIte, hj0]
+      exact ⟨_, rfl⟩
+    | succ r ih =>
+      intro pos hsum
+      unfold Mem.strlenAt.go
+      have hlt : pos < blk.size := by omega
+      simp only [hlt, ↓reduceDIte]
+      obtain ⟨u, hu⟩ := hby pos hlt
+      rw [hu]
+      split
+      · exact ⟨_, rfl⟩
+      · exact ih (pos + 1) (by omega)
+      · rename_i _ hne2; exact False.elim (hne2 u rfl)
+  simpa [h0, hg] using hrec j 0 (by omega)
 
 theorem IfMsgStrE.congr {ctx : IfCtx} {m m' : Mem} (h : IfMsgStrE ctx m)
     (hrd : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" =
       readField? ctx.prog.tags m ctx.strm "z_stream_s" "msg")
     (hg : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
-      m'.blocks b = m.blocks b) : IfMsgStrE ctx m' := by
-  intro b hr hin
-  rw [hrd] at hr
-  obtain ⟨blk, hb, hk, hp, b1, o1, len, hp1, hl⟩ := h b hr hin
-  have he := hg b blk hb hk hp
-  refine ⟨blk, he.trans hb, hk, hp, b1, o1, len, hp1, ?_⟩
-  cases hp1; rw [strlenAt_of_blocks_eq he]; exact hl
+      m'.blocks b = m.blocks b) : IfMsgStrE ctx m' := IfMsgC.congr h hrd hg
 
 end Zlib.Proof.InflateMain

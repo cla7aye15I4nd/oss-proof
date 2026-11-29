@@ -224,7 +224,7 @@ theorem tl_arm1718 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {kb b
   rw [hexit s6 _ _ _ hc6]
   have hag6 := tl_nb_trans hag hag2
   have hh6 := tl_head_regs hh hmr hc6 (fun b hb => by rw [hm6]; exact hblk b hb) hag6.1
-    hag6.2.2.2.2.1 (by dsimp only; omega)
+    hag6.2.2.2.2.1 (by dsimp only; omega) hag6.2.2.2.2.2.2.1
   refine hk _ _ _ (base + (rv2.hold / 2 ^ cv.bits.toNat) % 2 ^ kb) 0 hh6 rfl rfl (by decide)
     (by omega) (by omega) ?_
   rw [hc6.ifMeas_eq', hh.core.ifMeas_eq']

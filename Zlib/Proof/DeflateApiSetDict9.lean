@@ -15,9 +15,11 @@ namespace Zlib.Proof.DeflateApi
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
+variable {L1 L2 : LoopAnn}
+
 theorem deflateSetDictionary_safe_of_rest4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (hwin : SDWinInv h userExt) (hr4 : SDRest4Seg h userExt) :
+    (h : InitLibzAllProps prog gEnv m0 os0) (hwin : SDWinInv h userExt) (hr4 : SDRest4Seg h userExt L1 L2) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateSetDictionary_contract :=
   deflateSetDictionary_safe_of_rest3' h (sdRest3Seg_of h userExt hwin hr4)

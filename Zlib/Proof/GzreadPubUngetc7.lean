@@ -56,7 +56,7 @@ def GzrpUngetcTail4Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (st
     (strict = true → os1.readBudget.isSome = true) →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os [cv, .ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
-      { regs := gzrpURegs gw.gzBid cv, stack := [], mem := m1, os := os1 } (gzrpUngetcTail.drop 3)
+      { regs := gzrpURegs gw.gzBid cv, stack := [], mem := m1, os := os1 } ((gzrpUngetcTail strict).drop 3)
 
 theorem gzrp_ungetc_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} {cE : CallContract}
@@ -74,7 +74,7 @@ theorem gzrp_ungetc_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     obtain ⟨blk, h1, _⟩ := hgw.owned_heap b hb; rw [h1]; rfl
   have H4' := H4 m os cv gw k
   unfold gzrpUngetcTail at H4' ⊢
-  dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc] at H4' ⊢
+  dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc, gzrpUCfg] at H4' ⊢
   simp only [List.drop] at H4' ⊢
   have hok_g := gzStateLayoutOK_of_init h
   obtain ⟨ha1, ha2, harv⟩ := readVal_i32_of_readIntField?_schema hok_g rfl (by gz_schema_field_tac) rfl hag

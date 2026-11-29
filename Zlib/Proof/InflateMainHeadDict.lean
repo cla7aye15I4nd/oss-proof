@@ -105,7 +105,7 @@ theorem vc_check_adler_e {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     rw [ho]
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hal1 ⊢
     omega
-  obtain ⟨m9, hwr9, _, hmut9⟩ :=
+  obtain ⟨m9, hwr9, hrd9, hmut9⟩ :=
     Zlib.Proof.Infback.writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags)
       (off := Int64.ofInt (ctx.soff.toInt + ((96 : Nat) : Int))) (ty := .typedef "uLong" (.int .u64))
       (v := .int .u64 bv_ad) hsb hsp hin halg rfl (by simp only [ValScalarTyped, CTy.unqual]; exact ⟨_, rfl⟩)
@@ -127,8 +127,13 @@ theorem vc_check_adler_e {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     rw [readField?_congr_block _ hsb8, readField?_congr_block _ hsb7]
   · intro ht
     obtain ⟨sb8, hsb8', _, h08, hsz8', _⟩ := hc8.strm_bounds
-    exact (ht.of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)).of_mut hmut9
-      (Or.inr ⟨Or.inr (by omega), Or.inr (by omega)⟩) ⟨sb8, hsb8', h08, hsz8'⟩
+    have had : ∃ a, readNatField? ctx.prog.tags m9 ctx.strm "z_stream_s" "adler" = some a := by
+      unfold readNatField?
+      rw [readField?_strm_eq (fd := ⟨"adler", 96, .typedef "uLong" (.int .u64), 8, 8⟩)]
+      erw [hrd9]
+      exact ⟨_, rfl⟩
+    exact (ht.of_sb_eq (hmut8.2.1 _ ctx.sb_ne_st)).of_adler hmut9 (by omega) (by omega)
+      ⟨sb8, hsb8', h08, hsz8'⟩ had
 
 /-- Break of a header mode into `TYPE` (rank 3 → 1). -/
 theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFields} {sv : IfStkVals}
@@ -137,7 +142,9 @@ theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFiel
     (hmode : sf'.mode.toNat = 16191)
     (hmsg : IfMsgOk ctx s'.mem) (hho : IfHeadOk ctx s'.mem)
     (hprog : ifProg rv'.left rv'.have_ rv'.bits ≤ ifProg rv.left rv.have_ rv.bits)
-    (hhave : rv'.have_ ≤ rv.have_) (hout : rv'.out = rv.out) (hret : rv'.ret = rv.ret) :
+    (hhave : rv'.have_ ≤ rv.have_) (hout : rv'.out = rv.out) (hret : rv'.ret = rv.ret)
+    (hleft : rv'.left = rv.left := by first | rfl | assumption | exact hd_nb_left (by assumption))
+    (hofr : HdOutFr ctx s.mem s'.mem := by hd_ofr) :
     ifMeas ctx s' < n ∧ IfLoopInvL ctx (ifMeas ctx s') s' := by
   have hc := h.core
   have hw8 := wbits_ge8_of_mode h.inv hc.state_at ⟨h.lo, by have := h.hi; omega⟩
@@ -163,7 +170,7 @@ theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFiel
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ hmsg rfl (fun _ => hret.trans h.ret0)
     (by rw [hsf]; exact h.headC) hho (by omega)
     (fun h1 => by have e0 : M_HEAD = 16180 := rfl; omega)
-    ⟨fun _ => by omega, by rw [hsf]; exact h.ws, hho.2⟩⟩
+    ⟨⟨fun _ => by omega, hofr.ou h.ou hleft, hofr.mc h.mc⟩, by rw [hsf]; exact h.ws, hho.2⟩⟩
   · refine Nat.lt_of_lt_of_le ?_ h.meas
     rw [hmeas, hmeas', hmode]
     exact ifMeasOf_lt_of_rank hnt hprog (by rw [hrk]; decide)

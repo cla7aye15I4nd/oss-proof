@@ -312,7 +312,7 @@ theorem dbC1_fastLitAfterLm_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   obtain ⟨hl1, hl2, _, _, hmid, hhh, hlkC, h3, hssC, hpost⟩ := hctx
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
-  obtain ⟨hos, hs0, hregs, ⟨vbf, hbf⟩, stBid', flush', hl1', hl2', hpre, hcomp, ⟨look, hlk, hlk1⟩, hmeas, _, htyM⟩ := id hmid
+  obtain ⟨hos, hs0, hregs, ⟨vbf, hbf⟩, stBid', flush', hl1', hl2', hpre, hcomp, ⟨look, hlk, hlk1⟩, hmeas, _, htyM, hgM⟩ := id hmid
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -356,6 +356,7 @@ theorem dbC1_fastLitAfterLm_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   have hins0 : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "insert" = some 0 := by
     have := (hinv.2.1.2.2 mlS maS look levelS strategyS lastFlushS bsS ssS insS q2 q4 q7 r5l r6l r3l q1 q5 q13).2.2 h3'
     rw [← this]; exact q13
+  have hpostK := hpost
   -- the insertion frame `m → m3`
   obtain ⟨wm, hm, pb, hb, pblk, hblk, W, I, m1, m2, blkP, blkH, hwm, hhm, hpv, hhd, hpb, hhb, hW, hbm, hrd1, hold, hI,
     hpb2, hbwP, hmmP, hrdP, hothP, hhb3, hbwH, hmmH, hrdH, hothH⟩ := hpost
@@ -848,7 +849,26 @@ theorem dbC1_fastLitAfterLm_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   refine ⟨hos, hs0, fun x hx' => (RegEnv.lookup_set_ne rH _ _ (fun e => hx' (by rw [← e]; decide))).trans (hregsH x hx'),
     dw.stBid, flush, bfv, hl1, hl2, RegEnv.lookup_set_eq _ hbfH, hFP,
     blockPostComposes_step hcomp (hos0 ▸ hpre) (hos0 ▸ hstep), by omega, fun hz => hP2 ?_, fun hnz => ?_,
-    scratchTyped_set htyH hbfH⟩
+    scratchTyped_set htyH hbfH, fun e a c => by
+      obtain ⟨hM3, hf3⟩ := dbK3_m11_ins h hinv (hgM e a c) hpostK q5 hlk h3'
+      have q5' : readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "strstart" = some ssS := by
+        unfold readNatField? at q5 ⊢; rw [hf3 _ (by decide)]; exact q5
+      have hlk' : readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "lookahead" = some look := by
+        unfold readNatField? at hlk ⊢; rw [hf3 _ (by decide)]; exact hlk
+      exact dbK3_m11_of_frame hM3 ((hrfE "head" (by decide)).trans (hf3 "head" (by decide)).symm)
+        ((hrfE "hash_size" (by decide)).trans (hf3 "hash_size" (by decide)).symm)
+        (fun a1 b1 c1 d1 r1 r2 r3 r4 => by
+          rw [q5', Option.some.injEq] at r1; rw [hlk', Option.some.injEq] at r2
+          rw [hss6, Option.some.injEq] at r3; rw [hlk6, Option.some.injEq] at r4
+          subst r1 r2 r3 r4; omega)
+        ⟨ssS, look, q5', hlk'⟩
+        (fun hb hh => by
+          have e1 := Option.some.inj (hh.symm.trans ((hf3 "head" (by decide)).trans (dbK3_head_of_inv hinv)))
+          injection e1 with e2
+          subst e2
+          exact (Tt.otherEq _ (Ne.symm hne_sh) hnd.2.2.2.1).trans ((hbmC.otherEq _ (Ne.symm hne_sh)).trans
+            (hBFm.otherEq _ (Ne.symm hne_sh))))
+        (fun _ _ _ => ⟨s6, hs6, hm6.2.2.2.1.trans hk0⟩)⟩
   · have : ¬ (snS + 3 = seS) := fun hq => (hbfv_prop.mpr hq) hz
     omega
   · refine ⟨⟨snS + 3, hsn6, by omega⟩, ?_⟩

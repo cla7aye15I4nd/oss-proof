@@ -63,6 +63,7 @@ theorem tl_lenlens_bad_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv1 sv 
     (hbin : ctx.mIn.blocks bid = none)
     (hrd : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0))
     (hblkm : ∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro)
+    (hcs : CString s'.mem (.ptr bid 0))
     (hnx : ∃ ni : Nat, ni ≤ 1732 ∧ nx = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * ni))) :
     IfHead ctx { rv with ret := .int .i32 r } (tlBadF { sf with shave := x } nx (.ptr ctx.iw.stBid 1384) L)
       sv s' ∧ ifMeas ctx s' = 0 := by
@@ -148,7 +149,7 @@ theorem tl_lenlens_bad_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv1 sv 
     exact (hro.2.1 _ (mem_lt_nextBlock hsb3)).trans (hmutA.2.1 _ ctx.sb_ne_st)
   refine ⟨tl_head_mk hh1 (by rw [hm1]; decide) hc' hinv' (IfMsgOk.of_fresh hrd hbin hblkm)
     (by simp only [tlBadF]; decide) (fun h => absurd (by simp only [tlBadF]; rfl) h) rfl
-    (Nat.le_refl _) rfl rfl hne ht, ?_⟩
+    (Nat.le_refl _) rfl rfl hne ht rfl (tl_mc_lit hbin hrd hblkm hcs), ?_⟩
   rw [hc'.ifMeas_eq']
   simp only [tlBadF]
   rfl

@@ -125,15 +125,21 @@ theorem ifpm_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
     · obtain ⟨a1, a2, a3, a4, a5, iw', hi, hw⟩ := t2 b hb
       exact ⟨ifo_isNone hslot a1, a2, a3, a4, a5, iw', hslot.drop_inflateStateInv hstk hsbN hi, hw⟩
   · -- `msg` freshness
-    intro sb soff msg0 hh h0
+    intro sb soff msg' hh h0
     simp only [List.head?_cons, Option.some.injEq] at hh
     obtain ⟨iw0, _, hsbS, _⟩ := hHdr sb soff hh
     subst hh
     have hsbE := hs sb hsbS
-    obtain ⟨msg', e1, e2⟩ := hmsg sb soff msg0 rfl ((readField?_congr_block _ hsbE).trans h0)
-    refine ⟨msg', (readField?_congr_block _ (hD sb (hnb sb hsbS))).trans e1, e2.imp id ?_⟩
-    rintro ⟨b, hb, hn⟩
-    exact ⟨b, hb, ifo_isNone hslot hn⟩
+    rcases hmsg sb soff msg' rfl ((readField?_congr_block _ (hD sb (hnb sb hsbS))).symm.trans h0) with
+      e1 | ⟨b, blk, e, hn, hb, hk, hp, hcs⟩
+    · exact Or.inl ((readField?_congr_block _ hsbE).symm.trans e1)
+    · have hbN : b ∉ bs := fun hm => by
+        obtain ⟨b0, hb0, _⟩ := hslot.is_stack b hm
+        rw [hb0] at hn; cases hn
+      have hDb := hD b hbN
+      refine Or.inr ⟨b, blk, e, ifo_isNone hslot hn, hDb.trans hb, hk, hp, ?_⟩
+      obtain ⟨b1, off1, len, hp1, hlen⟩ := hcs
+      exact ⟨b1, off1, len, hp1, by cases hp1; cases e; rw [strlenAt_of_blocks_eq hDb]; exact hlen⟩
   · -- the main disjunction
     rcases hor with ⟨hnul, hr, hmu⟩ | ⟨sb, soff, iw, iw', nI, nI', nO, nO', aI, aI', aO, aO', hsp,
       hinv, hinv', ⟨ti, hti⟩, ⟨to_, hto⟩, hacc, hhd, hst, hwin, c10, c11, c12, c13, c14, c15, c16, c17,
@@ -235,12 +241,14 @@ theorem ifpm_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
       obtain ⟨t1, blk', t2, t3⟩ := c30.2 b blk ((hs b (by rw [hb]; rfl)).trans hb) hk
       rw [hD b hnot]
       exact ⟨fun hn => t1 (fun ha => hn (halw b ha)), blk', t2, t3⟩
-    · intro b blk hb hk
-      by_cases hm : b ∈ bs
-      · rw [dropBlks_blocks_mem mA bs hm] at hb; cases hb
-      · rw [hD b hm] at hb
-        rcases c31 b blk hb hk with h | h
-        · exact Or.inl (by rw [← h3 b hm]; exact h)
-        · exact Or.inr h
+    · refine ⟨fun b blk hb hk => ?_, fun ha hw => ?_⟩
+      · by_cases hm : b ∈ bs
+        · rw [dropBlks_blocks_mem mA bs hm] at hb; cases hb
+        · rw [hD b hm] at hb
+          rcases c31.1 b blk hb hk with h | h
+          · exact Or.inl (by rw [← h3 b hm]; exact h)
+          · exact Or.inr h
+      · rw [readNatField?_congr_block _ (hD _ hstN')]
+        exact c31.2 ha (by rw [readNatField?_congr_block _ (hs _ hstS)]; exact hw)
 
 end Zlib.Proof.InflateMain
