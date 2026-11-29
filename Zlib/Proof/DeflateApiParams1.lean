@@ -3,7 +3,14 @@ import Zlib.Proof.DeflateWinBase
 /-!
 # `deflateParams`: analysis, findings, and pure hash-chain lemmas (`Zlib.Proof.DeflateApiParams1`)
 
-## Hand-off (merge7)
+## Hand-off (merge7; errno pass)
+
+Errno pass (merge 2c + errno readability): the body VC is now against `DapPostE` (`Params2`) =
+`FrozenDeflateParamsPost ∧ (ErrnoReadable m os → ErrnoReadable m' os')`, because the `ZlibInv` bridge
+(`LocalEffect_to_ZlibInv`'s `herrno`) needs `ErrnoReadable` after the call and `next_out` (written by the internal
+`deflate(strm, Z_BLOCK)`) may be the errno block; `FrozenDeflateParamsPost` has no errno clause.  The clause comes
+from `FrozenDeflatePost`'s last conjunct (`Params9`, carried by `DapAfterFlush`), is kept by the S7/S8 state writes
+(`dap_post_comp`, owned blocks only), and is used as `Or.inr` in `dap_zlibInv` (`Params30`).
 
 Top theorem: `deflateParams_safe_final (h) (fd)` (`DeflateApiParams33`), in the type of the bundle field
 `FrozenDeflateExportSpecs.deflateParams_safe`.  Only hypotheses: `h : InitLibzAllProps …` and the `deflate` spec

@@ -118,7 +118,7 @@ theorem dap_preserve {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {strmPtr : Val} 
     by rw [hstrm.2.2.2.1]; exact hop, by rw [hstrm.2.2.2.2]; exact had,
     (hrf "strm" (by decide)).trans hstrm_f,
     by rw [hi "status" (by decide)]; exact hstat,
-    by rw [hi "wrap" (by decide)]; exact hwrap,
+    by rw [hi "wrap" (by decide), hi "status" (by decide)]; exact hwrap,
     by rw [hrf "gzhead" (by decide)]; exact hgz0,
     ?_, ?_, ?_, ?_, ?_,
     fun i hi' => by

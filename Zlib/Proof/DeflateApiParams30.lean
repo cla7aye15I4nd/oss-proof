@@ -81,7 +81,8 @@ theorem dap_zlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hsb_tc : TypedCell prog.tags m (.ptr sb 0) (.structTy "z_stream_s"))
     (heff : LocalEffect m m' os os mr mb (fun _ => False) (fun _ => False))
     (hfoot : ∀ b, (TouchesBlock mr b ∨ mb b) → b = sb ∨ b ∈ dw.ownedList ∨ NB b)
-    (hNB : ∀ b, NB b → ¬ owned b ∧ (∀ p ∈ v.streams, p.1 ≠ b) ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw) :
+    (hNB : ∀ b, NB b → ¬ owned b ∧ (∀ p ∈ v.streams, p.1 ≠ b) ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
+    (hErr : ErrnoReadable m' os) :
     ZlibInv prog gEnv m0 os0 v owned m' os := by
   obtain ⟨streamWits, gzWits, sw0, hms, hmg, hnd_v, hnd_all, hown, hst, hgz,
     hsw0_mem, hsw0_kind, hsw0_inv, hsb_not_own, hsw0_own, hsw0_fresh⟩ := hInv.lookup_stream hhas
@@ -177,6 +178,6 @@ theorem dap_zlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         obtain ⟨b, hb, _⟩ := (hgz gw hgw).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
         have h1 := hgz_un gw hgw gw.gzBid (by simp [GzWitness.ownedList])
         exact heff.2.2.1 gw.gzBid (by simp [hb]) h1.1 h1.2 id))
-    (noNewStreams (fun _ h => h))
+    (noNewStreams (fun _ h => h)) (Or.inr hErr)
 
 end Zlib.Proof.DeflateApiParams

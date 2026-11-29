@@ -37,7 +37,7 @@ theorem dap_after_flush_slack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
     (hinvc : DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw)
     (hA : DapAfterFlush prog gEnv m0 os0 mc m1 os sb soff dw) : DeflateRestSlack prog.tags m1 dw := by
-  obtain ⟨r, _, hpoW, _⟩ := hA
+  obtain ⟨r, _, _, hpoW, _⟩ := hA
   obtain ⟨⟨_, _, _, _, _, hargs, _, hor⟩, _⟩ := hpoW.1
   injection hargs with eh _; subst eh
   rcases hor with ⟨hbad, _⟩ | ⟨_, _, dw', _, _, _, _, _, _, _, _, _, _, e, hinv0, _, _, _, _, _, _, _, _, _, _,
@@ -61,7 +61,7 @@ theorem dap_after_flush_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "match_available" = some ma ∧
       (ss : Int) = bs ∧ ma = 0 := by
   have hslk1 := dap_after_flush_slack hinvc hA
-  obtain ⟨_, _, _, _, ss, look, bs, rss, rbs, rlook, hz⟩ := hA
+  obtain ⟨_, _, _, _, _, ss, look, bs, rss, rbs, rlook, hz⟩ := hA
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, bs', ml, _, ma, ss', _, look', _, _, _, _, _,
     ins, _, _, _, rbs', rml, _, rma, rss', _, rlook', _, _, _, _, _, rins, _, _, _, _, _, _, hbs0, _, hma01, _⟩ :=
     hinv1.1.2.2.2.2.2.2.2.2.2.2.2.2.1

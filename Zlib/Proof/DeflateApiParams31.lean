@@ -25,7 +25,7 @@ theorem dap_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
   obtain ⟨strm, a1, a2, rfl, _, ⟨b1, rfl⟩, ⟨b2, rfl⟩⟩ := argsWellTyped_3 hawt
   have hcp0 := hcp
   dsimp only [deflateParams_contract] at hcp
-  rcases hpo with ⟨⟨hos, _, strm1, lv1, st1, r, hargs, hret, hor⟩, strm2, mr, mb, hhd, heff, hnull, hfoot⟩
+  rcases hpo with ⟨⟨⟨hos, _, strm1, lv1, st1, r, hargs, hret, hor⟩, strm2, mr, mb, hhd, heff, hnull, hfoot⟩, hErr⟩
   subst hos
   injection hargs with e1 _; subst e1
   simp only [List.head?_cons, Option.some.injEq] at hhd; subst hhd
@@ -73,6 +73,7 @@ theorem dap_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
       · omega
       · subst hp5; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb; exact ⟨blk5, hb5, hrw5⟩
     have hInv' := dap_zlibInv hInv hhas hinv0 hinv' ⟨hacc'.2.2.2, hslk'⟩ htc heff hfoot' hNB
+      (hErr hInv.errnoReadable)
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r, mr, mb, (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect heff, fun b _ htm => ?_, (fun _ h => False.elim h), (fun _ ho => Or.inl ho), ?_,
       hInv'⟩

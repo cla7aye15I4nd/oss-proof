@@ -17,7 +17,7 @@ noncomputable def deflateParamsSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (fd : DapDeflateSpec prog gEnv m0 os0 userExt)
     (S : DapSymHyp prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateParams
-      (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0) :=
+      (DeflateParamsPre prog gEnv m0 os0) (DapPostE prog gEnv m0 os0) :=
   deflateParamsSpec_of h userExt fd (dap_frame prog gEnv m0 os0)
     (dapVC_of_tail4 h userExt fd (dapTail4_of h userExt fd S
       (dapInnerHyp_of h userExt fd (dapSlideHyp_of h userExt fd) (dapClearHyp_of h userExt fd))))

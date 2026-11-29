@@ -50,8 +50,9 @@ theorem dap_post_noop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m' : Mem} {os : OSState} {sp : Val} {lv st r : BitVec 32}
     (hpre : DeflateParamsPre prog gEnv m0 os0 m os [sp, .int .i32 lv, .int .i32 st]) (hr : r.toInt = -2)
     (hmu : MemBlocksUnchanged m m') (hlib' : LibGlobalsOk prog gEnv m0 os0 m' os) :
-    FrozenDeflateParamsPost prog gEnv m0 os0 m os [sp, .int .i32 lv, .int .i32 st] (.int .i32 r) m' os :=
-  dap_post_ofC (fl := lv) (frozenDeflatePost_noop' ((dap_pre_iff (fl := lv)).1 hpre) hr hmu hlib').toC
+    DapPostE prog gEnv m0 os0 m os [sp, .int .i32 lv, .int .i32 st] (.int .i32 r) m' os :=
+  ⟨dap_post_ofC (fl := lv) (frozenDeflatePost_noop' ((dap_pre_iff (fl := lv)).1 hpre) hr hmu hlib').toC,
+   fun he => he.congr (hmu.2 _)⟩
 
 theorem dap_ctr_chk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -76,10 +77,10 @@ def dapStmts : List AnnStmt :=
 /-- Function-level continuation of `deflateParams` (as produced by `vcFn_nonVoid`). -/
 def dapKF (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)
     (args : List Val) : ContPost :=
-  { normal := fun s' => FrozenDeflateParamsPost prog gEnv m0 os0 m os args .undef s'.exitFn s'.os
+  { normal := fun s' => DapPostE prog gEnv m0 os0 m os args .undef s'.exitFn s'.os
     onBreak := fun _ => False
     onContinue := fun _ => False
-    onReturn := fun rv m' os' => FrozenDeflateParamsPost prog gEnv m0 os0 m os args rv m' os' }
+    onReturn := fun rv m' os' => DapPostE prog gEnv m0 os0 m os args rv m' os' }
 
 /-- Block-level continuation (exit of the outer body block with 3 parameter registers). -/
 def dapKB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState)

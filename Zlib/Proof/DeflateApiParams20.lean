@@ -19,7 +19,7 @@ structure DapR7 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m m1 m2 :
     (sb : BlockId) (soff : Int64) (lv st lv' : BitVec IntKind.i32.bits) (dw : DeflateWitness) : Prop where
   pre : DeflateParamsPre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st]
   post1 : ∃ r0 : BitVec 32,
-    FrozenDeflateParamsPost prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r0) m1 os
+    DapPostE prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r0) m1 os
   inv1 : DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw
   slk1 : DeflateRestSlack prog.tags m1 dw
   lib2 : LibGlobalsOk prog gEnv m0 os0 m2 os

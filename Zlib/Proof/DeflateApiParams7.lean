@@ -36,7 +36,7 @@ def dapFlushThen : AnnStmt :=
 /-- Facts after a flush that did not return early: `deflate`'s post, `avail_in = 0`, and the S6c test 0. -/
 def DapAfterFlush (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mc m1 : Mem) (os : OSState)
     (sb : BlockId) (soff : Int64) (dw : DeflateWitness) : Prop :=
-  ∃ r : BitVec IntKind.i32.bits, r.toInt ≠ -2 ∧
+  ∃ r : BitVec IntKind.i32.bits, r.toInt ≠ -2 ∧ (ErrnoReadable mc os → ErrnoReadable m1 os) ∧
     DeflatePostW prog gEnv m0 os0 mc os [.ptr sb soff, .int .i32 5] (.int .i32 r) m1 os ∧
     readNatField? prog.tags m1 (.ptr sb soff) "z_stream_s" "avail_in" = some 0 ∧
     ∃ (ss look : Nat) (bs : Int),

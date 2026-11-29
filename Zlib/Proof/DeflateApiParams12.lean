@@ -166,9 +166,30 @@ theorem dap_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       ((readField?_congr_block _ hS).trans hno2) ((readNatField?_congr_block _ hS).trans hao2)
       ((readNatField?_congr_block _ hSd).symm.trans hao2') b hb
 
+theorem dapE_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
+    (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
+    (hpo : DapPostE prog gEnv m0 os0 m os args rv m1 os') :
+    DapPostE prog gEnv m0 os0 m os args rv m2 os' :=
+  ⟨dap_ext hle hblks hpo.1, fun h0 => (hpo.2 h0).congr (hblks _)⟩
+
+theorem dapE_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m)
+    (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
+    (hpre : DeflateParamsPre prog gEnv m0 os0 m_clean os args)
+    (hpo : DapPostE prog gEnv m0 os0 m os args rv m_after os') :
+    DapPostE prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+  refine ⟨dap_drop hslot hstk hpre hpo.1, fun h0 => ?_⟩
+  have hos : os' = os := hpo.1.1.1
+  subst hos
+  have hnot : os'.errnoBlk ∉ bs := hslot.not_mem_of_isSome (by obtain ⟨b, hb, _⟩ := h0; simp [hb])
+  have hA := hpo.2 (h0.congr (hslot.agree _ hnot))
+  exact hA.congr (dropBlks_blocks_not_mem _ _ hnot)
+
 /-- `DapFrame` is proved. -/
 theorem dap_frame (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : DapFrame prog gEnv m0 os0 :=
-  ⟨dap_heff, dap_ext, dap_drop⟩
+  ⟨fun hslot hpre hpo => dap_heff hslot hpre hpo.1, dapE_ext, dapE_drop⟩
 
 /-- The `deflateParams_safe` field; remaining: `DapTail4`, `DapSafeObl`. -/
 theorem deflateParams_safe_of_tail4' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

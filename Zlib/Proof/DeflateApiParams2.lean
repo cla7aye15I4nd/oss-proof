@@ -9,7 +9,8 @@ import Zlib.Proof.DeflateWinSlide
 
 * `dapSpecs h userExt fd`: `deflateStateCheck`, `deflate` (the spec parameter `fd`, in the type concluded
   by `deflateSpecW_of_tail27`), `slide_hash` (`slideHashSpec`), `memset` (`zmemzero` in `CLEAR_HASH`).
-* `DapVC`: the body VC against the frozen `DeflateParamsPre` / `FrozenDeflateParamsPost`.
+* `DapVC`: the body VC against the frozen `DeflateParamsPre` and `DapPostE` (`FrozenDeflateParamsPost` plus the
+  errno clause `ErrnoReadable m os → ErrnoReadable m' os'`, needed by the `ZlibInv` bridge).
 * `DapFrame`: the framing obligations of `FrozenCallSpec.of_vcFn_localEffect`; `mono` is proved here
   (`dap_mono`, from `dm_mono` through `dap_pre_iff`).
 * `DapSafeObl`: the `ZlibInv` bridge (contract `requires` ⇒ `DeflateParamsPre`; post ⇒ `ensures` +
@@ -26,6 +27,13 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 abbrev DapDeflateSpec (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler) : Type :=
   FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
     (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0)
+
+/-- `FrozenDeflateParamsPost` plus the errno clause. The `ZlibInv` bridge needs it: the internal
+`deflate(strm, Z_BLOCK)` may write `next_out`, which may be the errno block; the clause comes from the last
+conjunct of `FrozenDeflatePost` (`fd`). -/
+def DapPostE (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenDeflateParamsPost prog gEnv m0 os0 m os args ret m' os' ∧ (ErrnoReadable m os → ErrnoReadable m' os')
 
 /-- Callee environment of `deflateParams`. -/
 noncomputable def dapSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -53,7 +61,7 @@ def DapVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (fd : DapDeflateSpec prog gEnv m0 os0 userExt) : Prop :=
   vcFn prog zlibPointerConfig (dapSpecs h userExt fd) deflateTU_fn_deflateParams dapAnn
-    (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0)
+    (DeflateParamsPre prog gEnv m0 os0) (DapPostE prog gEnv m0 os0)
 
 /-- `DeflateParamsPre` is `DeflatePre` with the `flush` slot replaced by `[level, strategy]`. -/
 theorem dap_pre_iff {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
@@ -81,23 +89,23 @@ theorem dap_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨sp, lv, st, rfl⟩ := dap_pre_args hpre
   exact (dap_pre_iff (fl := lv)).2 (dm_mono hslot ((dap_pre_iff (fl := lv)).1 hpre))
 
-/-- Named hypothesis: the remaining framing obligations for `FrozenDeflateParamsPost`
+/-- Named hypothesis: the remaining framing obligations for `DapPostE`
 (the analogues of `dm_heff`, `frozenDeflatePost_ext`, `dm_drop`). -/
 structure DapFrame (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop where
   heff : ∀ {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
     StackSlotExt bs m_clean m → DeflateParamsPre prog gEnv m0 os0 m_clean os args →
-    FrozenDeflateParamsPost prog gEnv m0 os0 m os args rv m' os' →
+    DapPostE prog gEnv m0 os0 m os args rv m' os' →
     ∃ mr mb a f, LocalEffect m m' os os' mr mb a f ∧ (∀ x ∈ bs, ¬ TouchesBlock mr x ∧ ¬ mb x)
   ext : ∀ {m0' m1 m2 : Mem} {os0' os' : OSState} {args : List Val} {rv : Val},
     m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
-    FrozenDeflateParamsPost prog gEnv m0 os0 m0' os0' args rv m1 os' →
-    FrozenDeflateParamsPost prog gEnv m0 os0 m0' os0' args rv m2 os'
+    DapPostE prog gEnv m0 os0 m0' os0' args rv m1 os' →
+    DapPostE prog gEnv m0 os0 m0' os0' args rv m2 os'
   drop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
     StackSlotExt bs m_clean m →
     (∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0) →
     DeflateParamsPre prog gEnv m0 os0 m_clean os args →
-    FrozenDeflateParamsPost prog gEnv m0 os0 m os args rv m_after os' →
-    FrozenDeflateParamsPost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os'
+    DapPostE prog gEnv m0 os0 m os args rv m_after os' →
+    DapPostE prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os'
 
 /-- Named hypothesis: the `ZlibInv` pre/post bridge for `deflateParams` (cf. `DeflateSafeObl`). -/
 structure DapSafeObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userWrite : BlockSet) :
@@ -111,7 +119,7 @@ structure DapSafeObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (user
     ZlibInv prog gEnv m0 os0 v owned m os →
     deflateParams_contract.pre prog.tags owned v m args →
     Zlib.Spec.ArgsWellTyped prog deflateParams_contract.paramTys false args →
-    FrozenDeflateParamsPost prog gEnv m0 os0 m os args ret m' os' →
+    DapPostE prog gEnv m0 os0 m os args ret m' os' →
     ∃ cv,
       (if deflateTU_fn_deflateParams.retTy.isVoid = true then cv = .void
         else Sem.castVal m' deflateTU_fn_deflateParams.retTy ret = some cv) ∧
@@ -132,10 +140,10 @@ noncomputable def deflateParamsSpec_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (fd : DapDeflateSpec prog gEnv m0 os0 userExt)
     (hfr : DapFrame prog gEnv m0 os0) (hvc : DapVC h userExt fd) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflateParams
-      (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0) :=
+      (DeflateParamsPre prog gEnv m0 os0) (DapPostE prog gEnv m0 os0) :=
   FrozenCallSpec.of_vcFn_localEffect (dapSpecs h userExt fd)
     deflateTU_fn_deflateParams dapAnn
-    (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0)
+    (DeflateParamsPre prog gEnv m0 os0) (DapPostE prog gEnv m0 os0)
     h.prog_fns_deflateParams dapAnn_erase
     (fun p hp => by
       simp [deflateTU_fn_deflateParams] at hp

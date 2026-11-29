@@ -25,7 +25,7 @@ theorem dap_por_post {mI m m' : Mem} {b : BlockId} {off : Int64} {len : Nat}
   ⟨fun blk0 hb0 => let ⟨blk1, hb1, r⟩ := h.1 blk0 hb0; ⟨blk1, heq.trans hb1, r⟩,
    fun blk0 hb0 => let ⟨blk1, hb1, r⟩ := h.2 blk0 hb0; ⟨blk1, heq.trans hb1, r⟩⟩
 
-theorem dap_post_comp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+theorem dap_post_comp0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 m3 : Mem} {os : OSState} {sb : BlockId} {soff : Int64} {lv st r : BitVec 32} {dw : DeflateWitness}
     (hpre : DeflateParamsPre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st])
     (hpo : FrozenDeflateParamsPost prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st]
@@ -152,5 +152,42 @@ theorem dap_post_comp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact hfoot _ _ dw2 nO2 aO2 aO2' rfl hinv2 hno2 hao2 ((rN _).symm.trans hao2') b (Or.inl ht)
     · exact hfoot _ _ dw2 nO2 aO2 aO2' rfl hinv2 hno2 hao2 ((rN _).symm.trans hao2') b (Or.inr hm)
     · right; left; rcases hm with rfl | rfl | rfl <;> simp [DeflateWitness.ownedList]
+
+/-- The `errno` block is not an owned (heap) block of the deflate state. -/
+theorem dap_errno_ne_owned {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {strm : Val} {dw : DeflateWitness} (hlib : LibGlobalsOk prog gEnv m0 os0 m os)
+    (hinv : DeflateStateInv prog.tags gEnv m strm dw) {b : BlockId} (hb : b ∈ dw.ownedList) :
+    b ≠ os.errnoBlk := by
+  intro he
+  subst he
+  obtain ⟨blk, h1, hk, _⟩ := hinv.owned_heap _ hb
+  obtain ⟨e, h2, _, _, _, hk2⟩ := hlib.2.2.errnoValid
+  rw [h1] at h2; cases h2; rw [hk] at hk2; cases hk2
+
+/-- `dap_post_comp0` for `DapPostE`: the change `m1 → m3` touches only owned blocks, never the errno block. -/
+theorem dap_post_comp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m1 m3 : Mem} {os : OSState} {sb : BlockId} {soff : Int64} {lv st r : BitVec 32} {dw : DeflateWitness}
+    (hpre : DeflateParamsPre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st])
+    (hpo : DapPostE prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st]
+      (.int .i32 r) m1 os)
+    (hinv1 : DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw)
+    (heff : LocalEffect m1 m3 os os [] (fun b => b = dw.stBid ∨ b = dw.headBid ∨ b = dw.prevBid)
+      (fun _ => False) (fun _ => False))
+    (hinv3 : DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw) (hslk3 : DeflateRestSlack prog.tags m3 dw)
+    (hgz : readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" =
+      readField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "gzhead")
+    (hwrap : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "wrap" =
+      readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "wrap")
+    (hlib3 : LibGlobalsOk prog gEnv m0 os0 m3 os) (r' : BitVec 32) :
+    DapPostE prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r') m3 os := by
+  refine ⟨dap_post_comp0 hpre hpo.1 hinv1 heff hinv3 hslk3 hgz hwrap hlib3 r', fun he => ?_⟩
+  have hlib1 : LibGlobalsOk prog gEnv m0 os0 m1 os := hpo.1.1.2.1
+  have hne : ∀ b ∈ dw.ownedList, b ≠ os.errnoBlk := fun b hb => dap_errno_ne_owned hlib1 hinv1 hb
+  refine ErrnoReadable.of_osLocalEffect (hpo.2 he) (LocalEffect.to_osLocalEffect heff) (touchesBlock_nil _)
+    ?_ id (fun _ => rfl)
+  rintro (h | h | h)
+  · exact hne _ (by simp [DeflateWitness.ownedList]) h.symm
+  · exact hne _ (by simp [DeflateWitness.ownedList]) h.symm
+  · exact hne _ (by simp [DeflateWitness.ownedList]) h.symm
 
 end Zlib.Proof.DeflateApiParams

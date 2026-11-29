@@ -153,7 +153,7 @@ theorem dap_nhl_pre {m mc m' : Mem} {S : BlockSet}
   fun x blk hx hk => by rw [← hb x]; exact h x blk hx hk
 
 /-- `FrozenDeflateParamsPost` from a pre-memory with the same blocks. -/
-theorem dap_post_pre_mu {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+theorem dap_post_pre_mu0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m mc m' : Mem} {os os' : OSState} {args : List Val} {ret : Val}
     (hmu : MemBlocksUnchanged m mc)
     (hpo : FrozenDeflateParamsPost prog gEnv m0 os0 mc os args ret m' os') :
@@ -181,6 +181,14 @@ theorem dap_post_pre_mu {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     subst hp
     exact hfoot sb soff dw nO aO aO' rfl (DeflateApi.DeflateStateInv.congr_all hb hinv)
       ((readField?_congr_block _ (hb sb)).trans hno) ((readNatField?_congr_block _ (hb sb)).trans hao) hao' x hx
+
+/-- `DapPostE` from a pre-memory with the same blocks. -/
+theorem dap_post_pre_mu {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m mc m' : Mem} {os os' : OSState} {args : List Val} {ret : Val}
+    (hmu : MemBlocksUnchanged m mc)
+    (hpo : DapPostE prog gEnv m0 os0 mc os args ret m' os') :
+    DapPostE prog gEnv m0 os0 m os args ret m' os' :=
+  ⟨dap_post_pre_mu0 hmu hpo.1, fun he => hpo.2 (he.congr (hmu.2 _))⟩
 
 theorem dap_ctr_deflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

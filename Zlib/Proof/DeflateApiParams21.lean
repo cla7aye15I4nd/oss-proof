@@ -58,7 +58,7 @@ theorem dap_level0_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
       have := (dap_cfg_func_family k (by omega) 0 (by omega) hfn).1
       omega
   · obtain ⟨ss, bs, _, rss, rbs, rlk, _, he, _⟩ := dap_after_flush_facts (DeflateApi.DeflateStateInv.congr_all hmu.2 hinv) hinv1 hA
-    obtain ⟨r, _, hpoW, _⟩ := hA
+    obtain ⟨r, _, _, hpoW, _⟩ := hA
     have hc := S.post mc os sb soff r m1 dw hpoW hinv1
     refine ⟨dap_symZero_of_eq hc rss rbs he, fun lk bs' h1 h2 => ?_⟩
     rw [rlk] at h1; rw [rbs] at h2; injection h1 with e1; injection h2 with e2; subst e1 e2; omega

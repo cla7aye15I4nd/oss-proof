@@ -18,7 +18,7 @@ def DapPostImp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userWrite 
     ZlibInv prog gEnv m0 os0 v owned m os →
     deflateParams_contract.pre prog.tags owned v m args →
     Zlib.Spec.ArgsWellTyped prog deflateParams_contract.paramTys false args →
-    FrozenDeflateParamsPost prog gEnv m0 os0 m os args ret m' os' →
+    DapPostE prog gEnv m0 os0 m os args ret m' os' →
     ∃ cv,
       (if deflateTU_fn_deflateParams.retTy.isVoid = true then cv = .void
         else Sem.castVal m' deflateTU_fn_deflateParams.retTy ret = some cv) ∧

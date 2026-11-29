@@ -62,7 +62,7 @@ theorem dap_rf_i64 {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {stg f
   unfold readField?; simp only [hfl, bind, Option.bind]; exact hrv
 
 /-- The `deflateParams` post does not constrain the return value of a non-null stream. -/
-theorem dap_post_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+theorem dap_post_ret0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m' : Mem} {os os' : OSState} {sp : Val} {lv st r : BitVec 32}
     (hpo : FrozenDeflateParamsPost prog gEnv m0 os0 m os [sp, .int .i32 lv, .int .i32 st] (.int .i32 r) m' os')
     (hnn : sp ≠ .null) (r' : BitVec 32) :
@@ -72,6 +72,14 @@ theorem dap_post_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rcases hor with ⟨h1, _⟩ | h2
   · injection hargs with e1 _; subst e1; exact absurd h1 hnn
   · exact Or.inr h2
+
+/-- `dap_post_ret0` for `DapPostE`. -/
+theorem dap_post_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m' : Mem} {os os' : OSState} {sp : Val} {lv st r : BitVec 32}
+    (hpo : DapPostE prog gEnv m0 os0 m os [sp, .int .i32 lv, .int .i32 st] (.int .i32 r) m' os')
+    (hnn : sp ≠ .null) (r' : BitVec 32) :
+    DapPostE prog gEnv m0 os0 m os [sp, .int .i32 lv, .int .i32 st] (.int .i32 r') m' os' :=
+  ⟨dap_post_ret0 hpo.1 hnn r', hpo.2⟩
 
 theorem dap_toInt_ofInt64 {a : Int} (h0 : -(2 ^ 62 : Int) ≤ a) (h1 : a < 2 ^ 62) :
     (BitVec.ofInt 64 a).toInt = a := by
@@ -171,6 +179,7 @@ theorem dapFlushBlock_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [fd.post_eq] at hpo
   have e5 : (BitVec.ofInt IntKind.i32.bits 5) = (5 : BitVec IntKind.i32.bits) := by decide
   rw [e5] at hpo
+  have hErr := hpo.2.2
   replace hpo := hpo.1
   obtain ⟨hos', _, sp1, fl1, r, hargs1, hret, _⟩ := hpo.1.1
   subst hret hos'
@@ -181,8 +190,8 @@ theorem dapFlushBlock_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   intro _ hbv; subst hbv
   rw [vcDeclList_nil_mk]
   dsimp only
-  have hpost : FrozenDeflateParamsPost prog gEnv m0 os0 m os' [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r) m' os' :=
-    dap_post_pre_mu hmu (dap_post_ofC hpo.1)
+  have hpost : DapPostE prog gEnv m0 os0 m os' [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r) m' os' :=
+    dap_post_pre_mu hmu ⟨dap_post_ofC hpo.1, hErr⟩
   rw [vcStmtListGen_cons_mk]
   try simp only [List.contains_nil, List.any_cons, List.any_nil, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
   rw [vcStmtGen_ifStmt_none_mk, vcExprR_binary_mk, vcExprR_var_mk]
@@ -255,7 +264,7 @@ theorem dapFlushBlock_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         have hr2 : r.toInt ≠ -2 := fun hc => hr (by rw [hrI, hc]; decide)
         have hzero : (ss : Int) - bs + look = 0 := by rw [← hw]; decide
         exact ⟨fun hc => absurd rfl hc,
-          fun _ => ⟨m', rfl, Or.inr ⟨r, hr2, hpo, hai', ss, look, bs, rss, rbs, rlook, hzero⟩⟩⟩
+          fun _ => ⟨m', rfl, Or.inr ⟨r, hr2, hErr, hpo, hai', ss, look, bs, rss, rbs, rlook, hzero⟩⟩⟩
       · refine vcBranch_int_ne_zero hw0 ?_
         refine ⟨fun _ => ?_, fun hc => absurd (by decide) hc⟩
         vc_steps

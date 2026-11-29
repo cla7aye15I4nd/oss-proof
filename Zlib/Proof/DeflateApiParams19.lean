@@ -20,14 +20,14 @@ theorem dap_mid_basics {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hmu : MemBlocksUnchanged m mc) (hlibc : LibGlobalsOk prog gEnv m0 os0 mc os)
     (hmid : (m1 = mc ∧ DapNoFlush prog m dw st k lv') ∨ DapAfterFlush prog gEnv m0 os0 mc m1 os sb soff dw) :
     (∃ r0 : BitVec 32,
-      FrozenDeflateParamsPost prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r0) m1 os) ∧
+      DapPostE prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r0) m1 os) ∧
     DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw ∧ DeflateRestSlack prog.tags m1 dw ∧
     LibGlobalsOk prog gEnv m0 os0 m1 os := by
   have hinvc : DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw := DeflateApi.DeflateStateInv.congr_all hmu.2 hinv
-  rcases hmid with ⟨rfl, _⟩ | ⟨r, _, hpoW, _⟩
+  rcases hmid with ⟨rfl, _⟩ | ⟨r, _, hErrW, hpoW, _⟩
   · have hslk : DeflateRestSlack prog.tags m dw := dap_pre_slack ((dap_pre_iff (fl := lv)).1 hpre) hinv
     exact ⟨⟨BitVec.ofInt 32 (-2), dap_post_noop hpre (by decide) hmu hlibc⟩, hinvc, hslk.congr_block (hmu.2 _), hlibc⟩
-  · refine ⟨⟨r, dap_post_pre_mu hmu (dap_post_ofC hpoW.1)⟩, ?_⟩
+  · refine ⟨⟨r, dap_post_pre_mu hmu ⟨dap_post_ofC hpoW.1, hErrW⟩⟩, ?_⟩
     obtain ⟨⟨_, hlib1, _, _, _, hargs, _, hor⟩, _⟩ := hpoW.1
     injection hargs with eh _; subst eh
     rcases hor with ⟨hbad, _⟩ | ⟨_, _, dw', _, _, _, _, _, _, _, _, _, _, e, hinv0, hinv', _, _, _, _, _, _, _, _, _,

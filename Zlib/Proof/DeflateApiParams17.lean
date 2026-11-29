@@ -18,7 +18,7 @@ structure DapR8 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m m1 m2 :
     (sb : BlockId) (soff : Int64) (lv st lv' : BitVec IntKind.i32.bits) (dw : DeflateWitness) : Prop where
   pre : DeflateParamsPre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st]
   post1 : ∃ r0 : BitVec 32,
-    FrozenDeflateParamsPost prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r0) m1 os
+    DapPostE prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r0) m1 os
   inv1 : DeflateStateInv prog.tags gEnv m1 (.ptr sb soff) dw
   slk1 : DeflateRestSlack prog.tags m1 dw
   lib2 : LibGlobalsOk prog gEnv m0 os0 m2 os
@@ -114,7 +114,7 @@ theorem dap_final_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h3mid : MidBytesEq m2 m3 dw.stBid)
     (h3heap : HeapRwBlock m3 dw.stBid 5968 8)
     (h3lib : LibGlobalsOk prog gEnv m0 os0 m3 os) (r : BitVec 32) :
-    FrozenDeflateParamsPost prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r) m3 os := by
+    DapPostE prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 lv, .int .i32 st] (.int .i32 r) m3 os := by
   have hok_s := zStreamLayoutOK_of_init h
   have hnd : [dw.stBid, dw.winBid, dw.prevBid, dw.headBid, dw.pbufBid].Nodup := R.inv1.1.1
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnd
@@ -148,7 +148,7 @@ theorem dap_final_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rcases hst with hbad | ⟨sb0, soff0, dw0, _, _, _, _, _, _, hpt0, htc, hinvm, _, _, _, _, _, _, _, hsbo, _⟩
   · cases hbad
   injection hpt0 with e1 e2; subst e1 e2
-  obtain ⟨⟨_, _, _, _, _, _, hargs, _, hor⟩, _⟩ := hpo1
+  obtain ⟨⟨_, _, _, _, _, _, hargs, _, hor⟩, _⟩ := hpo1.1
   injection hargs with eh _; subst eh
   rcases hor with ⟨hbad, _⟩ | ⟨_, _, dw', _, _, _, _, _, _, _, _, e, hinv0, hinv', _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, hpor, _⟩
@@ -221,9 +221,10 @@ theorem dap_final_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hN13 _ (by decide)] at f1 f2 f3 f8 f9; rw [hI13 _ (by decide)] at f4 f6 f7 f10 f11
     rw [hI2 _ (by decide), R.lv2] at f5; injection f5 with e5; subst e5
     obtain ⟨_, _, _, l1, _, _, _, _, _, rl1, _⟩ := R.inv1.1.2.2.2.2.2.2.2.2.2.2.2.1
-    obtain ⟨a1, a2, _, a4, a5, a6, a7, a8, a9, a10, a11⟩ :=
+    obtain ⟨a1, a2, _, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩ :=
       R.slk1 sn se ss bs l1 bv ma pl ml stt lf f1 f2 f3 f4 rl1 f6 f7 f8 f9 f10 f11
-    exact ⟨a1, a2, fun h0 => R.i3 h0 sn f1, a4, a5, a6, a7, a8, a9, a10, a11⟩
+    exact ⟨a1, a2, fun h0 => R.i3 h0 sn f1, a4, a5, a6, a7, a8, a9, a10, a11,
+      fun h => (hN13 _ (by decide)).trans (a12 h)⟩
   exact dap_post_comp R.pre hpo1c R.inv1 heff13 hinv3 hslk3 (hrf13 _ (by decide)) (hI13 _ (by decide)) h3lib r
 
 end Zlib.Proof.DeflateApiParams
