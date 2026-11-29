@@ -100,6 +100,7 @@ theorem ZlibInv.add_deflate_stream_local
     exact ⟨fun h => h.elim Or.inr Or.inl, fun h => h.elim Or.inr Or.inl⟩
   have hownf : OwnedFresh m owned owned' := fun b hb =>
     ((hown'_iff b).mp hb).imp id fun hmem => (hiw_fresh b hmem).1
+  have hsb_ne_err := hInv.ne_errno_of_zstream hsb_tc
   rcases hsb_tc with ⟨_, _, sblk0, hpeq0, hsblk0, hsperm0, _, _⟩
   cases hpeq0
   have hm0_ok : ∀ b, (m0.blocks b).isSome = true → b ≠ os0.errnoBlk →
@@ -185,6 +186,7 @@ theorem ZlibInv.add_deflate_stream_local
         simp only [ClientView.addStream, PtrBlock, List.mem_cons] at hbk'
         rcases hbk' with h | h
         · cases h; exact ⟨sblk0, hsblk0, hsperm0⟩
-        · exact absurd h hold)⟩
+        · exact absurd h hold)
+      (Or.inl (errno_fp_single (mb := fun _ => False) hsb_ne_err id))⟩
 
 end Zlib.Proof.DeflateApi

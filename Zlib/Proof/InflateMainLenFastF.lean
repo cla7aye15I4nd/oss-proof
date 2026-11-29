@@ -169,6 +169,7 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
   have hleA := hc1.out_buf.1
   have hpoN : ooff2.toInt.toNat = oo.toInt.toNat + (ctx.availOut0 - rv.left) := by omega
   have hcB := hcA.step_out_mut hmB hno hA (by omega) (by omega) hsomeB
+    (fun he => absurd (he.trans hcA.frame.errno_eq) (ctx.out_ne_errno_big (by have := hc.left_le; have := hc.out_le; omega) hno))
   -- reads of the three new state fields
   have rMD : Sem.readVal ctx.prog.tags m' ctx.iw.stBid (Int64.ofNat 8) (.int .u32) =
       some (.int .u32 (BitVec.ofNat 32 md')) := by

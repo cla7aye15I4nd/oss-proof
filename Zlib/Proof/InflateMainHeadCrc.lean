@@ -83,7 +83,7 @@ theorem IfCore.step_hbuf_mut {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : I
   exact
     { regs_eq := hc.regs_eq
       stack_eq := hc.stack_eq
-      frame := hc.frame.step_memMutRange hmut hsome (Or.inr (Or.inr (Or.inr (Or.inl hstk))))
+      frame := hc.frame.step_memMutRange (herr := (fun he => absurd he (hc.frame.stk_ne_errno hstk))) hmut hsome (Or.inr (Or.inr (Or.inr (Or.inl hstk))))
       sb_tc := Zlib.Proof.Infback.TypedCell.congr_block hsb hc.sb_tc
       base := hbase
       ret_ty := hc.ret_ty

@@ -177,7 +177,8 @@ theorem ZlibInv.inflate_step
     (heff : LocalEffect m m' os os mr mb alloced (fun _ => False))
     (htouch : ∀ b, (TouchesBlock mr b ∨ mb b) → b = sb ∨ b ∈ iw.ownedList ∨ W b)
     (hW : ∀ b, W b → ¬ owned b ∧ (∀ b' k, (b', k) ∈ v.streams → b ≠ b') ∧
-      ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw) :
+      ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
+    (hWerr : W os.errnoBlk → ErrnoReadable m' os) :
     ∃ owned',
       (∀ b, owned' b → owned b ∨ alloced b) ∧
       (∀ b, alloced b → owned' b) ∧
@@ -423,6 +424,16 @@ theorem ZlibInv.inflate_step
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
-      (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))⟩
+      (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))
+      (by
+        by_cases hWe : W os.errnoBlk
+        · exact Or.inr (hWerr hWe)
+        · have hno : ∀ b, (TouchesBlock mr b ∨ mb b) → b ≠ os.errnoBlk := by
+            intro b hb he; subst he
+            rcases htouch _ hb with h | h | h
+            · exact hInv.stream_ne_errno hhas h.symm
+            · exact hInv.owned_ne_errno (hsw0_own _ (by simpa [StreamWit.ownedList] using h)) rfl
+            · exact hWe h
+          exact Or.inl ⟨fun ht => hno _ (Or.inl ht) rfl, fun hm => hno _ (Or.inr hm) rfl⟩)⟩
 
 end Zlib.Proof.InflateMain

@@ -245,7 +245,8 @@ theorem ZlibInv.remove_deflate_stream
       (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun x hx => by
         have hx' : x ∈ (v.removeStream (.ptr sb 0)).streams := hx
         simp only [ClientView.removeStream, PtrBlock, List.mem_filter] at hx'
-        exact hx'.1))⟩
+        exact hx'.1))
+      (Or.inl (errno_fp_single (mb := fun _ => False) (hInv.stream_ne_errno hhas) id))⟩
 
 
 /-- End-to-end public API safety (`ContractSafe`) for `Zlib.Deflate.deflateEnd_contract`. -/

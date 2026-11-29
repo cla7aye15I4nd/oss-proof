@@ -69,7 +69,8 @@ theorem ifp_post_unchanged {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       fun b h => h.elim, fun b blk hn hs => by rw [hbl b, hn] at hs; cases hs⟩,
     ⟨(fun h => by cases h),
     fun sb soff iw nextOut availOut availOut' _ _ _ _ _ =>
-      ⟨fun b h => by rcases h with h | h; exact absurd h (hnt b); exact h.elim, fun b h => h.elim⟩⟩⟩,
+      ⟨fun b h => by rcases h with h | h; exact absurd h (hnt b); exact h.elim, fun b h => h.elim⟩,
+    fun h0 => h0.congr (hbl _)⟩⟩,
     fun sb' soff' msg' hh hm' => Or.inl (by
       simp only [List.head?_cons, Option.some.injEq] at hh
       rw [← hh] at hm' ⊢
@@ -94,7 +95,7 @@ theorem ifp_post_null {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     ⟨hnb, rfl, fun b _ _ _ _ => hbl b, fun b blk _ h _ => by rcases h with h | h; exact absurd h (hnt b); exact h.elim,
       fun b h => h.elim, fun b blk hn hs => by rw [hbl b, hn] at hs; cases hs⟩,
     fun _ => ⟨rfl, fun _ h => h, fun _ h => h⟩,
-    fun sb soff iw nextOut availOut availOut' h => by cases h⟩,
+    fun sb soff iw nextOut availOut availOut' h => (by cases h), fun h0 => h0.congr (hbl _)⟩,
     fun sb soff msg' hargs => by simp at hargs⟩
 
 end Zlib.Proof.InflateMain

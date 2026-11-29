@@ -651,7 +651,7 @@ theorem inflateGetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
           exact Or.inr ⟨sb, 0, iw, hb, hoff, rfl, rfl, hsw_inv,
             ⟨hb, hoff, hblk, rfl, ‹_›⟩, hhb_not_own, hne_hb_sb,
             fun hm => hnot_sb (hsw_own sb hm), hfr⟩)
-    (fun v owned m os args ret m' os' hInv hcp hawt _ hmodStream hpo => ?_)
+    (fun v owned m os args ret m' os' hInv hcp hawt hdo hmodStream hpo => ?_)
   obtain ⟨strm, head, rfl, _, _⟩ := argsWellTyped_2 hawt
   dsimp only [CallSpec.toSafeSpec] at hpo; rw [fspec.post_eq] at hpo
   rcases hpo with ⟨hos_eq, _, strm1, head1, r, hargs1, rfl, hpost_or⟩
@@ -684,7 +684,7 @@ theorem inflateGetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         have hms := hmodStream hb k hbk (by simp [Zlib.Inflate.inflateGetHeader_contract, writes, PtrBlock])
         simp [PtrBlock] at hms; exact hne_hb_sb hms.2.symm
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
-        ZlibInv.mut_user_blocks hInv heff
+        ZlibInv.mut_user_blocks (hmr_err := (errno_fp_single (mb := fun _ => False) (fun he => hdo (.ptr hb ho) (by simp) hb rfl (Or.inl he)) id).1) hInv heff
           (fun rg hrg => by simp at hrg; subst hrg; exact ⟨hblk, hhb, hhp⟩)
           (fun b ⟨rg, hrg, hrb⟩ => by simp at hrg; subst hrg; subst hrb; exact hdisj_h hb rfl)
           hhb_not_stream
@@ -2470,10 +2470,12 @@ theorem inflateCopy_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         by simp [Zlib.Inflate.inflateCopy_contract]; intro h0; exact False.elim (h0 rfl), hInv'⟩
     · have heff0 : LocalEffect m m' os os [(db, 0, 112)] (fun _ => False) (fun _ => False) (fun _ => False) := by
         simpa using heff
-      rcases htc_d with ⟨b_d, off_d, dblk, hpt_d, hdb0, hdp0, _, _⟩
+      rcases htc_d with ⟨b_d, off_d, dblk, hpt_d, hdb0, hdp0, hin_d, _⟩
       injection hpt_d with h1 h2; subst b_d off_d
+      have hdb_ne_e : db ≠ os.errnoBlk := hInv.ne_errno_of_inBounds hdb0 hin_d
+        (by have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init hInv.toAllProps).sizeEq; omega)
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
-        ZlibInv.mut_user_blocks hInv heff0
+        ZlibInv.mut_user_blocks (hmr_err := (errno_fp_single (mb := fun _ => False) hdb_ne_e id).1) hInv heff0
           (fun rg hrg => by simp at hrg; subst hrg; exact ⟨dblk, hdb0, hdp0⟩)
           (fun b hb => by rcases hb with ⟨rg, hrg, hrb⟩; simp at hrg; subst hrg; subst hrb; exact hdb_not_own)
           (fun b k hbk ht => by

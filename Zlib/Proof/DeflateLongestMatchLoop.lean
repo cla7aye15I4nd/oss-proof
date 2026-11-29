@@ -799,8 +799,8 @@ theorem lm_core_frame {tags : TypeEnv} {gEnv : Env}
   · rcases hinv.2.2.2.2.2.2.1 with ⟨ad, had⟩; exact ⟨ad, (readNatField?_congr_block tags hsb_eq).trans had⟩
   · exact (hrf_un "strm" (by decide)).trans hinv.2.2.2.2.2.2.2.1
   · rcases hinv.2.2.2.2.2.2.2.2.1 with ⟨st, hst, hm⟩; exact ⟨st, (hri_un "status" (by decide)).trans hst, hm⟩
-  · rcases hinv.2.2.2.2.2.2.2.2.2.1 with ⟨w, hw1, hlo, hhi⟩
-    exact ⟨w, (hri_un "wrap" (by decide)).trans hw1, hlo, hhi⟩
+  · rcases hinv.2.2.2.2.2.2.2.2.2.1 with ⟨w, hw1, hlo, hhi, hng⟩
+    exact ⟨w, (hri_un "wrap" (by decide)).trans hw1, hlo, hhi, fun h => (hri_un "status" (by decide)).trans (hng h)⟩
   · rcases hinv.2.2.2.2.2.2.2.2.2.2.1 with ⟨g, hg, h⟩; exact ⟨g, (hrf_un "gzhead" (by decide)).trans hg, h⟩
   · rcases hinv.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨gi, me, lf, lv, st, h1, h2, h2e, h3, h4, h4l, h4h, h5, h5l, h5h⟩
     exact ⟨gi, me, lf, lv, st, (hrn_un "gzindex" (by decide)).trans h1, (hrn_un "method" (by decide)).trans h2, h2e,

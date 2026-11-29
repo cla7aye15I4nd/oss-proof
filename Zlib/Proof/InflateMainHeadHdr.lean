@@ -296,7 +296,7 @@ theorem headIfStore_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
     refine ⟨fun _ => ?_, fun h => absurd (by decide) h⟩
     refine vc_head_store_i32 hfl_f hfo hfa (hrhsAll _ _ _ _ hc) hc hh htc (fun m' hmut => ?_)
     have hsome : (m.blocks hb).isSome = true := by rw [hbk]; rfl
-    refine hk _ (hc.step_head_mut hmut hhb hsome)
+    refine hk _ (hc.step_head_mut hmut hhb hsome (fun he => absurd he (hc.frame.headCell_ne_errno htc)))
       (hho.step_cell hptr hmut (by
         rcases hr with h | h
         · exact Or.inl (by omega)
@@ -657,7 +657,7 @@ theorem headIfStore_u64 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     refine ⟨fun _ => ?_, fun h => absurd (by decide) h⟩
     refine vc_head_store_u64 hfl_f hfo hfa (hrhsAll _ _ _ _ hc) hc hh htc (fun m' hmut => ?_)
     have hsome : (m.blocks hb).isSome = true := by rw [hbk]; rfl
-    refine hk _ (hc.step_head_mut hmut hhb hsome)
+    refine hk _ (hc.step_head_mut hmut hhb hsome (fun he => absurd he (hc.frame.headCell_ne_errno htc)))
       (hho.step_cell hptr hmut (by
         rcases hr with h | h
         · exact Or.inl (by omega)

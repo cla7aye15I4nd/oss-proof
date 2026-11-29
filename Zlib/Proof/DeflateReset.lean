@@ -423,7 +423,8 @@ theorem deflateStateInv_pending_frame {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem
   · rcases hc.2.2.2.2.2.2.1 with ⟨ad, had⟩; exact ⟨ad, hs_ad.trans had⟩
   · exact (hrf_un "strm" rfl).trans hc.2.2.2.2.2.2.2.1
   · rcases hc.2.2.2.2.2.2.2.2.1 with ⟨st, hst, hm⟩; exact ⟨st, (hri_un "status" rfl).trans hst, hm⟩
-  · rcases hc.2.2.2.2.2.2.2.2.2.1 with ⟨w, hw1, hlo, hhi⟩; exact ⟨w, (hri_un "wrap" rfl).trans hw1, hlo, hhi⟩
+  · rcases hc.2.2.2.2.2.2.2.2.2.1 with ⟨w, hw1, hlo, hhi, hng⟩
+    exact ⟨w, (hri_un "wrap" rfl).trans hw1, hlo, hhi, fun h => (hri_un "status" rfl).trans (hng h)⟩
   · rcases hc.2.2.2.2.2.2.2.2.2.2.1 with ⟨g, hg, h⟩; exact ⟨g, (hrf_un "gzhead" rfl).trans hg, h⟩
   · rcases hc.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨gi, me, lf, lv, st, h1, h2, h2e, h3, h4, h4l, h4h, h5, h5l, h5h⟩
     exact ⟨gi, me, lf, lv, st, (hrn_un "gzindex" rfl).trans h1, (hrn_un "method" rfl).trans h2, h2e,
@@ -668,7 +669,16 @@ theorem flushPending_zero_post {prog : Prog} {gEnv : Env} {m0 m m1 : Mem} {os0 o
     (readNatField?_congr_block prog.tags hsb1).trans r_ao,
     hp0, hp1, hbv0, hbv1, hbv_eq, hbb_un, ?_⟩,
     sb, soff, dw, nextOut, availOut, pend, bv, [], fun b => b = dw.stBid ∨ (8 ≤ bv ∧ b = dw.pbufBid),
-    rfl, hinv, r_no, r_ao, hp0, hbv0, heff, ?_⟩
+    rfl, hinv, r_no, r_ao, hp0, hbv0, heff, ?_, fun h0 => by
+      obtain ⟨eblk, heb, _, _, _, hek⟩ := hlib1.2.2.errnoValid
+      have hne_st : os.errnoBlk ≠ dw.stBid := fun he => by
+        obtain ⟨b0, hb0, hk0, _⟩ := hinv1.1.2.1
+        rw [← he, heb] at hb0; cases hb0; rw [hek] at hk0; cases hk0
+      have hne_pb : os.errnoBlk ≠ dw.pbufBid := fun he => by
+        obtain ⟨b0, hb0, hk0, _⟩ := hinv1.1.owned_heap dw.pbufBid (by simp [DeflateWitness.ownedList])
+        rw [← he, heb] at hb0; cases hb0; rw [hek] at hk0; cases hk0
+      have hs0 : (m.blocks os.errnoBlk).isSome = true := by obtain ⟨b, hb, _⟩ := h0; rw [hb]; rfl
+      exact h0.congr (hfp1.1 _ hs0 (fun hA => hA.elim hne_st (fun h => hne_pb h.2)))⟩
   · dsimp only
     rw [hlen0']
     refine ⟨by omega, by rw [hp_eq]; omega, fun hz => pendingOut_zero_of_inv hinv1 hp1 hz,

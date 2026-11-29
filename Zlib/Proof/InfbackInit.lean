@@ -226,6 +226,7 @@ theorem ZlibInv.add_inflateBack_stream
     exact ⟨fun h => h.elim Or.inr Or.inl, fun h => h.elim Or.inr Or.inl⟩
   have hownf : OwnedFresh m owned owned' := fun b hb =>
     ((hown'_iff b).mp hb).imp id fun heq => by rw [heq]; exact hst_fresh.1
+  have hsb_ne_err := hInv.ne_errno_of_zstream hsb_tc
   rcases hsb_tc with ⟨_, _, sblk0, hpeq0, hsblk0, hsperm0, _, _⟩; cases hpeq0
   have hm0_ok : ∀ b, (m0.blocks b).isSome = true → b ≠ os0.errnoBlk →
       ¬ TouchesBlock [(sb, 0, 112)] b ∧ ¬ False ∧ ¬ False := by
@@ -298,7 +299,8 @@ theorem ZlibInv.add_inflateBack_stream
         simp only [ClientView.addStream, PtrBlock, List.mem_cons] at hbk'
         rcases hbk' with h | h
         · cases h; exact ⟨sblk0, hsblk0, hsperm0⟩
-        · exact absurd h hold)⟩
+        · exact absurd h hold)
+      (Or.inl (errno_fp_single (mb := fun _ => False) hsb_ne_err id))⟩
 
 private theorem mem_flatMap_filter_ib {α β : Type _} [DecidableEq α]
     {f : α → List β} {l : List α} {p : α → Bool} {x : β}
@@ -471,7 +473,8 @@ theorem ZlibInv.remove_inflateBack_stream
       (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun x hx => by
         have hx' : x ∈ (v.removeStream (.ptr sb 0)).streams := hx
         simp only [ClientView.removeStream, PtrBlock, List.mem_filter] at hx'
-        exact hx'.1))⟩
+        exact hx'.1))
+      (Or.inl (errno_fp_single (mb := fun _ => False) (hInv.stream_ne_errno hhas) id))⟩
 
 /-- Preserve `ZlibInv` across a pure mutation of a non-stream, non-owned writable caller block `sb`. -/
 theorem ZlibInv.mut_user_block_infback
@@ -482,7 +485,8 @@ theorem ZlibInv.mut_user_block_infback
     (hsb : m.blocks sb = some sblk) (hsperm : sblk.perm = .rw)
     (hsb_not_own : ¬ owned sb)
     (hno_stream : ∀ k, ¬ v.hasStream (.ptr sb 0) k)
-    (heff : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun _ => False) (fun _ => False)) :
+    (heff : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun _ => False) (fun _ => False))
+    (hsb_ne_err : sb ≠ os.errnoBlk) :
     ZlibInv prog gEnv m0 os0 v owned m' os := by
   rcases hInv with ⟨hBase, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
   have hInv : ZlibInv prog gEnv m0 os0 v owned m os :=
@@ -531,6 +535,7 @@ theorem ZlibInv.mut_user_block_infback
     hown (fun p hp => hunt_sw p hp trivial) (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
       (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))
+      (Or.inl (errno_fp_single (mb := fun _ => False) hsb_ne_err id))
 
 /-! ## 2. `inflateBackInit_` Proof & `ContractSafe` -/
 
@@ -1658,8 +1663,9 @@ theorem inflateBackInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         by simp [Zlib.Infback.inflateBackInit__contract, hr_nz],
         hInv.roExt hro_n⟩
     · have heff_p := hptr_eff sb rfl
+      have hsb_ne_e := hInv.ne_errno_of_zstream htc0
       rcases htc0 with ⟨_, _, sblk0, hpt, hsb0, hp0, _, _⟩; cases hpt
-      have hInv' := ZlibInv.mut_user_block_infback hInv hsb0 hp0 (hdisj0 sb rfl) hno_st heff_p
+      have hInv' := ZlibInv.mut_user_block_infback hInv hsb0 hp0 (hdisj0 sb rfl) hno_st heff_p hsb_ne_e
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
         [(sb, 0, 112)], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
         LocalEffect.to_osLocalEffect heff_p,

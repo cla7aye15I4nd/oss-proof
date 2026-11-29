@@ -147,7 +147,8 @@ theorem ifCallPostG_of_unchanged (ctx : IfCtx) {m' : Mem} {r : BitVec 32}
       fun b h => h.elim, fun b blk hn hs => by rw [hbl b, hn] at hs; cases hs⟩,
     ⟨(fun h => by cases h),
     fun sb soff iw nextOut availOut availOut' _ _ _ _ _ =>
-      ⟨fun b h => by rcases h with h | h; exact absurd h (hnt b); exact h.elim, fun b h => h.elim⟩⟩⟩,
+      ⟨fun b h => by rcases h with h | h; exact absurd h (hnt b); exact h.elim, fun b h => h.elim⟩,
+    fun h0 => h0.congr (hbl _)⟩⟩,
     fun sb soff msg' hh hm' => Or.inl (by cases hh; rwa [readField?_congr_block _ (hbl _)] at hm')⟩
   · rcases hsh with h | ⟨mb0, mblk0, rfl, hmb, hk, hp, ⟨b, off, len, hp', hlen⟩⟩
     · exact Or.inl h

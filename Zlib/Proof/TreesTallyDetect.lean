@@ -956,7 +956,8 @@ private theorem deflateStateInvCore_after_tally
     let ⟨ad, h1⟩ := had_f; ⟨ad, (readNatField?_congr_block prog.tags hsb_eq).trans h1⟩,
     (hrf_un "strm" (by decide)).trans hstrm_f,
     let ⟨st, h1, h2⟩ := hstat_f; ⟨st, (hrif_un "status" (by decide)).trans h1, h2⟩,
-    let ⟨wr, h1, h2⟩ := hwrap_f; ⟨wr, (hrif_un "wrap" (by decide)).trans h1, h2⟩,
+    let ⟨wr, h1, h2, h3, h4⟩ := hwrap_f;
+      ⟨wr, (hrif_un "wrap" (by decide)).trans h1, h2, h3, fun h => (hrif_un "status" (by decide)).trans (h4 h)⟩,
     let ⟨gz, h1, h2⟩ := hgzhd_f; ⟨gz, (hrf_un "gzhead" (by decide)).trans h1, h2⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hsym_inv'⟩
   · rcases hcfg_f with ⟨g1, g2, g3, g4, g5, f1, f2, f3, f4, f5, rest⟩

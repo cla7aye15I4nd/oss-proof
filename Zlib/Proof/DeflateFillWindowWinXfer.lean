@@ -105,7 +105,7 @@ theorem fwWin_transfer {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : BlockId}
       Sem.readVal tags m' dw.stBid (Int64.ofNat offN) (.ptr el) = Sem.readVal tags m dw.stBid (Int64.ofNat offN) (.ptr el) :=
     fun offN el h1 h2 => hR offN _ h1 (by rw [sizeofTy_ptr]; exact h2)
   rcases hcore with ⟨hnd, hst_rw, r_state, r_zalloc, r_zfree, ⟨op, r_op, hop⟩, ⟨ad, r_ad⟩, r_strm,
-    ⟨status, r_status, hstatus⟩, ⟨wrap, r_wrap, hwr1, hwr2⟩, ⟨gzhd, r_gzhd, hgz⟩,
+    ⟨status, r_status, hstatus⟩, ⟨wrap, r_wrap, hwr1, hwr2, hwr3⟩, ⟨gzhd, r_gzhd, hgz⟩,
     ⟨gzidx, method, lastFlush, level, strategy, r_gzidx, r_method, hmeth, r_lf, r_lvl, hl1, hl2, r_strat, hs1, hs2⟩,
     hwg, hpg, hsd, hlmc, harr1, harr2, harr3, harr4, harr5, _, hsym⟩
   rcases hwg with ⟨wbits, wsize0, wmask, winSize, r_wb, r_ws0, r_wm, r_wsz, h9, h15, hws_eq, hwm_eq, hwinsz, r_win,
@@ -142,7 +142,7 @@ theorem fwWin_transfer {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : BlockId}
       by rw [stm.2.1]; exact hstal⟩,
     (hSF _).trans r_state, (hSF _).trans r_zalloc, (hSF _).trans r_zfree, ⟨op, (hSF _).trans r_op, hop⟩,
     ⟨ad, (hSN _).trans r_ad⟩, (hF _ (by decide)).trans r_strm,
-    ⟨status, (hI _ (by decide)).trans r_status, hstatus⟩, ⟨wrap, (hI _ (by decide)).trans r_wrap, hwr1, hwr2⟩,
+    ⟨status, (hI _ (by decide)).trans r_status, hstatus⟩, ⟨wrap, (hI _ (by decide)).trans r_wrap, hwr1, hwr2, fun hn => (hI _ (by decide)).trans (hwr3 hn)⟩,
     ⟨gzhd, (hF _ (by decide)).trans r_gzhd, hgz⟩,
     ⟨gzidx, method, lastFlush, level, strategy, (hN _ (by decide)).trans r_gzidx, (hN _ (by decide)).trans r_method,
       hmeth, (hI _ (by decide)).trans r_lf, (hI _ (by decide)).trans r_lvl, hl1, hl2,

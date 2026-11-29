@@ -55,7 +55,7 @@ theorem tl_core_step_here {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfSt
   exact
     { regs_eq := hc.regs_eq
       stack_eq := hc.stack_eq
-      frame := hc.frame.step_memMutRange hmut hsome (Or.inr (Or.inr (Or.inr (Or.inl hhere_stk))))
+      frame := hc.frame.step_memMutRange (herr := (fun he => absurd he (hc.frame.stk_ne_errno hhere_stk))) hmut hsome (Or.inr (Or.inr (Or.inr (Or.inl hhere_stk))))
       sb_tc := Zlib.Proof.Infback.TypedCell.congr_block hsb_eq hc.sb_tc
       base := hbase
       ret_ty := hc.ret_ty

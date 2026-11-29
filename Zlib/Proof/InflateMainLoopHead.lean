@@ -127,7 +127,9 @@ theorem IfEntryMemOK.frame {ctx : IfCtx} {mH : Mem} (h : IfEntryMemOK ctx mH) :
   obtain ⟨c1, c2, c3⟩ := h.cells
   refine ⟨h.lib, h.nb, rfl, fun b hs hnw => ?_, ifh_por_eq (h.eq_of_mIn (by rw [hsb0]; rfl) ctx.sb_ne_st),
     h.st_meta, fun ob oo hpos hno => ?_, fun b blk hn hs => Or.inl (h.new b hn (by rw [hs]; rfl)), ?_,
-    fun b hb => ?_, fun b hn hs => h.ge b (h.new b hn hs)⟩
+    fun b hb => ?_, fun b hn hs => h.ge b (h.new b hn hs),
+    fun h0 => h0.congr (h.eq_of_mIn (by obtain ⟨eblk, heb, _⟩ := ctx.hlib0.2.2.errnoValid; rw [heb]; rfl)
+      (fun he => (ctx.hfresh _ ctx.st_mem_owned).2 (he.symm.trans ctx.hlib0.2.2.errnoBlkEq)))⟩
   · exact h.eq_of_mIn hs (fun he => hnw (he ▸ Or.inr (Or.inl ctx.st_mem_owned)))
   · obtain ⟨⟨_, _, wblk, hptr, hwb, _, _⟩, hdisj⟩ := ctx.out_writable hpos
     rw [hno] at hptr; cases hptr

@@ -267,7 +267,11 @@ theorem rkReadyObl_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨b_sld, b_sdd, b_sbld, g1, g2, g3, d1, d2, d3, d4, d5, d6⟩ := hdescT
   have hadG : readNatField? prog.tags mG (.ptr sb soff) "z_stream_s" "adler" = some ad.toNat := by
     rw [hnatA]; exact pa.rk.sh.s1.readNatField?_u64 (fld := "adler") rfl (by deflate_schema_field_tac) had rfl
-  refine ⟨hallocG, ⟨ad.toNat, hadG⟩, ?_, ?_,
+  have hwrG : readIntField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "wrap" = some wv :=
+    (ri (hGA "wrap" (hn4 _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide))
+      (by decide))).trans (pa.rk.sh.s2.readIntField?_i32 (fld := "wrap") rfl (by deflate_schema_field_tac)
+        pa.vwrap (toInt_small_dr wv hwvlo hwvhi))
+  refine ⟨hallocG, ⟨ad.toNat, hadG⟩, ?_, ?_, ?_,
     ⟨lb, pbs, 0, 0, 0, se, 0, 0, 0, 0, 0, pblk, hlbG, (rn (hrfG "pending_buf_size" (by decide))).trans r2,
       (hrfG "pending_buf" (by decide)).trans r3, ?_, ?_, (hrfG "sym_buf" (by decide)).trans r6, hsnG,
       (rn (hrfG "sym_end" (by decide))).trans r8, holG, hslG, hbbG, readIntField?_zero_of_nat_dr hbvG,
@@ -287,6 +291,9 @@ theorem rkReadyObl_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases hst' with rfl | rfl <;> decide
   · intro s bvv hs hbv _
     have := Option.some.inj (hbv.symm.trans (readIntField?_zero_of_nat_dr hbvG)); subst this; decide
+  · intro w hw hneg
+    have := Option.some.inj (hw.symm.trans hwrG); subst this
+    exfalso; rw [pa.hwv] at hneg; split at hneg <;> omega
   · exact (hGA "pending_out" (hn4 _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide))
       (by decide)).trans (pa.rk.sh.s2.readField?_eq (fld := "pending_out") rfl (by deflate_schema_field_tac)
         pa.vals2.po)

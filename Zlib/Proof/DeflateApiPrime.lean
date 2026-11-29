@@ -167,6 +167,7 @@ theorem ZlibInv.mut_deflate_owned
         (fun hm => hdisj_sg gw.gzBid
           (List.mem_flatMap.mpr ⟨(sb, .deflate dw), hsw0_mem, by simpa [StreamWit.ownedList] using hm⟩)
           (List.mem_flatMap.mpr ⟨gw, hgw, by simp [GzWitness.ownedList]⟩)) id)) (noNewStreams (fun _ h => h))
+      (Or.inl ⟨touchesBlock_nil _, (fun h => hInv.owned_ne_errno (hsw0_own _ (by simpa [StreamWit.ownedList] using h)) rfl)⟩)
 
 
 /-- Post-state shape of `deflatePrime` (mutates `internal_state` and `pending_buf`). -/

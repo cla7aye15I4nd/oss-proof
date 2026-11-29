@@ -2148,7 +2148,8 @@ def DeflateStateInvCore (tags : TypeEnv) (gEnv : Env) (m : Mem)
   readField? tags m s "internal_state" "strm" = some strmPtr ∧
   (∃ status, readIntField? tags m s "internal_state" "status" = some status ∧
     status ∈ ([42, 57, 69, 73, 91, 103, 113, 666] : List Int)) ∧
-  (∃ wrap, readIntField? tags m s "internal_state" "wrap" = some wrap ∧ -2 ≤ wrap ∧ wrap ≤ 2) ∧
+  (∃ wrap, readIntField? tags m s "internal_state" "wrap" = some wrap ∧ -2 ≤ wrap ∧ wrap ≤ 2 ∧
+    (wrap < 0 → readIntField? tags m s "internal_state" "status" = some 666)) ∧
   (∃ gzhd, readField? tags m s "internal_state" "gzhead" = some gzhd ∧
     (gzhd = .null ∨ ∃ hb hoff, gzhd = .ptr hb hoff)) ∧
   (∃ gzidx method lastFlush level strategy,
@@ -2487,7 +2488,7 @@ def DeflateStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem)
 /-- `internal_state` fields read by `DeflateRestSlack`. -/
 def restSlackFields : List String :=
   ["sym_next", "sym_end", "strstart", "block_start", "level", "bi_valid",
-   "match_available", "prev_length", "match_length", "status", "last_flush"]
+   "match_available", "prev_length", "match_length", "status", "last_flush", "lookahead"]
 
 /-- At-rest slack of a live `deflate` stream (I1–I9). It holds at every public-API boundary
 (carried by `StreamStateInv` and the public `deflate*` pre/postconditions) and at block-function
@@ -2513,6 +2514,8 @@ and inside `deflatePrime`'s bit loop it is false.
   (`deflate_slow` defers only when the new match is longer);
 * (I10) `-2 ≤ last_flush ≤ 5` (writers: `deflateResetKeep` `-2`, `deflate` a validated flush value or `-1`,
   `deflateCopy` a copy; so `RANK(old_flush)` cannot overflow);
+* (I12) `status = FINISH_STATE → lookahead = 0` (every `finish_*` return follows the main loop's `lookahead == 0`
+  exit; level 0 has `lookahead = 0`; `deflateSetDictionary` ends with `lookahead = 0`);
 * (I11) `status ∈ {INIT_STATE, FINISH_STATE} → match_available = 0 ∧ block_start = strstart ∧ sym_next = 0`
   (`INIT_STATE` only after `deflateReset`'s `lm_init`; `FINISH_STATE` only after a block function returned
   `finish_started` / `finish_done`, i.e. after `FLUSH_BLOCK(s, 1)` or `deflate_stored`'s last block; no block
@@ -2540,13 +2543,14 @@ def DeflateRestSlack (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
     (matchAvail = 0 → prevLen < 3) ∧
     (matchAvail = 1 → 3 ≤ prevLen → prevLen < matchLen) ∧
     (-2 ≤ lastFlush ∧ lastFlush ≤ 5) ∧
-    ((status = 42 ∨ status = 666) → matchAvail = 0 ∧ blockStart = (strstart : Int) ∧ symNext = 0)
+    ((status = 42 ∨ status = 666) → matchAvail = 0 ∧ blockStart = (strstart : Int) ∧ symNext = 0) ∧
+    (status = 666 → readNatField? tags m s "internal_state" "lookahead" = some 0)
 
 theorem DeflateRestSlack.congr_block {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     (hst : m2.blocks dw.stBid = m1.blocks dw.stBid) (h : DeflateRestSlack tags m1 dw) :
     DeflateRestSlack tags m2 dw := by
   intro a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
-  simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+  simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 ⊢
   exact h a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
 
 /-- `DeflateRestSlack` transfers along any memory change that keeps the ten fields it reads. -/
@@ -2568,6 +2572,7 @@ theorem DeflateRestSlack.of_fields {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateW
   rw [hf "match_length" (by simp [restSlackFields])] at h9
   rw [hf "status" (by simp [restSlackFields])] at h10
   rw [hf "last_flush" (by simp [restSlackFields])] at h11
+  unfold readNatField?; rw [hf "lookahead" (by simp [restSlackFields])]
   exact h a b c d e f g k l n o h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
 
 /-- Constructor of `DeflateRestSlack` from concrete field values. -/
@@ -2588,7 +2593,8 @@ theorem DeflateRestSlack.of_vals {tags : TypeEnv} {m : Mem} {dw : DeflateWitness
     (hI3 : lv = 0 → sn = 0) (hI4 : bv < 8)
     (hI5 : sn ≠ 0 → bs < (ss : Int)) (hI6 : ma = 1 → bs < (ss : Int)) (hI7 : st < 113 → sn = 0)
     (hI8 : ma = 0 → pl < 3) (hI9 : ma = 1 → 3 ≤ pl → pl < ml) (hI10 : -2 ≤ lf ∧ lf ≤ 5)
-    (hI11 : (st = 42 ∨ st = 666) → ma = 0 ∧ bs = (ss : Int) ∧ sn = 0) :
+    (hI11 : (st = 42 ∨ st = 666) → ma = 0 ∧ bs = (ss : Int) ∧ sn = 0)
+    (hI12 : st = 666 → readNatField? tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some 0) :
     DeflateRestSlack tags m dw := by
   intro a b c d e f g k l n o g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11
   obtain rfl := Option.some.inj (g1.symm.trans h1)
@@ -2602,7 +2608,7 @@ theorem DeflateRestSlack.of_vals {tags : TypeEnv} {m : Mem} {dw : DeflateWitness
   obtain rfl := Option.some.inj (g9.symm.trans h9)
   obtain rfl := Option.some.inj (g10.symm.trans h10)
   obtain rfl := Option.some.inj (g11.symm.trans h11)
-  exact ⟨hI1, hI2, hI3, hI4, hI5, hI6, hI7, hI8, hI9, hI10, hI11⟩
+  exact ⟨hI1, hI2, hI3, hI4, hI5, hI6, hI7, hI8, hI9, hI10, hI11, hI12⟩
 
 /-- The pre-correction I2 (`strstart - block_start + 86 * (sym_end - sym_next) ≤ 2^30 + 1`) and the
 invariant bound follow from the corrected one (`match_available ∈ {0, 1}`). -/
@@ -2758,6 +2764,8 @@ def DeflateLmInitReady (tags : TypeEnv) (gEnv : Env) (m : Mem)
     readIntField? tags m s "internal_state" "status" = some status →
     readIntField? tags m s "internal_state" "bi_valid" = some biValid →
     status < 113 → biValid < 8) ∧
+  (∀ wrap, readIntField? tags m s "internal_state" "wrap" = some wrap → wrap < 0 →
+    readIntField? tags m s "internal_state" "status" = some 666) ∧
   (∃ litBuf pbufSize pOutOff pending symNext symEnd optLen staticLen biBuf biValid biUsed pblk,
     readNatField? tags m s "internal_state" "lit_bufsize" = some litBuf ∧
     readNatField? tags m s "internal_state" "pending_buf_size" = some pbufSize ∧
@@ -2810,7 +2818,7 @@ theorem DeflateStateInvCore.toAllocInv {tags : TypeEnv} {gEnv : Env} {m : Mem}
       k1, k2, k3, k4, _, _, _, _, _, _, _, _, pb1, pb2, pb3, pb4, pb5, _, _⟩,
     _, htr, hlt, hdt, hblt, hblc, hdep, _, _⟩
   subst hb5
-  exact ⟨hnd, hscr, hop, hwrap, hgzhd, hsc,
+  exact ⟨hnd, hscr, hop, (let ⟨w, r, a, b, _⟩ := hwrap; ⟨w, r, a, b⟩), hgzhd, hsc,
     ⟨wb, ws, wm, 2 * ws, hw1, hw2, hw3, hw4, hb1, hb2, hb3, hb4, Or.inr rfl,
       hwp, hwb, hpp, hpb, hpba, hpnp,
       ⟨ih, hb, hs, hm, hsh, hbl, f1, f2, f3, f4, f5, g1, g2, g3, g4, g5, g6, ‹ih < hs›, f13, f14, f15, f16, f17, f18, f19⟩,
@@ -3767,6 +3775,71 @@ theorem GzWriteRest.inClause {tP cX : Bool} {tags : TypeEnv} {gEnv : Env} {m : M
 def StreamsApartStrerror (v : ClientView) (os : OSState) : Prop :=
   ∀ b k, (b, k) ∈ v.streams → os.strerrorBlk ≠ some b
 
+/-- The `errno` cell holds an initialised `int` (its four bytes are concrete). Needed where the library reads
+`errno` with no preceding store in the same call (`gzread`'s tail `zstrerror()` with a stale `again`). -/
+def ErrnoReadable (m : Mem) (os : OSState) : Prop :=
+  ∃ blk, m.blocks os.errnoBlk = some blk ∧ ∀ i < 4, ∃ u : UInt8, blk.bytes i = .byte u
+
+/-- Bytes `[lo, hi)` of block `b` are concrete in `m`. -/
+def BytesConcAt (m : Mem) (b : BlockId) (lo hi : Nat) : Prop :=
+  ∀ blk, m.blocks b = some blk → ∀ i, lo ≤ i → i < hi → ∃ u : UInt8, blk.bytes i = .byte u
+
+theorem BytesConcAt.of_readable {m : Mem} {b : BlockId} {off : Int64} {n : Nat}
+    (h : Readable m (.ptr b off) n) : BytesConcAt m b off.toInt.toNat (off.toInt.toNat + n) := by
+  obtain ⟨b', off', blk, hp, hb, _, hby⟩ := h
+  injection hp with e1 e2; subst e1 e2
+  intro blk' hb' i h1 h2
+  rw [hb] at hb'; cases hb'
+  have := hby (i - off.toInt.toNat) (by omega)
+  rwa [show off.toInt.toNat + (i - off.toInt.toNat) = i by omega] at this
+
+theorem BytesConcAt.of_byte1 {m : Mem} {b : BlockId} {o : Nat}
+    (h : ∃ blk', m.blocks b = some blk' ∧ ∃ u, blk'.bytes o = .byte u) : BytesConcAt m b o (o + 1) := by
+  obtain ⟨blk', hb', u, hu⟩ := h
+  intro blk hb i h1 h2
+  rw [hb'] at hb; cases hb
+  exact ⟨u, by rw [show i = o by omega]; exact hu⟩
+
+theorem ErrnoReadable.congr {m m' : Mem} {os : OSState} (h : ErrnoReadable m os)
+    (heq : m'.blocks os.errnoBlk = m.blocks os.errnoBlk) : ErrnoReadable m' os :=
+  let ⟨blk, hb, hc⟩ := h; ⟨blk, heq.trans hb, hc⟩
+
+/-- `ErrnoReadable` across a byte-range write `[lo, hi)` of block `b` (`MemMutRange` shape, inlined):
+when `b` is the errno block the written bytes must be concrete. -/
+theorem ErrnoReadable.step_range {m m' : Mem} {os : OSState} {b : BlockId} {lo hi : Nat}
+    (h : ErrnoReadable m os) (hoth : ∀ x, x ≠ b → m'.blocks x = m.blocks x)
+    (hb : ∀ blk, m.blocks b = some blk → ∃ blk', m'.blocks b = some blk' ∧
+      ∀ i, (i < lo ∨ hi ≤ i) → blk'.bytes i = blk.bytes i)
+    (herr : b = os.errnoBlk → BytesConcAt m' b lo hi) : ErrnoReadable m' os := by
+  obtain ⟨blk, hbk, hc⟩ := h
+  by_cases he : b = os.errnoBlk
+  · subst he
+    obtain ⟨blk', hb', hby⟩ := hb blk hbk
+    refine ⟨blk', hb', fun i hi4 => ?_⟩
+    by_cases hin : lo ≤ i ∧ i < hi
+    · exact herr rfl blk' hb' i hin.1 hin.2
+    · rw [hby i (by omega)]; exact hc i hi4
+  · exact ⟨blk, (hoth _ (Ne.symm he)).trans hbk, hc⟩
+
+theorem ErrnoReadable.readVal {tags : TypeEnv} {m : Mem} {os : OSState} (h : ErrnoReadable m os)
+    {blk : Block} (hb : m.blocks os.errnoBlk = some blk) (hsz : blk.size = 4) (hal : blk.align = 4) :
+    ∃ e : BitVec 32, Sem.readVal tags m os.errnoBlk 0 (.int .i32) = some (.int .i32 e) := by
+  obtain ⟨blk', hb', hc⟩ := h
+  rw [hb] at hb'; cases hb'
+  obtain ⟨u0, h0⟩ := hc 0 (by decide)
+  obtain ⟨u1, h1⟩ := hc 1 (by decide)
+  obtain ⟨u2, h2⟩ := hc 2 (by decide)
+  obtain ⟨u3, h3⟩ := hc 3 (by decide)
+  have hal' : Mem.isAligned blk 0 4 = true := by
+    have hb0 := blk.baseAligned; rw [hal] at hb0; simp [Mem.isAligned, hb0]
+  have hrb : m.readBytes os.errnoBlk 0 4 = some [.byte u0, .byte u1, .byte u2, .byte u3] := by
+    simp [Mem.readBytes, hb, Mem.inBounds, hsz, List.range, List.range.loop, h0, h1, h2, h3]
+  unfold Sem.readVal
+  simp only [CTy.unqual, CTy.intKind?, hb, bind, Option.bind]
+  rw [show IntKind.i32.align = 4 from rfl, hal', show IntKind.i32.bytes = 4 from rfl, hrb]
+  simp only [guard, Mem.decodeInt, Mem.decodeInt.go]
+  exact ⟨_, rfl⟩
+
 /-! ## 4. Unified Library Invariant (`ZlibInv`) & Ownership Partition -/
 
 /-- Witness carrying the owned heap blocks of an external `z_stream` handle. -/
@@ -4253,7 +4326,8 @@ def ZlibInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       ∃ blk, m.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) ∧
     (∀ gb ∈ v.gzFiles, GzStrmMsgSafe prog.tags m os gb) ∧
     (∀ gb ∈ v.gzFiles, GzRest prog.tags m gb) ∧
-    StreamsApartStrerror v os
+    StreamsApartStrerror v os ∧
+    ErrnoReadable m os
 
 theorem ZlibInv.toBaseInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
@@ -4387,7 +4461,10 @@ theorem ZlibInv.init {globBase staticBase strBase : Nat → UInt64} {errnoBase :
     ?_, (fun _ hmem => by cases hmem), (fun _ hmem => by cases hmem),
     (fun _ hb => by rw [hall.base.strerror_none] at hb; cases hb),
     (fun _ hgb => by simp [ClientView.empty] at hgb), (fun _ hgb => by simp [ClientView.empty] at hgb),
-    (fun _ _ hs => by simp [ClientView.empty] at hs)⟩
+    (fun _ _ hs => by simp [ClientView.empty] at hs), ?_⟩
+  rotate_right
+  · obtain ⟨blk, hblk, _, _, _, _, hz⟩ := hall.base.errno_blk
+    exact ⟨blk, hblk, fun i _ => ⟨0, hz i⟩⟩
   · simp [allOwnedList]
   · intro b
     simp [allOwnedList]
@@ -4398,14 +4475,16 @@ theorem ZlibInv.clientFrame {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hcf : ClientFrame prog.tags m0 v owned m m' os os') :
     ZlibInv prog gEnv m0 os0 v owned m' os' := by
   rcases hinv with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart⟩
+    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart, herrno⟩
   have hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
       m'.blocks b = m.blocks b := by
     intro b blk hmb hbk hbp
     exact hcf.2.2.1 b (Or.inr (Or.inr (Or.inr (Or.inr ⟨blk, hmb, hbk, hbp⟩))))
   refine ⟨BaseInv.clientFrame hbase hcf, hall, hnon, hze0, streamWits, gzWits,
     hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_,
-    fun b k hbk => by rw [hcf.2.1]; exact hapart b k hbk⟩
+    fun b k hbk => by rw [hcf.2.1]; exact hapart b k hbk,
+    by obtain ⟨eb, heb, hc⟩ := herrno
+       exact ⟨eb, by rw [hcf.1, hcf.2.2.1 _ (Or.inr (Or.inl rfl))]; exact heb, hc⟩⟩
   rotate_left 3
   · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
     exact (hsafe gw.gzBid hgb).congr_block
@@ -4470,9 +4549,11 @@ theorem ZlibInv.roExt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hro : C99.Proof.ROExt m m') :
     ZlibInv prog gEnv m0 os0 v owned m' os := by
   rcases hinv with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart⟩
+    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart, herrno⟩
   refine ⟨BaseInv.roExt hbase hro, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_, hapart⟩
+    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_, hapart,
+    by obtain ⟨eb, heb, hc⟩ := herrno
+       exact ⟨eb, by rw [hro.2.1 _ (mem_lt_nextBlock heb)]; exact heb, hc⟩⟩
   rotate_left 3
   · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
     obtain ⟨blk, hblk, _⟩ := (hgz gw hg).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
@@ -4566,7 +4647,23 @@ theorem ZlibInv.gzReadRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem ZlibInv.strerrorApart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os) : StreamsApartStrerror v os :=
-  hinv.2.2.2.2.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.2
+  hinv.2.2.2.2.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.2.1
+
+/-- The `errno` cell holds an `int` at every library-valid state reached by the public API. -/
+theorem ZlibInv.errnoReadable {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) : ErrnoReadable m os :=
+  hinv.2.2.2.2.choose_spec.choose_spec.2.2.2.2.2.2.2.2.2.2.2
+
+/-- `errno` reads as an `int` (the form of `hEr`), at the program's errno block. -/
+theorem ZlibInv.errnoInt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) :
+    ∃ e : BitVec 32, Sem.readVal prog.tags m os0.errnoBlk 0 (.int .i32) = some (.int .i32 e) := by
+  obtain ⟨eblk, heblk, hsz, hal, _, _⟩ := hinv.toBaseInv.errnoValid
+  have he := hinv.toBaseInv.errnoBlkEq
+  rw [← he]
+  exact hinv.errnoReadable.readVal heblk hsz hal
 
 /-- The bridge side condition on newly registered streams, for calls registering none. -/
 theorem noNewStreams {v v' : ClientView} {m : Mem} (h : ∀ x ∈ v'.streams, x ∈ v.streams) :
@@ -9053,7 +9150,8 @@ def DeflateBlockPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     0 ≤ flush.toInt ∧ flush.toInt ≤ 5 ∧
     TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧
-    (∃ status, readIntField? prog.tags m sPtr "internal_state" "status" = some status ∧ 113 ≤ status) ∧
+    (∃ status, readIntField? prog.tags m sPtr "internal_state" "status" = some status ∧ 113 ≤ status ∧
+      status ≠ 666) ∧
     (∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) ∧
     (∃ to_, readNatField? prog.tags m strmPtr "z_stream_s" "total_out" = some to_) ∧
     ((∃ lvl, readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ lvl ≤ 0) ∨
@@ -9119,7 +9217,7 @@ def DeflateBlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           (readNatField? prog.tags m' sPtr "internal_state" "strstart").map Nat.cast) ∧
       availIn' = 0 ∧ look' = 0 ∧ mav' = 0) ∧
     (r.toInt = 2 ∨ r.toInt = 3 →
-      mav' = 0 ∧ readNatField? prog.tags m' sPtr "internal_state" "sym_next" = some 0 ∧
+      mav' = 0 ∧ look' = 0 ∧ readNatField? prog.tags m' sPtr "internal_state" "sym_next" = some 0 ∧
       readIntField? prog.tags m' sPtr "internal_state" "block_start" =
         (readNatField? prog.tags m' sPtr "internal_state" "strstart").map Nat.cast) ∧
     (r.toInt = 1 → flush.toInt ≠ 0 ∧ flush.toInt ≠ 4) ∧

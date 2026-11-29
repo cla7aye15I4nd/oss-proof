@@ -6,8 +6,8 @@ namespace Zlib.Proof
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
-theorem OSLocalEffect.of_writeVal_errno {m m' : Mem} {os : OSState} {off : Int64} {ty : CTy} {v : Val}
-    (hw : Sem.writeVal m os.errnoBlk off ty v = some m') :
+theorem OSLocalEffect.of_writeVal_errno {m m' : Mem} {os : OSState} {v : BitVec 32}
+    (hw : Sem.writeVal m os.errnoBlk 0 (.int .i32) (.int .i32 v) = some m') :
     OSLocalEffect m m' os os [] (fun _ => False) (fun _ => False) (fun _ => False) := by
   refine ⟨Nat.le_of_eq (writeVal_nextBlock hw).symm, rfl, id, Or.inl rfl,
     fun x _ _ _ _ hne _ => writeVal_blocks_ne hw hne, fun x _ _ _ htm _ _ => ?_, fun eblk he _ _ => ?_,
@@ -16,7 +16,10 @@ theorem OSLocalEffect.of_writeVal_errno {m m' : Mem} {os : OSState} {off : Int64
     · cases h
     · exact h
   · obtain ⟨_, _, hb'⟩ := writeVal_blocks_eq he hw
-    exact ⟨_, hb', ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+    refine ⟨_, hb', ⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ _ _ => ?_⟩
+    obtain ⟨_, _, _, b0, b1, hb0, _, _, hb1, hwa⟩ := writeBytes_spec (writeVal_int_writeBytes he hw)
+    rw [hb'] at hb1; cases hb1
+    exact hwa.concrete_i32
   · exfalso
     by_cases hxe : x = os.errnoBlk
     · subst hxe; obtain ⟨_, _, hb'⟩ := writeVal_blocks_eq hx hw; rw [hb'] at hx'; cases hx'

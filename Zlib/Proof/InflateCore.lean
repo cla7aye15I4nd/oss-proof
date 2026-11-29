@@ -1927,9 +1927,10 @@ theorem inflateInit2__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         hInv.roExt (LocalEffect.to_roExt_empty heff_n)⟩
     · have heff_p : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun _ => False) (fun _ => False) := by
         simpa using (hptr_eff sb 0 rfl).1
+      have hsb_ne_e := hInv.ne_errno_of_zstream htc0
       rcases htc0 with ⟨_, _, sblk0, hp, hsb0, hp0, _, _⟩; cases hp
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
-        ZlibInv.mut_user_blocks hInv heff_p
+        ZlibInv.mut_user_blocks (hmr_err := (errno_fp_single (mb := fun _ => False) hsb_ne_e id).1) hInv heff_p
           (fun rg hrg => by simp at hrg; subst hrg; exact ⟨sblk0, hsb0, hp0⟩)
           (fun b hb => by rcases hb with ⟨rg, hrg, hrb⟩; simp at hrg; subst hrg; subst hrb; exact hdisj0 sb rfl)
           (fun b k hbk ht => by
@@ -2325,9 +2326,10 @@ theorem inflateInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         hInv.roExt (LocalEffect.to_roExt_empty heff_n)⟩
     · have heff_p : LocalEffect m m' os os [(sb, 0, 112)] (fun _ => False) (fun _ => False) (fun _ => False) := by
         simpa using hptr_eff sb 0 rfl
+      have hsb_ne_e := hInv.ne_errno_of_zstream htc0
       rcases htc0 with ⟨_, _, sblk0, hp, hsb0, hp0, _, _⟩; cases hp
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
-        ZlibInv.mut_user_blocks hInv heff_p
+        ZlibInv.mut_user_blocks (hmr_err := (errno_fp_single (mb := fun _ => False) hsb_ne_e id).1) hInv heff_p
           (fun rg hrg => by simp at hrg; subst hrg; exact ⟨sblk0, hsb0, hp0⟩)
           (fun b hb => by rcases hb with ⟨rg, hrg, hrb⟩; simp at hrg; subst hrg; subst hrb; exact hdisj0 sb rfl)
           (fun b k hbk ht => by

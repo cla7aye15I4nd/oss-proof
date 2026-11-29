@@ -318,7 +318,7 @@ theorem frozenGzReadStepPost_of_gzOnly {prog : Prog} {gEnv : Env} {m0 : Mem} {os
   have hfp_gen : ∀ A : BlockSet, (∀ b, ¬ A b → b ≠ gw.gzBid ∧ b ≠ os.errnoBlk) → FramePreserved m m' A := fun A hA =>
     OSLocalEffect.to_framePreserved heff (fun b _ hna => let ⟨h1, h2⟩ := hA b hna; ⟨hnt b h1, id, id, h2, fun _ => rfl⟩) (fun _ _ _ hf => hf)
   obtain ⟨eblk, heblk, hesz, heal, heperm, hekind⟩ := hlib.2.2.errnoValid
-  obtain ⟨eblk', heblk', hmeta⟩ := heff.2.2.2.2.2.2.1 eblk heblk id (fun _ => rfl)
+  obtain ⟨eblk', heblk', hmeta, _⟩ := heff.2.2.2.2.2.2.1 eblk heblk id (fun _ => rfl)
   have hlib' : LibGlobalsOk prog gEnv m0 os0 m' os :=
     LibGlobalsOk.of_framePreserved hlib (hfp_gen (fun b => b = gw.gzBid ∨ b = os.errnoBlk) (fun b hb => not_or.mp hb))
       (fun b hm0 hne hc => hc.elim

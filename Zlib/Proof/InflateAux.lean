@@ -409,7 +409,8 @@ theorem ZlibInv.update_inflate_stream_alloc
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v hnd_all'
       (fun _ => Iff.rfl) hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
-      (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))⟩
+      (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))
+      (Or.inl ⟨touchesBlock_nil _, (fun h => hInv.owned_ne_errno (hsw0_own _ (by simpa [StreamWit.ownedList] using h)) rfl)⟩)⟩
 
 /-- `ZlibInv` update for adding a brand-new `inflate` stream `(sb, .inflate iw)` whose owned blocks
 were all freshly allocated (`alloced = fun b => b ∈ iw.ownedList`). Covers `inflateInit2_`,
@@ -473,6 +474,7 @@ theorem ZlibInv.add_inflate_stream
     exact ⟨fun h => h.elim Or.inr Or.inl, fun h => h.elim Or.inr Or.inl⟩
   have hownf : OwnedFresh m owned owned' := fun b hb =>
     ((hown'_iff b).mp hb).imp id fun hmem => (hiw_fresh b hmem).1
+  have hsb_ne_err := hInv.ne_errno_of_zstream hsb_tc
   rcases hsb_tc with ⟨_, _, sblk0, hpeq0, hsblk0, hsperm0, _, _⟩
   cases hpeq0
   have hm0_ok : ∀ b, (m0.blocks b).isSome = true → b ≠ os0.errnoBlk →
@@ -557,7 +559,8 @@ theorem ZlibInv.add_inflate_stream
         simp only [ClientView.addStream, PtrBlock, List.mem_cons] at hbk'
         rcases hbk' with h | h
         · cases h; exact ⟨sblk0, hsblk0, hsperm0⟩
-        · exact absurd h hold)⟩
+        · exact absurd h hold)
+      (Or.inl (errno_fp_single (mb := fun _ => False) hsb_ne_err id))⟩
 
 /-- `ZlibInv` update for removing a closed `inflate` stream `(sb, .inflate iw)` whose owned blocks
 were all freed (`freed = fun b => b ∈ iw.ownedList`). Covers `inflateEnd`. -/
@@ -688,7 +691,8 @@ theorem ZlibInv.remove_inflate_stream
       (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun x hx => by
         have hx' : x ∈ (v.removeStream (.ptr sb 0)).streams := hx
         simp only [ClientView.removeStream, PtrBlock, List.mem_filter] at hx'
-        exact hx'.1))⟩
+        exact hx'.1))
+      (Or.inl (errno_fp_single (mb := fun _ => False) (hInv.stream_ne_errno hhas) id))⟩
 
 /-- `ZlibInv` preservation for caller-buffer mutations disjoint from `owned` and all live streams,
 optionally updating one live `inflate` stream's `iw.stBid`. Covers `inflateGetDictionary` and
@@ -705,7 +709,8 @@ theorem ZlibInv.mut_user_blocks
     (hmb_eq : ∀ b, mb b → ∃ sb iw, (sb, .inflate) ∈ v.streams ∧
       InflateStateInv prog.tags gEnv m (.ptr sb 0) iw ∧
       InflateStateInv prog.tags gEnv m' (.ptr sb 0) iw ∧
-      b = iw.stBid) :
+      b = iw.stBid)
+    (hmr_err : ¬ TouchesBlock mr os.errnoBlk) :
     ZlibInv prog gEnv m0 os0 v owned m' os := by
   rcases hInv with ⟨hBase, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
   have hInv : ZlibInv prog gEnv m0 os0 v owned m os :=
@@ -836,6 +841,11 @@ theorem ZlibInv.mut_user_blocks
     (fun gw hgw => hInv.gzRest_untouched (LocalEffect.to_osLocalEffect heff)
       (by rw [← hmg]; exact List.mem_map_of_mem hgw) (hgz gw hgw) (hgz_unt gw hgw _ (by simp [GzWitness.ownedList])))
     (noNewStreams (fun _ h => h))
+    (Or.inl ⟨hmr_err, fun hm => by
+      obtain ⟨_, iw, _, hiw, _, he⟩ := hmb_eq _ hm
+      obtain ⟨blk, hb, hk, _⟩ := hiw.1
+      obtain ⟨eblk, heb, _, _, _, hek⟩ := hInv.toBaseInv.errnoValid
+      rw [he, hb] at heb; cases heb; rw [hk] at hek; cases hek⟩)
 
 /-- Preserve `LibGlobalsOk` across a pure-range `LocalEffect` whose mutated ranges are all `.rw` blocks in `m`. -/
 theorem LibGlobalsOk.of_localEffect_rw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -2418,7 +2428,7 @@ theorem inflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
               rcases hm with hown_b | rfl
               · exact hdisj_dl b hpb_l (hsw_own b hown_b)
               · exact hpd_dl b hpb_l rfl)
-    (fun v owned m os args ret m' os' hInv hcp hawt _ hmodStream hpo => ?_)
+    (fun v owned m os args ret m' os' hInv hcp hawt hdo hmodStream hpo => ?_)
   obtain ⟨strm, dict, dlen, rfl, _, _, _⟩ := argsWellTyped_3 hawt
   dsimp only [CallSpec.toSafeSpec] at hpo; rw [fspec.post_eq] at hpo
   rcases hpo with ⟨rfl, _, strm1, dict1, dlen1, r, hargs1, rfl, hpost_or⟩
@@ -2456,7 +2466,7 @@ theorem inflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         simp [PtrBlock] at hms; exact hne_ds (by simp [PtrBlock, ← hrb, hms.2])
       · have hms := hmodStream rg.1 k hbk (by simp [Zlib.Inflate.inflateGetDictionary_contract, writes, PtrBlock, hrb])
         simp [PtrBlock] at hms; exact hpd_dl lb rfl (by simp [PtrBlock, ← hrb, hms.2])
-    have hInv' := ZlibInv.mut_user_blocks hInv heff hmr_rw hmr_not_own hmr_not_stream (fun _ h => False.elim h)
+    have hInv' := ZlibInv.mut_user_blocks (hmr_err := fun ⟨rg, hrg, hrb⟩ => by rcases hmr_ok rg hrg with ⟨x, xo, rfl, hx⟩ | ⟨x, xo, rfl, hx⟩ <;> exact hdo (.ptr x xo) (by simp) x rfl (Or.inl (hx ▸ hrb))) hInv heff hmr_rw hmr_not_own hmr_not_stream (fun _ h => False.elim h)
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       mr, (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect heff,

@@ -79,6 +79,86 @@ def dbS2_PrevMemObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop
       some (.int .u32 (BitVec.ofNat IntKind.u32.bits c1 + BitVec.ofNat IntKind.u32.bits 1)) →
     dbS2_PrevEmit prog gEnv m0 os0 m m12 os stBid flush look sn se
 
+/-- The hash state the insert loop must hand to its exit (to be carried by its invariant), pinned to the
+loop-entry state `s0` (`strstart = c0`, `prev_length = j0`, `lookahead = la`, `insert = ins`, the `head` /
+`prev` blocks and the `hash_size` / `w_size` values read there): `dbD4_P`'s content at bound
+`c0 + j0 + 1` (block metadata, `prev`'s non-pointer bytes, `dbD4_HG`, `ins_h < hash_size`) with its
+parameters pinned (in `dbH2_LoopExit` they are existential, so the metadata and `hash_size` are unrelated
+to the state), plus the head bounds: every entry is `0`, or below the final `strstart` by `insert` (strict
+head clause) and inside the horizon `strstart + lookahead` (M11); `dbD4_HG` alone gives neither when
+`insert ≠ 0` resp. the final `lookahead < 2`. -/
+def dbS2_LoopHead (prog : Prog) (s0 s1 : SymState) : Prop :=
+  ∀ (stBid hb pb : BlockId) (hblk pblk : Block) (c0 j0 la ins hs ws : Nat),
+    s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
+    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "strstart" = some c0 →
+    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "prev_length" = some j0 →
+    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "lookahead" = some la →
+    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "insert" = some ins →
+    readField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "head" = some (.ptr hb 0) →
+    readField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "prev" = some (.ptr pb 0) →
+    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "hash_size" = some hs →
+    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "w_size" = some ws →
+    s0.mem.blocks hb = some hblk → s0.mem.blocks pb = some pblk →
+    (∃ hblk', s1.mem.blocks hb = some hblk' ∧ BlockMetaEq hblk hblk') ∧
+    (∃ pblk', s1.mem.blocks pb = some pblk' ∧ BlockMetaEq pblk pblk') ∧
+    NonPtrBytes s1.mem pb (2 * ws) ∧
+    dbD4_HG prog.tags s1.mem hb pb hs ws (c0 + j0 + 1) ∧
+    (∃ ih, readNatField? prog.tags s1.mem (.ptr stBid 0) "internal_state" "ins_h" = some ih ∧ ih < hs) ∧
+    ∀ i < hs, ∃ hv : BitVec 16,
+      Sem.readVal prog.tags s1.mem hb (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+      (hv.toNat = 0 ∨ (hv.toNat + ins < c0 + j0 + 1 ∧ hv.toNat + 3 ≤ c0 + j0 + 1 + la))
+
+/-- `dbS2_PrevMemObl` with the head bounds of the insert loop's exit (`dbS2_LoopHead`) as an extra premise. -/
+def dbS2_PrevMemObl2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (K : ContPost) (L : Nat) (s0 : SymState) (r r' : RegEnv) (m m3 m5 m6 : Mem) (os : OSState) (n : Nat)
+    (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits)
+    (pbufBid : BlockId) (pm sn se litBuf oldL oldD : Nat) (MI : BitVec 32) (m7 m8 m9 : Mem)
+    (bfv : BitVec IntKind.i32.bits) (s1 : SymState) (c1 : Nat) (m10 m11 m12 : Mem),
+    dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
+    dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → 3 ≤ ml → ml6 ≤ ml →
+    dbG4_PrevFacts prog gEnv m0 os0 r' m6 os stBid pbufBid ss look ml pm sn se litBuf oldL oldD →
+    TwoBlkMut m6 m7 stBid pbufBid
+      (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
+        (2504 + 4 * fdDCode (dbM2_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss pm) + 2))
+      (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
+    Sem.readVal prog.tags m7 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
+      some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
+    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbM2_ud ss pm) + 0)) (.int .u16) =
+      some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
+    (∀ pblk7, m7.blocks pbufBid = some pblk7 →
+      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbM2_ud ss pm) % 256)) ∧
+      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbM2_ud ss pm) / 256)) ∧
+      pblk7.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3))) →
+    BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
+    Sem.readVal prog.tags m8 stBid (Int64.ofNat 180) (.int .u32) =
+      some (.int .u32 (BitVec.ofNat 32 look - dbG4_w1 ml)) →
+    BlkMut m8 m9 stBid (fun i => 184 ≤ i ∧ i < 184 + 4) →
+    Sem.readVal prog.tags m9 stBid (Int64.ofNat 184) (.int .u32) =
+      some (.int .u32 (BitVec.ofNat 32 ml - dbH2_w2)) →
+    dbH2_LoopExit prog (SymState.mk (dbH2_rM MI r' bfv) [] m9 os) s1 →
+    dbS2_LoopHead prog (SymState.mk (dbH2_rM MI r' bfv) [] m9 os) s1 →
+    Sem.readVal prog.tags s1.mem stBid (Int64.ofNat 172) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 c1)) →
+    BlkMut s1.mem m10 stBid (fun i => 168 ≤ i ∧ i < 168 + 4) →
+    Sem.readVal prog.tags m10 stBid (Int64.ofNat 168) (.int .i32) = some (.int .i32 0) →
+    BlkMut m10 m11 stBid (fun i => 160 ≤ i ∧ i < 160 + 4) →
+    Sem.readVal prog.tags m11 stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 2)) →
+    BlkMut m11 m12 stBid (fun i => 172 ≤ i ∧ i < 172 + 4) →
+    Sem.readVal prog.tags m12 stBid (Int64.ofNat 172) (.int .u32) =
+      some (.int .u32 (BitVec.ofNat IntKind.u32.bits c1 + BitVec.ofNat IntKind.u32.bits 1)) →
+    dbS2_PrevEmit prog gEnv m0 os0 m m12 os stBid flush look sn se
+
+/-- `dbS2_PrevMemObl` once the loop exit carries the head bounds. -/
+theorem dbS2_prevMemObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (hX : ∀ s0 s1, dbH2_LoopExit prog s0 s1 → dbS2_LoopHead prog s0 s1)
+    (hM : dbS2_PrevMemObl2 prog gEnv m0 os0) : dbS2_PrevMemObl prog gEnv m0 os0 :=
+  fun K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf oldL oldD MI
+    m7 m8 m9 bfv s1 c1 m10 m11 m12 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 hex a16 a17 a18 a19 a20 a21
+    a22 =>
+  hM K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf oldL oldD MI
+    m7 m8 m9 bfv s1 c1 m10 m11 m12 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 hex (hX _ _ hex) a16 a17 a18
+    a19 a20 a21 a22
+
 /-- `dbQ1_PrevFlushObl2` over the corrected loop exit `dbS2_LoopExit`. -/
 def dbS2_PrevFlushObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (K : ContPost) (L : Nat) (s0 : SymState) (r r' : RegEnv) (m m3 m5 m6 : Mem) (os : OSState) (n : Nat)

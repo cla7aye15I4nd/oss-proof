@@ -563,6 +563,32 @@ private theorem ib_nodup_flatMap_disj {α β : Type} (f : α → List β) :
     · exact hdis _ hyq (List.mem_flatMap.mpr ⟨_, h1, hyp⟩)
     · exact ib_nodup_flatMap_disj f tl (List.nodup_append.mp hnd).2.1 h1 h2 hne hyp hyq
 
+theorem IbFrame.errno_ne {ctx : IbCtx} {m : Mem} {os : OSState} (hf : IbFrame ctx m os) :
+    os.errnoBlk ≠ ctx.sb ∧ os.errnoBlk ≠ ctx.ibw.stBid ∧ os.errnoBlk ≠ ctx.ibw.winBid := by
+  obtain ⟨eblk, heb, hesz, _, _, hek⟩ := hf.libOk.2.2.errnoValid
+  refine ⟨fun hsb => ?_, fun hst => ?_, fun hwin => ?_⟩
+  · rcases ctx.hsb_tc with ⟨_, _, _, hinj, _, _⟩; cases hinj
+    have hne_e : ctx.sb ≠ ctx.osInit.errnoBlk :=
+      fun he => by
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hsw_inv, _⟩ := ctx.hInv0.lookup_stream ctx.hhas
+        have hst_f := hsw_inv.state_eq
+        obtain ⟨eb0, heb0, hesz0, _⟩ := ctx.hInv0.toBaseInv.errnoValid
+        rw [he] at hst_f; unfold readField? Sem.readVal Mem.readBytes at hst_f
+        rw [ctx.h.prog_tags_eq, fieldLayout_z_stream_s_state] at hst_f
+        have hbad : Mem.inBounds eb0 56 8 = false := by simp [Mem.inBounds, hesz0]
+        cases ha : Mem.isAligned eb0 56 8 <;> simp [ha, CTy.unqual, heb0, hbad, guard, bind, Option.bind] at hst_f
+    exact hne_e (hsb.symm.trans hf.errno_eq)
+  · obtain ⟨_, hstb0, hstk0, _⟩ := ctx.hibw0.1
+    obtain ⟨_, hstblk, _, _, _, hkind_eq, _⟩ := hf.st_meta _ hstb0
+    rw [← hst, heb] at hstblk; cases hstblk; rw [hek, hstk0] at hkind_eq; cases hkind_eq
+  · rcases ctx.hibw0.2.2.2.2.2.1 with ⟨_, _, _, hinj, hwb0, _, hwinb0⟩; cases hinj
+    obtain ⟨_, hwblk, hsz_eq, _⟩ := hf.win_meta _ hwb0
+    rw [← hwin, heb] at hwblk; cases hwblk
+    have hwb_lo := ctx.hibw0.2.2.2.1
+    have hin_w := inBounds_iff.mp hwinb0
+    have hpow : 256 ≤ 2 ^ ctx.ibw.wbits := Nat.pow_le_pow_right (Nat.succ_pos 1) hwb_lo
+    omega
+
 theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
     (hf : IbFrame ctx m os)
     (hibw_ret : InflateBackInv ctx.prog.tags m_ret (.ptr ctx.sb 0) ctx.ibw)
@@ -572,7 +598,7 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
       m_ret.blocks b = ctx.mInit.blocks b) :
     ZlibInv ctx.prog ctx.gEnv ctx.m0 ctx.os0 ctx.v ctx.owned m_ret os := by
   rcases ctx.hInv0 with ⟨hBase0, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg,
-    hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart⟩
+    hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart, herrno⟩
   obtain ⟨hnd_sflat, _, hdisj_sg⟩ := (by
     exact ⟨(List.nodup_append.mp hnd_all).1, (List.nodup_append.mp hnd_all).2.1,
       fun x hx1 hx2 => (List.nodup_append.mp hnd_all).2.2 x hx1 x hx2 rfl⟩ :
@@ -620,7 +646,17 @@ theorem IbFrame.restore_zlibInv {ctx : IbCtx} {m m_ret : Mem} {os : OSState}
         rwa [hpres_ret b hinit_act (fun h => ctx.hsb_not_own (h ▸ ho)) hst_eq
           (fun h => hnot_own_win (h ▸ ho)) (Or.inl ho)]
   refine ⟨hBase_ret, hAll, hNonErr, hErrmsg, streamWits, gzWits, hms, hmg,
-    hnd_v, hnd_all, hown, ?_, ?_, ?_, ?_, ?_, fun b k hbk => by rw [hf.strerror_eq]; exact hapart b k hbk⟩
+    hnd_v, hnd_all, hown, ?_, ?_, ?_, ?_, ?_, fun b k hbk => by rw [hf.strerror_eq]; exact hapart b k hbk, ?_⟩
+  rotate_right
+  · obtain ⟨eb, heb, hc⟩ := herrno
+    obtain ⟨hne1, hne2, hne3⟩ := hf.errno_ne
+    rw [hf.errno_eq] at hne1 hne2 hne3
+    have hm0 : (ctx.m0.blocks ctx.osInit.errnoBlk).isSome = true := by
+      obtain ⟨b0, hb0, _⟩ := hAll.base.errno_blk
+      rw [hBase0.errnoBlkEq]; simp [hb0]
+    refine ⟨eb, ?_, hc⟩
+    rw [hf.errno_eq, hpres_ret _ (by simp [heb]) hne1 hne2 hne3 (Or.inr (Or.inr (Or.inl hm0)))]
+    exact heb
   · intro p hp
     obtain ⟨hp_inv, hp_no, hp_nw⟩ := hst p hp
     refine ⟨?_, hp_no, hp_nw⟩

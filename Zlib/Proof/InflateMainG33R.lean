@@ -16,7 +16,8 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zli
 theorem IfFrameW.of_frame {ctx : IfCtx} {wb : BlockId} {m : Mem} {os : OSState} (hf : IfFrame ctx m os) :
     IfFrameW ctx wb m os :=
   ⟨hf.libOk, hf.next_le, hf.os_eq, hf.pres_other, hf.sb_range, hf.st_meta, hf.out_range,
-    fun b blk hn hs => (hf.new_ok b blk hn hs).imp id Or.inl, hf.stk_kind, hf.head_meta, hf.new_ge⟩
+    fun b blk hn hs => (hf.new_ok b blk hn hs).imp id Or.inl, hf.stk_kind, hf.head_meta, hf.new_ge,
+    hf.errno_rd⟩
 
 private theorem ifr_some_mIn {ctx : IfCtx} {wb : BlockId} {m : Mem} {os : OSState}
     (hf : IfFrameW ctx wb m os) {b : BlockId} (hs : (ctx.mIn.blocks b).isSome = true)
@@ -42,7 +43,13 @@ theorem IfFrameW.step {ctx : IfCtx} {wb : BlockId} {m m2 : Mem} {os os2 : OSStat
   have hst_in : (ctx.mIn.blocks ctx.iw.stBid).isSome = true := by
     obtain ⟨stblk0, hstb0, _⟩ := ctx.hinv0.1; rw [hstb0]; rfl
   refine ⟨hlib, Nat.le_trans hf.next_le hnb, hf.os_eq, fun b hs hnw => ?_, hsbR, hstM,
-    fun ob oo hpos hno => ?_, fun b blk hn hs => ?_, fun b hb => ?_, fun b hb => ?_, fun b hn hs => ?_⟩
+    fun ob oo hpos hno => ?_, fun b blk hn hs => ?_, fun b hb => ?_, fun b hb => ?_, fun b hn hs => ?_,
+    fun h0 => ?_⟩
+  rotate_right
+  · obtain ⟨eblk, heb, _⟩ := hf.libOk.2.2.errnoValid
+    refine (hf.errno_rd h0).congr (hoth _ (by rw [heb]; rfl) ?_ ?_)
+    · rw [hf.libOk.2.2.errnoBlkEq]; exact Ne.symm ctx.hsb_err
+    · rw [hf.libOk.2.2.errnoBlkEq]; exact Ne.symm (ctx.hfresh _ ctx.st_mem_owned).2
   · have hm := hf.pres_other b hs hnw
     have hne1 : b ≠ ctx.sb := fun h => hnw (Or.inl h)
     have hne2 : b ≠ ctx.iw.stBid := fun h => hnw (Or.inr (Or.inl (h ▸ ctx.st_mem_owned)))

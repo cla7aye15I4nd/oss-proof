@@ -173,6 +173,7 @@ theorem primeFlushSeg_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
           _, _, _, _, _, _, _, _, _, _, _, _, rx1, _⟩
       obtain ⟨i1, i2, i3, _, hrest⟩ := hs1 a b' c d e x1 g k l n o g1 g2 g3 g4 g5 rx1 g7 g8 g9 g10 g11
       have hfx : f = x := Option.some.inj (g6.symm.trans rx)
+      unfold readNatField?; rw [e1 "lookahead" (by decide)]
       exact ⟨i1, i2, i3, by subst hfx; omega, hrest⟩⟩)
   have hbudr := hbudeq (b.toInt - p.toInt).toNat
   have hbn := bv32_toNat_of_toInt_nonneg hb0

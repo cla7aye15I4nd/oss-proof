@@ -22,7 +22,9 @@ theorem gzL_osEff_restrictLive {m m' : Mem} {os os' : OSState} {mr : List (Block
     fun b i hs ⟨r, hr, hrb, h1, h2⟩ =>
       ⟨r, List.mem_filter.mpr ⟨hr, by show (m.blocks r.1).isSome = true; rw [hrb]; exact hs⟩, hrb, h1, h2⟩
   refine ⟨hn, he, hbud, hstr, fun b hs hnt hnm hnf hne hse => ?_, fun b blk hb hne htm hnf hse => ?_,
-    hew, hfr, hdr, hal⟩
+    fun eblk heb hnf hse => let ⟨e', h1, h2, h3⟩ := hew eblk heb hnf hse
+      ⟨e', h1, h2, fun hc ht hm => h3 hc (fun t => ht (hT' _ (by simp [heb]) t)) (fun x => hm ⟨x, by simp [heb]⟩)⟩,
+    hfr, hdr, hal⟩
   · exact hp b hs (fun ht => hnt (hT' b hs ht)) (fun hmb => hnm ⟨hmb, hs⟩) hnf hne hse
   · have hs : (m.blocks b).isSome = true := by simp [hb]
     have htm' : TouchesBlock mr b ∨ mb b := by

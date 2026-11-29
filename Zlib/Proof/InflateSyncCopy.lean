@@ -3042,7 +3042,7 @@ theorem inflatePrime_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     | inflate iw0 =>
       have := hiw.toPreReset.unique hsw_inv.toPreReset; subst this
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
-        ZlibInv.mut_user_blocks hInv heff (fun _ h => by cases h) (fun b h => False.elim (touchesBlock_nil b h))
+        ZlibInv.mut_user_blocks (hmr_err := touchesBlock_nil _) hInv heff (fun _ h => by cases h) (fun b h => False.elim (touchesBlock_nil b h))
           (fun _ _ _ h => False.elim (touchesBlock_nil _ h)) (fun b hmb => ⟨sb, iw, hhas, hiw, hiw', hmb⟩)
       refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
         [], (fun b => b = iw.stBid), (fun _ => False), (fun _ => False), owned, v,

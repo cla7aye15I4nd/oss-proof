@@ -503,6 +503,9 @@ structure IfFrame (ctx : IfCtx) (m : Mem) (os : OSState) : Prop where
   /-- Blocks new since entry were allocated at or above `mIn.nextBlock` (needed by the post's
   `LocalEffect`). -/
   new_ge : ∀ b, ctx.mIn.blocks b = none → (m.blocks b).isSome = true → ctx.mIn.nextBlock ≤ b
+  /-- A concrete errno word at entry stays concrete (every write reaching the errno block, as an
+  output or `gz_header` buffer, stores concrete bytes). -/
+  errno_rd : ErrnoReadable ctx.mIn os → ErrnoReadable m os
 
 /-- Flat core invariant at every program point of the main loop. -/
 structure IfCore (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s : SymState) :
@@ -859,11 +862,55 @@ def IfCtx.WriteOk (ctx : IfCtx) (b : BlockId) (lo hi : Nat) : Prop :=
     oo.toInt ≤ (lo : Int) ∧ (hi : Int) ≤ oo.toInt + ctx.availOut0) ∨
   b ∈ ctx.stkBlks ∨ IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b
 
+theorem IfFrame.errno_eq {ctx : IfCtx} {m : Mem} {os : OSState} (hf : IfFrame ctx m os) :
+    os.errnoBlk = ctx.os0.errnoBlk := hf.libOk.2.2.errnoBlkEq
+
+theorem IfFrame.errno_some {ctx : IfCtx} {m : Mem} {os : OSState} (hf : IfFrame ctx m os) :
+    (m.blocks os.errnoBlk).isSome = true := by
+  obtain ⟨eblk, heb, _⟩ := hf.libOk.2.2.errnoValid; rw [heb]; rfl
+
+theorem IfFrame.owned_ne_errno {ctx : IfCtx} {m : Mem} {os : OSState} (hf : IfFrame ctx m os)
+    {b : BlockId} (hb : b ∈ ctx.iw.ownedList) : b ≠ os.errnoBlk := by
+  rw [hf.errno_eq]; exact (ctx.hfresh b hb).2
+
+theorem IfFrame.st_ne_errno {ctx : IfCtx} {m : Mem} {os : OSState} (hf : IfFrame ctx m os) :
+    ctx.iw.stBid ≠ os.errnoBlk := hf.owned_ne_errno ctx.st_mem_owned
+
+theorem IfFrame.sb_ne_errno {ctx : IfCtx} {m : Mem} {os : OSState} (hf : IfFrame ctx m os) :
+    ctx.sb ≠ os.errnoBlk := by rw [hf.errno_eq]; exact ctx.hsb_err
+
+theorem IfFrame.ne_errno_of_inBounds {ctx : IfCtx} {m : Mem} {os : OSState} (hf : IfFrame ctx m os)
+    {b : BlockId} {blk : Block} {off : Int64} {n : Nat}
+    (hb : m.blocks b = some blk) (hin : Mem.inBounds blk off n = true) (hn : 4 < n) : b ≠ os.errnoBlk := by
+  intro he; subst he
+  obtain ⟨eblk, heb, hesz, _⟩ := hf.libOk.2.2.errnoValid
+  rw [hb] at heb; cases heb
+  have := inBounds_iff.mp hin; omega
+
+/-- An output window longer than 4 bytes is not in the 4-byte errno block. -/
+theorem IfCtx.out_ne_errno_big (ctx : IfCtx) {ob : BlockId} {oo : Int64} (hA : 4 < ctx.availOut0)
+    (hno : ctx.nextOut0 = .ptr ob oo) : ob ≠ ctx.os0.errnoBlk := by
+  intro he
+  obtain ⟨⟨_, _, wblk, hptr, hwb, _, hin⟩, _⟩ := ctx.out_writable (by omega)
+  rw [hno] at hptr; injection hptr with e1 e2; subst e1 e2
+  have h1 := inBounds_iff.mp hin
+  obtain ⟨eblk, heb, hesz, _⟩ := ctx.hlib0.2.2.errnoValid
+  rw [ctx.hlib0.2.2.errnoBlkEq, ← he, hwb] at heb; cases heb
+  omega
+
+theorem IfFrame.stk_ne_errno {ctx : IfCtx} {m : Mem} {os : OSState} (hf : IfFrame ctx m os)
+    {b : BlockId} (hb : b ∈ ctx.stkBlks) : b ≠ os.errnoBlk := by
+  intro he; subst he
+  obtain ⟨sblk, hsb, hsk⟩ := hf.stk_kind _ hb
+  obtain ⟨eblk, heb, _, _, _, hek⟩ := hf.libOk.2.2.errnoValid
+  rw [hsb] at heb; cases heb; rw [hek] at hsk; cases hsk
+
 theorem IfFrame.step_memMutRange {ctx : IfCtx} {m m' : Mem} {os : OSState}
     {b : BlockId} {lo hi : Nat}
     (hf : IfFrame ctx m os) (hmut : MemMutRange m m' b lo hi)
     (hb_some : (m.blocks b).isSome = true)
-    (hb_ok : ctx.WriteOk b lo hi) :
+    (hb_ok : ctx.WriteOk b lo hi)
+    (herr : b = os.errnoBlk → BytesConcAt m' b lo hi) :
     IfFrame ctx m' os := by
   have hm0_ne : ∀ x, (ctx.m0.blocks x).isSome = true → x ≠ ctx.os0.errnoBlk → x ≠ b := by
     intro x hm0x hne heq
@@ -902,7 +949,9 @@ theorem IfFrame.step_memMutRange {ctx : IfCtx} {m m' : Mem} {os : OSState}
     · exact Or.inr (Or.inr (Or.inl ⟨hpos, by simp [IfCtx.outBlk?, hno, PtrBlock]⟩))
     · exact Or.inr (Or.inr (Or.inr (Or.inl hstk)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr hhd)))
-  refine ⟨hlib', Nat.le_trans hf.next_le hmut.1, hf.os_eq, ?_, ?_, PreservesBlockMeta.step_mut hf.st_meta hmut, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlib', Nat.le_trans hf.next_le hmut.1, hf.os_eq, ?_, ?_, PreservesBlockMeta.step_mut hf.st_meta hmut, ?_, ?_, ?_, ?_, ?_,
+    fun h0 => (hf.errno_rd h0).step_range hmut.2.1
+      (fun blk hb => let ⟨blk', h1, _, h2⟩ := hmut.2.2 blk hb; ⟨blk', h1, h2⟩) herr⟩
   · intro x hx hnw
     have hxb : x ≠ b := fun h => hnw (h ▸ hmw)
     exact (hmut.2.1 x hxb).trans (hf.pres_other x hx hnw)
@@ -1055,7 +1104,7 @@ theorem IfCore.step_st_mut {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfS
   exact
     { regs_eq := hc.regs_eq
       stack_eq := hc.stack_eq
-      frame := hc.frame.step_memMutRange hmut (by rw [hstb]; rfl) (Or.inr (Or.inl rfl))
+      frame := hc.frame.step_memMutRange (herr := (fun he => absurd he hc.frame.st_ne_errno)) hmut (by rw [hstb]; rfl) (Or.inr (Or.inl rfl))
       sb_tc := Zlib.Proof.Infback.TypedCell.congr_block hsb_eq hc.sb_tc
       base := hbase
       ret_ty := hc.ret_ty
@@ -1101,7 +1150,8 @@ theorem IfFrame.step_roExt {ctx : IfCtx} {m m' : Mem} {os : OSState}
     PreservesOutsideRange.congr_some hf.sb_range hpres,
     PreservesBlockMeta.congr_some hf.st_meta hpres,
     fun ob oo hpos hno => PreservesOutsideRange.congr_some (hf.out_range ob oo hpos hno) hpres,
-    ?_, ?_, fun x hx => PreservesBlockMeta.congr_some (hf.head_meta x hx) hpres, ?_⟩
+    ?_, ?_, fun x hx => PreservesBlockMeta.congr_some (hf.head_meta x hx) hpres, ?_,
+    fun h0 => (hf.errno_rd h0).congr (hpres _ hf.errno_some)⟩
   · intro x hx hnw
     have hmx := hf.pres_other x hx hnw
     exact (hpres x (by rw [hmx]; exact hx)).trans hmx
@@ -1279,7 +1329,7 @@ theorem IfCore.step_sb_mut {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfS
   exact
     { regs_eq := hc.regs_eq
       stack_eq := hc.stack_eq
-      frame := hc.frame.step_memMutRange hmut (by rw [hsb]; rfl)
+      frame := hc.frame.step_memMutRange (herr := (fun he => absurd he hc.frame.sb_ne_errno)) hmut (by rw [hsb]; rfl)
         (Or.inl ⟨rfl, by omega, by omega⟩)
       sb_tc := PreservesBlockMeta.typedCell hmeta hc.sb_tc
       base := hbase

@@ -232,7 +232,7 @@ theorem exlenElse_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} 
     have hnull : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "extra" = some .null := by
       rw [hptr, readField?_gz_eq (fd := ⟨"extra", 24, bytefPtrTy, 8, 8⟩) (by zlib_schema_field_tac)]
       exact hrdw
-    have hc' := hc.step_head_mut hmut hhb hsome
+    have hc' := hc.step_head_mut hmut hhb hsome (fun he => absurd he (hc.frame.headCell_ne_errno htc))
     have hho' := hho.step_extra_null hptr hmut rfl rfl hnull
     refine hk _ (hdr_step h hc' rfl h.lo h.hi (IfMsgOk.step_head h.msg hmut hhb) hho'
       (Nat.le_refl _) (Nat.le_refl _) rfl rfl

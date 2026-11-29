@@ -26,7 +26,7 @@ theorem gzw_osLE_of_strerrorPost {m m' : Mem} {os os' : OSState}
   refine ⟨hle, rfl, fun h => h, Or.inr ⟨bid, blk, rfl, hnone, hsome, hle2, hlt, hkind, hperm,
     fun old _ hs _ => hold old hs⟩, fun b hb _ _ _ _ hs => hpres b hb hs,
     fun b _ _ _ htm => False.elim (htm.elim (fun ⟨_, hr, _⟩ => by cases hr) id),
-    fun eblk he _ hs => ⟨eblk, (hpres _ (by simp [he]) hs).trans he, BlockMetaEq.refl _⟩,
+    fun eblk he _ hs => ⟨eblk, (hpres _ (by simp [he]) hs).trans he, BlockMetaEq.refl _, fun hc _ _ => hc⟩,
     fun _ hf => absurd hf id, fun b blk0 hb hb' => Or.inr ?_, fun b blk0 hb hb' => ?_⟩
   · by_cases hs : os.strerrorBlk = some b
     · refine ⟨hs, fun heq => ?_⟩

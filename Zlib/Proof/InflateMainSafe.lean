@@ -162,7 +162,7 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     hcs
     (fun v owned m os args hInv hpre _ _ _ => ifs_pre h hInv hpre)
     (fun v owned m os args ret m' os' hInv hcp _ _ hmodS hpo => ?_)
-  obtain ⟨⟨⟨hos, _, sp, fl, r, hargs, hret, hcase⟩, sp2, mr, mb, al, hsp2, heff, hnullE, hptrE⟩, _⟩ := hpo
+  obtain ⟨⟨⟨hos, _, sp, fl, r, hargs, hret, hcase⟩, sp2, mr, mb, al, hsp2, heff, hnullE, hptrE, hErrK⟩, _⟩ := hpo
   subst hargs hret hos
   simp only [List.head?, Option.some.injEq] at hsp2
   subst hsp2
@@ -282,6 +282,7 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     cases hp; exact ⟨blk, hb, hperm⟩
   obtain ⟨owned', _, halo, hownf, hInv'⟩ :=
     ZlibInv.inflate_step hInv hhas hsb_no hsb_rw hiw hiw' hstEq hwin' halloc heff htouch hW
+      (fun _ => hErrK hInv.errnoReadable)
   -- untouched blocks
   have huntouched : ∀ b, (m.blocks b).isSome = true → ¬ (b = sb ∨ b ∈ iw0.ownedList ∨ W b) →
       m'.blocks b = m.blocks b := by

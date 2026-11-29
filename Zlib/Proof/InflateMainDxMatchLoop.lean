@@ -424,6 +424,7 @@ theorem dx_loop_holds {ctx : IfCtx} {strict : Bool} : DxMatchLoopVC ctx strict :
   cases hb''
   have hsz' : po1.toInt.toNat + 1 ≤ blk'.size := by have := hmeta1.1; omega
   have hcM := hcV.step_out_mut hmut hno hA (by omega) (by omega) (by rw [hb1]; rfl)
+    (fun _ => BytesConcAt.of_byte1 ⟨blk', hb', hbyw'⟩)
   have hrdP : Readable m' rvV.put 1 := by
     rw [hput1]
     refine ⟨ob, po1, blk', rfl, hb', inBounds_iff.mpr ⟨hpo10, hsz'⟩, fun i hi => ?_⟩

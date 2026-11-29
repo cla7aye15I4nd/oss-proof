@@ -164,6 +164,7 @@ theorem ZlibInv.update_deflate_stream
     hown hsw_inv' (fun gw hgw => hunt_gz gw hgw trivial)
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList])) (congrArg OSState.strerrorBlk heff.2.1))
       (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hunt_gzb gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))
+      (Or.inl (errno_fp_single (hInv.stream_ne_errno hhas) (fun h => hInv.owned_ne_errno (hsw0_own _ (by simpa [StreamWit.ownedList] using h)) rfl)))
 
 /-- End-to-end public API safety (`ContractSafe`) for `Zlib.Deflate.deflateReset_contract`. -/
 theorem deflateReset_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

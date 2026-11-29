@@ -411,7 +411,7 @@ theorem OSLocalEffect.overlay_gz {m m' : Mem} {os os' : OSState} {mr : List (Blo
     subst hxg; rw [overlayBlock_self, hg] at hx; cases hx
     exact ⟨blk', hb', hmeta, fun _ i hi => hbytes i (fun h => hi ((hin i).mpr h))⟩
   · have hne : os'.errnoBlk ≠ gz := by rw [herrEq]; exact Ne.symm hge
-    exact ⟨eblk, by rw [overlayBlock_ne hne] at he; exact he, BlockMetaEq.refl _⟩
+    exact ⟨eblk, by rw [overlayBlock_ne hne] at he; exact he, BlockMetaEq.refl _, fun hc _ _ => hc⟩
   · by_cases hxg : x = gz
     · subst hxg; rw [hb'] at hx'; cases hx'
     · rw [overlayBlock_ne hxg] at hx; rw [hx] at hx'; cases hx'

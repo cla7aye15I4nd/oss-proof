@@ -498,6 +498,7 @@ theorem dapi_slack_transfer {tags : TypeEnv} {m1 m2 : Mem} {dw1 dw2 : DeflateWit
       readIntField? tags m1 (.ptr dw1.stBid 0) "internal_state" f := fun f hm => by unfold readIntField?; rw [hf f hm]
   have en : ∀ f, f ∈ restSlackFields → readNatField? tags m2 (.ptr dw2.stBid 0) "internal_state" f =
       readNatField? tags m1 (.ptr dw1.stBid 0) "internal_state" f := fun f hm => by unfold readNatField?; rw [hf f hm]
+  rw [en "lookahead" (by simp [restSlackFields])]
   exact h a b c d e g k l n o q (by rwa [en _ (by simp [restSlackFields])] at h1) (by rwa [en _ (by simp [restSlackFields])] at h2)
     (by rwa [en _ (by simp [restSlackFields])] at h3) (by rwa [ei _ (by simp [restSlackFields])] at h4)
     (by rwa [ei _ (by simp [restSlackFields])] at h5) (by rwa [ei _ (by simp [restSlackFields])] at h6)
@@ -522,7 +523,7 @@ theorem dCopyFinalSlack_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     hoth14 hscopy hbm15 hld15 hbm16 hld16 hbm17 hld17
   refine dapi_slack_transfer (m1 := mc) (dw1 := dw) (fun f hmem => ?_) hdt_s.2
   simp only [restSlackFields, List.mem_cons, List.mem_nil_iff, or_false] at hmem
-  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact hfe "sym_next" 5900 4 rfl rfl rfl (fun e n h => by cases h) (by intro i h1 h2; simp only [dapiCopyMod]; omega)
   · exact hfe "sym_end" 5904 4 rfl rfl rfl (fun e n h => by cases h) (by intro i h1 h2; simp only [dapiCopyMod]; omega)
   · exact hfe "strstart" 172 4 rfl rfl rfl (fun e n h => by cases h) (by intro i h1 h2; simp only [dapiCopyMod]; omega)
@@ -534,6 +535,7 @@ theorem dCopyFinalSlack_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   · exact hfe "match_length" 160 4 rfl rfl rfl (fun e n h => by cases h) (by intro i h1 h2; simp only [dapiCopyMod]; omega)
   · exact hfe "status" 8 4 rfl rfl rfl (fun e n h => by cases h) (by intro i h1 h2; simp only [dapiCopyMod]; omega)
   · exact hfe "last_flush" 76 4 rfl rfl rfl (fun e n h => by cases h) (by intro i h1 h2; simp only [dapiCopyMod]; omega)
+  · exact hfe "lookahead" 180 4 rfl rfl rfl (fun e n h => by cases h) (by intro i h1 h2; simp only [dapiCopyMod]; omega)
 
 theorem deflateCopy_safe_of_core {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}

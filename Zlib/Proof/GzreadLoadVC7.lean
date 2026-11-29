@@ -81,7 +81,7 @@ theorem gzLoad_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   obtain ⟨hblkc, hhbc, hhbm⟩ := OSLocalEffect.some_of_some heff hhb3 hhbe hhbs
   have hcellc := typedCell_of_metaEq (⟨hb', hoff', hblk3, rfl, hhb3, by assumption⟩ : TypedCell prog.tags m3 (.ptr hb' hoff') (.int .u32)) hhb3 hhbc hhbm
   obtain ⟨eblk3, he3, hep3, hek3, hes3⟩ := herr3
-  obtain ⟨eblkc, hec, hem⟩ := heff.2.2.2.2.2.2.1 eblk3 he3 id (fun h => absurd h herrs)
+  obtain ⟨eblkc, hec, hem, _⟩ := heff.2.2.2.2.2.2.1 eblk3 he3 id (fun h => absurd h herrs)
   have herrc : ValidErrno mc osc := ⟨eblkc, by rw [herrEq]; exact hec, hem.2.2.1.trans hep3,
     by rw [hem.2.2.2.1]; exact hek3, by rw [hem.1]; exact hes3⟩
   have hfdc : Sem.readVal prog.tags mc gz' (Int64.ofInt (Int64.toInt 0 + ((28 : Nat) : Int))) (.int .i32) =

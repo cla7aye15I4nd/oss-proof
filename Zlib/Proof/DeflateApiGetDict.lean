@@ -512,7 +512,7 @@ theorem deflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
           · right; refine ⟨htc_dl, fun lb loff he => ⟨fun hm => ?_, fun heq => ?_⟩⟩
             · subst he; exact hdisj_dl lb rfl (hown lb hm)
             · subst he heq; exact hpd_dl _ rfl rfl)
-    (fun v owned m os args ret m' os' hInv hcp hawt _ hmodStream hpo => ?_)
+    (fun v owned m os args ret m' os' hInv hcp hawt hdo hmodStream hpo => ?_)
   obtain ⟨strm, dict, dlen, rfl, _, _, _⟩ := argsWellTyped_3 hawt
   dsimp only [CallSpec.toSafeSpec] at hpo; rw [fspec.post_eq] at hpo
   rcases hpo with ⟨rfl, _, strm1, dict1, dlen1, r, hargs1, rfl, hpost_or⟩
@@ -547,7 +547,7 @@ theorem deflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         simp [PtrBlock] at hms; exact hne_ds (by simp [PtrBlock, ← hrb, hms.2])
       · have hms := hmodStream rg.1 k hbk (by simp [Zlib.Deflate.deflateGetDictionary_contract, writes, PtrBlock, hrb])
         simp [PtrBlock] at hms; exact hpd_dl lb rfl (by simp [PtrBlock, ← hrb, hms.2])
-    have hInv' := InflateAux.ZlibInv.mut_user_blocks hInv heff hmr_rw hmr_not_own hmr_not_stream (fun _ h => False.elim h)
+    have hInv' := InflateAux.ZlibInv.mut_user_blocks (hmr_err := fun ⟨rg, hrg, hrb⟩ => by rcases hmr_ok rg hrg with ⟨x, xo, rfl, hx⟩ | ⟨x, xo, rfl, hx⟩ <;> exact hdo (.ptr x xo) (by simp) x rfl (Or.inl (hx ▸ hrb))) hInv heff hmr_rw hmr_not_own hmr_not_stream (fun _ h => False.elim h)
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       mr, (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect heff,

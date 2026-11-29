@@ -106,7 +106,7 @@ theorem gzr_failRel_of_chain {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     rcases hr with rfl | rfl | rfl <;> exact hrb.symm
   refine ⟨rfl, ⟨hnb, rfl, id, Or.inl rfl, fun b hs hnt _ _ _ _ => hK b (fun he => hnt (by
       subst he; exact ⟨(b, 40, 44), by simp, rfl⟩)) hs, fun b blk hb _ ht _ _ => ?_,
-    fun eblk he _ _ => ⟨eblk, (hK _ (Ne.symm hne) (by rw [he]; rfl)).trans he, BlockMetaEq.refl _⟩,
+    fun eblk he _ _ => ⟨eblk, (hK _ (Ne.symm hne) (by rw [he]; rfl)).trans he, BlockMetaEq.refl _, fun hc _ _ => hc⟩,
     fun _ hf => hf.elim, fun b blk hb h3n => ?_, fun b blk hbn hb3 => ?_⟩, ?_, ?_⟩
   · rcases ht with ht | ht
     · have := hTb b ht; subst this; rw [hgzb] at hb; cases hb

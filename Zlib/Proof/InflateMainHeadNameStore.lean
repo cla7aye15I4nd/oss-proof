@@ -276,14 +276,26 @@ theorem hd_store_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   have halB : Mem.isAligned nblk (Int64.ofInt (no.toInt + (sf.length.toNat : Int))) (alignofTy ctx.prog.tags hdBytefTy) = true := by
     have : alignofTy ctx.prog.tags hdBytefTy = 1 := by rw [← alignofTy_unqual]; exact alignofTy_int _ _
     rw [this]; unfold Mem.isAligned; rw [hoff]; simp; omega
-  obtain ⟨m3, hwr3, _, hmut3⟩ :=
+  obtain ⟨m3, hwr3, hrd3, hmut3⟩ :=
     Zlib.Proof.Infback.writeVal_scalar_some_readVal_memMut (tags := ctx.prog.tags)
       (v := .int .u8 (BitVec.ofNat 8 (BitVec.ofNat 32 lb).toNat)) hnb2 hnperm hinB halB rfl
       (by first | exact ⟨_, rfl⟩ | (simp [ValScalarTyped, CTy.unqual]; exact ⟨_, rfl⟩) | simp [ValScalarTyped, CTy.unqual])
   rw [hwr3]
   try dsimp only
   have hsome : (m2.blocks nb).isSome = true := by rw [hnb2]; rfl
-  have hc3 := hc2.step_head_mut hmut3 hhbN hsome
+  have hconc3 : BytesConcAt m3 nb (Int64.ofInt (no.toInt + (sf.length.toNat : Int))).toInt.toNat
+      ((Int64.ofInt (no.toInt + (sf.length.toNat : Int))).toInt.toNat + sizeofTy ctx.prog.tags hdBytefTy) := by
+    rw [hsz1]
+    obtain ⟨nblk3, hnb3, hmeta3, _⟩ := hmut3.2.2 nblk hnb2
+    have hin3 : Mem.inBounds nblk3 (Int64.ofInt (no.toInt + (sf.length.toNat : Int))) 1 = true := by
+      have h' : Mem.inBounds nblk3 (Int64.ofInt (no.toInt + (sf.length.toNat : Int)))
+          (sizeofTy ctx.prog.tags hdBytefTy) = true := by simpa [Mem.inBounds, hmeta3.1] using hinB
+      rwa [hsz1] at h'
+    have hrd3' : Sem.readVal ctx.prog.tags m3 nb (Int64.ofInt (no.toInt + (sf.length.toNat : Int))) (.int .u8) =
+        some (.int .u8 (BitVec.ofNat 8 (BitVec.ofNat 32 lb).toNat)) := by
+      first | exact hrd3 | (rw [← hrd3]; rfl) | (simpa [Sem.readVal, CTy.unqual] using hrd3)
+    exact BytesConcAt.of_byte1 ⟨nblk3, hnb3, Zlib.Proof.Infback.ib_readVal_u8_byte hnb3 hin3 hrd3'⟩
+  have hc3 := hc2.step_head_mut hmut3 hhbN hsome (fun _ => hconc3)
   have hfr2 : SetFr ctx ⟨mkIfRegs ctx rv, ctx.stkEnv, m, os⟩ ⟨mkIfRegs ctx rv, ctx.stkEnv, m2, os⟩ :=
     SetFr.of_st (fun b hb => hmut2.2.1 b hb)
   have hne_hb : nb ≠ hb := fun e => hdp hb (by rw [hptr]; rfl) (by rw [← e]; rfl)

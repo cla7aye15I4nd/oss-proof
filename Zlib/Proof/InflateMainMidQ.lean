@@ -89,7 +89,7 @@ theorem IfPostQ.step_st {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os : OSState} 
     fun b blk hb hk => hmut.2.1 b (ifq_ne_st_of_global hq.inv hb hk)
   have hfor : ∀ b, ctx.Foreign b → (m.blocks b).isSome = true → m'.blocks b = m.blocks b :=
     fun b hfb _ => hmut.2.1 b (fun h => hfb.1 (h ▸ ctx.st_mem_owned))
-  refine ⟨hq.frame.step_memMutRange hmut (by rw [hstb]; rfl) (Or.inr (Or.inl rfl)),
+  refine ⟨hq.frame.step_memMutRange (herr := (fun he => absurd he hq.frame.st_ne_errno)) hmut (by rw [hstb]; rfl) (Or.inr (Or.inl rfl)),
     ifq_inv_of_ck hq.inv hmut hlo hhi hck htot,
     IfMsgOk.of_pres hq.msg hsb hg,
     hq.str.congr (R _) (fun b blk hb hk _ => hg b blk hb hk),
@@ -196,7 +196,7 @@ theorem IfPostQ.step_sbHi {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os : OSState
     · exact Or.inl e
     · exact Or.inr ⟨b, blk, hb, hin, (hmut.2.1 b (hne_sb b blk hbb hp)).trans hbb, hk, hp⟩
   obtain ⟨stblk, hstb, _, _⟩ := ifq_st_blk hq.inv
-  refine ⟨hq.frame.step_memMutRange hmut (by rw [hsb]; rfl)
+  refine ⟨hq.frame.step_memMutRange (herr := (fun he => absurd he hq.frame.sb_ne_errno)) hmut (by rw [hsb]; rfl)
       (Or.inl ⟨rfl, by omega, by omega⟩),
     ifq_inv_of_strm_hi hq.inv hmut ⟨sblk, hsb, hsp, h0, hsize⟩ hlo, hmsg,
     hq.str.congr Rmsg (fun b blk hb _ hp => hmut.2.1 b (hne_sb b blk hb hp)),

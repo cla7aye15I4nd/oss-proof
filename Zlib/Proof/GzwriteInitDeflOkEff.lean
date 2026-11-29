@@ -13,7 +13,11 @@ theorem gzw_osLE_deflInit2_ok {m m' : Mem} {os : OSState} {gz : BlockId}
     OSLocalEffect m m' os os [(gz, 136, 248)] (fun _ => False) al (fun _ => False) := by
   rcases hLE.to_osLocalEffect with ⟨hn, he, hb, hstr, hp, hm, hew, hfr, hdr, hal⟩
   have h136 : ((136 : Int64)).toInt = 136 := by decide
-  refine ⟨hn, he, hb, hstr, fun b hs hnt _ _ hne hse => ?_, fun b blk hbk hne htm _ hse => ?_, hew,
+  refine ⟨hn, he, hb, hstr, fun b hs hnt _ _ hne hse => ?_, fun b blk hbk hne htm _ hse => ?_,
+    fun eblk heb hnf hse => let ⟨e', h1', h2', h3'⟩ := hew eblk heb hnf hse
+      ⟨e', h1', h2', fun hc ht _ => h3' hc
+        (fun t => ht (by have := htouch _ (Or.inl t); rw [this]; exact ⟨_, .head _, rfl⟩))
+        (fun x => ht (by have := htouch _ (Or.inr x); rw [this]; exact ⟨_, .head _, rfl⟩))⟩,
     fun b hf => hf.elim, hdr, hal⟩
   · refine hp b hs (fun ht => hnt ?_) (fun hmb => hnt ?_) (fun h => h) hne hse
     · have := htouch b (Or.inl ht); subst this; exact ⟨_, .head _, rfl⟩

@@ -200,7 +200,7 @@ theorem IfPostQ.step_sbTot {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os : OSStat
     · exact Or.inl e
     · exact Or.inr ⟨b, blk, hb, hin, (hmut.2.1 b (hne_sb b blk hbb hp)).trans hbb, hk, hp⟩
   have hhi56 : hi ≤ ctx.soff.toInt.toNat + 56 := by rcases hr with ⟨_, _⟩ | ⟨_, _⟩ <;> omega
-  refine ⟨hq.frame.step_memMutRange hmut (by rw [hsb]; rfl)
+  refine ⟨hq.frame.step_memMutRange (herr := (fun he => absurd he hq.frame.sb_ne_errno)) hmut (by rw [hsb]; rfl)
       (Or.inl ⟨rfl, by rcases hr with ⟨_, _⟩ | ⟨_, _⟩ <;> omega,
         by rcases hr with ⟨_, _⟩ | ⟨_, _⟩ <;> omega⟩),
     InflateStateInv.of_strm_mut hq.inv hmut ⟨sblk, hsb, hsp, h0, hsize⟩ hhi56, hmsg,

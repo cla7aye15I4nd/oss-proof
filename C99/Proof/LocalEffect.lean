@@ -101,7 +101,15 @@ theorem StackSlotExt.not_mem_of_ge {bs : List BlockId} {m_clean m : Mem}
 
 /-! ## 2. `OSLocalEffect` & `LocalEffect` -/
 
-/-- Generalized local footprint effect supporting OS state updates (`os.errnoBlk` writes,
+/-- The first `n` bytes of a block are concrete (`.byte`): an `int` cell of size `n` decodes. -/
+def BytesConcrete (blk : Block) (n : Nat) : Prop := ∀ i < n, ∃ u : UInt8, blk.bytes i = .byte u
+
+theorem BytesConcrete.of_bytes_eq {b1 b2 : Block} {n : Nat} (h : ∀ i < n, b2.bytes i = b1.bytes i)
+    (hc : BytesConcrete b1 n) : BytesConcrete b2 n := fun i hi => by rw [h i hi]; exact hc i hi
+
+/-- Generalized local footprint effect supporting OS state updates (the errno clause also keeps an
+initialised `int` cell initialised when the errno block is not in the declared footprint: OS-level errno
+writes, `writeErrno`, store an encoded `int`) (`os.errnoBlk` writes,
 `strerror` `.global .ro` rotation, and `readBudget` consumption). -/
 def OSLocalEffect (m m' : Mem) (os os' : OSState)
     (mutRanges : List (BlockId × Nat × Nat))
@@ -123,7 +131,9 @@ def OSLocalEffect (m m' : Mem) (os os' : OSState)
       (¬ mutBlocks b → ∀ i, ¬ InMutRanges mutRanges b i → blk'.bytes i = blk.bytes i)) ∧
   (∀ eblk, m.blocks os.errnoBlk = some eblk → ¬ freed os.errnoBlk →
     (os.strerrorBlk = some os.errnoBlk → os'.strerrorBlk = os.strerrorBlk) →
-    ∃ eblk', m'.blocks os.errnoBlk = some eblk' ∧ BlockMetaEq eblk eblk') ∧
+    ∃ eblk', m'.blocks os.errnoBlk = some eblk' ∧ BlockMetaEq eblk eblk' ∧
+      (BytesConcrete eblk 4 → ¬ TouchesBlock mutRanges os.errnoBlk → ¬ mutBlocks os.errnoBlk →
+        BytesConcrete eblk' 4)) ∧
   (∀ b, freed b → ∃ blk, m.blocks b = some blk ∧ blk.kind = .heap ∧ m'.blocks b = none) ∧
   (∀ b blk, m.blocks b = some blk → m'.blocks b = none →
     freed b ∨ (os.strerrorBlk = some b ∧ os'.strerrorBlk ≠ os.strerrorBlk)) ∧
@@ -163,10 +173,10 @@ theorem LocalEffect.to_osLocalEffect {m m' : Mem} {os os' : OSState}
   · intro eblk he hnf _
     by_cases htm : TouchesBlock mr os.errnoBlk ∨ mb os.errnoBlk
     · obtain ⟨eblk', he', hm, _⟩ := hmut os.errnoBlk eblk he htm hnf
-      exact ⟨eblk', he', hm⟩
+      exact ⟨eblk', he', hm, fun _ ht hmb => absurd htm (not_or.mpr ⟨ht, hmb⟩)⟩
     · have hnot_tm : ¬ TouchesBlock mr os.errnoBlk ∧ ¬ mb os.errnoBlk := not_or.mp htm
       rw [hpres os.errnoBlk (by simp [he]) hnot_tm.1 hnot_tm.2 hnf]
-      exact ⟨eblk, he, BlockMetaEq.refl eblk⟩
+      exact ⟨eblk, he, BlockMetaEq.refl eblk, fun hc _ _ => hc⟩
   · intro b blk hb hnone
     by_cases hnf : freed b
     · exact Or.inl hnf
@@ -183,7 +193,7 @@ theorem OSLocalEffect.refl (m : Mem) (os : OSState) :
   ⟨Nat.le_refl _, rfl, id, Or.inl rfl,
    fun _ _ _ _ _ _ _ => rfl,
    fun _ blk hb _ _ _ _ => ⟨blk, hb, BlockMetaEq.refl blk, fun _ _ _ => rfl⟩,
-   fun eblk he _ _ => ⟨eblk, he, BlockMetaEq.refl eblk⟩,
+   fun eblk he _ _ => ⟨eblk, he, BlockMetaEq.refl eblk, fun hc _ _ => hc⟩,
    fun _ hf => False.elim hf,
    fun _ blk hb hn => False.elim (by rw [hb] at hn; cases hn),
    fun _ blk hn hs => False.elim (by rw [hn] at hs; cases hs)⟩
@@ -205,7 +215,11 @@ theorem OSLocalEffect.mono {m m' : Mem} {os os' : OSState}
     (h : OSLocalEffect m m' os os' mr1 mb1 a1 freed) :
     OSLocalEffect m m' os os' mr2 mb2 a2 freed := by
   rcases h with ⟨hnext, herr, hbud, hstr, hpres, hmut, herrw, hfr, hdrop, hall⟩
-  refine ⟨hnext, herr, hbud, hstr, ?_, ?_, herrw, hfr, hdrop, ?_⟩
+  refine ⟨hnext, herr, hbud, hstr, ?_, ?_, fun eblk he hnf hs => ?_, hfr, hdrop, ?_⟩
+  rotate_left 2
+  · obtain ⟨e', h1, h2, h3⟩ := herrw eblk he hnf hs
+    exact ⟨e', h1, h2, fun hc ht2 hm2 => h3 hc (fun t => ht2 (hmrt _ t)) (fun x => hm2 (hmb _ x))⟩
+  rotate_right 2
   · intro b hs hnt2 hnm2 hnf hne hse
     exact hpres b hs (fun ht1 => hnt2 (hmrt b ht1)) (fun hm1 => hnm2 (hmb b hm1)) hnf hne hse
   · intro b blk hb hne htm2 hnf hse
@@ -279,7 +293,7 @@ theorem OSLocalEffect.trans {m1 m2 m3 : Mem} {os1 os2 os3 : OSState}
           have hm2n' := hold1 old oblk hs1o hm1o
           exact hm3_none_of_m2_none_lt old hm2n' (Nat.lt_of_lt_of_le (lt_nextBlock_of_some hm1o) hn12)
         by_cases hne : bid1 = os2.errnoBlk
-        · obtain ⟨blk3, hm3s, hmeta⟩ := hew23 blk2 (hne ▸ hm2s) (hne ▸ hnf2) (hne ▸ hse23)
+        · obtain ⟨blk3, hm3s, hmeta, _⟩ := hew23 blk2 (hne ▸ hm2s) (hne ▸ hnf2) (hne ▸ hse23)
           exact ⟨bid1, blk3, hstr3, hm1n, hne ▸ hm3s, hle1, Nat.lt_of_lt_of_le hlt2 hn23,
             hmeta.2.2.2.1.trans hk2, hmeta.2.2.1.trans hp2, hold_m3⟩
         · by_cases htm2 : TouchesBlock mr2 bid1 ∨ mb2 bid1
@@ -425,9 +439,12 @@ theorem OSLocalEffect.trans {m1 m2 m3 : Mem} {os1 os2 os3 : OSState}
         rcases hstr12 with h12eq | ⟨bid, _, h2s, hm1n, _, _, _⟩
         · exact hs1b (h12eq ▸ hs2b)
         · rw [h2s] at hs2b; cases hs2b; rw [hm1n] at he1; cases he1
-    obtain ⟨eblk2, he2, hm12'⟩ := hew12 eblk he1 hnf1 hse12
-    obtain ⟨eblk3, he3, hm23'⟩ := hew23 eblk2 (he12 ▸ he2) (he12 ▸ hnf2) hse23
-    exact ⟨eblk3, he12 ▸ he3, hm12'.trans hm23'⟩
+    obtain ⟨eblk2, he2, hm12', hc12⟩ := hew12 eblk he1 hnf1 hse12
+    obtain ⟨eblk3, he3, hm23', hc23⟩ := hew23 eblk2 (he12 ▸ he2) (he12 ▸ hnf2) hse23
+    refine ⟨eblk3, he12 ▸ he3, hm12'.trans hm23', fun hc ht hmb => ?_⟩
+    rw [touchesBlock_append, not_or] at ht
+    have hmb' : ¬ mb1 os1.errnoBlk ∧ ¬ mb2 os1.errnoBlk := ⟨fun h => hmb (Or.inl h), fun h => hmb (Or.inr (Or.inl h))⟩
+    exact hc23 (hc12 hc ht.1 hmb'.1) (he12 ▸ ht.2) (he12 ▸ hmb'.2)
   · -- Clause 8: freed
     intro b hfb
     rcases hfb with hf1 | ⟨hf2, hs1⟩
@@ -453,7 +470,7 @@ theorem OSLocalEffect.trans {m1 m2 m3 : Mem} {os1 os2 os3 : OSState}
               rw [this] at hm2s; cases hm2s
         have hmeta : BlockMetaEq blk1 blk2 := by
           by_cases hne : b = os1.errnoBlk
-          · obtain ⟨blk2', hb2', hm'⟩ := hew12 blk1 (hne ▸ hm1b) (hne ▸ hnf1) (hne ▸ hse12)
+          · obtain ⟨blk2', hb2', hm', _⟩ := hew12 blk1 (hne ▸ hm1b) (hne ▸ hnf1) (hne ▸ hse12)
             rw [hne] at hm2s
             rw [hm2s] at hb2'
             have hbeq := Option.some.inj hb2'; subst hbeq; exact hm'
@@ -510,7 +527,7 @@ theorem OSLocalEffect.trans {m1 m2 m3 : Mem} {os1 os2 os3 : OSState}
             rw [this] at hb3s; cases hb3s
       have hmeta : BlockMetaEq blk2 blk3 := by
         by_cases hne : b = os2.errnoBlk
-        · obtain ⟨blk3', hb3', hm'⟩ := hew23 blk2 (hne ▸ hm2b) (hne ▸ hnf2) (hne ▸ hse23)
+        · obtain ⟨blk3', hb3', hm', _⟩ := hew23 blk2 (hne ▸ hm2b) (hne ▸ hnf2) (hne ▸ hse23)
           rw [hne] at hb3s
           rw [hb3s] at hb3'
           have hbeq := Option.some.inj hb3'; subst hbeq; exact hm'
@@ -795,7 +812,7 @@ theorem OSLocalEffect.post_stack {m m' : Mem} {os os' : OSState}
       exact hstr_ns b blk hsb hbm hk
     by_cases hne : b = os.errnoBlk
     · subst hne
-      obtain ⟨eblk', he', hmeta⟩ := hew blk hbm hnf (by intro hsb; exact False.elim (hstr_ns _ blk hsb hbm hk))
+      obtain ⟨eblk', he', hmeta, _⟩ := hew blk hbm hnf (by intro hsb; exact False.elim (hstr_ns _ blk hsb hbm hk))
       exact ⟨eblk', he', hmeta.2.2.2.1.trans hk⟩
     · by_cases htm : TouchesBlock mr b ∨ mb b
       · obtain ⟨blk', hb', hmeta, _⟩ := hm b blk hbm hne htm hnf hse

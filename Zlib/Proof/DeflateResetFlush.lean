@@ -441,13 +441,37 @@ theorem flushPending_pos_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem} {
     obtain ⟨blk2, hb2, _⟩ : ∃ blk2, m2.blocks ob = some blk2 ∧ True := by
       rcases hread2 with ⟨_, _, blk2, hp, hb2, _⟩; cases hp; exact ⟨blk2, hb2, trivial⟩
     exact hFo ob (by simp [hb2]) hob_sb hob'.1
+  have herrK : ErrnoReadable m os → ErrnoReadable mF os := by
+    intro h0
+    obtain ⟨eblk, heb, _, _, _, hek⟩ := hlib1.2.2.errnoValid
+    have hne_st : os.errnoBlk ≠ dw.stBid := fun he => by
+      obtain ⟨b0, hb0, hk0, _⟩ := hinv1.1.2.1
+      rw [← he, heb] at hb0; cases hb0; rw [hek] at hk0; cases hk0
+    have hne_pb : os.errnoBlk ≠ dw.pbufBid := fun he => by
+      obtain ⟨b0, hb0, hk0, _⟩ := hinv1.1.owned_heap dw.pbufBid (by simp [DeflateWitness.ownedList])
+      rw [← he, heb] at hb0; cases hb0; rw [hek] at hk0; cases hk0
+    have hne_sb : os.errnoBlk ≠ sb := fun he => by
+      obtain ⟨sblk, hsF, _, hin, _⟩ := fphF.sh.s1.cell
+      obtain ⟨eF, hebF, heszF, _⟩ := hlib_F.2.2.errnoValid
+      rw [← he, hebF] at hsF; cases hsF
+      have h1 := inBounds_iff.mp hin
+      have h112 : zStreamSchema.size = 112 := rfl
+      omega
+    have hs0 : (m.blocks os.errnoBlk).isSome = true := by obtain ⟨b, hb, _⟩ := h0; rw [hb]; rfl
+    have h1 : ErrnoReadable m1 os :=
+      h0.congr (hfp1.1 _ hs0 (fun hA => hA.elim hne_st (fun h => hne_pb h.2)))
+    have h2 : ErrnoReadable m2 os := h1.step_range hother2
+      (fun blk hb => let ⟨b', hb', _, hby⟩ := hmut_ob.2.2 blk hb; ⟨b', hb', hby⟩)
+      (fun _ => BytesConcAt.of_readable hread2)
+    have hs2 : (m2.blocks os.errnoBlk).isSome = true := by obtain ⟨b, hb, _⟩ := h2; rw [hb]; rfl
+    exact h2.congr (hFo _ hs2 hne_sb hne_st)
   refine ⟨⟨rfl, rfl, hlib_F, .ptr sb soff, sb, soff, dw, .ptr ob ooff, .ptr ob (Int64.ofInt (ooff.toInt + L)),
     availOut, availOut - L, pend, pd1' - L, bv, bv', rfl, rfl, hinv, hinvF, ?_, ?_, ?_,
     r_no, r_ao, hno_F, hao_F, hp0, hpd_F, hbv0,
     (by unfold readNatField?; rw [hchain2 "bi_valid" (hnw2 _ (by decide) (by decide))]; exact hbv1),
     hbv_eq,
     fun hlt => (hchain2 "bi_buf" (hnw2 _ (by decide) (by decide))).trans (hbb_un hlt), ?_⟩,
-    sb, soff, dw, .ptr ob ooff, availOut, pend, bv, mrAll, S, rfl, hinv, r_no, r_ao, hp0, hbv0, heffAll, ?_⟩
+    sb, soff, dw, .ptr ob ooff, availOut, pend, bv, mrAll, S, rfl, hinv, r_no, r_ao, hp0, hbv0, heffAll, ?_, herrK⟩
   · rintro ⟨⟨ti, hti⟩, _, ⟨ad, had⟩, ⟨dt, hdt⟩⟩
     refine ⟨⟨ti, ?_⟩, hto_F, ⟨ad, ?_⟩, ⟨dt, ?_⟩⟩
     · unfold readNatField? at hti ⊢; rw [hchain1 "total_in" (hnw1 _ (by decide) (by decide) (by decide))]; exact hti
@@ -508,7 +532,7 @@ theorem flushPending_pos_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem} {
         · exact hn (Or.inr ⟨by rw [← hlenE] at hlen_pos; omega, hp⟩)
       · have := heffAll.2.2.1 b (by simp [hb]) (fun h => hT (Or.inl h)) (fun h => hT (Or.inr h)) id
         exact ⟨fun _ => this.trans hb, blk, this.trans hb, hk⟩
-  · dsimp only
+  · try dsimp only
     intro b hb
     rcases htouch b hb with h | h | h | ⟨_, hp⟩
     · exact Or.inl h
@@ -862,7 +886,7 @@ theorem flushPending_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
       hinv0, hinvF, hacc, hstrm, hint, r_no, r_ao, r_no', r_ao', hp, hp', hbv, hbv', hbveq, hbb,
       haO, hpd, hpo0, hz, hpos, hpres, hfp, hspp, hnhl⟩, fz⟩
   subst hsp
-  rcases fz with ⟨sb2, soff2, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, r2c, r2d, heff, htouch⟩
+  rcases fz with ⟨sb2, soff2, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, r2c, r2d, heff, htouch, hErr⟩
   refine ⟨⟨hrv, hos, LibGlobalsOk.congr_blocks hblks hlib, .ptr sb soff, sb, soff, dw, nO, nO', aO, aO', pd, pd', bv, bv',
     harg, rfl, hinv0, deflateStateInv_congr_all hblks hinvF,
     fun h => (hacc h).congr_block (hblks sb),
@@ -877,7 +901,8 @@ theorem flushPending_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     fun hl => ?_, PreservesOutsideRange.congr_blocks_right hblks hpres,
     FramePreserved.congr_blocks_right hblks hfp, StackPostPreserved.congr_blocks_right hle hblks hspp,
     NoHeapLeak.congr_blocks_right hblks hnhl⟩,
-    sb2, soff2, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, r2c, r2d, heff.post_ext hle hblks, htouch⟩
+    sb2, soff2, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, r2c, r2d, heff.post_ext hle hblks, htouch,
+    fun h0 => (hErr h0).congr (hblks _)⟩
   obtain ⟨ob, ooff, e1, e2, hrd, hpr, hw⟩ := hpos hl
   exact ⟨ob, ooff, e1, e2, readable_congr_dr (fun b _ => hblks b) hrd,
     PreservesOutsideRange.congr_blocks_right hblks hpr,
@@ -918,7 +943,7 @@ theorem flushPending_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after 
       haO, hpd, hpo0, hz, hpos, hpres, hfp, hspp, hnhl⟩, fz⟩
   subst hsp
   injection harg with e1; injection e1 with esb esoff; subst sb_c soff_c
-  rcases fz with ⟨sb2, soff2, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, r2c, r2d, heff, htouch⟩
+  rcases fz with ⟨sb2, soff2, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, r2c, r2d, heff, htouch, hErr⟩
   injection harg2 with e2; injection e2 with esb2 esoff2; subst sb2 soff2
   rcases htc with ⟨_, _, sblk0, hps, hsblk0, _⟩; cases hps
   have hsb_not : sb ∉ bs := hslot.not_mem_of_some hsblk0
@@ -963,7 +988,11 @@ theorem flushPending_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after 
     (readField?_congr_block prog.tags hsb_c.symm).trans r2a,
     (readNatField?_congr_block prog.tags hsb_c.symm).trans r2b,
     (readNatField?_congr_block prog.tags hst2_c.symm).trans r2c,
-    (readNatField?_congr_block prog.tags hst2_c.symm).trans r2d, heff_d, htouch⟩
+    (readNatField?_congr_block prog.tags hst2_c.symm).trans r2d, heff_d, htouch, fun h0 => by
+      have hnot : os.errnoBlk ∉ bs := hslot.not_mem_of_isSome (by obtain ⟨b, hb, _⟩ := h0; simp [hb])
+      have hA := hErr (h0.congr (hslot.agree _ hnot))
+      rw [hos] at hA ⊢
+      exact hA.congr (dropBlks_blocks_not_mem _ _ hnot)⟩
   obtain ⟨ob, ooff, e1, e2, hrd, hpr, hw⟩ := hpos hl
   subst e1
   have hno_eq : nextOut_c = .ptr ob ooff :=
@@ -995,7 +1024,7 @@ noncomputable def flushPendingSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     (flushPending_vcFn h userExt (flushPendingPosObl_holds h userExt))
   rintro m_clean m m' os os' args rv bs hslot
     ⟨_, _, sb_c, soff_c, dw_c, nextOut_c, availOut_c, rfl, rfl, htc, _, _, _, r_no_c, r_ao_c, hout_or, _⟩
-    ⟨_, sb, soff, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, _, _, heff, htouch⟩
+    ⟨_, sb, soff, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, _, _, heff, htouch, _⟩
   injection harg2 with e2; injection e2 with esb esoff; subst sb_c soff_c
   rcases htc with ⟨_, _, sblk0, hps, hsblk0, _⟩; cases hps
   have hsb_not : sb ∉ bs := hslot.not_mem_of_some hsblk0

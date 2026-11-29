@@ -60,7 +60,8 @@ def dapiCoreStatus (tags : TypeEnv) (gEnv : Env) (m : Mem) (strmPtr : Val) (dw :
 set_option linter.unusedVariables false in
 def dapiCoreWrap (tags : TypeEnv) (gEnv : Env) (m : Mem) (strmPtr : Val) (dw : DeflateWitness) : Prop :=
   let s : Val := .ptr dw.stBid 0
-  (∃ wrap, readIntField? tags m s "internal_state" "wrap" = some wrap ∧ -2 ≤ wrap ∧ wrap ≤ 2)
+  (∃ wrap, readIntField? tags m s "internal_state" "wrap" = some wrap ∧ -2 ≤ wrap ∧ wrap ≤ 2 ∧
+    (wrap < 0 → readIntField? tags m s "internal_state" "status" = some 666))
 
 set_option linter.unusedVariables false in
 def dapiCoreGzhead (tags : TypeEnv) (gEnv : Env) (m : Mem) (strmPtr : Val) (dw : DeflateWitness) : Prop :=
@@ -1273,9 +1274,11 @@ theorem dCopyFinalCore_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact ⟨st, (ri "status" 8 4 rfl rfl rfl (fun e n h => by cases h)
       (by intro i a b; simp only [dapiCopyMod]; omega)).trans hst, hmem⟩
   · -- wrap
-    obtain ⟨w, hw, hw1, hw2⟩ := hdw.1.2.2.2.2.2.2.2.2.2.1
+    obtain ⟨w, hw, hw1, hw2, hw3⟩ := hdw.1.2.2.2.2.2.2.2.2.2.1
     exact ⟨w, (ri "wrap" 48 4 rfl rfl rfl (fun e n h => by cases h)
-      (by intro i a b; simp only [dapiCopyMod]; omega)).trans hw, hw1, hw2⟩
+      (by intro i a b; simp only [dapiCopyMod]; omega)).trans hw, hw1, hw2,
+      fun hn => (ri "status" 8 4 rfl rfl rfl (fun e n h => by cases h)
+        (by intro i a b; simp only [dapiCopyMod]; omega)).trans (hw3 hn)⟩
   · -- gzhead
     obtain ⟨g, hg, hg2⟩ := hdw.1.2.2.2.2.2.2.2.2.2.2.1
     exact ⟨g, (hfe "gzhead" 56 8 rfl rfl rfl (fun e n h => by cases h)

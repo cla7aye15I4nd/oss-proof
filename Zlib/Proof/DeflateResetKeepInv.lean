@@ -265,7 +265,15 @@ theorem rkInvObl_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hmvT : ∀ mm, readNatField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "matches" = some mm →
       mm = mv.toNat := fun mm hmm => Option.some.inj (hmm.symm.trans h_mt)
   refine ⟨⟨hndG, hheapG, hstG, hzaG, hzfG, hopG, ⟨ad.toNat, hadG⟩, hstrmG, ⟨st, hstatG, by
-      rcases hst' with rfl | rfl <;> decide⟩, hwrapG, hgzG, hgzidxG, ?_, ?_, ?_, hheapcG, hltG, hdtG, hbtG,
+      rcases hst' with rfl | rfl <;> decide⟩,
+      (let ⟨w, hw, hlo, hhi⟩ := hwrapG
+       ⟨w, hw, hlo, hhi, fun hneg => by
+        have hwv' : readIntField? prog.tags mG (.ptr dw.stBid 0) "internal_state" "wrap" = some wv :=
+          (ri (hGA "wrap" (hn4 _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide))
+            (by decide))).trans (pa.rk.sh.s2.readIntField?_i32 (fld := "wrap") rfl (by deflate_schema_field_tac)
+              pa.vwrap (toInt_small_dr wv (by rw [pa.hwv]; split <;> omega) (by rw [pa.hwv]; split <;> omega)))
+        have := Option.some.inj (hw.symm.trans hwv'); subst this
+        exfalso; rw [pa.hwv] at hneg; split at hneg <;> omega⟩), hgzG, hgzidxG, ?_, ?_, ?_, hheapcG, hltG, hdtG, hbtG,
       hblcG, hdepG, ?_, symTreeInv_of_trInit_dr hlbG hsnG holG hslG hpbG hfreqLG hfreqDG hfreqBG⟩, ?_, ?_, ?_⟩
   · refine ⟨wb, ws, wm, wins, (rnG "w_bits" (by decide)).trans hw1, (rnG "w_size" (by decide)).trans hw2,
       (rnG "w_mask" (by decide)).trans hw3, (rnG "window_size" (by decide)).trans hw4,

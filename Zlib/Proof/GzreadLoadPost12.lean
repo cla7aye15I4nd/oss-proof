@@ -21,9 +21,9 @@ theorem OSLocalEffect.of_readPost_keep {m m' : Mem} {os os' : OSState} {fd : Bit
     · subst hxb; exact hkeep
     · exact hother x hxb hx
   obtain ⟨eblk0, he0⟩ := herr
-  obtain ⟨eblk', _, he', hmeta, _⟩ := herrw eblk0 he0
+  obtain ⟨eblk', ev, he', hmeta, hby⟩ := herrw eblk0 he0
   refine ⟨hle, hose, hbud, Or.inl hoss, fun x _ _ _ _ hne _ => hsame x hne, fun x _ _ _ htm _ _ => ?_,
-    fun eblk he _ _ => by rw [he0] at he; cases he; exact ⟨eblk', he', hmeta⟩, fun _ hf => hf.elim,
+    fun eblk he _ _ => by rw [he0] at he; cases he; exact ⟨eblk', he', hmeta, fun _ _ _ i hi => by rw [hby i hi]; exact GzlibCore.encodeInt_i32_getD_byte _ hi⟩, fun _ hf => hf.elim,
     fun x blk hx hx' => ?_, fun x blk hx hx' => ?_⟩
   · exfalso; rcases htm with ⟨_, h, _⟩ | h
     · cases h

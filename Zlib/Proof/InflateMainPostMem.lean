@@ -42,7 +42,8 @@ theorem IfFrame.step_owned_local {ctx : IfCtx} {m m' : Mem} {os : OSState}
     obtain ⟨blk', hb', _⟩ := hp blk hblk; rw [hb']; rfl
   rcases ctx.htc0 with ⟨_, _, sblk0, hinj, hsb0, _⟩
   cases hinj
-  refine ⟨hlib', Nat.le_trans hf.next_le heff.1, hf.os_eq, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlib', Nat.le_trans hf.next_le heff.1, hf.os_eq, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    fun h0 => (hf.errno_rd h0).congr (hun _ hf.errno_some (fun h => hf.owned_ne_errno h rfl))⟩
   · intro x hx hnw
     have hno : x ∉ ctx.iw.ownedList := fun h => hnw (Or.inr (Or.inl h))
     exact (hun x (hsome x hx hnw) hno).trans (hf.pres_other x hx hnw)
@@ -167,7 +168,7 @@ theorem ifp_mem_post {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} 
   have hf' : IfFrame ctx m' s.os := hc.frame.step_owned_local heff hmb hnoal hlib'
   obtain ⟨stblk', hstb', _⟩ := hinv'.1
   have hf3 : IfFrame ctx m3 s.os :=
-    hf'.step_memMutRange hmut (by rw [hstb']; rfl) (Or.inr (Or.inl rfl))
+    hf'.step_memMutRange (herr := (fun he => absurd he hf'.st_ne_errno)) hmut (by rw [hstb']; rfl) (Or.inr (Or.inl rfl))
   have hinv3 : InflateStateInv ctx.prog.tags ctx.gEnv m3 ctx.strm ctx.iw :=
     InflateStateInv.of_mode hinv' hmut 16210 hmode ⟨by decide, by decide⟩ (by decide)
       (fun _ _ h => absurd h.2 (by decide))

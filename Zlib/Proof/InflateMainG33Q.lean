@@ -28,6 +28,7 @@ structure IfFrameW (ctx : IfCtx) (wb : BlockId) (m : Mem) (os : OSState) : Prop 
   stk_kind : ∀ b ∈ ctx.stkBlks, ∃ blk, m.blocks b = some blk ∧ blk.kind = .stack
   head_meta : ∀ b, IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b → PreservesBlockMeta ctx.mIn m b
   new_ge : ∀ b, ctx.mIn.blocks b = none → (m.blocks b).isSome = true → ctx.mIn.nextBlock ≤ b
+  errno_rd : ErrnoReadable ctx.mIn os → ErrnoReadable m os
 
 theorem ifpW_exit_of_mIn {ctx : IfCtx} {wb : BlockId} {s : SymState} {os : OSState} (hst : s.stack = ctx.stkEnv)
     (hf : IfFrameW ctx wb s.mem os) {b : BlockId} (hs : (ctx.mIn.blocks b).isSome = true) :
@@ -472,7 +473,7 @@ theorem ifpW_post_of {ctx : IfCtx} {wb : BlockId} {s : SymState} {os : OSState} 
     · exact ifpaW_msg_exit hst hf (ifmW_post_msg hf hmsg hstr)
   · refine ⟨ctx.strm, [], ifPostMb ctx left, fun b => b = wb, rfl,
       ifpW_localEffect hst hf (fun w h => by rw [hw0] at h; cases h) hout hwbk,
-      fun h => by simp [IfCtx.strm] at h, ?_⟩
+      fun h => by simp [IfCtx.strm] at h, ?_, fun h0 => (hf.errno_rd h0).congr (hexIn _ (by obtain ⟨eblk, heb, _⟩ := ctx.hlib0.2.2.errnoValid; rw [heb]; rfl))⟩
     intro sb soff iw nextOut availOut availOut' hp hiw hno hao hao'
     have hp' : Val.ptr ctx.sb ctx.soff = .ptr sb soff := hp
     cases hp'

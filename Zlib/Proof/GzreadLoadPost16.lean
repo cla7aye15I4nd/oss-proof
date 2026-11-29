@@ -75,7 +75,7 @@ theorem gzLoad_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
     fun hs => (W.step.2.2.2.2.1 _ hs).1 (by simp [GzWitness.ownedList])
   -- errno
   obtain ⟨eblk, heb, hesz, heal, _, _⟩ := W.step.1.2.2.errnoValid
-  obtain ⟨eblkc, hebc, hemeta⟩ := effD.2.2.2.2.2.2.1 eblk heb id
+  obtain ⟨eblkc, hebc, hemeta, _⟩ := effD.2.2.2.2.2.2.1 eblk heb id
     (fun hs => absurd hs (fun hs' => (W.step.2.2.2.2.1 _ hs').2.2.1 rfl))
   rw [← herrEq] at hebc
   obtain ⟨heS, e, heV⟩ := readPost_errno_val prog.tags hpo hebc (hemeta.1.trans hesz) (hemeta.2.1.trans heal)

@@ -24,6 +24,7 @@ theorem effE (F : GzLoadFin prog gEnv m0 os0 m os gw bb bo len hb hoff mf osf hv
     have e := F.eff
     simp only [gzLoadMrF, h0, Nat.add_zero] at e
     exact OSLocalEffect.drop_empty (mr := [(gw.gzBid, 76, 80), (gw.gzBid, 88, 92), (hb, hoff.toInt.toNat, hoff.toInt.toNat + 4)]) e
+      (fun h => F.disj bb (by simp [PtrBlock]) (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
   · exact F.eff
 
 theorem mrE_touch (_F : GzLoadFin prog gEnv m0 os0 m os gw bb bo len hb hoff mf osf hv again' eof') {x : BlockId}
@@ -82,7 +83,7 @@ theorem libOk (F : GzLoadFin prog gEnv m0 os0 m os gw bb bo len hb hoff mf osf h
     LibGlobalsOk prog gEnv m0 os0 mf osf := by
   have hlib := F.step.1
   obtain ⟨eblk, heb, hes, hea, hep, hek⟩ := hlib.2.2.errnoValid
-  obtain ⟨eblk', heb', hm⟩ := F.eff.2.2.2.2.2.2.1 eblk heb id (fun hs => absurd hs (fun hs' => (F.step.2.2.2.2.1 _ hs').2.2.1 rfl))
+  obtain ⟨eblk', heb', hm, _⟩ := F.eff.2.2.2.2.2.2.1 eblk heb id (fun hs => absurd hs (fun hs' => (F.step.2.2.2.2.1 _ hs').2.2.1 rfl))
   refine LibGlobalsOk.of_framePreserved hlib F.framePres (fun b hm0 hne hmod => ?_) F.eff.2.1
     ⟨eblk', by rw [F.eff.2.1]; exact heb', by rw [hm.1, hes], by rw [hm.2.1, hea], by rw [hm.2.2.1, hep], by rw [hm.2.2.2.1, hek]⟩
   have hro : ∀ blk, m.blocks b = some blk → blk.perm = .ro := fun blk hb' => by

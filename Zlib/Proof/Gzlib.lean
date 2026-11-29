@@ -859,7 +859,7 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       rcases hrdy with rfl | ⟨⟨gb, rfl⟩, ⟨gb', hpb, hhas⟩⟩; exact Or.inl rfl
       injection hpb with hgb; subst hgb; obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hbid, hgw_inv, hgw_own, _⟩ := hInv.lookup_gz hhas
       exact Or.inr ⟨gw, hbid ▸ rfl, hgw_inv, fun b hb heq => hdisj b hb (heq ▸ hgw_own gw.gzBid (by simp [GzWitness.ownedList]))⟩)
-    (fun v owned m os args ret m' os' hInv hcp _ _ hmod_stream ⟨hstr, hr, hdisj⟩ => by
+    (fun v owned m os args ret m' os' hInv hcp _ hdo hmod_stream ⟨hstr, hr, hdisj⟩ => by
       cases args with | nil => cases hcp | cons f l => cases l with | nil => cases hcp | cons en l2 => cases l2 with | cons _ _ => cases hcp | nil =>
       obtain ⟨_, htc, hdisj_own⟩ := hcp
       have hcast : Sem.castVal m' (.ptr (.const_ (.int .i8))) ret = some ret := by rcases hr with rfl | ⟨b, o, rfl⟩ <;> rfl
@@ -872,6 +872,7 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
         have hmod_eb : gzerror_contract.modSet prog.tags owned v m [f, .ptr eb eo] eb := by simp [gzerror_contract, writes, PtrBlock]
         have hnot_str : ∀ k, (eb, k) ∉ v.streams := fun k hmem => by have hms := hmod_stream eb k hmem hmod_eb; simp [gzerror_contract, gzlibTU_fn_gzerror, CTy.unqual] at hms
         have hInv' := hInv.update_caller_cell heff hstr ⟨eblk, heb, heperm⟩ (hdisj_own eb rfl) hnot_str
+          (fun he => hdo (.ptr eb eo) (by simp) eb rfl (Or.inl he))
         exact ⟨ret, hcast, [], fun b => b = eb, fun _ => False, fun _ => False, owned, v, heff,
           fun b _ hm => hm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim (fun heq => Or.inr (Or.inr (Or.inl (heq ▸ hmod_eb)))) False.elim),
           fun _ hf => False.elim hf, fun _ ho => Or.inl ho, by simp [gzerror_contract], hInv'⟩)

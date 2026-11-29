@@ -309,7 +309,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_strerrorPost {m m' : Mem} {os os
   refine ⟨hle, rfl, fun h => h, Or.inr ⟨bid, blk, rfl, hnone, hsome, hle2, hlt, hkind, hperm,
     fun old _ hs _ => hold old hs⟩, fun b hb _ _ _ _ hs => hpres b hb hs,
     fun b _ _ _ htm => False.elim (htm.elim (fun ⟨_, hr, _⟩ => by cases hr) id),
-    fun eblk he _ hs => ⟨eblk, (hpres _ (by simp [he]) hs).trans he, BlockMetaEq.refl _⟩,
+    fun eblk he _ hs => ⟨eblk, (hpres _ (by simp [he]) hs).trans he, BlockMetaEq.refl _, fun hc _ _ => hc⟩,
     fun _ hf => absurd hf id, fun b blk0 hb hb' => Or.inr ?_, fun b blk0 hb hb' => ?_⟩
   · by_cases hs : os.strerrorBlk = some b
     · refine ⟨hs, fun heq => ?_⟩
@@ -462,8 +462,11 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_readPost {m m' : Mem} {os os' : 
       rw [hbytes i, ite_eq_right_iff.mpr (fun h => absurd h ?_)]
       intro ⟨h1, h2⟩; apply hi; refine ⟨h1, ?_⟩
       simp only [List.length_map, hlen] at h2; omega
-  have herr2 : ∃ eblk2, m'.blocks os.errnoBlk = some eblk2 ∧ BlockMetaEq eblk0 eblk2 := by
-    obtain ⟨eblk2, _, he2, hmeta, _⟩ := herrw eblk0 he0; exact ⟨eblk2, he2, hmeta⟩
+  have herr2 : ∃ eblk2, m'.blocks os.errnoBlk = some eblk2 ∧ BlockMetaEq eblk0 eblk2 ∧
+      (BytesConcrete eblk0 4 → ¬ TouchesBlock [(b, off.toInt.toNat, off.toInt.toNat + cnt.toNat)] os.errnoBlk →
+        ¬ (fun _ => False) os.errnoBlk → BytesConcrete eblk2 4) := by
+    obtain ⟨eblk2, e, he2, hmeta, hby⟩ := herrw eblk0 he0
+    exact ⟨eblk2, he2, hmeta, fun _ _ _ i hi => by rw [hby i hi]; exact GzlibCore.encodeInt_i32_getD_byte _ hi⟩
   have hsame : ∀ x, x ≠ b → x ≠ os.errnoBlk → m'.blocks x = m.blocks x := hother
   have htouch : ∀ x, TouchesBlock [(b, off.toInt.toNat, off.toInt.toNat + cnt.toNat)] x ↔ x = b := fun x =>
     ⟨fun ⟨r, hr, hrx⟩ => by simp only [List.mem_singleton] at hr; subst hr; exact hrx.symm,
@@ -521,5 +524,15 @@ theorem gzLoadSpecs_strerror {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
 theorem gzLoadSpecs_gz_error {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     (gzLoadSpecs h userExt).toContracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract := rfl
+
+/-- `ErrnoReadable` after a libc `read` (success or failure: a failing `read` stores a concrete
+`int` into `errno`). -/
+theorem ErrnoReadable.of_readPost {m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val}
+    (h : ErrnoReadable m os) (hp : ReadPost m os args rv m' os') : ErrnoReadable m' os' := by
+  obtain ⟨eblk, heb, _⟩ := h
+  obtain ⟨_, hose, _, _, _, _, _, _, _, herrw, _⟩ := hp
+  obtain ⟨eblk', e, heb', _, hby⟩ := herrw eblk heb
+  refine ⟨eblk', by rw [hose]; exact heb', fun i hi => ?_⟩
+  rw [hby i hi]; exact GzlibCore.encodeInt_i32_getD_byte _ hi
 
 end Zlib.Proof

@@ -55,7 +55,8 @@ theorem IfFrame.step_st_local {ctx : IfCtx} {m m' : Mem} {os : OSState}
   have hsome_of_meta : ∀ b blk, ctx.mIn.blocks b = some blk → PreservesBlockMeta ctx.mIn m b →
       (m.blocks b).isSome = true := fun b blk hb hp => by
     obtain ⟨blk', hb', _⟩ := hp blk hb; rw [hb']; rfl
-  refine ⟨hlib', Nat.le_trans hf.next_le hnb, hf.os_eq, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlib', Nat.le_trans hf.next_le hnb, hf.os_eq, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    fun h0 => (hf.errno_rd h0).congr (hun _ hf.errno_some (Ne.symm hf.st_ne_errno))⟩
   · intro x hx hnw
     have hne : x ≠ ctx.iw.stBid := fun h => hnw (h ▸ hst_mw)
     have hm := hf.pres_other x hx hnw

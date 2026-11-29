@@ -36,13 +36,13 @@ theorem ifpm_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
       FrozenInflatePostLG prog gEnv m0 os0 m0' os0' args rv m1 os' →
       FrozenInflatePostLG prog gEnv m0 os0 m0' os0' args rv m2 os' := by
   intro m os args rv m1 m2 os' hle hE ⟨⟨⟨hos, hlib, sp, fl, r, hargs, hret, hor⟩,
-    sp2, mr, mb, al, hsp2, heff, hnull, hall⟩, hmsg⟩
+    sp2, mr, mb, al, hsp2, heff, hnull, hall, hErr⟩, hmsg⟩
   have Rf : ∀ b off st fld, readField? prog.tags m2 (.ptr b off) st fld =
       readField? prog.tags m1 (.ptr b off) st fld := fun _ _ _ _ => readField?_congr_block _ (hE _)
   have Rn : ∀ b off st fld, readNatField? prog.tags m2 (.ptr b off) st fld =
       readNatField? prog.tags m1 (.ptr b off) st fld := fun _ _ _ _ => readNatField?_congr_block _ (hE _)
   refine ⟨⟨⟨hos, LibGlobalsOk.congr_blocks hE hlib, sp, fl, r, hargs, hret, ?_⟩,
-    sp2, mr, mb, al, hsp2, heff.post_ext hle hE, hnull, ?_⟩, ?_⟩
+    sp2, mr, mb, al, hsp2, heff.post_ext hle hE, hnull, ?_, fun h0 => (hErr h0).congr (hE _)⟩, ?_⟩
   · rcases hor with ⟨h1, h2, hmu⟩ | ⟨sb, soff, iw, iw', nI, nI', nO, nO', aI, aI', aO, aO', rfl,
       hinv, hinv', ⟨ti, hti⟩, ⟨to_, hto⟩, hacc, hhd, hst, hwin, c10, c11, c12, c13, c14, c15, c16, c17,
       c18, c19, c20, c21, c22, c23, c24, c25, c26, c27, c28, c29, c30, c31⟩

@@ -241,7 +241,7 @@ theorem OSLocalEffect.to_libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
     obtain ⟨blk0, hb0, hk0, _⟩ := heff.2.2.2.2.2.2.2.1 os.errnoBlk hf
     rw [heblk] at hb0; cases hb0
     rw [hkind] at hk0; cases hk0
-  obtain ⟨eblk', heblk', hmeta⟩ := heff.2.2.2.2.2.2.1 eblk heblk hnf_err hstr_err
+  obtain ⟨eblk', heblk', hmeta, _⟩ := heff.2.2.2.2.2.2.1 eblk heblk hnf_err hstr_err
   refine ⟨hall, hnon, ?_, herr_eq.trans hbase.errnoBlkEq, ?_,
     fun _ hf => False.elim hf, fun _ _ hf => False.elim hf⟩
   · intro b hm0b hne
@@ -301,6 +301,68 @@ private theorem empty_noOwned_of_witnesses {v' : ClientView} {owned' : BlockSet}
   have hmem := (hown_iff b).mp hb
   simp [allOwnedList, hsw_nil, hgz_nil] at hmem
 
+/-- A library-owned block is not the `errno` block. -/
+theorem ZlibInv.owned_ne_errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {b : BlockId} (hb : owned b) : b ≠ os.errnoBlk := by
+  rw [hinv.toBaseInv.errnoBlkEq]; exact (hinv.owned_heap_not_m0 hb).2.2
+
+/-- A block with more than 4 bytes in bounds is not the 4-byte `errno` block. -/
+theorem ZlibInv.ne_errno_of_inBounds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {b : BlockId} {blk : Block} {off : Int64} {n : Nat}
+    (hb : m.blocks b = some blk) (hin : Mem.inBounds blk off n = true) (hn : 4 < n) : b ≠ os.errnoBlk := by
+  intro he; subst he
+  obtain ⟨eblk, heb, hesz, _⟩ := hinv.toBaseInv.errnoValid
+  rw [hb] at heb; cases heb
+  have := (inBounds_iff.mp hin); omega
+
+/-- A `z_stream` cell is not the 4-byte `errno` block. -/
+theorem ZlibInv.ne_errno_of_zstream {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {b : BlockId}
+    (htc : TypedCell prog.tags m (.ptr b 0) (.structTy "z_stream_s")) : b ≠ os.errnoBlk := by
+  obtain ⟨_, _, blk, hp, hb, _, hin, _⟩ := htc
+  cases hp
+  have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init hinv.toAllProps).sizeEq
+  rw [hsz] at hin
+  exact hinv.ne_errno_of_inBounds hb hin (by decide)
+
+/-- `ErrnoReadable` across an `OSLocalEffect` whose footprint (ranges, block-level writes, frees)
+leaves the errno block out. -/
+theorem ErrnoReadable.of_osLocalEffect {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)}
+    {mb al fr : BlockId → Prop} (h : ErrnoReadable m os) (heff : OSLocalEffect m m' os os' mr mb al fr)
+    (hnt : ¬ TouchesBlock mr os.errnoBlk) (hnm : ¬ mb os.errnoBlk) (hnf : ¬ fr os.errnoBlk)
+    (hse : os.strerrorBlk = some os.errnoBlk → os'.strerrorBlk = os.strerrorBlk) :
+    ErrnoReadable m' os' := by
+  obtain ⟨eblk, heb, hc⟩ := h
+  obtain ⟨eblk', heb', _, hc'⟩ := heff.2.2.2.2.2.2.1 eblk heb hnf hse
+  refine ⟨eblk', ?_, hc' hc hnt hnm⟩
+  rw [heff.2.1]; exact heb'
+
+/-- `errno` outside a single-range footprint. -/
+theorem errno_fp_single {e sb : BlockId} {lo hi : Nat} {mb : BlockId → Prop} (hne : sb ≠ e) (hmb : ¬ mb e) :
+    ¬ TouchesBlock [(sb, lo, hi)] e ∧ ¬ mb e :=
+  ⟨fun ⟨r, hr, hrb⟩ => by simp only [List.mem_singleton] at hr; subst hr; exact hne hrb, hmb⟩
+
+/-- A registered stream cell is not the 4-byte `errno` block (its `state` field at offset 56 is readable). -/
+theorem ZlibInv.stream_ne_errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) {b : BlockId} {k : StreamKind}
+    (hbk : (b, k) ∈ v.streams) : b ≠ os.errnoBlk := by
+  intro he
+  rcases hinv with ⟨hbase, hall, _, _, streamWits, gzWits, hms, _, _, _, _, hst, _⟩
+  rw [← hms] at hbk
+  obtain ⟨p, hp, hpe⟩ := List.mem_map.mp hbk
+  have hb : p.1 = b := congrArg Prod.fst hpe
+  have hst_f := (hst p hp).1.state_eq
+  rw [hb, he] at hst_f
+  obtain ⟨eb0, heb0, hesz0, _⟩ := hbase.errnoValid
+  unfold readField? Sem.readVal Mem.readBytes at hst_f
+  rw [hall.base.prog_tags_eq, fieldLayout_z_stream_s_state] at hst_f
+  have hbad : Mem.inBounds eb0 56 8 = false := by simp [Mem.inBounds, hesz0]
+  cases ha : Mem.isAligned eb0 56 8 <;> simp [ha, CTy.unqual, heb0, hbad, guard, bind, Option.bind] at hst_f
+
 /-- Preserve `ZlibInv` across an `OSLocalEffect` given updated stream and `gzFile` witnesses. -/
 theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v v' : ClientView} {owned owned' : BlockSet} {m m' : Mem} {os os' : OSState}
@@ -321,7 +383,8 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid)
     (hgz_rest : ∀ gw ∈ gzWits', GzRest prog.tags m' gw.gzBid)
     (hstr_new : ∀ b k, (b, k) ∈ v'.streams → (b, k) ∉ v.streams →
-      ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw) :
+      ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
+    (herrno : (¬ TouchesBlock mr os.errnoBlk ∧ ¬ mb os.errnoBlk) ∨ ErrnoReadable m' os') :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   have hstr_err : os.strerrorBlk = some os.errnoBlk → os'.strerrorBlk = os.strerrorBlk := by
     intro hs
@@ -337,7 +400,17 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   have hbase' : BaseInv m0 os0 v' owned' m' os' :=
     ⟨hlib'.2.2.roGlobals, hlib'.2.2.errnoBlkEq, hlib'.2.2.errnoValid, hown_active, hempty⟩
   refine ⟨hbase', hinv.2.1, hinv.2.2.1, hinv.2.2.2.1, streamWits', gzWits',
-    hsw_map, hgz_map, hnd_v, hnd_all, hown_iff, hsw_inv, hgz_inv, ?_, fun gb hgb => ?_, fun gb hgb => ?_, ?_⟩
+    hsw_map, hgz_map, hnd_v, hnd_all, hown_iff, hsw_inv, hgz_inv, ?_, fun gb hgb => ?_, fun gb hgb => ?_, ?_, ?_⟩
+  rotate_right
+  · rcases herrno with ⟨ht, hm⟩ | h
+    · obtain ⟨eblk, he, hc⟩ := hinv.errnoReadable
+      obtain ⟨_, heb0, _, _, _, hek⟩ := hinv.toBaseInv.errnoValid
+      have hnf : ¬ freed os.errnoBlk := fun hf => by
+        obtain ⟨_, hb, hk, _⟩ := heff.2.2.2.2.2.2.2.1 _ hf
+        rw [heb0] at hb; cases hb; rw [hek] at hk; cases hk
+      obtain ⟨e', he', _, himp⟩ := heff.2.2.2.2.2.2.1 eblk he hnf (fun hs => False.elim ((hinv.strerrorValid hs).2.2.1 rfl))
+      exact ⟨e', by rw [heff.2.1]; exact he', himp hc ht hm⟩
+    · exact h
   rotate_left
   · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits'.map GzWitness.gzBid by rw [hgz_map]; exact hgb)
     exact hgz_safe gw hg
@@ -426,10 +499,11 @@ theorem LocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid)
     (hgz_rest : ∀ gw ∈ gzWits', GzRest prog.tags m' gw.gzBid)
     (hstr_new : ∀ b k, (b, k) ∈ v'.streams → (b, k) ∉ v.streams →
-      ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw) :
+      ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
+    (herrno : (¬ TouchesBlock mr os.errnoBlk ∧ ¬ mb os.errnoBlk) ∨ ErrnoReadable m' os') :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   refine OSLocalEffect_to_ZlibInv hinv (LocalEffect.to_osLocalEffect heff) ?_ streamWits' gzWits'
-    hsw_map hgz_map hnd_v hnd_all hown_iff hsw_inv hgz_inv hgz_safe hgz_rest hstr_new
+    hsw_map hgz_map hnd_v hnd_all hown_iff hsw_inv hgz_inv hgz_safe hgz_rest hstr_new herrno
   intro b hb hne
   obtain ⟨h1, h2, h3⟩ := hm0 b hb hne
   exact ⟨h1, h2, h3, fun _ => heff.2.1 ▸ rfl⟩
@@ -451,7 +525,7 @@ private theorem OSLocalEffect.preservesBlockMeta {m m' : Mem} {os os' : OSState}
   intro blk hb
   by_cases hne : b = os.errnoBlk
   · subst hne
-    obtain ⟨eblk', he', hmeta⟩ := heff.2.2.2.2.2.2.1 blk hb hnf hse
+    obtain ⟨eblk', he', hmeta, _⟩ := heff.2.2.2.2.2.2.1 blk hb hnf hse
     exact ⟨eblk', he', hmeta.1, hmeta.2.1, hmeta.2.2.1, hmeta.2.2.2.1, hmeta.2.2.2.2⟩
   · by_cases htm : TouchesBlock mr b ∨ mb b
     · obtain ⟨blk', hb', hmeta, _⟩ := heff.2.2.2.2.2.1 b blk hb hne htm hnf hse

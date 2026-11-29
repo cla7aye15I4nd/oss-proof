@@ -249,7 +249,7 @@ theorem headIfStore_elen {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
         (by zlib_schema_field_tac)]
       dsimp only
       rw [hrdw]; rfl
-    exact hk _ (hc.step_head_mut hmut hhb hsome)
+    exact hk _ (hc.step_head_mut hmut hhb hsome (fun he => absurd he (hc.frame.headCell_ne_errno htc)))
       (hho.step_elen hptr hmut rfl rfl ⟨_, hel⟩)
       (InflateStateInv.step_head hinv hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
       (IfMsgOk.step_head hmsg hmut hhb) (fun _ => hel) (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))

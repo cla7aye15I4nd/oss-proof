@@ -53,12 +53,23 @@ theorem IfOutBuf.congr_out {ctx : IfCtx} {m m' : Mem} {left : Nat} {put : Val}
       rcases hr with ⟨b, off, blk, hp, hb, hin, hcon⟩
       exact Or.inr ⟨b, off, blk, hp, (heq (by omega) b (by rw [hp]; rfl)).trans hb, hin, hcon⟩
 
+/-- A `gz_header` cell (80 bytes) is not the 4-byte errno block. -/
+theorem IfFrame.headCell_ne_errno {ctx : IfCtx} {m : Mem} {os : OSState} (hf : IfFrame ctx m os)
+    {hb : BlockId} {ho : Int64}
+    (htc : TypedCell ctx.prog.tags m (.ptr hb ho) (.structTy "gz_header_s")) : hb ≠ os.errnoBlk := by
+  obtain ⟨_, _, blk, hp, hbk, _, hin, _⟩ := htc
+  injection hp with e1 e2; subst e1 e2
+  have hsz : sizeofTy ctx.prog.tags (.structTy "gz_header_s") = 80 := (gzHeaderLayoutOK_of_init ctx.h).sizeEq
+  rw [hsz] at hin
+  exact hf.ne_errno_of_inBounds hbk hin (by decide)
+
 /-- A write inside an entry header block keeps `IfCore`. -/
 theorem IfCore.step_head_mut {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     {s : SymState} {m' : Mem} {hb : BlockId} {lo hi : Nat}
     (hc : IfCore ctx rv sf sv s) (hmut : MemMutRange s.mem m' hb lo hi)
     (hhb : IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 hb)
-    (hsome : (s.mem.blocks hb).isSome = true) :
+    (hsome : (s.mem.blocks hb).isSome = true)
+    (herr : hb = s.os.errnoBlk → BytesConcAt m' hb lo hi) :
     IfCore ctx rv sf sv { s with mem := m' } := by
   obtain ⟨⟨hblk0, hm0, _⟩, hne_sb, hne_own, hne_out, hne_in⟩ := ctx.hheadBlks hb hhb
   have hne_st : ctx.iw.stBid ≠ hb := fun h => hne_own (h ▸ ctx.st_mem_owned)
@@ -82,7 +93,7 @@ theorem IfCore.step_head_mut {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : I
   exact
     { regs_eq := hc.regs_eq
       stack_eq := hc.stack_eq
-      frame := hc.frame.step_memMutRange hmut hsome (Or.inr (Or.inr (Or.inr (Or.inr hhb))))
+      frame := hc.frame.step_memMutRange (herr := herr) hmut hsome (Or.inr (Or.inr (Or.inr (Or.inr hhb))))
       sb_tc := Zlib.Proof.Infback.TypedCell.congr_block hsb hc.sb_tc
       base := hbase
       ret_ty := hc.ret_ty
@@ -366,7 +377,7 @@ theorem headDoneVC_holds (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv)
     refine ⟨fun _ => ?_, fun h => absurd (by decide) h⟩
     refine vc_head_store_done hc hh htc (fun m' hmut => ?_)
     have hsome : (m.blocks hb).isSome = true := by rw [hbk]; rfl
-    refine hk _ (hc.step_head_mut hmut hhb hsome) (hho.step_cell hptr hmut (Or.inr (by omega)))
+    refine hk _ (hc.step_head_mut hmut hhb hsome (fun he => absurd he (hc.frame.headCell_ne_errno htc))) (hho.step_cell hptr hmut (Or.inr (by omega)))
       (InflateStateInv.step_head hinv hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
       (IfMsgOk.step_head hmsg hmut hhb)
       (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))

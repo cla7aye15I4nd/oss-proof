@@ -138,8 +138,9 @@ theorem deflateStateInv_after_flush {tags : TypeEnv} {gEnv : Env}
     · exact (hrf_un "strm" (by simp [tfbCoreFields])).trans hinv1.2.2.2.2.2.2.2.1
     · rcases hinv1.2.2.2.2.2.2.2.2.1 with ⟨st, hst, hm⟩
       exact ⟨st, (hri_un "status" (by simp [tfbCoreFields])).trans hst, hm⟩
-    · rcases hinv1.2.2.2.2.2.2.2.2.2.1 with ⟨w, hw1, hlo, hhi⟩
-      exact ⟨w, (hri_un "wrap" (by simp [tfbCoreFields])).trans hw1, hlo, hhi⟩
+    · rcases hinv1.2.2.2.2.2.2.2.2.2.1 with ⟨w, hw1, hlo, hhi, hng⟩
+      exact ⟨w, (hri_un "wrap" (by simp [tfbCoreFields])).trans hw1, hlo, hhi,
+        fun h => (hri_un "status" (by simp [tfbCoreFields])).trans (hng h)⟩
     · rcases hinv1.2.2.2.2.2.2.2.2.2.2.1 with ⟨g, hg, h⟩
       exact ⟨g, (hrf_un "gzhead" (by simp [tfbCoreFields])).trans hg, h⟩
     · rcases hinv1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨gi, me, lf, lv, st, h1, h2, h2e, h3, h4, h4l, h4h, h5, h5l, h5h⟩

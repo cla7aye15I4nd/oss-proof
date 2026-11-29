@@ -200,6 +200,21 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.blocks_eq_of_isSome {m m' : Mem} {o
     m'.blocks b = m.blocks b :=
   heff.2.2.2.2.1 b hs hnt hnm hnf hne hse
 
+theorem encodeInt_i32_getD_byte (v : BitVec 32) {i : Nat} (hi : i < 4) :
+    ∃ u : UInt8, (Mem.encodeInt .i32 v)[i]?.getD .undef = .byte u := by
+  simp [Mem.encodeInt, List.getElem?_map, List.getElem?_range (show i < IntKind.i32.bytes from hi)]
+
+/-- A block written at offset 0 with an encoded `int` has its first 4 bytes concrete. -/
+theorem _root_.C99.Proof.VCGen.BlockWrittenAt.concrete_i32 {blk blk' : Block} {v : BitVec 32}
+    (h : BlockWrittenAt blk blk' 0 (Mem.encodeInt .i32 v)) : BytesConcrete blk' 4 := by
+  intro i hi
+  rw [h.2 i]
+  have hl : (Mem.encodeInt .i32 v).length = 4 := encodeInt_length _ _
+  have h0 : (0 : Int64).toInt.toNat = 0 := rfl
+  rw [h0, hl]
+  simp only [Nat.zero_le, true_and, hi, ↓reduceIte, Nat.sub_zero]
+  exact encodeInt_i32_getD_byte v hi
+
 theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_malloc_ok {m m' : Mem} {os : OSState} {bid : BlockId} {blk : Block}
     (hle : m.nextBlock ≤ m'.nextBlock) (hge : m.nextBlock ≤ bid) (hlt : bid < m'.nextBlock)
     (hnone : m.blocks bid = none) (hsome : m'.blocks bid = some blk) (hperm : blk.perm = .rw) (hkind : blk.kind = .heap)
@@ -208,7 +223,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_malloc_ok {m m' : Mem} {os : OSS
   ⟨hle, rfl, id, Or.inl rfl,
    fun b hs _ _ _ _ _ => hother b (fun heq => by rw [heq, hnone] at hs; cases hs),
    fun _ _ _ _ htm _ _ => htm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) False.elim,
-   fun eblk he _ _ => ⟨eblk, (hother os.errnoBlk (fun heq => by rw [heq, hnone] at he; cases he)).trans he, BlockMetaEq.refl eblk⟩,
+   fun eblk he _ _ => ⟨eblk, (hother os.errnoBlk (fun heq => by rw [heq, hnone] at he; cases he)).trans he, BlockMetaEq.refl eblk, fun hc _ _ => hc⟩,
    fun _ hf => False.elim hf,
    fun b _ hb hm'n => False.elim (by rw [hother b (fun heq => by rw [heq, hnone] at hb; cases hb), hb] at hm'n; cases hm'n),
    fun b _ hbn hbs => by
@@ -222,7 +237,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_free_heap {m m' : Mem} {os : OSS
     OSLocalEffect m m' os os [] (fun _ => False) (fun _ => False) (fun x => x = bid) :=
   ⟨hle, rfl, id, Or.inl rfl, fun b _ _ _ hnf _ _ => hother b hnf,
    fun _ _ _ _ htm _ _ => htm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) False.elim,
-   fun eblk he hnf _ => ⟨eblk, (hother os.errnoBlk hnf).trans he, BlockMetaEq.refl eblk⟩,
+   fun eblk he hnf _ => ⟨eblk, (hother os.errnoBlk hnf).trans he, BlockMetaEq.refl eblk, fun hc _ _ => hc⟩,
    fun b h => h ▸ ⟨blk, hb, hk, hnone⟩,
    (fun b _ hb0 hm'n => if hbb : b = bid then Or.inl hbb else by rw [hother b hbb, hb0] at hm'n; cases hm'n),
    (fun b _ hbn hbs => if hbb : b = bid then by subst hbb; rw [hnone] at hbs; cases hbs else by rw [hother b hbb, hbn] at hbs; cases hbs)⟩
@@ -233,7 +248,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_errnoOnly_valid {m m' : Mem} {os
   rcases heo with ⟨hos_eq, hle, hother, herr⟩; subst os'; obtain ⟨eblk0, he0, _⟩ := herr_pre
   exact ⟨hle, rfl, id, Or.inl rfl, fun b _ _ _ _ hne _ => hother b hne,
     fun _ _ _ _ htm _ _ => htm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) False.elim,
-    fun eblk he _ _ => let ⟨eblk', _, he', hwa⟩ := herr eblk he; ⟨eblk', he', hwa.metaEq⟩,
+    fun eblk he _ _ => let ⟨eblk', _, he', hwa⟩ := herr eblk he; ⟨eblk', he', hwa.metaEq, fun _ _ _ => hwa.concrete_i32⟩,
     fun _ hf => False.elim hf,
     (fun b blk hb hnone => if hbe : b = os.errnoBlk then by subst hbe; obtain ⟨_, _, he', _⟩ := herr blk hb; rw [hnone] at he'; cases he'
       else by rw [hother b hbe, hb] at hnone; cases hnone),
@@ -251,7 +266,9 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.ranges_to_block1 {m m' : Mem} {os o
       by_cases htb : TouchesBlock mr x
       · obtain ⟨blk', hb', hmeta, _⟩ := hmut x blk hb hne (Or.inl htb) hnf hse; exact ⟨blk', hb', hmeta, fun h => False.elim (h rfl)⟩
       · exact ⟨blk, (hpres x (by simp [hb]) htb id hnf hne hse).trans hb, BlockMetaEq.refl blk, fun h => False.elim (h rfl)⟩,
-    herrw, hfr, hdrop, hall⟩
+    fun eblk he hnf hse => let ⟨e, h1, h2, h3⟩ := herrw eblk he hnf hse
+      ⟨e, h1, h2, fun hc _ hm => h3 hc (fun ⟨r, hr, hrx⟩ => hm (hrx.symm.trans (honly r hr))) id⟩,
+    hfr, hdrop, hall⟩
 
 theorem _root_.C99.Proof.VCGen.OSLocalEffect.trans_clean {mInit m m' : Mem} {osInit os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb mb2 a a2 a' f : BlockId → Prop}
@@ -268,7 +285,9 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.trans_clean {mInit m m' : Mem} {osI
       let ⟨blk', hb', hmeta, hbytes⟩ := hmut x blk hxb hne (htm.imp id Or.inl) (fun h => h.elim hnf fun h2 => False.elim h2.1) hse
       ⟨blk', hb', hmeta, fun hnm i hni => hbytes
         (fun h => h.elim hnm fun h2 => h2.elim (hmb2 x (by simp [hxb])) fun ⟨hn0, _⟩ => by simp [hxb] at hn0) i hni⟩,
-    fun eblk he hnf hse => herrw eblk he (fun h => h.elim hnf fun h2 => False.elim h2.1) hse,
+    fun eblk he hnf hse => let ⟨e, h1, h2, h3⟩ := herrw eblk he (fun h => h.elim hnf fun h2 => False.elim h2.1) hse
+      ⟨e, h1, h2, fun hc ht hm => h3 hc (by rw [List.append_nil]; exact ht)
+        (fun h => h.elim hm fun h2 => h2.elim (hmb2 _ (by simp [he])) fun ⟨hn0, _⟩ => by simp [he] at hn0)⟩,
     fun x hf => hfr x (Or.inl hf),
     fun x blk hx hnone => (hdrop x blk hx hnone).elim (fun h => h.elim Or.inl fun h2 => False.elim h2.1) Or.inr,
     fun x blk hnone hsome => let ⟨h1, h2, hd⟩ := hall x blk hnone hsome; ⟨h1, h2, hd.imp id fun ⟨ha, hk, hp⟩ => ⟨ha' x (ha.imp And.left id), hk, hp⟩⟩⟩
@@ -290,7 +309,9 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.step_free_fresh {mInit m m' : Mem} 
     fun x blk hxb hne htm hnf hse =>
       let ⟨blk', hb', hmeta, hbytes⟩ := hmut x blk hxb hne (htm.imp id Or.inl) (fun h => hnf ((hnf_eq x).mp h)) hse
       ⟨blk', hb', hmeta, fun hnm => hbytes (fun h => h.elim hnm fun h2 => h2.elim False.elim fun ⟨hn0, _⟩ => by simp [hxb] at hn0)⟩,
-    fun eblk he hnf hse => herrw eblk he (fun h => hnf ((hnf_eq _).mp h)) hse,
+    fun eblk he hnf hse => let ⟨e, h1, h2, h3⟩ := herrw eblk he (fun h => hnf ((hnf_eq _).mp h)) hse
+      ⟨e, h1, h2, fun hc ht hm => h3 hc (by rw [List.append_nil]; exact ht)
+        (fun h => h.elim hm fun h2 => h2.elim False.elim fun ⟨hn0, _⟩ => by simp [he] at hn0)⟩,
     fun x hf => hfr x ((hnf_eq x).mpr hf),
     fun x blk hx hnone' => (hdrop x blk hx hnone').imp (hnf_eq x).mp id,
     fun x blk hnone' hsome => let ⟨h1, h2, hd⟩ := hall x blk hnone' hsome
@@ -387,7 +408,8 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.trans_subrange_free {mInit m m' : M
       · obtain ⟨blk', hb', hmeta, hbytes⟩ := hmut x blk hxb hne (Or.inl h12) (mt (hf_iff x).mp hnf) hse
         exact ⟨blk', hb', hmeta, fun _ i hni => hbytes (hmb0 x) i (fun h => hni (hin x i h))⟩
       · exact ⟨blk, (hpres x (by simp [hxb]) h12 (hmb0 x) (mt (hf_iff x).mp hnf) hne hse).trans hxb, BlockMetaEq.refl blk, fun _ _ _ => rfl⟩,
-    fun eblk he hnf hse => herrw eblk he (mt (hf_iff _).mp hnf) hse,
+    fun eblk he hnf hse => let ⟨e, h1, h2, h3⟩ := herrw eblk he (mt (hf_iff _).mp hnf) hse
+      ⟨e, h1, h2, fun hc ht _ => h3 hc (fun t => ht (htb _ t)) (hmb0 _)⟩,
     fun x hf => hfr x ((hf_iff x).mpr hf),
     fun x blk hx hnone => (hdrop x blk hx hnone).imp (hf_iff x).mp id,
     fun x blk hnone hsome => let ⟨h1, h2, hd⟩ := hall x blk hnone hsome; ⟨h1, h2, hd.imp id fun ⟨ha, _, _⟩ => False.elim (ha.elim And.left id)⟩⟩
@@ -435,7 +457,8 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_snprintf_ok {m m' : Mem} {os : O
   exact ⟨hle, rfl, id, Or.inl rfl, fun b _ _ hnm _ hne _ => hother b hnm hne,
     fun b blk hb _ htm _ _ => htm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) fun h => by
       subst h; obtain ⟨blk', hb', hwa, _⟩ := hbb_wr hbb_ne_err blk hb; exact ⟨blk', hb', hwa.metaEq, fun hne' => False.elim (hne' rfl)⟩,
-    fun eblk he _ _ => let ⟨eblk', _, he', hmeta, _⟩ := herr_m eblk he; ⟨eblk', he', hmeta⟩,
+    fun eblk he _ _ => let ⟨eblk', e, he', hmeta, hby⟩ := herr_m eblk he
+      ⟨eblk', he', hmeta, fun _ _ _ i hi => by rw [hby i hi]; exact encodeInt_i32_getD_byte _ hi⟩,
     fun _ hf => False.elim hf,
     (fun b blk hb hnone => if hbe : b = os.errnoBlk then by subst hbe; obtain ⟨_, _, he', _⟩ := herr_m blk hb; rw [hnone] at he'; cases he'
       else if hbb : b = bb then by subst hbb; obtain ⟨_, hb', _⟩ := hbb_wr hbb_ne_err blk hb; rw [hnone] at hb'; cases hb'
@@ -1993,7 +2016,7 @@ theorem _root_.Zlib.Proof.ZlibInv.os_ro {prog : Prog} {gEnv : Env} {m0 m m' : Me
     streamWits gzWits hms hmg hnd_v hnd_all hown (fun p hp => hsw' p hp trivial) (fun gw hg => hgz' gw hg trivial)
     (fun gw hg => hc.gzSafe_of_blocks hmg hg (hgzb' gw hg trivial _ (by simp [GzWitness.ownedList])) hstr_eq)
     (fun gw hg => hc.gzRest_of_blocks hmg hg (hgzb' gw hg trivial _ (by simp [GzWitness.ownedList])))
-    (noNewStreams (fun _ h => h))
+    (noNewStreams (fun _ h => h)) (Or.inl ⟨touchesBlock_nil _, id⟩)
 
 theorem _root_.Zlib.Proof.ZlibInv.add_gz {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
     {v : ClientView} {owned : BlockSet} {alloced : BlockId → Prop}
@@ -2043,7 +2066,7 @@ theorem _root_.Zlib.Proof.ZlibInv.add_gz {prog : Prog} {gEnv : Env} {m0 m m' : M
         (fun ht => hc.gzSafe_of_blocks hmg ht (hgzb' g ht trivial _ (by simp [GzWitness.ownedList])) hstr_eq))
       (fun g hg => (List.mem_cons.mp hg).elim (fun r => r ▸ hrest_new)
         (fun ht => hc.gzRest_of_blocks hmg ht (hgzb' g ht trivial _ (by simp [GzWitness.ownedList]))))
-      (noNewStreams (fun _ h => h))⟩
+      (noNewStreams (fun _ h => h)) (Or.inl ⟨touchesBlock_nil _, id⟩)⟩
 
 theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
     {v : ClientView} {owned : BlockSet} {gb : BlockId} {freed : BlockId → Prop}
@@ -2120,12 +2143,13 @@ theorem _root_.Zlib.Proof.ZlibInv.update_gz {prog : Prog} {gEnv : Env} {m0 m m' 
         · exact hc.gzRest_of_blocks hmg (by simp [h1]) (hgz_blk' g (by simp [h1]) (Or.inl h1) _ (by simp [GzWitness.ownedList]))
         · rw [hbid', hgw_bid]; exact hrest (hc.gzRest gb hhas)
         · exact hc.gzRest_of_blocks hmg (by simp [h2]) (hgz_blk' g (by simp [h2]) (Or.inr h2) _ (by simp [GzWitness.ownedList])))
-      (noNewStreams (fun _ h => h))⟩
+      (noNewStreams (fun _ h => h)) (Or.inl ⟨touchesBlock_nil _, fun h => hc.owned_ne_errno (hgw_own gb hgb_mem) h.symm⟩)⟩
 
 theorem _root_.Zlib.Proof.ZlibInv.update_caller_cell {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
     {v : ClientView} {owned : BlockSet} {eb : BlockId} (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
     (heff : OSLocalEffect m m' os os' [] (fun b => b = eb) (fun _ => False) (fun _ => False)) (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
-    (hrw : ∃ eblk, m.blocks eb = some eblk ∧ eblk.perm = .rw) (hnot_own : ¬ owned eb) (hnot_stream : ∀ k, (eb, k) ∉ v.streams) :
+    (hrw : ∃ eblk, m.blocks eb = some eblk ∧ eblk.perm = .rw) (hnot_own : ¬ owned eb) (hnot_stream : ∀ k, (eb, k) ∉ v.streams)
+    (hne_err : eb ≠ os.errnoBlk) :
     ZlibInv prog gEnv m0 os0 v owned m' os' := by
   have hc := hinv; rcases hinv with ⟨hbase, _, hnon, _, streamWits, gzWits, hms, hmg, hnd_v, hnd_all, hown, hst, hgz, _⟩
   obtain ⟨eblk, heb_m, heb_perm⟩ := hrw
@@ -2135,7 +2159,7 @@ theorem _root_.Zlib.Proof.ZlibInv.update_caller_cell {prog : Prog} {gEnv : Env} 
     have hro0 := (hnon b m0blk hm0blk hne0).1; have hmb0 := (hbase.roGlobals b hm0b hne0).trans hm0blk
     exact ⟨touchesBlock_nil b, (fun heq => by subst b; rw [heb_m] at hmb0; cases hmb0; rw [heb_perm] at hro0; cases hro0), id, fun _ => hstr_eq⟩
   refine OSLocalEffect_to_ZlibInv hc heff hm0 streamWits gzWits hms hmg hnd_v hnd_all hown ?_ ?_ ?_ ?_
-    (noNewStreams (fun _ h => h))
+    (noNewStreams (fun _ h => h)) (Or.inl ⟨touchesBlock_nil _, fun h => hne_err h.symm⟩)
   rotate_left 2
   · intro gw hg
     have hb_own := (hown gw.gzBid).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList]))

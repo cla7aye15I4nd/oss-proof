@@ -18,14 +18,20 @@ theorem block_eq_of_meta_bytes {blk blk' : Block} (hm : BlockMetaEq blk blk') (h
 /-- Dropping an empty range from an `OSLocalEffect` footprint. -/
 theorem OSLocalEffect.drop_empty {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)}
     {a f : BlockId → Prop} {b : BlockId} {lo : Nat}
-    (heff : OSLocalEffect m m' os os' (mr ++ [(b, lo, lo)]) (fun _ => False) a f) :
+    (heff : OSLocalEffect m m' os os' (mr ++ [(b, lo, lo)]) (fun _ => False) a f)
+    (hbe : b ≠ os.errnoBlk) :
     OSLocalEffect m m' os os' mr (fun _ => False) a f := by
   obtain ⟨hn, he, hbud, hstr, hpres, hmut, herrw, hfr, hdr, hal⟩ := heff
   have hin : ∀ x i, InMutRanges (mr ++ [(b, lo, lo)]) x i → InMutRanges mr x i := fun x i ⟨r, hr, h1, h2, h3⟩ => by
     rcases List.mem_append.mp hr with hr | hr
     · exact ⟨r, hr, h1, h2, h3⟩
     · simp only [List.mem_singleton] at hr; subst hr; dsimp only at h2 h3; omega
-  refine ⟨hn, he, hbud, hstr, fun x hx hnt hnm hnf hne hse => ?_, fun x blk hx hne htm hnf hse => ?_, herrw, hfr, hdr, hal⟩
+  refine ⟨hn, he, hbud, hstr, fun x hx hnt hnm hnf hne hse => ?_, fun x blk hx hne htm hnf hse => ?_,
+    fun eblk heb hnf hse => let ⟨e', h1, h2, h3⟩ := herrw eblk heb hnf hse
+      ⟨e', h1, h2, fun hc ht hm => h3 hc (fun ⟨r, hr, hrb⟩ => by
+        rcases List.mem_append.mp hr with hr | hr
+        · exact ht ⟨r, hr, hrb⟩
+        · simp only [List.mem_singleton] at hr; subst hr; exact hbe hrb) hm⟩, hfr, hdr, hal⟩
   · by_cases ht : TouchesBlock (mr ++ [(b, lo, lo)]) x
     · obtain ⟨blk, hblk⟩ := Option.isSome_iff_exists.mp hx
       obtain ⟨blk', hb', hmeta, hbytes⟩ := hmut x blk hblk hne (Or.inl ht) hnf hse

@@ -38,7 +38,7 @@ theorem gzLoad_fin_afterRead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   cases hp1
   obtain ⟨bblkc, hbbc, _⟩ := OSLocalEffect.some_of_some effD hbbm W.bb_ne_err hbbs
   obtain ⟨eblk, heb, _⟩ := W.step.1.2.2.errnoValid
-  obtain ⟨eblkc, hebc, _⟩ := effD.2.2.2.2.2.2.1 eblk heb id
+  obtain ⟨eblkc, hebc, _, _⟩ := effD.2.2.2.2.2.2.1 eblk heb id
     (fun hs => absurd hs (fun hs' => (W.step.2.2.2.2.1 _ hs').2.2.1 rfl))
   have hkeep' : m'.blocks bb = mc.blocks bb := by rw [hkeep bblkc hbbc, hbbc]
   have effR := OSLocalEffect.of_readPost_keep hp hkeep' ⟨eblkc, by rw [herrEq]; exact hebc⟩

@@ -747,7 +747,7 @@ private theorem lmInit_assemble_inv {prog : Prog} {gEnv : Env} {m m' : Mem}
   have hsz_ptr : ∀ t, sizeofTy prog.tags (.ptr t) = 8 := fun _ => sizeofTy_ptr ..
   rcases hready with ⟨⟨hnd, hscr, hop, hwrap, hgzhd, hsc, hwin_all, hpbuf_al,
     htr_meta, hlt_arr, hdt_arr, hblt_arr, hblc_arr, hdep_arr⟩,
-    hadler, hgz_null, hbi_st, hpbuf_full, hdesc, hsym⟩
+    hadler, hgz_null, hbi_st, hwr_st, hpbuf_full, hdesc, hsym⟩
   rcases hwin_all with ⟨wbits, wsize0, wmask, winSz0, r_wb, r_ws, r_wm, r_wz0,
     hw9, hw15, hw_pow, hwm_eq, _hwz_or, r_win, hwin_rw, r_prv, hprv_rw, hprv_even, hprv_np,
     hhash_all, hpos_all⟩
@@ -812,7 +812,8 @@ private theorem lmInit_assemble_inv {prog : Prog} {gEnv : Env} {m m' : Mem}
     by simpa [readNatField?_congr_block prog.tags hsb_eq] using hadler,
     (hunch_fld "strm" (by decide)).trans hs_strm,
     ⟨status0, (hunch_int "status" (by decide)).trans hs_status, hs_stmem⟩,
-    ⟨wrap0, (hunch_int "wrap" (by decide)).trans r_wrap, hw_lo, hw_hi⟩,
+    ⟨wrap0, (hunch_int "wrap" (by decide)).trans r_wrap, hw_lo, hw_hi,
+      fun hneg => (hunch_int "status" (by decide)).trans (hwr_st wrap0 r_wrap hneg)⟩,
     ⟨gzhd0, (hunch_fld "gzhead" (by decide)).trans r_gzhd, hgz_or⟩,
     ⟨gzidx, method, lastFlush, level, strategy,
       (hunch_nat "gzindex" (by decide)).trans r_gzi,

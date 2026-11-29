@@ -148,7 +148,8 @@ theorem IfCore.step_out_mut {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : If
     (hc : IfCore ctx rv sf sv s) (hmut : MemMutRange s.mem m' ob lo hi)
     (hno : ctx.nextOut0 = .ptr ob oo) (hpos : 0 < ctx.availOut0)
     (hlo : oo.toInt.toNat + (ctx.availOut0 - rv.left) ≤ lo) (hhi : hi ≤ oo.toInt.toNat + ctx.availOut0)
-    (hsome : (s.mem.blocks ob).isSome = true) :
+    (hsome : (s.mem.blocks ob).isSome = true)
+    (herr : ob = s.os.errnoBlk → BytesConcAt m' ob lo hi) :
     IfCore ctx rv sf sv { s with mem := m' } := by
   have hpb : PtrBlock ctx.nextOut0 = some ob := by rw [hno]; rfl
   obtain ⟨hne_own, hne_sb, hnstk⟩ := ctx.out_foreign hpos ob hpb
@@ -182,7 +183,7 @@ theorem IfCore.step_out_mut {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : If
   exact
     { regs_eq := hc.regs_eq
       stack_eq := hc.stack_eq
-      frame := hc.frame.step_memMutRange hmut hsome
+      frame := hc.frame.step_memMutRange (herr := herr) hmut hsome
         (Or.inr (Or.inr (Or.inl ⟨hpos, oo, hno, by omega, by omega⟩)))
       sb_tc := Zlib.Proof.Infback.TypedCell.congr_block hsb hc.sb_tc
       base := hbase

@@ -272,7 +272,8 @@ private theorem localEffect_preserve_zlibInv_same
     (heff : LocalEffect m m' os os' [] mb (fun _ => False) (fun _ => False))
     (hmb_rw : ∀ b, mb b → ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
     (hmb_not_owned : ∀ b, mb b → ¬ owned b)
-    (hmb_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ mb b) :
+    (hmb_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ mb b)
+    (hmb_err : ∀ b, mb b → b ≠ os.errnoBlk) :
     ZlibInv prog gEnv m0 os0 v owned m' os' := by
   have hinv_copy := hinv
   rcases hinv with ⟨hbase, hall, hnon, hze, streamWits, gzWits,
@@ -319,6 +320,7 @@ private theorem localEffect_preserve_zlibInv_same
     (fun gw hgw => hinv_copy.gzSafe_of_blocks hmg hgw (hgzb' gw hgw trivial _ (by simp [GzWitness.ownedList]))
       (congrArg OSState.strerrorBlk heff.2.1))
       (fun gw hgw => hinv_copy.gzRest_of_blocks hmg hgw (hgzb' gw hgw trivial _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))
+      (Or.inl ⟨touchesBlock_nil _, fun hm => hmb_err _ hm rfl⟩)
   intro b hm0b hne0
   refine ⟨touchesBlock_nil _, fun hmb => ?_, id⟩
   obtain ⟨blk, hb, hrw⟩ := hmb_rw b hmb
@@ -1976,7 +1978,7 @@ private theorem uncompress2_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
                     intro rv_inf m_inf os_inf hpost_inf
                     replace hpost_inf := cI.post_imp _ _ _ _ _ hpost_inf
                     rcases hpost_inf with ⟨⟨⟨hos_inf, hlib_inf, strmP, flP, r_inf, hargs_inf, hret_inf, hinf_cases⟩,
-                      strmP2, mr_inf, mb_inf, alloc_inf, hhd_inf, heff_inf, _, hinf_eff_props⟩, _⟩
+                      strmP2, mr_inf, mb_inf, alloc_inf, hhd_inf, heff_inf, _, hinf_eff_props, _⟩, _⟩
                     injection hargs_inf with hs_eq _; subst hs_eq; subst os_inf; subst hret_inf
                     simp only [List.head?_cons, Option.some.injEq] at hhd_inf; subst hhd_inf
                     rcases hinf_cases with ⟨hbad, _⟩ | ⟨sb_inf, soff_inf, iw_old, iw', nextIn_old, nextIn',
@@ -3174,7 +3176,7 @@ theorem uncompress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         hd5,
         hsrc.imp id (fun ⟨v, hv, hr⟩ => ⟨v, hv, hr.imp id (fun h2 => h2.imp id And.left)⟩),
         hdst.imp id (fun ⟨v, hv, hw⟩ => ⟨v, hv, hw.imp id (fun h2 => h2.imp id (fun h => ⟨h.1, hd1, hd2, hd3⟩))⟩)⟩)
-    (fun v owned m os args ret m' os' hInv hpre hawt _ hmodStream hpost => by
+    (fun v owned m os args ret m' os' hInv hpre hawt hdo hmodStream hpost => by
       rw [fspec.post_eq] at hpost
       obtain ⟨dest, destLen, source, sourceLen, rfl, _, _, _, _⟩ :=
         argsWellTyped_4 (t0 := bytefPtrTy) (t1 := zSizeTPtrTy) (t2 := constBytefPtrTy) (t3 := zSizeTPtrTy) hawt
@@ -3241,7 +3243,8 @@ theorem uncompress2_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         fun _ hf => False.elim hf,
         fun _ h => Or.inl h,
         by simp [Zlib.Uncompr.uncompress2_z_contract],
-        localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream⟩)
+        localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream
+          (fun b hmb hbe => by rcases hmb with ⟨_, _, _, hpb⟩ | hpb | hpb <;> exact hdo _ (by simp) b hpb (Or.inl hbe))⟩)
 
 /-! ## Section 3 — Shared Stack-Slot Helpers for Thin Wrappers -/
 
@@ -3700,7 +3703,7 @@ theorem uncompress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact ⟨hInv.toLibGlobalsOk, dest, destLen, source, sourceLen, rfl, hvt0, hvt2, hsl_tc, hdl_tc,
         hd5, ⟨len0, hus, hrs.imp id (fun h2 => h2.imp id And.left)⟩,
         ⟨left0, hud, hwd.imp id (fun h2 => h2.imp id (fun hw => ⟨hw.1, hd1, hd2, hd3⟩))⟩⟩)
-    (fun v owned m os args ret m' os' hInv hpre hawt _ hmodStream hpost => by
+    (fun v owned m os args ret m' os' hInv hpre hawt hdo hmodStream hpost => by
       rw [fspec.post_eq] at hpost
       obtain ⟨dest, destLen, source, sourceLen, rfl, _, _, _, _⟩ :=
         argsWellTyped_4 (t0 := bytefPtrTy) (t1 := uLongfPtrTy) (t2 := constBytefPtrTy) (t3 := uLongPtrTy) hawt
@@ -3761,7 +3764,8 @@ theorem uncompress2_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         fun _ hf => False.elim hf,
         fun _ h => Or.inl h,
         by simp [Zlib.Uncompr.uncompress2_contract],
-        localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream⟩)
+        localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream
+          (fun b hmb hbe => by rcases hmb with ⟨_, _, _, hpb⟩ | hpb | hpb <;> exact hdo _ (by simp) b hpb (Or.inl hbe))⟩)
 
 /-! ## Section 5 — `uncompress_z` -/
 
@@ -3990,7 +3994,7 @@ theorem uncompress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact ⟨hInv.toLibGlobalsOk, dest, destLen, source, sourceLen, rfl, hvt0, hvt2, hdl_tc,
         hsrc.imp id (fun h2 => h2.imp id And.left),
         hdst.imp id (fun ⟨v, hv, hw⟩ => ⟨v, hv, hw.imp id (fun h2 => h2.imp id (fun h => ⟨h.1, hd1, hd2⟩))⟩)⟩)
-    (fun v owned m os args ret m' os' hInv hpre hawt _ hmodStream hpost => by
+    (fun v owned m os args ret m' os' hInv hpre hawt hdo hmodStream hpost => by
       rw [fspec.post_eq] at hpost
       obtain ⟨dest, destLen, source, sLenVal, rfl, _, _, _, hvt3⟩ :=
         argsWellTyped_4 (t0 := bytefPtrTy) (t1 := zSizeTPtrTy) (t2 := constBytefPtrTy) (t3 := zSizeTTy) hawt
@@ -4051,7 +4055,8 @@ theorem uncompress_z_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         fun _ hf => False.elim hf,
         fun _ h => Or.inl h,
         by simp [Zlib.Uncompr.uncompress_z_contract],
-        localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream⟩)
+        localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream
+          (fun b hmb hbe => by rcases hmb with ⟨_, _, _, hpb⟩ | hpb <;> exact hdo _ (by simp) b hpb (Or.inl hbe))⟩)
 
 /-! ## Section 6 — `uncompress` -/
 
@@ -4251,7 +4256,7 @@ theorem uncompress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact ⟨hInv.toLibGlobalsOk, dest, destLen, source, sourceLen, rfl, hvt0, hvt2, hdl_tc,
         hsrc.imp id (fun h2 => h2.imp id And.left),
         ⟨v0, hv0, hw0.imp id (fun h2 => h2.imp id (fun h => ⟨h.1, hd1, hd2⟩))⟩⟩)
-    (fun v owned m os args ret m' os' hInv hpre hawt _ hmodStream hpost => by
+    (fun v owned m os args ret m' os' hInv hpre hawt hdo hmodStream hpost => by
       rw [fspec.post_eq] at hpost
       obtain ⟨dest, destLen, source, sLenVal, rfl, _, _, _, hvt3⟩ :=
         argsWellTyped_4 (t0 := bytefPtrTy) (t1 := uLongfPtrTy) (t2 := constBytefPtrTy) (t3 := uLongTTy) hawt
@@ -4307,6 +4312,7 @@ theorem uncompress_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         fun _ hf => False.elim hf,
         fun _ h => Or.inl h,
         by simp [Zlib.Uncompr.uncompress_contract],
-        localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream⟩)
+        localEffect_preserve_zlibInv_same h hInv heff hmb_rw hmb_not_owned hmb_not_stream
+          (fun b hmb hbe => by rcases hmb with ⟨_, _, _, hpb⟩ | hpb <;> exact hdo _ (by simp) b hpb (Or.inl hbe))⟩)
 
 end Zlib.Proof

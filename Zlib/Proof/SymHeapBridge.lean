@@ -1375,6 +1375,9 @@ theorem ZlibInv.update_inflate_stream
       (fun _ => Iff.rfl) hsw_inv' hgz_inv'
       (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hgz_blk gw hgw _ (by simp [GzWitness.ownedList])) rfl)
       (fun gw hgw => hInv.gzRest_of_blocks hmg hgw (hgz_blk gw hgw _ (by simp [GzWitness.ownedList]))) (noNewStreams (fun _ h => h))
+      (Or.inl ⟨fun ⟨r, hr, hrb⟩ => by
+          simp only [List.mem_singleton] at hr; subst hr; exact hInv.stream_ne_errno hhas hrb,
+        fun h => hInv.owned_ne_errno (hsw0_own _ (by simp [StreamWit.ownedList, InflateWitness.ownedList])) h.symm⟩)
   exact ⟨owned', hown'_sub, fun b hb => Or.inl (hown'_sub b hb), hInv'⟩
 
 private theorem args_map_void_rev_bridge (args : List Val) :

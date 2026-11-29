@@ -49,7 +49,7 @@ theorem IfEntryMemOK.typedo {ctx : IfCtx} {m m3 : Mem} (h : IfEntryMemOK ctx m)
     · subst he; exact hst
     · exact h.other b he hb
   obtain ⟨stblk0, hstb0, _⟩ := ctx.hinv0.1
-  have hfr := h.frame.step_memMutRange hmut (by rw [hst, hstb0]; rfl) (Or.inr (Or.inl rfl))
+  have hfr := h.frame.step_memMutRange (herr := (fun he => absurd he h.frame.st_ne_errno)) hmut (by rw [hst, hstb0]; rfl) (Or.inr (Or.inl rfl))
   have hne : ∀ b, b ∈ ctx.stkBlks → b ≠ ctx.iw.stBid := fun b hb he =>
     ctx.not_stk_of_mIn (b := b) (by rw [he, hstb0]; rfl) hb
   have hcell : ∀ b ty, b ∈ ctx.stkBlks → IbStkBlk ctx.prog.tags m b ty → IbStkBlk ctx.prog.tags m3 b ty := by

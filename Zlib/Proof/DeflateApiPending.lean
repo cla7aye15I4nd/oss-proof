@@ -454,7 +454,7 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
           exact ⟨fun heq => hdisj_p pb rfl (heq ▸ hst_own), fun heq => hpd_p pb rfl (by simp [PtrBlock, heq])⟩
         · subst he
           exact ⟨fun heq => hdisj_b lb rfl (heq ▸ hst_own), fun heq => hpd_b lb rfl (by simp [PtrBlock, heq])⟩)
-    (fun v owned m os args ret m' os' hInv hcp hawt _ hmodStream hpo => ?_)
+    (fun v owned m os args ret m' os' hInv hcp hawt hdo hmodStream hpo => ?_)
   obtain ⟨strm, pend, bits, rfl, _, _, _⟩ := argsWellTyped_3 hawt
   dsimp only [CallSpec.toSafeSpec] at hpo; rw [fspec.post_eq] at hpo
   rcases hpo with ⟨rfl, _, strm1, pend1, bits1, r, hargs1, rfl, hpost_or⟩
@@ -488,7 +488,7 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
         simp [PtrBlock] at hms; exact hpd_b lb rfl (by simp [PtrBlock, ← hrb, hms.2])
       · have hms := hmodStream rg.1 k hbk (by simp [Zlib.Deflate.deflatePending_contract, writes, PtrBlock, hrb])
         simp [PtrBlock] at hms; exact hpd_p pb rfl (by simp [PtrBlock, ← hrb, hms.2])
-    have hInv' := InflateAux.ZlibInv.mut_user_blocks hInv heff hmr_rw hmr_not_own hmr_not_stream (fun _ h => False.elim h)
+    have hInv' := InflateAux.ZlibInv.mut_user_blocks (hmr_err := fun ⟨rg, hrg, hrb⟩ => by rcases hmr_ok rg hrg with ⟨x, xo, rfl, hx⟩ | ⟨x, xo, rfl, hx⟩ <;> exact hdo (.ptr x xo) (by simp) x rfl (Or.inl (hx ▸ hrb))) hInv heff hmr_rw hmr_not_own hmr_not_stream (fun _ h => False.elim h)
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       mr, (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect heff,

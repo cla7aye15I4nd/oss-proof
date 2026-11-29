@@ -42,7 +42,9 @@ theorem gzAv_osEff_restrict {m m' : Mem} {os os' : OSState} {mr : List (BlockId 
     fun b i hb ⟨r, hr, hrb, h1, h2⟩ => ⟨r, List.mem_filter.mpr ⟨hr, by simp [hrb, hb]⟩, hrb, h1, h2⟩
   have hsx : ∀ b, (m.blocks b).isSome = true → b ≠ x := fun b hs he => by subst he; rw [hx] at hs; cases hs
   refine ⟨hn, he, hbud, hstr, fun b hs hnt hnm hnf hne hse => ?_, fun b blk hb hne htm hnf hse => ?_,
-    hew, hfr, hdr, hal⟩
+    fun eblk heb hnf hse => let ⟨e', h1, h2, h3⟩ := hew eblk heb hnf hse
+      ⟨e', h1, h2, fun hc ht hm => h3 hc (fun t => ht (hT' _ (hsx _ (by simp [heb])) t))
+        (fun y => hm ⟨y, hsx _ (by simp [heb])⟩)⟩, hfr, hdr, hal⟩
   · have hbx := hsx b hs
     exact hp b hs (fun ht => hnt (hT' b hbx ht)) (fun hmb => hnm ⟨hmb, hbx⟩) hnf hne hse
   · have hbx : b ≠ x := hsx b (by simp [hb])

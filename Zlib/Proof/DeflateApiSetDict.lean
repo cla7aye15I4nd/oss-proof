@@ -172,6 +172,7 @@ theorem ZlibInv.mut_deflate_strm_sd
         (fun hm => hdisj_sg gw.gzBid
           (List.mem_flatMap.mpr ⟨(sb, .deflate dw), hsw0_mem, by simpa [StreamWit.ownedList] using hm⟩)
           (List.mem_flatMap.mpr ⟨gw, hgw, by simp [GzWitness.ownedList]⟩)) id)) (noNewStreams (fun _ h => h))
+      (Or.inl (errno_fp_single (hInv.stream_ne_errno hhas) (fun h => hInv.owned_ne_errno (hsw0_own _ (by simpa [StreamWit.ownedList] using h)) rfl)))
 
 
 

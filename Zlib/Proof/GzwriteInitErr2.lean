@@ -113,7 +113,7 @@ theorem gzInitErrRet2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨mlen, ⟨mblk, hmb, _⟩, _⟩ := hm
       exact hlt _ (by rw [hpres0 _ (by simp [hmb]) (hmsg_ne _ e).1 (hne_err_of _ (hmsg_own _ e)), hmb]; rfl) rfl
     · obtain ⟨eb, heb, _⟩ := hlib.2.2.errnoValid
-      obtain ⟨eb', heb', _⟩ := heff0.2.2.2.2.2.2.1 eb heb id (fun _ => rfl)
+      obtain ⟨eb', heb', _, _⟩ := heff0.2.2.2.2.2.2.1 eb heb id (fun _ => rfl)
       exact hlt _ (by rw [e, heb']; rfl) rfl
   · intro rv m2 os2 hpo2
     obtain ⟨_, hos2, st, ev, ma, gzB, _, mb?, mb'?, hargs2, hst2, _, heffE, _, hmnone, hmsome, _, herr'⟩ := hpo2

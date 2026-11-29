@@ -221,7 +221,7 @@ theorem vc_if_memcpy {ctx : IfCtx} {strict : Bool}
   have hlA := hc.out_buf.1
   have hpoN : po.toInt.toNat = oo.toInt.toNat + (ctx.availOut0 - rv.left) := by omega
   have hc' := IfCore.step_out_mut hc hmut hno hApos (by rw [hpoN]; exact Nat.le_refl _) (by rw [hpoN]; omega)
-    (by rw [hob]; rfl)
+    (by rw [hob]; rfl) (fun _ => BytesConcAt.of_readable hrd')
   exact hk _ hc' rfl rfl rfl hmut hrd'
 
 /-- `x -= copy;` for a `u32` register `x` (`have` or `left`). -/

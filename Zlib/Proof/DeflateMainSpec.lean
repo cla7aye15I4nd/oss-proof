@@ -324,8 +324,9 @@ theorem DeflateXExtraC.toT {prog : Prog} {gEnv : Env} {m : Mem} {args : List Val
   ⟨⟨h.1, h.2.1 hf, h.2.2⟩, fun sb soff fl _ dw ha _ _ hn hi hs => hn (hf sb soff fl dw ha hi hs)⟩
 
 theorem DeflateXExtraTail.toX {prog : Prog} {gEnv : Env} {m : Mem} {args : List Val} {ret : Val} {m' : Mem}
-    (hs : DeflateSymRestAt prog gEnv m args m) (h : DeflateXExtraTail prog gEnv m args ret m') :
-    DeflateXExtra prog gEnv m args ret m' := ⟨h.1, h.2.1, h.2.2 hs⟩
+    (hs : DeflateSymRestAt prog gEnv m args m) (h : DeflateXExtraTail prog gEnv m args ret m')
+    (he : DeflateEntryNotFinish prog gEnv m args ret m') :
+    DeflateXExtra prog gEnv m args ret m' := ⟨h.1, h.2.1, h.2.2 hs, he⟩
 
 end DeflateMain
 

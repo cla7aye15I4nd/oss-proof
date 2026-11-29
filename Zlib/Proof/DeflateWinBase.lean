@@ -515,13 +515,15 @@ theorem DeflateLmInitReady.congr_blocks {tags : TypeEnv} {gEnv : Env} {m1 m2 : M
     DeflateLmInitReady' tags gEnv m2 (.ptr sb soff) dw := by
   have hst := hown dw.stBid (by simp [DeflateWitness.ownedList])
   have hpbf := hown dw.pbufBid (by simp [DeflateWitness.ownedList])
-  rcases h with ⟨hal, had, hgz, hbv, hpbuf, hdesc, hsym⟩
+  rcases h with ⟨hal, had, hgz, hbv, hwr, hpbuf, hdesc, hsym⟩
   refine ⟨hal.congr_blocks hsb hown,
     by simpa [readNatField?_congr_block tags hsb] using had,
     fun hn st hstf => hgz ((readField?_congr_block tags hst).symm.trans hn) st
       ((readIntField?_congr_block tags hst).symm.trans hstf),
     fun st bv h1 h2 => hbv st bv ((readIntField?_congr_block tags hst).symm.trans h1)
       ((readIntField?_congr_block tags hst).symm.trans h2),
+    fun w h1 h2 => (readIntField?_congr_block tags hst).trans
+      (hwr w ((readIntField?_congr_block tags hst).symm.trans h1) h2),
     ?_,
     by simpa [readVal_eq_of_blocks_eq tags hst] using hdesc,
     hsym.congr_blocks hst hpbf⟩
@@ -1115,5 +1117,38 @@ theorem slidOnceValid_of_slide {tags : TypeEnv} {m m' : Mem}
     | step _ _ _ _ _ ih => exact ih
   · obtain ⟨hv', hrv', hlt⟩ := hhd_w i hi
     exact ⟨hv', hrv', by omega⟩
+
+/-- `ErrnoReadable` across `read_buf`: the only bytes it can write are `[buf, buf + r)`, which become
+`Readable` (copied from `next_in`), so this follows from `ReadBufPost` (no post clause needed), given that the
+stream cell is not the errno block. -/
+theorem ErrnoReadable.of_readBufPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
+    (hp : ReadBufPost prog gEnv m0 os0 m os args ret m' os')
+    (hsb : ∀ sb soff, args.head? = some (.ptr sb soff) → sb ≠ os.errnoBlk)
+    (h : ErrnoReadable m os) : ErrnoReadable m' os' := by
+  obtain ⟨hos, _, strmPtr, bufPtr, size, sb, soff, dw, nI, nI', aI, aI', r, hargs, hsp,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos, _, hfp, _, _, _⟩ := hp
+  subst hsp hargs
+  rw [hos]
+  have hse : sb ≠ os.errnoBlk := hsb sb soff rfl
+  obtain ⟨eblk, heb, hc⟩ := h
+  have hs : (m.blocks os.errnoBlk).isSome = true := by rw [heb]; rfl
+  by_cases hrz : r.toNat > 0
+  · obtain ⟨ib, ioff, bb, boff, _, hbp, _, _, hrd, hpres⟩ := hpos hrz
+    subst hbp
+    by_cases hbe : bb = os.errnoBlk
+    · subst hbe
+      obtain ⟨blk1, hb1, hby⟩ := hpres.2 eblk heb
+      have hcon := BytesConcAt.of_readable hrd blk1 hb1
+      refine ⟨blk1, hb1, fun i hi => ?_⟩
+      by_cases hin : boff.toInt.toNat ≤ i ∧ i < boff.toInt.toNat + r.toNat
+      · exact hcon i hin.1 hin.2
+      · obtain ⟨_, _, blk0, hp0, hb0, hin0, _⟩ := hrd
+        injection hp0 with e1 e2; subst e2
+        have h0 := (inBounds_iff.mp hin0).1
+        rw [hby i (by omega)]; exact hc i hi
+    · exact ⟨eblk, (hfp.1 _ hs (fun hA => hA.elim (fun h => hse h.symm)
+        (fun h => hbe (by simpa [PtrBlock] using h.2)))).trans heb, hc⟩
+  · exact ⟨eblk, (hfp.1 _ hs (fun hA => hA.elim (fun h => hse h.symm) (fun h => hrz h.1))).trans heb, hc⟩
 
 end Zlib.Proof

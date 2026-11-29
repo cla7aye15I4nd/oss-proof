@@ -16,7 +16,9 @@ theorem osLE_drop_mb {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat 
     OSLocalEffect m m' os os' mr (fun _ => False) a f := by
   rcases h with ⟨h1, h2, h3, h4, hp, hm, h7, h8, h9, h10⟩
   refine ⟨h1, h2, h3, h4, fun b hs hnt _ hnf hne hse => hp b hs hnt (fun hb => by
-      have := hmb b hb; cases hmm : m.blocks b <;> simp_all) hnf hne hse, fun b blk hb hne htm hnf hse => ?_, h7, h8, h9, h10⟩
+      have := hmb b hb; cases hmm : m.blocks b <;> simp_all) hnf hne hse, fun b blk hb hne htm hnf hse => ?_,
+    fun eblk heb hnf hse => let ⟨e', h1', h2', h3'⟩ := h7 eblk heb hnf hse
+      ⟨e', h1', h2', fun hc ht _ => h3' hc ht (fun x => by have := hmb _ x; rw [heb] at this; cases this)⟩, h8, h9, h10⟩
   rcases htm with ht | hf
   · obtain ⟨blk', h1', h2', h3'⟩ := hm b blk hb hne (Or.inl ht) hnf hse
     exact ⟨blk', h1', h2', fun _ => h3' (fun hmbb => by have := hmb b hmbb; rw [hb] at this; cases this)⟩

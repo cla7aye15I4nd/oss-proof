@@ -1657,7 +1657,8 @@ def FrozenFlushPendingPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     let pendAfterBits := pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0)
     (∀ b, (TouchesBlock mr b ∨ mb b) →
       b = sb ∨ b = dw.stBid ∨ (8 ≤ bv ∧ b = dw.pbufBid) ∨
-        (min pendAfterBits availOut > 0 ∧ PtrBlock nextOut = some b))
+        (min pendAfterBits availOut > 0 ∧ PtrBlock nextOut = some b)) ∧
+    (ErrnoReadable m os → ErrnoReadable m' os')
 
 def ReadBufPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -1988,7 +1989,8 @@ def FrozenDeflateBlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' ∧
     LocalEffect m m' os os' mr mb (fun _ => False) (fun _ => False) ∧
     (∀ b, (TouchesBlock mr b ∨ mb b) →
-      b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b))
+      b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b)) ∧
+    (ErrnoReadable m os → ErrnoReadable m' os')
 
 /-- Frozen `Type`-valued interface for all 14 internal `Zlib.Deflate` functions (M1C output,
 M2C input). -/
@@ -2667,10 +2669,19 @@ def DeflateSymRestAt (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (m' 
 def DeflateSymNextRest (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
   ∀ (r : BitVec IntKind.i32.bits), ret = .int .i32 r → r.toInt ≠ -2 → DeflateSymRestAt prog gEnv m args m'
 
-/-- The extra consumer clauses (28–30). -/
+/-- 34 (gzwrite `gz_comp` drain, entry form of 29): a call with `flush ≠ Z_FINISH` that does not return
+`Z_STREAM_ERROR` was not entered in `FINISH_STATE` (`deflate()`'s first test:
+`s->status == FINISH_STATE && flush != Z_FINISH` → `Z_STREAM_ERROR`). Status read at the ENTRY memory `m`. -/
+def DeflateEntryNotFinish (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (_m' : Mem) : Prop :=
+  ∀ sb soff (flush r : BitVec IntKind.i32.bits) dw,
+    args = [.ptr sb soff, .int .i32 flush] → ret = .int .i32 r → r.toInt ≠ -2 → flush.toInt ≠ 4 →
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+    readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666
+
+/-- The extra consumer clauses (28–30, 34). -/
 def DeflateXExtra (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
   DeflateLastFlushOut prog gEnv m args ret m' ∧ DeflateNotFinishState prog gEnv m args ret m' ∧
-    DeflateSymNextRest prog gEnv m args ret m'
+    DeflateSymNextRest prog gEnv m args ret m' ∧ DeflateEntryNotFinish prog gEnv m args ret m'
 
 end DeflateMain
 
@@ -2682,7 +2693,8 @@ def DeflatePostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 /-- `DeflatePostW` with the extra consumer clauses 28–30 (`DeflateMain.DeflateXExtra`). -/
 def DeflatePostWF (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  DeflatePostW prog gEnv m0 os0 m os args ret m' os' ∧ DeflateMain.DeflateXExtra prog gEnv m args ret m'
+  DeflatePostW prog gEnv m0 os0 m os args ret m' os' ∧ DeflateMain.DeflateXExtra prog gEnv m args ret m' ∧
+    (ErrnoReadable m os → ErrnoReadable m' os')
 
 /-- The frozen `deflate()` post: `DeflatePostWF`. -/
 abbrev FrozenDeflatePost := @DeflatePostWF
@@ -3269,7 +3281,10 @@ def FrozenInflatePostBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (∀ b, alloced b →
         (m.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧ b ≠ os0.errnoBlk ∧
         b ≠ sb ∧ b ∉ iw.ownedList ∧
-        ∃ iw', InflateStateInv prog.tags gEnv m' strmPtr iw' ∧ iw'.win? = some b))
+        ∃ iw', InflateStateInv prog.tags gEnv m' strmPtr iw' ∧ iw'.win? = some b)) ∧
+    /- A concrete `errno` word stays concrete (the output / `gz_header` buffers may be the errno block;
+    every byte `inflate` stores there is concrete). -/
+    (ErrnoReadable m os → ErrnoReadable m' os')
 
 /-- Frozen post of `inflate` (G5 + G7): `FrozenInflatePostBase` plus msg freshness. -/
 def FrozenInflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

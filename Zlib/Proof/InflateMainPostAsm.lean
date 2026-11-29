@@ -159,7 +159,7 @@ theorem ifp_post_of {ctx : IfCtx} {s : SymState} {os : OSState} {have_ left : Na
       exact hR3 (Option.some.inj hm) (Option.some.inj hb) hr
     · exact ifpa_msg_exit hst hf (ifm_post_msg hf hmsg hstr)
   · refine ⟨ctx.strm, [], ifPostMb ctx left, fun _ => False, rfl, ifp_localEffect hst hf hwin hout,
-      fun h => by simp [IfCtx.strm] at h, ?_⟩
+      fun h => by simp [IfCtx.strm] at h, ?_, fun h0 => (hf.errno_rd h0).congr (hexIn _ (by obtain ⟨eblk, heb, _⟩ := ctx.hlib0.2.2.errnoValid; rw [heb]; rfl))⟩
     intro sb soff iw nextOut availOut availOut' hp hiw hno hao hao'
     have hp' : Val.ptr ctx.sb ctx.soff = .ptr sb soff := hp
     cases hp'

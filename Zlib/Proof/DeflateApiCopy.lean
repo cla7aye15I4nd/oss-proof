@@ -215,10 +215,12 @@ theorem deflateCopy_safe_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
         by simp [Zlib.Deflate.deflateCopy_contract]; intro h0; exact False.elim (h0 rfl), hInv'⟩
     · have heff0 : LocalEffect m m' os os [(db, 0, 112)] (fun _ => False) (fun _ => False) (fun _ => False) := by
         simpa using heff
-      rcases htc_d with ⟨b_d, off_d, dblk, hpt_d, hdb0, hdp0, _, _⟩
+      rcases htc_d with ⟨b_d, off_d, dblk, hpt_d, hdb0, hdp0, hin_d, _⟩
       injection hpt_d with h1 h2; subst b_d off_d
+      have hdb_ne_e : db ≠ os.errnoBlk := hInv.ne_errno_of_inBounds hdb0 hin_d
+        (by have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init hInv.toAllProps).sizeEq; omega)
       have hInv' : ZlibInv prog gEnv m0 os0 v owned m' os :=
-        Zlib.Proof.InflateAux.ZlibInv.mut_user_blocks hInv heff0
+        Zlib.Proof.InflateAux.ZlibInv.mut_user_blocks (hmr_err := (errno_fp_single (mb := fun _ => False) hdb_ne_e id).1) hInv heff0
           (fun rg hrg => by simp at hrg; subst hrg; exact ⟨dblk, hdb0, hdp0⟩)
           (fun b hb => by rcases hb with ⟨rg, hrg, hrb⟩; simp at hrg; subst hrg; subst hrb; exact hdb_not_own)
           (fun b k hbk ht => by

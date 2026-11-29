@@ -52,7 +52,7 @@ theorem ln_step_lit {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n :
   -- the new core after the byte store
   have hlo : oo.toInt.toNat + (ctx.availOut0 - rv.left) ≤ po.toInt.toNat := by omega
   have hc1 : IfCore ctx rv sf sv { regs := mkIfRegs ctx rv, stack := ctx.stkEnv, mem := m', os := os } :=
-    hc.step_out_mut hmut hno hA hlo (by omega) (by rw [hb]; rfl)
+    hc.step_out_mut hmut hno hA hlo (by omega) (by rw [hb]; rfl) (fun _ => BytesConcAt.of_byte1 hbyte)
   have hob' := hc.out_buf.step_mut hmut hno hlo
   obtain ⟨blk', hb', u, hu⟩ := hbyte
   have hrd1 : Readable m' (.ptr ob po) 1 := by

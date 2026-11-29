@@ -122,7 +122,7 @@ theorem DeflateStateInv.preserve_lo {tags : TypeEnv} {gEnv : Env} {m m' : Mem}
     by rw [hstrm.2.2.2.1]; exact hop, by rw [hstrm.2.2.2.2]; exact had,
     (hrf "strm" (by decide)).trans hstrm_f,
     by rw [hi "status" (by decide)]; exact hstat,
-    by rw [hi "wrap" (by decide)]; exact hwrap,
+    by rw [hi "wrap" (by decide), hi "status" (by decide)]; exact hwrap,
     hgz,
     ?_, ?_, ?_, ?_, ?_,
     fun i hi' => by rw [hR _ (by omega) (by omega), hR _ (by omega) (by omega)]; exact hlt i hi',
@@ -389,5 +389,6 @@ theorem ZlibInv.mut_deflate_state
         (fun heq => hdisj_sg dw.stBid
           (List.mem_flatMap.mpr ⟨(sb, .deflate dw), hsw0_mem, by simp [StreamWit.ownedList, DeflateWitness.ownedList]⟩)
           (List.mem_flatMap.mpr ⟨gw, hgw, heq ▸ by simp [GzWitness.ownedList]⟩)) id)) (noNewStreams (fun _ h => h))
+      (Or.inl ⟨touchesBlock_nil _, fun h => hInv.owned_ne_errno hst_own h.symm⟩)
 
 end Zlib.Proof.DeflateApi

@@ -1776,7 +1776,8 @@ theorem OSLocalEffect.step_memMutRange_gen {mInit m m' : Mem} {osInit os : OSSta
     (heff : OSLocalEffect mInit m osInit os mr mb alloced freed)
     (hmut : MemMutRange m m' b lo hi)
     (hb_some : (m.blocks b).isSome = true)
-    (hcov : mb b ∨ b = osInit.errnoBlk ∨
+    (hcov : mb b ∨ (b = osInit.errnoBlk ∧ ∀ blk blk', m.blocks b = some blk → m'.blocks b = some blk' →
+        BytesConcrete blk 4 → BytesConcrete blk' 4) ∨
       (TouchesBlock mr b ∧ ∀ i, lo ≤ i → i < hi → InMutRanges mr b i)) :
     OSLocalEffect mInit m' osInit os mr mb alloced freed := by
   have hstep := (LocalEffect.of_memMutRange (os := os) hmut hb_some).to_osLocalEffect
@@ -1802,7 +1803,7 @@ theorem OSLocalEffect.step_memMutRange_gen {mInit m m' : Mem} {osInit os : OSSta
       · simp only [List.mem_singleton] at hr; subst hr; dsimp only at hrb; subst hrb
         rcases hcov with hmb | herr_b | ⟨ht, _⟩
         · exact hnm hmb
-        · exact hne herr_b
+        · exact hne herr_b.1
         · exact hnt ht
     refine h3 x hx1 hnt' ?_ (fun hf => hnf ((hfr_iff x).mp hf)) hne hse
     rintro (h | h | ⟨hnone, _⟩)
@@ -1828,10 +1829,27 @@ theorem OSLocalEffect.step_memMutRange_gen {mInit m m' : Mem} {osInit os : OSSta
       · simp only [List.mem_singleton] at hr; subst hr; dsimp only at hrb hlo hhi; subst hrb
         rcases hcov with hmb | herr_b | ⟨_, hsub⟩
         · exact hnm hmb
-        · exact hne herr_b
+        · exact hne herr_b.1
         · exact hni (hsub i hlo hhi)
   · intro eblk he hnf hse
-    exact h5 eblk he (fun hf => hnf ((hfr_iff _).mp hf)) hse
+    obtain ⟨e', he', hmeta, himp⟩ := h5 eblk he (fun hf => hnf ((hfr_iff _).mp hf)) hse
+    refine ⟨e', he', hmeta, fun hc ht hm => ?_⟩
+    by_cases hbe : b = osInit.errnoBlk
+    · rcases hcov with hmb | ⟨_, hconc⟩ | ⟨htb, _⟩
+      · exact absurd (hbe ▸ hmb) hm
+      · obtain ⟨e1, he1, _, himp1⟩ := heff.2.2.2.2.2.2.1 eblk he hnf hse
+        subst hbe
+        exact hconc e1 e' he1 he' (himp1 hc ht hm)
+      · exact absurd (hbe ▸ htb) ht
+    · refine himp hc ?_ ?_
+      · rw [touchesBlock_append]
+        rintro (t | ⟨r, hr, hrb⟩)
+        · exact ht t
+        · simp only [List.mem_singleton] at hr; subst hr; exact hbe hrb
+      · rintro (h | h | ⟨hnone, _⟩)
+        · exact hm h
+        · exact h
+        · simp [he] at hnone
   · intro x hf
     exact h6 x (Or.inl hf)
   · intro x blk hb hnone
@@ -1915,7 +1933,13 @@ theorem OSLocalEffect.step_roExt_gen {mInit m m' : Mem} {osInit os : OSState}
       · simp [hb] at hnone
     · rw [inMutRanges_append]; rintro (h | h); exact hni h; exact inMutRanges_nil x i h
   · intro eblk he hnf hse
-    exact h7 eblk he (fun hf => hnf (by rcases hf with h | ⟨h, _⟩; exact h; exact False.elim h)) hse
+    obtain ⟨e', he', hmeta, himp⟩ := h7 eblk he (fun hf => hnf (by rcases hf with h | ⟨h, _⟩; exact h; exact False.elim h)) hse
+    refine ⟨e', he', hmeta, fun hc ht hm => himp hc ?_ ?_⟩
+    · rw [touchesBlock_append]; rintro (t | t); exact ht t; exact touchesBlock_nil _ t
+    · rintro (h | h | ⟨hnone, _⟩)
+      · exact hm h
+      · exact h
+      · simp [he] at hnone
   · intro x hx
     exact h8 x (Or.inl hx)
   · intro x blk hb hn

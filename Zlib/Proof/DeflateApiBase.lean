@@ -354,7 +354,7 @@ theorem deflateUsed_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
         obtain ⟨dw, hdw, _, _, _⟩ := ZlibInv.lookup_deflate hInv hhas
         exact Or.inr ⟨sb, 0, dw, rfl, htc, hdw, hopt_b⟩)
-    (fun v owned m os args ret m' os' hInv hcp hawt _ hmodStream hpo => ?_)
+    (fun v owned m os args ret m' os' hInv hcp hawt hdo hmodStream hpo => ?_)
   obtain ⟨strm, bits, rfl, _, _⟩ := argsWellTyped_2 hawt
   dsimp only [CallSpec.toSafeSpec] at hpo; rw [fspec.post_eq] at hpo
   rcases hpo with ⟨rfl, _, strm1, bits1, r, hargs1, rfl, hpost_or⟩
@@ -369,7 +369,7 @@ theorem deflateUsed_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases hopt_b with hbad | ⟨_, _, lblk, hpt, hlb, hlp, _, _⟩
     · cases hbad
     cases hpt
-    have hInv' := InflateAux.ZlibInv.mut_user_blocks hInv heff
+    have hInv' := InflateAux.ZlibInv.mut_user_blocks (hmr_err := (errno_fp_single (mb := fun _ => False) (fun he => hdo (.ptr lb loff) (by simp) lb rfl (Or.inl he)) id).1) hInv heff
       (fun rg hrg => by simp at hrg; subst hrg; exact ⟨lblk, hlb, hlp⟩)
       (fun b ⟨rg, hrg, hrb⟩ => by simp at hrg; subst hrg; subst hrb; exact hdisj_b lb rfl)
       (fun b k hbk ⟨rg, hrg, hrb⟩ => by

@@ -80,7 +80,7 @@ theorem ifpm_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
     obtain ⟨blk0, hb0, hk0⟩ := h5 b hm
     rw [hstk b hm blk0 hb0 hk0] at hb; cases hb; exact hk hk0
   have hlibC := hpre.1
-  obtain ⟨⟨⟨hos, hlibA, sp, fl, r, hargs, hret, hor⟩, sp2, mr, mb, al, hsp2, heff, hnull, hall⟩, hmsg⟩ := hpost
+  obtain ⟨⟨⟨hos, hlibA, sp, fl, r, hargs, hret, hor⟩, sp2, mr, mb, al, hsp2, heff, hnull, hall, hErr⟩, hmsg⟩ := hpost
   subst hargs
   simp only [List.head?_cons, Option.some.injEq] at hsp2
   subst hsp2
@@ -101,7 +101,12 @@ theorem ifpm_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
     have hh' := (readField?_congr_block _ (hs _ hstS)).symm.trans hh
     exact ⟨hh', (hhdr h b hh' hb).1⟩
   refine ⟨⟨⟨hos, hslot.drop_libGlobalsOk hlibC hlibA, sp, fl, r, rfl, hret, ?_⟩, sp, mr, mb, al, rfl,
-    heff.post_drop hslot (fun _ _ h => h), hnull, ?_⟩, ?_⟩
+    heff.post_drop hslot (fun _ _ h => h), hnull, ?_, fun h0 => by
+      have hnot : os.errnoBlk ∉ bs := fun hm => by
+        obtain ⟨eb, heb, _⟩ := h0; rw [h2 _ hm] at heb; cases heb
+      have hA := hErr (h0.congr (h3 _ hnot))
+      rw [hos] at hA ⊢
+      exact hA.congr (dropBlks_blocks_not_mem _ _ hnot)⟩, ?_⟩
   rotate_left
   · -- the touched / allocated clause
     intro sb soff iw nO aO aO' hp hinvC hnoC haoC haoD

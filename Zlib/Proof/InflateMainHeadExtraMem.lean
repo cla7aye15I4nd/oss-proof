@@ -190,7 +190,7 @@ theorem vc_extra_memcpy_call {ctx : IfCtx} {strict : Bool} {contracts : Contract
     (hEblk : s.mem.blocks eb = some eblk) (hEperm : eblk.perm = .rw) (hE0 : 0 ≤ eo.toInt)
     (hEsz : eo.toInt.toNat + emax ≤ eblk.size)
     (hrdI : Readable s.mem (.ptr ib io) rv.have_) (hne : ib ≠ eb)
-    (hk : ∀ m' lo hi, MemMutRange s.mem m' eb lo hi →
+    (hk : ∀ m' lo hi, MemMutRange s.mem m' eb lo hi → BytesConcAt m' eb lo hi →
       k.normal { s with mem := m' }) :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s extraMemcpyCall := by
   obtain ⟨cm, hc_lu, hc_sym, hc_ret, hc_ptys, hc_var, hc_pre, hc_post⟩ := hmc
@@ -306,8 +306,8 @@ theorem vc_extra_memcpy_call {ctx : IfCtx} {strict : Bool} {contracts : Contract
         rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
       rw [hn64] at hwr' hrdb
       obtain ⟨eblk', heb', hwa⟩ := hwr' eblk _ hEblk hrdb
-      obtain ⟨hmut, _, _⟩ := memcpy_post_facts hlen_b hconcr hEblk hin_b hnext' hother heb' hwa
-      exact hk m' _ _ hmut
+      obtain ⟨hmut, hrdW, _⟩ := memcpy_post_facts hlen_b hconcr hEblk hin_b hnext' hother heb' hwa
+      exact hk m' _ _ hmut (BytesConcAt.of_readable hrdW)
   · have hle' : lv + c ≤ emax := by
       refine Classical.byContradiction fun hcon => ?_
       have hg : (((lv + c : Nat) : Int) > (emax : Int)) := by omega
@@ -341,8 +341,8 @@ theorem vc_extra_memcpy_call {ctx : IfCtx} {strict : Bool} {contracts : Contract
         rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
       rw [hn64] at hwr' hrdb
       obtain ⟨eblk', heb', hwa⟩ := hwr' eblk _ hEblk hrdb
-      obtain ⟨hmut, _, _⟩ := memcpy_post_facts hlen_b hconcr hEblk hin_b hnext' hother heb' hwa
-      exact hk m' _ _ hmut
+      obtain ⟨hmut, hrdW, _⟩ := memcpy_post_facts hlen_b hconcr hEblk hin_b hnext' hother heb' hwa
+      exact hk m' _ _ hmut (BytesConcAt.of_readable hrdW)
 
 theorem extraMemThen_eq : extraMemThen = .block [extraMemcpyCall] := rfl
 
@@ -511,12 +511,12 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     have hno : lv + c < 2 ^ 32 := by omega
     rw [hnx] at hrdI
     refine vc_extra_memcpy_call hbud hmc hc2 hh hblk2 hrdE hrdM rfl hcp hnx hlt hem32 hle hpos hno
-      hEblk hEperm hE0 hEsz hrdI hne (fun m' lo hi hmut => ?_)
+      hEblk hEperm hE0 hEsz hrdI hne (fun m' lo hi hmut hconcW => ?_)
     try dsimp only
     rw [Zlib.Proof.Infback.exitBlock_same_len (s := ⟨mkIfRegs ctx rv2, ctx.stkEnv, m', os⟩)
       (rLen := (mkIfRegs ctx rv2).length) (sLen := ctx.stkEnv.length) rfl rfl]
     have hsome : (m.blocks eb).isSome = true := by rw [hEblk]; rfl
-    have hc3 := hc2.step_head_mut hmut hhbE hsome
+    have hc3 := hc2.step_head_mut hmut hhbE hsome (fun _ => hconcW)
     exact hk _ rv2 (hdr_step h1 hc3 rfl h1.lo h1.hi (IfMsgOk.step_head h1.msg hmut hhbE)
       (IfHeadOk.step_buf h1.headOk hptr hmut hne_eh (ctx.headBlk_ne_sb hhbE)) (Nat.le_refl _) (Nat.le_refl _) rfl rfl
       (hofr := HdOutFr.of_head hmut hhbE (fun blk h => by rw [hEblk] at h; cases h; exact hEperm))) rfl rfl rfl

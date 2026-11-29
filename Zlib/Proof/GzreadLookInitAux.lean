@@ -76,7 +76,7 @@ theorem gzr_alloc_osEff {tags : TypeEnv} {m m4 : Mem} {os os4 : OSState} {gz ib 
         · exact absurd ⟨(b, 40, 64), by simp, rfl, by dsimp only; omega, by dsimp only; omega⟩ hni
         · exact Or.inr h'
     · exact ht.elim
-  · exact ⟨eblk, (hkeep4 _ (Ne.symm hgzE) (by rw [he]; rfl)).trans he, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+  · exact ⟨eblk, (hkeep4 _ (Ne.symm hgzE) (by rw [he]; rfl)).trans he, ⟨rfl, rfl, rfl, rfl, rfl⟩, fun hc _ _ => hc⟩
   · exfalso
     by_cases hbg : b = gz
     · subst hbg; obtain ⟨_, hb', _⟩ := hgz4 blk hb; rw [hn] at hb'; cases hb'

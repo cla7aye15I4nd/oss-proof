@@ -94,7 +94,7 @@ theorem headIfStore2 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
         intro blk0 hb0
         obtain ⟨blk2, hb2, ⟨a1, a2, a3, a4, a5⟩, _⟩ := hmut.2.2 blk0 hb0
         exact ⟨blk2, hb2, a1, a2, a3, a4, a5⟩
-      exact ⟨hc.step_head_mut hmut hhb hsome, hho.step_cell hptr hmut (Or.inl (by omega)),
+      exact ⟨hc.step_head_mut hmut hhb hsome (fun he => absurd he (hc.frame.headCell_ne_errno htc)), hho.step_cell hptr hmut (Or.inl (by omega)),
         InflateStateInv.step_head hinv hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm),
         IfMsgOk.step_head hmsg hmut hhb, ⟨blk', hb', hp'.trans hperm⟩,
         PreservesBlockMeta.typedCell hpres htc, (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))⟩
@@ -109,7 +109,7 @@ theorem headIfStore2 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     dsimp only
     rw [Zlib.Proof.Infback.exitBlock_same_len (s := ⟨mkIfRegs ctx rv2, ctx.stkEnv, m', os1⟩)
       (rLen := (mkIfRegs ctx rv2).length) (sLen := stk.length) rfl (by rw [show stk = ctx.stkEnv from hc.stack_eq])]
-    refine hk _ (hc1.step_head_mut hmut hhb hsome) (hho1.step_cell hptr hmut (Or.inl (by omega)))
+    refine hk _ (hc1.step_head_mut hmut hhb hsome (fun he => absurd he (hc1.frame.headCell_ne_errno htc1))) (hho1.step_cell hptr hmut (Or.inl (by omega)))
       (InflateStateInv.step_head hinv1 hmut hhb (fun blk h => by rw [hbk1] at h; cases h; exact hperm1))
       (IfMsgOk.step_head hmsg1 hmut hhb)
       (hfo1.trans (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk1] at h; cases h; exact hperm1)))
