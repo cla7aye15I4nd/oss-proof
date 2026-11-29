@@ -1,0 +1,210 @@
+import Zlib.Proof.DeflateMainSpec
+import Zlib.Proof.GzlibCore
+import Zlib.Proof.DeflateWinBase
+import Zlib.Proof.DeflateInit2Seg7a
+
+/-!
+# `deflate()` — `s->last_flush = flush` preserves `DeflateStateInv` (`Zlib.Proof.DeflateMainLastFlushInv`)
+
+Adapted from `deflateStateInv_setBlockStart` (`DeflateBlocksBlockStart`): only `last_flush` changes,
+and its new value is not `-2`.
+-/
+
+namespace Zlib.Proof
+
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+
+theorem dm_inv_setLastFlush {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
+    {soff : Int64} {dw : DeflateWitness} {lfN : Int}
+    (hinv : DeflateStateInv tags gEnv m1 (.ptr sb soff) dw)
+    (hsb : m2.blocks sb = m1.blocks sb)
+    (hwin : m2.blocks dw.winBid = m1.blocks dw.winBid)
+    (hprv : m2.blocks dw.prevBid = m1.blocks dw.prevBid)
+    (hhd : m2.blocks dw.headBid = m1.blocks dw.headBid)
+    (hpbf : m2.blocks dw.pbufBid = m1.blocks dw.pbufBid)
+    (hst2 : HeapRwBlock m2 dw.stBid 5968 8)
+    (hrf : ∀ fld, fld ≠ "last_flush" →
+      readField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readField? tags m1 (.ptr dw.stBid 0) "internal_state" fld)
+    (hrv : ∀ (off : Nat), 212 ≤ off → off < 5968 → ∀ (ty : CTy),
+      Sem.readVal tags m2 dw.stBid (Int64.ofNat off) ty = Sem.readVal tags m1 dw.stBid (Int64.ofNat off) ty)
+    (hlf2 : readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" "last_flush" = some lfN) (hlfN : lfN ≠ -2) :
+    DeflateStateInv tags gEnv m2 (.ptr sb soff) dw := by
+  have hn : ∀ fld, fld ≠ "last_flush" →
+      readNatField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readNatField? tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
+    fun fld hf => by unfold readNatField?; rw [hrf fld hf]
+  have hi : ∀ fld, fld ≠ "last_flush" →
+      readIntField? tags m2 (.ptr dw.stBid 0) "internal_state" fld =
+        readIntField? tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
+    fun fld hf => by unfold readIntField?; rw [hrf fld hf]
+  have hzs : ∀ fld, readField? tags m2 (.ptr sb soff) "z_stream_s" fld =
+      readField? tags m1 (.ptr sb soff) "z_stream_s" fld := fun _ => readField?_congr_block tags hsb
+  rcases hinv with ⟨hcore, ⟨hbi, hgz, hmatch⟩, hstrict, hidle⟩
+  rcases hcore with ⟨hnd, _hhst, hs1, hs2, hs3, hop, had, hstrm_f, hstat, hwrap, hgz0, hsc,
+    hw, hpbuf, hdesc, htr, hlt, hdt, hblt, hblc, hdep, hchain, hsym⟩
+  refine ⟨⟨hnd, hst2, (hzs _).trans hs1, (hzs _).trans hs2, (hzs _).trans hs3,
+    by rw [hzs]; exact hop, by unfold readNatField? at had ⊢; rw [hzs]; exact had,
+    (hrf "strm" (by decide)).trans hstrm_f,
+    by rw [hi "status" (by decide)]; exact hstat,
+    by rw [hi "wrap" (by decide)]; exact hwrap,
+    by rw [hrf "gzhead" (by decide)]; exact hgz0,
+    ?_, ?_, ?_, ?_, ?_,
+    fun i hi' => by rw [hrv _ (by omega) (by omega), hrv _ (by omega) (by omega)]; exact hlt i hi',
+    fun i hi' => by rw [hrv _ (by omega) (by omega), hrv _ (by omega) (by omega)]; exact hdt i hi',
+    fun i hi' => by rw [hrv _ (by omega) (by omega), hrv _ (by omega) (by omega)]; exact hblt i hi',
+    fun i hi' => by rw [hrv _ (by omega) (by omega)]; exact hblc i hi',
+    fun i hi' => by rw [hrv _ (by omega) (by omega)]; exact hdep i hi',
+    ?_, ?_⟩, ⟨?_, ?_, ?_⟩, ?_, ?_⟩
+  · rcases hsc with ⟨a1, a2, a3, a4, a5, r1, r2, e1, r3, r4, l1, l2, r5, l3, l4⟩
+    exact ⟨a1, a2, lfN, a4, a5, (hn "gzindex" (by decide)).trans r1, (hn "method" (by decide)).trans r2, e1,
+      hlf2, (hi "level" (by decide)).trans r4, l1, l2,
+      (hi "strategy" (by decide)).trans r5, l3, l4⟩
+  · rcases hw with ⟨wb, ws, wm, wz, r1, r2, r3, r4, b1, b2, b3, b4, b5,
+      r5, hwh, r6, hpb, hpba, hpnp, hhash, hpos⟩
+    refine ⟨wb, ws, wm, wz,
+      (hn "w_bits" (by decide)).trans r1, (hn "w_size" (by decide)).trans r2,
+      (hn "w_mask" (by decide)).trans r3, (hn "window_size" (by decide)).trans r4,
+      b1, b2, b3, b4, b5, (hrf "window" (by decide)).trans r5, hwh.congr_blocks hwin,
+      (hrf "prev" (by decide)).trans r6, hpb.congr_blocks hprv,
+      fun blk hb => hpba blk (hprv ▸ hb), hpnp.congr_block hprv, ?_, ?_⟩
+    · rcases hhash with ⟨ih, hb, hs, hm, hsh, hblk, f1, f2, f3, f4, f5, g1, g2, g3, g4, g5, g6, g7,
+        f6, hmb, k1, k2, k3, k4, k5, hrd⟩
+      exact ⟨ih, hb, hs, hm, hsh, hblk,
+        (hn "ins_h" (by decide)).trans f1, (hn "hash_bits" (by decide)).trans f2,
+        (hn "hash_size" (by decide)).trans f3, (hn "hash_mask" (by decide)).trans f4,
+        (hn "hash_shift" (by decide)).trans f5,
+        g1, g2, g3, g4, g5, g6, g7,
+        (hrf "head" (by decide)).trans f6, hhd ▸ hmb, k1, k2, k3, k4, k5,
+        fun i hi' => by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrd i hi'⟩
+    · rcases hpos with ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, wblk1,
+        q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15,
+        c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, hmwb1, hbytes1⟩
+      exact ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, wblk1,
+        (hi "block_start" (by decide)).trans q1, (hn "match_length" (by decide)).trans q2,
+        (hn "prev_match" (by decide)).trans q3, (hi "match_available" (by decide)).trans q4,
+        (hn "strstart" (by decide)).trans q5, (hn "match_start" (by decide)).trans q6,
+        (hn "lookahead" (by decide)).trans q7, (hn "prev_length" (by decide)).trans q8,
+        (hn "max_chain_length" (by decide)).trans q9, (hn "max_lazy_match" (by decide)).trans q10,
+        (hn "good_match" (by decide)).trans q11, (hi "nice_match" (by decide)).trans q12,
+        (hn "insert" (by decide)).trans q13, (hi "slid" (by decide)).trans q14,
+        (hn "high_water" (by decide)).trans q15,
+        c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, hwin ▸ hmwb1, hbytes1⟩
+  · rcases hpbuf with ⟨lb, pbs, poo, pend, sn, se, ol, sl, mt, bb, bv, bu, pblk,
+      r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14,
+      k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, hmpb, rest⟩
+    exact ⟨lb, pbs, poo, pend, sn, se, ol, sl, mt, bb, bv, bu, pblk,
+      (hn "lit_bufsize" (by decide)).trans r1, (hn "pending_buf_size" (by decide)).trans r2,
+      (hrf "pending_buf" (by decide)).trans r3, (hrf "pending_out" (by decide)).trans r4,
+      (hn "pending" (by decide)).trans r5, (hrf "sym_buf" (by decide)).trans r6,
+      (hn "sym_next" (by decide)).trans r7, (hn "sym_end" (by decide)).trans r8,
+      (hn "opt_len" (by decide)).trans r9, (hn "static_len" (by decide)).trans r10,
+      (hn "matches" (by decide)).trans r11, (hn "bi_buf" (by decide)).trans r12,
+      (hi "bi_valid" (by decide)).trans r13, (hi "bi_used" (by decide)).trans r14,
+      k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, hpbf ▸ hmpb, rest⟩
+  · rcases hdesc with ⟨b1, b2, b3, g1, g2, g3, d1, d2, d3, d4, d5, d6⟩
+    exact ⟨b1, b2, b3, g1, g2, g3,
+      (hrv 2904 (by omega) (by omega) _).trans d1, (hrv 2920 (by omega) (by omega) _).trans d2,
+      (hrv 2928 (by omega) (by omega) _).trans d3, (hrv 2944 (by omega) (by omega) _).trans d4,
+      (hrv 2952 (by omega) (by omega) _).trans d5, (hrv 2968 (by omega) (by omega) _).trans d6⟩
+  · rcases htr with ⟨a1, a2, a3, a4, a5, v1, v2, v3, r1, r2, k1, k2, k3, k4⟩
+    exact ⟨a1, a2, a3, a4, a5,
+      (hrv 2912 (by omega) (by omega) _).trans v1, (hrv 2936 (by omega) (by omega) _).trans v2,
+      (hrv 2960 (by omega) (by omega) _).trans v3,
+      (hi "heap_len" (by decide)).trans r1, (hi "heap_max" (by decide)).trans r2, k1, k2, k3, k4⟩
+  · intro lv mt ws hs ss' ins f1 f2 f4 f5 f6 f7
+    rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
+    rw [hn "w_size" (by decide)] at f4; rw [hn "hash_size" (by decide)] at f5
+    rw [hn "strstart" (by decide)] at f6; rw [hn "insert" (by decide)] at f7
+    obtain ⟨c2, c3⟩ := hchain lv mt ws hs ss' ins f1 f2 f4 f5 f6 f7
+    exact ⟨fun ho => (c2 ho).congr_blocks hhd hprv, fun ha => (c3 ha).congr_blocks hhd hprv⟩
+  · rcases hsym with ⟨litBuf, symNext, optLen, staticLen, pblk, h1, h2, h3, h4, hp, ho, hs, hm, hd, hlt', hdt', hblt'⟩
+    exact ⟨litBuf, symNext, optLen, staticLen, pblk,
+      (hn "lit_bufsize" (by decide)).trans h1, (hn "sym_next" (by decide)).trans h2,
+      (hn "opt_len" (by decide)).trans h3, (hn "static_len" (by decide)).trans h4,
+      hpbf ▸ hp, ho, hs, hm, hd,
+      fun i hi' => by rw [hrv _ (by omega) (by omega)] <;> first | exact hlt' i hi' | (first | rfl | (rw [sizeofTy_int]; decide) | decide | simp [sizeofTy, sizeofTy_int, IntKind.bytes]),
+      fun i hi' => by rw [hrv _ (by omega) (by omega)] <;> first | exact hdt' i hi' | (first | rfl | (rw [sizeofTy_int]; decide) | decide | simp [sizeofTy, sizeofTy_int, IntKind.bytes]),
+      fun i hi' => by rw [hrv _ (by omega) (by omega)] <;> first | exact hblt' i hi' | (first | rfl | (rw [sizeofTy_int]; decide) | decide | simp [sizeofTy, sizeofTy_int, IntKind.bytes])⟩
+  · intro st bv h1 h2
+    rw [hi "status" (by decide)] at h1; rw [hi "bi_valid" (by decide)] at h2; exact hbi st bv h1 h2
+  · intro hz st h1
+    rw [hrf "gzhead" (by decide)] at hz; rw [hi "status" (by decide)] at h1; exact hgz hz st h1
+  · intro ml ma lk lv sg lf bs ss' ins f1 f2 f3 f4 f5 f6 f7 f8 f9
+    obtain ⟨_, _, lf1, _, _, _, _, _, r3, _⟩ := hsc
+    rw [hn "match_length" (by decide)] at f1; rw [hi "match_available" (by decide)] at f2
+    rw [hn "lookahead" (by decide)] at f3; rw [hi "level" (by decide)] at f4
+    rw [hi "strategy" (by decide)] at f5; rw [hi "block_start" (by decide)] at f7
+    rw [hn "strstart" (by decide)] at f8; rw [hn "insert" (by decide)] at f9
+    have hm := hmatch ml ma lk lv sg lf1 bs ss' ins f1 f2 f3 f4 f5 r3 f7 f8 f9
+    have elf := Option.some.inj (hlf2.symm.trans f6)
+    subst elf
+    exact ⟨hm.1, fun h => let ⟨x1, x2, x3, _, x5⟩ := hm.2.1 h; ⟨x1, x2, x3, hlfN, x5⟩, hm.2.2⟩
+  · intro lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+    rw [hi "level" (by decide)] at f1; rw [hn "matches" (by decide)] at f2
+    rw [hn "hash_size" (by decide)] at f3; rw [hn "w_size" (by decide)] at f4
+    rw [hn "strstart" (by decide)] at f5; rw [hn "insert" (by decide)] at f6
+    obtain ⟨hh1, hh2⟩ := hstrict lv mt hs ws ss' ins f1 f2 f3 f4 f5 f6
+    refine ⟨fun ho i hi' => ?_, fun ha => (hh2 ha).congr_blocks hhd hprv⟩
+    obtain ⟨hv, hrv', hlt2⟩ := hh1 ho i hi'
+    exact ⟨hv, by rw [readVal_eq_of_blocks_eq tags hhd]; exact hrv', hlt2⟩
+  · intro lk lv lf bs ss' f1 f2 f3 f4 f5
+    obtain ⟨_, _, lf1, _, _, _, _, _, r3, _⟩ := hsc
+    rw [hn "lookahead" (by decide)] at f1; rw [hi "level" (by decide)] at f2
+    rw [hi "block_start" (by decide)] at f4; rw [hn "strstart" (by decide)] at f5
+    have elf := Option.some.inj (hlf2.symm.trans f3)
+    subst elf
+    exact ⟨(hidle lk lv lf1 bs ss' f1 f2 r3 f4 f5).1, fun h => absurd h hlfN⟩
+
+
+/-- `DeflateStateInv` after the `last_flush` write of `deflate()` (`MemMutRange` on bytes 76..80). -/
+theorem dm_inv_after_lastFlush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0)
+    {mc m3 : Mem} {os : OSState} {sb : BlockId} {soff : Int64} {dw : DeflateWitness} {lfN : Int}
+    (hinv : DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw) (hsbo : sb ∉ dw.ownedList)
+    (hne : dw.stBid ≠ os.errnoBlk)
+    (hmut : MemMutRange mc m3 dw.stBid 76 80)
+    (hrd : readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "last_flush" = some lfN)
+    (hlfN : lfN ≠ -2) :
+    DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw := by
+  have hok := internalStateLayoutOK_of_init h
+  have hcomp := internalStateSchemaComplete_of_init h
+  obtain ⟨hnd, ⟨sblk, hsb, hsk, hsp, hssz, hsal⟩, _⟩ := hinv.1
+  have hother : ∀ x, x ≠ dw.stBid → m3.blocks x = mc.blocks x := hmut.2.1
+  have hnd' := hnd
+  simp only [DeflateWitness.ownedList, List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false,
+    not_or] at hnd'
+  obtain ⟨⟨n1, n2, n3, n4⟩, _⟩ := hnd'
+  have hsbne : sb ≠ dw.stBid := fun e => hsbo (by rw [e]; simp [DeflateWitness.ownedList])
+  obtain ⟨sblk', hsb', hmeta, _⟩ := hmut.2.2 sblk hsb
+  refine dm_inv_setLastFlush hinv (hother sb hsbne) (hother _ (Ne.symm n1)) (hother _ (Ne.symm n2))
+    (hother _ (Ne.symm n3)) (hother _ (Ne.symm n4))
+    ⟨sblk', hsb', hmeta.2.2.2.1.trans hsk, hmeta.2.2.1.trans hsp, by rw [hmeta.1]; exact hssz,
+      by rw [hmeta.2.1]; exact hsal⟩ ?_ ?_ hrd hlfN
+  · intro fld hfld
+    unfold readField?
+    cases hfl : fieldLayout? prog.tags (.structTy "internal_state") fld with
+    | none => rfl
+    | some p =>
+      obtain ⟨foff, fty⟩ := p
+      simp only [bind, Option.bind]
+      obtain ⟨fd, hmem, hname, hoff, hty⟩ := hcomp fld foff fty hfl
+      have hlf_mem := (StructSchema.field?_mem (fld := "last_flush") (s := internalStateSchema)
+        (fd := ⟨"last_flush", 76, .int .i32, 4, 4⟩) (by deflate_schema_field_tac)).1
+      have hdisj := hok.pairwise_disjoint hmem hlf_mem (by rw [hname]; exact hfld)
+      have hsz := (hok.fieldSizesAligns fd hmem).1
+      have hlt := (hok.fieldMeta hmem).2.1
+      have hsize : internalStateSchema.size = 5968 := rfl
+      subst hoff hty
+      refine GzlibCore.readVal_eq_of_memMutRange hmut hsb hne (d7_off_nonneg _ (by omega)) ?_
+      rw [d7_off _ (by omega), hsz]
+      dsimp only at hdisj
+      omega
+  · intro off h1 h2 ty
+    by_cases hz : sizeofTy prog.tags ty = 0
+    · exact GzlibCore.readVal_eq_of_memMutRange hmut hsb hne (by
+        rw [int64_ofNat_toInt_dw (by omega)]; omega) (Or.inl (by rw [int64_ofNat_toInt_dw (by omega)]; simp; omega))
+    · exact GzlibCore.readVal_eq_of_memMutRange hmut hsb hne (by
+        rw [int64_ofNat_toInt_dw (by omega)]; omega) (Or.inl (by rw [int64_ofNat_toInt_dw (by omega)]; simp; omega))
+
+end Zlib.Proof

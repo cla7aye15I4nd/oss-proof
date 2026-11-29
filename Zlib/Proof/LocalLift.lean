@@ -317,7 +317,8 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hown_iff : ∀ b, owned' b ↔ b ∈ allOwnedList streamWits' gzWits')
     (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
-    (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw) :
+    (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw)
+    (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid) :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   have hstr_err : os.strerrorBlk = some os.errnoBlk → os'.strerrorBlk = os.strerrorBlk := by
     intro hs
@@ -333,7 +334,10 @@ theorem OSLocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   have hbase' : BaseInv m0 os0 v' owned' m' os' :=
     ⟨hlib'.2.2.roGlobals, hlib'.2.2.errnoBlkEq, hlib'.2.2.errnoValid, hown_active, hempty⟩
   refine ⟨hbase', hinv.2.1, hinv.2.2.1, hinv.2.2.2.1, streamWits', gzWits',
-    hsw_map, hgz_map, hnd_v, hnd_all, hown_iff, hsw_inv, hgz_inv, ?_⟩
+    hsw_map, hgz_map, hnd_v, hnd_all, hown_iff, hsw_inv, hgz_inv, ?_, fun gb hgb => ?_⟩
+  rotate_left
+  · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits'.map GzWitness.gzBid by rw [hgz_map]; exact hgb)
+    exact hgz_safe gw hg
   intro b hbs'
   rcases heff.2.2.2.1 with hstr_eq | ⟨bid, blk, h3s, hm_none, hm'_some, _, _, hgk, hgp, _⟩
   · have hbs : os.strerrorBlk = some b := hstr_eq ▸ hbs'
@@ -401,10 +405,11 @@ theorem LocalEffect_to_ZlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (hown_iff : ∀ b, owned' b ↔ b ∈ allOwnedList streamWits' gzWits')
     (hsw_inv : ∀ p ∈ streamWits', StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
       (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid))
-    (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw) :
+    (hgz_inv : ∀ gw ∈ gzWits', GzStateInv prog.tags gEnv m' gw)
+    (hgz_safe : ∀ gw ∈ gzWits', GzStrmMsgSafe prog.tags m' os' gw.gzBid) :
     ZlibInv prog gEnv m0 os0 v' owned' m' os' := by
   refine OSLocalEffect_to_ZlibInv hinv (LocalEffect.to_osLocalEffect heff) ?_ streamWits' gzWits'
-    hsw_map hgz_map hnd_v hnd_all hown_iff hsw_inv hgz_inv
+    hsw_map hgz_map hnd_v hnd_all hown_iff hsw_inv hgz_inv hgz_safe
   intro b hb hne
   obtain ⟨h1, h2, h3⟩ := hm0 b hb hne
   exact ⟨h1, h2, h3, fun _ => heff.2.1 ▸ rfl⟩
@@ -521,6 +526,43 @@ theorem LocalEffect_to_ZlibInv_untouched_gz {tags : TypeEnv} {gEnv : Env}
   obtain ⟨h1, h2, h3, h4, h5⟩ := hown b hb
   exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
 
+/-- `GzStrmMsgSafe` for an untouched live `gzFile` block across an `OSLocalEffect` that keeps
+`os.strerrorBlk` (same untouched-block side conditions as `LocalEffect_to_ZlibInv_untouched_gz`). -/
+theorem ZlibInv.gzSafe_untouched {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (heff : OSLocalEffect m m' os os' mr mb alloced freed) (hstr : os'.strerrorBlk = os.strerrorBlk)
+    {gw : GzWitness} (hgv : gw.gzBid ∈ v.gzFiles) (hg : GzStateInv prog.tags gEnv m gw)
+    (hunt : ¬ TouchesBlock mr gw.gzBid ∧ ¬ mb gw.gzBid ∧ ¬ freed gw.gzBid ∧ gw.gzBid ≠ os.errnoBlk ∧
+      (os.strerrorBlk = some gw.gzBid → os'.strerrorBlk = os.strerrorBlk)) :
+    GzStrmMsgSafe prog.tags m' os' gw.gzBid := by
+  obtain ⟨blk, hbm, _, _⟩ := hg.owned_heap gw.gzBid (by simp [GzWitness.ownedList])
+  exact (hinv.gzMsgSafe gw.gzBid hgv).congr_block
+    (OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) hunt.1 hunt.2.1 hunt.2.2.1 hunt.2.2.2.1 hunt.2.2.2.2) hstr
+
+/-- `GzStrmMsgSafe` for a `gzFile` witness whose `gz_state` block is unchanged. -/
+theorem ZlibInv.gzSafe_of_blocks {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os os' : OSState} {gzWits : List GzWitness}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os) (hmg : gzWits.map GzWitness.gzBid = v.gzFiles)
+    {gw : GzWitness} (hgw : gw ∈ gzWits) (hblk : m'.blocks gw.gzBid = m.blocks gw.gzBid)
+    (hstr : os'.strerrorBlk = os.strerrorBlk) :
+    GzStrmMsgSafe prog.tags m' os' gw.gzBid :=
+  (hinv.gzMsgSafe gw.gzBid (by rw [← hmg]; exact List.mem_map_of_mem hgw)).congr_block hblk hstr
+
+/-- Same as `ZlibInv.gzSafe_untouched` for a pure `LocalEffect` (`os' = os`). -/
+theorem ZlibInv.gzSafe_untouched_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    (hinv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (heff : LocalEffect m m' os os' mr mb alloced freed)
+    {gw : GzWitness} (hgv : gw.gzBid ∈ v.gzFiles) (hg : GzStateInv prog.tags gEnv m gw)
+    (hunt : ¬ TouchesBlock mr gw.gzBid ∧ ¬ mb gw.gzBid ∧ ¬ freed gw.gzBid) :
+    GzStrmMsgSafe prog.tags m' os' gw.gzBid := by
+  obtain ⟨blk, hbm, _, _⟩ := hg.owned_heap gw.gzBid (by simp [GzWitness.ownedList])
+  exact (hinv.gzMsgSafe gw.gzBid hgv).congr_block
+    (heff.2.2.1 gw.gzBid (by simp [hbm]) hunt.1 hunt.2.1 hunt.2.2) (by rw [heff.2.1])
+
 /-- Batch preservation of untouched stream and `gzFile` witnesses across an `OSLocalEffect`. -/
 theorem LocalEffect_to_ZlibInv_untouched_others {tags : TypeEnv} {gEnv : Env}
     {m m' : Mem} {os os' : OSState}
@@ -555,6 +597,42 @@ theorem LocalEffect_to_ZlibInv_untouched_others {tags : TypeEnv} {gEnv : Env}
       hsb hown hroG (fun ibw heq => ⟨(hwin ibw heq).1, (hwin ibw heq).2.1⟩),
       hnot, fun ibw heq => (hwin ibw heq).2.2⟩
   · exact LocalEffect_to_ZlibInv_untouched_gz heff (hgz_old gw hg) (hgz_unt gw hg hpg) hroG
+
+/-- `LocalEffect_to_ZlibInv_untouched_others` plus block equality of untouched `gzFile` blocks
+(for `GzStrmMsgSafe` re-establishment via `ZlibInv.gzSafe_of_blocks`). -/
+theorem LocalEffect_to_ZlibInv_untouched_others' {tags : TypeEnv} {gEnv : Env}
+    {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    {owned' : BlockSet}
+    (heff : OSLocalEffect m m' os os' mr mb alloced freed)
+    {streamWits : List (BlockId × StreamWit)} {gzWits : List GzWitness}
+    (hsw_old : ∀ p ∈ streamWits, StreamStateInv tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1 ∈ p.2.ownedList))
+    (hgz_old : ∀ gw ∈ gzWits, GzStateInv tags gEnv m gw)
+    (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
+      m'.blocks b = m.blocks b)
+    (P_sw : BlockId × StreamWit → Prop)
+    (P_gz : GzWitness → Prop)
+    (hsw_unt : ∀ p ∈ streamWits, P_sw p →
+      (¬ TouchesBlock mr p.1 ∧ ¬ mb p.1 ∧ ¬ freed p.1 ∧ p.1 ≠ os.errnoBlk ∧
+        (os.strerrorBlk = some p.1 → os'.strerrorBlk = os.strerrorBlk)) ∧
+      (∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
+        (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk)) ∧
+      (∀ ibw, p.2 = .inflateBack ibw →
+        ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk) ∧
+        ¬ owned' ibw.winBid) ∧
+      ¬ owned' p.1)
+    (hgz_unt : ∀ gw ∈ gzWits, P_gz gw →
+      ∀ b ∈ gw.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
+        (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk)) :
+    ((∀ p ∈ streamWits, P_sw p → StreamStateInv tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
+      (∀ ibw, p.2 = .inflateBack ibw → ¬ owned' ibw.winBid)) ∧
+    (∀ gw ∈ gzWits, P_gz gw → GzStateInv tags gEnv m' gw)) ∧
+    (∀ gw ∈ gzWits, P_gz gw → ∀ b ∈ gw.ownedList, m'.blocks b = m.blocks b) := by
+  refine ⟨LocalEffect_to_ZlibInv_untouched_others heff hsw_old hgz_old hroG P_sw P_gz hsw_unt hgz_unt,
+    fun gw hg hpg b hb => ?_⟩
+  obtain ⟨blk, hbm, _, _⟩ := (hgz_old gw hg).owned_heap b hb
+  obtain ⟨h1, h2, h3, h4, h5⟩ := hgz_unt gw hg hpg b hb
+  exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
 
 /-! ## 3. Local-Effect `ContractSafe` Bridges -/
 

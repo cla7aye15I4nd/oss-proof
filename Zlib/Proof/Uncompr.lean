@@ -288,7 +288,7 @@ private theorem localEffect_preserve_zlibInv_same
       StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1 ∈ p.2.ownedList) := by
     intro p hp
     refine ⟨(hst p hp).1, fun hmem => (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hmem))⟩
-  have ⟨hsw', hgz'⟩ := LocalEffect_to_ZlibInv_untouched_others (owned' := owned)
+  have ⟨⟨hsw', hgz'⟩, hgzb'⟩ := LocalEffect_to_ZlibInv_untouched_others' (owned' := owned)
     heff_os hsw_old hgz hroG
     (fun _ => True) (fun _ => True)
     (fun p hp _ => by
@@ -316,6 +316,8 @@ private theorem localEffect_preserve_zlibInv_same
         fun _ => heff.2.1 ▸ rfl⟩)
   refine LocalEffect_to_ZlibInv hinv_copy heff ?_ streamWits gzWits
     hms hmg hnd_v hnd_all hown (fun p hp => hsw' p hp trivial) (fun gw hgw => hgz' gw hgw trivial)
+    (fun gw hgw => hinv_copy.gzSafe_of_blocks hmg hgw (hgzb' gw hgw trivial _ (by simp [GzWitness.ownedList]))
+      (congrArg OSState.strerrorBlk heff.2.1))
   intro b hm0b hne0
   refine ⟨touchesBlock_nil _, fun hmb => ?_, id⟩
   obtain ⟨blk, hb, hrw⟩ := hmb_rw b hmb

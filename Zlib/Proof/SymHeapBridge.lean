@@ -1324,9 +1324,8 @@ theorem ZlibInv.update_inflate_stream
     · simp only [upd, hpsb, ↓reduceIte]
       exact ⟨(hunt_stream p hp hpsb).2.2, fun ho' => (hst p hp).2.1 (hown'_sub p.1 ho'),
         fun ibw heq ho' => (hst p hp).2.2 ibw heq (hown'_sub ibw.winBid ho')⟩
-  have hgz_inv' : ∀ gw ∈ gzWits, GzStateInv prog.tags gEnv m' gw := by
-    intro gw hgw
-    refine GzStateInv.congr_blocks (fun y hy => ?_) hroG (hgz gw hgw)
+  have hgz_blk : ∀ gw ∈ gzWits, ∀ y ∈ gw.ownedList, m'.blocks y = m.blocks y := by
+    intro gw hgw y hy
     obtain ⟨yblk, hyb, _, _⟩ := (hgz gw hgw).owned_heap y hy
     have hy_own : owned y := (hown y).mpr (mem_allOwnedList_of_gz hgw hy)
     have hy_ne_sb : y ≠ sb := fun heq => hsb_not_own (heq ▸ hy_own)
@@ -1337,9 +1336,12 @@ theorem ZlibInv.update_inflate_stream
       (by rintro ⟨r, hr, hrb⟩; simp only [List.mem_singleton] at hr; subst hr; exact hy_ne_sb hrb.symm)
       (fun heq => hy_not_iw (heq ▸ by simp [InflateWitness.ownedList]))
       (fun hf => hy_not_iw (hfr_own y hf))
+  have hgz_inv' : ∀ gw ∈ gzWits, GzStateInv prog.tags gEnv m' gw := fun gw hgw =>
+    GzStateInv.congr_blocks (hgz_blk gw hgw) hroG (hgz gw hgw)
   have hInv' : ZlibInv prog gEnv m0 os0 v owned' m' os :=
     LocalEffect_to_ZlibInv hInv heff hm0_ok streamWits' gzWits hms' hmg hnd_v hnd_all'
       (fun _ => Iff.rfl) hsw_inv' hgz_inv'
+      (fun gw hgw => hInv.gzSafe_of_blocks hmg hgw (hgz_blk gw hgw _ (by simp [GzWitness.ownedList])) rfl)
   exact ⟨owned', hown'_sub, fun b hb => Or.inl (hown'_sub b hb), hInv'⟩
 
 private theorem args_map_void_rev_bridge (args : List Val) :

@@ -805,13 +805,59 @@ def FrozenInflateTablePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     Sem.readVal prog.tags m tpb tpo huffCodeCTy.ptr = some (.ptr tb toff) ∧
     bitsPtr = .ptr bpb bpo ∧
     workPtr = .ptr wb woff ∧
-    inflateTableMinCap typeCode.toNat ≤ cap ∧
+    cap = inflateTableMinCap typeCode.toNat ∧
     LocalEffect m m' os os'
       [(tpb, tpo.toInt.toNat, tpo.toInt.toNat + 8),
        (bpb, bpo.toInt.toNat, bpo.toInt.toNat + 4),
        (tb, toff.toInt.toNat, toff.toInt.toNat + 4 * cap),
        (wb, woff.toInt.toNat, woff.toInt.toNat + 2 * 288)]
       (fun _ => False) (fun _ => False) (fun _ => False)
+
+/-- Caller-side footprint of `inflate_table`: for the call's own `*table = (tb, toff)` and any
+`hi ≥ toff + 4 * inflateTableMinCap typeCode` (e.g. the `4 * cap` end supplied to `InflateTablePre`,
+or the end of `state->codes`), the call only writes the `*table` / `*bits` slots, `work[288]` and
+`tb[toff, hi)`. -/
+theorem FrozenInflateTablePost.localEffect_le {prog : Prog} {gEnv : Env} {m0 : Mem}
+    {os0 : OSState} {m : Mem} {os : OSState} {rv : Val} {m' : Mem} {os' : OSState}
+    {tc cv : BitVec 32} {lp : Val} {tpb bpb wb tb : BlockId} {tpo bpo woff toff : Int64} {hi : Nat}
+    (hp : FrozenInflateTablePost prog gEnv m0 os0 m os
+      [.int .u32 tc, lp, .int .u32 cv, .ptr tpb tpo, .ptr bpb bpo, .ptr wb woff] rv m' os')
+    (hrd : Sem.readVal prog.tags m tpb tpo huffCodeCTy.ptr = some (.ptr tb toff))
+    (hhi : toff.toInt.toNat + 4 * inflateTableMinCap tc.toNat ≤ hi) :
+    LocalEffect m m' os os'
+      [(tpb, tpo.toInt.toNat, tpo.toInt.toNat + 8),
+       (bpb, bpo.toInt.toNat, bpo.toInt.toNat + 4),
+       (tb, toff.toInt.toNat, hi),
+       (wb, woff.toInt.toNat, woff.toInt.toNat + 2 * 288)]
+      (fun _ => False) (fun _ => False) (fun _ => False) := by
+  rcases hp.2 with ⟨tc2, lp2, cv2, tp2, bp2, wp2, tpb2, bpb2, tb2, wb2, tpo2, bpo2, toff2, woff2,
+    cap2, hargs, htp, hrd2, hbp, hwp, hcap, heff⟩
+  subst htp hbp hwp
+  injection hargs with htc_eq hargs; injection hargs with _ hargs; injection hargs with _ hargs
+  injection hargs with htp_eq hargs; injection hargs with hbp_eq hargs; injection hargs with hwp_eq _
+  have : tc = tc2 := by injection htc_eq
+  subst this
+  injection htp_eq with e1 e2; subst e1 e2
+  injection hbp_eq with e1 e2; subst e1 e2
+  injection hwp_eq with e1 e2; subst e1 e2
+  rw [hrd] at hrd2
+  injection hrd2 with hpt; injection hpt with e1 e2; subst e1 e2
+  subst hcap
+  refine heff.mono ?_ ?_ (fun _ h => h) (fun _ h => h)
+  · intro b i ⟨r, hr, hrb, hlo, hhi'⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl | rfl
+    · exact ⟨_, by simp, hrb, hlo, hhi'⟩
+    · exact ⟨_, by simp, hrb, hlo, hhi'⟩
+    · exact ⟨(tb, toff.toInt.toNat, hi), by simp, hrb, hlo, by dsimp only at hhi' ⊢; omega⟩
+    · exact ⟨_, by simp, hrb, hlo, hhi'⟩
+  · intro b ⟨r, hr, hrb⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl | rfl
+    · exact ⟨_, by simp, hrb⟩
+    · exact ⟨_, by simp, hrb⟩
+    · exact ⟨(tb, toff.toInt.toNat, hi), by simp, hrb⟩
+    · exact ⟨_, by simp, hrb⟩
 
 def InflateFixedPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -960,6 +1006,34 @@ def FrozenTrInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ sPtr stBid, args = [sPtr] ∧ sPtr = .ptr stBid 0 ∧
     LocalEffect m m' os os' [] (fun b => b = stBid) (fun _ => False) (fun _ => False)
 
+/-- Non-`bi_valid` conjuncts of `DeflateStateRestExtra` (preserved across bit-stream operations
+that may temporarily leave `bi_valid ≥ 8`, e.g. `_tr_flush_bits` inside `deflatePrime`). -/
+def DeflateStateRestTail (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
+  let s : Val := .ptr dw.stBid 0
+  ((readField? tags m s "internal_state" "gzhead" = some .null →
+      ∀ status, readIntField? tags m s "internal_state" "status" = some status →
+        status ∉ ([69, 73, 91, 103] : List Int)) ∧
+    (∀ matchLen matchAvail lookahead level strategy lastFlush blockStart strstart insert,
+      readNatField? tags m s "internal_state" "match_length" = some matchLen →
+      readIntField? tags m s "internal_state" "match_available" = some matchAvail →
+      readNatField? tags m s "internal_state" "lookahead" = some lookahead →
+      readIntField? tags m s "internal_state" "level" = some level →
+      readIntField? tags m s "internal_state" "strategy" = some strategy →
+      readIntField? tags m s "internal_state" "last_flush" = some lastFlush →
+      readIntField? tags m s "internal_state" "block_start" = some blockStart →
+      readNatField? tags m s "internal_state" "strstart" = some strstart →
+      readNatField? tags m s "internal_state" "insert" = some insert →
+      (3 ≤ matchLen → matchAvail = 1 ∧ matchLen ≤ lookahead + 1) ∧
+      (matchAvail = 1 →
+        4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3 ∧ lastFlush ≠ -2 ∧ blockStart < (strstart : Int)) ∧
+      (3 ≤ lookahead → insert = 0))) ∧
+  DeflateStrictHeadExtra tags m dw ∧
+  DeflateIdleLookExtra tags m dw
+
+theorem DeflateStateRestExtra.toRestTail {tags : TypeEnv} {m : Mem} {dw : DeflateWitness}
+    (h : DeflateStateRestExtra tags m dw) : DeflateStateRestTail tags m dw :=
+  ⟨⟨h.1.2.1, h.1.2.2⟩, h.2.1, h.2.2⟩
+
 def TrStoredBlockPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
   LibGlobalsOk prog gEnv m0 os0 m os ∧
@@ -970,6 +1044,7 @@ def TrStoredBlockPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧
     sb ∉ dw.ownedList ∧
     readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
+    readNatField? prog.tags m sPtr "internal_state" "sym_next" = some 0 ∧
     readNatField? prog.tags m sPtr "internal_state" "pending" = some pend ∧
     readNatField? prog.tags m sPtr "internal_state" "bi_valid" = some bv ∧
     readNatField? prog.tags m sPtr "internal_state" "pending_buf_size" = some pbsz ∧
@@ -1010,11 +1085,14 @@ def TrFlushBitsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   LibGlobalsOk prog gEnv m0 os0 m os ∧
   ∃ sPtr strmPtr sb soff dw bv pend pbsz,
     args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
-    DeflateStateInvCore prog.tags gEnv m strmPtr dw ∧ sb ∉ dw.ownedList ∧
+    DeflateStateInvCore prog.tags gEnv m strmPtr dw ∧
+    DeflateStateRestTail prog.tags m dw ∧
+    sb ∉ dw.ownedList ∧
     readNatField? prog.tags m sPtr "internal_state" "bi_valid" = some bv ∧
     readNatField? prog.tags m sPtr "internal_state" "pending" = some pend ∧
     readNatField? prog.tags m sPtr "internal_state" "pending_buf_size" = some pbsz ∧
     (8 ≤ bv → readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0)) ∧
+    (8 ≤ bv → readNatField? prog.tags m sPtr "internal_state" "sym_next" = some 0) ∧
     (16 ≤ bv → pend + 2 ≤ pbsz) ∧
     (8 ≤ bv → pend + 1 ≤ pbsz)
 
@@ -1055,6 +1133,7 @@ def TrAlignPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
     DeflateStateInv prog.tags gEnv m strmPtr dw ∧ sb ∉ dw.ownedList ∧
     readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
+    readNatField? prog.tags m sPtr "internal_state" "sym_next" = some 0 ∧
     readNatField? prog.tags m sPtr "internal_state" "pending" = some pend ∧
     readNatField? prog.tags m sPtr "internal_state" "pending_buf_size" = some pbsz ∧
     pend + 10 ≤ pbsz
@@ -1207,128 +1286,16 @@ structure FrozenTreesSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     Zlib.Trees.treesTU_fn__tr_tally
     (TrTallyPre prog gEnv m0 os0) (FrozenTrTallyPost prog gEnv m0 os0)
 
-/-- Project `FrozenTreesSpecs` into `Invariant.TreesSpecs` for Stage 3. -/
-theorem FrozenTreesSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (s : FrozenTreesSpecs prog gEnv m0 os0 userExt) :
-    TreesSpecs prog gEnv m0 os0 userExt where
-  _tr_init_spec := by
-    refine CallWPTermSpec.mono (Pre1 := TrInitPre prog gEnv m0 os0)
-      (Post1 := FrozenTrInitPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s._tr_init.toCallWPTermSpec h.prog_fns__tr_init rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, sPtr, stBid, rfl, rfl, _⟩
-    simp only [Zlib.Trees.treesTU_fn__tr_init, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨stBid, 0, rfl⟩
-  _tr_stored_block_spec := by
-    refine CallWPTermSpec.mono (Pre1 := TrStoredBlockPre prog gEnv m0 os0)
-      (Post1 := FrozenTrStoredBlockPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s._tr_stored_block.toCallWPTermSpec_of_norm h.prog_fns__tr_stored_block rfl ?_ ?_ ?_
-    · intro m os args hpre _ pv hpv
-      rcases hpre with ⟨_, sPtr, bufPtr, storedLen, last, _, _, _, dw, _, _, _, rfl, _, rfl, _⟩
-      simp only [Zlib.Trees.treesTU_fn__tr_stored_block, List.zip, List.zipWith,
-        List.mem_cons, List.not_mem_nil, or_false] at hpv
-      rcases hpv with rfl | rfl | rfl | rfl
-      · exact Or.inl (Or.inr ⟨dw.stBid, 0, rfl⟩)
-      · exact Or.inr ⟨_, rfl⟩
-      · exact Or.inl ⟨storedLen, rfl⟩
-      · exact Or.inl ⟨last, rfl⟩
-    · intro m os args hpre
-      rcases hpre with ⟨hl, sPtr, bufPtr, storedLen, last, strmPtr, sb, soff, dw,
-        pend, bv, pbsz, rfl, hlast, hsp, hst, hinv, hsb, hpo, hpd, hbv, hpbs, hbd, hbuf⟩
-      subst hsp hst
-      dsimp only [Zlib.Trees.treesTU_fn__tr_stored_block, List.zipWith, normZeroPtrArg, CTy.unqual]
-      refine ⟨hl, .ptr dw.stBid 0, _,
-        storedLen, last, .ptr sb soff, sb, soff, dw, pend, bv, pbsz, rfl, hlast, rfl, rfl, hinv, hsb, hpo,
-        hpd, hbv, hpbs, hbd, ?_⟩
-      rcases hbuf with h0 | ⟨hrd, hdisj⟩
-      · exact Or.inl h0
-      · rcases hrd with ⟨bb, bo, bblk, hbp, hrest⟩
-        subst hbp
-        exact Or.inr ⟨⟨bb, bo, bblk, rfl, hrest⟩, hdisj⟩
-    · intro m os args ret m' os' hpre ⟨⟨hrv, hos, hl', sPtr, _, storedLen, last, strmPtr, dw, pend, bv, pend',
-        hargs, hsp, hinv, hinv', hpd0, hbv0, hpd, hpeq, hbv', h4, hfld, hfp, hsp', hnhl⟩, dw1, hhd1, heff1⟩
-      rcases hpre with ⟨_, sPtr0, bufPtr0, storedLen0, last0, _, _, _, dw0, _, _, _, rfl, _, hsp0, _⟩
-      subst hsp0
-      dsimp only [Zlib.Trees.treesTU_fn__tr_stored_block, List.zipWith, normZeroPtrArg, CTy.unqual] at hargs hhd1
-      injection hargs with h1 h2; injection h2 with _ h4a; injection h4a with h5 h6
-      cases h5; cases h6
-      exact ⟨⟨hrv, hos, hl', sPtr, bufPtr0, storedLen, last, strmPtr, dw, pend, bv, pend',
-          by subst h1; rfl, hsp, hinv, hinv', hpd0, hbv0, hpd, hpeq, hbv', h4, hfld, hfp, hsp', hnhl⟩,
-        dw1, by simpa [h1] using hhd1, heff1⟩
-  _tr_flush_bits_spec := by
-    refine CallWPTermSpec.mono (Pre1 := TrFlushBitsPre prog gEnv m0 os0)
-      (Post1 := FrozenTrFlushBitsPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s._tr_flush_bits.toCallWPTermSpec h.prog_fns__tr_flush_bits rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, sPtr, _, _, _, dw, _, _, _, rfl, rfl, _⟩
-    simp only [Zlib.Trees.treesTU_fn__tr_flush_bits, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨dw.stBid, 0, rfl⟩
-  _tr_align_spec := by
-    refine CallWPTermSpec.mono (Pre1 := TrAlignPre prog gEnv m0 os0)
-      (Post1 := FrozenTrAlignLocalPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s._tr_align.toCallWPTermSpec h.prog_fns__tr_align rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, sPtr, _, _, _, dw, _, _, rfl, rfl, _⟩
-    simp only [Zlib.Trees.treesTU_fn__tr_align, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨dw.stBid, 0, rfl⟩
-  _tr_flush_block_spec := by
-    refine CallWPTermSpec.mono (Pre1 := TrFlushBlockPre prog gEnv m0 os0)
-      (Post1 := FrozenTrFlushBlockPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s._tr_flush_block.toCallWPTermSpec_of_norm h.prog_fns__tr_flush_block rfl ?_ ?_ ?_
-    · intro m os args hpre _ pv hpv
-      rcases hpre with ⟨_, sPtr, bufPtr, storedLen, last, _, _, _, dw, _, _, _, _, rfl, _, rfl, _⟩
-      simp only [Zlib.Trees.treesTU_fn__tr_flush_block, List.zip, List.zipWith,
-        List.mem_cons, List.not_mem_nil, or_false] at hpv
-      rcases hpv with rfl | rfl | rfl | rfl
-      · exact Or.inl (Or.inr ⟨dw.stBid, 0, rfl⟩)
-      · exact Or.inr ⟨_, rfl⟩
-      · exact Or.inl ⟨storedLen, rfl⟩
-      · exact Or.inl ⟨last, rfl⟩
-    · intro m os args hpre
-      rcases hpre with ⟨hl, sPtr, bufPtr, storedLen, last, strmPtr, sb, soff, dw,
-        lvl, pend, bv, pbsz, rfl, hlast, hsp, hst, hinv, htc, hst113, hlv, hdt, hsb, hpo, hpd, hbv, hpbs,
-        hsl64, hl0, hlpos, hbuf⟩
-      subst hsp hst
-      dsimp only [Zlib.Trees.treesTU_fn__tr_flush_block, List.zipWith, normZeroPtrArg, CTy.unqual]
-      refine ⟨hl, .ptr dw.stBid 0, _,
-        storedLen, last, .ptr sb soff, sb, soff, dw, lvl, pend, bv, pbsz,
-        rfl, hlast, rfl, rfl, hinv, htc, hst113, hlv, hdt, hsb, hpo, hpd, hbv, hpbs, hsl64, ?_, hlpos, ?_⟩
-      · intro hle0
-        obtain ⟨hmt0, ⟨bb, bo, rfl⟩, hbd⟩ := hl0 hle0
-        exact ⟨hmt0, ⟨bb, bo, rfl⟩, hbd⟩
-      · rcases hbuf with h0 | hnull | ⟨hrd, hdisj⟩
-        · exact Or.inl h0
-        · subst hnull; exact Or.inr (Or.inl rfl)
-        · rcases hrd with ⟨bb, bo, bblk, hbp, hrest⟩
-          subst hbp
-          exact Or.inr (Or.inr ⟨⟨bb, bo, bblk, rfl, hrest⟩, hdisj⟩)
-    · intro m os args ret m' os' hpre ⟨⟨hrv, hos, hl', sPtr, _, storedLen, last, strmPtr, sb, soff, dw,
-        hargs, hsp, hst, hinv, hinv', hacc, hsn, hfi, hfs, hpor, hfp, hsp', hnhl⟩, dw1, sb1, soff1, hhd1, hstrm1, heff1⟩
-      rcases hpre with ⟨_, sPtr0, bufPtr0, storedLen0, last0, _, _, _, dw0, _, _, _, _, rfl, _, hsp0, _⟩
-      subst hsp0
-      dsimp only [Zlib.Trees.treesTU_fn__tr_flush_block, List.zipWith, normZeroPtrArg, CTy.unqual] at hargs hhd1
-      injection hargs with h1 h2; injection h2 with _ h4a; injection h4a with h5 h6
-      cases h5; cases h6
-      exact ⟨⟨hrv, hos, hl', sPtr, bufPtr0, storedLen, last, strmPtr, sb, soff, dw,
-          by subst h1; rfl, hsp, hst, hinv, hinv', hacc, hsn, hfi, hfs, hpor, hfp, hsp', hnhl⟩,
-        dw1, sb1, soff1, by simpa [h1] using hhd1, hstrm1, heff1⟩
-  _tr_tally_spec := by
-    refine CallWPTermSpec.mono (Pre1 := TrTallyPre prog gEnv m0 os0)
-      (Post1 := FrozenTrTallyPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s._tr_tally.toCallWPTermSpec h.prog_fns__tr_tally rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, sPtr, dist, lc, _, _, _, dw, _, _, rfl, rfl, _⟩
-    simp only [Zlib.Trees.treesTU_fn__tr_tally, List.zip, List.zipWith, List.mem_cons,
-      List.not_mem_nil, or_false] at hpv
-    rcases hpv with rfl | rfl | rfl
-    · exact Or.inr ⟨dw.stBid, 0, rfl⟩
-    · exact ⟨dist, rfl⟩
-    · exact ⟨lc, rfl⟩
 
 /-! ### 3.3 `Deflate` Internal (`M1C`) & Export (`M2C`) -/
+
+/-- Well-defined left-to-right `||` null-pointer abort condition on `z_stream_s` in `deflateStateCheck`. -/
+def DeflateStreamNullAbort (tags : TypeEnv) (m : Mem) (strmPtr : Val) : Prop :=
+  readField? tags m strmPtr "z_stream_s" "zalloc" = some .null ∨
+  ((∃ za, readField? tags m strmPtr "z_stream_s" "zalloc" = some (.fnPtr za)) ∧
+    (readField? tags m strmPtr "z_stream_s" "zfree" = some .null ∨
+     ((∃ zf, readField? tags m strmPtr "z_stream_s" "zfree" = some (.fnPtr zf)) ∧
+      readField? tags m strmPtr "z_stream_s" "state" = some .null)))
 
 def DeflateStateCheckPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -1337,9 +1304,7 @@ def DeflateStateCheckPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (strmPtr = .null ∨
      ∃ sb soff, strmPtr = .ptr sb soff ∧
        TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
-       ((readField? prog.tags m strmPtr "z_stream_s" "zalloc" = some .null ∨
-         readField? prog.tags m strmPtr "z_stream_s" "zfree" = some .null ∨
-         readField? prog.tags m strmPtr "z_stream_s" "state" = some .null) ∨
+       (DeflateStreamNullAbort prog.tags m strmPtr ∨
         ∃ stBid, DeflateStateCheckReady prog.tags m strmPtr stBid))
 
 def DeflateStateCheckPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -1404,7 +1369,7 @@ def LmInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     DeflateLmInitReady prog.tags gEnv m strmPtr dw ∧
     DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
     (∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex",
-        "method", "last_flush", "w_size", "w_bits", "w_mask", "window", "window_size",
+        "method", "last_flush", "w_size", "w_bits", "w_mask", "window",
         "pending_buf", "pending_buf_size", "pending_out", "pending", "sym_buf",
         "lit_bufsize", "sym_next", "sym_end", "bi_buf", "bi_valid", "bi_used",
         "strm"] : List String) →
@@ -1418,6 +1383,7 @@ def FrozenLmInitPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   LmInitPost prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ dw : DeflateWitness, args = [.ptr dw.stBid 0] ∧
+    readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "head" = some (.ptr dw.headBid 0) ∧
     LocalEffect m m' os os' [] (fun b => b = dw.stBid ∨ b = dw.headBid) (fun _ => False) (fun _ => False)
 
 def PutShortMSBPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -1533,7 +1499,7 @@ def ReadBufPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ strmPtr bufPtr size sb soff dw nextIn availIn,
     args = [strmPtr, bufPtr, .int .u32 size] ∧ strmPtr = .ptr sb soff ∧
     TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
-    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
+    DeflateWindowInv prog.tags gEnv m strmPtr dw ∧
     (∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) ∧
     sb ∉ dw.ownedList ∧
     readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
@@ -1542,7 +1508,8 @@ def ReadBufPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       DisjointFrom nextIn (fun b => b = sb ∨ b ∈ dw.ownedList))) ∧
     (size.toNat = 0 ∨ availIn = 0 ∨
       (Writable m bufPtr (min availIn size.toNat) ∧
-        DisjointFrom bufPtr (fun b => b = sb ∨ b = dw.stBid) ∧
+        DisjointFrom bufPtr (fun b =>
+          b = sb ∨ b = dw.stBid ∨ b = dw.prevBid ∨ b = dw.headBid ∨ b = dw.pbufBid) ∧
         PtrBlock nextIn ≠ PtrBlock bufPtr))
 
 def ReadBufPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -1550,8 +1517,9 @@ def ReadBufPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
   ∃ strmPtr bufPtr size sb soff dw nextIn nextIn' availIn availIn' r,
     args = [strmPtr, bufPtr, .int .u32 size] ∧ strmPtr = .ptr sb soff ∧
-    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
-    DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
+    DeflateWindowInv prog.tags gEnv m strmPtr dw ∧
+    DeflateWindowInv prog.tags gEnv m' strmPtr dw ∧
+    (DeflateStateInv prog.tags gEnv m strmPtr dw → DeflateStateInv prog.tags gEnv m' strmPtr dw) ∧
     (StreamAccumulatorsInit prog.tags m strmPtr → StreamAccumulatorsInit prog.tags m' strmPtr) ∧
     (∀ fld, fld ∈ (["next_out", "avail_out", "total_out", "data_type", "msg"] : List String) →
       readField? prog.tags m' strmPtr "z_stream_s" fld =
@@ -1585,13 +1553,73 @@ def FrozenReadBufPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∀ b, (TouchesBlock mr b ∨ mb b) →
       b = sb ∨ (min availIn size.toNat > 0 ∧ PtrBlock bufPtr = some b))
 
+def SlideHashPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  LibGlobalsOk prog gEnv m0 os0 m os ∧
+  ∃ dw : DeflateWitness, ∃ sPtr wsize hsize hblk,
+    args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧
+    dw.ownedList.Nodup ∧
+    HeapRwBlock m dw.stBid 5968 8 ∧
+    TypedCell prog.tags m sPtr (.structTy "internal_state") ∧
+    readNatField? prog.tags m sPtr "internal_state" "w_size" = some wsize ∧
+    readNatField? prog.tags m sPtr "internal_state" "hash_size" = some hsize ∧
+    512 ≤ wsize ∧ wsize ≤ 32768 ∧ 256 ≤ hsize ∧ hsize ≤ 65536 ∧
+    readField? prog.tags m sPtr "internal_state" "prev" = some (.ptr dw.prevBid 0) ∧
+    HeapRwBlock m dw.prevBid (2 * wsize) 2 ∧
+    (∀ pblk, m.blocks dw.prevBid = some pblk → pblk.baseAddr.toNat % 2 = 0) ∧
+    NonPtrBytes m dw.prevBid (2 * wsize) ∧
+    readField? prog.tags m sPtr "internal_state" "head" = some (.ptr dw.headBid 0) ∧
+    m.blocks dw.headBid = some hblk ∧ hblk.kind = .heap ∧ hblk.perm = .rw ∧
+    2 * hsize ≤ hblk.size ∧ 2 ≤ hblk.align ∧ hblk.baseAddr.toNat % 2 = 0 ∧
+    (∀ i < hsize, ∃ hv : BitVec 16,
+      Sem.readVal prog.tags m dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv))
+
+def SlideHashPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  ret = .void ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
+  ∃ dw : DeflateWitness, ∃ sPtr wsize hsize,
+    args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧
+    readNatField? prog.tags m sPtr "internal_state" "w_size" = some wsize ∧
+    readNatField? prog.tags m sPtr "internal_state" "hash_size" = some hsize ∧
+    readField? prog.tags m sPtr "internal_state" "prev" = some (.ptr dw.prevBid 0) ∧
+    readField? prog.tags m sPtr "internal_state" "head" = some (.ptr dw.headBid 0) ∧
+    readIntField? prog.tags m' sPtr "internal_state" "slid" = some 1 ∧
+    (∀ fld, fld ≠ "slid" →
+      readField? prog.tags m' sPtr "internal_state" fld =
+        readField? prog.tags m sPtr "internal_state" fld) ∧
+    PreservesOutsideRange m m' dw.stBid (Int64.ofNat 5960) 4 ∧
+    NonPtrBytes m' dw.prevBid (2 * wsize) ∧
+    (∀ i < hsize, ∀ hv : BitVec 16,
+      Sem.readVal prog.tags m dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) →
+      Sem.readVal prog.tags m' dw.headBid (Int64.ofNat (2 * i)) (.int .u16) =
+        some (.int .u16 (if wsize ≤ hv.toNat then BitVec.ofNat 16 (hv.toNat - wsize) else 0#16))) ∧
+    (∀ j < wsize,
+      (∃ pv' : BitVec 16,
+        Sem.readVal prog.tags m' dw.prevBid (Int64.ofNat (2 * j)) (.int .u16) = some (.int .u16 pv')) ∧
+      (∀ pv : BitVec 16,
+        Sem.readVal prog.tags m dw.prevBid (Int64.ofNat (2 * j)) (.int .u16) = some (.int .u16 pv) →
+        Sem.readVal prog.tags m' dw.prevBid (Int64.ofNat (2 * j)) (.int .u16) =
+          some (.int .u16 (if wsize ≤ pv.toNat then BitVec.ofNat 16 (pv.toNat - wsize) else 0#16)))) ∧
+    FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.prevBid ∨ b = dw.headBid) ∧
+    StackPostPreserved m m' (fun _ => False) ∧
+    NoHeapLeak m m' (fun _ => False)
+
+def FrozenSlideHashPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  SlideHashPost prog gEnv m0 os0 m os args ret m' os' ∧
+  ∃ dw : DeflateWitness, args = [.ptr dw.stBid 0] ∧
+    readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "prev" = some (.ptr dw.prevBid 0) ∧
+    readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "head" = some (.ptr dw.headBid 0) ∧
+    LocalEffect m m' os os' [] (fun b => b = dw.stBid ∨ b = dw.prevBid ∨ b = dw.headBid)
+      (fun _ => False) (fun _ => False)
+
 def FillWindowPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
   LibGlobalsOk prog gEnv m0 os0 m os ∧
   ∃ sPtr strmPtr sb soff dw nextIn availIn look,
     args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
     TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
-    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
+    DeflateWindowInv prog.tags gEnv m strmPtr dw ∧
     (∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) ∧
     sb ∉ dw.ownedList ∧
     readNatField? prog.tags m sPtr "internal_state" "lookahead" = some look ∧ look < 262 ∧
@@ -1605,8 +1633,13 @@ def FillWindowPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ret = .void ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
   ∃ sPtr strmPtr sb soff dw nextIn nextIn' availIn availIn' look look',
     args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
-    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
-    DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
+    DeflateWindowInv prog.tags gEnv m strmPtr dw ∧
+    DeflateWindowInv prog.tags gEnv m' strmPtr dw ∧
+    (∀ lvl,
+      readIntField? prog.tags m sPtr "internal_state" "level" = some lvl → lvl ≠ 0 →
+      ((∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∨
+       (look' = 0 ∧ DeflateStateInv prog.tags gEnv m strmPtr dw)) →
+      DeflateStateInv prog.tags gEnv m' strmPtr dw) ∧
     (StreamAccumulatorsInit prog.tags m strmPtr → StreamAccumulatorsInit prog.tags m' strmPtr) ∧
     readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
     readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
@@ -1653,78 +1686,29 @@ def FrozenFillWindowPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   FillWindowPost prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ dw : DeflateWitness, ∃ sb soff, args = [.ptr dw.stBid 0] ∧
     readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
+    DeflateWindowInv prog.tags gEnv m (.ptr sb soff) dw ∧
     LocalEffect m m' os os' [(sb, soff.toInt.toNat, soff.toInt.toNat + 112)]
       (fun b => b = dw.stBid ∨ b = dw.winBid ∨ b = dw.prevBid ∨ b = dw.headBid)
-      (fun _ => False) (fun _ => False)
-
-def SlideHashPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  LibGlobalsOk prog gEnv m0 os0 m os ∧
-  ∃ dw : DeflateWitness, ∃ sPtr wsize hsize hblk,
-    args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧
-    dw.ownedList.Nodup ∧
-    HeapRwBlock m dw.stBid 5968 8 ∧
-    TypedCell prog.tags m sPtr (.structTy "internal_state") ∧
-    readNatField? prog.tags m sPtr "internal_state" "w_size" = some wsize ∧
-    readNatField? prog.tags m sPtr "internal_state" "hash_size" = some hsize ∧
-    512 ≤ wsize ∧ wsize ≤ 32768 ∧ 256 ≤ hsize ∧ hsize ≤ 65536 ∧
-    readField? prog.tags m sPtr "internal_state" "prev" = some (.ptr dw.prevBid 0) ∧
-    HeapRwBlock m dw.prevBid (2 * wsize) 2 ∧
-    NonPtrBytes m dw.prevBid (2 * wsize) ∧
-    readField? prog.tags m sPtr "internal_state" "head" = some (.ptr dw.headBid 0) ∧
-    m.blocks dw.headBid = some hblk ∧ hblk.kind = .heap ∧ hblk.perm = .rw ∧
-    2 * hsize ≤ hblk.size ∧ 2 ≤ hblk.align ∧
-    (∀ i < hsize, ∃ hv : BitVec 16,
-      Sem.readVal prog.tags m dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv))
-
-def SlideHashPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  ret = .void ∧ os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
-  ∃ dw : DeflateWitness, ∃ sPtr wsize hsize slidOff,
-    args = [sPtr] ∧ sPtr = .ptr dw.stBid 0 ∧
-    readNatField? prog.tags m sPtr "internal_state" "w_size" = some wsize ∧
-    readNatField? prog.tags m sPtr "internal_state" "hash_size" = some hsize ∧
-    readIntField? prog.tags m' sPtr "internal_state" "slid" = some 1 ∧
-    (∀ fld, fld ≠ "slid" →
-      readField? prog.tags m' sPtr "internal_state" fld =
-        readField? prog.tags m sPtr "internal_state" fld) ∧
-    slidOff + 4 ≤ 212 ∧
-    PreservesOutsideRange m m' dw.stBid (Int64.ofNat slidOff) 4 ∧
-    NonPtrBytes m' dw.prevBid (2 * wsize) ∧
-    (∀ i < hsize, ∀ hv : BitVec 16,
-      Sem.readVal prog.tags m dw.headBid (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) →
-      Sem.readVal prog.tags m' dw.headBid (Int64.ofNat (2 * i)) (.int .u16) =
-        some (.int .u16 (if wsize ≤ hv.toNat then BitVec.ofNat 16 (hv.toNat - wsize) else 0#16))) ∧
-    (∀ j < wsize,
-      (∃ pv' : BitVec 16,
-        Sem.readVal prog.tags m' dw.prevBid (Int64.ofNat (2 * j)) (.int .u16) = some (.int .u16 pv')) ∧
-      (∀ pv : BitVec 16,
-        Sem.readVal prog.tags m dw.prevBid (Int64.ofNat (2 * j)) (.int .u16) = some (.int .u16 pv) →
-        Sem.readVal prog.tags m' dw.prevBid (Int64.ofNat (2 * j)) (.int .u16) =
-          some (.int .u16 (if wsize ≤ pv.toNat then BitVec.ofNat 16 (pv.toNat - wsize) else 0#16)))) ∧
-    FramePreserved m m' (fun b => b = dw.stBid ∨ b = dw.prevBid ∨ b = dw.headBid) ∧
-    StackPostPreserved m m' (fun _ => False) ∧
-    NoHeapLeak m m' (fun _ => False)
-
-def FrozenSlideHashPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  SlideHashPost prog gEnv m0 os0 m os args ret m' os' ∧
-  ∃ dw : DeflateWitness, args = [.ptr dw.stBid 0] ∧
-    LocalEffect m m' os os' [] (fun b => b = dw.stBid ∨ b = dw.prevBid ∨ b = dw.headBid)
       (fun _ => False) (fun _ => False)
 
 def LongestMatchPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
   LibGlobalsOk prog gEnv m0 os0 m os ∧
-  ∃ sPtr curMatch strmPtr dw lvl wsize strstart lookahead prevLen highWater,
+  ∃ sPtr curMatch strmPtr dw lvl wsize hsize strstart lookahead prevLen highWater,
     args = [sPtr, .int .u32 curMatch] ∧ sPtr = .ptr dw.stBid 0 ∧
-    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
+    DeflateMatchInv prog.tags gEnv m strmPtr dw ∧
     readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ lvl ≠ 0 ∧
     readNatField? prog.tags m sPtr "internal_state" "w_size" = some wsize ∧
+    readNatField? prog.tags m sPtr "internal_state" "hash_size" = some hsize ∧
     readNatField? prog.tags m sPtr "internal_state" "strstart" = some strstart ∧
     readNatField? prog.tags m sPtr "internal_state" "lookahead" = some lookahead ∧
     readNatField? prog.tags m sPtr "internal_state" "prev_length" = some prevLen ∧
     readNatField? prog.tags m sPtr "internal_state" "high_water" = some highWater ∧
+    PrevReachable prog.tags m dw.headBid dw.prevBid hsize wsize strstart curMatch.toNat ∧
+    (∀ ma ml,
+      readIntField? prog.tags m sPtr "internal_state" "match_available" = some ma →
+      readNatField? prog.tags m sPtr "internal_state" "match_length" = some ml →
+      ma = 1 → ml < 3) ∧
     0 < curMatch.toNat ∧ curMatch.toNat < strstart ∧
     strstart - curMatch.toNat ≤ wsize - 262 ∧
     3 ≤ lookahead ∧ prevLen ≤ 258 ∧
@@ -1736,8 +1720,9 @@ def LongestMatchPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ sPtr curMatch strmPtr dw wsize strstart lookahead prevLen matchStart' r,
     args = [sPtr, .int .u32 curMatch] ∧ sPtr = .ptr dw.stBid 0 ∧
     ret = .int .u32 r ∧
-    DeflateStateInv prog.tags gEnv m strmPtr dw ∧
-    DeflateStateInv prog.tags gEnv m' strmPtr dw ∧
+    DeflateMatchInv prog.tags gEnv m strmPtr dw ∧
+    DeflateMatchInv prog.tags gEnv m' strmPtr dw ∧
+    (DeflateStateInv prog.tags gEnv m strmPtr dw → DeflateStateInv prog.tags gEnv m' strmPtr dw) ∧
     readNatField? prog.tags m sPtr "internal_state" "w_size" = some wsize ∧
     readNatField? prog.tags m sPtr "internal_state" "strstart" = some strstart ∧
     readNatField? prog.tags m sPtr "internal_state" "lookahead" = some lookahead ∧
@@ -1865,52 +1850,6 @@ private theorem deflateBlockPre_valScalarTyped {prog : Prog} {gEnv : Env} {m0 : 
         · simp only [ValScalarTyped, CTy.unqual, ht1]; exact Or.inr ⟨dw.stBid, 0, rfl⟩
         · simp only [ValScalarTyped, ht2]; exact ⟨flush, rfl⟩
 
-/-- Project `FrozenDeflateInternalSpecs` into `Invariant.DeflateBlocksSpecs` for Stage 3. -/
-theorem FrozenDeflateInternalSpecs.toDeflateBlocksSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (s : FrozenDeflateInternalSpecs prog gEnv m0 os0 userExt) :
-    DeflateBlocksSpecs prog gEnv m0 os0 userExt where
-  longest_match_spec := by
-    refine CallWPTermSpec.mono (Pre1 := LongestMatchPre prog gEnv m0 os0)
-      (Post1 := FrozenLongestMatchPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.longest_match.toCallWPTermSpec h.prog_fns_longest_match rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, sPtr, curMatch, _, dw, _, _, _, _, _, _, rfl, rfl, _⟩
-    simp only [Zlib.Deflate.deflateTU_fn_longest_match, List.zip, List.zipWith,
-      List.mem_cons, List.not_mem_nil, or_false] at hpv
-    rcases hpv with rfl | rfl
-    · exact Or.inr ⟨dw.stBid, 0, rfl⟩
-    · exact ⟨curMatch, rfl⟩
-  deflate_stored_spec := by
-    refine CallWPTermSpec.mono (Pre1 := DeflateStoredPre prog gEnv m0 os0)
-      (Post1 := FrozenDeflateBlockPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    exact s.deflate_stored.toCallWPTermSpec h.prog_fns_deflate_stored rfl
-      fun m os args hpre hlen => (deflateBlockPre_valScalarTyped _ ⟨_, rfl⟩ hpre.1).2
-  deflate_fast_spec := by
-    refine CallWPTermSpec.mono (Pre1 := DeflateFastPre prog gEnv m0 os0)
-      (Post1 := FrozenDeflateBlockPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    exact s.deflate_fast.toCallWPTermSpec h.prog_fns_deflate_fast rfl
-      fun m os args hpre hlen => (deflateBlockPre_valScalarTyped _ ⟨_, rfl⟩ hpre.1).2
-  deflate_slow_spec := by
-    refine CallWPTermSpec.mono (Pre1 := DeflateLevelPosPre prog gEnv m0 os0)
-      (Post1 := FrozenDeflateBlockPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    exact s.deflate_slow.toCallWPTermSpec h.prog_fns_deflate_slow rfl
-      fun m os args hpre hlen => (deflateBlockPre_valScalarTyped _ ⟨_, rfl⟩ hpre.1).2
-  deflate_rle_spec := by
-    refine CallWPTermSpec.mono (Pre1 := DeflateFastPre prog gEnv m0 os0)
-      (Post1 := FrozenDeflateBlockPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    exact s.deflate_rle.toCallWPTermSpec h.prog_fns_deflate_rle rfl
-      fun m os args hpre hlen => (deflateBlockPre_valScalarTyped _ ⟨_, rfl⟩ hpre.1).2
-  deflate_huff_spec := by
-    refine CallWPTermSpec.mono (Pre1 := DeflateFastPre prog gEnv m0 os0)
-      (Post1 := FrozenDeflateBlockPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    exact s.deflate_huff.toCallWPTermSpec h.prog_fns_deflate_huff rfl
-      fun m os args hpre hlen => (deflateBlockPre_valScalarTyped _ ⟨_, rfl⟩ hpre.1).2
 
 def DeflateResetPre := DeflateResetKeepPre
 
@@ -2368,229 +2307,6 @@ structure FrozenDeflateExportSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : 
   deflate : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Deflate.deflateTU_fn_deflate
     (DeflatePre prog gEnv m0 os0) (FrozenDeflatePost prog gEnv m0 os0)
-
-/-- Combine `FrozenDeflateInternalSpecs` (M1C) and `FrozenDeflateExportSpecs` (M2C) into
-`Invariant.DeflateCoreSpecs` for Stage 3. -/
-theorem toInvariantDeflateCoreSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0)
-    (sint : FrozenDeflateInternalSpecs prog gEnv m0 os0 userExt)
-    (sexp : FrozenDeflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
-    DeflateCoreSpecs prog gEnv m0 os0 userWrite userExt where
-  deflateInit__safe := sexp.deflateInit__safe
-  deflateInit2__safe := sexp.deflateInit2__safe
-  deflateSetDictionary_safe := sexp.deflateSetDictionary_safe
-  deflateGetDictionary_safe := sexp.deflateGetDictionary_safe
-  deflateReset_safe := sexp.deflateReset_safe
-  deflateSetHeader_safe := sexp.deflateSetHeader_safe
-  deflatePending_safe := sexp.deflatePending_safe
-  deflateUsed_safe := sexp.deflateUsed_safe
-  deflatePrime_safe := sexp.deflatePrime_safe
-  deflateTune_safe := sexp.deflateTune_safe
-  deflateBound_z_safe := sexp.deflateBound_z_safe
-  deflateBound_safe := sexp.deflateBound_safe
-  deflateEnd_safe := sexp.deflateEnd_safe
-  deflateCopy_safe := sexp.deflateCopy_safe
-  deflateStateCheck_spec := by
-    refine sint.deflateStateCheck.toCallWPTermSpec h.prog_fns_deflateStateCheck rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, strmPtr, rfl, hst⟩
-    simp only [Zlib.Deflate.deflateTU_fn_deflateStateCheck, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv
-    rcases hst with rfl | ⟨sb, soff, rfl, _⟩
-    · exact Or.inl rfl
-    · exact Or.inr ⟨sb, soff, rfl⟩
-  deflateResetKeep_spec := by
-    refine CallWPTermSpec.mono (Pre1 := DeflateResetKeepPre prog gEnv m0 os0)
-      (Post1 := FrozenDeflateResetKeepPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sint.deflateResetKeep.toCallWPTermSpec h.prog_fns_deflateResetKeep rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, strmPtr, sb, soff, _, rfl, rfl, _⟩
-    simp only [Zlib.Deflate.deflateTU_fn_deflateResetKeep, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨sb, soff, rfl⟩
-  lm_init_spec := by
-    refine CallWPTermSpec.mono (Pre1 := LmInitPre prog gEnv m0 os0)
-      (Post1 := FrozenLmInitPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sint.lm_init.toCallWPTermSpec h.prog_fns_lm_init rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, sPtr, _, _, _, dw, rfl, rfl, _⟩
-    simp only [Zlib.Deflate.deflateTU_fn_lm_init, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨dw.stBid, 0, rfl⟩
-  deflateReset_spec := by
-    refine CallWPTermSpec.mono (Pre1 := DeflateResetPre prog gEnv m0 os0)
-      (Post1 := FrozenDeflateResetPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sexp.deflateReset.toCallWPTermSpec h.prog_fns_deflateReset rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, strmPtr, sb, soff, _, rfl, rfl, _⟩
-    simp only [Zlib.Deflate.deflateTU_fn_deflateReset, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨sb, soff, rfl⟩
-  deflateInit2__spec := by
-    refine CallWPTermSpec.mono (Pre1 := DeflateInit2Pre prog gEnv m0 os0)
-      (Post1 := FrozenDeflateInit2Post prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sexp.deflateInit2_.toCallWPTermSpec h.prog_fns_deflateInit2_ rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, strmPtr, lvl, meth, wb, ml, strat, ssz, verPtr, rfl, hcs, hst⟩
-    simp only [Zlib.Deflate.deflateTU_fn_deflateInit2_, List.zip, List.zipWith, List.mem_cons,
-      List.not_mem_nil, or_false] at hpv
-    rcases hpv with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · rcases hst with rfl | ⟨sb, soff, rfl, _⟩
-      · exact Or.inl rfl
-      · exact Or.inr ⟨sb, soff, rfl⟩
-    · exact ⟨lvl, rfl⟩
-    · exact ⟨meth, rfl⟩
-    · exact ⟨wb, rfl⟩
-    · exact ⟨ml, rfl⟩
-    · exact ⟨strat, rfl⟩
-    · rcases hcs with rfl | ⟨vb, vo, _, rfl, _⟩
-      · exact Or.inl rfl
-      · exact Or.inr ⟨vb, vo, rfl⟩
-    · exact ⟨ssz, rfl⟩
-  deflateInit__spec := by
-    refine CallWPTermSpec.mono (Pre1 := DeflateInitPre prog gEnv m0 os0)
-      (Post1 := FrozenDeflateInitPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sexp.deflateInit_.toCallWPTermSpec h.prog_fns_deflateInit_ rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, strmPtr, lvl, ssz, verPtr, rfl, hcs, hst⟩
-    simp only [Zlib.Deflate.deflateTU_fn_deflateInit_, List.zip, List.zipWith, List.mem_cons,
-      List.not_mem_nil, or_false] at hpv
-    rcases hpv with rfl | rfl | rfl | rfl
-    · rcases hst with rfl | ⟨sb, soff, rfl, _⟩
-      · exact Or.inl rfl
-      · exact Or.inr ⟨sb, soff, rfl⟩
-    · exact ⟨lvl, rfl⟩
-    · rcases hcs with rfl | ⟨vb, vo, _, rfl, _⟩
-      · exact Or.inl rfl
-      · exact Or.inr ⟨vb, vo, rfl⟩
-    · exact ⟨ssz, rfl⟩
-  deflateEnd_spec := by
-    refine CallWPTermSpec.mono (Pre1 := DeflateEndPre prog gEnv m0 os0)
-      (Post1 := FrozenDeflateEndPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sexp.deflateEnd.toCallWPTermSpec h.prog_fns_deflateEnd rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, strmPtr, sb, soff, _, rfl, rfl, _⟩
-    simp only [Zlib.Deflate.deflateTU_fn_deflateEnd, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨sb, soff, rfl⟩
-  putShortMSB_spec := by
-    refine CallWPTermSpec.mono (Pre1 := PutShortMSBPre prog gEnv m0 os0)
-      (Post1 := FrozenPutShortMSBPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sint.putShortMSB.toCallWPTermSpec h.prog_fns_putShortMSB rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, sPtr, bval, _, _, _, dw, _, _, rfl, rfl, _⟩
-    simp only [Zlib.Deflate.deflateTU_fn_putShortMSB, List.zip, List.zipWith,
-      List.mem_cons, List.not_mem_nil, or_false] at hpv
-    rcases hpv with rfl | rfl
-    · exact Or.inr ⟨dw.stBid, 0, rfl⟩
-    · exact ⟨bval, rfl⟩
-  flush_pending_spec := by
-    refine CallWPTermSpec.mono (Pre1 := FlushPendingPre prog gEnv m0 os0)
-      (Post1 := FrozenFlushPendingPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sint.flush_pending.toCallWPTermSpec h.prog_fns_flush_pending rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, strmPtr, sb, soff, _, _, _, rfl, rfl, _⟩
-    simp only [Zlib.Deflate.deflateTU_fn_flush_pending, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨sb, soff, rfl⟩
-  read_buf_spec := by
-    refine CallWPTermSpec.mono (Pre1 := ReadBufPre prog gEnv m0 os0)
-      (Post1 := FrozenReadBufPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sint.read_buf.toCallWPTermSpec_of_norm h.prog_fns_read_buf rfl ?_ ?_ ?_
-    · intro m os args hpre _ pv hpv
-      rcases hpre with ⟨_, strmPtr, bufPtr, size, sb, soff, _, _, _, rfl, rfl, _⟩
-      simp only [Zlib.Deflate.deflateTU_fn_read_buf, List.zip, List.zipWith, List.mem_cons,
-        List.not_mem_nil, or_false] at hpv
-      rcases hpv with rfl | rfl | rfl
-      · exact Or.inl (Or.inr ⟨sb, soff, rfl⟩)
-      · exact Or.inr ⟨_, rfl⟩
-      · exact Or.inl ⟨size, rfl⟩
-    · intro m os args hpre
-      rcases hpre with ⟨hl, strmPtr, bufPtr, size, sb, soff, dw, nextIn, availIn,
-        rfl, rfl, htc, hinv, hti, hsb, hni, hai, hni_rd, hbuf⟩
-      dsimp only [Zlib.Deflate.deflateTU_fn_read_buf, List.zipWith, normZeroPtrArg, CTy.unqual]
-      refine ⟨hl, .ptr sb soff, _,
-        size, sb, soff, dw, nextIn, availIn, rfl, rfl, htc, hinv, hti, hsb, hni, hai, hni_rd, ?_⟩
-      rcases hbuf with h0 | h0 | ⟨hwr, hdisj, hneq⟩
-      · exact Or.inl h0
-      · exact Or.inr (Or.inl h0)
-      · rcases hwr with ⟨bb, bo, bblk, hbp, hrest⟩
-        subst hbp
-        exact Or.inr (Or.inr ⟨⟨bb, bo, bblk, rfl, hrest⟩, hdisj, hneq⟩)
-    · intro m os args ret m' os' hpre ⟨⟨hos, hl', strmPtr, bufPtr, size, sb, soff, dw, nextIn, nextIn',
-        availIn, availIn', r, hargs, hsp, hinv, hinv', hacc, hfs, hfi, hni, hai, hni', hai',
-        hr, hreq, hai_eq, h0, hgt, hpor, hfp, hsp', hnhl⟩, sb1, soff1, bufPtr1, size1, av1, mr1, mb1,
-        hargs1, hai1, heff1, hmod1⟩
-      rcases hpre with ⟨_, strmPtr0, bufPtr0, size0, sb0, soff0, _, _, _, rfl, hsp0, _⟩
-      subst hsp0
-      dsimp only [Zlib.Deflate.deflateTU_fn_read_buf, List.zipWith] at hargs hargs1
-      change [normZeroPtrArg { name := "strm", ty := (CTy.typedef "z_streamp" (CTy.structTy "z_stream_s").ptr) } (.ptr sb0 soff0), _, _] = _ at hargs
-      change [normZeroPtrArg { name := "strm", ty := (CTy.typedef "z_streamp" (CTy.structTy "z_stream_s").ptr) } (.ptr sb0 soff0), _, _] = _ at hargs1
-      have hstrm_norm : normZeroPtrArg { name := "strm", ty := (CTy.typedef "z_streamp" (CTy.structTy "z_stream_s").ptr) } (.ptr sb0 soff0) = .ptr sb0 soff0 := rfl
-      rw [hstrm_norm] at hargs hargs1
-      injection hargs with h1 h2; injection h2 with hbuf_eq h4
-      cases h4
-      refine ⟨⟨hos, hl', strmPtr, bufPtr0, size, sb, soff, dw, nextIn, nextIn', availIn, availIn', r,
-        by subst h1; rfl, hsp, hinv, hinv', hacc, hfs, hfi, hni, hai, hni', hai', hr, hreq, hai_eq,
-        h0, ?_, hpor, ?_, ?_, hnhl⟩,
-        sb1, soff1, bufPtr0, size1, av1, mr1, mb1,
-        by injection hargs1 with h1' h2'; injection h2' with _ h4'; cases h4'; rw [h1'],
-        hai1, heff1, ?_⟩
-      · intro hrpos
-        obtain ⟨ib, ioff, bb, boff, hnib, hnorm, hnext', hav', hrd, hpres⟩ := hgt hrpos
-        rw [← hbuf_eq] at hnorm hrd
-        exact ⟨ib, ioff, bb, boff, hnib, normZeroPtrArg_ptr_iff.mp hnorm,
-          hnext', hav', normZeroPtrArg_readable_iff.mp hrd, hpres⟩
-      · by_cases hr0 : r.toNat = 0
-        · simpa [hr0] using hfp
-        · have hrpos : 0 < r.toNat := Nat.pos_of_ne_zero hr0
-          obtain ⟨_, _, bb, boff, _, hnorm, _⟩ := hgt hrpos
-          rw [← hbuf_eq] at hnorm
-          have hbp0 : bufPtr0 = .ptr bb boff := normZeroPtrArg_ptr_iff.mp hnorm
-          rw [← hbuf_eq] at hfp
-          simp only [normZeroPtrArg_ptrBlock_eq] at hfp
-          simpa [hbp0, hr0] using hfp
-      · by_cases hr0 : r.toNat = 0
-        · simpa [hr0] using hsp'
-        · have hrpos : 0 < r.toNat := Nat.pos_of_ne_zero hr0
-          obtain ⟨_, _, bb, boff, _, hnorm, _⟩ := hgt hrpos
-          rw [← hbuf_eq] at hnorm
-          have hbp0 : bufPtr0 = .ptr bb boff := normZeroPtrArg_ptr_iff.mp hnorm
-          rw [← hbuf_eq] at hsp'
-          simp only [normZeroPtrArg_ptrBlock_eq] at hsp'
-          simpa [hbp0, hr0] using hsp'
-      · intro b hb
-        have hm := hmod1 b hb
-        by_cases hr0 : min av1 size1.toNat = 0
-        · simp [hr0] at hm ⊢; exact hm
-        · have hrpos : 0 < r.toNat := by
-            injection hargs1 with h1' h2'; injection h2' with _ h4'
-            have hav : availIn = av1 := by
-              rw [← h1, h1'] at hai
-              rw [hai] at hai1
-              cases hai1
-              rfl
-            cases h4'
-            rw [hreq, hav]; exact Nat.pos_of_ne_zero hr0
-          obtain ⟨_, _, bb, boff, _, hnorm, _⟩ := hgt hrpos
-          rw [← hbuf_eq] at hnorm
-          have hbp0 : bufPtr0 = .ptr bb boff := normZeroPtrArg_ptr_iff.mp hnorm
-          injection hargs1 with _ ha2; injection ha2 with hbuf1_eq _
-          rw [← hbuf1_eq] at hm
-          simp only [normZeroPtrArg_ptrBlock_eq] at hm
-          simpa [hbp0, hr0] using hm
-  fill_window_spec := by
-    refine CallWPTermSpec.mono (Pre1 := FillWindowPre prog gEnv m0 os0)
-      (Post1 := FrozenFillWindowPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sint.fill_window.toCallWPTermSpec h.prog_fns_fill_window rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, sPtr, _, _, _, dw, _, _, _, rfl, rfl, _⟩
-    simp only [Zlib.Deflate.deflateTU_fn_fill_window, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨dw.stBid, 0, rfl⟩
-  slide_hash_spec := by
-    refine CallWPTermSpec.mono (Pre1 := SlideHashPre prog gEnv m0 os0)
-      (Post1 := FrozenSlideHashPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine sint.slide_hash.toCallWPTermSpec h.prog_fns_slide_hash rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨_, dw, sPtr, _, _, _, rfl, rfl, _⟩
-    simp only [Zlib.Deflate.deflateTU_fn_slide_hash, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨dw.stBid, 0, rfl⟩
 
 /-- Project `FrozenDeflateExportSpecs` into `Invariant.DeflateMainSpecs` for Stage 3. -/
 theorem FrozenDeflateExportSpecs.toDeflateMainSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -3589,7 +3305,15 @@ def GzLoadPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz ∧
         gw.out? = some ob ∧ bufPtr = .ptr ob 0 ∧ len.toNat ≤ 2 * sz ∧
         readField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr ob 0)) ∧
-    DisjointFrom bufPtr (fun b => b = hb)
+    DisjointFrom bufPtr (fun b => b = hb) ∧
+    -- (1) `have == &state->x.have`: the stored count cannot overflow `x.pos + x.have`
+    (hb = gw.gzBid → ∀ xPos, readIntField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPos →
+      0 ≤ xPos ∧ xPos + (len.toNat : Int) ≤ 2 ^ 63) ∧
+    -- (2) a blocked `read` sets `again = 1` without clearing `eof`
+    (∀ eof, readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "eof" = some eof → eof ≠ 0 →
+      readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0) ∧
+    -- (6) `size = 0 → again = 0` in the invariant
+    (∃ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz ∧ 0 < sz)
 
 def GzLoadPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -3622,9 +3346,23 @@ def GzLoadPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (fun b => (hb ≠ gw.gzBid ∧ b = hb) ∨ (len.toNat > 0 ∧ PtrBlock bufPtr = some b))
       m' os' gw'
 
+/-- Extra `gz_load` post clauses needed by `gz_avail`, `gz_fetch` (`COPY`) and `gz_read` (`COPY`):
+`x.next` / `x.pos` (and `x.have` unless it is the out-parameter) survive, and a load starting
+with `eof == 0` that sets `eof` leaves `again == 0`. -/
+def GzLoadPostExtra (prog : Prog) (m : Mem) (args : List Val) (m' : Mem) : Prop :=
+  ∀ (gb : BlockId) (bufPtr : Val) (len : BitVec 32) (hb : BlockId) (hoff : Int64),
+    args = [.ptr gb 0, bufPtr, .int .u32 len, .ptr hb hoff] →
+    (∀ fld, fld ∈ (["next", "pos"] : List String) →
+      readField? prog.tags m' (.ptr gb 0) "gzFile_s" fld = readField? prog.tags m (.ptr gb 0) "gzFile_s" fld) ∧
+    (hb ≠ gb →
+      readField? prog.tags m' (.ptr gb 0) "gzFile_s" "have" = readField? prog.tags m (.ptr gb 0) "gzFile_s" "have") ∧
+    (readIntField? prog.tags m (.ptr gb 0) "gz_state" "eof" = some 0 →
+      ∀ eof', readIntField? prog.tags m' (.ptr gb 0) "gz_state" "eof" = some eof' → eof' ≠ 0 →
+        readIntField? prog.tags m' (.ptr gb 0) "gz_state" "again" = some 0)
+
 def FrozenGzLoadPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  GzLoadPost prog gEnv m0 os0 m os args ret m' os' ∧
+  GzLoadPost prog gEnv m0 os0 m os args ret m' os' ∧ GzLoadPostExtra prog m args m' ∧
   ∃ gw gw' : GzWitness, ∃ bufPtr len hb hoff mr mb,
     args = [.ptr gw.gzBid 0, bufPtr, .int .u32 len, .ptr hb hoff] ∧
     OSLocalEffect m m' os os' mr mb
@@ -3637,7 +3375,8 @@ def FrozenGzLoadPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 def GzAvailPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
   ∃ gw sz, args = [.ptr gw.gzBid 0] ∧ GzReadStepPre prog gEnv m0 os0 m os gw ∧
-    readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz ∧ sz > 0
+    readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz ∧ sz > 0 ∧
+    (∀ how, readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "how" = some how → how ≠ 1)
 
 def GzAvailPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -3684,13 +3423,17 @@ def GzRoomPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ gw max, args = [.ptr gw.gzBid 0, .int .u32 max] ∧
     GzReadStepPre prog gEnv m0 os0 m os gw ∧ max.toNat ≥ 1
 
-def GzRoomPost (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+def GzRoomPost (prog : Prog) (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   MemBlocksUnchanged m m' ∧ os' = os ∧
-  ∃ max r, args.tail = [.int .u32 max] ∧ ret = .int .u32 r ∧ r.toNat ≤ max.toNat
+  (∃ max r, args.tail = [.int .u32 max] ∧ ret = .int .u32 r ∧ r.toNat ≤ max.toNat) ∧
+  ∀ (gb : BlockId) (r : BitVec 32) (xPos : Int), args.head? = some (.ptr gb 0) → ret = .int .u32 r →
+    readIntField? prog.tags m' (.ptr gb 0) "gzFile_s" "pos" = some xPos → xPos + (r.toNat : Int) ≤ 2 ^ 63 - 1
 
 def GzLookPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  ∃ gw, args = [.ptr gw.gzBid 0] ∧ GzReadStepPre prog gEnv m0 os0 m os gw
+  ∃ gw, args = [.ptr gw.gzBid 0] ∧ GzReadStepPre prog gEnv m0 os0 m os gw ∧
+    readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "how" = some 0 ∧
+    readNatField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "have" = some 0
 
 def GzLookPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -3747,7 +3490,10 @@ def GzDecompPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     availOut > 0 ∧ Writable m nextOut availOut ∧
     DisjointFrom nextOut (fun b =>
       b = gw.gzBid ∨ b = gw.pathBid ∨ gw.msg? = some b ∨ b = os.errnoBlk ∨
-      os.strerrorBlk = some b ∨ gw.in? = some b ∨ b ∈ GzWitness.streamOwnedList gw.stream?)
+      os.strerrorBlk = some b ∨ gw.in? = some b ∨ b ∈ GzWitness.streamOwnedList gw.stream?) ∧
+    readNatField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "have" = some 0 ∧
+    (∀ xPos, readIntField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPos →
+      xPos + (availOut : Int) ≤ 2 ^ 63)
 
 def GzDecompPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -3795,7 +3541,10 @@ def FrozenGzDecompPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "next_out" = some nextOut ∧
     FrozenGzReadStepPostCore false prog gEnv m0 os0 m os gw (fun b => PtrBlock nextOut = some b) m' os' gw'
 
-def GzFetchPre := GzLookPre
+def GzFetchPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  ∃ gw, args = [.ptr gw.gzBid 0] ∧ GzReadStepPre prog gEnv m0 os0 m os gw ∧
+    readNatField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "have" = some 0
 
 def GzFetchPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -3822,7 +3571,9 @@ def FrozenGzFetchPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ gw gw', args = [.ptr gw.gzBid 0] ∧
     FrozenGzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m' os' gw'
 
-def GzSkipHavePre := GzLookPre
+def GzSkipHavePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  ∃ gw, args = [.ptr gw.gzBid 0] ∧ GzReadStepPre prog gEnv m0 os0 m os gw
 
 def GzSkipHavePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -3926,7 +3677,7 @@ structure FrozenGzreadSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState
     (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPost prog gEnv m0 os0)
   gz_room : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Gzread.gzreadTU_fn_gz_room
-    (GzRoomPre prog gEnv m0 os0) GzRoomPost
+    (GzRoomPre prog gEnv m0 os0) (GzRoomPost prog)
   gz_look : FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Gzread.gzreadTU_fn_gz_look
     (GzLookPre prog gEnv m0 os0) (FrozenGzLookPost prog gEnv m0 os0)
@@ -3945,190 +3696,6 @@ structure FrozenGzreadSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState
   gz_read : FrozenCallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Gzread.gzreadTU_fn_gz_read
     (GzReadPre prog gEnv m0 os0) (FrozenGzReadPost prog gEnv m0 os0)
-
-/-- Project `FrozenGzreadSpecs` into `Invariant.GzreadSpecs` for Stage 3. -/
-theorem FrozenGzreadSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (s : FrozenGzreadSpecs prog gEnv m0 os0 userWrite userExt) :
-    GzreadSpecs prog gEnv m0 os0 userWrite userExt where
-  gzread_safe := s.gzread_safe
-  gzfread_safe := s.gzfread_safe
-  gzgetc_safe := s.gzgetc_safe
-  gzgetc__safe := s.gzgetc__safe
-  gzungetc_safe := s.gzungetc_safe
-  gzgets_safe := s.gzgets_safe
-  gzdirect_safe := s.gzdirect_safe
-  gzclose_r_safe := s.gzclose_r_safe
-  gzclose_r_spec := by
-    refine CallWPTermSpec.mono (Pre1 := GzCloseRPre prog gEnv m0 os0)
-      (Post1 := FrozenGzCloseRPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gzclose_r.toCallWPTermSpec h.prog_fns_gzclose_r rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨v, owned, file, rfl, _, hrdy⟩
-    simp only [Zlib.Gzread.gzreadTU_fn_gzclose_r, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv
-    rcases hrdy with rfl | ⟨⟨b, rfl⟩, _⟩
-    · exact Or.inl rfl
-    · exact Or.inr ⟨b, 0, rfl⟩
-  gz_load_spec := by
-    refine CallSafeSpec.mono (Pre1 := GzLoadPre prog gEnv m0 os0)
-      (Post1 := FrozenGzLoadPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gz_load.toZlibCallSafeSpec h.prog_fns_gz_load rfl ?_ ?_
-    · intro m os args ret m' os' _ hp hb
-      rcases hp.1 with ⟨_, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hbud, _⟩
-      exact hbud hb
-    · intro m os args hpre
-      rcases hpre with ⟨gw, bufPtr, len, havePtr, hb, hoff, rfl, _, rfl, _, _, _, _, _, _, _, _, _,
-        ⟨bb, boff, _, hbp, _⟩, _⟩
-      subst hbp
-      refine ⟨rfl, fun pv hpv => ?_⟩
-      simp only [Zlib.Gzread.gzreadTU_fn_gz_load, List.zip, List.zipWith, List.mem_cons,
-        List.not_mem_nil, or_false] at hpv
-      rcases hpv with rfl | rfl | rfl | rfl
-      · exact Or.inr ⟨gw.gzBid, 0, rfl⟩
-      · exact Or.inr ⟨bb, boff, rfl⟩
-      · exact ⟨len, rfl⟩
-      · exact Or.inr ⟨hb, hoff, rfl⟩
-  gz_avail_spec := by
-    refine CallSafeSpec.mono (Pre1 := GzAvailPre prog gEnv m0 os0)
-      (Post1 := FrozenGzAvailPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gz_avail.toZlibCallSafeSpec h.prog_fns_gz_avail rfl ?_ ?_
-    · intro m os args ret m' os' _ hp hb
-      rcases hp.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hbud, _⟩
-      exact hbud hb
-    · intro m os args hpre
-      rcases hpre with ⟨gw, _, rfl, _⟩
-      refine ⟨rfl, fun pv hpv => ?_⟩
-      simp only [Zlib.Gzread.gzreadTU_fn_gz_avail, List.zip, List.zipWith, List.mem_singleton] at hpv
-      subst hpv; exact Or.inr ⟨gw.gzBid, 0, rfl⟩
-  gz_room_spec := by
-    refine s.gz_room.toCallWPTermSpec h.prog_fns_gz_room rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨gw, max, rfl, _⟩
-    simp only [Zlib.Gzread.gzreadTU_fn_gz_room, List.zip, List.zipWith,
-      List.mem_cons, List.not_mem_nil, or_false] at hpv
-    rcases hpv with rfl | rfl
-    · exact Or.inr ⟨gw.gzBid, 0, rfl⟩
-    · exact ⟨max, rfl⟩
-  gz_look_spec := by
-    refine CallSafeSpec.mono (Pre1 := GzLookPre prog gEnv m0 os0)
-      (Post1 := FrozenGzLookPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gz_look.toZlibCallSafeSpec h.prog_fns_gz_look rfl ?_ ?_
-    · intro m os args ret m' os' _ hp hb
-      rcases hp.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, hbud, _⟩
-      exact hbud hb
-    · intro m os args hpre
-      rcases hpre with ⟨gw, rfl, _⟩
-      refine ⟨rfl, fun pv hpv => ?_⟩
-      simp only [Zlib.Gzread.gzreadTU_fn_gz_look, List.zip, List.zipWith, List.mem_singleton] at hpv
-      subst hpv; exact Or.inr ⟨gw.gzBid, 0, rfl⟩
-  gz_decomp_spec := by
-    refine CallSafeSpec.mono (Pre1 := GzDecompPre prog gEnv m0 os0)
-      (Post1 := FrozenGzDecompPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gz_decomp.toZlibCallSafeSpec h.prog_fns_gz_decomp rfl ?_ ?_
-    · intro m os args ret m' os' _ hp hb
-      rcases hp.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hbud, _⟩
-      exact hbud hb
-    · intro m os args hpre
-      rcases hpre with ⟨gw, _, _, _, rfl, _⟩
-      refine ⟨rfl, fun pv hpv => ?_⟩
-      simp only [Zlib.Gzread.gzreadTU_fn_gz_decomp, List.zip, List.zipWith, List.mem_singleton] at hpv
-      subst hpv; exact Or.inr ⟨gw.gzBid, 0, rfl⟩
-  gz_fetch_spec := by
-    refine CallSafeSpec.mono (Pre1 := GzFetchPre prog gEnv m0 os0)
-      (Post1 := FrozenGzFetchPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gz_fetch.toZlibCallSafeSpec h.prog_fns_gz_fetch rfl ?_ ?_
-    · intro m os args ret m' os' _ hp hb
-      rcases hp.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, hbud, _⟩
-      exact hbud hb
-    · intro m os args hpre
-      rcases hpre with ⟨gw, rfl, _⟩
-      refine ⟨rfl, fun pv hpv => ?_⟩
-      simp only [Zlib.Gzread.gzreadTU_fn_gz_fetch, List.zip, List.zipWith, List.mem_singleton] at hpv
-      subst hpv; exact Or.inr ⟨gw.gzBid, 0, rfl⟩
-  gz_skip_have_spec := by
-    refine CallWPTermSpec.mono (Pre1 := GzSkipHavePre prog gEnv m0 os0)
-      (Post1 := FrozenGzSkipHavePost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gz_skip_have.toCallWPTermSpec h.prog_fns_gz_skip_have rfl fun m os args hpre _ pv hpv => ?_
-    rcases hpre with ⟨gw, rfl, _⟩
-    simp only [Zlib.Gzread.gzreadTU_fn_gz_skip_have, List.zip, List.zipWith, List.mem_singleton] at hpv
-    subst hpv; exact Or.inr ⟨gw.gzBid, 0, rfl⟩
-  gz_skip_spec := by
-    refine CallSafeSpec.mono (Pre1 := GzSkipPre prog gEnv m0 os0)
-      (Post1 := FrozenGzSkipPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gz_skip.toZlibCallSafeSpec h.prog_fns_gz_skip rfl ?_ ?_
-    · intro m os args ret m' os' _ hp hb
-      rcases hp.1 with ⟨_, _, _, _, _, _, _, _, _, hbud, _⟩
-      exact hbud hb
-    · intro m os args hpre
-      rcases hpre with ⟨gw, rfl, _⟩
-      refine ⟨rfl, fun pv hpv => ?_⟩
-      simp only [Zlib.Gzread.gzreadTU_fn_gz_skip, List.zip, List.zipWith, List.mem_singleton] at hpv
-      subst hpv; exact Or.inr ⟨gw.gzBid, 0, rfl⟩
-  gz_read_spec := by
-    refine CallSafeSpec.mono (Pre1 := GzReadPre prog gEnv m0 os0)
-      (Post1 := FrozenGzReadPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
-    refine s.gz_read.toZlibCallSafeSpec_of_norm h.prog_fns_gz_read rfl ?_ ?_ ?_ ?_
-    · intro m os args ret m' os' _ hp hb
-      rcases hp.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, hbud, _⟩
-      exact hbud hb
-    · intro m os args hpre _ pv hpv
-      rcases hpre with ⟨gw, bufPtr, len, rfl, _⟩
-      simp only [Zlib.Gzread.gzreadTU_fn_gz_read, List.zip, List.zipWith,
-        List.mem_cons, List.not_mem_nil, or_false] at hpv
-      rcases hpv with rfl | rfl | rfl
-      · exact Or.inl (Or.inr ⟨gw.gzBid, 0, rfl⟩)
-      · exact Or.inr ⟨_, rfl⟩
-      · exact Or.inl ⟨len, rfl⟩
-    · intro m os args hpre
-      rcases hpre with ⟨gw, bufPtr, len, rfl, hstep, hbuf, hdisj⟩
-      dsimp only [Zlib.Gzread.gzreadTU_fn_gz_read, List.zipWith, normZeroPtrArg, CTy.unqual]
-      refine ⟨gw, _, len, rfl, hstep, ?_, ?_⟩
-      · rcases hbuf with h0 | hwr
-        · exact Or.inl h0
-        · rcases hwr with ⟨bb, bo, bblk, hbp, hrest⟩
-          subst hbp
-          exact Or.inr ⟨bb, bo, bblk, rfl, hrest⟩
-      · cases bufPtr with
-        | ptr _ _ => exact hdisj
-        | null | «void» | undef | fnPtr _ | vaList _ =>
-          simp [DisjointFrom, PtrBlock]
-        | «int» _ bv =>
-          by_cases hbz : bv.toNat = 0 <;> simp [hbz, DisjointFrom, PtrBlock]
-    · intro m os args ret m' os' hpre ⟨⟨gw, bufPtr, len, r, gw', hargs, hret, hle, hinv_imp, hrd_or, hpor_b, hrb_le, hbud, hpost⟩,
-        gw1, bufPtr1, len1, gw1', hargs1, hf1⟩
-      rcases hpre with ⟨gw0, bufPtr0, len0, rfl, _⟩
-      dsimp only [Zlib.Gzread.gzreadTU_fn_gz_read, List.zipWith] at hargs hargs1
-      have harg_head : normZeroPtrArg Zlib.Gzread.gzreadTU_fn_gz_read.params[0] (.ptr gw0.gzBid 0) = .ptr gw0.gzBid 0 := rfl
-      change [normZeroPtrArg Zlib.Gzread.gzreadTU_fn_gz_read.params[0] (.ptr gw0.gzBid 0),
-        normZeroPtrArg Zlib.Gzread.gzreadTU_fn_gz_read.params[1] bufPtr0,
-        .int .u64 len0] = _ at hargs hargs1
-      rw [harg_head] at hargs hargs1
-      injection hargs with h1 h2; injection h2 with hbuf_eq h4
-      cases h4
-      refine ⟨⟨gw, bufPtr0, len, r, gw', by rw [h1], hret, hle, hinv_imp, ?_, ?_, hrb_le, hbud, ?_⟩,
-        gw1, bufPtr0, len1, gw1',
-        by injection hargs1 with ha1 ha2; injection ha2 with _ ha4; cases ha4; rw [ha1], ?_⟩
-      · rw [← hbuf_eq] at hrd_or
-        exact hrd_or.imp id normZeroPtrArg_readable_iff.mp
-      · intro bb boff hbp0
-        have hnorm : normZeroPtrArg Zlib.Gzread.gzreadTU_fn_gz_read.params[1] bufPtr0 = .ptr bb boff :=
-          normZeroPtrArg_ptr_iff.mpr hbp0
-        rw [hbuf_eq] at hnorm
-        exact hpor_b bb boff hnorm
-      · rw [← hbuf_eq] at hpost
-        simpa only [normZeroPtrArg_ptrBlock_eq] using hpost
-      · injection hargs1 with _ ha2; injection ha2 with hbuf1_eq _
-        rw [← hbuf1_eq] at hf1
-        simpa only [normZeroPtrArg_ptrBlock_eq] using hf1
 
 /-! ### 3.7 `Gzwrite` (M2D output, M3 input) -/
 
@@ -4338,6 +3905,7 @@ def GzVprintfPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         LibGlobalsOk prog gEnv m0 os0 m os ∧ GzStateInv prog.tags gEnv m gw ∧
         HeapBlocksFreshFromLib m0 os0 gw.ownedList ∧
         OsStrerrorValid m0 m os (fun b => b ∈ gw.ownedList) ∧
+        GzStrmMsgSafe prog.tags m os gw.gzBid ∧
         SafeFmtString m fmtPtr ∧
         DisjointFrom fmtPtr (fun b =>
           b ∈ gw.ownedList ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b)))
@@ -4353,6 +3921,7 @@ def GzVprintfPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         GzStateInv prog.tags gEnv m' gw' ∧ HeapBlocksFreshFromLib m0 os0 gw'.ownedList ∧
         (∀ b ∈ gw'.ownedList, b ∉ gw.ownedList → (m.blocks b).isNone = true) ∧
         OsStrerrorValid m0 m' os' (fun b => b ∈ gw'.ownedList) ∧
+        GzStrmMsgSafe prog.tags m' os' gw'.gzBid ∧
         (∀ b, os'.strerrorBlk = some b → os.strerrorBlk = some b ∨ (m.blocks b).isNone = true) ∧
         FramePreserved m m' (fun b =>
           b ∈ gw.ownedList ∨ b ∈ gw'.ownedList ∨ b = os.errnoBlk ∨
@@ -4538,11 +4107,11 @@ theorem FrozenGzwriteSpecs.toInvariant {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       dsimp only [normZeroPtrArg, CTy.unqual] at hfile
       rw [hfile]
       refine ⟨file, _, rfl, ?_⟩
-      rcases hf with rfl | ⟨gw, rfl, h1, h2, h3, h4, hsfmt, hdisj⟩
+      rcases hf with rfl | ⟨gw, rfl, h1, h2, h3, h4, h5, hsfmt, hdisj⟩
       · exact Or.inl rfl
       · rcases hsfmt with ⟨fb, fo, hfp, hok⟩
         subst hfp
-        exact Or.inr ⟨gw, rfl, h1, h2, h3, h4, ⟨fb, fo, rfl, hok⟩, hdisj⟩
+        exact Or.inr ⟨gw, rfl, h1, h2, h3, h4, h5, ⟨fb, fo, rfl, hok⟩, hdisj⟩
     · intro m os args ret m' os' hpre ⟨⟨file, _, r, hargs, hr, hsp, hbud, hbr⟩,
         file1, mr1, mb1, a1, f1, hargs1, heff1, hbud1, hnull1, hnz1⟩
       rcases hpre with ⟨file0, fmtPtr0, rfl, hf0⟩

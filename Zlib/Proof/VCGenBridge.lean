@@ -2642,7 +2642,7 @@ theorem zlibInv_of_regSlotExt
     (hinv : ZlibInv prog gEnv m0 os0 v owned m_clean os) :
     ZlibInv prog gEnv m0 os0 v owned m os := by
   rcases hinv with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
+    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe⟩
   have hroG : ∀ b blk, m_clean.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
       m.blocks b = m_clean.blocks b := by
     intro b blk hmb _ _
@@ -2665,7 +2665,13 @@ theorem zlibInv_of_regSlotExt
       have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
       rw [h3 b hnb]; exact hact
   refine ⟨hbase', hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_⟩
+    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, ?_⟩
+  rotate_left 3
+  · intro gb hgb
+    obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
+    have hact := hbase.ownedActive gw.gzBid ((hown _).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList])))
+    rcases Option.isSome_iff_exists.mp hact with ⟨blk, hblk⟩
+    exact (hsafe gw.gzBid hgb).congr_block (h3 gw.gzBid (fun hm => by rw [h2 gw.gzBid hm] at hblk; cases hblk)) rfl
   · intro p hp
     rcases hst p hp with ⟨hss, hnotown, hnotwin⟩
     refine ⟨?_, hnotown, hnotwin⟩
@@ -2738,7 +2744,7 @@ theorem zlibInv_dropBlks
     exact (hsp.2 b blk hbm hk).2
   have howned_heap := fun {b : BlockId} (hb : owned' b) => hinv_a.owned_heap_not_m0 hb
   rcases hinv_a with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr⟩
+    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe⟩
   have hroG : ∀ b blk, m_after.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
       (dropBlks m_after bs).blocks b = m_after.blocks b := by
     intro b blk hmb hgk _
@@ -2770,7 +2776,14 @@ theorem zlibInv_dropBlks
         rw [hblk] at hb'; cases hb'; rw [hkind] at hk'; cases hk'
       rw [dropBlks_blocks_not_mem m_after bs hnb]; simp [hblk]
   refine ⟨hbase', hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_⟩
+    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, ?_⟩
+  rotate_left 3
+  · intro gb hgb
+    obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
+    obtain ⟨⟨blk, hblk, hkind, _⟩, _⟩ := howned_heap ((hown gw.gzBid).mpr (mem_allOwnedList_of_gz hg (by simp [GzWitness.ownedList])))
+    exact (hsafe gw.gzBid hgb).congr_block (dropBlks_blocks_not_mem m_after bs fun hm => by
+      obtain ⟨blk', hb', hk'⟩ := hstk_a gw.gzBid hm
+      rw [hblk] at hb'; cases hb'; rw [hkind] at hk'; cases hk') rfl
   · intro p hp
     rcases hst p hp with ⟨hss, hnotown, hnotwin⟩
     refine ⟨?_, hnotown, hnotwin⟩

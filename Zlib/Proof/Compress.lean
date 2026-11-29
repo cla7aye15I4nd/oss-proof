@@ -639,11 +639,11 @@ private theorem deflateStateInv_unique {tags : TypeEnv} {gEnv : Env} {m : Mem} {
     (h1 : DeflateStateInv tags gEnv m strmPtr dw1)
     (h2 : DeflateStateInv tags gEnv m strmPtr dw2) : dw1 = dw2 := by
   rcases h1.1 with ⟨_, _, hst1, _, _, _, _, _, _, _, _, _,
-    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hwin1, _, hprev1, _, _,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hwin1, _, hprev1, _, _, _,
       ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhead1, _⟩, _⟩,
     ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpbuf1, _⟩, _⟩
   rcases h2.1 with ⟨_, _, hst2, _, _, _, _, _, _, _, _, _,
-    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hwin2, _, hprev2, _, _,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hwin2, _, hprev2, _, _, _,
       ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhead2, _⟩, _⟩,
     ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpbuf2, _⟩, _⟩
   rw [hst1] at hst2; injection hst2 with hst_p; injection hst_p with hst_eq
@@ -849,7 +849,7 @@ private theorem compress_localEffect_to_ZlibInv
   have hsw_old : ∀ p ∈ streamWits, StreamStateInv prog.tags gEnv m p.1 p.2.kind p.2 ∧ ¬ (p.1 ∈ p.2.ownedList) := by
     intro p hp
     exact ⟨(hst p hp).1, fun hin => (hst p hp).2.1 ((hown p.1).mpr (mem_allOwnedList_of_stream hp hin))⟩
-  have hpair := LocalEffect_to_ZlibInv_untouched_others (owned' := owned) heff.to_osLocalEffect
+  have hpair' := LocalEffect_to_ZlibInv_untouched_others' (owned' := owned) heff.to_osLocalEffect
     hsw_old hgz hroG (fun _ => True) (fun _ => True)
     (fun p hp _ => by
       have hp_mem : (p.1, p.2.kind) ∈ v.streams := hms ▸ List.mem_map.mpr ⟨p, hp, rfl⟩
@@ -881,8 +881,11 @@ private theorem compress_localEffect_to_ZlibInv
       have hb_ne := (hinv_full.owned_heap_not_m0 hbo).2.2
       exact ⟨touchesBlock_nil b, fun hmb => hmb_no_own b hmb hbo, id, hbase.errnoBlkEq ▸ hb_ne,
         fun _ => hos ▸ rfl⟩)
+  have hpair := hpair'.1
   exact LocalEffect_to_ZlibInv hinv_full heff hm0 streamWits gzWits hms hmg hnd_v hnd_all hown
     (fun p hp => hpair.1 p hp trivial) (fun gw hgw => hpair.2 gw hgw trivial)
+    (fun gw hgw => hinv_full.gzSafe_of_blocks hmg hgw (hpair'.2 gw hgw trivial _ (by simp [GzWitness.ownedList]))
+      (congrArg OSState.strerrorBlk heff.2.1))
 
 /-! ## 4. `compress2_z`: Pre/Post, Loop Invariant, VCGen Proof, `FrozenCallSpec`, and `ContractSafe` -/
 
