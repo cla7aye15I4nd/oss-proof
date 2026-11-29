@@ -7,6 +7,7 @@ import Zlib.Proof.GzreadAvailSpecC
 import Zlib.Proof.GzreadApiFrozenDC
 import Zlib.Proof.GzreadApiFread3
 import Zlib.Proof.GzreadApiRead7
+import Zlib.Proof.GzreadApiGetcW6
 
 /-! # The `FrozenGzreadSpecs` bundle from this layer (`Zlib.Proof.GzreadApiBundle`)
 
@@ -16,9 +17,10 @@ Closed and used here: `gz_room` (`gzRoomSpec`), `gz_skip_have` (`gzSkipHaveSpec`
 (`gzLookSpecCoh` / `gzLookSpecClosedF`), `gz_decomp` / `gz_fetch` against their coherent posts
 (`gzdDecompSpecF` / `gzdFetchSpecF`, `inflate` from `hi`; frozen types by `gzraDecompSpecFrozen` /
 `gzraFetchSpecFrozen`).
-Remaining hypotheses: `hi` (inflate exports), `hErr` (the `err`-range clause of `gz_decomp`), `hW10`,
-`gzgetc`'s body VC (`VG`, gives `gzgetc` and `gzgetc_`; blocked by finding R15: the fast path needs
-`skip ≠ 0 → x.have = 0`, not part of `GzStateInv`), `gzread`'s `zstrerror()` (`hEr`, finding R16: the
+Discharged after the gz spec pass, phase 1: `hErr` (`gzraErrRange`), `hW10` (`gzraW10`).
+Remaining hypotheses: `hi` (inflate exports),
+`hSkipHave` (`GzraSkipHaveClause`, R15: the invariant clause `skip ≠ 0 → x.have = 0`, true but not yet part of
+`GzStateInv`; `gzgetc` / `gzgetc_` are closed from it, `gzra_gzgetc_safeW`), `gzread`'s `zstrerror()` (`hEr`, finding R16: the
 readability of `errno` is not part of `LibGlobalsOk`), `gzclose_r` (`CR`, `H_gzclose_r`), and the
 `ContractSafe` of `gzungetc`, `gzgets` (lower agent). `gzfread` is closed (`gzra_gzfread_safe`). -/
 
@@ -34,15 +36,21 @@ noncomputable abbrev gzraReadSpecFull {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
       (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0) :=
   gzrdReadSpec h userExt (gzdFetchSpecF h userExt hi hErr) (gzLoadSpecC h userExt) (gzdDecompSpecF h userExt hi hErr)
 
+/-- The `err`-range clause of `gz_decomp` (from the `GzStateInvBase` range conjunct). -/
+theorem gzraErrRange {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} : GzdErrRange prog gEnv m0 os0 :=
+  fun _ _ _ _ hp he => GzStateInvBase.errRange hp.2.1 he
+
+/-- W10 (from the `StreamsApartStrerror` conjunct of `ZlibInv`). -/
+theorem gzraW10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os :=
+  fun _ _ _ _ hInv => hInv.strerrorApart
+
 /-- `FrozenGzreadSpecs` from the closed lower layer and the remaining named hypotheses. -/
 noncomputable def frozenGzreadSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userWrite : BlockSet) (userExt : ExtHandler)
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt)
-    (hErr : GzdErrRange prog gEnv m0 os0)
-    -- W10 (shared with the write layer): no stream cell of the view is the current `strerror` buffer
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
-    -- `gzgetc`: its body VC (stack slot `buf`) against `GzraPre` / `GzraPost` (`gzgetc_` follows from it)
-    (specsG : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)) (VG : GzraGetcVC prog gEnv m0 os0 specsG)
+    -- R15 invariant gap (`gzgetc` / `gzgetc_` fast path): a pending skip implies an empty output buffer
+    (hSkipHave : GzraSkipHaveClause prog gEnv)
     -- unfinished functions
     (CR : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzclose_r
       (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPost prog gEnv m0 os0))
@@ -52,23 +60,23 @@ noncomputable def frozenGzreadSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     (H_gzgets : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzgets_contract)
     (H_gzclose_r : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzclose_r_contract) :
     FrozenGzreadSpecs prog gEnv m0 os0 userWrite userExt where
-  gzread_safe := gzra_gzread_safe h hW10 (gzraReadSpecFull h userExt hi hErr) hEr
-  gzfread_safe := gzra_gzfread_safe h hW10 (gzraReadSpecFull h userExt hi hErr)
-  gzgetc_safe := gzra_gzgetc_safeC h hW10 specsG VG
-  gzgetc__safe := gzra_gzgetc__safeC h hW10 specsG VG
+  gzread_safe := gzra_gzread_safe h gzraW10 (gzraReadSpecFull h userExt hi gzraErrRange) hEr
+  gzfread_safe := gzra_gzfread_safe h gzraW10 (gzraReadSpecFull h userExt hi gzraErrRange)
+  gzgetc_safe := gzra_gzgetc_safeW h gzraW10 (gzraReadSpecFull h userExt hi gzraErrRange) hSkipHave
+  gzgetc__safe := gzra_gzgetc__safeW h gzraW10 (gzraReadSpecFull h userExt hi gzraErrRange) hSkipHave
   gzungetc_safe := H_gzungetc
   gzgets_safe := H_gzgets
-  gzdirect_safe := gzra_gzdirect_safeA h hW10 (Zlib.Proof.Gzread.gzLookSpecCoh h userExt hi (Zlib.Proof.Gzread.gzrI2 hi))
+  gzdirect_safe := gzra_gzdirect_safeA h gzraW10 (Zlib.Proof.Gzread.gzLookSpecCoh h userExt hi (Zlib.Proof.Gzread.gzrI2 hi))
   gzclose_r_safe := H_gzclose_r
   gzclose_r := CR
   gz_load := gzLoadSpecFrozen h userExt
   gz_avail := gzAvailSpecClosedF h userExt
   gz_room := gzRoomSpec h userExt
   gz_look := Zlib.Proof.Gzread.gzLookSpecClosedF h userExt hi (Zlib.Proof.Gzread.gzrI2 hi)
-  gz_decomp := gzraDecompSpecFrozen (gzdDecompSpecF h userExt hi hErr)
-  gz_fetch := gzraFetchSpecFrozen (gzdFetchSpecF h userExt hi hErr)
+  gz_decomp := gzraDecompSpecFrozen (gzdDecompSpecF h userExt hi gzraErrRange)
+  gz_fetch := gzraFetchSpecFrozen (gzdFetchSpecF h userExt hi gzraErrRange)
   gz_skip_have := gzSkipHaveSpec h userExt
-  gz_skip := gzrdSkipSpecFrozen (gzrdSkipSpecFull h userExt (gzdFetchSpecF h userExt hi hErr))
-  gz_read := gzrdReadSpecFrozen (gzraReadSpecFull h userExt hi hErr)
+  gz_skip := gzrdSkipSpecFrozen (gzrdSkipSpecFull h userExt (gzdFetchSpecF h userExt hi gzraErrRange))
+  gz_read := gzrdReadSpecFrozen (gzraReadSpecFull h userExt hi gzraErrRange)
 
 end Zlib.Proof.GzreadApi

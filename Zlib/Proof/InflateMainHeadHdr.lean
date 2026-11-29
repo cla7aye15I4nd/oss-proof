@@ -42,7 +42,7 @@ theorem HdrState.of_loop {ctx : IfCtx} {n : Nat} {s : SymState}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} (hh : IfHead ctx rv sf sv s) (hn : n = ifMeas ctx s)
     (hlo : 16181 ≤ sf.mode.toNat) (hhi : sf.mode.toNat ≤ 16190) : HdrState ctx n rv sf sv s :=
   ⟨hh.core, hh.inv, hh.ghost, hh.msg, hh.ret0 (by have e : M_BAD = 16209 := rfl; omega), hh.head_eq,
-    IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2, by omega, hlo, hhi, hh.lf.2.1, hh.lf.1.2.1, hh.lf.1.2.2⟩
+    IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2, by omega, hlo, hhi, hh.lf.2.1, hh.lf.1.2.1, hh.lf.1.2.2.1⟩
 
 theorem HdOutFr.of_setFrH {ctx : IfCtx} {n : Nat} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hf : SetFr ctx s s') : HdOutFr ctx s.mem s'.mem :=
@@ -77,7 +77,7 @@ theorem hdr_leave_of_pull {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf : IfFiel
   obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag
   have hret : rv'.ret = .int .i32 0 := a1.trans h.ret0
   refine ⟨rv', sf, sv, hc', hmem ▸ h.inv, ⟨?_, ?_⟩, hmem ▸ h.msg, ?_, ?_,
-    ⟨⟨fun _ => h.lo, (HdOutFr.of_eq hmem).ou h.ou a7, (HdOutFr.of_eq hmem).mc h.mc⟩, h.ws,
+    ⟨⟨fun _ => h.lo, (HdOutFr.of_eq hmem).ou h.ou a7, (HdOutFr.of_eq hmem).mc h.mc, h.headC⟩, h.ws,
       hd_tot_of_eq h.headOk.2 hmem⟩⟩
   · intro hm0 hb0 hhv
     have := h.cons hm0 hb0

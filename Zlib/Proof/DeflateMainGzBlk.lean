@@ -94,7 +94,7 @@ def DMGzHcrcFin (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
       (∀ p, readNatField? prog.tags mB (.ptr dw.stBid 0) "internal_state" "pending" = some p → p ≠ 0 →
         ∀ mC, MemMutRange mB mC dw.stBid 76 80 →
         readField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "last_flush" = some (.int .i32 (-1)) →
-        DeflatePostWCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) mC os) ∧
+        DeflatePostWFCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) mC os) ∧
       (readNatField? prog.tags mB (.ptr dw.stBid 0) "internal_state" "pending" = some 0 →
         DMGzInv prog gEnv m0 os0 m3 mB os sb soff flush dw lf ∧ dmgNotIn prog mB dw (dmgL.take 5)))
 

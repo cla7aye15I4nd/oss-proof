@@ -73,7 +73,7 @@ theorem gzrp_zlibInv_slot {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hro : StackSlotExt bs m m') :
     ZlibInv prog gEnv m0 os0 v owned m' os := by
   rcases hinv with ⟨hbase, hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe⟩
+    hms, hmg, hnd_v, hnd_all, hown, hst, hgz, hstr, hsafe, hrest, hapart⟩
   have hbase' : BaseInv m0 os0 v owned m' os := by
     refine ⟨?_, hbase.errnoBlkEq, ?_, ?_, hbase.emptyNoOwned⟩
     · intro b hm0 hne
@@ -86,11 +86,14 @@ theorem gzrp_zlibInv_slot {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rw [hro.agree b (hro.not_mem_of_isSome (hbase.ownedActive b hown'))]
       exact hbase.ownedActive b hown'
   refine ⟨hbase', hall, hnon, hze0, streamWits, gzWits,
-    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_⟩
+    hms, hmg, hnd_v, hnd_all, hown, ?_, ?_, ?_, fun gb hgb => ?_, fun gb hgb => ?_, hapart⟩
   rotate_left 3
   · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
     obtain ⟨blk, hblk, _⟩ := (hgz gw hg).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
     exact (hsafe gw.gzBid hgb).congr_block (hro.agree _ (hro.not_mem_of_some hblk)) rfl
+  · obtain ⟨gw, hg, rfl⟩ := List.mem_map.mp (show gb ∈ gzWits.map GzWitness.gzBid by rw [hmg]; exact hgb)
+    obtain ⟨blk, hblk, _⟩ := (hgz gw hg).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
+    exact (hrest gw.gzBid hgb).congr_block (hro.agree _ (hro.not_mem_of_some hblk))
   · intro p hp
     rcases hst p hp with ⟨hss, hnotown, hnotwin⟩
     refine ⟨?_, hnotown, hnotwin⟩

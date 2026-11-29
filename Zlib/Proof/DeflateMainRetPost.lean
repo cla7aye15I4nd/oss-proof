@@ -189,7 +189,7 @@ theorem dmRetPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rw [hob b hne', hb'] at hb; cases hb; rw [hperm] at hp; cases hp
   have hlf3 : readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "last_flush" = some flush.toInt := by
     unfold readIntField?; rw [hrd]; simp
-  have hX : DeflateXCL prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 0) m5 lf := by
+  have hX : DeflateXCL0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 0) m5 lf := by
     refine ⟨fun sb' soff' fl r aI' aO' ha hr hf hr2 hst h1 h2 h3 => ?_,
       fun sb' soff' dw fl aI0 aI' aO aO' ha hi hg f0 f5 h1 h2 h3 h4 hlt _ => ?_,
       fun sb' soff' fl dw aO ha hi f0 f5 f4 hlf hai hpd hao hpos => ?_,

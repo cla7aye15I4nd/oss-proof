@@ -1,4 +1,5 @@
-import Zlib.Proof.GzreadPubUngetc8
+import Zlib.Proof.GzreadPubUngetc7
+import Zlib.Proof.GzreadRdSkip
 
 /-! # The pending-skip rest clause `skip ≠ 0 → x.have = 0` at the exits of `gzungetc` / `gzgets`
 (`Zlib.Proof.GzreadPubRest`)
@@ -12,11 +13,6 @@ namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
-
-/-- The pending-skip rest clause at a state. -/
-def GzrpRestOK (tags : TypeEnv) (m : Mem) (gz : BlockId) : Prop :=
-  ∀ s, readIntField? tags m (.ptr gz 0) "gz_state" "skip" = some s → s ≠ 0 →
-    readNatField? tags m (.ptr gz 0) "gzFile_s" "have" = some 0
 
 theorem gzrp_rest_of_have0 {tags : TypeEnv} {m : Mem} {gz : BlockId}
     (h : readNatField? tags m (.ptr gz 0) "gzFile_s" "have" = some 0) : GzrpRestOK tags m gz :=

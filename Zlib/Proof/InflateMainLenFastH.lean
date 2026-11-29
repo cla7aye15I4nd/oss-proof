@@ -219,7 +219,7 @@ theorem ln_fast_head {ctx : IfCtx} {strict : Bool} (hG31 : LnG31 ctx) : LnFastHe
       have := htout.trans (hfr1.strm_hi "total_out" _ (by zlib_schema_field_tac) (by decide))
       rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl] at this
       rw [this, f0]; exact h2
-  have hmc1 : IfMsgC ctx s1.mem := hh.lf.1.2.2.of_oth hc
+  have hmc1 : IfMsgC ctx s1.mem := hh.lf.1.2.2.1.of_oth hc
     (hfr1.strm_hi "msg" _ (by zlib_schema_field_tac) (by decide)) (fun b _ h1 h2 => hfr1.others b h1 h2)
   have hmc : IfMsgC ctx m' := by
     by_cases h : md = 16209

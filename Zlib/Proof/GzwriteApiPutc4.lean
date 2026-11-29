@@ -127,7 +127,7 @@ noncomputable def gzwaPutcSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 
 /-- `buf[0] = (unsigned char)c; if (gz_write(state, buf, 1) != 1) return -1; return c & 0xff;` -/
 theorem gzwa_putc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler} (hW3 : Zlib.Proof.GzwriteWr.GzwwW3 prog gEnv)
+    (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler} (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (Zlib.Proof.GzwriteWr.GzWritePreT prog gEnv m0 os0) (Zlib.Proof.GzwriteWr.GzWritePostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_write" = some Wc.spec.toCallContract)
@@ -138,7 +138,7 @@ theorem gzwa_putc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       [.ptr gw.gzBid 0, .int .i32 c]).onReturn)
     (hslotA : StackSlotExt [bid] m mA) (hinvA : GzStateInv prog.tags gEnv mA gw)
     (hbufA : ∃ blk, mA.blocks bid = some blk ∧ blk.kind = .stack ∧ blk.perm = .rw ∧ 1 ≤ blk.size)
-    (F : FrozenGzWriteStepPost prog gEnv m0 os0 mA os gw m4 os4 gw4) :
+    (F : FrozenGzWriteStepPost prog gEnv m0 os0 mA os gw m4 os4 gw4) (hrest4 : GzwaRest prog.tags m4 gw.gzBid) :
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
       { regs := gzwaPutcRegsH gw.gzBid c hv, stack := [("buf", bid, gzwaPutcBufTy)], mem := m4, os := os4 }
       ((gzwaPutcTail).drop 1) := by
@@ -172,6 +172,10 @@ theorem gzwa_putc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [hoff, show Sem.ofIntCast IntKind.u8 (valIntNum IntKind.i32 c) = Val.int .u8 (BitVec.ofInt 8 c.toInt) from rfl]
   refine gzwa_vcAssignPlaceFinish_u8 hb4 hrw hsz1 (fun _ hp => by cases hp) (fun m5 hw5 => ?_)
   have hmut5 := memMutRange_of_writeVal_int hb4 hw5
+  have hgz_bid : gw.gzBid ≠ bid := fun he => by
+    obtain ⟨gblk, hgb, hgk, _⟩ := hinvA.owned_heap gw.gzBid (by simp [GzWitness.ownedList])
+    rw [he, hbA] at hgb; cases hgb; rw [hkA] at hgk; cases hgk
+  have hrest5 : GzwaRest prog.tags m5 gw.gzBid := hrest4.congr_block (hmut5.2.1 _ hgz_bid)
   have hslotC := gzwa_slot_of_write hb4 hkA hmut5
   have hpreC : GzWriteStepPre prog gEnv m0 os0 (dropBlks m4 [bid]) os4 gw4 := Zlib.Proof.GzwriteWr.gzww_pre_of_post F'.1
   have hpre5 := gzwa_stepPre_lift hslotC hpreC
@@ -216,9 +220,11 @@ theorem gzwa_putc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [gzwa_coerce_write_lit1 Wc gw.gzBid bid]
   dsimp only
   rw [Wc.pre_eq]
-  refine ⟨Zlib.Proof.GzwriteWr.gzww_preT_of_pre hW3 ⟨gw4, .ptr bid 0, 1, by rw [hbid4] <;> rfl, hpre5, Or.inr hread, hdisj⟩,
-    fun rv m6 os6 hpo => ?_⟩
+  have hpreT := gzwa_preT_of_rest (gz := gw.gzBid) ⟨gw4, .ptr bid 0, 1, by rw [hbid4] <;> rfl, hpre5, Or.inr hread, hdisj⟩
+    hrest5
+  refine ⟨hpreT, fun rv m6 os6 hpo => ?_⟩
   rw [Wc.post_eq] at hpo
+  have hrest6 := HWr m5 os4 gw.gzBid (.ptr bid 0) _ _ m6 os6 hpreT hpo hrest5
   obtain ⟨gw6, _, F6⟩ := hpo.2 gw4 (.ptr bid 0) 1 (by rw [hbid4] <;> rfl) hpre5
   obtain ⟨r, hrv⟩ : ∃ r : BitVec 64, rv = .int .u64 r := by
     obtain ⟨⟨⟨_, _, _, r, _, _, hrv, _⟩, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
@@ -234,7 +240,8 @@ theorem gzwa_putc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hret : ∀ x : BitVec 32, k.onReturn (.int .i32 x) (m6.freeStack [bid]) os6 := fun x => by
     rw [gzwa_freeStack_singleton ⟨blk5, hb6, hk5⟩, hk]
     exact ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => by
-      cases gzWitness_eq_of_inv hb0 (hslotA.mono_gzStateInv hi0) hinvA; exact ⟨_, Ftot⟩⟩⟩
+      cases gzWitness_eq_of_inv hb0 (hslotA.mono_gzStateInv hi0) hinvA
+      exact ⟨_, Ftot, hrest6.congr_block (dropBlks_blocks_not_mem _ _ (by simpa using hgz_bid))⟩⟩⟩
   rw [vcExprR_lit_mk]
   rw [Wc.retTy_eq]
   refine gzwa_vcBinary_u64_ne1 rfl (fun _ => ?_) (fun _ => ?_)

@@ -523,12 +523,12 @@ theorem deflate_safe_of_tail38 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (fun v owned m os args hi hc hw => ⟨dm_preImp h hi hc,
       DMExtra.ofRest hi.2.2.2.1 (hobl.extra h v owned m os args hi hc hw)⟩)
     (fun v owned m os args ret m' os' hi hc hw hmod hpo =>
-      dmp_postImp v owned m os args ret m' os' hi hc hw hmod hpo.1)
+      dmp_postImp v owned m os args ret m' os' hi hc hw hmod hpo.1.1)
 
 /-- `tail39`: as `tail38` with the dispatch from its parts (`DMBlockPostX`: block-post clauses 21–23). -/
 theorem deflate_safe_of_tail39 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hxe : DMDBRetXE B)
     (hgz : DeflateMainGz.DMGzStatesE h userExt B) (g6 : DMDBGapC6 prog gEnv m0 os0)
     (g8 : DMDBGapC8 prog gEnv m0 os0) (hX : DMBlockPostX prog gEnv m0 os0) (hd : DMDBDone h userExt B)
     (g19 : DMDBGap19 B) (gm11 : DMDBGapM11 B) (hobl : DeflateSafeOblW4 prog gEnv m0 os0) :
@@ -537,7 +537,7 @@ theorem deflate_safe_of_tail39 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   deflate_safe_of_tail38 h B hgz (dmDispatchE_of h userExt B (dmDispatch_of h userExt B (dmDispBody_of h userExt B
     (dmDBCall_of h userExt B (dmDBPre_of h B g6 g8))
     (dmDBIfs_of h userExt B (dmDBIf23_of h userExt B
-      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B hX)))))
+      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B hX))))) hxe)
       (dmDBIf3_of h userExt B hd (dmDBFinDone_of h B g19 gm11))))))) hobl
 
 
@@ -545,7 +545,7 @@ theorem deflate_safe_of_tail39 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
 the `block_done` branch is `DMDBDoneH` (provable in principle, unlike `DMDBDone`). -/
 theorem deflate_safe_of_tail40 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hxe : DMDBRetXE B)
     (hgz : DeflateMainGz.DMGzStatesE h userExt B) (g6 : DMDBGapC6 prog gEnv m0 os0)
     (g8 : DMDBGapC8 prog gEnv m0 os0) (hX : DMBlockPostX prog gEnv m0 os0) (hd : DMDBDoneH h userExt B)
     (g19 : DMDBGap19 B) (gm11 : DMDBGapM11 B) (hobl : DeflateSafeOblW4 prog gEnv m0 os0) :
@@ -554,7 +554,7 @@ theorem deflate_safe_of_tail40 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   deflate_safe_of_tail38 h B hgz (dmDispatchE_ofH h userExt B (dmDispatch_ofH h userExt B (dmDispBody_ofH h userExt B
     (dmDBCall_of h userExt B (dmDBPre_of h B g6 g8))
     (dmDBIfs_ofH h userExt B (dmDBIf23_ofH h userExt B
-      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B hX)))))
+      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B hX))))) hxe)
       (dmDBIf3_ofH h userExt B hd (dmDBFinDone_of h B g19 gm11))))))) hobl
 
 end Zlib.Proof

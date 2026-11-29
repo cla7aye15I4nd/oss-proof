@@ -12,10 +12,22 @@ set_option maxRecDepth 200000
 def GzrpUPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState) (args : List Val) : Prop :=
   ∃ c file, args = [c, file] ∧ (∃ cb : BitVec 32, c = .int .i32 cb) ∧ GzraPre prog gEnv m0 os0 m os [file]
 
-/-- Body postcondition of `gzungetc(c, file)`: `GzraPost` on `[file]`. -/
+/-- The pending-skip rest clause `skip ≠ 0 → x.have = 0` at a state. -/
+def GzrpRestOK (tags : TypeEnv) (m : Mem) (gz : BlockId) : Prop :=
+  ∀ s, readIntField? tags m (.ptr gz 0) "gz_state" "skip" = some s → s ≠ 0 →
+    readNatField? tags m (.ptr gz 0) "gzFile_s" "have" = some 0
+
+theorem gzrp_rest_congr_block {tags : TypeEnv} {m m' : Mem} {gz : BlockId} (hb : m'.blocks gz = m.blocks gz)
+    (h : GzrpRestOK tags m gz) : GzrpRestOK tags m' gz := fun s hs hne => by
+  rw [readNatField?_congr_block tags hb]
+  exact h s (by rw [← readIntField?_congr_block tags hb]; exact hs) hne
+
+/-- Body postcondition of `gzungetc(c, file)`: `GzraPost` on `[file]`, and the pending-skip rest clause is
+re-established at exit (given it at entry). -/
 def GzrpUPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState) (args : List Val)
     (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  ∃ c file, args = [c, file] ∧ GzraPost gzraRetI32 prog gEnv m0 os0 m os [file] ret m' os'
+  ∃ c file, args = [c, file] ∧ GzraPost gzraRetI32 prog gEnv m0 os0 m os [file] ret m' os' ∧
+    ∀ gb, file = .ptr gb 0 → GzrpRestOK prog.tags m gb → GzrpRestOK prog.tags m' gb
 
 theorem gzrp_gzungetc_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -31,9 +43,10 @@ theorem gzrp_gzungetc_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       simp only [gzreadTU_fn_gzungetc, List.mem_cons, List.not_mem_nil, or_false] at hq
       rcases hq with rfl | rfl <;> trivial)
     (erase_annotateCStmt _ _) (erase_annotateCStmt _ _)
-    (Or.inr ⟨rfl, fun _ _ _ rv _ _ ⟨_, _, _, hp⟩ => by obtain ⟨r, rfl⟩ := hp.1; exact ⟨r, rfl⟩⟩)
-    (fun _ _ _ _ _ _ _ hle hblks ⟨c, f, ha, hp⟩ => ⟨c, f, ha, gzra_post_ext hle hblks hp⟩)
-    (fun _ _ _ _ _ _ _ hb ⟨_, _, _, hp⟩ => hp.2.2.1 hb) V ?_ ?_
+    (Or.inr ⟨rfl, fun _ _ _ rv _ _ ⟨_, _, _, hp, _⟩ => by obtain ⟨r, rfl⟩ := hp.1; exact ⟨r, rfl⟩⟩)
+    (fun _ _ _ _ _ _ _ hle hblks ⟨c, f, ha, hp, hR⟩ => ⟨c, f, ha, gzra_post_ext hle hblks hp,
+      fun gb hf h0 => gzrp_rest_congr_block (hblks gb) (hR gb hf h0)⟩)
+    (fun _ _ _ _ _ _ _ hb ⟨_, _, _, hp, _⟩ => hp.2.2.1 hb) V ?_ ?_
   · intro v owned m os args hInv hcp _ _ _
     dsimp only [gzungetc_contract] at hcp
     split at hcp
@@ -49,7 +62,7 @@ theorem gzrp_gzungetc_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
         hInv.gzMsgSafe gw.gzBid hhas⟩
     · exact False.elim hcp
   · intro v owned m os args ret m' os' hInv hcp _ _ _ hpo
-    obtain ⟨c0, file, rfl, hpo⟩ := hpo
+    obtain ⟨c0, file, rfl, hpo, _⟩ := hpo
     dsimp only [gzungetc_contract] at hcp ⊢
     split at hcp
     · rename_i bv file' heq

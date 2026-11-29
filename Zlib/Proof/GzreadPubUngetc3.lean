@@ -23,10 +23,14 @@ theorem gzrp_ungetc_retSt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {gw : GzWitness} {m1 : Mem} {os1 : OSState} {gw1 : GzWitness} {cv : Val}
     (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
-    (St : GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1) (r : BitVec 32) :
+    (St : GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1) (r : BitVec 32)
+    (hR : GzrpRestOK prog.tags m gw.gzBid → GzrpRestOK prog.tags m1 gw.gzBid) :
     GzrpUPost prog gEnv m0 os0 m os [cv, .ptr gw.gzBid 0] (.int .i32 r) m1 os1 := by
   obtain ⟨_, F, hinv1, _, hb1, hb2⟩ := St
-  refine ⟨cv, _, rfl, ⟨r, rfl⟩, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX hsX => ?_⟩⟩
+  refine ⟨cv, _, rfl, ⟨⟨r, rfl⟩, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX hsX => ?_⟩⟩,
+    fun gb hf h0 => ?_⟩
+  rotate_left
+  · injection hf with e _; subst e; exact hR h0
   have e := GzStateInvBase.gzr_witness_unique hgw hiX hgX.symm hmode
   subst e
   exact ⟨gw1, F, hinv1⟩

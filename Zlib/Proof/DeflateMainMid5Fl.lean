@@ -374,11 +374,24 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hao3] at h3; rw [(hSN5 _).trans hao4'] at h4
     injection h3 with h3; injection h4 with h4; omega
   refine ⟨⟨hC, hprog, hinv5, hextra, hlf5, fun _ _ _ hp3 => ?_, fun h6' => ?_,
-    dm_fc_of h (hstf "status" (by decide)) (by unfold readNatField?; rw [hsf "avail_in" (by simp)]) hfc⟩, hne42,
-    hpd5, hhdr, hlex⟩
+    dm_fc_of h (hstf "status" (by decide)) (by unfold readNatField?; rw [hsf "avail_in" (by simp)]) hfc,
+    fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩, hne42, hpd5, hhdr, hlex⟩
   · rw [hp0] at hp3; injection hp3 with e; exact hp0ne e
   · rcases hstat5 with e | ⟨_, e2⟩
     · rw [← hst43, ← e]; exact h6'
     · rw [e2] at h6'; cases h6'
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv3 hi; subst e
+    have eN : ∀ f, f ≠ "status" → f ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) →
+        readNatField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" f =
+          readNatField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" f :=
+      fun f h1 h2 => by unfold readNatField?; rw [hT5 f h1 h2]
+    have eI : ∀ f, f ≠ "status" → f ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) →
+        readIntField? prog.tags m5 (.ptr dw0.stBid 0) "internal_state" f =
+          readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" f :=
+      fun f h1 h2 => by unfold readIntField?; rw [hT5 f h1 h2]
+    rw [eN _ (by decide) (by decide)] at g1
+    obtain ⟨bs', ss', b1, b2, b3⟩ := hs _ _ _ dw0 sn rfl hinv3 g1 g2
+    exact ⟨bs', ss', (eI _ (by decide) (by decide)).trans b1, (eN _ (by decide) (by decide)).trans b2, b3⟩
 
 end Zlib.Proof

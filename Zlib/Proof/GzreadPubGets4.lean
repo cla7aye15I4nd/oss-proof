@@ -46,7 +46,7 @@ def GzrpGetsTail3Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stri
     GzStateInv prog.tags gEnv m gw →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
     GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1 →
-    1 ≤ bv.toInt → Writable m (.ptr b o) (Int32.ofBitVec bv).toNatClampNeg →
+    GzrpGetsBuf m os gw b o bv →
     (strict = true → os1.readBudget.isSome = true) →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzgets (GzrpGetsPost prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv]).onReturn →
@@ -61,7 +61,7 @@ theorem gzrp_gets_tail2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
       cE.pre m1 os1 args ∧ ∀ rv m2 os2, cE.post m1 os1 args rv m2 os2 → GzErrorCorePost prog gEnv m0 os0 m1 os1 args rv m2 os2)
     (H3 : GzrpGetsTail3Hyp prog gEnv m0 os0 strict contracts LA) :
     GzrpGetsTail2Hyp prog gEnv m0 os0 strict contracts LA := by
-  intro m os gw b o bv k hlib hgw hfresh hsv hsafe hmode hlen hwr hbud hk _
+  intro m os gw b o bv k hlib hgw hfresh hsv hsafe hmode hbf hbud hk _
   have hst : GzReadStepPre prog gEnv m0 os0 m os gw :=
     ⟨hlib, GzStateInvBase.weaken (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) hgw, hmode, hfresh, hsv, hsafe⟩
   have St0 : GzrpUSt prog gEnv m0 os0 m os gw m os gw :=
@@ -82,7 +82,7 @@ theorem gzrp_gets_tail2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (by decide) (fun _ hp => by cases hp) (by vc_field_vals_tac) ?_
   by_cases ha0 : ag = 0
   · subst ha0
-    exact vcBranch_int_eq_zero rfl (H3' m os gw hgw hmode St0 hlen hwr hbud hk)
+    exact vcBranch_int_eq_zero rfl (H3' m os gw hgw hmode St0 hbf hbud hk)
   · refine vcBranch_int_ne_zero (fun he => ha0 ?_) ?_
     · have := congrArg BitVec.toInt he
       have e2 : (BitVec.ofInt IntKind.i32.bits ag).toInt = ag := gzra_toInt32' ha1 ha2
@@ -93,6 +93,6 @@ theorem gzrp_gets_tail2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     obtain ⟨St3, _⟩ := gzrp_errOk_St h hown St0 hpo'
     have hos3 : os3 = os := hpo'.2.1
     subst os3
-    exact H3' m3 os _ hgw hmode St3 hlen hwr hbud hk
+    exact H3' m3 os _ hgw hmode St3 hbf hbud hk
 
 end Zlib.Proof.GzreadPub

@@ -257,7 +257,7 @@ theorem ln_len_post {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R :
       (fun b h1 h2 h3 => by
         have hbid : b ≠ bid := fun e => by subst e; rw [hin] at h3; cases h3
         rw [hfr2 b h1 h2 hbid]
-        exact hfrB5 b h1 (hsbne b h3).1 (hsbne b h3).2) (htf ht5) rfl (tl_mc_lit hin hrd hblk hcs)
+        exact hfrB5 b h1 (hsbne b h3).1 (hsbne b h3).2) (htf ht5) hleft (tl_mc_lit hin hrd hblk hcs)
     refine hK.1 s' _ _ _ hh' (fun hs => ?_)
     have := hn hs
     rw [hc.ifMeas_eq', hm] at this

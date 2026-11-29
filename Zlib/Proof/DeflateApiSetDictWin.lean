@@ -600,7 +600,7 @@ def dapiW_zFd (n : String) : FieldDesc := (zStreamSchema.field? n).getD ⟨"", 0
 set_option maxHeartbeats 8000000 in
 /-- `FillWindowPre` at the first `fill_window(s)` of `deflateSetDictionary` (the body of `SDWinInv`, plus the
 premise that `strm->adler` holds an initialised `uLong` after the `adler32` update). -/
-theorem dapiW_sdWinInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) :
   ∀ (mc : Mem) (os : OSState) (sb : BlockId) (soff : Int64) (dw : DeflateWitness)
     (dictB : BlockId) (dictOff : Int64) (dlen : BitVec IntKind.u32.bits) (w : Int) (mR m1 m2 m3 : Mem) (dictOff' : Int64)
@@ -627,7 +627,8 @@ theorem dapiW_sdWinInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     MemMutRange mA m4 sb (soff.toInt.toNat + 0) (soff.toInt.toNat + 0 + 8) →
     StructAt prog.tags m4 sb soff zStreamSchema true
       ((FieldVals.empty.set "avail_in" (.int .u32 dlen')).set "next_in" (.ptr dictB dictOff')) →
-    FillWindowPre prog gEnv m0 os0 m4 os [.ptr dw.stBid 0] := by
+    FillWindowPre prog gEnv m0 os0 m4 os [.ptr dw.stBid 0] ∧
+      DeflateWindowInv prog.tags gEnv m4 (.ptr sb soff) dw := by
   intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc hdw hsb_not _ _
     hti hrd hdisj hw hg hro hmut1 hadl1 hmut2 hsS2 hws hhs hover mA m4 hmA hm4 hs4
   have hok_s := zStreamLayoutOK_of_init h
@@ -882,7 +883,40 @@ theorem dapiW_sdWinInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     fun b hb hP => hdisj b hb (hP.elim Or.inr Or.inl)
   have hlibA := dapiW_lib_mut hlib3 hmA hsb3 (hm1.2.2.1.trans hsrw)
   have hlib4 := dapiW_lib_mut hlibA hm4 hsbA (hmA'.2.2.1.trans (hm1.2.2.1.trans hsrw))
-  exact ⟨hlib4, .ptr dw.stBid 0, .ptr sb soff, sb, soff, dw, .ptr dictB dictOff', dlen'.toNat, 0, rfl, rfl, rfl,
-    htc4, hwin4, hti4, hsb_not, hlk4, by decide, hni4, hai4, Or.inr ⟨hrd4, hdisj4⟩⟩
+  exact ⟨⟨hlib4, .ptr dw.stBid 0, .ptr sb soff, sb, soff, dw, .ptr dictB dictOff', dlen'.toNat, 0, rfl, rfl, rfl,
+    htc4, hwin4, hti4, hsb_not, hlk4, by decide, hni4, hai4, Or.inr ⟨hrd4, hdisj4⟩⟩, hwin4⟩
+
+theorem dapiW_sdWinInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) :
+  ∀ (mc : Mem) (os : OSState) (sb : BlockId) (soff : Int64) (dw : DeflateWitness)
+    (dictB : BlockId) (dictOff : Int64) (dlen : BitVec IntKind.u32.bits) (w : Int) (mR m1 m2 m3 : Mem) (dictOff' : Int64)
+    (dlen' : BitVec IntKind.u32.bits) (wsize hsize : Nat),
+    LibGlobalsOk prog gEnv m0 os0 mc os →
+    TypedCell prog.tags mc (.ptr sb soff) (.structTy "z_stream_s") →
+    DeflateStateInv prog.tags gEnv mc (.ptr sb soff) dw → sb ∉ dw.ownedList →
+    (∃ v, readField? prog.tags mc (.ptr sb soff) "z_stream_s" "next_in" = some v) →
+    (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "avail_in" = some n) →
+    (∃ n, readNatField? prog.tags mc (.ptr sb soff) "z_stream_s" "total_in" = some n) →
+    Readable mc (.ptr dictB dictOff) dlen.toNat →
+    DisjointFrom (.ptr dictB dictOff) (fun b => b ∈ dw.ownedList ∨ b = sb) →
+    readIntField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "wrap" = some w →
+    dapiW_SDGuardOK prog.tags mc dw.stBid w →
+    ROExt mc mR → MemMutRange mR m1 sb (soff.toInt.toNat + 96) (soff.toInt.toNat + 96 + 8) →
+    (∃ ad, readNatField? prog.tags m1 (.ptr sb soff) "z_stream_s" "adler" = some ad) →
+    MemMutRange m1 m2 dw.stBid ((0 : Int64).toInt.toNat + (dcFd "wrap").off)
+      ((0 : Int64).toInt.toNat + (dcFd "wrap").off + (dcFd "wrap").sz) →
+    StructAt prog.tags m2 dw.stBid 0 internalStateSchema true (FieldVals.empty.set "wrap" (.int .i32 0)) →
+    readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "w_size" = some wsize →
+    readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "hash_size" = some hsize →
+    dapiW_SDOverPost prog.tags m2 m3 dw dictOff dictOff' dlen dlen' w wsize hsize →
+    ∀ (mA m4 : Mem), MemMutRange m3 mA sb (soff.toInt.toNat + 8) (soff.toInt.toNat + 8 + 4) →
+    MemMutRange mA m4 sb (soff.toInt.toNat + 0) (soff.toInt.toNat + 0 + 8) →
+    StructAt prog.tags m4 sb soff zStreamSchema true
+      ((FieldVals.empty.set "avail_in" (.int .u32 dlen')).set "next_in" (.ptr dictB dictOff')) →
+    FillWindowPre prog gEnv m0 os0 m4 os [.ptr dw.stBid 0] := by
+  intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize a1 a2 a3 a4 a5 a6 a7 a8 a9 a10
+    a11 a12 a13 a14 a15 a16 a17 a18 a19 mA m4 b1 b2 b3
+  exact (dapiW_sdWinInv2 h mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize a1 a2 a3 a4
+    a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 mA m4 b1 b2 b3).1
 
 end Zlib.Proof.DeflateApi

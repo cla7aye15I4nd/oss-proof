@@ -137,7 +137,7 @@ def IfG33Alloc (ctx : IfCtx) (strict : Bool) : Prop :=
 
 /-- G32 on the no-window path: `updatewindow` (returning 0) keeps `state->head`. -/
 def IfG32None (ctx : IfCtx) : Prop :=
-  ∀ s rv sf sv m' os', IfCore ctx rv (restoreFields rv sf) sv s →
+  ∀ s rv sf sv m' os', IfCore ctx rv (restoreFields rv sf) sv s → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
     FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os' →
     ctx.iw.win? = none →
     readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
@@ -186,7 +186,7 @@ theorem ifg33_dir {ctx : IfCtx} {strict : Bool}
       subst hiw
       obtain ⟨hstr, hacc, hhead, hout⟩ := ifgs_full hgS hc hlf
       have q0 := ifq_start hc hinv hmsg hres hlf.2.2 hstr hacc hhead hout (ifq_ws_of hc hlf)
-      obtain ⟨q1, hos⟩ := q0.step_updN hpo rfl (hgUn s rv sf sv m' os' hc hpo hw) hinvw
+      obtain ⟨q1, hos⟩ := q0.step_updN hpo rfl (hgUn s rv sf sv m' os' hc hlf hpo hw) hinvw
         (fun hl hw0 => (ifws_noWin hc hwc hlf hl hw0).elim)
       subst hos
       obtain ⟨m1, m2, h1, h2, h3⟩ := hch

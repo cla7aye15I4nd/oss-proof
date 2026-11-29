@@ -182,7 +182,8 @@ theorem if_step_table {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
           have hlt : b < m3.nextBlock :=
             Nat.lt_of_lt_of_le (mem_lt_nextBlock hblk) hch.next_le
           rw [hmutT.2.1 b h2, hmutS.2.1 b h1, hro.2.1 b hlt, hch.blocks b h2]))
-        (by obtain ⟨blk, hb, hk, hp⟩ := hb4; exact IfMsgC.of_lit hb3 hb2 hb hk hp hcs))
+        (by obtain ⟨blk, hb, hk, hp⟩ := hb4; exact IfMsgC.of_lit hb3 hb2 hb hk hp hcs)
+        (by rw [hsf1]; simp only [tabF3, tabF2, tabF1]))
       hh hc' hinv' hg' (IfMsgOk.of_fresh hb3 hb2 hb4)
       (fun h => absurd rfl h) (by rw [hsf1]; simp only [tabF3, tabF2, tabF1])
       ⟨by dsimp only; decide, by dsimp only; decide⟩ (fun b hb => ?_))
@@ -241,7 +242,8 @@ theorem if_step_table {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
         (fun h => by first | exact h | (rw [← a7]; exact h))
         (fun b _ _ h2 => by rw [hmut5.2.1 b h2, hmut4.2.1 b h2, hch.blocks b h2])
         (readField?_congr_block _ ((hmut5.2.1 _ ctx.sb_ne_st).trans
-          ((hmut4.2.1 _ ctx.sb_ne_st).trans (hch.blocks _ ctx.sb_ne_st))))) hh hc' hinv' hg' hmsg' (fun _ => a1.trans hret)
+          ((hmut4.2.1 _ ctx.sb_ne_st).trans (hch.blocks _ ctx.sb_ne_st))))
+        (by simp only [tableFields, tabF4, tabF3, tabF2, tabF1])) hh hc' hinv' hg' hmsg' (fun _ => a1.trans hret)
       (by simp only [tableFields, tabF4, tabF3, tabF2, tabF1])
       ⟨by rw [hmT]; decide, by rw [hmT]; decide⟩
       (fun b hb => by

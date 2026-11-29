@@ -85,8 +85,7 @@ theorem DeflateGaps.dispatch {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   dmDispatchE_ofH h userExt B (dmDispatch_ofH h userExt B (dmDispBody_ofH h userExt B
     (dmDBCall_of h userExt B (dmDBPre_of h B g.c6 g.c8))
     (dmDBIfs_ofH h userExt B (dmDBIf23_ofH h userExt B
-      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B
-        (dmDBRetMeas4_ofX h B g.blockPostX)))))
+      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B g.blockPostX))))) hxe)
       (dmDBIf3_ofH h userExt B (dmDBDoneH_of h userExt B (dmDBDoneParts_of h userExt B
         (dmDBDoneParts2_of h userExt B (dmDBDoneParts3_of h userExt B (dmDBDoneParts4_of h userExt B (dmDBDoneParts5_of h userExt B g.done)))))) (dmDBFinDone_of h B g.gap19 g.gapM11))))))
 

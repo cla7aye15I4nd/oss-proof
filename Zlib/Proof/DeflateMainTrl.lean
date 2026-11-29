@@ -116,7 +116,7 @@ theorem dmt_if1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (B : DeflateBlockFns prog gEnv m0 os0 userExt) {m3 mm : Mem} {os : OSState} {sb : BlockId} {soff : Int64}
     {flush : BitVec IntKind.i32.bits} {st : BlockId} {lf : Int} {N : SymState → Prop}
     (hret : flush.toInt ≠ 4 →
-      DeflatePostWCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) mm os)
+      DeflatePostWFCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) mm os)
     (hn : flush.toInt = 4 → N (dmS sb soff flush st lf mm os)) :
     vcStmtListGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
       { (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf) with normal := N }
@@ -140,7 +140,7 @@ theorem dmt_if2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {flush : BitVec IntKind.i32.bits} {st : BlockId} {lf : Int} {N : SymState → Prop} {w : Int}
     (hw : readIntField? prog.tags mm (.ptr st 0) "internal_state" "wrap" = some w) (hwr : -2 ≤ w ∧ w ≤ 2)
     (hret : w ≤ 0 →
-      DeflatePostWCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 1) mm os)
+      DeflatePostWFCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 1) mm os)
     (hn : 0 < w → N (dmS sb soff flush st lf mm os)) :
     vcStmtListGen true prog zlibPointerConfig (deflateMainSpecs h userExt B).toContracts gEnv (.int .i32)
       { (dmKBCL prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] lf) with normal := N }
@@ -188,12 +188,12 @@ theorem dmTrailerC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [show dmTrlStmts = [dmtIf1] ++ ([dmtIf2] ++ dmTrlStmts.drop 2) from dmt_split]
   refine vcStmtListGen_append (J := fun s' => s' = dmS sb soff flush dw.stBid lf mm os ∧ flush.toInt = 4)
     (fun _ => rfl) (fun _ => rfl) ?_ ?_
-  · exact dmt_if1 h userExt B (fun hf => dmt_post_ret 0 hd.1 hd.2.1 hA3 (fun _ => hf)) (fun hf => ⟨rfl, hf⟩)
+  · exact dmt_if1 h userExt B (fun hf => dmt_post_ret 0 hd.1 hd.2.1 hA3 (fun _ => hf) f1) (fun hf => ⟨rfl, hf⟩)
   rintro s' ⟨rfl, hf4⟩
   refine vcStmtListGen_append (J := fun s' => s' = dmS sb soff flush dw.stBid lf mm os ∧ 0 < w)
     (fun _ => rfl) (fun _ => rfl) ?_ ?_
   · exact dmt_if2 h userExt B hwm ⟨hwr1, hwr2⟩
-      (fun _ => dmt_post_ret 1 hd.1 hd.2.1 hA3 (fun e => absurd e (by decide))) (fun hp => ⟨rfl, hp⟩)
+      (fun _ => dmt_post_ret 1 hd.1 hd.2.1 hA3 (fun e => absurd e (by decide)) f1) (fun hp => ⟨rfl, hp⟩)
   rintro s' ⟨rfl, hwp⟩
   exact hw' hf4 w hwm hwp
 

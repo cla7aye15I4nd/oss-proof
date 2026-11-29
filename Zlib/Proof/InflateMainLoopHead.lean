@@ -356,7 +356,7 @@ theorem IfEntryMemOK.head {ctx : IfCtx} {mH : Mem} (h : IfEntryMemOK ctx mH) {nh
   refine ⟨hc, h.inv, ⟨fun hm0 hb0 _ => ?_, fun hlt => absurd hlt (Nat.lt_irrefl _)⟩,
     fun msg0 h0 => ⟨msg0, (readField?_congr_block _ hsbE).trans h0, Or.inl rfl⟩,
     fun _ => rfl, ifh_sf_head hhd, fun _ => rfl,
-    ?_, fun f _ => Or.inl (hrfc f), ?_, ⟨⟨fun hne => absurd rfl hne, ?_, ?_⟩, ?_, ?_⟩⟩
+    ?_, fun f _ => Or.inl (hrfc f), ?_, ⟨⟨fun hne => absurd rfl hne, ?_, ?_, ifh_sf_head hhd⟩, ?_, ?_⟩⟩
   · -- noInput
     refine ⟨hbits0.trans hb0, ?_, ?_⟩
     · have hl0 : readIntField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "last" = some 0 :=

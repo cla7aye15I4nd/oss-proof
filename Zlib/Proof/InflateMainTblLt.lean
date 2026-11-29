@@ -44,7 +44,7 @@ theorem tl_head_mk2 {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {sv sv' 
     hh hc' hinv' hg' hmsg' hret' hhead
     ⟨by unfold M_HEAD; omega, hmr'.2.2⟩
     (fun b hb => hblk b (hh.headBlk_ok hb).2.1 (hh.headBlk_ok hb).1 (hh.headBlk_ok hb).2.2)
-    (IfLeaveFacts.step hh.lf (Or.inl hmr'.1) hws ht (tl_ou_mIn hh.lf.1.2.1 hlft hblk) hmc)
+    (IfLeaveFacts.step (hhd := hhead) hh.lf (Or.inl hmr'.1) hws ht (tl_ou_mIn hh.lf.1.2.1 hlft hblk) hmc)
 
 /-- `DROPBITS(here.bits);` -/
 def tlDropHere : AnnStmt :=

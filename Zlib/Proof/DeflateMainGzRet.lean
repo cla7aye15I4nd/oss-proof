@@ -24,9 +24,13 @@ theorem dmg_ret_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 m
     (hA3 : ∀ aO, readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO → aO ≠ 0)
     (hgz3 : readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" ≠ some .null)
     (hst : DMStep prog gEnv m0 os0 mA mC os sb soff dw)
-    (hao : readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "avail_out" = some 0) :
-    DeflatePostWCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) mC os := by
-  refine dmtPostWCL_mk (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hst (fun aI aI' aO aO' wrap0 hd0 _ h2 _ h4 _ h6 => ?_)) ?_ ?_ ?_ ?_
+    (hao : readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "avail_out" = some 0)
+    (f0 : 0 ≤ flush.toInt)
+    (hlf3 : ∀ dw, DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw →
+      readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt)
+    (hE : DeflateMain.DeflateXExtraC prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 0) mC) :
+    DeflatePostWFCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) mC os := by
+  refine dmtPostWCL_mk f0 hlf3 hE (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hst (fun aI aI' aO aO' wrap0 hd0 _ h2 _ h4 _ h6 => ?_)) ?_ ?_ ?_ ?_
   · have hA := hA3 aO h2
     rw [hao] at h4; injection h4 with e; subst e
     exact ⟨fun h0 => absurd h0 hA, fun _ _ _ _ _ _ => Or.inr (by omega),

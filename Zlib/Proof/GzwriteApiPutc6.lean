@@ -203,13 +203,13 @@ private theorem gzwa_readField_u32' {tags : TypeEnv} {m : Mem} {b : BlockId} {of
   | some v => rw [readVal_of_readField?_schema hok hty hf hrf] at hrv; rw [hrv]
 
 theorem gzwa_putc_fast {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (hW3 : GzwwW3 prog gEnv) {contracts : ContractEnv}
+    (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv}
     (HS : GzwaPutcStoreHyp prog gEnv m0 os0 contracts) :
     GzwaPutcFastHyp prog gEnv m0 os0 contracts := by
-  intro m os gw c k bid mA m4 os4 gw4 hpre hk hslotA hinvA hbufA F hsk K
+  intro m os gw c k bid mA m4 os4 gw4 hpre hk hslotA hinvA hbufA F hsk hrest4 K
   have hbid4 : gw4.gzBid = gw.gzBid := F.1.2.2.2.1
   have hpre4 := gzww_pre_of_post F.1
-  have htight := gzww_tight_of_step hW3 hpre4
+  have htight := gzwa_tight_of_rest hpre4.2.1 hpre4.2.2.1 (by rw [hbid4]; exact hrest4)
   have hpre4' := hpre4
   obtain ⟨hlib4, hinv4, hmode4, hfresh4, hsv4, hms4⟩ := hpre4'
   have hinv4' := hinv4
@@ -231,7 +231,7 @@ theorem gzwa_putc_fast {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   by_cases hs0 : size = 0
   · subst hs0
     refine vcBranch_int_eq_zero rfl ?_
-    exact K .undef m4 os4 gw4 F
+    exact K .undef m4 os4 gw4 F hrest4
   refine vcBranch_int_ne_zero (by
     intro hz; apply hs0; have := congrArg BitVec.toNat hz
     simp only [BitVec.toNat_ofNat, IntKind.bits, Nat.mod_eq_of_lt hszlt] at this; exact this) ?_
@@ -248,12 +248,12 @@ theorem gzwa_putc_fast {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have haI_nat : (BitVec.ofNat 32 aI).toNat = aI := Nat.mod_eq_of_lt hrfA.1
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   have Kb : ∀ (mY : Mem) (osY : OSState) (gwY : GzWitness), FrozenGzWriteStepPost prog gEnv m0 os0 mA os gw mY osY gwY →
-      ∀ hv, vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
+      GzwaRest prog.tags mY gw.gzBid → ∀ hv, vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
         (SymState.exitBlock (SymState.mk (gzwaPutcRegsH gw.gzBid c hv) [("buf", bid, gzwaPutcBufTy)] mY osY)
-          (gzwaPutcRegs gw.gzBid c).length 1) ((gzwaPutcTail).drop 1) := fun mY osY gwY FY hv => by
+          (gzwaPutcRegs gw.gzBid c).length 1) ((gzwaPutcTail).drop 1) := fun mY osY gwY FY hrY hv => by
     rw [symState_exitBlock_mk]
     simp only [List.length_cons, List.length_nil, Nat.sub_self, List.drop_zero, List.take_zero, List.map_nil, hfs]
-    exact K hv mY osY gwY FY
+    exact K hv mY osY gwY FY hrY
   rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk, vcExprR_binary_mk]
   refine vcExprR_arrow_readField?_schema hok_s (x := "strm") (stTag := "z_stream_s")
     (pty := gzwStrmTy) (sty := .typedef "z_stream" (.structTy "z_stream_s")) rfl (by decide) (by decide) rfl rfl rfl
@@ -298,7 +298,7 @@ theorem gzwa_putc_fast {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         hbufA F1 hinw hb1 h2sz hsz1 hin1' hav1 hni1 hlt hxl hxr (by
           unfold readIntField? at hsk ⊢; rw [← hbid4, hG1 "skip" _ (by gz_schema_field_tac) (by decide), hbid4]; exact hsk)
         rfl)
-      (fun hv => Kb m1 os4 gw4 F1 hv)
+      (fun hv => Kb m1 os4 gw4 F1 (gzwa_rest_of_vals hsz1 hin1' hni1 hav1 (Or.inl ⟨rfl, Or.inr ⟨0, Nat.zero_le _, rfl⟩⟩)) hv)
   · obtain ⟨nT, aT, hnT, haT, hcT⟩ := htight size f3 hpos
     rw [hni] at hnT; cases hnT
     rw [hav] at haT; cases haT
@@ -318,6 +318,6 @@ theorem gzwa_putc_fast {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact gzwa_putc_have h F hbid4 hinb h2sz f3 hin1 hav (by rw [hni, hno]) hoa2
       (fun xPos hlt hxl hxr => HS m os gw c k bid mA m4 os4 gw4 _ inBid inBlk size o aI xPos hpre hk hslotA hinvA
         hbufA F hinw hinb h2sz f3 hin1 hav (by rw [hni, hno]) hlt hxl hxr hsk rfl)
-      (fun hv => Kb m4 os4 gw4 F hv)
+      (fun hv => Kb m4 os4 gw4 F hrest4 hv)
 
 end Zlib.Proof.GzwriteApi

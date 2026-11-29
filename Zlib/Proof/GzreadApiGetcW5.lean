@@ -16,7 +16,44 @@ theorem gzra_vcBinary_u64_i32_lt {cfg : PointerConfig} {tags : TypeEnv} {m : Mem
   rw [hua]
   simp only [IntKind.signed, IntKind.bits, Bool.false_eq_true, ↓reduceIte, Sem.cmpOrd]
   refine ⟨trivial, ?_⟩
-  done
+  have e1 : (BitVec.ofInt 64 (a.toNat : Int)).toNat = a.toNat := by
+    rw [BitVec.ofInt_natCast, BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt a.isLt
+  have e2 : (BitVec.ofInt 64 (BitVec.ofInt 32 1).toInt).toNat = 1 := by decide
+  rw [e1, e2]
+  by_cases hc : a.toNat = 0
+  · simp only [hc]
+    refine vcBranch_int_ne_zero ?_ (ht hc)
+    first
+    | decide
+    | (simp; decide)
+  · have hlt : ¬ (((a.toNat : Nat) : Int) < ((1 : Nat) : Int)) := by omega
+    first
+    | (rw [decide_eq_false hlt]; exact vcBranch_int_eq_zero rfl (hf hc))
+    | (simp only [decide_eq_false hlt]; exact vcBranch_int_eq_zero rfl (hf hc))
+    | (simp only [hlt, decide_false]; exact vcBranch_int_eq_zero rfl (hf hc))
+
+theorem gzra_coerce_getcRead {m : Mem} (gz b : BlockId) :
+    Sem.coerceCallArgs m (gzreadTU_fn_gz_read.params.map (·.ty)) false
+      [(.ptr gz 0, gzStateAnonTy.ptr), (.ptr b 0, (CTy.int .u8).ptr), (Sem.ofIntCast .i32 1, .int .i32)] =
+      some [.ptr gz 0, .ptr b 0, .int .u64 1] := by
+  have h1 : Sem.castVal m (.typedef "gz_statep" (.ptr gzStateAnonTy)) (.ptr gz 0) = some (.ptr gz 0) :=
+    (vst_ptr (ty := .typedef "gz_statep" (.ptr gzStateAnonTy)) gz 0).castVal_self m
+  have h2 : Sem.castVal m gzraVoidpTy (.ptr b 0) = some (.ptr b 0) := (vst_ptr (ty := gzraVoidpTy) b 0).castVal_self m
+  have h3 : Sem.castVal m (.typedef "z_size_t" (.int .u64)) (Sem.ofIntCast .i32 1) = some (.int .u64 1) := by
+    first
+    | rfl
+    | decide
+    | (simp [Sem.castVal, CTy.unqual, IntKind.signed, Sem.ofIntCast, IntKind.bits]; done)
+    | (simp [Sem.castVal, CTy.unqual, IntKind.signed, Sem.ofIntCast, IntKind.bits]; rfl)
+  dsimp only [gzreadTU_fn_gz_read, Sem.coerceCallArgs, CTy.isVoid, Bool.false_eq_true, ↓reduceIte, guard,
+    Nat.reduceAdd, beq_self_eq_true, List.length, List.zip, List.zipWith, List.map, List.mapM, List.mapM.loop,
+    List.reverse, List.reverseAux, bind, Option.bind, pure, Pure.pure, List.take, List.drop]
+  rw [h1, h2, h3]; rfl
+
+theorem gzra_evalPtrAdd_u8_zero {tags : TypeEnv} {m : Mem} {b : BlockId} :
+    Sem.evalPtrAdd zlibPointerConfig tags m (.ptr b 0) (.int .u8) 0 = some (.ptr b 0) := by
+  unfold Sem.evalPtrAdd
+  simp [zlibPointerConfig]
 
 /-- A block fresh at entry is apart from the gz handle, `errno` and the `strerror` buffer. -/
 theorem gzra_fresh_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
@@ -60,6 +97,83 @@ theorem gzra_getc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   dsimp only [List.lookup, String.reduceBEq, ↓reduceIte, vcReadHeapPlace, CTy.unqual, CTy.decay]
   rw [vcCallArgs_cons_mk, vcExprR_lit_mk, vcCallArgs_nil_mk]
   dsimp only [List.nil_append, List.cons_append, CTy.decay]
-  done
+  rw [hptR, hvaR, gzra_coerce_getcRead gw.gzBid bid]
+  dsimp only
+  have hg1 : gw1.gzBid = gw.gzBid := St.2.2.2.1
+  obtain ⟨hO, hE, hS⟩ := gzra_fresh_apart hle hpre hgw
+  have hbS := allocAt_blocks_eq m bid hle _ _ .rw .stack base (fun _ => .undef) (gzra_getc_sz prog.tags)
+    (gzra_getc_al prog.tags) hba
+  have hslot := gzrd_slot (init := fun _ => .undef) hle (gzra_getc_sz prog.tags) (gzra_getc_al prog.tags) hba
+  have hfp := St.2.1.1.2.2.2.2.2.2.2.2.2.2.1
+  have heq1 : m1.blocks bid = (gzraGetcSlot prog.tags m bid hle base hba).blocks bid :=
+    hfp.1 bid (by rw [hbS]; rfl) (fun hbad => by
+      rcases hbad with h1 | h1 | h1 | h1 | h1 | h1
+      all_goals (first | exact hO h1 | exact hO (hsub _ h1) | exact h1 | exact hE h1 | exact hE h1.symm | exact hS h1 | exact hS h1.symm))
+  rw [hbS] at heq1
+  have hwr1 : (1 : BitVec 64).toNat = 0 ∨ Writable m1 (.ptr bid 0) (1 : BitVec 64).toNat :=
+    Or.inr ⟨bid, 0, _, rfl, heq1, rfl, by
+      simp only [Mem.inBounds, Bool.and_eq_true, decide_eq_true_eq]
+      have h0 : (Int64.toInt 0).toNat = 0 := by decide
+      have h1 : (1 : BitVec 64).toNat = 1 := rfl
+      have hm := Nat.le_max_left 1 (sizeofTy prog.tags gzraBufTy)
+      refine ⟨by decide, ?_⟩
+      rw [h0, h1]; omega⟩
+  have hdj1 : DisjointFrom (.ptr bid 0) (fun b => b ∈ gw1.ownedList ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b) :=
+    fun b hb hbad => by
+      simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+      rcases hbad with h1 | h1 | h1
+      · exact hO (hsub _ h1)
+      · exact hE h1
+      · exact hS h1
+  have hpreR : GzReadPre prog gEnv m0 os0 m1 os [.ptr gw.gzBid 0, .ptr bid 0, .int .u64 1] :=
+    ⟨gw1, .ptr bid 0, 1, by rw [hg1], St.1, hwr1, hdj1⟩
+  refine ⟨(HR _ _ _ hbud hpreR).1, fun rv m2 os2 hpo => ?_⟩
+  have hpo' := (HR _ _ _ hbud hpreR).2 rv m2 os2 hpo
+  obtain ⟨r, gw2, hrv, hrle, hinvI, hrd, hpres, hb1, hb2, F2⟩ := hpo' gw1 (.ptr bid 0) 1 (by rw [hg1]) St.1
+  subst hrv
+  rw [vcExprR_lit_mk]
+  have hown : ∀ b ∈ gw.ownedList, ((gzraGetcSlot prog.tags m bid hle base hba).blocks b).isSome = true := fun b hb => by
+    obtain ⟨blk, h1, _⟩ := hgw.owned_heap b hb
+    rw [hslot.agree b (fun hm => by simp only [List.mem_singleton] at hm; subst hm; exact hO hb), h1]; rfl
+  have FT := gzrd_frozenStep_mono (Y := fun b => b = bid) (fun b hb => hb.elim False.elim (fun h => by
+    have h2 := h.2; simp only [PtrBlock, Option.some.injEq] at h2; exact h2.symm)) (gzrd_frozenStep_trans hown St.2.1 F2)
+  have hinvR := hinvI St.2.2.1
+  obtain ⟨blk2, hb2m, _, _, _, hk2, _⟩ := (hpres bid 0 rfl).1 _ heq1
+  have hstk : ∃ b0, m2.blocks bid = some b0 ∧ b0.kind = .stack := ⟨blk2, hb2m, hk2⟩
+  have hB1 : ∀ rb, os.readBudget = some rb → ∃ rb', os2.readBudget = some rb' ∧ rb' ≤ rb := fun rb h =>
+    let ⟨rb1, h1, l1⟩ := St.2.2.2.2.1 rb h; let ⟨rb2, h2, l2⟩ := hb1 rb1 h1; ⟨rb2, h2, Nat.le_trans l2 l1⟩
+  have hB2 : os.readBudget.isSome = true → os2.readBudget.isSome = true := fun h => hb2 (St.2.2.2.2.2 h)
+  have hrl : r.toNat ≤ 1 := hrle
+  refine gzra_vcBinary_u64_i32_lt (by rw [hretR]; rfl) (fun hr0 => ?_) (fun hr0 => ?_)
+  · refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) ?_
+    refine vcReturn_i32 ?_
+    rw [hk]
+    dsimp only [SymState.exitFn, List.map, fnEntryPost]
+    exact gzra_getc_retStep hslot hpre.1 hgw hmode FT hinvR hstk hB1 hB2 _
+  · rw [vcExprR_index_mk, vcExprR_var_mk]
+    dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
+    rw [vcVarCont_none]
+    dsimp only [List.lookup, String.reduceBEq, ↓reduceIte, vcReadHeapPlace, CTy.unqual, CTy.decay]
+    rw [vcExprR_lit_mk]
+    dsimp only [CTy.unqual]
+    have hv0 : Sem.valAsInt? (Sem.ofIntCast .i32 0) = some (.i32, 0) := by first | rfl | decide
+    rw [hv0]
+    dsimp only
+    rw [gzra_evalPtrAdd_u8_zero]
+    dsimp only [CTy.unqual]
+    obtain ⟨bb, off, blk, hpe, hbm, hin, hby⟩ := hrd.resolve_left hr0
+    simp only [Val.ptr.injEq] at hpe
+    obtain ⟨rfl, rfl⟩ := hpe
+    have hr1 : r.toNat = 1 := Nat.le_antisymm hrl (Nat.pos_of_ne_zero hr0)
+    rw [hr1] at hin
+    obtain ⟨u, hu⟩ := hby 0 (by omega)
+    obtain ⟨bv, hrdv⟩ := gzra_readVal_u8_of_byte (tags := prog.tags) hbm (by decide) hin hu
+    refine ⟨rfl, ⟨blk, hbm⟩, fun p hp => absurd hp List.not_mem_nil, ?_⟩
+    rw [hrdv]
+    dsimp only
+    refine vcReturn_int (k := .i32) rfl ?_
+    rw [hk]
+    dsimp only [SymState.exitFn, List.map, fnEntryPost]
+    exact gzra_getc_retStep hslot hpre.1 hgw hmode FT hinvR hstk hB1 hB2 _
 
 end Zlib.Proof.GzreadApi

@@ -30,6 +30,7 @@ def GzwaWriteTailHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cont
     LibGlobalsOk prog gEnv m0 os0 m3 os →
     FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m3 os { gw with msg? := none } →
     readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some 0 →
+    GzwaRest prog.tags m3 gw.gzBid →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzwrite (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, bufPtr, .int .u32 len]).onReturn →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
@@ -56,7 +57,7 @@ theorem gzwa_write_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hfn_ne : file ≠ .undef := by
     rcases hcase with ⟨rfl, _⟩ | ⟨_, rfl, _⟩ <;> exact Val.noConfusion
   gz_file_entry hfn_ne
-  rcases hcase with ⟨rfl, _⟩ | ⟨gw, rfl, hgz_inv, hfresh, hstrv, _, _⟩
+  rcases hcase with ⟨rfl, _⟩ | ⟨gw, rfl, hgz_inv, hfresh, hstrv, _, _, hrest⟩
   · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_ne_zero (by decide) ?_)
     unfold vcStmtGen; rw [vcExprR_lit_mk]
     refine vcReturn_int (k := .i32) rfl ?_
@@ -73,6 +74,6 @@ theorem gzwa_write_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact gzwa_errOk h userExt hlu_e rfl rfl hlib hgz_inv hfresh hstrv hmode
         (fun m3 hlib3 F he _ hR3 => HT m os gw bufPtr len _ m3 hpre0
           (hvt ⟨⟨"buf", .typedef "voidpc" CTy.void.const_.ptr⟩, bufPtr⟩ (by simp [gzwriteTU_fn_gzwrite]))
-          hgz_inv hmode hlib3 F he rfl)
+          hgz_inv hmode hlib3 F he (hR3 hrest) rfl)
 
 end Zlib.Proof.GzwriteApi

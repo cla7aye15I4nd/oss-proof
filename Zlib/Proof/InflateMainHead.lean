@@ -166,7 +166,7 @@ theorem head_leave_of_pull {ctx : IfCtx} {rv rv' : IfRegs} {sf : IfFields} {sv :
   have hret : rv'.ret = .int .i32 0 := a1.trans he.ret0
   refine ⟨rv', sf, sv, hc', hmem ▸ he.inv, ⟨?_, ?_⟩, hmem ▸ he.msg, ?_, ?_,
     ⟨⟨fun hne => absurd (by rw [a7, a5]; exact he.lout) hne, (HdOutFr.of_eq hmem).ou he.ou a7,
-      (HdOutFr.of_eq hmem).mc he.mc⟩, he.ws, hd_tot_of_eq he.headOk.2 hmem⟩⟩
+      (HdOutFr.of_eq hmem).mc he.mc, he.headC⟩, he.ws, hd_tot_of_eq he.headOk.2 hmem⟩⟩
   · intro hm0 hb0 hhv
     have hA : ctx.availIn0 = 0 := by rw [← hhv, h0]
     have hhv0 : rv.have_ = ctx.availIn0 := he.headIn
@@ -209,7 +209,7 @@ theorem head_wrap0_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVa
       (hd_tot_ne_st he.headOk.2 hblk))
     (by dsimp only; decide) (fun h => absurd h (by dsimp only; decide))
     ⟨⟨fun _ => by dsimp only; decide, (HdOutFr.of_ne_st hc hblk).ou he.ou rfl,
-      (HdOutFr.of_ne_st hc hblk).mc he.mc⟩, he.ws, hd_tot_ne_st he.headOk.2 hblk⟩⟩
+      (HdOutFr.of_ne_st hc hblk).mc he.mc, he.headC⟩, he.ws, hd_tot_ne_st he.headOk.2 hblk⟩⟩
   · rw [hmeas, hmeas']
     exact ifMeasOf_lt_of_rank (by decide) (Nat.le_refl _) (by decide)
   · intro hm0 hb0 hhv

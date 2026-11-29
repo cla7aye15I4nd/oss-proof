@@ -26,8 +26,9 @@ import Zlib.Proof.InflateMainFrameObl3
 exported arm plugged in (`hda_*`; `Len.lna_lit`, `Len.tla_lenlens_arm3`, `Len.tla_codelens_arm3`,
 `Len.lna_len__arm3`, `Len.lna_len_arm3`; `Dx.dxa_lenext'` / `dxa_dist'` / `dxa_distext'` /
 `dxa_match'` with `Dx.dx_lenext_chain'`; the owner's eleven inside `if_main_loop`), and as inputs:
-* `IfOpenGaps` — G29b/G31 (`gS`), G33 closed (`ifg33_dir` + `ifg33_alloc_ofE` + `ifg33_postE_of` + `ifg33_trans`; G32 is `ifuw_head`),
-  `HdDictGap`, and `IfArmGaps` (G8); every arm is proved (`IfOpenArms` is closed by
+* `IfOpenGaps` — only `IfArmGaps.g31` (`Len.LnG31`); G33 closed (`ifg33_dir` + `ifg33_alloc_ofE` +
+  `ifg33_postE_of` + `ifg33_trans`), G32 is `ifuw_head`, the former `gS` / `HdDictGap` facts are in
+  the loop invariant (`ifgs_head`, `hda_dict0`); every arm is proved (`IfOpenArms` is closed by
   `ifOpenArms_holds`);
 * the callee specs (the framing obligations are `ifpm_pre_mono` / `ifpm_post_ext` /
   `ifpm_post_stack` / `ifpm_post_drop`).
@@ -49,18 +50,18 @@ structure IfOpenArms (ctx : IfCtx) (strict : Bool) : Prop where
 /-- The callee gap the third agent's arms still take (G8; G40 / G3 / G50 are closed:
 `Tbl.tl_g40*`, `Tbl.tl_g3`, `Dx.dx_g50`). -/
 structure IfArmGaps (ctx : IfCtx) : Prop where
-  g8 : Len.LnG8 ctx
+  g31 : Len.LnG31 ctx
 
 /-- The third agent's LEN pieces are closed (`Len.ln_len_sub`, `Len.ln_fast_vc`), given G8. -/
 theorem ifOpenArms_holds {ctx : IfCtx} {strict : Bool}
     (hbud : strict = true → ctx.osIn.readBudget.isSome = true) (hg : IfArmGaps ctx) :
     IfOpenArms ctx strict :=
   ⟨Len.ln_len_sub, ⟨Len.lnFastAnn, Len.ln_erase_fast, Len.ln_fast_nolbl,
-    Len.ln_fast_vc hbud Len.ln_fast_pre (Len.ln_fast_post (Len.ln_fast_head hg.g8))⟩⟩
+    Len.ln_fast_vc hbud Len.ln_fast_pre (Len.ln_fast_post (Len.ln_fast_head hg.g31))⟩⟩
 
 /-- Every arm outside the owner's list. -/
 theorem if_others {ctx : IfCtx} {strict : Bool}
-    (hbud : strict = true → ctx.osIn.readBudget.isSome = true) (hdg : HdDictGap ctx)
+    (hbud : strict = true → ctx.osIn.readBudget.isSome = true)
     (ha : IfOpenArms ctx strict) :
     ∀ v i, (v, i) ∈ ifCaseTbl → v ∉ ifMineVals → IfArmOK ctx strict (ifSwitchList.drop (i + 1)) v := by
   have hdx : Dx.DxOpen ctx strict := Dx.dx_open_of_g50 (Dx.dx_g50 ctx)
@@ -79,7 +80,7 @@ theorem if_others {ctx : IfCtx} {strict : Bool}
     | exact (hnm (by decide)).elim
     | exact hda_head hbud | exact hda_flags hbud | exact hda_time hbud | exact hda_os hbud
     | exact hda_exlen hbud | exact hda_extra hbud | exact hda_name hbud | exact hda_comment hbud
-    | exact hda_hcrc hbud | exact hda_dictid hbud hdg | exact hda_dict hbud hdg
+    | exact hda_hcrc hbud | exact hda_dictid0 hbud | exact hda_dict0 hbud
     | exact hda_check hbud | exact hda_length hbud
     | exact hda_check | exact hda_length | exact hda_head | exact hda_extra
     | exact Len.tla_lenlens_arm3 hbud (Tbl.tl_g40 ctx) (Tbl.tl_g40_lens ctx) (Tbl.tl_g40_dists ctx) (Tbl.tl_g3 ctx) (Dx.dx_g50 ctx) ha.lenSub hf hr hfast
@@ -91,13 +92,9 @@ theorem if_others {ctx : IfCtx} {strict : Bool}
     | exact Dx.dxa_lenext' hdx | exact Dx.dxa_dist' hdx | exact Dx.dxa_distext' hdx
     | exact Dx.dxa_match' hdx | exact Len.lna_lit
 
-/-- The loop gaps other than the arms. -/
+/-- The only remaining input: G31 for `inflate_fast` (`Len.LnG31`, the frozen clause's form). -/
 structure IfOpenGaps (ctx : IfCtx) (strict : Bool) : Prop where
-  /-- `state->head` as at entry on the restored states (the rest of the former `gS` is in the
-  loop invariant: `IfLeaveFacts`' `IfOutUnch` / `IfMsgC`, `IfTotals`' `IfAccOk`). -/
-  gS : IfGS ctx
   arms : IfArmGaps ctx
-  dict : HdDictGap ctx
 
 /-- **`inflate()` call spec** against `InflatePreG` / `FrozenInflatePostLG`. -/
 noncomputable def inflateSpecG {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -118,18 +115,17 @@ noncomputable def inflateSpecG {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   inflateSpec h ifpm_post_ext (@fun _ _ _ _ bs => ifpm_pre_mono bs) (@ifpm_post_stack prog gEnv m0 os0)
     (@ifpm_post_drop prog gEnv m0 os0)
     (if_afterDecls h isc upd fixed table fast (fun ctx strict hbud =>
-      ⟨(hgaps ctx strict).gS,
-        (fun s rv sf sv _ _ hc hpo _ => (ifuw_head hc hpo).trans (hgaps ctx strict).gS s rv sf sv hc),
-        (fun s rv sf sv _ _ _ hc hpo _ => (ifuw_head hc hpo).trans (hgaps ctx strict).gS s rv sf sv hc),
-        ifg33_dir hbud (hgaps ctx strict).gS
-          (fun s rv sf sv _ _ hc hpo _ => (ifuw_head hc hpo).trans (hgaps ctx strict).gS s rv sf sv hc)
-          (ifg33_alloc_ofE hbud (hgaps ctx strict).gS
-            (ifg33_postE_of (ifg33_trans ctx) (fun s rv sf sv hc => (hgaps ctx strict).gS s rv sf sv hc))),
+      ⟨trivial,
+        (fun _ _ _ _ _ _ hc hlf hpo _ => (ifuw_head hc hpo).trans (ifgs_head hc hlf.1.2.2.2)),
+        (fun _ _ _ _ _ _ _ hc hlf hpo _ => (ifuw_head hc hpo).trans (ifgs_head hc hlf.1.2.2.2)),
+        ifg33_dir hbud trivial
+          (fun _ _ _ _ _ _ hc hlf hpo _ => (ifuw_head hc hpo).trans (ifgs_head hc hlf.1.2.2.2))
+          (ifg33_alloc_ofE hbud trivial
+            (ifg33_postE_of (ifg33_trans ctx) (fun _ _ _ _ hc hlf => ifgs_head hc hlf.1.2.2.2))),
         if_tableTail hbud (Tbl.tl_g40 ctx) (Tbl.tl_g40_lens ctx) (Tbl.tl_g40_dists ctx) (Tbl.tl_g3 ctx)
           (Dx.dx_g50 ctx)
           (ifOpenArms_holds hbud (hgaps ctx strict).arms).lenSub
           (ifOpenArms_holds hbud (hgaps ctx strict).arms).lenFast,
-        if_others hbud (hgaps ctx strict).dict
-          (ifOpenArms_holds hbud (hgaps ctx strict).arms)⟩))
+        if_others hbud (ifOpenArms_holds hbud (hgaps ctx strict).arms)⟩))
 
 end Zlib.Proof.InflateMain

@@ -1,4 +1,5 @@
 import Zlib.Proof.GzreadApiGetcW3
+import Zlib.Proof.GzreadApiGetcW5
 
 /-! # `gzgetc`: the tail `if (state->x.have) { … } return gz_read(…) < 1 ? -1 : buf[0];`, with the fast path
 proved and the `gz_read` return as the named continuation `GzraGetcSlowHyp` (`Zlib.Proof.GzreadApiGetcW4`) -/
@@ -111,17 +112,21 @@ theorem gzra_getc_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   unfold vcIncDecPlaceFinish
   refine ⟨hsxB.blk_some, fun _ hp => absurd hp List.not_mem_nil, ?_⟩
   dsimp only
-  rw [hsxB.readField (by gz_schema_field_tac : gzFileSchema.field? "next" = some _) (v := .ptr ob (Int64.ofNat xOff))
-    (by simp)]
+  have hrn : Sem.readVal prog.tags mB' gw.gzBid (Int64.ofInt (Int64.toInt 0 + ↑(8 : Nat))) (CTy.int IntKind.u8).ptr =
+      some (.ptr ob (Int64.ofNat xOff)) :=
+    hsxB.readField (by gz_schema_field_tac : gzFileSchema.field? "next" = some _) (v := .ptr ob (Int64.ofNat xOff))
+      (by simp)
+  rw [hrn]
   dsimp only
   have hxo1 : xOff + 1 ≤ oblk.size := gzra_off_le hxle hosz hx1
   refine gzra_vcBinary_ptr_add_1 hobB hxo1 ?_
   obtain ⟨mC, hwr, hsxC, hmC⟩ := hsxB.writeField_some (by gz_schema_field_tac : gzFileSchema.field? "next" = some _)
     (by decide) (vst_ptr (ty := .ptr (.int .u8)) ob (Int64.ofNat (xOff + 1)))
-  rw [hwr]
+  have hwr' : Sem.writeVal mB' gw.gzBid (Int64.ofInt (Int64.toInt 0 + ↑(8 : Nat))) (CTy.int IntKind.u8).ptr
+      (.ptr ob (Int64.ofNat (xOff + 1))) = some mC := hwr
+  rw [hwr']
   dsimp only
-  have hmC' : MemMutRange mB' mC gw.gzBid 8 16 := hmC
-  have hobC : mC.blocks ob = some oblk := (hmC'.2.1 ob hog).trans hobB
+  have hobC : mC.blocks ob = some oblk := (hmC.2.1 ob hog).trans hobB
   have hxo : (Int64.ofNat xOff).toInt = (xOff : Int) :=
     gzrp_i64_ofNat_toInt (Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_trans hxo1 (Nat.le_of_lt (gzrp_blk_size_lt oblk))))
   obtain ⟨u, hu⟩ := hby 0 (Nat.pos_of_ne_zero hx0)
@@ -134,7 +139,50 @@ theorem gzra_getc_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   rw [hrd]
   refine vcReturn_int (k := .i32) rfl ?_
   rw [hk]
-  dsimp only [SymState.exitFn, List.map]
-  done
+  dsimp only [SymState.exitFn, List.map, fnEntryPost]
+  -- the semantic step
+  have hmut : MemMutRange m1 mC gw.gzBid 0 24 :=
+    ((hmA.widen (Nat.zero_le _) (by decide)).trans (hmB.widen (Nat.zero_le _) (by decide))).trans
+      (hmC.widen (Nat.zero_le _) (by decide))
+  have hpos' : readIntField? prog.tags mC (.ptr gw.gzBid 0) "gzFile_s" "pos" = some (xPos + 1) :=
+    hsxC.readIntField?_i64 rfl (by gz_schema_field_tac) (by vc_field_vals_tac)
+      (by erw [gzra_i64_toInt_inc (by erw [hPbv]; exact gzra_pos_inc_le b9 hx1)]; erw [hPbv])
+  have hhv' : readNatField? prog.tags mC (.ptr gw.gzBid 0) "gzFile_s" "have" = some (xh - 1) :=
+    hsxC.readNatField?_u32 rfl (by gz_schema_field_tac) (by vc_field_vals_tac)
+      (by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega))
+  have hnx4 : readField? prog.tags mC (.ptr gw.gzBid 0) "gzFile_s" "next" =
+      some (.ptr ob (Int64.ofNat (xOff + 1))) :=
+    gzrd_structAt_readField hsxC rfl gzrd_field_x_next (by simp [FieldVals.set])
+  rw [← hg1] at hmut hpos' hhv' hnx4
+  have hnext' : ∀ ob' xOff', readField? prog.tags m1 (.ptr gw1.gzBid 0) "gzFile_s" "next" =
+      some (.ptr ob' (Int64.ofNat xOff')) →
+      readField? prog.tags mC (.ptr gw1.gzBid 0) "gzFile_s" "next" = some (.ptr ob' (Int64.ofNat (xOff' + 1))) := by
+    intro ob' xOff' he
+    rw [hnx] at he
+    simp only [Option.some.injEq, Val.ptr.injEq] at he
+    obtain ⟨rfl, he2⟩ := he
+    rw [hnx4, gzrd_ofNat_shift he2]
+  obtain ⟨F1, hinvC⟩ := gzra_getc_fastStep h St.1 hinv1 hmut f13 hxh f10 hpos' hhv' hnext' hx0
+    (gzra_pos_inc_le b9 hx1)
+  -- the return
+  obtain ⟨hO, hE, hS⟩ := gzra_fresh_apart hle hpre hgw
+  have hbS := allocAt_blocks_eq m bid hle _ _ .rw .stack base (fun _ => .undef) (gzra_getc_sz prog.tags)
+    (gzra_getc_al prog.tags) hba
+  have hslot := gzrd_slot (init := fun _ => .undef) hle (gzra_getc_sz prog.tags) (gzra_getc_al prog.tags) hba
+  have hfp := St.2.1.1.2.2.2.2.2.2.2.2.2.2.1
+  have heq1 : m1.blocks bid = (gzraGetcSlot prog.tags m bid hle base hba).blocks bid :=
+    hfp.1 bid (by rw [hbS]; rfl) (fun hbad => by
+      rcases hbad with h1 | h1 | h1 | h1 | h1 | h1
+      all_goals (first | exact hO h1 | exact hO (hsub _ h1) | exact h1 | exact hE h1 | exact hE h1.symm | exact hS h1 | exact hS h1.symm))
+  rw [hbS] at heq1
+  have hbg : bid ≠ gw1.gzBid := fun e => hO (by rw [e, hg1]; simp [GzWitness.ownedList])
+  have hstk : ∃ b0, mC.blocks bid = some b0 ∧ b0.kind = .stack :=
+    ⟨_, (hmut.2.1 bid hbg).trans heq1, rfl⟩
+  have hown : ∀ b ∈ gw.ownedList, ((gzraGetcSlot prog.tags m bid hle base hba).blocks b).isSome = true := fun b hb => by
+    obtain ⟨blk, h1, _⟩ := hgw.owned_heap b hb
+    rw [hslot.agree b (fun hm => by simp only [List.mem_singleton] at hm; subst hm; exact hO hb), h1]; rfl
+  have FT := gzrd_frozenStep_mono (Y := fun b => b = bid) (fun b hb => hb.elim False.elim False.elim)
+    (gzrd_frozenStep_trans hown St.2.1 F1)
+  exact gzra_getc_retStep hslot hpre.1 hgw hmode FT hinvC hstk St.2.2.2.2.1 St.2.2.2.2.2 _
 
 end Zlib.Proof.GzreadApi

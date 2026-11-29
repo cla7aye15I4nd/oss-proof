@@ -47,7 +47,7 @@ theorem gzww_large_s1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {contracts : ContractEnv} (hctr : contracts "gz_comp" = some Cc.spec.toCallContract)
     (L : Nat → Option LoopAnn) (HS2 : GzwwLargeS2Hyp prog gEnv m0 os0 contracts L) :
     GzwwBranchHyp false prog gEnv m0 os0 contracts L := by
-  intro m os gw bufPtr len m2 os2 gw2 xPos roomV sz hpre hlen hstep F2 hsz hpos hle hsk hp hx0 hroom k hk hJ
+  intro m os gw bufPtr len m2 os2 gw2 xPos roomV sz hpre hlen hstep F2 hsz hpos hle hsk hp hx0 hroom k hk hJ _
   simp only [Bool.false_eq_true, ↓reduceIte] at hle ⊢
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   have F0 := F2

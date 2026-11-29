@@ -151,7 +151,7 @@ theorem head_final_brk {ctx : IfCtx} {rv rv3 : IfRegs} {sf sf' : IfFields} {sv :
     (fun h => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1] at h; exact absurd h (by decide)))
     (fun h => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1] at h; exact absurd h (by decide)))
     ⟨⟨fun _ => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1]; decide), hofr.ou he.ou hleft,
-      hofr.mc he.mc⟩, by rw [hsf']; exact he.ws, hho.2⟩⟩
+      hofr.mc he.mc, by rw [hsf']; exact he.headC⟩, by rw [hsf']; exact he.ws, hho.2⟩⟩
   · rw [hmeas, hmeas']
     exact ifMeasOf_lt_of_prog (by decide) (by unfold ifProg; rw [hleft]; omega)
   · intro hm0 hb0 hhv

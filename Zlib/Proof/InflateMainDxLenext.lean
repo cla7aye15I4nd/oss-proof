@@ -340,7 +340,7 @@ theorem dx_lenext_body {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) :
   have hh3 := tl_head_mk hh ⟨by omega, by omega⟩ hc3 hinv3 hmsg3 (by rw [hmd3]; decide)
     (fun _ => hret1.trans (hh.ret0 (by rw [hm]; decide))) hout1 hhv1 rfl rfl
     (fun b hb _ _ => hfrT.1 b hb) (hh.lf.2.2.of_sb_eq (hfrT.1 _ ctx.sb_ne_st)) (by first | rfl | assumption | exact (by assumption : NbAgree _ _).2.2.2.2.2.2.1)
-    (hh.lf.1.2.2.of_oth hc (readField?_congr_block _ (hfrT.1 _ ctx.sb_ne_st)) (fun b _ _ hst => hfrT.1 b hst))
+    (hh.lf.1.2.2.1.of_oth hc (readField?_congr_block _ (hfrT.1 _ ctx.sb_ne_st)) (fun b _ _ hst => hfrT.1 b hst))
   refine hnext rv1 _ sv s3 hh3 hmd3 (fun hs => ?_)
   rw [hc3.ifMeas_eq']
   have := hn hs

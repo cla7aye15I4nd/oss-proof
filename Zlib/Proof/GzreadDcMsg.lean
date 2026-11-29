@@ -106,7 +106,7 @@ theorem gzd_restJ_of {strict : Bool} (R : GzdRestK h userExt A Inf strict) : Gzd
       refine ⟨gzd_ctx_errPre h userExt A Inf hb hpre, fun rv m'' os'' hpo => ?_⟩
       have hpo' := gzd_ctx_errPost h userExt A Inf hpo
       rw [← hg] at hpo'
-      exact gzd_tail_after_err h userExt A Inf hE hX hhow (ROExt.refl _) (by decide) hpo'
+      exact gzd_tail_after_err h userExt A Inf hE hX hhow (ROExt.refl _) (by decide) (by decide) hpo'
         (fun h0 => by have e : (-3 : Int) = 0 := hr3.symm.trans h0; cases e)
         (fun h1 => by have e : (-3 : Int) = 1 := hr3.symm.trans h1; cases e),
      R.junk m os gwE had ob ooff n mC osC gwC aoutC ainC hE hS hai hpos hb r m' os' hL mD gwD aoutD hmD hX hhow⟩

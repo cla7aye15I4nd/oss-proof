@@ -38,7 +38,7 @@ theorem dmFinFlushPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     LibGlobalsOk prog gEnv m0 os0 m5 os →
     readIntField? prog.tags m4 (.ptr st 0) "internal_state" "status" = some 666 →
     FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 (-5)) m5 os ∧
-    DeflateXCL prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 (-5)) m5 lf := by
+    DeflateXCL0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 (-5)) m5 lf := by
   intro m mc m3 m4 os sb soff flush st lf dw hpre hx f1 f2 hao hmu hlibc hmut hrd hdw hinv hinv3 hpp hob hfp
     m5 vals msgv sh hcomp hmsgv hmsgok hlib5 hst666
   subst hdw
@@ -207,7 +207,7 @@ theorem dmFinFlushPost {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases htc with ⟨_, _, _, hpt, _, _, hin0, _⟩; cases hpt; exact (inBounds_iff.mp hin0).1
   have hlf3 : readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "last_flush" = some flush.toInt := by
     unfold readIntField?; rw [hrd]; simp
-  have hX : DeflateXCL prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 (-5)) m5 lf := by
+  have hX : DeflateXCL0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 (-5)) m5 lf := by
     refine ⟨fun sb' soff' fl r aI' aO' ha hr hf hr2 hst h1 h2 h3 => ?_,
       fun sb' soff' dw fl aI0 aI' aO aO' ha hi hg f0 f5 h1 h2 h3 h4 hlt _ => ?_,
       fun sb' soff' fl dw aO ha hi f0 f5 f4 hlf hai hpd hao hpos => ?_,

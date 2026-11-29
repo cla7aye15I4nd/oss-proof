@@ -37,7 +37,7 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   have hgeq : gw0 = gw := gzWitness_eq_of_inv hgw_bid hgw0_inv hgw
   subst hgeq
   obtain ⟨P, mr, mb, heff, hbnd0⟩ := F
-  obtain ⟨_, _, hbid', _, _, _, hfresh', hnew, _, _, _, _, _, hmsg'⟩ := P
+  obtain ⟨_, _, hbid', _, _, hmd', hfresh', hnew, _, _, _, _, _, hmsg'⟩ := P
   have hbnd : ∀ b, (TouchesBlock mr b ∨ mb b) → b ∈ gw0.ownedList ∨ b ∈ gw'.ownedList ∨ U b := hbnd0
   obtain ⟨l1, l2, rfl⟩ := List.append_of_mem hgw_mem
   -- basic facts
@@ -229,9 +229,18 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       rw [readField?_congr_block prog.tags hgb] at hm
       have := gzwa_msg_live hgI hsz hpos hmode hm
       rw [hbn] at this; cases this
+  have hrest_other : ∀ g, (g ∈ l1 ∨ g ∈ l2) → GzWriteRest prog.tags m' g.gzBid := by
+    intro g hg
+    have hgI := hgz g (hgz_mem g hg)
+    have hgb : m'.blocks g.gzBid = m.blocks g.gzBid := by
+      obtain ⟨blk, hbm, _, _⟩ := hgI.owned_heap g.gzBid (by simp [GzWitness.ownedList])
+      obtain ⟨h1, h2, h3, h4, h5⟩ := hS_gz g hg g.gzBid (by simp [GzWitness.ownedList])
+      exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
+    exact hc.gzRest_of_blocks hmg (hgz_mem g hg) hgb
   refine ⟨owned', hfreshO, hgw'_own, ?_⟩
   refine OSLocalEffect_to_ZlibInv hc heff hm0 streamWits (l1 ++ gw' :: l2) hms hmg' hnd_v hnd_all'
-    (fun _ => Iff.rfl) (fun p hp => ⟨hothers.1 p hp, ?_, ?_⟩) (fun g hg => ?_) (fun g hg => ?_)
+    (fun _ => Iff.rfl) (fun p hp => ⟨hothers.1 p hp, ?_, ?_⟩) (fun g hg => ?_) (fun g hg => ?_) (fun g hg => ?_)
+    (noNewStreams (fun _ h => h))
   · obtain ⟨hps, _⟩ := StreamStateInv.blk_active_ne_errno hc (hst p hp).1
     exact hnot_own' p.1 hps (hst p hp).2.1
   · exact fun ibw heq => (hwin p hp ibw heq).2.2.2
@@ -245,6 +254,11 @@ theorem gzra_invStepW_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     · rcases List.mem_cons.mp h2 with rfl | h2
       · exact hmsg'
       · exact hsafe_other g (Or.inr h2)
+  · rcases List.mem_append.mp hg with h1 | h2
+    · exact hrest_other g (Or.inl h1)
+    · rcases List.mem_cons.mp h2 with rfl | h2
+      · exact GzWriteRest.of_mode_read hmd'
+      · exact hrest_other g (Or.inr h2)
 
 /-- The caller-buffer write set: the block of argument `bi`, when it is live and writable in `m`. -/
 def gzraBufSet (m : Mem) (args : List Val) (bi : Nat) : BlockSet := fun b =>

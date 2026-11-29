@@ -88,7 +88,8 @@ theorem gzrp_ungetc_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     rw [vcStmtGen_returnStmt_some_mk]
     refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
     simp only [SymState.exitFn_of_stack_nil]
-    exact ⟨cv, .null, rfl, ⟨_, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
+    exact ⟨cv, .null, rfl, ⟨⟨_, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩,
+      fun _ _ h0 => h0⟩
   · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_eq_zero rfl ?_)
     gz_assign_state
     have hinv0 := hinv
@@ -110,6 +111,7 @@ theorem gzrp_ungetc_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
       rw [vcStmtGen_returnStmt_some_mk]
       refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
       simp only [SymState.exitFn_of_stack_nil]
-      exact ⟨cv, _, rfl, ⟨_, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
+      exact ⟨cv, _, rfl, ⟨⟨_, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩,
+        fun _ _ h0 => h0⟩
 
 end Zlib.Proof.GzreadPub

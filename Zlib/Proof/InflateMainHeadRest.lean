@@ -259,7 +259,7 @@ theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     (hho.congr (fun b hb hs => hfr b hs (ctx.headBlk_ne_st hb) (ctx.headBlk_ne_sb hb)) htot)
     (by dsimp only; decide) (fun h => absurd h (by dsimp only; decide))
     ⟨⟨fun _ => by dsimp only; decide, IfOutUnch.of_oth hou id (fun b hs h1 h2 => hfr b hs h2 h1),
-      by obtain ⟨blk, hb, hk, hp⟩ := hblk; exact IfMsgC.of_lit hrd hin hb hk hp hcs⟩, hws, htot⟩⟩
+      by obtain ⟨blk, hb, hk, hp⟩ := hblk; exact IfMsgC.of_lit hrd hin hb hk hp hcs, hhead⟩, hws, htot⟩⟩
   · rw [hmeas, hmeas']
     exact ifMeasOf_lt_of_terminal hnt (by decide)
   · intro hm0 hb0 hhv

@@ -72,7 +72,7 @@ theorem gzwa_errOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     | none => rw [hmg] at hmsg_m; exact Or.inl hmsg_m
     | some mb =>
       rw [hmg] at hmsg_m; obtain ⟨ml, ⟨mblk, hmb, hmk, hmp, _, _⟩, hml, hmf⟩ := hmsg_m
-      exact ⟨b2 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, ml, hml⟩
+      exact ⟨b2.1 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, ml, hml⟩
   · rintro _ m3 os3 ⟨rfl, hos3, _, _, _, gbe, _, mbe?, mbe'?, hargs_e, hst_e, _, heff_e, hnull_e, hmn_e, hfr_e, _, herr_e⟩
     subst os3; injection hargs_e with h1 hr1; subst h1; injection hst_e with hgb; subst hgb
     injection hr1 with h2 hr2; cases h2; injection hr2 with h3 _; subst h3
@@ -85,7 +85,7 @@ theorem gzwa_errOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         | some mb0 =>
           exfalso; rw [hmg] at hmsg_m
           exact (hmn_e hme).elim (fun hn => by rw [hmsg_m.choose_spec.2.2] at hn; cases hn)
-            (fun hm4 => by rw [f11] at hm4; cases hm4; exact b2 (by simp [hmg]) rfl)
+            (fun hm4 => by rw [f11] at hm4; cases hm4; exact b2.1 (by simp [hmg]) rfl)
       | some mb =>
         obtain ⟨hmf2, _, _⟩ := hfr_e mb hme
         cases hmg : gw.msg? with

@@ -92,7 +92,7 @@ def DMTrlFin (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     ∀ m9, MemMutRange m8 m9 st 48 52 →
     readField? prog.tags m9 (.ptr st 0) "internal_state" "wrap" = some (.int .i32 (BitVec.ofInt IntKind.i32.bits (-w))) →
     ∀ p9, readNatField? prog.tags m9 (.ptr st 0) "internal_state" "pending" = some p9 →
-    DeflatePostWCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush]
+    DeflatePostWFCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush]
       (.int .i32 (if p9 = 0 then 1 else 0)) m9 os
 
 theorem dmTrlRest_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

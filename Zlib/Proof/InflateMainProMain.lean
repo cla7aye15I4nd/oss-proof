@@ -18,12 +18,12 @@ open Zlib.Proof.Infback (ModeW)
 the LENLENS tail `tl`/`hlen`, and the arms of other agents `others`). -/
 structure IfLoopGaps (ctx : IfCtx) (strict : Bool) : Prop where
   gS : IfGS ctx
-  gU : ∀ s rv sf sv m' os', IfCore ctx rv (restoreFields rv sf) sv s →
+  gU : ∀ s rv sf sv m' os', IfCore ctx rv (restoreFields rv sf) sv s → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os' →
       ctx.iw.win?.isSome = true →
       readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
         readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head"
-  gUf : ∀ s rv sf sv (r : BitVec 32) m' os', IfCore ctx rv (restoreFields rv sf) sv s →
+  gUf : ∀ s rv sf sv (r : BitVec 32) m' os', IfCore ctx rv (restoreFields rv sf) sv s → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
       r ≠ 0 →
       readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =

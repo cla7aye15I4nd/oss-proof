@@ -21,7 +21,7 @@ theorem gzd_tail_after_err {strict : Bool} {m : Mem} {os : OSState} {gwE : GzWit
     {m2 : Mem} {os2 : OSState} {gw2 : GzWitness} {aout2 : Nat}
     (hX : GzdExitSt prog gEnv m0 os0 m os gwE had ob ooff m2 os2 gw2 aout2)
     (hhow2 : readIntField? prog.tags m2 (.ptr gwE.gzBid 0) "gz_state" "how" = some 2)
-    {mS : Mem} (hro : ROExt m2 mS) {ev : BitVec 32} (hev : ev.toInt ≠ 0) {sb : BlockId} {rv : Val}
+    {mS : Mem} (hro : ROExt m2 mS) {ev : BitVec 32} (hev : ev.toInt ≠ 0) (hevr : -5 ≤ ev.toInt ∧ ev.toInt ≤ 0) {sb : BlockId} {rv : Val}
     {m'' : Mem} {os'' : OSState}
     (hpo : GzErrorCorePost prog gEnv m0 os0 mS os2 [.ptr gw2.gzBid 0, .int .i32 ev, .ptr sb 0] rv m'' os'')
     {r : BitVec 32} (hP0 : r.toInt = 0 → had - aout2 = 0 → GzdEofCl prog.tags gwE.gzBid m2) (hr1 : r.toInt ≠ 1) :
@@ -32,7 +32,7 @@ theorem gzd_tail_after_err {strict : Bool} {m : Mem} {os : OSState} {gwE : GzWit
     ⟨S2, F2, hao, hle, hno, hrd, hpor, hdj, hsz, hhave, hpos, hskip, hout, hin, hb1, hb2⟩
   have hg2 : gw2.gzBid = gwE.gzBid := F2.1.2.2.1
   obtain ⟨gw3, hos, F, hposE, hhaveE, hGS, hZS, hGF, hblk, hgz, hpa, hin3, hout3, hst3, hnm⟩ :=
-    gzd_gzError_step h S2 hro hev hpo
+    gzd_gzError_step h S2 hro hev hevr hpo
   subst hos
   rw [hg2] at hGS hZS hGF hblk hposE hhaveE
   have hown : ∀ b ∈ gwE.ownedList, (m.blocks b).isSome = true := fun b hb => by
@@ -140,7 +140,7 @@ theorem gzd_restN_of {strict : Bool} (R : GzdRestJ h userExt A Inf strict) : Gzd
     rw [hg2] at he1
     have hro := (gzd_strAlloc gzd_lits_ok.1.1 gzd_lits_ok.1.2 (base := base) hle hsz).1
     rw [← hg2] at hpo
-    exact gzd_tail_after_err h userExt A Inf hE hX hhow hro (by decide) hpo
+    exact gzd_tail_after_err h userExt A Inf hE hX hhow hro (by decide) (by decide) hpo
       (fun _ _ => ⟨⟨eof', he1, he2⟩, ha⟩) (by decide)
   infl := fun m os gwE had ob ooff n mC osC gwC aoutC ainC hE hS hai hpos hb r m' os' hL mD gwD aoutD hmD hX hhow hfin =>
     { err := fun k str hks hrn hr1 hsz sb hle base rv m'' os'' hpo => by
@@ -153,7 +153,9 @@ theorem gzd_restN_of {strict : Bool} (R : GzdRestJ h userExt A Inf strict) : Gzd
         have hro := (gzd_strAlloc hlit.1 hlit.2 (base := base) hle hsz).1
         have hev : (BitVec.ofInt 32 (-k)).toInt ≠ 0 := by
           rcases hks with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide
-        exact gzd_tail_after_err h userExt A Inf hE hX hhow hro hev hpo (fun h0 => absurd h0 hrn) hr1
+        have hevr : -5 ≤ (BitVec.ofInt 32 (-k)).toInt ∧ (BitVec.ofInt 32 (-k)).toInt ≤ 0 := by
+          rcases hks with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide
+        exact gzd_tail_after_err h userExt A Inf hE hX hhow hro hev hevr hpo (fun h0 => absurd h0 hrn) hr1
       msg := (R.infl m os gwE had ob ooff n mC osC gwC aoutC ainC hE hS hai hpos hb r m' os' hL mD gwD aoutD hmD hX hhow).1
       junk := (R.infl m os gwE had ob ooff n mC osC gwC aoutC ainC hE hS hai hpos hb r m' os' hL mD gwD aoutD hmD hX hhow).2
       fin := hfin }

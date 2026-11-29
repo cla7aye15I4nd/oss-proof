@@ -1,6 +1,7 @@
 import Zlib.Proof.GzreadPubUngetc7
 import Zlib.Proof.GzreadPostsCoh
 import Zlib.Proof.GzreadRdSkip
+import Zlib.Proof.GzreadPubRest
 
 /-! # `gzungetc` tail, segment 4: `if (state->skip && gz_skip(state) == -1) return -1;` (`Zlib.Proof.GzreadPubUngetc8`) -/
 

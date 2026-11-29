@@ -313,7 +313,7 @@ theorem dx_dist_tail {ctx : IfCtx} {strict : Bool} {n : Nat} {kp : ContPost} {R 
   have hh8 := tl_head_mk2 hh hmr hc8 hinv8 hmsg8 (by rw [hmd8]; decide)
     (fun _ => hret.trans (hh.ret0 (by rw [hm]; decide))) (by rw [← hout]) (by dsimp only; omega) rfl rfl
     (fun b h1 _ h3 => hfrB8 b h1 (hsbne b h3).1 (hsbne b h3).2) (hh.lf.2.2.of_sb_eq hsb8) (by first | rfl | assumption | exact (by assumption : NbAgree _ _).2.2.2.2.2.2.1)
-    (hh.lf.1.2.2.congr (readField?_congr_block _ hsb8) (fun b blk hb hk hp =>
+    (hh.lf.1.2.2.1.congr (readField?_congr_block _ hsb8) (fun b blk hb hk hp =>
       hfrB8 b (hc.glob_ne_st hb hk) (dx_glob_safe hc hb hk hp).1 (dx_glob_safe hc hb hk hp).2.1))
   refine hnext _ _ sv2 s8 hh8 hmd8 (fun hs => ?_)
   rw [hc8.ifMeas_eq']
@@ -414,7 +414,7 @@ theorem dx_dist_body {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) (hsub : Dx
   have hh1 := tl_head_mk2 hh hmr hc1 hinv1 hmsg1 (by rw [hm]; decide)
     (fun _ => a1.trans (hh.ret0 (by rw [hm]; decide))) a5 hhv rfl rfl
     (fun b _ _ h3 => hblk1 b (hsbne b h3).1) (hh.lf.2.2.of_sb_eq hsb1) (by first | rfl | assumption | exact (by assumption : NbAgree _ _).2.2.2.2.2.2.1)
-    (hh.lf.1.2.2.congr (readField?_congr_block _ hsb1) (fun b blk hb hk hp => hblk1 b (dx_glob_safe hc hb hk hp).1))
+    (hh.lf.1.2.2.1.congr (readField?_congr_block _ hsb1) (fun b blk hb hk hp => hblk1 b (dx_glob_safe hc hb hk hp).1))
   have hct1 : CodeTableValid ctx.prog.tags s1.mem (.ptr tb toff) sf.distbits.toNat dcnt true := by
     rcases hdct with ⟨h1, h2, h3, h4, b, off, blk, hp, hb, hin, hal, hsl⟩
     obtain ⟨rfl, rfl⟩ := Val.ptr.inj hp

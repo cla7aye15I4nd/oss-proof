@@ -57,9 +57,12 @@ theorem dm_trl_of_skip {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3
     {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
     (hd : DMDispPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf)
     (hai0 : readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_in" = some 0)
-    (hcf : flush.toInt = 0 ∨ readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666) :
+    (hcf : flush.toInt = 0 ∨ readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666)
+    (f0 : 0 ≤ flush.toInt)
+    (hlf3 : ∀ dw', DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw' →
+      readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt) :
     DMTrlPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf := by
-  refine ⟨hd.1, hd.2.1, fun h4 => ?_, fun aI aI' aO aO' w ha1 ha2 _ _ _ _ _ hf4 hpos hs3 => ?_,
+  refine ⟨DMMid.toL f0 hlf3 hd.1, hd.2.1, fun h4 => ?_, fun aI aI' aO aO' w ha1 ha2 _ _ _ _ _ hf4 hpos hs3 => ?_,
     fun aI' aO' h1 _ _ => ?_, fun aO' p' _ _ h3 => ?_, fun _ => hd.2.2.1, fun _ => hd.2.2.2, hd.1.2.2.2.2.2.2.2.2⟩
   · rcases hcf with h0 | h6
     · omega
@@ -80,6 +83,10 @@ theorem dmDispatch_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   intro m mc m3 os sb soff flush st lf hpre hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm hd
   have hb' := hb m mc m3 os sb soff flush st lf hpre hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm hd
   subst hdw
+  have hlf3d : ∀ dw', DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw' →
+      readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt :=
+    fun dw' hi => by
+      have e := deflateStateInv_unique_de hinv3 hi; subst e; unfold readIntField?; rw [hrd]; simp
   have hsplit : dmDispStmts = [.ifStmt (match dmDispStmts.headD (.block []) with | .ifStmt c _ _ => c | _ => .lit 0)
       dmDispThen none] := by rfl
   rw [hsplit]
@@ -134,8 +141,8 @@ theorem dmDispatch_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · simp only [hf, bne_self_eq_false, Bool.false_eq_true, decide_false, ↓reduceIte, vcBranch, vcTruthy, dm_zero',
           not_true_eq_false, false_implies, true_and, not_false_eq_true, true_implies]
         first
-          | exact ⟨mm, dm_trl_of_skip hd hai' (Or.inl hf), rfl⟩
-          | (vc_steps; exact ⟨mm, dm_trl_of_skip hd hai' (Or.inl hf), rfl⟩)
+          | exact ⟨mm, dm_trl_of_skip hd hai' (Or.inl hf) f1 hlf3d, rfl⟩
+          | (vc_steps; exact ⟨mm, dm_trl_of_skip hd hai' (Or.inl hf) f1 hlf3d, rfl⟩)
       · have hf' := hf
         simp only [bne_iff_ne, ne_eq, hf, not_false_eq_true, decide_true, ↓reduceIte, vcBranch, vcTruthy, dm_one',
           not_true_eq_false, false_implies, and_true, true_implies]
@@ -156,8 +163,8 @@ theorem dmDispatch_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · simp only [hs6, ↓reduceIte, vcBranch, vcTruthy, dm_zero', not_true_eq_false, false_implies, true_and, not_false_eq_true, true_implies]
           have e6 := hs66.mp hs6; subst e6
           first
-            | exact ⟨mm, dm_trl_of_skip hd hai' (Or.inr hsv), rfl⟩
-            | (vc_steps; exact ⟨mm, dm_trl_of_skip hd hai' (Or.inr hsv), rfl⟩)
+            | exact ⟨mm, dm_trl_of_skip hd hai' (Or.inr hsv) f1 hlf3d, rfl⟩
+            | (vc_steps; exact ⟨mm, dm_trl_of_skip hd hai' (Or.inr hsv) f1 hlf3d, rfl⟩)
         · simp only [hs6, ↓reduceIte, vcBranch, vcTruthy, dm_one', not_true_eq_false, false_implies, and_true, not_false_eq_true, true_implies]
           exact hb' (Or.inr (Or.inr ⟨hf', by rw [hsv]; exact fun e => hs6 (hs66.mpr (Option.some.inj e))⟩))
     · simp only [hz2, ↓reduceIte, vcBranch, vcTruthy, dm_one', not_true_eq_false, false_implies, and_true, not_false_eq_true, true_implies]

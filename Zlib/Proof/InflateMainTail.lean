@@ -1458,8 +1458,8 @@ theorem if_leave_of_tailG {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
   refine vc_restore_inv hc (hc.out_buf.shape hshape) (hc.in_buf.shape hshape) hinv
     (fun s' hc' _ _ _ hrest hinv' hfr => htail s' rv sf sv hc' hrest hinv' hg (hmsg.of_restore hc hfr)
       hret hr1 ⟨⟨hlf.1.1, hlf.1.2.1.of_oth (fun h => h) (fun b _ h1 h2 => hfr.others b h1 h2),
-        hlf.1.2.2.of_oth hc (hfr.strm_hi "msg" _ (by zlib_schema_field_tac) (by decide))
-          (fun b _ h1 h2 => hfr.others b h1 h2)⟩, hlf.2.1, ?_⟩)
+        hlf.1.2.2.1.of_oth hc (hfr.strm_hi "msg" _ (by zlib_schema_field_tac) (by decide))
+          (fun b _ h1 h2 => hfr.others b h1 h2), hlf.1.2.2.2⟩, hlf.2.1, ?_⟩)
   obtain ⟨⟨ti, hti⟩, ⟨to_, hto⟩, hac⟩ := hlf.2.2
   have eA : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "adler" =
       readField? ctx.prog.tags m ctx.strm "z_stream_s" "adler" :=

@@ -191,6 +191,9 @@ theorem gzrp_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (by rw [hms, hv']) hmg' (by rw [hv']; exact hnd_v) hnd_all' (fun _ => Iff.rfl) hsw_inv'
     (fun g hg => hunt_gz g (hpg g hg).1 (hpg g hg).2)
     (fun g hg => hInv.gzSafe_of_blocks hmg (hpg g hg).1
-      (hunt_gzb g (hpg g hg).1 (hpg g hg).2 _ (by simp [GzWitness.ownedList])) hstr)⟩
+      (hunt_gzb g (hpg g hg).1 (hpg g hg).2 _ (by simp [GzWitness.ownedList])) hstr)
+    (fun g hg => hInv.gzRest_of_blocks hmg (hpg g hg).1
+      (hunt_gzb g (hpg g hg).1 (hpg g hg).2 _ (by simp [GzWitness.ownedList])))
+    (noNewStreams (by rw [hv']; exact fun _ h => h))⟩
 
 end Zlib.Proof.GzreadPub

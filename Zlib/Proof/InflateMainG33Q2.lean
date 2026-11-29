@@ -63,7 +63,7 @@ def IfG33Trans (ctx : IfCtx) : Prop :=
 
 /-- **G33**: the alloc-path post from the transport facts and the `head` part of `gS`. -/
 theorem ifg33_postE_of {ctx : IfCtx} (ht : IfG33Trans ctx)
-    (hgSh : ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
+    (hgSh : ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
         readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head") :
     IfG33PostE ctx := by
@@ -72,7 +72,7 @@ theorem ifg33_postE_of {ctx : IfCtx} (ht : IfG33Trans ctx)
   obtain ⟨hf, hinv'', hmsg'', hstr'', hrni, hrai, hrao, hib, hti, hto, hhead, hwbIn, hwbm0, hwbe,
     hwbk⟩ :=
     ht s rv sf sv m' os' mF wb iw' m'' hc hok hinv hmsg hres hlf hpo hw hstw hww hfr hinvw hch hr1 hr2 hr3
-      hstrE (hgSh s rv sf sv hc) hq hte
+      hstrE (hgSh s rv sf sv hc hlf) hq hte
   have hlt : rv.left < ctx.availOut0 := by
     have hws := hlf.2.1
     rw [ifg_wsize0 hw] at hws

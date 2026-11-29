@@ -63,7 +63,7 @@ theorem gzrp_closeR_sem {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   have herrEq : (BitVec.ofInt IntKind.i32.bits err).toInt = err := by
     have := gzrp_readInt_of_rf herrF; rw [f11] at this; injection this with e; exact e.symm
   have hb2' : gw.msg?.isSome = true → (BitVec.ofInt 32 err).toInt ≠ -4 := fun hs => by
-    have := b2 hs; rw [show (BitVec.ofInt 32 err).toInt = err from herrEq]; exact this
+    have := b2.1 hs; rw [show (BitVec.ofInt 32 err).toInt = err from herrEq]; exact this
   have hmsgN : gw.msg? = none → readField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "msg" = some .null := fun hm => by
     rw [hm] at hmsg_m; exact hmsg_m
   have hmsgS : ∀ mb, gw.msg? = some mb → readField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "msg" = some (.ptr mb 0) ∧

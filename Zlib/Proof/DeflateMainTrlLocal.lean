@@ -94,6 +94,26 @@ theorem dmt_local_mut {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA 
   exact ⟨fun _ => (hmut.2.1 b hbne).trans hb, blk, (hmut.2.1 b hbne).trans hb, hk⟩
 
 /-- Reads and slack at a boundary memory, from `DMMid`. -/
+theorem dmt_mid_reads0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness}
+    (hmid1 : FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) mm os)
+    (hinvm1 : DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw) :
+    ∃ nO aO aI aO3, readField? prog.tags mm (.ptr sb soff) "z_stream_s" "next_out" = some nO ∧
+      readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some aO ∧
+      readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_in" = some aI ∧
+      readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO3 ∧ aO ≤ aO3 ∧
+      DeflateRestSlack prog.tags mm dw ∧
+      readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" =
+        readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzhead" := by
+  obtain ⟨⟨⟨_, _, sp, fl, r0, hargs, _, hor⟩, _⟩, _, hinvm, _⟩ : _ ∧ True ∧ _ ∧ True := ⟨hmid1, trivial, hinvm1, trivial⟩
+  cases hargs
+  rcases hor with ⟨hbad, _⟩ | ⟨sb', soff', dw', nI, nI1, nO, nO1, aI, aI1, aO, aO1, wrap0, hd0, e, _, hinvB,
+    _, _, hgz, hgz1, _, _, _, _, s_ao, _, s_ai1, s_no1, s_ao1, _, haO1, _, _, _, _, _, _, _, _, _, _, _, _, _, hsl⟩
+  · cases hbad
+  cases e
+  have e2 := deflateStateInv_unique_de hinvm hinvB; subst e2
+  exact ⟨nO1, aO1, aI1, aO, s_no1, s_ao1, s_ai1, s_ao, haO1, hsl, hgz.trans hgz1.symm⟩
+
 theorem dmt_mid_reads {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState}
     {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
     (hmid : DMMid prog gEnv m0 os0 m3 mm os sb soff flush dw lf) :
@@ -103,14 +123,19 @@ theorem dmt_mid_reads {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO3 ∧ aO ≤ aO3 ∧
       DeflateRestSlack prog.tags mm dw ∧
       readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" =
-        readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzhead" := by
-  obtain ⟨⟨⟨_, _, sp, fl, r0, hargs, _, hor⟩, _⟩, _, hinvm, _⟩ := hmid
-  cases hargs
-  rcases hor with ⟨hbad, _⟩ | ⟨sb', soff', dw', nI, nI1, nO, nO1, aI, aI1, aO, aO1, wrap0, hd0, e, _, hinvB,
-    _, _, hgz, hgz1, _, _, _, _, s_ao, _, s_ai1, s_no1, s_ao1, _, haO1, _, _, _, _, _, _, _, _, _, _, _, _, _, hsl⟩
-  · cases hbad
-  cases e
-  have e2 := deflateStateInv_unique_de hinvm hinvB; subst e2
-  exact ⟨nO1, aO1, aI1, aO, s_no1, s_ao1, s_ai1, s_ao, haO1, hsl, hgz.trans hgz1.symm⟩
+        readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzhead" :=
+  dmt_mid_reads0 hmid.1 hmid.2.2.1
+
+theorem dmt_mid_readsL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
+    (hmid : DMMidL prog gEnv m0 os0 m3 mm os sb soff flush dw lf) :
+    ∃ nO aO aI aO3, readField? prog.tags mm (.ptr sb soff) "z_stream_s" "next_out" = some nO ∧
+      readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some aO ∧
+      readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_in" = some aI ∧
+      readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO3 ∧ aO ≤ aO3 ∧
+      DeflateRestSlack prog.tags mm dw ∧
+      readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" =
+        readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzhead" :=
+  dmt_mid_reads0 hmid.1 hmid.2.2.1
 
 end Zlib.Proof.DeflateMainTrl

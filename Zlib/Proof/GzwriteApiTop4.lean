@@ -119,7 +119,7 @@ theorem gzwaSetpSpecs_zero : (gzwaSetpSpecs h userExt Zc Cc DP).toContracts "gz_
   simp [SpecEnv.toContracts, h1]
 
 /-- **`gzsetparams` body spec** from the narrowed tail `GzwaSetpTail3Hyp` (the `size` block, the stores). -/
-noncomputable def gzwaSetpSpec
+noncomputable def gzwaSetpSpec (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
     (HT3 : GzwaSetpTail3Hyp prog gEnv m0 os0 (gzwaSetpSpecs h userExt Zc Cc DP).toContracts) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzsetparams
       (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32I32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) :=
@@ -127,7 +127,7 @@ noncomputable def gzwaSetpSpec
     (fun q hq => by simp only [gzwriteTU_fn_gzsetparams, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl | rfl <;> rfl)
     rfl (fun _ _ _ _ hx => hx)
     (gzwa_setp_vc h userExt _ (gzwa_setp_tail h userExt Zc (gzwaSetpSpecs_err h userExt Zc Cc DP)
-      (gzwaSetpSpecs_zero h userExt Zc Cc DP) HT3))
+      (gzwaSetpSpecs_zero h userExt Zc Cc DP) HZr HT3))
 
 end
 
@@ -145,7 +145,8 @@ noncomputable def frozenGzwriteSpecsR4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (GzVprintfPre prog gEnv m0 os0) (FrozenGzVprintfPost prog gEnv m0 os0))
     (hCW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzclose_w
       (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
-    (hW3 : GzwwW3 prog gEnv)
+    (HPT : GzwaFrozenWriteTightHyp prog gEnv m0 os0) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
+    (HL : GzwaLowerRest prog gEnv m0 os0)
     (hW10 : GzwaZlibInvGap prog gEnv m0 os0)
     (DP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateParams
       (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0))
@@ -159,7 +160,7 @@ noncomputable def frozenGzwriteSpecsR4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
   frozenGzwriteSpecsR3 h userExt (gzInitSpecCWr h userExt hInit2) (gzZeroSpecCF h userExt hInit2 D R hLFO hFin)
     (gzCompSpecC2 h userExt hInit2 D R hLFO hFin) (gzwwCompF (gzCompSpecC2 h userExt hInit2 D R hLFO hFin))
-    (gzVacateSpecCF h userExt hInit2 D R hLFO hFin) hVP hCW hW3 hW10
-    (gzwaSetpSpec h userExt _ _ DP HTsp) (gzwaPutcSpecOf h userExt _ HRpc) hgzprintf
+    (gzVacateSpecCF h userExt hInit2 D R hLFO hFin) hVP hCW HPT HWr HL hW10
+    (gzwaSetpSpec h userExt _ _ DP HL.1 HTsp) (gzwaPutcSpecOf h userExt _ HRpc) hgzprintf
 
 end Zlib.Proof.GzwriteApi

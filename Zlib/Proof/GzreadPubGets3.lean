@@ -17,7 +17,7 @@ def GzrpGetsTail2Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stri
     HeapBlocksFreshFromLib m0 os0 gw.ownedList → OsStrerrorValid m0 m os (fun b => b ∈ gw.ownedList) →
     GzStrmMsgSafe prog.tags m os gw.gzBid →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
-    1 ≤ bv.toInt → Writable m (.ptr b o) (Int32.ofBitVec bv).toNatClampNeg →
+    GzrpGetsBuf m os gw b o bv →
     (strict = true → os.readBudget.isSome = true) →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzgets (GzrpGetsPost prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv]).onReturn →
@@ -128,10 +128,10 @@ theorem gzrp_gets_tail1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     {strict : Bool} {contracts : ContractEnv} {LA : LoopAnn}
     (H2 : GzrpGetsTail2Hyp prog gEnv m0 os0 strict contracts LA) :
     GzrpGetsTailHyp prog gEnv m0 os0 strict contracts LA := by
-  intro m os gw b o bv k hlib hgw hfresh hsv hsafe hmode hlen hwr hbud hk
+  intro m os gw b o bv k hlib hgw hfresh hsv hsafe hmode hbf hbud hk
   obtain ⟨_, hblk, ⟨_, _, _, hpath⟩, _, _, _, _, _, _, again, _, _, _, _, err, xh, _,
     _, _, _, _, _, f6, _, _, _, _, f11, f12, _⟩ := id hgw
-  have H2' := H2 m os gw b o bv k hlib hgw hfresh hsv hsafe hmode hlen hwr hbud hk
+  have H2' := H2 m os gw b o bv k hlib hgw hfresh hsv hsafe hmode hbf hbud hk
   unfold gzrpGetsTail at H2' ⊢
   dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzgets, gzrpGCfg] at H2' ⊢
   simp only [List.drop] at H2' ⊢

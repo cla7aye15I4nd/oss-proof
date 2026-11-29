@@ -24,7 +24,8 @@ def GzwaPutcFastHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contr
     (∃ blk, mA.blocks bid = some blk ∧ blk.kind = .stack ∧ blk.perm = .rw ∧ 1 ≤ blk.size) →
     FrozenGzWriteStepPost prog gEnv m0 os0 mA os gw m4 os4 gw4 →
     readIntField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
-    (∀ hv m5 os5 gw5, FrozenGzWriteStepPost prog gEnv m0 os0 mA os gw m5 os5 gw5 →
+    GzwaRest prog.tags m4 gw.gzBid →
+    (∀ hv m5 os5 gw5, FrozenGzWriteStepPost prog gEnv m0 os0 mA os gw m5 os5 gw5 → GzwaRest prog.tags m5 gw.gzBid →
       vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
         { regs := gzwaPutcRegsH gw.gzBid c hv, stack := [("buf", bid, gzwaPutcBufTy)], mem := m5, os := os5 }
         ((gzwaPutcTail).drop 1)) →
@@ -32,15 +33,15 @@ def GzwaPutcFastHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contr
       { regs := gzwaPutcRegs gw.gzBid c, stack := [("buf", bid, gzwaPutcBufTy)], mem := m4, os := os4 } gzwaPutcTail
 
 theorem gzwa_putc_szB {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler} (hW3 : GzwwW3 prog gEnv)
+    (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler} (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_write" = some Wc.spec.toCallContract)
     (HF : GzwaPutcFastHyp prog gEnv m0 os0 contracts) :
     GzwaPutcSzHyp prog gEnv m0 os0 contracts :=
-  fun m os gw c k bid mA m4 os4 gw4 hpre hk hslotA hinvA hbufA F hsk =>
-    HF m os gw c k bid mA m4 os4 gw4 hpre hk hslotA hinvA hbufA F hsk
-      (fun _ _ _ _ F5 => gzwa_putc_slow h hW3 Wc hctr hpre hk hslotA hinvA hbufA F5)
+  fun m os gw c k bid mA m4 os4 gw4 hpre hk hslotA hinvA hbufA F hsk hr =>
+    HF m os gw c k bid mA m4 os4 gw4 hpre hk hslotA hinvA hbufA F hsk hr
+      (fun _ _ _ _ F5 hr5 => gzwa_putc_slow h HWr Wc hctr hpre hk hslotA hinvA hbufA F5 hr5)
 
 section
 variable {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -73,13 +74,13 @@ theorem gzwaPutcSpecs_write : (gzwaPutcSpecs h userExt Zc Cc Wc).toContracts "gz
   simp [SpecEnv.toContracts, h1]
 
 /-- **`gzputc` body spec** from the narrowed fast-path obligation. -/
-noncomputable def gzwaPutcSpecF (hW3 : GzwwW3 prog gEnv)
+noncomputable def gzwaPutcSpecF (HZr : GzwaZeroRestHyp prog gEnv m0 os0) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
     (HF : GzwaPutcFastHyp prog gEnv m0 os0 (gzwaPutcSpecs h userExt Zc Cc Wc).toContracts) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzputc
       (GzwaPre prog gEnv m0 os0 0 GzwaExtraI32) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) :=
   gzwaPutcSpecOf h userExt (gzwaPutcSpecs h userExt Zc Cc Wc)
-    (gzwa_putc_rest h userExt Zc (gzwaPutcSpecs_err h userExt Zc Cc Wc) (gzwaPutcSpecs_zero h userExt Zc Cc Wc)
-      (gzwa_putc_szB h hW3 Wc (gzwaPutcSpecs_write h userExt Zc Cc Wc) HF))
+    (gzwa_putc_rest h userExt Zc (gzwaPutcSpecs_err h userExt Zc Cc Wc) (gzwaPutcSpecs_zero h userExt Zc Cc Wc) HZr
+      (gzwa_putc_szB h HWr Wc (gzwaPutcSpecs_write h userExt Zc Cc Wc) HF))
 
 end
 

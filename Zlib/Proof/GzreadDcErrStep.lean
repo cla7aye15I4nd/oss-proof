@@ -13,7 +13,7 @@ set_option maxRecDepth 200000
 (copy of `gzrd_gzError_step`, generalized in the code, message and allocation). -/
 theorem gzd_gzError_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {m : Mem} {os : OSState} {gw : GzWitness} (hstepL : GzReadStepPre prog gEnv m0 os0 m os gw)
-    {mS : Mem} (hro : ROExt m mS) {ev : BitVec 32} (hev : ev.toInt ≠ 0) {sb : BlockId}
+    {mS : Mem} (hro : ROExt m mS) {ev : BitVec 32} (hev : ev.toInt ≠ 0) (hevr : -5 ≤ ev.toInt ∧ ev.toInt ≤ 0) {sb : BlockId}
     {rv : Val} {m'' : Mem} {os'' : OSState}
     (hpo : GzErrorCorePost prog gEnv m0 os0 mS os [.ptr gw.gzBid 0, .int .i32 ev, .ptr sb 0] rv m'' os'') :
     ∃ gw', os'' = os ∧ FrozenGzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m'' os gw' ∧
@@ -48,7 +48,7 @@ theorem gzd_gzError_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     rw [readIntField?_congr_block prog.tags hSg]; exact hstepL.2.2.1
   have hsafeS : GzStrmMsgSafe prog.tags mS os gw.gzBid := hstepL.2.2.2.2.2.congr_block hSg rfl
   obtain ⟨nm, hos3, effG, hinv3, hnm, _, hpG, hpZ, hpF⟩ :=
-    gzErr_after_gzError h hlibS hinvS hstepL.2.2.2.1 hmodeS hev hpo
+    gzErr_after_gzError h hlibS hinvS hstepL.2.2.2.1 hmodeS hev hpo hevr
   subst os''
   have hnmF : ∀ b, nm = some b → (mS.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧ b ≠ os0.errnoBlk := by
     intro b hb; subst hb; exact hnm

@@ -96,7 +96,7 @@ theorem dmtTrlGz8_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst hdw
   have hok_s := zStreamLayoutOK_of_init h
   have hmid := hd.1.1
-  obtain ⟨_, _, Ftc, ⟨sblk, hsblk, _⟩, _, ⟨ti, hti⟩, _, Fsbo, _, _⟩ := dmt_ctx hpre hao hmu hlibc hmut hinv hinv3 hmid
+  obtain ⟨_, _, Ftc, ⟨sblk, hsblk, _⟩, _, ⟨ti, hti⟩, _, Fsbo, _, _⟩ := dmt_ctxL hpre hao hmu hlibc hmut hinv hinv3 hmid
   have hinvm := hmid.2.2.1
   have hxm := hmid.2.2.2.1
   have hlibm : LibGlobalsOk prog gEnv m0 os0 mm os := hmid.1.1.2.1

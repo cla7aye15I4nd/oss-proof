@@ -1,5 +1,6 @@
-import Zlib.Proof.GzreadApiInvW
+import Zlib.Proof.GzreadApiReadW
 import Zlib.Proof.GzlibCore
+import Zlib.Proof.GzreadWitnessUnique
 
 /-! # `gzgets`: the public bridge (`Zlib.Proof.GzreadPubGets1`)
 
@@ -11,10 +12,15 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib
   Zlib.Proof.GzreadApi Zlib.Proof.GzwriteApi
 set_option maxRecDepth 200000
 
-/-- The caller-buffer fact of the second `requires` clause. -/
-def gzrpGetsExtra (m : Mem) (args : List Val) : Prop :=
+/-- The caller-buffer facts: the second `requires` clause, the buffer apart from `errno` / the current
+`strerror` buffer, and apart from the handle's owned blocks. -/
+def gzrpGetsExtra (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (args : List Val) : Prop :=
   ∃ (file buf : Val) (bv : BitVec 32), args = [file, buf, .int .i32 bv] ∧
-    (file = .null ∨ buf = .null ∨ (Int32.ofBitVec bv) < 1 ∨ Writable m buf (Int32.ofBitVec bv).toNatClampNeg)
+    (file = .null ∨ buf = .null ∨ (Int32.ofBitVec bv) < 1 ∨ Writable m buf (Int32.ofBitVec bv).toNatClampNeg) ∧
+    DisjointFrom buf (fun b => b = os.errnoBlk ∨ os.strerrorBlk = some b) ∧
+    (∀ gw : GzWitness, file = .ptr gw.gzBid 0 → GzStateInv prog.tags gEnv m gw →
+      readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
+      DisjointFrom buf (fun b => b ∈ gw.ownedList))
 
 /-- `gzgets` returns `NULL` or the caller's buffer pointer. -/
 def gzrpGetsRetOk (args : List Val) (ret : Val) : Prop :=
@@ -22,7 +28,7 @@ def gzrpGetsRetOk (args : List Val) (ret : Val) : Prop :=
 
 /-- Body precondition / postcondition of `gzgets`. -/
 abbrev GzrpGetsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :=
-  GzraPreW gzrpGetsExtra 0 prog gEnv m0 os0
+  GzraPreWX (gzrpGetsExtra prog gEnv) 0 prog gEnv m0 os0
 abbrev GzrpGetsPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :=
   GzraPostW gzrpGetsRetOk 0 1 prog gEnv m0 os0
 
@@ -34,7 +40,7 @@ theorem gzrp_gzgets_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       (annotateCStmt cfgS gzreadTU_fn_gzgets.body) (annotateCStmt cfgT gzreadTU_fn_gzgets.body)
       (GzrpGetsPre prog gEnv m0 os0) (GzrpGetsPost prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzgets_contract := by
-  refine gzra_safe_of_bodyW (fi := 0) (bi := 1) hW10 h.prog_fns_gzgets rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzgets rfl
+  refine gzra_safe_of_bodyWX (fi := 0) (bi := 1) hW10 h.prog_fns_gzgets rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzgets rfl
     (fun q hq => by
       simp only [gzreadTU_fn_gzgets, List.mem_cons, List.not_mem_nil, or_false] at hq
       rcases hq with rfl | rfl | rfl <;> trivial)
@@ -49,10 +55,21 @@ theorem gzrp_gzgets_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     split at hcp
     · exact ⟨_, rfl, hcp.1.1⟩
     · exact False.elim hcp
-  · intro owned v m args hcp
+  · intro v owned m os args hInv hcp hdis
     dsimp only [gzgets_contract] at hcp
     split at hcp
-    · exact ⟨_, _, _, rfl, hcp.2⟩
+    · rename_i f b l
+      refine ⟨f, b, l, rfl, hcp.2, hdis b (by simp), fun gw hf hgw hmode => ?_⟩
+      obtain ⟨⟨hrd, hdo⟩, _⟩ := hcp
+      rcases hrd with hn | ⟨_, gb, hpb, hhas⟩
+      · subst hn; cases hf
+      subst hf
+      simp only [PtrBlock, Option.some.injEq] at hpb
+      subst hpb
+      obtain ⟨_, _, gw0, _, _, _, _, _, _, _, _, hgb, hgw0, hgw0_own, _⟩ := hInv.lookup_gz hhas
+      have e : gw0 = gw := GzStateInvBase.gzr_witness_unique hgw0 hgw hgb (by rw [hgb]; exact hmode)
+      subst e
+      exact fun x hx hm => hdo x hx (hgw0_own x hm)
     · exact False.elim hcp
   · intro owned v m args b hcp hb
     dsimp only [gzgets_contract] at hcp

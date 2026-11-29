@@ -36,7 +36,7 @@ theorem gzrp_errOk_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   | none => rw [hmg] at hmsg_m; exact Or.inl hmsg_m
   | some mb =>
     rw [hmg] at hmsg_m; obtain ⟨ml, ⟨mblk, hmb, hmk, hmp, _, _⟩, hml, hmf⟩ := hmsg_m
-    exact ⟨b2 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, ml, hml⟩
+    exact ⟨b2.1 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, ml, hml⟩
 
 /-- The step of `gz_error(state, Z_OK, NULL)` from a reached state. -/
 theorem gzrp_errOk_St {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -64,7 +64,7 @@ theorem gzrp_errOk_St {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
       | some mb0 =>
         exfalso; rw [hmg] at hmsg_m
         exact (hmn_e hme).elim (fun hn => by rw [hmsg_m.choose_spec.2.2] at hn; cases hn)
-          (fun hm4 => by rw [f11] at hm4; cases hm4; exact b2 (by simp [hmg]) rfl)
+          (fun hm4 => by rw [f11] at hm4; cases hm4; exact b2.1 (by simp [hmg]) rfl)
     | some mb =>
       obtain ⟨hmf2, _, _⟩ := hfr_e mb hme
       cases hmg : gw1.msg? with

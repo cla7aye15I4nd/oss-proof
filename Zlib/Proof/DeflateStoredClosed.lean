@@ -219,7 +219,4 @@ noncomputable def deflateStoredSpec0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
   ds_strengthenPre (deflateStoredSpec2 h userExt) (fun _ _ _ hp => ⟨ds_preW_of_pre0 hp.1, hp.2⟩)
     (fun hslot hp => ds_pre0S3_mono h hslot hp)
 
-#print axioms deflateStoredSpec
-#print axioms deflateStoredSpec0
-
 end Zlib.Proof

@@ -172,5 +172,11 @@ theorem dap_zlibInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         obtain ⟨b, hb, _⟩ := (hgz gw hgw).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
         have h1 := hgz_un gw hgw gw.gzBid (by simp [GzWitness.ownedList])
         exact heff.2.2.1 gw.gzBid (by simp [hb]) h1.1 h1.2 id) rfl)
+    (fun gw hgw => hInv.gzRest_of_blocks hmg hgw
+      (by
+        obtain ⟨b, hb, _⟩ := (hgz gw hgw).owned_heap gw.gzBid (by simp [GzWitness.ownedList])
+        have h1 := hgz_un gw hgw gw.gzBid (by simp [GzWitness.ownedList])
+        exact heff.2.2.1 gw.gzBid (by simp [hb]) h1.1 h1.2 id))
+    (noNewStreams (fun _ h => h))
 
 end Zlib.Proof.DeflateApiParams

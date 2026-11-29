@@ -270,6 +270,10 @@ theorem dmDispatch_ofH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   intro m mc m3 os sb soff flush st lf hpre hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm hd
   have hb' := hb m mc m3 os sb soff flush st lf hpre hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm hd
   subst hdw
+  have hlf3d : ∀ dw', DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw' →
+      readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt :=
+    fun dw' hi => by
+      have e := deflateStateInv_unique_de hinv3 hi; subst e; unfold readIntField?; rw [hrd]; simp
   have hsplit : dmDispStmtsH = [.ifStmt (match dmDispStmts.headD (.block []) with | .ifStmt c _ _ => c | _ => .lit 0)
       dmDispThenH none] := by rfl
   rw [hsplit]
@@ -324,8 +328,8 @@ theorem dmDispatch_ofH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · simp only [hf, bne_self_eq_false, Bool.false_eq_true, decide_false, ↓reduceIte, vcBranch, vcTruthy, dm_zero',
           not_true_eq_false, false_implies, true_and, not_false_eq_true, true_implies]
         first
-          | exact ⟨mm, dm_trl_of_skip hd hai' (Or.inl hf), rfl⟩
-          | (vc_steps4; exact ⟨mm, dm_trl_of_skip hd hai' (Or.inl hf), rfl⟩)
+          | exact ⟨mm, dm_trl_of_skip hd hai' (Or.inl hf) f1 hlf3d, rfl⟩
+          | (vc_steps4; exact ⟨mm, dm_trl_of_skip hd hai' (Or.inl hf) f1 hlf3d, rfl⟩)
       · have hf' := hf
         simp only [bne_iff_ne, ne_eq, hf, not_false_eq_true, decide_true, ↓reduceIte, vcBranch, vcTruthy, dm_one',
           not_true_eq_false, false_implies, and_true, true_implies]
@@ -346,8 +350,8 @@ theorem dmDispatch_ofH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         · simp only [hs6, ↓reduceIte, vcBranch, vcTruthy, dm_zero', not_true_eq_false, false_implies, true_and, not_false_eq_true, true_implies]
           have e6 := hs66.mp hs6; subst e6
           first
-            | exact ⟨mm, dm_trl_of_skip hd hai' (Or.inr hsv), rfl⟩
-            | (vc_steps4; exact ⟨mm, dm_trl_of_skip hd hai' (Or.inr hsv), rfl⟩)
+            | exact ⟨mm, dm_trl_of_skip hd hai' (Or.inr hsv) f1 hlf3d, rfl⟩
+            | (vc_steps4; exact ⟨mm, dm_trl_of_skip hd hai' (Or.inr hsv) f1 hlf3d, rfl⟩)
         · simp only [hs6, ↓reduceIte, vcBranch, vcTruthy, dm_one', not_true_eq_false, false_implies, and_true, not_false_eq_true, true_implies]
           exact hb' (Or.inr (Or.inr ⟨hf', by rw [hsv]; exact fun e => hs6 (hs66.mpr (Option.some.inj e))⟩))
     · simp only [hz2, ↓reduceIte, vcBranch, vcTruthy, dm_one', not_true_eq_false, false_implies, and_true, not_false_eq_true, true_implies]

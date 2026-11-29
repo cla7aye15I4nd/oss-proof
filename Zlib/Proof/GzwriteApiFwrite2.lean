@@ -25,6 +25,7 @@ def GzwaFwriteIfHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contr
     LibGlobalsOk prog gEnv m0 os0 m3 os →
     FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m3 os { gw with msg? := none } →
     readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some 0 →
+    GzwaRest prog.tags m3 gw.gzBid →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzfwrite (GzwaPost prog gEnv m0 os0 3 GzwaRetU64) m os
       [bufPtr, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0]).onReturn →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.typedef "z_size_t" (.int .u64)) k
@@ -40,7 +41,7 @@ def GzwaFwriteIfHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contr
 theorem gzwa_fwrite_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {contracts : ContractEnv} (HI : GzwaFwriteIfHyp prog gEnv m0 os0 contracts) :
     GzwaFwriteTailHyp prog gEnv m0 os0 contracts := by
-  intro m os gw bufPtr size nitems k m3 hpre hbufT hinv0 hmode hlib3 F he hk
+  intro m os gw bufPtr size nitems k m3 hpre hbufT hinv0 hmode hlib3 F he hrest3 hk
   dsimp only [gzwaFwriteTail, gzwriteTU_fn_gzfwrite, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, List.drop]
   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk, vcExprDiscard_assign_var_mk]
   dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
@@ -68,6 +69,6 @@ theorem gzwa_fwrite_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst hbv
   simp only [string_beq_eq_decide, decide_true, decide_false, ↓reduceIte, RegEnv.set, String.reduceEq,
     Bool.false_eq_true]
-  exact HI m os gw bufPtr size nitems k m3 hpre hbufT hinv0 hmode hlib3 F he hk
+  exact HI m os gw bufPtr size nitems k m3 hpre hbufT hinv0 hmode hlib3 F he hrest3 hk
 
 end Zlib.Proof.GzwriteApi

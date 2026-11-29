@@ -484,7 +484,7 @@ theorem HeadEntry.of_loopInvL {ctx : IfCtx} {n : Nat} {s : SymState} (h : IfLoop
   exact ⟨rv, sf, sv, ⟨hh.core, hh.inv, hh.ghost, hh.msg, hmo, hh.ret0 (by rw [hmo]; decide),
     hh.head_eq, IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2, hh.headIn hmo, hh.lf.2.1,
     Classical.byContradiction fun hne => absurd (hh.lf.1.1 hne) (by rw [hmo]; decide),
-    hh.lf.1.2.1, hh.lf.1.2.2⟩, hn⟩
+    hh.lf.1.2.1, hh.lf.1.2.2.1⟩, hn⟩
 
 /-! ## 4. Sequencing helper (local copy of `Infback.ib_seq1`) -/
 

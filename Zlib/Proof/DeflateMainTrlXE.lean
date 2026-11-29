@@ -93,9 +93,9 @@ theorem dmtTrlFinXE_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     hsr hf4 w hwm hwp m7 hem m8 hfp m9 hm9 hrd9 p9 hp9
   subst hdw
   have hmid := hd.1.1
-  obtain ⟨_, _, _, _, _, _, _, _, _, Fne⟩ := dmt_ctx hpre hao hmu hlibc hmut hinv hinv3 hmid
+  obtain ⟨_, _, _, _, _, _, _, _, _, Fne⟩ := dmt_ctxL hpre hao hmu hlibc hmut hinv hinv3 hmid
   have hinvm := hmid.2.2.1
-  obtain ⟨_, _, _, _, _, _, _, _, _, hslm, _⟩ := dmt_mid_reads hmid
+  obtain ⟨_, _, _, _, _, _, _, _, _, hslm, _⟩ := dmt_mid_readsL hmid
   obtain ⟨hl1, hT7⟩ := dmt_emit_local hinvm hslm hem
   have hstO : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have hinv7 := hl1.2.1

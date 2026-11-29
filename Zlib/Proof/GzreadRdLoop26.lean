@@ -66,7 +66,7 @@ theorem gzrd_pastWrite_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (fun _ => by
       obtain ⟨_, _, _, eof, _, _, _, he, _⟩ := hmr rfl
       exact ⟨eof, by unfold readIntField?; rw [hprF "eof" _ (by gz_schema_field_tac) (fun r hr => by rcases gzrdPastMr_mem hr with rfl <;> (dsimp only; decide))]; exact he, Or.inr he⟩)
-    ⟨fun r hr => by rcases gzrdPastMr_mem hr with rfl <;> (dsimp only; decide), b2⟩
+    ⟨fun r hr => by rcases gzrdPastMr_mem hr with rfl <;> (dsimp only; decide), b2.1⟩
     b3 b4 (fun sz hs => by rw [f3] at hs; cases hs; exact b5)
     ⟨b6, b7, b8, by simpa using b9, fun hm => by rw [hmode] at hm; cases hm⟩
     (fun hs0 => by
@@ -86,7 +86,7 @@ theorem gzrd_pastWrite_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       · refine Or.inr fun ob oblk hob hoblk => ?_
         rw [houtw] at hob; cases hob; rw [hout_m] at hoblk; cases hoblk
         exact ⟨xOff, hnext_eq.trans hxf, hxle, hbytes⟩)
-    (fun _ _ _ hm => by rw [hmode] at hm; cases hm)
+    (fun _ _ _ hm => by rw [hmode] at hm; cases hm) (herr_rng' := b2.2)
   have hmode' : readIntField? prog.tags mC (.ptr gwA.gzBid 0) "gz_state" "mode" = some 7247 := by
     unfold readIntField?
     rw [hprF "mode" _ (by gz_schema_field_tac) (fun r hr => by rcases gzrdPastMr_mem hr with rfl <;> (dsimp only; decide))]

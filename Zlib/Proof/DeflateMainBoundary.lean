@@ -19,6 +19,23 @@ def dmS (sb : BlockId) (soff : Int64) (flush : BitVec IntKind.i32.bits) (st : Bl
 def DMMid (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
   FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) mm os ∧
+  DeflateProgressG prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm ∧
+  DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw ∧
+  DMExtra prog gEnv m0 mm [.ptr sb soff, .int .i32 flush] ∧
+  readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt ∧
+  (readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0 → lf = flush.toInt →
+    flush.toInt ≠ 4 → readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "pending" = some 0 → False) ∧
+  (readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
+    readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666) ∧
+  (readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "status" = some 666 →
+    readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some 0) ∧
+  (DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3 →
+    DeflateMain.DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm)
+
+/-- `DMMid` with the progress clause relative to the entry `last_flush` (correction 33), for the trailer entry. -/
+def DMMidL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
+    (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
+  FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) mm os ∧
   DeflateProgressGL prog gEnv m3 [.ptr sb soff, .int .i32 flush] mm lf ∧
   DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw ∧
   DMExtra prog gEnv m0 mm [.ptr sb soff, .int .i32 flush] ∧
@@ -87,7 +104,7 @@ def DMDispPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem
 
 def DMTrlPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
-  DMMid prog gEnv m0 os0 m3 mm os sb soff flush dw lf ∧
+  DMMidL prog gEnv m0 os0 m3 mm os sb soff flush dw lf ∧
   (readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 113 ∨
     readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666) ∧
   (flush.toInt = 4 → readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some 666) ∧
@@ -134,5 +151,13 @@ def DMMidOf5 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
     ∀ m5, DM6St prog m4 m5 st → DeflateStateInv prog.tags gEnv m5 (.ptr sb soff) dw →
     readIntField? prog.tags m5 (.ptr st 0) "internal_state" "status" ≠ some 42 →
     DMGzPre prog gEnv m0 os0 m3 m5 os sb soff flush dw lf
+
+
+theorem DMMid.toL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState} {sb : BlockId}
+    {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int} (f0 : 0 ≤ flush.toInt)
+    (hlf3 : ∀ dw', DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw' →
+      readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt)
+    (h : DMMid prog gEnv m0 os0 m3 mm os sb soff flush dw lf) : DMMidL prog gEnv m0 os0 m3 mm os sb soff flush dw lf :=
+  ⟨h.1, DeflateProgressG.toL lf f0 hlf3 h.2.1, h.2.2⟩
 
 end Zlib.Proof

@@ -62,6 +62,7 @@ def GzwaWriteLenErrHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (co
   ∀ (m : Mem) (os : OSState) (gw : GzWitness) (bufPtr : Val) (len : BitVec 32) (k : ContPost) (m3 : Mem),
     GzStateInv prog.tags gEnv m gw → LibGlobalsOk prog gEnv m0 os0 m3 os →
     FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m3 os { gw with msg? := none } →
+    GzwaRest prog.tags m3 gw.gzBid →
     k.onReturn = (fnEntryPost gzwriteTU_fn_gzwrite (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) m os
       [.ptr gw.gzBid 0, bufPtr, .int .u32 len]).onReturn →
     vcStmtGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
@@ -83,13 +84,13 @@ private theorem gzwa_mem_clear_msg' {gw : GzWitness} {b : BlockId}
 
 /-- **`gzwrite` tail** (segment 3): `(int)len < 0` test, `return (int)gz_write(state, buf, len);`. -/
 theorem gzwa_write_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler} (hW3 : GzwwW3 prog gEnv)
+    (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler} (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_write" = some Wc.spec.toCallContract)
     (HE : GzwaWriteLenErrHyp prog gEnv m0 os0 contracts) :
     GzwaWriteTailHyp prog gEnv m0 os0 contracts := by
-  intro m os gw bufPtr len k m3 hpre hbufT hinv0 hmode hlib3 F he hk
+  intro m os gw bufPtr len k m3 hpre hbufT hinv0 hmode hlib3 F he hrest3 hk
   dsimp only [gzwaWriteTail, gzwriteTU_fn_gzwrite, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, List.drop]
   rw [vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk, vcExprR_binary_mk, vcExprR_cast_mk, vcExprR_var_mk]
   dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
@@ -105,7 +106,7 @@ theorem gzwa_write_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       simp only [Sem.cmpOrd, show (BitVec.ofInt 32 0).toInt = 0 from by decide, decide_eq_true_eq]; exact hneg
     rw [hc]
     refine vcBranch_int_ne_zero (by decide) ?_
-    exact HE m os gw bufPtr len _ m3 hinv0 hlib3 F hk
+    exact HE m os gw bufPtr len _ m3 hinv0 hlib3 F hrest3 hk
   · have hc : Sem.cmpOrd .lt (BitVec.ofInt 32 (len.toNat : Int)).toInt (BitVec.ofInt 32 0).toInt = false := by
       simp only [Sem.cmpOrd, show (BitVec.ofInt 32 0).toInt = 0 from by decide, decide_eq_false_iff_not]; exact hneg
     rw [hc]
@@ -143,7 +144,7 @@ theorem gzwa_write_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     -- the buffer facts of the contract, for the handle's own witness
     obtain ⟨_, file, hfile, hcase⟩ := hpre
     simp only [List.getElem?_cons_zero, Option.some.injEq] at hfile; subst hfile
-    rcases hcase with ⟨hn, _⟩ | ⟨gw', hgw', hinv', _, _, _, b', l', hargs', hdj, hrd⟩
+    rcases hcase with ⟨hn, _⟩ | ⟨gw', hgw', hinv', _, _, _, ⟨b', l', hargs', hdj, hrd⟩, _⟩
     · cases hn
     simp only [Val.ptr.injEq, and_true] at hgw'
     have hgg : gw' = gw := gzWitness_eq_of_inv hgw'.symm hinv' hinv0
@@ -171,8 +172,10 @@ theorem gzwa_write_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           · exact Or.inr (Or.inr h1)
           · exact Or.inr (Or.inr h1)))
         exact ⟨bb, off, blk, rfl, heq.trans hbm, hin, hby⟩
-    refine ⟨gzww_preT_of_pre hW3 ⟨{ gw' with msg? := none }, bufPtr, _, rfl, hstep3, hrd3, hdj3⟩, fun rv m4 os4 hpo => ?_⟩
+    have hpreT := gzwa_preT_of_rest ⟨{ gw' with msg? := none }, bufPtr, _, rfl, hstep3, hrd3, hdj3⟩ hrest3
+    refine ⟨hpreT, fun rv m4 os4 hpo => ?_⟩
     rw [Wc.post_eq] at hpo
+    have hrest4 := HWr m3 os gw'.gzBid bufPtr _ _ m4 os4 hpreT hpo hrest3
     obtain ⟨gw4, _, F4⟩ := hpo.2 { gw' with msg? := none } bufPtr _ rfl hstep3
     have Ff := gzw_frozenStepPost_trans F F4
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 64, rv = .int .u64 r := by
@@ -184,6 +187,6 @@ theorem gzwa_write_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dsimp only [SymState.exitFn, List.map]; rw [hfs]
     refine ⟨⟨_, rfl⟩, Or.inr ⟨gw'.gzBid, rfl, fun gw0 hb0 hi0 => ?_⟩⟩
     cases gzWitness_eq_of_inv hb0 hi0 hinv0
-    exact ⟨_, Ff⟩
+    exact ⟨_, Ff, hrest4⟩
 
 end Zlib.Proof.GzwriteApi

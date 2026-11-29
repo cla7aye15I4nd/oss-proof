@@ -55,7 +55,7 @@ theorem gzrd_copyWrite_base {tP : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {o
   have hskip_eq : readIntField? prog.tags mC (.ptr gwA.gzBid 0) "gz_state" "skip" = some 0 := by
     unfold readIntField?; rw [hprF "skip" _ (by gz_schema_field_tac) (fun r hr => by rcases gzrdCopyMr_mem hr with rfl <;> (dsimp only; decide))]; exact hsk
   have hcore := gzStateInvBase_of_gz_mut (tP := tP) (gw := gwA) (clearMsg := false) (wantN := want) (past' := past)
-      (skip' := 0) (err' := err) (xHaveN := hv - k) (xPos' := x + k)
+      (skip' := 0) (err' := err) (herr_rng' := b2.2) (xHaveN := hv - k) (xPos' := x + k)
     h hlib hinv hfresh (heff.congr_freed fun _ => by simp) rfl
     (fun r hr => by rcases gzrdCopyMr_mem hr with rfl <;> rfl) hdisj
     (by unfold readNatField?; rw [hprF "want" _ (by gz_schema_field_tac) (fun r hr => by rcases gzrdCopyMr_mem hr with rfl <;> (dsimp only; decide))]; exact f4)
@@ -66,7 +66,7 @@ theorem gzrd_copyWrite_base {tP : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (fun _ => by
       obtain ⟨_, _, _, eof, _, _, _, he, _⟩ := hmr rfl
       exact ⟨eof, by unfold readIntField?; rw [hprF "eof" _ (by gz_schema_field_tac) (fun r hr => by rcases gzrdCopyMr_mem hr with rfl <;> (dsimp only; decide))]; exact he, Or.inr he⟩)
-    ⟨fun r hr => by rcases gzrdCopyMr_mem hr with rfl <;> (dsimp only; decide), b2⟩
+    ⟨fun r hr => by rcases gzrdCopyMr_mem hr with rfl <;> (dsimp only; decide), b2.1⟩
     b3 b4 (fun sz hs => by rw [f3] at hs; cases hs; exact b5)
     ⟨Int.le_refl _, by omega, by omega, by cases tP <;> simp only [Bool.false_eq_true, ↓reduceIte] at hbase ⊢ <;> omega,
       fun hm => by rw [hmode] at hm; cases hm⟩

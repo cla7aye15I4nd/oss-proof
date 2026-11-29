@@ -90,12 +90,12 @@ def GzwwSmallBodyHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cont
       vcStmtGen true prog zlibPointerConfig contracts prog.globalEnv (.typedef "z_size_t" (.int .u64)) kk
         { regs := gzwwRegs gw.gzBid b l len roomV .undef, stack := [], mem := mm, os := oss } (gzwwSmallBody L)
 
-theorem gzww_small_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (hW3 : GzwwW3 prog gEnv)
+theorem gzww_small_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {contracts : ContractEnv} {L : Nat → Option LoopAnn}
     (hl0 : L 0 = some (gzwwSmallAnn prog.tags (GzwwSmallP prog gEnv m0 os0)))
     (HB : GzwwSmallBodyHyp prog gEnv m0 os0 contracts L) :
     GzwwBranchHyp true prog gEnv m0 os0 contracts L := by
-  intro m os gw bufPtr len m2 os2 gw2 xPos roomV sz hpre hlen hstep F2 hsz hpos hlt hsk hp hx0 hroom k hk hJ
+  intro m os gw bufPtr len m2 os2 gw2 xPos roomV sz hpre hlen hstep F2 hsz hpos hlt hsk hp hx0 hroom k hk hJ htight2
   simp only [↓reduceIte] at hlt ⊢
   refine gzww_small_loop hl0 hJ ?_ (HB m os gw bufPtr len m2 os2 gw2 roomV hstep F2 k hk)
   obtain ⟨⟨gwE, bE, lE, hargs, hsE, hrd, hdis⟩, _⟩ := hpre
@@ -117,6 +117,6 @@ theorem gzww_small_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     ⟨bb, off, hbp, hoffb.1, hoffb.2, by rw [hbp]; simp⟩, hrd2, fun gwM hgM hpM => ?_⟩
   have e : gwM = gw2 := gzww_gw_unique hpM.2.1 F2.1.2.2.2.2.2.1 (hgM.trans hb2.symm) hpM.2.2.1
   subst e
-  exact ⟨gwM, hgM, gzw_frozenStep_refl hpM, by rw [← hgM]; exact gzww_tight_of_step hW3 hpM, hdis2⟩
+  exact ⟨gwM, hgM, gzw_frozenStep_refl hpM, by first | exact htight2 | (rw [hb2]; exact htight2), hdis2⟩
 
 end Zlib.Proof.GzwriteWr

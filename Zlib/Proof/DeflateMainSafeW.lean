@@ -77,7 +77,7 @@ noncomputable def deflateSpecW_of_tail20 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (hgz : DMGzStates h userExt B) (hc : DMDBCall h userExt B) (hi : DMDBIfs h userExt B)
     (htrl : DMTrailer h userExt B) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0) :=
   deflateSpecW_of_tail18 h userExt B hx hgz (dmDispBody_of h userExt B hc hi) htrl
 
 /-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail20`, plus `DeflateSafeOblW2`. -/
@@ -98,7 +98,7 @@ noncomputable def deflateSpecW_of_tail21 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (hgz : DMGzStates h userExt B) (hc : DMDBCall h userExt B) (h23 : DMDBIf23 h userExt B)
     (htrl : DMTrailer h userExt B) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0) :=
   deflateSpecW_of_tail20 h userExt B hx hgz hc (dmDBIfs_of h userExt B h23) htrl
 
 /-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail21`, plus `DeflateSafeOblW2`. -/
@@ -119,7 +119,7 @@ noncomputable def deflateSpecW_of_tail22 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (hgz : DMGzStates h userExt B) (hc : DMDBCall h userExt B) (hr : DMDBRet B) (h3 : DMDBIf3 h userExt B)
     (htrl : DMTrailer h userExt B) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0) :=
   deflateSpecW_of_tail21 h userExt B hx hgz hc (dmDBIf23_of h userExt B hr h3) htrl
 
 /-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail22`, plus `DeflateSafeOblW2`. -/
@@ -141,7 +141,7 @@ noncomputable def deflateSpecW_of_tail23 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (hgz : DMGzStates h userExt B) (hc : DMDBCall h userExt B) (hr : DMDBRet B) (hd : DMDBDone h userExt B)
     (hf : DMDBFinDone B) (htrl : DMTrailer h userExt B) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0) :=
   deflateSpecW_of_tail22 h userExt B hx hgz hc hr (dmDBIf3_of h userExt B hd hf) htrl
 
 /-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail23`, plus `DeflateSafeOblW2`. -/
@@ -163,7 +163,7 @@ noncomputable def deflateSpecW_of_tail24 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (hgz : DMGzStates h userExt B) (hc : DMDBCall h userExt B) (hr : DMDBRet B) (hd : DMDBDone h userExt B)
     (hf : DMDBFinDone B) (htrl : DMTrailer h userExt B) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0) :=
   deflateSpecW_of_tail23 h userExt B (dmInitExits_of h hx) hgz hc hr hd hf htrl
 
 /-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail24`, plus `DeflateSafeOblW2`. -/
@@ -185,7 +185,7 @@ noncomputable def deflateSpecW_of_tail25 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (hgz : DMGzStates h userExt B) (hc : DMDBCall h userExt B) (hr : DMDBRet B) (hd : DMDBDone h userExt B)
     (hf : DMDBFinDone B) (htrl : DMTrailer h userExt B) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0) :=
   deflateSpecW_of_tail24 h userExt B (dmInitExits2_of h hx) hgz hc hr hd hf htrl
 
 /-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail25`, plus `DeflateSafeOblW2`. -/
@@ -207,7 +207,7 @@ noncomputable def deflateSpecW_of_tail26 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (hgz : DMGzStates h userExt B) (hp : DMDBPre B) (hr : DMDBRet B) (hd : DMDBDone h userExt B)
     (hf : DMDBFinDone B) (htrl : DMTrailer h userExt B) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0) :=
   deflateSpecW_of_tail25 h userExt B hx hgz (dmDBCall_of h userExt B hp) hr hd hf htrl
 
 /-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail26`, plus `DeflateSafeOblW2`. -/
@@ -229,7 +229,7 @@ noncomputable def deflateSpecW_of_tail27 {prog : Prog} {gEnv : Env} {m0 : Mem} {
     (hgz : DMGzStates h userExt B) (g6 : DMDBGapC6 prog gEnv m0 os0) (g8 : DMDBGapC8 prog gEnv m0 os0)
     (hr : DMDBRet B) (hd : DMDBDone h userExt B) (hf : DMDBFinDone B) (htrl : DMTrailer h userExt B) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
-      (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWFT prog gEnv m0 os0) :=
   deflateSpecW_of_tail26 h userExt B hx hgz (dmDBPre_of h B g6 g8) hr hd hf htrl
 
 /-- The `deflate_safe` field; remaining: as `deflateSpecW_of_tail27`, plus `DeflateSafeOblW2`. -/

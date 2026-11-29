@@ -57,13 +57,13 @@ theorem gzwa_vcBinary_u64_div {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {
   rw [e, BitVec.ofInt_natCast]; exact hk
 
 theorem gzwa_fwrite_if {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hW3 : GzwwW3 prog gEnv)
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_write" = some Wc.spec.toCallContract)
     (hlu_e : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract) :
     GzwaFwriteIfHyp prog gEnv m0 os0 contracts := by
-  intro m os gw bufPtr size nitems k m3 hpre hbufT hinv0 hmode hlib3 F he hk
+  intro m os gw bufPtr size nitems k m3 hpre hbufT hinv0 hmode hlib3 F he hrest3 hk
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   have F0 := F
   obtain ⟨⟨hlib3', _, _, _, _, hinv3, hmode3, hfresh3, _, hsv3, _, hfp, _, _, hms3⟩, _⟩ := F0
@@ -72,11 +72,11 @@ theorem gzwa_fwrite_if {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpost0 : ∀ r : BitVec 64, GzwaPost prog gEnv m0 os0 3 GzwaRetU64 m os
       [bufPtr, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] (.int .u64 r) m3 os :=
     fun r => ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => by
-      cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, F⟩⟩⟩
+      cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, F, hrest3⟩⟩⟩
   -- the user buffer
   obtain ⟨_, file, hfile, hcase⟩ := hpre
   simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hfile; subst hfile
-  rcases hcase with ⟨hn, _⟩ | ⟨gw', hgw', hinv', _, _, _, b', s', n', hargs', hdj, hrd⟩
+  rcases hcase with ⟨hn, _⟩ | ⟨gw', hgw', hinv', _, _, _, ⟨b', s', n', hargs', hdj, hrd⟩, _⟩
   · cases hn
   simp only [Val.ptr.injEq, and_true] at hgw'
   have hgg : gw' = gw := gzWitness_eq_of_inv hgw'.symm hinv' hinv0
@@ -169,9 +169,10 @@ theorem gzwa_fwrite_if {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [gzwa_coerce_write64 Wc gw'.gzBid hbufT (nitems * size)]
     dsimp only
     rw [Wc.pre_eq]
-    refine ⟨gzww_preT_of_pre hW3 ⟨{ gw' with msg? := none }, bufPtr, _, rfl, hstep3, hrd3, hdj3⟩,
-      fun rv m4 os4 hpo => ?_⟩
+    have hpreT := gzwa_preT_of_rest ⟨{ gw' with msg? := none }, bufPtr, _, rfl, hstep3, hrd3, hdj3⟩ hrest3
+    refine ⟨hpreT, fun rv m4 os4 hpo => ?_⟩
     rw [Wc.post_eq] at hpo
+    have hrest4 := HWr m3 os gw'.gzBid bufPtr _ _ m4 os4 hpreT hpo hrest3
     obtain ⟨gw4, _, F4⟩ := hpo.2 { gw' with msg? := none } bufPtr _ rfl hstep3
     have Ff := gzw_frozenStepPost_trans F F4
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 64, rv = .int .u64 r := by
@@ -187,7 +188,7 @@ theorem gzwa_fwrite_if {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dsimp only [SymState.exitFn, freeStack_nil, List.map]
     rw [hk, hfs]
     exact ⟨⟨_, rfl⟩, Or.inr ⟨gw'.gzBid, rfl, fun gw0 hb0 hi0 => by
-      cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, Ff⟩⟩⟩
+      cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, Ff, hrest4⟩⟩⟩
   -- `if (size && len / size != nitems) { gz_error(...); return 0; }`
   dsimp only [gzwaFwriteTail2, gzwriteTU_fn_gzfwrite, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, List.drop]
   rw [vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk, vcExprR_logAnd_mk, vcExprR_var_mk]
@@ -248,11 +249,11 @@ theorem gzwa_fwrite_if {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [gzwa_coerce_gz_error h userExt gw'.gzBid sb]
   dsimp only
   rw [(gz_errorCoreSpec h userExt).pre_eq]
-  obtain ⟨Hpre, Hpost⟩ := gzwa_errLit_step h hstep3 (ev := BitVec.ofInt 32 (-2)) (by decide)
+  obtain ⟨Hpre, Hpost⟩ := gzwa_errLit_step h hstep3 (ev := BitVec.ofInt 32 (-2)) (by decide) (by decide)
     "request does not fit in a size_t" (by decide) (by decide) sb hle base
   refine ⟨Hpre, fun rv m4 os4 hpo => ?_⟩
   rw [(gz_errorCoreSpec h userExt).post_eq] at hpo
-  obtain ⟨hos4, nm, F4, _⟩ := Hpost rv m4 os4 hpo
+  obtain ⟨hos4, nm, F4, _, hR4⟩ := Hpost rv m4 os4 hpo
   subst os4
   have Ff := gzw_frozenStepPost_trans F F4
   try dsimp only
@@ -262,6 +263,6 @@ theorem gzwa_fwrite_if {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [hk]
   try rw [hfs]
   exact ⟨⟨_, rfl⟩, Or.inr ⟨gw'.gzBid, rfl, fun gw0 hb0 hi0 => by
-    cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, Ff⟩⟩⟩
+    cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, Ff, hR4 hrest3⟩⟩⟩
 
 end Zlib.Proof.GzwriteApi

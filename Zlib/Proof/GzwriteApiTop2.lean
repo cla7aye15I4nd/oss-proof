@@ -64,7 +64,7 @@ noncomputable def frozenGzwriteSpecsR2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (GzVprintfPre prog gEnv m0 os0) (FrozenGzVprintfPost prog gEnv m0 os0))
     (hCW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzclose_w
       (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
-    (hW3 : GzwwW3 prog gEnv)
+    (HWr : GzwaWriteRestHyp prog gEnv m0 os0) (HL : GzwaLowerRest prog gEnv m0 os0)
     (hW10 : GzwaZlibInvGap prog gEnv m0 os0)
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
@@ -82,10 +82,10 @@ noncomputable def frozenGzwriteSpecsR2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hgzprintf : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzprintf_contract) :
     FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
   frozenGzwriteSpecsB h userExt I Z CF hW hV hVP hCW hW10
-    (gzwaFlushSpecC h userExt Zc Cc)
+    (gzwaFlushSpecC h userExt Zc Cc HL)
     Bputc
     Bsetp
-    (gzwaWriteSpecC h userExt hW3 Wc)
+    (gzwaWriteSpecC h userExt HWr Wc)
     (gzwaSpecOfVC (gzwaWriteSpecs h userExt Wc) gzwriteTU_fn_gzfwrite {} h.prog_fns_gzfwrite
       (fun q hq => by simp only [gzwriteTU_fn_gzfwrite, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl | rfl | rfl <;> rfl)
       rfl (fun file own args hslot hx => gzwa_extraFwrite_mono file own args hslot hx)

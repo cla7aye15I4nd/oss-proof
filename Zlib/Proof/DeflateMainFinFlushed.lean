@@ -124,8 +124,31 @@ theorem dmFinErrFlushed_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   vc_steps
   have hP := dmFinFlushPost h m mc m3 m4 os sb soff flush dw0.stBid lf dw0 hpre0 hx f1 f2 hao hmu hlibc hmut hrd rfl
     hinv hinv3 ⟨p, hp, hp0⟩ hob hfp0 m1 _ _ sh1 hcomp hmsgv hmsgok hlib1 hst4I
+  have hlf3' : ∀ dw', DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw' →
+      readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt :=
+    fun dw' hi => by
+      have e := deflateStateInv_unique_de hinv3 hi; subst e; unfold readIntField?; rw [hrd]; simp
+  obtain ⟨⟨_, _, _, sp9, sb9, soff9, dw9, _, _, _, _, _, _, _, _, ha9, hp9, hiA9, hiB9, _, _, hfldFP, _⟩, _⟩ := id hfp0
+  injection ha9 with e9 _; subst e9; injection hp9 with e9 e10; subst e9 e10
+  have e11 := deflateStateInv_unique_de hinv3 hiA9; subst e11
+  obtain ⟨b4, hb4, _⟩ := hiB9.owned_heap dw0.stBid hstO
+  have hS14 : m1.blocks dw0.stBid = m4.blocks dw0.stBid := dm_msgw_blk sh1 (Ne.symm hsbne) (by simp [hb4])
+  have hX := dmXEC_fld (prog := prog) (gEnv := gEnv) (m := m3) (m' := m1)
+    (args := [.ptr sb soff, .int .i32 flush]) (ret := .int .i32 (BitVec.ofInt IntKind.i32.bits (-(BitVec.ofInt IntKind.i32.bits 5).toInt)))
+    (fun sb' soff' fl' dw' ha hi fld hfld => by
+      obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+      have e := deflateStateInv_unique_de hinv3 hi; subst e
+      rw [readField?_congr_block _ hS14]
+      exact hfldFP fld (by simp at hfld ⊢; rcases hfld with rfl | rfl | rfl | rfl <;> decide))
+    (fun _ _ _ r dw' aO' ha _ _ hi _ _ => by
+      obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+      have e := deflateStateInv_unique_de hinv3 hi; subst e
+      have e2 : readIntField? prog.tags m1 (.ptr dw0.stBid 0) "internal_state" "last_flush" =
+          readIntField? prog.tags m3 (.ptr dw0.stBid 0) "internal_state" "last_flush" := by
+        unfold readIntField?; rw [readField?_congr_block _ hS14, hfldFP _ (by decide)]
+      rw [e2, hlf3' dw0 hinv3]; simp; omega)
   first
-    | exact ⟨⟨by decide, by decide⟩, hP⟩
-    | exact hP
+    | exact ⟨⟨by decide, by decide⟩, ⟨hP.1, DeflateXCL0.toL f1 hlf3' hP.2⟩, hX⟩
+    | exact ⟨⟨hP.1, DeflateXCL0.toL f1 hlf3' hP.2⟩, hX⟩
 
 end Zlib.Proof

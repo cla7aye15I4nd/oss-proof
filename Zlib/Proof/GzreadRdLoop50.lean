@@ -51,7 +51,7 @@ theorem gzrd_haveZero_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (r.2.2 ≤ 96 ∨ 112 ≤ r.2.1) ∧ (r.2.2 ≤ 136 ∨ 144 ≤ r.2.1) ∧ (r.2.2 ≤ 148 ∨ 248 ≤ r.2.1) := by
     intro r hr; rcases gzrdHaveMr_mem hr with rfl <;> (dsimp only; decide)
   have hcore := gzStateInvBase_of_gz_mut (tP := false) (gw := gwA) (clearMsg := false) (wantN := want) (past' := past)
-      (skip' := skip0) (err' := err) (xHaveN := 0) (xPos' := xPos)
+      (skip' := skip0) (err' := err) (herr_rng' := b2.2) (xHaveN := 0) (xPos' := xPos)
     h hlib hinv hfresh (heff.congr_freed fun _ => by simp) rfl
     (fun r hr => by rcases gzrdHaveMr_mem hr with rfl <;> rfl) hdisj
     (by unfold readNatField?; rw [hprF "want" _ (by gz_schema_field_tac) (fun r hr => by rcases gzrdHaveMr_mem hr with rfl <;> (dsimp only; decide))]; exact f4)
@@ -62,7 +62,7 @@ theorem gzrd_haveZero_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun _ => by
       obtain ⟨_, _, _, eof, _, _, _, he, _⟩ := hmr rfl
       exact ⟨eof, by unfold readIntField?; rw [hprF "eof" _ (by gz_schema_field_tac) (fun r hr => by rcases gzrdHaveMr_mem hr with rfl <;> (dsimp only; decide))]; exact he, Or.inr he⟩)
-    ⟨fun r hr => by rcases gzrdHaveMr_mem hr with rfl <;> (dsimp only; decide), b2⟩
+    ⟨fun r hr => by rcases gzrdHaveMr_mem hr with rfl <;> (dsimp only; decide), b2.1⟩
     b3 b4 (fun sz hs => by rw [f3] at hs; cases hs; exact b5)
     ⟨b6, b7, by have := hx0 xPos f13; omega, by simp only [Bool.false_eq_true, ↓reduceIte]; omega,
       fun hm => by rw [hmode] at hm; cases hm⟩

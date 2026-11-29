@@ -273,14 +273,29 @@ def DMDBRetMeas {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt :
         (deflateEmitTuple prog.tags m3 dw aI flush.toInt)) ∧
       (aO' = 0 → aO ≥ 8 → Tuple5Lt (deflateEmitTuple prog.tags m3' dw aI' flush.toInt)
         (deflateEmitTuple prog.tags m3 dw aI flush.toInt))) ∧
-    DeflateXCL prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 0) m3' lf
+    DeflateXCL0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 0) m3' lf
+
+/-- Named hypothesis: the extra consumer clauses at the `need_more` / `finish_started` return
+(proved: `dmDBRetXE_of`, from the block-post `sym_next` clause). -/
+def DMDBRetXE {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
+    (B : DeflateBlockFns prog gEnv m0 os0 userExt) : Prop :=
+  ∀ m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 a m3',
+    DMDBEnv prog gEnv m0 os0 m mc m3 os sb soff flush st lf dw mm →
+    DMDBCallOut B mm os st flush m1 os1 bs → DMDBSt2 prog m1 m2 st bs → (bs.toNat = 0 ∨ bs.toNat = 2) →
+    readNatField? prog.tags m2 (.ptr sb soff) "z_stream_s" "avail_out" = some a →
+    ((a = 0 ∧ MemMutRange m2 m3' st 76 80 ∧
+      readField? prog.tags m3' (.ptr st 0) "internal_state" "last_flush" = some (.int .i32 (-1))) ∨
+     (a ≠ 0 ∧ m3' = m2)) →
+    DeflateMain.DeflateXExtraC prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 0) m3'
 
 theorem dmDBRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hM : DMDBRetMeas B) : DMDBRet B := by
+    {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (hM : DMDBRetMeas B)
+    (hXE : DMDBRetXE B) : DMDBRet B := by
   intro m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 a m3' E hco h2 hb02 ha hlf
   have hM' := hM m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 a m3' E hco h2 hb02 ha hlf
+  have hXE' := hXE m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 a m3' E hco h2 hb02 ha hlf
   obtain ⟨hsbo, hne, hfresh, hsbp3, hwr3, hin3, hrd3, hin3', hao3⟩ := dm_db_m3 E
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hdw, _, hinv3, hd, _⟩ := E
+  obtain ⟨_, _, f0, _, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, _⟩ := E
   subst hdw
   obtain ⟨⟨hpo, _, hinvm, _⟩, _⟩ := hd
   obtain ⟨hsbpm, hobw, hdO, hdI⟩ := dm_mm_facts hpo hinv3 hsbp3 hwr3 hin3'
@@ -303,7 +318,11 @@ theorem dmDBRet_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
     (readNatField?_congr_block _ hsb).trans u_ao
   have hr0 : bs.toNat = 0 → bs.toInt = 0 := fun e => by have := dm_u32_toInt e (by decide); simpa using this
   have hr2 : bs.toNat = 2 → bs.toInt = 2 := fun e => by have := dm_u32_toInt e (by decide); simpa using this
-  refine ⟨dm_compose_in 0 hpo hinv3 hwr3 hin3 hrd3 S ?_, hM'.2⟩
+  have hlf3 : ∀ dw', DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw' →
+      readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt :=
+    fun dw' hi => by
+      have e := deflateStateInv_unique_de hinv3 hi; subst e; unfold readIntField?; rw [hrd]; simp
+  refine ⟨⟨dm_compose_in 0 hpo hinv3 hwr3 hin3 hrd3 S ?_, DeflateXCL0.toL f0 hlf3 hM'.2⟩, hXE'⟩
   intro aI aI' aO aO' wrap0 hd0 s_ai s_ao t_ai t_ao _ hgz
   rw [v_ai] at t_ai; injection t_ai with t_ai; subst t_ai
   rw [v_ao] at t_ao; injection t_ao with t_ao; subst t_ao

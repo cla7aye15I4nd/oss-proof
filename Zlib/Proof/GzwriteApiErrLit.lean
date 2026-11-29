@@ -16,7 +16,8 @@ theorem gzwa_err_after {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (hfresh : HeapBlocksFreshFromLib m0 os0 gw.ownedList)
     (hmode : readIntField? prog.tags m'' (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153)
     (hev : ev.toInt ≠ 0)
-    (hG : GzErrorCorePost prog gEnv m0 os0 m'' os'' [.ptr gw.gzBid 0, .int .i32 ev, .ptr sb 0] rv m3 os3) :
+    (hG : GzErrorCorePost prog gEnv m0 os0 m'' os'' [.ptr gw.gzBid 0, .int .i32 ev, .ptr sb 0] rv m3 os3)
+    (hevr : -5 ≤ ev.toInt ∧ ev.toInt ≤ 0 := by decide) :
     ∃ nm : Option BlockId, os3 = os'' ∧
       OSLocalEffect m'' m3 os'' os'' [(gw.gzBid, 120, 136)] (fun _ => False) (fun b => nm = some b)
         (fun b => gw.msg? = some b) ∧
@@ -57,7 +58,7 @@ theorem gzwa_err_after {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       | none =>
         rcases hmn hmb with h1 | h1
         · rw [hmf] at h1; cases h1
-        · rw [f11] at h1; cases h1; exact absurd rfl (b2 (by simp [hgm]))
+        · rw [f11] at h1; cases h1; exact absurd rfl (b2.1 (by simp [hgm]))
       | some mb2 =>
         obtain ⟨hmf2, _⟩ := hfr mb2 hmb
         rw [hmf] at hmf2; cases hmf2; rfl
@@ -93,6 +94,13 @@ theorem gzwa_err_after {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       · rw [h1]; exact hev
       · rw [h1]; decide
     | some _ => rw [(hs1 (by simp [hn])).1]; exact hev
+  have herng : -5 ≤ e' ∧ e' ≤ 0 := by
+    cases hn : msgBid'? with
+    | none =>
+      rcases hs2 hn with h1 | h1
+      · rw [h1]; exact hevr
+      · rw [h1]; decide
+    | some _ => rw [(hs1 (by simp [hn])).1]; exact hevr
   have hxh : readNatField? prog.tags m3 (.ptr gw.gzBid 0) "gzFile_s" "have" = some xHave :=
     readNatField?_of_field_eq (hpX "have" (by simp)) f12
   have hxp : readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPos :=
@@ -123,7 +131,7 @@ theorem gzwa_err_after {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       obtain ⟨blk2, hb2, _, hlt, _⟩ := strlenAt_spec hsl'
       rw [hb'] at hb2; cases hb2
       exact ⟨ml', ⟨mblk', hb', hk', hp', by simp at hlt; omega, mblk'.alignPos⟩, hsl', hms⟩
-  have hinv3 := gzStateInvBase_of_gz_mut_msg (tP := true) (nm := msgBid'?) (fr := fun b => gw.msg? = some b)
+  have hinv3 := gzStateInvBase_of_gz_mut_msg (tP := true) (herr_rng' := herng) (nm := msgBid'?) (fr := fun b => gw.msg? = some b)
     (past' := past) (skip' := skip) (err' := e') (xPos' := xPos) (wantN := want) (xHaveN := xHave)
     h hlib hinv0 hfresh heff (fun _ h => h) rfl (fun r hr => by simp only [List.mem_singleton] at hr; subst hr; rfl)
     (fun r hr => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; omega)
@@ -221,6 +229,7 @@ to `{gw with msg? := nm}` with `err ≠ 0`. -/
 theorem gzwa_errLit_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {m : Mem} {os : OSState} {gw : GzWitness}
     (hstep : GzWriteStepPre prog gEnv m0 os0 m os gw) {ev : BitVec 32} (hev : ev.toInt ≠ 0)
+    (hevr : -5 ≤ ev.toInt ∧ ev.toInt ≤ 0)
     (str : String) (hsz : str.utf8ByteSize + 1 < ptrDiffLimit)
     (hnz : ∀ i < str.utf8ByteSize, (str.toUTF8[i]?).getD 0 ≠ 0)
     (sb : BlockId) (hle : m.nextBlock ≤ sb) (base : UInt64) :
@@ -230,7 +239,8 @@ theorem gzwa_errLit_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         [.ptr gw.gzBid 0, .int .i32 ev, .ptr sb 0] rv m3 os3 →
         os3 = os ∧ ∃ nm : Option BlockId,
           FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m3 os { gw with msg? := nm } ∧
-          ∃ e', readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some e' ∧ e' ≠ 0 := by
+          (∃ e', readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some e' ∧ e' ≠ 0) ∧
+          (GzwaRest prog.tags m gw.gzBid → GzwaRest prog.tags m3 gw.gzBid) := by
   obtain ⟨hlib, hinv, hmode, hfresh, hstr, _⟩ := hstep
   have hro := allocAt_strLit_roExt hle base str hsz
   have heffA : OSLocalEffect m (gzwaLitMem m sb hle base str hsz) os os [] (fun _ => False) (fun _ => False)
@@ -275,7 +285,7 @@ theorem gzwa_errLit_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       | none => rw [hmg] at hmsg_m; exact Or.inl hmsg_m
       | some mb =>
         rw [hmg] at hmsg_m; obtain ⟨ml, ⟨mblk, hmb, hmk, hmp, _, _⟩, hml, hmf⟩ := hmsg_m
-        exact ⟨b2 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, ml, hml⟩
+        exact ⟨b2.1 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, ml, hml⟩
     · have hown_live : ∀ b ∈ gw.ownedList, ∃ blk, m.blocks b = some blk := fun b hb => by
         obtain ⟨blk, hbm, _⟩ := hinv.owned_heap b hb; exact ⟨blk, hbm⟩
       intro b hb hbad
@@ -285,9 +295,9 @@ theorem gzwa_errLit_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · obtain ⟨blk, hbm⟩ := hown_live gw.pathBid (by simp [GzWitness.ownedList]); exact hlive_ne _ _ hbm e.symm
       · obtain ⟨blk, hbm⟩ := hown_live sb (by simp [GzWitness.ownedList, e]); exact hlive_ne _ _ hbm rfl
       · obtain ⟨eb, heb, _⟩ := hlib.2.2.errnoValid; exact hlive_ne _ _ heb e.symm
-  · obtain ⟨nm, hos3, heffE, hinv3, hnmF, herr3, hpG, _, _⟩ := gzwa_err_after h hlibL hinvL hfresh hmodeL hev hG
+  · obtain ⟨nm, hos3, heffE, hinv3, hnmF, herr3, hpG, _, _⟩ := gzwa_err_after h hlibL hinvL hfresh hmodeL hev hG hevr
     subst os3
-    refine ⟨rfl, nm, ?_, herr3⟩
+    refine ⟨rfl, nm, ?_⟩
     have hnd := hinv.1
     have hmsg_own : ∀ b, gw.msg? = some b → b ∈ gw.ownedList := fun b hb => by simp [GzWitness.ownedList, hb]
     have hgz_own : gw.gzBid ∈ gw.ownedList := by simp [GzWitness.ownedList]
@@ -333,6 +343,7 @@ theorem gzwa_errLit_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       heff.2.2.2.2.1 b hs (fun ht => hng (hT b ht)) id hnm hne (fun _ => rfl)
     have hmode3 : readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 := by
       unfold readIntField? at hmodeL ⊢; rw [hpG "mode" _ (by gz_schema_field_tac) (by decide)]; exact hmodeL
+    refine ⟨?_, herr3, ?_⟩
     refine ⟨⟨hlib3, rfl, rfl, rfl, rfl, hinv3, hmode3, fun b hb => (hmem' b hb).elim (hfresh b)
         (fun h1 => ⟨(hnew b h1).2.1, (hnew b h1).2.2⟩),
       fun b hb hnb => (hnew b ((hmem' b hb).resolve_left hnb)).1,
@@ -366,5 +377,19 @@ theorem gzwa_errLit_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hb with ht | hmb
       · exact Or.inl ((hT b ht) ▸ hgz_own)
       · exact hmb.elim
+    · obtain ⟨gblk, hgb, _⟩ := hinv.2.1
+      have hne : gw.gzBid ≠ os.errnoBlk := by rw [hlib.2.2.errnoBlkEq]; exact (hfresh _ hgz_own).2
+      have hnf : ¬ gw.msg? = some gw.gzBid := fun hm => by
+        dsimp only [GzWitness.ownedList] at hnd; rw [hm] at hnd
+        simp only [Option.toList_some, List.cons_append] at hnd; exact (List.nodup_cons.mp hnd).1 (by simp)
+      exact fun hr => GzwaRest.of_fields
+        (fun fld hfld => by
+          rcases hfld with rfl | rfl | rfl <;>
+            exact readField?_gz_of_osLocalEffect h heff hgb hne hnf (fun _ => rfl) (by gz_schema_field_tac)
+              (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; decide))
+        (fun fld hfld => by
+          rcases hfld with rfl | rfl <;>
+            exact readField?_strm_of_osLocalEffect h heff hgb hne hnf (fun _ => rfl) (by gz_schema_field_tac)
+              (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; decide)) hr
 
 end Zlib.Proof.GzwriteApi

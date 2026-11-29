@@ -103,7 +103,7 @@ theorem hd_vc_check_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     (fun _ => hret1.trans hret0) hh.head_eq (hho.of_fr hfr) (by dsimp only; decide)
     (fun h1 => absurd h1 (by dsimp only; decide))
     ⟨⟨fun _ => by dsimp only; decide, (HdOutFr.of_oth hc hfr.1 hfr.2.1).ou hh.lf.1.2.1 (by first | rfl | assumption | exact hd_nb_left (by assumption)),
-      (HdOutFr.of_oth hc hfr.1 hfr.2.1).mc hh.lf.1.2.2⟩, hh.lf.2.1, (hho.of_fr hfr).2⟩
+      (HdOutFr.of_oth hc hfr.1 hfr.2.1).mc hh.lf.1.2.2.1, hh.head_eq⟩, hh.lf.2.1, (hho.of_fr hfr).2⟩
   exact hnext _ _ _ s2 hhL ((Option.some.inj (hhL.core.state_at.readNat_mode_b.symm.trans
     hc2.state_at.readNat_mode_b)).trans (by dsimp only; decide)) hle
 
@@ -163,7 +163,7 @@ theorem hd_check_wrap {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
         refine ⟨rv', sf, sv, hc', by rw [hmem]; exact hh.inv, ⟨?_, ?_⟩, by rw [hmem]; exact hh.msg,
           ⟨0, hret', fun _ => Or.inl h0, Or.inl rfl⟩, ?_,
           ⟨⟨fun _ => by rw [hmode]; decide, (HdOutFr.of_eq hmem).ou hh.lf.1.2.1 a7,
-            (HdOutFr.of_eq hmem).mc hh.lf.1.2.2⟩, hh.lf.2.1, hd_tot_of_eq hh.lf.2.2 hmem⟩⟩
+            (HdOutFr.of_eq hmem).mc hh.lf.1.2.2.1, hh.head_eq⟩, hh.lf.2.1, hd_tot_of_eq hh.lf.2.2 hmem⟩⟩
         · intro hm0 hb0 hhv
           have hle0 := hc.in_buf.1
           rcases Nat.lt_or_ge rv.have_ ctx.availIn0 with hlt | hge

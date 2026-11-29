@@ -30,7 +30,7 @@ theorem gzwa_write_lenErr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) {contracts : ContractEnv}
     (hlu_e : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract) :
     GzwaWriteLenErrHyp prog gEnv m0 os0 contracts := by
-  intro m os gw bufPtr len k m3 hinv0 _ F hk
+  intro m os gw bufPtr len k m3 hinv0 _ F hrest3 hk
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   have F0 := F
   obtain ⟨⟨hlib3, _, _, _, _, hinv3, hmode3, hfresh3, _, hsv3, _, _, _, _, hms3⟩, _⟩ := F0
@@ -60,11 +60,11 @@ theorem gzwa_write_lenErr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [gzwa_coerce_gz_error h userExt gw.gzBid sb]
   dsimp only
   rw [(gz_errorCoreSpec h userExt).pre_eq]
-  obtain ⟨Hpre, Hpost⟩ := gzwa_errLit_step h hstep3 (ev := BitVec.ofInt 32 (-3)) (by decide)
+  obtain ⟨Hpre, Hpost⟩ := gzwa_errLit_step h hstep3 (ev := BitVec.ofInt 32 (-3)) (by decide) (by decide)
     "requested length does not fit in int" (by decide) (by decide) sb hle base
   refine ⟨Hpre, fun rv m4 os4 hpo => ?_⟩
   rw [(gz_errorCoreSpec h userExt).post_eq] at hpo
-  obtain ⟨hos4, nm, F4, _⟩ := Hpost rv m4 os4 hpo
+  obtain ⟨hos4, nm, F4, _, hR4⟩ := Hpost rv m4 os4 hpo
   subst os4
   have Ff := gzw_frozenStepPost_trans F F4
   try dsimp only
@@ -75,7 +75,7 @@ theorem gzwa_write_lenErr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   try rw [hfs]
   refine ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => ?_⟩⟩
   cases gzWitness_eq_of_inv hb0 hi0 hinv0
-  exact ⟨_, Ff⟩
+  exact ⟨_, Ff, hR4 hrest3⟩
 
 /-- `GzwaExtraWrite` is stable under callee stack slots. -/
 theorem gzwa_extraWrite_mono {m_clean m : Mem} {os : OSState} {bs : List BlockId} (file : Val) (own : BlockSet)
@@ -100,7 +100,7 @@ noncomputable def gzwaWriteSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
 
 /-- **`gzwrite` body spec, closed** (parameters: `hW3` and the corrected `gz_write` spec). -/
 noncomputable def gzwaWriteSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hW3 : GzwwW3 prog gEnv)
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzwrite
@@ -118,15 +118,15 @@ noncomputable def gzwaWriteSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   gzwaSpecOfVC (gzwaWriteSpecs h userExt Wc) gzwriteTU_fn_gzwrite {} h.prog_fns_gzwrite
     (fun q hq => by simp only [gzwriteTU_fn_gzwrite, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl | rfl <;> rfl)
     rfl (fun file own args hslot hx => gzwa_extraWrite_mono file own args hslot hx)
-    (gzwa_write_vc h userExt _ hlu_e (gzwa_write_tail h hW3 Wc hlu_w (gzwa_write_lenErr h userExt hlu_e)))
+    (gzwa_write_vc h userExt _ hlu_e (gzwa_write_tail h HWr Wc hlu_w (gzwa_write_lenErr h userExt hlu_e)))
 
 /-- **`gzwrite_safe`, closed** modulo `hW3`, `hW10` and the corrected `gz_write` spec. -/
 theorem gzwa_gzwrite_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hW3 : GzwwW3 prog gEnv)
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
     (hW10 : GzwaZlibInvGap prog gEnv m0 os0)
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzwrite_contract :=
-  gzwa_gzwrite_safe h (gzwa_invStep hW10) (gzwaWriteSpecC h userExt hW3 Wc)
+  gzwa_gzwrite_safe h (gzwa_invStep hW10) (gzwaWriteSpecC h userExt HWr Wc)
 
 end Zlib.Proof.GzwriteApi

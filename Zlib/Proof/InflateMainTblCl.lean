@@ -60,7 +60,7 @@ theorem tl_head_step {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {sv sv'
     hh hc' hinv' hg' hmsg' (fun _ => hret.trans (hh.ret0 hnb)) hhead
     ⟨by rw [hmd]; unfold M_HEAD; omega, by rw [hmd]; omega⟩
     (fun b hb => hmut.2.1 b (hh.headBlk_ok hb).2.1)
-    (IfLeaveFacts.step_oth hh.lf hh.core (Or.inl (by rw [hmd]; omega)) hws
+    (IfLeaveFacts.step_oth (hhd := hhead) hh.lf hh.core (Or.inl (by rw [hmd]; omega)) hws
       (IfTotals.of_sb_eq hh.lf.2.2 (hmut.2.1 _ ctx.sb_ne_st)) (fun h => hlft ▸ h)
       (fun b _ _ hb => hmut.2.1 b hb) (readField?_congr_block _ (hmut.2.1 _ ctx.sb_ne_st)))
 

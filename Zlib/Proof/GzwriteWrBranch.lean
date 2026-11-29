@@ -46,7 +46,7 @@ def GzwwBranchHyp (small : Bool) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OS
     0 ≤ xPos → (len.toNat : Int) ≤ 2 ^ 63 - 1 - xPos →
     ∀ k : ContPost, k.onReturn = (fnEntryPost gzwriteTU_fn_gz_write (GzWritePostC prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, bufPtr, .int .u64 len]).onReturn →
-    (∀ s, GzwwJoin prog gEnv m0 os0 m os gw len s → k.normal s) →
+    (∀ s, GzwwJoin prog gEnv m0 os0 m os gw len s → k.normal s) → GzwwTight prog.tags m2 gw.gzBid →
     vcStmtGen true prog zlibPointerConfig contracts prog.globalEnv (.typedef "z_size_t" (.int .u64)) k
       { regs := gzwwRegs gw.gzBid bufPtr len len roomV .undef, stack := [], mem := m2, os := os2 }
       (if small then gzwwSmall L else gzwwLarge L)
@@ -75,7 +75,7 @@ theorem gzww_rest6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv} (L : Nat → Option LoopAnn)
     (HS : GzwwBranchHyp true prog gEnv m0 os0 contracts L) (HL : GzwwBranchHyp false prog gEnv m0 os0 contracts L) :
     GzwwRest6Hyp prog gEnv m0 os0 contracts L := by
-  intro m os gw bufPtr len k m2 os2 gw2 xPos roomV hpre hlen hstep F2 hsz2 hsk2 hpos hx0 hroom hk
+  intro m os gw bufPtr len k m2 os2 gw2 xPos roomV hpre hlen hstep F2 hsz2 hsk2 hpos hx0 hroom hk htight2
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   have F0 := F2
   obtain ⟨⟨_, _, _, hb2, _, hinv2, _, _, _, _, _, _, _, _, _⟩, _⟩ := F0
@@ -119,7 +119,7 @@ theorem gzww_rest6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨rfl, List.not_mem_nil, Val.noConfusion, ?_⟩
   gz_read h, hsat1, "size"
   refine gzww_vcBinary_u64_u32_lt rfl rfl (fun hc => ?_) (fun hc => ?_)
-  · exact HS' (lt_of_lt_of_eq hc hsz_nat) hsk2 hpos hx0 hroom _ hk (fun s hs => HJ s hs)
-  · exact HL' (Nat.le_trans (Nat.le_of_eq hsz_nat.symm) hc) hsk2 hpos hx0 hroom _ hk (fun s hs => HJ s hs)
+  · exact HS' (lt_of_lt_of_eq hc hsz_nat) hsk2 hpos hx0 hroom _ hk (fun s hs => HJ s hs) htight2
+  · exact HL' (Nat.le_trans (Nat.le_of_eq hsz_nat.symm) hc) hsk2 hpos hx0 hroom _ hk (fun s hs => HJ s hs) htight2
 
 end Zlib.Proof.GzwriteWr

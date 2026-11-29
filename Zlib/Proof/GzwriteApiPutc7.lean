@@ -284,10 +284,19 @@ theorem gzwa_putc_store {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     show some (BitVec.ofInt 64 xPos + 1).toInt = some (xPos + 1)
     rw [BitVec.toInt_add, hpi]
     rw [show (1 : BitVec 64).toInt = 1 by decide, Int.bmod_eq_of_le (by omega) (by omega)]
-  obtain ⟨F7, _, _⟩ := gzww_pos_store h (c' := true) F6 hsz6 hpos hmut7' hsk6 hp6 hp7 (by omega) (by omega)
+  obtain ⟨F7, hG7, hS7⟩ := gzww_pos_store h (c' := true) F6 hsz6 hpos hmut7' hsk6 hp6 hp7 (by omega) (by omega)
     (fun _ ib' blk hib' hb' => by
       have hm6ib : m6.blocks ib = m5.blocks ib := hmut6'.2.1 ib (Ne.symm hgz_ib4)
       exact hcl6 ib' blk hib' (by rw [hinw] at hib'; cases hib'; rw [← hm6ib]; exact hb'))
+  have hin6 : readField? prog.tags m6 (.ptr gw4.gzBid 0) "gz_state" "in" = some (.ptr ib 0) := by
+    rw [hG6 "in" _ (by gz_schema_field_tac) (by decide), hbid, readField?_congr_block prog.tags hgz5]; exact hin
+  have hrest6 : GzwaRest prog.tags m6 gw4.gzBid :=
+    gzwa_rest_of_vals hsz6 hin6 hni6 (by rw [hbid]; exact hav6) (Or.inr ⟨o, rfl, by omega⟩)
+  have hrest7 : GzwaRest prog.tags m7 gw.gzBid := by
+    rw [← hbid]
+    exact GzwaRest.of_fields
+      (fun fld hf => by rcases hf with rfl | rfl | rfl <;> exact hG7 _ _ (by gz_schema_field_tac) (by decide))
+      (fun fld hf => by rcases hf with rfl | rfl <;> exact hS7 _ _ (by gz_schema_field_tac)) hrest6
   -- return c & 0xff;
   dsimp only
   rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk, vcExprR_binary_mk, vcExprR_var_mk]
@@ -300,6 +309,6 @@ theorem gzwa_putc_store {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   dsimp only [SymState.exitFn, List.map]
   rw [hk']
   exact gzwa_putc_ret hpre hk hslotA ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => by
-    cases gzWitness_eq_of_inv hb0 hi0 hinvA; exact ⟨_, F7⟩⟩⟩
+    cases gzWitness_eq_of_inv hb0 hi0 hinvA; exact ⟨_, F7, hrest7⟩⟩⟩
 
 end Zlib.Proof.GzwriteApi

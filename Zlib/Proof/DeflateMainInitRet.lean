@@ -390,7 +390,7 @@ theorem dmIRet_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
       have eA' : availOut' = 0 := by rw [hao11] at hao2'; exact (Option.some.inj hao2').symm
       subst eN eA eA'
       exact hfC11 b hb
-  have hX : DeflateXCL prog gEnv m5 [.ptr sb soff, .int .i32 flush] (.int .i32 0) m11 lf := by
+  have hX : DeflateXCL0 prog gEnv m5 [.ptr sb soff, .int .i32 flush] (.int .i32 0) m11 lf := by
     refine ⟨fun sb' soff' fl r aI' aO' ha hr hf hr2 hst h1 h2 h3 => ?_,
       fun sb' soff' dw fl aI0 aI' aO aO' ha hi hg f0 f5 h1 h2 h3 h4 hlt _ => ?_,
       fun sb' soff' fl dw aO ha hi f0 f5 f4 hlf' hai' hpd hao' hpos => ?_,
@@ -414,7 +414,21 @@ theorem dmIRet_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
       exact absurd (hidle hai' hlf' f4) id
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       rw [hao11] at h1; injection h1 with e; exact absurd e.symm h2
-  exact ⟨hC, hX⟩
+  refine ⟨⟨hC, DeflateXCL0.toL f1 (fun dw' hi => by
+    have e := deflateStateInv_unique_de hinv3 hi; subst e; exact hlf3) hX⟩, ?_⟩
+  refine ⟨fun _ _ _ r dw' aO' ha _ _ _ h1 h2 => ?_, fun _ _ _ _ r dw' ha _ _ _ hi => ?_,
+    fun hs r _ _ sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    rw [hao11] at h1; injection h1 with e; exact absurd e.symm h2
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv3 hi; subst e
+    rw [hst11]; decide
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv3 hi; subst e
+    rw [hT11N _ (by decide) (by decide) (by decide) (by decide)] at g1
+    obtain ⟨bs', ss', b1, b2, b3⟩ := hs _ _ _ dw0 sn rfl hinv3 g1 g2
+    exact ⟨bs', ss', (hT11I _ (by decide) (by decide) (by decide) (by decide)).trans b1,
+      (hT11N _ (by decide) (by decide) (by decide) (by decide)).trans b2, b3⟩
 
 /-- The INIT_STATE exits when the leading block flushed (the other case is proved). -/
 structure DMInitExitsB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop where

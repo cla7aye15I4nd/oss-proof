@@ -165,7 +165,8 @@ theorem IfOutUnch.of_ne {ctx : IfCtx} {rv : IfRegs} {m : Mem} (hne : rv.left ≠
 /-- G26 / G27: the facts the epilogue needs about every loop state: output is only produced after
 the header modes, `state->wsize` is unchanged since entry, and the totals are readable. -/
 def IfLeaveFacts (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (m : Mem) : Prop :=
-  ((rv.left ≠ rv.out → 16181 ≤ sf.mode.toNat) ∧ IfOutUnch ctx rv m ∧ IfMsgC ctx m) ∧
+  ((rv.left ≠ rv.out → 16181 ≤ sf.mode.toNat) ∧ IfOutUnch ctx rv m ∧ IfMsgC ctx m ∧
+      sf.head = ctx.head0) ∧
     sf.wsize.toNat = ctx.wsize0 ∧ IfTotals ctx m
 
 /-- G22: modes that no in-loop transition produces (`MEM`, `SYNC`, and every value reaching the
@@ -430,9 +431,9 @@ theorem IfLeaveFacts.step {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {m
     (h : IfLeaveFacts ctx rv sf m)
     (hm : 16181 ≤ sf'.mode.toNat ∨ (rv'.left = rv.left ∧ rv'.out = rv.out ∧ sf'.mode = sf.mode))
     (hws : sf'.wsize = sf.wsize) (ht : IfTotals ctx m') (hou : IfOutUnch ctx rv' m')
-    (hmc : IfMsgC ctx m') : IfLeaveFacts ctx rv' sf' m' := by
-  obtain ⟨⟨h1, _, _⟩, h2, _⟩ := h
-  refine ⟨⟨fun hne => ?_, hou, hmc⟩, by rw [hws]; exact h2, ht⟩
+    (hmc : IfMsgC ctx m') (hhd : sf'.head = sf.head := by first | rfl | (subst_vars; rfl)) : IfLeaveFacts ctx rv' sf' m' := by
+  obtain ⟨⟨h1, _, _, h4⟩, h2, _⟩ := h
+  refine ⟨⟨fun hne => ?_, hou, hmc, hhd.trans h4⟩, by rw [hws]; exact h2, ht⟩
   rcases hm with hm | ⟨hl, ho, hmd⟩
   · exact hm
   · rw [hmd]; exact h1 (by rw [← hl, ← ho]; exact hne)
@@ -483,26 +484,43 @@ theorem IfLeaveFacts.step_oth {ctx : IfCtx} {rv rv' rv0 : IfRegs} {sf sf' sf0 : 
     (hoth : ∀ b, (s0.mem.blocks b).isSome = true → b ≠ ctx.sb → b ≠ ctx.iw.stBid →
       m'.blocks b = s0.mem.blocks b)
     (hrd : readField? ctx.prog.tags m' ctx.strm "z_stream_s" "msg" =
-      readField? ctx.prog.tags s0.mem ctx.strm "z_stream_s" "msg") : IfLeaveFacts ctx rv' sf' m' :=
-  h.step hm hws ht (h.1.2.1.of_oth hl hoth) (h.1.2.2.of_oth hc hrd hoth)
+      readField? ctx.prog.tags s0.mem ctx.strm "z_stream_s" "msg")
+    (hhd : sf'.head = sf.head := by first | rfl | (subst_vars; rfl)) : IfLeaveFacts ctx rv' sf' m' :=
+  h.step hm hws ht (h.1.2.1.of_oth hl hoth) (h.1.2.2.1.of_oth hc hrd hoth) hhd
 
 /-- `IfLeaveFacts.step` without a memory change. -/
 theorem IfLeaveFacts.step_eq {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {m : Mem}
     (h : IfLeaveFacts ctx rv sf m)
     (hm : 16181 ≤ sf'.mode.toNat ∨ (rv'.left = rv.left ∧ rv'.out = rv.out ∧ sf'.mode = sf.mode))
-    (hws : sf'.wsize = sf.wsize) (hl : rv'.left = ctx.availOut0 → rv.left = ctx.availOut0) :
+    (hws : sf'.wsize = sf.wsize) (hl : rv'.left = ctx.availOut0 → rv.left = ctx.availOut0)
+    (hhd : sf'.head = sf.head := by first | rfl | (subst_vars; rfl)) :
     IfLeaveFacts ctx rv' sf' m :=
-  h.step hm hws h.2.2 (h.1.2.1.of_oth hl (fun _ _ _ _ => rfl)) h.1.2.2
+  h.step hm hws h.2.2 (h.1.2.1.of_oth hl (fun _ _ _ _ => rfl)) h.1.2.2.1 hhd
 
-/-- What remains of the restored-state gap `gS`: `state->head` as at entry. -/
-def IfGS (ctx : IfCtx) : Prop :=
-  ∀ s rv sf sv, IfCore ctx rv (restoreFields rv sf) sv s →
+/-- The former restored-state gap `gS`, now discharged: `state->head` as at entry follows from the
+`sf.head = head0` clause of `IfLeaveFacts` (`ifgs_head`). Kept as `True` for interface stability. -/
+def IfGS (_ctx : IfCtx) : Prop := True
+
+/-- `state->head` reads as at entry at a state whose flat fields satisfy `sf.head = head0`. -/
+theorem ifgs_head {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
+    (hc : IfCore ctx rv sf sv s) (hh : sf.head = ctx.head0) :
     readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
-      readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head"
+      readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" := by
+  have hrd : Sem.readVal ctx.prog.tags s.mem ctx.iw.stBid (Int64.ofNat 56)
+      (.ptr (.typedef "gz_header" (.structTy "gz_header_s"))) = some sf.head :=
+    hc.state_at _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _
+      (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _
+      (List.Mem.head _)))))))))))
+  rw [ctx.hhead0, ← hh]
+  show readField? ctx.prog.tags s.mem ctx.st "inflate_state" "head" = _
+  rw [readField?_state_eq (ctx := ctx) (fld := "head")]
+  rw [← hrd]
+  unfold Sem.readVal
+  rfl
 
 /-- The former `gS` facts from `IfGS` and the loop clauses of `IfLeaveFacts`. -/
 theorem ifgs_full {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
-    (hgS : IfGS ctx) (hc : IfCore ctx rv (restoreFields rv sf) sv s)
+    (_hgS : IfGS ctx) (hc : IfCore ctx rv (restoreFields rv sf) sv s)
     (hlf : IfLeaveFacts ctx rv (restoreFields rv sf) s.mem) :
     IfMsgStrE ctx s.mem ∧
       (StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm →
@@ -511,7 +529,7 @@ theorem ifgs_full {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} {sv
         readField? ctx.prog.tags ctx.mIn (.ptr ctx.iw.stBid 0) "inflate_state" "head" ∧
       (∀ b, 0 < ctx.availOut0 → ctx.outBlk? = some b → ¬ rv.left < ctx.availOut0 →
         s.mem.blocks b = ctx.mIn.blocks b) :=
-  ⟨hlf.1.2.2, hlf.2.2.2.2, hgS s rv sf sv hc,
+  ⟨hlf.1.2.2.1, hlf.2.2.2.2, ifgs_head hc hlf.1.2.2.2,
     fun b hpos hob hnlt => hlf.1.2.1 (by have := hc.out_buf.1; omega) b hpos hob⟩
 
 /-- The strengthened leave post: `IfLeavePost` plus `IfLeaveFacts` for the same state. Every

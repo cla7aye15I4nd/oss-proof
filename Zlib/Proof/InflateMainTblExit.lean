@@ -23,14 +23,14 @@ theorem tl_mc_keep {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} 
       readField? ctx.prog.tags s.mem ctx.strm "z_stream_s" "msg")
     (hblk : ∀ b, b ≠ ctx.iw.stBid → b ≠ ctx.sb → (s.mem.blocks b).isSome = true →
       m'.blocks b = s.mem.blocks b) : IfMsgC ctx m' :=
-  hh.lf.1.2.2.of_oth hh.core hrd (fun b hs h1 h2 => hblk b h2 h1 hs)
+  hh.lf.1.2.2.1.of_oth hh.core hrd (fun b hs h1 h2 => hblk b h2 h1 hs)
 
 /-- `IfMsgC` across a step keeping the stream block and every global block. -/
 theorem tl_mc_of_pres {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {m' : Mem}
     (hh : IfHead ctx rv sf sv s) (hsb : m'.blocks ctx.sb = s.mem.blocks ctx.sb)
     (hg : ∀ b blk, s.mem.blocks b = some blk → blk.kind = .global → m'.blocks b = s.mem.blocks b) :
     IfMsgC ctx m' :=
-  hh.lf.1.2.2.congr (readField?_congr_block _ hsb) (fun b blk hb hk _ => hg b blk hb hk)
+  hh.lf.1.2.2.1.congr (readField?_congr_block _ hsb) (fun b blk hb hk _ => hg b blk hb hk)
 
 /-- `IfMsgC` after a BAD exit storing a fresh string literal into `msg`. -/
 theorem tl_mc_lit {ctx : IfCtx} {m' : Mem} {bid : BlockId}
@@ -67,7 +67,7 @@ theorem tl_head_mk {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {sv sv' :
     hh hc' hinv' hg' hmsg' hret' hhead
     ⟨by unfold M_HEAD; omega, hmr'.2.2⟩
     (fun b hb => hblk b (hh.headBlk_ok hb).2.1 (hh.headBlk_ok hb).1 (hh.headBlk_some hb))
-    (IfLeaveFacts.step hh.lf (Or.inl hmr'.1) hws ht
+    (IfLeaveFacts.step (hhd := hhead) hh.lf (Or.inl hmr'.1) hws ht
       (hh.lf.1.2.1.of_oth (fun h => hlft ▸ h) (fun b hs h1 h2 => hblk b h2 h1 hs)) hmc)
 
 /-- Flat fields at CODELENS entry after LENLENS. -/
@@ -188,7 +188,7 @@ theorem tl_codelens_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv1 sv : I
   refine ⟨tl_head_mk hh1 (by rw [hm1]; decide) hc5 hinv5 hmsg5 (by simp only [tlCLF]; decide)
     (fun _ => rfl) rfl (Nat.le_refl _) rfl rfl (fun b hb _ hs => hne b hb hs)
     (IfTotals.of_sb_eq hh1.lf.2.2 hsbeq) rfl
-    (hh1.lf.1.2.2.of_oth hh1.core (readField?_congr_block _ hsbeq) (fun b hs _ hst => hne b hst hs)), ?_⟩
+    (hh1.lf.1.2.2.1.of_oth hh1.core (readField?_congr_block _ hsbeq) (fun b hs _ hst => hne b hst hs)), ?_⟩
   rw [hc5.ifMeas_eq', hc1.ifMeas_eq', hm1]
   simp only [tlCLF]
   exact ifMeasOf_codelens_eq _ _ _

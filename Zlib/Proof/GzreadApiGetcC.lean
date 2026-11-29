@@ -24,7 +24,8 @@ continues the loop when the failed fetch left output, so `gz_skip_have` consumes
 at l. 209–210 (`err = Z_ERRNO`, `!again`) with `x.have == 0`. Every exit of `gz_skip` has `x.have = 0` (ret -1) or
 `skip = 0` (ret 0), now exported by `gzrdSkipSpecSz` (`FrozenGzSkipPostCohSz`), and `gz_skip_have`'s post
 (`GzrdSkipHaveExtra`) states `have' = 0 ∨ skip' = 0`. The invariant clause `skip ≠ 0 → x.have = 0` is true
-(C check under UBSan/ASan) and goes into `GzStateInv` in the spec pass; until then `gzgetc` / `gzgetc_` stay on `VG`. -/
+(C check under UBSan/ASan) and goes into `GzStateInv` in the spec pass; until then `gzgetc` / `gzgetc_` are closed (`GzreadApiGetcW6`) from it as the one named hypothesis
+`GzraSkipHaveClause`. -/
 
 namespace Zlib.Proof.GzreadApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd

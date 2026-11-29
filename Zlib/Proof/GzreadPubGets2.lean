@@ -39,6 +39,14 @@ theorem gzrp_vcReturn_null {m : Mem} {ty : CTy} {onVoid : Prop} {K : Val → CTy
     (if ty.isVoid = true then onVoid else vcCast m ty (.int .i32 0) K) := by
   rw [hnv]; exact vcCast_zero_ptr hptr hk
 
+/-- Caller-buffer facts carried through the `gzgets` tail: `len ≥ 1`, the buffer writable for `len` bytes,
+apart from `errno` / `strerror` and from the handle's owned blocks. -/
+def GzrpGetsBuf (m : Mem) (os : OSState) (gw : GzWitness) (b : BlockId) (o : Int64)
+    (bv : BitVec 32) : Prop :=
+  1 ≤ bv.toInt ∧ Writable m (.ptr b o) (Int32.ofBitVec bv).toNatClampNeg ∧
+    DisjointFrom (.ptr b o) (fun x => x = os.errnoBlk ∨ os.strerrorBlk = some x) ∧
+    DisjointFrom (.ptr b o) (fun x => x ∈ gw.ownedList)
+
 abbrev gzrpGRegs (gz b : BlockId) (o : Int64) (bv : BitVec 32) : RegEnv :=
   [("state", .ptr gz 0, .typedef "gz_statep" (.ptr gzStateAnonTy)), ("eol", .undef, (CTy.int IntKind.u8).ptr),
     ("str", .undef, (CTy.int IntKind.i8).ptr), ("n", .undef, CTy.int IntKind.u32),
@@ -54,7 +62,7 @@ def GzrpGetsTailHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stric
     HeapBlocksFreshFromLib m0 os0 gw.ownedList → OsStrerrorValid m0 m os (fun b => b ∈ gw.ownedList) →
     GzStrmMsgSafe prog.tags m os gw.gzBid →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
-    1 ≤ bv.toInt → Writable m (.ptr b o) (Int32.ofBitVec bv).toNatClampNeg →
+    GzrpGetsBuf m os gw b o bv →
     (strict = true → os.readBudget.isSome = true) →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzgets (GzrpGetsPost prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv]).onReturn →
@@ -72,7 +80,7 @@ theorem gzrp_gets_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     vcStmtGen strict prog zlibPointerConfig contracts gEnv gzreadTU_fn_gzgets.retTy
       (fnEntryPost gzreadTU_fn_gzgets (GzrpGetsPost prog gEnv m0 os0) m os args)
       (fnEntryState gzreadTU_fn_gzgets m os args) (annotateCStmt (gzrpGCfg LA) gzreadTU_fn_gzgets.body) := by
-  obtain ⟨hlib, ⟨file, buf, bv, rfl, hext⟩, file', hfile, hcase⟩ := hpre
+  obtain ⟨hlib, ⟨file, buf, bv, rfl, hext, hdE, hdO⟩, file', hfile, hcase⟩ := hpre
   simp only [List.getElem?_cons_zero, Option.some.injEq] at hfile
   subst hfile
   have hbuf : buf = .null ∨ ∃ b o, buf = .ptr b o := by
@@ -170,7 +178,7 @@ theorem gzrp_gets_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     refine vcBinary_i32_ne ?_
     rcases b1 with rfl | rfl
     · refine vcBranch_int_eq_zero rfl ?_
-      exact HT m os gw b o bv _ hlib hinv0 hfresh hsv hsafe f1 hlen hwr hbud rfl
+      exact HT m os gw b o bv _ hlib hinv0 hfresh hsv hsafe f1 ⟨hlen, hwr, hdE, hdO gw rfl hinv0 f1⟩ hbud rfl
     · refine vcBranch_int_ne_zero (by decide) ?_
       rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
       refine gzrp_vcReturn_null rfl rfl ?_

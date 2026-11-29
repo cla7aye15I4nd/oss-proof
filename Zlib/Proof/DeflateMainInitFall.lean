@@ -398,8 +398,15 @@ theorem dmIFall_a {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
     rw [hao3] at h3; rw [hao10] at h4
     injection h3 with h3; injection h4 with h4; omega
   refine ⟨⟨⟨hC, hprog, hinv10, hextra, hlf10, fun a b c _ => hidle a b c,
-    fun h6' => (by rw [hst10] at h6'; cases h6'), dm_fc_of h rfl rfl hfc⟩,
+    fun h6' => (by rw [hst10] at h6'; cases h6'), dm_fc_of h rfl rfl hfc,
+    fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩,
     by rw [hst10]; decide, hpd10, hhdr, hlex⟩, hinv10⟩
+  obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+  have e := deflateStateInv_unique_de hinv5 hi; subst e
+  rw [hT10N _ (by decide) (by decide) (by decide)] at g1
+  obtain ⟨bs', ss', b1, b2, b3⟩ := hs _ _ _ dw0 sn rfl hinv5 g1 g2
+  exact ⟨bs', ss', (hT10I _ (by decide) (by decide) (by decide)).trans b1,
+    (hT10N _ (by decide) (by decide) (by decide)).trans b2, b3⟩
 
 /-- The INIT_STATE exits, with the fall-through proved when the leading block did not flush. -/
 structure DMInitExits2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop where

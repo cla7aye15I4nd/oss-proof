@@ -140,7 +140,7 @@ theorem gzrp_ungetc_tail2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc, gzrpUCfg] at H3' ⊢
   simp only [List.drop] at H3' ⊢
   rw [vcStmtListGen_cons_mk]
-  refine gzrp_ungetc_if2 h hblk hpath herr hag hsz (fun _ _ _ _ => ?_) (fun hn => H3' (fun s hs hs0 => by
+  refine gzrp_ungetc_if2 h hblk hpath herr hag hsz (fun _ _ _ hsz0 => ?_) (fun hn => H3' (fun s hs hs0 => by
     rw [hsz] at hs; cases hs; subst hs0
     obtain ⟨e, he, he1, he2⟩ := hszok hsz
     rw [herr] at he; cases he
@@ -154,6 +154,11 @@ theorem gzrp_ungetc_tail2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
   simp only [SymState.exitFn_of_stack_nil]
   rw [hk]
-  exact gzrp_ungetc_retSt hgw hmode St _
+  subst hsz0
+  have hm1 : readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 := by
+    rw [← hg1]; exact St.1.2.2.1
+  have hh0 := (gzrp_inv_size0 (gw := gw1) hinv1 (by rw [hg1]; exact hm1) (by rw [hg1]; exact hsz)).2.1
+  rw [hg1] at hh0
+  exact gzrp_ungetc_retSt hgw hmode St _ (fun _ _ _ _ => hh0)
 
 end Zlib.Proof.GzreadPub

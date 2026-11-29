@@ -110,7 +110,7 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
         vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32)
           { ifLeaveK kp.onReturn with normal := J } (ifTailSt ctx rv m os') ((ifLeaveAnn.drop 7).take 2))
     (hgS : IfGS ctx)
-    (hgU : ∀ s rv sf sv m' os', IfCore ctx rv (restoreFields rv sf) sv s →
+    (hgU : ∀ s rv sf sv m' os', IfCore ctx rv (restoreFields rv sf) sv s → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 0) m' os' →
       ctx.iw.win?.isSome = true →
       readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
@@ -167,7 +167,7 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
       exact hdir s rv sf sv m' os' mF hhd hc hok hinv hmsg hres hlf hwc hpo hw ⟨m1, m2, h1, h2, h3⟩
         hr1 hr2 hr3 J hJ
     | some w =>
-      have hh' := hgU s rv sf sv m' os' hc hpo (by rw [hw]; rfl)
+      have hh' := hgU s rv sf sv m' os' hc hlf hpo (by rw [hw]; rfl)
       obtain ⟨q1, hos⟩ := q0.step_upd (by rw [hw]; rfl) hpo rfl hh'
         (fun hl hw0 => (ifws_noWin hc hwc hlf hl hw0).elim)
       subst hos
@@ -179,7 +179,7 @@ theorem ifq_hmidQ {ctx : IfCtx} {strict : Bool} {kp : ContPost}
 `updatewindow` (`hgUf`: `state->head` survives). -/
 theorem ifq_hmgap {ctx : IfCtx}
     (hgS : IfGS ctx)
-    (hgUf : ∀ s rv sf sv (r : BitVec 32) m' os', IfCore ctx rv (restoreFields rv sf) sv s →
+    (hgUf : ∀ s rv sf sv (r : BitVec 32) m' os', IfCore ctx rv (restoreFields rv sf) sv s → IfLeaveFacts ctx rv (restoreFields rv sf) s.mem →
       FrozenUpdatewindowPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 s.mem s.os (ifUpdArgs ctx rv) (.int .i32 r) m' os' →
       r ≠ 0 →
       readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
@@ -198,7 +198,7 @@ theorem ifq_hmgap {ctx : IfCtx}
         m3.blocks b = ctx.mIn.blocks b) := by
   intro s rv sf sv r m' os' m3 hc hlf hinv hupd hr hmut
   obtain ⟨hstr, hacc, _, hout⟩ := ifgs_full hgS hc hlf
-  have hh' := hgUf s rv sf sv r m' os' hc hupd hr
+  have hh' := hgUf s rv sf sv r m' os' hc hlf hupd hr
   obtain ⟨_, sb2, soff2, iw2, mb, alloced, hhd2, hiw2, heff, hmb, _⟩ := hupd
   have h2 : Val.ptr ctx.sb ctx.soff = .ptr sb2 soff2 := by simpa [ifUpdArgs, IfCtx.strm] using hhd2
   cases h2

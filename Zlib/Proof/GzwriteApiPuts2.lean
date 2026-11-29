@@ -139,14 +139,14 @@ theorem gzwa_vcBinary_u64_eq0 {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {
     rw [hc]; exact hk1 ha
 
 theorem gzwa_puts_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hW3 : GzwwW3 prog gEnv)
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_write" = some Wc.spec.toCallContract)
     (hlu_e : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
     (hlu_s : contracts "strlen" = (gzlibLibcSpecEnv h userExt).toContracts "strlen") :
     GzwaPutsTailHyp prog gEnv m0 os0 contracts := by
-  intro m os gw sPtr k m3 hpre hinv0 hmode hlib3 F he hk
+  intro m os gw sPtr k m3 hpre hinv0 hmode hlib3 F he hrest3 hk
   have hfs : ∀ mm : Mem, mm.freeStack [] = mm := fun mm => by cases mm; simp [Mem.freeStack]
   -- the string argument
   have hpre0 := hpre
@@ -208,6 +208,7 @@ theorem gzwa_puts_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst hlenBv
   dsimp only [RegEnv.set, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte, Bool.false_eq_true]
   have F10 := F.post_ext hmu10.1 hmu10.2
+  have hrest10 : GzwaRest prog.tags m10 gw'.gzBid := hrest3.congr_block (hmu10.2 _)
   have F10' := F10
   obtain ⟨⟨hlib10, _, _, _, _, hinv10, hmode10, hfresh10, _, hsv10, _, hfp10, _, _, hms10⟩, _⟩ := F10'
   have hstep10 : GzWriteStepPre prog gEnv m0 os0 m10 os { gw' with msg? := none } :=
@@ -252,11 +253,11 @@ theorem gzwa_puts_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [gzwa_coerce_gz_error h userExt gw'.gzBid sb']
     dsimp only
     rw [(gz_errorCoreSpec h userExt).pre_eq]
-    obtain ⟨Hpre, Hpost⟩ := gzwa_errLit_step h hstep10 (ev := BitVec.ofInt 32 (-2)) (by decide)
+    obtain ⟨Hpre, Hpost⟩ := gzwa_errLit_step h hstep10 (ev := BitVec.ofInt 32 (-2)) (by decide) (by decide)
       "string length does not fit in int" (by decide) (by decide) sb' hle base
     refine ⟨Hpre, fun rv m4 os4 hpo => ?_⟩
     rw [(gz_errorCoreSpec h userExt).post_eq] at hpo
-    obtain ⟨hos4, nm, F4, _⟩ := Hpost rv m4 os4 hpo
+    obtain ⟨hos4, nm, F4, _, hR4⟩ := Hpost rv m4 os4 hpo
     subst os4
     have Ff := gzw_frozenStepPost_trans F10 F4
     try dsimp only
@@ -266,7 +267,7 @@ theorem gzwa_puts_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hkk, hk]
     try rw [hfs]
     exact ⟨⟨_, rfl⟩, Or.inr ⟨gw'.gzBid, rfl, fun gw0 hb0 hi0 => by
-      cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, Ff⟩⟩⟩
+      cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, Ff, hR4 hrest10⟩⟩⟩
   -- `put = gz_write(state, s, len); return len && put == 0 ? -1 : (int)put;`
   have HN : vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
         { regs := [("state", Val.ptr gw'.gzBid 0, CTy.typedef "gz_statep" gzStateAnonTy.ptr),
@@ -304,9 +305,11 @@ theorem gzwa_puts_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [gzwa_coerce_write64 Wc gw'.gzBid (Or.inr ⟨sb, soff, rfl⟩) (BitVec.ofNat 64 slen)]
     dsimp only
     rw [Wc.pre_eq]
-    refine ⟨gzww_preT_of_pre hW3 ⟨{ gw' with msg? := none }, .ptr sb soff, _, rfl, hstep10,
-      Or.inr (hlN.symm ▸ gzwa_readable_of_strlen hsl10), hdj3⟩, fun rv m4 os4 hpo => ?_⟩
+    have hpreT := gzwa_preT_of_rest ⟨{ gw' with msg? := none }, .ptr sb soff, _, rfl, hstep10,
+      Or.inr (hlN.symm ▸ gzwa_readable_of_strlen hsl10), hdj3⟩ hrest10
+    refine ⟨hpreT, fun rv m4 os4 hpo => ?_⟩
     rw [Wc.post_eq] at hpo
+    have hrest4 := HWr m10 os gw'.gzBid (.ptr sb soff) _ _ m4 os4 hpreT hpo hrest10
     obtain ⟨gw4, _, F4⟩ := hpo.2 { gw' with msg? := none } (.ptr sb soff) _ rfl hstep10
     have Ff := gzw_frozenStepPost_trans F10 F4
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 64, rv = .int .u64 r := by
@@ -314,7 +317,7 @@ theorem gzwa_puts_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     subst hrv
     have hpostF : ∀ x : BitVec 32, GzwaPost prog gEnv m0 os0 0 GzwaRetI32 m os [.ptr gw'.gzBid 0, .ptr sb soff]
         (.int .i32 x) m4 os4 := fun x => ⟨⟨_, rfl⟩, Or.inr ⟨gw'.gzBid, rfl, fun gw0 hb0 hi0 => by
-          cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, Ff⟩⟩⟩
+          cases gzWitness_eq_of_inv hb0 hi0 hinv0; exact ⟨_, Ff, hrest4⟩⟩⟩
     refine ⟨List.not_mem_nil, rfl, ?_⟩
     dsimp only [vcDiscardAssignStepCont, RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true,
       ite_bool_false, ↓reduceIte, Sem.assignOpToBin?]
@@ -413,7 +416,7 @@ theorem gzwa_extraPuts_mono {m_clean m : Mem} {os : OSState} {bs : List BlockId}
 
 /-- **`gzputs` body spec, closed** (parameters: `hW3` and the corrected `gz_write` spec). -/
 noncomputable def gzwaPutsSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hW3 : GzwwW3 prog gEnv)
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
     (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzputs
@@ -437,6 +440,6 @@ noncomputable def gzwaPutsSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   gzwaSpecOfVC (gzwaPutsSpecs h userExt Wc) gzwriteTU_fn_gzputs {} h.prog_fns_gzputs
     (fun q hq => by simp only [gzwriteTU_fn_gzputs, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> rfl)
     rfl (fun file own args hslot hx => gzwa_extraPuts_mono file own args hslot hx)
-    (gzwa_puts_vc h userExt _ he (gzwa_puts_tail h userExt hW3 Wc hw he hs))
+    (gzwa_puts_vc h userExt _ he (gzwa_puts_tail h userExt HWr Wc hw he hs))
 
 end Zlib.Proof.GzwriteApi

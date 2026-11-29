@@ -47,7 +47,8 @@ theorem gzra_gzErrorStr_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     {rv : Val} {m'' : Mem} {os'' : OSState}
     (hpo : GzErrorCorePost prog gEnv m0 os0 (allocAt m sb hle (s.utf8ByteSize + 1) 1 .ro .global base
       (fun i => .byte ((s.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)) os
-      [.ptr gw.gzBid 0, .int .i32 ev, .ptr sb 0] rv m'' os'') :
+      [.ptr gw.gzBid 0, .int .i32 ev, .ptr sb 0] rv m'' os'')
+    (hevr : -5 ≤ ev.toInt ∧ ev.toInt ≤ 0 := by decide) :
     ∃ gw', os'' = os ∧ FrozenGzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m'' os gw' ∧
       readIntField? prog.tags m'' (.ptr gw'.gzBid 0) "gzFile_s" "pos" =
         readIntField? prog.tags m (.ptr gw.gzBid 0) "gzFile_s" "pos" ∧
@@ -74,7 +75,7 @@ theorem gzra_gzErrorStr_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     rw [readIntField?_congr_block prog.tags hSg]; exact hstepL.2.2.1
   have hsafeS : GzStrmMsgSafe prog.tags mS os gw.gzBid := hstepL.2.2.2.2.2.congr_block hSg rfl
   obtain ⟨nm, hos3, effG, hinv3, hnm, _, hpG, _, hpF⟩ :=
-    gzErr_after_gzError h hlibS hinvS hstepL.2.2.2.1 hmodeS hev hpo
+    gzErr_after_gzError h hlibS hinvS hstepL.2.2.2.1 hmodeS hev hpo hevr
   subst os''
   have hnmF : ∀ b, nm = some b → (mS.blocks b).isNone = true ∧ (m0.blocks b).isNone = true ∧ b ≠ os0.errnoBlk := by
     intro b hb; subst hb; exact hnm

@@ -169,4 +169,41 @@ theorem gzwa_restclause_step {nI nI' : Val} {aI aI' B : Nat} {ib : BlockId} (hB 
   · exact Or.inl ⟨ha', Or.inr ⟨o + (aI - aI'), by omega, hp2⟩⟩
   · exact Or.inr ⟨o + (aI - aI'), hp2, by omega⟩
 
+/-- `gz_write`'s tight pre from the rest point at the call. -/
+theorem gzwa_preT_of_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {gz : BlockId} {bufPtr : Val} {len : BitVec 64}
+    (hp : GzWritePre prog gEnv m0 os0 m os [.ptr gz 0, bufPtr, .int .u64 len]) (hr : GzwaRest prog.tags m gz) :
+    GzWritePreT prog gEnv m0 os0 m os [.ptr gz 0, bufPtr, .int .u64 len] := by
+  refine ⟨hp, fun gz' hhd => ?_⟩
+  simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hhd
+  subst hhd
+  obtain ⟨gw, _, _, hargs, hstep, _⟩ := hp
+  simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs
+  obtain ⟨hgz, _⟩ := hargs
+  rw [hgz] at hr ⊢
+  exact gzwa_tight_of_rest hstep.2.1 hstep.2.2.1 hr
+
+/-- Named obligation on this layer's own `gz_write` (W20): it ends at a rest point. -/
+def GzwaWriteRestHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (m : Mem) (os : OSState) (gz : BlockId) (bufPtr : Val) (len : BitVec 64) (rv : Val) (m' : Mem) (os' : OSState),
+    GzWritePreT prog gEnv m0 os0 m os [.ptr gz 0, bufPtr, .int .u64 len] →
+    GzWritePostC prog gEnv m0 os0 m os [.ptr gz 0, bufPtr, .int .u64 len] rv m' os' →
+    GzwaRest prog.tags m gz → GzwaRest prog.tags m' gz
+
+/-- A rest point from the four field values. -/
+theorem gzwa_rest_of_vals {tags : TypeEnv} {m : Mem} {gz : BlockId} {sz : Nat} {ib : BlockId} {nI : Val} {aI : Nat}
+    (hsz : readNatField? tags m (.ptr gz 0) "gz_state" "size" = some sz)
+    (hin : readField? tags m (.ptr gz 0) "gz_state" "in" = some (.ptr ib 0))
+    (hni : readField? tags m (.ptr gz 136) "z_stream_s" "next_in" = some nI)
+    (hav : readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_in" = some aI)
+    (hc : (aI = 0 ∧ (nI = .null ∨ ∃ o ≤ sz, nI = .ptr ib (Int64.ofNat o))) ∨
+      (∃ o : Nat, nI = .ptr ib (Int64.ofNat o) ∧ o + aI ≤ sz)) :
+    GzwaRest tags m gz := by
+  intro size hs _ _ inBid hin' nI' aI' hni' hav'
+  rw [hsz] at hs; cases hs
+  rw [hin] at hin'; cases hin'
+  rw [hni] at hni'; cases hni'
+  rw [hav] at hav'; cases hav'
+  exact hc
+
 end Zlib.Proof.GzwriteApi

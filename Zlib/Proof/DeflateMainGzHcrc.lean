@@ -103,7 +103,7 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have s_aoC : readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "avail_out" = some aO8 := by
       rw [readNatField?_congr_block _ hSC]; exact s_ao8
     have hao8 : aO8 = 0 := by omega
-    refine dmtPostWCL_mk (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
+    refine dmtPostWCL_mk f1 (dmt_lf3 hinv3 hrd) (dmtXEC_hdr hinv3 (by rw [s_aoC, hao8]) hTl hstf hrdI (by decide) (by unfold readNatField?; rw [hTs "sym_next" (by decide)]; exact ho.2.2.2.2.1)) (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
       ?_ ?_ ?_ ?_
     · have eO : aO = aO3 := by rw [s_ao3] at h2; exact (Option.some.inj h2).symm
       have eO' : aO' = aO8 := by rw [s_aoC] at h4; exact (Option.some.inj h4).symm

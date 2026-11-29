@@ -153,7 +153,7 @@ theorem dmGzHThen_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine dmg_flush_ret h userExt B
       (dmg_fpPre (dmt_local_refl hlibm hinvm hslm) Ftc hsblk hto Fsbo s_nom s_aom (Fout nOm aOm s_nom s_aom) hbvm')
       hinvm (fun mB hpo p hp hp0 mC hmC hrdC => ?_) (fun mB hpo hp0 => ?_)
-    · obtain ⟨hlibB, hinvB, hslB, _, pend, pend', aO', _, L, hpdA, hpdB, s_aoB, hA', hP', hLc, hLle, _, _, _, _, _⟩ :=
+    · obtain ⟨hlibB, hinvB, hslB, hTB, pend, pend', aO', _, L, hpdA, hpdB, s_aoB, hA', hP', hLc, hLle, _, _, _, _, _⟩ :=
         dmg_fp_facts hinvm hslm hbvm' s_nom s_aom hpo
       have ep : p = pend' := by rw [hpdB] at hp; exact (Option.some.inj hp).symm
       subst ep
@@ -171,7 +171,8 @@ theorem dmGzHThen_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have hSC : mC.blocks sb = mB.blocks sb := hmC.2.1 sb hsbst
       have haoC : readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "avail_out" = some 0 := by
         rw [readNatField?_congr_block _ hSC, s_aoB]; congr 1; omega
-      exact dmg_ret_post hmid hinv3 Fwr3 Fin3 hA3 hgz3 hstep haoC
+      exact dmg_ret_post hmid hinv3 Fwr3 Fin3 hA3 hgz3 hstep haoC f1 (dmt_lf3 hinv3 hrd)
+        (dmtXEC_hdr hinv3 haoC hTl hTB hs (by decide) hi.2.2.2.2.2.1)
     · obtain ⟨hlibB, hinvB, hslB, hTB, pend, pend', aO', bvB, L, hpdA, hpdB, s_aoB, hA', hP', hLc, hLle, hpoB,
         hbvB, hbvB8, hfpB, hporB⟩ := dmg_fp_facts hinvm hslm hbvm' s_nom s_aom hpo
       have ep : pend' = 0 := by rw [hpdB] at hp0; exact Option.some.inj hp0

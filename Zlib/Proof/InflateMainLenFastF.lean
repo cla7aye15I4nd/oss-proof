@@ -46,17 +46,6 @@ theorem ln_sai_congr {tags : TypeEnv} {m m' : Mem} {p : Val}
   · unfold readNatField? at hc ⊢; rw [h3]; exact hc
   · unfold readIntField? at hd ⊢; rw [h4]; exact hd
 
-/-- Gap G31 (callee, `inflate_fast`): when `avail_out` is unchanged by the call, the output block is
-unchanged. -/
-def LnG31 (ctx : IfCtx) : Prop :=
-  ∀ m os args rv m' os' sb soff ob ooff availOut,
-    FrozenInflateFastPost ctx.prog ctx.gEnv ctx.m0 ctx.os0 m os args rv m' os' →
-    args.head? = some (.ptr sb soff) →
-    readField? ctx.prog.tags m (.ptr sb soff) "z_stream_s" "next_out" = some (.ptr ob ooff) →
-    readNatField? ctx.prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some availOut →
-    readNatField? ctx.prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut →
-    m'.blocks ob = m.blocks ob
-
 set_option maxHeartbeats 1600000 in
 theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s s1 : SymState}
     {rv' : Val} {m' : Mem} {os' : OSState}
@@ -294,7 +283,7 @@ theorem ln_fast_core {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
       have : (some b : Option BlockId) = some ob2 := (show PtrBlock ctx.nextOut0 = some b from hob).symm.trans hpb
       exact Option.some.inj this
     subst hb2
-    exact hG31 m1 o1 (lnFastArgs ctx rv) rv' m' os' ctx.sb ctx.soff b ooff2 rv.left hpoK rfl
+    exact hG31 m1 _ (lnFastArgs ctx rv) rv' m' os' ctx.sb ctx.soff b ooff2 rv.left hpoK rfl
       (by rw [← hput]; exact rNO) rAO (by rw [haeq] at hrao'; exact hrao')
 
 end Zlib.Proof.InflateMain.Len

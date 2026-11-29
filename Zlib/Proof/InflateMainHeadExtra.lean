@@ -142,7 +142,7 @@ theorem extraBody_eq : extraBody = .block [
 theorem hdr_leave_of_state {ctx : IfCtx} {n : Nat} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     {s : SymState} (h : HdrState ctx n rv sf sv s) (h0 : rv.have_ = 0) :
     IfLeavePostG ctx s := by
-  refine ⟨rv, sf, sv, h.core, h.inv, ⟨?_, ?_⟩, h.msg, ?_, ?_, ⟨⟨fun _ => h.lo, h.ou, h.mc⟩, h.ws, h.headOk.2⟩⟩
+  refine ⟨rv, sf, sv, h.core, h.inv, ⟨?_, ?_⟩, h.msg, ?_, ?_, ⟨⟨fun _ => h.lo, h.ou, h.mc, h.headC⟩, h.ws, h.headOk.2⟩⟩
   · intro hm0 hb0 hhv
     have := h.cons hm0 hb0
     omega

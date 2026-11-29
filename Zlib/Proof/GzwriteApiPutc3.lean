@@ -32,6 +32,7 @@ def GzwaPutcSzHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contrac
     (∃ blk, mA.blocks bid = some blk ∧ blk.kind = .stack ∧ blk.perm = .rw ∧ 1 ≤ blk.size) →
     FrozenGzWriteStepPost prog gEnv m0 os0 mA os gw m4 os4 gw4 →
     readIntField? prog.tags m4 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
+    GzwaRest prog.tags m4 gw.gzBid →
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
       { regs := gzwaPutcRegs gw.gzBid c, stack := [("buf", bid, gzwaPutcBufTy)], mem := m4, os := os4 } gzwaPutcTail
 
@@ -59,7 +60,7 @@ theorem gzwa_putc_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (GzZeroPre prog gEnv m0 os0) (GzwriteWr.GzZeroPostC prog gEnv m0 os0))
     {contracts : ContractEnv}
     (hlu_e : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
-    (hctr : contracts "gz_zero" = some Zc.spec.toCallContract)
+    (hctr : contracts "gz_zero" = some Zc.spec.toCallContract) (HZr : GzwaZeroRestHyp prog gEnv m0 os0)
     (HS : GzwaPutcSzHyp prog gEnv m0 os0 contracts) :
     GzwaPutcRestHyp prog gEnv m0 os0 contracts := by
   intro m os file c k bid hle base hba hpre hk
@@ -87,7 +88,7 @@ theorem gzwa_putc_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [vcExprR_lit_mk]
   obtain ⟨hlibA, file', hfile, hcase⟩ := hpreA
   simp only [List.getElem?_cons_zero, Option.some.injEq] at hfile; subst hfile
-  rcases hcase with ⟨rfl, _⟩ | ⟨gw, rfl, hinvA, hfreshA, hstrvA, _, _⟩
+  rcases hcase with ⟨rfl, _⟩ | ⟨gw, rfl, hinvA, hfreshA, hstrvA, _, _, hrestA⟩
   · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_ne_zero (by decide) ?_)
     unfold vcStmtGen
     refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
@@ -128,14 +129,14 @@ theorem gzwa_putc_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       dsimp only [SymState.exitFn, List.map]
       exact gzwa_putc_ret hpre hk hslotA ⟨⟨_, rfl⟩, Or.inl ⟨OSLocalEffect.refl _ os, rfl⟩⟩
     · refine gzwa_errOk h userExt hlu_e rfl rfl hlibA hinvA hfreshA hstrvA hmode (fun m3 hlib3 F he _ hR3 => ?_)
-      refine gzwa_zeroIf h Zc hctr rfl rfl F (fun k' hk' m4 os4 gw4 F4 => ?_) (fun m4 os4 gw4 F4 _ hsk4 => ?_)
+      refine gzwa_zeroIf h Zc hctr HZr rfl rfl F (fun k' hk' m4 os4 gw4 F4 hR34 => ?_) (fun m4 os4 gw4 F4 _ hsk4 hR34 => ?_)
       · unfold vcStmtGen
         refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
         dsimp only [SymState.exitFn, List.map]
         rw [hk']
         exact gzwa_putc_ret hpre hk hslotA ⟨⟨_, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb0 hi0 => by
-          cases gzWitness_eq_of_inv hb0 hi0 hinvA; exact ⟨_, F4⟩⟩⟩
+          cases gzWitness_eq_of_inv hb0 hi0 hinvA; exact ⟨_, F4, hR34 (hR3 hrestA)⟩⟩⟩
       · exact HS m os gw c k bid _ m4 os4 gw4 hpre hk hslotA hinvA
-          ⟨_, allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _, rfl, rfl, Nat.le_max_left _ _⟩ F4 hsk4
+          ⟨_, allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _, rfl, rfl, Nat.le_max_left _ _⟩ F4 hsk4 (hR34 (hR3 hrestA))
 
 end Zlib.Proof.GzwriteApi

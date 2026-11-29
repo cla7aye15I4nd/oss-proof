@@ -170,7 +170,7 @@ theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFiel
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ hmsg rfl (fun _ => hret.trans h.ret0)
     (by rw [hsf]; exact h.headC) hho (by omega)
     (fun h1 => by have e0 : M_HEAD = 16180 := rfl; omega)
-    ⟨⟨fun _ => by omega, hofr.ou h.ou hleft, hofr.mc h.mc⟩, by rw [hsf]; exact h.ws, hho.2⟩⟩
+    ⟨⟨fun _ => by omega, hofr.ou h.ou hleft, hofr.mc h.mc, by rw [hsf]; exact h.headC⟩, by rw [hsf]; exact h.ws, hho.2⟩⟩
   · refine Nat.lt_of_lt_of_le ?_ h.meas
     rw [hmeas, hmeas', hmode]
     exact ifMeasOf_lt_of_rank hnt hprog (by rw [hrk]; decide)

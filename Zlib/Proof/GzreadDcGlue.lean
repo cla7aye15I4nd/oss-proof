@@ -16,6 +16,9 @@ trailer is `gzd_restK` (`GzreadDcTrail*`, `GzreadDcClosed`). The old iteration-o
 Glue: `gzdDecompSpecG h userExt Inf hErr`, `gzdFetchSpecG h userExt Inf hi hErr` (type-checks against
 `gzFetchSpecCoh0`, no mismatch). Only `hErr` (D3, list in `GzreadDcFin`) and `Inf` remain.
 
+## Round 6: `hErr` discharged (`gzd_errRange`, from `GzStateInvBase.errRange`). Closed with no hypothesis
+beyond `hi`: `gzdDecompSpecF0 h userExt hi`, `gzdFetchSpecF0 h userExt hi`.
+
 ## D5 (resolved by phase 2a)
 `InflateMsgFresh` now states freshness without a pre-call premise, so `GzrInflatePostL = FrozenInflatePost`
 (`gzd_inflatePostL_eq`, via `gzd_inflatePostL_of_frozen`). `gzdInflL` re-indexes the bundle's safe `inflate`
@@ -90,5 +93,25 @@ noncomputable def gzdFetchSpecF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_fetch
       (GzFetchPre prog gEnv m0 os0) (FrozenGzFetchPostCoh prog gEnv m0 os0) :=
   gzdFetchSpecG h userExt (gzdInflL hi.inflate) hi hErr
+
+/-- `hErr` from the gz invariant (`GzStateInvBase.errRange`, merged in the gz-side spec pass). -/
+theorem gzd_errRange {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} : GzdErrRange prog gEnv m0 os0 :=
+  fun _ _ _ _ hp he => GzStateInvBase.errRange hp.2.1 he
+
+/-- **`gz_decomp` closed, no hypothesis** beyond the `inflate` bundle `hi`. -/
+noncomputable def gzdDecompSpecF0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) {userWrite : BlockSet}
+    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
+    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_decomp
+      (GzDecompPre prog gEnv m0 os0) (FrozenGzDecompPostCoh prog gEnv m0 os0) :=
+  gzdDecompSpecF h userExt hi gzd_errRange
+
+/-- **`gz_fetch` closed, no hypothesis** beyond the `inflate` bundle `hi`. -/
+noncomputable def gzdFetchSpecF0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) {userWrite : BlockSet}
+    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
+    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_fetch
+      (GzFetchPre prog gEnv m0 os0) (FrozenGzFetchPostCoh prog gEnv m0 os0) :=
+  gzdFetchSpecF h userExt hi gzd_errRange
 
 end Zlib.Proof.GzreadDc

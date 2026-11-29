@@ -101,6 +101,17 @@ theorem gzww_step_setInv {c c' : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os
   obtain ⟨⟨a1, a2, a3, a4, a5, _, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩, rest⟩ := F
   exact ⟨⟨a1, a2, a3, a4, a5, hinv, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩, rest⟩
 
+/-- The tight clause holds when `avail_in = 0`. -/
+theorem gzww_tight_of_avail0 {tP cX : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
+    (hinv : GzStateInvBase tP cX true tags gEnv m gw)
+    (hmode : readIntField? tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153)
+    (hav : readNatField? tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0) :
+    GzwwTight tags m gw.gzBid := by
+  intro sz hsz hpos
+  obtain ⟨_, _, _, _, _, nI, aI, hni, hav', _⟩ := gzww_inClause_of_inv hinv hmode hsz hpos
+  rw [hav] at hav'; cases hav'
+  exact ⟨nI, 0, hni, hav, Or.inl rfl⟩
+
 /-- Under `hW3`, the frozen `gz_write` pre gives the corrected one. -/
 theorem gzww_preT_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (hW3 : GzwwW3 prog gEnv)
     {m : Mem} {os : OSState} {args : List Val} (hp : GzWritePre prog gEnv m0 os0 m os args) :

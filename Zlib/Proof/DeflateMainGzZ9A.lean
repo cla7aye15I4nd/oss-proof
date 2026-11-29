@@ -33,7 +33,7 @@ def DMGzNullFinI (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
       (∀ p, readNatField? prog.tags mB (.ptr dw.stBid 0) "internal_state" "pending" = some p → p ≠ 0 →
         ∀ mC, MemMutRange mB mC dw.stBid 76 80 →
         readField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "last_flush" = some (.int .i32 (-1)) →
-        DeflatePostWCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) mC os) ∧
+        DeflatePostWFCL prog gEnv m0 os0 lf m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 0) mC os) ∧
       (readNatField? prog.tags mB (.ptr dw.stBid 0) "internal_state" "pending" = some 0 →
         DMGzInv prog gEnv m0 os0 m3 mB os sb soff flush dw lf ∧ dmgNotIn prog mB dw (dmgL.take 1) ∧
         readIntField? prog.tags mB (.ptr dw.stBid 0) "internal_state" "status" = some 113))
@@ -237,7 +237,7 @@ theorem dmGzNullFinI_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         exact (hTl _ (by decide)).trans (hTBm _ (by decide) (by decide))
     have hsC : readIntField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "status" = some 113 := by
       unfold readIntField? at hsB ⊢; rw [hTl _ (by decide)]; exact hsB
-    refine dmtPostWCL_mk (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO'' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
+    refine dmtPostWCL_mk f1 (dmt_lf3 hinv3 hrd) (dmtXEC_hdr hinv3 haoC hTl hTB hrdI (by decide) (by unfold readNatField?; rw [hT5 "sym_next" (by decide) (by decide)]; exact hi.2.2.2.2.2.1)) (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO'' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
       ?_ ?_ ?_ ?_
     · have hA := hA3 aO h2
       rw [haoC] at h4; injection h4 with e; subst e

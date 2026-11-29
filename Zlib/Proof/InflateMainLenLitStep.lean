@@ -110,7 +110,7 @@ theorem ln_step_lit {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n :
       rw [hmut3.2.1 b hbt, hmut.2.1 b hbo])
     (IfLeaveFacts.step hh.lf (Or.inl (by dsimp only; decide)) rfl (IfTotals.of_sb_eq hh.lf.2.2 hsb3)
       (IfOutUnch.of_ne (by have := hc.left_le; have := hc.out_le; dsimp only; omega))
-      ((hh.lf.1.2.2.step_rw hmut hne_sb hrw).congr (readField?_congr_block _ (hmut3.2.1 _ ctx.sb_ne_st))
+      ((hh.lf.1.2.2.1.step_rw hmut hne_sb hrw).congr (readField?_congr_block _ (hmut3.2.1 _ ctx.sb_ne_st))
         (fun b blk hb hk _ => hmut3.2.1 b (hc1.glob_ne_st hb hk))))
   refine hK.1 _ _ _ _ hh3 (fun hs => ?_)
   rw [hc3.ifMeas_eq', hn hs, hm0]

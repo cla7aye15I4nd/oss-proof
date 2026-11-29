@@ -36,10 +36,10 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hok_d := internalStateLayoutOK_of_init h
   have hmid := hd.1.1
   obtain ⟨Fwr3, Fin3, Ftc, ⟨sblk, hsblk, hsbp⟩, ⟨to_, hto⟩, _, Fout, Fsbo, Ffresh, Fne⟩ :=
-    dmt_ctx hpre hao hmu hlibc hmut hinv hinv3 hmid
+    dmt_ctxL hpre hao hmu hlibc hmut hinv hinv3 hmid
   have hinvm := hmid.2.2.1
   have hxm := hmid.2.2.2.1
-  obtain ⟨nOm, aOm, aIm, aO3, s_nom, s_aom, s_aim, s_ao3, haOm, hslm, _⟩ := dmt_mid_reads hmid
+  obtain ⟨nOm, aOm, aIm, aO3, s_nom, s_aom, s_aim, s_ao3, haOm, hslm, _⟩ := dmt_mid_readsL hmid
   obtain ⟨hl1, hT7⟩ := dmt_emit_local hinvm hslm hem
   have hstO : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have hpbO : dw.pbufBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
@@ -154,7 +154,15 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hA3 : aO3 ≠ 0 := fun h0 => dmt_ao3 hpre hmu hmut hinv hao (by rw [s_ao3, h0])
   have hrT : ∀ (pp : Nat), (if pp = 0 then (1 : BitVec IntKind.i32.bits) else 0).toInt = if pp = 0 then 1 else 0 := by
     intro pp; split <;> rfl
-  refine dmtPostWCL_mk (dmt_compose (if p9 = 0 then 1 else 0) hmid.1 hinv3 Fwr3 Fin3 hstep
+  have hE : DeflateMain.DeflateXExtraC prog gEnv m3 [.ptr sb soff, .int .i32 flush]
+      (.int .i32 (if p9 = 0 then 1 else 0)) m9 := by
+    refine dmtXEC_of hinv3 (fun _ _ _ => ?_) (fun _ hf => absurd hf4 hf) (fun hs3 => dmt_symRest_tr hinv3
+      (dmt_pre_sym hd.1 hs3) (hTf _ (by simp)) (hTf _ (by simp)) (hTf _ (by simp)))
+    have hlfm := hmid.2.2.2.2.1
+    unfold readIntField? at hlfm ⊢
+    rw [(hT9 _ (by decide)).trans ((hstf _ (by simp)).trans (hT7 _ (by decide))), hlfm]
+    intro e; injection e with e; omega
+  refine dmtPostWCL_mk f1 (dmt_lf3 hinv3 hrd) hE (dmt_compose (if p9 = 0 then 1 else 0) hmid.1 hinv3 Fwr3 Fin3 hstep
     (fun aI aI' aO aO' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_)) ?_ ?_ ?_ ?_
   · have eO : aO = aO3 := by rw [s_ao3] at h2; exact (Option.some.inj h2).symm
     have eI : aI' = aIm := by rw [s_ai9] at h3; exact (Option.some.inj h3).symm

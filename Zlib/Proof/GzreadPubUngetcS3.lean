@@ -14,6 +14,6 @@ theorem gzrp_gzungetc_safe5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzungetc_contract :=
   gzrp_gzungetc_safe4 h (fun _ _ _ _ hInv => hInv.strerrorApart) hi
-    (Zlib.Proof.GzreadDc.gzdDecompSpecF h userExt hi (fun _ _ gw e hp he => GzStateInvBase.errRange hp.2.1 he))
+    (Zlib.Proof.GzreadDc.gzdDecompSpecF h userExt hi (fun _ _ _ _ hp he => GzStateInvBase.errRange hp.2.1 he))
 
 end Zlib.Proof.GzreadPub

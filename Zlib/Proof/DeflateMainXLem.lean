@@ -511,31 +511,20 @@ theorem dm_pre_stne {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc 
   have e' := deflateStateInv_unique_de hinv0 hinv; subst e'
   rw [hlibc.2.2.errnoBlkEq]; exact (hfr dw0.stBid (by simp [DeflateWitness.ownedList])).2
 
-theorem dm_lf_rf0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) {mc m3 : Mem} {os : OSState} {st : BlockId} {stblk : Block}
-    (hmut : MemMutRange mc m3 st 76 80) (hstc : mc.blocks st = some stblk) (hne : st ≠ os.errnoBlk) :
-    ∀ fld, fld ≠ "last_flush" → readField? prog.tags m3 (.ptr st 0) "internal_state" fld =
-      readField? prog.tags mc (.ptr st 0) "internal_state" fld := by
-  have hok := internalStateLayoutOK_of_init h
-  have hcomp := internalStateSchemaComplete_of_init h
-  intro fld hfld
-  unfold readField?
-  cases hfl : fieldLayout? prog.tags (.structTy "internal_state") fld with
-  | none => rfl
-  | some p =>
-    obtain ⟨foff, fty⟩ := p
-    simp only [bind, Option.bind]
-    obtain ⟨fd, hmem, hname, hoff, hty⟩ := hcomp fld foff fty hfl
-    have hlf_mem := (StructSchema.field?_mem (fld := "last_flush") (s := internalStateSchema)
-      (fd := ⟨"last_flush", 76, .int .i32, 4, 4⟩) (by deflate_schema_field_tac)).1
-    have hdisj := hok.pairwise_disjoint hmem hlf_mem (by rw [hname]; exact hfld)
-    have hsz := (hok.fieldSizesAligns fd hmem).1
-    have hlt := (hok.fieldMeta hmem).2.1
-    have hsize : internalStateSchema.size = 5968 := rfl
-    subst hoff hty
-    refine GzlibCore.readVal_eq_of_memMutRange hmut hstc hne (d7_off_nonneg _ (by omega)) ?_
-    rw [d7_off _ (by omega), hsz]
-    dsimp only at hdisj
-    omega
+
+
+/-- The consumer clauses after the `last_flush` store with the `m3`-relative progress clause (before
+correction 33); `DeflateXCL0.toL` converts. -/
+def DeflateXCL0 (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) (lf : Int) : Prop :=
+  DeflateNoFlushDrainsC prog gEnv m args ret m' ∧ DeflateProgressG prog gEnv m args m' ∧
+    DeflateRepeatIdleL prog gEnv m args ret m' lf ∧ DeflateMain.DeflatePendingDrained prog gEnv m args ret m'
+
+theorem DeflateXCL0.toL {prog : Prog} {gEnv : Env} {m3 m' : Mem} {ret : Val} {sb : BlockId} {soff : Int64}
+    {flush : BitVec IntKind.i32.bits} {lf : Int} (f0 : 0 ≤ flush.toInt)
+    (hlf3 : ∀ dw, DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw →
+      readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt)
+    (h : DeflateXCL0 prog gEnv m3 [.ptr sb soff, .int .i32 flush] ret m' lf) :
+    DeflateXCL prog gEnv m3 [.ptr sb soff, .int .i32 flush] ret m' lf :=
+  ⟨h.1, DeflateProgressG.toL lf f0 hlf3 h.2.1, h.2.2.1, h.2.2.2⟩
 
 end Zlib.Proof

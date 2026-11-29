@@ -32,7 +32,7 @@ def GzrpGetsTail4Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stri
     GzStateInv prog.tags gEnv m gw →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
     GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1 →
-    1 ≤ bv.toInt → Writable m (.ptr b o) (Int32.ofBitVec bv).toNatClampNeg →
+    GzrpGetsBuf m os gw b o bv →
     (strict = true → os1.readBudget.isSome = true) →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzgets (GzrpGetsPost prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv]).onReturn →
@@ -48,7 +48,7 @@ theorem gzrp_gets_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
         FrozenGzSkipPostCohSz prog gEnv m0 os0 m1 os1 args rv m2 os2)
     (H4 : GzrpGetsTail4Hyp prog gEnv m0 os0 strict contracts LA) :
     GzrpGetsTail3Hyp prog gEnv m0 os0 strict contracts LA := by
-  intro m os gw b o bv k m1 os1 gw1 hgw hmode St hlen hwr hbud hk
+  intro m os gw b o bv k m1 os1 gw1 hgw hmode St hbf hbud hk
   have hg1 := St.2.2.2.1
   obtain ⟨hblk, hpath, _, _, _⟩ := gzrp_ungetc_fields St.2.2.1
   obtain ⟨sk, hsk, hsk0⟩ := gzrp_skip_field St.2.2.1
@@ -68,7 +68,7 @@ theorem gzrp_gets_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (by decide) (fun _ hp => by cases hp) (by vc_field_vals_tac) ?_
   by_cases hz : sk = 0
   · subst hz
-    exact vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl (H4' m1 os1 gw1 hgw hmode St hlen hwr hbud hk))
+    exact vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl (H4' m1 os1 gw1 hgw hmode St hbf hbud hk))
   · refine vcBranch_int_ne_zero (fun he => hz ?_) ?_
     · have := congrArg BitVec.toInt he
       have e : (BitVec.ofInt IntKind.i64.bits sk).toInt = sk := by
@@ -120,6 +120,6 @@ theorem gzrp_gets_tail3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
         split
         · rename_i hc'; exact absurd ((of_decide_eq_true hc').trans hm1) hr
         · rfl) (vcBranch_int_eq_zero rfl ?_)
-      exact H4' m2 os2 gw2 hgw hmode St2 hlen hwr (fun hs => hb2' (hbud hs)) hk
+      exact H4' m2 os2 gw2 hgw hmode St2 hbf (fun hs => hb2' (hbud hs)) hk
 
 end Zlib.Proof.GzreadPub

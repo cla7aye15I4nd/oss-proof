@@ -184,7 +184,7 @@ theorem if_copy_body (ctx : IfCtx) (strict : Bool) (n : Nat)
     (hlf := hh.lf.step (Or.inl (by dsimp only; rw [hmode]; decide)) rfl
       (hh.lf.2.2.of_sb_eq ((hmut9.2.1 _ ctx.sb_ne_st).trans (hmut4.2.1 _ hsbne)))
       (IfOutUnch.of_ne (by have := hc.out_buf.1; simp only [copyRegs]; omega))
-      ((hh.lf.1.2.2.step_rw hmut4 (ctx.out_foreign hApos ob hpbO).2.1 hrw).congr
+      ((hh.lf.1.2.2.1.step_rw hmut4 (ctx.out_foreign hApos ob hpbO).2.1 hrw).congr
         (readField?_congr_block _ (hmut9.2.1 _ ctx.sb_ne_st))
         (fun b blk hb hk _ => hmut9.2.1 b (hc8.glob_ne_st hb hk))))
     hh hc9 inv9

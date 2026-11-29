@@ -260,8 +260,14 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     subst e
     exact dm_lex_same hT5N hT5I hsr
   refine ⟨⟨hC, fun sb' soff' dw' fl' aI aI' aO aO' ha _ _ _ _ _ _ h3 h4 hlt _ => ?_, hinv5, hextra, hlf5,
-    fun a b c _ => hidle a b c, h666, dm_fc_of h rfl rfl hfc⟩, hne42, hpd5, hhdr, hlex⟩
-  obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
-  rw [readNatField?_congr_block _ hS5, h3] at h4; injection h4 with e; omega
+    fun a b c _ => hidle a b c, h666, dm_fc_of h rfl rfl hfc, fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩, hne42,
+    hpd5, hhdr, hlex⟩
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    rw [readNatField?_congr_block _ hS5, h3] at h4; injection h4 with e; omega
+  · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv3 hi; subst e
+    rw [hT5N _ (by decide)] at g1
+    obtain ⟨bs', ss', b1, b2, b3⟩ := hs _ _ _ dw0 sn rfl hinv3 g1 g2
+    exact ⟨bs', ss', (hT5I _ (by decide)).trans b1, (hT5N _ (by decide)).trans b2, b3⟩
 
 end Zlib.Proof

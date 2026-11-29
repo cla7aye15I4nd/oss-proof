@@ -136,9 +136,9 @@ theorem dx_head_regs {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
   · have := hg.noInput a b (by rw [← h2]; exact c)
     rw [h3]; exact this
   · exact hg.outReset (by rw [← h4]; exact hlt)
-  · obtain ⟨⟨l1, lo, lm⟩, l2, l3⟩ := hlf
+  · obtain ⟨⟨l1, lo, lm, lh⟩, l2, l3⟩ := hlf
     exact ⟨⟨fun h => l1 (by rw [← h4, ← h5]; exact h), (HdOutFr.of_eq hmem).ou lo h5,
-      (HdOutFr.of_eq hmem).mc lm⟩, l2, hmem ▸ l3⟩
+      (HdOutFr.of_eq hmem).mc lm, lh⟩, l2, hmem ▸ l3⟩
 
 theorem dx_mid_of_split {ctx : IfCtx} {strict : Bool} (hsrc : DxMatchSrcVC ctx strict)
     (hloop : DxMatchLoopVC ctx strict) : DxMatchMidVC ctx strict := by
@@ -187,6 +187,6 @@ theorem dx_mid_of_split {ctx : IfCtx} {strict : Bool} (hsrc : DxMatchSrcVC ctx s
     (Nat.min_le_left _ _) hCL rfl rfl rfl rfl rfl (by rw [hm3]; exact hsrcok)
     (fun rv' L' s' hc' hL hleft hret' hout' hhv' hbits' hhb hsb hmsg' hmc' hfrT hos' =>
       hpost rv' L' (min C rv.left) s' hc' (by omega) (Nat.min_le_right _ _) hL hleft hret' hout' hhv' hbits'
-        hhb hsb hmsg' (hmc' hh.lf.1.2.2) hfrT hos')
+        hhb hsb hmsg' (hmc' hh.lf.1.2.2.1) hfrT hos')
 
 end Zlib.Proof.InflateMain.Dx

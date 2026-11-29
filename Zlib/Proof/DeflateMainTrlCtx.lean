@@ -32,15 +32,15 @@ def DMCtxFacts (prog : Prog) (m0 : Mem) (m3 mm : Mem) (os : OSState) (sb : Block
       DisjointFrom nO (fun b => b ∈ dw.ownedList ∨ b = sb) ∧ (aO = 0 ∨ Writable mm nO aO)) ∧
   sb ∉ dw.ownedList ∧ (m0.blocks dw.stBid).isNone = true ∧ dw.stBid ≠ os.errnoBlk
 
-theorem dmt_ctx {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc m3 mm : Mem} {os : OSState}
-    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
+theorem dmt_ctx0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc m3 mm : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness}
     (hpre : DeflatePre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush])
     (hao0 : readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" ≠ some 0)
     (hmu : MemBlocksUnchanged m mc) (hlibc : LibGlobalsOk prog gEnv m0 os0 mc os)
     (hmut : MemMutRange mc m3 dw.stBid 76 80)
     (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw)
     (hinv3 : DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw)
-    (hmid : DMMid prog gEnv m0 os0 m3 mm os sb soff flush dw lf) :
+    (hmid1 : FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) mm os) :
     DMCtxFacts prog m0 m3 mm os sb soff dw := by
   obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
@@ -59,7 +59,7 @@ theorem dmt_ctx {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc m3 m
       readNatField? prog.tags m (.ptr sb soff) "z_stream_s" fld := fun _ => readNatField?_congr_block _ hS3
   have hne : dw0.stBid ≠ os.errnoBlk := by rw [hlibc.2.2.errnoBlkEq]; exact (hfr dw0.stBid hstO).2
   -- the accumulated post at `mm`
-  obtain ⟨⟨⟨_, _, sp', fl', r0, hargs', _, hor⟩, _⟩, _⟩ := hmid
+  obtain ⟨⟨⟨_, _, sp', fl', r0, hargs', _, hor⟩, _⟩, _⟩ : _ ∧ True := ⟨hmid1, trivial⟩
   cases hargs'
   rcases hor with ⟨hbad, _⟩ | ⟨sb'', soff'', dw', nI3, nIm, nO3, nOm, aI3, aIm, aO3, aOm, wrap0, hd0, e, hinvA, _,
     hacc, _, _, _, _, s_ni, s_ai, s_no, s_ao, s_nim, s_aim, s_nom, s_aom, _, haOm, _, _, hnoEq, hnoLt, _, _, _, _,
@@ -124,5 +124,29 @@ theorem dmt_ctx {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc m3 m
       refine ⟨fun b hb => ?_, g5.imp id (fun hw => by rw [g2] at hw; exact hw)⟩
       simp only [PtrBlock, Option.some.injEq] at hb; subst hb
       exact hdj _ rfl
+
+theorem dmt_ctx {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc m3 mm : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
+    (hpre : DeflatePre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush])
+    (hao0 : readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" ≠ some 0)
+    (hmu : MemBlocksUnchanged m mc) (hlibc : LibGlobalsOk prog gEnv m0 os0 mc os)
+    (hmut : MemMutRange mc m3 dw.stBid 76 80)
+    (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw)
+    (hinv3 : DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw)
+    (hmid : DMMid prog gEnv m0 os0 m3 mm os sb soff flush dw lf) :
+    DMCtxFacts prog m0 m3 mm os sb soff dw :=
+  dmt_ctx0 hpre hao0 hmu hlibc hmut hinv hinv3 hmid.1
+
+theorem dmt_ctxL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc m3 mm : Mem} {os : OSState}
+    {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
+    (hpre : DeflatePre prog gEnv m0 os0 m os [.ptr sb soff, .int .i32 flush])
+    (hao0 : readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" ≠ some 0)
+    (hmu : MemBlocksUnchanged m mc) (hlibc : LibGlobalsOk prog gEnv m0 os0 mc os)
+    (hmut : MemMutRange mc m3 dw.stBid 76 80)
+    (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw)
+    (hinv3 : DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw)
+    (hmid : DMMidL prog gEnv m0 os0 m3 mm os sb soff flush dw lf) :
+    DMCtxFacts prog m0 m3 mm os sb soff dw :=
+  dmt_ctx0 hpre hao0 hmu hlibc hmut hinv hinv3 hmid.1
 
 end Zlib.Proof.DeflateMainTrl
