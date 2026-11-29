@@ -65,10 +65,10 @@ def DMGzGapZ9 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
 
 theorem dmGzStates_of2pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
-    (g7 : DMGzGapZ7 prog gEnv m0 os0) (g9 : DMGzGapZ9 prog gEnv m0 os0) (hs : DMGzStates2 h userExt B) :
+    (g9 : DMGzGapZ9 prog gEnv m0 os0) (hs : DMGzStates2 h userExt B) :
     DMGzStates h userExt B :=
   fun m mc m3 os sb soff flush st lf hpre hx f0 f5 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm hp =>
     hs m mc m3 os sb soff flush st lf hpre hx f0 f5 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm
-      ⟨hp, g7 _ _ _ _ _ _ _ _ hp, g9 _ _ _ _ _ _ _ _ hp⟩
+      ⟨hp, hp.2.2.2.2.2, g9 _ _ _ _ _ _ _ _ hp⟩
 
 end Zlib.Proof

@@ -93,4 +93,56 @@ theorem dm_done_lt (t2 tm t3 : Nat × Nat × Nat × Nat × Nat) (aO aOm aO1 : Na
   · have := hpg hl; omega
   · have := hlex (by omega); have := hblk (by omega) h0 (by omega); omega
 
+/-- The `block_done` return: either the first three components dropped, or nothing but `pending` was written
+(no block output, and the leading `flush_pending` sent the entry `pending`). -/
+theorem dm_done_ret_split (t2 tm t3 : Nat × Nat × Nat × Nat × Nat) (aO aOm aO1 : Nat)
+    (h2 : t2.1 = 0 ∧ t2.2.1 = 0 ∧ t2.2.2.1 = tm.2.2.1 ∧ t2.2.2.2.1 = 0 ∧ t2.2.2.2.2 = 0)
+    (hm : tm.2.2.2.1 = 0 ∧ tm.2.2.2.2 = 0) (h35 : t3.2.2.2.2 = 0)
+    (hlex : aOm = aO → dmLex3Le tm t3)
+    (hpg : aOm < aO → Tuple5Lt (tm.1, tm.2.1, tm.2.2.1, tm.2.2.2.1, 0) (t3.1, t3.2.1, t3.2.2.1, t3.2.2.2.1, 0))
+    (hblk : aO1 < aOm → Tuple5Lt t2 tm)
+    (hacc : aO ≤ aOm + t3.2.2.2.1 ∨
+      Tuple5Lt (tm.1, tm.2.1, tm.2.2.1, 0, 0) (t3.1, t3.2.1, t3.2.2.1, 0, 0))
+    (hO1 : aO1 ≤ aOm) (hOm : aOm ≤ aO) :
+    (t2.1 < t3.1 ∨ (t2.1 = t3.1 ∧ (t2.2.1 < t3.2.1 ∨ (t2.2.1 = t3.2.1 ∧ t2.2.2.1 < t3.2.2.1)))) ∨
+    (t2.1 = t3.1 ∧ t2.2.1 = t3.2.1 ∧ t2.2.2.1 = t3.2.2.1 ∧ aO1 = aOm ∧ aO ≤ aOm + t3.2.2.2.1) := by
+  obtain ⟨a1, a2, a3, a4, a5⟩ := t2
+  obtain ⟨b1, b2, b3, b4, b5⟩ := tm
+  obtain ⟨c1, c2, c3, c4, c5⟩ := t3
+  simp only [Tuple5Lt, dmLex3Le] at *
+  rcases Nat.lt_or_ge aO1 aOm with hb | hb
+  · have := hblk hb
+    rcases Nat.lt_or_ge aOm aO with hl | hl
+    · have := hpg hl; omega
+    · have := hlex (by omega); omega
+  · rcases Nat.lt_or_ge aOm aO with hl | hl
+    · have := hpg hl; omega
+    · have := hlex (by omega); omega
+
+theorem dm_done_ret_fin (t2 t3 : Nat × Nat × Nat × Nat × Nat) (q pend aO1 aOm aO : Nat)
+    (hs : (t2.1 < t3.1 ∨ (t2.1 = t3.1 ∧ (t2.2.1 < t3.2.1 ∨ (t2.2.1 = t3.2.1 ∧ t2.2.2.1 < t3.2.2.1)))) ∨
+      (t2.1 = t3.1 ∧ t2.2.1 = t3.2.1 ∧ t2.2.2.1 = t3.2.2.1 ∧ aO1 = aOm ∧ aO ≤ aOm + t3.2.2.2.1))
+    (hq : q = pend - aO1) (hp6 : pend ≤ 6) (hq1 : aO1 ≤ pend) (h8 : 8 ≤ aO) :
+    Tuple5Lt (t2.1, t2.2.1, t2.2.2.1, q, 1) t3 := by
+  obtain ⟨a1, a2, a3, a4, a5⟩ := t2
+  obtain ⟨c1, c2, c3, c4, c5⟩ := t3
+  simp only [Tuple5Lt] at *
+  omega
+
+theorem dm_done_ret_gl (t2 t3 : Nat × Nat × Nat × Nat × Nat) (q pend aO1 aOm aO : Nat) (lf f : Int)
+    (hs : (t2.1 < t3.1 ∨ (t2.1 = t3.1 ∧ (t2.2.1 < t3.2.1 ∨ (t2.2.1 = t3.2.1 ∧ t2.2.2.1 < t3.2.2.1)))) ∨
+      (t2.1 = t3.1 ∧ t2.2.1 = t3.2.1 ∧ t2.2.2.1 = t3.2.2.1 ∧ aO1 = aOm ∧ aO ≤ aOm + t3.2.2.2.1))
+    (hq : q = pend - aO1) (hp6 : pend ≤ 6) (hq1 : aO1 ≤ pend)
+    (h8 : t2.1 = t3.1 ∧ t2.2.1 = t3.2.1 ∧ t2.2.2.1 = t3.2.2.1 → lf = -1 ∨ lf = f → 8 ≤ aO) :
+    Tuple5Lt (t2.1, t2.2.1, t2.2.2.1, q + 0, 1)
+      (t3.1, t3.2.1, t3.2.2.1, t3.2.2.2.1 + (if lf = f ∨ lf = -1 then 0 else 8), if lf = -1 then 1 else 0) := by
+  rcases hs with hs | ⟨e1, e2, e3, e4, hacc⟩
+  · obtain ⟨a1, a2, a3, a4, a5⟩ := t2
+    obtain ⟨c1, c2, c3, c4, c5⟩ := t3
+    simp only [Tuple5Lt] at *
+    omega
+  · have hh := dm_done_ret_meas t2.1 t2.2.1 t2.2.2.1 t3.1 t3.2.1 t3.2.2.1 t3.2.2.2.1 pend aOm aO lf f
+      (Or.inr ⟨e1, Or.inr ⟨e2, Nat.le_of_eq e3⟩⟩) (by omega) (by omega) hacc (h8 ⟨e1, e2, e3⟩)
+    rw [hq, e4]; simpa using hh
+
 end Zlib.Proof.DeflateMain

@@ -5,7 +5,7 @@ import Zlib.Proof.GzreadApiGetc_
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
-  Zlib.Proof.GzreadApi Zlib.Proof.GzwriteApi
+  Zlib.Proof.GzreadApi
 set_option maxRecDepth 200000
 
 /-- Body precondition of `gzungetc(c, file)`: `GzraPre` on `[file]`. -/
@@ -16,6 +16,17 @@ def GzrpUPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os
 def GzrpRestOK (tags : TypeEnv) (m : Mem) (gz : BlockId) : Prop :=
   ∀ s, readIntField? tags m (.ptr gz 0) "gz_state" "skip" = some s → s ≠ 0 →
     readNatField? tags m (.ptr gz 0) "gzFile_s" "have" = some 0
+
+theorem gzrp_readRest_of_restOK {tags : TypeEnv} {m : Mem} {gz : BlockId} (h : GzrpRestOK tags m gz) :
+    GzReadRest tags m gz := fun s x hs hx hne => by
+  have e := h s hs hne
+  rw [hx] at e; cases e; rfl
+
+theorem gzrp_restOK_of_readRest {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
+    (hinv : GzStateInvBase tP cX cI tags gEnv m gw) (h : GzReadRest tags m gw.gzBid) :
+    GzrpRestOK tags m gw.gzBid := fun s hs hne => by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, xHave, _, _, _, _, _, _, _, _, _, _, _, _, f12, _⟩ := hinv
+  rw [f12, h s xHave hs f12 hne]
 
 theorem gzrp_rest_congr_block {tags : TypeEnv} {m m' : Mem} {gz : BlockId} (hb : m'.blocks gz = m.blocks gz)
     (h : GzrpRestOK tags m gz) : GzrpRestOK tags m' gz := fun s hs hne => by
@@ -31,7 +42,7 @@ def GzrpUPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (o
 
 theorem gzrp_gzungetc_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     {specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)} {cfgS cfgT : AnnConfig}
     (V : vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gzungetc
       (annotateCStmt cfgS gzreadTU_fn_gzungetc.body) (annotateCStmt cfgT gzreadTU_fn_gzungetc.body)
@@ -62,7 +73,7 @@ theorem gzrp_gzungetc_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
         hInv.gzMsgSafe gw.gzBid hhas⟩
     · exact False.elim hcp
   · intro v owned m os args ret m' os' hInv hcp _ _ _ hpo
-    obtain ⟨c0, file, rfl, hpo, _⟩ := hpo
+    obtain ⟨c0, file, rfl, hpo, hR⟩ := hpo
     dsimp only [gzungetc_contract] at hcp ⊢
     split at hcp
     · rename_i bv file' heq
@@ -88,7 +99,11 @@ theorem gzrp_gzungetc_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
         obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hgb, hgwinv, hgw_own, hfresh⟩ := hInv.lookup_gz hhas
         subst hgb
         obtain ⟨gw', F, hT⟩ := hstep gw rfl hgwinv (gzra_stepPre_of_inv hInv hhas hgwinv hgw_own hfresh hmode)
-        obtain ⟨owned', hfr, hgw'own, hInv'⟩ := gzra_invStep_of_apart hInv hhas hgwinv (hW10 _ _ _ _ hInv) F hT
+        have hRest : GzReadRest prog.tags m' gw'.gzBid := by
+          have hok := hR _ rfl (gzrp_restOK_of_readRest hgwinv (hInv.gzReadRest gw.gzBid hhas))
+          rw [F.1.2.2.1]; exact gzrp_readRest_of_restOK hok
+        obtain ⟨owned', hfr, hgw'own, hInv'⟩ :=
+          gzra_invStep_of_apart hInv hhas hgwinv (hW10 _ _ _ _ hInv) F hT hRest
         obtain ⟨_, mr, mb, heff, hmodF⟩ := F
         refine ⟨owned', v, by simp, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
           OSLocalEffect.to_noHeapLeak heff (fun b ha => hgw'own b ha.1), hInv'.empty_owned⟩

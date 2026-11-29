@@ -19,11 +19,19 @@ def GzwaVprintfPreC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   GzVprintfPre prog gEnv m0 os0 m os args ∧
   ∀ gz, args.head? = some (.ptr gz 0) → GzwaRest prog.tags m gz
 
-/-- Corrected `gzvprintf` post: the frozen one plus the rest implication. -/
+/-- Corrected `gzvprintf` post: the frozen one, the rest implication, an `int` result and either no effect or one
+coherent write step of the handle (the shape of `GzwaPost`). -/
 def GzwaVprintfPostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   FrozenGzVprintfPost prog gEnv m0 os0 m os args ret m' os' ∧
-  ∀ gz, args.head? = some (.ptr gz 0) → GzwaRest prog.tags m gz → GzwaRest prog.tags m' gz
+  (∀ gz, args.head? = some (.ptr gz 0) → GzwaRest prog.tags m gz → GzwaRest prog.tags m' gz) ∧
+  (∃ r : BitVec 32, ret = .int .i32 r) ∧
+  ((OSLocalEffect m m' os os' [] (fun _ => False) (fun _ => False) (fun _ => False) ∧
+      os'.strerrorBlk = os.strerrorBlk) ∨
+   ∃ gb, args[0]? = some (.ptr gb 0) ∧
+     ∀ gw : GzWitness, gw.gzBid = gb → GzStateInv prog.tags gEnv m gw →
+       ∃ gw', FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw' ∧
+         (GzwaRest prog.tags m gb → GzwaRest prog.tags m' gb))
 
 /-- The corrected post from a coherent write step of the handle. -/
 theorem gzwa_vprintfPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -32,11 +40,12 @@ theorem gzwa_vprintfPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (F : FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw')
     (hR : GzwaRest prog.tags m gw.gzBid → GzwaRest prog.tags m' gw.gzBid) :
     GzwaVprintfPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0, fmtPtr, .vaList true] (.int .i32 r) m' os' := by
+  have F0 := F
   obtain ⟨⟨hlib', herr, hbud, hbid, hpath, hinv', _, hfr', hnew, hstrv', hstrc, hfp, hspp, hnhl, hms'⟩,
     mr, mb, heff, hmod⟩ := F
   refine ⟨⟨⟨_, fmtPtr, r, rfl, rfl, hspp, hbud, Or.inr ⟨gw, gw', rfl, hlib', herr, hbid, hpath, hinv', hfr', hnew,
     hstrv', hms', hstrc, hfp, hnhl⟩⟩, _, mr, mb, _, _, rfl, heff, hbud, fun h => Val.noConfusion h,
-    fun gw0 hf hi => ?_⟩, fun gz hgz hr => ?_⟩
+    fun gw0 hf hi => ?_⟩, fun gz hgz hr => ?_, ⟨r, rfl⟩, Or.inr ⟨gw.gzBid, rfl, fun gw0 hb hi => ?_⟩⟩
   · simp only [Val.ptr.injEq, and_true] at hf
     cases gzWitness_eq_of_inv hf.symm hi hinv
     exact ⟨gw', hinv', fun b hb => by
@@ -46,6 +55,8 @@ theorem gzwa_vprintfPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       · exact Or.inl hb, fun b ⟨h1, h2⟩ => ⟨h1, hnew b h1 h2⟩⟩
   · simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hgz
     subst hgz; exact hR hr
+  · cases gzWitness_eq_of_inv hb hi hinv
+    exact ⟨gw', F0, hR⟩
 
 /-- The corrected post of an effect-free return on a live handle (any mode). -/
 theorem gzwa_vprintfPost_noop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -59,7 +70,7 @@ theorem gzwa_vprintfPost_noop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     ⟨fun _ _ _ => rfl, fun b blk h1 h2 _ => by rw [h1] at h2; cases h2⟩,
     fun b blk hb _ => Or.inl (by simp [hb])⟩⟩, _, [], fun _ => False, fun _ => False, fun _ => False, rfl,
     OSLocalEffect.refl m os, rfl, fun h => Val.noConfusion h, fun gw0 _ hi => ⟨gw0, hi, fun b hb => ?_,
-    fun _ h => h.elim⟩⟩, fun _ _ hr => hr⟩
+    fun _ h => h.elim⟩⟩, fun _ _ hr => hr, ⟨r, rfl⟩, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
   rcases hb with ht | h | h
   · exact absurd ht (touchesBlock_nil b)
   · exact h.elim
@@ -109,7 +120,8 @@ theorem gzwa_vprintf_vcC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨⟨⟨.null, fmtPtr, _, rfl, rfl, StackPostPreserved.refl m _, rfl,
       Or.inl ⟨rfl, by decide, MemBlocksUnchanged.refl m, rfl⟩⟩,
       .null, [], fun _ => False, fun _ => False, fun _ => False, rfl, OSLocalEffect.refl m os, rfl,
-      fun _ => ⟨rfl, fun _ h => h, fun _ h => h, fun _ h => h⟩, fun gw hp => by cases hp⟩, fun gz hgz => ?_⟩
+      fun _ => ⟨rfl, fun _ h => h, fun _ h => h, fun _ h => h⟩, fun gw hp => by cases hp⟩, fun gz hgz => ?_,
+      ⟨_, rfl⟩, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
     simp at hgz
   · have hrest : GzwaRest prog.tags m gw.gzBid := hrestA gw.gzBid rfl
     refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_eq_zero rfl ?_)

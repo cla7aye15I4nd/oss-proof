@@ -7,7 +7,7 @@ import Zlib.Proof.GzreadApiInvW
 `errno` and the current `strerror` buffer (needed for `GzReadPre`'s disjointness of the buffer). -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzwriteApi
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Body precondition of a public read function with the handle at argument `fi` and an extra
@@ -26,7 +26,7 @@ theorem gzra_safe_of_bodyWX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     {specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)}
     {fn : FnDef} {annS annT : AnnStmt} {protoRetTy : CTy} {protoParamTys : List CTy}
     {retOk : List Val → Val → Prop} {extra : Mem → OSState → List Val → Prop} {fi bi : Nat}
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (hfn : prog.fns c.fnName = some fn) (hname : fn.name = c.fnName)
     (hnonvar : c.variadic = false ∧ fn.variadic = false)
     (hproto : prog.fnProtos c.fnName = some (protoRetTy, protoParamTys, false))
@@ -47,14 +47,16 @@ theorem gzra_safe_of_bodyWX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       ∃ cv, (if protoRetTy.isVoid = true then cv = .void else Sem.castVal m' protoRetTy ret = some cv) ∧
         c.post prog.tags owned v m args cv m' v)
     (hvc : vcFnSafeSplit prog zlibPointerConfig specs fn annS annT (GzraPreWX extra fi prog gEnv m0 os0)
-      (GzraPostW retOk fi bi prog gEnv m0 os0)) :
+      (fun m os args ret m' os' => GzraPostW retOk fi bi prog gEnv m0 os0 m os args ret m' os' ∧
+        GzraRestImp fi prog.tags m args m')) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite c := by
   refine vcFnSafeSplit_to_contractSafe (pre := GzraPreWX extra fi prog gEnv m0 os0)
-    (post := GzraPostW retOk fi bi prog gEnv m0 os0)
+    (post := fun m os args ret m' os' => GzraPostW retOk fi bi prog gEnv m0 os0 m os args ret m' os' ∧
+      GzraRestImp fi prog.tags m args m')
     hfn hname hnonvar hproto hptys hsimple heS heT
-    (Or.inr ⟨hretTy, fun _ _ args rv _ _ (hp : GzraPostW retOk fi bi prog gEnv m0 os0 _ _ _ rv _ _) => hrv args rv hp.1⟩)
-    (fun _ _ _ _ _ _ _ hle hblks hpo => gzraW_post_ext hle hblks hpo)
-    (fun _ _ _ _ _ _ _ hb (hp : GzraPostW retOk fi bi prog gEnv m0 os0 _ _ _ _ _ _) => hp.2.2.1 hb) hvc ?_ ?_
+    (Or.inr ⟨hretTy, fun _ _ args rv _ _ hp => hrv args rv hp.1.1⟩)
+    (fun _ _ _ _ _ _ _ hle hblks hpo => ⟨gzraW_post_ext hle hblks hpo.1, hpo.2.congr_post hblks⟩)
+    (fun _ _ _ _ _ _ _ hb hp => hp.1.2.2.1 hb) hvc ?_ ?_
   · intro v owned m os args hInv hcp _ hdis _
     obtain ⟨file, hfile, hrd⟩ := hrdy owned v m args hcp
     refine ⟨hInv.toLibGlobalsOk, hextra v owned m os args hInv hcp hdis, file, hfile, ?_⟩
@@ -68,7 +70,7 @@ theorem gzra_safe_of_bodyWX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       fun b hb => let ⟨h1, h2, h3, h4⟩ := hInv.strerrorValid hb; ⟨fun hm => h1 (hgw_own b hm), h2, h3, h4⟩,
       hInv.gzMsgSafe gw.gzBid hhas⟩
   · intro v owned m os args ret m' os' hInv hcp _ _ hstrm hpo
-    obtain ⟨hr, _, _, hcase⟩ := hpo
+    obtain ⟨⟨hr, _, _, hcase⟩, hRI⟩ := hpo
     obtain ⟨cv, hcv, hcpost⟩ := hcast owned v m args m' ret hcp hr
     refine ⟨cv, hcv, ?_⟩
     rcases hcase with ⟨heff, hstr⟩ | ⟨gb, hhd, hmode, hstep⟩
@@ -87,11 +89,13 @@ theorem gzra_safe_of_bodyWX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hgb, hgwinv, hgw_own, hfresh⟩ := hInv.lookup_gz hhas
     subst hgb
     obtain ⟨gw', F, hT⟩ := hstep gw rfl hgwinv (gzraW_stepPre_of_inv hInv hhas hgwinv hgw_own hfresh hmode)
+    have hrr : GzReadRest prog.tags m' gw'.gzBid := by
+      rw [F.1.2.2.1]; exact hRI _ hfile (hInv.gzReadRest _ hhas)
     have hU_str : ∀ b k, gzraBufSet m args bi b → (b, k) ∉ v.streams := fun b k hb hk => by
       have h := (hstrm b k hk (hmod owned v m args b hcp hb.1)).1
       exact hp0 h
     obtain ⟨owned', hfr, hgw'own, hInv'⟩ := gzra_invStepW_of_apart hInv hhas hgwinv (hW10 _ _ _ _ hInv)
-      (fun b hb => hdisj owned v m args b hcp hb.1) (fun b hb => hb.2) hU_str F hT
+      (fun b hb => hdisj owned v m args b hcp hb.1) (fun b hb => hb.2) hU_str F hT hrr
     obtain ⟨_, mr, mb, heff, hmodF⟩ := F
     refine ⟨owned', v, hcpost, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
       OSLocalEffect.to_noHeapLeak heff (fun b ha => hgw'own b ha.1), hInv'.empty_owned⟩

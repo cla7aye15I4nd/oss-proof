@@ -63,8 +63,8 @@ theorem gzrp_copy_body {strict : Bool} {prog : Prog} {contracts : ContractEnv} {
   have hxo : (Int64.ofNat (D - 1)).toInt = ((D - 1 : Nat) : Int) := gzrp_i64_ofNat_toInt (by omega)
   obtain ⟨m', hwr, _, _⟩ := writeVal_scalar_some (tags := prog.tags) (ty := .int .u8)
     (v := .int .u8 (BitVec.ofInt IntKind.u8.bits (valIntNum IntKind.u8 u.toBitVec)))
-    rfl hob hrw (by rw [inBounds_iff, hxo, sizeofTy_int]; simp [IntKind.bytes]; omega)
-    (by simp [Mem.isAligned, hxo, IntKind.align, IntKind.bytes, Nat.mod_one])
+    rfl hob hrw (by rw [inBounds_iff, hxo, sizeofTy_int]; simp [IntKind.bytes, IntKind.bits]; omega)
+    (by simp [Mem.isAligned, hxo, IntKind.align, IntKind.bytes, IntKind.bits, Nat.mod_one])
     (by simp only [ValScalarTyped, CTy.unqual]; exact ⟨_, rfl⟩)
   rw [hwr]
   have hmut := memMutRange_of_writeVal_int hob hwr
@@ -72,10 +72,10 @@ theorem gzrp_copy_body {strict : Bool} {prog : Prog} {contracts : ContractEnv} {
   rw [hxn] at hmut
   have hwb := writeVal_int_writeBytes hob hwr
   have hb' := writeBytes_blocks_eq hob hwb
-  refine H m' (by simpa [IntKind.bytes, show D - 1 + 1 = D by omega] using hmut) (fun blk' hb2 => ?_)
+  refine H m' (by simpa [IntKind.bytes, IntKind.bits, show D - 1 + 1 = D by omega] using hmut) (fun blk' hb2 => ?_)
   rw [hb'] at hb2; cases hb2
   dsimp only
   rw [hxn]
-  simp [Mem.encodeInt, IntKind.bytes]
+  simp [Mem.encodeInt, IntKind.bytes, IntKind.bits]
 
 end Zlib.Proof.GzreadPub

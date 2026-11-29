@@ -5,7 +5,7 @@ import Zlib.Proof.GzreadPubGets5
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
-  Zlib.Proof.GzreadApi Zlib.Proof.GzwriteApi Zlib.Proof.GzreadRd
+  Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 abbrev gzrpGRegs5 (gz b : BlockId) (o : Int64) (bv : BitVec 32) (left : Nat) : RegEnv :=

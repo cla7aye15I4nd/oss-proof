@@ -21,18 +21,35 @@ theorem gzra_rdSt_of_USt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {
     (St : GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1) : GzraRdSt prog gEnv m0 os0 X m os gw m1 os1 gw1 :=
   ⟨St.1, gzrd_frozenStep_mono (fun _ h => h.elim) St.2.1, St.2.2.1, St.2.2.2.1, St.2.2.2.2.1, St.2.2.2.2.2⟩
 
+/-- `GzraRdSt` with the read-side rest clause carried from the entry. -/
+def GzraRdStR (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (X : BlockSet) (m : Mem) (os : OSState)
+    (gw : GzWitness) (m1 : Mem) (os1 : OSState) (gw1 : GzWitness) : Prop :=
+  GzReadStepPre prog gEnv m0 os0 m1 os1 gw1 ∧ FrozenGzReadStepPost prog gEnv m0 os0 m os gw X m1 os1 gw1 ∧
+    GzStateInv prog.tags gEnv m1 gw1 ∧ gw1.gzBid = gw.gzBid ∧
+    (∀ rb, os.readBudget = some rb → ∃ rb', os1.readBudget = some rb' ∧ rb' ≤ rb) ∧
+    (os.readBudget.isSome = true → os1.readBudget.isSome = true) ∧
+    (GzReadRest prog.tags m gw.gzBid → GzReadRest prog.tags m1 gw.gzBid)
+
+theorem gzra_rdStR_of_USt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {X : BlockSet}
+    {m : Mem} {os : OSState} {gw : GzWitness} {m1 : Mem} {os1 : OSState} {gw1 : GzWitness}
+    (St : GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1)
+    (hR : GzReadRest prog.tags m gw.gzBid → GzReadRest prog.tags m1 gw.gzBid) :
+    GzraRdStR prog gEnv m0 os0 X m os gw m1 os1 gw1 :=
+  ⟨St.1, gzrd_frozenStep_mono (fun _ h => h.elim) St.2.1, St.2.2.1, St.2.2.2.1, St.2.2.2.2.1, St.2.2.2.2.2, hR⟩
+
 theorem gzra_rdSt_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {bi : Nat}
     {m : Mem} {os : OSState} {gw : GzWitness} {m1 : Mem} {os1 : OSState} {gw1 : GzWitness} {args : List Val}
     (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
     (hargs : args[0]? = some (.ptr gw.gzBid 0))
-    (St : GzraRdSt prog gEnv m0 os0 (gzraBufSet m args bi) m os gw m1 os1 gw1) (r : BitVec 32) :
-    GzraPostW gzraRetI32W 0 bi prog gEnv m0 os0 m os args (.int .i32 r) m1 os1 := by
-  obtain ⟨_, F, hinv1, _, hb1, hb2⟩ := St
-  refine ⟨⟨r, rfl⟩, hb1, hb2, Or.inr ⟨gw.gzBid, hargs, hmode, fun gwX hgX hiX _ => ?_⟩⟩
-  have e := GzStateInvBase.gzr_witness_unique hgw hiX hgX.symm hmode
-  subst e
-  exact ⟨gw1, F, hinv1⟩
+    (St : GzraRdStR prog gEnv m0 os0 (gzraBufSet m args bi) m os gw m1 os1 gw1) (r : BitVec 32) :
+    GzraPostWR gzraRetI32W 0 bi prog gEnv m0 os0 m os args (.int .i32 r) m1 os1 := by
+  obtain ⟨_, F, hinv1, _, hb1, hb2, hR⟩ := St
+  refine ⟨⟨⟨r, rfl⟩, hb1, hb2, Or.inr ⟨gw.gzBid, hargs, hmode, fun gwX hgX hiX _ => ?_⟩⟩, fun gb hg hr => ?_⟩
+  · have e := GzStateInvBase.gzr_witness_unique hgw hiX hgX.symm hmode
+    subst e
+    exact ⟨gw1, F, hinv1⟩
+  · rw [hargs] at hg; cases hg; exact hR hr
 
 theorem gzra_toInt_nonneg {x : BitVec 32} (h : ¬ (BitVec.ofInt 32 (x.toNat : Int)).toInt < 0) :
     x.toNat < 2 ^ 31 := by
@@ -71,8 +88,9 @@ def GzraReadLenErrHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (str
     GzStateInv prog.tags gEnv m gw →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
     GzrpUSt prog gEnv m0 os0 m os gw m1 os gw1 →
+    (GzReadRest prog.tags m gw.gzBid → GzReadRest prog.tags m1 gw.gzBid) →
     (strict = true → os.readBudget.isSome = true) →
-    k.onReturn = (fnEntryPost gzreadTU_fn_gzread (GzraPostW gzraRetI32W 0 1 prog gEnv m0 os0) m os
+    k.onReturn = (fnEntryPost gzreadTU_fn_gzread (GzraPostWR gzraRetI32W 0 1 prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, buf, .int .u32 len]).onReturn →
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := gzraReadRegs gw.gzBid (.ptr gw.gzBid 0) buf len, stack := [], mem := m1, os := os }
@@ -85,10 +103,10 @@ def GzraReadZeroHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stric
     (os2 : OSState) (gw2 : GzWitness) (r : BitVec 64) (lv : BitVec 32),
     GzStateInv prog.tags gEnv m gw →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
-    GzraRdSt prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m2 os2 gw2 →
+    GzraRdStR prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m2 os2 gw2 →
     r.toNat ≤ len.toNat → len.toNat < 2 ^ 31 → lv.toNat = r.toNat →
     (strict = true → os2.readBudget.isSome = true) →
-    k.onReturn = (fnEntryPost gzreadTU_fn_gzread (GzraPostW gzraRetI32W 0 1 prog gEnv m0 os0) m os
+    k.onReturn = (fnEntryPost gzreadTU_fn_gzread (GzraPostWR gzraRetI32W 0 1 prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, buf, .int .u32 len]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := gzraReadRegs gw.gzBid (.ptr gw.gzBid 0) buf lv, stack := [], mem := m2,
@@ -137,11 +155,11 @@ theorem gzra_read_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (hcR : contracts "gz_read" = some cR) (hsymR : cR.sym = "gz_read") (hretR : cR.retTy = gzreadTU_fn_gz_read.retTy)
     (hptR : cR.paramTys = gzreadTU_fn_gz_read.params.map (·.ty)) (hvaR : cR.variadic = false)
     (HR : ∀ m1 os1 args, (strict = true → os1.readBudget.isSome = true) → GzReadPre prog gEnv m0 os0 m1 os1 args →
-      cR.pre m1 os1 args ∧ ∀ rv m2 os2, cR.post m1 os1 args rv m2 os2 → FrozenGzReadPostCoh prog gEnv m0 os0 m1 os1 args rv m2 os2)
+      cR.pre m1 os1 args ∧ ∀ rv m2 os2, cR.post m1 os1 args rv m2 os2 → FrozenGzReadPostCohSH prog gEnv m0 os0 m1 os1 args rv m2 os2)
     (HLE : GzraReadLenErrHyp prog gEnv m0 os0 strict contracts)
     (HZ : GzraReadZeroHyp prog gEnv m0 os0 strict contracts) :
     GzraReadTailHyp prog gEnv m0 os0 strict contracts := by
-  intro m os buf len gw k m1 gw1 hgw hmode hext St hsub hbufT hbud hk
+  intro m os buf len gw k m1 gw1 hgw hmode hext St hsub hR hbufT hbud hk
   unfold GzraReadZeroHyp gzraReadZeroTail at HZ
   unfold GzraReadLenErrHyp gzraReadLenErrBlock at HLE
   unfold gzraReadRest at HZ HLE ⊢
@@ -160,7 +178,7 @@ theorem gzra_read_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       simp only [Sem.cmpOrd, show (BitVec.ofInt 32 0).toInt = 0 from by decide, decide_eq_true_eq]; exact hneg
     rw [hc]
     refine vcBranch_int_ne_zero (by decide) ?_
-    exact HLE m os buf len gw _ m1 gw1 hgw hmode St hbud hk
+    exact HLE m os buf len gw _ m1 gw1 hgw hmode St hR hbud hk
   · have hc : Sem.cmpOrd .lt (BitVec.ofInt 32 (len.toNat : Int)).toInt (BitVec.ofInt 32 0).toInt = false := by
       simp only [Sem.cmpOrd, show (BitVec.ofInt 32 0).toInt = 0 from by decide, decide_eq_false_iff_not]; exact hneg
     rw [hc]
@@ -222,7 +240,8 @@ theorem gzra_read_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     have hpreR : GzReadPre prog gEnv m0 os0 m1 os [.ptr gw.gzBid 0, buf, .int .u64 (BitVec.setWidth 64 len)] :=
       ⟨gw1, buf, _, by rw [hg1], St.1, hwr1, hdj1⟩
     refine ⟨(HR _ _ _ hbud hpreR).1, fun rv m2 os2 hpo => ?_⟩
-    have hpo' := (HR _ _ _ hbud hpreR).2 rv m2 os2 hpo
+    have hpoSH := (HR _ _ _ hbud hpreR).2 rv m2 os2 hpo
+    have hpo' := hpoSH.1
     obtain ⟨r, gw2, hrv, hrle, hinvI, _, _, hb1, hb2, F2⟩ := hpo' gw1 buf (BitVec.setWidth 64 len) (by rw [hg1]) St.1
     subst hrv
     refine vcCast_int rfl ?_
@@ -248,10 +267,10 @@ theorem gzra_read_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
         simp only [PtrBlock, Option.some.injEq] at hpb
         subst hpb
         exact ⟨blk, hbm, hperm⟩) FT
-    have St2 : GzraRdSt prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m2 os2 gw2 :=
+    have St2 : GzraRdStR prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m2 os2 gw2 :=
       ⟨gzrd_stepPre_of_post F2.1, FT', hinvI St.2.2.1, F2.1.2.2.1.trans hg1,
         fun rb h => let ⟨rb1, h1, l1⟩ := St.2.2.2.2.1 rb h; let ⟨rb2, h2, l2⟩ := hb1 rb1 h1; ⟨rb2, h2, Nat.le_trans l2 l1⟩,
-        fun h => hb2 (St.2.2.2.2.2 h)⟩
+        fun h => hb2 (St.2.2.2.2.2 h), fun hr => hpoSH.2 gw.gzBid buf _ rfl (hR hr)⟩
     exact HZ m os buf len gw k m2 os2 gw2 r _ hgw hmode St2 hrle' hlen hlv (fun hs => hb2 (hbud hs)) hk
 
 end Zlib.Proof.GzreadApi

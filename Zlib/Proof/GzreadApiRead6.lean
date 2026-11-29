@@ -8,7 +8,7 @@ import Zlib.Proof.GzreadApiRead5
 
 namespace Zlib.Proof.GzreadApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
-  Zlib.Proof.GzreadPub Zlib.Proof.GzwriteApi
+  Zlib.Proof.GzreadPub
 set_option maxRecDepth 200000
 
 /-- `{ gz_error(state, Z_ERRNO, zstrerror()); return -1; }` of `gzread`. -/
@@ -24,10 +24,10 @@ def GzraReadAgainHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stri
     (os2 : OSState) (gw2 : GzWitness) (lv : BitVec 32),
     GzStateInv prog.tags gEnv m gw →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
-    GzraRdSt prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m2 os2 gw2 →
+    GzraRdStR prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m2 os2 gw2 →
     (∃ ag, readIntField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "again" = some ag ∧ ag ≠ 0) →
     (strict = true → os2.readBudget.isSome = true) →
-    k.onReturn = (fnEntryPost gzreadTU_fn_gzread (GzraPostW gzraRetI32W 0 1 prog gEnv m0 os0) m os
+    k.onReturn = (fnEntryPost gzreadTU_fn_gzread (GzraPostWR gzraRetI32W 0 1 prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, buf, .int .u32 len]).onReturn →
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := gzraReadRegs gw.gzBid (.ptr gw.gzBid 0) buf lv, stack := [], mem := m2, os := os2 } gzraReadAgainBlk
@@ -143,9 +143,9 @@ theorem gzra_read_zero {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
 /-- `gzread` is safe, from the closed `gz_read` spec, W10 and the `again` continuation (both modes). -/
 theorem gzra_gzread_safeA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (R : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0))
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0))
     (HAS : GzraReadAgainHyp prog gEnv m0 os0 false (gzraReadSpecs h userExt R).toContracts)
     (HAT : GzraReadAgainHyp prog gEnv m0 os0 true (gzraReadSpecs h userExt R).toTermSpecs.toContracts) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzread_contract := by

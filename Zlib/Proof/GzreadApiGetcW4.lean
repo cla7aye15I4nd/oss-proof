@@ -28,11 +28,11 @@ theorem gzra_off_le {xOff xh sz s : Nat} (h1 : xOff + xh ≤ 2 * sz) (h2 : 2 * s
 theorem gzra_neg63_le {x : Int} (h : -2 ^ 63 ≤ x) : -(2 ^ 63) ≤ x := by omega
 
 theorem gzra_getc_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hSH : GzraSkipHaveClause prog gEnv) {strict : Bool} {contracts : ContractEnv}
+    {strict : Bool} {contracts : ContractEnv}
     (HS : GzraGetcSlowHyp prog gEnv m0 os0 strict contracts) :
     GzraGetcTailHyp prog gEnv m0 os0 strict contracts := by
-  intro m os gw k bid hle base hba m1 gw1 hpre hgw hmode St hsub hbud hk
-  have HS' := HS m os gw k bid hle base hba m1 gw1 hpre hgw hmode St hsub hbud hk
+  intro m os gw k bid hle base hba m1 gw1 hpre hgw hmode St hsub hR1 hbud hk
+  have HS' := HS m os gw k bid hle base hba m1 gw1 hpre hgw hmode St hsub hR1 hbud hk
   unfold gzraGetcSlow at HS'
   unfold gzraGetcRest at HS' ⊢
   dsimp only [gzreadTU_fn_gzgetc, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzraGetcCfg,
@@ -60,7 +60,7 @@ theorem gzra_getc_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   obtain ⟨hnd, hgz_blk, ⟨_, _, _, hpath_f⟩, _, mode, _, size, want, _, _, past, _, _, skip0, err, xHave0, xPos,
     f1, _, f3, f4, _, _, f7, _, _, f10, f11, f12, f13, _, b2, b3, b4, b5, b6, b7, b8, b9, _⟩ := hc
   rw [hxh] at f12; cases f12
-  have hsk0 : skip0 = 0 := Classical.byContradiction fun hne0 => hx0 (hSH m1 gw1 hinv1 hmode1 skip0 xh f10 hxh hne0)
+  have hsk0 : skip0 = 0 := Classical.byContradiction fun hne0 => hx0 ((by rw [hg1]; exact hR1 : GzReadRest prog.tags m1 gw1.gzBid) skip0 xh f10 hxh hne0)
   subst hsk0
   simp only [↓reduceIte] at b9
   have hog : ob ≠ gw1.gzBid := fun e => Zlib.Proof.Gzread.gzr_ne_out_pre hnd hout (by simp) e.symm
@@ -162,10 +162,10 @@ theorem gzra_getc_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     simp only [Option.some.injEq, Val.ptr.injEq] at he
     obtain ⟨rfl, he2⟩ := he
     rw [hnx4, gzrd_ofNat_shift he2]
-  obtain ⟨F1, hinvC⟩ := gzra_getc_fastStep h St.1 hinv1 hmut f13 hxh f10 hpos' hhv' hnext' hx0
+  obtain ⟨F1, hinvC, hskC⟩ := gzra_getc_fastStep h St.1 hinv1 hmut f13 hxh f10 hpos' hhv' hnext' hx0
     (gzra_pos_inc_le b9 hx1)
   -- the return
-  obtain ⟨hO, hE, hS⟩ := gzra_fresh_apart hle hpre hgw
+  obtain ⟨hO, hE, hS⟩ := gzra_fresh_apart hle hpre.1 hgw
   have hbS := allocAt_blocks_eq m bid hle _ _ .rw .stack base (fun _ => .undef) (gzra_getc_sz prog.tags)
     (gzra_getc_al prog.tags) hba
   have hslot := gzrd_slot (init := fun _ => .undef) hle (gzra_getc_sz prog.tags) (gzra_getc_al prog.tags) hba
@@ -183,6 +183,7 @@ theorem gzra_getc_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     rw [hslot.agree b (fun hm => by simp only [List.mem_singleton] at hm; subst hm; exact hO hb), h1]; rfl
   have FT := gzrd_frozenStep_mono (Y := fun b => b = bid) (fun b hb => hb.elim False.elim False.elim)
     (gzrd_frozenStep_trans hown St.2.1 F1)
-  exact gzra_getc_retStep hslot hpre.1 hgw hmode FT hinvC hstk St.2.2.2.2.1 St.2.2.2.2.2 _
+  exact gzra_getc_retStep hslot hpre.1.1 hgw hmode FT hinvC (by rw [← hg1]; exact GzReadRest.of_skip0 hskC) hstk
+    St.2.2.2.2.1 St.2.2.2.2.2 _
 
 end Zlib.Proof.GzreadApi

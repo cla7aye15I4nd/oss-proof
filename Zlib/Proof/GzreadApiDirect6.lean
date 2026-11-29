@@ -4,7 +4,6 @@ import Zlib.Proof.GzreadApiDirect5
 
 namespace Zlib.Proof.GzreadApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
-  Zlib.Proof.GzwriteApi
 set_option maxRecDepth 200000
 
 noncomputable def gzraDirectSpecsA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -22,7 +21,7 @@ theorem gzra_gzdirect_vcA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (GzLookPre prog gEnv m0 os0) (Zlib.Proof.GzrLookAt prog gEnv m0 os0)) :
     vcFnSafeSplit prog zlibPointerConfig (gzraDirectSpecsA h userExt L) gzreadTU_fn_gzdirect
       (annotateCStmt {} gzreadTU_fn_gzdirect.body) (annotateCStmt {} gzreadTU_fn_gzdirect.body)
-      (GzraPre prog gEnv m0 os0) (GzraPost gzraRetI32 prog gEnv m0 os0) := by
+      (GzraPre prog gEnv m0 os0) (GzraPostR gzraRetI32 prog gEnv m0 os0) := by
   intro m os args _ hlen hpre
   have hpre0 := hpre
   obtain ⟨_, file, rest, rfl, _⟩ := hpre
@@ -69,7 +68,7 @@ theorem gzra_gzdirect_vcA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- `gzdirect` is safe, given the coherent `gz_look` spec and W10. -/
 theorem gzra_gzdirect_safeA {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (L : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_look
       (GzLookPre prog gEnv m0 os0) (Zlib.Proof.GzrLookAt prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzdirect_contract :=

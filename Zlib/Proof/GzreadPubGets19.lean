@@ -4,7 +4,7 @@ import Zlib.Proof.GzreadPubGets18
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
-  Zlib.Proof.GzreadApi Zlib.Proof.GzwriteApi Zlib.Proof.GzreadRd
+  Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 theorem gzrp_gets_segD {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -79,7 +79,7 @@ theorem gzrp_gets_segD {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   have hinb' : ((o.toInt.toNat + j : Nat) : Int) + k ≤ blk.size := by
     rw [inBounds_iff, hxo] at hinb; simp only [Int.toNat_natCast] at hinb; omega
   refine gzrp_copy_vc (xh := xh) (xOff := xOff) (bblk := blk) h hcm hsym hret hpt hva hsxR
-    (by simp [FieldVals.set]) (by simp [FieldVals.set]) (by simp [FieldVals.set]; try rfl) hr hbgz hbob hobgz hob
+    (by simp [FieldVals.set]) (by simp [FieldVals.set]; try rfl) (by simp [FieldVals.set]; try rfl) hr hbgz hbob hobgz hob
     (by omega) hinb' hk32 hkl hL32
     (HCM _ _ _ hbud hmpre).1
     (fun rv mM osM hpo => by

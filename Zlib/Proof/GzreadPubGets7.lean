@@ -8,7 +8,7 @@ buf[0] = 0; return str;` (`Zlib.Proof.GzreadPubGets7`) -/
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
-  Zlib.Proof.GzreadApi Zlib.Proof.GzwriteApi Zlib.Proof.GzreadRd
+  Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 /-- The `gzgets` registers with `str = buf₀`, `buf = buf₀ + j` and the other locals arbitrary. -/
@@ -39,8 +39,8 @@ theorem gzrp_gets_rdSt_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     GzrpGetsPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv] ret m1 os1 := by
   obtain ⟨_, F, hinv1, _, hb1, hb2⟩ := St
   refine ⟨⟨?_, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX _ => ?_⟩⟩, fun gb hgb _ => by
-    simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hgb
-    subst hgb; exact gzrp_rest_of_skip0 hsk⟩
+    simp only [List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq, and_true] at hgb
+    subst hgb; exact gzrp_readRest_of_restOK (gzrp_rest_of_skip0 hsk)⟩
   · rcases hret with rfl | rfl
     · exact Or.inl rfl
     · exact Or.inr ⟨b, o, rfl, rfl⟩

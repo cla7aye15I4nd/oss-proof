@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateMainGzTail
+import Zlib.Proof.DeflateMainTrlLocal2
 
 /-!
 # `deflate()` HCRC_STATE — the tail after `status = BUSY_STATE` (`Zlib.Proof.DeflateMainGzHcrc`)
@@ -42,8 +43,7 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField?; rw [hrd']; rfl
   have hinv' := dm_inv_after_status h hinvm Fsbo Fne hmut' hrdI
   have hTs := dm_st_rf h hmut' hstb Fne
-  have hl1 := dmt_local_mut "status" hlibm hinvm hslm Ffresh hmut' hinv' hTs (by simp [restSlackFields])
-    (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl1 := dmt_local_mut_st hlibm hinvm hslm Ffresh hmut' hinv' hTs (dmt_st113 hrdI) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   obtain ⟨bv, hbvm, hbv8⟩ := dmg_bv8 h hxm hinvm
   have hbv' : ∀ b, readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b → b < 8 := by
     intro b hb; unfold readNatField? at hb hbvm; rw [hTs _ (by decide)] at hb; rw [hb] at hbvm
@@ -80,7 +80,7 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsl8 : DeflateRestSlack prog.tags mB dw :=
     dm_slack_ffp hl1.2.2.1 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
       (by omega)
   obtain ⟨⟨_, _, hsthd, _⟩, _⟩ := hnd
   have hTB : ∀ fld, fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) → fld ≠ "status" →
@@ -95,8 +95,7 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       unfold readIntField?; rw [hrdC]; rfl
     have hinvC := dm_inv_after_lastFlush h hinv8 Fsbo Fne hmC hrdCI (by decide)
     have hTl := dm_lf_rf h hmC hst8 Fne
-    have hl2 := dmt_local_mut "last_flush" hlib8 hinv8 hsl8 Ffresh hmC hinvC hTl (by simp [restSlackFields])
-      (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
+    have hl2 := dmt_local_mut_lf hlib8 hinv8 hsl8 Ffresh hmC hinvC hTl hrdCI (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
     have hstep := dmt_step_lfl hinvm Fsbo ⟨sblk, hsblk, hsbp⟩ (fun nO h' => (Fout nO aO7' h' s_aom).1) hobrw hl1
       hbv' hfp0 hl2
     have hSC : mC.blocks sb = mB.blocks sb := hmC.2.1 sb hsbst
@@ -159,7 +158,7 @@ theorem dmGzHcrcFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha hi hg => ?_, hinv8, hxB, hlfB,
       hmid.2.2.2.2.2.1, fun h6 => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, by rw [hstatusB]; decide, fun _ => by rw [hpd8, ep],
       fun hh => absurd (hh 113 hstatusB) (by decide), fun hg => absurd hg hgz3,
-      by unfold readNatField?; rw [hTB "sym_next" (by decide) (by decide)]; exact ho.2.2.2.2.1, hpo8 ep⟩,
+      fun _ _ _ => by unfold readNatField?; rw [hTB "sym_next" (by decide) (by decide)]; exact ho.2.2.2.2.1, hpo8 ep⟩,
       fun sv hsv => ?_⟩
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv3 hi; subst e

@@ -702,6 +702,8 @@ theorem dbD4_deflateStateInvCore_emitH {tags : TypeEnv} {gEnv : Env} {m1 m2 : Me
     have elv := Option.some.inj (hlvl.symm.trans f1); subst elv
     refine ⟨fun _ => (hHG hs ws f5 f4).1, fun ha => absurd ha.1 (by omega)⟩
 
+theorem dbA2_le_of_sub {a b : Nat} (h : 3 ≤ a - b) : b + 2 ≤ a := by omega
+
 /-- Full `DeflateStateInv` after an emission step whose hash-chain effect is given abstractly (`hHG`). -/
 theorem dbD4_deflateStateInv_emitH {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId} {soff : Int64}
     {dw : DeflateWitness} {look ss k ml1 : Nat} {lvl : Int}
@@ -1302,7 +1304,7 @@ theorem dbD4_insLoopGlueB_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
         · have hj2 : j = snS + 2 := by omega
           subst hj2; exact ⟨_, by rw [← Nat.add_assoc]; exact hb5.2.2⟩
   have hinv9 : DeflateStateInv prog.tags gEnv m9 (.ptr sb soff) dw :=
-    dbD4_deflateStateInv_emitH (k := ml) hinv hcore hrfE hins0 hHG (by omega) q2 hml9 (by decide) hlk hlk9 q5 hss9 hma hlvl hlvl0 hx.1
+    dbD4_deflateStateInv_emitH (k := ml) hinv hcore hrfE hins0 hHG (dbA2_le_of_sub h3lk) q2 hml9 (by decide) hlk hlk9 q5 hss9 hma hlvl hlvl0 hx.1
   obtain ⟨pbk, hpbk, hpk0, _⟩ := hinv.1.owned_heap dw.pbufBid (by simp [DeflateWitness.ownedList])
   rw [pb1, Option.some.injEq] at hpbk; subst hpbk
   obtain ⟨hbk, hhbk, hhk0, _⟩ := hinv.1.owned_heap dw.headBid (by simp [DeflateWitness.ownedList])

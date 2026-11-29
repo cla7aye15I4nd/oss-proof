@@ -201,16 +201,18 @@ theorem dbP5_insertMinW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hib_n
         have hib2 : m2.blocks ib = m1.blocks ib := hunch ib hib_n.1.1
         exact Or.inr ⟨⟨ib, ioff, iblk, rfl, hib2.trans hib, hiin, hiby⟩, hdI, hne⟩
-  obtain ⟨⟨lf, hlf, hlf2⟩, hcl⟩ := hx
-  refine ⟨hFP, dw.stBid, flush, rfl, ⟨lf, (hi "last_flush" (by decide)).trans hlf, hlf2⟩, fun dw' he hs0 => ?_⟩
+  obtain ⟨⟨⟨lf, hlf, hlf2⟩, hlx⟩, hcl⟩ := hx
+  refine ⟨hFP, dw.stBid, flush, rfl, ⟨⟨lf, (hi "last_flush" (by decide)).trans hlf, hlf2⟩,
+    dbA2_LoopX.of_fields (fun fld hm => hrf fld (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+      rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)) hlx⟩, fun dw' he hs0 => ?_⟩
   have hsl1 := hcl dw' he (by unfold readNatField? at hs0 ⊢; rw [← hrf "sym_next" (by decide)]; exact hs0)
   have hrf' : ∀ fld, fld ∈ restSlackFields →
       readField? prog.tags m2 (.ptr dw'.stBid 0) "internal_state" fld =
         readField? prog.tags m1 (.ptr dw'.stBid 0) "internal_state" fld := by
     intro fld hm
     rw [he]; apply hrf
-    simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at hm
-    rcases hm with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    intro e; subst e; simp [restSlackFields] at hm
   exact DeflateRestSlack.of_fields hrf' hsl1
 
 
@@ -277,7 +279,7 @@ theorem dbP5_fastFinishObl_of_emptyW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
   subst eP
   refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
-    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn (by omega) ⟨hx.1, hx.2.2.2.2⟩
+    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn (by omega) hx.1
     (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
     (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
   · have hsl := dbD1_slack_of_pre2 hpre3
@@ -328,7 +330,7 @@ theorem dbP5_fastFinishEmptyObl_holdsW {prog : Prog} {gEnv : Env} {m0 : Mem} {os
   subst eP
   refine flushBlockObl_of_fastPreW h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
     (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
-    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn ⟨hx.1, hx.2.2.2.2⟩
+    (by rw [hregs _ (by decide), hr0]; rfl) (Or.inr rfl) hpre2.1 rsn hx.1
     (fun m3 hstep hpre3 hlk3 hsn3 => ?_) (fun _ _ _ hl => absurd hl (by decide)) (fun m3 hstep hao _ hsl => ?_)
     (fun m3 hstep hao _ hpd hpo hsn3 hflds hsl => ?_)
   · have hsl := dbD1_slack_of_pre2 hpre3
@@ -448,7 +450,7 @@ theorem dbP5_fastTailGlue_of_finishW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     subst eB
     refine flushBlockObl_of_fastPre h hs_r (by rw [hregs _ (by decide), hr0]; rfl)
       (by rw [hregs _ (by decide), hr0]; rfl) (by rw [hregs _ (by decide), hr0]; rfl)
-      (by rw [hregs _ (by decide), hr0]; rfl) (Or.inl rfl) hpre2'.1 hsn' (by omega) ⟨hx.1, hx.2.2.2.2⟩
+      (by rw [hregs _ (by decide), hr0]; rfl) (Or.inl rfl) hpre2'.1 hsn' (by omega) hx.1
       (fun m3 hstep hpre3 hlk hsn3 => ?_) (fun m3 hstep hao _ hsl => ?_) (fun _ _ _ hl => absurd hl (by decide))
       (fun _ _ _ hl => absurd hl (by decide))
     · exact hKn m3 s0.os (hcomp' _ _ _ (deflateBlockPost_of_step hpre2'.1 hstep
@@ -580,7 +582,7 @@ theorem dbP5_slowPendingFull_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hregs "s" (by decide)).trans hl1
   have hpre' := hpre
   rcases hpre' with ⟨⟨⟨hlibm, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
-      _, hinv, _, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
+      _, hinv, hstatusA2, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
       stB3, fl3, hargs3, hx⟩
   subst hsp hstrmp
   have hst : stBid = dw.stBid := by
@@ -855,7 +857,11 @@ theorem dbP5_slowPendingFull_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     ((hnE5 _ (by decide)).trans hsn4n) r8 (Nat.le_refl _) (by decide) hma1 hma5 hA2pl
   have hFP2 : dbP5_PreW prog gEnv m0 os0 m5 os [.ptr dw.stBid 0, .int .i32 flush] := by
     obtain ⟨lf, hlf, hlf2⟩ := hx.1
-    refine ⟨hFP5, dw.stBid, flush, rfl, ⟨lf, ?_, hlf2⟩, fun dw' _ hs0 => ?_⟩
+    refine ⟨hFP5, dw.stBid, flush, rfl, ⟨⟨lf, ?_, hlf2⟩,
+      dbA2_loopX_emitMA (k := 0) hx.2.2.2.2 (fun fld hm => hrfE5 fld (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl | rfl | rfl <;> decide)) r7 ((hnE5 _ (by decide)).trans hsn4n) q5
+        ((hnE5 _ (by decide)).trans hss4) hma1 hma5 hA2pl hstatusA2⟩, fun dw' _ hs0 => ?_⟩
     · unfold readIntField? at hlf ⊢; rw [hrfE5 _ (by decide)]; exact hlf
     · have := Option.some.inj (hs0.symm.trans ((hnE5 _ (by decide)).trans hsn4n))
       omega
@@ -1522,7 +1528,7 @@ theorem dbP5_slowPendingLit_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hregs "s" (by decide)).trans hl1
   have hpre' := hpre
   rcases hpre' with ⟨⟨⟨hlibm, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
-      _, hinv, _, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
+      _, hinv, hstatusA2, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
       stB3, fl3, hargs3, hx⟩
   subst hsp hstrmp
   have hst : stBid = dw.stBid := by
@@ -1869,7 +1875,7 @@ theorem dbP5_slowPendingFull_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   have hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hregs "s" (by decide)).trans hl1
   have hpre' := hpre
   rcases hpre' with ⟨⟨⟨hlibm, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
-      _, hinv, _, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
+      _, hinv, hstatusA2, _, _, _, _, hpend, hsb, _, _, _, _, r_ai, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0⟩,
       stB3, fl3, hargs3, hx⟩
   subst hsp hstrmp
   have hst : stBid = dw.stBid := by
@@ -2144,7 +2150,11 @@ theorem dbP5_slowPendingFull_ofT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     ((hnE5 _ (by decide)).trans hsn4n) r8 (Nat.le_refl _) (by decide) hma1 hma5 hA2pl
   have hFP2 : dbP5_PreW prog gEnv m0 os0 m5 os [.ptr dw.stBid 0, .int .i32 flush] := by
     obtain ⟨lf, hlf, hlf2⟩ := hx.1
-    refine ⟨hFP5, dw.stBid, flush, rfl, ⟨lf, ?_, hlf2⟩, fun dw' _ hs0 => ?_⟩
+    refine ⟨hFP5, dw.stBid, flush, rfl, ⟨⟨lf, ?_, hlf2⟩,
+      dbA2_loopX_emitMA (k := 0) hx.2.2.2.2 (fun fld hm => hrfE5 fld (by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+        rcases hm with rfl | rfl | rfl | rfl <;> decide)) r7 ((hnE5 _ (by decide)).trans hsn4n) q5
+        ((hnE5 _ (by decide)).trans hss4) hma1 hma5 hA2pl hstatusA2⟩, fun dw' _ hs0 => ?_⟩
     · unfold readIntField? at hlf ⊢; rw [hrfE5 _ (by decide)]; exact hlf
     · have := Option.some.inj (hs0.symm.trans ((hnE5 _ (by decide)).trans hsn4n))
       omega
@@ -2194,7 +2204,7 @@ noncomputable def dbP5_deflateSlowSpec_closedT {prog : Prog} {gEnv : Env} {m0 : 
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hA : dbP5_SlowArmsVCST prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
-    (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)) :
+    (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpecS h userExt _ _ _ _ insInv insMeas

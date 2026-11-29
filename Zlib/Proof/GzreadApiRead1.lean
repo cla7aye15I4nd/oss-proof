@@ -43,9 +43,10 @@ def GzraReadTailHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stric
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
     GzraReadExtra prog gEnv m os [.ptr gw.gzBid 0, buf, .int .u32 len] →
     GzrpUSt prog gEnv m0 os0 m os gw m1 os gw1 → (∀ b ∈ gw1.ownedList, b ∈ gw.ownedList) →
+    (GzReadRest prog.tags m gw.gzBid → GzReadRest prog.tags m1 gw.gzBid) →
     ValScalarTyped gzraVoidpTy buf →
     (strict = true → os.readBudget.isSome = true) →
-    k.onReturn = (fnEntryPost gzreadTU_fn_gzread (GzraPostW gzraRetI32W 0 1 prog gEnv m0 os0) m os
+    k.onReturn = (fnEntryPost gzreadTU_fn_gzread (GzraPostWR gzraRetI32W 0 1 prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, buf, .int .u32 len]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := gzraReadRegs gw.gzBid (.ptr gw.gzBid 0) buf len, stack := [], mem := m1, os := os } gzraReadRest
@@ -61,7 +62,7 @@ theorem gzra_read_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (hpre : GzraPreWX (GzraReadExtra prog gEnv) 0 prog gEnv m0 os0 m os [file, buf, .int .u32 len])
     (hbufT : ValScalarTyped gzraVoidpTy buf) (hbud : strict = true → os.readBudget.isSome = true) :
     vcStmtGen strict prog zlibPointerConfig contracts gEnv gzreadTU_fn_gzread.retTy
-      (fnEntryPost gzreadTU_fn_gzread (GzraPostW gzraRetI32W 0 1 prog gEnv m0 os0) m os [file, buf, .int .u32 len])
+      (fnEntryPost gzreadTU_fn_gzread (GzraPostWR gzraRetI32W 0 1 prog gEnv m0 os0) m os [file, buf, .int .u32 len])
       (fnEntryState gzreadTU_fn_gzread m os [file, buf, .int .u32 len]) (annotateCStmt {} gzreadTU_fn_gzread.body) := by
   obtain ⟨hlib, hext, f, hf, hcase⟩ := hpre
   simp only [List.getElem?_cons_zero, Option.some.injEq] at hf
@@ -85,7 +86,7 @@ theorem gzra_read_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   refine ⟨hne, ?_⟩
   rw [vcExprR_lit_mk]
   have hret0 : ∀ (K' : ContPost) (r : RegEnv),
-      K'.onReturn = (fun rv m' os' => GzraPostW gzraRetI32W 0 1 prog gEnv m0 os0 m os [file, buf, .int .u32 len] rv m' os') →
+      K'.onReturn = (fun rv m' os' => GzraPostWR gzraRetI32W 0 1 prog gEnv m0 os0 m os [file, buf, .int .u32 len] rv m' os') →
       vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K'
         { regs := r, stack := [], mem := m, os := os } (.returnStmt (some (CExpr.unary UnOp.neg (CExpr.lit 1)))) := by
     intro K' r hK
@@ -94,7 +95,7 @@ theorem gzra_read_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     refine vcReturn_i32 ?_
     rw [hK]
     simp only [SymState.exitFn_of_stack_nil]
-    exact ⟨⟨_, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
+    exact ⟨⟨⟨_, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩, fun _ _ h => h⟩
   rcases hcase with rfl | ⟨gw, rfl, hinv, hfresh, hsv, hsafe⟩
   · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_ne_zero (by decide) ?_)
     exact hret0 _ _ rfl
@@ -102,7 +103,7 @@ theorem gzra_read_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     refine gzra_assign_state rfl rfl ?_
     simp only [RegEnv.set_cons, string_beq_eq_decide, decide_true, ↓reduceIte]
     refine gzra_prefix h hcE hsymE hretE hptE hvaE HE rfl rfl rfl hlib hinv hfresh hsv hsafe hbud
-      (fun K' hK => hret0 K' _ hK) (fun hmode m1 gw1 St hs => ?_)
-    exact HT' m os buf len gw _ m1 gw1 hinv hmode hext St hs hbufT hbud rfl
+      (fun K' hK => hret0 K' _ hK) (fun hmode m1 gw1 St hs hR => ?_)
+    exact HT' m os buf len gw _ m1 gw1 hinv hmode hext St hs hR hbufT hbud rfl
 
 end Zlib.Proof.GzreadApi

@@ -1,5 +1,6 @@
 import Zlib.Proof.DeflateMainGzElseP
 import Zlib.Proof.DeflateMainGzNullF
+import Zlib.Proof.DeflateMainTrlLocal2
 
 /-!
 # `deflate()` GZIP_STATE with a header — `DMGzElseFin` proved (`Zlib.Proof.DeflateMainGzElseF`)
@@ -215,8 +216,7 @@ theorem dmGzElseFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := dm_int_le_nat hz hbv9
       omega)
     (fun hg => by rw [hgz9] at hg; cases hg)
-  have hl89 := dmt_local_mut "status" hl68.1 hinv8 hl68.2.2.1 Ffresh hm9 hinv9 hTs (by simp [restSlackFields])
-    (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl89 := dmt_local_mut_st hl68.1 hinv8 hl68.2.2.1 Ffresh hm9 hinv9 hTs (fun _ _ _ => by unfold readNatField?; rw [← hTs "sym_next" (by decide), hTF "sym_next" (by decide) (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide))) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl69 := dmt_local_trans hl68 hl89
   obtain ⟨sbk6, hsb6⟩ : ∃ sbk6, m6.blocks sb = some sbk6 := by
     rcases h6 with rfl | ⟨⟨m7', hro', hmut'⟩, _⟩
@@ -273,7 +273,7 @@ theorem dmGzElseFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (by unfold readNatField?; rw [hZF _ (by decide)]) (fun owned' b hown' hnb hbs hsm => ?_)
         (fun hb' ho' hg' sv gzidx h1 h2 => ?_),
       fun hg _ _ _ _ _ _ _ => (by rw [hgz3] at hg; cases hg),
-      by unfold readNatField?; rw [hTF "sym_next" (by decide) (by decide) (by decide)]; exact hi.2.2.2.2.2.1,
+      fun _ _ _ => by unfold readNatField?; rw [hTF "sym_next" (by decide) (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide)),
       hpo9⟩, fun sv hsv => ?_⟩
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha'
     have e := deflateStateInv_unique_de hinv3 hi'; subst e

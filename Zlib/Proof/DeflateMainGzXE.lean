@@ -1,5 +1,6 @@
 import Zlib.Proof.DeflateMainGzDone
 import Zlib.Proof.DeflateMainTrlXE
+import Zlib.Proof.DeflateMainTrlLocal2
 
 /-!
 # `deflate()` gzip header states — `DeflateXExtra` at the `pending != 0` returns (`Zlib.Proof.DeflateMainGzXE`)
@@ -218,8 +219,7 @@ theorem dmGzNullFinIXE_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField?; rw [hrd5]; rfl
   have hinv5 := dm_inv_after_status h hinv4 Fsbo Fne hmut5 hrdI
   have hTs := dm_st_rf h hmut5 hst4 Fne
-  have hl45 := dmt_local_mut "status" hb4.1 hinv4 hl24.2.2.1 Ffresh hmut5 hinv5 hTs (by simp [restSlackFields])
-    (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl45 := dmt_local_mut_st hb4.1 hinv4 hl24.2.2.1 Ffresh hmut5 hinv5 hTs (dmt_st113 hrdI) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl15 := dmt_local_trans (dmt_local_trans hl12 hl24) hl45
   -- state fields m5 vs mm (other than pending / status)
   have hT5 : ∀ fld, fld ≠ "pending" → fld ≠ "status" →
@@ -237,7 +237,7 @@ theorem dmGzNullFinIXE_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have s_ao5 : readNatField? prog.tags m5 (.ptr sb soff) "z_stream_s" "avail_out" = some aOm := by
     rw [readNatField?_congr_block _ hS5]; exact s_ao1
   have hsym5 : readNatField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
-    unfold readNatField?; rw [hT5 "sym_next" (by decide) (by decide)]; exact hi.2.2.2.2.2.1
+    unfold readNatField?; rw [hT5 "sym_next" (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide))
   exact dmgXE_retP h hinv3 hinv5 hl15.2.2.1 hbv5 s_no5 s_ao5 hsbst Fne hrdI (by decide) hsym5 hfp hp hp0 hmC
 
 /-- HCRC_STATE: the HCRC block's tail (`DMGzHcrcFin`'s return). -/
@@ -273,8 +273,7 @@ theorem dmGzHcrcFinXE_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField?; rw [hrd']; rfl
   have hinv' := dm_inv_after_status h hinvm Fsbo Fne hmut' hrdI
   have hTs := dm_st_rf h hmut' hstb Fne
-  have hl1 := dmt_local_mut "status" hlibm hinvm hslm Ffresh hmut' hinv' hTs (by simp [restSlackFields])
-    (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl1 := dmt_local_mut_st hlibm hinvm hslm Ffresh hmut' hinv' hTs (dmt_st113 hrdI) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   obtain ⟨bv, hbvm, hbv8⟩ := dmg_bv8 h hmid.2.2.2.1 hinvm
   have hbv' : ∀ b, readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b → b < 8 := by
     intro b hb; unfold readNatField? at hb hbvm; rw [hTs _ (by decide)] at hb; rw [hb] at hbvm
@@ -296,6 +295,6 @@ theorem dmgXE_hthen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {p : Nat} (hp : readNatField? prog.tags mB (.ptr dw.stBid 0) "internal_state" "pending" = some p) (hp0 : p ≠ 0)
     (hmC : MemMutRange mB mC dw.stBid 76 80) :
     DeflateMain.DeflateXExtra prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 0) mC :=
-  dmgXE_ret h hc hi.1 hs (by decide) hi.2.2.2.2.2.1 hfp hp hp0 hmC
+  dmgXE_ret h hc hi.1 hs (by decide) (hi.2.2.2.2.2.1 _ hs (by decide)) hfp hp hp0 hmC
 
 end Zlib.Proof.DeflateMainGz

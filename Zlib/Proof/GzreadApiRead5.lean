@@ -18,22 +18,36 @@ theorem gzra_coerce_gz_error_m2 {m : Mem} (gzBid sb : BlockId) {stateTy : CTy} :
     Sem.ofIntCast, IntKind.signed, IntKind.bits, List.map, List.zip, List.length]
   simp only [beq_self_eq_true, Bool.false_eq_true, ↓reduceIte, bind, Option.bind]; rfl
 
+/-- A `gz_error` call (on a memory agreeing with `m1` on the handle block) keeps the read-side rest clause. -/
+theorem gzra_rest_gzErrorVia {tP cX cI : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0)
+    {m1 mS m3 : Mem} {osS os3 : OSState} {gz : BlockId} {gw3 : GzWitness} {ev : BitVec 32} {msgArg rv : Val}
+    (hb1 : (m1.blocks gz).isSome = true) (hSb : mS.blocks gz = m1.blocks gz) (hne : gz ≠ osS.errnoBlk)
+    (hpo : GzErrorCorePost prog gEnv m0 os0 mS osS [.ptr gz 0, .int .i32 ev, msgArg] rv m3 os3)
+    (hinv3 : GzStateInvBase tP cX cI prog.tags gEnv m3 gw3) (hg3 : gw3.gzBid = gz) :
+    GzReadRest prog.tags m1 gz → GzReadRest prog.tags m3 gz := fun hr => by
+  obtain ⟨blk, hb⟩ := Option.isSome_iff_exists.mp hb1
+  obtain ⟨blk3, hb3, _⟩ := hinv3.owned_heap gw3.gzBid (by simp [GzWitness.ownedList])
+  rw [hg3] at hb3
+  exact gzra_rest_gzError h hpo (hSb.trans hb) hne (by rw [hb3]; rfl) (hr.congr_block hSb)
+
 /-- One more step without extra writes keeps a reached state. -/
 theorem gzra_rdSt_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {X : BlockSet}
     {m : Mem} {os : OSState} {gw : GzWitness} {m1 : Mem} {os1 : OSState} {gw1 : GzWitness}
     {m2 : Mem} {os2 : OSState} {gw2 : GzWitness}
     (hown : ∀ b ∈ gw.ownedList, (m.blocks b).isSome = true)
-    (St : GzraRdSt prog gEnv m0 os0 X m os gw m1 os1 gw1)
+    (St : GzraRdStR prog gEnv m0 os0 X m os gw m1 os1 gw1)
     (F : FrozenGzReadStepPost prog gEnv m0 os0 m1 os1 gw1 (fun _ => False) m2 os2 gw2)
     (hinv2 : GzStateInv prog.tags gEnv m2 gw2)
     (hb1 : ∀ rb, os1.readBudget = some rb → ∃ rb', os2.readBudget = some rb' ∧ rb' ≤ rb)
-    (hb2 : os1.readBudget.isSome = true → os2.readBudget.isSome = true) :
-    GzraRdSt prog gEnv m0 os0 X m os gw m2 os2 gw2 :=
+    (hb2 : os1.readBudget.isSome = true → os2.readBudget.isSome = true)
+    (hR : GzReadRest prog.tags m1 gw.gzBid → GzReadRest prog.tags m2 gw.gzBid) :
+    GzraRdStR prog gEnv m0 os0 X m os gw m2 os2 gw2 :=
   ⟨gzrd_stepPre_of_post F.1,
     gzrd_frozenStep_mono (fun _ hb => hb.elim id False.elim) (gzrd_frozenStep_trans hown St.2.1 F), hinv2,
     F.1.2.2.1.trans St.2.2.2.1,
     fun rb h => let ⟨rb1, h1, l1⟩ := St.2.2.2.2.1 rb h; let ⟨rb2, h2, l2⟩ := hb1 rb1 h1; ⟨rb2, h2, Nat.le_trans l2 l1⟩,
-    fun h => hb2 (St.2.2.2.2.2 h)⟩
+    fun h => hb2 (St.2.2.2.2.2.1 h), fun hr => hR (St.2.2.2.2.2.2 hr)⟩
 
 /-- `return -1;` from a reached state of `gzread`. -/
 theorem gzra_read_retNeg1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -42,8 +56,8 @@ theorem gzra_read_retNeg1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {gw1 : GzWitness}
     (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
-    (St : GzraRdSt prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m1 os1 gw1)
-    (hk : k.onReturn = (fnEntryPost gzreadTU_fn_gzread (GzraPostW gzraRetI32W 0 1 prog gEnv m0 os0) m os
+    (St : GzraRdStR prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m1 os1 gw1)
+    (hk : k.onReturn = (fnEntryPost gzreadTU_fn_gzread (GzraPostWR gzraRetI32W 0 1 prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0, buf, .int .u32 len]).onReturn) :
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := r, stack := [], mem := m1, os := os1 } (.returnStmt (some (CExpr.unary UnOp.neg (CExpr.lit 1)))) := by
@@ -61,9 +75,9 @@ theorem gzra_read_lenErr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     (HE : ∀ m1 os1 args, (strict = true → os1.readBudget.isSome = true) → GzErrorCorePre prog gEnv m0 os0 m1 os1 args →
       cE.pre m1 os1 args ∧ ∀ rv m2 os2, cE.post m1 os1 args rv m2 os2 → GzErrorCorePost prog gEnv m0 os0 m1 os1 args rv m2 os2) :
     GzraReadLenErrHyp prog gEnv m0 os0 strict contracts := by
-  intro m os buf len gw k m1 gw1 hgw hmode St hbud hk
-  have St0 : GzraRdSt prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m1 os gw1 :=
-    gzra_rdSt_of_USt St
+  intro m os buf len gw k m1 gw1 hgw hmode St hR hbud hk
+  have St0 : GzraRdStR prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m1 os gw1 :=
+    gzra_rdStR_of_USt St hR
   have hg1 : gw1.gzBid = gw.gzBid := St.2.2.2.1
   have hown : ∀ b ∈ gw.ownedList, (m.blocks b).isSome = true := fun b hb => by
     obtain ⟨blk, h1, _⟩ := hgw.owned_heap b hb; rw [h1]; rfl
@@ -75,7 +89,7 @@ theorem gzra_read_lenErr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     (by gz_schema_field_tac : gzStateSchema.field? "err" = some _) herv
   -- the `gz_error` call with the literal, from `m1`
   have HG : ∀ K' : ContPost, (∀ m'' gw3,
-      GzraRdSt prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m'' os gw3 →
+      GzraRdStR prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m'' os gw3 →
       K'.normal { regs := gzraReadRegs gw.gzBid (.ptr gw.gzBid 0) buf len, stack := [], mem := m'', os := os }) →
       vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K'
         { regs := gzraReadRegs gw.gzBid (.ptr gw.gzBid 0) buf len, stack := [], mem := m1, os := os }
@@ -116,6 +130,12 @@ theorem gzra_read_lenErr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     subst hos
     have St3 := gzra_rdSt_step hown St0 F (GzStateInvBase.tighten St.2.2.1 F.1.2.2.2.2.1 hp hh)
       (fun rb h => ⟨rb, h, Nat.le_refl _⟩) id
+      (by
+        rw [← hg1]
+        obtain ⟨gb1, hgb1, _⟩ := St.2.2.1.owned_heap gw1.gzBid (by simp [GzWitness.ownedList])
+        exact gzra_rest_gzErrorVia h (by rw [hgb1]; rfl) (hro.2.1 _ (lt_nextBlock_of_some hgb1))
+          (by rw [St.1.1.2.2.errnoBlkEq]; exact (St.1.2.2.2.1 gw1.gzBid (by simp [GzWitness.ownedList])).2)
+          hpoE F.1.2.2.2.2.1 F.1.2.2.1)
     exact HK m'' gw3 St3
   unfold gzraReadLenErrBlock gzraReadRest
   dsimp only [gzreadTU_fn_gzread, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, List.drop]
@@ -129,7 +149,7 @@ theorem gzra_read_lenErr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
   have h5 : (BitVec.ofInt 32 (-5)).toInt = -5 := by decide
   rw [h0]
   have HRet : ∀ m'' gw3,
-      GzraRdSt prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m'' os gw3 →
+      GzraRdStR prog gEnv m0 os0 (gzraBufSet m [.ptr gw.gzBid 0, buf, .int .u32 len] 1) m os gw m'' os gw3 →
       vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32)
         { normal := fun s' => k.normal (s'.exitBlock (gzraReadRegs gw.gzBid (.ptr gw.gzBid 0) buf len).length 0),
           onBreak := fun s' => k.onBreak (s'.exitBlock (gzraReadRegs gw.gzBid (.ptr gw.gzBid 0) buf len).length 0),

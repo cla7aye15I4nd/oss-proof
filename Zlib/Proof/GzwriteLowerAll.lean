@@ -22,6 +22,10 @@ Rest-point variants (`GzwriteLowerRest.lean`, re-exported here):
 * `gzZeroSpecCFR h userExt hInit2 D R hLFO hFin : … gz_zero GzZeroPre GzZeroPostCR`. Its post is
   `GzwriteWr.GzZeroPostC` plus "rest point on entry → rest point at exit" (every return).
   The upper agent's `GzwaZeroRestHyp` over this post is `gzw_zeroRest`.
+* `gzVacateSpecCFR … : … gz_vacate GzVacatePre GzwVacatePostR`. Its post is the frozen post, the coherent step,
+  "rest point → returns 0", and "returns 1 → `avail_in` does not grow". `gzVacateSpecCFRa` is the same spec against
+  `GzwVacatePostRA`, the upper agent's `GzwaVacatePostR` restated. The lemmas are `gzw_vacate_rest_ret0` and
+  `gzw_vacate_r1_avail`.
 * `gzw_compPostC_rest`, `gzw_comp0Rest`, `gzw_initPostC_rest`, `gzw_vacatePost_rest0`, `gzw_vacatePost_r1`.
 
 `FrozenGzInitPostC` now also carries `GzWriteRest m'`. The old form is `FrozenGzInitPostC0`, which the `gz_zero`

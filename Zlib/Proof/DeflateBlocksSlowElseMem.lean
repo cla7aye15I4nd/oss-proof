@@ -760,22 +760,20 @@ def dbA2_ElseBranch (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop
 
 /-- (A2) The two narrowed `deflate_slow` facts introduced by the Phase-1 RestSlack clauses I8/I9. -/
 def dbA2_SlowNarrow (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  dbA2_SlowBreakPl prog gEnv m0 os0 ∧ dbA2_ElseBranch prog gEnv m0 os0
+  dbA2_SlowBreakPl prog gEnv m0 os0 ∧ dbA2_SlowEntryI2 prog gEnv m0 os0
 
 theorem dbG3_elseMemW_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (hF : dbG3_ElseFacts prog gEnv m0 os0)
-    (hEB : dbA2_ElseBranch prog gEnv m0 os0) :
+    (h : InitLibzAllProps prog gEnv m0 os0) (hF : dbG3_ElseFacts prog gEnv m0 os0) :
     dbG2_SlowElseMemOblW prog gEnv m0 os0 := by
   intro s0 n r r' m m6 m7 os stBid flush look ss hl1 hl2 hpre hbm67 r168 r172 r180
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
   have hpre0 := hpre
   obtain ⟨⟨hmid, hlk, hss, _, _, _, _, _, _, hlk1, hlk32⟩, _, _,
-    ⟨hv, m3, m5, pl, pm, ml6, ms6, hins, hbm35, r184, r164, hbm56, r160, r176, hml6, hpl, hml258, hdist⟩⟩ := hpre
+    ⟨hv, m3, m5, pl, pm, ml6, ms6, hins, hbm35, r184, r164, hbm56, r160, r176, hml6, hpl, hml258, hdist, hbr⟩⟩ := hpre
   obtain ⟨hlvl4f, hI2⟩ := hF s0 n r r' m m6 os stBid look ss hv m3 m5 pl pm ml6 ms6
     hpre0 hins hbm35 r184 r164 hbm56 r160 r176
-  have hEB9 := hEB s0 n r r' m m6 os stBid look ss hv m3 m5 pl pm ml6 ms6
-    hpre0 hins hbm35 r184 r164 hbm56 r160 r176
+  have hEB9 : 3 ≤ pl → pl < ml6 := hbr
   obtain ⟨_, _, _, _, stB, flB, hl1', hl2', hspre, _, _, _, _, _, hlazy⟩ := hmid
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
@@ -985,6 +983,6 @@ noncomputable def dbG3_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowNarrow prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbG2_deflateSlowSpec2 h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG3_elseMemW_holds h hF hA2.2) hB hA2.1
+  dbG2_deflateSlowSpec2 h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG3_elseMemW_holds h hF) hB hA2.1 hA2.2
 
 end Zlib.Proof

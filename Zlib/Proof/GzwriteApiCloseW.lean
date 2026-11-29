@@ -32,9 +32,7 @@ theorem gzwa_closeW_noop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {
       ⟨fun _ _ _ => rfl, fun b blk h1 h2 _ => by rw [h1] at h2; cases h2⟩, fun b blk hb _ => Or.inl (by simp [hb]),
       hInv.empty_owned, StackPostPreserved.refl m _, rfl⟩
     simp only [gzclose_w_contract]; exact hc.symm
-  · exact ⟨[], fun _ => False, fun _ => False, fun _ => False, OSLocalEffect.refl m os, rfl,
-      fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) (fun h => h.elim False.elim False.elim),
-      fun _ h => h⟩
+  · exact Or.inl ⟨OSLocalEffect.refl m os, rfl, rfl⟩
 
 def gzwaCloseWTail : List AnnStmt :=
   match annotateCStmt {} gzwriteTU_fn_gzclose_w.body with

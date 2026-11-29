@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateMainGzTop3
+import Zlib.Proof.DeflateMainTrlLocal2
 
 /-!
 # `deflate()` EXTRA / NAME / COMMENT blocks — corrected block interface (`Zlib.Proof.DeflateMainGzBlk2`)
@@ -264,8 +265,7 @@ theorem dmGzStStepG_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := dm_int_le_nat hz hbv9
       omega)
     (fun hg => by rw [hgz9] at hg; injection hg with e; exact absurd e hnn)
-  have hl := dmt_local_mut "status" hlibm hinvm hslm Ffresh hm9 hinv9 hTs (by simp [restSlackFields])
-    (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl := dmt_local_mut_st hlibm hinvm hslm Ffresh hm9 hinv9 hTs (fun _ _ _ => hi.2.2.2.2.1) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hst09 := dmg_step_local hinvm Fsbo hsblk s_nom s_aom hl
   have hpost := dmt_compose (-2) hmid.1 hinv3 Fwr3 Fin3 hst09 (by
     intro aI aI' aO aO'' wrap0 hd0 _ _ _ _ _ h6'
@@ -304,7 +304,7 @@ theorem dmGzStStepG_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (readNatField?_congr_block _ hsl9) (fun owned' b hown' hnb hbs _ => hm9.2.1 b (fun e => hnb (hown' _ (e ▸ hstO))))
         (fun hb' ho' hg' sv gzidx h1 h2 => ?_),
       fun hg _ _ _ _ _ _ _ => (by rw [hgz3] at hg; injection hg with e; exact absurd e hnn),
-      by unfold readNatField?; rw [hTs "sym_next" (by decide)]; exact hi.2.2.2.2.1,
+      fun _ _ _ => by unfold readNatField?; rw [hTs "sym_next" (by decide)]; exact hi.2.2.2.2.1,
       hpo9⟩, fun sv hsv => ?_⟩
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha'
     have e := deflateStateInv_unique_de hinv3 hi'; subst e

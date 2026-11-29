@@ -1,11 +1,17 @@
 import Zlib.Proof.GzreadPubUngetc5
-import Zlib.Proof.GzwriteApiErrOk
 
 /-! # `gz_error(state, Z_OK, NULL)` as a coherent read step (`Zlib.Proof.GzreadPubErrOk`) -/
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
+
+theorem gzrp_osEff_congr {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)}
+    {mb a1 a2 f1 f2 : BlockId → Prop} (ha : ∀ b, a1 b ↔ a2 b) (hf : ∀ b, f1 b ↔ f2 b)
+    (h : OSLocalEffect m m' os os' mr mb a1 f1) : OSLocalEffect m m' os os' mr mb a2 f2 := by
+  have e1 : a1 = a2 := funext fun b => propext (ha b)
+  have e2 : f1 = f2 := funext fun b => propext (hf b)
+  subst e1 e2; exact h
 
 theorem gzrp_mem_clear_msg {gw : GzWitness} {b : BlockId}
     (h : b ∈ ({ gw with msg? := none } : GzWitness).ownedList) : b ∈ gw.ownedList := by
@@ -79,7 +85,7 @@ theorem gzrp_frozenStep_clearMsg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     fun b hb => hfresh b (gzrp_mem_clear_msg hb),
     fun b hb hn => absurd (gzrp_mem_clear_msg hb) hn, hsv1, fun b hb => Or.inl hb, FR, SP, NHL, hms1⟩,
     mr, fun _ => False, ?_, fun b hb => ?_⟩
-  · exact Zlib.Proof.gzw_osEff_congr (fun b => ⟨fun h => h.elim, fun ⟨h1, h2⟩ => (h2 (gzrp_mem_clear_msg h1)).elim⟩)
+  · exact gzrp_osEff_congr (fun b => ⟨fun h => h.elim, fun ⟨h1, h2⟩ => (h2 (gzrp_mem_clear_msg h1)).elim⟩)
       (fun b => ⟨fun h => gw_msg_owned_not_clear hinv.1 h, fun ⟨h1, h2⟩ => gzrp_msg_of_not_clear h1 h2⟩) heff
   · rcases hb with ht | h
     · exact Or.inl (htouch b ht)

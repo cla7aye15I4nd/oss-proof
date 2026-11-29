@@ -8,7 +8,7 @@ W10, and the two named continuations `GzraReadLenErrHyp` (`(int)len < 0` block) 
 
 namespace Zlib.Proof.GzreadApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
-  Zlib.Proof.GzreadPub Zlib.Proof.GzwriteApi
+  Zlib.Proof.GzreadPub
 set_option maxRecDepth 200000
 
 theorem gzra_safeFacts {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {fn : FnDef}
@@ -24,7 +24,7 @@ theorem gzra_safeFacts {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {f
 noncomputable def gzraReadSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (R : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0)) :
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0)) :
     SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)
   | "gz_error" => some (gz_errorCoreSpec h userExt).toSafeSpec.spec
   | "gz_read" => some R.spec
@@ -35,14 +35,14 @@ noncomputable def gzraReadSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 theorem gzra_read_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (R : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0))
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0))
     (HLS : GzraReadLenErrHyp prog gEnv m0 os0 false (gzraReadSpecs h userExt R).toContracts)
     (HLT : GzraReadLenErrHyp prog gEnv m0 os0 true (gzraReadSpecs h userExt R).toTermSpecs.toContracts)
     (HZS : GzraReadZeroHyp prog gEnv m0 os0 false (gzraReadSpecs h userExt R).toContracts)
     (HZT : GzraReadZeroHyp prog gEnv m0 os0 true (gzraReadSpecs h userExt R).toTermSpecs.toContracts) :
     vcFnSafeSplit prog zlibPointerConfig (gzraReadSpecs h userExt R) gzreadTU_fn_gzread
       (annotateCStmt {} gzreadTU_fn_gzread.body) (annotateCStmt {} gzreadTU_fn_gzread.body)
-      (GzraPreWX (GzraReadExtra prog gEnv) 0 prog gEnv m0 os0) (GzraPostW gzraRetI32W 0 1 prog gEnv m0 os0) := by
+      (GzraPreWX (GzraReadExtra prog gEnv) 0 prog gEnv m0 os0) (GzraPostWR gzraRetI32W 0 1 prog gEnv m0 os0) := by
   intro m os args hty _ hpre
   obtain ⟨file, buf, len, rfl, -⟩ := hpre.2.1
   have hbufT : ValScalarTyped gzraVoidpTy buf :=
@@ -76,9 +76,9 @@ theorem gzra_read_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- `gzread` is safe, from the closed `gz_read` spec, W10 and the two named tails (both modes). -/
 theorem gzra_gzread_safeT {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (R : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0))
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0))
     (HLS : GzraReadLenErrHyp prog gEnv m0 os0 false (gzraReadSpecs h userExt R).toContracts)
     (HLT : GzraReadLenErrHyp prog gEnv m0 os0 true (gzraReadSpecs h userExt R).toTermSpecs.toContracts)
     (HZS : GzraReadZeroHyp prog gEnv m0 os0 false (gzraReadSpecs h userExt R).toContracts)

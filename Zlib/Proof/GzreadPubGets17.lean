@@ -2,13 +2,14 @@ import Zlib.Proof.GzreadPubGets16
 import Zlib.Proof.GzreadRdLoop47
 import Zlib.Proof.GzlibSeekBase
 import Zlib.Proof.InftreesStage2
+import Zlib.Proof.GzwritePtrArith
 
 /-! # `gzgets` loop body, statements 6–7: `eol = (unsigned char *)memchr(state->x.next, '\n', n);
 if (eol != NULL) n = (unsigned)(eol - state->x.next) + 1;` (`Zlib.Proof.GzreadPubGets17`) -/
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
-  Zlib.Proof.GzreadApi Zlib.Proof.GzwriteApi Zlib.Proof.GzreadRd
+  Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 /-- Named: the body from statement 8 on (`memcpy(buf, state->x.next, n);` and the accounting), with
@@ -68,8 +69,11 @@ theorem gzrp_coerceCallArgs_memchr {m : Mem} (ob : BlockId) (io : Int64) (c : Bi
       [(.ptr ob io, t1), (.int .i32 c, t2), (.int .u32 w, t3)] =
       some [.ptr ob io, .int .i32 c, .int .u64 (BitVec.setWidth IntKind.u64.bits w)] := by
   simp [Sem.coerceCallArgs, Sem.castVal, CTy.unqual, CTy.intKind?, CTy.isVoid, Sem.ofIntCast, IntKind.signed, guard]
-  show Val.int .i32 (BitVec.ofInt 32 c.toInt) = _
-  rw [BitVec.ofInt_toInt]
+  first
+    | (show Val.int .i32 (BitVec.ofInt 32 c.toInt) = _; rw [BitVec.ofInt_toInt])
+    | (refine ⟨?_, ?_⟩
+       · show Val.int .i32 (BitVec.ofInt 32 c.toInt) = _; rw [BitVec.ofInt_toInt]
+       · apply BitVec.eq_of_toNat_eq; rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat]; rfl)
 
 theorem gzrp_sub_cast {x i : Nat} (hi : i < 2 ^ 31) :
     BitVec.ofInt 32 (BitVec.ofInt 64 (((x + i : Nat) : Int) - (x : Int))).toInt = BitVec.ofNat 32 i := by

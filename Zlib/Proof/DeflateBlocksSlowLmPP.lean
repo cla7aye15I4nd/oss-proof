@@ -860,11 +860,12 @@ noncomputable def dbG2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hShort : dbP6_SlowElseShortVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
     (hM : SlowElseMemObl prog gEnv m0 os0)
-    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
+    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)
+    (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   dbD1_deflateSlowSpec h userExt insInv insMeas hH hfw (dbG2_lmPre_holds h)
-    (dbG2_lmPost_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) hPrev hMa hShort hM hB hA2
+    (dbG2_lmPost_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) hPrev hMa hShort hM hB hA2 hEI
 
 def dbG2_SlowElseChainW (prog : Prog) (m m6 : Mem) (stBid : BlockId) (look ss : Nat) : Prop :=
   ∃ (hv : Nat) (m3 m5 : Mem) (pl pm ml6 ms6 : Nat),
@@ -879,7 +880,8 @@ def dbG2_SlowElseChainW (prog : Prog) (m m6 : Mem) (stBid : BlockId) (look ss : 
     pl ≤ 258 ∧ ml6 ≤ 258 ∧
     (3 ≤ ml6 → ∀ ws, readNatField? prog.tags m (.ptr stBid 0) "internal_state" "w_size" = some ws →
       1 ≤ (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ∧
-      (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ≤ ws - 262)
+      (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ≤ ws - 262) ∧
+    (3 ≤ pl → pl < ml6)
 
 /-- The precise pre-state of the else arm. -/
 def dbG2_SlowElsePre2W (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (n : Nat)
@@ -993,7 +995,8 @@ theorem dbG2_slowArms_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hchain : dbG2_SlowElseChainW prog m m6 stBid look ss :=
       ⟨hv, m3, m5, ml, ms, ml6, ms6, hins,
         hbm35.mono (fun i hi => by rcases hi with h1 | h1 | h1 <;> omega), hpl5, hpm5, hbm56, hml6, hms6,
-        hml6b, hml258, hml6258, fun h3 ws hws => hdist ms6 hms6 h3 (Nat.lt_of_not_le fun h' => hnp ⟨by omega, h'⟩) ws hws⟩
+        hml6b, hml258, hml6258, fun h3 ws hws => hdist ms6 hms6 h3 (Nat.lt_of_not_le fun h' => hnp ⟨by omega, h'⟩) ws hws,
+        fun h3 => Nat.lt_of_not_le fun h' => hnp ⟨h3, h'⟩⟩
     have hh0 : ∃ v0, s0.regs.lookup "hash_head" = some (v0, ipTy) := ⟨.undef, by rw [hr0]; rfl⟩
     have hpre2 : dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss :=
       ⟨⟨hmid, hlk, hss, by rw [hL, hL'], hr', ⟨hv, m3, hins⟩, ⟨sblk, hsb, hrw, hsz, hba⟩, hss6, hlk6, hlk1, hlk32⟩,
@@ -1051,10 +1054,11 @@ noncomputable def dbG2_deflateSlowSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {o
       (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hM : dbG2_SlowElseMemOblW prog gEnv m0 os0)
-    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
+    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)
+    (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbD1_toFrozenPreSlow h
+  dbD1_toFrozenPreSlow h hEI
     (deflateSlowSpec_closedS7 h userExt insInv insMeas hH hfw
       (dbG2_slowArms_of h userExt _ _ _ _
         (dbG7_slowLmBlockD_of h userExt _ _ _ _ (dbC3_lmFacts_holds h) (dbG2_lmPre_holds h)

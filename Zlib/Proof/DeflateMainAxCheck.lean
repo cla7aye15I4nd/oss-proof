@@ -57,3 +57,11 @@ import Zlib.Proof.DeflateMainAll
 #print axioms Zlib.Proof.DeflateMain.deflateSpecWFD
 #print axioms Zlib.Proof.DeflateMain.DeflateGaps.body
 #print axioms Zlib.Proof.DeflateMain.DeflateGaps.dispatch
+#print axioms Zlib.Proof.DeflateMain.dm_done_fall_core
+#print axioms Zlib.Proof.DeflateMain.dm_done_ret_core
+#print axioms Zlib.Proof.DeflateMain.dmDBDoneRest_of
+#print axioms Zlib.Proof.DeflateMain.dm_gapM11_proved
+#print axioms Zlib.Proof.DeflateMain.dm_symRestBlk_proved
+#print axioms Zlib.Proof.DeflateMain.dm_symRestPre_proved
+#print axioms Zlib.Proof.DeflateMain.dm_lfRange_proved
+#print axioms Zlib.Proof.DeflateMain.dm_m11_proved

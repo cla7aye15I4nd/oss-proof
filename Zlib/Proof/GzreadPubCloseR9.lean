@@ -46,7 +46,7 @@ theorem gzrp_closeR_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
     (E : GzrpEff gw m m' os os') (hgone : ∀ b ∈ gw.ownedList, m'.blocks b = none) :
-    FrozenGzCloseRPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 r) m' os' := by
+    FrozenGzCloseRPostWeak prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 r) m' os' := by
   obtain ⟨mr, mb, al, fr, heff, hmod, hfr, hal, hbud, hstr⟩ := E
   refine ⟨fun v owned file hargs hInv hrdy => ?_, fun v owned file hargs hInv hrdy => ?_⟩
   all_goals
@@ -101,17 +101,17 @@ def GzrpCloseREff (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (file : Va
       readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 ∧
       GzrpEff gw m m' os os' ∧ ∀ b ∈ gw.ownedList, m'.blocks b = none
 
-/-- Corrected `gzclose_r` post: `FrozenGzCloseRPost` with the effect restricted to the closed handle. -/
+/-- Corrected `gzclose_r` post: `FrozenGzCloseRPostWeak` with the effect restricted to the closed handle. -/
 def GzrpCloseRPostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  FrozenGzCloseRPost prog gEnv m0 os0 m os args ret m' os' ∧
+  FrozenGzCloseRPostWeak prog gEnv m0 os0 m os args ret m' os' ∧
   ∀ v owned file, args = [file] → ZlibInv prog gEnv m0 os0 v owned m os → GzReady v file →
     GzrpCloseREff prog gEnv m os file m' os'
 
 theorem gzrp_closeRPostC_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
     (h : GzrpCloseRPostC prog gEnv m0 os0 m os args ret m' os') : FrozenGzCloseRPost prog gEnv m0 os0 m os args ret m' os' :=
-  h.1
+  ⟨h.1.1, h.2⟩
 
 theorem gzrp_closeR_finalC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m' : Mem} {os os' : OSState} {gw : GzWitness} {r : BitVec 32}

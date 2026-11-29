@@ -82,7 +82,8 @@ theorem gzrp_closeR_sem {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   · -- `size == 0`
     have hs0 : size = 0 := by
       have := congrArg BitVec.toNat hw
-      simp at this; omega
+      simp at this
+      simp only [IntKind.bits, Nat.reducePow] at this; omega
     subst hs0
     obtain ⟨hin0, hout0, hst0, _⟩ := hsz0 rfl
     exact gzrp_closeR_J h hpref hprec hlib hgw hmode hfresh hpath_f hpathB herrF hmsgN hmsgS hb2' hfdF

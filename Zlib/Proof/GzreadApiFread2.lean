@@ -57,19 +57,21 @@ theorem gzra_fread_ret0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {k
     {gw1 : GzWitness}
     (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
-    (St : GzraRdSt prog gEnv m0 os0 (gzraBufSet m [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] 0)
+    (St : GzraRdStR prog gEnv m0 os0 (gzraBufSet m [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] 0)
       m os gw m1 os1 gw1)
-    (hk : k.onReturn = (fnEntryPost gzreadTU_fn_gzfread (GzraPostW gzraRetU64W 3 0 prog gEnv m0 os0) m os
+    (hk : k.onReturn = (fnEntryPost gzreadTU_fn_gzfread (GzraPostWR gzraRetU64W 3 0 prog gEnv m0 os0) m os
       [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0]).onReturn)
     (v : Val) (hv : ∃ r : BitVec 64, v = .int .u64 r) :
     k.onReturn v m1 os1 := by
   obtain ⟨r, rfl⟩ := hv
   rw [hk]
-  obtain ⟨_, F, hinv1, _, hb1, hb2⟩ := St
-  refine ⟨⟨r, rfl⟩, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX _ => ?_⟩⟩
-  have e := GzStateInvBase.gzr_witness_unique hgw hiX hgX.symm hmode
-  subst e
-  exact ⟨gw1, F, hinv1⟩
+  obtain ⟨_, F, hinv1, _, hb1, hb2, hR⟩ := St
+  refine ⟨⟨⟨r, rfl⟩, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX _ => ?_⟩⟩, fun gb hg hr => ?_⟩
+  · have e := GzStateInvBase.gzr_witness_unique hgw hiX hgX.symm hmode
+    subst e
+    exact ⟨gw1, F, hinv1⟩
+  · simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq] at hg
+    obtain ⟨rfl, -⟩ := hg; exact hR hr
 
 theorem gzra_fread_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} {cE cR : CallContract}
@@ -80,11 +82,11 @@ theorem gzra_fread_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (hcR : contracts "gz_read" = some cR) (hsymR : cR.sym = "gz_read") (hretR : cR.retTy = gzreadTU_fn_gz_read.retTy)
     (hptR : cR.paramTys = gzreadTU_fn_gz_read.params.map (·.ty)) (hvaR : cR.variadic = false)
     (HR : ∀ m1 os1 args, (strict = true → os1.readBudget.isSome = true) → GzReadPre prog gEnv m0 os0 m1 os1 args →
-      cR.pre m1 os1 args ∧ ∀ rv m2 os2, cR.post m1 os1 args rv m2 os2 → FrozenGzReadPostCoh prog gEnv m0 os0 m1 os1 args rv m2 os2) :
+      cR.pre m1 os1 args ∧ ∀ rv m2 os2, cR.post m1 os1 args rv m2 os2 → FrozenGzReadPostCohSH prog gEnv m0 os0 m1 os1 args rv m2 os2) :
     GzraFreadTailHyp prog gEnv m0 os0 strict contracts := by
-  intro m os buf size nitems gw k m1 gw1 hgw hmode hext St hsub hbufT hbud hk
-  have St0 : GzraRdSt prog gEnv m0 os0 (gzraBufSet m [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] 0)
-      m os gw m1 os gw1 := gzra_rdSt_of_USt St
+  intro m os buf size nitems gw k m1 gw1 hgw hmode hext St hsub hR hbufT hbud hk
+  have St0 : GzraRdStR prog gEnv m0 os0 (gzraBufSet m [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] 0)
+      m os gw m1 os gw1 := gzra_rdStR_of_USt St hR
   have hg1 : gw1.gzBid = gw.gzBid := St.2.2.2.1
   have hown : ∀ b ∈ gw.ownedList, (m.blocks b).isSome = true := fun b hb => by
     obtain ⟨blk, h1, _⟩ := hgw.owned_heap b hb; rw [h1]; rfl
@@ -208,8 +210,9 @@ theorem gzra_fread_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     have hpreR : GzReadPre prog gEnv m0 os0 m1 os [.ptr gw.gzBid 0, buf, .int .u64 (nitems * size)] :=
       ⟨gw1, buf, _, by rw [hg1], St.1, hwr1, hdj1⟩
     refine ⟨(HR _ _ _ hbud hpreR).1, fun rv m2 os2 hpo => ?_⟩
+    have hpoSH := (HR _ _ _ hbud hpreR).2 rv m2 os2 hpo
     obtain ⟨r, gw2, hrv, _, hinvI, _, _, hb1, hb2, F2⟩ :=
-      (HR _ _ _ hbud hpreR).2 rv m2 os2 hpo gw1 buf (nitems * size) (by rw [hg1]) St.1
+      hpoSH.1 gw1 buf (nitems * size) (by rw [hg1]) St.1
     subst hrv
     rw [vcExprR_var_mk]
     dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
@@ -230,11 +233,11 @@ theorem gzra_fread_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
           simp only [PtrBlock, Option.some.injEq] at hpb
           subst hpb
           exact ⟨blk, hbm, hperm⟩) FT
-    have St2 : GzraRdSt prog gEnv m0 os0 (gzraBufSet m [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] 0)
+    have St2 : GzraRdStR prog gEnv m0 os0 (gzraBufSet m [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] 0)
         m os gw m2 os2 gw2 :=
       ⟨gzrd_stepPre_of_post F2.1, FT', hinvI St.2.2.1, F2.1.2.2.1.trans hg1,
         fun rb h => let ⟨rb1, h1, l1⟩ := St.2.2.2.2.1 rb h; let ⟨rb2, h2, l2⟩ := hb1 rb1 h1; ⟨rb2, h2, Nat.le_trans l2 l1⟩,
-        fun h => hb2 (St.2.2.2.2.2 h)⟩
+        fun h => hb2 (St.2.2.2.2.2 h), fun hr => hpoSH.2 gw.gzBid buf _ rfl (hR hr)⟩
     exact gzra_fread_ret0 hgw hmode St2 hk _ ⟨_, rfl⟩
   -- the error block
   obtain ⟨hblk, hpath, ⟨err, herr⟩, _, _⟩ := gzrp_ungetc_fields St.2.2.1
@@ -244,7 +247,7 @@ theorem gzra_fread_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   have hsat := (gzState_to_structAt_empty h hblk hpath).withField
     (by gz_schema_field_tac : gzStateSchema.field? "err" = some _) herv
   have HG : ∀ K' : ContPost, (∀ m'' gw3,
-      GzraRdSt prog gEnv m0 os0 (gzraBufSet m [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] 0) m os gw m'' os gw3 →
+      GzraRdStR prog gEnv m0 os0 (gzraBufSet m [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] 0) m os gw m'' os gw3 →
       K'.normal { regs := gzraFreadRegs gw.gzBid (.ptr gw.gzBid 0) buf (.int .u64 (nitems * size)) size nitems, stack := [], mem := m'', os := os }) →
       vcStmtGen strict prog zlibPointerConfig contracts gEnv gzraSizeTy K'
         { regs := gzraFreadRegs gw.gzBid (.ptr gw.gzBid 0) buf (.int .u64 (nitems * size)) size nitems, stack := [], mem := m1, os := os }
@@ -285,9 +288,15 @@ theorem gzra_fread_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     subst hos
     have St3 := gzra_rdSt_step hown St0 F (GzStateInvBase.tighten St.2.2.1 F.1.2.2.2.2.1 hp hh)
       (fun rb h => ⟨rb, h, Nat.le_refl _⟩) id
+      (by
+        rw [← hg1]
+        obtain ⟨gb1, hgb1, _⟩ := St.2.2.1.owned_heap gw1.gzBid (by simp [GzWitness.ownedList])
+        exact gzra_rest_gzErrorVia h (by rw [hgb1]; rfl) (hro.2.1 _ (lt_nextBlock_of_some hgb1))
+          (by rw [St.1.1.2.2.errnoBlkEq]; exact (St.1.2.2.2.1 gw1.gzBid (by simp [GzWitness.ownedList])).2)
+          hpoE F.1.2.2.2.2.1 F.1.2.2.1)
     exact HK m'' gw3 St3
   have HRet : ∀ (K : ContPost), K.onReturn = k.onReturn → ∀ m'' gw3,
-      GzraRdSt prog gEnv m0 os0 (gzraBufSet m [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] 0) m os gw m'' os gw3 →
+      GzraRdStR prog gEnv m0 os0 (gzraBufSet m [buf, .int .u64 size, .int .u64 nitems, .ptr gw.gzBid 0] 0) m os gw m'' os gw3 →
       vcStmtListGen strict prog zlibPointerConfig contracts gEnv gzraSizeTy
         { normal := fun s' => K.normal (s'.exitBlock (gzraFreadRegs gw.gzBid (.ptr gw.gzBid 0) buf (.int .u64 (nitems * size)) size nitems).length 0),
           onBreak := fun s' => K.onBreak (s'.exitBlock (gzraFreadRegs gw.gzBid (.ptr gw.gzBid 0) buf (.int .u64 (nitems * size)) size nitems).length 0),

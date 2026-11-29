@@ -84,11 +84,11 @@ theorem gzrp_closeRC_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
 theorem gzrp_closeRC_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hp : GzCloseRPre prog gEnv m0 os0 m_clean os args)
-    (hpo : GzrpCloseRPostC prog gEnv m0 os0 m os args rv m_after os') :
+    (hpo : FrozenGzCloseRPost prog gEnv m0 os0 m os args rv m_after os') :
     GzrpCloseRPostC prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   obtain ⟨v0, owned0, file0, rfl, hInv0, hrdy0⟩ := hp
   -- the return value
-  obtain ⟨_, _, hcp0, _⟩ := hpo.1.1 v0 owned0 file0 rfl (gzrp_zlibInv_slot hInv0 hslot) hrdy0
+  obtain ⟨_, _, hcp0, _⟩ := hpo.1 v0 owned0 file0 rfl (gzrp_zlibInv_slot hInv0 hslot) hrdy0
   have hret : ∃ r : BitVec 32, rv = .int .i32 r := by
     simp only [gzclose_r_contract] at hcp0
     cases rv with
@@ -157,7 +157,7 @@ noncomputable def gzrpCloseRSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     h.prog_fns_gzclose_r (erase_annotateCStmt {} _)
     (fun q hq => by simp only [gzreadTU_fn_gzclose_r, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; rfl)
     (Or.inl rfl) (fun hle hb hpo => gzrp_closeRC_post_ext hle hb hpo) (fun hs hp => gzrp_closeR_pre_mono hs hp)
-    (fun hs hp hpo => gzrp_closeR_spec_stack hs hp hpo.1) (fun hs hp hpo => gzrp_closeRC_post_drop hs hp hpo)
+    (fun hs hp hpo => gzrp_closeR_spec_stack hs hp hpo.1.1) (fun hs hp hpo => gzrp_closeRC_post_drop hs hp (gzrp_closeRPostC_frozen hpo))
     (gzrp_closeR_vcC h userExt (gzrpCloseRSpecs h userExt hi)
       (gzrp_closeR_tail h userExt rfl hi.inflateEnd.sym_eq hi.inflateEnd.retTy_eq hi.inflateEnd.paramTys_eq
         hi.inflateEnd.variadic_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (gzrp_closeR_sem h hi rfl rfl)))
@@ -223,5 +223,15 @@ theorem gzrp_gzclose_r_safe_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzclose_r_contract :=
   gzrp_gzclose_r_safeC h (gzrpCloseRSpecC h userExt hi)
+
+/-- `CR` in the bundle field's type: `gzclose_r` against `FrozenGzCloseRPost`. -/
+noncomputable def gzrpCloseRSpecF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) {userWrite : BlockSet}
+    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzclose_r
+      (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPost prog gEnv m0 os0) :=
+  (gzrpCloseRSpecC h userExt hi).weakenPost (fun _ _ _ _ _ _ _ hpo => gzrp_closeRPostC_frozen hpo)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzrp_closeR_spec_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzrp_closeRPostC_frozen (gzrp_closeRC_post_drop ⟨h1, h2, h3, h4, h5⟩ hp hpo))
 
 end Zlib.Proof.GzreadPub

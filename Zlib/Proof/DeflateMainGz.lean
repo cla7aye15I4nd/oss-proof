@@ -57,7 +57,8 @@ while the header is written; needed because header bytes may fill `pending_buf` 
 def DMGzPreC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=
   DMGzPre prog gEnv m0 os0 m3 mm os sb soff flush dw lf ∧
-  readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0
+  (∀ s, readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some s → s < 113 →
+    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0)
 
 /-- The invariant between the five status blocks. -/
 def DMGzInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
@@ -71,7 +72,8 @@ def DMGzInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) 
   ((∀ sv, readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some sv →
     sv ∈ ([57, 69, 73, 91, 103] : List Int)) → dmgHdr prog mm sb soff dw) ∧
   dmgLex prog m3 mm sb soff flush dw ∧
-  readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 ∧
+  (∀ s, readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some s → s < 113 →
+    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0) ∧
   readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending_out" = some (.ptr dw.pbufBid 0)
 
 /-- The status is none of `l`. -/
@@ -82,7 +84,7 @@ theorem dmgInv_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 
     {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}
     (hp : DMGzPreC prog gEnv m0 os0 m3 mm os sb soff flush dw lf) :
     DMGzInv prog gEnv m0 os0 m3 mm os sb soff flush dw lf :=
-  ⟨hp.1.1, hp.1.2.1, fun _ => hp.1.2.2.1, fun _ => hp.1.2.2.2.1, hp.1.2.2.2.2, hp.2,
+  ⟨hp.1.1, hp.1.2.1, fun _ => hp.1.2.2.1, fun _ => hp.1.2.2.2.1, hp.1.2.2.2.2.1, hp.2,
     hp.1.1.2.2.2.1.pendOut _ _ _ _ rfl hp.1.1.2.2.1 hp.1.2.2.1⟩
 
 theorem dmgDisp_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mm : Mem} {os : OSState}

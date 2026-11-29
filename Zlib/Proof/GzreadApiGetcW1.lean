@@ -40,13 +40,14 @@ def GzraGetcTailHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stric
     (contracts : ContractEnv) : Prop :=
   ∀ (m : Mem) (os : OSState) (gw : GzWitness) (k : ContPost) (bid : BlockId) (hle : m.nextBlock ≤ bid)
     (base : UInt64) (hba : base.toNat % max 1 (alignofTy prog.tags gzraBufTy) = 0) (m1 : Mem) (gw1 : GzWitness),
-    GzraPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
+    GzraPreR prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
     GzStateInv prog.tags gEnv m gw →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
     GzrpUSt prog gEnv m0 os0 (gzraGetcSlot prog.tags m bid hle base hba) os gw m1 os gw1 →
     (∀ b ∈ gw1.ownedList, b ∈ gw.ownedList) →
+    GzReadRest prog.tags m1 gw.gzBid →
     (strict = true → os.readBudget.isSome = true) →
-    k.onReturn = (fnEntryPost gzreadTU_fn_gzgetc (GzraPost gzraRetI32 prog gEnv m0 os0) m os
+    k.onReturn = (fnEntryPost gzreadTU_fn_gzgetc (GzraPostR gzraRetI32 prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := gzraDirRegs gw.gzBid, stack := gzraGetcStk bid, mem := m1, os := os } gzraGetcRest
@@ -56,7 +57,7 @@ theorem gzra_getc_retNoop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {strict : Bool} {contracts : ContractEnv} {K' : ContPost} {r : RegEnv}
     {m : Mem} {os : OSState} {file : Val} {bid : BlockId} {hle : m.nextBlock ≤ bid} {base : UInt64}
     {hba : base.toNat % max 1 (alignofTy prog.tags gzraBufTy) = 0}
-    (hK : K'.onReturn = (fun rv m' os' => GzraPost gzraRetI32 prog gEnv m0 os0 m os [file] rv m' os')) :
+    (hK : K'.onReturn = (fun rv m' os' => GzraPostR gzraRetI32 prog gEnv m0 os0 m os [file] rv m' os')) :
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K'
       { regs := r, stack := gzraGetcStk bid, mem := gzraGetcSlot prog.tags m bid hle base hba, os := os }
       (.returnStmt (some (CExpr.unary UnOp.neg (CExpr.lit 1)))) := by
@@ -65,8 +66,9 @@ theorem gzra_getc_retNoop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine vcReturn_i32 ?_
   rw [hK]
   dsimp only [SymState.exitFn, List.map]
-  exact gzra_post_ext (Nat.le_succ_of_le hle) (gzrd_freeStack_alloc_blocks hle _ _ hba)
-    ⟨⟨_, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
+  exact ⟨gzra_post_ext (Nat.le_succ_of_le hle) (gzrd_freeStack_alloc_blocks hle _ _ hba)
+    ⟨⟨_, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩,
+    fun _ _ hr => hr.congr_block (gzrd_freeStack_alloc_blocks hle _ _ hba _)⟩
 
 theorem gzra_getc_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} {cE : CallContract}
@@ -76,13 +78,13 @@ theorem gzra_getc_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       cE.pre m1 os1 args ∧ ∀ rv m2 os2, cE.post m1 os1 args rv m2 os2 → GzErrorCorePost prog gEnv m0 os0 m1 os1 args rv m2 os2)
     (HT : GzraGetcTailHyp prog gEnv m0 os0 strict contracts)
     {m : Mem} {os : OSState} {file : Val}
-    (hpre : GzraPre prog gEnv m0 os0 m os [file])
+    (hpre : GzraPreR prog gEnv m0 os0 m os [file])
     (hbud : strict = true → os.readBudget.isSome = true) :
     vcStmtGen strict prog zlibPointerConfig contracts gEnv gzreadTU_fn_gzgetc.retTy
-      (fnEntryPost gzreadTU_fn_gzgetc (GzraPost gzraRetI32 prog gEnv m0 os0) m os [file])
+      (fnEntryPost gzreadTU_fn_gzgetc (GzraPostR gzraRetI32 prog gEnv m0 os0) m os [file])
       (fnEntryState gzreadTU_fn_gzgetc m os [file]) (annotateCStmt gzraGetcCfg gzreadTU_fn_gzgetc.body) := by
   have hpre0 := hpre
-  obtain ⟨hlib, f, rest, hargs, hcase⟩ := hpre
+  obtain ⟨⟨hlib, f, rest, hargs, hcase⟩, hRst⟩ := hpre
   simp only [List.cons.injEq] at hargs
   obtain ⟨rfl, rfl⟩ := hargs
   have hne : file ≠ .undef := by
@@ -119,9 +121,9 @@ theorem gzra_getc_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     have hag := hslot.agree gw.gzBid (hslot.not_mem_of_some hgb)
     refine gzra_prefix h hcE hsymE hretE hptE hvaE HE rfl rfl rfl (hslot.libGlobalsOk hlib)
       (hslot.mono_gzStateInv hinv) hfresh (hslot.osStrerrorValid hsv) (hsafe.congr_block hag rfl) hbud
-      (fun K' hK => gzra_getc_retNoop hK) (fun hmode m1 gw1 St hs => ?_)
+      (fun K' hK => gzra_getc_retNoop hK) (fun hmode m1 gw1 St hs hR => ?_)
     have hmode0 : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 := by
       rw [← readIntField?_congr_block prog.tags hag]; exact hmode
-    exact HT' m os gw _ bid hle base hba m1 gw1 hpre0 hinv hmode0 St hs hbud rfl
+    exact HT' m os gw _ bid hle base hba m1 gw1 hpre0 hinv hmode0 St hs (hR ((hRst gw.gzBid rfl).congr_block hag)) hbud rfl
 
 end Zlib.Proof.GzreadApi

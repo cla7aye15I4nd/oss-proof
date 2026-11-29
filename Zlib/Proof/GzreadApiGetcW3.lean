@@ -47,14 +47,15 @@ theorem gzra_getc_fastStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hnext' : ∀ ob xOff, readField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr ob (Int64.ofNat xOff)) →
       readField? prog.tags mC (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr ob (Int64.ofNat (xOff + 1))))
     (hv0 : hv ≠ 0) (hb1 : x + 1 ≤ 2 ^ 63 - 1) :
-    FrozenGzReadStepPost prog gEnv m0 os0 m1 os gw (fun _ => False) mC os gw ∧ GzStateInv prog.tags gEnv mC gw := by
+    FrozenGzReadStepPost prog gEnv m0 os0 m1 os gw (fun _ => False) mC os gw ∧ GzStateInv prog.tags gEnv mC gw ∧
+      readIntField? prog.tags mC (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 := by
   obtain ⟨gblk, hgb, _⟩ := hst.2.1.owned_heap gw.gzBid (by simp [GzWitness.ownedList])
   have hgS : (m1.blocks gw.gzBid).isSome = true := by rw [hgb]; rfl
   have heff : OSLocalEffect m1 mC os os (gzrdCopyMr gw.gzBid) (fun _ => False) (fun _ => False) (fun _ => False) :=
     OSLocalEffect.step_range_mem (OSLocalEffect.refl_mr m1 os _) hmut hgS (.head _) (Nat.le_refl _) (Nat.le_refl _)
   have hpos1 : readIntField? prog.tags mC (.ptr gw.gzBid 0) "gzFile_s" "pos" = some (x + ((1 : Nat) : Int)) := by
     simpa using hpos'
-  obtain ⟨B, hmodeC, _⟩ := gzrd_copyWrite_base (tP := false) (k := 1) h hst.1 hst.2.1 hst.2.2.1 hst.2.2.2.1 heff
+  obtain ⟨B, hmodeC, hskC⟩ := gzrd_copyWrite_base (tP := false) (k := 1) h hst.1 hst.2.1 hst.2.2.1 hst.2.2.2.1 heff
     hx hhv hsk hpos1 hhv' hnext' (by omega) hv0 (by omega)
   obtain ⟨T, _, _⟩ := gzrd_copyWrite_base (tP := true) (k := 1) h hst.1 hinvT hst.2.2.1 hst.2.2.2.1 heff
     hx hhv hsk hpos1 hhv' hnext' (by omega) hv0 (by omega)
@@ -63,7 +64,7 @@ theorem gzra_getc_fastStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsafe := gzStrmMsgSafe_of_osLocalEffect h heff hgb hne id rfl
     (fun r hr _ => by rcases gzrdCopyMr_mem hr with rfl; dsimp only; omega) hst.2.2.2.2.2
   exact ⟨frozenGzReadStepPost_of_gzOnly hst heff (fun r hr => by rcases gzrdCopyMr_mem hr with rfl; rfl) B hmodeC hsafe,
-    T⟩
+    T, hskC⟩
 
 /-- The function post of `gzgetc` after read steps from the slot memory, with the slot `buf` freed. -/
 theorem gzra_getc_retStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -72,11 +73,11 @@ theorem gzra_getc_retStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
     (F : FrozenGzReadStepPost prog gEnv m0 os0 mA os gw (fun b => b = bid) mR osR gwR)
-    (hinvR : GzStateInv prog.tags gEnv mR gwR)
+    (hinvR : GzStateInv prog.tags gEnv mR gwR) (hRR : GzReadRest prog.tags mR gw.gzBid)
     (hstk : ∃ b0, mR.blocks bid = some b0 ∧ b0.kind = .stack)
     (hb1 : ∀ rb, os.readBudget = some rb → ∃ rb', osR.readBudget = some rb' ∧ rb' ≤ rb)
     (hb2 : os.readBudget.isSome = true → osR.readBudget.isSome = true) (r : BitVec 32) :
-    GzraPost gzraRetI32 prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 r) (mR.freeStack [bid]) osR := by
+    GzraPostR gzraRetI32 prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 r) (mR.freeStack [bid]) osR := by
   obtain ⟨sblk, hsb, hsk⟩ := hstk
   have hstk' : ∀ x ∈ [bid], ∃ b0, mR.blocks x = some b0 ∧ b0.kind = .stack := fun x hx => by
     simp only [List.mem_singleton] at hx; subst hx; exact ⟨sblk, hsb, hsk⟩
@@ -84,10 +85,15 @@ theorem gzra_getc_retStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have FT := gzrd_frozenStep_mono (Y := fun b => (fun _ => False) b ∨ b = bid) (fun _ h => Or.inr h) F
   have FD := gzrd_frozenStep_dropX (gzrd_frozenStep_dropW hslot hstk' hlib FT)
     (hslot.abs_clean bid (List.mem_singleton.mpr rfl)) (dropBlks_blocks_mem _ _ (List.mem_singleton.mpr rfl))
-  refine ⟨⟨r, rfl⟩, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX _ => ?_⟩⟩
-  have e := GzStateInvBase.gzr_witness_unique hgw hiX hgX.symm hmode
-  subst e
-  exact ⟨gwR, FD, gzrd_drop_gzStateInvBase hstk' hinvR⟩
+  obtain ⟨gblk, hgb, _⟩ := hgw.2.1
+  have hnb : gw.gzBid ∉ [bid] := hslot.not_mem_of_some hgb
+  refine ⟨⟨⟨r, rfl⟩, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX _ => ?_⟩⟩, fun gb hg _ => ?_⟩
+  · have e := GzStateInvBase.gzr_witness_unique hgw hiX hgX.symm hmode
+    subst e
+    exact ⟨gwR, FD, gzrd_drop_gzStateInvBase hstk' hinvR⟩
+  · simp only [List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq, and_true] at hg
+    subst hg
+    exact hRR.congr_block (dropBlks_blocks_not_mem _ _ hnb)
 
 def gzraGetcSlow : List AnnStmt := gzraGetcRest.drop 1
 
@@ -96,13 +102,14 @@ def GzraGetcSlowHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (stric
     (contracts : ContractEnv) : Prop :=
   ∀ (m : Mem) (os : OSState) (gw : GzWitness) (k : ContPost) (bid : BlockId) (hle : m.nextBlock ≤ bid)
     (base : UInt64) (hba : base.toNat % max 1 (alignofTy prog.tags gzraBufTy) = 0) (m1 : Mem) (gw1 : GzWitness),
-    GzraPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
+    GzraPreR prog gEnv m0 os0 m os [.ptr gw.gzBid 0] →
     GzStateInv prog.tags gEnv m gw →
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
     GzrpUSt prog gEnv m0 os0 (gzraGetcSlot prog.tags m bid hle base hba) os gw m1 os gw1 →
     (∀ b ∈ gw1.ownedList, b ∈ gw.ownedList) →
+    GzReadRest prog.tags m1 gw.gzBid →
     (strict = true → os.readBudget.isSome = true) →
-    k.onReturn = (fnEntryPost gzreadTU_fn_gzgetc (GzraPost gzraRetI32 prog gEnv m0 os0) m os
+    k.onReturn = (fnEntryPost gzreadTU_fn_gzgetc (GzraPostR gzraRetI32 prog gEnv m0 os0) m os
       [.ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := gzraDirRegs gw.gzBid, stack := gzraGetcStk bid, mem := m1, os := os } gzraGetcSlow

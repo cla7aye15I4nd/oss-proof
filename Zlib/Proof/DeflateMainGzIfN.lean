@@ -137,7 +137,7 @@ theorem dmGzIfVCG_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · refine dmg_pne_null rfl (by decide) ?_
     simp only [vcBranch, vcTruthy]
     refine ⟨fun h0 => absurd h0 (by decide), fun _ => ⟨mm, ⟨⟨hi.1, hs, dmg_hdrNB_of hhdr, hi.2.2.2.2.1,
-      hi.2.2.2.2.2.1, hi.2.2.2.2.2.2⟩, fun hi3' => hz hi3' _ _ _ _ _ _ _ _ _ _ hi hs hgzm hfp⟩, rfl⟩⟩
+      (hi.2.2.2.2.2.1 _ hs (by rcases (show i = 1 ∨ i = 2 ∨ i = 3 by omega) with rfl | rfl | rfl <;> decide)), hi.2.2.2.2.2.2⟩, fun hi3' => hz hi3' _ _ _ _ _ _ _ _ _ _ hi hs hgzm hfp⟩, rfl⟩⟩
   refine dmg_pne_ptr rfl (by decide) ?_
   simp only [vcBranch, vcTruthy]
   exact ⟨fun _ => ht' hb ho fb fo hgzm hfp, fun h0 => absurd (by decide) h0⟩

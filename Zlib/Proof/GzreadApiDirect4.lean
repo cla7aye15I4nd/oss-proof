@@ -34,7 +34,7 @@ theorem gzra_gzdirect_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {file : Val} (hpre : GzraPre prog gEnv m0 os0 m os [file])
     (hbud : strict = true → os.readBudget.isSome = true) :
     vcStmtGen strict prog zlibPointerConfig contracts gEnv gzreadTU_fn_gzdirect.retTy
-      (fnEntryPost gzreadTU_fn_gzdirect (GzraPost gzraRetI32 prog gEnv m0 os0) m os [file])
+      (fnEntryPost gzreadTU_fn_gzdirect (GzraPostR gzraRetI32 prog gEnv m0 os0) m os [file])
       (fnEntryState gzreadTU_fn_gzdirect m os [file]) (annotateCStmt {} gzreadTU_fn_gzdirect.body) := by
   obtain ⟨hlib, f, rest, hargs, hcase⟩ := hpre
   simp only [List.cons.injEq] at hargs
@@ -59,7 +59,7 @@ theorem gzra_gzdirect_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [vcStmtGen_returnStmt_some_mk, vcExprR_lit_mk]
     refine vcReturn_i32 ?_
     simp only [SymState.exitFn_of_stack_nil]
-    exact ⟨⟨_, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩
+    exact ⟨⟨⟨_, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩, fun _ _ h => h⟩
   · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_eq_zero rfl ?_)
     gz_assign_state
     obtain ⟨hblk, hpath, ⟨mode, hmode, hhow⟩, ⟨xHave, hhv⟩, ⟨d, hd⟩⟩ := gzra_direct_fields hinv
@@ -91,13 +91,19 @@ theorem gzra_gzdirect_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         { regs := gzraDirRegs gw.gzBid, stack := [], mem := m3, os := os3 } by simp [SymState.exitBlock]]
       rw [vcStmtListGen_singleton_mk]
       refine gzra_direct_ret h hblk3 (pv := .ptr gw2.pathBid 0) hpath3 hd3 (fun r3 => ?_)
-      refine ⟨⟨r3, rfl⟩, a7, a8, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX hsX => ?_⟩⟩
-      have e := GzStateInvBase.gzr_witness_unique hst.2.1 hsX.2.1 hgX.symm hst.2.2.1
-      subst e
-      exact ⟨gw2, frozenGzReadStepPost_trans (gzrd_own_isSome hst) a9 F3, hinvT3 (a2 hiX)⟩
+      refine ⟨⟨⟨r3, rfl⟩, a7, a8, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX hsX => ?_⟩⟩, fun gb hg _ => ?_⟩
+      · have e := GzStateInvBase.gzr_witness_unique hst.2.1 hsX.2.1 hgX.symm hst.2.2.1
+        subst e
+        exact ⟨gw2, frozenGzReadStepPost_trans (gzrd_own_isSome hst) a9 F3, hinvT3 (a2 hiX)⟩
+      · simp only [List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq, and_true] at hg
+        subst hg
+        intro s x hs hx hne
+        rcases (V.1.2 _ rfl).2 x s hx hs with h0 | h0
+        · exact h0
+        · exact absurd h0 hne
     · dsimp only
       rw [vcStmtListGen_singleton_mk]
-      exact gzra_direct_ret h hblk hpath hd (fun r => ⟨⟨r, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id,
-        Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩)
+      exact gzra_direct_ret h hblk hpath hd (fun r => ⟨⟨⟨r, rfl⟩, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id,
+        Or.inl ⟨OSLocalEffect.refl m os, rfl⟩⟩, fun _ _ h => h⟩)
 
 end Zlib.Proof.GzreadApi

@@ -112,7 +112,7 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hsl8 : DeflateRestSlack prog.tags m8 dw :=
     dm_slack_ffp hl1.2.2.1 (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
       (by omega)
   have hl2 := dmt_local_mut "wrap" hlib8 hinv8 hsl8 Ffresh hm9 hinv9 hT9 (by simp [restSlackFields]) (by decide)
     (fun _ _ _ => ⟨-w0, hw9I, by omega⟩)

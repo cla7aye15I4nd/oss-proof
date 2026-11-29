@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateMainGzHBytes
+import Zlib.Proof.DeflateMainTrlLocal2
 
 /-!
 # `deflate()` HCRC_STATE — the `hcrc != 0` branch (`Zlib.Proof.DeflateMainGzHThen`)
@@ -67,7 +68,7 @@ theorem dmg_fp_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA m
     hinvA.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   refine ⟨hlib8, hinv8, dm_slack_ffp hslA (fun fld h1 h2 => hstf fld (by
       simp only [restSlackFields, List.mem_cons, List.not_mem_nil, or_false] at h1
-      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
+      rcases h1 with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | decide | exact absurd rfl h2)) ⟨_, r13bv⟩ hbv8r
       (by omega), hstf, pend, pend', aO8, bv', L, hpd7, hpd8, s_ao8, hlenA, hlenB, by rw [← hLd]; omega,
     hLd ▸ Nat.min_le_right _ _, hpo8, hbv8r, by omega, hfp8, hpor8⟩
 
@@ -89,7 +90,7 @@ theorem dmGzHThen_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact hinvm.2.1.2.1 (by rw [← hgzeq]; exact hn) 103 hs (by decide)
   have hA3 : ∀ aO, readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO → aO ≠ 0 :=
     fun aO h1 h0 => dmt_ao3 hpre hmu hmut hinv hao (by rw [h1, h0])
-  have hsym0 := hi.2.2.2.2.2.1
+  have hsym0 := hi.2.2.2.2.2.1 _ hs (by decide)
   have hpout := hi.2.2.2.2.2.2
   have hstO : dw.stBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
   have hpbO : dw.pbufBid ∈ dw.ownedList := by simp [DeflateWitness.ownedList]
@@ -163,16 +164,15 @@ theorem dmGzHThen_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have hrdCI : readIntField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-1) := by
         unfold readIntField?; rw [hrdC]; rfl
       have hTl := dm_lf_rf h hmC hstB Fne
-      have hl2 := dmt_local_mut "last_flush" hlibB hinvB hslB Ffresh hmC
-        (dm_inv_after_lastFlush h hinvB Fsbo Fne hmC hrdCI (by decide)) hTl (by simp [restSlackFields])
-        (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
+      have hl2 := dmt_local_mut_lf hlibB hinvB hslB Ffresh hmC
+        (dm_inv_after_lastFlush h hinvB Fsbo Fne hmC hrdCI (by decide)) hTl hrdCI (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
       have hstep := dmt_step_lfl hinvm Fsbo ⟨sblk, hsblk, hsbp⟩ (fun nO h' => (Fout nO aOm h' s_aom).1) hobrw
         (dmt_local_refl hlibm hinvm hslm) hbvm' hpo hl2
       have hSC : mC.blocks sb = mB.blocks sb := hmC.2.1 sb hsbst
       have haoC : readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "avail_out" = some 0 := by
         rw [readNatField?_congr_block _ hSC, s_aoB]; congr 1; omega
       exact dmg_ret_post hmid hinv3 Fwr3 Fin3 hA3 hgz3 hstep haoC f1 (dmt_lf3 hinv3 hrd)
-        (dmtXEC_hdr hinv3 haoC hTl hTB hs (by decide) hi.2.2.2.2.2.1)
+        (dmtXEC_hdr hinv3 haoC hTl hTB hs (by decide) hsym0)
     · obtain ⟨hlibB, hinvB, hslB, hTB, pend, pend', aO', bvB, L, hpdA, hpdB, s_aoB, hA', hP', hLc, hLle, hpoB,
         hbvB, hbvB8, hfpB, hporB⟩ := dmg_fp_facts hinvm hslm hbvm' s_nom s_aom hpo
       have ep : pend' = 0 := by rw [hpdB] at hp0; exact Option.some.inj hp0

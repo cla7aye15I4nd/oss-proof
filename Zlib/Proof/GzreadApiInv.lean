@@ -1,14 +1,16 @@
 import Zlib.Proof.GzreadRdLoop14
-import Zlib.Proof.GzwriteApiInv2
+-- compatibility only (lower-layer `GzreadPub*` files still name `GzwriteApi.GzwaStrerrorApart`); nothing here uses it
+import Zlib.Proof.GzreadApiWLem
+import Zlib.Proof.GzreadApiInvW
 
 /-! # `ZlibInv` across a coherent `GZ_READ` step without extra written blocks (`Zlib.Proof.GzreadApiInv`)
 
 `gzra_invStep_of_apart`: the read-side analogue of `GzwriteApi.gzwa_invStep_of_apart` (same proof), for a step
 `FrozenGzReadStepPost m os gw (fun _ => False) m' os' gw'` whose post-state satisfies the tight `GzStateInv`.
-It needs the same apartness `GzwaStrerrorApart v os` (finding W10 of the write layer; R7 here). -/
+It needs the same apartness `StreamsApartStrerror v os` (finding W10 of the write layer; R7 here). -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzwriteApi
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzra_some_none {α : Type} {o : Option α} (h1 : o.isSome = true) (h2 : o.isNone = true) : False := by
@@ -17,9 +19,10 @@ private theorem gzra_some_none {α : Type} {o : Option α} (h1 : o.isSome = true
 theorem gzra_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState} {m' : Mem} {os' : OSState} {gw gw' : GzWitness}
     (hinv : ZlibInv prog gEnv m0 os0 v owned m os) (hhas : gw.gzBid ∈ v.gzFiles)
-    (hgw : GzStateInv prog.tags gEnv m gw) (hapart : GzwaStrerrorApart v os)
+    (hgw : GzStateInv prog.tags gEnv m gw) (hapart : StreamsApartStrerror v os)
     (F : FrozenGzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m' os' gw')
-    (hinv' : GzStateInv prog.tags gEnv m' gw') :
+    (hinv' : GzStateInv prog.tags gEnv m' gw')
+    (hrr : GzReadRest prog.tags m' gw'.gzBid) :
     ∃ owned' : BlockSet, OwnedFresh m owned owned' ∧ (∀ b ∈ gw'.ownedList, owned' b) ∧
       ZlibInv prog gEnv m0 os0 v owned' m' os' := by
   have hc := hinv
@@ -82,7 +85,7 @@ theorem gzra_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have hnd_all' : (allOwnedList streamWits (l1 ++ gw' :: l2)).Nodup := by
     unfold allOwnedList at hnd_all ⊢
     simp only [List.flatMap_append, List.flatMap_cons] at hnd_all ⊢
-    refine gzwa_nodup_replace hnd_all hinv'.1 (fun x hx hnx => ?_)
+    refine gzraW_nodup_replace hnd_all hinv'.1 (fun x hx hnx => ?_)
     have hno : ¬ owned x := fun ho => by
       obtain ⟨blk, hb, _⟩ := hlive_own x ho; rw [hnew_none x hx hnx] at hb; cases hb
     exact ⟨fun h => hno (hold x (Or.inl h)), fun h => hno (hold x (Or.inr (Or.inl h))),
@@ -188,10 +191,10 @@ theorem gzra_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         intro b hl he; subst he
         obtain ⟨b', blk, hlu, hm0b, _⟩ := hall.distfix_prop
         rw [hlu] at hl; cases hl; rw [hm0b] at hx0; cases hx0
-      refine ⟨fun p hp => gzwa_stream_untouched_x heff (hst p hp).1 (hpno p hp) (hsb p hp)
+      refine ⟨fun p hp => gzraW_stream_untouched_x heff (hst p hp).1 (hpno p hp) (hsb p hp)
           (hS_stream p hp) hroG hxl hxd (hwin' p hp), fun g hg => ?_⟩
       have hgv : g.gzBid ∈ v.gzFiles := by rw [← hmg]; exact List.mem_map_of_mem (hgz_mem g hg)
-      refine gzwa_gz_congr_x (fun b hb => ?_) hroG hxl hxd
+      refine gzraW_gz_congr_x (fun b hb => ?_) hroG hxl hxd
         (fun size hsz hpos hmode mb' hm => (hc.gzMsgSafe g.gzBid hgv) size hsz hpos hmode x hso mb' hm)
         (hgz g (hgz_mem g hg))
       obtain ⟨blk, hbm, _, _⟩ := (hgz g (hgz_mem g hg)).owned_heap b hb
@@ -213,9 +216,9 @@ theorem gzra_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       rw [readNatField?_congr_block prog.tags hgb] at hsz
       rw [readIntField?_congr_block prog.tags hgb] at hmode
       rw [readField?_congr_block prog.tags hgb] at hm
-      have := gzwa_msg_live hgI hsz hpos hmode hm
+      have := gzraW_msg_live hgI hsz hpos hmode hm
       rw [hbn] at this; cases this
-  have hrest_other : ∀ g, (g ∈ l1 ∨ g ∈ l2) → GzWriteRest prog.tags m' g.gzBid := by
+  have hrest_other : ∀ g, (g ∈ l1 ∨ g ∈ l2) → GzRest prog.tags m' g.gzBid := by
     intro g hg
     have hgI := hgz g (hgz_mem g hg)
     have hgb : m'.blocks g.gzBid = m.blocks g.gzBid := by
@@ -243,7 +246,7 @@ theorem gzra_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   · rcases List.mem_append.mp hg with h1 | h2
     · exact hrest_other g (Or.inl h1)
     · rcases List.mem_cons.mp h2 with rfl | h2
-      · exact GzWriteRest.of_mode_read hmd'
+      · exact ⟨GzWriteRest.of_mode_read hmd', hrr⟩
       · exact hrest_other g (Or.inr h2)
 
 end Zlib.Proof.GzreadApi

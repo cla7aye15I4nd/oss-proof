@@ -5,7 +5,7 @@ import Zlib.Proof.GzreadDcGlue
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
-  Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd Zlib.Proof.GzwriteApi
+  Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 
 /-- **`H_gzungetc`**: `ContractSafe` of `gzungetc` with `gz_decomp` closed (`gzdDecompSpecF`) and W10 from
 `ZlibInv`; parameters: the inflate bundle only. -/

@@ -236,6 +236,16 @@ appended in place because `dmt_extra_of` (`DeflateMainTrlPost`) reads its last c
 
 ## Hand-off (newest state, read this first)
 
+Round 16b (newest): correction 34 is in (`DeflateProgressGC` in `DeflatePostW`, the `lf = flush ∧ pending ≠ 0`
+guard in `DeflateProgressGL`). `doneRest` is proved: `DeflateMainDoneFall` (`dm_done_fall_core`: `DMTrlPre` on the
+fall-through; `dm_done_ret_core`: the `avail_out == 0` return with `DeflatePostWFCL`), from the step lemmas of
+`DeflateMainDoneStep` (`DMLocalH`, `dm_ch_localH`, `dm_step_hfl`) and the arithmetic of `DeflateMainDoneMeas`.
+`gz7` is gone: `DMGzPre` gained the last conjunct `status < 113 → sym_next = 0`, proved at its four construction
+sites (Mid5 via I7 at the entry, Mid5Fl via I7 at `m5`, InitBF / InitFall vacuous at `status = 113`).
+`gapM11`, `lfRange`, `m11`, `symRestBlk`, `symRestPre` are proved (`DeflateMainGapsP1`). Remaining own gap:
+`dispAcct` (`DMDispAcct`, the leading `flush_pending`'s output accounting at the dispatch entry), to become a
+conjunct of `DMDispPre`.
+
 Round 16 (newest, OPEN DISCREPANCY): `DeflateProgressG` / `DeflateProgressGL` are FALSE at the `block_done`
 `avail_out == 0` return when the entry `last_flush = flush` and `pending ≠ 0` with `avail_out < 8`
 (after a completed `Z_SYNC_FLUSH`, `deflatePrime(strm, 16, v)` leaves `pending = 2`; `deflate(strm, Z_SYNC_FLUSH)`

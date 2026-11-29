@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateMainGzNullBP
+import Zlib.Proof.DeflateMainTrlLocal2
 
 /-!
 # `deflate()` GZIP_STATE NULL branch — `DMGzNullFin` proved (`Zlib.Proof.DeflateMainGzNullF`)
@@ -134,8 +135,7 @@ theorem dmGzNullFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField?; rw [hrd5]; rfl
   have hinv5 := dm_inv_after_status h hinv4 Fsbo Fne hmut5 hrdI
   have hTs := dm_st_rf h hmut5 hst4 Fne
-  have hl45 := dmt_local_mut "status" hb4.1 hinv4 hl24.2.2.1 Ffresh hmut5 hinv5 hTs (by simp [restSlackFields])
-    (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
+  have hl45 := dmt_local_mut_st hb4.1 hinv4 hl24.2.2.1 Ffresh hmut5 hinv5 hTs (dmt_st113 hrdI) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
   have hl15 := dmt_local_trans (dmt_local_trans hl12 hl24) hl45
   -- state fields m5 vs mm (other than pending / status)
   have hT5 : ∀ fld, fld ≠ "pending" → fld ≠ "status" →
@@ -198,9 +198,8 @@ theorem dmGzNullFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hrdCI : readIntField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-1) := by
       unfold readIntField?; rw [hrdC]; rfl
     have hTl := dm_lf_rf h hmC hstB Fne
-    have hl2 := dmt_local_mut "last_flush" hlibB hinvB hslB Ffresh hmC
-      (dm_inv_after_lastFlush h hinvB Fsbo Fne hmC hrdCI (by decide)) hTl (by simp [restSlackFields])
-      (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
+    have hl2 := dmt_local_mut_lf hlibB hinvB hslB Ffresh hmC
+      (dm_inv_after_lastFlush h hinvB Fsbo Fne hmC hrdCI (by decide)) hTl hrdCI (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
     have hstep := dmg_step_trans hwrA hst01 (dmt_step_lfl hinv1 Fsbo hsbrw1 hdisj1 hobrw1 hl15 hbv5 hfp hl2)
     have hSC : mC.blocks sb = mB.blocks sb := hmC.2.1 sb hsbst
     have haoC : readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "avail_out" = some 0 := by
@@ -216,7 +215,7 @@ theorem dmGzNullFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         exact (hTl _ (by decide)).trans (hTBm _ (by decide) (by decide))
     have hsC : readIntField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "status" = some 113 := by
       unfold readIntField? at hsB ⊢; rw [hTl _ (by decide)]; exact hsB
-    refine dmtPostWCL_mk f1 (dmt_lf3 hinv3 hrd) (dmtXEC_hdr hinv3 haoC hTl hTB hrdI (by decide) (by unfold readNatField?; rw [hT5 "sym_next" (by decide) (by decide)]; exact hi.2.2.2.2.2.1)) (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO'' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
+    refine dmtPostWCL_mk f1 (dmt_lf3 hinv3 hrd) (dmtXEC_hdr hinv3 haoC hTl hTB hrdI (by decide) (by unfold readNatField?; rw [hT5 "sym_next" (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide)))) (dmt_compose 0 hmid.1 hinv3 Fwr3 Fin3 hstep (fun aI aI' aO aO'' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_))
       ?_ ?_ ?_ ?_
     · have hA := hA3 aO h2
       rw [haoC] at h4; injection h4 with e; subst e
@@ -285,7 +284,7 @@ theorem dmGzNullFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       fun hg aI aI' aO h1 h2 _ _ => by
         rw [haiB] at h2; injection h2 with e; subst e
         exact hlt3 _ _ (key mB aI hTF hsB h1 hg),
-      by unfold readNatField?; rw [hTBm "sym_next" (by decide) (by decide)]; exact hi.2.2.2.2.2.1, hpoB ep⟩,
+      fun _ _ _ => by unfold readNatField?; rw [hTBm "sym_next" (by decide) (by decide)]; exact (hi.2.2.2.2.2.1 _ hs (by decide)), hpoB ep⟩,
       fun sv hsv => ?_⟩
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha'
       have e := deflateStateInv_unique_de hinv3 hi'; subst e

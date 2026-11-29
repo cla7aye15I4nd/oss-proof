@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateMainGzLoopN
+import Zlib.Proof.DeflateMainTrlLocal2
 
 /-!
 # `deflate()` NAME / COMMENT — `DMGzFlushPure` proved (`Zlib.Proof.DeflateMainGzLoopO`)
@@ -98,9 +99,8 @@ theorem dmGzFlushPure_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hrdCI : readIntField? prog.tags mC (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-1) := by
       unfold readIntField?; rw [hrdC]; rfl
     have hTl := dm_lf_rf h hmC hstB Fne
-    have hl2 := dmt_local_mut "last_flush" hlibB hinvB hslB Ffresh hmC
-      (dm_inv_after_lastFlush h hinvB Fsbo Fne hmC hrdCI (by decide)) hTl (by simp [restSlackFields])
-      (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
+    have hl2 := dmt_local_mut_lf hlibB hinvB hslB Ffresh hmC
+      (dm_inv_after_lastFlush h hinvB Fsbo Fne hmC hrdCI (by decide)) hTl hrdCI (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
     have hstep := dmt_step_lfl hinvm Fsbo hsbrw hdisj hobrw (dmt_local_refl hlibm hinvm hslm) hbvA hfp hl2
     have hSC : mC.blocks sb = mB.blocks sb := hmC.2.1 sb hsbst
     have haoC : readNatField? prog.tags mC (.ptr sb soff) "z_stream_s" "avail_out" = some 0 := by

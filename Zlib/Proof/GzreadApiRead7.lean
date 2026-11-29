@@ -288,6 +288,15 @@ theorem gzra_read_again {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   subst hos3
   have St3 := gzra_rdSt_step hown St F (GzStateInvBase.tighten St.2.2.1 F.1.2.2.2.2.1 hp hh)
     (fun rb h => ⟨rb, by rw [hbudE]; exact h, Nat.le_refl _⟩) (fun h => by rw [hbudE]; exact h)
+    (by
+      rw [← hg2]
+      obtain ⟨gb2, hgb2, _⟩ := hinvX.owned_heap gw2.gzBid (by simp [GzWitness.ownedList])
+      obtain ⟨_, sbid, _, _, _, hos', _, _, hnone, _, _, _, _, _, _, _, _, _, hkeep⟩ := hS
+      have hSb : m'.blocks gw2.gzBid = m2.blocks gw2.gzBid := hkeep _ (fun he => by rw [he, hnone] at hgb2; cases hgb2)
+        (fun old ho he => (hstrvX old ho).1 (by rw [← he]; simp [GzWitness.ownedList]))
+      refine gzra_rest_gzErrorVia h (by rw [hgb2]; rfl) hSb ?_ hpoE F.1.2.2.2.2.1 F.1.2.2.1
+      rw [hos']; show gw2.gzBid ≠ os2.errnoBlk
+      rw [hlibX.2.2.errnoBlkEq]; exact (hfreshX gw2.gzBid (by simp [GzWitness.ownedList])).2)
   dsimp only
   rw [vcStmtListGen_singleton_mk]
   exact gzra_read_retNeg1 hgw hmode St3 hk
@@ -295,9 +304,9 @@ theorem gzra_read_again {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
 /-- **`gzread` is safe**, from the closed `gz_read` spec, W10 and the readability of `errno` (R16). -/
 theorem gzra_gzread_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → Zlib.Proof.GzwriteApi.GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (R : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0))
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0))
     (hEr : GzraErrnoReadable prog gEnv m0 os0) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzread_contract := by
   have FE := gzra_safeFacts (gz_errorCoreSpec h userExt).toSafeSpec

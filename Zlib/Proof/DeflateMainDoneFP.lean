@@ -250,6 +250,14 @@ theorem dm_slack_bv {tags : TypeEnv} {gEnv : Env} {m : Mem} {strm : Val} {dw : D
     ⟨_, _, _, _, sn0, se0, _, _, _, _, _, _, _, _, _, _, _, _, _, rsn, rse, _⟩, _⟩ := hinv.1
   exact (hsl sn0 se0 ss0 bs0 lv0 bv ma0 pl0 ml0 st0 lf0 rsn rse rss rbs rlv hbv rma rpl rml rst rlf).2.2.2.1
 
+theorem dm_bv_nat {tags : TypeEnv} {gEnv : Env} {m : Mem} {strm : Val} {dw : DeflateWitness}
+    (hinv : DeflateStateInv tags gEnv m strm dw) (hsl : DeflateRestSlack tags m dw) :
+    ∃ b, readNatField? tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b ∧ b < 8 := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, bvz, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rbvz, _, _, _, _, _, _, _,
+    hbv0, _⟩ := hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have := dm_slack_bv hinv hsl bvz rbvz
+  exact ⟨bvz.toNat, readNatField?_of_readIntField?_nonneg rbvz hbv0, by omega⟩
+
 /-- The `internal_state` fields the `block_done` branch may change (`_tr_align` / `_tr_stored_block` /
 `CLEAR_HASH` + the `lookahead == 0` reset). -/
 def dmDoneW : List String := ["bi_buf", "bi_valid", "bi_used", "pending", "insert", "block_start", "strstart", "slid"]
@@ -269,8 +277,8 @@ theorem dm_tra_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m
         readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" fld) ∧
     (∀ bv, readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8) ∧
     (∀ p p', readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "pending" = some p →
-      readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" = some p' → p + 1 ≤ p') := by
-  obtain ⟨⟨_, hos, hlib, sP, sp, dw', pd, pd', hargs, hsP, hinvA, hinvB, r_pd, r_pd', _, hplo, hbv, hfld, hfp, hspp,
+      readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" = some p' → p + 1 ≤ p' ∧ p' ≤ p + 4) := by
+  obtain ⟨⟨_, hos, hlib, sP, sp, dw', pd, pd', hargs, hsP, hinvA, hinvB, r_pd, r_pd', hple4, hplo, hbv, hfld, hfp, hspp,
     _⟩, dw'', hargs'', hle⟩ := hpo
   subst hos hsP
   injection hargs with e1 _
@@ -289,7 +297,7 @@ theorem dm_tra_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m
     rcases hm with h | h | h <;> simp [h]))) hfp hspp hle hbv, by unfold readNatField?; rw [hfld _ (by decide)],
     fun fld hf => hfld fld (dm_notin_sub (by decide) hf), hbv, fun p p' h1 h2 => ?_⟩
   rw [r_pd] at h1; rw [r_pd'] at h2
-  injection h1 with h1; injection h2 with h2; subst h1 h2; exact hplo
+  injection h1 with h1; injection h2 with h2; subst h1 h2; exact ⟨hplo, hple4⟩
 
 theorem dm_tsb_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m' : Mem} {os os' : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
@@ -304,9 +312,17 @@ theorem dm_tsb_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m
       readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" fld =
         readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" fld) ∧
     readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "bi_valid" = some 0 ∧
-    (∀ p', readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" = some p' → 4 ≤ p') := by
-  obtain ⟨⟨_, hos, hlib, sP, _, _, _, sp, dw', _, _, _, hargs, hsP, hinvA, hinvB, _, _, r_pd', _, hbv0, h4le, hfld,
-    hfp, hspp, _⟩, dw'', _, hle⟩ := hpo
+    (∀ p', readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" = some p' → 4 ≤ p') ∧
+    (∀ p b p', readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "pending" = some p →
+      readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "bi_valid" = some b → b < 8 →
+      readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" = some p' → p' ≤ p + 6) := by
+  obtain ⟨⟨_, hos, hlib, sP, _, sL, _, sp, dw', pdA, bvA, _, hargs, hsP, hinvA, hinvB, r_pd, r_bv, r_pd', heqP, hbv0,
+    h4le, hfld, hfp, hspp, _⟩, dw'', _, hle⟩ := hpo
+  have hsl0 : sL.toNat = 0 := by
+    have hargs' := hargs
+    simp only [dmTsbArgs, List.cons.injEq, Val.int.injEq] at hargs'
+    obtain ⟨_, _, ⟨_, e⟩, _⟩ := hargs'
+    subst e; decide
   subst hos hsP
   injection hargs with e1 _
   have e1' : dw'.stBid = dw.stBid := by
@@ -320,7 +336,12 @@ theorem dm_tsb_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m2 m
   subst e
   refine ⟨rfl, dm_tr_local hinv2 hsl2 hlib hinvB hfld hfp hspp hle (fun bv h => ?_),
     by unfold readNatField?; rw [hfld _ (by decide)], by unfold readNatField?; rw [hfld _ (by decide)], hfld, hbv0,
-    fun p' h => by rw [r_pd'] at h; injection h with h; subst h; omega⟩
+    fun p' h => by rw [r_pd'] at h; injection h with h; subst h; omega,
+    fun p b p' h1 h2 h3 h4 => by
+      rw [r_pd] at h1; injection h1 with h1; subst h1
+      rw [r_bv] at h2; injection h2 with h2; subst h2
+      rw [r_pd'] at h4; injection h4 with h4; subst h4
+      rw [heqP, hsl0]; omega⟩
   rw [hbv0] at h; injection h with h; omega
 
 end Zlib.Proof.DeflateMain

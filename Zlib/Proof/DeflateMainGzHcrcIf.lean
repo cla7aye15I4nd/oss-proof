@@ -85,8 +85,8 @@ theorem dmGzIfVC4_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   simp only [vcBranch, vcTruthy]
   refine ⟨fun hc' => ht' hb hoff hgz, fun hc' => ?_⟩
   first
-    | exact ⟨mm, ⟨hi.1, hs, fun h4 => absurd h4 (by decide), hi.2.2.2.2⟩, rfl⟩
-    | (simp only [SymState.exitBlock]; exact ⟨mm, ⟨hi.1, hs, fun h4 => absurd h4 (by decide), hi.2.2.2.2⟩, rfl⟩)
+    | exact ⟨mm, ⟨hi.1, hs, fun h4 => absurd h4 (by decide), hi.2.2.2.2.1, hi.2.2.2.2.2.1 _ hs (by decide), hi.2.2.2.2.2.2⟩, rfl⟩
+    | (simp only [SymState.exitBlock]; exact ⟨mm, ⟨hi.1, hs, fun h4 => absurd h4 (by decide), hi.2.2.2.2.1, hi.2.2.2.2.2.1 _ hs (by decide), hi.2.2.2.2.2.2⟩, rfl⟩)
 
 def dmgHT : List AnnStmt := match dmgHThen with | .block l => l | _ => []
 def dmgHRoom : AnnStmt := dmgHT.headD (.block [])

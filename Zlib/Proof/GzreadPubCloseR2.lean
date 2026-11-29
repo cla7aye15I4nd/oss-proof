@@ -24,10 +24,10 @@ theorem gzrp_gzclose_r_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (hCR : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzclose_r
-      (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPost prog gEnv m0 os0)) :
+      (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPostWeak prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzclose_r_contract := by
   have hwp : CallWPTermSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzclose_r
-      (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPost prog gEnv m0 os0) := by
+      (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPostWeak prog gEnv m0 os0) := by
     refine hCR.toCallWPTermSpec h.prog_fns_gzclose_r rfl fun m os args hpre _ pv hpv => ?_
     rcases hpre with ⟨v, owned, file, rfl, _, hrdy⟩
     simp only [gzreadTU_fn_gzclose_r, List.zip, List.zipWith, List.mem_singleton] at hpv
@@ -36,7 +36,7 @@ theorem gzrp_gzclose_r_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     · exact Or.inl rfl
     · exact Or.inr ⟨b, 0, rfl⟩
   have hcs : CallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzclose_r
-      (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPost prog gEnv m0 os0) := by
+      (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPostWeak prog gEnv m0 os0) := by
     refine CallWPTermSpec.to_callSafeSpec hwp (by intro hf; simp [gzreadTU_fn_gzclose_r, CTy.isVoid, CTy.unqual] at hf) ?_ ?_
     · intro m os args ret m' os' hpre hpo
       rcases hpre with ⟨v, owned, file, rfl, hInv, hrdy⟩
@@ -88,8 +88,8 @@ theorem gzrp_closeGz_congr {v : ClientView} {p : Val} {m1 m2 : Mem} (hblks : ∀
 theorem gzrp_closeR_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m0' m1 m2 : Mem} {os0' os' : OSState} {args : List Val} {rv : Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
-    (hpo : FrozenGzCloseRPost prog gEnv m0 os0 m0' os0' args rv m1 os') :
-    FrozenGzCloseRPost prog gEnv m0 os0 m0' os0' args rv m2 os' := by
+    (hpo : FrozenGzCloseRPostWeak prog gEnv m0 os0 m0' os0' args rv m1 os') :
+    FrozenGzCloseRPostWeak prog gEnv m0 os0 m0' os0' args rv m2 os' := by
   have hslot0 : StackSlotExt [] m1 m2 :=
     ⟨hle, fun _ h => absurd h (List.not_mem_nil), fun b _ => hblks b, fun _ h => absurd h (List.not_mem_nil),
       fun _ h => absurd h (List.not_mem_nil)⟩
@@ -109,31 +109,12 @@ theorem gzrp_closeR_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
 theorem gzrp_closeR_spec_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hp : GzCloseRPre prog gEnv m0 os0 m_clean os args)
-    (hpo : FrozenGzCloseRPost prog gEnv m0 os0 m os args rv m' os') :
+    (hpo : GzCloseRPost prog gEnv m0 os0 m os args rv m' os') :
     m.nextBlock ≤ m'.nextBlock ∧
     (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
     (∀ b blk, m.blocks b = some blk → blk.kind = .stack → ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) := by
   obtain ⟨v, owned, file, hargs, hInv, hrdy⟩ := hp
-  obtain ⟨_, _, _, _, _, _, _, _, _, hspp, _⟩ := hpo.1 v owned file hargs (gzrp_zlibInv_slot hInv hslot) hrdy
+  obtain ⟨_, _, _, _, _, _, _, _, _, hspp, _⟩ := hpo v owned file hargs (gzrp_zlibInv_slot hInv hslot) hrdy
   exact ⟨hspp.1, fun b _ blk hbm hk => (hspp.2 b blk hbm hk).1 id, fun b blk hbm hk => (hspp.2 b blk hbm hk).2⟩
-
-/-- The `hdrop` obligation of `gzraCloseRSpec` (open: see the report). -/
-def GzrpCloseRDropObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
-    StackSlotExt bs m_clean m → GzCloseRPre prog gEnv m0 os0 m_clean os args →
-    FrozenGzCloseRPost prog gEnv m0 os0 m os args rv m_after os' →
-    FrozenGzCloseRPost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os'
-
-/-- `gzclose_r` as the frozen `FrozenCallSpec` (`CR`), from `hdrop` and the body tail `HT`. -/
-noncomputable def gzrpCloseRSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (specs : SpecEnv prog zlibPointerConfig (zlibExt userExt))
-    (hdrop : GzrpCloseRDropObl prog gEnv m0 os0)
-    (HT : Zlib.Proof.GzreadApi.GzraCloseRTailHyp prog gEnv m0 os0 specs.toContracts) :
-    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzclose_r
-      (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPost prog gEnv m0 os0) :=
-  Zlib.Proof.GzreadApi.gzraCloseRSpec h userExt specs (fun hs hp hpo => gzrp_closeR_spec_stack hs hp hpo)
-    (fun hs hp hpo => hdrop hs hp hpo) (fun hle hb hpo => gzrp_closeR_post_ext hle hb hpo)
-    (fun hs hp => gzrp_closeR_pre_mono hs hp) HT
 
 end Zlib.Proof.GzreadPub

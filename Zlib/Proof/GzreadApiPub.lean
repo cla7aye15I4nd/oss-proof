@@ -3,21 +3,21 @@ import Zlib.Proof.GzreadApiBase
 /-! # `gzdirect`, `gzgetc`, `gzgetc_`: `ContractSafe` from their body VCs (`Zlib.Proof.GzreadApiPub`)
 
 Each `…_safeOfVC` takes the body VC of the function against `GzraPre` / `GzraPost` (both modes, any annotation)
-and W10 (`GzwaStrerrorApart`, see `Zlib.Proof.GzreadApiInv`). -/
+and W10 (`StreamsApartStrerror`, see `Zlib.Proof.GzreadApiInv`). -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzwriteApi
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzraRetI32 : Val → Prop := fun rv => ∃ r : BitVec 32, rv = .int .i32 r
 
 theorem gzra_gzdirect_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     {specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)} {cfgS cfgT : AnnConfig}
     (V : vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gzdirect
       (annotateCStmt cfgS gzreadTU_fn_gzdirect.body) (annotateCStmt cfgT gzreadTU_fn_gzdirect.body)
-      (GzraPre prog gEnv m0 os0) (GzraPost gzraRetI32 prog gEnv m0 os0)) :
+      (GzraPre prog gEnv m0 os0) (GzraPostR gzraRetI32 prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzdirect_contract :=
   gzra_contractSafe hW10 h.prog_fns_gzdirect rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzdirect rfl
     (fun q hq => by simp only [gzreadTU_fn_gzdirect, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; trivial)
@@ -31,15 +31,15 @@ theorem gzra_gzdirect_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       · exact ⟨.int .i32 r, by
           show Sem.castVal m' (.int .i32) (.int .i32 r) = some (.int .i32 r)
           exact (vst_int (ty := .int .i32) (k := .i32) r).castVal_self m', by simp [gzdirect_contract]⟩
-      · exact False.elim hcp) V
+      · exact False.elim hcp) (fun m os args h1 h2 hp => V m os args h1 h2 hp.1)
 
 theorem gzra_gzgetc_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     {specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)} {cfgS cfgT : AnnConfig}
     (V : vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gzgetc
       (annotateCStmt cfgS gzreadTU_fn_gzgetc.body) (annotateCStmt cfgT gzreadTU_fn_gzgetc.body)
-      (GzraPre prog gEnv m0 os0) (GzraPost gzraRetI32 prog gEnv m0 os0)) :
+      (GzraPreR prog gEnv m0 os0) (GzraPostR gzraRetI32 prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzgetc_contract :=
   gzra_contractSafe hW10 h.prog_fns_gzgetc rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzgetc rfl
     (fun q hq => by simp only [gzreadTU_fn_gzgetc, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; trivial)
@@ -57,11 +57,11 @@ theorem gzra_gzgetc_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
 
 theorem gzra_gzgetc__safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     {specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)} {cfgS cfgT : AnnConfig}
     (V : vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gzgetc_
       (annotateCStmt cfgS gzreadTU_fn_gzgetc_.body) (annotateCStmt cfgT gzreadTU_fn_gzgetc_.body)
-      (GzraPre prog gEnv m0 os0) (GzraPost gzraRetI32 prog gEnv m0 os0)) :
+      (GzraPreR prog gEnv m0 os0) (GzraPostR gzraRetI32 prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzgetc__contract :=
   gzra_contractSafe hW10 h.prog_fns_gzgetc_ rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzgetc_ rfl
     (fun q hq => by simp only [gzreadTU_fn_gzgetc_, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; trivial)

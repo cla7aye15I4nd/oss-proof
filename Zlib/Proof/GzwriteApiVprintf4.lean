@@ -76,7 +76,7 @@ def GzwaVprintfTail6HypC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (
 theorem gzwa_vp_seg4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     (V : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
-      (GzVacatePre prog gEnv m0 os0) (GzwaVacatePostR prog gEnv m0 os0))
+      (GzVacatePre prog gEnv m0 os0) (Zlib.Proof.GzwVacatePostR prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_vacate" = some V.spec.toCallContract)
     (H6 : GzwaVprintfTail6HypC prog gEnv m0 os0 contracts) :
     GzwaVprintfTail4HypC prog gEnv m0 os0 contracts := by
@@ -109,7 +109,7 @@ theorem gzwa_vp_seg4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [V.pre_eq]
   refine ⟨⟨gw2, s, by rw [hb2], hstep2, by rw [hb2]; exact hs, hpos⟩, fun rv m5 os5 hpo => ?_⟩
   rw [V.post_eq] at hpo
-  have hr0 : rv = .int .i32 0 := hpo.2.2 gw.gzBid rfl (hR2 hrest)
+  have hr0 : rv = .int .i32 0 := hpo.2.2.1 gw.gzBid rfl (hR2 hrest)
   subst hr0
   have hrest5 : GzwaRest prog.tags m5 gw.gzBid := Zlib.Proof.Gzwrite.gzw_vacatePost_rest0 hpo.1
   obtain ⟨gw5, hb5, F5⟩ := hpo.2.1 gw2 (by rw [hb2]) hstep2

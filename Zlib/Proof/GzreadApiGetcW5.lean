@@ -76,9 +76,9 @@ theorem gzra_getc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (hcR : contracts "gz_read" = some cR) (hsymR : cR.sym = "gz_read") (hretR : cR.retTy = gzreadTU_fn_gz_read.retTy)
     (hptR : cR.paramTys = gzreadTU_fn_gz_read.params.map (·.ty)) (hvaR : cR.variadic = false)
     (HR : ∀ m1 os1 args, (strict = true → os1.readBudget.isSome = true) → GzReadPre prog gEnv m0 os0 m1 os1 args →
-      cR.pre m1 os1 args ∧ ∀ rv m2 os2, cR.post m1 os1 args rv m2 os2 → FrozenGzReadPostCoh prog gEnv m0 os0 m1 os1 args rv m2 os2) :
+      cR.pre m1 os1 args ∧ ∀ rv m2 os2, cR.post m1 os1 args rv m2 os2 → FrozenGzReadPostCohSH prog gEnv m0 os0 m1 os1 args rv m2 os2) :
     GzraGetcSlowHyp prog gEnv m0 os0 strict contracts := by
-  intro m os gw k bid hle base hba m1 gw1 hpre hgw hmode St hsub hbud hk
+  intro m os gw k bid hle base hba m1 gw1 hpre hgw hmode St hsub hR1 hbud hk
   unfold gzraGetcSlow gzraGetcRest
   dsimp only [gzreadTU_fn_gzgetc, annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzraGetcCfg, List.drop]
   rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk, vcExprR_cond_mk, vcExprR_binary_mk, vcExprR_call_mk]
@@ -100,7 +100,7 @@ theorem gzra_getc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   rw [hptR, hvaR, gzra_coerce_getcRead gw.gzBid bid]
   dsimp only
   have hg1 : gw1.gzBid = gw.gzBid := St.2.2.2.1
-  obtain ⟨hO, hE, hS⟩ := gzra_fresh_apart hle hpre hgw
+  obtain ⟨hO, hE, hS⟩ := gzra_fresh_apart hle hpre.1 hgw
   have hbS := allocAt_blocks_eq m bid hle _ _ .rw .stack base (fun _ => .undef) (gzra_getc_sz prog.tags)
     (gzra_getc_al prog.tags) hba
   have hslot := gzrd_slot (init := fun _ => .undef) hle (gzra_getc_sz prog.tags) (gzra_getc_al prog.tags) hba
@@ -128,7 +128,8 @@ theorem gzra_getc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   have hpreR : GzReadPre prog gEnv m0 os0 m1 os [.ptr gw.gzBid 0, .ptr bid 0, .int .u64 1] :=
     ⟨gw1, .ptr bid 0, 1, by rw [hg1], St.1, hwr1, hdj1⟩
   refine ⟨(HR _ _ _ hbud hpreR).1, fun rv m2 os2 hpo => ?_⟩
-  have hpo' := (HR _ _ _ hbud hpreR).2 rv m2 os2 hpo
+  have hpoSH := (HR _ _ _ hbud hpreR).2 rv m2 os2 hpo
+  have hpo' := hpoSH.1
   obtain ⟨r, gw2, hrv, hrle, hinvI, hrd, hpres, hb1, hb2, F2⟩ := hpo' gw1 (.ptr bid 0) 1 (by rw [hg1]) St.1
   subst hrv
   rw [vcExprR_lit_mk]
@@ -149,7 +150,7 @@ theorem gzra_getc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     refine vcReturn_i32 ?_
     rw [hk]
     dsimp only [SymState.exitFn, List.map, fnEntryPost]
-    exact gzra_getc_retStep hslot hpre.1 hgw hmode FT hinvR hstk hB1 hB2 _
+    exact gzra_getc_retStep hslot hpre.1.1 hgw hmode FT hinvR (hpoSH.2 gw.gzBid (.ptr bid 0) 1 rfl hR1) hstk hB1 hB2 _
   · rw [vcExprR_index_mk, vcExprR_var_mk]
     dsimp only [RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true, ite_bool_false, ↓reduceIte]
     rw [vcVarCont_none]
@@ -174,6 +175,6 @@ theorem gzra_getc_slow {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     refine vcReturn_int (k := .i32) rfl ?_
     rw [hk]
     dsimp only [SymState.exitFn, List.map, fnEntryPost]
-    exact gzra_getc_retStep hslot hpre.1 hgw hmode FT hinvR hstk hB1 hB2 _
+    exact gzra_getc_retStep hslot hpre.1.1 hgw hmode FT hinvR (hpoSH.2 gw.gzBid (.ptr bid 0) 1 rfl hR1) hstk hB1 hB2 _
 
 end Zlib.Proof.GzreadApi

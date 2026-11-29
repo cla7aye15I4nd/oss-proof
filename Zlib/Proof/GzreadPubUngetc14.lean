@@ -103,7 +103,7 @@ theorem gzrp_ungetc_final_St {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hxo : (Int64.ofNat o).toInt.toNat = o := by
     have hlt : o < 2 ^ 63 := by have := gzrp_blk_size_lt obk; omega
     rw [gzrp_i64_ofNat_toInt hlt]; rfl
-  have hlen : (Mem.encodeInt .u8 u).length = 1 := by simp [Mem.encodeInt, IntKind.bytes]
+  have hlen : (Mem.encodeInt .u8 u).length = 1 := by simp [Mem.encodeInt, IntKind.bytes, IntKind.bits]
   have hobm : ∀ blk, m1.blocks ob = some blk → ∃ blk', m5.blocks ob = some blk' ∧ BlockMetaEq blk blk' ∧
       ∀ j < h', ∃ u' : UInt8, blk'.bytes (o + j) = .byte u' := fun blk hb => by
     rw [hobk] at hb; cases hb
@@ -111,7 +111,7 @@ theorem gzrp_ungetc_final_St {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     dsimp only
     rw [hxo, hlen]
     by_cases hj0 : j = 0
-    · subst hj0; simp [Mem.encodeInt, IntKind.bytes]
+    · subst hj0; simp [Mem.encodeInt, IntKind.bytes, IntKind.bits]
     · split
       · omega
       obtain ⟨u', hu'⟩ := hbytes obk hobk (j - 1) (by omega)
@@ -149,7 +149,7 @@ theorem gzrp_ungetc_final_St {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   rw [hxo] at hm23
   have E1 := (OSLocalEffect.refl_mr m1 os1 [(gw1.gzBid, 0, 24), (gw1.gzBid, 92, 96), (ob, o, o + 1)]).step_range_mem
     hm12 (lo := 0) (hi := 24) (by rw [hgzb]; rfl) (by simp) (Nat.le_refl _) (by omega)
-  have E2 := E1.step_range_mem hm23 (lo := o) (hi := o + 1) (by rw [hob2]; rfl) (by simp) (Nat.le_refl _) (by simp [IntKind.bytes])
+  have E2 := E1.step_range_mem hm23 (lo := o) (hi := o + 1) (by rw [hob2]; rfl) (by simp) (Nat.le_refl _) (by simp [IntKind.bytes, IntKind.bits])
   have E3 := E2.step_range_mem hm34 (lo := 0) (hi := 24) (by rw [hg3]; rfl) (by simp) (by omega) (Nat.le_refl _)
   have E4 := E3.step_range_mem hm45 (lo := 92) (hi := 96) (by rw [hg4]; rfl) (by simp) (Nat.le_refl _) (Nat.le_refl _)
   have hmode5 : readIntField? prog.tags m5 (.ptr gw1.gzBid 0) "gz_state" "mode" = some 7247 :=

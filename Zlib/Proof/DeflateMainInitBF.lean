@@ -272,7 +272,8 @@ theorem dmInitFallB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     exact (hLt _).2.2
   refine ⟨⟨⟨hC, hprog, hinv10, hextra, hlf10, fun _ _ _ hpd => ?_,
     fun h6' => (by rw [hst10] at h6'; cases h6'), fun h6' => (by rw [hs3] at h6'; cases h6'), hkeep⟩,
-    by rw [hst10]; decide, hpd10, hhdr, hlex⟩, hinv10⟩
+    by rw [hst10]; decide, hpd10, hhdr, hlex,
+    fun _ hs5 hlt5 => by rw [hst10] at hs5; injection hs5 with hs5; omega⟩, hinv10⟩
   rw [hp3] at hpd; injection hpd with hpd; exact absurd hpd hp30
 
 /-- `DMInitExitsB`, proved. -/

@@ -185,6 +185,21 @@ abbrev gzraAgainStmt : AnnStmt :=
   .ifStmt ((CExpr.var "state").arrow "again")
     (AnnStmt.expr ((CExpr.var "gz_error").call [CExpr.var "state", CExpr.lit 0, CExpr.lit 0])) none
 
+/-- `gz_error` keeps the read-side rest clause (it writes only `msg` / `err` of the state). -/
+theorem gzra_rest_gzError {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {m1 m3 : Mem} {os1 os3 : OSState} {gz : BlockId} {ev : BitVec 32} {msgArg rv : Val} {blk : Block}
+    (hpo : GzErrorCorePost prog gEnv m0 os0 m1 os1 [.ptr gz 0, .int .i32 ev, msgArg] rv m3 os3)
+    (hb : m1.blocks gz = some blk) (hne : gz ≠ os1.errnoBlk) (hb3 : (m3.blocks gz).isSome = true)
+    (hr : GzReadRest prog.tags m1 gz) : GzReadRest prog.tags m3 gz := by
+  obtain ⟨_, _, sp, _, _, gzB, _, _, _, hargs, hsp, _, heff, _⟩ := hpo
+  simp only [List.cons.injEq] at hargs
+  obtain ⟨rfl, -, -⟩ := hargs
+  cases hsp
+  refine gzReadRest_of_osLocalEffect h heff hb hne (fun hf => ?_) rfl (fun r hr' _ => ?_) hr
+  · obtain ⟨_, _, _, hn⟩ := heff.2.2.2.2.2.2.2.1 _ hf
+    rw [hn] at hb3; cases hb3
+  · simp only [List.mem_singleton] at hr'; subst hr'; dsimp only; omega
+
 /-- `if (state->again) gz_error(state, Z_OK, NULL);` from a reached state. -/
 theorem gzra_again_stmt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} {retTy : CTy} {cE : CallContract}
@@ -200,6 +215,7 @@ theorem gzra_again_stmt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (St : GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1) (hbud : strict = true → os1.readBudget.isSome = true)
     (hsub : ∀ b ∈ gw1.ownedList, b ∈ gw.ownedList)
     (HK : ∀ m2 gw2, GzrpUSt prog gEnv m0 os0 m os gw m2 os1 gw2 → (∀ b ∈ gw2.ownedList, b ∈ gw.ownedList) →
+      (GzReadRest prog.tags m1 gw.gzBid → GzReadRest prog.tags m2 gw.gzBid) →
       K.normal { regs := r, stack := stk, mem := m2, os := os1 }) :
     vcStmtGen strict prog zlibPointerConfig contracts gEnv retTy K
       { regs := r, stack := stk, mem := m1, os := os1 } gzraAgainStmt := by
@@ -215,7 +231,7 @@ theorem gzra_again_stmt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (by decide) (fun _ hp => by cases hp) (by vc_field_vals_tac) ?_
   by_cases ha0 : ag = 0
   · subst ha0
-    exact vcBranch_int_eq_zero rfl (HK m1 gw1 St hsub)
+    exact vcBranch_int_eq_zero rfl (HK m1 gw1 St hsub id)
   · refine vcBranch_int_ne_zero (fun he => ha0 ?_) ?_
     · have := congrArg BitVec.toInt he
       have e2 : (BitVec.ofInt IntKind.i32.bits ag).toInt = ag := gzra_toInt32 ha1 ha2
@@ -228,7 +244,12 @@ theorem gzra_again_stmt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     obtain ⟨St3, _⟩ := gzrp_errOk_St h hown St hpo'
     have hos3 : os3 = os1 := hpo'.2.1
     subst os3
+    obtain ⟨gb1, hgb1, _⟩ := St.2.2.1.owned_heap gw1.gzBid (by simp [GzWitness.ownedList])
+    obtain ⟨gb3, hgb3, _⟩ := St3.2.2.1.owned_heap gw1.gzBid (by simp [GzWitness.ownedList])
+    have hne : gw1.gzBid ≠ os1.errnoBlk := by
+      rw [St.1.1.2.2.errnoBlkEq]; exact (St.1.2.2.2.1 gw1.gzBid (by simp [GzWitness.ownedList])).2
     exact HK m3 _ St3 (fun b hb => hsub b (gzrp_mem_clear_msg hb))
+      (by rw [← hg1]; exact gzra_rest_gzError h hpo' hgb1 hne (by rw [hgb3]; rfl))
 
 /-- The prefix `if (mode != GZ_READ) R; if (err … && x.have == 0) R; if (again) gz_error(…);` -/
 theorem gzra_prefix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -249,6 +270,7 @@ theorem gzra_prefix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
       vcStmtGen strict prog zlibPointerConfig contracts gEnv retTy K' { regs := r, stack := stk, mem := m, os := os } retS)
     (HK : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
       ∀ m1 gw1, GzrpUSt prog gEnv m0 os0 m os gw m1 os gw1 → (∀ b ∈ gw1.ownedList, b ∈ gw.ownedList) →
+      (GzReadRest prog.tags m gw.gzBid → GzReadRest prog.tags m1 gw.gzBid) →
       vcStmtListGen strict prog zlibPointerConfig contracts gEnv retTy k
         { regs := r, stack := stk, mem := m1, os := os } (hd :: tl)) :
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv retTy k
@@ -271,6 +293,6 @@ theorem gzra_prefix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   have St0 : GzrpUSt prog gEnv m0 os0 m os gw m os gw :=
     ⟨hst, gzrd_frozenStepPost_refl hst, hgw, rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id⟩
   exact gzra_again_stmt h hcE hsymE hretE hptE hvaE HE hr hrE hsE hown St0 hbud (fun _ hb => hb)
-    (fun m2 gw2 St2 hs2 => HK hmode m2 gw2 St2 hs2)
+    (fun m2 gw2 St2 hs2 hR2 => HK hmode m2 gw2 St2 hs2 hR2)
 
 end Zlib.Proof.GzreadApi

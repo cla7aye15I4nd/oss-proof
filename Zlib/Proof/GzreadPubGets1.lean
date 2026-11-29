@@ -10,7 +10,7 @@ import Zlib.Proof.GzreadPubUngetc1
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
-  Zlib.Proof.GzreadApi Zlib.Proof.GzwriteApi
+  Zlib.Proof.GzreadApi
 set_option maxRecDepth 200000
 
 /-- The caller-buffer facts: the second `requires` clause, the buffer apart from `errno` / the current
@@ -33,7 +33,7 @@ abbrev GzrpGetsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :=
 def GzrpGetsPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   GzraPostW gzrpGetsRetOk 0 1 prog gEnv m0 os0 m os args ret m' os' ∧
-  ∀ gb, args.head? = some (.ptr gb 0) → GzrpRestOK prog.tags m gb → GzrpRestOK prog.tags m' gb
+  GzraRestImp 0 prog.tags m args m'
 
 /-- A function VC survives weakening its postcondition. -/
 theorem gzrp_vcFnSafeSplit_post_mono {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
@@ -51,7 +51,7 @@ theorem gzrp_vcFnSafeSplit_post_mono {ext : ExtHandler} {prog : Prog} {cfg : Poi
 
 theorem gzrp_gzgets_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     {specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)} {cfgS cfgT : AnnConfig}
     (V : vcFnSafeSplit prog zlibPointerConfig specs gzreadTU_fn_gzgets
       (annotateCStmt cfgS gzreadTU_fn_gzgets.body) (annotateCStmt cfgT gzreadTU_fn_gzgets.body)
@@ -67,7 +67,7 @@ theorem gzrp_gzgets_safeOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       · exact vst_null (ty := (CTy.int IntKind.i8).ptr)
       · exact vst_ptr (ty := (CTy.int IntKind.i8).ptr) b o)
     (by simp [gzgets_contract, gzreadTU_fn_gzgets, CTy.unqual]) ?_ ?_ ?_ ?_ ?_
-    (gzrp_vcFnSafeSplit_post_mono (fun _ _ _ _ _ _ h => h.1) V)
+    V
   · intro owned v m args hcp
     dsimp only [gzgets_contract] at hcp
     split at hcp

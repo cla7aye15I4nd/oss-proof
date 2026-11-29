@@ -88,4 +88,46 @@ noncomputable def gzraSpecOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (fun hslot hp hpo => gzra_post_drop hslot
       (fun x _ blk hbm hk => ((gzra_post_stack hslot hp hpo).2 x blk hbm hk).1 id) hp hpo) hvc
 
+/-- The handle of a `GzraPre` argument list is live. -/
+theorem gzra_pre_live {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {args : List Val} (hp : GzraPre prog gEnv m0 os0 m os args) :
+    ∀ gb, args[0]? = some (.ptr gb 0) → (m.blocks gb).isSome = true := by
+  intro gb hg
+  obtain ⟨_, file, rest, rfl, hcase⟩ := hp
+  simp only [List.getElem?_cons_zero, Option.some.injEq] at hg
+  subst hg
+  rcases hcase with h0 | ⟨gw, hf, hinv, _⟩
+  · cases h0
+  · simp only [Val.ptr.injEq, and_true] at hf
+    subst hf
+    obtain ⟨gblk, hgb, _⟩ := hinv.2.1
+    rw [hgb]; rfl
+
+theorem gzra_restImp_drop {tags : TypeEnv} {m_clean m m_after : Mem} {args : List Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m) (hlive : ∀ gb, args[0]? = some (.ptr gb 0) → (m_clean.blocks gb).isSome = true)
+    (h : GzraRestImp 0 tags m args m_after) : GzraRestImp 0 tags m_clean args (dropBlks m_after bs) := by
+  intro gb hg hr
+  have hn : gb ∉ bs := hslot.not_mem_of_isSome (hlive gb hg)
+  exact (h gb hg (hr.congr_block (hslot.agree gb hn))).congr_block (dropBlks_blocks_not_mem _ _ hn)
+
+/-- A public read function with a body VC against `GzraPre` / `GzraPostR` (any annotation), as a callee. -/
+noncomputable def gzraSpecOfVCR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
+    {retOk : Val → Prop} (specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)) (fn : FnDef) (cfg : AnnConfig)
+    (hfn : prog.fns fn.name = some fn) (hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true)
+    (hret : fn.retTy.isVoid = false)
+    (hvc : vcFnSafeSplit prog zlibPointerConfig specs fn (annotateCStmt cfg fn.body) (annotateCStmt cfg fn.body)
+      (GzraPreR prog gEnv m0 os0) (GzraPostR retOk prog gEnv m0 os0)) :
+    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) fn (GzraPreR prog gEnv m0 os0)
+      (GzraPostR retOk prog gEnv m0 os0) :=
+  FrozenCallSafeSpec.of_vcFnSafeSplit_local specs fn (annotateCStmt cfg fn.body) (annotateCStmt cfg fn.body) _ _
+    hfn (erase_annotateCStmt _ _) (erase_annotateCStmt _ _) hsc (Or.inl hret)
+    (fun hle hblks hpo => ⟨gzra_post_ext hle hblks hpo.1, hpo.2.congr_post hblks⟩)
+    (fun hslot hp => ⟨gzra_pre_mono hslot hp.1, fun gb hg =>
+      (hp.2 gb hg).congr_block (hslot.agree gb (hslot.not_mem_of_isSome (gzra_pre_live hp.1 gb hg)))⟩)
+    (fun hslot hp hpo => let hs := gzra_post_stack hslot hp.1 hpo.1
+      ⟨hs.1, fun x _ blk hbm hk => (hs.2 x blk hbm hk).1 id, fun x blk hbm hk => (hs.2 x blk hbm hk).2⟩)
+    (fun hslot hp hpo => ⟨gzra_post_drop hslot
+      (fun x _ blk hbm hk => ((gzra_post_stack hslot hp.1 hpo.1).2 x blk hbm hk).1 id) hp.1 hpo.1,
+      gzra_restImp_drop hslot (gzra_pre_live hp.1) hpo.2⟩) hvc
+
 end Zlib.Proof.GzreadApi

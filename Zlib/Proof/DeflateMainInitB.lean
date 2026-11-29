@@ -275,7 +275,7 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hle78, hsl8⟩ := Sc
   obtain ⟨stblk8, hstb8, _, _⟩ := hinv8.owned_heap dw.stBid hstO
   have hTs := dm_st_rf h hm9 hstb8 hne
-  have L89 := dm_local_mut' "status" hlib8 hinv8 (hfr _ hstO).1 hm9 hinv9 hTs
+  have L89 := DeflateMain.dm_local_mut' "status" hlib8 hinv8 (hfr _ hstO).1 hm9 hinv9 hTs
     (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega)
       (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv8.1; exact ⟨v, hv⟩) hsl8)
     (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)
@@ -309,7 +309,7 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   have hinv11 := dm_inv_after_lastFlush h hinv10 hsbo hne hm11 hrd11I (by decide)
   obtain ⟨stblk10, hstb10, _, _⟩ := hinv10.owned_heap dw.stBid hstO
   have hTl := dm_lf_rf h hm11 hstb10 hne
-  have L1011 := dm_local_mut' "last_flush" hlib10 hinv10 (hfr _ hstO).1 hm11 hinv11 hTl
+  have L1011 := DeflateMain.dm_local_mut' "last_flush" hlib10 hinv10 (hfr _ hstO).1 hm11 hinv11 hTl
     (dm_slack_lf hinv10 hTl (dm_lf_new1 hrd11) hsl10) (by decide)
     (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTl _ (by decide)]; exact hw, hw0⟩)
   -- compose
@@ -491,7 +491,7 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hle78, hsl8⟩ := Sc
   obtain ⟨stblk8, hstb8, _, _⟩ := hinv8.owned_heap dw.stBid hstO
   have hTs := dm_st_rf h hm9 hstb8 hne
-  have L89 := dm_local_mut' "status" hlib8 hinv8 (hfr _ hstO).1 hm9 hinv9 hTs
+  have L89 := DeflateMain.dm_local_mut' "status" hlib8 hinv8 (hfr _ hstO).1 hm9 hinv9 hTs
     (dm_slack_st (fun f _ h => hTs f h) (fun v hv hlt => by rw [hst9] at hv; injection hv with hv; omega)
       (by obtain ⟨_, _, _, _, _, _, _, _, ⟨v, hv, _⟩, _⟩ := hinv8.1; exact ⟨v, hv⟩) hsl8)
     (by decide) (fun w hw hw0 => ⟨w, by unfold readIntField? at hw ⊢; rw [hTs _ (by decide)]; exact hw, hw0⟩)

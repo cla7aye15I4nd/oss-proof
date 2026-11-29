@@ -29,27 +29,9 @@ at l. 209–210 (`err = Z_ERRNO`, `!again`) with `x.have == 0`. Every exit of `g
 
 namespace Zlib.Proof.GzreadApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
-  Zlib.Proof.GzwriteApi
 set_option maxRecDepth 200000
 
 def gzraGetcCfg : AnnConfig := { stkVars := ["buf"] }
-
-/-- `gzraSpecOfVC` for any annotation. -/
-noncomputable def gzraSpecOfVCCfg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
-    {retOk : Val → Prop} (specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)) (fn : FnDef) (cfg : AnnConfig)
-    (hfn : prog.fns fn.name = some fn) (hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true)
-    (hret : fn.retTy.isVoid = false)
-    (hvc : vcFnSafeSplit prog zlibPointerConfig specs fn (annotateCStmt cfg fn.body) (annotateCStmt cfg fn.body)
-      (GzraPre prog gEnv m0 os0) (GzraPost retOk prog gEnv m0 os0)) :
-    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) fn (GzraPre prog gEnv m0 os0)
-      (GzraPost retOk prog gEnv m0 os0) :=
-  FrozenCallSafeSpec.of_vcFnSafeSplit_local specs fn (annotateCStmt cfg fn.body) (annotateCStmt cfg fn.body) _ _
-    hfn (erase_annotateCStmt _ _) (erase_annotateCStmt _ _) hsc (Or.inl hret)
-    (fun hle hblks hpo => gzra_post_ext hle hblks hpo) gzra_pre_mono
-    (fun hslot hp hpo => let hs := gzra_post_stack hslot hp hpo
-      ⟨hs.1, fun x _ blk hbm hk => (hs.2 x blk hbm hk).1 id, fun x blk hbm hk => (hs.2 x blk hbm hk).2⟩)
-    (fun hslot hp hpo => gzra_post_drop hslot
-      (fun x _ blk hbm hk => ((gzra_post_stack hslot hp hpo).2 x blk hbm hk).1 id) hp hpo) hvc
 
 private theorem gzra_gzgetc_params_scalarC : ∀ q ∈ gzreadTU_fn_gzgetc.params, isScalarPlaceTy q.ty = true :=
   fun q hq => by simp only [gzreadTU_fn_gzgetc, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; rfl
@@ -59,25 +41,25 @@ abbrev GzraGetcVC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) {userExt
     (specsG : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)) : Prop :=
   vcFnSafeSplit prog zlibPointerConfig specsG gzreadTU_fn_gzgetc
     (annotateCStmt gzraGetcCfg gzreadTU_fn_gzgetc.body) (annotateCStmt gzraGetcCfg gzreadTU_fn_gzgetc.body)
-    (GzraPre prog gEnv m0 os0) (GzraPost gzraRetI32 prog gEnv m0 os0)
+    (GzraPreR prog gEnv m0 os0) (GzraPostR gzraRetI32 prog gEnv m0 os0)
 
 noncomputable def gzraGetcSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {userExt : ExtHandler}
     (specsG : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)) (VG : GzraGetcVC prog gEnv m0 os0 specsG) :
-    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzgetc (GzraPre prog gEnv m0 os0)
-      (GzraPost gzraRetI32 prog gEnv m0 os0) :=
-  gzraSpecOfVCCfg specsG gzreadTU_fn_gzgetc gzraGetcCfg h.prog_fns_gzgetc gzra_gzgetc_params_scalarC rfl VG
+    FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzgetc (GzraPreR prog gEnv m0 os0)
+      (GzraPostR gzraRetI32 prog gEnv m0 os0) :=
+  gzraSpecOfVCR specsG gzreadTU_fn_gzgetc gzraGetcCfg h.prog_fns_gzgetc gzra_gzgetc_params_scalarC rfl VG
 
 theorem gzra_gzgetc_safeC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (specsG : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)) (VG : GzraGetcVC prog gEnv m0 os0 specsG) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzgetc_contract :=
   gzra_gzgetc_safeOfVC h hW10 VG
 
 theorem gzra_gzgetc__safeC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (specsG : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)) (VG : GzraGetcVC prog gEnv m0 os0 specsG) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzgetc__contract :=
   gzra_gzgetc__safeOfVC h hW10 (gzra_gzgetc__vc h (gzraGetcSpecC h specsG VG))

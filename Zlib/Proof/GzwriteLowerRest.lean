@@ -1,5 +1,6 @@
 import Zlib.Proof.GzwriteCompInitRe
 import Zlib.Proof.GzwriteInitCohWr
+import Zlib.Proof.GzwriteVacateR2
 
 /-! # Rest-point facts on the lower gzwrite posts (`Zlib.Proof.GzwriteLowerRest`)
 
@@ -142,5 +143,82 @@ theorem gzw_zeroRest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
       GzZeroPostCR prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' →
       GzWriteRest prog.tags m gw.gzBid → GzWriteRest prog.tags m' gw.gzBid :=
   fun _ _ gw _ _ _ _ hpo hr => hpo.2 gw.gzBid rfl hr
+
+
+/-! ## `gz_vacate` for `gzvprintf` -/
+
+/-- The upper agent's `GzwaVacatePostR`, restated (`GzwaRest` is `GzWriteRest`, same body). -/
+def GzwVacatePostRA (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenGzVacatePost prog gEnv m0 os0 m os args ret m' os' ∧
+  (∀ gw : GzWitness, args = [.ptr gw.gzBid 0] → GzWriteStepPre prog gEnv m0 os0 m os gw →
+    ∃ gw', gw'.gzBid = gw.gzBid ∧ FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m' os' gw') ∧
+  (∀ gz, args = [.ptr gz 0] → GzWriteRest prog.tags m gz → ret = .int .i32 0)
+
+/-- **`gz_vacate`, closed, against `GzwVacatePostR`** (frozen post, coherent step, rest point → `0`,
+return `1` → `avail_in` does not grow). -/
+noncomputable def gzVacateSpecCFR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
+      (GzVacatePre prog gEnv m0 os0) (GzwVacatePostR prog gEnv m0 os0) :=
+  gzVacateSpecR h userExt (gzCompSpecC h userExt hInit2 D R hLFO hFin)
+
+private theorem gzw_vacatePostRA_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m)
+    (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
+    (hp : GzVacatePre prog gEnv m0 os0 m_clean os args)
+    (hpo : GzwVacatePostRA prog gEnv m0 os0 m os args rv m_after os') :
+    GzwVacatePostRA prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
+  have hp0 := hp
+  obtain ⟨gw0, _, hargs0, hstep0, _⟩ := hp0
+  obtain ⟨gblk, hgb, _⟩ := hstep0.2.1.2.1
+  have hn0 : gw0.gzBid ∉ bs := hslot.not_mem_of_some hgb
+  refine ⟨frozenGzVacatePost_drop hslot hstk hp hpo.1, fun gwX ha hX => ?_, fun gz ha hr => ?_⟩
+  · obtain ⟨gw', hg, F⟩ := hpo.2.1 gwX ha (hslot.gzWriteStepPreCore hX)
+    exact ⟨gw', hg, F.drop hslot hstk hX.1⟩
+  · have hg : gz = gw0.gzBid := by
+      rw [ha] at hargs0; simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs0; exact hargs0
+    exact hpo.2.2 gz ha (GzWriteRest.congr_block (hslot.agree _ (by rw [hg]; exact hn0)) hr)
+
+/-- **`gz_vacate`, closed, against the upper agent's `GzwaVacatePostR`** (restated as `GzwVacatePostRA`). -/
+noncomputable def gzVacateSpecCFRa {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
+      (GzVacatePre prog gEnv m0 os0) (GzwVacatePostRA prog gEnv m0 os0) :=
+  (gzVacateSpecCFR h userExt hInit2 D R hLFO hFin).weakenPost
+    (fun _ _ _ _ _ _ _ hpo => ⟨hpo.1, hpo.2.1, hpo.2.2.1⟩)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => frozenGzVacatePost_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1)
+    (fun _ h1 h2 h3 h4 h5 hp hpo => gzw_vacatePostRA_drop ⟨h1, h2, h3, h4, h5⟩
+      (frozenGzVacatePost_stack ⟨h1, h2, h3, h4, h5⟩ hp hpo.1).2.1 hp hpo)
+
+/-- `gz_vacate` entered at a rest point returns `0`. -/
+theorem gzw_vacate_rest_ret0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {gz : BlockId} {rv : Val} {m' : Mem} {os' : OSState}
+    (hpo : GzwVacatePostR prog gEnv m0 os0 m os [.ptr gz 0] rv m' os') (hr : GzWriteRest prog.tags m gz) :
+    rv = .int .i32 0 :=
+  hpo.2.2.1 gz rfl hr
+
+/-- On a return of `1`, `avail_in` does not grow. -/
+theorem gzw_vacate_r1_avail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {gz : BlockId} {m' : Mem} {os' : OSState} {a a' : Nat}
+    (hpo : GzwVacatePostR prog gEnv m0 os0 m os [.ptr gz 0] (.int .i32 1) m' os')
+    (ha : readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_in" = some a)
+    (ha' : readNatField? prog.tags m' (.ptr gz 136) "z_stream_s" "avail_in" = some a') : a' ≤ a :=
+  hpo.2.2.2 gz a a' rfl rfl ha ha'
 
 end Zlib.Proof.Gzwrite

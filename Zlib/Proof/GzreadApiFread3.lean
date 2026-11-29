@@ -6,17 +6,17 @@ import Zlib.Proof.GzreadApiFread2
 
 namespace Zlib.Proof.GzreadApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
-  Zlib.Proof.GzreadPub Zlib.Proof.GzwriteApi
+  Zlib.Proof.GzreadPub
 set_option maxRecDepth 200000
 
 theorem gzra_fread_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (R : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0))
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0))
     :
     vcFnSafeSplit prog zlibPointerConfig (gzraReadSpecs h userExt R) gzreadTU_fn_gzfread
       (annotateCStmt {} gzreadTU_fn_gzfread.body) (annotateCStmt {} gzreadTU_fn_gzfread.body)
-      (GzraPreWX (GzraFreadExtra prog gEnv) 3 prog gEnv m0 os0) (GzraPostW gzraRetU64W 3 0 prog gEnv m0 os0) := by
+      (GzraPreWX (GzraFreadExtra prog gEnv) 3 prog gEnv m0 os0) (GzraPostWR gzraRetU64W 3 0 prog gEnv m0 os0) := by
   intro m os args hty _ hpre
   obtain ⟨buf, size, nitems, file, rfl, -⟩ := hpre.2.1
   have hbufT : ValScalarTyped gzraVoidpTy buf :=
@@ -58,9 +58,9 @@ theorem gzra_fread_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- `gzfread` is safe, from the closed `gz_read` spec and W10. -/
 theorem gzra_gzfread_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (R : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_read
-      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0))
+      (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCohSH prog gEnv m0 os0))
     :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzfread_contract := by
   refine gzra_safe_of_bodyWX (fi := 3) (bi := 0) hW10 h.prog_fns_gzfread rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzfread rfl

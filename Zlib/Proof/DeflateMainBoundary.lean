@@ -92,7 +92,9 @@ def DMGzPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) 
   DMMid prog gEnv m0 os0 m3 mm os sb soff flush dw lf ∧
   readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" ≠ some 42 ∧
   readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "pending" = some 0 ∧
-  dmHdr prog mm sb soff dw ∧ dmLex prog m3 mm sb soff flush dw
+  dmHdr prog mm sb soff dw ∧ dmLex prog m3 mm sb soff flush dw ∧
+  (∀ s, readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some s → s < 113 →
+    readNatField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0)
 
 def DMDispPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=

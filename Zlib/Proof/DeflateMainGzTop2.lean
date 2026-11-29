@@ -40,7 +40,7 @@ theorem dmGzStates_of_C {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   intro m mc m3 os sb soff flush st lf hpre hx f1 f2 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm hp
   exact hc m mc m3 os sb soff flush st lf dw
     ⟨hpre, hx, f1, f2, hmu, hlibc, hst, hno, hao, hlf, hmut, hrd, hdw, hinv, hinv3⟩ mm
-    ⟨hp, hz _ _ _ _ _ _ _ _ hp⟩
+    ⟨hp, fun _ _ _ => hz _ _ _ _ _ _ _ _ hp⟩
 
 theorem dmGzStates_of2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

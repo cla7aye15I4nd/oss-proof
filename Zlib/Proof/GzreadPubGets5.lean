@@ -8,7 +8,7 @@ import Zlib.Proof.GzreadRdLoop20
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
-  Zlib.Proof.GzreadApi Zlib.Proof.GzwriteApi Zlib.Proof.GzreadRd
+  Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 /-- `return NULL` from a reached state meets the `gzgets` body post. -/
@@ -22,8 +22,8 @@ theorem gzrp_gets_retNullSt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     GzrpGetsPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0, .ptr b o, .int .i32 bv] .null m1 os1 := by
   obtain ⟨_, F, hinv1, _, hb1, hb2⟩ := St
   refine ⟨⟨Or.inl rfl, hb1, hb2, Or.inr ⟨gw.gzBid, rfl, hmode, fun gwX hgX hiX _ => ?_⟩⟩, fun gb hgb _ => by
-    simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hgb
-    subst hgb; exact hR⟩
+    simp only [List.getElem?_cons_zero, Option.some.injEq, Val.ptr.injEq, and_true] at hgb
+    subst hgb; exact gzrp_readRest_of_restOK hR⟩
   have e := GzStateInvBase.gzr_witness_unique hgw hiX hgX.symm hmode
   subst e
   exact ⟨gw1, gzrd_frozenStep_mono (fun _ h => h.elim) F, hinv1⟩

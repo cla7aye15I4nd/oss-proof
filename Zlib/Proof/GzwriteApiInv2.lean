@@ -41,6 +41,20 @@ theorem gzwa_msg_live {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
   · cases h
   · cases h; simp [hm]
 
+/-- A write-mode handle has `x.have = 0`, hence its read rest point. -/
+theorem gzwa_readRest_of_inv {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
+    (h : GzStateInvBase tP cX cI tags gEnv m gw)
+    (hmode : readIntField? tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153) :
+    GzReadRest tags m gw.gzBid := by
+  rcases h with ⟨_, _, _, _, mode, _, size, _, _, _, _, _, _, _, _, xHave, _,
+    f1, _, _, _, _, _, _, _, _, _, _, f12, _, _, _, _, _, _, _, _, _, _, _, _, _, hsz0, _, hwrite⟩
+  rw [hmode] at f1; cases f1
+  refine GzReadRest.of_have0 ?_
+  rw [f12]; congr 1
+  by_cases hs : size = 0
+  · exact (hsz0 hs).2.2.2.1
+  · exact (hwrite ⟨Nat.pos_of_ne_zero hs, rfl⟩).2.1
+
 /-- **The write-step invariant lemma** (content of `GzwaInvStep`), under W10's apartness. -/
 theorem gzwa_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState} {m' : Mem} {os' : OSState} {gw gw' : GzWitness}
@@ -57,7 +71,7 @@ theorem gzwa_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have hgeq : gw0 = gw := gzWitness_eq_of_inv hgw_bid hgw0_inv hgw
   subst hgeq
   obtain ⟨P, mr, mb, heff, hbnd⟩ := F
-  obtain ⟨_, _, _, hbid', _, hinv', _, hfresh', hnew, _, _, _, _, _, hmsg'⟩ := P
+  obtain ⟨_, _, _, hbid', _, hinv', hmode', hfresh', hnew, _, _, _, _, _, hmsg'⟩ := P
   obtain ⟨l1, l2, rfl⟩ := List.append_of_mem hgw_mem
   -- basic facts
   have hlive_own : ∀ b, owned b → ∃ blk, m.blocks b = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw :=
@@ -240,7 +254,7 @@ theorem gzwa_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       rw [readField?_congr_block prog.tags hgb] at hm
       have := gzwa_msg_live hgI hsz hpos hmode hm
       rw [hbn] at this; cases this
-  have hrest_other : ∀ g, (g ∈ l1 ∨ g ∈ l2) → GzWriteRest prog.tags m' g.gzBid := by
+  have hrest_other : ∀ g, (g ∈ l1 ∨ g ∈ l2) → GzRest prog.tags m' g.gzBid := by
     intro g hg
     have hgv : g.gzBid ∈ v.gzFiles := by rw [← hmg]; exact List.mem_map_of_mem (hgz_mem g hg)
     have hgI := hgz g (hgz_mem g hg)
@@ -248,7 +262,7 @@ theorem gzwa_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       obtain ⟨blk, hbm, _, _⟩ := hgI.owned_heap g.gzBid (by simp [GzWitness.ownedList])
       obtain ⟨h1, h2, h3, h4, h5⟩ := hS_gz g hg g.gzBid (by simp [GzWitness.ownedList])
       exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
-    exact (hc.gzWriteRest g.gzBid hgv).congr_block hgb
+    exact (hc.gzRest g.gzBid hgv).congr_block hgb
   refine ⟨owned', hfreshO, hgw'_own, ?_⟩
   refine OSLocalEffect_to_ZlibInv hc heff hm0 streamWits (l1 ++ gw' :: l2) hms hmg' hnd_v hnd_all'
     (fun _ => Iff.rfl) (fun p hp => ⟨hothers.1 p hp, ?_, ?_⟩) (fun g hg => ?_) (fun g hg => ?_)
@@ -269,7 +283,7 @@ theorem gzwa_invStep_of_apart {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   · rcases List.mem_append.mp hg with h1 | h2
     · exact hrest_other g (Or.inl h1)
     · rcases List.mem_cons.mp h2 with rfl | h2
-      · exact hrest'
+      · exact ⟨hrest', gzwa_readRest_of_inv hinv' hmode'⟩
       · exact hrest_other g (Or.inr h2)
 
 /-- The two facts of `ZlibInv` the public layer needs and the frozen `ZlibInv` did not state (W10's apartness

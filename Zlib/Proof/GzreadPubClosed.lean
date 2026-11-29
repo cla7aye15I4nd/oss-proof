@@ -20,12 +20,12 @@ theorem gzrp_gzclose_r_safe0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzclose_r_contract :=
   gzrp_gzclose_r_safe_full h userExt (Zlib.Proof.InflateMain.frozenInflateExportSpecs h userWrite userExt)
 
-/-- `CR`: the frozen `gzclose_r` spec (against `GzrpCloseRPostC`) with only the initial-state assumption. -/
+/-- `CR`: the frozen `gzclose_r` spec (against `FrozenGzCloseRPost`) with only the initial-state assumption. -/
 noncomputable def gzrpCloseRSpec0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzclose_r
-      (GzCloseRPre prog gEnv m0 os0) (GzrpCloseRPostC prog gEnv m0 os0) :=
-  gzrpCloseRSpecC h userExt (Zlib.Proof.InflateMain.frozenInflateExportSpecs h (fun _ => False) userExt)
+      (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPost prog gEnv m0 os0) :=
+  gzrpCloseRSpecF h userExt (Zlib.Proof.InflateMain.frozenInflateExportSpecs h (fun _ => False) userExt)
 
 /-- `gzgets` with only the initial-state assumption. -/
 theorem gzrp_gzgets_safe0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

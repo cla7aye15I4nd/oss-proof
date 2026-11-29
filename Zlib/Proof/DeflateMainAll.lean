@@ -6,6 +6,7 @@ import Zlib.Proof.DeflateMainXExtra
 import Zlib.Proof.DeflateMainDBXE
 import Zlib.Proof.DeflateMainDoneMeas
 import Zlib.Proof.DeflateMainGapsP1
+import Zlib.Proof.DeflateMainDoneFall
 
 /-!
 # `deflate()` — summary (`Zlib.Proof.DeflateMainAll`)
@@ -27,33 +28,32 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 structure DeflateGaps {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (B : DeflateBlockFns prog gEnv m0 os0 userExt) : Prop where
-  gz7 : DMGzGapZ7 prog gEnv m0 os0
   gz9 : DMGzGapZ9 prog gEnv m0 os0
   c6 : DMDBGapC6 prog gEnv m0 os0
   c8 : DMDBGapC8 prog gEnv m0 os0
   blockPostX : DMBlockPostX prog gEnv m0 os0
-  doneRest : DMDBDoneRest h userExt B
+  dispAcct : DMDispAcct prog gEnv m0 os0
+  blkDoneFlush : DMBlkDoneFlush prog gEnv m0 os0
   gap19 : DMDBGap19 B
-  gapM11 : DMDBGapM11 B
 
 /-- `dmGzStates_of2pre` in the annotation-existential form. -/
 theorem dmGzStatesE_of2pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
-    (g7 : DMGzGapZ7 prog gEnv m0 os0) (g9 : DMGzGapZ9 prog gEnv m0 os0)
+    (g9 : DMGzGapZ9 prog gEnv m0 os0)
     (hs : DeflateMainGz.DMGzStates2E h userExt B) : DeflateMainGz.DMGzStatesE h userExt B :=
   fun m mc m3 os sb soff flush st lf hpre hx f0 f5 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm hp =>
     hs m mc m3 os sb soff flush st lf hpre hx f0 f5 hmu hlibc hst hno hao hlf hmut hrd dw hdw hinv hinv3 mm
-      ⟨hp, g7 _ _ _ _ _ _ _ _ hp, g9 _ _ _ _ _ _ _ _ hp⟩
+      ⟨hp, hp.2.2.2.2.2, g9 _ _ _ _ _ _ _ _ hp⟩
 
 /-- The gzip header states from the second agent's hypothesis-free `dmGzStates2E_proved0`. -/
 theorem DeflateGaps.gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {h : InitLibzAllProps prog gEnv m0 os0} {userExt : ExtHandler} {B : DeflateBlockFns prog gEnv m0 os0 userExt}
     (g : DeflateGaps h userExt B) : DeflateMainGz.DMGzStatesE h userExt B :=
-  dmGzStatesE_of2pre h userExt B g.gz7 g.gz9 (DeflateMainGz.dmGzStates2E_proved0 h userExt B)
+  dmGzStatesE_of2pre h userExt B g.gz9 (DeflateMainGz.dmGzStates2E_proved0 h userExt B)
 
 theorem DeflateGaps.extraOfPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {h : InitLibzAllProps prog gEnv m0 os0} {userExt : ExtHandler} {B : DeflateBlockFns prog gEnv m0 os0 userExt}
-    (g : DeflateGaps h userExt B) {m : Mem} {os : OSState} {args : List Val}
+    (_g : DeflateGaps h userExt B) {m : Mem} {os : OSState} {args : List Val}
     (hpre : DeflatePre prog gEnv m0 os0 m os args) : DMExtra prog gEnv m0 m args := by
   refine DMExtra.ofRest hpre.1.zErrmsgReady0 ⟨fun sb soff flush dw ha hinv sn se ss bs lvl bv r1 r2 r3 r4 r5 r6 => ?_,
     dm_lfRange_proved m os args hpre, fun sb soff flush dw ha hinv hp => ?_, dm_m11_proved m os args hpre⟩
@@ -67,7 +67,7 @@ theorem DeflateGaps.extraOfPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
 
 theorem DeflateGaps.toOblW4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {h : InitLibzAllProps prog gEnv m0 os0} {userExt : ExtHandler} {B : DeflateBlockFns prog gEnv m0 os0 userExt}
-    (g : DeflateGaps h userExt B) : DeflateSafeOblW4 prog gEnv m0 os0 where
+    (_g : DeflateGaps h userExt B) : DeflateSafeOblW4 prog gEnv m0 os0 where
   lfRange := fun _ _ _ _ _ hi hc _ => dm_lfRange_proved _ _ _ (dm_preImp h hi hc)
   m11 := fun _ _ _ _ _ hi hc _ => dm_m11_proved _ _ _ (dm_preImp h hi hc)
 
@@ -79,11 +79,11 @@ theorem DeflateGaps.dispatch {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B g.blockPostX))))
     (dmDBRetXE_of h B dm_symRestBlk_proved)
   have hDone := dmDBDoneH_of h userExt B (dmDBDoneParts_of h userExt B (dmDBDoneParts2_of h userExt B
-    (dmDBDoneParts3_of h userExt B (dmDBDoneParts4_of h userExt B (dmDBDoneParts5_of h userExt B g.doneRest)))))
+    (dmDBDoneParts3_of h userExt B (dmDBDoneParts4_of h userExt B (dmDBDoneParts5_of h userExt B (dmDBDoneRest_of h B g.blkDoneFlush (dmDBDoneRet_of h B g.blkDoneFlush g.blockPostX g.dispAcct)))))))
   dmDispatchE_ofH h userExt B (dmDispatch_ofH h userExt B (dmDispBody_ofH h userExt B
     (dmDBCall_of h userExt B (dmDBPre_of h B g.c6 g.c8))
     (dmDBIfs_ofH h userExt B (dmDBIf23_ofH h userExt B hRet
-      (dmDBIf3_ofH h userExt B hDone (dmDBFinDone_of h B g.gap19 g.gapM11 dm_symRestBlk_proved))))))
+      (dmDBIf3_ofH h userExt B hDone (dmDBFinDone_of h B g.gap19 (dm_gapM11_proved h B) dm_symRestBlk_proved))))))
 
 /-- Post weakening of the body obligation. -/
 theorem dmBodyObl_weaken {prog : Prog} {ext : ExtHandler} {fn : FnDef} {pre : Mem → OSState → List Val → Prop}

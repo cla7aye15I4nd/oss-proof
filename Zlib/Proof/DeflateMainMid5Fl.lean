@@ -381,7 +381,7 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     injection h3 with h3; injection h4 with h4; omega
   refine ⟨⟨hC, hprog, hinv5, hextra, hlf5, fun _ _ _ hp3 => ?_, fun h6' => ?_,
     dm_fc_of h (hstf "status" (by decide)) (by unfold readNatField?; rw [hsf "avail_in" (by simp)]) hfc,
-    fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩, hne42, hpd5, hhdr, hlex⟩
+    fun hs sb' soff' fl' dw' sn ha hi g1 g2 => ?_⟩, hne42, hpd5, hhdr, hlex, fun st5 hs5 hlt5 => ?_⟩
   · rw [hp0] at hp3; injection hp3 with e; exact hp0ne e
   · rcases hstat5 with e | ⟨_, e2⟩
     · rw [← hst43, ← e]; exact h6'
@@ -399,5 +399,8 @@ theorem dmMidOf5Fl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [eN _ (by decide) (by decide)] at g1
     obtain ⟨bs', ss', b1, b2, b3⟩ := hs _ _ _ dw0 sn rfl hinv3 g1 g2
     exact ⟨bs', ss', (eI _ (by decide) (by decide)).trans b1, (eN _ (by decide) (by decide)).trans b2, b3⟩
+  · obtain ⟨sn0, _, _, _, _, _, _, _, _, st0, _, rsn, _, _, rst, _, _, i7, _⟩ := dm_slack_full hinv5 hsl5
+    rw [rst] at hs5; injection hs5 with hs5; subst hs5
+    rw [rsn, i7 hlt5]
 
 end Zlib.Proof

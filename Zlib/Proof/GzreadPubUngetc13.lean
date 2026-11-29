@@ -47,8 +47,8 @@ theorem gzrp_store_next0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨by simp only [ValScalarTyped, CTy.unqual]; exact ⟨_, rfl⟩, ?_⟩
   obtain ⟨m', hwr, _, _⟩ := writeVal_scalar_some (tags := prog.tags) (ty := .int .u8)
     (v := .int .u8 (BitVec.ofInt IntKind.u8.bits (valIntNum IntKind.u8 (BitVec.ofInt IntKind.u8.bits (valIntNum IntKind.i32 cb)))))
-    rfl hob hrw (by rw [inBounds_iff, hxo, sizeofTy_int]; simp [IntKind.bytes]; omega)
-    (by simp [Mem.isAligned, hxo, IntKind.align, IntKind.bytes, Nat.mod_one])
+    rfl hob hrw (by rw [inBounds_iff, hxo, sizeofTy_int]; simp [IntKind.bytes, IntKind.bits]; omega)
+    (by simp [Mem.isAligned, hxo, IntKind.align, IntKind.bytes, IntKind.bits, Nat.mod_one])
     (by simp only [ValScalarTyped, CTy.unqual]; exact ⟨_, rfl⟩)
   rw [hwr]
   exact H _ m' _ hwr

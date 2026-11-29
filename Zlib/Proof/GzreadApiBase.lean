@@ -7,10 +7,10 @@ import Zlib.Proof.GzreadApiInv
 either nothing observable happens (`OSLocalEffect … [] False False False`: `NULL`, wrong mode, early returns), or
 the handle is a `GZ_READ` handle and a coherent read step `FrozenGzReadStepPost m os gw (fun _ => False) m' os' gw'`
 with a tight post invariant is taken.  `gzra_postImp` rebuilds `ZlibInv` from it (through
-`gzra_invStep_of_apart`, under W10 = `GzwaStrerrorApart`). -/
+`gzra_invStep_of_apart`, under W10 = `StreamsApartStrerror`). -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzwriteApi
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 def GzraPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState) (args : List Val) : Prop :=
@@ -31,6 +31,15 @@ def GzraPost (retOk : Val → Prop) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 :
         ∃ gw', FrozenGzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m' os' gw' ∧
           GzStateInv prog.tags gEnv m' gw')
 
+/-- `GzraPre` with the read-side rest clause of the handle at entry. -/
+def GzraPreR (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  GzraPre prog gEnv m0 os0 m os args ∧ ∀ gb, args[0]? = some (.ptr gb 0) → GzReadRest prog.tags m gb
+
+/-- `GzraPost` with the read-side rest clause carried from entry to exit (handle at argument 0). -/
+def GzraPostR (retOk : Val → Prop) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  GzraPost retOk prog gEnv m0 os0 m os args ret m' os' ∧ GzraRestImp 0 prog.tags m args m'
+
 /-- The step precondition of a live read handle of `ZlibInv`. -/
 theorem gzra_stepPre_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m : Mem} {os : OSState} {gw : GzWitness}
@@ -46,14 +55,14 @@ theorem gzra_stepPre_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
 /-- `hpostImp` of `vcFnSafeSplit_to_contractSafe` for `GzraPost`. -/
 theorem gzra_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
     {c : FnContract ClientView} {retOk : Val → Prop} {protoRetTy : CTy}
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (hrdy : ∀ owned v m args, c.pre prog.tags owned v m args → ∃ file rest, args = file :: rest ∧ GzReady v file)
     (hcast : ∀ owned v m args m' ret, c.pre prog.tags owned v m args → retOk ret →
       ∃ cv, (if protoRetTy.isVoid = true then cv = .void else Sem.castVal m' protoRetTy ret = some cv) ∧
         c.post prog.tags owned v m args cv m' v) :
     ∀ v owned m os args ret m' os',
       ZlibInv prog gEnv m0 os0 v owned m os → c.pre prog.tags owned v m args →
-      GzraPost retOk prog gEnv m0 os0 m os args ret m' os' →
+      GzraPost retOk prog gEnv m0 os0 m os args ret m' os' ∧ GzraRestImp 0 prog.tags m args m' →
       ∃ cv,
         (if protoRetTy.isVoid = true then cv = .void else Sem.castVal m' protoRetTy ret = some cv) ∧
         (∃ owned' v',
@@ -67,7 +76,7 @@ theorem gzra_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
           Zlib.Spec.NoHeapLeak m m' owned' ∧
           (v'.isEmpty → ∀ b, ¬ owned' b)) := by
   intro v owned m os args ret m' os' hInv hcp hpo
-  obtain ⟨hr, _, _, hcase⟩ := hpo
+  obtain ⟨⟨hr, _, _, hcase⟩, hRI⟩ := hpo
   obtain ⟨cv, hcv, hcpost⟩ := hcast owned v m args m' ret hcp hr
   refine ⟨cv, hcv, ?_⟩
   rcases hcase with ⟨heff, hstr⟩ | ⟨gb, hhd, hmode, hstep⟩
@@ -86,7 +95,9 @@ theorem gzra_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
     obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hgb, hgwinv, hgw_own, hfresh⟩ := hInv.lookup_gz hhas
     subst hgb
     obtain ⟨gw', F, hT⟩ := hstep gw rfl hgwinv (gzra_stepPre_of_inv hInv hhas hgwinv hgw_own hfresh hmode)
-    obtain ⟨owned', hfr, hgw'own, hInv'⟩ := gzra_invStep_of_apart hInv hhas hgwinv (hW10 _ _ _ _ hInv) F hT
+    have hrr : GzReadRest prog.tags m' gw'.gzBid := by
+      rw [F.1.2.2.1]; exact hRI _ rfl (hInv.gzReadRest _ hhas)
+    obtain ⟨owned', hfr, hgw'own, hInv'⟩ := gzra_invStep_of_apart hInv hhas hgwinv (hW10 _ _ _ _ hInv) F hT hrr
     obtain ⟨_, mr, mb, heff, hmodF⟩ := F
     refine ⟨owned', v, hcpost, hInv', hfr, OSLocalEffect.to_osStepPreserved heff, ?_,
       OSLocalEffect.to_noHeapLeak heff (fun b ha => hgw'own b ha.1), hInv'.empty_owned⟩
@@ -120,7 +131,7 @@ theorem gzra_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} {c : FnContract ClientView}
     {specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt)}
     {fn : FnDef} {annS annT : AnnStmt} {protoRetTy : CTy} {protoParamTys : List CTy} {retOk : Val → Prop}
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (hfn : prog.fns c.fnName = some fn) (hname : fn.name = c.fnName)
     (hnonvar : c.variadic = false ∧ fn.variadic = false)
     (hproto : prog.fnProtos c.fnName = some (protoRetTy, protoParamTys, false))
@@ -132,19 +143,25 @@ theorem gzra_contractSafe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hcast : ∀ owned v m args m' ret, c.pre prog.tags owned v m args → retOk ret →
       ∃ cv, (if protoRetTy.isVoid = true then cv = .void else Sem.castVal m' protoRetTy ret = some cv) ∧
         c.post prog.tags owned v m args cv m' v)
-    (hvc : vcFnSafeSplit prog zlibPointerConfig specs fn annS annT (GzraPre prog gEnv m0 os0)
-      (GzraPost retOk prog gEnv m0 os0)) :
+    (hvc : vcFnSafeSplit prog zlibPointerConfig specs fn annS annT (GzraPreR prog gEnv m0 os0)
+      (GzraPostR retOk prog gEnv m0 os0)) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite c := by
-  refine vcFnSafeSplit_to_contractSafe (pre := GzraPre prog gEnv m0 os0) (post := GzraPost retOk prog gEnv m0 os0)
+  refine vcFnSafeSplit_to_contractSafe (pre := GzraPreR prog gEnv m0 os0) (post := GzraPostR retOk prog gEnv m0 os0)
     hfn hname hnonvar hproto hptys hsimple heS heT
-    (Or.inr ⟨hretTy, fun _ _ _ rv _ _ (hp : GzraPost retOk prog gEnv m0 os0 _ _ _ rv _ _) => hrv rv hp.1⟩)
-    (fun _ _ _ _ _ _ _ hle hblks hpo => gzra_post_ext hle hblks hpo)
-    (fun _ _ _ _ _ _ _ hb (hp : GzraPost retOk prog gEnv m0 os0 _ _ _ _ _ _) => hp.2.2.1 hb) hvc ?_
+    (Or.inr ⟨hretTy, fun _ _ _ rv _ _ (hp : GzraPostR retOk prog gEnv m0 os0 _ _ _ rv _ _) => hrv rv hp.1.1⟩)
+    (fun _ _ _ _ _ _ _ hle hblks hpo => ⟨gzra_post_ext hle hblks hpo.1, hpo.2.congr_post hblks⟩)
+    (fun _ _ _ _ _ _ _ hb (hp : GzraPostR retOk prog gEnv m0 os0 _ _ _ _ _ _) => hp.1.2.2.1 hb) hvc ?_
     (fun v owned m os args ret m' os' hInv hcp _ _ _ hpo => gzra_postImp hW10 hrdy hcast v owned m os args
       ret m' os' hInv hcp hpo)
   intro v owned m os args hInv hcp _ _ _
   obtain ⟨file, rest, rfl, hrd⟩ := hrdy owned v m args hcp
-  refine ⟨hInv.toLibGlobalsOk, file, rest, rfl, ?_⟩
+  refine ⟨⟨hInv.toLibGlobalsOk, file, rest, rfl, ?main⟩, fun gb hg => ?rst⟩
+  case rst =>
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at hg
+    subst hg
+    rcases hrd with hc | ⟨_, gb', hpb, hhas⟩
+    · cases hc
+    · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb; exact hInv.gzReadRest _ hhas
   rcases hrd with rfl | ⟨⟨b0, rfl⟩, gb, hpb, hhas⟩
   · exact Or.inl rfl
   simp only [PtrBlock, Option.some.injEq] at hpb

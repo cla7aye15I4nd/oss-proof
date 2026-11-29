@@ -9,7 +9,9 @@ import Zlib.Proof.DeflateMainDoneInv
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl Zlib.Proof.DeflateApi
+
+set_option maxRecDepth 200000
 
 /-- A local change of the state block, `pending_buf` and `head`. -/
 def DMLocalH (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mA mB : Mem) (os : OSState) (sb : BlockId)
@@ -191,7 +193,7 @@ theorem dm_ch_localH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
     (hl : DMLocal prog gEnv m0 os0 m2 mX os sb soff dw) (C : DMFpCtx prog mX sb soff dw) (hsbo : sb ∉ dw.ownedList)
     (hsn : readNatField? prog.tags mX (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0)
     (hmav : readNatField? prog.tags mX (.ptr dw.stBid 0) "internal_state" "match_available" = some 0)
-    (hbv : ∀ bv, readIntField? prog.tags mX (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8)
+    (_hbv : ∀ bv, readIntField? prog.tags mX (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8)
     (hch : DMCHOut prog.tags mX m4 os dw) :
     DMLocalH prog gEnv m0 os0 m2 m4 os sb soff dw := by
   have hinv := hl.2.1
@@ -244,20 +246,28 @@ theorem dm_ch_localH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
       (fun _ h => Or.imp_right Or.inl h) (fun _ h => h.imp id Or.inr),
     stackPost_trans_bl hl.2.2.2.2.2.2 spp (fun _ h => h) (fun _ h => h)⟩
   · -- slack
-    intro sn se ss bs lv bv r1 r2 r3 r4 r5 r6
+    intro sn se ss bs lv bv ma pl ml st lf r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11
+    have hWs2 : ∀ g ∈ (["match_available", "prev_length", "match_length", "status", "last_flush"] : List String),
+        g ∉ W := by
+      rcases hcase with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide
     rw [hNN _ (hWs _ (by simp))] at r1 r2
     rw [hNI _ (hWs _ (by simp))] at r5 r6
+    rw [hNN _ (hWs2 _ (by simp))] at r8 r9
+    rw [hNI _ (hWs2 _ (by simp))] at r7 r10 r11
     rcases hcase with ⟨rfl, _, z_ss, z_bs, _⟩ | ⟨rfl, _⟩
     · rw [z_ss] at r3; injection r3 with r3; subst r3
       rw [z_bs] at r4; injection r4 with r4; subst r4
-      rw [hsn] at r1; injection r1 with r1; subst r1
-      obtain ⟨lb, _, _, _, _, se0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, r_se, _, _, _, _, _, _, h128, hlb, _, hse,
-        _⟩ := hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-      rw [r_se] at r2; injection r2 with r2; subst r2
-      have := hbv bv r6
-      refine ⟨by omega, by omega, fun _ => rfl, this⟩
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+        ⟨bs0, _, _, _, ss0, _, _, _, _, _, _, _, _, _, _, _, rbs, _, _, _, rss, _, _, _, _, _, _, _, _, _, _,
+          _, _, _, hsub0, _⟩⟩ := hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1
+      obtain ⟨i1, i2, i3, i4, _, _, i7, i8, i9, i10⟩ := hl.2.2.1 sn se ss0 bs0 lv bv ma pl ml st lf r1 r2 rss rbs r5 r6
+        r7 r8 r9 r10 r11
+      have hma0 : ma ≤ 0 := by
+        have := dm_int_le_nat r7 hmav; omega
+      refine ⟨i1, by push_cast; omega, i3, i4, fun h0 => ?_, fun h1 => by omega, i7, i8, i9, i10⟩
+      rw [hsn] at r1; injection r1 with r1; exact absurd r1.symm h0
     · rw [hNN _ (by decide)] at r3; rw [hNI _ (by decide)] at r4
-      exact hl.2.2.1 sn se ss bs lv bv r1 r2 r3 r4 r5 r6
+      exact hl.2.2.1 sn se ss bs lv bv ma pl ml st lf r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11
   · rw [hN _ (hWs _ (by simp))]; exact hl.2.2.2.1
   · obtain ⟨w1, hw1, hw10⟩ := hl.2.2.2.2.1 w hw hw0
     exact ⟨w1, (hNI _ (hWs _ (by simp))).trans hw1, hw10⟩

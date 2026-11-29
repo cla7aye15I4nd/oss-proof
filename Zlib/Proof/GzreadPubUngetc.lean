@@ -4,7 +4,7 @@ import Zlib.Proof.GzreadPubUngetc2
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
-  Zlib.Proof.GzreadApi Zlib.Proof.GzwriteApi
+  Zlib.Proof.GzreadApi
 set_option maxRecDepth 200000
 
 theorem gzrp_ungetc_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -33,7 +33,7 @@ theorem gzrp_ungetc_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
 /-- `H_gzungetc` from the tail continuation of the body (both modes) and W10. -/
 theorem gzrp_gzungetc_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)
-    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
+    (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → StreamsApartStrerror v os)
     (specs : SafeSpecEnv prog zlibPointerConfig (zlibExt userExt))
     (HTS : GzrpUngetcTailHyp prog gEnv m0 os0 false specs.toContracts)
     (HTT : GzrpUngetcTailHyp prog gEnv m0 os0 true specs.toTermSpecs.toContracts) :

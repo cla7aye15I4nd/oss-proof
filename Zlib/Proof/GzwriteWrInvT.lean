@@ -22,7 +22,7 @@ theorem gzww_inv_transfer {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : Me
       readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" "pos" = some p →
       ∃ s3 p3, readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "skip" = some s3 ∧
         readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gzFile_s" "pos" = some p3 ∧
-        0 ≤ s3 ∧ p ≤ p3 ∧ p3 + s3 ≤ 2 ^ 63 - 1)
+        0 ≤ s3 ∧ 0 ≤ p3 ∧ p3 + s3 ≤ 2 ^ 63 - 1)
     (hS : ∀ fld fd, zStreamSchema.field? fld = some fd → 16 ≤ fd.off →
       readField? prog.tags m3 (.ptr gw.gzBid 136) "z_stream_s" fld = readField? prog.tags m1 (.ptr gw.gzBid 136) "z_stream_s" fld)
     (hgz3 : HeapRwBlock m3 gw.gzBid 248 8)
@@ -48,7 +48,7 @@ theorem gzww_inv_transfer {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : Me
   have h9 : (if true then p3 + (xHave : Int) ≤ 2 ^ 63 - 1 else p3 + (xHave : Int) ≤ 2 ^ 63) := by
     show p3 + (xHave : Int) ≤ 2 ^ 63 - 1
     rw [hxh]; omega
-  have h10 : (31153 : Int) = 31153 → 0 ≤ p3 := fun _ => by have := b10 rfl; omega
+  have h10 : (31153 : Int) = 31153 → 0 ≤ p3 := fun _ => hpp
   have hne_in : ∀ b, b ∈ ({ gw with in? := none } : GzWitness).ownedList → b ≠ ib := fun b hb => gzw_ne_in hnd hinw hb
   have hpa : m3.blocks gw.pathBid = m1.blocks gw.pathBid := hoth _ (by simp [GzWitness.ownedList])
     (fun heq => by dsimp only [GzWitness.ownedList] at hnd; exact (List.nodup_cons.mp hnd).1 (by simp [heq]))
@@ -157,6 +157,79 @@ theorem gzww_pos_store {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (hsk : readIntField? prog.tags m1 (.ptr gB.gzBid 0) "gz_state" "skip" = some 0)
     (hp : readIntField? prog.tags m1 (.ptr gB.gzBid 0) "gzFile_s" "pos" = some p)
     (hp3 : readIntField? prog.tags m2 (.ptr gB.gzBid 0) "gzFile_s" "pos" = some p3) (hle : p ≤ p3)
+    (hmax : p3 ≤ 2 ^ 63 - 1)
+    (hcl : c' = true → ∀ ib blk, gB.in? = some ib → m1.blocks ib = some blk →
+      ∃ nextIn availIn,
+        readField? prog.tags m1 (.ptr gB.gzBid 136) "z_stream_s" "next_in" = some nextIn ∧
+        readNatField? prog.tags m1 (.ptr gB.gzBid 136) "z_stream_s" "avail_in" = some availIn ∧
+        ((availIn = 0 ∧ (nextIn = .null ∨ ∃ o ≤ 2 * sz, nextIn = .ptr ib (Int64.ofNat o))) ∨
+         (∃ o : Nat, nextIn = .ptr ib (Int64.ofNat o) ∧ o + availIn ≤ 2 * sz ∧
+           ∀ j < availIn, ∃ u : UInt8, blk.bytes (o + j) = .byte u))) :
+    FrozenGzWriteStepPostCore c' prog gEnv m0 os0 m os gA m2 os1 gB ∧
+    (∀ fld fd, gzStateSchema.field? fld = some fd → 24 ≤ fd.off →
+      readField? prog.tags m2 (.ptr gB.gzBid 0) "gz_state" fld = readField? prog.tags m1 (.ptr gB.gzBid 0) "gz_state" fld) ∧
+    (∀ fld fd, zStreamSchema.field? fld = some fd →
+      readField? prog.tags m2 (.ptr gB.gzBid 136) "z_stream_s" fld =
+        readField? prog.tags m1 (.ptr gB.gzBid 136) "z_stream_s" fld) := by
+  have hpre1 := gzww_pre_of_post F.1
+  obtain ⟨hlib1, hinv1, hmode1, hfresh1, _, _⟩ := hpre1
+  have b10' : (31153 : Int) = 31153 → 0 ≤ p := by
+    rcases id hinv1 with ⟨_, _, _, _, mode, _, _, _, _, _, _, _, _, _, _, _, xPos, f1, _, _, _, _, _, _, _, _, _,
+      _, _, f13, _, _, _, _, _, _, _, _, _, b10, _⟩
+    rw [hmode1] at f1; cases f1; rw [hp] at f13; cases f13; exact b10
+  obtain ⟨ib, inBlk, hinw, hin_m, _, hin1⟩ := gzww_in_field hinv1 hmode1 hsz hpos
+  obtain ⟨gzBlk, hgz_m, hgz_k, hgz_p, hgz_sz, hgz_al⟩ := hinv1.2.1
+  have hgz_own : gB.gzBid ∈ gB.ownedList := by simp [GzWitness.ownedList]
+  have hgz_ne_err : gB.gzBid ≠ os1.errnoBlk := by
+    rw [hlib1.2.2.errnoBlkEq]; exact (hfresh1 _ hgz_own).2
+  have hgz_ib : gB.gzBid ≠ ib := gzw_ne_in hinv1.1 hinw (by simp [GzWitness.ownedList])
+  have E : OSLocalEffect m1 m2 os1 os1 [(gB.gzBid, 16, 24)] (fun _ => False) (fun _ => False) (fun _ => False) :=
+    (OSLocalEffect.refl_mr m1 os1 [(gB.gzBid, 16, 24)]).step_range_mem hmut (by simp [hgz_m]) (.head _)
+      (Nat.le_refl _) (Nat.le_refl _)
+  have hG : ∀ fld fd, gzStateSchema.field? fld = some fd → 24 ≤ fd.off →
+      readField? prog.tags m2 (.ptr gB.gzBid 0) "gz_state" fld = readField? prog.tags m1 (.ptr gB.gzBid 0) "gz_state" fld :=
+    fun fld fd hf hle => readField?_gz_of_osLocalEffect h E hgz_m hgz_ne_err id (fun _ => rfl) hf
+      (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; exact Or.inl (by dsimp only; omega))
+  have hX := gzww_readField_x_hn h E hgz_m hgz_ne_err
+    (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; omega)
+  have hS : ∀ fld fd, zStreamSchema.field? fld = some fd →
+      readField? prog.tags m2 (.ptr gB.gzBid 136) "z_stream_s" fld =
+        readField? prog.tags m1 (.ptr gB.gzBid 136) "z_stream_s" fld :=
+    fun fld fd hf => readField?_strm_of_osLocalEffect h E hgz_m hgz_ne_err id (fun _ => rfl) hf
+      (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; dsimp only; omega)
+  have hmode2 : readIntField? prog.tags m2 (.ptr gB.gzBid 0) "gz_state" "mode" = some 31153 := by
+    unfold readIntField? at *; rw [hG "mode" _ (by gz_schema_field_tac) (by decide)]; exact hmode1
+  obtain ⟨gzBlk2, hgz2, hmeta2, _⟩ := hmut.2.2 gzBlk hgz_m
+  have hinv2 : GzStateInvBase true true c' prog.tags gEnv m2 gB :=
+    gzww_inv_transfer hinv1 hmode1 hsz hpos hin1
+      (fun fld fd hf h24 _ _ => hG fld fd hf h24) hX
+      (fun s p' hs hp' => by
+        rw [hsk] at hs; cases hs; rw [hp] at hp'; cases hp'
+        refine ⟨0, p3, ?_, hp3, Int.le_refl _, by have := b10' rfl; omega, by omega⟩
+        unfold readIntField? at hsk ⊢; rw [hG "skip" _ (by gz_schema_field_tac) (by decide)]; exact hsk)
+      (fun fld fd hf _ => hS fld fd hf)
+      ⟨gzBlk2, hgz2, hmeta2.2.2.2.1.trans hgz_k, hmeta2.2.2.1.trans hgz_p, by rw [hmeta2.1]; exact hgz_sz,
+        by rw [hmeta2.2.1]; exact hgz_al⟩
+      (fun b _ hb _ => hmut.2.1 b hb)
+      (fun blk1 hb1 => ⟨blk1, by rw [hmut.2.1 ib hgz_ib.symm]; exact hb1, BlockMetaEq.refl _, fun hc => by
+        rw [hin_m] at hb1; cases hb1
+        obtain ⟨nI, aI, h1, h2, h3⟩ := hcl hc ib inBlk hinw hin_m
+        refine ⟨nI, aI, by rw [hS "next_in" _ (by gz_schema_field_tac)]; exact h1, ?_, h3⟩
+        unfold readNatField? at h2 ⊢; rw [hS "avail_in" _ (by gz_schema_field_tac)]; exact h2⟩)
+  have S := gzw_frozenStep_local (gzww_pre_of_post F.1) E
+    (fun b ⟨r, hr, hrb⟩ => by simp only [List.mem_singleton] at hr; subst hr; rw [← hrb]; exact hgz_own)
+    hinv2 hmode2 (gzStrmMsgSafe_of_write hmode2)
+  exact ⟨gzw_frozenStepPost_trans F S, hG, hS⟩
+
+/-- `gzww_pos_store` with `0 ≤ p3` in place of `pos ≤ p3` (a decreasing store, e.g. `x.pos -= len`). -/
+theorem gzww_pos_store0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {c c' : Bool} {m m1 m2 : Mem} {os os1 : OSState} {gA gB : GzWitness} {sz : Nat} {p p3 : Int}
+    (F : FrozenGzWriteStepPostCore c prog gEnv m0 os0 m os gA m1 os1 gB)
+    (hsz : readNatField? prog.tags m1 (.ptr gB.gzBid 0) "gz_state" "size" = some sz) (hpos : 0 < sz)
+    (hmut : MemMutRange m1 m2 gB.gzBid 16 24)
+    (hsk : readIntField? prog.tags m1 (.ptr gB.gzBid 0) "gz_state" "skip" = some 0)
+    (hp : readIntField? prog.tags m1 (.ptr gB.gzBid 0) "gzFile_s" "pos" = some p)
+    (hp3 : readIntField? prog.tags m2 (.ptr gB.gzBid 0) "gzFile_s" "pos" = some p3) (hle : 0 ≤ p3)
     (hmax : p3 ≤ 2 ^ 63 - 1)
     (hcl : c' = true → ∀ ib blk, gB.in? = some ib → m1.blocks ib = some blk →
       ∃ nextIn availIn,

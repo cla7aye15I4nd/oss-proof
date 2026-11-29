@@ -7,7 +7,7 @@ import Zlib.Proof.GzreadRdLoop51
 
 namespace Zlib.Proof.GzreadPub
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
-  Zlib.Proof.GzreadApi Zlib.Proof.GzwriteApi Zlib.Proof.GzreadRd
+  Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 /-- Named: the body from statement 6 on (`eol = memchr(…); …`), with `n = k`, `1 ≤ k ≤ min(have, left)`,

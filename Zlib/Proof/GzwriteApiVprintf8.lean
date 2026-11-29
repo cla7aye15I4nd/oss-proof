@@ -224,7 +224,7 @@ theorem gzwa_vprintf_vc_of_tail10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (Zlib.Proof.Gzwrite.GzZeroPostCR prog gEnv m0 os0))
     (V : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_vacate
-      (GzVacatePre prog gEnv m0 os0) (GzwaVacatePostR prog gEnv m0 os0))
+      (GzVacatePre prog gEnv m0 os0) (Zlib.Proof.GzwVacatePostR prog gEnv m0 os0))
     (hlu_i : specs.toContracts "gz_init" = some I.spec.toCallContract)
     (hlu_z : specs.toContracts "gz_zero" = some Zc.spec.toCallContract)
     (hlu_v : specs.toContracts "gz_vacate" = some V.spec.toCallContract)

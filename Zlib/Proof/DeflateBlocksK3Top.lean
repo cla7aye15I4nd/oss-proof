@@ -138,13 +138,37 @@ theorem dbA2_tfbHash_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst hhd
   exact hint1 fld (dbA2_mem_sub hfld)
 
-/-- (A2) `deflate_fast` with `hTfbHash` (M21) and `hfwM11` (M11 through `fill_window`) discharged. -/
+/-- (A2) M17 (`prev_length < 3` at every fast loop state) discharged: `DeflateFastPre2` has
+`match_available = 0` and the loop extra carries RestSlack I8. -/
+theorem dbA2_fastPrevLen_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
+    dbQ3_FastPrevLenClause prog gEnv m0 os0 := by
+  intro m os stBid flush hp pl hpl
+  rcases hp with ⟨⟨⟨_, sPtr, flp, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrmp, _, _,
+      _, hinv, hstatus, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, sP2, fl2, lvl, hargs2, hlvl, hlvl0, hma⟩,
+      stB3, fl3, hargs3, hx⟩
+  subst hsp hstrmp
+  have e1 := (List.cons.inj hargs).1
+  injection e1 with e1a
+  subst e1a
+  have e2 := (List.cons.inj hargs2).1
+  subst e2
+  have e3 := (List.cons.inj hargs3).1
+  injection e3 with e3a
+  subst e3a
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    bsS, _, _, _, ssS, _, _, _, _, _, _, _, _, _, _, _, q1, _, _, _, q5, _⟩
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, lfS, _, _, _, _, _, r3, _⟩
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, snP, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, rP7, _⟩
+  obtain ⟨st, rst, _⟩ := hstatus
+  exact (hx.2.2.2.2 snP ssS bsS 0 pl st lfS rP7 q5 q1 hma hpl rst r3).2.2.2.2.2.1 rfl
+
+/-- (A2) `deflate_fast` with `hPL` (M17), `hTfbHash` (M21) and `hfwM11` (M11 through `fill_window`) discharged. -/
 noncomputable def dbA2_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hPL : dbQ3_FastPrevLenClause prog gEnv m0 os0)
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre3 prog gEnv m0 os0) (FastBlockPost3 prog gEnv m0 os0) :=
-  dbK3_deflateFastSpec h userExt hPL hLmEff dbA2_tfbHash_holds dbA2_fillWindowM11_holds
+  dbK3_deflateFastSpec h userExt dbA2_fastPrevLen_holds hLmEff dbA2_tfbHash_holds dbA2_fillWindowM11_holds
 
 end Zlib.Proof

@@ -67,4 +67,25 @@ theorem dm_symRestBlk_proved {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   rw [rsn] at g1; injection g1 with e; subst e
   exact ⟨bs0, ss0, rbs, rss, i5 g2⟩
 
+theorem dm_gapM11_proved {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) : DMDBGapM11 B := by
+  intro m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 E hco h2 _ _ lvl mt hl hm hc
+  obtain ⟨hsbo, hne, hfresh, hsbp3, hwr3, _, _, hin3', _⟩ := dm_db_m3 E
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hdw, _, hinv3, hd, _⟩ := E
+  subst hdw
+  obtain ⟨⟨hpo, _, hinvm, _⟩, _⟩ := hd
+  obtain ⟨hsbpm, hobw, hdO, hdI⟩ := dm_mm_facts hpo hinv3 hsbp3 hwr3 hin3'
+  have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
+      m1 os1 := by
+    obtain ⟨c, hc', hpo'⟩ := hco
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
+    rcases hc' with rfl | rfl | rfl | rfl | rfl
+    · rw [B.stored.post_eq] at hpo'; exact hpo'
+    · rw [B.huff.post_eq] at hpo'; exact hpo'
+    · rw [B.rle.post_eq] at hpo'; exact hpo'
+    · rw [B.fast.post_eq] at hpo'; exact hpo'
+    · rw [B.slow.post_eq] at hpo'; exact hpo'
+  obtain ⟨_, S, _⟩ := dm_db_step0 h hinvm hsbo hne hfresh hsbpm hobw hdO hdI hbp h2
+  exact dm_m11_of_inv S.2.1 hl hm hc
+
 end Zlib.Proof.DeflateMain

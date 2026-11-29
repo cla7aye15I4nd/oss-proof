@@ -31,4 +31,5 @@ import Zlib.Proof.DeflateBlocksK3Top
 import Zlib.Proof.DeflateBlocksSlowPrevLoop5b
 
 
+import Zlib.Proof.DeflateBlocksSlowL1
 /-! Aggregator: imports every `DeflateBlocks*` leaf (build check). -/

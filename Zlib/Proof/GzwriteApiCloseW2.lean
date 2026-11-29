@@ -159,11 +159,8 @@ theorem gzwa_closeW_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       obtain ⟨_, _, gw0, _, _, _, _, _, _, _, _, hb0, hi0, ho0, _⟩ := hInv.lookup_gz hhas
       have e : gw0 = gw := gzWitness_eq_of_inv hb0 hi0 hgw
       subst e; exact ho0
-    exact ⟨mr, mb, al, fr, heff, hbud, fun b hb => Or.inl (by
-      rcases hb with hb | hb | hb
-      · exact hgo b (hmod b (Or.inl hb))
-      · exact hgo b (hmod b (Or.inr hb))
-      · exact hgo b (hfr b hb)), hal⟩
+    exact Or.inr ⟨gw, rfl, hgw, hmode, ⟨mr, mb, al, fr, heff, fun b hb => Or.inl (hmod b hb),
+      fun b hb => Or.inl (hfr b hb), hal, hbud⟩, hgone⟩
 
 /-- The effect `gzclose_w` really has: none (`NULL`, write mode), or, for a write-mode handle `gw`, mutations and
 frees of `gw`'s own blocks only (`errno` aside), nothing allocated, every block of `gw` gone, `strerror` and the
@@ -230,8 +227,6 @@ theorem gzwa_closeW_noopC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       OSLocalEffect.to_stackPostPreserved_lib hInv.toLibGlobalsOk heff hstr
         (fun b _ _ _ => ⟨touchesBlock_nil b, id⟩), hbud⟩
     simp only [gzclose_w_contract]; exact hc.symm
-  · exact ⟨[], fun _ => False, fun _ => False, fun _ => False, heff, hbud,
-      fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) (fun h => h.elim False.elim False.elim),
-      fun _ h => h⟩
+  · exact Or.inl ⟨heff, hstr, hbud⟩
 
 end Zlib.Proof.GzwriteApi
