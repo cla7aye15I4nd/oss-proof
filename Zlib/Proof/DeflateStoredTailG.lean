@@ -106,7 +106,7 @@ def DsC1B (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) 
       readNatField? prog.tags s.mem (.ptr sb soff) "z_stream_s" "avail_in" = some ai →
       readIntField? prog.tags s.mem (.ptr stBid 0) "internal_state" "block_start" = some bs →
       readNatField? prog.tags s.mem (.ptr stBid 0) "internal_state" "w_size" = some wsz →
-      hv.toNat < ai → bs < wsz
+      hv.toNat < ai → bs ≤ wsz
 
 /-- After `if (have > avail_in) have = avail_in;`. -/
 def DsC1C (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (stBid : BlockId)
@@ -120,7 +120,7 @@ def DsC1C (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) 
       readNatField? prog.tags s.mem (.ptr sb soff) "z_stream_s" "avail_in" = some ai →
       readIntField? prog.tags s.mem (.ptr stBid 0) "internal_state" "block_start" = some bs →
       readNatField? prog.tags s.mem (.ptr stBid 0) "internal_state" "w_size" = some wsz →
-      hv.toNat = min (ws - ss) ai ∧ (ws - ss < ai → bs < wsz)
+      hv.toNat = min (ws - ss) ai ∧ (ws - ss < ai → bs ≤ wsz)
 
 /-! ## Obligations -/
 
@@ -303,7 +303,7 @@ theorem ds_c5_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [eAi, eA, eB] at hx
     refine ⟨hc, hv, ws, ss, hH, hws, hss, hhv, fun sb' soff' ai' bs' wsz' e2 e3 e4 e5 hlt => ?_⟩
     obtain ⟨_, rfl, rfl, rfl⟩ := uniq hv sb' soff' ai' bs' wsz' hH e2 e3 e4 e5
-    exact Int.not_le.mp (fun hle => hx ⟨hlt, hle⟩)
+    exact Int.le_of_lt (Int.not_le.mp (fun hle => hx ⟨hlt, hle⟩))
 
 /-! ## Statement 6: `if (have > s->strm->avail_in) have = s->strm->avail_in;` -/
 

@@ -62,17 +62,19 @@ theorem vcBinary_u32_lit0_eq_c {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
 
 theorem gzComp_entry {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler} (cfg : AnnConfig) (hjoins : ∀ i, cfg.joins i = none)
+    {PI : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) PI)
+    (hPI : ∀ m os args rv m1 os1, PI m os args rv m1 os1 → FrozenGzInitPost prog gEnv m0 os0 m os args rv m1 os1)
     {contracts : ContractEnv} (hctr : contracts "gz_init" = some I.spec.toCallContract)
     {k : ContPost} {m : Mem} {os : OSState} {gz : BlockId} {flush : BitVec 32} {sz : Nat}
     (hsat : StructAt prog.tags m gz 0 gzStateSchema true FieldVals.empty)
     (hsz : readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some sz)
     (hpreI : sz = 0 → GzInitPre prog gEnv m0 os0 m os [.ptr gz 0])
-    (Hret : sz = 0 → ∀ rv m1 os1, FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 →
+    (Hret : sz = 0 → ∀ rv m1 os1, PI m os [.ptr gz 0] rv m1 os1 →
       rv = .int .i32 (BitVec.ofInt 32 (-1)) → k.onReturn (.int .i32 (BitVec.ofInt 32 (-1))) m1 os1)
     (Hmain : ∀ m1 os1, ((sz ≠ 0 ∧ m1 = m ∧ os1 = os) ∨
-        (sz = 0 ∧ ∃ rv, FrozenGzInitPost prog gEnv m0 os0 m os [.ptr gz 0] rv m1 os1 ∧
+        (sz = 0 ∧ ∃ rv, PI m os [.ptr gz 0] rv m1 os1 ∧
           rv ≠ .int .i32 (BitVec.ofInt 32 (-1)))) →
       vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) (gzwKBlk k 2)
         { regs := gzCompRegs gz flush, stack := [], mem := m1, os := os1 } ((gzCompBodyList cfg).drop 4)) :
@@ -112,7 +114,7 @@ theorem gzComp_entry {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : 
     refine ⟨hpreI rfl, fun rv m1 os1 hpo => ?_⟩
     rw [I.post_eq] at hpo
     obtain ⟨r, hrv⟩ : ∃ r : BitVec 32, rv = .int .i32 r := by
-      obtain ⟨⟨_, r, _, _, hrv, _⟩, _⟩ := hpo; exact ⟨r, hrv⟩
+      obtain ⟨⟨_, r, _, _, hrv, _⟩, _⟩ := hPI _ _ _ _ _ _ hpo; exact ⟨r, hrv⟩
     subst hrv
     refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) ?_
     rw [I.retTy_eq]

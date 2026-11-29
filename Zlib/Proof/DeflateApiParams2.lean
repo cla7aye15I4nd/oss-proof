@@ -36,10 +36,16 @@ noncomputable def dapSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (slideHashSpec h userExt).spec)
     (memsetSpec h.prog_fns_memset (zlibExt_memset_iff_dw userExt))
 
-def dapAnn : AnnStmt := annotateCStmt {} deflateTU_fn_deflateParams.body
+/-- Loop annotations: loop 0 is `CLEAR_HASH`'s `do { … } while (0)` (as `sdCfg` for `deflateSetDictionary`). -/
+def dapCfg : AnnConfig where
+  loops := fun i => match i with
+    | 0 => some ⟨fun s0 n s1 => s1 = s0 ∧ n = 0, fun _ => 0⟩
+    | _ => none
+
+def dapAnn : AnnStmt := annotateCStmt dapCfg deflateTU_fn_deflateParams.body
 
 theorem dapAnn_erase : dapAnn.erase = deflateTU_fn_deflateParams.body :=
-  erase_annotateCStmt {} deflateTU_fn_deflateParams.body
+  erase_annotateCStmt dapCfg deflateTU_fn_deflateParams.body
 
 /-- Named hypothesis: the body VC of `deflateParams` (segments 2–5). -/
 def DapVC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -23,14 +23,12 @@ callers) from `DxG50`, and the `*_g50` forms take `DxG50` only.
   `DxByteInv` with a virtual `IfCore` whose `left` follows `put`, measure `copy`; overlapping
   source `d` bytes behind `put`) are proved.
 
-## G50 = the third agent's G42 (`InflateMainLenInvLow`, `doff + count ≤ 1732`)
-The clause wanted in `InflateStateInv` (mode-indexed part, `16199 ≤ mode ∧ mode ≤ 16205`), replacing
-`(∃ dcount, CodeTableValid tags m dcode distbits dcount true)` by
-```
-(∃ dcount, CodeTableValid tags m dcode distbits dcount true ∧
-  ∀ doff : Nat, dcode = .ptr iw.stBid (Int64.ofNat (1384 + 4 * doff)) → doff + dcount ≤ 1732)
-```
-`DxG50` (InflateMainDxFr) is the consequence used here.
+## G50 (closed by the merge e894fa7)
+The `16199 ≤ mode ∧ mode ≤ 16205` clause of `InflateStateInv` now carries
+`∀ doff : Nat, doff ≤ 1732 → dcode = .ptr iw.stBid (Int64.ofNat (1384 + 4 * doff)) → doff + dcount ≤ 1732`;
+`dx_tabs` / `dx_tabsT` / `dxInvStep` take and re-establish it.  `DxG50` is now `True` (`dx_g50`),
+kept only for callers that still pass it; the hypothesis-free names are `dxa_lenext`, `dxa_dist`,
+`dxa_distext`, `dxa_match`, `dx_lenext_chain`, `dx_open`.
 -/
 
 namespace Zlib.Proof.InflateMain.Dx
@@ -51,16 +49,16 @@ theorem dx_bodyM (h : DxOpen ctx strict) : DxMatchBody ctx strict dxMatchItems :
   dx_match_body h.g50 (dx_mid_of_split (dx_src_of_win (dx_win_holds h.g50)) h.loop)
 
 theorem dxa_lenext' (h : DxOpen ctx strict) : IfArmOK ctx strict (ifSwitchList.drop 144) 16201 :=
-  dxa_lenext (dx_lenext_body h.g50) (dx_bodyD h) (dx_distext_body h.g50) (dx_bodyM h)
+  dxa_lenext_of (dx_lenext_body h.g50) (dx_bodyD h) (dx_distext_body h.g50) (dx_bodyM h)
 
 theorem dxa_dist' (h : DxOpen ctx strict) : IfArmOK ctx strict (ifSwitchList.drop 148) 16202 :=
-  dxa_dist (dx_bodyD h) (dx_distext_body h.g50) (dx_bodyM h)
+  dxa_dist_of (dx_bodyD h) (dx_distext_body h.g50) (dx_bodyM h)
 
 theorem dxa_distext' (h : DxOpen ctx strict) : IfArmOK ctx strict (ifSwitchList.drop 157) 16203 :=
-  dxa_distext (dx_distext_body h.g50) (dx_bodyM h)
+  dxa_distext_of (dx_distext_body h.g50) (dx_bodyM h)
 
 theorem dxa_match' (h : DxOpen ctx strict) : IfArmOK ctx strict (ifSwitchList.drop 160) 16204 :=
-  dxa_match (dx_bodyM h)
+  dxa_match_of (dx_bodyM h)
 
 /-- The `LEN` arm's fall-through target (from `case LENEXT:` on). -/
 theorem dx_lenext_chain' (h : DxOpen ctx strict) :
@@ -69,9 +67,24 @@ theorem dx_lenext_chain' (h : DxOpen ctx strict) :
       (∀ lbl, AnnStmt.annHasLabelList lbl restLenext = false) ∧
       ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
         DxLenextStep ctx strict (ctx.contracts strict) n kp restLenext :=
-  dx_lenext_chain (dx_lenext_body h.g50) (dx_bodyD h) (dx_distext_body h.g50) (dx_bodyM h)
+  dx_lenext_chain_of (dx_lenext_body h.g50) (dx_bodyD h) (dx_distext_body h.g50) (dx_bodyM h)
 
 theorem dx_open_of_g50 (hg50 : DxG50 ctx) : DxOpen ctx strict := ⟨hg50, dx_loop_holds⟩
+
+theorem dx_open : DxOpen ctx strict := dx_open_of_g50 (dx_g50 ctx)
+
+theorem dxa_lenext : IfArmOK ctx strict (ifSwitchList.drop 144) 16201 := dxa_lenext' dx_open
+theorem dxa_dist : IfArmOK ctx strict (ifSwitchList.drop 148) 16202 := dxa_dist' dx_open
+theorem dxa_distext : IfArmOK ctx strict (ifSwitchList.drop 157) 16203 := dxa_distext' dx_open
+theorem dxa_match : IfArmOK ctx strict (ifSwitchList.drop 160) 16204 := dxa_match' dx_open
+
+theorem dx_lenext_chain :
+    ∃ restLenext : List AnnStmt,
+      AnnStmt.eraseList restLenext = ifSwitchList.drop 143 ∧
+      (∀ lbl, AnnStmt.annHasLabelList lbl restLenext = false) ∧
+      ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
+        DxLenextStep ctx strict (ctx.contracts strict) n kp restLenext :=
+  dx_lenext_chain' dx_open
 
 theorem dxa_lenext_g50 (hg50 : DxG50 ctx) : IfArmOK ctx strict (ifSwitchList.drop 144) 16201 :=
   dxa_lenext' (dx_open_of_g50 hg50)

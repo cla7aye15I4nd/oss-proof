@@ -143,7 +143,8 @@ theorem gzr_lookAt_of_reset {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     fun _ h1 => absurd h1 (by decide), fun _ _ hh => absurd (hh.symm.trans hhow) (by decide),
     fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, F, fun _ => ⟨sz, 2, ?_, gzr_size_ge8 hstep.2.1 hszF hpos, hhow,
       Or.inr (Or.inr rfl), fun _ => ⟨iw', rfl, hmd, hbt, fun rb h => ⟨rb, h, Or.inr ⟨rfl, fun a0 a' h0 h1 => ?_⟩⟩⟩,
-      fun h1 => absurd h1 (by decide)⟩⟩
+      fun h1 => absurd h1 (by decide)⟩, fun h1 => absurd h1 (by decide),
+      Or.inl (gzr_natField_eq (hGS "size" (by decide) (by decide) (by decide) (by decide)))⟩
   · exact readNatField?_of_field_eq (hGS "size" (by decide) (by decide) (by decide) (by decide)) hszF
   · rw [readNatField?_of_field_eq hAI h0] at h1; cases h1; exact Nat.le_refl _
 

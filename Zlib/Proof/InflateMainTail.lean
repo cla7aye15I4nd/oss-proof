@@ -1244,6 +1244,7 @@ theorem if_after25 {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} 
     rw [← hs1] at hinvU
     have hiwU : iwU = ctx.iw := InflateStateInv.wit_eq hinvU hinv
     subst hiwU
+    obtain ⟨mb, heff, hmb⟩ := ifuw_coarse heff hmb
     have hsbne : ¬ mb ctx.sb := fun h => ctx.hsb_not_own (hmb _ h)
     obtain ⟨sblk, hsbk, _⟩ := hc.strm_bounds
     obtain ⟨_, _, hun, _, _, _⟩ := id heff
@@ -1421,7 +1422,7 @@ theorem if_leave_tail_ofG {ctx : IfCtx} {strict : Bool} {R : Val → Mem → OSS
         .expr (.assign .addEq (.arrow (.var "strm") "total_out") (.var "out")),
         .expr (.assign .addEq (.arrow (.var "state") "total") (.var "out")) ] ++ ifLeaveRest)
   obtain ⟨hsbeq, hmeta', tt, htt⟩ := if_after25 hc hinv h25
-  obtain ⟨⟨ti, hti⟩, ⟨to_, hto⟩⟩ := hlf.2.2
+  obtain ⟨⟨ti, hti⟩, ⟨to_, hto⟩, _⟩ := hlf.2.2
   have hsb' : IfStrmBlk ctx m' := by
     obtain ⟨sblk, hsb, rest⟩ := hc.strm_bounds
     exact ⟨sblk, hsbeq.trans hsb, rest⟩
@@ -1455,7 +1456,25 @@ theorem if_leave_of_tailG {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
   refine vc_restore_inv hc (hc.out_buf.shape hshape) (hc.in_buf.shape hshape) hinv
     (fun s' hc' _ _ _ hrest hinv' hfr => htail s' rv sf sv hc' hrest hinv' hg (hmsg.of_restore hc hfr)
       hret hr1 ⟨hlf.1, hlf.2.1, ?_⟩)
-  obtain ⟨⟨ti, hti⟩, ⟨to_, hto⟩⟩ := hlf.2.2
+  obtain ⟨⟨ti, hti⟩, ⟨to_, hto⟩, hac⟩ := hlf.2.2
+  have eA : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "adler" =
+      readField? ctx.prog.tags m ctx.strm "z_stream_s" "adler" :=
+    hfr.strm_hi "adler" _ (by zlib_schema_field_tac) (by decide)
+  have eD : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "data_type" =
+      readField? ctx.prog.tags m ctx.strm "z_stream_s" "data_type" :=
+    hfr.strm_hi "data_type" _ (by zlib_schema_field_tac) (by decide)
+  have eI : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "total_in" =
+      readField? ctx.prog.tags m ctx.strm "z_stream_s" "total_in" := hfr.strm_tin
+  have eO : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "total_out" =
+      readField? ctx.prog.tags m ctx.strm "z_stream_s" "total_out" :=
+    hfr.strm_hi "total_out" _ (by zlib_schema_field_tac) (by decide)
+  have hac' : IfAccOk ctx s'.mem := fun h0 => by
+    obtain ⟨⟨a, ha⟩, ⟨b, hb⟩, ⟨c, hc0⟩, ⟨d, hd⟩⟩ := hac h0
+    refine ⟨⟨a, ?_⟩, ⟨b, ?_⟩, ⟨c, ?_⟩, ⟨d, ?_⟩⟩
+    · unfold readNatField? at ha ⊢; rw [eI]; exact ha
+    · unfold readNatField? at hb ⊢; rw [eO]; exact hb
+    · unfold readNatField? at hc0 ⊢; rw [eA]; exact hc0
+    · unfold readIntField? at hd ⊢; rw [eD]; exact hd
   have e16 : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "total_in" =
       readField? ctx.prog.tags m ctx.strm "z_stream_s" "total_in" := hfr.strm_tin
   have e40 : readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "total_out" =
@@ -1464,7 +1483,7 @@ theorem if_leave_of_tailG {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv
   rw [readField?_strm_eq (ctx := ctx) (fld := "total_in"), readField?_strm_eq (ctx := ctx) (fld := "total_in")] at e16
   rw [readField?_strm_eq (ctx := ctx) (fld := "total_out"), readField?_strm_eq (ctx := ctx) (fld := "total_out")] at e40
   exact ⟨⟨ti, by rw [show ((16 : Nat) : Int) = (16 : Nat) from rfl]; exact e16.trans hti⟩,
-    ⟨to_, e40.trans hto⟩⟩
+    ⟨to_, e40.trans hto⟩, hac'⟩
 
 /-- **The epilogue** from the strengthened leave post (`hepi` of `if_main_tail`), with the open
 inputs `hro0` (G28), `hmem` (post of the `Z_MEM_ERROR` return) and `hrest` (statements 31..34). -/

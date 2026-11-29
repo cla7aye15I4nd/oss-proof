@@ -164,7 +164,9 @@ theorem if_step_typedo {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     intro hl0 rv1 sf' s' hag hhv hn3 hc' _ h6 ⟨m1, hmut1, hlast1, hfo, lc, dc, lb, db, hsf⟩
     obtain ⟨a1, _, _, _, a5, _, _, _, a9⟩ := hag
     obtain ⟨sblkF, hsbF, _⟩ := hc.strm_bounds
-    have inv1 := InflateStateInv.of_last (ctx := ctx) hh.inv hmut1 hlast1
+    have inv1 := InflateStateInv.of_last (ctx := ctx) hh.inv hmut1 hlast1 (fun md hmd he => by
+      rw [hc.readNat_mode] at hmd; injection hmd with hmd; subst he
+      rcases hmode with h | h <;> rw [h] at hmd <;> exact absurd hmd (by decide))
     have hsb1 : m1.blocks ctx.sb = s.mem.blocks ctx.sb := hmut1.2.1 _ ctx.sb_ne_st
     have hmsg1 : IfMsgOk ctx m1 := IfMsgOk.of_pres hh.msg hsb1
       (fun b blk hb hk => hmut1.2.1 b (hc.glob_ne_st hb hk))
@@ -184,7 +186,9 @@ theorem if_step_typedo {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   · -- the main `break`
     intro hl0 rv1 sf' s' hag hhv hn3 _ hc' _ ⟨m1, hmut1, hlast1, hout⟩
     obtain ⟨a1, _, _, _, a5, _, a7, _, a9⟩ := hag
-    have inv1 := InflateStateInv.of_last (ctx := ctx) hh.inv hmut1 hlast1
+    have inv1 := InflateStateInv.of_last (ctx := ctx) hh.inv hmut1 hlast1 (fun md hmd he => by
+      rw [hc.readNat_mode] at hmd; injection hmd with hmd; subst he
+      rcases hmode with h | h <;> rw [h] at hmd <;> exact absurd hmd (by decide))
     have hmodeM1 : readNatField? ctx.prog.tags m1 (.ptr ctx.iw.stBid 0) "inflate_state" "mode" =
         some sf.mode.toNat :=
       (ctx.st_readNat_pres (fld := "mode") hmut1 hstb' (by zlib_schema_field_tac) (by decide)).trans
@@ -214,6 +218,7 @@ theorem if_step_typedo {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
           (by rw [hc'.readNat_mode]; rcases hmv' with rfl | rfl <;> rfl)
           (by rcases hmv' with rfl | rfl <;> decide) (by rcases hmv' with rfl | rfl <;> decide)
           (fun w hw _ => InflateStateInv.wbits8 inv1 hmodeM1 hrange hw)
+          (by rcases hmv' with rfl | rfl <;> decide)
       refine hK.1 s' _ _ _ (IfHead.step_nonExtra (hent := by dsimp only; rcases hmv' with rfl | rfl <;> decide)
         (hlf := hh.lf.step (Or.inl (by dsimp only; rcases hmv' with rfl | rfl <;> decide)) rfl
           (hh.lf.2.2.of_sb_eq ((hmutM.2.1 _ ctx.sb_ne_st).trans hsb1))) hh hc' hinv' hg'

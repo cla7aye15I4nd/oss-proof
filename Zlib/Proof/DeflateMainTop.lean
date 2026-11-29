@@ -129,6 +129,57 @@ block calls `flush_pending` right after (`FLUSH_BLOCK_ONLY`; `deflate_stored` l.
 dispatch guard) the emit tuple of the return can fail `Tuple5Lt` unless the post says the lookahead was consumed.
 Open; carried inside `DMDBRetMeas2`.
 
+**23. `DeflateBlockPost`: strict progress whenever output was produced at `need_more` / `block_done`.**
+The post gives `Tuple5Lt t1 t0` only for `availOut' = 0 ∧ availOut ≥ 8`; the dispatch's `DeflateProgressG`
+needs it for every `availOut' < availOut` when no output was produced before the block call (residue in
+`DMDBRetMeas5`). UNCHECKED.
+
+**24. `DeflateBlockPost`: carry M11 (`dmM11HeadClause`).** `DMMid` (hence `DMTrlPre`) re-establishes `DMExtra`
+after the block call, whose `m11` field the block post does not state (needed by `DMDBFinDone`, `DMDBDone`).
+
+**25 (Z10). Loop annotations — RESOLVED locally (no spec change).** Segments take their annotation
+existentially (`DeflateMainGz.DMGzStatesE`, `DMDispatchE`, `DMTrailerE`: `∃ ann, AnnStmt.eraseList ann =
+AnnStmt.eraseList <segment> ∧ vcStmtListGen … ann`); the chain above them is operational (`DMSemL`,
+`DeflateMainSem` / `DeflateMainSemChain` / `DeflateMainSemTop`) and the spec comes from the body obligation
+(`dmFrozenSpecOfBody`, `deflateSpecWE`). A `do … while (0)` needs only the fixed invariant
+`fun s0 n s => n = 0 ∧ s = s0`.
+
+**26 (Z7). Invariant: header status ⇒ `sym_next = 0`.** Not in `DeflateStateInv` (only `level = 0 → sym_next = 0`
+in the at-rest slack). True: `_tr_init` (via `deflateReset`) zeroes `sym_next`, only the block functions tally,
+and they run only at `BUSY` / `FINISH`. Carried as `DMGzGapZ7` (`DeflateMainHdrPre2`).
+
+**27 (Z9). `DeflatePre`: keep the contract's NULL-field clauses.** The contract requires `status = 69 → extra = NULL
+→ gzindex = 0` and `status = 73 → name = NULL → gzindex = 0`; `DeflatePre` (`FrozenSpecs.lean` l. 2290–2300) keeps
+only the non-NULL bounds (`gzidx ≤ extra_len % 65536`, `≤ strlen`). Needed because `deflateSetHeader` may replace
+`gzhead` mid-header. Fall-through entries get `gzindex = 0` from the stores at the end of `GZIP_STATE` and of the
+non-NULL `EXTRA` / `NAME` branches (second agent's side). Carried as `DMGzGapZ9`.
+
+**28. `DeflatePost` consumer clause `DeflateLastFlushOut`** (gzwrite): true as stated:
+`r.toInt ≠ -2 → availOut' ≠ 0 → readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "last_flush" ≠ some (-1)`.
+Every `-1` store (l. 750, 791, 813, 853, 876, 898, 915, 927, 946, 966) follows a `flush_pending` that left `pending ≠ 0` or tested
+`avail_out == 0`, i.e. `avail_out' = 0`; the only exit that does not write `last_flush` is the entry `Z_BUF_ERROR`
+(`avail_out == 0`, so `avail_out' = 0`) and the `Z_STREAM_ERROR`s. Frozen-predicate change. Not yet threaded.
+
+**29. `DeflatePost` consumer clause `DeflateNotFinishState`** (gzwrite): true as stated:
+`r.toInt ≠ -2 → flush.toInt ≠ 4 → readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666`.
+Entry rejects `status == 666 ∧ flush ≠ Z_FINISH` (l. 739); `666` is stored only on `finish_started` /
+`finish_done`, which the frozen `DeflateBlockPost` ties to `flush = 4` (`r = 2 ∨ r = 3 → flush.toInt = 4`).
+Frozen-predicate change. Not yet threaded.
+
+**30. (`deflateParams` P2) invariant clause:** `readNatField? tags m s "internal_state" "sym_next" = some sn → sn ≠ 0 →
+∃ bs ss, readIntField? … "block_start" = some bs ∧ readNatField? … "strstart" = some ss ∧ bs < ss`. True at rest
+(each tallied symbol advanced `strstart` past `block_start`; `FLUSH_BLOCK` resets both). `deflate()` writes
+`strstart` / `block_start` only in the `block_done` reset (l. 958), where the frozen block post gives
+`sym_next = 0`; so the return paths preserve it given a block-post clause carrying it. Invariant clause +
+block-post clause.
+
+**Classification for the spec pass** (exact texts above): frozen-predicate changes: 1 (C1), 2 (C2), 3 (C3),
+6 (C6, `DeflateBlockPre`), 19 (`DMTrlPre`, local boundary), 27 (`DeflatePre`), 28, 29; invariant clauses:
+4 (C4 / correction 11), 5 (C5, M11), 13 (`pendOut`, derivable), 18, 26, 30; block-post clauses: 20, 21, 22, 23
+(Lean text in `DMBlockPostX`, `DeflateMainDBRetT`), 24 (M11 after a block call), 30; withdrawn / resolved: 7, 12
+(= C1), 15 (= C2), 25. Items 8 (`DeflateProgressG`, part of C3), 9 and 10 (`DMExtra` at-rest facts, derived from
+`DeflatePre`'s `DeflateRestSlack`) need no frozen change. 14, 16, 17 are not recorded in these files.
+
 **Not needed** (derivable now): `pendOut` (`pending = 0 → pending_out = pending_buf`) follows from the invariant's
 `pending = 0 → pOutOff = 0`; the slack / `bi_valid < 8` facts follow from `DeflatePre`'s `DeflateRestSlack`
 (proved in `DeflateSafeOblW2.toW`). `ZErrmsgReady` comes from `LibGlobalsOk`.
@@ -158,8 +209,16 @@ Proved this round: `DeflatePendingDrained` threaded everywhere; correction 15 ad
 preset-dictionary `putShortMSB` pair (`dm_dict_if`, `dmInitRest2_of`, `DeflateMainInitDict`; chaining lemmas
 `dmPsmPre_step`, `dm_psm_adler` in `DeflateMainPsmStep`, reusable for the gzip header states).
 
-Top-level theorems: newest are `deflateSpecW_of_tail23` / `deflate_safe_of_tail23` in `DeflateMainSafeW`
-(see its module doc for the remaining hypotheses); older ones kept.
+Top-level theorems: newest are `deflateSpecWE` and `deflate_safe_of_tail35` / `36` / `37` in `DeflateMainSafeW3`
+(Z10 mechanism: segment annotations existential, operational glue in `DeflateMainSem*`); before that
+`deflate_safe_of_tail33` / `tail34` in `DeflateMainSafeW2`; older ones kept. Round 9 proved: `DMInitExitsB` (`dmInitExitsB_proved`, `DeflateMainInitB`,
+`DeflateMainInitBF`), `DMTrailer` (second agent, `dmTrailer_proved`), `preImp` (`dm_preImp`,
+`DeflateMainPreImp`), the dispatch return down to `DMDBRetMeas5` (`DeflateMainDBRet`, `DeflateMainDBRetT`),
+`DMDBFinDone` down to `DMDBGap19` / `DMDBGapM11` (`DeflateMainDBFin`). Composition toolkit: `DMStepIn` /
+`dm_compose_in` (`DeflateMainCompIn`), `dm_stepIn_of_blk`, `dm_stepIn_local` (`DeflateMainDBStep`).
+Remaining hypotheses of `tail33`: `DMGzStates` (blocked by 25), `DMDBGapC6` (C6), `DMDBGapC8` (18), `DMDBRetMeas5`
+(21–23), `DMDBDone` (20, 24, 25), `DMDBGap19` (19), `DMDBGapM11` (24), `DeflateSafeOblW3` (`postImp`, `lfRange`,
+`m11`).
 
 Remaining named hypotheses (exact): `DMInitRest3` (`DeflateMainInitDict`: INIT block after the dictionary `if`,
 = adler32 / status / `flush_pending` / pending return; must end in `DMGzPre` or return), `DMGzStates`, `DMDispBody` (`DeflateMainDispatch`: block call + `bstate` handling, ends in

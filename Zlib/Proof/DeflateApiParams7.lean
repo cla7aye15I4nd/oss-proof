@@ -128,7 +128,7 @@ theorem dapTail3_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fun s' hs' => ht m mc os sb soff lv st lv' dw k s' hpre hinv hmu hlibc a1 a2 a3 a4 hlv hk9 hs')
   have hthen := hfl m mc os sb soff lv st lv' dw k hpre hinv hmu hlibc a1 a2 a3 a4 hlv hk9
   dsimp only [dapFlushThen] at hthen
-  dsimp only [dapStmts, dapAnn, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
+  dsimp only [dapStmts, dapAnn, dapCfg, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
     annotateCStmtListAux, List.append_eq, List.cons_append, List.nil_append, List.drop_succ_cons, List.drop_zero]
     at hthen ⊢
   simp only [List.drop, List.take, List.contains_nil, Bool.false_eq_true, ↓reduceIte] at hthen ⊢

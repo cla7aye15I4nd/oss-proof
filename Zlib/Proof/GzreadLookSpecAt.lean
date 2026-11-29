@@ -61,13 +61,14 @@ theorem gzr_lookAt_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
     (hpo : GzrLookAt prog gEnv m0 os0 m os args rv m1 os') : GzrLookAt prog gEnv m0 os0 m os args rv m2 os' := by
-  obtain ⟨gw, r, gw', hargs, hrv, hst, hr, hinvI, hpos, hskip, hh1, hh0, hbud1, hbud2, hfz, hsz⟩ := hpo
+  obtain ⟨gw, r, gw', hargs, hrv, hst, hr, hinvI, hpos, hskip, hh1, hh0, hbud1, hbud2, hfz, hsz, hfl, hsc⟩ := hpo
   have hg := hblks gw'.gzBid
   refine ⟨gw, r, gw', hargs, hrv, hst, hr,
     fun hi => GzStateInvBase.congr_blocks (fun b _ => hblks b) (fun b _ _ _ _ => hblks b) (hinvI hi),
     by rw [readIntField?_congr_block prog.tags hg]; exact hpos, by rw [readIntField?_congr_block prog.tags hg]; exact hskip,
     fun h0 h1 => by rw [readNatField?_congr_block prog.tags hg]; exact hh1 h0 h1, fun h0 h1 hhow => ?_, hbud1, hbud2,
-    hfz.post_ext hle hblks, gzr_lookTail7_congr hg (fun iw' _ => hblks iw'.stBid) hsz⟩
+    hfz.post_ext hle hblks, gzr_lookTail7_congr hg (fun iw' _ => hblks iw'.stBid) hsz, gzr_lookFail_congr hg hfl,
+    by rw [readNatField?_congr_block prog.tags hg]; exact hsc⟩
   rw [readIntField?_congr_block prog.tags hg] at hhow
   obtain ⟨hA, hB⟩ := hh0 h0 h1 hhow
   refine ⟨by rw [readNatField?_congr_block prog.tags hg]; exact hA, ?_⟩
@@ -101,7 +102,7 @@ theorem gzr_lookAt_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hgz_n : gw0.gzBid ∉ bs := hslot.not_mem_of_some hgb
   have hD : ∀ x, x ∉ bs → (dropBlks m_after bs).blocks x = m_after.blocks x := fun x hx => dropBlks_blocks_not_mem _ _ hx
   have hA : ∀ x, x ∉ bs → m.blocks x = m_clean.blocks x := fun x hx => hslot.agree x hx
-  obtain ⟨gw, r, gw', hargs, hrv, hst, hr, hinvI, hpos, hskip, hh1, hh0, hbud1, hbud2, hfz, hsz⟩ := hpo
+  obtain ⟨gw, r, gw', hargs, hrv, hst, hr, hinvI, hpos, hskip, hh1, hh0, hbud1, hbud2, hfz, hsz, hfl, hsc⟩ := hpo
   have hgeq : gw.gzBid = gw0.gzBid := by
     have ha := hargs
     rw [hargs0] at ha; simp only [List.cons.injEq, Val.ptr.injEq, and_true] at ha; exact ha.symm
@@ -124,7 +125,8 @@ theorem gzr_lookAt_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     by rw [readIntField?_congr_block prog.tags hDg, hpos, readIntField?_congr_block prog.tags hAg],
     by rw [readIntField?_congr_block prog.tags hDg, hskip, readIntField?_congr_block prog.tags hAg],
     fun h0 h1 => by rw [readNatField?_congr_block prog.tags hDg]; exact hh1 (by rwa [readNatField?_congr_block prog.tags hAg]) h1,
-    fun h0 h1 hhow => ?_, hbud1, hbud2, hfz.drop hslot hstk hlib0, ?_⟩
+    fun h0 h1 hhow => ?_, hbud1, hbud2, hfz.drop hslot hstk hlib0, ?_, gzr_lookFail_congr hDg hfl,
+    by rw [readNatField?_congr_block prog.tags hDg, ← readNatField?_congr_block prog.tags hAg]; exact hsc⟩
   · rw [readIntField?_congr_block prog.tags hDg] at hhow
     obtain ⟨hA', hB⟩ := hh0 (by rwa [readNatField?_congr_block prog.tags hAg]) h1 hhow
     refine ⟨by rw [readNatField?_congr_block prog.tags hDg]; exact hA', ?_⟩

@@ -54,7 +54,7 @@ theorem lna_len_arm3 {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {rest : List
       LnLenextStep ctx strict (ctx.contracts strict) n kp rest) :
     IfArmOK ctx strict (ifSwitchList.drop 131) 16200 := by
   obtain ⟨A, hAe, hAl, h2⟩ := ln_len_tail_c hG42 hsub
-  exact lna_len_arm hG42 hf (ln_erase_tail2 hAe) hr hfast hnoF h2 (ln_tail_nolbl hAl hnoR) hlx
+  exact lna_len_arm hf (ln_erase_tail2 hAe) hr hfast hnoF h2 (ln_tail_nolbl hAl hnoR) hlx
 
 /-- **LEN_ arm** (16199). -/
 theorem lna_len__arm3 {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {rest : List AnnStmt}
@@ -67,7 +67,7 @@ theorem lna_len__arm3 {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {rest : Lis
       LnLenextStep ctx strict (ctx.contracts strict) n kp rest) :
     IfArmOK ctx strict (ifSwitchList.drop 129) 16199 := by
   obtain ⟨A, hAe, hAl, h2⟩ := ln_len_tail_c hG42 hsub
-  exact lna_len__arm hG42 hf (ln_erase_tail2 hAe) hr hfast hnoF h2 (ln_tail_nolbl hAl hnoR) hlx
+  exact lna_len__arm hf (ln_erase_tail2 hAe) hr hfast hnoF h2 (ln_tail_nolbl hAl hnoR) hlx
 
 /-- **CODELENS arm** (16198). -/
 theorem tla_codelens_arm3 {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {rest : List AnnStmt}
@@ -82,7 +82,7 @@ theorem tla_codelens_arm3 {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {rest :
       LnLenextStep ctx strict (ctx.contracts strict) n kp rest) :
     IfArmOK ctx strict (ifSwitchList.drop 114) 16198 := by
   obtain ⟨A, hAe, hAl, h2⟩ := ln_len_tail_c hG42 hsub
-  exact tla_codelens_arm2 hbud hGL hGD hG3 hG42 hf (ln_erase_tail2 hAe) hr hfast hnoF h2
+  exact tla_codelens_arm2 hbud hGL hGD hG3 hf (ln_erase_tail2 hAe) hr hfast hnoF h2
     (ln_tail_nolbl hAl hnoR) hlx
 
 /-- **LENLENS arm** (16197). -/
@@ -98,7 +98,7 @@ theorem tla_lenlens_arm3 {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {rest : 
       LnLenextStep ctx strict (ctx.contracts strict) n kp rest) :
     IfArmOK ctx strict (ifSwitchList.drop 104) 16197 := by
   obtain ⟨A, hAe, hAl, h2⟩ := ln_len_tail_c hG42 hsub
-  exact tla_lenlens_arm2 hbud hG hGL hGD hG3 hG42 hf (ln_erase_tail2 hAe) hr hfast hnoF h2
+  exact tla_lenlens_arm2 hbud hG hGL hGD hG3 hf (ln_erase_tail2 hAe) hr hfast hnoF h2
     (ln_tail_nolbl hAl hnoR) hlx
 
 end Zlib.Proof.InflateMain.Len

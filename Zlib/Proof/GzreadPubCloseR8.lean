@@ -17,20 +17,4 @@ noncomputable def gzrpCloseRSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   | "close" => some (closeSpec h.prog_fns_close fun _ _ _ _ => by simp [zlibExt, isStdLibcSym, stdLibcProtos])
   | _ => none
 
-/-- `CR` (the frozen `gzclose_r` spec) from `hdrop` and the semantic chain. -/
-noncomputable def gzrpCR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) {userWrite : BlockSet}
-    (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt)
-    (hdrop : GzrpCloseRDropObl prog gEnv m0 os0)
-    (S : GzrpCloseRSem prog gEnv m0 os0 hi.inflateEnd.spec.toCallContract
-      (freeSpec (prog := prog) (cfg := zlibPointerConfig) (ext := zlibExt userExt) h.prog_fns_free
-        fun _ _ _ _ => by simp [zlibExt, isStdLibcSym, stdLibcProtos]).toCallContract
-      (closeSpec (prog := prog) (cfg := zlibPointerConfig) (ext := zlibExt userExt) h.prog_fns_close
-        fun _ _ _ _ => by simp [zlibExt, isStdLibcSym, stdLibcProtos]).toCallContract) :
-    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gzclose_r
-      (GzCloseRPre prog gEnv m0 os0) (FrozenGzCloseRPost prog gEnv m0 os0) :=
-  gzrpCloseRSpec h userExt (gzrpCloseRSpecs h userExt hi) hdrop
-    (gzrp_closeR_tail h userExt rfl hi.inflateEnd.sym_eq hi.inflateEnd.retTy_eq hi.inflateEnd.paramTys_eq
-      hi.inflateEnd.variadic_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl S)
-
 end Zlib.Proof.GzreadPub

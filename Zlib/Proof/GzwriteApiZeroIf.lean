@@ -20,7 +20,7 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (GzwriteWr.GzZeroPostC prog gEnv m0 os0))
     {contracts : ContractEnv} (hctr : contracts "gz_zero" = some Zc.spec.toCallContract)
-    {retTy : CTy} {k : ContPost} {R : RegEnv} {t r1 : AnnStmt} {rest : List AnnStmt}
+    {retTy : CTy} {k : ContPost} {R : RegEnv} {stk : Env} {t r1 : AnnStmt} {rest : List AnnStmt}
     {m : Mem} {os : OSState} {gw : GzWitness} {m3 : Mem} {os3 : OSState} {gw3 : GzWitness}
     (hR : R.lookup "state" = some (.ptr gw.gzBid 0, .typedef "gz_statep" (.ptr gzStateAnonTy)))
     (hRz : R.lookup "gz_zero" = none)
@@ -28,12 +28,13 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (Ht : ∀ (k' : ContPost), k'.onReturn = k.onReturn → ∀ m4 os4 gw4,
       FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4 →
       vcStmtGen true prog zlibPointerConfig contracts prog.globalEnv retTy k'
-        { regs := R, stack := [], mem := m4, os := os4 } t)
+        { regs := R, stack := stk, mem := m4, os := os4 } t)
     (Hc : ∀ m4 os4 gw4, FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m4 os4 gw4 →
       vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv retTy k
-        { regs := R, stack := [], mem := m4, os := os4 } (r1 :: rest)) :
+        { regs := R, stack := stk, mem := m4, os := os4 } (r1 :: rest))
+    (hSz : List.lookup "gz_zero" stk = none := by rfl) :
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv retTy k
-      { regs := R, stack := [], mem := m3, os := os3 } (.ifStmt gzwaZeroCond t none :: r1 :: rest) := by
+      { regs := R, stack := stk, mem := m3, os := os3 } (.ifStmt gzwaZeroCond t none :: r1 :: rest) := by
   have F0 := F
   obtain ⟨⟨hlib3, _, _, hb3, _, hinv3, hmode3, hfresh3, _, hsv3, _, _, _, _, hms3⟩, _⟩ := F
   have hpre3 : GzWriteStepPre prog gEnv m0 os0 m3 os3 gw3 := ⟨hlib3, hinv3, hmode3, hfresh3, hsv3, hms3⟩
@@ -54,7 +55,7 @@ theorem gzwa_zeroIf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · refine vcBranch_int_ne_zero hs0 ?_
     rw [vcExprR_binary_mk, vcExprR_call_mk]
     unfold vcExprR
-    simp only [hRz]
+    simp only [hRz, hSz]
     dsimp only [List.lookup, CTy.unqual, String.reduceBEq, ↓reduceIte]
     refine vcVarCont_fnProto h (by decide) (by decide) h.prog_fnProtos_gz_zero ?_
     (try dsimp only [CTy.unqual]); rw [hctr]

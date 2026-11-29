@@ -68,7 +68,7 @@ theorem tlModeCl_codelens_step {ctx : IfCtx} {m m1 m2 : Mem} {h nl nd lb : Nat} 
       some (.int .u16 v))
     (hv : v.toNat ≤ 15) :
     TlModeCl ctx.prog.tags m2 ctx.iw := by
-  obtain ⟨nl0, nd0, h0, lb0, cnt, e1, e2, e3, e4, b1, b2, b3, b4, b5, b6, hct, hcnt, hlens⟩ :=
+  obtain ⟨nl0, nd0, h0, lb0, cnt, e1, e2, e3, e4, b1, b2, b3, b4, b5, b6, hct, hcnt, hdc98, hlens⟩ :=
     (tlModeCl_of_inv hinv 16198 hmode).2.1 rfl
   rw [hnl] at e1; rw [hnd] at e2; rw [hhv] at e3; rw [hlb] at e4
   injection e1 with e1; injection e2 with e2; injection e3 with e3; injection e4 with e4
@@ -79,10 +79,16 @@ theorem tlModeCl_codelens_step {ctx : IfCtx} {m m1 m2 : Mem} {h nl nd lb : Nat} 
     CodeTableValid.of_mut_low hmutB (fun off hh => by
         cases hh; rw [show ((1384 : Int64)).toInt = 1384 from rfl]; omega)
       (CodeTableValid.of_mut_low hmutA (fun off hh => by cases hh; decide) hct)
+  have hdc2 : readField? ctx.prog.tags m2 (.ptr ctx.iw.stBid 0) "inflate_state" "distcode" =
+      some (.ptr ctx.iw.stBid 1384) :=
+    (ctx.st_read_pres hmutB hstb1' (fd := ⟨"distcode", 128, .ptr codeConstTy, 8, 8⟩) (by zlib_schema_field_tac)
+      (Or.inl (by dsimp only; omega))).trans
+    ((ctx.st_read_pres hmutA ⟨stblk, hstb0, hsz⟩ (fd := ⟨"distcode", 128, .ptr codeConstTy, 8, 8⟩)
+      (by zlib_schema_field_tac) (Or.inl (by decide))).trans hdc98)
   intro mode hmd
   rw [hmode2] at hmd; injection hmd with hmd; subst hmd
   refine ⟨fun h => absurd h (by decide), fun _ => ⟨nl, nd, h + 1, lb, cnt, hnl2, hnd2, hhv2, hlb2,
-    b1, b2, b3, b4, by omega, b6, hct2, hcnt, fun i hi => ?_⟩, fun h => absurd h.1 (by decide)⟩
+    b1, b2, b3, b4, by omega, b6, hct2, hcnt, hdc2, fun i hi => ?_⟩, fun h => absurd h.1 (by decide)⟩
   by_cases hih : i = h
   · subst hih; exact ⟨v, hrd, hv⟩
   · obtain ⟨w, hw, hwb⟩ := hlens i (by omega)

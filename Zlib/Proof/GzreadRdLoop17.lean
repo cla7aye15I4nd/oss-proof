@@ -1,6 +1,5 @@
 import Zlib.Proof.GzreadRdLoop16
 import Zlib.Proof.GzreadLookVC23
-import Zlib.Proof.GzreadLookInitOk
 
 /-! # `gz_read` loop: the five-way dispatch `gzrdS5` reduced to one obligation per arm
 (`Zlib.Proof.GzreadRdLoop17`) -/
@@ -8,6 +7,11 @@ import Zlib.Proof.GzreadLookInitOk
 namespace Zlib.Proof.GzreadRd
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
+
+theorem gzrd_shl1_toNat {w : Nat} (h : w < 2 ^ 31) : ((BitVec.ofNat 32 w) <<< (1 : Nat)).toNat = 2 * w := by
+  rw [BitVec.toNat_shiftLeft, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), Nat.shiftLeft_eq, Nat.pow_one,
+    Nat.mod_eq_of_lt (by omega)]
+  omega
 
 /-- `x.have = 0` and not `eof ∧ avail_in = 0`. -/
 abbrev GzrdNoData (tags : TypeEnv) (m : Mem) (gz : BlockId) : Prop :=
@@ -107,7 +111,7 @@ theorem gzrd_read_s5 {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     refine ⟨by decide, ?_⟩
     rw [show (valIntNum IntKind.i32 (BitVec.ofInt IntKind.i32.bits 1)).toNat = 1 from by decide]
     refine vcBinary_u32_u32_lt_look rfl rfl ?_
-    erw [Zlib.Proof.Gzread.gzr_shl1_toNat hszlt]
+    erw [gzrd_shl1_toNat hszlt]
     have hpos0 : 0 < size := Nat.pos_of_ne_zero (fun hz => hh0 (hs0 hz))
     by_cases hlt2 : r.toNat < 2 * size
     · rw [show Sem.cmpOrd .lt (r.toNat : Int) ((2 * size : Nat) : Int) = true by simp [Sem.cmpOrd]; omega]

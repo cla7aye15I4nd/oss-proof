@@ -24,7 +24,8 @@ def GzLookPrefix (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem)
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "skip" ∧
   readNatField? prog.tags m1 (.ptr gw1.gzBid 0) "gzFile_s" "have" = some 0 ∧
   readNatField? prog.tags m1 (.ptr gw1.gzBid 136) "z_stream_s" "avail_in" = some 0 ∧
-  os1.readBudget = os.readBudget
+  os1.readBudget = os.readBudget ∧
+  readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0
 
 theorem gzLookPostW_prefix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 m2 : Mem} {os os1 os2 : OSState} {gw gw1 gw2 : GzWitness} {r : BitVec 32}
@@ -32,10 +33,10 @@ theorem gzLookPostW_prefix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (P : GzLookPrefix prog gEnv m0 os0 m os gw m1 os1 gw1)
     (W : GzLookPostW prog gEnv m0 os0 m1 os1 gw1 r gw2 m2 os2) :
     GzLookPostW prog gEnv m0 os0 m os gw r gw2 m2 os2 := by
-  obtain ⟨S1, I1, p1, s1, h1, a1, b1⟩ := P
-  obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10⟩ := W
+  obtain ⟨S1, I1, p1, s1, h1, a1, b1, z0⟩ := P
+  obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, _⟩ := W
   refine ⟨w1, fun hi => w2 (I1 hi), w3.trans p1, w4.trans s1, fun _ hr => ?_, fun _ hr hh => ?_,
-    fun rb hb => w7 rb (b1.trans hb), fun hb => w8 (b1 ▸ hb), frozenGzReadStepPost_trans hown S1 w9, fun hr => ?_⟩
+    fun rb hb => w7 rb (b1.trans hb), fun hb => w8 (b1 ▸ hb), frozenGzReadStepPost_trans hown S1 w9, fun hr => ?_, w11, Or.inr z0⟩
   · rcases w1 with h | h
     · rw [h] at hr; exact absurd hr (by decide)
     · exact w5 h1 h

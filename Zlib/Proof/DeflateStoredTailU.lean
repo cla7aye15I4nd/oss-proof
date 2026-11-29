@@ -157,7 +157,8 @@ theorem dsTailSlideAVC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     by unfold readNatField? at hwz ⊢; rw [sh2.readField?_unchanged2 hcs rfl (by simp)]; exact hwz,
     ?_, ?_, fun fld hf1 hf2 => sh2.readField?_unchanged2 hcs rfl (by simp [hf1, hf2]),
     (ds_memMut_widen hmut1 (Nat.zero_le _) (by decide)).trans (ds_memMut_widen hmut2 (Nat.zero_le _) (by decide)),
-    hwb2, hbp, hsz, hle, fun j hj => hbytes _ (hjb j hj)⟩
+    hwb2, hbp, hsz, hle, fun j hj => hbytes _ (hjb j hj),
+    ⟨m1, ds_memMut_widen hmut1 (by decide) (by decide), ds_memMut_widen hmut2 (by decide) (by decide)⟩⟩
   · unfold readNatField?; rw [hrfS]
     simp only [bind, Option.bind, ofIntCast, show (!IntKind.u32.signed) = true from rfl, ↓reduceIte]
     exact congrArg some ((ds_u32_subcast2 _ _ (by rw [hssT, hwsT]; exact hwle)).trans (by rw [hssT, hwsT]))

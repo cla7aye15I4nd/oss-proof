@@ -1,6 +1,7 @@
 import Zlib.Proof.DeflateStoredBodyA3P
 import Zlib.Proof.DeflateStoredTailX
 import Zlib.Proof.DeflateStoredTailZ
+import Zlib.Proof.DeflateStoredSlideH
 import Zlib.Proof.DeflateStoredTail1
 
 /-!
@@ -113,22 +114,36 @@ the window `ds_fill_call_vc`/`ds_fill_pre`, `strstart += have`, `insert += MIN(.
 (slide statement shapes; the shared slide copy `ds_slide_cpy_stmt` (also for A1's slide, via
 `ds_memcpy_pre_same`); `block_start -= w_size; strstart -= w_size;` `dsTailSlideAVC_holds`).
 
+Tenth round: `DsTailFillEndOk` proved (`DeflateStoredTailX`: `dsTailFillEndOk_holds`). `DsTailA1aVC` proved:
+`DeflateStoredTailY` (statements: `ds_aa_cpy_stmt` (the `zmemcpy` from `next_in - w_size`), `ds_aa_input`
+(the consumed input is readable), `dsTailA1aVC_of`, state `DsAa4`, `ds_tailSt_two`) and `DeflateStoredTailZ`
+(`dsTailA1aEndOk_holds`: `ds_aa_inv` (`ds_inv_setA1` with old reads from the invariant), `ds_typedCell_mm`,
+`ds_aa_bytes`, `ds_tuple1_a1a`). Correction: the `DsC1B`/`DsC1C` clause `have < avail_in → block_start < w_size`
+was too strong (false after a slide entered with `block_start = strstart = window_size`); it is now
+`block_start ≤ w_size`, which is all `ds_fe_arith` needs. `DeflateStoredSlideB` (`ds_slidOnce_of_vpc`:
+`ValidPrevChain` + strict head at `strstart` give `SlidOnceValid` at `strstart - w_size` for any clamped
+`insert`, i.e. the `matches` 0 → 1 case; `ds_inv_setSl`: `ds_inv_setA1` for `matches ≠ 0`; statement
+helpers `ds_stField_postInc_u32`, `ds_addEq_u32_stmt`, `ds_rf_mm`), `DeflateStoredSlideC` (`ds_slB_rest`) and
+`DeflateStoredSlideD` (`dsTailSlideBVC_of`: the three statements proved, state `DsSlB3`).
+
 Remaining named obligations (the only hypotheses of `deflateStoredSpec2` / `deflateStoredSpec`):
-* `DsTailA1aVC` (A1 sub-segment a, `used >= w_size`: `matches = 2; zmemcpy(window, next_in - w_size, w_size);
-  strstart = w_size; insert = strstart;`) and `DsTailA1bcVC` (sub-segments b and c: the conditional slide
-  (reuse `ds_slide_cpy_stmt`), `zmemcpy(window + strstart, next_in - used, used)`, `strstart += used`,
-  `insert += ...`), both from `DsA1Pre` to `DsA1Q`.
-* `DsTailSlideBVC` (C1 slide end: `if (matches < 2) matches++; have += w_size; if (insert > strstart) insert =
-  strstart;` and the block exit, from `DsSl3` (after the proved copy) to `DsC1B`): the invariant after the slide
-  (window bytes moved, `strstart`/`block_start` down by `w_size`; the level-0 head clause becomes
-  `SlidOnceValid` when `matches` goes 0 → 1), `DsTupleProg` (conserved), `DsTailSt`.
-* `DsTailFillEndOk` (pure: `DsFill3` → `DsHwPre (DsTailD ...)` after the block exit): `DsTailSt` across
-  `read_buf` (input accounting: `next_in` advanced by `have`), invariant after `strstart`/`insert` changes,
-  `DsFillFacts`, `DsTupleProg` (input moved into the window: conserved).
+* `DsTailA1bcVC` (A1 sub-segments b and c, `used < w_size`: the conditional slide (reuse `ds_slide_cpy_stmt`,
+  `ds_inv_setSl`, `ds_slidOnce_of_vpc`), `zmemcpy(window + strstart, next_in - used, used)`, `strstart += used`,
+  `insert += MIN(used, w_size - insert)`), from `DsA1Pre` to `DsA1Q` (pattern: `DeflateStoredTailY`/`Z`).
+* `DsTailSlideBEndOk` (pure: `DsSlB3` → `DsC1B` after the block exit): `DsTailSt` across the slide (needs a
+  three-step variant of `ds_tailSt_two`: state, window, state), the invariant through `ds_inv_setSl` (head/prev
+  untouched; window bytes below `high_water` initialized: `[0, strstart)` from the copy, the rest unchanged;
+  `high_water` not adjusted), `DsTupleProg` (conserved: `strstart - block_start` unchanged), `have = window_size -
+  strstart`. `DsSl2` now also records the two slide writes as separate field ranges (152..160, 172..176), and
+  `DeflateStoredSlideE` has the frame lemma `ds_tailSt_three` (state, window, state). Still missing: the
+  `readField?` frame across `matches++` (its post is a raw `MemMutRange 5928 5932` + `readVal`; build a
+  `StructAt` for `vals.set "matches" _` and use `SymHeap2.step_writeField2`), and the memcpy byte facts via
+  `memcpy_post_facts` (source bytes from `DsSl2`'s initialized window range).
 * `DsTailEmitEndOk` (pure: `DsTailG3` → `DsTailE` after the block exit): `DsTailSt` across `_tr_stored_block`,
   `block_start += len` and `flush_pending` (output accounting), `DeflateRestSlack`, and `DsRetFacts` for
   `last ? finish_started : need_more` (`finish_started → avail_out = 0` and the `need_more` clause need the
-  loop's break facts `StoredBreakFacts` carried through the tail; the tuple decreases by `len`).
+  loop's break facts `StoredBreakFacts` carried through the tail, i.e. a new `DsTailB` component; the tuple
+  decreases by `len`).
 
 Precondition: `DeflateStoredPre2 = DeflateStoredPre ∧ ∃ stBid flush, args = [.ptr stBid 0, .int .i32 flush] ∧
 DsAccOk prog.tags m stBid`. After the consolidated spec pass S1 (`last_flush ≠ -2`) and S2 (`sym_next = 0`,
@@ -157,7 +172,6 @@ see S1-S3 in `Zlib.Proof.DeflateStoredSpec`. -/
 noncomputable def deflateStoredSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hA1bc : DsTailA1bcVC h userExt)
-    (hSB : DsTailSlideBVC h userExt)
     (hEnd : DsTailEmitEndOk prog gEnv m0 os0)
     :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_stored
@@ -166,7 +180,7 @@ noncomputable def deflateStoredSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     (dsBodyBVC_of (dsBodyB2VC_of (dsBodyB3VC_of (dsBodyB4VC_of (dsBodyB5VC_of (dsReadPreVC_holds h)
       (dsBodyB6VC_of (dsIterMemVC_of (dsIterStateVC_of (dsIterLoopVC_holds h)))))))))
     (dsTailVC_of (dsTail2VC_of (dsTailAVC_of (dsTailA1VC_of (dsTailA1aVC_of dsTailA1aEndOk_holds) hA1bc (dsTailA1dVC_holds h userExt) (dsTailNoUsedOk_holds h))) (dsTailBVC_of (dsTailT4VC_of (dsBlockDoneVC_holds h)))
-      (dsTailCVC_of (dsTailC1VC_of (dsTailSlideVC_of (dsTailSlideAVC_holds h userExt) hSB) (dsTailFillVC_of (dsTailFill2VC_of (dsTailFillEndOk_holds h))) (dsTailNoFillOk_holds h)) (dsTailC2VC_of (dsTailC2aVC_of (dsTailC2bVC_of (dsTailThenVC_of (dsTailEmitVC_of (dsTailEmit2VC_of (dsTailEmit3VC_of dsTailFlushPreOk_holds hEnd)))) (dsTailElseOk_of (dsTailElseReadyOk_of dsTailElseTupleOk_holds))))))))
+      (dsTailCVC_of (dsTailC1VC_of (dsTailSlideVC_of (dsTailSlideAVC_holds h userExt) (dsTailSlideBVC_of (dsTailSlideBEndOk_holds h))) (dsTailFillVC_of (dsTailFill2VC_of (dsTailFillEndOk_holds h))) (dsTailNoFillOk_holds h)) (dsTailC2VC_of (dsTailC2aVC_of (dsTailC2bVC_of (dsTailThenVC_of (dsTailEmitVC_of (dsTailEmit2VC_of (dsTailEmit3VC_of dsTailFlushPreOk_holds hEnd)))) (dsTailElseOk_of (dsTailElseReadyOk_of dsTailElseTupleOk_holds))))))))
 
 /-- Mismatch S3 as one named precondition clause: the `z_stream` accumulators are initialized. -/
 def DsStoredS3 (prog : Prog) (m : Mem) (args : List Val) : Prop :=
@@ -177,12 +191,11 @@ def DsStoredS3 (prog : Prog) (m : Mem) (args : List Val) : Prop :=
 noncomputable def deflateStoredSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hA1bc : DsTailA1bcVC h userExt)
-    (hSB : DsTailSlideBVC h userExt)
     (hEnd : DsTailEmitEndOk prog gEnv m0 os0)
     :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_stored
       (fun m os args => DeflateStoredPre prog gEnv m0 os0 m os args ∧ DsStoredS3 prog m args)
       (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  deflateStoredSpec2 h userExt hA1bc hSB hEnd
+  deflateStoredSpec2 h userExt hA1bc hEnd
 
 end Zlib.Proof

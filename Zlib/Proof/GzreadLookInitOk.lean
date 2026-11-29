@@ -73,7 +73,7 @@ theorem gzr_lookInitObl10_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   obtain ⟨mA, hsA, hmA, hmA5, hz5⟩ := hS
   have hro : ROExt m5 (gzLookVerMem m5 hsz vb hle base) := (gzL_verStr_alloc (base := base) hle hsz).1
   generalize gzLookVerMem m5 hsz vb hle base = mV at hro hpo
-  obtain ⟨⟨hos', hlib', sP, wb, sSz, vP, r', hargs, hret, hstkI, hcase⟩, sP2, mrI, mbI, alI, hhd, LE, htI, haI⟩ := hpo.1
+  obtain ⟨⟨hos', hlib', sP, wb, sSz, vP, r', hargs, hret, hstkI, hcase⟩, sP2, mrI, mbI, alI, hhd, LE, htI, haI⟩ := hpo.1.1
   simp only [gzLookInit2Args, List.cons.injEq, and_true] at hargs
   obtain ⟨hsP, hwb, hvP, _⟩ := hargs
   subst hsP; cases hret
@@ -353,6 +353,6 @@ theorem gzr_lookInitObl10_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   have e := GzStateInvBase.gzr_witness_unique hst'.2.1 hstep.2.1 hgz' hst'.2.2.1
   subst e
   exact ⟨F, fun _ => hinvF true, by unfold readIntField?; rw [hGF "pos"],
-    by unfold readIntField?; rw [hGS "skip" (by decide) (by decide) (by decide) (by decide)], hhave', hAI, rfl⟩
+    by unfold readIntField?; rw [hGS "skip" (by decide) (by decide) (by decide) (by decide)], hhave', hAI, rfl, hs0⟩
 
 end Zlib.Proof.Gzread

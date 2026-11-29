@@ -157,6 +157,7 @@ theorem gzr_lookAt_of_copy {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     by unfold readIntField?; rw [hGS "skip" (by decide) (by decide) (by decide) (by decide) (by decide)],
     fun _ h1 => absurd h1 (by decide), fun _ _ hh => absurd (hh.symm.trans hhow) (by decide),
     fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, F, fun _ => ⟨sz, 1, hszF', gzr_size_ge8 hstep.2.1 hszF hpos, hhow,
-      Or.inr (Or.inl rfl), fun h2 => absurd h2 (by decide), fun _ => hAI⟩⟩
+      Or.inr (Or.inl rfl), fun h2 => absurd h2 (by decide), fun _ => hAI⟩, fun h1 => absurd h1 (by decide),
+      Or.inl (gzr_natField_eq (hGS "size" (by decide) (by decide) (by decide) (by decide) (by decide)))⟩
 
 end Zlib.Proof.Gzread

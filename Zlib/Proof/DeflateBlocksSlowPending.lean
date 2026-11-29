@@ -678,7 +678,7 @@ theorem slowPendingLit_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨vbf, hbf⟩ := hB s0 s2 hbrk
   obtain ⟨r, stk, m, os⟩ := s2
   have hbrk' := hbrk
-  obtain ⟨hos, hstk, hregs, stBid', flush', sbS, soffS, hl1', hl2', hpre, hcomp, hlk0, hstrm0, hai0, hfl0, hext⟩ :=
+  obtain ⟨hos, hstk, hregs, stBid', flush', sbS, soffS, hl1', hl2', hpre, hcomp, hlk0, hstrm0, hai0, hfl0, hext, _⟩ :=
     hbrk'
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,

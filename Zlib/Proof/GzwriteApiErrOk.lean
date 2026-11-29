@@ -15,7 +15,7 @@ abbrev gzwaErrOkStmt : AnnStmt :=
 theorem gzwa_errOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) {contracts : ContractEnv}
     (hlu_e : contracts "gz_error" = some (gz_errorCoreSpec h userExt).spec.toCallContract)
-    {retTy : CTy} {k : ContPost} {R : RegEnv} {r1 : AnnStmt} {rest : List AnnStmt} {m : Mem} {os : OSState} {gw : GzWitness}
+    {retTy : CTy} {k : ContPost} {R : RegEnv} {stk : Env} {r1 : AnnStmt} {rest : List AnnStmt} {m : Mem} {os : OSState} {gw : GzWitness}
     (hR : R.lookup "state" = some (.ptr gw.gzBid 0, .typedef "gz_statep" (.ptr gzStateAnonTy)))
     (hRe : R.lookup "gz_error" = none)
     (hlib : LibGlobalsOk prog gEnv m0 os0 m os) (hinv0 : GzStateInv prog.tags gEnv m gw)
@@ -25,9 +25,10 @@ theorem gzwa_errOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       FrozenGzWriteStepPost prog gEnv m0 os0 m os gw m3 os { gw with msg? := none } →
       readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some 0 →
       vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv retTy k
-        { regs := R, stack := [], mem := m3, os := os } (r1 :: rest)) :
+        { regs := R, stack := stk, mem := m3, os := os } (r1 :: rest))
+    (hSe : List.lookup "gz_error" stk = none := by rfl) :
     vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv retTy k
-      { regs := R, stack := [], mem := m, os := os } (gzwaErrOkStmt :: r1 :: rest) := by
+      { regs := R, stack := stk, mem := m, os := os } (gzwaErrOkStmt :: r1 :: rest) := by
   have hgz_inv := hinv0
   rcases hgz_inv with ⟨hnd, hgz_blk, ⟨plen, ⟨pblk, hpb_m, hpk_m, hpp_m, _, _⟩, hplen_m, hpath_f⟩, hmsg_m,
     mode, _, size, want, _, _, past, _, _, skip, err, xHave, xPos, f1, _, f3, f4, _, _, f7, _, _, f10, f11, f12, f13,
@@ -42,7 +43,7 @@ theorem gzwa_errOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have ⟨h1, h2⟩ := List.nodup_cons.mp hnd; have ⟨h3, _⟩ := List.nodup_cons.mp h2
     exact ⟨fun he => h1 (by simp [he]), fun he => h3 (by simp [he])⟩
   rw [vcStmtListGen_cons_mk]; unfold vcStmtGen; unfold vcExprDiscard; unfold vcExprR; unfold vcExprR
-  simp only [hRe]
+  simp only [hRe, hSe]
   dsimp only [List.lookup, CTy.unqual, String.reduceBEq, ↓reduceIte]
   refine vcVarCont_fnProto h (by decide) (by decide) h.prog_fnProtos_gz_error ?_; (try dsimp only [CTy.unqual]); rw [hlu_e]
   refine ⟨(gz_errorCoreSpec h userExt).sym_eq, (gz_errorCoreSpec h userExt).retTy_eq.symm,

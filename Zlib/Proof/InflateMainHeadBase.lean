@@ -365,7 +365,8 @@ def HdrFieldsStep (sf sf' : IfFields) : Prop :=
   16180 ≤ sf'.mode.toNat ∧ sf'.mode.toNat ≤ 16211 ∧
   ¬ (16197 ≤ sf'.mode.toNat ∧ sf'.mode.toNat ≤ 16205) ∧
   (sf'.wbits = sf.wbits ∨ (sf.wbits = 0 ∧ 8 ≤ sf'.wbits.toNat ∧ sf'.wbits.toNat ≤ 15)) ∧
-  (16181 ≤ sf'.mode.toNat ∧ sf'.mode.toNat ≤ 16208 → 8 ≤ sf'.wbits.toNat)
+  (16181 ≤ sf'.mode.toNat ∧ sf'.mode.toNat ≤ 16208 → 8 ≤ sf'.wbits.toNat) ∧
+  sf'.mode.toNat ≠ 16180
 
 /-- G11: the shared transfer lemma the header modes need (proved in `InflateMainHeadInv`). -/
 def IfInvStep (ctx : IfCtx) : Prop :=

@@ -152,6 +152,185 @@ theorem dbG2_lmPost_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       ((hrv 180 _ (by omega) (fun j hj hP => by have := hu32 j hj; omega)).trans rd180),
     hlk1, hlk32⟩
 
+/-- G7: the `longest_match` distance carried past the slow `longest_match` block (only when the
+result beats `prev_length`, exactly the frozen post's `prevLen < r` clause). -/
+def dbG7_LmDist (prog : Prog) (m m6 : Mem) (stBid : BlockId) (ss ml ml6 : Nat) : Prop :=
+  ∀ ms6, Sem.readVal prog.tags m6 stBid (Int64.ofNat 176) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ms6)) →
+    3 ≤ ml6 → ml < ml6 →
+    ∀ ws, readNatField? prog.tags m (.ptr stBid 0) "internal_state" "w_size" = some ws →
+      1 ≤ (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ∧
+      (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ≤ ws - 262
+
+theorem dbG7_bvdist {ss ms : Nat} (h1 : ms < ss) (h2 : ss + 1 < 2 ^ 32) :
+    (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms).toNat = ss - ms := by
+  have h3 : BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms = BitVec.ofNat 32 (ss - ms) := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.reducePow]
+    omega
+  rw [h3, BitVec.toNat_ofNat]
+  omega
+
+/-- `dbQ5_SlowLmPostObl` with the distance (`dbG7_LmDist`) added to its conclusion. -/
+def dbG7_SlowLmPostOblD (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (K : ContPost) (L : Nat) (s0 : SymState) (r r' : RegEnv) (m m3 m5 : Mem) (os : OSState) (n : Nat)
+    (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv : Nat),
+    dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
+    ∀ (v : BitVec 32) (m4 m5' m6 : Mem) (ml6 : Nat),
+    FrozenLongestMatchPost prog gEnv m0 os0 m5 os [.ptr stBid 0, .int .u32 (BitVec.ofNat 32 hv)] (.int .u32 v) m4 os →
+    BlkMut m4 m5' stBid (fun i => 160 ≤ i ∧ i < 160 + 4) →
+    Sem.readVal prog.tags m5' stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 v) →
+    ((m6 = m5' ∧ ml6 = v.toNat) ∨
+      (BlkMut m5' m6 stBid (fun i => 160 ≤ i ∧ i < 160 + 4) ∧
+        Sem.readVal prog.tags m6 stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 2)) ∧
+        ml6 = 2)) →
+    ∃ ma6, dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 ∧ dbG7_LmDist prog m m6 stBid ss ml ml6
+
+theorem dbG7_lmPostD_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (hBF : DeflateBlocks.dbM18_LmByteFrame prog gEnv m0 os0) :
+    dbG7_SlowLmPostOblD prog gEnv m0 os0 := by
+  intro K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hc v m4 m5' m6 ml6 hpost hbm hrd hadj
+  obtain ⟨ma6, hpl⟩ := dbG2_lmPost_holds h hBF K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hc
+    v m4 m5' m6 ml6 hpost hbm hrd hadj
+  refine ⟨ma6, hpl, ?_⟩
+  intro ms6 r176 h3 hlt ws hws
+  have hok := internalStateLayoutOK_of_init h
+  have hbm54 : BlkMut m5 m4 stBid (fun i => 176 ≤ i ∧ i < 180) := hBF m5 os stBid _ v m4 hpost
+  obtain ⟨sb, soff, dw, sblk, s5, hst, hinv, hsb0, hs5, hme, hhv32, hrf, hrv⟩ := dbC3_ctx_frame h hc
+  subst hst
+  obtain ⟨_, _, _, _, _, _, hlk, hss, hml, _, _, _, _, _, _, hrd184, _, _, _⟩ := hc
+  rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨wbits, wsize, wmask, winSize, r1, r2, r3, r4, b1, b2, b3, b4, b5,
+    r5, hwh, r6, hpbR, hpba, _, hhash, _, _, _, _, ssS, _, lkS, _, _, _, _, _, _, _, hwS, wblk,
+    _, _, _, _, q5, _, q7, _, _, _, _, _, _, _, q15, _, c2, c3, c4, _⟩
+  have e5 : ssS = ss := Option.some.inj (q5.symm.trans hss)
+  have e7 : lkS = look := Option.some.inj (q7.symm.trans hlk)
+  subst ssS lkS
+  have hpw : 2 ^ wbits ≤ 2 ^ 15 := Nat.pow_le_pow_right (by decide) b2
+  have ews : ws = wsize := Option.some.inj (hws.symm.trans r2)
+  subst ws
+  have hmlb : ml ≤ 258 := by
+    rcases hinv.1.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, mlS, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+      _, q2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, cml, _⟩
+    have := Option.some.inj (q2.symm.trans hml); subst this; exact cml
+  -- the callee post
+  obtain ⟨⟨_, _, sPtr, curMatch, strmPtr, dw', wsizeP, strstartP, lookahead, prevLen, ms', rr, hargs, hsp, hret, _,
+    _, _, hwsP, hssP, _, hplP, hms', _, _, hdistP, _⟩, _⟩ := hpost
+  have esp : sPtr = .ptr dw.stBid 0 := by
+    simp only [List.cons.injEq] at hargs; exact hargs.1.symm
+  subst esp
+  have erv : v = rr := by cases hret; rfl
+  subst erv
+  have hnat : ∀ fld, fld ∉ (["match_length", "prev_match", "prev_length", "ins_h"] : List String) →
+      readNatField? prog.tags m5 (.ptr dw.stBid 0) "internal_state" fld =
+        readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld := fun fld hf => by
+    unfold readNatField?; rw [hrf fld hf]
+  have ewP : wsizeP = wsize := Option.some.inj (hwsP.symm.trans ((hnat _ (by decide)).trans r2))
+  have esP : strstartP = ss := Option.some.inj (hssP.symm.trans ((hnat _ (by decide)).trans hss))
+  subst ewP esP
+  have hplN := readNatField?_of_readVal_u32_bl hok (fld := "prev_length")
+    (fd := ⟨"prev_length", 184, .typedef "uInt" (.int .u32), 4, 4⟩) rfl rfl hrd184 (by omega)
+  have epl : prevLen = ml := Option.some.inj (hplP.symm.trans hplN)
+  subst epl
+  -- the adjustment: `3 ≤ ml6` forces the no-adjust branch, `ml6 = rr`
+  rcases hadj with ⟨rfl, rfl⟩ | ⟨_, _, rfl⟩
+  · obtain ⟨hd1, hd2⟩ := hdistP hlt
+    -- `match_start` at `m6 = m5'`
+    obtain ⟨_, h1⟩ := readVal_u32_of_readNatField?_schema hok rfl
+      (fd := ⟨"match_start", 176, .typedef "uInt" (.int .u32), 4, 4⟩) rfl rfl hms'
+    have h4 : Sem.readVal prog.tags m4 dw.stBid (Int64.ofNat 176) (.int .u32) =
+        some (.int .u32 (BitVec.ofNat 32 ms')) := by simpa [Sem.readVal, CTy.unqual] using h1
+    obtain ⟨s4, hs4, _⟩ := hbm54.blkRel s5 hs5
+    have h5 : Sem.readVal prog.tags m6 dw.stBid (Int64.ofNat 176) (.int .u32) =
+        some (.int .u32 (BitVec.ofNat 32 ms')) := by
+      rw [hbm.readVal_nat_unchanged hs4 (by omega) (fun j hj hP => by
+        rw [sizeofTy_int] at hj; dsimp only [IntKind.bytes, IntKind.bits] at hj; omega)]
+      exact h4
+    have ebv : BitVec.ofNat 32 ms6 = BitVec.ofNat 32 ms' := by
+      exact eq_of_heq (Val.int.inj (Option.some.inj (r176.symm.trans h5))).2
+    rw [ebv, dbG7_bvdist (by omega) (by omega)]
+    exact ⟨hd1, hd2⟩
+  · exact absurd h3 (by decide)
+
+/-- `dbP6_SlowLmBlockVCS` whose continuation also receives `dbG7_LmDist`. -/
+def dbG7_SlowLmBlockVCSD (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
+    (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
+    (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat) : Prop :=
+  ∀ (K : ContPost) (L : Nat) (s0 : SymState) (r r' : RegEnv) (m m3 m5 : Mem) (os : OSState) (n : Nat)
+    (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv : Nat),
+    dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
+    (∀ m6 ml6 ma6, dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → dbG7_LmDist prog m m6 stBid ss ml ml6 →
+      vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
+        (dbP6_KB K L) (SymState.mk r' [] m6 os) [slowBodyAt 6 prog gEnv m0 os0 insInv insMeas]) →
+    vcStmtListGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
+      (dbP6_KB K L) (SymState.mk r' [] m5 os)
+      [slowBodyAt 5 prog gEnv m0 os0 insInv insMeas, slowBodyAt 6 prog gEnv m0 os0 insInv insMeas]
+
+theorem dbG7_slowLmBlockD_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
+    (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
+    {insInv : SymState → Nat → SymState → Prop} {insMeas : SymState → Nat}
+    (hF : dbQ5_SlowLmFacts prog gEnv m0 os0) (hP : dbQ5_SlowLmPreObl prog gEnv m0 os0)
+    (hQ : dbG7_SlowLmPostOblD prog gEnv m0 os0) (hR : dbB4_SlowLmMidReads prog gEnv m0 os0) :
+    dbG7_SlowLmBlockVCSD prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
+  intro K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hctx hpost
+  have hok := internalStateLayoutOK_of_init h
+  obtain ⟨ws, mlz, stg, r_ss, r_ws, r_mlz, r_pl, r_stg, hss, hws, hhv, ma6, hskip⟩ :=
+    hF K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hctx
+  have hctx' := hctx
+  obtain ⟨hl1, _, hr0, _, _, hmid, _, _, _, _, _, _, hhh, hr', _⟩ := hctx'
+  have hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hmid.2.2.1 "s" (by decide)).trans hl1
+  have hs_r' : r'.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hr' "s" (by decide)).trans hs_r
+  have hlm : r'.lookup "longest_match" = none :=
+    (hr' _ (by decide)).trans ((hmid.2.2.1 _ (by decide)).trans (by rw [hr0]; rfl))
+  rw [vcStmtListGen_cons_mk, dbQ5_shape5, vcStmtGen_ifStmt_none_mk]
+  refine dbB4_guard_vc h hs_r' hhh r_ss r_ws r_pl r_mlz hss hws hhv (fun b hb => ?_)
+  refine vcBranch_ite_fb (fun hbt => ?_) (fun _ => ?_)
+  · obtain ⟨hv0, hg⟩ := hb hbt
+    rw [vcStmtGen_block_cons_mk]
+    refine dbQ5_lm_call_vc h ffw ftfb ffp flm hs_r' hhh hlm
+      (hP K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv ws hctx hv0 r_ws hg)
+      (fun v m4 hpo m5' sblk hsb hrw hsz hba hbm hrd => ?_)
+    obtain ⟨msv, stg', r_stg', r_ss', r_ms'⟩ :=
+      hR K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hctx v m4 m5' hpo hbm hrd
+    have hmlN := readNatField?_of_readVal_u32_bl hok (fld := "match_length")
+      (fd := ⟨"match_length", 160, .typedef "uInt" (.int .u32), 4, 4⟩) rfl rfl
+      (show Sem.readVal prog.tags m5' stBid (Int64.ofNat 160) (.int .u32) =
+          some (.int .u32 (BitVec.ofNat 32 v.toNat)) by rw [hrd, BitVec.ofNat_toNat, BitVec.setWidth_eq]) v.isLt
+    obtain ⟨_, r_ml'⟩ := readField?_u32_of_readNatField?_bl hok rfl (by deflate_schema_field_tac) rfl hmlN
+    obtain ⟨s1, hs1, hmeta, _⟩ := hbm.blkRel sblk hsb
+    rw [vcStmtListGen_singleton_mk, vcStmtGen_ifStmt_none_mk]
+    refine dbQ5_adjCond_vc h hs_r' r_ml' r_stg' r_ss' r_ms' (fun b2 => ?_)
+    refine vcBranch_ite_fb (fun _ => ?_) (fun _ => ?_)
+    · unfold dbQ5_adjSet
+      rw [vcStmtGen_block_cons_mk, vcStmtListGen_singleton_mk, vcStmtGen_expr_mk]
+      refine vc_stField_assign_gen (fld := "match_length") (tn := "uInt") (off := 160) (w := BitVec.ofNat 32 2)
+        (v := .int .i32 (BitVec.ofInt IntKind.i32.bits 2)) hs_r'
+        (fl_state_bl h (fd := ⟨"match_length", 160, .typedef "uInt" (.int .u32), 4, 4⟩) rfl) (by decide) (by decide)
+        hs1 (hmeta.2.2.1.trans hrw) (by rw [hmeta.1]; exact hsz) (by rw [hmeta.2.2.2.2]; exact hba)
+        (by first | rfl | decide)
+        (fun Kr hKr => by
+          rw [vcExprR_binary_mk, vcExprR_lit_mk, vcExprR_lit_mk]
+          dsimp only [Sem.ofIntCast]
+          exact vcBin_i32_arith (a := 3) (b := 1) (res := 2) (Or.inr (Or.inl ⟨rfl, by decide⟩)) rfl rfl rfl
+            (by decide) (by decide) (by decide) (by decide) (by decide) (hKr _))
+        (fun m6 hbm6 hrd6 => ?_)
+      obtain ⟨ma6', hpl, hd⟩ := hQ K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hctx v m4 m5' m6 2 hpo hbm hrd
+        (Or.inr ⟨hbm6, hrd6, rfl⟩)
+      try dsimp only
+      rw [SymState.exitBlock_self_bl _ rfl (show List.length ([] : Env) = 0 from rfl)]
+      try dsimp only
+      rw [SymState.exitBlock_self_bl _ rfl (show List.length ([] : Env) = 0 from rfl)]
+      exact hpost m6 2 ma6' hpl hd
+    · obtain ⟨ma6', hpl, hd⟩ := hQ K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hctx v m4 m5' m5' v.toNat
+        hpo hbm hrd (Or.inl ⟨rfl, rfl⟩)
+      try dsimp only
+      rw [SymState.exitBlock_self_bl _ rfl (show List.length ([] : Env) = 0 from rfl)]
+      exact hpost m5' v.toNat ma6' hpl hd
+  · exact hpost m5 2 ma6 hskip (fun _ _ h3 => absurd h3 (by decide))
+
+
 theorem dbG2_coreInsLazy {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId} {soff : Int64}
     {dw : DeflateWitness} {ss : Nat} {lvl : Int}
     (hc : DeflateStateInvCore tags gEnv m1 (.ptr sb soff) dw)
@@ -696,7 +875,11 @@ def dbG2_SlowElseChainW (prog : Prog) (m m6 : Mem) (stBid : BlockId) (look ss : 
     BlkMut m5 m6 stBid (fun i => (160 ≤ i ∧ i < 164) ∨ (176 ≤ i ∧ i < 180)) ∧
     Sem.readVal prog.tags m6 stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ml6)) ∧
     Sem.readVal prog.tags m6 stBid (Int64.ofNat 176) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ms6)) ∧
-    (3 ≤ ml6 → ml6 ≤ look)
+    (3 ≤ ml6 → ml6 ≤ look) ∧
+    pl ≤ 258 ∧ ml6 ≤ 258 ∧
+    (3 ≤ ml6 → ∀ ws, readNatField? prog.tags m (.ptr stBid 0) "internal_state" "w_size" = some ws →
+      1 ≤ (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ∧
+      (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ≤ ws - 262)
 
 /-- The precise pre-state of the else arm. -/
 def dbG2_SlowElsePre2W (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (n : Nat)
@@ -776,7 +959,7 @@ theorem dbG2_slowArms_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (ffp : FlushPendingSpec2 prog gEnv m0 os0 userExt) (flm : LongestMatchSpecB prog gEnv m0 os0 userExt)
     {insInv : SymState → Nat → SymState → Prop} {insMeas : SymState → Nat}
-    (hLm : dbP6_SlowLmBlockVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
+    (hLm : dbG7_SlowLmBlockVCSD prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
     (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
     (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
     (hM : dbG2_SlowElseMemOblW prog gEnv m0 os0) :
@@ -788,7 +971,7 @@ theorem dbG2_slowArms_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hok := internalStateLayoutOK_of_init h
   have hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hmid.2.2.1 "s" (by decide)).trans hl1
   have hs_r' : r'.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hr' "s" (by decide)).trans hs_r
-  refine hLm K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hctx (fun m6 ml6 ma6 hpost => ?_)
+  refine hLm K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hctx (fun m6 ml6 ma6 hpost hdist => ?_)
   have hpost0 := hpost
   obtain ⟨hbm56, hml6, ⟨ms6, hms6⟩, hml6b, hml6258, hml258, hml6f, hplf, hmaf, ⟨sblk, hsb, hrw, hsz, hba⟩,
     hss6, hlk6, hlk1, hlk32⟩ := hpost
@@ -810,7 +993,7 @@ theorem dbG2_slowArms_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hchain : dbG2_SlowElseChainW prog m m6 stBid look ss :=
       ⟨hv, m3, m5, ml, ms, ml6, ms6, hins,
         hbm35.mono (fun i hi => by rcases hi with h1 | h1 | h1 <;> omega), hpl5, hpm5, hbm56, hml6, hms6,
-        hml6b⟩
+        hml6b, hml258, hml6258, fun h3 ws hws => hdist ms6 hms6 h3 (Nat.lt_of_not_le fun h' => hnp ⟨by omega, h'⟩) ws hws⟩
     have hh0 : ∃ v0, s0.regs.lookup "hash_head" = some (v0, ipTy) := ⟨.undef, by rw [hr0]; rfl⟩
     have hpre2 : dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss :=
       ⟨⟨hmid, hlk, hss, by rw [hL, hL'], hr', ⟨hv, m3, hins⟩, ⟨sblk, hsb, hrw, hsz, hba⟩, hss6, hlk6, hlk1, hlk32⟩,
@@ -874,8 +1057,8 @@ noncomputable def dbG2_deflateSlowSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {o
   dbD1_toFrozenPreSlow h
     (deflateSlowSpec_closedS7 h userExt insInv insMeas hH hfw
       (dbG2_slowArms_of h userExt _ _ _ _
-        (dbQ5_slowLmBlock_of h userExt _ _ _ _ (dbC3_lmFacts_holds h) (dbG2_lmPre_holds h)
-          (dbG2_lmPost_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) (dbC3_midReads_holds h))
+        (dbG7_slowLmBlockD_of h userExt _ _ _ _ (dbC3_lmFacts_holds h) (dbG2_lmPre_holds h)
+          (dbG7_lmPostD_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) (dbC3_midReads_holds h))
         hPrev hMa hM) hB
       (dbP5_slowPendingFull_of h userExt _ _ _ _ hB))
 

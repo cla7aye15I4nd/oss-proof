@@ -11,7 +11,8 @@ set_option maxRecDepth 200000
 structure GzrdReadArms (strict : Bool) (prog : Prog) (contracts : ContractEnv) (gEnv : Env) (m0 : Mem)
     (os0 : OSState) : Prop where
   overflow : GzrdArmObl strict prog contracts gEnv m0 os0
-    (fun mR gw1 r => r = 0 ∧ ∃ xh, readNatField? prog.tags mR (.ptr gw1.gzBid 0) "gzFile_s" "have" = some xh ∧ xh ≠ 0)
+    (fun mR gw1 r => r = 0 ∧ (∃ xh, readNatField? prog.tags mR (.ptr gw1.gzBid 0) "gzFile_s" "have" = some xh ∧ xh ≠ 0) ∧
+      ∀ xPos, readIntField? prog.tags mR (.ptr gw1.gzBid 0) "gzFile_s" "pos" = some xPos → xPos = 2 ^ 63 - 1)
     (gzrdOverflowBlk :: gzrdS5 :: gzrdAcct)
   copy : GzrdArmObl strict prog contracts gEnv m0 os0
     (fun mR gw1 r => ∃ xh, readNatField? prog.tags mR (.ptr gw1.gzBid 0) "gzFile_s" "have" = some xh ∧ xh ≠ 0 ∧

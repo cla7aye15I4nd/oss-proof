@@ -293,8 +293,9 @@ def SlowBreakStateS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 s2
     readField? prog.tags s2.mem (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
     readNatField? prog.tags s2.mem (.ptr sb soff) "z_stream_s" "avail_in" = some 0 ∧
     flush.toInt ≠ 0 ∧
-    ∀ sb' soff' dw, dw.stBid = stBid → DeflateStateInv prog.tags gEnv s2.mem (.ptr sb' soff') dw →
-      SlowLazyExtra prog.tags s2.mem dw ∧ FastHeadBound prog.tags s2.mem dw
+    (∀ sb' soff' dw, dw.stBid = stBid → DeflateStateInv prog.tags gEnv s2.mem (.ptr sb' soff') dw →
+      SlowLazyExtra prog.tags s2.mem dw ∧ FastHeadBound prog.tags s2.mem dw) ∧
+    (∃ v, s2.regs.lookup "bflush" = some (v, .int .i32))
 
 /-- Narrowed: one iteration of the `deflate_slow` loop body from an invariant state. -/
 def SlowBodyVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)

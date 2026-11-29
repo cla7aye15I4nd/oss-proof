@@ -118,8 +118,10 @@ theorem gzw_comp_residualC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- **`gz_comp`** against `GzCompPostC`, from the termination hypothesis and the narrowed main hypothesis. -/
 noncomputable def gzCompSpecM {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    {PI : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) PI)
+    (hI : ∀ m os args rv m1 os1, PI m os args rv m1 os1 → FrozenGzInitPost prog gEnv m0 os0 m os args rv m1 os1)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
@@ -130,6 +132,6 @@ noncomputable def gzCompSpecM {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       (gzCompSpecs h userExt I D R).toContracts LI) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=
-  gzCompSpecWC h userExt I D R A0 A2 LI HT (fun m os gw flush hp => gzw_comp_residualC h _ _ LI HM m os gw flush hp)
+  gzCompSpecWC h userExt I hI D R A0 A2 LI HT (fun m os gw flush hp => gzw_comp_residualC h _ _ LI HM m os gw flush hp)
 
 end Zlib.Proof

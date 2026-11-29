@@ -128,6 +128,8 @@ theorem tl_codelens_head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv1 sv : I
     rw [hmd5] at hmd; injection hmd with hmd; subst hmd
     refine ⟨fun h => absurd h (by decide), fun _ => ⟨sf.nlen.toNat, sf.ndist.toNat, 0, L, count,
       rNL, rND, rHV, rLB, hnl1, hnl2, hnd1, hnd2, Nat.zero_le _, hL, hct5, hcnt,
+      tl_readField_st sa (fld := "distcode") (get := fun sf => sf.distcode) (by zlib_schema_field_tac)
+        (by simp [ifFieldTable]),
       fun i hi => absurd hi (Nat.not_lt_zero _)⟩, fun h => absurd h.1 (by decide)⟩
   have hkeep : ∀ (fld : String) {fd : FieldDesc}, inflateStateSchema.field? fld = some fd →
       TlKeep fd.off →

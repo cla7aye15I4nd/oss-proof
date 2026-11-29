@@ -136,7 +136,7 @@ theorem dapVC_of_tail1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rotate_left
   · rintro s' ⟨sb, soff, mc, rfl, hmu, hlibc, rfl⟩
     exact ht m mc os sb soff lv st hpre0 hmu hlibc
-  dsimp only [dapStmts, dapAnn, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
+  dsimp only [dapStmts, dapAnn, dapCfg, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
     annotateCStmtListAux, List.append_eq, List.cons_append, List.nil_append, List.take_succ_cons, List.take_zero]
   rw [vcStmtListGen_cons_mk]
   try simp only [List.contains_nil, Bool.false_eq_true, ↓reduceIte]

@@ -30,7 +30,7 @@ theorem lnInv_rebuild_back {ctx : IfCtx} {m m' : Mem}
     (hwinb : ∀ wb, ctx.iw.win? = some wb → m'.blocks wb = m.blocks wb)
     {mv : Nat}
     (hmode' : readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some mv)
-    (hmv : 16180 ≤ mv ∧ mv ≤ 16211)
+    (hmv : 16181 ≤ mv ∧ mv ≤ 16211)
     (hwb8 : 16181 ≤ mv ∧ mv ≤ 16208 → ∀ w,
       readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "wbits" = some w → 8 ≤ w)
     (hsc' : ∃ lb db nc nl nd hv : Nat,
@@ -63,7 +63,7 @@ theorem lnInv_rebuild_back {ctx : IfCtx} {m m' : Mem}
   have hk : ∀ {fd : FieldDesc}, (fd.off < 8 ∨ (12 ≤ fd.off ∧ fd.off < 120) ∨ fd.off = 8312 ∨ 8320 ≤ fd.off) →
       LnKeepB fd.off := fun h => h
   obtain ⟨bk', hb1, hb2, hb3⟩ := hback'
-  refine ⟨hst', hdisj, ?_, ?_, ?_, ?_, ?_, ⟨mv, hmode', hmv⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨hst', hdisj, ?_, ?_, ?_, ?_, ?_, ⟨mv, hmode', by omega, hmv.2, fun h16 => absurd h16 (by omega)⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     hnext', hcodes', hmodes'⟩
   · rw [hstrm "state" (by simp)]; exact hs_st
   · rw [hstrm "zalloc" (by simp)]; exact hs_za
@@ -134,7 +134,7 @@ theorem lnInv_rebuild_dec {ctx : IfCtx} {m m' : Mem}
     (hwinb : ∀ wb, ctx.iw.win? = some wb → m'.blocks wb = m.blocks wb)
     {mv : Nat}
     (hmode' : readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some mv)
-    (hmv : 16180 ≤ mv ∧ mv ≤ 16211)
+    (hmv : 16181 ≤ mv ∧ mv ≤ 16211)
     (hwb8 : 16181 ≤ mv ∧ mv ≤ 16208 → ∀ w,
       readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "wbits" = some w → 8 ≤ w)
     (hsc' : ∃ lb db nc nl nd hv : Nat,
@@ -173,7 +173,7 @@ theorem lnInv_rebuild_dec {ctx : IfCtx} {m m' : Mem}
       LnKeepD fd.off := fun h => h
   obtain ⟨len', off', ex', was', hrl', hro', hre', hrw'⟩ := hdec'
   obtain ⟨bk', hb1, hb2, hb3⟩ := hback'
-  refine ⟨hst', hdisj, ?_, ?_, ?_, ?_, ?_, ⟨mv, hmode', hmv⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨hst', hdisj, ?_, ?_, ?_, ?_, ?_, ⟨mv, hmode', by omega, hmv.2, fun h16 => absurd h16 (by omega)⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     hnext', hcodes', hmodes'⟩
   · rw [hstrm "state" (by simp)]; exact hs_st
   · rw [hstrm "zalloc" (by simp)]; exact hs_za

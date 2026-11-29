@@ -1,4 +1,5 @@
 import Zlib.Proof.GzreadRdReadVC4
+import Zlib.Proof.GzreadRdRoom
 
 /-! # `gz_read`: callee environment and the coherent spec from the loop obligation `GzrdReadLoopVC`
 (`Zlib.Proof.GzreadRdReadSpec`)
@@ -25,7 +26,7 @@ noncomputable def gzrdReadSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   | "gz_fetch" => some F.spec
   | "gz_load" => some L.spec
   | "gz_decomp" => some D.spec
-  | "gz_room" => some (gzRoomSpec h userExt).spec.toSafeSpec
+  | "gz_room" => some (gzrdRoomSpecS h userExt).spec.toSafeSpec
   | "gz_error" => some (gz_errorCoreSpec h userExt).spec.toSafeSpec
   | "memcpy" => some (memcpySpec h.prog_fns_memcpy fun _ _ _ _ => by simp [zlibExt, isStdLibcSym, stdLibcProtos]).toSafeSpec
   | _ => none

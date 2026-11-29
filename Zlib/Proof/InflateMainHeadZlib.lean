@@ -54,7 +54,7 @@ theorem vc_if_bad {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   refine ⟨fun _ => ?_, fun heq => hnorm (hP (Classical.not_not.mp heq))⟩
   unfold ifBadBlock ifMsg hdSetMode
   rw [vcStmtGen_block_cons_mk]
-  refine vc_bad_msg_fr hsz hc (fun s' bid hc' _ hr hst _ hin hrd hblk hfr htf => ?_)
+  refine vc_bad_msg_fr hsz hc (fun s' bid hc' _ hr hst _ hin hrd hblk _ hfr htf => ?_)
   dsimp only
   rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (by rw [hr, hregs0])
     (by rw [hst, hstk0])]
@@ -128,7 +128,7 @@ theorem head_final_brk {ctx : IfCtx} {rv rv3 : IfRegs} {sf sf' : IfFields} {sv :
   have hwc := wbits_cases he.inv hc.state_at
   have hinv' : InflateStateInv ctx.prog.tags ctx.gEnv s'.mem ctx.strm ctx.iw := by
     refine hstep s.mem s'.mem s.os s'.os sf sf' he.inv hc.state_at hc'.state_at
-      ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ hc.base hc'.base hc.frame hc'.frame
+      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ hc.base hc'.base hc.frame hc'.frame
     · rw [hsf']
     · omega
     · omega
@@ -143,6 +143,7 @@ theorem head_final_brk {ctx : IfCtx} {rv rv3 : IfRegs} {sf sf' : IfFields} {sv :
         · exact absurd (BitVec.eq_of_toNat_eq h2) hne
         · exact h2.1
       · omega
+    · omega
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ hmsg rfl
     (fun _ => hret.trans he.ret0) ?_ hho
     (fun h => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1] at h; exact absurd h (by decide)))

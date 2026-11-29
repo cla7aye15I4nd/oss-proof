@@ -112,7 +112,7 @@ theorem gzr_fetchArm_look {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   · obtain ⟨r', gw2, hrv, W, I2⟩ := hcomp _ m' os' hpo
     injection hrv with _ hrv'
     subst hrv'
-    obtain ⟨w1, w2, _, _, _, w6, w7, _, _, w10⟩ := W
+    obtain ⟨w1, w2, _, _, _, w6, w7, _, _, w10, _⟩ := W
     have hr0 : r.toInt = 0 := by rcases w1 with h1 | h1; exact h1; exact absurd h1 hr
     have S2 := I2.1
     have hg2 : gw2.gzBid = gw.gzBid := I2.2.1.1.2.2.1.trans hgE

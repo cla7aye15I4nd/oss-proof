@@ -54,7 +54,7 @@ theorem gzLookInitFail_mem {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hs5 := hsS.of_memMut_field hr2 (fld := "strm") (by gz_schema_field_tac) (by decide) (by decide)
   obtain ⟨hro, _⟩ := gzL_verStr_alloc (base := base) hle hsz
   have hsV := hs5.of_roExt hro
-  obtain ⟨_, _, strmPtr, wb, streamSz, verPtr, r', hargs, hret, _, hcase⟩ := hpo.1
+  obtain ⟨_, _, strmPtr, wb, streamSz, verPtr, r', hargs, hret, _, hcase⟩ := hpo.1.1
   simp only [gzLookInit2Args, List.cons.injEq] at hargs
   obtain ⟨hstrm, _, _, _⟩ := hargs
   subst hstrm

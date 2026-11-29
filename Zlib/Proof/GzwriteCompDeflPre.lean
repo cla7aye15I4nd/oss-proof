@@ -12,7 +12,7 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.Gzl
 theorem gzw_cl_deflPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0) :
     GzwCLDeflPreHyp prog gEnv m0 os0 := by
   intro mE osE gw flush _ mm osm _ m os hli
-  obtain ⟨_, _, gwM, gwY, sz, _, hgY, _, T2, _, _, _, hsz, h8, _, _, _, _, hdir, hrd⟩ := hli
+  obtain ⟨_, _, gwM, gwY, sz, _, hgY, _, T2, _, _, _, hsz, h8, _, _, _, _, hdir, hrd, _⟩ := hli
   have inv := T2.1.2.2.2.2.2.1
   have hlib := T2.1.1
   have hfresh := T2.1.2.2.2.2.2.2.2.1

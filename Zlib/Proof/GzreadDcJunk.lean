@@ -16,12 +16,12 @@ include h hmut hb hne
 
 theorem gzd_junk_zs (fld : String) :
     readField? prog.tags m3 (.ptr gz 136) "z_stream_s" fld = readField? prog.tags m2 (.ptr gz 136) "z_stream_s" fld :=
-  gzr_rf_mut (os := os) hmut hb hne rfl (zStreamSchemaComplete_of_init h) (zStreamLayoutOK_of_init h) (base := 136)
+  gzd_rf_mut (os := os) hmut hb hne rfl (zStreamSchemaComplete_of_init h) (zStreamLayoutOK_of_init h) (base := 136)
     (by decide) (by decide) (fun _ _ _ => Or.inl (by omega))
 
 theorem gzd_junk_gs {fld : String} (hf : fld ≠ "junk") :
     readField? prog.tags m3 (.ptr gz 0) "gz_state" fld = readField? prog.tags m2 (.ptr gz 0) "gz_state" fld := by
-  refine gzr_rf_mut (os := os) hmut hb hne rfl (gzStateSchemaComplete_of_init h) (gzStateLayoutOK_of_init h)
+  refine gzd_rf_mut (os := os) hmut hb hne rfl (gzStateSchemaComplete_of_init h) (gzStateLayoutOK_of_init h)
     (base := 0) (by decide) (by decide) (fun fd hmem hname => ?_)
   have hall : gzStateSchema.fields.all (fun f => f.name == "junk" ||
       decide (72 ≤ f.off ∨ f.off + f.sz ≤ 68)) = true := by decide
@@ -33,7 +33,7 @@ theorem gzd_junk_gs {fld : String} (hf : fld ≠ "junk") :
 
 theorem gzd_junk_gf (fld : String) :
     readField? prog.tags m3 (.ptr gz 0) "gzFile_s" fld = readField? prog.tags m2 (.ptr gz 0) "gzFile_s" fld := by
-  refine gzr_rf_mut (os := os) hmut hb hne rfl (h.base.prog_tags_eq ▸ gzFileSchemaComplete) (gzFileLayoutOK_of_init h)
+  refine gzd_rf_mut (os := os) hmut hb hne rfl (h.base.prog_tags_eq ▸ gzFileSchemaComplete) (gzFileLayoutOK_of_init h)
     (base := 0) (by decide) (by decide) (fun fd hmem _ => ?_)
   have hall : gzFileSchema.fields.all (fun f => decide (f.off + f.sz ≤ 68)) = true := by decide
   have := List.all_eq_true.mp hall fd hmem

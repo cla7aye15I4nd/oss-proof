@@ -35,7 +35,7 @@ theorem gzw_compPostC2_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   exact ⟨gw', hg, F.drop hslot hstk hpc.1⟩
 
 /-- **`gz_comp` against `GzwriteWr.GzCompPostC2`**: `gzCompSpec5` plus the open `size = 0` coherence `HI`. -/
-noncomputable def gzCompSpecC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+noncomputable def gzCompSpecC2H {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
       (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
@@ -47,7 +47,7 @@ noncomputable def gzCompSpecC2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (HT : GzCompTermHyp prog gEnv m0 os0 LI)
     (HL : GzwCompLoopHyp prog gEnv m0 os0 userExt
       (gzCompCfg (gzCompDirAnn (GzDirInvE prog os0) prog.tags) A2 LI (Classical.choose HT))
-      (gzCompSpecs h userExt (gzInitSpecF h userExt hInit2) D R).toContracts LI)
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts LI)
     (HI : GzwCompInitCohHyp prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzwriteWr.GzCompPostC2 prog gEnv m0 os0) :=

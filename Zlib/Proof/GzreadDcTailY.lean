@@ -1,5 +1,4 @@
 import Zlib.Proof.GzreadDcTailX
-import Zlib.Proof.GzreadLookCopyVC
 
 /-! # `gz_decomp` (4): the tail obligation `GzdTailObl` from an exit state (`Zlib.Proof.GzreadDcTailY`) -/
 

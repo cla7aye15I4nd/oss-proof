@@ -11,7 +11,7 @@ theorem gzrd_read_iterObl {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (hc : contracts "gz_room" = some c) (hsym : c.sym = "gz_room") (hret : c.retTy = .int .u32)
     (hpt : c.paramTys = gzreadTU_fn_gz_room.params.map (·.ty)) (hva : c.variadic = false)
     (HC : ∀ m1 os1 args, (strict = true → os1.readBudget.isSome = true) → GzRoomPre prog gEnv m0 os0 m1 os1 args →
-      c.pre m1 os1 args ∧ ∀ rv m2 os2, c.post m1 os1 args rv m2 os2 → GzRoomPost prog m1 os1 args rv m2 os2)
+      c.pre m1 os1 args ∧ ∀ rv m2 os2, c.post m1 os1 args rv m2 os2 → GzRoomPostS prog m1 os1 args rv m2 os2)
     (HA : GzrdReadAfterRoomObl strict prog contracts gEnv m0 os0) :
     GzrdReadIterObl strict prog contracts gEnv m0 os0 := by
   intro m os gw bufPtr len bid mA m2 os2 gw2 E hbud n s1 hn
@@ -52,7 +52,7 @@ theorem gzrd_read_iterObl {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} 
   have hH' := gzrd_head_slotMut hH hm0 hmut1
   have hv1 : v.toNat ≥ 1 := by rw [hv]; omega
   rw [← hgz12]
-  refine gzrd_read_s3 h hc hsym hret hpt hva (HC _ _ _ hb1) hH'.1 hv1 hs' hr' (fun mR r hsR hrR hle hpos hmutR => ?_)
+  refine gzrd_read_s3 h hc hsym hret hpt hva (HC _ _ _ hb1) hH'.1 hv1 hs' hr' (fun mR r hsR hrR hle hpos hposS hmutR => ?_)
   have hmutR' : MemMutRange m1 mR bid 0 4 := gzL_memMut_trans (lo := 0) (hi := 4) (lo1 := 0) (hi1 := 4)
     (lo2 := 0) (hi2 := 4) hmut1 hmutR (by decide) (by decide) (by decide) (by decide)
   have hHR := gzrd_head_slotMut hH hm0 hmutR'
@@ -63,9 +63,14 @@ theorem gzrd_read_iterObl {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} 
   rw [hgz12, hgz2]
   refine HA m os gw bb boff len bid mA m2 os2 gw2 ⟨hpre, hst, hne, hslotE, I⟩ hbud n gw1 got lenC boffC m1 os1
     (fun hs => by rw [hmeas hs, hgz2]) mR r hHR hmutR' hrR (Nat.le_trans hle (Nat.le_of_eq hv)) (fun xPos hx => ?_)
-  refine hpos xPos ?_
-  rw [← hgz2, ← hgz12] at hx
-  rw [readIntField?_congr_block prog.tags (hmutR.2.1 _ hgzne)] at hx
-  exact hx
+    (fun hlt xPos hx => ?_)
+  · refine hpos xPos ?_
+    rw [← hgz2, ← hgz12] at hx
+    rw [readIntField?_congr_block prog.tags (hmutR.2.1 _ hgzne)] at hx
+    exact hx
+  · refine hposS (by rw [hv]; exact hlt) xPos ?_
+    rw [← hgz2, ← hgz12] at hx
+    rw [readIntField?_congr_block prog.tags (hmutR.2.1 _ hgzne)] at hx
+    exact hx
 
 end Zlib.Proof.GzreadRd

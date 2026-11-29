@@ -25,6 +25,7 @@ theorem gzr_frozenGzLookPost_failOom {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
   rw [hargsL] at hs0 R hpo ⊢
   clear hargsL gw
   rename GzWitness => gw
+  have herr4 := gzr_err_m4 hpo
   have step2 := gzr_stepPre_failRel h hstepL hs0 R
   obtain ⟨hos2, E1, hs2, _⟩ := R
   subst os2
@@ -149,7 +150,7 @@ theorem gzr_frozenGzLookPost_failOom {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
     gzAv_osEff_congr (a2 := fun b => b ∈ ({ gw with msg? := nm } : GzWitness).ownedList ∧ b ∉ gw.ownedList)
       (f2 := fun b => b ∈ gw.ownedList ∧ b ∉ ({ gw with msg? := nm } : GzWitness).ownedList)
       (fun b => ⟨fun ha => ?a1, fun hh => ?a2⟩) (fun b => ⟨fun hf => ?f1, fun hh => ?f2⟩) C, ?tch⟩,
-    fun hr0 => absurd hr0 (by decide)⟩
+    fun hr0 => absurd hr0 (by decide), fun _ _ => ⟨-4, herr4, by decide, by decide⟩, Or.inr hs0⟩
   case a1 =>
     rcases ha with ⟨ha, _⟩ | ha
     · exact ha.elim

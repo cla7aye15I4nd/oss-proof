@@ -15,7 +15,7 @@ theorem gzd_inflate_aout {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hL : GzrInflatePostL prog gEnv m0 os0 m1 os1 [.ptr gz 136, .int .i32 (BitVec.ofInt 32 0)] (.int .i32 r) m' os') :
     ∃ ao', readNatField? prog.tags m' (.ptr gz 136) "z_stream_s" "avail_out" = some ao' ∧ ao' ≤ ao ∧
       (0 < ai → 0 < ao → r.toInt = 0 ∨ r.toInt = 1 ∨ r.toInt = 2 ∨ r.toInt = -2 ∨ r.toInt = -3 ∨ r.toInt = -4) := by
-  obtain ⟨⟨hpost, _⟩, _⟩ := hL
+  obtain ⟨⟨⟨hpost, _⟩, _⟩, _⟩ := hL
   obtain ⟨_, _, sP, fl, r', hargs, hret, hcase⟩ := hpost
   simp only [List.cons.injEq, and_true] at hargs
   obtain ⟨hsP, hfl⟩ := hargs

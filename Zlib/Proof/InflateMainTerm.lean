@@ -129,12 +129,18 @@ theorem vc_ret_goto_tail {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
 
 /-! ## 3. DONE / BAD -/
 
-/-- G27: `strm->total_in` / `strm->total_out` readable (as `uLong` values). -/
+/-- G31 (`hacc`): the stream accumulators (`total_in`, `total_out`, `adler`, `data_type`) stay
+initialised if they were at entry. -/
+def IfAccOk (ctx : IfCtx) (m : Mem) : Prop :=
+  StreamAccumulatorsInit ctx.prog.tags ctx.mIn ctx.strm → StreamAccumulatorsInit ctx.prog.tags m ctx.strm
+
+/-- G27: `strm->total_in` / `strm->total_out` readable (as `uLong` values); G31: `IfAccOk`. -/
 def IfTotals (ctx : IfCtx) (m : Mem) : Prop :=
   (∃ ti, Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofInt (ctx.soff.toInt + ((16 : Nat) : Int)))
     (.typedef "uLong" (.int .u64)) = some (.int .u64 ti)) ∧
   (∃ to_, Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofInt (ctx.soff.toInt + ((40 : Nat) : Int)))
-    (.typedef "uLong" (.int .u64)) = some (.int .u64 to_))
+    (.typedef "uLong" (.int .u64)) = some (.int .u64 to_)) ∧
+  IfAccOk ctx m
 
 /-- G26 / G27: the facts the epilogue needs about every loop state: output is only produced after
 the header modes, `state->wsize` is unchanged since entry, and the totals are readable. -/
@@ -188,18 +194,79 @@ structure IfHead (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s
 theorem ifEntry_vacuous {ctx : IfCtx} {rv : IfRegs} {s : SymState} {mode : Nat}
     (h : ¬ IfEntryMode mode) : IfEntryMode mode → IfAtEntry ctx rv s := fun h' => absurd h' h
 
+theorem IfAccOk.congr_sb {ctx : IfCtx} {m m' : Mem}
+    (h : StreamAccumulatorsInit ctx.prog.tags m ctx.strm) (heq : m'.blocks ctx.sb = m.blocks ctx.sb) :
+    StreamAccumulatorsInit ctx.prog.tags m' ctx.strm := by
+  have F : ∀ fld, readField? ctx.prog.tags m' ctx.strm "z_stream_s" fld =
+      readField? ctx.prog.tags m ctx.strm "z_stream_s" fld := fun _ => readField?_congr_block _ heq
+  obtain ⟨⟨a, ha⟩, ⟨b, hb⟩, ⟨c, hc⟩, ⟨d, hd⟩⟩ := h
+  refine ⟨⟨a, ?_⟩, ⟨b, ?_⟩, ⟨c, ?_⟩, ⟨d, ?_⟩⟩
+  · unfold readNatField? at ha ⊢; rw [F]; exact ha
+  · unfold readNatField? at hb ⊢; rw [F]; exact hb
+  · unfold readNatField? at hc ⊢; rw [F]; exact hc
+  · unfold readIntField? at hd ⊢; rw [F]; exact hd
+
+/-- A stream field is unchanged by a write into the stream block that misses it. -/
+theorem ifacc_rf_pres {ctx : IfCtx} {m m' : Mem} {lo hi : Nat} {fld : String} {fd : FieldDesc}
+    (hf : zStreamSchema.field? fld = some fd)
+    (hmut : MemMutRange m m' ctx.sb lo hi)
+    (hb : ∃ blk, m.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧ ctx.soff.toInt.toNat + 112 ≤ blk.size)
+    (hd : hi ≤ ctx.soff.toInt.toNat + fd.off ∨ ctx.soff.toInt.toNat + fd.off + fd.sz ≤ lo) :
+    readField? ctx.prog.tags m' ctx.strm "z_stream_s" fld =
+      readField? ctx.prog.tags m ctx.strm "z_stream_s" fld := by
+  have hok := zStreamLayoutOK_of_init ctx.h
+  obtain ⟨hmem, _⟩ := StructSchema.field?_mem hf
+  have hsz := (hok.fieldSizesAligns fd hmem).1
+  have hfm := hok.fieldMeta hmem
+  have hS : zStreamSchema.size = 112 := rfl
+  rw [hS] at hfm
+  obtain ⟨blk, hblk, h0, hsz2⟩ := hb
+  have hlt := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlt
+  have ho : (Int64.ofInt (ctx.soff.toInt + (fd.off : Int))).toInt = ctx.soff.toInt + fd.off :=
+    int64_ofInt_toInt (by omega) (by omega)
+  rw [readField?_strm_eq hf, readField?_strm_eq hf]
+  exact Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hblk (by rw [ho]; omega)
+    (by rw [hsz, ho]; omega) (by rw [hsz, ho]; omega)
+
+/-- `StreamAccumulatorsInit` across a stream-block write missing `total_in`, `total_out`,
+`data_type` and `adler`. -/
+theorem IfAccOk.pres_mut {ctx : IfCtx} {m m' : Mem} {lo hi : Nat}
+    (h : StreamAccumulatorsInit ctx.prog.tags m ctx.strm)
+    (hmut : MemMutRange m m' ctx.sb lo hi)
+    (hb : ∃ blk, m.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧ ctx.soff.toInt.toNat + 112 ≤ blk.size)
+    (d1 : hi ≤ ctx.soff.toInt.toNat + 16 ∨ ctx.soff.toInt.toNat + 24 ≤ lo)
+    (d2 : hi ≤ ctx.soff.toInt.toNat + 40 ∨ ctx.soff.toInt.toNat + 48 ≤ lo)
+    (d3 : hi ≤ ctx.soff.toInt.toNat + 88 ∨ ctx.soff.toInt.toNat + 92 ≤ lo)
+    (d4 : hi ≤ ctx.soff.toInt.toNat + 96 ∨ ctx.soff.toInt.toNat + 104 ≤ lo) :
+    StreamAccumulatorsInit ctx.prog.tags m' ctx.strm := by
+  obtain ⟨⟨a, ha⟩, ⟨b, hb'⟩, ⟨c, hc⟩, ⟨d, hd⟩⟩ := h
+  refine ⟨⟨a, ?_⟩, ⟨b, ?_⟩, ⟨c, ?_⟩, ⟨d, ?_⟩⟩
+  · unfold readNatField? at ha ⊢
+    rw [ifacc_rf_pres (fld := "total_in") (by zlib_schema_field_tac) hmut hb (by dsimp only; omega)]; exact ha
+  · unfold readNatField? at hb' ⊢
+    rw [ifacc_rf_pres (fld := "total_out") (by zlib_schema_field_tac) hmut hb (by dsimp only; omega)]; exact hb'
+  · unfold readNatField? at hc ⊢
+    rw [ifacc_rf_pres (fld := "adler") (by zlib_schema_field_tac) hmut hb (by dsimp only; omega)]; exact hc
+  · unfold readIntField? at hd ⊢
+    rw [ifacc_rf_pres (fld := "data_type") (by zlib_schema_field_tac) hmut hb (by dsimp only; omega)]; exact hd
+
 /-- Totals stay readable when the stream block is unchanged. -/
 theorem IfTotals.of_sb_eq {ctx : IfCtx} {m m' : Mem} (h : IfTotals ctx m)
     (heq : m'.blocks ctx.sb = m.blocks ctx.sb) : IfTotals ctx m' := by
-  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩⟩ := h
-  exact ⟨⟨ti, by rw [readVal_of_blocks_eq heq]; exact h1⟩, ⟨to_, by rw [readVal_of_blocks_eq heq]; exact h2⟩⟩
+  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩, hac⟩ := h
+  exact ⟨⟨ti, by rw [readVal_of_blocks_eq heq]; exact h1⟩, ⟨to_, by rw [readVal_of_blocks_eq heq]; exact h2⟩,
+    fun h0 => IfAccOk.congr_sb (hac h0) heq⟩
 
 /-- Totals stay readable across a write into the stream block at or after offset 48. -/
 theorem IfTotals.of_sb_mut {ctx : IfCtx} {m m' : Mem} {lo hi : Nat} (h : IfTotals ctx m)
     (hmut : MemMutRange m m' ctx.sb lo hi) (hlo : ctx.soff.toInt.toNat + 48 ≤ lo)
-    (hb : ∃ blk, m.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧ ctx.soff.toInt.toNat + 112 ≤ blk.size) :
+    (hb : ∃ blk, m.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧ ctx.soff.toInt.toNat + 112 ≤ blk.size)
+    (hhi : hi ≤ ctx.soff.toInt.toNat + 88 := by omega) :
     IfTotals ctx m' := by
-  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩⟩ := h
+  have hacc' : IfAccOk ctx m' := fun h0 => IfAccOk.pres_mut (h.2.2 h0) hmut hb (Or.inr (by omega))
+    (Or.inr (by omega)) (Or.inl hhi) (Or.inl (by omega))
+  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩, _⟩ := h
   obtain ⟨blk, hblk, h0, hsz⟩ := hb
   have hlt := blk.sizeLt
   rw [ptrDiffLimit_val] at hlt
@@ -208,7 +275,7 @@ theorem IfTotals.of_sb_mut {ctx : IfCtx} {m m' : Mem} {lo hi : Nat} (h : IfTotal
   have ho : ∀ off : Nat, off ≤ 104 →
       (Int64.ofInt (ctx.soff.toInt + (off : Int))).toInt = ctx.soff.toInt + off := fun off hoff =>
     int64_ofInt_toInt (by omega) (by omega)
-  refine ⟨⟨ti, ?_⟩, ⟨to_, ?_⟩⟩
+  refine ⟨⟨ti, ?_⟩, ⟨to_, ?_⟩, hacc'⟩
   · rw [Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hblk (by rw [ho 16 (by decide)]; omega)
       (by rw [hsz8, ho 16 (by decide)]; omega) (Or.inr (by rw [hsz8, ho 16 (by decide)]; omega))]
     exact h1
@@ -254,7 +321,8 @@ private theorem ift_of_nat {ctx : IfCtx} {m : Mem} {fld : String} {off : Nat}
 
 /-- G27/G28: `IfTotals` at entry (from `ctx.htin` / `ctx.htout`). -/
 theorem IfTotals.entry (ctx : IfCtx) : IfTotals ctx ctx.mIn :=
-  ⟨ift_of_nat (by zlib_schema_field_tac) ctx.htin, ift_of_nat (by zlib_schema_field_tac) ctx.htout⟩
+  ⟨ift_of_nat (by zlib_schema_field_tac) ctx.htin, ift_of_nat (by zlib_schema_field_tac) ctx.htout,
+    fun h => h⟩
 
 /-- G28: the discharge lemma for any memory step: `IfTotals` survives a write that is not to the
 stream cell, or to the stream cell outside `total_in` (`[16, 24)`) and `total_out` (`[40, 48)`). -/
@@ -262,13 +330,22 @@ theorem IfTotals.of_mut {ctx : IfCtx} {m m' : Mem} {b : BlockId} {lo hi : Nat} (
     (hmut : MemMutRange m m' b lo hi)
     (hd : b ≠ ctx.sb ∨ ((hi ≤ ctx.soff.toInt.toNat + 16 ∨ ctx.soff.toInt.toNat + 24 ≤ lo) ∧
       (hi ≤ ctx.soff.toInt.toNat + 40 ∨ ctx.soff.toInt.toNat + 48 ≤ lo)))
-    (hb : ∃ blk, m.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧ ctx.soff.toInt.toNat + 112 ≤ blk.size) :
+    (hb : ∃ blk, m.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧ ctx.soff.toInt.toNat + 112 ≤ blk.size)
+    (hd2 : b ≠ ctx.sb ∨ ((hi ≤ ctx.soff.toInt.toNat + 88 ∨ ctx.soff.toInt.toNat + 92 ≤ lo) ∧
+      (hi ≤ ctx.soff.toInt.toNat + 96 ∨ ctx.soff.toInt.toNat + 104 ≤ lo)) := by
+      first
+        | exact Or.inr ⟨Or.inl (by omega), Or.inl (by omega)⟩
+        | exact Or.inr ⟨Or.inr (by omega), Or.inr (by omega)⟩
+        | exact Or.inr ⟨Or.inr (by omega), Or.inl (by omega)⟩
+        | exact Or.inl (by assumption)) :
     IfTotals ctx m' := by
   by_cases hbs : b = ctx.sb
   case neg => exact h.of_sb_eq (hmut.2.1 _ (fun e => hbs e.symm))
   subst hbs
   obtain ⟨d1, d2⟩ := hd.resolve_left (fun h => h rfl)
-  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩⟩ := h
+  obtain ⟨d3, d4⟩ := hd2.resolve_left (fun h => h rfl)
+  have hacc' : IfAccOk ctx m' := fun h0 => IfAccOk.pres_mut (h.2.2 h0) hmut hb d1 d2 d3 d4
+  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩, _⟩ := h
   obtain ⟨blk, hblk, h0, hsz⟩ := hb
   have hlt := blk.sizeLt
   rw [ptrDiffLimit_val] at hlt
@@ -277,7 +354,7 @@ theorem IfTotals.of_mut {ctx : IfCtx} {m m' : Mem} {b : BlockId} {lo hi : Nat} (
   have ho : ∀ off : Nat, off ≤ 104 →
       (Int64.ofInt (ctx.soff.toInt + (off : Int))).toInt = ctx.soff.toInt + off := fun off hoff =>
     int64_ofInt_toInt (by omega) (by omega)
-  refine ⟨⟨ti, ?_⟩, ⟨to_, ?_⟩⟩
+  refine ⟨⟨ti, ?_⟩, ⟨to_, ?_⟩, hacc'⟩
   · rw [Zlib.Proof.Infback.readVal_eq_of_memMutRange_disjoint_ib hmut hblk (by rw [ho 16 (by decide)]; omega)
       (by rw [hsz8, ho 16 (by decide)]; omega)
       (by rcases d1 with d | d
@@ -297,6 +374,35 @@ theorem IfTotals.of_roExt {ctx : IfCtx} {m m' : Mem} (h : IfTotals ctx m) (hro :
   rcases Option.isSome_iff_exists.mp hsb with ⟨blk, hb⟩
   exact h.of_sb_eq (hro.2.1 _ (mem_lt_nextBlock hb))
 
+/-- `IfTotals` across a store of an initialised value into `strm->adler` (`[96, 104)` of the
+stream cell): the header arms' `strm->adler = state->check = …`. -/
+theorem IfTotals.of_adler {ctx : IfCtx} {m m' : Mem} {lo hi : Nat} (h : IfTotals ctx m)
+    (hmut : MemMutRange m m' ctx.sb lo hi)
+    (hlo : ctx.soff.toInt.toNat + 96 ≤ lo) (_hhi : hi ≤ ctx.soff.toInt.toNat + 104)
+    (hb : ∃ blk, m.blocks ctx.sb = some blk ∧ 0 ≤ ctx.soff.toInt ∧ ctx.soff.toInt.toNat + 112 ≤ blk.size)
+    (had : ∃ a, readNatField? ctx.prog.tags m' ctx.strm "z_stream_s" "adler" = some a) :
+    IfTotals ctx m' := by
+  have hRV : ∀ (fld : String) (off : Nat), zStreamSchema.field? fld = some ⟨fld, off, .typedef "uLong" (.int .u64), 8, 8⟩ →
+      off + 8 ≤ 96 →
+      Sem.readVal ctx.prog.tags m' ctx.sb (Int64.ofInt (ctx.soff.toInt + ((off : Nat) : Int)))
+        (.typedef "uLong" (.int .u64)) =
+      Sem.readVal ctx.prog.tags m ctx.sb (Int64.ofInt (ctx.soff.toInt + ((off : Nat) : Int)))
+        (.typedef "uLong" (.int .u64)) := by
+    intro fld off hf hoff
+    have e := ifacc_rf_pres hf hmut hb (Or.inr (by dsimp only; omega))
+    rwa [readField?_strm_eq hf, readField?_strm_eq hf] at e
+  have hRF : ∀ (fld : String) {fd : FieldDesc}, zStreamSchema.field? fld = some fd → fd.off + fd.sz ≤ 96 →
+      readField? ctx.prog.tags m' ctx.strm "z_stream_s" fld = readField? ctx.prog.tags m ctx.strm "z_stream_s" fld :=
+    fun _ _ hf hoff => ifacc_rf_pres hf hmut hb (Or.inr (by omega))
+  have hacc' : IfAccOk ctx m' := fun h0 => by
+    obtain ⟨⟨a, ha⟩, ⟨b, hb'⟩, _, ⟨d, hd⟩⟩ := h.2.2 h0
+    refine ⟨⟨a, ?_⟩, ⟨b, ?_⟩, had, ⟨d, ?_⟩⟩
+    · unfold readNatField? at ha ⊢; rw [hRF "total_in" (by zlib_schema_field_tac) (by decide)]; exact ha
+    · unfold readNatField? at hb' ⊢; rw [hRF "total_out" (by zlib_schema_field_tac) (by decide)]; exact hb'
+    · unfold readIntField? at hd ⊢; rw [hRF "data_type" (by zlib_schema_field_tac) (by decide)]; exact hd
+  obtain ⟨⟨ti, h1⟩, ⟨to_, h2⟩, _⟩ := h
+  exact ⟨⟨ti, (hRV "total_in" 16 (by zlib_schema_field_tac) (by decide)).trans h1⟩,
+    ⟨to_, (hRV "total_out" 40 (by zlib_schema_field_tac) (by decide)).trans h2⟩, hacc'⟩
 /-- Transfer of `IfLeaveFacts` to a successor state: the new mode is past the header (or `left`,
 `out` and the mode are unchanged), `wsize` is unchanged, and the totals are still readable. -/
 theorem IfLeaveFacts.step {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields} {m m' : Mem}

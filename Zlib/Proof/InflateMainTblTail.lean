@@ -43,7 +43,7 @@ theorem if_tableTail {ctx : IfCtx} {strict : Bool}
   obtain ⟨fast, hf, hnoF, hfast⟩ := hlf
   obtain ⟨A, hAe, hAl, h2⟩ := Len.ln_len_tail_c hg50 hsub
   have ht := Len.ln_erase_tail0 (ctx := ctx) (strict := strict) (Len.ln_erase_tail2 hAe)
-  have htail := Len.ln_tail0_vc hg50 h2
+  have htail := Len.ln_tail0_vc h2
   have hnoT := Len.ln_tail_nolbl (ctx := ctx) (strict := strict) hAl hnoR
   have htab := Tbl.tl_cdl_tables (strict := strict) (ctx.hasContract_table strict hbud) hGL hGD hG3
   have hrL := Len.ln_erase_lenRest hf ht hr

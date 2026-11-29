@@ -32,7 +32,7 @@ def GzwCLI (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (∀ fld, fld ∈ (["want", "skip", "direct", "level", "strategy"] : List String) →
       readField? prog.tags m (.ptr gz 0) "gz_state" fld = readField? prog.tags mm (.ptr gz 0) "gz_state" fld) ∧
     readIntField? prog.tags m (.ptr gz 0) "gz_state" "direct" = some 0 ∧
-    GzwRD prog os0 gz m gwY
+    GzwRD prog os0 gz m gwY ∧ GzwRDS prog gz m os
 
 /-- The deflate branch of the invariant at a loop state. -/
 theorem gzw_cli_defl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -42,7 +42,8 @@ theorem gzw_cli_defl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       GzStateInvBase true true false prog.tags gEnv m gwY ∧ HeapBlocksFreshFromLib m0 os0 gwY.ownedList ∧
       readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some sz ∧ 8 ≤ sz ∧
       gwY.out? = some outBid ∧ gwY.stream? = some (.inr dw) ∧
-      (∃ outBlk, m.blocks outBid = some outBlk ∧ outBlk.kind = .heap ∧ outBlk.perm = .rw ∧ sz ≤ outBlk.size) ∧
+      (∃ outBlk, m.blocks outBid = some outBlk ∧ outBlk.kind = .heap ∧ outBlk.perm = .rw ∧ sz ≤ outBlk.size ∧
+        ∀ j < outOff - xOff, ∃ u : UInt8, outBlk.bytes (xOff + j) = .byte u) ∧
       readField? prog.tags m (.ptr gz 0) "gz_state" "out" = some (.ptr outBid 0) ∧
       DeflateStateInv prog.tags gEnv m (.ptr gz 136) dw ∧
       readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null ∧
@@ -61,8 +62,8 @@ theorem gzw_cli_defl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [f1] at mo; cases mo
   obtain ⟨_, _, inBid, inBlk, _, _, _, _, _, _, _, _, _, hD⟩ := b15 ⟨by omega, rfl⟩
   obtain ⟨outBid, dw, outBlk, xOff, outOff, avOut, ho, hs, hob, hok, hop, hosz, _, hof, hdsi, hgzh, _, _, hxn,
-    hno, hao, hxo, hoa, _, hrs⟩ := hD rfl
-  exact ⟨gwY, _, outBid, dw, xOff, outOff, avOut, rfl, inv, fr, f3, h8, ho, hs, ⟨outBlk, hob, hok, hop, hosz⟩,
+    hno, hao, hxo, hoa, hbyo, hrs⟩ := hD rfl
+  exact ⟨gwY, _, outBid, dw, xOff, outOff, avOut, rfl, inv, fr, f3, h8, ho, hs, ⟨outBlk, hob, hok, hop, hosz, hbyo⟩,
     hof, hdsi, hgzh, hxn, hno, hao, hxo, hoa, hrs⟩
 
 /-- The loop-invariant facts the termination argument consumes. -/

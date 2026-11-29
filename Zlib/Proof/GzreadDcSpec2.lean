@@ -104,6 +104,6 @@ noncomputable def gzdDecompSpecCohL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
     (OS : GzdLoopObl h userExt A Inf false) (OT : GzdLoopObl h userExt A Inf true) :
     FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_decomp
       (GzDecompPre prog gEnv m0 os0) (FrozenGzDecompPostCoh prog gEnv m0 os0) :=
-  gzdDecompSpecCoh h userExt A Inf (gzd_iterObl_of h userExt A Inf false OS) (gzd_iterObl_of h userExt A Inf true OT)
+  gzdDecompSpecCohI h userExt A Inf (gzd_iterObl_of h userExt A Inf false OS) (gzd_iterObl_of h userExt A Inf true OT)
 
 end Zlib.Proof.GzreadDc

@@ -23,7 +23,7 @@ theorem gzw_cli_deflStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     (hli : GzwCLI prog gEnv m0 os0 gz flush mm osm mp osp)
     (hpo : DeflatePostW prog gEnv m0 os0 mp osp [.ptr gz 136, .int .i32 flush] (.int .i32 r) m' os') :
     GzwCLI prog gEnv m0 os0 gz flush mm osm m' os' := by
-  obtain ⟨hf0, hf5, gwM, gwY, sz, hgM, hgY, hpM, T2, hinY, hibY, hszmm, hsz, h8, hinF, hrel, hpos, hfl, hdir, hrd⟩ := hli
+  obtain ⟨hf0, hf5, gwM, gwY, sz, hgM, hgY, hpM, T2, hinY, hibY, hszmm, hsz, h8, hinF, hrel, hpos, hfl, hdir, hrd, hrds⟩ := hli
   subst hgY
   have inv := T2.1.2.2.2.2.2.1
   have hmode := T2.1.2.2.2.2.2.2.1
@@ -191,7 +191,7 @@ theorem gzw_cli_deflStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
       (fun e => hn (Or.inr (Or.inr (Or.inl (by rw [ho, e])))))
   obtain ⟨_, hrdc⟩ := hrd
   refine ⟨hf0, hf5, gwM, gwY, sz, hgM, rfl, hpM, T, hinY, fun ib hi => ?_, hszmm, ?_, h8, ?_,
-    fun nI0 aI0 hni0 hai0 => ?_, ?_, fun fld hf => ?_, ?_, ⟨⟨nI', aI', hni', hai'⟩, fun nI2 aI2 h1 h2 => ?_⟩⟩
+    fun nI0 aI0 hni0 hai0 => ?_, ?_, fun fld hf => ?_, ?_, ⟨⟨nI', aI', hni', hai'⟩, fun nI2 aI2 h1 h2 => ?_⟩, fun nI3 aI3 h1 h2 => ?_⟩
   · have hiY : gwY.in? = some ib := hinY.trans hi
     rw [hinw] at hiY; cases hiY
     exact (hfr inBid (by rw [hin_m]; rfl) hin_gz hin_dw hin_out).trans (hibY inBid hi)
@@ -255,6 +255,16 @@ theorem gzw_cli_deflStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
         · have ea : aI' = aI := Nat.le_antisymm hle1 hge
           rw [h19 ea, ea]
           exact ⟨gzw_readable_keep hD3 hDj hR, hDj⟩
+  · rw [hni'] at h1; cases h1
+    rw [hai'] at h2; cases h2
+    rcases hrds nI aI hni hai with h0 | hS
+    · exact Or.inl (by omega)
+    · right; intro b hb
+      rcases Nat.lt_or_ge aI' aI with hl2 | hge
+      · obtain ⟨ib2, ioff2, h4, h5, _⟩ := h20 hl2
+        rw [h5] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+        exact hS ib2 (by rw [h4]; rfl)
+      · rw [h19 (Nat.le_antisymm hle1 hge)] at hb; exact hS b hb
 
 theorem gzw_cl_deflStep {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0) :
     GzwCLDeflStepHyp prog gEnv m0 os0 :=
@@ -272,7 +282,7 @@ noncomputable def gzCompSpec10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0)
     (HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
-      (gzCompSpecs h userExt (gzInitSpecF h userExt hInit2) D R).toContracts)
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts)
     (HE : GzwCLCorruptHyp prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=

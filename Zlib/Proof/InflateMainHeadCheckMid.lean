@@ -414,7 +414,7 @@ theorem hd_chkMid_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   have hinv7 : InflateStateInv ctx.prog.tags ctx.gEnv s7.mem ctx.strm ctx.iw :=
     ifInvStep_holds ctx s.mem s7.mem s.os s7.os sf _ hh.inv hc.state_at hc7.state_at
       ⟨rfl, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, Or.inl rfl,
-        fun _ => hw8⟩ hc.base hc7.base hc.frame hc7.frame
+        fun _ => hw8, by dsimp only; omega⟩ hc.base hc7.base hc.frame hc7.frame
   have hho7 : IfHeadOk ctx s7.mem := (IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2).of_fr hfr
   rcases s7 with ⟨regs7, stk7, m7, os7⟩
   rw [vcStmtListGen_singleton_mk, hd_chkCmp_eq]

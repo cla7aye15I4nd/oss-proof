@@ -55,7 +55,7 @@ theorem gzr_lookAt_avail_then {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   subst hargs'
   have hr0' : r.toInt = 0 := by rcases hr01 with h | h; exact h; exact absurd h hr
   have hbid' : gw'.gzBid = gw.gzBid := hstep.2.2.1
-  obtain ⟨gw1, rL, gw2, hargsL, hretL, hstL, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10⟩ := L
+  obtain ⟨gw1, rL, gw2, hargsL, hretL, hstL, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12⟩ := L
   simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsL
   have e1 : gw' = gw1 := GzStateInvBase.gzr_witness_unique hstep.2.2.2.2.1 hstL.2.1 (hbid'.trans hargsL)
     hstep.2.2.2.2.2.1
@@ -68,10 +68,14 @@ theorem gzr_lookAt_avail_then {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     unfold readNatField?; rw [hf2 "have" (by simp)]
   have hown : ∀ b ∈ gw.ownedList, (m.blocks b).isSome = true := fun b hb => by
     obtain ⟨blk, hblk, _⟩ := hstA.2.1.owned_heap b hb; rw [hblk]; rfl
+  have hsm : readNatField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" "size" =
+      readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" := by
+    unfold readNatField?; rw [hf1 "size" (by simp)]
   refine ⟨gw, rL, gw2, hargs, hretL, hstA, w1, fun hI => w2 (hI.tighten hstep.2.2.2.2.1 hpos hhave),
     w3.trans hpos, w4.trans (by unfold readIntField?; rw [hf1 "skip" (by simp)]),
     fun h0 hrr => w5 (by rw [hhave]; exact h0) hrr, fun h0 hrr hh => ?_, fun rb hrb => ?_,
-    fun hb => w8 (hbud2 hb), frozenGzReadStepPost_trans hown hfz w9, fun hrr => ?_⟩
+    fun hb => w8 (hbud2 hb), frozenGzReadStepPost_trans hown hfz w9, fun hrr => ?_, w11,
+    w12.imp (fun e => e.trans hsm) (fun e => hsm.symm.trans e)⟩
   · obtain ⟨x, y⟩ := w6 (by rw [hhave]; exact h0) hrr hh
     refine ⟨x, y.imp id (fun hb rb hrb => ?_)⟩
     obtain ⟨rb1, f1, f2⟩ := hbud1 rb hrb

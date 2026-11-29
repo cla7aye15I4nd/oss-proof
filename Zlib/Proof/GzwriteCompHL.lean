@@ -31,7 +31,7 @@ theorem gzw_cli_entry {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨gwP, flP, hargsP, _, hf0, hf5, _⟩ := hpre
   have h2 := (List.cons.inj (List.cons.inj hargsP).2).1
   cases h2
-  obtain ⟨gwE, gwX, _, hgX, F, _, _, _, _, hdir, _, hrd, s, hs, hsp⟩ := hE
+  obtain ⟨gwE, gwX, _, hgX, F, _, _, _, _, hdir, _, hrd, hrds, s, hs, hsp⟩ := hE
   have hP : GzWriteStepPreCore false prog gEnv m0 os0 mm osm gwX := gzw_pre_of_post F.1
   have hs' := hs
   have inv := hP.2.1
@@ -41,7 +41,7 @@ theorem gzw_cli_entry {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have h8 : 8 ≤ s := by rcases b5 with h | h <;> omega
   exact ⟨hf0, hf5, gwX, gwX, s, hgX, hgX, hP, gzw_frozenStep_refl hP, rfl, fun _ _ => rfl, hs', hs', h8, rfl,
     fun nI aI hni hav => ⟨nI, aI, hni, hav, Nat.le_refl _, fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _)⟩,
-    rfl, fun _ _ => rfl, hdir, hrd⟩
+    rfl, fun _ _ => rfl, hdir, hrd, hrds⟩
 
 /-- Segments (a)+(b): the pending-output block, at the concrete invariant. -/
 def GzwCLFlushHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cfg : AnnConfig) (contracts : ContractEnv) :
@@ -118,11 +118,11 @@ noncomputable def gzCompSpec6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (hLFO : GzwLFOHyp prog gEnv m0 os0)
     (HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
-      (gzCompSpecs h userExt (gzInitSpecF h userExt hInit2) D R).toContracts)
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts)
     (HD : GzwCLDeflHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
-      (gzCompSpecs h userExt (gzInitSpecF h userExt hInit2) D R).toContracts)
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts)
     (HX : GzwCLExitHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
-      (gzCompSpecs h userExt (gzInitSpecF h userExt hInit2) D R).toContracts) :
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=
   gzCompSpec5 h userExt hInit2 D R (gzCompPendAnn (GzPendInv prog os0) prog.tags) (GzwCLI prog gEnv m0 os0)

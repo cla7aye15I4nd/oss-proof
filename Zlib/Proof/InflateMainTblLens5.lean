@@ -26,7 +26,7 @@ def TlTabOk (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s : Sy
       L ≤ 10 → D ≤ 8 →
       CodeTableValid ctx.prog.tags s'.mem (.ptr ctx.iw.stBid 1384) L lcnt false → lcnt ≤ 1332 →
       (∃ doff : Nat, dc = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) ∧ doff ≤ 1732) →
-      CodeTableValid ctx.prog.tags s'.mem dc D dcnt true →
+      CodeTableValid ctx.prog.tags s'.mem dc D dcnt true → (∀ doff : Nat, doff ≤ 1732 → dc = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) → doff + dcnt ≤ 1732) →
       (∃ ni : Nat, ni ≤ 1732 ∧ nx = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * ni))) →
       k.normal s'
 
@@ -163,6 +163,9 @@ theorem tl_tables_dists {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     have hlct6 : CodeTableValid ctx.prog.tags m6 (.ptr ctx.iw.stBid (Int64.ofNat 1384)) L u1 false :=
       CodeTableValid.of_mut_low hmut46 (fun off h => by cases h; decide) hlct
     exact hok L D _ _ u1 u2 _ d hc8 (by rw [hos']) hmS hroS hstS hL hD (hlensT L u1 (Nat.le_refl _) hlct6)
-      hu1 ⟨u1, rfl, by omega⟩ hdct ⟨u1 + u2, by omega, rfl⟩
+      hu1 ⟨u1, rfl, by omega⟩ hdct (fun doff hdoff heq => by
+        have h1 := congrArg Int64.toInt (Val.ptr.inj heq).2
+        rw [int64_ofNat_toInt (by omega), int64_ofNat_toInt (by omega)] at h1
+        omega) ⟨u1 + u2, by omega, rfl⟩
 
 end Zlib.Proof.InflateMain.Tbl

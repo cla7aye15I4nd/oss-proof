@@ -150,4 +150,29 @@ theorem if_fixed_arm_ctx (ctx : IfCtx) (strict : Bool)
     IfTypeFixedArm ctx strict (ctx.contracts strict) :=
   if_fixed_arm (ctx.hasContract_fixed strict hbud)
 
+
+/-- The G32 `updatewindow` footprint (`inflate_state` ranges `[72,84)`, `[88,96)` plus the window
+block) coarsened to "the owned blocks of the witness" (the pre-merge shape). -/
+theorem ifuw_coarse {m m' : Mem} {os os' : OSState} {iw : InflateWitness} {mb alloced : BlockId → Prop}
+    (heff : LocalEffect m m' os os' [(iw.stBid, 72, 84), (iw.stBid, 88, 96)] mb alloced (fun _ => False))
+    (hmb : ∀ b, mb b → iw.win? = some b) :
+    ∃ mb' : BlockId → Prop, LocalEffect m m' os os' [] mb' alloced (fun _ => False) ∧
+      ∀ b, mb' b → b ∈ iw.ownedList := by
+  have hst : ∀ b, TouchesBlock [(iw.stBid, 72, 84), (iw.stBid, 88, 96)] b → b = iw.stBid := by
+    rintro b ⟨r, hr, hrb⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl <;> exact hrb.symm
+  have hown : ∀ b, (TouchesBlock [(iw.stBid, 72, 84), (iw.stBid, 88, 96)] b ∨ mb b) → b ∈ iw.ownedList := by
+    rintro b (ht | hm)
+    · rw [hst b ht]; simp [InflateWitness.ownedList]
+    · simp [InflateWitness.ownedList, hmb b hm]
+  refine ⟨fun b => TouchesBlock [(iw.stBid, 72, 84), (iw.stBid, 88, 96)] b ∨ mb b, ?_, hown⟩
+  rcases heff with ⟨hn, hos, hp, hmut, hfr, hal⟩
+  refine ⟨hn, hos, fun b hs _ hnm hf => hp b hs (fun h => hnm (Or.inl h)) (fun h => hnm (Or.inr h)) hf,
+    fun b blk hb ht hf => ?_, hfr, hal⟩
+  rcases ht with ht | ht
+  · exact absurd ht (fun ⟨_, hr, _⟩ => by cases hr)
+  · obtain ⟨blk', h1, h2, _⟩ := hmut b blk hb ht hf
+    exact ⟨blk', h1, h2, fun hnm => absurd ht hnm⟩
+
 end Zlib.Proof.InflateMain

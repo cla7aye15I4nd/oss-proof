@@ -90,7 +90,7 @@ theorem ln_inv_mode_len {ctx : IfCtx} {m m' : Mem} {mo mv : Nat}
   · intro mode hmd2
     rw [hmd'] at hmd2; injection hmd2 with hmd2; subst hmd2
     obtain ⟨lcode, dcode, lb, db, len, off, ex, was, back, g1, g2, g3, g4, g5, g6, g7, g8, g9,
-      hlb, hdb, ⟨lcnt, hlct, hlc1332⟩, ⟨dcnt, hdct⟩, _, _, _, _⟩ := (hcl mo hmd).2.2 hmo
+      hlb, hdb, ⟨lcnt, hlct, hlc1332⟩, ⟨dcnt, hdct, hdlay⟩, _, _, _, _⟩ := (hcl mo hmd).2.2 hmo
     have hlce : lcode = lc := by rw [hlc] at g1; injection g1 with e; exact e.symm
     have hdce : dcode = dc := by rw [hdc] at g2; injection g2 with e; exact e.symm
     refine ⟨fun h => by rcases hmv with rfl | rfl <;> exact absurd h (by decide),
@@ -106,7 +106,7 @@ theorem ln_inv_mode_len {ctx : IfCtx} {m m' : Mem} {mo mv : Nat}
       by rw [Pn "was" (by zlib_schema_field_tac) (by decide)]; exact g8,
       by rw [Pi "back" (by zlib_schema_field_tac) (by decide)]; exact g9,
       hlb, hdb, ⟨lcnt, CodeTableValid.of_mut_low hmut (hfar lcode (Or.inl hlce)) hlct, hlc1332⟩,
-      ⟨dcnt, CodeTableValid.of_mut_low hmut (hfar dcode (Or.inr hdce)) hdct⟩,
+      ⟨dcnt, CodeTableValid.of_mut_low hmut (hfar dcode (Or.inr hdce)) hdct, hdlay⟩,
       fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
       (rcases hmv with rfl | rfl <;> exact absurd h (by decide))
 

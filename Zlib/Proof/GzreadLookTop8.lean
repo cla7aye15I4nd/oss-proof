@@ -93,7 +93,7 @@ noncomputable def gzLookSpecTop8 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
         obtain ⟨gw', hgz', hp', ⟨sz, hsz', hs'⟩, T⟩ := O.2 hr0
         rw [← hgz'] at hp' hsz' T ⊢
         have hb' : os'.readBudget.isSome = true := by
-          rw [hpo.1.1.1, hA.1]; exact hb
+          rw [hpo.1.1.1.1, hA.1]; exact hb
         exact vcStmtListGen_mono (gzLookKBlk_le_of_transfer T)
           (gzLookMain_of h (c := A.spec.toTermSpec.toCallContract) rfl A.sym_eq
             A.retTy_eq A.paramTys_eq A.variadic_eq

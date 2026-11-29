@@ -110,10 +110,10 @@ theorem gzw_compTermLex {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨mp, osp, rv, ao, ao', ⟨hfo1, hfo2, hfo3, hfo4, _⟩, _, hpo, hrv, hao, hao', hhv⟩ := hif
   have hbp : mp.blocks b = m.blocks b := hfo1 b hbg hbe
   have hstp : readField? prog.tags mp (.ptr gz 136) "z_stream_s" "state" = some (.ptr b 0) := by
-    rw [hfo2 "state" (by decide) (by decide)]; exact hst
+    rw [hfo2 "state" (by simp)]; exact hst
   have haip : readNatField? prog.tags mp (.ptr gz 136) "z_stream_s" "avail_in" =
       readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_in" := by
-    unfold readNatField?; rw [hfo2 "avail_in" (by decide) (by decide)]
+    unfold readNatField?; rw [hfo2 "avail_in" (by simp)]
   -- the deflate call's post
   obtain ⟨⟨_, _, strm, fl, r, hargs, hret, hor⟩, _⟩ := hpo.1
   simp only [List.cons.injEq, and_true] at hargs

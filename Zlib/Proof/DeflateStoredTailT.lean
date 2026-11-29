@@ -157,7 +157,8 @@ def DsSl2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) 
           readField? prog.tags sp.mem (.ptr stBid 0) "internal_state" fld) ∧
       MemMutRange sp.mem s.mem stBid 0 5968 ∧
       s.mem.blocks winBid = some wblk ∧ wblk.perm = .rw ∧ wsz + (ss0 - wsz) ≤ wblk.size ∧ ss0 - wsz ≤ wsz ∧
-      (∀ j < ss0 - wsz, ∃ u, wblk.bytes (wsz + j) = .byte u)
+      (∀ j < ss0 - wsz, ∃ u, wblk.bytes (wsz + j) = .byte u) ∧
+      (∃ mA, MemMutRange sp.mem mA stBid 152 160 ∧ MemMutRange mA s.mem stBid 172 176)
 
 /-- State after the slide copy. -/
 def DsSl3 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (stBid : BlockId)
@@ -212,7 +213,7 @@ theorem dsTailSlideVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · obtain ⟨r2, stk2, m2, os2⟩ := s2
     have hs2' := hs2
     obtain ⟨sp, _, _, _, hstk2, _, _, hsr, hmc, winBid, wsz, ss0, bs0, wblk, _, _, hwin, hws, hss, _, _, _, hwb, hperm,
-      hsz, hle, hbytes⟩ := hs2'
+      hsz, hle, hbytes, _⟩ := hs2'
     simp only at hstk2 hsr hmc hwin hws hss hwb
     subst hstk2
     exact ds_slide_cpy_stmt h userExt hsr hmc hwin hws hss hwb hperm hsz hle hbytes

@@ -55,10 +55,10 @@ noncomputable def gzCompSpec3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (HT : GzCompTermHyp prog gEnv m0 os0 LI)
     (HM : GzwCompMainHyp3 prog gEnv m0 os0 userExt
       (gzCompCfg (gzCompDirAnn (GzDirInvE prog os0) prog.tags) A2 LI (Classical.choose HT))
-      (gzCompSpecs h userExt (gzInitSpecF h userExt hInit2) D R).toContracts LI) :
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts LI) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=
-  gzCompSpecM h userExt (gzInitSpecF h userExt hInit2) D R _ A2 LI HT
+  gzCompSpecM h userExt (gzInitSpecC h userExt hInit2) (fun _ _ _ _ _ _ hp => hp.1) D R _ A2 LI HT
     (gzwCompMainHyp_of2 h userExt _ D R A2 LI _ (gzwCompMainHyp2_of3 h userExt _ _ LI HM))
 
 end Zlib.Proof

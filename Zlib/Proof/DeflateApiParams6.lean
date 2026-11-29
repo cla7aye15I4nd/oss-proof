@@ -4,7 +4,7 @@ import Zlib.Proof.DeflateApiParams5
 # `deflateParams`: reading `configuration_table[level].<fld>` with a register index
 (`Zlib.Proof.DeflateApiParams6`)
 
-`dap_cfg_var`: the `func` field (flush condition S6), `dap_cfg_var_u16`: the `ush` fields (S7c).
+`dap_cfg_var`: the `func` field (flush condition S6) and the `ush` fields (S7c).
 -/
 
 namespace Zlib.Proof.DeflateApiParams

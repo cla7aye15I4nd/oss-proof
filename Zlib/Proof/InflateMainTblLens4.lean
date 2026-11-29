@@ -23,6 +23,8 @@ def TlG40Lens (ctx : IfCtx) : Prop :=
   ∀ m os (nl : Nat) rv' m' os' (r : BitVec 32) (L : Nat),
     FrozenInflateTablePost ctx.prog ctx.gEnv ctx.m0 ctx.os0 m os (tlTblArgs ctx 1 168 nl 136) rv' m' os' →
     rv' = .int .i32 r → r.toInt = 0 →
+    (∃ tb toff, Sem.readVal ctx.prog.tags m ctx.iw.stBid (Int64.ofNat 160) huffCodeCTy.ptr =
+      some (.ptr tb toff)) →
     Sem.readVal ctx.prog.tags m ctx.iw.stBid (Int64.ofNat 136) (.int .u32) =
       some (.int .u32 (BitVec.ofNat 32 10)) →
     Sem.readVal ctx.prog.tags m' ctx.iw.stBid (Int64.ofNat 136) (.int .u32) =
@@ -33,6 +35,8 @@ def TlG40Dists (ctx : IfCtx) : Prop :=
   ∀ m os (lo nd : Nat) rv' m' os' (r : BitVec 32) (D : Nat),
     FrozenInflateTablePost ctx.prog ctx.gEnv ctx.m0 ctx.os0 m os (tlTblArgs ctx 2 lo nd 140) rv' m' os' →
     rv' = .int .i32 r → r.toInt = 0 →
+    (∃ tb toff, Sem.readVal ctx.prog.tags m ctx.iw.stBid (Int64.ofNat 160) huffCodeCTy.ptr =
+      some (.ptr tb toff)) →
     Sem.readVal ctx.prog.tags m ctx.iw.stBid (Int64.ofNat 140) (.int .u32) =
       some (.int .u32 (BitVec.ofNat 32 8)) →
     Sem.readVal ctx.prog.tags m' ctx.iw.stBid (Int64.ofNat 140) (.int .u32) =
@@ -171,7 +175,7 @@ theorem tl_lens_post {ctx : IfCtx} (hG : TlG40Lens ctx) {rv : IfRegs} {sf : IfFi
     exact IfCore.step_st_local hc heff' hlib' hsa
   · obtain ⟨newOff, root', used, hrN, hrL, hno, h1, _, h15, _, hu, _, hu1, _, hct⟩ := hsucc h0
     rw [hrdT] at hrdT'; injection hrdT' with h'; injection h' with htb htoff; subst htb htoff
-    have hroot := hG _ _ _ _ _ _ r root' hpo hrv h0 hrdB hrL h15
+    have hroot := hG _ _ _ _ _ _ r root' hpo hrv h0 ⟨_, _, hrdT⟩ hrdB hrL h15
     have hu' : used ≤ 1332 := hu1 (by decide)
     have hno' : newOff = Int64.ofNat (1384 + 4 * used) := by
       apply Int64.toInt_inj.mp
@@ -293,7 +297,7 @@ theorem tl_dists_post {ctx : IfCtx} (hG : TlG40Dists ctx) {rv : IfRegs} {sf : If
     exact IfCore.step_st_local hc heff' hlib' hsa
   · obtain ⟨newOff, root', used, hrN, hrL, hno, h1, _, h15, _, hu, _, _, hu2, hct⟩ := hsucc h0
     rw [hrdT] at hrdT'; injection hrdT' with h'; injection h' with htb htoff; subst htb htoff
-    have hroot := hG _ _ _ _ _ _ _ r root' hpo hrv h0 hrdB hrL h15
+    have hroot := hG _ _ _ _ _ _ _ r root' hpo hrv h0 ⟨_, _, hrdT⟩ hrdB hrL h15
     have hu' : used ≤ 400 := hu2 (by decide)
     have hno' : newOff = Int64.ofNat (1384 + 4 * (u1 + used)) := by
       apply Int64.toInt_inj.mp

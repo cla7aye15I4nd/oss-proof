@@ -144,7 +144,7 @@ theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFiel
   have hinv' : InflateStateInv ctx.prog.tags ctx.gEnv s'.mem ctx.strm ctx.iw :=
     ifInvStep_holds ctx s.mem s'.mem s.os s'.os sf sf' h.inv hc.state_at hc'.state_at
       ⟨by rw [hsf], by omega, by omega, by omega, Or.inl (by rw [hsf]),
-        fun _ => by rw [hsf]; exact hw8⟩ hc.base hc'.base hc.frame hc'.frame
+        fun _ => by rw [hsf]; exact hw8, by omega⟩ hc.base hc'.base hc.frame hc'.frame
   have hmeas : ifMeas ctx s = ifMeasOf sf.mode.toNat rv.left rv.have_ rv.bits :=
     ifMeas_eq hc hc.state_at.hd_readNat_mode
   have hmeas' : ifMeas ctx s' = ifMeasOf sf'.mode.toNat rv'.left rv'.have_ rv'.bits :=

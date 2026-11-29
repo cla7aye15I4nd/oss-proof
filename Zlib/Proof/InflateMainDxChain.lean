@@ -14,8 +14,8 @@ Each body is an obligation `DxBody` (one fixed annotation `B`, erasing to the bo
 labels) that, from the shared loop head `IfHead` in its mode at a measure `≤ n`, reaches the
 loop's `break` / `inf_leave` / `return` obligations of `kp`, or the next mode's `IfHead`
 (continuation `DxModeStep`).  MATCH (`DxMatchBody`) ends in `break`.  From the four bodies:
-* `dxa_lenext`, `dxa_dist`, `dxa_distext`, `dxa_match`: the four switch arms (`IfArmOK`);
-* `dx_lenext_chain`: the list from `case LENEXT:` on (erasing to `ifSwitchList.drop 143`) in the
+* `dxa_lenext_of`, `dxa_dist_of`, `dxa_distext_of`, `dxa_match_of`: the four switch arms (`IfArmOK`);
+* `dx_lenext_chain_of`: the list from `case LENEXT:` on (erasing to `ifSwitchList.drop 143`) in the
   form the `LEN` arm consumes (`DxLenextStep`, the analogue of `LnLenStep`).
 -/
 
@@ -200,21 +200,21 @@ theorem dx_arm_of {M : Nat} {i : Nat} {ann : List AnnStmt} (he : AnnStmt.eraseLi
     hs n kp hK hR rv sf sv s hh hm (fun h => Nat.le_of_eq (hn h).symm))
 
 include hL hD hX hM in
-theorem dxa_lenext : IfArmOK ctx strict (ifSwitchList.drop 144) 16201 :=
+theorem dxa_lenext_of : IfArmOK ctx strict (ifSwitchList.drop 144) 16201 :=
   dx_arm_of (dx_erase_L hL hD hX hM) (fun _ _ hK hR => dx_step_L hL hD hX hM hK hR)
 include hD hX hM in
-theorem dxa_dist : IfArmOK ctx strict (ifSwitchList.drop 148) 16202 :=
+theorem dxa_dist_of : IfArmOK ctx strict (ifSwitchList.drop 148) 16202 :=
   dx_arm_of (dx_erase_D hD hX hM) (fun _ _ hK hR => dx_step_D hD hX hM hK hR)
 include hX hM in
-theorem dxa_distext : IfArmOK ctx strict (ifSwitchList.drop 157) 16203 :=
+theorem dxa_distext_of : IfArmOK ctx strict (ifSwitchList.drop 157) 16203 :=
   dx_arm_of (dx_erase_X hX hM) (fun _ _ hK hR => dx_step_X hX hM hK hR)
 include hM in
-theorem dxa_match : IfArmOK ctx strict (ifSwitchList.drop 160) 16204 :=
+theorem dxa_match_of : IfArmOK ctx strict (ifSwitchList.drop 160) 16204 :=
   dx_arm_of (dx_erase_M hM) (fun _ _ hK hR => dx_step_M hM hK hR)
 
 include hL hD hX hM in
 /-- The `LEN` arm's fall-through target: one annotated list from `case LENEXT:` on. -/
-theorem dx_lenext_chain : ∃ restLenext : List AnnStmt,
+theorem dx_lenext_chain_of : ∃ restLenext : List AnnStmt,
     AnnStmt.eraseList restLenext = ifSwitchList.drop 143 ∧
     (∀ lbl, AnnStmt.annHasLabelList lbl restLenext = false) ∧
     ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →

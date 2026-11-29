@@ -40,7 +40,7 @@ theorem ds_hwstep_norm {tags : TypeEnv} {stBid : BlockId} {m mF : Mem} {hw ss : 
 theorem ds_fe_arith (ss ws wsz ai hvN ins insD hw0 : Nat) (bs : Int)
     (hmin : hvN = min (ws - ss) ai) (hssws : ss ≤ ws) (hws : ws = 2 * wsz) (hwsz : wsz ≤ 32768)
     (hpos : 0 < hvN) (hbs0 : 0 ≤ bs) (hbss : bs ≤ ss) (hins : ins ≤ ss) (_hhw0 : ss ≤ hw0) (hhw0w : hw0 ≤ ws)
-    (hD : insD ≤ hvN) (hbw : ws - ss < ai → bs < wsz) :
+    (hD : insD ≤ hvN) (hbw : ws - ss < ai → bs ≤ wsz) :
     ss + hvN < 2 ^ 32 ∧ ss + hvN ≤ ws ∧ max hw0 (ss + hvN) ≤ ws ∧ ss + hvN ≤ max hw0 (ss + hvN) ∧
     (ins + insD) % 2 ^ 32 ≤ ss + hvN ∧ (ins + insD) % 2 ^ 32 + ss ≤ ins + (ss + hvN) ∧
     0 ≤ ((ss + hvN : Nat) : Int) - bs ∧ ((ss + hvN : Nat) : Int) - bs ≤ 2 ^ 30 ∧ hvN ≤ ai ∧

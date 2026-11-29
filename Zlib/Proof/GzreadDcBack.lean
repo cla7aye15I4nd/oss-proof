@@ -38,7 +38,7 @@ theorem gzd_state_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   have eq' : iwq' = iw' := InflateStateInv.gzr_witness_unique hisiq hisi'
   rw [eq'] at FQ
   rw [hg1] at hGS hGF
-  obtain ⟨⟨hpost, _⟩, _⟩ := hL
+  obtain ⟨⟨⟨hpost, _⟩, _⟩, _⟩ := hL
   obtain ⟨_, _, sP, fl, r', hargs, hret, hcase⟩ := hpost
   simp only [List.cons.injEq, and_true] at hargs
   obtain ⟨hsP, _⟩ := hargs
@@ -100,10 +100,11 @@ theorem gzd_state_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     · have heq : aout' = aout := by omega
       subst heq
       have hkb : m'.blocks ob = m1.blocks ob := hfp.1 ob (by rw [hblk1]; rfl) (by
-        rintro (e | e | ⟨e, _⟩)
+        rintro (e | e | ⟨e, _⟩ | e)
         · exact hgzne e
         · exact hob_iw' e
-        · omega)
+        · omega
+        · exact absurd e (gzd_ifhead_none (gzd_iw_head S1.2.1 S1.2.2.1 hsz1 (by omega) hisiA) ob))
       rw [hg1] at hno'
       refine ⟨by rw [hno', hout_eq rfl], ?_, gzd_writable_congr hkb hwr, gzd_por_congr hkb hpor⟩
       rcases hrd with h0 | h0
@@ -161,7 +162,7 @@ theorem gzd_state_junk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   have hne : gw2.gzBid ≠ os2.errnoBlk := by rw [S2.1.2.2.errnoBlkEq]; exact (S2.2.2.2.1 _ hgzown).2
   rw [← hg2] at hmut hs3
   have hj : readIntField? prog.tags m3 (.ptr gw2.gzBid 0) "gz_state" "junk" = some 0 :=
-    gzr_readInt_of_structAt hs3 (by gz_schema_field_tac : gzStateSchema.field? "junk" = some _) (FieldVals.set_self _ _ _)
+    gzd_readInt_of_structAt hs3 (by gz_schema_field_tac : gzStateSchema.field? "junk" = some _) (FieldVals.set_self _ _ _)
   obtain ⟨P3, F3⟩ := gzd_stepPre_junk h S2 (by rw [hg2, hsz]; exact hsz0) (by omega) (by rw [hg2]; exact hhave) hmut hj
   have hZS := gzd_junk_zs h hmut hgzb hne
   have hGS := fun {fld : String} (hf : fld ≠ "junk") => gzd_junk_gs h hmut hgzb hne hf

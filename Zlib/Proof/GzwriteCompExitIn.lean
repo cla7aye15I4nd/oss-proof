@@ -75,9 +75,9 @@ noncomputable def gzCompSpec9 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0)
     (HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
-      (gzCompSpecs h userExt (gzInitSpecF h userExt hInit2) D R).toContracts)
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts)
     (HD : GzwCLDeflHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
-      (gzCompSpecs h userExt (gzInitSpecF h userExt hInit2) D R).toContracts) :
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=
   gzCompSpec8 h userExt hInit2 D R hLFO hFin HF HD gzw_cl_exitIn

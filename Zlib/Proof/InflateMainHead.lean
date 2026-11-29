@@ -202,7 +202,7 @@ theorem head_wrap0_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVa
   have hinv' : InflateStateInv ctx.prog.tags ctx.gEnv s'.mem ctx.strm ctx.iw :=
     hstep s.mem s'.mem s.os s'.os sf _ he.inv hc.state_at hc'.state_at
       ⟨rfl, by dsimp only; decide, by dsimp only; decide, by dsimp only; decide, Or.inl rfl,
-        fun _ => hw8⟩ hc.base hc'.base hc.frame hc'.frame
+        fun _ => hw8, by dsimp only; decide⟩ hc.base hc'.base hc.frame hc'.frame
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ (he.msg.congr_ne_st hblk) rfl
     (fun _ => he.ret0) he.headC (he.headOk.congr (fun b hb _ => hblk b (ctx.headBlk_ne_st hb))
       (hd_tot_ne_st he.headOk.2 hblk))

@@ -42,6 +42,7 @@ theorem tl_len__head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv sv' : IfStk
     (hlct : CodeTableValid ctx.prog.tags m3r (.ptr ctx.iw.stBid 1384) L lcnt false) (hlcnt : lcnt ≤ 1332)
     (hdc : ∃ doff : Nat, dc = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) ∧ doff ≤ 1732)
     (hdct : CodeTableValid ctx.prog.tags m3r dc D dcnt true)
+    (hdlay : (∀ doff : Nat, doff ≤ 1732 → dc = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) → doff + dcnt ≤ 1732))
     (hnx : ∃ ni : Nat, ni ≤ 1732 ∧ nx = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * ni))) :
     IfHead ctx { rv with ret := .int .i32 0 } (tlLenF sf nx dc L D (.ptr ctx.iw.stBid 1384)) sv' s5 ∧
       ifMeas ctx s5 = ifMeas ctx s := by
@@ -104,7 +105,7 @@ theorem tl_len__head {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv sv' : IfStk
     rw [hmd5] at hmd; injection hmd with hmd; subst hmd
     refine ⟨fun h => absurd h (by decide), fun h => absurd h (by decide), fun _ => ?_⟩
     refine ⟨_, _, L, D, _, _, _, _, _, rLC, rDC, rLB, rDB, rLN, rOF, rEX, rWS, rBK, hL, hD,
-      ⟨lcnt, hlct5, fun _ => hlcnt⟩, ⟨dcnt, hdct5⟩, fun h => absurd h (by decide),
+      ⟨lcnt, hlct5, fun _ => hlcnt⟩, ⟨dcnt, hdct5, hdlay⟩, fun h => absurd h (by decide),
       fun h => absurd h (by decide), fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
   have hkeep : ∀ (fld : String) {fd : FieldDesc}, inflateStateSchema.field? fld = some fd →
       TlKeep fd.off →

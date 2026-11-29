@@ -3,7 +3,61 @@ import Zlib.Proof.DeflateWinBase
 /-!
 # `deflateParams`: analysis, findings, and pure hash-chain lemmas (`Zlib.Proof.DeflateApiParams1`)
 
-## Hand-off (newest file: see the highest-numbered `DeflateApiParams*.lean`)
+## Hand-off (round 2)
+
+Top theorem: `deflateParams_safe_final` (`DeflateApiParams33`; P9 discharged from the `ContractSafe` modSet premise; `deflateParams_safe_of_p9` in `DeflateApiParams32` is the earlier form), in the type of the bundle field
+`FrozenDeflateExportSpecs.deflateParams_safe`.  Hypotheses: `h : InitLibzAllProps …`, the `deflate` spec parameter
+`fd : DapDeflateSpec …` (type of `deflateSpecW_of_tail27`), `X : DapExtra` (P1), `hSym : DapSymHyp` (P2).
+P9 below is withdrawn: `ContractSafe`'s modSet premise excludes `next_out` aliasing another live stream.  `preImp` (`dap_preImp`, `Params28`) and `postImp`
+(`dap_postImp`, `Params31`, via `dap_zlibInv`, `Params30`) are proved.
+Everything else is proved: the whole body VC S0–S9 incl. both S7a branches (`slide_hash`: `Params25`, `CLEAR_HASH`:
+`Params26`), the final `DeflateStateInv` in the new level's form (`dap_preserve`, `Params15`), `DeflateRestSlack`,
+`FrozenDeflateParamsPost` on every return path (`dap_post_noop`, `dap_post_ofC`/`dap_post_ret` for the `deflate`
+returns, `dap_post_comp`/`dap_final_post` for `Z_OK`), the framing obligations (`dap_frame`), and `preImp`
+(`dap_preImp`, `Params28`).  The annotation is `dapCfg` (loop 0 = `CLEAR_HASH`'s `do … while (0)`).
+
+### P2 — the clause at every rest point (checked by reading the patched sources)
+Proposed frozen form: `(sym_next ≠ 0 → block_start < strstart) ∧ (status = INIT_STATE (42) → sym_next = 0)`.
+* `deflate_stored`: never tallies; `sym_next = 0` (I3, level 0). OK.
+* `deflate_fast`: a match tally is followed by `strstart += match_length` (≥ 3), a literal by `strstart++`; every
+  `need_more` return is at the loop top (after the advance) or after `FLUSH_BLOCK` (`sym_next := 0`,
+  `block_start := strstart`). OK.
+* `deflate_slow`: (i) `prev_match` branch: dist tally, `strstart` advances by `prev_length − 1 ≥ 2`; (ii)
+  `match_available` branch: the literal for `strstart − 1` is tallied while `match_available = 1` (invariant:
+  `block_start < strstart`), then either `FLUSH_BLOCK_ONLY` (`sym_next := 0`) and `strstart++`, or just `strstart++`;
+  (iii) the final deferred literal: again `match_available = 1 ⇒ block_start < strstart`. OK.
+* `deflate_rle`: `strstart += match_length` / `strstart++` after each tally. OK.  `deflate_huff`: `strstart++`. OK.
+* `deflate()` outside the block functions: no tally; the `Z_FULL_FLUSH` reset `strstart = block_start = 0` happens
+  only after `block_done`, i.e. after `FLUSH_BLOCK` (`sym_next = 0`); `fill_window`'s slide lowers `strstart` and
+  `block_start` by the same `w_size`. OK.
+* `deflateSetDictionary` (patched guard `wrap == 0 && strstart != block_start → Z_STREAM_ERROR`): raw stream:
+  entry `strstart = block_start` ⇒ (clause) `sym_next = 0`; zlib wrapper: `status == INIT_STATE` ⇒ `sym_next = 0`
+  (second conjunct: tallies only run in `BUSY_STATE`, `INIT_STATE` is reached only by `deflateReset`); exit
+  `block_start = strstart` with `sym_next = 0` unchanged. OK, given the second conjunct.
+* `deflatePrime`, `deflateTune`, `deflateSetHeader`, `deflatePending`, `deflateBound`: do not write these fields. OK.
+* `deflateCopy`: copies all three. OK.  `deflateReset`: `sym_next = 0`, `strstart = block_start = 0`. OK.
+* `deflateParams`: writes none of the three (only through `deflate`). OK.
+`DapSymHyp` states the first conjunct at the two rest points `deflateParams` meets (its entry, `deflate`'s exit).
+
+### P6 — `msg`: withdrawn
+`deflateParams_contract`'s `ensures` is `view' == view ∧ stream_step_post(strm, true)`; `StreamStepPost`
+(`Zlib/Spec/Memory.lean`) says nothing about `msg`.  `ZlibInv` constrains `msg` only through `GzStrmMsgSafe` for the
+`z_stream` embedded in a `gz_state` (offset 136 of a library-owned block); a public `deflateParams` call is on a client
+stream in `v.streams`, and `next_out` is `DisjointFrom` all owned blocks (`StreamReady`), so no `msg` clause is needed
+for `postImp`.
+
+### P9 — new findings (round 2)
+* `postImp` (hence `deflate`'s `DeflateSafeObl.postImp` too) is not provable from the current contract:
+  `StreamReady` makes `next_out` disjoint from the library-owned blocks and from `strm`'s own block only, not from
+  the `z_stream_s` cells of the OTHER live streams in `v.streams` (client memory).  A `deflate(strm, Z_BLOCK)` inside
+  `deflateParams` may then overwrite another stream's `state` / `zalloc` / … fields, after which `ZlibInv` (its
+  `StreamStateInv`) fails, and the next call on that stream dereferences a garbage `state`.  Missing clause (in
+  `stream_ready`, for every stream kind that writes `next_out`): `next_out` (when `avail_out ≠ 0`) is disjoint from
+  every `(b, _) ∈ v.streams` (and `next_in` likewise for reads, which is harmless for safety).
+* The frozen `DeflateParamsPost` / `deflate` post do not state that `level` / `strategy` are unchanged by `deflate`;
+  the proof re-reads `level` after the call (no gap, noted).
+* The default annotation `annotateCStmt {}` gives `CLEAR_HASH`'s `do … while (0)` the invariant `False`, making the
+  body VC unprovable; `dapCfg` supplies `s1 = s0 ∧ n = 0` (as `sdCfg` for `deflateSetDictionary`).
 
 ## 1. DSL statement list of `deflateParams` (patched build, `Zlib/Deflate.lean`)
 
@@ -64,14 +118,14 @@ require `avail_out ≠ 0` (it only says the call may then return `Z_BUF_ERROR`),
       (`dap_test_zero`).  The post of `deflate` (`FrozenDeflatePostC`, `DeflateX`) and `DeflateStateInv`
       give nothing relating `sym_next` to `strstart - block_start`; `DeflateRestSlack` I3 after `deflate`
       is for the OLD level (≠ 0) and is vacuous.
-  Concrete path on which the clause is not derivable: `deflateInit(level 1)`, `deflate(Z_NO_FLUSH)` with
-  output space exhausted mid-block is excluded by S6c only if `strstart > block_start` is known whenever
-  `sym_next > 0`.  In zlib this holds (every tallied symbol covers ≥ 1 byte of `[block_start, strstart)`;
-  `FLUSH_BLOCK` resets `sym_next` before `block_start := strstart`), so this is a MISSING INVARIANT CLAUSE,
-  not a code issue.  Proposed clause (at rest, e.g. in `DeflateRestSlack`):
-  `sym_next ≠ 0 → block_start < strstart` (or `sym_next ≤ 3 * (strstart - block_start)`); with
-  `DeflateIdleLookExtra` it also settles (a).  Until then I3 after S7b with `level = 0` is the named
-  hypothesis `DapSymZero`.
+  No zlib execution violates `sym_next = 0` here: every tallied symbol covers at least one byte of
+  `[block_start, strstart)` (`FLUSH_BLOCK` resets `sym_next` before `block_start := strstart`; the deferred
+  literal of `deflate_slow` is tallied only with `match_available = 1`, hence `block_start < strstart`).  So this
+  is a MISSING INVARIANT CLAUSE, not a code issue.  Proposed at-rest clause (`DapSymClause`, `Params11`):
+  `sym_next ≠ 0 → block_start < strstart`.  With it, `dap_symZero` (`Params11`) proves `sym_next = 0` at S7b on
+  every path that changes the level to 0 (flush path: `dap_after_flush_facts`; `last_flush = -2`: `dap_idle_eq`;
+  no flush with equal `func`: impossible, `dap_cfg_func_family`).  It must hold at `deflate`'s exit, i.e. it has
+  to be added to the shared invariant (or `DeflatePostW`), not assumed by `deflateParams`.
 * P3 (hash chains, level-indexed clauses of `DeflateStateInvCore` / `DeflateStrictHeadExtra`).
   - old level 0, `matches = 1` (`SlidOnceValid`): after `slide_hash` the chains are `ValidPrevChain … strstart`
     and strictly below `strstart - insert` (`dap_chain_after_slide`, proved below).
@@ -91,16 +145,21 @@ require `avail_out ≠ 0` (it only says the call may then return `Z_BUF_ERROR`),
   the state block and the owned `head` / `prev` blocks).  Unlike `DeflatePost` it has no `msg` clause
   (`deflate` may set `strm->msg` through `ERR_RETURN`); if `ZlibInv` / `stream_step_post` needs `msg`
   facts, the bridge `DapSafeObl.postImp` cannot be proved from it.  Reported, not edited.
+* P8 (callers of `deflate`).  The `gzwrite` proofs (`GzwriteCompDefl`) take `deflate` against
+  `DeflatePre` / `DeflatePostW`, the `deflate()` proof concludes `DeflatePreW` / `DeflatePostW`
+  (`deflateSpecW_of_tail27`); `deflateParams` uses the latter, hence needs `DapExtra` (P1).
 * P7 (parameter fields).  `DeflateStateInv` only requires `max_lazy_match`, `good_match`, `nice_match`,
   `max_chain_length` to be readable (no clause ties them to `configuration_table[level]`), so S7c only
   has to keep them readable.
 
 ## 3. Segment plan
 
-1. this file: findings and the pure lemmas for P2 (arithmetic), P3.
-2. `DeflateApiParams2`: specs, the named body-VC / frame / bridge hypotheses and `deflateParams_safe_of`
-   in the bundle field's type.
-3. `DeflateApiParams3`…: body VC segments (entry check S1–S4, flush S5–S6, level block S7, tail S8–S9).
+1. `Params1`: findings, pure lemmas for P2 (arithmetic) and P3.
+2. `Params2`: specs, `DapVC` / `DapFrame` / `DapSafeObl`, `deflateParams_safe_of`.
+3. `Params3` (S0–S1, `DapTail1`), `Params4` (S2–S4, `DapTail2`), `Params5` (S5, `DapTail3`), `Params6`
+   (`configuration_table[level]` reads), `Params7` (S6 condition; `DapFlushBlock`, `DapTail4`), `Params8`/`Params9`
+   (S6a–S6c, `DapExtra`), `Params10` (assembly, after-flush facts), `Params11` (P2/P4 lemmas), `Params12`
+   (`dap_frame`, `deflateParams_safe_of_tail4'`), `Params13` (S7 condition), `Params14` (`slide_hash` pre).
 -/
 
 namespace Zlib.Proof.DeflateApiParams

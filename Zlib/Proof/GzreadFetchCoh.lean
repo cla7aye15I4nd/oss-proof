@@ -32,12 +32,22 @@ def GzrFetchInv (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) 
   readIntField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "skip" =
     readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "skip" ∧
   (∀ rb, os.readBudget = some rb → ∃ rb', os1.readBudget = some rb' ∧ rb' ≤ rb) ∧
-  (os.readBudget.isSome = true → os1.readBudget.isSome = true)
+  (os.readBudget.isSome = true → os1.readBudget.isSome = true) ∧
+  (readNatField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "size" =
+      readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" ∨
+    readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0)
 
 theorem gzr_fetchInv_init {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {gw : GzWitness} (hstep : GzReadStepPre prog gEnv m0 os0 m os gw) :
     GzrFetchInv prog gEnv m0 os0 m os gw m os gw :=
-  ⟨hstep, gzr_frozenStepPost_refl hstep, rfl, rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id⟩
+  ⟨hstep, gzr_frozenStepPost_refl hstep, rfl, rfl, fun rb h => ⟨rb, h, Nat.le_refl _⟩, id, Or.inl rfl⟩
+
+/-- Composition of the size clause `size' = size ∨ size = 0`. -/
+theorem gzr_size_trans {a b c : Option Nat} (h1 : c = b ∨ b = some 0) (h2 : b = a ∨ a = some 0) :
+    c = a ∨ a = some 0 := by
+  rcases h2 with h2 | h2
+  · subst h2; exact h1
+  · exact Or.inr h2
 
 /-- One `gz_look` call inside the `gz_fetch` loop, against the coherent post: the invariant is
 re-established for the callee's post witness (given the step precondition there). -/
@@ -51,13 +61,13 @@ theorem gzr_fetchInv_look {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       GzReadStepPre prog gEnv m0 os0 m2 os2 gw2) :
     ∃ r gw2, rv = .int .i32 r ∧ GzLookPostW prog gEnv m0 os0 m1 os1 gw1 r gw2 m2 os2 ∧
       GzrFetchInv prog gEnv m0 os0 m os gw m2 os2 gw2 := by
-  obtain ⟨S1, F1, p1, s1, b1, b2⟩ := I
+  obtain ⟨S1, F1, p1, s1, b1, b2, z1⟩ := I
   obtain ⟨r, gw2, hrv, W⟩ := H gw1 rfl S1
   have hown : ∀ b ∈ gw.ownedList, (m.blocks b).isSome = true := fun b hb => by
     obtain ⟨blk, h1, _⟩ := hstep0.2.1.owned_heap b hb; rw [h1]; rfl
-  obtain ⟨_, _, w3, w4, _, _, w7, w8, w9, _⟩ := id W
+  obtain ⟨_, _, w3, w4, _, _, w7, w8, w9, _, _, w12⟩ := id W
   refine ⟨r, gw2, hrv, W, hstep2 r gw2 W, frozenGzReadStepPost_trans hown F1 w9, w3.trans p1, w4.trans s1,
-    fun rb hb => ?_, fun hb => w8 (b2 hb)⟩
+    fun rb hb => ?_, fun hb => w8 (b2 hb), gzr_size_trans w12 z1⟩
   obtain ⟨rb1, h1, h2⟩ := b1 rb hb
   obtain ⟨rb2, h3, h4⟩ := w7 rb1 h1
   exact ⟨rb2, h3, Nat.le_trans h4 h2⟩
@@ -76,14 +86,14 @@ theorem gzr_fetchInv_decomp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       FrozenGzReadStepPost prog gEnv m0 os0 m1 os1 gw1 (fun _ => False) m2 os2 gw2 ∧
       GzReadStepPre prog gEnv m0 os0 m2 os2 gw2) :
     ∃ gw2, GzrFetchInv prog gEnv m0 os0 m os gw m2 os2 gw2 := by
-  obtain ⟨S1, F1, p1, s1, b1, b2⟩ := I
+  obtain ⟨S1, F1, p1, s1, b1, b2, z1⟩ := I
   obtain ⟨r, gw2, nextOut, _, ⟨_, _, _, _, W⟩, _, hC⟩ := H gw1 rfl S1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, hpos, hskip, _, _, _, _, hb1, hb2, _⟩ := W
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, hpos, hskip, _, _, hsz, _, hb1, hb2, _⟩ := W
   obtain ⟨F2, S2⟩ := U gw2 nextOut hC
   have hown : ∀ b ∈ gw.ownedList, (m.blocks b).isSome = true := fun b hb => by
     obtain ⟨blk, h1, _⟩ := hstep0.2.1.owned_heap b hb; rw [h1]; rfl
   refine ⟨gw2, S2, frozenGzReadStepPost_trans hown F1 F2, hpos.trans p1, hskip.trans s1, fun rb hb => ?_,
-    fun hb => hb2 (b2 hb)⟩
+    fun hb => hb2 (b2 hb), gzr_size_trans (Or.inl hsz) z1⟩
   obtain ⟨rb1, e1, e2⟩ := b1 rb hb
   obtain ⟨rb2, e3, e4⟩ := hb1 rb1 e1
   exact ⟨rb2, e3, Nat.le_trans e4 e2⟩

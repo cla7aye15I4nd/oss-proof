@@ -153,9 +153,8 @@ abbrev M_MEM      : Nat := 16210
 /-! ## 2. Gap-corrected entry predicate (G1) -/
 
 /-- G1: `mode = HEAD → last = 0` (true for every reachable state, absent from `InflateStateInv`). -/
-def HeadLastZero (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
-  readNatField? tags m (.ptr stBid 0) "inflate_state" "mode" = some 16180 →
-    readIntField? tags m (.ptr stBid 0) "inflate_state" "last" = some 0
+abbrev HeadLastZero (tags : TypeEnv) (m : Mem) (stBid : BlockId) : Prop :=
+  Zlib.Proof.HeadLastZero tags m stBid
 
 /-- `InflatePre` strengthened with the missing `HeadLastZero` fact (gap G1). -/
 def InflatePreL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -167,11 +166,8 @@ def InflatePreL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 /-- G7 (requested by the gz side for `GzStrmMsgSafe`): after the call, `strm->msg` is either the
 old value or points at a block that did not exist before the call (every `strm->msg = "..."` in
 `inflate()` stores a freshly allocated string literal). -/
-def InflateMsgFresh (prog : Prog) (m : Mem) (args : List Val) (m' : Mem) : Prop :=
-  ∀ sb soff msg0, args.head? = some (.ptr sb soff) →
-    readField? prog.tags m (.ptr sb soff) "z_stream_s" "msg" = some msg0 →
-    ∃ msg', readField? prog.tags m' (.ptr sb soff) "z_stream_s" "msg" = some msg' ∧
-      (msg' = msg0 ∨ ∃ b, msg' = .ptr b 0 ∧ (m.blocks b).isNone = true)
+abbrev InflateMsgFresh (prog : Prog) (m : Mem) (args : List Val) (m' : Mem) : Prop :=
+  Zlib.Proof.InflateMsgFresh prog m args m'
 
 /-- `FrozenInflatePost` strengthened with the msg-freshness clause (gap G7). -/
 def FrozenInflatePostL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -182,60 +178,22 @@ def FrozenInflatePostL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 
 /-- Blocks reachable from a `gz_header` that `inflate` may write: the header cell itself and the
 non-null `extra` / `name` / `comment` buffers (read in memory `m`). -/
-def IfHeadBlk (tags : TypeEnv) (m : Mem) (head : Val) (b : BlockId) : Prop :=
-  PtrBlock head = some b ∨
-  ∃ f ∈ (["extra", "name", "comment"] : List String), ∃ p,
-    readField? tags m head "gz_header_s" f = some p ∧ PtrBlock p = some b
+abbrev IfHeadBlk (tags : TypeEnv) (m : Mem) (head : Val) (b : BlockId) : Prop :=
+  Zlib.Proof.IfHeadBlk tags m head b
 
 /-- The public contract's facts about `head` (`inflate_contract`): null, or
 `inflate_header_ready(h)`, `header_disjoint(h, strm)`, `header_disjoint(h, next_in)` when
 `avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`, and the EXTRA-mode clause
 `(mode == 16185 && (flags & 0x0400)) ==> length <= extra_len <= 65535`. -/
-def IfHeadContract (tags : TypeEnv) (iw : InflateWitness) (strmPtr nextIn nextOut : Val)
+abbrev IfHeadContract (tags : TypeEnv) (iw : InflateWitness) (strmPtr nextIn nextOut : Val)
     (availIn availOut : Nat) (m : Mem) (head : Val) : Prop :=
-  head = .null ∨
-  (Zlib.Spec.InflateHeaderReady tags (fun b => b ∈ iw.ownedList) m head ∧
-   Zlib.Spec.HeaderDisjoint tags m head strmPtr ∧
-   (availIn = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextIn) ∧
-   (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextOut) ∧
-   (∀ (fl : BitVec 32) (len elen : Nat),
-     readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "mode" = some 16185 →
-     readField? tags m (.ptr iw.stBid 0) "inflate_state" "flags" = some (.int .i32 fl) →
-     (fl &&& 0x400#32) ≠ 0#32 →
-     readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "length" = some len →
-     readNatField? tags m head "gz_header_s" "extra_len" = some elen →
-     len ≤ elen ∧ elen ≤ 65535))
+  Zlib.Proof.IfHeadContract tags iw strmPtr nextIn nextOut availIn availOut m head
 
 /-- G5-corrected entry predicate: `InflatePre` without `head = NULL`, with the contract's
 `IfHeadContract` instead, plus G1 (`HeadLastZero`). -/
-def InflatePreG (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+abbrev InflatePreG (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  LibGlobalsOk prog gEnv m0 os0 m os ∧
-  ∃ strmPtr flush, args = [strmPtr, .int .i32 flush] ∧
-    (strmPtr = .null ∨
-      ∃ sb soff iw nextIn nextOut availIn availOut,
-        strmPtr = .ptr sb soff ∧
-        TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
-        InflateStateInv prog.tags gEnv m strmPtr iw ∧
-        (∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) ∧
-        (∃ to_, readNatField? prog.tags m strmPtr "z_stream_s" "total_out" = some to_) ∧
-        sb ∉ iw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 iw.ownedList ∧
-        (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
-        readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
-        readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
-        readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
-        readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
-        (availIn = 0 ∨ (Readable m nextIn availIn ∧
-          DisjointFrom nextIn (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
-        (availOut = 0 ∨ (Writable m nextOut availOut ∧
-          DisjointFrom nextOut (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
-        (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
-        (availOut = 0 → ∀ ws,
-          readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
-          ws = 0 ∨ Readable m nextOut 0) ∧
-        (∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →
-          IfHeadContract prog.tags iw strmPtr nextIn nextOut availIn availOut m hd) ∧
-        HeadLastZero prog.tags m iw.stBid)
+  Zlib.Proof.InflatePre prog gEnv m0 os0 m os args
 
 /-! ## 3. Context -/
 

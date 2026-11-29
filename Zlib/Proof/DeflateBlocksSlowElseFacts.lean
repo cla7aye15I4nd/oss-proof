@@ -1,0 +1,130 @@
+import Zlib.Proof.DeflateBlocksSlowBflush
+
+/-!
+# `deflate_slow` else arm: `dbG3_ElseFacts` split into its genuine gaps (`Zlib.Proof.DeflateBlocksSlowElseFacts`)
+
+G3's premise `dbG3_ElseFacts` bundles five facts about the else-arm pre-state. None of them is derivable
+from the premises it is stated over (`dbG2_SlowElsePre2W` + the abstract memory chain), for three
+different reasons; each group becomes one named premise here.
+
+* `dbG6_ElseLmFacts` (items 1–3: `prev_length ≤ 258`, `match_length ≤ 258`, and for `3 ≤ match_length`
+  the distance `1 ≤ strstart − 1 − match_start ≤ w_size − 262` after `strstart++`). These facts exist
+  upstream but are dropped by the chain: `pl` is the value of `match_length` at the pre-insert memory
+  (≤ 258 by the window clause), and `ml6 ≤ 258` is recorded in `dbP6_SlowPostLm`; the distance comes from
+  `FrozenLongestMatchPost`'s `prev_length < r → 1 ≤ strstart − match_start ≤ w_size − 262` (the slow
+  guard has `prev_length < max_lazy_match`, and with `3 ≤ r` the call returned a match longer than
+  `prev_length`; when the call is skipped `ml6 = 2`, so the clause is vacuous). `dbG2_SlowElseChainW`
+  records only the reads of `pl`, `ml6`, `ms6`, not these relations. Fix (chain-local): add
+  `pl ≤ 258 ∧ ml6 ≤ 258 ∧ (3 ≤ ml6 → distance)` to `dbG2_SlowElseChainW` and supply it where the chain is
+  built (`dbG2_slowArms_of` from `dbP6_SlowPostLm` plus the call post). Purely local; no spec change.
+* `dbG6_SlowLevelClause` (item 4: `4 ≤ level ∧ strategy ≠ Z_HUFFMAN_ONLY ∧ strategy ≠ Z_RLE`). The frozen
+  `DeflateLevelPosPre` gives only `0 < level`; the invariant's `match_available = 1 → 4 ≤ level ∧ …`
+  clause does not help because the else arm runs with `match_available = 0`. `deflate()` dispatches to
+  `deflate_slow` only through `configuration_table[level].func` for levels 4..9, after the
+  `Z_HUFFMAN_ONLY` / `Z_RLE` cases. Frozen-pre gap: `DeflateLevelPosPre` for `deflate_slow` should carry
+  `4 ≤ level ∧ strategy ≠ 2 ∧ strategy ≠ 3`.
+* `dbG6_ElseI2Slack` (item 5: one unit of slack in I2, `(strstart + 1) − block_start + 86·(sym_end − sym_next)
+  ≤ 2^30`). The else arm advances `strstart` without emitting a symbol, so I2 (`≤ 2^30`) is not
+  preserved on its own. Real states are far from the bound (`strstart − block_start ≤ 258·(sym_next / 3) + 1`
+  and `sym_end ≤ 3·lit_bufsize ≤ 98301`), but the local loop invariant carries only I2 itself and the
+  window clause's `strstart − block_start ≤ 2^30`, neither of which gives `+1`. Fix (local): carry a
+  stronger loop-local bound, e.g. `strstart − block_start + 86·(sym_end − sym_next) + match_available ≤ 2^30`
+  or `strstart − block_start ≤ 2·w_size`, through `slowLoopInvS`. The frozen I2 at the slow need_more
+  exits is unaffected in practice for the same reason.
+-/
+
+namespace Zlib.Proof
+
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
+
+/-- Items 1–3 of `dbG3_ElseFacts` (dropped by the chain, see the module doc). -/
+def dbG6_ElseLmFacts (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat)
+    (hv : Nat) (m3 m5 : Mem) (pl pm ml6 ms6 : Nat),
+    dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss →
+    SlowInsRel prog m stBid look ss hv m3 →
+    BlkMut m3 m5 stBid (fun i => (160 ≤ i ∧ i < 168) ∨ (184 ≤ i ∧ i < 188)) →
+    Sem.readVal prog.tags m5 stBid (Int64.ofNat 184) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 pl)) →
+    Sem.readVal prog.tags m5 stBid (Int64.ofNat 164) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 pm)) →
+    BlkMut m5 m6 stBid (fun i => (160 ≤ i ∧ i < 164) ∨ (176 ≤ i ∧ i < 180)) →
+    Sem.readVal prog.tags m6 stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ml6)) →
+    Sem.readVal prog.tags m6 stBid (Int64.ofNat 176) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ms6)) →
+    pl ≤ 258 ∧ ml6 ≤ 258 ∧
+    (3 ≤ ml6 → ∀ ws, readNatField? prog.tags m (.ptr stBid 0) "internal_state" "w_size" = some ws →
+      1 ≤ (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ∧
+      (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ≤ ws - 262)
+
+/-- Item 4: `deflate_slow` runs only for levels 4..9 with strategy not `Z_HUFFMAN_ONLY` / `Z_RLE`
+(frozen-pre gap, see the module doc). -/
+def dbG6_SlowLevelClause (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat),
+    dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss →
+    ∀ lvl stg, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "level" = some lvl →
+      readIntField? prog.tags m (.ptr stBid 0) "internal_state" "strategy" = some stg →
+      4 ≤ lvl ∧ stg ≠ 2 ∧ stg ≠ 3
+
+/-- Item 5 (M23): one unit of I2 slack before the else arm's symbol-free `strstart++`.
+
+Not derivable: the frozen invariant bounds `block_start` only by `0 ≤ strstart − block_start ≤ 2^30`
+(window clause) and I2 by `strstart − block_start + 86·(sym_end − sym_next) ≤ 2^30`, which may be
+tight; the else arm advances `strstart` by 1 with no symbol and sets `match_available := 1`, so I2 can
+exceed `2^30` by one. This is a frozen-spec issue, not only a local one: the next exit can be the
+prologue `need_more` return, where `FrozenDeflateBlockPost` demands I2. Unreachable in practice
+(`strstart − block_start ≤ 258·(sym_next/3) + 1`, ≈ 8.5M ≪ 2^30). Fix for the next spec pass: count the
+pending lazy literal, I2' := `strstart − block_start − match_available + 86·(sym_end − sym_next) ≤ 2^30`
+(a weakening; preserved by the else arm (LHS unchanged), the `match_available` arm (−257), the
+previous-match arm (≤ 0), the tail's pending literal, `fill_window`'s slide and `FLUSH_BLOCK`). -/
+def dbG6_ElseI2Slack (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (s0 : SymState) (n : Nat) (r r' : RegEnv) (m m6 : Mem) (os : OSState) (stBid : BlockId) (look ss : Nat),
+    dbG2_SlowElsePre2W prog gEnv m0 os0 s0 n r r' m m6 os stBid look ss →
+    ∀ bs sn se, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "block_start" = some bs →
+      readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_next" = some sn →
+      readNatField? prog.tags m (.ptr stBid 0) "internal_state" "sym_end" = some se →
+      ((ss + 1 : Nat) : Int) - bs + 86 * ((se : Int) - sn) ≤ 1073741824
+
+theorem dbG6_elseFacts_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (hLv : dbG6_SlowLevelClause prog gEnv m0 os0)
+    (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0) : dbG3_ElseFacts prog gEnv m0 os0 := by
+  intro s0 n r r' m m6 os stBid look ss _ _ _ _ _ _ _ hpre _ _ _ _ _ _ _
+  exact ⟨hLv s0 n r r' m m6 os stBid look ss hpre, hI2 s0 n r r' m m6 os stBid look ss hpre⟩
+
+/-- `deflate_slow` against the frozen types with the else-arm facts split into their three gaps. -/
+noncomputable def dbG6_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
+    (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
+    (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
+    (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      insInv insMeas)
+    (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      insInv insMeas)
+    (hLv : dbG6_SlowLevelClause prog gEnv m0 os0)
+    (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
+      (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+  dbG5_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa (dbG6_elseFacts_of hLv hI2)
+
+/-- G7: `deflate_slow` with G6's `hLm` (`dbG6_ElseLmFacts`) discharged: the three facts are now carried
+by `dbG2_SlowElseChainW` (from `dbP6_SlowPostLm` and the `longest_match` post's `prevLen < r` distance
+clause, `dbG7_LmDist`; the arm split gives `prev_length < match_length` whenever `3 ≤ match_length`). -/
+noncomputable def dbG7_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
+    (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
+    (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
+    (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      insInv insMeas)
+    (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
+      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      insInv insMeas)
+    (hLv : dbG6_SlowLevelClause prog gEnv m0 os0)
+    (hI2 : dbG6_ElseI2Slack prog gEnv m0 os0) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
+      (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
+  dbG6_deflateSlowSpec h userExt insInv insMeas hH hfw hLmEff hPrev hMa hLv hI2
+
+end Zlib.Proof

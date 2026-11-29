@@ -67,7 +67,7 @@ theorem dapTail2_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine vcStmtListGen_append (J := fun s' => s' = ⟨dapRegs3 sb soff lv' st dw.stBid
       (configurationTableVals[k]!).2.2.2.2, [], mc, os⟩)
     (fun _ => rfl) (fun _ => rfl) ?_ (fun s' hs' => hs' ▸ hseg)
-  dsimp only [dapStmts, dapAnn, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
+  dsimp only [dapStmts, dapAnn, dapCfg, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
     annotateCStmtListAux, List.append_eq, List.cons_append, List.nil_append, List.drop_succ_cons, List.drop_zero]
   simp only [dapRegs2, List.drop, List.take, List.contains_nil, Bool.false_eq_true, ↓reduceIte]
   rw [vcStmtListGen_singleton_mk, vcStmtGen_expr_mk]

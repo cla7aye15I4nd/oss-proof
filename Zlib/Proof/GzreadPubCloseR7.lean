@@ -1,4 +1,5 @@
 import Zlib.Proof.GzreadPubCloseR6
+import Zlib.Proof.GzreadPubCloseR9
 
 /-! # `gzclose_r` tail: the VC assembled, from the semantic chain `GzrpCloseRSem` (`Zlib.Proof.GzreadPubCloseR7`) -/
 
@@ -20,7 +21,7 @@ def GzrpCloseRSemJ (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cf cc 
         ∀ rv6 m6 os6, ClosePost m5 os5 [.int .i32 fdv] rv6 m6 os6 → ∀ rr : BitVec 32, rv6 = .int .i32 rr →
           cf.pre m6 os6 [.ptr gz 0] ∧
           ∀ rv7 m7 os7, FreePost m6 os6 [.ptr gz 0] rv7 m7 os7 →
-            FrozenGzCloseRPost prog gEnv m0 os0 m os [.ptr gz 0]
+            GzrpCloseRPostC prog gEnv m0 os0 m os [.ptr gz 0]
               (.int .i32 (if rr = 0 then gzrpErrVal ev else BitVec.ofInt 32 (-1))) m7 os7
 
 /-- The semantic chain of `gzclose_r` after the mode test (named continuation). -/
@@ -46,7 +47,7 @@ theorem gzrp_closeR_tailJ {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     (hptf : cf.paramTys = [.ptr .void]) (hvaf : cf.variadic = false) (hpostf : cf.post = FreePost)
     (hcc : contracts "close" = some cc) (hsymc : cc.sym = "close") (hretc : cc.retTy = .int .i32)
     (hptc : cc.paramTys = [.int .i32]) (hvac : cc.variadic = false) (hpostc : cc.post = ClosePost)
-    (hk : ∀ rv m' os', FrozenGzCloseRPost prog gEnv m0 os0 m os [.ptr gz 0] rv m' os' → k.onReturn rv m' os')
+    (hk : ∀ rv m' os', GzrpCloseRPostC prog gEnv m0 os0 m os [.ptr gz 0] rv m' os' → k.onReturn rv m' os')
     (J : GzrpCloseRSemJ prog gEnv m0 os0 cf cc m os gz m3 os3) :
     vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := gzrpCRRegs gz e r, stack := [], mem := m3, os := os3 }
@@ -72,7 +73,18 @@ theorem gzrp_closeR_tailJ {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   refine gzrp_cr_freeState h hcf hsymf hretf hptf hvaf hpostf hpre7 (fun rv7 m7 os7 hpo7 => ?_)
   exact gzrp_cr_ret (hk _ _ _ (H7 rv7 m7 os7 hpo7))
 
-/-- `GzraCloseRTailHyp` (the body of `gzclose_r` after the mode test) from the callee contracts and
+/-- Named continuation: `gzclose_r` after the mode test, against the corrected post. -/
+def GzrpCloseRTailHypC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contracts : ContractEnv) : Prop :=
+  ∀ (m : Mem) (os : OSState) (v : ClientView) (owned : BlockSet) (gw : GzWitness) (k : ContPost),
+    ZlibInv prog gEnv m0 os0 v owned m os → gw.gzBid ∈ v.gzFiles → GzStateInv prog.tags gEnv m gw →
+    readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
+    k.onReturn = (fnEntryPost gzreadTU_fn_gzclose_r (GzrpCloseRPostC prog gEnv m0 os0) m os
+      [.ptr gw.gzBid 0]).onReturn →
+    vcStmtListGen true prog zlibPointerConfig contracts prog.globalEnv (.int .i32) k
+      { regs := Zlib.Proof.GzreadApi.gzraCloseRRegs gw.gzBid, stack := [], mem := m, os := os }
+      Zlib.Proof.GzreadApi.gzraCloseRTail
+
+/-- `GzrpCloseRTailHypC` (the body of `gzclose_r` after the mode test) from the callee contracts and
 the semantic chain `GzrpCloseRSem`. -/
 theorem gzrp_closeR_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     (userExt : ExtHandler) {contracts : ContractEnv} {ci cf cc : CallContract}
@@ -84,9 +96,9 @@ theorem gzrp_closeR_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     (hcc : contracts "close" = some cc) (hsymc : cc.sym = "close") (hretc : cc.retTy = .int .i32)
     (hptc : cc.paramTys = [.int .i32]) (hvac : cc.variadic = false) (hpostc : cc.post = ClosePost)
     (S : GzrpCloseRSem prog gEnv m0 os0 ci cf cc) :
-    Zlib.Proof.GzreadApi.GzraCloseRTailHyp prog gEnv m0 os0 contracts := by
+    GzrpCloseRTailHypC prog gEnv m0 os0 contracts := by
   intro m os v owned gw k hInv hhas hgw hmode hk
-  have hk' : ∀ rv m' os', FrozenGzCloseRPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' → k.onReturn rv m' os' :=
+  have hk' : ∀ rv m' os', GzrpCloseRPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] rv m' os' → k.onReturn rv m' os' :=
     fun rv m' os' hp => by rw [hk]; exact hp
   obtain ⟨vals, w, hsat, hvs, S0, S1⟩ := S m os v owned gw hInv hhas hgw hmode
   rw [h.base.globalEnv_eq]

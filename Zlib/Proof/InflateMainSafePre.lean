@@ -4,10 +4,9 @@ import Zlib.Proof.InflateSyncCopy
 /-!
 # `Zlib.Proof.InflateMainSafePre` — `InflatePreG` from `inflate_contract.pre` and `ZlibInv`
 
-Every clause follows from the contract's `requires` and `ZlibInv`, except two facts about the
-inflate state that are not (yet) in `InflateStateInv` (`IfInvGap`):
-* G1 `HeadLastZero` (mode HEAD ⇒ `last = 0`);
-* G56 (new): mode EXTRA ⇒ `flags` is non-negative (the contract states the `extra_len` bound with
+Every clause follows from the contract's `requires` and `ZlibInv` (G1 `HeadLastZero` from
+`InflateStateInv.headLastZero`), except one fact not (yet) in `InflateStateInv` (`IfInvGap`):
+* G56: mode EXTRA ⇒ `flags` is non-negative (the contract states the `extra_len` bound with
   `flags` read as a natural number, `IfHeadContract` with the raw `i32`).
 -/
 
@@ -15,13 +14,12 @@ namespace Zlib.Proof.InflateMain
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
-/-- Invariant gaps G1 / G56. -/
+/-- Invariant gap G56 (G1 `HeadLastZero` is now `InflateStateInv.headLastZero`). -/
 def IfInvGap (prog : Prog) (gEnv : Env) : Prop :=
   ∀ (m : Mem) (sb : BlockId) (iw : InflateWitness),
     InflateStateInv prog.tags gEnv m (.ptr sb 0) iw →
-    HeadLastZero prog.tags m iw.stBid ∧
-    (readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "mode" = some 16185 →
-      ∃ fl, readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "flags" = some fl)
+    readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "mode" = some 16185 →
+      ∃ fl, readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "flags" = some fl
 
 private theorem ifsp_dj {p : Val} {A B : BlockSet} (h : DisjointFrom p A) (hBA : ∀ b, B b → A b) :
     DisjointFrom p B := fun b hb hB => h b hb (hBA b hB)
@@ -93,7 +91,8 @@ theorem ifs_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rintro b (hb | rfl)
     · exact Or.inl (hsw_own b hb)
     · exact Or.inr rfl
-  obtain ⟨hHLZ, hFl⟩ := hG m sb iw hiw
+  have hHLZ := hiw.headLastZero
+  have hFl := hG m sb iw hiw
   have hst : readField? prog.tags m (.ptr sb 0) "z_stream_s" "state" = some (.ptr iw.stBid 0) := hiw.2.2.1
   rcases hrest with hnull | hrest
   · cases hnull

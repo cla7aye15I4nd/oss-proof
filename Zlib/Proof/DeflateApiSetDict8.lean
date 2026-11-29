@@ -7,7 +7,9 @@ import Zlib.Proof.DeflateApiCopy23
 
 `avail = strm->avail_in; next = strm->next_in; strm->avail_in = dictLength;
 strm->next_in = (z_const Bytef *)dictionary; fill_window(s);` against `fillWindowSpecStrong`.
-The window invariant at the call (after the oversize branch) is the named hypothesis `SDWinInv`.
+The call mechanics are proved; establishing `FillWindowPre` at the call (after the oversize branch and the
+two field writes) is the named hypothesis `SDWinInv`. Everything after the call (the insert loop and the
+tail) is the named hypothesis `SDRest4Seg`.
 -/
 
 namespace Zlib.Proof.DeflateApi
@@ -50,7 +52,11 @@ def SDWinInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "w_size" = some wsize →
     readNatField? prog.tags mc (.ptr dw.stBid 0) "internal_state" "hash_size" = some hsize →
     SDOverPost prog.tags m2 m3 dw dictOff dictOff' dlen dlen' w wsize hsize →
-    DeflateWindowInv prog.tags gEnv m3 (.ptr sb soff) dw ∧ LibGlobalsOk prog gEnv m0 os0 m3 os
+    ∀ (mA m4 : Mem), MemMutRange m3 mA sb (soff.toInt.toNat + 8) (soff.toInt.toNat + 8 + 4) →
+    MemMutRange mA m4 sb (soff.toInt.toNat + 0) (soff.toInt.toNat + 0 + 8) →
+    StructAt prog.tags m4 sb soff zStreamSchema true
+      ((FieldVals.empty.set "avail_in" (.int .u32 dlen')).set "next_in" (.ptr dictB dictOff')) →
+    FillWindowPre prog gEnv m0 os0 m4 os [.ptr dw.stBid 0]
 
 def SDRest4Seg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) : Prop :=
@@ -105,13 +111,22 @@ theorem dapi_readVal_ptr_shape {tags : TypeEnv} {m : Mem} {b : BlockId} {off : I
       · exact Or.inl h.symm
       · exact Or.inr ⟨_, _, h.symm⟩
 
+theorem sdSpecs_fw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
+    (sdSpecs h userExt).toContracts "fill_window" =
+      some (fillWindowSpecStrong h userExt).spec.toCallContract := by
+  have hs : (fillWindowSpecStrong h userExt).spec.sym = "fill_window" := (fillWindowSpecStrong h userExt).sym_eq
+  dsimp only [sdSpecs]
+  rw [SpecEnv.toContracts_apply, Zlib.Proof.SpecEnv.insert_ne _ _ (by show "fill_window" ≠ "memset"; decide),
+    ← hs, Zlib.Proof.SpecEnv.insert_self]; rfl
+
 set_option maxHeartbeats 40000000 in
 theorem sdRest3Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hwin : SDWinInv h userExt)
     (hr4 : SDRest4Seg h userExt) : SDRest3Seg h userExt := by
   intro K mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc hdw hsb_not hni hai
     hti hrd hdisj hw hg hro hmut1 hmut2 hsS2 hws hhs hover hret
-  obtain ⟨hwin3, hlib3⟩ := hwin mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc
+  have hwin4 := hwin mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc
     hdw hsb_not hni hai hti hrd hdisj hw hg hro hmut1 hmut2 hsS2 hws hhs hover
   have hok_s := zStreamLayoutOK_of_init h
   have hsb_st : sb ≠ dw.stBid := fun e => hsb_not (by rw [e]; simp [DeflateWitness.ownedList])
@@ -163,8 +178,9 @@ theorem sdRest3Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     dapi_readVal_ptr_shape rfl (readVal_of_readField?_schema hok_s rfl rfl hnv)
   rw [show sdRestAnn.drop 5 = (sdRestAnn.drop 5).headD (.block []) :: (sdRestAnn.drop 6).headD (.block []) ::
     (sdRestAnn.drop 7).headD (.block []) :: (sdRestAnn.drop 8).headD (.block []) ::
-    (sdRestAnn.drop 9).headD (.block []) :: (sdRestAnn.drop 10) from rfl]
-  generalize hR : sdRestAnn.drop 10 = R
+    (sdRestAnn.drop 9).headD (.block []) :: (sdRestAnn.drop 10).headD (.block []) :: (sdRestAnn.drop 11) from rfl]
+  generalize hR : sdRestAnn.drop 11 = R
+  generalize hX : (sdRestAnn.drop 10).headD (.block []) = X
   dsimp only [sdRestAnn, sdRestC, sdBodyList, deflateTU_fn_deflateSetDictionary, annotateCStmtAux,
     annotateCStmtListAux, List.drop, List.headD, sdCfg]
   simp only [sdRegsW]
@@ -204,8 +220,34 @@ theorem sdRest3Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine vcCast_of_pure (rv := .ptr dictB dictOff') rfl ?_
     refine ⟨Or.inr ⟨_, _, rfl⟩, fun m4 _ hs4 hm4 => ?_⟩
     dsimp only
-    trace_state
-    exact absurd hws (by simp)
-  exact absurd hws (by simp)
+    rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk, vcExprDiscard_call_mk, vcExprR_call_mk]
+    refine vcExprR_var_fnProto h.base rfl rfl (by decide) (by decide) h.prog_fnProtos_fill_window ?_
+    dsimp only [CTy.unqual]; rw [sdSpecs_fw h userExt]; dsimp only [CallSpec.toCallContract]
+    refine ⟨(fillWindowSpecStrong h userExt).sym_eq.symm, (fillWindowSpecStrong h userExt).retTy_eq.symm,
+      by rw [(fillWindowSpecStrong h userExt).paramTys_eq], (fillWindowSpecStrong h userExt).variadic_eq.symm, ?_⟩
+    rw [vcCallArgs_cons_mk, vcExprR_var_mk]
+    try simp only [List.lookup, vcVarCont_some]
+    try rw [vcVarCont_some]
+    refine ⟨by decide, List.not_mem_nil, Val.noConfusion, ?_⟩
+    try dsimp only
+    rw [vcCallArgs_nil_mk]
+    dsimp only [List.nil_append, CTy.decay]
+    have hco : Sem.coerceCallArgs m4 (fillWindowSpecStrong h userExt).spec.paramTys
+        (fillWindowSpecStrong h userExt).spec.variadic
+        [(.ptr dw.stBid 0, (CTy.typedef "deflate_state" (CTy.structTy "internal_state")).ptr.decay)] =
+        some [.ptr dw.stBid 0] := by
+      rw [(fillWindowSpecStrong h userExt).paramTys_eq, (fillWindowSpecStrong h userExt).variadic_eq]
+      exact coerceCallArgs_singleton_scalar (Or.inr ⟨_, _, rfl⟩)
+    dsimp only [CTy.decay] at hco
+    rw [hco]; dsimp only; rw [(fillWindowSpecStrong h userExt).pre_eq]
+    refine ⟨hwin4 mA m4 hmA hm4 hs4, ?_⟩
+    intro rv m5 os5 hpo
+    rw [(fillWindowSpecStrong h userExt).post_eq] at hpo
+    have hrv : rv = .void := hpo.1.1.1
+    have hos5 : os5 = os := hpo.1.1.2.1
+    subst hrv os5
+    subst hR hX
+    exact hr4 K mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize mA m4 m5 av _
+      hlib htc hdw hsb_not ⟨_, hnv⟩ ⟨_, hav⟩ hti hrd hdisj hw hg hro hmut1 hmut2 hsS2 hws hhs hover hav hnv hmA hm4 hs4 hpo hret
 
 end Zlib.Proof.DeflateApi

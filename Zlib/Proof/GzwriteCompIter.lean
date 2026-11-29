@@ -17,7 +17,7 @@ are untouched, a nonzero `avail_out` is kept, and a zero `avail_out` is reset to
 def GzCompFlushOut (prog : Prog) (gEnv : Env) (os0 : OSState) (gz : BlockId) (m : Mem) (os : OSState) (mp : Mem)
     (osp : OSState) : Prop :=
   (∀ b, b ≠ gz → b ≠ os0.errnoBlk → mp.blocks b = m.blocks b) ∧
-  (∀ fld, fld ≠ "next_out" → fld ≠ "avail_out" →
+  (∀ fld, fld ∈ (["next_in", "avail_in", "state"] : List String) →
     readField? prog.tags mp (.ptr gz 136) "z_stream_s" fld = readField? prog.tags m (.ptr gz 136) "z_stream_s" fld) ∧
   (∀ ao, readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_out" = some ao → ao ≠ 0 →
     readNatField? prog.tags mp (.ptr gz 136) "z_stream_s" "avail_out" = some ao) ∧
@@ -31,7 +31,7 @@ def GzCompFlushOut (prog : Prog) (gEnv : Env) (os0 : OSState) (gz : BlockId) (m 
     ∀ b, TouchesBlock mr b → b = gz) ∧
   (∀ gw : GzWitness, gw.gzBid = gz → GzStateInvBase true true false prog.tags gEnv m gw →
     GzStateInvBase true true false prog.tags gEnv mp gw) ∧
-  (∀ fld fd, gzStateSchema.field? fld = some fd → fld ≠ "again" →
+  (∀ fld fd, gzStateSchema.field? fld = some fd → 24 ≤ fd.off → fd.off + fd.sz ≤ 136 → fld ≠ "again" →
     readField? prog.tags mp (.ptr gz 0) "gz_state" fld = readField? prog.tags m (.ptr gz 0) "gz_state" fld) ∧
   readField? prog.tags mp (.ptr gz 0) "gzFile_s" "pos" = readField? prog.tags m (.ptr gz 0) "gzFile_s" "pos"
 

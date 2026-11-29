@@ -8,8 +8,20 @@ import Zlib.Proof.InffastFrozen
 
 `inflateStateCheck` (`InflateReset.inflateStateCheckSpec`), `updatewindow`
 (`InflateDict.updatewindow_frozenSpec`), `inflate_fixed` / `inflate_table` (`frozenInftreesSpecs`),
-`inflate_fast` (`inffastFrozenSpecs`).  Remaining inputs: `IfOpenGaps`, `IfInvGap`
+`inflate_fast` (`inffastFrozenSpecs`).  Remaining inputs: `IfOpenGaps` (`gS`, `dict`, `arms.g8`), `IfInvGap`
 (G1 / G56), `IfPostWsGap` (G57).
+-/
+
+/-! ## Hand-off: hypotheses of `inflate_safe_closed` / `frozenInflateExportSpecs`
+
+| hypothesis | content | discharged by |
+|---|---|---|
+| `hgaps.gS` | `IfMsgStrE`, accumulators, `head`, out block unchanged on the restored loop states | G29b (`IfMsgStr`: literal C strings, see `InflateMainMsgLit.vc_bad_msgS`) and G31 (loop-invariant clause `StreamAccumulatorsInit mIn → StreamAccumulatorsInit m`, out block) — Phase 2 |
+| `hgaps.dict` | `HdDictGap`: `IfMsgStr`, accumulators, out block at the `Z_NEED_DICT` return | same as `gS` (G29b / G31) |
+| `hgaps.arms.g8` | `LnG8` (`inflate_fast` post facts) | G8 — Phase 2 |
+| `IfInvGap` | G56: mode EXTRA ⇒ `flags` non-negative | `InflateStateInv` clause — Phase 2 |
+| `IfPostWsGap` | G57: no output space and `wsize = 0` ⇒ `wsize` stays `0` | `FrozenInflatePost` clause — Phase 2 |
+| `hterm` (bundle) | `inflate` field (`FrozenCallSpec` vs. old pre/post) | field type change to `FrozenCallSafeSpec` — Phase 2 |
 -/
 
 namespace Zlib.Proof.InflateMain

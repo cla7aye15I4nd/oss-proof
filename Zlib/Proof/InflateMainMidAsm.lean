@@ -216,6 +216,7 @@ theorem ifq_hmgap {ctx : IfCtx}
   cases h2
   have e2 : iw2 = ctx.iw := InflateStateInv.wit_eq hiw2 hinv
   subst e2
+  obtain ⟨mb, heff, hmb⟩ := ifuw_coarse heff hmb
   have hun : ∀ b, (s.mem.blocks b).isSome = true → b ∉ ctx.iw.ownedList → m'.blocks b = s.mem.blocks b :=
     fun b hs hn => heff.2.2.1 b hs (touchesBlock_nil b) (fun h => hn (hmb b h)) id
   obtain ⟨sblk, hsb, _⟩ := hc.strm_bounds

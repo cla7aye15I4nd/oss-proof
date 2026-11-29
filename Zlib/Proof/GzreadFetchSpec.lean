@@ -23,12 +23,13 @@ theorem gzr_fetchPostCoh_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hpo : FrozenGzFetchPostCoh prog gEnv m0 os0 m os args rv m1 os') :
     FrozenGzFetchPostCoh prog gEnv m0 os0 m os args rv m2 os' := by
   intro gwX hX hsX
-  obtain ⟨r, gw', hrv, ⟨hr, hpos, hskip, hinvT, hhave, hbud1, hbud2, hstep⟩, F⟩ := hpo gwX hX hsX
+  obtain ⟨r, gw', hrv, ⟨hr, hpos, hskip, hinvT, hhave, hbud1, hbud2, hstep, hsz⟩, F⟩ := hpo gwX hX hsX
   have hg := hblks gw'.gzBid
   refine ⟨r, gw', hrv, ⟨hr, by rw [readIntField?_congr_block prog.tags hg]; exact hpos,
     by rw [readIntField?_congr_block prog.tags hg]; exact hskip,
     fun x hx hlt => GzStateInvBase.congr_blocks (fun b _ => hblks b) (fun b _ _ _ _ => hblks b) (hinvT x hx hlt),
-    fun h0 h1 h2 => ?_, hbud1, hbud2, hstep.post_ext hle hblks⟩, F.post_ext hle hblks⟩
+    fun h0 h1 h2 => ?_, hbud1, hbud2, hstep.post_ext hle hblks,
+    by rw [readNatField?_congr_block prog.tags hg]; exact hsz⟩, F.post_ext hle hblks⟩
   rw [readNatField?_congr_block prog.tags hg] at h2
   rcases hhave h0 h1 h2 with ⟨⟨e, he, hne⟩, hav⟩ | hB
   · exact Or.inl ⟨⟨e, by rw [readIntField?_congr_block prog.tags hg]; exact he, hne⟩,
@@ -44,7 +45,7 @@ theorem gzr_fetchPostCoh_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (∀ b blk, m.blocks b = some blk → blk.kind = .stack →
       ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) := by
   obtain ⟨gw0, hargs0, hstep0, _⟩ := hp
-  obtain ⟨_, _, _, ⟨_, _, _, _, _, _, _, hstep⟩, _⟩ := hpo gw0 hargs0 (hslot.gzReadStepPreCore hstep0)
+  obtain ⟨_, _, _, ⟨_, _, _, _, _, _, _, hstep, _⟩, _⟩ := hpo gw0 hargs0 (hslot.gzReadStepPreCore hstep0)
   have hspp := hstep.2.2.2.2.2.2.2.2.2.2.2.1
   exact ⟨hspp.1, fun x _ blk hbm hk => (hspp.2 x blk hbm hk).1 (fun h => h), fun x blk hbm hk => (hspp.2 x blk hbm hk).2⟩
 
@@ -61,7 +62,7 @@ theorem gzr_fetchPostCoh_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have hgz_n : gw.gzBid ∉ bs := hslot.not_mem_of_some hgb
   have hD : ∀ x, x ∉ bs → (dropBlks m_after bs).blocks x = m_after.blocks x := fun x hx => dropBlks_blocks_not_mem _ _ hx
   have hA : ∀ x, x ∉ bs → m.blocks x = m_clean.blocks x := fun x hx => hslot.agree x hx
-  obtain ⟨r, gw', hrv, ⟨hr, hpos, hskip, hinvT, hhave, hbud1, hbud2, hstep⟩, F⟩ :=
+  obtain ⟨r, gw', hrv, ⟨hr, hpos, hskip, hinvT, hhave, hbud1, hbud2, hstep, hsz⟩, F⟩ :=
     hpo gw hargs (hslot.gzReadStepPreCore hst)
   have hbid' : gw'.gzBid = gw.gzBid := hstep.2.2.1
   have hgz' : gw'.gzBid ∉ bs := by rw [hbid']; exact hgz_n
@@ -71,7 +72,9 @@ theorem gzr_fetchPostCoh_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     by rw [readIntField?_congr_block prog.tags hDg, hpos, readIntField?_congr_block prog.tags hAg],
     by rw [readIntField?_congr_block prog.tags hDg, hskip, readIntField?_congr_block prog.tags hAg],
     fun x hx hlt => hslot.drop_gzStateInvBase hstk (hinvT x (by rwa [readIntField?_congr_block prog.tags hAg]) hlt),
-    fun h0 h1 h2 => ?_, hbud1, hbud2, hstep.drop hslot hstk hlib0⟩, F.drop hslot hstk hlib0⟩
+    fun h0 h1 h2 => ?_, hbud1, hbud2, hstep.drop hslot hstk hlib0,
+    by rw [readNatField?_congr_block prog.tags hDg, ← readNatField?_congr_block prog.tags hAg]; exact hsz⟩,
+    F.drop hslot hstk hlib0⟩
   rw [readNatField?_congr_block prog.tags hDg] at h2
   rcases hhave (by rwa [readNatField?_congr_block prog.tags hAg]) h1 h2 with ⟨⟨e, he, hne⟩, hav⟩ | hB
   · exact Or.inl ⟨⟨e, by rw [readIntField?_congr_block prog.tags hDg]; exact he, hne⟩,

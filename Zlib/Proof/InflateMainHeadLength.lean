@@ -194,7 +194,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   have hinv' : InflateStateInv ctx.prog.tags ctx.gEnv s2.mem ctx.strm ctx.iw :=
     ifInvStep_holds ctx s.mem s2.mem s.os s2.os sf _ hh.inv hc.state_at hc2.state_at
       ⟨rfl, by dsimp only; decide, by dsimp only; decide, by dsimp only; decide, Or.inl rfl,
-        fun _ => hw8⟩ hc.base hc2.base hc.frame hc2.frame
+        fun _ => hw8, by dsimp only; decide⟩ hc.base hc2.base hc.frame hc2.frame
   have hmeas' : ifMeas ctx s2 = ifMeasOf 16208 rv1.left rv1.have_ rv1.bits := by
     rw [ifMeas_eq hc2 hc2.state_at.hd_readNat_mode]; rfl
   have hlt : ifMeas ctx s2 < n := by

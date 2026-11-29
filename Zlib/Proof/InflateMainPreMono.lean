@@ -75,7 +75,7 @@ theorem ifpm_pre_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · intro hd hhd
     have hc := hheadAll hd ((Ss _).symm.trans hhd)
     have hblk := ifc_headBlks hc
-    refine hc.congr (fun b hb => ?_) (fun hnn fl len elen hmd hfl hfb hln hel => ?_)
+    refine IfHeadContract.congr hc (fun b hb => ?_) (fun hnn fl len elen hmd hfl hfb hln hel => ?_)
     · obtain ⟨⟨blk, hb0, _⟩, _⟩ := hblk b hb
       exact hs b (by rw [hb0]; rfl)
     · rcases hc with hn | ⟨_, _, _, _, hx⟩

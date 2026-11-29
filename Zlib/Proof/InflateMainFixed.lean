@@ -302,7 +302,9 @@ theorem InflateStateInv.of_fixed {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmode
+  · obtain ⟨md0, hmd0, hlo0, hhi0, hl0⟩ := hmode
+    exact ⟨md0, by rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmd0, hlo0, hhi0,
+      fun he => by rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hl0 he⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw
@@ -431,7 +433,7 @@ theorem InflateStateInv.of_mode_len {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · exact ⟨16199, hmode', by decide, by decide⟩
+  · exact ⟨16199, hmode', by decide, by decide, fun he => absurd he (by decide)⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw
@@ -503,7 +505,11 @@ theorem InflateStateInv.of_mode_len {ctx : IfCtx} {m m' : Mem}
       by rw [Pi "back" (by zlib_schema_field_tac) (by decide)]; exact h13, by decide, by decide,
       ⟨512, codeTableValid_of_lenfix ctx.h hlib'.2.2 hlf, fun h => absurd h (by
         intro he; injection he with _ ho; exact absurd ho (by decide))⟩,
-      ⟨32, codeTableValid_of_distfix ctx.h hlib'.2.2 hdf⟩,
+      ⟨32, codeTableValid_of_distfix ctx.h hlib'.2.2 hdf, fun doff hdoff he => by
+        injection he with _ ho
+        have h1 := congrArg Int64.toInt ho
+        rw [int64_ofNat_toInt (by omega)] at h1
+        exact absurd h1 (by simp; omega)⟩,
       fun h => absurd h (by decide), fun h => absurd h (by decide),
       fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
 

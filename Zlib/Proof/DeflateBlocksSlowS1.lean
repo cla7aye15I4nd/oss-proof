@@ -759,7 +759,7 @@ theorem slowS1VC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rw [SymState.exitBlock_self_bl _ rfl rfl]
         have hf0 : flush.toInt ≠ 0 := fun hf => hnot ⟨hf, by omega⟩
         exact hB _ rfl rfl ⟨hos, hstk, hregs, dw.stBid, flush, sbf, sofff, hl1, hl2, hos0 ▸ hpre1, hcomp1,
-          by rw [r_lkf', hz1], hstrm_m1, by rw [r_aif', hprog.resolve_left (by omega)], hf0, hext1⟩
+          by rw [r_lkf', hz1], hstrm_m1, by rw [r_aif', hprog.resolve_left (by omega)], hf0, hext1, hbfx⟩
       · rw [cmpOrd_eq_false (by omega)]
         refine vcBranch_zero_fb ?_
         show K.normal (SymState.exitBlock _ r.length stk.length)

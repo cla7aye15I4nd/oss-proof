@@ -98,11 +98,12 @@ theorem gzwa_vcBinary_i32_lt0 {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {
     {K : Val → CTy → Prop} (h1 : a.toInt < 0 → K (.int .i32 1) (.int .i32))
     (h0 : ¬ a.toInt < 0 → K (.int .i32 0) (.int .i32)) :
     vcBinary cfg tags m .lt (.int .i32 a) (.int .i32) (.int .i32 0) (.int .i32) K := by
-  apply gzwa_vcBinary_i32_lt'
+  refine gzwa_vcBinary_i32_lt' (b := (0 : BitVec 32)) ?_
+  have hz : (0 : BitVec 32).toInt = 0 := by decide
   by_cases h : a.toInt < 0
-  · have hc : Sem.cmpOrd .lt a.toInt (0 : BitVec 32).toInt = true := by simp [Sem.cmpOrd, h]
+  · have hc : Sem.cmpOrd .lt a.toInt (0 : BitVec 32).toInt = true := by rw [hz]; simp [Sem.cmpOrd, h]
     rw [hc]; exact h1 h
-  · have hc : Sem.cmpOrd .lt a.toInt (0 : BitVec 32).toInt = false := by simp [Sem.cmpOrd, h]
+  · have hc : Sem.cmpOrd .lt a.toInt (0 : BitVec 32).toInt = false := by rw [hz]; simp [Sem.cmpOrd, h]
     rw [hc]; exact h0 h
 
 theorem gzwa_vcBinary_u32_u64_ne' {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {a : BitVec 32} {b : BitVec 64}
@@ -392,5 +393,50 @@ theorem gzwa_puts_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   exact gzwa_vcBinary_u32_u64_ne' rfl
     (fun _ => vcBranch_int_ne_zero (by decide) (vcBranch_int_ne_zero (by decide) (HE _ rfl)))
     (fun _ => vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl HN))
+
+/-- Callee environment of `gzputs`: libc (`strlen`), `gz_error`, `gz_write`. -/
+noncomputable def gzwaPutsSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
+      (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0)) :
+    SpecEnv prog zlibPointerConfig (zlibExt userExt) :=
+  SpecEnv.insert (SpecEnv.insert (gzlibLibcSpecEnv h userExt) (gz_errorCoreSpec h userExt).spec) Wc.spec
+
+theorem gzwa_extraPuts_mono {m_clean m : Mem} {os : OSState} {bs : List BlockId} (file : Val) (own : BlockSet)
+    (args : List Val) (hslot : StackSlotExt bs m_clean m) (hx : GzwaExtraPuts file own m_clean os args) :
+    GzwaExtraPuts file own m os args := by
+  obtain ⟨sv, ha, hd, hc⟩ := hx
+  refine ⟨sv, ha, hd, hc.imp id ?_⟩
+  rintro ⟨b, off, len, rfl, hl⟩
+  obtain ⟨blk, hb, _⟩ := strlenAt_spec hl
+  exact ⟨b, off, len, rfl, by rw [strlenAt_of_blocks_eq ((hslot.blocks_eq_of_some hb).trans hb.symm)]; exact hl⟩
+
+/-- **`gzputs` body spec, closed** (parameters: `hW3` and the corrected `gz_write` spec). -/
+noncomputable def gzwaPutsSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hW3 : GzwwW3 prog gEnv)
+    (Wc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
+      (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0)) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzputs
+      (GzwaPre prog gEnv m0 os0 0 GzwaExtraPuts) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32) :=
+  have hw : (gzwaPutsSpecs h userExt Wc).toContracts "gz_write" = some Wc.spec.toCallContract := by
+    have h1 : gzwaPutsSpecs h userExt Wc "gz_write" = some Wc.spec := Wc.insert_lookup _
+    simp [SpecEnv.toContracts, h1]
+  have he : (gzwaPutsSpecs h userExt Wc).toContracts "gz_error" =
+      some (gz_errorCoreSpec h userExt).spec.toCallContract := by
+    have h1 : gzwaPutsSpecs h userExt Wc "gz_error" = some (gz_errorCoreSpec h userExt).spec := by
+      dsimp only [gzwaPutsSpecs]
+      rw [SpecEnv.insert_ne _ _ (by rw [Wc.sym_eq]; decide)]
+      exact (gz_errorCoreSpec h userExt).insert_lookup _
+    simp [SpecEnv.toContracts, h1]
+  have hs : (gzwaPutsSpecs h userExt Wc).toContracts "strlen" = (gzlibLibcSpecEnv h userExt).toContracts "strlen" := by
+    have h1 : gzwaPutsSpecs h userExt Wc "strlen" = gzlibLibcSpecEnv h userExt "strlen" := by
+      dsimp only [gzwaPutsSpecs]
+      rw [SpecEnv.insert_ne _ _ (by rw [Wc.sym_eq]; decide),
+        SpecEnv.insert_ne _ _ (by rw [(gz_errorCoreSpec h userExt).sym_eq]; decide)]
+    simp only [SpecEnv.toContracts, h1]
+  gzwaSpecOfVC (gzwaPutsSpecs h userExt Wc) gzwriteTU_fn_gzputs {} h.prog_fns_gzputs
+    (fun q hq => by simp only [gzwriteTU_fn_gzputs, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> rfl)
+    rfl (fun file own args hslot hx => gzwa_extraPuts_mono file own args hslot hx)
+    (gzwa_puts_vc h userExt _ he (gzwa_puts_tail h userExt hW3 Wc hw he hs))
 
 end Zlib.Proof.GzwriteApi

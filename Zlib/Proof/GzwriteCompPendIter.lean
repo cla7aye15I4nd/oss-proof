@@ -24,6 +24,7 @@ def GzPendHead (prog : Prog) (os0 : OSState) (gz : BlockId) (m : Mem) (o1 o2 : N
 def GzPendStep (prog : Prog) (os0 : OSState) (c2 : CallContract) (kret : Val → Mem → OSState → Prop)
     (LP : Mem → OSState → Prop) (gz : BlockId) (m : Mem) (os : OSState) (ob : BlockId) (o1 o2 : Nat) : Prop :=
   ∀ m2, (∃ m1, Sem.writeVal m os0.errnoBlk 0 (.int .i32) (.int .i32 0) = some m1 ∧ MemMutRange m1 m2 gz 76 80) →
+    readIntField? prog.tags m2 (.ptr gz 0) "gz_state" "again" = some 0 →
     ∃ (vals vx : FieldVals) (fd : BitVec IntKind.i32.bits),
       StructAt prog.tags m2 gz 0 gzStateSchema true vals ∧ vals "fd" = some (.int .i32 fd) ∧
       StructAt prog.tags m2 gz 0 gzFileSchema true vx ∧ vx "next" = some (.ptr ob (Int64.ofNat o2)) ∧
@@ -81,8 +82,8 @@ theorem gzComp_pendIter {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   obtain ⟨hsat, hne, ⟨eblk, heb, hesz, heal, herw⟩, vz, vx, ob, blk, hsz, hvz, hsx, hvx, hb, h1, h2, hobg, hobe⟩ := hhd
   have HS' := HS m os o1 o2 ob hli (HP m os o1 o2 hli hpp) ⟨vx, hsx, hvx⟩ hlt
   refine gzComp_pendHead h hjoins hgl hl1 hl2 hsat hsz hvz hsx hvx hb h1 h2 hobg hobe hlt heb hesz heal herw hne
-    (fun m2 hm2 pb hpb => ?_)
-  obtain ⟨vals, vx2, fd, hsat2, hvfd, hsx2, hvx2, Hpb⟩ := HS' m2 hm2
+    (fun m2 hm2 hag pb hpb => ?_)
+  obtain ⟨vals, vx2, fd, hsat2, hvfd, hsx2, hvx2, Hpb⟩ := HS' m2 hm2 hag
   obtain ⟨hwp, Herr, Hok⟩ := Hpb pb hpb
   have hpb30 : pb.toNat ≤ 2 ^ 30 := by rw [hpb]; exact Nat.min_le_right _ _
   refine gzComp_pendWrite h hjoins hgl hl1 hl2 hc hsym hret hpt hva hpre hpost hpb30 hsat2 hvfd hsx2 hvx2 hwp

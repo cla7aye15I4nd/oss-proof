@@ -39,8 +39,9 @@ def GzwCompMainHyp2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userE
 
 theorem gzwCompMainHyp_of2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     (userExt : ExtHandler)
+    {PI : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) PI)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset

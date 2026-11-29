@@ -7,8 +7,8 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.Gzl
 
 /-- The `Z_ERRNO` exit of the pending-output loop. -/
 def GzPendErrExit (prog : Prog) (os0 : OSState) (c2 : CallContract) (kret : Val → Mem → OSState → Prop)
-    (gz : BlockId) (mS : Mem) : Prop :=
-  ∀ m3 os3 m4 (e : BitVec 32) sb m' os' fd ob o1 o2, GzPendInvAt prog os0 gz mS m3 os3 fd ob o1 o2 →
+    (gz : BlockId) (mS : Mem) (osS : OSState) : Prop :=
+  ∀ m3 os3 m4 (e : BitVec 32) sb m' os' fd ob o1 o2, GzPendInvAt prog os0 gz mS m3 os3 fd ob o1 o2 → os3 = osS →
     (m4 = m3 ∨ (MemMutRange m3 m4 gz 76 80 ∧ readIntField? prog.tags m4 (.ptr gz 0) "gz_state" "again" = some 1)) →
     StrerrorPost m4 os3 [.int .i32 e] (.ptr sb 0) m' os' →
     c2.pre m' os' [.ptr gz 0, .int .i32 (BitVec.ofInt 32 (-1)), .ptr sb 0] ∧
@@ -45,14 +45,15 @@ theorem gzPend_vals_unique {tags : TypeEnv} {m : Mem} {gz : BlockId} {schema : S
   rw [r1] at r2
   cases r2; exact ⟨rfl, rfl⟩
 
-theorem gzPendStep_of_inv {prog : Prog} {os0 : OSState} {c2 : CallContract} {kret : Val → Mem → OSState → Prop}
+theorem gzPendStep_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {c2 : CallContract} {kret : Val → Mem → OSState → Prop}
     {gz : BlockId} {flush : BitVec 32} {mS m : Mem} {osS os : OSState}
     {fd : BitVec IntKind.i32.bits} {ob : BlockId} {o1 o2 : Nat}
-    (hI : GzPendInvAt prog os0 gz mS m os fd ob o1 o2) (hlt : o2 < o1)
-    (HErr : GzPendErrExit prog os0 c2 kret gz mS) :
+    (hI : GzPendInvAt prog os0 gz mS m os fd ob o1 o2) (hosS : os = osS) (hlt : o2 < o1)
+    (HErr : GzPendErrExit prog os0 c2 kret gz mS osS) :
     GzPendStep prog os0 c2 kret (GzPendInv prog os0 gz flush mS osS) gz m os ob o1 o2 := by
-  intro m2 ⟨mA, hA, hmut2⟩
-  have hI2 := gzPendInvAt_head hI hA hmut2
+  intro m2 ⟨mA, hA, hmut2⟩ hag
+  have hI2 := gzPendInvAt_head hI hA hmut2 hag
   have hI2c := hI2
   obtain ⟨vg, vz, vx, w, ao, oblk, eblk, hsg, hvfd, _, _, _, _, _, _, hsx, hvx, h21, hob, hle, _, _,
     _, hos, heb, hes, _, hep, hek, _, _⟩ := hI2c
@@ -88,7 +89,7 @@ theorem gzPendStep_of_inv {prog : Prog} {os0 : OSState} {c2 : CallContract} {kre
     · intro old ho
       obtain ⟨h1, _, sblk, hsb, hsk⟩ := hold3 old ho
       exact ⟨sblk, by rw [hbl4 old h1]; exact hsb, hsk⟩
-    · refine HErr m3 os3 m4 e sb m' os' fd ob o1 o2 hI3 ?_ hsp
+    · refine HErr m3 os3 m4 e sb m' os' fd ob o1 o2 hI3 (hpo.1.1.trans hosS) ?_ hsp
       rcases hm4 with ⟨_, rfl⟩ | ⟨_, hmut4, hag⟩
       · exact Or.inl rfl
       · exact Or.inr ⟨hmut4, hag⟩
@@ -97,7 +98,7 @@ theorem gzPendStep_of_inv {prog : Prog} {os0 : OSState} {c2 : CallContract} {kre
     have hI3c := hI3
     obtain ⟨_, _, vx3, _, _, oblk3, _, _, _, _, _, _, _, _, _, hsx3, hvx3, _, hob3, hle3, _⟩ := hI3c
     refine ⟨vx3, oblk3, hsx3, hvx3, hob3, by omega, fun m5 hs5 hmut5 => ?_⟩
-    have hI5 := gzPendInvAt_store hI3 hs5 (FieldVals.set_self _ _ _) hmut5 (by omega)
-    exact ⟨o1, o2 + k, ⟨fd, ob, o1, o2 + k, hI5⟩, gzPendPt_of_invAt hI5, by omega⟩
+    have hI5 := gzPendInvAt_store h hI3 hs5 (FieldVals.set_self _ _ _) hmut5 (by omega)
+    exact ⟨o1, o2 + k, ⟨fd, ob, o1, o2 + k, hI5, hpo.1.1.trans hosS⟩, gzPendPt_of_invAt hI5, by omega⟩
 
 end Zlib.Proof

@@ -64,7 +64,7 @@ def GzwwSmallP (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : GzwwHeadR
     readIntField? prog.tags m (.ptr gz 0) "gz_state" "skip" = some 0 ∧
     (∃ p, readIntField? prog.tags m (.ptr gz 0) "gzFile_s" "pos" = some p ∧ 0 ≤ p ∧
       (l.toNat : Int) ≤ 2 ^ 63 - 1 - p) ∧
-    (∃ (bb : BlockId) (off : Int64), b0 = .ptr bb off ∧
+    (∃ (bb : BlockId) (off : Int64), b0 = .ptr bb off ∧ 0 ≤ off.toInt ∧ off.toInt + (put.toNat : Int) < 2 ^ 63 ∧
       b = .ptr bb (Int64.ofInt (off.toInt + ((put.toNat - l.toNat : Nat) : Int)))) ∧
     Readable m b l.toNat ∧
     ∀ gwM : GzWitness, gwM.gzBid = gz → GzWriteStepPre prog gEnv m0 os0 mm osm gwM →
@@ -83,7 +83,8 @@ def GzwwSmallBodyHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cont
       [.ptr gw.gzBid 0, bufPtr, .int .u64 len]).onReturn →
     ∀ b l mm oss, GzwwSmallP prog gEnv m0 os0 gw.gzBid bufPtr len m2 os2 b l mm oss →
     ∀ kk : ContPost, kk.onReturn = k.onReturn →
-      (∀ b' l' m' os', l'.toNat < l.toNat → GzwwSmallP prog gEnv m0 os0 gw.gzBid bufPtr len m2 os2 b' l' m' os' →
+      (∀ b' l' m' os', gzwwSmallMu prog.tags gw.gzBid l' m' < gzwwSmallMu prog.tags gw.gzBid l mm →
+        GzwwSmallP prog gEnv m0 os0 gw.gzBid bufPtr len m2 os2 b' l' m' os' →
         kk.normal { regs := gzwwRegs gw.gzBid b' l' len roomV .undef, stack := [], mem := m', os := os' }) →
       (∀ s, GzwwJoin prog gEnv m0 os0 m os gw len s → kk.onBreak s) →
       vcStmtGen true prog zlibPointerConfig contracts prog.globalEnv (.typedef "z_size_t" (.int .u64)) kk
@@ -91,7 +92,7 @@ def GzwwSmallBodyHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (cont
 
 theorem gzww_small_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (hW3 : GzwwW3 prog gEnv)
     {contracts : ContractEnv} {L : Nat → Option LoopAnn}
-    (hl0 : L 0 = some (gzwwSmallAnn (GzwwSmallP prog gEnv m0 os0)))
+    (hl0 : L 0 = some (gzwwSmallAnn prog.tags (GzwwSmallP prog gEnv m0 os0)))
     (HB : GzwwSmallBodyHyp prog gEnv m0 os0 contracts L) :
     GzwwBranchHyp true prog gEnv m0 os0 contracts L := by
   intro m os gw bufPtr len m2 os2 gw2 xPos roomV sz hpre hlen hstep F2 hsz hpos hlt hsk hp hx0 hroom k hk hJ
@@ -107,10 +108,13 @@ theorem gzww_small_of_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     hrd.resolve_left (fun h0 => hlen (BitVec.eq_of_toNat_eq (by simpa using h0)))
   obtain ⟨hrd2, hdis2⟩ := gzww_buf_frame F2.1 hrdm hdis
   have hrd3 := hrd2
-  obtain ⟨bb, off, _, hbp, _⟩ := hrd3
+  obtain ⟨bb, off, blk0, hbp, _, hin0, _⟩ := hrd3
+  have hoffb : 0 ≤ off.toInt ∧ off.toInt + (len.toNat : Int) < 2 ^ 63 := by
+    have := block_size_lt_2_63 blk0
+    unfold Mem.inBounds at hin0; simp only [Bool.and_eq_true, decide_eq_true_eq] at hin0; omega
   have hb2 : gw2.gzBid = gwE.gzBid := F2.1.2.2.2.1
   refine ⟨hlen, Nat.le_refl _, ⟨sz, hsz, hlt, hsz⟩, hsk, ⟨xPos, hp, hx0, hroom⟩,
-    ⟨bb, off, hbp, by rw [hbp]; simp⟩, hrd2, fun gwM hgM hpM => ?_⟩
+    ⟨bb, off, hbp, hoffb.1, hoffb.2, by rw [hbp]; simp⟩, hrd2, fun gwM hgM hpM => ?_⟩
   have e : gwM = gw2 := gzww_gw_unique hpM.2.1 F2.1.2.2.2.2.2.1 (hgM.trans hb2.symm) hpM.2.2.1
   subst e
   exact ⟨gwM, hgM, gzw_frozenStep_refl hpM, by rw [← hgM]; exact gzww_tight_of_step hW3 hpM, hdis2⟩

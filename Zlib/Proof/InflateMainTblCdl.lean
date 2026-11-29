@@ -117,7 +117,7 @@ theorem tl_cdl_facts {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
           some (.int .u16 v) ∧ v.toNat ≤ 15 := by
   have hmd : readNatField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "mode" =
       some 16198 := by rw [hh.core.readNat_mode, hmode]
-  obtain ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, b1, b2, b3, b4, b5, b6, hct, hcnt, hlens⟩ :=
+  obtain ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, b1, b2, b3, b4, b5, b6, hct, hcnt, _, hlens⟩ :=
     (tlModeCl_of_inv hh.inv 16198 hmd).2.1 rfl
   rw [IfStateAt.readNat_u32 hh.core.state_at (fld := "nlen") (off := 148) (get := fun sf => sf.nlen)
     (by simp [ifFieldTable]) (by zlib_schema_field_tac)] at h1

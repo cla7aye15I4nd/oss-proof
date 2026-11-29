@@ -29,6 +29,7 @@ theorem gzComp_pendHead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     (heb : m.blocks os0.errnoBlk = some eblk) (hesz : eblk.size = 4) (heal : eblk.align = 4)
     (herw : eblk.perm = .rw) (hne : gz ≠ os0.errnoBlk)
     (H : ∀ m2, (∃ m1, Sem.writeVal m os0.errnoBlk 0 (.int .i32) (.int .i32 0) = some m1 ∧ MemMutRange m1 m2 gz 76 80) →
+      readIntField? prog.tags m2 (.ptr gz 0) "gz_state" "again" = some 0 →
       ∀ pb : BitVec 32, pb.toNat = min (o1 - o2) (2 ^ 30) →
       vcStmtListGen true prog zlibPointerConfig contracts gEnv (.int .i32) (gzwKBlk K 8)
         { regs := (gzCompRegsV gz flush (.int .u32 pb) hv writ (.int .i32 r)), stack := [], mem := m2, os := os }
@@ -65,6 +66,8 @@ theorem gzComp_pendHead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
   refine gzState_vc_write hsat1 (StructSchema.field?_mem (by gz_schema_field_tac : gzStateSchema.field? "again" = some _)).1
     rfl rfl (by decide) (fun _ hp => by cases hp) ?_
   refine vcCast_int rfl ⟨vst_int _, fun m2 _ hsat2 hmut2 => ?_⟩
+  have hr2 : readIntField? prog.tags m2 (.ptr gz 0) "gz_state" "again" = some 0 :=
+    hsat2.readIntField?_i32 rfl (by gz_schema_field_tac) (by vc_field_vals_tac) (by decide)
   have hsz2 := hsz1.of_memMut_disjoint hmut2 (Or.inl (by decide))
   have hsx2 := hsx1.of_memMut_disjoint hmut2 (Or.inr (by decide))
   have hb2 : m2.blocks ob = some blk := by rw [hmut2.2.1 ob hobg]; exact hb1
@@ -109,7 +112,7 @@ theorem gzComp_pendHead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     refine ⟨rfl, vcCast_int rfl ⟨vst_int _, fun bv hbv => ?_⟩⟩
     subst hbv
     try dsimp only
-    refine H m2 ⟨m1, hm1, hmut2⟩ _ ?_
+    refine H m2 ⟨m1, hm1, hmut2⟩ hr2 _ ?_
     have L2 : (BitVec.ofInt IntKind.i32.bits (valIntNum .u32 (BitVec.ofNat 32 (2 ^ 30)))).toInt = 2 ^ 30 := by decide
     erw [L1, L2] at hgt
     have hd : 2 ^ 30 < o1 - o2 := by simp [Sem.cmpOrd] at hgt; omega
@@ -125,7 +128,7 @@ theorem gzComp_pendHead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     refine ⟨rfl, vcCast_int rfl ⟨vst_int _, fun bv hbv => ?_⟩⟩
     subst hbv
     try dsimp only
-    refine H m2 ⟨m1, hm1, hmut2⟩ _ ?_
+    refine H m2 ⟨m1, hm1, hmut2⟩ hr2 _ ?_
     have L2 : (BitVec.ofInt IntKind.i32.bits (valIntNum .u32 (BitVec.ofNat 32 (2 ^ 30)))).toInt = 2 ^ 30 := by decide
     erw [L1, L2] at hgt
     have hd : ¬ 2 ^ 30 < o1 - o2 := by simp [Sem.cmpOrd] at hgt; omega

@@ -1,4 +1,5 @@
 import Zlib.Proof.InflateMainHead
+import Zlib.Proof.InflateMainMsgLit
 
 /-!
 # `Zlib.Proof.InflateMainHeadRest` — HEAD after `NEEDBITS(16)`
@@ -95,6 +96,7 @@ theorem vc_bad_msg_fr {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       s.mem.blocks bid = none → ctx.mIn.blocks bid = none →
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
+      CString s'.mem (.ptr bid 0) →
       (∀ b, (s.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb →
         s'.mem.blocks b = s.mem.blocks b) →
       (IfTotals ctx s.mem → IfTotals ctx s'.mem) →
@@ -194,8 +196,13 @@ theorem vc_bad_msg_fr {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl, readField?_congr_block _ hsb3]
     rw [show (Val.ptr ctx.sb ctx.soff) = ctx.strm from rfl, readField?_strm_eq]
     exact hrd_msg
+  have hb3 : m3.blocks bid = some ⟨str.utf8ByteSize + 1, 1, .ro, .global, base,
+      fun i => .byte ((str.toUTF8[i]?).getD 0), hsz_str, by decide, Nat.mod_one _⟩ := by
+    rw [hm3_bid, hm2_bid]; exact allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _
+  obtain ⟨len, hlen⟩ := ifl_strlen_of_zero hb3 (fun i _ => ⟨_, rfl⟩)
+    ⟨str.utf8ByteSize, Nat.lt_succ_self _, by simp⟩
   exact hk_brk _ bid hc3 hos3 rfl rfl hbid_m hbid_in hrd_msg3
-    ⟨_, by rw [hm3_bid, hm2_bid]; exact allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _, rfl, rfl⟩
+    ⟨_, hb3, rfl, rfl⟩ ⟨bid, 0, len, rfl, hlen⟩
     (fun b hs hst hsb => by
       rcases Option.isSome_iff_exists.mp hs with ⟨_, hb⟩
       dsimp only
@@ -231,7 +238,7 @@ theorem hdr_bad_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
   have hinv' : InflateStateInv ctx.prog.tags ctx.gEnv s'.mem ctx.strm ctx.iw :=
     hstep s.mem s'.mem s.os s'.os sf _ hinv hc.state_at hc'.state_at
       ⟨rfl, by dsimp only; decide, by dsimp only; decide, by dsimp only; decide, Or.inl rfl,
-        fun h => absurd h (by dsimp only; decide)⟩ hc.base hc'.base hc.frame hc'.frame
+        fun h => absurd h (by dsimp only; decide), by dsimp only; decide⟩ hc.base hc'.base hc.frame hc'.frame
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ (IfMsgOk.of_fresh hrd hin hblk) rfl
     (fun h => absurd rfl h) hhead
     (hho.congr (fun b hb hs => hfr b hs (ctx.headBlk_ne_st hb) (ctx.headBlk_ne_sb hb)) htot)

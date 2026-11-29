@@ -29,7 +29,9 @@ theorem dxInvStep {ctx : IfCtx} {m m' : Mem} {os os' : OSState} {sf sf' : IfFiel
       CodeTableValid ctx.prog.tags m p r c false → CodeTableValid ctx.prog.tags m' p r c false)
     (htabD : ∀ (p : Val) (r c : Nat),
       readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "distcode" = some p →
-      CodeTableValid ctx.prog.tags m p r c true → ∃ c', CodeTableValid ctx.prog.tags m' p r c' true)
+      CodeTableValid ctx.prog.tags m p r c true →
+      (∀ doff : Nat, doff ≤ 1732 → p = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) → doff + c ≤ 1732) →
+      CodeTableValid ctx.prog.tags m' p r c true)
     (hbk : -1 ≤ sf'.back.toInt ∧ sf'.back.toInt ≤ 256)
     (hmc : (sf'.mode.toNat = 16201 → 1 ≤ sf'.length.toNat ∧ sf'.extra.toNat ≤ 15 ∧
           sf'.length.toNat + (1 <<< sf'.extra.toNat) - 1 ≤ 258 ∧ 0 ≤ sf'.back.toInt ∧ sf'.back.toInt ≤ 15) ∧
@@ -168,7 +170,8 @@ theorem dxInvStep {ctx : IfCtx} {m m' : Mem} {os os' : OSState} {sf sf' : IfFiel
     rfl
   obtain ⟨stblk, hstb, hk, hp, hsz, hal, _⟩ := hb'.st_meta
   refine ⟨⟨stblk, hstb, hk, hp, hsz, hal⟩, hdisj, hb'.s_state, hb'.s_zalloc, hb'.s_zfree,
-    hb'.s_opaque, ?_, ⟨_, hrm, by rcases hmo' with ⟨_, _⟩ | _ <;> omega, by rcases hmo' with ⟨_, _⟩ | _ <;> omega⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    hb'.s_opaque, ?_, ⟨_, hrm, by rcases hmo' with ⟨_, _⟩ | _ <;> omega, by rcases hmo' with ⟨_, _⟩ | _ <;> omega,
+      fun h16 => absurd h16 (by rcases hmo' with ⟨_, _⟩ | _ <;> omega)⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [f_strm]; exact hstrm
   · rw [int_eq_of f_last]; exact hlast
   · rw [int_eq_of f_wrap]; exact hwrap
@@ -236,7 +239,7 @@ theorem dxInvStep {ctx : IfCtx} {m m' : Mem} {os os' : OSState} {sf sf' : IfFiel
     refine ⟨fun h1 => by rcases hmo' with ⟨_, _⟩ | _ <;> omega,
       fun h1 => by rcases hmo' with ⟨_, _⟩ | _ <;> omega, fun _ => ?_⟩
     obtain ⟨lcode, dcode, lb, db, _, _, _, _, _, g1, g2, g3, g4, _, _, _, _, _, g10, g11,
-      ⟨lcnt, hlct, hlc1332⟩, ⟨dcnt, hdct⟩, _, _, _, _⟩ := hcl0.2.2 hmo
+      ⟨lcnt, hlct, hlc1332⟩, ⟨dcnt, hdct, hdlay⟩, _, _, _, _⟩ := hcl0.2.2 hmo
     obtain ⟨m1, m2, m3, m4⟩ := hmc
     refine ⟨lcode, dcode, lb, db, sf'.length.toNat, sf'.offset.toNat, sf'.extra.toNat, sf'.was.toNat,
       sf'.back.toInt, by rw [f_lencode]; exact g1, by rw [f_distcode]; exact g2,
@@ -244,7 +247,7 @@ theorem dxInvStep {ctx : IfCtx} {m m' : Mem} {os os' : OSState} {sf sf' : IfFiel
       by unfold readNatField?; rw [r_length]; rfl, by unfold readNatField?; rw [r_offset]; rfl,
       by unfold readNatField?; rw [r_extra]; rfl, by unfold readNatField?; rw [r_was]; rfl,
       by unfold readIntField?; rw [r_back]; rfl, g10, g11,
-      ⟨lcnt, htabL _ _ _ g1 hlct, hlc1332⟩, htabD _ _ _ g2 hdct,
+      ⟨lcnt, htabL _ _ _ g1 hlct, hlc1332⟩, ⟨dcnt, htabD _ _ _ g2 hdct hdlay, hdlay⟩,
       m1, m2, m3, m4⟩
 
 end Zlib.Proof.InflateMain.Dx

@@ -50,7 +50,7 @@ theorem gzLookInitObl6_of7 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     GzLookInitObl6 prog gEnv m0 os0 strict contracts k J m os gz := by
   intro wantN hw rv1 rv2 m4 os4 hA h1 h2 m5 hS hsz vb hle base r m' os' hpo
   obtain ⟨OF, ON⟩ := O wantN hw rv1 rv2 m4 os4 hA h1 h2 m5 hS hsz vb hle base r m' os' hpo
-  have hos' : os' = os := hpo.1.1.1.trans hA.1
+  have hos' : os' = os := hpo.1.1.1.1.trans hA.1
   refine ⟨fun hr => ?_, ON⟩
   obtain ⟨vals, vi, vo, hsat, hvo, hsi, hso, hfo, HS1, HS2⟩ := OF hr
   exact gzLook_initFail_C h hcf hsymf hretf hptf hvaf hpostf hc2 hsym2 hret2 hpt2 hva2 hsat hvo hsi hso

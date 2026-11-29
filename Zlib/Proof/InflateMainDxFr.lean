@@ -39,14 +39,12 @@ theorem DxFr.of_mut {ctx : IfCtx} {m m' : Mem} {lo hi : Nat}
   ⟨fun b hb => hmut.2.1 b hb, fun p r c d hs h => dx_ctv_of_mut hmut (fun off hp => by
     have := hs off hp; omega) h⟩
 
-/-- **Gap G50** (see the module doc). -/
-def DxG50 (ctx : IfCtx) : Prop :=
-  ∀ (m : Mem) (doff r c : Nat), InflateStateInv ctx.prog.tags ctx.gEnv m ctx.strm ctx.iw →
-    readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "distcode" =
-      some (.ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff))) →
-    CodeTableValid ctx.prog.tags m (.ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff))) r c true →
-    ∃ c', CodeTableValid ctx.prog.tags m (.ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff))) r c' true ∧
-      doff + c' ≤ 1732
+/-- Former gap G50, now the frozen `InflateStateInv` clause (`doff ≤ 1732 → dcode = codes + doff →
+doff + dcount ≤ 1732`, merge e894fa7).  Kept as `True` only so that callers still passing a
+`DxG50` argument compile; `dx_g50` discharges it. -/
+def DxG50 (_ctx : IfCtx) : Prop := True
+
+theorem dx_g50 (ctx : IfCtx) : DxG50 ctx := trivial
 
 theorem dx_glob_ne_st {ctx : IfCtx} {m : Mem} {b : BlockId} {blk : Block}
     (hinv : InflateStateInv ctx.prog.tags ctx.gEnv m ctx.strm ctx.iw)
@@ -55,18 +53,20 @@ theorem dx_glob_ne_st {ctx : IfCtx} {m : Mem} {b : BlockId} {blk : Block}
   intro he; subst he; rw [hstb] at hb; cases hb; rw [hstk] at hk; cases hk
 
 /-- The `htabL` / `htabD` inputs of `dxInvStep` from a `DxFr` step. -/
-theorem dx_tabs {ctx : IfCtx} {m m' : Mem} (hg50 : DxG50 ctx)
+theorem dx_tabs {ctx : IfCtx} {m m' : Mem} (_hg50 : DxG50 ctx)
     (hinv : InflateStateInv ctx.prog.tags ctx.gEnv m ctx.strm ctx.iw) (hfr : DxFr ctx m m') :
     (∀ (p : Val) (r c : Nat),
       readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "lencode" = some p →
       CodeTableValid ctx.prog.tags m p r c false → CodeTableValid ctx.prog.tags m' p r c false) ∧
     (∀ (p : Val) (r c : Nat),
       readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "distcode" = some p →
-      CodeTableValid ctx.prog.tags m p r c true → ∃ c', CodeTableValid ctx.prog.tags m' p r c' true) := by
+      CodeTableValid ctx.prog.tags m p r c true →
+      (∀ doff : Nat, doff ≤ 1732 → p = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) → doff + c ≤ 1732) →
+      CodeTableValid ctx.prog.tags m' p r c true) := by
   have hinv0 := hinv
   rcases hinv with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hcodes, _⟩
   rcases hcodes with ⟨lc, dc, hlc, hdc, hcds⟩
-  refine ⟨fun p r c hp hct => ?_, fun p r c hp hct => ?_⟩
+  refine ⟨fun p r c hp hct => ?_, fun p r c hp hct hlay => ?_⟩
   · rw [hlc] at hp; cases hp
     refine hfr.2 _ r c false (fun off hoff => ?_) hct
     have hc4 := hct.2.2.2.1
@@ -78,12 +78,12 @@ theorem dx_tabs {ctx : IfCtx} {m m' : Mem} (hg50 : DxG50 ctx)
     · cases hoff; exact absurd rfl (dx_glob_ne_st hinv0 hm_lf hk_lf)
   · rw [hdc] at hp; cases hp
     rcases hcds with ⟨_, doff, rfl, hdoff⟩ | ⟨_, _, b_df, blk_df, _, _, _, _, _, _, hm_df, hk_df, _, rfl⟩
-    · obtain ⟨c', hct', hle⟩ := hg50 m doff r c hinv0 hdc hct
-      refine ⟨c', hfr.2 _ r c' true (fun off hoff => ?_) hct'⟩
+    · have hle := hlay doff hdoff rfl
+      refine hfr.2 _ r c true (fun off hoff => ?_) hct
       cases hoff
       have h1 : (Int64.ofNat (1384 + 4 * doff)).toInt = ((1384 + 4 * doff : Nat) : Int) :=
         int64_ofNat_toInt (by omega)
       rw [h1]; omega
-    · exact ⟨c, hfr.2 _ r c true (fun off hoff => by cases hoff; exact absurd rfl (dx_glob_ne_st hinv0 hm_df hk_df)) hct⟩
+    · exact hfr.2 _ r c true (fun off hoff => by cases hoff; exact absurd rfl (dx_glob_ne_st hinv0 hm_df hk_df)) hct
 
 end Zlib.Proof.InflateMain.Dx

@@ -13,7 +13,7 @@ theorem gzw_cli_reset {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
     (hli : GzwCLI prog gEnv m0 os0 gz flush mm osm m' os') (hmut : MemMutRange m' m2 gz 104 108)
     (hr : readIntField? prog.tags m2 (.ptr gz 0) "gz_state" "reset" = some 1) :
     GzwCLI prog gEnv m0 os0 gz flush mm osm m2 os' := by
-  obtain ⟨hf0, hf5, gwM, gwY, sz, hgM, hgY, hpM, T2, hinY, hibY, hszmm, hsz', h8, hinF, hrel, hpos', hfl', hdir', hrd⟩ := hli
+  obtain ⟨hf0, hf5, gwM, gwY, sz, hgM, hgY, hpM, T2, hinY, hibY, hszmm, hsz', h8, hinF, hrel, hpos', hfl', hdir', hrd, hrds⟩ := hli
   subst hgY
   have inv := T2.1.2.2.2.2.2.1
   have hmode := T2.1.2.2.2.2.2.2.1
@@ -103,7 +103,7 @@ theorem gzw_cli_reset {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
     inv2 hmode2 (gzStrmMsgSafe_of_write hmode2)
   have T := gzw_frozenStepPost_trans T2 T3
   refine ⟨hf0, hf5, gwM, gwY, _, hgM, rfl, hpM, T, hinY, fun ib hi => ?_, hszmm, ?_, h8, ?_, fun nI aI hni hai => ?_,
-    ?_, fun fld hf => ?_, ?_, ?_⟩
+    ?_, fun fld hf => ?_, ?_, ?_, ?_⟩
   · exact (hblk ib (htl ib (by simp [hinY, hi]))).trans (hibY ib hi)
   · unfold readNatField? at f3 ⊢; rw [G "size" _ (by gz_schema_field_tac) (by decide)]; exact f3
   · rw [G "in" _ (by gz_schema_field_tac) (by decide)]; exact hinF
@@ -127,6 +127,8 @@ theorem gzw_cli_reset {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
   · unfold readIntField? at f5 ⊢; rw [G "direct" _ (by gz_schema_field_tac) (by decide)]; exact f5
   · exact gzw_rd_transfer hrd (Z "next_in" _ (by gz_schema_field_tac))
       (by unfold readNatField?; rw [Z "avail_in" _ (by gz_schema_field_tac)]) (fun b _ hg _ _ _ => hblk b hg)
+  · exact gzw_rds_transfer hrds (Z "next_in" _ (by gz_schema_field_tac))
+      (by unfold readNatField?; rw [Z "avail_in" _ (by gz_schema_field_tac)])
 
 /-- **Segment (f)** from the exit-state input clause. -/
 theorem gzw_cl_finishTail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -148,9 +150,9 @@ noncomputable def gzCompSpec8 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
     (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0)
     (HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
-      (gzCompSpecs h userExt (gzInitSpecF h userExt hInit2) D R).toContracts)
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts)
     (HD : GzwCLDeflHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
-      (gzCompSpecs h userExt (gzInitSpecF h userExt hInit2) D R).toContracts)
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts)
     (HIn : GzwCLExitInHyp prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=

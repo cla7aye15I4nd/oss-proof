@@ -37,20 +37,20 @@ noncomputable def gzrdReadSpecR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       (GzReadPre prog gEnv m0 os0) (FrozenGzReadPostCoh prog gEnv m0 os0) :=
   gzrdReadSpecL h userExt F L D (gzrdReadInv false prog gEnv m0 os0) (gzrdReadInv true prog gEnv m0 os0)
     (gzrdReadMeas prog) (gzrdReadMeas prog)
-    (gzrd_read_loopObl (gzrd_read_iterObl h rfl (gzRoomSpec h userExt).sym_eq (gzRoomSpec h userExt).retTy_eq
-      (gzRoomSpec h userExt).paramTys_eq (gzRoomSpec h userExt).variadic_eq
+    (gzrd_read_loopObl (gzrd_read_iterObl h rfl (gzrdRoomSpecS h userExt).sym_eq (gzrdRoomSpecS h userExt).retTy_eq
+      (gzrdRoomSpecS h userExt).paramTys_eq (gzrdRoomSpecS h userExt).variadic_eq
       (fun m1 os1 args _ hp => ⟨by
-        show (gzRoomSpec h userExt).spec.pre m1 os1 args
-        rw [(gzRoomSpec h userExt).pre_eq]; exact hp, fun rv m2 os2 hpo => by
-        have hpo' : (gzRoomSpec h userExt).spec.post m1 os1 args rv m2 os2 := hpo
-        rw [(gzRoomSpec h userExt).post_eq] at hpo'; exact hpo'⟩) AS))
-    (gzrd_read_loopObl (gzrd_read_iterObl h (c := (gzRoomSpec h userExt).spec.toSafeSpec.toTermSpec.toCallContract) rfl
-      (gzRoomSpec h userExt).sym_eq (gzRoomSpec h userExt).retTy_eq
-      (gzRoomSpec h userExt).paramTys_eq (gzRoomSpec h userExt).variadic_eq
+        show (gzrdRoomSpecS h userExt).spec.pre m1 os1 args
+        rw [(gzrdRoomSpecS h userExt).pre_eq]; exact hp, fun rv m2 os2 hpo => by
+        have hpo' : (gzrdRoomSpecS h userExt).spec.post m1 os1 args rv m2 os2 := hpo
+        rw [(gzrdRoomSpecS h userExt).post_eq] at hpo'; exact hpo'⟩) AS))
+    (gzrd_read_loopObl (gzrd_read_iterObl h (c := (gzrdRoomSpecS h userExt).spec.toSafeSpec.toTermSpec.toCallContract) rfl
+      (gzrdRoomSpecS h userExt).sym_eq (gzrdRoomSpecS h userExt).retTy_eq
+      (gzrdRoomSpecS h userExt).paramTys_eq (gzrdRoomSpecS h userExt).variadic_eq
       (fun m1 os1 args hb hp => ⟨⟨hb rfl, by
-        show (gzRoomSpec h userExt).spec.pre m1 os1 args
-        rw [(gzRoomSpec h userExt).pre_eq]; exact hp⟩, fun rv m2 os2 hpo => by
-        have hpo' : (gzRoomSpec h userExt).spec.post m1 os1 args rv m2 os2 := hpo
-        rw [(gzRoomSpec h userExt).post_eq] at hpo'; exact hpo'⟩) AT))
+        show (gzrdRoomSpecS h userExt).spec.pre m1 os1 args
+        rw [(gzrdRoomSpecS h userExt).pre_eq]; exact hp⟩, fun rv m2 os2 hpo => by
+        have hpo' : (gzrdRoomSpecS h userExt).spec.post m1 os1 args rv m2 os2 := hpo
+        rw [(gzrdRoomSpecS h userExt).post_eq] at hpo'; exact hpo'⟩) AT))
 
 end Zlib.Proof.GzreadRd

@@ -101,18 +101,20 @@ theorem dx_glob_safe {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals
 
 /-- The `htabL` / `htabD` inputs of `dxInvStep` across a `DxFrT` step. -/
 theorem dx_tabsT {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {m' : Mem}
-    (hg50 : DxG50 ctx) (hc : IfCore ctx rv sf sv s)
+    (_hg50 : DxG50 ctx) (hc : IfCore ctx rv sf sv s)
     (hinv : InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw) (hfr : DxFrT ctx s.mem m') :
     (∀ (p : Val) (r c : Nat),
       readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "lencode" = some p →
       CodeTableValid ctx.prog.tags s.mem p r c false → CodeTableValid ctx.prog.tags m' p r c false) ∧
     (∀ (p : Val) (r c : Nat),
       readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "distcode" = some p →
-      CodeTableValid ctx.prog.tags s.mem p r c true → ∃ c', CodeTableValid ctx.prog.tags m' p r c' true) := by
+      CodeTableValid ctx.prog.tags s.mem p r c true →
+      (∀ doff : Nat, doff ≤ 1732 → p = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) → doff + c ≤ 1732) →
+      CodeTableValid ctx.prog.tags m' p r c true) := by
   have hinv0 := hinv
   rcases hinv with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hcodes, _⟩
   rcases hcodes with ⟨lc, dc, hlc, hdc, hcds⟩
-  refine ⟨fun p r c hp hct => ?_, fun p r c hp hct => ?_⟩
+  refine ⟨fun p r c hp hct => ?_, fun p r c hp hct hlay => ?_⟩
   · rw [hlc] at hp; cases hp
     have hc4 := hct.2.2.2.1
     rcases hcds with ⟨rfl, _⟩ | ⟨b_lf, blk_lf, _, _, _, hm_lf, hk_lf, hp_lf, rfl, _⟩
@@ -127,14 +129,14 @@ theorem dx_tabsT {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s
       · cases hoff; exact dx_glob_safe hc hm_lf hk_lf hp_lf
   · rw [hdc] at hp; cases hp
     rcases hcds with ⟨_, doff, rfl, hdoff⟩ | ⟨_, _, b_df, blk_df, _, _, _, _, _, _, hm_df, hk_df, hp_df, rfl⟩
-    · obtain ⟨c', hct', hle⟩ := hg50 s.mem doff r c hinv0 hdc hct
-      refine ⟨c', hfr _ r c' true ⟨fun off hoff => ?_, fun b off hoff hne => ?_⟩ hct'⟩
+    · have hle := hlay doff hdoff rfl
+      refine hfr _ r c true ⟨fun off hoff => ?_, fun b off hoff hne => ?_⟩ hct
       · cases hoff
         have h1 : (Int64.ofNat (1384 + 4 * doff)).toInt = ((1384 + 4 * doff : Nat) : Int) :=
           int64_ofNat_toInt (by omega)
         rw [h1]; omega
       · cases hoff; exact absurd rfl hne
-    · refine ⟨c, hfr _ r c true ⟨fun off hoff => ?_, fun b off hoff _ => ?_⟩ hct⟩
+    · refine hfr _ r c true ⟨fun off hoff => ?_, fun b off hoff _ => ?_⟩ hct
       · cases hoff; exact absurd rfl (dx_glob_ne_st hinv0 hm_df hk_df)
       · cases hoff; exact dx_glob_safe hc hm_df hk_df hp_df
 

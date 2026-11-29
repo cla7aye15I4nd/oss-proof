@@ -331,7 +331,7 @@ theorem dx_dist_body {ctx : IfCtx} {strict : Bool} (hg50 : DxG50 ctx) (hsub : Dx
   have hmo : 16199 ≤ sf.mode.toNat ∧ sf.mode.toNat ≤ 16205 := by omega
   have hinv0 := hh.inv
   obtain ⟨lcode, dcode, lb, db, len, off, ex, was, back, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11,
-    _, ⟨dcnt, hdct⟩, _, m2, _, _⟩ := (tlModeCl_of_inv hh.inv) sf.mode.toNat hc.state_at.readNat_mode |>.2.2 hmo
+    _, ⟨dcnt, hdct, _⟩, _, m2, _, _⟩ := (tlModeCl_of_inv hh.inv) sf.mode.toNat hc.state_at.readNat_mode |>.2.2 hmo
   obtain ⟨c1, c2, c3, c4, c5⟩ := m2 hm
   have eL : len = sf.length.toNat := by
     rw [IfStateAt.readNat_u32 hc.state_at (fld := "length") (off := 108) (get := fun sf => sf.length)

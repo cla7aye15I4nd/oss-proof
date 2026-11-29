@@ -43,6 +43,25 @@ returned as 1 (358) and line 410 restores `a2 − len ≤ size` before the retur
 `gzsetparams`); the loose bound is needed only for `gz_comp`'s / `gz_vacate`'s internal pre (lines 405-410).
 `hW3` is kept exactly (`GzwwW3`, `GzwriteWrW3.lean`).  Confirmed by the lower agent (coordinator, round 3).
 
+## Hand-off, round 3 (supersedes rounds 1-2 where they differ)
+Bundle: `frozenGzwriteSpecsR3 h userExt I Zc Cc CF hV hVP hCW hW3 hW10 HSB HB6 HTsp HRpc hgzprintf`
+(`GzwriteApiTop3`; `I := gzInitSpecCWr h userExt hInit2`, `Zc := gzZeroSpecCWr h userExt I (gzwwCompC Cc)`,
+`hV := gzVacateSpecC h userExt (gzwwCompC Cc)`; the frozen `gz_init` / `gz_zero` / `gz_write` fields are derived:
+`gzwwInitF`, `gzwwZeroF`, `gzwwWriteSpecF`).
+* `gz_write`: segments 1-6 proved (`GzwriteWrDecls`, `GzwriteWrInit`, `GzwriteWrRoom` (room / "position overflow"),
+  `GzwriteWrBranch` (`len < size` split, `return put`)), the small-loop rule with head relation `GzwwSmallP`
+  (`GzwriteWrSmall`, `GzwriteWrSmallP`); the large branch: rule + head relation `GzwwLargeP`
+  (`GzwriteWrLarge`, `GzwriteWrLargeB`), the pending-input `gz_comp` (`GzwriteWrLargeA`), `next_in = buf` / `next_in
+  = in` stores (`GzwriteWrStore`), loop body `n = min(len, UINT_MAX)`, `avail_in = n`, `ret = gz_comp(…)`,
+  `n -= avail_in` (`GzwriteWrLargeC..F`); `gzww_inv_transfer` / `gzww_pos_store` (`GzwriteWrInvT`) for the
+  `x.pos += n` stores.  Spec builder `gzwwWriteSpecOfVC` (`GzwriteWrSpec`), `gzwwWriteSpecR3` (`GzwriteApiTop3`).
+  Open: `HSB : GzwwSmallBodyHyp` (one small-loop iteration), `HB6 : GzwwLargeB6Hyp` (large iteration from
+  `x.pos += n`).
+* `gzfwrite` closed: `gzwa_fwrite_if` (`GzwriteApiFwrite3`).  `gzputs` closed: `gzwaPutsSpecC h userExt hW3 Wc`
+  (`GzwriteApiPuts2`).  `gzflush`, `gzwrite` closed (round 2).
+* Open: `HTsp` (`gzsetparams` tail), `HRpc` (`gzputc` after the stack slot; the round-2 prefix lemmas assume an empty
+  stack and need a stack-slot version), `hgzprintf`, internal `hVP` / `hCW` (`gzvprintf` / `gzclose_w` tails).
+
 ## Hand-off, round 2 (supersedes the round-1 list below where they differ)
 `hW3 : GzwwW3 prog gEnv` (exact clause and the W11 analysis at the top of `GzwriteWrW3.lean`), `hW10`.
 Closed body specs (parameters: lower-layer specs in the corrected types, `hW3`, `hW10` only):

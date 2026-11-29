@@ -99,6 +99,8 @@ def TlG40 (ctx : IfCtx) : Prop :=
   ∀ m os rv' m' os' (r : BitVec 32),
     FrozenInflateTablePost ctx.prog ctx.gEnv ctx.m0 ctx.os0 m os (tlCodesArgs ctx) rv' m' os' →
     rv' = .int .i32 r → r.toInt = 0 →
+    Sem.readVal ctx.prog.tags m ctx.iw.stBid (Int64.ofNat 160) huffCodeCTy.ptr =
+      some (.ptr ctx.iw.stBid (Int64.ofNat 1384)) →
     Sem.readVal ctx.prog.tags m ctx.iw.stBid (Int64.ofNat 136) (.int .u32) =
       some (.int .u32 (BitVec.ofNat 32 7)) →
     (∀ i < 19, ∃ v : BitVec 16,

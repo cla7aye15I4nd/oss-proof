@@ -161,7 +161,9 @@ theorem InflateStateInv.of_hold_bits {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmode
+  · obtain ⟨md0, hmd0, hlo0, hhi0, hl0⟩ := hmode
+    exact ⟨md0, by rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmd0, hlo0, hhi0,
+      fun he => by rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hl0 he⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw
@@ -236,8 +238,9 @@ theorem InflateStateInv.of_hold_bits {ctx : IfCtx} {m m' : Mem}
         have hoj := inflateOrder_getD_le j
         exact ⟨v, by rw [Pv _ _ (by omega) (by rw [sizeofTy_int]; simp only [IntKind.bytes, IntKind.bits]; omega)]; exact hrv, hvle⟩
     · intro hm
-      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hlens⟩
-      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt, ?_⟩
+      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hdcf, hlens⟩
+      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt,
+        by rw [Pf "distcode" (by zlib_schema_field_tac) (by decide)]; exact hdcf, ?_⟩
       · rw [Pn "nlen" (by zlib_schema_field_tac) (by decide)]; exact h1
       · rw [Pn "ndist" (by zlib_schema_field_tac) (by decide)]; exact h2
       · rw [Pn "have" (by zlib_schema_field_tac) (by decide)]; exact h3
@@ -271,15 +274,17 @@ theorem InflateStateInv.of_hold_bits {ctx : IfCtx} {m m' : Mem}
         rcases hcodes with ⟨_, dc', _, hdc', hcds⟩
         rw [hdc'] at h2; cases h2
         rcases hcds with ⟨_, doff, rfl, hdoff⟩ | ⟨_, _, b_df, blk_df, _, _, _, _, _, _, hm_df, hk_df, _, rfl⟩
-        · exact CodeTableValid.of_mut_low hmut (hstcode _ (Or.inr ⟨doff, rfl, hdoff⟩)) hdct
-        · refine CodeTableValid.of_mut_low hmut (fun off hpo => ?_) hdct
+        · exact ⟨CodeTableValid.of_mut_low hmut (hstcode _ (Or.inr ⟨doff, rfl, hdoff⟩)) hdct.1, hdct.2⟩
+        · refine ⟨CodeTableValid.of_mut_low hmut (fun off hpo => ?_) hdct.1, hdct.2⟩
           cases hpo; exact absurd rfl (hnotst_ro _ _ hm_df hk_df)
 
 /-- `InflateStateInv` survives `state->last = v` (`state[12, 16)`). -/
 theorem InflateStateInv.of_last {ctx : IfCtx} {m m' : Mem}
     (h : InflateStateInv ctx.prog.tags ctx.gEnv m (.ptr ctx.sb ctx.soff) ctx.iw)
     (hmut : MemMutRange m m' ctx.iw.stBid 12 16)
-    (hlast' : ∃ last_, readIntField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "last" = some last_) :
+    (hlast' : ∃ last_, readIntField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "last" = some last_)
+    (hlast0 : ∀ md, readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some md →
+      md = 16180 → readIntField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "last" = some 0) :
     InflateStateInv ctx.prog.tags ctx.gEnv m' (.ptr ctx.sb ctx.soff) ctx.iw := by
   rcases h with ⟨hh, hdisj, hs_st, hs_za, hs_zf, hs_op, hstrm, hmode, hlast, hwrap, hreqw,
     hhd, hfl, hdm, hck, htot, hhead, hwin, hsc, hnext, hcodes, hmodes⟩
@@ -330,7 +335,9 @@ theorem InflateStateInv.of_last {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmode
+  · obtain ⟨md0, hmd0, hlo0, hhi0, _⟩ := hmode
+    exact ⟨md0, by rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmd0, hlo0, hhi0,
+      hlast0 md0 hmd0⟩
   · exact hlast'
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw
@@ -405,8 +412,9 @@ theorem InflateStateInv.of_last {ctx : IfCtx} {m m' : Mem}
         have hoj := inflateOrder_getD_le j
         exact ⟨v, by rw [Pv _ _ (by omega) (by rw [sizeofTy_int]; simp only [IntKind.bytes, IntKind.bits]; omega)]; exact hrv, hvle⟩
     · intro hm
-      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hlens⟩
-      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt, ?_⟩
+      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hdcf, hlens⟩
+      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt,
+        by rw [Pf "distcode" (by zlib_schema_field_tac) (by decide)]; exact hdcf, ?_⟩
       · rw [Pn "nlen" (by zlib_schema_field_tac) (by decide)]; exact h1
       · rw [Pn "ndist" (by zlib_schema_field_tac) (by decide)]; exact h2
       · rw [Pn "have" (by zlib_schema_field_tac) (by decide)]; exact h3
@@ -440,8 +448,8 @@ theorem InflateStateInv.of_last {ctx : IfCtx} {m m' : Mem}
         rcases hcodes with ⟨_, dc', _, hdc', hcds⟩
         rw [hdc'] at h2; cases h2
         rcases hcds with ⟨_, doff, rfl, hdoff⟩ | ⟨_, _, b_df, blk_df, _, _, _, _, _, _, hm_df, hk_df, _, rfl⟩
-        · exact CodeTableValid.of_mut_low hmut (hstcode _ (Or.inr ⟨doff, rfl, hdoff⟩)) hdct
-        · refine CodeTableValid.of_mut_low hmut (fun off hpo => ?_) hdct
+        · exact ⟨CodeTableValid.of_mut_low hmut (hstcode _ (Or.inr ⟨doff, rfl, hdoff⟩)) hdct.1, hdct.2⟩
+        · refine ⟨CodeTableValid.of_mut_low hmut (fun off hpo => ?_) hdct.1, hdct.2⟩
           cases hpo; exact absurd rfl (hnotst_ro _ _ hm_df hk_df)
 
 /-- `InflateStateInv` survives `state->mode = v` (`state[8, 12)`) into a mode without a
@@ -452,7 +460,8 @@ theorem InflateStateInv.of_mode {ctx : IfCtx} {m m' : Mem}
     (mv : Nat) (hmode' : readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some mv)
     (hmv : 16180 ≤ mv ∧ mv ≤ 16211) (hmv' : ¬ (16197 ≤ mv ∧ mv ≤ 16205))
     (hwbits : ∀ wbits, readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "wbits" = some wbits →
-      16181 ≤ mv ∧ mv ≤ 16208 → 8 ≤ wbits) :
+      16181 ≤ mv ∧ mv ≤ 16208 → 8 ≤ wbits)
+    (hmv0 : mv ≠ 16180 := by decide) :
     InflateStateInv ctx.prog.tags ctx.gEnv m' (.ptr ctx.sb ctx.soff) ctx.iw := by
   rcases h with ⟨hh, hdisj, hs_st, hs_za, hs_zf, hs_op, hstrm, hmode, hlast, hwrap, hreqw,
     hhd, hfl, hdm, hck, htot, hhead, hwin, hsc, hnext, hcodes, hmodes⟩
@@ -503,7 +512,7 @@ theorem InflateStateInv.of_mode {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · exact ⟨mv, hmode', hmv⟩
+  · exact ⟨mv, hmode', hmv.1, hmv.2, fun he => absurd he hmv0⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw
@@ -624,7 +633,9 @@ theorem InflateStateInv.of_length {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmode
+  · obtain ⟨md0, hmd0, hlo0, hhi0, hl0⟩ := hmode
+    exact ⟨md0, by rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmd0, hlo0, hhi0,
+      fun he => by rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hl0 he⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw

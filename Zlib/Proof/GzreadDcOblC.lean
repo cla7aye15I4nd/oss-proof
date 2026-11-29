@@ -16,7 +16,7 @@ Proved (all compiling, no placeholders, 0 warnings):
   with the program-point obligations `GzdOblA → GzdOblB → GzdOblC → GzdOblJ → GzdOblD → GzdOblE →
   GzdOblCond`, `GzdTail` (break / exit) and `GzdBack` (back edge).
 * `GzreadDcTail1..3`, `GzreadDcTail`: the tail VC from `GzdTailObl` (`gzd_tail_of`).
-* `GzreadDcSpec`, `GzreadDcSpec2`: `gzdDecompSpecCoh h userExt A Inf IS IT` and
+* `GzreadDcSpec`, `GzreadDcSpec2`: `gzdDecompSpecCohI h userExt A Inf IS IT` and
   `gzdDecompSpecCohL h userExt A Inf OS OT` (`OS OT : GzdLoopObl h userExt A Inf false/true`).
 * `GzreadDcInfPre`: `gzd_inflatePre` (`InflatePre` at the call); `GzreadDcReads`: `gzd_readsB`;
   `GzreadDcCtx`: pre/post of the context contracts; this file: `gzd_oblC_of`.
@@ -64,7 +64,7 @@ theorem gzd_oblC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
   refine ⟨gzd_ctx_inflatePre h userExt A Inf hb
     (gzd_inflatePre h hstep hsz hpos hav ha hno hao hao0 hwr hdj), fun rv m' os' hpo => ?_⟩
   have hL := gzd_ctx_inflatePost h userExt A Inf hpo
-  obtain ⟨⟨_, _, _, _, r, _, hret, _⟩, _⟩ := hL.1
+  obtain ⟨⟨_, _, _, _, r, _, hret, _⟩, _⟩ := hL.1.1
   subst hret
   exact ⟨r, rfl, HJ r m' os' hL⟩
 

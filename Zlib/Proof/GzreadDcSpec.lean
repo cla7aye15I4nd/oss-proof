@@ -20,7 +20,7 @@ def GzdIterObl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : 
 
 /-- `gz_decomp` against the coherent post, for the callee environment `gzrDecompSpecs h userExt A Inf`,
 from the two per-iteration obligations. -/
-noncomputable def gzdDecompSpecCoh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+noncomputable def gzdDecompSpecCohI {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (A : FrozenCallSafeSpec prog zlibPointerConfig (zlibExt userExt) gzreadTU_fn_gz_avail
       (GzAvailPre prog gEnv m0 os0) (FrozenGzAvailPostE prog gEnv m0 os0))

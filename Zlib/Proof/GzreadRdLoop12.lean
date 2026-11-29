@@ -45,6 +45,9 @@ def GzrdReadAfterRoomObl (strict : Bool) (prog : Prog) (contracts : ContractEnv)
       Sem.readVal prog.tags mR bid 0 (.int .u32) = some (.int .u32 r) → r.toNat ≤ min lenC.toNat (2 ^ 32 - 1) →
       (∀ xPos, readIntField? prog.tags mR (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPos →
         xPos + (r.toNat : Int) ≤ 2 ^ 63 - 1) →
+      (r.toNat < min lenC.toNat (2 ^ 32 - 1) → ∀ xPos,
+        readIntField? prog.tags mR (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPos →
+        0 < xPos ∧ xPos + (r.toNat : Int) = 2 ^ 63 - 1) →
       vcStmtListGen strict prog zlibPointerConfig contracts gEnv gzrdLenTy
         (gzrdBlk51 (gzrdReadLoopK strict prog contracts gEnv (gzrdReadInv strict prog gEnv m0 os0) (gzrdReadMeas prog)
           (gzrdKBlk5 (fnEntryPost gzreadTU_fn_gz_read (FrozenGzReadPostCoh prog gEnv m0 os0) m os

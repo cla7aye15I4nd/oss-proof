@@ -11,7 +11,7 @@ set_option maxRecDepth 200000
 def GzrdAfterArm (strict : Bool) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (bb : BlockId)
     (boff : Int64) (len0 : BitVec 64) (bid : BlockId) (m2 : Mem) (os2 : OSState) (gw2 : GzWitness)
     (m1 : Mem) (os1 : OSState) (gz : BlockId)
-    (m3 : Mem) (os3 : OSState) (gw3 : GzWitness) (got lenC : BitVec 64) (boffC : Int64) (k : BitVec 32) : Prop :=
+    (m3 : Mem) (os3 : OSState) (gw3 : GzWitness) (got lenC : BitVec 64) (boffC : Int64) (k e : BitVec 32) : Prop :=
   GzReadStepPre prog gEnv m0 os0 m3 os3 gw3 ∧
   FrozenGzReadStepPost prog gEnv m0 os0 m2 os2 gw2 (fun b => b = bb ∨ b = bid) m3 os3 gw3 ∧
   (∀ rb, os2.readBudget = some rb → ∃ rb', os3.readBudget = some rb' ∧ rb' ≤ rb) ∧
@@ -29,14 +29,14 @@ def GzrdAfterArm (strict : Bool) (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OS
   GzrdSlotOK m3 bid ∧ Sem.readVal prog.tags m3 bid 0 (.int .u32) = some (.int .u32 k) ∧
   readIntField? prog.tags m3 (.ptr gw3.gzBid 0) "gz_state" "skip" = some 0 ∧ gw3.gzBid = gz ∧
   (strict = true → (∀ rb, os1.readBudget = some rb → ∃ rb', os3.readBudget = some rb' ∧ rb' ≤ rb) ∧
-    (k.toNat ≠ 0 ∨ (∀ rb, os1.readBudget = some rb → ∃ rb', os3.readBudget = some rb' ∧ rb' < rb) ∨
-      (gzrdReadPhase prog.tags m3 gz = 0 ∧ 1 ≤ gzrdReadPhase prog.tags m1 gz)))
+    (e = 0 → k.toNat ≠ 0 ∨ (∀ rb, os1.readBudget = some rb → ∃ rb', os3.readBudget = some rb' ∧ rb' < rb) ∨
+      gzrdReadPhase prog.tags m3 gz < gzrdReadPhase prog.tags m1 gz))
 
 theorem gzrdReadMeasN_lt2 {rb rb' L L' p p' : Nat} (hp : p' ≤ 2) (hle : rb' ≤ rb) (hLL : L' ≤ L)
-    (hc : L' < L ∨ rb' < rb ∨ (p' = 0 ∧ 1 ≤ p)) : gzrdReadMeasN rb' L' p' < gzrdReadMeasN rb L p := by
+    (hc : L' < L ∨ rb' < rb ∨ p' < p) : gzrdReadMeasN rb' L' p' < gzrdReadMeasN rb L p := by
   unfold gzrdReadMeasN
   have h1 := Nat.mul_le_mul_right (2 ^ 70) hle
-  rcases hc with h | h | ⟨h0, h2⟩
+  rcases hc with h | h | h
   · omega
   · have := Nat.mul_le_mul_right (2 ^ 70) (Nat.succ_le_of_lt h)
     rw [Nat.succ_mul] at this; omega

@@ -62,7 +62,7 @@ theorem m0_block_pinned {ctx : IfCtx} {m m' : Mem} {os os' : OSState}
 
 theorem ifInvStep_holds (ctx : IfCtx) : IfInvStep ctx := by
   intro m m' os os' sf sf' hinv h h' hst hb hb' hfr hfr'
-  obtain ⟨hsf', hmlo, hmhi, hmdec, hwb', hm8⟩ := hst
+  obtain ⟨hsf', hmlo, hmhi, hmdec, hwb', hm8, hm180⟩ := hst
   have f_strm : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "strm" =
       readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "strm" :=
     fld_eq h h' (List.Mem.head _) (by rw [hsf']) (fd := ⟨"strm", 0, .typedef "z_streamp" (.ptr (.typedef "z_stream" (.structTy "z_stream_s"))), 8, 8⟩) (by zlib_schema_field_tac) rfl (fun _ => rfl)
@@ -179,7 +179,7 @@ theorem ifInvStep_holds (ctx : IfCtx) : IfInvStep ctx := by
     rfl
   obtain ⟨stblk, hstb, hk, hp, hsz, hal, _⟩ := hb'.st_meta
   refine ⟨⟨stblk, hstb, hk, hp, hsz, hal⟩, hdisj, hb'.s_state, hb'.s_zalloc, hb'.s_zfree,
-    hb'.s_opaque, ?_, ⟨_, hrm, hmlo, hmhi⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    hb'.s_opaque, ?_, ⟨_, hrm, hmlo, hmhi, fun h => absurd h hm180⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [f_strm]; exact hstrm
   · rw [int_eq_of f_last]; exact hlast
   · rw [int_eq_of f_wrap]; exact hwrap

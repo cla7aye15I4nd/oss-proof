@@ -50,7 +50,7 @@ theorem tlInv_rebuild {ctx : IfCtx} {m m' : Mem}
     (hwinb : ∀ wb, ctx.iw.win? = some wb → m'.blocks wb = m.blocks wb)
     {mv : Nat}
     (hmode' : readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some mv)
-    (hmv : 16180 ≤ mv ∧ mv ≤ 16211)
+    (hmv : 16181 ≤ mv ∧ mv ≤ 16211)
     (hwb8 : 16181 ≤ mv ∧ mv ≤ 16208 → ∀ w,
       readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "wbits" = some w → 8 ≤ w)
     (hsc' : ∃ lb db nc nl nd hv : Nat,
@@ -80,7 +80,7 @@ theorem tlInv_rebuild {ctx : IfCtx} {m m' : Mem}
     intro fld fd hf hd; unfold readIntField?; rw [hkeep fld hf hd]
   have hk : ∀ {fd : FieldDesc}, (fd.off < 8 ∨ (12 ≤ fd.off ∧ fd.off < 120) ∨ 8312 ≤ fd.off) →
       TlKeep fd.off := fun h => h
-  refine ⟨hst', hdisj, ?_, ?_, ?_, ?_, ?_, ⟨mv, hmode', hmv⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+  refine ⟨hst', hdisj, ?_, ?_, ?_, ?_, ?_, ⟨mv, hmode', by omega, hmv.2, fun h16 => absurd h16 (by omega)⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     hnext', hcodes', hmodes'⟩
   · rw [hstrm "state" (by simp)]; exact hs_st
   · rw [hstrm "zalloc" (by simp)]; exact hs_za

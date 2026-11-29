@@ -1,4 +1,4 @@
-import Zlib.Proof.GzreadPubCloseR8
+import Zlib.Proof.GzreadPubCloseR3
 
 /-! # `gzclose_r` semantics: the accumulated effect and the final frozen post (`Zlib.Proof.GzreadPubCloseR9`) -/
 
@@ -88,5 +88,76 @@ theorem gzrp_closeR_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact hgo b (hmod b (Or.inl hb))
       · exact hgo b (hmod b (Or.inr hb))
       · exact hgo b (hfr b hb)), hal⟩
+
+/-! ## The corrected `gzclose_r` post -/
+
+/-- The effect `gzclose_r` really has: none (`NULL`, write mode), or, for a read-mode handle `gw`, mutations and
+frees of `gw`'s own blocks only (`errno` aside), nothing allocated, every block of `gw` gone, `strerror` and the
+read budget unchanged. -/
+def GzrpCloseREff (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (file : Val) (m' : Mem) (os' : OSState) : Prop :=
+  (OSLocalEffect m m' os os' [] (fun _ => False) (fun _ => False) (fun _ => False) ∧
+      os'.strerrorBlk = os.strerrorBlk ∧ os'.readBudget = os.readBudget) ∨
+    ∃ gw : GzWitness, file = .ptr gw.gzBid 0 ∧ GzStateInv prog.tags gEnv m gw ∧
+      readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 ∧
+      GzrpEff gw m m' os os' ∧ ∀ b ∈ gw.ownedList, m'.blocks b = none
+
+/-- Corrected `gzclose_r` post: `FrozenGzCloseRPost` with the effect restricted to the closed handle. -/
+def GzrpCloseRPostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenGzCloseRPost prog gEnv m0 os0 m os args ret m' os' ∧
+  ∀ v owned file, args = [file] → ZlibInv prog gEnv m0 os0 v owned m os → GzReady v file →
+    GzrpCloseREff prog gEnv m os file m' os'
+
+theorem gzrp_closeRPostC_frozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
+    (h : GzrpCloseRPostC prog gEnv m0 os0 m os args ret m' os') : FrozenGzCloseRPost prog gEnv m0 os0 m os args ret m' os' :=
+  h.1
+
+theorem gzrp_closeR_finalC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m' : Mem} {os os' : OSState} {gw : GzWitness} {r : BitVec 32}
+    (hgw : GzStateInv prog.tags gEnv m gw)
+    (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)
+    (E : GzrpEff gw m m' os os') (hgone : ∀ b ∈ gw.ownedList, m'.blocks b = none) :
+    GzrpCloseRPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 r) m' os' :=
+  ⟨gzrp_closeR_final hgw hmode E hgone, fun _ _ _ hargs _ _ => by
+    simp only [List.cons.injEq, and_true] at hargs
+    subst hargs
+    exact Or.inr ⟨gw, rfl, hgw, hmode, E, hgone⟩⟩
+
+/-- An effect-free `gzclose_r` run (`NULL` handle or write mode). -/
+theorem gzrp_closeR_noopC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {m m' : Mem} {os os' : OSState} {file : Val} {r : BitVec 32}
+    (heff : OSLocalEffect m m' os os' [] (fun _ => False) (fun _ => False) (fun _ => False))
+    (hstr : os'.strerrorBlk = os.strerrorBlk) (hbud : os'.readBudget = os.readBudget)
+    (hlive : ∀ b, PtrBlock file = some b → (m.blocks b).isSome = true → (m'.blocks b).isSome = true) :
+    GzrpCloseRPostC prog gEnv m0 os0 m os [file] (.int .i32 r) m' os' := by
+  refine ⟨⟨fun v owned file' hargs hInv hrdy => ?_, fun v owned file' hargs hInv hrdy => ?_⟩, fun _ _ _ _ _ _ =>
+    Or.inl ⟨heff, hstr, hbud⟩⟩
+  · simp only [List.cons.injEq, and_true] at hargs; subst hargs
+    have hInv' := hInv.os_ro heff hstr
+    have hc : v.closeGz file m' = v := by
+      unfold ClientView.closeGz
+      split
+      · rename_i b hb
+        rcases hrdy with rfl | ⟨_, gb, hpb, hhas⟩
+        · simp [PtrBlock] at hb
+        rw [hpb] at hb; cases hb
+        obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hgb, hgwinv, _, _⟩ := hInv.lookup_gz hhas
+        obtain ⟨blk, hblk, _⟩ := hgwinv.2.1
+        have := hlive b hpb (by rw [← hgb, hblk]; rfl)
+        cases hmb : m'.blocks b with
+        | none => rw [hmb] at this; cases this
+        | some _ => simp
+      · rfl
+    refine ⟨owned, v, ?_, hInv', fun b hb => Or.inl hb, OSLocalEffect.to_osStepPreserved heff,
+      OSLocalEffect.to_framePreserved heff (fun b _ hna => ⟨touchesBlock_nil b, id, id,
+        fun he => hna (Or.inr (Or.inr (Or.inr (Or.inl he)))), fun _ => hstr⟩) (fun _ _ _ h => h),
+      OSLocalEffect.to_noHeapLeak heff (fun _ h => h.elim), hInv'.empty_owned,
+      OSLocalEffect.to_stackPostPreserved_lib hInv.toLibGlobalsOk heff hstr
+        (fun b _ _ _ => ⟨touchesBlock_nil b, id⟩), hbud⟩
+    simp only [gzclose_r_contract]; exact hc.symm
+  · exact ⟨[], fun _ => False, fun _ => False, fun _ => False, heff, hbud,
+      fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) (fun h => h.elim False.elim False.elim),
+      fun _ h => h⟩
 
 end Zlib.Proof.GzreadPub

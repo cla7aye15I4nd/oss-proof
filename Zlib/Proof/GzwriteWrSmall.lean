@@ -27,12 +27,28 @@ theorem gzwwRegs_inj {gz gz' : BlockId} {b b' rm rm' rt rt' : Val} {l l' p p' : 
 abbrev GzwwHeadRel : Type :=
   BlockId → Val → BitVec 64 → Mem → OSState → Val → BitVec 64 → Mem → OSState → Prop
 
-def gzwwSmallInv (P : GzwwHeadRel) : SymState → Nat → SymState → Prop := fun s0 n s =>
+/-- `1` iff `avail_in ≠ 0` (an iteration may copy nothing when the buffer is full; it then drains it). -/
+def gzwwAvailInd (tags : TypeEnv) (m : Mem) (gz : BlockId) : Nat :=
+  match readNatField? tags m (.ptr gz 136) "z_stream_s" "avail_in" with
+  | some 0 => 0
+  | some _ => 1
+  | none => 0
+
+/-- Measure of the small-write loop: `2 * len + [avail_in ≠ 0]`. -/
+def gzwwSmallMu (tags : TypeEnv) (gz : BlockId) (l : BitVec 64) (m : Mem) : Nat :=
+  2 * l.toNat + gzwwAvailInd tags m gz
+
+def gzwwSmallMeas (tags : TypeEnv) (s : SymState) : Nat :=
+  match s.regs.lookup "state", s.regs.lookup "len" with
+  | some (.ptr g _, _), some (.int .u64 l, _) => gzwwSmallMu tags g l s.mem
+  | _, _ => 0
+
+def gzwwSmallInv (tags : TypeEnv) (P : GzwwHeadRel) : SymState → Nat → SymState → Prop := fun s0 n s =>
   ∀ gz b0 put rm, s0.regs = gzwwRegs gz b0 put put rm .undef →
-    n = gzwwLenMeas s ∧ s.stack = [] ∧
+    n = gzwwSmallMeas tags s ∧ s.stack = [] ∧
       ∃ b l, s.regs = gzwwRegs gz b l put rm .undef ∧ P gz b0 put s0.mem s0.os b l s.mem s.os
 
-def gzwwSmallAnn (P : GzwwHeadRel) : LoopAnn := ⟨gzwwSmallInv P, gzwwLenMeas⟩
+def gzwwSmallAnn (tags : TypeEnv) (P : GzwwHeadRel) : LoopAnn := ⟨gzwwSmallInv tags P, gzwwSmallMeas tags⟩
 
 /-- The `for (;;)` body. -/
 def gzwwSmallBody (L : Nat → Option LoopAnn) : AnnStmt :=
@@ -51,13 +67,14 @@ theorem gzww_join_exit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m 
   simp [SymState.exitBlock, hfs]
 
 theorem gzww_small_loop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {contracts : ContractEnv}
-    {L : Nat → Option LoopAnn} {P : GzwwHeadRel} (hl0 : L 0 = some (gzwwSmallAnn P))
+    {L : Nat → Option LoopAnn} {P : GzwwHeadRel} (hl0 : L 0 = some (gzwwSmallAnn prog.tags P))
     {m : Mem} {os : OSState} {gw : GzWitness} {bufPtr : Val} {len : BitVec 64} {m2 : Mem} {os2 : OSState}
     {roomV : Val} {k : ContPost}
     (hJ : ∀ s, GzwwJoin prog gEnv m0 os0 m os gw len s → k.normal s)
     (hrefl : P gw.gzBid bufPtr len m2 os2 bufPtr len m2 os2)
     (HB : ∀ b l mm oss, P gw.gzBid bufPtr len m2 os2 b l mm oss → ∀ kk : ContPost, kk.onReturn = k.onReturn →
-      (∀ b' l' m' os', l'.toNat < l.toNat → P gw.gzBid bufPtr len m2 os2 b' l' m' os' →
+      (∀ b' l' m' os', gzwwSmallMu prog.tags gw.gzBid l' m' < gzwwSmallMu prog.tags gw.gzBid l mm →
+        P gw.gzBid bufPtr len m2 os2 b' l' m' os' →
         kk.normal { regs := gzwwRegs gw.gzBid b' l' len roomV .undef, stack := [], mem := m', os := os' }) →
       (∀ s, GzwwJoin prog gEnv m0 os0 m os gw len s → kk.onBreak s) →
       vcStmtGen true prog zlibPointerConfig contracts prog.globalEnv (.typedef "z_size_t" (.int .u64)) kk

@@ -68,7 +68,9 @@ theorem ifq_inv_of_ck {ctx : IfCtx} {m m' : Mem} {lo hi : Nat}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmode
+  · obtain ⟨md0, hmd0, hlo0, hhi0, hl0⟩ := hmode
+    exact ⟨md0, by rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmd0, hlo0, hhi0,
+      fun he => by rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hl0 he⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw
@@ -143,8 +145,9 @@ theorem ifq_inv_of_ck {ctx : IfCtx} {m m' : Mem} {lo hi : Nat}
         have hoj := inflateOrder_getD_le j
         exact ⟨v, by rw [Pv _ _ (by omega) (by rw [sizeofTy_int]; simp only [IntKind.bytes, IntKind.bits]; omega)]; exact hrv, hvle⟩
     · intro hm
-      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hlens⟩
-      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt, ?_⟩
+      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hdcf, hlens⟩
+      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt,
+        by rw [Pf "distcode" (by zlib_schema_field_tac) (by decide)]; exact hdcf, ?_⟩
       · rw [Pn "nlen" (by zlib_schema_field_tac) (by decide)]; exact h1
       · rw [Pn "ndist" (by zlib_schema_field_tac) (by decide)]; exact h2
       · rw [Pn "have" (by zlib_schema_field_tac) (by decide)]; exact h3
@@ -178,8 +181,8 @@ theorem ifq_inv_of_ck {ctx : IfCtx} {m m' : Mem} {lo hi : Nat}
         rcases hcodes with ⟨_, dc', _, hdc', hcds⟩
         rw [hdc'] at h2; cases h2
         rcases hcds with ⟨_, doff, rfl, hdoff⟩ | ⟨_, _, b_df, blk_df, _, _, _, _, _, _, hm_df, hk_df, _, rfl⟩
-        · exact CodeTableValid.of_mut_low hmut (hstcode _ (Or.inr ⟨doff, rfl, hdoff⟩)) hdct
-        · refine CodeTableValid.of_mut_low hmut (fun off hpo => ?_) hdct
+        · exact ⟨CodeTableValid.of_mut_low hmut (hstcode _ (Or.inr ⟨doff, rfl, hdoff⟩)) hdct.1, hdct.2⟩
+        · refine ⟨CodeTableValid.of_mut_low hmut (fun off hpo => ?_) hdct.1, hdct.2⟩
           cases hpo; exact absurd rfl (hnotst_ro _ _ hm_df hk_df)
 
 end Zlib.Proof.InflateMain

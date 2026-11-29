@@ -137,9 +137,9 @@ theorem gzd_tailObl_exit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
       · exact (gzd_mut_gf h hmut6' hb5 hne (by decide)).trans (gzd_mut_gf h hmut5' hb4 hne (by decide))
       · exact (gzd_mut_gf h hmut6' hb5 hne (by decide)).trans (gzd_mut_gf h hmut5' hb4 hne (by decide))
       · exact (gzd_mut_gf h hmut6' hb5 hne (by decide)).trans (gzd_mut_gf h hmut5' hb4 hne (by decide))
-    have hj6 := gzr_readInt_of_structAt hs6' (by gz_schema_field_tac : gzStateSchema.field? "junk" = some _)
+    have hj6 := gzd_readInt_of_structAt hs6' (by gz_schema_field_tac : gzStateSchema.field? "junk" = some _)
       (by rw [FieldVals.set_ne _ _ (by decide)]; exact FieldVals.set_self _ _ _)
-    have hh6 := gzr_readInt_of_structAt hs6' (by gz_schema_field_tac : gzStateSchema.field? "how" = some _)
+    have hh6 := gzd_readInt_of_structAt hs6' (by gz_schema_field_tac : gzStateSchema.field? "how" = some _)
       (FieldVals.set_self _ _ _)
     have z0 : (BitVec.ofInt 32 0).toInt = 0 := by decide
     rw [z0] at hj6 hh6

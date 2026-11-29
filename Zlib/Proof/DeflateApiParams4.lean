@@ -98,7 +98,7 @@ theorem dapTail1_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rotate_left
   · rintro s' ⟨lv', a1, a2, a3, a4, rfl⟩
     exact ht m mc os sb soff lv st lv' dw hpre0 hinv hmu hlibc a1 a2 a3 a4
-  dsimp only [dapStmts, dapAnn, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
+  dsimp only [dapStmts, dapAnn, dapCfg, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
     annotateCStmtListAux, List.append_eq, List.cons_append, List.nil_append, List.drop_succ_cons, List.drop_zero,
     List.take_succ_cons, List.take_zero]
   simp only [dapRegs1, List.drop, List.contains_nil, Bool.false_eq_true, ↓reduceIte]

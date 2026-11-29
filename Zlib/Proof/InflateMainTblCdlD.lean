@@ -67,7 +67,7 @@ def TlCdlTablesVC (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv) : Prop
       L ≤ 10 → D ≤ 8 →
       CodeTableValid ctx.prog.tags s'.mem (.ptr ctx.iw.stBid 1384) L lcnt false → lcnt ≤ 1332 →
       (∃ doff : Nat, dc = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) ∧ doff ≤ 1732) →
-      CodeTableValid ctx.prog.tags s'.mem dc D dcnt true →
+      CodeTableValid ctx.prog.tags s'.mem dc D dcnt true → (∀ doff : Nat, doff ≤ 1732 → dc = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) → doff + dcnt ≤ 1732) →
       (∃ ni : Nat, ni ≤ 1732 ∧ nx = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * ni))) →
       k.normal s') →
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s tlCdlSegT
@@ -186,14 +186,14 @@ theorem tl_codelens_body {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       L ≤ 10 ∧ D ≤ 8 ∧
       CodeTableValid ctx.prog.tags s3.mem (.ptr ctx.iw.stBid 1384) L lcnt false ∧ lcnt ≤ 1332 ∧
       (∃ doff : Nat, dc = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) ∧ doff ≤ 1732) ∧
-      CodeTableValid ctx.prog.tags s3.mem dc D dcnt true ∧
+      CodeTableValid ctx.prog.tags s3.mem dc D dcnt true ∧ (∀ doff : Nat, doff ≤ 1732 → dc = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) → doff + dcnt ≤ 1732) ∧
       (∃ ni : Nat, ni ≤ 1732 ∧ nx = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * ni))))
       (fun _ => rfl) (fun _ => rfl)
       (htab rv1 sf1 sv1 _ _ hh1 hm1 hfull hbadK
-        (fun L D nx dc lcnt dcnt s3 m3 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 =>
-          ⟨L, D, nx, dc, lcnt, dcnt, m3, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩))
+        (fun L D nx dc lcnt dcnt s3 m3 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h11' h12 =>
+          ⟨L, D, nx, dc, lcnt, dcnt, m3, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h11', h12⟩))
       (fun s3 hJ3 => ?_)
-    obtain ⟨L, D, nx, dc, lcnt, dcnt, m3, hc3, _, hmA, hroA, hstA, hL, hD, hlct, hlcnt, hdc, hdct, hnx⟩ := hJ3
+    obtain ⟨L, D, nx, dc, lcnt, dcnt, m3, hc3, _, hmA, hroA, hstA, hL, hD, hlct, hlcnt, hdc, hdct, hdlay, hnx⟩ := hJ3
     rcases s3 with ⟨r3, st3, m3', os3⟩
     have hr3 := hc3.regs_eq
     have hs3 := hc3.stack_eq
@@ -204,7 +204,7 @@ theorem tl_codelens_body {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       (ifCtx_baseEnv_lookup_none ctx _ (by decide) (ctx.h.base.gEnv_lookup_none _ (by decide)))
       (by rw [ctx.h.prog_tags_eq]; exact enumConst_LEN_) (by decide) (fun s5 hc5 _ hr5 hs5 hmut5 => ?_)
     obtain ⟨hh5, hme5⟩ := tl_len__head (sv' := sv1) (s5 := s5) hh1 hm1 hc5 hmA hroA hstA hmut5 hL hD hlct hlcnt
-      hdc hdct hnx
+      hdc hdct hdlay hnx
     rcases s5 with ⟨r5, st5, m5, os5⟩
     simp only at hr5 hs5
     subst hr5 hs5

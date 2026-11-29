@@ -70,7 +70,9 @@ theorem InflateStateInv.of_ncode {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmode
+  · obtain ⟨md0, hmd0, hlo0, hhi0, hl0⟩ := hmode
+    exact ⟨md0, by rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmd0, hlo0, hhi0,
+      fun he => by rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hl0 he⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw
@@ -194,7 +196,9 @@ theorem InflateStateInv.of_nlen {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmode
+  · obtain ⟨md0, hmd0, hlo0, hhi0, hl0⟩ := hmode
+    exact ⟨md0, by rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmd0, hlo0, hhi0,
+      fun he => by rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hl0 he⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw
@@ -318,7 +322,9 @@ theorem InflateStateInv.of_ndist {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmode
+  · obtain ⟨md0, hmd0, hlo0, hhi0, hl0⟩ := hmode
+    exact ⟨md0, by rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmd0, hlo0, hhi0,
+      fun he => by rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hl0 he⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw
@@ -442,7 +448,9 @@ theorem InflateStateInv.of_shave {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmode
+  · obtain ⟨md0, hmd0, hlo0, hhi0, hl0⟩ := hmode
+    exact ⟨md0, by rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmd0, hlo0, hhi0,
+      fun he => by rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hl0 he⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw
@@ -572,7 +580,7 @@ theorem InflateStateInv.of_mode_lenlens {ctx : IfCtx} {m m' : Mem}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · exact ⟨16197, hmode', by decide, by decide⟩
+  · exact ⟨16197, hmode', by decide, by decide, fun he => absurd he (by decide)⟩
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw

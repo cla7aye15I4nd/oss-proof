@@ -1,4 +1,4 @@
-import Zlib.Proof.DeflateMainSafeW2
+import Zlib.Proof.DeflateMainPostImp2
 
 #print axioms Zlib.Proof.deflateSpecW_of_tail3
 #print axioms Zlib.Proof.deflate_safe_of_tail3
@@ -51,3 +51,18 @@ import Zlib.Proof.DeflateMainSafeW2
 #print axioms Zlib.Proof.deflate_safe_of_tail27
 #print axioms Zlib.Proof.deflateSpecW_of_tail28
 #print axioms Zlib.Proof.deflate_safe_of_tail28
+#print axioms Zlib.Proof.deflateSpecW_of_tail29
+#print axioms Zlib.Proof.deflate_safe_of_tail29
+#print axioms Zlib.Proof.deflate_safe_of_tail30
+#print axioms Zlib.Proof.deflate_safe_of_tail31
+#print axioms Zlib.Proof.deflateSpecW_of_tail31
+#print axioms Zlib.Proof.deflate_safe_of_tail32
+#print axioms Zlib.Proof.deflateSpecW_of_tail32
+#print axioms Zlib.Proof.deflate_safe_of_tail33
+#print axioms Zlib.Proof.deflate_safe_of_tail34
+#print axioms Zlib.Proof.deflate_safe_of_tail35
+#print axioms Zlib.Proof.deflate_safe_of_tail36
+#print axioms Zlib.Proof.deflate_safe_of_tail37
+#print axioms Zlib.Proof.deflate_safe_of_tail38
+#print axioms Zlib.Proof.deflate_safe_of_tail39
+#print axioms Zlib.Proof.deflateSpecWE

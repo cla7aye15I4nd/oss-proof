@@ -313,7 +313,7 @@ theorem slowTailVC_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (fastTailGlue_of_finishM h (fastFinishObl_of_emptyS h (fastFinishEmptyObl_holdsS h)))
     K s0 _ dw.stBid flush hl1 hl2 (hr0.trans rfl) hs0
     ⟨hos, hstk, hregs, dw.stBid, flush, sb, soff, hl1, hl2, hfp, hcomp, hlk0, hstrm0, hai0, hfl0⟩
-    (fun sb' soff' dw' hst' hinv' => (hext sb' soff' dw' hst' hinv').2) hR
+    (fun sb' soff' dw' hst' hinv' => (hext.1 sb' soff' dw' hst' hinv').2) hR
 
 /-- `deflate_slow` with its lazy-match loop invariant; remaining: the entry head bound (M11), the prologue,
 the arms, and the pending-literal tail case. -/

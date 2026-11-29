@@ -23,24 +23,25 @@ theorem gzPendInv_align {prog : Prog} {os0 : OSState} {gz : BlockId} {mS m : Mem
 theorem gzPend_HP {prog : Prog} {os0 : OSState} {gz : BlockId} {flush : BitVec 32} {mS m : Mem} {osS os : OSState}
     {o1 o2 : Nat} (hL : GzPendInv prog os0 gz flush mS osS m os) (hp : GzPendPt prog.tags m gz o1 o2) :
     GzPendHead prog os0 gz m o1 o2 := by
-  obtain ⟨fd, ob, q1, q2, hI⟩ := hL
+  obtain ⟨fd, ob, q1, q2, hI, _⟩ := hL
   obtain ⟨vz, vx, b, blk, hsz, hvn, hsx, hvx, _, h1, h2⟩ := hp
   have hlt := block_size_lt_2_63 blk
   obtain ⟨_, rfl, _, rfl⟩ := gzPendInv_align hI hsz hvn hsx hvx (by omega) (by omega)
   exact gzPendHead_of_invAt hI
 
-theorem gzPend_HS {prog : Prog} {os0 : OSState} {c2 : CallContract} {kret : Val → Mem → OSState → Prop}
+theorem gzPend_HS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {c2 : CallContract} {kret : Val → Mem → OSState → Prop}
     {gz : BlockId} {flush : BitVec 32} {mS m : Mem} {osS os : OSState} {o1 o2 : Nat} {ob : BlockId}
     (hL : GzPendInv prog os0 gz flush mS osS m os) (hh : GzPendHead prog os0 gz m o1 o2)
     (hvx : ∃ vx, StructAt prog.tags m gz 0 gzFileSchema true vx ∧ vx "next" = some (.ptr ob (Int64.ofNat o2)))
-    (hlt : o2 < o1) (HErr : GzPendErrExit prog os0 c2 kret gz mS) :
+    (hlt : o2 < o1) (HErr : GzPendErrExit prog os0 c2 kret gz mS osS) :
     GzPendStep prog os0 c2 kret (GzPendInv prog os0 gz flush mS osS) gz m os ob o1 o2 := by
-  obtain ⟨fd, ob', q1, q2, hI⟩ := hL
+  obtain ⟨fd, ob', q1, q2, hI, hosS⟩ := hL
   obtain ⟨_, _, _, vz, vx0, b, blk, hsz, hvn, _, _, _, h1, h2, _⟩ := hh
   obtain ⟨vx, hsx, hvx'⟩ := hvx
   have hb := block_size_lt_2_63 blk
   obtain ⟨_, rfl, rfl, rfl⟩ := gzPendInv_align hI hsz hvn hsx hvx' (by omega) (by omega)
-  exact gzPendStep_of_inv hI hlt HErr
+  exact gzPendStep_of_inv h hI hosS hlt HErr
 
 end Zlib.Proof
 
@@ -69,7 +70,7 @@ theorem gzComp_flushStmt_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (HEntry : ∀ m os (r : BitVec 32) ao, LI gz flush mm osm m os →
       readNatField? prog.tags m (.ptr gz 136) "z_stream_s" "avail_out" = some ao → GzFlushCond ao flush r →
       GzPendInv prog os0 gz flush m os m os)
-    (HErr : ∀ m os, LI gz flush mm osm m os → GzPendErrExit prog os0 c2 K.onReturn gz m)
+    (HErr : ∀ m os, LI gz flush mm osm m os → GzPendErrExit prog os0 c2 K.onReturn gz m os)
     (HX : ∀ m os, LI gz flush mm osm m os → ∀ m' os' o1 o2, GzPendInv prog os0 gz flush m os m' os' →
       GzPendPt prog.tags m' gz o1 o2 → o1 ≤ o2 →
         ∃ (vals vn : FieldVals) (w : BitVec IntKind.u32.bits) (ob : BlockId) (ao' : Nat),
@@ -94,10 +95,10 @@ theorem gzComp_flushStmt_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     hpt3 hva3 hpre3 hpost3 HA
     (fun m os r ao hli hao hcond => ⟨HEntry m os r ao hli hao hcond,
       fun m' os' hL => by
-        obtain ⟨fd, ob, o1, o2, hI⟩ := hL
+        obtain ⟨fd, ob, o1, o2, hI, _⟩ := hL
         exact ⟨o1, o2, gzPendPt_of_invAt hI⟩,
       fun m' os' o1 o2 hL hp => gzPend_HP hL hp,
-      fun m' os' o1 o2 ob hL hh hvx hlt => gzPend_HS hL hh hvx hlt (HErr m os hli),
+      fun m' os' o1 o2 ob hL hh hvx hlt => gzPend_HS h hL hh hvx hlt (HErr m os hli),
       HX m os hli⟩)
 
 end Zlib.Proof

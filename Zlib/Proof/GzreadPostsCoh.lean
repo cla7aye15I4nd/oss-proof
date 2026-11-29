@@ -4,7 +4,11 @@ import Zlib.Proof.GzreadAvailSpec
 
 All on one pattern: `∀ gw, args = … → <step precondition at gw> → ∃ r gw', ret = … ∧ <value clauses and
 step post for the same gw, gw'>`, each with its weakening to the frozen post. `gzclose_r` is already of
-this form (`GzCloseRPost` / `FrozenGzCloseRPost` quantify over the precondition's view). -/
+this form (`GzCloseRPost` / `FrozenGzCloseRPost` quantify over the precondition's view).
+
+Appended clauses (2026-11-30): `GzLookPostW` ends with the failure clause (`r = -1`, `size = 0` →
+`err ∉ {Z_OK, Z_BUF_ERROR}`) and the size clause (`size' = size ∨ size = 0`); `GzrFetchPostW` ends with
+the same size clause (`size` is written only on `gz_look`'s first-call allocation path). -/
 
 namespace Zlib.Proof
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
@@ -109,7 +113,47 @@ def GzLookPostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) 
                       readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some availIn0 →
                       readNatField? prog.tags m' (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some availIn' →
                       availIn' ≤ availIn0))) ∧
-        (how' = 1 → readNatField? prog.tags m' (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some 0))
+        (how' = 1 → readNatField? prog.tags m' (.ptr gw'.gzBid 136) "z_stream_s" "avail_in" = some 0)) ∧
+    (r.toInt = -1 → readNatField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" "size" = some 0 →
+      ∃ e, readIntField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" "err" = some e ∧ e ≠ 0 ∧ e ≠ -5) ∧
+    (readNatField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" "size" =
+        readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" ∨
+      readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0)
+
+/-- `readNatField?` along an equality of the underlying field reads. -/
+theorem gzr_natField_eq {tags : TypeEnv} {m m' : Mem} {p p' : Val} {st fld : String}
+    (h : readField? tags m' p' st fld = readField? tags m p st fld) :
+    readNatField? tags m' p' st fld = readNatField? tags m p st fld := by
+  unfold readNatField?; rw [h]
+
+/-- `gz_error(state, Z_MEM_ERROR, msg)` leaves `err == Z_MEM_ERROR`. -/
+theorem gzr_err_m4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {gz : BlockId} {msgArg rv : Val} {m' : Mem} {os' : OSState}
+    (hpo : GzErrorCorePost prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 (BitVec.ofInt 32 (-4)), msgArg] rv m' os') :
+    readIntField? prog.tags m' (.ptr gz 0) "gz_state" "err" = some (-4) := by
+  obtain ⟨_, _, sP, eV, mA, gzB, pB, mb?, mb'?, hargs, hst, _, _, _, _, _, _, ⟨e', he', h1, h2, _⟩⟩ := hpo
+  simp only [List.cons.injEq, and_true] at hargs
+  obtain ⟨rfl, he, rfl⟩ := hargs
+  injection he with _ he; subst he
+  have hm4 : (BitVec.ofInt 32 (-4)).toInt = -4 := by decide
+  cases hmb : mb'? with
+  | some mb => exact absurd ((h1 (by simp [hmb])).1.trans hm4) (h1 (by simp [hmb])).2
+  | none =>
+    rcases h2 hmb with e | e
+    · rw [hm4] at e; subst e; exact he'
+    · subst e; exact he'
+
+/-- The failure clause of `GzLookPostW` under a state-block congruence. -/
+theorem gzr_lookFail_congr {tags : TypeEnv} {m1 m2 : Mem} {gz : BlockId} {r : BitVec 32}
+    (hg : m2.blocks gz = m1.blocks gz)
+    (h : r.toInt = -1 → readNatField? tags m1 (.ptr gz 0) "gz_state" "size" = some 0 →
+      ∃ e, readIntField? tags m1 (.ptr gz 0) "gz_state" "err" = some e ∧ e ≠ 0 ∧ e ≠ -5) :
+    r.toInt = -1 → readNatField? tags m2 (.ptr gz 0) "gz_state" "size" = some 0 →
+      ∃ e, readIntField? tags m2 (.ptr gz 0) "gz_state" "err" = some e ∧ e ≠ 0 ∧ e ≠ -5 := by
+  intro hr hs
+  rw [readNatField?_congr_block tags hg] at hs
+  obtain ⟨e, he, h1, h2⟩ := h hr hs
+  exact ⟨e, by rw [readIntField?_congr_block tags hg]; exact he, h1, h2⟩
 
 /-- Witness-coherent `gz_look` post: for the precondition's witness. -/
 def FrozenGzLookPostCoh (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -122,7 +166,7 @@ theorem frozenGzLookPost_of_coh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (hp : GzLookPre prog gEnv m0 os0 m os args) (h : FrozenGzLookPostCoh prog gEnv m0 os0 m os args ret m' os') :
     FrozenGzLookPost prog gEnv m0 os0 m os args ret m' os' := by
   obtain ⟨gw, hargs, hstep, _⟩ := hp
-  obtain ⟨r, gw', hret, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h gw hargs hstep
+  obtain ⟨r, gw', hret, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, _⟩ := h gw hargs hstep
   exact ⟨⟨gw, r, gw', hargs, hret, a1, a2, a3, a4, a5, a6, a7, a8, a9.1,
     fun h0 => let ⟨sz, hw, x1, x2, x3, x4, x5, _⟩ := a10 h0; ⟨sz, hw, x1, x2, x3, x4, x5⟩⟩, gw, gw', hargs, a9⟩
 
@@ -147,7 +191,7 @@ theorem gzr_lookCoh_of_at {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 theorem gzr_lookFrozen_of_at {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val} {ret : Val} {m' : Mem} {os' : OSState}
     (h : GzrLookAt prog gEnv m0 os0 m os args ret m' os') : FrozenGzLookPost prog gEnv m0 os0 m os args ret m' os' := by
-  obtain ⟨gw, r, gw', hargs, hrv, _, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h
+  obtain ⟨gw, r, gw', hargs, hrv, _, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, _⟩ := h
   exact ⟨⟨gw, r, gw', hargs, hrv, a1, a2, a3, a4, a5, a6, a7, a8, a9.1,
     fun h0 => let ⟨sz, hw, x1, x2, x3, x4, x5, _⟩ := a10 h0; ⟨sz, hw, x1, x2, x3, x4, x5⟩⟩, gw, gw', hargs, a9⟩
 
@@ -290,7 +334,10 @@ def GzrFetchPostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem
       ∀ rb, os.readBudget = some rb → ∃ rb', os'.readBudget = some rb' ∧ rb' < rb) ∧
     (∀ rb, os.readBudget = some rb → ∃ rb', os'.readBudget = some rb' ∧ rb' ≤ rb) ∧
     (os.readBudget.isSome = true → os'.readBudget.isSome = true) ∧
-    GzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m' os' gw'
+    GzReadStepPost prog gEnv m0 os0 m os gw (fun _ => False) m' os' gw' ∧
+    (readNatField? prog.tags m' (.ptr gw'.gzBid 0) "gz_state" "size" =
+        readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" ∨
+      readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0)
 
 /-- Coherent `gz_fetch` post. -/
 def FrozenGzFetchPostCoh (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -304,7 +351,7 @@ theorem frozenGzFetchPost_of_coh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hp : GzFetchPre prog gEnv m0 os0 m os args) (h : FrozenGzFetchPostCoh prog gEnv m0 os0 m os args ret m' os') :
     FrozenGzFetchPost prog gEnv m0 os0 m os args ret m' os' := by
   obtain ⟨gw, hargs, hstep, _⟩ := hp
-  obtain ⟨r, gw', hrv, W, F⟩ := h gw hargs hstep
-  exact ⟨⟨gw, r, gw', hargs, hrv, W⟩, gw, gw', hargs, F⟩
+  obtain ⟨r, gw', hrv, ⟨w1, w2, w3, w4, w5, w6, w7, w8, _⟩, F⟩ := h gw hargs hstep
+  exact ⟨⟨gw, r, gw', hargs, hrv, w1, w2, w3, w4, w5, w6, w7, w8⟩, gw, gw', hargs, F⟩
 
 end Zlib.Proof.Gzread

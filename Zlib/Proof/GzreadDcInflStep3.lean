@@ -54,7 +54,7 @@ theorem gzd_stepPost_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
         { gw1 with stream? := some (.inl iw') } := by
   obtain ⟨hos, iw, iwX, ⟨hstr, hstid, hwin⟩, hisiX, _, _, hpre'⟩ := gzd_stepPre_after_inflate h hstep hsz hpos hX0 hno hdj hL
   refine ⟨hos, iw, iwX, ⟨hstr, hstid, hwin⟩, hisiX, ?_⟩
-  obtain ⟨⟨hpost, hfz⟩, _⟩ := hL
+  obtain ⟨⟨⟨hpost, hfz⟩, _⟩, _⟩ := hL
   obtain ⟨_, _, sP, fl, r', hargs, _, hcase⟩ := hpost
   simp only [List.cons.injEq, and_true] at hargs
   obtain ⟨hsP, _⟩ := hargs
@@ -76,6 +76,7 @@ theorem gzd_stepPost_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     rw [hstr] at hst0; cases hst0
     exact InflateStateInv.gzr_witness_unique hisiA hiw0
   subst hiwA
+  have hhd0 := gzd_iw_head hinv1 hstep.2.2.1 hsz hpos hisiA
   have hnO : nO = .ptr ob o := by rw [hno] at hno0; cases hno0; rfl
   subst hnO
   have hsubW := fun b (hb : b ∈ gw1.ownedList) => gzd_owned_sub_win hstr hstid
@@ -96,20 +97,24 @@ theorem gzd_stepPost_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       · exact absurd (gzL_stream_mem_owned hstr b (by rw [hw] at h1; simp [InflateWitness.ownedList, h1])) hn
       · rw [hw1] at h1; cases h1; exact hwn
   obtain ⟨gzb, hgzb, hgzk, _⟩ := hinv1.2.1
-  have W : ∀ b, (b = gw1.gzBid ∨ b ∈ iw'.ownedList ∨ (aO' < aO ∧ PtrBlock (Val.ptr ob o) = some b)) →
+  have W : ∀ b, (b = gw1.gzBid ∨ b ∈ iw'.ownedList ∨ (aO' < aO ∧ PtrBlock (Val.ptr ob o) = some b) ∨
+      (∃ hh, readField? prog.tags m1 (.ptr iwA.stBid 0) "inflate_state" "head" = some hh ∧
+        IfHeadBlk prog.tags m1 hh b)) →
       (b ∈ gw1.ownedList ∨ b ∈ ({ gw1 with stream? := some (.inl iw') } : GzWitness).ownedList ∨
         PtrBlock (Val.ptr ob o) = some b ∨ b = os1.errnoBlk ∨ os1.strerrorBlk = some b ∨ os1.strerrorBlk = some b) := by
-    rintro b (h | h | ⟨_, h⟩)
-    · exact Or.inl (h ▸ hgzown)
-    · exact Or.inr (Or.inl (hiw'sub b h))
-    · exact Or.inr (Or.inr (Or.inl h))
+    rintro b (h1 | h1 | ⟨_, h1⟩ | h1)
+    · exact Or.inl (h1 ▸ hgzown)
+    · exact Or.inr (Or.inl (hiw'sub b h1))
+    · exact Or.inr (Or.inr (Or.inl h1))
+    · exact absurd h1 (gzd_ifhead_none hhd0 b)
   obtain ⟨L2, inv2, mo2, hf2, sv2, ms2⟩ := hpre'
   refine ⟨⟨L2, rfl, rfl, rfl, inv2, mo2, hf2, hnewF, sv2, fun b hb => Or.inl hb,
     ⟨fun b hs hna => hfp.1 b hs (fun hx => hna (W b hx)), fun b blk hn hs hna => hfp.2 b blk hn hs (fun hx => hna (W b hx))⟩,
     ⟨hspp.1, fun b blk hb hk => ⟨fun hn => (hspp.2 b blk hb hk).1 (fun hx => by
-      rcases hx with hx | ⟨_, hx⟩
+      rcases hx with hx | ⟨_, hx⟩ | hx
       · subst hx; rw [hgzb] at hb; cases hb; rw [hgzk] at hk; cases hk
-      · exact hn hx), (hspp.2 b blk hb hk).2⟩⟩,
+      · exact hn hx
+      · exact absurd hx (gzd_ifhead_none hhd0 b)), (hspp.2 b blk hb hk).2⟩⟩,
     fun b blk hb hk => (hnhl b blk hb hk).imp id (hiw'sub b), ms2⟩, ?_⟩
   obtain ⟨sP2, mr, mb, alloced, hhd, hle, _, hcl⟩ := hfz
   simp only [List.head?, Option.some.injEq] at hhd
@@ -125,9 +130,10 @@ theorem gzd_stepPost_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     refine ⟨hiw'sub b (by simp [InflateWitness.ownedList, hw2]), fun hm => ?_⟩
     obtain ⟨blk, hb1, _⟩ := hinv1.owned_heap b hm
     rw [hb1] at hn1; cases hn1
-  · rcases hmod b hb with h1 | h1 | ⟨_, h1⟩
+  · rcases hmod b hb with h1 | h1 | ⟨_, h1⟩ | h1
     · exact Or.inl (h1 ▸ hgzown)
     · exact Or.inl (gzL_stream_mem_owned hstr b h1)
     · exact Or.inr (Or.inr h1)
+    · exact absurd h1 (gzd_ifhead_none hhd0 b)
 
 end Zlib.Proof.GzreadDc

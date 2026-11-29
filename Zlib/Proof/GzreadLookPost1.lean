@@ -60,7 +60,10 @@ theorem frozenGzLookPost_of_avail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     hpos, by unfold readIntField?; rw [hf1 "skip" (by simp)],
     fun h0 _ => by rw [hhave]; exact h0, fun h0 hr0' _ => ⟨by rw [hhave]; exact h0, ?_⟩, hbud1, hbud2, hfz,
     fun _ => ⟨sz, 0, by have e := hf1 "size" (by simp); rw [hbid'] at e ⊢; exact readNatField?_of_field_eq e hsz, ?_, hhow', Or.inl rfl,
-      fun h2 => absurd h2 (by decide), fun h1 => absurd h1 (by decide)⟩⟩
+      fun h2 => absurd h2 (by decide), fun h1 => absurd h1 (by decide)⟩, fun _ hs0 => by
+      have e := hf1 "size" (by simp); rw [hbid'] at e hs0
+      rw [readNatField?_of_field_eq e hsz] at hs0; cases hs0; omega,
+      Or.inl (by have e := hf1 "size" (by simp); rw [hbid'] at e ⊢; exact gzr_natField_eq e)⟩
   · obtain ⟨a0, a', ha0, ha', hc⟩ := HX hr0'
     rw [← hbid'] at ha'
     obtain ⟨c1, _, c3, _⟩ := hr0 hr0' a0 a' ha0 ha'

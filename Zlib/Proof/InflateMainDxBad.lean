@@ -1,4 +1,5 @@
 import Zlib.Proof.InflateMainDxDistSt
+import Zlib.Proof.InflateMainMsgLit
 
 /-!
 # `Zlib.Proof.InflateMainDxBad` — `strm->msg = "..."; state->mode = BAD; break;` exporting the
@@ -24,6 +25,7 @@ theorem dx_vc_bad_msg_fr {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       s.mem.blocks bid = none → ctx.mIn.blocks bid = none →
       readField? ctx.prog.tags s'.mem ctx.strm "z_stream_s" "msg" = some (.ptr bid 0) →
       (∃ blk, s'.mem.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .ro) →
+      CString s'.mem (.ptr bid 0) →
       (∀ b, (s.mem.blocks b).isSome = true → b ≠ ctx.iw.stBid → b ≠ ctx.sb →
         s'.mem.blocks b = s.mem.blocks b) →
       (∀ b, b ≠ ctx.iw.stBid → b ≠ ctx.sb → b ≠ bid → s'.mem.blocks b = s.mem.blocks b) →
@@ -128,8 +130,13 @@ theorem dx_vc_bad_msg_fr {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl, readField?_congr_block _ hsb3]
     rw [show (Val.ptr ctx.sb ctx.soff) = ctx.strm from rfl, readField?_strm_eq]
     exact hrd_msg
+  have hb3 : m3.blocks bid = some ⟨str.utf8ByteSize + 1, 1, .ro, .global, base,
+      fun i => .byte ((str.toUTF8[i]?).getD 0), hsz_str, by decide, Nat.mod_one _⟩ := by
+    rw [hm3_bid, hm2_bid]; exact allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _
+  obtain ⟨len, hlen⟩ := ifl_strlen_of_zero hb3 (fun i _ => ⟨_, rfl⟩)
+    ⟨str.utf8ByteSize, Nat.lt_succ_self _, by simp⟩
   exact hk_brk _ bid hc3 hos3 rfl rfl hbid_m hbid_in hrd_msg3
-    ⟨_, by rw [hm3_bid, hm2_bid]; exact allocAt_blocks_eq _ _ _ _ _ _ _ _ _ _ _ _, rfl, rfl⟩
+    ⟨_, hb3, rfl, rfl⟩ ⟨bid, 0, len, rfl, hlen⟩
     (fun b hs hst hsb => by
       rcases Option.isSome_iff_exists.mp hs with ⟨_, hb⟩
       dsimp only
@@ -178,7 +185,7 @@ theorem dx_vc_if_bad {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
   refine ⟨fun _ => ?_, fun heq => hnorm (hP (Classical.not_not.mp heq))⟩
   unfold ifBadBlock ifMsg hdSetMode
   rw [vcStmtGen_block_cons_mk]
-  refine dx_vc_bad_msg_fr hsz hc (fun s' bid hc' _ hr hst _ hin hrd hblk hfr hfr2 htf htb => ?_)
+  refine dx_vc_bad_msg_fr hsz hc (fun s' bid hc' _ hr hst _ hin hrd hblk _ hfr hfr2 htf htb => ?_)
   dsimp only
   rw [Zlib.Proof.Infback.exitBlock_same_len (s := s') (by rw [hr, hregs0])
     (by rw [hst, hstk0])]

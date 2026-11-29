@@ -79,8 +79,10 @@ def GzCompResidualC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userE
 
 theorem gzComp_body_of_residualC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    {PI : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) PI)
+    (hI : ∀ m os args rv m1 os1, PI m os args rv m1 os1 → FrozenGzInitPost prog gEnv m0 os0 m os args rv m1 os1)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
@@ -102,8 +104,10 @@ theorem gzComp_body_of_residualC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   have hl1 : (gzCompCfg A0 A2 LI μ).loops 1 = some (gzCompLoopAnn LI μ) := rfl
   obtain ⟨sz, hsat, hsz, hpreI, Hret, Hmain⟩ := Res m os gw flush hpre
   unfold GzCompRestVC
-  refine gzComp_entry h _ hj I rfl hsat hsz hpreI Hret (fun m1 os1 hcase => ?_)
-  obtain ⟨vals, d, rr, a, hsat1, hvd, hvr, HD, HC⟩ := Hmain m1 os1 hcase
+  refine gzComp_entry h _ hj I hI rfl hsat hsz hpreI (fun h0 rv m1 os1 hpo => Hret h0 rv m1 os1 (hI _ _ _ _ _ _ hpo))
+    (fun m1 os1 hcase => ?_)
+  obtain ⟨vals, d, rr, a, hsat1, hvd, hvr, HD, HC⟩ := Hmain m1 os1
+    (hcase.imp id (fun ⟨h0, rv, hpo, hne⟩ => ⟨h0, rv, hI _ _ _ _ _ _ hpo, hne⟩))
   refine gzComp_direct h hj hsat1 hvd HD (fun hd0 => ?_)
   obtain ⟨hst, hav, Hret0, HR, HN⟩ := HC hd0
   have hloop : ∀ mm osm, GzCompLoopResX prog gEnv m0 os0 userExt (gzCompCfg A0 A2 LI μ)
@@ -129,8 +133,10 @@ theorem gzComp_body_of_residualC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
 /-- `gz_comp` against `GzCompPostC`, from the isolated termination hypothesis and the residual. -/
 noncomputable def gzCompSpecWC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    {PI : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
-      (GzInitPre prog gEnv m0 os0) (FrozenGzInitPost prog gEnv m0 os0))
+      (GzInitPre prog gEnv m0 os0) PI)
+    (hI : ∀ m os args rv m1 os1, PI m os args rv m1 os1 → FrozenGzInitPost prog gEnv m0 os0 m os args rv m1 os1)
     (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
       (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
     (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
@@ -144,7 +150,7 @@ noncomputable def gzCompSpecWC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
       (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=
   gzCompSpecOfBodyC h userExt (gzCompCfg A0 A2 LI (Classical.choose HT)) rfl (gzCompSpecs h userExt I D R)
-    (gzComp_body_of_residualC h userExt I D R A0 A2 LI (Classical.choose HT)
+    (gzComp_body_of_residualC h userExt I hI D R A0 A2 LI (Classical.choose HT)
       (fun gz flush mm osm m os m' os' hv => Classical.choose_spec HT gz flush mm osm m os m' os' hv) Res)
 
 end Zlib.Proof

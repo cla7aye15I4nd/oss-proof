@@ -57,7 +57,7 @@ theorem gzd_oblJ_back {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
   · have hmutG : MemMutRange m' m'' gw.gzBid 68 72 := hmut
     have hlt' : ao' < had := hlt
     have hj : readIntField? prog.tags m'' (.ptr gw.gzBid 0) "gz_state" "junk" = some 0 :=
-      gzr_readInt_of_structAt hs'' (by gz_schema_field_tac : gzStateSchema.field? "junk" = some _) (FieldVals.set_self _ _ _)
+      gzd_readInt_of_structAt hs'' (by gz_schema_field_tac : gzStateSchema.field? "junk" = some _) (FieldVals.set_self _ _ _)
     by_cases hz : ao' = 0
     · subst hz
       have hhm' : readNatField? prog.tags m' (.ptr gwC.gzBid 0) "gzFile_s" "have" = some 0 := by

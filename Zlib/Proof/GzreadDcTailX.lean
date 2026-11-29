@@ -17,7 +17,7 @@ include h hmut hb hne
 theorem gzd_mut_gs {fld : String}
     (hc : (gzStateSchema.fields.all fun f => f.name != fld || decide (hi ≤ f.off ∨ f.off + f.sz ≤ lo)) = true) :
     readField? prog.tags mB (.ptr gz 0) "gz_state" fld = readField? prog.tags mA (.ptr gz 0) "gz_state" fld :=
-  gzr_rf_mut (os := os) hmut hb hne rfl (gzStateSchemaComplete_of_init h) (gzStateLayoutOK_of_init h) (base := 0)
+  gzd_rf_mut (os := os) hmut hb hne rfl (gzStateSchemaComplete_of_init h) (gzStateLayoutOK_of_init h) (base := 0)
     (by decide) (by decide) (fun fd hmem hname => by
       have := List.all_eq_true.mp hc fd hmem
       simp only [hname, bne_self_eq_false, Bool.false_or, decide_eq_true_eq] at this
@@ -26,7 +26,7 @@ theorem gzd_mut_gs {fld : String}
 theorem gzd_mut_gf {fld : String}
     (hc : (gzFileSchema.fields.all fun f => f.name != fld || decide (hi ≤ f.off ∨ f.off + f.sz ≤ lo)) = true) :
     readField? prog.tags mB (.ptr gz 0) "gzFile_s" fld = readField? prog.tags mA (.ptr gz 0) "gzFile_s" fld :=
-  gzr_rf_mut (os := os) hmut hb hne rfl (h.base.prog_tags_eq ▸ gzFileSchemaComplete) (gzFileLayoutOK_of_init h)
+  gzd_rf_mut (os := os) hmut hb hne rfl (h.base.prog_tags_eq ▸ gzFileSchemaComplete) (gzFileLayoutOK_of_init h)
     (base := 0) (by decide) (by decide) (fun fd hmem hname => by
       have := List.all_eq_true.mp hc fd hmem
       simp only [hname, bne_self_eq_false, Bool.false_or, decide_eq_true_eq] at this
@@ -34,7 +34,7 @@ theorem gzd_mut_gf {fld : String}
 
 theorem gzd_mut_zs (hhi : hi ≤ 136) (fld : String) :
     readField? prog.tags mB (.ptr gz 136) "z_stream_s" fld = readField? prog.tags mA (.ptr gz 136) "z_stream_s" fld :=
-  gzr_rf_mut (os := os) hmut hb hne rfl (zStreamSchemaComplete_of_init h) (zStreamLayoutOK_of_init h) (base := 136)
+  gzd_rf_mut (os := os) hmut hb hne rfl (zStreamSchemaComplete_of_init h) (zStreamLayoutOK_of_init h) (base := 136)
     (by decide) (by decide) (fun _ _ _ => Or.inl (by omega))
 
 end
@@ -50,7 +50,7 @@ theorem gzd_mut_gs_exc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (hc : (gzStateSchema.fields.all fun f => f.name == exc || decide (hi ≤ f.off ∨ f.off + f.sz ≤ lo)) = true)
     {fld : String} (hf : fld ≠ exc) :
     readField? prog.tags mB (.ptr gz 0) "gz_state" fld = readField? prog.tags mA (.ptr gz 0) "gz_state" fld :=
-  gzr_rf_mut (os := os) hmut hb hne rfl (gzStateSchemaComplete_of_init h) (gzStateLayoutOK_of_init h) (base := 0)
+  gzd_rf_mut (os := os) hmut hb hne rfl (gzStateSchemaComplete_of_init h) (gzStateLayoutOK_of_init h) (base := 0)
     (by decide) (by decide) (fun fd hmem hname => by
       have := List.all_eq_true.mp hc fd hmem
       simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at this

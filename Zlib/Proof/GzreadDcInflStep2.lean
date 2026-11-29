@@ -33,7 +33,7 @@ theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         readField? prog.tags m1 (.ptr gw1.gzBid 0) "gzFile_s" fld) ∧
       GzReadStepPre prog gEnv m0 os0 m' os1 { gw1 with stream? := some (.inl iw') } := by
   have hL0 := hL
-  obtain ⟨⟨hpost, _⟩, _⟩ := hL
+  obtain ⟨⟨⟨hpost, _⟩, _⟩, _⟩ := hL
   obtain ⟨hos, hlib', sP, fl, r', hargs, _, hcase⟩ := hpost
   simp only [List.cons.injEq, and_true] at hargs
   obtain ⟨hsP, _⟩ := hargs
@@ -52,7 +52,7 @@ theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   rw [hmode] at r1; cases r1
   rw [hsz] at r3; cases r3
   obtain ⟨_, inBid, outBid, iw, inBlk, outBlk, hin, hout, hstr, hinb, _, _, hinsz, _, _, houtb, _, _, _, _, _, hiw,
-    hacc0, _, hsmsg, hnext, _⟩ := c14 ⟨hpos, rfl⟩
+    hacc0, hhead0, hsmsg, hnext, _⟩ := c14 ⟨hpos, rfl⟩
   have e_iw : iwA = iw := InflateStateInv.gzr_witness_unique hisiA hiw
   subst e_iw
   have hown : ∀ b ∈ gw1.ownedList, ∃ blk, m1.blocks b = some blk := fun b hb =>
@@ -80,7 +80,7 @@ theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       m'.blocks b = m1.blocks b := by
     intro b hs hgz hiw hob
     refine hfp.1 b hs ?_
-    rintro (h | h | ⟨hlt, h⟩)
+    rintro (h | h | ⟨hlt, h⟩ | ⟨hh, hhd, hib⟩)
     · exact hgz h
     · simp only [InflateWitness.ownedList, List.mem_cons, Option.mem_toList] at h
       rcases h with h | h
@@ -90,6 +90,7 @@ theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         · rw [hw1] at h; cases h; rw [Option.isNone_iff_eq_none] at hwn; rw [hwn] at hs; cases hs
     · simp only [PtrBlock, Option.some.injEq] at h
       exact hob ⟨hlt, h.symm⟩
+    · rw [hhead0] at hhd; cases hhd; exact IfHeadBlk.not_null hib
   have hkeep : ∀ b, b ∈ gw1.ownedList → b ≠ gw1.gzBid → b ∉ iwA.ownedList → gw1.out? ≠ some b →
       (m1.blocks b).isSome = true → m'.blocks b = m1.blocks b := by
     intro b hb hgz hiw hno' hs
@@ -112,7 +113,7 @@ theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     fun blk hb => hporz.1 blk hb
   have hGS : ∀ fld, fld ≠ "strm" →
       readField? prog.tags m' (.ptr gw1.gzBid 0) "gz_state" fld = readField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" fld :=
-    fun fld hf => gzr_gzState_m1 h hporz hgzb' hne_err hf
+    fun fld hf => gzd_gzState_m1 h hporz hgzb' hne_err hf
   have hGF : ∀ fld, readField? prog.tags m' (.ptr gw1.gzBid 0) "gzFile_s" fld =
       readField? prog.tags m1 (.ptr gw1.gzBid 0) "gzFile_s" fld :=
     fun fld => gzd_gzFile_m1 h hporz hgzb' hne_err fld
@@ -170,7 +171,7 @@ theorem gzd_stepPre_after_inflate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     exact ⟨j, readIntField?_of_field_eq (hGS "junk" (by decide)) hj, hjr⟩
   have inv' := gzd_inv_after_inflate hinv0 hstr hstid hwinG hsz hpos hmode hX0 hkeep hout4 hgzm
     (fun fld hf _ => hGS fld hf) hjunk hGF hAIle hNIC
-    hisi' (hacc hacc0) hhead' hmsgS
+    hisi' (hacc hacc0) (hhead'.trans hhead0) hmsgS
   refine ⟨hGS, hGF, hos ▸ hlib', inv', (gzd_readInt_congr (hGS "mode" (by decide))).trans hmode, fun b hb => ?_,
     fun b hb => ?_, ?_⟩
   · rcases gzd_owned_win_sub hstr hstid hb with h1 | h1

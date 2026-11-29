@@ -1,7 +1,9 @@
 import Zlib.Proof.GzwriteApiTop2
 import Zlib.Proof.GzwriteWrSmallP
 import Zlib.Proof.GzwriteInitSpec
-import Zlib.Proof.GzwriteApiFwrite3
+import Zlib.Proof.GzwriteApiPuts2
+import Zlib.Proof.GzwriteWrLargeG
+import Zlib.Proof.GzwriteWrSmallG
 
 /-! # Round-3 bundle (`Zlib.Proof.GzwriteApiTop3`)
 
@@ -9,9 +11,9 @@ import Zlib.Proof.GzwriteApiFwrite3
   corrected spec `Wc` and `hW3` (pre strengthening, post weakening).
 * `gzwwInitF`, `gzwwZeroF`, `gzwwCompC`: frozen `gz_init` / `gz_zero` posts and `GzCompPostC` from the coherent
   lower-layer specs (`I := gzInitSpecCWr h userExt hInit2`, `Zc := gzZeroSpecCWr h userExt I (gzwwCompC … Cc)`).
-* `gzwwL PL`: loop annotation of `gz_write` (loop 0: `GzwwSmallP`, loop 1: the large-branch head relation `PL`).
-* `gzwwWriteSpecR3`: `gz_write` against `GzWritePreT` / `GzWritePostC` from `hW3`, `GzwwSmallBodyHyp` (one
-  small-loop iteration) and `GzwwBranchHyp false` (large branch).
+* `gzwwL`: loop annotation of `gz_write` (loop 0: `GzwwSmallP`, loop 1: `GzwwLargeP`).
+* `gzwwWriteSpecR3`: `gz_write` against `GzWritePreT` / `GzWritePostC` from `hW3`, `GzwwSmallBodyHyp` and
+  `GzwwLargeB6Hyp` (one small-loop iteration; the large-loop iteration from `x.pos += n`).
 * `frozenGzwriteSpecsR3`: the bundle. -/
 
 namespace Zlib.Proof.GzwriteApi
@@ -146,25 +148,38 @@ noncomputable def gzwwZeroF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       (gzww_frozenZeroPost_stack ⟨h1, h2, h3, h4, h5⟩ hpo).2.1 hp hpo)
 
 /-- Loop annotation of `gz_write`. -/
-def gzwwL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (PL : GzwwHeadRel) : Nat → Option LoopAnn :=
-  fun i => if i = 0 then some (gzwwSmallAnn (GzwwSmallP prog gEnv m0 os0))
-    else if i = 1 then some (gzwwLargeAnn PL) else none
+def gzwwL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Nat → Option LoopAnn :=
+  fun i => if i = 0 then some (gzwwSmallAnn prog.tags (GzwwSmallP prog gEnv m0 os0))
+    else if i = 1 then some (gzwwLargeAnn (GzwwLargeP prog gEnv m0 os0)) else none
 
-/-- **`gz_write`, round 3**: segments 1-6 and the small-loop rule proved; remaining: one small-loop iteration
-(`HSB`) and the large branch (`HL`, any head relation `PL`; loop rule `gzww_large_loop`). -/
-noncomputable def gzwwWriteSpecR3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+theorem gzwwSpecs_memcpy {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
+      (GzInitPre prog gEnv m0 os0) (GzInitPostC prog gEnv m0 os0))
+    (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
+      (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
+    (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0)) :
+    (gzwwSpecs h userExt I Zc Cc).toContracts "memcpy" =
+      some (memcpySpec (cfg := zlibPointerConfig) (ext := zlibExt userExt) h.prog_fns_memcpy
+        (gzww_zlibExt_memcpy_iff userExt)).toCallContract := rfl
+
+/-- **`gz_write`, closed**: against `GzWritePreT` / `GzWritePostC`, from `hW3` and the coherent lower-layer specs. -/
+noncomputable def gzwwWriteSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (hW3 : GzwwW3 prog gEnv)
     (I : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_init
       (GzInitPre prog gEnv m0 os0) (GzInitPostC prog gEnv m0 os0))
     (Zc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_zero
       (GzZeroPre prog gEnv m0 os0) (GzZeroPostC prog gEnv m0 os0))
     (Cc : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
-      (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0)) (PL : GzwwHeadRel)
-    (HSB : GzwwSmallBodyHyp prog gEnv m0 os0 (gzwwSpecs h userExt I Zc Cc).toContracts (gzwwL prog gEnv m0 os0 PL))
-    (HL : GzwwBranchHyp false prog gEnv m0 os0 (gzwwSpecs h userExt I Zc Cc).toContracts (gzwwL prog gEnv m0 os0 PL)) :
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC2 prog gEnv m0 os0)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_write
       (GzWritePreT prog gEnv m0 os0) (GzWritePostC prog gEnv m0 os0) :=
-  gzwwWriteSpecB h userExt I Zc Cc (gzwwL prog gEnv m0 os0 PL) (gzww_small_of_body hW3 rfl HSB) HL
+  gzwwWriteSpecB h userExt I Zc Cc (gzwwL prog gEnv m0 os0)
+    (gzww_small_of_body hW3 rfl
+      (gzww_small_body h Cc (gzwwSpecs_comp h userExt I Zc Cc) (gzwwSpecs_memcpy h userExt I Zc Cc) rfl))
+    (gzww_large_s1 h Cc (gzwwSpecs_comp h userExt I Zc Cc) _ (gzww_large_s2 h _ rfl
+      (gzww_large_body_of5 h Cc (gzwwSpecs_comp h userExt I Zc Cc) rfl (gzww_large_b5_of6 h rfl (gzww_large_b6 h rfl)))))
 
 theorem gzwaWriteSpecs_write {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -176,7 +191,7 @@ theorem gzwaWriteSpecs_write {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
 
 /-- **Round-3 bundle.**  Lower layer: `I`, `Zc`, `Cc` (coherent), `CF` (frozen `gz_comp`), `hV` (`gz_vacate`),
 `hVP` / `hCW` (internal `gzvprintf` / `gzclose_w` fields).  Invariant gaps: `hW3`, `hW10`.  Open upper-layer
-obligations: `HSB`, `HL` (`gz_write`), `Bputs` (`gzputs`), `HTsp` (`gzsetparams`),
+obligations: `HTsp` (`gzsetparams`),
 `HRpc` (`gzputc`), `hgzprintf`. -/
 noncomputable def frozenGzwriteSpecsR3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
@@ -196,19 +211,14 @@ noncomputable def frozenGzwriteSpecsR3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
     (hW3 : GzwwW3 prog gEnv)
     (hW10 : ∀ v owned m os, ZlibInv prog gEnv m0 os0 v owned m os → GzwaStrerrorApart v os)
-    (PL : GzwwHeadRel)
-    (HSB : GzwwSmallBodyHyp prog gEnv m0 os0 (gzwwSpecs h userExt I Zc Cc).toContracts (gzwwL prog gEnv m0 os0 PL))
-    (HL : GzwwBranchHyp false prog gEnv m0 os0 (gzwwSpecs h userExt I Zc Cc).toContracts (gzwwL prog gEnv m0 os0 PL))
-    (Bputs : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzputs
-      (GzwaPre prog gEnv m0 os0 0 GzwaExtraPuts) (GzwaPost prog gEnv m0 os0 0 GzwaRetI32))
     (HTsp : GzwaSetpTailHyp prog gEnv m0 os0 (gzwaSpecs h userExt Zc Cc).toContracts)
     (HRpc : GzwaPutcRestHyp prog gEnv m0 os0 (gzwaSpecs h userExt Zc Cc).toContracts)
     (hgzprintf : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzprintf_contract) :
     FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
-  let Wc := gzwwWriteSpecR3 h userExt hW3 I Zc Cc PL HSB HL
+  let Wc := gzwwWriteSpec h userExt hW3 I Zc Cc
   frozenGzwriteSpecsR2 h userExt (gzwwInitF I) (gzwwZeroF Zc) CF (gzwwWriteSpecF userExt hW3 Wc) hV hVP hCW
     hW3 hW10 Zc Cc Wc
     (gzwa_fwrite_if h userExt hW3 Wc (gzwaWriteSpecs_write h userExt Wc) (gzwaWriteSpecs_err h userExt Wc))
-    Bputs HTsp HRpc hgzprintf
+    (gzwaPutsSpecC h userExt hW3 Wc) HTsp HRpc hgzprintf
 
 end Zlib.Proof.GzwriteApi

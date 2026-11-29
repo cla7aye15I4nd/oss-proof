@@ -1,5 +1,6 @@
 import Zlib.Proof.GzreadDcOblC
-import Zlib.Proof.GzreadLookCopyOvf1
+import Zlib.Proof.GzreadLookOomPre
+import Zlib.Proof.GzreadLoadPost15
 
 /-! # `gz_decomp`: `gz_error` calls with a string literal, precondition discharged (`Zlib.Proof.GzreadDcErr`) -/
 

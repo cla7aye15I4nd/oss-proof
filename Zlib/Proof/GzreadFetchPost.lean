@@ -35,12 +35,12 @@ theorem gzr_fetchPostCoh_of_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
         readNatField? prog.tags m1 (.ptr gw1.gzBid 136) "z_stream_s" "avail_in" = some 0) ∨
       ∀ rb, os.readBudget = some rb → ∃ rb', os1.readBudget = some rb' ∧ rb' < rb) :
     FrozenGzFetchPostCoh prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 r) m1 os1 := by
-  obtain ⟨_, F1, p1, s1, b1, b2⟩ := I
+  obtain ⟨_, F1, p1, s1, b1, b2, z1⟩ := I
   intro gwX hargs hX
   simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargs
   have e := GzStateInvBase.gzr_witness_unique hstep.2.1 hX.2.1 hargs hstep.2.2.1
   subst e
-  exact ⟨r, gw1, rfl, ⟨hr, p1, s1, hinvT, hhave, b1, b2, F1.1⟩, F1⟩
+  exact ⟨r, gw1, rfl, ⟨hr, p1, s1, hinvT, hhave, b1, b2, F1.1, z1⟩, F1⟩
 
 /-- `return -1` at the entry of `gz_fetch` (sticky error). -/
 theorem gzr_fetchPostCoh_entryErr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

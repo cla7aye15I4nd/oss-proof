@@ -22,19 +22,19 @@ private theorem gzwa_i32_toInt' {x : Int} (h1 : -2 ^ 31 ≤ x) (h2 : x < 2 ^ 31)
 theorem gzwa_modeTest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} {baseEnv : Env} {retTy : CTy}
     {kNorm kb kc : SymState → Prop} {kr : Val → Mem → OSState → Prop} {kg : String → SymState → Prop}
-    {R : RegEnv} {m : Mem} {os : OSState} {gw : GzWitness} {t : AnnStmt}
+    {R : RegEnv} {stk : Env} {m : Mem} {os : OSState} {gw : GzWitness} {t : AnnStmt}
     (hR : R.lookup "state" = some (.ptr gw.gzBid 0, .typedef "gz_statep" (.ptr gzStateAnonTy)))
     (hinv : GzStateInv prog.tags gEnv m gw)
     (Ht : vcStmtGen strict prog zlibPointerConfig contracts baseEnv retTy
       { normal := kNorm, onBreak := kb, onContinue := kc, onReturn := kr, onGoto := kg }
-      { regs := R, stack := [], mem := m, os := os } t)
+      { regs := R, stack := stk, mem := m, os := os } t)
     (Hc : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 →
       (∀ e a, readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "err" = some e →
         readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "again" = some a → e = 0 ∨ a ≠ 0) →
-      kNorm { regs := R, stack := [], mem := m, os := os }) :
+      kNorm { regs := R, stack := stk, mem := m, os := os }) :
     vcStmtGen strict prog zlibPointerConfig contracts baseEnv retTy
       { normal := kNorm, onBreak := kb, onContinue := kc, onReturn := kr, onGoto := kg }
-      { regs := R, stack := [], mem := m, os := os } (.ifStmt gzwaModeCond t none) := by
+      { regs := R, stack := stk, mem := m, os := os } (.ifStmt gzwaModeCond t none) := by
   rcases hinv with ⟨_, hgz_blk, ⟨_, _, _, hpath_f⟩, _, mode, _, _, _, _, again, _, _, _, _, err, _, _,
     f1, _, _, _, _, f6, _, _, _, _, f11, _, _, b1, _⟩
   have hok_g := gzStateLayoutOK_of_init h

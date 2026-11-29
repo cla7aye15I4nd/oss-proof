@@ -42,7 +42,7 @@ theorem gzwa_inflate_congr_x {tags : TypeEnv} {gEnv : Env}
   · rw [hsa.2.2.1]; exact hs_zf
   · rw [hsa.2.2.2]; exact hs_op
   · rw [readField?_congr_block tags hst]; exact hstrm
-  · simpa [readNatField?_congr_block tags hst] using hmode
+  · simpa [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] using hmode
   · simpa [readIntField?_congr_block tags hst] using hlast
   · simpa [readIntField?_congr_block tags hst] using hwrap
   · simpa [readIntField?_congr_block tags hst] using hreqw
@@ -106,19 +106,20 @@ theorem gzwa_inflate_congr_x {tags : TypeEnv} {gEnv : Env}
         rcases hord j hj with ⟨v, hrv, hvle⟩
         exact ⟨v, by rw [readVal_eq_of_blocks_eq tags hst]; exact hrv, hvle⟩
     · intro hm
-      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hlens⟩
-      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt, ?_⟩
+      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hdc98, hlens⟩
+      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt, ?_, ?_⟩
       · rw [readNatField?_congr_block tags hst]; exact h1
       · rw [readNatField?_congr_block tags hst]; exact h2
       · rw [readNatField?_congr_block tags hst]; exact h3
       · rw [readNatField?_congr_block tags hst]; exact h4
       · exact htab.congr_block rfl hst
+      · rw [readField?_congr_block tags hst]; exact hdc98
       · intro i hi
         rcases hlens i hi with ⟨v, hrv, hle⟩
         exact ⟨v, by rw [readVal_eq_of_blocks_eq tags hst]; exact hrv, hle⟩
     · intro hm
       rcases hm3 hm with ⟨lc, dc, lb, db, len_, off_, ex, ws, bk,
-        h1, h2, h3, h4, h5, h6, h7, h8, h9, hlb, hdb, ⟨lcnt, hlct, hlptr⟩, ⟨dcnt, hdct⟩, pm1, pm2, pm3, pm4⟩
+        h1, h2, h3, h4, h5, h6, h7, h8, h9, hlb, hdb, ⟨lcnt, hlct, hlptr⟩, ⟨dcnt, hdct, hdlay⟩, pm1, pm2, pm3, pm4⟩
       refine ⟨lc, dc, lb, db, len_, off_, ex, ws, bk,
         ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hlb, hdb, ?_, ?_, pm1, pm2, pm3, pm4⟩
       · rw [readField?_congr_block tags hst]; exact h1
@@ -136,7 +137,7 @@ theorem gzwa_inflate_congr_x {tags : TypeEnv} {gEnv : Env}
         rcases hcds with ⟨rfl, _⟩ | ⟨b_lf, blk_lf, _, _, hlu_lf, hm_lf, hk_lf, hp_lf, rfl, _⟩
         · exact hlct.congr_block rfl hst
         · exact hlct.congr_block rfl (hroG b_lf blk_lf hm_lf hk_lf hp_lf (hxl _ hlu_lf))
-      · refine ⟨dcnt, ?_⟩
+      · refine ⟨dcnt, ?_, hdlay⟩
         rcases hcodes with ⟨_, dc', _, hdc', hcds⟩
         rw [hdc'] at h2; cases h2
         rcases hcds with ⟨_, doff, rfl, _⟩ | ⟨_, _, b_df, blk_df, _, _, _, _, _, hlu_df, hm_df, hk_df, hp_df, rfl⟩

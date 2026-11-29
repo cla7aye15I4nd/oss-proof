@@ -136,6 +136,7 @@ theorem ifp_mem_post {ctx : IfCtx} {s : SymState} {rv : IfRegs} {sf : IfFields} 
   have e2 : iw2 = ctx.iw := InflateStateInv.wit_eq hiw2 hinv
   have e1 : iw1 = ctx.iw := InflateStateInv.wit_eq hiw1 hinv
   subst e1 e2
+  obtain ⟨mb, heff, hmb⟩ := ifuw_coarse heff hmb
   have hr1 : r1 = r := by cases hret1; rfl
   subst hr1
   have hinv' : InflateStateInv ctx.prog.tags ctx.gEnv m' ctx.strm ctx.iw := by
@@ -223,7 +224,7 @@ theorem ifp_restored_reads {ctx : IfCtx} {rv : IfRegs} {m : Mem} (hr : IfRestore
 theorem ifp_totals_reads {ctx : IfCtx} {m : Mem} (h : IfTotals ctx m) :
     (∃ ti, readNatField? ctx.prog.tags m ctx.strm "z_stream_s" "total_in" = some ti) ∧
     (∃ to_, readNatField? ctx.prog.tags m ctx.strm "z_stream_s" "total_out" = some to_) := by
-  obtain ⟨⟨ti, hti⟩, ⟨to_, hto⟩⟩ := h
+  obtain ⟨⟨ti, hti⟩, ⟨to_, hto⟩, _⟩ := h
   refine ⟨⟨ti.toNat, ?_⟩, ⟨to_.toNat, ?_⟩⟩
   · unfold readNatField?; rw [readField?_strm_eq]; erw [hti]; simp only [IntKind.signed]; simp
   · unfold readNatField?; rw [readField?_strm_eq]; erw [hto]; simp only [IntKind.signed]; simp

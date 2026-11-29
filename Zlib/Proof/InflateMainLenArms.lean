@@ -66,13 +66,12 @@ theorem ln_erase_tail0 {ctx : IfCtx} {strict : Bool} {tail2 : List AnnStmt}
   ln_erase_tail_a (ln_erase_tail_b h2)
 
 theorem ln_tail0_vc {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {tail2 : List AnnStmt}
-    (hG42 : LnG42 ctx) (h2 : LnLenTail2VC ctx strict contracts tail2) :
+    (h2 : LnLenTail2VC ctx strict contracts tail2) :
     LnLenTailVC ctx strict contracts (lnTail0 ctx strict tail2) :=
-  ln_len_tail_a hG42 (ln_len_tail_b h2)
+  ln_len_tail_a (ln_len_tail_b h2)
 
 /-- **LEN arm** (16200). -/
 theorem lna_len_arm {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {tail2 rest : List AnnStmt}
-    (hG42 : LnG42 ctx)
     (hf : fast.erase = lnFastBodyRaw) (h2e : AnnStmt.eraseList tail2 = (ifSwitchList.drop 134).take 9)
     (hr : AnnStmt.eraseList rest = ifSwitchList.drop 143)
     (hfast : LnLenFastVC ctx strict (ctx.contracts strict) fast)
@@ -82,11 +81,10 @@ theorem lna_len_arm {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {tail2 rest :
     (hlx : ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
       LnLenextStep ctx strict (ctx.contracts strict) n kp rest) :
     IfArmOK ctx strict (ifSwitchList.drop 131) 16200 :=
-  lna_len hf (ln_erase_tail0 h2e) hr hfast hnoF (ln_tail0_vc hG42 h2) hnoT hlx
+  lna_len hf (ln_erase_tail0 h2e) hr hfast hnoF (ln_tail0_vc h2) hnoT hlx
 
 /-- **LEN_ arm** (16199). -/
 theorem lna_len__arm {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {tail2 rest : List AnnStmt}
-    (hG42 : LnG42 ctx)
     (hf : fast.erase = lnFastBodyRaw) (h2e : AnnStmt.eraseList tail2 = (ifSwitchList.drop 134).take 9)
     (hr : AnnStmt.eraseList rest = ifSwitchList.drop 143)
     (hfast : LnLenFastVC ctx strict (ctx.contracts strict) fast)
@@ -96,12 +94,12 @@ theorem lna_len__arm {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {tail2 rest 
     (hlx : ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
       LnLenextStep ctx strict (ctx.contracts strict) n kp rest) :
     IfArmOK ctx strict (ifSwitchList.drop 129) 16199 :=
-  lna_len__full hf (ln_erase_tail0 h2e) hr hfast hnoF (ln_tail0_vc hG42 h2) hnoT hlx
+  lna_len__full hf (ln_erase_tail0 h2e) hr hfast hnoF (ln_tail0_vc h2) hnoT hlx
 
 /-- **CODELENS arm** (16198). -/
 theorem tla_codelens_arm2 {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {tail2 rest : List AnnStmt}
     (hbud : strict = true → ctx.osIn.readBudget.isSome = true)
-    (hGL : TlG40Lens ctx) (hGD : TlG40Dists ctx) (hG3 : TlG3 ctx) (hG42 : LnG42 ctx)
+    (hGL : TlG40Lens ctx) (hGD : TlG40Dists ctx) (hG3 : TlG3 ctx)
     (hf : fast.erase = lnFastBodyRaw) (h2e : AnnStmt.eraseList tail2 = (ifSwitchList.drop 134).take 9)
     (hr : AnnStmt.eraseList rest = ifSwitchList.drop 143)
     (hfast : LnLenFastVC ctx strict (ctx.contracts strict) fast)
@@ -111,12 +109,12 @@ theorem tla_codelens_arm2 {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {tail2 
     (hlx : ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
       LnLenextStep ctx strict (ctx.contracts strict) n kp rest) :
     IfArmOK ctx strict (ifSwitchList.drop 114) 16198 :=
-  tla_codelens_arm hbud hGL hGD hG3 hf (ln_erase_tail0 h2e) hr hfast hnoF (ln_tail0_vc hG42 h2) hnoT hlx
+  tla_codelens_arm hbud hGL hGD hG3 hf (ln_erase_tail0 h2e) hr hfast hnoF (ln_tail0_vc h2) hnoT hlx
 
 /-- **LENLENS arm** (16197). -/
 theorem tla_lenlens_arm2 {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {tail2 rest : List AnnStmt}
     (hbud : strict = true → ctx.osIn.readBudget.isSome = true) (hG : TlG40 ctx)
-    (hGL : TlG40Lens ctx) (hGD : TlG40Dists ctx) (hG3 : TlG3 ctx) (hG42 : LnG42 ctx)
+    (hGL : TlG40Lens ctx) (hGD : TlG40Dists ctx) (hG3 : TlG3 ctx)
     (hf : fast.erase = lnFastBodyRaw) (h2e : AnnStmt.eraseList tail2 = (ifSwitchList.drop 134).take 9)
     (hr : AnnStmt.eraseList rest = ifSwitchList.drop 143)
     (hfast : LnLenFastVC ctx strict (ctx.contracts strict) fast)
@@ -126,6 +124,6 @@ theorem tla_lenlens_arm2 {ctx : IfCtx} {strict : Bool} {fast : AnnStmt} {tail2 r
     (hlx : ∀ n kp, IfStepK ctx strict n kp → IfRetKG ctx kp →
       LnLenextStep ctx strict (ctx.contracts strict) n kp rest) :
     IfArmOK ctx strict (ifSwitchList.drop 104) 16197 :=
-  tla_lenlens_arm hbud hG hGL hGD hG3 hf (ln_erase_tail0 h2e) hr hfast hnoF (ln_tail0_vc hG42 h2) hnoT hlx
+  tla_lenlens_arm hbud hG hGL hGD hG3 hf (ln_erase_tail0 h2e) hr hfast hnoF (ln_tail0_vc h2) hnoT hlx
 
 end Zlib.Proof.InflateMain.Len

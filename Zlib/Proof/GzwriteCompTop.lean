@@ -118,7 +118,7 @@ theorem gzComp_body_of_residual {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   have hl1 : (gzCompCfg A0 A2 LI μ).loops 1 = some (gzCompLoopAnn LI μ) := rfl
   obtain ⟨sz, hsat, hsz, hpreI, Hret, Hmain⟩ := Res m os gw flush hpre
   unfold GzCompRestVC
-  refine gzComp_entry h _ hj I rfl hsat hsz hpreI Hret (fun m1 os1 hcase => ?_)
+  refine gzComp_entry h _ hj I (fun _ _ _ _ _ _ hp => hp) rfl hsat hsz hpreI Hret (fun m1 os1 hcase => ?_)
   obtain ⟨vals, d, rr, a, hsat1, hvd, hvr, HD, HC⟩ := Hmain m1 os1 hcase
   refine gzComp_direct h hj hsat1 hvd HD (fun hd0 => ?_)
   obtain ⟨hst, hav, Hret0, HR, HN⟩ := HC hd0

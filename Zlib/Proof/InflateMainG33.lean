@@ -47,6 +47,7 @@ theorem IfPostQ.step_updN {ctx : IfCtx} {rv : IfRegs} {m m' : Mem} {os os' : OSS
   cases h2
   have e2 : iw2 = ctx.iw := InflateStateInv.wit_eq hiw2 hq.inv
   subst e2
+  obtain ⟨mb, heff, hmb⟩ := ifuw_coarse heff hmb
   rw [hos'] at heff hlib'
   have hr1 : r1 = 0 := by cases hret1; rfl
   subst hr1

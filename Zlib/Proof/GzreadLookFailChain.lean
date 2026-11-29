@@ -33,7 +33,7 @@ theorem gzr_failRel_of_chain {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   obtain ⟨mS, _, hr1, hr2, hz5⟩ := hS
   obtain ⟨hro, _⟩ := gzL_verStr_alloc (base := base) hle hsz
   obtain ⟨⟨hos', _, strmPtr, wb, streamSz, verPtr, r', hargs, hret, hspp, hcase⟩,
-    sp, mr, mb, al, hhead, LE, hmod, _⟩ := hpo
+    sp, mr, mb, al, hhead, LE, hmod, _⟩ := hpo.1
   simp only [gzLookInit2Args, List.cons.injEq] at hargs
   obtain ⟨hstrm, _, _, _⟩ := hargs
   subst hstrm

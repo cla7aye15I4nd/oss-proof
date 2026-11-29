@@ -46,13 +46,14 @@ theorem gzrd_u32_ofNat_toNat (r : BitVec 32) : BitVec.ofNat 32 r.toNat = r := by
 theorem gzrd_read_s4 {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv}
     (HO : GzrdArmObl strict prog contracts gEnv m0 os0
-      (fun mR gw1 r => r = 0 ∧ ∃ xh, readNatField? prog.tags mR (.ptr gw1.gzBid 0) "gzFile_s" "have" = some xh ∧ xh ≠ 0)
+      (fun mR gw1 r => r = 0 ∧ (∃ xh, readNatField? prog.tags mR (.ptr gw1.gzBid 0) "gzFile_s" "have" = some xh ∧ xh ≠ 0) ∧
+      ∀ xPos, readIntField? prog.tags mR (.ptr gw1.gzBid 0) "gzFile_s" "pos" = some xPos → xPos = 2 ^ 63 - 1)
       (gzrdOverflowBlk :: gzrdS5 :: gzrdAcct))
     (H5 : GzrdArmObl strict prog contracts gEnv m0 os0
       (fun mR gw1 r => r = 0 → readNatField? prog.tags mR (.ptr gw1.gzBid 0) "gzFile_s" "have" = some 0)
       (gzrdS5 :: gzrdAcct)) :
     GzrdReadAfterRoomObl strict prog contracts gEnv m0 os0 := by
-  intro m os gw bb boff len bid mA m2 os2 gw2 E hbud n gw1 got lenC boffC m1 os1 hn mR r hHR hmut hrR hle hpos
+  intro m os gw bb boff len bid mA m2 os2 gw2 E hbud n gw1 got lenC boffC m1 os1 hn mR r hHR hmut hrR hle hpos hroomS
   have hgz12 : gw1.gzBid = gw2.gzBid := hHR.2.1.1.2.2.1
   have hgz2 : gw2.gzBid = gw.gzBid := E.2.2.2.2.2.1.1.2.2.1
   have hgz : gw1.gzBid = gw.gzBid := hgz12.trans hgz2
@@ -79,7 +80,10 @@ theorem gzrd_read_s4 {strict : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
         rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt] at this; simpa using this)
       refine vcBranch_int_ne_zero hne (vcBranch_int_ne_zero (by decide) ?_)
       have := HO m os gw bb boff len bid mA m2 os2 gw2 E hbud n gw1 got lenC boffC m1 os1 hn mR r hHR hmut
-        (by rw [gzrd_u32_ofNat_toNat] at hrR; exact hrR) hle hpos hgz ⟨hr, xh, hxh, hx0⟩
+        (by rw [gzrd_u32_ofNat_toNat] at hrR; exact hrR) hle hpos hgz ⟨hr, ⟨xh, hxh, hx0⟩, fun xPos hxP => by
+        have hl := hHR.2.2.2.2.2.2.1
+        have := hroomS (by rw [hr0]; omega) xPos (by rw [← hgz]; exact hxP)
+        rw [hr0] at this; simpa using this.2⟩
       rw [vcStmtListGen_cons_mk] at this
       exact this
   · have hcmp : Sem.cmpOrd .eq (r.toNat : Int) ((0 : Nat) : Int) = false := by simp [Sem.cmpOrd, hr0]

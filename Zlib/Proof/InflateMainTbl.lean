@@ -53,6 +53,7 @@ def TlModeCl (tags : TypeEnv) (m : Mem) (iw : InflateWitness) : Prop :=
         257 ≤ nlen ∧ nlen ≤ 286 ∧ 1 ≤ ndist ∧ ndist ≤ 30 ∧ have_ ≤ nlen + ndist ∧
         lenbits ≤ 7 ∧
         CodeTableValid tags m (.ptr iw.stBid 1384) lenbits count false ∧ count ≤ 128 ∧
+        readField? tags m (.ptr iw.stBid 0) "inflate_state" "distcode" = some (.ptr iw.stBid 1384) ∧
         ∀ i < have_, ∃ v : BitVec 16,
           Sem.readVal tags m iw.stBid (Int64.ofNat (168 + 2 * i)) (.int .u16) = some (.int .u16 v) ∧
           v.toNat ≤ 15) ∧
@@ -70,7 +71,9 @@ def TlModeCl (tags : TypeEnv) (m : Mem) (iw : InflateWitness) : Prop :=
         lenbits ≤ 10 ∧ distbits ≤ 8 ∧
         (∃ lcount, CodeTableValid tags m lcode lenbits lcount false ∧
           (lcode = .ptr iw.stBid 1384 → lcount ≤ 1332)) ∧
-        (∃ dcount, CodeTableValid tags m dcode distbits dcount true) ∧
+        (∃ dcount, CodeTableValid tags m dcode distbits dcount true ∧
+          (∀ doff : Nat, doff ≤ 1732 → dcode = .ptr iw.stBid (Int64.ofNat (1384 + 4 * doff)) →
+            doff + dcount ≤ 1732)) ∧
         (mode = 16201 → 1 ≤ length_ ∧ extra ≤ 15 ∧ length_ + (1 <<< extra) - 1 ≤ 258 ∧
           0 ≤ back ∧ back ≤ 15) ∧
         (mode = 16202 → 1 ≤ length_ ∧ length_ ≤ 258 ∧ was = length_ ∧
@@ -134,7 +137,7 @@ theorem tlInv_of_mid {ctx : IfCtx} {m m' : Mem} {lo hi : Nat}
   · obtain ⟨op, h1, h2⟩ := hs_op
     exact ⟨op, by rw [readField?_congr_block _ hsb_eq]; exact h1, h2⟩
   · rw [Pf "strm" (by zlib_schema_field_tac) (by decide)]; exact hstrm
-  · rw [Pn "mode" (by zlib_schema_field_tac) (by decide)]; exact hmode
+  · simpa [Pn "mode" (by zlib_schema_field_tac) (by decide), Pi "last" (by zlib_schema_field_tac) (by decide)] using hmode
   · rw [Pi "last" (by zlib_schema_field_tac) (by decide)]; exact hlast
   · rw [Pi "wrap" (by zlib_schema_field_tac) (by decide)]; exact hwrap
   · rw [Pi "reqwrap" (by zlib_schema_field_tac) (by decide)]; exact hreqw

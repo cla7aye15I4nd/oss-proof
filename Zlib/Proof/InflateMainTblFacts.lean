@@ -80,7 +80,7 @@ theorem tl_codes_facts {ctx : IfCtx} (hG : TlG40 ctx) : TlCodesCallFacts ctx := 
                   (hc.state_at _ (by simp [ifFieldTable])))
     exact hsa3.congr_st hst3
   by_cases h0 : r.toInt = 0
-  · obtain ⟨L, used, hL, hu, hrL, hrN, hct⟩ := hG _ _ _ _ _ r hpo hrv h0 hrdB hl
+  · obtain ⟨L, used, hL, hu, hrL, hrN, hct⟩ := hG _ _ _ _ _ r hpo hrv h0 hrdT hrdB hl
     have hrN' : Sem.readVal ctx.prog.tags m' ctx.iw.stBid (Int64.ofNat 160) (.ptr codeCTy) =
         some (.ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * used))) := by
       rw [Zlib.Proof.Infback.ib_readVal_ptr_ty _ _ _ _ _ huffCodeCTy]; exact hrN

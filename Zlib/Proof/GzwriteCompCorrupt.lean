@@ -12,27 +12,27 @@ open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zli
 
 theorem gzw_cl_postM1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {mE : Mem} {osE : OSState} {gw : GzWitness} {flush : BitVec 32} {mm : Mem} {osm : OSState}
-    {m' : Mem} {os' : OSState} {m2 : Mem} {gwY0 gw2 : GzWitness}
+    {m' : Mem} {os' : OSState} {m2 : Mem} {os2 : OSState} {gwY0 gw2 : GzWitness}
     (hpre : GzCompPre prog gEnv m0 os0 mE osE [.ptr gw.gzBid 0, .int .i32 flush])
     (hE : GzwCompLoopEntry prog gEnv m0 os0 mE osE gw.gzBid flush mm osm)
     (hli' : GzwCLI prog gEnv m0 os0 gw.gzBid flush mm osm m' os')
     (hg0 : gwY0.gzBid = gw.gzBid) (hinv0 : GzStateInvBase true true false prog.tags gEnv m' gwY0)
-    (Terr : FrozenGzWriteStepPostCore false prog gEnv m0 os0 m' os' gwY0 m2 os' gw2)
+    (Terr : FrozenGzWriteStepPostCore false prog gEnv m0 os0 m' os' gwY0 m2 os2 gw2)
     (hin2 : gw2.in? = gwY0.in?)
     (herr : ∃ e', readIntField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "err" = some e' ∧ e' ≠ 0)
-    (hG : ∀ fld fd, gzStateSchema.field? fld = some fd → (136 ≤ fd.off ∨ fd.off + fd.sz ≤ 120) →
+    (hG : ∀ fld fd, gzStateSchema.field? fld = some fd → fd.off + fd.sz ≤ 120 →
       readField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" fld)
     (hS : ∀ fld fd, zStreamSchema.field? fld = some fd →
       readField? prog.tags m2 (.ptr gw.gzBid 136) "z_stream_s" fld = readField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" fld)
     (hX : ∀ fld, fld ∈ (["have", "next", "pos"] : List String) →
       readField? prog.tags m2 (.ptr gw.gzBid 0) "gzFile_s" fld = readField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" fld)
     (hB : ∀ b, (m'.blocks b).isSome = true → b ≠ gw.gzBid → b ≠ os'.errnoBlk → gwY0.msg? ≠ some b →
-      m2.blocks b = m'.blocks b) :
-    GzCompPostC prog gEnv m0 os0 mE osE [.ptr gw.gzBid 0, .int .i32 flush] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os' := by
+      os'.strerrorBlk ≠ some b → m2.blocks b = m'.blocks b) :
+    GzCompPostC prog gEnv m0 os0 mE osE [.ptr gw.gzBid 0, .int .i32 flush] (.int .i32 (BitVec.ofInt 32 (-1))) m2 os2 := by
   have hli0 := hli'
   have hE0 := hE
   obtain ⟨gwE, gwX, hgE, hgX, F, hS0, _, hposE, hflE, _, _, _⟩ := hE
-  obtain ⟨_, _, gwM, gwY, szL, hgM, hgY, hpM, T2, hinY, hibY, hszmm, hsz', h8, hinF', hrel', hpos', hfl', _, hrd⟩ := hli0
+  obtain ⟨_, _, gwM, gwY, szL, hgM, hgY, hpM, T2, hinY, hibY, hszmm, hsz', h8, hinF', hrel', hpos', hfl', _, hrd, hrds⟩ := hli0
   have hMX : gwM = gwX := gzw_gw_unique hpM.2.1 F.1.2.2.2.2.2.1 (hgM.trans hgX.symm) hpM.2.2.1
   subst hMX
   have hY0 : gwY0 = gwY := gzw_gw_unique hinv0 T2.1.2.2.2.2.2.1 (hg0.trans hgY.symm)
@@ -46,8 +46,10 @@ theorem gzw_cl_postM1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hargsE : [Val.ptr gw.gzBid 0, .int .i32 flush] = [.ptr gwE.gzBid 0, .int .i32 flush] := by rw [hgE]
   have hm1 : (BitVec.ofInt 32 (-1)).toInt = -1 := by decide
   -- blocks the error call keeps: those off `gz_state`, `errno` and the old message
+  have hsv := T2.1.2.2.2.2.2.2.2.2.2.1
   have hBe : ∀ b, (m'.blocks b).isSome = true → b ≠ gw.gzBid → b ≠ os0.errnoBlk → gwY0.msg? ≠ some b →
-      m2.blocks b = m'.blocks b := fun b hs h1 h2 h3 => hB b hs h1 (by rw [hlib'.2.2.errnoBlkEq]; exact h2) h3
+      os'.strerrorBlk ≠ some b → m2.blocks b = m'.blocks b :=
+    fun b hs h1 h2 h3 h4 => hB b hs h1 (by rw [hlib'.2.2.errnoBlkEq]; exact h2) h3 h4
   refine ⟨⟨⟨⟨gwE, flush, BitVec.ofInt 32 (-1), gw2, hargsE, rfl, Or.inr (by decide), ?_, fun fld hf => ?_,
     fun _ => ?_, fun h0 => ?_, fun sz nI aI hs hp hni hai => ?_, T.1⟩, gwE, flush, gw2, hargsE, T⟩,
     fun gz' sz' hh hs hp => ?_⟩, fun gwQ flQ hargsQ hpQ szQ hszQ hposQ => ?_⟩
@@ -69,6 +71,7 @@ theorem gzw_cl_postM1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hib2 : m2.blocks ib = m'.blocks ib := hBe ib (by rw [hblk]; rfl)
       (fun e => gzw_ne_in hnd hinw (b := gwY0.gzBid) (by simp [GzWitness.ownedList]) (by rw [hg0, e]))
       (hfresh ib hib_own).2 (fun e => gzw_ne_in hnd hinw (b := ib) (by simp [GzWitness.ownedList, e]) rfl)
+      (fun hs => (hsv ib hs).1 hib_own)
     have hsz2 : readNatField? prog.tags m2 (.ptr gw2.gzBid 0) "gz_state" "size" = some szL := by
       rw [hg2]; unfold readNatField? at hsz' ⊢; rw [hG "size" _ (by gz_schema_field_tac) (by decide)]; exact hsz'
     have hin2' : readField? prog.tags m2 (.ptr gw2.gzBid 0) "gz_state" "in" = some (.ptr ib 0) := by
@@ -94,7 +97,8 @@ theorem gzw_cl_postM1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         obtain ⟨blk, hblk, _⟩ := hpE.2.1.owned_heap ib (by simp [GzWitness.ownedList, hi]); rw [hblk]; rfl
       rw [hBe ib hb' (fun e => gzw_ne_in hnd hiY (b := gwY0.gzBid) (by simp [GzWitness.ownedList]) (by rw [hg0, e]))
         (hfresh ib (by simp [GzWitness.ownedList, hiY])).2
-        (fun e => gzw_ne_in hnd hiY (b := ib) (by simp [GzWitness.ownedList, e]) rfl)]
+        (fun e => gzw_ne_in hnd hiY (b := ib) (by simp [GzWitness.ownedList, e]) rfl)
+        (fun hs => (hsv ib hs).1 (by simp [GzWitness.ownedList, hiY]))]
       exact (hibY ib (by rw [hinX]; exact hi)).trans (hibX ib hi)
     · obtain ⟨ib, ioff, h1, hib, h2, h3⟩ := hlt hl
       refine ⟨ib, ioff, h1, h2, ?_⟩
@@ -103,22 +107,22 @@ theorem gzw_cl_postM1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact Or.inl h0
       rcases hrdc nI' aI' hni' hai' with h0 | ⟨_, hDj⟩
       · exact Or.inl h0
+      rcases hrds nI' aI' hni' hai' with h0 | hSd
+      · exact Or.inl h0
       · right
         obtain ⟨b, off, blk, hp, hb, hin, hby⟩ := hR
         have hbad := hDj b (by rw [hp]; rfl)
         refine ⟨b, off, blk, hp, ?_, hin, hby⟩
         rw [hBe b (by rw [hb]; rfl) (fun e => hbad (Or.inl e)) (fun e => hbad (Or.inr (Or.inl e)))
-          (fun e => hbad (Or.inr (Or.inr (Or.inr (Or.inr e)))))]
+          (fun e => hbad (Or.inr (Or.inr (Or.inr (Or.inr e))))) (hSd b (by rw [hp]; rfl))]
         exact hb
   · simp only [List.head?_cons, Option.some.injEq, Val.ptr.injEq, and_true] at hh
     subst hh
-    rw [hgE] at hs
     obtain ⟨_, _, _, _, hinFX, _, _⟩ := hS0 sz' hs hp
-    rw [hG "in" _ (by gz_schema_field_tac) (by decide), hinF', ← hgE, hinFX]
+    rw [hG "in" _ (by gz_schema_field_tac) (by decide), hinF', hinFX]
   · have hgQ : gwQ.gzBid = gw.gzBid := by
       simp only [List.cons.injEq, Val.ptr.injEq, and_true] at hargsQ; exact hargsQ.1.symm
     rw [hgQ] at hszQ
-    rw [hgE] at hS0
     obtain ⟨hpE, hinX, hibX, _, _, _, _⟩ := hS0 szQ hszQ hposQ
     exact gzw_compCoh_of_own hargsE hpE (hg2.trans hgE.symm) (hin2.trans (hinY.trans hinX))
       (fun ib hi => by
@@ -128,7 +132,44 @@ theorem gzw_cl_postM1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           obtain ⟨blk, hblk, _⟩ := hpE.2.1.owned_heap ib (by simp [GzWitness.ownedList, hi]); rw [hblk]; rfl
         rw [hBe ib hb' (fun e => gzw_ne_in hnd hiY (b := gwY0.gzBid) (by simp [GzWitness.ownedList]) (by rw [hg0, e]))
           (hfresh ib (by simp [GzWitness.ownedList, hiY])).2
-          (fun e => gzw_ne_in hnd hiY (b := ib) (by simp [GzWitness.ownedList, e]) rfl)]
+          (fun e => gzw_ne_in hnd hiY (b := ib) (by simp [GzWitness.ownedList, e]) rfl)
+          (fun hs => (hsv ib hs).1 (by simp [GzWitness.ownedList, hiY]))]
         exact (hibY ib (by rw [hinX]; exact hi)).trans (hibX ib hi)) T gwQ flQ hargsQ hpQ szQ (by rw [hgQ]; exact hszQ) hposQ
+
+/-- **Segment (d)**: the `Z_STREAM_ERROR` exit. -/
+theorem gzw_cl_corrupt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0) :
+    GzwCLCorruptHyp prog gEnv m0 os0 := by
+  intro mE osE gw flush hpre mm osm hE mp osp hli m' os' hpo sb hle base
+  have hli' := gzw_cli_deflStep h hli hpo
+  have hli0 := hli'
+  obtain ⟨_, _, gwM, gwY, _, _, hgY, _, T2, _⟩ := hli0
+  have hP := gzw_pre_of_post T2.1
+  have L := gzwF_errLit_step h hP (ev := BitVec.ofInt 32 (-2)) (by decide) gzwCorruptMsg (by decide) (by decide)
+    sb hle base
+  obtain ⟨L1, L2⟩ := L
+  rw [hgY] at L1
+  refine ⟨L1, fun rv2 m2 os2 hpo2 => ?_⟩
+  obtain ⟨hos2, nm, F, herr, hG, hS, hX, hB⟩ := L2 rv2 m2 os2 (by rw [hgY]; exact hpo2)
+  subst hos2
+  rw [hgY] at herr hG hS hX
+  exact gzw_cl_postM1 hpre hE hli' hgY T2.1.2.2.2.2.2.1 F rfl herr (fun fld fd hf hle => hG fld fd hf (Or.inr hle)) hS hX
+    (fun b hs h1 h2 h3 _ => hB b hs (by rw [hgY]; exact h1) h2 h3)
+
+/-- **`gz_comp` against `GzCompPostC`**: remaining only the pending-output segment `HF` (a+b) and the two
+`deflate` facts. -/
+noncomputable def gzCompSpec11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0)
+    (HF : GzwCLFlushHyp prog gEnv m0 os0 (gzwCompCfgC prog gEnv m0 os0 hLFO)
+      (gzCompSpecs h userExt (gzInitSpecC h userExt hInit2) D R).toContracts) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gz_comp
+      (GzCompPre prog gEnv m0 os0) (GzCompPostC prog gEnv m0 os0) :=
+  gzCompSpec10 h userExt hInit2 D R hLFO hFin HF (gzw_cl_corrupt h)
 
 end Zlib.Proof.Gzwrite

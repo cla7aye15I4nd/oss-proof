@@ -36,7 +36,7 @@ theorem ln_keepB_of_mut {ctx : IfCtx} {m m' : Mem}
         readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" fld :=
   fun _ _ hf hd => ctx.st_read_pres hmut hstb hf hd
 
-theorem ln_head_back {ctx : IfCtx} (hG42 : LnG42 ctx) {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
+theorem ln_head_back {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     {s s' : SymState} {b : BitVec 32}
     (hh : IfHead ctx rv sf sv s) (hmode : sf.mode.toNat = 16199 ∨ sf.mode.toNat = 16200)
     (hc' : IfCore ctx rv { sf with back := b } sv s')
@@ -101,7 +101,7 @@ theorem ln_head_back {ctx : IfCtx} (hG42 : LnG42 ctx) {rv : IfRegs} {sf : IfFiel
       some sf.mode.toNat := hc'.readNat_mode
   -- the old mode-16199+ clause
   obtain ⟨lc, dc, lb, db, _, _, _, _, _, hLC, hDC, hLB, hDB, _, _, _, _, _, hlb, hdb,
-    ⟨lcnt, hlct, hlc1332⟩, ⟨dcnt, hdct⟩, _⟩ := (tlModeCl_of_inv hh.inv _ hmd).2.2 hmr'
+    ⟨lcnt, hlct, hlc1332⟩, ⟨dcnt, hdct, hdlay⟩, _⟩ := (tlModeCl_of_inv hh.inv _ hmd).2.2 hmr'
   rw [rLC0] at hLC; injection hLC with hLC; subst hLC
   rw [rDC0] at hDC; injection hDC with hDC; subst hDC
   rw [rLB0] at hLB; injection hLB with hLB; subst hLB
@@ -116,18 +116,19 @@ theorem ln_head_back {ctx : IfCtx} (hG42 : LnG42 ctx) {rv : IfRegs} {sf : IfFiel
   -- the new tables
   have htabs : (∃ lcount, CodeTableValid ctx.prog.tags s'.mem sf.lencode sf.lenbits.toNat lcount false ∧
         (sf.lencode = .ptr ctx.iw.stBid 1384 → lcount ≤ 1332)) ∧
-      (∃ dcount, CodeTableValid ctx.prog.tags s'.mem sf.distcode sf.distbits.toNat dcount true) := by
+      (∃ dcount, CodeTableValid ctx.prog.tags s'.mem sf.distcode sf.distbits.toNat dcount true ∧
+        (∀ doff : Nat, doff ≤ 1732 → sf.distcode = .ptr ctx.iw.stBid (Int64.ofNat (1384 + 4 * doff)) →
+          doff + dcount ≤ 1732)) := by
     rcases hcd with ⟨hl, doff, hd, hdoff⟩ | ⟨b_lf, blk_lf, b_df, blk_df, _, hlf, hlfk, _, hl, _, hdf, hdfk, _, hd⟩
-    · rw [hd] at hdct
-      obtain ⟨dcnt', hdct', hconf⟩ := hG42 s.mem doff _ _ hh.inv (rDC0.trans (by rw [hd])) hdct
+    · have hconf := hdlay doff hdoff hd
       have hl1332 := hlc1332 hl
-      refine ⟨⟨lcnt, ?_, hlc1332⟩, ⟨dcnt', ?_⟩⟩
+      refine ⟨⟨lcnt, ?_, hlc1332⟩, ⟨dcnt, ?_, hdlay⟩⟩
       · rw [hl] at hlct ⊢
         exact ln_ctv_codes_of_mut (doff := 0) hmut (Or.inr (by omega)) (by omega) hlct
-      · rw [hd]
-        exact ln_ctv_codes_of_mut hmut (Or.inr (by omega)) hconf hdct'
+      · rw [hd] at hdct ⊢
+        exact ln_ctv_codes_of_mut hmut (Or.inr (by omega)) hconf hdct
     · refine ⟨⟨lcnt, ln_ctv_of_mut_disjoint hmut (fun off hp => ?_) hlct, hlc1332⟩,
-        ⟨dcnt, ln_ctv_of_mut_disjoint hmut (fun off hp => ?_) hdct⟩⟩
+        ⟨dcnt, ln_ctv_of_mut_disjoint hmut (fun off hp => ?_) hdct, hdlay⟩⟩
       · rw [hl] at hp; injection hp with hp; exact absurd hp (hnotst _ _ hlf hlfk)
       · rw [hd] at hp; injection hp with hp; exact absurd hp (hnotst _ _ hdf hdfk)
   have hcl : TlModeCl ctx.prog.tags s'.mem ctx.iw := by
@@ -203,7 +204,7 @@ def LnLenTail1VC (ctx : IfCtx) (strict : Bool) (contracts : ContractEnv) (tail1 
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) kp s (tail1 ++ rest)
 
 theorem ln_len_tail_a {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {tail1 : List AnnStmt}
-    (hG42 : LnG42 ctx) (h1 : LnLenTail1VC ctx strict contracts tail1) :
+    (h1 : LnLenTail1VC ctx strict contracts tail1) :
     LnLenTailVC ctx strict contracts (lnT132 :: tail1) := by
   intro rv sf sv s n kp rest hK hlx hno hh hm hn
   have hno1 : ∀ lbl, AnnStmt.annHasLabelList lbl (tail1 ++ rest) = false := fun lbl => by
@@ -216,7 +217,7 @@ theorem ln_len_tail_a {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {t
       MemMutRange s.mem s'.mem ctx.iw.stBid 8316 (8316 + 4) →
       vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) kp s' (tail1 ++ rest) :=
     fun s' hc' hmut => by
-      have hh' := ln_head_back hG42 hh (Or.inr hm) hc' hmut (by decide)
+      have hh' := ln_head_back hh (Or.inr hm) hc' hmut (by decide)
       refine h1 rv _ sv s' n kp rest hK hlx hno1 hh' hm rfl (fun hs => ?_)
       rw [hc'.ifMeas_eq']
       have := hn hs

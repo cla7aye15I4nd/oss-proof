@@ -166,7 +166,7 @@ theorem dapFlushBlock_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     DapFlushBlock h userExt fd := by
   intro m mc os sb soff lv st lv' dw k hpre hinv hmu hlibc a1 a2 a3 a4 hlv hk9 hnf
   have hpreW := dap_preW X hpre hinv hmu hlibc
-  dsimp only [dapFlushThen, dapStmts, dapAnn, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
+  dsimp only [dapFlushThen, dapStmts, dapAnn, dapCfg, deflateTU_fn_deflateParams, annotateCStmt, annotateCStmtAux,
     annotateCStmtListAux, List.append_eq, List.cons_append, List.nil_append, List.drop_succ_cons, List.drop_zero]
   simp only [List.drop]
   rw [vcStmtGen_block_cons_mk' (by intro hc; cases hc)]
