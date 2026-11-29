@@ -203,7 +203,7 @@ theorem flushBlockObl_of_fastPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
       ((hI1i _ (by simp)).trans hma) ((hI1i _ (by simp)).trans hlvl) hlvl0
       (by obtain ⟨⟨lf, hlf1, hlf2⟩, _⟩ := hlf; exact ⟨lf, (hI1i _ (by simp)).trans hlf1, hlf2⟩)
   have hlib2 : LibGlobalsOk prog gEnv m0 os0 m2 os := hbm.libGlobalsOk hsb1 hk1 hlib1
-  have hfpre := flushBlock_flushPendingPre2 hinv htc hsb hacc r_no r_ao (Or.inr ⟨hwr, hdisj⟩) hpost hlib2 hinv2
+  have hfpre := flushBlock_flushPendingPre2 hinv htc hsb hacc r_no r_ao (dbC6_comb hwr hdisj) hpost hlib2 hinv2
     (fun b hb => hbm.otherEq b hb) hrf2
   refine ⟨hstrm2, hfpre, fun rv m3 os3 hfpp => ?_⟩
   have hos3 : os3 = os := hfpp.1.2.1

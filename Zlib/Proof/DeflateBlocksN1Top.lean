@@ -18,12 +18,10 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
-/-- Narrowed entry facts: not in `FINISH_STATE`, output space available. -/
+/-- Narrowed entry fact: not in `FINISH_STATE` (C6: `avail_out = 0` at entry is allowed). -/
 def dbN1_EntryOk (prog : Prog) (m : Mem) (args : List Val) : Prop :=
   ∀ (stBid : BlockId) (fl : BitVec IntKind.i32.bits), args = [.ptr stBid 0, .int .i32 fl] →
-    (∀ st, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "status" = some st → st ≠ 666) ∧
-    (∀ sb soff aO, readField? prog.tags m (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
-      readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some aO → 0 < aO)
+    ∀ st, readIntField? prog.tags m (.ptr stBid 0) "internal_state" "status" = some st → st ≠ 666
 
 /-- The stream accumulators at entry (S3), as a separate predicate for transport. -/
 def dbN1_AccOk (prog : Prog) (m : Mem) (args : List Val) : Prop :=
@@ -64,12 +62,9 @@ theorem dbN1_blockPreOld_of_new {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       htc, hinv, hstatus, hti, hto, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr,
       r_ni, r_ai, r_no, r_ao, hc6, hin, hslk, hlf, _hacc⟩
   subst hsp hstrm
-  have haO : 0 < aO := (he dw.stBid flush hargs).2 sb soff aO hinv.1.2.2.2.2.2.2.2.1 r_ao
-  rcases hc6 with h0 | ⟨hwr, hdisj⟩
-  · omega
   exact ⟨hlib, _, flush, _, sb, soff, dw, nI, nO, aI, aO, hargs, rfl, rfl, hf0, hf5, htc, hinv, hstatus, hti,
-    hto, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr, r_ni, r_ai, r_no, r_ao, haO, hwr, hdisj,
-    hin.imp id (fun ⟨a, b, c⟩ => ⟨a, b, c.resolve_left (by omega)⟩), dbN1_slackO_of_new hslk, hlf⟩
+    hto, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr, r_ni, r_ai, r_no, r_ao, Nat.zero_le _,
+    hc6.imp id And.left, hc6.imp id And.right, hin, dbN1_slackO_of_new hslk, hlf⟩
 
 theorem dbN1_blockPre_of_old {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val}
@@ -82,11 +77,11 @@ theorem dbN1_blockPre_of_old {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   subst hsp hstrm
   have hstrm := hinv.1.2.2.2.2.2.2.2.1
   refine ⟨hlib, _, flush, _, sb, soff, dw, nI, nO, aI, aO, hargs, rfl, rfl, hf0, hf5, htc, hinv, ⟨st, hst, h113⟩,
-    hti, hto, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr, r_ni, r_ai, r_no, r_ao, Or.inr ⟨hwr, hdisj⟩,
-    hin.imp id (fun ⟨a, b, c⟩ => ⟨a, b, Or.inr c⟩),
+    hti, hto, hlvl_or, hpo, hpend, hsb, hfresh, hm0sb, hsberr, r_ni, r_ai, r_no, r_ao, dbC6_comb hwr hdisj,
+    hin,
     dbN1_slack_of_old hslk (fun st' h' => ?_), hlf, hacc _ _ _ _ hargs hstrm⟩
   obtain rfl := Option.some.inj (h'.symm.trans hst)
-  exact ⟨by omega, (he _ _ hargs).1 _ hst⟩
+  exact ⟨by omega, he _ _ hargs _ hst⟩
 
 theorem dbN1_acc_of_new {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {args : List Val}
@@ -131,12 +126,9 @@ theorem dbN1_entry_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     injection g with g; injection g with g1 g2
     exact ⟨g1, g2⟩
   constructor
-  · intro he stBid fl ha
-    obtain ⟨h1, h2⟩ := he stBid fl ha
+  · intro he stBid fl ha st hs
     obtain rfl := hb stBid fl ha
-    refine ⟨fun st hs => h1 st ((readIntField?_congr_block _ hst_eq).symm.trans hs), fun sb' soff' aO' hs ha' => ?_⟩
-    obtain ⟨rfl, rfl⟩ := hsbq sb' soff' hs
-    exact h2 sb' soff' aO' hstrm ((readNatField?_congr_block _ hsb_eq).symm.trans ha')
+    exact he stBid fl ha st ((readIntField?_congr_block _ hst_eq).symm.trans hs)
   · intro hacc stBid fl sb' soff' ha hs
     obtain rfl := hb stBid fl ha
     obtain ⟨rfl, rfl⟩ := hsbq sb' soff' hs
@@ -166,7 +158,7 @@ theorem dbN1_slackOut {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField? at hs' ⊢; rw [← hflds "status" (by simp)]; exact hs'
   rw [e2] at hsm
   obtain rfl := Option.some.inj (hsm.symm.trans hst)
-  exact ⟨by omega, (he _ _ hargs).1 _ hst⟩
+  exact ⟨by omega, he _ _ hargs _ hst⟩
 
 /-- Retarget a chain spec (pre `dbN1_BlockPreOld ∧ W`) to the Phase-2 frozen block pre `DeflateBlockPre ∧ W`
 narrowed by `dbN1_EntryOk`, with the post `dbN1_BlockPostN`. -/
@@ -386,7 +378,7 @@ theorem dbN1_frozenPost_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     fun h => ⟨Option.some.inj (r_mav'.symm.trans (of1 h).1), (of1 h).2.1, (of1 h).2.2⟩,
     fun h1 => ⟨hr1 h1, ?_⟩,
     fun h0 hne => of21 h0 aO' pend' r_ao' r_pd' hne,
-    fun _ _ _ h6 => absurd rfl ((he _ _ hargs).1 666 h6),
+    fun _ _ _ h6 => absurd rfl (he _ _ hargs 666 h6),
     fun h0 h5 hr01 hlt => of23 dw aI aI' aO aO' rfl h0 h5 hr01 r_ai r_ai' r_ao r_ao' hlt,
     hr2, hr23, hr0, htup, hflds, hpres, hfp, hspp, hnhl, hslN⟩,
     dw2, sb, soff, nO2, aO2, aO2', mr, mb, by rw [hargs, e2]; rfl, by rw [e2]; exact hstrmR,

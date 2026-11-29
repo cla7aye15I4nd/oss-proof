@@ -126,17 +126,22 @@ theorem insert0_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     have := hunch b hnst
     exact ⟨fun _ => this.trans hb, blk, this.trans hb, hk⟩
   -- `DeflateFastPre2` at `m2`
-  obtain ⟨ob, ooff, oblk, hnOeq, hob, hoperm, hoin⟩ := hwr
-  subst hnOeq
-  have hob_n := hdisj ob rfl
-  simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
-  have hob2 : m2.blocks ob = m1.blocks ob := hunch ob hob_n.1.1
+  have hwr2 : aO = 0 ∨ Writable m2 nO aO := by
+    rcases hwr with h0 | ⟨ob, ooff, oblk, hnOeq, hob, hoperm, hoin⟩
+    · exact Or.inl h0
+    rcases hdisj with h0 | hdisj
+    · exact Or.inl h0
+    subst hnOeq
+    have hob_n := hdisj ob rfl
+    simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
+    have hob2 : m2.blocks ob = m1.blocks ob := hunch ob hob_n.1.1
+    exact Or.inr ⟨ob, ooff, oblk, rfl, hob2.trans hob, hoperm, hoin⟩
   have hFP : dbA1_FastPreO prog gEnv m0 os0 m2 os [.ptr dw.stBid 0, .int .i32 flush] := by
-    refine ⟨⟨hlib2, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, .ptr ob ooff, aI, aO,
+    refine ⟨⟨hlib2, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, nO, aI, aO,
         rfl, rfl, rfl, hf0, hf5, ⟨sb, soff, sblk, rfl, hsb2.trans hsblk, hsperm, hsin, hsal⟩, hinvM2,
         ?_, ?_, ?_, ?_, (hrf "pending_out" (by decide)).trans hpo, (hn "pending" (by decide)).trans hpend,
         hsb, hfresh, hm0sb, hsberr, (hzs _).trans r_ni, (hzsN _).trans r_ai, (hzs _).trans r_no,
-        (hzsN _).trans r_ao, haO, ⟨ob, ooff, oblk, rfl, hob2.trans hob, hoperm, hoin⟩, hdisj, ?_⟩,
+        (hzsN _).trans r_ao, haO, hwr2, hdisj, ?_⟩,
       .ptr dw.stBid 0, flush, lvl, rfl, (hi "level" (by decide)).trans hlvl, hlvl0,
       (hi "match_available" (by decide)).trans hma⟩
     · obtain ⟨st, h1, h2⟩ := hstatus

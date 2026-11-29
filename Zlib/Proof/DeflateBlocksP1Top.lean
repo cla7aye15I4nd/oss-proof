@@ -218,7 +218,7 @@ noncomputable def dbP1x_toFrozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     (hP : ∀ m os args, Pre m os args → DeflateBlockPre prog gEnv m0 os0 m os args ∧ dbN1_EntryOk prog m args) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) fn Pre (FrozenDeflateBlockPost prog gEnv m0 os0) :=
   dbA1_FrozenCallSpec_convert f (fun _ _ _ hp => hp)
-    (fun _ _ _ _ _ _ hp hpo => dbP1x_frozenPost_of (fun st fl ha => ((hP _ _ _ hp).2 st fl ha).1) hpo)
+    (fun _ _ _ _ _ _ hp hpo => dbP1x_frozenPost_of (fun st fl ha => (hP _ _ _ hp).2 st fl ha) hpo)
     (fun {mc m os args bs} hs hp => by
       have hm := f.spec.pre_mono (m_clean := mc) (m := m) (os := os) (args := args) bs hs.next_le hs.abs_clean
         hs.agree hs.lt_next hs.is_stack

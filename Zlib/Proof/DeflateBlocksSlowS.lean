@@ -45,7 +45,7 @@ theorem deflateSlowPre2_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
       by rw [readNatField?_congr_block _ hsb_eq]; exact r_ai,
       by rw [readField?_congr_block _ hsb_eq]; exact r_no,
       by rw [readNatField?_congr_block _ hsb_eq]; exact r_ao,
-      haO, hslot.writable hwr, hdisj, hin_or.imp id (fun ⟨a, b, c⟩ => ⟨hslot.readable a, b, c⟩)⟩,
+      haO, hwr.imp id hslot.writable, hdisj, hin_or.imp id (fun ⟨a, b, c⟩ => ⟨hslot.readable a, b, c⟩)⟩,
     .ptr dw.stBid 0, fl2, lvl, hargs2, by rw [readIntField?_congr_block _ hst_eq]; exact hlvl, hlvl0⟩,
     dw.stBid, fl3, hargs3, hx.congr_block hst_eq, hM22.congr_block hst_eq⟩
   rcases hlvl_or with ⟨l, hl, hl0⟩ | ⟨dt, hdt⟩
@@ -64,7 +64,7 @@ theorem slowBlock_link {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
       readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_in" = some nI ∧
       readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some aI ∧
       sb ∉ bs ∧ stBid ∉ bs ∧ m.blocks sb = m_clean.blocks sb ∧ m.blocks stBid = m_clean.blocks stBid ∧
-      (∀ b, PtrBlock nO = some b → b ∉ bs) ∧ (0 < aI → ∀ b, PtrBlock nI = some b → b ∉ bs) := by
+      (0 < aO → ∀ b, PtrBlock nO = some b → b ∉ bs) ∧ (0 < aI → ∀ b, PtrBlock nI = some b → b ∉ bs) := by
   rcases hp with ⟨⟨⟨_, sPtr, flush, strmPtr, sb, soff, dw, nI, nO, aI, aO, hargs, hsp, hstrm, _, _,
       htc, hinv, _, _, _, _, _, _, _, _, _, _, r_ni, r_ai, r_no, r_ao, haO, hwr, _, hin_or⟩, _⟩, _⟩
   subst hsp hstrm hargs
@@ -81,7 +81,8 @@ theorem slowBlock_link {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
     by rw [readField?_congr_block _ hsb_eq]; exact r_ni,
     by rw [readNatField?_congr_block _ hsb_eq]; exact r_ai,
     hsb_not, hst_not, hsb_eq, hst_eq, ?_, ?_⟩
-  · obtain ⟨ob, ooff, oblk, rfl, hob, _⟩ := hwr
+  · intro hpos
+    obtain ⟨ob, ooff, oblk, rfl, hob, _⟩ := hwr.resolve_left (by omega)
     intro b hb; cases hb; exact hslot.not_mem_of_some hob
   · intro hpos
     rcases hin_or with h0 | ⟨⟨ib, ioff, iblk, rfl, hib, _⟩, _⟩
@@ -109,11 +110,12 @@ theorem slowBlockPost_stack {prog : Prog} {gEnv : Env} {m0 m_clean m m' : Mem}
   have e3 := hstrmL.symm.trans hinv.1.2.2.2.2.2.2.2.1
   injection e3 with e3; injection e3 with e4 e5; subst e4 e5
   have e6 := Option.some.inj (hnoL.symm.trans r_no); subst e6
+  have e7 : aOL = aO := Option.some.inj (haoL.symm.trans r_ao)
   refine ⟨hspp.1, fun b hb blk hblk hk => (hspp.2 b blk hblk hk).1 ?_,
     fun b blk hblk hk => (hspp.2 b blk hblk hk).2⟩
-  rintro (rfl | ⟨_, hpb⟩)
+  rintro (rfl | ⟨hlt, hpb⟩)
   · exact hsbL hb
-  · exact hnoL_not b hpb hb
+  · exact hnoL_not (by omega) b hpb hb
 
 theorem slowBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
@@ -192,7 +194,7 @@ theorem slowBlockPost_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Me
     subst e1 e2
     exact ⟨ib, ioff, rfl, rfl, e3.imp id (readable_drop_blk hib)⟩
   · obtain ⟨ob, ooff, e1, e2, e3, e4, e5⟩ := hno_lt h
-    have hob := hnoL_not ob (by simp [e1, PtrBlock])
+    have hob := hnoL_not (by omega) ob (by simp [e1, PtrBlock])
     subst e1 e2
     exact ⟨ob, ooff, rfl, rfl, readable_drop_blk hob e3, hslot.drop_preservesOutsideRange hob e4,
       e5.imp id (writable_drop_blk hob)⟩

@@ -126,23 +126,12 @@ theorem flushBlock_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hint3 "sym_next" (by decide), hrf2 "sym_next" (by decide)]; exact hsn1
   have hlz : (lvl == 0) = false := beq_false_of_ne (by omega)
   -- the output buffer
-  obtain ⟨ob, ooff, oblk, hnOeq, hob, _, hoin⟩ := hwr
-  subst hnOeq
-  have hob_n := hdisj ob rfl
-  simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
-  have hob1 : m1.blocks ob = me.blocks ob := hfp1.1 ob (by simp [hob]) (by
-    rintro (h | h | h)
-    · exact hob_n.2 h
-    · exact hob_n.1.1 h
-    · exact hob_n.1.2.2.2.2 h)
-  have hob2 : m2.blocks ob = m1.blocks ob :=
-    heff12.2.2.1 ob (by rw [hob1, hob]; rfl) (touchesBlock_nil _) (fun h => hob_n.1.1 h) id
   -- the composed footprint
-  let S : BlockId → Prop := fun b => b = sb ∨ b ∈ dw.ownedList ∨ (aO3 < aO ∧ PtrBlock (.ptr ob ooff) = some b)
+  let S : BlockId → Prop := fun b => b = sb ∨ b ∈ dw.ownedList ∨ (aO3 < aO ∧ PtrBlock nO = some b)
   have L1 := localEffect_tighten_gen heff1 hfp1
   have L3 := localEffect_tighten_gen heff3 hfp3
   have hlenE : ∀ b, (min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO > 0 ∧
-      PtrBlock (.ptr ob ooff) = some b) → aO3 < aO ∧ PtrBlock (.ptr ob ooff) = some b :=
+      PtrBlock nO = some b) → aO3 < aO ∧ PtrBlock nO = some b :=
     fun b ⟨h1, h2⟩ => ⟨by omega, h2⟩
   have L12 : LocalEffect me m2 os os [] S (fun _ => False) (fun _ => False) :=
     LocalEffect.trans_noAlloc L1 heff12 (fun _ _ h => h) (fun _ _ h => h) (fun _ h => h) (fun _ h => h)
@@ -166,10 +155,6 @@ theorem flushBlock_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hne : b ≠ dw.stBid := by rintro rfl; rw [hst_heap1 blk hb] at hk; cases hk
     have := heff12.2.2.1 b (by simp [hb]) (touchesBlock_nil _) hne id
     exact ⟨fun _ => this.trans hb, blk, this.trans hb, hk⟩
-  have hRO : ∀ d : Int, 0 ≤ d → d ≤ aO → (Int64.ofInt (ooff.toInt + d)).toInt = ooff.toInt + d := by
-    obtain ⟨h0, hsz⟩ := inBounds_iff.mp hoin
-    have hlim := oblk.sizeLt; rw [ptrDiffLimit_val] at hlim
-    exact fun d hd0 hd => int64_ofInt_toInt (by omega) (by omega)
   have key1 : (deflateEmitTuple prog.tags m3 dw aI flush.toInt).1 =
       (deflateEmitTuple prog.tags me dw aI flush.toInt).1 := by
     simp only [deflateEmitTuple, hFN "lookahead" (by simp), hFN "match_available" (by simp),
@@ -178,7 +163,7 @@ theorem flushBlock_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     simp only [deflateEmitTuple, hsn3, Option.getD_some]
   have key3 : (deflateEmitTuple prog.tags me dw aI flush.toInt).2.1 = sn := by
     simp only [deflateEmitTuple, hsn, Option.getD_some]
-  refine ⟨hlib3, flush, sb, soff, dw, nI, nI, .ptr ob ooff, nO3, aI, aI, aO, aO3, rfl, hinv, hinv3b,
+  refine ⟨hlib3, flush, sb, soff, dw, nI, nI, nO, nO3, aI, aI, aO, aO3, rfl, hinv, hinv3b,
     fun h => hacc3 ((hacc1 h).congr_block hsb2), hZ "msg" (by simp), r_ni, r_ai, r_no, r_ao,
     (hZ "next_in" (by simp)).trans r_ni, by unfold readNatField? at r_ai ⊢; rw [hZ "avail_in" (by simp)]; exact r_ai,
     r_no3, r_ao3, Nat.le_refl _, by omega, fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _),
@@ -187,7 +172,22 @@ theorem flushBlock_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hpres1.trans (PreservesOutsideRange.of_blocks_eq hsb2)).trans hpres3,
     stackPost_trans_bl (stackPost_trans_bl hspp1 hspp12 (fun b h => h) (fun b h => h.elim)) hspp3
       (fun b h => Or.inl h) (fun b h => h.elim Or.inl (fun h' => Or.inr (hlenE b h'))), Lall⟩
-  · obtain ⟨ob', ooff', g1, g2, g3, g4, g5⟩ := hlenpos (by omega)
+  · obtain ⟨ob, ooff, oblk, hnOeq, hob, _, hoin⟩ := hwr.resolve_left (by omega)
+    subst hnOeq
+    have hob_n := (hdisj.resolve_left (by omega)) ob rfl
+    simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
+    have hob1 : m1.blocks ob = me.blocks ob := hfp1.1 ob (by simp [hob]) (by
+      rintro (h | h | h)
+      · exact hob_n.2 h
+      · exact hob_n.1.1 h
+      · exact hob_n.1.2.2.2.2 h)
+    have hob2 : m2.blocks ob = m1.blocks ob :=
+      heff12.2.2.1 ob (by rw [hob1, hob]; rfl) (touchesBlock_nil _) (fun h => hob_n.1.1 h) id
+    have hRO : ∀ d : Int, 0 ≤ d → d ≤ aO → (Int64.ofInt (ooff.toInt + d)).toInt = ooff.toInt + d := by
+      obtain ⟨h0, hsz⟩ := inBounds_iff.mp hoin
+      have hlim := oblk.sizeLt; rw [ptrDiffLimit_val] at hlim
+      exact fun d hd0 hd => int64_ofInt_toInt (by omega) (by omega)
+    obtain ⟨ob', ooff', g1, g2, g3, g4, g5⟩ := hlenpos (by omega)
     simp only [Val.ptr.injEq] at g1
     obtain ⟨rfl, rfl⟩ := g1
     have hlen : ((min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO : Nat) : Int) =
@@ -302,7 +302,11 @@ theorem flushBlock_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readNatField? at hsn1 ⊢
     rw [hint3 "sym_next" (by decide), hrf2 "sym_next" (by decide)]; exact hsn1
   -- the output buffer
-  obtain ⟨ob, ooff, oblk, hnOeq, hob, hoperm, hoin⟩ := hwr
+  have e_ao3 : aO3 = aO3' := Option.some.inj (r_ao3.symm.trans hao3)
+  subst aO3'
+  have haOpos : 0 < aO := by omega
+  replace hdisj := hdisj.resolve_left (by omega)
+  obtain ⟨ob, ooff, oblk, hnOeq, hob, hoperm, hoin⟩ := hwr.resolve_left (by omega)
   subst hnOeq
   have hob_n := hdisj ob rfl
   simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
@@ -313,8 +317,6 @@ theorem flushBlock_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact hob_n.1.2.2.2.2 h)
   have hob2 : m2.blocks ob = m1.blocks ob :=
     heff12.2.2.1 ob (by rw [hob1, hob]; rfl) (touchesBlock_nil _) (fun h => hob_n.1.1 h) id
-  have e_ao3 : aO3 = aO3' := Option.some.inj (r_ao3.symm.trans hao3)
-  subst aO3'
   have hlenlt : min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO =
       pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0) := by omega
   have hpd0 : pd3 = 0 := by omega
@@ -369,7 +371,7 @@ theorem flushBlock_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       ?_, ⟨ti, hti'⟩, ⟨to_, hto'⟩, Or.inr ⟨dt, hdt'⟩, hpo3 rfl, r_pd3, hsb, hfresh, hm0sb, hsberr,
       (hZ "next_in" (by simp)).trans r_ni,
       by unfold readNatField? at r_ai ⊢; rw [hZ "avail_in" (by simp)]; exact r_ai,
-      r_no3, r_ao3, hpos, ?_, fun b hb => by rw [hnO3 b hb]; exact hdisj ob rfl, ?_⟩,
+      r_no3, r_ao3, Nat.zero_le _, Or.inr ?_, Or.inr (fun b hb => by rw [hnO3 b hb]; exact hdisj ob rfl), ?_⟩,
     .ptr dw.stBid 0, flush, lvl, rfl,
     by unfold readIntField? at hlvl ⊢; rw [hF "level" (by decide) (by decide) (by decide)]; exact hlvl, hlvl0,
     by unfold readIntField? at hma ⊢; rw [hF "match_available" (by decide) (by decide) (by decide)]; exact hma⟩,
@@ -389,9 +391,9 @@ theorem flushBlock_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · subst hpi
       right
       have hib_n := hdI ib rfl
-      have hib_ob : ib ≠ ob := fun h => hne (by subst h; rfl)
+      have hib_ob : ib ≠ ob := fun h => (hne.resolve_left (by omega)) (by subst h; rfl)
       refine ⟨⟨ib, ioff, iblk, rfl, (hblk3 ib (by simp [hib]) (fun h => hib_n (Or.inr h))
-        (fun h => hib_n (Or.inl h)) hib_ob).trans hib, hiin, hiby⟩, hdI, ?_⟩
+        (fun h => hib_n (Or.inl h)) hib_ob).trans hib, hiin, hiby⟩, hdI, Or.inr ?_⟩
       intro heq
       cases hb3 : PtrBlock nO3 with
       | none => rw [hb3] at heq; simp [PtrBlock] at heq
@@ -550,18 +552,6 @@ theorem dbD1_flushBlock_extra {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have hsn3 : readNatField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
     unfold readNatField? at hsn1 ⊢
     rw [hint3 "sym_next" (by decide), hrf2 "sym_next" (by decide)]; exact hsn1
-  -- the output buffer
-  obtain ⟨ob, ooff, oblk, hnOeq, hob, hoperm, hoin⟩ := hwr
-  subst hnOeq
-  have hob_n := hdisj ob rfl
-  simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
-  have hob1 : m1.blocks ob = me.blocks ob := hfp1.1 ob (by simp [hob]) (by
-    rintro (h | h | h)
-    · exact hob_n.2 h
-    · exact hob_n.1.1 h
-    · exact hob_n.1.2.2.2.2 h)
-  have hob2 : m2.blocks ob = m1.blocks ob :=
-    heff12.2.2.1 ob (by rw [hob1, hob]; rfl) (touchesBlock_nil _) (fun h => hob_n.1.1 h) id
   have e_ao3 : aO3 = aO3' := Option.some.inj (r_ao3.symm.trans hao3)
   subst aO3'
   refine ⟨?_, lvl, by unfold readIntField? at hlvl ⊢; rw [hF "level" (by decide) (by decide) (by decide)]; exact hlvl, hlvl0⟩

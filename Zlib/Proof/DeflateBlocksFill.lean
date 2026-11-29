@@ -105,14 +105,19 @@ theorem fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢
     rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
   -- `DeflateFastPre2` at `m1`
-  obtain ⟨ob, ooff, oblk, hnOeq, hob, hoperm, hoin⟩ := hwr
-  subst hnOeq
-  have hob_n := hdisj ob rfl
-  have hob1 : m1.blocks ob = m.blocks ob := hfpS.1 ob (by simp [hob]) (by
-    rintro (h | h | ⟨h, _⟩)
-    · exact hob_n (Or.inr h)
-    · exact hob_n (Or.inl h)
-    · omega)
+  have hwr2 : aO = 0 ∨ Writable m1 nO aO := by
+    rcases hwr with h0 | ⟨ob, ooff, oblk, hnOeq, hob, hoperm, hoin⟩
+    · exact Or.inl h0
+    rcases hdisj with h0 | hdisj
+    · exact Or.inl h0
+    subst hnOeq
+    have hob_n := hdisj ob rfl
+    have hob1 : m1.blocks ob = m.blocks ob := hfpS.1 ob (by simp [hob]) (by
+      rintro (h | h | ⟨h, _⟩)
+      · exact hob_n (Or.inr h)
+      · exact hob_n (Or.inl h)
+      · omega)
+    exact Or.inr ⟨ob, ooff, oblk, rfl, hob1.trans hob, hoperm, hoin⟩
   rcases htc with ⟨_, _, sblk, hpeq, hsblk, hsperm, hsin, hsal⟩; cases hpeq
   obtain ⟨sblk', hsblk', hsz', hal', hperm', _, hbase'⟩ := hpres.1 sblk hsblk
   have hrd : ∀ fld, fld ∈ (["sym_next", "status", "wrap", "pending", "pending_out", "pending_buf",
@@ -126,11 +131,11 @@ theorem fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases hlvl_or with ⟨l, hl, hl0⟩ | hdt
     · rw [hl] at hlvl; cases hlvl; omega
     · exact hdt
-  refine ⟨⟨⟨hlib1, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nIf', .ptr ob ooff, aIf', aO,
+  refine ⟨⟨⟨hlib1, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nIf', nO, aIf', aO,
       rfl, rfl, rfl, hf0, hf5, ⟨sb, soff, sblk', rfl, hsblk', hperm'.trans hsperm, ?_, ?_⟩, hinvS1,
       ?_, ⟨ti, hti'⟩, ⟨to_, hto'⟩, Or.inr ⟨dt, hdt'⟩, (hrd "pending_out" (by simp)).trans hpo,
       (hN "pending" (by simp)).trans hpend, hsb, hfresh, hm0sb, hsberr, r_nif', r_aif', no1, ao1, haO,
-      ⟨ob, ooff, oblk, rfl, hob1.trans hob, hoperm, hoin⟩, hdisj, ?_⟩,
+      hwr2, hdisj, ?_⟩,
     .ptr dw.stBid 0, flush, lvl, rfl, (hI "level" (by simp)).trans hlvl, hlvl0,
     (hI "match_available" (by simp)).trans hma⟩, dw.stBid, flush, rfl, ?_⟩
   · simp only [Mem.inBounds, hsz'] at hsin ⊢; exact hsin

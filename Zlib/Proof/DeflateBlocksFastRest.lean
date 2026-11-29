@@ -270,7 +270,7 @@ theorem dbK3_m11_after_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   obtain ⟨es21, es22⟩ := es2
   subst sb soff
   rcases hF with ⟨⟨_, _, _, strmF, sbF, soffF, dwF, nOF, nOF', aOF, aOF', pdF, pdF', bvF, bvF', hargsF, hstrmF,
-    hinvF, hinvF', _, _, hintF, r_noF, _, _, _, _, _, _, _, _, _, hrestF⟩, -⟩
+    hinvF, hinvF', _, _, hintF, r_noF, r_aoF, _, _, _, _, _, _, _, _, hrestF⟩, -⟩
   subst hstrmF
   have e0 : Val.ptr sbP soffP = .ptr sbF soffF := List.head_eq_of_cons_eq hargsF
   simp only [Val.ptr.injEq] at e0
@@ -298,15 +298,19 @@ theorem dbK3_m11_after_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (readField?_congr_block _ (hbm.otherEq _ hsbne)).trans ((hzfl "next_out" (by simp)).trans r_no)
   have enO : nOF = nO := Option.some.inj (r_noF.symm.trans hno2)
   subst enO
+  have eaO : aOF = aO := Option.some.inj (r_aoF.symm.trans (by
+    unfold readNatField?
+    rw [readField?_congr_block _ (hbm.otherEq _ hsbne), hzfl "avail_out" (by simp)]
+    exact r_ao))
   dsimp only at hrestF
   have hfpF := hrestF.2.2.2.2.2.2.1
   have e3 : m3.blocks dw.headBid = m2.blocks dw.headBid := by
     refine hfpF.1 _ (by rw [hbm.otherEq _ hHS, e1, hhb]; rfl) ?_
-    rintro (hc | hc | ⟨_, hc⟩ | ⟨_, hc⟩)
+    rintro (hc | hc | ⟨_, hc⟩ | ⟨hlen, hc⟩)
     · exact hHB hc
     · exact hHS (hc.trans hst.symm)
     · exact hHPF hc
-    · exact hdisj _ hc (Or.inl (by simp [DeflateWitness.ownedList]))
+    · exact (hdisj.resolve_left (by omega)) _ hc (Or.inl (by simp [DeflateWitness.ownedList]))
   have hf3 : ∀ fld, fld ∈ (["head", "hash_size", "strstart", "lookahead"] : List String) →
       readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" fld =
         readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" fld := by

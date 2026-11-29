@@ -72,47 +72,14 @@ theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   rcases fz with ⟨_, _, _, _, _, _, mr2, mb2, _, _, _, _, _, heff2, _⟩
   have heff2' := localEffect_tighten_gen heff2 hfp2
   -- the output buffer
-  obtain ⟨ob, ooff, oblk, hnOeq, hob, _, hoin⟩ := hwrp
-  subst hnOeq
-  have hob_n := hdisjOp ob rfl
-  simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
-  obtain ⟨ho0, hosz⟩ := inBounds_iff.mp hoin
-  have hlimO := oblk.sizeLt; rw [ptrDiffLimit_val] at hlimO
-  have hnO1blk : ∀ b, PtrBlock nO1 = some b → b = ob := by
+  have hnO1blk : ∀ b, PtrBlock nO1 = some b → PtrBlock nO = some b := by
     intro b hb
     by_cases h10 : aO1 = aO
-    · rw [hnoS_eq h10] at hb; simp only [PtrBlock, Option.some.injEq] at hb; exact hb.symm
+    · rw [hnoS_eq h10] at hb; exact hb
     · obtain ⟨ob1, ooff1, g1, g2, _⟩ := hnoS_lt (by omega)
-      rw [g2] at hb; simp only [PtrBlock, Option.some.injEq] at hb
-      simp only [Val.ptr.injEq] at g1
-      rw [← hb]; exact g1.1.symm
-  have hob_isS : (m.blocks ob).isSome = true := by simp [hob]
-  have hm1ob_of : aO1 = aO → m1.blocks ob = m.blocks ob := fun h10 =>
-    heffS.2.2.1 ob hob_isS (touchesBlock_nil _) (by
-      rintro (h | h | ⟨h, _⟩)
-      · exact hob_n.2 h
-      · simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with h | h | h | h | h
-        · exact hob_n.1.1 h
-        · exact hob_n.1.2.1 h
-        · exact hob_n.1.2.2.1 h
-        · exact hob_n.1.2.2.2.1 h
-        · exact hob_n.1.2.2.2.2 h
-      · omega) id
-  have hm2ob_of : aO2 = aO1 → (m1.blocks ob).isSome = true → m2.blocks ob = m1.blocks ob := fun h21 hs =>
-    hfp2.1 ob hs (by
-      rintro (h | h | ⟨h, _⟩)
-      · exact hob_n.2 h
-      · simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false] at h
-        rcases h with h | h | h | h | h
-        · exact hob_n.1.1 h
-        · exact hob_n.1.2.1 h
-        · exact hob_n.1.2.2.1 h
-        · exact hob_n.1.2.2.2.1 h
-        · exact hob_n.1.2.2.2.2 h
-      · omega)
-  let S : BlockId → Prop := fun b => b = sb ∨ b ∈ dw.ownedList ∨ (aO2 < aO ∧ PtrBlock (.ptr ob ooff) = some b)
-  have hs1 : ∀ b, (b = sb ∨ b ∈ dw.ownedList ∨ (aO1 < aO ∧ PtrBlock (.ptr ob ooff) = some b)) → S b := by
+      rw [g2] at hb; rw [g1]; exact hb
+  let S : BlockId → Prop := fun b => b = sb ∨ b ∈ dw.ownedList ∨ (aO2 < aO ∧ PtrBlock nO = some b)
+  have hs1 : ∀ b, (b = sb ∨ b ∈ dw.ownedList ∨ (aO1 < aO ∧ PtrBlock nO = some b)) → S b := by
     rintro b (h | h | ⟨h1, h2⟩)
     · exact Or.inl h
     · exact Or.inr (Or.inl h)
@@ -122,11 +89,11 @@ theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     · exact Or.inl h
     · exact Or.inr (Or.inl h)
     · refine Or.inr (Or.inr ⟨by omega, ?_⟩)
-      rw [hnO1blk b h2]; rfl
+      exact hnO1blk b h2
   have heffAll : LocalEffect m m2 os os [] S (fun _ => False) (fun _ => False) :=
     LocalEffect.trans_noAlloc heffS heff2' (fun _ _ h => h) (fun _ _ h => h) (fun _ h => h) (fun _ h => h)
       hs1 hs2
-  refine ⟨⟨rfl, hlib2, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, nI2, .ptr ob ooff, nO2,
+  refine ⟨⟨rfl, hlib2, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nI, nI2, nO, nO2,
     aI, aI2, aO, aO2, look2, mav2, pend2, r, rfl, rfl, rfl, hret, hr, hinv0, hinv2,
     fun h => hacc2 (haccS h), hmsg2.trans hmsgS, s_ni, s_ai, s_no, s_ao, r_ni2, r_ai2, r_no2, r_ao2,
     r_lk2, r_mav2, r_pd2, by omega, by omega,
@@ -137,7 +104,7 @@ theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     LocalEffect.to_framePreserved heffAll (fun _ _ hna => ⟨touchesBlock_nil _, hna, id⟩) (fun _ _ _ => id),
     stackPost_trans_bl hsppS hspp2 (fun b hb => ?_) (fun b hb => ?_),
     LocalEffect.to_noHeapLeak heffAll (fun _ h => h.elim), hslk2⟩,
-    dw, sb, soff, .ptr ob ooff, aO, aO2, [], S, rfl, hstrm0, s_no, s_ao, r_ao2, heffAll,
+    dw, sb, soff, nO, aO, aO2, [], S, rfl, hstrm0, s_no, s_ao, r_ao2, heffAll,
     fun b hb => hb.elim (fun ht => absurd ht (touchesBlock_nil b)) id⟩
   · -- input advance
     obtain ⟨⟨ib, ioff, iblk, hnIeq, hib, hiin, _⟩, hdisjI, hneIO⟩ := hin_orp.resolve_left (by omega)
@@ -169,7 +136,7 @@ theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
           rcases hr1 with ⟨_, _, blk, hp1, hb1, _⟩; rw [hnI1] at hp1
           simp only [Val.ptr.injEq] at hp1; rw [← hp1.1] at hb1; simp [hb1]
         refine hfp2.1 ib hs1' ?_
-        rintro (h | h | ⟨_, h⟩)
+        rintro (h | h | ⟨hlt', h⟩)
         · exact hib_n.2 h
         · simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false] at h
           rcases h with h | h | h | h | h
@@ -178,7 +145,7 @@ theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
           · exact hib_n.1.2.2.1 h
           · exact hib_n.1.2.2.2.1 h
           · exact hib_n.1.2.2.2.2 h
-        · exact hneIO (by rw [hnO1blk _ h]; rfl)
+        · exact (hneIO.resolve_left (by omega)) (by rw [hnO1blk _ h]; rfl)
     · obtain ⟨ib2, ioff2, g1, g2, g3⟩ := hni2_lt (by omega)
       rw [hnI1] at g1
       simp only [Val.ptr.injEq] at g1
@@ -188,6 +155,37 @@ theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       congr 2
       omega
   · -- output advance
+    obtain ⟨ob, ooff, oblk, hnOeq, hob, _, hoin⟩ := hwrp.resolve_left (by omega)
+    subst hnOeq
+    have hob_n := (hdisjOp.resolve_left (by omega)) ob rfl
+    simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
+    obtain ⟨ho0, hosz⟩ := inBounds_iff.mp hoin
+    have hlimO := oblk.sizeLt; rw [ptrDiffLimit_val] at hlimO
+    have hob_isS : (m.blocks ob).isSome = true := by simp [hob]
+    have hm1ob_of : aO1 = aO → m1.blocks ob = m.blocks ob := fun h10 =>
+      heffS.2.2.1 ob hob_isS (touchesBlock_nil _) (by
+        rintro (h | h | ⟨h, _⟩)
+        · exact hob_n.2 h
+        · simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false] at h
+          rcases h with h | h | h | h | h
+          · exact hob_n.1.1 h
+          · exact hob_n.1.2.1 h
+          · exact hob_n.1.2.2.1 h
+          · exact hob_n.1.2.2.2.1 h
+          · exact hob_n.1.2.2.2.2 h
+        · omega) id
+    have hm2ob_of : aO2 = aO1 → (m1.blocks ob).isSome = true → m2.blocks ob = m1.blocks ob := fun h21 hs =>
+      hfp2.1 ob hs (by
+        rintro (h | h | ⟨h, _⟩)
+        · exact hob_n.2 h
+        · simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false] at h
+          rcases h with h | h | h | h | h
+          · exact hob_n.1.1 h
+          · exact hob_n.1.2.1 h
+          · exact hob_n.1.2.2.1 h
+          · exact hob_n.1.2.2.2.1 h
+          · exact hob_n.1.2.2.2.2 h
+        · omega)
     have hRO : ∀ d : Int, 0 ≤ d → d ≤ aO →
         (Int64.ofInt (ooff.toInt + d)).toInt = ooff.toInt + d :=
       fun d hd0 hd => int64_ofInt_toInt (by omega) (by omega)
@@ -246,7 +244,7 @@ theorem slowBlockPost_of_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   · rcases hb with h | ⟨h1, h2⟩
     · exact Or.inl h
     · refine Or.inr ⟨by omega, ?_⟩
-      rw [hnO1blk _ h2]; rfl
+      exact hnO1blk _ h2
 
 
 theorem slowBlockPostComposes_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -350,14 +348,19 @@ theorem slow_fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hm ⊢
     rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
   -- `DeflateSlowPre2` at `m1`
-  obtain ⟨ob, ooff, oblk, hnOeq, hob, hoperm, hoin⟩ := hwr
-  subst hnOeq
-  have hob_n := hdisj ob rfl
-  have hob1 : m1.blocks ob = m.blocks ob := hfpS.1 ob (by simp [hob]) (by
-    rintro (h | h | ⟨h, _⟩)
-    · exact hob_n (Or.inr h)
-    · exact hob_n (Or.inl h)
-    · omega)
+  have hwr2 : aO = 0 ∨ Writable m1 nO aO := by
+    rcases hwr with h0 | ⟨ob, ooff, oblk, hnOeq, hob, hoperm, hoin⟩
+    · exact Or.inl h0
+    rcases hdisj with h0 | hdisj
+    · exact Or.inl h0
+    subst hnOeq
+    have hob_n := hdisj ob rfl
+    have hob1 : m1.blocks ob = m.blocks ob := hfpS.1 ob (by simp [hob]) (by
+      rintro (h | h | ⟨h, _⟩)
+      · exact hob_n (Or.inr h)
+      · exact hob_n (Or.inl h)
+      · omega)
+    exact Or.inr ⟨ob, ooff, oblk, rfl, hob1.trans hob, hoperm, hoin⟩
   rcases htc with ⟨_, _, sblk, hpeq, hsblk, hsperm, hsin, hsal⟩; cases hpeq
   obtain ⟨sblk', hsblk', hsz', hal', hperm', _, hbase'⟩ := hpres.1 sblk hsblk
   have hrd : ∀ fld, fld ∈ (["sym_next", "status", "wrap", "pending", "pending_out", "pending_buf",
@@ -371,11 +374,11 @@ theorem slow_fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     rcases hlvl_or with ⟨l, hl, hl0⟩ | hdt
     · rw [hl] at hlvl; cases hlvl; omega
     · exact hdt
-  refine ⟨⟨⟨hlib1, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nIf', .ptr ob ooff, aIf', aO,
+  refine ⟨⟨⟨hlib1, .ptr dw.stBid 0, flush, .ptr sb soff, sb, soff, dw, nIf', nO, aIf', aO,
       rfl, rfl, rfl, hf0, hf5, ⟨sb, soff, sblk', rfl, hsblk', hperm'.trans hsperm, ?_, ?_⟩, hinvS1,
       ?_, ⟨ti, hti'⟩, ⟨to_, hto'⟩, Or.inr ⟨dt, hdt'⟩, (hrd "pending_out" (by simp)).trans hpo,
       (hN "pending" (by simp)).trans hpend, hsb, hfresh, hm0sb, hsberr, r_nif', r_aif', no1, ao1, haO,
-      ⟨ob, ooff, oblk, rfl, hob1.trans hob, hoperm, hoin⟩, hdisj, ?_⟩,
+      hwr2, hdisj, ?_⟩,
     .ptr dw.stBid 0, flush, lvl, rfl, (hI "level" (by simp)).trans hlvl, hlvl0⟩, dw.stBid, flush, rfl, ?_,
     hM22.of_fields (hI "level" (by simp)) (hI "strategy" (by simp))⟩
   · simp only [Mem.inBounds, hsz'] at hsin ⊢; exact hsin
