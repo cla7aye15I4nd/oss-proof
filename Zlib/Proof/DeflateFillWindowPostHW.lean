@@ -99,7 +99,7 @@ theorem fw_post0_hw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hI _ (by decide)] at f2 f3 f4
     exact hidle la lv lf bs ss f1 f2 f3 f4 f5
   refine ⟨⟨rfl, hlib3, sb, soff, nextIn, nextIn', availIn, availIn', look0, look', r_strm, hsbn, hwin, hwin3, hsi3,
-    fun ha => (hacc ha).congr_block hsb3, r_ni, r_ai, (readField?_congr_block _ hsb3).trans r_ni',
+    hacc.congr_right hsb3, r_ni, r_ai, (readField?_congr_block _ hsb3).trans r_ni',
     (readNatField?_congr_block _ hsb3).trans r_ai', r_lk0, (hN _ (by decide)).trans r_lk', a1, a2, a3, ?_,
     fun fld hm => (readField?_congr_block _ hsb3).trans (a5 fld hm),
     fun fld hm => (hF fld (by rintro rfl; exact absurd hm (by decide))).trans (a6 fld hm),

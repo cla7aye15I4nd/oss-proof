@@ -81,7 +81,7 @@ theorem fw_loopExit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hmore32 : more < 2 ^ 32 := by omega
   -- the `read_buf` postcondition
   obtain ⟨⟨hos', hlib', strmPtr, bufPtr, size, sb2, soff2, dw2, nI, nI', ai, ai', r2, hargs, hstrm, hwinA, hwinA',
-    _, haccA, hzsA, hfldA, r_niA, r_aiA, r_niA', r_aiA', hret, hreq, hai', hr0, hrpos, hporA, hfpA, _, _⟩,
+    _, haccA, hzsA, hfldA, r_niA, r_aiA, r_niA', r_aiA', hret, hreq, hai', hr0, hrpos, hporA, hfpA, _, hlastA⟩,
     sb3, soff3, buf3, size3, ai3, mr, mb, hargs3, r_ai3, heffR, hsubR⟩ := hrb
   subst os'
   injection hargs with ea ta; injection ta with eb tb; injection tb with ec _
@@ -425,7 +425,7 @@ theorem fw_loopExit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       exact ⟨ela.trans hl0, fw_ar3 g3 hbm⟩
   have hp1 : FwPost0L2 prog gEnv m0 os0 m os dw m1 os := by
     refine ⟨rfl, hlib1, sb, soff, nI0, nI', ai0, ai', look0', look + r.toNat, r_strm0, hsbn, hwin_m, hmid2, hsi1,
-      fun ha => (haccA (haccX ha)).congr_block hsb1, r_ni0, r_ai0, (readField?_congr_block _ hsb1).trans r_niA',
+      (haccX.trans ⟨haccA, hlastA.2⟩).congr_right hsb1, r_ni0, r_ai0, (readField?_congr_block _ hsb1).trans r_niA',
       r_ai1, r_lk0', r1_lk, fw_ar4 hai'' eai, fw_ar5 hai'' eai elk hreq', fun he => ?_, fun hlt => ?_,
       fun fld hm => (readField?_congr_block _ hsb1).trans ((hzsA fld hm).trans (b5 fld hm)),
       fun fld hm => (hF1 fld (fun hmem => by

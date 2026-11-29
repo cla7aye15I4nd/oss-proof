@@ -1059,7 +1059,7 @@ theorem readBuf_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     FrozenReadBufPost' prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hpo with ⟨⟨hos, hlib, strmPtr, bufPtr, size, sb, soff, dw, nextIn, nextIn', availIn, availIn', r,
       hargs, hsp_eq, hwin, hwin', hsi_imp, hacc_imp, hunch_s, hunch_d, r_ni, r_ai, r_ni', r_ai',
-      hrv, hr_nat, hai_eq, hz_ni, hpos_ni, hpres_sb, hfp, hsp, hnhl⟩,
+      hrv, hr_nat, hai_eq, hz_ni, hpos_ni, hpres_sb, hfp, hsp, hnhl, hti_imp⟩,
       sb2, soff2, buf2, sz2, ai2, mr, mb, hargs2, r_ai2, heff, hmut_ok⟩
   subst hsp_eq
   refine ⟨⟨hos, LibGlobalsOk.congr_blocks hblks hlib, .ptr sb soff, bufPtr, size, sb, soff, dw,
@@ -1087,7 +1087,8 @@ theorem readBuf_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     PreservesOutsideRange.congr_blocks_right hblks hpres_sb,
     FramePreserved.congr_blocks_right hblks hfp,
     StackPostPreserved.congr_blocks_right hle hblks hsp,
-    NoHeapLeak.congr_blocks_right hblks hnhl⟩,
+    NoHeapLeak.congr_blocks_right hblks hnhl,
+    fun ht => let ⟨t, h⟩ := hti_imp ht; ⟨t, (readNatField?_congr_block prog.tags (hblks sb)).trans h⟩⟩,
     sb2, soff2, buf2, sz2, ai2, mr, mb, hargs2, r_ai2, heff.post_ext hle hblks, hmut_ok⟩
 
 theorem readBuf_pre_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
@@ -1156,7 +1157,7 @@ theorem readBuf_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem
     rfl, rfl, htc0, hwin_c, _, _, r_ni0, r_ai0, hin_or0, hbuf_or0⟩
   rcases hpo with ⟨⟨hos, hlib_a, _, bufPtr, size, sb, soff, dw, nextIn, nextIn', availIn, availIn', r,
       hargs, hsp_eq, hwin_m, hwin_a, hsi_imp, hacc_imp, hunch_s, hunch_d, r_ni_m, r_ai_m, r_ni', r_ai',
-      hrv, hr_nat, hai_eq, hz_ni, hpos_ni, hpres_sb, _, _, _⟩,
+      hrv, hr_nat, hai_eq, hz_ni, hpos_ni, hpres_sb, _, _, _, hti_imp⟩,
       sb2, soff2, buf2, sz2, ai2, mr, mb, hargs2, r_ai2, heff, hmut_ok⟩
   subst hsp_eq
   injection hargs with e1 t1; injection e1 with esb esoff; injection t1 with ebuf t2
@@ -1246,7 +1247,9 @@ theorem readBuf_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem
       (fun b _ hna => ⟨fun ht => hna (hmut_sub b (Or.inl ht)), fun hm => hna (hmut_sub b (Or.inr hm)), id⟩)
       (fun _ _ _ => id),
     LocalEffect.to_stackPostPreserved heff_d hmut_sub,
-    LocalEffect.to_noHeapLeak heff_d (fun _ hf => False.elim hf)⟩,
+    LocalEffect.to_noHeapLeak heff_d (fun _ hf => False.elim hf),
+    fun ht => let ⟨t, h⟩ := hti_imp (let ⟨t0, h0⟩ := ht; ⟨t0, (readNatField?_congr_block prog.tags hsb_eq_mc).trans h0⟩);
+      ⟨t, (readNatField?_congr_block prog.tags hsb_drop).trans h⟩⟩,
     sb, soff, bufPtr, size, availIn, mr, mb, rfl, r_ai0, heff_d, hmut_ok⟩
 
 /-- Verified `FrozenCallSpec` for `read_buf` matching `ReadBufPre'` / `FrozenReadBufPost'`. -/

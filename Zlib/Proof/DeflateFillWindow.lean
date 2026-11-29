@@ -247,6 +247,34 @@ theorem FwHashState.mono_ins {tags : TypeEnv} {m : Mem}
   obtain ⟨hv, hrv, hb⟩ := hS a i hi
   exact ⟨hv, hrv, by omega⟩
 
+/-- Accumulator transfer across `fill_window`: `StreamAccumulatorsInit` and, separately, the readability of
+`total_in` (`read_buf` does `strm->total_in += len`). -/
+def FwAcc (tags : TypeEnv) (m m' : Mem) (strmPtr : Val) : Prop :=
+  (StreamAccumulatorsInit tags m strmPtr → StreamAccumulatorsInit tags m' strmPtr) ∧
+  ((∃ ti, readNatField? tags m strmPtr "z_stream_s" "total_in" = some ti) →
+    ∃ ti, readNatField? tags m' strmPtr "z_stream_s" "total_in" = some ti)
+
+theorem FwAcc.congr_right {tags : TypeEnv} {m m1 m2 : Mem} {sb : BlockId} {soff : Int64}
+    (h : FwAcc tags m m1 (.ptr sb soff)) (hsb : m2.blocks sb = m1.blocks sb) :
+    FwAcc tags m m2 (.ptr sb soff) :=
+  ⟨fun ha => (h.1 ha).congr_block hsb,
+   fun ht => let ⟨t, e⟩ := h.2 ht; ⟨t, (readNatField?_congr_block tags hsb).trans e⟩⟩
+
+theorem FwAcc.congr_left {tags : TypeEnv} {m m1 m' : Mem} {sb : BlockId} {soff : Int64}
+    (hsb : m1.blocks sb = m.blocks sb) (h : FwAcc tags m m' (.ptr sb soff)) :
+    FwAcc tags m1 m' (.ptr sb soff) :=
+  ⟨fun ha => h.1 (ha.congr_block hsb.symm),
+   fun ht => h.2 (let ⟨t, e⟩ := ht; ⟨t, (readNatField?_congr_block tags hsb.symm).trans e⟩)⟩
+
+theorem FwAcc.of_eq {tags : TypeEnv} {m m' : Mem} {sb : BlockId} {soff : Int64}
+    (hsb : m'.blocks sb = m.blocks sb) : FwAcc tags m m' (.ptr sb soff) :=
+  ⟨fun ha => ha.congr_block hsb,
+   fun ht => let ⟨t, e⟩ := ht; ⟨t, (readNatField?_congr_block tags hsb).trans e⟩⟩
+
+theorem FwAcc.trans {tags : TypeEnv} {m m1 m2 : Mem} {p : Val}
+    (h1 : FwAcc tags m m1 p) (h2 : FwAcc tags m1 m2 p) : FwAcc tags m m2 p :=
+  ⟨fun ha => h2.1 (h1.1 ha), fun ht => h2.2 (h1.2 ht)⟩
+
 /-- Head horizon (M11) for the two regimes, with an explicit bound `T` (`= strstart + lookahead`). -/
 def FwHorizon (tags : TypeEnv) (m : Mem) (headBid : BlockId) (hsize wsize T : Nat) (A B : Prop) : Prop :=
   (A → ∀ i < hsize, ∃ hv : BitVec 16,
@@ -356,7 +384,7 @@ theorem fillWindow_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     FrozenFillWindowPost' prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hpo with ⟨⟨hrv, hos, hlib, sPtr, strmPtr, sb, soff, dw, nextIn, nextIn', availIn, availIn',
       look, look', hargs, hsp_eq, hstrm_eq, hwin, hwin', hsi, hacc, r_ni, r_ai, r_ni', r_ai', r_lk, r_lk',
-      hai_le, hai_sum, hni_eq, hni_lt, hunch_s, hunch_d, hbks, hhw, hpres, hfp, hspp, hnhl⟩,
+      hai_le, hai_sum, hni_eq, hni_lt, hunch_s, hunch_d, hbks, hhw, hpres, hfp, hspp, hnhl, hti⟩,
       dw2, sb2, soff2, hargs2, r_strm2, hwin2, heff⟩
   subst hsp_eq hstrm_eq
   have hsb := hblks sb
@@ -399,7 +427,8 @@ theorem fillWindow_post_ext {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     PreservesOutsideRange.congr_blocks_right hblks hpres,
     FramePreserved.congr_blocks_right hblks hfp,
     StackPostPreserved.congr_blocks_right hle hblks hspp,
-    NoHeapLeak.congr_blocks_right hblks hnhl⟩,
+    NoHeapLeak.congr_blocks_right hblks hnhl,
+    fun ht => let ⟨t, e⟩ := hti ht; ⟨t, (readNatField?_congr_block prog.tags hsb).trans e⟩⟩,
     dw2, sb2, soff2, hargs2, r_strm2, hwin2, heff.post_ext hle hblks⟩
 
 theorem fillWindow_pre_mono {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
@@ -511,7 +540,7 @@ theorem fillWindow_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : 
   subst esb0 esoff0 ed0
   rcases hpost with ⟨hrv, hos, hlib_a, sPtr1, strm1, sb1, soff1, dw1, nextIn, nextIn', availIn, availIn',
     look, look', hargs1, hsp1, hstrm1, hwin1, hwin1', hsi, hacc, r_ni, r_ai, r_ni', r_ai', r_lk, r_lk',
-    hai_le, hai_sum, hni_eq, hni_lt, hunch_s, hunch_d, hbks, hhw, hpres, _, _, _⟩
+    hai_le, hai_sum, hni_eq, hni_lt, hunch_s, hunch_d, hbks, hhw, hpres, _, _, _, hti⟩
   subst hsp1 hstrm1
   obtain ⟨es1, ed1⟩ := fw_windowInv_unique hwin_m hwin1 (fw_args_stBid (hargs.symm.trans hargs1))
   injection es1 with esb1 esoff1
@@ -582,7 +611,9 @@ theorem fillWindow_post_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : 
         rcases hmb with rfl | rfl | rfl | rfl <;> simp [DeflateWitness.ownedList]
       obtain ⟨blk', hb', hk', _⟩ := hown_heap b hmem
       rw [hb] at hb'; cases hb'; rw [hk] at hk'; cases hk'),
-    LocalEffect.to_noHeapLeak heff_d (fun _ hf => False.elim hf)⟩,
+    LocalEffect.to_noHeapLeak heff_d (fun _ hf => False.elim hf),
+    fun ht => let ⟨t, e⟩ := hti (let ⟨t0, e0⟩ := ht; ⟨t0, (readNatField?_congr_block prog.tags hsb_eq).trans e0⟩);
+      ⟨t, (readNatField?_congr_block prog.tags hsb_drop).trans e⟩⟩,
     dw0, sb0, soff0, hargs1, r_strm_c, hwin_c, heff_d⟩
 
 /-! ## Strengthened postcondition for the callers (`deflate_huff` / `deflate_rle`) -/

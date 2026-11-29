@@ -1707,7 +1707,9 @@ def ReadBufPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     PreservesOutsideRange m m' sb soff 112 ∧
     FramePreserved m m' (fun b => b = sb ∨ (r.toNat > 0 ∧ PtrBlock bufPtr = some b)) ∧
     StackPostPreserved m m' (fun b => b = sb ∨ (r.toNat > 0 ∧ PtrBlock bufPtr = some b)) ∧
-    NoHeapLeak m m' (fun _ => False)
+    NoHeapLeak m m' (fun _ => False) ∧
+    ((∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) →
+      ∃ ti, readNatField? prog.tags m' strmPtr "z_stream_s" "total_in" = some ti)
 
 def FrozenReadBufPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -1845,7 +1847,9 @@ def FillWindowPostBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     FramePreserved m m' (fun b =>
       b = sb ∨ b = dw.stBid ∨ b = dw.winBid ∨ b = dw.prevBid ∨ b = dw.headBid) ∧
     StackPostPreserved m m' (fun b => b = sb) ∧
-    NoHeapLeak m m' (fun _ => False)
+    NoHeapLeak m m' (fun _ => False) ∧
+    ((∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) →
+      ∃ ti, readNatField? prog.tags m' strmPtr "z_stream_s" "total_in" = some ti)
 
 def FrozenFillWindowPostBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -1962,12 +1966,22 @@ def DeflateLevelPosPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
   ∃ sPtr flush lvl, args = [sPtr, .int .i32 flush] ∧
     readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 0 < lvl
 
+/-- `deflate_slow`'s precondition (M22): the dispatch reaches `deflate_slow` (through
+`configuration_table[level].func`) only for `4 ≤ level` and `strategy ∉ {Z_HUFFMAN_ONLY, Z_RLE}`. -/
+def DeflateSlowPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  DeflateLevelPosPre prog gEnv m0 os0 m os args ∧
+  ∃ sPtr flush lvl stg, args = [sPtr, .int .i32 flush] ∧
+    readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 4 ≤ lvl ∧
+    readIntField? prog.tags m sPtr "internal_state" "strategy" = some stg ∧ stg ≠ 2 ∧ stg ≠ 3
+
 def FrozenDeflateBlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   DeflateBlockPost prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ dw : DeflateWitness, ∃ sb soff nextOut availOut availOut' mr mb,
     args.head? = some (.ptr dw.stBid 0) ∧
     readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw ∧
     readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_out" = some nextOut ∧
     readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some availOut ∧
     readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' ∧
@@ -2014,7 +2028,7 @@ structure FrozenDeflateInternalSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 
     (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0)
   deflate_slow : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Deflate.deflateTU_fn_deflate_slow
-    (DeflateLevelPosPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0)
+    (DeflateSlowPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0)
   deflate_rle : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Deflate.deflateTU_fn_deflate_rle
     (DeflateFastPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0)
@@ -2338,7 +2352,9 @@ def DeflateParamsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                np = .ptr nb noff → m.strlenAt nb noff = some nlen → gzidx ≤ nlen) ∧
              (status = 91 → ∀ cp cb coff clen,
                readField? prog.tags m hd "gz_header_s" "comment" = some cp →
-               cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen)))) ∧
+               cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen) ∧
+             (status = 69 → readField? prog.tags m hd "gz_header_s" "extra" = some .null → gzidx = 0) ∧
+             (status = 73 → readField? prog.tags m hd "gz_header_s" "name" = some .null → gzidx = 0)))) ∧
         sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
         (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
         readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
@@ -2437,7 +2453,9 @@ def DeflatePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                np = .ptr nb noff → m.strlenAt nb noff = some nlen → gzidx ≤ nlen) ∧
              (status = 91 → ∀ cp cb coff clen,
                readField? prog.tags m hd "gz_header_s" "comment" = some cp →
-               cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen)))) ∧
+               cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen) ∧
+             (status = 69 → readField? prog.tags m hd "gz_header_s" "extra" = some .null → gzidx = 0) ∧
+             (status = 73 → readField? prog.tags m hd "gz_header_s" "name" = some .null → gzidx = 0)))) ∧
         sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
         (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
         readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
@@ -2490,6 +2508,8 @@ def DeflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           (availOut' = 0 ∨ Writable m' nextOut' availOut')) ∧
         (availOut = 0 → r.toInt ≠ 0 ∧ r.toInt ≠ 1) ∧
         (wrap0 ≠ 0 → hd0 = .null → 0 ≤ flush.toInt → flush.toInt ≤ 4 →
+          (0 < availIn ∨ flush.toInt = 4 ∨
+            (flush.toInt ≠ 0 ∧ readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666)) →
           r.toInt = 0 → availIn' < availIn ∨ availOut' < availOut) ∧
         (hd0 = .null → 0 ≤ flush.toInt → flush.toInt ≤ 5 →
           availOut' < availOut →
@@ -2501,7 +2521,7 @@ def DeflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               (deflateEmitTuple prog.tags m dw availIn flush.toInt))) ∧
         (hd0 = .null → 0 ≤ flush.toInt → flush.toInt ≤ 5 →
           availOut > 0 → r.toInt ≠ -2 → availOut' = availOut →
-          (flush.toInt ≠ 4 ∨ readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666) →
+          readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666 →
           availIn' = 0) ∧
         (∀ msg0, readField? prog.tags m strmPtr "z_stream_s" "msg" = some msg0 →
           (msg0 = .null ∨ ∃ mb0 mblk0, msg0 = .ptr mb0 0 ∧ m.blocks mb0 = some mblk0 ∧
@@ -2516,9 +2536,13 @@ def DeflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         NoHeapLeak m m' (fun b => b ∈ dw.ownedList) ∧
         DeflateRestSlack prog.tags m' dw))
 
-def FrozenDeflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+/-- The corrected `deflate()` post (corrections 12 and 15 of the `deflate()` proof); the name of the
+`deflate()` proof's local copy. -/
+abbrev DeflatePostC := @DeflatePost
+
+def FrozenDeflatePostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
-  DeflatePost prog gEnv m0 os0 m os args ret m' os' ∧
+  DeflatePostC prog gEnv m0 os0 m os args ret m' os' ∧
   ∃ strmPtr mr mb, args.head? = some strmPtr ∧
     LocalEffect m m' os os' mr mb (fun _ => False) (fun _ => False) ∧
     (strmPtr = .null → mr = [] ∧ ∀ b, ¬ mb b) ∧
@@ -2529,6 +2553,138 @@ def FrozenDeflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       readNatField? prog.tags m' strmPtr "z_stream_s" "avail_out" = some availOut' →
       ∀ b, (TouchesBlock mr b ∨ mb b) →
         b = sb ∨ b ∈ dw.ownedList ∨ (availOut' < availOut ∧ PtrBlock nextOut = some b))
+
+/-! ### `deflate()` consumer clauses (frozen from the `deflate()` proof, `DeflateMainSpec`) -/
+
+/-- Termination measure for callers looping on `deflate` (design question (c), stated, not proved):
+the emit tuple's first three components, then `pending + 8·[last_flush ∉ {flush, -1}]`
+(a flush marker of a new flush value is still owed), then `[last_flush = -1]`. -/
+def deflateFlushMeasure (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) (availIn : Nat) (flush : Int) :
+    Nat × Nat × Nat × Nat × Nat :=
+  let t := deflateEmitTuple tags m dw availIn flush
+  let st := Val.ptr dw.stBid 0
+  let lf := (readIntField? tags m st "internal_state" "last_flush").getD (-2)
+  let pend := (readNatField? tags m st "internal_state" "pending").getD 0
+  (t.1, t.2.1, t.2.2.1, pend + (if lf = flush ∨ lf = -1 then 0 else 8), if lf = -1 then 1 else 0)
+
+/-- Proposed loop-termination clause: every output-producing call strictly decreases
+`deflateFlushMeasure`, provided a call entered with `last_flush = -1` has at least 8 bytes of output
+space (the marker of `_tr_stored_block` / `_tr_align` is at most 7 bytes); correction 34: the same for a call
+entered with `last_flush = flush ∉ {Z_NO_FLUSH, Z_FINISH}` and bytes pending (zlib.h: "make sure that avail_out
+is greater than six when the flush marker begins"). -/
+def DeflateProgressGC (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (m' : Mem) : Prop :=
+  ∀ sb soff dw flush availIn availIn' availOut availOut',
+    args = [.ptr sb soff, .int .i32 flush] →
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+    readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null →
+    0 ≤ flush.toInt → flush.toInt ≤ 5 →
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some availIn →
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some availIn' →
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some availOut →
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' →
+    availOut' < availOut →
+    (readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some (-1) → 8 ≤ availOut) →
+    (readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt →
+      flush.toInt ≠ 0 → flush.toInt ≠ 4 → ∀ p,
+      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some p → p ≠ 0 → 8 ≤ availOut) →
+    Tuple5Lt (deflateFlushMeasure prog.tags m' dw availIn' flush.toInt)
+      (deflateFlushMeasure prog.tags m dw availIn flush.toInt)
+
+/-- Consumer clause (gzwrite `gz_zero`/`gz_write`, stated, not yet proved): with `Z_NO_FLUSH`, a call that
+does not return `Z_STREAM_ERROR` and leaves output space consumed all input. No `status ≠ FINISH_STATE`
+premise is needed: `status == FINISH_STATE && flush != Z_FINISH` returns `Z_STREAM_ERROR` at entry. -/
+def DeflateNoFlushDrains (prog : Prog) (_m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  ∀ sb soff (flush r : BitVec IntKind.i32.bits) availIn' availOut',
+    args = [.ptr sb soff, .int .i32 flush] → ret = .int .i32 r → flush.toInt = 0 → r.toInt ≠ -2 →
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some availIn' →
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut' →
+    availOut' ≠ 0 → availIn' = 0
+
+/-- Repeated-flush idle clause (gzwrite residue case): a call entered with `last_flush = flush`
+(a repeated flush value other than `Z_FINISH`), no input and nothing pending returns `Z_BUF_ERROR`
+(or `Z_STREAM_ERROR`, e.g. after `Z_FINISH`) and produces no output. `pending = 0` is needed:
+`deflatePrime` can leave pending bytes without touching `last_flush`. -/
+def DeflateRepeatIdle (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  ∀ sb soff (flush : BitVec IntKind.i32.bits) dw availOut,
+    args = [.ptr sb soff, .int .i32 flush] →
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+    0 ≤ flush.toInt → flush.toInt ≤ 5 → flush.toInt ≠ 4 →
+    readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "last_flush" = some flush.toInt →
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some 0 →
+    readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some 0 →
+    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some availOut → 0 < availOut →
+    (∃ r : BitVec IntKind.i32.bits, ret = .int .i32 r ∧ (r.toInt = -5 ∨ r.toInt = -2)) ∧
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut
+
+namespace DeflateMain
+
+/-- Consumer clause (4th, for callers establishing `DeflateRepeatIdle`'s `pending = 0` from the previous
+call's post): a call that does not return `Z_STREAM_ERROR` and leaves output space has nothing pending. -/
+def DeflatePendingDrained (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  ∀ sb soff (flush r : BitVec IntKind.i32.bits) dw aO' p',
+    args = [.ptr sb soff, .int .i32 flush] → ret = .int .i32 r → r.toInt ≠ -2 →
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some aO' → aO' ≠ 0 →
+    readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "pending" = some p' → p' = 0
+
+end DeflateMain
+
+/-- The consumer clauses of `DeflatePostW`. -/
+def DeflateX (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  DeflateNoFlushDrains prog m args ret m' ∧ DeflateProgressGC prog gEnv m args m' ∧
+    DeflateRepeatIdle prog gEnv m args ret m' ∧ DeflateMain.DeflatePendingDrained prog gEnv m args ret m'
+
+namespace DeflateMain
+
+/-- 28 (gzwrite): a call that does not return `Z_STREAM_ERROR` and leaves output space has not left
+`last_flush = -1`. -/
+def DeflateLastFlushOut (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  ∀ sb soff (flush r : BitVec IntKind.i32.bits) dw aO',
+    args = [.ptr sb soff, .int .i32 flush] → ret = .int .i32 r → r.toInt ≠ -2 →
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some aO' → aO' ≠ 0 →
+    readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "last_flush" ≠ some (-1)
+
+/-- 29 (gzwrite): a call with `flush ≠ Z_FINISH` that does not return `Z_STREAM_ERROR` does not leave
+`FINISH_STATE`. -/
+def DeflateNotFinishState (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  ∀ sb soff (flush r : BitVec IntKind.i32.bits) dw,
+    args = [.ptr sb soff, .int .i32 flush] → ret = .int .i32 r → r.toInt ≠ -2 → flush.toInt ≠ 4 →
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+    readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666
+
+/-- The `sym_next` rest clause at a memory. -/
+def DeflateSymRestAt (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (m' : Mem) : Prop :=
+  ∀ sb soff (flush : BitVec IntKind.i32.bits) dw sn,
+    args = [.ptr sb soff, .int .i32 flush] →
+    DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
+    readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn → sn ≠ 0 →
+    ∃ bs ss, readIntField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "block_start" = some bs ∧
+      readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "strstart" = some ss ∧ bs < ss
+
+/-- 30 (`deflateParams` P2): at exit, tallied symbols imply `block_start < strstart`. -/
+def DeflateSymNextRest (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  ∀ (r : BitVec IntKind.i32.bits), ret = .int .i32 r → r.toInt ≠ -2 → DeflateSymRestAt prog gEnv m args m'
+
+/-- The extra consumer clauses (28–30). -/
+def DeflateXExtra (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) (ret : Val) (m' : Mem) : Prop :=
+  DeflateLastFlushOut prog gEnv m args ret m' ∧ DeflateNotFinishState prog gEnv m args ret m' ∧
+    DeflateSymNextRest prog gEnv m args ret m'
+
+end DeflateMain
+
+/-- `FrozenDeflatePostC` plus the consumer clauses `DeflateX`. -/
+def DeflatePostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  FrozenDeflatePostC prog gEnv m0 os0 m os args ret m' os' ∧ DeflateX prog gEnv m args ret m'
+
+/-- `DeflatePostW` with the extra consumer clauses 28–30 (`DeflateMain.DeflateXExtra`). -/
+def DeflatePostWF (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+    (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
+  DeflatePostW prog gEnv m0 os0 m os args ret m' os' ∧ DeflateMain.DeflateXExtra prog gEnv m args ret m'
+
+/-- The frozen `deflate()` post: `DeflatePostWF`. -/
+abbrev FrozenDeflatePost := @DeflatePostWF
 
 /-- Frozen cross-module `deflate.c` export bundle + public `ContractSafe` fields (M2C output,
 consumed by `Compress`, `Gzwrite`, and M3). -/
@@ -2626,7 +2782,7 @@ theorem FrozenDeflateExportSpecs.toDeflateMainSpecs {prog : Prog} {gEnv : Env} {
   deflate_spec := by
     refine CallWPTermSpec.mono (Pre1 := DeflatePre prog gEnv m0 os0)
       (Post1 := FrozenDeflatePost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
+      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1.1.1) ?_
     refine sexp.deflate.toCallWPTermSpec h.prog_fns_deflate rfl fun m os args hpre _ pv hpv => ?_
     rcases hpre with ⟨_, strmPtr, flush, rfl, hst⟩
     simp only [Zlib.Deflate.deflateTU_fn_deflate, List.zip, List.zipWith, List.mem_cons,

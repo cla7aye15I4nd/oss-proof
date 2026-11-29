@@ -2512,7 +2512,11 @@ and inside `deflatePrime`'s bit loop it is false.
 * (I9) `match_available = 1 → prev_length ≥ MIN_MATCH → match_length > prev_length`
   (`deflate_slow` defers only when the new match is longer);
 * (I10) `-2 ≤ last_flush ≤ 5` (writers: `deflateResetKeep` `-2`, `deflate` a validated flush value or `-1`,
-  `deflateCopy` a copy; so `RANK(old_flush)` cannot overflow). -/
+  `deflateCopy` a copy; so `RANK(old_flush)` cannot overflow);
+* (I11) `status ∈ {INIT_STATE, FINISH_STATE} → match_available = 0 ∧ block_start = strstart ∧ sym_next = 0`
+  (`INIT_STATE` only after `deflateReset`'s `lm_init`; `FINISH_STATE` only after a block function returned
+  `finish_started` / `finish_done`, i.e. after `FLUSH_BLOCK(s, 1)` or `deflate_stored`'s last block; no block
+  function runs in `FINISH_STATE`). -/
 def DeflateRestSlack (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
   let s : Val := .ptr dw.stBid 0
   ∀ symNext symEnd strstart blockStart level biValid matchAvail prevLen matchLen status lastFlush,
@@ -2535,7 +2539,8 @@ def DeflateRestSlack (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
     (status < 113 → symNext = 0) ∧
     (matchAvail = 0 → prevLen < 3) ∧
     (matchAvail = 1 → 3 ≤ prevLen → prevLen < matchLen) ∧
-    (-2 ≤ lastFlush ∧ lastFlush ≤ 5)
+    (-2 ≤ lastFlush ∧ lastFlush ≤ 5) ∧
+    ((status = 42 ∨ status = 666) → matchAvail = 0 ∧ blockStart = (strstart : Int) ∧ symNext = 0)
 
 theorem DeflateRestSlack.congr_block {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     (hst : m2.blocks dw.stBid = m1.blocks dw.stBid) (h : DeflateRestSlack tags m1 dw) :
@@ -2582,7 +2587,8 @@ theorem DeflateRestSlack.of_vals {tags : TypeEnv} {m : Mem} {dw : DeflateWitness
     (hI1 : sn + 3 ≤ se) (hI2 : (ss : Int) - bs - ma + 86 * ((se : Int) - sn) ≤ 1073741824)
     (hI3 : lv = 0 → sn = 0) (hI4 : bv < 8)
     (hI5 : sn ≠ 0 → bs < (ss : Int)) (hI6 : ma = 1 → bs < (ss : Int)) (hI7 : st < 113 → sn = 0)
-    (hI8 : ma = 0 → pl < 3) (hI9 : ma = 1 → 3 ≤ pl → pl < ml) (hI10 : -2 ≤ lf ∧ lf ≤ 5) :
+    (hI8 : ma = 0 → pl < 3) (hI9 : ma = 1 → 3 ≤ pl → pl < ml) (hI10 : -2 ≤ lf ∧ lf ≤ 5)
+    (hI11 : (st = 42 ∨ st = 666) → ma = 0 ∧ bs = (ss : Int) ∧ sn = 0) :
     DeflateRestSlack tags m dw := by
   intro a b c d e f g k l n o g1 g2 g3 g4 g5 g6 g7 g8 g9 g10 g11
   obtain rfl := Option.some.inj (g1.symm.trans h1)
@@ -2596,7 +2602,7 @@ theorem DeflateRestSlack.of_vals {tags : TypeEnv} {m : Mem} {dw : DeflateWitness
   obtain rfl := Option.some.inj (g9.symm.trans h9)
   obtain rfl := Option.some.inj (g10.symm.trans h10)
   obtain rfl := Option.some.inj (g11.symm.trans h11)
-  exact ⟨hI1, hI2, hI3, hI4, hI5, hI6, hI7, hI8, hI9, hI10⟩
+  exact ⟨hI1, hI2, hI3, hI4, hI5, hI6, hI7, hI8, hI9, hI10, hI11⟩
 
 /-- The pre-correction I2 (`strstart - block_start + 86 * (sym_end - sym_next) ≤ 2^30 + 1`) and the
 invariant bound follow from the corrected one (`match_available ∈ {0, 1}`). -/
@@ -9060,13 +9066,14 @@ def DeflateBlockPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
     readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
     readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
-    availOut > 0 ∧ Writable m nextOut availOut ∧
-    DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+    (availOut = 0 ∨ (Writable m nextOut availOut ∧
+      DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
     (availIn = 0 ∨ (Readable m nextIn availIn ∧
       DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-      PtrBlock nextIn ≠ PtrBlock nextOut)) ∧
+      (availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut))) ∧
     DeflateRestSlack prog.tags m dw ∧
-    (∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
+    (∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∧
+    StreamAccumulatorsInit prog.tags m strmPtr
 
 /-- Shared postcondition for the 5 block compressors. -/
 def DeflateBlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -9111,7 +9118,19 @@ def DeflateBlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         readIntField? prog.tags m' sPtr "internal_state" "block_start" =
           (readNatField? prog.tags m' sPtr "internal_state" "strstart").map Nat.cast) ∧
       availIn' = 0 ∧ look' = 0 ∧ mav' = 0) ∧
-    (r.toInt = 1 → flush.toInt ≠ 0) ∧
+    (r.toInt = 2 ∨ r.toInt = 3 →
+      mav' = 0 ∧ readNatField? prog.tags m' sPtr "internal_state" "sym_next" = some 0 ∧
+      readIntField? prog.tags m' sPtr "internal_state" "block_start" =
+        (readNatField? prog.tags m' sPtr "internal_state" "strstart").map Nat.cast) ∧
+    (r.toInt = 1 → flush.toInt ≠ 0 ∧ flush.toInt ≠ 4) ∧
+    (r.toInt = 0 → availOut' ≠ 0 → pend' = 0) ∧
+    (0 ≤ flush.toInt → flush.toInt ≤ 5 → r.toInt = 2 →
+      readIntField? prog.tags m sPtr "internal_state" "status" = some 666 →
+      Tuple5Lt (deflateEmitTuple prog.tags m' dw availIn' flush.toInt)
+        (deflateEmitTuple prog.tags m dw availIn flush.toInt)) ∧
+    (0 ≤ flush.toInt → flush.toInt ≤ 5 → (r.toInt = 0 ∨ r.toInt = 1) → availOut' < availOut →
+      Tuple5Lt (deflateEmitTuple prog.tags m' dw availIn' flush.toInt)
+        (deflateEmitTuple prog.tags m dw availIn flush.toInt)) ∧
     (r.toInt = 2 → availOut' = 0) ∧
     (r.toInt = 2 ∨ r.toInt = 3 → flush.toInt = 4) ∧
     (r.toInt = 0 → availOut' = 0 ∨ (availIn' = 0 ∧ flush.toInt = 0)) ∧
@@ -9261,7 +9280,9 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                      np = .ptr nb noff → m.strlenAt nb noff = some nlen → gzidx ≤ nlen) ∧
                    (status = 91 → ∀ cp cb coff clen,
                      readField? prog.tags m hd "gz_header_s" "comment" = some cp →
-                     cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen)))) ∧
+                     cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen) ∧
+                   (status = 69 → readField? prog.tags m hd "gz_header_s" "extra" = some .null → gzidx = 0) ∧
+                   (status = 73 → readField? prog.tags m hd "gz_header_s" "name" = some .null → gzidx = 0)))) ∧
               sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
               (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
               readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
@@ -9346,7 +9367,9 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                      np = .ptr nb noff → m.strlenAt nb noff = some nlen → gzidx ≤ nlen) ∧
                    (status = 91 → ∀ cp cb coff clen,
                      readField? prog.tags m hd "gz_header_s" "comment" = some cp →
-                     cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen)))) ∧
+                     cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen) ∧
+                   (status = 69 → readField? prog.tags m hd "gz_header_s" "extra" = some .null → gzidx = 0) ∧
+                   (status = 73 → readField? prog.tags m hd "gz_header_s" "name" = some .null → gzidx = 0)))) ∧
               sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
               (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
               readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
@@ -9397,6 +9420,8 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                 (availOut' = 0 ∨ Writable m' nextOut' availOut')) ∧
               (availOut = 0 → r.toInt ≠ 0 ∧ r.toInt ≠ 1) ∧
               (wrap0 ≠ 0 → hd0 = .null → 0 ≤ flush.toInt → flush.toInt ≤ 4 →
+                (0 < availIn ∨ flush.toInt = 4 ∨
+                  (flush.toInt ≠ 0 ∧ readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666)) →
                 r.toInt = 0 → availIn' < availIn ∨ availOut' < availOut) ∧
               (hd0 = .null → 0 ≤ flush.toInt → flush.toInt ≤ 5 →
                 availOut' < availOut →
@@ -9408,7 +9433,7 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                     (deflateEmitTuple prog.tags m dw availIn flush.toInt))) ∧
               (hd0 = .null → 0 ≤ flush.toInt → flush.toInt ≤ 5 →
                 availOut > 0 → r.toInt ≠ -2 → availOut' = availOut →
-                (flush.toInt ≠ 4 ∨ readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666) →
+                readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" ≠ some 666 →
                 availIn' = 0) ∧
               (∀ msg0, readField? prog.tags m strmPtr "z_stream_s" "msg" = some msg0 →
                 (msg0 = .null ∨ ∃ mb0 mblk0, msg0 = .ptr mb0 0 ∧ m.blocks mb0 = some mblk0 ∧

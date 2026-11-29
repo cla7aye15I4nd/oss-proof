@@ -28,7 +28,7 @@ def FwPost0 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       ((∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∨
        (look' = 0 ∧ DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw)) →
       DeflateStateInv prog.tags gEnv m' (.ptr sb soff) dw) ∧
-    (StreamAccumulatorsInit prog.tags m (.ptr sb soff) → StreamAccumulatorsInit prog.tags m' (.ptr sb soff)) ∧
+    FwAcc prog.tags m m' (.ptr sb soff) ∧
     readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_in" = some nextIn ∧
     readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some availIn ∧
     readField? prog.tags m' (.ptr sb soff) "z_stream_s" "next_in" = some nextIn' ∧
@@ -125,8 +125,8 @@ theorem fw_post_of_post0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     exact ⟨ib, ioff, e1, e2, hr.imp id And.left⟩
   have hc := fw_hw_clause h263 (hmin str1 look' winSize r_ss' r_lk' r_wsz')
   exact ⟨⟨rfl, hos, hlib, .ptr dw.stBid 0, .ptr sb soff, sb, soff, dw, nextIn, nextIn', availIn, availIn',
-    look, look', rfl, rfl, rfl, hwin, hwin', hsi, hacc, r_ni, r_ai, r_ni', r_ai', r_lk, r_lk', a1, a2, a3, a4',
-    a5, a6, a7, ⟨str1, hw, winSize, r_ss', r_hw, r_wsz', h263, hc.1, hc.2⟩, hpor, hfp, hspp, hnhl⟩,
+    look, look', rfl, rfl, rfl, hwin, hwin', hsi, hacc.1, r_ni, r_ai, r_ni', r_ai', r_lk, r_lk', a1, a2, a3, a4',
+    a5, a6, a7, ⟨str1, hw, winSize, r_ss', r_hw, r_wsz', h263, hc.1, hc.2⟩, hpor, hfp, hspp, hnhl, hacc.2⟩,
     dw, sb, soff, rfl, r_strm, hwin, heff⟩
 
 /-- The three fields named by the callers (`FillWindowPost2`'s M5) follow from the general form. -/

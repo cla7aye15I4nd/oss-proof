@@ -2342,6 +2342,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                       ("next_out", nextOut), ("avail_out", .int .u32 avOut1)]) ∧
                   srcLen1.toNat + avIn1.toNat = srcLenCur.toNat + avIn.toNat ∧
                   consumed + avIn1.toNat + srcLen1.toNat = srcLen0.toNat ∧
+                  (srcLen1.toNat ≠ 0 → avIn1.toNat ≠ 0) ∧
                   LocalEffect s_loop0.mem s.mem s_loop0.os s.os []
                     (fun b => b = sb1 ∨ b ∈ dw1.ownedList ∨ (left0.toNat > 0 ∧ PtrBlock dest1 = some b))
                     (fun _ => False) (fun _ => False) ∧
@@ -2358,6 +2359,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                   have havi_nat0 : avIn.toNat = 0 := by revert havi0; simp; omega
                   have hchunk_in : ∀ {onB onC : SymState → Prop} {onG : String → SymState → Prop}
                       {rhsTy : CTy} (ch : BitVec IntKind.u32.bits), ch.toNat ≤ srcLenCur.toNat →
+                      (srcLenCur.toNat - ch.toNat ≠ 0 → ch.toNat ≠ 0) →
                       vcAssignPlaceFinish prog Zlib.Spec.zlibPointerConfig .eq
                         { regs := compress2ZRegs left1 errCur lvl1 srcLenCur source1 (.ptr dlb1 dloff1) dest1
                           stack := [("stream", sb1, zStreamCTy)], mem := m_o, os := s_loop0.os }
@@ -2371,7 +2373,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                                 [dest, .ptr dlb dloff, source, .int .u64 srcLenU64, .int .i32 lvlI32] rv m' os'
                               onGoto := onG }
                             s2 [.expr (.assign .subEq (.var "sourceLen") (.member (.var "stream") "avail_in"))]) := by
-                    intro onB onC onG rhsTy ch hch_le
+                    intro onB onC onG rhsTy ch hch_le hnz
                     vc_member_write
                     vc_unfold_to_loop
                     refine ⟨⟨ch, rfl⟩, fun m2 hwr2 hs2 hmut2 => ?_⟩
@@ -2409,7 +2411,8 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                       libGlobalsOk_of_memMutRange hlib_o hmut2 hsb_m0_1 hsb_err1,
                       structAt_to_typedCell_zStream hs2_clean, hdw2, hacc2,
                       (hgf2 "gzhead").trans hgz_o, (hgi2 "wrap").trans hwrap_o, hs2_clean,
-                      by omega, by omega, heff2, DeflateRestSlack.of_fields (fun fld _ => hgf2 fld) hslk_o⟩
+                      by omega, by omega, fun hne => hnz (by rw [hsub_nat] at hne; exact hne),
+                      heff2, DeflateRestSlack.of_fields (fun fld _ => hgf2 fld) hslk_o⟩
                   rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
                   vc_member_write
                   vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
@@ -2420,7 +2423,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                     vc_unfold_to_loop; vc_unfold_to_loop
                     exact hchunk_in (BitVec.ofInt IntKind.u32.bits (-1)) (by
                       have hmax : (BitVec.ofInt IntKind.u32.bits (-1)).toNat = 4294967295 := by decide
-                      omega)
+                      omega) (fun _ => by decide)
                   · intro hle
                     rw [hmax64] at hle; simp at hle
                     have hle_u32 : srcLenCur.toNat ≤ 4294967295 :=
@@ -2428,12 +2431,14 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                     vc_unfold_to_loop; vc_unfold_to_loop
                     exact hchunk_in (BitVec.ofInt IntKind.u32.bits (srcLenCur.toNat : Int)) (by
                       rw [u32_ofInt_u64_toNat srcLenCur hle_u32]; exact Nat.le_refl _)
-                · intro _
+                      (fun hne => absurd (by rw [u32_ofInt_u64_toNat srcLenCur hle_u32]; omega) hne)
+                · intro havi_ne
                   exact ⟨rfl, rfl, srcLenCur, avIn, rfl, hlib_o, htc_sb_o, hdw_o, hacc_o,
-                    hgz_o, hwrap_o, hs_o, rfl, hc_sum, heff_o, hslk_o⟩
+                    hgz_o, hwrap_o, hs_o, rfl, hc_sum,
+                    fun _ => by revert havi_ne; simp; intro h h0; exact absurd (h h0) (by decide), heff_o, hslk_o⟩
               · -- Sub-step 3: `err = deflate(&stream, sourceLen ? Z_NO_FLUSH : Z_FINISH);` + `while (err == Z_OK)`
                 intro s_i ⟨hos_i, hstk_i, srcLen1, avIn1, hregs_i, hlib_i, htc_sb_i, hdw_i, hacc_i,
-                  hgz_i, hwrap_i, hs_i, hsum_i, hc_sum_i, heff_i, hslk_i⟩
+                  hgz_i, hwrap_i, hs_i, hsum_i, hc_sum_i, hnz_i, heff_i, hslk_i⟩
                 cases s_i with | mk r_i st_i m_i os_i =>
                 dsimp only at hos_i hstk_i hregs_i hlib_i htc_sb_i hdw_i hacc_i hgz_i hwrap_i hs_i heff_i
                 subst os_i; subst st_i; subst r_i
@@ -2441,6 +2446,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                 have hcall_deflate : ∀ (flushBv : BitVec IntKind.i32.bits)
                     (K_nv : Val → Mem → OSState → Prop),
                     0 ≤ flushBv.toInt → flushBv.toInt ≤ 4 →
+                    (0 < avIn1.toNat ∨ flushBv.toInt = 4) →
                     (∀ (r_def : BitVec IntKind.i32.bits) (m_def : Mem),
                       let s3 : SymState :=
                         { regs := compress2ZRegs left1 r_def lvl1 srcLen1 source1 (.ptr dlb1 dloff1) dest1
@@ -2457,7 +2463,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                            ValScalarTyped (.int .i32) cv ∧
                            vcBindVal cv fun nv => K_nv nv m' os'
                      | none => False) := by
-                  intro flushBv K_nv hfl0 hfl4 hK
+                  intro flushBv K_nv hfl0 hfl4 hguard hK
                   have hco_def : Sem.coerceCallArgs m_i hd.deflate.spec.paramTys hd.deflate.spec.variadic
                       [(.ptr sb1 0, .ptr zStreamCTy), (.int .i32 flushBv, .int .i32)] =
                       some [.ptr sb1 0, .int .i32 flushBv] := by
@@ -2541,8 +2547,8 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                                 exact hdest_ne_src (by simp [PtrBlock, heq])
                   refine ⟨hdef_pre, fun rv_def m_def os_def hdef_post => ?_⟩
                   rw [hd.deflate.post_eq] at hdef_post
-                  rcases hdef_post with ⟨⟨hos_def, hlib_def, strm_p, fl_p, r_def, hargs_def, hret_def, hdef_cases⟩,
-                    strm_p2, mr_def, mb_def, hhead_def, heff_def_raw, _, hmut_def⟩
+                  rcases hdef_post with ⟨⟨⟨⟨hos_def, hlib_def, strm_p, fl_p, r_def, hargs_def, hret_def, hdef_cases⟩,
+                    strm_p2, mr_def, mb_def, hhead_def, heff_def_raw, _, hmut_def⟩, _⟩, _⟩
                   subst os_def; subst rv_def
                   injection hargs_def with hsp hflp; subst hsp
                   injection hflp with hfl_eq _; cases hfl_eq
@@ -2687,7 +2693,8 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                     subst bv'
                     exact hK r_def m_def
                       (fun hr_int0 => by
-                        have hdec := hprog hwrap_ne rfl hfl0 hfl4 hr_int0
+                        have hdec := hprog hwrap_ne rfl hfl0 hfl4
+                          (hguard.elim Or.inl (fun h4 => Or.inr (Or.inl h4))) hr_int0
                         change compress2ZMeas prog.tags s3 < n
                         omega)
                       hinv3
@@ -2710,16 +2717,18 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                   hd.deflate.variadic_eq.symm, ?_⟩
                 vc_unfold_to_loop; vc_unfold_to_loop; vc_unfold_to_loop
                 vc_split
-                · intro _
+                · intro hsl0
                   vc_unfold_to_loop
-                  refine hcall_deflate 0 _ (by decide) (by decide) (fun r_def m_def hlt hinv3 => ?_)
+                  refine hcall_deflate 0 _ (by decide) (by decide) (Or.inl (by
+                    have := hnz_i (by revert hsl0; simp; intro h h0; exact h (BitVec.eq_of_toNat_eq (by rw [h0]; rfl))); omega))
+                    (fun r_def m_def hlt hinv3 => ?_)
                   vc_unfold_to_loop; vc_unfold_to_loop
                   vc_split
                   · intro hr0; exact ⟨hlt (by revert hr0; simp; omega), hinv3⟩
                   · intro _; exact hinv3
                 · intro _
                   vc_unfold_to_loop
-                  refine hcall_deflate 4 _ (by decide) (by decide) (fun r_def m_def hlt hinv3 => ?_)
+                  refine hcall_deflate 4 _ (by decide) (by decide) (Or.inr (by decide)) (fun r_def m_def hlt hinv3 => ?_)
                   vc_unfold_to_loop; vc_unfold_to_loop
                   vc_split
                   · intro hr0; exact ⟨hlt (by revert hr0; simp; omega), hinv3⟩

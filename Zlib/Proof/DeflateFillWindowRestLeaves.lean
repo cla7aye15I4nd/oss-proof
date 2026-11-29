@@ -28,7 +28,7 @@ def FwStart (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       ((∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∨
        (look' = 0 ∧ DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw)) →
       DeflateStateInv prog.tags gEnv m' (.ptr sb soff) dw) ∧
-    (StreamAccumulatorsInit prog.tags m (.ptr sb soff) → StreamAccumulatorsInit prog.tags m' (.ptr sb soff)) ∧
+    FwAcc prog.tags m m' (.ptr sb soff) ∧
     readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_in" = some nextIn ∧
     readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some availIn ∧
     readField? prog.tags m' (.ptr sb soff) "z_stream_s" "next_in" = some nextIn' ∧

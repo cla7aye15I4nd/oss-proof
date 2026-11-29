@@ -59,7 +59,7 @@ def FwPost0L2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       ((∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∨
        (look' = 0 ∧ DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw)) →
       DeflateIdleLookExtra prog.tags m' dw) ∧
-    (StreamAccumulatorsInit prog.tags m (.ptr sb soff) → StreamAccumulatorsInit prog.tags m' (.ptr sb soff)) ∧
+    FwAcc prog.tags m m' (.ptr sb soff) ∧
     readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_in" = some nextIn ∧
     readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some availIn ∧
     readField? prog.tags m' (.ptr sb soff) "z_stream_s" "next_in" = some nextIn' ∧
@@ -176,7 +176,7 @@ theorem fw_post0L2_hw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hI _ (by decide)] at f2 f3 f4
     exact hidle la lv lf bs ss f1 f2 f3 f4 f5
   refine ⟨⟨rfl, hlib3, sb, soff, nextIn, nextIn', availIn, availIn', look0, look', r_strm, hsbn, hwin, hwin3, hsi3,
-    fun ha => (hacc ha).congr_block hsb3, r_ni, r_ai, (readField?_congr_block _ hsb3).trans r_ni',
+    hacc.congr_right hsb3, r_ni, r_ai, (readField?_congr_block _ hsb3).trans r_ni',
     (readNatField?_congr_block _ hsb3).trans r_ai', r_lk0, (hN _ (by decide)).trans r_lk', a1, a2, a3, ?_,
     fun fld hm => (readField?_congr_block _ hsb3).trans (a5 fld hm),
     fun fld hm => (hF fld (by rintro rfl; exact absurd hm (by decide))).trans (a6 fld hm),

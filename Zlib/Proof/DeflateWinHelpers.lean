@@ -1254,7 +1254,7 @@ theorem readBuf_zero_post {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSSt
     LocalEffect.to_preservesOutsideRange heff id id (fun _ hin => False.elim (inMutRanges_nil _ _ hin)),
     LocalEffect.to_framePreserved heff (fun _ _ _ => ⟨touchesBlock_nil _, id, id⟩) (fun _ _ _ => id),
     LocalEffect.to_stackPostPreserved heff (fun _ h => by rcases h with ⟨_, hm, _⟩ | hf; cases hm; cases hf),
-    LocalEffect.to_noHeapLeak heff (fun _ hf => False.elim hf)⟩,
+    LocalEffect.to_noHeapLeak heff (fun _ hf => False.elim hf), id⟩,
     sb, soff, bufPtr, size, availIn, [], (fun _ => False), rfl, r_ai, heff,
     fun _ h => by rcases h with ⟨_, hm, _⟩ | hf; cases hm; cases hf⟩
 
@@ -1411,7 +1411,7 @@ theorem readBuf_pos_post {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OS
     LocalEffect.to_framePreserved heff
       (fun b _ hna => ⟨fun ht => hna (hmut_sub b (Or.inl ht)), id, id⟩) (fun _ _ _ => id),
     LocalEffect.to_stackPostPreserved heff hmut_sub,
-    LocalEffect.to_noHeapLeak heff (fun _ hf => False.elim hf)⟩,
+    LocalEffect.to_noHeapLeak heff (fun _ hf => False.elim hf), fun _ => ⟨ti', rf_ti'⟩⟩,
     sb, soff, .ptr bb boff, size, availIn,
     [(sb, soff.toInt.toNat, soff.toInt.toNat + 112),
      (bb, boff.toInt.toNat, boff.toInt.toNat + lenN)],

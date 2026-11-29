@@ -171,9 +171,9 @@ theorem primeFlushSeg_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       rw [e1 "status" (by decide)] at g10; rw [e1 "last_flush" (by decide)] at g11
       rcases hdw1.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, x1, _, _,
           _, _, _, _, _, _, _, _, _, _, _, _, rx1, _⟩
-      obtain ⟨i1, i2, i3, _, i5, i6, i7, i8, i9, i10⟩ := hs1 a b' c d e x1 g k l n o g1 g2 g3 g4 g5 rx1 g7 g8 g9 g10 g11
+      obtain ⟨i1, i2, i3, _, hrest⟩ := hs1 a b' c d e x1 g k l n o g1 g2 g3 g4 g5 rx1 g7 g8 g9 g10 g11
       have hfx : f = x := Option.some.inj (g6.symm.trans rx)
-      exact ⟨i1, i2, i3, by omega, i5, i6, i7, i8, i9, i10⟩⟩)
+      exact ⟨i1, i2, i3, by subst hfx; omega, hrest⟩⟩)
   have hbudr := hbudeq (b.toInt - p.toInt).toNat
   have hbn := bv32_toNat_of_toInt_nonneg hb0
   have hbpn := bv32_toNat_of_toInt_nonneg (x := b - p) (by rw [hbp]; omega)

@@ -123,7 +123,8 @@ theorem deflateReset_post {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os 
       have := Option.some.inj (g2.symm.trans r5); omega
     have i4 := hslk1.2 f g6
     refine ⟨by omega, by rw [hbsS]; omega, fun _ => rfl, i4, fun h => absurd rfl h, fun h => by omega,
-      fun _ => rfl, fun _ => by omega, fun h _ => by omega, by rw [hlf2]; decide⟩
+      fun _ => rfl, fun _ => by omega, fun h _ => by omega, by rw [hlf2]; decide,
+      fun _ => ⟨rfl, hbsS, rfl⟩⟩
   refine ⟨⟨rfl, rfl, hlib2, .ptr sb soff, sb, soff, dw2, rfl, rfl, halloc, hinv2,
     hacc1.congr_block hsb2,
     (readNatField?_congr_block prog.tags hsb2).trans hti,

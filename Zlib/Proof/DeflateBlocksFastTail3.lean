@@ -172,7 +172,7 @@ theorem fastM11At_of_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     (hss : readNatField? prog.tags m' (.ptr stBid 0) "internal_state" "strstart" = some ss)
     (hlvl : readIntField? prog.tags m' (.ptr stBid 0) "internal_state" "level" = some lvl) (hlvl0 : lvl ≠ 0) :
     FastM11At prog.tags m' stBid := by
-  rcases hp with ⟨⟨_, _, sPtr, fl', strmPtr, sb, soff, dw, _, _, _, _, _, _, _, _, _, _, _, _, hargs, hsp, hstrmp,
+  rcases hp.1 with ⟨⟨_, _, sPtr, fl', strmPtr, sb, soff, dw, _, _, _, _, _, _, _, _, _, _, _, _, hargs, hsp, hstrmp,
     _, _, _, hinv', _⟩, _⟩
   subst hsp hstrmp
   have e := (List.cons.inj hargs).1

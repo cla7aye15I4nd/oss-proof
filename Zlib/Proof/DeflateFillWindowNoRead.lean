@@ -37,7 +37,7 @@ theorem fw_post0_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (r_wz : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "window_size" = some wz)
     (h263 : s + 263 ≤ wz) :
     FwPost0 prog gEnv m0 os0 m os dw m os := by
-  refine ⟨rfl, hlib, sb, soff, nextIn, nextIn, ai, ai, look, look, r_strm, hsbn, hwin, hwin, ?_, id, r_ni, r_ai,
+  refine ⟨rfl, hlib, sb, soff, nextIn, nextIn, ai, ai, look, look, r_strm, hsbn, hwin, hwin, ?_, ⟨id, id⟩, r_ni, r_ai,
     r_ni, r_ai, r_lk, r_lk, Nat.le_refl _, rfl, fun _ => rfl, fun hlt => absurd hlt (Nat.lt_irrefl _),
     fun _ _ => rfl, fun _ _ => rfl, fun s0 b0 f1 f2 => ⟨s0, b0, f1, f2, rfl⟩, ⟨s, wz, r_ss, r_wz, h263⟩,
     PreservesOutsideRange.refl m sb soff 112, hsbS, Or.inr hai, fun _ _ => rfl,
@@ -94,7 +94,7 @@ theorem fw_post0_slide {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hI3 : ∀ g, g ∉ fwSlW → readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" g =
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" g := fun g hg => fw_readInt_congr (hF3 g hg)
   refine ⟨rfl, hlib3, sb, soff, nextIn, nextIn, ai, ai, look, look, r_strm, hsbn, hwin, hwin3, ?_,
-    fun ha => ha.congr_block hsb3, r_ni, r_ai, (readField?_congr_block _ hsb3).trans r_ni,
+    FwAcc.of_eq hsb3, r_ni, r_ai, (readField?_congr_block _ hsb3).trans r_ni,
     (readNatField?_congr_block _ hsb3).trans r_ai, r_lk, r3_lk, Nat.le_refl _, rfl, fun _ => rfl,
     fun hlt => absurd hlt (Nat.lt_irrefl _),
     fun fld _ => readField?_congr_block _ hsb3,
@@ -138,7 +138,7 @@ theorem fw_start_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (r_wz : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "window_size" = some wz)
     (h263 : s + 263 ≤ wz) :
     FwStart prog gEnv m0 os0 m os dw m os := by
-  refine ⟨rfl, hlib, sb, soff, nextIn, nextIn, ai, ai, look, look, r_strm, hsbn, hwin, hwin, ?_, id, r_ni, r_ai,
+  refine ⟨rfl, hlib, sb, soff, nextIn, nextIn, ai, ai, look, look, r_strm, hsbn, hwin, hwin, ?_, ⟨id, id⟩, r_ni, r_ai,
     r_ni, r_ai, r_lk, r_lk, rfl, rfl, rfl, hin_or.imp id And.right,
     fun _ _ => rfl, fun _ _ => rfl, fun s0 b0 f1 f2 => ⟨s0, b0, f1, f2, rfl⟩, ⟨s, wz, r_ss, r_wz, h263⟩,
     PreservesOutsideRange.refl m sb soff 112, hsbS, fun _ _ => rfl,
@@ -196,7 +196,7 @@ theorem fw_start_slide {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hI3 : ∀ g, g ∉ fwSlW → readIntField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" g =
       readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" g := fun g hg => fw_readInt_congr (hF3 g hg)
   refine ⟨rfl, hlib3, sb, soff, nextIn, nextIn, ai, ai, look, look, r_strm, hsbn, hwin, hwin3, ?_,
-    fun ha => ha.congr_block hsb3, r_ni, r_ai, (readField?_congr_block _ hsb3).trans r_ni,
+    FwAcc.of_eq hsb3, r_ni, r_ai, (readField?_congr_block _ hsb3).trans r_ni,
     (readNatField?_congr_block _ hsb3).trans r_ai, r_lk, r3_lk, rfl, rfl, rfl,
     hin_or.imp id And.right,
     fun fld _ => readField?_congr_block _ hsb3,

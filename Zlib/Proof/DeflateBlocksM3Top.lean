@@ -30,7 +30,7 @@ theorem dbM3_post_of_O {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rcases hF with ⟨⟨_, _, sPtr, flush, strmPtr, sb, soff, dw, nI, nI', nO, nO', aI, aI', aO, aO',
       look', mav', pend', r, hargs, _, _, hret, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _, _, _, _, _,
-      hr1, _⟩, _⟩
+      _, hr1, _⟩, _⟩
   rw [ha] at hargs
   have e := eq_of_heq (Val.int.inj (List.cons.inj (List.cons.inj hargs).2).1).2
   rw [hr] at hret
@@ -52,14 +52,16 @@ noncomputable def dbM3_convPost {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     (h21 : ∀ m os args rv m' os', Post2 m os args rv m' os' → Post1 m os args rv m' os') :
     FrozenCallSpec prog cfg ext fn Pre Post2 :=
   dbA1_FrozenCallSpec_convert f (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hpo => h12 _ _ _ _ _ _ hpo)
-    (fun {_ _ _ _ bs} hs hp => by
-      have hm := f.spec.pre_mono bs hs.next_le hs.abs_clean hs.agree hs.lt_next hs.is_stack
+    (fun {mc m os args bs} hs hp => by
+      have hm := f.spec.pre_mono (m_clean := mc) (m := m) (os := os) (args := args) bs hs.next_le hs.abs_clean hs.agree hs.lt_next hs.is_stack
       rw [f.pre_eq] at hm; exact hm hp)
-    (fun {_ _ _ _ _ _ _ bs} hs hp hpo => by
-      have hm := f.spec.post_stack bs hs.next_le hs.abs_clean hs.agree hs.lt_next hs.is_stack
+    (fun {mc m m' os os' args rv bs} hs hp hpo => by
+      have hm := f.spec.post_stack (m_clean := mc) (m := m) (m' := m') (os := os) (os' := os') (args := args)
+        (rv := rv) bs hs.next_le hs.abs_clean hs.agree hs.lt_next hs.is_stack
       rw [f.pre_eq, f.post_eq] at hm; exact hm hp (h21 _ _ _ _ _ _ hpo))
-    (fun {_ _ _ _ _ _ _ bs} hs hp hpo => by
-      have hm := f.spec.post_drop bs hs.next_le hs.abs_clean hs.agree hs.lt_next hs.is_stack
+    (fun {mc m ma os os' args rv bs} hs hp hpo => by
+      have hm := f.spec.post_drop (m_clean := mc) (m := m) (m_after := ma) (os := os) (os' := os') (args := args)
+        (rv := rv) bs hs.next_le hs.abs_clean hs.agree hs.lt_next hs.is_stack
       rw [f.pre_eq, f.post_eq] at hm; exact h12 _ _ _ _ _ _ (hm hp (h21 _ _ _ _ _ _ hpo)))
 
 noncomputable def dbM3_ofO {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}
