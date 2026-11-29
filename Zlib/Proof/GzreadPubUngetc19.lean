@@ -17,6 +17,40 @@ theorem gzrp_coerce_gz_error_m3 {m : Mem} (gzBid sb : BlockId) {stateTy : CTy} :
     Sem.ofIntCast, IntKind.signed, IntKind.bits, List.map, List.zip, List.length]
   simp only [beq_self_eq_true, Bool.false_eq_true, ↓reduceIte, bind, Option.bind]; rfl
 
+/-- `gz_error` does not touch `skip` (its writes are in `[120, 136)`). -/
+theorem gzrp_errCore_skip_eq {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
+    {m : Mem} {os : OSState} {m' : Mem} {os' : OSState} {gz : BlockId} {ev : BitVec 32} {msgArg rv : Val}
+    {blk : Block}
+    (hpo : GzErrorCorePost prog gEnv m0 os0 m os [.ptr gz 0, .int .i32 ev, msgArg] rv m' os')
+    (hb : m.blocks gz = some blk) (hne : gz ≠ os.errnoBlk)
+    (hmsg : ∀ mb, readField? prog.tags m (.ptr gz 0) "gz_state" "msg" = some (.ptr mb 0) → mb ≠ gz) :
+    readField? prog.tags m' (.ptr gz 0) "gz_state" "skip" = readField? prog.tags m (.ptr gz 0) "gz_state" "skip" := by
+  obtain ⟨_, hos, sP, eV, mA, gzB, pB, mb?, mb'?, hargs, hst, _, heff, _, _, hfr, _⟩ := hpo
+  simp only [List.cons.injEq, and_true] at hargs
+  obtain ⟨rfl, _, rfl⟩ := hargs
+  injection hst with e
+  subst e
+  have hnf : ¬ (mb? = some gz) := fun e => hmsg gz (hfr gz e).1 rfl
+  exact readField?_gz_of_osLocalEffect h heff hb hne hnf (fun _ => rfl)
+    (by gz_schema_field_tac : gzStateSchema.field? "skip" = some _)
+    (fun r hr _ => by simp only [List.mem_singleton] at hr; subst hr; exact Or.inr (Nat.le_refl 120))
+
+/-- The message pointer of a handle is not the handle block. -/
+theorem gzrp_msg_ne_gz {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
+    (hinv : GzStateInvBase tP cX cI tags gEnv m gw) :
+    ∀ mb, readField? tags m (.ptr gw.gzBid 0) "gz_state" "msg" = some (.ptr mb 0) → mb ≠ gw.gzBid := by
+  intro mb hmf he
+  have hnd := hinv.1
+  rcases hinv with ⟨_, _, _, hmsg, _⟩
+  cases hm : gw.msg? with
+  | none => rw [hm] at hmsg; rw [hmsg] at hmf; cases hmf
+  | some mb' =>
+    rw [hm] at hmsg
+    obtain ⟨_, _, _, hmf'⟩ := hmsg
+    rw [hmf'] at hmf; injection hmf with e; injection e with e; subst e; subst he
+    simp only [GzWitness.ownedList, hm] at hnd
+    exact (List.nodup_cons.mp hnd).1 (by simp)
+
 /-- One more read step (no extra writes, same OS state) keeps a reached state. -/
 theorem gzrp_USt_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {gw : GzWitness} {m1 : Mem} {os1 : OSState} {gw1 : GzWitness} {m2 : Mem} {gw2 : GzWitness}
@@ -36,7 +70,7 @@ theorem gzrp_ungetc_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     (HE : ∀ m1 os1 args, (strict = true → os1.readBudget.isSome = true) → GzErrorCorePre prog gEnv m0 os0 m1 os1 args →
       cE.pre m1 os1 args ∧ ∀ rv m2 os2, cE.post m1 os1 args rv m2 os2 → GzErrorCorePost prog gEnv m0 os0 m1 os1 args rv m2 os2) :
     GzrpUngetcFullHyp prog gEnv m0 os0 strict contracts := by
-  intro m os cb gw K m1 os1 gw1 hc0 hgw hmode St hbud sz hsz hsz0 hhv hk
+  intro m os cb gw K m1 os1 gw1 hc0 hgw hmode St hbud sz hsz hsz0 hhv hsk hk
   have hg1 : gw1.gzBid = gw.gzBid := St.2.2.2.1
   obtain ⟨hblk, hpath, ⟨err, herr⟩, _, _⟩ := gzrp_ungetc_fields St.2.2.1
   rw [hg1] at hblk hpath herr
@@ -45,6 +79,7 @@ theorem gzrp_ungetc_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
   have hsat := (gzState_to_structAt_empty h hblk hpath).withField
     (by gz_schema_field_tac : gzStateSchema.field? "err" = some _) herv
   have HG : ∀ K' : ContPost, (∀ m'' gw3, GzrpUSt prog gEnv m0 os0 m os gw m'' os1 gw3 →
+      readIntField? prog.tags m'' (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
       K'.normal { regs := gzrpURegs gw.gzBid (.int .i32 cb), stack := [], mem := m'', os := os1 }) →
       vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K'
         { regs := gzrpURegs gw.gzBid (.int .i32 cb), stack := [], mem := m1, os := os1 }
@@ -81,19 +116,32 @@ theorem gzrp_ungetc_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     try dsimp only
     have hpoE := hk2 rv2 m'' os'' hpo2
     rw [← hg1] at hpoE
+    have hgzmem : gw1.gzBid ∈ gw1.ownedList := by simp [GzWitness.ownedList]
+    obtain ⟨gzb, hgzb, _⟩ := St.2.2.1.owned_heap _ hgzmem
+    have hS := hro.2.1 gw1.gzBid (lt_nextBlock_of_some hgzb)
+    have hne : gw1.gzBid ≠ os1.errnoBlk := by
+      rw [St.1.1.2.2.errnoBlkEq]; exact (St.1.2.2.2.1 _ hgzmem).2
+    have e := gzrp_errCore_skip_eq h hpoE (hS.trans hgzb) hne
+      (fun mb hmb => gzrp_msg_ne_gz St.2.2.1 mb ((readField?_congr_block prog.tags hS).symm.trans hmb))
+    have hskm : readIntField? prog.tags m'' (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 := by
+      have hsk' := hsk
+      rw [← hg1] at hsk' ⊢
+      unfold readIntField? at hsk' ⊢
+      rw [e, readField?_congr_block prog.tags hS]; exact hsk'
     obtain ⟨gw3, hos, F, hp, hh⟩ := gzra_gzErrorStr_step h (s := "out of room to push characters") (by decide)
       (by decide) (ev := BitVec.ofInt 32 (-3)) (by decide) St.1 (by decide) sb hle base hpoE
     subst hos
-    exact HK m'' gw3 (gzrp_USt_step hgw St F (GzStateInvBase.tighten St.2.2.1 F.1.2.2.2.2.1 hp hh))
-  have HRet : ∀ (K' : ContPost) m'' gw3, GzrpUSt prog gEnv m0 os0 m os gw m'' os1 gw3 → K'.onReturn = K.onReturn →
+    exact HK m'' gw3 (gzrp_USt_step hgw St F (GzStateInvBase.tighten St.2.2.1 F.1.2.2.2.2.1 hp hh)) hskm
+  have HRet : ∀ (K' : ContPost) m'' gw3, GzrpUSt prog gEnv m0 os0 m os gw m'' os1 gw3 →
+      readIntField? prog.tags m'' (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 → K'.onReturn = K.onReturn →
       vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K'
         { regs := gzrpURegs gw.gzBid (.int .i32 cb), stack := [], mem := m'', os := os1 }
-        [.returnStmt (some (CExpr.unary UnOp.neg (CExpr.lit 1)))] := fun K' m'' gw3 St3 hK' => by
+        [.returnStmt (some (CExpr.unary UnOp.neg (CExpr.lit 1)))] := fun K' m'' gw3 St3 hsk3 hK' => by
     rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk]
     refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
     simp only [SymState.exitFn_of_stack_nil]
     rw [hK', hk]
-    exact gzrp_ungetc_retSt hgw hmode St3 _
+    exact gzrp_ungetc_retSt hgw hmode St3 _ (fun _ => gzrp_rest_of_skip0 hsk3)
   unfold gzrpUThn7 gzrpUngetcTail
   dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc, gzrpUCfg]
   simp only [List.drop]
@@ -107,7 +155,7 @@ theorem gzrp_ungetc_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
   have h5 : (BitVec.ofInt 32 (-5)).toInt = -5 := by decide
   rw [h0]
   refine gzra_vcBranch_ite (fun c1 => ?_) (fun c1 => ?_)
-  · exact vcBranch_int_ne_zero (by decide) (HG _ (fun m'' gw3 St3 => by refine HRet _ m'' gw3 St3 ?_; rfl))
+  · exact vcBranch_int_ne_zero (by decide) (HG _ (fun m'' gw3 St3 hs3 => by refine HRet _ m'' gw3 St3 hs3 ?_; rfl))
   · rw [vcExprR_binary_mk]
     refine vcExprR_arrow_gzState h rfl (by decide) hsat (by gz_schema_field_tac : gzStateSchema.field? "err" = some _)
       (by decide) (fun _ hp => by cases hp) (by vc_field_vals_tac) ?_
@@ -115,7 +163,7 @@ theorem gzrp_ungetc_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (
     refine vcBinary_i32_eq ?_
     rw [gzra_toInt32 he1 he2, h5]
     refine gzra_vcBranch_ite (fun c2 => ?_) (fun c2 => ?_)
-    · exact vcBranch_int_ne_zero (by decide) (HG _ (fun m'' gw3 St3 => by refine HRet _ m'' gw3 St3 ?_; rfl))
-    · exact vcBranch_int_eq_zero rfl (by refine HRet _ m1 gw1 St ?_; rfl)
+    · exact vcBranch_int_ne_zero (by decide) (HG _ (fun m'' gw3 St3 hs3 => by refine HRet _ m'' gw3 St3 hs3 ?_; rfl))
+    · exact vcBranch_int_eq_zero rfl (by refine HRet _ m1 gw1 St hsk ?_; rfl)
 
 end Zlib.Proof.GzreadPub

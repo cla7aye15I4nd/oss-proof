@@ -267,7 +267,7 @@ theorem dmGzElseFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hgi9 : readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "gzindex" = some 0 := by
     unfold readNatField?; rw [hTs _ (by decide), hr8]; rfl
   refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha' hi' hg _ _ _ _ _ _ _ _ => ?_, hinv9, hxB, hlf9,
-      hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2⟩, by rw [hs9]; decide,
+      hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, by rw [hs9]; decide,
       fun hh => by rcases hh with e | e | e <;> (rw [hs9] at e; injection e with e'; exact absurd e' (by decide)),
       fun _ => dmg_hdr_tr hhdrm ((hTF _ (by decide) (by decide) (by decide))) (hZF _ (by decide))
         (by unfold readNatField?; rw [hZF _ (by decide)]) (fun owned' b hown' hnb hbs hsm => ?_)

@@ -43,6 +43,34 @@ returned as 1 (358) and line 410 restores `a2 − len ≤ size` before the retur
 `gzsetparams`); the loose bound is needed only for `gz_comp`'s / `gz_vacate`'s internal pre (lines 405-410).
 `hW3` is kept exactly (`GzwwW3`, `GzwriteWrW3.lean`).  Confirmed by the lower agent (coordinator, round 3).
 
+## Hand-off, round 6 (supersedes rounds 1-5 where they differ)
+Bundle: `frozenGzwriteSpecsR6 h userExt hInit2 D R DP hLFO hFin HPT HWr HL hVP hCW hgzprintf` (`GzwriteApiTop5`).
+`hW3` and `hW10` are gone.
+* `hW10`: `gzwa_zlibInvGap` (from `ZlibInv.strerrorApart` and `ZlibInv.gzWriteRest`).
+* `GzwaPre` carries the rest point `GzwaRest` (a copy of `GzWriteRest`), and `GzwaPost` re-establishes it at every
+  public return.
+* Inside `gz_write`, `hW3` is replaced by `GzwwTight` threaded through `GzwwRest4Hyp` / `Rest5Hyp` / `Rest6Hyp` /
+  `GzwwBranchHyp`.  It comes from `GzWritePreT` at entry, and from `avail_in = 0` after a successful
+  `gz_init` / `gz_zero` (`gzww_tight_of_avail0`).
+* Public callers build `GzWritePreT` from the rest point (`gzwa_preT_of_rest`).
+* Named obligations left:
+  - `HWr : GzwaWriteRestHyp`: `gz_write` ends at a rest point.  Plausible: the large path resets
+    `next_in = in` with `avail_in = 0`, and the small path keeps `o + a ≤ size`.  It needs rest facts on
+    `gz_comp`'s post.
+  - `HL : GzwaLowerRest`: rest points after `gz_zero` and after `gz_comp` with `size = 0`.  The corrected lower
+    posts do not carry them.
+  - `HPT : GzwaFrozenWriteTightHyp` (W21): the frozen `gz_write` field's pre `GzWritePre` lacks the rest point.
+    It is not derivable, because `GzwwW3` is false.  The frozen field should take `GzWritePre ∧ GzWriteRest`.
+* `gzclose_w`: `GzwriteApiCloseW2` / `W3` hold the write copies of the `gzclose_r` closing lemmas.
+  - `gzwa_zlibInv_remove_gz`.
+  - `GzwaCloseWPostC`: the effect restricted to `gw.ownedList` and `errno`.
+  - The frame lemmas.
+  - `gzwaCloseWSpecC`, `gzwa_gzclose_w_safeC`.
+  - `gzwa_gzclose_w_closed`, modulo the named tail `GzwaCloseWTailHypC`.
+  As on the read side, the frozen `hCW` field (frozen post, open drop obligation) stays a parameter.
+* Setparams uses `HL.1` (`gz_zero`) and `HL.2` (`gz_comp`, `size = 0`); gzflush uses `HL`; gzputc uses `HL.1`
+  and `HWr`.
+
 ## Hand-off, round 5 (supersedes rounds 1-4 where they differ)
 Bundle: `frozenGzwriteSpecsR5 h userExt hInit2 D R DP hLFO hFin hW3 hW10 hVP hCW hgzprintf` (`GzwriteApiTop5`).
 * `gzsetparams` is closed: `gzwaSetpSpecC h userExt Zc Cc DP`.

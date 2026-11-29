@@ -94,6 +94,7 @@ def GzrpUngetcFullHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (str
     (strict = true → os1.readBudget.isSome = true) →
     ∀ sz, readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0 →
     readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" "have" = some (2 * sz) →
+    readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
     K.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os
       [.int .i32 cb, .ptr gw.gzBid 0]).onReturn →
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K
@@ -110,6 +111,7 @@ def GzrpUngetcTail8Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (st
     (strict = true → os1.readBudget.isSome = true) →
     ∀ sz xh, readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0 →
     readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" "have" = some xh → xh ≠ 0 → xh ≠ 2 * sz →
+    readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os
       [.int .i32 cb, .ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
@@ -120,7 +122,7 @@ theorem gzrp_ungetc_tail7 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     (HF : GzrpUngetcFullHyp prog gEnv m0 os0 strict contracts)
     (H8 : GzrpUngetcTail8Hyp prog gEnv m0 os0 strict contracts) :
     GzrpUngetcTail7Hyp prog gEnv m0 os0 strict contracts := by
-  intro m os cb gw k m1 os1 gw1 hc0 hgw hmode St hpos hbud hne0 hk
+  intro m os cb gw k m1 os1 gw1 hc0 hgw hmode St hpos hbud hne0 hsk hk
   have hg1 := St.2.2.2.1
   obtain ⟨hblk, hpath, _, _, ⟨sz, hsz⟩⟩ := gzrp_ungetc_fields St.2.2.1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, xh, _, _, _, f3, f4, _, _, _, _, _, _, _, f12, _, _, _,
@@ -135,8 +137,8 @@ theorem gzrp_ungetc_tail7 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   dsimp only [annotateCStmt, annotateCStmtAux, annotateCStmtListAux, gzreadTU_fn_gzungetc, gzrpUCfg] at HF' H8' ⊢
   simp only [List.drop] at HF' H8' ⊢
   rw [vcStmtListGen_cons_mk]
-  refine gzrp_ungetc_if7 h hblk hpath f12 hsz hsz31 (fun hx => ?_) (fun hx => H8' hx hk)
+  refine gzrp_ungetc_if7 h hblk hpath f12 hsz hsz31 (fun hx => ?_) (fun hx => H8' hx hsk hk)
   subst hx
-  exact HF' _ m1 os1 gw1 hc0 hgw hmode St hbud sz hsz (hpos sz hsz) f12 hk
+  exact HF' _ m1 os1 gw1 hc0 hgw hmode St hbud sz hsz (hpos sz hsz) f12 hsk hk
 
 end Zlib.Proof.GzreadPub

@@ -284,5 +284,5 @@ theorem dmGzHThen_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hs4 : readIntField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "status" = some 103 :=
     (hT4I _ (by decide)).trans hs
   refine ⟨m4, ⟨dmg_mid_step hmid hinv3 Fwr3 Fin3 hgz3 hstep4 hinv4 hx4
-    ((hT4I _ (by decide)).trans hmid.2.2.2.2.1) (by rw [hs4]; decide), hs4, fun h4 => absurd h4 (by decide),
+    ((hT4I _ (by decide)).trans hmid.2.2.2.2.1) (by rw [hs4]; decide) ((hT4N _ (by decide)).trans hsym0), hs4, fun h4 => absurd h4 (by decide),
     fun hg => absurd hg hgz3, (hT4N _ (by decide)).trans hsym0, hpo4⟩, by simp [dmS, dmRegs3, SymState.exitBlock]⟩

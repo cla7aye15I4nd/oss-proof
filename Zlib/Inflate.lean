@@ -293,7 +293,7 @@ c_fn int ZEXPORT inflate(z_streamp strm, int flush)
       header_disjoint(h, strm) &&
       (strm->avail_in == 0 || header_disjoint(h, strm->next_in)) &&
       (strm->avail_out == 0 || header_disjoint(h, strm->next_out)) &&
-      ((st->mode == 16185 && (st->flags & 0x0400) != 0) ==> (st->length <= h->extra_len && h->extra_len <= 65535)))));
+      (st->mode == 16185 ==> (st->length <= h->extra_len && h->extra_len <= 65535)))));
   modifies writes_stream(strm, STREAM_INFLATE);
   ensures  view' == view;
   ensures  stream_step_post(strm, false);

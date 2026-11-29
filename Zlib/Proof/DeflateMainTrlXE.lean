@@ -37,7 +37,7 @@ theorem dmtXE_of {prog : Prog} {gEnv : Env} {m3 m' : Mem} {sb : BlockId} {soff :
         readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "strstart" = some ss ∧ bs < ss) :
     DeflateMain.DeflateXExtra prog gEnv m3 [.ptr sb soff, .int .i32 flush] (.int .i32 r) m' := by
   refine ⟨fun sb2 soff2 fl r2 dw2 aO' ha _ _ hi h1 h2 => ?_, fun sb2 soff2 fl r2 dw2 ha _ _ hf hi => ?_,
-    fun sb2 soff2 fl r2 dw2 sn ha _ _ hi h1 h2 => ?_⟩
+    fun r2 _ _ sb2 soff2 fl dw2 sn ha hi h1 h2 => ?_⟩
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv3 hi; subst e
     exact hLF aO' h1 h2

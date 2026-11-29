@@ -540,7 +540,8 @@ def Loop64Inv (prog : Prog) (s0 : SymState) (n : Nat) (s : SymState) : Prop :=
     8 * (inPos : Int) - (bits : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) ∧
     MemMutRange s0.mem s.mem b.ob b.outOff0.toInt.toNat b.outCap ∧
     CursorBuf s.mem b.ob b.begPos outPos b.outCap ∧
-    Loop64RegsAgree b rv inPos outPos bits hold8
+    Loop64RegsAgree b rv inPos outPos bits hold8 ∧
+    (outPos = b.outOff0.toInt.toNat → s.mem.blocks b.ob = s0.mem.blocks b.ob)
 
 def Dolen8Inv (prog : Prog) (s0 : SymState) (n : Nat) (s : SymState) : Prop :=
   ∃ (b : Loop64Base prog s0) (rv : InffastRegs) (inPos outPos bits hold8 idx : Nat) (hereOff : Int64),
@@ -556,7 +557,8 @@ def Dolen8Inv (prog : Prog) (s0 : SymState) (n : Nat) (s : SymState) : Prop :=
     8 * (inPos : Int) - (bits : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) ∧
     MemMutRange s0.mem s.mem b.ob b.outOff0.toInt.toNat b.outCap ∧
     CursorBuf s.mem b.ob b.begPos outPos b.outCap ∧
-    Loop64RegsAgree b rv inPos outPos bits hold8
+    Loop64RegsAgree b rv inPos outPos bits hold8 ∧
+    (outPos = b.outOff0.toInt.toNat → s.mem.blocks b.ob = s0.mem.blocks b.ob)
 
 def Dodist8Inv (prog : Prog) (s0 : SymState) (n : Nat) (s : SymState) : Prop :=
   ∃ (b : Loop64Base prog s0) (rv : InffastRegs) (inPos outPos bits hold8 len idx : Nat) (hereOff : Int64),
@@ -574,7 +576,8 @@ def Dodist8Inv (prog : Prog) (s0 : SymState) (n : Nat) (s : SymState) : Prop :=
     8 * (inPos : Int) - (bits : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 1 ∧
     MemMutRange s0.mem s.mem b.ob b.outOff0.toInt.toNat b.outCap ∧
     CursorBuf s.mem b.ob b.begPos outPos b.outCap ∧
-    Loop64RegsAgree b rv inPos outPos bits hold8
+    Loop64RegsAgree b rv inPos outPos bits hold8 ∧
+    (outPos = b.outOff0.toInt.toNat → s.mem.blocks b.ob = s0.mem.blocks b.ob)
 
 def Loop64Done (prog : Prog) (s0 s : SymState) : Prop :=
   ∃ (b : Loop64Base prog s0) (rv : InffastRegs) (inPos outPos bits hold8 mode : Nat)
@@ -600,7 +603,8 @@ def Loop64Done (prog : Prog) (s0 s : SymState) : Prop :=
     stateVals "sane" = some (.int .i32 1) ∧
     CursorBuf s.mem b.ob b.begPos outPos b.outCap ∧
     Loop64RegsAgree b rv inPos outPos bits hold8 ∧
-    (mode = 16200 → MemMutRange s0.mem s.mem b.ob b.outOff0.toInt.toNat b.outCap)
+    (mode = 16200 → MemMutRange s0.mem s.mem b.ob b.outOff0.toInt.toNat b.outCap) ∧
+    (outPos = b.outOff0.toInt.toNat → s.mem.blocks b.ob = s0.mem.blocks b.ob)
 
 theorem InffastRegs.lookup_BAD (rv : InffastRegs) : rv.toEnv.lookup "BAD" = none := rfl
 theorem InffastRegs.lookup_TYPE (rv : InffastRegs) : rv.toEnv.lookup "TYPE" = none := rfl
@@ -1386,7 +1390,7 @@ theorem inflate_fast_copy_window64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {o
       (∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
         bmsg ≠ b.ob ∧ bmsg ≠ b.sb ∧ bmsg ≠ b.stBid ∧ CString m' msg ∧
         ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) →
-      CursorBuf m' b.ob b.begPos outPos b.outCap →
+      CursorBuf m' b.ob b.begPos outPos b.outCap → m'.blocks b.ob = m.blocks b.ob →
       k.onBreak ⟨({ rv with op := .int .u32 (BitVec.ofNat IntKind.u32.bits op_brk) } : InffastRegs).toEnv,
         [], m', os⟩) :
     vcStmtListGen true prog zlibPointerConfig (inffastCallSpecs h userExt).toContracts prog.globalEnv retTy k
@@ -1490,12 +1494,13 @@ theorem inflate_fast_copy_window64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {o
               (b.hstrm0.lt_nextBlock) (b.hout0_buf.lt_nextBlock) (b.hstate0.lt_nextBlock)
               b.hsb_st b.hob_sb.symm b.hob_st.symm hob0_some hmut_ob hcb
               b.hstrm0 b.hstrm0_state b.hstate0 b.hstate0_sane hrv_strm rfl ?_
-            intro m' strmVals' stateVals' hm' heff' hstrm' hst_st' hstate' hmode' hsane' hmsg' hcb' _
+            intro m' strmVals' stateVals' hm' heff' hstrm' hst_st' hstate' hmode' hsane' hmsg' hcb' hpres'
             simp only [symState_exitBlock_mk, InffastRegs.toEnv, List.length_cons,
               List.length_nil, Nat.sub_self, List.drop_zero, List.take_zero, List.map_nil,
               freeStack_nil]
             rw [← hrv_whave, ← hrv_state]
             exact hk_brk m' strmVals' stateVals' op1 hm' heff' hstrm' hst_st' hstate' hmode' hsane' hmsg' hcb'
+              (hpres' b.ob b.hob_sb b.hob_st (by rcases hcb with ⟨blk, hb, _⟩; simp [hb]))
           · intro h0; exfalso; exact h0 (by decide : (1 : BitVec IntKind.i32.bits) ≠ 0)
         · intro hbad; exfalso; exact hbad (by decide)
       · have hle_wh : ¬ (((BitVec.ofNat IntKind.u32.bits op1).toNat : Int) >

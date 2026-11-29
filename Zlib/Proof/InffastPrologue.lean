@@ -1262,6 +1262,7 @@ theorem inflate_fast_prologue_tail_vc {ctx : InffastCtx} (init : InffastInitStat
       rw [h0, Int.toNat_of_nonneg ctx.hinOff0_nonneg]; omega
     hmode := Or.inl rfl
     hmsg_ok := ⟨(fun h => nomatch h), fun _ => rfl⟩
+    hob_same := fun _ => rfl
     hstrm := init.hstrm
     hstrm_state := init.hstrm_state
     hstate := init.hstate

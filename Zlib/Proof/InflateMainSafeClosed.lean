@@ -8,7 +8,7 @@ import Zlib.Proof.InffastFrozen
 
 `inflateStateCheck` (`InflateReset.inflateStateCheckSpec`), `updatewindow`
 (`InflateDict.updatewindow_frozenSpec`), `inflate_fixed` / `inflate_table` (`frozenInftreesSpecs`),
-`inflate_fast` (`inffastFrozenSpecs`).  Remaining inputs: `IfOpenGaps` (`gS`, `dict`, `arms.g8`), `IfInvGap`
+`inflate_fast` (`inffastFrozenSpecs`).  Remaining inputs: `IfOpenGaps` (`arms.g31`), `IfInvGap`
 (G56).
 -/
 
@@ -16,10 +16,8 @@ import Zlib.Proof.InffastFrozen
 
 | hypothesis | content | discharged by |
 |---|---|---|
-| `hgaps.gS` | `IfMsgStrE`, accumulators, `head`, out block unchanged on the restored loop states | G29b (`IfMsgStr`: literal C strings, see `InflateMainMsgLit.vc_bad_msgS`) and G31 (loop-invariant clause `StreamAccumulatorsInit mIn → StreamAccumulatorsInit m`, out block) — Phase 2 |
-| `hgaps.dict` | `HdDictGap`: `IfMsgStr`, accumulators, out block at the `Z_NEED_DICT` return | same as `gS` (G29b / G31) |
-| `hgaps.arms.g8` | `LnG8` (`inflate_fast` post facts) | G8 — Phase 2 |
-| `IfInvGap` | G56: mode EXTRA ⇒ `flags` non-negative | `InflateStateInv` clause — Phase 2 |
+| `hgaps.arms.g31` | `Len.LnG31` (`inflate_fast`: `avail_out` unchanged ⇒ output block unchanged) | the frozen `FrozenInflateFastPost` clause (final spec merge) |
+| `IfInvGap` | the contract's `EXTRA` clause read through `flags` (vacuous for negative `flags`) | the corrected contract line `st->mode == 16185 ==> …` (final spec merge; `ifs_pre` then calls `hx 16185 hmd rfl`) |
 -/
 
 namespace Zlib.Proof.InflateMain

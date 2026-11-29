@@ -31,6 +31,7 @@ def GzrpUngetcTail5Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (st
     GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1 →
     (∀ sz, readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0) →
     (strict = true → os1.readBudget.isSome = true) →
+    readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os [cv, .ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := gzrpURegs gw.gzBid cv, stack := [], mem := m1, os := os1 } ((gzrpUngetcTail strict).drop 4)
@@ -71,7 +72,7 @@ theorem gzrp_ungetc_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     (by decide) (fun _ hp => by cases hp) (by vc_field_vals_tac) ?_
   by_cases hz : sk = 0
   · subst hz
-    exact vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl (H5' m1 os1 gw1 hcv hgw hmode St hpos hbud hk))
+    exact vcBranch_int_eq_zero rfl (vcBranch_int_eq_zero rfl (H5' m1 os1 gw1 hcv hgw hmode St hpos hbud hsk hk))
   · refine vcBranch_int_ne_zero (fun he => hz ?_) ?_
     · have := congrArg BitVec.toInt he
       have e : (BitVec.ofInt IntKind.i64.bits sk).toInt = sk := by
@@ -98,7 +99,7 @@ theorem gzrp_ungetc_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     have hcohSz := (HS _ _ _ hbud hpS).2 rv m2 os2 hpo
     have hcoh := hcohSz.1
     have hszOK := (hcohSz.2 gw.gzBid rfl).1
-    obtain ⟨r, gw2, hrv, _, hinvI, _, hb1', hb2', F⟩ := hcoh gw1 (by rw [hg1]) St.1
+    obtain ⟨r, gw2, hrv, hr01, hinvI, hsk0, hb1', hb2', F⟩ := hcoh gw1 (by rw [hg1]) St.1
     subst hrv
     have hg2 : gw2.gzBid = gw.gzBid := F.1.2.2.1.trans hg1
     have St2 : GzrpUSt prog gEnv m0 os0 m os gw m2 os2 gw2 := by
@@ -120,12 +121,16 @@ theorem gzrp_ungetc_tail4 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
       simp only [SymState.exitFn_of_stack_nil]
       rw [hk]
-      exact gzrp_ungetc_retSt hgw hmode St2 _
+      refine gzrp_ungetc_retSt hgw hmode St2 _ (fun _ => ?_)
+      have := gzrp_rest_after_skip (gw := gw1) St.1 (by rw [hg1]; exact hcohSz)
+      rw [hg1] at this; exact this
     · refine vcBranch_int_eq_zero (by
         split
         · rename_i hc'; exact absurd ((of_decide_eq_true hc').trans hm1) hr
         · rfl) (vcBranch_int_eq_zero rfl ?_)
-      refine H5' m2 os2 gw2 hcv hgw hmode St2 (fun sz hs => ?_) (fun hs => hb2' (hbud hs)) hk
+      have hsk2 : readIntField? prog.tags m2 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 := by
+        have := hsk0 (hr01.resolve_right hr); rw [hg2] at this; exact this
+      refine H5' m2 os2 gw2 hcv hgw hmode St2 (fun sz hs => ?_) (fun hs => hb2' (hbud hs)) hsk2 hk
       rw [← hg1] at hs
       rw [← hg1] at hszOK
       rcases hszOK with e | e

@@ -189,7 +189,7 @@ theorem dmGzFlushPure_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         hinvB, hxB, hlfB, hmid.2.2.2.2.2.1, fun h6' => by
           rw [hsB] at h6'; injection h6' with e
           rcases (show i = 2 ∨ i = 3 by omega) with rfl | rfl <;> exact absurd e (by decide),
-        hmid.2.2.2.2.2.2.2⟩, hsB, hhdrB,
+        hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, hsB, hhdrB,
         fun hg' _ _ _ _ _ _ _ => (by rw [hgz3] at hg'; injection hg' with e; cases e),
         by unfold readNatField?; rw [hTBm "sym_next" (by decide)]; exact hi.2.2.2.2.1, hpoB ep⟩
     -- the header string

@@ -776,7 +776,9 @@ def FrozenInflateFastPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (fun _ => False) (fun _ => False) (fun _ => False) ∧
     (readNatField? prog.tags m' (.ptr stBid 0) "inflate_state" "mode" = some 16209 →
       ∃ mb blk, readField? prog.tags m' (.ptr sb soff) "z_stream_s" "msg" = some (.ptr mb 0) ∧
-        m'.blocks mb = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ (m.blocks mb).isNone = true)
+        m'.blocks mb = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ (m.blocks mb).isNone = true) ∧
+    (readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut →
+      m'.blocks ob = m.blocks ob)
 
 /-- Concrete frozen verification bundle for `Zlib.Inffast` (`load64`, `copy_back`,
 `inflate_fast`) and its Stage-3 `InffastSpecs` projection.

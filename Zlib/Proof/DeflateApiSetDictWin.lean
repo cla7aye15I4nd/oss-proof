@@ -628,7 +628,8 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     StructAt prog.tags m4 sb soff zStreamSchema true
       ((FieldVals.empty.set "avail_in" (.int .u32 dlen')).set "next_in" (.ptr dictB dictOff')) →
     FillWindowPre prog gEnv m0 os0 m4 os [.ptr dw.stBid 0] ∧
-      DeflateWindowInv prog.tags gEnv m4 (.ptr sb soff) dw := by
+      DeflateWindowInv prog.tags gEnv m4 (.ptr sb soff) dw ∧
+      TypedCell prog.tags m4 (.ptr sb soff) (.structTy "z_stream_s") := by
   intro mc os sb soff dw dictB dictOff dlen w mR m1 m2 m3 dictOff' dlen' wsize hsize hlib htc hdw hsb_not _ _
     hti hrd hdisj hw hg hro hmut1 hadl1 hmut2 hsS2 hws hhs hover mA m4 hmA hm4 hs4
   have hok_s := zStreamLayoutOK_of_init h
@@ -884,7 +885,7 @@ theorem dapiW_sdWinInv2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hlibA := dapiW_lib_mut hlib3 hmA hsb3 (hm1.2.2.1.trans hsrw)
   have hlib4 := dapiW_lib_mut hlibA hm4 hsbA (hmA'.2.2.1.trans (hm1.2.2.1.trans hsrw))
   exact ⟨⟨hlib4, .ptr dw.stBid 0, .ptr sb soff, sb, soff, dw, .ptr dictB dictOff', dlen'.toNat, 0, rfl, rfl, rfl,
-    htc4, hwin4, hti4, hsb_not, hlk4, by decide, hni4, hai4, Or.inr ⟨hrd4, hdisj4⟩⟩, hwin4⟩
+    htc4, hwin4, hti4, hsb_not, hlk4, by decide, hni4, hai4, Or.inr ⟨hrd4, hdisj4⟩⟩, hwin4, htc4⟩
 
 theorem dapiW_sdWinInv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) :

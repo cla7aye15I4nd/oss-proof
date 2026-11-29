@@ -1,16 +1,16 @@
 import Zlib.Proof.GzwriteApiCloseW
-import Zlib.Proof.GzreadPubCloseR9
+import Zlib.Proof.GzwriteApiCloseW1
 
 /-! # `gzclose_w`: the corrected post and the handle removal (`Zlib.Proof.GzwriteApiCloseW2`)
 
 Write-mode copies of the `gzclose_r` closing lemmas (`GzreadPubCloseR3` / `R9`, used read-only):
 `gzwa_zlibInv_remove_gz` (`ZlibInv` with the closed handle removed; witness uniqueness by `gzWitness_eq_of_inv`),
-`gzwa_closeW_final` (the frozen post from the accumulated effect `GzrpEff gw`, every block of `gw` gone),
+`gzwa_closeW_final` (the frozen post from the accumulated effect `GzwaCwEff gw`, every block of `gw` gone),
 `GzwaCloseWPostC` (the frozen post with the effect restricted to `gw.ownedList` and `errno`),
 `gzwa_closeW_finalC`, `gzwa_closeW_noopC`, `gzwa_closeWPostC_frozen`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadPub
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -28,7 +28,7 @@ theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     hgw0_own, _⟩ := hInv.lookup_gz hhas
   have e : gw0 = gw := gzWitness_eq_of_inv hgw0_bid hgw0_inv hgw
   subst e
-  obtain ⟨hnd_sflat, hnd_gflat, hdisj_sg⟩ := gzrp_nodup_append_disj hnd_all
+  obtain ⟨hnd_sflat, hnd_gflat, hdisj_sg⟩ := gzwa_cw_nodup_append_disj hnd_all
   let gzWits' := gzWits.filter (fun g => g.gzBid != gw0.gzBid)
   let owned' : BlockSet := fun b => b ∈ allOwnedList streamWits gzWits'
   have hv' : v.closeGz (.ptr gw0.gzBid 0) m' = { v with gzFiles := v.gzFiles.filter (· != gw0.gzBid) } := by
@@ -36,15 +36,15 @@ theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   have hmg' : gzWits'.map GzWitness.gzBid = (v.closeGz (.ptr gw0.gzBid 0) m').gzFiles := by
     rw [hv', ← hmg, List.filter_map]; rfl
   have hnd_gflat' : (gzWits'.flatMap GzWitness.ownedList).Nodup :=
-    gzrp_nodup_flatMap_filter (fun g => g.gzBid != gw0.gzBid) hnd_gflat
+    gzwa_cw_nodup_flatMap_filter (fun g => g.gzBid != gw0.gzBid) hnd_gflat
   have hnd_all' : (allOwnedList streamWits gzWits').Nodup :=
-    gzrp_nodup_append_of_disj hnd_sflat hnd_gflat'
-      (fun x hx1 hx2 => hdisj_sg x hx1 (gzrp_mem_flatMap_filter_ne hx2))
+    gzwa_cw_nodup_append_of_disj hnd_sflat hnd_gflat'
+      (fun x hx1 hx2 => hdisj_sg x hx1 (gzwa_cw_mem_flatMap_filter_ne hx2))
   have hown'_sub : ∀ b, owned' b → owned b := by
     intro b hb
     apply (hown b).mpr
     simp only [owned', allOwnedList, List.mem_append] at hb ⊢
-    exact hb.imp id gzrp_mem_flatMap_filter_ne
+    exact hb.imp id gzwa_cw_mem_flatMap_filter_ne
   have hgw_own : ∀ b ∈ gw0.ownedList, owned b := hgw0_own
   have hm0_ok : ∀ b, (m0.blocks b).isSome = true → b ≠ os0.errnoBlk →
       ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ fr b ∧ (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk) := by
@@ -87,7 +87,7 @@ theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (fun _ => True) (fun g => g.gzBid ≠ gw0.gzBid)
     (fun p hp _ => by
       obtain ⟨hp_inv, hp_not_own, hp_not_win⟩ := hst p hp
-      have hp_ne_err : p.1 ≠ os.errnoBlk := gzrp_stream_ne_errno hInv hp_inv
+      have hp_ne_err : p.1 ≠ os.errnoBlk := gzwa_cw_stream_ne_errno hInv hp_inv
       have hp_no : p.1 ∉ gw0.ownedList := fun hm => hp_not_own (hgw_own _ hm)
       refine ⟨⟨fun ht => (hmod _ (Or.inl ht)).elim hp_no hp_ne_err, fun hm => (hmod _ (Or.inr hm)).elim hp_no hp_ne_err,
           fun hf => hp_no (hfr _ hf), hp_ne_err, fun _ => hstr⟩,
@@ -99,7 +99,7 @@ theorem gzwa_zlibInv_remove_gz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
         (List.mem_flatMap.mpr ⟨gw0, hgw0_mem, hy0⟩)) (hown_ne_err y hyo))
     (fun g hg hne y hy => by
       have hyo : owned y := (hown y).mpr (mem_allOwnedList_of_gz hg hy)
-      exact hunt y hyo (gzrp_gz_owned_disj hnd_gflat hgw0_mem g hg (fun he => hne (he ▸ rfl)) y hy)
+      exact hunt y hyo (gzwa_cw_gz_owned_disj hnd_gflat hgw0_mem g hg (fun he => hne (he ▸ rfl)) y hy)
         (hown_ne_err y hyo))
   have hsw_inv' : ∀ p ∈ streamWits,
       StreamStateInv prog.tags gEnv m' p.1 p.2.kind p.2 ∧ ¬ owned' p.1 ∧
@@ -121,7 +121,7 @@ theorem gzwa_closeW_final {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m' : Mem} {os os' : OSState} {gw : GzWitness} {r : BitVec 32}
     (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153)
-    (E : GzrpEff gw m m' os os') (hgone : ∀ b ∈ gw.ownedList, m'.blocks b = none) :
+    (E : GzwaCwEff gw m m' os os') (hgone : ∀ b ∈ gw.ownedList, m'.blocks b = none) :
     FrozenGzCloseWPost prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 r) m' os' := by
   obtain ⟨mr, mb, al, fr, heff, hmod, hfr, hal, hbud, hstr⟩ := E
   refine ⟨fun v owned file hargs hInv hrdy => ?_, fun v owned file hargs hInv hrdy => ?_⟩
@@ -173,7 +173,7 @@ def GzwaCloseWEff (prog : Prog) (gEnv : Env) (m : Mem) (os : OSState) (file : Va
       os'.strerrorBlk = os.strerrorBlk ∧ os'.readBudget = os.readBudget) ∨
     ∃ gw : GzWitness, file = .ptr gw.gzBid 0 ∧ GzStateInv prog.tags gEnv m gw ∧
       readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 ∧
-      GzrpEff gw m m' os os' ∧ ∀ b ∈ gw.ownedList, m'.blocks b = none
+      GzwaCwEff gw m m' os os' ∧ ∀ b ∈ gw.ownedList, m'.blocks b = none
 
 /-- Corrected `gzclose_w` post: `FrozenGzCloseWPost` with the effect restricted to the closed handle. -/
 def GzwaCloseWPostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -191,7 +191,7 @@ theorem gzwa_closeW_finalC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m' : Mem} {os os' : OSState} {gw : GzWitness} {r : BitVec 32}
     (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153)
-    (E : GzrpEff gw m m' os os') (hgone : ∀ b ∈ gw.ownedList, m'.blocks b = none) :
+    (E : GzwaCwEff gw m m' os os') (hgone : ∀ b ∈ gw.ownedList, m'.blocks b = none) :
     GzwaCloseWPostC prog gEnv m0 os0 m os [.ptr gw.gzBid 0] (.int .i32 r) m' os' :=
   ⟨gzwa_closeW_final hgw hmode E hgone, fun _ _ _ hargs _ _ => by
     simp only [List.cons.injEq, and_true] at hargs

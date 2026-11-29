@@ -67,12 +67,12 @@ theorem gzrp_out_field {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem}
 theorem gzrp_ungetc_empty {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {strict : Bool} {contracts : ContractEnv} :
     GzrpUngetcEmptyHyp prog gEnv m0 os0 strict contracts := by
-  intro m os cb gw K m1 os1 gw1 hc0 hgw hmode St hpos hbud hhv0 hk
+  intro m os cb gw K m1 os1 gw1 hc0 hgw hmode St hpos hbud hhv0 hsk hk
   have hg1 := St.2.2.2.1
   have hinv1 := St.2.2.1
   have hnd := hinv1.1
   have hmode1 : readIntField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "mode" = some 7247 := St.1.2.2.1
-  rw [← hg1] at hpos hhv0
+  rw [← hg1] at hpos hhv0 hsk
   have hok_g := gzStateLayoutOK_of_init h
   have hok_x := gzFileLayoutOK_of_init h
   obtain ⟨hblk1, hpath1, _, _, ⟨sz, hsz⟩⟩ := gzrp_ungetc_fields hinv1
@@ -143,7 +143,7 @@ theorem gzrp_ungetc_empty {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     (hmA.widen (lo' := 0) (hi' := 16) (by decide) (by decide)).trans (hmB.widen (by decide) (by decide))
   refine gzrp_ungetc_suffix h hgw hmode St ?_ hsz hsz0 hout (h' := 1) (o := 2 * sz - 1)
     (Pbv := BitVec.ofInt IntKind.i64.bits xP0) (by simpa using hhv0) (Nat.le_refl _) (by erw [hPbv]; exact f13)
-    (fun _ _ j hj => absurd hj (by omega)) (by omega) hmAB hsxB (by simp) (by simp <;> rfl) (by decide) (by simp)
+    (fun _ _ j hj => absurd hj (by omega)) (by omega) hmAB hsxB (by simp) (by simp <;> rfl) (by decide) (by simp) hsk
   exact hk
 
 end Zlib.Proof.GzreadPub

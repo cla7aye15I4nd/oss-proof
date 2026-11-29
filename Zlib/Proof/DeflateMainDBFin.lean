@@ -159,8 +159,18 @@ def DMDBGapM11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : 
       readNatField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "matches" = some mt →
       (lvl ≠ 0 ∨ mt = 0) → dmM11HeadClause prog.tags m2 dw
 
+/-- Named gap (spec pass, block post): the `sym_next` rest clause after a block function. -/
+def DMBlockSymRest (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ mm os sb soff (flush : BitVec IntKind.i32.bits) dw (r : BitVec IntKind.u32.bits) m1 os1,
+    DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw →
+    FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 r) m1 os1 →
+    ∀ sn, readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn → sn ≠ 0 →
+      ∃ bs ss, readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "block_start" = some bs ∧
+        readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss ∧ bs < ss
+
 theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (g19 : DMDBGap19 B) (gm : DMDBGapM11 B) :
+    {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (g19 : DMDBGap19 B) (gm : DMDBGapM11 B)
+    (gs : DMBlockSymRest prog gEnv m0 os0) :
     DMDBFinDone B := by
   intro m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 E hco h2 hn02 hn1
   have G19 := g19 m mc m3 os sb soff flush st lf dw mm m1 os1 bs m2 E hco h2 hn02 hn1
@@ -168,7 +178,7 @@ theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   obtain ⟨hsbo, hne, hfresh, hsbp3, hwr3, hin3, hrd3, hin3', hao3⟩ := dm_db_m3 E
   obtain ⟨_, hx, f0, f5, _, _, _, _, _, _, _, hrd, hdw, _, hinv3, hd, hguard⟩ := E
   subst hdw
-  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8⟩, hstat, _, hlex⟩ := hd
+  obtain ⟨⟨hpo, hprogG, hinvm, _, hlfm, hidle, h7, h8, _⟩, hstat, _, hlex⟩ := hd
   obtain ⟨hsbpm, hobw, hdO, hdI⟩ := dm_mm_facts hpo hinv3 hsbp3 hwr3 hin3'
   have hbp : FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 bs)
       m1 os1 := by
@@ -336,10 +346,24 @@ theorem dmDBFinDone_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
       have e := deflateStateInv_unique_de hinv2 hi; subst e
       exact GM lvl mt hl hm hc
-  refine ⟨⟨hC, hprog, hinv2, hextra, hlf2, hidle, fun hs6 => G19 hs6, h8⟩, Or.inr hst2, fun _ => hst2,
+  have hlf3 : ∀ dw', DeflateStateInv prog.tags gEnv m3 (.ptr sb soff) dw' →
+      readIntField? prog.tags m3 (.ptr dw'.stBid 0) "internal_state" "last_flush" = some flush.toInt :=
+    fun dw' hi => by
+      have e := deflateStateInv_unique_de hinv3 hi; subst e; unfold readIntField?; rw [hrd]; simp
+  have hkeep : DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m3 →
+      DeflateSymRestAt prog gEnv m3 [.ptr sb soff, .int .i32 flush] m2 := by
+    intro _ sb' soff' fl' dw' sn ha hi g1 g2
+    obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
+    have e := deflateStateInv_unique_de hinv3 hi; subst e
+    rw [hN _ (by decide)] at g1
+    obtain ⟨bs', ss', b1, b2', b3⟩ := gs mm os sb soff flush dw bs m1 os hinvm hbp sn g1 g2
+    exact ⟨bs', ss', (hI _ (by decide)).trans b1, (hN _ (by decide)).trans b2', b3⟩
+  refine ⟨⟨hC, DeflateProgressG.toL lf f0 hlf3 hprog, hinv2, hextra, hlf2, hidle, fun hs6 => G19 hs6, h8, hkeep⟩,
+    Or.inr hst2, fun _ => hst2,
     fun _ _ _ _ _ _ _ _ _ _ _ _ hlt4 _ _ => absurd hf4 (by omega),
     fun aI' aO' h1 _ _ => (by rw [v_ai] at h1; injection h1 with h1; exact h1.symm),
-    fun aO' p' _ _ hp => (by rw [hpd2] at hp; injection hp with hp; exact hp.symm), fun _ => hpd2, fun _ => ?_⟩
+    fun aO' p' _ _ hp => (by rw [hpd2] at hp; injection hp with hp; exact hp.symm), fun _ => hpd2, fun _ => ?_,
+    hkeep⟩
   intro hgzn aI0 aI' aO0 h1 h2' _ _
   rw [s_ai3] at h1; injection h1 with h1; subst h1
   rw [v_ai] at h2'; injection h2' with h2'; subst h2'

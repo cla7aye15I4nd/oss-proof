@@ -202,7 +202,9 @@ def InflateFastLocalPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (fun _ => False) (fun _ => False) (fun _ => False) ∧
     (readNatField? prog.tags m' (.ptr stBid 0) "inflate_state" "mode" = some 16209 →
       ∃ mb blk, readField? prog.tags m' (.ptr sb soff) "z_stream_s" "msg" = some (.ptr mb 0) ∧
-        m'.blocks mb = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ (m.blocks mb).isNone = true)
+        m'.blocks mb = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ (m.blocks mb).isNone = true) ∧
+    (readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some availOut →
+      m'.blocks ob = m.blocks ob)
 
 structure InffastCtx where
   prog : Prog
@@ -725,6 +727,24 @@ structure InffastMut (ctx : InffastCtx) (rv : InffastRegs) (m : Mem) (os : OSSta
   hrv_dmask : rv.dmask = .int .u32 ctx.distmask
   hrv_last8 : is64 = true → rv.last8 = .ptr ctx.ib (Int64.ofNat (ctx.inCap - 16))
   hrv_end8 : is64 = true → rv.end8 = .ptr ctx.ob (Int64.ofNat (ctx.outCap - 275))
+  hob_same : outPos = ctx.outOff0.toInt.toNat → m.blocks ctx.ob = ctx.mInit.blocks ctx.ob
+
+theorem block_eq_of_meta_bytes' {blk blk' : Block} (hm : BlockMetaEq blk blk')
+    (hb : ∀ i, blk'.bytes i = blk.bytes i) : blk' = blk := by
+  cases blk; cases blk'
+  obtain ⟨h1, h2, h3, h4, h5⟩ := hm
+  simp only at h1 h2 h3 h4 h5
+  subst h1 h2 h3 h4 h5
+  congr 1
+  funext i; exact hb i
+
+/-- An empty-range `MemMutRange` leaves the block unchanged. -/
+theorem MemMutRange.blocks_eq_of_empty {m m' : Mem} {b : BlockId} {lo hi : Nat}
+    (h : MemMutRange m m' b lo hi) (hle : hi ≤ lo) (hsome : (m.blocks b).isSome = true) :
+    m'.blocks b = m.blocks b := by
+  obtain ⟨blk, hb⟩ := Option.isSome_iff_exists.mp hsome
+  obtain ⟨blk', hb', hmeta, hbytes⟩ := h.2.2 blk hb
+  rw [hb, hb', block_eq_of_meta_bytes' hmeta (fun i => hbytes i (by omega))]
 
 theorem cstring_congr_block {m1 m2 : Mem} {p : Val} {b : BlockId}
     (hp : PtrBlock p = some b) (heq : m2.blocks b = m1.blocks b) (h : CString m1 p) :
@@ -1778,7 +1798,7 @@ theorem InffastMut.to_post {ctx : InffastCtx} {rv : InffastRegs} {m : Mem} {os :
         simpa [hwin_b, hwin_o, hwsize_eq] using hrd
   · -- LocalEffect footprint witness
     refine ⟨ctx.sb, ctx.ob, ctx.stBid, ctx.soff, ctx.outOff0, ctx.availOut0,
-      rfl, ctx.hstrm0_state, ctx.hstrm0_next_out, ctx.hstrm0_avail_out, ?_, ?_⟩
+      rfl, ctx.hstrm0_state, ctx.hstrm0_next_out, ctx.hstrm0_avail_out, ?_, ?_, ?_⟩
     · simpa [ctx.outCap_eq] using hm.heff
     · intro hbad
       rw [hmode_rd] at hbad; cases hbad
@@ -1786,5 +1806,10 @@ theorem InffastMut.to_post {ctx : InffastCtx} {rv : InffastRegs} {m : Mem} {os :
       subst hmsg_ptr
       exact ⟨bmsg, blk, structAt_readField?_eq hm.hstrm rfl (by rfl) hmsg_f, hblk, hglob, hro.1,
         by rw [ctx.mInit.fresh bmsg hro.2]; rfl⟩
+    · intro hav
+      rw [hao_rd] at hav
+      injection hav with hav
+      have hce := ctx.outCap_eq
+      exact hm.hob_same (by have := hm.hout_bounds; omega)
 
 end Zlib.Proof

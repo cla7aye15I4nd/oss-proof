@@ -66,7 +66,9 @@ theorem gzrp_ungetc_final_St {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hnext : readField? prog.tags m5 (.ptr gw1.gzBid 0) "gzFile_s" "next" = some (.ptr ob (Int64.ofNat o)))
     (hhave : readNatField? prog.tags m5 (.ptr gw1.gzBid 0) "gzFile_s" "have" = some h')
     (hposF : readIntField? prog.tags m5 (.ptr gw1.gzBid 0) "gzFile_s" "pos" = some (P - 1)) :
-    GzrpUSt prog gEnv m0 os0 m os gw m5 os1 gw1 := by
+    GzrpUSt prog gEnv m0 os0 m os gw m5 os1 gw1 ∧
+      readField? prog.tags m5 (.ptr gw1.gzBid 0) "gz_state" "skip" =
+        readField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "skip" := by
   have S1 := St.1
   have hinv1 := St.2.2.1
   have hnd := hinv1.1
@@ -154,9 +156,9 @@ theorem gzrp_ungetc_final_St {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     readIntField?_of_field_eq (hGS "mode" (by decide) (by decide)) hmode1
   have hsS : readNatField? prog.tags m5 (.ptr gw1.gzBid 0) "gz_state" "size" =
       readNatField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "size" := gzr_natField_eq (hGS "size" (by decide) (by decide))
-  refine gzrp_ungetc_St_after hgw St E4 (fun r hr => ?_) hinv5 hmode5
+  refine ⟨gzrp_ungetc_St_after hgw St E4 (fun r hr => ?_) hinv5 hmode5
     (fun s hs hp hmd old ho mb hmb => S1.2.2.2.2.2 s (by rw [← hsS]; exact hs) hp hmode1 old ho mb
-      (by rw [← hZS "msg"]; exact hmb))
+      (by rw [← hZS "msg"]; exact hmb)), hGS "skip" (by decide) (by decide)⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl | rfl
   · exact hgzmem

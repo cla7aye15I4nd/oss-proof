@@ -74,4 +74,29 @@ noncomputable def frozenGzwriteSpecsR5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (gzwwWriteSpec h userExt (gzInitSpecCWr h userExt hInit2) (gzZeroSpecCF h userExt hInit2 D R hLFO hFin)
         (gzCompSpecC2 h userExt hInit2 D R hLFO hFin)) HL.1 HWr (gzwa_putc_fast h (gzwa_putc_store h))) hgzprintf
 
+/-- **Round-6 bundle**: `frozenGzwriteSpecsR5` with the invariant gap discharged by `ZlibInv`
+(`gzwa_zlibInvGap`: `StreamsApartStrerror`, per-handle `GzWriteRest`); no `hW3`, no `hW10`.  Remaining:
+`HPT` (frozen `gz_write` field pre lacks the rest point), `HWr` (`gz_write` ends at a rest point), `HL`
+(lower-layer rest points after `gz_zero` / `gz_comp` with `size = 0`), `hVP`, `hCW`, `hgzprintf`. -/
+noncomputable def frozenGzwriteSpecsR6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (hInit2 : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0))
+    (D : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0))
+    (R : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateReset
+      (DeflateResetPre prog gEnv m0 os0) (FrozenDeflateResetPost prog gEnv m0 os0))
+    (DP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateParams
+      (DeflateParamsPre prog gEnv m0 os0) (FrozenDeflateParamsPost prog gEnv m0 os0))
+    (hLFO : GzwLFOHyp prog gEnv m0 os0) (hFin : GzwFinHyp prog gEnv m0 os0)
+    (HPT : GzwaFrozenWriteTightHyp prog gEnv m0 os0) (HWr : GzwaWriteRestHyp prog gEnv m0 os0)
+    (HL : GzwaLowerRest prog gEnv m0 os0)
+    (hVP : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzvprintf
+      (GzVprintfPre prog gEnv m0 os0) (FrozenGzVprintfPost prog gEnv m0 os0))
+    (hCW : FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) gzwriteTU_fn_gzclose_w
+      (GzCloseWPre prog gEnv m0 os0) (FrozenGzCloseWPost prog gEnv m0 os0))
+    (hgzprintf : ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite gzprintf_contract) :
+    FrozenGzwriteSpecs prog gEnv m0 os0 userWrite userExt :=
+  frozenGzwriteSpecsR5 h userExt hInit2 D R DP hLFO hFin HPT HWr HL gzwa_zlibInvGap hVP hCW hgzprintf
+
 end Zlib.Proof.GzwriteApi

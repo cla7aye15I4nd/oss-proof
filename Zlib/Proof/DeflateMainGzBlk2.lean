@@ -299,7 +299,7 @@ theorem dmGzStStepG_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     intro hh; rw [hs9] at hh
     rcases hh with e | e | e <;> (injection e with e; omega)
   refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha' hi' hg _ _ _ _ _ _ _ _ => ?_, hinv9, hxB, hlf9,
-      hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2⟩, h42, hpimp,
+      hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, h42, hpimp,
       fun _ => dmg_hdr_trNB hi.2.2.1 (hTs _ (by decide)) (readField?_congr_block _ hsl9)
         (readNatField?_congr_block _ hsl9) (fun owned' b hown' hnb hbs _ => hm9.2.1 b (fun e => hnb (hown' _ (e ▸ hstO))))
         (fun hb' ho' hg' sv gzidx h1 h2 => ?_),

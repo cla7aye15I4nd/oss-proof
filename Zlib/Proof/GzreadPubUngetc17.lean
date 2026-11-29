@@ -71,10 +71,12 @@ def GzrpUngetcCopyHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (str
     readNatField? prog.tags m1 (.ptr gw1.gzBid 0) "gzFile_s" "have" = some xh → 0 < xh → xh < 2 * sz →
     gw1.out? = some ob →
     readField? prog.tags m1 (.ptr gw1.gzBid 0) "gzFile_s" "next" = some (.ptr ob 0) →
+    readIntField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "skip" = some 0 →
     (∀ m1', GzrpUSt prog gEnv m0 os0 m os gw m1' os1 gw1 →
       readNatField? prog.tags m1' (.ptr gw1.gzBid 0) "gz_state" "size" = some sz →
       readNatField? prog.tags m1' (.ptr gw1.gzBid 0) "gzFile_s" "have" = some xh →
       readField? prog.tags m1' (.ptr gw1.gzBid 0) "gzFile_s" "next" = some (.ptr ob (Int64.ofNat (2 * sz - xh))) →
+      readIntField? prog.tags m1' (.ptr gw1.gzBid 0) "gz_state" "skip" = some 0 →
       K.normal { regs := gzrpURegs gw1.gzBid (.int .i32 cb), stack := [], mem := m1', os := os1 }) →
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K
       { regs := gzrpURegs gw1.gzBid (.int .i32 cb), stack := [], mem := m1, os := os1 } (gzrpUThn8 strict)
@@ -83,11 +85,11 @@ theorem gzrp_ungetc_tail8 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     {strict : Bool} {contracts : ContractEnv}
     (HC : GzrpUngetcCopyHyp prog gEnv m0 os0 strict contracts) :
     GzrpUngetcTail8Hyp prog gEnv m0 os0 strict contracts := by
-  intro m os cb gw k m1 os1 gw1 hc0 hgw hmode St hbud sz xh hsz hsz0 hhv hx0 hx2 hk
+  intro m os cb gw k m1 os1 gw1 hc0 hgw hmode St hbud sz xh hsz hsz0 hhv hx0 hx2 hsk hk
   have hg1 := St.2.2.2.1
   have hinv1 := St.2.2.1
   have hmode1 : readIntField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "mode" = some 7247 := St.1.2.2.1
-  rw [← hg1] at hsz hhv
+  rw [← hg1] at hsz hhv hsk
   have hsz0' : 0 < sz := Nat.pos_of_ne_zero hsz0
   obtain ⟨ob, xOff, blk, hout, hnx, hof, hxr, hobb, hosz, hby⟩ := gzrp_next_of_inv hinv1 hsz hsz0' hmode1 hhv hx0
   obtain ⟨hblk, hpath, _, _, _⟩ := gzrp_ungetc_fields hinv1
@@ -102,7 +104,7 @@ theorem gzrp_ungetc_tail8 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   refine gzrp_ungetc_if8 h hblk hpath hnx hof hxlt (fun hx => ?_) (fun hx => ?_)
   · subst hx
     refine HC' _ m1 os1 gw1 hc0 hgw hmode St hbud sz xh ob hsz hsz0' hhv (Nat.pos_of_ne_zero hx0) (by omega) hout
-      (by simpa using hnx) (fun m1' St' hsz' hhv' hnx' => ?_)
+      (by simpa using hnx) hsk (fun m1' St' hsz' hhv' hnx' hsk' => ?_)
     have hinv' := St'.2.2.1
     have hmode' : readIntField? prog.tags m1' (.ptr gw1.gzBid 0) "gz_state" "mode" = some 7247 := St'.1.2.2.1
     obtain ⟨ob', xOff', blk', hout', hnx'', _, hxr', hobb', hosz', hby'⟩ :=
@@ -117,7 +119,7 @@ theorem gzrp_ungetc_tail8 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     rw [gzrp_i64_ofNat_toInt hxlt', gzrp_i64_ofNat_toInt (by omega)] at e2
     have e3 : xOff' = 2 * sz - xh := by exact_mod_cast e2
     exact gzrp_ungetc_finalPath h hgw hmode St' hk hsz' hsz0' hout hhv' (by omega) hnx'' (by omega) hxr' hobb'
-      hosz' hby'
-  · exact gzrp_ungetc_finalPath h hgw hmode St hk hsz hsz0' hout hhv (by omega) hnx (by omega) hxr hobb hosz hby
+      hosz' hby' hsk'
+  · exact gzrp_ungetc_finalPath h hgw hmode St hk hsz hsz0' hout hhv (by omega) hnx (by omega) hxr hobb hosz hby hsk
 
 end Zlib.Proof.GzreadPub

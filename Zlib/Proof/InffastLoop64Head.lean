@@ -591,7 +591,7 @@ theorem inffast_dodist8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSt
       s0.mem.nextBlock ≤ m'.nextBlock →
       MemMutRange s0.mem m' b.ob b.outOff0.toInt.toNat b.outCap →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
-      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap →
+      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap → outPos < outPos' →
       8 ≤ bits' → bits' < 64 → hold8' < 2 ^ 64 →
       inPos - bits' / 8 ≤ b.inCap - 6 →
       8 * (inPos : Int) - (bits' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 2 →
@@ -611,7 +611,7 @@ theorem inffast_dodist8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSt
       (∃ msg bmsg, strmVals' "msg" = some msg ∧ msg = .ptr bmsg 0 ∧
         bmsg ≠ b.ob ∧ bmsg ≠ b.sb ∧ bmsg ≠ b.stBid ∧ CString m' msg ∧
         ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) →
-      CursorBuf m' b.ob b.begPos outPos b.outCap →
+      CursorBuf m' b.ob b.begPos outPos b.outCap → m'.blocks b.ob = m.blocks b.ob →
       8 ≤ bits' → bits' < 64 → hold8' < 2 ^ 64 →
       inPos - bits' / 8 ≤ b.inCap - 6 →
       8 * (inPos : Int) - (bits' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 2 →
@@ -857,10 +857,10 @@ theorem inffast_dodist8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSt
             let ⟨blk', hb', hm, hby⟩ := hmut''.2.2 blk hb
             ⟨blk', hb', hm, fun i hi => hby i (hi.elim (fun h => Or.inl (by omega)) Or.inr)⟩⟩
         exact hk_norm m' rv' (outPos + len) bits'' hold8'' (Nat.le_trans hm_next hmut''.1)
-          (hmut_ob.trans hmut''_wide) hcb'' (by omega) (by have := b.hout_275; omega)
+          (hmut_ob.trans hmut''_wide) hcb'' (by omega) (by have := b.hout_275; omega) (by omega)
           hbits''_ge8 hbits''_lt64 hhold8''_lt (by omega) (by omega) hrv'_agree hmeas'
       · intro m' strmVals' stateVals' op_brk hm_next' heff' hstrm' hstrm_state' hstate' hstate_mode'
-          hstate_sane' hmsg' hcb''
+          hstate_sane' hmsg' hcb'' hobq
         let rv' : InffastRegs := { rv1 with op := .int .u32 (BitVec.ofNat IntKind.u32.bits op_brk) }
         have hrv'_agree : Loop64RegsAgree b rv' inPos outPos bits'' hold8'' :=
           ⟨hrv_strm, hrv_start, hrv_state, hrv_in, hrv_last, hrv_out, hrv_beg, hrv_end, hrv_wsize,
@@ -869,7 +869,7 @@ theorem inffast_dodist8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSt
         dsimp only
         rw [show List.length _ = 27 from rfl, exitBlock_inffastRegs rv' 27 0 rfl rfl]
         exact hk_brk m' rv' bits'' hold8'' strmVals' stateVals' hm_next' heff' hstrm' hstrm_state'
-          hstate' hstate_mode' hstate_sane' hmsg' hcb'' hbits''_ge8 hbits''_lt64 hhold8''_lt
+          hstate' hstate_mode' hstate_sane' hmsg' hcb'' hobq hbits''_ge8 hbits''_lt64 hhold8''_lt
           (by omega) (by omega) hrv'_agree
     · intro h0; exfalso; apply h0; intro heq
       have := congrArg BitVec.toNat heq
@@ -1016,11 +1016,12 @@ theorem inffast_dodist8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSt
           b.hsb_st b.hob_sb.symm b.hob_st.symm hob0_some hmut_ob hcb
           b.hstrm0 b.hstrm0_state b.hstate0 b.hstate0_sane hrv_strm hrv_state ?_
         intro m' strmVals' stateVals' hm_next' heff' hstrm' hstrm_state' hstate' hstate_mode'
-          hstate_sane' hmsg' hcb' _
+          hstate_sane' hmsg' hcb' hpres'
         dsimp only; simp only [List.length_nil]
         rw [show List.length _ = 27 from rfl, exitBlock_inffastRegs rv' 27 0 rfl rfl]
         exact hk_brk m' rv' bits' hold8' strmVals' stateVals' hm_next' heff' hstrm' hstrm_state'
-          hstate' hstate_mode' hstate_sane' hmsg' hcb' (by omega) (by omega) hhold8'_lt
+          hstate' hstate_mode' hstate_sane' hmsg' hcb'
+          (hpres' b.ob b.hob_sb b.hob_st (by rcases hcb with ⟨blk, hb, _⟩; simp [hb])) (by omega) (by omega) hhold8'_lt
           (by omega) (by omega) hrv'_agree
 
 theorem vcStmtListGen_cons_nonempty {strict : Bool} {prog : Prog} {cfg : PointerConfig}
@@ -1085,7 +1086,7 @@ theorem inffast_dolen8_op16_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : 
       s0.mem.nextBlock ≤ m'.nextBlock →
       MemMutRange s0.mem m' b.ob b.outOff0.toInt.toNat b.outCap →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
-      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap →
+      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap → outPos < outPos' →
       8 ≤ bits'' → bits'' < 64 → hold8'' < 2 ^ 64 →
       inPos - bits'' / 8 ≤ b.inCap - 6 →
       8 * (inPos : Int) - (bits'' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 1 →
@@ -1108,7 +1109,7 @@ theorem inffast_dolen8_op16_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : 
           ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) ∧
         (mode' ≠ 16209 → m'.blocks b.sb = s0.mem.blocks b.sb)) →
       stateVals' "sane" = some (.int .i32 1) →
-      CursorBuf m' b.ob b.begPos outPos b.outCap →
+      CursorBuf m' b.ob b.begPos outPos b.outCap → m'.blocks b.ob = m.blocks b.ob →
       8 ≤ bits'' → bits'' < 64 → hold8'' < 2 ^ 64 →
       inPos - bits'' / 8 ≤ b.inCap - 6 →
       8 * (inPos : Int) - (bits'' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 1 →
@@ -1306,21 +1307,21 @@ theorem inffast_dolen8_op16_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : 
   refine inffast_dodist8_vc h userExt b (rv := rv1) hm_next hmut_ob hcb hin_ge hin_le
     hout_ge hout_le hlenv_ge hlenv_le hbits_d_root hbits''_lt64 hhold8''_lt hidx_d_lt
     hdHereOff_toInt (by omega) hrv1_agree rfl rfl ?_ ?_ ?_
-  · intro m' rv' outPos' bits''' hold8''' hm_next' hmut_ob' hcb'' hout_ge' hout_le'
+  · intro m' rv' outPos' bits''' hold8''' hm_next' hmut_ob' hcb'' hout_ge' hout_le' hlt'
       hbits'''_ge8 hbits'''_lt64 hhold8'''_lt hin_cap' hconserve' hrv'_agree hmeas''
     dsimp only
     rw [show List.length _ = 27 from rfl, exitBlock_inffastRegs rv' 27 0 rfl rfl]
     have hmeas_lt : inffastLoop64Meas ⟨rv'.toEnv, [], m', s0.os⟩ < 8 * (b.inCap - inPos) + bits := by
       rw [inffastLoop64Meas_eq b hrv'_agree (by omega) hbits'''_lt64] at hmeas'' ⊢; omega
-    exact hk_norm m' rv' outPos' bits''' hold8''' hm_next' hmut_ob' hcb'' hout_ge' hout_le'
+    exact hk_norm m' rv' outPos' bits''' hold8''' hm_next' hmut_ob' hcb'' hout_ge' hout_le' hlt'
       hbits'''_ge8 hbits'''_lt64 hhold8'''_lt hin_cap' (by omega) hrv'_agree hmeas_lt
   · intro m' rv' bits''' hold8''' strmVals' stateVals' hm_next' heff' hstrm' hstrm_state'
-      hstate' hstate_mode' hstate_sane' hmsg' hcb'' hbits'''_ge8 hbits'''_lt64 hhold8'''_lt
+      hstate' hstate_mode' hstate_sane' hmsg' hcb'' hobq hbits'''_ge8 hbits'''_lt64 hhold8'''_lt
       hin_cap' hconserve' hrv'_agree
     dsimp only
     rw [show List.length _ = 27 from rfl, exitBlock_inffastRegs rv' 27 0 rfl rfl]
     exact hk_brk m' rv' bits''' hold8''' 16209 strmVals' stateVals' hm_next' heff' hstrm'
-      hstrm_state' hstate' hstate_mode' (Or.inr rfl) ⟨fun _ => hmsg', fun hne => False.elim (hne rfl)⟩ hstate_sane' hcb''
+      hstrm_state' hstate' hstate_mode' (Or.inr rfl) ⟨fun _ => hmsg', fun hne => False.elim (hne rfl)⟩ hstate_sane' hcb'' hobq
       hbits'''_ge8 hbits'''_lt64 hhold8'''_lt hin_cap' (by omega) hrv'_agree
   · intro rv' bits''' hold8''' idx_d' hereOff_d' hbits'''_root hbits'''_lt64 hhold8'''_lt
       hidx_d'_lt hhereOff_d'_toInt hconserve' hrv'_agree hrv'_here hrv'_len hmeas''
@@ -1354,7 +1355,7 @@ theorem inffast_dolen8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
       s0.mem.nextBlock ≤ m'.nextBlock →
       MemMutRange s0.mem m' b.ob b.outOff0.toInt.toNat b.outCap →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
-      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap →
+      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap → outPos < outPos' →
       8 ≤ bits' → bits' < 64 → hold8' < 2 ^ 64 →
       inPos - bits' / 8 ≤ b.inCap - 6 →
       8 * (inPos : Int) - (bits' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 1 →
@@ -1377,7 +1378,7 @@ theorem inffast_dolen8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
           ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) ∧
         (mode' ≠ 16209 → m'.blocks b.sb = s0.mem.blocks b.sb)) →
       stateVals' "sane" = some (.int .i32 1) →
-      CursorBuf m' b.ob b.begPos outPos b.outCap →
+      CursorBuf m' b.ob b.begPos outPos b.outCap → m'.blocks b.ob = m.blocks b.ob →
       8 ≤ bits' → bits' < 64 → hold8' < 2 ^ 64 →
       inPos - bits' / 8 ≤ b.inCap - 6 →
       8 * (inPos : Int) - (bits' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 1 →
@@ -1489,7 +1490,7 @@ theorem inffast_dolen8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
       rw [vcStmtListGen_nil_mk]; dsimp only
       rw [List.length_nil, show List.length _ = 27 from rfl, exitBlock_inffastRegs rv' 27 0 rfl rfl]
       exact hk_norm m' rv' (outPos + 1) bits' hold8' (Nat.le_trans hm_next hmut'.1)
-        (hmut_ob.trans hmut'_wide) hcb' (by omega) (by omega) (by omega) (by omega) hhold8'_lt
+        (hmut_ob.trans hmut'_wide) hcb' (by omega) (by omega) (by omega) (by omega) (by omega) hhold8'_lt
         (by omega) (by omega) hrv'_agree hmeas'
     · intro h0; exfalso; rw [hop_eq_t] at h0; exact h0 (by decide)
   · -- Case 2: `op != 0 ∧ op & 16 != 0` -> length + `dodist8`
@@ -1673,7 +1674,7 @@ theorem inffast_dolen8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
               exact hk_brk m' rv_c bits' hold8' 16191 b.strmVals0 stateVals' hm_next' heff'
                 hstrm' b.hstrm0_state hstate' hstate_mode' (Or.inl rfl)
                 ⟨(fun hbad => nomatch hbad), fun _ => (hpres' b.sb b.hsb_st).trans (hmut_ob.2.1 b.sb b.hob_sb.symm)⟩
-                hstate_sane' hcb' (by omega) (by omega)
+                hstate_sane' hcb' (hpres' b.ob b.hob_st) (by omega) (by omega)
                 hhold8'_lt (by omega) (by omega) hrv_c_agree
             · intro h0; exfalso; apply h0; intro heq
               have := congrArg BitVec.toNat heq
@@ -1689,12 +1690,13 @@ theorem inffast_dolen8_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
                 b.hstate0.lt_nextBlock b.hsb_st b.hob_sb.symm b.hob_st.symm hob0_some hmut_ob hcb
                 b.hstrm0 b.hstrm0_state b.hstate0 b.hstate0_sane hrv_strm hrv_state ?_
               intro m' strmVals' stateVals' hm_next' heff' hstrm' hstrm_state' hstate'
-                hstate_mode' hstate_sane' hmsg' hcb' _
+                hstate_mode' hstate_sane' hmsg' hcb' hpres'
               dsimp only
               rw [List.length_nil, show List.length _ = 27 from rfl, exitBlock_inffastRegs rv_c 27 0 rfl rfl]
               exact hk_brk m' rv_c bits' hold8' 16209 strmVals' stateVals' hm_next' heff'
                 hstrm' hstrm_state' hstate' hstate_mode' (Or.inr rfl) ⟨fun _ => hmsg', fun hne => False.elim (hne rfl)⟩
-                hstate_sane' hcb' (by omega) (by omega) hhold8'_lt (by omega) (by omega) hrv_c_agree
+                hstate_sane' hcb' (hpres' b.ob b.hob_sb b.hob_st (by rcases hcb with ⟨blk, hb, _⟩; simp [hb]))
+                (by omega) (by omega) hhold8'_lt (by omega) (by omega) hrv_c_agree
 
 theorem vcExprR_here_op {prog : Prog} {contracts : ContractEnv}
     (htags : prog.tags = (progOfTUs Zlib.allFiles).tags)

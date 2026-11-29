@@ -336,7 +336,7 @@ private theorem inflate_fast_leave_hold_vc {ctx : InffastCtx} {rv : InffastRegs}
       hm.hrv_strm, hm.hrv_start, hm.hrv_state, rfl, hm.hrv_last, hm.hrv_out, hm.hrv_beg, hm.hrv_end,
       hm.hrv_wsize, hm.hrv_whave, hm.hrv_wnext, hm.hrv_window, hm.hrv_back, (fun _ => rfl),
       (fun h => by cases h), rfl, hm.hrv_lcode, hm.hrv_dcode, hm.hrv_lmask, hm.hrv_dmask,
-      (fun h => by cases h), (fun h => by cases h)⟩
+      (fun h => by cases h), (fun h => by cases h), hm.hob_same⟩
   have hwb := inflate_fast_leave_writeback_vc (contracts := contracts) (k := k) hm4 hbits'_lt8 hlt_hold_pow hk
   rw [inffastLeaveAnn_eq] at hwb
   exact hwb

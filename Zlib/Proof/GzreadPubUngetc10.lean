@@ -59,6 +59,7 @@ def GzrpUngetcEmptyHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (st
     (∀ sz, readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0) →
     (strict = true → os1.readBudget.isSome = true) →
     readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" "have" = some 0 →
+    readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
     K.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os
       [.int .i32 cb, .ptr gw.gzBid 0]).onReturn →
     vcStmtGen strict prog zlibPointerConfig contracts gEnv (.int .i32) K
@@ -75,6 +76,7 @@ def GzrpUngetcTail7Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (st
     (∀ sz, readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0) →
     (strict = true → os1.readBudget.isSome = true) →
     (∀ xh, readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gzFile_s" "have" = some xh → xh ≠ 0) →
+    readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os
       [.int .i32 cb, .ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
@@ -85,7 +87,7 @@ theorem gzrp_ungetc_tail6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     (HE : GzrpUngetcEmptyHyp prog gEnv m0 os0 strict contracts)
     (H7 : GzrpUngetcTail7Hyp prog gEnv m0 os0 strict contracts) :
     GzrpUngetcTail6Hyp prog gEnv m0 os0 strict contracts := by
-  intro m os cb gw k m1 os1 gw1 hc0 hgw hmode St hpos hbud hk
+  intro m os cb gw k m1 os1 gw1 hc0 hgw hmode St hpos hbud hsk hk
   have hg1 := St.2.2.2.1
   obtain ⟨hblk, hpath, _, _, _⟩ := gzrp_ungetc_fields St.2.2.1
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, xh, _, _, _, _, _, _, _, _, _, _, _, _, f12, _⟩ := St.2.2.1
@@ -98,8 +100,8 @@ theorem gzrp_ungetc_tail6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
   simp only [List.drop] at HE' H7' ⊢
   rw [vcStmtListGen_cons_mk]
   refine gzrp_ungetc_if6 h hblk hpath f12 (fun hx0 => ?_) (fun hx0 => H7' (fun x hx => by
-    rw [f12] at hx; cases hx; exact hx0) hk)
+    rw [f12] at hx; cases hx; exact hx0) hsk hk)
   subst hx0
-  exact HE' _ m1 os1 gw1 hc0 hgw hmode St hpos hbud f12 hk
+  exact HE' _ m1 os1 gw1 hc0 hgw hmode St hpos hbud f12 hsk hk
 
 end Zlib.Proof.GzreadPub

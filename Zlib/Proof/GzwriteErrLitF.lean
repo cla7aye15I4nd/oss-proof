@@ -58,7 +58,7 @@ theorem gzwF_err_after {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       | none =>
         rcases hmn hmb with h1 | h1
         · rw [hmf] at h1; cases h1
-        · rw [f11] at h1; cases h1; exact absurd rfl (b2 (by simp [hgm]))
+        · rw [f11] at h1; cases h1; exact absurd rfl (b2.1 (by simp [hgm]))
       | some mb2 =>
         obtain ⟨hmf2, _⟩ := hfr mb2 hmb
         rw [hmf] at hmf2; cases hmf2; rfl
@@ -284,7 +284,7 @@ theorem gzwF_errLit_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       | none => rw [hmg] at hmsg_m; exact Or.inl hmsg_m
       | some mb =>
         rw [hmg] at hmsg_m; obtain ⟨ml, ⟨mblk, hmb, hmk, hmp, _, _⟩, hml, hmf⟩ := hmsg_m
-        exact ⟨b2 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, ml, hml⟩
+        exact ⟨b2.1 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, ml, hml⟩
     · have hown_live : ∀ b ∈ gw.ownedList, ∃ blk, m.blocks b = some blk := fun b hb => by
         obtain ⟨blk, hbm, _⟩ := hinv.owned_heap b hb; exact ⟨blk, hbm⟩
       intro b hb hbad

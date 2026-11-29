@@ -79,7 +79,8 @@ theorem InffastMut.of_writeStrm {ctx : InffastCtx} {rv : InffastRegs} {m m' : Me
     ?_, ?_, hm.hrv_strm, hm.hrv_start, hm.hrv_state, hm.hrv_in, hm.hrv_last,
     hm.hrv_out, hm.hrv_beg, hm.hrv_end, hm.hrv_wsize, hm.hrv_whave, hm.hrv_wnext,
     hm.hrv_window, hm.hrv_back, hm.hrv_hold, hm.hrv_hold8, hm.hrv_bits, hm.hrv_lcode,
-    hm.hrv_dcode, hm.hrv_lmask, hm.hrv_dmask, hm.hrv_last8, hm.hrv_end8⟩
+    hm.hrv_dcode, hm.hrv_lmask, hm.hrv_dmask, hm.hrv_last8, hm.hrv_end8,
+    fun h => (hmut.2.1 ctx.ob ctx.hob_sb).trans (hm.hob_same h)⟩
   · refine ⟨fun hm_bad => ?_, fun hne => ?_⟩
     · obtain ⟨msg, bmsg, hmv, hmp, h1, h2, h3, hcs, blk, hblk, hgk, hro, hfr⟩ := hmsg_ok' hm_bad
       exact ⟨msg, bmsg, hmv, hmp, h1, h2, h3,
@@ -174,7 +175,8 @@ theorem InffastMut.of_writeState {ctx : InffastCtx} {rv : InffastRegs} {m m' : M
     ?_, ?_, hm.hrv_strm, hm.hrv_start, hm.hrv_state, hm.hrv_in, hm.hrv_last,
     hm.hrv_out, hm.hrv_beg, hm.hrv_end, hm.hrv_wsize, hm.hrv_whave, hm.hrv_wnext,
     hm.hrv_window, hm.hrv_back, hm.hrv_hold, hm.hrv_hold8, hm.hrv_bits, hm.hrv_lcode,
-    hm.hrv_dcode, hm.hrv_lmask, hm.hrv_dmask, hm.hrv_last8, hm.hrv_end8⟩
+    hm.hrv_dcode, hm.hrv_lmask, hm.hrv_dmask, hm.hrv_last8, hm.hrv_end8,
+    fun h => (hmut.2.1 ctx.ob ctx.hob_st).trans (hm.hob_same h)⟩
   · refine ⟨fun hm_bad => ?_, fun hne => ?_⟩
     · obtain ⟨msg, bmsg, hmv, hmp, h1, h2, h3, hcs, blk, hblk, hgk, hro, hfr⟩ := hmsg_ok'.1 hm_bad
       exact ⟨msg, bmsg, hmv, hmp, h1, h2, h3,
@@ -671,7 +673,7 @@ theorem inflate_fast_leave_vc {ctx : InffastCtx} {rv : InffastRegs} {m : Mem} {o
       hm.hrv_strm, hm.hrv_start, hm.hrv_state, rfl, hm.hrv_last, hm.hrv_out, hm.hrv_beg, hm.hrv_end,
       hm.hrv_wsize, hm.hrv_whave, hm.hrv_wnext, hm.hrv_window, hm.hrv_back, (fun _ => rfl),
       (fun h => by cases h), rfl, hm.hrv_lcode, hm.hrv_dcode, hm.hrv_lmask, hm.hrv_dmask,
-      (fun h => by cases h), (fun h => by cases h)⟩
+      (fun h => by cases h), (fun h => by cases h), hm.hob_same⟩
   -- [49] strm->next_in = in;
   have hstrm4 := hm4.hstrm
   have hstate4 := hm4.hstate

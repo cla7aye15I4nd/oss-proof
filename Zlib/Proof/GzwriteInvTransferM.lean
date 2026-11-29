@@ -38,6 +38,7 @@ theorem gzwInv_transfer_msg {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : 
     (hnd2 : ({ gw with msg? := mb2? } : GzWitness).ownedList.Nodup)
     (herr2 : readIntField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "err" = some e2)
     (hb2 : mb2?.isSome = true → e2 ≠ -4)
+    (hb2r : -5 ≤ e2 ∧ e2 ≤ 0)
     (hmsgN : mb2? = none → readField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "msg" = some .null)
     (hmsgS : ∀ mb, mb2? = some mb → ∃ mlen, HeapRwBlock m3 mb (mlen + 1) 1 ∧ m3.strlenAt mb 0 = some mlen ∧
         readField? prog.tags m3 (.ptr gw.gzBid 0) "gz_state" "msg" = some (.ptr mb 0)) :
@@ -95,7 +96,7 @@ theorem gzwInv_transfer_msg {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : 
     rI "past" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) (by decide) (by decide) _ f7, rI "level" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) (by decide) (by decide) _ f8,
     rI "strategy" _ (by gz_schema_field_tac) (by decide) (by decide) (by decide) (by decide) (by decide) _ f9, hs3,
     herr2, rXN "have" (Or.inl rfl) _ f12, hp3,
-    b1, hb2, b3, b4, b5, h6, h7', h8, h9, h10, fun h7 => absurd h7 (by decide), ?_, fun h0 => absurd h0 (by omega),
+    b1, ⟨hb2, hb2r⟩, b3, b4, b5, h6, h7', h8, h9, h10, fun h7 => absurd h7 (by decide), ?_, fun h0 => absurd h0 (by omega),
     fun ⟨_, h7⟩ => absurd h7 (by decide), fun _ => ?_⟩
   · cases hm : mb2? with
     | none => exact hmsgN hm

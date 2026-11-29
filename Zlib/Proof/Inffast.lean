@@ -172,7 +172,7 @@ theorem InflateFastLocalPost_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
     hbits_f', hbits_lt, hmode_f', hmode_ok, hprog_lt, hmsg, hmsg_unch, hti, hto,
     hlc, hdc, hlb, hdb, hlast, hwhave, ⟨hold_f', hhold_f'⟩, hcodes,
     hpor_sb, hpor_ob, hfp, hsp, hinv_iw, hibw, hibw_win⟩,
-    sb1, ob1, stBid1, soff1, ooff1, availOut1, hhd1, hst1, hno1, hao1, heff, hmsg_glob⟩
+    sb1, ob1, stBid1, soff1, ooff1, availOut1, hhd1, hst1, hno1, hao1, heff, hmsg_glob, hob_g⟩
   have hro12 : ROExt m1 m2 :=
     ⟨hle, fun b _ => hblks b, fun b blk hge hb => by
       rw [hblks b] at hb; rw [m1.fresh b hge] at hb; cases hb⟩
@@ -242,11 +242,13 @@ theorem InflateFastLocalPost_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
   · intro ibw hback hwh hrd
     subst hstrm_ptr
     exact readable_of_blocks_eq hblks (hibw_win ibw hback hwh hrd)
-  · intro hbad
-    rw [readNatField?_blocks_eq_same (hblks stBid1)] at hbad
-    obtain ⟨mb, blk, hm_msg, hblk, hglob, hro⟩ := hmsg_glob hbad
-    exact ⟨mb, blk, by rw [readField?_blocks_eq_same (hblks sb1)]; exact hm_msg,
-      by rw [hblks mb]; exact hblk, hglob, hro⟩
+  · refine ⟨fun hbad => ?_, fun hav => ?_⟩
+    · rw [readNatField?_blocks_eq_same (hblks stBid1)] at hbad
+      obtain ⟨mb, blk, hm_msg, hblk, hglob, hro⟩ := hmsg_glob hbad
+      exact ⟨mb, blk, by rw [readField?_blocks_eq_same (hblks sb1)]; exact hm_msg,
+        by rw [hblks mb]; exact hblk, hglob, hro⟩
+    · rw [readNatField?_blocks_eq_same (hblks sb1)] at hav
+      rw [hblks ob1]; exact hob_g hav
 
 private theorem inflateStateInv_of_stackSlotExt {tags : TypeEnv} {gEnv : Env}
     {bs : List BlockId} {m_clean m : Mem} {strmPtr : Val} {iw : InflateWitness}
@@ -422,7 +424,7 @@ theorem InflateFastLocalPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     hbits_f', hbits_lt, hmode_f', hmode_ok, hprog_lt, hmsg, hmsg_unch, hti, hto,
     hlc, hdc, hlb, hdb, hlast, hwhave, ⟨hold_f', hhold_f'⟩, hcodes,
     hpor_sb, hpor_ob, hfp, hsp, hinv_iw, hibw, hibw_win⟩,
-    sb1, ob1, stBid1, soff1, ooff1, availOut1, hhd1, hst1, hno1, hao1, heff, hmsg_glob⟩
+    sb1, ob1, stBid1, soff1, ooff1, availOut1, hhd1, hst1, hno1, hao1, heff, hmsg_glob, hob_g⟩
   injection hargs with harg1 harg2
   have hstart_eq : start = start0 := by
     injection harg2 with h_hd _; injection h_hd with _ hs; exact hs.symm
@@ -586,13 +588,15 @@ theorem InflateFastLocalPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       exact hwh_c
     have hrd_a := readable_of_regSlotExt bs hslot.abs_clean hslot.agree hrd_c
     exact readable_dropBlks_of_nmem hw_nb (hibw_win ibw hibw_a hwh_a hrd_a)
-  · intro hbad
-    rw [readNatField?_blocks_eq_same hst_drop] at hbad
-    obtain ⟨mb, blk, hm_msg, hblk, hglob, hro⟩ := hmsg_glob hbad
-    have hmb_nb := hnot_bs_glob mb blk hblk hglob
-    exact ⟨mb, blk, by rw [readField?_blocks_eq_same hsb_drop]; exact hm_msg,
-      by rw [dropBlks_blocks_not_mem m_after bs hmb_nb]; exact hblk, hglob, hro.1,
-      by rw [← hslot.agree mb hmb_nb]; exact hro.2⟩
+  · refine ⟨fun hbad => ?_, fun hav => ?_⟩
+    · rw [readNatField?_blocks_eq_same hst_drop] at hbad
+      obtain ⟨mb, blk, hm_msg, hblk, hglob, hro⟩ := hmsg_glob hbad
+      have hmb_nb := hnot_bs_glob mb blk hblk hglob
+      exact ⟨mb, blk, by rw [readField?_blocks_eq_same hsb_drop]; exact hm_msg,
+        by rw [dropBlks_blocks_not_mem m_after bs hmb_nb]; exact hblk, hglob, hro.1,
+        by rw [← hslot.agree mb hmb_nb]; exact hro.2⟩
+    · rw [readNatField?_blocks_eq_same hsb_drop] at hav
+      rw [hob_drop, hob_g hav]; exact hslot.agree ob0 hob0_nb
 
 noncomputable def inflateFastLocalCallSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :

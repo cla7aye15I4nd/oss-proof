@@ -84,13 +84,13 @@ theorem dbG4_dist_val {ss ms : Nat} (hd : dbK4_ud ss ms < 65536) :
   have e1 : valIntNum IntKind.i32 (BitVec.ofInt IntKind.i32.bits 1) = 1 := by decide
   have hA : ∀ x : BitVec IntKind.u32.bits, BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32 x) = x := fun x => by
     show BitVec.ofInt 32 (x.toNat : Int) = x
-    rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat]; exact BitVec.setWidth_eq _
   rw [e1]
   simp only [hA]
   show BitVec.ofInt 16 (valIntNum IntKind.u16 (BitVec.ofInt 16 ((dbK4_ud ss ms : Nat) : Int))) = _
   rw [BitVec.ofInt_natCast]
   show BitVec.ofInt 16 (((BitVec.ofNat 16 (dbK4_ud ss ms)).toNat : Nat) : Int) = _
-  rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  rw [BitVec.ofInt_natCast, BitVec.ofNat_toNat]; exact BitVec.setWidth_eq _
 
 theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv} {K : ContPost}
@@ -102,7 +102,7 @@ theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (r_ss : readField? prog.tags m (.ptr stBid 0) "internal_state" "strstart" = some (.int .u32 (BitVec.ofNat 32 ss)))
     (r_ms : readField? prog.tags m (.ptr stBid 0) "internal_state" "prev_match" =
       some (.int .u32 (BitVec.ofNat 32 ms)))
-    (hss32 : ss < 2 ^ 32) (hms1 : ms < 2 ^ 32 ∧ 1 ≤ dbK4_ud ss ms) (hd : dbK4_ud ss ms ≤ 32768)
+    (_hss32 : ss < 2 ^ 32) (hms1 : ms < 2 ^ 32 ∧ 1 ≤ dbK4_ud ss ms) (hd : dbK4_ud ss ms ≤ 32768)
     (hne : stBid ≠ pbufBid)
     (hsb : m.blocks stBid = some sblk) (hrw : sblk.perm = .rw) (hsz : 5968 ≤ sblk.size)
     (hba : sblk.baseAddr.toNat % 8 = 0)

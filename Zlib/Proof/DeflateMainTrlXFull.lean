@@ -19,7 +19,7 @@ theorem dmtXE_lift {prog : Prog} {gEnv : Env} {m m3 m' : Mem} {ret : Val} {sb : 
     (hx : DeflateMain.DeflateXExtra prog gEnv m3 [.ptr sb soff, .int .i32 flush] ret m') :
     DeflateMain.DeflateXExtra prog gEnv m [.ptr sb soff, .int .i32 flush] ret m' := by
   refine ⟨fun sb2 soff2 fl r2 dw2 aO' ha hr hr2 hi => ?_, fun sb2 soff2 fl r2 dw2 ha hr hr2 hf hi => ?_,
-    fun sb2 soff2 fl r2 dw2 sn ha hr hr2 hi => ?_⟩
+    fun r2 hr hr2 sb2 soff2 fl dw2 sn ha hi => ?_⟩
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv hi; subst e
     exact hx.1 _ _ _ _ _ aO' rfl hr hr2 hinv3
@@ -28,7 +28,7 @@ theorem dmtXE_lift {prog : Prog} {gEnv : Env} {m m3 m' : Mem} {ret : Val} {sb : 
     exact hx.2.1 _ _ _ _ _ rfl hr hr2 hf hinv3
   · obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv hi; subst e
-    exact hx.2.2 _ _ _ _ _ sn rfl hr hr2 hinv3
+    exact hx.2.2 r2 hr hr2 _ _ _ _ sn rfl hinv3
 
 /-- At any return: the existing post and `DeflateXExtra` give `DeflateXFull` at the entry memory. -/
 theorem dmtXFull_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m3 m' : Mem} {os os' : OSState}
@@ -72,6 +72,6 @@ theorem dmtXFull_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m3
     (hr : r.toInt = 0 → flush.toInt ≠ 4)
     (hff : DMTrlFinFlush prog m3 flush dw) (hsr : DMTrlSymRest prog mm dw) :
     DeflateMain.DeflateXFull prog gEnv m [.ptr sb soff, .int .i32 flush] (.int .i32 r) mm :=
-  dmtXFull_of f0 hinv hinv3 hS hTF hlf3 hlf hfact (dmt_post_ret r hd hdr hA3 hr) (dmtXE_ret r hinv3 f0 hd hff hsr)
+  dmtXFull_of f0 hinv hinv3 hS hTF hlf3 hlf hfact (dmt_post_ret r hd hdr hA3 hr f0).1 (dmtXE_ret r hinv3 f0 hd hff hsr)
 
 end Zlib.Proof.DeflateMainTrl

@@ -31,6 +31,27 @@ theorem dmt_lex3_of_t5 {a b : Nat × Nat × Nat × Nat × Nat} (h : Tuple5Lt a b
   simp only [dmLex3Le, Tuple5Lt] at *
   omega
 
+theorem dmt_lex3_of_t5le {a b : Nat × Nat × Nat × Nat × Nat} (h : Tuple5Le a b) : dmLex3Le a b := by
+  rcases h with rfl | h
+  · exact Or.inr ⟨rfl, Or.inr ⟨rfl, Nat.le_refl _⟩⟩
+  · exact dmt_lex3_of_t5 h
+
+theorem dmt_meas_lexL {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness} {a a' : Nat} {f lf : Int}
+    (h : dmtLex3Lt (deflateEmitTuple tags m' dw a' f) (deflateEmitTuple tags m dw a f)) :
+    Tuple5Lt (deflateFlushMeasure tags m' dw a' f) (deflateFlushMeasureL tags m dw a f lf) := by
+  unfold deflateFlushMeasure deflateFlushMeasureL
+  simp only [dmtLex3Lt] at h
+  simp only [Tuple5Lt]
+  omega
+
+theorem dmt_lex_of_measL {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness} {a a' : Nat} {f lf : Int}
+    (h : Tuple5Lt (deflateFlushMeasure tags m' dw a' f) (deflateFlushMeasureL tags m dw a f lf)) :
+    dmLex3Le (deflateEmitTuple tags m' dw a' f) (deflateEmitTuple tags m dw a f) := by
+  unfold deflateFlushMeasure deflateFlushMeasureL at h
+  simp only [Tuple5Lt] at h
+  simp only [dmLex3Le]
+  omega
+
 theorem dmt_t5_of_lex3 {a b : Nat × Nat × Nat × Nat × Nat} (h : dmtLex3Lt a b) : Tuple5Lt a b := by
   obtain ⟨a1, a2, a3, a4, a5⟩ := a
   obtain ⟨b1, b2, b3, b4, b5⟩ := b

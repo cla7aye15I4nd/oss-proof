@@ -184,6 +184,6 @@ theorem gzw_errPre_null {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   | some mb =>
     rw [hmg] at hmsg
     obtain ⟨mlen, ⟨mblk, hmb, hmk, hmp, _, _⟩, hml, hmf⟩ := hmsg
-    exact ⟨b2 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, mlen, hml⟩
+    exact ⟨b2.1 (by simp [hmg]), hmf, mblk, hmb, hmk, hmp, mlen, hml⟩
 
 end Zlib.Proof

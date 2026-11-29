@@ -2,6 +2,7 @@ import Zlib.Proof.DeflateMainTop10
 import Zlib.Proof.DeflateMainDoneInv
 import Zlib.Proof.DeflateMainGzDone
 import Zlib.Proof.DeflateMainXExtra
+import Zlib.Proof.DeflateMainDBXE
 
 /-!
 # `deflate()` — summary (`Zlib.Proof.DeflateMainAll`)
@@ -31,6 +32,8 @@ structure DeflateGaps {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   done : DMDBDoneParts6 h userExt B
   gap19 : DMDBGap19 B
   gapM11 : DMDBGapM11 B
+  symRestBlk : DMBlockSymRest prog gEnv m0 os0
+  symRestPre : ∀ m os args, DeflatePre prog gEnv m0 os0 m os args → DeflateSymRestAt prog gEnv m args m
   lfRange : ∀ m os args, DeflatePre prog gEnv m0 os0 m os args →
     ∀ sb soff (flush : BitVec IntKind.i32.bits) dw, args = [.ptr sb soff, .int .i32 flush] →
     DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw →
@@ -85,17 +88,84 @@ theorem DeflateGaps.dispatch {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   dmDispatchE_ofH h userExt B (dmDispatch_ofH h userExt B (dmDispBody_ofH h userExt B
     (dmDBCall_of h userExt B (dmDBPre_of h B g.c6 g.c8))
     (dmDBIfs_ofH h userExt B (dmDBIf23_ofH h userExt B
-      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B g.blockPostX))))) hxe)
+      (dmDBRet_of h B (dmDBRetMeas_of h B (dmDBRetMeas2_of h B (dmDBRetMeas3_of h B (dmDBRetMeas4_ofX h B g.blockPostX))))) (dmDBRetXE_of h B g.symRestBlk))
       (dmDBIf3_ofH h userExt B (dmDBDoneH_of h userExt B (dmDBDoneParts_of h userExt B
-        (dmDBDoneParts2_of h userExt B (dmDBDoneParts3_of h userExt B (dmDBDoneParts4_of h userExt B (dmDBDoneParts5_of h userExt B g.done)))))) (dmDBFinDone_of h B g.gap19 g.gapM11))))))
+        (dmDBDoneParts2_of h userExt B (dmDBDoneParts3_of h userExt B (dmDBDoneParts4_of h userExt B (dmDBDoneParts5_of h userExt B g.done)))))) (dmDBFinDone_of h B g.gap19 g.gapM11 g.symRestBlk))))))
 
-/-- The internal spec (`DeflatePreW`): `deflateParams`'s `fd : DapDeflateSpec`. -/
+/-- Post weakening of the body obligation. -/
+theorem dmBodyObl_weaken {prog : Prog} {ext : ExtHandler} {fn : FnDef} {pre : Mem → OSState → List Val → Prop}
+    {post1 post2 : Mem → OSState → List Val → Val → Mem → OSState → Prop}
+    (himp : ∀ m os args rv m' os', pre m os args → post1 m os args rv m' os' → post2 m os args rv m' os')
+    (hb : DMBodyObl prog ext fn pre post1) : DMBodyObl prog ext fn pre post2 := by
+  intro m os c hp W hW Q cur env blks m' k hr hk
+  refine hb m os c hp hW Q cur env blks m' k hr (ContOKGen.dm_mono hk ⟨fun s hs => ?_, fun _ h => h, fun _ h => h,
+    fun _ _ _ h => himp _ _ _ _ _ _ hp h, fun _ _ h => h⟩)
+  dsimp only [fnEntryPost] at hs ⊢
+  by_cases hv : fn.retTy.isVoid = true
+  · simp only [hv, ↓reduceIte] at hs ⊢; exact himp _ _ _ _ _ _ hp hs
+  · simp only [hv, Bool.false_eq_true, ↓reduceIte] at hs ⊢; exact himp _ _ _ _ _ _ hp hs
+
+/-- `deflate`'s `FrozenCallSpec` from a body obligation and the frame obligations of a post. -/
+noncomputable def dmSpecOfBodyP {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (post : Mem → OSState → List Val → Val → Mem → OSState → Prop)
+    (heff : ∀ {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
+      StackSlotExt bs m_clean m → DeflatePreW prog gEnv m0 os0 m_clean os args → post m os args rv m' os' →
+      ∃ mr mb a f, LocalEffect m m' os os' mr mb a f ∧ (∀ x ∈ bs, ¬ TouchesBlock mr x ∧ ¬ mb x))
+    (hext : ∀ {m0' m1 m2 : Mem} {os0' os' : OSState} {args : List Val} {rv : Val},
+      m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
+      post m0' os0' args rv m1 os' → post m0' os0' args rv m2 os')
+    (hdrop : ∀ {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId},
+      StackSlotExt bs m_clean m →
+      (∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0) →
+      DeflatePreW prog gEnv m0 os0 m_clean os args → post m os args rv m_after os' →
+      post m_clean os args rv (dropBlks m_after bs) os')
+    (hb : DMBodyObl prog (zlibExt userExt) deflateTU_fn_deflate (DeflatePreW prog gEnv m0 os0) post) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate (DeflatePreW prog gEnv m0 os0) post :=
+  dmFrozenSpecOfBody deflateTU_fn_deflate (DeflatePreW prog gEnv m0 os0) post h.prog_fns_deflate
+    (fun p hp => by
+      simp [deflateTU_fn_deflate] at hp
+      rcases hp with rfl | rfl <;> rfl)
+    rfl heff hext (fun hs hp => ⟨dm_mono hs hp.1, dm_xmono hs hp.1 hp.2⟩) hdrop hb
+
+theorem dmXE_ext {prog : Prog} {gEnv : Env} {m m1 m2 : Mem} {args : List Val} {ret : Val}
+    (hblks : ∀ b, m2.blocks b = m1.blocks b) (hx : DeflateXExtra prog gEnv m args ret m1) :
+    DeflateXExtra prog gEnv m args ret m2 :=
+  have h' := dmXET_ext hblks (⟨hx.1, hx.2.1, fun _ => hx.2.2⟩ : DeflateXExtraT prog gEnv m args ret m1)
+  ⟨h'.1, h'.2.1, fun r hr hr2 => dm_symRest_stEq (fun _ _ _ _ _ _ => hblks _) (hx.2.2 r hr hr2)⟩
+
+/-- The body obligation from the gaps. -/
+theorem DeflateGaps.body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {h : InitLibzAllProps prog gEnv m0 os0} {userExt : ExtHandler} {B : DeflateBlockFns prog gEnv m0 os0 userExt}
+    (g : DeflateGaps h userExt B) :
+    DMBodyObl prog (zlibExt userExt) deflateTU_fn_deflate (DeflatePreW prog gEnv m0 os0)
+      (DeflatePostWFT prog gEnv m0 os0) :=
+  dmBodyWFTE h userExt B g.gz g.dispatch
+
+/-- The internal spec (`DeflatePreW` / `DeflatePostW`): `deflateParams`'s `fd : DapDeflateSpec`. -/
 noncomputable def deflateSpecW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
     (g : DeflateGaps h userExt B) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
       (DeflatePreW prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
-  deflateSpecWE h userExt B g.gz g.dispatch
+  dmSpecOfBodyP h userExt (DeflatePostW prog gEnv m0 os0) (fun hs hp hpo => dm_heffC hs hp.1 hpo.1)
+    (fun hle hb hpo => ⟨frozenDeflatePostC_ext hle hb hpo.1, dmX_ext hb hpo.2⟩)
+    (fun hs hk hp hpo => ⟨dm_dropC hs hk hp.1 hpo.1, dmX_drop hs hp.1 hpo.2⟩)
+    (dmBodyObl_weaken (fun _ _ _ _ _ _ _ hpo => hpo.1) g.body)
+
+/-- The internal spec with the extra consumer clauses (`DeflatePostWF`, the post the spec pass freezes). -/
+noncomputable def deflateSpecWF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (g : DeflateGaps h userExt B) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
+      (DeflatePreW prog gEnv m0 os0) (DeflatePostWF prog gEnv m0 os0) :=
+  dmSpecOfBodyP h userExt (DeflatePostWF prog gEnv m0 os0) (fun hs hp hpo => dm_heffC hs hp.1 hpo.1.1)
+    (fun hle hb hpo => ⟨⟨frozenDeflatePostC_ext hle hb hpo.1.1, dmX_ext hb hpo.1.2⟩, dmXE_ext hb hpo.2⟩)
+    (fun {m_clean} {_} {_} {_} {_} {args} {_} {_} hs hk hp hpo =>
+      ⟨⟨dm_dropC hs hk hp.1 hpo.1.1, dmX_drop hs hp.1 hpo.1.2⟩,
+       (dmXET_drop hs hp.1 (⟨hpo.2.1, hpo.2.2.1, fun _ => hpo.2.2.2⟩ :
+          DeflateXExtraT prog gEnv _ args _ _)).toX (g.symRestPre m_clean _ args hp.1)⟩)
+    (dmBodyObl_weaken (fun m os args _ _ _ hp hpo => ⟨hpo.1, hpo.2.toX (g.symRestPre m os args hp.1)⟩) g.body)
 
 /-- Precondition weakening of a `FrozenCallSpec` along `Pre₂ → Pre₁` with `Pre₁ → Pre₂` (the strengthened
 precondition is implied). -/
@@ -129,6 +199,14 @@ noncomputable def deflateSpecWD {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
       (DeflatePre prog gEnv m0 os0) (DeflatePostW prog gEnv m0 os0) :=
   dmWeakenPre (deflateSpecW h userExt B g) (fun _ _ _ hp => ⟨hp, g.extraOfPre hp⟩) (fun _ _ _ hp => hp.1)
 
+/-- `deflateSpecWF` with the frozen `DeflatePre`. -/
+noncomputable def deflateSpecWFD {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (g : DeflateGaps h userExt B) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate
+      (DeflatePre prog gEnv m0 os0) (DeflatePostWF prog gEnv m0 os0) :=
+  dmWeakenPre (deflateSpecWF h userExt B g) (fun _ _ _ hp => ⟨hp, g.extraOfPre hp⟩) (fun _ _ _ hp => hp.1)
+
 /-- The `FrozenDeflateExportSpecs.deflate_safe` field. -/
 theorem deflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
@@ -136,6 +214,6 @@ theorem deflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (g : DeflateGaps h userExt B) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite
       Zlib.Deflate.deflate_contract :=
-  deflate_safe_of_tail43 h B g.gz g.c6 g.c8 g.blockPostX (dmDBDoneParts3_of h userExt B (dmDBDoneParts4_of h userExt B (dmDBDoneParts5_of h userExt B g.done))) g.gap19 g.gapM11 g.toOblW4
+  deflate_safe_of_tail38 h B g.gz g.dispatch g.toOblW4
 
 end Zlib.Proof.DeflateMain

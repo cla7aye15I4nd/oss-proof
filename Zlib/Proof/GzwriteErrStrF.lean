@@ -89,7 +89,7 @@ theorem gzwF_errStr_stepE {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       | none =>
         rcases hmnone hc with h0 | h0
         · rw [hmsgm, hmf] at h0; cases h0
-        · rw [herrm] at h0; cases h0; exact absurd rfl (b2 (by simp [hmg]))
+        · rw [herrm] at h0; cases h0; exact absurd rfl (b2.1 (by simp [hmg]))
       | some x => have := (hmsome x hc).1; rw [hmsgm, hmf] at this; cases this; rfl
   subst hmbq
   have hnd := inv.1
@@ -172,7 +172,13 @@ theorem gzwF_errStr_stepE {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
       (fun b hb hg _ hm => hpresO b hb hg hm)
       (fun blk1 hb1 => ⟨blk1, by rw [hinb_eq]; exact hb1, BlockMetaEq.refl _, fun hc => by cases hc⟩)
       (gzw_nodup_set_msg (gw_nodup_clear_msg hnd) hnoneM) herr2
-      (fun hs => (hsome' hs).2) (fun hm => by rw [hm] at hmsgf; exact hmsgf) (fun mb hm => by
+      (fun hs => (hsome' hs).2)
+      (by
+        have hm1 : (BitVec.ofInt 32 (-1)).toInt = -1 := by decide
+        cases hc : mb'? with
+        | none => rcases hnone' hc with h1 | h1 <;> omega
+        | some _ => have := (hsome' (by rw [hc]; rfl)).1; omega)
+      (fun hm => by rw [hm] at hmsgf; exact hmsgf) (fun mb hm => by
         have hnew' := hnew; rw [hm] at hnew'
         obtain ⟨_, _, _, _, _, _, mblk', hb', hk', hp', mlen', hsl'⟩ := hnew'
         rw [hm] at hmsgf

@@ -65,7 +65,8 @@ theorem gzrp_ungetc_finalPath {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (hnx : readField? prog.tags m1 (.ptr gw1.gzBid 0) "gzFile_s" "next" = some (.ptr ob (Int64.ofNat xOff)))
     (hx1 : 1 ≤ xOff) (hxr : xOff + xh ≤ 2 * sz)
     (hobb : m1.blocks ob = some blk) (hosz : 2 * sz ≤ blk.size)
-    (hby : ∀ j < xh, ∃ u : UInt8, blk.bytes (xOff + j) = .byte u) :
+    (hby : ∀ j < xh, ∃ u : UInt8, blk.bytes (xOff + j) = .byte u)
+    (hsk : readIntField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "skip" = some 0) :
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := gzrpURegs gw1.gzBid (.int .i32 cb), stack := [], mem := m1, os := os1 } gzrpUFinal := by
   have hinv1 := St.2.2.1
@@ -121,7 +122,7 @@ theorem gzrp_ungetc_finalPath {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (hmA.widen (lo' := 0) (hi' := 16) (by decide) (by decide)).trans (hmB.widen (by decide) (by decide))
   refine gzrp_ungetc_suffix h hgw hmode St hk hszF hsz0 hout (h' := xh + 1) (o := xOff - 1) (Pbv := BitVec.ofInt IntKind.i64.bits xP0)
     (by simpa using hhv) (by omega) (by erw [hPbv]; exact f13) (fun blk' hb' j hj => ?_) (by omega) hmAB hsxB
-    (by simp) (by simp) hh32 (by simp)
+    (by simp) (by simp) hh32 (by simp) hsk
   rw [hobb] at hb'; cases hb'
   obtain ⟨u, hu⟩ := hby j (by omega)
   exact ⟨u, by rw [show xOff - 1 + 1 + j = xOff + j by omega]; exact hu⟩

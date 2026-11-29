@@ -194,6 +194,7 @@ theorem InffastMut.step_fb {ctx : InffastCtx} {rv rv' : InffastRegs} {m m' : Mem
       hmode := hm.hmode
       hmsg_ok := ⟨(fun hbad => nomatch hbad),
         fun hne => (readField?_blocks_eq_same (hmut_wide.2.1 ctx.sb ctx.hob_sb.symm)).trans (hm.hmsg_ok.2 hne)⟩
+      hob_same := fun h => (MemMutRange.blocks_eq_of_empty hmut (by omega) hob_m_some).trans (hm.hob_same (by omega))
       hstrm := hm.hstrm.of_memMut_ne hmut_wide ctx.hob_sb.symm
       hstrm_state := hm.hstrm_state
       hstate := hm.hstate.of_memMut_ne hmut_wide ctx.hob_st.symm
@@ -468,6 +469,7 @@ structure LoopEntryOK {prog : Prog} {s0 : SymState} (b : LoopFBBase prog s0)
     readNatField? b.ctx.prog.tags m (.ptr b.ctx.stBid 0) "inflate_state" "mode" = some 16209 →
       ∀ mb, readField? b.ctx.prog.tags m (.ptr b.ctx.sb b.ctx.soff) "z_stream_s" "msg" = some (.ptr mb 0) →
         b.mEntry.nextBlock ≤ mb
+  hob_e : outPos = b.outPos0 → m.blocks b.ctx.ob = b.mEntry.blocks b.ctx.ob
 
 /-- G8 helper: a BAD-arm message fact yields the freshness bound on the stored `msg` block. -/
 theorem msg_fresh_of_shape {tags : TypeEnv} {m X : Mem} {sb ob st : BlockId} {soff : Int64}
@@ -496,6 +498,7 @@ theorem LoopEntryOK.refl {prog : Prog} {s0 : SymState} (b : LoopFBBase prog s0) 
   hsb_bad := fun h => by
     have hr := structAt_readNatField?_eq_u32 b.hm0.hstate rfl (by rfl) b.hm0.hstate_mode
     rw [hr] at h; exact absurd h (by decide)
+  hob_e := fun _ => rfl
 
 theorem LoopEntryOK.memMut_ob {prog : Prog} {s0 : SymState} {b : LoopFBBase prog s0}
     {m : Mem} {inPos outPos bits : Nat} {mp : Bool}
@@ -518,6 +521,7 @@ theorem LoopEntryOK.with_in_bits {prog : Prog} {s0 : SymState} {b : LoopFBBase p
   hmut_e := hent.hmut_e
   hsb_not_bad := hent.hsb_not_bad
   hsb_bad := hent.hsb_bad
+  hob_e := hent.hob_e
 
 theorem LoopEntryOK.step_memMut {prog : Prog} {s0 : SymState} {b : LoopFBBase prog s0}
     {m m' : Mem} {inPos inPos' outPos outPos' bits bits' : Nat} {mp mp' : Bool}
@@ -550,7 +554,10 @@ theorem LoopEntryOK.step_memMut {prog : Prog} {s0 : SymState} {b : LoopFBBase pr
         (hmut.2.1 b.ctx.sb b.ctx.hob_sb.symm).trans ((hent.hmut_e rfl).2.1 b.ctx.sb b.ctx.hob_sb.symm)
       hsb_bad := fun h mb hrd => hent.hsb_bad
         (by rwa [readNatField?_congr_block _ (hmut.2.1 b.ctx.stBid b.ctx.hob_st.symm)] at h) mb
-        (by rwa [readField?_congr_block _ (hmut.2.1 b.ctx.sb b.ctx.hob_sb.symm)] at hrd) }
+        (by rwa [readField?_congr_block _ (hmut.2.1 b.ctx.sb b.ctx.hob_sb.symm)] at hrd)
+      hob_e := fun h => by
+        have := hent.hout_ge
+        exact (MemMutRange.blocks_eq_of_empty hmut (by omega) hob_some).trans (hent.hob_e (by omega)) }
 
 theorem LoopFBBase.liftEff {prog : Prog} {s0 : SymState} (b : LoopFBBase prog s0)
     {m' : Mem}
@@ -590,7 +597,8 @@ theorem LoopEntryOK.of_eff {prog : Prog} {s0 : SymState} {b : LoopFBBase prog s0
     (hsb_bad' :
       readNatField? b.ctx.prog.tags m' (.ptr b.ctx.stBid 0) "inflate_state" "mode" = some 16209 →
         ∀ mb, readField? b.ctx.prog.tags m' (.ptr b.ctx.sb b.ctx.soff) "z_stream_s" "msg" = some (.ptr mb 0) →
-          b.mEntry.nextBlock ≤ mb) :
+          b.mEntry.nextBlock ≤ mb)
+    (hob_e' : outPos = b.outPos0 → m'.blocks b.ctx.ob = b.mEntry.blocks b.ctx.ob) :
     LoopEntryOK b m' inPos' outPos bits' mp' false where
   hm_next := hm_next'
   heff := heff'
@@ -600,6 +608,7 @@ theorem LoopEntryOK.of_eff {prog : Prog} {s0 : SymState} {b : LoopFBBase prog s0
   hmut_e := fun h => by cases h
   hsb_not_bad := hsb_not_bad'
   hsb_bad := hsb_bad'
+  hob_e := hob_e'
 
 theorem InffastMut.rectx_of_entry
     {prog : Prog} {s0 : SymState} {ctx : InffastCtx} {b : LoopFBBase prog s0}
@@ -749,6 +758,17 @@ theorem InffastMut.rectx_of_entry
       hbits_bound := hm'.hbits_bound
       hhold_bound := hm'.hhold_bound
       hconserve := hconserve_total
+      hob_same := fun h => by
+        have hge0 := hm0.hout_bounds.1
+        have hge1 := hent.hout_ge
+        have h1 := hent.hob_e (by omega)
+        rw [hob] at h1
+        rw [h1]
+        have h2 := hm0.hob_same (by omega)
+        first
+          | (rw [← hmem_eq]; exact h2)
+          | (rw [hmem_eq]; exact h2)
+          | exact h2
       hmode := hm'.hmode
       hmsg_ok := ⟨fun hbad => by
         obtain ⟨msg, bmsg, a1, a2, a3, a4, a5, a6, blk, a7, a8, a9, _⟩ := hm'.hmsg_ok.1 hbad
@@ -1294,6 +1314,7 @@ theorem inffast_dodist_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OS
             { hm_next := Nat.le_trans b.hm0.hm_next hm_next'
               hos := rfl
               heff := heff'
+              hob_same := fun h => hob_eq_m.trans (hm.hob_same h)
               hin_bounds := ⟨Nat.le_trans hm.hin_bounds.1 hin2_ge,
                 Nat.le_trans hin2_le (Nat.add_le_of_le_sub h_inCap6 hin0_le6)⟩
               hout_bounds := hm.hout_bounds
@@ -1347,6 +1368,7 @@ theorem inffast_dodist_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OS
                 have hr := structAt_readNatField?_eq_u32 hm'.hstate rfl (by rfl) hm'.hstate_mode
                 simpa using hr)
             (fun _ => msg_fresh_of_shape hm'.hstrm hmsg')
+            (fun h => hob_eq_m.trans (hent_w.hob_e h))
           exact hk_brk m' rv' inPos2 bits3 hold3 strmVals' stateVals' false hm' hent'
       by_cases hlt_op : bits' < op_e
       · have hlt_i : ((BitVec.ofNat IntKind.u32.bits bits').toNat : Int) <
@@ -1586,6 +1608,7 @@ theorem inffast_dodist_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OS
           { hm_next := Nat.le_trans b.hm0.hm_next hm_next'
             hos := rfl
             heff := heff'
+            hob_same := fun h => hob_eq_m.trans (hm.hob_same h)
             hin_bounds := hm.hin_bounds
             hout_bounds := hm.hout_bounds
             hbits_bound := by simpa using hbits'_lt32
@@ -1639,6 +1662,7 @@ theorem inffast_dodist_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OS
               have hr := structAt_readNatField?_eq_u32 hm'.hstate rfl (by rfl) hm'.hstate_mode
               simpa using hr)
           (fun _ => msg_fresh_of_shape hm'.hstrm hmsg')
+            (fun h => hob_eq_m.trans (hent.hob_e h))
         exact hk_brk m' rv_c inPos bits' hold' strmVals' stateVals' false hm' hent'
 
 end Zlib.Proof

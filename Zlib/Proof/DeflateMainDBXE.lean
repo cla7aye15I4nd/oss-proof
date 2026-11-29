@@ -11,15 +11,6 @@ namespace Zlib.Proof.DeflateMain
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
-/-- Named gap (spec pass, block post): the `sym_next` rest clause after a block function. -/
-def DMBlockSymRest (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ mm os sb soff (flush : BitVec IntKind.i32.bits) dw (r : BitVec IntKind.u32.bits) m1 os1,
-    DeflateStateInv prog.tags gEnv mm (.ptr sb soff) dw →
-    FrozenDeflateBlockPost prog gEnv m0 os0 mm os [.ptr dw.stBid 0, .int .i32 flush] (.int .u32 r) m1 os1 →
-    ∀ sn, readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn → sn ≠ 0 →
-      ∃ bs ss, readIntField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "block_start" = some bs ∧
-        readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "strstart" = some ss ∧ bs < ss
-
 theorem dmDBRetXE_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (gs : DMBlockSymRest prog gEnv m0 os0) :
     DMDBRetXE B := by

@@ -1,5 +1,5 @@
 import Zlib.Proof.GzwriteApiCloseW2
-import Zlib.Proof.GzreadPubCloseRC
+
 
 /-! # `gzclose_w` against the corrected post (`Zlib.Proof.GzwriteApiCloseW3`)
 
@@ -11,7 +11,7 @@ Write-mode copies of the `gzclose_r` frame lemmas (`GzreadPubCloseR2` / `RC`, us
 `close`). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadPub
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzwa_close_w_post_ret {tags : TypeEnv} {owned : BlockSet}
@@ -36,14 +36,14 @@ theorem gzwa_closeW_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       fun _ h => absurd h (List.not_mem_nil)⟩
   refine ⟨fun v owned file hargs hInv hrdy => ?_, fun v owned file hargs hInv hrdy => ?_⟩
   · obtain ⟨owned', v', hcp, hInv', hof, hosp, hfr, hnhl, hemp, hspp, hbud⟩ := hpo.1 v owned file hargs hInv hrdy
-    refine ⟨owned', v', ?_, gzrp_zlibInv_slot hInv' hslot0, hof, hosp,
+    refine ⟨owned', v', ?_, gzwa_cw_zlibInv_slot hInv' hslot0, hof, hosp,
       ⟨fun b hs hna => (hblks b).trans (hfr.1 b hs hna),
         fun b blk hn hs hna => hfr.2 b blk hn ((hblks b).symm.trans hs) hna⟩,
       fun b blk hs hk => hnhl b blk ((hblks b).symm.trans hs) hk, hemp,
       ⟨Nat.le_trans hspp.1 hle, fun b blk hb hk =>
         let ⟨a, blk', hb', hk'⟩ := hspp.2 b blk hb hk
         ⟨fun hn => (hblks b).trans (a hn), blk', (hblks b).trans hb', hk'⟩⟩, hbud⟩
-    simpa only [gzclose_w_contract, gzrp_closeGz_congr hblks] using hcp
+    simpa only [gzclose_w_contract, gzwa_cw_closeGz_congr hblks] using hcp
   · obtain ⟨mr, mb, al, fr, heff, hb, hm, ha⟩ := hpo.2 v owned file hargs hInv hrdy
     exact ⟨mr, mb, al, fr, heff.post_ext hle hblks, hb, hm, ha⟩
 
@@ -55,7 +55,7 @@ theorem gzwa_closeW_spec_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     (∀ b ∈ bs, ∀ blk, m.blocks b = some blk → blk.kind = .stack → m'.blocks b = some blk) ∧
     (∀ b blk, m.blocks b = some blk → blk.kind = .stack → ∃ blk', m'.blocks b = some blk' ∧ blk'.kind = .stack) := by
   obtain ⟨v, owned, file, hargs, hInv, hrdy⟩ := hp
-  obtain ⟨_, _, _, _, _, _, _, _, _, hspp, _⟩ := hpo.1 v owned file hargs (gzrp_zlibInv_slot hInv hslot) hrdy
+  obtain ⟨_, _, _, _, _, _, _, _, _, hspp, _⟩ := hpo.1 v owned file hargs (gzwa_cw_zlibInv_slot hInv hslot) hrdy
   exact ⟨hspp.1, fun b _ blk hbm hk => (hspp.2 b blk hbm hk).1 id, fun b blk hbm hk => (hspp.2 b blk hbm hk).2⟩
 
 theorem gzwa_closeWC_post_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -76,7 +76,7 @@ theorem gzwa_closeWC_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
     GzwaCloseWPostC prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
   obtain ⟨v0, owned0, file0, rfl, hInv0, hrdy0⟩ := hp
   -- the return value
-  obtain ⟨_, _, hcp0, _⟩ := hpo.1.1 v0 owned0 file0 rfl (gzrp_zlibInv_slot hInv0 hslot) hrdy0
+  obtain ⟨_, _, hcp0, _⟩ := hpo.1.1 v0 owned0 file0 rfl (gzwa_cw_zlibInv_slot hInv0 hslot) hrdy0
   have hret : ∃ r : BitVec 32, rv = .int .i32 r := by
     simp only [gzclose_w_contract] at hcp0
     cases rv with
@@ -89,7 +89,7 @@ theorem gzwa_closeWC_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   have key : ∀ v owned file, [file0] = [file] → ZlibInv prog gEnv m0 os0 v owned m_clean os → GzReady v file →
       GzwaCloseWPostC prog gEnv m0 os0 m_clean os [file] (.int .i32 r) (dropBlks m_after bs) os' := by
     intro v owned file hargs hInv hrdy
-    rcases hpo.2 v owned file hargs (gzrp_zlibInv_slot hInv hslot) hrdy with ⟨heff, hs, hb⟩ |
+    rcases hpo.2 v owned file hargs (gzwa_cw_zlibInv_slot hInv hslot) hrdy with ⟨heff, hs, hb⟩ |
       ⟨gw, hf, hgw, hmd, E, hg⟩
     · refine gzwa_closeW_noopC (heff.post_drop hslot (fun _ _ h => h)) hs hb (fun b _ hs' => ?_)
       have hnb := hslot.not_mem_of_isSome hs'
@@ -119,7 +119,7 @@ theorem gzwa_closeWC_post_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
       obtain ⟨mr, mb, al, fr, heff, hmod, hfr, hal, hbud, hstr⟩ := E
       have hfr_bs : ∀ b ∈ bs, ¬ fr b := fun b hb hf =>
         hslot.not_mem_of_isSome (hlive0 b (hfr b hf)) hb
-      have E' : GzrpEff gw0 m_clean (dropBlks m_after bs) os os' :=
+      have E' : GzwaCwEff gw0 m_clean (dropBlks m_after bs) os os' :=
         ⟨mr, mb, al, fr, heff.post_drop hslot hfr_bs, hmod, hfr, hal, hbud, hstr⟩
       refine gzwa_closeW_finalC hi0 hmd0 E' (fun b hb => ?_)
       rw [dropBlks_blocks_not_mem _ _ (hslot.not_mem_of_isSome (hlive0 b hb))]
@@ -270,7 +270,7 @@ noncomputable def gzwaCloseWSpecC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   FrozenCallSpec.of_vcFn_local specs gzwriteTU_fn_gzclose_w (annotateCStmt {} gzwriteTU_fn_gzclose_w.body) _ _
     h.prog_fns_gzclose_w (erase_annotateCStmt {} _)
     (fun q hq => by simp only [gzwriteTU_fn_gzclose_w, List.mem_cons, List.not_mem_nil, or_false] at hq; subst hq; rfl)
-    (Or.inl rfl) (fun hle hb hpo => gzwa_closeWC_post_ext hle hb hpo) (fun hs hp => gzrp_closeR_pre_mono hs hp)
+    (Or.inl rfl) (fun hle hb hpo => gzwa_closeWC_post_ext hle hb hpo) (fun hs hp => gzwa_cw_closeR_pre_mono hs hp)
     (fun hs hp hpo => gzwa_closeW_spec_stack hs hp hpo.1) (fun hs hp hpo => gzwa_closeWC_post_drop hs hp hpo)
     (gzwa_closeW_vcC h userExt specs HT)
 

@@ -1,4 +1,5 @@
 import Zlib.Proof.GzreadPubUngetc8
+import Zlib.Proof.GzreadPubRest
 
 /-! # `gzungetc` tail, segment 5: `if (c < 0) return -1;`; continuation `GzrpUngetcTail6Hyp`
 (`Zlib.Proof.GzreadPubUngetc9`) -/
@@ -28,6 +29,7 @@ def GzrpUngetcTail6Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (st
     GzrpUSt prog gEnv m0 os0 m os gw m1 os1 gw1 →
     (∀ sz, readNatField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz ≠ 0) →
     (strict = true → os1.readBudget.isSome = true) →
+    readIntField? prog.tags m1 (.ptr gw.gzBid 0) "gz_state" "skip" = some 0 →
     k.onReturn = (fnEntryPost gzreadTU_fn_gzungetc (GzrpUPost prog gEnv m0 os0) m os
       [.int .i32 cb, .ptr gw.gzBid 0]).onReturn →
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
@@ -37,7 +39,7 @@ theorem gzrp_ungetc_tail5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {strict : Bool} {contracts : ContractEnv}
     (H6 : GzrpUngetcTail6Hyp prog gEnv m0 os0 strict contracts) :
     GzrpUngetcTail5Hyp prog gEnv m0 os0 strict contracts := by
-  intro m os cv gw k m1 os1 gw1 hcv hgw hmode St hpos hbud hk
+  intro m os cv gw k m1 os1 gw1 hcv hgw hmode St hpos hbud hsk hk
   obtain ⟨cb, rfl⟩ := hcv
   have H6' := H6 m os cb gw k
   unfold gzrpUngetcTail at H6' ⊢
@@ -55,11 +57,11 @@ theorem gzrp_ungetc_tail5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine vcExprR_neg_lit (by decide) (by decide) (by decide) (by decide) (vcReturn_i32 ?_)
     simp only [SymState.exitFn_of_stack_nil]
     rw [hk]
-    exact gzrp_ungetc_retSt hgw hmode St _
+    exact gzrp_ungetc_retSt hgw hmode St _ (fun _ => gzrp_rest_of_skip0 hsk)
   · have hc0 : 0 ≤ cb.toInt := by
       refine Classical.byContradiction fun hn => hc ?_
       show cmpOrd .lt cb.toInt 0 = true
       simp [cmpOrd]; omega
-    exact H6' m1 os1 gw1 hc0 hgw hmode St hpos hbud hk
+    exact H6' m1 os1 gw1 hc0 hgw hmode St hpos hbud hsk hk
 
 end Zlib.Proof.GzreadPub

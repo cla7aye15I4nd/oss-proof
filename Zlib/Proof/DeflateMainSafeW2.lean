@@ -160,13 +160,13 @@ noncomputable def deflateSpecW_of_tail32 {prog : Prog} {gEnv : Env} {m0 : Mem} {
 /-- `tail33`: `DMDBFinDone` from its two gaps (`DMDBGap19`: correction 19; `DMDBGapM11`: correction 24). -/
 theorem deflate_safe_of_tail33 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
-    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt)
+    (h : InitLibzAllProps prog gEnv m0 os0) (B : DeflateBlockFns prog gEnv m0 os0 userExt) (gsb : DMBlockSymRest prog gEnv m0 os0)
     (hgz : DMGzStates h userExt B) (g6 : DMDBGapC6 prog gEnv m0 os0)
     (g8 : DMDBGapC8 prog gEnv m0 os0) (hm : DMDBRetMeas5 B) (hd : DMDBDone h userExt B)
     (g19 : DMDBGap19 B) (gm11 : DMDBGapM11 B) (hobl : DeflateSafeOblW3 prog gEnv m0 os0 userWrite) :
     Zlib.Spec.ContractSafe prog gEnv (Zlib.Spec.zlibExt userExt)
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflate_contract :=
-  deflate_safe_of_tail32 h B hgz g6 g8 hm hd (dmDBFinDone_of h B g19 gm11) hobl
+  deflate_safe_of_tail32 h B hgz g6 g8 hm hd (dmDBFinDone_of h B g19 gm11 gsb) hobl
 
 /-- `tail34`: as `tail33`, with the gzip states against the strengthened entry `DMGzPre2` (Z7 / Z9 gaps). -/
 theorem deflate_safe_of_tail34 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

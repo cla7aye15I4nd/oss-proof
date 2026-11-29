@@ -21,6 +21,7 @@ theorem inffast_loop64_afterBody_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
     (hconserve' : 8 * (inPos' : Int) - (bits' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 1)
     (hrv'_agree : Loop64RegsAgree b rv' inPos' outPos' bits' hold8')
     (hmeas_lt : inffastLoop64Meas ⟨rv'.toEnv, [], m', s0.os⟩ < meas0)
+    (hob' : outPos' = b.outOff0.toInt.toNat → m'.blocks b.ob = s0.mem.blocks b.ob)
     (hk_done : ∀ s, Loop64Done prog s0 s → k.normal s) :
     vcExprR prog zlibPointerConfig (inffastCallSpecs h userExt).toContracts prog.globalEnv
       { regs := rv'.toEnv, stack := [], mem := m', os := s0.os } [] [] inffastLoop64Cond
@@ -74,7 +75,7 @@ theorem inffast_loop64_afterBody_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
         refine ⟨fun _ => ⟨fun _ => ⟨hmeas_lt, ⟨b, rv', inPos', outPos', bits', hold8', rfl, rfl, rfl,
           (inffastLoop64Meas_eq b hrv'_agree' hin_le' hbits'_lt64),
           hin_lo', hin_ok, hout_ge', hout_ok, hbits'_lt64, hhold8'_lt, by omega,
-          hmut_ob', hcb', hrv'_agree'⟩⟩,
+          hmut_ob', hcb', hrv'_agree', hob'⟩⟩,
           fun h0 => False.elim (h0 (by decide : (1 : BitVec IntKind.i32.bits) ≠ 0))⟩,
           fun h0 => False.elim (h0 (by decide : (1 : BitVec IntKind.i32.bits) ≠ 0))⟩
       · simp only [hout_ok, decide_false, Bool.false_eq_true, ↓reduceIte]; vc_unfold
@@ -89,7 +90,7 @@ theorem inffast_loop64_afterBody_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
           ⟨b, rv', inPos', outPos', bits', hold8', 16200, b.strmVals0, b.stateVals0,
             rfl, rfl, rfl, hin_div_lo, hin_cap', hin_le', hout_ge', hout_le', hbits'_lt64, hhold8'_lt,
             hconserve', Or.inl rfl, ⟨(fun hbad => nomatch hbad), fun _ => hmut_ob'.2.1 b.sb b.hob_sb.symm⟩, heff', hstrm', b.hstrm0_state,
-            hstate', b.hstate0_mode, b.hstate0_sane, hcb', hrv'_agree', (fun _ => hmut_ob')⟩
+            hstate', b.hstate0_mode, b.hstate0_sane, hcb', hrv'_agree', (fun _ => hmut_ob'), hob'⟩
     · intro h0; exfalso; exact h0 (by decide : (1 : BitVec IntKind.i32.bits) ≠ 0)
   · simp only [hin_ok, decide_false, Bool.false_eq_true, ↓reduceIte]; vc_unfold
     have h0eq0 : ¬((0 : BitVec IntKind.i32.bits) ≠ 0) := by decide
@@ -104,7 +105,7 @@ theorem inffast_loop64_afterBody_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
       ⟨b, rv', inPos', outPos', bits', hold8', 16200, b.strmVals0, b.stateVals0,
         rfl, rfl, rfl, hin_div_lo, hin_cap', hin_le', hout_ge', hout_le', hbits'_lt64, hhold8'_lt,
         hconserve', Or.inl rfl, ⟨(fun hbad => nomatch hbad), fun _ => hmut_ob'.2.1 b.sb b.hob_sb.symm⟩, heff', hstrm', b.hstrm0_state,
-        hstate', b.hstate0_mode, b.hstate0_sane, hcb', hrv'_agree', (fun _ => hmut_ob')⟩
+        hstate', b.hstate0_mode, b.hstate0_sane, hcb', hrv'_agree', (fun _ => hmut_ob'), hob'⟩
 
 theorem inffast_loop64_after_fastlits_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSState}
     (h : InitLibzAllProps prog gEnv m0_g os0_g) (userExt : ExtHandler)
@@ -199,7 +200,7 @@ theorem inffast_dolen8_entry_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g :
       s0.mem.nextBlock ≤ m'.nextBlock →
       MemMutRange s0.mem m' b.ob b.outOff0.toInt.toNat b.outCap →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
-      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap →
+      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap → outPos < outPos' →
       8 ≤ bits' → bits' < 64 → hold8' < 2 ^ 64 →
       inPos - bits' / 8 ≤ b.inCap - 6 →
       8 * (inPos : Int) - (bits' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 1 →
@@ -222,7 +223,7 @@ theorem inffast_dolen8_entry_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g :
           ∃ blk, m'.blocks bmsg = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ s0.mem.nextBlock ≤ bmsg) ∧
         (mode' ≠ 16209 → m'.blocks b.sb = s0.mem.blocks b.sb)) →
       stateVals' "sane" = some (.int .i32 1) →
-      CursorBuf m' b.ob b.begPos outPos b.outCap →
+      CursorBuf m' b.ob b.begPos outPos b.outCap → m'.blocks b.ob = m.blocks b.ob →
       8 ≤ bits' → bits' < 64 → hold8' < 2 ^ 64 →
       inPos - bits' / 8 ≤ b.inCap - 6 →
       8 * (inPos : Int) - (bits' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 1 →
@@ -284,7 +285,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
         (mode' ≠ 16209 → m'.blocks b.sb = s0.mem.blocks b.sb)) →
       stateVals' "sane" = some (.int .i32 1) →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
-      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap →
+      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap → (outPos' = b.outOff0.toInt.toNat → m'.blocks b.ob = s0.mem.blocks b.ob) →
       8 ≤ bits' → bits' < 64 → hold8' < 2 ^ 64 →
       inPos' - bits' / 8 ≤ b.inCap - 6 → inPos' ≤ b.inCap →
       8 * (inPos' : Int) - (bits' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 1 →
@@ -296,7 +297,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
       MemMutRange s0.mem m' b.ob b.outOff0.toInt.toNat b.outCap →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
       b.inOff0.toInt.toNat ≤ inPos' → inPos' ≤ b.inCap - 5 →
-      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap - 273 →
+      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap - 273 → (outPos' = b.outOff0.toInt.toNat → m'.blocks b.ob = s0.mem.blocks b.ob) →
       (if idx' < 2 ^ b.lenbits then 56 else 56 - b.lenbits) ≤ bits' →
       bits' < 64 → hold8' < 2 ^ 64 →
       idx' < b.lcnt →
@@ -313,7 +314,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
       MemMutRange s0.mem m' b.ob b.outOff0.toInt.toNat b.outCap →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
       b.inOff0.toInt.toNat ≤ inPos' → inPos' ≤ b.inCap - 5 →
-      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap - 273 →
+      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap - 273 → (outPos' = b.outOff0.toInt.toNat → m'.blocks b.ob = s0.mem.blocks b.ob) →
       3 ≤ len' → len' ≤ 258 →
       (if idx' < 2 ^ b.distbits then 36 else 36 - b.distbits) ≤ bits' →
       bits' < 64 → hold8' < 2 ^ 64 →
@@ -346,7 +347,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
     vcStmtGen true prog zlibPointerConfig (inffastCallSpecs h userExt).toContracts prog.globalEnv retTy
       k_loop s1 inffastLoop64BodyAnn := by
   rcases hinv with ⟨b, rv, inPos, outPos, bits, hold8, hs1_regs, hs1_stk, hs1_os, hmeas0,
-    hin_ge, hin_le, hout_ge, hout_le, hbits_lt, hhold8_lt, hconserve, hmut_ob, hcb, hrv_agree⟩
+    hin_ge, hin_le, hout_ge, hout_le, hbits_lt, hhold8_lt, hconserve, hmut_ob, hcb, hrv_agree, hob1⟩
   rcases s1 with ⟨s1_regs, s1_stk, s1_mem, s1_os⟩
   dsimp only at hs1_regs hs1_stk hs1_os ⊢
   subst hs1_regs hs1_stk hs1_os
@@ -447,6 +448,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
       s0.mem.nextBlock ≤ m_d.nextBlock →
       MemMutRange s0.mem m_d b.ob b.outOff0.toInt.toNat b.outCap →
       CursorBuf m_d b.ob b.begPos outPos_d b.outCap →
+      (outPos_d = b.outOff0.toInt.toNat → m_d.blocks b.ob = s0.mem.blocks b.ob) →
       b.inOff0.toInt.toNat ≤ inPos_d → inPos_d ≤ b.inCap - 5 →
       b.outOff0.toInt.toNat ≤ outPos_d → outPos_d ≤ b.outCap - 273 →
       56 ≤ bits_d → bits_d < 64 → hold8_d < 2 ^ 64 →
@@ -461,7 +463,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
         (AnnStmt.labelStmt "dolen8" AnnStmt.nop :: AnnStmt.ofCStmtListWithStack [] inffastDolen8TailStmts) := by
     intro k_body m_d rv_d inPos_d outPos_d bits_d hold8_d idx_d hereOff_d
       hk_b_norm hk_b_brk hk_b_cont hk_b_goto_len hk_b_goto_dist
-      hm_d_next hmut_d hcb_d
+      hm_d_next hmut_d hcb_d hob_d
       hin_d_ge hin_d_le hout_d_ge hout_d_le hbits_d_ge hbits_d_lt hhold8_d_lt hidx_d_lt
       hhere_d_toInt hcur_d_ge hrv_d_agree hrv_d_here
     have hmeas_d_le : 8 * (b.inCap - inPos_d) + bits_d ≤ meas0 := by omega
@@ -469,7 +471,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
       hm_d_next hmut_d hcb_d hin_d_ge hin_d_le
       hout_d_ge hout_d_le (by by_cases idx_d < 2 ^ b.lenbits <;> simp only [*, ↓reduceIte] <;> omega)
       hbits_d_lt hhold8_d_lt hidx_d_lt hhere_d_toInt (by omega) hrv_d_agree hrv_d_here ?_ ?_ ?_ ?_
-    · intro m' rv' outPos' bits' hold8' hm_next' hmut_ob' hcb' hout_ge' hout_le'
+    · intro m' rv' outPos' bits' hold8' hm_next' hmut_ob' hcb' hout_ge' hout_le' hlt'
         hbits'_ge8 hbits'_lt64 hhold8'_lt hin_cap' hconserve' hrv'_agree hmeas''
       apply hk_b_norm
       rw [show List.length rv.toEnv = 27 from rfl, exitBlock_inffastRegs rv' 27 0 rfl rfl]
@@ -478,16 +480,16 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
         rw [inffastLoop64Meas_eq b hrv'_agree (by omega) hbits'_lt64] at hmeas'' ⊢; omega
       exact inffast_loop64_afterBody_vc h userExt b hm_next' (mk_eff_ob m' hmut_ob')
         hmut_ob' hcb' hout_ge' hout_le' hbits'_ge8 hbits'_lt64 hhold8'_lt hin_cap' (by omega)
-        (by omega) hrv'_agree hmeas_lt' hk_done
+        (by omega) hrv'_agree hmeas_lt' (fun h => absurd h (by omega)) hk_done
     · intro m' rv' bits' hold8' mode' strmVals' stateVals' hm_next' heff' hstrm' hstrm_state'
-        hstate' hstate_mode' hmode' hmsg' hstate_sane' hcb' hbits'_ge8 hbits'_lt64 hhold8'_lt
+        hstate' hstate_mode' hmode' hmsg' hstate_sane' hcb' hobq hbits'_ge8 hbits'_lt64 hhold8'_lt
         hin_cap' hconserve' hrv'_agree
       apply hk_b_brk
       rw [show List.length rv.toEnv = 27 from rfl, exitBlock_inffastRegs rv' 27 0 rfl rfl]
       apply hk_loop_brk
       exact hk_brk b m' rv' inPos_d outPos_d bits' hold8' mode' strmVals' stateVals' hm_next'
         heff' hstrm' hstrm_state' hstate' hstate_mode' hmode' hmsg' hstate_sane' hcb'
-        hout_d_ge (by omega) hbits'_ge8 hbits'_lt64 hhold8'_lt hin_cap' (by omega)
+        hout_d_ge (by omega) (fun h => hobq.trans (hob_d h)) hbits'_ge8 hbits'_lt64 hhold8'_lt hin_cap' (by omega)
         hconserve' hrv'_agree
     · intro rv' bits' hold8' idx' hereOff' hbits'_root hbits'_lt64 hhold8'_lt hidx'_lt
         hhereOff'_toInt hconserve' hrv'_agree hrv'_here hmeas''
@@ -497,7 +499,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
         rw [inffastLoop64Meas_eq b hrv'_agree (by omega) hbits'_lt64] at hmeas'' ⊢; omega
       exact hk_loop_goto_len _ hmeas_lt'
         (hk_goto_len b m_d rv' inPos_d outPos_d bits' hold8' idx' hereOff'
-          hm_d_next hmut_d hcb_d hin_d_ge hin_d_le hout_d_ge hout_d_le hbits'_root hbits'_lt64
+          hm_d_next hmut_d hcb_d hin_d_ge hin_d_le hout_d_ge hout_d_le hob_d hbits'_root hbits'_lt64
           hhold8'_lt hidx'_lt hhereOff'_toInt hrv'_here (by omega) hrv'_agree hmeas_lt')
     · intro rv' bits' hold8' len' idx' hereOff' hlen'_ge hlen'_le hbits'_root hbits'_lt64
         hhold8'_lt hidx'_lt hhereOff'_toInt hconserve' hrv'_agree hrv'_here hrv'_len hmeas''
@@ -507,7 +509,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
         rw [inffastLoop64Meas_eq b hrv'_agree (by omega) hbits'_lt64] at hmeas'' ⊢; omega
       exact hk_loop_goto_dist _ hmeas_lt'
         (hk_goto_dist b m_d rv' inPos_d outPos_d bits' hold8' len' idx' hereOff'
-          hm_d_next hmut_d hcb_d hin_d_ge hin_d_le hout_d_ge hout_d_le hlen'_ge hlen'_le hbits'_root
+          hm_d_next hmut_d hcb_d hin_d_ge hin_d_le hout_d_ge hout_d_le hob_d hlen'_ge hlen'_le hbits'_root
           hbits'_lt64 hhold8'_lt hidx'_lt hhereOff'_toInt hrv'_here hrv'_len hconserve' hrv'_agree hmeas_lt')
   -- `[4]` `if (here->op == 0) { ... }`
   rw [vcStmtListGen_cons_nonempty (by intro heq; cases heq)]
@@ -564,6 +566,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
           MemMutRange s0.mem m_f b.ob b.outOff0.toInt.toNat b.outCap →
           CursorBuf m_f b.ob b.begPos outPos_f b.outCap →
           b.outOff0.toInt.toNat ≤ outPos_f → outPos_f ≤ b.outCap - 273 →
+          b.outOff0.toInt.toNat < outPos_f →
           26 ≤ bits_f → bits_f < 64 → hold8_f < 2 ^ 64 →
           idx_f < b.lcnt →
           hereOff_f.toInt = b.lcOff.toInt + (idx_f * 4 : Nat) →
@@ -580,7 +583,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
                   (CExpr.binary .shr (CExpr.binary .sub (CExpr.lit 63) (CExpr.var "bits")).paren (CExpr.lit 3))),
                 CStmt.expr (CExpr.assign .orEq (CExpr.var "bits") (CExpr.lit 56)) ] ++ []) := by
         intro k_post m_f rv_f outPos_f bits_f hold8_f idx_f hereOff_f hk_post hm_f_next hmut_f hcb_f
-          hout_f_ge hout_f_le hbits_f_ge hbits_f_lt hhold8_f_lt hidx_f_lt hhere_f_toInt
+          hout_f_ge hout_f_le hout_f_gt hbits_f_ge hbits_f_lt hhold8_f_lt hidx_f_lt hhere_f_toInt
           hcur_f_ge hrv_f_agree hrv_f_here
         refine inffast_loop64_after_fastlits_vc h userExt b (k_if := k_post)
           hm_f_next hmut_f hcb_f
@@ -592,7 +595,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
         rw [show List.length rv1_h.toEnv = 27 from rfl, exitBlock_inffastRegs rv_r 27 0 rfl rfl]
         exact run_dolen8 (fun _ hs => hs) (fun _ hs => hs) (fun _ hs => hs)
           (fun _ hs => hs) (fun _ hs => hs)
-          hm_r_next hmut_r hcb_r hin_r_ge hin_r_le hout_f_ge hout_f_le
+          hm_r_next hmut_r hcb_r (fun h => absurd h (by omega)) hin_r_ge hin_r_le hout_f_ge hout_f_le
           hbits_r_ge hbits_r_lt hhold8_r_lt hidx_f_lt hhere_f_toInt (by omega) hrv_r_agree hrv_r_here
       -- Load 2nd `here`
       refine inffast_load_lhere_vc h userExt b hmut_ob2 hrv2_agree ?_
@@ -691,7 +694,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
               apply hk_loop_cont
               exact inffast_loop64_afterBody_vc h userExt b hm4_next (mk_eff_ob m4 hmut_ob4)
                 hmut_ob4 hcb4 (by omega) (by omega) (by omega) hbits4_lt hhold8_4_lt
-                (by omega) (by omega) (by omega) hrv4_agree hmeas_lt4 hk_done
+                (by omega) (by omega) (by omega) hrv4_agree hmeas_lt4 (fun h => absurd h (by omega)) hk_done
             · intro h0; exfalso; exact h0 (by decide)
           · have hcond3_f : (((BitVec.ofInt IntKind.i32.bits (BitVec.ofNat IntKind.u8.bits opv3).toNat).toInt ==
                 (BitVec.ofInt IntKind.i32.bits 0).toInt)) = false := by
@@ -704,7 +707,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
             · intro h0; exfalso; rw [hcond3_f] at h0; exact absurd h0 (by decide)
             · intro _
               rw [show List.length rv2_h.toEnv = 27 from rfl, exitBlock_inffastRegs rv3_h 27 0 rfl rfl]
-              exact run_after_fastlits (fun _ hs => hs) hm3_next hmut_ob3 hcb3 (by omega) (by omega)
+              exact run_after_fastlits (fun _ hs => hs) hm3_next hmut_ob3 hcb3 (by omega) (by omega) (by omega)
                 hbits3_ge26 hbits3_lt hhold8_3_lt hidx3_lt hhere3_toInt (by omega) hrv3_h_agree rfl
         · intro h0; exfalso; exact h0 (by decide)
       · have hcond2_f : (((BitVec.ofInt IntKind.i32.bits (BitVec.ofNat IntKind.u8.bits opv2).toNat).toInt ==
@@ -717,7 +720,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
         constructor
         · intro h0; exfalso; rw [hcond2_f] at h0; exact absurd h0 (by decide)
         · intro _
-          exact run_after_fastlits (fun _ hs => hs) hm2_next hmut_ob2 hcb2 (by omega) (by omega)
+          exact run_after_fastlits (fun _ hs => hs) hm2_next hmut_ob2 hcb2 (by omega) (by omega) (by omega)
             (by omega) hbits2_lt hhold8_2_lt hidx2_lt hhere2_toInt (by omega) hrv2_h_agree rfl
     · intro h0; exfalso; exact h0 (by decide)
   · have hcond1_f : (((BitVec.ofInt IntKind.i32.bits (BitVec.ofNat IntKind.u8.bits opv1).toNat).toInt ==
@@ -739,7 +742,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
         Int.le_of_eq hcur1.symm
       exact run_dolen8 (fun _ hs => hs) (fun _ hs => hs) (fun _ hs => hs)
         (fun _ hs => hs) (fun _ hs => hs)
-        hm1_next' hmut1 hcb1 hin1_ge hin1_le5 hout_ge hout_le273
+        hm1_next' hmut1 hcb1 (fun h => (hm1_unch.2 b.ob).trans (hob1 h)) hin1_ge hin1_le5 hout_ge hout_le273
         hbits1_ge hbits1_lt hhold8_1_lt hidx1_lt hhere1_toInt hcur1_ge hrv1_h_agree rfl
 
 theorem inffast_loop64_body_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSState}
@@ -766,7 +769,7 @@ theorem inffast_loop64_body_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : 
         (mode' ≠ 16209 → m'.blocks b.sb = s0.mem.blocks b.sb)) →
       stateVals' "sane" = some (.int .i32 1) →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
-      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap →
+      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap → (outPos' = b.outOff0.toInt.toNat → m'.blocks b.ob = s0.mem.blocks b.ob) →
       8 ≤ bits' → bits' < 64 → hold8' < 2 ^ 64 →
       inPos' - bits' / 8 ≤ b.inCap - 6 → inPos' ≤ b.inCap →
       8 * (inPos' : Int) - (bits' : Int) ≥ 8 * (b.inOff0.toInt : Int) - (b.bits0 : Int) + 1 →
@@ -778,7 +781,7 @@ theorem inffast_loop64_body_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : 
       MemMutRange s0.mem m' b.ob b.outOff0.toInt.toNat b.outCap →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
       b.inOff0.toInt.toNat ≤ inPos' → inPos' ≤ b.inCap - 5 →
-      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap - 273 →
+      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap - 273 → (outPos' = b.outOff0.toInt.toNat → m'.blocks b.ob = s0.mem.blocks b.ob) →
       (if idx' < 2 ^ b.lenbits then 56 else 56 - b.lenbits) ≤ bits' →
       bits' < 64 → hold8' < 2 ^ 64 →
       idx' < b.lcnt →
@@ -795,7 +798,7 @@ theorem inffast_loop64_body_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : 
       MemMutRange s0.mem m' b.ob b.outOff0.toInt.toNat b.outCap →
       CursorBuf m' b.ob b.begPos outPos' b.outCap →
       b.inOff0.toInt.toNat ≤ inPos' → inPos' ≤ b.inCap - 5 →
-      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap - 273 →
+      b.outOff0.toInt.toNat ≤ outPos' → outPos' ≤ b.outCap - 273 → (outPos' = b.outOff0.toInt.toNat → m'.blocks b.ob = s0.mem.blocks b.ob) →
       3 ≤ len' → len' ≤ 258 →
       (if idx' < 2 ^ b.distbits then 36 else 36 - b.distbits) ≤ bits' →
       bits' < 64 → hold8' < 2 ^ 64 →
@@ -838,7 +841,7 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
   · intro n s1 hinv
     refine inffast_loop64_body_vc h userExt hinv hk_done
       (fun b m' rv' inPos' outPos' bits' hold8' mode' strmVals' stateVals' hm' heff' hstrm'
-        hstrm_st' hstate' hmode_rd hmode_ok hmsg_ok hstate_sane' hcb' hout_ge' hout_le'
+        hstrm_st' hstate' hmode_rd hmode_ok hmsg_ok hstate_sane' hcb' hout_ge' hout_le' hob'
         hbits_ge' hbits_lt' hhold8_lt' hin_cap' hin_le' hcons' hrv_agree' =>
         hk_done _ ⟨b, rv', inPos', outPos', bits', hold8', mode', strmVals', stateVals',
           rfl, rfl, rfl,
@@ -847,25 +850,25 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
           hbits_lt', hhold8_lt', hcons', Or.inr hmode_ok,
           hmsg_ok,
           heff', hstrm', hstrm_st', hstate', hmode_rd, hstate_sane', hcb', hrv_agree',
-          (fun hm => by rcases hmode_ok with rfl | rfl <;> cases hm)⟩)
+          (fun hm => by rcases hmode_ok with rfl | rfl <;> cases hm), hob'⟩)
       (fun b m' rv' inPos' outPos' bits' hold8' idx' hereOff' hm' hmut' hcb' hin_ge' hin_le'
-        hout_ge' hout_le' hbits_root' hbits_lt' hhold8_lt' hidx_lt' hhereOff' hrv_here' hcons'
+        hout_ge' hout_le' hob' hbits_root' hbits_lt' hhold8_lt' hidx_lt' hhereOff' hrv_here' hcons'
         hrv_agree' _ =>
         ⟨b, rv', inPos', outPos', bits', hold8', idx', hereOff', rfl, rfl, rfl,
           (inffastLoop64Meas_eq b hrv_agree' (by have := b.hin_16; omega) hbits_lt'),
           hin_ge', hin_le', hout_ge', hout_le', hbits_root', hbits_lt', hhold8_lt', hidx_lt',
-          hhereOff', hrv_here', hcons', hmut', hcb', hrv_agree'⟩)
+          hhereOff', hrv_here', hcons', hmut', hcb', hrv_agree', hob'⟩)
       (fun b m' rv' inPos' outPos' bits' hold8' len' idx' hereOff' hm' hmut' hcb' hin_ge' hin_le'
-        hout_ge' hout_le' hlen_ge' hlen_le' hbits_root' hbits_lt' hhold8_lt' hidx_lt' hhereOff'
+        hout_ge' hout_le' hob' hlen_ge' hlen_le' hbits_root' hbits_lt' hhold8_lt' hidx_lt' hhereOff'
         hrv_here' hrv_len' hcons' hrv_agree' _ =>
         ⟨b, rv', inPos', outPos', bits', hold8', len', idx', hereOff', rfl, rfl, rfl,
           (inffastLoop64Meas_eq b hrv_agree' (by have := b.hin_16; omega) hbits_lt'),
           hin_ge', hin_le', hout_ge', hout_le', hlen_ge', hlen_le', hbits_root', hbits_lt',
-          hhold8_lt', hidx_lt', hhereOff', hrv_here', hrv_len', hcons', hmut', hcb', hrv_agree'⟩)
+          hhold8_lt', hidx_lt', hhereOff', hrv_here', hrv_len', hcons', hmut', hcb', hrv_agree', hob'⟩)
   · intro n sG hg1
     rcases hg1 with ⟨b, rv, inPos, outPos, bits, hold8, idx, hereOff, hsG_regs, hsG_stk, hsG_os,
       hn, hin_ge, hin_le, hout_ge, hout_le, hbits_ge, hbits_lt, hhold8_lt, hidx_lt, hhereOff,
-      hrv_here, hconserve, hmut_ob, hcb, hrv_agree⟩
+      hrv_here, hconserve, hmut_ob, hcb, hrv_agree, hob1⟩
     rcases sG with ⟨sG_regs, sG_stk, sG_mem, sG_os⟩
     dsimp only at hsG_regs hsG_stk hsG_os ⊢
     subst hsG_regs hsG_stk hsG_os
@@ -894,7 +897,7 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
     rw [show List.length _ = 27 from rfl]
     refine inffast_dolen8_vc h userExt b hm_next hmut_ob hcb hin_ge hin_le hout_ge hout_le
       hbits_ge hbits_lt hhold8_lt hidx_lt hhereOff hconserve hrv_agree hrv_here ?_ ?_ ?_ ?_
-    · intro m' rv' outPos' bits' hold8' hm_next' hmut_ob' hcb' hout_ge' hout_le'
+    · intro m' rv' outPos' bits' hold8' hm_next' hmut_ob' hcb' hout_ge' hout_le' hlt'
         hbits'_ge8 hbits'_lt64 hhold8'_lt hin_cap' hconserve' hrv'_agree hmeas''
       dsimp only
       rw [List.length_nil, exitBlock_inffastRegs rv' 27 0 rfl rfl]
@@ -902,9 +905,9 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
         rw [inffastLoop64Meas_eq b hrv'_agree (by omega) hbits'_lt64] at hmeas'' ⊢; omega
       exact inffast_loop64_afterBody_vc h userExt b hm_next' (mk_eff_ob m' hmut_ob')
         hmut_ob' hcb' hout_ge' hout_le' hbits'_ge8 hbits'_lt64 hhold8'_lt hin_cap' (by omega)
-        (by omega) hrv'_agree hmeas_lt' hk_done
+        (by omega) hrv'_agree hmeas_lt' (fun h => absurd h (by omega)) hk_done
     · intro m' rv' bits' hold8' mode' strmVals' stateVals' hm_next' heff' hstrm' hstrm_state'
-        hstate' hstate_mode' hmode' hmsg' hstate_sane' hcb' hbits'_ge8 hbits'_lt64 hhold8'_lt
+        hstate' hstate_mode' hmode' hmsg' hstate_sane' hcb' hobq hbits'_ge8 hbits'_lt64 hhold8'_lt
         hin_cap' hconserve' hrv'_agree
       dsimp only
       rw [List.length_nil, exitBlock_inffastRegs rv' 27 0 rfl rfl]
@@ -915,7 +918,7 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
         hbits'_lt64, hhold8'_lt, (by omega), Or.inr hmode',
         hmsg',
         heff', hstrm', hstrm_state', hstate', hstate_mode', hstate_sane', hcb', hrv'_agree,
-        (fun hm => by rcases hmode' with rfl | rfl <;> cases hm)⟩
+        (fun hm => by rcases hmode' with rfl | rfl <;> cases hm), fun h => hobq.trans (hob1 h)⟩
     · intro rv' bits' hold8' idx' hereOff' hbits'_root hbits'_lt64 hhold8'_lt hidx'_lt
         hhereOff'_toInt hconserve' hrv'_agree hrv'_here hmeas''
       dsimp only
@@ -925,7 +928,7 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
       exact ⟨hmeas_lt', ⟨b, rv', inPos, outPos, bits', hold8', idx', hereOff', rfl, rfl, rfl,
         (inffastLoop64Meas_eq b hrv'_agree (by omega) hbits'_lt64),
         hin_ge, hin_le, hout_ge, hout_le, hbits'_root, hbits'_lt64, hhold8'_lt, hidx'_lt,
-        hhereOff'_toInt, hrv'_here, (by omega), hmut_ob, hcb, hrv'_agree⟩⟩
+        hhereOff'_toInt, hrv'_here, (by omega), hmut_ob, hcb, hrv'_agree, hob1⟩⟩
     · intro rv' bits' hold8' len' idx' hereOff' hlen'_ge hlen'_le hbits'_root hbits'_lt64
         hhold8'_lt hidx'_lt hhereOff'_toInt hconserve' hrv'_agree hrv'_here hrv'_len hmeas''
       dsimp only
@@ -935,11 +938,11 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
       exact ⟨hmeas_lt', ⟨b, rv', inPos, outPos, bits', hold8', len', idx', hereOff', rfl, rfl, rfl,
         (inffastLoop64Meas_eq b hrv'_agree (by omega) hbits'_lt64),
         hin_ge, hin_le, hout_ge, hout_le, hlen'_ge, hlen'_le, hbits'_root, hbits'_lt64,
-        hhold8'_lt, hidx'_lt, hhereOff'_toInt, hrv'_here, hrv'_len, hconserve', hmut_ob, hcb, hrv'_agree⟩⟩
+        hhold8'_lt, hidx'_lt, hhereOff'_toInt, hrv'_here, hrv'_len, hconserve', hmut_ob, hcb, hrv'_agree, hob1⟩⟩
   · intro n sG hg2
     rcases hg2 with ⟨b, rv, inPos, outPos, bits, hold8, len, idx, hereOff, hsG_regs, hsG_stk, hsG_os,
       hn, hin_ge, hin_le, hout_ge, hout_le, hlen_ge, hlen_le, hbits_ge, hbits_lt, hhold8_lt, hidx_lt,
-      hhereOff, hrv_here, hrv_len, hconserve, hmut_ob, hcb, hrv_agree⟩
+      hhereOff, hrv_here, hrv_len, hconserve, hmut_ob, hcb, hrv_agree, hob1⟩
     rcases sG with ⟨sG_regs, sG_stk, sG_mem, sG_os⟩
     dsimp only at hsG_regs hsG_stk hsG_os ⊢
     subst hsG_regs hsG_stk hsG_os
@@ -969,7 +972,7 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
     refine inffast_dodist8_vc h userExt b hm_next hmut_ob hcb hin_ge hin_le hout_ge hout_le
       hlen_ge hlen_le hbits_ge hbits_lt hhold8_lt hidx_lt hhereOff hconserve hrv_agree
       hrv_here hrv_len ?_ ?_ ?_
-    · intro m' rv' outPos' bits' hold8' hm_next' hmut_ob' hcb' hout_ge' hout_le'
+    · intro m' rv' outPos' bits' hold8' hm_next' hmut_ob' hcb' hout_ge' hout_le' hlt'
         hbits'_ge8 hbits'_lt64 hhold8'_lt hin_cap' hconserve' hrv'_agree hmeas''
       dsimp only
       rw [List.length_nil, exitBlock_inffastRegs rv' 27 0 rfl rfl, exitBlock_inffastRegs rv' 27 0 rfl rfl]
@@ -977,9 +980,9 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
         rw [inffastLoop64Meas_eq b hrv'_agree (by omega) hbits'_lt64] at hmeas'' ⊢; omega
       exact inffast_loop64_afterBody_vc h userExt b hm_next' (mk_eff_ob m' hmut_ob')
         hmut_ob' hcb' hout_ge' hout_le' hbits'_ge8 hbits'_lt64 hhold8'_lt hin_cap' (by omega)
-        (by omega) hrv'_agree hmeas_lt' hk_done
+        (by omega) hrv'_agree hmeas_lt' (fun h => absurd h (by omega)) hk_done
     · intro m' rv' bits' hold8' strmVals' stateVals' hm_next' heff' hstrm' hstrm_state'
-        hstate' hstate_mode' hstate_sane' hmsg' hcb' hbits'_ge8 hbits'_lt64 hhold8'_lt
+        hstate' hstate_mode' hstate_sane' hmsg' hcb' hobq hbits'_ge8 hbits'_lt64 hhold8'_lt
         hin_cap' hconserve' hrv'_agree
       dsimp only
       rw [List.length_nil, exitBlock_inffastRegs rv' 27 0 rfl rfl, exitBlock_inffastRegs rv' 27 0 rfl rfl]
@@ -989,7 +992,7 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
         hin_cap', by omega, hout_ge, by omega,
         hbits'_lt64, hhold8'_lt, (by omega), Or.inr (Or.inr rfl), ⟨fun _ => hmsg', fun hne => False.elim (hne rfl)⟩,
         heff', hstrm', hstrm_state', hstate', hstate_mode', hstate_sane', hcb', hrv'_agree,
-        (fun hm => by cases hm)⟩
+        (fun hm => by cases hm), fun h => hobq.trans (hob1 h)⟩
     · intro rv' bits' hold8' idx' hereOff' hbits'_root hbits'_lt64 hhold8'_lt hidx'_lt
         hhereOff'_toInt hconserve' hrv'_agree hrv'_here _ hmeas''
       dsimp only
@@ -1001,7 +1004,7 @@ theorem inffast_loop64_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSSta
         hin_ge, hin_le, hout_ge, hout_le, hlen_ge, hlen_le, hbits'_root, hbits'_lt64,
         hhold8'_lt, hidx'_lt, hhereOff'_toInt, hrv'_here,
         (by rw [‹rv'.len = .int .u32 (BitVec.ofNat IntKind.u32.bits len)›]),
-        (by omega), hmut_ob, hcb, hrv'_agree⟩⟩
+        (by omega), hmut_ob, hcb, hrv'_agree, hob1⟩⟩
 
 theorem InffastRegs.lookup_LEN (rv : InffastRegs) : rv.toEnv.lookup "LEN" = none := rfl
 
@@ -1087,7 +1090,7 @@ theorem inffastBlock42_afterLoop_vc
   rcases hdone with ⟨b, rv, inPos, outPos, bits, hold8, mode, strmVals, stateVals,
     hs1_regs, hs1_stk, hs1_os, hin_div_lo, hin_cap6, hin_le, hout_ge, hout_le,
     hbits_lt64, hhold8_lt, hconserve, hmode, hmsg_ok, heff,
-    hstrm, hstrm_state, hstate, hstate_mode, hstate_sane, hcb, hrv_agree, hmut_mode⟩
+    hstrm, hstrm_state, hstate, hstate_mode, hstate_sane, hcb, hrv_agree, hmut_mode, hob1⟩
   rcases s1 with ⟨s1_regs, s1_stk, s1_mem, s1_os⟩
   dsimp only at hs1_regs hs1_stk hs1_os ⊢
   subst hs1_regs hs1_stk hs1_os
@@ -1206,6 +1209,7 @@ theorem inffastBlock42_afterLoop_vc
   rw [hb_stBid] at hstrm_state hstate
   rw [hb_sb, hb_soff, hb_ob, hb_outOff0, hb_outCap, hb_stBid] at heff
   rw [hb_ob, hb_begPos, hb_outCap] at hcb
+  rw [hb_ob, hb_outOff0] at hob1
   rw [hb_sb, hb_soff] at hrv_strm
   rw [hb_stBid] at hrv_state
   rw [hb_ib] at hrv_in
@@ -1418,6 +1422,7 @@ theorem inffastBlock42_afterLoop_vc
           exact ⟨msg, bmsg, a1, a2, a3, a4, a5, a6, blk, a7, a8, a9, Nat.le_trans hm0.hm_next a10⟩,
         fun hne =>
         (readField?_blocks_eq_same (hmsg_ok.2 hne)).trans (hm0.hmsg_ok.2 (by decide))⟩
+      hob_same := fun h => (hob1 h).trans (hm0.hob_same rfl)
       hstrm := hstrm
       hstrm_state := hstrm_state
       hstate := hstate
@@ -1923,7 +1928,7 @@ theorem inffastBlock42_vc
             ctx.hhold0_lt,
             (by dsimp only [b]; rw [Int.toNat_of_nonneg ctx.hinOff0_nonneg]; exact Int.le_refl _),
             MemMutRange.refl ctx.mInit ctx.ob ctx.outOff0.toInt.toNat ctx.outCap,
-            ctx.hout0_buf, hagree0⟩
+            ctx.hout0_buf, hagree0, fun _ => rfl⟩
         -- `[3]` `do { ... } while (...)`
         have hafter_cons : AnnStmt.ofCStmtListWithStack [] inffastBlock42AfterStmts =
             AnnStmt.ofCStmt (inffastBlock42AfterStmts[0]) ::

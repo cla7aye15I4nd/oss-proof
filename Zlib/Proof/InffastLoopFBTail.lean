@@ -782,6 +782,7 @@ theorem inffast_dolen_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSS
                 { hm_next := Nat.le_trans hm.hm_next hm_next'
                   hos := rfl
                   heff := heff'
+                  hob_same := fun h => hob_eq_m.trans (hm.hob_same h)
                   hin_bounds := hm.hin_bounds
                   hout_bounds := hm.hout_bounds
                   hbits_bound := by simpa using hbits'_lt32
@@ -834,6 +835,7 @@ theorem inffast_dolen_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSS
                   (fun h => by
                     have hr := structAt_readNatField?_eq_u32 hm'.hstate rfl (by rfl) hm'.hstate_mode
                     rw [hr] at h; exact absurd h (by decide))
+                  (fun h => hob_eq_m.trans (hent_c.hob_e h))
               exact hk_brk m' rv_c inPos bits' hold' 16191 strmVals stateVals' false hm' hent' (Or.inl rfl)
             · intro h0; exfalso; apply h0; intro heq
               have := congrArg BitVec.toNat heq
@@ -879,6 +881,7 @@ theorem inffast_dolen_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSS
                 { hm_next := Nat.le_trans b.hm0.hm_next hm_next'
                   hos := rfl
                   heff := heff'
+                  hob_same := fun h => hob_eq_m.trans (hm.hob_same h)
                   hin_bounds := hm.hin_bounds
                   hout_bounds := hm.hout_bounds
                   hbits_bound := by simpa using hbits'_lt32
@@ -932,6 +935,7 @@ theorem inffast_dolen_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSS
                       have hr := structAt_readNatField?_eq_u32 hm'.hstate rfl (by rfl) hm'.hstate_mode
                       simpa using hr)
                   (fun _ => msg_fresh_of_shape hm'.hstrm hmsg')
+                  (fun h => hob_eq_m.trans (hent_c.hob_e h))
               exact hk_brk m' rv_c inPos bits' hold' 16209 strmVals' stateVals' false hm' hent' (Or.inr rfl)
 
 theorem inffast_loop_fb_afterBody_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSState}

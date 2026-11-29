@@ -1,5 +1,4 @@
 import Zlib.Proof.GzwriteApiPutc6
-import Zlib.Proof.GzreadPubUngetc12
 import Zlib.Proof.GzwriteWrSmallC
 import Zlib.Proof.GzwriteWrSmallD
 import Zlib.Proof.GzwriteZeroAfterComp
@@ -15,6 +14,50 @@ namespace Zlib.Proof.GzwriteApi
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 set_option maxRecDepth 200000
+
+private theorem gzwa_vcExprL_member_arrow_gzFile {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {cfg : PointerConfig}
+    {contracts : ContractEnv} {baseEnv : Env} {r : RegEnv} {stk : Env} {m : Mem} {os : OSState}
+    {mv : List String} {mh : List (BlockId × Int64 × Nat)} {x fld : String} {b : BlockId} {fd : FieldDesc}
+    {K : BlockId → Int64 → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
+    (h : InitLibzAllProps prog gEnv m0 os0) (hx : r.lookup x = some (.ptr b 0, .typedef "gz_statep" (.ptr gzStateAnonTy)))
+    (hnmv : x ∉ mv) (hf : gzFileSchema.field? fld = some fd)
+    (hk : K b (Int64.ofInt (Int64.toInt 0 + fd.off)) fd.ty { regs := r, stack := stk, mem := m, os := os } mv mh) :
+    vcExprL prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } mv mh
+      (.member (.arrow (.var x) "x") fld) K := by
+  unfold vcExprL; unfold vcExprL; unfold vcExprR; rw [hx]; refine ⟨rfl, hnmv, Val.noConfusion, ?_⟩
+  dsimp only [CTy.decay, CTy.unqual]
+  rw [fieldLayout?_gzStateAnon_of_field h (by gz_schema_field_tac : gzStateSchema.field? "x" = some _)]
+  dsimp only; rw [fieldLayout?_gzFile_of_field h hf]; exact hk
+
+/-- (copy of `GzreadPub.gzrp_incDec_gzFile`) `state->x.fld++` / `state->x.fld--` as a statement, on a tracked `gzFile_s` field. -/
+private theorem gzwa_incDec_gzFile {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {cfg : PointerConfig}
+    {contracts : ContractEnv} {baseEnv : Env} {r : RegEnv} {stk : Env} {m : Mem} {os : OSState}
+    {op : IncDecOp} {x fld : String} {b : BlockId} {fd : FieldDesc} {vals : FieldVals} {oldV newV : Val} {rt : CTy}
+    {K : SymState → List String → List (BlockId × Int64 × Nat) → Prop}
+    (h : InitLibzAllProps prog gEnv m0 os0) (hx : r.lookup x = some (.ptr b 0, .typedef "gz_statep" (.ptr gzStateAnonTy)))
+    (hf : gzFileSchema.field? fld = some fd) (hs : StructAt prog.tags m b 0 gzFileSchema true vals)
+    (hv : vals fld = some oldV) (hnc : fd.ty.isConst = false)
+    (hbin : ∀ {Q : Val → CTy → Prop}, Q newV rt →
+      vcBinary cfg prog.tags m .add oldV fd.ty
+        (.int .i32 (BitVec.ofInt IntKind.i32.bits (match op with | .preInc | .postInc => 1 | .preDec | .postDec => -1)))
+        (.int .i32) Q)
+    (ht : ValScalarTyped fd.ty newV)
+    (H : ∀ m' mh', StructAt prog.tags m' b 0 gzFileSchema true (vals.set fld newV) →
+      MemMutRange m m' b ((0 : Int64).toInt.toNat + fd.off) ((0 : Int64).toInt.toNat + fd.off + fd.sz) →
+      K { regs := r, stack := stk, mem := m', os := os } [] mh') :
+    vcExprDiscard prog cfg contracts baseEnv { regs := r, stack := stk, mem := m, os := os } [] []
+      (.incDec op (.member (.arrow (.var x) "x") fld)) K := by
+  rw [vcExprDiscard_incDec_mk, vcExprR_incDec_member_mk]
+  refine gzwa_vcExprL_member_arrow_gzFile h hx List.not_mem_nil hf ?_
+  unfold vcIncDecPlaceFinish
+  refine ⟨hs.blk_some, fun _ hp => absurd hp List.not_mem_nil, ?_⟩
+  dsimp only
+  rw [hs.readField hf hv]
+  dsimp only
+  refine hbin ?_
+  obtain ⟨m', hwr, hs', hmut⟩ := hs.writeField_some hf hnc ht
+  rw [hwr]
+  exact H m' _ hs' hmut
 
 theorem gzwa_vcAssignPlaceFinish_u8_at {prog : Prog} {cfg : PointerConfig}
     {s : SymState} {mv : List String} {mh : List (BlockId × Int64 × Nat)}
@@ -270,7 +313,7 @@ theorem gzwa_putc_store {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpi : (BitVec.ofInt 64 xPos).toInt = xPos := by
     rw [BitVec.toInt_ofInt]; exact Int.bmod_eq_of_le (by omega) (by omega)
   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
-  refine GzreadPub.gzrp_incDec_gzFile h rfl (by gz_schema_field_tac : gzFileSchema.field? "pos" = some _) hsx6
+  refine gzwa_incDec_gzFile h rfl (by gz_schema_field_tac : gzFileSchema.field? "pos" = some _) hsx6
     (by vc_field_vals_tac) rfl (fun hQ => gzwa_vcBinary_i64_add_one rfl (by
       unfold IntKind.inRange IntKind.minVal IntKind.maxVal
       rw [hpi]; simp only [IntKind.signed, IntKind.bits, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]

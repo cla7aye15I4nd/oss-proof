@@ -280,7 +280,7 @@ theorem dmGzNullFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       have := hmid.2.2.2.2.1
       unfold readIntField? at this ⊢; rw [hTBm "last_flush" (by decide) (by decide)]; exact this
     refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha' hi' hg _ _ h1 h2 _ _ _ _ => ?_, hinvB, hxB, hlfB,
-      hmid.2.2.2.2.2.1, fun h6 => ?_, hmid.2.2.2.2.2.2.2⟩, by rw [hsB]; decide, fun _ => by rw [hpdB, ep],
+      hmid.2.2.2.2.2.1, fun h6 => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0)⟩, by rw [hsB]; decide, fun _ => by rw [hpdB, ep],
       fun hh => absurd (hh 113 hsB) (by decide),
       fun hg aI aI' aO h1 h2 _ _ => by
         rw [haiB] at h2; injection h2 with e; subst e

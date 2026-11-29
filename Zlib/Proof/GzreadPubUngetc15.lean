@@ -1,4 +1,5 @@
 import Zlib.Proof.GzreadPubUngetc14
+import Zlib.Proof.GzreadPubRest
 
 /-! # `gzungetc`: the store suffix `x.next[0] = c; x.pos--; past = 0; return c;`
 (`Zlib.Proof.GzreadPubUngetc15`) -/
@@ -56,7 +57,8 @@ theorem gzrp_ungetc_suffix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hsx2 : StructAt prog.tags m2 gw1.gzBid 0 gzFileSchema true vals)
     (hvn : vals "next" = some (.ptr ob (Int64.ofNat o)))
     (hvh : vals "have" = some (.int .u32 (BitVec.ofNat 32 h'))) (hh32 : h' < 2 ^ 32)
-    (hvp : vals "pos" = some (.int .i64 Pbv)) :
+    (hvp : vals "pos" = some (.int .i64 Pbv))
+    (hsk : readIntField? prog.tags m1 (.ptr gw1.gzBid 0) "gz_state" "skip" = some 0) :
     vcStmtListGen strict prog zlibPointerConfig contracts gEnv (.int .i32) k
       { regs := gzrpURegs gw1.gzBid (.int .i32 cb), stack := [], mem := m2, os := os1 } gzrpUSuffix := by
   have hinv1 := St.2.2.1
@@ -138,8 +140,10 @@ theorem gzrp_ungetc_suffix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [e]
     simp only [Option.some.injEq]
     exact gzrp_i64_toInt_dec hPdec
-  have St5 := gzrp_ungetc_final_St h hgw St hszF hsz0 hout hhave1 hh1 hpos1 hbytes hr hm12 hw23 hm34' hm45'
+  obtain ⟨St5, hsk5⟩ := gzrp_ungetc_final_St h hgw St hszF hsz0 hout hhave1 hh1 hpos1 hbytes hr hm12 hw23 hm34' hm45'
     hpast hnext hhave hposF
+  have hsk5' : readIntField? prog.tags m5 (.ptr gw1.gzBid 0) "gz_state" "skip" = some 0 := by
+    unfold readIntField?; rw [hsk5]; exact hsk
   -- return c;
   rw [vcStmtListGen_singleton_mk, vcStmtGen_returnStmt_some_mk]
   unfold vcExprR; try dsimp only [gzrpURegs, RegEnv.lookup, List.lookup, String.reduceBEq, ite_bool_true,
@@ -149,6 +153,8 @@ theorem gzrp_ungetc_suffix {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine vcReturn_i32 ?_
   simp only [SymState.exitFn_of_stack_nil]
   rw [hk]
-  exact St5.2.2.2.1 ▸ gzrp_ungetc_retSt hgw hmode St5 _
+  have hg5 : gw1.gzBid = gw.gzBid := St5.2.2.2.1
+  rw [hg5] at hsk5'
+  exact St5.2.2.2.1 ▸ gzrp_ungetc_retSt hgw hmode St5 _ (fun _ => gzrp_rest_of_skip0 hsk5')
 
 end Zlib.Proof.GzreadPub

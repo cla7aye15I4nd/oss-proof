@@ -142,14 +142,35 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField?; rw [hrd]; simp
   have key : ∀ aI, readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI →
       readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null →
+      (0 < aO7' ∨ 8 ≤ aO3 ∨ lf ≠ -1) →
       dmtLex3Lt (deflateEmitTuple prog.tags m9 dw aIm flush.toInt) (deflateEmitTuple prog.tags m3 dw aI flush.toInt) := by
-    intro aI hai3 hg3
+    intro aI hai3 hg3 hX
     have hlex : dmLex3Le (deflateEmitTuple prog.tags mm dw aIm flush.toInt)
         (deflateEmitTuple prog.tags m3 dw aI flush.toInt) := by
       by_cases hq : aO7' = aO3
       · subst hq; exact hd.2.2.2 hf4 hg3 aI aIm aO7' hai3 s_aim s_ao3 s_aom
-      · exact dmt_lex_of_meas (hmid.2.1 sb soff dw flush aI aIm aO3 aO7' rfl hinv3 hg3 f1 f2 hai3 s_aim s_ao3 s_aom
-          (by omega) (fun hl => by rw [hlf3] at hl; injection hl with e; omega))
+      · obtain ⟨⟨⟨_, _, spF, flF, r0F, hargsF, _, horF⟩, _⟩, _⟩ := id hmid
+        cases hargsF
+        rcases horF with ⟨hbadF, _⟩ | ⟨sbF', soffF', dwF', _, _, _, _, aIx, aIx', aOx, aOx', _, hd0x, eF, hinvF,
+          hinvF', _, _, hgzF, _, _, _, haiF, _, haoF, _, haiF', _, haoF', _, _, _, _, _, _, _, _, h25F, _⟩
+        · cases hbadF
+        cases eF
+        have eF2 := deflateStateInv_unique_de hmid.2.2.1 hinvF'; subst eF2
+        have eI : aIx = aI := by rw [hai3] at haiF; exact (Option.some.inj haiF).symm
+        have eI' : aIx' = aIm := by rw [s_aim] at haiF'; exact (Option.some.inj haiF').symm
+        have eO : aOx = aO3 := by rw [s_ao3] at haoF; exact (Option.some.inj haoF).symm
+        have eO' : aOx' = aO7' := by rw [s_aom] at haoF'; exact (Option.some.inj haoF').symm
+        subst eI eI' eO eO'
+        have hd0n : hd0x = .null := by rw [hg3] at hgzF; exact (Option.some.inj hgzF).symm
+        have hlt7 : aOx' < aOx := by omega
+        obtain ⟨hLe, hLt⟩ := h25F hd0n f1 f2 hlt7
+        rcases hX with hX | hX | hX
+        · exact dmt_lex3_of_t5le (hLe hX)
+        · by_cases h0 : aOx' = 0
+          · exact dmt_lex3_of_t5 (hLt h0 hX)
+          · exact dmt_lex3_of_t5le (hLe (by omega))
+        · exact dmt_lex_of_measL (hmid.2.1 sb soff dw flush aIx aIx' aOx aOx' rfl hinv3 hg3 f1 f2 hai3 s_aim s_ao3
+            s_aom (by omega) (fun hl => absurd hl hX))
     exact dmt_lex3_step hdrop.1 hdrop.2.1 hdrop.2.2 hlex
   have hA3 : aO3 ≠ 0 := fun h0 => dmt_ao3 hpre hmu hmut hinv hao (by rw [s_ao3, h0])
   have hrT : ∀ (pp : Nat), (if pp = 0 then (1 : BitVec IntKind.i32.bits) else 0).toInt = if pp = 0 then 1 else 0 := by
@@ -162,8 +183,8 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     unfold readIntField? at hlfm ⊢
     rw [(hT9 _ (by decide)).trans ((hstf _ (by simp)).trans (hT7 _ (by decide))), hlfm]
     intro e; injection e with e; omega
-  refine dmtPostWCL_mk f1 (dmt_lf3 hinv3 hrd) hE (dmt_compose (if p9 = 0 then 1 else 0) hmid.1 hinv3 Fwr3 Fin3 hstep
-    (fun aI aI' aO aO' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_)) ?_ ?_ ?_ ?_
+  refine dmtPostWCL_mkX (dmt_compose (if p9 = 0 then 1 else 0) hmid.1 hinv3 Fwr3 Fin3 hstep
+    (fun aI aI' aO aO' wrap0 hd0 h1 h2 h3 h4 _ h6 => ?_)) ⟨?_, ?_, ?_, ?_⟩ hE
   · have eO : aO = aO3 := by rw [s_ao3] at h2; exact (Option.some.inj h2).symm
     have eI : aI' = aIm := by rw [s_ai9] at h3; exact (Option.some.inj h3).symm
     have eO' : aO' = aO8 := by rw [s_ao9] at h4; exact (Option.some.inj h4).symm
@@ -171,18 +192,25 @@ theorem dmTrlFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine ⟨fun h0 => absurd h0 hA3, fun _ _ _ _ _ hr0 => ?_, fun hn _ _ _ => ?_, fun _ _ _ _ _ heq _ => ?_⟩
     · have hp : p9 ≠ 0 := fun h0 => by rw [hrT] at hr0; simp [h0] at hr0
       right; omega
-    · have t5 := dmt_t5_of_lex3 (key aI h1 (by rw [← hn]; exact h6))
-      exact ⟨fun _ => Or.inr t5, fun _ _ => t5⟩
+    · have hg' : readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" = some .null := by
+        rw [← hn]; exact h6
+      exact ⟨fun hpos => Or.inr (dmt_t5_of_lex3 (key aI h1 hg' (Or.inl (by omega)))),
+        fun _ h8 => dmt_t5_of_lex3 (key aI h1 hg' (Or.inr (Or.inl h8)))⟩
     · exact hd.2.1 aO7' _ s_aom (by omega) s_aim
   · intro sb2 soff2 fl r2 aI2 aO2 ha _ hf
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     exact absurd hf (by omega)
-  · intro sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha hi hg _ _ h1 h2 _ _ _ _
+  · intro sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha hi hg _ _ h1 h2 h3 _ _ hg8
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     have e := deflateStateInv_unique_de hinv3 hi; subst e
     have eI : aI9 = aIm := by rw [s_ai9] at h2; exact (Option.some.inj h2).symm
     subst eI
-    exact dmt_meas_lex (key aI0 h1 hg)
+    have eO : aO0 = aO3 := by rw [s_ao3] at h3; exact (Option.some.inj h3).symm
+    subst eO
+    refine dmt_meas_lexL (key aI0 h1 hg ?_)
+    by_cases hl : lf = -1
+    · exact Or.inr (Or.inl (hg8 hl))
+    · exact Or.inr (Or.inr hl)
   · intro sb2 soff2 fl dw2 aO2 ha _ _ _ f4
     obtain ⟨rfl, rfl, rfl⟩ := dm_args_inj ha
     exact absurd hf4 f4
