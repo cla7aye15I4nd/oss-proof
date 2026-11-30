@@ -22,7 +22,7 @@ Renaming a module or changing a definition that proofs import costs a three-hour
 ```
 machine   memory, values, the OS and libc model      identical in this repository and the draft;
                                                      shared by C, by assembly, by every engine
-language  C99: syntax, semantics, printer            what changes when more of C is modelled
+language  C99: syntax, semantics, printer            grows when a library uses C not covered yet
           (later X86_64, on the same machine)
 contract  vocabulary, contract record, statements    stated on machine and language only
 front end the C-like surface language                produces syntax trees; never trusted
@@ -53,9 +53,9 @@ zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_
 | 8 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component": the statement template for any library; libpsl's and the example's `Safety.lean` are near copies today. | the example, with a small object that has state across calls | not started |
 | 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs. | regenerate libpsl's file and compare with the hand translation | not started |
 | 10 | **x86-64 assembly** as a second language on `Machine`, next to `C99`. | needs a project with assembly | not planned yet |
-| 11 | **More of C** (`_Bool`, bit-fields, `offsetof`, alignment attributes, tentative definitions). | needs a project that uses them | not planned yet; how the model is extended is decided then |
+| 11 | **Covering more of C.** The model gives a meaning only to the C that the proved files use. A file that uses `_Bool`, bit-fields, `offsetof`, alignment attributes or tentative definitions cannot be translated until the model covers them. This adds constructs; it does not change the meaning of anything already modelled, and nothing proved today depends on it. | the first file that uses one of them | not needed by any file in progress |
 
-Decided for 11 already: a right shift of a negative signed value stays an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it), although the draft rejects it.
+One rule of the present model is settled and stays as it is: a right shift of a negative signed value is an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it). The draft rejected it.
 
 Not taken from the draft: its translations and proofs, which are redone here, and the agent work queue.
 
@@ -82,6 +82,6 @@ A library is proved file by file. A file is done when it is translated, its obje
 | zlib | DEFLATE compression | the 15 files of the static library **proved**; `contrib/`, the tests and the examples not started | | `contrib/`: assembly (feature 10) for part of it |
 | zstd | HTTP content decoding, C and assembly | not started | `lib/common/zstd_common.c` | to be checked |
 
-Order: finish libpsl's file first, since it is the test bed for the features of section 2. Then the first files that need nothing new, smallest first (curl's `nonblock.c`, libidn2's `free.c`, the four `version.c` files once checked), so that every library has a pin, a proved file and a row in the README. Then by need: each feature that touches the model or adds a language is brought in for the first file that requires it, and files are taken in the order their callers need them, bottom up.
+Order: finish libpsl's file first, since it is the test bed for the features of section 2. Then the first files that need nothing new, smallest first (curl's `nonblock.c`, libidn2's `free.c`, the four `version.c` files once checked), so that every library has a pin, a proved file and a row in the README. Then by need: each feature that extends the model or adds a language is brought in for the first file that requires it, and files are taken in the order their callers need them, bottom up.
 
 What a whole library needs beyond its files: the statement template for state across calls (feature 8), so that one library's theorem can be used by the next; contracts for the functions it calls in other libraries; and, where the build has several configurations, one translation and proof per configuration (feature 2). Code loaded at run time (`dlopen` in OpenSSL providers, SASL, Kerberos plugins) is an open design question taken up when the first such library is reached.
