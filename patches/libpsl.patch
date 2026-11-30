@@ -1,0 +1,52 @@
+The changes applied to libpsl at the commit pinned in lakefile.toml ([upstream.libpsl]), in one file.
+Strict-C17 fixes (feature 6 of docs/ROADMAP.md): pointers are no longer formed past the end of the
+graph before they are checked. For pointers into a valid graph the compiled behaviour is unchanged,
+and every lookup returns what it returned before.
+
+  lookup_string_in_fixed_set.c  GetNextOffset: `*pos + 2` was formed before the bounds check;
+                                now `end - *pos < 3` is checked instead
+  lookup_string_in_fixed_set.c  GetNextOffset: the three `*offset += <value read from the graph>`
+                                could move `*offset` past `end`; the value is now checked against
+                                `end - *offset` first (an offset past `end` never matched anyway)
+
+diff --git a/src/lookup_string_in_fixed_set.c b/src/lookup_string_in_fixed_set.c
+index 57c2e4e..ae1031e 100644
+--- a/src/lookup_string_in_fixed_set.c
++++ b/src/lookup_string_in_fixed_set.c
+@@ -61,6 +61,7 @@ static int GetNextOffset(const unsigned char** pos,
+ 	const unsigned char** offset)
+ {
+ 	size_t bytes_consumed;
++	size_t step;
+ 
+ 	if (*pos == end)
+ 		return 0;
+@@ -69,20 +70,24 @@ static int GetNextOffset(const unsigned char** pos,
+ 	 * three more bytes to consume. First the offset to read, then a node
+ 	 * to skip over and finally a destination node. No object can be smaller
+ 	 * than one byte. */
+-	CHECK_LT(*pos + 2, end);
++	if (end - *pos < 3)
++		return 0;
+ 	switch (**pos & 0x60) {
+ 	case 0x60: /* Read three byte offset */
+-		*offset += (((*pos)[0] & 0x1F) << 16) | ((*pos)[1] << 8) | (*pos)[2];
++		step = (((*pos)[0] & 0x1F) << 16) | ((*pos)[1] << 8) | (*pos)[2];
+ 		bytes_consumed = 3;
+ 		break;
+ 	case 0x40: /* Read two byte offset */
+-		*offset += (((*pos)[0] & 0x1F) << 8) | (*pos)[1];
++		step = (((*pos)[0] & 0x1F) << 8) | (*pos)[1];
+ 		bytes_consumed = 2;
+ 		break;
+ 	default:
+-		*offset += (*pos)[0] & 0x3F;
++		step = (*pos)[0] & 0x3F;
+ 		bytes_consumed = 1;
+ 	}
++	if (step > (size_t)(end - *offset))
++		return 0;
++	*offset += step;
+ 	if ((**pos & 0x80) != 0) {
+ 		*pos = end;
+ 	} else {

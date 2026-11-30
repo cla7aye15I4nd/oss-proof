@@ -5,8 +5,9 @@ import C99.Spec
 # `src/lookup_string_in_fixed_set.c` — DAFSA Lookup (`Libpsl.Code.src.«lookup_string_in_fixed_set.c»`)
 
 libpsl's lookup of a key in a DAFSA (Deterministic Acyclic Finite State Automaton) produced by
-`psl-make-dafsa`, unpatched, at the commit pinned in `[upstream.libpsl]` of `lakefile.toml`.
-`C99.EmitC.emitTU lookupTU` prints C that compiles to the same object file as the original.
+`psl-make-dafsa`, at the commit pinned in `[upstream.libpsl]` of `lakefile.toml` with its patch
+(`patches/libpsl.patch`: strict-C17 fixes in `GetNextOffset`) applied.
+`C99.EmitC.emitTU lookupTU` prints C that compiles to the same object file as the patched original.
 
 Copyright 2015-2016 The Chromium Authors. All rights reserved. Use of this source code is
 governed by a BSD-style license that can be found in `patches/LIBPSL-LICENSE`. Converted to C89
@@ -75,6 +76,7 @@ c_fn static int GetNextOffset(const unsigned char * * pos,
   const unsigned char * * offset)
 {
   size_t bytes_consumed;
+  size_t step;
 
   if (*pos == end)
     return 0;
@@ -83,20 +85,24 @@ c_fn static int GetNextOffset(const unsigned char * * pos,
      three more bytes to consume. First the offset to read, then a node
      to skip over and finally a destination node. No object can be smaller
      than one byte. -/
-  CHECK_LT(*pos + 2, end);
+  if (end - *pos < 3)
+    return 0;
   switch (**pos & 0x60) {
   case 0x60: /- Read three byte offset -/
-    *offset += (((*pos)[0] & 0x1F) << 16) | ((*pos)[1] << 8) | (*pos)[2];
+    step = (((*pos)[0] & 0x1F) << 16) | ((*pos)[1] << 8) | (*pos)[2];
     bytes_consumed = 3;
     break;
   case 0x40: /- Read two byte offset -/
-    *offset += (((*pos)[0] & 0x1F) << 8) | (*pos)[1];
+    step = (((*pos)[0] & 0x1F) << 8) | (*pos)[1];
     bytes_consumed = 2;
     break;
   default:
-    *offset += (*pos)[0] & 0x3F;
+    step = (*pos)[0] & 0x3F;
     bytes_consumed = 1;
   }
+  if (step > (size_t)(end - *offset))
+    return 0;
+  *offset += step;
   if ((**pos & 0x80) != 0) {
     *pos = end;
   } else {
