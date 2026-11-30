@@ -14,56 +14,90 @@ concurrency:
 env:
   LEAN_NUM_THREADS: 3
 jobs:
-  # The whole proof, built once: `make build` (warnings are errors), then the proof gates.
-  proof:
+  # The framework: the machine, the C language, the proof engine. Built once; every project job
+  # starts from this build.
+  framework:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Restore or later save the framework build
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: .lake/build
+          key: framework-${{ hashFiles('lean/framework/**', 'lean-toolchain', 'lake-manifest.json') }}
+      - name: Build the framework
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y elan
+          elan toolchain install "$(cat lean-toolchain)"
+          make framework
+
+  # One job per project: its code, statement, tool and proof; then the proof gates and the
+  # independent checker. A project is added by adding its name here. The job is skipped in
+  # seconds when neither the project nor anything it depends on changed since a run that passed.
+  project:
+    needs: framework
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [Zlib, Example, Libpsl]
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Has exactly this content passed before?
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .ci-passed
+          key: passed-${{ matrix.project }}-${{ hashFiles('lean/framework/**', format('lean/projects/{0}/**', matrix.project), format('lean/projects/{0}.lean', matrix.project), 'lean-toolchain', 'lake-manifest.json', 'lakefile.toml', 'Makefile', 'scripts/**', 'patches/**', '.github/workflows/ci.yml') }}
       - name: Install the pinned Lean toolchain
+        if: steps.passed.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y elan
           elan toolchain install "$(cat lean-toolchain)"
-      - name: Restore the Lake build cache
+      - name: Restore the project's last build
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with:
           path: .lake/build
-          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          key: build-${{ matrix.project }}-${{ hashFiles('lean/framework/**', format('lean/projects/{0}/**', matrix.project), format('lean/projects/{0}.lean', matrix.project), 'lean-toolchain', 'lake-manifest.json') }}
           restore-keys: |
-            lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
-      - name: Build the model, the sources, the specification and the whole proof
-        run: make build
-      - name: Save the Lake build cache
+            build-${{ matrix.project }}-
+      - name: Put the current framework build on top of it
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake/build
+          key: framework-${{ hashFiles('lean/framework/**', 'lean-toolchain', 'lake-manifest.json') }}
+      - name: Build the project
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: make build P=${{ matrix.project }}
+      - name: Save the project's build
+        if: steps.passed.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .lake/build
-          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
-      - name: API coverage, trusted-base audit and fresh-kernel replay of the whole proof
-        run: make check
+          key: build-${{ matrix.project }}-${{ hashFiles('lean/framework/**', format('lean/projects/{0}/**', matrix.project), format('lean/projects/{0}.lean', matrix.project), 'lean-toolchain', 'lake-manifest.json') }}
+      - name: Proof gates
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: make check P=${{ matrix.project }}
+      - name: Independent checker
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: make check-external P=${{ matrix.project }}
+      - name: Record that this content passed
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: mkdir -p .ci-passed && echo "${{ github.sha }}" > .ci-passed/ok
 
-  # Independent check of the final theorem's dependency closure with con-leche, reusing the
-  # proof job's build (no rebuild).
-  external-checker:
-    runs-on: ubuntu-24.04
-    needs: proof
-    timeout-minutes: 345
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Install the pinned Lean toolchain
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y elan
-          elan toolchain install "$(cat lean-toolchain)"
-      - name: Restore the proof job's build
-        uses: actions/cache/restore@v4
-        with:
-          path: .lake/build
-          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
-          fail-on-cache-miss: true
-      - name: Check libz_safety and its dependencies with con-leche
-        run: make check-external
-
-  # C fidelity: needs only the emitter, not the proof.
-  clang-archive-equal:
+  # C fidelity, per project: needs the project's tool, not its proof.
+  fidelity:
+    needs: framework
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [Zlib, Example, Libpsl]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -77,32 +111,40 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y elan clang-18 llvm-18
           elan toolchain install "$(cat lean-toolchain)"
-      - name: Emit standalone C ABI units and _Static_assert checks
+      - name: Start from the framework build
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake/build
+          key: framework-${{ hashFiles('lean/framework/**', 'lean-toolchain', 'lake-manifest.json') }}
+      - name: Compare the project's objects with its upstream's, in every build group
+        if: matrix.project != 'Zlib'
+        run: make binary-equal P=${{ matrix.project }}
+      - name: zlib, emit standalone C units and _Static_assert checks
+        if: matrix.project == 'Zlib'
         run: |
-          lake build --wfail lean2c
-          lake exe lean2c zlib emit build/abi-sources
-          lake exe lean2c zlib emit-abi-check build/abi-checks
-      - name: Verify 15/15 byte-for-byte archive equality with pinned Clang
+          lake build --wfail zlib
+          lake exe zlib emit build/abi-sources
+          lake exe zlib emit-abi-check build/abi-checks
+      - name: zlib, 15/15 byte-for-byte archive equality with pinned Clang
+        if: matrix.project == 'Zlib'
         run: scripts/verify.sh binary --pinned --lean-dir build/abi-sources --abi-check-dir build/abi-checks
-      - name: Verify the example project's objects
-        run: scripts/verify.sh binary --project example
-      - name: Verify libpsl's objects in every build group
-        run: scripts/verify.sh binary --project libpsl
-      - uses: actions/upload-artifact@v4
+      - if: matrix.project == 'Zlib'
+        uses: actions/upload-artifact@v4
         with:
           name: lean-abi-sources
           path: build/abi-sources
           if-no-files-found: error
-      - if: always()
+      - if: always() && matrix.project == 'Zlib'
         uses: actions/upload-artifact@v4
         with:
           name: linux-clang-archive-comparison
           path: build/archive-*/report.json
           if-no-files-found: error
 
-  compcert-archive-equal:
+  # zlib once more with CompCert, a compiler with a correctness proof, from the same emitted C.
+  compcert:
     runs-on: ubuntu-24.04
-    needs: clang-archive-equal
+    needs: fidelity
     container:
       image: coqorg/coq:8.20
       options: --user root

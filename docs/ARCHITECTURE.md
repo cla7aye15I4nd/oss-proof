@@ -56,7 +56,7 @@ Machine ─▶ C99 model ─▶ Spec, Contract ─▶ DSL ─▶ a project's Cod
 | `Contract.lean` | the project's own contract words, on top of `C99.Spec` |
 | `Safety.lean` | the statement: what is proved about the whole library |
 | `Proof/`, `Proof.lean` | the proof; `Proof.lean` imports all of it |
-| `Tool.lean` | the project's entry in `lean2c` |
+| `Tool.lean` | the project's command-line tool, `lake exe <name>` |
 | `../<Name>.lean` | the list of translation units and the list of contracts |
 
 A function in `Code/` looks like the C it mirrors:
@@ -90,14 +90,19 @@ Known debt: zlib's proof predates [`VCGen/Call.lean`](../lean/framework/VCGen/Ca
 
 ## 5. The checks
 
+Every part builds and checks on its own. `P` names the projects (default: all); a project is "proved" once it has a `Proof.lean`.
+
 | Command | Does |
 | --- | --- |
-| `make build` | compiles everything, warnings as errors |
-| `make check` | `lean2c zlib check-api` (contracts and exports match patched `zlib.h`); `lean2c <project> check-tcb` (size limits of the trusted files, no project identifier in the framework's trusted files, no `sorry`, only standard axioms reachable); `leanchecker --fresh` (replay of each proof in a fresh kernel) |
-| `make check-external` | fetches and builds con-leche at the pinned commit and has it check `libz_safety` with everything it depends on |
-| `make binary-equal` | `lean2c zlib emit` prints the C; [`scripts/verify.sh`](../scripts/verify.sh) fetches zlib at the pinned commit, applies [`patches/zlib.patch`](../patches/zlib.patch), compiles both trees with the same flags and compares all 15 object files and `libz.a` byte for byte, after checking struct layouts with `_Static_assert`. Then the same comparison for the example, and for libpsl in each of its build groups |
+| `make framework` | compiles the three framework libraries, warnings as errors |
+| `make build [P=…]` | compiles each project: code, statement, tool and, if it has one, its whole proof |
+| `make check [P=…]` | for each proved project: `lake exe <project> check-tcb` (the layering rules, size limits of the trusted files, no project identifier in them, no `sorry`, only standard axioms reachable, and the project's theorem states its goal) and `leanchecker --fresh` (replay of the proof in a fresh kernel). zlib adds `check-api`: contracts and exports match patched `zlib.h` |
+| `make check-external [P=…]` | fetches and builds con-leche at the pinned commit and has it check each proved project's theorem with everything it depends on |
+| `make binary-equal [P=…]` | `lake exe <project> emit` prints the C; [`scripts/verify.sh`](../scripts/verify.sh) fetches the upstream at the pinned commit, applies the project's patch, compiles both trees with the same flags in each build group and compares the object files byte for byte. For zlib also `libz.a`, after checking struct layouts with `_Static_assert` |
 
-[`lean/Main.lean`](../lean/Main.lean) is the `lean2c` tool: a list of projects. All pinned versions are in [`lakefile.toml`](../lakefile.toml): tools in `[pins]`, each library in `[upstream.<name>]`.
+Each project has its own tool, `lake exe <project>`, defined by its `Tool.lean`; building it needs the project's code and statement, not its proof. All pinned versions are in [`lakefile.toml`](../lakefile.toml): tools in `[pins]`, each library in `[upstream.<name>]`.
+
+CI ([ci.yml](../.github/workflows/ci.yml)) has one job for the framework, then one job per project for build, gates and the independent checker, and one per project for the binary comparison. A project's job is skipped when neither the project nor anything it depends on changed since a run that passed.
 
 ## 6. Adding a project
 
@@ -106,9 +111,9 @@ Copy the example; it has every piece in its smallest form.
 1. **Code.** Write each C file as `lean/projects/<Name>/Code/<file>.c.lean` between `c_tu_begin` and `c_tu_end`, with `c_spec_lib C99.Spec` so contracts can say `readable(p, n)`, `writable(p, n)` and so on. Put predicates of your own in `Contract.lean` and name them with `c_spec_pred`. List the translation units and contracts in `lean/projects/<Name>.lean`.
 2. **Statement.** Write `Safety.lean`: for each contract, a call from `C99.Spec.callState` is `Safe`, `TerminatesSafely`, and meets the postcondition and frame. Choose the `PointerConfig` (the example uses strict C17) and the external functions.
 3. **Proof.** Per function, discharge its verification condition (`vcFn`; loops take an invariant and a measure) and apply `WPTerm.callState_of_vcFn` from `VCGen.Call`. See [`Proof/Fill.lean`](../lean/projects/Example/Proof/Fill.lean).
-4. **Register.** Add a `[[lean_lib]]` to [`lakefile.toml`](../lakefile.toml), a `Tool.lean` with a `C99.Tool.Project` and its line in [`lean/Main.lean`](../lean/Main.lean), and the proof module to the `build` and `check` targets of the [`Makefile`](../Makefile).
+4. **Register.** Add a `[[lean_lib]]` and a `[[lean_exe]]` to [`lakefile.toml`](../lakefile.toml), a `Tool.lean` with a `C99.Tool.Project` and a `main`, and the project's name to the two matrices in [ci.yml](../.github/workflows/ci.yml). The Makefile finds the project by its `Tool.lean` and its proof by its `Proof.lean`.
 5. **Compare binaries.** For a real upstream, add an `[upstream.<name>]` table to [`lakefile.toml`](../lakefile.toml) (`url`, `commit`, optional `patch`, the covered `files`, the build `groups`) and run `scripts/verify.sh binary --project <name>`: each covered file is compiled from the pinned tree and from the printed C, in every group, and the objects are compared (libpsl is the instance). Otherwise keep the reference C in `lean/projects/<Name>/upstream/`, as the example does. A library built by its own recipe (configure, archive) gets one in `scripts/verify.sh`, as zlib has.
-6. **Before the proof.** A project without a proof sets `proofRoot := none` and `goal := none` in its audit: `lean2c <name> check-tcb` then audits the code and the statement and fails, saying nothing is proved. Its proof module joins the `build` and `check` targets only when it exists.
+6. **Before the proof.** A project without a proof sets `proofRoot := none` and `goal := none` in its audit: `lake exe <name> check-tcb` then audits the code and the statement and fails, saying nothing is proved. `make build` and `make binary-equal` cover it; `make check` starts covering it when `Proof.lean` exists. The README lists it as translated, not as proved.
 
 From another repository, depend on this one with Lake (`[[require]] name = "oss-proof"`, `git = …`) and import `C99.DSL`, `C99.Spec`, `VCGen`, `C99.Tool`; only the framework is built.
 

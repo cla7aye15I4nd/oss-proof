@@ -216,6 +216,9 @@ structure Audit where
   proofRoot : Option Lean.Name
   /-- The statement that is proved, e.g. `` `Zlib.Spec.Goal.libz_safety ``; `none` with no proof. -/
   goal : Option Lean.Name
+  /-- The theorem that proves it, e.g. `` `Zlib.Proof.LibzAsm.libz_safety ``; its type must be the
+  goal. This is what the independent checker is pointed at. -/
+  proof : Option Lean.Name := none
   /-- The project's sources: a directory and its umbrella file. -/
   projectDir : String
   /-- Files a reader must trust to know what was proved, and their size limit. -/
@@ -228,7 +231,7 @@ structure Audit where
   /-- Identifiers of this project that must not occur in the framework's trusted files. -/
   forbiddenTokens : List String
   frameworkDir : String := "lean/framework"
-  extraSources : List String := ["lean/Main.lean"]
+  extraSources : List String := []
   oleanPath : String := ".lake/build/lib/lean"
 
 private def countLines (text : String) : Nat :=
@@ -379,6 +382,12 @@ private def checkKernelEnv (a : Audit) : IO (Option String) := do
     | none => a.statementModules.toArray
   let env ← Lean.importModules (roots.map fun m => { module := m }) {}
   let modNames := env.header.moduleNames
+  if let (some g, some t) := (a.goal, a.proof) then
+    match env.find? t with
+    | some (.thmInfo v) =>
+      if !v.type.isConstOf g then
+        return some s!"`{t}` does not state `{g}`"
+    | _ => return some s!"`{t}` is not a theorem of `{roots}`"
   let isFramework (m : Lean.Name) :=
     (`Machine).isPrefixOf m || (`C99).isPrefixOf m || (`VCGen).isPrefixOf m
   let frameworkModules := modNames.toList.filter isFramework
@@ -512,7 +521,7 @@ def checkTcb (a : Audit) : IO UInt32 := do
   else
     IO.println s!"  Proofs: none for {a.name} (C99/Proof, VCGen: {proofLoc} lines)"
   IO.println "  No sorry, no axiom, no project identifier in the trusted framework files; only the standard axioms are reachable."
-  if a.proofRoot.isNone || a.goal.isNone then
+  if a.proofRoot.isNone || a.goal.isNone || a.proof.isNone then
     IO.println s!"FAIL: {a.name} has no proof yet. Its code and statement pass the audit, but nothing is proved (`proofRoot` and `goal` are not set)."
     return 1
   return 0
@@ -531,19 +540,21 @@ structure Project where
   /-- `check-tcb`: the trusted-base audit. -/
   audit : Audit
 
-/-- `main` of a tool serving the given projects: `<project> emit <dir>`,
-`<project> emit-abi-check <dir>`, `<project> check-api <header>`, `<project> check-tcb`. -/
-def run (projects : List Project) (args : List String) : IO UInt32 := do
+/-- `main` of a project's tool: `emit <dir>`, `emit-abi-check <dir>`, `check-api <header>`,
+`check-tcb`, and `theorem` (prints the proof's root module and the theorem, for external checkers). -/
+def main (p : Project) (args : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
-    IO.eprintln s!"usage: <project> (emit <dir> | emit-abi-check <dir> | check-api <header> | check-tcb); projects: {projects.map (·.name)}"
+    IO.eprintln s!"usage: {p.name} (emit <dir> | emit-abi-check <dir> | check-api <header> | check-tcb | theorem)"
     return 1
-  let name :: rest := args | usage
-  let some p := projects.find? (·.name == name) | usage
-  match rest, p.abiCheck, p.apiCheck with
+  match args, p.abiCheck, p.apiCheck with
   | ["emit", dir], _, _ => emit p.files ⟨dir⟩; return 0
   | ["emit-abi-check", dir], some f, _ => f ⟨dir⟩
   | ["check-api", header], _, some f => f ⟨header⟩
   | ["check-tcb"], _, _ => checkTcb p.audit
+  | ["theorem"], _, _ =>
+    match p.audit.proofRoot, p.audit.proof with
+    | some r, some t => IO.println s!"{r} {t}"; return 0
+    | _, _ => IO.eprintln s!"{p.name} has no proof yet"; return 1
   | _, _, _ => usage
 
 end C99.Tool

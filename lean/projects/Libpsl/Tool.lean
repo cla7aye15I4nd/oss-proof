@@ -4,7 +4,7 @@ import Libpsl.Safety
 /-!
 # libpsl's entry in the command-line tool (`Libpsl.Tool`)
 
-What `lean2c libpsl …` needs to know: the files to print and what the trusted-base audit covers.
+What `lake exe libpsl …` needs to know: the files to print and what the trusted-base audit covers.
 There is no proof yet (`proofRoot` and `goal` are `none`): `check-tcb` audits the code and the
 statement, then fails, saying so.
 -/
@@ -28,3 +28,6 @@ def project : C99.Tool.Project where
     forbiddenTokens := ["LookupStringInFixedSet", "GetUtfMode", "lookupTU", "dafsa", "DAFSA", "psl", "libpsl"] }
 
 end Libpsl.Tool
+
+/-- `lake exe libpsl …` -/
+def main (args : List String) : IO UInt32 := C99.Tool.main Libpsl.Tool.project args

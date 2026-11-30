@@ -108,13 +108,16 @@ run_reference() {
   materialize_reference "$dest" "$configure"
 }
 
+# Run a project's tool (`lake exe <project> …`), building it first. Needs the project's code and
+# statement, not its proof.
 run_lean_exe() {
   (
+    project=$1; shift
     cd "$ROOT"
     PATH="${HOME}/.elan/bin:${PATH}"
     export PATH LEAN_NUM_THREADS="${LEAN_NUM_THREADS:-3}"
-    lake build --wfail lean2c >&2
-    exec lake exe lean2c "$@"
+    lake build --wfail "$project" >&2
+    exec lake exe "$project" "$@"
   )
 }
 
@@ -445,6 +448,7 @@ EOF
 # consistency proof, built from the commit pinned in lakefile.toml. Reads the .olean files
 # produced by `make build`.
 run_external() {
+  project=${1:-zlib}
   pin=$(pin con-leche)
   [ -n "$pin" ] || { echo "Missing con-leche commit in lakefile.toml [pins]" >&2; exit 1; }
   dir="$BUILD/con-leche"
@@ -457,14 +461,17 @@ run_external() {
   fi
   (cd "$dir" && lake build con-leche >&2)
   cd "$ROOT"
+  # "<proof root module> <theorem>", from the project's own tool.
+  set -- $(run_lean_exe "$project" theorem)
+  [ $# -eq 2 ] || { echo "$project has no proved theorem to check" >&2; exit 1; }
   exec "$dir/.lake/build/bin/con-leche" --olean --jobs="${JOBS:-4}" --progress=300s \
     --search-path="$(lake env printenv LEAN_PATH):$(lean --print-libdir)" \
-    --constant=Zlib.Proof.LibzAsm.libz_safety Zlib.Proof.Libz.FinalTheorem
+    --constant="$2" "$1"
 }
 
 case "${1:-}" in
   reference) shift; run_reference "$@" ;;
   binary) shift; run_binary "$@" ;;
-  external) run_external ;;
-  *) echo "usage: $0 reference [--configure] [dest] | $0 external | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
+  external) shift; run_external "$@" ;;
+  *) echo "usage: $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
 esac
