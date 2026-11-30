@@ -336,8 +336,31 @@ EOF
   [ "$arch_eq" = "true" ]
 }
 
+# Independent check of the final theorem and everything it depends on with con-leche
+# (https://github.com/leanprover/con-leche), an external Lean checker with a machine-checked
+# consistency proof, built from the commit pinned in patches/pins.json. Reads the .olean files
+# produced by `make build`.
+run_external() {
+  pin=$(json_field conLeche)
+  [ -n "$pin" ] || { echo "Missing conLeche commit in patches/pins.json" >&2; exit 1; }
+  dir="$BUILD/con-leche"
+  PATH="${HOME}/.elan/bin:${PATH}"; export PATH
+  if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null || true)" != "$pin" ]; then
+    rm -rf "$dir"; mkdir -p "$dir"
+    git -C "$dir" init -q
+    git -C "$dir" fetch -q --depth 1 https://github.com/leanprover/con-leche.git "$pin"
+    git -C "$dir" checkout -q FETCH_HEAD
+  fi
+  (cd "$dir" && lake build con-leche >&2)
+  cd "$ROOT"
+  exec "$dir/.lake/build/bin/con-leche" --olean --jobs="${JOBS:-4}" --progress=300s \
+    --search-path="$(lake env printenv LEAN_PATH):$(lean --print-libdir)" \
+    --constant=Zlib.Proof.LibzAsm.libz_safety Zlib.Proof.Libz.FinalTheorem
+}
+
 case "${1:-}" in
   reference) shift; run_reference "$@" ;;
   binary) shift; run_binary "$@" ;;
-  *) echo "usage: $0 reference [--configure] [dest] | $0 binary [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
+  external) run_external ;;
+  *) echo "usage: $0 reference [--configure] [dest] | $0 external | $0 binary [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
 esac

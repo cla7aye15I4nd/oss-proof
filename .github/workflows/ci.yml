@@ -34,6 +34,29 @@ jobs:
       - name: API coverage, trusted-base audit and fresh-kernel replay of the whole proof
         run: make check
 
+  # Independent check of the final theorem's dependency closure with con-leche, reusing the
+  # proof job's build (no rebuild).
+  external-checker:
+    runs-on: ubuntu-24.04
+    needs: proof
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: true
+      - name: Install the pinned Lean toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y elan
+          elan toolchain install "$(cat lean-toolchain)"
+      - name: Restore the proof job's build
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake/build
+          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml') }}-${{ github.sha }}
+          fail-on-cache-miss: true
+      - name: Check libz_safety and its dependencies with con-leche
+        run: make check-external
+
   # C fidelity: needs only the emitter, not the proof.
   clang-archive-equal:
     runs-on: ubuntu-24.04

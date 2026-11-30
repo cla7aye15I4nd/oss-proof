@@ -5,6 +5,7 @@
     "standard": "gnu17"
   },
   "zlib": "617e19a81f38c15ff04de9f86882f42ad8a8ffd1",
+  "conLeche": "8a61078c35cb43da374aebeb4769c7b8a47edd0f",
   "patches": {
     "zlib.patch": "96e729a37f512597ad05b92d785e71880d59c8390a26b90ae426272fd9623b69"
   }

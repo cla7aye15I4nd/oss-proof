@@ -2,7 +2,7 @@ export LEAN_NUM_THREADS ?= 3
 export PATH := $(HOME)/.elan/bin:$(PATH)
 LAKE ?= $(shell command -v lake 2>/dev/null || echo $(HOME)/.elan/bin/lake)
 
-.PHONY: build check binary-equal
+.PHONY: build check check-external binary-equal
 
 # Everything: the C99 model, the C-like zlib sources, the specification, the whole proof
 # (the import closure of `Zlib.Proof`, ending in `Zlib.Proof.LibzAsm.libz_safety`) and the
@@ -18,6 +18,11 @@ check: build
 	$(LAKE) exe lean2c check-api build/reference/zlib.h
 	$(LAKE) exe lean2c check-tcb
 	$(LAKE) env leanchecker --fresh Zlib.Proof
+
+# A second opinion on the kernel: the final theorem and everything it depends on, checked by
+# con-leche, an independent checker with a machine-checked consistency proof (pinned commit).
+check-external: build
+	scripts/verify.sh external
 
 # The C fidelity gate: the emitted C compiles to objects byte-identical to patched zlib's.
 # Needs only the emitter, not the proof. MODE=pinned (pinned Linux Clang) or MODE=compcert.

@@ -1,0 +1,190 @@
+import Zlib.Proof.Gzread.Avail.Id
+/-! # `gz_state` invariant across a `msg` replacement (`Zlib.Proof.GzreadErrInv`)
+
+Variant of `gzStateInvBase_of_gz_mut` in which the update may free the old message and
+allocate a new one (as `gz_error` does). -/
+
+namespace Zlib.Proof
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+set_option maxRecDepth 200000
+
+/-- The `msg` clause of `GzStateInvBase` for a message witness `nm`. -/
+def GzMsgOk (tags : TypeEnv) (m : Mem) (gz : BlockId) : Option BlockId → Prop
+  | none => readField? tags m (.ptr gz 0) "gz_state" "msg" = some .null
+  | some mb => ∃ mlen, HeapRwBlock m mb (mlen + 1) 1 ∧ m.strlenAt mb 0 = some mlen ∧
+      readField? tags m (.ptr gz 0) "gz_state" "msg" = some (.ptr mb 0)
+
+theorem gzStateInvBase_of_gz_mut_msg {tP : Bool} {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState} {gw : GzWitness}
+    {mr : List (BlockId × Nat × Nat)} {nm : Option BlockId} {fr : BlockId → Prop} {past' skip' err' xPos' : Int} {wantN xHaveN : Nat}
+    (h : InitLibzAllProps prog gEnv m0 os0) (hlib : LibGlobalsOk prog gEnv m0 os0 m os)
+    (hinv : GzStateInvBase tP true true prog.tags gEnv m gw) (hfresh : HeapBlocksFreshFromLib m0 os0 gw.ownedList)
+    (heff : OSLocalEffect m m' os os' mr (fun _ => False) (fun b => nm = some b) fr)
+    (hfr : ∀ b, fr b → gw.msg? = some b)
+    (hstr_eq : os'.strerrorBlk = os.strerrorBlk) (honly : ∀ r ∈ mr, r.1 = gw.gzBid)
+    (hdisj_fixed : ∀ r ∈ mr, (r.2.2 ≤ 24 ∨ 44 ≤ r.2.1) ∧ (r.2.2 ≤ 48 ∨ 88 ≤ r.2.1) ∧ (r.2.2 ≤ 96 ∨ 112 ≤ r.2.1) ∧ (r.2.2 ≤ 136 ∨ 144 ≤ r.2.1) ∧ (r.2.2 ≤ 148 ∨ 248 ≤ r.2.1))
+    (hwant_f' : readNatField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "want" = some wantN)
+    (hpast_f' : readIntField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "past" = some past')
+    (hskip_f' : readIntField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "skip" = some skip')
+    (herr_f' : readIntField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "err" = some err')
+    (hxhave_f' : readNatField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "have" = some xHaveN)
+    (hxpos_f' : readIntField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "pos" = some xPos')
+    (heof_f' : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
+      ∃ eof', readIntField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "eof" = some eof' ∧
+        (eof' = 0 ∨ readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "eof" = some eof'))
+    (hmsg' : GzMsgOk prog.tags m' gw.gzBid nm)
+    (herr4 : nm.isSome = true → err' ≠ -4)
+    (hnd' : ({ gw with msg? := nm } : GzWitness).ownedList.Nodup)
+    (hwant_lo' : 8 ≤ wantN) (hwant_hi' : wantN < 2 ^ 31)
+    (hsize_or' : ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → sz = 0 ∨ sz = wantN)
+    (hbnds' : 0 ≤ skip' ∧ xPos' + skip' ≤ 2 ^ 63 - 1 ∧ 0 ≤ xPos' + (xHaveN : Int) ∧ (if tP then xPos' + (xHaveN : Int) ≤ 2 ^ 63 - 1 else xPos' + (xHaveN : Int) ≤ 2 ^ 63) ∧
+      (readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 → 0 ≤ xPos'))
+    (hsz0_ok : readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some 0 → xHaveN = 0 ∧ readNatField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0)
+    (hread_ok : ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → 0 < sz → readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
+      ((∀ r ∈ mr, r.2.2 ≤ 144 ∨ 148 ≤ r.2.1) ∨ readNatField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0) ∧
+      xHaveN ≤ 2 * sz ∧ (xHaveN = 0 ∨ ∀ outBid outBlk, gw.out? = some outBid → m.blocks outBid = some outBlk →
+        ∃ xOff, readField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr outBid (Int64.ofNat xOff)) ∧
+          xOff + xHaveN ≤ 2 * sz ∧ ∀ j < xHaveN, ∃ u : UInt8, outBlk.bytes (xOff + j) = .byte u))
+    (hwrite_ok : ∀ sz, readNatField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "size" = some sz → 0 < sz → readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 31153 →
+      xHaveN = 0 ∧ (∀ r ∈ mr, r.2.2 ≤ 144 ∨ 148 ≤ r.2.1) ∧ (∀ r ∈ mr, r.2.2 ≤ 8 ∨ 16 ≤ r.2.1))
+    (herr_rng' : -5 ≤ err' ∧ err' ≤ 0 := by decide) :
+    GzStateInvBase tP true true prog.tags gEnv m' { gw with msg? := nm } := by
+  rcases hinv with ⟨hnd, ⟨gzBlk, hgz_m, hgz_k, hgz_p, hgz_sz, hgz_al⟩, ⟨plen, ⟨pblk, hpb_m, hpk_m, hpp_m, hpsz_m, hpal_m⟩, hplen_m, hpath_f⟩, _,
+    mode, fd, size, want, direct, again, past, level, strat, skip, err, xHave, xPos,
+    f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13,
+    b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, hmr, hmw, hsz0, hread, hwrite⟩
+  have hgz_ne_err : gw.gzBid ≠ os.errnoBlk := by rw [hlib.2.2.errnoBlkEq]; exact (hfresh gw.gzBid (by simp [GzWitness.ownedList])).2
+  have hgz_not_msg : ¬ fr gw.gzBid := fun hf0 => by
+    have hm := hfr _ hf0
+    dsimp only [GzWitness.ownedList] at hnd; rw [hm] at hnd; simp only [Option.toList_some, List.cons_append] at hnd; exact (List.nodup_cons.mp hnd).1 (by simp)
+  have hnt : ∀ x, x ≠ gw.gzBid → ¬ TouchesBlock mr x := fun x hne ⟨r, hr, hrx⟩ => hne (hrx.symm.trans (honly r hr))
+  have hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro → m'.blocks b = m.blocks b := by
+    intro b blk hmb hbk hbp
+    have hng : b ≠ gw.gzBid := fun heq => by subst heq; rw [hgz_m] at hmb; cases hmb; rw [hgz_k] at hbk; cases hbk
+    have hnf : ¬ fr b := fun hf => by obtain ⟨_, hfb, hfk, _⟩ := heff.2.2.2.2.2.2.2.1 b hf; rw [hmb] at hfb; cases hfb; rw [hbk] at hfk; cases hfk
+    have hne : b ≠ os.errnoBlk := fun heq => by subst heq; obtain ⟨_, heb, _, _, hep, _⟩ := hlib.2.2.errnoValid; rw [heb] at hmb; cases hmb; rw [hep] at hbp; cases hbp
+    exact heff.2.2.2.2.1 b (by simp [hmb]) (hnt b hng) id hnf hne (fun _ => hstr_eq)
+  have hgz_blk' : HeapRwBlock m' gw.gzBid 248 8 := by
+    by_cases htb : TouchesBlock mr gw.gzBid
+    · obtain ⟨blk', hb', hm', _⟩ := heff.2.2.2.2.2.1 gw.gzBid gzBlk hgz_m hgz_ne_err (Or.inl htb) hgz_not_msg (fun _ => hstr_eq)
+      exact ⟨blk', hb', hm'.2.2.2.1.trans hgz_k, hm'.2.2.1.trans hgz_p, hm'.1.symm ▸ hgz_sz, hm'.2.1.symm ▸ hgz_al⟩
+    · exact ⟨gzBlk, (heff.2.2.2.2.1 gw.gzBid (by simp [hgz_m]) htb id hgz_not_msg hgz_ne_err (fun _ => hstr_eq)).trans hgz_m, hgz_k, hgz_p, hgz_sz, hgz_al⟩
+  have hpres_gz : ∀ (fld : String) (fd : FieldDesc), gzStateSchema.field? fld = some fd →
+      (∀ r ∈ mr, r.2.2 ≤ fd.off ∨ fd.off + fd.sz ≤ r.2.1) → readField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" fld = readField? prog.tags m (.ptr gw.gzBid 0) "gz_state" fld :=
+    fun _ _ hf hd => readField?_gz_of_osLocalEffect h heff hgz_m hgz_ne_err hgz_not_msg (fun _ => hstr_eq) hf (fun r hr _ => hd r hr)
+  have hst_pres : ∀ (fld : String) (fd : FieldDesc), zStreamSchema.field? fld = some fd →
+      (∀ r ∈ mr, r.2.2 ≤ 136 + fd.off ∨ 136 + fd.off + fd.sz ≤ r.2.1) → readField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" fld = readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" fld :=
+    fun _ _ hf hd => readField?_strm_of_osLocalEffect h heff hgz_m hgz_ne_err hgz_not_msg (fun _ => hstr_eq) hf (fun r hr _ => hd r hr)
+  have hother_pres : ∀ b, b ∈ gw.in?.toList ++ gw.out?.toList ++ GzWitness.streamOwnedList gw.stream? → (m.blocks b).isSome = true → m'.blocks b = m.blocks b := fun b hb hbm => by
+    obtain ⟨hmg, hng, hnm⟩ := gw_owned_other_ne hnd hb
+    exact heff.2.2.2.2.1 b hbm (hnt b hng) id (fun h => hnm (hfr _ h)) (by rw [hlib.2.2.errnoBlkEq]; exact (hfresh b hmg).2) (fun _ => hstr_eq)
+  have hpath_ne_gz : gw.pathBid ≠ gw.gzBid := fun heq => by dsimp only [GzWitness.ownedList] at hnd; exact (List.nodup_cons.mp hnd).1 (by simp [heq])
+  have hpath_not_msg : ¬ fr gw.pathBid := fun hf0 => by
+    have hm := hfr _ hf0
+    dsimp only [GzWitness.ownedList] at hnd; rw [hm] at hnd; simp only [Option.toList_some, List.cons_append] at hnd; exact (List.nodup_cons.mp (List.nodup_cons.mp hnd).2).1 (by simp)
+  have hpb_eq : m'.blocks gw.pathBid = m.blocks gw.pathBid :=
+    heff.2.2.2.2.1 gw.pathBid (by simp [hpb_m]) (hnt _ hpath_ne_gz) id hpath_not_msg (by rw [hlib.2.2.errnoBlkEq]; exact (hfresh gw.pathBid (by simp [GzWitness.ownedList])).2) (fun _ => hstr_eq)
+  have hpath_f' : readField? prog.tags m' (.ptr gw.gzBid 0) "gz_state" "path" = some (.ptr gw.pathBid 0) := by
+    rw [hpres_gz "path" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).1; dsimp only; omega)]; exact hpath_f
+  let gw' : GzWitness := { gw with msg? := nm }
+  refine ⟨hnd', hgz_blk', ⟨plen, ⟨pblk, hpb_eq.trans hpb_m, hpk_m, hpp_m, hpsz_m, hpal_m⟩, by rwa [strlenAt_of_blocks_eq hpb_eq], hpath_f'⟩, (by cases nm <;> exact hmsg'),
+    mode, fd, size, wantN, direct, again, past', level, strat, skip', err', xHaveN, xPos',
+    ?_, ?_, ?_, hwant_f', ?_, ?_, hpast_f', ?_, ?_, hskip_f', herr_f', hxhave_f', hxpos_f',
+    b1, ?_, hwant_lo', hwant_hi', hsize_or' size f3, hbnds'.1, hbnds'.2.1, hbnds'.2.2.1, hbnds'.2.2.2.1, fun hm_w => hbnds'.2.2.2.2 (hm_w ▸ f1), ?_, ?_, ?_, ?_, ?_⟩
+  · unfold readIntField?; rw [hpres_gz "mode" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).1; dsimp only; omega)]; exact f1
+  · unfold readIntField?; rw [hpres_gz "fd" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).1; dsimp only; omega)]; exact f2
+  · unfold readNatField?; rw [hpres_gz "size" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).1; dsimp only; omega)]; exact f3
+  · unfold readIntField?; rw [hpres_gz "direct" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact f5
+  · unfold readIntField?; rw [hpres_gz "again" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact f6
+  · unfold readIntField?; rw [hpres_gz "level" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.1; dsimp only; omega)]; exact f8
+  · unfold readIntField?; rw [hpres_gz "strategy" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.1; dsimp only; omega)]; exact f9
+  · exact ⟨herr4, herr_rng'⟩
+  · intro hm_r
+    obtain ⟨junk, how, start, eof0, hj, hh, hst, heof0, hst0, hjb, hs0h, hsph, hhow1_0, heof_ag0⟩ := hmr hm_r
+    obtain ⟨eof', heof', heof_or⟩ := heof_f' (hm_r ▸ f1)
+    have hreach : (how = 1 → readNatField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0) ∧
+        (eof' ≠ 0 → again = 0 ∨ readNatField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" "avail_in" = some 0) := by
+      rcases Nat.eq_zero_or_pos size with rfl | hsz_pos
+      · have hav0 := (hsz0_ok f3).2
+        exact ⟨fun _ => hav0, fun _ => Or.inr hav0⟩
+      · rcases (hread_ok size f3 hsz_pos (hm_r ▸ f1)).1 with hav_disj | hav0
+        · have hav_eq : readNatField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" "avail_in" =
+              readNatField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" "avail_in" := by
+            unfold readNatField?; rw [hst_pres "avail_in" _ (by gz_schema_field_tac) (fun r hr => by have := hav_disj r hr; dsimp only; omega)]
+          refine ⟨fun hh1 => by rw [hav_eq]; exact hhow1_0 hh1, fun hne => ?_⟩
+          rcases heof_or with rfl | he_eq
+          · exact False.elim (hne rfl)
+          · rw [heof0] at he_eq; cases he_eq
+            exact (heof_ag0 hne).imp id fun ha0 => by rwa [hav_eq]
+        · exact ⟨fun _ => hav0, fun _ => Or.inr hav0⟩
+    refine ⟨junk, how, start, eof', ?_, ?_, ?_, heof', hst0, hjb, hs0h, hsph, hreach.1, hreach.2⟩
+    · unfold readIntField?; rw [hpres_gz "junk" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact hj
+    · unfold readIntField?; rw [hpres_gz "how" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact hh
+    · unfold readIntField?; rw [hpres_gz "start" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact hst
+  · intro hm_w; obtain ⟨rst, hrst⟩ := hmw hm_w; refine ⟨rst, ?_⟩
+    unfold readIntField?; rw [hpres_gz "reset" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.1; dsimp only; omega)]; exact hrst
+  · intro hsz; subst hsz; obtain ⟨h1, h2, h3, _, h5, _, h7, h8⟩ := hsz0 rfl; obtain ⟨hxh0, hav0⟩ := hsz0_ok f3
+    exact ⟨h1, h2, h3, hxh0, h5, hav0, h7, h8⟩
+  · rintro ⟨hsz_pos, hm_r⟩
+    obtain ⟨hd_b, inBid, outBid, iw, inBlk, outBlk, hinw, houtw, hstrw, hin_m, hin_k, hin_p, hin_sz, hin_al, hin_f,
+      hout_m, hout_k, hout_p, hout_sz, hout_al, hout_f, hiw, hacc, hhead, ⟨smsg, hsmsg_f, hsmsg_ok⟩, ⟨nextIn, availIn, hni_f, havi_f, hni_ok⟩, _⟩ := hread ⟨hsz_pos, hm_r⟩
+    obtain ⟨hav_ok, hxh_le, hxh_next⟩ := hread_ok size f3 hsz_pos (hm_r ▸ f1)
+    have hin_eq' := hother_pres inBid (by rw [hinw]; simp) (by simp [hin_m])
+    have hout_eq' := hother_pres outBid (by rw [houtw]; simp) (by simp [hout_m])
+    have hiw_eq' : ∀ b ∈ iw.ownedList, m'.blocks b = m.blocks b := fun b hb => hother_pres b (by rw [hstrw]; simp [GzWitness.streamOwnedList, hb]) (by obtain ⟨_, hbi, _, _⟩ := hiw.owned_heap b hb; simp [hbi])
+    have hst_hi : ∀ fld fd, zStreamSchema.field? fld = some fd → 12 ≤ fd.off → readField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" fld = readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" fld :=
+      fun _ _ hf h12 => hst_pres _ _ hf (fun r hr => by have := (hdisj_fixed r hr).2.2.2.2; have hlt := ((zStreamLayoutOK_of_init h).fieldMeta (StructSchema.field?_mem hf).1).2.1; dsimp only [zStreamSchema] at hlt; omega)
+    refine ⟨hd_b, inBid, outBid, iw, inBlk, outBlk, hinw, houtw, hstrw, hin_eq'.trans hin_m, hin_k, hin_p, hin_sz, hin_al,
+      by rw [hpres_gz "in" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact hin_f,
+      hout_eq'.trans hout_m, hout_k, hout_p, hout_sz, hout_al,
+      by rw [hpres_gz "out" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact hout_f,
+      InflateStateInv.congr_blocks rfl hiw_eq'
+        ⟨hst_hi "state" _ (by gz_schema_field_tac) (by decide), hst_hi "zalloc" _ (by gz_schema_field_tac) (by decide),
+         hst_hi "zfree" _ (by gz_schema_field_tac) (by decide), hst_hi "opaque" _ (by gz_schema_field_tac) (by decide)⟩ hroG hiw,
+      ⟨let ⟨a, ha⟩ := hacc.1; ⟨a, by unfold readNatField?; rw [hst_hi "total_in" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩,
+       let ⟨a, ha⟩ := hacc.2.1; ⟨a, by unfold readNatField?; rw [hst_hi "total_out" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩,
+       let ⟨a, ha⟩ := hacc.2.2.1; ⟨a, by unfold readNatField?; rw [hst_hi "adler" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩,
+       let ⟨a, ha⟩ := hacc.2.2.2; ⟨a, by unfold readIntField?; rw [hst_hi "data_type" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩⟩,
+      by rw [readField?_congr_block prog.tags (hiw_eq' iw.stBid (List.Mem.head _))]; exact hhead,
+      ⟨smsg, by rw [hst_hi "msg" _ (by gz_schema_field_tac) (by decide)]; exact hsmsg_f,
+        hsmsg_ok.imp id fun ⟨mb, mblk, heq, hbm, hbk, hbp, ml, hml⟩ => ⟨mb, mblk, heq, (hroG mb mblk hbm hbk hbp).trans hbm, hbk, hbp, ml, by rwa [strlenAt_of_blocks_eq (hroG mb mblk hbm hbk hbp)]⟩⟩,
+      ?_, fun _ => ⟨hxh_le, hxh_next.imp id fun hx => hx outBid outBlk houtw hout_m⟩⟩
+    · have hni' : readField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" "next_in" = some nextIn := by
+        rw [hst_pres "next_in" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.2.1; dsimp only; omega)]; exact hni_f
+      rcases hav_ok with hav_disj | hav0
+      · exact ⟨nextIn, availIn, hni', by unfold readNatField?; rw [hst_pres "avail_in" _ (by gz_schema_field_tac) (fun r hr => by have := hav_disj r hr; dsimp only; omega)]; exact havi_f, hni_ok⟩
+      · exact ⟨nextIn, 0, hni', hav0, Or.inl ⟨rfl, hni_ok.elim And.right fun ⟨o, heq, hle, _⟩ => Or.inr ⟨o, by omega, heq⟩⟩⟩
+  · rintro ⟨hsz_pos, hm_w⟩
+    obtain ⟨hd_b, _, inBid, inBlk, hinw, hin_m, hin_k, hin_p, hin_sz, hin_al, hin_f, hwi, hdir1, hdir0⟩ := hwrite ⟨hsz_pos, hm_w⟩
+    obtain ⟨hxh0, hav_disj, hxn_disj⟩ := hwrite_ok size f3 hsz_pos (hm_w ▸ f1)
+    have hin_eq' := hother_pres inBid (by rw [hinw]; simp) (by simp [hin_m])
+    have hst_hi : ∀ fld fd, zStreamSchema.field? fld = some fd → 12 ≤ fd.off → readField? prog.tags m' (.ptr gw.gzBid 136) "z_stream_s" fld = readField? prog.tags m (.ptr gw.gzBid 136) "z_stream_s" fld :=
+      fun _ _ hf h12 => hst_pres _ _ hf (fun r hr => by have := (hdisj_fixed r hr).2.2.2.2; have hlt := ((zStreamLayoutOK_of_init h).fieldMeta (StructSchema.field?_mem hf).1).2.1; dsimp only [zStreamSchema] at hlt; omega)
+    refine ⟨hd_b, hxh0, inBid, inBlk, hinw, hin_eq'.trans hin_m, hin_k, hin_p, hin_sz, hin_al,
+      by rw [hpres_gz "in" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact hin_f,
+      fun _ => let ⟨ni, avi, hni, havi, hok⟩ := hwi rfl; ⟨ni, avi,
+        by rw [hst_pres "next_in" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.2.2.1; dsimp only; omega)]; exact hni,
+        by unfold readNatField?; rw [hst_pres "avail_in" _ (by gz_schema_field_tac) (fun r hr => by have := hav_disj r hr; dsimp only; omega)]; exact havi, hok⟩,
+      fun hd1 => hdir1 hd1, fun hd0 => ?_⟩
+    obtain ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw, hout_m, hout_k, hout_p, hout_sz, hout_al, hout_f, hdw, hgzhd, ⟨wrap_v, hwrap_f, hwrap_nz⟩, hacc, hxnext, hno, havo, hle1, hle2, hbytes, hslk_d⟩ := hdir0 hd0
+    have hout_eq' := hother_pres outBid (by rw [houtw]; simp) (by simp [hout_m])
+    have hdw_eq' : ∀ b ∈ dw.ownedList, m'.blocks b = m.blocks b := fun b hb => hother_pres b (by rw [hstrw]; simp [GzWitness.streamOwnedList, hb]) (by obtain ⟨_, hbd, _, _⟩ := hdw.owned_heap b hb; simp [hbd])
+    have hxnext' : readField? prog.tags m' (.ptr gw.gzBid 0) "gzFile_s" "next" = some (.ptr outBid (Int64.ofNat xOff)) := by
+      rw [readField?_eq_of_osLocalEffect_ranges heff hgz_m hgz_ne_err hgz_not_msg (fun _ => hstr_eq) (h.base.prog_tags_eq ▸ fieldLayout_gzFile_s_next) (by decide)
+        (fun r hr _ => by have := hxn_disj r hr; have hv8 : (Int64.ofInt ((0 : Int64).toInt + (8 : Nat))).toInt.toNat = 8 := rfl; rw [hv8, sizeofTy_ptr]; omega)]; exact hxnext
+    exact ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw, hout_eq'.trans hout_m, hout_k, hout_p, hout_sz, hout_al,
+      by rw [hpres_gz "out" _ (by gz_schema_field_tac) (fun r hr => by have := (hdisj_fixed r hr).2.1; dsimp only; omega)]; exact hout_f,
+      DeflateStateInv.congr_blocks hdw_eq'
+        ⟨hst_hi "state" _ (by gz_schema_field_tac) (by decide), hst_hi "zalloc" _ (by gz_schema_field_tac) (by decide),
+         hst_hi "zfree" _ (by gz_schema_field_tac) (by decide), hst_hi "opaque" _ (by gz_schema_field_tac) (by decide),
+         hst_hi "adler" _ (by gz_schema_field_tac) (by decide)⟩ hdw,
+      by rw [readField?_congr_block prog.tags (hdw_eq' dw.stBid (.head _))]; exact hgzhd,
+      ⟨wrap_v, by rw [readIntField?_congr_block prog.tags (hdw_eq' dw.stBid (.head _))]; exact hwrap_f, hwrap_nz⟩,
+      ⟨let ⟨a, ha⟩ := hacc.1; ⟨a, by unfold readNatField?; rw [hst_hi "total_in" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩,
+       let ⟨a, ha⟩ := hacc.2.1; ⟨a, by unfold readNatField?; rw [hst_hi "total_out" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩,
+       let ⟨a, ha⟩ := hacc.2.2.1; ⟨a, by unfold readNatField?; rw [hst_hi "adler" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩,
+       let ⟨a, ha⟩ := hacc.2.2.2; ⟨a, by unfold readIntField?; rw [hst_hi "data_type" _ (by gz_schema_field_tac) (by decide)]; exact ha⟩⟩,
+      hxnext', by rw [hst_hi "next_out" _ (by gz_schema_field_tac) (by decide)]; exact hno,
+      by unfold readNatField?; rw [hst_hi "avail_out" _ (by gz_schema_field_tac) (by decide)]; exact havo, hle1, hle2, hbytes, hslk_d.congr_block (hdw_eq' dw.stBid (.head _))⟩
+
+
+end Zlib.Proof

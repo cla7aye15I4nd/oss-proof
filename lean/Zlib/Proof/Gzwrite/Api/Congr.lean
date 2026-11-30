@@ -1,0 +1,268 @@
+import Zlib.Proof.Gzwrite.Api.Step
+/-! # Invariant congruence tolerating the replaced `strerror` buffer (`Zlib.Proof.GzwriteApiCongr`)
+
+Copies (renamed, `gzwa_` prefix) of `InflateStateInv.congr_blocks_x` / `GzStateInvBase.congr_blocks_x` from
+`GzreadErrCongr.lean` (another agent's in-flight file, not imported to keep the build independent).  The `gz_state`
+version here needs the `strm.msg ≠ x` hypothesis only for a read handle with buffers (`mode = 7247`, `size > 0`), the
+only branch that reads `msg`: exactly what `GzStrmMsgSafe` provides for every handle of `ZlibInv`. -/
+
+namespace Zlib.Proof.GzwriteApi
+open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
+set_option maxRecDepth 200000
+
+private theorem InflateWitness.mem_ownedList_of_streamOwned {iw : InflateWitness}
+    (b : BlockId) (hb : b ∈ iw.ownedList) :
+    b ∈ GzWitness.streamOwnedList (some (.inl iw)) := hb
+
+private theorem DeflateWitness.mem_ownedList_of_streamOwned {dw : DeflateWitness}
+    (b : BlockId) (hb : b ∈ dw.ownedList) :
+    b ∈ GzWitness.streamOwnedList (some (.inr dw)) := hb
+
+theorem gzwa_inflate_congr_x {tags : TypeEnv} {gEnv : Env}
+    {m1 m2 : Mem} {strmPtr : Val} {iw : InflateWitness} {sb : BlockId} {soff : Int64} {x : BlockId}
+    (hptr : strmPtr = .ptr sb soff)
+    (hpres : ∀ b, b ∈ iw.ownedList → m2.blocks b = m1.blocks b)
+    (hsa : readField? tags m2 strmPtr "z_stream_s" "state" = readField? tags m1 strmPtr "z_stream_s" "state" ∧
+           readField? tags m2 strmPtr "z_stream_s" "zalloc" = readField? tags m1 strmPtr "z_stream_s" "zalloc" ∧
+           readField? tags m2 strmPtr "z_stream_s" "zfree" = readField? tags m1 strmPtr "z_stream_s" "zfree" ∧
+           readField? tags m2 strmPtr "z_stream_s" "opaque" = readField? tags m1 strmPtr "z_stream_s" "opaque")
+    (hroG : ∀ b blk, m1.blocks b = some blk → blk.kind = .global → blk.perm = .ro → b ≠ x → m2.blocks b = m1.blocks b)
+    (hxl : ∀ b, gEnv.lookup "lenfix" = some (b, codeConstTy.array (some 512)) → b ≠ x)
+    (hxd : ∀ b, gEnv.lookup "distfix" = some (b, codeConstTy.array (some 32)) → b ≠ x)
+    (h : InflateStateInv tags gEnv m1 strmPtr iw) :
+    InflateStateInv tags gEnv m2 strmPtr iw := by
+  subst hptr
+  have hst : m2.blocks iw.stBid = m1.blocks iw.stBid := hpres iw.stBid (by simp [InflateWitness.ownedList])
+  rcases h with ⟨hh, hdisj, hs_st, hs_za, hs_zf, hs_op, hstrm, hmode, hlast, hwrap, hreqw,
+    hhd, hfl, hdm, hck, htot, hhead, hwin, hsc, hnext, hcodes, hmodes⟩
+  refine ⟨hh.congr_blocks hst, hdisj, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hsa.1]; exact hs_st
+  · rw [hsa.2.1]; exact hs_za
+  · rw [hsa.2.2.1]; exact hs_zf
+  · rw [hsa.2.2.2]; exact hs_op
+  · rw [readField?_congr_block tags hst]; exact hstrm
+  · simpa [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst] using hmode
+  · simpa [readIntField?_congr_block tags hst] using hlast
+  · simpa [readIntField?_congr_block tags hst] using hwrap
+  · simpa [readIntField?_congr_block tags hst] using hreqw
+  · simpa [readIntField?_congr_block tags hst] using hhd
+  · simpa [readIntField?_congr_block tags hst] using hfl
+  · simpa [readNatField?_congr_block tags hst] using hdm
+  · simpa [readNatField?_congr_block tags hst] using hck
+  · simpa [readNatField?_congr_block tags hst] using htot
+  · simpa [readField?_congr_block tags hst] using hhead
+  · rcases hwin with ⟨rb, wb, ws, wh, wn, wr, rwr, md,
+      hrb, hwb, hws, hwh, hwn, hwr, hrwr, hmd, hrb_b, hwb_b, hrw_b, hw_b, hm_b, hmatch⟩
+    refine ⟨rb, wb, ws, wh, wn, wr, rwr, md,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hrb_b, hwb_b, hrw_b, hw_b, hm_b, ?_⟩
+    · rw [readNatField?_congr_block tags hst]; exact hrb
+    · rw [readNatField?_congr_block tags hst]; exact hwb
+    · rw [readNatField?_congr_block tags hst]; exact hws
+    · rw [readNatField?_congr_block tags hst]; exact hwh
+    · rw [readNatField?_congr_block tags hst]; exact hwn
+    · rw [readIntField?_congr_block tags hst]; exact hwr
+    · rw [readIntField?_congr_block tags hst]; exact hrwr
+    · rw [readNatField?_congr_block tags hst]; exact hmd
+    · cases hw_eq : iw.win? with
+      | none =>
+        rw [hw_eq] at hmatch
+        simpa [hw_eq, readField?_congr_block tags hst] using hmatch
+      | some winb =>
+        rw [hw_eq] at hmatch
+        have hwin_blk : m2.blocks winb = m1.blocks winb :=
+          hpres winb (by simp [InflateWitness.ownedList, hw_eq])
+        rcases hmatch with ⟨h1, h2, hwf, wblk, hmb, rest⟩
+        refine ⟨h1, h2, ?_, wblk, hwin_blk ▸ hmb, rest⟩
+        rw [readField?_congr_block tags hst]; exact hwf
+  · rcases hsc with ⟨ho, bi, le, off, ex, lb, db, nc, nl, nd, hv, sn, bk, ws,
+      h1, h2, h2b, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h12b, h13, h13b, h13c, h14⟩
+    refine ⟨ho, bi, le, off, ex, lb, db, nc, nl, nd, hv, sn, bk, ws, ?_⟩
+    simp only [readNatField?_congr_block tags hst, readIntField?_congr_block tags hst]
+    exact ⟨h1, h2, h2b, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h12b, h13, h13b, h13c, h14⟩
+  · simpa [readField?_congr_block tags hst] using hnext
+  · rcases hcodes with ⟨lc, dc, hlc, hdc, hcds⟩
+    refine ⟨lc, dc, ?_, ?_, ?_⟩
+    · rw [readField?_congr_block tags hst]; exact hlc
+    · rw [readField?_congr_block tags hst]; exact hdc
+    · rcases hcds with ⟨rfl, doff, rfl, hdoff⟩ |
+        ⟨b_lf, blk_lf, b_df, blk_df, hlu_lf, hm_lf, hk_lf, hp_lf, rfl, hlu_df, hm_df, hk_df, hp_df, rfl⟩
+      · exact Or.inl ⟨rfl, doff, rfl, hdoff⟩
+      · exact Or.inr ⟨b_lf, blk_lf, b_df, blk_df, hlu_lf,
+          (hroG b_lf blk_lf hm_lf hk_lf hp_lf (hxl _ hlu_lf)).symm ▸ hm_lf, hk_lf, hp_lf, rfl, hlu_df,
+          (hroG b_df blk_df hm_df hk_df hp_df (hxd _ hlu_df)).symm ▸ hm_df, hk_df, hp_df, rfl⟩
+  · intro mode hmd
+    rw [readNatField?_congr_block tags hst] at hmd
+    obtain ⟨hm1, hm2, hm3⟩ := hmodes mode hmd
+    refine ⟨?_, ?_, ?_⟩
+    · intro hm
+      rcases hm1 hm with ⟨nc, nl, nd, hv, h1, h2, h3, h4, b1, b2, b3, b4, b5, b6, hord⟩
+      refine ⟨nc, nl, nd, hv, ?_, ?_, ?_, ?_, b1, b2, b3, b4, b5, b6, ?_⟩
+      · rw [readNatField?_congr_block tags hst]; exact h1
+      · rw [readNatField?_congr_block tags hst]; exact h2
+      · rw [readNatField?_congr_block tags hst]; exact h3
+      · rw [readNatField?_congr_block tags hst]; exact h4
+      · intro j hj
+        rcases hord j hj with ⟨v, hrv, hvle⟩
+        exact ⟨v, by rw [readVal_eq_of_blocks_eq tags hst]; exact hrv, hvle⟩
+    · intro hm
+      rcases hm2 hm with ⟨nl, nd, hv, lb, cnt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, htab, hcnt, hdc98, hlens⟩
+      refine ⟨nl, nd, hv, lb, cnt, ?_, ?_, ?_, ?_, h5, h6, h7, h8, h9, h10, ?_, hcnt, ?_, ?_⟩
+      · rw [readNatField?_congr_block tags hst]; exact h1
+      · rw [readNatField?_congr_block tags hst]; exact h2
+      · rw [readNatField?_congr_block tags hst]; exact h3
+      · rw [readNatField?_congr_block tags hst]; exact h4
+      · exact htab.congr_block rfl hst
+      · rw [readField?_congr_block tags hst]; exact hdc98
+      · intro i hi
+        rcases hlens i hi with ⟨v, hrv, hle⟩
+        exact ⟨v, by rw [readVal_eq_of_blocks_eq tags hst]; exact hrv, hle⟩
+    · intro hm
+      rcases hm3 hm with ⟨lc, dc, lb, db, len_, off_, ex, ws, bk,
+        h1, h2, h3, h4, h5, h6, h7, h8, h9, hlb, hdb, ⟨lcnt, hlct, hlptr⟩, ⟨dcnt, hdct, hdlay⟩, pm1, pm2, pm3, pm4⟩
+      refine ⟨lc, dc, lb, db, len_, off_, ex, ws, bk,
+        ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hlb, hdb, ?_, ?_, pm1, pm2, pm3, pm4⟩
+      · rw [readField?_congr_block tags hst]; exact h1
+      · rw [readField?_congr_block tags hst]; exact h2
+      · rw [readNatField?_congr_block tags hst]; exact h3
+      · rw [readNatField?_congr_block tags hst]; exact h4
+      · rw [readNatField?_congr_block tags hst]; exact h5
+      · rw [readNatField?_congr_block tags hst]; exact h6
+      · rw [readNatField?_congr_block tags hst]; exact h7
+      · rw [readNatField?_congr_block tags hst]; exact h8
+      · rw [readIntField?_congr_block tags hst]; exact h9
+      · refine ⟨lcnt, ?_, hlptr⟩
+        rcases hcodes with ⟨lc', _, hlc', _, hcds⟩
+        rw [hlc'] at h1; cases h1
+        rcases hcds with ⟨rfl, _⟩ | ⟨b_lf, blk_lf, _, _, hlu_lf, hm_lf, hk_lf, hp_lf, rfl, _⟩
+        · exact hlct.congr_block rfl hst
+        · exact hlct.congr_block rfl (hroG b_lf blk_lf hm_lf hk_lf hp_lf (hxl _ hlu_lf))
+      · refine ⟨dcnt, ?_, hdlay⟩
+        rcases hcodes with ⟨_, dc', _, hdc', hcds⟩
+        rw [hdc'] at h2; cases h2
+        rcases hcds with ⟨_, doff, rfl, _⟩ | ⟨_, _, b_df, blk_df, _, _, _, _, _, hlu_df, hm_df, hk_df, hp_df, rfl⟩
+        · exact hdct.congr_block rfl hst
+        · exact hdct.congr_block rfl (hroG b_df blk_df hm_df hk_df hp_df (hxd _ hlu_df))
+
+
+theorem gzwa_gz_congr_x {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+    {m1 m2 : Mem} {gw : GzWitness}
+    (hpres : ∀ b, b ∈ gw.ownedList → m2.blocks b = m1.blocks b)
+    {x : BlockId}
+    (hroG : ∀ b blk, m1.blocks b = some blk → blk.kind = .global → blk.perm = .ro → b ≠ x → m2.blocks b = m1.blocks b)
+    (hxl : ∀ b, gEnv.lookup "lenfix" = some (b, codeConstTy.array (some 512)) → b ≠ x)
+    (hxd : ∀ b, gEnv.lookup "distfix" = some (b, codeConstTy.array (some 32)) → b ≠ x)
+    (hmx : ∀ size, readNatField? tags m1 (.ptr gw.gzBid 0) "gz_state" "size" = some size → 0 < size →
+      readIntField? tags m1 (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247 →
+      ∀ mb, readField? tags m1 (.ptr gw.gzBid 136) "z_stream_s" "msg" = some (.ptr mb 0) → mb ≠ x)
+    (h : GzStateInvBase tP cX cI tags gEnv m1 gw) :
+    GzStateInvBase tP cX cI tags gEnv m2 gw := by
+  have hgz : m2.blocks gw.gzBid = m1.blocks gw.gzBid :=
+    hpres gw.gzBid (by simp [GzWitness.ownedList])
+  have hpa : m2.blocks gw.pathBid = m1.blocks gw.pathBid :=
+    hpres gw.pathBid (by simp [GzWitness.ownedList])
+  rcases h with ⟨hnodup, hgz_blk, ⟨plen, hp_blk, hp_str, hp_fld⟩, hmsg, hrest⟩
+  refine ⟨hnodup, hgz_blk.congr_blocks hgz, ⟨plen, hp_blk.congr_blocks hpa, strlenAt_congr_block hpa hp_str, ?_⟩, ?_, ?_⟩
+  · rw [readField?_congr_block tags hgz]; exact hp_fld
+  · cases hmw : gw.msg? with
+    | none =>
+      rw [hmw] at hmsg
+      rw [readField?_congr_block tags hgz]; exact hmsg
+    | some mb =>
+      rw [hmw] at hmsg
+      have hmb : m2.blocks mb = m1.blocks mb := hpres mb (by simp [GzWitness.ownedList, hmw])
+      rcases hmsg with ⟨mlen, hm_blk, hm_str, hm_fld⟩
+      exact ⟨mlen, hm_blk.congr_blocks hmb, strlenAt_congr_block hmb hm_str,
+        by rw [readField?_congr_block tags hgz]; exact hm_fld⟩
+  · rcases hrest with ⟨mode, fd, size, want, direct, again, past, level,
+      strategy, skip, err, xHave, xPos,
+      f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13,
+      b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, hmr, hmw, hsz0, hread, hwrite⟩
+    refine ⟨mode, fd, size, want, direct, again, past, level,
+      strategy, skip, err, xHave, xPos, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+      b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      try (simp only [readIntField?_congr_block tags hgz, readNatField?_congr_block tags hgz]; assumption)
+    · intro hr
+      rcases hread hr with ⟨d1, inBid, outBid, iw, inBlk, outBlk,
+        hinw, houtw, hstrw, hin_b, hin_k, hin_p, hin_sz, hin_al, hin_f,
+        hout_b, hout_k, hout_p, hout_sz, hout_al, hout_f, hinf, hacc, hhd, hsm, hnin, hrx⟩
+      have hin_eq : m2.blocks inBid = m1.blocks inBid :=
+        hpres inBid (by simp [GzWitness.ownedList, hinw])
+      have hout_eq : m2.blocks outBid = m1.blocks outBid :=
+        hpres outBid (by simp [GzWitness.ownedList, houtw])
+      have hst_eq : m2.blocks iw.stBid = m1.blocks iw.stBid := by
+        apply hpres
+        simp only [GzWitness.ownedList, hstrw, List.mem_append]
+        exact Or.inr (InflateWitness.mem_ownedList_of_streamOwned iw.stBid
+          (by simp [InflateWitness.ownedList]))
+      refine ⟨d1, inBid, outBid, iw, inBlk, outBlk, hinw, houtw, hstrw,
+        hin_eq ▸ hin_b, hin_k, hin_p, hin_sz, hin_al, ?_,
+        hout_eq ▸ hout_b, hout_k, hout_p, hout_sz, hout_al, ?_, ?_, hacc.congr_block hgz, ?_, ?_, ?_, ?_⟩
+      · rw [readField?_congr_block tags hgz]; exact hin_f
+      · rw [readField?_congr_block tags hgz]; exact hout_f
+      · refine gzwa_inflate_congr_x rfl ?_ ?_ hroG hxl hxd hinf
+        · intro b hb
+          apply hpres
+          simp only [GzWitness.ownedList, hstrw, List.mem_append]
+          exact Or.inr hb
+        · exact ⟨readField?_congr_block tags hgz, readField?_congr_block tags hgz,
+            readField?_congr_block tags hgz, readField?_congr_block tags hgz⟩
+      · rw [readField?_congr_block tags hst_eq]; exact hhd
+      · rcases hsm with ⟨smsg, hsmsg, hsmsg_p⟩
+        refine ⟨smsg, by rw [readField?_congr_block tags hgz]; exact hsmsg, ?_⟩
+        rcases hsmsg_p with rfl | ⟨mb, mblk, rfl, hm_mb, hmk, hmp, mlen, hml⟩
+        · exact Or.inl rfl
+        · have heqm := hroG mb mblk hm_mb hmk hmp (hmx size f3 hr.1 (hr.2 ▸ f1) mb hsmsg)
+          exact Or.inr ⟨mb, mblk, rfl, heqm.symm ▸ hm_mb, hmk, hmp, mlen,
+            strlenAt_congr_block heqm hml⟩
+      · rcases hnin with ⟨ni, avi, hni, havi, hc⟩
+        refine ⟨ni, avi, ?_, ?_, hc⟩
+        · rw [readField?_congr_block tags hgz]; exact hni
+        · rw [readNatField?_congr_block tags hgz]; exact havi
+      · intro hx
+        rcases hrx hx with ⟨hxh1, hxh2⟩
+        refine ⟨hxh1, ?_⟩
+        rcases hxh2 with rfl | ⟨xo, hxn, hxo1, hxo2⟩
+        · exact Or.inl rfl
+        · refine Or.inr ⟨xo, ?_, hxo1, hxo2⟩
+          rw [readField?_congr_block tags hgz]; exact hxn
+    · intro hw
+      rcases hwrite hw with ⟨hd1, hxh, inBid, inBlk, hinw, hin_b, hin_k, hin_p, hin_sz, hin_al, hin_f, hnin, hd_1, hd_0⟩
+      have hin_eq : m2.blocks inBid = m1.blocks inBid :=
+        hpres inBid (by simp [GzWitness.ownedList, hinw])
+      refine ⟨hd1, hxh, inBid, inBlk, hinw, hin_eq ▸ hin_b, hin_k, hin_p, hin_sz, hin_al, ?_, ?_, hd_1, ?_⟩
+      · rw [readField?_congr_block tags hgz]; exact hin_f
+      · intro hi
+        rcases hnin hi with ⟨ni, avi, hni, havi, hc⟩
+        refine ⟨ni, avi, ?_, ?_, hc⟩
+        · rw [readField?_congr_block tags hgz]; exact hni
+        · rw [readNatField?_congr_block tags hgz]; exact havi
+      · intro hd0
+        rcases hd_0 hd0 with ⟨outBid, dw, outBlk, xOff, outOff, avOut,
+          houtw, hstrw, hout_b, hout_k, hout_p, hout_sz, hout_al, hout_f,
+          hdef, hgzhd0, ⟨wrap0, hwrap0, hwne0⟩, hacc, hxn, hno, havo, hle, heqsz, hbytes, hslk_d⟩
+        have hout_eq : m2.blocks outBid = m1.blocks outBid :=
+          hpres outBid (by simp [GzWitness.ownedList, houtw])
+        have hst_dw_eq : m2.blocks dw.stBid = m1.blocks dw.stBid := by
+          apply hpres
+          simp only [GzWitness.ownedList, hstrw, List.mem_append]
+          exact Or.inr (DeflateWitness.mem_ownedList_of_streamOwned dw.stBid
+            (by simp [DeflateWitness.ownedList]))
+        refine ⟨outBid, dw, outBlk, xOff, outOff, avOut, houtw, hstrw,
+          hout_eq ▸ hout_b, hout_k, hout_p, hout_sz, hout_al, ?_, ?_,
+          by rw [readField?_congr_block tags hst_dw_eq]; exact hgzhd0,
+          ⟨wrap0, by rw [readIntField?_congr_block tags hst_dw_eq]; exact hwrap0, hwne0⟩,
+          hacc.congr_block hgz, ?_, ?_, ?_, hle, heqsz, hbytes, hslk_d.congr_block hst_dw_eq⟩
+        · rw [readField?_congr_block tags hgz]; exact hout_f
+        · refine hdef.congr_blocks ?_ ?_
+          · intro b hb
+            apply hpres
+            simp only [GzWitness.ownedList, hstrw, List.mem_append]
+            exact Or.inr hb
+          · exact ⟨readField?_congr_block tags hgz, readField?_congr_block tags hgz,
+              readField?_congr_block tags hgz, readField?_congr_block tags hgz,
+              readField?_congr_block tags hgz⟩
+        · rw [readField?_congr_block tags hgz]; exact hxn
+        · rw [readField?_congr_block tags hgz]; exact hno
+        · rw [readNatField?_congr_block tags hgz]; exact havo
+
+end Zlib.Proof.GzwriteApi

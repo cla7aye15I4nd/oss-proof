@@ -6,7 +6,7 @@ The repository targets the default x86-64 LP64 static library build defined in [
 
 Every one of the **86 documented public APIs** in `zlib.h` carries an embedded Verus-style `requires` / `modifies` / `ensures` safety contract directly on its `c_fn` definition in `lean/Zlib/*.lean`, aggregated into [Zlib.allContracts](lean/Zlib.lean#L47) and [Goal.libz_safety](lean/Zlib/Spec/Safety.lean#L179).
 
-**The goal is proved.** [`Zlib.Proof.LibzAsm.libz_safety : Zlib.Spec.Goal.libz_safety`](lean/Zlib/Proof/LibzFinalTheorem.lean) holds with no hypotheses: every one of the 86 contracts is memory safe (no undefined behaviour of the C99 model, bounded termination under a read budget, frame and leak freedom) for every client that respects the contracts. The proof depends only on `propext`, `Classical.choice` and `Quot.sound`, contains no `sorry`, and is replayed in a fresh Lean kernel by `make check`. One checked `example` per contract is in the ledgers [`LibzAsm*.lean`](lean/Zlib/Proof/LibzAsm.lean) and [`LibzFinalLedger.lean`](lean/Zlib/Proof/LibzFinalLedger.lean).
+**The goal is proved.** [`Zlib.Proof.LibzAsm.libz_safety : Zlib.Spec.Goal.libz_safety`](lean/Zlib/Proof/Libz/FinalTheorem.lean) holds with no hypotheses: every one of the 86 contracts is memory safe (no undefined behaviour of the C99 model, bounded termination under a read budget, frame and leak freedom) for every client that respects the contracts. The proof depends only on `propext`, `Classical.choice` and `Quot.sound`, contains no `sorry`, and is replayed in a fresh Lean kernel by `make check`. One checked `example` per contract is in the ledgers [`Libz/Asm*.lean`](lean/Zlib/Proof/Libz/Asm.lean) and [`Libz/FinalLedger.lean`](lean/Zlib/Proof/Libz/FinalLedger.lean).
 
 ## Architecture at a Glance
 
@@ -30,7 +30,7 @@ flowchart LR
 | **C-like DSL + Verus Interface** | C99 parser/macros/elaborator erasing Verus `requires`/`modifies`/`ensures` clauses from C output | [Contract.lean](lean/C99/DSL/Contract.lean) · [Syntax.lean](lean/C99/DSL/Syntax.lean) · [Macro.lean](lean/C99/DSL/Macro.lean) · [Elab.lean](lean/C99/DSL/Elab.lean) |
 | **Patched zlib in Lean** | All 4 shared ABI headers, 3 static tables, and all 15 C translation units with 86 Verus contracts | [Headers/Common.lean](lean/Zlib/Headers/Common.lean) · [Tables/](lean/Zlib/Tables) · [Zlib.lean](lean/Zlib.lean) |
 | **Safety-Only Spec (493 LOC)** | Client handle view, buffer/ownership predicates, and top-level `Goal.libz_safety` target | [Memory.lean](lean/Zlib/Spec/Memory.lean) · [Safety.lean](lean/Zlib/Spec/Safety.lean) |
-| **Proof (about 575k LOC)** | Invariants, frozen internal specs, one proof chain per function, the per-contract ledgers and the final theorem | [Invariant.lean](lean/Zlib/Proof/Invariant.lean) · [FrozenSpecs.lean](lean/Zlib/Proof/FrozenSpecs.lean) · [LibzFinalTheorem.lean](lean/Zlib/Proof/LibzFinalTheorem.lean) |
+| **Proof (about 575k LOC)** | Invariants, frozen internal specs, one proof chain per function, the per-contract ledgers and the final theorem | [Invariant.lean](lean/Zlib/Proof/Core/Invariant.lean) · [FrozenSpecs.lean](lean/Zlib/Proof/Core/FrozenSpecs.lean) · [LibzFinalTheorem.lean](lean/Zlib/Proof/Libz/FinalTheorem.lean) |
 | **Binary Equality & Audits** | 15/15 object/archive byte comparison, ABI `_Static_assert` verification, API coverage, kernel axiom & TCB hygiene | [lean/Main.lean](lean/Main.lean) · [verify.sh](scripts/verify.sh) |
 
 For detailed module responsibilities and design rationale, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For safety scope, Trusted Computing Base limits, and C17 UB exceptions, see [docs/SAFETY.md](docs/SAFETY.md).
@@ -42,16 +42,17 @@ Requires Git, Make, Clang (`clang-18` + `llvm-18` on Linux for the pinned archiv
 ```sh
 git clone --recurse-submodules https://github.com/cla7aye15I4nd/zlib-lean
 cd zlib-lean
-make build && make check && make binary-equal
+make build && make check && make binary-equal    # and optionally: make check-external
 ```
 
 | Command | Evidence |
 | --- | --- |
 | `make build` | Builds the C99 model, the C-like zlib sources, the specification, the whole proof (the import closure of `Zlib.Proof`, ending in `libz_safety`) and the C emitter `lean2c`. Warnings are errors. |
 | `make check` | After `make build`: 86/86 contracts and 95/95 exports match the patched `zlib.h`; the trusted-base audit (Core TCB ≤ 2,300 LOC, `lean/Zlib/Spec/` ≤ 500 LOC, no zlib identifier in the Core TCB, no `sorry`, only the three standard axioms reachable from any declaration); and a replay of the whole proof in a fresh Lean kernel (`leanchecker --fresh Zlib.Proof`). |
+| `make check-external` | After `make build`: [con-leche](https://github.com/leanprover/con-leche), an independent Lean checker that comes with a machine-checked proof that it never accepts a proof of `False`, re-checks `libz_safety` and every declaration it depends on, reading the compiled `.olean` files. The con-leche commit is pinned in [patches/pins.json](patches/pins.json). Its `.olean` parser, the Lean compiler and runtime remain trusted. |
 | `make binary-equal` | Emits the C sources, checks 10 ABI struct layouts (163 fields) by `_Static_assert`, compiles all 15 units and compares every `.o` and `libz.a` byte for byte with patched zlib ([verify.sh](scripts/verify.sh)). Needs only the emitter, not the proof. `MODE=pinned` uses the pinned Linux `clang-18` toolchain, `MODE=compcert` uses CompCert. |
 
-`lake exe lean2c emit <dir>` writes the standalone C headers and the 15 translation units; `scripts/verify.sh reference <dir>` reconstructs the pinned, patched reference tree. CI ([ci.yml](.github/workflows/ci.yml)) runs `make build` and `make check` in one job and the byte-for-byte comparisons in another.
+`lake exe lean2c emit <dir>` writes the standalone C headers and the 15 translation units; `scripts/verify.sh reference <dir>` reconstructs the pinned, patched reference tree. CI ([ci.yml](.github/workflows/ci.yml)) runs `make build` and `make check` in one job, `make check-external` in a second job that reuses the first job's build, and the byte-for-byte comparisons in a third.
 
 ## Provenance & License
 

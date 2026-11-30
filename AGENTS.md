@@ -1,6 +1,6 @@
 # Working in zlib-lean
 
-The scope is **memory safety** of the patched zlib build identified in [`patches/pins.json`](patches/pins.json), authored directly in a C-like Lean 4 DSL ([`lean/C99/DSL/`](lean/C99/DSL)) whose C emission matches all 15 patched zlib `.o` objects and `libz.a` byte for byte. The goal [`Zlib.Spec.Goal.libz_safety`](lean/Zlib/Spec/Safety.lean#L179) is proved as [`Zlib.Proof.LibzAsm.libz_safety`](lean/Zlib/Proof/LibzFinalTheorem.lean) with no hypotheses; every change must keep it that way. Do **not** add differential test harnesses or mock filesystems; byte-for-byte binary equality replaces differential testing.
+The scope is **memory safety** of the patched zlib build identified in [`patches/pins.json`](patches/pins.json), authored directly in a C-like Lean 4 DSL ([`lean/C99/DSL/`](lean/C99/DSL)) whose C emission matches all 15 patched zlib `.o` objects and `libz.a` byte for byte. The goal [`Zlib.Spec.Goal.libz_safety`](lean/Zlib/Spec/Safety.lean#L179) is proved as [`Zlib.Proof.LibzAsm.libz_safety`](lean/Zlib/Proof/Libz/FinalTheorem.lean) with no hypotheses; every change must keep it that way. Do **not** add differential test harnesses or mock filesystems; byte-for-byte binary equality replaces differential testing.
 
 ## Layout
 
@@ -18,5 +18,5 @@ The scope is **memory safety** of the patched zlib build identified in [`patches
 ## Verification Rules
 
 - Always keep the Core TCB ([`lean/C99/`](lean/C99.lean): `AST.lean`, `Mem.lean`, `Libc.lean`, `Semantics.lean`, `EmitC.lean`, `C99.lean`, `DSL/Contract.lean`) 100% zlib-agnostic and within the LOC budgets enforced by [`lean/Main.lean`](lean/Main.lean) (`make check`).
-- Three commands, matched to the change: `make build` (everything compiles, warnings are errors) and `make check` (API coverage, trusted-base audit, fresh-kernel replay of the whole proof) for any Lean, DSL, spec or proof edit; `make binary-equal` (and `MODE=pinned` on pinned Linux) whenever the C translation or ABI headers change. For documentation edits verify markdown links, Lean declaration names and Make targets.
+- Commands, matched to the change: `make build` (everything compiles, warnings are errors) and `make check` (API coverage, trusted-base audit, fresh-kernel replay of the whole proof) for any Lean, DSL, spec or proof edit; `make binary-equal` (and `MODE=pinned` on pinned Linux) whenever the C translation or ABI headers change. `make check-external` re-checks the final theorem's dependency closure with the pinned con-leche checker (slow; CI runs it). For documentation edits verify markdown links, Lean declaration names and Make targets.
 - No `sorry`, no custom `axiom`, no warnings, at any commit.
