@@ -109,12 +109,31 @@ theorem gno_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
   refine ⟨⟨blkG, hbG⟩, ?_⟩
   rw [hbv0]
   vc_unfold
+  have hadd0 := hg.ptrAdd (cfg := strictPointerConfig) (tags := prog.tags) (i := p) (d := 0)
+    (el := (CTy.int IntKind.u8).const_) (sizeofTy_const_byte _ _ rfl) (by omega)
+  have hadd1 := hg.ptrAdd (cfg := strictPointerConfig) (tags := prog.tags) (i := p) (d := 1)
+    (el := (CTy.int IntKind.u8).const_) (sizeofTy_const_byte _ _ rfl) (by omega)
+  have hadd2 := hg.ptrAdd (cfg := strictPointerConfig) (tags := prog.tags) (i := p) (d := 2)
+    (el := (CTy.int IntKind.u8).const_) (sizeofTy_const_byte _ _ rfl) (by omega)
+  simp only [bp, Nat.add_zero, Nat.cast_ofNat, Int.natCast_zero, Nat.cast_one] at hadd0 hadd1 hadd2
+  obtain ⟨bv1, hbv1⟩ := hg.readByte (tags := prog.tags) (i := p + 1) (el := (CTy.int IntKind.u8).const_)
+    (by omega) rfl rfl rfl
+  obtain ⟨bv2, hbv2⟩ := hg.readByte (tags := prog.tags) (i := p + 2) (el := (CTy.int IntKind.u8).const_)
+    (by omega) rfl rfl rfl
   refine ⟨_, _, rfl, ?_⟩
   generalize (BitVec.ofInt IntKind.i32.bits ↑bv0.toNat &&& BitVec.ofInt IntKind.i32.bits 96).toInt = iv
   rcases (show iv = 96 ∨ iv = 64 ∨ (iv ≠ 96 ∧ iv ≠ 64) by omega) with rfl | rfl | ⟨h96, h64⟩
   · refine vcSwitchCont_of rfl ?_
     vc_unfold
     vc_unfold
+    vc_unfold
+    refine ⟨⟨blkP, hbP⟩, ?_⟩
+    rw [hrdP']
+    dsimp only
+    rw [hadd0]
+    dsimp only
+    refine ⟨⟨blkG, hbG⟩, ?_⟩
+    rw [hbv0]
     vc_unfold
     done
   · refine vcSwitchCont_of rfl ?_

@@ -59,7 +59,13 @@ theorem grv_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
     vc_unfold
     refine ⟨fun _ => ⟨fun _ => ?_, fun h => absurd (by decide) h⟩,
       fun _ => ⟨fun h => absurd rfl h, fun _ => ?_⟩⟩
-    · vc_unfold
+    · simp only [bp]
+      vc_unfold
+      done
+      obtain ⟨blk, hb, _⟩ := hg
+      refine ⟨⟨blk, hb⟩, ?_⟩
+      rw [hbv]
+      vc_unfold
       done
     · exact grvPost_zero m _
   · rw [vcUnary_ptr_logNot]
