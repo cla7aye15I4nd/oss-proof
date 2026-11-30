@@ -5,7 +5,7 @@ import Zlib.Proof.DeflateBlocksSlowS2Ma
 /-!
 # `deflate_slow` lazy-literal arm, `bflush = 0`: the memory-level obligation (`Zlib.Proof.DeflateBlocksSlowS2H`)
 
-`dbS2_maNoFlushMem2_holds : dbS2_MaNoFlushMemObl2` — after `_tr_tally_lit` (room left), `strstart++;
+`dbS2_maNoFlushMem2_holds : dbS2_MaNoFlushMemObl` — after `_tr_tally_lit` (room left), `strstart++;
 lookahead--`: the `DeflateBlockStep` from the loop-head memory and `DeflateSlowPre2` at the new memory.
 `dbS2_MaNoFlushMemObl2` is `dbS2_MaNoFlushMemObl` with the `longest_match` distance `dbG7_LmDist` as a
 premise (the chain has it where it builds the arms, `DeflateBlocksSlowLmPP`).
@@ -15,44 +15,6 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
-
-/-- `dbS2_MaNoFlushMemObl` with the `longest_match` distance. -/
-def dbS2_MaNoFlushMemObl2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ (K : ContPost) (L : Nat) (s0 : SymState) (r r' : RegEnv) (m m3 m5 m6 : Mem) (os : OSState) (n : Nat)
-    (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits),
-    dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
-    dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → ¬ (3 ≤ ml ∧ ml6 ≤ ml) → ma6 ≠ 0 →
-    dbG7_LmDist prog m m6 stBid ss ml ml6 →
-    ∀ (dw : DeflateWitness) (sn se ss6 look6 : Nat), dw.stBid = stBid → dbQ1_MaFacts prog m6 dw sn se ss6 look6 →
-    ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : C99.Block),
-    readNatField? prog.tags m6 (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf →
-    m6.blocks dw.pbufBid = some pblk0 →
-    TwoBlkMut m6 m4 dw.stBid dw.pbufBid
-      (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * ccv.toNat ≤ i ∧ i < 212 + 4 * ccv.toNat + 2))
-      (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
-    Sem.readVal prog.tags m4 dw.stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
-    Sem.readVal prog.tags m4 dw.stBid (Int64.ofNat (212 + 4 * ccv.toNat + 0)) (.int .u16) =
-      some (.int .u16 (BitVec.ofNat 16 (symLtreeFreq pblk0 litBuf (sn / 3) ccv.toNat + 1))) →
-    (∀ pblk4, m4.blocks dw.pbufBid = some pblk4 →
-      pblk4.bytes (litBuf + sn) = .byte (UInt8.ofNat 0) ∧ pblk4.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat 0) ∧
-      pblk4.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat ccv.toNat)) →
-    sn + 3 ≠ se →
-    ∀ m7, BlkMut m4 m7 stBid (fun i => (172 ≤ i ∧ i < 176) ∨ (180 ≤ i ∧ i < 184)) →
-      Sem.readVal prog.tags m7 stBid (Int64.ofNat 172) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (ss6 + 1))) →
-      Sem.readVal prog.tags m7 stBid (Int64.ofNat 180) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (look6 - 1))) →
-      dbS2_MaEmit prog gEnv m0 os0 m m7 os stBid flush look
-
-/-- `dbS2_MaNoFlushMemObl` once the distance is supplied. -/
-theorem dbS2_maNoFlushMemObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (hD : ∀ (K : ContPost) (L : Nat) (s0 : SymState) (r r' : RegEnv) (m m3 m5 m6 : Mem) (os : OSState) (n : Nat)
-      (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits),
-      dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
-      dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → ¬ (3 ≤ ml ∧ ml6 ≤ ml) → ma6 ≠ 0 →
-      dbG7_LmDist prog m m6 stBid ss ml ml6)
-    (hM : dbS2_MaNoFlushMemObl2 prog gEnv m0 os0) : dbS2_MaNoFlushMemObl prog gEnv m0 os0 :=
-  fun K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 a1 a2 a3 a4 =>
-    hM K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 a1 a2 a3 a4
-      (hD K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 a1 a2 a3 a4)
 
 private theorem dbS2h_room {sn se : Nat} (h1 : sn % 3 = 0) (h2 : se % 3 = 0) (h3 : sn + 3 ≤ se)
     (h4 : sn + 3 ≠ se) : sn + 6 ≤ se := by omega
@@ -120,7 +82,7 @@ theorem dbS2h_ipos {tags : TypeEnv} {m : Mem} {b : BlockId} {n : Nat}
 
 set_option maxHeartbeats 16000000 in
 theorem dbS2_maNoFlushMem2_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (h : InitLibzAllProps prog gEnv m0 os0) : dbS2_MaNoFlushMemObl2 prog gEnv m0 os0 := by
+    (h : InitLibzAllProps prog gEnv m0 os0) : dbS2_MaNoFlushMemObl prog gEnv m0 os0 := by
   intro K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma hLD dwF sn se ss6 look6
     hstF hf m4 ccv litBuf pblk0 hlb hpb htbm hsn4 hfr4 hby hroom m7 hbm7 hrd172 hrd180
   have hok := internalStateLayoutOK_of_init h

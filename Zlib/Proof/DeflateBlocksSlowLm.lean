@@ -108,6 +108,20 @@ def dbP6_SlowPrevArmVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (u
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       (dbP6_KB K L) (SymState.mk r' [] m6 os) (slowArmPrevT prog gEnv m0 os0 insInv insMeas)
 
+def dbG7_LmDist (prog : Prog) (m m6 : Mem) (stBid : BlockId) (ss ml ml6 : Nat) : Prop :=
+  ∀ ms6, Sem.readVal prog.tags m6 stBid (Int64.ofNat 176) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ms6)) →
+    3 ≤ ml6 → ml < ml6 →
+    ∀ ws, readNatField? prog.tags m (.ptr stBid 0) "internal_state" "w_size" = some ws →
+      1 ≤ (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ∧
+      (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ≤ ws - 262
+
+/-- The `longest_match` distance in every arms context (what the chain supplies to the lazy-literal arm). -/
+def dbP6_ArmsDist (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
+  ∀ (K : ContPost) (L : Nat) (s0 : SymState) (r r' : RegEnv) (m m3 m5 m6 : Mem) (os : OSState) (n : Nat)
+    (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits),
+    dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
+    dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → dbG7_LmDist prog m m6 stBid ss ml ml6
+
 /-- Narrowed: the pending-literal (`match_available`) arm (the M7 site). -/
 def dbP6_SlowMaArmVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
@@ -117,6 +131,7 @@ def dbP6_SlowMaArmVCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (use
     (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits),
     dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
     dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → ¬ (3 ≤ ml ∧ ml6 ≤ ml) → ma6 ≠ 0 →
+    dbG7_LmDist prog m m6 stBid ss ml ml6 →
     vcStmtGen true prog zlibPointerConfig (deflateBlocksSpecEnv ffw ftfb ffp flm).toContracts gEnv huffRetTy
       (dbP6_KB K L) (SymState.mk r' [] m6 os) (slowArmMaT prog gEnv m0 os0 insInv insMeas)
 
@@ -140,7 +155,7 @@ theorem dbP6_slowArms_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
     (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas)
     (hShort : dbP6_SlowElseShortVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm)
-    (hM : SlowElseMemObl prog gEnv m0 os0) :
+    (hM : SlowElseMemObl prog gEnv m0 os0) (hD : dbP6_ArmsDist prog gEnv m0 os0) :
     SlowArmsVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
   intro K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hl1 hl2 hr0 hs0 hL hmid hlk hss hml hms hins
     hL' hhh hr' hbm35 hpl5 hpm5 hml5 hN hC hB hR
@@ -164,7 +179,8 @@ theorem dbP6_slowArms_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine vcExprR_arrow_readField?_schema hok hs_r' (by decide) (by decide) rfl rfl rfl
       (by deflate_schema_field_tac) (by decide) hmaf ?_
     unfold vcBranch vcTruthy
-    refine ⟨fun hne => hMa K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost0 hnp hne,
+    refine ⟨fun hne => hMa K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost0 hnp hne
+      (hD K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost0),
       fun hz => ?_⟩
     have hz' : ma6 = 0 := Decidable.of_not_not hz
     subst hz'
@@ -240,10 +256,10 @@ noncomputable def dbP6_deflateSlowSpec_closedS8 {prog : Prog} {gEnv : Env} {m0 :
     (hB : SlowBreakBflush prog gEnv m0 os0)
     (hFull : SlowPendingFullVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt)
-      insInv insMeas) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
+      insInv insMeas) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) (hD : dbP6_ArmsDist prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateSlowSpec_closedS7 h userExt insInv insMeas hH hfw
-    (dbP6_slowArms_of h userExt _ _ _ _ hLm hPrev hMa hShort hM) hB hFull hA2
+    (dbP6_slowArms_of h userExt _ _ _ _ hLm hPrev hMa hShort hM hD) hB hFull hA2
 
 end Zlib.Proof

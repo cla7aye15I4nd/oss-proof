@@ -77,6 +77,7 @@ def dbS2_MaNoFlushMemObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :
     (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits),
     dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
     dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → ¬ (3 ≤ ml ∧ ml6 ≤ ml) → ma6 ≠ 0 →
+    dbG7_LmDist prog m m6 stBid ss ml ml6 →
     ∀ (dw : DeflateWitness) (sn se ss6 look6 : Nat), dw.stBid = stBid → dbQ1_MaFacts prog m6 dw sn se ss6 look6 →
     ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : C99.Block),
     readNatField? prog.tags m6 (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf →
@@ -103,6 +104,7 @@ theorem dbS2_maNoFlush_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits),
       dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
       dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → ¬ (3 ≤ ml ∧ ml6 ≤ ml) → ma6 ≠ 0 →
+      dbG7_LmDist prog m m6 stBid ss ml ml6 →
       ∀ (dw : DeflateWitness) (sn se ss6 look6 : Nat), dw.stBid = stBid → dbQ1_MaFacts prog m6 dw sn se ss6 look6 →
       ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : C99.Block),
       readNatField? prog.tags m6 (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf →
@@ -118,10 +120,10 @@ theorem dbS2_maNoFlush_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         pblk4.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat ccv.toNat)) →
       sn + 3 ≠ se →
       dbQ1_MaIncObl prog K (r'.set "bflush" (.int .i32 0) (.int .i32)) dw.stBid m4 os ss6 look6 := by
-  intro K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma dw sn se ss6 look6
+  intro K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma hLD dw sn se ss6 look6
     hst hf m4 ccv litBuf pblk0 hlb hpb htbm hsn4 hfr hby hroom
   have hok := internalStateLayoutOK_of_init h
-  have hk := hM K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma dw sn se ss6
+  have hk := hM K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma hLD dw sn se ss6
     look6 hst hf m4 ccv litBuf pblk0 hlb hpb htbm hsn4 hfr hby hroom
   obtain ⟨_, _, sblk0, _, _, _, hsb0, hrw0, hsz0, hba0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     hss6, hlk6, _, _⟩ := hf

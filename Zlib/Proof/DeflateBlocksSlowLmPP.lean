@@ -155,13 +155,6 @@ theorem dbG2_lmPost_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 /-- G7: the `longest_match` distance carried past the slow `longest_match` block (only when the
 result beats `prev_length`, exactly the frozen post's `prevLen < r` clause). -/
-def dbG7_LmDist (prog : Prog) (m m6 : Mem) (stBid : BlockId) (ss ml ml6 : Nat) : Prop :=
-  ∀ ms6, Sem.readVal prog.tags m6 stBid (Int64.ofNat 176) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ms6)) →
-    3 ≤ ml6 → ml < ml6 →
-    ∀ ws, readNatField? prog.tags m (.ptr stBid 0) "internal_state" "w_size" = some ws →
-      1 ≤ (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ∧
-      (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms6).toNat ≤ ws - 262
-
 theorem dbG7_bvdist {ss ms : Nat} (h1 : ms < ss) (h2 : ss + 1 < 2 ^ 32) :
     (BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms).toNat = ss - ms := by
   have h3 : BitVec.ofNat 32 (ss + 1) - 1#32 - BitVec.ofNat 32 ms = BitVec.ofNat 32 (ss - ms) := by
@@ -862,11 +855,11 @@ noncomputable def dbG2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
       (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt))
     (hM : SlowElseMemObl prog gEnv m0 os0)
     (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)
-    (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0) :
+    (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0) (hD : dbP6_ArmsDist prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (dbTF_SlowPreOld prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbD1_deflateSlowSpec h userExt insInv insMeas hH hfw (dbG2_lmPre_holds h)
-    (dbG2_lmPost_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) hPrev hMa hShort hM hB hA2 hEI
+    (dbG2_lmPost_holds h (DeflateBlocks.dbM18_byteFrame_of_clause hLmEff)) hPrev hMa hShort hM hB hA2 hEI hD
 
 def dbG2_SlowElseChainW (prog : Prog) (m m6 : Mem) (stBid : BlockId) (look ss : Nat) : Prop :=
   ∃ (hv : Nat) (m3 m5 : Mem) (pl pm ml6 ms6 : Nat),
@@ -990,7 +983,8 @@ theorem dbG2_slowArms_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine vcExprR_arrow_readField?_schema hok hs_r' (by decide) (by decide) rfl rfl rfl
       (by deflate_schema_field_tac) (by decide) hmaf ?_
     unfold vcBranch vcTruthy
-    refine ⟨fun hne => hMa K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost0 hnp hne,
+    refine ⟨fun hne => hMa K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost0 hnp hne
+      hdist,
       fun hz => ?_⟩
     have hz' : ma6 = 0 := Decidable.of_not_not hz
     subst hz'

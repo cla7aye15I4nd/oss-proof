@@ -69,6 +69,7 @@ def dbR1_MaRestObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop 
     (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits),
     dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
     dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → ¬ (3 ≤ ml ∧ ml6 ≤ ml) → ma6 ≠ 0 →
+    dbG7_LmDist prog m m6 stBid ss ml ml6 →
     ∀ (dw : DeflateWitness) (sn se ss6 look6 : Nat), dw.stBid = stBid → dbQ1_MaFacts prog m6 dw sn se ss6 look6 →
       dbR1_MaContRest prog gEnv m0 os0 K r' m6 os dw sn se ss6 look6
 
@@ -80,6 +81,7 @@ def dbR1_C9CalleeObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pro
     (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits),
     dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
     dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → ¬ (3 ≤ ml ∧ ml6 ≤ ml) → ma6 ≠ 0 →
+    dbG7_LmDist prog m m6 stBid ss ml ml6 →
     ∀ (dw : DeflateWitness) (sn se ss6 look6 : Nat), dw.stBid = stBid → dbQ1_MaFacts prog m6 dw sn se ss6 look6 →
     ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : C99.Block),
     readNatField? prog.tags m6 (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf →
@@ -112,14 +114,14 @@ def dbR1_C9CalleeObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pro
 theorem dbR1_maCont_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hC9 : dbR1_C9CalleeObl prog gEnv m0 os0) (hR : dbR1_MaRestObl prog gEnv m0 os0) :
     dbQ1_MaContObl prog gEnv m0 os0 := by
-  intro K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma dw sn se ss6 look6
+  intro K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma hLD dw sn se ss6 look6
     hst hf m4 ccv litBuf pblk0 hlb hpb htbm hsn4 hfr hby
-  obtain ⟨hNF, hFR⟩ := hR K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma
+  obtain ⟨hNF, hFR⟩ := hR K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma hLD
     dw sn se ss6 look6 hst hf m4 ccv litBuf pblk0 hlb hpb htbm hsn4 hfr hby
   refine ⟨hNF, fun hfull => ?_⟩
   obtain ⟨winBid, bs, ssB, hbs, hle, hlt, hwin, hssB, hwb, hk⟩ := hFR hfull
   refine ⟨winBid, bs, ssB, hbs, hle, hlt, hwin, hssB, hwb, fun bufPtr sl hb hsl => ?_⟩
-  have hc := hC9 K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma
+  have hc := hC9 K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma hLD
     dw sn se ss6 look6 hst hf m4 ccv litBuf pblk0 hlb hpb htbm hsn4 hfr hby hfull winBid bs ssB bufPtr sl
     hbs hwin hssB hb hsl
   refine ⟨hc.1, fun m1 os1 hp => ?_⟩

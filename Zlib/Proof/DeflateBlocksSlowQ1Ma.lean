@@ -403,6 +403,7 @@ def dbQ1_MaContObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop 
     (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits),
     dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
     dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → ¬ (3 ≤ ml ∧ ml6 ≤ ml) → ma6 ≠ 0 →
+    dbG7_LmDist prog m m6 stBid ss ml ml6 →
     ∀ (dw : DeflateWitness) (sn se ss6 look6 : Nat), dw.stBid = stBid → dbQ1_MaFacts prog m6 dw sn se ss6 look6 →
       dbQ1_MaCont prog gEnv m0 os0 K r' m6 os dw sn se ss6 look6
 
@@ -413,10 +414,10 @@ theorem dbQ1_maArm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {insInv : SymState → Nat → SymState → Prop} {insMeas : SymState → Nat}
     (hF : dbQ1_MaFactsObl prog gEnv m0 os0) (hC : dbQ1_MaContObl prog gEnv m0 os0) :
     dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt ffw ftfb ffp flm insInv insMeas := by
-  intro K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma
+  intro K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma hLD
   obtain ⟨dw, sn, se, ss6, look6, hst, hfacts⟩ := hF K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6
     hctx hpost hnp hma
-  have hk := hC K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma dw sn se ss6
+  have hk := hC K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost hnp hma hLD dw sn se ss6
     look6 hst hfacts
   obtain ⟨litBuf0, hw, sblk0, wblk, pblk00, hne, hsb0, hrw0, hsz0, hba0, r_win, hwb,
     hwsz, hwbytes, hlb_m, hsymBuf_f, hlb_lo, hlb_hi, hse_eq, hp0, hprw0, hpsz0, hsym_inv, hsn, hse, hroom, hss6,

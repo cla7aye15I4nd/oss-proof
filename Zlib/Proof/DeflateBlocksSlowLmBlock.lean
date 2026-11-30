@@ -374,11 +374,11 @@ noncomputable def dbB4_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hShort : dbP6_SlowElseShortVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
       (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt))
     (hM : SlowElseMemObl prog gEnv m0 os0)
-    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
+    (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) (hD : dbP6_ArmsDist prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   dbP6_deflateSlowSpec_closedS8 h userExt insInv insMeas hH hfw
     (dbQ5_slowLmBlock_of h userExt _ _ _ _ hF hP hQ hR) hPrev hMa hShort hM hB
-    (dbP5_slowPendingFull_of h userExt _ _ _ _ hB hA2) hA2
+    (dbP5_slowPendingFull_of h userExt _ _ _ _ hB hA2) hA2 hD
 
 end Zlib.Proof
