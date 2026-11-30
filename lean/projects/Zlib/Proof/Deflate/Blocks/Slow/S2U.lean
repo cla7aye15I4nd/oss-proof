@@ -11,7 +11,7 @@ After the lazy-literal arm's flush (`DeflateStateInvLazy`, `match_available = 1`
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem dbS2_incEmit {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     {soff : Int64} {dw : DeflateWitness} {ss look : Nat} {lvl : Int}

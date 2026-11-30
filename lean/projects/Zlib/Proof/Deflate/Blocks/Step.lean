@@ -16,7 +16,7 @@ which sidesteps the unpinned witness of the frozen post's second conjunct (M6).
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem localEffect_tighten_gen {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)}
     {mb S : BlockId → Prop}

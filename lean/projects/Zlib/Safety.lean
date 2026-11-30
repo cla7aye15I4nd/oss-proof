@@ -10,7 +10,7 @@ leak-freedom theorem target `Goal.libz_safety` over `C99.Sem`.
 
 namespace Zlib.Spec
 
-open C99 C99.Sem
+open C99 Machine C99.Sem
 
 /-- Documented permissive C17 pointer-arithmetic / uninitialized-integer exceptions used by patched zlib. -/
 def zlibPointerConfig : PointerConfig :=

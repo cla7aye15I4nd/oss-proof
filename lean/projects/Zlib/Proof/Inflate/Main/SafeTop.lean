@@ -36,7 +36,7 @@ exported arm plugged in (`hda_*`; `Len.lna_lit`, `Len.tla_lenlens_arm3`, `Len.tl
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 /-- The still-open pieces of other agents' arms (everything else is plugged in):
 * third agent (`Len`): `lenSub` (`LnLenSubVC`, LEN item 134) and `lenFast` (`LnLenFastVC`, the

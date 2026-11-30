@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Look.ResetInv
 /-! # Witness distinctness facts for the `gz_look` raw-copy branch (`Zlib.Proof.GzreadLookCopyNe`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 
 private theorem gzr_disj_of_nodup {l1 l2 : List BlockId} (h : (l1 ++ l2).Nodup) {a : BlockId}
     (h1 : a ∈ l1) (h2 : a ∈ l2) : False := by

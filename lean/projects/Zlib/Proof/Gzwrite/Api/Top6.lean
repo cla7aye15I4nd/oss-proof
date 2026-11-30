@@ -16,7 +16,7 @@ buffer, so `os'.strerrorBlk = os.strerrorBlk` cannot be kept (the removal lemma 
 needs the apartness argument of `gzwa_zlibInvGap`). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr Zlib.Proof.Gzwrite
 
 /-- `gzprintf_safe` from the deflate specs only. -/

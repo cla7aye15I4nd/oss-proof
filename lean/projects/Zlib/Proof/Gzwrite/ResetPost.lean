@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.InvTransferS
 /-! # `deflateReset(strm); state->reset = 0;` reaches the loop entry (`Zlib.Proof.GzwriteResetPost`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_gzstate_field_reset {fld : String} {fd : FieldDesc} (hf : gzStateSchema.field? fld = some fd)
     (hne : fld ≠ "reset") : fd.off + fd.sz ≤ 104 ∨ 108 ≤ fd.off := by

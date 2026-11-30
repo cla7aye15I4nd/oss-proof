@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Load.Post15
 /-! # `gz_decomp`: `gz_error` calls with a string literal, precondition discharged (`Zlib.Proof.GzreadDcErr`) -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

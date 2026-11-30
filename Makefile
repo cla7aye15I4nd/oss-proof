@@ -8,7 +8,7 @@ LAKE ?= $(shell command -v lake 2>/dev/null || echo $(HOME)/.elan/bin/lake)
 # (the import closure of `Zlib.Proof`, ending in `Zlib.Proof.LibzAsm.libz_safety`), the example
 # project and the lean2c tool. Warnings are errors.
 build:
-	$(LAKE) build --wfail C99 C99.Proof Zlib Zlib.Safety Zlib.Proof Example.Proof lean2c
+	$(LAKE) build --wfail C99 C99.Proof VCGen Zlib Zlib.Safety Zlib.Proof Example.Proof lean2c
 
 # The proof gates, for zlib and for the example project: public API coverage against the
 # patched zlib.h, the trusted-base audit (LOC budgets, no `sorry`, only the three standard

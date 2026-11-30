@@ -12,7 +12,7 @@ witness by the step are freed, which `gzclose_w`'s frozen post "every block of t
 `GzwriteApiTop8.gzwriteBundleProducer_of`, which takes only the frozen `deflate` / `deflateParams` specs). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr Zlib.Proof.Gzwrite
 
 /-- **`gzclose_w_safe`** from the deflate specs and the two drop facts. -/

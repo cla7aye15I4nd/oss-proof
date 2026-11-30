@@ -9,7 +9,7 @@ the RLE zero-run / dummy facts collected in `RLEFacts` (taken as a hypothesis).
 
 namespace Zlib.Proof.HdrSmall
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesScan Zlib.Proof.TreesSend Zlib.Proof.TreesHdrSmall
   Zlib.Proof.TreesHdrSmallFinal
 
@@ -36,7 +36,7 @@ structure RLEFacts (DL DD : Nat) (v : LPV) : Prop where
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 2000000 in
 /-- **`LPCons` for the block quantities**, from the `HdrTinyObl` hypotheses and `RLEFacts`. -/
-theorem lpcons_vOf {pblk : C99.Block} {litBuf n maxL maxD blcodes : Nat} {lLen dLen blLen : Nat → Nat}
+theorem lpcons_vOf {pblk : Machine.Block} {litBuf n maxL maxD blcodes : Nat} {lLen dLen blLen : Nat → Nat}
     (hlb1 : 128 ≤ litBuf) (hlb2 : litBuf < 252) (hn : n ≤ litBuf - 1)
     (hmaxL1 : 256 ≤ maxL) (hmaxL2 : maxL ≤ 285) (hmaxD2 : maxD ≤ 29) (hbc : blcodes ≤ 19)
     (hdist : ∀ j < n, symDistAt pblk litBuf j ≤ 32768)

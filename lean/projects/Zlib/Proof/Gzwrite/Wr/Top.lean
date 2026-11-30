@@ -8,7 +8,7 @@ segments 1-6 (`gzww_write_vc`, `gzww_rest_of4`, `gzww_rest4_of5`, `gzww_rest5_of
 hypotheses `HS : GzwwBranchHyp true …` (small-write loop), `HL : GzwwBranchHyp false …` (large-write branch). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 theorem gzww_zlibExt_memcpy_iff (userExt : ExtHandler) :
     ∀ args m os out, zlibExt userExt "memcpy" args m os out ↔ Libc.ExtStep "memcpy" args m os out := by

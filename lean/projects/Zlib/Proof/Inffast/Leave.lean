@@ -2,7 +2,7 @@ import Zlib.Proof.Inffast.Ctx
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inffast
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inffast
 
 /-! ### 3a. `inflate_fast` Leave Epilogue (`ss[45..55]`) and Prologue (`ss[0..41]`) -/
 

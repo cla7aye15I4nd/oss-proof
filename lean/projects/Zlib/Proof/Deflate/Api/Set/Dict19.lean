@@ -13,7 +13,7 @@ neither I7 (status `FINISH_STATE` = 666) nor the `strstart == block_start` test 
 
 namespace Zlib.Proof.DeflateApi
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem sd_symNext_zero_entry {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val} {dw : DeflateWitness} {w : Int}
     (hcore : DeflateStateInvCore tags gEnv m strmPtr dw) (hslk : DeflateRestSlack tags m dw)

@@ -7,7 +7,7 @@ import Zlib.Proof.Gzread.Look.VC.VC10
 reduced to field facts at the intermediate memories, the failure branch and the join `J1`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem mallocPost_rv {m : Mem} {os : OSState} {args : List Val} {rv : Val} {m' : Mem} {os' : OSState}

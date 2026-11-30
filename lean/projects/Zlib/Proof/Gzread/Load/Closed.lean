@@ -6,7 +6,7 @@ All of `GzLoadSemObligations` is discharged except the `gz_error` call on the fa
 path, carried as the narrowed hypothesis `GzLoadErrCallObl` (one per mode). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 
 theorem gzLoadSemObligations {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (strict : Bool)

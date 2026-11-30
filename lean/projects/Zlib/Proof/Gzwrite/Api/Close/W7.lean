@@ -8,7 +8,7 @@ blocks are the handle's own or fresh (`(m.blocks b).isNone`), and the `strerror`
 streams are apart from the old one by `ZlibInv`'s `strerrorApart`; the new one is fresh). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzwriteWr
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzwriteWr
 set_option maxRecDepth 200000
 
 private theorem gzwa_some_none7 {α : Type} {o : Option α} (h1 : o.isSome = true) (h2 : o.isNone = true) : False := by

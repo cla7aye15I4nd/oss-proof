@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Init.DeflRet
 /-! # `gz_init`: the failed-`deflateInit2_` branch, obligations of `gzInit_deflRet` (`Zlib.Proof.GzwriteInitDeflFail`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzInitDefl_fail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
@@ -22,9 +22,9 @@ theorem gzInitDefl_fail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
     {kret : Val → Mem → OSState → Prop}
     (hkret : ∀ rv mf osf, FrozenGzInitPostC prog gEnv m0 os0 m os [.ptr gz 0] rv mf osf → kret rv mf osf) :
     (∃ bo, m6.blocks ob = some bo ∧ bo.kind = .heap) ∧
-      ∀ rv m7 os7, C99.Proof.VCGen.FreePost m6 os6 [.ptr ob 0] rv m7 os7 →
+      ∀ rv m7 os7, VCGen.FreePost m6 os6 [.ptr ob 0] rv m7 os7 →
         (∃ bi, m7.blocks ib = some bi ∧ bi.kind = .heap) ∧ m7.blocks gz = m6.blocks gz ∧
-        ∀ rv' m8 os8, C99.Proof.VCGen.FreePost m7 os7 [.ptr ib 0] rv' m8 os8 →
+        ∀ rv' m8 os8, VCGen.FreePost m7 os7 [.ptr ib 0] rv' m8 os8 →
           ∀ (sb : BlockId) (hle' : m8.nextBlock ≤ sb) (base' : UInt64),
             GzErrorCorePre prog gEnv m0 os0 (gzwOomMem m8 sb hle' base') os8
               [.ptr gz 0, .int .i32 (BitVec.ofInt 32 (-4)), .ptr sb 0] ∧

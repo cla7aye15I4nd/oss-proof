@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Comp.MainC
 /-! # The direct-mode invariant at loop entry (`Zlib.Proof.GzwriteDirRefl`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_int64_eq_ofNat_toNat {o : Int64} (h : 0 ≤ o.toInt) : o = Int64.ofNat o.toInt.toNat := by
   apply Int64.toInt_inj.mp

@@ -11,7 +11,7 @@ Write-mode copies of the `gzclose_r` frame lemmas (`GzreadPubCloseR2` / `RC`, us
 `close`). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzwa_close_w_post_ret {tags : TypeEnv} {owned : BlockSet}

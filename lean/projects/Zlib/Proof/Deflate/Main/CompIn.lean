@@ -10,7 +10,7 @@ import Zlib.Proof.Deflate.Main.Trl.Comp
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 /-- The relational content of a step `mm → m'` (input may be consumed). -/
 def DMStepIn (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mm m' : Mem) (os : OSState) (sb : BlockId)

@@ -8,7 +8,7 @@ Copies of `frozenDeflatePost_ext`, `dm_heff`, `dm_drop` for `FrozenDeflatePostC`
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 section Slot
 

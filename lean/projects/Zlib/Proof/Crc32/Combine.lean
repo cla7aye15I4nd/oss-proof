@@ -6,7 +6,7 @@ import Zlib.Proof.Crc32.Base
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Crc32
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Crc32
 
 /-! ## 4. Expression & Statement WP Combinators -/
 

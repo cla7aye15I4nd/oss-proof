@@ -6,7 +6,7 @@ import Zlib.Proof.Inflate.Main.SafeClosed
 /-! # `gzungetc`, `gzclose_r`, `gzgets` with the closed inflate export bundle (`Zlib.Proof.GzreadPubClosed`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof
 
 /-- `gzungetc` with only the initial-state assumption. -/
 theorem gzrp_gzungetc_safe0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

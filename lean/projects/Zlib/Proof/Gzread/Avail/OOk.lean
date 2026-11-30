@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Avail.Wire
 /-! # `gz_avail`: `GzAvailOOk` from the final-post obligation (`Zlib.Proof.GzreadAvailOOk`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- What remains of the success path: the two `strm` stores exist and the final state satisfies the

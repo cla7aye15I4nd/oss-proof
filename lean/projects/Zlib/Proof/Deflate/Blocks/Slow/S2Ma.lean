@@ -19,7 +19,7 @@ Note for the memory obligation: its window clause needs, when `3 ≤ match_lengt
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 /-- A `need_more` return (`r = 0`) right after a step that left `avail_out = 0` (no finish clause). -/
@@ -79,7 +79,7 @@ def dbS2_MaNoFlushMemObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) :
     dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → ¬ (3 ≤ ml ∧ ml6 ≤ ml) → ma6 ≠ 0 →
     dbG7_LmDist prog m m6 stBid ss ml ml6 →
     ∀ (dw : DeflateWitness) (sn se ss6 look6 : Nat), dw.stBid = stBid → dbQ1_MaFacts prog m6 dw sn se ss6 look6 →
-    ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : C99.Block),
+    ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : Machine.Block),
     readNatField? prog.tags m6 (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf →
     m6.blocks dw.pbufBid = some pblk0 →
     TwoBlkMut m6 m4 dw.stBid dw.pbufBid
@@ -106,7 +106,7 @@ theorem dbS2_maNoFlush_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → ¬ (3 ≤ ml ∧ ml6 ≤ ml) → ma6 ≠ 0 →
       dbG7_LmDist prog m m6 stBid ss ml ml6 →
       ∀ (dw : DeflateWitness) (sn se ss6 look6 : Nat), dw.stBid = stBid → dbQ1_MaFacts prog m6 dw sn se ss6 look6 →
-      ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : C99.Block),
+      ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : Machine.Block),
       readNatField? prog.tags m6 (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf →
       m6.blocks dw.pbufBid = some pblk0 →
       TwoBlkMut m6 m4 dw.stBid dw.pbufBid

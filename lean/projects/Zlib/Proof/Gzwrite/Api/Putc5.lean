@@ -8,7 +8,7 @@ which falls through to the `gz_write(state, buf, 1)` path `gzwa_putc_slow` with 
 write step) and `gzwa_putc_slow`; the body spec `gzwaPutcSpecC` over `gzwaPutcSpecs`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 set_option maxRecDepth 200000
 

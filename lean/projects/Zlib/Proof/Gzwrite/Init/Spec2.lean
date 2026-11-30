@@ -10,7 +10,7 @@ import Zlib.Proof.Gzwrite.Init.DirWire
 (the `deflateInit2_` pre at the call, its failure branch and the compressed-mode success return). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 noncomputable def gzInitSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

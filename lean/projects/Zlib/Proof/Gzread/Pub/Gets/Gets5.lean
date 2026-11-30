@@ -7,7 +7,7 @@ import Zlib.Proof.Gzread.Rd.Loop.Loop20
 `GzrpGetsTail4Hyp` (`Zlib.Proof.GzreadPubGets5`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 

@@ -8,7 +8,7 @@ import Zlib.Proof.Deflate.Main.Gz.CrcA
 
 namespace Zlib.Proof.DeflateMainGz
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 theorem dmg_ret_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mA mC : Mem} {os : OSState}
     {sb : BlockId} {soff : Int64} {flush : BitVec IntKind.i32.bits} {dw : DeflateWitness} {lf : Int}

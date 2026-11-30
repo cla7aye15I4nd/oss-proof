@@ -14,7 +14,7 @@ final `bflush = (s->sym_next == s->sym_end)` statement and re-establishing `RleD
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 set_option maxRecDepth 200000

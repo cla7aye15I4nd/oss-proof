@@ -15,7 +15,7 @@ does not give `r = 0 → x.pos > 0`), the copy arm (`memcpy`, `x.next += n`, `x.
 `GzrdAfterArm`), and `GzrdLoadPostObl`. -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 structure GzrdReadArmsB (strict : Bool) (prog : Prog) (contracts : ContractEnv) (gEnv : Env) (m0 : Mem)

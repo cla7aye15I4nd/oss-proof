@@ -9,7 +9,7 @@ the caller's stack blocks `bs` are never mutated.
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 /-- Facts of `InflatePreG` at the clean memory for a pointer stream. -/
 theorem ifo_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m_clean m : Mem} {os : OSState}

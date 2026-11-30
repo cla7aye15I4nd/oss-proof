@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.Top.Top8
 (`Zlib.Proof.GzreadLookInitFailMem`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- A `MemMutRange` to an auxiliary memory agreeing with `m'` on block `b` only. -/
@@ -77,7 +77,7 @@ theorem gzLookInitFail_mem {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · exact Or.inl h0
     · exact Or.inr ⟨b, hr, fun he => by subst he; rw [hn] at hgz; cases hgz⟩
   have hfreePre : ∀ {rv : Val} {n : Nat} {m1 : Mem} {os1 : OSState}, GzFreshHeap m m4 rv n →
-      (∀ b, rv = .ptr b 0 → m1.blocks b = m'.blocks b) → C99.Proof.VCGen.FreePre m1 os1 [rv] := by
+      (∀ b, rv = .ptr b 0 → m1.blocks b = m'.blocks b) → VCGen.FreePre m1 os1 [rv] := by
     intro rv n m1 os1 hf hk
     rcases hf with rfl | ⟨b, blk, rfl, hbn, hb, hk', _⟩
     · exact Or.inl rfl

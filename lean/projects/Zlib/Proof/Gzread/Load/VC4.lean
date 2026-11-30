@@ -8,7 +8,7 @@ helpers. The loop VC itself (`doWhileLoop` rule composing `gzLoad_body_read`, `g
 and `gzLoad_cond`) is not done yet. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Loop measure `len - *have`. -/

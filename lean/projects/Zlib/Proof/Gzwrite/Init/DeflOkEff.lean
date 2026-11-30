@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Init.DeflEff
 /-! # Successful `deflateInit2_`: its effect as an `OSLocalEffect`, witness uniqueness (`Zlib.Proof.GzwriteInitDeflOkEff`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_osLE_deflInit2_ok {m m' : Mem} {os : OSState} {gz : BlockId}
     {mr : List (BlockId × Nat × Nat)} {mb al : BlockId → Prop}

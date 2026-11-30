@@ -5,7 +5,7 @@ import Zlib.Proof.Gzwrite.DirInv2
 The only obligation left is the `Z_ERRNO` exit (`GzDirErrExit`): the `gz_error` pre/post after a failed `write`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem encLen32 (v : BitVec 32) : (Mem.encodeInt IntKind.i32 v).length = 4 := encodeInt_length IntKind.i32 v
 

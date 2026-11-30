@@ -9,7 +9,7 @@ that follow from them and from the named tree facts.
 
 namespace Zlib.Proof.HdrSmall
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesScan Zlib.Proof.TreesSend Zlib.Proof.TreesHdrSmall
   Zlib.Proof.TreesHdrSmallFinal Zlib.Proof.TreesBitlenSetup
 
@@ -179,7 +179,7 @@ theorem kraft_by_len {len : Nat → Nat} {N : Nat} (h11 : ∀ i < N, len i ≤ 1
 /-! ## Fields of `LPCons` for `vOf` -/
 
 section Fields
-variable {pblk : C99.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
+variable {pblk : Machine.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
 
 theorem f_kraftL (h11 : ∀ i < 286, lLen i ≤ 11)
     (hkr : rs (fun i => if lLen i = 0 then 0 else 2 ^ (15 - lLen i)) 286 ≤ 2 ^ 15) :
@@ -273,7 +273,7 @@ theorem f_dep {len : Nat → Nat} {lo N D : Nat} (hD : ∀ i < N, len i ≤ D) :
 end Fields
 
 section Fields2
-variable {pblk : C99.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
+variable {pblk : Machine.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
 
 theorem cnt_pos {len : Nat → Nat} {lo N i l : Nat} (hlo : lo ≤ i) (hi : i < N) (hl : len i = l) :
     1 ≤ cntIn len lo N l := by
@@ -355,7 +355,7 @@ theorem f_fibdepD (hfib : FibDepth (symDtreeFreq pblk litBuf n) dLen 30) {j : Na
 end Fields2
 
 section Fields3
-variable {pblk : C99.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
+variable {pblk : Machine.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
 
 /-- Per-length RLE coverage: symbol `l ≤ 15` is emitted at most as often as positions hold `l`. -/
 theorem rle_cov_len {len : Nat → Nat} {maxCode : Nat} (hlen : ∀ i ≤ maxCode, len i ≤ 15)
@@ -425,7 +425,7 @@ theorem f_covD (hd15 : ∀ i < 30, dLen i ≤ 15) (hmaxD : maxD ≤ 29) :
 end Fields3
 
 section Fields4
-variable {pblk : C99.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
+variable {pblk : Machine.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
 
 theorem rs_19_split (f : Nat → Nat) :
     rs f 19 = f 0 + S11 f + (f 12 + f 13 + f 14 + f 15) + f 16 + f 17 + f 18 := by
@@ -489,7 +489,7 @@ theorem f_covDnz (hd11 : ∀ i < 30, dLen i ≤ 11) (hmaxD : maxD ≤ 29) :
 end Fields4
 
 section Fields5
-variable {pblk : C99.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
+variable {pblk : Machine.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
 
 set_option maxRecDepth 100000 in
 theorem stL_bounds : ∀ i < 286, staticLtreeLen i ≤ (if i < 256 then 9 else if i = 256 then 7 else 8) := by
@@ -568,7 +568,7 @@ theorem f_hopt (hl11 : ∀ i < 286, lLen i ≤ 11) (hd11 : ∀ i < 30, dLen i �
 end Fields5
 
 section Fields6
-variable {pblk : C99.Block} {litBuf n maxL maxD : Nat} {lLen dLen : Nat → Nat}
+variable {pblk : Machine.Block} {litBuf n maxL maxD : Nat} {lLen dLen : Nat → Nat}
 
 theorem rleRun_freq_mono (len : Nat → Nat) (maxCode s : Nat) :
     ∀ a b, a ≤ b → (rleRun len maxCode a).2 s ≤ (rleRun len maxCode b).2 s
@@ -643,7 +643,7 @@ theorem f_hdr {blLen : Nat → Nat} {blcodes : Nat} (hbc : blcodes ≤ 19) (hmax
 end Fields6
 
 section Fields7
-variable {pblk : C99.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
+variable {pblk : Machine.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
 
 theorem f_fwB {D j : Nat} (hfw : FibWeight (symLtreeFreq pblk litBuf n) lLen 286)
     (hD : ∀ i < 286, lLen i ≤ D) (hj : j < 286) (hjD : lLen j = D)

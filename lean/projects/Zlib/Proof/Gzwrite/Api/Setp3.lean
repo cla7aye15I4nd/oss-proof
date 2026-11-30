@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Api.Setp2
 /-! # `gzsetparams` body, segments 2-4 proof (`Zlib.Proof.GzwriteApiSetp3`) -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzwa_i32_toInt2' {x : Int} (h1 : -2 ^ 31 ≤ x) (h2 : x < 2 ^ 31) : (BitVec.ofInt 32 x).toInt = x := by

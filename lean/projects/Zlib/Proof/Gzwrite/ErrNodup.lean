@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.ErrPre
 /-! # Witness ownership after replacing `msg?` (`Zlib.Proof.GzwriteErrNodup`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_nodup_set_msg {gw : GzWitness} {mb? : Option BlockId}
     (hnd0 : ({ gw with msg? := none } : GzWitness).ownedList.Nodup)

@@ -9,7 +9,7 @@ import Zlib.Proof.Trees.StoredBlockLazyInv
 
 namespace Zlib.Proof.TreesFlushBlockLazy
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.Math.Trees
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.Math.Trees
   Zlib.Proof.TreesCore
 
 private theorem not_mem_bs_of_bne {fld : String}

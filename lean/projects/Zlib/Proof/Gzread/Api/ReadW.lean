@@ -7,7 +7,7 @@ import Zlib.Proof.Gzread.Api.InvW
 `errno` and the current `strerror` buffer (needed for `GzReadPre`'s disjointness of the buffer). -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Body precondition of a public read function with the handle at argument `fi` and an extra

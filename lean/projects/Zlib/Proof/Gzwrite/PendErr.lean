@@ -8,7 +8,7 @@ import Zlib.Proof.Gzwrite.ErrStrF
 `gzwF_errStr_step` and `gzw_cl_postM1`.  `gzw_cl_flushC`: `GzwCLFlushHyp` closed. -/
 
 namespace Zlib.Proof.Gzwrite
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 theorem gzw_cli_pend {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {gz : BlockId} {flush : BitVec 32} {mm : Mem} {osm : OSState} {m : Mem} {os : OSState} {m3 m4 : Mem}

@@ -12,7 +12,7 @@ stack / drop lemmas below).
 `frozenGzwriteSpecsR4 h userExt hInit2 D R hLFO hFin hVP hCW hW3 hW10 DP HTsp HRpc hgzprintf`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr Zlib.Proof.Gzwrite
 
 theorem gzww_frozenCompPost_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

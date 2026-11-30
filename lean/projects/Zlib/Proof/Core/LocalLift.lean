@@ -1,4 +1,4 @@
-import C99.Proof.LocalEffect
+import VCGen.LocalEffect
 import Zlib.Proof.Core.ZlibStructs
 import Zlib.Proof.Core.VCGenBridge
 
@@ -14,9 +14,9 @@ and `ZlibInv`:
    (`LocalEffect_to_ZlibInv_untouched_stream`, `LocalEffect_to_ZlibInv_untouched_gz`,
    `LocalEffect_to_ZlibInv_untouched_others`).
 4. `LocalCall_to_ContractSafe`, `LocalCall_to_ContractSafe_variadic`, and
-   `LocalCallSpec_to_ContractSafe`, plus direct bridges from `C99.Proof.VCGen.CallSafeSpec` /
+   `LocalCallSpec_to_ContractSafe`, plus direct bridges from `VCGen.CallSafeSpec` /
    `CallSpec` (`vcCallSafeSpec_to_ContractSafe`, `vcCallSpec_to_ContractSafe`,
-   `C99.Proof.VCGen.CallSafeSpec.to_zlibCallSafeSpec`).
+   `VCGen.CallSafeSpec.to_zlibCallSafeSpec`).
 5. `SafeUserCallbacks` `CallSafeSpec` wrappers (`inFuncCallbackSpec`, `outFuncCallbackSpec`,
    `zcallocCallSafeSpec`, `zcfreeCallSafeSpec`).
 6. End-to-end validations on `adler32_z` (`adler32_z_callSpec`, `adler32_z_localLift_safe`)
@@ -25,11 +25,11 @@ and `ZlibInv`:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-! ## 1. `FuncBodySpec` / `HeapBodySpec` -> `CallSpec` & Callee Wrappers -/
 
-/-- Lift a `FuncBodySpec` (read-only extension) into a terminating `C99.Proof.VCGen.CallSpec`
+/-- Lift a `FuncBodySpec` (read-only extension) into a terminating `VCGen.CallSpec`
 using bundled `StackSlotExt` framing hypotheses. -/
 def FuncBodySpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {fn : FnDef} {Pre : Mem → List Val → Prop} {Post : Mem → List Val → Val → Mem → Prop}
@@ -65,7 +65,7 @@ def FuncBodySpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
       ⟨hos, ROExt.post_stack_drop hslot hro, hpost_drop hslot hp hro hpo⟩)
 
 /-- Lift a `HeapBodySpec` (allocating/freeing heap blocks, pure OS) into a terminating
-`C99.Proof.VCGen.CallSpec` using bundled `StackSlotExt` framing hypotheses. -/
+`VCGen.CallSpec` using bundled `StackSlotExt` framing hypotheses. -/
 def HeapBodySpec.to_callSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {fn : FnDef} {Pre : Mem → List Val → Prop} {Post : Mem → List Val → Val → Mem → Prop}
     (hfn : prog.fns fn.name = some fn)
@@ -111,7 +111,7 @@ def zcallocCallSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- Conditionally terminating `CallSafeSpec` for `zcalloc`. -/
 def zcallocCallSafeSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userExt : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) :=
+    VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) :=
   zcalloc_vcSpec hlib
 
 /-- Terminating `CallSpec` for `zcfree` (via `VCGenBridge.zcfree_vcTermSpec`). -/
@@ -123,7 +123,7 @@ def zcfreeCallSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- Conditionally terminating `CallSafeSpec` for `zcfree`. -/
 def zcfreeCallSafeSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userExt : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) :=
+    VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) :=
   zcfree_vcSpec hlib
 
 /-- Terminating `CallSpec` for `zError` (via `VCGenBridge.zError_vcTermSpec`). -/
@@ -135,7 +135,7 @@ def zErrorCallSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- Conditionally terminating `CallSafeSpec` for `zError`. -/
 def zErrorCallSafeSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog zlibPointerConfig ext :=
+    VCGen.CallSafeSpec prog zlibPointerConfig ext :=
   zError_vcSpec hlib
 
 /-! ## 2. `OSLocalEffect` / `LocalEffect` -> Zlib Invariants & Framing -/
@@ -871,10 +871,10 @@ theorem LocalCall_to_ContractSafe_variadic
 /-- Lift a `Zlib.Proof.CallSafeSpec` returning `OSLocalEffect` + updated `ZlibInv` + `c.post`
 into `Zlib.Spec.ContractSafe` via `CallSafeSpec.to_contractSafe`.
 
-If starting from a `C99.Proof.VCGen.CallSafeSpec` (`Type`, e.g. from
+If starting from a `VCGen.CallSafeSpec` (`Type`, e.g. from
 `CallSafeSpec.of_vcFnSafe_local` or `CallSafeSpec.of_vcFnSafeSplit_local`), use
 `vcCallSafeSpec_to_ContractSafe` (or `hspec.to_contractSafe_local`) directly, or convert via
-`C99.Proof.VCGen.CallSafeSpec.to_zlibCallSafeSpec` first. -/
+`VCGen.CallSafeSpec.to_zlibCallSafeSpec` first. -/
 theorem LocalCallSpec_to_ContractSafe
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} {userWrite : BlockSet}
@@ -943,13 +943,13 @@ theorem LocalCallSpec_to_ContractSafe
   · intro b _ hna ha
     exact hna (Or.inr (Or.inl (hown_alloc b ha)))
 
-/-! ## 3b. Bridging `C99.Proof.VCGen.CallSafeSpec` / `CallSpec` <-> `Zlib.Proof.CallSafeSpec` / `ContractSafe` -/
+/-! ## 3b. Bridging `VCGen.CallSafeSpec` / `CallSpec` <-> `Zlib.Proof.CallSafeSpec` / `ContractSafe` -/
 
-/-- Convert `Zlib.Proof.WPSafe` into unconditional `C99.Proof.VCGen.SafeUntil _ (fun _ => False)`. -/
+/-- Convert `Zlib.Proof.WPSafe` into unconditional `VCGen.SafeUntil _ (fun _ => False)`. -/
 theorem wpsafe_to_safeUntil {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {s : Sem.RunState}
     (hw : Zlib.Proof.WPSafe prog cfg ext Q s) :
-    C99.Proof.VCGen.SafeUntil prog cfg ext Q (fun _ => False) s := by
+    VCGen.SafeUntil prog cfg ext Q (fun _ => False) s := by
   refine ⟨fun u => Sem.Safe prog cfg ext u ∧
       (∀ ret m os, Sem.Star (Sem.Step prog cfg ext) u (.returned ret m os) → Q ret m os),
     ⟨hw.1, hw.2.2⟩, fun u ⟨hsafe, hpost⟩ => ?_⟩
@@ -957,11 +957,11 @@ theorem wpsafe_to_safeUntil {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
     hsafe u (.refl _), fun u' hst => ⟨fun s' hstar => hsafe s' (star_head hst hstar),
       fun ret m os hstar => hpost ret m os (star_head hst hstar)⟩⟩
 
-/-- Assemble `Zlib.Proof.WPSafe` from unconditional `C99.Proof.VCGen.SafeUntil _ (fun _ => False)`
+/-- Assemble `Zlib.Proof.WPSafe` from unconditional `VCGen.SafeUntil _ (fun _ => False)`
 plus bounded-budget `WPTerm`. -/
 theorem safeUntil_wpTerm_to_wpsafe {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {s : Sem.RunState}
-    (hs : C99.Proof.VCGen.SafeUntil prog cfg ext Q (fun _ => False) s)
+    (hs : VCGen.SafeUntil prog cfg ext Q (fun _ => False) s)
     (ht : readBudgetIsSome s → C99.Proof.WPTerm prog cfg ext Q s) :
     Zlib.Proof.WPSafe prog cfg ext Q s :=
   ⟨hs.safe, ht, fun _ _ _ hstar => hs.post hstar⟩
@@ -973,12 +973,12 @@ private theorem isSimpleParamTy_cast_ok {ty : CTy} (h : IsSimpleParamTy ty) :
   unfold IsSimpleParamTy at h
   cases hu : ty.unqual <;> simp [hu] at h <;> trivial
 
-/-- Convert a non-variadic `C99.Proof.VCGen.CallSafeSpec` (`Type`) into a
+/-- Convert a non-variadic `VCGen.CallSafeSpec` (`Type`) into a
 `Zlib.Proof.CallSafeSpec` (`Prop`), pairing `pre` with the argument-coercion side condition
 automatically satisfied under `ArgsWellTyped` + `IsSimpleParamTy`. -/
 theorem vcCallSafeSpec_to_zlibCallSafeSpec
     {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {fn : FnDef}
-    (hspec : C99.Proof.VCGen.CallSafeSpec prog cfg ext)
+    (hspec : VCGen.CallSafeSpec prog cfg ext)
     (hfn : prog.fns hspec.sym = some fn)
     (hsym_eq : hspec.sym = fn.name)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
@@ -1003,9 +1003,9 @@ theorem vcCallSafeSpec_to_zlibCallSafeSpec
         (by simpa [readBudgetIsSome] using hbud_post m os args ret m' os' hpre hpo hbud)))
 
 /-- Dot-notation alias for `vcCallSafeSpec_to_zlibCallSafeSpec`. -/
-theorem _root_.C99.Proof.VCGen.CallSafeSpec.to_zlibCallSafeSpec
+theorem _root_.VCGen.CallSafeSpec.to_zlibCallSafeSpec
     {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (hspec : C99.Proof.VCGen.CallSafeSpec prog cfg ext) {fn : FnDef}
+    (hspec : VCGen.CallSafeSpec prog cfg ext) {fn : FnDef}
     (hfn : prog.fns hspec.sym = some fn)
     (hsym_eq : hspec.sym = fn.name)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
@@ -1022,9 +1022,9 @@ theorem _root_.C99.Proof.VCGen.CallSafeSpec.to_zlibCallSafeSpec
 
 /-- Specialized `vcCallSafeSpec_to_zlibCallSafeSpec` without an extra coercion conjunct when
 `hspec.pre` already entails `args.length = fn.params.length` and `ValScalarTyped`. -/
-theorem _root_.C99.Proof.VCGen.CallSafeSpec.to_zlibCallSafeSpec_of_scalar
+theorem _root_.VCGen.CallSafeSpec.to_zlibCallSafeSpec_of_scalar
     {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (hspec : C99.Proof.VCGen.CallSafeSpec prog cfg ext) {fn : FnDef}
+    (hspec : VCGen.CallSafeSpec prog cfg ext) {fn : FnDef}
     (hfn : prog.fns hspec.sym = some fn)
     (hsym_eq : hspec.sym = fn.name)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
@@ -1060,7 +1060,7 @@ private theorem stepDet_ret_stop_val_ll (prog : Prog) (cfg : PointerConfig)
   simp only [Sem.Cont.topRetTy, hnot, Bool.false_eq_true, ↓reduceIte, Sem.unwindReturn,
     hcast, Option.map_some, freeStack_nil]
 
-/-- Lift a non-variadic `C99.Proof.VCGen.CallSafeSpec` (e.g., from
+/-- Lift a non-variadic `VCGen.CallSafeSpec` (e.g., from
 `CallSafeSpec.of_vcFnSafe_local`, `CallSafeSpec.of_vcFnSafeSplit_local`, or `CallSpec.toSafeSpec`)
 directly into `Zlib.Spec.ContractSafe` with `OSLocalEffect` framing.
 Note: unlike `to_zlibCallSafeSpec`, this does not require `hbud_post` because the top-level
@@ -1076,7 +1076,7 @@ theorem vcCallSafeSpec_to_ContractSafe
     (hproto : prog.fnProtos c.fnName = some (protoRetTy, protoParamTys, false))
     (hptys : List.map (fun p => p.ty.unqual) fn.params = List.map CTy.unqual c.paramTys)
     (hsimple : ∀ p ∈ fn.params, IsSimpleParamTy p.ty)
-    (hspec : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext)
+    (hspec : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext)
     (hsym_eq : hspec.sym = fn.name)
     (hvar_eq : hspec.variadic = false)
     (hret_eq : hspec.retTy = fn.retTy)
@@ -1183,10 +1183,10 @@ theorem vcCallSafeSpec_to_ContractSafe
     exact C99.Proof.WPTerm.of_det hd (.returned hq_ok)
 
 /-- Dot-notation alias for `vcCallSafeSpec_to_ContractSafe`. -/
-theorem _root_.C99.Proof.VCGen.CallSafeSpec.to_contractSafe_local
+theorem _root_.VCGen.CallSafeSpec.to_contractSafe_local
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} {userWrite : BlockSet}
-    (hspec : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext)
+    (hspec : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext)
     {c : FnContract Zlib.Spec.ClientView} {fn : FnDef}
     {protoRetTy : CTy} {protoParamTys : List CTy}
     (hfn : prog.fns c.fnName = some fn)
@@ -1238,7 +1238,7 @@ theorem _root_.C99.Proof.VCGen.CallSafeSpec.to_contractSafe_local
   vcCallSafeSpec_to_ContractSafe hfn hname hnonvar hproto hptys hsimple hspec hsym_eq hvar_eq
     hret_eq hpty_eq hpreImp hpostImp
 
-/-- Lift a terminating non-variadic `C99.Proof.VCGen.CallSpec` (e.g., from
+/-- Lift a terminating non-variadic `VCGen.CallSpec` (e.g., from
 `CallSpec.of_vcFn_local`) directly into `Zlib.Spec.ContractSafe` with `OSLocalEffect` framing. -/
 theorem vcCallSpec_to_ContractSafe
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -1251,7 +1251,7 @@ theorem vcCallSpec_to_ContractSafe
     (hproto : prog.fnProtos c.fnName = some (protoRetTy, protoParamTys, false))
     (hptys : List.map (fun p => p.ty.unqual) fn.params = List.map CTy.unqual c.paramTys)
     (hsimple : ∀ p ∈ fn.params, IsSimpleParamTy p.ty)
-    (hspec : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext)
+    (hspec : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext)
     (hsym_eq : hspec.sym = fn.name)
     (hvar_eq : hspec.variadic = false)
     (hret_eq : hspec.retTy = fn.retTy)
@@ -1296,10 +1296,10 @@ theorem vcCallSpec_to_ContractSafe
     hsym_eq hvar_eq hret_eq hpty_eq hpreImp hpostImp
 
 /-- Dot-notation alias for `vcCallSpec_to_ContractSafe`. -/
-theorem _root_.C99.Proof.VCGen.CallSpec.to_contractSafe_local
+theorem _root_.VCGen.CallSpec.to_contractSafe_local
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} {userWrite : BlockSet}
-    (hspec : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext)
+    (hspec : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext)
     {c : FnContract Zlib.Spec.ClientView} {fn : FnDef}
     {protoRetTy : CTy} {protoParamTys : List CTy}
     (hfn : prog.fns c.fnName = some fn)
@@ -1360,7 +1360,7 @@ def inFuncCallbackSpec
     (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : Zlib.Spec.isStdLibcSym sym = false)
     (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
   userCallback_inFunc_vcSpec sym hnfn hnl hnstd hsafe
 
 /-- `CallSafeSpec` wrapper for `inflateBack` `out_func` callbacks under `SafeUserCallbacks`. -/
@@ -1370,7 +1370,7 @@ def outFuncCallbackSpec
     (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : Zlib.Spec.isStdLibcSym sym = false)
     (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
   userCallback_outFunc_vcSpec sym hnfn hnl hnstd hsafe
 
 /-! ## 5. End-to-End Validation on `adler32_z` -/
@@ -1620,8 +1620,8 @@ private theorem smoke_zlibVersion_callSpec_to_ContractSafe
   let specs : SpecEnv prog Zlib.Spec.zlibPointerConfig ext := fun _ => none
   let hfn := prog_fns_zlibVersion hlib
   let hproto := prog_fnProtos_zlibVersion hlib
-  let cspec : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
-    C99.Proof.VCGen.CallSpec.of_vcFn_local specs Zlib.Zutil.zutilTU_fn_zlibVersion
+  let cspec : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSpec.of_vcFn_local specs Zlib.Zutil.zutilTU_fn_zlibVersion
       (AnnStmt.ofCStmt Zlib.Zutil.zutilTU_fn_zlibVersion.body)
       (fun _ _ args => args = [])
       (fun m os _ rv m' os' => os' = os ∧ ROExt m m' ∧
@@ -1681,8 +1681,8 @@ private theorem smoke_zlibVersion_callSafeSpec_to_ContractSafe
   let specs : SafeSpecEnv prog Zlib.Spec.zlibPointerConfig ext := fun _ => none
   let hfn := prog_fns_zlibVersion hlib
   let hproto := prog_fnProtos_zlibVersion hlib
-  let cspec : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
-    C99.Proof.VCGen.CallSafeSpec.of_vcFnSafe_local specs Zlib.Zutil.zutilTU_fn_zlibVersion
+  let cspec : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec.of_vcFnSafe_local specs Zlib.Zutil.zutilTU_fn_zlibVersion
       (AnnStmt.ofCStmt Zlib.Zutil.zutilTU_fn_zlibVersion.body)
       (fun _ _ args => args = [])
       (fun m os _ rv m' os' => os' = os ∧ ROExt m m' ∧
@@ -1745,8 +1745,8 @@ private theorem smoke_zlibVersion_vcCallSafeSpec_direct
   let specs : SafeSpecEnv prog Zlib.Spec.zlibPointerConfig ext := fun _ => none
   let hfn := prog_fns_zlibVersion hlib
   let hproto := prog_fnProtos_zlibVersion hlib
-  let cspec : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
-    C99.Proof.VCGen.CallSafeSpec.of_vcFnSafe_local specs Zlib.Zutil.zutilTU_fn_zlibVersion
+  let cspec : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec.of_vcFnSafe_local specs Zlib.Zutil.zutilTU_fn_zlibVersion
       (AnnStmt.ofCStmt Zlib.Zutil.zutilTU_fn_zlibVersion.body)
       (fun _ _ args => args = [])
       (fun m os _ rv m' os' => os' = os ∧ ROExt m m' ∧

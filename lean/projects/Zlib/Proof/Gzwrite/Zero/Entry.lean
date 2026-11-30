@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Comp.EntryRet
 /-! # `gz_zero` entry fields of `GzZeroResidual` from `GzZeroPre` (`Zlib.Proof.GzwriteZeroEntry`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem frozenGzZeroPost_of_initFail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
     {gz : BlockId} {m1 : Mem} {os1 : OSState}

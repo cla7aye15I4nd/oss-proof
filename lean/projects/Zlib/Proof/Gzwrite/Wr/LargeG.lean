@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Wr.LargeF
 return state->again ? put - len : 0; }` and the back edge: closes `GzwwLargeB6Hyp`. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 def gzwwXPosFd : FieldDesc := { name := "pos", off := 16, ty := .typedef "z_off64_t" (.int .i64), sz := 8, align := 8 }

@@ -6,7 +6,7 @@ Each `…_safeOfVC` takes the body VC of the function against `GzraPre` / `GzraP
 and W10 (`StreamsApartStrerror`, see `Zlib.Proof.GzreadApiInv`). -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzraRetI32 : Val → Prop := fun rv => ∃ r : BitVec 32, rv = .int .i32 r

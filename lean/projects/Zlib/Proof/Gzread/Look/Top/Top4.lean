@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Look.OomPre
 discharged (`Zlib.Proof.GzreadLookTop4`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- `size = 0` obligations: the `gz_error` post on allocation failure, and the `inflateInit2` call. -/

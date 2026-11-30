@@ -12,7 +12,7 @@ the `FLUSH_BLOCK` obligations (`FlushBlockObl`, when `bflush ≠ 0`) and the fal
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 theorem dbQ1_flushIf_shape (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

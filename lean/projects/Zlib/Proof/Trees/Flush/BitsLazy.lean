@@ -11,7 +11,7 @@ yields `FrozenTrFlushBitsPost` under `TrFlushBitsPre` (`FrozenCallSpec.dominate`
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 namespace TreesCore
 
@@ -294,7 +294,7 @@ end Zlib.Proof
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees
 
 /-- The Lazy content plus the frozen pre give the frozen post of `_tr_flush_bits`. -/
 theorem trFlushBits_dominate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :

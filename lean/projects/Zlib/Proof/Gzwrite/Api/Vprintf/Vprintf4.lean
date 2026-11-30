@@ -11,7 +11,7 @@ With a rest point at the call the stalled branch (`ret == 1`) is unreachable; th
 `GzwaVprintfTail6HypC` starts at `if (strm->avail_in == 0) …` with a rest point. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Corrected `gz_vacate` post (lower-layer obligation). -/

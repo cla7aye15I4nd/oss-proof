@@ -6,7 +6,7 @@ import Zlib.Proof.Deflate.Blocks.FieldAssign
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
 
 theorem bv_u32_rt_fc (x : BitVec 32) : BitVec.ofInt IntKind.u32.bits (valIntNum IntKind.u32 x) = x := by

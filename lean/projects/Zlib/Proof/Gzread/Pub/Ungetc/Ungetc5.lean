@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Pub.Ungetc.Ungetc4
 (`Zlib.Proof.GzreadPubUngetc5`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
@@ -99,7 +99,7 @@ theorem gzrp_ungetc_if2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
 end Zlib.Proof.GzreadPub
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 
 /-- Named continuation (segment 3 on): after the error test. -/

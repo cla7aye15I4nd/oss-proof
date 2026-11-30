@@ -6,7 +6,7 @@ import Zlib.Proof.Trees.Flush.Block.StaticCB
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.TreesSend Zlib.Proof.TreesCompress Zlib.Proof.Math.Trees
 
 theorem tfb_exit7 {r : RegEnv} {m : Mem} {os : OSState} (hr : r.length = 7) :

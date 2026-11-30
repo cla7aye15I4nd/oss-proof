@@ -19,6 +19,7 @@ def project : C99.Tool.Project where
     goal := ``Example.Spec.Goal.safety
     projectDir := "lean/projects/Example"
     statementFiles := ["lean/projects/Example/Contract.lean", "lean/projects/Example/Safety.lean"]
+    statementModules := [`Example.Safety]
     maxStatementLoc := 100
     codeFiles := ["lean/projects/Example.lean", "lean/projects/Example/Code/bytes.c.lean"]
     forbiddenTokens := ["max_u", "bytesTU"] }

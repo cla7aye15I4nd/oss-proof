@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.DirExit2
 /-! # `gz_comp`: the direct-mode branch discharged up to its `gz_error` exit (`Zlib.Proof.GzwriteCompMainC2`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- `GzwCompMainHyp` with the direct-mode block narrowed to its `Z_ERRNO` exit `GzDirErrExit`. -/
 def GzwCompMainHyp2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)

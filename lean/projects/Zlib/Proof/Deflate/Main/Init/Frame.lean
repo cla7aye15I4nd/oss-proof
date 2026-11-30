@@ -12,7 +12,7 @@ created by the `adler32` call).
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem dm_le_trans0 {m1 m2 m3 : Mem} {os : OSState} {mr1 mr2 : List (BlockId × Nat × Nat)} {mb1 mb2 : BlockId → Prop}
     (h1 : LocalEffect m1 m2 os os mr1 mb1 (fun _ => False) (fun _ => False))

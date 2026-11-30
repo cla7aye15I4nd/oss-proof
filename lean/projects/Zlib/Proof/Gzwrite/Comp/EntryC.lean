@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Comp.EntryRet
 (`Zlib.Proof.GzwriteCompEntryC`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 private theorem gzw_args_gz {gw : GzWitness} {gz : BlockId} {fl fl' : BitVec 32}
     (h : [Val.ptr gz 0, Val.int .i32 fl'] = [Val.ptr gw.gzBid 0, Val.int .i32 fl]) : gw.gzBid = gz := by

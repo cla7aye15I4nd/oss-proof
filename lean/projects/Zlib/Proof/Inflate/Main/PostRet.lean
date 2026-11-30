@@ -14,7 +14,7 @@ Per-conjunct lemmas for the final `IfCallPostG` at `return ret;` (statement 34):
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 private theorem ifp_bv32_ne {a : BitVec 32} {x y : Int} (h : a.toInt = x) (hne : x ≠ y) :
     a.toInt ≠ y := by rw [h]; exact hne
@@ -126,7 +126,7 @@ end Zlib.Proof.InflateMain
 
 namespace Zlib.Proof.InflateMain
 
-open C99
+open C99 Machine
 
 /-- `strm->data_type = (int)state->bits + (last ? 64 : 0) + (mode == TYPE ? 128 : 0) +
 (mode == LEN_ || mode == COPY_ ? 256 : 0)` (statement 32): with `bits ≤ 39` every partial sum is

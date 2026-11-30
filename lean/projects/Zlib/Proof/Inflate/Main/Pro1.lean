@@ -9,7 +9,7 @@ import Zlib.Proof.Infback.Main.Main10
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.Infback (ModeW wpMode_block_cons wpMode_reg_decl wpMode_reg_decls2 wpMode_stk_decl
   wpMode_static_decl ib_hsz ib_hal IbStkBlk ib_size_code ib_align_code vcStmtGen_mode_sound)
 

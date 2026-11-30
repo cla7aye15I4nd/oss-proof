@@ -21,7 +21,7 @@ import Zlib.Proof.Deflate.Blocks.Slow.S2L
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 set_option maxHeartbeats 4000000
@@ -32,12 +32,12 @@ theorem dbQ1_tally_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {sn se ss look : Nat}
     (hs_r : r.lookup "s" = some (.ptr dw.stBid 0, huffSPtrTy))
     (hne : dw.stBid ≠ dw.pbufBid)
-    {sblk0 : C99.Block} (hsb0 : m.blocks dw.stBid = some sblk0) (hrw0 : sblk0.perm = .rw)
+    {sblk0 : Machine.Block} (hsb0 : m.blocks dw.stBid = some sblk0) (hrw0 : sblk0.perm = .rw)
     (hsz0 : 5968 ≤ sblk0.size) (hba0 : sblk0.baseAddr.toNat % 8 = 0)
     (r_win : readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "window" = some (.ptr dw.winBid 0))
-    {wblk : C99.Block} {hw : Nat} (hwb : m.blocks dw.winBid = some wblk) (hwsz : hw ≤ wblk.size)
+    {wblk : Machine.Block} {hw : Nat} (hwb : m.blocks dw.winBid = some wblk) (hwsz : hw ≤ wblk.size)
     (hwbytes : ∀ j < hw, ∃ u : UInt8, wblk.bytes j = .byte u)
-    {litBuf : Nat} {pblk0 : C99.Block}
+    {litBuf : Nat} {pblk0 : Machine.Block}
     (hlb_m : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf)
     (hsymBuf_f : readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "sym_buf" =
       some (.ptr dw.pbufBid (Int64.ofNat litBuf)))
@@ -50,7 +50,7 @@ theorem dbQ1_tally_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hss : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
     (_hlk : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "lookahead" = some look)
     (hss1 : 1 ≤ ss) (hsshw : ss ≤ hw)
-    (hres : ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : C99.Block),
+    (hres : ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : Machine.Block),
       readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf →
       m.blocks dw.pbufBid = some pblk0 →
       TwoBlkMut m m4 dw.stBid dw.pbufBid
@@ -353,7 +353,7 @@ def dbQ1_MaFlushObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (K : C
 
 /-- Facts at the arm's entry memory `m6` used by the `_tr_tally_lit` VC. -/
 def dbQ1_MaFacts (prog : Prog) (m6 : Mem) (dw : DeflateWitness) (sn se ss6 look6 : Nat) : Prop :=
-  ∃ (litBuf hw : Nat) (sblk0 wblk pblk0 : C99.Block),
+  ∃ (litBuf hw : Nat) (sblk0 wblk pblk0 : Machine.Block),
     dw.stBid ≠ dw.pbufBid ∧
     m6.blocks dw.stBid = some sblk0 ∧ sblk0.perm = .rw ∧ 5968 ≤ sblk0.size ∧ sblk0.baseAddr.toNat % 8 = 0 ∧
     readField? prog.tags m6 (.ptr dw.stBid 0) "internal_state" "window" = some (.ptr dw.winBid 0) ∧
@@ -373,7 +373,7 @@ def dbQ1_MaFacts (prog : Prog) (m6 : Mem) (dw : DeflateWitness) (sn se ss6 look6
 /-- After `_tr_tally_lit` (memory `m4`): the two `bflush` branches. -/
 def dbQ1_MaCont (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (K : ContPost) (r' : RegEnv)
     (m6 : Mem) (os : OSState) (dw : DeflateWitness) (sn se ss6 look6 : Nat) : Prop :=
-  ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : C99.Block),
+  ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : Machine.Block),
     readNatField? prog.tags m6 (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf →
     m6.blocks dw.pbufBid = some pblk0 →
     TwoBlkMut m6 m4 dw.stBid dw.pbufBid

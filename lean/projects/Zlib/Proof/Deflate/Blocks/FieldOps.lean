@@ -11,7 +11,7 @@ Generic versions (any `uInt` field at a 4-aligned offset of `internal_state`) of
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesBuild (BlkMut writeVal_int_blkMut)
 
 set_option maxRecDepth 200000

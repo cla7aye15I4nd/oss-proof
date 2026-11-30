@@ -10,7 +10,7 @@ has no `INFLATE_STRICT` block here).  Open input: gap G50 (`DxG50`).
 
 namespace Zlib.Proof.InflateMain.Dx
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.InflateMain Zlib.Proof.InflateMain.Tbl
 open Zlib.Proof.Infback (infStatePtrTy)
 

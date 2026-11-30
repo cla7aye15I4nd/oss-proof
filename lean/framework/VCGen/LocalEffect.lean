@@ -1,10 +1,10 @@
-import C99.Proof.VCGen
-import C99.Proof.LocalBuf
+import VCGen.Core
+import VCGen.LocalBuf
 
 /-!
 # Generic Local Footprint Effects & Modular CallSpec Lifting (`C99.Proof.LocalEffect`)
 
-100% zlib-agnostic footprint and calling-convention abstractions over `C99.Proof.VCGen`:
+100% zlib-agnostic footprint and calling-convention abstractions over `VCGen`:
 - `InMutRanges`, `TouchesBlock`: multi-span byte-range mutation predicates.
 - `StackSlotExt`: bundled stack-slot extension hypotheses from `CallContract`.
 - `OSLocalEffect` and `LocalEffect`: generalized local memory/OS footprint predicates supporting
@@ -16,9 +16,9 @@ import C99.Proof.LocalBuf
   `WPTermFnSpec.to_callSpec`.
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 /-! ## 1. Multi-Range Footprint & Stack-Slot Extension Predicates -/
 
@@ -2153,7 +2153,7 @@ private theorem wpTerm_step_of_stepDet_callFn {prog : Prog} {cfg : PointerConfig
   | returned _ => cases hd
   | step _ _ hnext => exact hnext s' hst
 
-/-- Lift a non-variadic `C99.Proof.VCGen.CallSafeSpec` into unconditional `SafeUntil` on the
+/-- Lift a non-variadic `VCGen.CallSafeSpec` into unconditional `SafeUntil` on the
 function body starting right after `Sem.pushCallParams`, given argument coercion. -/
 theorem CallSafeSpec.to_safeUntil_body_of_coerce {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     (hspec : CallSafeSpec prog cfg ext) {fn : FnDef}
@@ -2204,7 +2204,7 @@ theorem CallSafeSpec.to_safeUntil_body_of_coerce {prog : Prog} {cfg : PointerCon
   · exact False.elim hf
   · exact hnext _ hstep
 
-/-- Lift a non-variadic `C99.Proof.VCGen.CallSafeSpec` into `WPTerm` on the function body
+/-- Lift a non-variadic `VCGen.CallSafeSpec` into `WPTerm` on the function body
 when `os.readBudget.isSome = true`, given argument coercion. -/
 theorem CallSafeSpec.to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     (hspec : CallSafeSpec prog cfg ext) {fn : FnDef}
@@ -2307,4 +2307,4 @@ theorem CallSafeSpec.to_wpTerm_body {prog : Prog} {cfg : PointerConfig} {ext : E
   hspec.to_wpTerm_body_of_coerce hfn hvar hret hptys hbud
     (coerceCallArgs_of_valScalarTyped hlen hvt) hpush hpre hcont
 
-end C99.Proof.VCGen
+end VCGen

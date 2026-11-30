@@ -36,7 +36,7 @@ different reasons; each group becomes one named premise here.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
 
 /-- Items 1–3 of `dbG3_ElseFacts` (dropped by the chain, see the module doc). -/

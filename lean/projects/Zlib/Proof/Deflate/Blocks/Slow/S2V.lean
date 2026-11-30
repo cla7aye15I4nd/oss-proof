@@ -11,7 +11,7 @@ insert loop's exit `m9'`, the three final writes), the values at `m12` of `match
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 theorem dbS2_w2_sub {ml : Nat} (h3 : 3 ≤ ml) (h258 : ml ≤ 258) :

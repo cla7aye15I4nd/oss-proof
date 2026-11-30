@@ -11,7 +11,7 @@ Appended clauses (2026-11-30): `GzLookPostW` ends with the failure clause (`r = 
 the same size clause (`size` is written only on `gz_look`'s first-call allocation path). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-! ## `gz_load` -/
@@ -257,7 +257,7 @@ theorem gzr_readFrozen_of_coh {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
 end Zlib.Proof
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 
 /-! ## `gz_decomp`, `gz_fetch` -/
 

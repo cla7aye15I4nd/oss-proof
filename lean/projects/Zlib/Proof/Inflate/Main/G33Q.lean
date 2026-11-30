@@ -11,7 +11,7 @@ import Zlib.Proof.Inflate.Main.PostAsm
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 structure IfFrameW (ctx : IfCtx) (wb : BlockId) (m : Mem) (os : OSState) : Prop where
   libOk : LibGlobalsOk ctx.prog ctx.gEnv ctx.m0 ctx.os0 m os
@@ -316,7 +316,7 @@ theorem ifmW_post_msg {ctx : IfCtx} {wb : BlockId} {m' : Mem} {os' : OSState} (h
 
 
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 private theorem ifpaW_rd {m1 m2 : Mem} {p : Val} {n : Nat} (h : Readable m1 p n)
     (heq : ∀ b off, p = .ptr b off → m2.blocks b = m1.blocks b) : Readable m2 p n := by

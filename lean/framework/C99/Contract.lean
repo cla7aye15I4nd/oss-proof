@@ -1,7 +1,7 @@
 import C99.Semantics
 
 /-!
-# Verus-Style Function Contracts for C99 Functions (`C99.DSL.Contract`)
+# Verus-Style Function Contracts for C99 Functions (`C99.Contract`)
 
 Zlib-agnostic contract record attached to `c_fn` declarations inside the DSL.
 Contracts live strictly in Lean `Prop` space and are completely erased from
@@ -9,6 +9,8 @@ Contracts live strictly in Lean `Prop` space and are completely erased from
 -/
 
 namespace C99
+
+open Machine
 
 structure FnContract (View : Type) where
   fnName : String

@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Zero.B3
 (`Zlib.Proof.GzwriteZeroB4`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 def GzwZ4 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (gz : BlockId) (mm : Mem) (osm : OSState)
     (sz : Nat) (ib : BlockId) (s0 : Int) (m : Mem) (os : OSState) (n r : BitVec 32) : Prop :=

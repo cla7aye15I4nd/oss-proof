@@ -20,7 +20,7 @@ import Zlib.Proof.Deflate.WinSlide
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- The `deflate` callee spec: exactly the type of the deflate owner's `DeflateMain.deflateSpecWD`
 (frozen `DeflatePre`, `FrozenDeflatePost` = `DeflatePostWF`); equals `FrozenDeflateExportSpecs.deflate`'s type. -/

@@ -8,7 +8,7 @@ import Zlib.Code.«crc32.h»
 
 namespace Zlib.Crc32
 
-open C99 Zlib.Spec
+open C99 Machine Zlib.Spec
 
 c_tu_begin crc32TU "crc32.c"
 

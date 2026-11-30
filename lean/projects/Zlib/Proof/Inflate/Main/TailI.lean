@@ -11,7 +11,7 @@ it with `IfPostQ` (the window-present path) and `InflateMainG33*` with the alloc
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 /-- The interface of the tail VC. -/
 structure IfTailI (ctx : IfCtx) (rv : IfRegs) (os : OSState) (Q : Mem → Prop) : Prop where

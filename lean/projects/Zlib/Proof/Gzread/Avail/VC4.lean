@@ -6,7 +6,7 @@ The refill block is left as `GzAvailBlockVC`: it must end (normally) in a state 
 `return 0` satisfies `FrozenGzAvailPost`, or return `-1` itself. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The `then` branch of `if (state->eof == 0)`. -/

@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Look.VC.VC2
 /-! # `gz_look`, `size != 0`: the `if (state->direct == -1 || state->junk == 0)` test (`Zlib.Proof.GzreadLookVC5`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The `then` branch of `if (state->direct == -1 || state->junk == 0)`. -/

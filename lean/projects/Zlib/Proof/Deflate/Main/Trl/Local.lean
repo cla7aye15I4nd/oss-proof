@@ -10,7 +10,7 @@ shape), `dmt_local_mut` (a field write `MemMutRange` on the state block), `dmt_l
 
 namespace Zlib.Proof.DeflateMainTrl
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem dmt_local_refl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mA : Mem} {os : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness}

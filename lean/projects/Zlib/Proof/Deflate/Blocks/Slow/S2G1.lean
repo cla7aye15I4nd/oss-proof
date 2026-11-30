@@ -7,7 +7,7 @@ import Zlib.Proof.Deflate.Blocks.Slow.S2V
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 /-- A `LocalEffect` with mutated blocks `A` (kept, metadata preserved), no allocation and no free. -/

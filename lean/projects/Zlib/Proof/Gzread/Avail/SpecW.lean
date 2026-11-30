@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Avail.Wire
 /-! # `gz_avail` frozen spec from the semantic obligations (`Zlib.Proof.GzreadAvailSpecW`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 
 /-- `gz_avail` as the `gz_avail` field of `FrozenGzreadSpecs`, for any `gz_load` spec `L`, from the
 post-copy obligations. -/

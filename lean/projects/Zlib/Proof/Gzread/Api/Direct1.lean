@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Api.Pub
 /-! # `gzdirect`: VC building blocks (`Zlib.Proof.GzreadApiDirect1`) -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 abbrev gzraFileTy : CTy := .typedef "gzFile" (.ptr (.structTy "gzFile_s"))

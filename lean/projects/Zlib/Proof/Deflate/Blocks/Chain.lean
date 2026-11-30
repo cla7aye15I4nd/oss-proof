@@ -11,7 +11,7 @@ when every `head` entry is `0` or below the old bound (the strict `DeflateStrict
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem PrevReachable.le_bound_blk {tags : TypeEnv} {m : Mem} {hB pB : BlockId} {hsize wsize bound p : Nat}
     (h : PrevReachable tags m hB pB hsize wsize bound p) : p ≤ bound := by

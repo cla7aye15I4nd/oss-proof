@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.StrmLayout
 (`Zlib.Proof.GzreadLookVC20`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- VC of `strm->fld op= rhs` through the local `z_streamp strm = &state->strm`. -/

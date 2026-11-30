@@ -11,7 +11,7 @@ test (`return Z_OK` after the step), `if (state->skip && gz_zero(state) == -1) r
 block, the two stores and `return Z_OK`, from a coherent write step. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- `l || r` for pure 0/1-valued operands. -/

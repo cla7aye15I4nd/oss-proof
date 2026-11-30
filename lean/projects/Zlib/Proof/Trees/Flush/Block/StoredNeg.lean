@@ -7,7 +7,7 @@ import Zlib.Proof.Trees.Flush.Block.Pro
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 
 local macro "vc_steps" : tactic => `(tactic| (

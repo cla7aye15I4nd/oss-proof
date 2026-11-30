@@ -8,7 +8,7 @@ Proves `GzInitOutFailHyp`: `{ free(state->in); gz_error(state, Z_MEM_ERROR, "out
 after `state->out = NULL`, VC and post (via `gzInitErrRet`; the `in` block is allocated and freed again). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem osLE_drop_mb {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
@@ -136,7 +136,7 @@ theorem gzInitOutFail_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   -- the failure block
   obtain ⟨cF, hcF, hsF, hrF, hpF, hvF, hpreF, hpostF⟩ : ∃ c : CallContract,
       (gzInitSpecs h userExt D).toContracts "free" = some c ∧ c.sym = "free" ∧ c.retTy = .void ∧
-      c.paramTys = [.ptr .void] ∧ c.variadic = false ∧ c.pre = C99.Proof.VCGen.FreePre ∧ c.post = C99.Proof.VCGen.FreePost :=
+      c.paramTys = [.ptr .void] ∧ c.variadic = false ∧ c.pre = VCGen.FreePre ∧ c.post = VCGen.FreePost :=
     ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   dsimp only [gzInitOutFail, gzInitDirList, gzInitDirBlock, gzInitBodyList, annotateCStmt, annotateCStmtAux,
     annotateCStmtListAux, gzwriteTU_fn_gz_init]

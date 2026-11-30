@@ -1,4 +1,4 @@
-import C99.AST
+import Machine.Int
 
 /-!
 # Flat Byte-Block Memory Model (`C99.Mem`)
@@ -10,7 +10,7 @@ CompCert-style flat byte-block memory model for x86-64 LP64.
 - Every block carries its size `< 2^63` (`PTRDIFF_MAX` bound), alignment, and aligned base address.
 -/
 
-namespace C99
+namespace Machine
 
 abbrev BlockId := Nat
 abbrev SymId := String
@@ -219,4 +219,4 @@ def decodePtr (bs : List MemByte) : Option DecodedPtr := do
   | _ => none
 
 end Mem
-end C99
+end Machine

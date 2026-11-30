@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Comp.MainC2
 /-! # The direct-mode `Z_ERRNO` exit (`Zlib.Proof.GzwriteDirErr`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_readable_suffix {m : Mem} {b : BlockId} {xo1 a1 k : Nat}
     (hR : Readable m (.ptr b (Int64.ofNat xo1)) a1) (hk : k ≤ a1) (hsm : xo1 + a1 < 2 ^ 63) :

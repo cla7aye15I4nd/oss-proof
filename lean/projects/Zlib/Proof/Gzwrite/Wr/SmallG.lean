@@ -8,7 +8,7 @@ relation after a successful `gz_comp`; the measure `2 * len + [avail_in ≠ 0]` 
 `copy = 0`, then `gz_comp` drains it). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzww_ar1 (hvn cpn o a sz bs : Nat) (h1 : hvn = o + a) (h2 : cpn ≤ sz - (o + a)) (h3 : o + a ≤ sz)

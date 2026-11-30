@@ -1,10 +1,10 @@
 import Lean
-import C99.Proof.LocalBuf
+import VCGen.LocalBuf
 
 /-!
 # Generic Struct Lens, Precomputed Disjointness, Array Slices, and VCGen Tactics (`C99.Proof.StructAt`)
 
-100% zlib-agnostic abstractions for C struct/union/array field reasoning over `C99.Proof.VCGen`:
+100% zlib-agnostic abstractions for C struct/union/array field reasoning over `VCGen`:
 - `FieldDesc`, `StructSchema`, `StructLayoutOK`: precomputed linear-time (`O(F)`) interval
   disjointness and alignment/size metadata keyed by `CTy` (`ty.unqual`), deriving pairwise field
   disjointness generically once.
@@ -17,9 +17,9 @@ import C99.Proof.LocalBuf
   `vc_arrow_write`).
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 /-! ## 1. Schema Metadata & Precomputed Disjointness (`StructSchema`, `StructLayoutOK`) -/
 
@@ -1964,4 +1964,4 @@ private theorem smoke_coexisting_offset0
 
 end SmokeTests
 
-end C99.Proof.VCGen
+end VCGen

@@ -11,7 +11,7 @@ the loop invariant at the first loop head is `IfEntryMemOK.head`.  The open inpu
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.Infback (ModeW)
 
 /-- The open inputs of `if_main_tail_epi` (gaps G29b/G31/G32 `hgS`/`hgU`/`hgUf`, G33 `dir`,

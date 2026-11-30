@@ -10,7 +10,7 @@ two `build_tree`, `build_bl_tree`, `opt_lenb`, `static_lenb`, the `min` choice).
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 
 def tfbPosRest : List AnnStmt := tfbPos.drop 1

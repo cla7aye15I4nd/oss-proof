@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Pub.Close.R8
 /-! # `gzclose_r` semantics: from `gz_error(state, Z_OK, NULL)` to the return (`Zlib.Proof.GzreadPubCloseR13`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- "Dead and below `nextBlock`". -/
@@ -15,7 +15,7 @@ theorem GzrpGone.step {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat
   gzrp_none_stays heff hg.1 hg.2
 
 theorem gzrp_closeR_J {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    {cf cc : CallContract} (hpref : cf.pre = C99.Proof.VCGen.FreePre) (hprec : cc.pre = ClosePre)
+    {cf cc : CallContract} (hpref : cf.pre = VCGen.FreePre) (hprec : cc.pre = ClosePre)
     {m : Mem} {os : OSState} {gw : GzWitness} {ev fdv : BitVec 32} {m3 : Mem} {os3 : OSState}
     (hlib : LibGlobalsOk prog gEnv m0 os0 m os) (hgw : GzStateInv prog.tags gEnv m gw)
     (hmode : readIntField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "mode" = some 7247)

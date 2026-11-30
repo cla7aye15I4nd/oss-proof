@@ -6,7 +6,7 @@ import Zlib.Proof.Deflate.Main.SafeW
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem dm_nat_of_int {tags : TypeEnv} {m : Mem} {p : Val} {st fld : String} {z : Int}
     (hz : readIntField? tags m p st fld = some z) (h0 : 0 ≤ z) : readNatField? tags m p st fld = some z.toNat := by

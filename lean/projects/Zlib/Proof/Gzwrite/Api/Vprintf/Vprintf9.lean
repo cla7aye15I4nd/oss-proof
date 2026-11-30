@@ -8,7 +8,7 @@ Past the test `0 < len < size` (`(unsigned)len < size < 2^31` excludes a negativ
 Continuation `GzwaVprintfTail11HypC` (the `GZ_OFF_MAX` test on). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 set_option maxRecDepth 200000
 

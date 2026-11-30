@@ -13,7 +13,7 @@ Byte-pointer post-increment with the `int` literal `1` (`applyBinary_bytef_add_o
 
 namespace Zlib.Proof.DeflateApi
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.TreesCore
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000

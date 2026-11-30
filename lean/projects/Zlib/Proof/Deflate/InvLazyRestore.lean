@@ -12,7 +12,7 @@ contracts (`FrozenCallSpec.dominate`).
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-- The lazy distance clause (b) of `DeflateStateInvCore`, stated on its own. -/
 def DeflateDistOk (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=

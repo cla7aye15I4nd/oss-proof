@@ -2,7 +2,7 @@ import Zlib.Proof.Inffast.Loop64Copy
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inffast
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inffast
 
 /-! ### 3d. `inflate_fast` 64-bit Fast-Path Loop (`ss[42]`) AST, Sub-VCs, and Block VC -/
 

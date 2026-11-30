@@ -7,7 +7,7 @@ Copies (renamed, not imported) of the `strerror` footprint lemmas of `GzreadSafe
 precondition with a `NULL` message from the write invariant. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- The memory/OS footprint of a `strerror` call as an `OSLocalEffect` with no mutated ranges:
 the new string block is a fresh read-only global and the old `strerror` block (if any) is

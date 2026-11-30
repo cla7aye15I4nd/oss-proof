@@ -9,7 +9,7 @@ precondition holds.  The compressed loop from `GzwCompLoopEntry` and the post-`d
 remaining hypotheses (`GzwCompMainHyp4`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 def GzwCompLoopEntry (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mE : Mem) (osE : OSState)
     (gz : BlockId) (_flush : BitVec 32) (mm : Mem) (osm : OSState) : Prop :=

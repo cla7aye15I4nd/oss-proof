@@ -1,4 +1,4 @@
-import C99.Proof.VCGen
+import VCGen.Core
 
 /-!
 # Local Buffer, Watermark, Footprint, and Stack-Slot Abstractions (`C99.Proof.LocalBuf`)
@@ -12,9 +12,9 @@ Minimal, 100% zlib-agnostic abstractions driven by pointer-chasing buffer proofs
   `SpecEnv.empty`, `SpecEnv.insert`).
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 /-! ## 1. Read-Only Concrete Byte Buffer (`ROByteBuf`) -/
 
@@ -951,4 +951,4 @@ theorem vcBinary_mono {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     simp only [ht1, ht2] at h ⊢
   all_goals first | exact vcBinary_else_mono h himp | exact ⟨h.1, himp _ _ h.2⟩
 
-end C99.Proof.VCGen
+end VCGen

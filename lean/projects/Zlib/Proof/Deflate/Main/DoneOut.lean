@@ -11,7 +11,7 @@ keeps only the `_tr_align` `bi_valid` clause, the `CLEAR_HASH` step, and the ret
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 /-- The state after the first `if` of the `block_done` branch. -/
 def dmDoneOut (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m2 : Mem) (os : OSState) (sb : BlockId)

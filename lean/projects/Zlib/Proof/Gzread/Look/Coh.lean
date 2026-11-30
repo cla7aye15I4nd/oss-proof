@@ -9,7 +9,7 @@ precondition's witness, so a post proved from a later program point cannot be co
 prefix effect (the witnesses cannot be identified). `FrozenGzLookPostCoh` fixes the pre-witness. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Prefix of `gz_look` from the entry to a later program point that again satisfies the step

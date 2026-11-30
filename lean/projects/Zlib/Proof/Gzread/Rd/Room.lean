@@ -6,7 +6,7 @@ import Zlib.Proof.Gzread.Load.Basic
 `x.pos + r = GZ_OFF_MAX` (the patched `gz_room` returns `GZ_OFF_MAX - x.pos` only under `x.pos > 0`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 def GzRoomPostS (prog : Prog) (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) :

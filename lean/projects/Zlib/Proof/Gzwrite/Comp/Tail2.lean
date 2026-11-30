@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Comp.Exit
 `GzwCLFinishTailHyp` from the exit-state input clause `GzwCLExitInHyp`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_cli_reset {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {gz : BlockId} {flush : BitVec 32} {mm : Mem} {osm : OSState} {m' : Mem} {os' : OSState} {m2 : Mem}

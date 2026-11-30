@@ -10,7 +10,7 @@ round-trip cast test is true, and the `room < len` exit runs `gz_error(state, Z_
 `return put`, from the step `m → m2` with `len ≤ GZ_OFF_MAX - x.pos`. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteApi
 set_option maxRecDepth 200000
 

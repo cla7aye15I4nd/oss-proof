@@ -14,7 +14,7 @@ from `DeflateStateInv`'s window clause (`3 ≤ match_length → 1 ≤ d ≤ w_si
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem dbM2_dist_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) : dbG4_DistClause prog gEnv m0 os0 := by

@@ -12,14 +12,14 @@ with `distance = 1`, and by `deflate_fast` / `deflate_slow`). The two bumped slo
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
-theorem symDistAt_app {pblk' : C99.Block} {litBuf n : Nat} {b0 b1 : UInt8}
+theorem symDistAt_app {pblk' : Machine.Block} {litBuf n : Nat} {b0 b1 : UInt8}
     (h0 : pblk'.bytes (litBuf + 3 * n) = .byte b0) (h1 : pblk'.bytes (litBuf + 3 * n + 1) = .byte b1) :
     symDistAt pblk' litBuf n = b0.toNat + 256 * b1.toNat := by
   simp only [symDistAt, h0, h1]
 
-theorem symLtreeFreq_app {pblk pblk' : C99.Block} {litBuf n : Nat} {b0 b1 b2 : UInt8}
+theorem symLtreeFreq_app {pblk pblk' : Machine.Block} {litBuf n : Nat} {b0 b1 b2 : UInt8}
     (hpre : ∀ j < 3 * n, pblk'.bytes (litBuf + j) = pblk.bytes (litBuf + j))
     (h0 : pblk'.bytes (litBuf + 3 * n) = .byte b0) (h1 : pblk'.bytes (litBuf + 3 * n + 1) = .byte b1)
     (h2 : pblk'.bytes (litBuf + 3 * n + 2) = .byte b2) (i : Nat) :
@@ -29,7 +29,7 @@ theorem symLtreeFreq_app {pblk pblk' : C99.Block} {litBuf n : Nat} {b0 b1 b2 : U
              else Zlib.Tables.treesH_vals__length_code[b2.toNat]!.toNat + 257) = i then 1 else 0) := by
   simp only [symLtreeFreq, symDistAt, symLcAt, h0, h1, h2, symLtreeFreq_congr n hpre i]
 
-theorem symDtreeFreq_app {pblk pblk' : C99.Block} {litBuf n : Nat} {b0 b1 : UInt8}
+theorem symDtreeFreq_app {pblk pblk' : Machine.Block} {litBuf n : Nat} {b0 b1 : UInt8}
     (hpre : ∀ j < 3 * n, pblk'.bytes (litBuf + j) = pblk.bytes (litBuf + j))
     (h0 : pblk'.bytes (litBuf + 3 * n) = .byte b0) (h1 : pblk'.bytes (litBuf + 3 * n + 1) = .byte b1)
     (i : Nat) :
@@ -44,7 +44,7 @@ theorem symDtreeFreq_app {pblk pblk' : C99.Block} {litBuf n : Nat} {b0 b1 : UInt
 
 /-- `DeflateSymTreeInv` after an inline `_tr_tally_dist` with distance `d = b0 + 256 * b1 ≥ 1`. -/
 theorem deflateSymTreeInv_tally_dist {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness}
-    {litBuf symNext lcode dcode : Nat} {pblk pblk' : C99.Block} {b0 b1 b2 : UInt8}
+    {litBuf symNext lcode dcode : Nat} {pblk pblk' : Machine.Block} {b0 b1 b2 : UInt8}
     (hinv : DeflateSymTreeInv tags m dw)
     (hlb : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf)
     (hsn : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some symNext)

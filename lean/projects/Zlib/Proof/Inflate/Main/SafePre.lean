@@ -10,7 +10,7 @@ Every clause follows from the contract's `requires` and `ZlibInv` (G1 `HeadLastZ
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 private theorem ifsp_dj {p : Val} {A B : BlockSet} (h : DisjointFrom p A) (hBA : ∀ b, B b → A b) :
     DisjointFrom p B := fun b hb hB => h b hb (hBA b hB)

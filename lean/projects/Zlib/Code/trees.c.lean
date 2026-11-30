@@ -8,7 +8,7 @@ import Zlib.Code.«trees.h»
 
 namespace Zlib.Trees
 
-open C99
+open C99 Machine
 
 c_tu_begin treesTU "trees.c"
 

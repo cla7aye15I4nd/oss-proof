@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Zero.Pos
 `if (ret == -1) { strm->avail_in = 0; strm->next_in = state->in; return -1; }` (`Zlib.Proof.GzwriteZeroRet`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzZero_ret {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)

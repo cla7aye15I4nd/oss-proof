@@ -18,7 +18,7 @@ import Zlib.Proof.Trees.Flush.Block.Frame
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesCore
 
 /-- Fields of `internal_state` read by `DeflateStateInv` that `_tr_flush_block` never writes. -/

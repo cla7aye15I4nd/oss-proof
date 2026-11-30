@@ -9,7 +9,7 @@ import Zlib.Proof.Deflate.Main.DBFin
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem dmDBRetXE_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler} (B : DeflateBlockFns prog gEnv m0 os0 userExt) (gs : DMBlockSymRest prog gEnv m0 os0) :

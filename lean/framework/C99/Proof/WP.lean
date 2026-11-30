@@ -12,7 +12,9 @@ and deterministic stepping tactics (`wp_det`, `wp_steps`).
 
 namespace C99.Proof
 
-open C99 C99.Sem
+open Machine
+
+open C99 Machine C99.Sem
 
 /-! ## `Star` Utilities & Basic `Step` Inversion -/
 

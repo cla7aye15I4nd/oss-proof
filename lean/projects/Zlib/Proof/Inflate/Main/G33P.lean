@@ -16,7 +16,7 @@ from the post obligation `IfG33PostE` (premise `IfTailE` instead of nothing).
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 /-- Block `b` keeps its metadata and its bytes outside `[lo, hi)`. -/
 def IfByteEqOut (m m' : Mem) (b : BlockId) (lo hi : Nat) : Prop :=

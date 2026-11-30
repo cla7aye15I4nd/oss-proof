@@ -21,7 +21,7 @@ contract-entry hypothesis `IfHasContract … inflate_fixed …`) and posts hande
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.Infback (u8ConstPtrTy strmParamTy infStatePtrTy exitBlock_same_len annotateInfbackListAux
   vcStmtGen_doWhileZero)
 

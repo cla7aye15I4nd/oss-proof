@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.Top.Top12
 (`Zlib.Proof.GzreadLookNextIn`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzL_readVal_nextInEl {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Block} {off : Int64} {k : Nat}

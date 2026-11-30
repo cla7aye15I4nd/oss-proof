@@ -2,7 +2,7 @@ import Zlib.Proof.Inffast.Loop64Tail
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inffast
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inffast
 
 /-! ## Section 5: `[43]` Fallback Loop (`inffastLoopFBStmt`) -/
 

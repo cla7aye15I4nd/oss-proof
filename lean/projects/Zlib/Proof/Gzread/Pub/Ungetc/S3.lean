@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Dc.Glue
 /-! # `gzungetc`: `H_gzungetc` from the inflate bundle only (`Zlib.Proof.GzreadPubUngetcS3`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 
 /-- **`H_gzungetc`**: `ContractSafe` of `gzungetc` with `gz_decomp` closed (`gzdDecompSpecF`) and W10 from

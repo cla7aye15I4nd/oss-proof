@@ -8,7 +8,7 @@ import Zlib.Proof.Gzwrite.Vacate.VC2
 `(void)gz_comp(state, Z_NO_FLUSH);` on, entered with `next_in = in + o` and `size < o + avail_in`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzVacate_ret0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

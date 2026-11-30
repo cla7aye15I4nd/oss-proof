@@ -11,7 +11,7 @@ constants, and shared preprocessor macros.
 
 namespace Zlib.Headers
 
-open C99
+open C99 Machine
 
 c_spec_view Zlib.Spec.ClientView
 c_spec_lib Zlib.Spec

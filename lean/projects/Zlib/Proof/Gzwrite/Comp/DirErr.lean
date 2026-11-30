@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Errno
 `strerror` / `gz_error` pre/post at the (possibly `again`-updated) state. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The `gz_error(...); return -1;` tail of the error block. -/

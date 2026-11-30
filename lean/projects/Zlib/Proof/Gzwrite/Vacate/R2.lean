@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Vacate.R
 /-! # `gz_vacate` against `GzwVacatePostR`: VC wiring and the spec (`Zlib.Proof.GzwriteVacateR2`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Callee environment of `gz_vacate` with the coherent `gz_comp`. -/

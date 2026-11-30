@@ -11,7 +11,7 @@ facts at `s.mem` / `m'` / `mF` to the final memory `m''`.
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 /-- No window at entry ⇒ `wsize = 0` at entry. -/
 theorem ifg_wsize0 {ctx : IfCtx} (hw : ctx.iw.win? = none) : ctx.wsize0 = 0 := by

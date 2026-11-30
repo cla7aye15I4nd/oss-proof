@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Load.Post12
 /-! # `gz_load` exits after a final `read` and one `gz_state` store (`Zlib.Proof.GzreadLoadPost13`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzLoad_fin_afterRead {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Fetch.Up
 /-! # `gz_fetch`: the closed spec (`Zlib.Proof.GzreadFetchClosed`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 
 /-- `gz_fetch`, safe and terminating, against the coherent post. Parameters are only the callee specs
 that are not yet closed: the inflate exports `hi`, `inflateInit2_` `I2`, and `gz_decomp` `D`. -/

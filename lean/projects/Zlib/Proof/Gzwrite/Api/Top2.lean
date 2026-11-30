@@ -12,7 +12,7 @@ internal fields / `gzputs` body / `gzprintf_safe` as named hypotheses.  See the 
 `GzwriteApiTop.lean` and `GzwriteWrW3.lean` (exact `hW3` clause). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 
 theorem gzwaWriteSpecs_err {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

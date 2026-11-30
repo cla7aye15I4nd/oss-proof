@@ -1,16 +1,16 @@
-import C99.Proof.VCGen.Ops
+import VCGen.Ops
 
 /-!
-# Symbolic State and Scoped Frame Refinement (`C99.Proof.VCGen.State`)
+# Symbolic State and Scoped Frame Refinement (`VCGen.State`)
 
 Verus-inspired register-promoted local variable map (`RegEnv`), clean heap/global
 state (`SymState`), lexical stack frame refinement (`Refines`), and sequence-point
 mod-set tracking (`ModsOK`). 100% zlib-agnostic.
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 /-! ## Pure Functional Register Environment (`RegEnv`) -/
 
@@ -2545,4 +2545,4 @@ theorem cons_heap {cur : FrameScope} {outer : List FrameScope}
 
 end ModsOK
 
-end C99.Proof.VCGen
+end VCGen

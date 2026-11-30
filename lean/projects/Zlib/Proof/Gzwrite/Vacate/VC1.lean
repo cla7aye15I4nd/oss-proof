@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Vacate.Spec
 the body after `strm = &(state->strm);` (the `if` / `gz_comp` / `memmove` part, segments 2+). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzwStateTy : CTy := .typedef "gz_statep" (.ptr gzStateAnonTy)

@@ -1,7 +1,7 @@
 import Zlib.Proof.Core.LocalLift
 import Zlib.Proof.Core.VCGenBridge
 import Zlib.Proof.Core.Invariant
-import C99.Proof.VCGen.LibcSpecs
+import VCGen.LibcSpecs
 
 /-!
 # Frozen Stage-1/2 Call Interfaces & Shared Environment (`Zlib.Proof.FrozenSpecs`)
@@ -29,7 +29,7 @@ Defines the frozen modular call interfaces shared across parallel Stage 1 (`Inft
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-! ## Section 1 — Generic `FrozenCallSpec` / `FrozenCallSafeSpec` & `SpecEnv` Combinators -/
 
@@ -39,7 +39,7 @@ structure FrozenCallSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     (fn : FnDef)
     (Pre : Mem → OSState → List Val → Prop)
     (Post : Mem → OSState → List Val → Val → Mem → OSState → Prop) : Type where
-  spec : C99.Proof.VCGen.CallSpec prog cfg ext
+  spec : VCGen.CallSpec prog cfg ext
   sym_eq : spec.sym = fn.name
   paramTys_eq : spec.paramTys = fn.params.map (·.ty)
   retTy_eq : spec.retTy = fn.retTy
@@ -53,7 +53,7 @@ structure FrozenCallSafeSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandl
     (fn : FnDef)
     (Pre : Mem → OSState → List Val → Prop)
     (Post : Mem → OSState → List Val → Val → Mem → OSState → Prop) : Type where
-  spec : C99.Proof.VCGen.CallSafeSpec prog cfg ext
+  spec : VCGen.CallSafeSpec prog cfg ext
   sym_eq : spec.sym = fn.name
   paramTys_eq : spec.paramTys = fn.params.map (·.ty)
   retTy_eq : spec.retTy = fn.retTy
@@ -205,10 +205,10 @@ private theorem coerceCallArgs_nonvar_len_fs {m : Mem} {ptys : List CTy}
   · exact eq_of_beq h
   · simp [h, guard] at hco
 
-/-- Lift an unconditional `C99.Proof.VCGen.CallSpec` into `WPTerm` on `fn.body` starting right
+/-- Lift an unconditional `VCGen.CallSpec` into `WPTerm` on `fn.body` starting right
 after `Sem.pushCallParams`, without any `os.readBudget` assumption. -/
 theorem callSpec_to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (hspec : C99.Proof.VCGen.CallSpec prog cfg ext) {fn : FnDef}
+    (hspec : VCGen.CallSpec prog cfg ext) {fn : FnDef}
     (hfn : prog.fns hspec.sym = some fn)
     (hvar : hspec.variadic = false ∧ fn.variadic = false)
     (hret : hspec.retTy = fn.retTy)
@@ -233,7 +233,7 @@ theorem callSpec_to_wpTerm_body_of_coerce {prog : Prog} {cfg : PointerConfig} {e
       some (.callFn hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k) :=
     stepDet_callEntryAtState prog cfg hspec.sym fnTy (args.map (·, .void)) fs ctx env blks m os k
   have hco_spec : Sem.coerceCallArgs m hspec.paramTys hspec.variadic (args.map (·, .void)) = some args := by
-    rw [hvar.1, ← C99.Proof.VCGen.Refines.coerceCallArgs_of_map_unqual hptys]
+    rw [hvar.1, ← VCGen.Refines.coerceCallArgs_of_map_unqual hptys]
     exact hco
   have hw0 : WPTerm prog cfg ext Q sEntry := by
     refine hspec.sound hd rfl (by simp) hco_spec hpre ?_
@@ -491,33 +491,33 @@ theorem FrozenCallSafeSpec.toZlibCallSafeSpec_of_norm {prog : Prog} {cfg : Point
     (fun ret m' os' hp => hcont ret m' os' (hpost_norm m os args ret m' os' hpre (by rw [← c.post_eq]; exact hp)))
 
 abbrev SpecEnv.insert {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (specs : SpecEnv prog cfg ext) (c : C99.Proof.VCGen.CallSpec prog cfg ext) :
+    (specs : SpecEnv prog cfg ext) (c : VCGen.CallSpec prog cfg ext) :
     SpecEnv prog cfg ext :=
   insertSpec c specs
 
 abbrev SafeSpecEnv.insert {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (specs : SafeSpecEnv prog cfg ext) (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext) :
+    (specs : SafeSpecEnv prog cfg ext) (c : VCGen.CallSafeSpec prog cfg ext) :
     SafeSpecEnv prog cfg ext :=
   insertSafeSpec c specs
 
 @[simp] theorem SpecEnv.insert_self {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (specs : SpecEnv prog cfg ext) (c : C99.Proof.VCGen.CallSpec prog cfg ext) :
+    (specs : SpecEnv prog cfg ext) (c : VCGen.CallSpec prog cfg ext) :
     SpecEnv.insert specs c c.sym = some c :=
   insertSpec_self c specs
 
 @[simp] theorem SpecEnv.insert_ne {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (specs : SpecEnv prog cfg ext) (c : C99.Proof.VCGen.CallSpec prog cfg ext)
+    (specs : SpecEnv prog cfg ext) (c : VCGen.CallSpec prog cfg ext)
     {sym : String} (hne : sym ≠ c.sym) :
     SpecEnv.insert specs c sym = specs sym :=
   insertSpec_ne c specs hne
 
 @[simp] theorem SafeSpecEnv.insert_self {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (specs : SafeSpecEnv prog cfg ext) (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext) :
+    (specs : SafeSpecEnv prog cfg ext) (c : VCGen.CallSafeSpec prog cfg ext) :
     SafeSpecEnv.insert specs c c.sym = some c :=
   insertSafeSpec_self c specs
 
 @[simp] theorem SafeSpecEnv.insert_ne {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (specs : SafeSpecEnv prog cfg ext) (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext)
+    (specs : SafeSpecEnv prog cfg ext) (c : VCGen.CallSafeSpec prog cfg ext)
     {sym : String} (hne : sym ≠ c.sym) :
     SafeSpecEnv.insert specs c sym = specs sym :=
   insertSafeSpec_ne c specs hne
@@ -590,36 +590,36 @@ private theorem zlibLibc_hext (userExt : ExtHandler) :
       LseekPost := rfl
 
 @[simp] theorem callSpec_toSafeSpec_sym {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSpec prog cfg ext) : c.toSafeSpec.sym = c.sym := rfl
+    (c : VCGen.CallSpec prog cfg ext) : c.toSafeSpec.sym = c.sym := rfl
 @[simp] theorem callSpec_toSafeSpec_paramTys {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSpec prog cfg ext) : c.toSafeSpec.paramTys = c.paramTys := rfl
+    (c : VCGen.CallSpec prog cfg ext) : c.toSafeSpec.paramTys = c.paramTys := rfl
 @[simp] theorem callSpec_toSafeSpec_retTy {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSpec prog cfg ext) : c.toSafeSpec.retTy = c.retTy := rfl
+    (c : VCGen.CallSpec prog cfg ext) : c.toSafeSpec.retTy = c.retTy := rfl
 @[simp] theorem callSpec_toSafeSpec_variadic {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSpec prog cfg ext) : c.toSafeSpec.variadic = c.variadic := rfl
+    (c : VCGen.CallSpec prog cfg ext) : c.toSafeSpec.variadic = c.variadic := rfl
 @[simp] theorem callSpec_toSafeSpec_pre {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSpec prog cfg ext) : c.toSafeSpec.pre = c.pre := rfl
+    (c : VCGen.CallSpec prog cfg ext) : c.toSafeSpec.pre = c.pre := rfl
 @[simp] theorem callSpec_toSafeSpec_post {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSpec prog cfg ext) : c.toSafeSpec.post = c.post := rfl
+    (c : VCGen.CallSpec prog cfg ext) : c.toSafeSpec.post = c.post := rfl
 
 @[simp] theorem callSafeSpec_toTermSpec_sym {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext) : c.toTermSpec.sym = c.sym := rfl
+    (c : VCGen.CallSafeSpec prog cfg ext) : c.toTermSpec.sym = c.sym := rfl
 @[simp] theorem callSafeSpec_toTermSpec_paramTys {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext) : c.toTermSpec.paramTys = c.paramTys := rfl
+    (c : VCGen.CallSafeSpec prog cfg ext) : c.toTermSpec.paramTys = c.paramTys := rfl
 @[simp] theorem callSafeSpec_toTermSpec_retTy {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext) : c.toTermSpec.retTy = c.retTy := rfl
+    (c : VCGen.CallSafeSpec prog cfg ext) : c.toTermSpec.retTy = c.retTy := rfl
 @[simp] theorem callSafeSpec_toTermSpec_variadic {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext) : c.toTermSpec.variadic = c.variadic := rfl
+    (c : VCGen.CallSafeSpec prog cfg ext) : c.toTermSpec.variadic = c.variadic := rfl
 @[simp] theorem callSafeSpec_toTermSpec_pre {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext) :
+    (c : VCGen.CallSafeSpec prog cfg ext) :
     c.toTermSpec.pre = fun m os args => os.readBudget.isSome = true ∧ c.pre m os args := rfl
 @[simp] theorem callSafeSpec_toTermSpec_post {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext) : c.toTermSpec.post = c.post := rfl
+    (c : VCGen.CallSafeSpec prog cfg ext) : c.toTermSpec.post = c.post := rfl
 
 /-- Frozen `CallSpec` for patched zlib's `"LSEEK"` alias (mapped to `Libc.ExtStep "lseek64"`). -/
 def zlibLseekSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hlib : InitLibzProps prog gEnv m0 os0) (userExt : ExtHandler) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
   lseekAliasSpec "LSEEK" "lseek64" (.inr rfl)
     (hlib.prog_fns_eq ▸ prog0_fns_LSEEK)
     (fun _ _ _ _ => by simp [zlibExt])
@@ -673,12 +673,12 @@ def zlibLibcSpecEnv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- Frozen `zutil` allocator and error-string specs (`zcalloc`, `zcfree`, `zError`). -/
 structure ZutilAllocFrozenSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (userExt : ExtHandler) : Type where
-  zcalloc : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  zcallocSafe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  zcfree : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  zcfreeSafe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  zError : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  zErrorSafe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  zcalloc : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  zcallocSafe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  zcfree : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  zcfreeSafe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  zError : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  zErrorSafe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
 
 /-- Concrete `ZutilAllocFrozenSpecs` instance instantiated from `LocalLift` / `VCGenBridge`. -/
 def zutilAllocFrozenSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -694,22 +694,22 @@ def zutilAllocFrozenSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 /-- Frozen Wave 1 utility and checksum `CallSpec` / `CallSafeSpec` bundle. -/
 structure Wave1FrozenSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (userExt : ExtHandler) : Type where
-  adler32_z : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  adler32_zSafe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  adler32 : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  adler32Safe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  adler32_combine_ : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  adler32_combine_Safe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  crc32_z : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  crc32_zSafe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  crc32 : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  crc32Safe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  zlibCompileFlags : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  zlibCompileFlagsSafe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  compressBound_z : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  compressBound_zSafe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  compressBound : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  compressBoundSafe : C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  adler32_z : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  adler32_zSafe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  adler32 : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  adler32Safe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  adler32_combine_ : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  adler32_combine_Safe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  crc32_z : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  crc32_zSafe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  crc32 : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  crc32Safe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  zlibCompileFlags : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  zlibCompileFlagsSafe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  compressBound_z : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  compressBound_zSafe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  compressBound : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  compressBoundSafe : VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
 
 /-- Concrete `Wave1FrozenSpecs` instance instantiated from `VCGenBridge`. -/
 def wave1FrozenSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -742,10 +742,10 @@ structure SafeUserCallbackSpecs (prog : Prog) (m0 : Mem) (v : ClientView)
     (owned userWrite : BlockSet) (userExt : ExtHandler) : Type where
   inFunc : (sym : String) → prog.fns sym = none → sym ≠ "LSEEK" →
     Zlib.Spec.isStdLibcSym sym = false →
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
   outFunc : (sym : String) → prog.fns sym = none → sym ≠ "LSEEK" →
     Zlib.Spec.isStdLibcSym sym = false →
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
 
 /-- Concrete `SafeUserCallbackSpecs` instance under `SafeUserCallbacks`. -/
 def safeUserCallbackSpecs {prog : Prog} {m0 : Mem} {v : ClientView}
@@ -785,8 +785,8 @@ def FrozenInflateFastPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
 Instantiated in `Zlib/Proof/InffastFrozen.lean`. -/
 structure InffastFrozenSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (userExt : ExtHandler) : Type where
-  load64 : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
-  copy_back : C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  load64 : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
+  copy_back : VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
   inflate_fast : FrozenCallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt)
     Zlib.Inffast.inffastTU_fn_inflate_fast
     (InflateFastPre prog gEnv m0 os0) (FrozenInflateFastPost prog gEnv m0 os0)

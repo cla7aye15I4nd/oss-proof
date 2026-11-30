@@ -7,7 +7,7 @@ import Zlib.Proof.Deflate.Blocks.Rle.MatchTail
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 set_option maxRecDepth 200000
@@ -100,7 +100,7 @@ theorem rle_tally_dist_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hsn : readNatField? prog.tags mo (.ptr dw.stBid 0) "internal_state" "sym_next" = some sn)
     (hse : readNatField? prog.tags mo (.ptr dw.stBid 0) "internal_state" "sym_end" = some se)
     (hroom : sn + 3 ≤ se)
-    (hrest : ∀ (m3 : Mem) (litBuf : Nat) (pblk3 : C99.Block),
+    (hrest : ∀ (m3 : Mem) (litBuf : Nat) (pblk3 : Machine.Block),
       readNatField? prog.tags mo (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf →
       TwoBlkMut m m3 dw.stBid dw.pbufBid (fun i => 5900 ≤ i ∧ i < 5904)
         (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →

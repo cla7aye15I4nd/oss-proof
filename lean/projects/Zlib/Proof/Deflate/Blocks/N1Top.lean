@@ -17,7 +17,7 @@ returns before the dispatch (`flush_pending` / `avail_out == 0` checks).
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- Narrowed entry fact: not in `FINISH_STATE` (C6: `avail_out = 0` at entry is allowed). -/
 def dbN1_EntryOk (prog : Prog) (m : Mem) (args : List Val) : Prop :=

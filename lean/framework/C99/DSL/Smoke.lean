@@ -2,6 +2,8 @@ import C99.DSL.Elab
 
 namespace C99.DSL.Smoke
 
+open Machine
+
 c_header_begin smokeHdr "smoke.h"
 
 c_include "stdarg.h"

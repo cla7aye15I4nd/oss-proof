@@ -9,7 +9,7 @@ flush < 0`) leaves memory untouched; `frozenDeflatePost_noop` gives `FrozenDefla
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- Identity: the corrected-post builders below already produce `FrozenDeflatePostC`. -/
 theorem FrozenDeflatePostC.toC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -54,7 +54,7 @@ end Zlib.Proof
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- `frozenDeflatePost_noop` for a memory with the same blocks (e.g. after `deflateStateCheck`). -/
 theorem frozenDeflatePost_noop' {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

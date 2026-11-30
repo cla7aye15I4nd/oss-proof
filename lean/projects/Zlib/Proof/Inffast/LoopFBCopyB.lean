@@ -2,7 +2,7 @@ import Zlib.Proof.Inffast.LoopFBCopyA
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inffast
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inffast
 
 theorem inffast_copy_triples_while_fb_vc {prog : Prog} {contracts : ContractEnv}
     {retTy : CTy} {k : ContPost}

@@ -10,7 +10,7 @@ into `FrozenTrFlushBlockPost` (the `DeflateStateInv` of `mF` via `deflateStateIn
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
 
 /-- `internal_state` fields that `TrFlushBlockPost` requires unchanged. -/
 def tfbPostFields : List String :=

@@ -9,7 +9,7 @@ in the small branch; `buf` fixed, `ret` arbitrary), measure the `len` register. 
 after the loop at `len = 0` (`HX`). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 def gzwwLargeInv (P : GzwwHeadRel) : SymState → Nat → SymState → Prop := fun s0 n s =>

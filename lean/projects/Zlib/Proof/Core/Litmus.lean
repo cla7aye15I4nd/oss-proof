@@ -16,7 +16,7 @@ directly from `Goal.libz_safety`:
 
 namespace Zlib.Spec.Litmus
 
-open C99 C99.Sem Zlib.Spec
+open C99 Machine C99.Sem Zlib.Spec
 
 /-! ## 1. Black-Box `initLibz` & Trivial Callback Helpers -/
 

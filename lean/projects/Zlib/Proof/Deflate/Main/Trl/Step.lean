@@ -9,7 +9,7 @@ writes). `dmt_step_lfl`: `DMLocal mm m7`, `flush_pending` `m7 → m8`, `DMLocal 
 
 namespace Zlib.Proof.DeflateMainTrl
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- A local change of the state block and `pending_buf`. -/
 def DMLocal (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mA mB : Mem) (os : OSState) (sb : BlockId)

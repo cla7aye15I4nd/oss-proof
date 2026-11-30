@@ -20,7 +20,7 @@ also take `HdDictGap ctx` (see `InflateMainHeadDictPost`).
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.Infback (contractsFor contractsFor_lookup erase_annotateInfbackList annotateInfbackListAux)
 
 set_option maxRecDepth 200000

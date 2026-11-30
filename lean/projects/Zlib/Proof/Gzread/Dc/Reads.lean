@@ -7,7 +7,7 @@ Discharges the read/`StructAt` parts of `GzdOblA` / `GzdOblB` (`avail_in`, `agai
 (`junk`, the `z_stream` view, `msg`) from `GzReadStepPre` with allocated buffers. -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

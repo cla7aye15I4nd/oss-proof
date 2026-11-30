@@ -8,7 +8,7 @@ facts `HA` / `HEntry` proved here, and the two narrowed obligations
 * `GzwCLPendExitHyp` — the loop exit (`next_out == x.next`) and the refill, into `GzCompFlushOut`. -/
 
 namespace Zlib.Proof.Gzwrite
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 def GzwCLPendErrHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (h : InitLibzAllProps prog gEnv m0 os0)
     (userExt : ExtHandler) : Prop :=

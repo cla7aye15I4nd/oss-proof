@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Api.Fwrite3
 return len && put == 0 ? -1 : (int)put;` (closes `GzwaPutsTailHyp`); `gzwaPutsSpecC`: the `gzputs` body spec. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 set_option maxRecDepth 200000
 

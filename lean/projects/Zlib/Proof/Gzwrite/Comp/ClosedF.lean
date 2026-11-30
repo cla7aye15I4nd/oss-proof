@@ -9,7 +9,7 @@ signatures (`D` against `DeflatePostW`, plus `hLFO` / `hFin`); `…WF`: `D` agai
 plus `hFin` only. -/
 
 namespace Zlib.Proof.Gzwrite
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 /-- **`gz_comp`, closed**, against `GzCompPostC`, from a `GzwDeflPostX` `deflate` spec. -/
 noncomputable def gzCompSpecCX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

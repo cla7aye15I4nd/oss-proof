@@ -9,7 +9,7 @@ stays (the new deflate state inside the gz invariant), the output window advance
 the front (`next_in − in + avail_in` unchanged), and the frame / step compose with the invariant's step. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_readable_keep {m m' : Mem} {p : Val} {n : Nat} {P : BlockId → Prop}
     (hfr : ∀ b, (m.blocks b).isSome = true → ¬ P b → m'.blocks b = m.blocks b) (hd : DisjointFrom p P)

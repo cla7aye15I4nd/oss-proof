@@ -15,7 +15,7 @@ Proves Loops 2 and 3 of `build_tree` (`Zlib/Code/trees.c.lean:270–295`) plus t
 
 namespace Zlib.Proof.TreesBuildTreeLoops
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
   Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBitlenRepair Zlib.Proof.TreesBitlen
   Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.Math.HuffmanOpt2 Zlib.Proof.Math.HuffmanOpt3

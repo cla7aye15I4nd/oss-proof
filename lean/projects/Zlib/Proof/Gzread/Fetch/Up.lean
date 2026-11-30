@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Fetch.Gzip2
 /-! # `gz_fetch`, `GZIP` arm: the step after `gz_decomp` (`GzrDecompStepUp`) (`Zlib.Proof.GzreadFetchUp`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Upgrading `checkReadX` from the `x.have` / `x.next` facts. -/

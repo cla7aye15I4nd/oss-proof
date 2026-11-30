@@ -13,7 +13,7 @@ Modelled on `deflateBlockPost_of_step` (`DeflateBlocksStep`).
 
 namespace Zlib.Proof.DeflateMainTrl
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- The relational content of a header / trailer step `mm → m'` (no input consumed). -/
 def DMStep (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (mm m' : Mem) (os : OSState) (sb : BlockId)

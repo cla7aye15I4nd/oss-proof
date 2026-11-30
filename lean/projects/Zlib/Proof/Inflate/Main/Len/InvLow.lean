@@ -18,7 +18,7 @@ its tables clause only gives `lcount ≤ 1332` for `lencode = codes` (so `lencod
 
 namespace Zlib.Proof.InflateMain.Len
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 theorem ln_ctv_of_mut_disjoint {tags : TypeEnv} {m m' : Mem} {b : BlockId} {lo hi : Nat}
     {p : Val} {root count : Nat} {isDist : Bool}

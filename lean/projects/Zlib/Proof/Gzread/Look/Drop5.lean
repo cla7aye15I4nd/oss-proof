@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Look.VC.VC19
 and the raw-copy continuation (`Zlib.Proof.GzreadLookDrop5`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The magic-header condition on the four looked-at bytes. -/

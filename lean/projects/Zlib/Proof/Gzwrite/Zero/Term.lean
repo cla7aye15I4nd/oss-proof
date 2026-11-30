@@ -8,7 +8,7 @@ With the iteration relation `GzZeroSkipDec` ("`state->skip` strictly decreases a
 (`GzCompPostZ`, which in compressed mode rests on `GzwDeflateNoFlushDrains`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 def GzZeroSkipDec (tags : TypeEnv) (gz : BlockId) (m : Mem) (_os : OSState) (m' : Mem) (_os' : OSState)
     (_sk : BitVec 64) : Prop :=

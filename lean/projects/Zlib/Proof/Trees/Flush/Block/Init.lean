@@ -10,7 +10,7 @@ memory facts the arms must establish); `tfb_done_of_init` shows that `init_block
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 
 /-- Remaining bit capacity of `pending_buf` (needed by `bi_windup`). -/

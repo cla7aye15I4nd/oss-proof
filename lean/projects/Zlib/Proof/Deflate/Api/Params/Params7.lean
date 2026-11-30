@@ -11,7 +11,7 @@ or after a successful flush (`DapAfterFlush`).
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 1600000

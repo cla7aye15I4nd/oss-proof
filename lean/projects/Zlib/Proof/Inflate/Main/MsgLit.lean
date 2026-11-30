@@ -10,7 +10,7 @@ literal's bytes: `str.toUTF8` then a `0` at index `utf8ByteSize`, `ifl_strlen_of
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.Infback (CodeVal CodeCellAt u8ConstPtrTy strmParamTy infStatePtrTy
   vcStmtGen_doWhileZero)
 

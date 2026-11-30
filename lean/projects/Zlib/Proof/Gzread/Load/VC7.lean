@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Load.VC6
 /-! # `gz_load` loop rule, proof (`Zlib.Proof.GzreadLoadVC7`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem inBounds_ofNat {blk : Block} {a n : Nat} (h : a + n ≤ blk.size) (ha : a < 2 ^ 63) :

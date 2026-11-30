@@ -10,7 +10,7 @@ TYPE → TYPEDO), the facts `IfHead` needs.
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 theorem ifh_aligned {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {k : IntKind} {v : Val}
     (h : Sem.readVal tags m b off (.int k) = some v) :

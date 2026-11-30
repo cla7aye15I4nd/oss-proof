@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Wr.SmallB
 (`have + copy ≤ size ≤ 2·size`), source `copy ≤ len` readable bytes of the user buffer (a different block). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 def gzwwSmallBodyRest6 (L : Nat → Option LoopAnn) : List AnnStmt :=

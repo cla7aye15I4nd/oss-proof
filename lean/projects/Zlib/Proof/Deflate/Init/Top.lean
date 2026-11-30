@@ -16,7 +16,7 @@ import Zlib.Proof.Deflate.Init.Init2Seg7c
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- `deflateInit2__safe`, modulo the narrowed body hypothesis `DI2Tail`. -/
 theorem deflateInit2__safe_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

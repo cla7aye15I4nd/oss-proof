@@ -6,7 +6,7 @@ Proves `GzVacatePostHypW` and hence `gzVacateSpecW`, the `gz_vacate` field of `F
 (frozen `GzVacatePre` / `FrozenGzVacatePost`), parameterised only by the `gz_comp` spec against `GzCompPostW`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzwStepPost_restore_at {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

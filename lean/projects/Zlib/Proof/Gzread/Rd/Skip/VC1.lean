@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Fetch.VC1
 `vcFnSafeSplit` from one-iteration obligations (`Zlib.Proof.GzreadRdSkipVC1`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzrdStTy : CTy := .typedef "gz_statep" (.ptr gzStateAnonTy)

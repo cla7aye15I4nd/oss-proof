@@ -20,7 +20,7 @@ import Zlib.Proof.Deflate.Main.XLem
 
 namespace Zlib.Proof.DeflateMainTrl
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- Lexicographic `≤` on the first three components. -/
 abbrev dmtLex3Le (a b : Nat × Nat × Nat × Nat × Nat) : Prop := dmLex3Le a b

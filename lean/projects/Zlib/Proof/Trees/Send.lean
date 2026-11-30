@@ -23,7 +23,7 @@ Re-exports `sendTreeSpec` (`Zlib.Proof.TreesSendTree`) and proves:
 
 namespace Zlib.Proof.TreesSend
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
   Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBitlenRepair Zlib.Proof.TreesBitlen
   Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.TreesScan Zlib.Proof.TreesBlTree Zlib.Proof.TreesSendTree

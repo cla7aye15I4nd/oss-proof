@@ -9,7 +9,7 @@ the `strerror` buffer (if any) off the stack and away from `gz_state` / `errno`,
 the `write` call (`gzDirInvAt_errnoOnly`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem encodeInt_i32_getD_concrete_w (v : BitVec IntKind.i32.bits) {i : Nat} (hi : i < 4) :
     ∃ u : UInt8, (Mem.encodeInt .i32 v)[i]?.getD .undef = .byte u := by

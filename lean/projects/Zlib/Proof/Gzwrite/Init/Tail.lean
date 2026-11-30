@@ -10,7 +10,7 @@ return 0;
 reduced to return obligations on the final memory, described by the chain of single-field stores. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem structAt_readField?_eq_i {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}

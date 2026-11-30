@@ -10,7 +10,7 @@ import Zlib.Proof.Inflate.Main.Pro1
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 /-- Generic `return -n;` (any base environment). -/
 theorem ifk_return_neg_lit {prog : Prog} {strict : Bool} {contracts : ContractEnv} {baseEnv : Env}

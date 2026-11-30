@@ -11,7 +11,7 @@ only remaining input.
 
 namespace Zlib.Proof.LibzAsm
 
-open C99 C99.Sem Zlib.Spec Zlib.Proof Zlib.Proof.LibzSafety
+open C99 Machine C99.Sem Zlib.Spec Zlib.Proof Zlib.Proof.LibzSafety
 
 /-- **`Goal.libz_safety` from the deflate bundle producer.** -/
 theorem libz_safety_of_deflate (mkDeflate : BundleProducer FrozenDeflateExportSpecs) :

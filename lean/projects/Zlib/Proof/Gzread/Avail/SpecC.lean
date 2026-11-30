@@ -8,7 +8,7 @@ import Zlib.Proof.Gzread.Avail.Basic
 (`GzLoadPre.strmMsgSafe`) and `GzLoadErrAliasObl` is vacuous. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 
 theorem gzLoadErrAliasObl_vacuous {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (strict : Bool) :
     GzLoadErrAliasObl (prog := prog) (gEnv := gEnv) (m0 := m0) (os0 := os0) strict := by

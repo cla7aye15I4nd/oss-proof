@@ -1,8 +1,8 @@
 import C99.Spec
-import C99.Proof.VCGen
+import VCGen.Core
 
 /-!
-# From a Public Call to a Verified Function Body (`C99.Proof.Call`)
+# From a Public Call to a Verified Function Body (`VCGen.Call`)
 
 Project-agnostic glue between the statement vocabulary of `C99.Spec` and the VC generator:
 
@@ -19,9 +19,9 @@ Project-agnostic glue between the statement vocabulary of `C99.Spec` and the VC 
   memory facts a byte-buffer loop needs from the VCs.
 -/
 
-namespace C99.Proof.Call
+namespace VCGen.Call
 
-open C99 C99.Sem C99.Spec C99.Proof C99.Proof.VCGen
+open C99 Machine C99.Sem C99.Spec C99.Proof VCGen
 
 /-! ## 1. `initProg` -/
 
@@ -213,4 +213,4 @@ theorem writeVal_u8 {m : Mem} {b : BlockId} {off : Int64} {blk : Block}
     h1, isAligned_one ho, valAsInt?, IntKind.signed, Bool.false_eq_true, ↓reduceIte, bitVec_ofInt_toNat,
     encodeInt_u8, bind, Option.bind]
 
-end C99.Proof.Call
+end VCGen.Call

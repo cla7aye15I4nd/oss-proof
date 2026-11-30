@@ -13,7 +13,7 @@ Post of every block function: the frozen `dbN1_FrozenBlockPostOld` plus
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- The block post with the `block_done` clause. -/
 def dbM3_BlockPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

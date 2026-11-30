@@ -7,13 +7,13 @@ import Zlib.Proof.Inflate.Main.MidVC
 (`ModeW`, both modes) from the parameter-entry state under the `fnEntryPost` continuation.
 `ifSafeSpecOfBody` turns it (with the contract's framing fields `pre_mono` / `post_stack` and the
 upward closure `hpost_ext` of the post) into a `CallSafeSpec`, and `ifFrozenSafeSpecOfBody` into a
-`FrozenCallSafeSpec`.  This is the `vcFn_call_sound` route of `C99.Proof.VCGen` with the body
+`FrozenCallSafeSpec`.  This is the `vcFn_call_sound` route of `VCGen` with the body
 proved at the `ModeW` level instead of by a whole-function VC.
 -/
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.Infback (ModeW)
 
 /-- The body obligation. -/
@@ -123,7 +123,7 @@ noncomputable def ifSafeSpecOfBody {prog : Prog} {ext : ExtHandler} (fn : FnDef)
       post m os args rv m_after os' →
       post m_clean os args rv (dropBlks m_after bs) os')
     (hbody : IfBodyObl prog ext fn pre post) :
-    C99.Proof.VCGen.CallSafeSpec prog zlibPointerConfig ext where
+    VCGen.CallSafeSpec prog zlibPointerConfig ext where
   sym := fn.name
   paramTys := fn.params.map (·.ty)
   retTy := fn.retTy

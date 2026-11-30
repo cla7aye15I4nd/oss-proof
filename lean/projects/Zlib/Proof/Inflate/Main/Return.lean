@@ -16,7 +16,7 @@ import Zlib.Proof.Core.SymHeapBridge
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 theorem IfAtEntry.exit_unchanged {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     {s : SymState} (hc : IfCore ctx rv sf sv s) (he : IfAtEntry ctx rv s) :

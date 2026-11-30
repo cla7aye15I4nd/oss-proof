@@ -10,7 +10,7 @@ corrected `GzwDeflatePostW`, `deflateReset` with its frozen field type, `gz_erro
 `FrozenCallSpec`; `FrozenCallSpec.weakenPost`-style projection to the frozen post is by `GzCompPostW.toFrozen`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 noncomputable def gzCompSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

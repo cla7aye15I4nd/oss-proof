@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Look.AvailThen
 /-! # `gz_fetch`, `LOOK` arm: discharged against the pre-tied `gz_look` post (`Zlib.Proof.GzreadFetchLook2`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzr_zstate_of_inv {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
@@ -44,7 +44,7 @@ theorem gzr_phase_gzip0 {tags : TypeEnv} {m : Mem} {gz st : BlockId}
 end Zlib.Proof.Gzread
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 
 theorem gzr_fetchGz_regs (gz : BlockId) (room : Val) (m : Mem) (os : OSState) :
     gzrFetchGz { regs := gzrFetchRegs gz room, stack := [], mem := m, os := os } = gz := rfl

@@ -5,7 +5,7 @@ import Zlib.Proof.Gzwrite.Base
 Adapted copy of the `GZ_READ` composition (`frozenGzReadStepPost_trans`), not imported. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzw_osEff_congr {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)}

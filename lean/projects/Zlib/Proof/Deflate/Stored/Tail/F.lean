@@ -10,7 +10,7 @@ min_block = MIN(have, w_size); left = strstart - block_start;`), ending in `DsTa
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 3200000

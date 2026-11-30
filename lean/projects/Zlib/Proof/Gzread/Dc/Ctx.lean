@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Dc.Spec2
 /-! # `gz_decomp`: callee pre/post of the iteration context (`Zlib.Proof.GzreadDcCtx`) -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

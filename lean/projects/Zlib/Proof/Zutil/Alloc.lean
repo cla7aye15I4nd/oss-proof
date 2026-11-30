@@ -22,7 +22,7 @@ Provides:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof Zlib.Spec
+open C99 Machine C99.Sem C99.Proof Zlib.Spec
 
 /-! ## 1. Heap-Mutating Function-Body Spec Combinator -/
 
@@ -101,7 +101,7 @@ theorem zlibExt_free (userExt : ExtHandler) :
   funext args m os out
   simp [Zlib.Spec.zlibExt, Zlib.Spec.isStdLibcSym, stdLibcProtos]
 
-/-- Exact postcondition of a valid `malloc(n)` transition in `C99.Libc.ExtStep`. -/
+/-- Exact postcondition of a valid `malloc(n)` transition in `Machine.Libc.ExtStep`. -/
 def MallocOutcome (n : Nat) (m : Mem) (os : OSState)
     (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   os' = os ∧
@@ -177,7 +177,7 @@ theorem extStep_malloc_ok_inv {n : BitVec 64} {m : Mem} {os : OSState}
 def FreePre (m : Mem) (ptr : Val) : Prop :=
   ptr = .null ∨ ∃ b blk, ptr = .ptr b 0 ∧ m.blocks b = some blk ∧ blk.kind = .heap
 
-/-- Exact postcondition of a valid `free(ptr)` transition in `C99.Libc.ExtStep`. -/
+/-- Exact postcondition of a valid `free(ptr)` transition in `Machine.Libc.ExtStep`. -/
 def FreeOutcome (ptr : Val) (m : Mem) (os : OSState)
     (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
   ret = .void ∧ os' = os ∧

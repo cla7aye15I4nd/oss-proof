@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Wr.Base
 the leak clause.  (`Gzclose.lean` only dispatches `gzclose` to that field; it does not prove `gzclose_w_safe`.) -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof
 
 private theorem gzwa_close_w_post_ret {tags : TypeEnv} {owned : BlockSet}
     {v v' : ClientView} {m m' : Mem} {file ret : Val}

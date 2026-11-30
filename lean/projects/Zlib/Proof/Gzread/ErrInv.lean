@@ -6,7 +6,7 @@ Variant of `gzStateInvBase_of_gz_mut` in which the update may free the old messa
 allocate a new one (as `gz_error` does). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The `msg` clause of `GzStateInvBase` for a message witness `nm`. -/

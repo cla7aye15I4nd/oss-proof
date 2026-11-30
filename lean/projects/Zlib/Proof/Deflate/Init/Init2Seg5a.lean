@@ -9,7 +9,7 @@ Accumulates the `LocalEffect` of the field writes and buffer allocations of `def
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem d5_norm {m m' : Mem} {os os' : OSState} {mr mr' : List (BlockId × Nat × Nat)}
     {mb al al' fr fr' : BlockId → Prop}

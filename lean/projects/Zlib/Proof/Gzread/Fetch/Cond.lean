@@ -6,7 +6,7 @@ import Zlib.Proof.Gzread.Look.VC.VC23
 purely (`Zlib.Proof.GzreadFetchCond`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzrFetchCond : CExpr :=
@@ -62,7 +62,7 @@ theorem gzr_fetchCond_pure {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end Zlib.Proof.Gzread
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 
 /-- The loop condition followed by the exit `return 0;`: on exit the coherent `gz_fetch` post holds;
 on continuation the back-edge obligation `X` is required. -/

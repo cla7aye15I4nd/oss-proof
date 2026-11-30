@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Load.VC11
 /-! # `gz_load` assembly down to semantic exit obligations (`Zlib.Proof.GzreadLoadVC12`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Shared premises of the exit obligations: precondition, prologue stores, loop relation. -/

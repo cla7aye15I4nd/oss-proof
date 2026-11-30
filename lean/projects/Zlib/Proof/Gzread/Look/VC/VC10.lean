@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.VC.VC4
 (`Zlib.Proof.GzreadLookVC10`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The failure branch: `free(state->out); free(state->in); gz_error(state, Z_MEM_ERROR, "out of memory"); return -1;`. -/

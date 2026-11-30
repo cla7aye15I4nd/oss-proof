@@ -19,7 +19,7 @@ Remaining named inputs: `hstr` (G29b), `hout` (G31), `hwin`, `hacc`, `hhead`, `h
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 private theorem ifpa_rd {m1 m2 : Mem} {p : Val} {n : Nat} (h : Readable m1 p n)
     (heq : ∀ b off, p = .ptr b off → m2.blocks b = m1.blocks b) : Readable m2 p n := by

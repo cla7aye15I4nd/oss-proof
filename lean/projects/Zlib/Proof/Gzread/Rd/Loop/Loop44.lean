@@ -6,7 +6,7 @@ import Zlib.Proof.Gzread.Look.VC.VC21
 if (state->err != Z_OK) err = -1;` (VC part) (`Zlib.Proof.GzreadRdLoop44`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzrd_coerceCallArgs_memcpy {m : Mem} (bd ob : BlockId) (od io : Int64) (w : BitVec 32) (t1 t2 t3 : CTy) :

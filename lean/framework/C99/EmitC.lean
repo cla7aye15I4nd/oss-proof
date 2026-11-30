@@ -9,6 +9,8 @@ Translates `C99.AST` translation units directly into standard C99 text.
 
 namespace C99.EmitC
 
+open Machine
+
 private def indentStr (n : Nat) : String :=
   String.ofList (List.replicate (n * 2) ' ')
 

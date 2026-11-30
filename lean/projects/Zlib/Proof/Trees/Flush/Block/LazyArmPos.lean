@@ -11,7 +11,7 @@ Copies over the Lazy invariant of `TfbPosW` / `TfbStoredPosObl` / `TfbElsePosObl
 namespace Zlib.Proof.TreesFlushBlockLazy
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup
 local macro "vc_steps" : tactic => `(tactic| (
   vc_unfold_to_loop
@@ -82,7 +82,7 @@ theorem tfb_armPos {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
@@ -256,7 +256,7 @@ theorem tfb_armDone_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy

@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Init.VC3
 the return obligation after its core post (`GzInitErrRetHyp`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem coerceCallArgs_gz_error_mem {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}

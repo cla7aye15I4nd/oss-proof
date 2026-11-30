@@ -19,7 +19,7 @@ TOO_FAR))` adjustment) from three narrowed memory-level obligations:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
 
 set_option maxRecDepth 200000
@@ -100,7 +100,7 @@ theorem dbQ5_lm_call_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hpre : LongestMatchPre2 prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .u32 cm])
     (hk : ∀ (v : BitVec 32) (m4 : Mem),
       FrozenLongestMatchPost prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .u32 cm] (.int .u32 v) m4 os →
-      ∀ (m5 : Mem) (sblk : C99.Block), m4.blocks stBid = some sblk → sblk.perm = .rw → 5968 ≤ sblk.size →
+      ∀ (m5 : Mem) (sblk : Machine.Block), m4.blocks stBid = some sblk → sblk.perm = .rw → 5968 ≤ sblk.size →
         sblk.baseAddr.toNat % 8 = 0 →
         BlkMut m4 m5 stBid (fun i => 160 ≤ i ∧ i < 160 + 4) →
         Sem.readVal prog.tags m5 stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 v) →

@@ -68,7 +68,7 @@ need a gap of at most about `0.53` bit per RLE symbol (`1/2` leaves about 4.7 bi
 
 namespace Zlib.Proof.HdrSmall
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesScan Zlib.Proof.TreesSend Zlib.Proof.TreesHdrSmall
   Zlib.Proof.TreesHdrSmallFinal
 
@@ -76,7 +76,7 @@ open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
 zero-run / dummy facts `RLEFacts` hold for `vOf` in the depth case `(mx lLen 286, max 1 (mx dLen 30))`.
 (All other `LPCons` fields are Lean-proved in `lpcons_vOf`.) -/
 def HdrTinyRLE : Prop :=
-  ∀ (pblk : C99.Block) (litBuf n bv0 maxL maxD blcodes : Nat) (lLen dLen blLen : Nat → Nat),
+  ∀ (pblk : Machine.Block) (litBuf n bv0 maxL maxD blcodes : Nat) (lLen dLen blLen : Nat → Nat),
     128 ≤ litBuf → litBuf < 252 →
     n ≤ litBuf - 1 → bv0 ≤ 16 →
     256 ≤ maxL → maxL ≤ 285 → maxD ≤ 29 → blcodes ≤ 19 →
@@ -134,7 +134,7 @@ end Zlib.Proof.HdrSmall
 
 namespace Zlib.Proof.HdrSmall
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesScan Zlib.Proof.TreesSend Zlib.Proof.TreesHdrSmall
   Zlib.Proof.TreesHdrSmallFinal Zlib.Proof.TreesCompress
 
@@ -175,13 +175,13 @@ end Zlib.Proof.HdrSmall
 
 namespace Zlib.Proof.HdrSmall
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesScan Zlib.Proof.TreesSend Zlib.Proof.TreesHdrSmall
   Zlib.Proof.TreesHdrSmallFinal Zlib.Proof.TreesCompress
 
 /-- **The small-buffer header bound, closed** (one block, `128 ≤ litBuf < 252`): from the named
 tree facts only (`DummyShape`, `DistNonempty` added to the `HdrTinyObl` hypotheses). -/
-theorem hdrTiny_closed {pblk : C99.Block} {litBuf n bv0 maxL maxD blcodes : Nat} {lLen dLen blLen : Nat → Nat}
+theorem hdrTiny_closed {pblk : Machine.Block} {litBuf n bv0 maxL maxD blcodes : Nat} {lLen dLen blLen : Nat → Nat}
     (hlb1 : 128 ≤ litBuf) (hlb2 : litBuf < 252) (hn : n ≤ litBuf - 1) (hbv0 : bv0 ≤ 16)
     (hmaxL1 : 256 ≤ maxL) (hmaxL2 : maxL ≤ 285) (hmaxD2 : maxD ≤ 29) (hbc : blcodes ≤ 19)
     (hdist : ∀ j < n, symDistAt pblk litBuf j ≤ 32768)

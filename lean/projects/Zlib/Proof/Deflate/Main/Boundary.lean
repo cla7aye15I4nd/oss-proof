@@ -9,7 +9,7 @@ parts; keep them stable.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- A local effect whose footprint misses the `errno` block keeps it readable. -/
 theorem dm_errno_le {m m' : Mem} {os : OSState} {mr : List (BlockId × Nat × Nat)} {S : BlockId → Prop}

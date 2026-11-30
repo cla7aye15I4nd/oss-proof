@@ -19,7 +19,7 @@ owned blocks `own`); `gzwa_safe_of_body` turns a body spec into `ContractSafe`, 
 `FrozenGzwriteSpecs`, from `GzwaInvStep` and the body spec of the function (named hypothesis `hbody`). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 /-- The write-handle rest point: the body of the frozen `GzWriteRest` (`ZlibInv`'s per-handle clause): for a write
 handle with buffers, `next_in − in + avail_in ≤ size`, or `avail_in = 0` with `next_in` null or within `size`. -/

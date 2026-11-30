@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Dc.OblB
 /-! # `gz_decomp`: the loop-head obligation from the exit obligations (`Zlib.Proof.GzreadDcOblA`) -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

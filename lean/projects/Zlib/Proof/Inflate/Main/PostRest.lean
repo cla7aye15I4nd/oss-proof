@@ -79,7 +79,7 @@ Each item gives the predicate, the clause (Lean), why it holds of the C code, an
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 /-- The tail state of the epilogue (after the totals) with memory `m`. -/
 def ifTailSt (ctx : IfCtx) (rv : IfRegs) (m : Mem) (os : OSState) : SymState :=

@@ -12,7 +12,7 @@ new values satisfy the new mode's clause (`hmc`) and `back`'s global bound (`hbk
 
 namespace Zlib.Proof.InflateMain.Dx
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.InflateMain Zlib.Proof.InflateMain.Tbl
 
 set_option maxRecDepth 200000

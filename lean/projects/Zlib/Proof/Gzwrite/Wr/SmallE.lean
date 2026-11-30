@@ -5,7 +5,7 @@ import Zlib.Proof.Gzwrite.Wr.SmallD
 `buf = (const char *)buf + copy; len -= copy;` (`copy ≤ len` readable user bytes). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzww_vcBindVal_ptr {b : BlockId} {off : Int64} {K : Val → Prop}

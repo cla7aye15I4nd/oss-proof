@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Rd.Skip.VC5
 the only remaining hypothesis (`Zlib.Proof.GzreadRdSkipVC6`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- What `gz_skip` needs of its callee contracts in mode `strict`. -/

@@ -8,7 +8,7 @@ import Zlib.Proof.Gzwrite.Vacate.VC1
 `gz_init` under `size == 0`, `gz_zero` under `skip`, `gz_vacate`, `vsnprintf`, the second `gz_vacate`). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 def gzwaVprintfTail : List AnnStmt :=

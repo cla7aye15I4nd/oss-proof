@@ -13,7 +13,7 @@ coherent `gz_zero` spec (`Zc : … GzZeroPre GzZeroPostC`).  Continuation `GzwwR
 `m → m2` with `0 < size` and `skip = 0`. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Any coherent step from the entry witness, returning `r ≤ len`, meets `GzWritePostC`. -/

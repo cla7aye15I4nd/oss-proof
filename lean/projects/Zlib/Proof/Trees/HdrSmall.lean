@@ -224,7 +224,7 @@ theorem hdr_le_perpos {gN gD : Nat} {lLen dLen blLen : Nat → Nat} {maxL maxD :
 facts `FibDepth` and `BlTreeNearOpt 1 2` (gap half a bit per RLE symbol); the arm selection is not
 needed. Case `litBuf ≥ 305`: 5 bits on all 19 RLE symbols; case `252 ≤ litBuf < 305`: all lengths
 are `≤ 11`, so 4 bits on `0 … 11, 16, 17, 18`. Either way every RLE position costs `≤ c` bits. -/
-theorem hdr_mid {pblk : C99.Block} {litBuf n maxL maxD blcodes : Nat} {lLen dLen blLen : Nat → Nat}
+theorem hdr_mid {pblk : Machine.Block} {litBuf n maxL maxD blcodes : Nat} {lLen dLen blLen : Nat → Nat}
     (hlb1 : 252 ≤ litBuf) (hn : n ≤ litBuf - 1)
     (hmaxL2 : maxL ≤ 285) (hmaxD2 : maxD ≤ 29) (hbc : blcodes ≤ 19)
     (hl15 : ∀ i < 286, lLen i ≤ 15) (hd15 : ∀ i < 30, dLen i ≤ 15)
@@ -272,7 +272,7 @@ theorem blTreeNearOpt_half {gN gD : Nat} {lLen dLen blLen : Nat → Nat} {maxL m
 /-- The hypotheses of `HdrSmallObl`, restricted to `128 ≤ litBuf < litTop`, plus the named tree
 facts `DummyOnly`, `FibDepth` (both trees) and `BlTreeNearOpt gN gD`. -/
 def HdrSmallOblUpTo (litTop gN gD : Nat) : Prop :=
-  ∀ (pblk : C99.Block) (litBuf n bv0 maxL maxD blcodes : Nat) (lLen dLen blLen : Nat → Nat),
+  ∀ (pblk : Machine.Block) (litBuf n bv0 maxL maxD blcodes : Nat) (lLen dLen blLen : Nat → Nat),
     128 ≤ litBuf → litBuf ≤ 32768 → litBuf < litTop →
     n ≤ litBuf - 1 → bv0 ≤ 16 →
     256 ≤ maxL → maxL ≤ 285 → maxD ≤ 29 → blcodes ≤ 19 →
@@ -452,7 +452,7 @@ theorem rs_mul_add_split (F a b : Nat → Nat) (N : Nat) :
 
 /-- **Arm selection, frequency form.** `hopt_lt` with the extra bits cancelled:
 `hdr + Σ F·lLen + Σ G·dLen < Σ F·static + 5 Σ G` (`F`, `G` the tree frequencies; `F` counts EOB). -/
-theorem hopt_freq {pblk : C99.Block} {litBuf n hdr : Nat} {lLen dLen : Nat → Nat}
+theorem hopt_freq {pblk : Machine.Block} {litBuf n hdr : Nat} {lLen dLen : Nat → Nat}
     (hdist : ∀ j < n, symDistAt pblk litBuf j ≤ 32768)
     (hopt : hdr + symCumBits lLen dLen pblk litBuf n + lLen 256 <
       symCumBits staticLtreeLen staticDtreeLen pblk litBuf n + staticLtreeLen 256) :

@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Zero.Preds
 The frame lemmas of `FrozenCallSpec.of_vcFn_local` for `GzCompPostC`, and the spec constructor. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzCompPostC_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 m2 : Mem} {os os' : OSState} {args : List Val} {rv : Val}

@@ -10,7 +10,7 @@ output pointer `next_out = (ob, ooff)` are recovered from `s0`. At the loop head
 (a continuing iteration had `inflate` return `Z_OK`: every other value breaks or leaves the loop). -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

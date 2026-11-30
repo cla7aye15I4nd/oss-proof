@@ -1,4 +1,4 @@
-import C99.Proof.VCGen
+import VCGen.Core
 import Zlib.Proof.Core.ProgLookupAll
 import Zlib.Proof.Core.Invariant
 import Zlib.Proof.Zutil.Basic
@@ -8,18 +8,18 @@ import Zlib.Proof.Adler32.Basic
 import Zlib.Proof.Crc32.Basic
 
 /-!
-# Bridge Between Functional CPS VCGen (`C99.Proof.VCGen`) and `Zlib.Proof.Invariant` v2
+# Bridge Between Functional CPS VCGen (`VCGen`) and `Zlib.Proof.Invariant` v2
 
 Connects:
 1. Memory, frame, buffer, ABI typing, `StructCell`/`HasField` layout predicates, and
    `writeVal` / `StructCell.writeField_some` range preservation between
-   `C99.Proof.VCGen`, `Zlib.Spec`, and `Zlib.Proof.Invariant` v2.
+   `VCGen`, `Zlib.Spec`, and `Zlib.Proof.Invariant` v2.
 2. Bidirectional function specification adapters:
    - Forward: `vcFn` / `vcFnSafeSplit` / `vcFnSafe` → `Zlib.Proof.CallWPTermSpec`,
      `Zlib.Proof.CallSafeSpec`, and `Zlib.Spec.ContractSafe`.
    - Reverse: `Zlib.Proof.CallWPTermSpec`, `Zlib.Proof.FuncBodySpec`,
-     `Zlib.Proof.HeapBodySpec` → `C99.Proof.VCGen.CallSpec`, and unconditional
-     `Zlib.Proof.CallSafeSpec` → `C99.Proof.VCGen.CallSafeSpec`.
+     `Zlib.Proof.HeapBodySpec` → `VCGen.CallSpec`, and unconditional
+     `Zlib.Proof.CallSafeSpec` → `VCGen.CallSafeSpec`.
 3. `SpecEnv` / `SafeSpecEnv` composition combinators (`empty*`, `insert*`) with `@[simp]` lemmas.
 4. Ready-to-use VCGen callee wrappers for Wave 1 functions (`zcalloc`, `zcfree`,
    `zError`, `zlibCompileFlags`, `compressBound_z`, `compressBound`, `adler32_combine_`,
@@ -29,37 +29,37 @@ Connects:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-! ## 1. Memory, Frame, & Layout Bridges -/
 
 theorem MemUnchanged.to_memBlocksUnchanged {m m' : Mem}
-    (h : C99.Proof.VCGen.MemUnchanged m m') : MemBlocksUnchanged m m' := h
+    (h : VCGen.MemUnchanged m m') : MemBlocksUnchanged m m' := h
 
 theorem MemBlocksUnchanged.to_memUnchanged {m m' : Mem}
-    (h : MemBlocksUnchanged m m') : C99.Proof.VCGen.MemUnchanged m m' := h
+    (h : MemBlocksUnchanged m m') : VCGen.MemUnchanged m m' := h
 
 theorem memUnchanged_iff_memBlocksUnchanged {m m' : Mem} :
-    C99.Proof.VCGen.MemUnchanged m m' ↔ MemBlocksUnchanged m m' := Iff.rfl
+    VCGen.MemUnchanged m m' ↔ MemBlocksUnchanged m m' := Iff.rfl
 
 theorem memUnchanged_to_preservesBlockMeta {m m' : Mem}
-    (h : C99.Proof.VCGen.MemUnchanged m m') (b : BlockId) :
+    (h : VCGen.MemUnchanged m m') (b : BlockId) :
     PreservesBlockMeta m m' b := by
   intro blk hb
   exact ⟨blk, by rw [h.2 b]; exact hb, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem memUnchanged_to_preservesOutsideRange {m m' : Mem}
-    (h : C99.Proof.VCGen.MemUnchanged m m') (b : BlockId) (off : Int64) (len : Nat) :
+    (h : VCGen.MemUnchanged m m') (b : BlockId) (off : Int64) (len : Nat) :
     PreservesOutsideRange m m' b off len := by
   refine ⟨memUnchanged_to_preservesBlockMeta h b, fun blk hb => ?_⟩
   exact ⟨blk, by rw [h.2 b]; exact hb, fun _ _ => rfl⟩
 
 theorem roExt_of_memUnchanged {m m' : Mem}
-    (h : C99.Proof.VCGen.MemUnchanged m m') : C99.Proof.ROExt m m' :=
+    (h : VCGen.MemUnchanged m m') : C99.Proof.ROExt m m' :=
   h.roExt
 
 theorem framePreserved_of_memUnchanged {m m' : Mem} {allowed : BlockSet}
-    (h : C99.Proof.VCGen.MemUnchanged m m') : Zlib.Spec.FramePreserved m m' allowed := by
+    (h : VCGen.MemUnchanged m m') : Zlib.Spec.FramePreserved m m' allowed := by
   refine ⟨fun b _ _ => h.2 b, fun b blk hnone hsome _ => ?_⟩
   rw [h.2 b, hnone] at hsome
   cases hsome
@@ -201,7 +201,7 @@ theorem writeVal_scalar_preservesBlockMeta {m m' : Mem} {b : BlockId} {off : Int
   exact writeBytes_preservesBlockMeta hb hwb b'
 
 theorem readable_iff_bufSlice {m : Mem} {p : Val} {len : Nat} :
-    Zlib.Spec.Readable m p len ↔ ∃ b off, p = .ptr b off ∧ C99.Proof.VCGen.BufSlice m b off len := by
+    Zlib.Spec.Readable m p len ↔ ∃ b off, p = .ptr b off ∧ VCGen.BufSlice m b off len := by
   constructor
   · rintro ⟨b, off, blk, rfl, hblk, hin, hconcr⟩
     exact ⟨b, off, rfl, blk, hblk, hin, hconcr⟩
@@ -219,32 +219,32 @@ theorem writable_iff_bufSlice_rw {m : Mem} {p : Val} {len : Nat} :
     exact ⟨b, off, blk, rfl, hblk, hperm, hin⟩
 
 theorem isScalarPlaceTy_of_isSimpleParamTy {ty : CTy} (h : IsSimpleParamTy ty) :
-    C99.Proof.VCGen.isScalarPlaceTy ty = true := by
+    VCGen.isScalarPlaceTy ty = true := by
   unfold IsSimpleParamTy at h
-  unfold C99.Proof.VCGen.isScalarPlaceTy
+  unfold VCGen.isScalarPlaceTy
   cases hu : ty.unqual <;> simp only [hu] at h ⊢ <;> first | rfl | cases h
 
 private theorem valHasCTy_to_valScalarTyped {ty : CTy} {v : Val}
-    (hsc : C99.Proof.VCGen.isScalarPlaceTy ty = true) (h : Zlib.Spec.ValHasCTy ty v) :
-    C99.Proof.VCGen.ValScalarTyped ty v := by
+    (hsc : VCGen.isScalarPlaceTy ty = true) (h : Zlib.Spec.ValHasCTy ty v) :
+    VCGen.ValScalarTyped ty v := by
   unfold Zlib.Spec.ValHasCTy at h
-  unfold C99.Proof.VCGen.ValScalarTyped
-  unfold C99.Proof.VCGen.isScalarPlaceTy at hsc
+  unfold VCGen.ValScalarTyped
+  unfold VCGen.isScalarPlaceTy at hsc
   cases hu : ty.unqual <;> simp only [hu] at h hsc ⊢ <;> first | exact h | cases hsc
 
 theorem argsWellTyped_of_params_scalar {prog : Prog} {params : List Param} {args : List Val}
-    (hsc : ∀ p ∈ params, C99.Proof.VCGen.isScalarPlaceTy p.ty = true)
+    (hsc : ∀ p ∈ params, VCGen.isScalarPlaceTy p.ty = true)
     (hvt : Zlib.Spec.ArgsWellTyped prog (params.map (·.ty)) false args) :
     args.length = params.length ∧
-      ∀ pv ∈ params.zip args, C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2 := by
+      ∀ pv ∈ params.zip args, VCGen.ValScalarTyped pv.1.ty pv.2 := by
   rcases hvt with ⟨hlen, hidx, _⟩
   simp only [Bool.false_eq_true, ↓reduceIte, List.length_map] at hlen hidx
   refine ⟨hlen, ?_⟩
   have hrec : ∀ (ps : List Param) (vs : List Val),
       ps.length = vs.length →
-      (∀ p ∈ ps, C99.Proof.VCGen.isScalarPlaceTy p.ty = true) →
+      (∀ p ∈ ps, VCGen.isScalarPlaceTy p.ty = true) →
       (∀ i (_ : i < ps.length), ∃ v, vs[i]? = some v ∧ Zlib.Spec.ValHasCTy ps[i].ty v) →
-      ∀ pv ∈ ps.zip vs, C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2 := by
+      ∀ pv ∈ ps.zip vs, VCGen.ValScalarTyped pv.1.ty pv.2 := by
     intro ps
     induction ps with
     | nil => intro vs _ _ _ pv hpv; cases hpv
@@ -270,10 +270,10 @@ theorem argsWellTyped_of_params_scalar {prog : Prog} {params : List Param} {args
   | some v => exact ⟨v, rfl, by simpa [hget, List.getElem_map] using hmi⟩
 
 theorem argsWellTyped_take_of_params_scalar {prog : Prog} {params : List Param} {args : List Val}
-    (hsc : ∀ p ∈ params, C99.Proof.VCGen.isScalarPlaceTy p.ty = true)
+    (hsc : ∀ p ∈ params, VCGen.isScalarPlaceTy p.ty = true)
     (hvt : Zlib.Spec.ArgsWellTyped prog (params.map (·.ty)) true args) :
     params.length ≤ args.length ∧
-      ∀ pv ∈ params.zip (args.take params.length), C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2 := by
+      ∀ pv ∈ params.zip (args.take params.length), VCGen.ValScalarTyped pv.1.ty pv.2 := by
   rcases hvt with ⟨hlen, hidx, _⟩
   simp only [↓reduceIte, List.length_map] at hlen hidx
   refine ⟨hlen, ?_⟩
@@ -281,9 +281,9 @@ theorem argsWellTyped_take_of_params_scalar {prog : Prog} {params : List Param} 
     simp [List.length_take, Nat.min_eq_left hlen]
   have hrec : ∀ (ps : List Param) (vs : List Val),
       ps.length = vs.length →
-      (∀ p ∈ ps, C99.Proof.VCGen.isScalarPlaceTy p.ty = true) →
+      (∀ p ∈ ps, VCGen.isScalarPlaceTy p.ty = true) →
       (∀ i (_ : i < ps.length), ∃ v, vs[i]? = some v ∧ Zlib.Spec.ValHasCTy ps[i].ty v) →
-      ∀ pv ∈ ps.zip vs, C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2 := by
+      ∀ pv ∈ ps.zip vs, VCGen.ValScalarTyped pv.1.ty pv.2 := by
     intro ps
     induction ps with
     | nil => intro vs _ _ _ pv hpv; cases hpv
@@ -310,12 +310,12 @@ theorem argsWellTyped_take_of_params_scalar {prog : Prog} {params : List Param} 
   | some v => exact ⟨v, rfl, by simpa [hget, List.getElem_map] using hmi⟩
 
 theorem size_lt_scalar (tags : TypeEnv) (ty : CTy) (v : Val)
-    (ht : C99.Proof.VCGen.ValScalarTyped ty v) :
+    (ht : VCGen.ValScalarTyped ty v) :
     max 1 (sizeofTy tags ty) < ptrDiffLimit :=
   ht.size_lt_ptrDiffLimit
 
 theorem align_pos_scalar (tags : TypeEnv) (ty : CTy) (v : Val)
-    (ht : C99.Proof.VCGen.ValScalarTyped ty v) :
+    (ht : VCGen.ValScalarTyped ty v) :
     0 < max 1 (alignofTy tags ty) :=
   ht.align_pos
 
@@ -328,13 +328,13 @@ theorem i64_toInt_ofInt {x : Int} (h : IntKind.i64.inRange x = true) :
   exact Int.bmod_eq_of_le (by omega) (by omega)
 
 theorem structCell_blk {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
-    {st : String} {rq : Bool} (h : C99.Proof.VCGen.StructCell tags m b off st rq) :
+    {st : String} {rq : Bool} (h : VCGen.StructCell tags m b off st rq) :
     ∃ blk, m.blocks b = some blk :=
   let ⟨blk, hblk, _⟩ := h; ⟨blk, hblk⟩
 
 theorem hasField_elim {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {structTag fld : String} {v : Val} {foff : Nat} {fty : CTy}
-    (hf : C99.Proof.VCGen.HasField tags m b off structTag fld v)
+    (hf : VCGen.HasField tags m b off structTag fld v)
     (hfl : fieldLayout? tags (.structTy structTag) fld = some (foff, fty)) :
     Sem.readVal tags m b (Int64.ofInt (off.toInt + ↑foff)) fty = some v := by
   rcases hf with ⟨foff', fty', hfl', hrd⟩
@@ -343,37 +343,37 @@ theorem hasField_elim {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
   exact hrd
 
 theorem structCell_weaken_rw {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {st : String}
-    (h : C99.Proof.VCGen.StructCell tags m b off st true) :
-    C99.Proof.VCGen.StructCell tags m b off st false :=
+    (h : VCGen.StructCell tags m b off st true) :
+    VCGen.StructCell tags m b off st false :=
   let ⟨blk, hblk, _, hi, ha⟩ := h; ⟨blk, hblk, (fun hf => by cases hf), hi, ha⟩
 
 theorem structCell_of_mono {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64}
     {st : String} {rq : Bool}
-    (hs : C99.Proof.VCGen.StructCell tags m1 b off st rq)
+    (hs : VCGen.StructCell tags m1 b off st rq)
     (hm : ∀ b' blk, m1.blocks b' = some blk → m2.blocks b' = some blk) :
-    C99.Proof.VCGen.StructCell tags m2 b off st rq :=
+    VCGen.StructCell tags m2 b off st rq :=
   let ⟨blk, hblk, _⟩ := hs
   StructCell.of_blocks_eq hs ((hm b blk hblk).trans hblk.symm)
 
 theorem hasField_of_mono {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64}
     {st fld : String} {v : Val}
-    (hs : ∃ rq, C99.Proof.VCGen.StructCell tags m1 b off st rq)
-    (hf : C99.Proof.VCGen.HasField tags m1 b off st fld v)
+    (hs : ∃ rq, VCGen.StructCell tags m1 b off st rq)
+    (hf : VCGen.HasField tags m1 b off st fld v)
     (hm : ∀ b' blk, m1.blocks b' = some blk → m2.blocks b' = some blk) :
-    C99.Proof.VCGen.HasField tags m2 b off st fld v := by
+    VCGen.HasField tags m2 b off st fld v := by
   obtain ⟨_, hcell⟩ := hs
   obtain ⟨blk, hblk, _⟩ := hcell
   exact HasField.of_blocks_eq hf ((hm b blk hblk).trans hblk.symm)
 
 theorem StructCell.of_typedCell {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {st : String}
     (ht : Zlib.Spec.TypedCell tags m (.ptr b off) (.structTy st)) :
-    C99.Proof.VCGen.StructCell tags m b off st true := by
+    VCGen.StructCell tags m b off st true := by
   rcases ht with ⟨b', off', blk, hpeq, hblk, hperm, hin, hal⟩
   cases hpeq
   exact ⟨blk, hblk, fun _ => hperm, hin, hal⟩
 
 theorem structCell_rw_iff_typedCell {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {st : String} :
-    C99.Proof.VCGen.StructCell tags m b off st true ↔
+    VCGen.StructCell tags m b off st true ↔
       Zlib.Spec.TypedCell tags m (.ptr b off) (.structTy st) := by
   constructor
   · rintro ⟨blk, hblk, hperm, hin, hal⟩
@@ -383,7 +383,7 @@ theorem structCell_rw_iff_typedCell {tags : TypeEnv} {m : Mem} {b : BlockId} {of
 theorem HasField.of_readField? {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {st fld : String} {v : Val}
     (hr : Zlib.Spec.readField? tags m (.ptr b off) st fld = some v) :
-    C99.Proof.VCGen.HasField tags m b off st fld v := by
+    VCGen.HasField tags m b off st fld v := by
   unfold Zlib.Spec.readField? at hr
   cases hfl : fieldLayout? tags (.structTy st) fld with
   | none => simp [hfl, Option.bind] at hr
@@ -393,7 +393,7 @@ theorem HasField.of_readField? {tags : TypeEnv} {m : Mem} {b : BlockId} {off : I
 
 theorem HasField.to_readField? {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {st fld : String} {v : Val}
-    (hf : C99.Proof.VCGen.HasField tags m b off st fld v) :
+    (hf : VCGen.HasField tags m b off st fld v) :
     Zlib.Spec.readField? tags m (.ptr b off) st fld = some v := by
   rcases hf with ⟨foff, fty, hfl, hrd⟩
   unfold Zlib.Spec.readField?
@@ -403,13 +403,13 @@ theorem HasField.to_readField? {tags : TypeEnv} {m : Mem} {b : BlockId} {off : I
 theorem readField?_iff_hasField {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {st fld : String} {v : Val} :
     Zlib.Spec.readField? tags m (.ptr b off) st fld = some v ↔
-      C99.Proof.VCGen.HasField tags m b off st fld v :=
+      VCGen.HasField tags m b off st fld v :=
   ⟨HasField.of_readField?, HasField.to_readField?⟩
 
 theorem HasField.to_readNatField? {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {st fld : String} {k : IntKind} {bv : BitVec k.bits}
     (hnn : k.signed = false ∨ 0 ≤ bv.toInt)
-    (hf : C99.Proof.VCGen.HasField tags m b off st fld (.int k bv)) :
+    (hf : VCGen.HasField tags m b off st fld (.int k bv)) :
     Zlib.Spec.readNatField? tags m (.ptr b off) st fld = some bv.toNat := by
   unfold Zlib.Spec.readNatField?
   rw [HasField.to_readField? hf]
@@ -436,7 +436,7 @@ theorem HasField.to_readNatField? {tags : TypeEnv} {m : Mem} {b : BlockId} {off 
 
 theorem HasField.to_readIntField? {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {st fld : String} {k : IntKind} {bv : BitVec k.bits}
-    (hf : C99.Proof.VCGen.HasField tags m b off st fld (.int k bv)) :
+    (hf : VCGen.HasField tags m b off st fld (.int k bv)) :
     readIntField? tags m (.ptr b off) st fld = some bv.toInt := by
   unfold readIntField?
   rw [HasField.to_readField? hf]
@@ -444,17 +444,17 @@ theorem HasField.to_readIntField? {tags : TypeEnv} {m : Mem} {b : BlockId} {off 
 
 theorem StructCell.writeField_some_preserves {tags : TypeEnv} {m : Mem}
     {b : BlockId} {off : Int64} {structTag fld : String} {foff : Nat} {fty : CTy} {v : Val}
-    (hc : C99.Proof.VCGen.StructCell tags m b off structTag true)
+    (hc : VCGen.StructCell tags m b off structTag true)
     (hfl : fieldLayout? tags (.structTy structTag) fld = some (foff, fty))
     (hnc : fty.isConst = false)
     (hle : foff + sizeofTy tags fty ≤ sizeofTy tags (.structTy structTag))
     (hal1 : alignofTy tags fty ∣ alignofTy tags (.structTy structTag))
     (hal2 : alignofTy tags fty ∣ foff)
-    (hv : C99.Proof.VCGen.ValScalarTyped fty v) :
+    (hv : VCGen.ValScalarTyped fty v) :
     ∃ m',
       Sem.writeVal m b (Int64.ofInt (off.toInt + ↑foff)) fty v = some m' ∧
-      C99.Proof.VCGen.StructCell tags m' b off structTag true ∧
-      C99.Proof.VCGen.HasField tags m' b off structTag fld v ∧
+      VCGen.StructCell tags m' b off structTag true ∧
+      VCGen.HasField tags m' b off structTag fld v ∧
       (∀ b', PreservesBlockMeta m m' b') ∧
       (∀ b' off' len', b' ≠ b → PreservesOutsideRange m m' b' off' len') ∧
       (∀ len', 0 ≤ off.toInt → 0 ≤ off.toInt + ↑foff →
@@ -462,7 +462,7 @@ theorem StructCell.writeField_some_preserves {tags : TypeEnv} {m : Mem}
         sizeofTy tags (.structTy structTag) ≤ len' →
         PreservesOutsideRange m m' b off len') := by
   obtain ⟨m', hwr, hc', hf', bs, hbs_len, hwb⟩ :=
-    C99.Proof.VCGen.StructCell.writeField_some hc hfl hnc hle hal1 hal2 hv
+    VCGen.StructCell.writeField_some hc hfl hnc hle hal1 hal2 hv
   obtain ⟨blk, hblk, _, _, _⟩ := hc
   refine ⟨m', hwr, hc', hf', fun b' => writeBytes_preservesBlockMeta hblk hwb b',
     fun b' off' len' hne => writeBytes_preservesOutsideRange_ne hwb hne off' len', ?_⟩
@@ -471,7 +471,7 @@ theorem StructCell.writeField_some_preserves {tags : TypeEnv} {m : Mem}
   rw [hfit, hbs_len]
   refine ⟨hsum0, by omega, by omega⟩
 
-/-! ## 2. Bidirectional Adapters (`C99.Proof.VCGen` ↔ `Zlib.Proof.Invariant` v2) -/
+/-! ## 2. Bidirectional Adapters (`VCGen` ↔ `Zlib.Proof.Invariant` v2) -/
 
 section LiftHelpers
 
@@ -1008,8 +1008,8 @@ private theorem reach_to_wpTerm {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
 
 private theorem reach_to_safeUntil {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {R : Sem.RunState → Prop} {s : Sem.RunState}
-    (hr : Reach prog cfg ext (fun u => C99.Proof.VCGen.SafeUntil prog cfg ext Q R u) s) :
-    C99.Proof.VCGen.SafeUntil prog cfg ext Q R s := by
+    (hr : Reach prog cfg ext (fun u => VCGen.SafeUntil prog cfg ext Q R u) s) :
+    VCGen.SafeUntil prog cfg ext Q R s := by
   induction hr with
   | done h => exact h
   | step hnub hex _ ih =>
@@ -1041,9 +1041,9 @@ theorem wpTerm_runStateLift_safeUntil {prog : Prog} {cfg : PointerConfig} {ext :
     (ht : C99.Proof.WPTerm prog cfg ext Q_bot s1)
     (hlift : RunStateLift env blks rt fnBody fs ctx k s1 s2)
     (hdone : ∀ ret m' os', Q_bot ret m' os' →
-      C99.Proof.VCGen.SafeUntil prog cfg ext Q_real R
+      VCGen.SafeUntil prog cfg ext Q_real R
         (.running (.expr (.ret (.rval ret rt) fs) ctx []) env blks m' os' k)) :
-    C99.Proof.VCGen.SafeUntil prog cfg ext Q_real R s2 :=
+    VCGen.SafeUntil prog cfg ext Q_real R s2 :=
   reach_to_safeUntil (wpTerm_runStateLift_reach hvoid ht hlift fun ret m' os' h => .done (hdone ret m' os' h))
 
 theorem safeUntil_runStateLift_safe {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -1052,7 +1052,7 @@ theorem safeUntil_runStateLift_safe {prog : Prog} {cfg : PointerConfig} {ext : E
     (hvoid : rt.isVoid = true → rt = .void)
     {Q_bot Q_real : Val → Mem → OSState → Prop}
     {s1_0 s2_0 : Sem.RunState}
-    (hsu : C99.Proof.VCGen.SafeUntil prog cfg ext Q_bot (fun _ => False) s1_0)
+    (hsu : VCGen.SafeUntil prog cfg ext Q_bot (fun _ => False) s1_0)
     (hlift : RunStateLift env blks rt fnBody fs ctx k s1_0 s2_0)
     (hdone : ∀ ret m' os', Q_bot ret m' os' →
       Sem.Safe prog cfg ext (.running (.expr (.ret (.rval ret rt) fs) ctx []) env blks m' os' k) ∧
@@ -1065,7 +1065,7 @@ theorem safeUntil_runStateLift_safe {prog : Prog} {cfg : PointerConfig} {ext : E
     Sem.Safe prog cfg ext s ∧
     ∀ r m'' os'', Sem.Star (Sem.Step prog cfg ext) s (.returned r m'' os'') → Q_real r m'' os''
   let Inv : Sem.RunState → Prop := fun s2 =>
-    (∃ s1, C99.Proof.VCGen.SafeUntil prog cfg ext Q_bot (fun _ => False) s1 ∧
+    (∃ s1, VCGen.SafeUntil prog cfg ext Q_bot (fun _ => False) s1 ∧
       RunStateLift env blks rt fnBody fs ctx k s1 s2) ∨ TailOK s2
   have hInv : ∀ s2, Inv s2 →
       ¬ s2.isUB ∧
@@ -1199,40 +1199,40 @@ theorem vcFn_to_callWPTermSpec {ext : ExtHandler} {prog : Prog} {cfg : PointerCo
     {post : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (hfn : prog.fns fn.name = some fn)
     (herase : annBody.erase = fn.body)
-    (hsc : ∀ p ∈ fn.params, C99.Proof.VCGen.isScalarPlaceTy p.ty = true)
+    (hsc : ∀ p ∈ fn.params, VCGen.isScalarPlaceTy p.ty = true)
     (hret_ty : fn.retTy.isVoid = false ∨
       (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void))
     (hpost_ext : ∀ m0 os0 args rv m1 m2 os', m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
       post m0 os0 args rv m1 os' → post m0 os0 args rv m2 os')
     (hvt : ∀ m os args, pre m os args → args.length = fn.params.length →
-      ∀ pv ∈ fn.params.zip args, C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2)
-    (hvc : C99.Proof.VCGen.vcFn prog cfg specs fn annBody pre post) :
+      ∀ pv ∈ fn.params.zip args, VCGen.ValScalarTyped pv.1.ty pv.2)
+    (hvc : VCGen.vcFn prog cfg specs fn annBody pre post) :
     Zlib.Proof.CallWPTermSpec prog cfg ext fn pre post := by
   let _ := hfn
   let _ := hsc
   intro args env blks m m1 os base callEnv callBlks fs ctx k Q hpre hlen hpush hcont
   have hvt' := hvt m os args hpre hlen
-  obtain ⟨cur, hr⟩ := C99.Proof.VCGen.Refines.of_pushCallParams
-    (C99.Proof.VCGen.Refines.init prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) m os)
+  obtain ⟨cur, hr⟩ := VCGen.Refines.of_pushCallParams
+    (VCGen.Refines.init prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) m os)
     rfl hvt' hpush
-  have hk : C99.Proof.VCGen.ContOKGen prog cfg (C99.Proof.WPTerm prog cfg ext)
+  have hk : VCGen.ContOKGen prog cfg (C99.Proof.WPTerm prog cfg ext)
       (prog.fnStatics fn.name ++ prog.globalEnv) Q fn.retTy []
-      (C99.Proof.VCGen.fnEntryPost fn post m os args)
+      (VCGen.fnEntryPost fn post m os args)
       (.callFrame env blks fn.retTy fn.body fs ctx k) := by
-    refine C99.Proof.VCGen.ContOKGen.callFrame
-      (hrules := C99.Proof.VCGen.WPRules.wpTerm prog cfg ext)
+    refine VCGen.ContOKGen.callFrame
+      (hrules := VCGen.WPRules.wpTerm prog cfg ext)
       (fun rv m1 m2 os' h1 h2 hp => hpost_ext m os args rv m1 m2 os' h1 h2 hp)
       hret_ty env blks fs ctx k hcont
   have hvt_take : ∀ pv ∈ fn.params.zip (args.take fn.params.length),
-      C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2 := by
+      VCGen.ValScalarTyped pv.1.ty pv.2 := by
     simpa [List.take_of_length_le (Nat.le_of_eq hlen)] using hvt'
   have hlen_vc : if fn.variadic = true then fn.params.length ≤ args.length else args.length = fn.params.length := by
     cases fn.variadic <;> simp [hlen]
-  have hr' : C99.Proof.VCGen.Refines prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) cur []
+  have hr' : VCGen.Refines prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) cur []
       (fnEntryState fn m os args) callEnv callBlks m1 := by
-    simpa [C99.Proof.VCGen.fnEntryState, List.take_of_length_le (Nat.le_of_eq hlen)] using hr
-  have hw := C99.Proof.VCGen.vcStmt_sound hk hr' (hvc m os args hvt_take hlen_vc hpre)
-  simpa [herase, C99.Proof.VCGen.fnEntryState, List.take_of_length_le (Nat.le_of_eq hlen)] using hw
+    simpa [VCGen.fnEntryState, List.take_of_length_le (Nat.le_of_eq hlen)] using hr
+  have hw := VCGen.vcStmt_sound hk hr' (hvc m os args hvt_take hlen_vc hpre)
+  simpa [herase, VCGen.fnEntryState, List.take_of_length_le (Nat.le_of_eq hlen)] using hw
 
 theorem vcFn_to_callWPTermSpec_typed {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     {specs : SpecEnv prog cfg ext} {fn : FnDef} {annBody : AnnStmt}
@@ -1240,15 +1240,15 @@ theorem vcFn_to_callWPTermSpec_typed {ext : ExtHandler} {prog : Prog} {cfg : Poi
     {post : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (hfn : prog.fns fn.name = some fn)
     (herase : annBody.erase = fn.body)
-    (hsc : ∀ p ∈ fn.params, C99.Proof.VCGen.isScalarPlaceTy p.ty = true)
+    (hsc : ∀ p ∈ fn.params, VCGen.isScalarPlaceTy p.ty = true)
     (hret_ty : fn.retTy.isVoid = false ∨
       (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void))
     (hpost_ext : ∀ m0 os0 args rv m1 m2 os', m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
       post m0 os0 args rv m1 os' → post m0 os0 args rv m2 os')
-    (hvc : C99.Proof.VCGen.vcFn prog cfg specs fn annBody pre post) :
+    (hvc : VCGen.vcFn prog cfg specs fn annBody pre post) :
     Zlib.Proof.CallWPTermSpec prog cfg ext fn
       (fun m os args => pre m os args ∧
-        ∀ pv ∈ fn.params.zip args, C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2)
+        ∀ pv ∈ fn.params.zip args, VCGen.ValScalarTyped pv.1.ty pv.2)
       post :=
   vcFn_to_callWPTermSpec hfn herase hsc hret_ty hpost_ext (fun _ _ _ h _ => h.2)
     (fun m os args hvt hlen h => hvc m os args hvt hlen h.1)
@@ -1260,18 +1260,18 @@ theorem vcFnSafeSplit_to_callSafeSpec {ext : ExtHandler} {prog : Prog} {cfg : Po
     (hfn : prog.fns fn.name = some fn)
     (herase_safe : annSafe.erase = fn.body)
     (herase_term : annTerm.erase = fn.body)
-    (hsc : ∀ p ∈ fn.params, C99.Proof.VCGen.isScalarPlaceTy p.ty = true)
+    (hsc : ∀ p ∈ fn.params, VCGen.isScalarPlaceTy p.ty = true)
     (hret_ok : (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) ∨
       (fn.retTy.isVoid = false ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' →
-        C99.Proof.VCGen.ValScalarTyped fn.retTy rv))
+        VCGen.ValScalarTyped fn.retTy rv))
     (hpost_ext : ∀ m0 os0 args rv m1 m2 os', m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
       post m0 os0 args rv m1 os' → post m0 os0 args rv m2 os')
     (hbud : ∀ m os args rv m' os',
       pre m os args → os.readBudget.isSome = true →
       post m os args rv m' os' → os'.readBudget.isSome = true)
     (hvt : ∀ m os args, pre m os args → args.length = fn.params.length →
-      ∀ pv ∈ fn.params.zip args, C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2)
-    (hvc : C99.Proof.VCGen.vcFnSafeSplit prog cfg specs fn annSafe annTerm pre post) :
+      ∀ pv ∈ fn.params.zip args, VCGen.ValScalarTyped pv.1.ty pv.2)
+    (hvc : VCGen.vcFnSafeSplit prog cfg specs fn annSafe annTerm pre post) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn pre post := by
   let _ := hfn
   let _ := hsc
@@ -1284,10 +1284,10 @@ theorem vcFnSafeSplit_to_callSafeSpec {ext : ExtHandler} {prog : Prog} {cfg : Po
   intro args env blks m m1 os base callEnv callBlks fs ctx k Q hpre hlen hpush hcont
   have hvt' := hvt m os args hpre hlen
   have hvt_take : ∀ pv ∈ fn.params.zip (args.take fn.params.length),
-      C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2 := by
+      VCGen.ValScalarTyped pv.1.ty pv.2 := by
     simpa [List.take_of_length_le (Nat.le_of_eq hlen)] using hvt'
-  obtain ⟨cur, hr⟩ := C99.Proof.VCGen.Refines.of_pushCallParams
-    (C99.Proof.VCGen.Refines.init prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) m os)
+  obtain ⟨cur, hr⟩ := VCGen.Refines.of_pushCallParams
+    (VCGen.Refines.init prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) m os)
     rfl hvt' hpush
   have hlen_vc : if fn.variadic = true then fn.params.length ≤ args.length else args.length = fn.params.length := by
     cases fn.variadic <;> simp [hlen]
@@ -1302,51 +1302,51 @@ theorem vcFnSafeSplit_to_callSafeSpec {ext : ExtHandler} {prog : Prog} {cfg : Po
       subst hveq'
       have hvd : fn.retTy.isVoid = true := by simp [hveq, CTy.isVoid, CTy.unqual]
       exact stepDet_ret_stop_void prog cfg [] fn.retTy fn.retTy m' os' hvd
-    · have hcast := C99.Proof.VCGen.ValScalarTyped.castVal_self m' (hscv m os args rv m' os' hp)
+    · have hcast := VCGen.ValScalarTyped.castVal_self m' (hscv m os args rv m' os' hp)
       exact stepDet_ret_stop_val prog cfg [] fn.retTy fn.retTy rv rv m' os' hnv hcast
-  have hsu_bot : C99.Proof.VCGen.SafeUntil prog cfg ext Q_bot (fun _ => False)
+  have hsu_bot : VCGen.SafeUntil prog cfg ext Q_bot (fun _ => False)
       (.running (.stmt fn.body) callEnv callBlks m1 os (.callFrame [] [] fn.retTy fn.body [] .returnVal (.stop fn.retTy))) := by
-    have hk_bot : C99.Proof.VCGen.ContOKGen prog cfg
-        (fun Q' u => C99.Proof.VCGen.SafeUntil prog cfg ext Q' (fun _ => False) u)
+    have hk_bot : VCGen.ContOKGen prog cfg
+        (fun Q' u => VCGen.SafeUntil prog cfg ext Q' (fun _ => False) u)
         (prog.fnStatics fn.name ++ prog.globalEnv) Q_bot fn.retTy []
-        (C99.Proof.VCGen.fnEntryPost fn post m os args)
+        (VCGen.fnEntryPost fn post m os args)
         (.callFrame [] [] fn.retTy fn.body [] .returnVal (.stop fn.retTy)) :=
-      C99.Proof.VCGen.ContOKGen.callFrame
-        (hrules := C99.Proof.VCGen.WPRules.safeUntil prog cfg ext (fun _ => False))
+      VCGen.ContOKGen.callFrame
+        (hrules := VCGen.WPRules.safeUntil prog cfg ext (fun _ => False))
         (fun rv m1 m2 os' h1 h2 hp => hpost_ext m os args rv m1 m2 os' h1 h2 hp)
         hret_ty [] [] [] .returnVal (.stop fn.retTy)
         fun rv m' os' hp => SafeUntil.of_det_state (hbot_ret_det rv m' os' hp) (SafeUntil.returned hp)
     cases hbd : os.readBudget.isSome with
     | false =>
-      have hr' : C99.Proof.VCGen.Refines prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) cur []
+      have hr' : VCGen.Refines prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) cur []
           (fnEntryState fn m os args) callEnv callBlks m1 := by
-        simpa [C99.Proof.VCGen.fnEntryState, List.take_of_length_le (Nat.le_of_eq hlen)] using hr
-      have hw := C99.Proof.VCGen.vcStmtSafe_safeUntil_sound hk_bot hr' (hsplit.1 hbd)
+        simpa [VCGen.fnEntryState, List.take_of_length_le (Nat.le_of_eq hlen)] using hr
+      have hw := VCGen.vcStmtSafe_safeUntil_sound hk_bot hr' (hsplit.1 hbd)
       rwa [herase_safe] at hw
     | true =>
-      have hr' : C99.Proof.VCGen.Refines prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) cur []
+      have hr' : VCGen.Refines prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) cur []
           (fnEntryState fn m os args) callEnv callBlks m1 := by
-        simpa [C99.Proof.VCGen.fnEntryState, List.take_of_length_le (Nat.le_of_eq hlen)] using hr
-      have hw := C99.Proof.VCGen.vcStmt_safeUntil_sound hk_bot hr' (hsplit.2 hbd)
+        simpa [VCGen.fnEntryState, List.take_of_length_le (Nat.le_of_eq hlen)] using hr
+      have hw := VCGen.vcStmt_safeUntil_sound hk_bot hr' (hsplit.2 hbd)
       rwa [herase_term] at hw
   have hsafe_top := safeUntil_runStateLift_safe hvoid hsu_bot (RunStateLift.inside ContLift.base)
     fun rv m' os' hp => ⟨(hcont rv m' os' hp).safe, fun r m'' os'' hst => (hcont rv m' os' hp).post hst⟩
   refine ⟨hsafe_top.1, ?_, hsafe_top.2⟩
   intro hrb
   dsimp only [readBudgetIsSome] at hrb
-  have hk_top : C99.Proof.VCGen.ContOKGen prog cfg (C99.Proof.WPTerm prog cfg ext)
+  have hk_top : VCGen.ContOKGen prog cfg (C99.Proof.WPTerm prog cfg ext)
       (prog.fnStatics fn.name ++ prog.globalEnv) Q fn.retTy []
-      (C99.Proof.VCGen.fnEntryPost fn post m os args)
+      (VCGen.fnEntryPost fn post m os args)
       (.callFrame env blks fn.retTy fn.body fs ctx k) :=
-    C99.Proof.VCGen.ContOKGen.callFrame
-      (hrules := C99.Proof.VCGen.WPRules.wpTerm prog cfg ext)
+    VCGen.ContOKGen.callFrame
+      (hrules := VCGen.WPRules.wpTerm prog cfg ext)
       (fun rv m1 m2 os' h1 h2 hp => hpost_ext m os args rv m1 m2 os' h1 h2 hp)
       hret_ty env blks fs ctx k fun rv m' os' hp =>
         (hcont rv m' os' hp).2.1 (hbud m os args rv m' os' hpre hrb hp)
-  have hr' : C99.Proof.VCGen.Refines prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) cur []
+  have hr' : VCGen.Refines prog.tags (prog.fnStatics fn.name ++ prog.globalEnv) cur []
       (fnEntryState fn m os args) callEnv callBlks m1 := by
-    simpa [C99.Proof.VCGen.fnEntryState, List.take_of_length_le (Nat.le_of_eq hlen)] using hr
-  have hw := C99.Proof.VCGen.vcStmt_sound hk_top hr' (hsplit.2 hrb)
+    simpa [VCGen.fnEntryState, List.take_of_length_le (Nat.le_of_eq hlen)] using hr
+  have hw := VCGen.vcStmt_sound hk_top hr' (hsplit.2 hrb)
   rwa [herase_term] at hw
 
 theorem vcFnSafeSplit_to_callSafeSpec_typed {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
@@ -1356,19 +1356,19 @@ theorem vcFnSafeSplit_to_callSafeSpec_typed {ext : ExtHandler} {prog : Prog} {cf
     (hfn : prog.fns fn.name = some fn)
     (herase_safe : annSafe.erase = fn.body)
     (herase_term : annTerm.erase = fn.body)
-    (hsc : ∀ p ∈ fn.params, C99.Proof.VCGen.isScalarPlaceTy p.ty = true)
+    (hsc : ∀ p ∈ fn.params, VCGen.isScalarPlaceTy p.ty = true)
     (hret_ok : (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) ∨
       (fn.retTy.isVoid = false ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' →
-        C99.Proof.VCGen.ValScalarTyped fn.retTy rv))
+        VCGen.ValScalarTyped fn.retTy rv))
     (hpost_ext : ∀ m0 os0 args rv m1 m2 os', m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
       post m0 os0 args rv m1 os' → post m0 os0 args rv m2 os')
     (hbud : ∀ m os args rv m' os',
       pre m os args → os.readBudget.isSome = true →
       post m os args rv m' os' → os'.readBudget.isSome = true)
-    (hvc : C99.Proof.VCGen.vcFnSafeSplit prog cfg specs fn annSafe annTerm pre post) :
+    (hvc : VCGen.vcFnSafeSplit prog cfg specs fn annSafe annTerm pre post) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn
       (fun m os args => pre m os args ∧
-        ∀ pv ∈ fn.params.zip args, C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2)
+        ∀ pv ∈ fn.params.zip args, VCGen.ValScalarTyped pv.1.ty pv.2)
       post :=
   vcFnSafeSplit_to_callSafeSpec hfn herase_safe herase_term hsc hret_ok hpost_ext
     (fun m os args rv m' os' hp => hbud m os args rv m' os' hp.1)
@@ -1381,18 +1381,18 @@ theorem vcFnSafe_to_callSafeSpec {ext : ExtHandler} {prog : Prog} {cfg : Pointer
     {post : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (hfn : prog.fns fn.name = some fn)
     (herase : annBody.erase = fn.body)
-    (hsc : ∀ p ∈ fn.params, C99.Proof.VCGen.isScalarPlaceTy p.ty = true)
+    (hsc : ∀ p ∈ fn.params, VCGen.isScalarPlaceTy p.ty = true)
     (hret_ok : (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) ∨
       (fn.retTy.isVoid = false ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' →
-        C99.Proof.VCGen.ValScalarTyped fn.retTy rv))
+        VCGen.ValScalarTyped fn.retTy rv))
     (hpost_ext : ∀ m0 os0 args rv m1 m2 os', m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
       post m0 os0 args rv m1 os' → post m0 os0 args rv m2 os')
     (hbud : ∀ m os args rv m' os',
       pre m os args → os.readBudget.isSome = true →
       post m os args rv m' os' → os'.readBudget.isSome = true)
     (hvt : ∀ m os args, pre m os args → args.length = fn.params.length →
-      ∀ pv ∈ fn.params.zip args, C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2)
-    (hvc : C99.Proof.VCGen.vcFnSafe prog cfg specs fn annBody pre post) :
+      ∀ pv ∈ fn.params.zip args, VCGen.ValScalarTyped pv.1.ty pv.2)
+    (hvc : VCGen.vcFnSafe prog cfg specs fn annBody pre post) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn pre post :=
   vcFnSafeSplit_to_callSafeSpec hfn herase herase hsc hret_ok hpost_ext hbud hvt hvc
 
@@ -1402,19 +1402,19 @@ theorem vcFnSafe_to_callSafeSpec_typed {ext : ExtHandler} {prog : Prog} {cfg : P
     {post : Mem → OSState → List Val → Val → Mem → OSState → Prop}
     (hfn : prog.fns fn.name = some fn)
     (herase : annBody.erase = fn.body)
-    (hsc : ∀ p ∈ fn.params, C99.Proof.VCGen.isScalarPlaceTy p.ty = true)
+    (hsc : ∀ p ∈ fn.params, VCGen.isScalarPlaceTy p.ty = true)
     (hret_ok : (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) ∨
       (fn.retTy.isVoid = false ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' →
-        C99.Proof.VCGen.ValScalarTyped fn.retTy rv))
+        VCGen.ValScalarTyped fn.retTy rv))
     (hpost_ext : ∀ m0 os0 args rv m1 m2 os', m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
       post m0 os0 args rv m1 os' → post m0 os0 args rv m2 os')
     (hbud : ∀ m os args rv m' os',
       pre m os args → os.readBudget.isSome = true →
       post m os args rv m' os' → os'.readBudget.isSome = true)
-    (hvc : C99.Proof.VCGen.vcFnSafe prog cfg specs fn annBody pre post) :
+    (hvc : VCGen.vcFnSafe prog cfg specs fn annBody pre post) :
     Zlib.Proof.CallSafeSpec prog cfg ext fn
       (fun m os args => pre m os args ∧
-        ∀ pv ∈ fn.params.zip args, C99.Proof.VCGen.ValScalarTyped pv.1.ty pv.2)
+        ∀ pv ∈ fn.params.zip args, VCGen.ValScalarTyped pv.1.ty pv.2)
       post :=
   vcFnSafeSplit_to_callSafeSpec_typed hfn herase herase hsc hret_ok hpost_ext hbud hvc
 
@@ -1475,13 +1475,13 @@ theorem vcFnSafeSplit_to_contractSafe
     (herase_term : annTerm.erase = fn.body)
     (hret_ok : (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) ∨
       (fn.retTy.isVoid = false ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' →
-        C99.Proof.VCGen.ValScalarTyped fn.retTy rv))
+        VCGen.ValScalarTyped fn.retTy rv))
     (hpost_ext : ∀ m0' os0' args' rv m1' m2' os', m1'.nextBlock ≤ m2'.nextBlock → (∀ b, m2'.blocks b = m1'.blocks b) →
       post m0' os0' args' rv m1' os' → post m0' os0' args' rv m2' os')
     (hbud : ∀ m os args rv m' os',
       pre m os args → os.readBudget.isSome = true →
       post m os args rv m' os' → os'.readBudget.isSome = true)
-    (hvc : C99.Proof.VCGen.vcFnSafeSplit prog Zlib.Spec.zlibPointerConfig specs fn annSafe annTerm pre post)
+    (hvc : VCGen.vcFnSafeSplit prog Zlib.Spec.zlibPointerConfig specs fn annSafe annTerm pre post)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
@@ -1519,7 +1519,7 @@ theorem vcFnSafeSplit_to_contractSafe
           (v'.isEmpty → ∀ b, ¬ owned' b))) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   have hfn' : prog.fns fn.name = some fn := by rwa [hname]
-  have hsc : ∀ p ∈ fn.params, C99.Proof.VCGen.isScalarPlaceTy p.ty = true :=
+  have hsc : ∀ p ∈ fn.params, VCGen.isScalarPlaceTy p.ty = true :=
     fun p hp => isScalarPlaceTy_of_isSimpleParamTy (hsimple p hp)
   have hcs := vcFnSafeSplit_to_callSafeSpec_typed hfn' herase_safe herase_term hsc hret_ok hpost_ext hbud hvc
   refine Zlib.Proof.CallSafeSpec.to_contractSafe hfn hname hnonvar hproto hptys hsimple hcs ?_ hpostImp
@@ -1545,13 +1545,13 @@ theorem vcFnSafe_to_contractSafe
     (herase : annBody.erase = fn.body)
     (hret_ok : (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) ∨
       (fn.retTy.isVoid = false ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' →
-        C99.Proof.VCGen.ValScalarTyped fn.retTy rv))
+        VCGen.ValScalarTyped fn.retTy rv))
     (hpost_ext : ∀ m0' os0' args' rv m1' m2' os', m1'.nextBlock ≤ m2'.nextBlock → (∀ b, m2'.blocks b = m1'.blocks b) →
       post m0' os0' args' rv m1' os' → post m0' os0' args' rv m2' os')
     (hbud : ∀ m os args rv m' os',
       pre m os args → os.readBudget.isSome = true →
       post m os args rv m' os' → os'.readBudget.isSome = true)
-    (hvc : C99.Proof.VCGen.vcFnSafe prog Zlib.Spec.zlibPointerConfig specs fn annBody pre post)
+    (hvc : VCGen.vcFnSafe prog Zlib.Spec.zlibPointerConfig specs fn annBody pre post)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
@@ -1610,13 +1610,13 @@ theorem vcFnSafeSplit_to_contractSafe_variadic
     (herase_term : annTerm.erase = fn.body)
     (hret_ok : (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) ∨
       (fn.retTy.isVoid = false ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' →
-        C99.Proof.VCGen.ValScalarTyped fn.retTy rv))
+        VCGen.ValScalarTyped fn.retTy rv))
     (hpost_ext : ∀ m0' os0' args' rv m1' m2' os', m1'.nextBlock ≤ m2'.nextBlock → (∀ b, m2'.blocks b = m1'.blocks b) →
       post m0' os0' args' rv m1' os' → post m0' os0' args' rv m2' os')
     (hbud : ∀ m os args rv m' os',
       pre m os args → os.readBudget.isSome = true →
       post m os args rv m' os' → os'.readBudget.isSome = true)
-    (hvc : C99.Proof.VCGen.vcFnSafeSplit prog Zlib.Spec.zlibPointerConfig specs fn annSafe annTerm pre post)
+    (hvc : VCGen.vcFnSafeSplit prog Zlib.Spec.zlibPointerConfig specs fn annSafe annTerm pre post)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
@@ -1654,7 +1654,7 @@ theorem vcFnSafeSplit_to_contractSafe_variadic
           (v'.isEmpty → ∀ b, ¬ owned' b))) :
     Zlib.Spec.ContractSafe prog gEnv ext (ZlibInv prog gEnv m0 os0) userWrite c := by
   have hfn' : prog.fns fn.name = some fn := by rwa [hname]
-  have hsc : ∀ p ∈ fn.params, C99.Proof.VCGen.isScalarPlaceTy p.ty = true :=
+  have hsc : ∀ p ∈ fn.params, VCGen.isScalarPlaceTy p.ty = true :=
     fun p hp => isScalarPlaceTy_of_isSimpleParamTy (hsimple p hp)
   have hcs := vcFnSafeSplit_to_callSafeSpec_typed hfn' herase_safe herase_term hsc hret_ok hpost_ext hbud hvc
   refine Zlib.Proof.CallSafeSpec.to_contractSafe_variadic hfn hname hvar hproto hptys hsimple hcs ?_ hpostImp
@@ -1680,13 +1680,13 @@ theorem vcFnSafe_to_contractSafe_variadic
     (herase : annBody.erase = fn.body)
     (hret_ok : (fn.retTy = .void ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' → rv = .void) ∨
       (fn.retTy.isVoid = false ∧ ∀ m0' os0' args' rv m1' os1', post m0' os0' args' rv m1' os1' →
-        C99.Proof.VCGen.ValScalarTyped fn.retTy rv))
+        VCGen.ValScalarTyped fn.retTy rv))
     (hpost_ext : ∀ m0' os0' args' rv m1' m2' os', m1'.nextBlock ≤ m2'.nextBlock → (∀ b, m2'.blocks b = m1'.blocks b) →
       post m0' os0' args' rv m1' os' → post m0' os0' args' rv m2' os')
     (hbud : ∀ m os args rv m' os',
       pre m os args → os.readBudget.isSome = true →
       post m os args rv m' os' → os'.readBudget.isSome = true)
-    (hvc : C99.Proof.VCGen.vcFnSafe prog Zlib.Spec.zlibPointerConfig specs fn annBody pre post)
+    (hvc : VCGen.vcFnSafe prog Zlib.Spec.zlibPointerConfig specs fn annBody pre post)
     (hpreImp : ∀ v owned m os args,
       ZlibInv prog gEnv m0 os0 v owned m os →
       c.pre prog.tags owned v m args →
@@ -1775,7 +1775,7 @@ def callWPTermSpec_to_vcCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtH
       Post m os args rv m_after os' →
       Post m_clean os args rv (dropBlks m_after bs) os')
     (hspec : Zlib.Proof.CallWPTermSpec prog cfg ext fn Pre Post) :
-    C99.Proof.VCGen.CallSpec prog cfg ext where
+    VCGen.CallSpec prog cfg ext where
   sym := fn.name
   paramTys := fn.params.map (·.ty)
   retTy := fn.retTy
@@ -1858,7 +1858,7 @@ def heapBodySpec_to_vcCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
       Post m args rv m_after →
       Post m_clean args rv (dropBlks m_after bs))
     (hspec : HeapBodySpec prog cfg ext fn Pre Post) :
-    C99.Proof.VCGen.CallSpec prog cfg ext :=
+    VCGen.CallSpec prog cfg ext :=
   callWPTermSpec_to_vcCallSpec
     (Pre := fun m _ args => Pre m args)
     (Post := fun m os args rv m' os' => os' = os ∧ Post m args rv m')
@@ -1921,7 +1921,7 @@ def funcBodySpec_to_vcCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
       Post m args rv m_after →
       Post m_clean args rv (dropBlks m_after bs))
     (hspec : FuncBodySpec prog cfg ext fn Pre Post) :
-    C99.Proof.VCGen.CallSpec prog cfg ext :=
+    VCGen.CallSpec prog cfg ext :=
   callWPTermSpec_to_vcCallSpec
     (Pre := fun m _ args => Pre m args)
     (Post := fun m os args rv m' os' => os' = os ∧ C99.Proof.ROExt m m' ∧ Post m args rv m')
@@ -1975,7 +1975,7 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
       Post m os args rv m_after os' →
       Post m_clean os args rv (dropBlks m_after bs) os')
     (hspec : Zlib.Proof.CallSafeSpec prog cfg ext fn Pre Post) :
-    C99.Proof.VCGen.CallSafeSpec prog cfg ext where
+    VCGen.CallSafeSpec prog cfg ext where
   sym := fn.name
   paramTys := fn.params.map (·.ty)
   retTy := fn.retTy
@@ -2060,7 +2060,7 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
       (∃ s1, Sem.Safe prog cfg ext s1 ∧
         (∀ r m'' os'', Sem.Star (Sem.Step prog cfg ext) s1 (.returned r m'' os'') → Q_bot r m'' os'') ∧
         RunStateLift env blks fn.retTy fn.body fs ctx k s1 s2) ∨
-      C99.Proof.VCGen.SafeUntil prog cfg ext Q R s2
+      VCGen.SafeUntil prog cfg ext Q R s2
     refine ⟨Inv, Or.inl ⟨_, hwps_bot.1, hwps_bot.2.2, RunStateLift.inside ContLift.base⟩, ?_⟩
     intro u hu
     rcases hu with ⟨s1, hs1_safe, hs1_post, hlf⟩ | hsu
@@ -2073,7 +2073,7 @@ def callSafeSpec_to_vcCallSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : Ex
           · rfl
         have hqb : Q_bot .void m' os' :=
           hs1_post .void m' os' (.tail (.refl _) (.det (stepDet_ret_stop_void prog cfg [] rty fn.retTy m' os' hrt)))
-        have hcont' : C99.Proof.VCGen.SafeUntil prog cfg ext Q R
+        have hcont' : VCGen.SafeUntil prog cfg ext Q R
             (.running (.expr (.ret (.rval .void rty) fs) ctx []) env blks m' os' k) := by
           rw [hrty_eq]
           exact hcont .void m' os' hqb
@@ -2180,62 +2180,62 @@ end ReverseAdapters
 /-! ## 3. `SpecEnv` / `SafeSpecEnv` Composition Builders -/
 
 def emptySpecEnv (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) :
-    C99.Proof.VCGen.SpecEnv prog cfg ext :=
+    VCGen.SpecEnv prog cfg ext :=
   fun _ => none
 
 @[simp] theorem emptySpecEnv_apply (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) (sym : String) :
     emptySpecEnv prog cfg ext sym = none := rfl
 
 def insertSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSpec prog cfg ext)
-    (specs : C99.Proof.VCGen.SpecEnv prog cfg ext) :
-    C99.Proof.VCGen.SpecEnv prog cfg ext :=
+    (c : VCGen.CallSpec prog cfg ext)
+    (specs : VCGen.SpecEnv prog cfg ext) :
+    VCGen.SpecEnv prog cfg ext :=
   fun sym => if sym == c.sym then some c else specs sym
 
 @[simp] theorem insertSpec_apply {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSpec prog cfg ext)
-    (specs : C99.Proof.VCGen.SpecEnv prog cfg ext) (sym : String) :
+    (c : VCGen.CallSpec prog cfg ext)
+    (specs : VCGen.SpecEnv prog cfg ext) (sym : String) :
     insertSpec c specs sym = if sym == c.sym then some c else specs sym := rfl
 
 @[simp] theorem insertSpec_self {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSpec prog cfg ext)
-    (specs : C99.Proof.VCGen.SpecEnv prog cfg ext) :
+    (c : VCGen.CallSpec prog cfg ext)
+    (specs : VCGen.SpecEnv prog cfg ext) :
     insertSpec c specs c.sym = some c := by
   simp [insertSpec]
 
 @[simp] theorem insertSpec_ne {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSpec prog cfg ext)
-    (specs : C99.Proof.VCGen.SpecEnv prog cfg ext) {sym : String} (hne : sym ≠ c.sym) :
+    (c : VCGen.CallSpec prog cfg ext)
+    (specs : VCGen.SpecEnv prog cfg ext) {sym : String} (hne : sym ≠ c.sym) :
     insertSpec c specs sym = specs sym := by
   simp [insertSpec, hne]
 
 def emptySafeSpecEnv (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) :
-    C99.Proof.VCGen.SafeSpecEnv prog cfg ext :=
+    VCGen.SafeSpecEnv prog cfg ext :=
   fun _ => none
 
 @[simp] theorem emptySafeSpecEnv_apply (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) (sym : String) :
     emptySafeSpecEnv prog cfg ext sym = none := rfl
 
 def insertSafeSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext)
-    (specs : C99.Proof.VCGen.SafeSpecEnv prog cfg ext) :
-    C99.Proof.VCGen.SafeSpecEnv prog cfg ext :=
+    (c : VCGen.CallSafeSpec prog cfg ext)
+    (specs : VCGen.SafeSpecEnv prog cfg ext) :
+    VCGen.SafeSpecEnv prog cfg ext :=
   fun sym => if sym == c.sym then some c else specs sym
 
 @[simp] theorem insertSafeSpec_apply {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext)
-    (specs : C99.Proof.VCGen.SafeSpecEnv prog cfg ext) (sym : String) :
+    (c : VCGen.CallSafeSpec prog cfg ext)
+    (specs : VCGen.SafeSpecEnv prog cfg ext) (sym : String) :
     insertSafeSpec c specs sym = if sym == c.sym then some c else specs sym := rfl
 
 @[simp] theorem insertSafeSpec_self {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext)
-    (specs : C99.Proof.VCGen.SafeSpecEnv prog cfg ext) :
+    (c : VCGen.CallSafeSpec prog cfg ext)
+    (specs : VCGen.SafeSpecEnv prog cfg ext) :
     insertSafeSpec c specs c.sym = some c := by
   simp [insertSafeSpec]
 
 @[simp] theorem insertSafeSpec_ne {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
-    (c : C99.Proof.VCGen.CallSafeSpec prog cfg ext)
-    (specs : C99.Proof.VCGen.SafeSpecEnv prog cfg ext) {sym : String} (hne : sym ≠ c.sym) :
+    (c : VCGen.CallSafeSpec prog cfg ext)
+    (specs : VCGen.SafeSpecEnv prog cfg ext) {sym : String} (hne : sym ≠ c.sym) :
     insertSafeSpec c specs sym = specs sym := by
   simp [insertSafeSpec, hne]
 
@@ -2389,7 +2389,7 @@ theorem cString_of_regSlotExt {m_clean m : Mem} {p : Val}
     | none => simp [Mem.strlenAt, hb] at hlen
   rcases hblk_ex with ⟨blk, hblk⟩
   have hnb : b ∉ bs := fun hm => by rw [h2 b hm] at hblk; cases hblk
-  exact ⟨b, off, len, rfl, by rw [C99.Proof.VCGen.strlenAt_of_blocks_eq (h3 b hnb)]; exact hlen⟩
+  exact ⟨b, off, len, rfl, by rw [VCGen.strlenAt_of_blocks_eq (h3 b hnb)]; exact hlen⟩
 
 theorem optCString_of_regSlotExt {m_clean m : Mem} {p : Val}
     (bs : List BlockId)
@@ -2429,7 +2429,7 @@ theorem cString_dropBlks_of_nmem {m_after : Mem} {bs : List BlockId} {b : BlockI
   rcases h with ⟨_, _, len, hinj, hlen⟩
   cases hinj
   exact ⟨b, off, len, rfl,
-    by rw [C99.Proof.VCGen.strlenAt_of_blocks_eq (dropBlks_blocks_not_mem m_after bs hnb)]; exact hlen⟩
+    by rw [VCGen.strlenAt_of_blocks_eq (dropBlks_blocks_not_mem m_after bs hnb)]; exact hlen⟩
 
 /-- `FramePreserved` transfer across `dropBlks`: because `dropBlks m_after bs` sets every
 `b ∈ bs` to `none` (matching `m_clean.blocks b = none`), `FramePreserved` holds directly without
@@ -2941,7 +2941,7 @@ private theorem zcallocPost_drop {m_clean m m_after : Mem} {items size : BitVec 
 
 def zcalloc_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userExt : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
   heapBodySpec_to_vcCallSpec (prog_fns_zcalloc hlib) rfl zcalloc_params_simple
     (by simp [Zlib.Zutil.zutilTU_fn_zcalloc, CTy.isVoid, CTy.unqual])
     (by
@@ -2961,7 +2961,7 @@ def zcalloc_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 def zcalloc_vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userExt : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
   (zcalloc_vcTermSpec hlib).toSafeSpec
 
 private theorem freePre_mono {m_clean m : Mem} {ptr : Val}
@@ -3024,7 +3024,7 @@ private theorem zcfreePost_drop {m_clean m m_after : Mem} {ptr ret : Val}
 
 def zcfree_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userExt : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
   heapBodySpec_to_vcCallSpec (prog_fns_zcfree hlib) rfl zcfree_params_simple
     (by simp [Zlib.Zutil.zutilTU_fn_zcfree, CTy.isVoid])
     (by
@@ -3047,7 +3047,7 @@ def zcfree_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 def zcfree_vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userExt : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
   (zcfree_vcTermSpec hlib).toSafeSpec
 
 private theorem zErrmsgReady_mono {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem}
@@ -3065,11 +3065,11 @@ private theorem zErrmsgReady_mono {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem
   have hsnb : sb ∉ bs := fun hm => by rw [h2 sb hm] at hsblk; cases hsblk
   refine ⟨sb, sblk, len, ?_, by rw [h3 sb hsnb]; exact hsblk, hsp, hsk, ?_⟩
   · rw [readVal_blocks_eq_same hbar_eq]; exact hrs
-  · rw [C99.Proof.VCGen.strlenAt_of_blocks_eq (h3 sb hsnb)]; exact hlen
+  · rw [VCGen.strlenAt_of_blocks_eq (h3 sb hsnb)]; exact hlen
 
 def zError_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
   funcBodySpec_to_vcCallSpec (prog_fns_zError hlib) rfl zError_params_simple
     (by intro h; simp [Zlib.Zutil.zutilTU_fn_zError, CTy.isVoid, CTy.unqual] at h)
     (by
@@ -3091,18 +3091,18 @@ def zError_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       rcases hcs with ⟨b', off', len', hpeq, hlen'⟩
       cases hpeq
       refine ⟨⟨sb, 0, len', rfl, ?_⟩, sb, sblk, rfl, ?_, hperm, hk⟩
-      · rw [C99.Proof.VCGen.strlenAt_of_blocks_eq (dropBlks_blocks_not_mem _ bs hsnb)]; exact hlen'
+      · rw [VCGen.strlenAt_of_blocks_eq (dropBlks_blocks_not_mem _ bs hsnb)]; exact hlen'
       · rw [dropBlks_blocks_not_mem _ bs hsnb]; exact hsblk)
     (zError_spec hlib)
 
 def zError_vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
   (zError_vcTermSpec hlib).toSafeSpec
 
 def zlibCompileFlags_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
   funcBodySpec_to_vcCallSpec (prog_fns_zlibCompileFlags hlib) rfl
     (fun _ hp => by cases hp)
     (by intro h; simp [Zlib.Zutil.zutilTU_fn_zlibCompileFlags, CTy.isVoid, CTy.unqual] at h)
@@ -3117,12 +3117,12 @@ def zlibCompileFlags_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 
 def zlibCompileFlags_vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
   (zlibCompileFlags_vcTermSpec hlib).toSafeSpec
 
 def compressBound_z_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
   funcBodySpec_to_vcCallSpec (prog_fns_compressBound_z hlib) rfl
     (fun p hp => by
       simp only [Zlib.Compress.compressTU_fn_compressBound_z, List.mem_singleton] at hp
@@ -3140,12 +3140,12 @@ def compressBound_z_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
 
 def compressBound_z_vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
   (compressBound_z_vcTermSpec hlib).toSafeSpec
 
 def compressBound_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
   funcBodySpec_to_vcCallSpec (prog_fns_compressBound hlib) rfl
     (fun p hp => by
       simp only [Zlib.Compress.compressTU_fn_compressBound, List.mem_singleton] at hp
@@ -3163,12 +3163,12 @@ def compressBound_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
 
 def compressBound_vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
   (compressBound_vcTermSpec hlib).toSafeSpec
 
 def adler32_combine__vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
   funcBodySpec_to_vcCallSpec (prog_fns_adler32_combine_ hlib) rfl
     (fun p hp => by
       simp only [Zlib.Adler32.adler32TU_fn_adler32_combine_, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -3185,12 +3185,12 @@ def adler32_combine__vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 
 def adler32_combine__vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
   (adler32_combine__vcTermSpec hlib).toSafeSpec
 
 def adler32_z_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
   funcBodySpec_to_vcCallSpec (prog_fns_adler32_z hlib) rfl
     (fun p hp => by
       simp only [Zlib.Adler32.adler32TU_fn_adler32_z, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -3213,12 +3213,12 @@ def adler32_z_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 def adler32_z_vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
   (adler32_z_vcTermSpec hlib).toSafeSpec
 
 def adler32_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
   funcBodySpec_to_vcCallSpec (prog_fns_adler32 hlib) rfl
     (fun p hp => by
       simp only [Zlib.Adler32.adler32TU_fn_adler32, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -3241,7 +3241,7 @@ def adler32_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 def adler32_vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
   (adler32_vcTermSpec hlib).toSafeSpec
 
 private theorem crcTableValid_mono {prog : Prog} {gEnv : Env} {m_clean m : Mem}
@@ -3302,7 +3302,7 @@ theorem crc32Pre_of_baseInv {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OS
 
 def crc32_z_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
   funcBodySpec_to_vcCallSpec (prog_fns_crc32_z hlib) rfl
     (fun p hp => by
       simp only [Zlib.Crc32.crc32TU_fn_crc32_z, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -3326,12 +3326,12 @@ def crc32_z_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 def crc32_z_vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
   (crc32_z_vcTermSpec hlib).toSafeSpec
 
 def crc32_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig ext :=
   funcBodySpec_to_vcCallSpec (prog_fns_crc32 hlib) rfl
     (fun p hp => by
       simp only [Zlib.Crc32.crc32TU_fn_crc32, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -3355,7 +3355,7 @@ def crc32_vcTermSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 
 def crc32_vcSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {ext : ExtHandler} (hlib : InitLibzProps prog gEnv m0 os0) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig ext :=
   (crc32_vcTermSpec hlib).toSafeSpec
 
 end Wave1Wrappers
@@ -3444,7 +3444,7 @@ def userCallback_inFunc_vcSpec
     {userExt : ExtHandler} (sym : String)
     (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK") (hnstd : Zlib.Spec.isStdLibcSym sym = false)
     (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) where
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) where
   sym := sym
   paramTys := [.ptr .void, .ptr (.ptr (.const_ (.int .u8)))]
   retTy := .int .u32
@@ -3645,7 +3645,7 @@ def userCallback_inFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, .ptr nb noff] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, .ptr nb noff] :=
-      (C99.Proof.VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
     refine SafeUntil.of_call_ext hd hnfn hsig hco' hnoub ?_
     intro ret m' os' he
     rw [hze] at he
@@ -3666,7 +3666,7 @@ def userCallback_inFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, .ptr nb noff] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, .ptr nb noff] :=
-      (C99.Proof.VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
     obtain ⟨ret0, m0', os0', hex0⟩ := hsafe.1 sym [op, .ptr nb noff] m os (by simpa using hbud) (Or.inl rfl)
     refine C99.Proof.WPTerm.of_call_ext hd hnfn hsig hco' ⟨ret0, m0', os0', by rw [hze]; exact hex0⟩ hnoub ?_
     intro ret m' os' he
@@ -3688,7 +3688,7 @@ def userCallback_outFunc_vcSpec
     {userExt : ExtHandler} (sym : String)
     (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK") (hnstd : Zlib.Spec.isStdLibcSym sym = false)
     (hsafe : Zlib.Spec.SafeUserCallbacks prog.tags m0 v owned userWrite userIn userExt) :
-    C99.Proof.VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) where
+    VCGen.CallSafeSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) where
   sym := sym
   paramTys := [.ptr .void, .ptr (.int .u8), .int .u32]
   retTy := .int .i32
@@ -3776,7 +3776,7 @@ def userCallback_outFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, buf, .int .u32 len] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, buf, .int .u32 len] :=
-      (C99.Proof.VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
     refine SafeUntil.of_call_ext hd hnfn hsig hco' hnoub ?_
     intro ret m' os' he
     rw [hze] at he
@@ -3795,7 +3795,7 @@ def userCallback_outFunc_vcSpec
       intro hub
       exact (hsafe.2 sym [op, buf, .int .u32 len] m os .ub hub).1 rfl
     have hco' : Sem.coerceCallArgs m ptys false argVals = some [op, buf, .int .u32 len] :=
-      (C99.Proof.VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+      (VCGen.Refines.coerceCallArgs_of_map_unqual hptys).trans hco
     obtain ⟨ret0, m0', os0', hex0⟩ :=
       hsafe.1 sym [op, buf, .int .u32 len] m os (by simpa using hbud_os) (Or.inr rfl)
     refine C99.Proof.WPTerm.of_call_ext hd hnfn hsig hco' ⟨ret0, m0', os0', by rw [hze]; exact hex0⟩ hnoub ?_

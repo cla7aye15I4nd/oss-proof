@@ -7,7 +7,7 @@ import Zlib.Proof.Inflate.Auxiliary
 
 namespace Zlib.Proof.InflateSyncCopy
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
   Zlib.Proof.InflateReset Zlib.Proof.InflateInit Zlib.Proof.InflateAux
 
 set_option maxRecDepth 200000

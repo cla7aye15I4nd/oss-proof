@@ -5,7 +5,7 @@ import Zlib.Proof.Gzwrite.Comp.ExitIn
 `gzw_cli_flushOut`: `GzCompFlushOut` keeps the concrete loop invariant `GzwCLI`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_readable_congr2 {m m' : Mem} {p : Val} {n : Nat} {bad : BlockId → Prop}
     (hfr : ∀ b, ¬ bad b → m'.blocks b = m.blocks b) (hp : ∀ b o, p = .ptr b o → ¬ bad b)

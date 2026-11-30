@@ -2,7 +2,7 @@ import Zlib.Proof.Inffast.Loop64Head
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inffast
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inffast
 
 theorem inffast_loop64_afterBody_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSState}
     (h : InitLibzAllProps prog gEnv m0_g os0_g) (userExt : ExtHandler)

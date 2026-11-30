@@ -18,7 +18,7 @@ Provides:
 
 namespace Zlib.Proof.Infback
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof
 open Zlib.Proof.Math.Inftrees Zlib.Proof.InftreesStage3
 
 /-! ## 1. Congruence, Disjoint Mutation, and Static Fixed Tables (`lenfix`, `distfix`) -/

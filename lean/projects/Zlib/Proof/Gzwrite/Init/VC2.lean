@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Init.VC1
 (`Zlib.Proof.GzwriteInitVC2`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem coerceCallArgs_malloc_u32_w (m : Mem) (w : BitVec IntKind.u32.bits) (t : CTy) :

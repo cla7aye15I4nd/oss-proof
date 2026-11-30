@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Avail.VC12
 /-! # `gz_avail`: `GzAvailAfterCopyVC` from the call / assignment segments (`Zlib.Proof.GzreadAvailWire`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Memory after the copy statement, relative to the entry memory `m` and the `got` slot `bid`. -/

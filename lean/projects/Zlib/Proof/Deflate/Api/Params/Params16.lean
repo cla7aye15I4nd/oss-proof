@@ -10,7 +10,7 @@ import Zlib.Proof.Deflate.Api.Params.Params15
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem dap_le_freed {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     (h : LocalEffect m m' os os' mr mb a f) (hf : ∀ b, ¬ f b) :

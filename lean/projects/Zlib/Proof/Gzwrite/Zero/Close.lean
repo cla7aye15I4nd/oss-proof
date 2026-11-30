@@ -10,7 +10,7 @@ Everything of `GzZeroResidual` except one loop iteration is proved here: the `gz
 and the loop exit.  One iteration is the named hypothesis `GzwZeroBodyHyp`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxHeartbeats 400000
 
 /-- One iteration of the `gz_zero` loop, from the loop invariant (given the step from the function entry to the

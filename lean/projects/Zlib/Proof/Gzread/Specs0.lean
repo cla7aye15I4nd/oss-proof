@@ -5,7 +5,7 @@ import Zlib.Proof.Inflate.Init2PostW
 (`Zlib.Proof.GzreadSpecs0`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 
 /-- The frozen `inflateInit2_` spec against `GzrInflateInit2PostW` (equivalent to `FrozenInflateInit2Post`). -/
 noncomputable def gzrI2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}

@@ -5,7 +5,7 @@ import Zlib.Proof.Gzwrite.Wr.Room
 (`Zlib.Proof.GzreadApiFread2`) -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
   Zlib.Proof.GzreadPub Zlib.Proof.GzwriteWr
 set_option maxRecDepth 200000
 

@@ -6,7 +6,7 @@ import Zlib.Proof.Deflate.Blocks.Slow.LmFacts
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- At slow entry the merged I2' (`… - match_available …`) bound, as the frozen pre's `dbN1_RestSlackO`
 gives it (`dbM1_slowEntryI2_holds`). -/

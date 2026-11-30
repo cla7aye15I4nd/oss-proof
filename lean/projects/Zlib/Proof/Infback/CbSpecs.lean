@@ -17,7 +17,7 @@ cell is an explicit hypothesis `hcell` (not implied by `SafeUserCallbacksIn`, se
 
 namespace Zlib.Proof.Infback
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Infback Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Infback Zlib.Proof Zlib.Proof.InfbackInit
 
 set_option maxRecDepth 200000
 
@@ -323,7 +323,7 @@ def ibOutCbSpec2
     (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
     (sym : String) (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : isStdLibcSym sym = false) :
-    C99.Proof.VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) where
+    VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) where
   sym := sym
   paramTys := [.ptr .void, .ptr (.int .u8), .int .u32]
   retTy := .int .i32
@@ -582,7 +582,7 @@ def ibInCbSpec2
     (hhas : (sb, .inflateBack) ∈ v.streams) (hown_st : owned ibw.stBid) (hheap : HeapStable userExt)
     (sym : String) (hnfn : prog.fns sym = none) (hnl : sym ≠ "LSEEK")
     (hnstd : isStdLibcSym sym = false) :
-    C99.Proof.VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) where
+    VCGen.CallSafeSpec prog zlibPointerConfig (zlibExt userExt) where
   sym := sym
   paramTys := [.ptr .void, .ptr u8ConstPtrTy]
   retTy := .int .u32

@@ -12,7 +12,7 @@ and its new value is not `-2`.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem dm_inv_setLastFlush {tags : TypeEnv} {gEnv : Env} {m1 m2 : Mem} {sb : BlockId}
     {soff : Int64} {dw : DeflateWitness} {lfN : Int}

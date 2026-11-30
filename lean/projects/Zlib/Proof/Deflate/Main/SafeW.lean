@@ -19,7 +19,7 @@ The slack and `pending_out` parts of `DMExtraRest` follow from `DeflatePre` (its
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- Narrowed `ZlibInv` bridge: `preImp`, `postImp`, the `last_flush` range, and M11. -/
 structure DeflateSafeOblW2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userWrite : BlockSet) :

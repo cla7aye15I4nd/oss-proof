@@ -8,7 +8,7 @@ import Zlib.Proof.Gzwrite.Init.Tail
 reduced to the `deflateInit2_` pre at the call and the VC of the rest of the block for every post. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The `ZLIB_VERSION` literal block. -/

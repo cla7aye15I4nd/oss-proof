@@ -9,7 +9,7 @@ import Zlib.Proof.Gzwrite.Preds
 closed except for the `gz_comp` spec parameter `C` (stated against `GzCompPostW`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Callee environment of `gz_vacate` with the corrected `gz_comp`. -/

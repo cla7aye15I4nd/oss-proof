@@ -8,7 +8,7 @@ to hold at every invariant state, which is false for `GzCompPost`'s `flush ≠ Z
 `GzCompLoopResX`: the loop residual with that exit clause. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzComp_loopX {prog : Prog} {gEnv : Env} {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none)

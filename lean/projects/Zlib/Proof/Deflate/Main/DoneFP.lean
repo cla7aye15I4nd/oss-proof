@@ -11,7 +11,7 @@ and through state-local steps (`DMLocal`, `dm_local_ctx`), and assembled into `F
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 /-- The stream facts for `flush_pending` at a memory `mA`. -/
 def DMFpCtx (prog : Prog) (mA : Mem) (sb : BlockId) (soff : Int64) (dw : DeflateWitness) : Prop :=

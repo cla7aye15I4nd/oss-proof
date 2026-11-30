@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Api.ZeroIf
 gone", across the `gz_zero` step by `GzwaZeroDropHyp` (a fact of `gz_zero`'s post the lower layer is asked for). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- `gz_zero` frees the blocks of the handle it drops from the witness. -/

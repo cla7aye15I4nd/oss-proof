@@ -11,7 +11,7 @@ import Zlib.Proof.Deflate.Api.Params.Params20
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- P2: `DapSymClause` at `deflateParams`' entry and at the exit of `deflate`. -/
 structure DapSymHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop where

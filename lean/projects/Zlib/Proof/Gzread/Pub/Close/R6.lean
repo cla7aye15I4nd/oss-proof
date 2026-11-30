@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Pub.Close.R5
 (`Zlib.Proof.GzreadPubCloseR6`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzrp_coerceCallArgs_inflateEnd {m : Mem} {sb : BlockId} {off : Int64} {t : CTy} :

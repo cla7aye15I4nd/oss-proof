@@ -12,7 +12,7 @@ Copies over the Lazy invariant of `TfbProPosRestObl` / `tfb_proPos_of_rest` (`Tr
 namespace Zlib.Proof.TreesFlushBlockLazy
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
@@ -55,7 +55,7 @@ theorem tfb_proPos_of_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.Math.Trees Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
@@ -127,7 +127,7 @@ theorem tfb_btPre_lit {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.Math.Trees
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
@@ -182,7 +182,7 @@ theorem tfb_btPre_dist {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.Math.Trees
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
@@ -288,7 +288,7 @@ theorem tfb_blPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
@@ -352,7 +352,7 @@ theorem tfb_proPosRest_of_tail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy

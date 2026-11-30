@@ -12,7 +12,7 @@ Hand-off: the per-case `ModeW` bridge (`ib_case_block`) and the `for (;;) switch
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem
+open C99 Machine C99.Sem
 
 set_option maxRecDepth 200000
 

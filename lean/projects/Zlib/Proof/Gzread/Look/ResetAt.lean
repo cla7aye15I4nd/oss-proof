@@ -6,7 +6,7 @@ import Zlib.Proof.Gzread.Avail.Trans
 from the memory relation of that segment (`Zlib.Proof.GzreadLookResetAt`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Memory relation from a state with witness `gw` to the state after the reset tail. -/

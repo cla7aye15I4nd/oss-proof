@@ -11,7 +11,7 @@ import Zlib.Proof.Deflate.Main.GapsP1
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 /-- Named gap (spec pass, block post): `block_done` only for `flush ∉ {Z_NO_FLUSH, Z_FINISH}`. -/
 def DMBlkDoneFlush (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=

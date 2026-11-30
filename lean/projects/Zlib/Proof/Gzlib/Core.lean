@@ -8,7 +8,7 @@ Proves `FrozenCallSpec`s for `gz_intmax`, `gz_error`, and `gz_reset`, plus share
 
 namespace Zlib.Proof.GzlibCore
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzlib Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzlib Zlib.Proof
 
 set_option maxRecDepth 200000
 
@@ -85,13 +85,13 @@ theorem readVal_i64_of_readIntField?_schema {tags : TypeEnv} {m : Mem} {b : Bloc
     obtain ⟨bv, rfl⟩ := hint; simp only [hrf, bind, Option.bind, Option.some.injEq] at hri; subst hri
     exact ⟨by simpa [IntKind.bits] using BitVec.le_toInt (x := bv), by simpa [IntKind.bits] using BitVec.toInt_lt (x := bv), by simpa using hrd⟩
 
-theorem _root_.C99.Proof.VCGen.StructAt.readIntField?_i64 {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
+theorem _root_.VCGen.StructAt.readIntField?_i64 {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
     {stTag fld : String} {fd : FieldDesc} {bv : BitVec 64} {z : Int} (hs : StructAt tags m b off schema reqRW vals)
     (hty : schema.ty = .structTy stTag := by rfl) (hf : schema.field? fld = some fd := by gz_schema_field_tac)
     (hv : vals fld = some (.int .i64 bv) := by vc_field_vals_tac) (hz : bv.toInt = z := by zlib_bv_val_tac) :
     readIntField? tags m (.ptr b off) stTag fld = some z := by subst hz; unfold readIntField?; rw [hs.readField?_eq hty hf hv]; rfl
 
-theorem _root_.C99.Proof.VCGen.StructAt.sub_vals {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {schema : StructSchema} {reqRW : Bool} {v1 v2 : FieldVals}
+theorem _root_.VCGen.StructAt.sub_vals {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {schema : StructSchema} {reqRW : Bool} {v1 v2 : FieldVals}
     (hs : StructAt tags m b off schema reqRW v1) (hsub : ∀ k v, v2 k = some v → v1 k = some v) : StructAt tags m b off schema reqRW v2 :=
   ⟨hs.layoutOK, hs.cell, fun f v hmem hv => hs.fields f v hmem (hsub f.name v hv)⟩
 
@@ -191,7 +191,7 @@ theorem allocAt_strLit_printfFmtOk {m : Mem} {bid : BlockId} (hle : m.nextBlock 
   exact ⟨str.utf8ByteSize, bs.map MemByte.byte, bs,
     strlenAt_allocAt_strLit hle base str hsz hnz, hrb, allConcreteBytes_map_byte bs, hnp⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.blocks_eq_of_isSome {m m' : Mem} {os os' : OSState}
+theorem _root_.VCGen.OSLocalEffect.blocks_eq_of_isSome {m m' : Mem} {os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     (heff : OSLocalEffect m m' os os' mr mb a f)
     {b : BlockId} (hs : (m.blocks b).isSome = true)
@@ -205,7 +205,7 @@ theorem encodeInt_i32_getD_byte (v : BitVec 32) {i : Nat} (hi : i < 4) :
   simp [Mem.encodeInt, List.getElem?_map, List.getElem?_range (show i < IntKind.i32.bytes from hi)]
 
 /-- A block written at offset 0 with an encoded `int` has its first 4 bytes concrete. -/
-theorem _root_.C99.Proof.VCGen.BlockWrittenAt.concrete_i32 {blk blk' : Block} {v : BitVec 32}
+theorem _root_.VCGen.BlockWrittenAt.concrete_i32 {blk blk' : Block} {v : BitVec 32}
     (h : BlockWrittenAt blk blk' 0 (Mem.encodeInt .i32 v)) : BytesConcrete blk' 4 := by
   intro i hi
   rw [h.2 i]
@@ -215,7 +215,7 @@ theorem _root_.C99.Proof.VCGen.BlockWrittenAt.concrete_i32 {blk blk' : Block} {v
   simp only [Nat.zero_le, true_and, hi, ↓reduceIte, Nat.sub_zero]
   exact encodeInt_i32_getD_byte v hi
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_malloc_ok {m m' : Mem} {os : OSState} {bid : BlockId} {blk : Block}
+theorem _root_.VCGen.OSLocalEffect.of_malloc_ok {m m' : Mem} {os : OSState} {bid : BlockId} {blk : Block}
     (hle : m.nextBlock ≤ m'.nextBlock) (hge : m.nextBlock ≤ bid) (hlt : bid < m'.nextBlock)
     (hnone : m.blocks bid = none) (hsome : m'.blocks bid = some blk) (hperm : blk.perm = .rw) (hkind : blk.kind = .heap)
     (hother : ∀ b, b ≠ bid → m'.blocks b = m.blocks b) :
@@ -231,7 +231,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_malloc_ok {m m' : Mem} {os : OSS
      · subst hbb; rw [hsome] at hbs; cases hbs; exact ⟨hge, hlt, Or.inr ⟨rfl, hkind, hperm⟩⟩
      · rw [hother b hbb, hbn] at hbs; cases hbs⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_free_heap {m m' : Mem} {os : OSState} {bid : BlockId} {blk : Block}
+theorem _root_.VCGen.OSLocalEffect.of_free_heap {m m' : Mem} {os : OSState} {bid : BlockId} {blk : Block}
     (hle : m.nextBlock ≤ m'.nextBlock) (hb : m.blocks bid = some blk) (hk : blk.kind = .heap)
     (hnone : m'.blocks bid = none) (hother : ∀ x, x ≠ bid → m'.blocks x = m.blocks x) :
     OSLocalEffect m m' os os [] (fun _ => False) (fun _ => False) (fun x => x = bid) :=
@@ -242,7 +242,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_free_heap {m m' : Mem} {os : OSS
    (fun b _ hb0 hm'n => if hbb : b = bid then Or.inl hbb else by rw [hother b hbb, hb0] at hm'n; cases hm'n),
    (fun b _ hbn hbs => if hbb : b = bid then by subst hbb; rw [hnone] at hbs; cases hbs else by rw [hother b hbb, hbn] at hbs; cases hbs)⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_errnoOnly_valid {m m' : Mem} {os os' : OSState}
+theorem _root_.VCGen.OSLocalEffect.of_errnoOnly_valid {m m' : Mem} {os os' : OSState}
     (herr_pre : ValidErrno m os) (heo : ErrnoOnlyPost m os m' os') :
     OSLocalEffect m m' os os' [] (fun _ => False) (fun _ => False) (fun _ => False) := by
   rcases heo with ⟨hos_eq, hle, hother, herr⟩; subst os'; obtain ⟨eblk0, he0, _⟩ := herr_pre
@@ -255,7 +255,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_errnoOnly_valid {m m' : Mem} {os
     (fun b _ hnone hsome => if hbe : b = os.errnoBlk then by subst hbe; rw [hnone] at he0; cases he0
       else by rw [hother b hbe, hnone] at hsome; cases hsome)⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.ranges_to_block1 {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {b : BlockId} {a f : BlockId → Prop}
+theorem _root_.VCGen.OSLocalEffect.ranges_to_block1 {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {b : BlockId} {a f : BlockId → Prop}
     (honly : ∀ r ∈ mr, r.1 = b) (heff : OSLocalEffect m m' os os' mr (fun _ => False) a f) :
     OSLocalEffect m m' os os' [] (fun x => x = b) a f := by
   rcases heff with ⟨hnext, herr, hbud, hstr, hpres, hmut, herrw, hfr, hdrop, hall⟩
@@ -270,7 +270,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.ranges_to_block1 {m m' : Mem} {os o
       ⟨e, h1, h2, fun hc _ hm => h3 hc (fun ⟨r, hr, hrx⟩ => hm (hrx.symm.trans (honly r hr))) id⟩,
     hfr, hdrop, hall⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.trans_clean {mInit m m' : Mem} {osInit os os' : OSState}
+theorem _root_.VCGen.OSLocalEffect.trans_clean {mInit m m' : Mem} {osInit os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb mb2 a a2 a' f : BlockId → Prop}
     (heff : OSLocalEffect mInit m osInit os mr mb a f) (hstep : OSLocalEffect m m' os os' [] mb2 a2 (fun _ => False))
     (hmb2 : ∀ x, (mInit.blocks x).isSome = true → mb2 x → False) (ha' : ∀ x, (a x ∨ a2 x) → a' x) :
@@ -292,7 +292,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.trans_clean {mInit m m' : Mem} {osI
     fun x blk hx hnone => (hdrop x blk hx hnone).elim (fun h => h.elim Or.inl fun h2 => False.elim h2.1) Or.inr,
     fun x blk hnone hsome => let ⟨h1, h2, hd⟩ := hall x blk hnone hsome; ⟨h1, h2, hd.imp id fun ⟨ha, hk, hp⟩ => ⟨ha' x (ha.imp And.left id), hk, hp⟩⟩⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.step_free_fresh {mInit m m' : Mem} {osInit os : OSState}
+theorem _root_.VCGen.OSLocalEffect.step_free_fresh {mInit m m' : Mem} {osInit os : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb a a' f : BlockId → Prop} {bid : BlockId}
     (heff : OSLocalEffect mInit m osInit os mr mb a f) (hnone : mInit.blocks bid = none)
     (hfree : OSLocalEffect m m' os os [] (fun _ => False) (fun _ => False) (fun x => x = bid))
@@ -317,31 +317,31 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.step_free_fresh {mInit m m' : Mem} 
     fun x blk hnone' hsome => let ⟨h1, h2, hd⟩ := hall x blk hnone' hsome
       ⟨h1, h2, hd.imp id fun ⟨ha, hk, hp⟩ => ⟨ha' x (ha.elim id False.elim), hk, hp⟩⟩⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.step_roExt_same {mInit m m' : Mem} {osInit os : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
+theorem _root_.VCGen.OSLocalEffect.step_roExt_same {mInit m m' : Mem} {osInit os : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     (heff : OSLocalEffect mInit m osInit os mr mb a f) (hro : ROExt m m') : OSLocalEffect mInit m' osInit os mr mb a f :=
   OSLocalEffect.trans_clean heff (OSLocalEffect.of_roExt (os := os) hro) (fun _ _ hf => hf) (fun _ h => h.elim id False.elim)
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.step_errnoOnly_valid {mInit m m' : Mem} {osInit os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
+theorem _root_.VCGen.OSLocalEffect.step_errnoOnly_valid {mInit m m' : Mem} {osInit os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     (heff : OSLocalEffect mInit m osInit os mr mb a f) (herr_pre : ValidErrno m os) (heo : ErrnoOnlyPost m os m' os') :
     OSLocalEffect mInit m' osInit os' mr mb a f :=
   OSLocalEffect.trans_clean heff (OSLocalEffect.of_errnoOnly_valid herr_pre heo) (fun _ _ hf => hf) (fun _ h => h.elim id False.elim)
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.step_fresh_block_mut {mInit m m' : Mem} {osInit os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop} {bb : BlockId}
+theorem _root_.VCGen.OSLocalEffect.step_fresh_block_mut {mInit m m' : Mem} {osInit os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop} {bb : BlockId}
     (heff : OSLocalEffect mInit m osInit os mr mb a f) (hbb_none : mInit.blocks bb = none)
     (hstep : OSLocalEffect m m' os os' [] (fun x => x = bb) (fun _ => False) (fun _ => False)) :
     OSLocalEffect mInit m' osInit os' mr mb a f :=
   OSLocalEffect.trans_clean heff hstep (fun x hx hxb => by subst hxb; simp [hbb_none] at hx) (fun _ h => h.elim id False.elim)
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_memMutRange_block {m m' : Mem} {os : OSState} {b : BlockId} {lo hi : Nat}
+theorem _root_.VCGen.OSLocalEffect.of_memMutRange_block {m m' : Mem} {os : OSState} {b : BlockId} {lo hi : Nat}
     (hmut : MemMutRange m m' b lo hi) (hblk : (m.blocks b).isSome = true) :
     OSLocalEffect m m' os os [] (fun x => x = b) (fun _ => False) (fun _ => False) :=
   OSLocalEffect.ranges_to_block1 (fun r hr => by rw [List.mem_singleton.mp hr]) (LocalEffect.of_memMutRange (os := os) hmut hblk).to_osLocalEffect
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.refl_mr (m : Mem) (os : OSState) (mr : List (BlockId × Nat × Nat)) :
+theorem _root_.VCGen.OSLocalEffect.refl_mr (m : Mem) (os : OSState) (mr : List (BlockId × Nat × Nat)) :
     OSLocalEffect m m os os mr (fun _ => False) (fun _ => False) (fun _ => False) :=
   (OSLocalEffect.refl m os).mono (fun _ _ h => False.elim (inMutRanges_nil _ _ h)) (fun _ h => False.elim (touchesBlock_nil _ h)) (fun _ h => h) (fun _ h => h)
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.post_drop_no_stack_freed {m_clean m m_after : Mem} {os os' : OSState}
+theorem _root_.VCGen.OSLocalEffect.post_drop_no_stack_freed {m_clean m m_after : Mem} {os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : OSLocalEffect m m_after os os' mr mb a f) :
     OSLocalEffect m_clean (dropBlks m_after bs) os os' mr mb a f :=
@@ -350,7 +350,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.post_drop_no_stack_freed {m_clean m
     obtain ⟨_, hfblk, hfk, _⟩ := h.2.2.2.2.2.2.2.1 x hfrx
     rw [hsblk] at hfblk; cases hfblk; rw [hsk] at hfk; cases hfk
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.to_stackPostPreserved_lib {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
+theorem _root_.VCGen.OSLocalEffect.to_stackPostPreserved_lib {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     (hlib : LibGlobalsOk prog gEnv m0 os0 m os) (heff : OSLocalEffect m m' os os' mr mb a f) (hstr : os'.strerrorBlk = os.strerrorBlk)
     (hno_stk : ∀ b blk, m.blocks b = some blk → blk.kind = .stack → ¬ TouchesBlock mr b ∧ ¬ mb b) :
@@ -362,7 +362,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.to_stackPostPreserved_lib {prog : P
     have heq := heff.2.2.2.2.1 b (by simp [hb]) hnt hnm hnf hne (fun _ => hstr)
     exact ⟨fun _ => heq.trans hb, blk, heq.trans hb, hk⟩⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.step_malloc_ok {mInit m m' : Mem} {osInit os : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
+theorem _root_.VCGen.OSLocalEffect.step_malloc_ok {mInit m m' : Mem} {osInit os : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     {bid : BlockId} {blk : Block} (heff : OSLocalEffect mInit m osInit os mr mb a f)
     (hle : m.nextBlock ≤ m'.nextBlock) (hge : m.nextBlock ≤ bid) (hlt : bid < m'.nextBlock)
     (hnone : m.blocks bid = none) (hsome : m'.blocks bid = some blk) (hperm : blk.perm = .rw) (hkind : blk.kind = .heap)
@@ -370,20 +370,20 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.step_malloc_ok {mInit m m' : Mem} {
     OSLocalEffect mInit m' osInit os mr mb (fun x => a x ∨ x = bid) f :=
   OSLocalEffect.trans_clean heff (OSLocalEffect.of_malloc_ok hle hge hlt hnone hsome hperm hkind hother) (fun _ _ hf => hf) (fun _ h => h)
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.step_range_mem {mInit m m' : Mem} {osInit os : OSState} {mr : List (BlockId × Nat × Nat)} {b : BlockId} {lo hi slo shi : Nat}
+theorem _root_.VCGen.OSLocalEffect.step_range_mem {mInit m m' : Mem} {osInit os : OSState} {mr : List (BlockId × Nat × Nat)} {b : BlockId} {lo hi slo shi : Nat}
     {a f : BlockId → Prop} (heff : OSLocalEffect mInit m osInit os mr (fun _ => False) a f)
     (hmut : MemMutRange m m' b slo shi) (hsome : (m.blocks b).isSome = true) (hmem : (b, lo, hi) ∈ mr) (hlo : lo ≤ slo) (hhi : shi ≤ hi) :
     OSLocalEffect mInit m' osInit os mr (fun _ => False) a f :=
   heff.step_memMutRange_gen hmut hsome
     (Or.inr (Or.inr ⟨⟨(b, lo, hi), hmem, rfl⟩, fun i h1 h2 => ⟨(b, lo, hi), hmem, rfl, by dsimp only; omega, by dsimp only; omega⟩⟩))
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.step_range_in {mInit m m' : Mem} {osInit os : OSState} {b : BlockId} {lo hi slo shi : Nat} {a f : BlockId → Prop}
+theorem _root_.VCGen.OSLocalEffect.step_range_in {mInit m m' : Mem} {osInit os : OSState} {b : BlockId} {lo hi slo shi : Nat} {a f : BlockId → Prop}
     (heff : OSLocalEffect mInit m osInit os [(b, lo, hi)] (fun _ => False) a f) (hmut : MemMutRange m m' b slo shi)
     (hsome : (m.blocks b).isSome = true) (hlo : lo ≤ slo) (hhi : shi ≤ hi) :
     OSLocalEffect mInit m' osInit os [(b, lo, hi)] (fun _ => False) a f :=
   OSLocalEffect.step_range_mem heff hmut hsome (.head _) hlo hhi
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.trans_subrange_free {mInit m m' : Mem} {osInit os : OSState} {mr1 mr2 mr' : List (BlockId × Nat × Nat)} {f2 : BlockId → Prop}
+theorem _root_.VCGen.OSLocalEffect.trans_subrange_free {mInit m m' : Mem} {osInit os : OSState} {mr1 mr2 mr' : List (BlockId × Nat × Nat)} {f2 : BlockId → Prop}
     (heff1 : OSLocalEffect mInit m osInit os mr1 (fun _ => False) (fun _ => False) (fun _ => False))
     (heff2 : OSLocalEffect m m' os os mr2 (fun _ => False) (fun _ => False) f2)
     (hsub1 : ∀ r ∈ mr1, ∃ r' ∈ mr', r'.1 = r.1 ∧ r'.2.1 ≤ r.2.1 ∧ r.2.2 ≤ r'.2.2)
@@ -414,7 +414,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.trans_subrange_free {mInit m m' : M
     fun x blk hx hnone => (hdrop x blk hx hnone).imp (hf_iff x).mp id,
     fun x blk hnone hsome => let ⟨h1, h2, hd⟩ := hall x blk hnone hsome; ⟨h1, h2, hd.imp id fun ⟨ha, _, _⟩ => False.elim (ha.elim And.left id)⟩⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.to_stackPostPreserved_empty {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
+theorem _root_.VCGen.OSLocalEffect.to_stackPostPreserved_empty {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     (heff : OSLocalEffect m m' os os' mr mb a f) (hstr : os'.strerrorBlk = os.strerrorBlk)
     (herr_nonstk : ∀ blk, m.blocks os.errnoBlk = some blk → blk.kind ≠ .stack)
     (hno_stk : ∀ b blk, m.blocks b = some blk → blk.kind = .stack → ¬ TouchesBlock mr b ∧ ¬ mb b) :
@@ -425,7 +425,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.to_stackPostPreserved_empty {m m' :
     have heq := heff.2.2.2.2.1 b (by simp [hb]) hnt hnm hnf (fun heq => herr_nonstk blk (heq ▸ hb) hk) (fun _ => hstr)
     exact ⟨fun _ => heq.trans hb, blk, heq.trans hb, hk⟩⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.to_framePreserved_no_errno {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
+theorem _root_.VCGen.OSLocalEffect.to_framePreserved_no_errno {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     {allowed : BlockSet} (heff : OSLocalEffect m m' os os' mr mb a f) (herr_eq : m'.blocks os.errnoBlk = m.blocks os.errnoBlk)
     (hstr_eq : os'.strerrorBlk = os.strerrorBlk)
     (hpre : ∀ b, (m.blocks b).isSome = true → ¬ allowed b → ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ f b)
@@ -435,7 +435,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.to_framePreserved_no_errno {m m' : 
     else let ⟨h1, h2, h3⟩ := hpre b hs hna; heff.2.2.2.2.1 b hs h1 h2 h3 hbe (fun _ => hstr_eq),
    fun b blk hnone hsome hna => (heff.2.2.2.2.2.2.2.2.2 b blk hnone hsome).2.2.elim id fun ⟨ha, _⟩ => False.elim (hall b (by simp [hnone]) hna ha)⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.congr_freed {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f1 f2 : BlockId → Prop}
+theorem _root_.VCGen.OSLocalEffect.congr_freed {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb a f1 f2 : BlockId → Prop}
     (hiff : ∀ x, f1 x ↔ f2 x) (heff : OSLocalEffect m m' os os' mr mb a f1) : OSLocalEffect m m' os os' mr mb a f2 := by
   rcases heff with ⟨hn, he, hb, hs, hp, hm, hew, hfr, hdr, hal⟩
   exact ⟨hn, he, hb, hs, fun b h1 h2 h3 h4 => hp b h1 h2 h3 (mt (hiff b).mp h4),
@@ -443,7 +443,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.congr_freed {m m' : Mem} {os os' : 
     fun eblk h1 h2 => hew eblk h1 (mt (hiff _).mp h2), fun b h2 => hfr b ((hiff b).mpr h2),
     fun b blk h1 h2 => (hdr b blk h1 h2).imp (hiff b).mp id, hal⟩
 
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_snprintf_ok {m m' : Mem} {os : OSState} {bb : BlockId} {ob : Int64} {sz : BitVec 64} {outBytes : List UInt8}
+theorem _root_.VCGen.OSLocalEffect.of_snprintf_ok {m m' : Mem} {os : OSState} {bb : BlockId} {ob : Int64} {sz : BitVec 64} {outBytes : List UInt8}
     (herr_pre : ValidErrno m os) (hbb_some : (m.blocks bb).isSome = true) (hbb_ne_err : bb ≠ os.errnoBlk)
     (hle : m.nextBlock ≤ m'.nextBlock) (hother : ∀ x, x ≠ bb → x ≠ os.errnoBlk → m'.blocks x = m.blocks x)
     (herr_m : ∀ eblk, m.blocks os.errnoBlk = some eblk →
@@ -467,7 +467,7 @@ theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_snprintf_ok {m m' : Mem} {os : O
       else if hbb : b = bb then by subst hbb; rw [hnone] at hbb_some; cases hbb_some
       else by rw [hother b hbb hbe, hnone] at hsome; cases hsome)⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_stackPostPreserved {m_clean m m_after : Mem} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.drop_stackPostPreserved {m_clean m m_after : Mem} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hstk' : StackPostPreserved m m_after (fun _ => False)) :
     StackPostPreserved m_clean (dropBlks m_after bs) (fun _ => False) :=
   ⟨Nat.le_trans hslot.next_le hstk'.1, fun b blk hb hk =>
@@ -475,7 +475,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_stackPostPreserved {m_clean m m
     let hb_a := (hstk'.2 b blk ((hslot.agree b hb_not).trans hb) hk).1 id
     ⟨fun _ => (dropBlks_blocks_not_mem _ _ hb_not).trans hb_a, blk, (dropBlks_blocks_not_mem _ _ hb_not).trans hb_a, hk⟩⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_framePreserved {m_clean m m_after : Mem} {bs : List BlockId} {allowed : BlockSet}
+theorem _root_.VCGen.StackSlotExt.drop_framePreserved {m_clean m m_after : Mem} {bs : List BlockId} {allowed : BlockSet}
     (hslot : StackSlotExt bs m_clean m) (hfp : FramePreserved m m_after allowed) :
     FramePreserved m_clean (dropBlks m_after bs) allowed :=
   ⟨fun b hs hna => let hb_not := hslot.not_mem_of_some (Option.isSome_iff_exists.mp hs).choose_spec
@@ -483,12 +483,12 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_framePreserved {m_clean m m_aft
    fun b blk hnone_c hsome_d hna => if hbs : b ∈ bs then by rw [dropBlks_blocks_mem _ _ hbs] at hsome_d; cases hsome_d
     else by rw [dropBlks_blocks_not_mem _ _ hbs] at hsome_d; exact hfp.2 b blk ((hslot.agree b hbs).trans hnone_c) hsome_d hna⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.mono_gzStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem} {bs : List BlockId} {gw : GzWitness}
+theorem _root_.VCGen.StackSlotExt.mono_gzStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem} {bs : List BlockId} {gw : GzWitness}
     (hslot : StackSlotExt bs m_clean m) (hi : GzStateInv tags gEnv m_clean gw) : GzStateInv tags gEnv m gw :=
   GzStateInv.congr_blocks (fun b hb => hslot.agree b (hslot.not_mem_of_some (hi.owned_heap b hb).choose_spec.1))
     (fun b _ hbm _ _ => hslot.agree b (hslot.not_mem_of_some hbm)) hi
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_gzStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m m_after : Mem} {bs : List BlockId} {gw : GzWitness}
+theorem _root_.VCGen.StackSlotExt.drop_gzStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m m_after : Mem} {bs : List BlockId} {gw : GzWitness}
     (hslot : StackSlotExt bs m_clean m) (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
     (hi : GzStateInv tags gEnv m_after gw) : GzStateInv tags gEnv (dropBlks m_after bs) gw :=
   GzStateInv.congr_blocks

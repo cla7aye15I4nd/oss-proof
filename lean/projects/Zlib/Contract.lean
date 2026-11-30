@@ -5,12 +5,12 @@ import C99.Spec
 # Safety-Only Memory and Ownership Predicates (`Zlib.Contract`)
 
 Lightweight separation, buffer-bounds, alignment, C-string, stream-lifecycle,
-and heap-frame predicates over `C99.Mem` shared by all Verus-style `libz` contracts.
+and heap-frame predicates over `Machine.Mem` shared by all Verus-style `libz` contracts.
 -/
 
 namespace Zlib.Spec
 
-open C99
+open C99 Machine
 
 export C99.Spec (
   BlockSet DisjointSets PtrBlock ZeroPtr PtrDisjoint DisjointFrom writes Readable Writable

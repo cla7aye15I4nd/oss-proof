@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Avail.VC7
 /-! # `gz_avail`: the byte-copy `do`-`while` loop against `gzAvailCopyInv` (`Zlib.Proof.GzreadAvailVC8`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzAvail_regs_inj {A A' Q Q' : Nat} {b b' : BlockId} {n1 n2 q1 q2 p1 p2 : CTy} {r1 r2 : RegEnv}

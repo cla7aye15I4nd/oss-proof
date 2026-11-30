@@ -6,7 +6,7 @@ import Zlib.Proof.Gzread.Look.Init2Pre
 /-! # `gzclose_r` semantics: the whole chain `GzrpCloseRSem` (`Zlib.Proof.GzreadPubCloseR14`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzrp_disj {l1 l2 : List BlockId} (h : (l1 ++ l2).Nodup) {a : BlockId}
@@ -43,7 +43,7 @@ theorem gzrp_readInt_of_rf {tags : TypeEnv} {m : Mem} {p : Val} {st fld : String
 /-- `gzclose_r`'s semantic chain, for any `free` / `close` contracts with the libc pre/posts. -/
 theorem gzrp_closeR_sem {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {userExt : ExtHandler} {userWrite : BlockSet} (hi : FrozenInflateExportSpecs prog gEnv m0 os0 userWrite userExt)
-    {cf cc : CallContract} (hpref : cf.pre = C99.Proof.VCGen.FreePre) (hprec : cc.pre = ClosePre) :
+    {cf cc : CallContract} (hpref : cf.pre = VCGen.FreePre) (hprec : cc.pre = ClosePre) :
     GzrpCloseRSem prog gEnv m0 os0 hi.inflateEnd.spec.toCallContract cf cc := by
   intro m os v owned gw hInv hhas hgw hmode
   obtain ⟨_, _, gw0, _, _, _, _, _, _, _, _, hb0, hi0, _, hfresh0⟩ := hInv.lookup_gz hhas

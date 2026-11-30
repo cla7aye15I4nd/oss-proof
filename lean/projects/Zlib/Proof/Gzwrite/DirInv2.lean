@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.DirInv
 /-! # Direct-mode invariant: the stores, the `write` pre, arithmetic (`Zlib.Proof.GzwriteDirInv2`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem bv32_ofNat_sub_ofInt {a k : Nat} (ha : a < 2 ^ 32) (hk : k ≤ a) {wb : BitVec 32} (hw : wb.toInt = (k : Int)) :
     BitVec.ofNat 32 a - BitVec.ofInt 32 wb.toInt = BitVec.ofNat 32 (a - k) := by

@@ -8,7 +8,7 @@ import Zlib.Proof.Gzwrite.Wr.SmallP
 `gzww_large_s2 hl1 HBL : GzwwLargeS2Hyp`; remaining: `HBL : GzwwLargeBodyHyp` (one loop iteration). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzww_structAt_readField {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}

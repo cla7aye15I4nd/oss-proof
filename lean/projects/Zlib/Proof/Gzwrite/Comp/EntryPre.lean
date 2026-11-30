@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Comp.Spec
 The `checkWriteIn` clause sits under `0 < size`, so it is vacuous when `size = 0`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem GzStateInvBase.checkWriteIn_of_size0 {tP cX : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
     (h : GzStateInvBase tP cX false tags gEnv m gw)

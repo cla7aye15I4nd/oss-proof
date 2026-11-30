@@ -13,7 +13,7 @@ closed `deflate_huff` spec.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem fillWindowPost2_drop {prog : Prog} {gEnv : Env} {m0 m_clean m m_after : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}

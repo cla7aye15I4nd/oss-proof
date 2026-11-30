@@ -12,7 +12,7 @@ client-visible state, so the contract view type is the default, `Unit`.
 
 namespace Example.Bytes
 
-open C99
+open C99 Machine
 
 c_spec_lib C99.Spec
 c_spec_pred filled [m'] := Example.Spec.Filled

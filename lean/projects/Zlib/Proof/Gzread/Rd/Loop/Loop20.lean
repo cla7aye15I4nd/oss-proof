@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Rd.Loop.Loop19
 /-! # `gz_read` loop: composition of two step posts with extra sets (`Zlib.Proof.GzreadRdLoop20`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzrd_frozenStep_trans {c1 c2 : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

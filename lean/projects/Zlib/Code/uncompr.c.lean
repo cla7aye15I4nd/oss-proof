@@ -7,7 +7,7 @@ import Zlib.Code.«abi.h»
 
 namespace Zlib.Uncompr
 
-open C99 Zlib.Spec
+open C99 Machine Zlib.Spec
 
 c_tu_begin uncomprTU "uncompr.c"
 

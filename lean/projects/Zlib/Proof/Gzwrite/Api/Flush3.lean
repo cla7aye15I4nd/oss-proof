@@ -8,7 +8,7 @@ Against a coherent `gz_zero` spec `Zc` (post `GzwriteWr.GzZeroPostC`, finding W1
 step from the entry witness. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Statements 7.. of the annotated `gzflush` body. -/

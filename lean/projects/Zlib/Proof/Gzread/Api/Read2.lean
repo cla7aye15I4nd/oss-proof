@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Rd.Loop.Loop49
 (`Zlib.Proof.GzreadApiRead2`) -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 theorem gzra_strLit_alloc {s : String} (hnonnul : ∀ i < s.utf8ByteSize, (s.toUTF8[i]?).getD 0 ≠ 0)

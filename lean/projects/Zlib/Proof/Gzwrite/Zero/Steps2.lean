@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Zero.Steps
 /-! # `gz_zero`: stores into `strm` / `x.pos` / `skip` keep `GzwZB` (`Zlib.Proof.GzwriteZeroSteps2`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 private theorem gzw_mem_list4 {fld : String} (hm : fld ∈ (["want", "direct", "level", "strategy"] : List String)) :
     fld = "want" ∨ fld = "direct" ∨ fld = "level" ∨ fld = "strategy" := by

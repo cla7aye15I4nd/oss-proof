@@ -9,7 +9,7 @@ first (coherent `gz_comp` step, `checkWriteIn` restored by `gzwa_comp_inv5`); on
 step `m → m5` with `avail_in = 0`, `size`, `skip`, `x.pos` as before. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteApi
 set_option maxRecDepth 200000
 

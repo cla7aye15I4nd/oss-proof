@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Rd.Loop.Loop22
 /-! # `gz_read` loop: measure facts (phase, decrease over a `gz_fetch` back edge) (`Zlib.Proof.GzreadRdLoop23`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzrdReadMeas_eq (prog : Prog) (gz : BlockId) (buf : Val) (len : BitVec 64) (got err : Val) (stk : Env)

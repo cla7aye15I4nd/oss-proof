@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Init.DeflOk
 /-! # `gz_comp` with the direct-mode branch closed (`Zlib.Proof.GzwriteCompMainC3`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- What remains of `gz_comp`: the `deflateReset` path and the compressed loop (`direct = 0`). -/
 def GzwCompMainHyp3 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)

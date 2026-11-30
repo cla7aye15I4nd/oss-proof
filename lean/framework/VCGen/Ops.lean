@@ -1,15 +1,15 @@
 import C99.Proof.WP
 
 /-!
-# Pure Symbolic Operators and Framed Memory Algebra (`C99.Proof.VCGen.Ops`)
+# Pure Symbolic Operators and Framed Memory Algebra (`VCGen.Ops`)
 
 Verus-inspired pure operator evaluation and framed buffer/struct algebra
-over `C99.Sem` and `C99.Mem`. 100% zlib-agnostic.
+over `C99.Sem` and `Machine.Mem`. 100% zlib-agnostic.
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 /-! ## Pure Integer, Truthiness, Cast, and Pointer Operations -/
 
@@ -1187,4 +1187,4 @@ theorem printfFmtOk_of_blocks_eq {m1 m2 : Mem} {bf : BlockId} {of_ : Int64}
   · unfold Mem.readBytes at hr ⊢
     rwa [heq]
 
-end C99.Proof.VCGen
+end VCGen

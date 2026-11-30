@@ -8,7 +8,7 @@ The fast path needs `skip = 0` (then `x.pos + 1 + skip ≤ GZ_OFF_MAX` follows f
 invariant clause `skip ≠ 0 → x.have = 0` (`GzraSkipHaveClause`, the one named invariant-gap hypothesis). -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
   Zlib.Proof.GzreadPub
 set_option maxRecDepth 200000
 

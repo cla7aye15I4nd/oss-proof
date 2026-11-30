@@ -11,7 +11,7 @@ replacing the final memory by one with the same blocks.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem dm_readable_congr {m1 m2 : Mem} {p : Val} {n : Nat} (hb : ∀ b, m2.blocks b = m1.blocks b)
     (h : Readable m1 p n) : Readable m2 p n := by

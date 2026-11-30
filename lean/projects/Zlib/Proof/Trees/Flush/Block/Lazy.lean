@@ -13,7 +13,7 @@ post whenever the frozen pre held (`trFlushBlock_frozen_of_lazy`, via `deflateSt
 
 namespace Zlib.Proof.TreesFlushBlockLazy
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
 
 /-- `_tr_flush_block`, Lazy content contract. -/
 noncomputable def trFlushBlockSpecLazyC {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

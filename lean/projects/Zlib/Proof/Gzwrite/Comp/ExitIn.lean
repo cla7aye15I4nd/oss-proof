@@ -9,7 +9,7 @@ input clause at the loop entry, and the invariant's `next_in` / `avail_in` relat
 state (input is only consumed from the front). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_cl_exitIn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
     GzwCLExitInHyp prog gEnv m0 os0 := by

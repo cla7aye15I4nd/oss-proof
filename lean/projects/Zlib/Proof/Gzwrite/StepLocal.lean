@@ -6,7 +6,7 @@ A footprint effect on owned blocks (stores into `gz_state`, a `memset` of the `i
 re-established at the end is a frozen step post; the identity step is one. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_frozenStep_local {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {c c' : Bool}
     {m m1 : Mem} {os : OSState} {gw : GzWitness}

@@ -21,7 +21,7 @@ over `GzZeroPostC`. Neither post constrains `next_in` beyond the `2 * size` work
 `gzw_comp0Rest` is `GzwaComp0RestHyp` with `GzCompPostC2R` in place of `GzCompPostC2`. -/
 
 namespace Zlib.Proof.Gzwrite
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 theorem gzw_initPostC_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {gz : BlockId} {rv : Val} {m' : Mem} {os' : OSState}

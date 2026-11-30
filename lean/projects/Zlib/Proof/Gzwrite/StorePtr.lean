@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Vacate.VC2
 /-! # `p->fld += n` for a byte-pointer struct field and a nonnegative `int` (`Zlib.Proof.GzwriteStorePtr`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem vcBinary_ptr_add_byte_i32 {tags : TypeEnv} {m : Mem} {b : BlockId} {xOff k : Nat} {n : BitVec 32}
     {blk : Block} {el : CTy} (hn : n.toInt = (k : Int)) (hel : max 1 (sizeofTy tags el) = 1)

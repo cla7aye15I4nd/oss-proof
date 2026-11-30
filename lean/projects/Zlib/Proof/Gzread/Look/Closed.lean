@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.Top.Top20
 /-! # `gz_look`: the closed spec (callee parameters only) (`Zlib.Proof.GzreadLookClosed`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzr_lookInitObl10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

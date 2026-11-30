@@ -11,7 +11,7 @@ import Zlib.Proof.Deflate.Api.Params.Params22
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateApi
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateApi
   Zlib.Proof.GzlibCore
 
 set_option maxRecDepth 200000

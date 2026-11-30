@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Comp.DirWrite
 (`Zlib.Proof.GzwriteCompFlushIf`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem vcBinary_i32_cmpne_w {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {op : BinOp}

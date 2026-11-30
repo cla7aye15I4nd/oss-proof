@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Vacate.VC2
 /-! # Byte-pointer difference and `long`/`int` comparison VC lemmas (`Zlib.Proof.GzwritePtrArith`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof.GzlibCore
 
 theorem vcBinary_ptr_sub_byte {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {b : BlockId} {o1 o2 : Nat}
     {blk : Block} {el1 el2 : CTy} (hel : max 1 (sizeofTy tags el1) = 1) (hb : m.blocks b = some blk)

@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.StoreU32
 (`Zlib.Proof.GzwriteZeroComp`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem ofIntCast_i32_val_w (r : BitVec 32) : Sem.ofIntCast .i32 (valIntNum .i32 r) = .int .i32 r := by

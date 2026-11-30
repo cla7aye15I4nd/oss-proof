@@ -9,7 +9,7 @@ TYPEDO;`, 18 `LOAD();`, 19 `in = have;`, 20 `out = left;`, 21 `ret = Z_OK;`.
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 def ifStAssignA : AnnStmt :=
   .expr (CExpr.assign AssignOp.eq (CExpr.var "state")
@@ -54,7 +54,7 @@ theorem vc_if_state_assign {prog : Prog} {strict : Bool} {contracts : ContractEn
 end Zlib.Proof.InflateMain
 
 namespace Zlib.Proof.InflateMain
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 theorem ifr_bind {v : Val} {K : Val → Prop} (h : K v) : vcBindVal v K := by
   cases v <;> first | exact h | (intro x hx; subst hx; exact h)

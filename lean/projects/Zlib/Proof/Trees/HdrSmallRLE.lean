@@ -239,7 +239,7 @@ theorem dum_S11 {F len : Nat → Nat} {M N D : Nat} (hN : N ≤ M) (hdo : TreesH
 /-! ## The residual facts -/
 
 section RLEF
-variable {pblk : C99.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
+variable {pblk : Machine.Block} {litBuf n maxL maxD hdr : Nat} {lLen dLen : Nat → Nat}
 
 set_option maxHeartbeats 1000000 in
 theorem rlefacts_vOf {DL DD : Nat} (hmaxL1 : 256 ≤ maxL) (hmaxL2 : maxL ≤ 285) (hmaxD2 : maxD ≤ 29)

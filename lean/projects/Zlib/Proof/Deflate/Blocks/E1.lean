@@ -13,7 +13,7 @@ from `262 ≤ lookahead` and `strstart + lookahead ≤ window_size ≤ ...`), so
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem dbE1_midHW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} : dbP2_MidHW prog gEnv m0 os0 := by
   intro s0 n r m os stBid hl1 hmid

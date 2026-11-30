@@ -7,7 +7,7 @@ import Zlib.Code.«abi.h»
 
 namespace Zlib.Gzlib
 
-open C99 Zlib.Spec
+open C99 Machine Zlib.Spec
 
 c_tu_begin gzlibTU "gzlib.c"
 

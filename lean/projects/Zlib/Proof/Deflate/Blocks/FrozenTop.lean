@@ -13,7 +13,7 @@ the frozen `dbN1_FastPreOld`.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- The local loop precondition implies the frozen one (slack and `last_flush` from `DeflateBlockLoopExtra`). -/
 theorem dbD1_frozen_of_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

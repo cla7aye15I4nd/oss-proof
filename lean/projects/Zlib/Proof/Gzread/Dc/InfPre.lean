@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Look.Init2Pre
 /-! # `gz_decomp` (c): the `inflate` precondition at the call (`Zlib.Proof.GzreadDcInfPre`) -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

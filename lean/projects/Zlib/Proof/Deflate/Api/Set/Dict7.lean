@@ -10,7 +10,7 @@ import Zlib.Proof.Deflate.Api.Set.Dict6
 
 namespace Zlib.Proof.DeflateApi
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 variable {L1 L2 : LoopAnn}
 

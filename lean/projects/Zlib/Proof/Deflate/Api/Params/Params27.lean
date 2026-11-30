@@ -10,7 +10,7 @@ parameter `fd`, `DapSymHyp` (P2) and the `ZlibInv` bridge `DapSafeObl`.  All bod
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- `deflateParams` against the frozen `DeflateParamsPre` / `FrozenDeflateParamsPost`. -/
 noncomputable def deflateParamsSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

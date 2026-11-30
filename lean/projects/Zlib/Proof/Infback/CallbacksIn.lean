@@ -10,7 +10,7 @@ definitions (no parallel copy).
 
 namespace Zlib.Proof.Infback
 
-open C99 C99.Sem Zlib.Spec
+open C99 Machine C99.Sem Zlib.Spec
 
 abbrev SafeUserCallbacksIn (tags : TypeEnv) (m0 : Mem) (v : ClientView)
     (owned userWrite userIn : BlockSet) (userExt : ExtHandler) : Prop :=

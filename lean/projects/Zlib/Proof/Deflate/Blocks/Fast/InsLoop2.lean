@@ -18,7 +18,7 @@ iteration, i.e. the exact memory effect of `strstart++; INSERT_STRING; --match_l
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
 
 set_option maxRecDepth 200000
@@ -311,7 +311,7 @@ def dbB3_EntryObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :
     FastAfterLm prog gEnv m0 os0 s0 n r m4 os stBid pbufBid ml ss ms look mlz sn se litBuf oldL oldD →
     FastArmMid prog m4 m6 stBid pbufBid ml ss ms look sn litBuf oldL oldD →
     ml ≤ mlz → 3 ≤ look - ml →
-    ∃ sblk : C99.Block, m6.blocks stBid = some sblk ∧ sblk.perm = .rw ∧ 5968 ≤ sblk.size ∧
+    ∃ sblk : Machine.Block, m6.blocks stBid = some sblk ∧ sblk.perm = .rw ∧ 5968 ≤ sblk.size ∧
       sblk.baseAddr.toNat % 8 = 0 ∧
       Sem.readVal prog.tags m6 stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ml)) ∧
       Sem.readVal prog.tags m6 stBid (Int64.ofNat 172) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 ss)) ∧

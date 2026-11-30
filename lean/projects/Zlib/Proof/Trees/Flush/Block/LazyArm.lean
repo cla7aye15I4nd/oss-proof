@@ -11,7 +11,7 @@ Copies over the Lazy invariant of `TfbProPosObl` / `tfb_hpro` (`TreesFlushBlockP
 namespace Zlib.Proof.TreesFlushBlockLazy
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 local macro "vc_steps" : tactic => `(tactic| (
   vc_unfold_to_loop
@@ -69,7 +69,7 @@ theorem tfb_hpro {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
@@ -232,7 +232,7 @@ theorem tfb_armDone_bs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 local macro "vc_steps" : tactic => `(tactic| (
   vc_unfold_to_loop
@@ -347,7 +347,7 @@ theorem tfb_arm_neg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
 

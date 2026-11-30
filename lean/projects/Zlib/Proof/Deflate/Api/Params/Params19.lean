@@ -10,7 +10,7 @@ import Zlib.Proof.Deflate.Api.Params.Params18
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem dap_mid_basics {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m mc m1 : Mem} {os : OSState} {sb : BlockId} {soff : Int64} {lv st lv' : BitVec IntKind.i32.bits}

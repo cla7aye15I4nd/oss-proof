@@ -9,7 +9,7 @@ import Zlib.Proof.Gzwrite.Api.Flush4
 coherent write step from the entry state, the rest implication and an `int` value of `ret`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzwaCloseWRegsR (gz : BlockId) (rv : Val) : RegEnv :=

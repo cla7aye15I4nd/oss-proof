@@ -9,7 +9,7 @@ import Zlib.Proof.Gzwrite.Api.Base
 `GzwaCloseWTailHyp` (`gz_zero` under `skip`, `gz_comp(state, Z_FINISH)`, the frees, `deflateEnd`, `close`). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- An effect-free return of `gzclose_w` meets its frozen post when the handle block (if any) is live. -/

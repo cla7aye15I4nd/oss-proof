@@ -6,7 +6,7 @@ import Zlib.Proof.Deflate.Reset.KeepVC
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
@@ -399,7 +399,7 @@ end Zlib.Proof
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- `deflateResetKeepSpec`, given the remaining body obligation `RKSeg2`. -/
 noncomputable def deflateResetKeepSpecOfSeg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

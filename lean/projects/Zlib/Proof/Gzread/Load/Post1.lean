@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Load.VC18
 /-! # `gz_load` exit posts: helpers (`Zlib.Proof.GzreadLoadPost1`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem block_eq_of_meta_bytes {blk blk' : Block} (hm : BlockMetaEq blk blk') (hb : ∀ i, blk'.bytes i = blk.bytes i) :

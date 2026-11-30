@@ -1,4 +1,4 @@
-import C99.Proof.StructAt
+import VCGen.StructAt
 import Zlib.Proof.Core.ProgLookupAll
 
 /-!
@@ -13,7 +13,7 @@ embedded-struct projections for all 11 zlib structs plus `codeCTy`:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen
+open C99 Machine C99.Sem C99.Proof VCGen
 
 private theorem forall_mem_cons {α : Type _} {P : α → Prop} {x : α} {xs : List α}
     (hx : P x) (hxs : ∀ y ∈ xs, P y) : ∀ y ∈ x :: xs, P y := by

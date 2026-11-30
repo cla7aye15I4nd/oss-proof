@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Comp.EntryPre
 /-! # `gz_comp` entry: `gz_init` failed, `return -1` establishes `GzCompPostW` (`Zlib.Proof.GzwriteCompEntryRet`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem GzWriteStepPostCore.weaken_in {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
     {gw : GzWitness} {m' : Mem} {os' : OSState} {gw' : GzWitness}
@@ -35,7 +35,7 @@ theorem gzCompPostW_of_initFail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 end Zlib.Proof
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- The entry fields of `GzCompResidual` from `GzCompPre`. -/
 theorem gzComp_entry_facts {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)

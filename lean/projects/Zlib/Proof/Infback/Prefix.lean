@@ -9,7 +9,7 @@ Completes the Stage 3 main Loop 7 VC (`p_stage3_vc`), stitches Stages 0–3 into
 
 namespace Zlib.Proof.Infback
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof
 open Zlib.Proof.Math.Inftrees Zlib.Proof.InftreesStage3
 
 local macro "vc_split" : tactic => `(tactic| (

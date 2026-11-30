@@ -12,7 +12,7 @@ head bucket while `strstart` is not yet incremented; the (Lazy) chain clause ask
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesBuild
 
 private theorem dbS2k_pos {tags : TypeEnv} {m : Mem}

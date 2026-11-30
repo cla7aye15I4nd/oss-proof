@@ -7,7 +7,7 @@ block), `Z3` (after the two `strm` stores), `Z4 n r` (after `gz_comp` and `n -= 
 `x.pos` / `skip` updates); each hypothesis is the transfer obligation from one point to the next. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzZeroIterBody_eq {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none) (hgl : ∀ i, cfg.gotoLoops i = none)

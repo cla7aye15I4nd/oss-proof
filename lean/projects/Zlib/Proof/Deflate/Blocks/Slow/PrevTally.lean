@@ -8,7 +8,7 @@ prev_length - MIN_MATCH, bflush)` (`Zlib.Proof.DeflateBlocksSlowPrevTally`)
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 set_option maxRecDepth 200000
@@ -110,7 +110,7 @@ theorem dbM2_dist_val (ss ms : Nat) :
 
 theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv} {K : ContPost}
-    {r : RegEnv} {m : Mem} {os : OSState} {stBid pbufBid : BlockId} {sblk pblk : C99.Block}
+    {r : RegEnv} {m : Mem} {os : OSState} {stBid pbufBid : BlockId} {sblk pblk : Machine.Block}
     {ml ss ms sn litBuf : Nat}
     (hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy))
     (r_ml : readField? prog.tags m (.ptr stBid 0) "internal_state" "prev_length" =
@@ -127,7 +127,7 @@ theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
     (hsymBuf : Sem.readVal prog.tags m stBid 5888 (.ptr (.typedef "uchf" (.typedef "uch" (.int .u8)))) =
       some (.ptr pbufBid (Int64.ofNat litBuf)))
     (hsn : Sem.readVal prog.tags m stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 sn)))
-    (hrest : ∀ (m3 : Mem) (pblk3 : C99.Block),
+    (hrest : ∀ (m3 : Mem) (pblk3 : Machine.Block),
       TwoBlkMut m m3 stBid pbufBid (fun i => 5900 ≤ i ∧ i < 5904)
         (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
       Sem.readVal prog.tags m3 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
@@ -268,7 +268,7 @@ theorem dbG4_slow_tally_head_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSS
 /-- The whole slow `_tr_tally_dist` block (except the final `bflush` statement, left in `hres`). -/
 theorem dbG4_slow_tally_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv} {K : ContPost}
-    {r : RegEnv} {m : Mem} {os : OSState} {stBid pbufBid : BlockId} {sblk pblk : C99.Block}
+    {r : RegEnv} {m : Mem} {os : OSState} {stBid pbufBid : BlockId} {sblk pblk : Machine.Block}
     {ml ss ms sn litBuf oldL oldD : Nat}
     (hlib : LibGlobalsOk prog gEnv m0 os0 m os)
     (hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy))
@@ -291,7 +291,7 @@ theorem dbG4_slow_tally_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       some (.int .u16 (BitVec.ofNat 16 oldL))) (hL : oldL + 1 < 65536)
     (hrdD : Sem.readVal prog.tags m stBid (Int64.ofNat (2504 + 4 * fdDCode (dbM2_ud ss ms) + 0)) (.int .u16) =
       some (.int .u16 (BitVec.ofNat 16 oldD))) (hD : oldD + 1 < 65536)
-    (hres : ∀ (m5 : Mem) (pblk5 : C99.Block),
+    (hres : ∀ (m5 : Mem) (pblk5 : Machine.Block),
       TwoBlkMut m m5 stBid pbufBid
         (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
           (2504 + 4 * fdDCode (dbM2_ud ss ms) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss ms) + 2))

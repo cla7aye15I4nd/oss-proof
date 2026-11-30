@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Dc.TailX
 /-! # `gz_decomp` (4): the tail obligation `GzdTailObl` from an exit state (`Zlib.Proof.GzreadDcTailY`) -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Init.Fail
 `gz_error` core pre/post on the literal-extended memory. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The deflate-corruption message. -/

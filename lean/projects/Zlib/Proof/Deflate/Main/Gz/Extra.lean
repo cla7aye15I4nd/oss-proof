@@ -6,7 +6,7 @@ import Zlib.Proof.Deflate.Main.Trl.Done
 
 namespace Zlib.Proof.DeflateMainGz
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 def dmgXFields : List String :=
   ["sym_next", "sym_end", "strstart", "block_start", "level", "last_flush", "matches", "lookahead", "hash_size"]

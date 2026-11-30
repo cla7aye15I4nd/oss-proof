@@ -10,7 +10,7 @@ the `deflate` spec parameter `fd`, `DapSymHyp` (P2) and the `ensures`/`ZlibInv` 
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- Named hypothesis: the `ensures` + `ZlibInv` half of the bridge (`DapSafeObl.postImp`). -/
 def DapPostImp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userWrite : BlockSet) : Prop :=

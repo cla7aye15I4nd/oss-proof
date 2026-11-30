@@ -1,7 +1,7 @@
-import C99.Proof.VCGen.State
+import VCGen.State
 
 /-!
-# Annotated AST for Functional VCGen (`C99.Proof.VCGen.AnnAST`)
+# Annotated AST for Functional VCGen (`VCGen.AnnAST`)
 
 Mirrors `C99.CStmt` with optional loop invariants/measures (`whileLoop`,
 `doWhileLoop`) and linear control-flow join annotations (`ifJoin`), plus a
@@ -9,9 +9,9 @@ zero-overhead structural wrapper `ofCStmt` for loop-free blocks (`DO16`, `switch
 straight-line code). 100% zlib-agnostic.
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99
+open C99 Machine
 
 inductive AnnStmt where
   | nop
@@ -980,4 +980,4 @@ theorem findGotoAnnList_sizeOf_lt {lbl : String} {ss : List AnnStmt} {tgt : AnnS
 
 end AnnStmt
 
-end C99.Proof.VCGen
+end VCGen

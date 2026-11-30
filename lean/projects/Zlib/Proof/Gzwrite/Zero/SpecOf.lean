@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Init.Spec
 /-! # `gz_zero` as a frozen call spec from a `vcFn` proof (`Zlib.Proof.GzwriteZeroSpecOf`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 private theorem gz_zero_params_scalar : ∀ q ∈ gzwriteTU_fn_gz_zero.params, isScalarPlaceTy q.ty = true :=
   fun q hq => by

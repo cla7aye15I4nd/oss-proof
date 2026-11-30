@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Look.InitFailW
 (`Zlib.Proof.GzreadLookTop14`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore Zlib.Proof.Gzread
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 
 /-- Remaining `size = 0` obligation: after a successful `inflateInit2_`. -/

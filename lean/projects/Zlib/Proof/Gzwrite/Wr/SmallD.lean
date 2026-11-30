@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Wr.SmallC
 (`next_in = in + o`, `o + avail_in + copy ≤ size`, the bytes `[o, o + avail_in + copy)` initialised). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 def gzwwAvailFd : FieldDesc := { name := "avail_in", off := 8, ty := .typedef "uInt" (.int .u32), sz := 4, align := 4 }

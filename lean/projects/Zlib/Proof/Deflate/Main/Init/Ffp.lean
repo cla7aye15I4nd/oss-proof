@@ -7,7 +7,7 @@ import Zlib.Proof.Deflate.Main.Init.Sem
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- `FlushPendingPre` transports along steps that keep the out-cursor fields, `bi_valid` / `sym_next`, and every
 block outside the stream and the state's own blocks. -/

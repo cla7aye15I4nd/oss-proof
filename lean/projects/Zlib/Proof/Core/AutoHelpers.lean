@@ -1,4 +1,4 @@
-import C99.Proof.VCGen.Auto
+import VCGen.Auto
 import Zlib.Proof.Core.FrozenSpecs
 
 /-!
@@ -18,11 +18,11 @@ Reusable 1-line helpers shared across all Stage-1/2/3 Zlib safety & termination 
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-! ## 1. `StackSlotExt` & `dropBlks` Monotonicity / Framing Lemmas -/
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+theorem _root_.VCGen.StackSlotExt.libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m : Mem} {os : OSState} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (hlib : LibGlobalsOk prog gEnv m0 os0 m_clean os) :
@@ -37,7 +37,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.libGlobalsOk {prog : Prog} {gEnv : E
     rw [hslot.agree b (hslot.not_mem_of_isSome hms), hmeq]
   · exact ⟨eblk, hslot.blocks_eq_of_some heblk, hsz, hal, hperm, hkind⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+theorem _root_.VCGen.StackSlotExt.drop_libGlobalsOk {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m_after : Mem} {os os' : OSState} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (hlib_clean : LibGlobalsOk prog gEnv m0 os0 m_clean os)
@@ -61,36 +61,36 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_libGlobalsOk {prog : Prog} {gEn
   · exact ⟨eblk, by rw [dropBlks_blocks_not_mem m_after bs herr_not]; exact heblk,
       hsz, hal, hperm, hkind⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.readable {m_clean m : Mem} {p : Val} {len : Nat} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.readable {m_clean m : Mem} {p : Val} {len : Nat} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : Readable m_clean p len) : Readable m p len := by
   rcases h with ⟨b, off, blk, rfl, hb, hin, hbytes⟩
   exact ⟨b, off, blk, rfl, hslot.blocks_eq_of_some hb, hin, hbytes⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.writable {m_clean m : Mem} {p : Val} {len : Nat} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.writable {m_clean m : Mem} {p : Val} {len : Nat} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : Writable m_clean p len) : Writable m p len := by
   rcases h with ⟨b, off, blk, rfl, hb, hp, hin⟩
   exact ⟨b, off, blk, rfl, hslot.blocks_eq_of_some hb, hp, hin⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.optReadable {m_clean m : Mem} {p : Val} {len : Nat} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.optReadable {m_clean m : Mem} {p : Val} {len : Nat} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : OptReadable m_clean p len) : OptReadable m p len :=
   h.elim Or.inl (fun hr => Or.inr (hslot.readable hr))
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.optWritable {m_clean m : Mem} {p : Val} {len : Nat} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.optWritable {m_clean m : Mem} {p : Val} {len : Nat} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : OptWritable m_clean p len) : OptWritable m p len :=
   h.elim Or.inl (fun hw => Or.inr (hslot.writable hw))
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.typedCell {tags : TypeEnv} {m_clean m : Mem} {p : Val} {ty : CTy}
+theorem _root_.VCGen.StackSlotExt.typedCell {tags : TypeEnv} {m_clean m : Mem} {p : Val} {ty : CTy}
     {bs : List BlockId} (hslot : StackSlotExt bs m_clean m)
     (h : TypedCell tags m_clean p ty) : TypedCell tags m p ty := by
   rcases h with ⟨b, off, blk, rfl, hb, hp, hin, hal⟩
   exact ⟨b, off, blk, rfl, hslot.blocks_eq_of_some hb, hp, hin, hal⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.optTypedCell {tags : TypeEnv} {m_clean m : Mem} {p : Val} {ty : CTy}
+theorem _root_.VCGen.StackSlotExt.optTypedCell {tags : TypeEnv} {m_clean m : Mem} {p : Val} {ty : CTy}
     {bs : List BlockId} (hslot : StackSlotExt bs m_clean m)
     (h : OptTypedCell tags m_clean p ty) : OptTypedCell tags m p ty :=
   h.elim Or.inl (fun ht => Or.inr (hslot.typedCell ht))
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.strlenAt {m_clean m : Mem} {b : BlockId} {off : Int64} {len : Nat}
+theorem _root_.VCGen.StackSlotExt.strlenAt {m_clean m : Mem} {b : BlockId} {off : Int64} {len : Nat}
     {bs : List BlockId} (hslot : StackSlotExt bs m_clean m)
     (h : m_clean.strlenAt b off = some len) : m.strlenAt b off = some len := by
   cases hb : m_clean.blocks b with
@@ -98,16 +98,16 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.strlenAt {m_clean m : Mem} {b : Bloc
   | some blk =>
     exact strlenAt_congr_block (hslot.agree b (hslot.not_mem_of_some hb)) h
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.cString {m_clean m : Mem} {p : Val} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.cString {m_clean m : Mem} {p : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : CString m_clean p) : CString m p := by
   rcases h with ⟨b, off, len, rfl, hlen⟩
   exact ⟨b, off, len, rfl, hslot.strlenAt hlen⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.optCString {m_clean m : Mem} {p : Val} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.optCString {m_clean m : Mem} {p : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : OptCString m_clean p) : OptCString m p :=
   h.elim Or.inl (fun hc => Or.inr (hslot.cString hc))
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.safeFmtString {m_clean m : Mem} {p : Val} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.safeFmtString {m_clean m : Mem} {p : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : SafeFmtString m_clean p) : SafeFmtString m p := by
   rcases h with ⟨b, off, rfl, len, bytes, fmtBytes, hlen, hrd, hconc, hno⟩
   have hb_some : ∃ blk, m_clean.blocks b = some blk := by
@@ -121,13 +121,13 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.safeFmtString {m_clean m : Mem} {p :
   rw [heq]
   exact hrd
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.heapRwBlock {m_clean m : Mem} {b : BlockId} {ms ma : Nat} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.heapRwBlock {m_clean m : Mem} {b : BlockId} {ms ma : Nat} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : HeapRwBlock m_clean b ms ma) :
     HeapRwBlock m b ms ma := by
   rcases h with ⟨blk, hb, rest⟩
   exact ⟨blk, hslot.blocks_eq_of_some hb, rest⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.readVal_of_some {tags : TypeEnv} {m_clean m : Mem} {b : BlockId}
+theorem _root_.VCGen.StackSlotExt.readVal_of_some {tags : TypeEnv} {m_clean m : Mem} {b : BlockId}
     {off : Int64} {ty : CTy} {v : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hb_some : (m_clean.blocks b).isSome = true)
     (h : Sem.readVal tags m_clean b off ty = some v) :
@@ -135,7 +135,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.readVal_of_some {tags : TypeEnv} {m_
   rw [readVal_eq_of_blocks_eq tags (hslot.agree b (hslot.not_mem_of_isSome hb_some))]
   exact h
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.readField?_of_some {tags : TypeEnv} {m_clean m : Mem} {b : BlockId}
+theorem _root_.VCGen.StackSlotExt.readField?_of_some {tags : TypeEnv} {m_clean m : Mem} {b : BlockId}
     {off : Int64} {st fld : String} {v : Val} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hb_some : (m_clean.blocks b).isSome = true)
     (h : readField? tags m_clean (.ptr b off) st fld = some v) :
@@ -143,7 +143,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.readField?_of_some {tags : TypeEnv} 
   rw [readField?_congr_block tags (hslot.agree b (hslot.not_mem_of_isSome hb_some))]
   exact h
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.readNatField?_of_some {tags : TypeEnv} {m_clean m : Mem} {b : BlockId}
+theorem _root_.VCGen.StackSlotExt.readNatField?_of_some {tags : TypeEnv} {m_clean m : Mem} {b : BlockId}
     {off : Int64} {st fld : String} {n : Nat} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hb_some : (m_clean.blocks b).isSome = true)
     (h : readNatField? tags m_clean (.ptr b off) st fld = some n) :
@@ -151,7 +151,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.readNatField?_of_some {tags : TypeEn
   rw [readNatField?_congr_block tags (hslot.agree b (hslot.not_mem_of_isSome hb_some))]
   exact h
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.readIntField?_of_some {tags : TypeEnv} {m_clean m : Mem} {b : BlockId}
+theorem _root_.VCGen.StackSlotExt.readIntField?_of_some {tags : TypeEnv} {m_clean m : Mem} {b : BlockId}
     {off : Int64} {st fld : String} {i : Int} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hb_some : (m_clean.blocks b).isSome = true)
     (h : readIntField? tags m_clean (.ptr b off) st fld = some i) :
@@ -159,7 +159,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.readIntField?_of_some {tags : TypeEn
   rw [readIntField?_congr_block tags (hslot.agree b (hslot.not_mem_of_isSome hb_some))]
   exact h
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.codeTableValid {tags : TypeEnv} {m_clean m : Mem} {p : Val}
+theorem _root_.VCGen.StackSlotExt.codeTableValid {tags : TypeEnv} {m_clean m : Mem} {p : Val}
     {root count : Nat} {isDist : Bool} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (h : CodeTableValid tags m_clean p root count isDist) :
@@ -168,21 +168,21 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.codeTableValid {tags : TypeEnv} {m_c
   exact CodeTableValid.congr_block rfl (hslot.agree b (hslot.not_mem_of_some hb))
     ⟨h1, h2, h3, h4, b, off, blk, rfl, hb, hin, hal, hslots⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.streamAccumulatorsInit {tags : TypeEnv} {m_clean m : Mem}
+theorem _root_.VCGen.StackSlotExt.streamAccumulatorsInit {tags : TypeEnv} {m_clean m : Mem}
     {b : BlockId} {off : Int64} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hb_some : (m_clean.blocks b).isSome = true)
     (h : StreamAccumulatorsInit tags m_clean (.ptr b off)) :
     StreamAccumulatorsInit tags m (.ptr b off) :=
   h.congr_block (hslot.agree b (hslot.not_mem_of_isSome hb_some))
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.inflateAccumulatorsInit {tags : TypeEnv} {m_clean m : Mem}
+theorem _root_.VCGen.StackSlotExt.inflateAccumulatorsInit {tags : TypeEnv} {m_clean m : Mem}
     {b : BlockId} {off : Int64} {wrap : Int} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hb_some : (m_clean.blocks b).isSome = true)
     (h : InflateAccumulatorsInit tags m_clean (.ptr b off) wrap) :
     InflateAccumulatorsInit tags m (.ptr b off) wrap :=
   h.congr_block (hslot.agree b (hslot.not_mem_of_isSome hb_some))
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.inflateStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem}
+theorem _root_.VCGen.StackSlotExt.inflateStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem}
     {sb : BlockId} {soff : Int64} {iw : InflateWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hsb_some : (m_clean.blocks sb).isSome = true)
     (h : InflateStateInv tags gEnv m_clean (.ptr sb soff) iw) :
@@ -196,7 +196,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.inflateStateInv {tags : TypeEnv} {gE
   obtain ⟨blk, hbm, _, _⟩ := h.owned_heap b hb
   exact hslot.agree b (hslot.not_mem_of_some hbm)
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.inflateBackInv {tags : TypeEnv} {m_clean m : Mem}
+theorem _root_.VCGen.StackSlotExt.inflateBackInv {tags : TypeEnv} {m_clean m : Mem}
     {sb : BlockId} {soff : Int64} {ibw : InflateBackWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hsb_some : (m_clean.blocks sb).isSome = true)
     (h : InflateBackInv tags m_clean (.ptr sb soff) ibw) :
@@ -208,7 +208,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.inflateBackInv {tags : TypeEnv} {m_c
     ⟨readField?_congr_block tags hsb_eq, readField?_congr_block tags hsb_eq,
      readField?_congr_block tags hsb_eq, readField?_congr_block tags hsb_eq⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.deflateStateInvCore {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem}
+theorem _root_.VCGen.StackSlotExt.deflateStateInvCore {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hsb_some : (m_clean.blocks sb).isSome = true)
     (h : DeflateStateInvCore tags gEnv m_clean (.ptr sb soff) dw) :
@@ -222,7 +222,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.deflateStateInvCore {tags : TypeEnv}
   obtain ⟨blk, hbm, _, _⟩ := h.owned_heap b hb
   exact hslot.agree b (hslot.not_mem_of_some hbm)
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.deflateStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem}
+theorem _root_.VCGen.StackSlotExt.deflateStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hsb_some : (m_clean.blocks sb).isSome = true)
     (h : DeflateStateInv tags gEnv m_clean (.ptr sb soff) dw) :
@@ -236,7 +236,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.deflateStateInv {tags : TypeEnv} {gE
   obtain ⟨blk, hbm, _, _⟩ := h.owned_heap b hb
   exact hslot.agree b (hslot.not_mem_of_some hbm)
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.gzStateInvBase {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+theorem _root_.VCGen.StackSlotExt.gzStateInvBase {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
     {m_clean m : Mem} {gw : GzWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (h : GzStateInvBase tP cX cI tags gEnv m_clean gw) :
@@ -246,20 +246,20 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.gzStateInvBase {tP cX cI : Bool} {ta
   obtain ⟨blk, hbm, _, _⟩ := h.owned_heap b hb
   exact hslot.agree b (hslot.not_mem_of_some hbm)
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.gzStateInvCore {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+theorem _root_.VCGen.StackSlotExt.gzStateInvCore {cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
     {m_clean m : Mem} {gw : GzWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (h : GzStateInvCore cX cI tags gEnv m_clean gw) :
     GzStateInvCore cX cI tags gEnv m gw :=
   hslot.gzStateInvBase h
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.gzStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem}
+theorem _root_.VCGen.StackSlotExt.gzStateInv {tags : TypeEnv} {gEnv : Env} {m_clean m : Mem}
     {gw : GzWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : GzStateInv tags gEnv m_clean gw) :
     GzStateInv tags gEnv m gw :=
   hslot.gzStateInvBase h
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_memBlocksUnchanged {m_clean m m_after : Mem} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.drop_memBlocksUnchanged {m_clean m m_after : Mem} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hu : MemBlocksUnchanged m m_after) :
     MemBlocksUnchanged m_clean (dropBlks m_after bs) := by
   refine ⟨Nat.le_trans hslot.next_le (by rw [dropBlks_nextBlock]; exact hu.1), fun b => ?_⟩
@@ -267,7 +267,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_memBlocksUnchanged {m_clean m m
   · rw [dropBlks_blocks_mem m_after bs hm, hslot.abs_clean b hm]
   · rw [dropBlks_blocks_not_mem m_after bs hm, hu.2 b, hslot.agree b hm]
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_preservesOutsideRange {m_clean m m_after : Mem} {b : BlockId}
+theorem _root_.VCGen.StackSlotExt.drop_preservesOutsideRange {m_clean m m_after : Mem} {b : BlockId}
     {off : Int64} {len : Nat} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hnot : b ∉ bs)
     (hp : PreservesOutsideRange m m_after b off len) :
@@ -278,7 +278,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_preservesOutsideRange {m_clean 
   · obtain ⟨blk', hb', hby⟩ := hp.2 blk (hslot.blocks_eq_of_some hb)
     exact ⟨blk', by rw [dropBlks_blocks_not_mem m_after bs hnot]; exact hb', hby⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_blocks_eq_of_nonStack {m_clean m m_after : Mem} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.drop_blocks_eq_of_nonStack {m_clean m m_after : Mem} {bs : List BlockId}
     {b : BlockId} {blk : Block}
     (hslot : StackSlotExt bs m_clean m)
     (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)

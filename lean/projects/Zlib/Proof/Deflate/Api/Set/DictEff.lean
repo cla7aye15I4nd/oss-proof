@@ -1,4 +1,4 @@
-import C99.Proof.LocalEffect
+import VCGen.LocalEffect
 
 /-!
 # Accumulating a local effect (`Zlib.Proof.DeflateApiSetDictEff`)
@@ -10,7 +10,7 @@ gives the same effect `m1 → m3` (the footprint blocks exist at `m1`).
 
 namespace Zlib.Proof.DeflateApi
 
-open C99 C99.Proof C99.Proof.VCGen
+open C99 Machine C99.Proof VCGen
 
 theorem dapiE_trans {m1 m2 m3 : Mem} {os : OSState} {R R2 : List (BlockId × Nat × Nat)} {O M2 : BlockId → Prop}
     (h1 : LocalEffect m1 m2 os os R O (fun _ => False) (fun _ => False))

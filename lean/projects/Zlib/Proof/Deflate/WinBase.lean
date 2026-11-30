@@ -1,6 +1,6 @@
 import Zlib.Code.«deflate.c»
 import Zlib.Proof.Core.SymHeapBridge
-import C99.Proof.VCGen.LibcSpecs
+import VCGen.LibcSpecs
 
 /-!
 # Shared Primed Deflate Invariants, Specs, Schema Bridges, and Hash-Chain Lemmas (`Zlib.Proof.DeflateWinBase`)
@@ -20,7 +20,7 @@ Provides:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-! ## 1. Primed Aliases of Frozen Deflate State Invariants & Call Specifications -/
 
@@ -325,7 +325,7 @@ theorem readVal_i64_of_readIntField?_dw {tags : TypeEnv} {m : Mem} {b : BlockId}
            by simpa [IntKind.bits] using BitVec.toInt_lt (x := bv),
            by simpa using hrd⟩
 
-theorem _root_.C99.Proof.VCGen.StructAt.readNatField?_u16_dw
+theorem _root_.VCGen.StructAt.readNatField?_u16_dw
     {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
     {stTag fld : String} {fd : FieldDesc} {bv : BitVec IntKind.u16.bits} {n : Nat}
@@ -337,7 +337,7 @@ theorem _root_.C99.Proof.VCGen.StructAt.readNatField?_u16_dw
     readNatField? tags m (.ptr b off) stTag fld = some n := by
   subst hn; unfold readNatField?; rw [hs.readField?_eq hty hf hv]; rfl
 
-theorem _root_.C99.Proof.VCGen.StructAt.readIntField?_i64_dw
+theorem _root_.VCGen.StructAt.readIntField?_i64_dw
     {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
     {stTag fld : String} {fd : FieldDesc} {bv : BitVec IntKind.i64.bits} {z : Int}

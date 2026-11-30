@@ -9,7 +9,7 @@ import Zlib.Proof.Inflate.Main.Env
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 private theorem ifc_wr_blk {m : Mem} {p : Val} {n : Nat} {b : BlockId} (hw : Writable m p n)
     (hp : PtrBlock p = some b) : ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by

@@ -9,7 +9,7 @@ import Example.Proof.Fill
 
 namespace Example.Proof
 
-open C99 C99.Sem Example.Spec
+open C99 Machine C99.Sem Example.Spec
 
 theorem safety : Example.Spec.Goal.safety := by
   intro globBase staticBase strBase errnoBase prog gEnv m0 os0 h c hc

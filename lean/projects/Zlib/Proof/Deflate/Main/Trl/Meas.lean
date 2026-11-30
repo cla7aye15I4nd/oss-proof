@@ -11,7 +11,7 @@ namespace Zlib.Proof.DeflateMainTrl
 
 set_option linter.unusedSimpArgs false
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- Strict lexicographic `<` on the first three components. -/
 def dmtLex3Lt (a b : Nat × Nat × Nat × Nat × Nat) : Prop :=

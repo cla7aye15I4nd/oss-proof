@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Api.Direct3
 /-! # `gzdirect`: the body VC (`Zlib.Proof.GzreadApiDirect4`) -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 /-- The fields `gzdirect` reads, from a handle invariant. -/

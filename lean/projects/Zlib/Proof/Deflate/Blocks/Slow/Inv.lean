@@ -28,7 +28,7 @@ so that call needs a `flush_pending` pre weaker than the full `DeflateStateInv`.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- M22 (frozen in `DeflateSlowPre`): `deflate_slow` runs only with `4 ≤ level` and `strategy ∉ {2, 3}`;
 neither field is written by the block functions, so it is part of the slow loop invariant. -/

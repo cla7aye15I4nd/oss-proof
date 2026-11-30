@@ -13,7 +13,7 @@ Statement `[15]` (the entry check, `vc_if_chk_null` / `vc_if_chk_ptr` against th
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.Infback (ModeW IbStkBlk contractsFor contractsFor_lookup)
 
 theorem ifa_rf_strm {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

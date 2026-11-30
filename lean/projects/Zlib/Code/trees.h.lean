@@ -9,7 +9,7 @@ Auto-extracted verbatim from `build/reference/trees.h`.
 
 namespace Zlib.Tables
 
-open C99
+open C99 Machine
 
 c_header_begin treesH "trees.h"
 

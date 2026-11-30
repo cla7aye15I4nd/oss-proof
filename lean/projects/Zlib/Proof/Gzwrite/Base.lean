@@ -83,7 +83,7 @@ correct since neither `write` nor `close` nor `deflate` touches the budget.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 set_option maxRecDepth 200000
 
@@ -94,7 +94,7 @@ theorem gzStrmMsgSafe_of_write {tags : TypeEnv} {m : Mem} {os : OSState} {gz : B
     (hmode : readIntField? tags m (.ptr gz 0) "gz_state" "mode" = some 31153) : GzStrmMsgSafe tags m os gz := by
   intro _ _ _ hmd; rw [hmode] at hmd; cases hmd
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.gzWriteStepPreCore {cI : Bool} {prog : Prog} {gEnv : Env}
+theorem _root_.VCGen.StackSlotExt.gzWriteStepPreCore {cI : Bool} {prog : Prog} {gEnv : Env}
     {m0 m_clean m : Mem} {os0 os : OSState} {gw : GzWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hp : GzWriteStepPreCore cI prog gEnv m0 os0 m_clean os gw) :
     GzWriteStepPreCore cI prog gEnv m0 os0 m os gw := by

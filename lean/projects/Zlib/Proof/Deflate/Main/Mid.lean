@@ -26,7 +26,7 @@ The predicates live in `DeflateMainBoundary`. Parts (named hypotheses): `DMGzSta
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 def dmGzStmts : List AnnStmt := (dmStmts.drop 12).take 5
 def dmDispStmts : List AnnStmt := (dmStmts.drop 17).take 1

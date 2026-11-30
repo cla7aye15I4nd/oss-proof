@@ -1,6 +1,6 @@
 import Lean
 import C99
-import C99.DSL.Contract
+import C99.Contract
 
 /-!
 # Project Tooling (`C99.Tool`)
@@ -13,7 +13,9 @@ sources, only the standard axioms reachable from the proof). Nothing here is tru
 
 namespace C99.Tool
 
-open C99
+open Machine
+
+open C99 Machine
 
 /-! ## 1. C emission and `_Static_assert` layout checks -/
 
@@ -192,9 +194,10 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
 
 /-- The framework files every proof trusts, relative to the framework source directory. -/
 def modelFiles : List String :=
-  ["C99/AST.lean", "C99/Mem.lean", "C99/Libc.lean", "C99/Semantics.lean", "C99/EmitC.lean", "C99.lean"]
+  ["Machine/Int.lean", "Machine/Mem.lean", "Machine/Libc.lean", "Machine.lean",
+   "C99/AST.lean", "C99/Semantics.lean", "C99/EmitC.lean", "C99.lean"]
 /-- The contract record and the shared contract vocabulary. -/
-def vocabularyFiles : List String := ["C99/DSL/Contract.lean", "C99/Spec.lean"]
+def vocabularyFiles : List String := ["C99/Contract.lean", "C99/Spec.lean"]
 def maxModelLoc : Nat := 2300
 def maxVocabularyLoc : Nat := 160
 def allowedAxioms : List Lean.Name := [``propext, ``Classical.choice, ``Quot.sound]
@@ -213,6 +216,8 @@ structure Audit where
   projectDir : String
   /-- Files a reader must trust to know what was proved, and their size limit. -/
   statementFiles : List String
+  /-- The modules of those files. Their imports must reach no proof engine and no proof. -/
+  statementModules : List Lean.Name
   maxStatementLoc : Nat
   /-- The translated C code (for the size report). -/
   codeFiles : List String
@@ -366,19 +371,38 @@ private def checkKernelEnv (a : Audit) : IO (Option String) := do
   Lean.initSearchPath (← Lean.findSysroot) [System.FilePath.mk a.oleanPath]
   let env ← Lean.importModules #[{ module := a.proofRoot }] {}
   let modNames := env.header.moduleNames
-  let frameworkModules := modNames.toList.filter ((`C99).isPrefixOf ·)
+  let isFramework (m : Lean.Name) :=
+    (`Machine).isPrefixOf m || (`C99).isPrefixOf m || (`VCGen).isPrefixOf m
+  let frameworkModules := modNames.toList.filter isFramework
   match transitiveImports env frameworkModules with
   | .error e => return some e
   | .ok deps =>
     let leaks := deps.filter (a.root.isPrefixOf ·)
     if !leaks.isEmpty then
       return some s!"framework modules transitively import {a.name} modules: {leaks}"
+  -- The machine knows no language and no proof engine.
+  match transitiveImports env (modNames.toList.filter ((`Machine).isPrefixOf ·)) with
+  | .error e => return some e
+  | .ok deps =>
+    let leaks := deps.filter fun m => (`C99).isPrefixOf m || (`VCGen).isPrefixOf m
+    if !leaks.isEmpty then
+      return some s!"the Machine library imports language or engine modules: {leaks}"
+  -- What a reader reads (code, contracts, statement) and what writes it (the surface language)
+  -- must not depend on how it is proved.
+  let isProof (m : Lean.Name) :=
+    (`VCGen).isPrefixOf m || (`C99.Proof).isPrefixOf m || (a.root ++ `Proof).isPrefixOf m
+  match transitiveImports env (a.statementModules ++ [`C99.DSL, `C99.Spec]) with
+  | .error e => return some e
+  | .ok deps =>
+    let leaks := deps.filter isProof
+    if !leaks.isEmpty then
+      return some s!"{a.name}'s statement or the surface language imports proof modules: {leaks}"
 
   let mut targets : Array Lean.Name := #[a.goal]
   for (cname, _) in env.constants do
     if let some idx := env.getModuleIdxFor? cname then
       let m := modNames[idx]!
-      if (`C99).isPrefixOf m || a.root.isPrefixOf m then
+      if isFramework m || a.root.isPrefixOf m then
         targets := targets.push cname
 
   -- One traversal with a shared visited set: every axiom reachable from any target. Same criterion as
@@ -416,7 +440,8 @@ def checkTcb (a : Audit) : IO UInt32 := do
     return 1
   let fw : System.FilePath := ⟨a.frameworkDir⟩
   let inFw (f : String) : System.FilePath := fw / f
-  let frameworkFiles := (← collectLeanFiles (fw / "C99")).push (fw / "C99.lean")
+  let frameworkFiles := (← collectLeanFiles (fw / "Machine")) ++ (← collectLeanFiles (fw / "C99")) ++
+    (← collectLeanFiles (fw / "VCGen")) ++ #[fw / "Machine.lean", fw / "C99.lean", fw / "VCGen.lean"]
   let projectFiles := (← collectLeanFiles ⟨a.projectDir⟩).push ⟨a.projectDir ++ ".lean"⟩
   let all := (frameworkFiles ++ projectFiles ++ (a.extraSources.map System.FilePath.mk).toArray).qsort
     (·.toString < ·.toString)
@@ -449,7 +474,7 @@ def checkTcb (a : Audit) : IO UInt32 := do
   let vocabLoc ← countFiles (vocabularyFiles.map inFw)
   let statementLoc ← countFiles (a.statementFiles.map System.FilePath.mk)
   if modelLoc > maxModelLoc then
-    IO.eprintln s!"C model LOC {modelLoc} exceeds budget {maxModelLoc}"
+    IO.eprintln s!"Model LOC {modelLoc} exceeds budget {maxModelLoc}"
     return 1
   if vocabLoc > maxVocabularyLoc then
     IO.eprintln s!"Contract vocabulary LOC {vocabLoc} exceeds budget {maxVocabularyLoc}"
@@ -464,16 +489,17 @@ def checkTcb (a : Audit) : IO UInt32 := do
   let codeLoc ← countFiles (a.codeFiles.map System.FilePath.mk)
   let proofDir : System.FilePath := ⟨a.projectDir⟩ / "Proof"
   let proofLoc ← countFiles ((frameworkFiles.toList.filter fun p =>
-      isUnder (fw / "C99" / "Proof") p || p == fw / "C99" / "Proof.lean") ++
+      isUnder (fw / "C99" / "Proof") p || p == fw / "C99" / "Proof.lean" ||
+      isUnder (fw / "VCGen") p || p == fw / "VCGen.lean") ++
     (projectFiles.toList.filter fun p => isUnder proofDir p || p == proofDir.withExtension "lean"))
 
   IO.println s!"Trusted-base audit ({a.name}):"
-  IO.println s!"  C model (AST, Mem, Libc, Semantics, EmitC): {modelLoc} lines (limit {maxModelLoc})"
-  IO.println s!"  Contract vocabulary (DSL/Contract, Spec): {vocabLoc} lines (limit {maxVocabularyLoc})"
+  IO.println s!"  Model (Machine: Int, Mem, Libc; C99: AST, Semantics, EmitC): {modelLoc} lines (limit {maxModelLoc})"
+  IO.println s!"  Contract vocabulary (Contract, Spec): {vocabLoc} lines (limit {maxVocabularyLoc})"
   IO.println s!"  Statement ({", ".intercalate (a.statementFiles.map fun f => (System.FilePath.mk f).fileName.getD f)}): {statementLoc} lines (limit {a.maxStatementLoc})"
   IO.println s!"  C-like surface language (C99/DSL): {dslLoc} lines"
   IO.println s!"  {a.name} in the C-like language: {codeLoc} lines"
-  IO.println s!"  Proofs (C99/Proof, {a.projectDir}/Proof): {proofLoc} lines"
+  IO.println s!"  Proofs (C99/Proof, VCGen, {a.projectDir}/Proof): {proofLoc} lines"
   IO.println "  No sorry, no axiom, no project identifier in the trusted framework files; only the standard axioms are reachable."
   return 0
 

@@ -12,12 +12,12 @@ and OS state with well-typed arguments that satisfy its precondition:
   `modifies` set unchanged (`FramePreserved`).
 
 Pointer arithmetic follows strict C17 (no permissive `PointerConfig` flag). The only external
-functions are the libc/POSIX models of `C99.Libc`.
+functions are the libc/POSIX models of `Machine.Libc`.
 -/
 
 namespace Example.Spec
 
-open C99 C99.Sem C99.Spec
+open C99 Machine C99.Sem C99.Spec
 
 /-- Strict C17 pointer rules: no exception is enabled. -/
 def strictPointerConfig : PointerConfig :=

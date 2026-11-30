@@ -1,9 +1,9 @@
-import C99.Proof.LocalEffect
+import VCGen.LocalEffect
 
 /-!
-# Generic VCGen Automation, Programmatic AST Annotation, and Switch/Split Combinators (`C99.Proof.VCGen.Auto`)
+# Generic VCGen Automation, Programmatic AST Annotation, and Switch/Split Combinators (`VCGen.Auto`)
 
-100% domain-agnostic automation layer over `C99.Proof.VCGen`:
+100% domain-agnostic automation layer over `VCGen`:
 1. Programmatic `AnnStmt` annotation (`AnnConfig`, `annotateCStmt`) with universal erasure
    theorem `erase_annotateCStmt` (eliminating manual `CStmt` slicing and `rfl` erasure proofs).
 2. Monotonicity (`vcStmtGen_mono`), statement-list splitting (`vcStmtListGen_append`), loop intro
@@ -14,9 +14,9 @@ import C99.Proof.LocalEffect
 4. Generic `LocalEffect` / `OSLocalEffect` step-extension helpers (`step_memMutRange`, `step_roExt`).
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 /-! ## 1. Programmatic `AnnStmt` Annotation with Universal Erasure -/
 
@@ -1981,4 +1981,4 @@ macro "vc_switch_find" : tactic => `(tactic| (
     Option.map_some, Option.map_none]
   try rfl))
 
-end C99.Proof.VCGen
+end VCGen

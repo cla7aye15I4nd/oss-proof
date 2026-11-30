@@ -7,7 +7,7 @@ Proved whenever `state->strm.msg` does not alias the `strerror` buffer at entry
 `strerror` frees the message `GzStateInvBase` still points to, is `GzLoadErrAliasObl`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- `GzLoadErrCallObl` restricted to entry states where `state->strm.msg` aliases the `strerror` buffer. -/

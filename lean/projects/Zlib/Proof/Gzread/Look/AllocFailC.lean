@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.VC.VC16
 /-! # `gz_look`, allocation failure branch: the `free` premises derived (`Zlib.Proof.GzreadLookAllocFailC`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzL_freshHeap_shape {m m' : Mem} {rv : Val} {n : Nat} (h : GzFreshHeap m m' rv n) :
@@ -36,7 +36,7 @@ theorem gzLook_allocFail_C {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {gz : BlockId} {vals : FieldVals} {w : BitVec 32} {rv1 rv2 : Val} {m4 : Mem} {os4 : OSState}
     (hcf : contracts "free" = some cf) (hsymf : cf.sym = "free") (hretf : cf.retTy = .void)
     (hptf : cf.paramTys = [.ptr .void]) (hvaf : cf.variadic = false)
-    (hpref : ∀ m' os' args, os' = os → C99.Proof.VCGen.FreePre m' os' args → cf.pre m' os' args) (hpostf : cf.post = FreePost)
+    (hpref : ∀ m' os' args, os' = os → VCGen.FreePre m' os' args → cf.pre m' os' args) (hpostf : cf.post = FreePost)
     (hc2 : contracts "gz_error" = some c2) (hsym2 : c2.sym = "gz_error") (hret2 : c2.retTy = .void)
     (hpt2 : c2.paramTys = Zlib.Gzlib.gzlibTU_fn_gz_error.params.map (·.ty)) (hva2 : c2.variadic = false)
     (hgz : (m.blocks gz).isSome = true)
@@ -52,7 +52,7 @@ theorem gzLook_allocFail_C {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rcases hf with h0 | ⟨b, _, hr, hn, _⟩
     · exact Or.inl h0
     · exact Or.inr ⟨b, hr, fun he => by subst he; rw [hn] at hgz; cases hgz⟩
-  have hfreePre : ∀ {rv : Val} {n : Nat}, GzFreshHeap m m4 rv n → C99.Proof.VCGen.FreePre m4 os4 [rv] := by
+  have hfreePre : ∀ {rv : Val} {n : Nat}, GzFreshHeap m m4 rv n → VCGen.FreePre m4 os4 [rv] := by
     intro rv n hf
     rcases hf with rfl | ⟨b, blk, rfl, _, hb, hk, _⟩
     · exact Or.inl rfl

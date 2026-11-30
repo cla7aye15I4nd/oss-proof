@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Fetch.Body
 /-! # `gz_fetch`: the `switch` targets of the three arms (`Zlib.Proof.GzreadFetchArmT`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 
 def gzrFetchCaseList (inv : SymState → Nat → SymState → Prop) (meas : SymState → Nat) : List AnnStmt :=
   match gzrFetchSwitchBody inv meas with

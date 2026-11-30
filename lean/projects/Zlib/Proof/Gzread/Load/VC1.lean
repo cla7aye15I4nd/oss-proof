@@ -1,7 +1,7 @@
 import Zlib.Proof.Gzread.Load.Spec
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem vcExprR_gz_load_max {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
@@ -19,7 +19,7 @@ theorem vcExprR_gz_load_max {prog : Prog} {cfg : PointerConfig} {contracts : Con
 end Zlib.Proof
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 
 /-- Initial register file of `gz_load` (parameters, last first). -/
 abbrev gzLoadRegs0 (gz : BlockId) (bufPtr : Val) (len : BitVec 32) (hb : BlockId) (hoff : Int64) : RegEnv :=

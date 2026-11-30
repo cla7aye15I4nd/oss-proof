@@ -13,7 +13,7 @@ if (state->skip && gz_zero(state) == -1) return state->err; (void)gz_comp(state,
 from the explicit state predicate: write-mode handle with the `GzwaPre` facts and `err == 0 ∨ again != 0`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Statements 4.. of the annotated `gzflush` body. -/
@@ -128,7 +128,7 @@ theorem gzwa_flush_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end Zlib.Proof.GzwriteApi
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Statements 5.. of the annotated `gzflush` body (after `gz_error(state, Z_OK, NULL);`). -/

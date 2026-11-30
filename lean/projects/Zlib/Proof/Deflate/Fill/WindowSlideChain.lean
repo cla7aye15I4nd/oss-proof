@@ -9,7 +9,7 @@ for bound `strstart` before the slide is valid for bound `strstart - w_size` aft
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- The `slide_hash` map on one 16-bit entry. -/
 def fwSl (w : Nat) (v : BitVec 16) : BitVec 16 :=

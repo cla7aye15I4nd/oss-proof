@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Avail.Trans
 /-! # Composition of two `GZ_READ` step postconditions (`Zlib.Proof.GzreadStepTrans`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Ranges / mutable-block marks on blocks absent from the pre-state can be dropped. -/

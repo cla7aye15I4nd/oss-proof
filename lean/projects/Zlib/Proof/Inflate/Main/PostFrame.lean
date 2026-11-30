@@ -15,7 +15,7 @@ before `return`:
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 theorem ifp_exit_blocks {ctx : IfCtx} {s : SymState} (hst : s.stack = ctx.stkEnv)
     (hstk : ∀ b ∈ ctx.stkBlks, ∃ blk, s.mem.blocks b = some blk ∧ blk.kind = .stack)

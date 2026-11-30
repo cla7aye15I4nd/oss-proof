@@ -7,7 +7,7 @@ Witness uniqueness (copies of `gzw_dw_unique` / `gzw_gw_unique`, placed here to 
 `gz_init` chain) turns the step for the call's own witness into that clause. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_dw_unique0 {tags : TypeEnv} {gEnv : Env} {m : Mem} {sp1 sp2 : Val} {dw1 dw2 : DeflateWitness}
     (h1 : DeflateStateInvCore tags gEnv m sp1 dw1) (h2 : DeflateStateInvCore tags gEnv m sp2 dw2)

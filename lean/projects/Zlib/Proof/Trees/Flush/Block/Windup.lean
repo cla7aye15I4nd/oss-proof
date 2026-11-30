@@ -14,7 +14,7 @@ of `TfbDone` by `bi_windup` (`BitStreamHeap.pbuf_post_facts`, `readVal_st_unchan
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 
 theorem tfb_readNat_bi_valid {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -1,5 +1,5 @@
 import C99.DSL.Macro
-import C99.DSL.Contract
+import C99.Contract
 
 /-!
 # Fast Direct C99 AST Elaborator (`C99.DSL.Elab`)
@@ -10,6 +10,8 @@ to kernel expressions via `Lean.toExpr` for O(N) elaboration speed.
 -/
 
 namespace C99.DSL
+
+open Machine
 
 open Lean Elab Command Term Meta
 
@@ -958,7 +960,7 @@ private def wrapParamUnpack (ps : List Param) (variadic : Bool)
     | some k =>
       let bvId ← mkIdent <$> MonadQuotation.addMacroScope (Name.mkSimple s!"__bv_{i}")
       let kId := mkIdent (intKindCtorName k)
-      let pat ← `(term| C99.Val.int $kId $bvId)
+      let pat ← `(term| Machine.Val.int $kId $bvId)
       entries := entries ++ [(pat, some (pId, intKindOfBitVecCtor k, bvId))]
     | none =>
       let pat ← `(term| $pId)
@@ -976,13 +978,13 @@ private def wrapParamUnpack (ps : List Param) (variadic : Bool)
 private def wrapRetUnpack (retTy : CTy) (retScrut : Ident) (body : Term) : CommandElabM Term := do
   let retId := mkIdent (Name.mkSimple "ret")
   if retTy.isVoid then
-    `(term| match ($retScrut) with | C99.Val.void => let $retId := (); $body | _ => False)
+    `(term| match ($retScrut) with | Machine.Val.void => let $retId := (); $body | _ => False)
   else if let some k := retTy.unqual.intKind? then
     let bvId ← mkIdent <$> MonadQuotation.addMacroScope (Name.mkSimple "__ret_bv")
     let kId := mkIdent (intKindCtorName k)
     let convId := mkIdent (intKindOfBitVecCtor k)
     `(term| match ($retScrut) with
-      | C99.Val.int $kId $bvId => let $retId := $convId $bvId; $body
+      | Machine.Val.int $kId $bvId => let $retId := $convId $bvId; $body
       | _ => False)
   else
     `(term| let $retId := $retScrut; $body)
@@ -1174,7 +1176,7 @@ private def wrapUniv (ctx : SpecCtx) (reads : List UnivRead) (body : Term) : Com
       let fldLit := Syntax.mkStrLit fld
       `(term| ∀ $vId:ident, $readFn $ctx.tagsId $memId $pTerm $tagLit $fldLit = Option.some $vId → ($acc))
     | .strlen _ memId pTerm bId oId lenId =>
-      `(term| ∀ $bId:ident $oId:ident $lenId:ident, $pTerm = C99.Val.ptr $bId $oId → ($memId).strlenAt $bId $oId = Option.some $lenId → ($acc))) body
+      `(term| ∀ $bId:ident $oId:ident $lenId:ident, $pTerm = Machine.Val.ptr $bId $oId → ($memId).strlenAt $bId $oId = Option.some $lenId → ($acc))) body
 
 private partial def stripSpecParens (stx : Syntax) : Syntax :=
   if stx.getKind == ``cSpecParen then stripSpecParens stx[1]! else stx
@@ -1242,7 +1244,7 @@ private partial def elabSpecExpr (ctx : SpecCtx) (stx : Syntax) (st : SpecState)
   else if k == ``cSpecVar then
     let nm := args[0]!.getId.toString
     if nm == "NULL" then
-      return (((← `(term| C99.Val.null)), .val, false), st)
+      return (((← `(term| Machine.Val.null)), .val, false), st)
     else if nm == "true" then
       return ((mkIdent ``Bool.true, .bool, false), st)
     else if nm == "false" then
@@ -1522,13 +1524,13 @@ private partial def elabSpecAppProp (ctx : SpecCtx) (stx : Syntax) (st : SpecSta
       if argStxs.size != 1 then throwErrorAt stx "`fn_ptr(...)` takes 1 argument"
       let ((pT, _, _), st1) ← elabSpecExpr ctx argStxs[0]! st
       let fnSym ← freshSpecId "__fn"
-      return ((← `(term| ∃ $fnSym:ident, $pT = C99.Val.fnPtr $fnSym)), st1)
+      return ((← `(term| ∃ $fnSym:ident, $pT = Machine.Val.fnPtr $fnSym)), st1)
     else if fnName == "ptr_or_null" then
       if argStxs.size != 1 then throwErrorAt stx "`ptr_or_null(...)` takes 1 argument"
       let ((pT, _, _), st1) ← elabSpecExpr ctx argStxs[0]! st
       let bId ← freshSpecId "__b"
       let oId ← freshSpecId "__off"
-      return ((← `(term| $pT = C99.Val.null ∨ ∃ $bId:ident $oId:ident, $pT = C99.Val.ptr $bId $oId)), st1)
+      return ((← `(term| $pT = Machine.Val.null ∨ ∃ $bId:ident $oId:ident, $pT = Machine.Val.ptr $bId $oId)), st1)
     else if fnName == "disjoint_owned" then
       if argStxs.size == 0 then throwErrorAt stx "`disjoint_owned(...)` expects at least 1 argument"
       let predFn ← requireSpecLibFn ctx stx "DisjointFrom"

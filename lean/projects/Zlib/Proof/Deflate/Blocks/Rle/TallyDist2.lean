@@ -7,7 +7,7 @@ import Zlib.Proof.Deflate.Blocks.Rle.TallyDist
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 set_option maxRecDepth 200000
@@ -67,7 +67,7 @@ def rlLIdx (ml : Nat) : Nat := (BitVec.ofInt 8 Zlib.Tables.treesH_vals__length_c
 
 theorem rle_tally_dist_tail_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {contracts : ContractEnv} {Kb : ContPost}
-    {r : RegEnv} {m3 : Mem} {os : OSState} {stBid : BlockId} {sblk : C99.Block} {ml oldL oldD : Nat}
+    {r : RegEnv} {m3 : Mem} {os : OSState} {stBid : BlockId} {sblk : Machine.Block} {ml oldL oldD : Nat}
     (hlib : LibGlobalsOk prog gEnv m0 os0 m3 os)
     (hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy))
     (hdc_none : r.lookup "_dist_code" = none) (hlc_none : r.lookup "_length_code" = none)

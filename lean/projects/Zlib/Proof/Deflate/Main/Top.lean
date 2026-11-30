@@ -359,7 +359,7 @@ Remaining named hypotheses (exact): `DMInitRest3` (`DeflateMainInitDict`: INIT b
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- `DMExtra` without `zerr` (which `ZlibInv` already carries): the at-rest stream-state facts. -/
 def DMExtraRest (prog : Prog) (gEnv : Env) (m : Mem) (args : List Val) : Prop :=

@@ -10,7 +10,7 @@ block): discharges the former gaps `gU` / `gUf` / `g32n` (`state->head` is at `[
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 theorem ifuw_rf_pres {ctx : IfCtx} {m m' : Mem} {os os' : OSState} {args : List Val} {r : Val}
     {fld : String} {fd : FieldDesc}

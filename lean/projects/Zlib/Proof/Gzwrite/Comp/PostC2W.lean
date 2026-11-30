@@ -9,7 +9,7 @@ not yet proved: it is the named hypothesis `GzwCompInitCohHyp` (to discharge it,
 `m1 → m'`). -/
 
 namespace Zlib.Proof.Gzwrite
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 /-- Open obligation (W2): the `size = 0` coherence clause of `GzCompPostC2`. -/
 def GzwCompInitCohHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=

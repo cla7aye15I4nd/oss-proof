@@ -11,7 +11,7 @@ after `init_block` and post after `bi_windup`).
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 
 theorem tfbInit_eq : tfbInit = .expr (.call (.var "init_block") [.var "s"]) := rfl

@@ -13,7 +13,7 @@ return strm->avail_in > state->size;
 return obligations `F0` (`avail_in == 0`) and `F1` (after `memmove`), which only mention the final memory. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Memory facts after `gz_comp` that the rest of `gz_vacate` needs. -/

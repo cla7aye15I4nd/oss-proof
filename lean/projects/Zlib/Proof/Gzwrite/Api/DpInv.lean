@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Api.Lvst
 deflate-stream facts, keeps the input clause, and advances the output window inside `state->out`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 
 theorem gzwa_inv_dp {prog : Prog} {gEnv : Env} {m1 m3 : Mem} {gw : GzWitness} {sz : Nat}

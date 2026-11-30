@@ -7,20 +7,20 @@ import Zlib.Proof.Gzlib.SeekTail
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 
 set_option maxRecDepth 200000
 
 /-! ## 1. `StackSlotExt` framing -/
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.osStrerrorValid {m0 m_clean m : Mem} {os : OSState}
+theorem _root_.VCGen.StackSlotExt.osStrerrorValid {m0 m_clean m : Mem} {os : OSState}
     {disj : BlockId → Prop} {bs : List BlockId} (hslot : StackSlotExt bs m_clean m)
     (h : OsStrerrorValid m0 m_clean os disj) : OsStrerrorValid m0 m os disj := by
   intro b hb
   obtain ⟨h1, h2, h3, blk, hblk, hk, hp⟩ := h b hb
   exact ⟨h1, h2, h3, blk, hslot.blocks_eq_of_some hblk, hk, hp⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.gzReadStepPreCore {tP : Bool} {prog : Prog} {gEnv : Env}
+theorem _root_.VCGen.StackSlotExt.gzReadStepPreCore {tP : Bool} {prog : Prog} {gEnv : Env}
     {m0 m_clean m : Mem} {os0 os : OSState} {gw : GzWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m) (hp : GzReadStepPreCore tP prog gEnv m0 os0 m_clean os gw) :
     GzReadStepPreCore tP prog gEnv m0 os0 m os gw := by
@@ -30,13 +30,13 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.gzReadStepPreCore {tP : Bool} {prog 
     hsafe.congr_block (hslot.agree gw.gzBid (hslot.not_mem_of_some hgb)) rfl⟩
   rw [readIntField?_congr_block prog.tags (hslot.agree gw.gzBid (hslot.not_mem_of_some hgb))]; exact hmode
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.isNone_clean {bs : List BlockId} {m_clean m : Mem} {b : BlockId}
+theorem _root_.VCGen.StackSlotExt.isNone_clean {bs : List BlockId} {m_clean m : Mem} {b : BlockId}
     (hslot : StackSlotExt bs m_clean m) (h : (m.blocks b).isNone = true) : (m_clean.blocks b).isNone = true := by
   cases hc : m_clean.blocks b with
   | none => rfl
   | some blk => rw [hslot.blocks_eq_of_some hc] at h; cases h
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_stackPostPreserved' {m_clean m m_after : Mem} {bs : List BlockId}
+theorem _root_.VCGen.StackSlotExt.drop_stackPostPreserved' {m_clean m m_after : Mem} {bs : List BlockId}
     {ms : BlockSet} (hslot : StackSlotExt bs m_clean m) (hstk' : StackPostPreserved m m_after ms) :
     StackPostPreserved m_clean (dropBlks m_after bs) ms :=
   ⟨Nat.le_trans hslot.next_le hstk'.1, fun b blk hb hk =>
@@ -45,7 +45,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_stackPostPreserved' {m_clean m 
     ⟨fun hn => (dropBlks_blocks_not_mem _ _ hb_not).trans (hh.1 hn),
      let ⟨blk', h1, h2⟩ := hh.2; ⟨blk', (dropBlks_blocks_not_mem _ _ hb_not).trans h1, h2⟩⟩⟩
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_gzStateInvBase {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
+theorem _root_.VCGen.StackSlotExt.drop_gzStateInvBase {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env}
     {m_clean m m_after : Mem} {bs : List BlockId} {gw : GzWitness}
     (hslot : StackSlotExt bs m_clean m) (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
     (hi : GzStateInvBase tP cX cI tags gEnv m_after gw) : GzStateInvBase tP cX cI tags gEnv (dropBlks m_after bs) gw :=
@@ -53,7 +53,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_gzStateInvBase {tP cX cI : Bool
     (fun b hb => dropBlks_blocks_not_mem _ _ (hslot.drop_blocks_eq_of_nonStack hstk (hi.owned_heap b hb).choose_spec.1 (by rw [(hi.owned_heap b hb).choose_spec.2.1]; decide)).1)
     (fun b _ hba hgk _ => dropBlks_blocks_not_mem _ _ (hslot.drop_blocks_eq_of_nonStack hstk hba (by rw [hgk]; decide)).1) hi
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_osStrerrorValid {m0 m_clean m m_after : Mem} {os : OSState}
+theorem _root_.VCGen.StackSlotExt.drop_osStrerrorValid {m0 m_clean m m_after : Mem} {os : OSState}
     {disj : BlockId → Prop} {bs : List BlockId} (hslot : StackSlotExt bs m_clean m)
     (hstk : ∀ x ∈ bs, ∀ b0, m.blocks x = some b0 → b0.kind = .stack → m_after.blocks x = some b0)
     (h : OsStrerrorValid m0 m_after os disj) : OsStrerrorValid m0 (dropBlks m_after bs) os disj := by

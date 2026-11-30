@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Rd.Loop.Loop31
 /-! # `gz_read` loop: the store `state->x.pos += n` (invariant and phase) (`Zlib.Proof.GzreadRdLoop32`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzrdPosMr (gz : BlockId) : List (BlockId × Nat × Nat) := [(gz, 16, 24)]

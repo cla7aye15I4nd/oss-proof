@@ -3,14 +3,14 @@ import C99.Semantics
 /-!
 # Generic Memory & Value Representation Lemmas (`C99.Proof.Mem`)
 
-Zlib-agnostic lemmas for `C99.Mem`, LP64 integer/pointer encoding,
+Zlib-agnostic lemmas for `Machine.Mem`, LP64 integer/pointer encoding,
 `readVal`/`writeVal`/`castVal`, and stack-only/read-only memory
 extension frames (`ROExt`, `LocalFrameMem`).
 -/
 
 namespace C99.Proof
 
-open C99 C99.Sem
+open C99 Machine C99.Sem
 
 @[simp] theorem guard_true : (guard True : Option Unit) = some () := rfl
 

@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Comp.FlushIf
 (`Zlib.Proof.GzwriteInitDeflRet`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzInitRegsR (gz : BlockId) (rv : Val) : RegEnv :=
@@ -69,7 +69,7 @@ theorem gzw_errRet_gen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
 end Zlib.Proof
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_coerce_free (m : Mem) (b : BlockId) :
     Sem.coerceCallArgs m [.ptr .void] false [(.ptr b 0, (CTy.int IntKind.u8).ptr)] = some [.ptr b 0] := by
@@ -85,9 +85,9 @@ theorem gzInit_deflRet {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     (hvo : vals "out" = some (.ptr ob 0)) (hvi : vals "in" = some (.ptr ib 0))
     (H0 : r = 0 → kk.normal { regs := gzInitRegsR gz (.int .i32 r), stack := [], mem := m, os := os })
     (H1 : r ≠ 0 → (∃ bo, m.blocks ob = some bo ∧ bo.kind = .heap) ∧
-      ∀ rv m7 os7, C99.Proof.VCGen.FreePost m os [.ptr ob 0] rv m7 os7 →
+      ∀ rv m7 os7, VCGen.FreePost m os [.ptr ob 0] rv m7 os7 →
         (∃ bi, m7.blocks ib = some bi ∧ bi.kind = .heap) ∧ m7.blocks gz = m.blocks gz ∧
-        ∀ rv' m8 os8, C99.Proof.VCGen.FreePost m7 os7 [.ptr ib 0] rv' m8 os8 →
+        ∀ rv' m8 os8, VCGen.FreePost m7 os7 [.ptr ib 0] rv' m8 os8 →
           ∀ (sb : BlockId) (hle : m8.nextBlock ≤ sb) (base : UInt64),
             GzErrorCorePre prog gEnv m0 os0 (gzwOomMem m8 sb hle base) os8
               [.ptr gz 0, .int .i32 (BitVec.ofInt 32 (-4)), .ptr sb 0] ∧
@@ -98,7 +98,7 @@ theorem gzInit_deflRet {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
       { regs := gzInitRegsR gz (.int .i32 r), stack := [], mem := m, os := os } (gzInitDirList.drop 6) := by
   obtain ⟨cF, hcF, hsF, hrF, hpF, hvF, hpreF, hpostF⟩ : ∃ c : CallContract,
       (gzInitSpecs h userExt D).toContracts "free" = some c ∧ c.sym = "free" ∧ c.retTy = .void ∧
-      c.paramTys = [.ptr .void] ∧ c.variadic = false ∧ c.pre = C99.Proof.VCGen.FreePre ∧ c.post = C99.Proof.VCGen.FreePost :=
+      c.paramTys = [.ptr .void] ∧ c.variadic = false ∧ c.pre = VCGen.FreePre ∧ c.post = VCGen.FreePost :=
     ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   dsimp only [gzInitDirList, gzInitDirBlock, gzInitBodyList, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
     gzwriteTU_fn_gz_init]
