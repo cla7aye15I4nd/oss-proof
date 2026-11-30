@@ -71,10 +71,12 @@ jobs:
       - name: Emit standalone C ABI units and _Static_assert checks
         run: |
           lake build --wfail lean2c
-          lake exe lean2c emit build/abi-sources
-          lake exe lean2c emit-abi-check build/abi-checks
+          lake exe lean2c zlib emit build/abi-sources
+          lake exe lean2c zlib emit-abi-check build/abi-checks
       - name: Verify 15/15 byte-for-byte archive equality with pinned Clang
         run: scripts/verify.sh binary --pinned --lean-dir build/abi-sources --abi-check-dir build/abi-checks
+      - name: Verify the example project's objects
+        run: scripts/verify.sh binary --project example
       - uses: actions/upload-artifact@v4
         with:
           name: lean-abi-sources

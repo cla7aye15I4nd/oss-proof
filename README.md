@@ -40,27 +40,54 @@ make build && make check && make binary-equal
 
 CI runs all four on every push ([ci.yml](.github/workflows/ci.yml)).
 
-## Where things are
+## What to read, and what not to
+
+To know what has been proved you read about 11,000 lines. The other 570,000 are the proof; the machine reads those for you.
+
+**Read this**
 
 ```
-lakefile.toml      build configuration and every pinned version ([pins])
-patches/           the one patch applied to upstream zlib
-lean/C99/          the C model: syntax, memory, semantics, C printer (trusted, 2,238 lines)
-lean/C99/DSL/      the C-like surface language
-lean/C99/Proof/    the proof framework (verification-condition generator)
-lean/Zlib/*.lean   zlib itself, one file per C file, each public function with its contract
-lean/Zlib/Spec/    the statement of the theorem (trusted, 493 lines)
-lean/Zlib/Proof/   the proof, by component; Libz/FinalTheorem.lean is the end result
-lean/Main.lean     the lean2c tool: emits C, runs the audits
-scripts/verify.sh  rebuilds patched zlib and compares binaries
-docs/              SAFETY.md (what is trusted), ARCHITECTURE.md (how it works)
+lean/projects/Zlib/Code/        zlib itself, one file per original file, same names:
+  inflate.c.lean                  inflate.c, deflate.c, trees.c, gzread.c, ... (15 files)
+  crc32.h.lean ...                the generated tables crc32.h, inffixed.h, trees.h
+  abi.h.lean                      the struct and constant declarations of zlib's headers
+lean/projects/Zlib/Contract.lean  zlib's contract words (alive stream, open gzFile, ...)
+lean/projects/Zlib/Safety.lean    the statement: what "memory safe" means for the whole library
+lean/framework/C99/             the C model the statement refers to (AST, Mem, Libc, Semantics,
+                                EmitC) and the shared contract words (Spec: readable, writable, ...)
 ```
 
-A good first read is one function with its contract, for example `inflateEnd` in [lean/Zlib/Inflate.lean](lean/Zlib/Inflate.lean), then the goal in [lean/Zlib/Spec/Safety.lean](lean/Zlib/Spec/Safety.lean#L179), then the per-function ledger in [lean/Zlib/Proof/Libz/FinalLedger.lean](lean/Zlib/Proof/Libz/FinalLedger.lean).
+Each public function in `Code/` carries its contract (`requires` / `modifies` / `ensures`) right on its definition. A good first read: `inflateEnd` in [inflate.c.lean](lean/projects/Zlib/Code/inflate.c.lean), then the goal at the end of [Safety.lean](lean/projects/Zlib/Safety.lean).
+
+**No need to read this**
+
+```
+lean/projects/Zlib/Proof/       the proof, by component; Libz/FinalTheorem.lean is the end result
+lean/framework/C99/Proof/       the proof framework (verification-condition generator)
+lean/framework/C99/DSL/         the C-like surface language
+```
+
+One line per public function, each checked by Lean, is in [FinalLedger.lean](lean/projects/Zlib/Proof/Libz/FinalLedger.lean) and the `Asm*.lean` files next to it.
+
+**Tooling**
+
+```
+lakefile.toml                   build configuration and every pinned version ([pins])
+patches/zlib.patch              the one patch applied to upstream zlib
+lean/Main.lean                  the lean2c tool (prints the C, runs the audits): a list of projects
+scripts/verify.sh               fetches and patches zlib, compares binaries, runs con-leche
+docs/                           SAFETY.md (what is trusted), ARCHITECTURE.md (how it works)
+```
+
+## Verifying another library
+
+`lean/framework/C99` is a library and knows nothing about zlib: the C model, the C-like language, the contract vocabulary, the proof framework and the tooling. zlib is one project built on it, under `lean/projects/`.
+
+The other project there is [Example](lean/projects/Example.lean): a two-function C file with contracts, a 50-line statement and a 370-line proof, importing nothing from zlib. It is the template for a new project, and every check above runs on it too. Steps: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#6-adding-a-project). Another repository can also depend on this one with Lake and import `C99.DSL`, `C99.Spec`, `C99.Proof` and `C99.Tool`.
 
 ## What you have to trust
 
-- The 2,238-line C model in `lean/C99/` and the 493-line statement in `lean/Zlib/Spec/`.
+- The C model (2,238 lines) and the contract vocabulary (154 lines) in `lean/framework/C99/`, and zlib's statement (383 lines: `Contract.lean`, `Safety.lean`).
 - The Lean kernel (cross-checked by con-leche).
 - The C compiler: byte-identical object files show the Lean sources are zlib, not that Clang is correct.
 - Three places where the model deliberately allows pointer arithmetic that strict C17 does not, listed in [docs/SAFETY.md](docs/SAFETY.md#3-manual-undefined-behavior-exceptions).

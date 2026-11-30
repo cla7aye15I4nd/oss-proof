@@ -6,9 +6,15 @@ moreLeanArgs = ["-j", "1"]
 
 [[lean_lib]]
 name = "C99"
+srcDir = "framework"
 
 [[lean_lib]]
 name = "Zlib"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Example"
+srcDir = "projects"
 
 [[lean_exe]]
 name = "lean2c"

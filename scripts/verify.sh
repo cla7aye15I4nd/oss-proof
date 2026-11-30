@@ -95,7 +95,51 @@ run_lean_exe() {
   )
 }
 
+# The system Clang, not the one bundled with the Lean toolchain.
+default_clang() {
+  case "$(command -v clang 2>/dev/null || true)" in
+    *lean-*) [ -x /usr/bin/clang ] && echo /usr/bin/clang || echo clang ;;
+    *) echo clang ;;
+  esac
+}
+
+# A project whose reference C files are kept in the repository, in lean/projects/<Name>/upstream:
+# compile each of them and the C printed from the Lean sources with the same flags, and compare
+# the object files.
+run_binary_local() {
+  project=$1
+  name=$(printf '%s' "$project" | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }')
+  ref="$ROOT/lean/projects/$name/upstream"
+  [ -d "$ref" ] || { echo "No reference sources for project $project: $ref" >&2; exit 1; }
+  cc_cmd=${CC:-$(default_clang)}
+  flags="-O3 -std=$(pin clang-standard) -g0 -DNDEBUG -ffunction-sections"
+  mkdir -p "$BUILD"
+  work=$(mktemp -d "$BUILD/$project-XXXXXX")
+  mkdir "$work/reference"
+  run_lean_exe "$project" emit "$work/lean"
+  total=0
+  equal=0
+  for src in "$ref"/*.c; do
+    base=$(basename "$src" .c)
+    total=$((total + 1))
+    $cc_cmd $flags -c "$src" -o "$work/reference/$base.o"
+    (cd "$work/lean" && $cc_cmd $flags -c "$base.c" -o "$base.o")
+    if cmp -s "$work/reference/$base.o" "$work/lean/$base.o"; then
+      equal=$((equal + 1))
+    else
+      echo "  DIFF $base.o"
+    fi
+  done
+  echo "[$project] $equal/$total objects byte-identical"
+  [ "$total" -gt 0 ] && [ "$equal" = "$total" ]
+}
+
 run_binary() {
+  if [ "${1:-}" = "--project" ] && [ "${2:-}" != "zlib" ]; then
+    run_binary_local "$2"
+    return
+  fi
+  [ "${1:-}" != "--project" ] || shift 2
   pinned=0
   compcert=0
   lean_dir=""
@@ -143,15 +187,7 @@ run_binary() {
       base_cflags="-O3 -std=$clang_std -g0 -DNDEBUG -ffunction-sections -fno-ident"
       export ZERO_AR_DATE=1
     else
-      if [ -z "${CC:-}" ]; then
-        which_clang=$(command -v clang 2>/dev/null || true)
-        case "$which_clang" in
-          *lean-*) [ -x /usr/bin/clang ] && cc_cmd=/usr/bin/clang || cc_cmd=clang ;;
-          *) cc_cmd=clang ;;
-        esac
-      else
-        cc_cmd=$CC
-      fi
+      cc_cmd=${CC:-$(default_clang)}
       ar_cmd=${AR:-llvm-ar}
       ranlib_cmd=${RANLIB:-llvm-ranlib}
       base_cflags="-O3 -std=$clang_std -g0 -DNDEBUG -ffunction-sections"
@@ -184,7 +220,7 @@ run_binary() {
   if [ -n "$lean_dir" ]; then
     cp -R "$lean_dir" "$lean_work"
   else
-    run_lean_exe emit "$lean_work"
+    run_lean_exe zlib emit "$lean_work"
   fi
 
   materialize_reference "$ref_work" 1
@@ -208,7 +244,7 @@ run_binary() {
     if [ -n "$abi_check_dir" ]; then
       cp -R "$abi_check_dir" "$abi_work"
     else
-      run_lean_exe emit-abi-check "$abi_work" >/dev/null
+      run_lean_exe zlib emit-abi-check "$abi_work" >/dev/null
     fi
     awk '/^struct static_tree_desc_s[[:space:]]*\{/,/^\};/' "$ref_work/trees.c" > "$abi_work/ref_static_tree_desc.h"
     $cc_cmd $flags -I "$ref_work" -I "$abi_work" -fsyntax-only "$abi_work/abi_check_ref_deflate.c"
@@ -358,5 +394,5 @@ case "${1:-}" in
   reference) shift; run_reference "$@" ;;
   binary) shift; run_binary "$@" ;;
   external) run_external ;;
-  *) echo "usage: $0 reference [--configure] [dest] | $0 external | $0 binary [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
+  *) echo "usage: $0 reference [--configure] [dest] | $0 external | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
 esac
