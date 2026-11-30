@@ -6,8 +6,7 @@ import C99.Spec
 
 libpsl's lookup of a key in a DAFSA (Deterministic Acyclic Finite State Automaton) produced by
 `psl-make-dafsa`, unpatched, at the commit pinned in `[upstream.libpsl]` of `lakefile.toml`.
-`C99.EmitC.emitTU lookupTU` prints C that compiles to the same object file as the original, in
-every build group.
+`C99.EmitC.emitTU lookupTU` prints C that compiles to the same object file as the original.
 
 Copyright 2015-2016 The Chromium Authors. All rights reserved. Use of this source code is
 governed by a BSD-style license that can be found in `patches/LIBPSL-LICENSE`. Converted to C89
