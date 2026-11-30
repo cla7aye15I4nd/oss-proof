@@ -28,6 +28,15 @@ theorem bv64_toInt_ofInt {x : Int} (h0 : -2 ^ 63 ≤ x) (h1 : x < 2 ^ 63) :
   rw [BitVec.toInt_ofInt]
   apply Int.bmod_eq_of_le <;> simp only [IntKind.bits] <;> omega
 
+theorem vcSwitchCont_of {strict : Bool} {prog : Prog} {cfg : PointerConfig}
+    {contracts : ContractEnv} {baseEnv : Env} {retTy : CTy} {k : ContPost} {s1 : SymState}
+    {iv : Int} {body tgt : AnnStmt} (h : AnnStmt.findSwitchAnnTarget iv body = some tgt)
+    (hk : vcStmtGen strict prog cfg contracts baseEnv retTy { k with onBreak := k.normal } s1 tgt) :
+    vcSwitchCont strict prog cfg contracts baseEnv retTy k s1 iv body
+      (AnnStmt.findSwitchAnnTarget iv body) := by
+  rw [h]
+  exact ⟨by rw [AnnStmt.findSwitchAnnTarget_erase, h]; rfl, hk⟩
+
 /-- Returning `0` without writing. -/
 theorem gnoPost_zero (m : Mem) (args : List Val) : gnoPost m args (.int .i32 0) m :=
   ⟨0, rfl, fun _ _ _ _ => ⟨Frame.refl _ _, fun _ _ _ p o _ h =>
@@ -103,10 +112,22 @@ theorem gno_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
   refine ⟨_, _, rfl, ?_⟩
   generalize (BitVec.ofInt IntKind.i32.bits ↑bv0.toNat &&& BitVec.ofInt IntKind.i32.bits 96).toInt = iv
   rcases (show iv = 96 ∨ iv = 64 ∨ (iv ≠ 96 ∧ iv ≠ 64) by omega) with rfl | rfl | ⟨h96, h64⟩
-  · simp only [AnnStmt.findSwitchAnnTarget, AnnStmt.findSwitchAnn, AnnStmt.findSwitchAnnList,
-      Option.orElse, Int.reduceBEq, Bool.not_false, Bool.true_and, Bool.false_and, ↓reduceIte,
-      Option.map_some, Option.map_none, vcSwitchCont, Bool.false_eq_true]
+  · refine vcSwitchCont_of rfl ?_
+    vc_unfold
+    vc_unfold
+    vc_unfold
     done
-  all_goals sorry
+  · refine vcSwitchCont_of rfl ?_
+    vc_unfold
+    done
+  · have e1 : ((96 : Int) == iv) = false := beq_eq_false_iff_ne.mpr (Ne.symm h96)
+    have e2 : ((64 : Int) == iv) = false := beq_eq_false_iff_ne.mpr (Ne.symm h64)
+    refine vcSwitchCont_of ?_ ?_
+    · dsimp only [AnnStmt.findSwitchAnnTarget, AnnStmt.findSwitchAnn, AnnStmt.findSwitchAnnList,
+        Option.orElse, Option.map, Bool.not_false, Bool.not_true, Bool.true_and, Bool.false_and]
+      rw [e1, e2]
+      rfl
+    vc_unfold
+    done
 
 end Libpsl.Proof

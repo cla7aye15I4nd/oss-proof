@@ -6,6 +6,8 @@ import Libpsl.Proof.Spec
 `*offset` is read only after `offset >= end` failed; `*return_value` is an aligned, writable `int`.
 -/
 
+set_option pp.deepTerms true
+set_option pp.proofs true
 namespace Libpsl.Proof
 
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Libpsl.Spec Libpsl.Lookup
@@ -48,9 +50,18 @@ theorem grv_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
   rcases hmb with rfl | ⟨b, o, rfl⟩
   · rw [vcUnary_null_logNot]
     vc_unfold
+    refine ⟨fun _ => ⟨by simp [bp], ?_⟩, fun h => absurd (by decide) h⟩
     simp only [bp]
     vc_unfold
-    done
+    obtain ⟨bv, hbv⟩ := hg.readByte (tags := prog.tags) (el := (CTy.int IntKind.u8).const_) hiL rfl rfl rfl
+    refine ⟨by obtain ⟨blk, hb, _⟩ := hg; exact ⟨blk, hb⟩, ?_⟩
+    rw [hbv]
+    vc_unfold
+    refine ⟨fun _ => ⟨fun _ => ?_, fun h => absurd (by decide) h⟩,
+      fun _ => ⟨fun h => absurd rfl h, fun _ => ?_⟩⟩
+    · vc_unfold
+      done
+    · exact grvPost_zero m _
   · rw [vcUnary_ptr_logNot]
     vc_unfold
     done
