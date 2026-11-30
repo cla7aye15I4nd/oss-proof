@@ -210,7 +210,7 @@ theorem dbS2_stepPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨ma, hm, hm0, hm1, this⟩ := hx3 ss bs sn se hss1 h2 hsn1 hse
     have ema := Option.some.inj (hma1.symm.trans hm)
     subst ema
-    refine ⟨0, hma2, le_refl _, by decide, ?_⟩
+    refine ⟨0, hma2, by decide, by decide, ?_⟩
     push_cast
     omega
 

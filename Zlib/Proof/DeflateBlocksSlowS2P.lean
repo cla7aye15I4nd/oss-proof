@@ -1,5 +1,5 @@
 import Zlib.Proof.DeflateBlocksSlowS2E
-import Zlib.Proof.DeflateBlocksSlowPrevLoop5
+import Zlib.Proof.DeflateBlocksSlowS2D
 
 /-!
 # `deflate_slow` prev-match arm: the state-block field frame of the whole arm (`Zlib.Proof.DeflateBlocksSlowS2P`)
@@ -88,10 +88,10 @@ theorem dbS2_prevFrame {tags : TypeEnv} {m m3 m5 m6 m7 m8 m9 m9' m10 m11 m12 : M
   obtain ⟨s10, hs10, _, _⟩ := hbm10.blkRel s9' hs9'
   obtain ⟨s11, hs11, _, _⟩ := hbm11.blkRel s10 hs10
   have u := fun (P : Nat → Prop) (hP : ∀ i, P i → dbS2_Mod lc dc i) => dbS2_untouched_mono hlc hdc hnf hP
-  rw [hbm12.readField?_unchanged hok hcs hs11 (u (fun i h => by unfold dbS2_Mod; omega)),
+  rw [hbm12.readField?_unchanged hok hcs hs11 (u (fun i => 172 ≤ i ∧ i < 172 + 4) (fun i h => by unfold dbS2_Mod; omega)),
     hbm11.readField?_unchanged hok hcs hs10 (u (fun i => 160 ≤ i ∧ i < 160 + 4) (fun i h => by unfold dbS2_Mod; omega)),
     hbm10.readField?_unchanged hok hcs hs9' (u (fun i => 168 ≤ i ∧ i < 168 + 4) (fun i h => by unfold dbS2_Mod; omega)),
-    dbK2_frame_readField hok hcs hF hs9 hsubF,
+    dbS2_k_frame_readField hok hcs hF hs9 hsubF,
     hbm89.readField?_unchanged hok hcs hs8 (u (fun i => 184 ≤ i ∧ i < 184 + 4) (fun i h => by unfold dbS2_Mod; omega)),
     hbm78.readField?_unchanged hok hcs hs7 (u (fun i => 180 ≤ i ∧ i < 180 + 4) (fun i h => by unfold dbS2_Mod; omega)),
     htbm.readField?1_unchanged hok hcs hs6 (u (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * lc ≤ i ∧ i < 212 + 4 * lc + 2) ∨ (2504 + 4 * dc ≤ i ∧ i < 2504 + 4 * dc + 2)) (fun i h => by unfold dbS2_Mod; omega)),
@@ -132,10 +132,10 @@ theorem dbS2_prevFrameRV {tags : TypeEnv} {m m3 m5 m6 m7 m8 m9 m9' m10 m11 m12 :
   obtain ⟨s9', hs9', _, _⟩ := hF.2.2 s9 hs9
   obtain ⟨s10, hs10, _, _⟩ := hbm10.blkRel s9' hs9'
   obtain ⟨s11, hs11, _, _⟩ := hbm11.blkRel s10 hs10
-  obtain ⟨mV, hV, hVb⟩ := dbK2_frame_virt hF hs9
+  obtain ⟨mV, hV, hVb⟩ := dbS2_k_frame_virt hF hs9
   have u : ∀ (P : Nat → Prop), (∀ i, P i → dbS2_Mod lc dc i) → ∀ j < sizeofTy tags ty, ¬ P (off + j) :=
     fun _ hP j hj hp => hd j hj (hP _ hp)
-  rw [hbm12.readVal_nat_unchanged hs11 hlt (u (fun i h => by unfold dbS2_Mod; omega)),
+  rw [hbm12.readVal_nat_unchanged hs11 hlt (u (fun i => 172 ≤ i ∧ i < 172 + 4) (fun i h => by unfold dbS2_Mod; omega)),
     hbm11.readVal_nat_unchanged hs10 hlt (u (fun i => 160 ≤ i ∧ i < 160 + 4) (fun i h => by unfold dbS2_Mod; omega)),
     hbm10.readVal_nat_unchanged hs9' hlt (u (fun i => 168 ≤ i ∧ i < 168 + 4) (fun i h => by unfold dbS2_Mod; omega)),
     ← readVal_eq_of_blocks_eq tags hVb,

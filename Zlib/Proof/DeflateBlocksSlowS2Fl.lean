@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateBlocksSlowQ1Fl
+import Zlib.Proof.DeflateBlocksSlowS2D
 import Zlib.Proof.DeflateBlocksSlowS1
 import Zlib.Proof.DeflateBlocksSlowEntry
 import Zlib.Proof.DeflateBlocksFlushGlue
@@ -27,137 +28,6 @@ open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 /-- `dbH2_LoopExit` with the register clause. -/
 def dbS2_LoopExit (prog : Prog) (s0 s1 : SymState) : Prop :=
   dbH2_LoopExit prog s0 s1 ∧ ∃ v, s1.regs = s0.regs.set "hash_head" v ipTy
-
-/-- The memory-level facts at the prev-match arm's exit memory `m12` (relative to the loop-head memory `m`). -/
-def dbS2_PrevEmit (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m m12 : Mem) (os : OSState)
-    (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look sn se : Nat) : Prop :=
-  dbA1_FastPreO prog gEnv m0 os0 m12 os [.ptr stBid 0, .int .i32 flush] ∧
-  DeflateBlockStep prog gEnv m0 os0 m os [.ptr stBid 0, .int .i32 flush] m12 ∧
-  dbTF_M22 prog.tags m12 stBid ∧
-  (∃ l12, readNatField? prog.tags m12 (.ptr stBid 0) "internal_state" "lookahead" = some l12 ∧ l12 < look) ∧
-  (sn + 3 ≠ se → DeflateBlockLoopExtra prog.tags m12 stBid) ∧
-  (sn + 3 = se →
-    (∃ sn', readNatField? prog.tags m12 (.ptr stBid 0) "internal_state" "sym_next" = some sn' ∧ 0 < sn') ∧
-    dbA2_LF prog.tags m12 stBid)
-
-/-- The memory-level obligation of the prev-match arm (premises of `dbQ1_PrevFlushObl2`). -/
-def dbS2_PrevMemObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ (K : ContPost) (L : Nat) (s0 : SymState) (r r' : RegEnv) (m m3 m5 m6 : Mem) (os : OSState) (n : Nat)
-    (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits)
-    (pbufBid : BlockId) (pm sn se litBuf oldL oldD : Nat) (MI : BitVec 32) (m7 m8 m9 : Mem)
-    (bfv : BitVec IntKind.i32.bits) (s1 : SymState) (c1 : Nat) (m10 m11 m12 : Mem),
-    dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
-    dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → 3 ≤ ml → ml6 ≤ ml →
-    dbG4_PrevFacts prog gEnv m0 os0 r' m6 os stBid pbufBid ss look ml pm sn se litBuf oldL oldD →
-    TwoBlkMut m6 m7 stBid pbufBid
-      (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (dbM2_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss pm) + 2))
-      (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
-    Sem.readVal prog.tags m7 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
-      some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbM2_ud ss pm) + 0)) (.int .u16) =
-      some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
-    (∀ pblk7, m7.blocks pbufBid = some pblk7 →
-      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbM2_ud ss pm) % 256)) ∧
-      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbM2_ud ss pm) / 256)) ∧
-      pblk7.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3))) →
-    BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
-    Sem.readVal prog.tags m8 stBid (Int64.ofNat 180) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 look - dbG4_w1 ml)) →
-    BlkMut m8 m9 stBid (fun i => 184 ≤ i ∧ i < 184 + 4) →
-    Sem.readVal prog.tags m9 stBid (Int64.ofNat 184) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 ml - dbH2_w2)) →
-    dbH2_LoopExit prog (SymState.mk (dbH2_rM MI r' bfv) [] m9 os) s1 →
-    Sem.readVal prog.tags s1.mem stBid (Int64.ofNat 172) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 c1)) →
-    BlkMut s1.mem m10 stBid (fun i => 168 ≤ i ∧ i < 168 + 4) →
-    Sem.readVal prog.tags m10 stBid (Int64.ofNat 168) (.int .i32) = some (.int .i32 0) →
-    BlkMut m10 m11 stBid (fun i => 160 ≤ i ∧ i < 160 + 4) →
-    Sem.readVal prog.tags m11 stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 2)) →
-    BlkMut m11 m12 stBid (fun i => 172 ≤ i ∧ i < 172 + 4) →
-    Sem.readVal prog.tags m12 stBid (Int64.ofNat 172) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat IntKind.u32.bits c1 + BitVec.ofNat IntKind.u32.bits 1)) →
-    dbS2_PrevEmit prog gEnv m0 os0 m m12 os stBid flush look sn se
-
-/-- The hash state the insert loop must hand to its exit (to be carried by its invariant), pinned to the
-loop-entry state `s0` (`strstart = c0`, `prev_length = j0`, `lookahead = la`, `insert = ins`, the `head` /
-`prev` blocks and the `hash_size` / `w_size` values read there): `dbD4_P`'s content at bound
-`c0 + j0 + 1` (block metadata, `prev`'s non-pointer bytes, `dbD4_HG`, `ins_h < hash_size`) with its
-parameters pinned (in `dbH2_LoopExit` they are existential, so the metadata and `hash_size` are unrelated
-to the state), plus the head bounds: every entry is `0`, or below the final `strstart` by `insert` (strict
-head clause) and inside the horizon `strstart + lookahead` (M11); `dbD4_HG` alone gives neither when
-`insert ≠ 0` resp. the final `lookahead < 2`. -/
-def dbS2_LoopHead (prog : Prog) (s0 s1 : SymState) : Prop :=
-  ∀ (stBid hb pb : BlockId) (hblk pblk : Block) (c0 j0 la ins hs ws : Nat),
-    s0.regs.lookup "s" = some (.ptr stBid 0, huffSPtrTy) →
-    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "strstart" = some c0 →
-    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "prev_length" = some j0 →
-    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "lookahead" = some la →
-    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "insert" = some ins →
-    readField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "head" = some (.ptr hb 0) →
-    readField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "prev" = some (.ptr pb 0) →
-    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "hash_size" = some hs →
-    readNatField? prog.tags s0.mem (.ptr stBid 0) "internal_state" "w_size" = some ws →
-    s0.mem.blocks hb = some hblk → s0.mem.blocks pb = some pblk →
-    (∃ hblk', s1.mem.blocks hb = some hblk' ∧ BlockMetaEq hblk hblk') ∧
-    (∃ pblk', s1.mem.blocks pb = some pblk' ∧ BlockMetaEq pblk pblk') ∧
-    NonPtrBytes s1.mem pb (2 * ws) ∧
-    dbD4_HG prog.tags s1.mem hb pb hs ws (c0 + j0 + 1) ∧
-    (∃ ih, readNatField? prog.tags s1.mem (.ptr stBid 0) "internal_state" "ins_h" = some ih ∧ ih < hs) ∧
-    ∀ i < hs, ∃ hv : BitVec 16,
-      Sem.readVal prog.tags s1.mem hb (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
-      (hv.toNat = 0 ∨ (hv.toNat + ins < c0 + j0 + 1 ∧ hv.toNat + 3 ≤ c0 + j0 + 1 + la))
-
-/-- `dbS2_PrevMemObl` with the head bounds of the insert loop's exit (`dbS2_LoopHead`) as an extra premise. -/
-def dbS2_PrevMemObl2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
-  ∀ (K : ContPost) (L : Nat) (s0 : SymState) (r r' : RegEnv) (m m3 m5 m6 : Mem) (os : OSState) (n : Nat)
-    (stBid : BlockId) (flush : BitVec IntKind.i32.bits) (look ss ml ms hv ml6 : Nat) (ma6 : BitVec IntKind.i32.bits)
-    (pbufBid : BlockId) (pm sn se litBuf oldL oldD : Nat) (MI : BitVec 32) (m7 m8 m9 : Mem)
-    (bfv : BitVec IntKind.i32.bits) (s1 : SymState) (c1 : Nat) (m10 m11 m12 : Mem),
-    dbP6_ArmsCtx prog gEnv m0 os0 K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv →
-    dbP6_SlowPostLm prog m5 m6 stBid look ss ml ml6 ma6 → 3 ≤ ml → ml6 ≤ ml →
-    dbG4_PrevFacts prog gEnv m0 os0 r' m6 os stBid pbufBid ss look ml pm sn se litBuf oldL oldD →
-    TwoBlkMut m6 m7 stBid pbufBid
-      (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * rlLIdx ml ≤ i ∧ i < 212 + 4 * rlLIdx ml + 2) ∨
-        (2504 + 4 * fdDCode (dbM2_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss pm) + 2))
-      (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
-    Sem.readVal prog.tags m7 stBid 5900 (.int .u32) = some (.int .u32 (BitVec.ofNat 32 (sn + 3))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (212 + 4 * rlLIdx ml + 0)) (.int .u16) =
-      some (.int .u16 (BitVec.ofNat 16 (oldL + 1))) →
-    Sem.readVal prog.tags m7 stBid (Int64.ofNat (2504 + 4 * fdDCode (dbM2_ud ss pm) + 0)) (.int .u16) =
-      some (.int .u16 (BitVec.ofNat 16 (oldD + 1))) →
-    (∀ pblk7, m7.blocks pbufBid = some pblk7 →
-      pblk7.bytes (litBuf + sn) = .byte (UInt8.ofNat ((dbM2_ud ss pm) % 256)) ∧
-      pblk7.bytes (litBuf + sn + 1) = .byte (UInt8.ofNat ((dbM2_ud ss pm) / 256)) ∧
-      pblk7.bytes (litBuf + sn + 2) = .byte (UInt8.ofNat (ml - 3))) →
-    BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
-    Sem.readVal prog.tags m8 stBid (Int64.ofNat 180) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 look - dbG4_w1 ml)) →
-    BlkMut m8 m9 stBid (fun i => 184 ≤ i ∧ i < 184 + 4) →
-    Sem.readVal prog.tags m9 stBid (Int64.ofNat 184) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat 32 ml - dbH2_w2)) →
-    dbH2_LoopExit prog (SymState.mk (dbH2_rM MI r' bfv) [] m9 os) s1 →
-    dbS2_LoopHead prog (SymState.mk (dbH2_rM MI r' bfv) [] m9 os) s1 →
-    Sem.readVal prog.tags s1.mem stBid (Int64.ofNat 172) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 c1)) →
-    BlkMut s1.mem m10 stBid (fun i => 168 ≤ i ∧ i < 168 + 4) →
-    Sem.readVal prog.tags m10 stBid (Int64.ofNat 168) (.int .i32) = some (.int .i32 0) →
-    BlkMut m10 m11 stBid (fun i => 160 ≤ i ∧ i < 160 + 4) →
-    Sem.readVal prog.tags m11 stBid (Int64.ofNat 160) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 2)) →
-    BlkMut m11 m12 stBid (fun i => 172 ≤ i ∧ i < 172 + 4) →
-    Sem.readVal prog.tags m12 stBid (Int64.ofNat 172) (.int .u32) =
-      some (.int .u32 (BitVec.ofNat IntKind.u32.bits c1 + BitVec.ofNat IntKind.u32.bits 1)) →
-    dbS2_PrevEmit prog gEnv m0 os0 m m12 os stBid flush look sn se
-
-/-- `dbS2_PrevMemObl` once the loop exit carries the head bounds. -/
-theorem dbS2_prevMemObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    (hX : ∀ s0 s1, dbH2_LoopExit prog s0 s1 → dbS2_LoopHead prog s0 s1)
-    (hM : dbS2_PrevMemObl2 prog gEnv m0 os0) : dbS2_PrevMemObl prog gEnv m0 os0 :=
-  fun K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf oldL oldD MI
-    m7 m8 m9 bfv s1 c1 m10 m11 m12 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 hex a16 a17 a18 a19 a20 a21
-    a22 =>
-  hM K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf oldL oldD MI
-    m7 m8 m9 bfv s1 c1 m10 m11 m12 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 hex (hX _ _ hex) a16 a17 a18
-    a19 a20 a21 a22
 
 /-- `dbQ1_PrevFlushObl2` over the corrected loop exit `dbS2_LoopExit`. -/
 def dbS2_PrevFlushObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
@@ -229,17 +99,15 @@ theorem dbS2_prevFlushObl2_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
 /-- The arm's double block exit on the corrected loop-exit register file. -/
 theorem dbS2_kb_normal (K : ContPost) {L : Nat} {r' : RegEnv} (hL : r'.length = L) (MI : BitVec 32)
     (bfv : BitVec IntKind.i32.bits) (v : Val) (mm : Mem) (oo : OSState) :
-    (dbG4_KB K L).normal
-        { regs := (dbH2_rM MI r' bfv).set "hash_head" v ipTy, stack := [], mem := mm, os := oo } =
-      K.normal { regs := (r'.set "bflush" (.int .i32 bfv) (.int .i32)).set "hash_head" v ipTy,
-        stack := [], mem := mm, os := oo } := by
+    (dbG4_KB K L).normal (SymState.mk ((dbH2_rM MI r' bfv).set "hash_head" v ipTy) [] mm oo) =
+      K.normal (SymState.mk ((r'.set "bflush" (.int .i32 bfv) (.int .i32)).set "hash_head" v ipTy) [] mm oo) := by
   have e : (dbH2_rM MI r' bfv).set "hash_head" v ipTy =
       ("max_insert", .int .u32 MI, CTy.typedef "uInt" (CTy.int IntKind.u32)) ::
         (r'.set "bflush" (.int .i32 bfv) (.int .i32)).set "hash_head" v ipTy := by
     simp [dbH2_rM, RegEnv.set_cons]
   rw [e]
   subst hL
-  simp [dbG4_KB, dbP6_KB, SymState.exitBlock, freeStack_nil]
+  simp [dbG4_KB, dbP6_KB, SymState.exitBlock]
 
 /-- The fields a `DeflateBlockStep` keeps. -/
 theorem dbS2_step_fields {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m' : Mem} {os : OSState}
@@ -328,7 +196,7 @@ theorem dbS2_prevFlushObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     hFa htbm hsn7 hL7 hD7 hby hbm8 hrd8 hbm9 hrd9 hex.1 hss1 hbm10 hrd10 hbm11 hrd11 hbm12 hrd12
   obtain ⟨hl1, hl2, hr0, hs0, _, hmid, hlk, _, _, _, _, hL', hhh, hr', _, _, _, _, hKN, _, _, hKR⟩ := hctx
   obtain ⟨⟨_, hos1, _, _⟩, v, hreg1⟩ := hex
-  obtain ⟨hos, _, hregs, _, stB, flB, hl1', hl2', hpreM, hcomp, _, hmeas, _, _, _⟩ := hmid
+  obtain ⟨hos, _, hregs, ⟨vb0, hbfr⟩, stB, flB, hl1', hl2', hpreM, hcomp, _, hmeas, _, _, _⟩ := hmid
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -337,20 +205,20 @@ theorem dbS2_prevFlushObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   subst hos
   rw [hos1, hreg1]
   -- registers after the arm
-  have hs_r : r.lookup "s" = some (.ptr stB 0, huffSPtrTy) := (hregs "s" (by decide)).trans hl1
-  have hs_r' : r'.lookup "s" = some (.ptr stB 0, huffSPtrTy) := (hr' "s" (by decide)).trans hs_r
-  have hbf_r' : ∃ vb, r'.lookup "bflush" = some (vb, .int .i32) := by
-    rw [hr' _ (by decide), hregs _ (by decide), hr0]; exact ⟨_, rfl⟩
+  have hs_r : r.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hregs "s" (by decide)).trans hl1
+  have hs_r' : r'.lookup "s" = some (.ptr stBid 0, huffSPtrTy) := (hr' "s" (by decide)).trans hs_r
+  have hbf_r' : ∃ vb, r'.lookup "bflush" = some (vb, .int .i32) :=
+    ⟨vb0, (hr' _ (by decide)).trans hbfr⟩
   obtain ⟨vb, hbf_r'⟩ := hbf_r'
   have hXs : ((r'.set "bflush" (.int .i32 bfv) (.int .i32)).set "hash_head" v ipTy).lookup "s" =
-      some (.ptr stB 0, huffSPtrTy) := by
+      some (.ptr stBid 0, huffSPtrTy) := by
     rw [RegEnv.lookup_set_ne _ _ _ (by decide), RegEnv.lookup_set_ne _ _ _ (by decide)]; exact hs_r'
   have hXbf : ((r'.set "bflush" (.int .i32 bfv) (.int .i32)).set "hash_head" v ipTy).lookup "bflush" =
       some (.int .i32 bfv, .int .i32) := by
     rw [RegEnv.lookup_set_ne _ _ _ (by decide)]; exact RegEnv.lookup_set_eq _ hbf_r'
   have hXhh : ((r'.set "bflush" (.int .i32 bfv) (.int .i32)).set "hash_head" v ipTy).lookup "hash_head" =
       some (v, ipTy) := by
-    refine RegEnv.lookup_set_eq _ (ov := .int .u32 (BitVec.ofNat 32 hv)) ?_
+    refine RegEnv.lookup_set_eq _ (ov := .int .u32 (BitVec.ofNat 32 hv)) (oty := ipTy) ?_
     rw [RegEnv.lookup_set_ne _ _ _ (by decide)]; exact hhh
   have hXo : ∀ x, x ∉ fastScratch →
       ((r'.set "bflush" (.int .i32 bfv) (.int .i32)).set "hash_head" v ipTy).lookup x = s0.regs.lookup x := by
@@ -372,8 +240,8 @@ theorem dbS2_prevFlushObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
         os := s0.os } < n := by
     rw [← hmeas]; exact dbS2_meas_lt hs_r hXs hstep hlk hl12 hl12lt
   -- the loop re-entry at a memory `mm` with the slow precondition
-  have hEnter : ∀ mm, DeflateSlowPre2 prog gEnv m0 os0 mm s0.os [.ptr stB 0, .int .i32 flB] →
-      BlockPostComposes prog gEnv m0 os0 s0.mem s0.os [.ptr stB 0, .int .i32 flB] mm →
+  have hEnter : ∀ mm, DeflateSlowPre2 prog gEnv m0 os0 mm s0.os [.ptr stBid 0, .int .i32 flush] →
+      BlockPostComposes prog gEnv m0 os0 s0.mem s0.os [.ptr stBid 0, .int .i32 flush] mm →
       blockLoopMeas prog.tags
         { regs := (r'.set "bflush" (.int .i32 bfv) (.int .i32)).set "hash_head" v ipTy, stack := [], mem := mm,
           os := s0.os } < n →
@@ -381,7 +249,7 @@ theorem dbS2_prevFlushObl_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
         { regs := (dbH2_rM MI r' bfv).set "hash_head" v ipTy, stack := [], mem := mm, os := s0.os } := by
     intro mm hpre hc hlt
     rw [dbS2_kb_normal K hL' MI bfv v mm s0.os]
-    refine hKN _ hlt ⟨rfl, hs0.symm, hXo, ⟨_, hXbf⟩, stB, flB, hl1, hl2, hpre, hc, rfl, hXty mm s0.os, ?_⟩
+    refine hKN _ hlt ⟨rfl, hs0.symm, hXo, ⟨_, hXbf⟩, stBid, flush, hl1, hl2, hpre, hc, rfl, hXty mm s0.os, ?_⟩
     intro sb soff dw hst hinv
     obtain ⟨⟨_, sP, fl, lv, ha, hlv, hlv0⟩, _⟩ := hpre
     obtain ⟨rfl, -⟩ := List.cons.inj ha

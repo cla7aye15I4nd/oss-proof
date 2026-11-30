@@ -128,7 +128,7 @@ theorem dbS2_maNoFlush_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst hst
   obtain ⟨hl1, hl2, hr0, hs0, _, hmid, hlk, _, _, _, _, _, hhh, hr', _, _, _, _, hKN, _, _, hKR⟩ := hctx
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hlkrv6, hlk1, hlk32⟩ := hpost
-  obtain ⟨hos, _, hregs, _, stB, flB, hl1', hl2', hpreM, hcomp, _, hmeas, _, hty, _⟩ := hmid
+  obtain ⟨hos, _, hregs, ⟨vb0, hbfr⟩, stB, flB, hl1', hl2', hpreM, hcomp, _, hmeas, _, hty, _⟩ := hmid
   rw [hl1] at hl1'; rw [hl2] at hl2'
   simp only [Option.some.injEq, Prod.mk.injEq, Val.ptr.injEq, Val.int.injEq, heq_eq_eq, true_and,
     and_true] at hl1' hl2'
@@ -171,8 +171,8 @@ theorem dbS2_maNoFlush_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hs_r' : r'.lookup "s" = some (.ptr dw.stBid 0, huffSPtrTy) := (hr' "s" (by decide)).trans hs_r
   have hXs : (r'.set "bflush" (.int .i32 0) (.int .i32)).lookup "s" = some (.ptr dw.stBid 0, huffSPtrTy) :=
     (RegEnv.lookup_set_ne _ _ _ (by decide)).trans hs_r'
-  have hbf_r' : ∃ vb, r'.lookup "bflush" = some (vb, .int .i32) := by
-    rw [hr' _ (by decide), hregs _ (by decide), hr0]; exact ⟨_, rfl⟩
+  have hbf_r' : ∃ vb, r'.lookup "bflush" = some (vb, .int .i32) :=
+    ⟨vb0, (hr' _ (by decide)).trans hbfr⟩
   obtain ⟨vb, hbf_r'⟩ := hbf_r'
   have hXbf : (r'.set "bflush" (.int .i32 0) (.int .i32)).lookup "bflush" = some (.int .i32 0, .int .i32) :=
     RegEnv.lookup_set_eq _ hbf_r'
@@ -185,7 +185,7 @@ theorem dbS2_maNoFlush_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hstrm7 : readField? prog.tags m7 (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) := by
     rw [← e]; exact hinv1.1.2.2.2.2.2.2.2.1
   refine ⟨sb, soff, aO', hstrm7, s_ao1, fun hpos => ?_, fun hz => ?_⟩
-  · refine hKN _ ?_ ⟨rfl, hs0.symm, fun x hx => ?_, ⟨_, hXbf⟩, dw.stBid, flB, hl1, hl2, hpre7,
+  · refine hKN _ ?_ ⟨rfl, hs0.symm, fun x hx => ?_, ⟨_, hXbf⟩, dw.stBid, flush, hl1, hl2, hpre7,
       slowBlockPostComposes_step hcomp hpreM hstep, rfl, ?_, ?_⟩
     · rw [← hmeas]; exact dbS2_meas_lt hs_r hXs hstep hlk hl7 hl7lt
     · have h2 : x ≠ "bflush" := fun e => hx (by rw [e]; decide)
@@ -199,9 +199,9 @@ theorem dbS2_maNoFlush_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · intro sb' soff' dw2 hst2 hinv2
       obtain ⟨⟨_, sP, fl, lv, ha, hlv, hlv0⟩, _⟩ := hpre7
       obtain ⟨rfl, -⟩ := List.cons.inj ha
-      subst hst2
+      rw [← hst2] at hlv
       exact ⟨slowLazyExtra_of_inv hinv2, dbA2_fhb_of_inv hinv2 hlv (by omega)⟩
-  · subst hz
+  · rw [hz] at s_ao1
     exact hKR _ _ _ (slowBlockPostComposes_step hcomp hpreM hstep _ _ _
       (dbS2_blockPost_refl0 hstep ⟨sb, soff, hstrm7, s_ao1⟩ (dbD1_slack_of_spre2 hpre7)))
 

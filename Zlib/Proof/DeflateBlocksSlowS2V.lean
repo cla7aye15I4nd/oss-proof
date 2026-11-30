@@ -14,6 +14,14 @@ namespace Zlib.Proof
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
+theorem dbS2_w2_sub {ml : Nat} (h3 : 3 ≤ ml) (h258 : ml ≤ 258) :
+    BitVec.ofNat 32 ml - dbH2_w2 = BitVec.ofNat 32 (ml - 2) := by
+  have e : dbH2_w2 = BitVec.ofNat 32 2 := by decide
+  rw [e]
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
+  omega
+
 theorem dbS2_w1_sub {ml look : Nat} (h1 : 1 ≤ ml) (h258 : ml ≤ 258) (hle : ml - 1 ≤ look) (hl : look < 2 ^ 32) :
     BitVec.ofNat 32 look - dbG4_w1 ml = BitVec.ofNat 32 (look - (ml - 1)) := by
   have e : (dbG4_w1 ml).toNat = ml - 1 := by
@@ -86,7 +94,7 @@ theorem dbS2_prevVals {tags : TypeEnv} {m6 m7 m8 m9 m9' m10 m11 m12 : Mem} {stBi
   obtain ⟨s9', hs9', _, _⟩ := hF.2.2 s9 hs9
   obtain ⟨s10, hs10, _, _⟩ := hbm10.blkRel s9' hs9'
   obtain ⟨s11, hs11, _, _⟩ := hbm11.blkRel s10 hs10
-  obtain ⟨mV, hV, hVb⟩ := dbK2_frame_virt hF hs9
+  obtain ⟨mV, hV, hVb⟩ := dbS2_k_frame_virt hF hs9
   -- reads at `m12` from `m9'` (the three final writes)
   have T9 : ∀ (off : Nat) (ty : CTy), off < 2 ^ 63 →
       (∀ j < sizeofTy tags ty, ¬ (160 ≤ off + j ∧ off + j < 164) ∧ ¬ (168 ≤ off + j ∧ off + j < 176)) →
@@ -121,7 +129,7 @@ theorem dbS2_prevVals {tags : TypeEnv} {m6 m7 m8 m9 m9' m10 m11 m12 : Mem} {stBi
     rw [T9 184 _ (by omega) (fun j hj => by rw [hsz] at hj; omega)]
     simpa [Sem.readVal, CTy.unqual] using hpl_t
   · refine dbS2_u32 hok (by deflate_schema_field_tac) ?_ hc32
-    rw [hrd12, BitVec.ofNat_add_ofNat]
+    rw [hrd12, BitVec.ofNat_add_ofNat]; rfl
   · refine dbS2_u32 hok (by deflate_schema_field_tac) ?_ (by omega)
     rw [T9 180 _ (by omega) (fun j hj => by rw [hsz] at hj; omega),
       ← readVal_eq_of_blocks_eq tags hVb, hV.readVal_nat_unchanged hs9 (by omega) (fun j hj hP => by
@@ -137,16 +145,16 @@ theorem dbS2_prevVals {tags : TypeEnv} {m6 m7 m8 m9 m9' m10 m11 m12 : Mem} {stBi
       T7 176 _ (by omega) (fun j hj => by rw [hsz] at hj; unfold dbH2_LoopMod; omega),
       htbm.readVal1_nat_unchanged hs6 (by omega) (fun j hj hP => by rw [hsz] at hj; omega)]
     exact hms6
-  · have u := fun {P : Nat → Prop} (hP : ∀ i, P i → ¬ (164 ≤ i ∧ i < 168)) => dbS2_pm_untouched hP
+  · have u := fun (P : Nat → Prop) (hP : ∀ i, P i → ¬ (164 ≤ i ∧ i < 168)) => dbS2_pm_untouched hP
     have e : readField? tags m12 (.ptr stBid 0) "internal_state" "prev_match" =
         readField? tags m6 (.ptr stBid 0) "internal_state" "prev_match" := by
-      rw [hbm12.readField?_unchanged hok hcs hs11 (u (fun i h => by omega)),
-        hbm11.readField?_unchanged hok hcs hs10 (u (fun i h => by omega)),
-        hbm10.readField?_unchanged hok hcs hs9' (u (fun i h => by omega)),
-        dbK2_frame_readField hok hcs hF hs9 (by decide),
-        hbm89.readField?_unchanged hok hcs hs8 (u (fun i h => by omega)),
-        hbm78.readField?_unchanged hok hcs hs7 (u (fun i h => by omega)),
-        htbm.readField?1_unchanged hok hcs hs6 (u (fun i h => by omega))]
+      rw [hbm12.readField?_unchanged hok hcs hs11 (u (fun i => 172 ≤ i ∧ i < 172 + 4) (fun i h => by omega)),
+        hbm11.readField?_unchanged hok hcs hs10 (u (fun i => 160 ≤ i ∧ i < 160 + 4) (fun i h => by omega)),
+        hbm10.readField?_unchanged hok hcs hs9' (u (fun i => 168 ≤ i ∧ i < 168 + 4) (fun i h => by omega)),
+        dbS2_k_frame_readField hok hcs hF hs9 (by decide),
+        hbm89.readField?_unchanged hok hcs hs8 (u (fun i => 184 ≤ i ∧ i < 184 + 4) (fun i h => by omega)),
+        hbm78.readField?_unchanged hok hcs hs7 (u (fun i => 180 ≤ i ∧ i < 180 + 4) (fun i h => by omega)),
+        htbm.readField?1_unchanged hok hcs hs6 (u (fun i => (5900 ≤ i ∧ i < 5904) ∨ (212 + 4 * lc ≤ i ∧ i < 212 + 4 * lc + 2) ∨ (2504 + 4 * dc ≤ i ∧ i < 2504 + 4 * dc + 2)) (fun i h => by omega))]
     unfold readNatField?
     rw [e, hpm6]
     simp [IntKind.signed, Nat.mod_eq_of_lt hpm32]
