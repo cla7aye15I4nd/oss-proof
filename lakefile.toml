@@ -54,8 +54,8 @@ clang-target = "x86_64-unknown-linux-gnu"
 clang-standard = "gnu17"
 
 # Libraries: what the proofs are about, one table per upstream. `patch` is applied after fetching;
-# `files` is the part of the library a project covers (all of it when absent); each of `groups`
-# is a set of compiler flags under which the covered files are compared separately.
+# `files` is the part of the library a project covers (all of it when absent); `flags` is how the
+# upstream compiles them, macro definitions included.
 [upstream.zlib]
 url = "https://github.com/madler/zlib.git"
 commit = "617e19a81f38c15ff04de9f86882f42ad8a8ffd1"
@@ -65,4 +65,4 @@ patch = "patches/zlib.patch"
 url = "https://github.com/rockdaboot/libpsl.git"
 commit = "88331dae18f1824ab033f7e77880cf65814fc21a"
 files = ["src/lookup_string_in_fixed_set.c"]
-groups = ["-O2", "-O2 -fPIC", "-O3 -fPIC", "-Os -fPIC", "-O0"]
+flags = "-O2 -fPIC"

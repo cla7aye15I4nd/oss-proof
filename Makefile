@@ -42,7 +42,7 @@ external-%: build-%
 	scripts/verify.sh external $(call tool,$*)
 
 # The C fidelity gate: the C printed from a project's Lean sources compiles to objects
-# byte-identical to its upstream's, in each of its build groups. Needs the project's tool, not
+# byte-identical to its upstream's. Needs the project's tool, not
 # its proof. MODE=pinned (pinned Linux Clang) or MODE=compcert applies to zlib.
 binary-equal: $(addprefix binary-,$(P))
 binary-%:

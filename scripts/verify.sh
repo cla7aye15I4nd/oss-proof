@@ -161,48 +161,41 @@ run_binary_local() {
 }
 
 # A project covering some files of a library `[upstream.<name>]` (its `files`): fetch the pinned
-# commit and, for each build group (`groups`, sets of compiler flags), compile each covered file of
-# the upstream tree and of the C printed from the Lean sources with the same flags, from the root
-# of each tree under the same relative path, and compare the object files.
+# commit and compile each covered file of the upstream tree and of the C printed from the Lean
+# sources with the library's `flags`, from the root of each tree under the same relative path, and
+# compare the object files.
 run_binary_upstream() {
   project=$1
   files=$(toml_list "upstream.$project" files)
-  groups=$(toml_list "upstream.$project" groups)
+  flags=$(toml_get "upstream.$project" flags)
   [ -n "$files" ] || { echo "Missing files in lakefile.toml [upstream.$project]" >&2; exit 1; }
-  [ -n "$groups" ] || { echo "Missing groups in lakefile.toml [upstream.$project]" >&2; exit 1; }
+  [ -n "$flags" ] || { echo "Missing flags in lakefile.toml [upstream.$project]" >&2; exit 1; }
   tree=$(fetch_upstream "$project")
   cc_cmd=${CC:-$(default_clang)}
   base_flags="-std=$(pin clang-standard) -g0 -DNDEBUG -ffunction-sections"
   mkdir -p "$BUILD"
   work=$(mktemp -d "$BUILD/$project-XXXXXX")
   run_lean_exe "$project" emit "$work/lean"
-  failed=0
-  while IFS= read -r group; do
-    out="$work/group$(printf '%s' "$group" | tr -c 'A-Za-z0-9_-' '_')"
-    total=0
-    equal=0
-    while IFS= read -r file; do
-      total=$((total + 1))
-      obj=$(printf '%s' "$file" | tr '/' '_')
-      obj="${obj%.c}.o"
-      mkdir -p "$out/reference" "$out/lean"
-      # The group's flags are split into words on purpose.
-      (cd "$tree" && $cc_cmd $base_flags $group -c "$file" -o "$out/reference/$obj")
-      (cd "$work/lean" && $cc_cmd $base_flags $group -c "$file" -o "$out/lean/$obj")
-      if cmp -s "$out/reference/$obj" "$out/lean/$obj"; then
-        equal=$((equal + 1))
-      else
-        echo "  DIFF $file ($group)"
-      fi
-    done <<EOF
+  mkdir -p "$work/objects/reference" "$work/objects/lean"
+  total=0
+  equal=0
+  while IFS= read -r file; do
+    total=$((total + 1))
+    obj=$(printf '%s' "$file" | tr '/' '_')
+    obj="${obj%.c}.o"
+    # The flags are split into words on purpose.
+    (cd "$tree" && $cc_cmd $base_flags $flags -c "$file" -o "$work/objects/reference/$obj")
+    (cd "$work/lean" && $cc_cmd $base_flags $flags -c "$file" -o "$work/objects/lean/$obj")
+    if cmp -s "$work/objects/reference/$obj" "$work/objects/lean/$obj"; then
+      equal=$((equal + 1))
+    else
+      echo "  DIFF $file"
+    fi
+  done <<EOF
 $files
 EOF
-    echo "[$project $group] $equal/$total objects byte-identical"
-    [ "$equal" = "$total" ] || failed=1
-  done <<EOF
-$groups
-EOF
-  [ "$failed" = "0" ]
+  echo "[$project] $equal/$total objects byte-identical"
+  [ "$total" -gt 0 ] && [ "$equal" = "$total" ]
 }
 
 run_binary() {

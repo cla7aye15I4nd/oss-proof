@@ -116,7 +116,7 @@ jobs:
         with:
           path: .lake/build
           key: framework-${{ hashFiles('lean/framework/**', 'lean-toolchain', 'lake-manifest.json') }}
-      - name: Compare the project's objects with its upstream's, in every build group
+      - name: Compare the project's objects with its upstream's
         if: matrix.project != 'Zlib'
         run: make binary-equal P=${{ matrix.project }}
       - name: zlib, emit standalone C units and _Static_assert checks
