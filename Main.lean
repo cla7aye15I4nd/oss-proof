@@ -443,15 +443,30 @@ private def checkKernelEnv : IO (Option String) := do
       if isLocalModule modNames[idx]! then
         targets := targets.push cname
 
-  let ctx : Lean.Core.Context := { fileName := "<check-tcb>", fileMap := Inhabited.default }
-  let (bad?, _) ← (Lean.Core.CoreM.toIO (ctx := ctx) (s := { env := env }) do
-    for cname in targets do
-      let axs ← Lean.collectAxioms cname
-      let bad := axs.filter (!allowedAxioms.contains ·)
-      if !bad.isEmpty then
-        return some s!"disallowed axioms in `{cname}`: {bad.toList}"
-    return none)
-  return bad?
+  -- One traversal with a shared visited set: every axiom reachable from any target. Same criterion as
+  -- calling `collectAxioms` per target (each target's axioms ⊆ `allowedAxioms`), in linear time.
+  let mut visited : Lean.NameSet := {}
+  let mut stack : Array Lean.Name := targets
+  let mut bad : Array Lean.Name := #[]
+  while !stack.isEmpty do
+    let c := stack.back!
+    stack := stack.pop
+    if visited.contains c then continue
+    visited := visited.insert c
+    let some ci := env.checked.get.find? c | continue
+    let mut used : Array Lean.Name := ci.type.getUsedConstants
+    match ci with
+    | .axiomInfo _ => if !allowedAxioms.contains c then bad := bad.push c
+    | .defnInfo v => used := used ++ v.value.getUsedConstants
+    | .thmInfo v => used := used ++ v.value.getUsedConstants
+    | .opaqueInfo v => used := used ++ v.value.getUsedConstants
+    | .inductInfo v => used := used ++ v.ctors.toArray
+    | _ => pure ()
+    for u in used do
+      if !visited.contains u then stack := stack.push u
+  if !bad.isEmpty then
+    return some s!"disallowed axioms reachable from `Zlib.Proof`: {bad.toList}"
+  return none
 
 private def runCheckTcb : IO UInt32 := do
   if let some err ← checkKernelEnv then
