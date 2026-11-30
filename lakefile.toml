@@ -24,14 +24,33 @@ srcDir = "projects"
 name = "Example"
 srcDir = "projects"
 
+[[lean_lib]]
+name = "Libpsl"
+srcDir = "projects"
+
 [[lean_exe]]
 name = "lean2c"
 root = "Main"
 
-# What the proof is about and what the checks use. Read by scripts/verify.sh.
+# Every pinned version. Read by scripts/verify.sh.
+#
+# Tools: what the checks use.
 [pins]
-zlib = "617e19a81f38c15ff04de9f86882f42ad8a8ffd1"        # github.com/madler/zlib, then patches/zlib.patch
 con-leche = "8a61078c35cb43da374aebeb4769c7b8a47edd0f"   # github.com/leanprover/con-leche (make check-external)
 clang-version = "Ubuntu clang version 18.1.3 (1ubuntu1)" # make binary-equal MODE=pinned
 clang-target = "x86_64-unknown-linux-gnu"
 clang-standard = "gnu17"
+
+# Libraries: what the proofs are about, one table per upstream. `patch` is applied after fetching;
+# `files` is the part of the library a project covers (all of it when absent); each of `groups`
+# is a set of compiler flags under which the covered files are compared separately.
+[upstream.zlib]
+url = "https://github.com/madler/zlib.git"
+commit = "617e19a81f38c15ff04de9f86882f42ad8a8ffd1"
+patch = "patches/zlib.patch"
+
+[upstream.libpsl]
+url = "https://github.com/rockdaboot/libpsl.git"
+commit = "88331dae18f1824ab033f7e77880cf65814fc21a"
+files = ["src/lookup_string_in_fixed_set.c"]
+groups = ["-O2", "-O2 -fPIC", "-O3 -fPIC", "-Os -fPIC", "-O0"]

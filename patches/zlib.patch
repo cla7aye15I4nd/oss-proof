@@ -1,4 +1,4 @@
-The changes applied to zlib at the commit pinned in lakefile.toml ([pins] zlib), in one file.
+The changes applied to zlib at the commit pinned in lakefile.toml ([upstream.zlib]), in one file.
 Six fixes (see docs/SAFETY.md):
 
   gzlib.c    gzseek64: signed overflow when computing a negative absolute position

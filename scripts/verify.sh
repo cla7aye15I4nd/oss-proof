@@ -7,9 +7,36 @@ BUILD="$ROOT/build"
 UPSTREAM="$BUILD/upstream"
 CONFIG="$ROOT/lakefile.toml"
 
-# One value of the `[pins]` table of lakefile.toml.
+# One string value of a table of lakefile.toml: `toml_get upstream.zlib commit`.
+toml_get() {
+  awk -v sec="$1" -v key="$2" '
+    /^[[:space:]]*\[/ { cur = $0; sub(/^[[:space:]]*\[+/, "", cur); sub(/\].*/, "", cur); next }
+    cur == sec && match($0, "^[[:space:]]*" key "[[:space:]]*=[[:space:]]*\"") {
+      v = substr($0, RSTART + RLENGTH); sub(/".*/, "", v); print v; exit
+    }' "$CONFIG"
+}
+
+# The strings of a one-line array of a table of lakefile.toml, one per line.
+toml_list() {
+  awk -v sec="$1" -v key="$2" '
+    /^[[:space:]]*\[/ { cur = $0; sub(/^[[:space:]]*\[+/, "", cur); sub(/\].*/, "", cur); next }
+    cur == sec && match($0, "^[[:space:]]*" key "[[:space:]]*=[[:space:]]*\\[") {
+      v = substr($0, RSTART + RLENGTH); sub(/\].*/, "", v)
+      while (match(v, /"[^"]*"/)) { print substr(v, RSTART + 1, RLENGTH - 2); v = substr(v, RSTART + RLENGTH) }
+      exit
+    }' "$CONFIG"
+}
+
+# One value of the `[pins]` table (tools).
 pin() {
-  sed -n "s/^$1[[:space:]]*=[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$CONFIG" | head -n 1
+  toml_get pins "$1"
+}
+
+# One value of the `[upstream.<name>]` table (a library), or a failure if it is missing.
+upstream() {
+  v=$(toml_get "upstream.$1" "$2")
+  [ -n "$v" ] || { echo "Missing $2 in lakefile.toml [upstream.$1]" >&2; exit 1; }
+  printf '%s\n' "$v"
 }
 
 sha256_file() {
@@ -20,37 +47,36 @@ sha256_file() {
   fi
 }
 
-# The pinned upstream zlib commit, fetched once into build/upstream.
+# The pinned commit of the library `[upstream.<name>]`, fetched once into build/upstream/<name>
+# and checked out there, with the table's `patch` applied if it has one. Prints the tree's path.
 fetch_upstream() {
-  commit=$1
-  if ! git -C "$UPSTREAM" cat-file -e "$commit^{commit}" 2>/dev/null; then
-    mkdir -p "$UPSTREAM"
-    git -C "$UPSTREAM" init -q
-    git -C "$UPSTREAM" fetch -q --depth 1 https://github.com/madler/zlib.git "$commit"
+  name=$1
+  dir="$UPSTREAM/$name"
+  url=$(upstream "$name" url)
+  commit=$(upstream "$name" commit)
+  patch=$(toml_get "upstream.$name" patch)
+  if ! git -C "$dir" cat-file -e "$commit^{commit}" 2>/dev/null; then
+    mkdir -p "$dir"
+    git -C "$dir" init -q
+    git -C "$dir" fetch -q --depth 1 "$url" "$commit"
   fi
+  git -C "$dir" -c advice.detachedHead=false checkout -q -f "$commit"
+  git -C "$dir" clean -q -f -d -x
+  [ -z "$patch" ] || git -C "$dir" apply --whitespace=nowarn "$ROOT/$patch"
+  printf '%s\n' "$dir"
 }
 
 materialize_reference() {
   dest=$1
   configure=$2
-  pin=$(pin zlib)
-  [ -n "$pin" ] || { echo "Missing zlib commit in lakefile.toml [pins]" >&2; exit 1; }
-  fetch_upstream "$pin"
+  pin=$(upstream zlib commit)
+  stage=$(fetch_upstream zlib)
 
-  stage=$(mktemp -d "${TMPDIR:-/tmp}/zlib-ref.XXXXXX")
-  trap 'rm -rf "$stage"' EXIT HUP INT TERM
-
-  paths=$(git -C "$UPSTREAM" ls-tree --name-only "$pin" | awk '
+  paths=$(git -C "$stage" ls-tree --name-only "$pin" | awk '
     /\.c$/ || /\.h$/ { print; next }
     '"$configure"' == 1 && ($0 == "configure" || $0 == "Makefile.in" || $0 == "zconf.h.in" || $0 == "zlib.pc.in" || $0 == "zlib.map") { print }
   ')
   [ -n "$paths" ] || { echo "No library sources found at pinned zlib commit $pin" >&2; exit 1; }
-
-  git -C "$stage" init -q
-  printf '%s\n' "$paths" | while IFS= read -r name; do
-    git -C "$UPSTREAM" show "$pin:$name" > "$stage/$name"
-  done
-  git -C "$stage" apply --whitespace=nowarn "$ROOT/patches/zlib.patch"
 
   mkdir -p "$dest"
   if [ -d "$dest" ]; then
@@ -67,9 +93,6 @@ materialize_reference() {
     cp "$stage/$name" "$dest/$name"
   done
   [ "$configure" != "1" ] || chmod 755 "$dest/configure"
-
-  rm -rf "$stage"
-  trap - EXIT HUP INT TERM
 }
 
 run_reference() {
@@ -134,9 +157,58 @@ run_binary_local() {
   [ "$total" -gt 0 ] && [ "$equal" = "$total" ]
 }
 
+# A project covering some files of a library `[upstream.<name>]` (its `files`): fetch the pinned
+# commit and, for each build group (`groups`, sets of compiler flags), compile each covered file of
+# the upstream tree and of the C printed from the Lean sources with the same flags, from the root
+# of each tree under the same relative path, and compare the object files.
+run_binary_upstream() {
+  project=$1
+  files=$(toml_list "upstream.$project" files)
+  groups=$(toml_list "upstream.$project" groups)
+  [ -n "$files" ] || { echo "Missing files in lakefile.toml [upstream.$project]" >&2; exit 1; }
+  [ -n "$groups" ] || { echo "Missing groups in lakefile.toml [upstream.$project]" >&2; exit 1; }
+  tree=$(fetch_upstream "$project")
+  cc_cmd=${CC:-$(default_clang)}
+  base_flags="-std=$(pin clang-standard) -g0 -DNDEBUG -ffunction-sections"
+  mkdir -p "$BUILD"
+  work=$(mktemp -d "$BUILD/$project-XXXXXX")
+  run_lean_exe "$project" emit "$work/lean"
+  failed=0
+  while IFS= read -r group; do
+    out="$work/group$(printf '%s' "$group" | tr -c 'A-Za-z0-9_-' '_')"
+    total=0
+    equal=0
+    while IFS= read -r file; do
+      total=$((total + 1))
+      obj=$(printf '%s' "$file" | tr '/' '_')
+      obj="${obj%.c}.o"
+      mkdir -p "$out/reference" "$out/lean"
+      # The group's flags are split into words on purpose.
+      (cd "$tree" && $cc_cmd $base_flags $group -c "$file" -o "$out/reference/$obj")
+      (cd "$work/lean" && $cc_cmd $base_flags $group -c "$file" -o "$out/lean/$obj")
+      if cmp -s "$out/reference/$obj" "$out/lean/$obj"; then
+        equal=$((equal + 1))
+      else
+        echo "  DIFF $file ($group)"
+      fi
+    done <<EOF
+$files
+EOF
+    echo "[$project $group] $equal/$total objects byte-identical"
+    [ "$equal" = "$total" ] || failed=1
+  done <<EOF
+$groups
+EOF
+  [ "$failed" = "0" ]
+}
+
 run_binary() {
   if [ "${1:-}" = "--project" ] && [ "${2:-}" != "zlib" ]; then
-    run_binary_local "$2"
+    if [ -n "$(toml_get "upstream.$2" commit)" ]; then
+      run_binary_upstream "$2"
+    else
+      run_binary_local "$2"
+    fi
     return
   fi
   [ "${1:-}" != "--project" ] || shift 2
@@ -337,7 +409,7 @@ run_binary() {
 {
   "compiler_kind": "$compiler_kind",
   "pinned": $([ "$pinned" = "1" ] && echo true || echo false),
-  "zlib": "$(pin zlib)",
+  "zlib": "$(upstream zlib commit)",
   "target": "$target",
   "compiler": "$version",
   "reference_sha256": "$ref_arch_sha",

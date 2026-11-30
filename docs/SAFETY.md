@@ -4,7 +4,7 @@
 
 [`Zlib.Proof.LibzAsm.libz_safety`](../lean/projects/Zlib/Proof/Libz/FinalTheorem.lean) proves [`Zlib.Spec.Goal.libz_safety`](../lean/projects/Zlib/Safety.lean#L156) with no hypotheses. It depends only on the axioms `propext`, `Classical.choice` and `Quot.sound`.
 
-The statement is about patched zlib (`1.4.0.1-motley`: commit `617e19a8` plus [`patches/zlib.patch`](../patches/zlib.patch); the commit is pinned in [`lakefile.toml`](../lakefile.toml), `[pins]`), built as the default static library for x86-64 Linux (LP64).
+The statement is about patched zlib (`1.4.0.1-motley`: commit `617e19a8` plus [`patches/zlib.patch`](../patches/zlib.patch); the commit is pinned in [`lakefile.toml`](../lakefile.toml), `[upstream.zlib]`), built as the default static library for x86-64 Linux (LP64).
 
 It has this shape. There is an invariant `Inv` over the client's view of open streams and files, the set of library-owned heap blocks, the memory and the OS state, such that:
 

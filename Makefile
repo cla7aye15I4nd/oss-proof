@@ -26,8 +26,10 @@ check: build
 check-external: build
 	scripts/verify.sh external
 
-# The C fidelity gate: the emitted C compiles to objects byte-identical to patched zlib's.
-# Needs only the emitter, not the proof. MODE=pinned (pinned Linux Clang) or MODE=compcert.
+# The C fidelity gate: the emitted C compiles to objects byte-identical to patched zlib's, to the
+# example's and, in each of its build groups, to libpsl's. Needs only the emitter, not the proof.
+# MODE=pinned (pinned Linux Clang) or MODE=compcert, for zlib.
 binary-equal:
 	scripts/verify.sh binary $(if $(MODE),--$(MODE))
 	scripts/verify.sh binary --project example
+	scripts/verify.sh binary --project libpsl
