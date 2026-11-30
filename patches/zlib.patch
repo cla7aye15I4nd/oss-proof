@@ -1,5 +1,5 @@
-Patches applied to zlib at the commit pinned in patches/pins.json, in one file.
-Each hunk group fixes one defect found while proving memory safety (see docs/SAFETY.md):
+The changes applied to zlib at the commit pinned in lakefile.toml ([pins] zlib), in one file.
+Six fixes (see docs/SAFETY.md):
 
   gzlib.c    gzseek64: signed overflow when computing a negative absolute position
   gzread.c   gz_read / gz_skip: stale `next` pointer and position overflow

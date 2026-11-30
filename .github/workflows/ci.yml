@@ -11,8 +11,6 @@ jobs:
     timeout-minutes: 345
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: true
       - name: Install the pinned Lean toolchain
         run: |
           sudo apt-get update -qq && sudo apt-get install -y elan
@@ -21,16 +19,16 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .lake/build
-          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml') }}-${{ github.sha }}
+          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: |
-            lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml') }}-
+            lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
       - name: Build the model, the sources, the specification and the whole proof
         run: make build
       - name: Save the Lake build cache
         uses: actions/cache/save@v4
         with:
           path: .lake/build
-          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml') }}-${{ github.sha }}
+          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
       - name: API coverage, trusted-base audit and fresh-kernel replay of the whole proof
         run: make check
 
@@ -42,8 +40,6 @@ jobs:
     timeout-minutes: 345
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: true
       - name: Install the pinned Lean toolchain
         run: |
           sudo apt-get update -qq && sudo apt-get install -y elan
@@ -52,7 +48,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .lake/build
-          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml') }}-${{ github.sha }}
+          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
           fail-on-cache-miss: true
       - name: Check libz_safety and its dependencies with con-leche
         run: make check-external
@@ -68,8 +64,6 @@ jobs:
       RANLIB: /usr/bin/llvm-ranlib-18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: true
       - name: Install the pinned Lean and LLVM toolchains
         run: |
           sudo apt-get update -qq && sudo apt-get install -y elan clang-18 llvm-18
@@ -106,8 +100,6 @@ jobs:
       DEBIAN_FRONTEND: noninteractive
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: true
       - name: Mark workspace safe for git
         run: git config --global --add safe.directory '*'
       - name: Download Lean-emitted C sources

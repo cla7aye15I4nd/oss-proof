@@ -1,30 +1,62 @@
-# Repository Architecture
+# How it works
 
-`zlib-lean` is organized around a single-source-of-truth C99 representation: every zlib module is authored directly in a C-like Lean 4 macro DSL with Verus-style embedded function contracts, elaborated into one `C99.TU` AST consumed identically by the formal C99 small-step semantics and the 1-to-1 C printer.
+One source, two readings. Each zlib C file is written once, in a C-like language embedded in Lean. That text is read both as a program with a formal semantics (what the proof is about) and as C to print and compile (what is compared with zlib's own binaries).
 
-## 1. Directory Layout & Size Summary
+```
+lean/Zlib/*.lean ──elaborate──▶ C99 syntax tree ──┬─▶ semantics ──▶ specification ──▶ proof
+   (C-like source                                 │
+    with contracts)                               └─▶ C printer ──▶ clang ──▶ same bytes as zlib
+```
 
-| Layer / Path | LOC | Responsibility |
+## 1. The source
+
+[`lean/Zlib/`](../lean/Zlib.lean) has one file per zlib C file (15 translation units), the shared headers ([`Headers/Common.lean`](../lean/Zlib/Headers/Common.lean)) and the static tables ([`Tables/`](../lean/Zlib/Tables)). The code looks like the C it mirrors:
+
+```c
+c_fn int ZEXPORT inflateEnd(z_streamp strm)
+  requires stream_alive(strm, STREAM_INFLATE);
+  modifies strm;
+{ ... }
+```
+
+`requires` / `modifies` / `ensures` on a public function form its contract. Contracts are collected into `Zlib.allContracts` and are erased from the program: they never reach the semantics or the printed C.
+
+The surface language is [`lean/C99/DSL/`](../lean/C99/DSL.lean): a C grammar ([`Syntax.lean`](../lean/C99/DSL/Syntax.lean)), C-preprocessor-style macros ([`Macro.lean`](../lean/C99/DSL/Macro.lean)), and the elaborator ([`Elab.lean`](../lean/C99/DSL/Elab.lean)) that turns each function into a `C99.FnDef`.
+
+## 2. The model
+
+[`lean/C99/`](../lean/C99.lean) is the trusted core and knows nothing about zlib.
+
+| File | Lines | Content |
 | --- | ---: | --- |
-| [`lean/C99/`](../lean/C99.lean) (Core TCB) | 2,238 | Zlib-agnostic LP64 C99 AST ([`AST.lean`](../lean/C99/AST.lean), 430), flat byte-block memory ([`Mem.lean`](../lean/C99/Mem.lean), 222), safety-only libc/POSIX ([`Libc.lean`](../lean/C99/Libc.lean), 229), continuation semantics ([`Semantics.lean`](../lean/C99/Semantics.lean), 1,002), 1-to-1 C printer ([`EmitC.lean`](../lean/C99/EmitC.lean), 350), umbrella ([`C99.lean`](../lean/C99.lean), 5). |
-| [`lean/C99/DSL/`](../lean/C99/DSL.lean) | 1,618 | C99 grammar ([`Syntax.lean`](../lean/C99/DSL/Syntax.lean)), unhygienic C preprocessor expander ([`Macro.lean`](../lean/C99/DSL/Macro.lean)), scoped header/TU state ([`Env.lean`](../lean/C99/DSL/Env.lean)), Verus contract record ([`Contract.lean`](../lean/C99/DSL/Contract.lean), 22), fast elaborator ([`Elab.lean`](../lean/C99/DSL/Elab.lean)), smoke test ([`Smoke.lean`](../lean/C99/DSL/Smoke.lean)), umbrella ([`DSL.lean`](../lean/C99/DSL.lean)). |
-| [`lean/Zlib/Headers/Common.lean`](../lean/Zlib/Headers/Common.lean) & [`lean/Zlib/Tables/`](../lean/Zlib/Tables) | 1,612 | Shared ABI headers (`abi_common.h`, `abi_deflate.h`, `abi_inflate.h`, `abi_gz.h`), `c_spec_view Zlib.Spec.ClientView`, and static tables (`crc32.h`, `inffixed.h`, `trees.h`). |
-| `lean/Zlib/*.lean` (15 TUs + [`Zlib.lean`](../lean/Zlib.lean)) | 6,780 | Human-readable C-like translations of all 15 zlib source files plus 86 Verus-style `c_fn` safety contracts. |
-| [`lean/Zlib/Spec/`](../lean/Zlib/Spec/Safety.lean) | 493 | Safety-only memory/handle predicates ([`Memory.lean`](../lean/Zlib/Spec/Memory.lean), 293) and whole-library safety goal [`Safety.lean`](../lean/Zlib/Spec/Safety.lean) (200). |
-| [`lean/Main.lean`](../lean/Main.lean) & [`scripts/verify.sh`](../scripts/verify.sh) | — | Unified Lean CLI `lean2c` (`emit`, `emit-abi-check`, `check-api`, `check-tcb`; the last two are run by `make check`) and POSIX Clang/CompCert byte-equality verifier. |
+| [`AST.lean`](../lean/C99/AST.lean) | 430 | C types with LP64 sizes and layouts, expressions, statements, translation units |
+| [`Mem.lean`](../lean/C99/Mem.lean) | 222 | memory as blocks of bytes; a byte is a value, a pointer fragment, or undefined |
+| [`Libc.lean`](../lean/C99/Libc.lean) | 229 | what safety needs of libc and POSIX (`malloc`, `memcpy`, `read`, `write`, …) |
+| [`Semantics.lean`](../lean/C99/Semantics.lean) | 1,002 | small-step semantics; `Safe` (never reaches undefined behaviour), `TerminatesSafely` |
+| [`EmitC.lean`](../lean/C99/EmitC.lean) | 350 | prints the syntax tree as C, one to one |
 
-## 2. Single-Source-of-Truth Pipeline
+## 3. The statement
 
-1. **C-like DSL & Verus Contract Elaboration ([`lean/C99/DSL/`](../lean/C99/DSL.lean))**:
-   - `c_header_begin` .. `c_header_end` persists typedefs, struct/enum tags, constants, and preprocessor macros (`persistedScopeExt`) across module imports while emitting exact ABI header ASTs.
-   - `c_tu_begin` .. `c_tu_end` elaborates C code with unhygienic macro expansion (`c_define`, `c_define_field`, `c_macro`, `c_stmt_macro`) into per-function helpers `{tu}_fn_{name} : C99.FnDef` and symbolic chunked `TU` lists for fast kernel compilation.
-   - Optional Verus-style `requires ...;`, `modifies ...;`, and `ensures ...;` clauses directly on `c_fn` automatically unpack C parameters (`tags`, `owned`, `view`, `m`, C parameters / `vaArgs`, `ret`, `m'`, `view'`) into `def {name}_contract : C99.FnContract View` and collect `<tu>Contracts` at `c_tu_end`. All contract terms are completely erased from `C99.FnDef`, `C99.TU`, `C99.Semantics`, and `C99.EmitC`.
+[`lean/Zlib/Spec/Safety.lean`](../lean/Zlib/Spec/Safety.lean#L179) states `Goal.libz_safety`: every public contract is safe, terminating and frame-respecting for every well-behaved client. [`Memory.lean`](../lean/Zlib/Spec/Memory.lean) holds the predicates contracts are written with (readable, writable, owned, alive stream). See [SAFETY.md](SAFETY.md) for the exact claim.
 
-2. **Operational Semantics ([`lean/C99/Semantics.lean`](../lean/C99/Semantics.lean))**:
-   - Evaluates `C99.AST` directly on LP64 x86-64 via deterministic step reduction (`stepDet`) plus nondeterministic relations (`Step`) for heap/stack/string allocation, OS/libc transitions (`C99.Libc.ExtStep`), and caller callbacks (`userExt`).
-   - Parameterizes the two accepted C17 pointer-arithmetic rules explicitly through `PointerConfig`.
+## 4. The proof
 
-3. **Pure 1-to-1 C99 Emission ([`lean/C99/EmitC.lean`](../lean/C99/EmitC.lean)) & Byte-Identity Verification**:
-   - `C99.EmitC` is a 350-LOC pure AST printer with zero metaprogramming or zlib knowledge.
-   - [`lean/Main.lean`](../lean/Main.lean) (`lake exe lean2c`) emits all ABI headers (`abi_*.h`), table headers (`crc32.h`, `inffixed.h`, `trees.h`), all 15 `.c` units (`emit`), and direct AST-derived `_Static_assert` checks (`emit-abi-check`) verifying every size and field offset of all 10 ABI structs (163 fields).
-   - [`scripts/verify.sh`](../scripts/verify.sh) materializes patched zlib (`build/reference/`), compiles both trees with identical Clang or CompCert flags, and asserts **15/15 byte-identical `.o` object files** and **byte-identical `libz.a`**, replacing differential test suites completely.
+[`lean/Zlib/Proof/`](../lean/Zlib/Proof.lean), about 570,000 lines, organised by component.
+
+- **Framework** ([`lean/C99/Proof/`](../lean/C99/Proof.lean)): a verification-condition generator. Given a function, a pre/post pair for it and for each function it calls, and loop invariants, it produces the facts to prove, with a soundness theorem connecting them to the semantics.
+- **Shared definitions** ([`Core/`](../lean/Zlib/Proof/Core/Invariant.lean)): the invariant every stream and `gzFile` satisfies between calls ([`Invariant.lean`](../lean/Zlib/Proof/Core/Invariant.lean)) and the pre/post pair of each internal function ([`FrozenSpecs.lean`](../lean/Zlib/Proof/Core/FrozenSpecs.lean)). Proofs of different functions meet only through these.
+- **One chain per function** (`Inflate/`, `Infback/`, `Inftrees/`, `Inffast/`, `Deflate/`, `Trees/`, `Gzread/`, `Gzwrite/`, `Gzlib/`, …): each proves its function against its pre/post pair, assuming the pairs of its callees. `Math/` holds the arithmetic behind buffer bounds (Huffman code lengths, header sizes).
+- **Assembly** ([`Libz/`](../lean/Zlib/Proof/Libz/FinalTheorem.lean)): the per-function results are combined into the goal. [`FinalLedger.lean`](../lean/Zlib/Proof/Libz/FinalLedger.lean) and the `Asm*.lean` files hold one checked line per public function; [`FinalTheorem.lean`](../lean/Zlib/Proof/Libz/FinalTheorem.lean) is the result.
+
+[`lean/Zlib/Proof.lean`](../lean/Zlib/Proof.lean) imports the final theorem, so building or checking `Zlib.Proof` covers everything.
+
+## 5. The checks
+
+| Command | Does |
+| --- | --- |
+| `make build` | compiles everything, warnings as errors |
+| `make check` | `lean2c check-api` (contracts and exports match patched `zlib.h`), `lean2c check-tcb` (size limits of the trusted files, no zlib identifier in the model, no `sorry`, only standard axioms reachable), `leanchecker --fresh Zlib.Proof` (replay in a fresh kernel) |
+| `make check-external` | fetches and builds con-leche at the pinned commit and has it check `libz_safety` with everything it depends on |
+| `make binary-equal` | `lean2c emit` prints the C; [`scripts/verify.sh`](../scripts/verify.sh) fetches zlib at the pinned commit, applies [`patches/zlib.patch`](../patches/zlib.patch), compiles both trees with the same flags and compares all 15 object files and `libz.a` byte for byte, after checking struct layouts with `_Static_assert` |
+
+[`lean/Main.lean`](../lean/Main.lean) is the `lean2c` tool. All pinned versions are in the `[pins]` table of [`lakefile.toml`](../lakefile.toml).

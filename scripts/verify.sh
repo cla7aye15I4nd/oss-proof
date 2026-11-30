@@ -4,11 +4,12 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 BUILD="$ROOT/build"
-UPSTREAM="$ROOT/upstream"
-PINS="$ROOT/patches/pins.json"
+UPSTREAM="$BUILD/upstream"
+CONFIG="$ROOT/lakefile.toml"
 
-json_field() {
-  sed -n "s/^[[:space:]]*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$PINS" | head -n 1
+# One value of the `[pins]` table of lakefile.toml.
+pin() {
+  sed -n "s/^$1[[:space:]]*=[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$CONFIG" | head -n 1
 }
 
 sha256_file() {
@@ -19,27 +20,22 @@ sha256_file() {
   fi
 }
 
-verify_patches() {
-  expected=$(sed -n 's/^[[:space:]]*"\([^"]*\.patch\)"[[:space:]]*:[[:space:]]*"\([0-9a-f]*\)".*/\1:\2/p' "$PINS" | LC_ALL=C sort)
-  actual=""
-  for p in "$ROOT"/patches/*.patch; do
-    [ -f "$p" ] || { echo "No patch files found in $ROOT/patches" >&2; exit 1; }
-    actual="${actual}$(basename "$p"):$(sha256_file "$p")
-"
-  done
-  actual=$(printf '%s' "$actual" | LC_ALL=C sort)
-  if [ "$expected" != "$actual" ]; then
-    echo "Patch names or SHA-256 digests differ from patches/pins.json" >&2
-    exit 1
+# The pinned upstream zlib commit, fetched once into build/upstream.
+fetch_upstream() {
+  commit=$1
+  if ! git -C "$UPSTREAM" cat-file -e "$commit^{commit}" 2>/dev/null; then
+    mkdir -p "$UPSTREAM"
+    git -C "$UPSTREAM" init -q
+    git -C "$UPSTREAM" fetch -q --depth 1 https://github.com/madler/zlib.git "$commit"
   fi
 }
 
 materialize_reference() {
   dest=$1
   configure=$2
-  pin=$(json_field zlib)
-  [ -n "$pin" ] || { echo "Missing zlib commit in patches/pins.json" >&2; exit 1; }
-  verify_patches
+  pin=$(pin zlib)
+  [ -n "$pin" ] || { echo "Missing zlib commit in lakefile.toml [pins]" >&2; exit 1; }
+  fetch_upstream "$pin"
 
   stage=$(mktemp -d "${TMPDIR:-/tmp}/zlib-ref.XXXXXX")
   trap 'rm -rf "$stage"' EXIT HUP INT TERM
@@ -54,7 +50,7 @@ materialize_reference() {
   printf '%s\n' "$paths" | while IFS= read -r name; do
     git -C "$UPSTREAM" show "$pin:$name" > "$stage/$name"
   done
-  git -C "$stage" apply --whitespace=nowarn "$ROOT"/patches/*.patch
+  git -C "$stage" apply --whitespace=nowarn "$ROOT/patches/zlib.patch"
 
   mkdir -p "$dest"
   if [ -d "$dest" ]; then
@@ -124,9 +120,9 @@ run_binary() {
   fi
 
   sysname=$(uname -s)
-  clang_ver=$(json_field version)
-  clang_target=$(json_field target)
-  clang_std=$(json_field standard)
+  clang_ver=$(pin clang-version)
+  clang_target=$(pin clang-target)
+  clang_std=$(pin clang-standard)
 
   if [ "$compcert" = "1" ]; then
     cc_cmd=${CC:-ccomp}
@@ -305,7 +301,7 @@ run_binary() {
 {
   "compiler_kind": "$compiler_kind",
   "pinned": $([ "$pinned" = "1" ] && echo true || echo false),
-  "zlib": "$(json_field zlib)",
+  "zlib": "$(pin zlib)",
   "target": "$target",
   "compiler": "$version",
   "reference_sha256": "$ref_arch_sha",
@@ -338,11 +334,11 @@ EOF
 
 # Independent check of the final theorem and everything it depends on with con-leche
 # (https://github.com/leanprover/con-leche), an external Lean checker with a machine-checked
-# consistency proof, built from the commit pinned in patches/pins.json. Reads the .olean files
+# consistency proof, built from the commit pinned in lakefile.toml. Reads the .olean files
 # produced by `make build`.
 run_external() {
-  pin=$(json_field conLeche)
-  [ -n "$pin" ] || { echo "Missing conLeche commit in patches/pins.json" >&2; exit 1; }
+  pin=$(pin con-leche)
+  [ -n "$pin" ] || { echo "Missing con-leche commit in lakefile.toml [pins]" >&2; exit 1; }
   dir="$BUILD/con-leche"
   PATH="${HOME}/.elan/bin:${PATH}"; export PATH
   if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null || true)" != "$pin" ]; then

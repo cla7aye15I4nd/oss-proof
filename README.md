@@ -1,59 +1,70 @@
 # zlib-lean
 
-**Modernized, C-like Lean 4 source and Verus-style safety specification of patched zlib (`1.4.0.1-motley`), byte-for-byte identical to compiled C across all 15 translation units.**
+A machine-checked proof that zlib is memory safe, about the code that actually ships.
 
-The repository targets the default x86-64 LP64 static library build defined in [patches/pins.json](patches/pins.json) (`zlib` commit `617e19a8` + [`patches/zlib.patch`](patches/zlib.patch), six fixes found during the proof). Rather than maintaining separate Lean models and C differential test suites, every zlib C unit is written directly in a thin C-like Lean 4 macro DSL ([lean/C99/DSL/](lean/C99/DSL)), elaborated to a single C99 AST ([lean/C99/AST.lean](lean/C99/AST.lean)) shared between small-step C99 operational semantics ([lean/C99/Semantics.lean](lean/C99/Semantics.lean)) and a 335-LOC 1-to-1 C printer ([lean/C99/EmitC.lean](lean/C99/EmitC.lean)).
+zlib's 15 C files are rewritten in a C-like language embedded in Lean 4. From that one source we get two things: C code that compiles to object files **byte-for-byte identical** to zlib's own, and a mathematical model of the program, about which the safety theorem is proved.
 
-Every one of the **86 documented public APIs** in `zlib.h` carries an embedded Verus-style `requires` / `modifies` / `ensures` safety contract directly on its `c_fn` definition in `lean/Zlib/*.lean`, aggregated into [Zlib.allContracts](lean/Zlib.lean#L47) and [Goal.libz_safety](lean/Zlib/Spec/Safety.lean#L179).
+## The result
 
-**The goal is proved.** [`Zlib.Proof.LibzAsm.libz_safety : Zlib.Spec.Goal.libz_safety`](lean/Zlib/Proof/Libz/FinalTheorem.lean) holds with no hypotheses: every one of the 86 contracts is memory safe (no undefined behaviour of the C99 model, bounded termination under a read budget, frame and leak freedom) for every client that respects the contracts. The proof depends only on `propext`, `Classical.choice` and `Quot.sound`, contains no `sorry`, and is replayed in a fresh Lean kernel by `make check`. One checked `example` per contract is in the ledgers [`Libz/Asm*.lean`](lean/Zlib/Proof/Libz/Asm.lean) and [`Libz/FinalLedger.lean`](lean/Zlib/Proof/Libz/FinalLedger.lean).
-
-## Architecture at a Glance
-
-```mermaid
-flowchart LR
-    Src["Zlib/*.lean\n(C-like DSL + Verus c_fn contracts)"] --> Elab["C99/DSL/\n(Macro expander & Verus contract elab)"]
-    Elab --> AST["C99.TU / Prog\n(Single C99 AST representation)"]
-    Elab --> Contracts["Zlib.allContracts\n(86 Prop contracts)"]
-    AST --> Sem["C99.Semantics\n(Small-step LP64 semantics + safety-only Libc/Mem)"]
-    AST --> EmitC["C99.EmitC (350 LOC)\n(1-to-1 C99 printer)"]
-    Contracts --> Spec["Zlib.Spec.Goal.libz_safety\n(lean/Zlib/Spec/Safety.lean)"]
-    Spec --> Proof["Zlib.Proof.LibzAsm.libz_safety\n(lean/Zlib/Proof, kernel-checked)"]
-    Sem --> Spec
-    EmitC --> Clang["Clang & CompCert C compilation"]
-    Clang --> Eq["Byte-for-byte identity vs patched zlib\n(15/15 .o & libz.a, 10 ABI structs)"]
+```lean
+theorem Zlib.Proof.LibzAsm.libz_safety : Zlib.Spec.Goal.libz_safety
 ```
 
-| Layer | Purpose | Key Files |
-| --- | --- | --- |
-| **Core C99 TCB (2,238 LOC)** | Zlib-agnostic LP64 C99 AST, byte-block memory, safety-only POSIX/libc, small-step semantics, 1-to-1 C printer | [AST.lean](lean/C99/AST.lean) · [Mem.lean](lean/C99/Mem.lean) · [Libc.lean](lean/C99/Libc.lean) · [Semantics.lean](lean/C99/Semantics.lean) · [EmitC.lean](lean/C99/EmitC.lean) |
-| **C-like DSL + Verus Interface** | C99 parser/macros/elaborator erasing Verus `requires`/`modifies`/`ensures` clauses from C output | [Contract.lean](lean/C99/DSL/Contract.lean) · [Syntax.lean](lean/C99/DSL/Syntax.lean) · [Macro.lean](lean/C99/DSL/Macro.lean) · [Elab.lean](lean/C99/DSL/Elab.lean) |
-| **Patched zlib in Lean** | All 4 shared ABI headers, 3 static tables, and all 15 C translation units with 86 Verus contracts | [Headers/Common.lean](lean/Zlib/Headers/Common.lean) · [Tables/](lean/Zlib/Tables) · [Zlib.lean](lean/Zlib.lean) |
-| **Safety-Only Spec (493 LOC)** | Client handle view, buffer/ownership predicates, and top-level `Goal.libz_safety` target | [Memory.lean](lean/Zlib/Spec/Memory.lean) · [Safety.lean](lean/Zlib/Spec/Safety.lean) |
-| **Proof (about 575k LOC)** | Invariants, frozen internal specs, one proof chain per function, the per-contract ledgers and the final theorem | [Invariant.lean](lean/Zlib/Proof/Core/Invariant.lean) · [FrozenSpecs.lean](lean/Zlib/Proof/Core/FrozenSpecs.lean) · [LibzFinalTheorem.lean](lean/Zlib/Proof/Libz/FinalTheorem.lean) |
-| **Binary Equality & Audits** | 15/15 object/archive byte comparison, ABI `_Static_assert` verification, API coverage, kernel axiom & TCB hygiene | [lean/Main.lean](lean/Main.lean) · [verify.sh](scripts/verify.sh) |
+For each of the **86 public functions** of `zlib.h`, and for every caller that respects the function's documented contract:
 
-For detailed module responsibilities and design rationale, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For safety scope, Trusted Computing Base limits, and C17 UB exceptions, see [docs/SAFETY.md](docs/SAFETY.md).
+- the call has no undefined behaviour (no out-of-bounds or use-after-free access, no invalid pointer arithmetic, no signed overflow, no uninitialised read);
+- it terminates, given a bound on how much input `read` can deliver;
+- it changes only the memory its contract allows, and leaks nothing.
 
-## Commands
+The proof has no `sorry` and no extra axioms. It is checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 
-Requires Git, Make, Clang (`clang-18` + `llvm-18` on Linux for the pinned archive comparison), and the Lean toolchain in [lean-toolchain](lean-toolchain). Zero Python dependencies.
+**What it does not say.** Nothing about compressed output being correct, only about safety. It covers the default allocator (`zalloc == NULL`) and single-threaded use, on x86-64 Linux (LP64). The exact trust assumptions are in [docs/SAFETY.md](docs/SAFETY.md).
+
+**Which zlib.** Commit `617e19a8` of [madler/zlib](https://github.com/madler/zlib) plus [patches/zlib.patch](patches/zlib.patch): six small fixes (position overflows in `gzseek`, `gzread` and `gzwrite`, a negative `lseek` result in `gzoffset`, two bounds in `deflateBound`).
+
+## Check it yourself
+
+You need Git, Make, Clang and [elan](https://github.com/leanprover/elan) (which installs the Lean version in [lean-toolchain](lean-toolchain)).
 
 ```sh
-git clone --recurse-submodules https://github.com/cla7aye15I4nd/zlib-lean
-cd zlib-lean
-make build && make check && make binary-equal    # and optionally: make check-external
+git clone https://github.com/cla7aye15I4nd/zlib-lean && cd zlib-lean
+make build && make check && make binary-equal
 ```
 
-| Command | Evidence |
+| Command | What it establishes |
 | --- | --- |
-| `make build` | Builds the C99 model, the C-like zlib sources, the specification, the whole proof (the import closure of `Zlib.Proof`, ending in `libz_safety`) and the C emitter `lean2c`. Warnings are errors. |
-| `make check` | After `make build`: 86/86 contracts and 95/95 exports match the patched `zlib.h`; the trusted-base audit (Core TCB ≤ 2,300 LOC, `lean/Zlib/Spec/` ≤ 500 LOC, no zlib identifier in the Core TCB, no `sorry`, only the three standard axioms reachable from any declaration); and a replay of the whole proof in a fresh Lean kernel (`leanchecker --fresh Zlib.Proof`). |
-| `make check-external` | After `make build`: [con-leche](https://github.com/leanprover/con-leche), an independent Lean checker that comes with a machine-checked proof that it never accepts a proof of `False`, re-checks `libz_safety` and every declaration it depends on, reading the compiled `.olean` files. The con-leche commit is pinned in [patches/pins.json](patches/pins.json). Its `.olean` parser, the Lean compiler and runtime remain trusted. |
-| `make binary-equal` | Emits the C sources, checks 10 ABI struct layouts (163 fields) by `_Static_assert`, compiles all 15 units and compares every `.o` and `libz.a` byte for byte with patched zlib ([verify.sh](scripts/verify.sh)). Needs only the emitter, not the proof. `MODE=pinned` uses the pinned Linux `clang-18` toolchain, `MODE=compcert` uses CompCert. |
+| `make build` | Everything compiles, including the whole proof. Warnings are errors. Takes about two hours the first time. |
+| `make check` | The 86 contracts match `zlib.h`; the trusted part stays small and contains no `sorry` or extra axiom; the whole proof replays in a fresh Lean kernel. |
+| `make check-external` | con-leche, an independent checker, accepts the theorem and everything it depends on (about 64,000 declarations, 11 minutes). |
+| `make binary-equal` | The C emitted from the Lean sources compiles to the same bytes as patched zlib: all 15 object files and `libz.a`. Add `MODE=pinned` for the exact CI compiler or `MODE=compcert` for CompCert. |
 
-`lake exe lean2c emit <dir>` writes the standalone C headers and the 15 translation units; `scripts/verify.sh reference <dir>` reconstructs the pinned, patched reference tree. CI ([ci.yml](.github/workflows/ci.yml)) runs `make build` and `make check` in one job, `make check-external` in a second job that reuses the first job's build, and the byte-for-byte comparisons in a third.
+CI runs all four on every push ([ci.yml](.github/workflows/ci.yml)).
 
-## Provenance & License
+## Where things are
 
-The upstream zlib commit and the SHA-256 digest of the patch are recorded in [patches/pins.json](patches/pins.json); modified zlib sources retain [patches/ZLIB-LICENSE](patches/ZLIB-LICENSE).
+```
+lakefile.toml      build configuration and every pinned version ([pins])
+patches/           the one patch applied to upstream zlib
+lean/C99/          the C model: syntax, memory, semantics, C printer (trusted, 2,238 lines)
+lean/C99/DSL/      the C-like surface language
+lean/C99/Proof/    the proof framework (verification-condition generator)
+lean/Zlib/*.lean   zlib itself, one file per C file, each public function with its contract
+lean/Zlib/Spec/    the statement of the theorem (trusted, 493 lines)
+lean/Zlib/Proof/   the proof, by component; Libz/FinalTheorem.lean is the end result
+lean/Main.lean     the lean2c tool: emits C, runs the audits
+scripts/verify.sh  rebuilds patched zlib and compares binaries
+docs/              SAFETY.md (what is trusted), ARCHITECTURE.md (how it works)
+```
+
+A good first read is one function with its contract, for example `inflateEnd` in [lean/Zlib/Inflate.lean](lean/Zlib/Inflate.lean), then the goal in [lean/Zlib/Spec/Safety.lean](lean/Zlib/Spec/Safety.lean#L179), then the per-function ledger in [lean/Zlib/Proof/Libz/FinalLedger.lean](lean/Zlib/Proof/Libz/FinalLedger.lean).
+
+## What you have to trust
+
+- The 2,238-line C model in `lean/C99/` and the 493-line statement in `lean/Zlib/Spec/`.
+- The Lean kernel (cross-checked by con-leche).
+- The C compiler: byte-identical object files show the Lean sources are zlib, not that Clang is correct.
+- Three places where the model deliberately allows pointer arithmetic that strict C17 does not, listed in [docs/SAFETY.md](docs/SAFETY.md#3-manual-undefined-behavior-exceptions).
+
+## License
+
+zlib's license applies to the translated sources and the patch: [patches/ZLIB-LICENSE](patches/ZLIB-LICENSE).
