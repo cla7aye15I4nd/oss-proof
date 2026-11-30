@@ -121,6 +121,12 @@ run_lean_exe() {
   )
 }
 
+# The flags every project is compared under, unless it has a build recipe of its own (zlib takes
+# them from its configure script).
+default_flags() {
+  echo "-O3 -std=$(pin clang-standard) -g0 -DNDEBUG -ffunction-sections"
+}
+
 # The system Clang, not the one bundled with the Lean toolchain.
 default_clang() {
   case "$(command -v clang 2>/dev/null || true)" in
@@ -138,7 +144,7 @@ run_binary_local() {
   ref="$ROOT/lean/projects/$name/upstream"
   [ -d "$ref" ] || { echo "No reference sources for project $project: $ref" >&2; exit 1; }
   cc_cmd=${CC:-$(default_clang)}
-  flags="-O3 -std=$(pin clang-standard) -g0 -DNDEBUG -ffunction-sections"
+  flags=$(default_flags)
   mkdir -p "$BUILD"
   work=$(mktemp -d "$BUILD/$project-XXXXXX")
   mkdir "$work/reference"
@@ -162,17 +168,15 @@ run_binary_local() {
 
 # A project covering some files of a library `[upstream.<name>]` (its `files`): fetch the pinned
 # commit and compile each covered file of the upstream tree and of the C printed from the Lean
-# sources with the library's `flags`, from the root of each tree under the same relative path, and
+# sources with the same flags, from the root of each tree under the same relative path, and
 # compare the object files.
 run_binary_upstream() {
   project=$1
   files=$(toml_list "upstream.$project" files)
-  flags=$(toml_get "upstream.$project" flags)
+  flags=$(default_flags)
   [ -n "$files" ] || { echo "Missing files in lakefile.toml [upstream.$project]" >&2; exit 1; }
-  [ -n "$flags" ] || { echo "Missing flags in lakefile.toml [upstream.$project]" >&2; exit 1; }
   tree=$(fetch_upstream "$project")
   cc_cmd=${CC:-$(default_clang)}
-  base_flags="-std=$(pin clang-standard) -g0 -DNDEBUG -ffunction-sections"
   mkdir -p "$BUILD"
   work=$(mktemp -d "$BUILD/$project-XXXXXX")
   run_lean_exe "$project" emit "$work/lean"
@@ -184,8 +188,8 @@ run_binary_upstream() {
     obj=$(printf '%s' "$file" | tr '/' '_')
     obj="${obj%.c}.o"
     # The flags are split into words on purpose.
-    (cd "$tree" && $cc_cmd $base_flags $flags -c "$file" -o "$work/objects/reference/$obj")
-    (cd "$work/lean" && $cc_cmd $base_flags $flags -c "$file" -o "$work/objects/lean/$obj")
+    (cd "$tree" && $cc_cmd $flags -c "$file" -o "$work/objects/reference/$obj")
+    (cd "$work/lean" && $cc_cmd $flags -c "$file" -o "$work/objects/lean/$obj")
     if cmp -s "$work/objects/reference/$obj" "$work/objects/lean/$obj"; then
       equal=$((equal + 1))
     else
