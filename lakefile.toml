@@ -1,7 +1,7 @@
 name = "oss-proof"
 version = "0.2.0"
 srcDir = "lean"
-defaultTargets = ["C99", "Zlib", "lean2c"]
+defaultTargets = ["Machine", "C99", "VCGen"]
 moreLeanArgs = ["-j", "1"]
 
 [[lean_lib]]
@@ -28,9 +28,21 @@ srcDir = "projects"
 name = "Libpsl"
 srcDir = "projects"
 
+# One tool per project: `lake exe zlib emit <dir>`, `check-tcb`, …
 [[lean_exe]]
-name = "lean2c"
-root = "Main"
+name = "zlib"
+root = "Zlib.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "example"
+root = "Example.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "libpsl"
+root = "Libpsl.Tool"
+srcDir = "projects"
 
 # Every pinned version. Read by scripts/verify.sh.
 #

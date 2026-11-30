@@ -31,33 +31,37 @@ engines   VCGen (later others)                       how something is proved; in
 projects  code, contract, statement | proof          the left half never sees an engine
 ```
 
-Engines are interchangeable because of two things, not because of folders alone: statements never mention an engine, and every engine imports and exports function results in one engine-neutral form (a pre/postcondition pair over `WPTerm`), so a function proved with one engine can call a function proved with another. The first is enforced today. The second is designed when a second engine is tried (feature 6).
+Engines are interchangeable because of two things, not because of folders alone: statements never mention an engine, and every engine imports and exports function results in one engine-neutral form (a pre/postcondition pair over `WPTerm`), so a function proved with one engine can call a function proved with another. The first is enforced today. The second is feature 5 below.
 
 These are libraries of their own today: `Machine`, `C99` (language, contract vocabulary, front end and lemmas) and `VCGen`. A model generation that changes only the language (section 3) keeps `Machine` and shares it with the old one.
 
-Left open on purpose, because changing them later is cheap (no proof imports them): the `[pins]` schema, the name and commands of `lean2c`, `C99.Tool`, the Makefile, the patch format.
+Left open on purpose, because changing them later is cheap (no proof imports them): the configuration schema, the commands of the project tools, `C99.Tool`, the Makefile, the patch format.
 
-## 2. Features, in order
+## 2. Features, and where each is tried
 
-| # | What | Touches the C model | Accepted when |
+zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_in_fixed_set.c`** (10 functions, parses a byte-encoded graph that may come from a file; proved twice in the draft on other engines, so a like-for-like comparison exists), plus small additions to the example where libpsl has nothing to exercise.
+
+| # | What | Tried on | State |
 | --- | --- | --- | --- |
-| 1 | **Build groups.** A file's identity is (group, path): a group is a named set of compiler flags and a target. Two kinds. A group that leaves the preprocessed source unchanged (`-O2`, `-Os`, no `-fPIC`, stack protector, a newer x86-64 level) reuses the same Lean file and the same proof, and only adds a comparison. A group that changes it (other `-D` options, another ABI) is a different translation and gets its own code files under `Code/@<group>/`. | no | the groups of the first kind are listed in the configuration and each passes `make binary-equal` for zlib (a trial run on seven flag sets already matched 15/15) |
-| 2 | **C-to-Lean translator**, emitting this repository's language. On regeneration it replaces function bodies only and keeps signatures, contracts and proofs, then checks that the kept file equals the generated one. Its use here: when upstream zlib moves, it says which function bodies changed, hence which proofs to redo. | no | it regenerates zlib's 15 files and their objects are byte-identical |
-| 3 | **zlib under strict C17**: guard the known `p + 0` sites in the patch, turn `allowAddZeroAny` and `allowNullDiffNull` off, re-check the proof; each failing proof names an unlisted site ([SAFETY.md](SAFETY.md#3-manual-undefined-behavior-exceptions)). With it, the draft's two kinds of patch: fixes for real harm, and fixes for strict C17 only. | no | zlib's theorem holds with the two flags off and the register is complete by construction |
-| 4 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component" are zlib's statement with the zlib-specific parts as fields; it is also the missing statement template for a library with state across calls. | no | zlib's theorem implies that the zlib component is verified, with no new hypothesis; the example's statement is an instance |
-| 5 | **Proof status on functions**: a registry of which function is proved by which theorem, internal functions included, and a command that lists it. It lives outside the engines; each engine says how to recognise its own theorems. | no | the list for zlib shows all 86 public functions, checked against the ledger |
-| 6 | **A second proof engine**: the draft's separation logic, as a library next to `VCGen`. Its own report: 816 lines for one file against 5,046 on the older engine. | no | the example's two functions are proved with it, and one zlib function is clearly shorter than its current proof; otherwise it is not brought in |
-| 7 | **Pins for several libraries**: one table per upstream (URL, commit, patch), tool pins apart; the patched tree's hash is pinned and checked. | no | when a second upstream is added |
-| 8 | **x86-64 assembly model** as a framework library next to `C99`, sharing its memory; an assembly function is a contract plus an external-call handler for C. | no | when a library with assembly in its build is added |
-| 9 | **More of C.** With semantics in the draft: `_Bool`, bit-fields (struct layout in bits), `offsetof`, struct alignment attributes, tentative definitions. Printed but with no semantics there: floating point, `_Atomic`, `__int128`, vectors, statement expressions, compound literals, inline assembly. | yes | when a library needs it; then zlib's whole proof is re-checked on the extended model (section 3) |
+| 1 | **A table per upstream** (URL, commit, patch, covered files), tool pins apart. | libpsl as the second upstream | done |
+| 2 | **Build groups.** A file's identity is (group, path); a group is a named set of compiler flags. A group that leaves the preprocessed source unchanged reuses the same Lean file and proof and only adds a comparison; one that changes it is another translation, under `Code/@<group>/`. | libpsl: five groups, each byte-identical | done for the first kind |
+| 3 | **Every part builds and checks alone**: one tool per project, `make … P=<Name>`, one CI job per project, skipped when its content already passed. | all three projects | done |
+| 4 | **A second proof engine**: separation logic with symbolic execution, generic over the judgement it proves so that the same proof text gives safety or total correctness, with one adequacy theorem to the public statement. A trial outside the repository (2026-11-30) proved the example's full statement with it: `fill` in 63 lines of body proof against 120. | the example, then libpsl's 10 functions | trial positive; not in the repository yet |
+| 5 | **Engine-neutral function results**, so a function proved with one engine can call one proved with another: the call glue of `VCGen.Call` moves to `C99.Proof`, and every engine exports to and imports from `WPTerm`. | libpsl: some functions on each engine | not started |
+| 6 | **Fixes for strict C17 as a second kind of patch.** libpsl's file forms pointers past its buffer before checking them (lines 72, 75, 79, 83 upstream); the strict statement cannot be proved until a one-line fix per site is in the project's patch. | libpsl | sites listed, patch not written |
+| 7 | **Proof status on functions**: a registry of which function is proved by which theorem, internal functions included, outside the engines. | libpsl (2 public, 8 internal) | not started |
+| 8 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component": the statement template for any library; libpsl's and the example's `Safety.lean` are near copies today. | the example, with a small object that has state across calls | not started |
+| 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs. | regenerate libpsl's file and compare with the hand translation | not started |
+| 10 | **x86-64 assembly** as a second language on `Machine`, next to `C99`. | needs a project with assembly | not planned yet |
+| 11 | **More of C** (`_Bool`, bit-fields, `offsetof`, alignment attributes, tentative definitions). | needs a project that uses them; then section 3 | not planned yet |
 
-Decided for 9 already: a right shift of a negative signed value stays an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it), although the draft rejects it.
+Decided for 11 already: a right shift of a negative signed value stays an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it), although the draft rejects it.
 
 Not taken from the draft: its project skeletons, the translations of zlib's `contrib/`, `test/` and `examples/`, the agent work queue, and the Debian curl integration target.
 
 ## 3. Changing the C model
 
-The model is what every theorem is about, so feature 9 is done as a new generation next to the old one, not in place:
+The model is what every theorem is about, so feature 11 is done as a new generation next to the old one, not in place:
 
 1. The current tree moves to `lean/v1/`, unchanged and still passing every check.
 2. The extended model is built in `lean/v2/`. It only adds constructs; what exists keeps its behaviour, and layouts of structs without bit-fields are proved unchanged.

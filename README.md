@@ -8,6 +8,7 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | --- | --- |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
+| [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** One file (`lookup_string_in_fixed_set.c`) translated, byte-identical in five build groups, statement written |
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 
@@ -23,9 +24,11 @@ make build && make check && make binary-equal
 | Command | What it establishes |
 | --- | --- |
 | `make build` | Everything compiles, proofs included. Warnings are errors. About three hours the first time. |
-| `make check` | Contracts match each library's public header; the trusted part stays small, with no `sorry` or extra axiom; every proof replays in a fresh Lean kernel. |
-| `make check-external` | con-leche, an independent checker, accepts the theorem and everything it depends on. |
+| `make check` | For each proved library: the trusted part stays small, with no `sorry` or extra axiom; its theorem states its goal; its proof replays in a fresh Lean kernel. For zlib, contracts match the public header. |
+| `make check-external` | con-leche, an independent checker, accepts each theorem and everything it depends on. |
 | `make binary-equal` | The C printed from the Lean sources compiles to the same bytes as the original library. |
+
+Each part can be built and checked alone: `make framework`, or any command above with `P=Example` (a few minutes) or `P=Zlib`.
 
 ## Where things are
 

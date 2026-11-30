@@ -5,7 +5,7 @@ import Zlib.Safety
 /-!
 # zlib's entry in the command-line tool (`Zlib.Tool`)
 
-What `lean2c zlib …` needs to know about zlib: which structs get layout assertions against which
+What `lake exe zlib …` needs to know about zlib: which structs get layout assertions against which
 reference headers, how the public API is read from `zlib.h`, and what the trusted-base audit covers.
 -/
 
@@ -126,6 +126,7 @@ def project : Project where
     root := `Zlib
     proofRoot := `Zlib.Proof
     goal := ``Zlib.Spec.Goal.libz_safety
+    proof := `Zlib.Proof.LibzAsm.libz_safety
     projectDir := "lean/projects/Zlib"
     statementFiles := ["lean/projects/Zlib/Contract.lean", "lean/projects/Zlib/Safety.lean"]
     statementModules := [`Zlib.Safety]
@@ -137,3 +138,6 @@ def project : Project where
     forbiddenTokens := forbiddenTokens }
 
 end Zlib.Tool
+
+/-- `lake exe zlib …` -/
+def main (args : List String) : IO UInt32 := C99.Tool.main Zlib.Tool.project args

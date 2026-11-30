@@ -2,34 +2,48 @@ export LEAN_NUM_THREADS ?= 3
 export PATH := $(HOME)/.elan/bin:$(PATH)
 LAKE ?= $(shell command -v lake 2>/dev/null || echo $(HOME)/.elan/bin/lake)
 
-.PHONY: build check check-external binary-equal
+# Every part builds and checks on its own: the framework, then each project. A project is a
+# directory lean/projects/<Name> with a Tool.lean; it is "proved" once it has a Proof.lean.
+#   make build                 everything          make build P=Example      one project
+#   make check P="Zlib Example"                    make framework            the three libraries only
+PROJECTS := $(patsubst lean/projects/%/Tool.lean,%,$(wildcard lean/projects/*/Tool.lean))
+PROVED   := $(patsubst lean/projects/%/Proof.lean,%,$(wildcard lean/projects/*/Proof.lean))
+P ?= $(PROJECTS)
+tool = $(shell echo $(1) | tr A-Z a-z)
+proved = $(filter $(1),$(PROVED))
 
-# Everything: the C99 framework, zlib in the C-like language, its statement, the whole proof
-# (the import closure of `Zlib.Proof`, ending in `Zlib.Proof.LibzAsm.libz_safety`), the example
-# project and the lean2c tool. Warnings are errors.
-build:
-	$(LAKE) build --wfail C99 C99.Proof VCGen Zlib Zlib.Safety Zlib.Proof Example.Proof lean2c
+.PHONY: framework build check check-external binary-equal
 
-# The proof gates, for zlib and for the example project: public API coverage against the
-# patched zlib.h, the trusted-base audit (LOC budgets, no `sorry`, only the three standard
-# axioms reachable) and a replay of the whole proof in a fresh Lean kernel.
-check: build
+# The framework: the machine, the C language, the proof engine. Warnings are errors.
+framework:
+	$(LAKE) build --wfail Machine C99 C99.Spec C99.DSL C99.Proof C99.Tool VCGen
+
+# A project: its code, its statement, its tool and, if it has one, its whole proof.
+build: $(addprefix build-,$(P))
+build-%: framework
+	$(LAKE) build --wfail $* $*.Safety $(if $(call proved,$*),$*.Proof) $(call tool,$*)
+
+# The proof gates of a proved project: the trusted-base audit (layering, line budgets, no
+# `sorry`, only the standard axioms, the theorem states the goal) and a replay of its whole
+# proof in a fresh Lean kernel. zlib adds API coverage against the patched zlib.h.
+check: $(addprefix check-,$(filter $(P),$(PROVED)))
+check-%: build-%
+	$(LAKE) exe $(call tool,$*) check-tcb
+	$(LAKE) env leanchecker --fresh $*.Proof
+check-Zlib: api-Zlib
+api-Zlib: build-Zlib
 	scripts/verify.sh reference build/reference
-	$(LAKE) exe lean2c zlib check-api build/reference/zlib.h
-	$(LAKE) exe lean2c zlib check-tcb
-	$(LAKE) exe lean2c example check-tcb
-	$(LAKE) env leanchecker --fresh Zlib.Proof
-	$(LAKE) env leanchecker --fresh Example.Proof
+	$(LAKE) exe zlib check-api build/reference/zlib.h
 
-# A second opinion on the kernel: the final theorem and everything it depends on, checked by
-# con-leche, an independent checker with a machine-checked consistency proof (pinned commit).
-check-external: build
-	scripts/verify.sh external
+# A second opinion on the kernel: the project's theorem and everything it depends on, checked
+# by con-leche, an independent checker with a machine-checked consistency proof (pinned commit).
+check-external: $(addprefix external-,$(filter $(P),$(PROVED)))
+external-%: build-%
+	scripts/verify.sh external $(call tool,$*)
 
-# The C fidelity gate: the emitted C compiles to objects byte-identical to patched zlib's, to the
-# example's and, in each of its build groups, to libpsl's. Needs only the emitter, not the proof.
-# MODE=pinned (pinned Linux Clang) or MODE=compcert, for zlib.
-binary-equal:
-	scripts/verify.sh binary $(if $(MODE),--$(MODE))
-	scripts/verify.sh binary --project example
-	scripts/verify.sh binary --project libpsl
+# The C fidelity gate: the C printed from a project's Lean sources compiles to objects
+# byte-identical to its upstream's, in each of its build groups. Needs the project's tool, not
+# its proof. MODE=pinned (pinned Linux Clang) or MODE=compcert applies to zlib.
+binary-equal: $(addprefix binary-,$(P))
+binary-%:
+	scripts/verify.sh binary --project $(call tool,$*) $(if $(filter Zlib,$*),$(if $(MODE),--$(MODE)))
