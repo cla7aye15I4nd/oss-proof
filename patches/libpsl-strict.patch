@@ -1,0 +1,123 @@
+From 50778f249ed607f505e7e6278cf69e5a7db182f6 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 11:36:36 -0800
+Subject: [PATCH 1/2] fix(lookup): prevent out-of-bounds pointer arithmetic and
+ NULL addition
+
+---
+ src/lookup_string_in_fixed_set.c | 23 +++++++++++++++++------
+ 1 file changed, 17 insertions(+), 6 deletions(-)
+
+diff --git a/src/lookup_string_in_fixed_set.c b/src/lookup_string_in_fixed_set.c
+index 57c2e4e..20a601a 100644
+--- a/src/lookup_string_in_fixed_set.c
++++ b/src/lookup_string_in_fixed_set.c
+@@ -61,6 +61,7 @@ static int GetNextOffset(const unsigned char** pos,
+ 	const unsigned char** offset)
+ {
+ 	size_t bytes_consumed;
++	size_t step;
+ 
+ 	if (*pos == end)
+ 		return 0;
+@@ -69,20 +70,24 @@ static int GetNextOffset(const unsigned char** pos,
+ 	 * three more bytes to consume. First the offset to read, then a node
+ 	 * to skip over and finally a destination node. No object can be smaller
+ 	 * than one byte. */
+-	CHECK_LT(*pos + 2, end);
++	if ((size_t)(end - *pos) < 3)
++		return 0;
+ 	switch (**pos & 0x60) {
+ 	case 0x60: /* Read three byte offset */
+-		*offset += (((*pos)[0] & 0x1F) << 16) | ((*pos)[1] << 8) | (*pos)[2];
++		step = (size_t)((((*pos)[0] & 0x1F) << 16) | ((*pos)[1] << 8) | (*pos)[2]);
+ 		bytes_consumed = 3;
+ 		break;
+ 	case 0x40: /* Read two byte offset */
+-		*offset += (((*pos)[0] & 0x1F) << 8) | (*pos)[1];
++		step = (size_t)((((*pos)[0] & 0x1F) << 8) | (*pos)[1]);
+ 		bytes_consumed = 2;
+ 		break;
+ 	default:
+-		*offset += (*pos)[0] & 0x3F;
++		step = (size_t)((*pos)[0] & 0x3F);
+ 		bytes_consumed = 1;
+ 	}
++	if (step > (size_t)(end - *offset))
++		return 0;
++	*offset += step;
+ 	if ((**pos & 0x80) != 0) {
+ 		*pos = end;
+ 	} else {
+@@ -199,11 +204,17 @@ int LookupStringInFixedSet(const unsigned char* graph,
+ 	size_t key_length)
+ {
+ 	const unsigned char* pos = graph;
+-	const unsigned char* end = graph + length;
++	const unsigned char* end;
+ 	const unsigned char* offset = pos;
+-	const char* key_end = key + key_length;
++	const char* key_end;
+ 	const char* multibyte_start = 0;
+ 
++	if (!graph || !key)
++		return -1;
++
++	end = graph + length;
++	key_end = key + key_length;
++
+ 	while (GetNextOffset(&pos, end, &offset)) {
+ 		/*char <char>+ end_char offsets
+ 		 * char <char>+ return value
+-- 
+2.53.0
+
+
+From d85601e1ecfb10f3cf3e8e698e08821d0a776206 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:30:45 -0800
+Subject: [PATCH 2/2] psl: do not step the label scan pointer below the start
+ of domain
+
+In psl_unregistrable_domain() and psl_registrable_domain() the backwards
+scan `for (p = domain + strlen(domain) - 1; p >= domain; p--)` ends with
+`p == domain - 1` (and starts there for an empty string). A pointer before
+the start of the object is undefined behavior even if it is only compared.
+Scan with `p` one past the inspected byte instead.
+---
+ src/psl.c | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/src/psl.c b/src/psl.c
+index c31cea0..e0a556c 100644
+--- a/src/psl.c
++++ b/src/psl.c
+@@ -1117,9 +1117,9 @@ const char *psl_unregistrable_domain(const psl_ctx_t *psl, const char *domain)
+ 	 * In the main loop we introduce a O(N^2) behavior to avoid code duplication.
+ 	 * To avoid nasty CPU hogging, we limit the lookup to max. 8 domain labels to the right.
+ 	 */
+-	for (p = domain + strlen(domain) - 1; p >= domain; p--) {
+-		if (*p == '.' && ++nlabels > 8) {
+-			domain = p + 1;
++	for (p = domain + strlen(domain); p > domain; p--) {
++		if (p[-1] == '.' && ++nlabels > 8) {
++			domain = p;
+ 			break;
+ 		}
+ 	}
+@@ -1171,9 +1171,9 @@ const char *psl_registrable_domain(const psl_ctx_t *psl, const char *domain)
+ 	 * In the main loop we introduce a O(N^2) behavior to avoid code duplication.
+ 	 * To avoid nasty CPU hogging, we limit the lookup to max. 8 domain labels to the right.
+ 	 */
+-	for (p = domain + strlen(domain) - 1; p >= domain; p--) {
+-		if (*p == '.' && ++nlabels > 8) {
+-			domain = p + 1;
++	for (p = domain + strlen(domain); p > domain; p--) {
++		if (p[-1] == '.' && ++nlabels > 8) {
++			domain = p;
+ 			break;
+ 		}
+ 	}
+-- 
+2.53.0
+

@@ -1,0 +1,104 @@
+From 4c72a638b232f9c3fe749c03cbb3655da18688ff Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:32:33 -0800
+Subject: [PATCH 1/1] idna tables: give the bsearch comparators the type
+ bsearch calls them with
+
+_compare(), _compare_idna_map() and _compare_nfcqc_map() take typed
+pointer parameters and are cast to `int (*)(const void *, const void *)`
+for bsearch().  Calling a function through a pointer to an incompatible
+function type is undefined behavior in C.  Declare the comparators with
+`const void *` parameters and convert inside.
+---
+ lib/tables.c  |  8 +++++---
+ lib/tr46map.c | 16 ++++++++--------
+ 2 files changed, 13 insertions(+), 11 deletions(-)
+
+diff --git a/lib/tables.c b/lib/tables.c
+index aef302d..37c686a 100644
+--- a/lib/tables.c
++++ b/lib/tables.c
+@@ -35,8 +35,11 @@
+ #include "data.h"
+ 
+ static int
+-_compare (const struct idna_table *m1, const struct idna_table *m2)
++_compare (const void *p1, const void *p2)
+ {
++  const struct idna_table *m1 = p1;
++  const struct idna_table *m2 = p2;
++
+   if (m1->start < m2->start)
+     return -1;
+   if (m1->start > m2->end)
+@@ -57,8 +60,7 @@ property (uint32_t cp)
+ 
+   result = (struct idna_table *)
+     bsearch (&key, idna_table, idna_table_size,
+-	     sizeof (struct idna_table),
+-	     (int (*)(const void *, const void *)) _compare);
++	     sizeof (struct idna_table), _compare);
+ 
+   return result ? result->state : UNASSIGNED;
+ }
+diff --git a/lib/tr46map.c b/lib/tr46map.c
+index 1decff5..8970d72 100644
+--- a/lib/tr46map.c
++++ b/lib/tr46map.c
+@@ -70,8 +70,10 @@ _fill_map (uint32_t c, const uint8_t *p, IDNAMap *map)
+ }
+ 
+ static int
+-_compare_idna_map (const uint32_t *c, const uint8_t *p)
++_compare_idna_map (const void *key, const void *elem)
+ {
++  const uint32_t *c = key;
++  const uint8_t *p = elem;
+   IDNAMap map;
+ 
+   _fill_map (*c, p, &map);
+@@ -109,17 +111,14 @@ get_idna_map (uint32_t c, IDNAMap *map)
+   if (c <= 0xFF)
+     p =
+       (uint8_t *) bsearch (&c, idna_map_8, sizeof (idna_map_8) / 5, 5,
+-			   (int (*)(const void *, const void *))
+ 			   _compare_idna_map);
+   else if (c <= 0xFFFF)
+     p =
+       (uint8_t *) bsearch (&c, idna_map_16, sizeof (idna_map_16) / 7, 7,
+-			   (int (*)(const void *, const void *))
+ 			   _compare_idna_map);
+   else if (c <= 0xFFFFFF)
+     p =
+       (uint8_t *) bsearch (&c, idna_map_24, sizeof (idna_map_24) / 8, 8,
+-			   (int (*)(const void *, const void *))
+ 			   _compare_idna_map);
+   else
+     p = NULL;
+@@ -141,8 +140,11 @@ map_is (const IDNAMap *map, unsigned flags)
+ }
+ 
+ static int G_GNUC_IDN2_ATTRIBUTE_PURE
+-_compare_nfcqc_map (uint32_t *c, NFCQCMap *m2)
++_compare_nfcqc_map (const void *key, const void *elem)
+ {
++  const uint32_t *c = key;
++  const NFCQCMap *m2 = elem;
++
+   if (*c < m2->cp1)
+     return -1;
+   if (*c > m2->cp2)
+@@ -154,9 +156,7 @@ NFCQCMap *
+ get_nfcqc_map (uint32_t c)
+ {
+   return (NFCQCMap *) bsearch (&c, nfcqc_map, countof (nfcqc_map),
+-			       sizeof (NFCQCMap),
+-			       (int (*)(const void *, const void *))
+-			       _compare_nfcqc_map);
++			       sizeof (NFCQCMap), _compare_nfcqc_map);
+ }
+ 
+ /* copy 'n' codepoints from mapdata stream */
+-- 
+2.53.0
+

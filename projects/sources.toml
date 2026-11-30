@@ -1,0 +1,66 @@
+[projects.curl]
+url = "https://github.com/curl/curl.git"
+commit = "f26b3ac90bb343fe426cab40ed775dd661248502"
+strict_patch = "patches/curl-strict.patch"
+
+[projects.zlib]
+url = "https://github.com/madler/zlib.git"
+commit = "617e19a81f38c15ff04de9f86882f42ad8a8ffd1"
+patch = "patches/zlib.patch"
+strict_patch = "patches/zlib-strict.patch"
+
+[projects.openssl]
+url = "https://github.com/openssl/openssl.git"
+commit = "d94024ffc7e726566a6255228ad0a7de4cfc956d"
+strict_patch = "patches/openssl-strict.patch"
+
+[projects.brotli]
+url = "https://github.com/google/brotli.git"
+commit = "717514a67b3f8abf53365d4471a102a60fff8ef5"
+
+[projects.zstd]
+url = "https://github.com/facebook/zstd.git"
+commit = "b022b64ea7d7577c4b3758d0449fb5f5a4606c60"
+strict_patch = "patches/zstd-strict.patch"
+
+[projects.nghttp2]
+url = "https://github.com/nghttp2/nghttp2.git"
+commit = "03fe9f52bfddb89b758d5e7ed0f4103b8c60a937"
+
+[projects.nghttp3]
+url = "https://github.com/ngtcp2/nghttp3.git"
+commit = "27268d13047ce22e9849c74427bafd19688c3785"
+
+[projects.ngtcp2]
+url = "https://github.com/ngtcp2/ngtcp2.git"
+commit = "2ad2b84d395b6afeebf881dc71e252d7c422bd16"
+
+[projects.libpsl]
+url = "https://github.com/rockdaboot/libpsl.git"
+commit = "88331dae18f1824ab033f7e77880cf65814fc21a"
+patch = "patches/libpsl.patch"
+strict_patch = "patches/libpsl-strict.patch"
+
+[projects.libidn2]
+url = "https://gitlab.com/libidn/libidn2.git"
+commit = "66cd602a365296d567ee85dbdf59c1d7ef8135c6"
+strict_patch = "patches/libidn2-strict.patch"
+
+[projects.libssh2]
+url = "https://github.com/libssh2/libssh2.git"
+commit = "dd1546700d0ed8ff7138bc1ccc288286fb3ab2b4"
+
+[projects.rtmpdump]
+url = "https://git.ffmpeg.org/rtmpdump.git"
+commit = "138fdb258d9fc26f1843fd1b891180416c9dc575"
+
+[projects.krb5]
+url = "https://github.com/krb5/krb5.git"
+commit = "534400f90221f3f5d1eb25520490aaa3a6d18eaf"
+patch = "patches/krb5.patch"
+strict_patch = "patches/krb5-strict.patch"
+
+[projects.openldap]
+url = "https://git.openldap.org/openldap/openldap.git"
+commit = "17a29afe3f90dbbaf2a7ef8b75903c6f133273b5"
+strict_patch = "patches/openldap-strict.patch"

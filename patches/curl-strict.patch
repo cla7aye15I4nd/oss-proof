@@ -1,0 +1,49 @@
+From fd12f902be15956b7618a500c47b66d1e4982df4 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:30:33 -0800
+Subject: [PATCH 1/1] inet_pton6: do not form a pointer past the end of tmp[]
+
+`tp + INT16SZ` and `tp + INADDRSZ` are computed while `tp` may already be at
+(or two bytes before) `endp`, the one-past-the-end pointer of `tmp[]`. That
+forms a pointer beyond one past the end of the array, which is undefined
+behavior even though it is only compared. Compare `endp - tp` instead.
+
+Reachable from URL parsing, e.g. `http://[1:2:3:4:5:6:7:8:9:a]/`.
+---
+ lib/curlx/inet_pton.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/lib/curlx/inet_pton.c b/lib/curlx/inet_pton.c
+index c2a6eec..fb7fc6b 100644
+--- a/lib/curlx/inet_pton.c
++++ b/lib/curlx/inet_pton.c
+@@ -144,7 +144,7 @@ static int inet_pton6(const char *src, unsigned char *dst)
+       }
+       if(!*src)
+         return 0;
+-      if(tp + INT16SZ > endp)
++      if(endp - tp < INT16SZ)
+         return 0;
+       *tp++ = (unsigned char)((val >> 8) & 0xff);
+       *tp++ = (unsigned char)(val & 0xff);
+@@ -152,7 +152,7 @@ static int inet_pton6(const char *src, unsigned char *dst)
+       val = 0;
+       continue;
+     }
+-    if(ch == '.' && ((tp + INADDRSZ) <= endp) &&
++    if(ch == '.' && (endp - tp >= INADDRSZ) &&
+        inet_pton4(curtok, tp) > 0) {
+       tp += INADDRSZ;
+       saw_xdigit = 0;
+@@ -161,7 +161,7 @@ static int inet_pton6(const char *src, unsigned char *dst)
+     return 0;
+   }
+   if(saw_xdigit) {
+-    if(tp + INT16SZ > endp)
++    if(endp - tp < INT16SZ)
+       return 0;
+     *tp++ = (unsigned char)((val >> 8) & 0xff);
+     *tp++ = (unsigned char)(val & 0xff);
+-- 
+2.53.0
+

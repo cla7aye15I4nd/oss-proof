@@ -1,0 +1,90 @@
+From 58135e201bb37a3fd7974b14bcaa880bc92d0f24 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:32:23 -0800
+Subject: [PATCH 1/1] liblber: do not subtract null pointers in an unallocated
+ BerElement
+
+A freshly allocated BerElement has ber_buf, ber_ptr and ber_end all NULL
+until the first ber_realloc().  ber_write(), ber_start_seqorset(),
+ber_realloc() and the ber_pvt_ber_{remaining,total,write}() macros compute
+differences of these pointers, which is NULL - NULL on the first write of
+every request and undefined behavior in C.  Treat the unallocated buffer
+as having zero bytes instead.
+---
+ libraries/liblber/encode.c   | 2 +-
+ libraries/liblber/io.c       | 8 ++++----
+ libraries/liblber/lber-int.h | 7 ++++---
+ 3 files changed, 9 insertions(+), 8 deletions(-)
+
+diff --git a/libraries/liblber/encode.c b/libraries/liblber/encode.c
+index b9b3452..d93af15 100644
+--- a/libraries/liblber/encode.c
++++ b/libraries/liblber/encode.c
+@@ -393,7 +393,7 @@ ber_start_seqorset(
+ 	headlen = taglen + SOS_LENLEN;
+ 
+ 	/* As ber_write(,headptr,headlen,) except update ber_sos_ptr, not *p */
+-	if ( headlen > (ber_len_t) (ber->ber_end - *p) ) {
++	if ( *p == NULL || headlen > (ber_len_t) (ber->ber_end - *p) ) {
+ 		if ( ber_realloc( ber, headlen ) != 0 )
+ 			return -1;
+ 	}
+diff --git a/libraries/liblber/io.c b/libraries/liblber/io.c
+index 7ea032b..ba148b4 100644
+--- a/libraries/liblber/io.c
++++ b/libraries/liblber/io.c
+@@ -117,7 +117,7 @@ ber_write(
+ 	}
+ 
+ 	p = ber->ber_sos_ptr == NULL ? &ber->ber_ptr : &ber->ber_sos_ptr;
+-	if ( len > (ber_len_t) (ber->ber_end - *p) ) {
++	if ( len > (ber_len_t) (*p ? ber->ber_end - *p : 0) ) {
+ 		if ( ber_realloc( ber, len ) != 0 ) return( -1 );
+ 	}
+ 	AC_MEMCPY( *p, buf, len );
+@@ -164,7 +164,7 @@ ber_realloc( BerElement *ber, ber_len_t len )
+ 	}
+ 
+ 	buf = ber->ber_buf;
+-	offset = ber->ber_ptr - buf;
++	offset = ber->ber_ptr ? ber->ber_ptr - buf : 0;
+ 	sos_offset = ber->ber_sos_ptr ? ber->ber_sos_ptr - buf : 0;
+ 	/* if ber_sos_ptr != NULL, it is > ber_buf so that sos_offset > 0 */
+ 	rw_offset = ber->ber_rwptr ? ber->ber_rwptr - buf : 0;
+@@ -698,13 +698,13 @@ ber_start( BerElement* ber )
+ int
+ ber_len( BerElement* ber )
+ {
+-	return ( ber->ber_end - ber->ber_buf );
++	return ber_pvt_ber_total( ber );
+ }
+ 
+ int
+ ber_ptrlen( BerElement* ber )
+ {
+-	return ( ber->ber_ptr - ber->ber_buf );
++	return ber_pvt_ber_write( ber );
+ }
+ 
+ void
+diff --git a/libraries/liblber/lber-int.h b/libraries/liblber/lber-int.h
+index 1278e3c..2564600 100644
+--- a/libraries/liblber/lber-int.h
++++ b/libraries/liblber/lber-int.h
+@@ -124,9 +124,10 @@ struct berelement {
+ };
+ #define LBER_VALID(ber)	((ber)->ber_valid==LBER_VALID_BERELEMENT)
+ 
+-#define ber_pvt_ber_remaining(ber)	((ber)->ber_end - (ber)->ber_ptr)
+-#define ber_pvt_ber_total(ber)		((ber)->ber_end - (ber)->ber_buf)
+-#define ber_pvt_ber_write(ber)		((ber)->ber_ptr - (ber)->ber_buf)
++/* ber_buf, ber_ptr and ber_end are all NULL until a buffer is allocated */
++#define ber_pvt_ber_remaining(ber)	((ber)->ber_ptr ? (ber)->ber_end - (ber)->ber_ptr : 0)
++#define ber_pvt_ber_total(ber)		((ber)->ber_buf ? (ber)->ber_end - (ber)->ber_buf : 0)
++#define ber_pvt_ber_write(ber)		((ber)->ber_buf ? (ber)->ber_ptr - (ber)->ber_buf : 0)
+ 
+ struct sockbuf {
+ 	struct lber_options sb_opts;
+-- 
+2.53.0
+

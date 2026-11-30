@@ -1,0 +1,155 @@
+From c4d6c6960a5891af049fdb0b0b0f71bbec7b0f6e Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:31:36 -0800
+Subject: [PATCH 1/3] rtree_hier_realms: index the tween arrays instead of
+ walking pointers
+
+`for (twp = &stweens[nstween]; twp-- > stweens;)` leaves `twp` one element
+before the start of the array (and computes NULL + 0 and NULL - 1 when the
+list is empty), and `&ctweens[nctween]` is NULL + 0 for an empty list.  On
+the error path `rp - r` subtracts two null pointers when the realm list
+was never allocated.  Use indexes and guard the subtraction.
+---
+ src/lib/krb5/krb/walk_rtree.c | 14 +++++++-------
+ 1 file changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/src/lib/krb5/krb/walk_rtree.c b/src/lib/krb5/krb/walk_rtree.c
+index bb5ca08..0a80640 100644
+--- a/src/lib/krb5/krb/walk_rtree.c
++++ b/src/lib/krb5/krb/walk_rtree.c
+@@ -400,8 +400,8 @@ rtree_hier_realms(krb5_context context,
+ {
+     krb5_error_code retval;
+     struct hstate c, s;
+-    krb5_data *ctweens = NULL, *stweens = NULL, *twp, *r, *rp;
+-    size_t nctween, nstween;
++    krb5_data *ctweens = NULL, *stweens = NULL, *r, *rp;
++    size_t nctween, nstween, i;
+ 
+     *realms = NULL;
+     *nrealms = 0;
+@@ -428,14 +428,14 @@ rtree_hier_realms(krb5_context context,
+         goto error;
+     }
+     /* Copy client realm "tweens" forward. */
+-    for (twp = ctweens; twp < &ctweens[nctween]; twp++) {
+-        retval = krb5int_copy_data_contents(context, twp, rp);
++    for (i = 0; i < nctween; i++) {
++        retval = krb5int_copy_data_contents(context, &ctweens[i], rp);
+         if (retval) goto error;
+         rp++;
+     }
+     /* Copy server realm "tweens" backward. */
+-    for (twp = &stweens[nstween]; twp-- > stweens;) {
+-        retval = krb5int_copy_data_contents(context, twp, rp);
++    for (i = nstween; i > 0; i--) {
++        retval = krb5int_copy_data_contents(context, &stweens[i - 1], rp);
+         if (retval) goto error;
+         rp++;
+     }
+@@ -443,7 +443,7 @@ error:
+     free(ctweens);
+     free(stweens);
+     if (retval) {
+-        free_realmlist(context, r, rp - r);
++        free_realmlist(context, r, (r != NULL) ? rp - r : 0);
+         return retval;
+     }
+     *realms = r;
+-- 
+2.53.0
+
+
+From 7a91cf70136762111f84638cb6a0e0ee1f90d90e Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:31:36 -0800
+Subject: [PATCH 2/3] k5_iov_cursor_get/put: skip pointer arithmetic on empty
+ iovs
+
+A zero-length iov may carry a null data pointer, in which case
+`iov->data.data + cursor->in_pos` (or `out_pos`) is NULL + 0, which is
+undefined behavior in C.  Only form the pointer when there are bytes to
+copy.
+---
+ src/lib/crypto/krb/aead.c | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/src/lib/crypto/krb/aead.c b/src/lib/crypto/krb/aead.c
+index 8a32204..20325a8 100644
+--- a/src/lib/crypto/krb/aead.c
++++ b/src/lib/crypto/krb/aead.c
+@@ -179,8 +179,10 @@ k5_iov_cursor_get(struct iov_cursor *cursor, unsigned char *block)
+         if (nbytes > remain)
+             nbytes = remain;
+ 
+-        k5memcpy(block + bsz - remain, iov->data.data + cursor->in_pos,
+-                 nbytes);
++        if (nbytes > 0) {
++            k5memcpy(block + bsz - remain, iov->data.data + cursor->in_pos,
++                     nbytes);
++        }
+         cursor->in_pos += nbytes;
+         remain -= nbytes;
+ 
+@@ -212,8 +214,10 @@ k5_iov_cursor_put(struct iov_cursor *cursor, unsigned char *block)
+         if (nbytes > remain)
+             nbytes = remain;
+ 
+-        k5memcpy(iov->data.data + cursor->out_pos, block + bsz - remain,
+-                 nbytes);
++        if (nbytes > 0) {
++            k5memcpy(iov->data.data + cursor->out_pos, block + bsz - remain,
++                     nbytes);
++        }
+         cursor->out_pos += nbytes;
+         remain -= nbytes;
+ 
+-- 
+2.53.0
+
+
+From cdce59241aae3c2c4b19eb81f2e397f50aee5006 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:31:36 -0800
+Subject: [PATCH 3/3] spake groups: iterate the group state by index
+
+`gstate->data + gstate->ndata` is NULL + 0 while the group state is still
+empty, which is undefined behavior in C.  Loop over an index instead.
+---
+ src/plugins/preauth/spake/groups.c | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/src/plugins/preauth/spake/groups.c b/src/plugins/preauth/spake/groups.c
+index a195cc1..bf29fad 100644
+--- a/src/plugins/preauth/spake/groups.c
++++ b/src/plugins/preauth/spake/groups.c
+@@ -144,11 +144,13 @@ get_gdata(krb5_context context, groupstate *gstate, const groupdef *gdef,
+ {
+     krb5_error_code ret;
+     groupent *ent, *newptr;
++    size_t i;
+ 
+     *gdata_out = NULL;
+ 
+     /* Look for an existing entry. */
+-    for (ent = gstate->data; ent < gstate->data + gstate->ndata; ent++) {
++    for (i = 0; i < gstate->ndata; i++) {
++        ent = &gstate->data[i];
+         if (ent->gdef == gdef) {
+             *gdata_out = ent->gdata;
+             return 0;
+@@ -285,8 +287,10 @@ void
+ group_free_state(groupstate *gstate)
+ {
+     groupent *ent;
++    size_t i;
+ 
+-    for (ent = gstate->data; ent < gstate->data + gstate->ndata; ent++) {
++    for (i = 0; i < gstate->ndata; i++) {
++        ent = &gstate->data[i];
+         if (ent->gdata != NULL && ent->gdef->fini != NULL)
+             ent->gdef->fini(ent->gdata);
+     }
+-- 
+2.53.0
+

@@ -1,0 +1,13 @@
+[proof]
+module = "Zlib.Proof.Libz.FinalTheorem"
+theorem = "Zlib.Proof.LibzAsm.libz_safety"
+statement = "Zlib.Spec.Goal.libz_safety"
+
+# This directory is the tree of that commit (Makefile, docs, lake files, lean, patches, scripts).
+[origin]
+url = "https://github.com/cla7aye15I4nd/zlib-lean"
+commit = "e8739dd449e3bf54ad746ba2418448959971e236"
+
+# The upstream commit, the compiler and the checker are pinned in lakefile.toml ([pins]).
+[source]
+project = "zlib"

@@ -1,0 +1,40 @@
+From 70aeb5967e37f6ab97daea56108f81fcca748e30 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Thu, 26 Nov 2026 21:31:21 -0800
+Subject: [PATCH 1/1] inflateSync: do not add zero to a null next_in
+
+With no input (next_in == Z_NULL, avail_in == 0) and at least eight bits
+in the bit buffer, inflateSync() passes the "nothing to do" test, searches
+the bit buffer, and then advances the input pointer by the number of
+bytes consumed from next_in, which is zero: NULL + 0, undefined by C17
+6.5.6p8. No effect on the generated code.
+
+Reachable with public calls only:
+
+    z_stream s;                    /* zeroed: next_in = Z_NULL, avail_in = 0 */
+    inflateInit(&s);
+    inflatePrime(&s, 16, 0);
+    inflateSync(&s);               /* at "strm->next_in += len": next_in == 0, len == 0 */
+
+Advance the pointer only when bytes were consumed.
+---
+ inflate.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/inflate.c b/inflate.c
+index 787810e..1d1b4fa 100644
+--- a/inflate.c
++++ b/inflate.c
+@@ -1299,7 +1299,8 @@ int ZEXPORT inflateSync(z_streamp strm) {
+     /* search available input */
+     len = syncsearch(&(state->have), strm->next_in, strm->avail_in);
+     strm->avail_in -= len;
+-    strm->next_in += len;
++    if (len)
++        strm->next_in += len;
+     strm->total_in += len;
+ 
+     /* return no joy or set up to restart inflate() on a new block */
+-- 
+2.53.0
+

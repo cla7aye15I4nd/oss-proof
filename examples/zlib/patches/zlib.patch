@@ -1,0 +1,238 @@
+The changes applied to zlib at the commit pinned in lakefile.toml ([pins] zlib), in one file.
+Six fixes (see docs/SAFETY.md):
+
+  gzlib.c    gzseek64: signed overflow when computing a negative absolute position
+  gzread.c   gz_read / gz_skip: stale `next` pointer and position overflow
+  gzwrite.c  gz_write and callers: position overflow
+  gzlib.c    gzoffset64: negative lseek result used as an offset
+  deflate.c  deflateBound: conservative bound for fixed-table output
+  deflate.c  deflateBound: gzip header extra-field length
+
+diff --git a/deflate.c b/deflate.c
+index 35bd0e8..0f3e097 100644
+--- a/deflate.c
++++ b/deflate.c
+@@ -849,13 +849,13 @@ int ZEXPORT deflateTune(z_streamp strm, int good_length, int max_lazy,
+ }
+ 
+ /* =========================================================================
+- * For the default windowBits of 15 and memLevel of 8, this function returns a
+- * close to exact, as well as small, upper bound on the compressed size. This
+- * is an expansion of ~0.03%, plus a small constant.
++ * For the default windowBits of 15 and memLevel of 8, unless Z_FIXED is used,
++ * this function returns a small, close to exact upper bound on the compressed
++ * size: an expansion of ~0.03%, plus a small constant.
+  *
+- * For any setting other than those defaults for windowBits and memLevel, one
+- * of two worst case bounds is returned. This is at most an expansion of ~4% or
+- * ~13%, plus a small constant.
++ * For other windowBits or memLevel settings, or with Z_FIXED, one of two worst
++ * case bounds is returned. This is at most an expansion of ~4% or ~13%, plus a
++ * small constant.
+  *
+  * Both the 0.03% and 4% derive from the overhead of stored blocks. The first
+  * one is for stored blocks of 16383 bytes (memLevel == 8), whereas the second
+@@ -911,8 +911,9 @@ z_size_t ZEXPORT deflateBound_z(z_streamp strm, z_size_t sourceLen) {
+         wraplen = 18;
+         if (s->gzhead != Z_NULL) {          /* user-supplied gzip header */
+             Bytef *str;
++            /* gzip writes only the low 16 bits of the extra length */
+             if (s->gzhead->extra != Z_NULL)
+-                wraplen += 2 + s->gzhead->extra_len;
++                wraplen += 2 + (z_size_t)(s->gzhead->extra_len & 0xffff);
+             str = s->gzhead->name;
+             if (str != Z_NULL)
+                 do {
+@@ -932,8 +933,10 @@ z_size_t ZEXPORT deflateBound_z(z_streamp strm, z_size_t sourceLen) {
+         wraplen = 18;
+     }
+ 
+-    /* if not default parameters, return one of the conservative bounds */
+-    if (s->w_bits != 15 || s->hash_bits != 8 + 7) {
++    /* if not default parameters, or if fixed codes are forced, return one of
++       the conservative bounds -- a fixed-code block that crosses a window slide
++       has no stored fallback, and can exceed its input */
++    if (s->w_bits != 15 || s->hash_bits != 8 + 7 || s->strategy == Z_FIXED) {
+         bound = s->w_bits <= s->hash_bits && s->level ? fixedlen :
+                                                         storelen;
+         return bound + wraplen < bound ? (z_size_t)-1 : bound + wraplen;
+diff --git a/gzlib.c b/gzlib.c
+index c3b3efc..66a3f3c 100644
+--- a/gzlib.c
++++ b/gzlib.c
+@@ -392,12 +392,16 @@ z_off64_t ZEXPORT gzseek64(gzFile file, z_off64_t offset, int whence) {
+     /* compute the absolute position */
+     pos = whence == SEEK_SET ? 0 :
+           state->x.pos + (state->past ? 0 : state->skip);
+-    if (offset > GZ_OFF_MAX - pos)
++    if (pos > 0 && offset > GZ_OFF_MAX - pos)
+         return -1;                          /* would overflow z_off64_t */
+     if (offset < -pos)
+         return -1;                          /* before start of file */
+     pos += offset;
+ 
++    /* the displacement from a negative position must fit in z_off64_t */
++    if (state->x.pos < 0 && pos > GZ_OFF_MAX + state->x.pos)
++        return -1;
++
+     /* if within raw area while reading, just go there */
+     if (state->mode == GZ_READ && state->how == COPY) {
+         ret = LSEEK(state->fd, pos - state->x.pos - (z_off64_t)state->x.have,
+@@ -483,7 +487,7 @@ z_off64_t ZEXPORT gzoffset64(gzFile file) {
+ 
+     /* compute and return effective offset in file */
+     offset = LSEEK(state->fd, 0, SEEK_CUR);
+-    if (offset == -1)
++    if (offset < 0)                         /* error, or not a file offset */
+         return -1;
+     if (state->mode == GZ_READ)             /* reading */
+         offset -= state->strm.avail_in;     /* don't count buffered input */
+diff --git a/gzread.c b/gzread.c
+index b18f01b..9c7db03 100644
+--- a/gzread.c
++++ b/gzread.c
+@@ -81,6 +81,14 @@ local int gz_avail(gz_statep state) {
+     return 0;
+ }
+ 
++/* Return max, or less if delivering max more bytes would overflow the
++   position. */
++local unsigned gz_room(gz_statep state, unsigned max) {
++    if (state->x.pos > 0 && GZ_OFF_MAX - state->x.pos < max)
++        return (unsigned)(GZ_OFF_MAX - state->x.pos);
++    return max;
++}
++
+ /* Look for gzip header, set up for inflate or copy.  state->x.have must be 0.
+    If this is the first time in, allocate required memory.  state->how will be
+    left unchanged if there is no more input data available, will be set to COPY
+@@ -170,7 +178,9 @@ local int gz_look(gz_statep state) {
+        space for gzungetc() */
+     state->x.next = state->out;
+     memcpy(state->x.next, strm->next_in, strm->avail_in);
+-    state->x.have = strm->avail_in;
++    state->x.have = gz_room(state, strm->avail_in);
++    if (state->x.have < strm->avail_in)     /* data past the largest position */
++        gz_error(state, Z_DATA_ERROR, "position overflow");
+     strm->avail_in = 0;
+     state->how = COPY;
+     return 0;
+@@ -253,6 +263,7 @@ local int gz_decomp(gz_statep state) {
+    otherwise 0.  gz_fetch() will leave state->how as COPY or GZIP unless the
+    end of the input file has been reached and all data has been processed.  */
+ local int gz_fetch(gz_statep state) {
++    unsigned room;
+     z_streamp strm = &(state->strm);
+ 
+     /* after a serious error, only what is already in the output buffer is
+@@ -269,13 +280,17 @@ local int gz_fetch(gz_statep state) {
+                 return 0;
+             break;
+         case COPY:      /* -> COPY */
+-            if (gz_load(state, state->out, state->size << 1, &(state->x.have))
++            /* fetch no more than can be delivered, but at least one byte to
++               look for the end of the input */
++            room = gz_room(state, state->size << 1);
++            state->x.next = state->out;
++            if (gz_load(state, state->out, room ? room : 1, &(state->x.have))
+                     == -1)
+                 return -1;
+-            state->x.next = state->out;
+             return 0;
+         case GZIP:      /* -> GZIP or LOOK (if end of gzip stream) */
+-            strm->avail_out = state->size << 1;
++            room = gz_room(state, state->size << 1);
++            strm->avail_out = room ? room : 1;
+             strm->next_out = state->out;
+             if (gz_decomp(state) == -1)
+                 return -1;
+@@ -362,6 +377,14 @@ local z_size_t gz_read(gz_statep state, voidp buf, z_size_t len) {
+         if (n > len)
+             n = (unsigned)len;
+ 
++        /* do not deliver data past the largest position */
++        n = gz_room(state, n);
++        if (n == 0 && state->x.have) {
++            state->x.have = 0;
++            gz_error(state, Z_DATA_ERROR, "position overflow");
++            break;
++        }
++
+         /* first just try copying data from the output buffer */
+         if (state->x.have) {
+             if (state->x.have < n)
+@@ -658,6 +681,12 @@ char * ZEXPORT gzgets(gzFile file, char *buf, int len) {
+ 
+         /* look for end-of-line in current output buffer */
+         n = state->x.have > left ? left : state->x.have;
++        n = gz_room(state, n);
++        if (n == 0) {                   /* past the largest position */
++            state->x.have = 0;
++            gz_error(state, Z_DATA_ERROR, "position overflow");
++            break;
++        }
+         eol = (unsigned char *)memchr(state->x.next, '\n', n);
+         if (eol != NULL)
+             n = (unsigned)(eol - state->x.next) + 1;
+diff --git a/gzwrite.c b/gzwrite.c
+index 32560fe..642a73a 100644
+--- a/gzwrite.c
++++ b/gzwrite.c
+@@ -198,6 +198,7 @@ local int gz_zero(gz_statep state) {
+    For any other error, 0 is returned. */
+ local z_size_t gz_write(gz_statep state, voidpc buf, z_size_t len) {
+     z_size_t put = len;
++    z_off64_t room;
+     int ret;
+ 
+     /* if len is zero, avoid unnecessary operations */
+@@ -212,6 +213,14 @@ local z_size_t gz_write(gz_statep state, voidpc buf, z_size_t len) {
+     if (state->skip && gz_zero(state) == -1)
+         return 0;
+ 
++    /* the position must not overflow -- room that does not fit in z_size_t
++       is more than any len */
++    room = GZ_OFF_MAX - state->x.pos;
++    if ((z_off64_t)(z_size_t)room == room && (z_size_t)room < len) {
++        gz_error(state, Z_DATA_ERROR, "position overflow");
++        return 0;
++    }
++
+     /* for small len, copy to input buffer, otherwise compress directly */
+     if (len < state->size) {
+         /* copy to input buffer, compress when full */
+@@ -346,7 +355,7 @@ int ZEXPORT gzputc(gzFile file, int c) {
+         if (strm->avail_in == 0)
+             strm->next_in = state->in;
+         have = (unsigned)((strm->next_in + strm->avail_in) - state->in);
+-        if (have < state->size) {
++        if (have < state->size && state->x.pos < GZ_OFF_MAX) {
+             state->in[have] = (unsigned char)c;
+             strm->avail_in++;
+             state->x.pos++;
+@@ -490,6 +499,12 @@ int ZEXPORTVA gzvprintf(gzFile file, const char *format, va_list va) {
+     if (len == 0 || (unsigned)len >= state->size || next[state->size - 1] != 0)
+         return 0;
+ 
++    /* the position must not overflow */
++    if (GZ_OFF_MAX - state->x.pos < len) {
++        gz_error(state, Z_DATA_ERROR, "position overflow");
++        return state->err;
++    }
++
+     /* update buffer and position */
+     strm->avail_in += (unsigned)len;
+     state->x.pos += len;
+@@ -612,6 +627,12 @@ int ZEXPORTVA gzprintf(gzFile file, const char *format, int a1, int a2, int a3,
+     if (len == 0 || len >= state->size || next[state->size - 1] != 0)
+         return 0;
+ 
++    /* the position must not overflow */
++    if (GZ_OFF_MAX - state->x.pos < len) {
++        gz_error(state, Z_DATA_ERROR, "position overflow");
++        return state->err;
++    }
++
+     /* update buffer and position, compress first half if past that */
+     strm->avail_in += len;
+     state->x.pos += len;

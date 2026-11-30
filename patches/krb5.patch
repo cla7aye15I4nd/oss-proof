@@ -1,0 +1,35 @@
+From 63ac0d15a85a22962349ec4566bbe193ebf79fff Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:30:58 -0800
+Subject: [PATCH 1/1] g_seqstate_check: avoid shifting recvmap by 64 or more
+ bits
+
+When the received sequence number is 63 or more ahead of the expected one,
+`recvmap << (offset + 1)` shifts a 64-bit value by at least its width, which
+is undefined behavior; on x86-64 the count is taken modulo 64, so stale
+"received" bits survive in the replay window instead of being shifted out.
+The sequence number is supplied by the peer.  Reset the map to just the
+current sequence number in that case.
+---
+ src/lib/gssapi/generic/util_seqstate.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/lib/gssapi/generic/util_seqstate.c b/src/lib/gssapi/generic/util_seqstate.c
+index a0bc2cc..6b0c33a 100644
+--- a/src/lib/gssapi/generic/util_seqstate.c
++++ b/src/lib/gssapi/generic/util_seqstate.c
+@@ -95,7 +95,10 @@ g_seqstate_check(g_seqnum_state state, uint64_t seqnum)
+         /* seqnum is the expected sequence number or in the future.  Update the
+          * received bitmap and expected next sequence number. */
+         offset = rel_seqnum - state->next;
+-        state->recvmap = (state->recvmap << (offset + 1)) | 1;
++        if (offset >= 63)
++            state->recvmap = 1;
++        else
++            state->recvmap = (state->recvmap << (offset + 1)) | 1;
+         state->next = (rel_seqnum + 1) & state->seqmask;
+ 
+         return (offset > 0 && state->do_sequence) ? GSS_S_GAP_TOKEN :
+-- 
+2.53.0
+

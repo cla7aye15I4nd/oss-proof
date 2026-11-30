@@ -1,0 +1,109 @@
+From 4aa28d3e625ccb02297a597126adad1b95fdd432 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:34:44 -0800
+Subject: [PATCH 1/2] tls1_multi_block_encrypt: write the MAC with
+ unaligned-safe stores
+
+The MAC is written into the TLS record buffer at an arbitrary offset,
+so the destination is not aligned for the uint32_t store PUTU32 does.
+---
+ .../ciphers/cipher_aes_cbc_hmac_sha1_hw.c       | 11 ++++++-----
+ .../ciphers/cipher_aes_cbc_hmac_sha256_hw.c     | 17 +++++++++--------
+ 2 files changed, 15 insertions(+), 13 deletions(-)
+
+diff --git a/providers/implementations/ciphers/cipher_aes_cbc_hmac_sha1_hw.c b/providers/implementations/ciphers/cipher_aes_cbc_hmac_sha1_hw.c
+index 2554dc1..e6fc2d3 100644
+--- a/providers/implementations/ciphers/cipher_aes_cbc_hmac_sha1_hw.c
++++ b/providers/implementations/ciphers/cipher_aes_cbc_hmac_sha1_hw.c
+@@ -28,6 +28,7 @@ const PROV_CIPHER_HW_AES_HMAC_SHA *ossl_prov_cipher_hw_aes_cbc_hmac_sha1(void)
+ }
+ #else
+ 
++#include <openssl/byteorder.h>
+ #include <openssl/rand.h>
+ #include "crypto/evp.h"
+ #include "internal/constant_time.h"
+@@ -331,11 +332,11 @@ static size_t tls1_multi_block_encrypt(void *vctx,
+         out += 5 + 16 + len;
+ 
+         /* write MAC */
+-        PUTU32(out + 0, mctx->A[i]);
+-        PUTU32(out + 4, mctx->B[i]);
+-        PUTU32(out + 8, mctx->C[i]);
+-        PUTU32(out + 12, mctx->D[i]);
+-        PUTU32(out + 16, mctx->E[i]);
++        OPENSSL_store_u32_be(out + 0, mctx->A[i]);
++        OPENSSL_store_u32_be(out + 4, mctx->B[i]);
++        OPENSSL_store_u32_be(out + 8, mctx->C[i]);
++        OPENSSL_store_u32_be(out + 12, mctx->D[i]);
++        OPENSSL_store_u32_be(out + 16, mctx->E[i]);
+         out += 20;
+         len += 20;
+ 
+diff --git a/providers/implementations/ciphers/cipher_aes_cbc_hmac_sha256_hw.c b/providers/implementations/ciphers/cipher_aes_cbc_hmac_sha256_hw.c
+index a55f38b..5c1da6c 100644
+--- a/providers/implementations/ciphers/cipher_aes_cbc_hmac_sha256_hw.c
++++ b/providers/implementations/ciphers/cipher_aes_cbc_hmac_sha256_hw.c
+@@ -28,6 +28,7 @@ const PROV_CIPHER_HW_AES_HMAC_SHA *ossl_prov_cipher_hw_aes_cbc_hmac_sha256(void)
+ }
+ #else
+ 
++#include <openssl/byteorder.h>
+ #include <openssl/rand.h>
+ #include "crypto/evp.h"
+ #include "internal/constant_time.h"
+@@ -351,14 +352,14 @@ static size_t tls1_multi_block_encrypt(void *vctx,
+         out += 5 + 16 + len;
+ 
+         /* write MAC */
+-        PUTU32(out + 0, mctx->A[i]);
+-        PUTU32(out + 4, mctx->B[i]);
+-        PUTU32(out + 8, mctx->C[i]);
+-        PUTU32(out + 12, mctx->D[i]);
+-        PUTU32(out + 16, mctx->E[i]);
+-        PUTU32(out + 20, mctx->F[i]);
+-        PUTU32(out + 24, mctx->G[i]);
+-        PUTU32(out + 28, mctx->H[i]);
++        OPENSSL_store_u32_be(out + 0, mctx->A[i]);
++        OPENSSL_store_u32_be(out + 4, mctx->B[i]);
++        OPENSSL_store_u32_be(out + 8, mctx->C[i]);
++        OPENSSL_store_u32_be(out + 12, mctx->D[i]);
++        OPENSSL_store_u32_be(out + 16, mctx->E[i]);
++        OPENSSL_store_u32_be(out + 20, mctx->F[i]);
++        OPENSSL_store_u32_be(out + 24, mctx->G[i]);
++        OPENSSL_store_u32_be(out + 28, mctx->H[i]);
+         out += 32;
+         len += 32;
+ 
+-- 
+2.53.0
+
+
+From 070123a30094706a412650e4f1566d9fd0506b47 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:34:49 -0800
+Subject: [PATCH 2/2] mem_ctrl: avoid pointer subtraction with a NULL operand
+
+A caller that orphans the data of the BUF_MEM obtained from
+BIO_get_mem_ptr() leaves one of the two data pointers NULL, and the
+offset was computed on every control call, whether it was used or not.
+---
+ crypto/bio/bss_mem.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/crypto/bio/bss_mem.c b/crypto/bio/bss_mem.c
+index b39f186..a3e1c9e 100644
+--- a/crypto/bio/bss_mem.c
++++ b/crypto/bio/bss_mem.c
+@@ -255,7 +255,7 @@ static long mem_ctrl(BIO *b, int cmd, long num, void *ptr)
+         bm = bbm->readp;
+         bo = bbm->buf;
+     }
+-    off = (bm->data == bo->data) ? 0 : bm->data - bo->data;
++    off = (bm->data == NULL || bo->data == NULL) ? 0 : bm->data - bo->data;
+     remain = bm->length;
+ 
+     switch (cmd) {
+-- 
+2.53.0
+

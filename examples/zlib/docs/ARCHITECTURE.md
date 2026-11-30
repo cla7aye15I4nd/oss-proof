@@ -1,0 +1,92 @@
+# How it works
+
+Two layers. `lean/framework/C99` is a library for verifying C code and knows nothing about zlib. `lean/projects/` holds what is verified with it: zlib, and a two-function example that doubles as a template.
+
+One source, two readings. A C file is written once, in a C-like language embedded in Lean. That text is read both as a program with a formal semantics (what the proof is about) and as C to print and compile (what is compared with the original's binaries).
+
+```
+Code/*.c.lean ──elaborate──▶ C syntax tree ──┬─▶ semantics ──▶ statement ──▶ proof
+ (C-like source                              │
+  with contracts)                            └─▶ C printer ──▶ clang ──▶ same bytes as the original
+```
+
+## 1. The framework: `lean/framework/C99`
+
+| Part | Lines | Content |
+| --- | ---: | --- |
+| [`AST.lean`](../lean/framework/C99/AST.lean) | 430 | C types with LP64 sizes and layouts, expressions, statements, translation units |
+| [`Mem.lean`](../lean/framework/C99/Mem.lean) | 222 | memory as blocks of bytes; a byte is a value, a pointer fragment, or undefined |
+| [`Libc.lean`](../lean/framework/C99/Libc.lean) | 229 | what safety needs of libc and POSIX (`malloc`, `memcpy`, `read`, `write`, …) |
+| [`Semantics.lean`](../lean/framework/C99/Semantics.lean) | 1,002 | small-step semantics; `Safe` (never reaches undefined behaviour), `TerminatesSafely` |
+| [`EmitC.lean`](../lean/framework/C99/EmitC.lean) | 350 | prints the syntax tree as C, one to one |
+| [`Spec.lean`](../lean/framework/C99/Spec.lean), [`DSL/Contract.lean`](../lean/framework/C99/DSL/Contract.lean) | 154 | the words contracts and statements are written in: readable, writable, frame preserved, no leak, the state that calls a function; the contract record |
+| [`DSL/`](../lean/framework/C99/DSL.lean) | 2,600 | the C-like surface language: grammar, C-preprocessor-style macros, elaborator |
+| [`Proof/`](../lean/framework/C99/Proof.lean) | 30,000 | the proof framework: a verification-condition generator with a soundness theorem against the semantics, and [`Call.lean`](../lean/framework/C99/Proof/Call.lean), which turns a discharged function VC into safety of a call |
+| [`Tool.lean`](../lean/framework/C99/Tool.lean) | 500 | what a project's command-line tool is made of: C emission, layout assertions, API comparison, trusted-base audit |
+
+The first six rows are what a proof's reader has to trust. The rest is checked or irrelevant to trust: the surface language only produces syntax trees (and the printed C is compared with the original), the proof framework is proved, the tool only reports.
+
+## 2. A project: `lean/projects/<Name>`
+
+| Path | Content |
+| --- | --- |
+| `Code/<file>.c.lean` | one file per original C file, under its original name; each public function carries its contract |
+| `Contract.lean` | the project's own contract words, on top of `C99.Spec` |
+| `Safety.lean` | the statement: what is proved about the whole library |
+| `Proof/`, `Proof.lean` | the proof; `Proof.lean` imports all of it |
+| `Tool.lean` | the project's entry in `lean2c` |
+| `../<Name>.lean` | the list of translation units and the list of contracts |
+
+A function in `Code/` looks like the C it mirrors:
+
+```c
+c_fn int ZEXPORT inflateEnd(z_streamp strm)
+  requires stream_alive(strm, STREAM_INFLATE);
+  modifies strm;
+{ ... }
+```
+
+`requires` / `modifies` / `ensures` form the contract. Contracts are collected into a list (`Zlib.allContracts`) and erased from the program: they never reach the semantics or the printed C.
+
+## 3. zlib
+
+[`lean/projects/Zlib/Code/`](../lean/projects/Zlib.lean): 15 translation units (`inflate.c.lean`, `deflate.c.lean`, …), the generated tables `crc32.h.lean`, `inffixed.h.lean`, `trees.h.lean`, and [`abi.h.lean`](../lean/projects/Zlib/Code/abi.h.lean) with the struct and constant declarations of zlib's headers.
+
+[`Safety.lean`](../lean/projects/Zlib/Safety.lean#L156) states `Goal.libz_safety`: every public contract is safe, terminating and frame-respecting for every well-behaved client. [`Contract.lean`](../lean/projects/Zlib/Contract.lean) adds zlib's words (alive stream, open `gzFile`). See [SAFETY.md](SAFETY.md) for the exact claim.
+
+[`Proof/`](../lean/projects/Zlib/Proof.lean), about 570,000 lines, by component:
+
+- **Shared definitions** ([`Core/`](../lean/projects/Zlib/Proof/Core/Invariant.lean)): the invariant every stream and `gzFile` satisfies between calls ([`Invariant.lean`](../lean/projects/Zlib/Proof/Core/Invariant.lean)) and the pre/post pair of each internal function ([`FrozenSpecs.lean`](../lean/projects/Zlib/Proof/Core/FrozenSpecs.lean)). Proofs of different functions meet only through these.
+- **One chain per function** (`Inflate/`, `Infback/`, `Inftrees/`, `Inffast/`, `Deflate/`, `Trees/`, `Gzread/`, `Gzwrite/`, `Gzlib/`, …): each proves its function against its pre/post pair, assuming the pairs of its callees. `Math/` holds the arithmetic behind buffer bounds (Huffman code lengths, header sizes).
+- **Assembly** ([`Libz/`](../lean/projects/Zlib/Proof/Libz/FinalTheorem.lean)): the per-function results are combined into the goal. [`FinalLedger.lean`](../lean/projects/Zlib/Proof/Libz/FinalLedger.lean) and the `Asm*.lean` files hold one checked line per public function; [`FinalTheorem.lean`](../lean/projects/Zlib/Proof/Libz/FinalTheorem.lean) is the result.
+
+Known debt: zlib's proof predates [`Proof/Call.lean`](../lean/framework/C99/Proof/Call.lean) and carries its own, zlib-specific version of that bridge in [`Core/ProgSpec.lean`](../lean/projects/Zlib/Proof/Core/ProgSpec.lean) and [`Core/VCGenBridge.lean`](../lean/projects/Zlib/Proof/Core/VCGenBridge.lean).
+
+## 4. The example
+
+[`lean/projects/Example`](../lean/projects/Example.lean) is the smallest complete project: [`bytes.c`](../lean/projects/Example/upstream/bytes.c) (a maximum and a byte-fill loop), its [translation with contracts](../lean/projects/Example/Code/bytes.c.lean), a [50-line statement](../lean/projects/Example/Safety.lean) under strict C17 pointer rules, and a [370-line proof](../lean/projects/Example/Proof.lean). It imports nothing from zlib, and every check below runs on it too.
+
+## 5. The checks
+
+| Command | Does |
+| --- | --- |
+| `make build` | compiles everything, warnings as errors |
+| `make check` | `lean2c zlib check-api` (contracts and exports match patched `zlib.h`); `lean2c <project> check-tcb` (size limits of the trusted files, no project identifier in the framework's trusted files, no `sorry`, only standard axioms reachable); `leanchecker --fresh` (replay of each proof in a fresh kernel) |
+| `make check-external` | fetches and builds con-leche at the pinned commit and has it check `libz_safety` with everything it depends on |
+| `make binary-equal` | `lean2c zlib emit` prints the C; [`scripts/verify.sh`](../scripts/verify.sh) fetches zlib at the pinned commit, applies [`patches/zlib.patch`](../patches/zlib.patch), compiles both trees with the same flags and compares all 15 object files and `libz.a` byte for byte, after checking struct layouts with `_Static_assert`. Then the same comparison for the example |
+
+[`lean/Main.lean`](../lean/Main.lean) is the `lean2c` tool: a list of projects. All pinned versions are in the `[pins]` table of [`lakefile.toml`](../lakefile.toml).
+
+## 6. Adding a project
+
+Copy the example; it has every piece in its smallest form.
+
+1. **Code.** Write each C file as `lean/projects/<Name>/Code/<file>.c.lean` between `c_tu_begin` and `c_tu_end`, with `c_spec_lib C99.Spec` so contracts can say `readable(p, n)`, `writable(p, n)` and so on. Put predicates of your own in `Contract.lean` and name them with `c_spec_pred`. List the translation units and contracts in `lean/projects/<Name>.lean`.
+2. **Statement.** Write `Safety.lean`: for each contract, a call from `C99.Spec.callState` is `Safe`, `TerminatesSafely`, and meets the postcondition and frame. Choose the `PointerConfig` (the example uses strict C17) and the external functions.
+3. **Proof.** Per function, discharge its verification condition (`vcFn`; loops take an invariant and a measure) and apply `WPTerm.callState_of_vcFn` from `C99.Proof.Call`. See [`Proof/Fill.lean`](../lean/projects/Example/Proof/Fill.lean).
+4. **Register.** Add a `[[lean_lib]]` to [`lakefile.toml`](../lakefile.toml), a `Tool.lean` with a `C99.Tool.Project` and its line in [`lean/Main.lean`](../lean/Main.lean), and the proof module to the `build` and `check` targets of the [`Makefile`](../Makefile).
+5. **Compare binaries.** Keep the reference C in `lean/projects/<Name>/upstream/` and run `scripts/verify.sh binary --project <name>`; or, for a real upstream, add its commit to `[pins]` and a recipe to `scripts/verify.sh` as zlib has (fetch, patch, build with the project's own flags, compare objects).
+
+From another repository, depend on this one with Lake (`[[require]] name = "zlib-lean"`, `git = …`) and import `C99.DSL`, `C99.Spec`, `C99.Proof`, `C99.Tool`; only the framework is built.
+
+What the framework does not give you yet: a ready-made statement for libraries with state that lives across calls (zlib's invariant-carrying `ContractSafe` is in zlib's own `Safety.lean`), and contract syntax for byte contents (the example states "filled with `v`" as a predicate of its own).

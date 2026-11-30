@@ -1,0 +1,44 @@
+From dde06240fd10e359a880f0a98af4996443e04a5f Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Thu, 26 Nov 2026 18:27:27 -0800
+Subject: [PATCH 1/1] psl: bound the group count of an IPv6 literal after '::'
+
+is_ip6() stops at the eighth group only on the path that parses a group.
+On the path that records the position of '::' the check was missing, so
+after '1:2:3:4:5:6:7::' any number of further groups was accepted.
+
+Both effects are reachable through psl_is_cookie_domain_acceptable(),
+which passes its hostname argument to isip():
+
+- a string that is not an IP address is classified as one, and the
+  cookie domain is then rejected by the IP rule instead of being checked
+  against the suffix list:
+    psl_is_cookie_domain_acceptable(psl, "1:2:3:4:5:6:7::8:9:1.2.3.4", "2.3.4")
+  returns 0; with this change it returns 1, as for any other host name
+  ending in ".2.3.4";
+
+- the group counter is an int that grows with the input: a hostname of
+  "1:2:3:4:5:6:7::" followed by 2^31 groups (4 GiB) overflows it
+  (UBSan: psl.c:1704:17: signed integer overflow: 2147483647 + 1).
+
+Return 0 when '::' is found in the eighth position and more input
+follows, as the inet_pton() this parser derives from does.
+---
+ src/psl.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/psl.c b/src/psl.c
+index b5b1743..c31cea0 100644
+--- a/src/psl.c
++++ b/src/psl.c
+@@ -1705,6 +1705,7 @@ static int is_ip6(const char *s)
+ 		if (s[0] == ':' && brk < 0) {
+ 			brk = i;
+ 			if (!*++s) break;
++			if (i == 7) return 0;
+ 			continue;
+ 		}
+ 		for (n = j = 0; j < 4 && (d = hexval(s[j])) >= 0; j++)
+-- 
+2.53.0
+

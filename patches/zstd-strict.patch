@@ -1,0 +1,646 @@
+From 39736e01040df4eb8f23ed8126b6da94aef42c9c Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:37:14 -0800
+Subject: [PATCH 01/13] compiler.h: add ZSTD_maybeNullPtrDiff() for NULL - NULL
+
+Subtracting two null pointers is undefined in C. Like ZSTD_maybeNullPtrAdd(),
+this gives call sites handling optional (NULL, 0) buffers a defined result.
+Equal pointers yield 0 either way, so every other result is unchanged.
+---
+ lib/common/compiler.h | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/lib/common/compiler.h b/lib/common/compiler.h
+index 9bfc628..446ebb5 100644
+--- a/lib/common/compiler.h
++++ b/lib/common/compiler.h
+@@ -413,6 +413,18 @@ void* ZSTD_maybeNullPtrAdd(void* ptr, ptrdiff_t add)
+     return add > 0 ? (char*)ptr + add : ptr;
+ }
+ 
++/**
++ * Helper function to subtract two byte pointers that works around C's
++ * undefined behavior of subtracting NULL from NULL.
++ *
++ * @returns `lhs - rhs` except it defines `NULL - NULL == 0`.
++ */
++MEM_STATIC
++ptrdiff_t ZSTD_maybeNullPtrDiff(const void* lhs, const void* rhs)
++{
++    return lhs != rhs ? (const char*)lhs - (const char*)rhs : 0;
++}
++
+ /* Issue #3240 reports an ASAN failure on an llvm-mingw build. Out of an
+  * abundance of caution, disable our custom poisoning on mingw. */
+ #ifdef __MINGW32__
+-- 
+2.53.0
+
+
+From a31bbe7bd0fae32114d7d50337c11ad2cf982749 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:37:23 -0800
+Subject: [PATCH 02/13] ZSTD_checkContinuity: avoid NULL pointer subtraction on
+ a fresh DCtx
+
+ZSTD_decompressBegin() leaves previousDstEnd and prefixStart NULL, so the
+first block of every frame computed NULL - NULL for the prefix size.
+---
+ lib/decompress/zstd_decompress_block.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/lib/decompress/zstd_decompress_block.c b/lib/decompress/zstd_decompress_block.c
+index 6c7ef11..c4675af 100644
+--- a/lib/decompress/zstd_decompress_block.c
++++ b/lib/decompress/zstd_decompress_block.c
+@@ -2304,7 +2304,7 @@ void ZSTD_checkContinuity(ZSTD_DCtx* dctx, const void* dst, size_t dstSize)
+ {
+     if (dst != dctx->previousDstEnd && dstSize > 0) {   /* not contiguous */
+         dctx->dictEnd = dctx->previousDstEnd;
+-        dctx->virtualStart = (const char*)dst - ((const char*)(dctx->previousDstEnd) - (const char*)(dctx->prefixStart));
++        dctx->virtualStart = (const char*)dst - ZSTD_maybeNullPtrDiff(dctx->previousDstEnd, dctx->prefixStart);
+         dctx->prefixStart = dst;
+         dctx->previousDstEnd = dst;
+     }
+-- 
+2.53.0
+
+
+From 5337f2df679a5b95e03906b852392195df3d8310 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:37:23 -0800
+Subject: [PATCH 03/13] ZSTD_refDictContent: avoid NULL pointer subtraction on
+ a fresh DCtx
+
+The dictionary is referenced right after ZSTD_decompressBegin(), when
+previousDstEnd and prefixStart are still NULL.
+---
+ lib/decompress/zstd_decompress.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/lib/decompress/zstd_decompress.c b/lib/decompress/zstd_decompress.c
+index 7929385..4efdb99 100644
+--- a/lib/decompress/zstd_decompress.c
++++ b/lib/decompress/zstd_decompress.c
+@@ -1494,7 +1494,7 @@ size_t ZSTD_decompressContinue(ZSTD_DCtx* dctx, void* dst, size_t dstCapacity, c
+ static size_t ZSTD_refDictContent(ZSTD_DCtx* dctx, const void* dict, size_t dictSize)
+ {
+     dctx->dictEnd = dctx->previousDstEnd;
+-    dctx->virtualStart = (const char*)dict - ((const char*)(dctx->previousDstEnd) - (const char*)(dctx->prefixStart));
++    dctx->virtualStart = (const char*)dict - ZSTD_maybeNullPtrDiff(dctx->previousDstEnd, dctx->prefixStart);
+     dctx->prefixStart = dict;
+     dctx->previousDstEnd = (const char*)dict + dictSize;
+ #ifdef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
+-- 
+2.53.0
+
+
+From 96b7cb01015c08cf7c2995cf74307f2ceaa1bc93 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:37:39 -0800
+Subject: [PATCH 04/13] ZSTD_decompressFrame: avoid NULL pointer subtraction
+ when dst is NULL
+
+Decompressing an empty frame into a (NULL, 0) destination is supported, but
+ostart, op and oend are then all NULL and their differences were undefined.
+---
+ lib/decompress/zstd_decompress.c | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/lib/decompress/zstd_decompress.c b/lib/decompress/zstd_decompress.c
+index 4efdb99..b52cf29 100644
+--- a/lib/decompress/zstd_decompress.c
++++ b/lib/decompress/zstd_decompress.c
+@@ -1031,14 +1031,14 @@ static size_t ZSTD_decompressFrame(ZSTD_DCtx* dctx,
+         {
+         case bt_compressed:
+             assert(dctx->isFrameDecompression == 1);
+-            decodedSize = ZSTD_decompressBlock_internal(dctx, op, (size_t)(oBlockEnd-op), ip, cBlockSize, not_streaming);
++            decodedSize = ZSTD_decompressBlock_internal(dctx, op, (size_t)ZSTD_maybeNullPtrDiff(oBlockEnd, op), ip, cBlockSize, not_streaming);
+             break;
+         case bt_raw :
+             /* Use oend instead of oBlockEnd because this function is safe to overlap. It uses memmove. */
+-            decodedSize = ZSTD_copyRawBlock(op, (size_t)(oend-op), ip, cBlockSize);
++            decodedSize = ZSTD_copyRawBlock(op, (size_t)ZSTD_maybeNullPtrDiff(oend, op), ip, cBlockSize);
+             break;
+         case bt_rle :
+-            decodedSize = ZSTD_setRleBlock(op, (size_t)(oBlockEnd-op), *ip, blockProperties.origSize);
++            decodedSize = ZSTD_setRleBlock(op, (size_t)ZSTD_maybeNullPtrDiff(oBlockEnd, op), *ip, blockProperties.origSize);
+             break;
+         case bt_reserved :
+         default:
+@@ -1060,7 +1060,7 @@ static size_t ZSTD_decompressFrame(ZSTD_DCtx* dctx,
+     }
+ 
+     if (dctx->fParams.frameContentSize != ZSTD_CONTENTSIZE_UNKNOWN) {
+-        RETURN_ERROR_IF((U64)(op-ostart) != dctx->fParams.frameContentSize,
++        RETURN_ERROR_IF((U64)ZSTD_maybeNullPtrDiff(op, ostart) != dctx->fParams.frameContentSize,
+                         corruption_detected, "");
+     }
+     if (dctx->fParams.checksumFlag) { /* Frame content checksum verification */
+@@ -1074,12 +1074,12 @@ static size_t ZSTD_decompressFrame(ZSTD_DCtx* dctx,
+         ip += 4;
+         remainingSrcSize -= 4;
+     }
+-    ZSTD_DCtx_trace_end(dctx, (U64)(op-ostart), (U64)(ip-istart), /* streaming */ 0);
++    ZSTD_DCtx_trace_end(dctx, (U64)ZSTD_maybeNullPtrDiff(op, ostart), (U64)(ip-istart), /* streaming */ 0);
+     /* Allow caller to get size read */
+     DEBUGLOG(4, "ZSTD_decompressFrame: decompressed frame of size %i, consuming %i bytes of input", (int)(op-ostart), (int)(ip - (const BYTE*)*srcPtr));
+     *srcPtr = ip;
+     *srcSizePtr = remainingSrcSize;
+-    return (size_t)(op-ostart);
++    return (size_t)ZSTD_maybeNullPtrDiff(op, ostart);
+ }
+ 
+ static
+-- 
+2.53.0
+
+
+From da593152bf18ab5cd23de7d9924ceb0df5e7879b Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:37:39 -0800
+Subject: [PATCH 05/13] ZSTD_decompressMultiFrame: avoid NULL pointer
+ subtraction when dst is NULL
+
+With a (NULL, 0) destination dst never advances, so the total was computed
+as NULL - NULL.
+---
+ lib/decompress/zstd_decompress.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/lib/decompress/zstd_decompress.c b/lib/decompress/zstd_decompress.c
+index b52cf29..1aaa04f 100644
+--- a/lib/decompress/zstd_decompress.c
++++ b/lib/decompress/zstd_decompress.c
+@@ -1196,7 +1196,7 @@ size_t ZSTD_decompressMultiFrame(ZSTD_DCtx* dctx,
+ 
+     RETURN_ERROR_IF(srcSize, srcSize_wrong, "input not entirely consumed");
+ 
+-    return (size_t)((BYTE*)dst - (BYTE*)dststart);
++    return (size_t)ZSTD_maybeNullPtrDiff(dst, dststart);
+ }
+ 
+ size_t ZSTD_decompress_usingDict(ZSTD_DCtx* dctx,
+-- 
+2.53.0
+
+
+From 3cca4ab7d9f6b54f1760dcdebcd1bd369294e9e1 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:38:07 -0800
+Subject: [PATCH 06/13] ZSTD_decompressStream: avoid NULL pointer subtraction
+ on NULL buffers
+
+An empty ZSTD_outBuffer or ZSTD_inBuffer may carry a NULL pointer. The local
+cursors are then all NULL, and the remaining-space and position computations
+subtracted NULL from NULL.
+---
+ lib/decompress/zstd_decompress.c | 24 ++++++++++++------------
+ 1 file changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/lib/decompress/zstd_decompress.c b/lib/decompress/zstd_decompress.c
+index 1aaa04f..835962d 100644
+--- a/lib/decompress/zstd_decompress.c
++++ b/lib/decompress/zstd_decompress.c
+@@ -2150,7 +2150,7 @@ static size_t ZSTD_decompressContinueStream(
+         }
+     } else {
+         /* Write directly into the output buffer */
+-        size_t const dstSize = isSkipFrame ? 0 : (size_t)(oend - *op);
++        size_t const dstSize = isSkipFrame ? 0 : (size_t)ZSTD_maybeNullPtrDiff(oend, *op);
+         size_t const decodedSize = ZSTD_decompressContinue(zds, *op, dstSize, src, srcSize);
+         FORWARD_IF_ERROR(decodedSize, "");
+         *op = (char*)ZSTD_maybeNullPtrAdd(*op, (ptrdiff_t)decodedSize);
+@@ -2248,7 +2248,7 @@ size_t ZSTD_decompressStream(ZSTD_DStream* zds, ZSTD_outBuffer* output, ZSTD_inB
+                 }
+                 if (hSize != 0) {   /* need more input */
+                     size_t const toLoad = hSize - zds->lhSize;   /* if hSize!=0, hSize > zds->lhSize */
+-                    size_t const remainingInput = (size_t)(iend-ip);
++                    size_t const remainingInput = (size_t)ZSTD_maybeNullPtrDiff(iend, ip);
+                     assert(iend >= ip);
+                     if (toLoad > remainingInput) {   /* not enough input to load full header */
+                         if (remainingInput > 0) {
+@@ -2280,12 +2280,12 @@ size_t ZSTD_decompressStream(ZSTD_DStream* zds, ZSTD_outBuffer* output, ZSTD_inB
+             if (headerFromThisCall
+                 && zds->fParams.frameContentSize != ZSTD_CONTENTSIZE_UNKNOWN
+                 && zds->fParams.frameType != ZSTD_skippableFrame
+-                && (U64)(size_t)(oend-op) >= zds->fParams.frameContentSize) {
++                && (U64)(size_t)ZSTD_maybeNullPtrDiff(oend, op) >= zds->fParams.frameContentSize) {
+                 size_t const cSize = ZSTD_findFrameCompressedSize_advanced(istart, (size_t)(iend-istart), zds->format);
+                 if (cSize <= (size_t)(iend-istart)) {
+                     /* shortcut : using single-pass mode */
+                     /* Not ZSTD_decompress_usingDDict(), which resets the streaming session */
+-                    size_t const decompressedSize = ZSTD_decompressMultiFrame(zds, op, (size_t)(oend-op), istart, cSize,
++                    size_t const decompressedSize = ZSTD_decompressMultiFrame(zds, op, (size_t)ZSTD_maybeNullPtrDiff(oend, op), istart, cSize,
+                                                     NULL, 0, useDDictSet ? frameDDict : ZSTD_getDDict(zds), 0);
+                     if (ZSTD_isError(decompressedSize)) return decompressedSize;
+                     DEBUGLOG(4, "shortcut to single-pass ZSTD_decompressMultiFrame()");
+@@ -2301,7 +2301,7 @@ size_t ZSTD_decompressStream(ZSTD_DStream* zds, ZSTD_outBuffer* output, ZSTD_inB
+             if (zds->outBufferMode == ZSTD_bm_stable
+                 && zds->fParams.frameType != ZSTD_skippableFrame
+                 && zds->fParams.frameContentSize != ZSTD_CONTENTSIZE_UNKNOWN
+-                && (U64)(size_t)(oend-op) < zds->fParams.frameContentSize) {
++                && (U64)(size_t)ZSTD_maybeNullPtrDiff(oend, op) < zds->fParams.frameContentSize) {
+                 RETURN_ERROR(dstSize_tooSmall, "ZSTD_obm_stable passed but ZSTD_outBuffer is too small");
+             }
+ 
+@@ -2373,14 +2373,14 @@ size_t ZSTD_decompressStream(ZSTD_DStream* zds, ZSTD_outBuffer* output, ZSTD_inB
+ 
+         case zdss_read:
+             DEBUGLOG(5, "stage zdss_read");
+-            {   size_t const neededInSize = ZSTD_nextSrcSizeToDecompressWithInputSize(zds, (size_t)(iend - ip));
++            {   size_t const neededInSize = ZSTD_nextSrcSizeToDecompressWithInputSize(zds, (size_t)ZSTD_maybeNullPtrDiff(iend, ip));
+                 DEBUGLOG(5, "neededInSize = %u", (U32)neededInSize);
+                 if (neededInSize==0) {  /* end of frame */
+                     zds->streamStage = zdss_init;
+                     someMoreWork = 0;
+                     break;
+                 }
+-                if ((size_t)(iend-ip) >= neededInSize) {  /* decode directly from src */
++                if ((size_t)ZSTD_maybeNullPtrDiff(iend, ip) >= neededInSize) {  /* decode directly from src */
+                     FORWARD_IF_ERROR(ZSTD_decompressContinueStream(zds, &op, oend, ip, neededInSize), "");
+                     assert(ip != NULL);
+                     ip += neededInSize;
+@@ -2399,12 +2399,12 @@ size_t ZSTD_decompressStream(ZSTD_DStream* zds, ZSTD_outBuffer* output, ZSTD_inB
+                 /* At this point we shouldn't be decompressing a block that we can stream. */
+                 assert(neededInSize == ZSTD_nextSrcSizeToDecompressWithInputSize(zds, (size_t)(iend - ip)));
+                 if (isSkipFrame) {
+-                    loadedSize = MIN(toLoad, (size_t)(iend-ip));
++                    loadedSize = MIN(toLoad, (size_t)ZSTD_maybeNullPtrDiff(iend, ip));
+                 } else {
+                     RETURN_ERROR_IF(toLoad > zds->inBuffSize - zds->inPos,
+                                     corruption_detected,
+                                     "should never happen");
+-                    loadedSize = ZSTD_limitCopy(zds->inBuff + zds->inPos, toLoad, ip, (size_t)(iend-ip));
++                    loadedSize = ZSTD_limitCopy(zds->inBuff + zds->inPos, toLoad, ip, (size_t)ZSTD_maybeNullPtrDiff(iend, ip));
+                 }
+                 if (loadedSize != 0) {
+                     /* ip may be NULL */
+@@ -2422,7 +2422,7 @@ size_t ZSTD_decompressStream(ZSTD_DStream* zds, ZSTD_outBuffer* output, ZSTD_inB
+         case zdss_flush:
+             {
+                 size_t const toFlushSize = zds->outEnd - zds->outStart;
+-                size_t const flushedSize = ZSTD_limitCopy(op, (size_t)(oend-op), zds->outBuff + zds->outStart, toFlushSize);
++                size_t const flushedSize = ZSTD_limitCopy(op, (size_t)ZSTD_maybeNullPtrDiff(oend, op), zds->outBuff + zds->outStart, toFlushSize);
+ 
+                 op = op ? op + flushedSize : op;
+ 
+@@ -2448,8 +2448,8 @@ size_t ZSTD_decompressStream(ZSTD_DStream* zds, ZSTD_outBuffer* output, ZSTD_inB
+     }   }
+ 
+     /* result */
+-    input->pos = (size_t)(ip - (const char*)(input->src));
+-    output->pos = (size_t)(op - (char*)(output->dst));
++    input->pos = (size_t)ZSTD_maybeNullPtrDiff(ip, input->src);
++    output->pos = (size_t)ZSTD_maybeNullPtrDiff(op, output->dst);
+ 
+     /* Update the expected output buffer for ZSTD_obm_stable. */
+     zds->expectedOutBuffer = *output;
+-- 
+2.53.0
+
+
+From cc9b740de8735ab1e9bce904ab95f5e6bcbd67fe Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:38:29 -0800
+Subject: [PATCH 07/13] ZSTD_decompressSequences: avoid NULL pointer
+ subtraction when dst is NULL
+
+A block with neither sequences nor literals may be decoded into a (NULL, 0)
+destination; op, ostart and oend are then NULL in the last-literals epilogue
+of the regular and prefetching decoders.
+---
+ lib/decompress/zstd_decompress_block.c | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/lib/decompress/zstd_decompress_block.c b/lib/decompress/zstd_decompress_block.c
+index c4675af..c8c1f19 100644
+--- a/lib/decompress/zstd_decompress_block.c
++++ b/lib/decompress/zstd_decompress_block.c
+@@ -1798,14 +1798,14 @@ ZSTD_decompressSequences_body(ZSTD_DCtx* dctx,
+     /* last literal segment */
+     {   size_t const lastLLSize = (size_t)(litEnd - litPtr);
+         DEBUGLOG(6, "copy last literals : %u", (U32)lastLLSize);
+-        RETURN_ERROR_IF(lastLLSize > (size_t)(oend-op), dstSize_tooSmall, "");
++        RETURN_ERROR_IF(lastLLSize > (size_t)ZSTD_maybeNullPtrDiff(oend, op), dstSize_tooSmall, "");
+         if (op != NULL) {
+             ZSTD_memcpy(op, litPtr, lastLLSize);
+             op += lastLLSize;
+     }   }
+ 
+     DEBUGLOG(6, "decoded block of size %u bytes", (U32)(op - ostart));
+-    return (size_t)(op - ostart);
++    return (size_t)ZSTD_maybeNullPtrDiff(op, ostart);
+ }
+ 
+ static size_t
+@@ -1998,14 +1998,14 @@ ZSTD_decompressSequencesLong_body(
+     }
+     {   size_t const lastLLSize = (size_t)(litBufferEnd - litPtr);
+         assert(litBufferEnd >= litPtr);
+-        RETURN_ERROR_IF(lastLLSize > (size_t)(oend-op), dstSize_tooSmall, "");
++        RETURN_ERROR_IF(lastLLSize > (size_t)ZSTD_maybeNullPtrDiff(oend, op), dstSize_tooSmall, "");
+         if (op != NULL) {
+             ZSTD_memmove(op, litPtr, lastLLSize);
+             op += lastLLSize;
+         }
+     }
+ 
+-    return (size_t)(op - ostart);
++    return (size_t)ZSTD_maybeNullPtrDiff(op, ostart);
+ }
+ 
+ static size_t
+-- 
+2.53.0
+
+
+From 3b1f501955738c36ddcad594b1abd793815d20fe Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:41:30 -0800
+Subject: [PATCH 08/13] ZSTD_indexTooCloseToMax: avoid NULL pointer subtraction
+ on a new CCtx
+
+The window of a CCtx that was never reset is zeroed: nextSrc and base are
+both NULL the first time ZSTD_resetCCtx_internal() inspects it.
+---
+ lib/compress/zstd_compress.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/lib/compress/zstd_compress.c b/lib/compress/zstd_compress.c
+index b62e3e0..b9203df 100644
+--- a/lib/compress/zstd_compress.c
++++ b/lib/compress/zstd_compress.c
+@@ -2128,7 +2128,7 @@ ZSTD_reset_matchState(ZSTD_MatchState_t* ms,
+ #define ZSTD_INDEXOVERFLOW_MARGIN (16 MB)
+ static int ZSTD_indexTooCloseToMax(ZSTD_window_t w)
+ {
+-    return (size_t)(w.nextSrc - w.base) > (ZSTD_CURRENT_MAX - ZSTD_INDEXOVERFLOW_MARGIN);
++    return (size_t)ZSTD_maybeNullPtrDiff(w.nextSrc, w.base) > (ZSTD_CURRENT_MAX - ZSTD_INDEXOVERFLOW_MARGIN);
+ }
+ 
+ /** ZSTD_dictTooBig():
+-- 
+2.53.0
+
+
+From a0fe891161060fd1fcc2ee6ad0830e86f8d54591 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:41:57 -0800
+Subject: [PATCH 09/13] ZSTD_compressStream_generic: avoid NULL pointer
+ arithmetic on NULL buffers
+
+An empty ZSTD_inBuffer or ZSTD_outBuffer may carry a NULL pointer. The local
+cursors are then all NULL, and the remaining-size and position computations
+subtracted NULL from NULL (or added 0 to NULL to detect the last block).
+---
+ lib/compress/zstd_compress.c | 24 ++++++++++++------------
+ 1 file changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/lib/compress/zstd_compress.c b/lib/compress/zstd_compress.c
+index b9203df..13623d6 100644
+--- a/lib/compress/zstd_compress.c
++++ b/lib/compress/zstd_compress.c
+@@ -6174,13 +6174,13 @@ static size_t ZSTD_compressStream_generic(ZSTD_CStream* zcs,
+ 
+         case zcss_load:
+             if ( (flushMode == ZSTD_e_end)
+-              && ( (size_t)(oend-op) >= ZSTD_compressBound((size_t)(iend-ip))     /* Enough output space */
++              && ( (size_t)ZSTD_maybeNullPtrDiff(oend, op) >= ZSTD_compressBound((size_t)ZSTD_maybeNullPtrDiff(iend, ip))     /* Enough output space */
+                 || zcs->appliedParams.outBufferMode == ZSTD_bm_stable)  /* OR we are allowed to return dstSizeTooSmall */
+               && (zcs->inBuffPos == 0) ) {
+                 /* shortcut to compression pass directly into output buffer */
+                 size_t const cSize = ZSTD_compressEnd_public(zcs,
+-                                                op, (size_t)(oend-op),
+-                                                ip, (size_t)(iend-ip));
++                                                op, (size_t)ZSTD_maybeNullPtrDiff(oend, op),
++                                                ip, (size_t)ZSTD_maybeNullPtrDiff(iend, ip));
+                 DEBUGLOG(4, "ZSTD_compressEnd : cSize=%u", (unsigned)cSize);
+                 FORWARD_IF_ERROR(cSize, "ZSTD_compressEnd failed");
+                 ip = iend;
+@@ -6194,7 +6194,7 @@ static size_t ZSTD_compressStream_generic(ZSTD_CStream* zcs,
+                 size_t const toLoad = zcs->inBuffTarget - zcs->inBuffPos;
+                 size_t const loaded = ZSTD_limitCopy(
+                                         zcs->inBuff + zcs->inBuffPos, toLoad,
+-                                        ip, (size_t)(iend-ip));
++                                        ip, (size_t)ZSTD_maybeNullPtrDiff(iend, ip));
+                 zcs->inBuffPos += loaded;
+                 if (ip) ip += loaded;
+                 if ( (flushMode == ZSTD_e_continue)
+@@ -6210,9 +6210,9 @@ static size_t ZSTD_compressStream_generic(ZSTD_CStream* zcs,
+             } else {
+                 assert(zcs->appliedParams.inBufferMode == ZSTD_bm_stable);
+                 if ( (flushMode == ZSTD_e_continue)
+-                  && ( (size_t)(iend - ip) < zcs->blockSizeMax) ) {
++                  && ( (size_t)ZSTD_maybeNullPtrDiff(iend, ip) < zcs->blockSizeMax) ) {
+                     /* can't compress a full block : stop here */
+-                    zcs->stableIn_notConsumed = (size_t)(iend - ip);
++                    zcs->stableIn_notConsumed = (size_t)ZSTD_maybeNullPtrDiff(iend, ip);
+                     ip = iend;  /* pretend to have consumed input */
+                     someMoreWork = 0; break;
+                 }
+@@ -6227,9 +6227,9 @@ static size_t ZSTD_compressStream_generic(ZSTD_CStream* zcs,
+             {   int const inputBuffered = (zcs->appliedParams.inBufferMode == ZSTD_bm_buffered);
+                 void* cDst;
+                 size_t cSize;
+-                size_t oSize = (size_t)(oend-op);
++                size_t oSize = (size_t)ZSTD_maybeNullPtrDiff(oend, op);
+                 size_t const iSize = inputBuffered ? zcs->inBuffPos - zcs->inToCompress
+-                                                   : MIN((size_t)(iend - ip), zcs->blockSizeMax);
++                                                   : MIN((size_t)ZSTD_maybeNullPtrDiff(iend, ip), zcs->blockSizeMax);
+                 if (oSize >= ZSTD_compressBound(iSize) || zcs->appliedParams.outBufferMode == ZSTD_bm_stable)
+                     cDst = op;   /* compress into output buffer, to skip flush stage */
+                 else
+@@ -6253,7 +6253,7 @@ static size_t ZSTD_compressStream_generic(ZSTD_CStream* zcs,
+                         assert(zcs->inBuffTarget <= zcs->inBuffSize);
+                     zcs->inToCompress = zcs->inBuffPos;
+                 } else { /* !inputBuffered, hence ZSTD_bm_stable */
+-                    unsigned const lastBlock = (flushMode == ZSTD_e_end) && (ip + iSize == iend);
++                    unsigned const lastBlock = (flushMode == ZSTD_e_end) && (iSize == (size_t)ZSTD_maybeNullPtrDiff(iend, ip));
+                     cSize = lastBlock ?
+                             ZSTD_compressEnd_public(zcs, cDst, oSize, ip, iSize) :
+                             ZSTD_compressContinue_public(zcs, cDst, oSize, ip, iSize);
+@@ -6281,7 +6281,7 @@ static size_t ZSTD_compressStream_generic(ZSTD_CStream* zcs,
+             DEBUGLOG(5, "flush stage");
+             assert(zcs->appliedParams.outBufferMode == ZSTD_bm_buffered);
+             {   size_t const toFlush = zcs->outBuffContentSize - zcs->outBuffFlushedSize;
+-                size_t const flushed = ZSTD_limitCopy(op, (size_t)(oend-op),
++                size_t const flushed = ZSTD_limitCopy(op, (size_t)ZSTD_maybeNullPtrDiff(oend, op),
+                             zcs->outBuff + zcs->outBuffFlushedSize, toFlush);
+                 DEBUGLOG(5, "toFlush: %u into %u ==> flushed: %u",
+                             (unsigned)toFlush, (unsigned)(oend-op), (unsigned)flushed);
+@@ -6310,8 +6310,8 @@ static size_t ZSTD_compressStream_generic(ZSTD_CStream* zcs,
+         }
+     }
+ 
+-    input->pos = (size_t)(ip - istart);
+-    output->pos = (size_t)(op - ostart);
++    input->pos = (size_t)ZSTD_maybeNullPtrDiff(ip, istart);
++    output->pos = (size_t)ZSTD_maybeNullPtrDiff(op, ostart);
+     if (zcs->frameEnded) return 0;
+     return ZSTD_nextInputSizeHint(zcs);
+ }
+-- 
+2.53.0
+
+
+From e3e09844d258fb0350a5206ec47f2ffbc0bcf3b2 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:42:05 -0800
+Subject: [PATCH 10/13] zstd_cwksp.h: avoid NULL pointer subtraction on an
+ empty workspace
+
+All pointers of a workspace that was not created yet (or was freed) are NULL,
+and ZSTD_resetCCtx_internal() queries its size and available space.
+---
+ lib/compress/zstd_cwksp.h | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/lib/compress/zstd_cwksp.h b/lib/compress/zstd_cwksp.h
+index 7751800..9155ed9 100644
+--- a/lib/compress/zstd_cwksp.h
++++ b/lib/compress/zstd_cwksp.h
+@@ -658,7 +658,7 @@ MEM_STATIC void ZSTD_cwksp_clear(ZSTD_cwksp* ws) {
+ }
+ 
+ MEM_STATIC size_t ZSTD_cwksp_sizeof(const ZSTD_cwksp* ws) {
+-    return (size_t)((BYTE*)ws->workspaceEnd - (BYTE*)ws->workspace);
++    return (size_t)ZSTD_maybeNullPtrDiff(ws->workspaceEnd, ws->workspace);
+ }
+ 
+ MEM_STATIC size_t ZSTD_cwksp_used(const ZSTD_cwksp* ws) {
+@@ -736,7 +736,7 @@ MEM_STATIC int ZSTD_cwksp_estimated_space_within_bounds(const ZSTD_cwksp *const
+ 
+ 
+ MEM_STATIC size_t ZSTD_cwksp_available_space(ZSTD_cwksp* ws) {
+-    return (size_t)((BYTE*)ws->allocStart - (BYTE*)ws->tableEnd);
++    return (size_t)ZSTD_maybeNullPtrDiff(ws->allocStart, ws->tableEnd);
+ }
+ 
+ MEM_STATIC int ZSTD_cwksp_check_available(ZSTD_cwksp* ws, size_t additionalNeededSpace) {
+-- 
+2.53.0
+
+
+From 3973c38e4017513c1fcc55fc6a991dcfb796cd40 Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:42:13 -0800
+Subject: [PATCH 11/13] ZSTD_compressBlock_lazy_generic: avoid NULL pointer
+ subtraction without a dictionary
+
+dictEnd and dictLowest are both NULL unless a dictMatchState or a dedicated
+dictionary search is in use, so only then subtract them.
+---
+ lib/compress/zstd_lazy.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/lib/compress/zstd_lazy.c b/lib/compress/zstd_lazy.c
+index 03c9992..46db941 100644
+--- a/lib/compress/zstd_lazy.c
++++ b/lib/compress/zstd_lazy.c
+@@ -1589,7 +1589,7 @@ size_t ZSTD_compressBlock_lazy_generic(
+     const U32 dictIndexDelta       = isDxS ?
+                                      prefixLowestIndex - (U32)(dictEnd - dictBase) :
+                                      0;
+-    const U32 dictAndPrefixLength = (U32)((ip - prefixLowest) + (dictEnd - dictLowest));
++    const U32 dictAndPrefixLength = (U32)((ip - prefixLowest) + (isDxS ? dictEnd - dictLowest : 0));
+ 
+     DEBUGLOG(5, "ZSTD_compressBlock_lazy_generic (dictMode=%u) (searchFunc=%u)", (U32)dictMode, (U32)searchMethod);
+     ip += (dictAndPrefixLength == 0);
+-- 
+2.53.0
+
+
+From f6f66e9b49518d0d7f2764192a6e6c5df855e88b Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:39:41 -0800
+Subject: [PATCH 12/13] ZSTD_decompressBlock_internal: skip history size for an
+ empty dst
+
+ZSTD_checkContinuity() ignores an empty destination, so dst (possibly NULL)
+and virtualStart (NULL on a fresh DCtx) are unrelated and their difference
+through ZSTD_wrappedPtrDiff() is undefined. The value is unused in this case:
+no sequence can be decoded when dstCapacity is 0.
+---
+ lib/decompress/zstd_decompress_block.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/lib/decompress/zstd_decompress_block.c b/lib/decompress/zstd_decompress_block.c
+index c8c1f19..daa5a94 100644
+--- a/lib/decompress/zstd_decompress_block.c
++++ b/lib/decompress/zstd_decompress_block.c
+@@ -2219,7 +2219,11 @@ ZSTD_decompressBlock_internal(ZSTD_DCtx* dctx,
+          * Additionally, take the min with dstCapacity to ensure that the totalHistorySize fits in a size_t.
+          */
+         size_t const blockSizeMax = MIN(dstCapacity, ZSTD_blockSizeMax(dctx));
+-        size_t const totalHistorySize = ZSTD_totalHistorySize(ZSTD_maybeNullPtrAdd(dst, (ptrdiff_t)blockSizeMax), (BYTE const*)dctx->virtualStart);
++        /* An empty dst cannot receive any sequence (checked below), so the history size is irrelevant.
++         * Such a dst is not attached to the history either: dst or virtualStart may even be NULL.
++         */
++        size_t const totalHistorySize = (dstCapacity == 0) ? 0 :
++                ZSTD_totalHistorySize(ZSTD_maybeNullPtrAdd(dst, (ptrdiff_t)blockSizeMax), (BYTE const*)dctx->virtualStart);
+         /* isLongOffset must be true if there are long offsets.
+          * Offsets are long if they are larger than ZSTD_maxShortOffset().
+          * We don't expect that to be the case in 64-bit mode.
+-- 
+2.53.0
+
+
+From 6aae806faef22aca9c069eec8b9dabf1117903ab Mon Sep 17 00:00:00 2001
+From: oss-proof <noreply@example.invalid>
+Date: Wed, 25 Nov 2026 19:39:50 -0800
+Subject: [PATCH 13/13] ZSTD_decompressSequencesLong: do not prefetch relative
+ to a NULL dictEnd
+
+Without an extDict, dctx->dictEnd is NULL and ZSTD_prefetchMatch() computed
+its address with ZSTD_wrappedPtrAdd(NULL, prefetchPos) for any offset reaching
+beyond the prefix. Select a non-NULL base once per block, outside the loop.
+---
+ lib/decompress/zstd_decompress_block.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/lib/decompress/zstd_decompress_block.c b/lib/decompress/zstd_decompress_block.c
+index daa5a94..3c0682a 100644
+--- a/lib/decompress/zstd_decompress_block.c
++++ b/lib/decompress/zstd_decompress_block.c
+@@ -1876,6 +1876,9 @@ ZSTD_decompressSequencesLong_body(
+         seqState_t seqState;
+         int seqNb;
+         size_t prefetchPos = (size_t)(op-prefixStart); /* track position relative to prefixStart */
++        /* dictEnd is NULL when there is no extDict : only an invalid offset can then reach beyond the prefix,
++         * its prefetch address is meaningless, but it must not be computed from NULL */
++        const BYTE* const prefetchDictEnd = (dictEnd != NULL) ? dictEnd : prefixStart;
+ 
+         dctx->fseEntropy = 1;
+         { int i; for (i=0; i<ZSTD_REP_NUM; i++) seqState.prevOffset[i] = dctx->entropy.rep[i]; }
+@@ -1890,7 +1893,7 @@ ZSTD_decompressSequencesLong_body(
+         /* prepare in advance */
+         for (seqNb=0; seqNb<seqAdvance; seqNb++) {
+             seq_t const sequence = ZSTD_decodeSequence(&seqState, isLongOffset, seqNb == nbSeq-1);
+-            prefetchPos = ZSTD_prefetchMatch(prefetchPos, sequence, prefixStart, dictEnd);
++            prefetchPos = ZSTD_prefetchMatch(prefetchPos, sequence, prefixStart, prefetchDictEnd);
+             sequences[seqNb] = sequence;
+         }
+ 
+@@ -1918,7 +1921,7 @@ ZSTD_decompressSequencesLong_body(
+ #endif
+                     if (ZSTD_isError(oneSeqSize)) return oneSeqSize;
+ 
+-                    prefetchPos = ZSTD_prefetchMatch(prefetchPos, sequence, prefixStart, dictEnd);
++                    prefetchPos = ZSTD_prefetchMatch(prefetchPos, sequence, prefixStart, prefetchDictEnd);
+                     sequences[seqNb & STORED_SEQS_MASK] = sequence;
+                     op += oneSeqSize;
+             }   }
+@@ -1934,7 +1937,7 @@ ZSTD_decompressSequencesLong_body(
+ #endif
+                 if (ZSTD_isError(oneSeqSize)) return oneSeqSize;
+ 
+-                prefetchPos = ZSTD_prefetchMatch(prefetchPos, sequence, prefixStart, dictEnd);
++                prefetchPos = ZSTD_prefetchMatch(prefetchPos, sequence, prefixStart, prefetchDictEnd);
+                 sequences[seqNb & STORED_SEQS_MASK] = sequence;
+                 op += oneSeqSize;
+             }
+-- 
+2.53.0
+

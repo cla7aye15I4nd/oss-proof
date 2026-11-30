@@ -1,0 +1,8 @@
+# cache and other artifacts produced by Lean's Lake build tool
+.lake/
+build/
+upstream/
+reference/
+__pycache__/
+.claude/worktrees/
+*.py[cod]

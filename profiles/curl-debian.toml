@@ -1,0 +1,35 @@
+distro = "debian"
+flavour = "openssl"
+arch = "x86_64-unknown-linux-gnu"
+configure_flags = [
+  "--disable-dependency-tracking",
+  "--enable-symbol-hiding",
+  "--enable-versioned-symbols",
+  "--enable-threaded-resolver",
+  "--with-lber-lib=lber",
+  "--with-gssapi=/usr",
+  "--with-nghttp2",
+  "--with-ngtcp2",
+  "--with-nghttp3",
+  "--with-ca-path=/etc/ssl/certs",
+  "--with-ca-bundle=/etc/ssl/certs/ca-certificates.crt",
+  "--without-libssh",
+  "--with-libssh2",
+  "--with-openssl",
+]
+
+[projects]
+curl = "curl-cli + libcurl"
+zlib = "DEFLATE compression (zlib-lean parity)"
+openssl = "TLS/crypto (C + x86_64 ELF asm)"
+brotli = "HTTP content decoding (libbrotlidec + common)"
+zstd = "HTTP content decoding (C + huf_decompress_amd64.S)"
+nghttp2 = "HTTP/2 protocol"
+nghttp3 = "HTTP/3 protocol"
+ngtcp2 = "QUIC transport + ngtcp2_crypto_ossl"
+libpsl = "Public Suffix List"
+libidn2 = "Internationalized domain names"
+libssh2 = "SCP/SFTP transport"
+rtmpdump = "RTMP protocol (OpenSSL backend)"
+krb5 = "GSSAPI / Kerberos"
+openldap = "LDAP / LDAPS"

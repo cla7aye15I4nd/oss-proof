@@ -1,0 +1,74 @@
+name = "oss-proof"
+version = "0.1.0"
+srcDir = "lean"
+defaultTargets = ["C99", "X86_64"]
+
+[[lean_lib]]
+name = "C99"
+srcDir = "framework"
+globs = ["C99.*"]
+
+[[lean_lib]]
+name = "X86_64"
+srcDir = "framework"
+globs = ["X86_64.*"]
+
+[[lean_lib]]
+name = "Zlib"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "OpenSSL"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Brotli"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Zstd"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Nghttp2"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Nghttp3"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Ngtcp2"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Libpsl"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Libidn2"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Libssh2"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Rtmpdump"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Krb5"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "OpenLDAP"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Curl"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "proof-examples"
+root = "Main"
