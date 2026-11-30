@@ -184,6 +184,51 @@ theorem Region.readByte {tags : TypeEnv} {m : Mem} {b : BlockId} {o0 : Int64} {l
   congr 1
   omega
 
+/-! ### VC Steps on Pointers -/
+
+theorem vcBinary_ptrCmp {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {op : BinOp} {p q v : Val}
+    {t1 t2 : CTy} {K : Val → CTy → Prop} (ht : t1.isPtr = true)
+    (hop : op = .lt ∨ op = .le ∨ op = .gt ∨ op = .ge) (hc : evalPtrCmp m op p q = some v)
+    (hp : ∃ b o, p = .ptr b o) :
+    vcBinary cfg tags m op p t1 q t2 K = K v (.int .i32) := by
+  obtain ⟨b, o, rfl⟩ := hp
+  have hne : (op == .eq || op == .ne) = false := by
+    rcases hop with rfl | rfl | rfl | rfl <;> rfl
+  unfold vcBinary
+  have happ : Sem.applyBinary cfg tags m op (.ptr b o) t1 q t2 = some (v, .int .i32) := by
+    unfold Sem.applyBinary
+    simp only [ht, Bool.true_or, ↓reduceIte]
+    rcases hop with rfl | rfl | rfl | rfl <;> simp [hc]
+  cases t1.intKind? <;> cases t2.intKind? <;>
+    simp only [hne, Bool.and_false, Bool.false_eq_true, ↓reduceIte, happ]
+
+theorem vcBinary_ptrDiff {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {p q v : Val}
+    {t1 t2 el : CTy} {K : Val → CTy → Prop} (ht1 : t1.unqual = .ptr el) (ht2 : t2.isPtr = true)
+    (hd : evalPtrDiff cfg tags m p q el = some v) (hp : ∃ b o, p = .ptr b o) :
+    vcBinary cfg tags m .sub p t1 q t2 K = K v (.int .i64) := by
+  obtain ⟨b, o, rfl⟩ := hp
+  have ht1p : t1.isPtr = true := by
+    unfold CTy.isPtr; rw [ht1]
+  unfold vcBinary
+  have happ : Sem.applyBinary cfg tags m .sub (.ptr b o) t1 q t2 = some (v, .int .i64) := by
+    unfold Sem.applyBinary
+    simp [ht1p, ht2, ht1, hd]
+  have hne : (BinOp.sub == .eq || BinOp.sub == .ne) = false := rfl
+  cases t1.intKind? <;> cases t2.intKind? <;>
+    simp only [hne, Bool.and_false, Bool.false_eq_true, ↓reduceIte, happ]
+
+/-- The function name `x` in a call: not a variable, not an enumerator, a prototype. -/
+theorem vcVarCont_fn {prog : Prog} {baseEnv : Env} {r : RegEnv} {stk : Env} {m : Mem} {os : OSState}
+    {mv : List String} {mh : List (BlockId × Int64 × Nat)} {x : String}
+    {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
+    {ret : CTy} {ps : List CTy} {va : Bool}
+    (hstk : stk.lookup x = none) (hb : baseEnv.lookup x = none)
+    (he : Sem.enumConst? prog.tags x = none) (hp : prog.fnProtos x = some (ret, ps, va)) :
+    vcVarCont prog baseEnv r stk m os mv mh x K none =
+      K (.fnPtr x) (.fnPtr ret ps va) { regs := r, stack := stk, mem := m, os := os } mv mh := by
+  rw [vcVarCont_none]
+  simp only [hstk, hb, he, hp]
+
 /-! ## 3. Cells -/
 
 /-- An 8-byte, aligned, writable variable at offset 0 of block `cb` holding the pointer `v`. -/
@@ -318,6 +363,11 @@ structure ProgFacts (prog : Prog) (bt : BlockId) : Prop where
   tags : prog.tags = (progOfTUs Libpsl.allFiles).tags
   env : ∃ eb, ∀ s, prog.fnStatics s ++ prog.globalEnv =
     [("multibyte_length_table", bt, tblTy), ("errno", eb, .int .i32)]
+
+theorem ProgFacts.enumConst_none {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) (x : String) :
+    Sem.enumConst? prog.tags x = none := by
+  rw [hP.tags, enumConst?_eq_eval]
+  rfl
 
 /-! ## 7. Function Specifications -/
 
