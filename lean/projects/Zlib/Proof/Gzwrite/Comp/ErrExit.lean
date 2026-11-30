@@ -9,7 +9,7 @@ From a local step on `gz_state` (`again`, `strm` fields) after the entry, the `s
 `gz_error` call establish `GzCompPostC` with return `-1`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_gzstate_field_errmsg {fld : String} {fd : FieldDesc} (hf : gzStateSchema.field? fld = some fd)
     (h1 : fld ≠ "err") (h2 : fld ≠ "msg") (hle : fd.off + fd.sz ≤ 136) : fd.off + fd.sz ≤ 120 := by

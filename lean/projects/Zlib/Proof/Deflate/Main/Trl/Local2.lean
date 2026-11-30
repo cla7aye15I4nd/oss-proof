@@ -10,7 +10,7 @@ Both fields are rest-predicate reads since the merge; the slack is re-establishe
 
 namespace Zlib.Proof.DeflateMainTrl
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem dmt_slack_st0 {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness}
     (hT : ∀ fld, fld ≠ "status" → readField? tags m' (.ptr dw.stBid 0) "internal_state" fld =

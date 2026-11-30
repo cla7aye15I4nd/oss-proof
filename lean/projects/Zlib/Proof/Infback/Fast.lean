@@ -11,7 +11,7 @@ reusing the verified prologue, block-42, and main fast-loop VCs from `Zlib.Proof
 
 namespace Zlib.Proof.Infback
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inffast Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inffast Zlib.Proof
 
 private def infbackFastTailAnn (prog : Prog) : List AnnStmt :=
   [inffastBlock42Ann prog, inffastLoopFBAnn prog, AnnStmt.ofCStmt inffastLeaveLabelStmt] ++
@@ -451,7 +451,7 @@ private theorem InfbackFastPost_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
 
 private theorem InfbackFastPost_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
-    (hslot : C99.Proof.VCGen.StackSlotExt bs m_clean m)
+    (hslot : VCGen.StackSlotExt bs m_clean m)
     (hpre : InflateFastPre prog gEnv m0 os0 m_clean os args)
     (hpost : InfbackFastPost prog gEnv m0 os0 m os args rv m' os') :
     m.nextBlock ≤ m'.nextBlock ∧
@@ -462,7 +462,7 @@ private theorem InfbackFastPost_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0
 
 private theorem InfbackFastPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
-    (hslot : C99.Proof.VCGen.StackSlotExt bs m_clean m)
+    (hslot : VCGen.StackSlotExt bs m_clean m)
     (hpre : InflateFastPre prog gEnv m0 os0 m_clean os args)
     (hpost : InfbackFastPost prog gEnv m0 os0 m os args rv m_after os') :
     InfbackFastPost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by

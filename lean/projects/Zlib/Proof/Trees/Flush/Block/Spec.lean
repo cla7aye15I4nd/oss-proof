@@ -11,7 +11,7 @@ Stage (i) and the whole tail (vi) are proved (`tfb_htail`).
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.Math.Trees Zlib.Proof.TreesBuild Zlib.Proof.TreesBitlenSetup
   Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.TreesSend
 

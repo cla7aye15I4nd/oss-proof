@@ -20,7 +20,7 @@ Every theorem is `≤ 250` LOC and the file is `≤ 2,000` LOC.
 
 namespace Zlib.Proof.TreesBuildTree
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
   Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBitlenRepair Zlib.Proof.TreesBitlen
   Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.TreesBuildTreeLoops

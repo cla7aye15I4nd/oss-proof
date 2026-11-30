@@ -1,10 +1,10 @@
 import Lean
-import C99.Proof.VCGen.Auto
+import VCGen.Auto
 
 /-!
 # Multi-Struct Symbolic Heap, Auto-Join Combinators, and Buffer Readers (`C99.Proof.SymHeap`)
 
-100% domain-agnostic symbolic execution layer over `C99.Proof.VCGen`:
+100% domain-agnostic symbolic execution layer over `VCGen`:
 1. `StructSchemaComplete`: total field-coverage certificate turning `unchanged` field sets into
    one-shot `fieldLayout?` / `readVal` frame equalities without manual byte-offset case splits.
 2. `SymHeap1` & `SymHeap2`: bundled single-struct and disjoint two-struct symbolic heap contexts
@@ -19,9 +19,9 @@ import C99.Proof.VCGen.Auto
    `ROByteBuf.vcExprR_deref_postInc_var_u8`, `ROByteBuf.vcExprDiscard_addEq_var_u8`).
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 /-! ## 1. Schema Completeness & `RegEnv` Identity Helpers -/
 
@@ -1635,4 +1635,4 @@ theorem ROByteBuf.vcExprDiscard_addEq_var_u8
     exact ⟨hvt, fun off' hoff' => hoff' ▸ hk⟩
   | _ => cases hc_val
 
-end C99.Proof.VCGen
+end VCGen

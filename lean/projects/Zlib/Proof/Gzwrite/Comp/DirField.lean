@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Comp.DirIter
 /-! # `gz_comp`: the direct-mode field of `GzCompResidual` from loop-level facts (`Zlib.Proof.GzwriteCompDirField`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzComp_dirField {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)

@@ -2,7 +2,7 @@ import Zlib.Proof.Inffast.LoopFBTail
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inffast
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inffast
 
 /-! ## Top-level `inflate_fast` VCGen proof and `InffastSpecs` export -/
 
@@ -158,7 +158,7 @@ private theorem writable_of_blocks_eq {m1 m2 : Mem} {p : Val} {n : Nat}
 private theorem cstring_of_blocks_eq {m1 m2 : Mem} {p : Val}
     (hblks : ∀ b, m2.blocks b = m1.blocks b) (h : CString m1 p) : CString m2 p := by
   rcases h with ⟨b, off, len, rfl, hlen⟩
-  exact ⟨b, off, len, rfl, by rw [C99.Proof.VCGen.strlenAt_of_blocks_eq (hblks b)]; exact hlen⟩
+  exact ⟨b, off, len, rfl, by rw [VCGen.strlenAt_of_blocks_eq (hblks b)]; exact hlen⟩
 
 theorem InflateFastLocalPost_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m0' m1 m2 : Mem} {os0' os' : OSState} {args : List Val} {rv : Val}
@@ -253,7 +253,7 @@ theorem InflateFastLocalPost_ext {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
 private theorem inflateStateInv_of_stackSlotExt {tags : TypeEnv} {gEnv : Env}
     {bs : List BlockId} {m_clean m : Mem} {strmPtr : Val} {iw : InflateWitness}
     {sb : BlockId} {soff : Int64}
-    (hslot : C99.Proof.VCGen.StackSlotExt bs m_clean m)
+    (hslot : VCGen.StackSlotExt bs m_clean m)
     (hptr : strmPtr = .ptr sb soff)
     (hsb_nb : sb ∉ bs)
     (hiw : InflateStateInv tags gEnv m_clean strmPtr iw) :
@@ -272,7 +272,7 @@ private theorem inflateStateInv_of_stackSlotExt {tags : TypeEnv} {gEnv : Env}
 private theorem inflateBackInv_of_stackSlotExt {tags : TypeEnv}
     {bs : List BlockId} {m_clean m : Mem} {strmPtr : Val} {ibw : InflateBackWitness}
     {sb : BlockId} {soff : Int64}
-    (hslot : C99.Proof.VCGen.StackSlotExt bs m_clean m)
+    (hslot : VCGen.StackSlotExt bs m_clean m)
     (hptr : strmPtr = .ptr sb soff)
     (hsb_nb : sb ∉ bs)
     (hibw : InflateBackInv tags m_clean strmPtr ibw) :
@@ -289,7 +289,7 @@ private theorem inflateBackInv_of_stackSlotExt {tags : TypeEnv}
 
 theorem InflateFastPre_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m : Mem} {os : OSState} {args : List Val} {bs : List BlockId}
-    (hslot : C99.Proof.VCGen.StackSlotExt bs m_clean m)
+    (hslot : VCGen.StackSlotExt bs m_clean m)
     (hpre : InflateFastPre prog gEnv m0 os0 m_clean os args) :
     InflateFastPre prog gEnv m0 os0 m os args := by
   rcases hpre with ⟨hlib, strmPtr, start, nextIn, nextOut, begPtr, stPtr, availIn, availOut, bits, stBid,
@@ -350,7 +350,7 @@ theorem InflateFastPre_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
 
 theorem InflateFastLocalPost_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
-    (hslot : C99.Proof.VCGen.StackSlotExt bs m_clean m)
+    (hslot : VCGen.StackSlotExt bs m_clean m)
     (hpre : InflateFastPre prog gEnv m0 os0 m_clean os args)
     (hpost : InflateFastLocalPost prog gEnv m0 os0 m os args rv m' os') :
     m.nextBlock ≤ m'.nextBlock ∧
@@ -392,7 +392,7 @@ theorem InflateFastLocalPost_stack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
 
 theorem InflateFastLocalPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m_after : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}
-    (hslot : C99.Proof.VCGen.StackSlotExt bs m_clean m)
+    (hslot : VCGen.StackSlotExt bs m_clean m)
     (hpre : InflateFastPre prog gEnv m0 os0 m_clean os args)
     (hpost : InflateFastLocalPost prog gEnv m0 os0 m os args rv m_after os') :
     InflateFastLocalPost prog gEnv m0 os0 m_clean os args rv (dropBlks m_after bs) os' := by
@@ -469,7 +469,7 @@ theorem InflateFastLocalPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
   have hnot_bs_glob : ∀ b blk, m_after.blocks b = some blk → blk.kind = .global → b ∉ bs := by
     intro b blk hb_a hgk hm_bs
     obtain ⟨sblk, hsblk, hsk⟩ := hslot.is_stack b hm_bs
-    have hnt : ¬ C99.Proof.VCGen.TouchesBlock
+    have hnt : ¬ VCGen.TouchesBlock
         (inffastMutRanges sb0 soff0 ob0 ooff0 (ooff0.toInt.toNat + availOut0) stBid0) b := by
       intro ht
       rcases inffast_touchesBlock_inv ht with rfl | rfl | rfl
@@ -546,7 +546,7 @@ theorem InflateFastLocalPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
       have hnb : b ∉ bs := by
         intro hm_bs
         obtain ⟨sblk, hsblk, hsk⟩ := hslot.is_stack b hm_bs
-        have hnt : ¬ C99.Proof.VCGen.TouchesBlock
+        have hnt : ¬ VCGen.TouchesBlock
             (inffastMutRanges sb0 soff0 ob0 ooff0 (ooff0.toInt.toNat + availOut0) stBid0) b := by
           intro ht
           rcases inffast_touchesBlock_inv ht with rfl | rfl | rfl
@@ -600,8 +600,8 @@ theorem InflateFastLocalPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
 
 noncomputable def inflateFastLocalCallSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
-    C99.Proof.VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
-  C99.Proof.VCGen.CallSpec.of_vcFn_local (inffastCallSpecs h userExt)
+    VCGen.CallSpec prog Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt userExt) :=
+  VCGen.CallSpec.of_vcFn_local (inffastCallSpecs h userExt)
     inffastTU_fn_inflate_fast (inflateFastAnn prog)
     (InflateFastPre prog gEnv m0 os0)
     (InflateFastLocalPost prog gEnv m0 os0)

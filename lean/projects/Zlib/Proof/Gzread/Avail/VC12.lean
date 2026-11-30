@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Avail.VC11
 /-! # `gz_avail`, `HB`: `strm->next_in = state->in;` and the block exit (`Zlib.Proof.GzreadAvailVC12`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzAvailNextInTy : CTy := (CTy.typedef "Bytef" (CTy.typedef "Byte" (CTy.int IntKind.u8))).const_.ptr

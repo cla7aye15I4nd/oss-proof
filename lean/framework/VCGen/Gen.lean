@@ -1,7 +1,7 @@
-import C99.Proof.VCGen.AnnAST
+import VCGen.AnnAST
 
 /-!
-# Verified Functional CPS VCGen (`C99.Proof.VCGen.VCGen`)
+# Verified Functional CPS VCGen (`VCGen.VCGen`)
 
 Pure functional verification condition generator for C99 (`vcExprL`, `vcExprR`,
 `vcExprAgg`, `vcExprDiscard`, `vcStmt`, `vcStmtSafe`, `vcFn`, `vcFnSafe`)
@@ -10,9 +10,9 @@ kernel against `C99.Sem.WPTerm` and `WPSafe` (`SafeUntil` + conditional
 `WPTerm`). Zero `MetaM` stepping tactics, zero axioms, 100% domain-agnostic.
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 /-! ## Basic Memory / Cast Helpers -/
 
@@ -7449,4 +7449,4 @@ theorem vcFnSafe_callState {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig
     WPSafe prog cfg ext (fun rv m' os' => post m os args rv m' os') (callEntryState fn m os args) :=
   vcFnSafeSplit_callState hfn hnonva herase herase hsc hret_ok hpost_ext hvc hlen hvt hpre
 
-end C99.Proof.VCGen
+end VCGen

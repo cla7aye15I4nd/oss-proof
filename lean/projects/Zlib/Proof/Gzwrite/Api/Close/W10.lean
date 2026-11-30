@@ -8,12 +8,12 @@ import Zlib.Proof.Gzread.Pub.Close.R14
 (`GzwaCwAcc`, `gzwa_closeW_finalR`); blocks of `gwE` dropped by the step must already be gone (`hdrop3`). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadPub
 set_option maxRecDepth 200000
 
 theorem gzwa_cw_J {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
-    {cf cc : CallContract} (hpref : cf.pre = C99.Proof.VCGen.FreePre) (hprec : cc.pre = ClosePre)
+    {cf cc : CallContract} (hpref : cf.pre = VCGen.FreePre) (hprec : cc.pre = ClosePre)
     {mE : Mem} {osE : OSState} {gwE : GzWitness} {r : BitVec 32}
     (hgwE : GzStateInv prog.tags gEnv mE gwE)
     (hmodeE : readIntField? prog.tags mE (.ptr gwE.gzBid 0) "gz_state" "mode" = some 31153)

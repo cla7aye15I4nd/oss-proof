@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.Top.Top7
 (`Zlib.Proof.GzreadLookTop8`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- A `gz_look` post from a later program point is one from the entry point. -/

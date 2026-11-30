@@ -2,7 +2,7 @@ import Zlib.Proof.Inffast.Leave
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inffast
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inffast
 
 /-! ### 3b. `InffastCtx.of_pre` & Prologue (`ss[0..41]`) -/
 

@@ -4,7 +4,7 @@ import Zlib.Proof.Trees.Build
 
 namespace Zlib.Proof.TreesTallyDetect
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
 open Zlib.Proof.Math.Trees Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
 
 set_option maxRecDepth 4096

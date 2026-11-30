@@ -11,7 +11,7 @@ counts of both trees (zero symbols split at the end-of-block code), zero-run cou
 
 namespace Zlib.Proof.HdrSmall
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesScan Zlib.Proof.TreesSend Zlib.Proof.TreesHdrSmall
   Zlib.Proof.TreesHdrSmallFinal
 
@@ -67,7 +67,7 @@ theorem mx_attained (f : Nat → Nat) : ∀ N, 0 < N → ∃ i < N, f i = mx f N
 @[irreducible] def rleA (len : Nat → Nat) (maxL s : Nat) : Nat := (rleRun len maxL 256).2 s
 
 /-- The relaxation quantities of a block. -/
-def vOf (pblk : C99.Block) (litBuf n maxL maxD hdr : Nat) (lLen dLen : Nat → Nat) : LPV where
+def vOf (pblk : Machine.Block) (litBuf n maxL maxD hdr : Nat) (lLen dLen : Nat → Nat) : LPV where
   hA := cntIn lLen 0 256
   hB := fun l => if l = 0 then 0 else cntIn lLen 257 286 l
   hD := cntIn dLen 0 30
@@ -101,7 +101,7 @@ def vOf (pblk : C99.Block) (litBuf n maxL maxD hdr : Nat) (lLen dLen : Nat → N
   H := hdr
 
 section VOfProj
-variable (pblk : C99.Block) (litBuf n maxL maxD hdr : Nat) (lLen dLen : Nat → Nat)
+variable (pblk : Machine.Block) (litBuf n maxL maxD hdr : Nat) (lLen dLen : Nat → Nat)
 theorem vOf_hA : (vOf pblk litBuf n maxL maxD hdr lLen dLen).hA = cntIn lLen 0 256 := rfl
 theorem vOf_hB : (vOf pblk litBuf n maxL maxD hdr lLen dLen).hB = fun l => if l = 0 then 0 else cntIn lLen 257 286 l := rfl
 theorem vOf_hD : (vOf pblk litBuf n maxL maxD hdr lLen dLen).hD = cntIn dLen 0 30 := rfl

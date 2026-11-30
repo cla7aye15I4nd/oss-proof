@@ -9,7 +9,7 @@ see the Lazy proof modules. -/
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- The relaxed `_tr_flush_block` contract used by the block functions. -/
 noncomputable abbrev dbL_tfb {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

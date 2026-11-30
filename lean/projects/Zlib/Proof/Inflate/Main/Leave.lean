@@ -32,7 +32,7 @@ Hand-off (epilogue proof plan, statements `[24..34]`):
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.Infback (annotateInfbackListAux erase_annotateInfbackList)
 
 set_option maxRecDepth 200000

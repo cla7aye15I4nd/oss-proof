@@ -11,7 +11,7 @@ block's metadata, and only adds read-only globals or the window block `wb`.
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 theorem IfFrameW.of_frame {ctx : IfCtx} {wb : BlockId} {m : Mem} {os : OSState} (hf : IfFrame ctx m os) :
     IfFrameW ctx wb m os :=

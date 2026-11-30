@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Zero.AfterComp
 /-! # Helpers for the `gz_zero` assembly (`Zlib.Proof.GzwriteZeroHelp`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- The `in`-buffer clause of the write invariant with `checkWriteIn = true`. -/
 theorem gzw_inClause_of_inv {tP cX : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness} {sz : Nat}

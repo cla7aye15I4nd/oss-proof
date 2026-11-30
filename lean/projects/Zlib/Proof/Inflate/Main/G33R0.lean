@@ -11,7 +11,7 @@ than `ctx.iw` (the one with the freshly allocated window).
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 /-- `ifq_inv_of_ck` at an arbitrary window option (the new witness). -/
 theorem ifr_inv_of_ckW {ctx : IfCtx} {w : Option BlockId} {m m' : Mem} {lo hi : Nat}

@@ -10,7 +10,7 @@ copy of `ifCallPostG_of_unchanged`); `ifp_post_null`: the `strm == Z_NULL` case.
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 theorem ifp_post_unchanged {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m' : Mem} {os : OSState} {sb : BlockId} {soff : Int64} {iw : InflateWitness} {flush : BitVec 32}

@@ -10,7 +10,7 @@ caller's own witness. Remaining for `GzwCompInitCohHyp`: switch the `gz_comp` ch
 exit's step (`gzw_frozenStepPost_trans`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_inv_upgrade_size0 {tP cX : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
     (hinv : GzStateInvBase tP cX false tags gEnv m gw)

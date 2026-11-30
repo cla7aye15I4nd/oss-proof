@@ -8,14 +8,14 @@ read side's `gzrp_closeR_sem` (`GzreadPubCloseR14`): the `size` / `direct` tests
 `deflateEndSpec`: the state block and its buffers freed), `free(out)`, `free(in)`, then `gzwa_cw_J`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadPub
 set_option maxRecDepth 200000
 
 theorem gzwa_cw_sem {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     (userExt : ExtHandler) :
     GzwaCwSem prog gEnv m0 os0 (gzwaCwCd h userExt) (gzwaCwCf h userExt) (gzwaCwCc h userExt) := by
-  have hpref : (gzwaCwCf h userExt).pre = C99.Proof.VCGen.FreePre := rfl
+  have hpref : (gzwaCwCf h userExt).pre = VCGen.FreePre := rfl
   have hprec : (gzwaCwCc h userExt).pre = ClosePre := rfl
   intro mE osE v owned gwE m os gw r hInv hhas hgwE hmodeE F hdrop
   obtain ⟨A0, hsub5⟩ := gzwa_cw_acc0 F

@@ -8,7 +8,7 @@ import Zlib.Proof.Deflate.Blocks.HuffS1
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
@@ -121,7 +121,7 @@ end Zlib.Proof
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- `deflate_huff` as a `FrozenCallSpec` (corrected precondition `DeflateFastPre2`, frozen post),
 from `h`, `userExt`, the two unfinished callee specs, and the three remaining narrowed body

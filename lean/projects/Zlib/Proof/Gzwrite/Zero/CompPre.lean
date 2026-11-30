@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Zero.LI
 /-! # `gz_comp(state, Z_NO_FLUSH)` precondition from the `GZ_WRITE` invariant (`Zlib.Proof.GzwriteZeroCompPre`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_int64_ofNat_toInt {a : Nat} (ha : a < 2 ^ 63) : (Int64.ofNat a).toInt = (a : Int) := by
   change (BitVec.ofNat 64 a).toInt = (a : Int)

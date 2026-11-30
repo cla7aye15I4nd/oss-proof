@@ -178,7 +178,7 @@ require `avail_out ≠ 0` (it only says the call may then return `Z_BUF_ERROR`),
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- S6c arithmetic: the test value is zero only at `strstart = block_start ∧ lookahead = 0`. -/
 theorem dap_test_zero {ss look : Nat} {bs : Int} (h0 : 0 ≤ (ss : Int) - bs)

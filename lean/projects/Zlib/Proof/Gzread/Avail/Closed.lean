@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Avail.VC4
 /-! # `gz_avail` frozen spec from the refill-block VC (`Zlib.Proof.GzreadAvailClosed`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 
 /-- `gz_avail` as the `gz_avail` field of `FrozenGzreadSpecs`, for any `gz_load` callee spec,
 from the refill-block VC in both modes. -/

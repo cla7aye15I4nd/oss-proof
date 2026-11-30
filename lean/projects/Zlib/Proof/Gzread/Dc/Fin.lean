@@ -36,7 +36,7 @@ needs `readField? m strm "msg" = some msg0` at the call, `InflatePre` does not p
 call, where the message is readable). -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

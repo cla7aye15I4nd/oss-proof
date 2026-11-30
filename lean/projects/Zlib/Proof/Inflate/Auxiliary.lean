@@ -17,7 +17,7 @@ Provides Method-2 (`SymHeap` + `SymHeapBridge` + `LocalEffect`) proofs for:
 
 namespace Zlib.Proof.InflateAux
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
   Zlib.Proof.InflateReset Zlib.Proof.InflateInit
 
 set_option maxRecDepth 200000
@@ -2530,7 +2530,7 @@ theorem _root_.Zlib.Proof.LibGlobalsOk.of_localEffect_heaps {prog : Prog} {gEnv 
 abbrev _root_.Zlib.Proof.LibGlobalsOk.of_localEffect_heaps_rw :=
   @_root_.Zlib.Proof.LibGlobalsOk.of_localEffect_heaps
 
-theorem _root_.C99.Proof.VCGen.LocalEffect.trans_same {m1 m2 m3 : Mem} {os : OSState}
+theorem _root_.VCGen.LocalEffect.trans_same {m1 m2 m3 : Mem} {os : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb : BlockId → Prop}
     (h12 : LocalEffect m1 m2 os os mr mb (fun _ => False) (fun _ => False))
     (h23 : LocalEffect m2 m3 os os mr mb (fun _ => False) (fun _ => False)) :
@@ -2552,7 +2552,7 @@ theorem _root_.C99.Proof.VCGen.LocalEffect.trans_same {m1 m2 m3 : Mem} {os : OSS
     obtain ⟨hge, hlt, hor⟩ := hal b blk hn hs
     exact ⟨hge, hlt, hor.imp id fun ⟨ha, _⟩ => by rcases ha with ⟨h, _⟩ | h <;> exact False.elim h⟩
 
-theorem _root_.C99.Proof.VCGen.LocalEffect.step_roExt_left {m1 m2 m3 : Mem} {os : OSState}
+theorem _root_.VCGen.LocalEffect.step_roExt_left {m1 m2 m3 : Mem} {os : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     (hro : ROExt m1 m2)
     (h23 : LocalEffect m2 m3 os os mr mb a f)
@@ -2578,7 +2578,7 @@ theorem _root_.C99.Proof.VCGen.LocalEffect.step_roExt_left {m1 m2 m3 : Mem} {os 
     exact ⟨hge, hlt, hor.imp id fun ⟨ha, hk, hp'⟩ =>
       ⟨by rcases ha with ⟨h, _⟩ | h; exact False.elim h; exact h, hk, hp'⟩⟩
 
-theorem _root_.C99.Proof.VCGen.LocalEffect.step_alloc_heap {mInit m m' : Mem} {os : OSState}
+theorem _root_.VCGen.LocalEffect.step_alloc_heap {mInit m m' : Mem} {os : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb a f : BlockId → Prop}
     {wb : BlockId} {wblk : Block}
     (heff : LocalEffect mInit m os os mr mb a f)
@@ -2617,7 +2617,7 @@ theorem _root_.C99.Proof.VCGen.LocalEffect.step_alloc_heap {mInit m m' : Mem} {o
       exact ⟨hge, by rw [hnext]; exact Nat.lt_of_lt_of_le hlt (Nat.le_trans hwb_ge (Nat.le_succ wb)),
         hor.imp id fun ⟨ha, hk, hp'⟩ => ⟨Or.inl ha, hk, hp'⟩⟩
 
-theorem _root_.C99.Proof.VCGen.LocalEffect.trans_symHeap1_st {m m1 m2 : Mem} {os : OSState}
+theorem _root_.VCGen.LocalEffect.trans_symHeap1_st {m m1 m2 : Mem} {os : OSState}
     {iw : InflateWitness} {alloc1 : BlockId → Prop} {lo hi : Nat}
     (heff1 : LocalEffect m m1 os os [] (fun b => b ∈ iw.ownedList) alloc1 (fun _ => False))
     (heff2 : LocalEffect m1 m2 os os [(iw.stBid, lo, hi)] (fun _ => False) (fun _ => False) (fun _ => False))

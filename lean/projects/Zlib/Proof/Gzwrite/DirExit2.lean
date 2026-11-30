@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Zero.Steps
 /-! # The direct-mode normal exit establishes `GzCompPostC` (`Zlib.Proof.GzwriteDirExit2`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_in_exists {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness} {sz : Nat}
     (hinv : GzStateInvBase tP cX cI tags gEnv m gw)

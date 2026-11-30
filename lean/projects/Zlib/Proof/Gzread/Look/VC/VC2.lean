@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Look.VC.VC1
 /-! # `gz_look`, segment 2: `if (state->size == 0)` (`Zlib.Proof.GzreadLookVC2`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem vcBinary_u32_lit0_eq {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}

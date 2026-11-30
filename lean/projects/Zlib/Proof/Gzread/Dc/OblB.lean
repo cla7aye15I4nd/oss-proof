@@ -13,7 +13,7 @@ and the `"unexpected end of file"` call precondition proved, continuations `HC` 
 `gzd_errCall_of` (precondition of every literal `gz_error` call), `gzd_tail_of` (tail VC ⇐ `GzdTailObl`). -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

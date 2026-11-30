@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Zero.Steps2
 (`Zlib.Proof.GzwriteZeroB1`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- After the `first` block: `nb = min(size, skip)` and the bytes `[0, nb)` of `in` initialised. -/
 def GzwZ2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (gz : BlockId) (mm : Mem) (osm : OSState)

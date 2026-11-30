@@ -15,7 +15,7 @@ namespace Zlib.Proof.TreesHdrSmallPrefix
 
 set_option maxRecDepth 4096
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
   Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.TreesScan
   Zlib.Proof.TreesSend

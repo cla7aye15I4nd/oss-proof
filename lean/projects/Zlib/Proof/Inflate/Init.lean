@@ -16,7 +16,7 @@ Provides Method-2 (`SymHeap` + `SymHeapBridge`) proofs for:
 
 namespace Zlib.Proof.InflateInit
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InflateReset
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InflateReset
 
 set_option maxRecDepth 200000
 
@@ -57,19 +57,19 @@ local macro "vc_schema_read_state " hok:term " , " fd:term " , " hrf:term : tact
 
 /-! ## 0. Shared `SymHeap` / `StructAt` / `BytesOutside` Extensions & Macros -/
 
-theorem _root_.C99.Proof.VCGen.StructAt.congr_block {tags : TypeEnv} {m1 m2 : Mem}
+theorem _root_.VCGen.StructAt.congr_block {tags : TypeEnv} {m1 m2 : Mem}
     {b : BlockId} {off : Int64} {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
     (hs : StructAt tags m1 b off schema reqRW vals) (heq : m2.blocks b = m1.blocks b) :
     StructAt tags m2 b off schema reqRW vals :=
   hs.of_blocks_eq heq
 
-theorem _root_.C99.Proof.VCGen.StructAt.congr_blocks {tags : TypeEnv} {m1 m2 : Mem}
+theorem _root_.VCGen.StructAt.congr_blocks {tags : TypeEnv} {m1 m2 : Mem}
     {b : BlockId} {off : Int64} {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
     (hs : StructAt tags m1 b off schema reqRW vals) (heq : m2.blocks b = m1.blocks b) :
     StructAt tags m2 b off schema reqRW vals :=
   hs.of_blocks_eq heq
 
-theorem _root_.C99.Proof.VCGen.SymHeap1.step_roExt {tags : TypeEnv} {mInit m m' : Mem}
+theorem _root_.VCGen.SymHeap1.step_roExt {tags : TypeEnv} {mInit m m' : Mem}
     {osInit os : OSState} {b : BlockId} {off : Int64} {schema : StructSchema}
     {vals : FieldVals} {written : List String} {freed : BlockId → Prop}
     (sh : SymHeap1 tags mInit osInit m os b off schema vals written freed)
@@ -202,7 +202,7 @@ theorem BytesOutside.widen_written {mInit m : Mem} {b : BlockId} {off : Int64}
   intro blk0 blk2 h0 h2 i hnot
   exact hbu h0 h2 i (fun ⟨f, hfw, hfm, hlo, hhi⟩ => hnot ⟨f, hsub _ hfw, hfm, hlo, hhi⟩)
 
-theorem _root_.C99.Proof.VCGen.SymHeap1.vc_assign_eq_by_mem_bu
+theorem _root_.VCGen.SymHeap1.vc_assign_eq_by_mem_bu
     {prog : Prog} {cfg : PointerConfig} {s : SymState} {mv : List String}
     {mh : List (BlockId × Int64 × Nat)}
     {mInit : Mem} {osInit : OSState} {b : BlockId} {addr off : Int64}
@@ -229,7 +229,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.vc_assign_eq_by_mem_bu
   refine ⟨ht, fun m' _ hs' hmut => ?_⟩
   exact hk m' (sh.step_writeField hf hs' hmut) (hbu.step_mut sh.sAt.blk_some hmem hmut)
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.vc_assign_eq1_by_mem_bu2
+theorem _root_.VCGen.SymHeap2.vc_assign_eq1_by_mem_bu2
     {prog : Prog} {cfg : PointerConfig} {s : SymState} {mv : List String}
     {mh : List (BlockId × Int64 × Nat)}
     {mInit : Mem} {osInit : OSState}
@@ -259,7 +259,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.vc_assign_eq1_by_mem_bu2
   refine ⟨ht, fun m' _ hs1' hmut => ?_⟩
   exact hk m' (sh.step_writeField1 hf hs1' hmut) (hbu2.step_other (hmut.2.1 b2 sh.hne.symm))
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.vc_assign_eq2_by_mem_bu2
+theorem _root_.VCGen.SymHeap2.vc_assign_eq2_by_mem_bu2
     {prog : Prog} {cfg : PointerConfig} {s : SymState} {mv : List String}
     {mh : List (BlockId × Int64 × Nat)}
     {mInit : Mem} {osInit : OSState}
@@ -289,7 +289,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.vc_assign_eq2_by_mem_bu2
   refine ⟨ht, fun m' _ hs2' hmut => ?_⟩
   exact hk m' (sh.step_writeField2 hf hs2' hmut) (hbu2.step_mut sh.s2.blk_some hmem hmut)
 
-theorem _root_.C99.Proof.VCGen.SymHeap1.vc_assign_comp_by_mem
+theorem _root_.VCGen.SymHeap1.vc_assign_comp_by_mem
     {prog : Prog} {cfg : PointerConfig} {op : AssignOp} {bop : BinOp}
     {s : SymState} {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     {mInit : Mem} {osInit : OSState} {b : BlockId} {addr off : Int64}
@@ -317,7 +317,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.vc_assign_comp_by_mem
   exact vcBinary_mono hbin fun rawV _ hrc =>
     vcCast_mono hrc fun cv _ ⟨ht, hk⟩ => ⟨ht, fun m' _ hs' hmut => hk m' (sh.step_writeField hf hs' hmut)⟩
 
-theorem _root_.C99.Proof.VCGen.SymHeap1.vc_assign_comp_by_mem_bu
+theorem _root_.VCGen.SymHeap1.vc_assign_comp_by_mem_bu
     {prog : Prog} {cfg : PointerConfig} {op : AssignOp} {bop : BinOp}
     {s : SymState} {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     {mInit : Mem} {osInit : OSState} {b : BlockId} {addr off : Int64}
@@ -348,7 +348,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.vc_assign_comp_by_mem_bu
     vcCast_mono hrc fun cv _ ⟨ht, hk⟩ => ⟨ht, fun m' _ hs' hmut =>
       hk m' (sh.step_writeField hf hs' hmut) (hbu.step_mut sh.sAt.blk_some hmem hmut)⟩
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.vc_assign_comp1_by_mem
+theorem _root_.VCGen.SymHeap2.vc_assign_comp1_by_mem
     {prog : Prog} {cfg : PointerConfig} {op : AssignOp} {bop : BinOp}
     {s : SymState} {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     {mInit : Mem} {osInit : OSState}
@@ -381,7 +381,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.vc_assign_comp1_by_mem
     vcCast_mono hrc fun cv _ ⟨ht, hk⟩ => ⟨ht, fun m' _ hs1' hmut =>
       hk m' (sh.step_writeField1 hf hs1' hmut) (hmut.2.1 b2 sh.hne.symm)⟩
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.vc_assign_comp2_by_mem
+theorem _root_.VCGen.SymHeap2.vc_assign_comp2_by_mem
     {prog : Prog} {cfg : PointerConfig} {op : AssignOp} {bop : BinOp}
     {s : SymState} {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     {mInit : Mem} {osInit : OSState}

@@ -15,7 +15,7 @@ Provides:
 
 namespace Zlib.Proof.InflateCore
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
   Zlib.Proof.InflateReset Zlib.Proof.InflateInit Zlib.Proof.InflateAux
   Zlib.Proof.InflateDict Zlib.Proof.InflateSyncCopy Zlib.Proof.InflateCopy
 

@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.InflWitness
 /-! # `gz_decomp` (2): the step precondition after `inflate` (`Zlib.Proof.GzreadDcInflStep`) -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

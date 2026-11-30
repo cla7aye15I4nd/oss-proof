@@ -6,7 +6,7 @@ import Zlib.Proof.Gzread.StepTrans
 Generalizes `frozenGzReadStepPost_trans` (extras `fun _ => False`) to extras `e1`, `e2`. -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

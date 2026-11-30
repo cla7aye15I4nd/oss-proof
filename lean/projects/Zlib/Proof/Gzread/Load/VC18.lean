@@ -7,7 +7,7 @@ obligations (no VC left): the normal exit (`done`), the EOF exit (`eof`), and th
 error exit (`err`, `GzLoadErrSem`), for each of the two modes. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Remaining semantic obligations of `gz_load` (one mode). -/

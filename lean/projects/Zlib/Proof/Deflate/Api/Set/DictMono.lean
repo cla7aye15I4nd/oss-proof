@@ -11,7 +11,7 @@ to `S`: every chain reachable under the larger bound is reachable under the smal
 
 namespace Zlib.Proof.DeflateApi
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Proof
 
 theorem dapiM_prevReach_down {tags : TypeEnv} {m : Mem} {hb pb : BlockId} {hsize wsize ss S p : Nat}
     (hle : ss ≤ S) (hv : ValidPrevChain tags m hb pb hsize wsize ss)

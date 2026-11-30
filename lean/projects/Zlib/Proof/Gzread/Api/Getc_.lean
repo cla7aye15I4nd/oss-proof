@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Api.Call
 /-! # `gzgetc_`: `return gzgetc(file);` (`Zlib.Proof.GzreadApiGetc_`) -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 private theorem gzra_gzgetc_params_scalar : ∀ q ∈ gzreadTU_fn_gzgetc.params, isScalarPlaceTy q.ty = true :=

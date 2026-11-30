@@ -10,7 +10,7 @@ gives `size > 0`, and the rest point gives `o + avail_in ≤ size`), and "on a r
 grow" (`gz_comp` consumes from the front, `memmove` keeps the count).  Built from the coherent `gz_comp` spec. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 def GzwVacatePostR (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

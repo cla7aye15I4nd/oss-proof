@@ -12,7 +12,7 @@ The `break` lowers `left` and `have` by `copy > 0` (measure strict); `copy == 0`
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.Infback (infStatePtrTy u8ConstPtrTy)
 
 set_option maxRecDepth 200000

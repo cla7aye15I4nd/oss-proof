@@ -6,7 +6,7 @@ import Zlib.Proof.Inflate.Main.PreMono
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 theorem ifo_rd {m1 m2 : Mem} {p : Val} {n : Nat} (hE : ∀ b, m2.blocks b = m1.blocks b)
     (h : Readable m1 p n) : Readable m2 p n := by

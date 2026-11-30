@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.ErrCongr
 /-! # `gz_load` state facts independent of the return value (`Zlib.Proof.GzreadErrMid`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The return-value-independent part of `FrozenGzLoadPost` with `gw' = gw`. -/

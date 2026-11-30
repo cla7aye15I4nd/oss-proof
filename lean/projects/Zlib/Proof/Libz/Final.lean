@@ -22,7 +22,7 @@ spec rebuilt with the framing lemmas `dap_heff` / `dap_ext` / `dap_mono` / `dap_
 
 namespace Zlib.Proof.LibzAsm
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.LibzSafety
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.LibzSafety
 
 /-- The specs of the four block functions still being finished, for every initialised library and handler. -/
 structure BlockSpecsRest : Type where

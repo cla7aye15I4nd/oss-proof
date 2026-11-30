@@ -10,7 +10,7 @@ block and (when `avail_out ≠ 0`) the output block, keeps `gzhead` / `gzindex`,
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem dm_strlen_some {m : Mem} {b : BlockId} {off : Int64} {n : Nat} (h : m.strlenAt b off = some n) :
     (m.blocks b).isSome = true := by

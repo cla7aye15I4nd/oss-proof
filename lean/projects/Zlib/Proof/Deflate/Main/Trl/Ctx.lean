@@ -11,7 +11,7 @@ window at `mm`, and the state block fresh from the library.
 
 namespace Zlib.Proof.DeflateMainTrl
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- The facts collected by `dmt_ctx`. -/
 def DMCtxFacts (prog : Prog) (m0 : Mem) (m3 mm : Mem) (os : OSState) (sb : BlockId)

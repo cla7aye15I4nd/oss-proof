@@ -18,7 +18,7 @@ the 4 public APIs and 1 internal helper in `Zlib.Adler32`:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Adler32
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Adler32
 
 /-! ## 1. `enumConst?`, `initLibz` Non-Global Lookup, and Arithmetic Helpers -/
 

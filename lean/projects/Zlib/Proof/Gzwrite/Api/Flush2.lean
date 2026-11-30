@@ -11,7 +11,7 @@ invariant for `{gw with msg? := none}` is a coherent write step (`FrozenGzWriteS
 from the named continuation `GzwaFlushTail3Hyp` (the `gz_zero` / `gz_comp` / `return state->err` tail). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzwa_mem_clear_msg {gw : GzWitness} {b : BlockId}

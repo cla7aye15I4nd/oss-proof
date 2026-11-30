@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Load.VC5
 /-! # `gz_read` loop: the loop-head facts survive writes to the stack slot `n` (`Zlib.Proof.GzreadRdLoop9`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzrd_ne_of_stack {m : Mem} {b bid : BlockId} {blk sblk : Block} (hb : m.blocks b = some blk)

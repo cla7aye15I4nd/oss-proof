@@ -7,7 +7,7 @@ import Zlib.Proof.Deflate.Main.Gz.Top2
 
 namespace Zlib.Proof.DeflateMainGz
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 theorem dmg_strlen_some {m : Mem} {b : BlockId} {o : Int64} {n : Nat} (h : m.strlenAt b o = some n) :
     (m.blocks b).isSome = true := by

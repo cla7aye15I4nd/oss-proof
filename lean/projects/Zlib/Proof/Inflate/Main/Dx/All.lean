@@ -33,7 +33,7 @@ kept only for callers that still pass it; the hypothesis-free names are `dxa_len
 
 namespace Zlib.Proof.InflateMain.Dx
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.InflateMain
 
 variable {ctx : IfCtx} {strict : Bool}

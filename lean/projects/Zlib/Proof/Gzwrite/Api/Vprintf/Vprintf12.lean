@@ -8,7 +8,7 @@ two exits of `gz_vacate`: `0` leaves a rest point (`gzw_vacatePost_rest0`); `1` 
 Continuation `GzwaVprintfTail15HypC`: `if (ret) { … } if (state->err && !state->again) …; return len;`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 set_option maxRecDepth 200000
 

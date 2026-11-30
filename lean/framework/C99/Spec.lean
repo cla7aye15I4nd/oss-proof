@@ -4,13 +4,13 @@ import C99.Semantics
 # Contract and Statement Vocabulary (`C99.Spec`)
 
 Project-agnostic predicates for writing function contracts and safety statements over
-`C99.Mem` and `C99.Sem`: block sets, readable / writable ranges, frame and leak conditions,
+`Machine.Mem` and `C99.Sem`: block sets, readable / writable ranges, frame and leak conditions,
 struct-field reads, and the state that calls a function with given arguments.
 -/
 
 namespace C99.Spec
 
-open C99 C99.Sem
+open C99 Machine C99.Sem
 
 /-- Abstract predicate classifying library-owned heap blocks. -/
 abbrev BlockSet := BlockId → Prop

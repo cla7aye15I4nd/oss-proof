@@ -21,7 +21,7 @@ loop's `break` / `inf_leave` / `return` obligations of `kp`, or the next mode's 
 
 namespace Zlib.Proof.InflateMain.Dx
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.InflateMain
 open Zlib.Proof.Infback (erase_annotateInfbackList annotateInfbackListAux)
 

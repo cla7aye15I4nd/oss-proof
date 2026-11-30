@@ -9,7 +9,7 @@ by `deflateInit2_` is still `0`. Field writes through `d3_eq2Z` / `d3_eq1Z` pres
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- Byte offsets of the state fields written by `deflateInit2_` after the `memset`
 (`strm` … `pending_buf_size`, `wrap`, `method`, `w_size`/`w_bits`/`w_mask`, `window`, `prev`/`head`,

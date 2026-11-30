@@ -8,7 +8,7 @@ import Zlib.Proof.Gzread.StrmLayout
 with the tight input clause: `have = o + a ≤ size`, `copy = min(size - have, len)`. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Read of `state->strm.fld` for any non-aggregate `z_stream_s` field. -/

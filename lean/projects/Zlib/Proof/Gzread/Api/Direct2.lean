@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Api.Direct1
 (`Zlib.Proof.GzreadApiDirect2`) -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 
 theorem gzra_vcBranch_ite {c : Prop} [Decidable c] {A B : Prop} (hA : c → A) (hB : ¬ c → B) :

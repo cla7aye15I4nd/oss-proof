@@ -10,7 +10,7 @@ which composes with `fw_eff_trans2`.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- Canonical per-step effect. -/
 abbrev DsCanon (m m' : Mem) (os : OSState) (sb : BlockId) (soff : Int64) (S : BlockId → Prop) : Prop :=

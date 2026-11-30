@@ -9,7 +9,7 @@ Copies over the Lazy invariant of `tf_dyn_lens_fib` / `tf_dynSem` (`TreesFibFlus
 namespace Zlib.Proof.TreesFlushBlockLazy
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.TreesSend
   Zlib.Proof.TreesCompress Zlib.Proof.TreesScan Zlib.Proof.Math.Trees
   Zlib.Proof.TreesHdrSmall Zlib.Proof.TreesHdrSmallFinal Zlib.Proof.TreesHdrSmallPrefix Zlib.Proof.HdrSmall

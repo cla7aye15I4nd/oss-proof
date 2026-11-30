@@ -109,7 +109,7 @@ only for the gzip header states, whose `gzindex` progress `deflateEmitTuple` doe
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- Annotated body of `deflate`. -/
 def deflateMainAnn : AnnStmt := annotateCStmt {} deflateTU_fn_deflate.body

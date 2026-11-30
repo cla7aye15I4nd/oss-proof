@@ -8,7 +8,7 @@ import Zlib.Code.«inffixed.h»
 
 namespace Zlib.Inftrees
 
-open C99
+open C99 Machine
 
 c_tu_begin inftreesTU "inftrees.c"
 

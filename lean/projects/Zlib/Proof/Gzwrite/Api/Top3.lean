@@ -17,7 +17,7 @@ import Zlib.Proof.Gzwrite.Wr.SmallG
 * `frozenGzwriteSpecsR3`: the bundle. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 
 theorem gzww_pre_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -1,16 +1,16 @@
-import C99.Proof.VCGen.VCGen
+import VCGen.Gen
 
 /-!
-# Functional VCGen Simplification & SMT-Style Leaf Tactics (`C99.Proof.VCGen.Solve`)
+# Functional VCGen Simplification & SMT-Style Leaf Tactics (`VCGen.Solve`)
 
 Provides constructive byte-slice lookup (`BufSlice.read_byte_fn`), `ROExt` framing
 combinators, and Verus-style VC unfolding + SMT-style leaf tactics (`vc_unfold`,
 `vc_leaf`). Strictly 100% zlib-agnostic.
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 @[simp] theorem string_beq_eq_decide (a b : String) : (a == b) = decide (a = b) := by
   cases h : (a == b) <;> simp_all
@@ -3585,4 +3585,4 @@ macro "vc_unfold_to_loop" : tactic => `(tactic| (
     Option.map_some, Option.map_none
   ]))
 
-end C99.Proof.VCGen
+end VCGen

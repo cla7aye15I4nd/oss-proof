@@ -25,7 +25,7 @@ previous arm was `gz_fetch`" (R6 in `GzreadRdSkip`). Measure (strict mode): `rb 
 The public functions and `gzclose_r` are still named hypotheses of `Zlib.Proof.GzreadApi.frozenGzreadSpecs`. -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzrdReadCond : CExpr := (CExpr.var "len").logAnd (CExpr.unary UnOp.logNot (CExpr.var "err"))

@@ -12,7 +12,7 @@ The register clause is `dbH2_LoopExit_regs`.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem dbS2_blockMetaEq_symm {b1 b2 : Block} (h : BlockMetaEq b1 b2) : BlockMetaEq b2 b1 :=
   ⟨h.1.symm, h.2.1.symm, h.2.2.1.symm, h.2.2.2.1.symm, h.2.2.2.2.symm⟩

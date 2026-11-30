@@ -6,7 +6,7 @@ import Zlib.Proof.Inftrees.Stage3Sub
 
 namespace Zlib.Proof.InftreesStage3
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof.Math.Inftrees
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof.Math.Inftrees
 
 local macro "vc_split" : tactic => `(tactic| (
   try simp only [vcBranch_i32_one, vcBranch_i32_zero]

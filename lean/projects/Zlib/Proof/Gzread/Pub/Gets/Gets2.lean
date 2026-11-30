@@ -6,7 +6,7 @@ The loop annotation `LA` (invariant and measure of the do-while loop) is a param
 continuation `GzrpGetsTailHyp` is stated for it. -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadApi
 set_option maxRecDepth 200000
 
@@ -188,7 +188,7 @@ theorem gzrp_gets_body {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
 end Zlib.Proof.GzreadPub
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadApi
 
 theorem gzrp_gzgets_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)

@@ -19,7 +19,7 @@ is `gzd_tail_after_err`: build `GzdExitSt` at the post-store state from `gzd_mut
 apply `gzd_tailObl_exit` with how = LOOK and the `eof = 1` clause. -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

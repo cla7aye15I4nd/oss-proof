@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Avail.VC8
 /-! # `gz_avail`, `HA`: `if (strm->avail_in) { ... copy ... }` (`Zlib.Proof.GzreadAvailVC9`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzAvail_readNatField_int {tags : TypeEnv} {m : Mem} {p : Val} {st fld : String} {A : Nat}

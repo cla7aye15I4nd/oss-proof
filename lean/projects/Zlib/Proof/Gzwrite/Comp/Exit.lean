@@ -8,7 +8,7 @@ import Zlib.Proof.Gzwrite.Comp.HL
 step; the `size = 0` (first call, `gz_init` ran) clause `GzStateInv` at the exit is the premise `HZ0`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- `deflate.c` entry check: `s->status == FINISH_STATE && flush != Z_FINISH` returns `Z_STREAM_ERROR`. -/
 def GzwFinHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=

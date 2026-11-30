@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Init.Err
 (`136 ≤ lo`), as a failed `deflateInit2_` does; `avail_in = 0` before `gz_error` is then a hypothesis. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzInitErrRet2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

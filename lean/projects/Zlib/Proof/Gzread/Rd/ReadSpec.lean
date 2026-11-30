@@ -9,7 +9,7 @@ its only remaining hypotheses `LS` / `LT` are the loop-and-tail VC `GzrdReadLoop
 annotation `invS`/`measS`, `invT`/`measT` still to be chosen). -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Callee environment of `gz_read`. -/

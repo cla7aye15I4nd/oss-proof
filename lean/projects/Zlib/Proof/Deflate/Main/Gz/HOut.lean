@@ -6,7 +6,7 @@ import Zlib.Proof.Deflate.Main.Gz.Ret
 
 namespace Zlib.Proof.DeflateMainGz
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 /-- A non-`NULL`-header step keeps `DMMid` (`dmt_compose` at `Z_STREAM_ERROR`). -/
 theorem dmg_mid_step {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 mA mE : Mem} {os : OSState}

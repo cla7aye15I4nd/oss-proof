@@ -11,7 +11,7 @@ fields lie below offset 212 or above 5881, so the tree / `bl_count` / `depth` by
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- The `internal_state` fields written by S7a–S8. -/
 def dapW : List String :=

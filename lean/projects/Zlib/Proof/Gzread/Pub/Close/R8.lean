@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Pub.Close.R7
 /-! # `gzclose_r`: the callee environment and `CR` (`Zlib.Proof.GzreadPubCloseR8`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Callees of `gzclose_r`: `inflateEnd` (frozen, from `hi`), `gz_error` (core), `free`, `close`. -/

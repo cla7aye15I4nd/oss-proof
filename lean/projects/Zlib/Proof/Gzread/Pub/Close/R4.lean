@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Pub.Close.R3
 /-! # `gzclose_r` tail VC, last statements (`Zlib.Proof.GzreadPubCloseR4`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzrpCRRegs (gz : BlockId) (e r : Val) : RegEnv :=

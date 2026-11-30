@@ -6,7 +6,7 @@ import Zlib.Proof.Gzread.Look.VC.VC11
 `GzLookAfterAlloc` is the state predicate after `state->in = malloc(want); state->out = malloc(want << 1);`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- `rv` is `NULL` or a fresh read-write heap block of `n` bytes in `m'`, absent in `m`. -/

@@ -24,7 +24,7 @@ Open hypotheses of `trFlushBlockSpecPos`:
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
 
 /-- **`_tr_flush_block`.** Remaining hypotheses: `HdrSmallObl`, `TfbShapeObl` (frozen
 `BuildBlTreePost` gap), `TfbElsePosObl` (static / dynamic arms). -/

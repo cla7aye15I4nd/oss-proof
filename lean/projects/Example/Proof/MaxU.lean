@@ -9,7 +9,7 @@ split on `a > b`.
 
 namespace Example.Proof
 
-open C99 C99.Sem C99.Spec C99.Proof C99.Proof.VCGen C99.Proof.Call Example.Spec Example.Bytes
+open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Example.Spec Example.Bytes
 
 theorem max_u_vcFn (prog : Prog) :
     vcFn prog strictPointerConfig (noSpecs prog) bytesTU_fn_max_u

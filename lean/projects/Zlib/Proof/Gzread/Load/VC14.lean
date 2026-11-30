@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Load.VC13
 /-! # `gz_load`: `gz_error(state, Z_ERRNO, zstrerror());` (`Zlib.Proof.GzreadLoadVC14`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem coerceCallArgs_gz_error_ptr {m : Mem} (gzBid sb : BlockId) {stateTy : CTy} :

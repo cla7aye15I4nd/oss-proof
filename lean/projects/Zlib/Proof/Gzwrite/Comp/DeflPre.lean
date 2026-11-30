@@ -7,7 +7,7 @@ accumulators), the readable-input clause `GzwRD` of the loop invariant, and the 
 `[next_out, next_out + avail_out) ⊆ state->out`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_cl_deflPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0) :
     GzwCLDeflPreHyp prog gEnv m0 os0 := by

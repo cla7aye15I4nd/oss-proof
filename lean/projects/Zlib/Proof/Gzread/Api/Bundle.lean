@@ -26,7 +26,7 @@ Remaining hypotheses: `hi` (inflate exports),
 `ContractSafe` of `gzungetc`, `gzgets` (lower agent). `gzfread` is closed (`gzra_gzfread_safe`). -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
   Zlib.Proof.GzreadDc
 
 /-- `gz_read`, closed, against its coherent post (callees `gz_fetch` / `gz_load` / `gz_decomp` closed). -/

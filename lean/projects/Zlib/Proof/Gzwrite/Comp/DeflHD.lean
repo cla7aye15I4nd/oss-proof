@@ -9,7 +9,7 @@ pending-output block; `gzw_cli_flushOut` moves the invariant there):
 * `GzwCLDeflStepHyp` — the loop invariant after a call that does not return `Z_STREAM_ERROR`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 def GzwCLDeflPreHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=
   ∀ (mE : Mem) (osE : OSState) (gw : GzWitness) (flush : BitVec 32),

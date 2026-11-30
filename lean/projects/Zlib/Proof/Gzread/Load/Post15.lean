@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Load.Post14
 /-! # `gz_load` error exit: state after the failed `read` (`Zlib.Proof.GzreadLoadPost15`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzLoad_fin_read {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

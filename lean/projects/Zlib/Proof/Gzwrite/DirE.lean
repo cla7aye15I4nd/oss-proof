@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.DirWire
 (e.g. right after `gz_init`, where `next_in = NULL`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 def GzDirInvE (prog : Prog) (os0 : OSState) (gz : BlockId) (flush : BitVec 32) (m1 : Mem) (os1 : OSState)
     (m : Mem) (os : OSState) : Prop :=

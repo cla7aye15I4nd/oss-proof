@@ -11,7 +11,7 @@ use the resulting frame for arrays and padding as well as scalar fields.
 
 namespace Zlib.Proof.DeflateBlocks
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Proof.TreesBuild
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Proof.TreesBuild
 
 /-- Byte `i` of the state block lies in some schema field. -/
 def dbM18_covered (i : Nat) : Bool :=

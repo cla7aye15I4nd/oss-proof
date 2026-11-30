@@ -10,7 +10,7 @@ already in the form of the new level `lv'`.  `dap_tail5` runs the five stores an
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateApi
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateApi
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 1600000

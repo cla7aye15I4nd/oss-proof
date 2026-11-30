@@ -12,7 +12,7 @@ gzwrite); the four `uncompress*` contracts are closed from `h` alone.
 
 namespace Zlib.Proof.LibzAsm
 
-open C99 C99.Sem Zlib.Spec Zlib.Proof Zlib.Proof.LibzSafety
+open C99 Machine C99.Sem Zlib.Spec Zlib.Proof Zlib.Proof.LibzSafety
 
 /-- The closed `FrozenInflateExportSpecs` producer. -/
 noncomputable def inflateBundleProducer : BundleProducer FrozenInflateExportSpecs :=

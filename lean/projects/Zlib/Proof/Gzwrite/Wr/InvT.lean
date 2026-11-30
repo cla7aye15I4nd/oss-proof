@@ -7,7 +7,7 @@ for `0 ≤ skip'`, `pos ≤ pos'` and `pos' + skip' ≤ 2^63 - 1` (instead of `s
 `state->x.pos += n` stores of `gz_write`, where `skip = 0`. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 theorem gzww_inv_transfer {prog : Prog} {gEnv : Env} {cI cI' : Bool} {m1 m3 : Mem} {gw : GzWitness} {ib : BlockId} {sz : Nat}
     (hinv : GzStateInvBase true true cI prog.tags gEnv m1 gw)

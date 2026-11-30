@@ -12,7 +12,7 @@ allocated memory `mA` (`GzwaPre` lifted by `gzwaPre_mono`).  Every return goes t
 `gz_write(state, buf, 1)` path). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzwa_stackSlotExt_allocAt {m : Mem} {bid : BlockId} (hle : m.nextBlock ≤ bid)

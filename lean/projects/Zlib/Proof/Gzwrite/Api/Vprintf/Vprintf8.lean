@@ -11,7 +11,7 @@ the format is the caller's `safe_fmt` string (unchanged since entry: disjoint fr
 The write lands after the pending input, so the coherent step is kept (`gzwInv_transfer`). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 set_option maxRecDepth 200000
 

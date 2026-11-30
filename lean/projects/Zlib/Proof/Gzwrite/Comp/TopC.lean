@@ -7,7 +7,7 @@ Copies of `GzCompBodyVC` / `gz_comp_vcFn` / `GzCompResidual` / `gzComp_body_of_r
 post `GzCompPostC` (the proved segments are generic in the continuation). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 def GzCompBodyVCC (cfg : AnnConfig) {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userExt : ExtHandler}

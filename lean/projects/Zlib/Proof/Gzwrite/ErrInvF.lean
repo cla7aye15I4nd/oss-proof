@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Comp.DeflStep
 Copy of `gzStateInvBase_of_gz_mut_msg` (`GzreadErrInv`) at `checkWriteIn = false`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzw_inv_mut_msgF {tP : Bool} {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState} {gw : GzWitness}

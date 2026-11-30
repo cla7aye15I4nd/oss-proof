@@ -7,7 +7,7 @@ import Zlib.Code.«abi.h»
 
 namespace Zlib.Inffast
 
-open C99
+open C99 Machine
 
 c_tu_begin inffastTU "inffast.c"
 

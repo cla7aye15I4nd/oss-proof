@@ -16,7 +16,7 @@ No hypothesis beyond `InitLibzAllProps`: the window-not-a-stream fact comes from
 
 namespace Zlib.Proof.Infback
 
-open C99 Zlib.Spec Zlib.Proof Zlib.Proof.LibzSafety
+open C99 Machine Zlib.Spec Zlib.Proof Zlib.Proof.LibzSafety
 
 /-- `inflateBack` safety at the exact type of `FrozenInfbackSpecs.inflateBack_safe`. -/
 theorem inflateBack_safeCb {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

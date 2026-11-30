@@ -13,7 +13,7 @@ stream premise).  The read-only globals of `m0` and the current `strerror` buffe
 This leaf does not depend on the `gz_read` proof files. -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzraW_some_none {α : Type} {o : Option α} (h1 : o.isSome = true) (h2 : o.isNone = true) : False := by

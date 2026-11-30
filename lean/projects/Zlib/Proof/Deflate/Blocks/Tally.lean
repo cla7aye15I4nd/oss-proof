@@ -13,22 +13,22 @@ assembly of `DeflateSymTreeInv` after a literal tally.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-! ## 1. Prefix congruence and one-entry append for the symbol frequency functions -/
 
-theorem symDistAt_congr {pblk pblk' : C99.Block} {litBuf k : Nat}
+theorem symDistAt_congr {pblk pblk' : Machine.Block} {litBuf k : Nat}
     (h0 : pblk'.bytes (litBuf + 3 * k) = pblk.bytes (litBuf + 3 * k))
     (h1 : pblk'.bytes (litBuf + 3 * k + 1) = pblk.bytes (litBuf + 3 * k + 1)) :
     symDistAt pblk' litBuf k = symDistAt pblk litBuf k := by
   unfold symDistAt; rw [h0, h1]
 
-theorem symLcAt_congr {pblk pblk' : C99.Block} {litBuf k : Nat}
+theorem symLcAt_congr {pblk pblk' : Machine.Block} {litBuf k : Nat}
     (h2 : pblk'.bytes (litBuf + 3 * k + 2) = pblk.bytes (litBuf + 3 * k + 2)) :
     symLcAt pblk' litBuf k = symLcAt pblk litBuf k := by
   unfold symLcAt; rw [h2]
 
-theorem symLtreeFreq_congr {pblk pblk' : C99.Block} {litBuf : Nat} :
+theorem symLtreeFreq_congr {pblk pblk' : Machine.Block} {litBuf : Nat} :
     ∀ n, (∀ j < 3 * n, pblk'.bytes (litBuf + j) = pblk.bytes (litBuf + j)) →
       ∀ i, symLtreeFreq pblk' litBuf n i = symLtreeFreq pblk litBuf n i
   | 0, _, _ => rfl
@@ -40,7 +40,7 @@ theorem symLtreeFreq_congr {pblk pblk' : C99.Block} {litBuf : Nat} :
       (by rw [Nat.add_assoc]; exact h (3 * n + 2) (by omega))
     simp only [symLtreeFreq, ih, hd, hl]
 
-theorem symDtreeFreq_congr {pblk pblk' : C99.Block} {litBuf : Nat} :
+theorem symDtreeFreq_congr {pblk pblk' : Machine.Block} {litBuf : Nat} :
     ∀ n, (∀ j < 3 * n, pblk'.bytes (litBuf + j) = pblk.bytes (litBuf + j)) →
       ∀ i, symDtreeFreq pblk' litBuf n i = symDtreeFreq pblk litBuf n i
   | 0, _, _ => rfl
@@ -51,7 +51,7 @@ theorem symDtreeFreq_congr {pblk pblk' : C99.Block} {litBuf : Nat} :
     simp only [symDtreeFreq, ih, hd]
 
 /-- Appending the literal entry `0, 0, lc` at entry `n`. -/
-theorem symLtreeFreq_lit {pblk pblk' : C99.Block} {litBuf n : Nat} {lc : UInt8}
+theorem symLtreeFreq_lit {pblk pblk' : Machine.Block} {litBuf n : Nat} {lc : UInt8}
     (hpre : ∀ j < 3 * n, pblk'.bytes (litBuf + j) = pblk.bytes (litBuf + j))
     (h0 : pblk'.bytes (litBuf + 3 * n) = .byte 0)
     (h1 : pblk'.bytes (litBuf + 3 * n + 1) = .byte 0)
@@ -61,7 +61,7 @@ theorem symLtreeFreq_lit {pblk pblk' : C99.Block} {litBuf n : Nat} {lc : UInt8}
   simp only [symLtreeFreq, symDistAt, symLcAt, h0, h1, h2, symLtreeFreq_congr n hpre i]
   rfl
 
-theorem symDtreeFreq_lit {pblk pblk' : C99.Block} {litBuf n : Nat}
+theorem symDtreeFreq_lit {pblk pblk' : Machine.Block} {litBuf n : Nat}
     (hpre : ∀ j < 3 * n, pblk'.bytes (litBuf + j) = pblk.bytes (litBuf + j))
     (h0 : pblk'.bytes (litBuf + 3 * n) = .byte 0)
     (h1 : pblk'.bytes (litBuf + 3 * n + 1) = .byte 0) (i : Nat) :
@@ -69,7 +69,7 @@ theorem symDtreeFreq_lit {pblk pblk' : C99.Block} {litBuf n : Nat}
   simp only [symDtreeFreq, symDistAt, h0, h1, symDtreeFreq_congr n hpre i]
   rfl
 
-theorem symDistAt_lit {pblk' : C99.Block} {litBuf n : Nat}
+theorem symDistAt_lit {pblk' : Machine.Block} {litBuf n : Nat}
     (h0 : pblk'.bytes (litBuf + 3 * n) = .byte 0)
     (h1 : pblk'.bytes (litBuf + 3 * n + 1) = .byte 0) :
     symDistAt pblk' litBuf n = 0 := by
@@ -87,7 +87,7 @@ theorem bv16_ofNat_succ (F : Nat) : BitVec.ofNat 16 F + 1#16 = BitVec.ofNat 16 (
 bytes appended at `lit_bufsize + sym_next`, `sym_next += 3`, `dyn_ltree[lc].Freq++`, every other
 tracked frequency unchanged. -/
 theorem deflateSymTreeInv_tally_lit {tags : TypeEnv} {m m' : Mem} {dw : DeflateWitness}
-    {litBuf symNext : Nat} {pblk pblk' : C99.Block} {lc : UInt8}
+    {litBuf symNext : Nat} {pblk pblk' : Machine.Block} {lc : UInt8}
     (hinv : DeflateSymTreeInv tags m dw)
     (hlb : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf)
     (hsn : readNatField? tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some symNext)

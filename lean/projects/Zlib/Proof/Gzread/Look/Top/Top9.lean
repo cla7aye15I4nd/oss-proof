@@ -6,7 +6,7 @@ import Zlib.Proof.Gzread.Look.Drop6
 per-program-point obligations (`Zlib.Proof.GzreadLookTop9`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Magic header found: `inflateReset(strm)` pre/post, then `how = GZIP; junk = 0; direct = 0; return 0`. -/

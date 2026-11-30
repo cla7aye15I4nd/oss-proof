@@ -10,7 +10,7 @@ input consumed from the front of `state->in`) and the effect is local to the han
 (`gzw_frozenStep_localMB`).  The proof follows `gzw_cli_deflStep`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 
 /-- The write-mode input clause after consuming `aI - aI'` bytes from the front. -/

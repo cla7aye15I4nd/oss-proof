@@ -13,7 +13,7 @@ w_size : strstart - insert` provides.
 
 namespace Zlib.Proof.DeflateApi
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Proof
 
 theorem prevReachable_transport {tags : TypeEnv} {m m' : Mem} {hB pB hB' pB' : BlockId}
     {hsize wsize S I c : Nat}

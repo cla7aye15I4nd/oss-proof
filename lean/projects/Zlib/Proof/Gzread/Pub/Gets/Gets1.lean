@@ -9,7 +9,7 @@ import Zlib.Proof.Gzread.Pub.Ungetc.Ungetc1
 `GzraPostW gzrpGetsRetOk 0 1` (the generic write-buffer bridge `gzra_safe_of_bodyW`). -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadApi
 set_option maxRecDepth 200000
 

@@ -11,7 +11,7 @@ read by the invariant (plus `sym_buf` bytes and one `dyn_ltree` frequency, handl
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem deflateStateRestExtra_emit {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}
     {look ss ml1 k : Nat} {lvl : Int}

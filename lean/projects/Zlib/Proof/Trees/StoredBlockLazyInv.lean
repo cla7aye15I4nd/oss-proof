@@ -12,7 +12,7 @@ originals inside the copied proofs); no dot notation on the Lazy predicates is i
 
 namespace Zlib.Proof.TreesFlushBlockLazy
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.Math.Trees
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.Math.Trees
   Zlib.Proof.TreesCore
 
 theorem DeflateStrictHeadCoreLazy.congr_blocks {tags : TypeEnv} {m1 m2 : Mem} {dw : DeflateWitness}

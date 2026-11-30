@@ -9,6 +9,8 @@ macros, and top-level `c_*` commands.
 
 namespace C99.DSL
 
+open Machine
+
 open Lean Parser
 
 private def cReservedWords : List String :=

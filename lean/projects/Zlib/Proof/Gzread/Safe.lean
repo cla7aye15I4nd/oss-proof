@@ -23,7 +23,7 @@ This file provides:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 
 set_option maxRecDepth 200000
 
@@ -295,7 +295,7 @@ theorem vcExprR_call_strerror_errno {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
 /-- The memory/OS footprint of a `strerror` call as an `OSLocalEffect` with no mutated ranges:
 the new string block is a fresh read-only global and the old `strerror` block (if any) is
 dropped through the `strerrorBlk` disjunct. -/
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_strerrorPost {m m' : Mem} {os os' : OSState}
+theorem _root_.VCGen.OSLocalEffect.of_strerrorPost {m m' : Mem} {os os' : OSState}
     {args : List Val} {rv : Val} (hp : StrerrorPost m os args rv m' os') :
     OSLocalEffect m m' os os' [] (fun _ => False) (fun _ => False) (fun _ => False) := by
   obtain ⟨hle, bid, blk, bs, _, hos, hle2, hlt, hnone, hsome, _, _, hperm, hkind, _, _, _, hold, hother⟩ := hp
@@ -437,7 +437,7 @@ theorem OsStrerrorValid.of_strerrorPost {prog : Prog} {gEnv : Env} {m0 m m' : Me
 
 /-- The footprint of a libc `read` into `[off, off + cnt)` of a live non-`errno` block `b`, as an
 `OSLocalEffect` (the `errno` block only keeps its metadata). -/
-theorem _root_.C99.Proof.VCGen.OSLocalEffect.of_readPost {m m' : Mem} {os os' : OSState}
+theorem _root_.VCGen.OSLocalEffect.of_readPost {m m' : Mem} {os os' : OSState}
     {fd : BitVec 32} {b : BlockId} {off : Int64} {cnt : BitVec 64} {rv : Val}
     (hp : ReadPost m os [.int .i32 fd, .ptr b off, .int .u64 cnt] rv m' os')
     (hbe : b ≠ os.errnoBlk) (hbuf : ∃ blk, m.blocks b = some blk)

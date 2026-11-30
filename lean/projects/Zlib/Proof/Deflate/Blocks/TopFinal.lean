@@ -13,7 +13,7 @@ import Zlib.Proof.Deflate.Blocks.Slow.S2T
 
 namespace Zlib.Proof.DeflateBlocks
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem dbTF_fastBreakM11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} :
     FastBreakM11 prog gEnv m0 os0 := by

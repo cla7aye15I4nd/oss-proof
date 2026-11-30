@@ -7,7 +7,7 @@ input clause: readable for `n ≤ len` bytes, disjoint from the library blocks).
 `n -= avail_in; x.pos += n; len -= n; if (ret == -1) { … }`. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzww_structAt_readField' {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}

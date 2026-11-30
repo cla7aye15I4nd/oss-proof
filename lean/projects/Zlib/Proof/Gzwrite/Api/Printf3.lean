@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Api.Printf2
 only, the variadic tail empty); `gzwa_gzprintf_safe`: `ContractSafe` through `CallSafeSpec.to_contractSafe_variadic`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzwa_extraPf_mono {m_clean m : Mem} {os : OSState} {bs : List BlockId} (file : Val) (own : BlockSet)

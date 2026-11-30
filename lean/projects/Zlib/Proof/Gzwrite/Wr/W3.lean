@@ -40,7 +40,7 @@ NB: against the CURRENT invariant `GzwwW3` is not satisfiable (it is the stateme
 ## `hW10` (finding W10): `∀ v owned m os, ZlibInv … v owned m os → GzwaStrerrorApart v os` (in `GzwriteApiInv2`). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 /-- The write-mode input clause with bound `k * size` (`k = 2`: frozen; `k = 1`: W3). -/
 def GzwwInClause (k : Nat) (tags : TypeEnv) (m : Mem) (gz inBid : BlockId) (inBlk : Block) (sz : Nat) : Prop :=

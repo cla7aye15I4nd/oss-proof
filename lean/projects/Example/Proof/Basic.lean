@@ -1,5 +1,5 @@
-import C99.Proof.Call
-import C99.Proof.VCGen.AutoCore
+import VCGen.Call
+import VCGen.AutoCore
 import Example.Safety
 
 /-!
@@ -12,7 +12,7 @@ import Example.Safety
 
 namespace Example.Proof
 
-open C99 C99.Sem C99.Spec C99.Proof C99.Proof.VCGen C99.Proof.Call Example.Spec
+open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Example.Spec
 
 /-- VC precondition: the contract's `requires` (no owned blocks, view `()`). -/
 def vcPre (tags : TypeEnv) (c : FnContract Unit) : Mem → OSState → List Val → Prop :=

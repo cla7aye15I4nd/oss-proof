@@ -7,7 +7,7 @@ The `&&` chain, the `avail_in > 3` atom and the branch split are proved; each by
 pure-evaluation premise (`HB0`..`HB3`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Pure evaluation of a condition to `P` without touching the state. -/

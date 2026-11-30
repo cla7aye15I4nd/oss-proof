@@ -7,7 +7,7 @@ import Zlib.Proof.Gzwrite.Comp.DeflPre
 the gz invariant and its write-mode input clause (`gzw_rd_of_inv`); the proof follows `gzw_cl_deflPre`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 theorem gzwa_setp_dpPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {m : Mem} {os : OSState} {gw : GzWitness} {sz : Nat} (lv st : BitVec 32)
@@ -80,7 +80,7 @@ theorem gzwa_setp_dpPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
 end Zlib.Proof.GzwriteApi
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 
 /-- Narrowed obligation: a `deflateParams` call on the handle's own stream (`size > 0`, `direct = 0`) is one

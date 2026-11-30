@@ -7,7 +7,7 @@ does not import the read side: `gzwa_cw_zlibInv_slot`, the list lemmas, `gzwa_cw
 (`GzCloseWPre = GzCloseRPre`), `gzwa_cw_closeGz_congr`, the accumulated effect `GzwaCwEff`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzwa_cw_readVal_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}

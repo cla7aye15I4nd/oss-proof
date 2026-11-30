@@ -6,7 +6,7 @@ import Zlib.Proof.Gzread.Fetch.Look1
 strm->next_out = state->out; if (gz_decomp(state) == -1) return -1; break;` (`Zlib.Proof.GzreadFetchGzip1`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem coerceCallArgs_gz_decomp {m : Mem} (gz : BlockId) {t1 : CTy} :

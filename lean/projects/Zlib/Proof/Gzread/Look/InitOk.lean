@@ -9,7 +9,7 @@ import Zlib.Proof.Gzread.Look.AvailThen
 /-! # `gz_look`: the `size == 0` success join `GzrLookInitObl10` (`Zlib.Proof.GzreadLookInitOk`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzr_fresh_m0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mc : Mem} {os : OSState}

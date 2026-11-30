@@ -12,7 +12,7 @@ prev_length -= 2;` the insert loop, `match_available = 0; match_length = 2; strs
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 set_option maxRecDepth 200000
@@ -220,7 +220,7 @@ end Zlib.Proof
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- `deflate_slow` against the frozen types with the "previous match was better" arm reduced to its
 entry facts (`hPF`) and the post-tally rest (`hPR`). -/

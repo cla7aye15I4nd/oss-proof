@@ -9,7 +9,7 @@ frame clauses of `FrozenDeflatePost` without the progress / `msg` clauses.
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem dap_heff {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m_clean m m' : Mem} {os os' : OSState} {args : List Val} {rv : Val} {bs : List BlockId}

@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.ErrInv2
 avail_in = 0; how = COPY;` (`Zlib.Proof.GzreadLookCopyOvf2`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzr_gzState_disj_err : gzStateSchema.fields.all (fun f => f.name == "x" || f.name == "how" ||

@@ -11,7 +11,7 @@ from the named continuation `GzwwRestHyp`: the statements after it (`gzwwRest L`
 `len ≠ 0`, `put = len`, the `GzWritePreT` facts. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Annotation of `gz_write` with loop annotations `L` (no stack slots, no joins). -/

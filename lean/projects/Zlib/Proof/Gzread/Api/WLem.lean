@@ -9,7 +9,7 @@ Copies (renamed `gzraW_`) of `GzwriteApi.gzwa_inflate_congr_x`, `gzwa_gz_congr_x
 read side does not import the in-flight write side. -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 

@@ -23,7 +23,7 @@ the state block (`[156, 1384)`: `have`, `next`, `lens`, `work`) with a re-suppli
 
 namespace Zlib.Proof.InflateMain.Tbl
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.InflateMain
 
 set_option maxRecDepth 200000

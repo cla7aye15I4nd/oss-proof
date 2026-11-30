@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Dc.IterF
 /-! # `gz_decomp`: the loop condition `strm->avail_out && ret != Z_STREAM_END` (`Zlib.Proof.GzreadDcCond`) -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

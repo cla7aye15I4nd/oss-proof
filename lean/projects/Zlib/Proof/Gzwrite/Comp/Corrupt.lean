@@ -8,7 +8,7 @@ keeps the `z_stream` and the `gz_state` fields outside `msg`/`err`, the `gz_comp
 corrupt"); return -1;` (segment d), i.e. `GzwCLCorruptHyp`. -/
 
 namespace Zlib.Proof.Gzwrite
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 theorem gzw_cl_postM1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {mE : Mem} {osE : OSState} {gw : GzWitness} {flush : BitVec 32} {mm : Mem} {osm : OSState}

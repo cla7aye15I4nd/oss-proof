@@ -8,7 +8,7 @@ their values (`GzStateInvBase` only asks `∃ level strategy, readIntField? … 
 the stores of `gzsetparams` are a pure frame fact. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 
 theorem gzwa_inv_lvst {prog : Prog} {gEnv : Env} {c : Bool} {m1 m3 : Mem} {gw : GzWitness}

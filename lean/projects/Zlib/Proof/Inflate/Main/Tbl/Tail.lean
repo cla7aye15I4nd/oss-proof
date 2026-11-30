@@ -10,7 +10,7 @@ agent: `Dx.dx_lenext_chain'`), ending in `Tbl.tl_lenlens_step_G40` instead of th
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 private theorem iftt_append {L1 L2 : List AnnStmt}
     (h1 : ∀ lbl, AnnStmt.annHasLabelList lbl L1 = false) (h2 : ∀ lbl, AnnStmt.annHasLabelList lbl L2 = false) :

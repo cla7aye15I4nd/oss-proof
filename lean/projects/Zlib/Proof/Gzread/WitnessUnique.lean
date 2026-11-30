@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.InflWitness
 /-! # A `GZ_READ` witness is determined by the memory (`Zlib.Proof.GzreadWitnessUnique`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 theorem gzL_ptr0_inj {a b : BlockId} (h : (some (Val.ptr a 0) : Option Val) = some (.ptr b 0)) : a = b := by
   injection h with h; injection h

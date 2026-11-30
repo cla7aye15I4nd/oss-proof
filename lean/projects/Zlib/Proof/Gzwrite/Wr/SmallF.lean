@@ -7,7 +7,7 @@ into the join, the stall return (`put - len ≤ put`), and the back edge into th
 state after a successful `gz_comp`). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzww_ne_m1'' {r : BitVec 32} (hr : r ≠ BitVec.ofInt 32 (-1)) (h : r.toInt = 0 ∨ r.toInt = -1) :

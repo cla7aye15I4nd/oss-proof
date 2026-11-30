@@ -11,7 +11,7 @@ sets) and, on fall-through, `DMGzInv` at `BUSY_STATE`. The header is not `NULL` 
 
 namespace Zlib.Proof.DeflateMainGz
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 set_option maxHeartbeats 1600000
 

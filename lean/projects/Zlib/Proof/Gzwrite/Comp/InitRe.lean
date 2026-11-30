@@ -14,7 +14,7 @@ the rest of the body is the closed `size > 0` residual instantiated at the post-
 `m → m1` (`gzw_comp_initStep`) with each exit's step `m1 → m'`. -/
 
 namespace Zlib.Proof.Gzwrite
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzw_args2 {a b : BlockId} {f g : BitVec 32}

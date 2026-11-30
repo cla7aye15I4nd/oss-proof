@@ -207,7 +207,7 @@ frozen-typed form: precondition `DeflateStoredPre ∧ DsStoredS3` (S3 as the one
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- `deflate_stored` against the corrected precondition `DeflateStoredPre2` (= the frozen
 `DeflateStoredPre` plus S1 `last_flush ≠ -2`, S2 `sym_next = 0`, S3 stream accumulators initialized) and the frozen postcondition

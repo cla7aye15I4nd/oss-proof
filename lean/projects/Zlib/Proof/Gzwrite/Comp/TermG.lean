@@ -34,7 +34,7 @@ Proof sketch from `deflate.c` (`deflate()`; the block functions, `flush_pending`
   `avail_out' ≠ 0` give `last_flush' ≠ -1`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-- Copy of `deflateFlushMeasure`: the emit tuple's first three components, then
 `pending + 8·[last_flush ∉ {flush, -1}]`, then `[last_flush = -1]`. -/

@@ -39,7 +39,7 @@ pending on gzread + gzwrite 1 (`gzclose`) — total 86.
 
 namespace Zlib.Proof.LibzAsm
 
-open C99 C99.Sem Zlib.Spec Zlib.Proof Zlib.Proof.LibzSafety
+open C99 Machine C99.Sem Zlib.Spec Zlib.Proof Zlib.Proof.LibzSafety
 
 section Ledger
 

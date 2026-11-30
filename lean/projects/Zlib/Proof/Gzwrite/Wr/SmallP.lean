@@ -9,7 +9,7 @@ entry a coherent step to the head with the tight input clause and `buf` disjoint
 `gzww_small_of_body hW3 HB`: `GzwwBranchHyp true` from one iteration (`GzwwSmallBodyHyp`). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 /-- The user buffer across a write step: unchanged, readable, disjoint from the new library blocks. -/
 theorem gzww_buf_frame {c : Bool} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

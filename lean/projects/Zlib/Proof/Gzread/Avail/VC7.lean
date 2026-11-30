@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Avail.VC6
 /-! # `gz_avail`: the byte-copy loop `do { *p++ = *q++; } while (--n);` (`Zlib.Proof.GzreadAvailVC7`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzAvail_bv32_ofNat_inj {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32)

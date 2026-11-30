@@ -14,7 +14,7 @@ from (a refinement of) the symbolic state `s`, under any continuation that reali
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof
 
 /-- The two modes of a `CallSpec`. -/
 inductive DMW (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) :

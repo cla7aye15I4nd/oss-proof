@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Avail.VC3
 (`Zlib.Proof.GzreadAvailLoadPre`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- With `state->eof == 0`, `size > 0` and a stack cell for `got`, any in-bounds slice

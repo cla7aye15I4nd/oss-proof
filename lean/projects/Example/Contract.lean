@@ -9,7 +9,7 @@ safety. This file adds the one functional predicate the example's contracts use.
 
 namespace Example.Spec
 
-open C99
+open C99 Machine
 
 /-- The `n` bytes at `p` in `m` all hold the byte `v`. -/
 def Filled (m : Mem) (p : Val) (n : UInt64) (v : UInt8) : Prop :=

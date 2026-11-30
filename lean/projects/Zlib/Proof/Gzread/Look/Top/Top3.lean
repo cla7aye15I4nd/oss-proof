@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Look.AllocFailC
 (`Zlib.Proof.GzreadLookTop3`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- `size = 0` obligations with the allocation-failure branch reduced to `gz_error`'s pre/post. -/
@@ -28,7 +28,7 @@ theorem gzLookInitObl_of2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     {m : Mem} {os : OSState} {gw : GzWitness}
     (hcf : contracts "free" = some cf) (hsymf : cf.sym = "free") (hretf : cf.retTy = .void)
     (hptf : cf.paramTys = [.ptr .void]) (hvaf : cf.variadic = false)
-    (hpref : ∀ m' os' args, os' = os → C99.Proof.VCGen.FreePre m' os' args → cf.pre m' os' args) (hpostf : cf.post = FreePost)
+    (hpref : ∀ m' os' args, os' = os → VCGen.FreePre m' os' args → cf.pre m' os' args) (hpostf : cf.post = FreePost)
     (hc2 : contracts "gz_error" = some c2) (hsym2 : c2.sym = "gz_error") (hret2 : c2.retTy = .void)
     (hpt2 : c2.paramTys = Zlib.Gzlib.gzlibTU_fn_gz_error.params.map (·.ty)) (hva2 : c2.variadic = false)
     (hp : GzLookPre prog gEnv m0 os0 m os [.ptr gw.gzBid 0])

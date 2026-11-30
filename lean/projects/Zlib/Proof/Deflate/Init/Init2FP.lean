@@ -10,7 +10,7 @@ same in `m'` as in `m`.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 def di2FPFlds : List String :=
   ["next_in", "avail_in", "total_in", "next_out", "avail_out", "total_out", "data_type", "adler", "reserved"]

@@ -10,7 +10,7 @@ import Zlib.Proof.Gzread.Api.InvW
 It needs the same apartness `StreamsApartStrerror v os` (finding W10 of the write layer; R7 here). -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzra_some_none {α : Type} {o : Option α} (h1 : o.isSome = true) (h2 : o.isNone = true) : False := by

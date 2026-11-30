@@ -11,7 +11,7 @@ import Zlib.Proof.Gzwrite.DeflXLem
   check `GzwDeflFinPre` (the frozen `DeflateEntryNotFinish`) are projections. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- The two extra clauses under the stack-slot drop. -/
 theorem gzw_deflX_extra_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

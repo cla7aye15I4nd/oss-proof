@@ -12,7 +12,7 @@ import Zlib.Proof.Deflate.Api.Params.Params10
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem dap_cfg_func_family : ∀ k : Nat, k < 10 → ∀ j : Nat, j < 10 →
     (configurationTableVals[k]!).2.2.2.2 = (configurationTableVals[j]!).2.2.2.2 →

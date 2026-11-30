@@ -20,7 +20,7 @@ Provides:
 
 namespace Zlib.Proof.Infback
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Infback Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Infback Zlib.Proof Zlib.Proof.InfbackInit
 
 set_option maxRecDepth 200000
 
@@ -1918,7 +1918,7 @@ theorem copy_code4_to_stack {tags : TypeEnv} {m : Mem}
 
 theorem contractsFor_lookup {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {strict : Bool} {specs : SafeSpecEnv prog cfg ext} {sym : String}
-    {sp : C99.Proof.VCGen.CallSafeSpec prog cfg ext}
+    {sp : VCGen.CallSafeSpec prog cfg ext}
     (hsp : specs sym = some sp) :
     ∃ c, contractsFor strict specs sym = some c ∧
       c.sym = sp.sym ∧ c.retTy = sp.retTy ∧ c.paramTys = sp.paramTys ∧ c.variadic = sp.variadic ∧

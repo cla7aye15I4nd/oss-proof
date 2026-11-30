@@ -9,7 +9,7 @@ Moved out of `DeflateBlocksTopFinal` (which now states the closed `dbTF_deflateS
 
 namespace Zlib.Proof.DeflateBlocks
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 noncomputable def dbTF_deflateSlowSpecOf {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

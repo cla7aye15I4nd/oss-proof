@@ -19,7 +19,7 @@ For `litBuf ≥ 384` the original route (`tfb_hdr_large`, `dyn_compress_prefix_s
 
 namespace Zlib.Proof.TreesHdrSmallFinal
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
   Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.TreesScan
   Zlib.Proof.TreesSend Zlib.Proof.TreesCompress Zlib.Proof.TreesFlushBlock
@@ -35,7 +35,7 @@ def FibWeight (freq len : Nat → Nat) (N : Nat) : Prop :=
 /-- **Remaining open obligation** (`memLevel 1` range `128 ≤ litBuf < 252`), in the sharpened
 form: header bits plus `n` plus the number of matches below `8 * litBuf - bv0 - 4`. -/
 def HdrTinyObl : Prop :=
-  ∀ (pblk : C99.Block) (litBuf n bv0 maxL maxD blcodes : Nat) (lLen dLen blLen : Nat → Nat),
+  ∀ (pblk : Machine.Block) (litBuf n bv0 maxL maxD blcodes : Nat) (lLen dLen blLen : Nat → Nat),
     128 ≤ litBuf → litBuf < 252 →
     n ≤ litBuf - 1 → bv0 ≤ 16 →
     256 ≤ maxL → maxL ≤ 285 → maxD ≤ 29 → blcodes ≤ 19 →

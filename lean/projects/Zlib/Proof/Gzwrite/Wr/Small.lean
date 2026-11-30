@@ -8,7 +8,7 @@ Loop annotation `gzwwSmallAnn P` for an abstract head relation `P gz buf0 put mm
 (`HB`, the body: back edge with `len` strictly smaller, `break` into `GzwwJoin`). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The `len` register (loop measure of both `gz_write` loops). -/

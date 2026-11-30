@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Look.InitFailC
 facts and the `gz_error` call (`Zlib.Proof.GzreadLookTop7`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Program point after a failed `inflateInit2_`: the buffers are still in `state->in`/`out`, both
@@ -14,10 +14,10 @@ obligation holds. -/
 def GzLookInitFailObl (prog : Prog) (c2 : CallContract) (K : ContPost) (m : Mem) (os : OSState) (gz : BlockId) : Prop :=
   ∃ vals vi vo, StructAt prog.tags m gz 0 gzStateSchema true vals ∧ vals "out" = some vo ∧
     (vi = .null ∨ ∃ b, vi = .ptr b 0) ∧ (vo = .null ∨ ∃ b, vo = .ptr b 0) ∧
-    C99.Proof.VCGen.FreePre m os [vo] ∧
+    VCGen.FreePre m os [vo] ∧
     (∀ rv m1 os1, FreePost m os [vo] rv m1 os1 →
       ∃ vals1, StructAt prog.tags m1 gz 0 gzStateSchema true vals1 ∧ vals1 "in" = some vi ∧
-        C99.Proof.VCGen.FreePre m1 os1 [vi]) ∧
+        VCGen.FreePre m1 os1 [vi]) ∧
     (∀ rv1 m1 os1 rv2 m2 os2, FreePost m os [vo] rv1 m1 os1 → FreePost m1 os1 [vi] rv2 m2 os2 →
       ∃ vals2, StructAt prog.tags m2 gz 0 gzStateSchema true vals2 ∧
         ∀ m3, StructAt prog.tags m3 gz 0 gzStateSchema true (vals2.set "size" (.int .u32 (BitVec.ofInt 32 0))) →
@@ -43,7 +43,7 @@ theorem gzLookInitObl6_of7 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m : Mem} {os : OSState} {gz : BlockId}
     (hcf : contracts "free" = some cf) (hsymf : cf.sym = "free") (hretf : cf.retTy = .void)
     (hptf : cf.paramTys = [.ptr .void]) (hvaf : cf.variadic = false)
-    (hpref : ∀ m' os' args, os' = os → C99.Proof.VCGen.FreePre m' os' args → cf.pre m' os' args) (hpostf : cf.post = FreePost)
+    (hpref : ∀ m' os' args, os' = os → VCGen.FreePre m' os' args → cf.pre m' os' args) (hpostf : cf.post = FreePost)
     (hc2 : contracts "gz_error" = some c2) (hsym2 : c2.sym = "gz_error") (hret2 : c2.retTy = .void)
     (hpt2 : c2.paramTys = Zlib.Gzlib.gzlibTU_fn_gz_error.params.map (·.ty)) (hva2 : c2.variadic = false)
     (O : GzLookInitObl7 prog gEnv m0 os0 c2 k J m os gz) :

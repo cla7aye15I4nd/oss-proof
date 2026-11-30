@@ -8,7 +8,7 @@ import Zlib.Proof.Gzread.Api.Getc_
 `close(fd)`, `free(state)`, the return).  Same structure as `GzwriteApi.gzwa_closeW_vc`. -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- An effect-free return of `gzclose_r` meets its frozen post when the handle block (if any) is live. -/

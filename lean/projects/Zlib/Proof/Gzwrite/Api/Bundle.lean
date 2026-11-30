@@ -8,7 +8,7 @@ import Zlib.Proof.Gzwrite.Api.Inv2
 specs through `gzwa_safe_of_body` and `gzwa_invStep`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof
 
 def frozenGzwriteSpecsB {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

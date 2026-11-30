@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Rd.Loop.Loop42
 /-! # `gz_read` loop, copy arm: `if (state->x.have < n) n = state->x.have;` (`Zlib.Proof.GzreadRdLoop43`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 abbrev gzrdCopyIf : AnnStmt :=

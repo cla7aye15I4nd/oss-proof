@@ -9,7 +9,7 @@ same lemmas serve `next_in`, `avail_in`, `next_out`, `avail_out`, `zalloc`, `zfr
 `msg` (instantiate `fd` with `gz_schema_field_tac`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof.GzlibCore
 
 /-- The `strm` fields touched by `gz_look` / `gz_decomp` / `gz_fetch`. -/
 abbrev gzStrmFields : List String :=

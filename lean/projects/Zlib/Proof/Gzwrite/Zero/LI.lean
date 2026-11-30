@@ -9,7 +9,7 @@ import Zlib.Proof.Gzwrite.Zero.Term
 inside the `in` buffer, and (when `first = 0`) the bytes `[0, min(size, skip))` of the `in` buffer initialised. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 def GzwZeroMem (prog : Prog) (gz : BlockId) (mm m : Mem) (sz : Nat) (ib : BlockId) : Prop :=
   readNatField? prog.tags m (.ptr gz 0) "gz_state" "size" = some sz ∧ 8 ≤ sz ∧

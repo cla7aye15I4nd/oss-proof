@@ -20,7 +20,7 @@ Still pending on the deflate bundle: `deflateSetDictionary`, `deflateParams`, `d
 
 namespace Zlib.Proof.LibzAsm
 
-open C99 C99.Sem Zlib.Spec Zlib.Proof
+open C99 Machine C99.Sem Zlib.Spec Zlib.Proof
 
 section Ledger
 

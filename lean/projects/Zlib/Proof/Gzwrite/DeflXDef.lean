@@ -7,7 +7,7 @@ clause `GzwDeflFinPre` (loop exit).  Obtained from `DeflatePostW` and the named 
 from the frozen `FrozenDeflatePost` (`= DeflatePostWF`) and `GzwFinHyp` only (`GzwriteDeflXConv`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-- The `deflate` entry check `status == FINISH_STATE && flush != Z_FINISH → Z_STREAM_ERROR`, as a post clause:
 a call with `flush ≠ Z_FINISH` that does not return `Z_STREAM_ERROR` was not entered in `FINISH_STATE`.  (The

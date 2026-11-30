@@ -7,7 +7,7 @@ import Zlib.Proof.Inflate.SyncCopy
 
 namespace Zlib.Proof.InflateCopy
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
   Zlib.Proof.InflateReset Zlib.Proof.InflateInit Zlib.Proof.InflateAux
   Zlib.Proof.InflateSyncCopy
 
@@ -48,10 +48,10 @@ local macro "symheap_write_bu2v " sh:ident " , " hbu:ident " , " fld:term " , " 
 
 /-! ## Shared Compatibility Shims (also exported to `InflateCore`) -/
 
-theorem _root_.C99.Proof.VCGen.BlockWrittenAt.meta {blk blk' : Block} {off : Int64} {bytes : List MemByte}
+theorem _root_.VCGen.BlockWrittenAt.meta {blk blk' : Block} {off : Int64} {bytes : List MemByte}
     (h : BlockWrittenAt blk blk' off bytes) : BlockMetaEq blk blk' := h.1
 
-theorem _root_.C99.Proof.VCGen.BlockWrittenAt.written {blk blk' : Block} {off : Int64} {bytes : List MemByte}
+theorem _root_.VCGen.BlockWrittenAt.written {blk blk' : Block} {off : Int64} {bytes : List MemByte}
     (h : BlockWrittenAt blk blk' off bytes) (j : Nat) (hj : j < bytes.length) :
     blk'.bytes (off.toInt.toNat + j) = bytes[j] := by
   have hi := h.2 (off.toInt.toNat + j)
@@ -60,7 +60,7 @@ theorem _root_.C99.Proof.VCGen.BlockWrittenAt.written {blk blk' : Block} {off : 
   simp only [hin, and_self, ↓reduceIte, Nat.add_sub_cancel_left, List.getElem?_eq_getElem hj] at hi
   exact hi
 
-theorem _root_.C99.Proof.VCGen.BlockWrittenAt.preserved {blk blk' : Block} {off : Int64} {bytes : List MemByte}
+theorem _root_.VCGen.BlockWrittenAt.preserved {blk blk' : Block} {off : Int64} {bytes : List MemByte}
     (h : BlockWrittenAt blk blk' off bytes) (i : Nat)
     (hout : i < off.toInt.toNat ∨ off.toInt.toNat + bytes.length ≤ i) :
     blk'.bytes i = blk.bytes i := by
@@ -69,23 +69,23 @@ theorem _root_.C99.Proof.VCGen.BlockWrittenAt.preserved {blk blk' : Block} {off 
   simp only [hnin, ↓reduceIte] at hi
   exact hi
 
-theorem _root_.C99.Proof.VCGen.StructLayoutOK.fieldSizeEq {tags : TypeEnv} {schema : StructSchema}
+theorem _root_.VCGen.StructLayoutOK.fieldSizeEq {tags : TypeEnv} {schema : StructSchema}
     (hok : StructLayoutOK tags schema) (fd : FieldDesc) (hmem : fd ∈ schema.fields) :
     sizeofTy tags fd.ty = fd.sz := (hok.fieldSizesAligns fd hmem).1
 
-theorem _root_.C99.Proof.VCGen.StructLayoutOK.fieldAlignEq {tags : TypeEnv} {schema : StructSchema}
+theorem _root_.VCGen.StructLayoutOK.fieldAlignEq {tags : TypeEnv} {schema : StructSchema}
     (hok : StructLayoutOK tags schema) (fd : FieldDesc) (hmem : fd ∈ schema.fields) :
     alignofTy tags fd.ty = fd.align := (hok.fieldSizesAligns fd hmem).2
 
-theorem _root_.C99.Proof.VCGen.StructLayoutOK.fieldInBounds {tags : TypeEnv} {schema : StructSchema}
+theorem _root_.VCGen.StructLayoutOK.fieldInBounds {tags : TypeEnv} {schema : StructSchema}
     (hok : StructLayoutOK tags schema) (fd : FieldDesc) (hmem : fd ∈ schema.fields) :
     fd.off + fd.sz ≤ schema.size := (hok.fieldMeta hmem).2.1
 
-theorem _root_.C99.Proof.VCGen.StructLayoutOK.fieldAlignDiv {tags : TypeEnv} {schema : StructSchema}
+theorem _root_.VCGen.StructLayoutOK.fieldAlignDiv {tags : TypeEnv} {schema : StructSchema}
     (hok : StructLayoutOK tags schema) (fd : FieldDesc) (hmem : fd ∈ schema.fields) :
     fd.align ∣ schema.align ∧ fd.align ∣ fd.off := (hok.fieldMeta hmem).2.2
 
-theorem _root_.C99.Mem.lt_nextBlock_of_some {m : Mem} {b : BlockId} {blk : Block}
+theorem _root_.Machine.Mem.lt_nextBlock_of_some {m : Mem} {b : BlockId} {blk : Block}
     (hs : m.blocks b = some blk) : b < m.nextBlock :=
   Nat.lt_of_not_ge fun hge => by rw [m.fresh b hge] at hs; cases hs
 

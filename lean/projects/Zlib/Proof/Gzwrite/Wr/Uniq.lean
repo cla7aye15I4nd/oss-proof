@@ -6,7 +6,7 @@ Copies of `gzw_dw_unique` (`GzwriteInitDeflOkEff`) and `gzw_gw_unique` (`Gzwrite
 the lower layer's in-flight `gz_zero` files; this keeps the upper layer's build independent of them. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 theorem gzww_dw_unique {tags : TypeEnv} {gEnv : Env} {m : Mem} {sp1 sp2 : Val} {dw1 dw2 : DeflateWitness}
     (h1 : DeflateStateInvCore tags gEnv m sp1 dw1) (h2 : DeflateStateInvCore tags gEnv m sp2 dw2)

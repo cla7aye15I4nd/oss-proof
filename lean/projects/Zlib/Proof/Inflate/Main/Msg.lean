@@ -15,7 +15,7 @@ read-only block that is a C string at exit.
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 /-- A read-only block of the entry memory is not in this call's write footprint. -/
 theorem ifm_not_mayWrite_ro {ctx : IfCtx} {b : BlockId} {blk : Block}

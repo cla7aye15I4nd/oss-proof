@@ -11,7 +11,7 @@ import Zlib.Proof.Deflate.Api.Params.Params16
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- The facts of the state before S8 (memory `m2`), relative to the memory `m1` after S6. -/
 structure DapR8 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m m1 m2 : Mem) (os : OSState)

@@ -9,7 +9,7 @@ relaxed write-mode invariant across a change of `x.next`, `again`, `next_out` / 
 supplied).  `gzw_cl_pendExit`: `GzwCLPendExitHyp`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzw_osLE_of_frame2 {m m' : Mem} {os : OSState} {gz e : BlockId} {l1 h1 l2 h2 : Nat}

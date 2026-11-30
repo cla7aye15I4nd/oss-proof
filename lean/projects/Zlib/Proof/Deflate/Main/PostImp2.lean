@@ -12,7 +12,7 @@ Copies of the `deflateParams` agent's generic lemmas (`DeflateApiParams30` `dap_
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 private theorem dmp_nodup_append_disj {α : Type _} {l₁ l₂ : List α}
     (h : (l₁ ++ l₂).Nodup) : l₁.Nodup ∧ l₂.Nodup ∧ ∀ x, x ∈ l₁ → x ∉ l₂ := by
@@ -512,7 +512,7 @@ end Zlib.Proof.DeflateMain
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof.DeflateMain
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof.DeflateMain
 
 /-- `tail38`: the `deflate_safe` field with `postImp` proved (`dmp_postImp`); remaining: the gzip states
 (`DMGzStatesE`), the dispatch (`DMDispatchE`), and `DeflateSafeOblW4` (`lfRange`, `m11`). -/

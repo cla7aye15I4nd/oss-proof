@@ -7,7 +7,7 @@ import Zlib.Proof.Deflate.Blocks.Callees
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- `deflate_fast` has two loops: `for (;;)` (index 0, `blockLoopInv`) and the `max_insert_length` insert loop
 `do { strstart++; INSERT_STRING } while (--match_length != 0)` (index 1, given by the caller). -/

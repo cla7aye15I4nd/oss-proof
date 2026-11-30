@@ -8,7 +8,7 @@ and the deflate witness are all determined by fields of `gz_state` / `strm`.  Th
 (incoherent) callee post into a coherent one once the callee post states the invariant of its pre-witness. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_gw_unique {tP cX cI tP' cX' cI' : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw1 gw2 : GzWitness}
     (h1 : GzStateInvBase tP cX cI tags gEnv m gw1) (h2 : GzStateInvBase tP' cX' cI' tags gEnv m gw2)

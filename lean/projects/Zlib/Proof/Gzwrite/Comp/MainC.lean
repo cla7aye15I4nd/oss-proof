@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Comp.EntryC
 compressed loop.  The entry, the `gz_init` failure and the `reset` early return are discharged. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 def GzwCompMainHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler)
     (cfg : AnnConfig) (contracts : ContractEnv)

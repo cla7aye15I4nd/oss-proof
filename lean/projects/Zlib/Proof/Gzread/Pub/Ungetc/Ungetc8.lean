@@ -6,7 +6,7 @@ import Zlib.Proof.Gzread.Pub.Rest
 /-! # `gzungetc` tail, segment 4: `if (state->skip && gz_skip(state) == -1) return -1;` (`Zlib.Proof.GzreadPubUngetc8`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 

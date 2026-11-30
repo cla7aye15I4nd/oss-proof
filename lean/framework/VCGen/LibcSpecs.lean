@@ -1,16 +1,16 @@
-import C99.Proof.VCGen.Solve
+import VCGen.Solve
 
 /-!
-# Verified VCGen Specifications for Standard Libc & POSIX Externals (`C99.Proof.VCGen.LibcSpecs`)
+# Verified VCGen Specifications for Standard Libc & POSIX Externals (`VCGen.LibcSpecs`)
 
 Provides generic external call contract constructors (`CallSpec.of_ext`, `CallSafeSpec.of_ext`)
 and verified VCGen contracts (`CallSpec` / `CallSafeSpec`) for every external function in
-`C99.Sem.stdLibcProtos` against `C99.Libc.ExtStep`. Strictly 100% domain-agnostic.
+`C99.Sem.stdLibcProtos` against `Machine.Libc.ExtStep`. Strictly 100% domain-agnostic.
 -/
 
-namespace C99.Proof.VCGen
+namespace VCGen
 
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 /-! ## Generic External Call Contract Builders -/
 
@@ -2577,4 +2577,4 @@ theorem stdLibcSafeSpecEnv_sym {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
   unfold stdLibcSafeSpecEnv at h
   split at h <;> cases h <;> rfl
 
-end C99.Proof.VCGen
+end VCGen

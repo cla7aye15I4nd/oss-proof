@@ -9,7 +9,7 @@ test.  Remaining, as named hypotheses on the state right after the `in` store:
   `next_in` / `size` / `avail_out` / `next_out` / `x.next` stores, `return 0`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Failure branch of the `in` allocation, from the state just after `state->in = NULL`. -/

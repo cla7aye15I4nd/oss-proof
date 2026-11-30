@@ -3,7 +3,7 @@ import Zlib.Proof.Core.LocalLift
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inffast
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inffast
 
 abbrev zU8Ty : CTy := .typedef "Z_U8" (.int .u64)
 abbrev u8PtrTy : CTy := .ptr (.int .u8)

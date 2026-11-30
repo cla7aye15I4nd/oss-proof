@@ -26,7 +26,7 @@ invariant there (it never reads the lazy-match fields).
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem typedCell_of_meta_bl {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64} {ty : CTy}
     (hmeta : PreservesBlockMeta m m' b) (htc : TypedCell tags m (.ptr b off) ty) :

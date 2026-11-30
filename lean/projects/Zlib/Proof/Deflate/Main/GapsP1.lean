@@ -9,7 +9,7 @@ predicate), `m11` / `gapM11` (`DeflateHeadHorizon` in the invariant).
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 /-- `dmM11HeadClause` from the invariant's `DeflateHeadHorizon`. -/
 theorem dm_m11_of_inv {tags : TypeEnv} {gEnv : Env} {m : Mem} {strm : Val} {dw : DeflateWitness}

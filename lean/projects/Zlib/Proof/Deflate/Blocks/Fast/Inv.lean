@@ -46,7 +46,7 @@ slide preserve it; `FwHashState` would carry it with `strstart + lookahead` as h
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- Every non-zero `head` entry is at least `MIN_MATCH` below the horizon `T`. -/
 def FastHeadBelow (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) (T : Nat) : Prop :=

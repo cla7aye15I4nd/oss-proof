@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Load.VC5
 /-! # `gz_read` loop: `if (n > len) n = (unsigned)len;` (`Zlib.Proof.GzreadRdLoop4`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzrd_mut_of_write {m m' : Mem} {bid : BlockId} {v : BitVec 32} (hs : GzrdSlotOK m bid)

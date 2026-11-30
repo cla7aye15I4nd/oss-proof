@@ -8,7 +8,7 @@ Every field of `FrozenGzreadSpecs` from `h` alone. (`gzread`'s `zstrerror()` rea
 the `ErrnoReadable` conjunct of `ZlibInv` at the entry of `gzread`, carried across the `gz_read` step.) -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Proof
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Proof
 
 /-- **`BundleProducer FrozenGzreadSpecs`**, closed. -/
 noncomputable def gzreadBundleProducer : Zlib.Proof.LibzSafety.BundleProducer FrozenGzreadSpecs :=

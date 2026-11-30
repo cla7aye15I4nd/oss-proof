@@ -15,7 +15,7 @@ Proved blocks: GZIP_STATE with `gzhead == NULL` (`dmGzCrc_of`, `dmGzMagic_of`, `
 
 namespace Zlib.Proof.DeflateMainGz
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 theorem dmGzStatesC_of2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

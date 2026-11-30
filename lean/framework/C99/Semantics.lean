@@ -1,14 +1,17 @@
-import C99.Libc
+import Machine.Libc
+import C99.AST
 
 /-!
 # C99 LP64 Small-Step Operational Semantics (`C99.Semantics`)
 
 Small-step continuation-based operational semantics directly on `C99.AST`,
-over the flat byte-block memory model (`C99.Mem`) and safety-only `C99.Libc`.
+over the flat byte-block memory model (`Machine.Mem`) and safety-only `Machine.Libc`.
 Explicitly parameterizes the 2 documented pointer-arithmetic exceptions via `PointerConfig`.
 -/
 
 namespace C99
+
+open Machine
 
 structure PointerConfig where
   allowAddZeroAny : Bool := true

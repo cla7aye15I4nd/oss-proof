@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Look.Top.Top11
 (`Zlib.Proof.GzreadLookResetTail`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzr_gzState_m1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (hI : InitLibzAllProps prog gEnv m0 os0)

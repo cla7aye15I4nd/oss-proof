@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Zero.CompPre
 /-! # `next_in` / `avail_in` after `gz_comp(state, Z_NO_FLUSH)` (`Zlib.Proof.GzwriteZeroAfterComp`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_int64_ofNat_eq_ofInt (n : Nat) : Int64.ofNat n = Int64.ofInt (n : Int) :=
   congrArg Int64.ofBitVec (BitVec.ofInt_natCast 64 n).symm

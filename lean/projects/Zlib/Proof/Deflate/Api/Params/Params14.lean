@@ -10,7 +10,7 @@ state satisfying `DeflateStateInv`; with `slideHashSpec`'s post (`head`/`prev` s
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 theorem dap_structAt_typedCell {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {vals : FieldVals}
     (hs : StructAt tags m b off internalStateSchema true vals) :

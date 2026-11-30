@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Rd.Loop.Loop52
 (after `gz_decomp`, whose post has `checkReadX = false`) (`Zlib.Proof.GzreadRdLoop53`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzrd_gz_mut_cX {tP cX0 : Bool} {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState} {gw : GzWitness}

@@ -9,7 +9,7 @@ blocks and the `ins_h` bytes of the state block (`FastInsFrame`).
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 set_option maxRecDepth 200000
@@ -86,7 +86,7 @@ theorem huff_tally_vcF {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hss : readNatField? prog.tags mo (.ptr dw.stBid 0) "internal_state" "strstart" = some ss)
     (hlk : readNatField? prog.tags mo (.ptr dw.stBid 0) "internal_state" "lookahead" = some look)
     (hlk1 : 1 ≤ look)
-    (hres : ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : C99.Block),
+    (hres : ∀ (m4 : Mem) (ccv : BitVec IntKind.u8.bits) (litBuf : Nat) (pblk0 : Machine.Block),
       readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "lit_bufsize" = some litBuf →
       m.blocks dw.pbufBid = some pblk0 →
       TwoBlkMut m m4 dw.stBid dw.pbufBid

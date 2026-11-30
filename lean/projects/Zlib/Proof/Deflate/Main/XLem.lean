@@ -10,7 +10,7 @@ the `last_flush` write (`dmXC_lift_lf`), and the frame congruences (`dmX_ext`, `
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem dm_args_inj {a a' : BlockId} {b b' : Int64} {f f' : BitVec IntKind.i32.bits}
     (h : [Val.ptr a b, Val.int IntKind.i32 f] = [Val.ptr a' b', Val.int IntKind.i32 f']) :

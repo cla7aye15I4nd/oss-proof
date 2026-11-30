@@ -11,7 +11,7 @@ Copies over the Lazy invariant of `tfb_done_of_windup` (`TreesFlushBlockWindup`)
 namespace Zlib.Proof.TreesFlushBlockLazy
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
@@ -231,7 +231,7 @@ theorem tfb_done_of_windup {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
 set_option maxHeartbeats 1600000
 open Zlib.Proof.TreesFlushBlock
@@ -285,7 +285,7 @@ theorem trFlushBlock_vcFn_of_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
 
@@ -323,7 +323,7 @@ theorem tfbRest_of_stages {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
@@ -381,7 +381,7 @@ theorem tfb_htail {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.Math.Trees Zlib.Proof.TreesBuild Zlib.Proof.TreesBitlenSetup
   Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.TreesSend
 open Zlib.Proof.TreesFlushBlock

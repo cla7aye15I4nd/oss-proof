@@ -6,7 +6,7 @@ import Zlib.Proof.Inflate.Main.FrameObl2
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 theorem ifo_por2 {m1 m2 m1' m2' : Mem} {b : BlockId} {off : Int64} {len : Nat}
     (h0 : m2.blocks b = m1.blocks b) (h1 : m2'.blocks b = m1'.blocks b)

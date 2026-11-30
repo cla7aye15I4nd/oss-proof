@@ -11,7 +11,7 @@ readable: `ifc_rf_ex`).
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 private theorem ifc_rf_of_rn {tags : TypeEnv} {m : Mem} {p : Val} {t f : String} {n : Nat}
     (h : readNatField? tags m p t f = some n) : ∃ v, readField? tags m p t f = some v := by

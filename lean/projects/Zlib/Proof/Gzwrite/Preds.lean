@@ -30,7 +30,7 @@ Audit additions (continuing the list in `GzwriteBase.lean`):
 -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- Corrected `gz_comp` post: frozen post + `state->in` is not changed when `size > 0` on entry. -/
 def GzCompPostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

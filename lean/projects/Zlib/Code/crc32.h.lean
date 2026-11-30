@@ -9,7 +9,7 @@ Auto-extracted verbatim from `build/reference/crc32.h`.
 
 namespace Zlib.Tables
 
-open C99
+open C99 Machine
 
 -- Register `z_word_t` in persisted DSL scope for `crc32.h` (`Zlib/Code/crc32.c.lean` emits the C `typedef`).
 c_typedef Z_U4 z_word_t;

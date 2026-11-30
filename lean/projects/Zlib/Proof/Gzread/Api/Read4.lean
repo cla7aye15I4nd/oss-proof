@@ -7,7 +7,7 @@ W10, and the two named continuations `GzraReadLenErrHyp` (`(int)len < 0` block) 
 (`if (len == 0) …; return (int)len;`), each in both modes. -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
   Zlib.Proof.GzreadPub
 set_option maxRecDepth 200000
 

@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Avail.VC9
 /-! # `gz_avail`, `HB`: the `gz_load` call (`Zlib.Proof.GzreadAvailVC10`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem readField?_u32_of_readNat {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}

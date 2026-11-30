@@ -11,7 +11,7 @@ VC-free semantic obligations over the memory chain
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- The tracked `z_stream` fields across the `adler` write. -/
 def dmSVF : List String := ["state", "zalloc", "zfree", "opaque", "next_out", "avail_out", "total_out", "next_in",

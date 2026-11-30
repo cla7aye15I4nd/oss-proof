@@ -10,7 +10,7 @@ import Zlib.Code.«compress.c»
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof Zlib.Spec
+open C99 Machine C99.Sem C99.Proof Zlib.Spec
 
 /-! ## Shared Helpers for `z_size_t` / `uLong` (`uint64_t`) Operations -/
 

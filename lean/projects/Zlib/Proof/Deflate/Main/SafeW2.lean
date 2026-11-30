@@ -17,7 +17,7 @@ return; everything else of that return is proved by `dmDBRet_of`).
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof.DeflateMain Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof.DeflateMain Zlib.Proof.DeflateMainTrl
 
 /-- `DeflateSafeOblW2` without `preImp` (proved: `DeflateMain.dm_preImp`): `postImp`, `lfRange`, `m11`. -/
 structure DeflateSafeOblW3 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userWrite : BlockSet) :

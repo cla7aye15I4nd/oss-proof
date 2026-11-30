@@ -14,7 +14,7 @@ and `ContractSafe`) for the core CRC-32 hashing pipeline in `Zlib.Crc32`:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Crc32
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Crc32
 
 /-! ## 1. Type Abbreviations & Fast BitVec / Memory / `evalIntBinary` Helpers -/
 

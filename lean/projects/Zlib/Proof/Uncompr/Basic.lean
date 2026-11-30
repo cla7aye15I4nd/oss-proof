@@ -12,7 +12,7 @@ Proves all 4 public API contracts of `Zlib/Code/uncompr.c.lean`:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Uncompr
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Uncompr
 
 /-! ## Section 1 — Shared Helpers -/
 

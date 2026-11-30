@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Rd.Loop.Loop23
 `{ if (gz_fetch(state) == -1 && state->x.have == 0) err = -1; continue; }` (`Zlib.Proof.GzreadRdLoop24`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzrd_pos_exists {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}

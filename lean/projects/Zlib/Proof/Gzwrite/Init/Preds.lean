@@ -8,7 +8,7 @@ corrected post keeps the frozen one and, on failure, preserves every `z_stream` 
 side). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 def DeflateInit2PostW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -28,7 +28,7 @@ theorem DeflateInit2PostW.toFrozen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
 end Zlib.Proof
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-- What the `gz_init` failure path needs from a failed `deflateInit2_` (audit items 17/21): `avail_in`,
 `next_in`, `next_out`, `avail_out` read as before. -/

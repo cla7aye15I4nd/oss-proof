@@ -9,7 +9,7 @@ import Zlib.Proof.Deflate.WinHelpers
 obligation (`Zlib.Proof.GzreadLookCopyVC`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Remaining obligation of the raw copy: `gz_room` returned less than `avail_in` (position overflow),

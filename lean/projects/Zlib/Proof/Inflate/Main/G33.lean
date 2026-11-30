@@ -11,7 +11,7 @@ freshly allocated (the named obligation `IfG33Alloc`).
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 private theorem ifg_meta {m m' : Mem} {os : OSState} {mb alloced : BlockId → Prop}
     (heff : LocalEffect m m' os os [] mb alloced (fun _ => False)) {b : BlockId}

@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Comp.DirWrite
 /-! # `x->fld -= v` on an `unsigned` struct field, as a standalone value lemma (`Zlib.Proof.GzwriteStoreU32`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem vcBinary_u32_sub_t {cfg : PointerConfig} {tags : TypeEnv} {m : Mem}
     {a b : BitVec 32} {t1 t2 : CTy} (ht1 : t1.intKind? = some .u32) (ht2 : t2.intKind? = some .u32)

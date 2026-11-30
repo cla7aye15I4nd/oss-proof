@@ -11,7 +11,7 @@ import Zlib.Proof.Trees.Flush.Block.BLPre
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup
 
 theorem tfb_ctr_blt {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

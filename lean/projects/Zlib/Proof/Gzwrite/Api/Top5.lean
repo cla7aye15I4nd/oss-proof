@@ -10,7 +10,7 @@ against its frozen pre / post; segments `GzwriteApiSetp{,2..7}`, `GzwriteApiLvst
 `gzwaPutcSpecs` (`gzwaSpecs` plus the corrected `gz_write`; segments `GzwriteApiPutc{,2..7}`). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr Zlib.Proof.Gzwrite
 
 section

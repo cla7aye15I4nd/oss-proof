@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.CopyInv
 (`x.have = h'; x.next = out + xOff; x.next[0] = c; x.pos = pos'; past = 0;`) (`Zlib.Proof.GzreadPubUngetcInv`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.Gzread
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 
 theorem gzrp_inv_after_unget {tags : TypeEnv} {gEnv : Env} {m mF : Mem} {gw : GzWitness}

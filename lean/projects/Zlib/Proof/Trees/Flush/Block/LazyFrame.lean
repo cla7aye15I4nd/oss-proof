@@ -12,7 +12,7 @@ obligations (`TreesFlushBlockFrame`), `DetectDataTypePre.of_deflateStateInv*` (`
 namespace Zlib.Proof.TreesFlushBlockLazy
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
 open Zlib.Proof.Math.Trees Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
 set_option maxRecDepth 4096
 open Zlib.Proof.TreesTallyDetect
@@ -33,7 +33,7 @@ theorem DetectDataTypePre.of_deflateStateInv {prog : Prog} {gEnv : Env} {m0 m : 
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesCore Zlib.Proof.TreesBuild
   Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup Zlib.Proof.TreesScan
   Zlib.Proof.TreesSend Zlib.Proof.TreesCompress
@@ -236,7 +236,7 @@ noncomputable def trFlushBlockSpec_of_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
   Zlib.Proof.Math.Trees Zlib.Proof.TreesCore
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
@@ -425,7 +425,7 @@ theorem deflateStateInv_after_flush {tags : TypeEnv} {gEnv : Env}
 end
 
 section
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
 open Zlib.Proof.TreesFlushBlock
 open Zlib.Proof.TreesFlushBlockLazy
 

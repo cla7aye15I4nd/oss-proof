@@ -7,7 +7,7 @@ the two stores of the failure block (`gzwa_vp_b0`, `gzwa_vp_b1`) re-establish th
 rest point is the one `gz_vacate` left.  Continuation `GzwaVprintfTail16HypC`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 set_option maxRecDepth 200000
 

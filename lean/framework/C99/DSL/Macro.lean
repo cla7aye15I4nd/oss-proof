@@ -10,6 +10,8 @@ nested macro chains with explicit fuel termination.
 
 namespace C99.DSL
 
+open Machine
+
 open Lean
 
 private def isSimpleAtomExpr (k : SyntaxNodeKind) : Bool :=

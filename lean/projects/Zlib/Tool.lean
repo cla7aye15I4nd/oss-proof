@@ -11,7 +11,7 @@ reference headers, how the public API is read from `zlib.h`, and what the truste
 
 namespace Zlib.Tool
 
-open C99 C99.Tool
+open C99 Machine C99.Tool
 
 /-! ## Layout assertions -/
 
@@ -128,6 +128,7 @@ def project : Project where
     goal := ``Zlib.Spec.Goal.libz_safety
     projectDir := "lean/projects/Zlib"
     statementFiles := ["lean/projects/Zlib/Contract.lean", "lean/projects/Zlib/Safety.lean"]
+    statementModules := [`Zlib.Safety]
     maxStatementLoc := 400
     codeFiles := ["lean/projects/Zlib.lean"] ++ [
       "abi.h", "adler32.c", "compress.c", "crc32.c", "crc32.h", "deflate.c", "gzclose.c", "gzlib.c",

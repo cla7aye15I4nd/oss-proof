@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.AvailThen
 branch `GzrLookMainObl8` (`Zlib.Proof.GzreadLookTop17`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Remaining main obligation: after a successful `gz_avail` with `avail_in ≠ 0`, the header-byte branch. -/

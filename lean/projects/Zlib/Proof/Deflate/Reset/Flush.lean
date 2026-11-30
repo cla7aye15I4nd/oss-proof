@@ -7,7 +7,7 @@ import Zlib.Proof.Deflate.Reset.Basic
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore (localEffect_tighten_of_framePreserved localEffect_of_mem_ext
   deflateStateInv_congr_all stackSlotExt_deflateStateInv stackSlotExt_deflateStateInv_back
   stackSlotExt_drop_deflateStateInv FramePreserved.dropBlks_step StackPostPreserved.dropBlks_step

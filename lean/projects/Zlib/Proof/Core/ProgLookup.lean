@@ -11,7 +11,7 @@ reducing large static data tables (`crc_table`, `crc_braid5_table`, `inffixed`, 
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof Zlib Zlib.Spec
+open C99 Machine C99.Sem C99.Proof Zlib Zlib.Spec
 
 /-! ## 1. List, Lookup, and TU Extraction Helpers -/
 

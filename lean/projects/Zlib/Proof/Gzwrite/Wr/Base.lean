@@ -96,7 +96,7 @@ Corrected predicates (`GzInitPostC`, `GzZeroPostC`, `GzCompPostC2`, `GzWritePost
 `GzWritePreT`), their relation to the frozen ones, and the bundle `frozenGzwriteSpecs`. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 /-- W1: coherent `gz_init` post. -/
 def GzInitPostC (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)

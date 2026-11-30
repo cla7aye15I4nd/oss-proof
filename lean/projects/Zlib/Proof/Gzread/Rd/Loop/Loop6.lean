@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Rd.Loop.Loop5
 (`Zlib.Proof.GzreadRdLoop6`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- A block disjoint from the owned blocks, `errno`, the `strerror` buffer and the extra set is unchanged. -/

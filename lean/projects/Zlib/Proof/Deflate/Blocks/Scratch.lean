@@ -11,7 +11,7 @@ import Zlib.Proof.Deflate.Blocks.Rle.Rest
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- Every scratch register exists, with its declared (loop-entry) type. -/
 def ScratchTyped (sc : List String) (s0 s : SymState) : Prop :=

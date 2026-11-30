@@ -10,7 +10,7 @@ with a tight post invariant is taken.  `gzra_postImp` rebuilds `ZlibInv` from it
 `gzra_invStep_of_apart`, under W10 = `StreamsApartStrerror`). -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 def GzraPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m : Mem) (os : OSState) (args : List Val) : Prop :=

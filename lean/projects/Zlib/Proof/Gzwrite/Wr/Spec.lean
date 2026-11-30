@@ -7,7 +7,7 @@ Frame lemmas for `GzWritePreT` / `GzWritePostC` (callee stack slots, block exten
 `gzwwWriteSpecOfVC`: the `FrozenCallSpec` of `gz_write` against `GzWritePreT` / `GzWritePostC` from a `vcFn` proof. -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 private theorem gz_write_params_scalar : ∀ q ∈ gzwriteTU_fn_gz_write.params, isScalarPlaceTy q.ty = true :=
   fun q hq => by

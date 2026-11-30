@@ -11,7 +11,7 @@ in which one of `DeflateProgressG`'s two guards can fail on the next call; after
 `pending = 0` by `DeflatePendingDrained`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- The single named `deflate` hypothesis (to be added to `DeflatePostW` by its owner). -/
 def GzwLFOHyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Prop :=

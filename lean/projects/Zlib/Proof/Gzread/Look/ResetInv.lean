@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Look.InvS0
 (`Zlib.Proof.GzreadLookResetInv`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzr_ownedList_reset_nodup {gw : GzWitness} {iw iw' : InflateWitness} (hnd : gw.ownedList.Nodup)

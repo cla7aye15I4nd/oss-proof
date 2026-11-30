@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.VC.VC7
 (`Zlib.Proof.GzreadLookVC17`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- `if (gz_avail(state) == -1) return -1; if (strm->avail_in == 0 || ...) return 0;` with the

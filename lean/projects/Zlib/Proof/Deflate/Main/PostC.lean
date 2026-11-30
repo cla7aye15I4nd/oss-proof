@@ -19,7 +19,7 @@ returns `Z_OK`); `DeflatePostC` guards it with `0 < availIn ∨ flush ≠ Z_NO_F
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 
 

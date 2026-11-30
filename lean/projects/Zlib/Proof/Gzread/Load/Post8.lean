@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Load.Post7
 /-! # `gz_load` exit posts: footprint composition (`Zlib.Proof.GzreadLoadPost8`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem OSLocalEffect.of_writeVal_errno {m m' : Mem} {os : OSState} {v : BitVec 32}

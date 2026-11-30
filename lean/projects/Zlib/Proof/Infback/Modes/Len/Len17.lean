@@ -7,7 +7,7 @@ expression `last.val + (BITS(last.bits + last.op) >> last.bits)`
 
 namespace Zlib.Proof.Infback
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Infback Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Infback Zlib.Proof Zlib.Proof.InfbackInit
 
 set_option maxRecDepth 200000
 

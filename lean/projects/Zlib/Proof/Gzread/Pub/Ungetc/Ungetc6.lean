@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.StepTrans
 /-! # `gzungetc` tail, segment 3: `if (state->again) gz_error(state, Z_OK, NULL);` (`Zlib.Proof.GzreadPubUngetc6`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzreadApi Zlib.Proof.GzreadRd
 set_option maxRecDepth 200000
 

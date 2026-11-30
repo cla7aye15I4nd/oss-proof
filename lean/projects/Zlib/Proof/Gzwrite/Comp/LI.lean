@@ -6,7 +6,7 @@ import Zlib.Proof.Gzwrite.Comp.Top
 `(mm, osm)`; `GzCompTermHypC` is the isolated termination hypothesis instantiated with it. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- Loop invariant of the compressed loop: library globals, the `gz_state` / `z_stream` layouts, a fixed
 `size ≥ 8`, a live deflate state with no gzip header, the output window `[out, out + size)` with

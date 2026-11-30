@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Zero.Help
 /-! # `gz_zero`: the coherent-step bookkeeping across local updates (`Zlib.Proof.GzwriteZeroWitStep`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_skip_nonneg {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem} {gw : GzWitness}
     (hinv : GzStateInvBase tP cX cI tags gEnv m gw) :

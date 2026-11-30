@@ -12,7 +12,7 @@ Z10 resolved: the gzip header states, the dispatch and the trailer are taken wit
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof.DeflateMain Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof.DeflateMain Zlib.Proof.DeflateMainTrl
 
 /-- The body obligation of `deflate` against `DeflatePreW` / `DeflatePostWFT`. -/
 theorem dmBodyWFTE {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

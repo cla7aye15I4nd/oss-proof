@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Zero.Comp
 /-! # `gz_zero`, loop body statements 7-8: `state->x.pos += n; state->skip -= n;` (`Zlib.Proof.GzwriteZeroPos`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem vcBinary_i64_add_u32_w {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {p : BitVec 64} {nb : BitVec 32}
@@ -31,7 +31,7 @@ theorem vcBinary_i64_sub_u32_w {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} 
 end Zlib.Proof
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 def gzwXPosFd : FieldDesc := { name := "pos", off := 16, ty := .typedef "z_off64_t" (.int .i64), sz := 8, align := 8 }
 theorem gzw_field_x_pos : gzFileSchema.field? "pos" = some gzwXPosFd := by gz_schema_field_tac

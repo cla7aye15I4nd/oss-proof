@@ -12,7 +12,7 @@ to the frozen `gzclose_r` and `gzclose_w` specs from `FrozenGzreadSpecs` and
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 private theorem framePreserved_mono {m m' : Mem} {a1 a2 : BlockSet}
     (hsub : ∀ b, a1 b → a2 b) (h : FramePreserved m m' a1) :

@@ -3,7 +3,7 @@ import Zlib.Proof.Core.Invariant
 /-! # The `inflate` stream witness is determined by the memory (`Zlib.Proof.GzreadInflWitness`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof
+open C99 Machine C99.Sem C99.Proof
 
 theorem InflateStateInv.gzr_witness_unique {tags : TypeEnv} {gEnv : Env} {m : Mem} {s : Val} {iw iw' : InflateWitness}
     (h1 : InflateStateInv tags gEnv m s iw) (h2 : InflateStateInv tags gEnv m s iw') : iw = iw' := by

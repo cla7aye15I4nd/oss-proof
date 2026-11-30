@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Look.Top.Top4
 /-! # `gz_look`, allocation failure: `FrozenGzLookPost(-1)` after `gz_error` (`Zlib.Proof.GzreadLookOomPost`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem frozenGzLookPost_oom {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)

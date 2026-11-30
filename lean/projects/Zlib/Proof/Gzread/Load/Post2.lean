@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Load.Post1
 /-! # `gz_load` exit posts: the final-state bundle and its invariant (`Zlib.Proof.GzreadLoadPost2`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- All `gz_load` stores, from function entry to a return. -/

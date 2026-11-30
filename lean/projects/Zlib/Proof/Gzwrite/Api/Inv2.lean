@@ -9,7 +9,7 @@ reachable state — the `strerror` buffer is library-internal, and each API call
 but not derivable from `ZlibInv`.  Fix: add `∀ (b, k) ∈ v.streams, os.strerrorBlk ≠ some b` to `ZlibInv`.) -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- W10: no stream cell of the view is the current `strerror` buffer. -/

@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.WitnessUnique
 /-! # `gz_fetch`: the coherent post at a return from the loop invariant (`Zlib.Proof.GzreadFetchPost`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The tight position bound from an explicit bound on `pos + have`. -/

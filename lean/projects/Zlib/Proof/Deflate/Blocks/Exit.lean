@@ -14,7 +14,7 @@ All four lazy/greedy block functions start their loop with
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem block_fill_needMore_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {m m1 : Mem} {os : OSState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits} {look1 : Nat}

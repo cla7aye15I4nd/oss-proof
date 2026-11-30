@@ -16,7 +16,7 @@ Extends `Zlib.Proof.ProgLookup` to cover ALL 15 translation units and `stdLibc`:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof Zlib Zlib.Spec
+open C99 Machine C99.Sem C99.Proof Zlib Zlib.Spec
 
 /-! ## 1. Complete Tag Lookups, Enum Constants, and ABI Struct Layouts -/
 

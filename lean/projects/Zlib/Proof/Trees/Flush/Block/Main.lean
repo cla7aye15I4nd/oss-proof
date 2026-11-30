@@ -17,7 +17,7 @@ template `TreesBlTree.buildBlTree_vcFn`), choose `J0pos`, then `TfbArmPosObl` (s
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
 
 /-- Remaining stages (iii)-(v) for `level > 0`: the arm choice from the caller's join `J0pos`. -/
 def TfbArmPosObl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

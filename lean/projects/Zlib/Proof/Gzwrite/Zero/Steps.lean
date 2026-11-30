@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Zero.WitStep
 /-! # `gz_zero`: state predicates and the local store steps (`Zlib.Proof.GzwriteZeroSteps`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- Memory facts and the coherent step from the loop entry. -/
 def GzwZB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (gz : BlockId) (mm : Mem) (osm : OSState)

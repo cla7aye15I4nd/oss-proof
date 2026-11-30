@@ -10,7 +10,7 @@ obligations (`hpost_ext`, `hpre_mono`, `hpost_stack`, `hpost_drop`) and `hafter`
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 
 noncomputable def inflateSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0)

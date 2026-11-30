@@ -10,7 +10,7 @@ from the open rest `LnLenTail2VC` (items 134..142 from the loop exit, `here` a v
 
 namespace Zlib.Proof.InflateMain.Len
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.InflateMain Zlib.Proof.InflateMain.Tbl
 open Zlib.Proof.Infback (CodeVal)
 

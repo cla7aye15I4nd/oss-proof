@@ -1,3 +1,5 @@
+import Machine.Int
+
 /-!
 # C99 Core AST and LP64 Layout
 
@@ -6,37 +8,9 @@ Zlib-agnostic C99 abstract syntax tree targeting x86-64 LP64 (`char` = 1, `short
 and the 1-to-1 C printer (`C99.EmitC`) operate directly on this single representation.
 -/
 
-namespace C99
+namespace Machine.IntKind
 
-/-- Fixed-width integer kinds on LP64. -/
-inductive IntKind where
-  | i8 | u8 | i16 | u16 | i32 | u32 | i64 | u64
-  deriving DecidableEq, Repr, Inhabited
-
-namespace IntKind
-
-def bits : IntKind → Nat
-  | .i8 | .u8 => 8
-  | .i16 | .u16 => 16
-  | .i32 | .u32 => 32
-  | .i64 | .u64 => 64
-
-def bytes (k : IntKind) : Nat := k.bits / 8
-
-def signed : IntKind → Bool
-  | .i8 | .i16 | .i32 | .i64 => true
-  | .u8 | .u16 | .u32 | .u64 => false
-
-def align (k : IntKind) : Nat := k.bytes
-
-def minVal (k : IntKind) : Int :=
-  if k.signed then -(2 ^ (k.bits - 1) : Int) else 0
-
-def maxVal (k : IntKind) : Int :=
-  if k.signed then (2 ^ (k.bits - 1) : Int) - 1 else (2 ^ k.bits : Int) - 1
-
-def inRange (k : IntKind) (v : Int) : Bool :=
-  k.minVal ≤ v && v ≤ k.maxVal
+/-! C's view of the machine integers: conversion rank, promotions, type names. -/
 
 def rank : IntKind → Nat
   | .i8 | .u8 => 1
@@ -74,7 +48,12 @@ def render : IntKind → String
   | .i64 => "long"
   | .u64 => "unsigned long"
 
-end IntKind
+end Machine.IntKind
+
+namespace C99
+
+open Machine
+
 
 /-- C99 types, preserving typedef and qualifier spelling for 1-to-1 emission. -/
 inductive CTy where

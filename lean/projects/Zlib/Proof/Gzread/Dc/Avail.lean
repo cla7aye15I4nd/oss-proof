@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Dc.Trans
 /-! # `gz_decomp` (1): the loop-head state across `gz_avail` (`Zlib.Proof.GzreadDcAvail`) -/
 
 namespace Zlib.Proof.GzreadDc
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.Gzread
 set_option maxRecDepth 200000
 

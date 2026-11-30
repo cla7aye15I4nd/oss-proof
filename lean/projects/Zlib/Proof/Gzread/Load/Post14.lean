@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Load.Post13
 /-! # `gz_load` obligation `eof` (`Zlib.Proof.GzreadLoadPost14`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The `gz_state` block and its `path` field after the loop and one more buffer-neutral `read`. -/

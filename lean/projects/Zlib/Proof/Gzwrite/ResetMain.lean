@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.ResetPost
 /-! # `GzwCompResetHyp` holds (`Zlib.Proof.GzwriteResetMain`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_reset_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0) :
     GzwCompResetHyp prog gEnv m0 os0 := by

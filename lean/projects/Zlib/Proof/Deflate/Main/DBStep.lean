@@ -11,7 +11,7 @@ a local state-block step (`DMLocal`: the `status` / `last_flush` writes) is a `D
 
 namespace Zlib.Proof.DeflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 theorem dm_le_perm {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)} {mb : BlockId → Prop}
     (heff : LocalEffect m m' os os' mr mb (fun _ => False) (fun _ => False)) {b : BlockId} {blk : Block}

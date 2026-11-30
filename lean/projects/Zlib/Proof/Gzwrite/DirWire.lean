@@ -7,7 +7,7 @@ Remaining inputs: the invariant at loop entry, the `Z_ERRNO` exit (`GzDirErrExit
 (`avail_in = 0`, `return 0`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzComp_dirField_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)
     {cfg : AnnConfig} (hjoins : ∀ i, cfg.joins i = none)

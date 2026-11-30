@@ -1,7 +1,7 @@
 import Zlib.Code.«trees.c»
 import Zlib.Proof.Core.SymHeapBridge
 import Zlib.Proof.Math.Trees
-import C99.Proof.VCGen.LibcSpecs
+import VCGen.LibcSpecs
 
 /-!
 # Safety & Bounded-Termination Proofs for `trees.c` Core & Bit-Output Functions (`Zlib.Proof.TreesCore`)
@@ -17,7 +17,7 @@ Provides:
 
 namespace Zlib.Proof.TreesCore
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.Math.Trees
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.Math.Trees
 
 set_option maxRecDepth 4096
 

@@ -9,7 +9,7 @@ and (b) `GzVacateMainVC`, the VC of the rest of the body (`gz_comp` call onwards
 `next_in = in + o`, `size < o + avail_in`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-! ## Small VCGen helpers -/

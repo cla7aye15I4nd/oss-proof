@@ -24,7 +24,7 @@ together with the emission-invariant glue (`FastNoInsTailVCS`).
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 set_option maxRecDepth 200000
@@ -82,9 +82,9 @@ def FastArmCtx (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (r : RegEnv
   readNatField? prog.tags m4 (.ptr stBid 0) "internal_state" "sym_end" = some se ∧
   sn + 3 ≤ se ∧ 3 ≤ ml ∧ ml ≤ 258 ∧ ml ≤ look ∧ ms + 1 ≤ ss ∧ ss - ms ≤ 32768 ∧ ss + ml < 2 ^ 32 ∧
   stBid ≠ pbufBid ∧
-  (∃ sblk : C99.Block, m4.blocks stBid = some sblk ∧ sblk.kind = .heap ∧ sblk.perm = .rw ∧ 5968 ≤ sblk.size ∧
+  (∃ sblk : Machine.Block, m4.blocks stBid = some sblk ∧ sblk.kind = .heap ∧ sblk.perm = .rw ∧ 5968 ≤ sblk.size ∧
     sblk.baseAddr.toNat % 8 = 0) ∧
-  (∃ pblk : C99.Block, m4.blocks pbufBid = some pblk ∧ pblk.kind = .heap ∧ pblk.perm = .rw ∧
+  (∃ pblk : Machine.Block, m4.blocks pbufBid = some pblk ∧ pblk.kind = .heap ∧ pblk.perm = .rw ∧
     litBuf + sn + 3 ≤ pblk.size ∧ litBuf + sn + 3 < 2 ^ 63) ∧
   Sem.readVal prog.tags m4 stBid 5888 (.ptr (.typedef "uchf" (.typedef "uch" (.int .u8)))) =
     some (.ptr pbufBid (Int64.ofNat litBuf)) ∧
@@ -562,7 +562,7 @@ theorem vc_stField_assign_u8
 
 /-- Window / hash facts at `m8` needed by `ins_h = window[strstart]; UPDATE_HASH`. -/
 def FastNoInsWin (prog : Prog) (m8 : Mem) (stBid : BlockId) (ss ml : Nat) : Prop :=
-  ∃ (wb : BlockId) (wblk : C99.Block) (hsh hm : Nat),
+  ∃ (wb : BlockId) (wblk : Machine.Block) (hsh hm : Nat),
     readField? prog.tags m8 (.ptr stBid 0) "internal_state" "window" = some (.ptr wb 0) ∧
     m8.blocks wb = some wblk ∧ ss + ml + 2 ≤ wblk.size ∧
     (∃ u : UInt8, wblk.bytes (ss + ml) = .byte u) ∧ (∃ u : UInt8, wblk.bytes (ss + ml + 1) = .byte u) ∧

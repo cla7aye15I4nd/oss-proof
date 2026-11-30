@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Comp.Flush
 /-! # The pending-output statement from the concrete invariant `GzPendInv` (`Zlib.Proof.GzwritePendWire`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzPendInv_align {prog : Prog} {os0 : OSState} {gz : BlockId} {mS m : Mem} {os : OSState}
     {fd : BitVec IntKind.i32.bits} {ob b c : BlockId} {o1 o2 p1 p2 : Nat} {vz vx : FieldVals}
@@ -46,7 +46,7 @@ theorem gzPend_HS {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Ini
 end Zlib.Proof
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- `HF` of `GzCompLoopRes` with the pending-output invariant `GzPendInv`. -/
 theorem gzComp_flushStmt_inv {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)

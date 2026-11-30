@@ -11,7 +11,7 @@ import Zlib.Proof.Trees.Flush.Block.ProPos
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
   Zlib.Proof.TreesBuild Zlib.Proof.Math.Trees Zlib.Proof.TreesBitlenSetup Zlib.Proof.TreesBuildTreeSetup
 
 /-- Symbol-buffer facts at a memory `mX` whose `deflate_state` block equals the entry one. -/

@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Look.VC.VC13
 /-! # `gz_look`, setup segment: the `inflateInit2(&state->strm, 15 + 16)` call (`Zlib.Proof.GzreadLookVC29`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem coerceCallArgs_inflateInit2 {m : Mem} (gz vb : BlockId) (off : Int64) (w1 w2 : BitVec 32)

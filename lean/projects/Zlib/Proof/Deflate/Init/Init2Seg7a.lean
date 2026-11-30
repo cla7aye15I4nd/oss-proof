@@ -9,7 +9,7 @@ Reads of state bytes that `deflateInit2_` never writes after the `memset` (`DZ`)
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem d7_map_zero {bytes : Nat → MemByte} {o n : Nat}
     (hz : ∀ i < n, bytes (o + i) = .byte 0) :

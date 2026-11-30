@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Rd.Loop.Loop24
 the exit), with the dispatch, the `eof` arm and the `gz_fetch` arm proved (`Zlib.Proof.GzreadRdLoop25`) -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The remaining obligations of the `gz_read` loop in mode `strict`. -/

@@ -20,7 +20,7 @@ unchanged slot; `gzL_osEff_restrictLive` removes it from the touched set), (c) t
 (holds whenever `x.have = 0` or after an arm other than `gz_fetch` at `x.pos = GZ_OFF_MAX`, R6). -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 noncomputable def gzrdReadSpecR {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

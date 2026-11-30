@@ -1,4 +1,4 @@
-import C99.Proof.SymHeap
+import VCGen.SymHeap
 import Zlib.Proof.Core.AutoHelpers
 import Zlib.Proof.Core.LocalLift
 
@@ -22,7 +22,7 @@ Connects the domain-agnostic `C99.Proof.SymHeap` engine to `Zlib.Spec` and `Zlib
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-! ## 1. `StructSchemaComplete` Certificate for `inflateStateSchema` -/
 
@@ -74,7 +74,7 @@ macro "zlib_bv_val_tac" : tactic => `(tactic|
      try omega)
   | (simp [IntKind.bits]; try omega))
 
-theorem _root_.C99.Proof.VCGen.StructAt.readField?_eq
+theorem _root_.VCGen.StructAt.readField?_eq
     {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
     {stTag fld : String} {fd : FieldDesc} {v : Val}
@@ -90,7 +90,7 @@ theorem _root_.C99.Proof.VCGen.StructAt.readField?_eq
   simp only [hfl, bind, Option.bind]
   exact hs.readField hf hv
 
-theorem _root_.C99.Proof.VCGen.StructAt.readNatField?_u32
+theorem _root_.VCGen.StructAt.readNatField?_u32
     {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
     {stTag fld : String} {fd : FieldDesc} {bv : BitVec 32} {n : Nat}
@@ -105,7 +105,7 @@ theorem _root_.C99.Proof.VCGen.StructAt.readNatField?_u32
   rw [hs.readField?_eq hty hf hv]
   rfl
 
-theorem _root_.C99.Proof.VCGen.StructAt.readNatField?_u64
+theorem _root_.VCGen.StructAt.readNatField?_u64
     {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
     {stTag fld : String} {fd : FieldDesc} {bv : BitVec 64} {n : Nat}
@@ -120,7 +120,7 @@ theorem _root_.C99.Proof.VCGen.StructAt.readNatField?_u64
   rw [hs.readField?_eq hty hf hv]
   rfl
 
-theorem _root_.C99.Proof.VCGen.StructAt.readIntField?_i32
+theorem _root_.VCGen.StructAt.readIntField?_i32
     {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
     {stTag fld : String} {fd : FieldDesc} {bv : BitVec 32} {z : Int}
@@ -135,7 +135,7 @@ theorem _root_.C99.Proof.VCGen.StructAt.readIntField?_i32
   rw [hs.readField?_eq hty hf hv]
   rfl
 
-theorem _root_.C99.Proof.VCGen.StructAt.toTypedCell
+theorem _root_.VCGen.StructAt.toTypedCell
     {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {schema : StructSchema} {vals : FieldVals}
     (hs : StructAt tags m b off schema true vals) :
@@ -146,7 +146,7 @@ theorem _root_.C99.Proof.VCGen.StructAt.toTypedCell
   · simpa [hs.layoutOK.alignEq] using hal
 
 /-- Unchanged-field `readField?` equality for any field outside `written` when `schema` is complete. -/
-theorem _root_.C99.Proof.VCGen.SymHeap1.readField?_unchanged
+theorem _root_.VCGen.SymHeap1.readField?_unchanged
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b : BlockId} {off : Int64} {schema : StructSchema}
     {vals : FieldVals} {written : List String} {freed : BlockId → Prop}
@@ -167,7 +167,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.readField?_unchanged
 
 /-- Unchanged-field `readField?` equality for a known schema field `schema.field? fld = some fd`
 (does NOT require `StructSchemaComplete`!). -/
-theorem _root_.C99.Proof.VCGen.SymHeap1.readField?_unchanged_of_field
+theorem _root_.VCGen.SymHeap1.readField?_unchanged_of_field
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b : BlockId} {off : Int64} {schema : StructSchema}
     {vals : FieldVals} {written : List String} {freed : BlockId → Prop}
@@ -185,19 +185,19 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.readField?_unchanged_of_field
   simp only [hfl, bind, Option.bind]
   exact sh.unchanged fd hmem (hname ▸ hnw)
 
-abbrev _root_.C99.Proof.VCGen.SymHeap1.mem {tags : TypeEnv} {mInit : Mem} {osInit : OSState}
+abbrev _root_.VCGen.SymHeap1.mem {tags : TypeEnv} {mInit : Mem} {osInit : OSState}
     {m : Mem} {os : OSState} {b : BlockId} {off : Int64} {schema : StructSchema}
     {vals : FieldVals} {written : List String} {freed : BlockId → Prop}
     (_ : SymHeap1 tags mInit osInit m os b off schema vals written freed) : Mem := m
 
-abbrev _root_.C99.Proof.VCGen.SymHeap2.mem {tags : TypeEnv} {mInit : Mem} {osInit : OSState}
+abbrev _root_.VCGen.SymHeap2.mem {tags : TypeEnv} {mInit : Mem} {osInit : OSState}
     {m : Mem} {os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
     {freed : BlockId → Prop}
     (_ : SymHeap2 tags mInit osInit m os b1 off1 schema1 vals1 w1 b2 off2 schema2 vals2 w2 freed) : Mem := m
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.readField?_unchanged1
+theorem _root_.VCGen.SymHeap2.readField?_unchanged1
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -216,7 +216,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.readField?_unchanged1
     dsimp only [bind, Option.bind]
     exact sh.readVal_unchanged1 hcomp hfl hnw
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.readField?_unchanged1_of_field
+theorem _root_.VCGen.SymHeap2.readField?_unchanged1_of_field
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -234,7 +234,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.readField?_unchanged1_of_field
   simp only [hfl, bind, Option.bind]
   exact sh.unchanged1 fd hmem (hname ▸ hnw)
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.readField?_unchanged2
+theorem _root_.VCGen.SymHeap2.readField?_unchanged2
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -253,7 +253,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.readField?_unchanged2
     dsimp only [bind, Option.bind]
     exact sh.readVal_unchanged2 hcomp hfl hnw
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.readNatField?_unchanged2
+theorem _root_.VCGen.SymHeap2.readNatField?_unchanged2
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -267,7 +267,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.readNatField?_unchanged2
   unfold readNatField?
   rw [sh.readField?_unchanged2 hcomp hty hnw]
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.readIntField?_unchanged2
+theorem _root_.VCGen.SymHeap2.readIntField?_unchanged2
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -283,7 +283,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.readIntField?_unchanged2
 
 /-! ## 3. Zero-Side-Condition Exit Framing & `congr_blocks` / `StackSlotExt` Helpers -/
 
-theorem _root_.C99.Proof.VCGen.SymHeap1.libGlobalsOk
+theorem _root_.VCGen.SymHeap1.libGlobalsOk
     {prog : Prog} {gEnv : Env} {m0 mInit m : Mem} {os0 osInit os : OSState}
     {b : BlockId} {off : Int64} {schema : StructSchema}
     {vals : FieldVals} {written : List String} {freed : BlockId → Prop}
@@ -310,7 +310,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.libGlobalsOk
     obtain ⟨fblk, hfblk, hfk, _⟩ := sh.eff.2.2.2.2.1 x hf
     rw [hinit_x] at hfblk; cases hfblk; rw [hro0.2] at hfk; cases hfk
 
-theorem _root_.C99.Proof.VCGen.SymHeap1.framePreserved
+theorem _root_.VCGen.SymHeap1.framePreserved
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b : BlockId} {off : Int64} {schema : StructSchema}
     {vals : FieldVals} {written : List String}
@@ -321,7 +321,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.framePreserved
   simp only [List.mem_singleton] at hr; subst hr
   exact hna hrx.symm
 
-theorem _root_.C99.Proof.VCGen.SymHeap1.stackPostPreserved
+theorem _root_.VCGen.SymHeap1.stackPostPreserved
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b : BlockId} {off : Int64} {schema : StructSchema}
     {vals : FieldVals} {written : List String} {freed : BlockId → Prop}
@@ -332,7 +332,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap1.stackPostPreserved
   · simp only [List.mem_singleton] at hr; subst hr; exact hrx.symm
   · exact False.elim hf
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.libGlobalsOk
+theorem _root_.VCGen.SymHeap2.libGlobalsOk
     {prog : Prog} {gEnv : Env} {m0 mInit m : Mem} {os0 osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -369,7 +369,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.libGlobalsOk
     obtain ⟨fblk, hfblk, hfk, _⟩ := sh.eff.2.2.2.2.1 x hf
     rw [hinit_x] at hfblk; cases hfblk; rw [hro0.2] at hfk; cases hfk
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.framePreserved
+theorem _root_.VCGen.SymHeap2.framePreserved
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -382,7 +382,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.framePreserved
   · exact hna (Or.inl hrx.symm)
   · exact hna (Or.inr hrx.symm)
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.stackPostPreserved1_of_heap2
+theorem _root_.VCGen.SymHeap2.stackPostPreserved1_of_heap2
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -418,7 +418,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.stackPostPreserved1_of_heap2
     · have heq := hp b (by simp [hb]) htm id hnf
       exact ⟨blk, heq.trans hb, hk⟩
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.preservesOutsideRange1
+theorem _root_.VCGen.SymHeap2.preservesOutsideRange1
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -433,7 +433,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.preservesOutsideRange1
   · dsimp only at hlo hhi; omega
   · dsimp only at hrb; exact False.elim (sh.hne hrb.symm)
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.noHeapLeak
+theorem _root_.VCGen.SymHeap2.noHeapLeak
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -493,7 +493,7 @@ theorem InflateStateInv.congr_all_blocks {tags : TypeEnv} {gEnv : Env} {m1 m2 : 
      readField?_congr_block tags (hblks sb), readField?_congr_block tags (hblks sb)⟩
     (fun b _ _ _ _ => hblks b)
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_inflateStateInv
+theorem _root_.VCGen.StackSlotExt.drop_inflateStateInv
     {tags : TypeEnv} {gEnv : Env} {m_clean m m_after : Mem}
     {sb : BlockId} {soff : Int64} {iw : InflateWitness} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
@@ -514,7 +514,7 @@ theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_inflateStateInv
     exact dropBlks_blocks_not_mem m_after bs
       (hslot.drop_blocks_eq_of_nonStack hstk hba (by rw [hgl]; decide)).1
 
-theorem _root_.C99.Proof.VCGen.StackSlotExt.drop_noHeapLeak
+theorem _root_.VCGen.StackSlotExt.drop_noHeapLeak
     {m_clean m m_after : Mem} {owned' : BlockSet} {bs : List BlockId}
     (hslot : StackSlotExt bs m_clean m)
     (hnhl : NoHeapLeak m m_after owned') :
@@ -881,7 +881,7 @@ theorem FrozenCallSpec.to_contractSafe_ro
 
 /-! ## 7. Additional VCGen & Freed-Heap Combinators and `ZlibInvSafe` Stream Update Bridge -/
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.widen_freed
+theorem _root_.VCGen.SymHeap2.widen_freed
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}
@@ -899,7 +899,7 @@ theorem _root_.C99.Proof.VCGen.SymHeap2.widen_freed
     fun hf2 => hnf2 ((hiff b2).mpr hf2),
     hs1, hs2, hu1, hu2⟩
 
-theorem _root_.C99.Proof.VCGen.SymHeap2.framePreserved_freed
+theorem _root_.VCGen.SymHeap2.framePreserved_freed
     {tags : TypeEnv} {mInit m : Mem} {osInit os : OSState}
     {b1 : BlockId} {off1 : Int64} {schema1 : StructSchema} {vals1 : FieldVals} {w1 : List String}
     {b2 : BlockId} {off2 : Int64} {schema2 : StructSchema} {vals2 : FieldVals} {w2 : List String}

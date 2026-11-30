@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Load.Post15
 Everything in `GzLoadErrSem` except the `gz_error` call (`GzLoadErrCallObl`). -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- A failing `read` (negative `int` result) leaves the buffer block and the budget alone. -/

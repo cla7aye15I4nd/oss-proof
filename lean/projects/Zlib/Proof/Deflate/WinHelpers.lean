@@ -16,7 +16,7 @@ Provides:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-! ## 1. Even-Offset `u16` Array & `CLEAR_HASH` Memory Helpers -/
 
@@ -500,7 +500,7 @@ theorem SymHeap1B.vc_assign_compound
   exact vcCast_mono hcast (fun cv _ ⟨ht, hk⟩ => ⟨ht, fun m' _ hs' hmut =>
     hk m' (shb.step_writeField hf hs' hmut)⟩)
 
-theorem _root_.C99.Proof.VCGen.SymHeap1.vc_assign_compound
+theorem _root_.VCGen.SymHeap1.vc_assign_compound
     {prog : Prog} {cfg : PointerConfig} {op : AssignOp} {bop : BinOp}
     {s : SymState} {mv : List String} {mh : List (BlockId × Int64 × Nat)}
     {mInit : Mem} {osInit : OSState} {b : BlockId} {addr off : Int64}

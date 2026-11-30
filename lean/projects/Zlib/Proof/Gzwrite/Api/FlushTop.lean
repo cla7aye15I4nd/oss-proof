@@ -8,7 +8,7 @@ import Zlib.Proof.Gzwrite.Api.Top
 `ContractSafe`, additionally from `hW10`.  (`hW3` is not needed by `gzflush`.) -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 
 /-- Callee environment of the public write functions: `gz_error`, `gz_zero`, `gz_comp`. -/

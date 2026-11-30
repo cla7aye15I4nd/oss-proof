@@ -14,7 +14,7 @@ the output block `d ≥ 1` bytes behind `put` (overlapping copy; `dx_readable_sh
 
 namespace Zlib.Proof.InflateMain.Dx
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.InflateMain
 open Zlib.Proof.Infback (infStatePtrTy)
 

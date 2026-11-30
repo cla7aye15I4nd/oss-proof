@@ -5,7 +5,7 @@ import Zlib.Proof.Core.SymHeapBridge
 
 namespace Zlib.Proof.InfbackInit
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Infback Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Infback Zlib.Proof
 
 set_option maxRecDepth 200000
 
@@ -1569,7 +1569,7 @@ end Zlib.Proof.InfbackInit
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Infback Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Infback Zlib.Proof.InfbackInit
 
 /-- Public API safety & bounded termination (`ContractSafe`) for `inflateBackInit_`. -/
 theorem inflateBackInit__safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Pub.Ungetc.Ungetc5
 /-! # `gz_error(state, Z_OK, NULL)` as a coherent read step (`Zlib.Proof.GzreadPubErrOk`) -/
 
 namespace Zlib.Proof.GzreadPub
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzrp_osEff_congr {m m' : Mem} {os os' : OSState} {mr : List (BlockId × Nat × Nat)}

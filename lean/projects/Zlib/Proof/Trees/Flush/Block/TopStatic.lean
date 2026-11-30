@@ -24,7 +24,7 @@ Open hypotheses of `trFlushBlockSpecStatic`:
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
 
 /-- **Open obligation:** the dynamic arm for `level > 0`. -/
 def TfbDynPosObl {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

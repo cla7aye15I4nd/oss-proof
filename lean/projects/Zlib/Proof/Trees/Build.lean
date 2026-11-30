@@ -11,19 +11,19 @@ from `Zlib/Code/trees.c.lean`.
 
 namespace Zlib.Proof.TreesBuild
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
 open Zlib.Proof.Math.Trees Zlib.Proof.TreesCore
 
-theorem _root_.C99.Proof.VCGen.BlockMetaEq.sizeEq {b1 b2 : Block} (h : BlockMetaEq b1 b2) :
+theorem _root_.VCGen.BlockMetaEq.sizeEq {b1 b2 : Block} (h : BlockMetaEq b1 b2) :
     b2.size = b1.size := h.1
 
-theorem _root_.C99.Proof.VCGen.BlockMetaEq.permEq {b1 b2 : Block} (h : BlockMetaEq b1 b2) :
+theorem _root_.VCGen.BlockMetaEq.permEq {b1 b2 : Block} (h : BlockMetaEq b1 b2) :
     b1.perm = b2.perm := h.2.2.1.symm
 
-theorem _root_.C99.Proof.VCGen.BlockMetaEq.kindEq {b1 b2 : Block} (h : BlockMetaEq b1 b2) :
+theorem _root_.VCGen.BlockMetaEq.kindEq {b1 b2 : Block} (h : BlockMetaEq b1 b2) :
     b2.kind = b1.kind := h.2.2.2.1
 
-theorem _root_.C99.Proof.VCGen.BlockMetaEq.baseAddrEq {b1 b2 : Block} (h : BlockMetaEq b1 b2) :
+theorem _root_.VCGen.BlockMetaEq.baseAddrEq {b1 b2 : Block} (h : BlockMetaEq b1 b2) :
     b2.baseAddr = b1.baseAddr := h.2.2.2.2
 
 /-! ## 1. Single-Block Mutation Framing (`BlkMut`) & Scalar Write Lemmas -/

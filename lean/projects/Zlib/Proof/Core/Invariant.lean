@@ -39,7 +39,7 @@ This module establishes the Phase 1 foundation for Waves 2–4:
 
 namespace Zlib.Proof
 
-open C99 Zlib.Spec
+open C99 Machine Zlib.Spec
 
 /-! ## 1. Memory, Field Helpers & `initLibz` Bridges -/
 
@@ -2047,19 +2047,19 @@ theorem SlidOnceValid.congr_blocks {tags : TypeEnv} {m1 m2 : Mem}
     exact ⟨pv, by rw [readVal_eq_of_blocks_eq tags hprv]; exact hrv, hlt⟩
 
 /-- Distance field (16-bit LE) of `k`-th 3-byte symbol entry in `sym_buf`. -/
-def symDistAt (pblk : C99.Block) (litBuf k : Nat) : Nat :=
+def symDistAt (pblk : Machine.Block) (litBuf k : Nat) : Nat :=
   match pblk.bytes (litBuf + 3 * k), pblk.bytes (litBuf + 3 * k + 1) with
   | .byte d0, .byte d1 => d0.toNat + 256 * d1.toNat
   | _, _ => 0
 
 /-- Literal/length byte of `k`-th 3-byte symbol entry in `sym_buf`. -/
-def symLcAt (pblk : C99.Block) (litBuf k : Nat) : Nat :=
+def symLcAt (pblk : Machine.Block) (litBuf k : Nat) : Nat :=
   match pblk.bytes (litBuf + 3 * k + 2) with
   | .byte lc => lc.toNat
   | _ => 0
 
 /-- Expected `dyn_ltree[i].Freq` (`i < 286`) induced by `n = sym_next / 3` entries in `sym_buf`. -/
-def symLtreeFreq (pblk : C99.Block) (litBuf : Nat) : Nat → Nat → Nat
+def symLtreeFreq (pblk : Machine.Block) (litBuf : Nat) : Nat → Nat → Nat
   | 0, i => if i = 256 then 1 else 0
   | n + 1, i =>
     let d := symDistAt pblk litBuf n
@@ -2068,7 +2068,7 @@ def symLtreeFreq (pblk : C99.Block) (litBuf : Nat) : Nat → Nat → Nat
     symLtreeFreq pblk litBuf n i + (if code = i then 1 else 0)
 
 /-- Expected `dyn_dtree[i].Freq` (`i < 30`) induced by `n = sym_next / 3` entries in `sym_buf`. -/
-def symDtreeFreq (pblk : C99.Block) (litBuf : Nat) : Nat → Nat → Nat
+def symDtreeFreq (pblk : Machine.Block) (litBuf : Nat) : Nat → Nat → Nat
   | 0, _ => 0
   | n + 1, i =>
     let d := symDistAt pblk litBuf n

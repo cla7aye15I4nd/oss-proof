@@ -15,7 +15,7 @@ is composed with the second agent's `DMStep` toolkit (`dmt_step_lfl`, `dmg_step_
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof.DeflateMainTrl Zlib.Proof.DeflateMainGz
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof.DeflateMainTrl Zlib.Proof.DeflateMainGz
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 3200000

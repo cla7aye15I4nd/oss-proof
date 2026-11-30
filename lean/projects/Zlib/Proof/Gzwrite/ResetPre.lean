@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.Comp.ResetC
 /-! # Preliminaries for the post-`deflateReset` state (`Zlib.Proof.GzwriteResetPre`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 theorem gzw_dw_unique_alloc {tags : TypeEnv} {m : Mem} {sp : Val} {dw1 dw2 : DeflateWitness}
     (h1 : DeflateAllocInv tags m sp dw1) (h2 : DeflateAllocInv tags m sp dw2) : dw1 = dw2 := by

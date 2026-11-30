@@ -12,7 +12,7 @@ Still open in the bundle: `gzgetc`'s body VC, `gzread`, `gzfread` (these need a 
 writes the caller's buffer, the read-side analogue of `gzra_invStep_of_apart` with an extra written block). -/
 
 namespace Zlib.Proof.GzreadRd
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 noncomputable def gzrdReadSpecSH {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

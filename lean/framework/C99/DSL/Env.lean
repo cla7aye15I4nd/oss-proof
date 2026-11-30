@@ -11,6 +11,8 @@ elaboration without hitting Lean 4's same-module `[init]` restriction.
 
 namespace C99.DSL
 
+open Machine
+
 open Lean
 
 inductive CMacroKind where

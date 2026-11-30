@@ -25,7 +25,7 @@ for all 7 public `c_fn` contracts and internal helpers in `Zlib.Crc32`:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof Zlib.Spec Zlib.Crc32
+open C99 Machine C99.Sem C99.Proof Zlib.Spec Zlib.Crc32
 
 /-! ## 1. Pure `GF(2^32)` Multiplication & Nonzero Preservation -/
 

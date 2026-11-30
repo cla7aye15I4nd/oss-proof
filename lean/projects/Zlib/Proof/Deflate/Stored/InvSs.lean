@@ -10,7 +10,7 @@ raised) keeps the invariant.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 theorem ds_prevReach_down {tags : TypeEnv} {m : Mem} {hd pv : BlockId} {hsize wsize b b' p : Nat}
     (h : ValidPrevChain tags m hd pv hsize wsize b) (hle : b ≤ b')

@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.CopyMut
 `x.next = out; memcpy; have = gz_room(…); avail_in = 0; how = COPY` (`Zlib.Proof.GzreadLookCopyChain`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Reads of a field of `gz` across the copy chain, when the field avoids `[0,16)`, `[72,76)`, `[144,148)`. -/

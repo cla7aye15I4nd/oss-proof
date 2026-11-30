@@ -12,7 +12,7 @@ contracts, all eight gzwrite.c contracts and `gzclose` still wait for their bund
 
 namespace Zlib.Proof.LibzAsm
 
-open C99 C99.Sem Zlib.Spec Zlib.Proof
+open C99 Machine C99.Sem Zlib.Spec Zlib.Proof
 
 /-- `gzungetc`, closed: the inflate bundle plugged into `gzrp_gzungetc_safe5`. -/
 theorem gzungetc_safe_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

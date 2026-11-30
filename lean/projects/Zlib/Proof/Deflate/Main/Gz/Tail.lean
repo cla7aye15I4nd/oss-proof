@@ -6,7 +6,7 @@ import Zlib.Proof.Deflate.Main.Gz.Extra
 
 namespace Zlib.Proof.DeflateMainGz
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateMainTrl
 
 theorem dmg_fpPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mm m7 : Mem} {os : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness} {sblk : Block} {to_ : Nat} {nOm : Val} {aOm : Nat}

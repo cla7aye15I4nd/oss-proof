@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.VC.VC5
 (`Zlib.Proof.GzreadLookVC6`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem coerceCallArgs_gz_avail {m : Mem} (gz : BlockId) {t1 : CTy} :

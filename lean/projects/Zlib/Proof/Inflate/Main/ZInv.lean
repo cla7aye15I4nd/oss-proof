@@ -10,7 +10,7 @@ that also writes the stream struct `sb` and caller blocks `W` (output buffer, he
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
 
 set_option maxRecDepth 200000
 

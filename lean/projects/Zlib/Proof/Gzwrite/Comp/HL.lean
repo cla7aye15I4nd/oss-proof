@@ -16,7 +16,7 @@ import Zlib.Proof.Gzwrite.PendWire
 * `GzwCLExitHyp` — segments (e)+(f): the exit with `have == 0` and the `Z_FINISH` tail into `GzCompPostC`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- The fixed continuation of the loop. -/
 abbrev gzwCompK (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m0' : Mem) (os0' : OSState)

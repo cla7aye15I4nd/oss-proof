@@ -12,7 +12,7 @@ modularly over `FrozenDeflateExportSpecs` using functional VCGen (`vcFn`,
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-! ## 1. Common Types, Memory, and Framing Helpers -/
 

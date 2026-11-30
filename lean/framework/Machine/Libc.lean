@@ -1,4 +1,4 @@
-import C99.Mem
+import Machine.Mem
 
 /-!
 # Minimal Safety-Only Libc and Abstract POSIX Model (`C99.Libc`)
@@ -8,7 +8,7 @@ external call semantics (`ExtStep`) for memory libc and POSIX/stdio functions
 used by C programs. No mock filesystem or functional output equations are included.
 -/
 
-namespace C99
+namespace Machine
 
 /-- Runtime C values on LP64. -/
 inductive Val where
@@ -226,4 +226,4 @@ def ExtStep (fn : String) (args : List Val) (m : Mem) (os : OSState) : ExtOutcom
   | .ub => ¬ ∃ ret m' os', ExtOk fn args m os ret m' os'
 
 end Libc
-end C99
+end Machine

@@ -18,7 +18,7 @@ Sub-module architecture:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof.Math.Inftrees
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof.Math.Inftrees
 open Zlib.Proof.InftreesStage3
 
 /-! ## Section 1 — `inflate_fixed` Proof & `FrozenCallSpec` -/

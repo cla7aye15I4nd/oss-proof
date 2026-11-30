@@ -7,7 +7,7 @@ UINT_MAX)`), `gzww_large_b3` (`avail_in = n`, `ret = gz_comp(state, Z_NO_FLUSH)`
 `HB5 : GzwwLargeB5Hyp` (`n -= avail_in; x.pos += n; len -= n; if (ret == -1) { … }`). -/
 
 namespace Zlib.Proof.GzwriteWr
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
 
 /-- The remaining obligation of one large-write iteration, from the state after `ret = gz_comp(…)`. -/
 def GzwwLargeB5Hyp (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (contracts : ContractEnv)

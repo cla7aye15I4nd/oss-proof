@@ -30,8 +30,9 @@ make build && make check && make binary-equal
 ## Where things are
 
 ```
-lean/framework/C99/        the framework: C model, C-like language, contract vocabulary,
-                           proof framework, tooling
+lean/framework/Machine/    what programs run on: integers, memory, the OS and libc model
+lean/framework/C99/        the language: C syntax and semantics, C-like language, contracts
+lean/framework/VCGen/      the proof engine
 lean/projects/<Name>/      one verified library each
   Code/<file>.c.lean         its C files, same names, contracts written on the functions
   Contract.lean, Safety.lean what is proved about it

@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Look.OomPost
 /-! # `gz_look`: narrowed top-level spec with the allocation-failure path closed (`Zlib.Proof.GzreadLookTop5`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- Remaining `size = 0` obligation: the `inflateInit2` call after the buffers and `strm` fields are set. -/

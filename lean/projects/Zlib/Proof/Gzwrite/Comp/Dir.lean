@@ -7,7 +7,7 @@ The loop rule with measure `strm->avail_in` (audit item 19): proved for an abstr
 is a continuation hypothesis that must strictly decrease `avail_in`. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- The direct-loop measure: `strm->avail_in` of the state's `strm` register. -/

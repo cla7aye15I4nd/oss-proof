@@ -17,7 +17,7 @@ plus the emission / invariant glue).
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
 /-- Bytes of the state block the slow insert loop may change: `ins_h`, `strstart`, `prev_length`. -/

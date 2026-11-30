@@ -19,7 +19,7 @@ invariant does not carry; every other input of the post is derived in `hd_dict_p
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof
 
 /-- `case HEAD:` with every proved piece plugged in; open: `hgz`, `hset`. -/
 theorem vc_head_case_full {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}

@@ -5,7 +5,7 @@ import Zlib.Proof.Gzread.Look.VC.VC26
 direct = 0; return 0`) reduced to the `inflateReset` call obligation (`Zlib.Proof.GzreadLookTop10`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- `inflateReset(strm)` pre/post, then the three stores and `return 0` (returns go to `R`). -/

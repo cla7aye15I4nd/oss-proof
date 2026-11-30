@@ -10,7 +10,7 @@ handle with buffers, `next_in − in + avail_in ≤ size`, or `avail_in = 0` wit
 `gzwa_rest_comp`: `gz_comp` on a handle with buffers keeps it (input consumed from the front). -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 
 theorem gzwa_i64_ofNat_toInt {x : Nat} (hx : x < 2 ^ 63) : (Int64.ofNat x).toInt = (x : Int) := by
@@ -46,7 +46,7 @@ theorem gzwa_tight_of_rest {tP cX : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem
 end Zlib.Proof.GzwriteApi
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof Zlib.Proof.GzlibCore
   Zlib.Proof.GzwriteWr
 
 /-- `gz_comp` on a handle with buffers keeps the rest point (the input is consumed from the front). -/

@@ -9,7 +9,7 @@ are unchanged (`gzwa_inflate_congr_x` / `gzwa_gz_congr_x` handle the old buffer)
 survives a new `strerror` buffer because `strm.msg` of a read handle points to a block live in `m`. -/
 
 namespace Zlib.Proof.GzwriteApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 private theorem gzwa_preservesBlockMeta {m m' : Mem} {os os' : OSState}

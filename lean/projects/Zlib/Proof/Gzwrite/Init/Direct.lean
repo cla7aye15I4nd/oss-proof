@@ -8,7 +8,7 @@ write-mode invariant holds for `{gw with in? := some bid}` (the `size = 0 → si
 `gz_init` post follows. -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem gzInitDirectRet_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

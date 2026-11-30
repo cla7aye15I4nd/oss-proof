@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.VC.VC4
 (`Zlib.Proof.GzreadLookVC21`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 theorem coerceCallArgs_memcpy_look {m : Mem} (ob ib : BlockId) (io : Int64) (w : BitVec 32) (t1 t2 t3 : CTy) :

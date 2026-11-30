@@ -11,7 +11,7 @@ import Zlib.Proof.Deflate.Blocks.Slow.PrevLoop5b
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 private theorem dbL1_blk_of_read {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {v : Val}
     (h : Sem.readVal tags m b off (.int .u32) = some v) : ∃ blk, m.blocks b = some blk := by

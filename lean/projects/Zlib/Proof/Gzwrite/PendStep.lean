@@ -3,7 +3,7 @@ import Zlib.Proof.Gzwrite.PendInv
 /-! # `GzPendPt` / `GzPendHead` / `GzPendStep` from the pending-output invariant (`Zlib.Proof.GzwritePendStep`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- The `Z_ERRNO` exit of the pending-output loop. -/
 def GzPendErrExit (prog : Prog) (os0 : OSState) (c2 : CallContract) (kret : Val → Mem → OSState → Prop)

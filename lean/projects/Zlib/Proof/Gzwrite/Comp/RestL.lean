@@ -4,7 +4,7 @@ import Zlib.Proof.Gzwrite.Zero.Preds
 /-! # `gz_comp` keeps the write-handle rest point (`Zlib.Proof.GzwriteCompRestL`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzwrite Zlib.Proof.GzlibCore
 
 /-- `gz_comp` on a handle with buffers keeps the rest point (`GzCompPostC`; input consumed from the front). -/
 theorem gzw_compPostC_rest {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : InitLibzAllProps prog gEnv m0 os0)

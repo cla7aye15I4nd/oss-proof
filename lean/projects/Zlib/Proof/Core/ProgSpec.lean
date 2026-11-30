@@ -18,7 +18,7 @@ Defines:
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof Zlib.Spec
+open C99 Machine C99.Sem C99.Proof Zlib.Spec
 
 /-! ## 1. Read-Only Extension & `FramePreserved` / `NoHeapLeak` -/
 
@@ -494,7 +494,7 @@ theorem coerceCallArgs_produces_argsWellTyped {m : Mem} {ptys : List CTy}
 
 private theorem sizeofTy_pos_lt_of_simple (tags : TypeEnv) {ty : CTy}
     (hs : IsSimpleParamTy ty) :
-    max 1 (C99.sizeofTy tags ty) < C99.ptrDiffLimit ∧ 0 < max 1 (C99.alignofTy tags ty) := by
+    max 1 (C99.sizeofTy tags ty) < Machine.ptrDiffLimit ∧ 0 < max 1 (C99.alignofTy tags ty) := by
   rw [← sizeofTy_unqual, ← alignofTy_unqual]
   rcases isSimpleParamTy_iff.mp hs with ⟨k, hk⟩ | ⟨el, hel⟩
   · rw [hk, sizeofTy_int, alignofTy_int]

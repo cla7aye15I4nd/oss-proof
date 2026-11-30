@@ -11,7 +11,7 @@ stream.  `dap_to_contractSafe_inv` is `FrozenCallSpec.to_contractSafe_inv` passi
 
 namespace Zlib.Proof.DeflateApiParams
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
 private theorem dap_args_map_void_rev (args : List Val) :
     match args.reverse with

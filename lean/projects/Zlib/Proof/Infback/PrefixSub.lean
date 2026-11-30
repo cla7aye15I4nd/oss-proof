@@ -11,7 +11,7 @@ and Loop 8 with `SlotUnchanged` (`p_stage3_loop8`).
 
 namespace Zlib.Proof.Infback
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof
 open Zlib.Proof.Math.Inftrees Zlib.Proof.InftreesStage3
 
 local macro "vc_tstep" : tactic => `(tactic| (

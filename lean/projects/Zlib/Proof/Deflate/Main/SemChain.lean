@@ -12,7 +12,7 @@ replaced by the operational one (`dmSemL_ifjoin`, `dmSemL_append`, `dmSemL_mono`
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate Zlib.Proof.DeflateMain
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof.DeflateMain
 
 set_option maxRecDepth 200000
 set_option maxHeartbeats 1600000

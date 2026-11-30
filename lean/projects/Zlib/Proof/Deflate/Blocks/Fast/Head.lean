@@ -15,7 +15,7 @@ neither `DeflateFastPre2` (for `lookahead < 3`) nor the frozen `fill_window` pos
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 def FastHeadBound (tags : TypeEnv) (m : Mem) (dw : DeflateWitness) : Prop :=
   ∀ ss look hsize,

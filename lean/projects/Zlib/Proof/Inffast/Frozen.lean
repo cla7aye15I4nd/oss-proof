@@ -11,7 +11,7 @@ of `Inffast.lean` while proving other modules.
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec
 
 /-- Concrete `InffastFrozenSpecs` instance instantiated from `Zlib.Proof.Inffast`. -/
 noncomputable def inffastFrozenSpecs {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -17,7 +17,7 @@ Proof map: stages (i)-(ii) (`TreesFlushBlockPro*`, `BT*`, `BL*`, `Opt*`), the `l
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof
 
 /-- **`_tr_flush_block`.** The only remaining hypothesis is `HdrSmallObl`. -/
 noncomputable def trFlushBlockSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

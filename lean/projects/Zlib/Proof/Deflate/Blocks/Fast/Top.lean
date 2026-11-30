@@ -8,7 +8,7 @@ import Zlib.Proof.Deflate.Blocks.Fast.Tail
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
 
 /-- `deflate_fast` with the concrete insert-loop annotation; remaining: M17 (`prev_length < 3`),
 M18 (byte frame of `longest_match`), the mid-loop `HWOk2`, the insert-loop entry frame and glue,

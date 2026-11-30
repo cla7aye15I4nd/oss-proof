@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Look.AllocC
 /-! # `gz_look` init join: auxiliary memory facts (`Zlib.Proof.GzreadLookInitAux`) -/
 
 namespace Zlib.Proof.Gzread
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- A block-local byte-range change, viewed as a `MemMutRange` into an intermediate memory. -/

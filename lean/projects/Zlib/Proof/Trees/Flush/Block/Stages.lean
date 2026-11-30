@@ -13,7 +13,7 @@ leaving the tail `init_block(s); if (last) bi_windup(s);` (stage vi; `tfbTail`).
 
 namespace Zlib.Proof.TreesFlushBlock
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Trees Zlib.Proof Zlib.Proof.TreesCore
 
 def tfbIf0 : AnnStmt :=
   match tfbRest with

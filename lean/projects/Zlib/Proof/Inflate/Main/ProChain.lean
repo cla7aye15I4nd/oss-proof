@@ -9,7 +9,7 @@ from the post-declaration registers to `mkIfRegs ctx (ifRvE ctx nho bits0)` with
 
 namespace Zlib.Proof.InflateMain
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InfbackInit
 open Zlib.Proof.Infback (ModeW IbStkBlk)
 
 theorem ifh_nat_rv {tags : TypeEnv} {m : Mem} {p : Val} {tag fld : String} {b : BlockId} {off : Int64}

@@ -9,7 +9,7 @@ preserving `RootSlotExact`, `SubSlotExact`, and `SubtableBitsPrefix` across Loop
 
 namespace Zlib.Proof.Infback
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof
 open Zlib.Proof.Math.Inftrees Zlib.Proof.InftreesStage3
 
 local macro "vc_split" : tactic => `(tactic| (

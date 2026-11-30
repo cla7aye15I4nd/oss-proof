@@ -13,7 +13,7 @@ annotated body `inflateTableAnn`, and C99 arithmetic/pointer helpers shared by
 
 namespace Zlib.Proof
 
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof.Math.Inftrees
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inftrees Zlib.Proof.Math.Inftrees
 
 theorem localEffect_to_framePreserved {m m' : Mem} {os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb : BlockId → Prop} {allowed : BlockSet}

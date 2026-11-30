@@ -3,7 +3,7 @@ import Zlib.Proof.Gzread.Load.Post11
 /-! # `gz_load` obligation `eof` (`Zlib.Proof.GzreadLoadPost12`) -/
 
 namespace Zlib.Proof
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof.GzlibCore
 set_option maxRecDepth 200000
 
 /-- A `read` that left the buffer block unchanged only changed `errno` and the read budget. -/

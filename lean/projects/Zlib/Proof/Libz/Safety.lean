@@ -16,7 +16,7 @@ with invariant `ZlibInv`, assuming only producers of the five still-uninhabited 
 
 namespace Zlib.Proof.LibzSafety
 
-open C99 C99.Sem Zlib.Spec Zlib.Proof
+open C99 Machine C99.Sem Zlib.Spec Zlib.Proof
 
 /-- The per-call client obligation of `Goal.libz_safety`. -/
 abbrev UserCallbacksCb (prog : Prog) (m0 : Mem) (userWrite userIn : BlockSet) (userExt : ExtHandler) :

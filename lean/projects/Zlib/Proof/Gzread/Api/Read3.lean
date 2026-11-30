@@ -4,7 +4,7 @@ import Zlib.Proof.Gzread.Api.Read2
 /-! # `gzread` tail: `if ((int)len < 0) …; len = (unsigned)gz_read(state, buf, len);` (`Zlib.Proof.GzreadApiRead3`) -/
 
 namespace Zlib.Proof.GzreadApi
-open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
+open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Gzread Zlib.Proof Zlib.Proof.GzlibCore Zlib.Proof.GzreadRd
   Zlib.Proof.GzreadPub
 set_option maxRecDepth 200000
 
