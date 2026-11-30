@@ -33,7 +33,7 @@ projects  code, contract, statement | proof          the left half never sees an
 
 Engines are interchangeable because of two things, not because of folders alone: statements never mention an engine, and every engine imports and exports function results in one engine-neutral form (a pre/postcondition pair over `WPTerm`), so a function proved with one engine can call a function proved with another. The first is enforced today. The second is feature 5 below.
 
-These are libraries of their own today: `Machine`, `C99` (language, contract vocabulary, front end and lemmas) and `VCGen`. An extended C language (section 4) is a new library on the same `Machine`.
+These are libraries of their own today: `Machine`, `C99` (language, contract vocabulary, front end and lemmas) and `VCGen`.
 
 Left open on purpose, because changing them later is cheap (no proof imports them): the configuration schema, the commands of the project tools, `C99.Tool`, the Makefile, the patch format.
 
@@ -53,7 +53,7 @@ zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_
 | 8 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component": the statement template for any library; libpsl's and the example's `Safety.lean` are near copies today. | the example, with a small object that has state across calls | not started |
 | 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs. | regenerate libpsl's file and compare with the hand translation | not started |
 | 10 | **x86-64 assembly** as a second language on `Machine`, next to `C99`. | needs a project with assembly | not planned yet |
-| 11 | **More of C** (`_Bool`, bit-fields, `offsetof`, alignment attributes, tentative definitions). | needs a project that uses them; then section 4 | not planned yet |
+| 11 | **More of C** (`_Bool`, bit-fields, `offsetof`, alignment attributes, tentative definitions). | needs a project that uses them | not planned yet; how the model is extended is decided then |
 
 Decided for 11 already: a right shift of a negative signed value stays an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it), although the draft rejects it.
 
@@ -85,7 +85,3 @@ A library is proved file by file. A file is done when it is translated, its obje
 Order: finish libpsl's file first, since it is the test bed for the features of section 2. Then the first files that need nothing new, smallest first (curl's `nonblock.c`, libidn2's `free.c`, the four `version.c` files once checked), so that every library has a pin, a proved file and a row in the README. Then by need: each feature that touches the model or adds a language is brought in for the first file that requires it, and files are taken in the order their callers need them, bottom up.
 
 What a whole library needs beyond its files: the statement template for state across calls (feature 8), so that one library's theorem can be used by the next; contracts for the functions it calls in other libraries; and, where the build has several configurations, one translation and proof per configuration (feature 2). Code loaded at run time (`dlopen` in OpenSSL providers, SASL, Kerberos plugins) is an open design question taken up when the first such library is reached.
-
-## 4. Changing the C model
-
-The model is what every theorem is about, so feature 11 does not edit `C99` in place. The extended language is a new library next to `C99`, on the same `Machine`: it only adds constructs, what exists keeps its behaviour, and layouts of structs without bit-fields are proved unchanged. zlib is re-checked on it, and when that passes the old library is removed. Until then every existing proof keeps passing on the library it was written for.
