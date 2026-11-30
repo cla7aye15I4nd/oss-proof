@@ -17,10 +17,6 @@ name = "VCGen"
 srcDir = "framework"
 
 [[lean_lib]]
-name = "Zlib"
-srcDir = "projects"
-
-[[lean_lib]]
 name = "Example"
 srcDir = "projects"
 
@@ -28,12 +24,11 @@ srcDir = "projects"
 name = "Libpsl"
 srcDir = "projects"
 
-# One tool per project: `lake exe zlib emit <dir>`, `check-tcb`, …
-[[lean_exe]]
-name = "zlib"
-root = "Zlib.Tool"
+[[lean_lib]]
+name = "Zlib"
 srcDir = "projects"
 
+# One tool per project: `lake exe zlib emit <dir>`, `check-tcb`, …
 [[lean_exe]]
 name = "example"
 root = "Example.Tool"
@@ -42,6 +37,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "libpsl"
 root = "Libpsl.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "zlib"
+root = "Zlib.Tool"
 srcDir = "projects"
 
 # Every pinned version. Read by scripts/verify.sh.
@@ -55,12 +55,12 @@ clang-standard = "gnu17"
 
 # Libraries: what the proofs are about, one table per upstream. `patch` is applied after fetching;
 # `files` is the part of the library a project covers (all of it when absent).
-[upstream.zlib]
-url = "https://github.com/madler/zlib.git"
-commit = "617e19a81f38c15ff04de9f86882f42ad8a8ffd1"
-patch = "patches/zlib.patch"
-
 [upstream.libpsl]
 url = "https://github.com/rockdaboot/libpsl.git"
 commit = "88331dae18f1824ab033f7e77880cf65814fc21a"
 files = ["src/lookup_string_in_fixed_set.c"]
+
+[upstream.zlib]
+url = "https://github.com/madler/zlib.git"
+commit = "617e19a81f38c15ff04de9f86882f42ad8a8ffd1"
+patch = "patches/zlib.patch"

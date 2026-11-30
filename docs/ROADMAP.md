@@ -1,6 +1,6 @@
 # Roadmap
 
-This repository started as the zlib proof. An earlier draft (`oss-proof-draft`) explored a broader design on a different C model: more of C, a C-to-Lean translator, composition across libraries, an x86-64 assembly model, but no library proved end to end. Its features move here one at a time, each validated on what is already proved here (zlib and the example). Its projects are not moved.
+This repository started as the zlib proof. An earlier draft (`oss-proof-draft`) explored a broader design on a different C model: more of C, a C-to-Lean translator, composition across libraries, an x86-64 assembly model, but no library proved end to end. Its features move here one at a time. Every library it lists is to be proved here (section 3); its translations and proofs are not copied, they are redone on this framework, which may use a better proof engine than the draft had.
 
 **The rule.** Something enters `main` only when `make build`, `make check`, `make check-external` and `make binary-equal` still pass, zlib's theorem included. Nothing unproved, unchecked or unused comes along "for later".
 
@@ -33,7 +33,7 @@ projects  code, contract, statement | proof          the left half never sees an
 
 Engines are interchangeable because of two things, not because of folders alone: statements never mention an engine, and every engine imports and exports function results in one engine-neutral form (a pre/postcondition pair over `WPTerm`), so a function proved with one engine can call a function proved with another. The first is enforced today. The second is feature 5 below.
 
-These are libraries of their own today: `Machine`, `C99` (language, contract vocabulary, front end and lemmas) and `VCGen`. A model generation that changes only the language (section 3) keeps `Machine` and shares it with the old one.
+These are libraries of their own today: `Machine`, `C99` (language, contract vocabulary, front end and lemmas) and `VCGen`. A model generation that changes only the language (section 4) keeps `Machine` and shares it with the old one.
 
 Left open on purpose, because changing them later is cheap (no proof imports them): the configuration schema, the commands of the project tools, `C99.Tool`, the Makefile, the patch format.
 
@@ -53,13 +53,40 @@ zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_
 | 8 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component": the statement template for any library; libpsl's and the example's `Safety.lean` are near copies today. | the example, with a small object that has state across calls | not started |
 | 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs. | regenerate libpsl's file and compare with the hand translation | not started |
 | 10 | **x86-64 assembly** as a second language on `Machine`, next to `C99`. | needs a project with assembly | not planned yet |
-| 11 | **More of C** (`_Bool`, bit-fields, `offsetof`, alignment attributes, tentative definitions). | needs a project that uses them; then section 3 | not planned yet |
+| 11 | **More of C** (`_Bool`, bit-fields, `offsetof`, alignment attributes, tentative definitions). | needs a project that uses them; then section 4 | not planned yet |
 
 Decided for 11 already: a right shift of a negative signed value stays an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it), although the draft rejects it.
 
-Not taken from the draft: its project skeletons, the translations of zlib's `contrib/`, `test/` and `examples/`, the agent work queue, and the Debian curl integration target.
+Not taken from the draft: its translations and proofs, zlib's `contrib/`, `test/` and `examples/`, and the agent work queue.
 
-## 3. Changing the C model
+## 3. The libraries
+
+The goal is every library a Debian `curl` executes, proved on this framework: curl itself and the libraries below. They are the draft's list; the pinned commits are the draft's.
+
+A library is proved file by file. A file is done when it is translated, its objects are byte-identical, its functions have contracts, and the library's statement is proved for it; the README says for each library how many of its files that is. A library is done when that is all the files of the configuration that ships.
+
+| Library | Role in curl | Here today | First file | Needs first |
+| --- | --- | --- | --- | --- |
+| brotli | HTTP content decoding | not started | `c/common/platform.c` | to be checked |
+| curl | the tool and libcurl | not started | `lib/curlx/nonblock.c` (one function, `fcntl`) | nothing new expected |
+| krb5 | GSSAPI, Kerberos | not started | `src/util/et/et_name.c` | to be checked |
+| libidn2 | internationalised domain names | not started | `lib/free.c`, then `lib/bidi.c` | `bidi.c`: `_Bool` (feature 11) |
+| libpsl | public suffix list | 1 file translated, proof in progress | `src/lookup_string_in_fixed_set.c` | a strict-C17 fix (feature 6) |
+| libssh2 | SCP, SFTP | not started | `src/version.c` | to be checked |
+| nghttp2 | HTTP/2 | not started | `lib/nghttp2_version.c` | to be checked |
+| nghttp3 | HTTP/3 | not started | `lib/nghttp3_version.c` | to be checked |
+| ngtcp2 | QUIC | not started | `lib/ngtcp2_version.c` | to be checked |
+| OpenLDAP | LDAP | not started | `libraries/libldap/threads.c` | to be checked |
+| OpenSSL | TLS and cryptography, C and assembly | not started | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
+| rtmpdump | RTMP | not started | `librtmp/log.c` | bit-fields, stdio in the libc model (feature 11) |
+| zlib | DEFLATE | **proved**: the 15 files of the static library | | |
+| zstd | HTTP content decoding, C and assembly | not started | `lib/common/zstd_common.c` | to be checked |
+
+Order: finish libpsl's file first, since it is the test bed for the features of section 2. Then the first files that need nothing new, smallest first (curl's `nonblock.c`, libidn2's `free.c`, the four `version.c` files once checked), so that every library has a pin, a proved file and a row in the README. Then by need: each feature that touches the model or adds a language is brought in for the first file that requires it, and files are taken in the order their callers need them, bottom up.
+
+What a whole library needs beyond its files: the statement template for state across calls (feature 8), so that one library's theorem can be used by the next; contracts for the functions it calls in other libraries; and, where the build has several configurations, one translation and proof per configuration (feature 2). Dynamic loading (`dlopen` in OpenSSL providers, SASL, Kerberos plugins) is an open design question taken up when the first such library is reached.
+
+## 4. Changing the C model
 
 The model is what every theorem is about, so feature 11 is done as a new generation next to the old one, not in place:
 

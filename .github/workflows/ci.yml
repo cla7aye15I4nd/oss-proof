@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Zlib, Example, Libpsl]
+        project: [Example, Libpsl, Zlib]
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Zlib, Example, Libpsl]
+        project: [Example, Libpsl, Zlib]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
