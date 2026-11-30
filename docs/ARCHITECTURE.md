@@ -1,6 +1,6 @@
 # How it works
 
-Two layers. `lean/framework/C99` is a library for verifying C code and knows nothing about zlib. `lean/projects/` holds what is verified with it: zlib, and a two-function example that doubles as a template.
+Two layers. `lean/framework/C99` is a library for verifying C code and knows nothing about any project. `lean/projects/` holds what is verified with it: zlib, and a two-function example that doubles as a template.
 
 One source, two readings. A C file is written once, in a C-like language embedded in Lean. That text is read both as a program with a formal semantics (what the proof is about) and as C to print and compile (what is compared with the original's binaries).
 

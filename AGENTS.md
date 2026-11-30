@@ -1,6 +1,8 @@
-# Working in zlib-lean
+# Working in oss-proof
 
-The scope is **memory safety** of the patched zlib build identified in [`lakefile.toml`](lakefile.toml) (`[pins]`), authored directly in a C-like Lean 4 DSL ([`lean/framework/C99/DSL/`](lean/framework/C99/DSL)) whose C emission matches all 15 patched zlib `.o` objects and `libz.a` byte for byte. The goal [`Zlib.Spec.Goal.libz_safety`](lean/projects/Zlib/Safety.lean#L156) is proved as [`Zlib.Proof.LibzAsm.libz_safety`](lean/projects/Zlib/Proof/Libz/FinalTheorem.lean) with no hypotheses; every change must keep it that way. Do **not** add differential test harnesses or mock filesystems; byte-for-byte binary equality replaces differential testing.
+The scope is **memory safety** of pinned open-source C libraries, each authored directly in a C-like Lean 4 DSL ([`lean/framework/C99/DSL/`](lean/framework/C99/DSL)) whose C emission matches the library's own object files byte for byte. The first library is the patched zlib build identified in [`lakefile.toml`](lakefile.toml) (`[pins]`): all 15 `.o` objects and `libz.a` match, and the goal [`Zlib.Spec.Goal.libz_safety`](lean/projects/Zlib/Safety.lean#L156) is proved as [`Zlib.Proof.LibzAsm.libz_safety`](lean/projects/Zlib/Proof/Libz/FinalTheorem.lean) with no hypotheses; every change must keep it that way. Do **not** add differential test harnesses or mock filesystems; byte-for-byte binary equality replaces differential testing.
+
+Work from the earlier draft is brought in step by step, in the order and under the acceptance checks of [`docs/ROADMAP.md`](docs/ROADMAP.md). Nothing enters `main` unless every gate below still passes; nothing unproved, unchecked or unused is brought along "for later".
 
 ## Layout
 

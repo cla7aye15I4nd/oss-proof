@@ -1,10 +1,17 @@
-# zlib-lean
+# oss-proof
 
-A machine-checked proof that zlib is memory safe, about the code that actually ships.
+Machine-checked proofs that open-source C libraries are memory safe, about the code that actually ships.
 
-zlib's 15 C files are rewritten in a C-like language embedded in Lean 4. From that one source we get two things: C code that compiles to object files **byte-for-byte identical** to zlib's own, and a mathematical model of the program, about which the safety theorem is proved.
+A library's C files are rewritten in a C-like language embedded in Lean 4. From that one source we get two things: C code that compiles to object files **byte-for-byte identical** to the library's own, and a mathematical model of the program, about which the safety theorem is proved.
 
-## The result
+| Library | Status |
+| --- | --- |
+| [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions of `zlib.h` |
+| [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
+
+What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## The zlib result
 
 ```lean
 theorem Zlib.Proof.LibzAsm.libz_safety : Zlib.Spec.Goal.libz_safety
@@ -27,7 +34,7 @@ The proof has no `sorry` and no extra axioms. It is checked by the Lean kernel a
 You need Git, Make, Clang and [elan](https://github.com/leanprover/elan) (which installs the Lean version in [lean-toolchain](lean-toolchain)).
 
 ```sh
-git clone https://github.com/cla7aye15I4nd/zlib-lean && cd zlib-lean
+git clone https://github.com/cla7aye15I4nd/oss-proof && cd oss-proof
 make build && make check && make binary-equal
 ```
 
@@ -76,14 +83,14 @@ lakefile.toml                   build configuration and every pinned version ([p
 patches/zlib.patch              the one patch applied to upstream zlib
 lean/Main.lean                  the lean2c tool (prints the C, runs the audits): a list of projects
 scripts/verify.sh               fetches and patches zlib, compares binaries, runs con-leche
-docs/                           SAFETY.md (what is trusted), ARCHITECTURE.md (how it works)
+docs/                           SAFETY.md (what is trusted), ARCHITECTURE.md (how it works), ROADMAP.md
 ```
 
 ## Verifying another library
 
-`lean/framework/C99` is a library and knows nothing about zlib: the C model, the C-like language, the contract vocabulary, the proof framework and the tooling. zlib is one project built on it, under `lean/projects/`.
+`lean/framework/C99` is a library and knows nothing about any project: the C model, the C-like language, the contract vocabulary, the proof framework and the tooling. Each verified library is a project built on it, under `lean/projects/`.
 
-The other project there is [Example](lean/projects/Example.lean): a two-function C file with contracts, a 50-line statement and a 370-line proof, importing nothing from zlib. It is the template for a new project, and every check above runs on it too. Steps: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#6-adding-a-project). Another repository can also depend on this one with Lake and import `C99.DSL`, `C99.Spec`, `C99.Proof` and `C99.Tool`.
+[Example](lean/projects/Example.lean) is the smallest one: a two-function C file with contracts, a 50-line statement and a 370-line proof. It is the template for a new project, and every check above runs on it too. Steps: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#6-adding-a-project). Another repository can also depend on this one with Lake and import `C99.DSL`, `C99.Spec`, `C99.Proof` and `C99.Tool`.
 
 ## What you have to trust
 

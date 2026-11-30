@@ -29,7 +29,7 @@ import Zlib.Proof.Libz.AsmGz
 import Zlib.Proof.Libz.AsmGz2
 
 /-!
-# Top-Level Safety Proof Entrypoint for `zlib-lean` (`Zlib.Proof`)
+# Top-Level Safety Proof Entrypoint for zlib (`Zlib.Proof`)
 
 Aggregates the Wave 1 safety proofs (`Zutil`, `CompressBound`, `Adler32`,
 `Crc32Combine`, `Crc32`), Phase 0 allocator/lookup infrastructure (`ProgLookupAll`,
