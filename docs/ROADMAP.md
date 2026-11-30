@@ -33,7 +33,7 @@ projects  code, contract, statement | proof          the left half never sees an
 
 Engines are interchangeable because of two things, not because of folders alone: statements never mention an engine, and every engine imports and exports function results in one engine-neutral form (a pre/postcondition pair over `WPTerm`), so a function proved with one engine can call a function proved with another. The first is enforced today. The second is feature 5 below.
 
-These are libraries of their own today: `Machine`, `C99` (language, contract vocabulary, front end and lemmas) and `VCGen`. A model generation that changes only the language (section 4) keeps `Machine` and shares it with the old one.
+These are libraries of their own today: `Machine`, `C99` (language, contract vocabulary, front end and lemmas) and `VCGen`. An extended C language (section 4) is a new library on the same `Machine`.
 
 Left open on purpose, because changing them later is cheap (no proof imports them): the configuration schema, the commands of the project tools, `C99.Tool`, the Makefile, the patch format.
 
@@ -57,18 +57,18 @@ zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_
 
 Decided for 11 already: a right shift of a negative signed value stays an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it), although the draft rejects it.
 
-Not taken from the draft: its translations and proofs, zlib's `contrib/`, `test/` and `examples/`, and the agent work queue.
+Not taken from the draft: its translations and proofs, which are redone here, and the agent work queue.
 
 ## 3. The libraries
 
-The goal is every library a Debian `curl` executes, proved on this framework: curl itself and the libraries below. They are the draft's list; the pinned commits are the draft's.
+The goal is each of these libraries proved in full: every source file of the project, not only the part that some program happens to use. They are the draft's list, with the draft's pinned commits; curl is one of them, not the reason for the others.
 
-A library is proved file by file. A file is done when it is translated, its objects are byte-identical, its functions have contracts, and the library's statement is proved for it; the README says for each library how many of its files that is. A library is done when that is all the files of the configuration that ships.
+A library is proved file by file. A file is done when it is translated, its objects are byte-identical, its functions have contracts, and the library's statement is proved for it; the README says for each library how many of its files that is. A library is done when that is every file of the project, in each configuration it is built in.
 
-| Library | Role in curl | Here today | First file | Needs first |
+| Library | What it is | Here today | First file | Needs first |
 | --- | --- | --- | --- | --- |
 | brotli | HTTP content decoding | not started | `c/common/platform.c` | to be checked |
-| curl | the tool and libcurl | not started | `lib/curlx/nonblock.c` (one function, `fcntl`) | nothing new expected |
+| curl | URL transfers: the tool and libcurl | not started | `lib/curlx/nonblock.c` (one function, `fcntl`) | nothing new expected |
 | krb5 | GSSAPI, Kerberos | not started | `src/util/et/et_name.c` | to be checked |
 | libidn2 | internationalised domain names | not started | `lib/free.c`, then `lib/bidi.c` | `bidi.c`: `_Bool` (feature 11) |
 | libpsl | public suffix list | 1 file translated, proof in progress | `src/lookup_string_in_fixed_set.c` | a strict-C17 fix (feature 6) |
@@ -79,19 +79,13 @@ A library is proved file by file. A file is done when it is translated, its obje
 | OpenLDAP | LDAP | not started | `libraries/libldap/threads.c` | to be checked |
 | OpenSSL | TLS and cryptography, C and assembly | not started | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
 | rtmpdump | RTMP | not started | `librtmp/log.c` | bit-fields, stdio in the libc model (feature 11) |
-| zlib | DEFLATE | **proved**: the 15 files of the static library | | |
+| zlib | DEFLATE compression | the 15 files of the static library **proved**; `contrib/`, the tests and the examples not started | | `contrib/`: assembly (feature 10) for part of it |
 | zstd | HTTP content decoding, C and assembly | not started | `lib/common/zstd_common.c` | to be checked |
 
 Order: finish libpsl's file first, since it is the test bed for the features of section 2. Then the first files that need nothing new, smallest first (curl's `nonblock.c`, libidn2's `free.c`, the four `version.c` files once checked), so that every library has a pin, a proved file and a row in the README. Then by need: each feature that touches the model or adds a language is brought in for the first file that requires it, and files are taken in the order their callers need them, bottom up.
 
-What a whole library needs beyond its files: the statement template for state across calls (feature 8), so that one library's theorem can be used by the next; contracts for the functions it calls in other libraries; and, where the build has several configurations, one translation and proof per configuration (feature 2). Dynamic loading (`dlopen` in OpenSSL providers, SASL, Kerberos plugins) is an open design question taken up when the first such library is reached.
+What a whole library needs beyond its files: the statement template for state across calls (feature 8), so that one library's theorem can be used by the next; contracts for the functions it calls in other libraries; and, where the build has several configurations, one translation and proof per configuration (feature 2). Code loaded at run time (`dlopen` in OpenSSL providers, SASL, Kerberos plugins) is an open design question taken up when the first such library is reached.
 
 ## 4. Changing the C model
 
-The model is what every theorem is about, so feature 11 is done as a new generation next to the old one, not in place:
-
-1. The current tree moves to `lean/v1/`, unchanged and still passing every check.
-2. The extended model is built in `lean/v2/`. It only adds constructs; what exists keeps its behaviour, and layouts of structs without bit-fields are proved unchanged.
-3. zlib is re-checked on `v2`. When it passes, `v1` is deleted.
-
-The version directories are scaffolding for the transition, not a permanent structure.
+The model is what every theorem is about, so feature 11 does not edit `C99` in place. The extended language is a new library next to `C99`, on the same `Machine`: it only adds constructs, what exists keeps its behaviour, and layouts of structs without bit-fields are proved unchanged. zlib is re-checked on it, and when that passes the old library is removed. Until then every existing proof keeps passing on the library it was written for.
