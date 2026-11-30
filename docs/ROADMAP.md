@@ -17,7 +17,7 @@ This repository started as the zlib proof. An earlier draft (`oss-proof-draft`) 
 Open questions, to be answered by trying them on one zlib function before any larger move:
 
 - **The draft's proof automation** (a Hoare-style layer over the semantics). Worth porting only if it makes a real proof here clearly shorter.
-- **zlib under strict C17**, with no pointer exception and a source patch for the three places that need one today ([SAFETY.md](SAFETY.md#3-manual-undefined-behavior-exceptions)). Depends on how deeply the existing proof relies on the configuration.
+- **zlib under strict C17.** Today the zlib theorem allows `p + 0` on a null, uninitialised or stale pointer and `NULL - NULL`, at any site; three such sites are known ([SAFETY.md](SAFETY.md#3-manual-undefined-behavior-exceptions)), and that list is not proved complete. The way to close this: guard the known sites in the source (`if (n) p += n;`, one line each, in the patch), turn the two flags off, and re-check the whole proof. Each proof that fails names a site nobody listed. The third flag (reading uninitialised `unsigned short` entries in `slide_hash`) is a separate question: for heap memory this is an unspecified value in C17, not undefined behaviour, so it may stay. Cost unknown until tried: it depends on how many proofs used the permissive rule where a strict argument existed.
 
 ## Changing the C model
 
