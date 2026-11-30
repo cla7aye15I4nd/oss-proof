@@ -16,17 +16,17 @@ namespace Zlib.Proof
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 open Zlib.Proof.TreesCore Zlib.Proof.TreesBuild Zlib.Proof.TreesTallyDetect
 
-private theorem dbS2h_room {sn se : Nat} (h1 : sn % 3 = 0) (h2 : se % 3 = 0) (h3 : sn + 3 ≤ se)
+theorem dbS2h_room {sn se : Nat} (h1 : sn % 3 = 0) (h2 : se % 3 = 0) (h3 : sn + 3 ≤ se)
     (h4 : sn + 3 ≠ se) : sn + 6 ≤ se := by omega
 
-private theorem dbS2h_rf_u32 {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) {x : Option Val}
+theorem dbS2h_rf_u32 {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) {x : Option Val}
     (h1 : x = some (.int .u32 (BitVec.ofNat 32 a))) (h2 : x = some (.int .u32 (BitVec.ofNat 32 b))) : a = b := by
   rw [h1] at h2
   have h3 := congrArg BitVec.toNat (eq_of_heq (Val.int.inj (Option.some.inj h2)).2)
   rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at h3
   exact h3
 
-private theorem dbS2h_rv_of_nat {tags : TypeEnv} {m : Mem} {b : BlockId} (hok : StructLayoutOK tags internalStateSchema)
+theorem dbS2h_rv_of_nat {tags : TypeEnv} {m : Mem} {b : BlockId} (hok : StructLayoutOK tags internalStateSchema)
     {fld : String} {off n : Nat} (hf : internalStateSchema.field? fld = some ⟨fld, off, .typedef "uInt" (.int .u32), 4, 4⟩)
     (hrn : readNatField? tags m (.ptr b 0) "internal_state" fld = some n) :
     n < 2 ^ 32 ∧ Sem.readVal tags m b (Int64.ofNat off) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 n)) := by
@@ -34,7 +34,7 @@ private theorem dbS2h_rv_of_nat {tags : TypeEnv} {m : Mem} {b : BlockId} (hok : 
   refine ⟨h1, ?_⟩
   simpa [Sem.readVal, CTy.unqual, TreesBuild.int64_ofInt_natCast_b] using h2
 
-private theorem dbS2h_u32 {tags : TypeEnv} {m : Mem} {b : BlockId} (hok : StructLayoutOK tags internalStateSchema)
+theorem dbS2h_u32 {tags : TypeEnv} {m : Mem} {b : BlockId} (hok : StructLayoutOK tags internalStateSchema)
     {fld : String} {off n : Nat} (hf : internalStateSchema.field? fld = some ⟨fld, off, .typedef "uInt" (.int .u32), 4, 4⟩)
     (hrv : Sem.readVal tags m b (Int64.ofNat off) (.int .u32) = some (.int .u32 (BitVec.ofNat 32 n)))
     (hn : n < 2 ^ 32) : readNatField? tags m (.ptr b 0) "internal_state" fld = some n :=
