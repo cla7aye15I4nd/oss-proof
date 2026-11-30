@@ -1034,8 +1034,9 @@ theorem stage0_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (by rw [ptrDiffLimit_val]; decide) (by decide) hbaO
   rw [vcDeclList_nil_mk]; dsimp only [contPost_normal_mk]
   -- [20..23] static decls `lbase`, `lext`, `dbase`, `dext`
-  simp only [vcStmtListGen_cons_mk, vcStmtGen_decl_mk, vcDeclList_static_mk,
-    vcDeclList_nil_mk]
+  iterate 4 (rw [vcStmtListGen_cons_mk, vcStmtGen_decl_mk, vcDeclList_static_mk,
+    vcDeclList_nil_mk]; dsimp only [contPost_normal_mk])
+  rw [vcStmtListGen_cons_mk]
   -- Build `fr : TableFrame ctx`
   have hnb1 : m1.nextBlock = hereBid + 1 := allocAt_nextBlock ..
   have hnb2 : m2.nextBlock = countBid + 1 := allocAt_nextBlock ..
