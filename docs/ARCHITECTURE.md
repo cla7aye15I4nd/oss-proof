@@ -82,7 +82,7 @@ c_fn int ZEXPORT inflateEnd(z_streamp strm)
 - **One chain per function** (`Inflate/`, `Infback/`, `Inftrees/`, `Inffast/`, `Deflate/`, `Trees/`, `Gzread/`, `Gzwrite/`, `Gzlib/`, …): each proves its function against its pre/post pair, assuming the pairs of its callees. `Math/` holds the arithmetic behind buffer bounds (Huffman code lengths, header sizes).
 - **Assembly** ([`Libz/`](../lean/projects/Zlib/Proof/Libz/FinalTheorem.lean)): the per-function results are combined into the goal. [`FinalLedger.lean`](../lean/projects/Zlib/Proof/Libz/FinalLedger.lean) and the `Asm*.lean` files hold one checked line per public function; [`FinalTheorem.lean`](../lean/projects/Zlib/Proof/Libz/FinalTheorem.lean) is the result.
 
-Known debt: zlib's proof predates [`VCGen/Call.lean`](../lean/framework/VCGen/Call.lean) and carries its own, zlib-specific version of that bridge in [`Core/ProgSpec.lean`](../lean/projects/Zlib/Proof/Core/ProgSpec.lean) and [`Core/VCGenBridge.lean`](../lean/projects/Zlib/Proof/Core/VCGenBridge.lean).
+Known debt: zlib's proof carries its own, zlib-specific version of the bridge in [`VCGen/Call.lean`](../lean/framework/VCGen/Call.lean), in [`Core/ProgSpec.lean`](../lean/projects/Zlib/Proof/Core/ProgSpec.lean) and [`Core/VCGenBridge.lean`](../lean/projects/Zlib/Proof/Core/VCGenBridge.lean).
 
 ## 4. The example
 

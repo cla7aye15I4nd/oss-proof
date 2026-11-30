@@ -2,7 +2,7 @@
 
 The scope is **memory safety** of pinned open-source C libraries, each authored directly in a C-like Lean 4 DSL ([`lean/framework/C99/DSL/`](lean/framework/C99/DSL)) whose C emission matches the library's own object files byte for byte. The first library is the patched zlib build identified in [`lakefile.toml`](lakefile.toml) (`[upstream.zlib]`): all 15 `.o` objects and `libz.a` match, and the goal [`Zlib.Spec.Goal.libz_safety`](lean/projects/Zlib/Safety.lean#L156) is proved as [`Zlib.Proof.LibzAsm.libz_safety`](lean/projects/Zlib/Proof/Libz/FinalTheorem.lean) with no hypotheses; every change must keep it that way. Do **not** add differential test harnesses or mock filesystems; byte-for-byte binary equality replaces differential testing.
 
-Work from the earlier draft is brought in step by step, in the order and under the acceptance checks of [`docs/ROADMAP.md`](docs/ROADMAP.md). Nothing enters `main` unless every gate below still passes. A project may be on `main` before it is proved, but only labelled so: its audit fails saying nothing is proved, and the README lists it as translated, never as proved.
+New libraries and framework features come in the order and under the acceptance checks of [`docs/ROADMAP.md`](docs/ROADMAP.md). Nothing enters `main` unless every gate below still passes. A project may be on `main` before it is proved, but only labelled so: its audit fails saying nothing is proved, and the README lists it as translated, never as proved. Documentation describes the repository as it is: no history, no reference to other repositories as the source of a design.
 
 ## Layout
 
