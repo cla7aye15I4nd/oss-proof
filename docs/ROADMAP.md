@@ -1,27 +1,26 @@
 # Roadmap
 
-This repository started as the zlib proof. An earlier draft (`oss-proof-draft`) explored a broader design on a different C model: more of C, a C-to-Lean translator, composition across libraries, an x86-64 assembly model, but no library proved end to end. Its features move here one at a time. Every library it lists is to be proved here (section 3); its translations and proofs are not copied, they are redone on this framework, which may use a better proof engine than the draft had.
+The goal: each library in section 3 proved memory safe in full, every source file of the project, about the code that ships, on one framework whose parts can be replaced.
 
-**The rule.** Something enters `main` only when `make build`, `make check`, `make check-external` and `make binary-equal` still pass, zlib's theorem included. Nothing unproved, unchecked or unused comes along "for later".
+**The rule.** Something enters `main` only when `make build`, `make check`, `make check-external` and `make binary-equal` still pass, zlib's theorem included. A library that is not proved yet is labelled so.
 
-## 1. What is fixed now, so that later moves only add
+## 1. Design rules
 
-Renaming a module or changing a definition that proofs import costs a three-hour rebuild of zlib's proof and risks breaking it. A survey of the draft (2026-11-30) says what its features need; these choices are made once:
+Renaming a module or changing a definition that proofs import costs a three-hour rebuild of zlib's proof and risks breaking it. These choices are fixed so that later work only adds:
 
-| Choice | Why |
+| Rule | Why |
 | --- | --- |
-| **Machine, language and proof engine are three libraries.** `Machine` is integers, memory and the libc model; `C99` is syntax, semantics, vocabulary and surface language; `VCGen` is an engine; code, contracts and statements never import an engine (enforced by `make check`). | The draft has three engines over one model, and its surface language imports one of them, so every code file loads proof machinery. A second engine, or a registry of proved functions, must be addable without touching `C99`. |
-| **Lemmas shared by all engines stay with the model** (`C99.Proof`: memory facts, `WPTerm`). | Every engine of the draft builds on exactly these. |
-| **The contract record and vocabulary are model-level** (`C99.Contract`, `C99.Spec`). | The draft's composition (`Component`) and its assembly contracts are stated with them alone. |
-| **`Safety.lean` is the statement; `Proof/` is the proof.** | In the draft `Safety.lean` is an import hub and statements sit among proofs. |
-| **A code file keeps its upstream name and directory**: `Code/<dir>/<file>.c.lean`. | The draft mirrors upstream directories too; its translator can target this naming. |
-| **A project may cover part of a library**, and says which files. | Whole libraries (curl, OpenSSL) arrive file by file. |
+| **Machine, language and proof engine are three libraries.** `Machine` is integers, memory and the libc model; `C99` is syntax, semantics, vocabulary and surface language; `VCGen` is an engine; code, contracts and statements never import an engine (enforced by `make check`). | A second engine, a second language, or a registry of proved functions must be addable without touching what is proved. |
+| **Lemmas shared by all engines stay with the language** (`C99.Proof`: memory facts, `WPTerm`). | Every engine builds on exactly these. |
+| **The contract record and vocabulary belong to the language** (`C99.Contract`, `C99.Spec`), not to an engine. | Statements, and the composition of libraries, are stated with them alone. |
+| **`Safety.lean` is the statement; `Proof/` is the proof.** | A reader finds what is claimed without opening a proof. |
+| **A code file keeps its upstream name and directory**: `Code/<dir>/<file>.c.lean`. | The translation can be compared with its source file by file. |
+| **A project may cover part of a library**, and says which files. | Large libraries arrive file by file. |
 
 ### The components
 
 ```
-machine   memory, values, the OS and libc model      identical in this repository and the draft;
-                                                     shared by C, by assembly, by every engine
+machine   memory, values, the OS and libc model      shared by C, by assembly, by every engine
 language  C99: syntax, semantics, printer            grows when a library uses C not covered yet
           (later X86_64, on the same machine)
 contract  vocabulary, contract record, statements    stated on machine and language only
@@ -33,35 +32,31 @@ projects  code, contract, statement | proof          the left half never sees an
 
 Engines are interchangeable because of two things, not because of folders alone: statements never mention an engine, and every engine imports and exports function results in one engine-neutral form (a pre/postcondition pair over `WPTerm`), so a function proved with one engine can call a function proved with another. The first is enforced today. The second is feature 5 below.
 
-These are libraries of their own today: `Machine`, `C99` (language, contract vocabulary, front end and lemmas) and `VCGen`.
+Open on purpose, because changing them is cheap (no proof imports them): the configuration schema, the commands of the project tools, `C99.Tool`, the Makefile, the patch format.
 
-Left open on purpose, because changing them later is cheap (no proof imports them): the configuration schema, the commands of the project tools, `C99.Tool`, the Makefile, the patch format.
+## 2. Framework features
 
-## 2. Features, and where each is tried
-
-zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_in_fixed_set.c`** (10 functions, parses a byte-encoded graph that may come from a file; proved twice in the draft on other engines, so a like-for-like comparison exists), plus small additions to the example where libpsl has nothing to exercise.
+zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_in_fixed_set.c`** (10 functions; parses a byte-encoded graph that may come from a file), plus small additions to the example where libpsl has nothing to exercise.
 
 | # | What | Tried on | State |
 | --- | --- | --- | --- |
 | 1 | **A table per upstream** (URL, commit, patch, covered files), tool pins apart. | libpsl as the second upstream | done |
-| 2 | **Build configurations.** One library may be built under several sets of macro definitions or for several targets (zlib has four such configurations in the draft). Each changes the preprocessed source, so each is its own translation and proof: a file's identity is (configuration, path), with code under `Code/@<configuration>/`. Flag sets that change only code generation (`-O2`, `-Os`, …) are not configurations and are not listed: the source being verified is the same. | needs a library built two ways | not started |
+| 2 | **Build configurations.** One library may be built under several sets of macro definitions or for several targets. Each changes the preprocessed source, so each is its own translation and proof: a file's identity is (configuration, path), with code under `Code/@<configuration>/`. Flag sets that change only code generation (`-O2`, `-Os`, …) are not configurations: the source being verified is the same. | needs a library built two ways | not started |
 | 3 | **Every part builds and checks alone**: one tool per project, `make … P=<Name>`, one CI job per project, skipped when its content already passed. | all three projects | done |
-| 4 | **A second proof engine**: separation logic with symbolic execution, generic over the judgement it proves so that the same proof text gives safety or total correctness, with one adequacy theorem to the public statement. A trial outside the repository (2026-11-30) proved the example's full statement with it: `fill` in 63 lines of body proof against 120. | the example, then libpsl's 10 functions | trial positive; not in the repository yet |
+| 4 | **A second proof engine**: separation logic with symbolic execution, generic over the judgement it proves so that the same proof text gives safety or total correctness, with one adequacy theorem to the public statement. A prototype outside the repository proves the example's full statement, `fill` in 63 lines of body proof against 120 with `VCGen`. | the example, then libpsl's 10 functions | prototype only |
 | 5 | **Engine-neutral function results**, so a function proved with one engine can call one proved with another: the call glue of `VCGen.Call` moves to `C99.Proof`, and every engine exports to and imports from `WPTerm`. | libpsl: some functions on each engine | not started |
-| 6 | **Fixes for strict C17 as a second kind of patch.** libpsl's file forms pointers past its buffer before checking them (lines 72, 75, 79, 83 upstream); the strict statement cannot be proved until a one-line fix per site is in the project's patch. | libpsl | sites listed, patch not written |
+| 6 | **Fixes for strict C17 in a library's patch.** libpsl's file forms pointers past its buffer before checking them; the strict statement cannot be proved until a one-line fix per site is in the project's patch. | libpsl | patch written, in review with the proof |
 | 7 | **Proof status on functions**: a registry of which function is proved by which theorem, internal functions included, outside the engines. | libpsl (2 public, 8 internal) | not started |
-| 8 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component": the statement template for any library; libpsl's and the example's `Safety.lean` are near copies today. | the example, with a small object that has state across calls | not started |
-| 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs. | regenerate libpsl's file and compare with the hand translation | not started |
+| 8 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component": the statement template for any library, and what lets one library's theorem be used by the next. | the example, with a small object that has state across calls | not started |
+| 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs; when an upstream moves it says which function bodies changed. | regenerate libpsl's file and compare with the hand translation | not started |
 | 10 | **x86-64 assembly** as a second language on `Machine`, next to `C99`. | needs a project with assembly | not planned yet |
 | 11 | **Covering more of C.** The model gives a meaning only to the C that the proved files use. A file that uses `_Bool`, bit-fields, `offsetof`, alignment attributes or tentative definitions cannot be translated until the model covers them. This adds constructs; it does not change the meaning of anything already modelled, and nothing proved today depends on it. | the first file that uses one of them | not needed by any file in progress |
 
-One rule of the present model is settled and stays as it is: a right shift of a negative signed value is an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it). The draft rejected it.
-
-Not taken from the draft: its translations and proofs, which are redone here, and the agent work queue.
+One rule of the model is settled: a right shift of a negative signed value is an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it).
 
 ## 3. The libraries
 
-The goal is each of these libraries proved in full: every source file of the project, not only the part that some program happens to use. They are the draft's list, with the draft's pinned commits; curl is one of them, not the reason for the others.
+Each of these libraries is to be proved in full: every source file of the project, not only the part that some program happens to use.
 
 A library is proved file by file. A file is done when it is translated, its objects are byte-identical, its functions have contracts, and the library's statement is proved for it; the README says for each library how many of its files that is. A library is done when that is every file of the project, in each configuration it is built in.
 
