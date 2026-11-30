@@ -24,8 +24,8 @@ theorem dbS2_c9_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     hstF hf m4 ccv litBuf pblk0 hlb hpb htbm hsn4 hfr hby _hfull winBid bs ssB bufPtr storedLen hbs hwin hssB hbuf hsl
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
-  obtain ⟨dw, hstE, sb, soff, nO, aO, lvl, hinv, hlib, htc, hsb, hstatus, hlvl, hlvl0, hdt, hpo, hpend, hacc,
-    r_no, r_ao, hout, hlf⟩ := dbS2_at4 h K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost
+  obtain ⟨dw, _, _, hstE, ⟨sb, soff, nO, aO, lvl, hinv, hlib, htc, hsb, hstatus, hlvl, hlvl0, hdt, hpo, hpend, hacc,
+    r_no, r_ao, hout, hlf⟩, _, _, _⟩ := dbS2_at4 h K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 hctx hpost
       hnp hma hLD dwF sn se ss6 look6 hstF hf m4 ccv litBuf pblk0 hlb hpb htbm hsn4 hfr hby
   rw [← hstE] at hbs hwin hssB ⊢
   -- the window block is `dw.winBid`

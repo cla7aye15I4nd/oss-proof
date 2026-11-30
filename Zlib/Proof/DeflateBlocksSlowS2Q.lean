@@ -13,78 +13,6 @@ namespace Zlib.Proof
 
 open C99 C99.Sem C99.Proof C99.Proof.VCGen Zlib.Spec Zlib.Deflate
 
-def dbS2_BlockPreL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  LibGlobalsOk prog gEnv m0 os0 m os ∧
-  ∃ sPtr flush strmPtr sb soff dw nextIn nextOut availIn availOut,
-    args = [sPtr, .int .i32 flush] ∧ sPtr = .ptr dw.stBid 0 ∧ strmPtr = .ptr sb soff ∧
-    0 ≤ flush.toInt ∧ flush.toInt ≤ 5 ∧
-    TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
-    DeflateStateInvLazy prog.tags gEnv m strmPtr dw ∧
-    (∃ status, readIntField? prog.tags m sPtr "internal_state" "status" = some status ∧ 113 ≤ status) ∧
-    (∃ ti, readNatField? prog.tags m strmPtr "z_stream_s" "total_in" = some ti) ∧
-    (∃ to_, readNatField? prog.tags m strmPtr "z_stream_s" "total_out" = some to_) ∧
-    ((∃ lvl, readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ lvl ≤ 0) ∨
-      ∃ dt, readIntField? prog.tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
-    readField? prog.tags m sPtr "internal_state" "pending_out" = some (.ptr dw.pbufBid 0) ∧
-    readNatField? prog.tags m sPtr "internal_state" "pending" = some 0 ∧
-    sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
-    (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
-    readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
-    readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
-    readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
-    readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
-    availOut ≥ 0 ∧ (availOut = 0 ∨ Writable m nextOut availOut) ∧
-    (availOut = 0 ∨ DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
-    (availIn = 0 ∨ (Readable m nextIn availIn ∧
-      DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-      (availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut)))
-
-def dbS2_FastPreL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) : Prop :=
-  dbS2_BlockPreL prog gEnv m0 os0 m os args ∧
-  ∃ sPtr flush lvl, args = [sPtr, .int .i32 flush] ∧
-    readIntField? prog.tags m sPtr "internal_state" "level" = some lvl ∧ 0 < lvl
-
-def dbS2_StepL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
-    (m : Mem) (os : OSState) (args : List Val) (m' : Mem) : Prop :=
-  LibGlobalsOk prog gEnv m0 os0 m' os ∧
-  ∃ flush sb soff dw nI nI' nO nO' aI aI' aO aO',
-    args = [.ptr dw.stBid 0, .int .i32 flush] ∧
-    DeflateStateInvLazy prog.tags gEnv m (.ptr sb soff) dw ∧
-    DeflateStateInvLazy prog.tags gEnv m' (.ptr sb soff) dw ∧
-    (StreamAccumulatorsInit prog.tags m (.ptr sb soff) → StreamAccumulatorsInit prog.tags m' (.ptr sb soff)) ∧
-    readField? prog.tags m' (.ptr sb soff) "z_stream_s" "msg" =
-      readField? prog.tags m (.ptr sb soff) "z_stream_s" "msg" ∧
-    readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_in" = some nI ∧
-    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some aI ∧
-    readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_out" = some nO ∧
-    readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some aO ∧
-    readField? prog.tags m' (.ptr sb soff) "z_stream_s" "next_in" = some nI' ∧
-    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_in" = some aI' ∧
-    readField? prog.tags m' (.ptr sb soff) "z_stream_s" "next_out" = some nO' ∧
-    readNatField? prog.tags m' (.ptr sb soff) "z_stream_s" "avail_out" = some aO' ∧
-    aI' ≤ aI ∧ aO' ≤ aO ∧
-    (aI' = aI → nI' = nI) ∧
-    (aI' < aI → ∃ ib ioff, nI = .ptr ib ioff ∧
-      nI' = .ptr ib (Int64.ofInt (ioff.toInt + (aI - aI'))) ∧ (aI' = 0 ∨ Readable m' nI' aI')) ∧
-    (aO' = aO → nO' = nO) ∧
-    (aO' < aO → ∃ ob ooff, nO = .ptr ob ooff ∧
-      nO' = .ptr ob (Int64.ofInt (ooff.toInt + (aO - aO'))) ∧
-      Readable m' nO (aO - aO') ∧ PreservesOutsideRange m m' ob ooff aO ∧
-      (aO' = 0 ∨ Writable m' nO' aO') ∧ (ErrnoReadable m os → ErrnoReadable m' os)) ∧
-    (Tuple5Lt (deflateEmitTuple prog.tags m' dw aI' flush.toInt) (deflateEmitTuple prog.tags m dw aI flush.toInt) ∨
-      (deflateEmitTuple prog.tags m' dw aI' flush.toInt = deflateEmitTuple prog.tags m dw aI flush.toInt ∧
-        aO' = aO)) ∧
-    (∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method",
-        "last_flush"] : List String) →
-      readField? prog.tags m' (.ptr dw.stBid 0) "internal_state" fld =
-        readField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld) ∧
-    PreservesOutsideRange m m' sb soff 112 ∧
-    StackPostPreserved m m' (fun b => b = sb ∨ (aO' < aO ∧ PtrBlock nO = some b)) ∧
-    LocalEffect m m' os os [] (fun b => b = sb ∨ b ∈ dw.ownedList ∨ (aO' < aO ∧ PtrBlock nO = some b))
-      (fun _ => False) (fun _ => False)
-
 theorem dbS2_flushStepL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {me m1 m2 m3 : Mem} {os : OSState} {stBid : BlockId} {flush : BitVec IntKind.i32.bits}
     {sb : BlockId} {soff : Int64} {sn : Nat} {bufPtr : Val}
@@ -294,10 +222,7 @@ theorem dbS2_pre2L {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hinv2 : ∀ dw : DeflateWitness, dw.stBid = stBid → DeflateStateInvLazy prog.tags gEnv m1 (.ptr sb soff) dw →
       DeflateStateInvLazy prog.tags gEnv m2 (.ptr sb soff) dw)
     (hfpp : FlushPendingPostLazy prog gEnv m0 os0 m2 os [.ptr sb soff] .void m3 os)
-    {ss aO3' : Nat}
-    (hss : readNatField? prog.tags me (.ptr stBid 0) "internal_state" "strstart" = some ss)
-    (hbs2 : readIntField? prog.tags m2 (.ptr stBid 0) "internal_state" "block_start" = some (ss : Int))
-    (hlf : dbA2_LF prog.tags me stBid)
+    {aO3' : Nat}
     (hao3 : readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO3') (hpos : 0 < aO3') :
     dbS2_FastPreL prog gEnv m0 os0 m3 os [.ptr stBid 0, .int .i32 flush] ∧
     (∀ bvx, readIntField? prog.tags m3 (.ptr stBid 0) "internal_state" "bi_valid" = some bvx → bvx < 8) := by
