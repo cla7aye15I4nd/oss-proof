@@ -131,7 +131,7 @@ theorem dbS2_prevMem2_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     exact_mod_cast this
   subst lbS
   -- the insert loop's exit
-  obtain ⟨_, _, _, _, _, stB', hb, pb, hs', ws', c0, j0, hblk0, pblk0, hsl, hc0, hj0, hc1, hpl9, hF, hP⟩ := hex
+  obtain ⟨_, _, _, _, _, stB', hb, pb, hs', ws', c0, j0, hblk0, pblk0, hsl, hc0, hj0, hc1, hpl9, hF, hP, _, _⟩ := hex
   have hsrM : (dbH2_rM MI r' bfv).lookup "s" = some (.ptr dw.stBid 0, huffSPtrTy) := by
     unfold dbH2_rM; rw [RegEnv.lookup_set_ne _ _ _ (by decide)]
     simp only [RegEnv.lookup_cons, string_beq_eq_decide, String.reduceEq, decide_false, Bool.false_eq_true,

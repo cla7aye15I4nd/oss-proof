@@ -84,7 +84,7 @@ theorem dbM2_loopEntry_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (h : InitLibzAllProps prog gEnv m0 os0) (hHor : dbM2_SlowHorizon prog gEnv m0 os0) :
     dbK2_LoopEntryObl prog gEnv m0 os0 := by
   intro K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf oldL oldD MI
-    m7 m8 m9 hctx hpost h3 _ hFa hMI htbm hbm78 hbm89
+    m7 m8 m9 hctx hpost h3 _ hFa hMI htbm hbm78 hrd8 hbm89
   have hok := internalStateLayoutOK_of_init h
   have hcs := internalStateSchemaComplete_of_init h
   have hHz := hHor K L s0 r r' m m3 m5 os n stBid flush look ss ml ms hv hctx
@@ -216,12 +216,84 @@ theorem dbM2_loopEntry_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
   have hMI' := hMI
   unfold dbK2_MIok at hMI'
   rw [show (2 : Nat) ^ 32 = 4294967296 from rfl] at hMI'
-  refine ⟨dw.headBid, dw.prevBid, hsS, wsize, hblkS, pblkR, ?_,
+  have hN9 : ∀ fld, fld ∉ (["ins_h", "match_length", "prev_match", "match_available", "strstart", "match_start",
+      "lookahead", "prev_length", "sym_next", "dyn_ltree", "dyn_dtree"] : List String) →
+      readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" fld =
+        readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" fld :=
+    fun fld hf => by unfold readNatField?; rw [hrf9 fld hf]
+  have hlk32 : look < 2 ^ 32 := (readVal_u32_of_readNatField?_schema hok rfl
+    (fd := ⟨"lookahead", 180, .typedef "uInt" (.int .u32), 4, 4⟩) rfl rfl q7).1
+  have hw1 : BitVec.ofNat 32 look - dbG4_w1 ml = BitVec.ofNat 32 (look - (ml - 1)) := by
+    have e : (dbG4_w1 ml).toNat = ml - 1 := by
+      unfold dbG4_w1
+      rw [show valIntNum IntKind.i32 (BitVec.ofInt IntKind.i32.bits 1) = 1 from by decide]
+      show (BitVec.ofInt 32 ((BitVec.ofNat 32 ml).toNat : Int) - BitVec.ofInt 32 1).toNat = ml - 1
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : ml < 2 ^ 32), BitVec.ofInt_natCast, BitVec.toNat_sub,
+        BitVec.toNat_ofNat, show (BitVec.ofInt 32 1).toNat = 1 from rfl, Nat.mod_eq_of_lt (by omega : ml < 2 ^ 32)]
+      omega
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_sub, e, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+    omega
+  have hlk9 : readNatField? prog.tags m9 (.ptr dw.stBid 0) "internal_state" "lookahead" =
+      some (look - (ml - 1)) := by
+    refine readNatField?_of_readVal_u32_bl hok (fld := "lookahead")
+      (fd := ⟨"lookahead", 180, .typedef "uInt" (.int .u32), 4, 4⟩) rfl rfl ?_ (by omega)
+    rw [hbm89.readVal_nat_unchanged (off := 180) (ty := .int .u32) hs8 (by omega) (fun j hj hP => by
+      rw [sizeofTy_int] at hj; dsimp only [IntKind.bytes, IntKind.bits] at hj; omega), hrd8, hw1]
+  have hss16 : ss < 65536 := by omega
+  have hHd : dbH2_HeadAt prog.tags m9 m9 dw.stBid dw.headBid hsS (ss + 1) (ss + (ml - 2) + 1) := by
+    intro ins la h1 h2 i hi
+    have e1 : ins = insS := Option.some.inj (h1.symm.trans ((hN9 "insert" (by decide)).trans q13))
+    have e2 : la = look - (ml - 1) := Option.some.inj (h2.symm.trans hlk9)
+    subst e1 e2
+    have hlv0 : lvl ≠ 0 := by omega
+    obtain ⟨hcore1, _⟩ := hinv.2.2.1.1 lvl mtS hsS wsize ss ins hlvl rmt f3 rws q5 q13
+    obtain ⟨hhor1, _⟩ := hinv.2.2.1.2 lvl mtS hsS wsize ss look hlvl rmt f3 rws q5 q7
+    obtain ⟨hv, hr, hc⟩ := hcore1 (Or.inl hlv0) i hi
+    obtain ⟨hv', hr', hc'⟩ := hhor1 (Or.inl hlv0) i hi
+    rw [hr] at hr'
+    have ehv := dbD4_u16_inj hr'
+    subst ehv
+    have hcomb : hv.toNat = 0 ∨ (hv.toNat + ins < ss + 1 ∧ hv.toNat + 3 ≤ ss + (ml - 2) + 1 + (look - (ml - 1))) := by
+      rcases hc with h0 | h0
+      · exact Or.inl h0
+      · rcases hc' with h0' | h0'
+        · exact Or.inl h0'
+        · exact Or.inr ⟨by omega, by omega⟩
+    rcases hins with ⟨_, hm3, _⟩ | ⟨hlk3, oldHv, _, hpI⟩
+    · have e9 : m9.blocks dw.headBid = m.blocks dw.headBid := by rw [hhd9, hm3]
+      exact ⟨hv, by rw [readVal_eq_of_blocks_eq prog.tags e9]; exact hr, hcomb⟩
+    · obtain ⟨_, _, pb, hb, _, hblk, W, _, m1, m2, _, _, _, _, hpv, hhd, _, hhb, _, hbm, _, _, _,
+        _, _, hmmP, _, _, _, _, _, hrdH, hothH⟩ := hpI
+      have epb : pb = dw.prevBid := by
+        have := Option.some.inj (hpv.symm.trans r6'); injection this
+      have ehb : hb = dw.headBid := by
+        have := Option.some.inj (hhd.symm.trans f6'); injection this
+      subst epb ehb
+      have ehblk : hblkS = hblk := Option.some.inj (hmbS.symm.trans hhb)
+      subst ehblk
+      have hins0 : ins = 0 := hcl.2.2 hlk3
+      by_cases hiW : i = W.toNat
+      · subst hiW
+        refine ⟨BitVec.ofNat 16 ss, by rw [readVal_eq_of_blocks_eq prog.tags hhd9]; exact hrdH, Or.inr ?_⟩
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hss16]
+        omega
+      · refine ⟨hv, ?_, hcomb⟩
+        rw [readVal_eq_of_blocks_eq prog.tags hhd9, hothH i hiW (by omega),
+          readVal_eq_of_blocks_eq prog.tags ((hmmP.2.1 _ (Ne.symm hne_ph)).trans (hbm.otherEq _ (Ne.symm hne_sh)))]
+        exact hr
+  suffices hPm9 : dbD4_P prog.tags dw.stBid dw.headBid dw.prevBid hsS wsize hblkS pblkR m9 ss by
+    refine ⟨dw.headBid, dw.prevBid, hsS, wsize, hblkS, pblkR, hPm9,
     ⟨wbits, hshS, dw.winBid, wblkW, s9, hwS, wb3, wb2, by omega, by omega, k2, k5, k3, hprwR, hpba pblkR hpbR',
       by omega, r_sh9, by omega, r_win9, hwin9.trans hwbW, by omega, fun j hj => hwbytesW j hj, by omega, by omega,
       hs9, hm9.2.2.1.trans (hm8.2.2.1.trans (hm7.2.2.1.trans hrw6)), by rw [hm9.1, hm8.1, hm7.1]; exact hsz6,
       by rw [hm9.2.2.2.2, hm8.2.2.2.2, hm7.2.2.2.2]; exact hba6,
-      hne_sp, hne_sh, hne_ph, hne_sw, Ne.symm hne_wp, Ne.symm hne_wh⟩, by omega⟩
+      hne_sp, hne_sh, hne_ph, hne_sw, Ne.symm hne_wp, Ne.symm hne_wh⟩, by omega,
+      ⟨r_hd9, r_pv9, (hN9 "hash_size" (by decide)).trans f3, (hN9 "w_size" (by decide)).trans rws, hPm9.2.2.2.2.2.1,
+        hPm9.2.2.2.2.2.2.1⟩,
+      ⟨insS, look - (ml - 1), (hN9 "insert" (by decide)).trans q13, hlk9, fun hle => ?_, by omega⟩, hHd⟩
+    have h3l : 3 ≤ look := by omega
+    exact hcl.2.2 h3l
   rcases hins with ⟨_, hm3, _⟩ | ⟨hlk3, oldHv, _, hpI⟩
   · -- no insert at `strstart` (`lookahead < 3`)
     obtain ⟨hvpc, _⟩ := hchain lvl mtS wsize hsS ss insS hlvl rmt rws f3 q5 q13

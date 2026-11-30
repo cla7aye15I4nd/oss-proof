@@ -50,6 +50,34 @@ def dbH2_insInv (prog : Prog) : SymState → Nat → SymState → Prop := fun s0
     dbH2_Frame stBid hb pb s0.mem s1.mem ∧
     dbD4_P prog.tags stBid hb pb hs ws hblk0 pblk0 s1.mem c
 
+/-- Head bounds at bound `b` (strict clause with `insert = ins`) and horizon `H` (M11). -/
+def dbH2_HeadB (tags : TypeEnv) (m : Mem) (hb : BlockId) (hs ins b H : Nat) : Prop :=
+  ∀ i < hs, ∃ hv : BitVec 16,
+    Sem.readVal tags m hb (Int64.ofNat (2 * i)) (.int .u16) = some (.int .u16 hv) ∧
+    (hv.toNat = 0 ∨ (hv.toNat + ins < b ∧ hv.toNat + 3 ≤ H))
+
+/-- The hash parameters pinned to the loop-entry memory `m0`. -/
+def dbH2_HashPin (tags : TypeEnv) (m0 : Mem) (stBid hb pb : BlockId) (hs ws : Nat) (hblk0 pblk0 : Block) : Prop :=
+  readField? tags m0 (.ptr stBid 0) "internal_state" "head" = some (.ptr hb 0) ∧
+  readField? tags m0 (.ptr stBid 0) "internal_state" "prev" = some (.ptr pb 0) ∧
+  readNatField? tags m0 (.ptr stBid 0) "internal_state" "hash_size" = some hs ∧
+  readNatField? tags m0 (.ptr stBid 0) "internal_state" "w_size" = some ws ∧
+  (∃ hblk, m0.blocks hb = some hblk ∧ BlockMetaEq hblk0 hblk) ∧
+  (∃ pblk, m0.blocks pb = some pblk ∧ BlockMetaEq pblk0 pblk)
+
+/-- `insert` / horizon facts at the loop entry: an insert (`c0 + 1 ≤ max_insert`) needs `insert = 0`;
+`max_insert + 3` is within the horizon `c0 + j0 + 1 + lookahead`. -/
+def dbH2_InsPin (tags : TypeEnv) (m0 : Mem) (stBid : BlockId) (c0 j0 MI : Nat) : Prop :=
+  ∃ ins la, readNatField? tags m0 (.ptr stBid 0) "internal_state" "insert" = some ins ∧
+    readNatField? tags m0 (.ptr stBid 0) "internal_state" "lookahead" = some la ∧
+    (c0 + 1 ≤ MI → ins = 0) ∧ MI + 3 ≤ c0 + j0 + 1 + la
+
+/-- The head bounds at `m1` relative to the loop-entry `insert` / `lookahead`. -/
+def dbH2_HeadAt (tags : TypeEnv) (m0 m1 : Mem) (stBid hb : BlockId) (hs b H0 : Nat) : Prop :=
+  ∀ ins la, readNatField? tags m0 (.ptr stBid 0) "internal_state" "insert" = some ins →
+    readNatField? tags m0 (.ptr stBid 0) "internal_state" "lookahead" = some la →
+    dbH2_HeadB tags m1 hb hs ins b (H0 + la)
+
 /-- The loop exit: `prev_length = 0`, `strstart` advanced by the entry `prev_length`. -/
 def dbH2_LoopExit (prog : Prog) (s0 s1 : SymState) : Prop :=
   s1.stack = s0.stack ∧ s1.os = s0.os ∧ s1.regs.length = s0.regs.length ∧
@@ -62,7 +90,9 @@ def dbH2_LoopExit (prog : Prog) (s0 s1 : SymState) : Prop :=
     readNatField? prog.tags s1.mem (.ptr stBid 0) "internal_state" "strstart" = some (c0 + j0) ∧
     readNatField? prog.tags s1.mem (.ptr stBid 0) "internal_state" "prev_length" = some 0 ∧
     dbH2_Frame stBid hb pb s0.mem s1.mem ∧
-    dbD4_P prog.tags stBid hb pb hs ws hblk0 pblk0 s1.mem (c0 + j0)
+    dbD4_P prog.tags stBid hb pb hs ws hblk0 pblk0 s1.mem (c0 + j0) ∧
+    dbH2_HashPin prog.tags s0.mem stBid hb pb hs ws hblk0 pblk0 ∧
+    dbH2_HeadAt prog.tags s0.mem s1.mem stBid hb hs (c0 + j0 + 1) (c0 + j0 + 1)
 
 /-- The register clause of the loop exit: the loop only assigns `hash_head`. -/
 theorem dbH2_LoopExit_regs {prog : Prog} {s0 s1 : SymState} (h : dbH2_LoopExit prog s0 s1) :

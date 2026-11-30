@@ -376,6 +376,8 @@ def dbK2_PrevLoop3VCS (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (use
         (2504 + 4 * fdDCode (dbM2_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
+    Sem.readVal prog.tags m8 stBid (Int64.ofNat 180) (.int .u32) =
+      some (.int .u32 (BitVec.ofNat 32 look - dbG4_w1 ml)) →
     BlkMut m8 m9 stBid (fun i => 184 ≤ i ∧ i < 184 + 4) →
     Sem.readVal prog.tags m9 stBid (Int64.ofNat 184) (.int .u32) =
       some (.int .u32 (BitVec.ofNat 32 ml - dbH2_w2)) →
@@ -399,10 +401,15 @@ def dbK2_LoopEntryObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pr
         (2504 + 4 * fdDCode (dbM2_ud ss pm) ≤ i ∧ i < 2504 + 4 * fdDCode (dbM2_ud ss pm) + 2))
       (fun i => litBuf + sn ≤ i ∧ i < litBuf + sn + 3) →
     BlkMut m7 m8 stBid (fun i => 180 ≤ i ∧ i < 180 + 4) →
+    Sem.readVal prog.tags m8 stBid (Int64.ofNat 180) (.int .u32) =
+      some (.int .u32 (BitVec.ofNat 32 look - dbG4_w1 ml)) →
     BlkMut m8 m9 stBid (fun i => 184 ≤ i ∧ i < 184 + 4) →
     ∃ (hb pb : BlockId) (hs ws : Nat) (hblk0 pblk0 : Block),
       dbD4_P prog.tags stBid hb pb hs ws hblk0 pblk0 m9 ss ∧
-      dbK2_Static prog.tags m9 stBid hb pb hs ws hblk0 pblk0 MI ∧ ss + ml + 1 < 65536
+      dbK2_Static prog.tags m9 stBid hb pb hs ws hblk0 pblk0 MI ∧ ss + ml + 1 < 65536 ∧
+      dbH2_HashPin prog.tags m9 stBid hb pb hs ws hblk0 pblk0 ∧
+      dbH2_InsPin prog.tags m9 stBid ss (ml - 2) MI.toNat ∧
+      dbH2_HeadAt prog.tags m9 m9 stBid hb hs (ss + 1) (ss + (ml - 2) + 1)
 
 theorem dbK2_w2_sub {ml : Nat} (h3 : 3 ≤ ml) (h258 : ml ≤ 258) :
     BitVec.ofNat 32 ml - dbH2_w2 = BitVec.ofNat 32 (ml - 2) := by
@@ -419,11 +426,11 @@ theorem dbK2_prevLoop3_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hE : dbK2_LoopEntryObl prog gEnv m0 os0) :
     dbK2_PrevLoop3VCS prog gEnv m0 os0 userExt ffw ftfb ffp flm := by
   intro K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf oldL oldD MI
-    m7 m8 m9 bfv K' hctx hpost h3 hle hFa hMI htbm hbm8 hbm9 hrd9 hexit
+    m7 m8 m9 bfv K' hctx hpost h3 hle hFa hMI htbm hbm8 hrd8 hbm9 hrd9 hexit
   have hok := internalStateLayoutOK_of_init h
-  obtain ⟨hb, pb, hs, ws, hblk0, pblk0, hP, hstat, hE16⟩ :=
+  obtain ⟨hb, pb, hs, ws, hblk0, pblk0, hP, hstat, hE16, hPin, hIns, hHd⟩ :=
     hE K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf oldL oldD MI
-      m7 m8 m9 hctx hpost h3 hle hFa hMI htbm hbm8 hbm9
+      m7 m8 m9 hctx hpost h3 hle hFa hMI htbm hbm8 hrd8 hbm9
   have hFa' := hFa
   obtain ⟨_, hs_r, _, _, _, _, _, _, _, _, h258, hss32, _, _, _, _, _,
     ⟨sblk, hsb, _, _, _, _⟩, _⟩ := hFa'
@@ -462,7 +469,7 @@ theorem dbK2_prevLoop3_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     rw [RegEnv.lookup_set_ne _ _ _ (by decide)]
     simp
   rw [dbH3_loopStmt_shape]
-  exact dbK2_loop_vc h hs_rM hmi ⟨_, hhh⟩ hc0 hj0 (by omega) (by omega) hP hstat hexit
+  exact dbK2_loop_vc h hs_rM hmi ⟨_, hhh⟩ hc0 hj0 (by omega) (by omega) hP hstat hPin hIns hHd hexit
 
 theorem dbK2_prevLoop2_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (userExt : ExtHandler)
@@ -476,7 +483,7 @@ theorem dbK2_prevLoop2_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   show vcStmtListGen true prog zlibPointerConfig _ gEnv huffRetTy _ (SymState.mk (dbH2_rM MI r' bfv) [] m9 os) _
   rw [dbG4_armRest3_shape, dbH2_armRest4_shape, vcStmtListGen_cons_mk]
   exact hLoop K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf oldL oldD MI
-    m7 m8 m9 bfv _ hctx hpost h3 hle hFa hMI htbm hbm8 hbm9 hrd9
+    m7 m8 m9 bfv _ hctx hpost h3 hle hFa hMI htbm hbm8 hrd8 hbm9 hrd9
     (fun s1 hex => hTail K L s0 r r' m m3 m5 m6 os n stBid flush look ss ml ms hv ml6 ma6 pbufBid pm sn se litBuf
       oldL oldD MI m7 m8 m9 bfv s1 hctx hpost h3 hle hFa htbm hsn7 hL7 hD7 hby hbfv hbm8 hrd8 hbm9 hrd9 hex)
 
