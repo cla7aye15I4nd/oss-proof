@@ -448,4 +448,65 @@ def mkSpec {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} (fn 
       ⟨hq.1, hQdrop bs _ _ _ _ _ ⟨hnb, habs, hag, hlt, hstk⟩ hp hq.2⟩)
     hvc
 
+/-- `sp` is the spec of `fn` with precondition `P` and postcondition `Q` (OS state unchanged). A
+caller's VC is proved against any spec environment with such entries for its callees. -/
+def SpecIs {prog : Prog} (sp : CallSpec prog strictPointerConfig libcExt) (fn : FnDef)
+    (P : Mem → List Val → Prop) (Q : Mem → List Val → Val → Mem → Prop) : Prop :=
+  sp.sym = fn.name ∧ sp.paramTys = fn.params.map (·.ty) ∧ sp.retTy = fn.retTy ∧
+  sp.variadic = fn.variadic ∧ sp.pre = (fun m _ args => P m args) ∧
+  sp.post = (fun m os args rv m' os' => os' = os ∧ Q m args rv m')
+
+/-- `mkSpec` for a function that changes no memory and whose result is described by `R`. -/
+def mkPureSpec {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} (fn : FnDef)
+    (ann : AnnStmt) (P : Mem → List Val → Prop) (R : List Val → Val → Prop)
+    (hfn : prog.fns fn.name = some fn) (herase : ann.erase = fn.body)
+    (hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true) (hret : fn.retTy.isVoid = false)
+    (hPmono : ∀ bs m_clean m args, StackSlotExt bs m_clean m → P m_clean args → P m args)
+    (hvc : vcFn prog strictPointerConfig specs fn ann (fun m _ args => P m args)
+      (fun m os args rv m' os' => os' = os ∧ (MemUnchanged m m' ∧ R args rv))) :
+    CallSpec prog strictPointerConfig libcExt :=
+  mkSpec fn ann P (fun m args rv m' => MemUnchanged m m' ∧ R args rv) (fun _ => []) hfn herase hsc
+    (Or.inl hret)
+    (fun _ _ _ _ _ hle hblks hq => ⟨⟨Nat.le_trans hq.1.1 hle, fun b => (hblks b).trans (hq.1.2 b)⟩, hq.2⟩)
+    hPmono
+    (fun _ _ _ _ _ _ hslot _ hq =>
+      ⟨MemUnchanged.post_drop hslot.next_le hslot.abs_clean hslot.agree hq.1, hq.2⟩)
+    (fun _ _ _ _ _ hq => Frame.of_memUnchanged _ hq.1)
+    (fun _ _ _ _ h => by cases h)
+    hvc
+
+theorem Region.of_slot {bs : List BlockId} {m_clean m : Mem} {b : BlockId} {o0 : Int64} {len : Nat}
+    (hslot : StackSlotExt bs m_clean m) (h : Region m_clean b o0 len) : Region m b o0 len := by
+  obtain ⟨blk, hb, h1⟩ := h
+  exact ⟨blk, hslot.blocks_eq_of_some hb, h1⟩
+
+theorem Cell.of_slot {bs : List BlockId} {m_clean m : Mem} {cb : BlockId} {ty : CTy} {v : Val}
+    (hslot : StackSlotExt bs m_clean m) (h : Cell m_clean cb ty v) : Cell m cb ty v :=
+  Cell.of_blocks_eq (hslot.agree cb (hslot.not_mem_of_isSome h.isSome)) h
+
+theorem ICell.of_slot {bs : List BlockId} {m_clean m : Mem} {cb : BlockId}
+    (hslot : StackSlotExt bs m_clean m) (h : ICell m_clean cb) : ICell m cb := by
+  obtain ⟨blk, hb, h1⟩ := h
+  exact ⟨blk, hslot.blocks_eq_of_some hb, h1⟩
+
+/-- A block the caller's memory has keeps its contents when the caller's register blocks go. -/
+theorem dropBlks_blocks_of_isSome {bs : List BlockId} {m_clean m m_after : Mem} {b : BlockId}
+    (hslot : StackSlotExt bs m_clean m) (h : (m_clean.blocks b).isSome = true) :
+    (dropBlks m_after bs).blocks b = m_after.blocks b :=
+  dropBlks_blocks_not_mem _ _ (hslot.not_mem_of_isSome h)
+
+theorem mkSpec_is {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} {fn : FnDef}
+    {ann : AnnStmt} {P : Mem → List Val → Prop} {Q : Mem → List Val → Val → Mem → Prop}
+    {cs : List Val → List BlockId} {hfn herase hsc hret hQext hPmono hQdrop hframe hcs hvc} :
+    SpecIs (@mkSpec prog specs fn ann P Q cs hfn herase hsc hret hQext hPmono hQdrop hframe hcs hvc)
+      fn P Q :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem mkPureSpec_is {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} {fn : FnDef}
+    {ann : AnnStmt} {P : Mem → List Val → Prop} {R : List Val → Val → Prop}
+    {hfn herase hsc hret hPmono hvc} :
+    SpecIs (@mkPureSpec prog specs fn ann P R hfn herase hsc hret hPmono hvc)
+      fn P (fun m args rv m' => MemUnchanged m m' ∧ R args rv) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 end Libpsl.Proof
