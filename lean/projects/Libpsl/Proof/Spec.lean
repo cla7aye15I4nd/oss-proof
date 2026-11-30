@@ -5,6 +5,12 @@ import Libpsl.Proof.Basic
 
 - Byte access: in-bounds pointer arithmetic on a one-byte element type (`evalPtrAdd_byte`) and
   reads of an initialised byte as `char` / `unsigned char` (`readVal_byte`).
+- Regions: `Region m b o0 len` (the readable bytes of the graph or of the key) and `bp b o0 i`,
+  the pointer to byte `i` of a region; arithmetic, differences and comparisons of such pointers.
+- Cells: `Cell m cb ty v`, a pointer variable whose address is passed to a callee (`&pos`), and
+  `ICell m cb`, the `int` variable `return_value`.
+- `Frame m m' cs`: only the blocks `cs` changed, keeping their metadata.
+- `TableReady m bt`: the block of `multibyte_length_table` holds 16 initialised bytes.
 -/
 
 namespace Libpsl.Proof
@@ -48,5 +54,265 @@ theorem readVal_byte {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64} {blk
   have hi0 : i = 0 := by omega
   subst hi0
   simpa using hbyte
+
+/-! ## 2. Regions of Bytes and Pointers into Them -/
+
+/-- Pointer to byte `i` of the region starting at offset `o0` of block `b`. -/
+def bp (b : BlockId) (o0 : Int64) (i : Nat) : Val := .ptr b (Int64.ofInt (o0.toInt + i))
+
+/-- `len` readable, initialised bytes at offset `o0` of block `b`. -/
+def Region (m : Mem) (b : BlockId) (o0 : Int64) (len : Nat) : Prop :=
+  ∃ blk, m.blocks b = some blk ∧ 0 ≤ o0.toInt ∧ o0.toInt + len ≤ blk.size ∧
+    ∀ i < len, ∃ u, blk.bytes (o0.toInt.toNat + i) = .byte u
+
+theorem Region.of_readable {m : Mem} {p : Val} {len : Nat} (h : Readable m p len) :
+    ∃ b o0, p = .ptr b o0 ∧ Region m b o0 len := by
+  obtain ⟨b, o0, blk, rfl, hb, hin, hby⟩ := h
+  rw [inBounds_iff] at hin
+  exact ⟨b, o0, rfl, blk, hb, hin.1, by omega, hby⟩
+
+theorem Region.of_blocks_eq {m m' : Mem} {b : BlockId} {o0 : Int64} {len : Nat}
+    (heq : m'.blocks b = m.blocks b) (h : Region m b o0 len) : Region m' b o0 len := by
+  obtain ⟨blk, hb, h1⟩ := h
+  exact ⟨blk, heq.trans hb, h1⟩
+
+theorem Region.isSome {m : Mem} {b : BlockId} {o0 : Int64} {len : Nat} (h : Region m b o0 len) :
+    (m.blocks b).isSome = true := by
+  obtain ⟨blk, hb, _⟩ := h
+  simp [hb]
+
+theorem Region.toInt {m : Mem} {b : BlockId} {o0 : Int64} {len i : Nat} (h : Region m b o0 len)
+    (hi : i ≤ len) : (Int64.ofInt (o0.toInt + i)).toInt = o0.toInt + i := by
+  obtain ⟨blk, _, h0, hle, _⟩ := h
+  have := blk.sizeLt
+  rw [ptrDiffLimit_val] at this
+  exact int64_ofInt_toInt (by omega) (by omega)
+
+theorem Region.ptrAdd {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {b : BlockId} {o0 : Int64}
+    {len i d : Nat} {el : CTy} (h : Region m b o0 len) (hsz : sizeofTy tags el = 1)
+    (hid : i + d ≤ len) :
+    evalPtrAdd cfg tags m (bp b o0 i) el d = some (bp b o0 (i + d)) := by
+  have hti := h.toInt (i := i) (by omega)
+  obtain ⟨blk, hb, h0, hle, _⟩ := h
+  unfold bp
+  rw [evalPtrAdd_byte hsz hb (by rw [hti]; omega) (by rw [hti]; omega), hti, Int.natCast_add,
+    Int.add_assoc]
+
+theorem ptrDiff_raw {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {b : BlockId} {blk : Block}
+    {o1 o2 : Int64} {el : CTy} (hb : m.blocks b = some blk) (hsz : sizeofTy tags el = 1)
+    (h1 : 0 ≤ o1.toInt) (h1' : o1.toInt ≤ blk.size) (h2 : 0 ≤ o2.toInt) (h2' : o2.toInt ≤ blk.size) :
+    evalPtrDiff cfg tags m (.ptr b o1) (.ptr b o2) el =
+      some (.int .i64 (BitVec.ofInt 64 (o1.toInt - o2.toInt))) := by
+  have hsl := blk.sizeLt
+  rw [ptrDiffLimit_val] at hsl
+  have hsz' : max (1 : Int) (sizeofTy tags el : Int) = 1 := by rw [hsz]; rfl
+  unfold evalPtrDiff
+  simp only [beq_self_eq_true, guard_true, hb, hsz', bind, Option.bind, Int.emod_one, Int.ediv_one]
+  have hc : (0 ≤ o1.toInt ∧ o1.toInt ≤ blk.size ∧ 0 ≤ o2.toInt ∧ o2.toInt ≤ blk.size) :=
+    ⟨h1, h1', h2, h2'⟩
+  simp only [hc, decide_true, Bool.and_self, guard_true]
+  rw [ofIntExact_signed rfl]
+  · rfl
+  · simp only [IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.bits, IntKind.signed]
+    simp
+    omega
+
+theorem ptrCmp_raw {m : Mem} {b : BlockId} {blk : Block}
+    {o1 o2 : Int64} {op : BinOp} (hb : m.blocks b = some blk)
+    (h1 : 0 ≤ o1.toInt) (h1' : o1.toInt ≤ blk.size) (h2 : 0 ≤ o2.toInt) (h2' : o2.toInt ≤ blk.size)
+    (hop : op = .lt ∨ op = .le ∨ op = .gt ∨ op = .ge) :
+    evalPtrCmp m op (.ptr b o1) (.ptr b o2) =
+      some (.int .i32 (if cmpOrd op o1.toInt o2.toInt then 1 else 0)) := by
+  have hc : (0 ≤ o1.toInt ∧ o1.toInt ≤ blk.size ∧ 0 ≤ o2.toInt ∧ o2.toInt ≤ blk.size) :=
+    ⟨h1, h1', h2, h2'⟩
+  rcases hop with rfl | rfl | rfl | rfl <;>
+  · unfold evalPtrCmp
+    simp only [beq_self_eq_true, guard_true, hb, bind, Option.bind, hc, decide_true,
+      Bool.and_self, pure]
+
+theorem Region.ptrDiff {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {b : BlockId} {o0 : Int64}
+    {len i j : Nat} {el : CTy} (h : Region m b o0 len) (hsz : sizeofTy tags el = 1)
+    (hi : i ≤ len) (hj : j ≤ len) :
+    evalPtrDiff cfg tags m (bp b o0 i) (bp b o0 j) el =
+      some (.int .i64 (BitVec.ofInt 64 ((i : Int) - j))) := by
+  have hti := h.toInt hi
+  have htj := h.toInt hj
+  obtain ⟨blk, hb, h0, hle, _⟩ := h
+  unfold bp
+  rw [ptrDiff_raw hb hsz (by omega) (by omega) (by omega) (by omega), hti, htj]
+  congr 3
+  omega
+
+theorem Region.ptrCmp {m : Mem} {b : BlockId} {o0 : Int64} {len i j : Nat} {op : BinOp}
+    (h : Region m b o0 len) (hi : i ≤ len) (hj : j ≤ len)
+    (hop : op = .lt ∨ op = .le ∨ op = .gt ∨ op = .ge) :
+    evalPtrCmp m op (bp b o0 i) (bp b o0 j) =
+      some (.int .i32 (if cmpOrd op (i : Int) j then 1 else 0)) := by
+  have hti := h.toInt hi
+  have htj := h.toInt hj
+  obtain ⟨blk, hb, h0, hle, _⟩ := h
+  unfold bp
+  rw [ptrCmp_raw hb (by omega) (by omega) (by omega) (by omega) hop, hti, htj]
+  have hcmp : cmpOrd op (o0.toInt + i) (o0.toInt + j) = cmpOrd op (i : Int) j := by
+    rcases hop with rfl | rfl | rfl | rfl <;> simp [cmpOrd]
+  rw [hcmp]
+
+theorem Region.bp_beq {m : Mem} {b : BlockId} {o0 : Int64} {len i j : Nat} (h : Region m b o0 len)
+    (hi : i ≤ len) (hj : j ≤ len) :
+    (Int64.ofInt (o0.toInt + i) == Int64.ofInt (o0.toInt + j)) = decide (i = j) := by
+  have hti := h.toInt hi
+  have htj := h.toInt hj
+  by_cases hij : i = j
+  · subst hij; simp
+  · have hne : Int64.ofInt (o0.toInt + i) ≠ Int64.ofInt (o0.toInt + j) := by
+      intro heq
+      have := congrArg Int64.toInt heq
+      rw [hti, htj] at this
+      omega
+    rw [beq_false_of_ne hne]
+    simp [hij]
+
+theorem Region.readByte {tags : TypeEnv} {m : Mem} {b : BlockId} {o0 : Int64} {len i : Nat}
+    {el : CTy} {k : IntKind} (h : Region m b o0 len) (hi : i < len)
+    (hel : el.unqual = .int k) (hk : k.bytes = 1) (ha : k.align = 1) :
+    ∃ bv, Sem.readVal tags m b (Int64.ofInt (o0.toInt + i)) el = some (.int k bv) := by
+  have hti := h.toInt (Nat.le_of_lt hi)
+  obtain ⟨blk, hb, h0, hle, hby⟩ := h
+  obtain ⟨u, hu⟩ := hby i hi
+  refine readVal_byte hel hk ha hb (by rw [hti]; omega) (by rw [hti]; omega) ⟨u, ?_⟩
+  rw [hti, ← hu]
+  congr 1
+  omega
+
+/-! ## 3. Cells -/
+
+/-- An 8-byte, aligned, writable variable at offset 0 of block `cb` holding the pointer `v`. -/
+def Cell (m : Mem) (cb : BlockId) (ty : CTy) (v : Val) : Prop :=
+  ∃ blk, m.blocks cb = some blk ∧ blk.perm = .rw ∧ Mem.inBounds blk 0 8 = true ∧
+    Mem.isAligned blk 0 8 = true ∧ ∀ tags, Sem.readVal tags m cb 0 ty = some v
+
+/-- A 4-byte, aligned, writable `int` variable at offset 0 of block `cb`. -/
+def ICell (m : Mem) (cb : BlockId) : Prop :=
+  ∃ blk, m.blocks cb = some blk ∧ blk.perm = .rw ∧ Mem.inBounds blk 0 4 = true ∧
+    Mem.isAligned blk 0 4 = true
+
+theorem Cell.of_blocks_eq {m m' : Mem} {cb : BlockId} {ty : CTy} {v : Val}
+    (heq : m'.blocks cb = m.blocks cb) (h : Cell m cb ty v) : Cell m' cb ty v := by
+  obtain ⟨blk, hb, hp, hin, hal, hrd⟩ := h
+  exact ⟨blk, heq.trans hb, hp, hin, hal, fun tags => by rw [readVal_of_blocks_eq heq]; exact hrd tags⟩
+
+theorem Cell.isSome {m : Mem} {cb : BlockId} {ty : CTy} {v : Val} (h : Cell m cb ty v) :
+    (m.blocks cb).isSome = true := by
+  obtain ⟨blk, hb, _⟩ := h
+  simp [hb]
+
+theorem ICell.of_blocks_eq {m m' : Mem} {cb : BlockId}
+    (heq : m'.blocks cb = m.blocks cb) (h : ICell m cb) : ICell m' cb := by
+  obtain ⟨blk, hb, h1⟩ := h
+  exact ⟨blk, heq.trans hb, h1⟩
+
+theorem ICell.isSome {m : Mem} {cb : BlockId} (h : ICell m cb) : (m.blocks cb).isSome = true := by
+  obtain ⟨blk, hb, _⟩ := h
+  simp [hb]
+
+/-- Storing a pointer into a cell. -/
+theorem Cell.write {m : Mem} {cb : BlockId} {ty el : CTy} {v : Val} {pb : BlockId} {po : Int64}
+    (h : Cell m cb ty v) (hty : ty.unqual = .ptr el) (hnc : ty.isConst = false) :
+    ∃ m', Sem.writeVal m cb 0 ty (.ptr pb po) = some m' ∧ Cell m' cb ty (.ptr pb po) ∧
+      m'.nextBlock = m.nextBlock ∧ (∀ b, b ≠ cb → m'.blocks b = m.blocks b) ∧
+      ∀ blk, m.blocks cb = some blk → ∃ blk', m'.blocks cb = some blk' ∧ BlockMetaEq blk blk' := by
+  obtain ⟨blk, hb, hp, hin, hal, _⟩ := h
+  obtain ⟨m', hw⟩ := writeVal_ptr_some hnc hty hb hp hal hin (Or.inr ⟨pb, po, rfl⟩)
+  have hwb : m.writeBytes cb 0 (Mem.encodePtr pb po) = some m' := by
+    unfold Sem.writeVal at hw
+    simpa [hnc, hb, hty, hal, bind, Option.bind] using hw
+  have hblk' := writeBytes_blocks_eq hb hwb
+  refine ⟨m', hw, ⟨_, hblk', hp, ?_, ?_, fun tags => ?_⟩, writeBytes_nextBlock hwb,
+    fun b hne => writeBytes_blocks_ne hwb hne, fun blk0 hb0 => ?_⟩
+  · simpa [Mem.inBounds] using hin
+  · simpa [Mem.isAligned] using hal
+  · have hrd := readBytes_writeBytes_same hb hwb
+    have hlen : (Mem.encodePtr pb po).length = 8 := rfl
+    rw [hlen] at hrd
+    unfold Sem.readVal
+    rw [hty]
+    simp only [hblk', bind, Option.bind, hrd, decodePtr_encodePtr, pure]
+    have hal' : Mem.isAligned { blk with bytes := (fun i =>
+        if (0 : Int64).toInt.toNat ≤ i ∧ i < (0 : Int64).toInt.toNat + (Mem.encodePtr pb po).length then
+          (Mem.encodePtr pb po)[i - (0 : Int64).toInt.toNat]?.getD .undef
+        else blk.bytes i) } 0 8 = true := by
+      simpa [Mem.isAligned] using hal
+    simp only [hal', guard_true]
+  · rw [hb] at hb0
+    cases hb0
+    exact ⟨_, hblk', rfl, rfl, rfl, rfl, rfl⟩
+
+/-! ## 4. Frames -/
+
+/-- Only the blocks `cs` changed (keeping their metadata); no block was freed or reused. -/
+def Frame (m m' : Mem) (cs : List BlockId) : Prop :=
+  m.nextBlock ≤ m'.nextBlock ∧ (∀ b, b ∉ cs → m'.blocks b = m.blocks b) ∧
+  ∀ b ∈ cs, ∀ blk, m.blocks b = some blk → ∃ blk', m'.blocks b = some blk' ∧ BlockMetaEq blk blk'
+
+theorem Frame.refl (m : Mem) (cs : List BlockId) : Frame m m cs :=
+  ⟨Nat.le_refl _, fun _ _ => rfl, fun _ _ blk hb => ⟨blk, hb, rfl, rfl, rfl, rfl, rfl⟩⟩
+
+theorem Frame.of_memUnchanged {m m' : Mem} (cs : List BlockId) (h : MemUnchanged m m') :
+    Frame m m' cs :=
+  ⟨h.1, fun b _ => h.2 b, fun b _ blk hb => ⟨blk, (h.2 b).trans hb, rfl, rfl, rfl, rfl, rfl⟩⟩
+
+theorem Frame.mono {m m' : Mem} {cs cs' : List BlockId} (hsub : ∀ b ∈ cs, b ∈ cs')
+    (h : Frame m m' cs) : Frame m m' cs' := by
+  refine ⟨h.1, fun b hb => h.2.1 b (fun hm => hb (hsub b hm)), fun b _ blk hb => ?_⟩
+  by_cases hm : b ∈ cs
+  · exact h.2.2 b hm blk hb
+  · exact ⟨blk, (h.2.1 b hm).trans hb, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem Frame.trans {m1 m2 m3 : Mem} {cs : List BlockId} (h12 : Frame m1 m2 cs)
+    (h23 : Frame m2 m3 cs) : Frame m1 m3 cs := by
+  refine ⟨Nat.le_trans h12.1 h23.1, fun b hb => (h23.2.1 b hb).trans (h12.2.1 b hb),
+    fun b hb blk h1 => ?_⟩
+  obtain ⟨blk2, h2, hm2⟩ := h12.2.2 b hb blk h1
+  obtain ⟨blk3, h3, hm3⟩ := h23.2.2 b hb blk2 h2
+  exact ⟨blk3, h3, hm3.1.trans hm2.1, hm3.2.1.trans hm2.2.1, hm3.2.2.1.trans hm2.2.2.1,
+    hm3.2.2.2.1.trans hm2.2.2.2.1, hm3.2.2.2.2.trans hm2.2.2.2.2⟩
+
+theorem Frame.of_write {m m' : Mem} {cb : BlockId} {cs : List BlockId} (hcb : cb ∈ cs)
+    (hnext : m'.nextBlock = m.nextBlock) (hne : ∀ b, b ≠ cb → m'.blocks b = m.blocks b)
+    (hmeta : ∀ blk, m.blocks cb = some blk → ∃ blk', m'.blocks cb = some blk' ∧ BlockMetaEq blk blk') :
+    Frame m m' cs := by
+  refine ⟨Nat.le_of_eq hnext.symm, fun b hb => hne b (fun h => hb (h ▸ hcb)), fun b _ blk hb => ?_⟩
+  by_cases h : b = cb
+  · subst h; exact hmeta blk hb
+  · exact ⟨blk, (hne b h).trans hb, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `Frame` after dropping the caller's register blocks (`CallContract.post_drop`). -/
+theorem Frame.drop {m_clean m m_after : Mem} {bs cs : List BlockId}
+    (hslot : StackSlotExt bs m_clean m) (hcs : ∀ c ∈ cs, (m_clean.blocks c).isSome = true)
+    (h : Frame m m_after cs) : Frame m_clean (dropBlks m_after bs) cs := by
+  refine ⟨by rw [dropBlks_nextBlock]; exact Nat.le_trans hslot.next_le h.1, fun b hb => ?_,
+    fun b hb blk hbc => ?_⟩
+  · by_cases hm : b ∈ bs
+    · rw [dropBlks_blocks_mem _ _ hm, hslot.abs_clean b hm]
+    · rw [dropBlks_blocks_not_mem _ _ hm, h.2.1 b hb, hslot.agree b hm]
+  · have hnot := hslot.not_mem_of_isSome (hcs b hb)
+    rw [dropBlks_blocks_not_mem _ _ hnot]
+    exact h.2.2 b hb blk (hslot.blocks_eq_of_some hbc)
+
+/-! ## 5. The Table -/
+
+/-- The block `bt` of `multibyte_length_table` holds (at least) 16 initialised bytes. -/
+def TableReady (m : Mem) (bt : BlockId) : Prop :=
+  ∃ blk, m.blocks bt = some blk ∧ 16 ≤ blk.size ∧ ∀ i < 16, ∃ u, blk.bytes i = .byte u
+
+theorem TableReady.of_blocks_eq {m m' : Mem} {bt : BlockId} (heq : m'.blocks bt = m.blocks bt)
+    (h : TableReady m bt) : TableReady m' bt := by
+  obtain ⟨blk, hb, h1⟩ := h
+  exact ⟨blk, heq.trans hb, h1⟩
+
+theorem TableReady.isSome {m : Mem} {bt : BlockId} (h : TableReady m bt) :
+    (m.blocks bt).isSome = true := by
+  obtain ⟨blk, hb, _⟩ := h
+  simp [hb]
 
 end Libpsl.Proof
