@@ -1,4 +1,4 @@
-import Zlib.Proof.DeflateBlocksTopFinal
+import Zlib.Proof.DeflateBlocksSlowTFOf
 import Zlib.Proof.DeflateBlocksSlowS2Top
 import Zlib.Proof.DeflateBlocksSlowS2H
 import Zlib.Proof.DeflateBlocksSlowR1
@@ -20,7 +20,7 @@ noncomputable def dbS2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hMaC : dbQ1_MaContObl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre prog gEnv m0 os0) (FrozenDeflateBlockPost prog gEnv m0 os0) :=
-  dbTF_deflateSlowSpec h userExt (dbS2_prevFlushObl2_holds h) hMaC
+  dbTF_deflateSlowSpecOf h userExt (dbS2_prevFlushObl2_holds h) hMaC
 
 /-- The lazy-literal arm's flush branch after the two (relaxed) callee posts: `block_start = strstart`,
 `strstart++; lookahead--`, the `avail_out == 0` return and the loop re-entry (B(ii)). -/
