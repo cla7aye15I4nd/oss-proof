@@ -1,6 +1,7 @@
 import C99.Tool
 import Zlib.Tool
 import Example.Tool
+import Libpsl.Tool
 
 /-!
 # `lean2c`
@@ -10,4 +11,4 @@ The repository's command-line tool: `lean2c <project> emit <dir>`, `emit-abi-che
 -/
 
 def main (args : List String) : IO UInt32 :=
-  C99.Tool.run [Zlib.Tool.project, Example.Tool.project] args
+  C99.Tool.run [Zlib.Tool.project, Example.Tool.project, Libpsl.Tool.project] args

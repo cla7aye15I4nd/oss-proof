@@ -95,9 +95,9 @@ Known debt: zlib's proof predates [`VCGen/Call.lean`](../lean/framework/VCGen/Ca
 | `make build` | compiles everything, warnings as errors |
 | `make check` | `lean2c zlib check-api` (contracts and exports match patched `zlib.h`); `lean2c <project> check-tcb` (size limits of the trusted files, no project identifier in the framework's trusted files, no `sorry`, only standard axioms reachable); `leanchecker --fresh` (replay of each proof in a fresh kernel) |
 | `make check-external` | fetches and builds con-leche at the pinned commit and has it check `libz_safety` with everything it depends on |
-| `make binary-equal` | `lean2c zlib emit` prints the C; [`scripts/verify.sh`](../scripts/verify.sh) fetches zlib at the pinned commit, applies [`patches/zlib.patch`](../patches/zlib.patch), compiles both trees with the same flags and compares all 15 object files and `libz.a` byte for byte, after checking struct layouts with `_Static_assert`. Then the same comparison for the example |
+| `make binary-equal` | `lean2c zlib emit` prints the C; [`scripts/verify.sh`](../scripts/verify.sh) fetches zlib at the pinned commit, applies [`patches/zlib.patch`](../patches/zlib.patch), compiles both trees with the same flags and compares all 15 object files and `libz.a` byte for byte, after checking struct layouts with `_Static_assert`. Then the same comparison for the example, and for libpsl in each of its build groups |
 
-[`lean/Main.lean`](../lean/Main.lean) is the `lean2c` tool: a list of projects. All pinned versions are in the `[pins]` table of [`lakefile.toml`](../lakefile.toml).
+[`lean/Main.lean`](../lean/Main.lean) is the `lean2c` tool: a list of projects. All pinned versions are in [`lakefile.toml`](../lakefile.toml): tools in `[pins]`, each library in `[upstream.<name>]`.
 
 ## 6. Adding a project
 
@@ -107,7 +107,8 @@ Copy the example; it has every piece in its smallest form.
 2. **Statement.** Write `Safety.lean`: for each contract, a call from `C99.Spec.callState` is `Safe`, `TerminatesSafely`, and meets the postcondition and frame. Choose the `PointerConfig` (the example uses strict C17) and the external functions.
 3. **Proof.** Per function, discharge its verification condition (`vcFn`; loops take an invariant and a measure) and apply `WPTerm.callState_of_vcFn` from `VCGen.Call`. See [`Proof/Fill.lean`](../lean/projects/Example/Proof/Fill.lean).
 4. **Register.** Add a `[[lean_lib]]` to [`lakefile.toml`](../lakefile.toml), a `Tool.lean` with a `C99.Tool.Project` and its line in [`lean/Main.lean`](../lean/Main.lean), and the proof module to the `build` and `check` targets of the [`Makefile`](../Makefile).
-5. **Compare binaries.** Keep the reference C in `lean/projects/<Name>/upstream/` and run `scripts/verify.sh binary --project <name>`; or, for a real upstream, add its commit to `[pins]` and a recipe to `scripts/verify.sh` as zlib has (fetch, patch, build with the project's own flags, compare objects).
+5. **Compare binaries.** For a real upstream, add an `[upstream.<name>]` table to [`lakefile.toml`](../lakefile.toml) (`url`, `commit`, optional `patch`, the covered `files`, the build `groups`) and run `scripts/verify.sh binary --project <name>`: each covered file is compiled from the pinned tree and from the printed C, in every group, and the objects are compared (libpsl is the instance). Otherwise keep the reference C in `lean/projects/<Name>/upstream/`, as the example does. A library built by its own recipe (configure, archive) gets one in `scripts/verify.sh`, as zlib has.
+6. **Before the proof.** A project without a proof sets `proofRoot := none` and `goal := none` in its audit: `lean2c <name> check-tcb` then audits the code and the statement and fails, saying nothing is proved. Its proof module joins the `build` and `check` targets only when it exists.
 
 From another repository, depend on this one with Lake (`[[require]] name = "oss-proof"`, `git = …`) and import `C99.DSL`, `C99.Spec`, `VCGen`, `C99.Tool`; only the framework is built.
 

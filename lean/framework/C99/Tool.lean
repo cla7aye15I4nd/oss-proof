@@ -19,11 +19,14 @@ open C99 Machine
 
 /-! ## 1. C emission and `_Static_assert` layout checks -/
 
-/-- Write every translation unit (headers and C files) into `dir`. -/
+/-- Write every translation unit (headers and C files) into `dir`, at its upstream path
+(`src/lookup.c` goes to `dir/src/lookup.c`). -/
 def emit (files : List TU) (dir : System.FilePath) : IO Unit := do
   IO.FS.createDirAll dir
   for tu in files do
-    IO.FS.writeFile (dir / tu.fileName) (EmitC.emitTU tu)
+    let path := dir / tu.fileName
+    if let some parent := path.parent then IO.FS.createDirAll parent
+    IO.FS.writeFile path (EmitC.emitTU tu)
 
 /-- A struct whose size and field offsets are asserted: its tag in the Lean program, and how the
 reference headers (`refCTy`) and the emitted headers (`leanCTy`) spell its type. -/
@@ -208,10 +211,11 @@ structure Audit where
   name : String
   /-- Root of the project's module names, e.g. `` `Zlib ``. -/
   root : Lean.Name
-  /-- The module whose import closure is the whole proof, e.g. `` `Zlib.Proof ``. -/
-  proofRoot : Lean.Name
-  /-- The statement that is proved, e.g. `` `Zlib.Spec.Goal.libz_safety ``. -/
-  goal : Lean.Name
+  /-- The module whose import closure is the whole proof, e.g. `` `Zlib.Proof ``; `none` while the
+  project has no proof (then the audit covers code and statement only, and fails at the end). -/
+  proofRoot : Option Lean.Name
+  /-- The statement that is proved, e.g. `` `Zlib.Spec.Goal.libz_safety ``; `none` with no proof. -/
+  goal : Option Lean.Name
   /-- The project's sources: a directory and its umbrella file. -/
   projectDir : String
   /-- Files a reader must trust to know what was proved, and their size limit. -/
@@ -366,10 +370,14 @@ private partial def transitiveImports (env : Lean.Environment) (roots : List Lea
   return visited.toList
 
 /-- Kernel-level part: the framework imports nothing of the project, and no axiom other than the
-standard three is reachable from the goal or from any declaration of the framework or the project. -/
+standard three is reachable from the goal or from any declaration of the framework or the project.
+Without a proof, the statement modules are loaded instead of the proof root. -/
 private def checkKernelEnv (a : Audit) : IO (Option String) := do
   Lean.initSearchPath (← Lean.findSysroot) [System.FilePath.mk a.oleanPath]
-  let env ← Lean.importModules #[{ module := a.proofRoot }] {}
+  let roots := match a.proofRoot with
+    | some r => #[r]
+    | none => a.statementModules.toArray
+  let env ← Lean.importModules (roots.map fun m => { module := m }) {}
   let modNames := env.header.moduleNames
   let isFramework (m : Lean.Name) :=
     (`Machine).isPrefixOf m || (`C99).isPrefixOf m || (`VCGen).isPrefixOf m
@@ -398,7 +406,7 @@ private def checkKernelEnv (a : Audit) : IO (Option String) := do
     if !leaks.isEmpty then
       return some s!"{a.name}'s statement or the surface language imports proof modules: {leaks}"
 
-  let mut targets : Array Lean.Name := #[a.goal]
+  let mut targets : Array Lean.Name := a.goal.toArray
   for (cname, _) in env.constants do
     if let some idx := env.getModuleIdxFor? cname then
       let m := modNames[idx]!
@@ -427,7 +435,7 @@ private def checkKernelEnv (a : Audit) : IO (Option String) := do
     for u in used do
       if !visited.contains u then stack := stack.push u
   if !bad.isEmpty then
-    return some s!"disallowed axioms reachable from `{a.proofRoot}`: {bad.toList}"
+    return some s!"disallowed axioms reachable from `{roots}`: {bad.toList}"
   return none
 
 private def countFiles (paths : List System.FilePath) : IO Nat :=
@@ -499,8 +507,14 @@ def checkTcb (a : Audit) : IO UInt32 := do
   IO.println s!"  Statement ({", ".intercalate (a.statementFiles.map fun f => (System.FilePath.mk f).fileName.getD f)}): {statementLoc} lines (limit {a.maxStatementLoc})"
   IO.println s!"  C-like surface language (C99/DSL): {dslLoc} lines"
   IO.println s!"  {a.name} in the C-like language: {codeLoc} lines"
-  IO.println s!"  Proofs (C99/Proof, VCGen, {a.projectDir}/Proof): {proofLoc} lines"
+  if a.proofRoot.isSome then
+    IO.println s!"  Proofs (C99/Proof, VCGen, {a.projectDir}/Proof): {proofLoc} lines"
+  else
+    IO.println s!"  Proofs: none for {a.name} (C99/Proof, VCGen: {proofLoc} lines)"
   IO.println "  No sorry, no axiom, no project identifier in the trusted framework files; only the standard axioms are reachable."
+  if a.proofRoot.isNone || a.goal.isNone then
+    IO.println s!"FAIL: {a.name} has no proof yet. Its code and statement pass the audit, but nothing is proved (`proofRoot` and `goal` are not set)."
+    return 1
   return 0
 
 /-! ## 4. Command line -/
@@ -514,6 +528,7 @@ structure Project where
   abiCheck : Option (System.FilePath → IO UInt32) := none
   /-- `check-api <header>`: compare contracts and exports with the public header. -/
   apiCheck : Option (System.FilePath → IO UInt32) := none
+  /-- `check-tcb`: the trusted-base audit. -/
   audit : Audit
 
 /-- `main` of a tool serving the given projects: `<project> emit <dir>`,

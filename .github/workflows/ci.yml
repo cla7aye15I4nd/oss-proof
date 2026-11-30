@@ -86,6 +86,8 @@ jobs:
         run: scripts/verify.sh binary --pinned --lean-dir build/abi-sources --abi-check-dir build/abi-checks
       - name: Verify the example project's objects
         run: scripts/verify.sh binary --project example
+      - name: Verify libpsl's objects in every build group
+        run: scripts/verify.sh binary --project libpsl
       - uses: actions/upload-artifact@v4
         with:
           name: lean-abi-sources
