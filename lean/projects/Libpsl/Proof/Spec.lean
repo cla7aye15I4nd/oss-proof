@@ -301,18 +301,151 @@ theorem Frame.drop {m_clean m m_after : Mem} {bs cs : List BlockId}
 
 /-! ## 5. The Table -/
 
-/-- The block `bt` of `multibyte_length_table` holds (at least) 16 initialised bytes. -/
-def TableReady (m : Mem) (bt : BlockId) : Prop :=
-  ∃ blk, m.blocks bt = some blk ∧ 16 ≤ blk.size ∧ ∀ i < 16, ∃ u, blk.bytes i = .byte u
+/-- The type of `multibyte_length_table`. -/
+def tblTy : CTy := .array (.const_ (.int .i8)) (some 16)
 
-theorem TableReady.of_blocks_eq {m m' : Mem} {bt : BlockId} (heq : m'.blocks bt = m.blocks bt)
-    (h : TableReady m bt) : TableReady m' bt := by
-  obtain ⟨blk, hb, h1⟩ := h
-  exact ⟨blk, heq.trans hb, h1⟩
+/-- The block `bt` of `multibyte_length_table` holds 16 initialised bytes from offset 0. -/
+def TableReady (m : Mem) (bt : BlockId) : Prop := Region m bt 0 16
 
-theorem TableReady.isSome {m : Mem} {bt : BlockId} (h : TableReady m bt) :
-    (m.blocks bt).isSome = true := by
-  obtain ⟨blk, hb, _⟩ := h
-  simp [hb]
+/-! ## 6. The Program -/
+
+/-- What the proofs of the functions use of the initialised program: its functions, prototypes and
+tags are those of `Libpsl.allFiles`, and every function sees the globals `multibyte_length_table`
+(block `bt`) and `errno`, and no static local. -/
+structure ProgFacts (prog : Prog) (bt : BlockId) : Prop where
+  fns : ∀ s, prog.fns s = (progOfTUs Libpsl.allFiles).fns s
+  protos : ∀ s, prog.fnProtos s = (progOfTUs Libpsl.allFiles).fnProtos s
+  tags : prog.tags = (progOfTUs Libpsl.allFiles).tags
+  env : ∃ eb, ∀ s, prog.fnStatics s ++ prog.globalEnv =
+    [("multibyte_length_table", bt, tblTy), ("errno", eb, .int .i32)]
+
+/-! ## 7. Function Specifications -/
+
+/-- `const unsigned char *` and `const char *`. -/
+abbrev u8p : CTy := (CTy.int .u8).const_.ptr
+abbrev i8p : CTy := (CTy.int .i8).const_.ptr
+
+def NullOrPtr (v : Val) : Prop := v = .null ∨ ∃ b o, v = .ptr b o
+
+/-- `multibyte_start`: null, or a byte of the key before its end. -/
+def MbOk (kb : BlockId) (k0 : Int64) (KL : Nat) (v : Val) : Prop :=
+  v = .null ∨ ∃ jm, jm < KL ∧ v = bp kb k0 jm
+
+/-- A function returning `int` that changes no memory. -/
+def PureIntPost (m : Mem) (rv : Val) (m' : Mem) : Prop :=
+  MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r
+
+def gmlPre (bt : BlockId) (m : Mem) (args : List Val) : Prop :=
+  TableReady m bt ∧ ∃ c, args = [.int .i8 c]
+
+def isEOLPre (m : Mem) (args : List Val) : Prop :=
+  ∃ gb g0 L i, Region m gb g0 L ∧ i ≤ L ∧ args = [bp gb g0 i, bp gb g0 L]
+
+def imuPre (bt : BlockId) (m : Mem) (args : List Val) : Prop :=
+  TableReady m bt ∧ ∃ c kb k0 KL j mb, args = [.int .u8 c, bp kb k0 j, mb] ∧
+    Region m kb k0 KL ∧ j < KL ∧ NullOrPtr mb
+
+/-- `IsMatch` and `IsEndCharMatch`. -/
+def matchPre (bt : BlockId) (m : Mem) (args : List Val) : Prop :=
+  TableReady m bt ∧ ∃ gb g0 L i kb k0 KL j mb, args = [bp gb g0 i, bp gb g0 L, bp kb k0 j, mb] ∧
+    Region m gb g0 L ∧ i ≤ L ∧ Region m kb k0 KL ∧ j < KL ∧ NullOrPtr mb
+
+/-- A nonzero result means `offset < end`. -/
+def matchPost (m : Mem) (args : List Val) (rv : Val) (m' : Mem) : Prop :=
+  MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r ∧
+    (r ≠ 0 → ∃ b o e rest, args = .ptr b o :: .ptr b e :: rest ∧ o.toInt < e.toInt)
+
+def grvPre (m : Mem) (args : List Val) : Prop :=
+  ∃ gb g0 L i mb rb, args = [bp gb g0 i, bp gb g0 L, mb, .ptr rb 0] ∧
+    Region m gb g0 L ∧ i ≤ L ∧ NullOrPtr mb ∧ ICell m rb
+
+/-- Only `*return_value` changes; a nonzero result means it was set. -/
+def grvPost (m : Mem) (args : List Val) (rv : Val) (m' : Mem) : Prop :=
+  ∃ r, rv = .int .i32 r ∧ ∀ a1 a2 a3 rb, args = [a1, a2, a3, .ptr rb 0] →
+    Frame m m' [rb] ∧ (ICell m rb → ICell m' rb) ∧
+    (r ≠ 0 → ∃ v, ∀ tags, Sem.readVal tags m' rb 0 (.int .i32) = some (.int .i32 v))
+
+/-- The state `NextPos(&offset, &key, &multibyte_start)` reads. -/
+def NPShape (m : Mem) (bt oB kB mB gb : BlockId) (g0 : Int64) (L i : Nat) (kb : BlockId)
+    (k0 : Int64) (KL j : Nat) (mbv : Val) : Prop :=
+  Region m gb g0 L ∧ i < L ∧ Region m kb k0 KL ∧ j < KL ∧
+  Cell m oB u8p (bp gb g0 i) ∧ Cell m kB i8p (bp kb k0 j) ∧ Cell m mB i8p mbv ∧ MbOk kb k0 KL mbv ∧
+  oB ≠ kB ∧ oB ≠ mB ∧ kB ≠ mB ∧
+  (∀ c ∈ [oB, kB, mB], c ≠ gb ∧ c ≠ kb ∧ c ≠ bt)
+
+def nextPosPre (bt : BlockId) (m : Mem) (args : List Val) : Prop :=
+  TableReady m bt ∧ ∃ oB kB mB, args = [.ptr oB 0, .ptr kB 0, .ptr mB 0] ∧
+    ∃ gb g0 L i kb k0 KL j mbv, NPShape m bt oB kB mB gb g0 L i kb k0 KL j mbv
+
+/-- `offset` moves one byte; `key` stays within the key; `multibyte_start` stays valid. -/
+def nextPosPost (bt : BlockId) (m : Mem) (args : List Val) (rv : Val) (m' : Mem) : Prop :=
+  rv = .void ∧ ∀ oB kB mB, args = [.ptr oB 0, .ptr kB 0, .ptr mB 0] →
+    Frame m m' [oB, kB, mB] ∧
+    ∀ gb g0 L i kb k0 KL j mbv, NPShape m bt oB kB mB gb g0 L i kb k0 KL j mbv →
+      ∃ j' mbv', j' ≤ KL ∧ Cell m' oB u8p (bp gb g0 (i + 1)) ∧ Cell m' kB i8p (bp kb k0 j') ∧
+        Cell m' mB i8p mbv' ∧ MbOk kb k0 KL mbv'
+
+/-- The state `GetNextOffset(&pos, end, &offset)` reads. -/
+def GNOShape (m : Mem) (pB oB gb : BlockId) (g0 : Int64) (L p o : Nat) : Prop :=
+  pB ≠ oB ∧ pB ≠ gb ∧ oB ≠ gb ∧ Region m gb g0 L ∧ p ≤ L ∧ o ≤ L ∧
+  Cell m pB u8p (bp gb g0 p) ∧ Cell m oB u8p (bp gb g0 o)
+
+def gnoPre (m : Mem) (args : List Val) : Prop :=
+  ∃ pB oB gb g0 L p o, args = [.ptr pB 0, bp gb g0 L, .ptr oB 0] ∧ GNOShape m pB oB gb g0 L p o
+
+/-- `offset` only grows and `pos` grows when an offset was read; both stay in `[graph, end]`. -/
+def gnoPost (m : Mem) (args : List Val) (rv : Val) (m' : Mem) : Prop :=
+  ∃ r, rv = .int .i32 r ∧ ∀ pB oB e, args = [.ptr pB 0, e, .ptr oB 0] →
+    Frame m m' [pB, oB] ∧
+    ∀ gb g0 L p o, e = bp gb g0 L → GNOShape m pB oB gb g0 L p o →
+      ∃ p' o', p' ≤ L ∧ o ≤ o' ∧ o' ≤ L ∧ (r ≠ 0 → p < p') ∧
+        Cell m' pB u8p (bp gb g0 p') ∧ Cell m' oB u8p (bp gb g0 o')
+
+/-! ## 8. From a Function VC to a `CallSpec` -/
+
+/-- A `CallSpec` from a discharged `vcFn` VC with precondition `P`, postcondition `Q` (the OS state
+is unchanged) and footprint `cs args`: the three stack-slot obligations of `CallContract` reduce
+to `P` and `Q` surviving the addition and removal of the caller's register blocks. -/
+def mkSpec {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} (fn : FnDef)
+    (ann : AnnStmt) (P : Mem → List Val → Prop) (Q : Mem → List Val → Val → Mem → Prop)
+    (cs : List Val → List BlockId)
+    (hfn : prog.fns fn.name = some fn) (herase : ann.erase = fn.body)
+    (hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true)
+    (hret : fn.retTy.isVoid = false ∨ (fn.retTy = .void ∧ ∀ m args rv m', Q m args rv m' → rv = .void))
+    (hQext : ∀ m args rv m1 m2, m1.nextBlock ≤ m2.nextBlock → (∀ b, m2.blocks b = m1.blocks b) →
+      Q m args rv m1 → Q m args rv m2)
+    (hPmono : ∀ bs m_clean m args, StackSlotExt bs m_clean m → P m_clean args → P m args)
+    (hQdrop : ∀ bs m_clean m m_after args rv, StackSlotExt bs m_clean m → P m_clean args →
+      Q m args rv m_after → Q m_clean args rv (dropBlks m_after bs))
+    (hframe : ∀ m args rv m', P m args → Q m args rv m' → Frame m m' (cs args))
+    (hcs : ∀ m args, P m args → ∀ c ∈ cs args, (m.blocks c).isSome = true)
+    (hvc : vcFn prog strictPointerConfig specs fn ann (fun m _ args => P m args)
+      (fun m os args rv m' os' => os' = os ∧ Q m args rv m')) :
+    CallSpec prog strictPointerConfig libcExt :=
+  CallSpec.of_vcFn_frame specs fn ann (fun m _ args => P m args)
+    (fun m os args rv m' os' => os' = os ∧ Q m args rv m') hfn herase hsc
+    (by
+      rcases hret with h | ⟨h1, h2⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨h1, fun _ _ _ _ _ _ hp => h2 _ _ _ _ hp.2⟩)
+    (fun _ _ _ _ _ _ _ hle hblks hp => ⟨hp.1, hQext _ _ _ _ _ hle hblks hp.2⟩)
+    (fun bs hnb habs hag hlt hstk hp => hPmono bs _ _ _ ⟨hnb, habs, hag, hlt, hstk⟩ hp)
+    (@fun _ _ _ _ _ args _ bs hnb habs hag hlt hstk hp hq => by
+      have hslot : StackSlotExt bs _ _ := ⟨hnb, habs, hag, hlt, hstk⟩
+      have hfr := hframe _ _ _ _ (hPmono bs _ _ _ hslot hp) hq.2
+      have hcs' := hcs _ _ hp
+      refine ⟨hfr.1, fun b hb blk hbm _ => ?_, fun b blk hbm hk => ?_⟩
+      · have hnot : b ∉ cs args := fun hm => by
+          have := hcs' b hm
+          rw [habs b hb] at this
+          cases this
+        rw [hfr.2.1 b hnot, hbm]
+      · by_cases hm : b ∈ cs args
+        · obtain ⟨blk', h1, h2⟩ := hfr.2.2 b hm blk hbm
+          exact ⟨blk', h1, h2.2.2.2.1.trans hk⟩
+        · exact ⟨blk, (hfr.2.1 b hm).trans hbm, hk⟩)
+    (fun bs hnb habs hag hlt hstk hp hq =>
+      ⟨hq.1, hQdrop bs _ _ _ _ _ ⟨hnb, habs, hag, hlt, hstk⟩ hp hq.2⟩)
+    hvc
 
 end Libpsl.Proof
