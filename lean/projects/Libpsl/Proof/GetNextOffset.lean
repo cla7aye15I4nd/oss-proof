@@ -16,6 +16,18 @@ theorem sizeT_align (tags : TypeEnv) :
     alignofTy tags (CTy.typedef "size_t" (CTy.int IntKind.u64)) = 8 := by
   unfold alignofTy; simp [alignofAux_typedef, alignofAux_int, IntKind.align, IntKind.bytes, IntKind.bits]
 
+theorem Region.len_lt {m : Mem} {b : BlockId} {o0 : Int64} {len : Nat} (h : Region m b o0 len) :
+    (len : Int) < 2 ^ 63 := by
+  obtain ⟨blk, _, h0, hle, _⟩ := h
+  have := blk.sizeLt
+  rw [ptrDiffLimit_val] at this
+  omega
+
+theorem bv64_toInt_ofInt {x : Int} (h0 : -2 ^ 63 ≤ x) (h1 : x < 2 ^ 63) :
+    (BitVec.ofInt IntKind.i64.bits x).toInt = x := by
+  rw [BitVec.toInt_ofInt]
+  apply Int.bmod_eq_of_le <;> simp only [IntKind.bits] <;> omega
+
 /-- Returning `0` without writing. -/
 theorem gnoPost_zero (m : Mem) (args : List Val) : gnoPost m args (.int .i32 0) m :=
   ⟨0, rfl, fun _ _ _ _ => ⟨Frame.refl _ _, fun _ _ _ p o _ h =>
@@ -66,6 +78,35 @@ theorem gno_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
   simp only [bp] at hd
   rw [vcBinary_ptrDiff rfl rfl hd ⟨_, _, rfl⟩]
   vc_unfold
-  done
+  have hLlt := hg.len_lt
+  have h3 : (BitVec.ofInt IntKind.i64.bits (BitVec.ofInt IntKind.i32.bits 3).toInt).toInt = 3 := by decide
+  rw [bv64_toInt_ofInt (by omega) (by omega), h3]
+  by_cases hL3 : (L : Int) - p < 3
+  · simp only [hL3, decide_true, ↓reduceIte]
+    refine ⟨fun _ => ?_, fun h => absurd (by decide) h⟩
+    rw [SymState.exitFn_of_stack_nil]
+    exact gnoPost_zero _ _
+  simp only [hL3, decide_false, Bool.false_eq_true, ↓reduceIte]
+  refine ⟨fun h => absurd rfl h, fun _ => ?_⟩
+  vc_unfold
+  refine ⟨⟨blkP, hbP⟩, ?_⟩
+  rw [hrdP']
+  dsimp only
+  vc_unfold
+  have hp3 : p + 3 ≤ L := by omega
+  obtain ⟨bv0, hbv0⟩ := hg.readByte (tags := prog.tags) (i := p) (el := (CTy.int IntKind.u8).const_)
+    (by omega) rfl rfl rfl
+  obtain ⟨blkG, hbG, _⟩ := id hg
+  refine ⟨⟨blkG, hbG⟩, ?_⟩
+  rw [hbv0]
+  vc_unfold
+  refine ⟨_, _, rfl, ?_⟩
+  generalize (BitVec.ofInt IntKind.i32.bits ↑bv0.toNat &&& BitVec.ofInt IntKind.i32.bits 96).toInt = iv
+  rcases (show iv = 96 ∨ iv = 64 ∨ (iv ≠ 96 ∧ iv ≠ 64) by omega) with rfl | rfl | ⟨h96, h64⟩
+  · simp only [AnnStmt.findSwitchAnnTarget, AnnStmt.findSwitchAnn, AnnStmt.findSwitchAnnList,
+      Option.orElse, Int.reduceBEq, Bool.not_false, Bool.true_and, Bool.false_and, ↓reduceIte,
+      Option.map_some, Option.map_none, vcSwitchCont, Bool.false_eq_true]
+    done
+  all_goals sorry
 
 end Libpsl.Proof

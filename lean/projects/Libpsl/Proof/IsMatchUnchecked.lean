@@ -87,4 +87,29 @@ theorem imu_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
       vc_unfold
       exact ⟨MemUnchanged.refl m, _, rfl⟩
 
+/-- The `CallSpec` of `IsMatchUnchecked`. -/
+def imuSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
+    {specs : SpecEnv prog strictPointerConfig libcExt}
+    (hspec : ∃ sp, specs "GetMultibyteLength" = some sp ∧
+      SpecIs sp lookupTU_fn_GetMultibyteLength (gmlPre bt)
+        (fun m _ rv m' => MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) :
+    CallSpec prog strictPointerConfig libcExt :=
+  mkPureSpec (specs := specs) lookupTU_fn_IsMatchUnchecked _ (imuPre bt)
+    (fun _ rv => ∃ r, rv = .int .i32 r)
+    (by rw [hP.fns]; rfl) (erase_annotateCStmt _ _)
+    (fun p hp => by simp only [lookupTU_fn_IsMatchUnchecked, List.mem_cons, List.not_mem_nil,
+      or_false] at hp; rcases hp with rfl | rfl | rfl <;> rfl) rfl
+    (fun _ _ _ _ hslot ⟨ht, c, kb, k0, KL, j, mb, h1, hk, hj, hmb⟩ =>
+      ⟨Region.of_slot hslot ht, c, kb, k0, KL, j, mb, h1, Region.of_slot hslot hk, hj, hmb⟩)
+    (imu_vcFn hP hspec)
+
+theorem imuSpec_is {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
+    {specs : SpecEnv prog strictPointerConfig libcExt}
+    (hspec : ∃ sp, specs "GetMultibyteLength" = some sp ∧
+      SpecIs sp lookupTU_fn_GetMultibyteLength (gmlPre bt)
+        (fun m _ rv m' => MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) :
+    SpecIs (imuSpec hP hspec) lookupTU_fn_IsMatchUnchecked (imuPre bt)
+      (fun m _ rv m' => PureIntPost m rv m') :=
+  mkPureSpec_is
+
 end Libpsl.Proof
