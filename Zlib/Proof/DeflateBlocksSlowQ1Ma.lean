@@ -2,6 +2,7 @@ import Zlib.Proof.DeflateBlocksSlowLmFacts
 import Zlib.Proof.DeflateBlocksSlowPending
 import Zlib.Proof.DeflateBlocksSlowElse
 import Zlib.Proof.DeflateBlocksSlowElseMem
+import Zlib.Proof.DeflateBlocksSlowS2L
 
 /-!
 # `deflate_slow`: the pending-literal (`match_available`) arm narrowed (`Zlib.Proof.DeflateBlocksSlowQ1Ma`)
@@ -335,9 +336,9 @@ def dbQ1_MaFlushObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (K : C
     ∀ (bufPtr : Val) (storedLen : BitVec IntKind.u64.bits),
       (bufPtr = .null ∨ (0 ≤ bs ∧ bufPtr = .ptr winBid (Int64.ofInt bs))) →
       (storedLen.toNat : Int) = (ssB : Int) - bs →
-      TrFlushBlockPre prog gEnv m0 os0 m os
+      TrFlushBlockPreLazy prog gEnv m0 os0 m os
         [.ptr stBid 0, bufPtr, .int .u64 storedLen, .int .i32 (BitVec.ofInt 32 0)] ∧
-      ∀ m1 os1, FrozenTrFlushBlockPost prog gEnv m0 os0 m os
+      ∀ m1 os1, TrFlushBlockPostLazy prog gEnv m0 os0 m os
         [.ptr stBid 0, bufPtr, .int .u64 storedLen, .int .i32 (BitVec.ofInt 32 0)] .void m1 os1 →
         ∃ sblk1 sb soff, m1.blocks stBid = some sblk1 ∧ sblk1.perm = .rw ∧ 5968 ≤ sblk1.size ∧
           sblk1.baseAddr.toNat % 8 = 0 ∧
@@ -346,8 +347,8 @@ def dbQ1_MaFlushObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (K : C
             Sem.readVal prog.tags m2 stBid (Int64.ofNat 152) (.int .i64) =
               some (.int .i64 (BitVec.ofInt 64 ssB)) →
             readField? prog.tags m2 (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
-            FlushPendingPre2 prog gEnv m0 os0 m2 os1 [.ptr sb soff] ∧
-            ∀ rv m3 os3, FrozenFlushPendingPost prog gEnv m0 os0 m2 os1 [.ptr sb soff] rv m3 os3 →
+            FlushPendingPreLazy prog gEnv m0 os0 m2 os1 [.ptr sb soff] ∧
+            ∀ rv m3 os3, FlushPendingPostLazy prog gEnv m0 os0 m2 os1 [.ptr sb soff] rv m3 os3 →
               dbQ1_MaIncObl prog K r stBid m3 os3 ss look
 
 /-- Facts at the arm's entry memory `m6` used by the `_tr_tally_lit` VC. -/
@@ -496,7 +497,7 @@ theorem dbQ1_maArm_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [vcStmtGen_block_cons_mk, vcStmtListGen_singleton_mk]
     unfold fbOnlyList
     rw [vcStmtGen_block_cons_mk]
-    refine fbOnlyList_vc (lastV := 0) h hs_rB
+    refine dbS2_fbOnlyList_vcL (lastV := 0) h hs_rB
       ((RegEnv.lookup_set_ne r' _ _ (by decide)).trans (by rw [hreg _ (by decide) (by decide)]; rfl))
       ((RegEnv.lookup_set_ne r' _ _ (by decide)).trans (by rw [hreg _ (by decide) (by decide)]; rfl))
       hbs hbs0 hlen32 hwin hssB hwb (fun bufPtr sl hb hsl => ?_)

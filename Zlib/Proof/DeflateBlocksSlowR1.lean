@@ -32,7 +32,7 @@ def dbR1_MaFlushRest (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (K : 
     ∀ (bufPtr : Val) (storedLen : BitVec IntKind.u64.bits),
       (bufPtr = .null ∨ (0 ≤ bs ∧ bufPtr = .ptr winBid (Int64.ofInt bs))) →
       (storedLen.toNat : Int) = (ssB : Int) - bs →
-      ∀ m1 os1, FrozenTrFlushBlockPost prog gEnv m0 os0 m os
+      ∀ m1 os1, TrFlushBlockPostLazy prog gEnv m0 os0 m os
         [.ptr stBid 0, bufPtr, .int .u64 storedLen, .int .i32 (BitVec.ofInt 32 0)] .void m1 os1 →
         ∃ sblk1 sb soff, m1.blocks stBid = some sblk1 ∧ sblk1.perm = .rw ∧ 5968 ≤ sblk1.size ∧
           sblk1.baseAddr.toNat % 8 = 0 ∧
@@ -41,7 +41,7 @@ def dbR1_MaFlushRest (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (K : 
             Sem.readVal prog.tags m2 stBid (Int64.ofNat 152) (.int .i64) =
               some (.int .i64 (BitVec.ofInt 64 ssB)) →
             readField? prog.tags m2 (.ptr stBid 0) "internal_state" "strm" = some (.ptr sb soff) ∧
-            ∀ rv m3 os3, FrozenFlushPendingPost prog gEnv m0 os0 m2 os1 [.ptr sb soff] rv m3 os3 →
+            ∀ rv m3 os3, FlushPendingPostLazy prog gEnv m0 os0 m2 os1 [.ptr sb soff] rv m3 os3 →
               dbQ1_MaIncObl prog K r stBid m3 os3 ss look
 
 /-- `dbQ1_MaCont` with the flush branch's callee preconditions removed. -/
@@ -100,14 +100,14 @@ def dbR1_C9CalleeObl (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) : Pro
       readNatField? prog.tags m4 (.ptr dw.stBid 0) "internal_state" "strstart" = some ssB →
       (bufPtr = .null ∨ (0 ≤ bs ∧ bufPtr = .ptr winBid (Int64.ofInt bs))) →
       (storedLen.toNat : Int) = (ssB : Int) - bs →
-      TrFlushBlockPre prog gEnv m0 os0 m4 os
+      TrFlushBlockPreLazy prog gEnv m0 os0 m4 os
         [.ptr dw.stBid 0, bufPtr, .int .u64 storedLen, .int .i32 (BitVec.ofInt 32 0)] ∧
-      ∀ m1 os1, FrozenTrFlushBlockPost prog gEnv m0 os0 m4 os
+      ∀ m1 os1, TrFlushBlockPostLazy prog gEnv m0 os0 m4 os
         [.ptr dw.stBid 0, bufPtr, .int .u64 storedLen, .int .i32 (BitVec.ofInt 32 0)] .void m1 os1 →
       ∀ m2 sb soff, BlkMut m1 m2 dw.stBid (fun i => 152 ≤ i ∧ i < 152 + 8) →
         Sem.readVal prog.tags m2 dw.stBid (Int64.ofNat 152) (.int .i64) = some (.int .i64 (BitVec.ofInt 64 ssB)) →
         readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" "strm" = some (.ptr sb soff) →
-        FlushPendingPre2 prog gEnv m0 os0 m2 os1 [.ptr sb soff]
+        FlushPendingPreLazy prog gEnv m0 os0 m2 os1 [.ptr sb soff]
 
 theorem dbR1_maCont_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hC9 : dbR1_C9CalleeObl prog gEnv m0 os0) (hR : dbR1_MaRestObl prog gEnv m0 os0) :
