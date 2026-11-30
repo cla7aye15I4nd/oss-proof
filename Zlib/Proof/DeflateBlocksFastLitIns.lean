@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksFastAfterIns
 import Zlib.Proof.DeflateBlocksFastLit
 import Zlib.Proof.DeflateBlocksHuffTallyF
@@ -559,9 +560,9 @@ noncomputable def deflateFastSpec_closedAll6 {prog : Prog} {gEnv : Env} {m0 : Me
    
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hNZ : FastAfterInsNZVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (h3 : FastTailVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateFastSpec_closedAll5 h userExt insInv insMeas

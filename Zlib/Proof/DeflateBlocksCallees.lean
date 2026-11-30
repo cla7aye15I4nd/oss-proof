@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateFillWindowClosed
 import Zlib.Proof.TreesFlushBlockFinal2
 import Zlib.Proof.TreesBundle
@@ -71,9 +72,9 @@ noncomputable def fillWindowSpec2_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {
 /-- `_tr_flush_block` with the frozen field type. -/
 noncomputable def trFlushBlockSpecF_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
-    (hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl) :
+    (_hHdrSmall : Zlib.Proof.TreesFlushBlock.HdrSmallObl) :
     TrFlushBlockSpecF prog gEnv m0 os0 userExt :=
-  Zlib.Proof.TreesFlushBlock.trFlushBlockSpec h userExt hHdrSmall
+  dbL_tfb h userExt
 
 /-- `deflate_huff`, closed: only the open `_tr_flush_block` header bound `HdrSmallObl` remains. -/
 noncomputable def deflateHuffSpec_closedAll {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -81,6 +82,6 @@ noncomputable def deflateHuffSpec_closedAll {prog : Prog} {gEnv : Env} {m0 : Mem
     :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateHuffSpec_final h userExt (fillWindowSpec2_closed h userExt) (trFlushBlockSpecF_closed0 h userExt)
+  deflateHuffSpec_final h userExt (fillWindowSpec2_closed h userExt) (dbL_tfb h userExt)
 
 end Zlib.Proof

@@ -1,4 +1,5 @@
 import Zlib.Proof.DeflateResetFlush
+import Zlib.Proof.FrozenSpecsLazy
 import Zlib.Proof.DeflateLongestMatchVC
 
 /-!
@@ -1437,15 +1438,29 @@ abbrev FillWindowSpec2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (us
   FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_fill_window
     (FillWindowPre prog gEnv m0 os0) (FillWindowPost2 prog gEnv m0 os0)
 
-/-- `_tr_flush_block` with exactly the frozen field type. -/
+/-- `_tr_flush_block` with the relaxed (Lazy) contract (Task 5: the lazy-literal `FLUSH_BLOCK_ONLY`). -/
 abbrev TrFlushBlockSpecF (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler) :=
   FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Trees.treesTU_fn__tr_flush_block
-    (TrFlushBlockPre prog gEnv m0 os0) (FrozenTrFlushBlockPost prog gEnv m0 os0)
+    (TrFlushBlockPreLazy prog gEnv m0 os0) (TrFlushBlockPostLazy prog gEnv m0 os0)
 
-/-- `flush_pending` against the proved corrected precondition `FlushPendingPre2`. -/
+/-- `flush_pending` with the relaxed (Lazy) contract. -/
 abbrev FlushPendingSpec2 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler) :=
   FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_flush_pending
-    (FlushPendingPre2 prog gEnv m0 os0) (FrozenFlushPendingPost prog gEnv m0 os0)
+    (FlushPendingPreLazy prog gEnv m0 os0) (FlushPendingPostLazy prog gEnv m0 os0)
+
+theorem dbL_tfbPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {args : List Val} (h : TrFlushBlockPre prog gEnv m0 os0 m os args) :
+    TrFlushBlockPreLazy prog gEnv m0 os0 m os args := by
+  obtain ⟨hlib, sPtr, bufPtr, storedLen, last, strmPtr, sb, soff, dw, lvl, pend, bv, pbsz, a1, a2, a3, a4, hinv,
+    rest⟩ := h
+  exact ⟨hlib, sPtr, bufPtr, storedLen, last, strmPtr, sb, soff, dw, lvl, pend, bv, pbsz, a1, a2, a3, a4,
+    hinv.toLazy, rest⟩
+
+theorem dbL_fpPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem} {os : OSState}
+    {args : List Val} (h : FlushPendingPre prog gEnv m0 os0 m os args) :
+    FlushPendingPreLazy prog gEnv m0 os0 m os args := by
+  obtain ⟨hlib, strmPtr, sb, soff, dw, nO, aO, a1, a2, a3, hinv, rest⟩ := h
+  exact ⟨hlib, strmPtr, sb, soff, dw, nO, aO, a1, a2, a3, hinv.toLazy, rest⟩
 
 /-- `longest_match` against `LongestMatchPre2` / the frozen post (inhabited by `longestMatchSpec2`). -/
 abbrev LongestMatchSpecB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler) :=

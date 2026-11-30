@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksHuffRest
 import Zlib.Proof.DeflateBlocksFieldOps
 import Zlib.Proof.DeflateBlocksHuffTallyVC
@@ -262,8 +263,9 @@ theorem fbTfbCall_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le h0
         rw [Int.toNat_natCast]
         first | rfl | simp [Int64.ofInt, Int64.ofNat, BitVec.ofInt_natCast]) hsl
-    refine ⟨hpre, fun rv m1 os1 hp => ?_⟩
+    refine ⟨dbL_tfbPre hpre, fun rv m1 os1 hp => ?_⟩
     rw [ftfb.post_eq] at hp
+    replace hp := hp.2 hpre
     have hrv : rv = .void := hp.1.1
     subst hrv
     exact hpost m1 os1 hp
@@ -390,9 +392,9 @@ theorem fbFlushPendingCall_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   rw [hco]
   dsimp only
   rw [ffp.pre_eq]
-  refine ⟨hk.1, fun rv m1 os1 hp => ?_⟩
+  refine ⟨dbL_fpPre hk.1, fun rv m1 os1 hp => ?_⟩
   rw [ffp.post_eq] at hp
-  exact hk.2 rv m1 os1 hp
+  exact hk.2 rv m1 os1 (hp.2 hk.1)
 
 /-- The three statements of `FLUSH_BLOCK_ONLY(s, last)`. -/
 theorem fbOnlyList_vc {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksSlowTop
 import Zlib.Proof.DeflateBlocksEmitK
 import Zlib.Proof.DeflateBlocksHuffTallyVC
@@ -1049,10 +1050,10 @@ noncomputable def deflateSlowSpec_closedS7 {prog : Prog} {gEnv : Env} {m0 : Mem}
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hA : SlowArmsVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (hB : SlowBreakBflush prog gEnv m0 os0)
     (hFull : SlowPendingFullVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow
       (DeflateSlowPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=

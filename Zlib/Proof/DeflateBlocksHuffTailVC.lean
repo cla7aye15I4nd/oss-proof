@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksHuffClosed
 
 /-!
@@ -139,6 +140,6 @@ noncomputable def deflateHuffSpec_closed3 {prog : Prog} {gEnv : Env} {m0 : Mem} 
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateHuffSpec_closed2 h userExt ffw ftfb hG
-    (huffTailVC_of_glue h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) hT)
+    (huffTailVC_of_glue h userExt ffw ftfb (dbL_fp h userExt) (longestMatchSpec2 h userExt) hT)
 
 end Zlib.Proof

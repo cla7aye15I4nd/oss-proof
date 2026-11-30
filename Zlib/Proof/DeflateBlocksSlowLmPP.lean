@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksFrozenTopSlow
 import Zlib.Proof.DeflateBlocksM18
 
@@ -852,13 +853,13 @@ noncomputable def dbG2_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
     (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hShort : dbP6_SlowElseShortVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt))
     (hM : SlowElseMemObl prog gEnv m0 os0)
     (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)
     (hEI : dbA2_SlowEntryI2 prog gEnv m0 os0) :
@@ -1049,10 +1050,10 @@ noncomputable def dbG2_deflateSlowSpec2 {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (hH : SlowEntryHeadObl prog gEnv m0 os0) (hfw : FillWindowM11 prog gEnv m0 os0)
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
     (hPrev : dbP6_SlowPrevArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hM : dbG2_SlowElseMemOblW prog gEnv m0 os0)
     (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)

@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksN1Top
 
 /-! # Block functions against the Phase-2 frozen block post (`Zlib.Proof.DeflateBlocksP1Top`)
@@ -296,9 +297,9 @@ noncomputable def dbP1x_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
     (hHor : dbM2_SlowHorizon prog gEnv m0 os0)
     (hFl : dbH2_PrevFlushVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt))
     (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt)
       (dbH2_insInv prog) (dbH2_insMeas prog.tags))
     (hLv : dbG6_SlowLevelClause prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_slow

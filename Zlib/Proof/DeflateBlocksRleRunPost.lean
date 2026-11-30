@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksFieldAssign
 
 /-!
@@ -238,7 +239,7 @@ noncomputable def deflateRleSpec_closedAll7 {prog : Prog} {gEnv : Env} {m0 : Mem
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
    
     (hM : RleMatchArmVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) rleScanInv rleScanMeas) :
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt) rleScanInv rleScanMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_rle
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateRleSpec_closedAll6 h userExt (rleRunPostVC_holds h userExt _ _ _ _) hM

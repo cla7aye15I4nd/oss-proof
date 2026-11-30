@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksFastLmArm
 import Zlib.Proof.DeflateBlocksFastLmPre
 import Zlib.Proof.DeflateBlocksFastInsLoop2
@@ -19,7 +20,7 @@ noncomputable def dbTop_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (hHW : dbP2_MidHW prog gEnv m0 os0)
     (hE : dbB3_EntryObl prog gEnv m0 os0) (hG : dbQ4_InsLoopGlue prog gEnv m0 os0)
     (hL : dbP1_FastLitAfterLmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt))
     (hM11 : FastBreakM11 prog gEnv m0 os0) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=

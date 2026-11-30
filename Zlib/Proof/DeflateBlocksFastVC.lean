@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksCallees
 
 /-!
@@ -249,15 +250,15 @@ noncomputable def deflateFastSpec_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {
    
     (insInv : SymState → Nat → SymState → Prop) (insMeas : SymState → Nat)
     (h1 : FastS1VC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (h2 : FastRestVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt) insInv insMeas)
     (h3 : FastTailVC prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt) insInv insMeas) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
-  deflateFastSpec h userExt (fillWindowSpec2_closed h userExt) (trFlushBlockSpecF_closed0 h userExt)
-    (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) insInv insMeas
+  deflateFastSpec h userExt (fillWindowSpec2_closed h userExt) (dbL_tfb h userExt)
+    (dbL_fp h userExt) (longestMatchSpec2 h userExt) insInv insMeas
     (deflateFastVC_of h userExt _ _ _ _ insInv insMeas (fastBodyVC_of h1 h2) h3)
 
 end Zlib.Proof

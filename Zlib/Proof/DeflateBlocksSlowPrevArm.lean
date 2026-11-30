@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksSlowPrevTally
 
 /-!
@@ -230,10 +231,10 @@ noncomputable def dbG4_deflateSlowSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0)
     (hPF : dbG4_PrevFactsObl prog gEnv m0 os0)
     (hPR : dbG4_PrevRestVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hMa : dbP6_SlowMaArmVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt)
       insInv insMeas)
     (hM : dbG2_SlowElseMemOblW prog gEnv m0 os0)
     (hB : SlowBreakBflush prog gEnv m0 os0) (hA2 : dbA2_SlowBreakPl prog gEnv m0 os0)

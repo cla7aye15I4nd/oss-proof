@@ -42,7 +42,8 @@ theorem u32_rt_bl (n : Nat) (hn : n < 2 ^ 32) :
 
 theorem i32_rt_bl (x : BitVec IntKind.i32.bits) :
     valIntNum .i32 (BitVec.ofInt IntKind.i32.bits (valIntNum .i32 x)) = valIntNum .i32 x := by
-  simp [valIntNum, IntKind.signed, BitVec.ofInt_toInt]
+  simp [valIntNum, IntKind.signed]
+  exact BitVec.toInt_bmod_cancel x
 
 theorem i32_zero_bl :
     valIntNum .i32 (BitVec.ofInt IntKind.i32.bits (valIntNum .i32 (BitVec.ofInt IntKind.i32.bits 0))) = 0 := by

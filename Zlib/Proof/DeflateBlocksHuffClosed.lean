@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksHuffEmitVC
 import Zlib.Proof.DeflateBlocksFlushVC
 
@@ -49,11 +50,11 @@ noncomputable def deflateHuffSpec_closed2 {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (ffw : FillWindowSpec2 prog gEnv m0 os0 userExt) (ftfb : TrFlushBlockSpecF prog gEnv m0 os0 userExt)
     (hG : HuffFlushGlue prog gEnv m0 os0)
-    (hT : HuffTailVC prog gEnv m0 os0 userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)) :
+    (hT : HuffTailVC prog gEnv m0 os0 userExt ffw ftfb (dbL_fp h userExt) (longestMatchSpec2 h userExt)) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_huff
       (DeflateFastPre2 prog gEnv m0 os0) (dbA1_FrozenBlockPostO prog gEnv m0 os0) :=
   deflateHuffSpec_closed h userExt ffw ftfb
-    (huffEmitVC_holds h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt))
-    (huffFlushBlockVC_of_glue h userExt ffw ftfb (flushPendingSpec h userExt) (longestMatchSpec2 h userExt) hG) hT
+    (huffEmitVC_holds h userExt ffw ftfb (dbL_fp h userExt) (longestMatchSpec2 h userExt))
+    (huffFlushBlockVC_of_glue h userExt ffw ftfb (dbL_fp h userExt) (longestMatchSpec2 h userExt) hG) hT
 
 end Zlib.Proof

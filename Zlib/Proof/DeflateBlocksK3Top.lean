@@ -1,3 +1,4 @@
+import Zlib.Proof.DeflateBlocksLazyEnv
 import Zlib.Proof.DeflateBlocksFastTail3
 import Zlib.Proof.DeflateBlocksFastInsGlue2
 import Zlib.Proof.DeflateBlocksSlowS1
@@ -88,7 +89,7 @@ theorem dbK3_fastEmit_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
     (hPL : dbQ3_FastPrevLenClause prog gEnv m0 os0)
     (hLmEff : DeflateBlocks.dbM18_LmByteEffect prog gEnv m0 os0) :
     FastEmitVCS prog gEnv m0 os0 userExt (fillWindowSpec2_closed h userExt)
-      (trFlushBlockSpecF_closed0 h userExt) (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)
+      (dbL_tfb h userExt) (dbL_fp h userExt) (longestMatchSpec2 h userExt)
       (dbQ4_insInv prog) (dbP3_insMeas prog.tags) :=
   fastEmitVC_of_afterNil (fastEmitAfterNil_of_look3 h userExt _ _ _ _
     (fastEmitLook3_of_afterIns h userExt _ _ _ _
@@ -114,8 +115,8 @@ noncomputable def dbK3_deflateFastSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) deflateTU_fn_deflate_fast
       (DeflateFastPre3 prog gEnv m0 os0) (FastBlockPost3 prog gEnv m0 os0) :=
   FrozenCallSpec.of_vcFn_local
-    (deflateBlocksSpecEnv (fillWindowSpec2_closed h userExt) (trFlushBlockSpecF_closed0 h userExt)
-      (flushPendingSpec h userExt) (longestMatchSpec2 h userExt)) deflateTU_fn_deflate_fast
+    (deflateBlocksSpecEnv (fillWindowSpec2_closed h userExt) (dbL_tfb h userExt)
+      (dbL_fp h userExt) (longestMatchSpec2 h userExt)) deflateTU_fn_deflate_fast
     (deflateFastAnnS prog gEnv m0 os0 (dbQ4_insInv prog) (dbP3_insMeas prog.tags))
     (DeflateFastPre3 prog gEnv m0 os0) (FastBlockPost3 prog gEnv m0 os0)
     h.prog_fns_deflate_fast (deflateFastAnnS_erase prog gEnv m0 os0 (dbQ4_insInv prog) (dbP3_insMeas prog.tags))
