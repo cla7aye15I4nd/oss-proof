@@ -1,13 +1,44 @@
-name: C translation fidelity
+name: CI
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+env:
+  LEAN_NUM_THREADS: 3
 jobs:
+  # The whole proof, built once: `make build` (warnings are errors), then the proof gates.
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: true
+      - name: Install the pinned Lean toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y elan
+          elan toolchain install "$(cat lean-toolchain)"
+      - name: Restore the Lake build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .lake/build
+          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml') }}-${{ github.sha }}
+          restore-keys: |
+            lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml') }}-
+      - name: Build the model, the sources, the specification and the whole proof
+        run: make build
+      - name: Save the Lake build cache
+        uses: actions/cache/save@v4
+        with:
+          path: .lake/build
+          key: lake-build-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml') }}-${{ github.sha }}
+      - name: API coverage, trusted-base audit and fresh-kernel replay of the whole proof
+        run: make check
+
+  # C fidelity: needs only the emitter, not the proof.
   clang-archive-equal:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      LEAN_NUM_THREADS: 3
       CLANG: /usr/bin/clang-18
       CC: /usr/bin/clang-18
       AR: /usr/bin/llvm-ar-18
@@ -20,14 +51,9 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y elan clang-18 llvm-18
           elan toolchain install "$(cat lean-toolchain)"
-      - name: Build the C-like sources and the C emitter (not the proof; see the Lean proof workflow)
-        run: lake build --wfail C99 Zlib lean2c
-      - name: Verify public API Verus contract coverage
-        run: |
-          scripts/verify.sh reference build/reference
-          lake exe lean2c check-api build/reference/zlib.h
       - name: Emit standalone C ABI units and _Static_assert checks
         run: |
+          lake build --wfail lean2c
           lake exe lean2c emit build/abi-sources
           lake exe lean2c emit-abi-check build/abi-checks
       - name: Verify 15/15 byte-for-byte archive equality with pinned Clang

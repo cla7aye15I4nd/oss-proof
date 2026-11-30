@@ -260,16 +260,16 @@ private def runCheckApi (zlibHPath : System.FilePath) : IO UInt32 := do
 /-! ## 3. Kernel Axiom Check & Source TCB Hygiene Audit (`check-tcb`) -/
 
 private def coreTcbFiles : List String := [
-  "C99/AST.lean",
-  "C99/Mem.lean",
-  "C99/Libc.lean",
-  "C99/Semantics.lean",
-  "C99/EmitC.lean",
-  "C99.lean"
+  "lean/C99/AST.lean",
+  "lean/C99/Mem.lean",
+  "lean/C99/Libc.lean",
+  "lean/C99/Semantics.lean",
+  "lean/C99/EmitC.lean",
+  "lean/C99.lean"
 ]
 
-private def coreContractFiles : List String := ["C99/DSL/Contract.lean"]
-private def specFiles : List String := ["Zlib/Spec/Memory.lean", "Zlib/Spec/Safety.lean"]
+private def coreContractFiles : List String := ["lean/C99/DSL/Contract.lean"]
+private def specFiles : List String := ["lean/Zlib/Spec/Memory.lean", "lean/Zlib/Spec/Safety.lean"]
 
 private def maxCoreTcbLoc : Nat := 2300
 private def maxSpecLoc : Nat := 500
@@ -474,9 +474,9 @@ private def runCheckTcb : IO UInt32 := do
     return 1
 
   let mut files : Array System.FilePath := #[]
-  for folder in ["C99", "Zlib"] do
+  for folder in ["lean/C99", "lean/Zlib"] do
     files := files ++ (← collectLeanFiles ⟨folder⟩)
-  files := (files.qsort (·.toString < ·.toString)).push ⟨"C99/Proof.lean"⟩ |>.push ⟨"Zlib/Proof.lean"⟩ |>.push ⟨"Zlib.lean"⟩ |>.push ⟨"Main.lean"⟩
+  files := (files.qsort (·.toString < ·.toString)).push ⟨"lean/C99/Proof.lean"⟩ |>.push ⟨"lean/Zlib/Proof.lean"⟩ |>.push ⟨"lean/Zlib.lean"⟩ |>.push ⟨"lean/Main.lean"⟩
 
   let mut sorryHits : List String := []
   let mut axiomHits : List String := []
@@ -509,13 +509,13 @@ private def runCheckTcb : IO UInt32 := do
   let contractLoc ← countList coreContractFiles
   let specLoc ← countList specFiles
 
-  let dslFiles := (← collectLeanFiles ⟨"C99/DSL"⟩).toList.filter fun p => p.toString != "C99/DSL/Contract.lean"
+  let dslFiles := (← collectLeanFiles ⟨"lean/C99/DSL"⟩).toList.filter fun p => p.toString != "lean/C99/DSL/Contract.lean"
   let dslLoc ← dslFiles.foldlM (fun acc p => do return acc + countLines (← IO.FS.readFile p)) 0
-  let zlibFiles := (← collectLeanFiles ⟨"Zlib"⟩).toList.filter fun p =>
-    !(p.toString.startsWith "Zlib/Spec/") && !(p.toString.startsWith "Zlib/Proof/")
+  let zlibFiles := (← collectLeanFiles ⟨"lean/Zlib"⟩).toList.filter fun p =>
+    !(p.toString.startsWith "lean/Zlib/Spec/") && !(p.toString.startsWith "lean/Zlib/Proof/")
   let zlibTusLoc ← zlibFiles.foldlM (fun acc p => do return acc + countLines (← IO.FS.readFile p)) 0
-  let proofFiles := (← collectLeanFiles ⟨"C99/Proof"⟩).toList ++ (← collectLeanFiles ⟨"Zlib/Proof"⟩).toList ++
-    [⟨"C99/Proof.lean"⟩, ⟨"Zlib/Proof.lean"⟩]
+  let proofFiles := (← collectLeanFiles ⟨"lean/C99/Proof"⟩).toList ++ (← collectLeanFiles ⟨"lean/Zlib/Proof"⟩).toList ++
+    [⟨"lean/C99/Proof.lean"⟩, ⟨"lean/Zlib/Proof.lean"⟩]
   let proofLoc ← proofFiles.foldlM (fun acc p => do return acc + countLines (← IO.FS.readFile p)) 0
 
   if coreLoc > maxCoreTcbLoc then

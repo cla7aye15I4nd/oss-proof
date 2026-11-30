@@ -5,7 +5,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 BUILD="$ROOT/build"
 UPSTREAM="$ROOT/upstream"
-PINS="$ROOT/pins.json"
+PINS="$ROOT/patches/pins.json"
 
 json_field() {
   sed -n "s/^[[:space:]]*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$PINS" | head -n 1
@@ -29,7 +29,7 @@ verify_patches() {
   done
   actual=$(printf '%s' "$actual" | LC_ALL=C sort)
   if [ "$expected" != "$actual" ]; then
-    echo "Patch names or SHA-256 digests differ from pins.json" >&2
+    echo "Patch names or SHA-256 digests differ from patches/pins.json" >&2
     exit 1
   fi
 }
@@ -38,7 +38,7 @@ materialize_reference() {
   dest=$1
   configure=$2
   pin=$(json_field zlib)
-  [ -n "$pin" ] || { echo "Missing zlib commit in pins.json" >&2; exit 1; }
+  [ -n "$pin" ] || { echo "Missing zlib commit in patches/pins.json" >&2; exit 1; }
   verify_patches
 
   stage=$(mktemp -d "${TMPDIR:-/tmp}/zlib-ref.XXXXXX")

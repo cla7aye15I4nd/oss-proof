@@ -1,5 +1,6 @@
 name = "zlib-lean"
 version = "0.2.0"
+srcDir = "lean"
 defaultTargets = ["C99", "Zlib", "lean2c"]
 moreLeanArgs = ["-j", "1"]
 
