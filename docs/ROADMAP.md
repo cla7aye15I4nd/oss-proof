@@ -90,7 +90,7 @@ and the mbedTLS, wolfSSL and GnuTLS/Nettle TLS backends. OpenSSL-compatible fork
 have distinct source trees. The rustls-ffi and quiche options introduce Rust code. curl
 uses libbacktrace in debug builds and libuv in event-based tests. CI measures the static
 link dependencies of the selected Linux configuration.
-See [curl’s build options](https://github.com/curl/curl/blob/d1a6a57ed6fecaea5eb99315fb0a539999c15fa8/docs/INSTALL-CMAKE.md#dependencies) and [libidn2’s build dependencies](https://gitlab.com/libidn/libidn2/-/blob/66cd602a365296d567ee85dbdf59c1d7ef8135c6/DEPENDENCIES.md).
+See [curl’s build options](https://github.com/curl/curl/blob/f79804c5faa34cea0f04c39c0b4c34d8562b540a/docs/INSTALL-CMAKE.md#dependencies) and [libidn2’s build dependencies](https://gitlab.com/libidn/libidn2/-/blob/66cd602a365296d567ee85dbdf59c1d7ef8135c6/DEPENDENCIES.md).
 
 Every library in this table has an upstream pin in `lakefile.toml`. An empty `files` list
 denotes a library awaiting its first registered translation. Until a library is proved as a

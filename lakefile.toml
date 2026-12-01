@@ -108,7 +108,7 @@ files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_priva
 
 [upstream.curl]
 url = "https://github.com/curl/curl.git"
-commit = "d1a6a57ed6fecaea5eb99315fb0a539999c15fa8"
+commit = "f79804c5faa34cea0f04c39c0b4c34d8562b540a"
 files = []
 
 [upstream.krb5]
