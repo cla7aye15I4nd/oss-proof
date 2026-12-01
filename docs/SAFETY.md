@@ -26,6 +26,8 @@ The [writer](../lean/projects/Zlib/Proof/Clients/MiniZip.lean) contains a 112-by
 
 The [`flush_pending` proof](../lean/projects/Zlib/Proof/Deflate/FlushPendingLazy.lean) permits disjoint stream and output slices in the same allocation. It preserves all bytes in that allocation outside the two slices. With its output fields configured, a [MiniZip writer](../lean/projects/Zlib/Proof/Clients/MiniZipFlush.lean) can execute the initializer and, on success, immediately execute this internal flush in the returned state. The public client registry still identifies a stream by its allocation and requires a zero offset. Proving the remaining MiniZip call sequence requires registering each stream at its own address and carrying the slice guarantees through the public `deflate` calls.
 
+In the linked writer, [`set_free`](../lean/projects/Zlib/Proof/Clients/MiniZipFree.lean) terminates for both inputs accepted by `free`. A null argument preserves every memory block. A pointer to the base of a live heap allocation releases that block and preserves all other blocks. Both paths retain the OS state.
+
 ## 2. What is trusted
 
 | Trusted | Size | Why it is believable |

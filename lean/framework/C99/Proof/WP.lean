@@ -1925,4 +1925,55 @@ macro "wp_steps" : tactic =>
 macro "wp_det_using" "[" lemmas:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| (refine WPTerm.of_det ?_ ?_; · unfold stepDet; unfold stepExprPure; simp only [$lemmas,*]; rfl))
 
+private theorem isAligned_with_bytes (blk : Block) (f : Nat → MemByte) (off : Int64) (align : Nat)
+    (h : Mem.isAligned blk off align = true) :
+    Mem.isAligned { blk with bytes := f } off align = true := by
+  simpa [Mem.isAligned] using h
+
+/-- A pointer stored in a fresh parameter slot reads back unchanged. -/
+theorem readVal_ptr_of_write_fresh {tags : TypeEnv} {m m' : Mem}
+    {ty el : CTy} {ba : UInt64} {v : Val}
+    {hsz : max 1 (sizeofTy tags ty) < ptrDiffLimit}
+    {hal : 0 < max 1 (alignofTy tags ty)}
+    {hba : ba.toNat % max 1 (alignofTy tags ty) = 0}
+    (hty : ty.unqual = .ptr el)
+    (hv : v = .null ∨ ∃ pb poff, v = .ptr pb poff)
+    (hwr : Sem.writeVal
+      (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
+        .rw .stack ba (fun _ => .undef) hsz hal hba).2
+      m.nextBlock 0 ty.stripConst v = some m') :
+    Sem.readVal tags m' m.nextBlock 0 ty = some v := by
+  let blk0 : Block := ⟨max 1 (sizeofTy tags ty), max 1 (alignofTy tags ty), .rw, .stack, ba,
+    (fun _ => .undef), hsz, hal, hba⟩
+  have hblk : (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
+      .rw .stack ba (fun _ => .undef) hsz hal hba).2.blocks m.nextBlock =
+      some blk0 := alloc_blocks_eq _ _ _ _ _ _ _ _ _ _
+  have hc : ty.stripConst.isConst = false := stripConst_isConst ty
+  have hu : ty.stripConst.unqual = .ptr el := by rw [stripConst_unqual, hty]
+  unfold Sem.writeVal at hwr
+  simp only [hc, Bool.not_false, hblk, hu, bind, Option.bind, guard, Pure.pure] at hwr
+  have hal8 : Mem.isAligned blk0 0 8 = true := by
+    cases hg : Mem.isAligned blk0 0 8 <;> simp_all
+  simp only [hal8, ↓reduceIte] at hwr
+  rcases hv with rfl | ⟨pb, poff, rfl⟩
+  · have hrb := readBytes_writeBytes_same hblk hwr
+    have hblk' := writeBytes_blocks_eq hblk hwr
+    unfold Sem.readVal
+    simp only [hty, hblk', bind, Option.bind]
+    rw [isAligned_with_bytes blk0 _ 0 8 hal8]
+    simp only [guard_true]
+    rw [show (8 : Nat) = Mem.encodeNull.length from rfl, hrb]
+    dsimp [pure]
+    rw [decodePtr_encodeNull]
+  · have hrb := readBytes_writeBytes_same hblk hwr
+    have hblk' := writeBytes_blocks_eq hblk hwr
+    unfold Sem.readVal
+    simp only [hty, hblk', bind, Option.bind]
+    rw [isAligned_with_bytes blk0 _ 0 8 hal8]
+    simp only [guard_true]
+    rw [show (8 : Nat) = (Mem.encodePtr pb poff).length from rfl, hrb]
+    dsimp [pure]
+    rw [decodePtr_encodePtr]
+
+
 end C99.Proof
