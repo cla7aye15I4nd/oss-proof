@@ -15,6 +15,10 @@ namespace Machine
 abbrev BlockId := Nat
 abbrev SymId := String
 
+/-- These nonempty byte ranges are in different allocations or have disjoint half-open intervals. -/
+def DisjointByteRanges (b₁ : BlockId) (off₁ : Int64) (len₁ : Nat) (b₂ : BlockId) (off₂ : Int64) (len₂ : Nat) : Prop :=
+  b₁ ≠ b₂ ∨ off₁.toInt + len₁ ≤ off₂.toInt ∨ off₂.toInt + len₂ ≤ off₁.toInt
+
 inductive AllocKind where
   | heap | stack | global
   deriving DecidableEq, Repr, Inhabited

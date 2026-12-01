@@ -490,7 +490,7 @@ c_fn int ZEXPORT deflatePending(z_streamp strm, unsigned *pending, int *bits)
 
 c_fn int ZEXPORT deflateUsed(z_streamp strm, int *bits)
   requires stream_alive(strm, STREAM_DEFLATE);
-  requires valid_or_null(bits) && disjoint_owned(bits) && separated(bits, strm);
+  requires valid_or_null(bits) && disjoint_owned(bits) && separated_cells(bits, strm);
   modifies bits;
   ensures  view' == view;
 {

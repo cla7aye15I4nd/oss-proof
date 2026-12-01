@@ -27,6 +27,10 @@ def ZeroPtr (p : Val) : Prop :=
 def PtrDisjoint (p q : Val) : Prop :=
   ∀ b, PtrBlock p = some b → PtrBlock q ≠ some b
 
+/-- Disjoint caller buffers, including absent or empty slices. -/
+def SeparatedSlices : Val → Nat → Val → Nat → Prop
+  | .ptr b p, n, .ptr c q, k => n = 0 ∨ k = 0 ∨ DisjointByteRanges b p n c q k
+  | _, _, _, _ => True
 def DisjointFrom (p : Val) (owned : BlockSet) : Prop :=
   ∀ b, PtrBlock p = some b → ¬ owned b
 

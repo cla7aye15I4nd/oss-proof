@@ -13,7 +13,7 @@ namespace Zlib.Spec
 open C99 Machine
 
 export C99.Spec (
-  BlockSet DisjointSets PtrBlock ZeroPtr PtrDisjoint DisjointFrom writes Readable Writable
+  BlockSet DisjointSets PtrBlock ZeroPtr PtrDisjoint SeparatedSlices DisjointFrom writes Readable Writable
   OptReadable OptWritable TypedCell OptTypedCell CString OptCString SafeFmtString FramePreserved
   NoHeapLeak OwnedFresh OSStepPreserved readField? readNatField? readU64? callState ValHasCTy)
 

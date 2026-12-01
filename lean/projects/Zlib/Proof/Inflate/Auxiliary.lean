@@ -694,10 +694,10 @@ theorem ZlibInv.remove_inflate_stream
         exact hx'.1))
       (Or.inl (errno_fp_single (mb := fun _ => False) (hInv.stream_ne_errno hhas) id))⟩
 
-/-- `ZlibInv` preservation for caller-buffer mutations disjoint from `owned` and all live streams,
+/-- `ZlibInv` preservation for caller-buffer mutations outside the owned blocks that preserve the protected stream fields,
 optionally updating one live `inflate` stream's `iw.stBid`. Covers `inflateGetDictionary` and
 `inflateGetHeader`. -/
-theorem ZlibInv.mut_user_blocks
+theorem ZlibInv.mut_user_ranges
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m m' : Mem} {os : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb : BlockId → Prop}
@@ -705,7 +705,9 @@ theorem ZlibInv.mut_user_blocks
     (heff : LocalEffect m m' os os mr mb (fun _ => False) (fun _ => False))
     (hmr_rw : ∀ r ∈ mr, ∃ blk, m.blocks r.1 = some blk ∧ blk.perm = .rw)
     (hmr_not_own : ∀ b, TouchesBlock mr b → ¬ owned b)
-    (hmr_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ TouchesBlock mr b)
+    (hmr_stream : ∀ b k, (b, k) ∈ v.streams → ¬ TouchesBlock mr b ∨
+      ∀ fld ∈ ["state", "zalloc", "zfree", "opaque", "adler", "data_type"],
+        readField? prog.tags m' (.ptr b 0) "z_stream_s" fld = readField? prog.tags m (.ptr b 0) "z_stream_s" fld)
     (hmb_eq : ∀ b, mb b → ∃ sb iw, (sb, .inflate) ∈ v.streams ∧
       InflateStateInv prog.tags gEnv m (.ptr sb 0) iw ∧
       InflateStateInv prog.tags gEnv m' (.ptr sb 0) iw ∧
@@ -803,15 +805,20 @@ theorem ZlibInv.mut_user_blocks
         | inflate iw0 =>
           have := hiw.toPreReset.unique hsw_inv.toPreReset; subst this
           exact hp_not_own (hpeq ▸ hsw_own iw.stBid (by simp [StreamWit.ownedList, InflateWitness.ownedList]))
-      refine ⟨LocalEffect_to_ZlibInv_untouched_stream (LocalEffect.to_osLocalEffect heff)
-        hp_inv (hsw_old p hp).2
-        ⟨hmr_not_stream p.1 p.2.kind hp_in_v, hp_nmb, id, hp_ne_err, fun _ => rfl⟩
-        (fun y hy => ⟨fun htr => hmr_not_own y htr ((hown y).mpr (mem_allOwnedList_of_stream hp hy)),
+      have ownUnchanged : ∀ y ∈ p.2.ownedList,
+          ¬ TouchesBlock mr y ∧ ¬ mb y ∧ ¬ False ∧ y ≠ os.errnoBlk ∧
+          (os.strerrorBlk = some y → os.strerrorBlk = os.strerrorBlk) :=
+        fun y hy => ⟨fun htr => hmr_not_own y htr ((hown y).mpr (mem_allOwnedList_of_stream hp hy)),
           fun hmy => hmb_p ⟨y, hy, hmy⟩, id,
           fun heq => (hInv.owned_heap_not_m0 ((hown y).mpr (mem_allOwnedList_of_stream hp hy))).2.2
-            (heq.trans hBase.errnoBlkEq),
-          fun _ => rfl⟩)
-        hroG (fun _ _ => ⟨id, fun _ => rfl⟩), hp_not_own, hp_not_win⟩
+            (heq.trans hBase.errnoBlkEq), fun _ => rfl⟩
+      refine ⟨?_, hp_not_own, hp_not_win⟩
+      rcases hmr_stream p.1 p.2.kind hp_in_v with untouched | fields
+      · exact LocalEffect_to_ZlibInv_untouched_stream (LocalEffect.to_osLocalEffect heff)
+          hp_inv (hsw_old p hp).2 ⟨untouched, hp_nmb, id, hp_ne_err, fun _ => rfl⟩
+          ownUnchanged hroG (fun _ _ => ⟨id, fun _ => rfl⟩)
+      · exact StreamStateInv.of_preserved_fields (LocalEffect.to_osLocalEffect heff)
+          hp_inv fields ownUnchanged hroG (fun _ _ => ⟨id, fun _ => rfl⟩)
   have hgz_unt : ∀ gw ∈ gzWits, ∀ y ∈ gw.ownedList, ¬ TouchesBlock mr y ∧ ¬ mb y ∧ ¬ False ∧
       y ≠ os.errnoBlk ∧ (os.strerrorBlk = some y → os.strerrorBlk = os.strerrorBlk) := fun gw hgw =>
       (fun y hy => ⟨fun htr => hmr_not_own y htr ((hown y).mpr (mem_allOwnedList_of_gz hgw hy)),
@@ -846,6 +853,25 @@ theorem ZlibInv.mut_user_blocks
       obtain ⟨blk, hb, hk, _⟩ := hiw.1
       obtain ⟨eblk, heb, _, _, _, hek⟩ := hInv.toBaseInv.errnoValid
       rw [he, hb] at heb; cases heb; rw [hk] at hek; cases hek⟩)
+
+/-- Whole-block separation immediately supplies range separation for a user write. -/
+theorem ZlibInv.mut_user_blocks
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb : BlockId → Prop}
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (heff : LocalEffect m m' os os mr mb (fun _ => False) (fun _ => False))
+    (hmr_rw : ∀ r ∈ mr, ∃ blk, m.blocks r.1 = some blk ∧ blk.perm = .rw)
+    (hmr_not_own : ∀ b, TouchesBlock mr b → ¬ owned b)
+    (hmr_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ TouchesBlock mr b)
+    (hmb_eq : ∀ b, mb b → ∃ sb iw, (sb, .inflate) ∈ v.streams ∧
+      InflateStateInv prog.tags gEnv m (.ptr sb 0) iw ∧
+      InflateStateInv prog.tags gEnv m' (.ptr sb 0) iw ∧
+      b = iw.stBid)
+    (hmr_err : ¬ TouchesBlock mr os.errnoBlk) :
+    ZlibInv prog gEnv m0 os0 v owned m' os := by
+  exact ZlibInv.mut_user_ranges hInv heff hmr_rw hmr_not_own
+    (fun b k hk => Or.inl (hmr_not_stream b k hk)) hmb_eq hmr_err
 
 /-- Preserve `LibGlobalsOk` across a pure-range `LocalEffect` whose mutated ranges are all `.rw` blocks in `m`. -/
 theorem LibGlobalsOk.of_localEffect_rw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

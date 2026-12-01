@@ -7549,10 +7549,7 @@ theorem LibGlobalsOk.of_framePreserved {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     exact hm0
   exact (hfp.1 b hm_old (hnom0 b hm0 hne)).trans (h.2.2.roGlobals b hm0 hne)
 
-/-- Two byte ranges `(b1, off1, len1)` and `(b2, off2, len2)` do not overlap in memory. -/
-def DisjointByteRanges (b1 : BlockId) (off1 : Int64) (len1 : Nat)
-    (b2 : BlockId) (off2 : Int64) (len2 : Nat) : Prop :=
-  b1 ≠ b2 ∨ off1.toInt + len1 ≤ off2.toInt ∨ off2.toInt + len2 ≤ off1.toInt
+export Machine (DisjointByteRanges)
 
 /-- Helper predicate: block set `bs` is pairwise distinct from `(m0.blocks ·).isSome` and `errnoBlk`. -/
 def HeapBlocksFreshFromLib (m0 : Mem) (os0 : OSState) (bs : List BlockId) : Prop :=

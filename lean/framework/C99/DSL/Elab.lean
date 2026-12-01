@@ -1545,6 +1545,16 @@ private partial def elabSpecAppProp (ctx : SpecCtx) (stx : Syntax) (st : SpecSta
         let pT := ps[ps.size - 2 - i]!
         acc ← `(term| $predFn $pT $ctx.ownedId ∧ ($acc))
       return (acc, curSt)
+    else if fnName == "separated_cells" then
+      if argStxs.size != 2 then throwErrorAt stx "`separated_cells(...)` expects two pointer arguments"
+      let ((p, pTy, _), st1) ← elabSpecExpr ctx argStxs[0]! st
+      let ((q, qTy, _), st2) ← elabSpecExpr ctx argStxs[1]! st1
+      let (.ptr pTarget, .ptr qTarget) := (pTy, qTy)
+        | throwErrorAt stx "`separated_cells(...)` requires two pointer arguments"
+      let pt ← ctyToTerm pTarget
+      let qt ← ctyToTerm qTarget
+      let predFn ← requireSpecLibFn ctx stx "SeparatedSlices"
+      return ((← `(term| $predFn $p (C99.sizeofTy $ctx.tagsId $pt) $q (C99.sizeofTy $ctx.tagsId $qt))), st2)
     else if fnName == "separated" then
       if argStxs.size < 2 then throwErrorAt stx "`separated(...)` expects at least 2 arguments"
       let predFn ← requireSpecLibFn ctx stx "PtrDisjoint"
