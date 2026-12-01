@@ -85,26 +85,25 @@ theorem writerInitTerminates {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : O
     rw [c.pre_eq]
     exact ⟨globals, _, _, _, _, _, _, _, _, rfl, Or.inr ⟨_, _, _, rfl, version⟩,
       Or.inr ⟨_, _, rfl, cell, fresh, neErrno, ⟨_, alloc, Or.inl rfl⟩, ⟨_, free, Or.inl rfl⟩⟩⟩
-  have hd : stepDet prog zlibPointerConfig (callEntryState fn m os args) = some
-      (.callFn c.spec.sym (.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic)
-        (args.map (·, .void)) [] .returnVal [] [] m os (.stop fn.retTy)) := by rw [c.sym_eq]; rfl
-  apply WPTerm.terminatesSafely (Q := fun _ _ _ => True)
-  apply c.spec.sound hd (by rw [c.retTy_eq, c.variadic_eq]; rfl) (by rw [c.paramTys_eq])
-    (args := args) _ pre
-  · intro rv m' os' hp
-    rw [c.post_eq] at hp
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, r, _, rfl, _⟩ := hp.1.1
-    rw [c.retTy_eq]
-    apply WPTerm.of_det_state (s' := .returned (.int .i32 r) m' os') _ (WPTerm.returned trivial)
-    unfold stepDet
-    simp [Cont.topRetTy, unwindReturn, fn, deflateTU_fn_deflateInit2_,
-      CTy.isVoid, CTy.unqual, ofIntCast, IntKind.signed, IntKind.bits]
-    exact congrArg (Val.int .i32) (BitVec.ofInt_toInt (x := r))
-  · rw [c.paramTys_eq, c.variadic_eq]
+  have hret_ok : c.spec.retTy.isVoid = false ∧
+      ∀ m0 os0 args' rv m1 os1, c.spec.post m0 os0 args' rv m1 os1 → ValScalarTyped c.spec.retTy rv := by
+    constructor
+    · rw [c.retTy_eq]
+      rfl
+    · intro m0 os0 args' rv m1 os1 hp
+      rw [c.post_eq] at hp
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, r, _, rfl, _⟩ := hp.1.1
+      rw [c.retTy_eq]
+      exact ⟨_, rfl⟩
+  have hco : Sem.coerceCallArgs m c.spec.paramTys c.spec.variadic (args.map (·, .void)) = some args := by
+    rw [c.paramTys_eq, c.variadic_eq]
     apply coerceCallArgs_of_valScalarTyped (by rfl)
     intro pv hp
     simp [args, deflateTU_fn_deflateInit2_] at hp
     rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       first | exact ⟨_, rfl⟩ | exact Or.inr ⟨_, _, rfl⟩
+  have hterm := c.spec.callEntryState fn c.sym_eq c.retTy_eq c.paramTys_eq c.variadic_eq
+    (Or.inr hret_ok) (args := args) hco pre
+  exact (WPTerm.mono (Q2 := fun _ _ _ => True) (fun _ _ _ _ => trivial) hterm).terminatesSafely
 
 end Zlib.Proof.Clients.MiniZip

@@ -7268,6 +7268,47 @@ private theorem callState_ret_det {prog : Prog} {cfg : PointerConfig}
     unfold Sem.stepDet
     simp [Sem.Cont.topRetTy, hnonvoid, hcast, Sem.unwindReturn]
 
+/-- Run a closed scalar- or void-returning call specification from its stand-alone entry state.
+The specification's real postcondition is preserved at the return; only the final
+top-level return step is discharged here. -/
+theorem CallSpec.callEntryState {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
+    (c : CallSpec prog cfg ext) (fn : FnDef)
+    (hname : c.sym = fn.name) (hret : c.retTy = fn.retTy)
+    (hparams : c.paramTys = fn.params.map (·.ty))
+    (hvariadic : c.variadic = fn.variadic)
+    (hret_ok : (c.retTy = .void ∧
+        ∀ m0 os0 args rv m1 os1, c.post m0 os0 args rv m1 os1 → rv = .void) ∨
+      (c.retTy.isVoid = false ∧
+        ∀ m0 os0 args rv m1 os1, c.post m0 os0 args rv m1 os1 → ValScalarTyped c.retTy rv))
+    {m : Mem} {os : OSState} {args : List Val}
+    (hco : Sem.coerceCallArgs m c.paramTys c.variadic (args.map (·, .void)) = some args)
+    (hpre : c.pre m os args) :
+    WPTerm prog cfg ext (fun rv m' os' => c.post m os args rv m' os')
+      (VCGen.callEntryState fn m os args) := by
+  have hd : Sem.stepDet prog cfg (VCGen.callEntryState fn m os args) =
+      some (.callFn c.sym (.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic)
+        (args.map (·, .void)) [] .returnVal [] [] m os (.stop fn.retTy)) := by
+    rw [hname]
+    exact stepDet_callEntryState prog cfg fn m os args
+  have hsig : (CTy.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic).unqual =
+      .fnPtr c.retTy c.paramTys c.variadic := by
+    rw [hret, hparams, hvariadic]
+    rfl
+  apply c.sound hd hsig (by simp [hparams]) hco hpre
+  intro rv m' os' hp
+  have hret_ok' :
+      (fn.retTy = .void ∧ ∀ m0 os0 args rv m1 os1, c.post m0 os0 args rv m1 os1 → rv = .void) ∨
+      (fn.retTy.isVoid = false ∧
+        ∀ m0 os0 args rv m1 os1, c.post m0 os0 args rv m1 os1 → ValScalarTyped fn.retTy rv) := by
+    rcases hret_ok with ⟨hvoid, hrv⟩ | ⟨hnonvoid, htyped⟩
+    · exact Or.inl ⟨by simpa [hret] using hvoid,
+        fun m0 os0 args rv m1 os1 hpost => hrv m0 os0 args rv m1 os1 hpost⟩
+    · exact Or.inr ⟨by simpa [hret] using hnonvoid,
+        fun m0 os0 args rv m1 os1 hpost => by simpa [hret] using htyped m0 os0 args rv m1 os1 hpost⟩
+  exact WPTerm.of_det_state
+    (by simpa [hret] using callState_ret_det (prog := prog) (cfg := cfg) hret_ok' hp)
+    (WPTerm.returned hp)
+
 theorem vcFn_callState_variadic {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     {specs : SpecEnv prog cfg ext} {fn : FnDef} {annBody : AnnStmt}
     {pre : Mem → OSState → List Val → Prop}
