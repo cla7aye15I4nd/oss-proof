@@ -47,6 +47,20 @@ local macro "rd_len" : tactic => `(tactic| (
   refine ⟨rfl, by decide, Val.noConfusion, ?_⟩))
 
 
+/-- An output copy preserves the stream structure when it targets another block
+or a disjoint slice of the same block. -/
+theorem flushPending_stream_after_copy {tags : TypeEnv} {m m' : Mem} {sb ob : BlockId}
+    {soff : Int64} {lo hi : Nat} {vals : FieldVals}
+    (hs : StructAt tags m sb soff zStreamSchema true vals)
+    (hmut : MemMutRange m m' ob lo hi)
+    (hdisj : sb ≠ ob ∨ hi ≤ soff.toInt.toNat ∨ soff.toInt.toNat + zStreamSchema.size ≤ lo) :
+    StructAt tags m' sb soff zStreamSchema true vals := by
+  by_cases hne : sb ≠ ob
+  · exact hs.of_memMut_ne hmut hne
+  · have heq : sb = ob := by simpa using hne
+    subst ob
+    exact hs.of_memMut_disjoint hmut (hdisj.resolve_left (by simp))
+
 theorem flushPendingPosObl_holdsLz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FlushPendingPosOblLz h userExt := by
@@ -147,7 +161,7 @@ theorem flushPendingPosObl_holdsLz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
   have hm2_sb : m2.blocks sb = m1.blocks sb := hother2 sb (fun e => hob_sb e.symm)
   have hm2_st : m2.blocks dw.stBid = m1.blocks dw.stBid := hother2 dw.stBid (fun e => hob_st e.symm)
   have hm2_pb : m2.blocks dw.pbufBid = m1.blocks dw.pbufBid := hother2 dw.pbufBid (fun e => hob_pb e.symm)
-  have fph0 := FPH.init (os := os) (fun e => hsb'.1 e) (hs1.of_blocks_eq hm2_sb) (hd1'.of_blocks_eq hm2_st)
+  have fph0 := FPH.init (os := os) (fun e => hsb'.1 e) (flushPending_stream_after_copy hs1 hmut_ob (Or.inl (fun e => hob_sb e.symm))) (hd1'.of_blocks_eq hm2_st)
   -- `strm->next_out += len;`
   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
   wr_arrow fph0.sh.s1
