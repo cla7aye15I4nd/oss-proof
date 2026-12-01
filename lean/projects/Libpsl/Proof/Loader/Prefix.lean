@@ -73,6 +73,33 @@ def MergePrefix.retain {tags : TypeEnv} {m m' : Mem}
     simpa only [List.map_append, List.map_cons, List.map_singleton, List.append_assoc,
       List.cons_append, List.nil_append] using oldOrder
 
+/-- Compose the concrete source-slot write with the retained-prefix transition. This is the
+back edge for the nonduplicate arm once its source assignment, liveness, and header frame are
+discharged. -/
+def MergePrefix.keepWriteBackEdge {tags : TypeEnv} {m m' : Mem}
+    {h : MergeHeader tags m} {h' : MergeHeader tags m'} {original : List MergeEntry}
+    (a : MergePrefix tags m h original) {r : MergeEntry} {tail : List MergeEntry}
+    (todoEq : a.todo = r :: tail)
+    (hstorage : h'.storage = h.storage) (hcount : h'.count = h.count)
+    (countBound : h.count * 8 < ptrDiffLimit)
+    (hwrite : Sem.writeVal m h.storage (vectorSlotOffset tags (a.n + 1))
+      Libpsl.Contract.entryPtrTy (.ptr r.object 0) = some m')
+    (liveAfter : ∀ e, e ∈ (a.past ++ [a.last]) ++ [r] ++ tail → e.Live tags m')
+    (distinctAfter : (((a.past ++ [a.last]) ++ [r] ++ tail).map MergeEntry.object).Nodup) :
+    MergePrefix tags m' h' original := by
+  let kept := a.past ++ [a.last]
+  have hcursor : MergeCursorState tags m h kept (r :: tail) a.it := by
+    simpa [kept, todoEq] using a.cursor
+  have hkeptLen : kept.length = a.n + 1 := by
+    simp [kept, a.n_eq]
+  have hwrite' : Sem.writeVal m h.storage (vectorSlotOffset tags kept.length)
+      Libpsl.Contract.entryPtrTy (.ptr r.object 0) = some m' := by
+    simpa [hkeptLen] using hwrite
+  have hcursor' :
+      MergeCursorState tags m' h' (kept ++ [r]) tail (a.it + 1) :=
+    MergeCursorState.keepWrite hcursor hstorage hcount countBound hwrite' liveAfter distinctAfter
+  exact a.retain todoEq hcursor'
+
 /-- A duplicate entry is removed from the source-order witness while the last retained
 entry may receive merged flags. -/
 def MergePrefix.remove {tags : TypeEnv} {m m' : Mem}

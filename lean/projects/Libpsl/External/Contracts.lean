@@ -1,46 +1,30 @@
 import C99.Spec
 
-/-!
-# Modeled libpsl Runtime Contracts
-
-This file defines the explicit operation contracts for modeled libc calls,
-including fixed validity conditions and outcomes.  Derivation lemmas live in
-`Libpsl.Proof.External.Contracts` so the reader-facing boundary stays small.
--/
+/-! External C-boundary contracts are summarized in `docs/SAFETY.md`, section “libpsl external contracts”. -/
 
 namespace Libpsl.External
 
 open C99 Machine C99.Spec
 
-/-- Exact call domains covered by the modeled machine boundary. -/
 def coveredSymbols : List String :=
   ["malloc", "calloc", "realloc", "free", "memcpy", "memchr", "strlen"]
 
-/-- The input contains a readable NUL terminator. -/
 def strlenPre (args : List Val) (m : Mem) : Prop :=
   ∃ b off len, args = [.ptr b off] ∧ m.strlenAt b off = some len
 
-/-- `strlen` returns the first NUL offset and has no memory or OS effects. -/
 def strlenPost (args : List Val) (m : Mem) (rv : Val) (m' : Mem) (os os' : OSState) : Prop :=
   Libc.ExtOk "strlen" args m os rv m' os'
 
 def freePre (args : List Val) (m : Mem) : Prop :=
   args = [.null] ∨ ∃ b m', args = [.ptr b 0] ∧ m.free b = some m'
 
-/-- A successful `free` either preserves memory for null or performs exactly
-the corresponding machine heap release. -/
 def freePost (args : List Val) (m : Mem) (rv : Val) (m' : Mem) (os os' : OSState) : Prop :=
   Libc.ExtOk "free" args m os rv m' os'
 
-/-- `free` changes only the heap block named by its base pointer. -/
 def freeModifies (args : List Val) : BlockId → Prop :=
   fun b => args = [.ptr b 0]
 
 def mallocPre (args : List Val) : Prop := ∃ n, args = [.int .u64 (BitVec.ofNat 64 n)]
-
-/-! The configured x86-64 glibc allocator preserves the caller's TLS identity and read
-budget. Successful allocation leaves errno untouched; a failed allocation may
-set the existing errno cell to Linux `ENOMEM` (12). -/
 
 def AllocErrnoFailure (m : Mem) (os : OSState) (m' : Mem) : Prop :=
   m' = m ∨ Libc.writeErrno m os 12 = some m' ∧
@@ -99,14 +83,6 @@ structure CoreLibcContracts (ext : ExtHandler) : Prop where
   memcpy : ∀ args m os out, ext "memcpy" args m os out ↔ Libc.ExtStep "memcpy" args m os out
   memchr : ∀ args m os out, ext "memchr" args m os out ↔ Libc.ExtStep "memchr" args m os out
 
-/-! ## glibc `realloc` contract -/
-
-/-- Successful `realloc` results. A non-null old pointer is a live heap base;
-ordinary failure preserves the entire old memory. On this pinned glibc
-boundary, a zero-size request frees a non-null old allocation and returns
-null. Successful resizing uses a fresh logical block, may reuse the old native
-address, and preserves the old byte prefix up to the smaller allocation size.
--/
 inductive ReallocOk : List Val → Mem → Val → Mem → Prop where
   | nullFailure (n : BitVec 64) (m : Mem) :
       ReallocOk [.null, .int .u64 n] m .null m
@@ -154,9 +130,6 @@ def ReallocStep (args : List Val) (m : Mem) (os : OSState) : ExtOutcome → Prop
   | .ok rv m' os' => ReallocCallOk args m os rv m' os'
   | .ub => ¬ ∃ rv m' os', ReallocCallOk args m os rv m' os'
 
-/-- C's valid `realloc` inputs are null or a live heap allocation's base
-pointer. Size zero is supported under the pinned glibc behavior recorded above.
--/
 def reallocPre (args : List Val) (m : Mem) : Prop :=
   (∃ n : BitVec 64, args = [.null, .int .u64 n]) ∨
   (∃ b : BlockId, ∃ n : BitVec 64, ∃ blk : Block,
@@ -166,14 +139,9 @@ def reallocPost (args : List Val) (m : Mem) (os : OSState)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
   ReallocCallOk args m os rv m' os'
 
-/-- A handler that implements the explicit glibc `realloc` transition relation.
-The relation is project-specific because `Machine.Libc.ExtStep` does not model
-reallocation yet. -/
 structure ReallocContracts (ext : ExtHandler) : Prop where
   realloc : ∀ args m os out, ext "realloc" args m os out ↔ ReallocStep args m os out
 
-/-- The concrete handler for this component: existing machine libc semantics
-for the modeled functions, extended with the explicit glibc realloc relation. -/
 def coreHandlerWithRealloc : ExtHandler := fun fn args m os out =>
   if fn = "realloc" then ReallocStep args m os out
   else if fn = "malloc" then MallocStep args m os out

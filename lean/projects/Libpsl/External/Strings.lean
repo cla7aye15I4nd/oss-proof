@@ -1,26 +1,13 @@
 import C99.Spec
 
-/-!
-# Read-only C strings and decimal conversion
-
-The relations below describe the fixed source-level libc calls used by libpsl. C strings
-are extracted from initialized bytes through their first NUL. Read-only routines preserve
-all memory and OS state. `strcpy` writes exactly the source bytes including NUL, returns the
-destination pointer, and requires non-overlapping ranges. The `atoi` relation follows the
-pinned glibc implementation shape `strtol(s, NULL, 10)` followed by conversion to `int`;
-decimal overflow saturates at `long` limits and may set `errno` to `ERANGE`. No other
-caller frame block may change.
--/
+/-! External C-boundary contracts are summarized in `docs/SAFETY.md`, section “libpsl external contracts”. -/
 
 namespace Libpsl.External.Strings
 
 open C99 Machine C99.Spec
 
-/-- Source-level symbols covered here. `strtol` is the implementation routine used by
-glibc's `atoi`; libpsl does not call it directly. -/
 def coveredSymbols : List String := ["strchr", "strcmp", "strcpy", "strstr", "strncmp", "atoi"]
 
-/-- Read the initialized non-NUL bytes of a terminated C string. -/
 def CStringBytes (m : Mem) (b : BlockId) (off : Int64) : Option (List UInt8) := do
   let len ← m.strlenAt b off
   let raw ← m.readBytes b off (len + 1)
@@ -29,22 +16,18 @@ def CStringBytes (m : Mem) (b : BlockId) (off : Int64) : Option (List UInt8) := 
   guard (bytes.getLast? = some 0)
   return bytes.take len
 
-/-- A pointer together with the concrete byte sequence observed through its NUL. -/
 def CStringData (m : Mem) (p : Val) (bytes : List UInt8) : Prop :=
   ∃ b off, p = .ptr b off ∧ CStringBytes m b off = some bytes
 
 def strcmpBytes (a b : List UInt8) : Int32 :=
   Libc.memcmpBytes (a ++ [0]) (b ++ [0])
 
-/-- Read one initialized comparison byte at an unsigned offset from the supplied pointer. -/
 def comparisonByte (m : Mem) (b : BlockId) (off : Int64) (i : Nat) : Option UInt8 := do
   let blk ← m.blocks b
   guard (Mem.inBounds blk off (i + 1))
   let .byte v := blk.bytes (off.toInt.toNat + i) | none
   return v
 
-/-- Read precisely the bytes reached by the bounded comparison. A NUL or a
-difference ends the read even if the rest of either buffer is inaccessible. -/
 def strncmpAt (m : Mem) (a b : BlockId) (oa ob : Int64) (i : Nat) : Nat → Option Int32
   | 0 => some 0
   | n + 1 => do
@@ -55,7 +38,6 @@ def strncmpAt (m : Mem) (a b : BlockId) (oa ob : Int64) (i : Nat) : Nat → Opti
     if x == 0 then return 0
     strncmpAt m a b oa ob (i + 1) n
 
-/-- The C API specifies the sign of a comparison result. -/
 def sameSign (actual expected : Int32) : Prop :=
   compare actual.toInt 0 = compare expected.toInt 0
 
@@ -64,7 +46,6 @@ def hasPrefixBytes : List UInt8 → List UInt8 → Bool
   | _ :: _, [] => false
   | x :: xs, y :: ys => x == y && hasPrefixBytes xs ys
 
-/-- Earliest starting offset at which `needle` occurs in `haystack`. -/
 def findSubsequence (haystack needle : List UInt8) : Option Nat :=
   if hasPrefixBytes needle haystack then some 0 else
     match haystack with
@@ -85,7 +66,6 @@ def dropCWhitespace : List UInt8 → List UInt8
   | b :: rest => if cWhitespace b then dropCWhitespace rest else b :: rest
   | [] => []
 
-/-- Decimal digit prefix as `(value, digit count)`; the first non-digit terminates parsing. -/
 def decimalDigits : List UInt8 → Nat × Nat
   | [] => (0, 0)
   | b :: rest =>
@@ -94,7 +74,6 @@ def decimalDigits : List UInt8 → Nat × Nat
         ((b.toNat - 48) * 10 ^ count + tail, count + 1)
       else (0, 0)
 
-/-- The base-10 conversion performed by `strtol`; `none` means no digits converted. -/
 def parseDecimal (bytes : List UInt8) : Option Int := Id.run do
   let trimmed := dropCWhitespace bytes
   let (negative, digits) := match trimmed with
@@ -114,13 +93,11 @@ def strtolOverflow (bytes : List UInt8) : Bool :=
   | none => false
   | some value => value > longMax || value < longMin
 
-/-- The value returned by glibc `strtol` for base 10, including saturation on `long` overflow. -/
 def strtol10Value (bytes : List UInt8) : Int :=
   match parseDecimal bytes with
   | none => 0
   | some value => if value > longMax then longMax else if value < longMin then longMin else value
 
-/-- Fixed, byte-level transitions for C string routines and `atoi`. -/
 inductive StringStep : String → List Val → Mem → OSState → Val → Mem → OSState → Prop where
   | strchr (b : BlockId) (off : Int64) (c : BitVec 32) (bytes : List UInt8)
       (m : Mem) (os : OSState) (ret : Val)
@@ -135,15 +112,6 @@ inductive StringStep : String → List Val → Mem → OSState → Val → Mem �
       (m : Mem) (os : OSState) (read : strncmpAt m b1 b2 o1 o2 0 n.toNat = some expected)
       (sign : sameSign r expected) :
       StringStep "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os (.int .i32 r.toBitVec) m os
-  | strcpy (bd bs : BlockId) (od os_ : Int64) (bytes : List UInt8)
-      (m m' : Mem) (os : OSState)
-      (hs : CStringBytes m bs os_ = some bytes)
-      (hw : C99.Spec.Writable m (.ptr bd od) (bytes.length + 1))
-      (hdis : bd ≠ bs ∨ od.toInt + (bytes.length + 1 : Nat) ≤ os_.toInt ∨
-        os_.toInt + (bytes.length + 1 : Nat) ≤ od.toInt)
-      (hwrite : m.writeBytes bd od ((bytes ++ [0]).map MemByte.byte) = some m')
-      (hframe : FramePreserved m m' (fun b => b = bd)) :
-      StringStep "strcpy" [.ptr bd od, .ptr bs os_] m os (.ptr bd od) m' os
   | strstr (bh bn : BlockId) (oh on_ : Int64) (hay needle : List UInt8)
       (m : Mem) (os : OSState)
       (hh : CStringBytes m bh oh = some hay) (hn : CStringBytes m bn on_ = some needle)
@@ -161,11 +129,25 @@ inductive StringStep : String → List Val → Mem → OSState → Val → Mem �
       StringStep "atoi" [.ptr b off] m os
         (.int .i32 (BitVec.ofInt 32 (strtol10Value bytes))) m' os
 
-def StringOutcome (name : String) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome → Prop
-  | .ok ret m' os' => StringStep name args m os ret m' os'
-  | .ub => ¬ ∃ ret m' os', StringStep name args m os ret m' os'
+inductive StrcpyStep : List Val → Mem → OSState → Val → Mem → OSState → Prop where
+  | copy (bd bs : BlockId) (od os_ : Int64) (bytes : List UInt8)
+      (m m' : Mem) (os : OSState)
+      (hs : CStringBytes m bs os_ = some bytes)
+      (hw : C99.Spec.Writable m (.ptr bd od) (bytes.length + 1))
+      (hdis : bd ≠ bs ∨ od.toInt + (bytes.length + 1 : Nat) ≤ os_.toInt ∨
+        os_.toInt + (bytes.length + 1 : Nat) ≤ od.toInt)
+      (hwrite : m.writeBytes bd od ((bytes ++ [0]).map MemByte.byte) = some m')
+      (hframe : FramePreserved m m' (fun b => b = bd)) :
+      StrcpyStep [.ptr bd od, .ptr bs os_] m os (.ptr bd od) m' os
 
-/-- Domain for `strchr`: a terminated initialized string and the concrete bounded search. -/
+def StringOutcome (name : String) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome → Prop
+  | .ok ret m' os' =>
+      if name == "strcpy" then StrcpyStep args m os ret m' os'
+      else StringStep name args m os ret m' os'
+  | .ub =>
+      if name == "strcpy" then ¬ ∃ ret m' os', StrcpyStep args m os ret m' os'
+      else ¬ ∃ ret m' os', StringStep name args m os ret m' os'
+
 def strchrPre (args : List Val) (m : Mem) : Prop :=
   ∃ b off c bytes ret, args = [.ptr b off, .int .i32 c] ∧
     CStringBytes m b off = some bytes ∧
@@ -179,8 +161,6 @@ def strncmpPre (args : List Val) (m : Mem) : Prop :=
   ∃ b1 b2 o1 o2 n r, args = [.ptr b1 o1, .ptr b2 o2, .int .u64 n] ∧
     strncmpAt m b1 b2 o1 o2 0 n.toNat = some r
 
-/-- `strcpy` requires a writable destination range and disjoint source/destination
-ranges. Its memory transition is the exact write of the source plus its NUL. -/
 def strcpyPre (args : List Val) (m : Mem) : Prop :=
   ∃ bd bs od so bytes m', args = [.ptr bd od, .ptr bs so] ∧
     CStringBytes m bs so = some bytes ∧ C99.Spec.Writable m (.ptr bd od) (bytes.length + 1) ∧

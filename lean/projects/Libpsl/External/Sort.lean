@@ -1,29 +1,13 @@
 import C99.Spec
 
-/-!
-# libpsl's `qsort` boundary
-
-This is a source-level contract for the `qsort` calls made by libpsl.  The
-abstract sorter may reorder entries, but its result is a permutation of the
-initialized element byte slices from the input array.  Its only memory writes
-are inside that array.  Comparator calls are represented by ordinary C
-`callState` executions through `Sem.Step`; the comparator must be an actual
-internal function definition, and its safety/purity obligation is explicit in
-`ComparatorSafeOnArray` so callers cannot silently assume it.
-
-The contract does not prescribe a sorting algorithm or comparator ordering.
-It describes the memory-safety boundary needed by the translated library.
--/
+/-! External C-boundary contracts are summarized in `docs/SAFETY.md`, section “libpsl external contracts”. -/
 
 namespace Libpsl.External.Sort
 
 open C99 Machine C99.Sem C99.Spec
 
-/-- The source-level external symbol covered by this module. -/
 def coveredSymbols : List String := ["qsort"]
 
-/-- An array region passed to `qsort`. `offset` is a nonnegative byte offset
-within `block`; each entry occupies exactly `width` bytes. -/
 structure Region where
   block : BlockId
   offset : Nat
@@ -38,25 +22,16 @@ def Region.bytes (a : Region) : Nat := a.count * a.width
 def Region.entryPtr (a : Region) (i : Nat) : Val :=
   .ptr a.block (Int64.ofNat (a.offset + i * a.width))
 
-/-- Read the raw bytes of one element, preserving pointer fragments as well as
-ordinary byte values. -/
 def entryBytes? (a : Region) (m : Mem) (i : Nat) : Option (List MemByte) :=
   if i < a.count then Mem.readBytes m a.block (Int64.ofNat (a.offset + i * a.width)) a.width
   else none
 
-/-- The ordered element representation of the whole array, when every element
-lies in the live block. -/
 def entries? (a : Region) (m : Mem) : Option (List (List MemByte)) :=
   (List.range a.count).mapM (entryBytes? a m)
 
-/-- No byte in any element is indeterminate. Pointer/function fragments are
-initialized bytes and remain intact as part of an element. -/
 def InitializedEntries (xs : List (List MemByte)) : Prop :=
   ∀ chunk, chunk ∈ xs → ∀ byte, byte ∈ chunk → byte ≠ .undef
 
-/-- A region is a live, writable, in-bounds array with initialized entries.
-The `2^63` limits ensure the encoded offsets are representable in this machine
-model. -/
 def ValidRegion (a : Region) (m : Mem) : Prop :=
   0 < a.width ∧ a.offset < ptrDiffLimit ∧ a.bytes < ptrDiffLimit ∧
   ∃ blk, m.blocks a.block = some blk ∧ blk.perm = .rw ∧
@@ -64,8 +39,6 @@ def ValidRegion (a : Region) (m : Mem) : Prop :=
     (entries? a m).isSome ∧
     ∃ xs, entries? a m = some xs ∧ InitializedEntries xs
 
-/-- The array's block and every other existing block retain their metadata;
-all bytes outside the original array extent are unchanged. -/
 def FrameOutsideRegion (a : Region) (m m' : Mem) : Prop :=
   (∀ b, b ≠ a.block → m'.blocks b = m.blocks b) ∧
   ∃ before after,
@@ -121,13 +94,16 @@ def qsortPre (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     ValidRegion a m ∧ ComparatorSafeOnArray prog cfg ext gEnv a comparator m os
 
 /-- Successful qsort effects: the same initialized elements in some order,
-with all memory outside the supplied array unchanged. -/
+with all memory outside the supplied array unchanged. `nextBlock` is monotone because
+the pinned C runtime may allocate and free temporary sorting storage; freeing that storage
+does not rewind allocation identities. -/
 def qsortPost (args : List Val) (m : Mem) (rv : Val) (m' : Mem)
     (os os' : OSState) : Prop :=
   ∃ a comparator before after,
     args = [a.ptr, .int .u64 (BitVec.ofNat 64 a.count),
       .int .u64 (BitVec.ofNat 64 a.width), .fnPtr comparator] ∧
     rv = .void ∧ os' = os ∧
+    m.nextBlock ≤ m'.nextBlock ∧
     entries? a m = some before ∧ InitializedEntries before ∧
     entries? a m' = some after ∧ List.Perm after before ∧
     FrameOutsideRegion a m m'

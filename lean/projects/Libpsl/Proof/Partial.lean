@@ -10,6 +10,7 @@ import Libpsl.Proof.External.Runtime
 import Libpsl.Proof.External.Sort
 import Libpsl.Proof.External.Stdio
 import Libpsl.Proof.External.Strings
+import Libpsl.Proof.External.StringsCalls
 import Libpsl.Proof.External.SuffixCompare
 import Libpsl.Proof.Handles.FreeStatic
 import Libpsl.Proof.Handles.FreeString

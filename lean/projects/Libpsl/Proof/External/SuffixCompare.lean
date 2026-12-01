@@ -101,9 +101,8 @@ theorem suffixCompare_strncmp_safe {ext : ExtHandler} (hc : StringsContracts ext
       m os ret m os := .strncmp b1 b2 o1 o2 n expected expected m os hread rfl
   have hok : ext "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os
       (.ok ret m os) := (hc.strncmp _ _ _ _).mpr (by simpa [StringOutcome] using hstep)
-  have hno := noUB hc "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os
-    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))) ⟨ret, m, os, hstep⟩
-  exact ⟨.ptr b1 o1, .ptr b2 o2, ret, hll, hrl, hok, hno⟩
+  exact ⟨.ptr b1 o1, .ptr b2 o2, ret, hll, hrl, hok,
+    fun fault => ((hc.strncmp _ _ _ _).mp fault) ⟨ret, m, os, hstep⟩⟩
 
 /-- When the lengths agree, both live suffix entries provide every byte that the
 actual `strncmp` call can inspect. This derives the external call precondition

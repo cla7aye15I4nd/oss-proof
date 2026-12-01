@@ -1,4 +1,6 @@
 import Libpsl.External.Stdio
+import C99.Proof
+import Libpsl.Code.src.«psl.c»
 
 /-! Proofs derived from the fixed stdio boundary relations. -/
 
@@ -6,8 +8,162 @@ namespace Libpsl.External.Stdio
 
 open C99 Machine C99.Spec
 
-theorem model_contracts (streamValid : OpenStream) : StdioContracts (model streamValid) streamValid := by
-  constructor <;> intro args m os out <;> rfl
+/-- The component's frame law turns an unchanged `FILE` block into a preserved
+capability, independent of the rest of memory. -/
+theorem token_frame_of_block_eq {ext : ExtHandler} {streamValid : OpenStream}
+    (hc : StdioContracts ext streamValid)
+    {m m' : Mem} {b : BlockId} (hblocks : m.blocks b = m'.blocks b)
+    (hh : streamValid m b) : streamValid m' b :=
+  (hc.tokenFrame hblocks).mp hh
+
+theorem model_contracts (streamValid : OpenStream) (hframe : TokenFrame streamValid) :
+    StdioContracts (model streamValid) streamValid := by
+  constructor
+  · exact hframe
+  · intro args m os out; rfl
+  · intro args m os out; rfl
+  · intro args m os out; rfl
+  · intro args m os out; rfl
+  · intro args m os out; rfl
+  · intro args m os out; rfl
+
+/-- The `fopen` failure outcome used by `psl_load_file`'s false branch leaves
+memory and errno unchanged and produces a null `fp`. The source then skips both
+`psl_load_fp` and `fclose`. -/
+theorem fopen_null_failure_branch {ext : ExtHandler} {streamValid : OpenStream}
+    (hc : StdioContracts ext streamValid)
+    {path mode : Val} {m : Mem} {os : OSState}
+    (hp : C99.Spec.CString m path) (hm : C99.Spec.CString m mode) :
+    ext "fopen" [path, mode] m os (.ok .null m os) := by
+  apply (hc.fopen _ _ _ _).mpr
+  exact Step.fopen_fail path mode m m os hp hm (Or.inl rfl)
+
+/-- A real failed `fopen` may update the modeled errno cell. This is the
+failure transition used for the `psl_load_file` null branch; its memory result
+is threaded to the function return while no `psl_load_fp` or `fclose` call is
+made. -/
+theorem fopen_failure_effect {ext : ExtHandler} {streamValid : OpenStream}
+    (hc : StdioContracts ext streamValid)
+    {path mode : Val} {m m' : Mem} {os : OSState}
+    (hp : C99.Spec.CString m path) (hm : C99.Spec.CString m mode)
+    (he : ErrnoEffect m m' os) :
+    ext "fopen" [path, mode] m os (.ok .null m' os) := by
+  apply (hc.fopen _ _ _ _).mpr
+  exact Step.fopen_fail path mode m m' os hp hm he
+
+/-- Eliminate a successful nonnull stdio transition only after exposing its
+source name and argument list. Generalizing those indices lets Lean discharge
+the other ABI operations by their actual tags; the returned capability is
+exactly the token consumed by `psl_load_fp`. -/
+theorem fopen_step_token {streamValid : OpenStream} {fn : String} {args : List Val}
+    {path mode : Val} {m m' : Mem} {os os' : OSState} {b : BlockId} {rv : Val}
+    (hstep : Step streamValid fn args m os rv m' os')
+    (hret : rv = .ptr b 0) (hfn : fn = "fopen") (hargs : args = [path, mode]) :
+    streamValid m' b := by
+  induction hstep with
+  | fopen_ok _ _ _ _ _ _ _ b' _ ht =>
+      have hb : b' = b := by injection hret
+      subst b'
+      exact ht
+  | _ => simp_all
+
+/-- Handler-parametric form of `fopen_step_token`: a nonnull successful result
+from the external symbol immediately establishes the public stream handle
+precondition in the resulting memory. -/
+theorem fopen_success_token {ext : ExtHandler} {streamValid : OpenStream}
+    (hc : StdioContracts ext streamValid)
+    {path mode : Val} {m m' : Mem} {os : OSState} {b : BlockId}
+    (hout : ext "fopen" [path, mode] m os (.ok (.ptr b 0) m' os)) :
+    streamValid m' b := by
+  apply fopen_step_token (hret := rfl) (hfn := rfl) (hargs := rfl)
+  exact (hc.fopen _ _ _ _).mp hout
+
+/-- The token from `fopen` is exactly the public `stream_valid(fp)` fact used
+at the immediate `psl_load_fp(fp)` call when the API view is tied to the same
+external token interpretation. -/
+theorem fopen_success_stream_valid {ext : ExtHandler} {streamValid : OpenStream}
+    (hc : StdioContracts ext streamValid) (view : Libpsl.Contract.ApiView)
+    (hview : view.openStreams = streamValid)
+    {path mode : Val} {m m' : Mem} {os : OSState} {b : BlockId}
+    (hout : ext "fopen" [path, mode] m os (.ok (.ptr b 0) m' os)) :
+    Libpsl.Contract.streamValid view m' (.ptr b 0) := by
+  refine ⟨b, rfl, ?_⟩
+  rw [hview]
+  exact fopen_success_token hc hout
+
+/-- Existing stream capabilities survive allocation of a distinct stack or
+heap block. The allocator's monotone block IDs ensure the selected stream
+block is not overwritten. -/
+theorem token_survives_alloc {streamValid : OpenStream}
+    (hframe : TokenFrame streamValid)
+    (m : Mem) (sz al : Nat) (p : Perm) (k : AllocKind) (base : UInt64)
+    (init : Nat → MemByte) (hsz : sz < ptrDiffLimit) (hal : 0 < al)
+    (hba : base.toNat % al = 0) {b : BlockId}
+    (hne : b ≠ m.nextBlock) (hh : streamValid m b) :
+    streamValid (m.alloc sz al p k base init hsz hal hba).2 b := by
+  exact (hframe (C99.Proof.alloc_blocks_ne m sz al p k base init hsz hal hba hne)).mpr hh
+
+/-- A byte write into a distinct block leaves the token-bearing block and its
+capability intact. -/
+theorem token_survives_writeBytes {streamValid : OpenStream}
+    (hframe : TokenFrame streamValid)
+    {m m' : Mem} {dst b : BlockId} {off : Int64} {bytes : List MemByte}
+    (hwrite : m.writeBytes dst off bytes = some m') (hne : b ≠ dst)
+    (hh : streamValid m b) : streamValid m' b := by
+  apply (hframe (C99.Proof.writeBytes_blocks_ne hwrite hne)).mpr
+  exact hh
+
+/-- Releasing a distinct heap object preserves the stream block and token. -/
+theorem token_survives_free {streamValid : OpenStream}
+    (hframe : TokenFrame streamValid) {m m' : Mem} {dst b : BlockId}
+    (hfree : m.free dst = some m') (hne : b ≠ dst)
+    (hh : streamValid m b) : streamValid m' b := by
+  have hblocks : m'.blocks b = m.blocks b := by
+    unfold Mem.free at hfree
+    split at hfree
+    · split at hfree
+      · cases hfree
+        simp [hne]
+      · cases hfree
+    · cases hfree
+  exact (hframe hblocks.symm).mp hh
+
+/-- Leaving a C stack frame preserves every stream token whose block is not a
+member of the frame's local allocation list. -/
+theorem token_survives_freeStack {streamValid : OpenStream}
+    (hframe : TokenFrame streamValid) (m : Mem) (bids : List BlockId)
+    {b : BlockId} (hnot : b ∉ bids) (hh : streamValid m b) :
+    streamValid (m.freeStack bids) b := by
+  exact (hframe (C99.Proof.freeStack_blocks_not_mem m bids hnot)).mpr hh
+
+/-- The argument to `psl_load_file` is assigned from `fopen(fname, "rb")` in
+the actual translated source, with the loader and close calls only in the
+nonnull branch. -/
+def loadFileStmts : List CStmt :=
+  match Libpsl.Psl.pslTU_fn_psl_load_file.body with
+  | .block ss => ss
+  | _ => []
+
+def loadFileFopenCondition : CExpr :=
+  CExpr.paren (CExpr.assign .eq (.var "fp")
+    (.call (.var "fopen") [.var "fname", .strLit "rb"]))
+
+def loadFileFopenBody : CStmt :=
+  .block [
+    .expr (.assign .eq (.var "psl") (.call (.var "psl_load_fp") [.var "fp"])),
+    .expr (.call (.var "fclose") [.var "fp"])]
+
+def loadFileFopenStmt? : Option CStmt := loadFileStmts[3]?
+
+theorem actual_psl_load_file_fopen_branch :
+    loadFileFopenStmt? = some (.ifStmt loadFileFopenCondition loadFileFopenBody none) := by
+  simp [loadFileFopenStmt?, loadFileStmts, loadFileFopenCondition, loadFileFopenBody,
+    Libpsl.Psl.pslTU_fn_psl_load_file]
+
+/-- The `fopen` failure result makes the assignment guard in that actual source
+branch false, so its body containing `psl_load_fp` and `fclose` is skipped. -/
+theorem actual_psl_load_file_null_fopen_guard_false :
+    Sem.isTruthy .null = some false := rfl
 
 theorem fopen_noUB {ext : ExtHandler} {streamValid : OpenStream} (hc : StdioContracts ext streamValid)
     {args : List Val} {m : Mem} {os : OSState}

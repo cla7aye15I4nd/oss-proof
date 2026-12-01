@@ -58,6 +58,34 @@ def mergeLoopInvariant (tags : C99.TypeEnv) (_initial : SymState) (_fuel : Nat)
     pfx.it ≤ h.count ∧ h.count ≤ 2 ^ 31 - 1 ∧ h.count = original.length ∧
     pfx.it < 2 ^ 32
 
+/-- The actual loop head after C's `n = 0, it = 1` initializer satisfies the annotated
+prefix invariant when the incoming vector has a concrete, live pointer-array inventory. -/
+theorem mergeLoopInvariant_initial
+    {tags : C99.TypeEnv} {initial s : SymState} {fuel : Nat}
+    {h : MergeHeader tags s.mem} {original : List MergeEntry}
+    {first : MergeEntry} {tail : List MergeEntry}
+    (entriesEq : original = first :: tail)
+    (count : h.count = original.length)
+    (countBound : h.count ≤ 2 ^ 31 - 1)
+    (allSlots : ∀ i (hi : i < original.length),
+      Libpsl.Contract.vectorSlot? tags s.mem (.ptr h.storage 0) i =
+        some (.ptr original[i].object 0))
+    (allLive : ∀ r, r ∈ original → r.Live tags s.mem)
+    (distinct : (original.map MergeEntry.object).Nodup)
+    (vreg : ∃ ty, VCGen.RegEnv.lookup s.regs "v" =
+      some (.ptr h.vector 0, ty))
+    (nreg : VCGen.RegEnv.lookup s.regs "n" =
+      some (.int .i32 0, .int .i32))
+    (itreg : VCGen.RegEnv.lookup s.regs "it" =
+      some (.int .i32 1, .int .i32)) :
+    mergeLoopInvariant tags initial fuel s := by
+  let cursor : MergeCursorState tags s.mem h [first] tail 1 :=
+    MergeCursorState.initial entriesEq count allSlots allLive (by simpa [entriesEq] using distinct)
+  let pfx : MergePrefix tags s.mem h original := MergePrefix.initial entriesEq cursor
+  refine ⟨original, h, pfx, vreg, nreg, itreg, ?_, countBound, count, ?_⟩
+  · simp [pfx, MergePrefix.initial, count, entriesEq]
+  · simp [pfx, MergePrefix.initial]
+
 /-- Under the loop invariant, `cur - it` is exactly the number of source entries left. -/
 theorem mergeLoopMeasure_eq_todo {tags : C99.TypeEnv}
     {initial : SymState} {fuel : Nat} {s : SymState}
@@ -173,6 +201,31 @@ def findForCondFuel : Nat → CStmt → Option CExpr
   | n + 1, .labelStmt _ body => findForCondFuel n body
   | _ + 1, _ => none
 
+/-- Find the keep arm of the merge loop: its `else` expression is the compaction store. -/
+def findMergeKeepExprFuel : Nat → CStmt → Option CExpr
+  | 0, _ => none
+  | _ + 1, .forStmt _ _ _ (.block (.ifStmt _ _ (some (.expr expr)) :: _)) => some expr
+  | n + 1, .block ss => firstSome (ss.map (findMergeKeepExprFuel n))
+  | n + 1, .ifStmt _ t f? => firstSome [findMergeKeepExprFuel n t, f?.bind (findMergeKeepExprFuel n)]
+  | n + 1, .whileStmt _ body => findMergeKeepExprFuel n body
+  | n + 1, .doWhileStmt body _ => findMergeKeepExprFuel n body
+  | n + 1, .switchStmt _ body => findMergeKeepExprFuel n body
+  | n + 1, .caseStmt _ body => findMergeKeepExprFuel n body
+  | n + 1, .defaultStmt body => findMergeKeepExprFuel n body
+  | n + 1, .labelStmt _ body => findMergeKeepExprFuel n body
+  | _ + 1, _ => none
+
+/-- The actual nonduplicate C branch performs the kept-slot store `entry[++n] = entry[it]`. -/
+def suffixMergeKeepExpr : CExpr :=
+  .assign .eq
+    (.index (.arrow (.var "v") "entry") (.incDec .preInc (.var "n")))
+    (.index (.arrow (.var "v") "entry") (.var "it"))
+
+theorem suffixMergeKeepExpr_source :
+    findMergeKeepExprFuel 8 pslTU_fn_suffix_merge_duplicates.body =
+      some suffixMergeKeepExpr := by
+  rfl
+
 /-- The condition recovered from the source AST is precisely `it < v->cur`. -/
 theorem suffixMergeForCond_source :
     findForCondFuel 8 pslTU_fn_suffix_merge_duplicates.body = some suffixMergeForCond := by
@@ -227,6 +280,55 @@ theorem suffixMergeForCond_branch_vc
         (.int .i32 curBV) (.int .i32)
         (fun value _ => vcBranch value Kt Kf) := by
   exact suffixMergeForCond_vc hv hit hblk hlayout hread
+
+/-- Specialize the loop-head branch VC using the actual header invariant; this removes the
+abstract field-layout/read premises and supplies the vector's count from `MergeHeader`. -/
+theorem suffixMergeForCond_header_branch_vc
+    {prog : Prog} {contracts : ContractEnv} {baseEnv : Env}
+    {regs : RegEnv} {stk : Env} {m : Mem} {os : OSState}
+    {h : MergeHeader prog.tags m} {itBV : BitVec IntKind.i32.bits} {Kt Kf : Prop}
+    (hv : regs.lookup "v" = some (.ptr h.vector 0, .ptr Libpsl.Contract.vectorTy))
+    (hit : regs.lookup "it" = some (.int .i32 itBV, .int .i32)) :
+    ∃ curBV : BitVec IntKind.i32.bits,
+      0 ≤ curBV.toInt ∧ curBV.toInt.toNat = h.count ∧
+      vcExprR prog strictPointerConfig contracts baseEnv
+        { regs := regs, stack := stk, mem := m, os := os } [] [] suffixMergeForCond
+        (fun value _ _ _ _ => vcBranch value Kt Kf) =
+      vcBinary strictPointerConfig prog.tags m .lt (.int .i32 itBV) (.int .i32)
+        (.int .i32 curBV) (.int .i32)
+        (fun value _ => vcBranch value Kt Kf) := by
+  obtain ⟨curBV, hread, hnonneg, hcount⟩ := h.curSignedRead
+  rcases h.object with ⟨blk, hblk, _, _, _, _⟩
+  refine ⟨curBV, hnonneg, hcount, ?_⟩
+  exact suffixMergeForCond_branch_vc hv hit ⟨blk, hblk⟩
+    (vectorCurLayout prog.tags) hread
+
+private theorem toIntBmod32 (value : BitVec IntKind.i32.bits) :
+    value.toInt.bmod 4294967296 = value.toInt := by
+  have h : (BitVec.ofInt IntKind.i32.bits value.toInt).toInt =
+      value.toInt.bmod (2 ^ IntKind.i32.bits) :=
+    BitVec.toInt_ofInt _
+  rw [BitVec.ofInt_toInt] at h
+  simpa [IntKind.bits] using h.symm
+
+/-- The signed comparison in `it < v->cur` is exactly the source's natural cursor test when
+both promoted `i32` values represent their bounded natural-number cursors. -/
+theorem suffixMergeCompare_i32
+    (itBV curBV : BitVec IntKind.i32.bits) (it count : Nat)
+    (hit : itBV.toInt = it) (hcur : curBV.toInt = count) :
+    vcIntBinOp .lt .i32 itBV .i32 curBV =
+      (True, .int .i32 (if it < count then 1 else 0), .int .i32) := by
+  have hcmp : vcIntBinOp .lt .i32 itBV .i32 curBV =
+      (True, .int .i32
+        (if itBV.toInt.bmod 4294967296 < curBV.toInt.bmod 4294967296 then 1 else 0),
+        .int .i32) := by
+    unfold vcIntBinOp
+    simp [valIntNum, cmpOrd, IntKind.usualArith, IntKind.promote,
+      IntKind.rank, IntKind.signed, IntKind.bits]
+    rfl
+  rw [hcmp]
+  rw [toIntBmod32 itBV, toIntBmod32 curBV]
+  simp [hit, hcur]
 
 theorem erase_suffixMergeAnnotated (tags : C99.TypeEnv) :
     AnnStmt.erase (suffixMergeAnnotated tags) = pslTU_fn_suffix_merge_duplicates.body := by

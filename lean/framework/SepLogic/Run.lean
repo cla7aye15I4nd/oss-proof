@@ -104,4 +104,29 @@ set_option hygiene false in
 macro_rules
   | `(tactic| c_safe_run) => `(tactic| repeat c_safe_run_step)
 
+set_option hygiene false in
+/-- Update an owned scalar slot for a compound assignment with a defined operation and cast. -/
+macro "c_safe_assign_op" : tactic =>
+  `(tactic| (apply SafeN.assign_op (hS := hS); rfl; c_nth; rfl; rfl; rfl; rfl; rfl; clear hS; intro _ hS))
+
+/-- Select every atom of a loop invariant from the current symbolic heap. -/
+macro "c_safe_pick_all" : tactic =>
+  `(tactic| repeat (first | exact Pick.nil | (apply Pick.cons; c_nth)))
+
+set_option hygiene false in
+/-- Introduce the invariant at a source for- or while-condition. -/
+macro "c_safe_loop" inv:term:max init:term:max : tactic =>
+  `(tactic| (
+    first | apply SafeN.whileCond_of_forCond | skip
+    refine SafeN.loop_head_inv $inv (fun _ _ => rfl) ?_ $init _ _ hS
+    clear hS
+    intro _ hle ih a _ _ hS
+    replace hk := fun rv m' os' h' hq hH' => SafeN.le hle (hk rv m' os' h' hq hH')
+    try replace hΓ := TableValid.le hle hΓ))
+
+set_option hygiene false in
+/-- Finish a back edge with the symbolic heap for the next iteration. -/
+macro "c_safe_continue" next:term:max : tactic =>
+  `(tactic| exact ih $next _ _ (St.pick_all hS (by c_safe_pick_all)))
+
 end C99.Logic

@@ -1,34 +1,18 @@
 import C99.Spec
 
-/-!
-# External stdio and stat boundary for libpsl's `runtime=no` build
-
-This module specifies the source-level calls in `Code.Stream` and `Code.Stat`.
-On the pinned x86-64 glibc build, the source names `fopen` and `stat` link via
-the large-file ABI to ELF symbols `fopen64` and `stat64`; the contracts below
-are still indexed by the C source names used in the translated bodies. The
-opaque `FILE *` carries an external handle token, not a modeled libc object or
-a mock filesystem. File contents and syscall scheduling remain external choices.
-
-Only C-level validity requirements are imposed on the arguments: terminated
-strings, live stream handles, and writable destination ranges. The relations
-allow streamValid/read/stat failures, EOF, and short reads. Successful reads require
-concrete initialized bytes; every memory effect is confined to the output
-range (plus the modeled `errno` cell). No termination or positive-read claim
-is made for these external calls.
--/
+/-! External C-boundary contracts are summarized in `docs/SAFETY.md`, section “libpsl external contracts”. -/
 
 namespace Libpsl.External.Stdio
 
 open C99 Machine
 
-/-- C source names covered by this component; `fopen`/`stat` resolve to
-`fopen64`/`stat64` in the pinned x86-64 glibc ELF ABI. -/
 def coveredSymbols : List String := ["fopen", "fclose", "feof", "fgets", "fread", "stat"]
 
-/-- Runtime interpretation of external open-stream capabilities. Pointer shape
-alone never makes a stream valid; the FFI supplies this predicate. -/
 abbrev OpenStream := Mem → BlockId → Prop
+
+def TokenFrame (streamValid : OpenStream) : Prop :=
+  ∀ ⦃m m' : Mem⦄ ⦃b : BlockId⦄,
+    m.blocks b = m'.blocks b → (streamValid m b ↔ streamValid m' b)
 
 /-- A C `FILE *` denotes the base pointer of a block carrying the open-stream
 capability. -/
@@ -40,8 +24,6 @@ Leaving errno alone is also allowed (for implementations that do not set it). -/
 def ErrnoEffect (m m' : Mem) (os : OSState) : Prop :=
   m' = m ∨ ∃ e : Int32, Libc.writeErrno m os e = some m'
 
-/-- A finite OS read budget bounds and records bytes consumed by stdio. With no
-budget, the external file operation has no artificial bound. -/
 def ReadBudgetAfter (os os' : OSState) (consumed : Nat) : Prop :=
   os'.errnoBlk = os.errnoBlk ∧ os'.strerrorBlk = os.strerrorBlk ∧
     match os.readBudget with
@@ -68,8 +50,6 @@ def WriteBuffer (m : Mem) (buf : Val) (bytes : List MemByte) (m' : Mem) : Prop :
   (buf = .null ∧ bytes = [] ∧ m' = m) ∨
   ∃ b off, buf = .ptr b off ∧ m.writeBytes b off bytes = some m'
 
-/-- Valid C call domains. These conditions describe the external C ABI itself;
-they do not constrain libpsl's paths, files, or other public inputs. -/
 def ValidCall (streamValid : OpenStream) (fn : String) (args : List Val) (m : Mem) : Prop :=
   match fn, args with
   | "fopen", [path, mode] => C99.Spec.CString m path ∧ C99.Spec.CString m mode
@@ -85,8 +65,6 @@ def ValidCall (streamValid : OpenStream) (fn : String) (args : List Val) (m : Me
       (∃ b off, buf = .ptr b off ∧ C99.Spec.Writable m (.ptr b off) 144)
   | _, _ => False
 
-/-- Calls are indexed by their C source names, argument ABI values, memory and
-OS state. Every constructor is an allowed non-UB return transition. -/
 inductive Step (streamValid : OpenStream) : String → List Val → Mem → OSState → Val → Mem → OSState → Prop where
   | fopen_fail (path mode : Val) (m m' : Mem) (os : OSState)
       (hp : C99.Spec.CString m path) (hm : C99.Spec.CString m mode)
@@ -174,19 +152,15 @@ inductive Step (streamValid : OpenStream) : String → List Val → Mem → OSSt
       (htime : HasStatMtime bytes) (hwrite : m.writeBytes sb so bytes = some m') :
       Step streamValid "stat" [path, .ptr sb so] m os (.int .i32 0) m' os
 
-/-- Outcome relation formed directly from the fixed transition relation. -/
 def Outcome (streamValid : OpenStream) (fn : String) (args : List Val) (m : Mem) (os : OSState) :
     ExtOutcome → Prop
   | .ok rv m' os' => Step streamValid fn args m os rv m' os'
   | .ub => ¬ ValidCall streamValid fn args m
 
-/-- Handler formed directly from the fixed transition relation. -/
 def model (streamValid : OpenStream) : ExtHandler := fun fn args m os out => Outcome streamValid fn args m os out
 
-/-- Fixed, handler-parametric obligations for precisely the six stdio/stat
-source names used by the `runtime=no` translation. This is a relation contract,
-not an unrestricted per-call precondition supplied by libpsl callers. -/
 structure StdioContracts (ext : ExtHandler) (streamValid : OpenStream) : Prop where
+  tokenFrame : TokenFrame streamValid
   fopen : ∀ args m os out, ext "fopen" args m os out ↔ Outcome streamValid "fopen" args m os out
   fclose : ∀ args m os out, ext "fclose" args m os out ↔ Outcome streamValid "fclose" args m os out
   feof : ∀ args m os out, ext "feof" args m os out ↔ Outcome streamValid "feof" args m os out

@@ -41,7 +41,7 @@ theorem qsortPost_preserves_initialized {args : List Val} {m m' : Mem}
     {rv : Val} {os os' : OSState}
     (h : qsortPost args m rv m' os os') :
     ∃ a after, entries? a m' = some after ∧ InitializedEntries after := by
-  rcases h with ⟨a, _, _, after, _, _, _, _, hinit, hafter, hperm, _⟩
+  rcases h with ⟨a, _, _, after, _, _, _, _, _, hinit, hafter, hperm, _⟩
   exact ⟨a, after, hafter, initializedEntries_of_perm hinit hperm⟩
 
 end Libpsl.Proof.External

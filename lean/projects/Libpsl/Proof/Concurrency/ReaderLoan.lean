@@ -54,6 +54,19 @@ def ThreadPool.PeerStep {ι : Type} [DecidableEq ι]
     Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out ∧
     after = pool.afterStep peer out
 
+theorem ThreadPool.peer_schedule_to_steps {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {reader : ι}
+    {start finish : ThreadPool ι}
+    (run : Star (ThreadPool.PeerStep p cfg ext reader) start finish) :
+    Star (ThreadPool.Step p cfg ext) start finish := by
+  induction run with
+  | refl => exact .refl _
+  | tail past tick ih =>
+    rcases tick with ⟨pool, peer, out, hbefore, _ , actual, hafter⟩
+    rw [hbefore] at ih
+    rw [hafter]
+    exact .tail ih (.run pool peer out actual)
+
 private theorem loan_stable_trans {loan : BlockSet} {a b c : Mem}
     (ab : LoanStable loan a b) (bc : LoanStable loan b c) :
     LoanStable loan a c := by
@@ -107,6 +120,161 @@ theorem readVal_eq_of_block_eq (tags : TypeEnv) {before after : Mem}
   unfold Sem.readVal
   simp [same, Mem.readBytes]
 
+/-- A null pointer in a live reader-private parameter slot remains readable as
+null across any finite peer schedule, provided each peer transition frames the
+reader's actual stack blocks. This covers preemption after call setup and before
+the first body load. -/
+theorem ThreadPool.reader_stack_null_slot_stable {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {reader : ι}
+    {start finish : ThreadPool ι} {b : BlockId} {ty : CTy}
+    (inStack : ReaderStackBlocks (start.threads reader) b)
+    (hblock : start.memory.blocks b ≠ none)
+    (nullRead : Sem.readVal p.tags start.memory b 0 ty = some .null)
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable (ReaderStackBlocks (pool.threads reader)) pool.memory
+        (threadMemory out pool.memory))
+    (run : Star (ThreadPool.PeerStep p cfg ext reader) start finish) :
+    Sem.readVal p.tags finish.memory b 0 ty = some .null := by
+  obtain ⟨_, stable⟩ := ThreadPool.reader_stack_stable_during_peers frame run
+  have same : start.memory.blocks b = finish.memory.blocks b :=
+    (stable b inStack hblock).symm
+  calc
+    Sem.readVal p.tags finish.memory b 0 ty =
+        Sem.readVal p.tags start.memory b 0 ty :=
+      (readVal_eq_of_block_eq p.tags 0 ty same).symm
+    _ = some .null := nullRead
+
+/-- The first actual Core variable read of a pointer parameter is determined by
+the stable private slot contents. -/
+theorem stepExprPure_null_ptr_var (prog : Prog) (cfg : PointerConfig)
+    (env : Env) (m : Mem) (name : String) {b : BlockId} {ty el : CTy}
+    (fs : List ExprFrame)
+    (lookup : env.lookup name = some (b, ty))
+    (ptrTy : ty.unqual = .ptr el) (decayTy : ty.decay = ty)
+    (nullRead : Sem.readVal prog.tags m b 0 ty = some .null) :
+    Sem.stepExprPure prog cfg env m [] (.eval .rval (.var name) fs) =
+      some (.ret (.rval .null ty) fs, m, []) := by
+  simp [Sem.stepExprPure, lookup, Sem.readPlace, ModSet.conflicts,
+    ptrTy, decayTy, nullRead]
+
+/-- Lift the actual pointer-parameter Core load across any finite peer-only
+schedule after call setup. The peer frame is precisely the reader's stack loan. -/
+theorem ThreadPool.reader_stack_null_var_load {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {reader : ι}
+    {start finish : ThreadPool ι} {b : BlockId} {env : Env}
+    {name : String} {ty el : CTy} (fs : List ExprFrame)
+    (inStack : ReaderStackBlocks (start.threads reader) b)
+    (hblock : start.memory.blocks b ≠ none)
+    (nullRead : Sem.readVal p.tags start.memory b 0 ty = some .null)
+    (lookup : env.lookup name = some (b, ty))
+    (ptrTy : ty.unqual = .ptr el) (decayTy : ty.decay = ty)
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable (ReaderStackBlocks (pool.threads reader)) pool.memory
+        (threadMemory out pool.memory))
+    (run : Star (ThreadPool.PeerStep p cfg ext reader) start finish) :
+    Sem.stepExprPure p cfg env finish.memory [] (.eval .rval (.var name) fs) =
+      some (.ret (.rval .null ty) fs, finish.memory, []) := by
+  have hread := ThreadPool.reader_stack_null_slot_stable inStack hblock nullRead frame run
+  exact stepExprPure_null_ptr_var p cfg env finish.memory name fs lookup ptrTy decayTy hread
+
+/-- Convert the peer-stable Core load into the exact deterministic semantics
+transition without unfolding unrelated statement or call cases. -/
+theorem ThreadPool.reader_stack_null_var_stepDet {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {reader : ι}
+    {start finish : ThreadPool ι} {b : BlockId} {env : Env}
+    {name : String} {ty el : CTy} (fs : List ExprFrame)
+    {ctx : ExprCtx} {stack : List BlockId} {os : OSState} {k : Cont}
+    (inStack : ReaderStackBlocks (start.threads reader) b)
+    (hblock : start.memory.blocks b ≠ none)
+    (nullRead : Sem.readVal p.tags start.memory b 0 ty = some .null)
+    (lookup : env.lookup name = some (b, ty))
+    (ptrTy : ty.unqual = .ptr el) (decayTy : ty.decay = ty)
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable (ReaderStackBlocks (pool.threads reader)) pool.memory
+        (threadMemory out pool.memory))
+    (run : Star (ThreadPool.PeerStep p cfg ext reader) start finish) :
+    Sem.stepDet p cfg
+      (.running (.expr (.eval .rval (.var name) fs) ctx []) env stack finish.memory os k) =
+    some (.next (.running (.expr (.ret (.rval .null ty) fs) ctx [])
+      env stack finish.memory os k)) := by
+  have hcore := ThreadPool.reader_stack_null_var_load fs inStack hblock nullRead
+    lookup ptrTy decayTy frame run
+  have hdet : Sem.stepDet p cfg
+      (.running (.expr (.eval .rval (.var name) fs) ctx []) env stack finish.memory os k) =
+      (Sem.stepExprPure p cfg env finish.memory []
+        (.eval .rval (.var name) fs)).map
+          (fun (es', m', mods') => .next (.running (.expr es' ctx mods')
+            env stack m' os k)) := rfl
+  rw [hdet, hcore]
+  rfl
+
+theorem ThreadPool.reader_stack_null_var_sem_step {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {reader : ι}
+    {start finish : ThreadPool ι} {b : BlockId} {env : Env}
+    {name : String} {ty el : CTy} (fs : List ExprFrame)
+    {ctx : ExprCtx} {stack : List BlockId} {os : OSState} {k : Cont}
+    (inStack : ReaderStackBlocks (start.threads reader) b)
+    (hblock : start.memory.blocks b ≠ none)
+    (nullRead : Sem.readVal p.tags start.memory b 0 ty = some .null)
+    (lookup : env.lookup name = some (b, ty))
+    (ptrTy : ty.unqual = .ptr el) (decayTy : ty.decay = ty)
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable (ReaderStackBlocks (pool.threads reader)) pool.memory
+        (threadMemory out pool.memory))
+    (run : Star (ThreadPool.PeerStep p cfg ext reader) start finish) :
+    Sem.Step p cfg ext
+      (.running (.expr (.eval .rval (.var name) fs) ctx []) env stack finish.memory os k)
+      (.running (.expr (.ret (.rval .null ty) fs) ctx []) env stack finish.memory os k) := by
+  exact .det (ThreadPool.reader_stack_null_var_stepDet fs inStack hblock nullRead
+    lookup ptrTy decayTy frame run)
+
+/-- Full scheduler path for the first null-parameter load: an arbitrary finite
+peer-only prefix followed by the reader's actual `Sem.Step`. -/
+theorem ThreadPool.reader_stack_null_var_schedule {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {reader : ι}
+    {start finish : ThreadPool ι} {b : BlockId} {env : Env}
+    {name : String} {ty el : CTy} (fs : List ExprFrame)
+    {ctx : ExprCtx} {stack : List BlockId} {os : OSState} {k : Cont}
+    (readerAtLoad : start.threads reader =
+      .running (.expr (.eval .rval (.var name) fs) ctx []) env stack os k)
+    (inStack : ReaderStackBlocks (start.threads reader) b)
+    (hblock : start.memory.blocks b ≠ none)
+    (nullRead : Sem.readVal p.tags start.memory b 0 ty = some .null)
+    (lookup : env.lookup name = some (b, ty))
+    (ptrTy : ty.unqual = .ptr el) (decayTy : ty.decay = ty)
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable (ReaderStackBlocks (pool.threads reader)) pool.memory
+        (threadMemory out pool.memory))
+    (run : Star (ThreadPool.PeerStep p cfg ext reader) start finish) :
+    Star (ThreadPool.Step p cfg ext) start
+      (finish.afterStep reader
+        (.running (.expr (.ret (.rval .null ty) fs) ctx []) env stack finish.memory os k)) := by
+  have hsame := ThreadPool.reader_stack_stable_during_peers frame run
+  have hsem := ThreadPool.reader_stack_null_var_sem_step
+    (ctx := ctx) (stack := stack) (os := os) (k := k)
+    fs inStack hblock nullRead lookup ptrTy decayTy frame run
+  have hctrl : finish.threads reader =
+      .running (.expr (.eval .rval (.var name) fs) ctx []) env stack os k :=
+    hsame.1.trans readerAtLoad
+  have hstep : Sem.Step p cfg ext
+      ((finish.threads reader).resume finish.memory)
+      (.running (.expr (.ret (.rval .null ty) fs) ctx []) env stack finish.memory os k) := by
+    rw [hctrl]
+    exact hsem
+  have hprefix := ThreadPool.peer_schedule_to_steps run
+  exact .tail hprefix (.run finish reader _ hstep)
+
+
 /-- Writing a null pointer into a scalar parameter slot makes the real C read
 of that slot return null. This connects `pushCallParams`'s initialization to
 the first pointer load in a getter body. -/
@@ -144,6 +312,17 @@ theorem readVal_writeVal_null_ptr (tags : TypeEnv) {before after : Mem}
   simp only [halign'', C99.Proof.guard_true, bind, Option.bind]
   rw [hread8]
   simp
+
+theorem readVal_null_ptr_implies_live {tags : TypeEnv} {m : Mem}
+    {b : BlockId} {ty el : CTy}
+    (ptrTy : ty.unqual = .ptr el)
+    (read : Sem.readVal tags m b 0 ty = some .null) :
+    m.blocks b ≠ none := by
+  unfold Sem.readVal at read
+  simp only [ptrTy] at read
+  cases hblock : m.blocks b with
+  | none => simp [hblock] at read
+  | some blk => simp
 
 /-- Successful setup of a single null pointer argument allocates the parameter
 slot in the *current* memory and initializes that real slot to null. The block
@@ -217,6 +396,50 @@ theorem pushCallParams_single_null_load_eval (prog : Prog) (cfg : PointerConfig)
   refine ⟨b, henv, ?_⟩
   simp [Sem.stepExprPure, henv, Sem.readPlace,
     ModSet.conflicts, ptrTy, decayEq, hreadTy]
+
+/-- End-to-end call-setup slice: a successful `pushCallParams` for the actual
+null argument, followed by any finite peer-only schedule, then the reader's
+first C semantics step loading that parameter. The parameter block is selected
+from the call-time memory and becomes part of the reader's private stack loan. -/
+theorem ThreadPool.pushCallParams_null_var_schedule {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {reader : ι}
+    {start finish : ThreadPool ι} {m : Mem} {base : Nat → UInt64}
+    {arg : Param} {staticEnv : Env} {env' : Env} {blks' : List BlockId}
+    {m' : Mem} {el : CTy} {fs : List ExprFrame}
+    {ctx : ExprCtx} {os : OSState} {k : Cont}
+    (ptrTy : arg.ty.unqual = .ptr el)
+    (stripEq : arg.ty.stripConst = arg.ty)
+    (decayEq : arg.ty.decay = arg.ty)
+    (hpush : pushCallParams p.tags m base 0 [(arg, .null)] staticEnv [] =
+      some (env', blks', m'))
+    (memory : start.memory = m')
+    (readerAtLoad : start.threads reader =
+      .running (.expr (.eval .rval (.var arg.name) fs) ctx []) env' blks' os k)
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable (ReaderStackBlocks (pool.threads reader)) pool.memory
+        (threadMemory out pool.memory))
+    (run : Star (ThreadPool.PeerStep p cfg ext reader) start finish) :
+    Star (ThreadPool.Step p cfg ext) start
+      (finish.afterStep reader
+        (.running (.expr (.ret (.rval .null arg.ty) fs) ctx []) env' blks' finish.memory os k)) := by
+  obtain ⟨b, henv, hblks, hread⟩ := pushCallParams_single_null p.tags ptrTy hpush
+  have hreadTy : Sem.readVal p.tags m' b 0 arg.ty = some .null := by
+    simpa [stripEq] using hread
+  have hblock : start.memory.blocks b ≠ none := by
+    rw [memory]
+    exact readVal_null_ptr_implies_live ptrTy hreadTy
+  have hreadStart : Sem.readVal p.tags start.memory b 0 arg.ty = some .null := by
+    rw [memory]
+    exact hreadTy
+  have hlookup : env'.lookup arg.name = some (b, arg.ty) := by
+    rw [henv]
+    simp [List.lookup]
+  have hstack : ReaderStackBlocks (start.threads reader) b := by
+    simp [ReaderStackBlocks, ThreadControl.stackBlockIds, readerAtLoad, hblks]
+  exact ThreadPool.reader_stack_null_var_schedule fs readerAtLoad hstack hblock
+    hreadStart hlookup ptrTy decayEq frame run
 
 theorem readPlace_ptr_eq_of_block_eq (tags : TypeEnv) {before after : Mem}
     {b : BlockId} (mods : ModSet) (off : Int64) (ty : CTy) {el : CTy}

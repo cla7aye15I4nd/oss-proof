@@ -333,4 +333,43 @@ theorem isspace_ascii_vcFn (prog : Prog) :
     vc_unfold
     all_goals simp <;> try omega
 
+/-- Hexadecimal decoding yields a digit or -1. A NUL ends the caller’s scan. -/
+def hexvalSpec : FnSpec where
+  paramTys := [.int .u32]
+  retTy := .int .i32
+  ghost := BitVec 32
+  pre := fun c args h => args = [.int .u32 c] ∧ sepList [] h
+  post := fun c _ rv h => (∃ r : BitVec 32, rv = .int .i32 r ∧ -1 ≤ r.toInt ∧ r.toInt ≤ 15 ∧
+    (c = 0 → r.toInt = -1)) ∧ sepList [] h
+
+set_option maxHeartbeats 1500000 in
+theorem hexval_body {p : Prog} {ext : ExtHandler} {G : PMem} {n : Nat} :
+    BodyValid p strictPointerConfig ext G n "hexval" pslTU_fn_hexval hexvalSpec := by
+  intro args argVals (g : BitVec 32) h F m os env blks fs ctx k hco hpre hro hH hG hk
+  obtain ⟨rfl, hl⟩ := hpre
+  refine body_enter (prog := p) (cfg := strictPointerConfig) (ext := ext) (n := n)
+    (f := "hexval") (fn := pslTU_fn_hexval) (S := hexvalSpec)
+    (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, trivial⟩ hco hH hl ?_
+  intro m1 hS
+  simp only [pslTU_fn_hexval] at hS ⊢
+  simp [paramSlotsC] at hS
+  simp [paramEnv]
+  c_safe_run
+  all_goals try (c_safe_assign_op; c_safe_run)
+  all_goals c_exit (fun _ own => by
+    refine ⟨⟨_, rfl, ?_⟩, by simpa [sepList, emp, removeAt, replaceAt] using own⟩
+    clear hk hS hco hro
+    c_norm at *
+    all_goals
+      have hor : (g ||| 32#32).toNat = g.toNat ||| 32 := by rfl
+      try erw [hor] at hc
+      simp only [bmod_4294967296] at *
+      refine ⟨by omega, by omega, ?_⟩
+      rintro rfl
+      first | exact absurd hc (by decide) | decide)
+theorem hexval_fnValid {p : Prog} {ext : ExtHandler} {G : PMem} {n : Nat}
+    (found : p.fns "hexval" = some pslTU_fn_hexval) :
+    FnValid p strictPointerConfig ext G n "hexval" hexvalSpec :=
+  FnValid.ofBody found ⟨rfl, rfl, rfl⟩ (fun _ => hexval_body) n
+
 end Libpsl.Proof

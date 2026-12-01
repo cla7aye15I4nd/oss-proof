@@ -1,5 +1,5 @@
 import Libpsl.External.Strings
-import C99.Proof.Mem
+import C99.Proof.CString
 
 /-! Proofs derived from the fixed strings boundary relations. -/
 
@@ -77,9 +77,10 @@ theorem strcpy_progress {ext : ExtHandler} (hc : StringsContracts ext)
     ∃ ret m' os', ext "strcpy" args m os (.ok ret m' os') ∧
       StringOutcome "strcpy" args m os (.ok ret m' os') := by
   rcases hpre with ⟨bd, bs, od, so, bytes, m', rfl, hs, hw, hdis, hwrite, hframe⟩
-  have hstep : StringStep "strcpy" [.ptr bd od, .ptr bs so] m os (.ptr bd od) m' os :=
-    .strcpy bd bs od so bytes m m' os hs hw hdis hwrite hframe
-  exact ⟨.ptr bd od, m', os, (hc.strcpy _ _ _ _).mpr hstep, hstep⟩
+  have hstep : StrcpyStep [.ptr bd od, .ptr bs so] m os (.ptr bd od) m' os :=
+    .copy bd bs od so bytes m m' os hs hw hdis hwrite hframe
+  exact ⟨.ptr bd od, m', os, (hc.strcpy _ _ _ _).mpr (by simpa [StringOutcome] using hstep),
+    by simpa [StringOutcome] using hstep⟩
 
 theorem strstr_progress {ext : ExtHandler} (hc : StringsContracts ext)
     {args : List Val} {m : Mem} {os : OSState} (hpre : strstrPre args m) :
@@ -111,19 +112,29 @@ theorem atoi_progress {ext : ExtHandler} (hc : StringsContracts ext)
       exact ⟨_, m, os, (hc.atoi _ _ _ _).mpr hstep, hstep⟩
     | true => contradiction
 
-theorem noUB {ext : ExtHandler} (hc : StringsContracts ext) (name : String)
-    (args : List Val) (m : Mem) (os : OSState)
-    (hname : name = "strchr" ∨ name = "strcmp" ∨ name = "strcpy" ∨
-      name = "strstr" ∨ name = "strncmp" ∨ name = "atoi")
-    (valid : ∃ rv m' os', StringStep name args m os rv m' os') :
-    ¬ ext name args m os .ub := by
-  intro fault
-  rcases hname with h | h | h | h | h | h <;> subst name
-  · exact ((hc.strchr _ _ _ _).mp fault) valid
-  · exact ((hc.strcmp _ _ _ _).mp fault) valid
-  · exact ((hc.strcpy _ _ _ _).mp fault) valid
-  · exact ((hc.strstr _ _ _ _).mp fault) valid
-  · exact ((hc.strncmp _ _ _ _).mp fault) valid
-  · exact ((hc.atoi _ _ _ _).mp fault) valid
+/-- Recover the byte sequence used by libc from the source contract’s string scan. -/
+theorem cStringBytes_of_strlenAt {m : Mem} {b : BlockId} {off : Int64} {n : Nat}
+    (scan : m.strlenAt b off = some n) :
+    ∃ bytes : List UInt8, bytes.length = n ∧ (∀ c ∈ bytes, c ≠ 0) ∧
+      CStringBytes m b off = some bytes := by
+  obtain ⟨bytes, rfl, nz, read⟩ := C99.Proof.strlenAt_bytes scan
+  have decode (xs : List UInt8) : Libc.allConcreteBytes (xs.map MemByte.byte) = some xs := by
+    induction xs with
+    | nil => rfl
+    | cons v vs ih => simp [Libc.allConcreteBytes, ih]
+  refine ⟨bytes, rfl, nz, ?_⟩
+  unfold CStringBytes
+  rw [scan]
+  dsimp only [bind, Option.bind]
+  rw [read]
+  dsimp only [bind, Option.bind]
+  rw [decode]
+  simp [guard]
+
+theorem cStringData_of_cString {m : Mem} {p : Val} (valid : CString m p) :
+    ∃ bytes, CStringData m p bytes ∧ ∀ c ∈ bytes, c ≠ 0 := by
+  obtain ⟨b, off, n, rfl, scan⟩ := valid
+  obtain ⟨bytes, _, nz, decoded⟩ := cStringBytes_of_strlenAt scan
+  exact ⟨bytes, ⟨b, off, rfl, decoded⟩, nz⟩
 
 end Libpsl.External.Strings
