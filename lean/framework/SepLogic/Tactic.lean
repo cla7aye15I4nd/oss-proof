@@ -88,7 +88,8 @@ macro "c_open" pat:rcasesPat : tactic =>
 
 set_option hygiene false in
 macro "c_exit" post:term : tactic =>
-  `(tactic| (try simp only [removeAt, sepList, emp] at *;
+  `(tactic| (try dsimp [paramSlotsC, removeAt] at *;
+             try simp only [sepList, emp] at *;
              exact body_exit hk hS $post))
 
 /-! ## Minimal deterministic SafeN stepper -/
@@ -118,6 +119,8 @@ elab "c_logic_step" : tactic => do
     #[← `(tactic| apply SafeN.return_val (hS := hS)), ← `(tactic| rfl),
       ← `(tactic| first | assumption | rfl), ← `(tactic| first | assumption | rfl),
       ← `(tactic| c_pop), ← `(tactic| clear hS; intro _ hS)],
+    #[← `(tactic| apply SafeN.fall_off (hS := hS)), ← `(tactic| c_pop),
+      ← `(tactic| clear hS; intro _ hS)],
     #[← `(tactic| apply SafeN.block_end (hS := hS)), ← `(tactic| c_pop),
       ← `(tactic| clear hS; intro _ hS)],
     #[← `(tactic| apply SafeN.of_exprPure rfl)],

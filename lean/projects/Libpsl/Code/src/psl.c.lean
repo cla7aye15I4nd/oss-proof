@@ -1,4 +1,6 @@
 import Libpsl.Code.Libc
+import Libpsl.Contract
+import C99.Spec
 
 /-! `src/psl.c` configured with `-Druntime=no` on x86-64 Linux. The table and
 its metadata come from the revision of the suffix list pinned by libpsl. -/
@@ -6,6 +8,19 @@ its metadata come from the revision of the suffix list pinned by libpsl. -/
 namespace Libpsl.Psl
 
 open C99 Machine
+
+c_spec_view Libpsl.Contract.ApiView
+c_spec_lib C99.Spec
+c_spec_pred api_context_valid [tags, view, m] := Libpsl.Contract.contextValid
+c_spec_pred builtin_context [view] := Libpsl.Contract.builtinContext
+c_spec_pred stream_valid [view, m] := Libpsl.Contract.streamValid
+c_spec_pred owned_string [m] := Libpsl.Contract.ownedString
+c_spec_pred owned_string_freed [m, m'] := Libpsl.Contract.ownedStringFreed
+c_spec_pred context_blocks [tags, m] := Libpsl.Contract.contextBlockSet
+c_spec_pred context_freed [tags, m, m'] := Libpsl.Contract.contextFreed
+c_spec_pred fresh_errno [view, m] := Libpsl.Contract.freshErrno
+c_spec_pred ptr_fresh_errno [view, m] := Libpsl.Contract.ptrFreshErrno
+c_spec_pred errno_only [view] := Libpsl.Contract.errnoOnly
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -7621,7 +7636,12 @@ c_fn static int is_public_suffix(const psl_ctx_t * psl, const char * domain, int
 
 
 c_pp "int psl_is_public_suffix(const psl_ctx_t *, const char *) __attribute__((visibility(\"default\")));"
-c_fn int psl_is_public_suffix(const psl_ctx_t * psl, const char * domain) {
+c_fn int psl_is_public_suffix(const psl_ctx_t * psl, const char * domain)
+  requires psl == NULL || api_context_valid(psl);
+  requires domain == NULL || cstring(domain);
+  modifies nothing;
+  ensures view' == view;
+{
   if (!psl || !domain)
     return 1;
   return is_public_suffix(psl, domain, ((1 << 0) | (1 << 1)));
@@ -7629,14 +7649,24 @@ c_fn int psl_is_public_suffix(const psl_ctx_t * psl, const char * domain) {
 
 
 c_pp "int psl_is_public_suffix2(const psl_ctx_t *, const char *, int) __attribute__((visibility(\"default\")));"
-c_fn int psl_is_public_suffix2(const psl_ctx_t * psl, const char * domain, int type) {
+c_fn int psl_is_public_suffix2(const psl_ctx_t * psl, const char * domain, int type)
+  requires psl == NULL || api_context_valid(psl);
+  requires domain == NULL || cstring(domain);
+  modifies nothing;
+  ensures view' == view;
+{
   if (!psl || !domain)
     return 1;
   return is_public_suffix(psl, domain, type);
 }
 
 
-c_fn const char * psl_unregistrable_domain(const psl_ctx_t * psl, const char * domain) {
+c_fn const char * psl_unregistrable_domain(const psl_ctx_t * psl, const char * domain)
+  requires psl == NULL || api_context_valid(psl);
+  requires domain == NULL || cstring(domain);
+  modifies nothing;
+  ensures (ret == NULL || cstring(ret)) && view' == view;
+{
   int nlabels = 0;
   const char * p;
   if (!psl || !domain)
@@ -7658,7 +7688,12 @@ c_fn const char * psl_unregistrable_domain(const psl_ctx_t * psl, const char * d
 
 
 c_pp "const char * psl_registrable_domain(const psl_ctx_t *, const char *) __attribute__((visibility(\"default\")));"
-c_fn const char * psl_registrable_domain(const psl_ctx_t * psl, const char * domain) {
+c_fn const char * psl_registrable_domain(const psl_ctx_t * psl, const char * domain)
+  requires psl == NULL || api_context_valid(psl);
+  requires domain == NULL || cstring(domain);
+  modifies nothing;
+  ensures (ret == NULL || cstring(ret)) && view' == view;
+{
   const char * p;
   const char * regdom = ((void *)0);
   int nlabels = 0;
@@ -7681,7 +7716,11 @@ c_fn const char * psl_registrable_domain(const psl_ctx_t * psl, const char * dom
 }
 
 
-c_fn psl_ctx_t * psl_load_file(const char * fname) {
+c_fn psl_ctx_t * psl_load_file(const char * fname)
+  requires fname == NULL || cstring(fname);
+  modifies fresh_errno();
+  ensures (ret == NULL || api_context_valid(ret)) && view' == view;
+{
   FILE * fp;
   psl_ctx_t * psl = ((void *)0);
   if (!fname)
@@ -7694,7 +7733,11 @@ c_fn psl_ctx_t * psl_load_file(const char * fname) {
 }
 
 
-c_fn psl_ctx_t * psl_load_fp(FILE * fp) {
+c_fn psl_ctx_t * psl_load_fp(FILE * fp)
+  requires fp == NULL || stream_valid(fp);
+  modifies ptr_fresh_errno(fp);
+  ensures (ret == NULL || api_context_valid(ret)) && view' == view;
+{
   psl_ctx_t * psl;
   psl_entry_t suffix;
   psl_entry_t * suffixp;
@@ -7822,7 +7865,11 @@ c_fn psl_ctx_t * psl_load_fp(FILE * fp) {
 }
 
 
-c_fn void psl_free(psl_ctx_t * psl) {
+c_fn void psl_free(psl_ctx_t * psl)
+  requires psl == NULL || api_context_valid(psl);
+  modifies context_blocks(psl);
+  ensures context_freed(psl) && view' == view;
+{
   if (psl && psl != &builtin_psl) {
     vector_free(&psl->suffixes);
     free(psl->dafsa);
@@ -7831,13 +7878,21 @@ c_fn void psl_free(psl_ctx_t * psl) {
 }
 
 
-c_fn const psl_ctx_t * psl_builtin(void) {
+c_fn const psl_ctx_t * psl_builtin(void)
+  requires true;
+  modifies nothing;
+  ensures builtin_context(ret) && view' == view;
+{
   return &builtin_psl;
 }
 
 
 c_pp "int psl_suffix_count(const psl_ctx_t *) __attribute__((visibility(\"default\")));"
-c_fn int psl_suffix_count(const psl_ctx_t * psl) {
+c_fn int psl_suffix_count(const psl_ctx_t * psl)
+  requires psl == NULL || api_context_valid(psl);
+  modifies nothing;
+  ensures view' == view;
+{
   if (psl == &builtin_psl)
     return _psl_nsuffixes;
   else
@@ -7849,7 +7904,11 @@ c_fn int psl_suffix_count(const psl_ctx_t * psl) {
 
 
 c_pp "int psl_suffix_exception_count(const psl_ctx_t *) __attribute__((visibility(\"default\")));"
-c_fn int psl_suffix_exception_count(const psl_ctx_t * psl) {
+c_fn int psl_suffix_exception_count(const psl_ctx_t * psl)
+  requires psl == NULL || api_context_valid(psl);
+  modifies nothing;
+  ensures view' == view;
+{
   if (psl == &builtin_psl)
     return _psl_nexceptions;
   else
@@ -7861,7 +7920,11 @@ c_fn int psl_suffix_exception_count(const psl_ctx_t * psl) {
 
 
 c_pp "int psl_suffix_wildcard_count(const psl_ctx_t *) __attribute__((visibility(\"default\")));"
-c_fn int psl_suffix_wildcard_count(const psl_ctx_t * psl) {
+c_fn int psl_suffix_wildcard_count(const psl_ctx_t * psl)
+  requires psl == NULL || api_context_valid(psl);
+  modifies nothing;
+  ensures view' == view;
+{
   if (psl == &builtin_psl)
     return _psl_nwildcards;
   else
@@ -7873,25 +7936,41 @@ c_fn int psl_suffix_wildcard_count(const psl_ctx_t * psl) {
 
 
 c_pp "time_t psl_builtin_file_time(void) __attribute__((visibility(\"default\")));"
-c_fn time_t psl_builtin_file_time(void) {
+c_fn time_t psl_builtin_file_time(void)
+  requires true;
+  modifies nothing;
+  ensures view' == view;
+{
   return _psl_file_time;
 }
 
 
 c_pp "const char * psl_builtin_sha1sum(void) __attribute__((visibility(\"default\")));"
-c_fn const char * psl_builtin_sha1sum(void) {
+c_fn const char * psl_builtin_sha1sum(void)
+  requires true;
+  modifies nothing;
+  ensures cstring(ret) && view' == view;
+{
   return _psl_sha1_checksum;
 }
 
 
 c_pp "const char * psl_builtin_filename(void) __attribute__((visibility(\"default\")));"
-c_fn const char * psl_builtin_filename(void) {
+c_fn const char * psl_builtin_filename(void)
+  requires true;
+  modifies nothing;
+  ensures cstring(ret) && view' == view;
+{
   return _psl_filename;
 }
 
 
 c_pp "int psl_builtin_outdated(void) __attribute__((visibility(\"default\")));"
-c_fn int psl_builtin_outdated(void) {
+c_fn int psl_builtin_outdated(void)
+  requires true;
+  modifies errno_only();
+  ensures view' == view;
+{
   struct stat st;
   if (stat(_psl_filename, &st) == 0 && st.st_mtim.tv_sec > _psl_file_time)
     return 1;
@@ -7900,19 +7979,31 @@ c_fn int psl_builtin_outdated(void) {
 
 
 c_pp "const char * psl_dist_filename(void) __attribute__((visibility(\"default\")));"
-c_fn const char * psl_dist_filename(void) {
+c_fn const char * psl_dist_filename(void)
+  requires true;
+  modifies nothing;
+  ensures cstring(ret) && view' == view;
+{
   return _psl_dist_filename;
 }
 
 
 c_pp "const char * psl_get_version(void) __attribute__((visibility(\"default\")));"
-c_fn const char * psl_get_version(void) {
+c_fn const char * psl_get_version(void)
+  requires true;
+  modifies nothing;
+  ensures cstring(ret) && view' == view;
+{
   return "0.23.3 (no IDNA support)";
 }
 
 
 c_pp "int psl_check_version_number(int) __attribute__((visibility(\"default\")));"
-c_fn int psl_check_version_number(int version) {
+c_fn int psl_check_version_number(int version)
+  requires true;
+  modifies nothing;
+  ensures view' == view;
+{
   if (version) {
     int major = version >> 16;
     int minor = (version >> 8) & 255;
@@ -8017,7 +8108,13 @@ c_fn static int isip(const char * hostname) {
 
 
 c_pp "int psl_is_cookie_domain_acceptable(const psl_ctx_t *, const char *, const char *) __attribute__((visibility(\"default\")));"
-c_fn int psl_is_cookie_domain_acceptable(const psl_ctx_t * psl, const char * hostname, const char * cookie_domain) {
+c_fn int psl_is_cookie_domain_acceptable(const psl_ctx_t * psl, const char * hostname, const char * cookie_domain)
+  requires psl == NULL || api_context_valid(psl);
+  requires hostname == NULL || cstring(hostname);
+  requires cookie_domain == NULL || cstring(cookie_domain);
+  modifies nothing;
+  ensures view' == view;
+{
   const char * p;
   size_t hostname_length;
   size_t cookie_domain_length;
@@ -8045,14 +8142,23 @@ c_fn int psl_is_cookie_domain_acceptable(const psl_ctx_t * psl, const char * hos
 
 
 c_pp "void psl_free_string(char *) __attribute__((visibility(\"default\")));"
-c_fn void psl_free_string(char * str) {
+c_fn void psl_free_string(char * str)
+  requires owned_string(str);
+  modifies str;
+  ensures owned_string_freed(str) && view' == view;
+{
   if (str)
     free(str);
 }
 
 
 c_pp "psl_error_t psl_str_to_utf8lower(const char *, const char *, const char *, char **) __attribute__((visibility(\"default\")));"
-c_fn psl_error_t psl_str_to_utf8lower(const char * str, const char * encoding, const char * locale, char * * lower) {
+c_fn psl_error_t psl_str_to_utf8lower(const char * str, const char * encoding, const char * locale, char * * lower)
+  requires str == NULL || cstring(str);
+  requires lower == NULL || writable(lower, 8);
+  modifies ptr_fresh_errno(lower);
+  ensures view' == view;
+{
   int ret = PSL_ERR_INVALID_ARG;
   (void)encoding;
   (void)locale;
@@ -8093,7 +8199,11 @@ c_fn static int insert_file(const char * fname, const char * * psl_fname, time_t
 
 
 c_pp "psl_ctx_t * psl_latest(const char *) __attribute__((visibility(\"default\")));"
-c_fn psl_ctx_t * psl_latest(const char * fname) {
+c_fn psl_ctx_t * psl_latest(const char * fname)
+  requires fname == NULL || cstring(fname);
+  modifies fresh_errno();
+  ensures (ret == NULL || api_context_valid(ret)) && view' == view;
+{
   psl_ctx_t * psl;
   const char * psl_fname[3];
   time_t psl_mtime[3];

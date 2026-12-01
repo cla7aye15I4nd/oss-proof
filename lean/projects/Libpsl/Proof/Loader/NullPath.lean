@@ -10,14 +10,10 @@ open C99 Machine C99.Sem C99.Spec C99.Proof VCGen Libpsl.Psl
 private def loaderCfg : PointerConfig :=
   { allowAddZeroAny := false, allowNullDiffNull := false, allowUndefUIntRead := false }
 
-private abbrev loaderExt : ExtHandler := Libc.ExtStep
-
-private abbrev loaderNoSpecs (prog : Prog) : SpecEnv prog loaderCfg loaderExt :=
-  SpecEnv.empty prog loaderCfg loaderExt
-
 /-- The null-pointer early return of the actual `suffix_merge_duplicates` body is safe. -/
-theorem suffixMerge_null_vcFn (prog : Prog) :
-    vcFn prog loaderCfg (loaderNoSpecs prog)
+theorem suffixMerge_null_vcFn (prog : Prog) (ext : ExtHandler)
+    (specs : SpecEnv prog loaderCfg ext) :
+    vcFn prog loaderCfg specs
       pslTU_fn_suffix_merge_duplicates
       (annotateCStmt {} pslTU_fn_suffix_merge_duplicates.body)
       (fun _ _ args => args = [.null])

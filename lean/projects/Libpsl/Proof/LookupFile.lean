@@ -8,12 +8,12 @@ namespace Libpsl.Proof
 open C99 Machine C99.Sem C99.Spec C99.Proof Libpsl.Spec Libpsl.Lookup
 
 private theorem lookup_contracts :
-    Libpsl.allContracts = [LookupStringInFixedSet_contract, GetUtfMode_contract] := rfl
+    Libpsl.lookupContracts = [LookupStringInFixedSet_contract, GetUtfMode_contract] := rfl
 
 theorem lookup_contract_safe {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hi : initProg Libpsl.lookupFiles globBase staticBase strBase errnoBase = some (prog, gEnv, m0, os0))
-    (c : FnContract Unit) (hc : c ∈ Libpsl.allContracts) : ContractSafe prog gEnv m0 c := by
+    (c : FnContract Unit) (hc : c ∈ Libpsl.lookupContracts) : ContractSafe prog gEnv m0 c := by
   rw [lookup_contracts] at hc
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl
@@ -28,7 +28,7 @@ theorem lookup_globals_init (m0 : Mem) : RoGlobalsKept m0 m0 :=
 theorem lookup_globals_after_call {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hi : initProg Libpsl.lookupFiles globBase staticBase strBase errnoBase = some (prog, gEnv, m0, os0))
-    {c : FnContract Unit} (hc : c ∈ Libpsl.allContracts) {m m' : Mem} {os os' : OSState} {args : List Val}
+    {c : FnContract Unit} (hc : c ∈ Libpsl.lookupContracts) {m m' : Mem} {os os' : OSState} {args : List Val}
     {s0 : RunState} {rv : Val} (hkeep : RoGlobalsKept m0 m)
     (hp : c.pre prog.tags (fun _ => False) () m args) (ht : ArgsWellTyped c.paramTys args)
     (hcall : callState prog gEnv m os c.fnName args = some s0)
@@ -100,7 +100,7 @@ theorem lookup_globals_after_actions {globBase staticBase strBase : Nat → UInt
 theorem lookup_safe_after_actions {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
     {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
     (hi : initProg Libpsl.lookupFiles globBase staticBase strBase errnoBase = some (prog, gEnv, m0, os0))
-    (actions : Star (LookupAction prog gEnv) m0 m) {c : FnContract Unit} (hc : c ∈ Libpsl.allContracts) :
+    (actions : Star (LookupAction prog gEnv) m0 m) {c : FnContract Unit} (hc : c ∈ Libpsl.lookupContracts) :
     CallSafeAt prog gEnv m c :=
   lookup_contract_safe hi c hc m (lookup_globals_after_actions hi actions)
 

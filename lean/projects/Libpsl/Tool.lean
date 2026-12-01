@@ -31,9 +31,13 @@ def project : C99.Tool.Project where
     proofRoot := none
     goal := none
     projectDir := "lean/projects/Libpsl"
-    statementFiles := ["lean/projects/Libpsl/Safety.lean"]
-    statementModules := [`Libpsl.Safety]
-    maxStatementLoc := 100
+    statementFiles := ["lean/projects/Libpsl/Contract.lean", "lean/projects/Libpsl/Safety.lean",
+      "lean/projects/Libpsl/External/Contracts.lean", "lean/projects/Libpsl/External/Strings.lean",
+      "lean/projects/Libpsl/External/Stdio.lean", "lean/projects/Libpsl/External/Sort.lean",
+      "lean/projects/Libpsl/External/Runtime.lean"]
+    statementModules := [`Libpsl.Contract, `Libpsl.Safety, `Libpsl.External.Contracts,
+      `Libpsl.External.Strings, `Libpsl.External.Stdio, `Libpsl.External.Sort, `Libpsl.External.Runtime]
+    maxStatementLoc := 1150
     codeFiles := ["lean/projects/Libpsl.lean",
       "lean/projects/Libpsl/Code/src/lookup_string_in_fixed_set.c.lean",
       "lean/projects/Libpsl/Code/src/psl.c.lean", "lean/projects/Libpsl/Code/Libc.lean"]
