@@ -485,6 +485,53 @@ EOF
   echo "[libidn2] $count/$count covered library objects byte-identical"
 }
 
+# Compare the covered objects in the upstream OpenSSL static-library build.
+run_binary_openssl() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported openssl fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream openssl)
+  work=$(mktemp -d "$BUILD/openssl-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe openssl emit "$work/lean"
+  (
+    cd "$work/src"
+    CC="$cc_cmd" perl Configure linux-x86_64 no-shared no-tests $target_flags >/dev/null
+    make -s build_generated >/dev/null
+  )
+
+  files=$(toml_list upstream.openssl files)
+  [ -n "$files" ] || { echo "No openssl translation units selected" >&2; exit 1; }
+  count=0
+  while IFS= read -r file; do
+    dir=$(dirname "$file")
+    base=$(basename "$file" .c)
+    obj="$dir/libcrypto-lib-${base}.o"
+    (cd "$work/src" && make -s "$obj")
+    mkdir -p "$work/reference/$dir"
+    mv "$work/src/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src" && make -s "$obj")
+    cmp "$work/reference/$file.o" "$work/src/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[openssl] $count/$count covered static-library objects byte-identical"
+}
+
 # The native Meson target supplies the configuration, generated suffix table and member order.
 # CompCert consumes those same inputs with its own C frontend.
 build_libpsl() {
@@ -605,6 +652,7 @@ run_binary() {
       nghttp2) shift 2; run_binary_nghttp2 "$@"; return ;;
       nghttp3) shift 2; run_binary_nghttp3 "$@"; return ;;
       ngtcp2) shift 2; run_binary_ngtcp2 "$@"; return ;;
+      openssl) shift 2; run_binary_openssl "$@"; return ;;
     esac
   fi
   project=zlib

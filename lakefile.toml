@@ -57,6 +57,10 @@ name = "Ngtcp2"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "OpenSSL"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Zstd"
 srcDir = "projects"
 
@@ -108,6 +112,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "ngtcp2"
 root = "Ngtcp2.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "openssl"
+root = "OpenSSL.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -205,7 +214,7 @@ files = []
 [upstream.openssl]
 url = "https://github.com/openssl/openssl.git"
 commit = "2c112b259312115ff6a880cf6a3cf47acc7f8b8d"
-files = []
+files = ["crypto/aes/aes_misc.c"]
 
 [upstream.rtmpdump]
 url = "https://git.ffmpeg.org/rtmpdump.git"
