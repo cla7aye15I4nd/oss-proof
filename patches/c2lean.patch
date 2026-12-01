@@ -24,7 +24,7 @@ index 8f285a4e60272c0ed119c64641f1dade2a2c7128..793d18771e8203e8df90aa91c88b59a4
    | .labelStmt l b =>
      let lblInd := if ind > 0 then ind - 1 else 0
 diff --git a/scripts/c2lean.py b/scripts/c2lean.py
-index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..2ff397832ad687bee421d434017dc10e522a89a1 100644
+index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197e5791545 100644
 --- a/scripts/c2lean.py
 +++ b/scripts/c2lean.py
 @@ -7,6 +7,7 @@ Usage:
@@ -63,7 +63,33 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..2ff397832ad687bee421d434017dc10e
      def scan_labels(self, node):
          if isinstance(node, dict):
              if node.get("kind") == "LabelStmt" and "name" in node:
-@@ -695,6 +709,27 @@ class C2Lean:
+@@ -342,6 +356,16 @@ class C2Lean:
+             node = inner[0]
+         return node
+
++    def emit_condition(self, node):
++        # The control statement supplies the parentheses. Redundant parentheses
++        # around equality become -Wparentheses-equality once macros are expanded.
++        expr = self.unwrap_expr(node)
++        while expr.get("kind") == "ParenExpr":
++            expr = self.unwrap_expr(expr["inner"][0])
++        if expr.get("kind") == "BinaryOperator" and expr.get("opcode") == "==":
++            return self.emit_expr(expr)
++        return self.emit_expr(node)
++
+     def emit_expr(self, node: dict) -> str:
+         node = self.unwrap_expr(node)
+         k = node.get("kind", "")
+@@ -687,7 +711,7 @@ class C2Lean:
+         if k == "IfStmt":
+             if node.get("hasInit") or node.get("hasVar"):
+                 raise ValueError("Unsupported expr kind: StmtExpr with such an if")
+-            text = f"if ({self.emit_expr(inner[0])}) {self.emit_se_stmt(inner[1])}"
++            text = f"if ({self.emit_condition(inner[0])}) {self.emit_se_stmt(inner[1])}"
+             return text + (f" else {self.emit_se_stmt(inner[2])}" if len(inner) > 2 else "")
+         if k == "GCCAsmStmt":
+             return self.emit_stmt_lines(node, 0)[0]
+@@ -695,6 +719,27 @@ class C2Lean:
              raise ValueError(f"Unsupported expr kind: StmtExpr containing {k}")
          return self.emit_expr(node) + ";"
 
@@ -74,7 +100,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..2ff397832ad687bee421d434017dc10e
 +            nodes = alias.get("inner", [])
 +            while nodes:
 +                node = nodes[0]
-+                kind = node.get("kind")
++                kind = node.get("kind", "")
 +                if kind == "RecordType" or kind.endswith("ArrayType"):
 +                    return True
 +                if kind in ("PointerType", "BuiltinType", "EnumType", "FunctionProtoType"):
@@ -91,7 +117,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..2ff397832ad687bee421d434017dc10e
      def emit_init(self, node: dict, indent: int) -> str:
          node = self.unwrap_expr(node)
          k = node.get("kind", "")
-@@ -706,15 +741,12 @@ class C2Lean:
+@@ -706,15 +751,12 @@ class C2Lean:
              items = node["array_filler"][1:] if node.get("array_filler") else node.get("inner", [])
              # Clang lists every member in order and marks the ones the source left out; those
              # are zero. Trailing ones are dropped, the others are written out.
@@ -109,16 +135,60 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..2ff397832ad687bee421d434017dc10e
                      continue
                  rendered.append(self.emit_init(it, indent + 2))
              if len(rendered) <= 8:
-@@ -1426,6 +1458,8 @@ class C2Lean:
+@@ -789,7 +831,7 @@ class C2Lean:
+             has_else = node.get("hasElse", False)
+             if node.get("hasInit", False) or node.get("hasVar", False):
+                 raise ValueError("IfStmt init/var not supported")
+-            cond = self.emit_expr(inner[0])
++            cond = self.emit_condition(inner[0])
+             then_n = inner[1]
+             lines = []
+             if then_n.get("kind") == "CompoundStmt":
+@@ -824,7 +866,7 @@ class C2Lean:
+             return lines
+
+         if k == "WhileStmt":
+-            cond = self.emit_expr(inner[0])
++            cond = self.emit_condition(inner[0])
+             body = inner[1]
+             if body.get("kind") == "CompoundStmt":
+                 lines = [f"{pad}while ({cond}) {{"]
+@@ -838,7 +880,7 @@ class C2Lean:
+
+         if k == "DoStmt":
+             body = inner[0]
+-            cond = self.emit_expr(inner[1])
++            cond = self.emit_condition(inner[1])
+             if body.get("kind") == "CompoundStmt":
+                 lines = [f"{pad}do {{"]
+                 for st in body.get("inner", []):
+@@ -858,7 +900,7 @@ class C2Lean:
+                 return ([f"{pad}{{"] + self.emit_stmt_lines(init_n, indent + 2)
+                         + self.emit_stmt_lines(rest, indent + 2) + [f"{pad}}}"])
+             init_s = self.emit_expr(init_n) if init_n else ""
+-            cond_s = self.emit_expr(cond_n) if cond_n else ""
++            cond_s = self.emit_condition(cond_n) if cond_n else ""
+             inc_s = self.emit_expr(inc_n) if inc_n else ""
+             if body.get("kind") == "CompoundStmt":
+                 lines = [f"{pad}for ({init_s}; {cond_s}; {inc_s}) {{"]
+@@ -1424,8 +1466,16 @@ class C2Lean:
+             if not self.emit_decls or name in self.protos_emitted or name in self.fns_defined:
+                 return attr_lines
              self.protos_emitted.add(name)
++            if inline and not sc:
++                attr_lines.append('c_pp "inline"')
              return attr_lines + [f"c_proto {sig};"]
          self.fns_defined.add(name)
++        if inline and not sc:
++            # A C99 external-linkage inline definition need not emit an out-of-line
++            # symbol. Keep the ABI specifier immediately on the modeled definition.
++            attr_lines.append('c_pp "inline"')
 +        if self.self_contained and any(c.get("kind") == "UnusedAttr" for c in inner):
 +            attr_lines.append('c_pp "__attribute__((unused))"')
          lines = attr_lines + ["#[unproved]", f"c_fn {sig} {{"]
          for st in body.get("inner", []):
              lines.extend(self.emit_stmt_lines(st, 2))
-@@ -1504,6 +1538,8 @@ class C2Lean:
+@@ -1504,6 +1554,8 @@ class C2Lean:
 
          while work:
              d = work.pop()
@@ -127,7 +197,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..2ff397832ad687bee421d434017dc10e
              ids, names, tags = set(), set(), set()
              self.refs_of(d, ids, names, tags)
              for i in ids:
-@@ -1538,6 +1574,11 @@ class C2Lean:
+@@ -1538,6 +1590,11 @@ class C2Lean:
                  elif d.get("kind") == "FunctionDecl":
                      is_main = sc != "static" and not d.get("inline", False) and \
                          any(c.get("kind") == "CompoundStmt" for c in d.get("inner", []))
@@ -139,7 +209,23 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..2ff397832ad687bee421d434017dc10e
              if "id" in d:
                  self.by_id[d["id"]] = d
              all_decls.append((d, cur_file, is_main))
-@@ -1636,6 +1677,8 @@ class C2Lean:
+@@ -1552,6 +1609,15 @@ class C2Lean:
+                     _ANON_TYPEDEF_NAMES.add(d["name"])
+         if self.self_contained:
+             needed = self.compute_needed(all_decls)
++            # A disabled backend may have only header declarations after preprocessing.
++            # Retain a genuine scalar typedef in declaration-only units.
++            if not any(d.get("id") in needed and not d.get("isImplicit") for d, _, _ in all_decls):
++                for d, path, _ in all_decls:
++                    if (path and d.get("kind") == "TypedefDecl" and not d.get("isImplicit")
++                            and not d.get("name", "_").startswith("_")
++                            and any(n.get("kind") == "BuiltinType" for n in d.get("inner", []))):
++                        needed.add(d["id"])
++                        break
+             target_decls = [d for d, path, main in all_decls if d.get("id") in needed and
+                             (main or not self.compiler_headers or not path or
+                              Path(path).resolve() not in self.compiler_headers)]
+@@ -1636,6 +1702,8 @@ class C2Lean:
                  v_lines = self.emit_var_decl(d, 0, is_global=True)
                  out.extend(self.pending_top)
                  self.pending_top = []
@@ -148,7 +234,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..2ff397832ad687bee421d434017dc10e
                  out.extend(v_lines)
                  out.append("")
              elif k == "FunctionDecl":
-@@ -1928,6 +1971,9 @@ def main():
+@@ -1928,6 +1996,9 @@ def main():
      ap.add_argument("--compiler-header", action="append", default=[],
                      help="use a Clang resource header for target intrinsics in the emitted C")
      ap.add_argument("--include-local", action="append", default=[], help="Local c_include_local \"...\"")
@@ -158,7 +244,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..2ff397832ad687bee421d434017dc10e
      ap.add_argument("--no-protos", action="store_true", help="Skip forward function prototypes")
      ap.add_argument("--self-contained", action="store_true",
                      help="Also emit the header declarations (types, prototypes, globals) the file uses")
-@@ -1990,6 +2036,8 @@ def main():
+@@ -1990,6 +2061,8 @@ def main():
          extra_imports=args.import_mod,
          extra_includes=args.include + args.compiler_header,
          compiler_headers=compiler_headers,
@@ -167,7 +253,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..2ff397832ad687bee421d434017dc10e
          local_includes=args.include_local,
          emit_decls=not args.no_protos,
          self_contained=args.self_contained,
-@@ -2014,6 +2062,19 @@ def main():
+@@ -2014,6 +2087,19 @@ def main():
          tr.atomic_ops = dict(zip(a_ids, a_names))
      tr.asm_texts = asm_texts(ast)
      text = tr.translate(ast)
