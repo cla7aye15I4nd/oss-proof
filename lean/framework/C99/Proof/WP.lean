@@ -255,19 +255,19 @@ theorem WPTerm.of_exprPure {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
 
 theorem WPTerm.of_strLit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {s : RunState}
-    {str : String} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {str : StringLiteral} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hd : stepDet prog cfg s = some (.allocStr str fs ctx mods env blks m os k))
-    (hsz : str.utf8ByteSize + 1 < ptrDiffLimit)
+    (hsz : str.byteSize + 1 < ptrDiffLimit)
     (hw : ∀ (base : UInt64) (bid : BlockId) (m' : Mem),
-      m.alloc (str.utf8ByteSize + 1) 1 .ro .global base
-        (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m') →
+      m.alloc (str.byteSize + 1) 1 .ro .global base
+        (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m') →
       WPTerm prog cfg ext Q
         (.running (.expr (.ret (.rval (.ptr bid 0) (.ptr (.const_ (.int .i8)))) fs) ctx mods)
           env blks m' os k)) :
     WPTerm prog cfg ext Q s := by
-  let alloc0 := m.alloc (str.utf8ByteSize + 1) 1 .ro .global 0
-    (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)
+  let alloc0 := m.alloc (str.byteSize + 1) 1 .ro .global 0
+    (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)
   refine .step (not_isUB_of_stepDet_some hd) ⟨_, .strLit hd hsz (base := 0) (bid := alloc0.1) (m' := alloc0.2) rfl⟩ ?_
   intro s' hstep
   cases hstep with

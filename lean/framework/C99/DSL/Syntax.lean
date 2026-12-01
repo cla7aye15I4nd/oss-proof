@@ -173,6 +173,7 @@ syntax (name := cFieldDecl) c_ty_spec c_init_decl,+ : c_field_decl
 -- Expressions (prec 95 postfix down to 10 comma)
 syntax:max (name := cLitExpr) num (noWs cLitSuffix)? : c_expr
 syntax:max (name := cCharExpr) charLit : c_expr
+syntax:max (name := cBytesExpr) "__c_bytes" str : c_expr
 syntax:max (name := cStrExpr) str+ : c_expr
 syntax:max (name := cVaStart) "va_start" "(" cIdent "," cIdent ")" : c_expr
 syntax:max (name := cVaEnd) "va_end" "(" cIdent ")" : c_expr

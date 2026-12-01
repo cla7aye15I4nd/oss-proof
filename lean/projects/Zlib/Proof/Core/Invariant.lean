@@ -1268,7 +1268,7 @@ private theorem writeInitList_zErrmsg_ge_lim {prog : Prog} {env : Env} {strBase 
     (hb : m.blocks bid = some blk0) (hblt : bid < m.nextBlock) (hlim : lim ≤ m.nextBlock)
     (hsz : blk0.size = 8 * (idx + strs.length)) (hal : blk0.align = 8)
     (h : Sem.writeInitList prog env m strBase bid 0 zErrmsgElemTy idx
-      (strs.map fun s => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s))) ns = some (m', ns')) :
+      (strs.map fun (s : String) => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s))) ns = some (m', ns')) :
     ∃ blk', m'.blocks bid = some blk' ∧ blk'.size = blk0.size ∧ blk'.align = blk0.align ∧
       blk'.baseAddr = blk0.baseAddr ∧
       (∀ i < 8 * idx, blk'.bytes i = blk0.bytes i) ∧
@@ -1469,9 +1469,9 @@ theorem zErrmsgReady_of_initLibz {globBase staticBase strBase : Nat → UInt64}
                   · cases haz
                 rcases haz_p with ⟨rfl, hmz1_next, blk1, hblk1, hsz1, hal1⟩
                 have hinit_z : Zlib.Zutil.zutilTU_global_z_errmsg.init? =
-                    some (.list (zErrmsgStrs.map fun s => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s)))) := rfl
+                    some (.list (zErrmsgStrs.map fun (s : String) => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s)))) := rfl
                 have hty_z : Sem.resolveDeclTy Zlib.Zutil.zutilTU_global_z_errmsg.ty
-                    (some (.list (zErrmsgStrs.map fun s => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s))))) =
+                    (some (.list (zErrmsgStrs.map fun (s : String) => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s))))) =
                     .array zErrmsgElemTy (some zErrmsgStrs.length) := rfl
                 rw [hinit_z] at hal_ze
                 dsimp only at hal_ze

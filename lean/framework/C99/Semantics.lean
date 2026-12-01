@@ -292,7 +292,7 @@ def enumConst? : TypeEnv → String → Option Int
 def exprType? (tags : TypeEnv) (env : Env) (fnProtos : String → Option FnSig) : CExpr → Option CTy
   | .paren e => exprType? tags env fnProtos e
   | .lit _ k _ _ _ => some (.int k)
-  | .strLit s => some (.array (.const_ (.int .i8)) (some (s.utf8ByteSize + 1)))
+  | .strLit s => some (.array (.const_ (.int .i8)) (some (s.byteSize + 1)))
   | .var x =>
     match env.lookup x with
     | some (_, ty) => some ty
@@ -640,7 +640,7 @@ def undefUIntDeref? (cfg : PointerConfig) (tags : TypeEnv) (m : Mem) (mods : Mod
 
 inductive DetStep where
   | next (s : RunState)
-  | allocStr (s : String) (fs : List ExprFrame) (ctx : ExprCtx) (mods : ModSet)
+  | allocStr (s : StringLiteral) (fs : List ExprFrame) (ctx : ExprCtx) (mods : ModSet)
       (env : Env) (blks : List BlockId) (m : Mem) (os : OSState) (k : Cont)
   | allocLocal (d : VarDecl) (initVal? : Option ExprRes) (rest : List VarDecl)
       (env : Env) (blks : List BlockId) (m : Mem) (os : OSState) (k : Cont)
@@ -768,11 +768,11 @@ inductive Step (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) :
       (v : BitVec ik.bits) :
       Step prog cfg ext s1
         (.running (.expr (.ret (.rval (.int ik v) rty) fs) ctx mods) env blks m os k)
-  | strLit {s1 : RunState} {str : String} {fs ctx mods env blks base m m' bid os k}
+  | strLit {s1 : RunState} {str : StringLiteral} {fs ctx mods env blks base m m' bid os k}
       (hd : stepDet prog cfg s1 = some (.allocStr str fs ctx mods env blks m os k))
-      (hsz : str.utf8ByteSize + 1 < ptrDiffLimit)
-      (halloc : m.alloc (str.utf8ByteSize + 1) 1 .ro .global base
-        (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m')) :
+      (hsz : str.byteSize + 1 < ptrDiffLimit)
+      (halloc : m.alloc (str.byteSize + 1) 1 .ro .global base
+        (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m')) :
       Step prog cfg ext s1
         (.running (.expr (.ret (.rval (.ptr bid 0) (.ptr (.const_ (.int .i8)))) fs) ctx mods) env blks m' os k)
   | localDecl {s1 : RunState} {d init? rest env blks base m m1 m2 bid os k}
@@ -874,7 +874,7 @@ def progOfTUs (tus : List TU) : Prog :=
 
 def resolveDeclTy (ty : CTy) (init? : Option InitVal) : CTy :=
   match ty, init? with
-  | .array el none, some (.expr (.strLit s)) => .array el (some (s.utf8ByteSize + 1))
+  | .array el none, some (.expr (.strLit s)) => .array el (some (s.byteSize + 1))
   | .array el none, some (.list xs) => .array el (some xs.length)
   | .array el none, some (.intSeq _ vals) => .array el (some (vals.size / max 1 el.flatElemCount))
   | .const_ t, _ => .const_ (resolveDeclTy t init?)
@@ -890,8 +890,8 @@ def evalConstExpr (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
   | .paren e => evalConstExpr prog env m strBase ns e
   | .lit v k _ _ _ => some (ofIntCast k v, .int k, m, ns)
   | .strLit s => do
-    let (bid, m') ← allocChecked m (s.utf8ByteSize + 1) 1 .ro .global (strBase ns)
-      (fun i => .byte ((s.toUTF8[i]?).getD 0))
+    let (bid, m') ← allocChecked m (s.byteSize + 1) 1 .ro .global (strBase ns)
+      (fun i => .byte ((s.data[i]?).getD 0))
     return (.ptr bid 0, .ptr (.const_ (.int .i8)), m', ns + 1)
   | .var x => match env.lookup x with
     | some (b, ty) =>
@@ -932,7 +932,7 @@ def writeInitVal (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
     (b : BlockId) (off : Int64) (ty : CTy) (iv : InitVal) (ns : Nat) : Option (Mem × Nat) :=
   match iv, ty.unqual with
   | .expr (.strLit s), .array _ _ =>
-    let bs := (List.range s.utf8ByteSize).map (fun i => MemByte.byte ((s.toUTF8[i]?).getD 0)) ++ [.byte 0]
+    let bs := (List.range s.byteSize).map (fun i => MemByte.byte ((s.data[i]?).getD 0)) ++ [.byte 0]
     (m.writeBytes b off bs).map (·, ns)
   | .expr e, _ => do
     let (v, _, m1, ns1) ← evalConstExpr prog env m strBase ns e

@@ -1491,7 +1491,7 @@ theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt
             cases h
             exact ((evalConstExpr_preserves (.strLit s) hev).mono hm).trans (writeVal_preservedBelow hb hwr))
       cases hwb : m.writeBytes b off
-          ((List.range s.utf8ByteSize).map (fun i => MemByte.byte ((s.toUTF8[i]?).getD 0)) ++ [.byte 0]) with
+          ((List.range s.byteSize).map (fun i => MemByte.byte ((s.data[i]?).getD 0)) ++ [.byte 0]) with
       | none => rw [hwb] at h; cases h
       | some m1 =>
         rw [hwb] at h
@@ -1806,7 +1806,7 @@ private theorem writeInitList_strPtr_inv {prog : Prog} {env : Env} {strBase : Na
     (hsz : 8 * (idx + strs.length) ≤ blk.size)
     (hok : ∀ s ∈ strs, CStringLitOk s = true)
     (hwr : writeInitList prog env m strBase b 0 zErrmsgElemTy idx
-      (strs.map fun s => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s))) ns = some (m', ns')) :
+      (strs.map fun (s : String) => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s))) ns = some (m', ns')) :
     m.nextBlock ≤ m'.nextBlock ∧
     (∀ x < m.nextBlock, x ≠ b → m'.blocks x = m.blocks x) ∧
     ∃ blk', m'.blocks b = some blk' ∧
@@ -1984,7 +1984,7 @@ theorem allocVarInit_zErrmsg_inv {prog : Prog} {env : Env} {m m' : Mem}
     {base strBase : Nat → UInt64} {idx ns ns' : Nat} {d : VarDecl}
     {strs : List String}
     (hty : d.ty = .array zErrmsgElemTy (some strs.length))
-    (hinit : d.init? = some (.list (strs.map fun s => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s)))))
+    (hinit : d.init? = some (.list (strs.map fun (s : String) => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s)))))
     (hok : ∀ s ∈ strs, CStringLitOk s = true)
     {bid : BlockId} {ty : CTy}
     (h : allocVarInit prog env m base strBase idx ns d = some (bid, ty, m', ns')) :
@@ -2277,7 +2277,7 @@ private theorem zErrmsg_global_ty :
 
 private theorem zErrmsg_global_init :
     Zlib.Zutil.zutilTU_global_z_errmsg.init? =
-      some (.list (zErrmsgStrs.map fun s => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s)))) := rfl
+      some (.list (zErrmsgStrs.map fun (s : String) => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s)))) := rfl
 
 private theorem inftrees_globals_eq :
     tuGlobals Zlib.Inftrees.inftreesTU = [
