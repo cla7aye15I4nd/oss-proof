@@ -7,6 +7,7 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | Library | Status |
 | --- | --- |
 | [Brotli](lean/projects/Brotli.lean) | Partially translated (seven files across the common library, decoder and encoder). The [proof](lean/projects/Brotli/Safety.lean) covers both default allocator callbacks, the default decoder initialization check, and the literal-context indices in the embedded table. |
+| [curl](lean/projects/Curl.lean) | [`curlx_nonblock` proved](lean/projects/Curl/Safety.lean), `lib/curlx/nonblock.c` in the x86-64 Linux 8.23.1-DEV static `libcurl` build. |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
 | [GNU libidn2](lean/projects/Libidn2.lean) | [`idn2_free` proved](lean/projects/Libidn2/Safety.lean), 1 of 13 library source files in v2.3.8. |
 | [libpsl](lean/projects/Libpsl.lean) | **Translated.** Both archive members (62 library functions) match the pinned x86-64 Linux `-Druntime=no` build under Clang and CompCert. The [lookup-unit theorem](lean/projects/Libpsl/Proof/LookupFile.lean) covers its two entry points. The whole-library theorem is open. |
@@ -77,4 +78,4 @@ To know what was proved about a library, read its `Code/`, `Contract.lean` and `
 
 ## License
 
-Each library's own license applies to its translated sources and its patch ([Brotli](patches/BROTLI-LICENSE), [GNU libidn2](patches/LIBIDN2-LICENSE) and [GPL](patches/LIBIDN2-GPL-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [libssh2](patches/LIBSSH2-LICENSE), [GNU libunistring](patches/LIBUNISTRING-LICENSE) and [GPL](patches/LIBUNISTRING-GPL-LICENSE), [nghttp2](patches/NGHTTP2-LICENSE), [nghttp3](patches/NGHTTP3-LICENSE), [ngtcp2](patches/NGTCP2-LICENSE), [OpenSSL](patches/OPENSSL-LICENSE), [zlib](patches/ZLIB-LICENSE), [zstd](patches/ZSTD-LICENSE)).
+Each library's own license applies to its translated sources and its patch ([Brotli](patches/BROTLI-LICENSE), [curl](patches/CURL-LICENSE), [GNU libidn2](patches/LIBIDN2-LICENSE) and [GPL](patches/LIBIDN2-GPL-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [libssh2](patches/LIBSSH2-LICENSE), [GNU libunistring](patches/LIBUNISTRING-LICENSE) and [GPL](patches/LIBUNISTRING-GPL-LICENSE), [nghttp2](patches/NGHTTP2-LICENSE), [nghttp3](patches/NGHTTP3-LICENSE), [ngtcp2](patches/NGTCP2-LICENSE), [OpenSSL](patches/OPENSSL-LICENSE), [zlib](patches/ZLIB-LICENSE), [zstd](patches/ZSTD-LICENSE)).
