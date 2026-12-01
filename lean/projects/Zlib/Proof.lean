@@ -1,5 +1,5 @@
 import Zlib.Proof.Core.Litmus
-import Zlib.Proof.Clients.MiniZip
+import Zlib.Proof.Clients.MiniZipFlush
 import Zlib.Proof.Clients.MiniZipReader
 import Zlib.Proof.Clients.Contrib
 import Zlib.Proof.Core.ProgLookup
