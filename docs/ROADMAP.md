@@ -71,7 +71,7 @@ when its public contracts hold for the entire translated library.
 | krb5 | GSSAPI, Kerberos | not started | `src/util/et/et_name.c` | to be checked |
 | libidn2 | internationalised domain names | not started | `lib/free.c`, then `lib/bidi.c` | `bidi.c`: `_Bool` (feature 11) |
 | libpsl | public suffix list | 2 translation units (62 function bodies) translated and byte-identical under pinned Clang 18 and CompCert; lookup-unit proof partial | `src/lookup_string_in_fixed_set.c` | no new framework feature for the current lookup proof |
-| libssh2 | SCP, SFTP | not started | `src/version.c` | to be checked |
+| libssh2 | SCP, SFTP | `src/version.c` proved (1/30 static-library files, OpenSSL v1.11.2_DEV) | `src/global.c` next | to be checked |
 | libunistring | Unicode string processing and normalization used by libidn2 | One maintained file (`lib/unistr/u32-check.c`), with `u32_check` proved. Batch object checks also cover UTF-8/16 validation and UTF-8 normalization | `lib/unistr/u8-check.c` next | Promote UTF-8/UTF-16 validation units and prove their byte-decoding loops |
 | nghttp2 | HTTP/2 | `lib/nghttp2_version.c` proved (1/26 static-library files, v1.71.90) | `lib/nghttp2_alpn.c` next | to be checked |
 | nghttp3 | HTTP/3 | `lib/nghttp3_version.c` proved (1/32 static-library files, scalar v1.19.0) | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |

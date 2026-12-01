@@ -29,6 +29,10 @@ name = "Libpsl"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Libssh2"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Libunistring"
 srcDir = "projects"
 
@@ -65,6 +69,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "libpsl"
 root = "Libpsl.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "libssh2"
+root = "Libssh2.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -167,7 +176,7 @@ files = ["lib/unistr/u32-check.c"]
 [upstream.libssh2]
 url = "https://github.com/libssh2/libssh2.git"
 commit = "dd1546700d0ed8ff7138bc1ccc288286fb3ab2b4"
-files = []
+files = ["src/version.c"]
 
 [upstream.nghttp2]
 url = "https://github.com/nghttp2/nghttp2.git"

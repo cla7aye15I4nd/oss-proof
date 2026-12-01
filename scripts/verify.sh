@@ -386,6 +386,54 @@ EOF
   echo "[ngtcp2] $count/$count covered static-library objects byte-identical"
 }
 
+# Compare the covered objects in the upstream libssh2 static-library build.
+run_binary_libssh2() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported libssh2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream libssh2)
+  work=$(mktemp -d "$BUILD/libssh2-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe libssh2 emit "$work/lean"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags -DLIBSSH2_NO_MLKEM" \
+    -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
+    -DENABLE_ZLIB_COMPRESSION=OFF -DENABLE_DEBUG_LOGGING=OFF -DCRYPTO_BACKEND=OpenSSL
+
+  files=$(toml_list upstream.libssh2 files)
+  [ -n "$files" ] || { echo "No libssh2 translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target libssh2_static
+  count=0
+  while IFS= read -r file; do
+    obj="src/CMakeFiles/libssh2_static.dir/${file#src/}.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/cmake/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target libssh2_static
+  while IFS= read -r file; do
+    cmp "$work/reference/$file.o" "$work/cmake/src/CMakeFiles/libssh2_static.dir/${file#src/}.o"
+  done <<EOF
+$files
+EOF
+  echo "[libssh2] $count/$count covered static-library objects byte-identical"
+}
+
 # The native Meson target supplies the configuration, generated suffix table and member order.
 # CompCert consumes those same inputs with its own C frontend.
 build_libpsl() {
@@ -501,6 +549,7 @@ run_binary() {
     case "${2:-}" in
       brotli|zstd) shift; run_compression_binary "$@"; return ;;
       libunistring) run_libunistring_binary; return ;;
+      libssh2) shift 2; run_binary_libssh2 "$@"; return ;;
       nghttp2) shift 2; run_binary_nghttp2 "$@"; return ;;
       nghttp3) shift 2; run_binary_nghttp3 "$@"; return ;;
       ngtcp2) shift 2; run_binary_ngtcp2 "$@"; return ;;
