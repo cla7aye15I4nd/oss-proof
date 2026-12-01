@@ -118,7 +118,7 @@ theorem p20 (hlu : regs.lookup "strm" = some (.ptr sb 0, strmParamTy)) (hln : re
     (hrdn : Sem.readVal prog.tags mem nb 0 u8ConstPtrTy = some nin)
     (hnin : nin = .null ∨ ∃ b o, nin = .ptr b o)
     (hok : StructLayoutOK prog.tags zStreamSchema) (hblk : ∃ blk, mem.blocks sb = some blk) {av : BitVec 32}
-    (hra : Sem.readVal prog.tags mem sb (Int64.ofInt (Int64.toInt 0 + ((8 : Nat) : Int)))
+    (hra : nin ≠ .null → Sem.readVal prog.tags mem sb (Int64.ofInt (Int64.toInt 0 + ((8 : Nat) : Int)))
       (.typedef "uInt" (.int .u32)) = some (.int .u32 av))
     (hk0 : nin = .null → kp.normal ⟨regs.set "have" (.int .u32 0) (.int .u32), stk, mem, os⟩)
     (hk1 : nin ≠ .null → kp.normal ⟨regs.set "have" (.int .u32 av) (.int .u32), stk, mem, os⟩) :
@@ -158,7 +158,7 @@ theorem p20 (hlu : regs.lookup "strm" = some (.ptr sb 0, strmParamTy)) (hln : re
     unfold vcReadHeapPlace
     dsimp only [CTy.unqual, isNonAggRvalTy, CTy.decay]
     refine ⟨rfl, hblk, (fun _ hp => by cases hp), ?_⟩
-    rw [hra]
+    rw [hra (by simp)]
     refine ⟨by simp, ?_⟩
     rw [hlh]
     refine ⟨rfl, ?_⟩

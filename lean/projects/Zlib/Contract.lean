@@ -98,6 +98,13 @@ def StreamReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem)
       (avOut = 0 ∨ (Writable m nOut avOut ∧ DisjointFrom nOut (fun b => owned b ∨ PtrBlock strm = some b))) ∧
       (avIn = 0 ∨ avOut = 0 ∨ PtrBlock nIn ≠ PtrBlock nOut)))
 
+/-- Initial input for the callback-driven decoder. Output is delivered through its window. -/
+def InflateBackReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem) (strm : Val) : Prop :=
+  StreamAlive tags owned v m strm .inflateBack ∧
+  (strm ≠ .null → ∃ p, readField? tags m strm "z_stream_s" "next_in" = some p ∧
+    (p = .null ∨ ∃ n, readNatField? tags m strm "z_stream_s" "avail_in" = some n ∧
+      (n = 0 ∨ (Readable m p n ∧ DisjointFrom p (fun b => owned b ∨ PtrBlock strm = some b)))))
+
 /-- Caller blocks potentially mutated via `strm` according to stream kind `k`. -/
 def writesStream (tags : TypeEnv) (m : Mem) (strm : Val) (k : StreamKind) : BlockSet :=
   let nextOut := (readField? tags m strm "z_stream_s" "next_out").getD .null
