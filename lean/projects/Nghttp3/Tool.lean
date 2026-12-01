@@ -57,9 +57,10 @@ def project : C99.Tool.Project where
       "lean/projects/Nghttp3/Code/lib/nghttp3_buf.c.lean",
       "lean/projects/Nghttp3/Code/lib/nghttp3_range.h.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_range.c.lean",
       "lean/projects/Nghttp3/Code/lib/nghttp3_opl.h.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_opl.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_str.h.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_str.c.lean",
       "lean/projects/Nghttp3/Code/lib/nghttp3_balloc.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_debug.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_err.c.lean",
       "lean/projects/Nghttp3/Code/lib/includes/nghttp3/nghttp3.h.lean"]
-    forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU", "errTU", "nghttp3_strerror", "vecTU", "nghttp3_vec", "nghttp3_vec_len", "memTU", "nghttp3_mem", "nghttp3_mem_default", "bufTU", "nghttp3_buf", "nghttp3_buf_init", "rangeTU", "nghttp3_range", "oplTU", "nghttp3_opl"] }
+    forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU", "errTU", "nghttp3_strerror", "vecTU", "nghttp3_vec", "nghttp3_vec_len", "memTU", "nghttp3_mem", "nghttp3_mem_default", "bufTU", "nghttp3_buf", "nghttp3_buf_init", "rangeTU", "nghttp3_range", "oplTU", "nghttp3_opl", "strTU", "nghttp3_cpymem", "nghttp3_downcase"] }
 
 /-- The reference object's external functions and the subset declared by the public header. -/
 def checkSurface (publicFile exportFile : System.FilePath) : IO UInt32 := do

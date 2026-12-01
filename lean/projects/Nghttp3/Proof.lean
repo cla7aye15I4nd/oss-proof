@@ -5,6 +5,7 @@ import Nghttp3.Proof.Mem
 import Nghttp3.Proof.Buf
 import Nghttp3.Proof.Range
 import Nghttp3.Proof.Opl
+import Nghttp3.Proof.Str
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof

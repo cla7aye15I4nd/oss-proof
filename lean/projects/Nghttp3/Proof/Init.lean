@@ -3,7 +3,7 @@ import VCGen.Call
 
 namespace Nghttp3.Proof
 
-open Nghttp3.Err Nghttp3.Debug Nghttp3.Vec Nghttp3.Mem Nghttp3.Buf Nghttp3.Range Nghttp3.Opl C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
+open Nghttp3.Err Nghttp3.Debug Nghttp3.Vec Nghttp3.Mem Nghttp3.Buf Nghttp3.Range Nghttp3.Opl Nghttp3.Str C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
 
 abbrev versionTy := CTy.typedef "nghttp3_info" (.structTy "nghttp3_info")
 abbrev memTy := CTy.typedef "nghttp3_mem" (.structTy "nghttp3_mem")
@@ -14,6 +14,10 @@ abbrev oplTy := CTy.typedef "nghttp3_opl" (.structTy "nghttp3_opl")
 abbrev u8Ty := CTy.typedef "uint8_t" (.int .u8)
 abbrev u64Ty := CTy.typedef "uint64_t" (.int .u64)
 abbrev inibufTy := CTy.const_ u8Ty
+abbrev downcaseTblTy := CTy.array (.const_ u8Ty) (some 256)
+
+def downcaseByte (b : Nat) : UInt8 :=
+  if 0x41 ≤ b ∧ b ≤ 0x5A then UInt8.ofNat (b + 0x20) else UInt8.ofNat b
 private abbrev baseProg := progOfTUs Nghttp3.allFiles
 
 private abbrev versionInit := versionTU_global_version.init?.get (by rfl)
@@ -75,7 +79,29 @@ private theorem inibuf_object_align : max 1 (alignofTy baseProg.tags (resolveDec
   simp only [alignofTy, alignofAux, resolveDeclTy, bufTU_global_inibuf, IntKind.align, IntKind.bytes, IntKind.bits]
   rfl
 
-/-- The initialized blocks for errno, version, its string, mem_default, and inibuf are allocated in order. -/
+private theorem downcaseTbl_object_size : max 1 (sizeofTy baseProg.tags (resolveDeclTy strTU_global_nghttp3_downcase_tbl.ty strTU_global_nghttp3_downcase_tbl.init?)) = 256 := by
+  simp only [sizeofTy, sizeofAux, resolveDeclTy, strTU_global_nghttp3_downcase_tbl, IntKind.bytes, IntKind.bits]
+  rfl
+
+private theorem downcaseTbl_object_align : max 1 (alignofTy baseProg.tags (resolveDeclTy strTU_global_nghttp3_downcase_tbl.ty strTU_global_nghttp3_downcase_tbl.init?)) = 1 := by
+  simp only [alignofTy, alignofAux, resolveDeclTy, strTU_global_nghttp3_downcase_tbl, IntKind.align, IntKind.bytes, IntKind.bits]
+  rfl
+
+private def downcaseTblBytes : List MemByte :=
+  (List.range 256).map fun i => .byte (downcaseByte i)
+
+private theorem downcaseTblBytes_len : downcaseTblBytes.length = 256 := by
+  simp [downcaseTblBytes]
+
+private theorem downcaseTblBytes_get (i : Nat) (hi : i < 256) :
+    downcaseTblBytes[i]? = some (.byte (downcaseByte i)) := by
+  simp [downcaseTblBytes, List.getElem?_range hi]
+
+private theorem mem_eq_of {m1 m2 : Mem}
+    (hb : ∀ x, m1.blocks x = m2.blocks x) (hn : m1.nextBlock = m2.nextBlock) : m1 = m2 := by
+  cases m1; cases m2; simp only [Mem.mk.injEq]; exact ⟨funext hb, hn⟩
+
+/-- The initialized blocks for errno, version, its string, mem_default, inibuf, and downcase_tbl are allocated in order. -/
 private abbrev errnoMem (e : UInt64) (he : e.toNat % 4 = 0) :=
   (Mem.empty.alloc 4 4 .rw .global e (fun _ => .byte 0) (by decide) (by decide) he).2
 private abbrev objectMem (m : Mem) (g : UInt64) (hg : g.toNat % 8 = 0) :=
@@ -87,6 +113,12 @@ private abbrev memDefaultObjMem (m : Mem) (g : UInt64) (hg : g.toNat % 8 = 0) :=
   (m.alloc 40 8 .rw .global g (fun _ => .byte 0) (by decide) (by decide) hg).2
 private abbrev inibufRawMem (m : Mem) (g : UInt64) :=
   (m.alloc 1 1 .rw .global g (fun _ => .byte 0) (by decide) (by decide) (Nat.mod_one _)).2
+private abbrev downcaseTblRawMem (m : Mem) (g : UInt64) :=
+  (m.alloc 256 1 .rw .global g (fun _ => .byte 0) (by decide) (by decide) (Nat.mod_one _)).2
+private abbrev downcaseTblMem (m : Mem) (g : UInt64) :=
+  (m.alloc 256 1 .ro .global g
+    (fun i => if i < 256 then .byte (downcaseByte i) else .byte 0)
+    (by decide) (by decide) (Nat.mod_one _)).2
 
 private def markRo (m : Mem) (bid : BlockId) : Mem :=
   { m with
@@ -114,18 +146,24 @@ private def memDefaultMem (e g0 g1 s : UInt64) (he : e.toNat % 4 = 0)
   let m := (m.writeBytes 3 24 (Mem.encodeFnPtr "default_calloc")).get (by rfl)
   return (m.writeBytes 3 32 (Mem.encodeFnPtr "default_realloc")).get (by rfl)
 
-private def initMem (e g0 g1 g2 s : UInt64) (he : e.toNat % 4 = 0)
+private def inibufMem (e g0 g1 g2 s : UInt64) (he : e.toNat % 4 = 0)
     (hg0 : g0.toNat % 8 = 0) (hg1 : g1.toNat % 8 = 0) : Mem :=
   markRo (inibufRawMem (memDefaultMem e g0 g1 s he hg0 hg1) g2) 4
 
+private def initMem (e g0 g1 g2 g3 s : UInt64) (he : e.toNat % 4 = 0)
+    (hg0 : g0.toNat % 8 = 0) (hg1 : g1.toNat % 8 = 0) : Mem :=
+  downcaseTblMem (inibufMem e g0 g1 g2 s he hg0 hg1) g3
+
 private abbrev versionEnv : Env := [("version", 1, versionTy), ("errno", 0, .int .i32)]
 private abbrev memEnv : Env := [("mem_default", 3, memTy), ("version", 1, versionTy), ("errno", 0, .int .i32)]
-private abbrev initEnv : Env := [("inibuf", 4, inibufTy), ("mem_default", 3, memTy), ("version", 1, versionTy), ("errno", 0, .int .i32)]
+private abbrev bufEnv : Env := [("inibuf", 4, inibufTy), ("mem_default", 3, memTy), ("version", 1, versionTy), ("errno", 0, .int .i32)]
+private abbrev initEnv : Env := [("nghttp3_downcase_tbl", 5, downcaseTblTy), ("inibuf", 4, inibufTy), ("mem_default", 3, memTy), ("version", 1, versionTy), ("errno", 0, .int .i32)]
 
 private abbrev linked : Prog := { baseProg with
   globalEnv := initEnv
   fnStatics := fun k => ([
-    ("nghttp3_opl_clear", ([] : Env)), ("nghttp3_opl_pop", []),
+    ("nghttp3_downcase", ([] : Env)), ("nghttp3_cpymem", []),
+    ("nghttp3_opl_clear", []), ("nghttp3_opl_pop", []),
     ("nghttp3_opl_push", []), ("nghttp3_opl_init", []),
     ("nghttp3_range_not_after", []), ("nghttp3_range_cut", []),
     ("nghttp3_range_eq", []), ("nghttp3_range_len", []),
@@ -151,7 +189,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
       if he : eb.toNat % 4 = 0 then
         if hg0 : (gb 0).toNat % 8 = 0 then
           if hg1 : (gb 1).toNat % 8 = 0 then some
-            (linked, initEnv, initMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1, {errnoBlk := 0})
+            (linked, initEnv, initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1, {errnoBlk := 0})
           else none
         else none
       else none := by
@@ -175,7 +213,9 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           m gb str 1 ns memTU_global_mem_default
         let (b3, ty3, m3, ns3) ← allocVarInit baseProg ((memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)])
           m2 gb str 2 ns2 bufTU_global_inibuf
-        pure ((bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)], m3, ns3))
+        let (b4, ty4, m4, ns4) ← allocVarInit baseProg ((bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)])
+          m3 gb str 3 ns3 strTU_global_nghttp3_downcase_tbl
+        pure ((strTU_global_nghttp3_downcase_tbl.name, b4, ty4) :: (bufTU_global_inibuf.name, b3, ty3) :: (memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)], m4, ns4))
       arg 1
       unfold allocVarInit
       dsimp only
@@ -318,7 +358,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           dsimp only
         have hinibuf : allocVarInit baseProg memEnv (memDefaultMem eb (gb 0) (gb 1) (str 0) he hg0 hg1)
             gb str 2 1 bufTU_global_inibuf =
-            some (4, inibufTy, initMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1, 1) := by
+            some (4, inibufTy, inibufMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1, 1) := by
           unfold allocVarInit
           dsimp only
           rw [inibuf_object_size, inibuf_object_align]
@@ -332,8 +372,104 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           lhs
           arg 1
           change (allocVarInit baseProg memEnv (memDefaultMem eb (gb 0) (gb 1) (str 0) he hg0 hg1) gb str 2 1 bufTU_global_inibuf >>= _)
+          arg 1
           rw (config := {transparency := .all}) [hinibuf]
-          dsimp only [bind, Option.bind, pure, Pure.pure, bufTU_global_inibuf]
+        conv =>
+          lhs
+          arg 1
+          dsimp only [bind, Option.bind, bufTU_global_inibuf]
+        have hdtbl_bytes :
+            (strTU_vals_nghttp3_downcase_tbl.toList.flatMap
+              fun v => Mem.encodeInt .u8 (BitVec.ofInt IntKind.u8.bits v)) = downcaseTblBytes := by
+          decide
+        have hdtbl : allocVarInit baseProg bufEnv (inibufMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1)
+            gb str 3 1 strTU_global_nghttp3_downcase_tbl =
+            some (5, downcaseTblTy, initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1, 1) := by
+          unfold allocVarInit
+          dsimp only
+          rw [downcaseTbl_object_size, downcaseTbl_object_align]
+          let m_pre := inibufMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1
+          let m_raw := downcaseTblRawMem m_pre (gb 3)
+          conv =>
+            lhs
+            arg 1
+            change (if _h : (gb 3).toNat % 1 = 0 then some (5, m_raw) else none)
+            rw [dite_eq_left (Nat.mod_one _)]
+          dsimp only [bind, Option.bind, strTU_global_nghttp3_downcase_tbl, resolveDeclTy]
+          have hwi : writeInitVal baseProg bufEnv m_raw str 5 0 downcaseTblTy
+              (.intSeq .hex strTU_vals_nghttp3_downcase_tbl) 1 =
+              (m_raw.writeBytes 5 0 downcaseTblBytes).map (·, 1) := by
+            unfold writeInitVal
+            dsimp only [CTy.unqual, CTy.arrayLeafIntKind?]
+            rw [hdtbl_bytes]
+          rw [hwi]
+          let m_rw : Mem :=
+            (m_pre.alloc 256 1 .rw .global (gb 3)
+              (fun i => if i < 256 then .byte (downcaseByte i) else .byte 0)
+              (by decide) (by decide) (Nat.mod_one _)).2
+          let blk5_zero : Block :=
+            { size := 256, align := 1, perm := .rw, kind := .global, baseAddr := gb 3,
+              bytes := fun _ => .byte 0, sizeLt := by decide, alignPos := by decide,
+              baseAligned := Nat.mod_one _ }
+          let blk5_rw : Block :=
+            { size := 256, align := 1, perm := .rw, kind := .global, baseAddr := gb 3,
+              bytes := fun i => if i < 256 then .byte (downcaseByte i) else .byte 0,
+              sizeLt := by decide, alignPos := by decide, baseAligned := Nat.mod_one _ }
+          have hwb5 : m_raw.writeBytes 5 0 downcaseTblBytes = some m_rw := by
+            unfold Mem.writeBytes
+            split
+            · rename_i hnone
+              have h5 : m_raw.blocks 5 = some blk5_zero := rfl
+              rw [h5] at hnone; cases hnone
+            · rename_i blk hsome
+              have h5 : m_raw.blocks 5 = some blk5_zero := rfl
+              rw [h5] at hsome; injection hsome with hbeq; subst hbeq
+              simp only [blk5_zero, Mem.inBounds, downcaseTblBytes_len,
+                show (0 : Int64).toInt = 0 from rfl, Int.toNat_zero, Nat.zero_add,
+                beq_self_eq_true, show (0 : Int) ≤ 0 from by decide,
+                show (256 : Nat) ≤ 256 from Nat.le_refl 256, decide_true, Bool.and_self, ↓reduceIte]
+              congr 1
+              apply mem_eq_of
+              · intro x
+                by_cases hx : x = 5
+                · subst hx
+                  have h5_rw : m_rw.blocks 5 = some blk5_rw := rfl
+                  simp only [beq_self_eq_true, ↓reduceIte, h5_rw, blk5_rw,
+                    Option.some.injEq, Block.mk.injEq, true_and]
+                  funext i
+                  by_cases hi : i < 256
+                  · simp only [Nat.zero_le, true_and, hi, ↓reduceIte, Nat.sub_zero,
+                      downcaseTblBytes_get i hi, Option.getD_some]
+                  · simp only [Nat.zero_le, true_and, hi, ↓reduceIte]
+                · have hxf : (x == 5) = false := beq_false_of_ne hx
+                  simp only [hxf, Bool.false_eq_true, ↓reduceIte]
+                  have hl : m_raw.blocks x = m_pre.blocks x := by
+                    change (if x == 5 then _ else m_pre.blocks x) = _; simp [hxf]
+                  have hr : m_rw.blocks x = m_pre.blocks x := by
+                    change (if x == 5 then _ else m_pre.blocks x) = _; simp [hxf]
+                  exact hl.trans hr.symm
+              · rfl
+          rw [hwb5]
+          dsimp only [Option.map, CTy.isReadOnly, pure, Pure.pure]
+          congr 1
+          simp only [Prod.mk.injEq, true_and, and_true]
+          apply mem_eq_of
+          · intro x
+            by_cases hx : x = 5
+            · subst hx; rfl
+            · have hxf : (x == 5) = false := beq_false_of_ne hx
+              have hxrw : m_rw.blocks x = m_pre.blocks x := by
+                change (if x == 5 then _ else m_pre.blocks x) = _; simp [hxf]
+              change (if x == 5 then _ else m_rw.blocks x) =
+                (if x == 5 then _ else m_pre.blocks x)
+              simp [hxf, hxrw]
+          · rfl
+        conv =>
+          lhs
+          arg 1
+          change (allocVarInit baseProg bufEnv (inibufMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1) gb str 3 1 strTU_global_nghttp3_downcase_tbl >>= _)
+          rw (config := {transparency := .all}) [hdtbl]
+          dsimp only [bind, Option.bind, pure, Pure.pure, strTU_global_nghttp3_downcase_tbl]
         have hstat : collectFnStatics versionTU_fn_nghttp3_version.body = [] := by
           simp [versionTU_fn_nghttp3_version, collectFnStatics]
         change (initProg.initStatics sb str baseProg initEnv 0 1 _ []
@@ -353,7 +489,8 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
            rangeTU_fn_nghttp3_range_len, rangeTU_fn_nghttp3_range_eq,
            rangeTU_fn_nghttp3_range_cut, rangeTU_fn_nghttp3_range_not_after,
            oplTU_fn_nghttp3_opl_init, oplTU_fn_nghttp3_opl_push,
-           oplTU_fn_nghttp3_opl_pop, oplTU_fn_nghttp3_opl_clear] >>= _) = _
+           oplTU_fn_nghttp3_opl_pop, oplTU_fn_nghttp3_opl_clear,
+           strTU_fn_nghttp3_cpymem, strTU_fn_nghttp3_downcase] >>= _) = _
         have hd : collectFnStatics debugTU_fn_nghttp3_set_debug_vprintf_callback.body = [] := by
           simp [debugTU_fn_nghttp3_set_debug_vprintf_callback, collectFnStatics]
         have hs0 : collectFnStatics errTU_fn_nghttp3_strerror.body = [] := by
@@ -428,10 +565,14 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           simp [oplTU_fn_nghttp3_opl_pop, collectFnStatics]
         have ho3 : collectFnStatics oplTU_fn_nghttp3_opl_clear.body = [] := by
           simp [oplTU_fn_nghttp3_opl_clear, collectFnStatics]
+        have hst0 : collectFnStatics strTU_fn_nghttp3_cpymem.body = [] := by
+          simp [strTU_fn_nghttp3_cpymem, collectFnStatics]
+        have hst1 : collectFnStatics strTU_fn_nghttp3_downcase.body = [] := by
+          simp [strTU_fn_nghttp3_downcase, collectFnStatics]
         simp only [initProg.initStatics, hstat, hd, hs0, hs1, hs2, hv0, hv1,
           hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8,
           hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hb8, hb9, hb10, hb11,
-          hr0, hr1, hr2, hr3, hr4, hr5, ho0, ho1, ho2, ho3,
+          hr0, hr1, hr2, hr3, hr4, hr5, ho0, ho1, ho2, ho3, hst0, hst1,
           List.foldlM_nil, bind, Option.bind, pure, Pure.pure]
         rfl
       · rfl
@@ -461,7 +602,7 @@ theorem init_facts {gb sb str eb prog env m0 os0}
   cases hi
   refine ⟨rfl, rfl, rfl, ?_⟩
   intro m kept
-  let m0 := initMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1
+  let m0 := initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1
   have hb : m.blocks 1 = m0.blocks 1 := kept 1 _ (by rfl) (by decide) rfl
   have hs : m.blocks 2 = m0.blocks 2 := kept 2 _ (by rfl) (by decide) rfl
   let intAlign := max 1 (alignofTy linked.tags (.int .i32))
@@ -575,7 +716,7 @@ theorem mem_init_facts {gb sb str eb prog env m0 os0}
   cases hi
   refine ⟨rfl, rfl, rfl, ?_⟩
   intro m kept
-  let m0 := initMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1
+  let m0 := initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1
   have hb : m.blocks 3 = m0.blocks 3 := kept 3 _ (by rfl) (by decide) rfl
   let ptrAlign := max 1 (alignofTy linked.tags (.ptr .void))
   let ptrSize := sizeofTy linked.tags (.ptr .void)
@@ -747,7 +888,7 @@ theorem buf_init_facts {gb sb str eb prog env m0 os0}
     change some (o2, _) = _
     dsimp only [o2, o1, o0, ps, pa, ms, ma, fa]; simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]; rfl
   · intro m kept
-    let m0 := initMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1
+    let m0 := initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1
     have h4 : m0.blocks 4 = some { size := 1, align := 1, perm := .ro, kind := .global, baseAddr := gb 2, bytes := fun _ => .byte 0, sizeLt := by decide, alignPos := by decide, baseAligned := Nat.mod_one _ } := rfl
     have hm4 : m.blocks 4 = m0.blocks 4 := kept 4 _ h4 (by decide) rfl
     exact ⟨4, _, rfl, ⟨_, h4, by decide, rfl⟩, hm4.trans h4, rfl, rfl⟩
@@ -758,13 +899,19 @@ theorem buf_init_facts {gb sb str eb prog env m0 os0}
     subst hblk_eq
     match b with
     | 0 => exact False.elim (hne0 rfl)
-    | 1 => simp [initMem, markRo, memDefaultMem, versionMem] at hb0; cases hb0; cases hsz
-    | 2 => simp [initMem, markRo, memDefaultMem, versionMem] at hb0; cases hb0; cases hsz
-    | 3 => simp [initMem, markRo, memDefaultMem, versionMem] at hb0; cases hb0; cases hsz
+    | 1 => simp [initMem, inibufMem, markRo, memDefaultMem, versionMem] at hb0; cases hb0; cases hsz
+    | 2 => simp [initMem, inibufMem, markRo, memDefaultMem, versionMem] at hb0; cases hb0; cases hsz
+    | 3 => simp [initMem, inibufMem, markRo, memDefaultMem, versionMem] at hb0; cases hb0; cases hsz
     | 4 => exact hp
-    | n + 5 =>
-      have hnb : (initMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1).nextBlock = 5 := rfl
-      have hfresh := (initMem eb (gb 0) (gb 1) (gb 2) (str 0) he hg0 hg1).fresh (n + 5) (by rw [hnb]; exact Nat.le_add_left 5 n)
+    | 5 =>
+      have h5 : (initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1).blocks 5 =
+          some { size := 256, align := 1, perm := .ro, kind := .global, baseAddr := gb 3,
+                 bytes := fun i => if i < 256 then .byte (downcaseByte i) else .byte 0,
+                 sizeLt := by decide, alignPos := by decide, baseAligned := Nat.mod_one _ } := rfl
+      rw [h5] at hb0; injection hb0 with h5eq; subst h5eq; cases hsz
+    | n + 6 =>
+      have hnb : (initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1).nextBlock = 6 := rfl
+      have hfresh := (initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1).fresh (n + 6) (by rw [hnb]; exact Nat.le_add_left 6 n)
       rw [hfresh] at hb0
       cases hb0
 
@@ -904,5 +1051,63 @@ theorem opl_link {gb sb str eb prog env m0 os0}
     dsimp only [o0, pa]
     simp only [alignofTy, alignofAux]
     rfl
+
+theorem str_init_facts {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (prog.fns "nghttp3_cpymem" = some strTU_fn_nghttp3_cpymem ∧
+     prog.fns "nghttp3_downcase" = some strTU_fn_nghttp3_downcase ∧
+     prog.fns "memcpy" = none ∧
+     prog.fnProtos "memcpy" = some (.ptr .void, [.ptr .void, .ptr (.const_ .void), .int .u64], false) ∧
+     (prog.fnStatics "nghttp3_cpymem" ++ prog.globalEnv).lookup "memcpy" = none ∧
+     (prog.fnStatics "nghttp3_downcase" ++ prog.globalEnv).lookup "nghttp3_downcase_tbl" = some (5, downcaseTblTy) ∧
+     (∀ x, enumConst? prog.tags x = none) ∧
+     sizeofTy prog.tags u8Ty = 1 ∧
+     sizeofTy prog.tags (.const_ u8Ty) = 1) ∧
+    ∀ m, GlobalsKept os0.errnoBlk m0 m →
+      ∃ blk, m.blocks 5 = some blk ∧ blk.size = 256 ∧
+        ∀ c : BitVec 8,
+          readVal prog.tags m 5 (Int64.ofInt (c.toNat : Int)) (.const_ u8Ty) =
+            some (.int .u8 (BitVec.ofNat 8 (downcaseByte c.toNat).toNat)) := by
+  rw [init_eq] at hi
+  split at hi <;> try contradiction
+  rename_i he
+  split at hi <;> try contradiction
+  rename_i hg0
+  split at hi <;> try contradiction
+  rename_i hg1
+  cases hi
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_⟩, ?_⟩
+  · intro x
+    rw [show linked.tags = [("nghttp3_info", .structDef fields), ("nghttp3_mem", .structDef memFields), ("nghttp3_vec", .structDef vecFields), ("nghttp3_buf", .structDef bufFields), ("nghttp3_range", .structDef rangeFields), ("nghttp3_opl_entry", .structDef oplEntryFields), ("nghttp3_opl", .structDef oplFields)] from rfl]
+    simp only [enumConst?]
+  · simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  · simp only [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  · intro m kept
+    let m0 := initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1
+    let blk5 : Block :=
+      { size := 256, align := 1, perm := .ro, kind := .global, baseAddr := gb 3,
+        bytes := fun i => if i < 256 then .byte (downcaseByte i) else .byte 0,
+        sizeLt := by decide, alignPos := by decide, baseAligned := Nat.mod_one _ }
+    have h5 : m0.blocks 5 = some blk5 := rfl
+    have hm5 : m.blocks 5 = some blk5 := (kept 5 blk5 h5 (by decide) rfl).trans h5
+    refine ⟨blk5, hm5, rfl, fun c => ?_⟩
+    have hclt : c.toNat < 256 := c.isLt
+    have hoff : (Int64.ofInt (c.toNat : Int)).toInt = (c.toNat : Int) :=
+      C99.Proof.int64_ofInt_toInt (by omega) (by omega)
+    unfold readVal
+    simp only [CTy.unqual, CTy.intKind?, bind, Option.bind, hm5,
+      show IntKind.u8.align = 1 from rfl, show IntKind.u8.bytes = 1 from rfl,
+      Mem.isAligned, hoff, Mem.readBytes, Mem.inBounds, Int.toNat_natCast,
+      List.range, List.range.loop, List.map, Nat.add_zero]
+    have hlo : (0 : Int) ≤ (c.toNat : Int) := Int.natCast_nonneg _
+    have hhi : c.toNat + 1 ≤ blk5.size := by change c.toNat + 1 ≤ 256; omega
+    have hmod1 : (blk5.baseAddr.toNat + c.toNat) % 1 = 0 := Nat.mod_one _
+    have hpos1 : (1 : Nat) > 0 := by decide
+    have hbyte : blk5.bytes c.toNat = MemByte.byte (downcaseByte c.toNat) := by
+      show (if c.toNat < 256 then MemByte.byte (downcaseByte c.toNat) else MemByte.byte 0) = _
+      simp [hclt]
+    simp only [hlo, hhi, hmod1, hpos1, decide_true, beq_self_eq_true, Bool.and_self,
+      guard, ↓reduceIte, pure, Pure.pure, hbyte]
+    simp [Mem.decodeInt, Mem.decodeInt.go, IntKind.bytes, IntKind.bits]
 
 end Nghttp3.Proof
