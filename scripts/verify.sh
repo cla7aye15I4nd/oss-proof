@@ -434,6 +434,57 @@ EOF
   echo "[libssh2] $count/$count covered static-library objects byte-identical"
 }
 
+# Compare the covered objects of libidn2 against the upstream sources using the
+# library's visibility flags and generated idn2.h header.
+run_binary_libidn2() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported libidn2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream libidn2)
+  work=$(mktemp -d "$BUILD/libidn2-XXXXXX")
+  mkdir -p "$work/src" "$work/inc" "$work/reference" "$work/out"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe libidn2 emit "$work/lean"
+  printf '#define HAVE_VISIBILITY 1\n' > "$work/inc/config.h"
+  ver=$(tr -d '\r\n' < "$work/src/.prev-version")
+  maj=$(printf '%s' "$ver" | cut -d. -f1)
+  min=$(printf '%s' "$ver" | cut -d. -f2)
+  pat=$(printf '%s' "$ver" | cut -d. -f3)
+  num=$(printf '0x%02x%02x%04x' "$maj" "$min" "$pat")
+  sed -e "s/@VERSION@/$ver/g" -e "s/@NUMBER_VERSION@/$num/g" \
+    -e "s/@MAJOR_VERSION@/$maj/g" -e "s/@MINOR_VERSION@/$min/g" \
+    -e "s/@PATCH_VERSION@/$pat/g" \
+    "$work/src/lib/idn2.h.in" > "$work/inc/idn2.h"
+
+  files=$(toml_list upstream.libidn2 files)
+  [ -n "$files" ] || { echo "No libidn2 translation units selected" >&2; exit 1; }
+  cflags="$target_flags -O2 -DIDN2_BUILDING -fvisibility=hidden -Wall -Wextra -Werror -I$work/inc -I$work/src/lib"
+  count=0
+  while IFS= read -r file; do
+    obj=$(printf '%s' "$file" | tr '/' '_')
+    obj="${obj%.c}.o"
+    (cd "$work/src" && $cc_cmd $cflags -c "$file" -o "$work/reference/$obj")
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src" && $cc_cmd $cflags -c "$file" -o "$work/out/$obj")
+    cmp "$work/reference/$obj" "$work/out/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[libidn2] $count/$count covered library objects byte-identical"
+}
+
 # The native Meson target supplies the configuration, generated suffix table and member order.
 # CompCert consumes those same inputs with its own C frontend.
 build_libpsl() {
@@ -549,6 +600,7 @@ run_binary() {
     case "${2:-}" in
       brotli|zstd) shift; run_compression_binary "$@"; return ;;
       libunistring) run_libunistring_binary; return ;;
+      libidn2) shift 2; run_binary_libidn2 "$@"; return ;;
       libssh2) shift 2; run_binary_libssh2 "$@"; return ;;
       nghttp2) shift 2; run_binary_nghttp2 "$@"; return ;;
       nghttp3) shift 2; run_binary_nghttp3 "$@"; return ;;

@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Brotli, Example, Libpsl, Libssh2, Libunistring, Nghttp2, Nghttp3, Ngtcp2, Zlib, Zstd]
+        project: [Brotli, Example, Libidn2, Libpsl, Libssh2, Libunistring, Nghttp2, Nghttp3, Ngtcp2, Zlib, Zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Brotli, Example, Libpsl, Libssh2, Libunistring, Nghttp2, Nghttp3, Ngtcp2, Zlib, Zstd]
+        project: [Brotli, Example, Libidn2, Libpsl, Libssh2, Libunistring, Nghttp2, Nghttp3, Ngtcp2, Zlib, Zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:

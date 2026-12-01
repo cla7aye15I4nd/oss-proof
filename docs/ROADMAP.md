@@ -69,7 +69,7 @@ when its public contracts hold for the entire translated library.
 | brotli | HTTP content coding | 7 files translated. Default allocation, release, the decoder initialization check and the literal-context table bounds are proved | `c/dec/bit_reader.c` | Input bounds, reader state and rollback |
 | curl | URL transfers: the tool and libcurl | not started | `lib/curlx/nonblock.c` (one function, `fcntl`) | nothing new expected |
 | krb5 | GSSAPI, Kerberos | not started | `src/util/et/et_name.c` | to be checked |
-| libidn2 | internationalised domain names | not started | `lib/free.c`, then `lib/bidi.c` | `bidi.c`: `_Bool` (feature 11) |
+| libidn2 | internationalised domain names | `lib/free.c` proved (1/13 library files, v2.3.8) | `lib/bidi.c` next | `bidi.c`: `_Bool` (feature 11) |
 | libpsl | public suffix list | 2 translation units (62 function bodies) translated and byte-identical under pinned Clang 18 and CompCert; lookup-unit proof partial | `src/lookup_string_in_fixed_set.c` | no new framework feature for the current lookup proof |
 | libssh2 | SCP, SFTP | `src/version.c` proved (1/30 static-library files, OpenSSL v1.11.2_DEV) | `src/global.c` next | to be checked |
 | libunistring | Unicode string processing and normalization used by libidn2 | One maintained file (`lib/unistr/u32-check.c`), with `u32_check` proved. Batch object checks also cover UTF-8/16 validation and UTF-8 normalization | `lib/unistr/u8-check.c` next | Promote UTF-8/UTF-16 validation units and prove their byte-decoding loops |

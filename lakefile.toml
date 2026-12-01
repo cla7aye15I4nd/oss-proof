@@ -25,6 +25,10 @@ name = "Example"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Libidn2"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Libpsl"
 srcDir = "projects"
 
@@ -64,6 +68,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "example"
 root = "Example.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "libidn2"
+root = "Libidn2.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -165,7 +174,7 @@ files = []
 [upstream.libidn2]
 url = "https://gitlab.com/libidn/libidn2.git"
 commit = "66cd602a365296d567ee85dbdf59c1d7ef8135c6"
-files = []
+files = ["lib/free.c"]
 
 [upstream.libunistring]
 url = "https://https.git.savannah.gnu.org/git/libunistring.git"
