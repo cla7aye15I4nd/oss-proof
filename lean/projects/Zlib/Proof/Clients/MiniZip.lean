@@ -1,5 +1,6 @@
 import Zlib.Code.contrib.minizip.«zip.c»
 import Zlib.Proof.Deflate.Init.Top
+import Zlib.Proof.Core.FrozenSpecsLazy
 
 namespace Zlib.Proof.Clients.MiniZip
 
@@ -44,10 +45,40 @@ theorem zipOutputPreservesStream {m m' : Mem} {b : BlockId} {blk : Block}
 
 open C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 
-/-- MiniZip's `deflateInit2` call terminates safely with the stream at the offset
-computed in `zipWriterLayout_eq`. The allocation is live, its allocator callbacks
-are null, and zlib has initialized its globals before the call. -/
-theorem writerInitTerminates {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
+private theorem portableInitSuccess {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
+    {b : BlockId} {off : Int64} {level method wb ml strat streamSz : BitVec 32}
+    {ver : Val} {r : BitVec 32}
+    (post : FrozenDeflateInit2Post prog gEnv m0 os0 m os
+      [.ptr b off, .int .i32 level, .int .i32 method, .int .i32 wb,
+       .int .i32 ml, .int .i32 strat, ver, .int .i32 streamSz] (.int .i32 r) m' os')
+    (success : r.toInt = 0) :
+    ∃ dw : DeflateWitness, b ∉ dw.ownedList ∧
+      DeflateStateInv prog.tags gEnv m' (.ptr b off) dw ∧
+      DeflateStateInvLazy prog.tags gEnv m' (.ptr b off) dw ∧
+      StreamAccumulatorsInit prog.tags m' (.ptr b off) ∧
+      DeflateRestSlack prog.tags m' dw ∧
+      (∀ b ∈ dw.ownedList, (m.blocks b).isNone = true) := by
+  have more := post.2 (.ptr b off) r rfl rfl
+  rcases post.1.1 with ⟨_, _, strm, lev, meth, w, mem, st, sz, vp, rv, hargs, hret, _, hresult⟩
+  have hp : strm = .ptr b off := by
+    have h := congrArg List.head? hargs
+    simpa using h.symm
+  subst strm
+  have hr : rv = r := by cases hret; rfl
+  subst rv
+  rcases hresult with ⟨_, sb, soff, dw, heq, hnot, hfresh, _, hinv, hacc, _⟩ | hfail
+  · cases heq
+    rcases more with ⟨_, sb', soff', dw', heq', _, _, hinv', _, slack⟩ | bad
+    · cases heq'
+      have e := deflateStateInv_unique_de hinv hinv'
+      subst dw'
+      exact ⟨dw, hnot, hinv, hinv.toLazy, hacc, slack, hfresh⟩
+    · exact False.elim (bad.1 success)
+  · exact False.elim (hfail.1 success)
+
+/-- MiniZip's `deflateInit2` call establishes the actual stream invariant on
+success, at the offset computed in `zipWriterLayout_eq`. -/
+theorem writerInitWitness {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     (lib : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
     (globals : LibGlobalsOk prog gEnv m0 os0 m os)
     {writer vb : BlockId} {versionOff : Int64} {versionLen : Nat}
@@ -58,7 +89,14 @@ theorem writerInitTerminates {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : O
     (alloc : readField? prog.tags m (.ptr writer 120) "z_stream_s" "zalloc" = some .null)
     (free : readField? prog.tags m (.ptr writer 120) "z_stream_s" "zfree" = some .null)
     (version : m.strlenAt vb versionOff = some versionLen) :
-    TerminatesSafely prog zlibPointerConfig (zlibExt userExt)
+    WPTerm prog zlibPointerConfig (zlibExt userExt)
+      (fun rv m' _ => ∀ r, rv = .int .i32 r → r.toInt = 0 →
+        ∃ dw : DeflateWitness, writer ∉ dw.ownedList ∧
+          DeflateStateInv prog.tags gEnv m' (.ptr writer 120) dw ∧
+          DeflateStateInvLazy prog.tags gEnv m' (.ptr writer 120) dw ∧
+          StreamAccumulatorsInit prog.tags m' (.ptr writer 120) ∧
+          DeflateRestSlack prog.tags m' dw ∧
+          (∀ b ∈ dw.ownedList, (m.blocks b).isNone = true))
       (callEntryState deflateTU_fn_deflateInit2_ m os
         [.ptr writer 120, .int .i32 level, .int .i32 8, .int .i32 window, .int .i32 memLevel,
          .int .i32 strategy, .ptr vb versionOff, .int .i32 112]) := by
@@ -104,6 +142,28 @@ theorem writerInitTerminates {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : O
       first | exact ⟨_, rfl⟩ | exact Or.inr ⟨_, _, rfl⟩
   have hterm := c.spec.callEntryState fn c.sym_eq c.retTy_eq c.paramTys_eq c.variadic_eq
     (Or.inr hret_ok) (args := args) hco pre
-  exact (WPTerm.mono (Q2 := fun _ _ _ => True) (fun _ _ _ _ => trivial) hterm).terminatesSafely
+  apply WPTerm.mono _ hterm
+  intro rv m' os' hp r heq success
+  rw [c.post_eq] at hp
+  subst rv
+  exact portableInitSuccess hp success
+
+/-- The MiniZip writer initialization terminates safely. -/
+theorem writerInitTerminates {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
+    (lib : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (globals : LibGlobalsOk prog gEnv m0 os0 m os)
+    {writer vb : BlockId} {versionOff : Int64} {versionLen : Nat}
+    {level window memLevel strategy : BitVec 32}
+    (fresh : (m0.blocks writer).isNone = true) (neErrno : writer ≠ os0.errnoBlk)
+    (object : TypedCell (collectTagEnv Zlib.MiniZip.zip.sourceTU.items) m (.ptr writer 0)
+      (.structTy "zip64_internal"))
+    (alloc : readField? prog.tags m (.ptr writer 120) "z_stream_s" "zalloc" = some .null)
+    (free : readField? prog.tags m (.ptr writer 120) "z_stream_s" "zfree" = some .null)
+    (version : m.strlenAt vb versionOff = some versionLen) :
+    TerminatesSafely prog zlibPointerConfig (zlibExt userExt)
+      (callEntryState deflateTU_fn_deflateInit2_ m os
+        [.ptr writer 120, .int .i32 level, .int .i32 8, .int .i32 window, .int .i32 memLevel,
+         .int .i32 strategy, .ptr vb versionOff, .int .i32 112]) :=
+  (writerInitWitness lib userExt globals fresh neErrno object alloc free version).terminatesSafely
 
 end Zlib.Proof.Clients.MiniZip
