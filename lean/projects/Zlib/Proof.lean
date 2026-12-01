@@ -3,6 +3,7 @@ import Zlib.Proof.Core.InitRangeFrame
 import Zlib.Proof.Core.EndRangeFrame
 import Zlib.Proof.Clients.MiniZipFlush
 import Zlib.Proof.Clients.MiniZipReader
+import Zlib.Proof.Clients.MiniZipOffset
 import Zlib.Proof.Clients.Contrib
 import Zlib.Proof.Clients.MiniZipFree
 import Zlib.Proof.Core.ProgLookup

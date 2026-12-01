@@ -28,6 +28,8 @@ The [`flush_pending` proof](../lean/projects/Zlib/Proof/Deflate/FlushPendingLazy
 
 In the linked writer, [`set_free`](../lean/projects/Zlib/Proof/Clients/MiniZipFree.lean) terminates for both inputs accepted by `free`. A null argument preserves every memory block. A pointer to the base of a live heap allocation releases that block and preserves all other blocks. Both paths retain the OS state.
 
+In the linked reader, [`unzGetOffset64`](../lean/projects/Zlib/Proof/Clients/MiniZipOffset.lean) terminates and returns zero for a null handle. For an archive object with the four fields it reads initialized at their declared offsets, the proof establishes the exact return value on every branch, including the 65,535-entry case.
+
 ## 2. What is trusted
 
 | Trusted | Size | Why it is believable |
