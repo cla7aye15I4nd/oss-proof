@@ -1,6 +1,7 @@
 import C99.Tool
 import Zlib
 import Zlib.Safety
+import Zlib.Code.examples.«segmented-header.c»
 
 /-!
 # zlib's entry in the command-line tool (`Zlib.Tool`)
@@ -140,4 +141,9 @@ def project : Project where
 end Zlib.Tool
 
 /-- `lake exe zlib …` -/
-def main (args : List String) : IO UInt32 := C99.Tool.main Zlib.Tool.project args
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | ["emit-clients", dir] =>
+    C99.Tool.emit [Zlib.Examples.SegmentedHeader.sourceTU] ⟨dir⟩
+    return 0
+  | _ => C99.Tool.main Zlib.Tool.project args

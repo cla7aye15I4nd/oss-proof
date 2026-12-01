@@ -440,6 +440,30 @@ EOF
   [ "$arch_eq" = "true" ]
 }
 
+# Build the pinned MiniZip clients against the archive compiled from the Lean translation.
+run_zlib_clients() {
+  mkdir -p "$BUILD"
+  work=$(mktemp -d "$BUILD/zlib-clients-XXXXXX")
+  stage=$(fetch_upstream zlib)
+  commit=$(upstream zlib commit)
+  git -C "$stage" archive --output="$work/clients.tar" "$commit" contrib/minizip
+  tar -xf "$work/clients.tar" -C "$work"
+  cp "$stage/zlib.h" "$stage/zconf.h" "$work/"
+  run_lean_exe zlib emit "$work/emitted"
+  cc_cmd=${CC:-$(default_clang)}
+  flags=$(default_flags)
+  for src in "$work"/emitted/*.c; do
+    $cc_cmd $flags -c "$src" -o "${src%.c}.o"
+  done
+  ${AR:-ar} rcs "$work/libz.a" "$work"/emitted/*.o
+  run_lean_exe zlib emit-clients "$work/clients"
+  $cc_cmd -std=c99 -Wall -Wextra -Werror -I"$work/emitted" \
+    "$work/clients/segmented-header.c" "$work/libz.a" -o "$work/segmented-header"
+  "$work/segmented-header"
+  # The upstream CLI test compiles zip, unzip, ioapi and both clients. mztools is part of the Unix library.
+  make -s -C "$work/contrib/minizip" CC="$cc_cmd" mztools.o test
+}
+
 # Independent check of the final theorem and everything it depends on with con-leche
 # (https://github.com/leanprover/con-leche), an external Lean checker with a machine-checked
 # consistency proof, built from the commit pinned in lakefile.toml. Reads the .olean files
@@ -467,8 +491,9 @@ run_external() {
 }
 
 case "${1:-}" in
+  zlib-clients) run_zlib_clients ;;
   reference) shift; run_reference "$@" ;;
   binary) shift; run_binary "$@" ;;
   external) shift; run_external "$@" ;;
-  *) echo "usage: $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
+  *) echo "usage: $0 zlib-clients | $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
 esac
