@@ -1,5 +1,6 @@
 import Libpsl.Proof.Loader.Slots
 import Libpsl.Proof.External.Contracts
+import VCGen.LibcSpecs
 
 /-! The duplicate arm releases the allocation in the current source slot. -/
 
@@ -17,6 +18,8 @@ theorem MergeCursorState.freeDuplicate {tags : TypeEnv} {m : Mem} {os : OSState}
     Libpsl.Contract.vectorSlot? tags m (.ptr h.storage 0) it = some (.ptr r.object 0) ∧
     ¬ext "free" [.ptr r.object 0] m os .ub ∧
     ∃ m', m.free r.object = some m' ∧ ext "free" [.ptr r.object 0] m os (.ok .void m' os) ∧
+      (∀ ret after state, ext "free" [.ptr r.object 0] m os (.ok ret after state) →
+        ret = .void ∧ after = m' ∧ state = os) ∧
       ∃ h' : MergeHeader tags m', h'.vector = h.vector ∧ h'.storage = h.storage ∧
         h'.capacity = h.capacity ∧ h'.count = h.count ∧ MergeCursorState tags m' h' kept tail (it + 1) := by
   have live := s.pendingLive r (by simp)
@@ -27,7 +30,10 @@ theorem MergeCursorState.freeDuplicate {tags : TypeEnv} {m : Mem} {os : OSState}
   have hslot := s.pendingSlot 0 (by simp)
   change Libpsl.Contract.vectorSlot? tags m (.ptr h.storage 0) (it + 0) = some (.ptr r.object 0) at hslot
   refine ⟨hslot, free_noUB hc (.inr ⟨_, m', rfl, hfree⟩),
-    m', hfree, (hc.free _ _ _ _).mpr (Libc.ExtOk.free_ok _ _ _ _ hfree), ?_⟩
+    m', hfree, (hc.free _ _ _ _).mpr (Libc.ExtOk.free_ok _ _ _ _ hfree), ?_, ?_⟩
+  · intro ret after state out
+    obtain ⟨rv, hos, release⟩ := VCGen.extOk_free_ptr_inv ((hc.free _ _ _ _).mp out)
+    exact ⟨rv, Option.some.inj (release.symm.trans hfree), hos⟩
   have hd := s.distinctLive
   rw [List.map_append, List.map_cons] at hd
   obtain ⟨_, right, disjoint⟩ := List.nodup_append.mp hd

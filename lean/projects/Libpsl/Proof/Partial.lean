@@ -30,8 +30,7 @@ import Libpsl.Proof.Queries.VectorGet
 import Libpsl.Proof.StepperBody
 import Libpsl.Proof.Loader.NullPath
 import Libpsl.Proof.Loader.Slots
-import Libpsl.Proof.Loader.DuplicateFree
-import Libpsl.Proof.Loader.MergeFlags
+import Libpsl.Proof.Loader.Duplicate
 import Libpsl.Proof.Loader.LoopAnnotation
 import Libpsl.Proof.Loader.Dafsa
 

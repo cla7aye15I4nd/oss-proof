@@ -1,6 +1,8 @@
 import C99.Proof.Threads
 import C99.Spec
 import Libpsl.Contract
+import Libpsl.Code.src.«psl.c»
+import Libpsl.Safety
 
 /-! A source-level scheduler frame for readers.  A loan is a set of blocks the
 reader may observe while suspended.  It can contain a heap context, static or
@@ -10,7 +12,7 @@ number of preemptions. -/
 
 namespace Libpsl.Proof
 
-open C99 Machine C99.Sem C99.Spec
+open C99 Machine C99.Sem C99.Spec Libpsl.Psl Libpsl.Spec
 
 /-- The source-visible footprint of a counter getter.  `context` is the caller's
 context object (which may be heap, stack, or global storage), `counterGlobal`
@@ -660,6 +662,37 @@ inductive LoanReturn (p : Prog) (cfg : PointerConfig) (ext : ExtHandler)
       (rest : LoanReturn p cfg ext v base loan next) :
       LoanReturn p cfg ext v base loan (.running ctrl env stack os k)
 
+/-- Generalized finite source path for a reader invocation with an explicit
+terminal thread control. Intermediate steps retain the live loan. The `exit`
+constructor is the only rule that discharges it: the final C step must land in
+the specified caller continuation, which may have freed a callee-private stack
+slot and may itself still be running. -/
+inductive LoanControlPath (p : Prog) (cfg : PointerConfig) (ext : ExtHandler)
+    (base : Mem) (loan : BlockSet) (target : ThreadControl) : ThreadControl → Prop where
+  | done : LoanControlPath p cfg ext base loan target target
+  | tick {ctrl : Control} {env : Env} {stack : List BlockId} {os : OSState}
+      {k : Cont} {next : ThreadControl}
+      (enabled : ∀ current, LoanStable loan base current →
+        ∃ out, Sem.Step p cfg ext (.running ctrl env stack current os k) out ∧
+          ThreadControl.suspend out = next)
+      (only : ∀ current out, LoanStable loan base current →
+        Sem.Step p cfg ext (.running ctrl env stack current os k) out →
+        ThreadControl.suspend out = next)
+      (preserve : ∀ current out, LoanStable loan base current →
+        Sem.Step p cfg ext (.running ctrl env stack current os k) out →
+        LiveLoanStable loan base next (threadMemory out current))
+      (rest : LoanControlPath p cfg ext base loan target next) :
+      LoanControlPath p cfg ext base loan target (.running ctrl env stack os k)
+  | exit {ctrl : Control} {env : Env} {stack : List BlockId} {os : OSState}
+      {k : Cont}
+      (enabled : ∀ current, LoanStable loan base current →
+        ∃ out, Sem.Step p cfg ext (.running ctrl env stack current os k) out ∧
+          ThreadControl.suspend out = target)
+      (only : ∀ current out, LoanStable loan base current →
+        Sem.Step p cfg ext (.running ctrl env stack current os k) out →
+        ThreadControl.suspend out = target) :
+      LoanControlPath p cfg ext base loan target (.running ctrl env stack os k)
+
 private theorem stepDet_unique_next {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {s t u : RunState}
     (det : Sem.stepDet p cfg s = some (.next t))
@@ -713,6 +746,153 @@ theorem LoanReturn.det_return {p : Prog} {cfg : PointerConfig} {ext : ExtHandler
   · intro current out hstable one
     trivial
 
+theorem LoanControlPath.det_tick {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {base : Mem} {loan : BlockSet} {target : ThreadControl}
+    {ctrl : Control} {env : Env} {stack : List BlockId} {os : OSState} {k : Cont}
+    {nextCtrl : Control} {nextEnv : Env} {nextStack : List BlockId}
+    {nextOS : OSState} {nextK : Cont}
+    (det : ∀ current, LoanStable loan base current →
+      Sem.stepDet p cfg (.running ctrl env stack current os k) =
+        some (.next (.running nextCtrl nextEnv nextStack current nextOS nextK)))
+    (rest : LoanControlPath p cfg ext base loan target
+      (.running nextCtrl nextEnv nextStack nextOS nextK)) :
+    LoanControlPath p cfg ext base loan target (.running ctrl env stack os k) := by
+  refine .tick (next := .running nextCtrl nextEnv nextStack nextOS nextK) ?_ ?_ ?_ rest
+  · intro current hstable
+    exact ⟨_, .det (det current hstable), rfl⟩
+  · intro current out hstable one
+    exact congrArg ThreadControl.suspend (stepDet_unique_next (det current hstable) one)
+  · intro current out hstable one
+    rw [stepDet_unique_next (det current hstable) one]
+    exact hstable
+
+theorem LoanControlPath.det_exit {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {base : Mem} {loan : BlockSet} {target : ThreadControl}
+    {ctrl : Control} {env : Env} {stack : List BlockId} {os : OSState} {k : Cont}
+    (det : ∀ current, LoanStable loan base current →
+      ∃ next, Sem.stepDet p cfg (.running ctrl env stack current os k) =
+        some (.next next) ∧ ThreadControl.suspend next = target) :
+    LoanControlPath p cfg ext base loan target (.running ctrl env stack os k) := by
+  refine .exit ?_ ?_
+  · intro current hstable
+    obtain ⟨next, hdet, htarget⟩ := det current hstable
+    exact ⟨_, .det hdet, htarget⟩
+  · intro current out hstable one
+    obtain ⟨next, hdet, htarget⟩ := det current hstable
+    rw [stepDet_unique_next hdet one]
+    exact htarget
+
+private theorem star_append {α : Type} {R : α → α → Prop} {a b c : α}
+    (first : Star R a b) (second : Star R b c) : Star R a c := by
+  induction second with
+  | refl => exact first
+  | tail _ step ih => exact .tail ih step
+
+private theorem ThreadPool.peer_prefix_reader_unchanged {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {reader : ι}
+    {start finish : ThreadPool ι}
+    (run : Star (ThreadPool.PeerStep p cfg ext reader) start finish) :
+    finish.threads reader = start.threads reader := by
+  induction run with
+  | refl => rfl
+  | tail past tick ih =>
+    rcases tick with ⟨pool, peer, out, hbefore, hpeer, actual, hafter⟩
+    rw [hbefore] at ih
+    rw [hafter]
+    simpa [ThreadPool.afterStep, hpeer.symm] using ih
+
+private theorem ThreadPool.loan_stable_peer_prefix {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {reader : ι}
+    {loan : BlockSet} {start finish : ThreadPool ι}
+    (peerFrame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable loan pool.memory (threadMemory out pool.memory))
+    (run : Star (ThreadPool.PeerStep p cfg ext reader) start finish) :
+    LoanStable loan start.memory finish.memory := by
+  induction run with
+  | refl => exact fun _ _ _ => rfl
+  | tail past tick ih =>
+    rcases tick with ⟨pool, peer, out, hbefore, hpeer, actual, hafter⟩
+    rw [hbefore] at ih
+    have frame := peerFrame pool peer out hpeer actual
+    rw [hafter]
+    exact loan_stable_trans ih frame
+
+/-- Execute a `LoanControlPath` in the shared-memory thread pool. This runs the
+reader's path steps consecutively; the separate peer-prefix theorem below lets
+an arbitrary finite cohort run before the reader joins and returns. -/
+theorem LoanControlPath.run_in_pool {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {base : Mem} {loan : BlockSet} {target : ThreadControl} {reader : ι}
+    {thread : ThreadControl} {pool : ThreadPool ι}
+    (path : LoanControlPath p cfg ext base loan target thread)
+    (control : pool.threads reader = thread)
+    (live : LiveLoanStable loan base thread pool.memory) :
+    ∃ finish, Star (ThreadPool.Step p cfg ext) pool finish ∧
+      finish.threads reader = target := by
+  induction path generalizing pool with
+  | done => exact ⟨pool, .refl _, control⟩
+  | @tick ctrl env stack os k next enabled only preserve rest ih =>
+    have stable : LoanStable loan base pool.memory := by
+      simpa [LiveLoanStable, control] using live
+    obtain ⟨out, one, nextCtrl⟩ := enabled pool.memory stable
+    have actual : Sem.Step p cfg ext
+        ((pool.threads reader).resume pool.memory) out := by
+      simpa [control, ThreadControl.resume] using one
+    let after := pool.afterStep reader out
+    have afterControl : after.threads reader = next := by
+      simp [after, ThreadPool.afterStep, nextCtrl]
+    have afterLive : LiveLoanStable loan base next after.memory := by
+      simpa [after, ThreadPool.afterStep, nextCtrl] using preserve pool.memory out stable one
+    obtain ⟨finish, suffix, finished⟩ := ih (pool := after) afterControl afterLive
+    exact ⟨finish, star_append (.tail (.refl pool) (.run pool reader out actual)) suffix,
+      finished⟩
+  | @exit ctrl env stack os k enabled only =>
+    have stable : LoanStable loan base pool.memory := by
+      simpa [LiveLoanStable, control] using live
+    obtain ⟨out, one, targetCtrl⟩ := enabled pool.memory stable
+    have actual : Sem.Step p cfg ext
+        ((pool.threads reader).resume pool.memory) out := by
+      simpa [control, ThreadControl.resume] using one
+    let after := pool.afterStep reader out
+    have afterControl : after.threads reader = target := by
+      simp [after, ThreadPool.afterStep, targetCtrl]
+    exact ⟨after, .tail (.refl pool) (.run pool reader out actual), afterControl⟩
+
+/-- An arbitrary finite peer-only prefix may precede a reader's entire
+loan-framed path. Peers must preserve the explicit source loan at each step;
+the result is a real `ThreadPool.Step` schedule ending exactly when the reader
+reaches its target continuation. -/
+theorem ThreadPool.peer_prefix_then_loan_control_path {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {reader : ι}
+    {base : Mem} {loan : BlockSet} {target : ThreadControl}
+    {start peers : ThreadPool ι}
+    (path : LoanControlPath p cfg ext base loan target (start.threads reader))
+    (live : LiveLoanStable loan base (start.threads reader) start.memory)
+    (peerFrame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable loan pool.memory (threadMemory out pool.memory))
+    (peerRun : Star (ThreadPool.PeerStep p cfg ext reader) start peers) :
+    ∃ finish, Star (ThreadPool.Step p cfg ext) start finish ∧
+      finish.threads reader = target := by
+  have hthread := ThreadPool.peer_prefix_reader_unchanged peerRun
+  have hlive : LiveLoanStable loan base (peers.threads reader) peers.memory := by
+    cases hctrl : start.threads reader with
+    | running ctrl env stack os k =>
+      have initial : LoanStable loan base start.memory := by
+        simpa [LiveLoanStable, hctrl] using live
+      have peerStable := ThreadPool.loan_stable_peer_prefix peerFrame peerRun
+      have stable := loan_stable_trans initial peerStable
+      simpa [LiveLoanStable, hthread, hctrl] using stable
+    | returned v os | ub =>
+      simp [LiveLoanStable, hthread, hctrl]
+  have hprefix := ThreadPool.peer_schedule_to_steps peerRun
+  obtain ⟨last, bodyRun, htarget⟩ :=
+    LoanControlPath.run_in_pool path hthread (by simpa [hthread] using hlive)
+  exact ⟨last, star_append hprefix bodyRun, htarget⟩
+
 private theorem LoanReturn.advance {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {v : Val} {base : Mem} {loan : BlockSet} {thread : ThreadControl} {current : Mem}
     (path : LoanReturn p cfg ext v base loan thread)
@@ -739,6 +919,145 @@ private theorem LiveLoanStable.peer_step {loan : BlockSet} {base before after : 
     have hbase := live b hloan halive
     exact (frame b hloan (by rw [hbase]; exact halive)).trans hbase
   | returned v os | ub => trivial
+
+/-- During a scheduled invocation, the reader is either still on a residual
+source path with its live loan, or it has reached the caller continuation. The
+loan is intentionally discharged at the join: the callee's private stack
+slot may have been freed by the return step. -/
+def LoanPathInvariant {ι : Type} (p : Prog) (cfg : PointerConfig) (ext : ExtHandler)
+    (base : Mem) (loan : BlockSet) (target : ThreadControl) (reader : ι)
+    (pool : ThreadPool ι) : Prop :=
+  pool.threads reader = target ∨
+    ∃ _path : LoanControlPath p cfg ext base loan target (pool.threads reader),
+      LiveLoanStable loan base (pool.threads reader) pool.memory
+
+/-- One arbitrary pool step preserves the residual getter path. A reader step
+is permitted only before the join; this is the exact scope needed to claim
+safety through return without imposing any contract on the caller after it
+resumes. -/
+theorem ThreadPool.loan_path_step {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {base : Mem} {loan : BlockSet} {target : ThreadControl} {reader i : ι}
+    {pool : ThreadPool ι} {out : RunState}
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable loan pool.memory (threadMemory out pool.memory))
+    (inv : LoanPathInvariant p cfg ext base loan target reader pool)
+    (one : Sem.Step p cfg ext ((pool.threads i).resume pool.memory) out)
+    (beforeJoin : pool.threads reader = target → i ≠ reader) :
+    LoanPathInvariant p cfg ext base loan target reader (pool.afterStep i out) := by
+  by_cases sel : i = reader
+  case pos =>
+    subst i
+    rcases inv with joined | ⟨path, live⟩
+    · exact False.elim (beforeJoin joined rfl)
+    · cases hcontrol : pool.threads reader with
+      | running ctrl env stack os k =>
+        rw [hcontrol] at path
+        rw [hcontrol] at one
+        cases path with
+        | done => exact False.elim (beforeJoin hcontrol rfl)
+        | @tick ctrl env stack os k next enabled only preserve rest =>
+          have hstable : LoanStable loan base pool.memory := by
+            simpa [LiveLoanStable, hcontrol] using live
+          have nextEq : ThreadControl.suspend out = next := by
+            apply only pool.memory out hstable
+            simpa [ThreadControl.resume] using one
+          have nextLive : LiveLoanStable loan base next (threadMemory out pool.memory) :=
+            preserve pool.memory out hstable (by simpa [ThreadControl.resume] using one)
+          have afterControl : (pool.afterStep reader out).threads reader = next := by
+            simp [ThreadPool.afterStep, nextEq]
+          have afterPath : LoanControlPath p cfg ext base loan target
+              ((pool.afterStep reader out).threads reader) := by
+            rw [afterControl]
+            exact rest
+          have afterLive : LiveLoanStable loan base
+              ((pool.afterStep reader out).threads reader) (pool.afterStep reader out).memory := by
+            rw [afterControl]
+            change LiveLoanStable loan base next (threadMemory out pool.memory)
+            exact nextLive
+          exact Or.inr ⟨afterPath, afterLive⟩
+        | @exit ctrl env stack os k enabled only =>
+          have hstable : LoanStable loan base pool.memory := by
+            simpa [LiveLoanStable, hcontrol] using live
+          have targetEq : ThreadControl.suspend out = target := by
+            apply only pool.memory out hstable
+            simpa [ThreadControl.resume] using one
+          exact Or.inl (by simp [ThreadPool.afterStep, targetEq])
+      | returned v ros =>
+        rw [hcontrol] at path
+        cases path with
+        | done => exact False.elim (beforeJoin hcontrol rfl)
+      | ub =>
+        rw [hcontrol] at path
+        cases path with
+        | done => exact False.elim (beforeJoin hcontrol rfl)
+  case neg sel =>
+    have sel' : reader ≠ i := Ne.symm sel
+    have hreader : (pool.afterStep i out).threads reader = pool.threads reader := by
+      simp [ThreadPool.afterStep, sel']
+    have hmemory : (pool.afterStep i out).memory = threadMemory out pool.memory := rfl
+    rcases inv with joined | ⟨path, live⟩
+    · exact Or.inl (by rw [hreader]; exact joined)
+    · have hframe := frame pool i out sel one
+      have live' := LiveLoanStable.peer_step live hframe
+      refine Or.inr ⟨?_, ?_⟩
+      · rw [hreader]
+        exact path
+      · rw [hreader, hmemory]
+        exact live'
+
+/-- Universal safety for every finite interleaving of peers and the getter,
+through the actual call join. The guard only forbids scheduling this reader
+again after it has returned into its caller; every interleaving before and
+including the return step is otherwise arbitrary. -/
+theorem ThreadPool.loan_path_scheduled {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {base : Mem} {loan : BlockSet} {target : ThreadControl} {reader : ι}
+    {start finish : ThreadPool ι}
+    (entry : LoanControlPath p cfg ext base loan target (start.threads reader))
+    (initial : LiveLoanStable loan base (start.threads reader) start.memory)
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable loan pool.memory (threadMemory out pool.memory))
+    (beforeJoin : ∀ (pool : ThreadPool ι) (i : ι) (out : RunState),
+      Sem.Step p cfg ext ((pool.threads i).resume pool.memory) out →
+      pool.threads reader = target → i ≠ reader)
+    (run : Star (ThreadPool.Step p cfg ext) start finish) :
+    LoanPathInvariant p cfg ext base loan target reader finish := by
+  refine ThreadPool.prefix_invariant (I := LoanPathInvariant p cfg ext base loan target reader)
+    (Or.inr ⟨entry, initial⟩) ?_ run
+  intro pool i out inv one
+  exact ThreadPool.loan_path_step frame inv one (beforeJoin pool i out one)
+
+/-- No undefined behavior occurs at any prefix of an admitted interleaving up
+to and including the reader's join. -/
+theorem ThreadPool.loan_path_no_ub {ι : Type} [DecidableEq ι]
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {base : Mem} {loan : BlockSet} {target : ThreadControl} {reader : ι}
+    {start finish : ThreadPool ι}
+    (targetNotUb : target ≠ .ub)
+    (entry : LoanControlPath p cfg ext base loan target (start.threads reader))
+    (initial : LiveLoanStable loan base (start.threads reader) start.memory)
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p cfg ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable loan pool.memory (threadMemory out pool.memory))
+    (beforeJoin : ∀ (pool : ThreadPool ι) (i : ι) (out : RunState),
+      Sem.Step p cfg ext ((pool.threads i).resume pool.memory) out →
+      pool.threads reader = target → i ≠ reader)
+    (run : Star (ThreadPool.Step p cfg ext) start finish) :
+    finish.threads reader ≠ .ub := by
+  have inv := ThreadPool.loan_path_scheduled entry initial frame beforeJoin run
+  rcases inv with joined | ⟨path, _⟩
+  · intro h
+    exact targetNotUb (joined.symm.trans h)
+  · intro h
+    rw [h] at path
+    cases path with
+    | done => exact targetNotUb rfl
 
 /-- Schedule any finite number of peers around a `LoanReturn` path.  Peers must
 frame the reader's explicit loan; target steps use the path's source-level
@@ -948,3 +1267,285 @@ theorem ThreadPool.counter_getter_observations_stable {ι : Type} [DecidableEq �
     (off := 0) (ty := Libpsl.Contract.ctxTy) countField hctx
   have hglobalRead := readVal_eq_of_block_eq p.tags 0 (.int .i32) hglobal
   exact ⟨hdafsa, hcount, hglobalRead⟩
+
+private def suffixCountNullPslTy : CTy :=
+  .ptr (.const_ (.typedef "psl_ctx_t" (.structTy "psl_ctx_st")))
+
+private def suffixCountNullNegOne : CExpr := .unary .neg (.lit 1)
+
+private def suffixCountNullElse : CStmt :=
+  .returnStmt (some suffixCountNullNegOne)
+
+private def suffixCountLoadedNullElse : CStmt :=
+  .returnStmt (some (.cond (.arrow (.var "psl") "dafsa") suffixCountNullNegOne
+    (.arrow (.var "psl") "nsuffixes")))
+
+private def suffixCountNullInnerIf : CStmt :=
+  .ifStmt (.var "psl") suffixCountLoadedNullElse (some suffixCountNullElse)
+
+private def suffixCountNullOuterIf : CStmt :=
+  .ifStmt (.binary .eq (.var "psl") (.addrOf (.var "builtin_psl")))
+    (.returnStmt (some (.var "_psl_nsuffixes"))) (some suffixCountNullInnerIf)
+
+private def suffixCountNullOuterCtx : ExprCtx :=
+  .branch (.returnStmt (some (.var "_psl_nsuffixes"))) suffixCountNullInnerIf
+
+private def suffixCountNullBody : CStmt := pslTU_fn_psl_suffix_count.body
+
+private def suffixCountNullRetMinusOne : ExprState :=
+  .ret (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) []
+
+/-- Exact source path for `psl_suffix_count(NULL)`. The reader loads its real
+callee parameter slot twice, compares null with the address of `builtin_psl`,
+takes the false branch, evaluates the signed `-1` return, and unwinds the
+actual call frame. The exit discharges the slot loan only after `freeStack` has
+removed it and returns control to the caller's continuation. -/
+theorem pslSuffixCount_null_body_path (p : Prog) {ext : ExtHandler}
+    {b : BlockId} {m : Mem} {env : Env} {os : OSState}
+    {re : Env} {rb : List BlockId} {callFs : List ExprFrame}
+    {callCtx : ExprCtx} {callerK : Cont} {gb : BlockId} {gty : CTy}
+    (hpsl : env.lookup "psl" = some (b, suffixCountNullPslTy))
+    (hglobal : env.lookup "builtin_psl" = some (gb, gty))
+    (hblock : m.blocks b ≠ none)
+    (hread : Sem.readVal p.tags m b 0 suffixCountNullPslTy = some .null) :
+    LoanControlPath p strictPointerConfig ext m (fun x => x = b)
+      (.running (.expr (.ret (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) callFs)
+        callCtx []) re rb os callerK)
+      (.running (.stmt suffixCountNullBody) env [b] os
+        (.callFrame re rb (.int .i32) suffixCountNullBody callFs callCtx callerK)) := by
+  let kcall : Cont := .callFrame re rb (.int .i32) suffixCountNullBody callFs callCtx callerK
+  let kbody : Cont := .blockEnd env [b] kcall
+  let target : ThreadControl :=
+    .running (.expr (.ret (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) callFs)
+      callCtx []) re rb os callerK
+  have stableRead : ∀ current, LoanStable (fun x => x = b) m current →
+      Sem.readVal p.tags current b 0 suffixCountNullPslTy = some .null := by
+    intro current stable
+    have same := (stable b rfl hblock).symm
+    calc
+      Sem.readVal p.tags current b 0 suffixCountNullPslTy =
+          Sem.readVal p.tags m b 0 suffixCountNullPslTy :=
+        (readVal_eq_of_block_eq p.tags 0 suffixCountNullPslTy same).symm
+      _ = some .null := hread
+  have path : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+      (.running (.stmt suffixCountNullBody) env [b] os kcall) := by
+    have p17 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr suffixCountNullRetMinusOne .returnVal []) env [] os kbody) := by
+      exact LoanControlPath.det_exit (target := target) (det := by
+        intro current stable
+        refine ⟨.running
+          (.expr (.ret (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) callFs) callCtx [])
+          re rb (current.freeStack [b]) os callerK, ?_, ?_⟩
+        · change Sem.stepDet p strictPointerConfig
+            (.running (.expr (.ret (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) [])
+              .returnVal []) env [] current os
+              (.blockEnd env [b] (.callFrame re rb (.int .i32) suffixCountNullBody
+                callFs callCtx callerK))) = _
+          rfl
+        · rfl)
+    have p16 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.ret (.rval (.int .i32 1) (.int .i32)) [.unaryF .neg])
+          .returnVal []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p17
+    have p15 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.eval .rval (.lit 1) [.unaryF .neg]) .returnVal []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p16
+    have p14 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.eval .rval suffixCountNullNegOne []) .returnVal []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p15
+    have p13 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.stmt suffixCountNullElse) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p14
+    have p12 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.ret (.rval .null suffixCountNullPslTy) [])
+          (.branch suffixCountLoadedNullElse suffixCountNullElse) []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p13
+    have p11 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.eval .rval (.var "psl") [])
+          (.branch suffixCountLoadedNullElse suffixCountNullElse) []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target) (det := by
+        intro current stable
+        have read := stableRead current stable
+        have core := stepExprPure_null_ptr_var p strictPointerConfig env current "psl" []
+          hpsl rfl rfl read
+        have det : Sem.stepDet p strictPointerConfig
+            (.running (.expr (.eval .rval (.var "psl") [])
+              (.branch suffixCountLoadedNullElse suffixCountNullElse) []) env [] current os kbody) =
+          (Sem.stepExprPure p strictPointerConfig env current [] (.eval .rval (.var "psl") [])).map
+            (fun (es', m', mods') => .next (.running
+              (.expr es' (.branch suffixCountLoadedNullElse suffixCountNullElse) mods')
+              env [] m' os kbody)) := rfl
+        rw [det, core]
+        rfl) p12
+    have p10 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.stmt suffixCountNullInnerIf) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p11
+    have p9 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.ret (.rval (.int .i32 0) (.int .i32)) [])
+          suffixCountNullOuterCtx []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p10
+    have p8 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.ret (.rval (.ptr gb 0) (.ptr gty))
+          [.binRhsF .eq .null suffixCountNullPslTy]) suffixCountNullOuterCtx []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p9
+    have p7 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.ret (.lval gb 0 gty)
+          [.addrOfF, .binRhsF .eq .null suffixCountNullPslTy]) suffixCountNullOuterCtx []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p8
+    have p6 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.eval .lval (.var "builtin_psl")
+          [.addrOfF, .binRhsF .eq .null suffixCountNullPslTy]) suffixCountNullOuterCtx []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target) (det := by
+        intro current stable
+        have det : Sem.stepDet p strictPointerConfig
+            (.running (.expr (.eval .lval (.var "builtin_psl")
+              [.addrOfF, .binRhsF .eq .null suffixCountNullPslTy]) suffixCountNullOuterCtx [])
+              env [] current os kbody) =
+          (Sem.stepExprPure p strictPointerConfig env current []
+            (.eval .lval (.var "builtin_psl")
+              [.addrOfF, .binRhsF .eq .null suffixCountNullPslTy])).map
+            (fun (es', m', mods') => .next
+              (.running (.expr es' suffixCountNullOuterCtx mods') env [] m' os kbody)) := rfl
+        rw [det]
+        simp [Sem.stepExprPure, hglobal]) p7
+    have p5 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.eval .rval (.addrOf (.var "builtin_psl"))
+          [.binRhsF .eq .null suffixCountNullPslTy]) suffixCountNullOuterCtx []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p6
+    have p4 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.ret (.rval .null suffixCountNullPslTy)
+          [.binLhsF .eq (.addrOf (.var "builtin_psl"))]) suffixCountNullOuterCtx []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p5
+    have p3 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.eval .rval (.var "psl")
+          [.binLhsF .eq (.addrOf (.var "builtin_psl"))]) suffixCountNullOuterCtx []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target) (det := by
+        intro current stable
+        have read := stableRead current stable
+        have core := stepExprPure_null_ptr_var p strictPointerConfig env current "psl"
+          [.binLhsF .eq (.addrOf (.var "builtin_psl"))] hpsl rfl rfl read
+        have det : Sem.stepDet p strictPointerConfig
+            (.running (.expr (.eval .rval (.var "psl")
+              [.binLhsF .eq (.addrOf (.var "builtin_psl"))]) suffixCountNullOuterCtx [])
+              env [] current os kbody) =
+          (Sem.stepExprPure p strictPointerConfig env current []
+            (.eval .rval (.var "psl")
+              [.binLhsF .eq (.addrOf (.var "builtin_psl"))])).map
+            (fun (es', m', mods') => .next
+              (.running (.expr es' suffixCountNullOuterCtx mods') env [] m' os kbody)) := rfl
+        rw [det, core]
+        rfl) p4
+    have p2 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.expr (.eval .rval
+          (.binary .eq (.var "psl") (.addrOf (.var "builtin_psl"))) [])
+          suffixCountNullOuterCtx []) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p3
+    have p1 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.stmt suffixCountNullOuterIf) env [] os kbody) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p2
+    have p0 : LoanControlPath p strictPointerConfig ext m (fun x => x = b) target
+        (.running (.stmt suffixCountNullBody) env [b] os kcall) := by
+      exact LoanControlPath.det_tick (target := target)
+        (det := by intro current stable; rfl) p1
+    exact p0
+  simpa [kcall, suffixCountNullBody, suffixCountNullRetMinusOne, target] using path
+
+/-- A cohort may take any finite sequence of disjoint peer steps before the
+actual NULL getter runs. The getter then executes its exact source path, frees
+its private parameter slot, and rejoins the caller with signed `-1`. The only
+peer obligation is preserving that live callee stack block during the prefix. -/
+theorem ThreadPool.pslSuffixCount_null_peer_prefix {ι : Type} [DecidableEq ι]
+    {p : Prog} {ext : ExtHandler} {reader : ι}
+    {start peers : ThreadPool ι} {b gb : BlockId} {env : Env}
+    {os : OSState} {re : Env} {rb : List BlockId}
+    {callFs : List ExprFrame} {callCtx : ExprCtx} {callerK : Cont} {gty : CTy}
+    (bodyControl : start.threads reader =
+      .running (.stmt suffixCountNullBody) env [b] os
+        (.callFrame re rb (.int .i32) suffixCountNullBody callFs callCtx callerK))
+    (pslBinding : env.lookup "psl" = some (b, suffixCountNullPslTy))
+    (builtinBinding : env.lookup "builtin_psl" = some (gb, gty))
+    (nullSlot : Sem.readVal p.tags start.memory b 0 suffixCountNullPslTy = some .null)
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p strictPointerConfig ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable (fun x => x = b) pool.memory (threadMemory out pool.memory))
+    (peerRun : Star (ThreadPool.PeerStep p strictPointerConfig ext reader) start peers) :
+    ∃ finish, Star (ThreadPool.Step p strictPointerConfig ext) start finish ∧
+      finish.threads reader =
+        .running (.expr (.ret
+          (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) callFs) callCtx [])
+          re rb os callerK := by
+  have hblock : start.memory.blocks b ≠ none :=
+    readVal_null_ptr_implies_live rfl nullSlot
+  have path := pslSuffixCount_null_body_path p (ext := ext) (os := os)
+    (re := re) (rb := rb) (callFs := callFs) (callCtx := callCtx)
+    (callerK := callerK) (gb := gb) (gty := gty)
+    pslBinding builtinBinding hblock nullSlot
+  have live : LiveLoanStable (fun x => x = b) start.memory (start.threads reader) start.memory := by
+    rw [bodyControl]
+    exact fun _ _ _ => rfl
+  have hpath : LoanControlPath p strictPointerConfig ext start.memory (fun x => x = b)
+      (.running (.expr (.ret
+        (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) callFs) callCtx [])
+        re rb os callerK) (start.threads reader) := by
+    rw [bodyControl]
+    exact path
+  exact ThreadPool.peer_prefix_then_loan_control_path hpath live frame peerRun
+
+/-- Every finite interleaving of the actual NULL getter is free of reader UB
+through its caller join. Unlike `pslSuffixCount_null_peer_prefix`, reader
+steps may be interspersed with arbitrary peer steps. After the join, the
+caller is outside this getter proof, so the schedule guard forbids selecting
+the reader again. -/
+theorem ThreadPool.pslSuffixCount_null_interleaved_no_ub {ι : Type} [DecidableEq ι]
+    {p : Prog} {ext : ExtHandler} {reader : ι}
+    {start finish : ThreadPool ι} {b gb : BlockId} {env : Env}
+    {os : OSState} {re : Env} {rb : List BlockId}
+    {callFs : List ExprFrame} {callCtx : ExprCtx} {callerK : Cont} {gty : CTy}
+    (bodyControl : start.threads reader =
+      .running (.stmt suffixCountNullBody) env [b] os
+        (.callFrame re rb (.int .i32) suffixCountNullBody callFs callCtx callerK))
+    (pslBinding : env.lookup "psl" = some (b, suffixCountNullPslTy))
+    (builtinBinding : env.lookup "builtin_psl" = some (gb, gty))
+    (nullSlot : Sem.readVal p.tags start.memory b 0 suffixCountNullPslTy = some .null)
+    (frame : ∀ (pool : ThreadPool ι) (peer : ι) (out : RunState),
+      peer ≠ reader →
+      Sem.Step p strictPointerConfig ext ((pool.threads peer).resume pool.memory) out →
+      LoanStable (fun x => x = b) pool.memory (threadMemory out pool.memory))
+    (beforeJoin : ∀ (pool : ThreadPool ι) (i : ι) (out : RunState),
+      Sem.Step p strictPointerConfig ext ((pool.threads i).resume pool.memory) out →
+      pool.threads reader =
+        .running (.expr (.ret
+          (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) callFs) callCtx [])
+          re rb os callerK → i ≠ reader)
+    (run : Star (ThreadPool.Step p strictPointerConfig ext) start finish) :
+    finish.threads reader ≠ .ub := by
+  have hblock : start.memory.blocks b ≠ none :=
+    readVal_null_ptr_implies_live rfl nullSlot
+  have path := pslSuffixCount_null_body_path p (ext := ext) (os := os)
+    (re := re) (rb := rb) (callFs := callFs) (callCtx := callCtx)
+    (callerK := callerK) (gb := gb) (gty := gty)
+    pslBinding builtinBinding hblock nullSlot
+  have live : LiveLoanStable (fun x => x = b) start.memory (start.threads reader) start.memory := by
+    rw [bodyControl]
+    exact fun _ _ _ => rfl
+  have hpath : LoanControlPath p strictPointerConfig ext start.memory (fun x => x = b)
+      (.running (.expr (.ret
+        (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) callFs) callCtx [])
+        re rb os callerK) (start.threads reader) := by
+    rw [bodyControl]
+    exact path
+  exact ThreadPool.loan_path_no_ub (by simp) hpath live frame beforeJoin run
