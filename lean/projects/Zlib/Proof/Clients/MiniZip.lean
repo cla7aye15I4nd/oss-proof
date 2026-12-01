@@ -57,22 +57,27 @@ private theorem portableInitSuccess {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {
       DeflateStateInvLazy prog.tags gEnv m' (.ptr b off) dw ∧
       StreamAccumulatorsInit prog.tags m' (.ptr b off) ∧
       DeflateRestSlack prog.tags m' dw ∧
+      (∀ fld, fld ∈ (["next_in", "avail_in", "next_out", "avail_out"] : List String) →
+        readField? prog.tags m' (.ptr b off) "z_stream_s" fld =
+          readField? prog.tags m (.ptr b off) "z_stream_s" fld) ∧
+      PreservesOutsideRange m m' b off 112 ∧
+      LibGlobalsOk prog gEnv m0 os0 m' os' ∧
       (∀ b ∈ dw.ownedList, (m.blocks b).isNone = true) := by
   have more := post.2 (.ptr b off) r rfl rfl
-  rcases post.1.1 with ⟨_, _, strm, lev, meth, w, mem, st, sz, vp, rv, hargs, hret, _, hresult⟩
+  rcases post.1.1 with ⟨_, hglobals, strm, lev, meth, w, mem, st, sz, vp, rv, hargs, hret, _, hresult⟩
   have hp : strm = .ptr b off := by
     have h := congrArg List.head? hargs
     simpa using h.symm
   subst strm
   have hr : rv = r := by cases hret; rfl
   subst rv
-  rcases hresult with ⟨_, sb, soff, dw, heq, hnot, hfresh, _, hinv, hacc, _⟩ | hfail
+  rcases hresult with ⟨_, sb, soff, dw, heq, hnot, hfresh, _, hinv, hacc, _, _, hfields, _, hpres, _⟩ | hfail
   · cases heq
     rcases more with ⟨_, sb', soff', dw', heq', _, _, hinv', _, slack⟩ | bad
     · cases heq'
       have e := deflateStateInv_unique_de hinv hinv'
       subst dw'
-      exact ⟨dw, hnot, hinv, hinv.toLazy, hacc, slack, hfresh⟩
+      exact ⟨dw, hnot, hinv, hinv.toLazy, hacc, slack, hfields, hpres, hglobals, hfresh⟩
     · exact False.elim (bad.1 success)
   · exact False.elim (hfail.1 success)
 
@@ -90,12 +95,17 @@ theorem writerInitWitness {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSSt
     (free : readField? prog.tags m (.ptr writer 120) "z_stream_s" "zfree" = some .null)
     (version : m.strlenAt vb versionOff = some versionLen) :
     WPTerm prog zlibPointerConfig (zlibExt userExt)
-      (fun rv m' _ => ∀ r, rv = .int .i32 r → r.toInt = 0 →
+      (fun rv m' os' => ∀ r, rv = .int .i32 r → r.toInt = 0 →
         ∃ dw : DeflateWitness, writer ∉ dw.ownedList ∧
           DeflateStateInv prog.tags gEnv m' (.ptr writer 120) dw ∧
           DeflateStateInvLazy prog.tags gEnv m' (.ptr writer 120) dw ∧
           StreamAccumulatorsInit prog.tags m' (.ptr writer 120) ∧
           DeflateRestSlack prog.tags m' dw ∧
+          (∀ fld, fld ∈ (["next_in", "avail_in", "next_out", "avail_out"] : List String) →
+            readField? prog.tags m' (.ptr writer 120) "z_stream_s" fld =
+              readField? prog.tags m (.ptr writer 120) "z_stream_s" fld) ∧
+          PreservesOutsideRange m m' writer 120 112 ∧
+          LibGlobalsOk prog gEnv m0 os0 m' os' ∧
           (∀ b ∈ dw.ownedList, (m.blocks b).isNone = true))
       (callEntryState deflateTU_fn_deflateInit2_ m os
         [.ptr writer 120, .int .i32 level, .int .i32 8, .int .i32 window, .int .i32 memLevel,
