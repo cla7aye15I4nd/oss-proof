@@ -40,8 +40,11 @@ import Libpsl.Proof.Loader.DuplicateArm
 import Libpsl.Proof.Loader.PublishedVector
 import Libpsl.Proof.Loader.Dafsa
 import Libpsl.Proof.Handles.FreeContext
+import Libpsl.Proof.Handles.FreeApi
 import Libpsl.Proof.InitWitness
 import Libpsl.Proof.Loader.KeepArm
 import Libpsl.Proof.Queries.VectorFind
+import Libpsl.Proof.Psl.LibcFnValid
+import Libpsl.Proof.Psl.Utf8LowerApi
 
 /-! Kernel replay root for the checked parts of the configured libpsl archive. -/

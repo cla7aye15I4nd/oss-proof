@@ -319,4 +319,104 @@ theorem apiCallSafe_of_restrict_errno_table
   obtain ⟨hos, hretPost, hframe⟩ := hres_r ret m' os' hstar_r
   exact ⟨hos.trans herrno, hpost ret m' hretPost, hframe⟩
 
+/-- Restricted + errno-pinned `TableValid` lifts to `ApiCallSafeAt` for contracts whose
+`modSet` already permits fresh allocations (`∀ b, m.blocks b = none → allowed b`, e.g.
+`fresh_errno()` and `ptr_fresh_errno(p)`). No `ExtNewBlocksOkOn` side condition is needed
+because `FramePreserved`'s fresh-block clause is vacuous. -/
+theorem apiCallSafe_of_restrict_errno_fresh_table
+    {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
+    {ext : ExtHandler} {view : Libpsl.Contract.ApiView}
+    {c : FnContract Libpsl.Contract.ApiView} {Γ : SpecTable} {S : FnSpec} {G : PMem}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
+    (extSyms : List String)
+    (hΓ : ∀ obs Q, obs ∉ extSyms →
+      prog.fns obs = none →
+      ∀ n, TableValid prog strictPointerConfig
+        (withObserver (restrictExtErrno ext extSyms view.errnoBlock) obs Q) G Γ n)
+    (hf : Γ c.fnName = some S)
+    (hproto : prog.fnProtos c.fnName = some (S.retTy, S.paramTys, S.variadic))
+    (hnonva : S.variadic = false)
+    (hptys : c.paramTys = S.paramTys)
+    (hparamKind : ∀ ty ∈ S.paramTys, match ty.unqual with
+      | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ | .vaList | .void => True
+      | _ => False)
+    (hOS_ext : ∀ sym ∈ extSyms, ∀ args' m1 o1 rv m2 o2,
+      ext sym args' m1 o1 (.ok rv m2 o2) → o2.errnoBlk = o1.errnoBlk)
+    (hprep : ∀ (os : OSState) (args : List Val), os.errnoBlk = view.errnoBlock →
+      c.pre prog.tags (fun _ => False) view m args → ArgsWellTyped c.paramTys args →
+      (∀ b, m.blocks b = none → c.modSet prog.tags (fun _ => False) view m args b) ∧
+      ∃ (g : S.ghost) (h : PMem),
+        S.pre g args h ∧
+        (∀ b blk, h b = some blk → m.blocks b = some blk ∧
+          c.modSet prog.tags (fun _ => False) view m args b) ∧
+        S.ro g args (frameOutside m (c.modSet prog.tags (fun _ => False) view m args)) ∧
+        (∀ b blk, G b = some blk → m.blocks b = some blk ∧
+          ¬ c.modSet prog.tags (fun _ => False) view m args b) ∧
+        (∀ rv h' m', S.post g args rv h' →
+          S.retTy.isVoid = true ∨ ∃ cv, castVal m' S.retTy rv = some cv) ∧
+        (∀ ret m', RetPost S g args (frameOutside m (c.modSet prog.tags (fun _ => False) view m args)) ret m' →
+          c.post prog.tags (fun _ => False) view m args ret m' view)) :
+    ApiCallSafeAt prog gEnv ext view m c := by
+  obtain ⟨defs, hundef⟩ := initProg_fin_fns init
+  let reserved := defs ++ extSyms
+  have hundefR : ∀ obs, obs ∉ reserved → prog.fns obs = none :=
+    fun obs hnr => hundef obs (fun hm => hnr (List.mem_append_left _ hm))
+  have hΓR : ∀ obs Q, obs ∉ reserved → ∀ n,
+      TableValid prog strictPointerConfig
+        (withObserver (restrictExtErrno ext extSyms view.errnoBlock) obs Q) G Γ n :=
+    fun obs Q hnr => hΓ obs Q (fun hm => hnr (List.mem_append_right _ hm)) (hundefR obs hnr)
+  intro os args s0 herrno hpre htyped hcs
+  have htyped' : ArgsWellTyped S.paramTys args := by simpa [hptys] using htyped
+  have hco : coerceCallArgs m S.paramTys S.variadic (args.map (·, .void)) = some args := by
+    rw [hnonva]
+    exact coerceCallArgs_of_valHasCTy m htyped'.1 hparamKind htyped'.2
+  obtain ⟨hFresh, g, h, hSpre, hdom, hro, hG, hret, hpost⟩ := hprep os args herrno hpre htyped
+  let allowed := c.modSet prog.tags (fun _ => False) view m args
+  let F := frameOutside m allowed
+  have hH : Holds m h F := by
+    refine ⟨?_, ?_⟩
+    · intro b
+      by_cases ha : allowed b
+      · exact .inr (by simp [F, frameOutside, ha])
+      · left
+        cases hb : h b with
+        | none => rfl
+        | some blk => exact absurd (hdom b blk hb).2 ha
+    · intro b blk hmem
+      rcases hmem with hl | hr
+      · exact (hdom b blk hl).1
+      · simp only [F, frameOutside] at hr
+        split at hr
+        · cases hr
+        · exact hr
+  have hGSub : PMem.Sub G F := by
+    intro b blk hGb
+    obtain ⟨hmb, hnot⟩ := hG b blk hGb
+    simp only [F, frameOutside, allowed, hnot, ↓reduceIte]
+    exact hmb
+  have hd := stepDet_of_callState (cfg := strictPointerConfig) hproto hcs
+  obtain ⟨hsafe_r, hres_r⟩ := tableValid_adequacy
+    (cfg := strictPointerConfig) (ext := restrictExtErrno ext extSyms view.errnoBlock)
+    (G := G) (Γ := Γ) (f := c.fnName) (S := S)
+    reserved hundefR hΓR hf hd rfl hco hSpre hro hH hGSub hret
+  have hos0 : ∀ o, runStateOS? s0 = some o → o.errnoBlk = view.errnoBlock := by
+    have hEq := stepDet_preserves_runStateOS hd
+    intro o ho
+    rw [← hEq] at ho
+    cases ho
+    exact herrno
+  refine ⟨fun s' hstar => hsafe_r s' (star_restrictExtErrno_of_safe hOS_ext hsafe_r hos0 hstar).1,
+    fun ret m' os' hstar => ?_⟩
+  obtain ⟨hstar_r, hos'⟩ := star_restrictExtErrno_of_safe hOS_ext hsafe_r hos0 hstar
+  have hretPost := hres_r ret m' os' hstar_r
+  refine ⟨hos' os' rfl, hpost ret m' hretPost, ?_, ?_⟩
+  · intro b hsome hnot
+    obtain ⟨blk, hmb⟩ := Option.isSome_iff_exists.mp hsome
+    obtain ⟨_, h', _, hH', _⟩ := hretPost
+    have hFb : F b = some blk := by simp only [F, frameOutside, allowed, hnot, ↓reduceIte, hmb]
+    rw [hH'.2 b blk (.inr hFb), hmb]
+  · intro b _ hnone _ hnot
+    exact absurd (hFresh b hnone) hnot
+
 end Libpsl.Proof.Psl
