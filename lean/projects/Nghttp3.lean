@@ -5,12 +5,13 @@ import Nghttp3.Code.lib.«nghttp3_vec.c»
 import Nghttp3.Code.lib.«nghttp3_mem.c»
 import Nghttp3.Code.lib.«nghttp3_buf.c»
 import Nghttp3.Code.lib.«nghttp3_range.c»
+import Nghttp3.Code.lib.«nghttp3_opl.c»
 
 namespace Nghttp3
 
 def allFiles : List C99.TU :=
   [Version.versionABI, Version.versionTU, Debug.debugTU, Err.errTU, Vec.vecTU, Mem.memTU, Buf.bufTU,
-   Range.rangeABI, Range.rangeTU]
+   Range.rangeABI, Range.rangeTU, Opl.oplABI, Opl.oplTU]
 def allContracts : List (C99.FnContract Unit) :=
   Version.versionTUContracts ++ Debug.debugTUContracts ++ Err.errTUContracts ++ Vec.vecTUContracts ++
     Mem.memTUContracts ++ Buf.bufTUContracts
