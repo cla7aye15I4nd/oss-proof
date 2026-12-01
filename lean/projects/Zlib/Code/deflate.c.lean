@@ -470,8 +470,8 @@ c_fn int ZEXPORT deflateSetHeader(z_streamp strm, gz_headerp head)
 
 c_fn int ZEXPORT deflatePending(z_streamp strm, unsigned *pending, int *bits)
   requires stream_alive(strm, STREAM_DEFLATE);
-  requires valid_or_null(pending) && disjoint_owned(pending) && separated(pending, strm);
-  requires valid_or_null(bits) && disjoint_owned(bits) && separated(bits, strm);
+  requires valid_or_null(pending) && disjoint_owned(pending) && separated_cells(pending, strm);
+  requires valid_or_null(bits) && disjoint_owned(bits) && separated_cells(bits, strm);
   modifies pending, bits;
   ensures  view' == view;
 {
