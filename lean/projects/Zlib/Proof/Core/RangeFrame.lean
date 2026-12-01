@@ -4,6 +4,25 @@ import Zlib.Proof.Core.AutoHelpers
 namespace Zlib.Proof
 open C99 Machine C99.Proof VCGen Zlib.Spec
 
+/-- A typed stream object establishes the permanent arithmetic range of its pointer.
+This fact can be carried through later client edits without requiring the idle object
+to stay writable in every intermediate memory. -/
+theorem streamOffsetValid_of_typedCell {tags : TypeEnv} {m : Mem}
+    {b : BlockId} {off : Int64}
+    (hcell : TypedCell tags m (.ptr b off) (.structTy "z_stream_s"))
+    (hlayout : StructLayoutOK tags zStreamSchema) :
+    0 ≤ off.toInt ∧ off.toInt + zStreamSchema.size < 2 ^ 63 := by
+  rcases hcell with ⟨_, _, blk, heq, _, _, hin, _⟩
+  cases heq
+  have hsz : sizeofTy tags (.structTy "z_stream_s") = zStreamSchema.size := hlayout.sizeEq
+  rw [hsz] at hin
+  obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
+  have hlim := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlim
+  constructor
+  · exact hlo
+  · omega
+
 /-- Preserve a second stream in the same caller allocation when a write changes only a
 separate byte range. Internal heap blocks and read-only globals remain stable. -/
 theorem StreamStateInvAt.rangeFrame {tags : TypeEnv} {gEnv : Env} {m m' : Mem}
