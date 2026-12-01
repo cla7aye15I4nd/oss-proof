@@ -8,7 +8,8 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | --- | --- |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
 | [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** One file (`lookup_string_in_fixed_set.c`) translated, byte-identical, statement written |
-| [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
+| [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions under their contracts |
+| [zlib contrib](lean/projects/Zlib/Clients.lean) | translated: x86-64 Linux release C sources for MiniZip, blast, infback9 and puff, including their C clients |
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 

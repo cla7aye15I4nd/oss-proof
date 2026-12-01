@@ -437,7 +437,31 @@ EOF
     done
   fi
   echo "$work/report.json"
-  [ "$arch_eq" = "true" ]
+  [ "$arch_eq" = "true" ] || return 1
+  if [ "$pinned" = 1 ] && [ -z "$lean_dir" ]; then
+    run_lean_exe zlib emit-clients "$work/clients"
+    run_lean_exe zlib client-functions > "$work/client-functions.tsv"
+    python3 "$ROOT/scripts/check-zlib-contrib.py" "$UPSTREAM/zlib" "$work/clients" \
+      "$work/client-functions.tsv" "$work/contrib-objects" --cc "$cc_cmd" --std "$clang_std"
+  fi
+}
+
+# Export the complete example and client trees from the patched pin. Keep source, headers,
+# build descriptions, notices and test data together, including the non-C Linux bindings.
+client_reference() {
+  stage=$1
+  dest=$2
+  mkdir -p "$dest"
+  (
+    cd "$stage"
+    git ls-files --cached --others --exclude-standard -- examples test contrib | awk '
+      /^contrib\/(crc32vx|dotzlib|nuget|testzlib|vstudio|zlib1-dll)\// { next }
+      /^contrib\/minizip\/iowin32\.[ch]$/ { next }
+      { print }
+    ' > "$dest/client-files"
+    tar -cf "$dest/pinned-clients.tar" -T "$dest/client-files"
+  )
+  tar -xf "$dest/pinned-clients.tar" -C "$dest"
 }
 
 # Build the pinned MiniZip clients against the archive compiled from the Lean translation.
@@ -445,9 +469,7 @@ run_zlib_clients() {
   mkdir -p "$BUILD"
   work=$(mktemp -d "$BUILD/zlib-clients-XXXXXX")
   stage=$(fetch_upstream zlib)
-  commit=$(upstream zlib commit)
-  git -C "$stage" archive --output="$work/clients.tar" "$commit" contrib/minizip
-  tar -xf "$work/clients.tar" -C "$work"
+  client_reference "$stage" "$work"
   cp "$stage/zlib.h" "$stage/zconf.h" "$work/"
   run_lean_exe zlib emit "$work/emitted"
   cc_cmd=${CC:-$(default_clang)}
@@ -460,8 +482,17 @@ run_zlib_clients() {
   $cc_cmd -std=c99 -Wall -Wextra -Werror -I"$work/emitted" \
     "$work/clients/segmented-header.c" "$work/libz.a" -o "$work/segmented-header"
   "$work/segmented-header"
-  # The upstream CLI test compiles zip, unzip, ioapi and both clients. mztools is part of the Unix library.
-  make -s -C "$work/contrib/minizip" CC="$cc_cmd" mztools.o test
+  # The translated MiniZip units use the pinned x86-64 glibc layout.
+  if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] && getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
+    cp "$work"/clients/contrib/minizip/*.c "$work/contrib/minizip/"
+  fi
+  (
+    cd "$work/contrib/minizip"
+    # The source includes iowin32.h only on Win32. Build both CLI objects for the active target.
+    $cc_cmd $flags -I../.. -c miniunz.c
+    $cc_cmd $flags -I../.. -c minizip.c
+    make -s -o miniunz.o -o minizip.o CC="$cc_cmd" CFLAGS="$flags" mztools.o test
+  )
 }
 
 # Independent check of the final theorem and everything it depends on with con-leche

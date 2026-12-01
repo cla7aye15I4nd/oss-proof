@@ -1,7 +1,7 @@
 import C99.Tool
 import Zlib
 import Zlib.Safety
-import Zlib.Code.examples.«segmented-header.c»
+import Zlib.Clients
 
 /-!
 # zlib's entry in the command-line tool (`Zlib.Tool`)
@@ -132,7 +132,9 @@ def project : Project where
     statementFiles := ["lean/projects/Zlib/Contract.lean", "lean/projects/Zlib/Safety.lean"]
     statementModules := [`Zlib.Safety]
     maxStatementLoc := 400
-    codeFiles := ["lean/projects/Zlib.lean"] ++ [
+    codeFiles := ["lean/projects/Zlib.lean", "lean/projects/Zlib/Clients.lean",
+      "lean/projects/Zlib/Code/examples/segmented-header.c.lean"] ++
+      Zlib.Clients.contrib.map (fun tu => s!"lean/projects/Zlib/Code/{tu.fileName}.lean") ++ [
       "abi.h", "adler32.c", "compress.c", "crc32.c", "crc32.h", "deflate.c", "gzclose.c", "gzlib.c",
       "gzread.c", "gzwrite.c", "infback.c", "inffast.c", "inffixed.h", "inflate.c", "inftrees.c",
       "trees.c", "trees.h", "uncompr.c", "zutil.c"].map (s!"lean/projects/Zlib/Code/{·}.lean")
@@ -144,6 +146,11 @@ end Zlib.Tool
 def main (args : List String) : IO UInt32 := do
   match args with
   | ["emit-clients", dir] =>
-    C99.Tool.emit [Zlib.Examples.SegmentedHeader.sourceTU] ⟨dir⟩
+    C99.Tool.emit Zlib.Clients.allFiles ⟨dir⟩
+    return 0
+  | ["client-functions"] =>
+    for tu in Zlib.Clients.allFiles do
+      for item in tu.items do
+        if let .fnDef fn := item then IO.println s!"{tu.fileName}\t{fn.name}"
     return 0
   | _ => C99.Tool.main Zlib.Tool.project args

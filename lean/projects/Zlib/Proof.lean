@@ -1,4 +1,6 @@
 import Zlib.Proof.Core.Litmus
+import Zlib.Proof.Clients.MiniZip
+import Zlib.Proof.Clients.Contrib
 import Zlib.Proof.Core.ProgLookup
 import Zlib.Proof.Core.ProgLookupAll
 import Zlib.Proof.Core.ProgSpec
