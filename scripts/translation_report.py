@@ -27,6 +27,10 @@ def stable_members(rows, counterpart_rows=None):
             counterpart_ids_by_name[Path(archive_id).name].add(archive_id)
     keys = []
     for row in rows:
+        canonical = (row.get("canonical_key") or "").strip()
+        if canonical:
+            keys.append(f"id:{canonical}")
+            continue
         archive_id = row.get("archive_id", "").strip()
         if archive_id:
             archive = f"id:{archive_id}"

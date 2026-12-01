@@ -36,6 +36,8 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
+import tomllib
 from typing import Any
 
 
@@ -68,9 +70,13 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _tmp_path(path: Path) -> Path:
+    return path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+
+
 def save_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp = _tmp_path(path)
     tmp.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(path)
 
@@ -315,12 +321,41 @@ def build_disambiguated_inventory(
             basename = Path(mem.member_name).name
             candidates = entries.get(basename, [])
             matches = [e for e in candidates if _obj_sha(e[0]) == mem.sha256]
-            # If duplicate identical .o entries exist with the exact same source path, deduplicate by (src, cwd, tuple(argv))
+            # Deduplicate identical compilations (e.g. libtool writing both .libs/foo.o and foo.o)
             if len(matches) > 1:
-                dedup: dict[tuple[str, str, tuple[str, ...]], tuple[Path, str, str, list[str]]] = {}
+                dedup: dict[tuple[Any, ...], tuple[Path, str, str, list[str]]] = {}
                 for e in matches:
-                    dedup[(e[1], e[2], tuple(e[3]))] = e
+                    try:
+                        cc, flags, inp = extract_compiler_args({"file": e[1], "cwd": e[2], "command": e[3]})
+                        sig: tuple[Any, ...] = (e[1], e[2], cc, tuple(flags), inp)
+                    except ValueError:
+                        sig = (e[1], e[2], tuple(e[3]))
+                    dedup[sig] = e
                 matches = list(dedup.values())
+            # If member name carries subdirectories (e.g. `sub/foo.o`), disambiguate by path suffix
+            if len(matches) > 1 and "/" in mem.member_name:
+                suffix = "/" + mem.member_name.lstrip("/")
+                narrowed = [e for e in matches if _normalize_relpath(str(e[0])).endswith(suffix)]
+                if len(narrowed) == 1:
+                    matches = narrowed
+            # If multiple distinct sources produced byte-identical objects (e.g. empty stubs in
+            # different library subdirectories), prefer the strictly closest path to the archive.
+            if len(matches) > 1:
+                arch_parts = arch_res.parent.parts
+
+                def _common_prefix_len(obj_path: Path) -> int:
+                    prefix_len = 0
+                    for a, b in zip(arch_parts, obj_path.parent.parts):
+                        if a != b:
+                            break
+                        prefix_len += 1
+                    return prefix_len
+
+                scored = [(_common_prefix_len(e[0]), e) for e in matches]
+                best_score = max(s for s, _ in scored)
+                best = [e for s, e in scored if s == best_score]
+                if len(best) == 1:
+                    matches = best
 
             if len(matches) != 1:
                 row["issue"] = "ambiguous compile command" if matches else "no matching built object in database"
@@ -542,6 +577,8 @@ def extract_compiler_args(row: dict[str, Any]) -> tuple[str, list[str], str]:
             continue
         elif arg.startswith("-o") and arg.endswith(".o"):
             continue
+        elif arg.startswith("@"):
+            raise ValueError("expand compiler response files in the compilation database")
         elif not arg.startswith("-") and (cwd / arg).resolve() == target_file:
             inputs.append(arg)
         else:
@@ -577,8 +614,13 @@ def compute_preprocessed_sha256(
 
     cc, flags, input_arg = extract_compiler_args(row)
     compiler = cc_override or cc
-    # Remove any flags that conflict with `-E -P`
-    pp_flags = [f for f in flags if f not in {"-S", "-emit-llvm", "-fsyntax-only"}]
+    # Remove flags that conflict with `-E -P` or turn unused codegen-flag warnings into errors
+    pp_flags = [
+        f
+        for f in flags
+        if f not in {"-S", "-emit-llvm", "-fsyntax-only", "-Werror"}
+        and not f.startswith("-Werror=")
+    ]
     cmd = [compiler, "-E", "-P", *pp_flags, input_arg]
     proc = subprocess.run(
         cmd,
@@ -599,12 +641,13 @@ def make_cache_key(
     frontend_rev: str,
     dsl_hash: str,
     engine: str = "frontend",
+    dialect: str = "",
 ) -> str:
-    """Compute canonical content-addressed cache key from `(preprocessed_sha256, frontend_rev, dsl_hash)`."""
-    payload = json.dumps(
-        ["oss-proof-tu-cache-v1", engine, preprocessed_sha256, frontend_rev, dsl_hash],
-        separators=(",", ":"),
-    ).encode("utf-8")
+    """Compute canonical content-addressed cache key from `(preprocessed_sha256, frontend_rev, dsl_hash, dialect)`."""
+    fields = ["oss-proof-tu-cache-v1", engine, preprocessed_sha256, frontend_rev, dsl_hash]
+    if dialect:
+        fields.append(dialect)
+    payload = json.dumps(fields, separators=(",", ":")).encode("utf-8")
     return sha256_bytes(payload)
 
 
@@ -613,13 +656,31 @@ def cache_entry_paths(cache_dir: Path, cache_key: str) -> tuple[Path, Path]:
     return bucket / f"{cache_key}.json", bucket / f"{cache_key}.lean"
 
 
+def cache_extra_dir(cache_dir: Path, cache_key: str) -> Path:
+    return cache_dir / cache_key[:2] / f"{cache_key}.extra"
+
+
 def cache_lookup(cache_dir: Path, cache_key: str) -> dict[str, Any] | None:
     meta_path, lean_path = cache_entry_paths(cache_dir, cache_key)
-    if meta_path.is_file() and lean_path.is_file():
+    if not (meta_path.is_file() and lean_path.is_file()):
+        return None
+    try:
         meta = read_json(meta_path)
-        if meta.get("cache_key") == cache_key:
-            return meta
-    return None
+    except (OSError, json.JSONDecodeError):
+        return None
+    if meta.get("cache_key") != cache_key:
+        return None
+    expected_lean_sha = meta.get("lean_sha256")
+    if expected_lean_sha and sha256_file(lean_path) != expected_lean_sha:
+        return None
+    extra_manifest = meta.get("extra_files")
+    if extra_manifest:
+        extra_root = cache_extra_dir(cache_dir, cache_key)
+        for relname, expected_sha in extra_manifest.items():
+            extra_path = extra_root / relname
+            if not extra_path.is_file() or (expected_sha and sha256_file(extra_path) != expected_sha):
+                return None
+    return meta
 
 
 def cache_store_unit(
@@ -627,24 +688,56 @@ def cache_store_unit(
     cache_key: str,
     lean_source_path: Path,
     metadata: dict[str, Any],
+    extra_files: dict[str, Path] | None = None,
 ) -> Path:
     meta_path, lean_path = cache_entry_paths(cache_dir, cache_key)
     meta_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_lean = lean_path.with_suffix(".lean.tmp")
+    tmp_lean = _tmp_path(lean_path)
     shutil.copyfile(lean_source_path, tmp_lean)
     tmp_lean.replace(lean_path)
-    full_meta = {**metadata, "cache_key": cache_key, "lean_sha256": sha256_file(lean_path)}
+
+    extra_manifest: dict[str, str] = {}
+    if extra_files:
+        extra_root = cache_extra_dir(cache_dir, cache_key)
+        extra_root.mkdir(parents=True, exist_ok=True)
+        for relname, src_path in sorted(extra_files.items()):
+            safe_rel = Path(relname)
+            if safe_rel.is_absolute() or ".." in safe_rel.parts:
+                raise ValueError(f"unsafe extra cache filename: {relname!r}")
+            dest_extra = extra_root / safe_rel
+            dest_extra.parent.mkdir(parents=True, exist_ok=True)
+            tmp_extra = _tmp_path(dest_extra)
+            shutil.copyfile(src_path, tmp_extra)
+            tmp_extra.replace(dest_extra)
+            extra_manifest[relname] = sha256_file(dest_extra)
+
+    full_meta: dict[str, Any] = {**metadata, "cache_key": cache_key, "lean_sha256": sha256_file(lean_path)}
+    if extra_manifest:
+        full_meta["extra_files"] = extra_manifest
     save_json(meta_path, full_meta)
     return meta_path
 
 
-def cache_restore_unit(cache_dir: Path, cache_key: str, dest_lean_path: Path) -> dict[str, Any] | None:
+def cache_restore_unit(
+    cache_dir: Path,
+    cache_key: str,
+    dest_lean_path: Path,
+    extra_dest_dir: Path | None = None,
+) -> dict[str, Any] | None:
     meta = cache_lookup(cache_dir, cache_key)
     if meta is None:
         return None
     _, lean_path = cache_entry_paths(cache_dir, cache_key)
     dest_lean_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(lean_path, dest_lean_path)
+    extra_manifest = meta.get("extra_files")
+    if extra_manifest and extra_dest_dir is not None:
+        extra_root = cache_extra_dir(cache_dir, cache_key)
+        extra_dest_dir.mkdir(parents=True, exist_ok=True)
+        for relname in extra_manifest:
+            dest_extra = extra_dest_dir / relname
+            dest_extra.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(extra_root / relname, dest_extra)
     return meta
 
 
@@ -821,9 +914,109 @@ def cmd_cache_key(args: argparse.Namespace) -> int:
     return 0
 
 
+def compute_c2lean_pin(root: Path = ROOT, cfg: dict[str, Any] | None = None) -> str:
+    """Compute a short deterministic pin hash combining `pins.c2lean` and `pins.c2lean-patch`."""
+    data = cfg if cfg is not None else tomllib.loads((root / "lakefile.toml").read_text(encoding="utf-8"))
+    pins = data["pins"]
+    h = hashlib.sha256()
+    h.update(str(pins["c2lean"]).encode("utf-8"))
+    patch_rel = pins.get("c2lean-patch")
+    if patch_rel:
+        patch_path = root / patch_rel
+        h.update(b"\x00")
+        h.update(patch_path.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def build_workflow_matrix(root: Path = ROOT) -> dict[str, Any]:
+    """Generate deterministic GitHub Actions translation matrix & cache pins from `lakefile.toml`."""
+    cfg = tomllib.loads((root / "lakefile.toml").read_text(encoding="utf-8"))
+    configs = cfg["translation"]
+    upstreams = cfg.get("upstream", {})
+    dsl_hash = compute_dsl_hash(root)
+    c2lean_pin = compute_c2lean_pin(root, cfg=cfg)
+
+    entries: list[dict[str, Any]] = []
+    sharded_projects: list[dict[str, Any]] = []
+
+    for project, spec in sorted(configs.items()):
+        shard_count = int(spec.get("shards", 1))
+        if shard_count < 1:
+            raise ValueError(f"invalid shards={shard_count} for [translation.{project}]")
+        full = bool(spec.get("require-complete", False))
+        packages = list(spec.get("packages", []))
+        minutes = int(spec.get("timeout-minutes", 120))
+
+        up = upstreams.get(project, {})
+        up_h = hashlib.sha256()
+        up_h.update(str(up.get("commit", "")).encode("utf-8"))
+        for helper in spec.get("bootstrap-checkouts", []):
+            up_h.update(b"\x00")
+            up_h.update(str(helper.get("directory", "")).encode("utf-8"))
+            up_h.update(b"=")
+            up_h.update(str(helper.get("commit", "")).encode("utf-8"))
+        if up.get("patch"):
+            patch_p = root / up["patch"]
+            if patch_p.is_file():
+                up_h.update(b"\x00patch=")
+                up_h.update(sha256_file(patch_p).encode("ascii"))
+        upstream_rev = up_h.hexdigest()[:12]
+
+        if shard_count > 1:
+            sharded_projects.append({"project": project, "shards": shard_count, "full": full})
+
+        for shard_index in range(shard_count):
+            if shard_count > 1:
+                label = f"{project} (shard {shard_index}/{shard_count})"
+                artifact_suffix = f"{project}-shard-{shard_index}"
+                metrics_artifact = f"translation-shard-metrics-{project}-shard-{shard_index}"
+            else:
+                label = project
+                artifact_suffix = project
+                metrics_artifact = f"translation-metrics-{project}"
+            entries.append(
+                {
+                    "project": project,
+                    "shard_index": shard_index,
+                    "shard_count": shard_count,
+                    "label": label,
+                    "artifact_suffix": artifact_suffix,
+                    "metrics_artifact": metrics_artifact,
+                    "full": full,
+                    "packages": packages,
+                    "minutes": minutes,
+                    "upstream_rev": upstream_rev,
+                }
+            )
+
+    # Schedule large sharded libraries first so they launch immediately at T=0.
+    entries.sort(key=lambda e: (-e["shard_count"], e["project"], e["shard_index"]))
+    sharded_projects.sort(key=lambda e: (-e["shards"], e["project"]))
+    return {
+        "projects": entries,
+        "sharded_projects": sharded_projects,
+        "c2lean_pin": c2lean_pin,
+        "dsl_hash": dsl_hash,
+    }
+
+
 def cmd_dsl_hash(args: argparse.Namespace) -> int:
     root = args.root.resolve() if args.root else ROOT
     print(compute_dsl_hash(root))
+    return 0
+
+
+def cmd_workflow_matrix(args: argparse.Namespace) -> int:
+    root = args.root.resolve() if args.root else ROOT
+    matrix = build_workflow_matrix(root)
+    if args.github_output:
+        with args.github_output.open("a", encoding="utf-8") as stream:
+            stream.write(f"projects={json.dumps(matrix['projects'])}\n")
+            stream.write(f"sharded_projects={json.dumps(matrix['sharded_projects'])}\n")
+            stream.write(f"c2lean_pin={matrix['c2lean_pin']}\n")
+            stream.write(f"dsl_hash={matrix['dsl_hash']}\n")
+    else:
+        print(json.dumps(matrix, indent=2))
     return 0
 
 
@@ -868,6 +1061,10 @@ def main(argv: list[str] | None = None) -> int:
     p_dh = sub.add_parser("dsl-hash", help="Print deterministic SHA-256 of C99 DSL/AST/EmitC + toolchain")
     p_dh.add_argument("--root", type=Path, help="Repository root (defaults to current repo)")
 
+    p_wm = sub.add_parser("workflow-matrix", help="Emit GitHub Actions sharded translation matrix & cache pins")
+    p_wm.add_argument("--root", type=Path, help="Repository root (defaults to current repo)")
+    p_wm.add_argument("--github-output", type=Path, help="Append key=value lines to GITHUB_OUTPUT file")
+
     args = parser.parse_args(argv)
     if args.command == "inventory":
         return cmd_inventory(args)
@@ -877,6 +1074,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_cache_key(args)
     if args.command == "dsl-hash":
         return cmd_dsl_hash(args)
+    if args.command == "workflow-matrix":
+        return cmd_workflow_matrix(args)
     return 2
 
 
