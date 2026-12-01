@@ -149,7 +149,6 @@ Scanned automatically before proving via [`scripts/ub_audit.py`](../scripts/ub_a
 
 ### C. Open Model Discrepancies
 
-- **[`C99/BitField.lean:23`](../lean/framework/C99/BitField.lean#L22-L23) operator precedence (`shift > 0`):** `value % 2 ^ width <<< shift` currently parses as `value % (2 ^ width <<< shift)` because `<<<` binds tighter than `%` in Lean 4. All existing bit-field writes (`libpsl`'s `utf8` flag at `shift = 0`) are unaffected; a dedicated fix adding parentheses `((value % 2 ^ width) <<< shift)` with `shift > 0` regression tests is tracked as an open TCB fix.
 - **Concurrency DRF boundary:** As noted above, [`C99/Threads.lean`](../lean/framework/C99/Threads.lean) currently establishes interleaving UB-freedom and block preservation rather than byte-footprint C11 Data-Race Freedom (upgrade in progress).
 
 ---
