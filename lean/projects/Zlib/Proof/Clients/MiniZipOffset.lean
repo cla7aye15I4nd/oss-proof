@@ -3,6 +3,7 @@ import Zlib.Code.contrib.minizip.«unzip.c»
 import VCGen.AutoCore
 import VCGen.Call
 import VCGen.StructAt
+import Zlib.Proof.Core.SymHeapBridge
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Zlib.MiniZip.unzip
 set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
@@ -74,8 +75,9 @@ theorem getOffset_vc (prog : Prog) (b : BlockId) (n pos ok count : BitVec IntKin
     vcFn prog cfg (noSpecs cfg ext prog) sourceTU_fn_unzGetOffset64
       (annotateCStmt {} sourceTU_fn_unzGetOffset64.body)
       (fun m _ args => args = [.ptr b 0] ∧ StructAt prog.tags m b 0 schema false (vals n pos ok) ∧ StructAt prog.tags m b 104 giSchema false (giVals count))
-      (fun _ _ _ rv _ _ => rv = .int .u64 (if ok = 0 ∨ (count ≠ 0 ∧ count ≠ 65535 ∧ n = count) then 0 else pos)) := by
+      (fun m os _ rv m' os' => Zlib.Proof.MemBlocksUnchanged m m' ∧ os' = os ∧ rv = .int .u64 (if ok = 0 ∨ (count ≠ 0 ∧ count ≠ 65535 ∧ n = count) then 0 else pos)) := by
   intro m os args hvt hlen hp
+  simp only [Zlib.Proof.MemBlocksUnchanged]
   obtain ⟨rfl, hs, hgi⟩ := hp
   simp only [sourceTU_fn_unzGetOffset64] at hlen hvt
   dsimp only [sourceTU_fn_unzGetOffset64, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
@@ -262,27 +264,32 @@ theorem getOffset_callEntry {prog : Prog} {m : Mem} {os : OSState} {b : BlockId}
     WPTerm prog cfg ext
       (fun rv _ _ => rv = .int .u64 (if ok = 0 ∨ (count ≠ 0 ∧ count ≠ 65535 ∧ n = count) then 0 else pos))
       (callEntryState sourceTU_fn_unzGetOffset64 m os [.ptr b 0]) := by
-  apply vcFn_callState (specs := noSpecs cfg ext prog) (annBody := annotateCStmt {} sourceTU_fn_unzGetOffset64.body)
-    (pre := fun m _ args => args = [.ptr b 0] ∧ StructAt prog.tags m b 0 schema false (vals n pos ok) ∧ StructAt prog.tags m b 104 giSchema false (giVals count))
-    (post := fun _ _ _ rv _ _ => rv = .int .u64 (if ok = 0 ∨ (count ≠ 0 ∧ count ≠ 65535 ∧ n = count) then 0 else pos))
-    (by simpa [sourceTU_fn_unzGetOffset64] using hfn) rfl (erase_annotateCStmt {} _)
-  · intro p hp
-    simp only [sourceTU_fn_unzGetOffset64, List.mem_cons, List.not_mem_nil, or_false] at hp
-    subst p; rfl
-  · right
-    refine ⟨rfl, ?_⟩
-    intro _ _ _ rv _ _ h
-    subst rv
-    exact ⟨_, rfl⟩
-  · intro _ _ _ _ _ _ _ _ _ h
-    exact h
-  · exact getOffset_vc cfg ext prog b n pos ok count
-  · rfl
-  · intro pv hp
-    simp [sourceTU_fn_unzGetOffset64] at hp
-    subst pv
-    exact Or.inr ⟨_, _, rfl⟩
-  · exact ⟨rfl, hs, hgi⟩
+  have hstrong : WPTerm prog cfg ext
+      (fun rv m' os' => Zlib.Proof.MemBlocksUnchanged m m' ∧ os' = os ∧ rv = .int .u64 (if ok = 0 ∨ (count ≠ 0 ∧ count ≠ 65535 ∧ n = count) then 0 else pos))
+      (callEntryState sourceTU_fn_unzGetOffset64 m os [.ptr b 0]) := by
+    apply vcFn_callState (specs := noSpecs cfg ext prog) (annBody := annotateCStmt {} sourceTU_fn_unzGetOffset64.body)
+      (pre := fun m _ args => args = [.ptr b 0] ∧ StructAt prog.tags m b 0 schema false (vals n pos ok) ∧ StructAt prog.tags m b 104 giSchema false (giVals count))
+      (post := fun m os _ rv m' os' => Zlib.Proof.MemBlocksUnchanged m m' ∧ os' = os ∧ rv = .int .u64 (if ok = 0 ∨ (count ≠ 0 ∧ count ≠ 65535 ∧ n = count) then 0 else pos))
+      (by simpa [sourceTU_fn_unzGetOffset64] using hfn) rfl (erase_annotateCStmt {} _)
+    · intro p hp
+      simp only [sourceTU_fn_unzGetOffset64, List.mem_cons, List.not_mem_nil, or_false] at hp
+      subst p; rfl
+    · right
+      refine ⟨rfl, ?_⟩
+      intro _ _ _ rv _ _ h
+      obtain ⟨_, _, rfl⟩ := h
+      exact ⟨_, rfl⟩
+    · intro _ _ _ _ _ _ _ hle hblocks h
+      exact ⟨⟨Nat.le_trans h.1.1 hle, fun b => (hblocks b).trans (h.1.2 b)⟩, h.2⟩
+    · exact getOffset_vc cfg ext prog b n pos ok count
+    · rfl
+    · intro pv hp
+      simp [sourceTU_fn_unzGetOffset64] at hp
+      subst pv
+      exact Or.inr ⟨_, _, rfl⟩
+    · exact ⟨rfl, hs, hgi⟩
+
+  exact WPTerm.mono (fun _ _ _ h => h.2.2) hstrong
 
 /-- The translated public reader API terminates without undefined behavior and
     every returned execution yields the ZIP directory offset specified by its
@@ -462,3 +469,182 @@ theorem linkedGiSchemaOK : StructLayoutOK miniunz.program.tags giSchema := by
 
 
 end Zlib.Proof.Clients.MiniZipOffset
+
+open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Zlib.MiniZip.unzip Zlib.Proof.Clients.MiniZipOffset
+set_option maxRecDepth 100000
+set_option maxHeartbeats 4000000
+namespace Zlib.Proof.Clients.MiniZipUpper
+
+def pre (prog : Prog) (b : BlockId) (n pos ok count : BitVec IntKind.u64.bits) (m : Mem) (_ : OSState) (args : List Val) : Prop :=
+  args = [.ptr b 0] ∧ StructAt prog.tags m b 0 schema false (vals n pos ok) ∧ StructAt prog.tags m b 104 giSchema false (giVals count)
+def expected (n pos ok count : BitVec IntKind.u64.bits) : Val :=
+  .int .u64 (if ok = 0 ∨ (count ≠ 0 ∧ count ≠ 65535 ∧ n = count) then 0 else pos)
+
+noncomputable def getterSpec (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) (b : BlockId)
+    (n pos ok count : BitVec IntKind.u64.bits)
+    (hfn : prog.fns "unzGetOffset64" = some sourceTU_fn_unzGetOffset64) :=
+  Zlib.Proof.FrozenCallSpec.of_vcFn_ro (noSpecs cfg ext prog) sourceTU_fn_unzGetOffset64
+    (annotateCStmt {} sourceTU_fn_unzGetOffset64.body)
+    (pre prog b n pos ok count) (fun _ rv => rv = expected n pos ok count)
+    (by simpa [sourceTU_fn_unzGetOffset64] using hfn) (erase_annotateCStmt {} _)
+    (by intro p hp; simp only [sourceTU_fn_unzGetOffset64, List.mem_cons, List.not_mem_nil, or_false] at hp; subst p; rfl)
+    (Or.inl rfl)
+    (by
+      intro mc m os args bs hslot hp
+      obtain ⟨hargs, hs, hg⟩ := hp
+      exact ⟨hargs, hs.of_regSlotExt hslot.abs_clean hslot.agree, hg.of_regSlotExt hslot.abs_clean hslot.agree⟩)
+    (getOffset_vc cfg ext prog b n pos ok count)
+
+noncomputable def specs (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) (b : BlockId)
+    (n pos ok count : BitVec IntKind.u64.bits)
+    (hfn : prog.fns "unzGetOffset64" = some sourceTU_fn_unzGetOffset64) : SpecEnv prog cfg ext :=
+  fun sym => if sym == "unzGetOffset64" then some (getterSpec prog cfg ext b n pos ok count hfn).spec else none
+
+theorem upper_vc (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) (b : BlockId)
+    (n pos ok count : BitVec IntKind.u64.bits)
+    (hfn : prog.fns "unzGetOffset64" = some sourceTU_fn_unzGetOffset64)
+    (hglobal : (prog.fnStatics "unzGetOffset" ++ prog.globalEnv).lookup "unzGetOffset64" = none)
+    (henum : enumConst? prog.tags "unzGetOffset64" = none)
+    (hproto : prog.fnProtos "unzGetOffset64" = some (sourceTU_fn_unzGetOffset64.retTy, sourceTU_fn_unzGetOffset64.params.map (·.ty), false)) :
+    vcFn prog cfg (specs prog cfg ext b n pos ok count hfn) sourceTU_fn_unzGetOffset
+      (annotateCStmt {} sourceTU_fn_unzGetOffset.body)
+      (pre prog b n pos ok count)
+      (fun _ _ _ rv _ _ => rv = expected n pos ok count) := by
+  intro m os args hvt hlen hp
+  obtain ⟨rfl, hs, hg⟩ := hp
+  dsimp only [sourceTU_fn_unzGetOffset, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
+    fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
+    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  simp only [List.contains_nil, Bool.false_eq_true, ↓reduceIte]
+  vc_unfold
+  vc_unfold
+  vc_unfold
+  vc_unfold
+  vc_unfold
+  simp only [ptrDiffLimit_val]
+  refine ⟨by rw [← sizeofTy_unqual]; simp only [CTy.unqual, sizeofTy_int]; decide, by rw [← alignofTy_unqual]; simp only [CTy.unqual, alignofTy_int]; decide, ?_⟩
+  vc_unfold
+  constructor
+  · intro h; exact (h rfl).elim
+  · intro _
+    rw [hglobal, hproto, henum]
+    vc_unfold
+    simp only [specs, beq_self_eq_true, ↓reduceIte, Option.map]
+    let c := getterSpec prog cfg ext b n pos ok count hfn
+    change _
+    rw [c.sym_eq, c.retTy_eq, c.paramTys_eq, c.variadic_eq]
+    simp only [sourceTU_fn_unzGetOffset64]
+    vc_unfold
+    have hco : coerceCallArgs m [CTy.typedef "unzFile" (CTy.typedef "voidp" CTy.void.ptr)] false [(.ptr b 0, CTy.void.ptr)] = some [.ptr b 0] := by rfl
+    rw [hco, c.pre_eq, c.post_eq]
+    refine ⟨⟨rfl, hs, hg⟩, ?_⟩
+    intro rv m' os' hp
+    obtain ⟨_, _, rfl⟩ := hp
+    vc_unfold
+    unfold expected
+    vc_unfold
+    constructor
+    · exact ⟨_, rfl⟩
+    · intro _ h; subst_vars; rfl
+
+theorem upper_callEntry {prog : Prog} (cfg : PointerConfig) (ext : ExtHandler) {m : Mem} {os : OSState} {b : BlockId}
+    {n pos ok count : BitVec IntKind.u64.bits}
+    (hfn : prog.fns "unzGetOffset64" = some sourceTU_fn_unzGetOffset64)
+    (hupper : prog.fns "unzGetOffset" = some sourceTU_fn_unzGetOffset)
+    (hglobal : (prog.fnStatics "unzGetOffset" ++ prog.globalEnv).lookup "unzGetOffset64" = none)
+    (henum : enumConst? prog.tags "unzGetOffset64" = none)
+    (hproto : prog.fnProtos "unzGetOffset64" = some (sourceTU_fn_unzGetOffset64.retTy, sourceTU_fn_unzGetOffset64.params.map (·.ty), false))
+    (hs : StructAt prog.tags m b 0 schema false (vals n pos ok))
+    (hg : StructAt prog.tags m b 104 giSchema false (giVals count)) :
+    WPTerm prog cfg ext (fun rv _ _ => rv = expected n pos ok count)
+      (callEntryState sourceTU_fn_unzGetOffset m os [.ptr b 0]) := by
+  apply vcFn_callState (specs := specs prog cfg ext b n pos ok count hfn)
+    (annBody := annotateCStmt {} sourceTU_fn_unzGetOffset.body)
+    (pre := pre prog b n pos ok count)
+    (post := fun _ _ _ rv _ _ => rv = expected n pos ok count)
+    (by simpa [sourceTU_fn_unzGetOffset] using hupper) rfl (erase_annotateCStmt {} _)
+  · intro p hp
+    simp only [sourceTU_fn_unzGetOffset, List.mem_cons, List.not_mem_nil, or_false] at hp
+    subst p; rfl
+  · right
+    refine ⟨rfl, ?_⟩
+    intro _ _ _ rv _ _ h
+    subst rv
+    exact ⟨_, rfl⟩
+  · intro _ _ _ _ _ _ _ _ _ h
+    exact h
+  · exact upper_vc prog cfg ext b n pos ok count hfn hglobal henum hproto
+  · rfl
+  · intro pv hp
+    simp [sourceTU_fn_unzGetOffset] at hp
+    subst pv
+    exact Or.inr ⟨_, _, rfl⟩
+  · exact ⟨rfl, hs, hg⟩
+
+theorem upper_null_vc (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) :
+    vcFn prog cfg (noSpecs cfg ext prog) sourceTU_fn_unzGetOffset
+      (annotateCStmt {} sourceTU_fn_unzGetOffset.body)
+      (fun _ _ args => args = [.null]) (fun _ _ _ rv _ _ => rv = .int .u64 0) := by
+  intro m os args hvt hlen hp
+  subst args
+  dsimp only [sourceTU_fn_unzGetOffset, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
+    fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
+    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  simp only [List.contains_nil, Bool.false_eq_true, ↓reduceIte]
+  vc_unfold
+  vc_unfold
+  vc_unfold
+  vc_unfold
+  vc_unfold
+  simp only [ptrDiffLimit_val]
+  refine ⟨by rw [← sizeofTy_unqual]; simp only [CTy.unqual, sizeofTy_int]; decide,
+    by rw [← alignofTy_unqual]; simp only [CTy.unqual, alignofTy_int]; decide, ?_⟩
+  vc_unfold
+  simp
+  intro h; cases h
+
+theorem upper_null_callEntry {prog : Prog} (cfg : PointerConfig) (ext : ExtHandler) {m : Mem} {os : OSState}
+    (hupper : prog.fns "unzGetOffset" = some sourceTU_fn_unzGetOffset) :
+    WPTerm prog cfg ext (fun rv _ _ => rv = .int .u64 0)
+      (callEntryState sourceTU_fn_unzGetOffset m os [.null]) := by
+  apply vcFn_callState (specs := noSpecs cfg ext prog)
+    (annBody := annotateCStmt {} sourceTU_fn_unzGetOffset.body)
+    (pre := fun _ _ args => args = [.null]) (post := fun _ _ _ rv _ _ => rv = .int .u64 0)
+    (by simpa [sourceTU_fn_unzGetOffset] using hupper) rfl (erase_annotateCStmt {} _)
+  · intro p hp
+    simp only [sourceTU_fn_unzGetOffset, List.mem_cons, List.not_mem_nil, or_false] at hp
+    subst p; rfl
+  · right
+    refine ⟨rfl, ?_⟩
+    intro _ _ _ rv _ _ h
+    subst rv
+    exact ⟨_, rfl⟩
+  · intro _ _ _ _ _ _ _ _ _ h
+    exact h
+  · exact upper_null_vc prog cfg ext
+  · rfl
+  · intro pv hp
+    simp [sourceTU_fn_unzGetOffset] at hp
+    subst pv
+    exact Or.inl rfl
+  · rfl
+private def standalone : Prog := progOfTUs [sourceTU]
+private theorem standalone_getter : standalone.fns "unzGetOffset64" = some sourceTU_fn_unzGetOffset64 := by cbv
+private theorem standalone_upper : standalone.fns "unzGetOffset" = some sourceTU_fn_unzGetOffset := by cbv
+private theorem standalone_global : (standalone.fnStatics "unzGetOffset" ++ standalone.globalEnv).lookup "unzGetOffset64" = none := by cbv
+private theorem standalone_enum : enumConst? standalone.tags "unzGetOffset64" = none := by cbv
+private theorem standalone_proto : standalone.fnProtos "unzGetOffset64" = some (sourceTU_fn_unzGetOffset64.retTy, sourceTU_fn_unzGetOffset64.params.map (·.ty), false) := by cbv
+
+theorem standalone_upper_nonnull (cfg : PointerConfig) (ext : ExtHandler) {m : Mem} {os : OSState} {b : BlockId}
+    {n pos ok count : BitVec IntKind.u64.bits}
+    (hs : StructAt standalone.tags m b 0 schema false (vals n pos ok))
+    (hg : StructAt standalone.tags m b 104 giSchema false (giVals count)) :
+    WPTerm standalone cfg ext (fun rv _ _ => rv = expected n pos ok count)
+      (callEntryState sourceTU_fn_unzGetOffset m os [.ptr b 0]) :=
+  upper_callEntry cfg ext standalone_getter standalone_upper standalone_global standalone_enum standalone_proto hs hg
+
+theorem standalone_upper_null (cfg : PointerConfig) (ext : ExtHandler) {m : Mem} {os : OSState} :
+    WPTerm standalone cfg ext (fun rv _ _ => rv = .int .u64 0)
+      (callEntryState sourceTU_fn_unzGetOffset m os [.null]) :=
+  upper_null_callEntry cfg ext standalone_upper
+end Zlib.Proof.Clients.MiniZipUpper
