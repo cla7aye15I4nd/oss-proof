@@ -63,11 +63,16 @@ To make a build recurring, register its recipe under `[translation.<name>]` in
 target names and archive paths relative to the build directory. A Make recipe also names
 the upstream flag variable used to capture compilation commands. The CI matrix discovers
 these entries automatically. Set `require-complete = true` for configurations whose
-entire experimental archive must stay byte-identical.
+entire experimental archive must stay byte-identical. For partial configurations,
+`expected-members.frontend` and `expected-members.proof` list previously matched
+`archive/member` pairs. Their disappearance fails the coverage job.
 
 Repeat `--archive` to cover several archives in one configured build. `--ar` and
 `--ranlib` select the target tools. A survey keeps diagnostics for incomplete units.
 `--require-complete` returns failure unless every object and archive matches.
+Use `--export NEW_DIRECTORY` on `run` or `compare` to copy the byte-matched Lean
+modules under each archive’s `Code/` tree. Every translation unit has its own namespace.
+The packaged builds and CI export both sets under `matched/`.
 The GitHub workflow retains the per-member results and groups failures by stage and
 diagnostic. Download the artifact to see the full log for an individual member.
 
@@ -95,8 +100,11 @@ definitions require review. The existing imports, declarations, specifications a
 `requires`, `modifies` and `ensures` clauses stay attached to the maintained functions.
 
 ```sh
-python3 scripts/translation_update.py "$maintained_unit" "$generated_unit" build/body-preview
+python3 scripts/translation_update.py "$maintained_unit" "$generated_unit" build/body-preview \
+  --previous-generated "$previous_generated_unit"
 ```
 
+With the previous model, unchanged upstream bodies keep their maintained spelling, and
+overlapping edits are listed for review. For an initial import, omit `--previous-generated`.
 Review the candidate alongside any changed helpers, globals and headers. Promotion into
 `Code/` uses the project's build, object comparison and proof checks.

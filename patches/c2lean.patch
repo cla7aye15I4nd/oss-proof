@@ -24,7 +24,7 @@ index 8f285a4e60272c0ed119c64641f1dade2a2c7128..793d18771e8203e8df90aa91c88b59a4
    | .labelStmt l b =>
      let lblInd := if ind > 0 then ind - 1 else 0
 diff --git a/scripts/c2lean.py b/scripts/c2lean.py
-index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..c01b3191be1fb59e240654c5c2b70c450afba4c6 100644
+index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9756e2e011b7cbd627e1c71846f582e387f4766a 100644
 --- a/scripts/c2lean.py
 +++ b/scripts/c2lean.py
 @@ -7,6 +7,7 @@ Usage:
@@ -72,7 +72,16 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..c01b3191be1fb59e240654c5c2b70c45
                  items = items[:-1]
              rendered = []
              for it in items:
-@@ -1504,6 +1518,8 @@ class C2Lean:
+@@ -1426,6 +1440,8 @@ class C2Lean:
+             self.protos_emitted.add(name)
+             return attr_lines + [f"c_proto {sig};"]
+         self.fns_defined.add(name)
++        if self.self_contained and any(c.get("kind") == "UnusedAttr" for c in inner):
++            attr_lines.append('c_pp "__attribute__((unused))"')
+         lines = attr_lines + ["#[unproved]", f"c_fn {sig} {{"]
+         for st in body.get("inner", []):
+             lines.extend(self.emit_stmt_lines(st, 2))
+@@ -1504,6 +1520,8 @@ class C2Lean:
 
          while work:
              d = work.pop()
@@ -81,7 +90,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..c01b3191be1fb59e240654c5c2b70c45
              ids, names, tags = set(), set(), set()
              self.refs_of(d, ids, names, tags)
              for i in ids:
-@@ -1538,6 +1554,11 @@ class C2Lean:
+@@ -1538,6 +1556,11 @@ class C2Lean:
                  elif d.get("kind") == "FunctionDecl":
                      is_main = sc != "static" and not d.get("inline", False) and \
                          any(c.get("kind") == "CompoundStmt" for c in d.get("inner", []))
@@ -93,7 +102,16 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..c01b3191be1fb59e240654c5c2b70c45
              if "id" in d:
                  self.by_id[d["id"]] = d
              all_decls.append((d, cur_file, is_main))
-@@ -1928,6 +1949,9 @@ def main():
+@@ -1636,6 +1659,8 @@ class C2Lean:
+                 v_lines = self.emit_var_decl(d, 0, is_global=True)
+                 out.extend(self.pending_top)
+                 self.pending_top = []
++                if self.self_contained and any(c.get("kind") == "UnusedAttr" for c in d.get("inner", [])):
++                    out.append('c_pp "__attribute__((unused))"')
+                 out.extend(v_lines)
+                 out.append("")
+             elif k == "FunctionDecl":
+@@ -1928,6 +1953,9 @@ def main():
      ap.add_argument("--compiler-header", action="append", default=[],
                      help="use a Clang resource header for target intrinsics in the emitted C")
      ap.add_argument("--include-local", action="append", default=[], help="Local c_include_local \"...\"")
@@ -103,7 +121,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..c01b3191be1fb59e240654c5c2b70c45
      ap.add_argument("--no-protos", action="store_true", help="Skip forward function prototypes")
      ap.add_argument("--self-contained", action="store_true",
                      help="Also emit the header declarations (types, prototypes, globals) the file uses")
-@@ -1990,6 +2014,8 @@ def main():
+@@ -1990,6 +2018,8 @@ def main():
          extra_imports=args.import_mod,
          extra_includes=args.include + args.compiler_header,
          compiler_headers=compiler_headers,
@@ -112,7 +130,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..c01b3191be1fb59e240654c5c2b70c45
          local_includes=args.include_local,
          emit_decls=not args.no_protos,
          self_contained=args.self_contained,
-@@ -2014,6 +2040,19 @@ def main():
+@@ -2014,6 +2044,19 @@ def main():
          tr.atomic_ops = dict(zip(a_ids, a_names))
      tr.asm_texts = asm_texts(ast)
      text = tr.translate(ast)

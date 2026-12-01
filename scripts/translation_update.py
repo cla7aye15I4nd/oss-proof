@@ -74,9 +74,11 @@ def functions(text):
     return out
 
 
-def preview(original, generated, dest):
+def preview(original, generated, dest, previous=None):
     before, incoming = original.read_text(), generated.read_text()
     current, new = functions(before), functions(incoming)
+    baseline = previous.read_text() if previous else None
+    old_generated = functions(baseline) if previous else {}
     edits = []
     review = {}
     for name, old in current.items():
@@ -84,9 +86,23 @@ def preview(original, generated, dest):
             review[name] = "missing definition" if name not in new else "signature changed"
             continue
         updated = incoming[new[name].start:new[name].end]
-        if [v[0] for v in tokens(before[old.start:old.end])] != [v[0] for v in tokens(updated)]:
-            edits.append((old.start, old.end, updated))
-            review[name] = "body changed"
+        current_body = [t for t, _, _ in tokens(before[old.start:old.end])]
+        new_body = [t for t, _, _ in tokens(updated)]
+        if current_body == new_body:
+            continue
+        if previous:
+            prior = old_generated.get(name)
+            if not prior or prior.signature != new[name].signature:
+                review[name] = "baseline definition missing or signature changed"
+                continue
+            old_body = [t for t, _, _ in tokens(baseline[prior.start:prior.end])]
+            if old_body == new_body:
+                continue
+            if old_body != current_body:
+                review[name] = "both upstream and maintained body differ from baseline"
+                continue
+        edits.append((old.start, old.end, updated))
+        review[name] = "body changed"
     after = before
     for start, end, body in sorted(edits, reverse=True):
         after = after[:start] + body + after[end:]
@@ -102,5 +118,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("original", "generated", "out"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--previous-generated", type=Path, help="previous upstream model for a three-way update")
     args = parser.parse_args()
-    preview(args.original, args.generated, args.out)
+    preview(args.original, args.generated, args.out, args.previous_generated)

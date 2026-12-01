@@ -66,6 +66,6 @@ translate:
 	@test -n "$(PROJECT)" || { echo 'Set PROJECT to a configured translation project in lakefile.toml'; exit 2; }
 	$(PYTHON) scripts/translation_build.py frontend "$(TRANSLATION_FRONTEND)"
 	$(PYTHON) scripts/translation_build.py "$(PROJECT)" "$(REPORT_DIR)"
-	$(PYTHON) scripts/translation_batch.py run --build "$(REPORT_DIR)/build.json" --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+	$(PYTHON) scripts/translation_batch.py run --export "$(REPORT_DIR)/results/frontend/matched" --build "$(REPORT_DIR)/build.json" --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
 	$(PYTHON) scripts/translation_batch.py emit --engine proof --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
-	$(PYTHON) scripts/translation_batch.py compare --engine proof --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+	$(PYTHON) scripts/translation_batch.py compare --engine proof --export "$(REPORT_DIR)/results/proof/matched" --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"

@@ -59,7 +59,7 @@ jobs:
         include: ${{ fromJSON(needs.configurations.outputs.projects) }}
     env:
       PROJECT: ${{ matrix.project }}
-      COMPLETE: ${{ inputs.require_complete }}
+      COMPLETE: ${{ inputs.require_complete || matrix.full }}
       LEAN_NUM_THREADS: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -78,10 +78,14 @@ jobs:
         run: |
           batch=(python3 scripts/translation_batch.py --frontend build/frontend --out build/results --jobs 2)
           "${batch[@]}" generate --build build/configuration/build.json
+          status=0
           for engine in frontend proof; do
-            "${batch[@]}" emit --engine "$engine"
-            "${batch[@]}" compare --engine "$engine"
+            flags=()
+            if [[ "$engine" == frontend && "$COMPLETE" == true ]]; then flags+=(--require-complete); fi
+            "${batch[@]}" emit --engine "$engine" &&
+              "${batch[@]}" compare --engine "$engine" --export "build/results/$engine/matched" "${flags[@]}" || status=1
           done
+          exit "$status"
       - name: Report object and archive coverage
         if: always()
         run: |
@@ -95,12 +99,10 @@ jobs:
           name: translation-${{ matrix.project }}
           path: |
             build/results/inventory.json
+            build/results/**/matched/**/*.lean
             build/results/units/**/*.lean
             build/results/units/**/index.json
             build/results/**/*.log
             build/results/**/coverage.tsv
             build/results/**/summary.json
           if-no-files-found: warn
-      - name: Check complete archive coverage
-        if: env.COMPLETE == 'true' || matrix.full
-        run: python3 scripts/translation_batch.py compare --frontend build/frontend --out build/results --require-complete

@@ -151,8 +151,28 @@ files = []
 [translation.brotli]
 build-system = "compression"
 
+[translation.brotli.expected-members]
+frontend = ["libbrotlicommon.a/platform.c.o"]
+proof = ["libbrotlicommon.a/platform.c.o"]
+
 [translation.zstd]
 build-system = "compression"
+
+[translation.zstd.expected-members]
+frontend = [
+  "libzstd.a/debug.c.o",
+  "libzstd.a/entropy_common.c.o",
+  "libzstd.a/pool.c.o",
+  "libzstd.a/threading.c.o",
+  "libzstd.a/xxhash.c.o",
+  "libzstd.a/divsufsort.c.o",
+]
+proof = [
+  "libzstd.a/debug.c.o",
+  "libzstd.a/pool.c.o",
+  "libzstd.a/threading.c.o",
+  "libzstd.a/divsufsort.c.o",
+]
 
 [translation.nghttp3]
 require-complete = true
@@ -162,6 +182,19 @@ options = ["-DENABLE_LIB_ONLY=ON", "-DENABLE_STATIC_LIB=ON", "-DENABLE_SHARED_LI
 targets = ["nghttp3_static"]
 archives = ["lib/libnghttp3.a"]
 
+[translation.nghttp3.expected-members]
+proof = [
+  "libnghttp3.a/nghttp3_mem.c.o",
+  "libnghttp3.a/nghttp3_str.c.o",
+  "libnghttp3.a/nghttp3_qpack_huffman_data.c.o",
+  "libnghttp3.a/nghttp3_err.c.o",
+  "libnghttp3.a/nghttp3_debug.c.o",
+  "libnghttp3.a/nghttp3_vec.c.o",
+  "libnghttp3.a/nghttp3_version.c.o",
+  "libnghttp3.a/nghttp3_opl.c.o",
+  "libnghttp3.a/nghttp3_unreachable.c.o",
+]
+
 [translation.rtmpdump]
 build-system = "make"
 directory = "librtmp"
@@ -169,3 +202,7 @@ options = ["SHARED=", "CRYPTO="]
 compile-flags-variable = "XCFLAGS"
 targets = ["librtmp.a"]
 archives = ["librtmp.a"]
+
+[translation.rtmpdump.expected-members]
+frontend = ["librtmp.a/log.o", "librtmp.a/hashswf.o", "librtmp.a/parseurl.o"]
+proof = ["librtmp.a/parseurl.o"]
