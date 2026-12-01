@@ -16,10 +16,14 @@ import Libpsl.Proof.Handles.FreeString
 import Libpsl.Proof.Handles.LoadNull
 import Libpsl.Proof.LinkedLookupBody
 import Libpsl.Proof.Psl.Accessors
+import Libpsl.Proof.Psl.Ascii
 import Libpsl.Proof.Psl.Counters
+import Libpsl.Proof.Psl.CheckVersion
+import Libpsl.Proof.Psl.LookupScan
 import Libpsl.Proof.Psl.BuiltinApi
 import Libpsl.Proof.Psl.VersionApi
 import Libpsl.Proof.Queries.PublicNull
+import Libpsl.Proof.Queries.VectorGet
 import Libpsl.Proof.StepperBody
 import Libpsl.Proof.Loader.NullPath
 import Libpsl.Proof.Loader.Slots

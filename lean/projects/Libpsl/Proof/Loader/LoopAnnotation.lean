@@ -95,6 +95,66 @@ def suffixMergeAnnotated (tags : C99.TypeEnv) : AnnStmt :=
 def suffixMergeForCond : CExpr :=
   .binary .lt (.var "it") (.arrow (.var "v") "cur")
 
+/-- The concrete vector header layout fixes `cur` at byte 20 for every tag environment. -/
+theorem vectorCurLayout (tags : C99.TypeEnv) :
+    fieldLayout? tags Libpsl.Contract.vectorTy "cur" = some (20, .int .i32) := by
+  simp [fieldLayout?, Libpsl.Contract.vectorTy, CTy.unqual, findStructField, sizeofTy,
+    alignofTy,
+    CTy.bitWidth?, memberBit, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
+
+private theorem readValI32Shape {tags : C99.TypeEnv} {m : Mem} {b : BlockId}
+    {off : Int64} {v : Val}
+    (h : Sem.readVal tags m b off (.int .i32) = some v) :
+    ∃ bv, v = .int .i32 bv := by
+  cases hblk : m.blocks b with
+  | none => simp [Sem.readVal, CTy.unqual, CTy.intKind?, hblk] at h
+  | some blk =>
+    cases halign : Mem.isAligned blk off IntKind.i32.align with
+    | false =>
+      simp [Sem.readVal, CTy.unqual, CTy.intKind?, hblk, halign, guard] at h
+      have hfail : (failure : Option Unit) = none := rfl
+      rw [hfail] at h
+      simp at h
+    | true =>
+      cases hbytes : m.readBytes b off IntKind.i32.bytes with
+      | none => simp [Sem.readVal, CTy.unqual, CTy.intKind?, hblk, halign, hbytes] at h
+      | some bytes =>
+        cases hdecode : Mem.decodeInt IntKind.i32 bytes with
+        | none => simp [Sem.readVal, CTy.unqual, CTy.intKind?, hblk, halign, hbytes, hdecode] at h
+        | some decoded =>
+          have h' : some (.int .i32 decoded) = some v := by
+            simpa [Sem.readVal, CTy.unqual, CTy.intKind?, hblk, halign, hbytes, hdecode] using h
+          exact ⟨decoded, (Option.some.inj h').symm⟩
+
+/-- `MergeHeader.curField` gives the actual signed integer read used by the C loop. -/
+theorem MergeHeader.curSignedRead {tags : C99.TypeEnv} {m : Mem}
+    (h : MergeHeader tags m) :
+    ∃ value : BitVec IntKind.i32.bits,
+      Sem.readVal tags m h.vector (Int64.ofInt 20) (.int .i32) =
+        some (.int .i32 value) ∧ 0 ≤ value.toInt ∧ value.toInt.toNat = h.count := by
+  have hcur := h.curField
+  cases hread : Sem.readVal tags m h.vector (Int64.ofInt 20) (.int .i32) with
+  | none =>
+      have hread' : Sem.readVal tags m h.vector 20 (.int .i32) = none := by simpa using hread
+      simp [Libpsl.Contract.natField?, Libpsl.Contract.field?, vectorCurLayout, hread'] at hcur
+  | some value =>
+      obtain ⟨bv, hv⟩ := readValI32Shape hread
+      subst value
+      have hread' : Sem.readVal tags m h.vector 20 (.int .i32) =
+          some (.int .i32 bv) := by simpa using hread
+      have hnat :
+          (if 0 ≤ bv.toInt then some bv.toInt.toNat else none) = some h.count := by
+        simpa [Libpsl.Contract.natField?, Libpsl.Contract.field?, vectorCurLayout,
+          hread', IntKind.signed] using hcur
+      have hnonneg : 0 ≤ bv.toInt := by
+        by_cases hnonneg : 0 ≤ bv.toInt
+        · exact hnonneg
+        · have hfalse : False := by simp [hnonneg] at hnat
+          exact False.elim hfalse
+      have hcount : bv.toInt.toNat = h.count := by
+        simpa [hnonneg] using hnat
+      exact ⟨bv, rfl, hnonneg, hcount⟩
+
 private def firstSome {α : Type} : List (Option α) → Option α
   | [] => none
   | some x :: _ => some x
@@ -117,6 +177,56 @@ def findForCondFuel : Nat → CStmt → Option CExpr
 theorem suffixMergeForCond_source :
     findForCondFuel 8 pslTU_fn_suffix_merge_duplicates.body = some suffixMergeForCond := by
   rfl
+
+/-- The real loop condition reads the promoted `it`, then the `cur` field through the
+promoted vector pointer, and performs the signed C comparison. This bridge isolates the
+memory facts needed to discharge the actual VCGen head expression. -/
+theorem suffixMergeForCond_vc
+    {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
+    {regs : RegEnv} {stk : Env} {m : Mem} {os : OSState}
+    {b : BlockId} {off : Nat} {itBV curBV : BitVec IntKind.i32.bits}
+    {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
+    (hv : regs.lookup "v" = some (.ptr b 0, .ptr Libpsl.Contract.vectorTy))
+    (hit : regs.lookup "it" = some (.int .i32 itBV, .int .i32))
+    (hblk : ∃ blk, m.blocks b = some blk)
+    (hlayout : fieldLayout? prog.tags Libpsl.Contract.vectorTy "cur" =
+      some (off, .int .i32))
+    (hread : Sem.readVal prog.tags m b (Int64.ofInt off) (.int .i32) =
+      some (.int .i32 curBV)) :
+    vcExprR prog cfg contracts baseEnv
+      { regs := regs, stack := stk, mem := m, os := os } [] [] suffixMergeForCond K =
+      vcBinary cfg prog.tags m .lt (.int .i32 itBV) (.int .i32)
+        (.int .i32 curBV) (.int .i32)
+        (fun rv rt => K rv rt { regs := regs, stack := stk, mem := m, os := os } [] []) := by
+  rcases hblk with ⟨blk, hblk⟩
+  simp only [Libpsl.Contract.vectorTy] at hlayout
+  unfold suffixMergeForCond
+  rw [vcExprR_binary_mk]
+  simp [vcExprR_var_mk, vcExprR_arrow_mk, vcVarCont, hv, hit, hblk, hlayout, hread,
+    vcReadHeapPlace, isScalarPlaceTy, isNonAggRvalTy,
+    Libpsl.Contract.vectorTy, CTy.unqual, CTy.decay]
+
+/-- The loop rule's branch continuation is obtained directly from the source condition VC;
+the field read and integer comparison preserve the head state in both branches. -/
+theorem suffixMergeForCond_branch_vc
+    {prog : Prog} {cfg : PointerConfig} {contracts : ContractEnv} {baseEnv : Env}
+    {regs : RegEnv} {stk : Env} {m : Mem} {os : OSState}
+    {b : BlockId} {off : Nat} {itBV curBV : BitVec IntKind.i32.bits}
+    {Kt Kf : Prop}
+    (hv : regs.lookup "v" = some (.ptr b 0, .ptr Libpsl.Contract.vectorTy))
+    (hit : regs.lookup "it" = some (.int .i32 itBV, .int .i32))
+    (hblk : ∃ blk, m.blocks b = some blk)
+    (hlayout : fieldLayout? prog.tags Libpsl.Contract.vectorTy "cur" =
+      some (off, .int .i32))
+    (hread : Sem.readVal prog.tags m b (Int64.ofInt off) (.int .i32) =
+      some (.int .i32 curBV)) :
+    vcExprR prog cfg contracts baseEnv
+      { regs := regs, stack := stk, mem := m, os := os } [] [] suffixMergeForCond
+      (fun value _ _ _ _ => vcBranch value Kt Kf) =
+      vcBinary cfg prog.tags m .lt (.int .i32 itBV) (.int .i32)
+        (.int .i32 curBV) (.int .i32)
+        (fun value _ => vcBranch value Kt Kf) := by
+  exact suffixMergeForCond_vc hv hit hblk hlayout hread
 
 theorem erase_suffixMergeAnnotated (tags : C99.TypeEnv) :
     AnnStmt.erase (suffixMergeAnnotated tags) = pslTU_fn_suffix_merge_duplicates.body := by

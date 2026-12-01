@@ -1,0 +1,107 @@
+import SepLogic.Tactic
+
+/-! A small extension around the base SafeN stepper for scalar local initialization. -/
+
+namespace C99.Logic
+
+open Machine C99 C99.Sem C99.Proof
+
+theorem toInt_bmod32 (e : BitVec 32) : e.toInt.bmod 4294967296 = e.toInt := by
+  have h : (BitVec.ofInt 32 e.toInt).toInt = e.toInt.bmod (2 ^ 32) := BitVec.toInt_ofInt _
+  rw [BitVec.ofInt_toInt] at h
+  exact h.symm
+
+theorem toInt_range32 (e : BitVec 32) : -2147483648 ≤ e.toInt ∧ e.toInt ≤ 2147483647 := by
+  have h1 := BitVec.toInt_lt (x := e)
+  have h2 := BitVec.le_toInt (x := e)
+  omega
+
+theorem ite_bit_toNat_eq_zero {c : Prop} [Decidable c] :
+    ((if c then 1#32 else 0#32).toNat = 0) ↔ ¬c := by
+  by_cases h : c <;> simp [h]
+
+theorem ite_bit_toNat_ne_zero {c : Prop} [Decidable c] :
+    ((if c then 1#32 else 0#32).toNat ≠ 0) ↔ c := by
+  by_cases h : c <;> simp [h]
+
+theorem ite_bit'_toNat_eq_zero {c : Prop} [Decidable c] :
+    ((if c then 0#32 else 1#32).toNat = 0) ↔ c := by
+  by_cases h : c <;> simp [h]
+
+theorem ite_bit'_toNat_ne_zero {c : Prop} [Decidable c] :
+    ((if c then 0#32 else 1#32).toNat ≠ 0) ↔ ¬c := by
+  by_cases h : c <;> simp [h]
+
+theorem bmod_256 (x : Int) : x.bmod 256 = (x + 128) % 256 - 128 := by
+  rw [Int.bmod_def]
+  split <;> omega
+
+theorem bmod_65536 (x : Int) : x.bmod 65536 = (x + 32768) % 65536 - 32768 := by
+  rw [Int.bmod_def]
+  split <;> omega
+
+theorem bmod_4294967296 (x : Int) :
+    x.bmod 4294967296 = (x + 2147483648) % 4294967296 - 2147483648 := by
+  rw [Int.bmod_def]
+  split <;> omega
+
+set_option hygiene false in
+macro "c_norm" loc:(Lean.Parser.Tactic.location)? : tactic =>
+  `(tactic| simp [IntKind.usualArith, IntKind.promote, IntKind.rank, IntKind.signed,
+    IntKind.bits, cmpOrd, ofIntCast, BitVec.ofInt_toInt, BitVec.toInt_ofInt,
+    BitVec.toInt_sshiftRight, Int.shiftRight_eq_div_pow, toInt_bmod32,
+    ite_bit_toNat_eq_zero, ite_bit_toNat_ne_zero, ite_bit'_toNat_eq_zero,
+    ite_bit'_toNat_ne_zero] $[$loc]?)
+
+set_option hygiene false in
+macro "c_val" : tactic =>
+  `(tactic| ((try (conv =>
+                    (arg 5; arg 1; arg 1; arg 1; arg 1;
+                     dsimp only [c_kind, IntKind.signed, IntKind.bits, ofIntCast])));
+             (try (conv =>
+                    (arg 5; arg 1; arg 1; arg 1; arg 1;
+                     simp only [Bool.false_eq_true, ↓reduceIte])));
+             (try dsimp only [c_kind, IntKind.signed, IntKind.bits, ofIntCast] at hS);
+             (try simp only [Bool.false_eq_true, ↓reduceIte] at hS)))
+
+set_option hygiene false in
+macro "c_decl_some" : tactic =>
+  `(tactic| (apply SafeN.decl_some (hS := hS)
+    <;> first | assumption | rfl
+    <;> try (intro; simp [castVal])
+    <;> try (intro m2 hS; clear hS; intro _ hS)))
+
+set_option hygiene false in
+syntax "c_safe_run" : tactic
+
+set_option hygiene false in
+syntax "c_safe_run_step" : tactic
+
+set_option hygiene false in
+macro "c_branch_int_step" : tactic =>
+  `(tactic| (apply SafeN.branch_int <;> intro hc
+    <;> (first | exact absurd hc (by decide) | (try c_norm at hc))
+    <;> c_safe_run))
+
+set_option hygiene false in
+macro "c_log_or_step" : tactic =>
+  `(tactic| (apply SafeN.log_or_int <;> intro _ <;> c_safe_run))
+
+set_option hygiene false in
+macro "c_log_and_step" : tactic =>
+  `(tactic| (apply SafeN.log_and_int <;> intro _ <;> c_safe_run))
+
+set_option hygiene false in
+macro_rules
+  | `(tactic| c_safe_run_step) => `(tactic| first
+      | (c_branch_int_step <;> c_val)
+      | (c_log_or_step <;> c_val)
+      | (c_log_and_step <;> c_val)
+      | (c_decl_some <;> c_val)
+      | (c_logic_step <;> c_val))
+
+set_option hygiene false in
+macro_rules
+  | `(tactic| c_safe_run) => `(tactic| repeat c_safe_run_step)
+
+end C99.Logic
