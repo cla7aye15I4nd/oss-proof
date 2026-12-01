@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/translation_*.py'
+      - 'scripts/shard_translation.py'
       - 'scripts/compression_objects.py'
       - 'lakefile.toml'
       - 'patches/**'
@@ -14,6 +15,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/translation_*.py'
+      - 'scripts/shard_translation.py'
       - 'scripts/compression_objects.py'
       - 'lakefile.toml'
       - 'patches/**'
@@ -35,23 +37,19 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       projects: ${{ steps.inventory.outputs.projects }}
+      sharded_projects: ${{ steps.inventory.outputs.sharded_projects }}
+      c2lean_pin: ${{ steps.inventory.outputs.c2lean_pin }}
+      dsl_hash: ${{ steps.inventory.outputs.dsl_hash }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - id: inventory
-        run: |
-          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
-          import json, tomllib
-          from pathlib import Path
-          configs = tomllib.loads(Path("lakefile.toml").read_text())["translation"]
-          print("projects=" + json.dumps([{"project": k, "full": v.get("require-complete", False),
-                                           "packages": v.get("packages", []), "minutes": v.get("timeout-minutes", 120)}
-                                         for k, v in sorted(configs.items())]))
-          PYTHON
+        run: python3 scripts/shard_translation.py workflow-matrix --github-output "$GITHUB_OUTPUT"
+
   translate:
     needs: configurations
-    name: Translate ${{ matrix.project }}
+    name: Translate ${{ matrix.label }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.minutes }}
     strategy:
@@ -60,6 +58,9 @@ jobs:
         include: ${{ fromJSON(needs.configurations.outputs.projects) }}
     env:
       PROJECT: ${{ matrix.project }}
+      SHARD_INDEX: ${{ matrix.shard_index }}
+      SHARD_COUNT: ${{ matrix.shard_count }}
+      DSL_HASH: ${{ needs.configurations.outputs.dsl_hash }}
       EXTRA_PACKAGES: ${{ join(matrix.packages, ' ') }}
       COMPLETE: ${{ inputs.require_complete || matrix.full }}
       LEAN_NUM_THREADS: 2
@@ -67,6 +68,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Restore content-addressed translation cache
+        uses: actions/cache@v4
+        with:
+          path: build/translation-cache
+          key: translation-cache-v1-${{ matrix.project }}-s${{ matrix.shard_index }}of${{ matrix.shard_count }}-${{ needs.configurations.outputs.c2lean_pin }}-${{ needs.configurations.outputs.dsl_hash }}-${{ matrix.upstream_rev }}
+          restore-keys: |
+            translation-cache-v1-${{ matrix.project }}-s${{ matrix.shard_index }}of${{ matrix.shard_count }}-${{ needs.configurations.outputs.c2lean_pin }}-${{ needs.configurations.outputs.dsl_hash }}-
+            translation-cache-v1-${{ matrix.project }}-s${{ matrix.shard_index }}of${{ matrix.shard_count }}-
+            translation-cache-v1-${{ matrix.project }}-
       - name: Install the pinned build tools
         run: |
           sudo apt-get update -qq
@@ -80,26 +90,32 @@ jobs:
           python3 scripts/translation_build.py "$PROJECT" build/configuration
       - name: Inventory every reference archive
         run: |
-          python3 scripts/translation_batch.py inventory --frontend build/frontend --out build/results --build build/configuration/build.json
+          python3 scripts/translation_batch.py inventory \
+            --frontend build/frontend --out build/results \
+            --build build/configuration/build.json \
+            --shard-index "$SHARD_INDEX" --shard-count "$SHARD_COUNT"
       - uses: actions/upload-artifact@v4
         with:
-          name: translation-inventory-${{ matrix.project }}
+          name: translation-inventory-${{ matrix.artifact_suffix }}
           path: build/results/inventory.json
       - name: Generate candidates
         id: generate
-        run: python3 scripts/translation_batch.py generate --frontend build/frontend --out build/results --jobs 2
+        run: |
+          python3 scripts/translation_batch.py generate \
+            --frontend build/frontend --out build/results --jobs 2 \
+            --cache-dir build/translation-cache --dsl-hash "$DSL_HASH"
       - name: Check the translation frontend
         run: |
           batch=(python3 scripts/translation_batch.py --frontend build/frontend --out build/results --jobs 2)
           flags=()
-          if [[ "$COMPLETE" == true ]]; then flags+=(--require-complete); fi
-          "${batch[@]}" emit --engine frontend
+          if [[ "$COMPLETE" == true && "$SHARD_COUNT" -eq 1 ]]; then flags+=(--require-complete); fi
+          "${batch[@]}" emit --engine frontend --cache-dir build/translation-cache --dsl-hash "$DSL_HASH"
           "${batch[@]}" compare --engine frontend --export build/results/frontend/matched "${flags[@]}"
       - name: Publish frontend metrics before the proof DSL check
         if: always() && hashFiles('build/results/frontend/summary.json') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: translation-frontend-${{ matrix.project }}
+          name: translation-frontend-${{ matrix.artifact_suffix }}
           path: |
             build/results/frontend/coverage.tsv
             build/results/frontend/summary.json
@@ -107,7 +123,7 @@ jobs:
         if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: |
           batch=(python3 scripts/translation_batch.py --frontend build/frontend --out build/results --jobs 2)
-          "${batch[@]}" emit --engine proof
+          "${batch[@]}" emit --engine proof --cache-dir build/translation-cache --dsl-hash "$DSL_HASH"
           "${batch[@]}" compare --engine proof --export build/results/proof/matched
       - name: Report object and archive coverage
         if: always()
@@ -119,7 +135,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: translation-${{ matrix.project }}
+          name: translation-${{ matrix.artifact_suffix }}
           path: |
             build/results/inventory.json
             build/results/**/matched/**/*.lean
@@ -127,6 +143,7 @@ jobs:
             build/results/units/**/index.json
             build/results/**/*.log
             build/results/**/object-diff.json
+            build/results/**/cache-stats.json
             build/results/**/coverage.tsv
             build/results/**/summary.json
           if-no-files-found: warn
@@ -134,21 +151,67 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: translation-metrics-${{ matrix.project }}
+          name: ${{ matrix.metrics_artifact }}
           path: |
             build/results/*/coverage.tsv
             build/results/*/summary.json
           if-no-files-found: warn
 
       - name: Check the curl static link dependencies against the roadmap
-        if: ${{ !cancelled() && matrix.project == 'curl' && steps.reference.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.project == 'curl' && matrix.shard_index == 0 && steps.reference.outcome == 'success' }}
         shell: bash
         run: |
           python3 scripts/translation_dependencies.py --project curl --pc-file build/configuration/reference/libcurl.pc |
             tee -a "$GITHUB_STEP_SUMMARY"
 
+  merge-shards:
+    needs: [configurations, translate]
+    if: ${{ always() && needs.configurations.outputs.sharded_projects != '[]' }}
+    name: Merge shards ${{ matrix.project }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.configurations.outputs.sharded_projects) }}
+    env:
+      PROJECT: ${{ matrix.project }}
+      SHARD_COUNT: ${{ matrix.shards }}
+      COMPLETE: ${{ inputs.require_complete || matrix.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: translation-shard-metrics-${{ matrix.project }}-shard-*
+          path: build/shard-metrics
+      - name: Merge per-shard frontend and proof metrics
+        run: |
+          flags=()
+          if [[ "$COMPLETE" == true ]]; then flags+=(--require-complete); fi
+          python3 scripts/translation_batch.py merge-shards \
+            --shards-glob "build/shard-metrics/translation-shard-metrics-${PROJECT}-shard-*" \
+            --all-engines --expected-shards "$SHARD_COUNT" --project "$PROJECT" \
+            --out build/merged "${flags[@]}"
+      - name: Report merged object coverage
+        if: always()
+        run: |
+          for file in build/merged/{frontend,proof}/summary.md; do
+            if test -f "$file"; then cat "$file" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+      - name: Publish merged coverage metrics
+        if: always() && hashFiles('build/merged/*/summary.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: translation-metrics-${{ matrix.project }}
+          path: |
+            build/merged/*/coverage.tsv
+            build/merged/*/summary.json
+          if-no-files-found: warn
+
   coverage:
-    needs: translate
+    needs: [translate, merge-shards]
     if: always()
     runs-on: ubuntu-24.04
     permissions:

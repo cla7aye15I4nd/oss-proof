@@ -163,13 +163,13 @@ clang-standard = "gnu17"
 # `files` is the part of the library a project covers (all of it when absent).
 [upstream.libpsl]
 url = "https://github.com/rockdaboot/libpsl.git"
-commit = "88331dae18f1824ab033f7e77880cf65814fc21a"
+commit = "491a7a7d44098ea5b4c7f5d982c7c06f67d92123"
 patch = "patches/libpsl.patch"
 files = ["src/lookup_string_in_fixed_set.c", "src/psl.c"]
 
 [upstream.nghttp3]
 url = "https://github.com/ngtcp2/nghttp3.git"
-commit = "dc83309ca5fd2beb91cc5c030a2d30525e9f2a00"
+commit = "27268d13047ce22e9849c74427bafd19688c3785"
 files = ["lib/nghttp3_version.c"]
 
 [upstream.zlib]
@@ -185,12 +185,12 @@ files = ["c/common/constants.c", "c/common/context.c", "c/common/platform.c", "c
 
 [upstream.zstd]
 url = "https://github.com/facebook/zstd.git"
-commit = "8d70294280bcbfdb5301f0f665e39efc7befe465"
+commit = "cb4a31bf52b5e21275aa2167057605b585897db0"
 files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_private.c", "lib/common/zstd_common.c"]
 
 [upstream.curl]
 url = "https://github.com/curl/curl.git"
-commit = "f79804c5faa34cea0f04c39c0b4c34d8562b540a"
+commit = "a5b460f3b7256f208ecdaa696fe5376b6e1f3de6"
 files = ["lib/curlx/nonblock.c"]
 
 [upstream.krb5]
@@ -211,12 +211,12 @@ files = ["lib/unistr/u32-check.c"]
 
 [upstream.libssh2]
 url = "https://github.com/libssh2/libssh2.git"
-commit = "dd1546700d0ed8ff7138bc1ccc288286fb3ab2b4"
+commit = "44cd1c28741e5dcf1783daa9b97008647a514d24"
 files = ["src/version.c"]
 
 [upstream.nghttp2]
 url = "https://github.com/nghttp2/nghttp2.git"
-commit = "6a109f85ea04c5e1464307ac3be207b4372669f4"
+commit = "00f2328847648589c0c140df93c35102f2c9238f"
 files = ["lib/nghttp2_version.c"]
 
 [upstream.ngtcp2]
@@ -231,7 +231,7 @@ files = []
 
 [upstream.openssl]
 url = "https://github.com/openssl/openssl.git"
-commit = "2c112b259312115ff6a880cf6a3cf47acc7f8b8d"
+commit = "94e500bb994bd5110ce01254bbd35fd023d16f22"
 files = ["crypto/aes/aes_misc.c"]
 
 [upstream.rtmpdump]
@@ -348,6 +348,8 @@ options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_CURL_EX
 targets = ["libcurl_static"]
 archives = ["lib/libcurl.a"]
 packages = ["libssl-dev", "libidn2-dev", "zlib1g-dev", "libzstd-dev"]
+shards = 2
+timeout-minutes = 90
 
 [translation.curl.link-dependencies]
 ssl = "openssl"
@@ -399,7 +401,8 @@ configure = ["perl", "Configure", "linux-x86_64", "no-shared", "no-tests"]
 make = [["build_libs"]]
 archives = ["libcrypto.a", "libssl.a"]
 packages = ["perl"]
-timeout-minutes = 355
+shards = 8
+timeout-minutes = 90
 
 [translation.krb5]
 build-system = "configure"
@@ -409,7 +412,8 @@ configure = ["./configure", "--enable-static", "--disable-shared", "--without-sy
 make = [["all-prerecurse"], ["-C", "util"], ["-C", "include"], ["-C", "lib"]]
 archives = ["lib/lib*.a"]
 packages = ["autoconf", "automake", "bison", "byacc", "flex", "gettext", "libdb-dev", "libkeyutils-dev", "libssl-dev"]
-timeout-minutes = 355
+shards = 4
+timeout-minutes = 90
 
 [translation.krb5.expected-members]
 frontend = ["libgssrpc.a/auth_none.o", "libgssrpc.a/auth_gss.o", "libgssrpc.a/pmap_prot2.o", "libgssrpc.a/svc_raw.o"]
@@ -421,6 +425,8 @@ configure = ["./configure", "--enable-static", "--disable-shared", "--disable-sl
 make = [["-C", "include"], ["-C", "libraries"]]
 archives = ["libraries/liblber/.libs/liblber.a", "libraries/libldap/.libs/libldap.a", "libraries/liblutil/liblutil.a", "libraries/liblunicode/liblunicode.a", "libraries/librewrite/librewrite.a"]
 packages = ["groff-base", "libssl-dev", "libsasl2-dev"]
+shards = 2
+timeout-minutes = 90
 
 [translation.openldap.expected-members]
 frontend = ["liblber.a/bprint.o", "liblber.a/decode.o", "librewrite.a/config.o"]
@@ -453,13 +459,15 @@ configure = ["./configure", "--enable-static", "--disable-shared"]
 make = [["-C", "lib"]]
 archives = ["lib/.libs/libunistring.a"]
 packages = ["autoconf", "automake", "gperf", "libtool", "texinfo"]
+shards = 3
+timeout-minutes = 90
 
 [[translation.libunistring.bootstrap-checkouts]]
 directory = "gnulib"
 environment-variable = "GNULIB_SRCDIR"
 url = "https://https.git.savannah.gnu.org/git/gnulib.git"
 mirrors = ["https://github.com/coreutils/gnulib.git"]
-commit = "a123b27cf30857990a3000d3a37ae8cd941c05ae"
+commit = "f80925dfdca9614e9d5b28c01858b893b9260b5b"
 revision-policy = "default-branch"
 
 [translation.libunistring.expected-members]

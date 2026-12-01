@@ -131,17 +131,19 @@ class TestTriageFunctions(unittest.TestCase):
                 for callee in fn.internal_calls:
                     self.assertLessEqual(by_name[callee].scc_id, fn.scc_id)
 
-            # Scaffold emits Auto_synth.lean with C0 proofs and C1/C2 templates
+            # Scaffold emits Auto_synth.lean with C0/C2/C3 auto-proofs and C1 template for opaque structs
             out = d / "out"
             rc = tf.main(["scaffold", "--project", "Synth", "--dir", str(d), "--out", str(out)])
             self.assertEqual(rc, 0)
             auto_lean = (out / "Auto_synth.lean").read_text(encoding="utf-8")
             self.assertIn("theorem pure_arith_auto_body", auto_lean)
-            self.assertIn("c_auto_small", auto_lean)
+            self.assertIn("c_accessor", auto_lean)
             self.assertIn("theorem err_str_auto_body", auto_lean)
-            self.assertIn("c_switch_leaf", auto_lean)
+            self.assertIn("theorem free_wrap_auto_body", auto_lean)
+            self.assertIn("c_free_wrap", auto_lean)
+            self.assertIn("theorem sum_vec_auto_body", auto_lean)
+            self.assertIn("c_loop_counted_scan", auto_lean)
             self.assertIn("TEMPLATE (`CLASS_1_ACCESSOR`", auto_lean)
-            self.assertIn("TEMPLATE (`CLASS_2_WRAPPER`", auto_lean)
 
     def test_real_projects_speed_and_counts(self) -> None:
         expected_min = {"Example": 2, "Nghttp3": 1, "Libpsl": 60, "Zlib": 160}
