@@ -1964,7 +1964,7 @@ private theorem uncompress2_z_vcGen {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 :
                           intro heq; subst heq
                           exact hsrc_ne_d (by omega) (by rw [hdst_eq]; rfl)
                     · -- availOut = 0 → wsize = 0 ∨ Readable mem_i nextOut 0
-                      intro h0 ws hws
+                      intro _ h0 ws hws
                       by_cases hleft0_z : left0Bv.toNat = 0
                       · exact Or.inl (inflateStateInv_wsize_zero_of_win_none hiw_inv_i (hleft0_win hleft0_z) hws)
                       · right

@@ -105,7 +105,7 @@ Total ≈ 15 000 lines (≈ 5 000 reusable as near-copies of `Infback*`).
   (`ncode`/`have`/`lens` bounds, table validity, `length`/`offset`/`extra`/`back` bounds),
   `sane = 1` (window-too-far check always taken), window clause (`whave < wsize → wnext = whave`,
   initialized `[0, whave)`), `wbits ≥ 8` for `updatewindow` (only called after output, i.e. in
-  modes 16181..16208, or with an existing window), `availOut = 0 → wsize = 0 ∨ Readable next_out 0`.
+  modes 16181..16208, or with an existing window), `next_out ≠ NULL → availOut = 0 → wsize = 0 ∨ Readable next_out 0`.
 
 ## Status (slice 1) and next slice
 Compiled, 0 sorry: this file (context `IfCtx`, `IfRegs`/`mkIfRegs`, `IfFields`/`ifFieldTable`/
