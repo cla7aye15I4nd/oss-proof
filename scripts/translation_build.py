@@ -42,6 +42,37 @@ def verify_frontend(dest, pins):
     return tree
 
 
+def configured_make(source, build, recipe, cc, jobs, pins):
+    work = source / recipe.get("directory", ".")
+    build.mkdir()
+    fragments = build / "fragments"
+    fragments.mkdir()
+    cflags = " ".join(recipe.get("cflags", []))
+    cflags = cflags.replace("{standard}", pins["clang-standard"])
+    env = {**os.environ, **recipe.get("environment", {}), "TRANSLATION_CLANG": cc,
+           "CC": str(ROOT / "scripts/translation_cc.py"), "CFLAGS": cflags,
+           "TRANSLATION_TARGET": pins["clang-target"], "TRANSLATION_SOURCE": str(source),
+           "SOURCE_DATE_EPOCH": "0"}
+    for cmd in recipe.get("bootstrap", []):
+        run(*cmd, cwd=work, env=env)
+    run(*recipe["configure"], cwd=work, env=env)
+    env["TRANSLATION_FRAGMENTS"] = str(fragments)
+    for args in recipe["make"]:
+        run("make", f"-j{jobs}", *args, cwd=work, env=env)
+    entries = [json.loads(f.read_text().rstrip().removesuffix(",")) for f in sorted(fragments.glob("*.json"))
+               if f.stat().st_size]
+    if not entries:
+        raise ValueError("the configured build produced no Clang compilation records")
+    (build / "compile_commands.json").write_text(json.dumps(entries))
+    archives = []
+    for pattern in recipe["archives"]:
+        found = sorted(work.glob(pattern))
+        if not found:
+            raise ValueError(f"no built archive matches {pattern}")
+        archives.extend(found)
+    return archives
+
+
 def prepare(project, out, cc, jobs, cfg):
     pins = cfg["pins"]
     cc = shutil.which(cc)
@@ -60,7 +91,14 @@ def prepare(project, out, cc, jobs, cfg):
     system = recipe["build-system"]
     if recipe.get("submodules"):
         run("git", "-C", source, "submodule", "update", "--init", "--depth=1", "--", *recipe["submodules"])
-    if system == "make":
+    if system == "configure":
+        archives = configured_make(source, build, recipe, cc, jobs, pins)
+    elif system == "meson":
+        run("meson", "setup", build, source, "--default-library=static", "--buildtype=release",
+            *recipe.get("options", []), env={**os.environ, "CC": cc, "CFLAGS": flags})
+        run("meson", "compile", "-C", build, "-j", str(jobs), *recipe["targets"])
+        archives = [build / path for path in recipe["archives"]]
+    elif system == "make":
         # Clang writes one database fragment per object in the Make recipe's directory.
         work = source / recipe.get("directory", ".")
         run("make", "-C", work, f"-j{jobs}", *recipe["targets"], *recipe.get("options", []),

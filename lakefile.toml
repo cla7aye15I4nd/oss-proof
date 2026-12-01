@@ -273,3 +273,74 @@ archives = ["librtmp.a"]
 [translation.rtmpdump.expected-members]
 frontend = ["librtmp.a/log.o", "librtmp.a/hashswf.o", "librtmp.a/parseurl.o"]
 proof = ["librtmp.a/parseurl.o"]
+
+[translation.curl]
+build-system = "cmake"
+options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_CURL_EXE=OFF", "-DBUILD_TESTING=OFF", "-DBUILD_EXAMPLES=OFF", "-DCURL_USE_OPENSSL=ON", "-DCURL_USE_LIBPSL=OFF"]
+targets = ["libcurl_static"]
+archives = ["lib/libcurl.a"]
+packages = ["libssl-dev"]
+
+[translation.libssh2]
+build-system = "cmake"
+options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_EXAMPLES=OFF", "-DBUILD_TESTING=OFF", "-DCRYPTO_BACKEND=OpenSSL"]
+targets = ["libssh2_static"]
+archives = ["src/libssh2.a"]
+packages = ["libssl-dev"]
+
+[translation.ngtcp2]
+build-system = "cmake"
+options = ["-DENABLE_LIB_ONLY=ON", "-DENABLE_STATIC_LIB=ON", "-DENABLE_SHARED_LIB=OFF", "-DENABLE_OPENSSL=OFF", "-DBUILD_TESTING=OFF"]
+targets = ["ngtcp2_static"]
+archives = ["lib/libngtcp2.a"]
+
+[translation.zlib]
+build-system = "configure"
+configure = ["./configure", "--static"]
+make = [["libz.a"]]
+archives = ["libz.a"]
+cflags = ["-O3", "-std={standard}", "-g0", "-DNDEBUG", "-ffunction-sections"]
+environment = { AR = "llvm-ar-18", RANLIB = "llvm-ranlib-18", ARFLAGS = "rcsD", CHOST = "x86_64-unknown-linux-gnu" }
+packages = ["llvm-18"]
+
+[translation.openssl]
+build-system = "configure"
+configure = ["perl", "Configure", "linux-x86_64", "no-shared", "no-tests"]
+make = [["build_libs"]]
+archives = ["libcrypto.a", "libssl.a"]
+packages = ["perl"]
+timeout-minutes = 355
+
+[translation.krb5]
+build-system = "configure"
+directory = "src"
+bootstrap = [["autoreconf", "-fi"]]
+configure = ["./configure", "--enable-static", "--disable-shared", "--without-system-verto"]
+make = [["all"]]
+archives = ["lib/lib*.a"]
+packages = ["autoconf", "automake", "bison", "byacc", "flex", "gettext", "libdb-dev", "libkeyutils-dev", "libssl-dev"]
+timeout-minutes = 355
+
+[translation.openldap]
+build-system = "configure"
+configure = ["./configure", "--enable-static", "--disable-shared", "--disable-slapd"]
+make = [["-C", "include"], ["-C", "libraries"]]
+archives = ["libraries/liblber/.libs/liblber.a", "libraries/libldap/.libs/libldap.a", "libraries/liblutil/liblutil.a", "libraries/liblunicode/liblunicode.a", "libraries/librewrite/librewrite.a"]
+packages = ["groff-base", "libssl-dev", "libsasl2-dev"]
+
+[translation.libidn2]
+build-system = "configure"
+bootstrap = [["./bootstrap", "--skip-po"]]
+configure = ["./configure", "--enable-static", "--disable-shared"]
+make = [["-C", "gl"], ["-C", "lib"]]
+archives = ["lib/.libs/libidn2.a"]
+environment = { GNULIB_URL = "https://github.com/coreutils/gnulib.git" }
+packages = ["autoconf", "automake", "autopoint", "gettext", "gengetopt", "gperf", "gtk-doc-tools", "libtool", "libunistring-dev", "texinfo"]
+
+[translation.libpsl]
+build-system = "meson"
+submodules = ["list"]
+options = ["-Dtests=false", "-Ddocs=false", "-Druntime=libidn2"]
+targets = ["psl"]
+archives = ["src/libpsl.a"]
+packages = ["meson", "ninja-build", "libidn2-dev", "libunistring-dev"]

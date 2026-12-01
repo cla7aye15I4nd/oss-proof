@@ -8,12 +8,11 @@ model lives under the result directory. Maintained project source and contracts 
 ## Run the packaged builds
 
 Use x86-64 Ubuntu 24.04, the Clang version from `lakefile.toml`, the pinned Lean toolchain,
-Python 3.11 or later, Git, Make, CMake and binutils. The Make target accepts `brotli`,
-`zstd`, `nghttp2`, `nghttp3` and `rtmpdump`. The compression presets use the same Release static
-configuration as their maintained-object checks. nghttp2 uses its library-only static target.
-nghttp3 uses the scalar static build.
-rtmpdump uses the POSIX static build with `CRYPTO=` and captures the actual Make commands
-with Clang's `-MJ`.
+Python 3.11 or later and binutils. Each roadmap library has a reference configuration under
+`[translation.<name>]` in `lakefile.toml`. Its `packages` list supplies additional Ubuntu
+build dependencies. The translation CI discovers the configurations and installs each one's
+dependencies. The compression presets use the Release static configuration of the maintained
+object checks.
 
 ```sh
 make translate PROJECT=brotli
@@ -77,15 +76,36 @@ The packaged builds and CI export both sets under `matched/`.
 The GitHub workflow retains the per-member results and groups failures by stage and
 diagnostic. Download the artifact to see the full log for an individual member.
 
-| Roadmap builds | How to supply the inputs |
+| Roadmap project | Reference configuration |
 | --- | --- |
-| Brotli, zstd, nghttp2, nghttp3 | Use the packaged CMake presets. |
-| curl, ngtcp2, libssh2 | Enable `CMAKE_EXPORT_COMPILE_COMMANDS` in the chosen upstream CMake configuration and pass the built static targets. |
-| rtmpdump | Use the packaged Make preset. |
-| krb5, libidn2, OpenLDAP | Run the upstream bootstrap/configure and capture Clang commands during the real Make build, including generated sources. Pass each library archive. |
-| OpenSSL | Capture the configured provider and crypto library builds. The inventory reports generated C and records assembly members as requiring a language backend. |
-| libpsl | Its Meson build can supply a compilation database to the same interface. Its maintained project and pin have their own owner. |
-| zlib | Keep the audited pin, patch and 15-object archive gate. A separate batch can use that configuration for comparison. |
+| Brotli | Common, decoder and encoder static archives. |
+| zstd | Release static library including the x86-64 Huffman assembly member. |
+| nghttp2, nghttp3, ngtcp2 | CMake library-only static targets. nghttp3 uses its scalar build. ngtcp2 covers the core transport. |
+| curl, libssh2 | CMake static libraries with the OpenSSL backend. |
+| rtmpdump | POSIX static Make build with `CRYPTO=`. |
+| krb5 | Its autoconf static build, including the archives linked into the top-level library directory. |
+| libidn2 | Bootstrap with the gnulib revision selected by the upstream source, then its static libtool archive. |
+| OpenLDAP | Configured LDAP, BER and supporting library archives. |
+| OpenSSL | Configured Linux x86-64 `libcrypto.a` and `libssl.a`, including generated source and assembly. |
+| libpsl | Read-only Meson survey at the registered pin. Its project, contracts and pin remain maintainer-owned. |
+| zlib | The patched upstream revision, configure's static target and audited C flags. Its existing 15-object proof and archive checks run independently. |
+
+The configured Make adapter runs the project's real bootstrap and configure commands.
+During Make, a compiler wrapper forwards each invocation to the pinned Clang and records
+its compilation database entry with `-MJ`. Meson and CMake produce the database directly.
+The batch extracts regular flat archives once so that both printers compare against the same member bytes.
+
+## Prioritize the next translations
+
+The `coverage` CI job publishes a `translation-roadmap` artifact with Markdown and JSON.
+It shows byte-matched objects divided by all archive members, a second fraction for identified
+C sources, and the number of further C matches needed to reach 90% per project. An incomplete
+build is shown with an unknown denominator. Each diagnostic group lists its observed member
+count, projects and examples. Review the example and rerun the affected projects to measure
+the gain from a translator change. A shared change has the highest payoff when it resolves a
+frequent diagnostic across independent files. An isolated remaining unit can use the maintained
+DSL workflow. For a local aggregation, download the `translation-metrics-*` artifacts under
+their own names and run `python3 scripts/translation_report.py build/metrics build/coverage`.
 
 The driver currently rebuilds regular static archives with unique member basenames.
 Duplicate member names, unresolved compile commands and non-C inputs appear as gaps.

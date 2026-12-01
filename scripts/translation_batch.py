@@ -79,14 +79,25 @@ def inventory(args):
         if not members:
             raise ValueError(f"empty archive: {archive}")
         counts = Counter(members)
+        # Large libraries contain thousands of members. Extract a safe, flat archive
+        # once, and retain the exact reference bytes for both printer runs.
+        flat = all(Path(m).name == m and m not in {".", ".."} for m in members)
+        snapshot = args.out / "references" / str(lib)
+        if flat:
+            snapshot.mkdir(parents=True)
+            subprocess.run([args.ar, "x", Path(archive).resolve()], cwd=snapshot, check=True)
         for member in members:
             key = f"{lib:02d}-{len(units):05d}"
             row = dict(key=key, archive=archive, member=member)
             units.append(row)
-            if Path(member).name != member or counts[member] != 1:
+            if Path(member).name != member or member in {".", ".."} or counts[member] != 1:
                 row["issue"] = "ambiguous or non-basename archive member"
                 continue
-            reference = subprocess.check_output([args.ar, "p", archive, member])
+            if flat:
+                row["snapshot"] = str((snapshot / member).relative_to(args.out))
+                reference = (snapshot / member).read_bytes()
+            else:
+                reference = subprocess.check_output([args.ar, "p", archive, member])
             row["reference_sha256"] = sha(reference)
             matches = [e for e in entries[member] if e[0].is_file() and e[0].read_bytes() == reference]
             if len(matches) != 1:
@@ -238,6 +249,15 @@ def emit(args, batch, row, work):
     project = ROOT if args.engine == "proof" else args.frontend
     issue = invoke(["lake", "env", "lean", "-j", "1", "-DwarningAsError=true", runner],
                    project, work / "emit.log", args.timeout)
+    if issue and "registered C typedef name" in issue:
+        with (work / "emit.log").open(errors="replace") as log:
+            error = next((re.search(r"Emit\.lean:(\d+):(\d+): error: .*registered C typedef name", line)
+                          for line in log if "registered C typedef name" in line), None)
+        if error:
+            source = runner.read_text().splitlines()
+            token = re.match(r"[A-Za-z_]\w*", source[int(error[1]) - 1][int(error[2]) - 1:])
+            if token:
+                issue = f"unrecognized DSL type: {token[0]}"
     if not issue:
         actual = (work / "names.txt").read_text().splitlines()
         expected = [r[1] for r in index]
@@ -259,7 +279,8 @@ def compare(args, batch, row, work):
     if error:
         return dict(matched=False, reason=error)
     produced = obj.read_bytes()
-    reference = subprocess.check_output([args.ar, "p", row["archive"], row["member"]])
+    reference = ((args.out / row["snapshot"]).read_bytes() if "snapshot" in row else
+                 subprocess.check_output([args.ar, "p", row["archive"], row["member"]]))
     digest = sha(produced)
     if sha(reference) != row["reference_sha256"]:
         raise RuntimeError(f"reference member changed during the batch: {row['member']}")

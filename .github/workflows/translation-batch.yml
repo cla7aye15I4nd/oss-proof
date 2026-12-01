@@ -45,20 +45,22 @@ jobs:
           import json, tomllib
           from pathlib import Path
           configs = tomllib.loads(Path("lakefile.toml").read_text())["translation"]
-          print("projects=" + json.dumps([{"project": k, "full": v.get("require-complete", False)}
+          print("projects=" + json.dumps([{"project": k, "full": v.get("require-complete", False),
+                                           "packages": v.get("packages", []), "minutes": v.get("timeout-minutes", 120)}
                                          for k, v in sorted(configs.items())]))
           PYTHON
   translate:
     needs: configurations
     name: Translate ${{ matrix.project }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: ${{ matrix.minutes }}
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.configurations.outputs.projects) }}
     env:
       PROJECT: ${{ matrix.project }}
+      EXTRA_PACKAGES: ${{ join(matrix.packages, ' ') }}
       COMPLETE: ${{ inputs.require_complete || matrix.full }}
       LEAN_NUM_THREADS: 2
     steps:
@@ -68,7 +70,8 @@ jobs:
       - name: Install the pinned build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y elan clang-18 cmake zlib1g-dev
+          read -ra packages <<< "$EXTRA_PACKAGES"
+          sudo apt-get install -y elan clang-18 cmake zlib1g-dev "${packages[@]}"
           elan toolchain install "$(cat lean-toolchain)"
       - name: Prepare the frontend and build the reference archives
         run: |
@@ -106,3 +109,32 @@ jobs:
             build/results/**/coverage.tsv
             build/results/**/summary.json
           if-no-files-found: warn
+      - name: Retain compact coverage metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: translation-metrics-${{ matrix.project }}
+          path: |
+            build/results/*/coverage.tsv
+            build/results/*/summary.json
+          if-no-files-found: warn
+
+  coverage:
+    needs: translate
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: translation-metrics-*
+          path: build/metrics
+      - run: |
+          python3 scripts/translation_report.py build/metrics build/coverage
+          cat build/coverage/coverage.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translation-roadmap
+          path: build/coverage
