@@ -458,7 +458,8 @@ c_fn int ZEXPORT deflateSetHeader(z_streamp strm, gz_headerp head)
   requires stream_alive(strm, STREAM_DEFLATE);
   requires strm == NULL || (
     let st = strm->state,
-    head != NULL || (st->status != 69 && st->status != 73 && st->status != 91 && st->status != 103));
+    head != NULL || (st->status != EXTRA_STATE && st->status != NAME_STATE &&
+                     st->status != COMMENT_STATE && st->status != HCRC_STATE));
   ensures  view' == view;
 {
   if (deflateStateCheck(strm) || strm->state->wrap != 2)
@@ -535,6 +536,8 @@ c_fn int ZEXPORT deflatePrime(z_streamp strm, int bits, int value)
   return Z_OK;
 }
 
+/- Changing compression parameters can call `deflate()` to flush the current block, including
+any pending gzip header. Its field buffers must support the same saved position. -/
 c_fn int ZEXPORT deflateParams(z_streamp strm, int level, int strategy)
   requires stream_ready(strm, STREAM_DEFLATE);
   requires strm == NULL || (
@@ -544,9 +547,14 @@ c_fn int ZEXPORT deflateParams(z_streamp strm, int level, int strategy)
     (h == NULL || (
       header_disjoint(h, strm) &&
       (strm->avail_out == 0 || header_disjoint(h, strm->next_out)) &&
-      (st->status == 69 ==> (h->extra == NULL ==> st->gzindex == 0) && (h->extra != NULL ==> st->gzindex <= h->extra_len % 65536)) &&
-      (st->status == 73 ==> (h->name == NULL ==> st->gzindex == 0) && (h->name != NULL ==> st->gzindex <= strlen(h->name))) &&
-      (st->status == 91 ==> (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))));
+      (st->status == EXTRA_STATE ==>
+        (h->extra == NULL ==> st->gzindex == 0) &&
+        (h->extra != NULL ==> st->gzindex <= h->extra_len % 65536)) &&
+      (st->status == NAME_STATE ==>
+        (h->name == NULL ==> st->gzindex == 0) &&
+        (h->name != NULL ==> st->gzindex <= strlen(h->name))) &&
+      (st->status == COMMENT_STATE ==>
+        (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))));
   modifies writes_stream(strm, STREAM_DEFLATE);
   ensures  view' == view;
   ensures  stream_step_post(strm, true);
@@ -709,6 +717,9 @@ c_stmt_macro HCRC_UPDATE(beg) := do {
                           s->pending - (beg));
 } while (0);
 
+/- While a gzip field is being emitted, keep its current buffer valid up to the saved position.
+For `name` and `comment`, the terminating NUL may occur at that position or later. Leaving the
+header and its buffers in place until emission finishes satisfies these cursor bounds. -/
 c_fn int ZEXPORT deflate(z_streamp strm, int flush)
   requires stream_ready(strm, STREAM_DEFLATE);
   requires strm == NULL || (
@@ -718,9 +729,14 @@ c_fn int ZEXPORT deflate(z_streamp strm, int flush)
     (h == NULL || (
       header_disjoint(h, strm) &&
       (strm->avail_out == 0 || header_disjoint(h, strm->next_out)) &&
-      (st->status == 69 ==> (h->extra == NULL ==> st->gzindex == 0) && (h->extra != NULL ==> st->gzindex <= h->extra_len % 65536)) &&
-      (st->status == 73 ==> (h->name == NULL ==> st->gzindex == 0) && (h->name != NULL ==> st->gzindex <= strlen(h->name))) &&
-      (st->status == 91 ==> (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))));
+      (st->status == EXTRA_STATE ==>
+        (h->extra == NULL ==> st->gzindex == 0) &&
+        (h->extra != NULL ==> st->gzindex <= h->extra_len % 65536)) &&
+      (st->status == NAME_STATE ==>
+        (h->name == NULL ==> st->gzindex == 0) &&
+        (h->name != NULL ==> st->gzindex <= strlen(h->name))) &&
+      (st->status == COMMENT_STATE ==>
+        (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))));
   modifies writes_stream(strm, STREAM_DEFLATE);
   ensures  view' == view;
   ensures  stream_step_post(strm, true);
