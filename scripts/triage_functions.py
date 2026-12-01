@@ -965,7 +965,17 @@ def classify_all(records: list[FnRecord], sccs: list[list[str]]) -> None:
                 hard_reasons.append(f"function pointers/callbacks ({', '.join(f.indirect_calls) or 'param'})")
             if f.has_complex_algo_call:
                 hard_reasons.append("qsort/bsearch/longjmp")
-            if f.has_alloc:
+            is_thin_malloc_wrapper = (
+                f.has_alloc
+                and fn.external_calls == ["malloc"]
+                and not fn.internal_calls
+                and f.loop_count == 0
+                and not f.has_ptr_deref
+                and not f.has_ptr_write
+                and not f.uses_globals
+                and f.loc <= 8
+            )
+            if f.has_alloc and not is_thin_malloc_wrapper:
                 hard_reasons.append("dynamic allocation")
             if f.has_stdio_io:
                 hard_reasons.append("stdio/file I/O")
@@ -984,6 +994,11 @@ def classify_all(records: list[FnRecord], sccs: list[list[str]]) -> None:
             if hard_reasons:
                 fn.tier = "CLASS_4_HARD"
                 fn.reasons = hard_reasons
+                continue
+
+            if is_thin_malloc_wrapper:
+                fn.tier = "CLASS_2_WRAPPER"
+                fn.reasons = ["thin allocator wrapper around malloc"]
                 continue
 
             # Single-loop functions -> CLASS_3_SIMPLE_LOOP vs CLASS_4_HARD
@@ -1105,12 +1120,36 @@ def resolve_project_paths(project: str | None, directory: Path | None) -> tuple[
     return project, code_dir, proj_root, proof_dir if proof_dir.is_dir() else None, proof_root if proof_root.is_file() else None
 
 
-def analyze_project(project: str | None, directory: Path | None) -> tuple[str, list[FnRecord], list[list[str]], float]:
+def analyze_project(
+    project: str | None,
+    directory: Path | None,
+    explicit_files: list[Path] | None = None,
+) -> tuple[str, list[FnRecord], list[list[str]], float]:
     t0 = time.perf_counter()
-    label, code_dir, proj_root, proof_dir, proof_root = resolve_project_paths(project, directory)
-    c_files = sorted(code_dir.rglob("*.c.lean"))
-    if not c_files:
-        raise SystemExit(f"Error: no *.c.lean files found under {code_dir}")
+    if explicit_files:
+        c_files = sorted(f.resolve() for f in explicit_files)
+        if not c_files:
+            raise SystemExit("Error: empty file list provided")
+        # Infer common project root when files reside under `lean/projects/<Name>/Code`
+        proj_root: Path | None = None
+        proof_dir: Path | None = None
+        proof_root: Path | None = None
+        label = project or c_files[0].stem
+        for parent in c_files[0].parents:
+            if parent.name == "Code" and (parent.parent / "Code").is_dir():
+                proj_root = parent.parent
+                label = project or proj_root.name
+                pdir = proj_root / "Proof"
+                proot = proj_root / "Proof.lean"
+                proof_dir = pdir if pdir.is_dir() else None
+                proof_root = proot if proot.is_file() else None
+                break
+        code_dir = (proj_root / "Code") if proj_root is not None else c_files[0].parent
+    else:
+        label, code_dir, proj_root, proof_dir, proof_root = resolve_project_paths(project, directory)
+        c_files = sorted(code_dir.rglob("*.c.lean"))
+        if not c_files:
+            raise SystemExit(f"Error: no *.c.lean files found under {code_dir}")
 
     static_aliases, ptr_typedefs, globals_const, macros, file_cache = scan_project_metadata(code_dir)
 
@@ -1404,18 +1443,38 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 
 def cmd_scaffold(args: argparse.Namespace) -> int:
+    import gen_specs as gs
+
     label, records, sccs, elapsed = analyze_project(args.project, args.dir)
+    _, code_dir, _, _, _ = resolve_project_paths(args.project, args.dir)
+    meta = gs.scan_project_decls(code_dir)
     args.out.mkdir(parents=True, exist_ok=True)
 
+    all_fns = {r.name: r for r in records}
+    # Synthesize candidate specifications in bottom-up Tarjan SCC order so callers see callee specs
+    known_specs: dict[str, gs.GeneratedSpec] = {}
+    for comp in sccs:
+        for name in comp:
+            fn = all_fns[name]
+            if fn.tier in ("CLASS_0_TRIVIAL", "CLASS_1_ACCESSOR", "CLASS_2_WRAPPER", "CLASS_3_SIMPLE_LOOP"):
+                known_specs[name] = gs.synthesize_fn_spec(
+                    fn,
+                    meta,
+                    known_specs,
+                    all_fns,
+                    prefer_ret_canon=True,
+                )
+
     by_file: dict[str, list[FnRecord]] = defaultdict(list)
-    for fn in sorted(records, key=lambda r: (r.file, r.start_line)):
+    for fn in sorted(records, key=lambda r: (r.file, r.scc_id, r.start_line)):
         if not args.include_proved and fn.proof_status == "proved":
             continue
-        if fn.tier in ("CLASS_0_TRIVIAL", "CLASS_1_ACCESSOR", "CLASS_2_WRAPPER"):
+        if fn.tier in ("CLASS_0_TRIVIAL", "CLASS_1_ACCESSOR", "CLASS_2_WRAPPER", "CLASS_3_SIMPLE_LOOP"):
             by_file[fn.file].append(fn)
 
     generated_files: list[str] = []
-    c0_total = c1_total = c2_total = 0
+    proved_by_tier = Counter()
+    template_by_tier = Counter()
     for fpath, fns in sorted(by_file.items()):
         unit_stem = Path(fpath).name
         if unit_stem.endswith(".c.lean"):
@@ -1423,19 +1482,24 @@ def cmd_scaffold(args: argparse.Namespace) -> int:
         elif unit_stem.endswith(".lean"):
             unit_stem = unit_stem[:-5]
         out_name = f"Auto_{sanitize_ident(unit_stem)}.lean"
-        content = render_scaffold_unit(
+        # Preserve bottom-up SCC order within each generated unit file
+        fns_ordered = sorted(fns, key=lambda r: (r.scc_id, r.start_line))
+        gen_list = [known_specs[f.name] for f in fns_ordered if f.name in known_specs]
+        content = gs.render_unit_file(
             project=label,
             lean_module=fns[0].lean_module,
             namespace=fns[0].namespace,
-            tu_name=fns[0].tu_name,
             unit_stem=unit_stem,
-            fns=fns,
+            generated=gen_list,
+            generator_label="scripts/triage_functions.py scaffold",
         )
         (args.out / out_name).write_text(content, encoding="utf-8")
         generated_files.append(out_name)
-        c0_total += sum(1 for f in fns if f.tier == "CLASS_0_TRIVIAL")
-        c1_total += sum(1 for f in fns if f.tier == "CLASS_1_ACCESSOR")
-        c2_total += sum(1 for f in fns if f.tier == "CLASS_2_WRAPPER")
+        for g in gen_list:
+            if g.is_provable:
+                proved_by_tier[g.tier] += 1
+            else:
+                template_by_tier[g.tier] += 1
 
     # Write manifest
     manifest = {
@@ -1444,16 +1508,22 @@ def cmd_scaffold(args: argparse.Namespace) -> int:
         "include_proved": args.include_proved,
         "generated_files": generated_files,
         "counts": {
-            "CLASS_0_TRIVIAL_proved": c0_total,
-            "CLASS_1_ACCESSOR_templates": c1_total,
-            "CLASS_2_WRAPPER_templates": c2_total,
+            "CLASS_0_TRIVIAL_proved": proved_by_tier["CLASS_0_TRIVIAL"],
+            "CLASS_1_ACCESSOR_proved": proved_by_tier["CLASS_1_ACCESSOR"],
+            "CLASS_1_ACCESSOR_templates": template_by_tier["CLASS_1_ACCESSOR"],
+            "CLASS_2_WRAPPER_proved": proved_by_tier["CLASS_2_WRAPPER"],
+            "CLASS_2_WRAPPER_templates": template_by_tier["CLASS_2_WRAPPER"],
+            "CLASS_3_SIMPLE_LOOP_proved": proved_by_tier["CLASS_3_SIMPLE_LOOP"],
+            "CLASS_3_SIMPLE_LOOP_templates": template_by_tier["CLASS_3_SIMPLE_LOOP"],
         },
     }
     (args.out / "scaffold_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(
         f"[{label}] scaffolded {len(generated_files)} files in {args.out} "
-        f"(C0 proofs={c0_total}, C1 templates={c1_total}, C2 templates={c2_total}) "
-        f"in {elapsed * 1000:.1f} ms"
+        f"(auto-specs: C0={proved_by_tier['CLASS_0_TRIVIAL']}, C1={proved_by_tier['CLASS_1_ACCESSOR']}, "
+        f"C2={proved_by_tier['CLASS_2_WRAPPER']}, C3={proved_by_tier['CLASS_3_SIMPLE_LOOP']}; "
+        f"templates: C1={template_by_tier['CLASS_1_ACCESSOR']}, C2={template_by_tier['CLASS_2_WRAPPER']}, "
+        f"C3={template_by_tier['CLASS_3_SIMPLE_LOOP']}) in {elapsed * 1000:.1f} ms"
     )
     return 0
 
