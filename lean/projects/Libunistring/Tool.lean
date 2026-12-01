@@ -1,7 +1,7 @@
 import C99.Tool
 import Libunistring.Safety
 
-/-! `lake exe libunistring` — emit the maintained unit and audit the unproved project. -/
+/-! `lake exe libunistring` — emit the maintained unit and audit the proved safety claim. -/
 
 namespace Libunistring.Tool
 
@@ -11,11 +11,14 @@ def project : C99.Tool.Project where
   audit := {
     name := "libunistring"
     root := `Libunistring
-    proofRoot := none
-    goal := none
+    proofRoot := `Libunistring.Proof
+    goal := ``Libunistring.Spec.Goal.safety
+    proof := `Libunistring.Proof.safety
     projectDir := "lean/projects/Libunistring"
-    statementFiles := ["lean/projects/Libunistring/Contract.lean", "lean/projects/Libunistring/Safety.lean"]
-    statementModules := [`Libunistring.Safety]
+    statementFiles := ["lean/framework/C99/ContractSafety.lean",
+      "lean/projects/Libunistring/Contract.lean",
+      "lean/projects/Libunistring/Safety.lean"]
+    statementModules := [`Libunistring.Safety, `Libunistring.Contract]
     maxStatementLoc := 100
     codeFiles := ["lean/projects/Libunistring.lean",
       "lean/projects/Libunistring/Code/lib/unistr/u32-check.c.lean"]

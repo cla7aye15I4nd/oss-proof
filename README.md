@@ -9,7 +9,7 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | [Brotli](lean/projects/Brotli.lean) | Partially translated (seven files across the common library, decoder and encoder). The [proof](lean/projects/Brotli/Safety.lean) covers both default allocator callbacks, the default decoder initialization check, and the literal-context indices in the embedded table. |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
 | [libpsl](lean/projects/Libpsl.lean) | **Translated.** Both archive members (62 library functions) match the pinned x86-64 Linux `-Druntime=no` build under Clang and CompCert. The [lookup-unit theorem](lean/projects/Libpsl/Proof/LookupFile.lean) covers its two entry points. The whole-library theorem is open. |
-| [GNU libunistring](lean/projects/Libunistring.lean) | **not proved yet.** One file (`u32-check.c`) translated and byte-identical against its configured Linux x86-64 archive member; no safety statement |
+| [GNU libunistring](lean/projects/Libunistring.lean) | Partially translated (`u32-check.c`, byte-identical against its configured Linux x86-64 archive member). The [proof](lean/projects/Libunistring/Safety.lean) covers memory safety, termination and UTF-32 validation correctness for `u32_check`. |
 | [nghttp3](lean/projects/Nghttp3.lean) | [Version query proved](lean/projects/Nghttp3/Safety.lean), 1 of 32 static-library source files in the scalar v1.19.0 build. |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
 | [zstd](lean/projects/Zstd.lean) | Partially translated (four common files). The [proof](lean/projects/Zstd/Safety.lean) covers the version number, version string, deterministic-build query and `ZSTD_isError`. |
