@@ -300,6 +300,7 @@ abbrev lkBase (bt eb : BlockId) : Env := [("multibyte_length_table", bt, tblTy),
 loop was entered) outside the cells are unchanged, the cells and every block `m` did not have are
 gone. -/
 def LkVars.RetOK (V : LkVars) (m m' : Mem) : Prop :=
+  m.nextBlock ≤ m'.nextBlock ∧
   (∀ b, b ∉ V.cells → (m.blocks b).isSome → m'.blocks b = m.blocks b) ∧
   ∀ b, b ∈ V.cells ∨ m.blocks b = none → m'.blocks b = none
 
@@ -309,7 +310,8 @@ theorem retOK_of_free {V : LkVars} {m3 m : Mem} {extra ids : List BlockId}
     (hids : ∀ c, c ∈ ids ↔ c ∈ extra ∨ c ∈ V.cells) (hfr : Frame m3 m (extra ++ V.cells))
     (hstk : ∀ c ∈ ids, ∃ blk, m.blocks c = some blk ∧ blk.kind = .stack)
     (hext : ∀ c ∈ extra, m3.blocks c = none) : V.RetOK m3 (m.freeStack ids) := by
-  refine ⟨fun b hb hsome => ?_, fun b hb => ?_⟩
+  refine ⟨?_, fun b hb hsome => ?_, fun b hb => ?_⟩
+  · simpa [Mem.freeStack] using hfr.1
   · have hbe : b ∉ extra := fun h => by rw [hext b h] at hsome; cases hsome
     have hnot : b ∉ ids := fun h => by rcases (hids b).1 h with h | h <;> contradiction
     rw [freeStack_blocks_not_mem _ _ hnot]

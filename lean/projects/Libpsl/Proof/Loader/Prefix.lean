@@ -28,6 +28,21 @@ structure MergePrefix (tags : TypeEnv) (m : Mem) (h : MergeHeader tags m)
   sourceOrder : ((past ++ [last] ++ todo).map MergeEntry.object).Sublist
     (original.map MergeEntry.object)
 
+/-- The current retained index is always strictly before the source cursor. -/
+theorem MergePrefix.n_lt_it {tags : TypeEnv} {m : Mem} {h : MergeHeader tags m}
+    {original : List MergeEntry} (a : MergePrefix tags m h original) : a.n < a.it := by
+  have hs := a.cursor.separated
+  simp only [List.length_append, List.length_singleton] at hs
+  rw [a.n_eq]
+  omega
+
+/-- The source cursor never advances past the original vector length. -/
+theorem MergePrefix.it_le_original {tags : TypeEnv} {m : Mem} {h : MergeHeader tags m}
+    {original : List MergeEntry} (a : MergePrefix tags m h original) :
+    a.it ≤ original.length := by
+  have hs := a.sourceCursor
+  omega
+
 /-- Establish the loop prefix at the source's initialization `n=0, it=1`. -/
 def MergePrefix.initial {tags : TypeEnv} {m : Mem} {h : MergeHeader tags m}
     {first : MergeEntry} {tail original : List MergeEntry}

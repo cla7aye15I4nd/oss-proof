@@ -375,11 +375,12 @@ private partial def transitiveImports (env : Lean.Environment) (roots : List Lea
 /-- Kernel-level part: the framework imports nothing of the project, and no axiom other than the
 standard three is reachable from the goal or from any declaration of the framework or the project.
 Without a proof, the statement modules are loaded instead of the proof root. -/
-private def checkKernelEnv (a : Audit) : IO (Option String) := do
+private def checkKernelEnv (a : Audit) (parts : Bool) : IO (Option String) := do
   Lean.initSearchPath (← Lean.findSysroot) [System.FilePath.mk a.oleanPath]
   let roots := match a.proofRoot with
     | some r => #[r]
-    | none => a.statementModules.toArray
+    | none => if parts then a.statementModules.toArray.push (a.root ++ `Proof.Partial)
+              else a.statementModules.toArray
   let env ← Lean.importModules (roots.map fun m => { module := m }) {}
   let modNames := env.header.moduleNames
   if let (some g, some t) := (a.goal, a.proof) then
@@ -452,8 +453,8 @@ private def countFiles (paths : List System.FilePath) : IO Nat :=
   paths.foldlM (fun acc p => do return acc + countLines (← IO.FS.readFile p)) 0
 
 /-- The trusted-base audit of one project (`check-tcb`). -/
-def checkTcb (a : Audit) : IO UInt32 := do
-  if let some err ← checkKernelEnv a then
+def checkTcb (a : Audit) (parts := false) : IO UInt32 := do
+  if let some err ← checkKernelEnv a parts then
     IO.eprintln s!"Kernel check failed: {err}"
     return 1
   let fw : System.FilePath := ⟨a.frameworkDir⟩
@@ -519,12 +520,15 @@ def checkTcb (a : Audit) : IO UInt32 := do
   IO.println s!"  Statement ({", ".intercalate (a.statementFiles.map fun f => (System.FilePath.mk f).fileName.getD f)}): {statementLoc} lines (limit {a.maxStatementLoc})"
   IO.println s!"  C-like surface language (C99/DSL): {dslLoc} lines"
   IO.println s!"  {a.name} in the C-like language: {codeLoc} lines"
-  if a.proofRoot.isSome then
+  if a.proofRoot.isSome || parts then
     IO.println s!"  Proofs (C99/Proof, VCGen, SepLogic, {a.projectDir}/Proof): {proofLoc} lines"
   else
     IO.println s!"  Proofs: none for {a.name} (C99/Proof, VCGen, SepLogic: {proofLoc} lines)"
   IO.println "  No sorry, no axiom, no project identifier in the trusted framework files; only the standard axioms are reachable."
   if a.proofRoot.isNone || a.goal.isNone || a.proof.isNone then
+    if parts && a.proofRoot.isNone && a.goal.isNone && a.proof.isNone then
+      IO.println s!"Partial proof audit passed for {a.root ++ `Proof.Partial}. The whole-library theorem is open."
+      return 0
     IO.println s!"FAIL: {a.name} has no proof yet. Its code and statement pass the audit, but nothing is proved (`proofRoot` and `goal` are not set)."
     return 1
   return 0
@@ -547,13 +551,14 @@ structure Project where
 `check-tcb`, and `theorem` (prints the proof's root module and the theorem, for external checkers). -/
 def main (p : Project) (args : List String) : IO UInt32 := do
   let usage : IO UInt32 := do
-    IO.eprintln s!"usage: {p.name} (emit <dir> | emit-abi-check <dir> | check-api <header> | check-tcb | theorem)"
+    IO.eprintln s!"usage: {p.name} (emit <dir> | emit-abi-check <dir> | check-api <header> | check-tcb | check-partial | theorem)"
     return 1
   match args, p.abiCheck, p.apiCheck with
   | ["emit", dir], _, _ => emit p.files ⟨dir⟩; return 0
   | ["emit-abi-check", dir], some f, _ => f ⟨dir⟩
   | ["check-api", header], _, some f => f ⟨header⟩
   | ["check-tcb"], _, _ => checkTcb p.audit
+  | ["check-partial"], _, _ => checkTcb p.audit (parts := true)
   | ["theorem"], _, _ =>
     match p.audit.proofRoot, p.audit.proof with
     | some r, some t => IO.println s!"{r} {t}"; return 0

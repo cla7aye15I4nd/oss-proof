@@ -32,6 +32,20 @@ private theorem libcABI_globalEntries : globalEntries Libpsl.Psl.libcABI = [] :=
 private theorem lookupTU_globalEntries : globalEntries Libpsl.Lookup.lookupTU =
     [(.static_, lookupTU_global_multibyte_length_table)] := rfl
 
+/-- The non-extern globals in `pslTU`, in source order. Initializer payloads stay opaque. -/
+theorem psl_globalEntries : globalEntries Libpsl.Psl.pslTU =
+    [(.static_, Libpsl.Psl.pslTU_global_kDafsa),
+     (.static_, Libpsl.Psl.pslTU_global__psl_file_time),
+     (.static_, Libpsl.Psl.pslTU_global__psl_nsuffixes),
+     (.static_, Libpsl.Psl.pslTU_global__psl_nexceptions),
+     (.static_, Libpsl.Psl.pslTU_global__psl_nwildcards),
+     (.static_, Libpsl.Psl.pslTU_global__psl_sha1_checksum),
+     (.static_, Libpsl.Psl.pslTU_global__psl_filename),
+     (.static_, Libpsl.Psl.pslTU_global_builtin_psl),
+     (.static_, Libpsl.Psl.pslTU_global__psl_dist_filename),
+     (.static_, Libpsl.Psl.pslTU_global_maxint)] := by
+  rfl
+
 /-- In the linked translation-unit order, the table declaration precedes `pslTU` globals. -/
 theorem linked_globalEntries :
     (progOfTUs Libpsl.allFiles).globals =
@@ -44,8 +58,10 @@ theorem linked_init_table_env {globBase staticBase strBase : Nat → UInt64} {er
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : initProg Libpsl.allFiles globBase staticBase strBase errnoBase =
       some (prog, gEnv, m0, os0)) :
-    ∃ bt eb, prog.globalEnv.lookup "multibyte_length_table" = some (bt, tblTy) ∧
-      prog.globalEnv.lookup "errno" = some (eb, .int .i32) := by
+    ∃ bt eb blk,
+      prog.globalEnv.lookup "multibyte_length_table" = some (bt, tblTy) ∧
+      prog.globalEnv.lookup "errno" = some (eb, .int .i32) ∧
+      m0.blocks bt = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧ TableReady m0 bt := by
   unfold initProg at h
   simp only [bind, Option.bind] at h
   split at h
@@ -80,7 +96,7 @@ theorem linked_init_table_env {globBase staticBase strBase : Nat → UInt64} {er
               | some a =>
                   rcases a with ⟨bt, ty, mTable, nsTable⟩
                   simp only [halloc] at hgl
-                  obtain ⟨rfl, hblk, hkind, hperm, hready⟩ := allocVarInit_table halloc
+                  obtain ⟨rfl, blk, hblk, hkind, hperm, hready⟩ := allocVarInit_table halloc
                   have hfirst : ((lookupTU_global_multibyte_length_table.name, bt, tblTy) ::
                       [("errno", eBid, CTy.int .i32)]).lookup "multibyte_length_table" =
                       some (bt, tblTy) := by simp [List.lookup, hname]
@@ -89,11 +105,28 @@ theorem linked_init_table_env {globBase staticBase strBase : Nat → UInt64} {er
                       [("errno", eBid, CTy.int .i32)]).lookup "errno" =
                       some (eBid, CTy.int .i32) := by simp [List.lookup, hname]
                   have hfinalErrno := C99.Proof.initGlobs_preserves_lookup herrno hgl
-                  exact ⟨bt, eBid, by simpa using hfinal, by simpa using hfinalErrno⟩
+                  have hblkGlobal := C99.Proof.initGlobs_preserves_block hblk hgl
+                  have hnostat : ∀ f ∈ ((Libpsl.allFiles.flatMap (·.items)).filterMap fun
+                      | .fnDef f => some f
+                      | _ => none), collectFnStatics f.body = [] := by
+                    intro f hf
+                    exact allFiles_noStatics f hf
+                  have hstatics := initStatics_noStatics
+                    ((Libpsl.allFiles.flatMap (·.items)).filterMap fun
+                      | .fnDef f => some f
+                      | _ => none)
+                    0 ns1 m1 m2 [] fnStat hnostat (by intro p hp; cases hp) hst
+                  have hblkFinal : m2.blocks bt = some blk := by
+                    rw [hstatics.1]
+                    exact hblkGlobal
+                  have hblockEq : m2.blocks bt = mTable.blocks bt := hblkFinal.trans hblk.symm
+                  have hreadyFinal : TableReady m2 bt := Region.of_blocks_eq hblockEq hready
+                  exact ⟨bt, eBid, blk, by simpa using hfinal, by simpa using hfinalErrno,
+                    hblkFinal, hkind, hperm, hreadyFinal⟩
 
-/-- Except for the function-local-static fact, `initProg allFiles` establishes the generalized
-lookup facts directly. The proof only inspects the table declaration and leaves the DAFSA globals
-as an opaque suffix. -/
+/-- `initProg allFiles` establishes the linked lookup facts and the read-only table block. The
+proof inspects the table declaration and frames its block through the remaining globals; the
+initializer payloads in the suffix stay opaque. -/
 private theorem libcABI_fnEntries : fnEntries Libpsl.Psl.libcABI = [] := by
   simp [fnEntries, Libpsl.Psl.libcABI]
 
@@ -226,10 +259,11 @@ theorem linkedProgFacts_of_init {globBase staticBase strBase : Nat → UInt64} {
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : initProg Libpsl.allFiles globBase staticBase strBase errnoBase =
       some (prog, gEnv, m0, os0)) :
-    ∃ bt, LinkedProgFacts prog bt := by
-  obtain ⟨bt, eb, htable, herrno⟩ := linked_init_table_env h
+    ∃ bt, LinkedProgFacts prog bt ∧ TableReady m0 bt := by
+  obtain ⟨bt, eb, _blk, htable, herrno, _hblock, _hkind, _hperm, hready⟩ :=
+    linked_init_table_env h
   have hp := initProg_progOfTUs h
-  refine ⟨bt, ⟨hp.1, ?_, ?_, htable, ⟨eb, herrno⟩⟩⟩
+  refine ⟨bt, ⟨hp.1, ?_, ?_, htable, ⟨eb, herrno⟩⟩, hready⟩
   · intro name hname
     rw [hp.2.1]
     exact linkedLookupFn_lookup_of_mem hname

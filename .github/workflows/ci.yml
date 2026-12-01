@@ -84,11 +84,6 @@ jobs:
       - name: Proof gates
         if: steps.passed.outputs.cache-hit != 'true'
         run: make check P=${{ matrix.project }}
-      - name: Replay the checked libpsl proofs
-        if: steps.passed.outputs.cache-hit != 'true' && matrix.project == 'Libpsl'
-        run: |
-          lake build --wfail Libpsl.Proof.Partial
-          lake env leanchecker --fresh Libpsl.Proof.Partial
       - name: Independent checker
         if: steps.passed.outputs.cache-hit != 'true'
         run: make check-external P=${{ matrix.project }}

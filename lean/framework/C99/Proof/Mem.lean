@@ -409,6 +409,36 @@ theorem freeStack_blocks_mem_stack (m : Mem) (bids : List BlockId) {b : BlockId}
     (m.freeStack bids).blocks b = none := by
   simp [Mem.freeStack, hmem, hb, hk]
 
+/-- A successful byte write preserves every read-only block. -/
+theorem writeBytes_preserves_ro {m m' : Mem} {b dst : BlockId} {blk : Block}
+    {off : Int64} {bytes : List MemByte} (old : m.blocks b = some blk) (ro : blk.perm = .ro)
+    (write : m.writeBytes dst off bytes = some m') : m'.blocks b = some blk := by
+  by_cases eq : b = dst
+  · subst dst
+    unfold Mem.writeBytes at write
+    split at write
+    · contradiction
+    · next obj hobj =>
+      have same : obj = blk := Option.some.inj (hobj.symm.trans old)
+      subst obj
+      simp [ro, reduceCtorEq] at write
+  · exact (writeBytes_blocks_ne write eq).trans old
+
+/-- Heap release preserves globals even if callers choose arbitrary target identifiers. -/
+theorem free_preserves_global {m m' : Mem} {b dst : BlockId} {blk : Block}
+    (old : m.blocks b = some blk) (global : blk.kind = .global)
+    (released : m.free dst = some m') : m'.blocks b = some blk := by
+  by_cases eq : b = dst
+  · subst dst
+    simp [Mem.free, old, global, reduceCtorEq] at released
+  · unfold Mem.free at released
+    split at released
+    · split at released
+      · cases released
+        simpa [eq] using old
+      · cases released
+    · cases released
+
 theorem freeStack_blocks_mem_nonstack (m : Mem) (bids : List BlockId) {b : BlockId} {blk : Block}
     (hb : m.blocks b = some blk) (hk : blk.kind ≠ .stack) :
     (m.freeStack bids).blocks b = some blk := by

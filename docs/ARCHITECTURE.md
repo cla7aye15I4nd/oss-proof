@@ -94,9 +94,9 @@ Every part builds and checks on its own. `P` names the projects (default: all); 
 
 | Command | Does |
 | --- | --- |
-| `make framework` | compiles the three framework libraries, warnings as errors |
-| `make build [P=…]` | compiles each project: code, statement, tool and, if it has one, its whole proof |
-| `make check [P=…]` | for each proved project: `lake exe <project> check-tcb` (the layering rules, size limits of the trusted files, no project identifier in them, no `sorry`, only standard axioms reachable, and the project's theorem states its goal) and `leanchecker --fresh` (replay of the proof in a fresh kernel). zlib adds `check-api`: contracts and exports match patched `zlib.h` |
+| `make framework` | compiles Machine, C99, VCGen and SepLogic with warnings as errors |
+| `make build [P=…]` | compiles the code, statement, tool and available proof root for each project |
+| `make check [P=…]` | for each proved project: `lake exe <project> check-tcb` (the layering rules, size limits of the trusted files, no project identifier in them, no `sorry`, only standard axioms reachable, and the project's theorem states its goal) and `leanchecker --fresh` (replay of the proof in a fresh kernel). Projects with a partial proof root run `check-partial` and replay that root. zlib also checks its contracts and exports against patched `zlib.h` |
 | `make check-external [P=…]` | fetches and builds con-leche at the pinned commit and has it check each proved project's theorem with everything it depends on |
 | `make binary-equal [P=…]` | `lake exe <project> emit` prints the C; [`scripts/verify.sh`](../scripts/verify.sh) fetches the upstream at the pinned commit, applies the project's patch, compiles both trees with the same flags and compares the object files byte for byte. For zlib also `libz.a`, after checking struct layouts with `_Static_assert` |
 
@@ -113,7 +113,7 @@ Copy the example; it has every piece in its smallest form.
 3. **Proof.** Per function, discharge its verification condition (`vcFn`; loops take an invariant and a measure) and apply `WPTerm.callState_of_vcFn` from `VCGen.Call`. See [`Proof/Fill.lean`](../lean/projects/Example/Proof/Fill.lean).
 4. **Register.** Add a `[[lean_lib]]` and a `[[lean_exe]]` to [`lakefile.toml`](../lakefile.toml), a `Tool.lean` with a `C99.Tool.Project` and a `main`, and the project's name to the two matrices in [ci.yml](../.github/workflows/ci.yml). The Makefile finds the project by its `Tool.lean` and its proof by its `Proof.lean`.
 5. **Compare binaries.** For a real upstream, add an `[upstream.<name>]` table to [`lakefile.toml`](../lakefile.toml) (`url`, `commit`, optional `patch`, the covered `files`) and run `scripts/verify.sh binary --project <name>`: each covered file is compiled from the pinned tree and from the printed C, in every group, and the objects are compared (libpsl is the instance). Otherwise keep the reference C in `lean/projects/<Name>/upstream/`, as the example does. A library built by its own recipe (configure, archive) gets one in `scripts/verify.sh`, as zlib has.
-6. **Before the proof.** A project without a proof sets `proofRoot := none` and `goal := none` in its audit: `lake exe <name> check-tcb` then audits the code and the statement and fails, saying nothing is proved. `make build` and `make binary-equal` cover it; `make check` starts covering it when `Proof.lean` exists. The README lists it as translated, not as proved.
+6. **Before the proof.** A project without a proof sets `proofRoot := none` and `goal := none` in its audit: `lake exe <name> check-tcb` then audits the code and the statement and fails, saying nothing is proved. `make build` and `make binary-equal` cover it; A project can collect its checked results in `Proof/Partial.lean`. When that file exists, `make check` audits its dependencies and replays it in a fresh Lean kernel. Once `Proof.lean` exists, the same target selects the whole-library gate. The README lists it as translated, not as proved.
 
 From another repository, depend on this one with Lake (`[[require]] name = "oss-proof"`, `git = …`) and import `C99.DSL`, `C99.Spec`, `VCGen`, `C99.Tool`; only the framework is built.
 

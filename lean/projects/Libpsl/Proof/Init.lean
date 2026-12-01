@@ -59,7 +59,7 @@ private theorem libpsl_noStatics :
   exact List.isEmpty_iff.mp (List.all_eq_true.mp h f hf)
 
 /-- Without static locals, `initStatics` keeps the memory and gives every function no static. -/
-private theorem initStatics_noStatics {staticBase strBase : Nat → UInt64} {prog0 : Prog}
+theorem initStatics_noStatics {staticBase strBase : Nat → UInt64} {prog0 : Prog}
     {gEnv : Env} :
     ∀ (fns : List FnDef) (idx ns : Nat) (m m' : Mem) (acc acc' : List (String × Env)),
       (∀ f ∈ fns, collectFnStatics f.body = []) → (∀ p ∈ acc, p.2 = []) →

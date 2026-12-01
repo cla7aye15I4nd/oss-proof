@@ -1,4 +1,4 @@
-import C99.Proof.Mem
+import C99.Proof.WP
 
 /-!
 # Global Environment Bindings
@@ -39,6 +39,329 @@ theorem allocChecked_preserves_block {m m' : Mem} {sz al : Nat} {perm : Perm}
           · cases halloc
       · cases halloc
   · cases halloc
+
+/-- A checked allocation always returns the old next-block identifier. -/
+theorem allocChecked_bid_eq_nextBlock {m m' : Mem} {sz al : Nat} {perm : Perm}
+    {kind : AllocKind} {ba : UInt64} {init : Nat → MemByte} {bid : BlockId}
+    (halloc : allocChecked m sz al perm kind ba init = some (bid, m')) :
+    bid = m.nextBlock := by
+  unfold allocChecked at halloc
+  split at halloc
+  · next hsz =>
+      split at halloc
+      · next hal =>
+          split at halloc
+          · next hba =>
+              cases halloc
+              rfl
+          · cases halloc
+      · cases halloc
+  · cases halloc
+
+/-- Constant-expression evaluation preserves every block allocated before evaluation. -/
+theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
+    {strBase : Nat → UInt64} {ns ns' : Nat} {e : CExpr} {v : Val} {ty : CTy}
+    {b : BlockId} {blk : Block}
+    (heval : evalConstExpr prog env m strBase ns e = some (v, ty, m', ns'))
+    (hblk : m.blocks b = some blk) : m'.blocks b = some blk := by
+  induction e using CExpr.rec (motive_2 := fun _ => True) generalizing m ns v ty m' ns' with
+  | lit =>
+      simp only [evalConstExpr, Option.some.injEq, Prod.mk.injEq] at heval
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
+      exact hblk
+  | strLit s =>
+      simp only [evalConstExpr, bind, Option.bind, pure, Pure.pure] at heval
+      split at heval
+      · cases heval
+      · next pair halloc =>
+          rcases pair with ⟨bid, m1⟩
+          simp only [Option.some.injEq, Prod.mk.injEq] at heval
+          obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
+          exact allocChecked_preserves_block hblk halloc
+  | var x =>
+      simp only [evalConstExpr] at heval
+      split at heval <;> try split at heval <;> try split at heval <;> try split at heval
+      all_goals
+        first
+        | (cases heval; exact hblk)
+        | (cases hproto : prog.fnProtos x <;> simp [hproto] at heval <;>
+            rcases heval with ⟨_, _, rfl, rfl⟩ <;> exact hblk)
+  | sizeOfTy t =>
+      simp only [evalConstExpr, Option.some.injEq, Prod.mk.injEq] at heval
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
+      exact hblk
+  | sizeOfExpr e => simp only [evalConstExpr] at heval; cases heval
+  | unary op e ih =>
+      simp only [evalConstExpr, bind, Option.bind, pure, Pure.pure] at heval
+      split at heval
+      · cases heval
+      · next res hinner =>
+          rcases res with ⟨v1, ty1, m1, ns1⟩
+          dsimp at heval
+          split at heval
+          · cases heval
+          · next out hUnary =>
+              simp only [Option.some.injEq, Prod.mk.injEq] at heval
+              obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
+              exact ih hinner hblk
+  | binary op l r ihL ihR =>
+      simp only [evalConstExpr, bind, Option.bind, pure, Pure.pure] at heval
+      split at heval
+      · cases heval
+      · next resL hleft =>
+          rcases resL with ⟨v1, ty1, m1, ns1⟩
+          dsimp at heval
+          split at heval
+          · cases heval
+          · next resR hright =>
+              rcases resR with ⟨v2, ty2, m2, ns2⟩
+              dsimp at heval
+              split at heval
+              · cases heval
+              · next out hbin =>
+                  simp only [Option.some.injEq, Prod.mk.injEq] at heval
+                  obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
+                  exact ihR hright (ihL hleft hblk)
+  | cast t e ih =>
+      simp only [evalConstExpr, bind, Option.bind, pure, Pure.pure] at heval
+      split at heval
+      · cases heval
+      · next res hinner =>
+          rcases res with ⟨v1, ty1, m1, ns1⟩
+          dsimp at heval
+          split at heval
+          · cases heval
+          · next out hcast =>
+              simp only [Option.some.injEq, Prod.mk.injEq] at heval
+              obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
+              exact ih hinner hblk
+  | paren e ih => simpa [evalConstExpr] using ih heval hblk
+  | addrOf e =>
+      cases e <;> simp [evalConstExpr] at heval
+      rcases heval with ⟨a, t, _, _, _, hm, hns⟩
+      cases hm
+      cases hns
+      exact hblk
+  | logAnd l r => simp [evalConstExpr] at heval
+  | logOr l r => simp [evalConstExpr] at heval
+  | cond c t f => simp [evalConstExpr] at heval
+  | comma l r => simp [evalConstExpr] at heval
+  | deref e => simp [evalConstExpr] at heval
+  | index base idx => simp [evalConstExpr] at heval
+  | member base field => simp [evalConstExpr] at heval
+  | arrow base field => simp [evalConstExpr] at heval
+  | assign op lhs rhs => simp [evalConstExpr] at heval
+  | incDec op lhs => simp [evalConstExpr] at heval
+  | call fn args => simp [evalConstExpr] at heval
+  | vaStart ap lastParam => simp [evalConstExpr] at heval
+  | vaEnd ap => simp [evalConstExpr] at heval
+  | nil => trivial
+  | cons _ _ _ _ => trivial
+
+/-! ## Initializer memory frames -/
+
+theorem writeInitVal_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
+    {strBase : Nat → UInt64} {bid b : BlockId} {off : Int64} {ty : CTy}
+    {iv : InitVal} {ns ns' : Nat} {blk : Block}
+    (hne : b ≠ bid) (hblk : m.blocks b = some blk)
+    (hwrite : writeInitVal prog env m strBase bid off ty iv ns = some (m', ns')) :
+    m'.blocks b = some blk := by
+  let P1 : Mem → Int64 → CTy → Nat → List InitVal → Nat → Prop := fun m off elem idx xs ns =>
+    ∀ m' ns', writeInitList prog env m strBase bid off elem idx xs ns = some (m', ns') →
+      m.blocks b = some blk → m'.blocks b = some blk
+  let P2 : Mem → Int64 → CTy → InitVal → Nat → Prop := fun m off ty iv ns =>
+    ∀ m' ns', writeInitVal prog env m strBase bid off ty iv ns = some (m', ns') →
+      m.blocks b = some blk → m'.blocks b = some blk
+  let P3 : Mem → Nat → Nat → List (String × CTy) → List InitVal → Nat → Nat → Prop := fun m base offAcc flds xs ns bit =>
+    ∀ m' ns', writeInitFields prog env m strBase bid base offAcc flds xs ns bit = some (m', ns') →
+      m.blocks b = some blk → m'.blocks b = some blk
+  have hP : P2 m off ty iv ns := by
+    apply writeInitVal.induct prog P1 P2 P3
+    · intro m0 off0 ty0 ns0 s elem len hty out nsOut hwrite hblk0
+      rw [writeInitVal.eq_1 prog env m0 strBase bid off0 ty0 ns0 s elem len hty] at hwrite
+      simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
+      rcases hwrite with ⟨w, hwr, hw, hns⟩
+      subst w
+      rw [writeBytes_blocks_ne hwr hne, hblk0]
+    · intro m0 off0 ty0 ns0 e hnotStr out nsOut hwrite hblk0
+      rw [writeInitVal.eq_2 prog env m0 strBase bid off0 ty0 ns0 e hnotStr] at hwrite
+      simp only [bind, Option.bind] at hwrite
+      split at hwrite
+      · cases hwrite
+      · next res heval =>
+          rcases res with ⟨v, vty, m1, ns1⟩
+          dsimp at hwrite
+          have hm1 := evalConstExpr_preserves_block heval hblk0
+          cases hval : writeVal m1 bid off0 ty0.stripConst v with
+          | none => simp [hval] at hwrite
+          | some m2 =>
+              simp [hval] at hwrite
+              rcases hwrite with ⟨rfl, rfl⟩
+              rw [writeVal_blocks_ne hval hne, hm1]
+    · intro m0 off0 ty0 ns0 xs el len hty hrec out nsOut hwrite hblk0
+      rw [writeInitVal.eq_3 prog env m0 strBase bid off0 ty0 ns0 xs el len hty] at hwrite
+      exact hrec out nsOut hwrite hblk0
+    · intro m0 off0 ty0 ns0 xs flds hty hrec out nsOut hwrite hblk0
+      rw [writeInitVal.eq_4 prog env m0 strBase bid off0 ty0 ns0 xs flds hty] at hwrite
+      exact hrec out nsOut hwrite hblk0
+    · intro m0 off0 ty0 ns0 xs tag hty flds hlookup hfields out nsOut hwrite hblk0
+      rw [writeInitVal.eq_5 prog env m0 strBase bid off0 ty0 ns0 xs tag hty] at hwrite
+      rw [hlookup] at hwrite
+      exact hfields out nsOut hwrite hblk0
+    · intro m0 off0 ty0 ns0 xs tag hty hnot out nsOut hwrite hblk0
+      rw [writeInitVal.eq_5 prog env m0 strBase bid off0 ty0 ns0 xs tag hty] at hwrite
+      cases hlook : prog.tags.lookup tag with
+      | none => simp [hlook] at hwrite
+      | some defn =>
+          cases defn with
+          | structDef flds => exact False.elim (hnot flds hlook)
+          | unionDef flds => simp [hlook] at hwrite
+          | enumDef _ => simp [hlook] at hwrite
+    · intro m0 off0 ty0 ns0 x tail fst fty rest hty hchild out nsOut hwrite hblk0
+      rw [writeInitVal.eq_6 prog env m0 strBase bid off0 ty0 ns0 x tail fty fst rest hty] at hwrite
+      exact hchild out nsOut hwrite hblk0
+    · intro m0 off0 ty0 ns0 flds hty out nsOut hwrite hblk0
+      rw [writeInitVal.eq_7 prog env m0 strBase bid off0 ty0 ns0 flds hty] at hwrite
+      simp only [Option.some.injEq, Prod.mk.injEq] at hwrite
+      rcases hwrite with ⟨rfl, rfl⟩
+      exact hblk0
+    · intro m0 off0 ty0 ns0 x tail tag hty fst fty rest hlookup hchild out nsOut hwrite hblk0
+      rw [writeInitVal.eq_8 prog env m0 strBase bid off0 ty0 ns0 x tail tag hty] at hwrite
+      rw [hlookup] at hwrite
+      exact hchild out nsOut hwrite hblk0
+    · intro m0 off0 ty0 ns0 x tail tag hty hnot out nsOut hwrite hblk0
+      rw [writeInitVal.eq_8 prog env m0 strBase bid off0 ty0 ns0 x tail tag hty] at hwrite
+      cases hlook : prog.tags.lookup tag with
+      | none => simp [hlook] at hwrite
+      | some defn =>
+          cases defn with
+          | unionDef flds => cases flds with
+            | nil => simp [hlook] at hwrite
+            | cons head rest => rcases head with ⟨fst, fty⟩; exact False.elim (hnot fst fty rest hlook)
+          | structDef flds => simp [hlook] at hwrite
+          | enumDef _ => simp [hlook] at hwrite
+    · intro m0 off0 ty0 ns0 tag hty out nsOut hwrite hblk0
+      rw [writeInitVal.eq_9 prog env m0 strBase bid off0 ty0 ns0 tag hty] at hwrite
+      simp only [Option.some.injEq, Prod.mk.injEq] at hwrite
+      rcases hwrite with ⟨rfl, rfl⟩
+      exact hblk0
+    · intro m0 off0 ty0 ns0 radix vals elem len hty k hk out nsOut hwrite hblk0
+      rw [writeInitVal.eq_10 prog env m0 strBase bid off0 ty0 ns0 radix vals elem len hty] at hwrite
+      simp only [hk] at hwrite
+      simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
+      rcases hwrite with ⟨w, hwr, hw, hns⟩
+      subst w
+      rw [writeBytes_blocks_ne hwr hne, hblk0]
+    · intro m0 off0 ty0 ns0 radix vals elem len hty hk out nsOut hwrite hblk0
+      rw [writeInitVal.eq_10 prog env m0 strBase bid off0 ty0 ns0 radix vals elem len hty] at hwrite
+      rw [hk] at hwrite
+      cases hwrite
+    · intro iv0 m0 off0 ty0 ns0 hnExpr hnStr hnArr hnAnonStruct hnStruct hnAnonUnionHead hnAnonUnionEmpty hnUnionHead hnUnionEmpty hnIntSeq out nsOut hwrite hblk0
+      rw [writeInitVal.eq_11 prog env m0 strBase bid off0 ty0 ns0 iv0 hnExpr hnStr hnArr hnAnonStruct hnStruct hnAnonUnionHead hnAnonUnionEmpty hnUnionHead hnUnionEmpty hnIntSeq] at hwrite
+      cases hwrite
+    · intro m0 off0 elem idx ns out nsOut hwrite hblk0
+      rw [writeInitList.eq_1 prog env m0 strBase bid off0 elem idx ns] at hwrite
+      simp only [Option.some.injEq, Prod.mk.injEq] at hwrite
+      rcases hwrite with ⟨rfl, rfl⟩
+      exact hblk0
+    · intro m0 off0 elem idx iv0 rest ns esz hchild htail out nsOut hwrite hblk0
+      rw [writeInitList.eq_2 prog env m0 strBase bid off0 elem idx ns iv0 rest] at hwrite
+      simp only [bind, Option.bind] at hwrite
+      split at hwrite
+      · cases hwrite
+      · next pair hfirst =>
+          rcases pair with ⟨m1, ns1⟩
+          dsimp at hwrite
+          have hblk1 := hchild m1 ns1 hfirst hblk0
+          exact htail m1 ns1 out nsOut hwrite hblk1
+    · intro m0 base offAcc fields ns bit out nsOut hwrite hblk0
+      rw [writeInitFields.eq_1 prog env m0 strBase bid base offAcc fields ns bit] at hwrite
+      simp only [Option.some.injEq, Prod.mk.injEq] at hwrite
+      rcases hwrite with ⟨rfl, rfl⟩
+      exact hblk0
+    · intro m0 base offAcc fields iv0 rest ns bit hchild htail out nsOut hwrite hblk0
+      rw [writeInitFields.eq_2 prog env m0 strBase bid base offAcc fields ns bit iv0 rest] at hwrite
+      simp only [bind, Option.bind] at hwrite
+      split at hwrite
+      · cases hwrite
+      · next mem hnext =>
+          rcases mem with ⟨off1, ty1, nextByte, nextBit, fieldsRest⟩
+          dsimp at hwrite
+          split at hwrite
+          · cases hwrite
+          · next pair hwriteChild =>
+              rcases pair with ⟨m1, ns1⟩
+              dsimp at hwrite
+              have hblk1 := hchild off1 ty1 m1 ns1 hwriteChild hblk0
+              exact htail nextByte nextBit fieldsRest m1 ns1 out nsOut hwrite hblk1
+
+  exact hP m' ns' hwrite hblk
+
+/-- Initializing a variable leaves every block that was already present in memory intact. -/
+theorem allocVarInit_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
+    {base strBase : Nat → UInt64} {idx ns : Nat} {d : VarDecl}
+    {bid : BlockId} {ty : CTy} {ns' : Nat} {b : BlockId} {blk : Block}
+    (hblk : m.blocks b = some blk)
+    (hinit : allocVarInit prog env m base strBase idx ns d = some (bid, ty, m', ns')) :
+    m'.blocks b = some blk := by
+  rw [allocVarInit.eq_1] at hinit
+  simp only [bind, Option.bind] at hinit
+  split at hinit
+  · cases hinit
+  · next pair halloc =>
+      rcases pair with ⟨bid0, m1⟩
+      have hne : b ≠ bid0 := by
+        intro hb
+        have hlt := lt_nextBlock_of_some hblk
+        rw [hb, allocChecked_bid_eq_nextBlock halloc] at hlt
+        exact Nat.lt_irrefl _ hlt
+      have hblk1 := allocChecked_preserves_block hblk halloc
+      cases hi : d.init? with
+      | none =>
+          simp only [hi] at hinit
+          rcases hinit with ⟨rfl, rfl, rfl, rfl⟩
+          by_cases hro : (resolveDeclTy d.ty none).isReadOnly = true <;>
+            simp [hro, hne, hblk1]
+      | some iv =>
+          simp only [hi] at hinit
+          split at hinit
+          · cases hinit
+          · next res hwrite =>
+              rcases res with ⟨m2, ns1⟩
+              dsimp at hinit
+              have hblk2 := writeInitVal_preserves_block hne hblk1 hwrite
+              simp only [Option.some.injEq, Prod.mk.injEq] at hinit
+              rcases hinit with ⟨rfl, rfl, rfl, rfl⟩
+              by_cases hro : (resolveDeclTy d.ty (some iv)).isReadOnly = true <;>
+                simp [hro, hne, hblk2]
+
+/-- Global initialization preserves any block that was present before its remaining
+declarations were processed. -/
+theorem initGlobs_preserves_block {prog : Prog} {base strBase : Nat → UInt64}
+    {idx ns : Nat} {env env' : Env} {m m' : Mem} {ns' : Nat}
+    {items : List (Linkage × VarDecl)} {b : BlockId} {blk : Block}
+    (hblk : m.blocks b = some blk)
+    (hinit : initProg.initGlobs base strBase prog idx ns env m items = some (env', m', ns')) :
+    m'.blocks b = some blk := by
+  induction items generalizing idx ns env env' m m' ns' with
+  | nil =>
+      simp only [initProg.initGlobs, Option.some.injEq, Prod.mk.injEq] at hinit
+      rcases hinit with ⟨rfl, rfl, rfl⟩
+      exact hblk
+  | cons item rest ih =>
+      rcases item with ⟨link, d⟩
+      unfold initProg.initGlobs at hinit
+      simp only [bind, Option.bind] at hinit
+      split at hinit
+      · exact ih hblk hinit
+      · split at hinit
+        · cases hinit
+        · next result halloc =>
+            rcases result with ⟨bid, ty, m1, ns1⟩
+            change initProg.initGlobs base strBase prog (idx + 1) ns1
+              ((d.name, bid, ty) :: env) m1 rest = some (env', m', ns') at hinit
+            have hblk1 := allocVarInit_preserves_block hblk halloc
+            exact ih hblk1 hinit
 
 /-- `initGlobs` keeps an environment binding that was present before processing its
 remaining declarations. A declaration with the same name is skipped. -/

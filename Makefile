@@ -8,9 +8,10 @@ LAKE ?= $(shell command -v lake 2>/dev/null || echo $(HOME)/.elan/bin/lake)
 #   make check P="Zlib Example"                    make framework            the framework libraries only
 PROJECTS := $(patsubst lean/projects/%/Tool.lean,%,$(wildcard lean/projects/*/Tool.lean))
 PROVED   := $(patsubst lean/projects/%/Proof.lean,%,$(wildcard lean/projects/*/Proof.lean))
+PARTIAL  := $(filter-out $(PROVED),$(patsubst lean/projects/%/Proof/Partial.lean,%,$(wildcard lean/projects/*/Proof/Partial.lean)))
 P ?= $(PROJECTS)
 tool = $(shell echo $(1) | tr A-Z a-z)
-proved = $(filter $(1),$(PROVED))
+proofModule = $(if $(filter $(1),$(PROVED)),$(1).Proof,$(if $(filter $(1),$(PARTIAL)),$(1).Proof.Partial))
 
 .PHONY: framework build check check-external binary-equal
 
@@ -21,15 +22,15 @@ framework:
 # A project: its code, its statement, its tool and, if it has one, its whole proof.
 build: $(addprefix build-,$(P))
 build-%: framework
-	$(LAKE) build --wfail $* $*.Safety $(if $(call proved,$*),$*.Proof) $(call tool,$*)
+	$(LAKE) build --wfail $* $*.Safety $(call proofModule,$*) $(call tool,$*)
 
 # The proof gates of a proved project: the trusted-base audit (layering, line budgets, no
 # `sorry`, only the standard axioms, the theorem states the goal) and a replay of its whole
 # proof in a fresh Lean kernel. zlib adds API coverage against the patched zlib.h.
-check: $(addprefix check-,$(filter $(P),$(PROVED)))
+check: $(addprefix check-,$(filter $(P),$(PROVED) $(PARTIAL)))
 check-%: build-%
-	$(LAKE) exe $(call tool,$*) check-tcb
-	$(LAKE) env leanchecker --fresh $*.Proof
+	$(LAKE) exe $(call tool,$*) $(if $(filter $*,$(PROVED)),check-tcb,check-partial)
+	$(LAKE) env leanchecker --fresh $(call proofModule,$*)
 check-Zlib: api-Zlib
 api-Zlib: build-Zlib
 	scripts/verify.sh reference build/reference

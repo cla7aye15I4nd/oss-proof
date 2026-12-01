@@ -173,13 +173,14 @@ theorem gml_vcFn_linked {globBase staticBase strBase : Nat → UInt64} {errnoBas
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : initProg Libpsl.allFiles globBase staticBase strBase errnoBase =
       some (prog, gEnv, m0, os0)) :
-    ∃ bt, vcFn prog strictPointerConfig (noSpecs prog) lookupTU_fn_GetMultibyteLength
+    ∃ bt, TableReady m0 bt ∧
+      vcFn prog strictPointerConfig (noSpecs prog) lookupTU_fn_GetMultibyteLength
       (annotateCStmt {} lookupTU_fn_GetMultibyteLength.body)
       (fun m _ args => gmlPre bt m args)
       (fun m os _ rv m' os' => os' = os ∧ (MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) := by
-  obtain ⟨bt, hP⟩ := linkedProgFacts_of_init h
+  obtain ⟨bt, hP, hready⟩ := linkedProgFacts_of_init h
   have hstat := initialized_static_env_empty (name := "GetMultibyteLength") h
-  exact ⟨bt, gml_vcFn_of_linked_env hstat hP.table⟩
+  exact ⟨bt, hready, gml_vcFn_of_linked_env hstat hP.table⟩
 /-- A body VC for `GetReturnValue` under the actual linked initializer. -/
 theorem grv_vcFn_linked {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

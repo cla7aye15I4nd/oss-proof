@@ -5,6 +5,7 @@ import VCGen.LocalEffect
 import VCGen.SymHeap
 import VCGen.Call
 import VCGen.ParamSpill
+import VCGen.ParamSpillCall
 
 /-!
 # The Verification-Condition Engine (`VCGen`)

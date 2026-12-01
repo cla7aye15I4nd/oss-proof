@@ -233,20 +233,21 @@ theorem realloc_progress {ext : ExtHandler} (hc : ReallocContracts ext)
       reallocPost args m os rv m' os' := by
   rcases hpre with ⟨n, rfl⟩ | ⟨b, n, blk, rfl, hblk, hheap⟩
   · refine ⟨.null, m, os, ?_, ?_⟩
-    exact (hc.realloc [.null, .int .u64 (BitVec.ofNat 64 n)] m os (.ok .null m os)).mpr
+    exact (hc.realloc [.null, .int .u64 n] m os (.ok .null m os)).mpr
       ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.nullFailure n m), rfl⟩⟩
     exact ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.nullFailure n m), rfl⟩⟩
-  · by_cases hn : n = 0
-    · subst n
+  · by_cases hn : n.toNat = 0
+    · have hn0 : n = (0 : BitVec 64) := BitVec.eq_of_toNat_eq hn
+      subst n
       obtain ⟨m', hfree⟩ : ∃ m', m.free b = some m' := by
         simp [Mem.free, hblk, hheap]
       refine ⟨.null, m', os, ?_, ?_⟩
       exact (hc.realloc [.ptr b 0, .int .u64 0] m os (.ok .null m' os)).mpr
         ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.zeroSize b blk m m' hblk hheap hfree), rfl⟩⟩
       exact ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.zeroSize b blk m m' hblk hheap hfree), rfl⟩⟩
-    · have hnpos : 0 < n := Nat.pos_of_ne_zero hn
+    · have hnpos : 0 < n.toNat := Nat.pos_of_ne_zero hn
       refine ⟨.null, m, os, ?_, ?_⟩
-      exact (hc.realloc [.ptr b 0, .int .u64 (BitVec.ofNat 64 n)] m os (.ok .null m os)).mpr
+      exact (hc.realloc [.ptr b 0, .int .u64 n] m os (.ok .null m os)).mpr
         ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.failure b n hnpos blk m hblk hheap), rfl⟩⟩
       exact ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.failure b n hnpos blk m hblk hheap), rfl⟩⟩
 

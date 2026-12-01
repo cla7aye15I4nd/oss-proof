@@ -15,6 +15,8 @@ c_spec_pred api_context_valid [tags, view, m] := Libpsl.Contract.contextValid
 c_spec_pred builtin_context [view] := Libpsl.Contract.builtinContext
 c_spec_pred stream_valid [view, m] := Libpsl.Contract.streamValid
 c_spec_pred owned_string [m] := Libpsl.Contract.ownedString
+c_spec_pred owned_cstring [m] := Libpsl.Contract.ownedCString
+c_spec_pred owned_cstring_cell [tags, m] := Libpsl.Contract.ownedCStringCell
 c_spec_pred owned_string_freed [m, m'] := Libpsl.Contract.ownedStringFreed
 c_spec_pred context_blocks [tags, m] := Libpsl.Contract.contextBlockSet
 c_spec_pred context_freed [tags, m, m'] := Libpsl.Contract.contextFreed
@@ -7272,7 +7274,11 @@ c_fn static int suffix_init(psl_entry_t * suffix, const char * rule, size_t leng
 }
 
 
-c_fn static char * psl_strdup(const char * s) {
+c_fn static char * psl_strdup(const char * s)
+  requires cstring(s);
+  modifies fresh_errno();
+  ensures ret == NULL || owned_cstring(ret);
+{
   char * p = malloc(strlen(s) + 1);
   if (!p)
     return ((void *)0);
@@ -8155,9 +8161,9 @@ c_fn void psl_free_string(char * str)
 c_pp "psl_error_t psl_str_to_utf8lower(const char *, const char *, const char *, char **) __attribute__((visibility(\"default\")));"
 c_fn psl_error_t psl_str_to_utf8lower(const char * str, const char * encoding, const char * locale, char * * lower)
   requires str == NULL || cstring(str);
-  requires lower == NULL || writable(lower, 8);
+  requires valid_or_null(lower);
   modifies ptr_fresh_errno(lower);
-  ensures view' == view;
+  ensures view' == view && (ret != PSL_SUCCESS || lower == NULL || owned_cstring_cell(lower));
 {
   int ret = PSL_ERR_INVALID_ARG;
   (void)encoding;

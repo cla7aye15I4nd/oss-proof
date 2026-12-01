@@ -35,7 +35,7 @@ def entryTy : CTy := .typedef "psl_entry_t" (.anonStruct [
 def entryPtrTy : CTy := .ptr entryTy
 
 def vectorTy : CTy := .typedef "psl_vector_t" (.anonStruct [
-  ("cmp", .fnPtr (.int .i32) [.ptr .void, .ptr .void]),
+  ("cmp", .fnPtr (.int .i32) [.ptr (.const_ .void), .ptr (.const_ .void)]),
   ("entry", .ptr entryPtrTy),
   ("max", .int .i32),
   ("cur", .int .i32)])
@@ -58,33 +58,27 @@ def blockAtZero? : Val → Option BlockId
   | .ptr b off => if off == 0 then some b else none
   | _ => none
 
-def externalLabelBlock? (tags : TypeEnv) (m : Mem) (rule : Val) : Option BlockId := do
-  let rb ← blockAtZero? rule
-  let label ← field? tags m rule entryTy "label"
-  let lb ← blockAtZero? label
-  if rb == lb then none else some lb
-
 def heapObjectBounds (tags : TypeEnv) (m : Mem) (p : Val) (ty : CTy) : Prop :=
   ∃ b blk, p = .ptr b 0 ∧ m.blocks b = some blk ∧ blk.kind = .heap ∧
     Mem.inBounds blk 0 (sizeofTy tags ty) = true ∧
     Mem.isAligned blk 0 (alignofTy tags ty) = true
 
+/-- A live suffix entry has readable fields and label bytes. The label may alias
+any readable region; the library reads it but does not free it separately. -/
 def entryReadable (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
   heapObjectBounds tags m p entryTy ∧
   ∃ label len nlabels flags, field? tags m p entryTy "label" = some label ∧
     natField? tags m p entryTy "length" = some len ∧ Readable m label (len + 1) ∧
     field? tags m p entryTy "nlabels" = some nlabels ∧
-    field? tags m p entryTy "flags" = some flags ∧
-    ((∃ rb bufOff, p = .ptr rb 0 ∧ label = .ptr rb (Int64.ofInt bufOff) ∧
-      fieldLayout? tags entryTy "label_buf" = some (bufOff.toNat, .array (.int .i8) (some 128))) ∨
-     (∃ rb lb blk, p = .ptr rb 0 ∧ label = .ptr lb 0 ∧ lb ≠ rb ∧
-      m.blocks lb = some blk ∧ blk.kind = .heap))
+    field? tags m p entryTy "flags" = some flags
 
 def vectorSlot? (tags : TypeEnv) (m : Mem) (entries : Val) (i : Nat) : Option Val := do
   let .ptr b off := entries | none
   let stride := sizeofTy tags entryPtrTy
   Sem.readVal tags m b (Int64.ofInt (off.toInt + (i * stride : Nat))) entryPtrTy
 
+/-- Live rule blocks are distinct from the vector, its pointer array, and one
+another because `vector_free` releases each allocation separately. -/
 def vectorReadable (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
   heapObjectBounds tags m p vectorTy ∧
   ∃ cap count entries vb ab,
@@ -94,14 +88,12 @@ def vectorReadable (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
     natField? tags m p vectorTy "cur" = some count ∧
     count ≤ cap ∧ field? tags m p vectorTy "entry" = some entries ∧
     (∃ blk, m.blocks ab = some blk ∧ blk.kind = .heap ∧
-      Mem.inBounds blk 0 (cap * sizeofTy tags entryPtrTy) = true) ∧
+      Mem.inBounds blk 0 (cap * sizeofTy tags entryPtrTy) = true ∧
+      Mem.isAligned blk 0 (alignofTy tags entryPtrTy) = true) ∧
     ∀ i, i < count → ∃ rule, vectorSlot? tags m entries i = some rule ∧
-      entryReadable tags m rule ∧ blockAtZero? rule ≠ none ∧
+      entryReadable tags m rule ∧
       blockAtZero? rule ≠ some vb ∧ blockAtZero? rule ≠ some ab ∧
-      (∀ j, j < i → ∀ prev, vectorSlot? tags m entries j = some prev → prev ≠ rule) ∧
-      (∀ lb, externalLabelBlock? tags m rule = some lb → lb ≠ vb ∧ lb ≠ ab ∧
-        ∀ j, j < count → ∀ other, vectorSlot? tags m entries j = some other →
-          blockAtZero? other ≠ some lb ∧ externalLabelBlock? tags m other ≠ some lb)
+      (∀ j, j < i → ∀ prev, vectorSlot? tags m entries j = some prev → prev ≠ rule)
 
 def loadedContextValid (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
   heapObjectBounds tags m p ctxTy ∧
@@ -119,12 +111,7 @@ def loadedContextValid (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
        (∀ v entries count i rule rb, suffixes = v ∧
          natField? tags m v vectorTy "cur" = some count ∧
          field? tags m v vectorTy "entry" = some entries ∧ i < count ∧
-         vectorSlot? tags m entries i = some rule ∧ blockAtZero? rule = some rb → rb ≠ cb) ∧
-       (∀ v entries count i rule lb, suffixes = v ∧
-         natField? tags m v vectorTy "cur" = some count ∧
-         field? tags m v vectorTy "entry" = some entries ∧ i < count ∧
-         vectorSlot? tags m entries i = some rule ∧
-         externalLabelBlock? tags m rule = some lb → lb ≠ cb)) ∨
+         vectorSlot? tags m entries i = some rule ∧ blockAtZero? rule = some rb → rb ≠ cb)) ∨
       (suffixes = .null ∧ dafsa ≠ .null ∧ ∃ n,
         natField? tags m p ctxTy "dafsa_size" = some n ∧
         (∃ b blk, dafsa = .ptr b 0 ∧ b ≠ cb ∧ m.blocks b = some blk ∧ blk.kind = .heap) ∧
@@ -160,13 +147,25 @@ def contextFreed (tags : TypeEnv) (m m' : Mem) (p : Val) : Prop :=
 def freshErrno (view : ApiView) (m : Mem) : BlockSet := fun b =>
   (m.blocks b).isNone ∨ b = view.errnoBlock
 
+/-- An output argument may modify its existing writable block. -/
 def ptrFreshErrno (view : ApiView) (m : Mem) (p : Val) : BlockSet := fun b =>
-  (m.blocks b).isNone ∨ PtrBlock p = some b ∨ b = view.errnoBlock
+  freshErrno view m b ∨ (PtrBlock p = some b ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw)
 
 def errnoOnly (view : ApiView) : BlockSet := fun b => b = view.errnoBlock
 
 def ownedString (m : Mem) (p : Val) : Prop :=
   p = .null ∨ ∃ b off blk, p = .ptr b off ∧ off = 0 ∧ m.blocks b = some blk ∧ blk.kind = .heap
+
+/-- A newly returned lowercased string: a NUL-terminated string at the base of
+one live heap allocation, owned by the caller and releasable with
+`psl_free_string`. -/
+def ownedCString (m : Mem) (p : Val) : Prop :=
+  ∃ b blk, p = .ptr b 0 ∧ m.blocks b = some blk ∧ blk.kind = .heap ∧ CString m p
+
+/-- A typed `char **` result cell contains a caller-owned C string. -/
+def ownedCStringCell (tags : TypeEnv) (m : Mem) (cell : Val) : Prop :=
+  ∃ b off p, cell = .ptr b off ∧
+    Sem.readVal tags m b off (.ptr (.int .i8)) = some p ∧ ownedCString m p
 
 /-- A non-null `psl_free_string` argument's allocated block is released on return. -/
 def ownedStringFreed (m m' : Mem) (p : Val) : Prop :=

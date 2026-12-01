@@ -1,4 +1,6 @@
 import Libpsl.Proof.LookupFile
+import Libpsl.Proof.LookupCallSpec
+import Libpsl.Proof.ApiHistory
 import Libpsl.Proof.Concurrency.Metadata
 import Libpsl.Proof.Concurrency.ReaderLoan
 import Libpsl.Proof.Encoding.EncodeDigit
@@ -10,15 +12,18 @@ import Libpsl.Proof.External.Stdio
 import Libpsl.Proof.External.Strings
 import Libpsl.Proof.External.SuffixCompare
 import Libpsl.Proof.Handles.FreeStatic
+import Libpsl.Proof.Handles.FreeString
 import Libpsl.Proof.Handles.LoadNull
 import Libpsl.Proof.LinkedLookupBody
 import Libpsl.Proof.Psl.Accessors
 import Libpsl.Proof.Psl.Counters
 import Libpsl.Proof.Psl.BuiltinApi
+import Libpsl.Proof.Psl.VersionApi
 import Libpsl.Proof.Queries.PublicNull
 import Libpsl.Proof.StepperBody
 import Libpsl.Proof.Loader.NullPath
 import Libpsl.Proof.Loader.Slots
-import Libpsl.Proof.Loader.Prefix
+import Libpsl.Proof.Loader.LoopAnnotation
+import Libpsl.Proof.Loader.Dafsa
 
 /-! Kernel replay root for the checked parts of the configured libpsl archive. -/

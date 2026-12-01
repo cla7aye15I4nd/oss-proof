@@ -383,6 +383,14 @@ theorem ObjIn.readPlace {tags : TypeEnv} {m : Mem} {b : BlockId} {L : SLayout}
     exact hrd
   exact readPlace_scalar hskt hmods hrd'
 
+def incDecDelta : IncDecOp → Int
+  | .preInc | .postInc => 1
+  | .preDec | .postDec => -1
+
+def incDecIsPre : IncDecOp → Bool
+  | .preInc | .preDec => true
+  | .postInc | .postDec => false
+
 section
 variable {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G : PMem}
 
@@ -402,6 +410,81 @@ theorem SafeN.arrow_lval {n : Nat} {pty sty fty : CTy} {b : BlockId} {p : Val} {
   unfold stepExprPure
   simp only [hpty, hfl, Int64.toInt_zero, Int.zero_add, readPlace, bind, Option.bind]
   rfl
+
+theorem SafeN.member_lval0 {n : Nat} {sty fty : CTy} {b : BlockId} {off : Int64} {fld : String} {foff : Nat}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {m : Mem} {os : OSState} {k : Cont}
+    (hoff : off = 0)
+    (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
+    (hk : SafeN prog cfg ext n
+      (.running (.expr (.ret (.lval b (Int64.ofInt (foff : Int)) fty) fs) ctx mods) env blks m os k)) :
+    SafeN prog cfg ext n
+      (.running (.expr (.ret (.lval b off sty) (.memberF .lval fld :: fs)) ctx mods)
+        env blks m os k) := by
+  subst hoff
+  refine SafeN.of_exprPure ?_ hk
+  unfold stepExprPure
+  simp only [hfl, Int64.toInt_zero, Int.zero_add, readPlace, bind, Option.bind]
+  rfl
+
+theorem SafeN.member_lval {n : Nat} {sty fty : CTy} {b : BlockId} {off : Int64} {fld : String} {o foff : Nat}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {m : Mem} {os : OSState} {k : Cont}
+    (hoff : off = Int64.ofInt (o : Int))
+    (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
+    (ho : o < ptrDiffLimit)
+    (hk : SafeN prog cfg ext n
+      (.running (.expr (.ret (.lval b (Int64.ofInt ((o + foff : Nat) : Int)) fty) fs) ctx mods)
+        env blks m os k)) :
+    SafeN prog cfg ext n
+      (.running (.expr (.ret (.lval b off sty) (.memberF .lval fld :: fs)) ctx mods)
+        env blks m os k) := by
+  subst hoff
+  refine SafeN.of_exprPure ?_ hk
+  unfold stepExprPure
+  simp only [hfl, ofNat_off_toInt (Nat.le_refl o) ho, ← Int.natCast_add, readPlace, bind,
+    Option.bind]
+  rfl
+
+theorem SafeN.member_read0 {n : Nat} {sty fty : CTy} {b : BlockId} {off : Int64}
+    {fld : String} {foff : Nat} {x : Val}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {m : Mem} {os : OSState} {k : Cont}
+    (hoff : off = 0)
+    (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
+    (hrp : readPlace prog.tags m mods .rval b (Int64.ofInt (foff : Int)) fty =
+      some (.rval x fty.decay))
+    (hk : SafeN prog cfg ext n
+      (.running (.expr (.ret (.rval x fty.decay) fs) ctx mods) env blks m os k)) :
+    SafeN prog cfg ext n
+      (.running (.expr (.ret (.lval b off sty) (.memberF .rval fld :: fs)) ctx mods)
+        env blks m os k) := by
+  subst hoff
+  refine SafeN.of_exprPure ?_ hk
+  unfold stepExprPure
+  simp only [hfl, Int64.toInt_zero, Int.zero_add, hrp, bind, Option.bind]
+  rfl
+
+theorem SafeN.member_read {n : Nat} {sty fty : CTy} {b : BlockId} {off : Int64}
+    {fld : String} {o foff : Nat} {x : Val}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {m : Mem} {os : OSState} {k : Cont}
+    (hoff : off = Int64.ofInt (o : Int))
+    (hfl : fieldLayout? prog.tags sty fld = some (foff, fty))
+    (ho : o < ptrDiffLimit)
+    (hrp : readPlace prog.tags m mods .rval b (Int64.ofInt ((o + foff : Nat) : Int)) fty =
+      some (.rval x fty.decay))
+    (hk : SafeN prog cfg ext n
+      (.running (.expr (.ret (.rval x fty.decay) fs) ctx mods) env blks m os k)) :
+    SafeN prog cfg ext n
+      (.running (.expr (.ret (.lval b off sty) (.memberF .rval fld :: fs)) ctx mods)
+        env blks m os k) := by
+  subst hoff
+  refine SafeN.of_exprPure ?_ hk
+  unfold stepExprPure
+  simp only [hfl, ofNat_off_toInt (Nat.le_refl o) ho, ← Int.natCast_add, hrp, bind, Option.bind]
+  rfl
+
 
 theorem SafeN.arrow_read {n : Nat} {pty sty fty : CTy} {b : BlockId} {p : Val}
     {fld : String} {foff : Nat} {x : Val}
@@ -453,5 +536,36 @@ theorem SafeN.cell_assign {n : Nat} {b : BlockId} {lty vty cty : CTy} {kd : Allo
   simp [hmods, assignOpToBin?, writePlace_scalar hskl hcast hwr]
 
 end
+
+theorem SafeN.cell_inc_dec_converted {n : Nat} {b : BlockId} {lty nty cty : CTy} {kd : AllocKind}
+    {op : IncDecOp} {L : SLayout} {vals : String → Option Val} {f : String} {o : Nat}
+    {off : Int64} {old nv res : Val} {sk : ScalarKind} {i : Nat} {atoms : List HProp} {F : PMem}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {m : Mem} {os : OSState} {k : Cont}
+    (hoff : off = Int64.ofInt (o : Int))
+    (hS : St m atoms F) (hi : nth? atoms i = some (sobj prog.tags kd b L vals))
+    (hc : L.cellAt o = some (f, cty))
+    (hlty : lty.unqual = cty.unqual) (hsk : scalarKind? cty = some sk) (hnc : lty.isConst = false)
+    (hv : vals f = some old)
+    (hmods : mods.conflicts b (Int64.ofInt (o : Int)) (sizeofTy prog.tags lty) = false)
+    (hop : applyBinary cfg prog.tags m .add old lty (.int .i32 (BitVec.ofInt 32 (incDecDelta op)))
+      (.int .i32) = some (nv, nty))
+    (hstore : Storable sk nv)
+    (hres : (incDecIsPre op = true ∧ res = nv) ∨ (incDecIsPre op = false ∧ res = old))
+    (hk : ∀ m', St m' (replaceAt atoms i (sobj prog.tags kd b L (setFld vals f (some (canonVal sk nv))))) F →
+      SafeN prog cfg ext n
+        (.running (.expr (.ret (.rval res lty) fs) ctx
+          (⟨b, Int64.ofInt (o : Int), sizeofTy prog.tags lty⟩ :: mods)) env blks m' os k)) :
+    SafeN prog cfg ext n
+      (.running (.expr (.ret (.lval b off lty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+  subst hoff
+  obtain ⟨m', hwr, hS', _⟩ := St.sobj_write (wty := lty) hS hi hc hsk hlty hnc hstore
+  have hrd : readVal prog.tags m b (Int64.ofInt (o : Int)) lty = some old := by
+    rw [← readVal_unqual, hlty, readVal_unqual]; exact ObjIn.read (St.sobj_in hS hi) hc hv
+  refine SafeN.of_exprPure ?_ (hk m' hS')
+  unfold stepExprPure
+  cases op <;> simp [incDecIsPre] at hres <;> subst hres <;>
+    simp [hmods, hrd, incDecDelta] at hop ⊢ <;> simp [hop, hwr, Option.bind]
+
 
 end C99.Logic

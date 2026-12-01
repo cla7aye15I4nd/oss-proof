@@ -16,8 +16,7 @@ open C99 Machine C99.Spec
 def coveredSymbols : List String :=
   ["malloc", "calloc", "realloc", "free", "memcpy", "memchr", "strlen"]
 
-/-- A handler-parametric boundary requires agreement with the actual machine
-semantics for every operation in this component. -/
+/-- The input contains a readable NUL terminator. -/
 def strlenPre (args : List Val) (m : Mem) : Prop :=
   ∃ b off len, args = [.ptr b off] ∧ m.strlenAt b off = some len
 
@@ -109,32 +108,33 @@ null. Successful resizing uses a fresh logical block, may reuse the old native
 address, and preserves the old byte prefix up to the smaller allocation size.
 -/
 inductive ReallocOk : List Val → Mem → Val → Mem → Prop where
-  | nullFailure (n : Nat) (m : Mem) :
-      ReallocOk [.null, .int .u64 (BitVec.ofNat 64 n)] m .null m
-  | nullSuccess (n : Nat) (hn : n < ptrDiffLimit) (base : UInt64)
+  | nullFailure (n : BitVec 64) (m : Mem) :
+      ReallocOk [.null, .int .u64 n] m .null m
+  | nullSuccess (n : BitVec 64) (hn : n.toNat < ptrDiffLimit) (base : UInt64)
       (hba : base.toNat % 16 = 0) (m m' : Mem) (bid : BlockId)
-      (halloc : m.alloc n 16 .rw .heap base (fun _ => .undef) hn (by decide) hba = (bid, m')) :
-      ReallocOk [.null, .int .u64 (BitVec.ofNat 64 n)] m (.ptr bid 0) m'
-  | failure (b : BlockId) (n : Nat) (hn : 0 < n) (blk : Block) (m : Mem)
+      (halloc : m.alloc n.toNat 16 .rw .heap base (fun _ => .undef) hn (by decide) hba = (bid, m')) :
+      ReallocOk [.null, .int .u64 n] m (.ptr bid 0) m'
+  | failure (b : BlockId) (n : BitVec 64) (hn : 0 < n.toNat) (blk : Block) (m : Mem)
       (hblk : m.blocks b = some blk) (hheap : blk.kind = .heap) :
-      ReallocOk [.ptr b 0, .int .u64 (BitVec.ofNat 64 n)] m .null m
+      ReallocOk [.ptr b 0, .int .u64 n] m .null m
   | zeroSize (b : BlockId) (blk : Block) (m m' : Mem)
       (hblk : m.blocks b = some blk) (hheap : blk.kind = .heap)
       (hfree : m.free b = some m') :
       ReallocOk [.ptr b 0, .int .u64 0] m .null m'
-  | resize (b : BlockId) (n : Nat) (hn : 0 < n) (old : Block)
-      (hsize : n < ptrDiffLimit) (base : UInt64) (hba : base.toNat % 16 = 0)
+  | resize (b : BlockId) (n : BitVec 64) (hn : 0 < n.toNat) (old : Block)
+      (hsize : n.toNat < ptrDiffLimit) (base : UInt64) (hba : base.toNat % 16 = 0)
       (m mfree m' : Mem) (newBlock : BlockId)
       (hblk : m.blocks b = some old) (hheap : old.kind = .heap)
       (hfree : m.free b = some mfree)
-      (halloc : mfree.alloc n 16 .rw .heap base
-        (fun i => if i < min old.size n then old.bytes i else .undef)
+      (halloc : mfree.alloc n.toNat 16 .rw .heap base
+        (fun i => if i < min old.size n.toNat then old.bytes i else .undef)
         hsize (by decide) hba = (newBlock, m')) :
-      ReallocOk [.ptr b 0, .int .u64 (BitVec.ofNat 64 n)] m (.ptr newBlock 0) m'
+      ReallocOk [.ptr b 0, .int .u64 n] m (.ptr newBlock 0) m'
 
 def ReallocErrnoAllowed (args : List Val) : Prop :=
-  (∃ n, args = [.null, .int .u64 (BitVec.ofNat 64 n)]) ∨
-  (∃ b n, 0 < n ∧ args = [.ptr b 0, .int .u64 (BitVec.ofNat 64 n)])
+  (∃ n : BitVec 64, args = [.null, .int .u64 n]) ∨
+  (∃ b : BlockId, ∃ n : BitVec 64,
+    0 < n.toNat ∧ args = [.ptr b 0, .int .u64 n])
 
 def ReallocOkWithErrno (args : List Val) (m : Mem) (os : OSState)
     (m' : Mem) : Prop :=
@@ -158,9 +158,9 @@ def ReallocStep (args : List Val) (m : Mem) (os : OSState) : ExtOutcome → Prop
 pointer. Size zero is supported under the pinned glibc behavior recorded above.
 -/
 def reallocPre (args : List Val) (m : Mem) : Prop :=
-  (∃ n, args = [.null, .int .u64 (BitVec.ofNat 64 n)]) ∨
-  (∃ b n blk, args = [.ptr b 0, .int .u64 (BitVec.ofNat 64 n)] ∧
-    m.blocks b = some blk ∧ blk.kind = .heap)
+  (∃ n : BitVec 64, args = [.null, .int .u64 n]) ∨
+  (∃ b : BlockId, ∃ n : BitVec 64, ∃ blk : Block,
+    args = [.ptr b 0, .int .u64 n] ∧ m.blocks b = some blk ∧ blk.kind = .heap)
 
 def reallocPost (args : List Val) (m : Mem) (os : OSState)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=

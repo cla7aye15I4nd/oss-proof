@@ -14,11 +14,16 @@ open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Libpsl.Spec Libpsl.
 def lkPre (tags : TypeEnv) (bt : BlockId) (m : Mem) (os : OSState) (args : List Val) : Prop :=
   vcPre tags LookupStringInFixedSet_contract m os args ∧ TableReady m bt
 
+/-- Call postcondition with the model's allocation frontier preserved monotonically. -/
+def lkCallPost (tags : TypeEnv) (m : Mem) (os : OSState) (args : List Val)
+    (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
+  vcPost tags LookupStringInFixedSet_contract m os args rv m' os' ∧ m.nextBlock ≤ m'.nextBlock
+
 set_option pp.maxSteps 1900 in
 theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
     {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt) :
     vcFnSpill prog strictPointerConfig specs lookupTU_fn_LookupStringInFixedSet "key" (lookupAnn bt)
-      (lkPre prog.tags bt) (vcPost prog.tags LookupStringInFixedSet_contract) := by
+      (lkPre prog.tags bt) (lkCallPost prog.tags) := by
   intro m os args hvt hlen hpre v ty hlk kB kblk mS hnone hle hagree hkS hkind hperm hin hal hrd
   simp only [lookupTU_fn_LookupStringInFixedSet] at hlen hvt
   match args, hlen with
@@ -128,9 +133,22 @@ theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
       simp only [Mem.freeStack,member,ite_true,hb,ks,beq_self_eq_true,fresh]
     · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hit
       simpa [Mem.freeStack,hit.1,hit.2.1,hit.2.2.1,hit.2.2.2] using h3 b hit.2.2.1 hit.2.1 hit.1 hit.2.2.2
-  have early (r : BitVec 32) : vcPost prog.tags LookupStringInFixedSet_contract m os
+  have hnextM3 : m.nextBlock ≤ m3.nextBlock := by
+    calc
+      m.nextBlock ≤ mS.nextBlock := hle
+      _ ≤ pB := hleP
+      _ ≤ pB + 1 := Nat.le_succ _
+      _ = m1.nextBlock := hnb1.symm
+      _ ≤ oB := hleO
+      _ ≤ oB + 1 := Nat.le_succ _
+      _ = m2.nextBlock := hnb2.symm
+      _ ≤ mB := hleM
+      _ ≤ mB + 1 := Nat.le_succ _
+      _ = m3.nextBlock := hnb3.symm
+  have early (r : BitVec 32) : lkCallPost prog.tags m os
       [g,.int .u64 NL,k,.int .u64 NK] (.int .i32 r) (m3.freeStack [mB,oB,pB,kB]) os :=
-    ⟨rfl, (FramePreserved.refl m _).of_blocks_eq released⟩
+    ⟨⟨rfl, (FramePreserved.refl m _).of_blocks_eq released⟩,
+      by simpa [Mem.freeStack] using hnextM3⟩
   refine ⟨graphDefined, ?_⟩
   rcases hgtyped with rfl | ⟨gb,g0,rfl⟩
   · vc_unfold
@@ -232,17 +250,18 @@ theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
         · exact ⟨kblk, by rw [hne3 c hKM, hne2 c hKO, hne1 c hKP]; exact hkS, hkind⟩
         · exact ⟨blkM, hbM, hkM⟩
       have hpost : ∀ r m', V.RetOK m3 m' →
-          vcPost prog.tags LookupStringInFixedSet_contract m os
+          lkCallPost prog.tags m os
             [Val.ptr gb g0, Val.int IntKind.u64 NL, Val.ptr kb k0, Val.int IntKind.u64 NK] (.int .i32 r) m' os := by
         intro r m' hret
-        refine ⟨rfl, fun b hb _ => ?_, fun b blk hb hb' _ => ?_⟩
+        refine ⟨⟨rfl, fun b hb _ => ?_, fun b blk hb hb' _ => ?_⟩, ?_⟩
         · have hbc : b ∉ V.cells := fun hc => by rw [hfresh b hc] at hb; cases hb
-          rw [hret.1 b hbc (by rw [hm3 b hbc]; exact hb), hm3 b hbc]
-        · have : m'.blocks b = none := hret.2 b (by
+          rw [hret.2.1 b hbc (by rw [hm3 b hbc]; exact hb), hm3 b hbc]
+        · have : m'.blocks b = none := hret.2.2 b (by
             by_cases hc : b ∈ V.cells
             · exact Or.inl hc
             · exact Or.inr (by rw [hm3 b hc]; exact hb))
           rw [this] at hb'; cases hb'
+        · exact Nat.le_trans hnextM3 hret.1
       refine outer_loop (eb := eb) hP hS (body_valid hP hS) V hD hstk3 hst _ (fun s' hr hs ho hstk' hfr => ?_)
         (fun r m' hret => hpost r m' hret)
       rcases s' with ⟨r', st', mem', os'⟩
@@ -278,10 +297,11 @@ theorem lookup_safe {globBase staticBase strBase : Nat → UInt64} {errnoBase : 
   have hw := WPTerm.callState_of_vcFnSpill (specs := specs) hfn hproto rfl (lookupAnn_erase bt)
     hs (by decide) (x := "key") (by decide)
     (Or.inr ⟨rfl, fun _ _ args' rv m' _ h => ?_⟩)
-    (fun _ _ _ _ _ _ _ _ he hp => ⟨hp.1, hp.2.of_blocks_eq he⟩)
+    (fun _ _ _ _ _ _ _ hle he hp =>
+      ⟨⟨hp.1.1, hp.1.2.of_blocks_eq he⟩, Nat.le_trans hp.2 hle⟩)
     (lookup_vcFnSpill hP hS) htypes.1 hvt ⟨hpre, ready⟩ hcall
-  · exact ⟨hw.safe, hw.terminatesSafely, fun _ _ _ hstar => hw.post hstar⟩
-  · have ht := h.1
+  · exact ⟨hw.safe, hw.terminatesSafely, fun _ _ _ hstar => (hw.post hstar).1⟩
+  · have ht := h.1.1
     simp only [LookupStringInFixedSet_contract] at ht
     split at ht
     · split at ht

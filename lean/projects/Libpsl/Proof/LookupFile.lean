@@ -68,29 +68,10 @@ theorem lookup_globals_after_actions {globBase staticBase strBase : Nat → UInt
     | @write m' target off bs hw =>
       intro b blk hblk hk hro
       have h := ih b blk hblk hk hro
-      by_cases he : b = target
-      · subst target
-        unfold Mem.writeBytes at hw
-        split at hw
-        · contradiction
-        · next blk' hb' =>
-          have : blk' = blk := Option.some.inj (hb'.symm.trans h)
-          subst blk'
-          simp [hro, reduceCtorEq] at hw
-      · exact (writeBytes_blocks_ne hw he).trans h
+      exact writeBytes_preserves_ro h hro hw
     | @free m' target hf =>
       intro b blk hblk hk hro
-      have h := ih b blk hblk hk hro
-      by_cases he : b = target
-      · subst target
-        simp [Mem.free, h, hk, reduceCtorEq] at hf
-      · unfold Mem.free at hf
-        split at hf
-        · split at hf
-          · cases hf
-            simpa [he] using h
-          · cases hf
-        · cases hf
+      exact free_preserves_global (ih b blk hblk hk hro) hk hf
     | leave stack =>
       intro b blk hblk hk hro
       have h := ih b blk hblk hk hro

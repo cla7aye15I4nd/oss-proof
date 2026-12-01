@@ -17,6 +17,16 @@ theorem suffixCompareArray_abi :
       [.ptr (.const_ .void), .ptr (.const_ .void)] := by
   simp [pslTU_fn_suffix_compare_array, CTy.unqual]
 
+/-- The context, vector and entry types in the public ownership predicate agree with
+the source parameter types, including the comparator's argument qualifiers. -/
+theorem ownership_types_match_source (tags : TypeEnv) :
+    pslTU_fn_psl_free.params.map (·.ty) = [.ptr Libpsl.Contract.ctxTy] ∧
+    pslTU_fn_vector_free.params.map (·.ty) = [.ptr (.ptr Libpsl.Contract.vectorTy)] ∧
+    pslTU_fn_suffix_init.params.head?.map (·.ty) = some Libpsl.Contract.entryPtrTy ∧
+    (fieldLayout? tags Libpsl.Contract.vectorTy "cmp").map Prod.snd = some
+      (.fnPtr pslTU_fn_suffix_compare_array.retTy (pslTU_fn_suffix_compare_array.params.map (·.ty))) := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 /-- Permuting initialized element slices preserves byte initialization. -/
 theorem initializedEntries_of_perm {before after : List (List MemByte)}
     (hinit : InitializedEntries before) (hperm : after.Perm before) :
