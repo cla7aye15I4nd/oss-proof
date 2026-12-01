@@ -58,7 +58,7 @@ One rule of the model is settled: a right shift of a negative signed value is an
 
 Each of these libraries is to be proved in full: every source file of the project, not only the part that some program happens to use.
 
-Translation of all 14 libraries comes first. A translated unit has a Lean DSL model whose
+Translation of all 15 libraries comes first. A translated unit has a Lean DSL model whose
 emitted C produces the same object bytes as the pinned upstream source in the same build.
 Full translation requires every library object in each supported build configuration.
 The README states the scope of existing proofs separately. A library is proved in full
@@ -72,6 +72,7 @@ when its public contracts hold for the entire translated library.
 | libidn2 | internationalised domain names | not started | `lib/free.c`, then `lib/bidi.c` | `bidi.c`: `_Bool` (feature 11) |
 | libpsl | public suffix list | 1 file translated, proof in progress | `src/lookup_string_in_fixed_set.c` | a strict-C17 fix (feature 6) |
 | libssh2 | SCP, SFTP | not started | `src/version.c` | to be checked |
+| libunistring | Unicode string processing and normalization used by libidn2 | awaiting its first registered translation | `lib/unistr/u8-check.c` (UTF-8 validation) | Static archive inventory and object checks |
 | nghttp2 | HTTP/2 | not started | `lib/nghttp2_version.c` | to be checked |
 | nghttp3 | HTTP/3 | not started | `lib/nghttp3_version.c` | to be checked |
 | ngtcp2 | QUIC | not started | `lib/ngtcp2_version.c` | to be checked |
@@ -80,6 +81,11 @@ when its public contracts hold for the entire translated library.
 | rtmpdump | RTMP | not started | `librtmp/log.c` | bit-fields, stdio in the libc model (feature 11) |
 | zlib | DEFLATE compression | the 15 files of the static library **proved**; `contrib/`, the tests and the examples not started | | `contrib/`: assembly (feature 10) for part of it |
 | zstd | HTTP content coding, C and assembly | 4 common files translated, 4 queries proved including error classification | `lib/common/error_private.c` and `lib/common/zstd_common.c` | Translate entropy decoding and compression |
+
+The IDN configuration of libcurl uses libidn2. On Linux, libidn2 can link GNU
+libunistring for Unicode operations. Both dependencies have separate archive inventories.
+Other libcurl configurations can select additional libraries and backends.
+See [curl’s build options](https://github.com/curl/curl/blob/d1a6a57ed6fecaea5eb99315fb0a539999c15fa8/docs/INSTALL-CMAKE.md#dependencies) and [libidn2’s build dependencies](https://gitlab.com/libidn/libidn2/-/blob/66cd602a365296d567ee85dbdf59c1d7ef8135c6/DEPENDENCIES.md).
 
 Every library in this table has an upstream pin in `lakefile.toml`. An empty `files` list
 denotes a library awaiting its first registered translation. Until a library is proved as a

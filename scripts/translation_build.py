@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -18,6 +19,8 @@ def run(*args, **kwargs):
 
 
 def checkout(dest, url, commit, cache, patch):
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("an upstream checkout needs a full commit ID")
     dest.mkdir(parents=True)
     run("git", "init", "-q", dest)
     local = subprocess.run(["git", "-C", cache, "cat-file", "-e", f"{commit}^{{commit}}"],
@@ -53,6 +56,11 @@ def configured_make(source, build, recipe, cc, jobs, pins):
            "CC": str(ROOT / "scripts/translation_cc.py"), "CFLAGS": cflags,
            "TRANSLATION_TARGET": pins["clang-target"], "TRANSLATION_SOURCE": str(source),
            "SOURCE_DATE_EPOCH": "0"}
+    for helper in recipe.get("bootstrap-checkouts", []):
+        name = helper["directory"]
+        if Path(name).name != name or name in {"", ".", ".."}:
+            raise ValueError("bootstrap checkout must be a single directory name")
+        checkout(work / name, helper["url"], helper["commit"], ROOT / "build/upstream" / name, None)
     for cmd in recipe.get("bootstrap", []):
         run(*cmd, cwd=work, env=env)
     run(*recipe["configure"], cwd=work, env=env)
@@ -133,6 +141,8 @@ def prepare(project, out, cc, jobs, cfg):
     manifest = dict(project=project, commit=upstream["commit"], compiler=version, target=triple,
                     source=str(source), database=str(build / "compile_commands.json"),
                     archives=[str(p) for p in archives])
+    if recipe.get("bootstrap-checkouts"):
+        manifest["bootstrap_commits"] = {h["directory"]: h["commit"] for h in recipe["bootstrap-checkouts"]}
     (out / "build.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 

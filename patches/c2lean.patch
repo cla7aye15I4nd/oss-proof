@@ -50,7 +50,7 @@ index 8f285a4e60272c0ed119c64641f1dade2a2c7128..936ce126c5c74f83bab82ac08bfa2231
    | .labelStmt l b =>
      let lblInd := if ind > 0 then ind - 1 else 0
 diff --git a/scripts/c2lean.py b/scripts/c2lean.py
-index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174adc48886 100644
+index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..074cb21cf7ad2fbb982eae4407b6e9be1a58ff99 100644
 --- a/scripts/c2lean.py
 +++ b/scripts/c2lean.py
 @@ -7,6 +7,9 @@ Usage:
@@ -63,7 +63,43 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
  import json
  import os
  from pathlib import Path
-@@ -251,6 +254,72 @@ def declarations_with_sources(ast):
+@@ -132,6 +135,17 @@ def split_fn_ptr(qtype: str):
+ # function pointer or from a pointer to an array (pointer to function pointer, array of function
+ # pointers, function pointer among the parameters of one, `T (*)[N]`) is written with a generated
+ # typedef. The typedef lines wait in `_NEW_TYPEDEFS` until the translator places them.
++_ANON_RECORD_TYPE = re.compile(r"\b(struct|union) \((?:unnamed|anonymous)(?: (?:struct|union))? at ([^()]+:\d+:\d+)\)")
++_SOURCE_NAMES = set()
++
++
++def generated_name(role, number):
++    name = f"c2lean_{role}_{number}"
++    while name in _SOURCE_NAMES:
++        name += "_"
++    return name
++
++
+ _FP_ALIASES = {}
+ _NEW_TYPEDEFS = []
+
+@@ -139,7 +153,7 @@ _NEW_TYPEDEFS = []
+ def _fp_alias(ret: str, params) -> str:
+     text = f"{fmt_type(ret)} (*)({', '.join(_nested(x) for x in params) or 'void'})"
+     if text not in _FP_ALIASES:
+-        name = f"__c2l_fp_{len(_FP_ALIASES) + 1}"
++        name = generated_name("fp", len(_FP_ALIASES) + 1)
+         _FP_ALIASES[text] = name
+         _NEW_TYPEDEFS.extend([f"c_typedef {text.replace('(*)', '(*' + name + ')', 1)};", ""])
+     return _FP_ALIASES[text]
+@@ -152,7 +166,7 @@ def _ptr_to_array(q: str):
+         return None
+     text = f"{fmt_type(m.group(1))} {m.group(3)}"
+     if text not in _FP_ALIASES:
+-        name = f"__c2l_arr_{len(_FP_ALIASES) + 1}"
++        name = generated_name("arr", len(_FP_ALIASES) + 1)
+         _FP_ALIASES[text] = name
+         _NEW_TYPEDEFS.extend([f"c_typedef {fmt_type(m.group(1))} {name}{m.group(3)};", ""])
+     return f"{_FP_ALIASES[text]} {m.group(2)}"
+@@ -251,6 +265,72 @@ def declarations_with_sources(ast):
          yield decl, source
 
 
@@ -136,7 +172,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
  class C2Lean:
      def __init__(
          self,
-@@ -264,7 +333,12 @@ class C2Lean:
+@@ -264,7 +344,12 @@ class C2Lean:
          emit_decls: bool = True,
          self_contained: bool = False,
          compiler_headers=(),
@@ -149,7 +185,15 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
          self.source_path = os.path.realpath(source_name)
          self.namespace = namespace
          self.tu_name = tu_name
-@@ -309,6 +383,15 @@ class C2Lean:
+@@ -286,6 +371,7 @@ class C2Lean:
+         self.asm_texts = {}
+         self.enums_done = set()
+         self.anon_record = None
++        self.records_by_location = {}
+         self.anon_names = {}
+         self.pending_top = []
+         self.may_alias = set()
+@@ -309,6 +395,15 @@ class C2Lean:
          self.fns_defined = set()
          self.label_map = {}
 
@@ -165,7 +209,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
      def scan_labels(self, node):
          if isinstance(node, dict):
              if node.get("kind") == "LabelStmt" and "name" in node:
-@@ -342,6 +425,16 @@ class C2Lean:
+@@ -342,6 +437,16 @@ class C2Lean:
              node = inner[0]
          return node
 
@@ -182,7 +226,25 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
      def emit_expr(self, node: dict) -> str:
          node = self.unwrap_expr(node)
          k = node.get("kind", "")
-@@ -687,7 +780,7 @@ class C2Lean:
+@@ -637,7 +742,7 @@ class C2Lean:
+         (fields, packed) = cands[0]
+         key = (fields, packed)
+         if key not in self.cast_struct_tags:
+-            tag = f"__c2l_cast_{len(self.cast_struct_tags) + 1}"
++            tag = generated_name("cast", len(self.cast_struct_tags) + 1)
+             self.cast_struct_tags[key] = tag
+             self.pending_top += [f"c_struct {tag} {{"] + [f"  {t} {n};" for t, n in fields] + \
+                                 ["}" + (" c_packed" if packed else "") + ";", ""]
+@@ -655,7 +760,7 @@ class C2Lean:
+                         (col is not None and not key.endswith(f":{col}")):
+                     raise ValueError("Unsupported expr kind: unnamed struct in a type name")
+                 if rec["id"] not in self.anon_names:
+-                    self.anon_names[rec["id"]] = f"__c2l_anon_{len(self.anon_names) + 1}"
++                    self.anon_names[rec["id"]] = generated_name("anon", len(self.anon_names) + 1)
+                     self.pending_top += [f"c_{tag} {self.anon_names[rec['id']]} {{"] + \
+                         self.emit_fields(rec, 2) + ["};", ""]
+                 self.cast_structs[key] = self.anon_names[rec["id"]]
+@@ -687,7 +792,7 @@ class C2Lean:
          if k == "IfStmt":
              if node.get("hasInit") or node.get("hasVar"):
                  raise ValueError("Unsupported expr kind: StmtExpr with such an if")
@@ -191,7 +253,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
              return text + (f" else {self.emit_se_stmt(inner[2])}" if len(inner) > 2 else "")
          if k == "GCCAsmStmt":
              return self.emit_stmt_lines(node, 0)[0]
-@@ -695,6 +788,27 @@ class C2Lean:
+@@ -695,6 +800,27 @@ class C2Lean:
              raise ValueError(f"Unsupported expr kind: StmtExpr containing {k}")
          return self.emit_expr(node) + ";"
 
@@ -219,7 +281,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
      def emit_init(self, node: dict, indent: int) -> str:
          node = self.unwrap_expr(node)
          k = node.get("kind", "")
-@@ -706,15 +820,12 @@ class C2Lean:
+@@ -706,15 +832,12 @@ class C2Lean:
              items = node["array_filler"][1:] if node.get("array_filler") else node.get("inner", [])
              # Clang lists every member in order and marks the ones the source left out; those
              # are zero. Trailing ones are dropped, the others are written out.
@@ -237,7 +299,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
                      continue
                  rendered.append(self.emit_init(it, indent + 2))
              if len(rendered) <= 8:
-@@ -789,7 +900,7 @@ class C2Lean:
+@@ -789,7 +912,7 @@ class C2Lean:
              has_else = node.get("hasElse", False)
              if node.get("hasInit", False) or node.get("hasVar", False):
                  raise ValueError("IfStmt init/var not supported")
@@ -246,7 +308,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
              then_n = inner[1]
              lines = []
              if then_n.get("kind") == "CompoundStmt":
-@@ -824,7 +935,7 @@ class C2Lean:
+@@ -824,7 +947,7 @@ class C2Lean:
              return lines
 
          if k == "WhileStmt":
@@ -255,7 +317,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
              body = inner[1]
              if body.get("kind") == "CompoundStmt":
                  lines = [f"{pad}while ({cond}) {{"]
-@@ -838,7 +949,7 @@ class C2Lean:
+@@ -838,7 +961,7 @@ class C2Lean:
 
          if k == "DoStmt":
              body = inner[0]
@@ -264,7 +326,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
              if body.get("kind") == "CompoundStmt":
                  lines = [f"{pad}do {{"]
                  for st in body.get("inner", []):
-@@ -858,7 +969,7 @@ class C2Lean:
+@@ -858,7 +981,7 @@ class C2Lean:
                  return ([f"{pad}{{"] + self.emit_stmt_lines(init_n, indent + 2)
                          + self.emit_stmt_lines(rest, indent + 2) + [f"{pad}}}"])
              init_s = self.emit_expr(init_n) if init_n else ""
@@ -273,7 +335,53 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
              inc_s = self.emit_expr(inc_n) if inc_n else ""
              if body.get("kind") == "CompoundStmt":
                  lines = [f"{pad}for ({init_s}; {cond_s}; {inc_s}) {{"]
-@@ -1424,8 +1535,16 @@ class C2Lean:
+@@ -1158,7 +1281,7 @@ class C2Lean:
+             if owned is not None and owned.get("kind") == "RecordDecl" and not owned.get("name"):
+                 # `typedef struct {...} name __attribute__((aligned(n)))`: the struct gets a tag
+                 tag = owned.get("tagUsed", "struct")
+-                self.anon_names[owned["id"]] = f"__c2l_anon_{len(self.anon_names) + 1}"
++                self.anon_names[owned["id"]] = generated_name("anon", len(self.anon_names) + 1)
+                 gen = self.anon_names[owned["id"]]
+                 lines = [f"c_{tag} {gen} {{"] + self.emit_fields(owned, 2) + ["};", ""]
+                 return lines + [f"c_typedef __c_aligned({vals[0]}) {tag} {gen} {name};"]
+@@ -1191,7 +1314,7 @@ class C2Lean:
+                     vals = [c.get("value") for c in o_al.get("inner", []) if "value" in c]
+                     if not vals:
+                         raise ValueError("Unsupported expr kind: AlignedAttr without a constant")
+-                    self.anon_names[owned["id"]] = gen = f"__c2l_anon_{len(self.anon_names) + 1}"
++                    self.anon_names[owned["id"]] = gen = generated_name("anon", len(self.anon_names) + 1)
+                     return [f"c_{tag} {gen} {{"] + self.emit_fields(owned, 2) + \
+                         [f"}} c_aligned({vals[0]});", "", f"c_typedef {tag} {gen} {name};"]
+                 lines = [f"c_typedef {tag} {{"]
+@@ -1210,15 +1333,15 @@ class C2Lean:
+         al = self.layout_attrs(d, allow=("AlignedAttr",)).get("AlignedAttr")
+         al_vals = [c.get("value") for c in (al or {}).get("inner", []) if "value" in c]
+         anon_text = None
+-        m_anon = re.search(r"\b(struct|union) \((?:unnamed|anonymous) (?:struct|union) at [^)]*\)", qt)
++        m_anon = _ANON_RECORD_TYPE.search(qt)
+         if m_anon:
+-            rec = self.anon_record
++            rec = self.records_by_location.get(m_anon.groups(), self.anon_record)
+             if rec is None or rec.get("tagUsed", "struct") != m_anon.group(1):
+                 raise ValueError("Unsupported expr kind: object of an unnamed struct type")
+             # several objects may share one unnamed type (`struct {..} a, b;`), and they must stay
+             # compatible: the type gets a generated tag, declared before the enclosing declaration
+             if rec["id"] not in self.anon_names:
+-                tagname = f"__c2l_anon_{len(self.anon_names) + 1}"
++                tagname = generated_name("anon", len(self.anon_names) + 1)
+                 self.anon_names[rec["id"]] = tagname
+                 cmd = "c_struct" if m_anon.group(1) == "struct" else "c_union"
+                 self.pending_top += [f"{cmd} {tagname} {{"] + self.emit_fields(rec, 2) + ["};", ""]
+@@ -1350,7 +1473,7 @@ class C2Lean:
+             if rest.startswith(")(") and rest.endswith(")"):
+                 fptr = f"{m.group(1).strip()} (*)({rest[2:-1]})"
+                 if fptr not in self.ret_aliases:
+-                    self.ret_aliases[fptr] = f"__c2l_fnret_{len(self.ret_aliases) + 1}"
++                    self.ret_aliases[fptr] = generated_name("fnret", len(self.ret_aliases) + 1)
+                     self.pending_top += [f"c_typedef {fmt_decl(fptr, self.ret_aliases[fptr])};", ""]
+                 full_qt = f"{self.ret_aliases[fptr]} ({params})"
+                 d = dict(d)
+@@ -1424,8 +1547,16 @@ class C2Lean:
              if not self.emit_decls or name in self.protos_emitted or name in self.fns_defined:
                  return attr_lines
              self.protos_emitted.add(name)
@@ -290,7 +398,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
          lines = attr_lines + ["#[unproved]", f"c_fn {sig} {{"]
          for st in body.get("inner", []):
              lines.extend(self.emit_stmt_lines(st, 2))
-@@ -1444,6 +1563,11 @@ class C2Lean:
+@@ -1444,6 +1575,11 @@ class C2Lean:
              return
          if not isinstance(node, dict):
              return
@@ -302,7 +410,19 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
          for key in ("referencedDecl", "decl", "ownedTagDecl"):
              v = node.get(key)
              if isinstance(v, dict) and "id" in v:
-@@ -1504,6 +1628,8 @@ class C2Lean:
+@@ -1455,6 +1591,11 @@ class C2Lean:
+                     q = v.get(qk)
+                     if not q:
+                         continue
++                    if " at " in q:
++                        for m in _ANON_RECORD_TYPE.finditer(q):
++                            record = self.records_by_location.get(m.groups())
++                            if record:
++                                out_ids.add(record["id"])
+                     # `union S::(unnamed at ...)` names a member type of S, not a `union S`
+                     q = re.sub(r"\b(struct|union|enum)\s+\w+::\((?:unnamed|anonymous)[^)]*\)", " ", q)
+                     q = re.sub(r"\((?:unnamed|anonymous)[^)]*\)", " ", q)
+@@ -1504,6 +1645,8 @@ class C2Lean:
 
          while work:
              d = work.pop()
@@ -311,7 +431,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
              ids, names, tags = set(), set(), set()
              self.refs_of(d, ids, names, tags)
              for i in ids:
-@@ -1538,6 +1664,11 @@ class C2Lean:
+@@ -1538,6 +1681,16 @@ class C2Lean:
                  elif d.get("kind") == "FunctionDecl":
                      is_main = sc != "static" and not d.get("inline", False) and \
                          any(c.get("kind") == "CompoundStmt" for c in d.get("inner", []))
@@ -320,10 +440,15 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
 +                    is_main = True
 +                if d.get("kind") == "VarDecl" and (d.get("storageClass") != "extern" or d.get("init")):
 +                    is_main = True
++            if cur_file and d.get("kind") == "RecordDecl" and not d.get("name"):
++                loc = d.get("loc", {})
++                if "line" in loc and "col" in loc:
++                    key = d.get("tagUsed", "struct"), f"{cur_file}:{loc['line']}:{loc['col']}"
++                    self.records_by_location[key] = d
              if "id" in d:
                  self.by_id[d["id"]] = d
              all_decls.append((d, cur_file, is_main))
-@@ -1552,6 +1683,15 @@ class C2Lean:
+@@ -1552,6 +1705,15 @@ class C2Lean:
                      _ANON_TYPEDEF_NAMES.add(d["name"])
          if self.self_contained:
              needed = self.compute_needed(all_decls)
@@ -339,7 +464,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
              target_decls = [d for d, path, main in all_decls if d.get("id") in needed and
                              (main or not self.compiler_headers or not path or
                               Path(path).resolve() not in self.compiler_headers)]
-@@ -1592,7 +1732,9 @@ class C2Lean:
+@@ -1592,7 +1754,9 @@ class C2Lean:
          if (self.used_size_t and not self.extra_includes) or self.extra_includes or self.local_includes:
              out.append("")
 
@@ -349,7 +474,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
              k = d.get("kind")
              if d.get("isImplicit", False) or d.get("id") in self.owned_anon:
                  continue
-@@ -1636,6 +1778,8 @@ class C2Lean:
+@@ -1636,6 +1800,8 @@ class C2Lean:
                  v_lines = self.emit_var_decl(d, 0, is_global=True)
                  out.extend(self.pending_top)
                  self.pending_top = []
@@ -358,7 +483,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
                  out.extend(v_lines)
                  out.append("")
              elif k == "FunctionDecl":
-@@ -1649,6 +1793,10 @@ class C2Lean:
+@@ -1649,6 +1815,10 @@ class C2Lean:
                  out[mark:mark] = self.pending_top + _NEW_TYPEDEFS
                  self.pending_top = []
                  del _NEW_TYPEDEFS[:]
@@ -369,7 +494,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
 
          if self.self_contained and any("va_list" in l for l in out):
              i = out.index(f'c_tu_begin {self.tu_name} "{self.c_name}"')
-@@ -1817,10 +1965,14 @@ def load_ast(cmd):
+@@ -1817,10 +1987,15 @@ def load_ast(cmd):
      return ast
 
 
@@ -380,6 +505,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
 +def source_spellings(ast):
 +    """Recover assembly text and atomic builtin tokens at Clang's spelling locations."""
 +    assembly, atomic, cur, cache = {}, {}, [None], {}
++    _SOURCE_NAMES.clear()
 +
 +    def contents(path):
 +        if path not in cache:
@@ -388,7 +514,15 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
 
      def loc(d):
          # a location names its file only when it differs from the previous one in the dump; for a
-@@ -1847,14 +1999,16 @@ def asm_texts(ast) -> dict:
+@@ -1842,19 +2017,24 @@ def asm_texts(ast) -> dict:
+             return
+         if not isinstance(n, dict):
+             return
++        name = n.get("name")
++        if isinstance(name, str) and name.startswith("c2lean_"):
++            _SOURCE_NAMES.add(name)
+         if "loc" in n:
+             loc(n["loc"])
          if "range" in n:
              b, e = loc(n["range"].get("begin", {})), loc(n["range"].get("end", {}))
              if n.get("kind") == "GCCAsmStmt" and b[0] and b[0] == e[0] and b[1] is not None and e[1] is not None:
@@ -409,7 +543,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
 
 
  def split_top(text: str, sep: str):
-@@ -1928,6 +2082,9 @@ def main():
+@@ -1928,6 +2108,9 @@ def main():
      ap.add_argument("--compiler-header", action="append", default=[],
                      help="use a Clang resource header for target intrinsics in the emitted C")
      ap.add_argument("--include-local", action="append", default=[], help="Local c_include_local \"...\"")
@@ -419,7 +553,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
      ap.add_argument("--no-protos", action="store_true", help="Skip forward function prototypes")
      ap.add_argument("--self-contained", action="store_true",
                      help="Also emit the header declarations (types, prototypes, globals) the file uses")
-@@ -1935,11 +2092,11 @@ def main():
+@@ -1935,11 +2118,11 @@ def main():
      args = ap.parse_args()
 
      c_name = args.c_name or os.path.basename(args.c_file)
@@ -433,7 +567,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
                           capture_output=True, text=True).stdout
      # Node ids are addresses and differ between the two runs; the dump order is the same.
      vals = re.findall(r"\bVisibilityAttr 0x[0-9a-f]+ .*?(Hidden|Default|Protected)\b", txt)
-@@ -1990,6 +2147,8 @@ def main():
+@@ -1990,6 +2173,8 @@ def main():
          extra_imports=args.import_mod,
          extra_includes=args.include + args.compiler_header,
          compiler_headers=compiler_headers,
@@ -442,7 +576,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174
          local_includes=args.include_local,
          emit_decls=not args.no_protos,
          self_contained=args.self_contained,
-@@ -2012,8 +2171,24 @@ def main():
+@@ -2012,8 +2197,24 @@ def main():
      collect_atomic(ast)
      if len(a_ids) == len(a_names):
          tr.atomic_ops = dict(zip(a_ids, a_names))

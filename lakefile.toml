@@ -112,6 +112,11 @@ url = "https://gitlab.com/libidn/libidn2.git"
 commit = "66cd602a365296d567ee85dbdf59c1d7ef8135c6"
 files = []
 
+[upstream.libunistring]
+url = "https://git.savannah.gnu.org/git/libunistring.git"
+commit = "b86caa3ca027b52aa90b45db724404ed363c221c"
+files = []
+
 [upstream.libssh2]
 url = "https://github.com/libssh2/libssh2.git"
 commit = "dd1546700d0ed8ff7138bc1ccc288286fb3ab2b4"
@@ -250,11 +255,25 @@ frontend = ["librtmp.a/amf.o", "librtmp.a/log.o", "librtmp.a/hashswf.o", "librtm
 proof = ["librtmp.a/parseurl.o"]
 
 [translation.curl]
+required-link-names = ["curl", "idn2", "unistring"]
 build-system = "cmake"
-options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_CURL_EXE=OFF", "-DBUILD_TESTING=OFF", "-DBUILD_EXAMPLES=OFF", "-DCURL_USE_OPENSSL=ON", "-DCURL_USE_LIBPSL=OFF"]
+options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_CURL_EXE=OFF", "-DBUILD_TESTING=OFF", "-DBUILD_EXAMPLES=OFF", "-DCURL_USE_OPENSSL=ON", "-DCURL_USE_LIBPSL=OFF", "-DUSE_LIBIDN2=ON"]
 targets = ["libcurl_static"]
 archives = ["lib/libcurl.a"]
-packages = ["libssl-dev"]
+packages = ["libssl-dev", "libidn2-dev"]
+
+[translation.curl.link-dependencies]
+ssl = "openssl"
+crypto = "openssl"
+z = "zlib"
+brotlicommon = "brotli"
+brotlidec = "brotli"
+ldap = "openldap"
+lber = "openldap"
+dl = "system"
+m = "system"
+pthread = "system"
+rt = "system"
 
 [translation.curl.expected-members]
 frontend = ["libcurl.a/creds.c.o"]
@@ -266,6 +285,9 @@ options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_EXAMPLE
 targets = ["libssh2_static"]
 archives = ["src/libssh2.a"]
 packages = ["libssl-dev"]
+
+[translation.libssh2.expected-members]
+frontend = ["libssh2.a/agent.c.o", "libssh2.a/kex.c.o"]
 
 [translation.ngtcp2]
 minimum-object-percent = 90
@@ -303,6 +325,7 @@ packages = ["autoconf", "automake", "bison", "byacc", "flex", "gettext", "libdb-
 timeout-minutes = 355
 
 [translation.openldap]
+minimum-object-percent = 90
 build-system = "configure"
 configure = ["./configure", "--enable-static", "--disable-shared", "--disable-slapd"]
 make = [["-C", "include"], ["-C", "libraries"]]
@@ -321,6 +344,9 @@ archives = ["lib/.libs/libidn2.a"]
 environment = { GNULIB_URL = "https://github.com/coreutils/gnulib.git" }
 packages = ["autoconf", "automake", "autopoint", "gettext", "gengetopt", "gperf", "gtk-doc-tools", "libtool", "libunistring-dev", "texinfo"]
 
+[translation.libidn2.expected-members]
+frontend = ["libidn2.a/libgnu_la-bidi_of.o"]
+
 [translation.libpsl]
 build-system = "meson"
 submodules = ["list"]
@@ -328,3 +354,12 @@ options = ["-Dtests=false", "-Ddocs=false", "-Druntime=libidn2"]
 targets = ["src/psl:static_library"]
 archives = ["src/libpsl.a"]
 packages = ["meson", "ninja-build", "libidn2-dev", "libunistring-dev"]
+
+[translation.libunistring]
+build-system = "configure"
+bootstrap-checkouts = [{ directory = "gnulib", url = "https://git.savannah.gnu.org/git/gnulib.git", commit = "a123b27cf30857990a3000d3a37ae8cd941c05ae" }]
+bootstrap = [["./autogen.sh"]]
+configure = ["./configure", "--enable-static", "--disable-shared"]
+make = [["-C", "lib"]]
+archives = ["lib/.libs/libunistring.a"]
+packages = ["autoconf", "automake", "gperf", "libtool", "texinfo"]

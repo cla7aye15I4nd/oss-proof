@@ -32,7 +32,7 @@ make build && make check && make binary-equal
 
 Each part can be built and checked alone: `make framework`, or any command above with `P=Example` (a few minutes) or `P=Zlib`.
 
-The [roadmap](docs/ROADMAP.md#3-the-libraries) lists all 14 libraries. Each has an immutable
+The [roadmap](docs/ROADMAP.md#3-the-libraries) lists the 15 libraries in scope. Each has an immutable
 commit in `lakefile.toml`. For every library whose full static library is still unproved,
 CI checks that commit against the **upstream default branch** on pull requests, on pushes to
 `main`, and daily. Run `python3 scripts/upstream_diff.py --report build/upstream-diff` with

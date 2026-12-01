@@ -5,6 +5,32 @@ archives. Its unit of coverage is an archive member in that configuration. Each 
 model lives under the result directory. Maintained project source and contracts live under
 `lean/projects/`.
 
+## Run and compare the full roadmap locally
+
+Run one complete round of every configured project. The scheduler defaults to three concurrent
+projects and one translation worker per project. Override these with `TRANSLATION_WORKERS` and
+`TRANSLATION_ROUND_JOBS` when the machine has different capacity. Pick a fresh output directory
+for each run.
+
+```sh
+make translation-round TRANSLATION_ROUND_DIR=build/translation-rounds/baseline
+```
+
+After making a translator change, run the full roadmap again and compare it with that baseline.
+
+```sh
+make translation-round \
+  TRANSLATION_ROUND_DIR=build/translation-rounds/after-fix \
+  PREVIOUS=build/translation-rounds/baseline/round-001/metrics
+```
+
+Each round writes `coverage/coverage.md` and `coverage/coverage.json`, project status in
+`projects.json` and `status.json`, and one complete command log per project under `logs/`.
+Projects that fail or do not produce coverage remain unknown in the aggregate while the other
+projects continue. `PREVIOUS` points to a prior round's `metrics` directory. The report compares
+measured archive members and marks missing coverage as unmeasured. The default Make output path
+uses a timestamp, so repeated invocations also get fresh directories.
+
 ## Run the packaged builds
 
 Use x86-64 Ubuntu 24.04, the Clang version from `lakefile.toml`, the pinned Lean toolchain,
@@ -83,14 +109,20 @@ lists the changed sections so that code generation, data and symbol differences 
 | Brotli | Common, decoder and encoder static archives. |
 | zstd | Release static library including the x86-64 Huffman assembly member. |
 | nghttp2, nghttp3, ngtcp2 | CMake library-only static targets. nghttp3 uses its scalar build. ngtcp2 covers the core transport. |
-| curl, libssh2 | CMake static libraries with the OpenSSL backend. |
+| curl, libssh2 | CMake static libraries with the OpenSSL backend. curl enables IDN via the system libidn2 development package. |
 | rtmpdump | POSIX static Make build with `CRYPTO=`. |
 | krb5 | Its autoconf static build, including the archives linked into the top-level library directory. |
 | libidn2 | Bootstrap with the gnulib revision selected by the upstream source, then its static libtool archive. |
+| libunistring | GNU Unicode string library. Its separate static archive uses the recorded libunistring and gnulib commits. The libidn2 reference build links the system libunistring. |
 | OpenLDAP | Configured LDAP, BER and supporting library archives. |
 | OpenSSL | Configured Linux x86-64 `libcrypto.a` and `libssl.a`, including generated source and assembly. |
 | libpsl | Read-only Meson survey at the registered pin. Its project, contracts and pin remain maintainer-owned. |
 | zlib | The patched upstream revision, configure's static target and audited C flags. Its existing 15-object proof and archive checks run independently. |
+
+The curl job reads the generated `libcurl.pc` using `pkg-config --static --libs-only-l`.
+It checks the Linux build's link names against registered projects and system libraries.
+Both `-lidn2` and `-lunistring` must appear for the selected IDN configuration.
+Other backends require their own build configuration.
 
 The configured Make adapter runs the project's real bootstrap and configure commands.
 During Make, a compiler wrapper forwards each invocation to the pinned Clang and records
@@ -103,7 +135,10 @@ when it covers the entire source declaration.
 
 ## Prioritize the next translations
 
-The `coverage` CI job publishes a `translation-roadmap` artifact with Markdown and JSON.
+CI publishes the reference inventory for each project before it translates any members.
+It publishes the frontend metrics as soon as object comparison finishes. The final
+`coverage` job compares all available results with the most recent completed round on
+the same source branch that has metrics. Its `translation-roadmap` artifact includes Markdown and JSON.
 It shows byte-matched objects divided by all archive members, a second fraction for identified
 C sources, and the number of further matches needed to reach 90% for each denominator. An incomplete
 build is shown with an unknown denominator. Each diagnostic group lists its observed member
@@ -112,6 +147,10 @@ the gain from a translator change. A shared change has the highest payoff when i
 frequent diagnostic across independent files. An isolated remaining unit can use the maintained
 DSL workflow. For a local aggregation, download the `translation-metrics-*` artifacts under
 their own names and run `python3 scripts/translation_report.py build/metrics build/coverage`.
+To compare a rerun with a prior metrics artifact, add `--previous build/ci-metrics-OLD`.
+The JSON records each measured archive/member match state and per-project match-count
+changes, newly matched and regressed members, and added or removed members. Projects missing
+coverage in either run are marked unmeasured. The Markdown report summarizes these counts.
 
 The driver currently rebuilds regular static archives with unique member basenames.
 Duplicate member names, unresolved compile commands and non-C inputs appear as gaps.

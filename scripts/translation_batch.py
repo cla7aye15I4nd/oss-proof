@@ -57,6 +57,23 @@ def commands(database):
     return result
 
 
+def archive_ids(archives, source, build):
+    """Stable archive paths even when a round uses a new checkout or build directory."""
+    roots = (("source", source.absolute()), ("build", build.absolute()))
+    external = [Path(p).absolute() for p in archives
+                if not any(Path(p).absolute().is_relative_to(root) for _, root in roots)]
+    if external:
+        roots += (("external", Path(os.path.commonpath([p.parent for p in external]))),)
+    identifiers = {}
+    for archive in archives:
+        path = Path(archive).absolute()
+        prefix, root = next((prefix, root) for prefix, root in roots if path.is_relative_to(root))
+        identifiers[archive] = str(Path(prefix) / path.relative_to(root))
+    if len(set(identifiers.values())) != len(archives):
+        raise ValueError("two archives have the same logical path")
+    return identifiers
+
+
 def inventory(args):
     if args.build:
         if args.database or args.source or args.archive:
@@ -73,6 +90,7 @@ def inventory(args):
     database = Path(build["database"])
     entries = commands(database)
     source = Path(build["source"])
+    ids = archive_ids(archives, source, database.parent)
     units = []
     for lib, archive in enumerate(archives):
         members = subprocess.check_output([args.ar, "t", archive], text=True).splitlines()
@@ -89,7 +107,7 @@ def inventory(args):
             subprocess.run([args.ar, "x", Path(archive).resolve()], cwd=snapshot, check=True)
         for member in members:
             key = f"{lib:02d}-{len(units):05d}"
-            row = dict(key=key, archive=archive, member=member)
+            row = dict(key=key, archive=archive, archive_id=ids[archive], member=member)
             units.append(row)
             if Path(member).name != member or member in {".", ".."} or counts[member] != 1:
                 row["issue"] = "ambiguous or non-basename archive member"
@@ -165,7 +183,11 @@ def invoke(cmd, cwd, log, timeout):
         for line in lines:
             match = re.search(pattern, line)
             if match:
-                return match[1][:260]
+                reason = match[1]
+                warning = re.search(r" \[-W[^\]]+\]$", reason)
+                if warning and len(reason) > 260:
+                    return reason[:254 - len(warning[0])] + " ..." + warning[0]
+                return reason[:260]
     return f"exit {proc.returncode}"
 
 
@@ -232,6 +254,32 @@ def restore_system_headers(source):
     source.write_text(result)
 
 
+def elaboration_reason(issue, runner, log):
+    """Classify the first Lean diagnostic using the actual offending source token."""
+    with log.open(errors="replace") as stream:
+        match = next((m for line in stream
+                      if (m := re.search(r"Emit\.lean:(\d+):(\d+): error: (.*)", line))), None)
+    if not match or match[3] != issue:
+        return issue
+    source = runner.read_text().splitlines()
+    index = int(match[1]) - 1
+    if not 0 <= index < len(source):
+        return issue
+    line, col = source[index], int(match[2])
+    # Lean's line numbers start at one and its columns at zero.
+    token = re.match(r"[A-Za-z_]\w*", line[col:])
+    if "registered C typedef name" in issue and token:
+        return "unrecognized DSL type: " + token[0]
+    if issue.startswith("unexpected token ':'") and re.search(r":\s*\d+\s*;", line[col:]):
+        return "unsupported DSL syntax: bit-field width"
+    if issue.startswith("unexpected token '{'"):
+        if line[:col].endswith("__c_stmt_expr("):
+            return "unsupported DSL syntax: statement expression"
+        if re.search(r"(?<![\w)])\((?:struct |union )?[A-Za-z_][\w *]*\)\s*$", line[:col]):
+            return "unsupported DSL syntax: compound literal"
+    return issue
+
+
 def emit(args, batch, row, work):
     parent = args.out / "units" / row["key"]
     generated = read(parent / "generate.json")
@@ -276,15 +324,8 @@ def emit(args, batch, row, work):
                    project, work / "emit.log", args.timeout)
     if not issue:
         restore_system_headers(dest)
-    if issue and "registered C typedef name" in issue:
-        with (work / "emit.log").open(errors="replace") as log:
-            error = next((re.search(r"Emit\.lean:(\d+):(\d+): error: .*registered C typedef name", line)
-                          for line in log if "registered C typedef name" in line), None)
-        if error:
-            source = runner.read_text().splitlines()
-            token = re.match(r"[A-Za-z_]\w*", source[int(error[1]) - 1][int(error[2]) - 1:])
-            if token:
-                issue = f"unrecognized DSL type: {token[0]}"
+    if issue:
+        issue = elaboration_reason(issue, runner, work / "emit.log")
     if not issue:
         actual = (work / "names.txt").read_text().splitlines()
         expected = [r[1] for r in index]
@@ -330,7 +371,14 @@ def stage(args, batch, name, function):
             (dest / old).unlink(missing_ok=True)
     if name == "emit":
         project = ROOT if args.engine == "proof" else args.frontend
-        subprocess.run(["lake", "build", "--wfail", "C99.DSL", "C99.EmitC"], cwd=project, check=True)
+        # Several roadmap projects can share one frontend/proof workspace. Serialize only
+        # Lake's shared build graph; their reference builds and translation workers stay parallel.
+        lock_dir = project / ".lake"
+        lock_dir.mkdir(parents=True, exist_ok=True)
+        with (lock_dir / "translation-emit-build.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            subprocess.run(["lake", "build", "--wfail", "C99.DSL", "C99.EmitC"],
+                           cwd=project, check=True)
 
     def process(row):
         work = dest / row["key"]
@@ -380,12 +428,12 @@ def report(args, batch):
             failures[status, failure_group(reason)] += 1
         results.append((unit["archive"], unit["member"], unit.get("unit", ""), gen["generated"],
                         elab["elaborated"], cmp["matched"], unit.get("reference_sha256", ""),
-                        cmp.get("emitted_sha256", ""), reason))
+                        cmp.get("emitted_sha256", ""), reason, unit.get("archive_id", "")))
         by_archive[unit["archive"]].append((unit, cmp["matched"], work))
     with (base / "coverage.tsv").open("w") as f:
         writer = csv.writer(f, delimiter="\t", lineterminator="\n")
         writer.writerow(["archive", "member", "source", "generated", "elaborated", "matched",
-                         "reference_sha256", "emitted_sha256", "reason"])
+                         "reference_sha256", "emitted_sha256", "reason", "archive_id"])
         writer.writerows(results)
     archive_results = {}
     for i, (archive, rows) in enumerate(by_archive.items()):
@@ -455,7 +503,7 @@ def report(args, batch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=["run", "generate", "emit", "compare"])
+    parser.add_argument("phase", choices=["inventory", "run", "generate", "emit", "compare"])
     parser.add_argument("--build", type=Path, help="build.json from translation_build.py")
     parser.add_argument("--source", type=Path)
     parser.add_argument("--database", type=Path)
@@ -479,8 +527,10 @@ def main():
         parser.error("lake is required for Lean elaboration")
     pinned = tomllib.loads((ROOT / "lakefile.toml").read_text())["pins"]
     tree = verify_frontend(args.frontend, pinned)
-    if args.phase in {"run", "generate"}:
+    if creates_inventory(args):
         args.out.mkdir(parents=True, exist_ok=False)
+    elif not (args.out / "inventory.json").is_file():
+        parser.error("record a reference inventory first or supply the configured build")
     with (args.out / ".batch.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -489,16 +539,27 @@ def main():
         run_phases(args, tree)
 
 
+def creates_inventory(args):
+    return args.phase in {"run", "inventory"} or (args.phase == "generate" and
+            any((args.build, args.source, args.database, args.archive)))
+
+
 def run_phases(args, tree):
-    if args.phase in {"run", "generate"}:
+    if creates_inventory(args):
         batch = inventory(args)
         batch["frontend_tree"] = tree
         save(args.out / "inventory.json", batch)
-        stage(args, batch, "generate", generate)
+        if args.phase == "inventory":
+            print(f"{len(batch['units'])} members across {len(batch['archive_sha256'])} reference archives")
+            return
     else:
         batch = read(args.out / "inventory.json")
         if batch["frontend_tree"] != tree:
             raise ValueError("the frontend changed; start a fresh batch")
+    if args.phase in {"run", "generate"}:
+        if (args.out / "units").exists():
+            raise ValueError("this inventory already has a generation attempt; start a fresh batch")
+        stage(args, batch, "generate", generate)
     if args.phase in {"run", "emit"}:
         stage(args, batch, "emit", emit)
     if args.phase in {"run", "compare"}:

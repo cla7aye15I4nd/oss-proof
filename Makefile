@@ -61,11 +61,23 @@ full-objects-Brotli full-objects-Zstd: full-objects-%:
 TRANSLATION_FRONTEND ?= build/translation-frontend
 REPORT_DIR ?= build/translation-$(PROJECT)
 PYTHON ?= python3
+TRANSLATION_JOBS ?= 2
+TRANSLATION_TIMEOUT ?= 600
 .PHONY: translate
 translate:
 	@test -n "$(PROJECT)" || { echo 'Set PROJECT to a configured translation project in lakefile.toml'; exit 2; }
 	$(PYTHON) scripts/translation_build.py frontend "$(TRANSLATION_FRONTEND)"
 	$(PYTHON) scripts/translation_build.py "$(PROJECT)" "$(REPORT_DIR)"
-	$(PYTHON) scripts/translation_batch.py run --export "$(REPORT_DIR)/results/frontend/matched" --build "$(REPORT_DIR)/build.json" --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
-	$(PYTHON) scripts/translation_batch.py emit --engine proof --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
-	$(PYTHON) scripts/translation_batch.py compare --engine proof --export "$(REPORT_DIR)/results/proof/matched" --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+	$(PYTHON) scripts/translation_batch.py run --jobs $(TRANSLATION_JOBS) --timeout $(TRANSLATION_TIMEOUT) --export "$(REPORT_DIR)/results/frontend/matched" --build "$(REPORT_DIR)/build.json" --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+	$(PYTHON) scripts/translation_batch.py emit --jobs $(TRANSLATION_JOBS) --timeout $(TRANSLATION_TIMEOUT) --engine proof --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+	$(PYTHON) scripts/translation_batch.py compare --jobs $(TRANSLATION_JOBS) --timeout $(TRANSLATION_TIMEOUT) --engine proof --export "$(REPORT_DIR)/results/proof/matched" --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+
+# Full local roadmap round: bounded project workers, per-project logs and a summary after each round.
+TRANSLATION_ROUNDS ?= 1
+TRANSLATION_WORKERS ?= 3
+TRANSLATION_PYTHON ?= $(PYTHON)
+TRANSLATION_ROUND_DIR ?= build/translation-rounds/$(shell date +%Y%m%d-%H%M%S)
+TRANSLATION_ROUND_JOBS ?= 1
+.PHONY: translation-round
+translation-round:
+	$(TRANSLATION_PYTHON) scripts/translation_round.py --python $(TRANSLATION_PYTHON) --out "$(TRANSLATION_ROUND_DIR)" --rounds $(TRANSLATION_ROUNDS) --workers $(TRANSLATION_WORKERS) --jobs $(TRANSLATION_ROUND_JOBS) --timeout $(TRANSLATION_TIMEOUT) $(if $(PREVIOUS),--previous "$(PREVIOUS)")
