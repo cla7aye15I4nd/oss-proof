@@ -1460,7 +1460,16 @@ theorem dbL_fpPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : Mem
     {args : List Val} (h : FlushPendingPre prog gEnv m0 os0 m os args) :
     FlushPendingPreLazy prog gEnv m0 os0 m os args := by
   obtain ⟨hlib, strmPtr, sb, soff, dw, nO, aO, a1, a2, a3, hinv, rest⟩ := h
-  exact ⟨hlib, strmPtr, sb, soff, dw, nO, aO, a1, a2, a3, hinv.toLazy, rest⟩
+  obtain ⟨hto, hsbo, hno, hao, hwrite, hbi⟩ := rest
+  refine ⟨hlib, strmPtr, sb, soff, dw, nO, aO, a1, a2, a3, hinv.toLazy, hto, hsbo, hno, hao, ?_, hbi⟩
+  rcases hwrite with hz | ⟨hw, hd⟩
+  · exact Or.inl hz
+  · right
+    refine ⟨hw, (fun b hp hb => hd b hp (Or.inl hb)), ?_⟩
+    intro ob ooff hp
+    left
+    intro heq
+    exact hd ob (by rw [hp]; rfl) (Or.inr heq)
 
 /-- `longest_match` against `LongestMatchPre2` / the frozen post (inhabited by `longestMatchSpec2`). -/
 abbrev LongestMatchSpecB (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (userExt : ExtHandler) :=
