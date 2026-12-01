@@ -46,5 +46,8 @@ external-%: build-%
 # byte-identical to its upstream's. Needs the project's tool, not
 # its proof. MODE=pinned (pinned Linux Clang) or MODE=compcert selects the compiler.
 binary-equal: $(addprefix binary-,$(P))
+binary-Zlib: binary_mode = $(MODE)
+binary-Libpsl: binary_mode = $(MODE)
+binary-Nghttp3: binary_mode = $(filter pinned,$(MODE))
 binary-%:
-	scripts/verify.sh binary --project $(call tool,$*) $(if $(MODE),--$(MODE))
+	scripts/verify.sh binary --project $(call tool,$*) $(addprefix --,$(binary_mode))

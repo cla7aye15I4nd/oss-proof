@@ -29,6 +29,10 @@ name = "Libpsl"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Nghttp3"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Zlib"
 srcDir = "projects"
 
@@ -41,6 +45,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "libpsl"
 root = "Libpsl.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "nghttp3"
+root = "Nghttp3.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -64,6 +73,11 @@ url = "https://github.com/rockdaboot/libpsl.git"
 commit = "88331dae18f1824ab033f7e77880cf65814fc21a"
 patch = "patches/libpsl.patch"
 files = ["src/lookup_string_in_fixed_set.c", "src/psl.c"]
+
+[upstream.nghttp3]
+url = "https://github.com/ngtcp2/nghttp3.git"
+commit = "dc83309ca5fd2beb91cc5c030a2d30525e9f2a00"
+files = ["lib/nghttp3_version.c"]
 
 [upstream.zlib]
 url = "https://github.com/madler/zlib.git"

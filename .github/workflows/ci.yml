@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Example, Libpsl, Zlib]
+        project: [Example, Libpsl, Nghttp3, Zlib]
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Example, Libpsl, Zlib]
+        project: [Example, Libpsl, Nghttp3, Zlib]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -122,6 +122,9 @@ jobs:
       - name: Compare the project's objects with its upstream's
         if: matrix.project == 'Example'
         run: make binary-equal P=${{ matrix.project }}
+      - name: Compare the nghttp3 objects with upstream under pinned Clang
+        if: matrix.project == 'Nghttp3'
+        run: make binary-equal P=${{ matrix.project }} MODE=pinned
       - name: libpsl, emit C units and ABI assertions
         if: matrix.project == 'Libpsl'
         run: |
