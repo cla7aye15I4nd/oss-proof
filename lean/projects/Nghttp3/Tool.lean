@@ -1,5 +1,6 @@
 import C99.Tool
 import Nghttp3.Safety
+import Nghttp3.Code.lib.«nghttp3_balloc.c»
 
 namespace Nghttp3.Tool
 
@@ -35,9 +36,10 @@ def project : C99.Tool.Project where
     projectDir := "lean/projects/Nghttp3"
     statementFiles := ["lean/projects/Nghttp3/Contract.lean", "lean/projects/Nghttp3/Safety.lean"]
     statementModules := [`Nghttp3.Safety]
-    maxStatementLoc := 100
+    maxStatementLoc := 110
+    targetModelFiles := [("C99/LP64.lean", 100)]
     codeFiles := ["lean/projects/Nghttp3.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_version.c.lean",
-      "lean/projects/Nghttp3/Code/lib/nghttp3_debug.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_err.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_balloc.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_debug.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_err.c.lean",
       "lean/projects/Nghttp3/Code/lib/includes/nghttp3/nghttp3.h.lean"]
     forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU", "errTU", "nghttp3_strerror"] }
 
@@ -53,5 +55,8 @@ end Nghttp3.Tool
 /-- `lake exe nghttp3 …` -/
 def main (args : List String) : IO UInt32 :=
   match args with
+  | ["emit-pool-expression"] => do
+    IO.println (C99.EmitC.emitExpr Nghttp3.Pool.payloadExpr)
+    return 0
   | ["check-surface", publicFile, exportFile] => Nghttp3.Tool.checkSurface publicFile exportFile
   | _ => C99.Tool.main Nghttp3.Tool.project args

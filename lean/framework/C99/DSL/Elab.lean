@@ -634,6 +634,17 @@ private def expandAndElabExpr (stx : Syntax) : CommandElabM CExpr := do
   let exp ← liftCoreM <| expandCMacros env [] 64 stx
   elabExprExpanded env exp
 
+/-- Give a source expression a Lean name, using the same parser and elaborator as a function body. -/
+syntax (name := cExprDecl) "c_expression" ident ":=" c_expr : command
+
+@[command_elab cExprDecl]
+def elabCExprDecl : CommandElab := fun stx => do
+  let e ← expandAndElabExpr stx[3]
+  let name := (← getCurrNamespace) ++ stx[1].getId
+  liftTermElabM <| addAndCompile <| Declaration.defnDecl {
+    name, levelParams := [], type := mkConst ``CExpr, value := exprOfCExpr e,
+    hints := .regular 0, safety := .safe }
+
 private def elabEnumItems (env : Environment) (sepStx : Syntax) :
     CommandElabM (List (String × Option Int) × List (String × Int)) := do
   let mut items : List (String × Option Int) := []

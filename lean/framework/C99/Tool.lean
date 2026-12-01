@@ -226,6 +226,8 @@ structure Audit where
   /-- The modules of those files. Their imports must reach no proof engine and no proof. -/
   statementModules : List Lean.Name
   maxStatementLoc : Nat
+  /-- Optional target-specific semantics, with an independent line budget for each module. -/
+  targetModelFiles : List (String × Nat) := []
   /-- The translated C code (for the size report). -/
   codeFiles : List String
   /-- Identifiers of this project that must not occur in the framework's trusted files. -/
@@ -477,7 +479,7 @@ def checkTcb (a : Audit) : IO UInt32 := do
     IO.eprintln s!"Found `axiom` in: {axiomHits}"
     return 1
 
-  let trusted := (modelFiles ++ vocabularyFiles).map inFw
+  let trusted := (modelFiles ++ vocabularyFiles ++ a.targetModelFiles.map Prod.fst).map inFw
   let mut leaks : List String := []
   for p in trusted do
     let stripped := stripLean false (← IO.FS.readFile p)
@@ -488,6 +490,12 @@ def checkTcb (a : Audit) : IO UInt32 := do
     return 1
 
   let modelLoc ← countFiles (modelFiles.map inFw)
+  for (file, limit) in a.targetModelFiles do
+    let loc ← countFiles [inFw file]
+    if loc > limit then
+      IO.eprintln s!"Target model {file} has {loc} lines (limit {limit})"
+      return 1
+    IO.println s!"  Target model {file}: {loc} lines (limit {limit})"
   let vocabLoc ← countFiles (vocabularyFiles.map inFw)
   let statementLoc ← countFiles (a.statementFiles.map System.FilePath.mk)
   if modelLoc > maxModelLoc then

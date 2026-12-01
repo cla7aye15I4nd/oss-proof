@@ -231,6 +231,7 @@ run_translation_nghttp3() {
   git -C "$work/frontend" -c advice.detachedHead=false checkout -q --detach "$revision"
   git -C "$work/frontend" apply "$ROOT/$(pin c2lean-patch)"
   CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_AR="$(command -v ar)" -DCMAKE_RANLIB="$(command -v ranlib)" \
     -DCMAKE_C_FLAGS="--target=$(pin clang-target) \"-ffile-prefix-map=$work/src=/src\"" \
     -DCMAKE_BUILD_TYPE=Release -DENABLE_LIB_ONLY=ON -DENABLE_STATIC_LIB=ON \
     -DENABLE_SHARED_LIB=OFF -DBUILD_TESTING=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
@@ -270,6 +271,7 @@ run_binary_nghttp3() {
   nghttp3_source "$work/src"
   run_lean_exe nghttp3 emit "$work/lean"
   run_lean_exe nghttp3 emit-abi-check "$work/abi"
+  run_lean_exe nghttp3 emit-pool-expression > "$work/pool-expression.cfrag"
   export ZERO_AR_DATE=1
   CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \

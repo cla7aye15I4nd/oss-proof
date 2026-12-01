@@ -93,6 +93,61 @@ def inventory(src, build, archive):
     return public, symbols
 
 
+def check_pool_expression(build, expression):
+    """Compare Clang's typed operands for the upstream call and the expression used in Lean."""
+    entries = json.loads((build / "compile_commands.json").read_text())
+    entry, = [row for row in entries if Path(row["file"]).name == "nghttp3_balloc.c"]
+    source = Path(entry["file"])
+    command = list(entry.get("arguments") or shlex.split(entry["command"]))
+    out = command.index("-o")
+    del command[out:out + 2]
+    command.remove("-c")
+    command.remove(str(source))
+    command.extend(["-iquote", str(source.parent), "-Xclang", "-ast-dump=json", "-fsyntax-only", "-x", "c", "-"])
+
+    def walk(node):
+        yield node
+        for child in node.get("inner", []):
+            yield from walk(child)
+
+    def operand(text):
+        ast = json.loads(subprocess.check_output(command, cwd=entry["directory"], input=text))
+        body, = [child for fn in ast["inner"] if fn.get("name") == "nghttp3_balloc_get"
+                 for child in fn.get("inner", []) if child["kind"] == "CompoundStmt"]
+        calls = [n for n in walk(body) if n["kind"] == "CallExpr"
+                 and any(x.get("referencedDecl", {}).get("name") == "nghttp3_buf_wrap_init"
+                         for x in walk(n["inner"][0]))]
+        call, = calls
+        return call["inner"][2]
+
+    def shape(node):
+        kind = node["kind"]
+        children = node.get("inner", [])
+        if kind == "ParenExpr":
+            child, = children
+            return shape(child)
+        if kind not in {"CStyleCastExpr", "ImplicitCastExpr", "BinaryOperator", "UnaryOperator",
+                        "UnaryExprOrTypeTraitExpr", "IntegerLiteral", "DeclRefExpr"}:
+            raise ValueError(f"unsupported pool operand {kind}")
+        # Keep all conversions, C types (including signedness), operators, values and bindings.
+        # Cross-process AST node and typedef identifiers are allocation addresses in Clang.
+        def ty(t):
+            return t.get("qualType"), t.get("desugaredQualType", t.get("qualType"))
+        ref = node.get("referencedDecl", {})
+        return (kind, ty(node["type"]), node.get("opcode"), node.get("castKind"), node.get("value"),
+                node.get("name"), ty(node.get("argType", {})), ref.get("kind"), ref.get("name"),
+                ty(ref.get("type", {})), tuple(map(shape, children)))
+
+    original = source.read_bytes()
+    actual = operand(original)
+    begin, end = (actual["range"][key] for key in ("begin", "end"))
+    replaced = original[:begin["offset"]] + expression.read_bytes().strip() + original[end["offset"] + end["tokLen"]:]
+    replaced += b'\n_Static_assert(sizeof(nghttp3_memblock_hd) == 8, "pool header size");\n'
+    if shape(actual) != shape(operand(replaced)):
+        raise ValueError("the Lean pool expression differs from the typed upstream operand")
+    print("[nghttp3] pool expression matches the upstream Clang AST and 8-byte header layout")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("src", "build", "archive", "lean", "selected", "out"):
@@ -100,6 +155,7 @@ def main():
     parser.add_argument("--full", action="store_true")
     args = parser.parse_args()
     public, symbols = inventory(args.src.resolve(), args.build, args.archive)
+    check_pool_expression(args.build, args.out / "pool-expression.cfrag")
     wrappers = public_wrappers(args.build, public)
     (args.out / "wrappers.tsv").write_text(
         "macro\tpublic_function\texpanded_arguments\n" + "".join("\t".join(row) + "\n" for row in wrappers))
