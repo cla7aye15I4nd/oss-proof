@@ -5,8 +5,8 @@ import Libpsl.Safety
 # libpsl's entry in the command-line tool (`Libpsl.Tool`)
 
 What `lake exe libpsl …` needs to know: the files to print and what the trusted-base audit covers.
-There is no proof yet (`proofRoot` and `goal` are `none`): `check-tcb` audits the code and the
-statement, then fails, saying so.
+The lookup unit has a proof. The whole archive is pending, so its audit has no
+whole-library proof root or goal.
 -/
 
 namespace Libpsl.Tool

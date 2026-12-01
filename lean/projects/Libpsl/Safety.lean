@@ -73,7 +73,7 @@ inductive LookupAction (prog : Prog) (gEnv : Env) : Mem → Mem → Prop where
 /-- Both lookup entry points satisfy their contracts. Initialization binds the table name used
 by the reader to one read-only global block. After any finite sequence of calls and caller memory
 operations, that same block remains at that identifier and the next call satisfies its contract. -/
-def Goal.safety : Prop :=
+def Goal.lookup_safety : Prop :=
   ∀ globBase staticBase strBase errnoBase prog gEnv m0 os0,
     initProg Libpsl.lookupFiles globBase staticBase strBase errnoBase = some (prog, gEnv, m0, os0) →
     (∀ c ∈ Libpsl.allContracts, ContractSafe prog gEnv m0 c) ∧
@@ -82,5 +82,8 @@ def Goal.safety : Prop :=
       m0.blocks b = some blk ∧ blk.kind = .global ∧ blk.perm = .ro ∧
       ∀ m, Star (LookupAction prog gEnv) m0 m →
         m.blocks b = some blk ∧ ∀ c ∈ Libpsl.allContracts, CallSafeAt prog gEnv m c
+
+/-- The original public name of the lookup-unit statement. -/
+abbrev Goal.safety := Goal.lookup_safety
 
 end Libpsl.Spec
