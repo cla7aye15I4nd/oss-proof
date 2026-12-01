@@ -18,14 +18,21 @@ def run(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
 
 
-def checkout(dest, url, commit, cache, patch):
+def checkout(dest, url, commit, cache, patch, mirrors=()):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("an upstream checkout needs a full commit ID")
     dest.mkdir(parents=True)
     run("git", "init", "-q", dest)
     local = subprocess.run(["git", "-C", cache, "cat-file", "-e", f"{commit}^{{commit}}"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    run("git", "-C", dest, "fetch", "-q", "--depth=1", str(cache) if not local.returncode else url, commit)
+    sources = ([str(cache)] if local.returncode == 0 else []) + [url, *mirrors]
+    for index, source in enumerate(sources):
+        try:
+            run("git", "-C", dest, "fetch", "-q", "--depth=1", source, commit)
+            break
+        except subprocess.CalledProcessError:
+            if index == len(sources) - 1:
+                raise
     run("git", "-C", dest, "-c", "advice.detachedHead=false", "checkout", "-q", "--detach", commit)
     if patch:
         run("git", "-C", dest, "apply", ROOT / patch)
@@ -60,7 +67,8 @@ def configured_make(source, build, recipe, cc, jobs, pins):
         name = helper["directory"]
         if Path(name).name != name or name in {"", ".", ".."}:
             raise ValueError("bootstrap checkout must be a single directory name")
-        checkout(work / name, helper["url"], helper["commit"], ROOT / "build/upstream" / name, None)
+        checkout(work / name, helper["url"], helper["commit"], ROOT / "build/upstream" / name,
+                 None, helper.get("mirrors", []))
         if variable := helper.get("environment-variable"):
             env[variable] = str(work / name)
     for cmd in recipe.get("bootstrap", []):

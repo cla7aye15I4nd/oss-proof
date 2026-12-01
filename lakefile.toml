@@ -380,6 +380,7 @@ packages = ["autoconf", "automake", "gperf", "libtool", "texinfo"]
 directory = "gnulib"
 environment-variable = "GNULIB_SRCDIR"
 url = "https://https.git.savannah.gnu.org/git/gnulib.git"
+mirrors = ["https://github.com/coreutils/gnulib.git"]
 commit = "a123b27cf30857990a3000d3a37ae8cd941c05ae"
 revision-policy = "default-branch"
 
