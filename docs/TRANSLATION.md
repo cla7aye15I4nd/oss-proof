@@ -75,7 +75,8 @@ Use `--export NEW_DIRECTORY` on `run` or `compare` to copy the byte-matched Lean
 modules under each archive’s `Code/` tree. Every translation unit has its own namespace.
 The packaged builds and CI export both sets under `matched/`.
 The GitHub workflow retains the per-member results and groups failures by stage and
-diagnostic. Download the artifact to see the full log for an individual member.
+diagnostic. Download the artifact to see the full log for an individual member. For differing ELF64 objects, `object-diff.json`
+lists the changed sections so that code generation, data and symbol differences can be investigated.
 
 | Roadmap project | Reference configuration |
 | --- | --- |
@@ -94,7 +95,7 @@ diagnostic. Download the artifact to see the full log for an individual member.
 The configured Make adapter runs the project's real bootstrap and configure commands.
 During Make, a compiler wrapper forwards each invocation to the pinned Clang and records
 its compilation database entry with `-MJ`. Meson and CMake produce the database directly.
-The batch extracts regular flat archives once so that both printers compare against the same member bytes.
+The frontend runs in the recorded working directory using the original source argument. This preserves the exact spelling of `__FILE__` after the build's prefix maps. The batch extracts regular flat archives once so that both printers compare against the same member bytes.
 For builds checking reserved identifiers, Clang’s preprocessing records identify system
 headers and existing project diagnostic scopes. The emitter places system-origin
 declarations in generated system headers and preserves a project diagnostic scope only

@@ -18,6 +18,7 @@ import sys
 import tomllib
 
 from translation_build import verify_frontend
+from translation_elf import difference
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -124,7 +125,7 @@ def compiler_args(row):
     if Path(cc).name in {"ccache", "sccache"}:
         cc = next(argv)
     flags = []
-    inputs = 0
+    inputs = []
     for arg in argv:
         if arg in {"-o", "-MF", "-MT", "-MQ", "-MJ", "-serialize-diagnostics", "--serialize-diagnostics"}:
             next(argv)
@@ -135,12 +136,12 @@ def compiler_args(row):
         elif arg.startswith("@"):
             raise ValueError("expand compiler response files in the compilation database")
         elif not arg.startswith("-") and (cwd / arg).resolve() == Path(row["file"]):
-            inputs += 1
+            inputs.append(arg)
         else:
             flags.append(arg)
-    if inputs != 1:
+    if len(inputs) != 1:
         raise ValueError("cannot identify exactly one C input in the compile command")
-    return cc, flags
+    return cc, flags, inputs[0]
 
 
 def invoke(cmd, cwd, log, timeout):
@@ -181,13 +182,13 @@ def namespace(batch, row):
 def generate(args, batch, row, work):
     if "issue" in row:
         return dict(generated=False, reason=row["issue"])
-    cc, flags = compiler_args(row)
+    cc, flags, original_input = compiler_args(row)
     model = work / (Path(row["file"]).name + ".lean")
     cmd = [sys.executable, args.frontend / "scripts/c2lean.py", "--self-contained",
            "--project-headers", batch["build"]["source"], "--generated-headers",
            Path(batch["build"]["database"]).parent, "--function-index", work / "index.json",
            "--clang", cc, "--namespace", namespace(batch, row), "--tu", "sourceTU",
-           "--c-name", row["unit"], "--out", model, row["file"], "--", *flags]
+           "--c-name", row["unit"], "--out", model, original_input, "--", *flags]
     error = invoke(cmd, row["cwd"], work / "generate.log", args.timeout)
     if not error:
         indexed = read(work / "index.json")
@@ -293,10 +294,11 @@ def emit(args, batch, row, work):
 
 
 def compare(args, batch, row, work):
+    (work / "object-diff.json").unlink(missing_ok=True)
     emitted = read(work / "emit.json")
     if not emitted["elaborated"]:
         return dict(matched=False, reason=emitted["reason"])
-    cc, flags = compiler_args(row)
+    cc, flags, _ = compiler_args(row)
     dest = work / Path(row["file"]).name
     obj = work / row["member"]
     obj.unlink(missing_ok=True)
@@ -311,7 +313,12 @@ def compare(args, batch, row, work):
     if sha(reference) != row["reference_sha256"]:
         raise RuntimeError(f"reference member changed during the batch: {row['member']}")
     if produced != reference:
-        return dict(matched=False, emitted_sha256=digest, reason="object bytes differ")
+        detail = difference(reference, produced)
+        reason = "object bytes differ"
+        if detail:
+            save(work / "object-diff.json", detail)
+            reason += " – " + detail["category"]
+        return dict(matched=False, emitted_sha256=digest, reason=reason)
     return dict(matched=True, emitted_sha256=digest)
 
 

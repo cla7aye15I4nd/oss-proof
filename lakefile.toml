@@ -94,7 +94,7 @@ files = ["c/common/constants.c", "c/common/context.c", "c/common/platform.c", "c
 
 [upstream.zstd]
 url = "https://github.com/facebook/zstd.git"
-commit = "268cc818a6cbf65c5b887034c78d76ddcbb08b75"
+commit = "8d70294280bcbfdb5301f0f665e39efc7befe465"
 files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_private.c", "lib/common/zstd_common.c"]
 
 [upstream.curl]
@@ -246,7 +246,7 @@ targets = ["librtmp.a"]
 archives = ["librtmp.a"]
 
 [translation.rtmpdump.expected-members]
-frontend = ["librtmp.a/log.o", "librtmp.a/hashswf.o", "librtmp.a/parseurl.o"]
+frontend = ["librtmp.a/amf.o", "librtmp.a/log.o", "librtmp.a/hashswf.o", "librtmp.a/parseurl.o"]
 proof = ["librtmp.a/parseurl.o"]
 
 [translation.curl]
@@ -256,7 +256,11 @@ targets = ["libcurl_static"]
 archives = ["lib/libcurl.a"]
 packages = ["libssl-dev"]
 
+[translation.curl.expected-members]
+frontend = ["libcurl.a/creds.c.o"]
+
 [translation.libssh2]
+minimum-object-percent = 80
 build-system = "cmake"
 options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_EXAMPLES=OFF", "-DBUILD_TESTING=OFF", "-DCRYPTO_BACKEND=OpenSSL"]
 targets = ["libssh2_static"]
@@ -304,6 +308,9 @@ configure = ["./configure", "--enable-static", "--disable-shared", "--disable-sl
 make = [["-C", "include"], ["-C", "libraries"]]
 archives = ["libraries/liblber/.libs/liblber.a", "libraries/libldap/.libs/libldap.a", "libraries/liblutil/liblutil.a", "libraries/liblunicode/liblunicode.a", "libraries/librewrite/librewrite.a"]
 packages = ["groff-base", "libssl-dev", "libsasl2-dev"]
+
+[translation.openldap.expected-members]
+frontend = ["liblber.a/bprint.o", "liblber.a/decode.o", "librewrite.a/config.o"]
 
 [translation.libidn2]
 build-system = "configure"

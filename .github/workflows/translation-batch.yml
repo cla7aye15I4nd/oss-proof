@@ -106,6 +106,7 @@ jobs:
             build/results/units/**/*.lean
             build/results/units/**/index.json
             build/results/**/*.log
+            build/results/**/object-diff.json
             build/results/**/coverage.tsv
             build/results/**/summary.json
           if-no-files-found: warn

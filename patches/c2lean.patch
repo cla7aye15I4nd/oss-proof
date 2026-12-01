@@ -1,5 +1,5 @@
 diff --git a/lean/framework/C99/EmitC.lean b/lean/framework/C99/EmitC.lean
-index 8f285a4e60272c0ed119c64641f1dade2a2c7128..793d18771e8203e8df90aa91c88b59a41896a11a 100644
+index 8f285a4e60272c0ed119c64641f1dade2a2c7128..936ce126c5c74f83bab82ac08bfa22319bbb2a87 100644
 --- a/lean/framework/C99/EmitC.lean
 +++ b/lean/framework/C99/EmitC.lean
 @@ -261,7 +261,8 @@ partial def emitStmtE : CExpr → String
@@ -12,7 +12,33 @@ index 8f285a4e60272c0ed119c64641f1dade2a2c7128..793d18771e8203e8df90aa91c88b59a4
    | e => emitExpr e ++ ";"
 
  partial def emitInit (ind : Nat) (ty : CTy) : InitVal → String
-@@ -330,7 +331,9 @@ partial def emitStmt (ind : Nat) : CStmt → String
+@@ -295,13 +296,24 @@ private def emitArm (ind : Nat) (pfx : String) (body : CStmt) (emitS : Nat → C
+   | .block _ => s!"{indentStr ind}{pfx}\n{emitS ind body}"
+   | _ => s!"{indentStr ind}{pfx}\n{emitS (ind + 1) body}"
+
++/-- The surface DSL represents a sequence of case labels as siblings with empty bodies.
++    Emit them as nested labels, preserving an explicit null statement between labels. -/
++private def joinCaseLabels (stmts : List CStmt) : List CStmt :=
++  stmts.foldr (init := []) fun stmt rest =>
++    match stmt, rest with
++    | .caseStmt v .nop, (lbl@(.caseStmt ..)) :: tail
++    | .caseStmt v .nop, (lbl@(.defaultStmt ..)) :: tail => .caseStmt v lbl :: tail
++    | .defaultStmt .nop, (lbl@(.caseStmt ..)) :: tail
++    | .defaultStmt .nop, (lbl@(.defaultStmt ..)) :: tail => .defaultStmt lbl :: tail
++    | _, _ => stmt :: rest
++
+ partial def emitStmt (ind : Nat) : CStmt → String
+   | .nop => indentStr ind ++ ";"
+   | .expr e => indentStr ind ++ emitExpr e ++ ";"
+   | .decl d => indentStr ind ++ emitVarDecl ind d ++ ";"
+   | .decls ds => String.intercalate "\n" (ds.map fun d => indentStr ind ++ emitVarDecl ind d ++ ";")
+   | .block ss =>
+-    let body := String.intercalate "\n" (ss.map (emitStmt (ind + 1)))
++    let body := String.intercalate "\n" ((joinCaseLabels ss).map (emitStmt (ind + 1)))
+     if ss.isEmpty then indentStr ind ++ "{}"
+     else indentStr ind ++ "{\n" ++ body ++ "\n" ++ indentStr ind ++ "}"
+   | .ifStmt c t f? =>
+@@ -330,7 +342,9 @@ partial def emitStmt (ind : Nat) : CStmt → String
    | .switchStmt scrut b =>
      let bstr := match b with | .block _ => "\n" ++ emitStmt ind b | _ => "\n" ++ emitStmt (ind + 1) b
      s!"{indentStr ind}switch ({emitExpr scrut}){bstr}"
@@ -24,7 +50,7 @@ index 8f285a4e60272c0ed119c64641f1dade2a2c7128..793d18771e8203e8df90aa91c88b59a4
    | .labelStmt l b =>
      let lblInd := if ind > 0 then ind - 1 else 0
 diff --git a/scripts/c2lean.py b/scripts/c2lean.py
-index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f09656976bce02f 100644
+index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..1362e8b1cee5e0c1255453260c885174adc48886 100644
 --- a/scripts/c2lean.py
 +++ b/scripts/c2lean.py
 @@ -7,6 +7,9 @@ Usage:
@@ -264,7 +290,19 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f096569
          lines = attr_lines + ["#[unproved]", f"c_fn {sig} {{"]
          for st in body.get("inner", []):
              lines.extend(self.emit_stmt_lines(st, 2))
-@@ -1504,6 +1623,8 @@ class C2Lean:
+@@ -1444,6 +1563,11 @@ class C2Lean:
+             return
+         if not isinstance(node, dict):
+             return
++        if node.get("kind") == "OffsetOfExpr":
++            operand = self.offsetofs.get(node.get("id"))
++            if operand:
++                # Clang omits the type operand from this AST node.
++                self.refs_of({"type": {"qualType": operand[0]}}, out_ids, out_names, out_tags)
+         for key in ("referencedDecl", "decl", "ownedTagDecl"):
+             v = node.get(key)
+             if isinstance(v, dict) and "id" in v:
+@@ -1504,6 +1628,8 @@ class C2Lean:
 
          while work:
              d = work.pop()
@@ -273,7 +311,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f096569
              ids, names, tags = set(), set(), set()
              self.refs_of(d, ids, names, tags)
              for i in ids:
-@@ -1538,6 +1659,11 @@ class C2Lean:
+@@ -1538,6 +1664,11 @@ class C2Lean:
                  elif d.get("kind") == "FunctionDecl":
                      is_main = sc != "static" and not d.get("inline", False) and \
                          any(c.get("kind") == "CompoundStmt" for c in d.get("inner", []))
@@ -285,7 +323,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f096569
              if "id" in d:
                  self.by_id[d["id"]] = d
              all_decls.append((d, cur_file, is_main))
-@@ -1552,6 +1678,15 @@ class C2Lean:
+@@ -1552,6 +1683,15 @@ class C2Lean:
                      _ANON_TYPEDEF_NAMES.add(d["name"])
          if self.self_contained:
              needed = self.compute_needed(all_decls)
@@ -301,7 +339,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f096569
              target_decls = [d for d, path, main in all_decls if d.get("id") in needed and
                              (main or not self.compiler_headers or not path or
                               Path(path).resolve() not in self.compiler_headers)]
-@@ -1592,7 +1727,9 @@ class C2Lean:
+@@ -1592,7 +1732,9 @@ class C2Lean:
          if (self.used_size_t and not self.extra_includes) or self.extra_includes or self.local_includes:
              out.append("")
 
@@ -311,7 +349,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f096569
              k = d.get("kind")
              if d.get("isImplicit", False) or d.get("id") in self.owned_anon:
                  continue
-@@ -1636,6 +1773,8 @@ class C2Lean:
+@@ -1636,6 +1778,8 @@ class C2Lean:
                  v_lines = self.emit_var_decl(d, 0, is_global=True)
                  out.extend(self.pending_top)
                  self.pending_top = []
@@ -320,7 +358,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f096569
                  out.extend(v_lines)
                  out.append("")
              elif k == "FunctionDecl":
-@@ -1649,6 +1788,10 @@ class C2Lean:
+@@ -1649,6 +1793,10 @@ class C2Lean:
                  out[mark:mark] = self.pending_top + _NEW_TYPEDEFS
                  self.pending_top = []
                  del _NEW_TYPEDEFS[:]
@@ -331,7 +369,47 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f096569
 
          if self.self_contained and any("va_list" in l for l in out):
              i = out.index(f'c_tu_begin {self.tu_name} "{self.c_name}"')
-@@ -1928,6 +2071,9 @@ def main():
+@@ -1817,10 +1965,14 @@ def load_ast(cmd):
+     return ast
+
+
+-def asm_texts(ast) -> dict:
+-    """{node id: source text} of every inline-assembly statement. The dumps do not print the
+-    template or the constraints, so they are read from the source file."""
+-    out, cur, cache = {}, [None], {}
++def source_spellings(ast):
++    """Recover assembly text and atomic builtin tokens at Clang's spelling locations."""
++    assembly, atomic, cur, cache = {}, {}, [None], {}
++
++    def contents(path):
++        if path not in cache:
++            cache[path] = Path(path).read_bytes()
++        return cache[path]
+
+     def loc(d):
+         # a location names its file only when it differs from the previous one in the dump; for a
+@@ -1847,14 +1999,16 @@ def asm_texts(ast) -> dict:
+         if "range" in n:
+             b, e = loc(n["range"].get("begin", {})), loc(n["range"].get("end", {}))
+             if n.get("kind") == "GCCAsmStmt" and b[0] and b[0] == e[0] and b[1] is not None and e[1] is not None:
+-                if b[0] not in cache:
+-                    cache[b[0]] = open(b[0], "rb").read()
+-                out[n.get("id")] = cache[b[0]][b[1]:e[1] + e[2]].decode("utf-8", "replace")
++                assembly[n["id"]] = contents(b[0])[b[1]:e[1] + e[2]].decode("utf-8", "replace")
++            elif n.get("kind") == "AtomicExpr" and b[0] and not b[0].startswith("<") and b[1] is not None:
++                token = contents(b[0])[b[1]:b[1] + b[2]]
++                if re.fullmatch(rb"__(?:c11_atomic|atomic)_[A-Za-z0-9_]+", token):
++                    atomic[n["id"]] = token.decode("ascii")
+         for k, v in n.items():
+             if k not in ("loc", "range", "includedFrom") and isinstance(v, (dict, list)):
+                 walk(v)
+     walk(ast)
+-    return out
++    return assembly, atomic
+
+
+ def split_top(text: str, sep: str):
+@@ -1928,6 +2082,9 @@ def main():
      ap.add_argument("--compiler-header", action="append", default=[],
                      help="use a Clang resource header for target intrinsics in the emitted C")
      ap.add_argument("--include-local", action="append", default=[], help="Local c_include_local \"...\"")
@@ -341,7 +419,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f096569
      ap.add_argument("--no-protos", action="store_true", help="Skip forward function prototypes")
      ap.add_argument("--self-contained", action="store_true",
                      help="Also emit the header declarations (types, prototypes, globals) the file uses")
-@@ -1935,11 +2081,11 @@ def main():
+@@ -1935,11 +2092,11 @@ def main():
      args = ap.parse_args()
 
      c_name = args.c_name or os.path.basename(args.c_file)
@@ -355,7 +433,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f096569
                           capture_output=True, text=True).stdout
      # Node ids are addresses and differ between the two runs; the dump order is the same.
      vals = re.findall(r"\bVisibilityAttr 0x[0-9a-f]+ .*?(Hidden|Default|Protected)\b", txt)
-@@ -1990,6 +2136,8 @@ def main():
+@@ -1990,6 +2147,8 @@ def main():
          extra_imports=args.import_mod,
          extra_includes=args.include + args.compiler_header,
          compiler_headers=compiler_headers,
@@ -364,10 +442,13 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f096569
          local_includes=args.include_local,
          emit_decls=not args.no_protos,
          self_contained=args.self_contained,
-@@ -2013,7 +2161,22 @@ def main():
+@@ -2012,8 +2171,24 @@ def main():
+     collect_atomic(ast)
      if len(a_ids) == len(a_names):
          tr.atomic_ops = dict(zip(a_ids, a_names))
-     tr.asm_texts = asm_texts(ast)
+-    tr.asm_texts = asm_texts(ast)
++    tr.asm_texts, spelled_atomics = source_spellings(ast)
++    tr.atomic_ops.update(spelled_atomics)
 +    if args.project_headers and any(f in args.extra for f in ("-Wreserved-identifier", "-Weverything")):
 +        tr.header_context = HeaderContext([args.clang, "-E", *args.extra, args.c_file], tr.project_path)
      text = tr.translate(ast)
