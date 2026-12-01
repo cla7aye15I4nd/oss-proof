@@ -1572,7 +1572,9 @@ private partial def elabSpecAppProp (ctx : SpecCtx) (stx : Syntax) (st : SpecSta
       let fld := target[2]!.getId.toString
       let ((pT, pTy, _), st1) ← elabSpecExpr ctx target[0]! st
       let (tag, fldTy) ← resolveSpecArrowTarget ctx target pTy fld
-      let readFn ← requireSpecLibFn ctx stx (if fldTy.intKind?.isSome then "readNatField?" else "readField?")
+      let readFn ← requireSpecLibFn ctx stx (match fldTy.intKind? with
+        | some k => if k.signed then "readField?" else "readNatField?"
+        | none => "readField?")
       let vId ← freshSpecId s!"__{fld}"
       let tagLit := Syntax.mkStrLit tag
       let fldLit := Syntax.mkStrLit fld

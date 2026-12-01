@@ -113,7 +113,7 @@ theorem bzGzSeg_proof {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) : BzGzSeg h userExt := by
   intro k mc os sb soff dw hd fl stl sl W0 hdw hgz_rf hnn hhd hk
   have hok_h := gzHeaderLayoutOK_of_init h
-  rcases hhd with rfl | ⟨⟨hb, hoff, hblk, hpt, hblk_m, _⟩, ⟨vcrc, hcrc⟩, ⟨ep, elen, hex, hel, hep⟩, ⟨np, hnm, hnp⟩,
+  rcases hhd with rfl | ⟨⟨hb, hoff, hblk, hpt, hblk_m⟩, ⟨vcrc, hcrc⟩, ⟨ep, hex, hep⟩, ⟨np, hnm, hnp⟩,
     ⟨cp, hcm, hcp⟩⟩
   · exact absurd rfl hnn
   subst hpt
@@ -135,15 +135,6 @@ theorem bzGzSeg_proof {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = some ep := by
     have := hex; unfold readField? at this; rw [hfl_ex] at this; simpa [bind, Option.bind] using this
   refine vcExprR_s_gzhead_fld hsA rfl (FieldVals.set_self _ _ _) ⟨_, hblk_m⟩ hfl_ex (Or.inr ⟨_, rfl⟩) hrv_ex ?_
-  have hfl_el : fieldLayout? prog.tags (.structTy "gz_header_s") "extra_len" =
-      some (32, .typedef "uInt" (.int .u32)) :=
-    hok_h.fieldLayoutSome ⟨"extra_len", 32, .typedef "uInt" (.int .u32), 4, 4⟩
-      (StructSchema.field?_mem (fld := "extra_len") (by rfl)).1
-  have hel_rf := (InflateAux.readField?_u32_of_readNatField?_schema hok_h rfl
-    (by rfl : gzHeaderSchema.field? "extra_len" = some ⟨"extra_len", 32, .typedef "uInt" (.int .u32), 4, 4⟩) rfl hel).2
-  have hrv_el : Sem.readVal prog.tags mc hb (Int64.ofInt (hoff.toInt + ((32 : Nat) : Int)))
-      (.typedef "uInt" (.int .u32)) = some (.int .u32 (BitVec.ofNat IntKind.u32.bits elen)) := by
-    have := hel_rf; unfold readField? at this; rw [hfl_el] at this; simpa [bind, Option.bind] using this
   have hfl_nm : fieldLayout? prog.tags (.structTy "gz_header_s") "name" =
       some (40, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) :=
     hok_h.fieldLayoutSome ⟨"name", 40, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8))), 8, 8⟩
@@ -164,12 +155,21 @@ theorem bzGzSeg_proof {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       some vcrc := by
     have := hcrc; unfold readField? at this; rw [hfl_crc] at this; simpa [bind, Option.bind] using this
   obtain ⟨cbv, rfl⟩ := readVal_int_shape hrv_crc
-  rcases hep with rfl | ⟨eb, eoff, rfl⟩
+  rcases hep with rfl | ⟨eb, eoff, elen, rfl, hel⟩
   · dapi_steps
     vc_br
     all_goals dapi_steps
     gz_name
-  · dapi_steps
+  · have hfl_el : fieldLayout? prog.tags (.structTy "gz_header_s") "extra_len" =
+        some (32, .typedef "uInt" (.int .u32)) :=
+      hok_h.fieldLayoutSome ⟨"extra_len", 32, .typedef "uInt" (.int .u32), 4, 4⟩
+        (StructSchema.field?_mem (fld := "extra_len") (by rfl)).1
+    have hel_rf := (InflateAux.readField?_u32_of_readNatField?_schema hok_h rfl
+      (by rfl : gzHeaderSchema.field? "extra_len" = some ⟨"extra_len", 32, .typedef "uInt" (.int .u32), 4, 4⟩) rfl hel).2
+    have hrv_el : Sem.readVal prog.tags mc hb (Int64.ofInt (hoff.toInt + ((32 : Nat) : Int)))
+        (.typedef "uInt" (.int .u32)) = some (.int .u32 (BitVec.ofNat IntKind.u32.bits elen)) := by
+      have := hel_rf; unfold readField? at this; rw [hfl_el] at this; simpa [bind, Option.bind] using this
+    dapi_steps
     try vc_br
     refine vcExprR_s_gzhead_fld hsA rfl (FieldVals.set_self _ _ _) ⟨_, hblk_m⟩ hfl_el (Or.inl ⟨_, rfl⟩) hrv_el ?_
     dapi_steps

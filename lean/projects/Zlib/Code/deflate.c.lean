@@ -615,7 +615,10 @@ c_fn int ZEXPORT deflateTune(z_streamp strm, int good_length, int max_lazy,
 
 c_fn z_size_t ZEXPORT deflateBound_z(z_streamp strm, z_size_t sourceLen)
   requires stream_alive(strm, STREAM_DEFLATE);
-  requires strm == NULL || (let st = strm->state, let h = st->gzhead, deflate_header_ready(h));
+  requires strm == NULL || (let st = strm->state, let h = st->gzhead, h == NULL || (
+    initialized(h->hcrc) && initialized(h->extra) &&
+    (let e = h->extra, ptr_or_null(e) && (e != NULL ==> initialized(h->extra_len))) &&
+    initialized(h->name) && opt_cstring(h->name) && initialized(h->comment) && opt_cstring(h->comment)));
   ensures  view' == view;
 {
   deflate_state *s;
@@ -680,7 +683,10 @@ c_fn z_size_t ZEXPORT deflateBound_z(z_streamp strm, z_size_t sourceLen)
 
 c_fn uLong ZEXPORT deflateBound(z_streamp strm, uLong sourceLen)
   requires stream_alive(strm, STREAM_DEFLATE);
-  requires strm == NULL || (let st = strm->state, let h = st->gzhead, deflate_header_ready(h));
+  requires strm == NULL || (let st = strm->state, let h = st->gzhead, h == NULL || (
+    initialized(h->hcrc) && initialized(h->extra) &&
+    (let e = h->extra, ptr_or_null(e) && (e != NULL ==> initialized(h->extra_len))) &&
+    initialized(h->name) && opt_cstring(h->name) && initialized(h->comment) && opt_cstring(h->comment)));
   ensures  view' == view;
 {
   z_size_t bound = deflateBound_z(strm, sourceLen);
