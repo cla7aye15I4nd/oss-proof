@@ -1563,7 +1563,7 @@ theorem readVal_of_blocks_eq {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off :
     cases m1.blocks b with
     | none => rfl
     | some blk => simp only [hrb]
-  | vaList => simp only [hrb]
+  | vaList | bitField _ _ _ => simp only [hrb]
   | array _ _ | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ => rfl
 
 theorem readPlace_of_blocks_eq {tags : TypeEnv} {m1 m2 : Mem} {mods : ModSet} {w : Want}
@@ -1891,6 +1891,14 @@ theorem writeVal_eq_of_blocks_eq {m1 m2 m1' : Mem} {b : BlockId} {off : Int64} {
         · have haf : Mem.isAligned blk off 8 = false := Bool.eq_false_iff.mpr ha
           simp only [haf, Bool.false_eq_true, guard, ↓reduceIte] at hw
           cases hw
+      | bitField base w sh =>
+        have he : Sem.encodedBitField m2 b off base w sh v = Sem.encodedBitField m1 b off base w sh v := by
+          simp only [Sem.encodedBitField, Mem.readBytes, heq]
+        cases hv : Sem.encodedBitField m1 b off base w sh v with
+        | none => simp [hu, hv] at hw
+        | some raw =>
+          simp only [hu, he, hv] at hw ⊢
+          exact writeBytes_eq_of_blocks_eq heq hw
       | vaList =>
         simp only [hu] at hw ⊢
         cases v with
@@ -2377,7 +2385,7 @@ theorem ValScalarTyped.size_lt_ptrDiffLimit {tags : TypeEnv} {ty : CTy} {v : Val
   | vaList =>
     have hsz : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
     rw [hsz]; decide
-  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ =>
+  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _ =>
     simp [hu] at h
 
 theorem ValScalarTyped.align_pos {tags : TypeEnv} {ty : CTy} {v : Val}

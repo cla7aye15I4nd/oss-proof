@@ -1,18 +1,22 @@
 import C99
 import Libpsl.Code.src.«lookup_string_in_fixed_set.c»
+import Libpsl.Code.src.«psl.c»
 
 /-!
 # libpsl (`Libpsl`)
 
-The part of libpsl this project covers: `src/lookup_string_in_fixed_set.c` at the revision and patch
-in `[upstream.libpsl]` of `lakefile.toml`. Its two public functions,
-`LookupStringInFixedSet` and `GetUtfMode`, carry contracts. There is no proof yet.
+The static archive configured with `-Druntime=no` at the revision and patch in
+`[upstream.libpsl]` of `lakefile.toml`. The lookup unit carries contracts on
+`LookupStringInFixedSet` and `GetUtfMode`. The whole archive is unproved.
 -/
 
 namespace Libpsl
 
-/-- All translation units of the project. -/
-def allFiles : List C99.TU := [Libpsl.Lookup.lookupTU]
+/-- Translation unit covered by the lookup statement. -/
+def lookupFiles : List C99.TU := [Libpsl.Lookup.lookupTU]
+
+/-- Both translation units compiled into the static library. -/
+def allFiles : List C99.TU := lookupFiles ++ [Libpsl.Psl.pslTU]
 
 /-- All public contracts written on `c_fn` declarations. -/
 def allContracts : List (C99.FnContract Unit) := Libpsl.Lookup.lookupTUContracts

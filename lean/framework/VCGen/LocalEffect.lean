@@ -1106,7 +1106,7 @@ private theorem castVal_idem_local {m1 m2 : Mem} {ty : CTy} {v cv : Val}
 private theorem unqual_idem_local : ∀ t : CTy, t.unqual.unqual = t.unqual
   | .const_ t | .typedef _ t => unqual_idem_local t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 private theorem castVal_undef_none_local {m : Mem} {ty : CTy} (hnot : ty.isVoid = false) :
     Sem.castVal m ty .undef = none := by

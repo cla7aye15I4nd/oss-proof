@@ -26,7 +26,7 @@ theorem cty_unqual_idemp (ty : CTy) : ty.unqual.unqual = ty.unqual := by
   | .const_ t => simp only [CTy.unqual]; exact cty_unqual_idemp t
   | .typedef _ t => simp only [CTy.unqual]; exact cty_unqual_idemp t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 theorem cty_decay_of_int : ∀ (ty : CTy) {k : IntKind},
     ty.unqual = .int k → ty.decay.unqual = .int k
@@ -2605,6 +2605,10 @@ theorem readVal_writeBytes_disjoint (tags : TypeEnv) {m m' : Mem} {b : BlockId} 
       · simp only [ha, guard_true, opt_bind_some, hr_eq 8 (by omega)]
       · have haf : Mem.isAligned blk off' 8 = false := Bool.eq_false_iff.mpr ha
         simp only [haf, guard, Bool.false_eq_true, ↓reduceIte]; rfl
+    | bitField base w sh =>
+      have hsz : sizeofTy tags ty' = (sh + w + 7) / 8 := by rw [← sizeofTy_unqual, hq]; simp [sizeofTy, sizeofAux]
+      have he := hr_eq ((sh + w + 7) / 8) (by rw [hsz]; exact Int.le_max_right _ _)
+      simp only [he]
     | vaList =>
       have hsz : sizeofTy tags (.vaList) = sizeofTy tags ty' := by rw [← hq, sizeofTy_unqual]
       simp only [bind, hr_eq (sizeofTy tags .vaList) (by omega)]
@@ -2693,6 +2697,12 @@ theorem writeVal_writeBytes_exact (tags : TypeEnv) {m m' : Mem} {b : BlockId} {o
         · have haf : Mem.isAligned blk off 8 = false := Bool.eq_false_iff.mpr ha
           rw [haf] at hw
           cases hw
+      | bitField base w sh =>
+        cases he : Sem.encodedBitField m b off base w sh v with
+        | none => simp [he] at hw
+        | some raw =>
+          simp only [he, opt_bind_some] at hw
+          exact ⟨_, by rw [← sizeofTy_unqual, hq]; simp [sizeofTy, sizeofAux], hw⟩
       | vaList =>
         dsimp only at hw
         cases v with
@@ -2755,13 +2765,13 @@ theorem cty_stripConst_isConst : ∀ (ty : CTy), ty.stripConst.isConst = false
   | .const_ t => cty_stripConst_isConst t
   | .typedef _ t => cty_stripConst_isConst t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 theorem cty_stripConst_unqual : ∀ (ty : CTy), ty.stripConst.unqual = ty.unqual
   | .const_ t => cty_stripConst_unqual t
   | .typedef _ t => cty_stripConst_unqual t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 private theorem k_align_pos (k : IntKind) : 0 < k.align := by
   cases k <;> decide

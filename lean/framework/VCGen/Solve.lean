@@ -298,7 +298,7 @@ theorem alignofFlatAux_eq {f : Nat} {ty : CTy} {n : Nat}
     | fnPtr _ _ _ => cases h; cases fuel <;> simp [alignofAux]
     | vaList => cases h; cases fuel <;> simp [alignofAux]
     | typedef _ t => cases fuel <;> simp [alignofAux, ih h]
-    | anonStruct _ | anonUnion _ | structTy _ | unionTy _ => cases h
+    | anonStruct _ | anonUnion _ | structTy _ | unionTy _ | bitField _ _ _ => cases h
 
 theorem sizeofFlatAux_eq {f : Nat} {ty : CTy} {n : Nat}
     (h : sizeofFlatAux f ty = some n) (env : TypeEnv) :
@@ -327,7 +327,7 @@ theorem sizeofFlatAux_eq {f : Nat} {ty : CTy} {n : Nat}
     | fnPtr _ _ _ => cases h; cases fuel <;> simp [sizeofAux]
     | vaList => cases h; cases fuel <;> simp [sizeofAux]
     | typedef _ t => cases fuel <;> simp [sizeofAux, ih h]
-    | anonStruct _ | anonUnion _ | structTy _ | unionTy _ => cases h
+    | anonStruct _ | anonUnion _ | structTy _ | unionTy _ | bitField _ _ _ => cases h
 
 theorem alignofFlat_ty_eq {ty : CTy} {n : Nat} (h : alignofFlatAux 16 ty = some n) (env : TypeEnv) :
     alignofTy env ty = n := alignofFlatAux_eq h env _
@@ -401,7 +401,7 @@ theorem sizeofFlat_ty_eq {ty : CTy} {n : Nat} (h : sizeofFlatAux 16 ty = some n)
 theorem alignofFields_cons (tags : TypeEnv) (fuel : Nat) (nm : String) (fty : CTy)
     (rest : List (String × CTy)) (acc : Nat) :
     alignofFields tags fuel ((nm, fty) :: rest) acc =
-      alignofFields tags fuel rest (max acc (alignofAux tags fuel fty)) := by
+      alignofFields tags fuel rest (if nm == "" && fty.bitWidth?.isSome then acc else max acc (alignofAux tags fuel fty)) := by
   cases fuel <;> simp [alignofFields]
 
 theorem alignofFields_nil (tags : TypeEnv) (fuel : Nat) (acc : Nat) :
@@ -412,12 +412,14 @@ theorem sizeofStructFields_cons (tags : TypeEnv) (fuel sz al : Nat) (nm : String
     (fty : CTy) (rest : List (String × CTy)) :
     sizeofStructFields tags fuel sz al ((nm, fty) :: rest) =
       let fa := max 1 (alignofAux tags fuel fty)
-      let off := alignUp sz fa
-      sizeofStructFields tags fuel (off + sizeofAux tags fuel fty) (max al fa) rest := by
+      let fsz := sizeofAux tags fuel fty
+      let start := memberBit sz (if fty.bitWidth?.isSome then fa else fsz) fa fty.bitWidth?
+      sizeofStructFields tags fuel (start + fty.bitWidth?.getD (8 * fsz))
+        (if nm == "" && fty.bitWidth?.isSome then al else max al fa) rest := by
   cases fuel <;> simp [sizeofStructFields]
 
 theorem sizeofStructFields_nil (tags : TypeEnv) (fuel sz al : Nat) :
-    sizeofStructFields tags fuel sz al [] = alignUp sz al := by
+    sizeofStructFields tags fuel sz al [] = alignUp ((sz + 7) / 8) al := by
   cases fuel <;> simp [sizeofStructFields]
 
 /-! ## Concrete-Head Equational Algebra & VC Tactics (`vc_unfold`, `vc_leaf`) -/

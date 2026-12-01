@@ -685,33 +685,31 @@ private theorem writeInitList_writeInitInv {prog : Prog} {env : Env} {strBase : 
 termination_by sizeOf xs
 
 private theorem writeInitFields_writeInitInv {prog : Prog} {env : Env} {strBase : Nat → UInt64}
-    {bid : BlockId} {baseOff offAcc : Nat} {flds : List (String × CTy)} {xs : List InitVal}
+    {bid : BlockId} {baseOff offAcc bit : Nat} {flds : List (String × CTy)} {xs : List InitVal}
     {m m' : Mem} {ns ns' : Nat}
     (hb : bid < m.nextBlock)
-    (h : Sem.writeInitFields prog env m strBase bid baseOff offAcc flds xs ns = some (m', ns')) :
+    (h : Sem.writeInitFields prog env m strBase bid baseOff offAcc flds xs ns bit = some (m', ns')) :
     WriteInitInv bid m m' := by
-  cases flds with
+  cases xs with
   | nil =>
     simp only [Sem.writeInitFields, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, _⟩ := h
     exact writeInitInv_refl hb
-  | cons f frest =>
-    cases xs with
-    | nil =>
-      simp only [Sem.writeInitFields, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact writeInitInv_refl hb
-    | cons iv irest =>
-      unfold Sem.writeInitFields at h
-      dsimp only [bind, Option.bind] at h
+  | cons iv rest =>
+    unfold Sem.writeInitFields at h
+    dsimp only [bind, Option.bind] at h
+    split at h
+    · cases h
+    · next member _ =>
+      rcases member with ⟨foff, ty, byte, shift, fields⟩
+      dsimp only at h
       split at h
       · cases h
-      · next a h1 =>
-        rcases a with ⟨m1, ns1⟩
+      · next pair h1 =>
+        rcases pair with ⟨m1, ns1⟩
         dsimp only at h
-        have h1' := writeInitVal_writeInitInv hb h1
-        have h2' := writeInitFields_writeInitInv (Nat.lt_of_lt_of_le hb h1'.2.1) h
-        exact writeInitInv_trans h1' h2'
+        have hp1 := writeInitVal_writeInitInv hb h1
+        exact writeInitInv_trans hp1 (writeInitFields_writeInitInv (Nat.lt_of_lt_of_le hb hp1.2.1) h)
 termination_by sizeOf xs
 
 private theorem writeInitVal_writeInitInv {prog : Prog} {env : Env} {strBase : Nat → UInt64}

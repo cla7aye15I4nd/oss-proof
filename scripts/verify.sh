@@ -204,7 +204,12 @@ EOF
 
 run_binary() {
   if [ "${1:-}" = "--project" ] && [ "${2:-}" != "zlib" ]; then
-    if [ -n "$(toml_get "upstream.$2" commit)" ]; then
+    if [ "$2" = libpsl ]; then
+      tree=$(fetch_upstream libpsl)
+      work=$(mktemp -d "$BUILD/libpsl-XXXXXX")
+      run_lean_exe libpsl emit "$work/lean"
+      CC=${CC:-$(default_clang)} python3 "$SCRIPT_DIR/verify-libpsl.py" "$tree" "$work" $(toml_list upstream.libpsl files)
+    elif [ -n "$(toml_get "upstream.$2" commit)" ]; then
       run_binary_upstream "$2"
     else
       run_binary_local "$2"

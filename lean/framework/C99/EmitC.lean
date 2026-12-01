@@ -73,11 +73,14 @@ def emitIntLit (v : Int) (_k : IntKind) (suf : LitSuffix) (rad : LitRadix) (sym?
 
 mutual
 partial def emitDecl (name : String) (ty : CTy) : String :=
-  emitDeclarator name false ty
+  match ty with
+  | .bitField base w _ => s!"{emitDeclarator name false base} : {w}"
+  | _ => emitDeclarator name false ty
 
 partial def emitDeclarator (inner : String) (isPtrInner : Bool) (ty : CTy) : String :=
   let sp (s : String) := if s == "" then "" else " " ++ s
   match ty with
+  | .bitField base _ _ => emitDeclarator inner isPtrInner base
   | .void => "void" ++ sp inner
   | .int k => k.render ++ sp inner
   | .typedef n _ => n ++ sp inner

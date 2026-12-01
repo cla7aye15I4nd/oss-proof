@@ -198,10 +198,10 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
 /-- The framework files every proof trusts, relative to the framework source directory. -/
 def modelFiles : List String :=
   ["Machine/Int.lean", "Machine/Mem.lean", "Machine/Libc.lean", "Machine.lean",
-   "C99/AST.lean", "C99/Semantics.lean", "C99/EmitC.lean", "C99.lean"]
+   "C99/BitField.lean", "C99/AST.lean", "C99/Semantics.lean", "C99/EmitC.lean", "C99.lean"]
 /-- The contract record and the shared contract vocabulary. -/
 def vocabularyFiles : List String := ["C99/Contract.lean", "C99/Spec.lean"]
-def maxModelLoc : Nat := 2300
+def maxModelLoc : Nat := 3000
 def maxVocabularyLoc : Nat := 160
 def allowedAxioms : List Lean.Name := [``propext, ``Classical.choice, ``Quot.sound]
 
@@ -514,7 +514,7 @@ def checkTcb (a : Audit) : IO UInt32 := do
     (projectFiles.toList.filter fun p => isUnder proofDir p || p == proofDir.withExtension "lean"))
 
   IO.println s!"Trusted-base audit ({a.name}):"
-  IO.println s!"  Model (Machine: Int, Mem, Libc; C99: AST, Semantics, EmitC): {modelLoc} lines (limit {maxModelLoc})"
+  IO.println s!"  Model (Machine: Int, Mem, Libc; C99: BitField, AST, Semantics, EmitC): {modelLoc} lines (limit {maxModelLoc})"
   IO.println s!"  Contract vocabulary (Contract, Spec): {vocabLoc} lines (limit {maxVocabularyLoc})"
   IO.println s!"  Statement ({", ".intercalate (a.statementFiles.map fun f => (System.FilePath.mk f).fileName.getD f)}): {statementLoc} lines (limit {a.maxStatementLoc})"
   IO.println s!"  C-like surface language (C99/DSL): {dslLoc} lines"

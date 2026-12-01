@@ -24,7 +24,7 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 
 | Trusted | Size | Why it is believable |
 | --- | --- | --- |
-| The model. The machine: [`Int.lean`](../lean/framework/Machine/Int.lean), [`Mem.lean`](../lean/framework/Machine/Mem.lean), [`Libc.lean`](../lean/framework/Machine/Libc.lean). The C language: [`AST.lean`](../lean/framework/C99/AST.lean), [`Semantics.lean`](../lean/framework/C99/Semantics.lean), [`EmitC.lean`](../lean/framework/C99/EmitC.lean) | 2,275 lines (limit 2,300) | Small, and knows nothing about zlib (`make check` rejects zlib identifiers in it). |
+| The model. The machine: [`Int.lean`](../lean/framework/Machine/Int.lean), [`Mem.lean`](../lean/framework/Machine/Mem.lean), [`Libc.lean`](../lean/framework/Machine/Libc.lean). The C language: [`BitField.lean`](../lean/framework/C99/BitField.lean), [`AST.lean`](../lean/framework/C99/AST.lean), [`Semantics.lean`](../lean/framework/C99/Semantics.lean), [`EmitC.lean`](../lean/framework/C99/EmitC.lean) | 2,369 lines (limit 3,000) | Small, and knows nothing about zlib (`make check` rejects zlib identifiers in it). |
 | The contract vocabulary, shared by every project: the contract record [`Contract.lean`](../lean/framework/C99/Contract.lean) (22) and [`Spec.lean`](../lean/framework/C99/Spec.lean) (132: readable, writable, frame, leak, the state that calls a function) | 156 lines (limit 160) | Knows nothing about zlib either. |
 | zlib's statement: [`Contract.lean`](../lean/projects/Zlib/Contract.lean) (206: streams, `gzFile`s) and [`Safety.lean`](../lean/projects/Zlib/Safety.lean) (177: the goal) | 383 lines (limit 400) | Short enough to read; the contracts are checked against `zlib.h` (86/86 functions, ABI signatures). |
 | The Lean kernel | | Replayed in a fresh kernel (`make check`) and re-checked by [con-leche](https://github.com/leanprover/con-leche), an independent checker with a machine-checked consistency proof (`make check-external`). con-leche's `.olean` parser, the Lean compiler and runtime remain trusted. |
@@ -51,3 +51,24 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 - **Strict aliasing / word-braid checksums**: [`Machine.Mem`](../lean/framework/Machine/Mem.lean) models memory as untyped byte arrays without C effective-type tags. In [`crc32_z`](../lean/projects/Zlib/Code/crc32.c.lean#L169-L249), aligned word-sized pointer casts (`(z_word_t const *)buf`) assume target compliance under Clang's LP64 ABI / `-fno-strict-aliasing` or compiler code generation verified via `make binary-equal`.
 - **Variadic arguments (`gzprintf`)**: [`Libc.ExtOk`](../lean/framework/Machine/Libc.lean#L93-L113) requires a NUL-terminated format string without `%n` (`SafeFmtString`) for `snprintf`/`vsnprintf`, without type-checking C variadic argument conversions at runtime; callers of [`gzprintf`](../lean/projects/Zlib/Code/gzwrite.c.lean#L421-L426) must supply format-matching variadic arguments.
 - **`deflatePrime` unbuffered-symbol precondition (`zlib.h:825–829`)**: Per `zlib.h`, [`deflatePrime`](../lean/projects/Zlib/Code/deflate.c.lean#L503-L506) may only be called right after `deflateInit*`/`deflateReset*` or after `deflate(..., Z_BLOCK)` when no symbols remain buffered in `sym_buf` (`strm->state->sym_next == 0`), preventing `pending_buf` bit insertion from overwriting `sym_buf` (`pending_buf + lit_bufsize`).
+
+
+## libpsl external contracts
+
+The `-Druntime=no` x86-64 Linux static archive has 22 public entries. The byte-equality gate
+checks its exported functions against the installed header and its unresolved symbols against
+the 20 glibc functions below. The whole-library safety proof is pending.
+
+| Functions | Assumptions at the C boundary |
+| --- | --- |
+| `malloc`, `calloc`, `realloc`, `free` | Successful allocations provide fresh writable storage. `calloc` checks the product and zeroes its result. For a positive size, failed `realloc` preserves the old allocation and successful resizing preserves the common prefix. The glibc zero-size case on a live allocation releases it. `free` accepts null or a live allocation owned by the caller. |
+| `memchr`, `memcpy`, `strchr`, `strcmp`, `strcpy`, `strlen`, `strncmp`, `strstr` | Reads respect the byte bound or the terminating nul as applicable. Search results point into the original input or are null. Copies require sufficient writable destination storage and the overlap conditions of the corresponding function. |
+| `strtol` | Converts a terminated string according to the supplied base. The configured inline `atoi` passes base ten and a null end pointer. |
+| `qsort` | Permutes the specified array within its allocated extent and calls the translated comparator on valid elements. |
+| `fopen64`, `fclose`, `feof`, `fgets`, `fread` | Model valid stream lifetimes, open failures, EOF, short reads and errors. Writes stay within the supplied destination and obey the returned length or the successful line termination guarantee. |
+| `stat64` | Reads a terminated pathname and writes the x86-64 glibc status structure on success. The caller uses its modification time only after success. |
+
+The translation uses x86-64 System V integer bit-field layout. Reads and masked writes require
+initialized bytes throughout the field's storage range. The loader sets its one-bit `utf8` flag
+in a context allocated by `calloc`. The ELF check resolves calls between the two archive members
+before comparing the external symbol set.

@@ -63,7 +63,7 @@ clang-standard = "gnu17"
 url = "https://github.com/rockdaboot/libpsl.git"
 commit = "88331dae18f1824ab033f7e77880cf65814fc21a"
 patch = "patches/libpsl.patch"
-files = ["src/lookup_string_in_fixed_set.c"]
+files = ["src/lookup_string_in_fixed_set.c", "src/psl.c"]
 
 [upstream.zlib]
 url = "https://github.com/madler/zlib.git"

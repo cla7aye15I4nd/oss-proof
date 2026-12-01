@@ -116,6 +116,9 @@ jobs:
         with:
           path: .lake/build
           key: framework-${{ hashFiles('lean/framework/**', 'lean-toolchain', 'lake-manifest.json') }}
+      - name: Install the libpsl build dependencies
+        if: matrix.project == 'Libpsl'
+        run: sudo apt-get install -y meson ninja-build pkg-config
       - name: Compare the project's objects with its upstream's
         if: matrix.project != 'Zlib'
         run: make binary-equal P=${{ matrix.project }}

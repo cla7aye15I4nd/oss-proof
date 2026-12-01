@@ -24,7 +24,8 @@ def project : C99.Tool.Project where
     statementModules := [`Libpsl.Safety]
     maxStatementLoc := 100
     codeFiles := ["lean/projects/Libpsl.lean",
-      "lean/projects/Libpsl/Code/src/lookup_string_in_fixed_set.c.lean"]
+      "lean/projects/Libpsl/Code/src/lookup_string_in_fixed_set.c.lean",
+      "lean/projects/Libpsl/Code/src/psl.c.lean"]
     forbiddenTokens := ["LookupStringInFixedSet", "GetUtfMode", "lookupTU", "dafsa", "DAFSA", "psl", "libpsl"] }
 
 end Libpsl.Tool
