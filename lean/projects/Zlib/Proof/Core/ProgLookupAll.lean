@@ -477,7 +477,7 @@ theorem enumConst_finish_done : enumConst? (progOfTUs Zlib.allFiles).tags "finis
 private theorem alignofFields_cons (tags : TypeEnv) (fuel : Nat) (nm : String) (fty : CTy)
     (rest : List (String × CTy)) (acc : Nat) :
     alignofFields tags fuel ((nm, fty) :: rest) acc =
-      alignofFields tags fuel rest (max acc (alignofAux tags fuel fty)) := by
+      alignofFields tags fuel rest (if nm == "" && fty.bitWidth?.isSome then acc else max acc (alignofAux tags fuel fty)) := by
   cases fuel <;> simp [alignofFields]
 
 private theorem alignofFields_nil (tags : TypeEnv) (fuel : Nat) (acc : Nat) :
@@ -496,20 +496,23 @@ private theorem sizeofStructFields_cons (tags : TypeEnv) (fuel sz al : Nat) (nm 
     (fty : CTy) (rest : List (String × CTy)) :
     sizeofStructFields tags fuel sz al ((nm, fty) :: rest) =
       let fa := max 1 (alignofAux tags fuel fty)
-      let off := alignUp sz fa
-      sizeofStructFields tags fuel (off + sizeofAux tags fuel fty) (max al fa) rest := by
+      let fsz := sizeofAux tags fuel fty
+      let start := memberBit sz (if fty.bitWidth?.isSome then fa else fsz) fa fty.bitWidth?
+      sizeofStructFields tags fuel (start + fty.bitWidth?.getD (8 * fsz))
+        (if nm == "" && fty.bitWidth?.isSome then al else max al fa) rest := by
   cases fuel <;> simp [sizeofStructFields]
 
 private theorem sizeofStructFields_nil (tags : TypeEnv) (fuel sz al : Nat) :
-    sizeofStructFields tags fuel sz al [] = alignUp sz al := by
+    sizeofStructFields tags fuel sz al [] = alignUp ((sz + 7) / 8) al := by
   cases fuel <;> simp [sizeofStructFields]
 
 private theorem sizeofUnionFields_cons (tags : TypeEnv) (fuel sz al : Nat) (nm : String)
     (fty : CTy) (rest : List (String × CTy)) :
     sizeofUnionFields tags fuel sz al ((nm, fty) :: rest) =
-      sizeofUnionFields tags fuel (max sz (sizeofAux tags fuel fty))
-        (max al (alignofAux tags fuel fty)) rest := by
-  cases fuel <;> simp [sizeofUnionFields]
+      sizeofUnionFields tags fuel (max sz (match fty.bitWidth? with
+        | some w => (w + 7) / 8 | none => sizeofAux tags fuel fty))
+        (if nm == "" && fty.bitWidth?.isSome then al else max al (alignofAux tags fuel fty)) rest := by
+  cases hw : fty.bitWidth? <;> cases fuel <;> simp [sizeofUnionFields, hw]
 
 private theorem sizeofUnionFields_nil (tags : TypeEnv) (fuel sz al : Nat) :
     sizeofUnionFields tags fuel sz al [] = alignUp sz al := by
@@ -532,7 +535,7 @@ private theorem sizeofAux_anonUnion (tags : TypeEnv) (fuel : Nat) (flds : List (
 @[simp] theorem sizeofTy_codeCTy (tags : TypeEnv) : sizeofTy tags codeCTy = 4 := by
   unfold sizeofTy
   simp only [codeCTy, sizeofAux_typedef, sizeofAux_anonStruct, codeFields,
-    sizeofStructFields_cons, sizeofStructFields_nil, alignofAux_int, sizeofAux_int,
+    sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit, alignofAux_int, sizeofAux_int,
     IntKind.align, IntKind.bytes, alignUp]
   rfl
 
@@ -585,7 +588,7 @@ private theorem sizeofAux_ge_one_code (tags : TypeEnv) (n : Nat)
     (hlook : tags.lookup "code" = some (.structDef codeFields)) :
     sizeofAux tags (n + 1) (.structTy "code") = 4 := by
   rw [sizeofAux, hlook]
-  simp only [codeFields, sizeofStructFields_cons, sizeofStructFields_nil,
+  simp only [codeFields, sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit,
     alignofAux_int, sizeofAux_int, IntKind.align, IntKind.bytes, alignUp]
   rfl
 
@@ -614,7 +617,7 @@ private theorem sizeofAux_ge_one_ct_data_s (tags : TypeEnv) (n : Nat)
     sizeofAux tags (n + 1) (.structTy "ct_data_s") = 4 := by
   rw [sizeofAux, hlook]
   simp only [ctDataFields, ctDataFcUnionTy, ctDataDlUnionTy,
-    sizeofStructFields_cons, sizeofStructFields_nil, sizeofAux_anonUnion, alignofAux_anonUnion,
+    sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit, sizeofAux_anonUnion, alignofAux_anonUnion,
     sizeofUnionFields_cons, sizeofUnionFields_nil, alignofFields_cons, alignofFields_nil,
     alignofAux_typedef, alignofAux_int, sizeofAux_typedef, sizeofAux_int,
     IntKind.align, IntKind.bytes, alignUp]
@@ -644,7 +647,7 @@ private theorem sizeofAux_ge_one_static_tree_desc_s (tags : TypeEnv) (n : Nat)
     (hlook : tags.lookup "static_tree_desc_s" = some (.structDef staticTreeDescFields)) :
     sizeofAux tags (n + 1) (.structTy "static_tree_desc_s") = 32 := by
   rw [sizeofAux, hlook]
-  simp only [staticTreeDescFields, sizeofStructFields_cons, sizeofStructFields_nil,
+  simp only [staticTreeDescFields, sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit,
     alignofAux_ptr, alignofAux_int, sizeofAux_ptr, sizeofAux_int,
     IntKind.align, IntKind.bytes, alignUp]
   rfl
@@ -673,7 +676,7 @@ private theorem sizeofAux_ge_one_tree_desc_s (tags : TypeEnv) (n : Nat)
     (hlook : tags.lookup "tree_desc_s" = some (.structDef treeDescFields)) :
     sizeofAux tags (n + 1) (.structTy "tree_desc_s") = 24 := by
   rw [sizeofAux, hlook]
-  simp only [treeDescFields, sizeofStructFields_cons, sizeofStructFields_nil,
+  simp only [treeDescFields, sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit,
     alignofAux_ptr, alignofAux_int, sizeofAux_ptr, sizeofAux_int,
     IntKind.align, IntKind.bytes, alignUp]
   rfl
@@ -702,7 +705,7 @@ private theorem sizeofAux_ge_one_config_s (tags : TypeEnv) (n : Nat)
     (hlook : tags.lookup "config_s" = some (.structDef configFields)) :
     sizeofAux tags (n + 1) (.structTy "config_s") = 16 := by
   rw [sizeofAux, hlook]
-  simp only [configFields, sizeofStructFields_cons, sizeofStructFields_nil,
+  simp only [configFields, sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit,
     alignofAux_typedef, alignofAux_int, alignofAux_fnPtr,
     sizeofAux_typedef, sizeofAux_int, sizeofAux_fnPtr,
     IntKind.align, IntKind.bytes, alignUp]
@@ -732,7 +735,7 @@ private theorem sizeofAux_ge_one_gzFile_s (tags : TypeEnv) (n : Nat)
     (hlook : tags.lookup "gzFile_s" = some (.structDef gzFileFields)) :
     sizeofAux tags (n + 1) (.structTy "gzFile_s") = 24 := by
   rw [sizeofAux, hlook]
-  simp only [gzFileFields, sizeofStructFields_cons, sizeofStructFields_nil,
+  simp only [gzFileFields, sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit,
     alignofAux_int, alignofAux_ptr, alignofAux_typedef,
     sizeofAux_int, sizeofAux_ptr, sizeofAux_typedef,
     IntKind.align, IntKind.bytes, alignUp]
@@ -771,7 +774,7 @@ private theorem alignofAux_codeAnon (tags : TypeEnv) (fuel : Nat) :
 private theorem sizeofAux_codeAnon (tags : TypeEnv) (fuel : Nat) :
     sizeofAux tags fuel (.anonStruct codeFields) = 4 := by
   cases fuel <;>
-    simp [sizeofAux, codeFields, sizeofStructFields_cons, sizeofStructFields_nil,
+    simp [sizeofAux, codeFields, sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit,
       alignofAux_int, sizeofAux_int, IntKind.align, IntKind.bytes, alignUp] <;> rfl
 
 open Lean Meta Elab Tactic in
@@ -842,6 +845,7 @@ theorem sizeofTy_inflate_state :
   obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le' prog_tags_len_ge_14
   rw [hk]; exact sizeofAux_ge_one_inflate_state _ _ prog_tags_lookup_inflate_state
 
+set_option maxRecDepth 8192 in
 private theorem alignofAux_ge_one_internal_state (tags : TypeEnv) (n : Nat)
     (hlook : tags.lookup "internal_state" = some (.structDef internalStateFields))
     (hct : tags.lookup "ct_data_s" = some (.structDef ctDataFields))
@@ -852,7 +856,7 @@ private theorem alignofAux_ge_one_internal_state (tags : TypeEnv) (n : Nat)
     alignofAux_ge_one_ct_data_s tags n hct
   have htd_a : alignofAux tags (n + 1) (.structTy "tree_desc_s") = 8 :=
     alignofAux_ge_one_tree_desc_s tags n htd
-  simp only [internalStateFields, alignofFields_cons, alignofFields_nil,
+  simp only [internalStateFields, alignofFields_cons, alignofFields_nil, CTy.bitWidth?, Option.isSome_none, Bool.and_false,
     alignofAux_typedef, alignofAux_ptr, alignofAux_int, alignofAux_array,
     hct_a, htd_a, IntKind.align]
   rfl
@@ -932,6 +936,7 @@ private theorem alignofAux_ge_one_gz_state (tags : TypeEnv) (n : Nat)
     alignofAux_int, alignofAux_ptr, alignofAux_typedef, hgzf_a, hzs_a, IntKind.align]
   rfl
 
+set_option maxRecDepth 8192 in
 private theorem sizeofAux_ge_one_gz_state (tags : TypeEnv) (n : Nat)
     (hlook : tags.lookup "gz_state" = some (.structDef gzStateFields))
     (hgzf : tags.lookup "gzFile_s" = some (.structDef gzFileFields))
@@ -963,7 +968,7 @@ private theorem sizeofAux_ge_one_gz_state (tags : TypeEnv) (n : Nat)
         ("reserved", .typedef "uLong" (.int .u64))
       ]) := rfl
     rw [hdef]
-    simp only [alignofFields_cons, alignofFields_nil, alignofAux_ptr, alignofAux_typedef,
+    simp only [alignofFields_cons, alignofFields_nil, CTy.bitWidth?, Option.isSome_none, Bool.and_false, alignofAux_ptr, alignofAux_typedef,
       alignofAux_int, alignofAux_fnPtr, IntKind.align]
     rfl
   have hzs_s : sizeofAux tags (n + 1) (.structTy "z_stream_s") = 112 := by
@@ -987,11 +992,11 @@ private theorem sizeofAux_ge_one_gz_state (tags : TypeEnv) (n : Nat)
         ("reserved", .typedef "uLong" (.int .u64))
       ]) := rfl
     rw [hdef]
-    simp only [sizeofStructFields_cons, sizeofStructFields_nil, alignofAux_ptr, alignofAux_typedef,
+    simp only [sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit, Option.getD_none, Option.isSome_none, Bool.and_false, alignofAux_ptr, alignofAux_typedef,
       alignofAux_int, alignofAux_fnPtr, sizeofAux_ptr, sizeofAux_typedef, sizeofAux_int,
       sizeofAux_fnPtr, IntKind.align, IntKind.bytes, alignUp]
     rfl
-  simp only [gzStateFields, sizeofStructFields_cons, sizeofStructFields_nil,
+  simp only [gzStateFields, sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit, Option.getD_none, Option.isSome_none, Bool.and_false,
     alignofAux_int, alignofAux_ptr, alignofAux_typedef,
     sizeofAux_int, sizeofAux_ptr, sizeofAux_typedef,
     hgzf_a, hgzf_s, hzs_a, hzs_s, IntKind.align, IntKind.bytes, alignUp]
@@ -2916,14 +2921,14 @@ private theorem stripConst_isConst (ty : CTy) : ty.stripConst.isConst = false :=
   | .const_ t => exact stripConst_isConst t
   | .typedef _ t => exact stripConst_isConst t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 private theorem stripConst_unqual (ty : CTy) : ty.stripConst.unqual = ty.unqual := by
   match ty with
   | .const_ t => exact stripConst_unqual t
   | .typedef _ t => exact stripConst_unqual t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 private theorem writeBytes_blocks_preserve_lt {m m' : Mem} {b : BlockId} {blk blk' : Block}
     {off : Nat} {bs : List MemByte}
@@ -4491,12 +4496,13 @@ private theorem writeInitVal_list {prog : Prog} {env : Env} {m : Mem}
 
 private theorem writeInitFields_cons {prog : Prog} {env : Env} {m : Mem} {strBase : Nat → UInt64}
     {b : BlockId} {baseOff offAcc : Nat} {fnm : String} {fty : CTy} {frest : List (String × CTy)}
-    {iv : InitVal} {irest : List InitVal} {ns : Nat} :
+    {iv : InitVal} {irest : List InitVal} {ns : Nat} (hplain : fty.bitWidth? = none) :
     writeInitFields prog env m strBase b baseOff offAcc ((fnm, fty) :: frest) (iv :: irest) ns =
       (let foff := alignUp offAcc (max 1 (alignofTy prog.tags fty))
        do let (m1, ns1) ← writeInitVal prog env m strBase b (Int64.ofNat (baseOff + foff)) fty iv ns
           writeInitFields prog env m1 strBase b baseOff (foff + sizeofTy prog.tags fty) frest irest ns1) := by
   rw [writeInitFields.eq_def]
+  cases fty <;> simp_all [nextInitMember, CTy.bitWidth?]
 
 private theorem writeInitFields_nil {prog : Prog} {env : Env} {m : Mem} {strBase : Nat → UInt64}
     {b : BlockId} {baseOff offAcc : Nat} {ns : Nat} :
@@ -5254,7 +5260,7 @@ private theorem allocVarInit_codeArray_inv {prog : Prog} {env : Env} {m m' : Mem
                             have htu : codeConstTy.unqual = .anonStruct codeFields := rfl
                             rw [writeInitVal_anonStruct htu, int64_ofNat_toNat_eq hlim4] at hwr
                             dsimp only [codeFields] at hwr
-                            rw [writeInitFields_cons] at hwr
+                            rw [writeInitFields_cons] at hwr <;> try rfl
                             have hfoff0 : alignUp 0 (max 1 (alignofTy prog.tags (.int .u8))) = 0 := by simp; rfl
                             have hsz0 : sizeofTy prog.tags (.int .u8) = 1 := by simp; rfl
                             dsimp only at hwr
@@ -5267,7 +5273,7 @@ private theorem allocVarInit_codeArray_inv {prog : Prog} {env : Env} {m m' : Mem
                               rw [hs0] at hwr; dsimp only at hwr
                               obtain ⟨rfl, hma_next, hma_ne, blka, hblka, hsza, hala, hperma, hka, hbaa, hlt0, hge0, hcur0⟩ :=
                                 writeInitVal_pureInt_step (k := .u8) rfl hop hb hlim4 hs0
-                              rw [writeInitFields_cons] at hwr
+                              rw [writeInitFields_cons] at hwr <;> try rfl
                               have hfoff1 : alignUp (0 + 1) (max 1 (alignofTy prog.tags (.int .u8))) = 1 := by simp; rfl
                               have hsz1 : sizeofTy prog.tags (.int .u8) = 1 := by simp; rfl
                               dsimp only at hwr
@@ -5281,7 +5287,7 @@ private theorem allocVarInit_codeArray_inv {prog : Prog} {env : Env} {m m' : Mem
                                 rw [hs1] at hwr; dsimp only at hwr
                                 obtain ⟨rfl, hmb_next, hmb_ne, blkb, hblkb, hszb, halb, hpermb, hkb, hbab, hlt1, hge1, hcur1⟩ :=
                                   writeInitVal_pureInt_step (k := .u8) rfl hbi hblka hlim1 hs1
-                                rw [writeInitFields_cons] at hwr
+                                rw [writeInitFields_cons] at hwr <;> try rfl
                                 have hfoff2 : alignUp (1 + 1) (max 1 (alignofTy prog.tags (.int .u16))) = 2 := by simp; rfl
                                 have hsz2 : sizeofTy prog.tags (.int .u16) = 2 := by simp; rfl
                                 dsimp only at hwr
@@ -5511,7 +5517,7 @@ private theorem allocVarInit_ctDataArray_inv {prog : Prog} {env : Env} {m m' : M
                                     rw [htags]; exact prog_tags_lookup_ct_data_s
                                   rw [writeInitVal_structTy htu hlook, int64_ofNat_toNat_eq hlim4] at hwr
                                   dsimp only [ctDataFields] at hwr
-                                  rw [writeInitFields_cons] at hwr
+                                  rw [writeInitFields_cons] at hwr <;> try rfl
                                   have hfoff0 : alignUp 0 (max 1 (alignofTy prog.tags ctDataFcUnionTy)) = 0 := by simp; rfl
                                   have hsz0 : sizeofTy prog.tags ctDataFcUnionTy = 2 := by simp
                                   dsimp only at hwr
@@ -5527,7 +5533,7 @@ private theorem allocVarInit_ctDataArray_inv {prog : Prog} {env : Env} {m m' : M
                                     rw [writeInitVal_anonUnion hfc_union] at hs0
                                     obtain ⟨rfl, hma_next, hma_ne, blka, hblka, hsza, hala, hperma, hka, hbaa, hlt0, hge0, hcur0⟩ :=
                                       writeInitVal_pureInt_step (k := .u16) rfl hfc hb hlim4 hs0
-                                    rw [writeInitFields_cons] at hwr
+                                    rw [writeInitFields_cons] at hwr <;> try rfl
                                     have hfoff1 : alignUp 2 (max 1 (alignofTy prog.tags ctDataDlUnionTy)) = 2 := by simp; rfl
                                     have hsz1 : sizeofTy prog.tags ctDataDlUnionTy = 2 := by simp
                                     dsimp only at hwr
@@ -5744,7 +5750,7 @@ private theorem allocVarInit_configArray_inv {prog : Prog} {env : Env} {m m' : M
                                         have hfoff_u16 : ∀ acc, alignUp acc (max 1 (alignofTy prog.tags (.typedef "ush" (.int .u16)))) = alignUp acc 2 := by
                                           intro acc; simp; rfl
                                         have hsz_u16 : sizeofTy prog.tags (.typedef "ush" (.int .u16)) = 2 := by simp; rfl
-                                        rw [writeInitFields_cons] at hwr
+                                        rw [writeInitFields_cons] at hwr <;> try rfl
                                         dsimp only at hwr
                                         rw [hfoff_u16 0, hsz_u16] at hwr
                                         have hal0 : alignUp 0 2 = 0 := rfl
@@ -5757,7 +5763,7 @@ private theorem allocVarInit_configArray_inv {prog : Prog} {env : Env} {m m' : M
                                           rw [hs0] at hwr; dsimp only at hwr
                                           obtain ⟨rfl, hma_next, hma_ne, blka, hblka, hsza, hala, hperma, hka, hbaa, hlt0, hge0, hcur0⟩ :=
                                             writeInitVal_pureInt_step (k := .u16) rfl hgl hb hlim16 hs0
-                                          rw [writeInitFields_cons] at hwr
+                                          rw [writeInitFields_cons] at hwr <;> try rfl
                                           dsimp only at hwr
                                           rw [hfoff_u16 2, hsz_u16] at hwr
                                           have hal2 : alignUp 2 2 = 2 := rfl
@@ -5771,7 +5777,7 @@ private theorem allocVarInit_configArray_inv {prog : Prog} {env : Env} {m m' : M
                                             rw [hs1] at hwr; dsimp only at hwr
                                             obtain ⟨rfl, hmb_next, hmb_ne, blkb, hblkb, hszb, halb, hpermb, hkb, hbab, hlt1, hge1, hcur1⟩ :=
                                               writeInitVal_pureInt_step (k := .u16) rfl hml hblka hlim2 hs1
-                                            rw [writeInitFields_cons] at hwr
+                                            rw [writeInitFields_cons] at hwr <;> try rfl
                                             dsimp only at hwr
                                             rw [hfoff_u16 4, hsz_u16] at hwr
                                             have hal4 : alignUp 4 2 = 4 := rfl
@@ -5785,7 +5791,7 @@ private theorem allocVarInit_configArray_inv {prog : Prog} {env : Env} {m m' : M
                                               rw [hs2] at hwr; dsimp only at hwr
                                               obtain ⟨rfl, hmc_next, hmc_ne, blkc, hblkc, hszc, halc, hpermc, hkc, hbac, hlt2, hge2, hcur2⟩ :=
                                                 writeInitVal_pureInt_step (k := .u16) rfl hnl hblkb hlim4 hs2
-                                              rw [writeInitFields_cons] at hwr
+                                              rw [writeInitFields_cons] at hwr <;> try rfl
                                               dsimp only at hwr
                                               rw [hfoff_u16 6, hsz_u16] at hwr
                                               have hal6 : alignUp 6 2 = 6 := rfl
@@ -5799,7 +5805,7 @@ private theorem allocVarInit_configArray_inv {prog : Prog} {env : Env} {m m' : M
                                                 rw [hs3] at hwr; dsimp only at hwr
                                                 obtain ⟨rfl, hmd_next, hmd_ne, blkd, hblkd, hszd, hald, hpermd, hkd, hbad, hlt3, hge3, hcur3⟩ :=
                                                   writeInitVal_pureInt_step (k := .u16) rfl hmc hblkc hlim6 hs3
-                                                rw [writeInitFields_cons] at hwr
+                                                rw [writeInitFields_cons] at hwr <;> try rfl
                                                 dsimp only at hwr
                                                 have hfoff_fn : alignUp (6 + 2) (max 1 (alignofTy prog.tags configFuncFieldTy)) = 8 := by
                                                   simp [configFuncFieldTy]; rfl
@@ -6073,7 +6079,7 @@ private theorem allocVarInit_staticTreeDesc_inv {prog : Prog} {env : Env} {m m' 
       have h0_nat : (0 : Int64).toInt.toNat = 0 := rfl
       rw [h0_nat] at hwr
       dsimp only [staticTreeDescFields] at hwr
-      rw [writeInitFields_cons] at hwr
+      rw [writeInitFields_cons] at hwr <;> try rfl
       have hfoff0 : alignUp 0 (max 1 (alignofTy prog.tags (.ptr ctDataConstTy))) = 0 := by simp; rfl
       have hsz0 : sizeofTy prog.tags (.ptr ctDataConstTy) = 8 := by simp
       dsimp only at hwr
@@ -6090,7 +6096,7 @@ private theorem allocVarInit_staticTreeDesc_inv {prog : Prog} {env : Env} {m m' 
         rw [hw0, Option.map_some] at hwr; dsimp only at hwr
         obtain ⟨hma_next, hma_ne, blka, hblka, hsza, hala, hperma, hka, hbaa, _, hcur0⟩ :=
           hwrite0 hblk1 hw0
-        rw [writeInitFields_cons] at hwr
+        rw [writeInitFields_cons] at hwr <;> try rfl
         have hfoff1 : alignUp (0 + 8) (max 1 (alignofTy prog.tags (.ptr (.const_ (.typedef "intf" (.int .i32)))))) = 8 := by simp; rfl
         have hsz1f : sizeofTy prog.tags (.ptr (.const_ (.typedef "intf" (.int .i32)))) = 8 := by simp
         dsimp only at hwr
@@ -6110,7 +6116,7 @@ private theorem allocVarInit_staticTreeDesc_inv {prog : Prog} {env : Env} {m m' 
           have hlim8 : 8 < ptrDiffLimit := Nat.lt_trans (by decide) hsz1_lt
           obtain ⟨hmb_next, hmb_ne, blkb, hblkb, hszb, halb, hpermb, hkb, hbab, hlt1, _, hcur1⟩ :=
             writeVal_ptr_step_mem rfl rfl hblka hlim8 hw1
-          rw [writeInitFields_cons] at hwr
+          rw [writeInitFields_cons] at hwr <;> try rfl
           have hfoff2 : alignUp (8 + 8) (max 1 (alignofTy prog.tags (.int .i32))) = 16 := by simp; rfl
           have hsz2f : sizeofTy prog.tags (.int .i32) = 4 := by simp; rfl
           dsimp only at hwr
@@ -6131,7 +6137,7 @@ private theorem allocVarInit_staticTreeDesc_inv {prog : Prog} {env : Env} {m m' 
             have hlim16 : 16 < ptrDiffLimit := Nat.lt_trans (by decide) hsz1_lt
             obtain ⟨hmc_next, hmc_ne, blkc, hblkc, hszc, halc, hpermc, hkc, hbac, hlt2, _, hcur2⟩ :=
               writeVal_int_step_mem rfl rfl hblkb hlim16 hval2 hw2
-            rw [writeInitFields_cons] at hwr
+            rw [writeInitFields_cons] at hwr <;> try rfl
             have hfoff3 : alignUp (16 + 4) (max 1 (alignofTy prog.tags (.int .i32))) = 20 := by simp; rfl
             dsimp only at hwr
             rw [hfoff3, hsz2f, Nat.zero_add] at hwr
@@ -6151,7 +6157,7 @@ private theorem allocVarInit_staticTreeDesc_inv {prog : Prog} {env : Env} {m m' 
               have hlim20 : 20 < ptrDiffLimit := Nat.lt_trans (by decide) hsz1_lt
               obtain ⟨hmd_next, hmd_ne, blkd, hblkd, hszd, hald, hpermd, hkd, hbad, hlt3, _, hcur3⟩ :=
                 writeVal_int_step_mem rfl rfl hblkc hlim20 hval3 hw3
-              rw [writeInitFields_cons] at hwr
+              rw [writeInitFields_cons] at hwr <;> try rfl
               have hfoff4 : alignUp (20 + 4) (max 1 (alignofTy prog.tags (.int .i32))) = 24 := by simp; rfl
               dsimp only at hwr
               rw [hfoff4, hsz2f, Nat.zero_add] at hwr

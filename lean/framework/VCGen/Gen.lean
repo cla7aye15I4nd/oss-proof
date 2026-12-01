@@ -1971,7 +1971,7 @@ theorem vcReadHeapPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope} {
     refine ⟨.ptr b off, ?_, h⟩
     unfold Sem.readPlace
     rw [hu]
-  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ =>
+  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _ =>
     simp only [hu] at h
     rcases h with ⟨_, ⟨blk, hbm⟩, hdisj, hrv⟩
     obtain ⟨hb_not, _, hrd_eq⟩ := hr.read_mem (off := off) (ty := ty) hbm
@@ -2014,7 +2014,7 @@ theorem vcReadDerefPlace_sound {prog : Prog} {cfg : PointerConfig} {baseEnv : En
   | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
     simp only [hu, isNonAggRvalTy] at h
     cases h.1
-  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ =>
+  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _ =>
     simp only [hu] at h
     rcases h with ⟨_, ⟨blk, hbm⟩, hdisj, hrv⟩
     obtain ⟨hb_not, hbm_m, hrd_eq⟩ := hr.read_mem (off := off) (ty := el) hbm
@@ -2105,7 +2105,7 @@ theorem vcReadDiscardPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope
     simp only [hu] at h
     obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr hm h
     exact ⟨.structVal bs ty, hrd, hk⟩
-  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ =>
+  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _ =>
     simp only [hu] at h
     have h' : vcReadHeapPlace prog s mv mh b off ty (fun _ _ s1 mv1 mh1 => K s1 mv1 mh1) := by
       simpa [vcReadHeapPlace, hu] using h

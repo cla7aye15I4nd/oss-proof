@@ -7,7 +7,7 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | Library | Status |
 | --- | --- |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
-| [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** One file (`lookup_string_in_fixed_set.c`) translated, byte-identical, statement written |
+| [libpsl](lean/projects/Libpsl.lean) | **Translated.** Both archive members (62 library functions) match the pinned x86-64 Linux `-Druntime=no` build under Clang and CompCert. The [lookup-unit theorem](lean/projects/Libpsl/Proof/LookupFile.lean) covers its two entry points. The whole-library theorem is open. |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
@@ -35,7 +35,8 @@ Each part can be built and checked alone: `make framework`, or any command above
 ```
 lean/framework/Machine/    what programs run on: integers, memory, the OS and libc model
 lean/framework/C99/        the language: C syntax and semantics, C-like language, contracts
-lean/framework/VCGen/      the proof engine
+lean/framework/VCGen/      verification condition generation
+lean/framework/SepLogic/   Hoare and separation-logic proof rules
 lean/projects/<Name>/      one verified library each
   Code/<file>.c.lean         its C files, same names, contracts written on the functions
   Contract.lean, Safety.lean what is proved about it

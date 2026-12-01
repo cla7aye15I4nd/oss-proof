@@ -169,6 +169,7 @@ syntax (name := cParamFnPtr) atomic(c_ty_spec c_ptr_mod* "(" "*" (cIdent)? ")") 
 syntax (name := cParamSimple) c_ty_spec c_ptr_mod* (cIdent)? ("[" (c_expr)? "]")* : c_param
 
 syntax (name := cFieldDecl) c_ty_spec c_init_decl,+ : c_field_decl
+syntax (name := cFieldBits) c_ty_spec (cIdent)? ":" num : c_field_decl
 
 -- Expressions (prec 95 postfix down to 10 comma)
 syntax:max (name := cLitExpr) num (noWs cLitSuffix)? : c_expr

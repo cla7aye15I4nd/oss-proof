@@ -32,7 +32,7 @@ theorem cty_unqual_idem : ∀ (t : CTy), t.unqual.unqual = t.unqual
   | .const_ t => by simp [CTy.unqual, cty_unqual_idem t]
   | .typedef _ t => by simp [CTy.unqual, cty_unqual_idem t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 theorem int64_ofInt_toInt_self (x : Int64) : Int64.ofInt x.toInt = x := by
   rcases x with ⟨⟨bv⟩⟩
@@ -703,7 +703,7 @@ theorem ValScalarTyped.castVal_self (m : Mem) {ty : CTy} {v : Val}
     simp only [hu] at h
     subst h
     simp [castVal, hu, CTy.unqual, CTy.isVoid, CTy.intKind?]
-  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ =>
+  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _ =>
     simp [hu] at h
 
 theorem ValScalarTyped.align_eq_sizeof {tags : TypeEnv} {ty : CTy} {v : Val}
@@ -721,7 +721,7 @@ theorem ValScalarTyped.align_eq_sizeof {tags : TypeEnv} {ty : CTy} {v : Val}
   | ptr _ | fnPtr _ _ _ | vaList =>
     unfold alignofTy alignofAux sizeofTy sizeofAux
     decide
-  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ =>
+  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _ =>
     simp [hu] at h
 
 theorem writeVal_scalar_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
@@ -862,7 +862,7 @@ theorem writeVal_scalar_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int
       simp only [CTy.unqual, sizeofTy, sizeofAux, hrdbytes, bind, Option.bind]
       decide
     exact ⟨m', hwr, ⟨_, by rw [← sizeofTy_unqual, hu, hszs]; simp, hwb⟩, hrd⟩
-  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ =>
+  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _ =>
     simp [hu] at ht
 
 theorem readBytes_writeBytes_disjoint {m m' : Mem} {b : BlockId} {o1 o2 : Int64}
@@ -931,6 +931,9 @@ theorem readVal_writeBytes_disjoint {tags : TypeEnv} {m m' : Mem} {b : BlockId} 
     congr 2
     funext _
     rw [hrb']
+  | bitField base w sh =>
+    have he := hrb ((sh + w + 7) / 8) (by simp [hu, sizeofTy, sizeofAux])
+    simp only [he]
   | vaList =>
     have hrb' := hrb (sizeofTy tags .vaList) (by rw [hu]; exact Nat.le_refl _)
     simp only [bind, Option.bind]
@@ -1090,7 +1093,7 @@ theorem writeVal_castVal_eq {m : Mem} {b : BlockId} {off : Int64}
           simp [hzf] at hc
       | vaList =>
         simp [hu, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
-      | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ =>
+      | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _ =>
         simp [hu] at ht
   · rfl
 

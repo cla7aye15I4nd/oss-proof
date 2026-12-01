@@ -35,6 +35,14 @@ c_pp "#define SMOKE_FLAG 0x10"
 c_define_const SMOKE_FLAG := 0x10
 c_macro SMOKE_DOUBLE(x) := ((x) + (x))
 
+c_struct smoke_bits {
+  unsigned int lo : 3;
+  int neg : 2;
+  unsigned int : 0;
+  unsigned int high : 1;
+  unsigned char tail;
+};
+
 c_enum smoke_mode {
   MODE_INIT = 0,
   MODE_COPY,
@@ -131,5 +139,21 @@ leave:
 c_tu_end smokeTU
 
 example : List (C99.FnContract Unit) := smokeTUContracts
+
+private def bitTags := collectTagEnv smokeHdr.items
+
+example : fieldLayout? bitTags (.structTy "smoke_bits") "neg" = some (0, .bitField (.int .i32) 2 3) := by cbv
+example : fieldLayout? bitTags (.structTy "smoke_bits") "high" = some (4, .bitField (.int .u32) 1 0) := by cbv
+example : fieldLayout? bitTags (.structTy "smoke_bits") "tail" = some (5, .int .u8) := by cbv
+example : sizeofTy bitTags (.structTy "smoke_bits") = 8 := by cbv
+
+/-- Updating a one-bit flag preserves every higher bit for every prior byte. -/
+example (old value : Nat) :
+    replaceFieldBits old 1 0 value / 2 = old / 2 ∧
+    fieldBits (replaceFieldBits old 1 0 value) 1 0 = value % 2 := by
+  simp [replaceFieldBits, fieldBits]
+  omega
+
+example : Sem.bitFieldVal (.int .i32) 2 3 = some (Sem.ofIntCast .i32 (-1)) := by cbv
 
 end C99.DSL.Smoke

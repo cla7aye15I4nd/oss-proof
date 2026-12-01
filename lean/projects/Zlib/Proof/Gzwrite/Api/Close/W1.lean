@@ -13,47 +13,7 @@ set_option maxRecDepth 200000
 theorem gzwa_cw_readVal_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
     {off poff : Int64} {ty : CTy} (hne : b ≠ pb)
     (h : Sem.readVal tags m b off ty = some (.ptr pb poff)) :
-    ∃ blk, m.blocks b = some blk := by
-  by_cases hnone : m.blocks b = none
-  · exfalso
-    unfold Sem.readVal at h
-    dsimp only [bind, Option.bind, pure, Pure.pure] at h
-    match hty : ty.unqual with
-    | .void | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .const_ _ | .typedef _ _ =>
-      rw [hty] at h; cases h
-    | .array _ _ =>
-      rw [hty] at h
-      dsimp only at h
-      cases h
-      exact hne rfl
-    | .int k =>
-      rw [hty] at h
-      dsimp only [CTy.intKind?] at h
-      rw [hnone] at h
-      cases h
-    | .enumTy _ _ =>
-      rw [hty] at h
-      dsimp only [CTy.intKind?] at h
-      rw [hnone] at h
-      cases h
-    | .ptr _ =>
-      rw [hty] at h
-      dsimp only at h
-      rw [hnone] at h
-      cases h
-    | .fnPtr _ _ _ =>
-      rw [hty] at h
-      dsimp only at h
-      rw [hnone] at h
-      cases h
-    | .vaList =>
-      rw [hty] at h
-      dsimp only [Mem.readBytes] at h
-      rw [hnone] at h
-      cases h
-  · cases hb : m.blocks b with
-    | none => contradiction
-    | some blk => exact ⟨blk, rfl⟩
+    ∃ blk, m.blocks b = some blk := readVal_ptr_ne_some_blk hne h
 
 theorem gzwa_cw_readField?_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
     {off poff : Int64} {st fld : String} (hne : b ≠ pb)

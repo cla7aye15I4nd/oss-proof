@@ -349,16 +349,8 @@ theorem ZlibInv.inflate_step
       have hp_some : (m.blocks p.1).isSome = true := by
         have hst_f := hp_inv.state_eq
         have hp_ne_st : p.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ (hown p.2.stBid).mpr (mem_allOwnedList_of_stream hp p.2.stBid_mem_ownedList))
-        cases hpb : m.blocks p.1 with
-        | some _ => rfl
-        | none =>
-          exfalso; unfold readField? Sem.readVal Mem.readBytes at hst_f
-          cases hfl : fieldLayout? prog.tags (.structTy "z_stream_s") "state" with
-          | none => simp [hfl] at hst_f
-          | some fl =>
-            simp only [hfl, bind, Option.bind] at hst_f
-            cases hu : fl.2.unqual <;> simp [hu, hpb, CTy.intKind?, CTy.unqual] at hst_f
-            exact hp_ne_st hst_f.1
+        obtain ⟨_, live⟩ := readField?_ptr_ne_some_blk hp_ne_st hst_f
+        simp [live]
       have hp_ne_err : p.1 ≠ os.errnoBlk := stream_ne_errno_aux_zi hInv hp_inv
       have hp_in_v : (p.1, p.2.kind) ∈ v.streams := hms ▸ List.mem_map.mpr ⟨p, hp, rfl⟩
       have hp1 : ¬ (p.1 = sb ∨ p.1 ∈ iw.ownedList ∨ W p.1) := by

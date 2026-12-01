@@ -210,7 +210,7 @@ theorem unqual_idemp (ty : CTy) : ty.unqual.unqual = ty.unqual := by
   | .const_ t => simp [CTy.unqual, unqual_idemp t]
   | .typedef _ t => simp [CTy.unqual, unqual_idemp t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList =>
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ =>
     simp [CTy.unqual]
 
 /-- Parameter types handled uniformly for zero-overhead stack parameter allocation
@@ -281,7 +281,7 @@ theorem castVal_of_valHasCTy {m : Mem} {ty : CTy} {v : Val}
       subst hv
       simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
     | .array _ _ | .structTy _ | .unionTy _ | .anonStruct _
-    | .anonUnion _ | .const_ _ | .typedef _ _ => fun ht _ => False.elim ht)
+    | .anonUnion _ | .const_ _ | .typedef _ _ | .bitField _ _ _ => fun ht _ => False.elim ht)
 
 theorem castVal_produces_valHasCTy {m : Mem} :
     ∀ {ty : CTy} {v cv : Val},

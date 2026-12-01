@@ -145,6 +145,11 @@ private theorem readField?_eq_of_memMutRange_disjoint {tags : TypeEnv} {m m' : M
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hsz]
+  | CTy.bitField base w sh =>
+    have hsz : (sh + w + 7) / 8 ≤ sizeofTy tags fty := by
+      rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux]
+    simp only [CTy.intKind?, bind, Option.bind]
+    simp only [hrb _ hsz]
   | CTy.vaList =>
     have hsz : 24 ≤ sizeofTy tags fty := by
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide

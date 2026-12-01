@@ -131,67 +131,16 @@ theorem writeBytes_preservesOutsideRange {m m' : Mem} {b : BlockId}
 private theorem writeVal_exists_writeBytes {m m' : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} {v : Val} (hw : Sem.writeVal m b off ty v = some m') :
     ∃ blk bs, m.blocks b = some blk ∧ m.writeBytes b off bs = some m' := by
-  unfold Sem.writeVal at hw
-  dsimp only [guard, pure, failure, bind, Option.bind] at hw
-  by_cases hnc : ty.isConst = true
-  · simp [hnc] at hw
-  · simp only [hnc, Bool.not_false, ↓reduceIte] at hw
-    cases hb : m.blocks b with
-    | none => simp [hb] at hw
-    | some blk =>
-      simp only [hb] at hw
-      cases hu : ty.unqual with
-      | «int» k =>
-        simp only [hu, CTy.intKind?, CTy.unqual] at hw
-        by_cases hal : Mem.isAligned blk off k.align = true
-        · simp only [hal, ↓reduceIte] at hw
-          cases hvi : Sem.valAsInt? v with
-          | none => simp [hvi] at hw
-          | some p => simp only [hvi] at hw; exact ⟨blk, _, rfl, hw⟩
-        · simp [hal] at hw
-      | enumTy tag isU =>
-        simp only [hu, CTy.intKind?, CTy.unqual] at hw
-        by_cases hal : Mem.isAligned blk off (if isU = true then IntKind.u32 else IntKind.i32).align = true
-        · simp only [hal, ↓reduceIte] at hw
-          cases hvi : Sem.valAsInt? v with
-          | none => simp [hvi] at hw
-          | some p => simp only [hvi] at hw; exact ⟨blk, _, rfl, hw⟩
-        · simp [hal] at hw
-      | ptr _ =>
-        simp only [hu] at hw
-        by_cases hal : Mem.isAligned blk off 8 = true
-        · simp only [hal, ↓reduceIte] at hw
-          cases v with
-          | null => exact ⟨blk, _, rfl, hw⟩
-          | ptr pb po => exact ⟨blk, _, rfl, hw⟩
-          | «int» k bv =>
-            by_cases hz : (bv.toNat == 0) = true
-            · simp only [hz, ↓reduceIte] at hw; exact ⟨blk, _, rfl, hw⟩
-            · simp [hz] at hw
-          | _ => cases hw
-        · simp [hal] at hw
-      | fnPtr _ _ _ =>
-        simp only [hu] at hw
-        by_cases hal : Mem.isAligned blk off 8 = true
-        · simp only [hal, ↓reduceIte] at hw
-          cases v with
-          | null => exact ⟨blk, _, rfl, hw⟩
-          | fnPtr s => exact ⟨blk, _, rfl, hw⟩
-          | «int» k bv =>
-            by_cases hz : (bv.toNat == 0) = true
-            · simp only [hz, ↓reduceIte] at hw; exact ⟨blk, _, rfl, hw⟩
-            · simp [hz] at hw
-          | _ => cases hw
-        · simp [hal] at hw
-      | vaList =>
-        simp only [hu] at hw
-        cases v with
-        | vaList valid =>
-          cases valid
-          · cases hw
-          · exact ⟨blk, _, rfl, hw⟩
-        | _ => cases hw
-      | _ => simp only [hu] at hw; cases hw
+  obtain ⟨bs, write⟩ := C99.Proof.writeVal_writeBytes hw
+  cases hb : m.blocks b with
+  | none =>
+    unfold Mem.writeBytes at write
+    split at write
+    · cases write
+    · rename_i blk present
+      rw [hb] at present
+      cases present
+  | some blk => exact ⟨blk, bs, rfl, write⟩
 
 theorem writeVal_scalar_preservesBlockMeta {m m' : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} {v : Val}
@@ -543,7 +492,7 @@ private theorem unqual_not_qual :
   | .const_ t => unqual_not_qual t
   | .typedef _ t => unqual_not_qual t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _ | .anonStruct _
-  | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList =>
+  | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ =>
     ⟨(fun _ h => by cases h), (fun _ _ h => by cases h)⟩
 
 private theorem castVal_idem_anyMem {m m' : Mem} {rt : CTy} {v cv : Val}
@@ -2295,26 +2244,6 @@ theorem readIntField?_blocks_eq_same {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId
   unfold readIntField?
   rw [readField?_blocks_eq_same hb]
 
-private theorem readVal_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
-    {off poff : Int64} {ty : CTy} (hne : b ≠ pb)
-    (hr : Sem.readVal tags m b off ty = some (.ptr pb poff)) :
-    ∃ blk, m.blocks b = some blk := by
-  cases hb : m.blocks b with
-  | some blk => exact ⟨blk, rfl⟩
-  | none =>
-    unfold Sem.readVal at hr
-    dsimp only [bind, Option.bind, pure, Pure.pure] at hr
-    cases hu : ty.unqual with
-    | array el n =>
-      rw [hu] at hr; dsimp only at hr; cases hr; exact absurd rfl hne
-    | «int» _ | enumTy _ _ =>
-      simp [hu, CTy.intKind?, CTy.unqual, hb] at hr
-    | ptr _ | fnPtr _ _ _ => simp [hu, hb] at hr
-    | vaList => simp [hu, Mem.readBytes, hb] at hr
-    | const_ _ => exact False.elim ((unqual_not_qual ty).1 _ hu)
-    | typedef _ _ => exact False.elim ((unqual_not_qual ty).2 _ _ hu)
-    | _ => simp [hu] at hr
-
 private theorem readVal_nonarray_some_blk {tags : TypeEnv} {m : Mem} {b : BlockId}
     {off : Int64} {ty : CTy} {v : Val} (hnarr : ∀ el n, ty.unqual ≠ .array el n)
     (hr : Sem.readVal tags m b off ty = some v) :
@@ -2329,22 +2258,16 @@ private theorem readVal_nonarray_some_blk {tags : TypeEnv} {m : Mem} {b : BlockI
     | «int» _ | enumTy _ _ =>
       simp [hu, CTy.intKind?, CTy.unqual, hb] at hr
     | ptr _ | fnPtr _ _ _ => simp [hu, hb] at hr
+    | bitField base w sh =>
+      cases hk : base.intKind? with
+      | none => simp [hu, hk] at hr
+      | some k =>
+        by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits <;>
+          simp [hu, hk, valid, guard, Mem.readBytes, hb] at hr
     | vaList => simp [hu, Mem.readBytes, hb] at hr
     | const_ _ => exact False.elim ((unqual_not_qual ty).1 _ hu)
     | typedef _ _ => exact False.elim ((unqual_not_qual ty).2 _ _ hu)
     | _ => simp [hu] at hr
-
-private theorem readField?_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
-    {off poff : Int64} {st fld : String} (hne : b ≠ pb)
-    (hr : Zlib.Spec.readField? tags m (.ptr b off) st fld = some (.ptr pb poff)) :
-    ∃ blk, m.blocks b = some blk := by
-  unfold Zlib.Spec.readField? at hr
-  dsimp only [bind, Option.bind] at hr
-  cases hfl : fieldLayout? tags (.structTy st) fld with
-  | none => rw [hfl] at hr; cases hr
-  | some pf =>
-    rw [hfl] at hr; dsimp only at hr
-    exact readVal_ptr_ne_some_blk hne hr
 
 theorem readable_of_regSlotExt {m_clean m : Mem} {p : Val} {len : Nat}
     (bs : List BlockId)
