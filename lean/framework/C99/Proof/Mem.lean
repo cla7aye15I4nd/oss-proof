@@ -1,4 +1,5 @@
 import C99.Semantics
+import C99.Spec
 
 /-!
 # Generic Memory & Value Representation Lemmas (`C99.Proof.Mem`)
@@ -10,7 +11,7 @@ extension frames (`ROExt`, `LocalFrameMem`).
 
 namespace C99.Proof
 
-open C99 Machine C99.Sem
+open C99 Machine C99.Sem C99.Spec
 
 @[simp] theorem guard_true : (guard True : Option Unit) = some () := rfl
 
@@ -473,6 +474,28 @@ theorem readVal_int_of_bytes (tags : TypeEnv) {m : Mem} {b : BlockId} {off : Int
   dsimp [pure]
   rw [hdec]
 
+/-- A successful scalar integer read has the value constructor selected by its C type. -/
+theorem readVal_int_value_shape {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
+    {k : IntKind} {v : Val} (h : Sem.readVal tags m b off (.int k) = some v) :
+    ∃ bv, v = .int k bv := by
+  unfold Sem.readVal at h
+  simp only [CTy.unqual, CTy.intKind?] at h
+  cases hb : m.blocks b with
+  | none => simp [hb, guard] at h
+  | some blk =>
+    cases ha : Mem.isAligned blk off k.align with
+    | false => simp [hb, ha, guard, failure] at h
+    | true =>
+      cases hbytes : m.readBytes b off k.bytes with
+      | none => simp [hb, ha, hbytes, guard] at h
+      | some bytes =>
+        cases hd : Mem.decodeInt k bytes with
+        | none => simp [hb, ha, hbytes, hd, guard, failure] at h
+        | some decoded =>
+          have heq : some (.int k decoded) = some v := by
+            simpa [hb, ha, hbytes, hd, guard] using h
+          exact ⟨decoded, (Option.some.inj heq).symm⟩
+
 theorem readVal_writeVal_same_int (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : Int64}
     {blk : Block} {k : IntKind} {v : BitVec k.bits}
     (hb : m.blocks b = some blk)
@@ -623,6 +646,41 @@ private theorem strlenAt_go_str (blk : Block) (str : String) (hsz : blk.size = s
           rw [hsub]
           exact ih (by omega)
     · next h => exact False.elim (h hlt1)
+
+/-- A block containing a NUL-terminated UTF-8 string yields a C string pointer. This is
+independent of how the block was allocated or initialized, so global initializer proofs can use it
+without unfolding `strlenAt` or repeating its byte recursion. -/
+theorem CString.of_block_string {m : Mem} {b : BlockId} {blk : Block} {str : String}
+    (hblk : m.blocks b = some blk)
+    (hsz : blk.size = str.utf8ByteSize + 1)
+    (hbytes : ∀ i, blk.bytes i = .byte ((str.toUTF8[i]?).getD 0))
+    (hnonnul : ∀ i < str.utf8ByteSize, (str.toUTF8[i]?).getD 0 ≠ 0)
+    (hend : (str.toUTF8[str.utf8ByteSize]?).getD 0 = 0) :
+    CString m (.ptr b 0) := by
+  refine ⟨b, 0, str.utf8ByteSize, rfl, ?_⟩
+  have hgo := strlenAt_go_str blk str hsz hbytes hnonnul hend str.utf8ByteSize (Nat.le_refl _)
+  simpa [Mem.strlenAt, hblk, Int64.toInt] using hgo
+
+/-- C-string readability is preserved when the pointed-to blocks are unchanged. -/
+theorem CString.of_blocks_eq {m m' : Mem} {p : Val}
+    (hcs : CString m p) (hblocks : ∀ b, m'.blocks b = m.blocks b) : CString m' p := by
+  rcases hcs with ⟨b, off, len, rfl, hstr⟩
+  refine ⟨b, off, len, rfl, ?_⟩
+  unfold Mem.strlenAt at hstr ⊢
+  rw [hblocks b]
+  exact hstr
+
+/-- Scalar reads are preserved when the target block is unchanged. -/
+theorem Sem.readVal_of_blocks_eq {tags : TypeEnv} {m m' : Mem} {b : BlockId}
+    {off : Int64} {ty : CTy} {v : Val}
+    (hread : Sem.readVal tags m b off ty = some v)
+    (hblocks : m'.blocks b = m.blocks b) :
+    Sem.readVal tags m' b off ty = some v := by
+  have heq : Sem.readVal tags m' b off ty = Sem.readVal tags m b off ty := by
+    unfold Sem.readVal
+    simp [Mem.readBytes, hblocks]
+  rw [heq]
+  exact hread
 
 theorem strlenAt_alloc_strLit {m m' : Mem} {bid : BlockId} {base : UInt64} {str : String}
     (hsz : str.utf8ByteSize + 1 < ptrDiffLimit)

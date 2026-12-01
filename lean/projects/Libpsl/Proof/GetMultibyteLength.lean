@@ -30,15 +30,17 @@ theorem gml_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
       (fun m os _ rv m' os' => os' = os ∧ (MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) := by
   intro m os args _ _ hpre
   obtain ⟨htab, c, rfl⟩ := hpre
-  obtain ⟨eb, henv⟩ := hP.env
+  have hstat := hP.statics "GetMultibyteLength"
   dsimp only [lookupTU_fn_GetMultibyteLength, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
     fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
     List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
-  rw [henv]
+  rw [hstat]
+  simp only [List.nil_append]
   vc_unfold
   vc_unfold
   vc_unfold
   vc_unfold
+  rw [hP.table]
   simp only [tblTy]
   vc_unfold
   refine ⟨by decide, ?_⟩
@@ -63,7 +65,10 @@ theorem gml_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
 def gmlSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
     CallSpec prog strictPointerConfig libcExt :=
   mkPureSpec lookupTU_fn_GetMultibyteLength _ (gmlPre bt) (fun _ rv => ∃ r, rv = .int .i32 r)
-    (by rw [hP.fns]; rfl) (erase_annotateCStmt _ _)
+    (by rw [hP.fn_of_mem (by
+      change "GetMultibyteLength" ∈ lookupFunctionNames
+      simp [lookupFunctionNames])]; rfl)
+    (erase_annotateCStmt _ _)
     (fun p hp => by simp only [lookupTU_fn_GetMultibyteLength, List.mem_cons, List.not_mem_nil,
       or_false] at hp; subst hp; rfl) rfl
     (fun _ _ _ _ hslot ⟨ht, hc⟩ => ⟨Region.of_slot hslot ht, hc⟩)

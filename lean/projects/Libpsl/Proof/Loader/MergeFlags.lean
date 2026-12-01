@@ -8,7 +8,7 @@ namespace Libpsl.Proof.Loader
 
 open Machine C99 C99.Sem C99.Proof C99.Logic
 
-private theorem flagLayout (tags : TypeEnv) :
+theorem entryFlagsLayout (tags : TypeEnv) :
     fieldLayout? tags Libpsl.Contract.entryTy "flags" = some (139, .int .u8) := by
   simp [fieldLayout?, Libpsl.Contract.entryTy, CTy.unqual, findStructField, sizeofTy, sizeofAux,
     alignofTy, alignofAux, CTy.bitWidth?, memberBit, alignUp,
@@ -44,7 +44,7 @@ theorem mergeFlags_store {p : Prog} {cfg : PointerConfig} {m : Mem} {env : Env}
   have flagRead (r : MergeEntry) (hr : r.Live p.tags m) :
       readVal p.tags m r.object 139 (.int .u8) = some (.int .u8 r.flags) := by
     have h := hr.2.2.2.2.2.1
-    simpa [Libpsl.Contract.field?, flagLayout] using h
+    simpa [Libpsl.Contract.field?, entryFlagsLayout] using h
   refine ⟨flagRead right rr, ?_⟩
   rcases ll.1 with ⟨_, blk, he, hb, _, hin, _⟩
   cases he
@@ -114,7 +114,7 @@ theorem MergeEntry.live_after_flag_write {tags : TypeEnv} {m m' : Mem} {r : Merg
     ?_, ?_, ?_, ?_⟩
   · simpa only [Libpsl.Contract.natField?, plen] using len
   · simpa only [Libpsl.Contract.natField?, pcount] using count
-  · simpa [Libpsl.Contract.field?, flagLayout] using readVal_writeVal_same_int tags hb hw
+  · simpa [Libpsl.Contract.field?, entryFlagsLayout] using readVal_writeVal_same_int tags hb hw
   · rw [lbl] at readable ⊢
     obtain ⟨b, off, old, heq, block, inBound, bytes⟩ := readable
     cases heq

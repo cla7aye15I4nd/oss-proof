@@ -14,11 +14,11 @@ theorem retOK_walk {V : LkVars} {m0 m : Mem} (hs : V.Stacked m) (hf : Frame m0 m
   apply retOK_of_free (extra := []) (fun c => by simpa using he c) hf
     (fun c hc => hs c ((he c).mp hc)) (by simp)
 
-theorem return_minus_one {prog : Prog} {bt eb : BlockId} {specs : SpecEnv prog strictPointerConfig libcExt}
+theorem return_minus_one {prog : Prog} {baseEnv : Env} {specs : SpecEnv prog strictPointerConfig libcExt}
     {V : LkVars} {m0 m : Mem} {os : OSState} {regs : RegEnv} (hs : V.Stacked m)
     (hf : Frame m0 m V.cells) (k : ContPost)
     (hk : ∀ r m', V.RetOK m0 m' → k.onReturn (.int .i32 r) m' os) :
-    vcStmtGen true prog strictPointerConfig specs.toContracts (lkBase bt eb) (.int .i32) k
+    vcStmtGen true prog strictPointerConfig specs.toContracts baseEnv (.int .i32) k
       {regs := regs, stack := V.stk, mem := m, os := os} (.returnStmt (some negOne)) := by
   simp only [negOne]
   vc_unfold
@@ -30,14 +30,15 @@ private theorem bp_index_eq {m : Mem} {b : BlockId} {base : Int64} {L i j : Nat}
   rw [hg.toInt hi, hg.toInt hj] at he'
   omega
 
-theorem inner_loop {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
+theorem inner_loop {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
+    (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
     {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
     (V : LkVars) {m0 m : Mem} {os : OSState} {p o j : Nat} {mb : Val} (hD : V.Distinct bt)
     (hstack : V.Stacked m) (hf0 : Frame m0 m V.cells) (st0 : V.State bt m p o j mb) (k : ContPost)
     (hk : ∀ m' o' j' mb', o ≤ o' → V.Stacked m' → Frame m0 m' V.cells → V.State bt m' p o' j' mb' →
       k.normal {regs := V.bregs 1, stack := V.stk, mem := m', os := os})
     (hret : ∀ r m', V.RetOK m0 m' → k.onReturn (.int .i32 r) m' os) :
-    vcStmtGen true prog strictPointerConfig specs.toContracts (lkBase bt eb) (.int .i32) k
+    vcStmtGen true prog strictPointerConfig specs.toContracts baseEnv (.int .i32) k
       {regs := V.bregs 1, stack := V.stk, mem := m, os := os} (innerLoopAnn bt) := by
   rw [innerLoopAnn, vcStmtGen_whileLoop_mk]
   refine ⟨⟨rfl, rfl, rfl, rfl, V, p, o, o, j, mb, rfl, rfl, hD, hstack, Frame.refl _ _,
@@ -54,13 +55,13 @@ theorem inner_loop {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
   subst px
   have := bp_index_eq st0.1 hoL (Nat.le_trans hle hox) (ho0.val_eq hoff)
   subst oi
-  apply walk_guard hP hS V 1 false st
+  apply walk_guard hP hno hS V 1 false st
   · intro m1 hm1 hj
     apply walk_branch_one
     rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk]
     have st1 := st.of_blocks (fun b _ => hm1.2 b)
     have hf1 := hf.trans (Frame.of_memUnchanged V.cells hm1)
-    apply match_guard hP hS V 1 false st1 hj
+    apply match_guard hP hno hS V 1 false st1 hj
     · intro m2 hm2
       apply walk_branch_one
       have hf2 := hf1.trans (Frame.of_memUnchanged V.cells hm2)
@@ -72,7 +73,7 @@ theorem inner_loop {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
       rw [vcStmtListGen_singleton_mk, vcStmtGen_expr_mk]
       have st2 := st1.of_blocks (fun b _ => hm2.2 b)
       have hf2 := hf1.trans (Frame.of_memUnchanged V.cells hm2)
-      apply advance_call hP hS V 1 hD st2 ho hj
+      apply advance_call hP hno hS V 1 hD st2 ho hj
       intro m3 j3 mb3 hf3 st3
       have htotal := hf2.trans hf3
       dsimp only

@@ -363,6 +363,85 @@ theorem initGlobs_preserves_block {prog : Prog} {base strBase : Nat → UInt64}
             have hblk1 := allocVarInit_preserves_block hblk halloc
             exact ih hblk1 hinit
 
+/-- Internal traversal: `hsubset` relates the remaining declarations to the source list, so
+per-declaration initializer facts can be stated using membership in that source list. -/
+private theorem initGlobs_binding_property_aux {prog : Prog} {base strBase : Nat → UInt64}
+    {root items : List (Linkage × VarDecl)} {idx ns : Nat} {env env' : Env}
+    {m m' : Mem} {ns' : Nat} {name : String}
+    (P : BlockId → CTy → Mem → Prop)
+    (hsubset : ∀ item ∈ items, item ∈ root)
+    (hnew : ∀ {e : Env} {mem : Mem} {i n : Nat} {link : Linkage} {d : VarDecl}
+      {bid : BlockId} {ty : CTy} {mm : Mem} {nn : Nat},
+      (link, d) ∈ root → d.name = name →
+      allocVarInit prog e mem base strBase i n d = some (bid, ty, mm, nn) → P bid ty mm)
+    (hkeep : ∀ {e : Env} {mem : Mem} {i n : Nat} {link : Linkage} {d : VarDecl}
+      {bid : BlockId} {ty : CTy} {newBid : BlockId} {newTy : CTy} {mm : Mem} {nn : Nat},
+      (link, d) ∈ root → P bid ty mem →
+      allocVarInit prog e mem base strBase i n d = some (newBid, newTy, mm, nn) → P bid ty mm)
+    (hin : ∀ {bid : BlockId} {ty : CTy}, env.lookup name = some (bid, ty) → P bid ty m)
+    (hinit : initProg.initGlobs base strBase prog idx ns env m items = some (env', m', ns')) :
+    ∀ {bid : BlockId} {ty : CTy}, env'.lookup name = some (bid, ty) → P bid ty m' := by
+  intro bid ty hfinal
+  induction items generalizing idx ns env env' m m' ns' bid ty with
+  | nil =>
+      simp only [initProg.initGlobs, Option.some.injEq, Prod.mk.injEq] at hinit
+      rcases hinit with ⟨rfl, rfl, rfl⟩
+      exact hin hfinal
+  | cons item rest ih =>
+      rcases item with ⟨link, d⟩
+      have hitem := hsubset (link, d) (by simp)
+      have htail : ∀ item ∈ rest, item ∈ root := by
+        intro item hmem
+        exact hsubset item (by simp [hmem])
+      unfold initProg.initGlobs at hinit
+      by_cases hskip : (env.lookup d.name).isSome = true
+      · simp only [hskip, ↓reduceIte] at hinit
+        exact ih htail hin hinit hfinal
+      · simp only [hskip, bind, Option.bind] at hinit
+        cases ha : allocVarInit prog env m base strBase idx ns d with
+        | none => simp [ha] at hinit
+        | some out =>
+            rcases out with ⟨bid, ty, mm, nn⟩
+            simp only [ha] at hinit
+            have halloc : allocVarInit prog env m base strBase idx ns d =
+                some (bid, ty, mm, nn) := ha
+            have hin' : ∀ {b : BlockId} {t : CTy},
+                ((d.name, bid, ty) :: env).lookup name = some (b, t) → P b t mm := by
+              intro b t hlookup
+              by_cases heq : d.name = name
+              · have hbt : b = bid ∧ t = ty := by
+                  simpa [List.lookup, heq] using hlookup.symm
+                rcases hbt with ⟨rfl, rfl⟩
+                exact hnew hitem heq halloc
+              · have hlookup' : env.lookup name = some (b, t) := by
+                  have hneq : name ≠ d.name := by
+                    intro heq'
+                    exact heq heq'.symm
+                  simpa only [List.lookup, beq_false_of_ne hneq] using hlookup
+                exact hkeep hitem (hin hlookup') halloc
+            exact ih htail hin' hinit hfinal
+
+/-- A property attached to an already-bound global survives later global initialization.
+The callbacks receive membership in the original declaration list, so they can identify the
+actual initializer being allocated. -/
+theorem initGlobs_binding_property {prog : Prog} {base strBase : Nat → UInt64}
+    {idx ns : Nat} {env env' : Env} {m m' : Mem} {ns' : Nat}
+    {items : List (Linkage × VarDecl)} {name : String}
+    (P : BlockId → CTy → Mem → Prop)
+    (hnew : ∀ {e : Env} {mem : Mem} {i n : Nat} {link : Linkage} {d : VarDecl}
+      {bid : BlockId} {ty : CTy} {mm : Mem} {nn : Nat},
+      (link, d) ∈ items → d.name = name →
+      allocVarInit prog e mem base strBase i n d = some (bid, ty, mm, nn) → P bid ty mm)
+    (hkeep : ∀ {e : Env} {mem : Mem} {i n : Nat} {link : Linkage} {d : VarDecl}
+      {bid : BlockId} {ty : CTy} {newBid : BlockId} {newTy : CTy} {mm : Mem} {nn : Nat},
+      (link, d) ∈ items → P bid ty mem →
+      allocVarInit prog e mem base strBase i n d = some (newBid, newTy, mm, nn) → P bid ty mm)
+    (hin : ∀ {bid : BlockId} {ty : CTy}, env.lookup name = some (bid, ty) → P bid ty m)
+    (hinit : initProg.initGlobs base strBase prog idx ns env m items = some (env', m', ns')) :
+    ∀ {bid : BlockId} {ty : CTy}, env'.lookup name = some (bid, ty) → P bid ty m' := by
+  exact initGlobs_binding_property_aux P (by intro item hmem; exact hmem)
+    hnew hkeep hin hinit
+
 /-- `initGlobs` keeps an environment binding that was present before processing its
 remaining declarations. A declaration with the same name is skipped. -/
 theorem initGlobs_preserves_lookup {prog : Prog} {base strBase : Nat → UInt64}

@@ -28,7 +28,8 @@ theorem MergePrefix.duplicateEffects {p : Prog} {cfg : PointerConfig} {m : Mem} 
     Libpsl.Contract.vectorSlot? p.tags m (.ptr h.storage 0) a.n = some (.ptr a.last.object 0) ∧
     Libpsl.Contract.vectorSlot? p.tags m (.ptr h.storage 0) a.it = some (.ptr e.object 0) ∧
     readVal p.tags m e.object 139 (.int .u8) = some (.int .u8 e.flags) ∧
-    ∃ mSet mFree, stepExprPure p cfg env m []
+    ∃ mSet mFree, writeVal m a.last.object 139 (.int .u8) (.int .u8 (a.last.flags ||| e.flags)) = some mSet ∧
+      stepExprPure p cfg env m []
         (.ret (.rval (.int .u8 e.flags) (.int .u8)) (.assignRhsF .orEq a.last.object 139 (.int .u8) :: fs)) =
         some (.ret (.rval (.int .u8 (a.last.flags ||| e.flags)) (.int .u8)) fs, mSet,
           [⟨a.last.object, 139, 1⟩]) ∧
@@ -71,7 +72,7 @@ theorem MergePrefix.duplicateEffects {p : Prog} {cfg : PointerConfig} {m : Mem} 
   obtain ⟨slot, safe, mFree, _, released, only, h', fv, fa, fc, fn_, finalCursor⟩ :=
     mapped.freeDuplicate hc (sv ▸ freeSeparate.1) (sa ▸ freeSeparate.2)
   let a' := a.remove pending z finalCursor
-  exact ⟨mFree, sourceStep, sa ▸ slot, safe, released, only, h', a',
+  exact ⟨mFree, hw, sourceStep, sa ▸ slot, safe, released, only, h', a',
     fv.trans sv, fa.trans sa, fc.trans sc, fn_.trans sn, rfl, rfl, rfl, rfl⟩
 
 end Libpsl.Proof.Loader

@@ -24,12 +24,16 @@ private theorem lookupModSet_false (tags : TypeEnv) (m : Mem) (args : List Val) 
   dsimp [LookupStringInFixedSet_contract]
   split <;> rfl
 
-/-- A `CallSpec` for the real DAFSA lookup function, using its actual spilled-parameter body VC. -/
-def lookupCallSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt) :
+/-- Turn the actual spilled-parameter body VC into the DAFSA helper's callable VCGen spec. -/
+def lookupCallSpecOfVC {prog : Prog} {bt : BlockId}
+    (hfnLookup : prog.fns lookupTU_fn_LookupStringInFixedSet.name =
+      some lookupTU_fn_LookupStringInFixedSet)
+    {specs : SpecEnv prog strictPointerConfig libcExt}
+    (hvc : vcFnSpill prog strictPointerConfig specs lookupTU_fn_LookupStringInFixedSet "key"
+      (lookupAnn bt) (lkPre prog.tags bt) (lkCallPost prog.tags)) :
     CallSpec prog strictPointerConfig libcExt := by
   let fn := lookupTU_fn_LookupStringInFixedSet
-  have hfn : prog.fns fn.name = some fn := by rw [hP.fns]; rfl
+  have hfn : prog.fns fn.name = some fn := by simpa [fn] using hfnLookup
   have hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true := by
     intro p hp
     simp only [fn, lookupTU_fn_LookupStringInFixedSet, List.mem_cons, List.not_mem_nil, or_false] at hp
@@ -38,14 +42,14 @@ def lookupCallSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
   have hx : "key" ∈ fn.params.map (·.name) := by decide
   refine CallSpec.of_vcFnSpill_frame specs fn "key" (lookupAnn bt) (lkPre prog.tags bt)
     (lkCallPost prog.tags) hfn ?_ ?_ hsc hnames hx ?_ ?_ ?_ ?_ ?_
-    (lookup_vcFnSpill hP hS)
+    hvc
   · rfl
   · exact rfl
   · right
     constructor
     · rfl
     · intro m0 os0 args rv m1 os1 hp
-      have hpost := hp.1.1
+      have hpost := hp.2.1.1
       simp only [LookupStringInFixedSet_contract] at hpost
       split at hpost
       · split at hpost
@@ -53,8 +57,8 @@ def lookupCallSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
         · exact hpost.elim
       · exact hpost.elim
   · intro m0 os0 args rv m1 m2 os' hle hblocks hp
-    refine ⟨⟨hp.1.1, ?_⟩, Nat.le_trans hp.2 hle⟩
-    exact FramePreserved.of_blocks_eq hblocks hp.1.2
+    refine ⟨hp.1, ⟨⟨hp.2.1.1, ?_⟩, Nat.le_trans hp.2.2 hle⟩⟩
+    exact FramePreserved.of_blocks_eq hblocks hp.2.1.2
   · intro mClean m os args bs hle habs hagree hbelow hstack hpre
     rcases hpre with ⟨hreq, htab⟩
     have hsame : ∀ b, (mClean.blocks b).isSome = true → m.blocks b = mClean.blocks b := by
@@ -79,7 +83,7 @@ def lookupCallSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
       · exact False.elim hreq
     exact ⟨hreq', htab'⟩
   · intro mClean m m' os os' args rv bs hle habs hagree hbelow hstack hpre hpost
-    rcases hpost with ⟨⟨hpost, hframe⟩, hnext⟩
+    rcases hpost with ⟨hos, ⟨⟨hpost, hframe⟩, hnext⟩⟩
     rw [lookupModSet_false] at hframe
     constructor
     · exact hnext
@@ -89,9 +93,9 @@ def lookupCallSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
       · intro b blk hbm hk
         exact ⟨blk, (hframe.1 b (by simp [hbm]) (by simp)).trans hbm, hk⟩
   · intro mClean m mAfter os os' args rv bs hle habs hagree hbelow hstack hpre hpost
-    rcases hpost with ⟨⟨hpost, hframe⟩, hnext⟩
+    rcases hpost with ⟨hos, ⟨⟨hpost, hframe⟩, hnext⟩⟩
     rw [lookupModSet_false] at hframe
-    refine ⟨⟨hpost, ?_⟩, Nat.le_trans hle hnext⟩
+    refine ⟨hos, ⟨⟨hpost, ?_⟩, Nat.le_trans hle hnext⟩⟩
     refine ⟨?_, ?_⟩
     · intro b hb hnot
       have hbnot : b ∉ bs := by
@@ -110,5 +114,56 @@ def lookupCallSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
       · have hmnone : m.blocks b = none := by rw [hagree b hbbs]; exact hb
         rw [dropBlks_blocks_not_mem _ _ hbbs] at hnew
         exact hframe.2 b blk hmnone hnew (by simp)
+
+/-- Convenience constructor under the original single-translation-unit facts. -/
+def lookupCallSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
+    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt) :
+    CallSpec prog strictPointerConfig libcExt :=
+  lookupCallSpecOfVC
+    (by rw [hP.fn_of_mem (by
+      change "LookupStringInFixedSet" ∈ lookupFunctionNames
+      simp [lookupFunctionNames])]; rfl)
+    (lookup_vcFnSpill hP hS)
+
+/-- The callable spec is available for the actual `allFiles` program initialized by the library.
+This packages the same linked function projection and body VC used at `lookup_suffix`'s two
+`LookupStringInFixedSet` call sites. -/
+theorem lookupCallSpec_allFiles {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (hi : initProg Libpsl.allFiles globBase staticBase strBase errnoBase =
+      some (prog, gEnv, m0, os0)) :
+    ∃ bt, ∃ specs : SpecEnv prog strictPointerConfig libcExt,
+      TableReady m0 bt ∧
+      (prog.fnStatics "GetMultibyteLength" ++ prog.globalEnv).lookup "multibyte_length_table" =
+        some (bt, Libpsl.Lookup.lookupTU_global_multibyte_length_table.ty) ∧
+      LkSpecs specs bt ∧
+      ∃ cs : CallSpec prog strictPointerConfig libcExt,
+        SpecIs cs lookupTU_fn_LookupStringInFixedSet
+          (fun m args => vcPre prog.tags LookupStringInFixedSet_contract m os0 args ∧ TableReady m bt)
+          (fun m args rv m' =>
+            vcPost prog.tags LookupStringInFixedSet_contract m os0 args rv m' os0 ∧
+              m.nextBlock ≤ m'.nextBlock) := by
+  obtain ⟨bt, hP, hready⟩ := linkedProgFacts_of_init hi
+  obtain ⟨specs, hS⟩ := lookup_callees hP
+  have hvc := lookup_vcFnSpill hP hS
+  have hname : "LookupStringInFixedSet" ∈ lookupFunctionNames := by
+    change "LookupStringInFixedSet" ∈ lookupFunctionNames
+    decide
+  have hfn := hP.fn_of_mem hname
+  have htable : (prog.fnStatics "GetMultibyteLength" ++ prog.globalEnv).lookup
+      "multibyte_length_table" =
+        some (bt, Libpsl.Lookup.lookupTU_global_multibyte_length_table.ty) := by
+    rw [hP.statics "GetMultibyteLength"]
+    exact hP.table
+  let cs := lookupCallSpecOfVC hfn hvc
+  refine ⟨bt, specs, hready, htable, hS, cs, ?_⟩
+  simp only [SpecIs, cs, lookupCallSpecOfVC, CallSpec.of_vcFnSpill_frame]
+  unfold lkPre lkCallPost
+  simp only [true_and]
+  constructor
+  · funext m os args
+    rfl
+  · funext m os args rv m' os'
+    rfl
 
 end Libpsl.Proof

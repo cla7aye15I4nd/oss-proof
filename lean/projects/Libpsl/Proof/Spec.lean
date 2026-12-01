@@ -363,20 +363,34 @@ def TableReady (m : Mem) (bt : BlockId) : Prop := Region m bt 0 16
 
 /-! ## 6. The Program -/
 
-/-- What the proofs of the functions use of the initialised program: its functions, prototypes and
-tags are those of `Libpsl.lookupFiles`, and every function sees the globals `multibyte_length_table`
-(block `bt`) and `errno`, and no static local. -/
-structure ProgFacts (prog : Prog) (bt : BlockId) : Prop where
-  fns : ∀ s, prog.fns s = (progOfTUs Libpsl.lookupFiles).fns s
-  protos : ∀ s, prog.fnProtos s = (progOfTUs Libpsl.lookupFiles).fnProtos s
-  tags : prog.tags = (progOfTUs Libpsl.lookupFiles).tags
-  env : ∃ eb, ∀ s, prog.fnStatics s ++ prog.globalEnv =
-    [("multibyte_length_table", bt, tblTy), ("errno", eb, .int .i32)]
+/-- Function and prototype names needed by the lookup proof. -/
+def lookupFunctionNames : List String :=
+  ["GetMultibyteLength", "NextPos", "GetNextOffset", "IsEOL", "IsMatchUnchecked",
+    "IsMatch", "IsEndCharMatch", "GetReturnValue", "LookupStringInFixedSet", "GetUtfMode"]
 
-theorem ProgFacts.enumConst_none {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) (x : String) :
-    Sem.enumConst? prog.tags x = none := by
-  rw [hP.tags, enumConst?_eq_eval]
-  rfl
+/-- Facts needed by lookup proofs, independent of unrelated linked globals. -/
+structure ProgFacts (prog : Prog) (bt : BlockId) : Prop where
+  fns : ∀ s, s ∈ lookupFunctionNames →
+    prog.fns s = (progOfTUs Libpsl.lookupFiles).fns s
+  protos : ∀ s, s ∈ lookupFunctionNames →
+    prog.fnProtos s = (progOfTUs Libpsl.lookupFiles).fnProtos s
+  enumNone : ∀ s, s ∈ lookupFunctionNames → Sem.enumConst? prog.tags s = none
+  statics : ∀ s, prog.fnStatics s = []
+  table : prog.globalEnv.lookup "multibyte_length_table" = some (bt, tblTy)
+  errno : ∃ eb, prog.globalEnv.lookup "errno" = some (eb, .int .i32)
+  noFunctionShadow : ∀ name, name ∈ lookupFunctionNames → prog.globalEnv.lookup name = none
+
+theorem ProgFacts.fn_of_mem {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
+    {name : String} (hname : name ∈ lookupFunctionNames) :
+    prog.fns name = (progOfTUs Libpsl.lookupFiles).fns name := hP.fns name hname
+
+theorem ProgFacts.proto_of_mem {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
+    {name : String} (hname : name ∈ lookupFunctionNames) :
+    prog.fnProtos name = (progOfTUs Libpsl.lookupFiles).fnProtos name := hP.protos name hname
+
+theorem ProgFacts.enum_none_of_mem {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
+    {name : String} (hname : name ∈ lookupFunctionNames) : Sem.enumConst? prog.tags name = none :=
+  hP.enumNone name hname
 
 /-! ## 7. Function Specifications -/
 

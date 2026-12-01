@@ -18,7 +18,8 @@ abbrev walkEOL : CExpr := .unary .logNot eolCall
 
 /-- The two tests short-circuit in opposite orders. Either successful guard puts the key
 strictly before its end, and both tests preserve the caller's memory. -/
-theorem walk_guard {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
+theorem walk_guard {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
+    (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
     {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) (keyFirst : Bool)
     {m : Mem} {os : OSState} {p o j : Nat} {mb : Val} (hst : V.State bt m p o j mb)
@@ -27,12 +28,12 @@ theorem walk_guard {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
       K (.int .i32 1) (.int .i32) {regs := V.bregs dc, stack := V.stk, mem := m', os := os} [] [])
     (hf : ∀ m', MemUnchanged m m' →
       K (.int .i32 0) (.int .i32) {regs := V.bregs dc, stack := V.stk, mem := m', os := os} [] []) :
-    vcExprR prog strictPointerConfig specs.toContracts (lkBase bt eb)
+    vcExprR prog strictPointerConfig specs.toContracts baseEnv
       {regs := V.bregs dc, stack := V.stk, mem := m, os := os} [] []
       (if keyFirst then walkKey.logAnd walkEOL else walkEOL.logAnd walkKey) K := by
   cases keyFirst
   · rw [ite_eq_right (by decide), vcExprR_logAnd_mk, walkEOL, vcExprR_unary_mk]
-    apply eol_call hP hS V dc hst
+    apply eol_call hP hno hS V dc hst
     intro r m' hm
     rw [vcUnary_int_mk]
     refine ⟨trivial, ?_⟩
@@ -57,7 +58,7 @@ theorem walk_guard {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
       simp only [decide_eq_false he, beq_self_eq_true, ↓reduceIte]
       apply walk_branch_one
       rw [walkEOL, vcExprR_unary_mk]
-      apply eol_call hP hS V dc hst
+      apply eol_call hP hno hS V dc hst
       intro r m' hm
       rw [vcUnary_int_mk]
       refine ⟨trivial, ?_⟩
@@ -68,7 +69,8 @@ theorem walk_guard {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
         exact walk_branch_zero (hf _ hm)
 
 /-- A successful match permits the next graph read and cursor advance. -/
-theorem match_guard {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
+theorem match_guard {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
+    (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
     {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) (last : Bool)
     {m : Mem} {os : OSState} {p o j : Nat} {mb : Val} (hst : V.State bt m p o j mb) (hj : j < V.KL)
@@ -77,11 +79,11 @@ theorem match_guard {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
       K (.int .i32 1) (.int .i32) {regs := V.bregs dc, stack := V.stk, mem := m', os := os} [] [])
     (hhit : ∀ m', MemUnchanged m m' → o < V.L →
       K (.int .i32 0) (.int .i32) {regs := V.bregs dc, stack := V.stk, mem := m', os := os} [] []) :
-    vcExprR prog strictPointerConfig specs.toContracts (lkBase bt eb)
+    vcExprR prog strictPointerConfig specs.toContracts baseEnv
       {regs := V.bregs dc, stack := V.stk, mem := m, os := os} [] []
       (.unary .logNot (if last then iecmCall else isMatchCall)) K := by
   rw [vcExprR_unary_mk]
-  apply match_call hP hS V dc last hst hj
+  apply match_call hP hno hS V dc last hst hj
   intro r m' hm bound
   rw [vcUnary_int_mk]
   refine ⟨trivial, ?_⟩

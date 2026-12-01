@@ -6,13 +6,13 @@ namespace Libpsl.Proof
 
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Libpsl.Spec Libpsl.Lookup
 
-theorem assign_pos {prog : Prog} {bt eb : BlockId}
+theorem assign_pos {prog : Prog} {bt : BlockId} {baseEnv : Env}
     {specs : SpecEnv prog strictPointerConfig libcExt} (V : LkVars) (dc : BitVec IntKind.i32.bits)
     {m : Mem} {os : OSState} {p o j : Nat} {mb : Val} (hd : V.Distinct bt)
     (hs : V.State bt m p o j mb) (k : ContPost)
     (hk : ∀ m', Frame m m' V.cells → V.State bt m' o o j mb →
       k.normal {regs := V.bregs dc, stack := V.stk, mem := m', os := os}) :
-    vcStmtGen true prog strictPointerConfig specs.toContracts (lkBase bt eb) (.int .i32) k
+    vcStmtGen true prog strictPointerConfig specs.toContracts baseEnv (.int .i32) k
       {regs := V.bregs dc, stack := V.stk, mem := m, os := os}
       (.expr (.assign .eq (.var "pos") (.var "offset"))) := by
   obtain ⟨hg, hkey, ht, hP, hO, hK, hM, hmb, _, ho, hj⟩ := hs
@@ -36,7 +36,8 @@ theorem assign_pos {prog : Prog} {bt eb : BlockId}
   rw [hw]
   exact ⟨by simp [ValScalarTyped, CTy.unqual], hk _ hf st'⟩
 
-theorem tail_vc {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
+theorem tail_vc {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
+    (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
     {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
     (V : LkVars) (hD : V.Distinct bt) {m3 : Mem} {os : OSState} {n p1 o1 : Nat}
     {dc : BitVec IntKind.i32.bits} {r : RegEnv} {stk : Env} {mem : Mem} {os' : OSState}
@@ -46,7 +47,7 @@ theorem tail_vc {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
     (k : ContPost)
     (hk : ∀ dc' s', V.Next bt m3 os (V.bregs dc') n s' → k.onContinue s' ∧ k.normal s')
     (hk_ret : ∀ r m', V.RetOK m3 m' → k.onReturn (.int .i32 r) m' os) :
-    vcStmtListGen true prog strictPointerConfig specs.toContracts (lkBase bt eb) (.int .i32) k
+    vcStmtListGen true prog strictPointerConfig specs.toContracts baseEnv (.int .i32) k
       { regs := r, stack := stk, mem := mem, os := os' } tailAnn := by
   obtain ⟨rfl, rfl, rfl, hstk, hfr, o, j, mbv, hst, hdc⟩ := hmid
   have hrestart : ∀ m', MemUnchanged mem m' → dc = 0 →
@@ -66,7 +67,7 @@ theorem tail_vc {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
   by_cases he : j = V.KL
   · rw [decide_eq_true he]
     apply walk_branch_one
-    apply end_key hP hS V dc hstk hfr hst
+    apply end_key hP hno hS V dc hstk hfr hst
     · intro m' hm hz
       exact (hk dc _ (hrestart m' hm hz)).1
     · exact hk_ret
@@ -75,7 +76,7 @@ theorem tail_vc {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
     dsimp only
     rw [vcStmtListGen_cons_mk, if6Ann, vcStmtGen_ifStmt_none_mk]
     have hj : j < V.KL := by have := hst.2.2.2.2.2.2.2.2.2.2; omega
-    apply match_guard hP hS V dc true hst hj
+    apply match_guard hP hno hS V dc true hst hj
     · intro m1 hm
       apply walk_branch_one
       rw [vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_ifStmt_none_mk,
@@ -95,7 +96,7 @@ theorem tail_vc {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
       rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
       have st1 := hst.of_blocks (fun b _ => hm.2 b)
       have fr1 := Frame.of_memUnchanged V.cells hm
-      apply advance_call hP hS V dc hD st1 ho hj
+      apply advance_call hP hno hS V dc hD st1 ho hj
       intro m2 j2 mb2 fr2 st2
       dsimp only
       rw [vcStmtListGen_singleton_mk]

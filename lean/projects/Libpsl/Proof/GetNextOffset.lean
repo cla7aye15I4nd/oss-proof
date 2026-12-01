@@ -106,13 +106,13 @@ private def gnoReturn (m : Mem) (os : OSState) (args : List Val) : ContPost :=
     onContinue := fun _ => False
     onReturn := fun rv m' os' => os' = os ∧ gnoPost m args rv m' }
 
-private theorem gnoFinish {prog : Prog} {bt eb pB oB gb : BlockId} {g0 : Int64}
+private theorem gnoFinish {prog : Prog} {baseEnv : Env} {pB oB gb : BlockId} {g0 : Int64}
     {m : Mem} {os : OSState} {L p o : Nat} (step bytes : BitVec IntKind.u64.bits)
     (hsh : GNOShape m pB oB gb g0 L p o) (hpos : 0 < bytes.toNat) (hn : p + bytes.toNat ≤ L)
     (k : ContPost) (hret : ∀ r m', gnoPost m [.ptr pB 0, bp gb g0 L, .ptr oB 0] (.int .i32 r) m' →
       k.onReturn (.int .i32 r) m' os) :
     vcStmtListGen true prog strictPointerConfig (noSpecs prog).toContracts
-      [("multibyte_length_table", bt, tblTy), ("errno", eb, .int .i32)] (.int .i32) k
+      baseEnv (.int .i32) k
       {regs := [("step", .int .u64 step, .typedef "size_t" (.int .u64)),
         ("bytes_consumed", .int .u64 bytes, .typedef "size_t" (.int .u64)),
         ("offset", .ptr oB 0, u8p.ptr), ("end", bp gb g0 L, u8p), ("pos", .ptr pB 0, u8p.ptr)],
@@ -211,7 +211,7 @@ private def decodeBody : AnnStmt :=
   | .block (_ :: _ :: _ :: _ :: .switchStmt _ body :: _) => body
   | _ => .nop
 
-private theorem gnoDecode {prog : Prog} {bt eb pB oB gb : BlockId} {g0 : Int64}
+private theorem gnoDecode {prog : Prog} {baseEnv : Env} {pB oB gb : BlockId} {g0 : Int64}
     {m : Mem} {os : OSState} {L p : Nat} (hp3 : p + 3 ≤ L)
     (hg : Region m gb g0 L) (hcP : Cell m pB u8p (bp gb g0 p)) (iv : Int)
     (k : ContPost) (finish : ∀ step bytes : BitVec IntKind.u64.bits,
@@ -221,7 +221,7 @@ private theorem gnoDecode {prog : Prog} {bt eb pB oB gb : BlockId} {g0 : Int64}
           ("offset", .ptr oB 0, u8p.ptr), ("end", bp gb g0 L, u8p), ("pos", .ptr pB 0, u8p.ptr)],
          mem := m, os := os}) :
     vcSwitchCont true prog strictPointerConfig (noSpecs prog).toContracts
-      [("multibyte_length_table", bt, tblTy), ("errno", eb, .int .i32)] (.int .i32) k
+      baseEnv (.int .i32) k
       {regs := [("step", .undef, .typedef "size_t" (.int .u64)),
         ("bytes_consumed", .undef, .typedef "size_t" (.int .u64)),
         ("offset", .ptr oB 0, u8p.ptr), ("end", bp gb g0 L, u8p), ("pos", .ptr pB 0, u8p.ptr)],
@@ -347,11 +347,12 @@ theorem gno_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
   obtain ⟨hpo, hpg, hog, hg, hp, ho, hcp, hco⟩ := id hsh
   obtain ⟨blkP, hbP, hpermP, hinP, halP, hrdP⟩ := id hcp
   obtain ⟨blkO, hbO, hpermO, hinO, halO, hrdO⟩ := id hco
-  obtain ⟨eb, henv⟩ := hP.env
+  have hstat := hP.statics "GetNextOffset"
   dsimp only [lookupTU_fn_GetNextOffset, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
     fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
     List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
-  rw [henv]
+  rw [hstat]
+  simp only [List.nil_append]
   simp only [List.contains_nil, Bool.false_eq_true, ↓reduceIte]
   vc_unfold
   vc_unfold
@@ -409,9 +410,9 @@ theorem gno_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
   rw [hbv0]
   vc_unfold
   refine ⟨_, _, rfl, ?_⟩
-  apply gnoDecode (prog := prog) (bt := bt) (eb := eb) (oB := oB) hp3 hg hcp
+  apply gnoDecode (prog := prog) (baseEnv := prog.globalEnv) (oB := oB) hp3 hg hcp
   intro step bytes hpos hb
-  have hf := gnoFinish (prog := prog) (bt := bt) (eb := eb) (os := os) step bytes hsh
+  have hf := gnoFinish (prog := prog) (baseEnv := prog.globalEnv) (os := os) step bytes hsh
     hpos (by omega) (gnoReturn m os [.ptr pB 0, bp gb g0 L, .ptr oB 0]) (fun _ _ h => ⟨rfl, h⟩)
   exact hf
 
@@ -460,7 +461,8 @@ private theorem gnoPost_drop {bs : List BlockId} {m0 m after : Mem} {args : List
 def gnoSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
     CallSpec prog strictPointerConfig libcExt :=
   mkSpec (specs := noSpecs prog) lookupTU_fn_GetNextOffset _ gnoPre gnoPost gnoCells
-    (by rw [hP.fns]; rfl) (erase_annotateCStmt _ _)
+    (by rw [hP.fn_of_mem (by simp [lookupFunctionNames, lookupTU_fn_GetNextOffset])]; rfl)
+    (erase_annotateCStmt _ _)
     (fun p hp => by simp only [lookupTU_fn_GetNextOffset, List.mem_cons, List.not_mem_nil,
       or_false] at hp; rcases hp with rfl | rfl | rfl <;> rfl) (Or.inl rfl)
     (fun _ _ _ _ _ hle hblks hq => gnoPost_ext hle hblks hq)

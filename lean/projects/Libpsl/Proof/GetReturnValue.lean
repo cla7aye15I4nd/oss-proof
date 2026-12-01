@@ -40,11 +40,12 @@ theorem grv_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
       (fun m os args rv m' os' => os' = os ∧ grvPost m args rv m') := by
   intro m os args _ _ hpre
   obtain ⟨gb, g0, L, i, mb, rb, rfl, hg, hi, hmb, hrb⟩ := hpre
-  obtain ⟨eb, henv⟩ := hP.env
+  have hstat := hP.statics "GetReturnValue"
   dsimp only [lookupTU_fn_GetReturnValue, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
     fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
     List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
-  rw [henv]
+  rw [hstat]
+  simp only [List.nil_append]
   vc_unfold
   vc_unfold
   vc_unfold
@@ -138,7 +139,8 @@ def grvFootprint : List Val → List BlockId
 def grvSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
     CallSpec prog strictPointerConfig libcExt :=
   mkSpec (specs := noSpecs prog) lookupTU_fn_GetReturnValue _ grvPre grvPost grvFootprint
-    (by rw [hP.fns]; rfl) (erase_annotateCStmt _ _)
+    (by rw [hP.fn_of_mem (by change "GetReturnValue" ∈ lookupFunctionNames; simp [lookupFunctionNames])]; rfl)
+    (erase_annotateCStmt _ _)
     (fun p hp => by simp only [lookupTU_fn_GetReturnValue, List.mem_cons, List.not_mem_nil,
       or_false] at hp; rcases hp with rfl | rfl | rfl | rfl <;> rfl) (Or.inl rfl)
     (fun _ _ _ _ _ hle hblks hq => grvPost_ext hle hblks hq)

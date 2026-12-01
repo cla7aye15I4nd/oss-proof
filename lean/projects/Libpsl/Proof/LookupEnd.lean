@@ -11,14 +11,15 @@ def endKeyBlock : AnnStmt :=
     .ifStmt grvCall (.returnStmt (some (.var "return_value"))) none,
     .ifStmt (.var "did_consume") (.returnStmt (some negOne)) none, .continueStmt]
 
-theorem end_key {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
+theorem end_key {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
+    (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
     {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) {m0 m : Mem} {os : OSState} {p o j : Nat} {mb : Val}
     (hsk : V.Stacked m) (hf0 : Frame m0 m V.cells) (st : V.State bt m p o j mb) (k : ContPost)
     (hcontinue : ∀ m', MemUnchanged m m' → dc = 0 →
       k.onContinue {regs := V.bregs dc, stack := V.stk, mem := m', os := os})
     (hret : ∀ r m', V.RetOK m0 m' → k.onReturn (.int .i32 r) m' os) :
-    vcStmtGen true prog strictPointerConfig specs.toContracts (lkBase bt eb) (.int .i32) k
+    vcStmtGen true prog strictPointerConfig specs.toContracts baseEnv (.int .i32) k
       {regs := V.bregs dc, stack := V.stk, mem := m, os := os} endKeyBlock := by
   rw [endKeyBlock, vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk, vcStmtGen_stackDecl_mk]
   vc_unfold
@@ -40,7 +41,7 @@ theorem end_key {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
       exact ⟨by decide, Nat.le_refl 4⟩
     · rw [isAligned_iff]
       exact ⟨by decide, by decide, hba⟩
-  apply grv_call hP hS V dc st1 hc
+  apply grv_call hP hno hS V dc st1 hc
   intro rv m2 hp
   obtain ⟨r, rfl, hq⟩ := hp
   obtain ⟨hf, hcell, hval⟩ := hq _ _ _ _ rfl

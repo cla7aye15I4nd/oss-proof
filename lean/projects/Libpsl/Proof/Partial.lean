@@ -23,6 +23,8 @@ import Libpsl.Proof.Psl.Ascii
 import Libpsl.Proof.Psl.Counters
 import Libpsl.Proof.Psl.CheckVersion
 import Libpsl.Proof.Psl.LookupScan
+import Libpsl.Proof.Psl.MetadataApi
+import Libpsl.Proof.Psl.ApiView
 import Libpsl.Proof.Psl.BuiltinApi
 import Libpsl.Proof.Psl.VersionApi
 import Libpsl.Proof.Queries.PublicNull
@@ -30,7 +32,7 @@ import Libpsl.Proof.Queries.VectorGet
 import Libpsl.Proof.StepperBody
 import Libpsl.Proof.Loader.NullPath
 import Libpsl.Proof.Loader.Slots
-import Libpsl.Proof.Loader.Duplicate
+import Libpsl.Proof.Loader.DuplicateArm
 import Libpsl.Proof.Loader.LoopAnnotation
 import Libpsl.Proof.Loader.Dafsa
 

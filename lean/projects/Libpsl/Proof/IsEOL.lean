@@ -17,11 +17,12 @@ theorem isEOL_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
       (fun m os _ rv m' os' => os' = os ∧ (MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) := by
   intro m os args _ _ hpre
   obtain ⟨gb, g0, L, i, hg, hi, rfl⟩ := hpre
-  obtain ⟨eb, henv⟩ := hP.env
+  have hstat := hP.statics "IsEOL"
   dsimp only [lookupTU_fn_IsEOL, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
     fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
     List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
-  rw [henv]
+  rw [hstat]
+  simp only [List.nil_append]
   vc_unfold
   vc_unfold
   vc_unfold
@@ -52,7 +53,8 @@ theorem isEOL_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
 def isEOLSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
     CallSpec prog strictPointerConfig libcExt :=
   mkPureSpec lookupTU_fn_IsEOL _ isEOLPre (fun _ rv => ∃ r, rv = .int .i32 r)
-    (by rw [hP.fns]; rfl) (erase_annotateCStmt _ _)
+    (by rw [hP.fn_of_mem (by change "IsEOL" ∈ lookupFunctionNames; simp [lookupFunctionNames])]; rfl)
+    (erase_annotateCStmt _ _)
     (fun p hp => by simp only [lookupTU_fn_IsEOL, List.mem_cons, List.not_mem_nil,
       or_false] at hp; rcases hp with rfl | rfl <;> rfl) rfl
     (fun _ _ _ _ hslot ⟨gb, g0, L, i, hg, hi, h⟩ => ⟨gb, g0, L, i, Region.of_slot hslot hg, hi, h⟩)

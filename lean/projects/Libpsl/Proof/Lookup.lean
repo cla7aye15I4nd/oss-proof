@@ -1,5 +1,6 @@
 import Libpsl.Proof.LookupBody
 import Libpsl.Proof.Init
+import Libpsl.Proof.LinkedLookup
 import VCGen.ParamSpill
 
 /-! Safety, termination and frame preservation of the lookup driver. -/
@@ -17,7 +18,8 @@ def lkPre (tags : TypeEnv) (bt : BlockId) (m : Mem) (os : OSState) (args : List 
 /-- Call postcondition with the model's allocation frontier preserved monotonically. -/
 def lkCallPost (tags : TypeEnv) (m : Mem) (os : OSState) (args : List Val)
     (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
-  vcPost tags LookupStringInFixedSet_contract m os args rv m' os' ∧ m.nextBlock ≤ m'.nextBlock
+  os' = os ∧ vcPost tags LookupStringInFixedSet_contract m os args rv m' os' ∧
+    m.nextBlock ≤ m'.nextBlock
 
 set_option pp.maxSteps 1900 in
 theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
@@ -41,14 +43,15 @@ theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
     rcases hv with rfl | ⟨_, _, rfl⟩ <;> rfl
   have graphDefined : g ≠ .undef := by rcases hgtyped with rfl | ⟨_, _, rfl⟩ <;> intro h <;> cases h
   have keyDefined : k ≠ .undef := by rcases hktyped with rfl | ⟨_, _, rfl⟩ <;> intro h <;> cases h
-  obtain ⟨eb, henv⟩ := hP.env
+  obtain ⟨eb, hErrno⟩ := hP.errno
+  have hStats := hP.statics "LookupStringInFixedSet"
   dsimp only [lookupTU_fn_LookupStringInFixedSet, fnEntryState, fnEntryPost, List.length_cons,
     List.length_nil, List.take_succ_cons, List.take_zero, List.zip, List.zipWith, List.reverse,
     List.reverseAux, List.map] at hlk ⊢
   simp only [RegEnv.lookup_cons, string_beq_eq_decide, String.reduceEq, decide_false, decide_true,
     Bool.false_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hlk
   obtain ⟨rfl, rfl⟩ := hlk
-  rw [henv]
+  rw [hStats]
   have hfilt : List.filter (fun r : String × Val × CTy => r.fst != "key")
       [("key_length", Val.int IntKind.u64 NK, sizeT), ("key", k, i8p),
         ("length", Val.int IntKind.u64 NL, sizeT), ("graph", g, u8p)] =
@@ -147,8 +150,8 @@ theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
       _ = m3.nextBlock := hnb3.symm
   have early (r : BitVec 32) : lkCallPost prog.tags m os
       [g,.int .u64 NL,k,.int .u64 NK] (.int .i32 r) (m3.freeStack [mB,oB,pB,kB]) os :=
-    ⟨⟨rfl, (FramePreserved.refl m _).of_blocks_eq released⟩,
-      by simpa [Mem.freeStack] using hnextM3⟩
+    ⟨rfl, ⟨⟨rfl, (FramePreserved.refl m _).of_blocks_eq released⟩,
+      by simpa [Mem.freeStack] using hnextM3⟩⟩
   refine ⟨graphDefined, ?_⟩
   rcases hgtyped with rfl | ⟨gb,g0,rfl⟩
   · vc_unfold
@@ -253,17 +256,25 @@ theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
           lkCallPost prog.tags m os
             [Val.ptr gb g0, Val.int IntKind.u64 NL, Val.ptr kb k0, Val.int IntKind.u64 NK] (.int .i32 r) m' os := by
         intro r m' hret
-        refine ⟨⟨rfl, fun b hb _ => ?_, fun b blk hb hb' _ => ?_⟩, ?_⟩
+        change m3.nextBlock ≤ m'.nextBlock ∧
+          (∀ b, b ∉ V.cells → (m3.blocks b).isSome → m'.blocks b = m3.blocks b) ∧
+          (∀ b, b ∈ V.cells ∨ m3.blocks b = none → m'.blocks b = none) at hret
+        rcases hret with ⟨hnext, ⟨hframe, hgone⟩⟩
+        refine ⟨rfl, ⟨⟨rfl, fun b hb _ => ?_, fun b blk hb hb' _ => ?_⟩, ?_⟩⟩
         · have hbc : b ∉ V.cells := fun hc => by rw [hfresh b hc] at hb; cases hb
-          rw [hret.2.1 b hbc (by rw [hm3 b hbc]; exact hb), hm3 b hbc]
-        · have : m'.blocks b = none := hret.2.2 b (by
+          rw [hframe b hbc (by rw [hm3 b hbc]; exact hb), hm3 b hbc]
+        · have : m'.blocks b = none := hgone b (by
             by_cases hc : b ∈ V.cells
             · exact Or.inl hc
             · exact Or.inr (by rw [hm3 b hc]; exact hb))
           rw [this] at hb'; cases hb'
-        · exact Nat.le_trans hnextM3 hret.1
-      refine outer_loop (eb := eb) hP hS (body_valid hP hS) V hD hstk3 hst _ (fun s' hr hs ho hstk' hfr => ?_)
-        (fun r m' hret => hpost r m' hret)
+        · exact Nat.le_trans hnextM3 hnext
+      refine outer_loop (baseEnv := prog.globalEnv) hP
+        (fun name hname => hP.noFunctionShadow name hname) hS
+        (body_valid (baseEnv := prog.globalEnv) hP
+          (fun name hname => hP.noFunctionShadow name hname) hS) V hD hstk3 hst _
+        (fun s' hr hs ho hstk' hfr => ?_)
+        (fun r m' hret => by simpa [fnEntryPost] using hpost r m' hret)
       rcases s' with ⟨r', st', mem', os'⟩
       dsimp only at hr hs ho hstk' hfr
       subst hr hs ho
@@ -276,6 +287,22 @@ theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
         apply hstk'
         simp only [LkVars.cells, V, List.mem_cons, List.not_mem_nil, or_false]
         rcases hc with h | h | h | h <;> simp [h]
+
+/-- The lookup body VC and its callees are available in the actual fully linked program.
+The initialized table readiness comes from `linkedProgFacts_of_init`; helper contracts are
+constructed from the same generalized facts, so callers can use this result at the real linked
+`lookup_suffix` call. -/
+theorem lookup_vcFnSpill_allFiles {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (hi : initProg Libpsl.allFiles globBase staticBase strBase errnoBase =
+      some (prog, gEnv, m0, os0)) :
+    ∃ bt, ∃ specs : SpecEnv prog strictPointerConfig libcExt,
+      LkSpecs specs bt ∧
+        vcFnSpill prog strictPointerConfig specs lookupTU_fn_LookupStringInFixedSet "key"
+          (lookupAnn bt) (lkPre prog.tags bt) (lkCallPost prog.tags) := by
+  obtain ⟨bt, hP, _hready⟩ := linkedProgFacts_of_init hi
+  obtain ⟨specs, hS⟩ := lookup_callees hP
+  exact ⟨bt, specs, hS, lookup_vcFnSpill hP hS⟩
 
 /-- The lookup satisfies its public contract in the initialized library. -/
 theorem lookup_safe {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
@@ -292,16 +319,24 @@ theorem lookup_safe {globBase staticBase strBase : Nat → UInt64} {errnoBase : 
     simp only [fn, lookupTU_fn_LookupStringInFixedSet, List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with rfl | rfl | rfl | rfl <;> rfl
   have hvt := paramsScalarTyped_of_valHasCTy hs htypes.2
-  have hfn : prog.fns fn.name = some fn := by rw [hP.fns]; rfl
-  have hproto : prog.fnProtos fn.name = some (fn.retTy, fn.params.map (·.ty), false) := by rw [hP.protos]; rfl
+  have hfnname : fn.name ∈ lookupFunctionNames := by
+    change "LookupStringInFixedSet" ∈ lookupFunctionNames
+    decide
+  have hfn : prog.fns fn.name = some fn := by
+    rw [hP.fn_of_mem hfnname]
+    rfl
+  have hprotoname : fn.name ∈ lookupFunctionNames := hfnname
+  have hproto : prog.fnProtos fn.name = some (fn.retTy, fn.params.map (·.ty), false) := by
+    rw [hP.proto_of_mem hprotoname]
+    rfl
   have hw := WPTerm.callState_of_vcFnSpill (specs := specs) hfn hproto rfl (lookupAnn_erase bt)
     hs (by decide) (x := "key") (by decide)
     (Or.inr ⟨rfl, fun _ _ args' rv m' _ h => ?_⟩)
     (fun _ _ _ _ _ _ _ hle he hp =>
-      ⟨⟨hp.1.1, hp.1.2.of_blocks_eq he⟩, Nat.le_trans hp.2 hle⟩)
+      ⟨hp.1, ⟨⟨hp.2.1.1, hp.2.1.2.of_blocks_eq he⟩, Nat.le_trans hp.2.2 hle⟩⟩)
     (lookup_vcFnSpill hP hS) htypes.1 hvt ⟨hpre, ready⟩ hcall
-  · exact ⟨hw.safe, hw.terminatesSafely, fun _ _ _ hstar => (hw.post hstar).1⟩
-  · have ht := h.1.1
+  · exact ⟨hw.safe, hw.terminatesSafely, fun _ _ _ hstar => (hw.post hstar).2.1⟩
+  · have ht := h.2.1.1
     simp only [LookupStringInFixedSet_contract] at ht
     split at ht
     · split at ht

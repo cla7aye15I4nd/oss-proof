@@ -13,25 +13,27 @@ private theorem measure_offset {L p o q u : Nat} (h : o < u) (hu : u ≤ L) :
   omega
 
 /-- Conditions on one pass through the outer body. Both fallthrough and continue restart the loop. -/
-def BodyValid (prog : Prog) (specs : SpecEnv prog strictPointerConfig libcExt) (bt eb : BlockId) : Prop :=
+def BodyValid (prog : Prog) (specs : SpecEnv prog strictPointerConfig libcExt) (bt : BlockId)
+    (baseEnv : Env) : Prop :=
   ∀ (V : LkVars) (m0 m : Mem) (os : OSState) (p o j n : Nat) (mb : Val) (k : ContPost),
     V.Distinct bt → V.Stacked m → Frame m0 m V.cells → V.State bt m p o j mb →
     (V.L - o) * (V.L + 1) + (V.L - p) < n →
     (∀ o2, o < o2 → o2 ≤ V.L → (V.L - o2) * (V.L + 1) + (V.L - o2) < n) →
     (∀ s, V.Next bt m0 os V.regs n s → k.onContinue s ∧ k.normal s) →
     (∀ r m', V.RetOK m0 m' → k.onReturn (.int .i32 r) m' os) →
-    vcStmtGen true prog strictPointerConfig specs.toContracts (lkBase bt eb) (.int .i32) k
+    vcStmtGen true prog strictPointerConfig specs.toContracts baseEnv (.int .i32) k
       {regs := V.regs, stack := V.stk, mem := m, os := os} (bodyAnn bt)
 
-theorem outer_loop {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
+theorem outer_loop {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
+    (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
     {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
-    (hbody : BodyValid prog specs bt eb)
+    (hbody : BodyValid prog specs bt baseEnv)
     (V : LkVars) (hD : V.Distinct bt) {m3 : Mem} {os : OSState} (hstk : V.Stacked m3)
     (hst : V.State bt m3 0 0 0 .null) (k : ContPost)
     (hk_norm : ∀ s' : SymState, s'.regs = V.regs → s'.stack = V.stk → s'.os = os → V.Stacked s'.mem →
       Frame m3 s'.mem V.cells → k.normal s')
     (hk_ret : ∀ r m', V.RetOK m3 m' → k.onReturn (.int .i32 r) m' os) :
-    vcStmtGen true prog strictPointerConfig specs.toContracts (lkBase bt eb) (.int .i32) k
+    vcStmtGen true prog strictPointerConfig specs.toContracts baseEnv (.int .i32) k
       {regs := V.regs, stack := V.stk, mem := m3, os := os} (outerLoopAnn bt) := by
   rw [outerLoopAnn, vcStmtGen_whileLoop_mk]
   refine ⟨⟨rfl, rfl, rfl, rfl, V, 0, 0, 0, .null, rfl, rfl, hD, hstk, Frame.refl _ _, hst⟩, ?_⟩
@@ -40,7 +42,7 @@ theorem outer_loop {prog : Prog} {bt eb : BlockId} (hP : ProgFacts prog bt)
   subst regs stk os' n
   have he : V = W := LkVars.eq_of_layout hr hs hst.2.1 hstate.2.1
   subst W
-  apply gno_call hP hS V (hstate.gnoShape hd)
+  apply gno_call hP hno hS V (hstate.gnoShape hd)
   intro rv m' hpost
   obtain ⟨hm, r, p', o', rfl, hoo, hpp, hstate'⟩ := hstate.after_gno hd hpost
   have hm' := hf.trans hm

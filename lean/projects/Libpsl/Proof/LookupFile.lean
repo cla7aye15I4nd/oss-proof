@@ -88,10 +88,9 @@ theorem lookup_safe_after_actions {globBase staticBase strBase : Nat → UInt64}
 theorem lookup_safety : Goal.lookup_safety := by
   intro globBase staticBase strBase errnoBase prog gEnv m0 os0 hi
   obtain ⟨b, blk, facts, hb, hk, hp, _⟩ := libpsl_init hi
-  obtain ⟨eb, he⟩ := facts.env
   refine ⟨lookup_contract_safe hi, b, blk, ?_, hb, hk, hp, ?_⟩
-  · rw [he]
-    rfl
+  · rw [facts.statics "GetMultibyteLength"]
+    exact facts.table
   · intro m actions
     have kept := lookup_globals_after_actions hi actions
     exact ⟨kept b blk hb hk hp, fun _ hc => lookup_safe_after_actions hi actions hc⟩

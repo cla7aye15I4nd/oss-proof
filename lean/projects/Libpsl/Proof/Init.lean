@@ -190,9 +190,20 @@ theorem libpsl_init {globBase staticBase strBase : Nat → UInt64} {errnoBase : 
           simp only [initProg.initGlobs, Option.some.injEq, Prod.mk.injEq] at hgl
           obtain ⟨rfl, rfl, rfl⟩ := hgl
           obtain ⟨rfl, blk, hb, hk, hp, hr⟩ := allocVarInit_table hal
-          refine ⟨bt, blk, ⟨fun _ => rfl, fun _ => rfl, rfl, eBid, fun s => ?_⟩, hb, hk, hp, hr⟩
-          change (List.lookup s fnStat).getD [] ++ _ = _
-          rw [lookup_getD_nil hnil, List.nil_append]
+          refine ⟨bt, blk, ⟨fun _ _ => rfl, fun _ _ => rfl, ?_, ?_, ?_, ?_, ?_⟩,
+            hb, hk, hp, hr⟩
+          · intro name hname
+            rw [enumConst?_eq_eval]
+            rfl
+          · intro name
+            change (List.lookup name fnStat).getD [] = []
+            exact lookup_getD_nil hnil
+          · simp [List.lookup]
+          · exact ⟨eBid, by simp [List.lookup]⟩
+          · intro name hname
+            simp only [lookupFunctionNames, List.mem_cons, List.not_mem_nil, or_false] at hname
+            rcases hname with h0 | h1 | h2 | h3 | h4 | h5 | h6 | h7 | h8 | h9
+            all_goals subst name <;> simp [List.lookup]
 
 end Init
 

@@ -21,12 +21,13 @@ theorem imu_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
       (fun m os _ rv m' os' => os' = os ∧ (MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) := by
   intro m os args _ _ hpre
   obtain ⟨htab, c, kb, k0, KL, j, mb, rfl, hk, hj, hmb⟩ := hpre
-  obtain ⟨eb, henv⟩ := hP.env
+  have hstat := hP.statics "IsMatchUnchecked"
   obtain ⟨sp, hsp, hsym, hpty, hrty, hva, hpre_eq, hpost_eq⟩ := hspec
   dsimp only [lookupTU_fn_IsMatchUnchecked, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
     fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
     List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
-  rw [henv]
+  rw [hstat]
+  simp only [List.nil_append]
   vc_unfold
   vc_unfold
   vc_unfold
@@ -35,12 +36,14 @@ theorem imu_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
   refine ⟨hmbu, ?_⟩
   rcases hmb with rfl | ⟨b, o, rfl⟩
   · vc_unfold
-    have hen := hP.enumConst_none "GetMultibyteLength"
+    have hen := hP.enum_none_of_mem (by simp [lookupFunctionNames] : "GetMultibyteLength" ∈ lookupFunctionNames)
+    have hno := hP.noFunctionShadow "GetMultibyteLength"
+      (by simp [lookupFunctionNames] : "GetMultibyteLength" ∈ lookupFunctionNames)
     have hpr : prog.fnProtos "GetMultibyteLength" =
         some (lookupTU_fn_GetMultibyteLength.retTy,
           lookupTU_fn_GetMultibyteLength.params.map (·.ty), false) := by
-      rw [hP.protos]; rfl
-    simp only [hen, hpr, hsp, Option.map_some]
+      rw [hP.proto_of_mem (by simp [lookupFunctionNames] : "GetMultibyteLength" ∈ lookupFunctionNames)]; rfl
+    simp only [hen, hpr, hsp, hno, Option.map_some]
     refine ⟨hsym, by rw [hrty], by rw [hpty], by rw [hva]; rfl, ?_⟩
     simp only [bp]
     vc_unfold
@@ -96,7 +99,8 @@ def imuSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
     CallSpec prog strictPointerConfig libcExt :=
   mkPureSpec (specs := specs) lookupTU_fn_IsMatchUnchecked _ (imuPre bt)
     (fun _ rv => ∃ r, rv = .int .i32 r)
-    (by rw [hP.fns]; rfl) (erase_annotateCStmt _ _)
+    (by rw [hP.fn_of_mem (by change "IsMatchUnchecked" ∈ lookupFunctionNames; simp [lookupFunctionNames])]; rfl)
+    (erase_annotateCStmt _ _)
     (fun p hp => by simp only [lookupTU_fn_IsMatchUnchecked, List.mem_cons, List.not_mem_nil,
       or_false] at hp; rcases hp with rfl | rfl | rfl <;> rfl) rfl
     (fun _ _ _ _ hslot ⟨ht, c, kb, k0, KL, j, mb, h1, hk, hj, hmb⟩ =>
