@@ -69,13 +69,13 @@ when its public contracts hold for the entire translated library.
 | brotli | HTTP content coding | 7 files translated. Default allocation, release, the decoder initialization check and the literal-context table bounds are proved | `c/dec/bit_reader.c` | Input bounds, reader state and rollback |
 | curl | URL transfers: the tool and libcurl | not started | `lib/curlx/nonblock.c` (one function, `fcntl`) | nothing new expected |
 | krb5 | GSSAPI, Kerberos | not started | `src/util/et/et_name.c` | to be checked |
-| libidn2 | internationalised domain names | not started | `lib/free.c`, then `lib/bidi.c` | `bidi.c`: `_Bool` (feature 11) |
+| libidn2 | internationalised domain names | `lib/free.c` proved (1/13 library files, v2.3.8) | `lib/bidi.c` next | `bidi.c`: `_Bool` (feature 11) |
 | libpsl | public suffix list | 2 translation units (62 function bodies) translated and byte-identical under pinned Clang 18 and CompCert; lookup-unit proof partial | `src/lookup_string_in_fixed_set.c` | no new framework feature for the current lookup proof |
-| libssh2 | SCP, SFTP | not started | `src/version.c` | to be checked |
+| libssh2 | SCP, SFTP | `src/version.c` proved (1/30 static-library files, OpenSSL v1.11.2_DEV) | `src/global.c` next | to be checked |
 | libunistring | Unicode string processing and normalization used by libidn2 | One maintained file (`lib/unistr/u32-check.c`), with `u32_check` proved. Batch object checks also cover UTF-8/16 validation and UTF-8 normalization | `lib/unistr/u8-check.c` next | Promote UTF-8/UTF-16 validation units and prove their byte-decoding loops |
-| nghttp2 | HTTP/2 | not started | `lib/nghttp2_version.c` | to be checked |
+| nghttp2 | HTTP/2 | `lib/nghttp2_version.c` proved (1/26 static-library files, v1.71.90) | `lib/nghttp2_alpn.c` next | to be checked |
 | nghttp3 | HTTP/3 | `lib/nghttp3_version.c` proved (1/32 static-library files, scalar v1.19.0) | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
-| ngtcp2 | QUIC | not started | `lib/ngtcp2_version.c` | to be checked |
+| ngtcp2 | QUIC | `lib/ngtcp2_version.c` proved (1/46 static-library files, v1.26.90) | `lib/ngtcp2_str.c` next | to be checked |
 | OpenLDAP | LDAP | not started | `libraries/libldap/threads.c` | to be checked |
 | OpenSSL | TLS and cryptography, C and assembly | not started | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
 | rtmpdump | RTMP | not started | `librtmp/log.c` | bit-fields, stdio in the libc model (feature 11) |

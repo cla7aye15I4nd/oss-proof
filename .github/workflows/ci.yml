@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Brotli, Example, Libpsl, Libunistring, Nghttp3, Zlib, Zstd]
+        project: [Brotli, Example, Libidn2, Libpsl, Libssh2, Libunistring, Nghttp2, Nghttp3, Ngtcp2, Zlib, Zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Brotli, Example, Libpsl, Libunistring, Nghttp3, Zlib, Zstd]
+        project: [Brotli, Example, Libidn2, Libpsl, Libssh2, Libunistring, Nghttp2, Nghttp3, Ngtcp2, Zlib, Zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -124,6 +124,9 @@ jobs:
       - name: Install the libpsl build dependencies
         if: matrix.project == 'Libpsl'
         run: sudo apt-get install -y meson ninja-build pkg-config
+      - name: Install libssh2 build dependencies
+        if: matrix.project == 'Libssh2'
+        run: sudo apt-get install -y libssl-dev
       - name: Compare the project's objects with its upstream's
         if: matrix.project != 'Zlib' && matrix.project != 'Libpsl'
         run: make binary-equal P=${{ matrix.project }} MODE=pinned

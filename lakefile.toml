@@ -25,7 +25,15 @@ name = "Example"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Libidn2"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Libpsl"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Libssh2"
 srcDir = "projects"
 
 [[lean_lib]]
@@ -37,7 +45,15 @@ name = "Brotli"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Nghttp2"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Nghttp3"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Ngtcp2"
 srcDir = "projects"
 
 [[lean_lib]]
@@ -55,8 +71,18 @@ root = "Example.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
+name = "libidn2"
+root = "Libidn2.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
 name = "libpsl"
 root = "Libpsl.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "libssh2"
+root = "Libssh2.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -70,8 +96,18 @@ root = "Brotli.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
+name = "nghttp2"
+root = "Nghttp2.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
 name = "nghttp3"
 root = "Nghttp3.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "ngtcp2"
+root = "Ngtcp2.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -138,7 +174,7 @@ files = []
 [upstream.libidn2]
 url = "https://gitlab.com/libidn/libidn2.git"
 commit = "66cd602a365296d567ee85dbdf59c1d7ef8135c6"
-files = []
+files = ["lib/free.c"]
 
 [upstream.libunistring]
 url = "https://https.git.savannah.gnu.org/git/libunistring.git"
@@ -149,17 +185,17 @@ files = ["lib/unistr/u32-check.c"]
 [upstream.libssh2]
 url = "https://github.com/libssh2/libssh2.git"
 commit = "dd1546700d0ed8ff7138bc1ccc288286fb3ab2b4"
-files = []
+files = ["src/version.c"]
 
 [upstream.nghttp2]
 url = "https://github.com/nghttp2/nghttp2.git"
 commit = "6a109f85ea04c5e1464307ac3be207b4372669f4"
-files = []
+files = ["lib/nghttp2_version.c"]
 
 [upstream.ngtcp2]
 url = "https://github.com/ngtcp2/ngtcp2.git"
 commit = "4f7affe5723648a7ab75dff0e4683e06a83f8460"
-files = []
+files = ["lib/ngtcp2_version.c"]
 
 [upstream.openldap]
 url = "https://git.openldap.org/openldap/openldap.git"

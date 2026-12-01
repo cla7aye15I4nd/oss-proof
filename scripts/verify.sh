@@ -234,6 +234,57 @@ run_libunistring_binary() {
 
 # Compare the covered objects in the upstream static-library build. Both compilations use
 # the same generated headers, CMake target, compiler flags, and source and output paths.
+run_binary_nghttp2() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported nghttp2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream nghttp2)
+  work=$(mktemp -d "$BUILD/nghttp2-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe nghttp2 emit "$work/lean"
+  run_lean_exe nghttp2 emit-abi-check "$work/abi"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \
+    -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_TESTING=OFF
+  $cc_cmd $target_flags -std=c11 -DNGHTTP2_STATICLIB -I"$work/src/lib/includes" \
+    -I"$work/cmake/lib/includes" -fsyntax-only "$work/abi/layout.c"
+
+  files=$(toml_list upstream.nghttp2 files)
+  [ -n "$files" ] || { echo "No nghttp2 translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target nghttp2_static
+  count=0
+  while IFS= read -r file; do
+    obj="lib/CMakeFiles/nghttp2_static.dir/${file#lib/}.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/cmake/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target nghttp2_static
+  while IFS= read -r file; do
+    cmp "$work/reference/$file.o" "$work/cmake/lib/CMakeFiles/nghttp2_static.dir/${file#lib/}.o"
+  done <<EOF
+$files
+EOF
+  echo "[nghttp2] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream static-library build. Both compilations use
+# the same generated headers, CMake target, compiler flags, and source and output paths.
 run_binary_nghttp3() {
   cc_cmd=${CC:-$(default_clang)}
   case "${1:-}" in
@@ -282,6 +333,156 @@ EOF
 $files
 EOF
   echo "[nghttp3] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream static-library build. Both compilations use
+# the same generated headers, CMake target, compiler flags, and source and output paths.
+run_binary_ngtcp2() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported ngtcp2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream ngtcp2)
+  work=$(mktemp -d "$BUILD/ngtcp2-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe ngtcp2 emit "$work/lean"
+  run_lean_exe ngtcp2 emit-abi-check "$work/abi"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \
+    -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON -DENABLE_OPENSSL=OFF -DBUILD_TESTING=OFF
+  $cc_cmd $target_flags -std=c11 -DNGTCP2_STATICLIB -I"$work/src/lib/includes" \
+    -I"$work/cmake/lib/includes" -fsyntax-only "$work/abi/layout.c"
+
+  files=$(toml_list upstream.ngtcp2 files)
+  [ -n "$files" ] || { echo "No ngtcp2 translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target ngtcp2_static
+  count=0
+  while IFS= read -r file; do
+    obj="lib/CMakeFiles/ngtcp2_static.dir/${file#lib/}.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/cmake/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target ngtcp2_static
+  while IFS= read -r file; do
+    cmp "$work/reference/$file.o" "$work/cmake/lib/CMakeFiles/ngtcp2_static.dir/${file#lib/}.o"
+  done <<EOF
+$files
+EOF
+  echo "[ngtcp2] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream libssh2 static-library build.
+run_binary_libssh2() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported libssh2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream libssh2)
+  work=$(mktemp -d "$BUILD/libssh2-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe libssh2 emit "$work/lean"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags -DLIBSSH2_NO_MLKEM" \
+    -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF \
+    -DENABLE_ZLIB_COMPRESSION=OFF -DENABLE_DEBUG_LOGGING=OFF -DCRYPTO_BACKEND=OpenSSL
+
+  files=$(toml_list upstream.libssh2 files)
+  [ -n "$files" ] || { echo "No libssh2 translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target libssh2_static
+  count=0
+  while IFS= read -r file; do
+    obj="src/CMakeFiles/libssh2_static.dir/${file#src/}.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/cmake/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target libssh2_static
+  while IFS= read -r file; do
+    cmp "$work/reference/$file.o" "$work/cmake/src/CMakeFiles/libssh2_static.dir/${file#src/}.o"
+  done <<EOF
+$files
+EOF
+  echo "[libssh2] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects of libidn2 against the upstream sources using the
+# library's visibility flags and generated idn2.h header.
+run_binary_libidn2() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported libidn2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream libidn2)
+  work=$(mktemp -d "$BUILD/libidn2-XXXXXX")
+  mkdir -p "$work/src" "$work/inc" "$work/reference" "$work/out"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe libidn2 emit "$work/lean"
+  printf '#define HAVE_VISIBILITY 1\n' > "$work/inc/config.h"
+  ver=$(tr -d '\r\n' < "$work/src/.prev-version")
+  maj=$(printf '%s' "$ver" | cut -d. -f1)
+  min=$(printf '%s' "$ver" | cut -d. -f2)
+  pat=$(printf '%s' "$ver" | cut -d. -f3)
+  num=$(printf '0x%02x%02x%04x' "$maj" "$min" "$pat")
+  sed -e "s/@VERSION@/$ver/g" -e "s/@NUMBER_VERSION@/$num/g" \
+    -e "s/@MAJOR_VERSION@/$maj/g" -e "s/@MINOR_VERSION@/$min/g" \
+    -e "s/@PATCH_VERSION@/$pat/g" \
+    "$work/src/lib/idn2.h.in" > "$work/inc/idn2.h"
+
+  files=$(toml_list upstream.libidn2 files)
+  [ -n "$files" ] || { echo "No libidn2 translation units selected" >&2; exit 1; }
+  cflags="$target_flags -O2 -DIDN2_BUILDING -fvisibility=hidden -Wall -Wextra -Werror -I$work/inc -I$work/src/lib"
+  count=0
+  while IFS= read -r file; do
+    obj=$(printf '%s' "$file" | tr '/' '_')
+    obj="${obj%.c}.o"
+    (cd "$work/src" && $cc_cmd $cflags -c "$file" -o "$work/reference/$obj")
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src" && $cc_cmd $cflags -c "$file" -o "$work/out/$obj")
+    cmp "$work/reference/$obj" "$work/out/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[libidn2] $count/$count covered library objects byte-identical"
 }
 
 # The native Meson target supplies the configuration, generated suffix table and member order.
@@ -399,7 +600,11 @@ run_binary() {
     case "${2:-}" in
       brotli|zstd) shift; run_compression_binary "$@"; return ;;
       libunistring) run_libunistring_binary; return ;;
+      libidn2) shift 2; run_binary_libidn2 "$@"; return ;;
+      libssh2) shift 2; run_binary_libssh2 "$@"; return ;;
+      nghttp2) shift 2; run_binary_nghttp2 "$@"; return ;;
       nghttp3) shift 2; run_binary_nghttp3 "$@"; return ;;
+      ngtcp2) shift 2; run_binary_ngtcp2 "$@"; return ;;
     esac
   fi
   project=zlib
