@@ -45,6 +45,10 @@ name = "Nghttp3"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Ngtcp2"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Zstd"
 srcDir = "projects"
 
@@ -81,6 +85,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "nghttp3"
 root = "Nghttp3.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "ngtcp2"
+root = "Ngtcp2.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -168,7 +177,7 @@ files = ["lib/nghttp2_version.c"]
 [upstream.ngtcp2]
 url = "https://github.com/ngtcp2/ngtcp2.git"
 commit = "4f7affe5723648a7ab75dff0e4683e06a83f8460"
-files = []
+files = ["lib/ngtcp2_version.c"]
 
 [upstream.openldap]
 url = "https://git.openldap.org/openldap/openldap.git"
