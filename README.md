@@ -35,7 +35,7 @@ For zlib, `make binary-equal P=Zlib MODE=pinned` also checks each client object 
 
 Lean checks lookup of each client function in its translation unit. For each MiniZip executable, it also checks that the client and libz functions resolve together. It proves safe initialization of the embedded reader and writer streams, and safe execution of the internal output flush after successful writer initialization.
 
-Whole-program proofs remain open. MiniZip reads and writes archive data through stdio. The MiniZip writer uses `setjmp` and `longjmp` for allocation failure, and puff uses them when it runs out of input. Those calls need execution rules in the model. On x86-64 Linux, `make check P=Zlib` also runs the translated command-line examples against the emitted library, including `gzappend` on a gzip member whose last block ends mid-byte.
+Whole-program proofs remain open. The upstream `test/infcover.c` installs its own `mem_alloc` and `mem_free` callbacks. That configuration runs on Linux, while the public libz initialization proof currently requires the default allocators. MiniZip reads and writes archive data through stdio. The MiniZip writer uses `setjmp` and `longjmp` for allocation failure, and puff uses them when it runs out of input. Those calls need execution rules in the model. On x86-64 Linux, `make check P=Zlib` also runs the translated command-line examples against the emitted library, including `gzappend` on a gzip member whose last block ends mid-byte.
 
 ## Where things are
 
