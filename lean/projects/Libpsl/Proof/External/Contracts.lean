@@ -6,10 +6,6 @@ namespace Libpsl.External
 
 open C99 Machine C99.Spec
 
-theorem CoreLibcContracts.libc : CoreLibcContracts Libc.ExtStep :=
-  ⟨fun _ _ _ _ => Iff.rfl, fun _ _ _ _ => Iff.rfl, fun _ _ _ _ => Iff.rfl,
-   fun _ _ _ _ => Iff.rfl, fun _ _ _ _ => Iff.rfl, fun _ _ _ _ => Iff.rfl⟩
-
 private theorem progress_of_extok {ext : ExtHandler} {fn : String} {args : List Val}
     {m : Mem} {os : OSState}
     (hext : ∀ out, ext fn args m os out ↔ Libc.ExtStep fn args m os out)
@@ -114,20 +110,21 @@ theorem malloc_progress {ext : ExtHandler} (hc : CoreLibcContracts ext)
   rcases hpre with ⟨n, rfl⟩
   refine ⟨.null, m, os, ?_, ?_⟩
   · exact (hc.malloc [.int .u64 (BitVec.ofNat 64 n)] m os (.ok .null m os)).mpr
-      (Libc.ExtOk.malloc_null n m os)
-  · exact Libc.ExtOk.malloc_null n m os
+      (by exact ⟨rfl, Or.inl ⟨rfl, Or.inl rfl⟩⟩)
+  · exact ⟨rfl, Or.inl ⟨rfl, Or.inl rfl⟩⟩
 
 theorem malloc_noUB {ext : ExtHandler} (hc : CoreLibcContracts ext)
     {args : List Val} {m : Mem} {os : OSState} (hpre : mallocPre args) :
     ¬ ext "malloc" args m os .ub := by
-  exact noUB_of_progress (hc.malloc args m os) (by
-    rcases malloc_progress hc hpre with ⟨rv, m', os', hok, _⟩
-    exact ⟨rv, m', os', hok⟩)
+  intro hub
+  have hmodel := (hc.malloc args m os .ub).mp hub
+  rcases malloc_progress hc hpre with ⟨rv, m', os', hok, _⟩
+  exact hmodel ⟨rv, m', os', (hc.malloc args m os (.ok rv m' os')).mp hok⟩
 
 theorem malloc_outcome {ext : ExtHandler} (hc : CoreLibcContracts ext)
     {args : List Val} {m m' : Mem} {os os' : OSState} {rv : Val}
     (hok : ext "malloc" args m os (.ok rv m' os')) : mallocPost args m rv m' os os' := by
-  simpa [mallocPost, Libc.ExtStep] using (hc.malloc args m os (.ok rv m' os')).mp hok
+  exact (hc.malloc args m os (.ok rv m' os')).mp hok
 
 /-- A well-typed `calloc` request is admitted for all two `size_t` factors;
 overflow and allocation failure are valid null-result outcomes. -/
@@ -137,20 +134,21 @@ theorem calloc_progress {ext : ExtHandler} (hc : CoreLibcContracts ext)
   rcases hpre with ⟨k, n, rfl⟩
   refine ⟨.null, m, os, ?_, ?_⟩
   · exact (hc.calloc [.int .u64 (BitVec.ofNat 64 k), .int .u64 (BitVec.ofNat 64 n)]
-      m os (.ok .null m os)).mpr (Libc.ExtOk.calloc_null k n m os)
-  · exact Libc.ExtOk.calloc_null k n m os
+      m os (.ok .null m os)).mpr (by exact ⟨rfl, Or.inl ⟨rfl, Or.inl rfl⟩⟩)
+  · exact ⟨rfl, Or.inl ⟨rfl, Or.inl rfl⟩⟩
 
 theorem calloc_noUB {ext : ExtHandler} (hc : CoreLibcContracts ext)
     {args : List Val} {m : Mem} {os : OSState} (hpre : callocPre args) :
     ¬ ext "calloc" args m os .ub := by
-  exact noUB_of_progress (hc.calloc args m os) (by
-    rcases calloc_progress hc hpre with ⟨rv, m', os', hok, _⟩
-    exact ⟨rv, m', os', hok⟩)
+  intro hub
+  have hmodel := (hc.calloc args m os .ub).mp hub
+  rcases calloc_progress hc hpre with ⟨rv, m', os', hok, _⟩
+  exact hmodel ⟨rv, m', os', (hc.calloc args m os (.ok rv m' os')).mp hok⟩
 
 theorem calloc_outcome {ext : ExtHandler} (hc : CoreLibcContracts ext)
     {args : List Val} {m m' : Mem} {os os' : OSState} {rv : Val}
     (hok : ext "calloc" args m os (.ok rv m' os')) : callocPost args m rv m' os os' := by
-  simpa [callocPost, Libc.ExtStep] using (hc.calloc args m os (.ok rv m' os')).mp hok
+  exact (hc.calloc args m os (.ok rv m' os')).mp hok
 
 /-- `memcpy` requires valid readable/writable byte ranges and non-overlap, as
 specified by C. Identical pointers are only admitted when the length is zero
@@ -209,8 +207,19 @@ theorem memchr_outcome {ext : ExtHandler} (hc : CoreLibcContracts ext)
 
 theorem CoreLibcContracts.coreHandlerWithRealloc :
     CoreLibcContracts coreHandlerWithRealloc := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    intro args m os out <;> rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro args m os out
+    rfl
+  · intro args m os out
+    rfl
+  · intro args m os out
+    rfl
+  · intro args m os out
+    rfl
+  · intro args m os out
+    rfl
+  · intro args m os out
+    rfl
 
 theorem ReallocContracts.coreHandlerWithRealloc :
     ReallocContracts coreHandlerWithRealloc := by
@@ -220,22 +229,26 @@ theorem ReallocContracts.coreHandlerWithRealloc :
 
 theorem realloc_progress {ext : ExtHandler} (hc : ReallocContracts ext)
     {args : List Val} {m : Mem} {os : OSState} (hpre : reallocPre args m) :
-    ∃ rv m' os', ext "realloc" args m os (.ok rv m' os') ∧ reallocPost args m rv m' := by
+    ∃ rv m' os', ext "realloc" args m os (.ok rv m' os') ∧
+      reallocPost args m os rv m' os' := by
   rcases hpre with ⟨n, rfl⟩ | ⟨b, n, blk, rfl, hblk, hheap⟩
-  · refine ⟨.null, m, os, ?_, ReallocOk.nullFailure n m⟩
+  · refine ⟨.null, m, os, ?_, ?_⟩
     exact (hc.realloc [.null, .int .u64 (BitVec.ofNat 64 n)] m os (.ok .null m os)).mpr
-      (by change ReallocOk _ _ _ _; exact ReallocOk.nullFailure n m)
+      ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.nullFailure n m), rfl⟩⟩
+    exact ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.nullFailure n m), rfl⟩⟩
   · by_cases hn : n = 0
     · subst n
       obtain ⟨m', hfree⟩ : ∃ m', m.free b = some m' := by
         simp [Mem.free, hblk, hheap]
-      refine ⟨.null, m', os, ?_, ReallocOk.zeroSize b blk m m' hblk hheap hfree⟩
+      refine ⟨.null, m', os, ?_, ?_⟩
       exact (hc.realloc [.ptr b 0, .int .u64 0] m os (.ok .null m' os)).mpr
-        (by change ReallocOk _ _ _ _; exact ReallocOk.zeroSize b blk m m' hblk hheap hfree)
+        ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.zeroSize b blk m m' hblk hheap hfree), rfl⟩⟩
+      exact ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.zeroSize b blk m m' hblk hheap hfree), rfl⟩⟩
     · have hnpos : 0 < n := Nat.pos_of_ne_zero hn
-      refine ⟨.null, m, os, ?_, ReallocOk.failure b n hnpos blk m hblk hheap⟩
+      refine ⟨.null, m, os, ?_, ?_⟩
       exact (hc.realloc [.ptr b 0, .int .u64 (BitVec.ofNat 64 n)] m os (.ok .null m os)).mpr
-        (by change ReallocOk _ _ _ _; exact ReallocOk.failure b n hnpos blk m hblk hheap)
+        ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.failure b n hnpos blk m hblk hheap), rfl⟩⟩
+      exact ⟨rfl, Or.inl ⟨Or.inl (ReallocOk.failure b n hnpos blk m hblk hheap), rfl⟩⟩
 
 theorem realloc_noUB {ext : ExtHandler} (hc : ReallocContracts ext)
     {args : List Val} {m : Mem} {os : OSState} (hpre : reallocPre args m) :
@@ -243,13 +256,12 @@ theorem realloc_noUB {ext : ExtHandler} (hc : ReallocContracts ext)
   intro hub
   have hmodel := (hc.realloc args m os .ub).mp hub
   rcases realloc_progress hc hpre with ⟨rv, m', os', hok, _⟩
-  exact hmodel ⟨rv, m', by
-    simpa [ReallocStep] using (hc.realloc args m os (.ok rv m' os')).mp hok⟩
+  exact hmodel ⟨rv, m', os', (hc.realloc args m os (.ok rv m' os')).mp hok⟩
 
 theorem realloc_outcome {ext : ExtHandler} (hc : ReallocContracts ext)
     {args : List Val} {m m' : Mem} {os os' : OSState} {rv : Val}
-    (hok : ext "realloc" args m os (.ok rv m' os')) : reallocPost args m rv m' := by
-  simpa [reallocPost, ReallocStep] using (hc.realloc args m os (.ok rv m' os')).mp hok
+    (hok : ext "realloc" args m os (.ok rv m' os')) : reallocPost args m os rv m' os' := by
+  exact (hc.realloc args m os (.ok rv m' os')).mp hok
 
 
 end Libpsl.External

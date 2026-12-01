@@ -36,8 +36,28 @@ def CStringData (m : Mem) (p : Val) (bytes : List UInt8) : Prop :=
 def strcmpBytes (a b : List UInt8) : Int32 :=
   Libc.memcmpBytes (a ++ [0]) (b ++ [0])
 
-def strncmpBytes (a b : List UInt8) (n : Nat) : Int32 :=
-  Libc.memcmpBytes ((a ++ [0]).take n) ((b ++ [0]).take n)
+/-- Read one initialized comparison byte at an unsigned offset from the supplied pointer. -/
+def comparisonByte (m : Mem) (b : BlockId) (off : Int64) (i : Nat) : Option UInt8 := do
+  let blk ← m.blocks b
+  guard (Mem.inBounds blk off (i + 1))
+  let .byte v := blk.bytes (off.toInt.toNat + i) | none
+  return v
+
+/-- Read precisely the bytes reached by the bounded comparison. A NUL or a
+difference ends the read even if the rest of either buffer is inaccessible. -/
+def strncmpAt (m : Mem) (a b : BlockId) (oa ob : Int64) (i : Nat) : Nat → Option Int32
+  | 0 => some 0
+  | n + 1 => do
+    let x ← comparisonByte m a oa i
+    let y ← comparisonByte m b ob i
+    if x < y then return -1
+    if y < x then return 1
+    if x == 0 then return 0
+    strncmpAt m a b oa ob (i + 1) n
+
+/-- The C API specifies the sign of a comparison result. -/
+def sameSign (actual expected : Int32) : Prop :=
+  compare actual.toInt 0 = compare expected.toInt 0
 
 def hasPrefixBytes : List UInt8 → List UInt8 → Bool
   | [], _ => true
@@ -108,14 +128,13 @@ inductive StringStep : String → List Val → Mem → OSState → Val → Mem �
       (hr : Libc.memchrStep m b off (UInt8.ofNat (c.toNat % 256)) (bytes.length + 1) = some ret) :
       StringStep "strchr" [.ptr b off, .int .i32 c] m os ret m os
   | strcmp (b1 b2 : BlockId) (o1 o2 : Int64) (a b : List UInt8) (m : Mem) (os : OSState)
-      (h1 : CStringBytes m b1 o1 = some a) (h2 : CStringBytes m b2 o2 = some b) :
-      StringStep "strcmp" [.ptr b1 o1, .ptr b2 o2] m os
-        (.int .i32 (BitVec.ofInt 32 (strcmpBytes a b).toInt)) m os
-  | strncmp (b1 b2 : BlockId) (o1 o2 : Int64) (n : BitVec 64)
-      (a b : List UInt8) (m : Mem) (os : OSState)
-      (h1 : CStringBytes m b1 o1 = some a) (h2 : CStringBytes m b2 o2 = some b) :
-      StringStep "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os
-        (.int .i32 (BitVec.ofInt 32 (strncmpBytes a b n.toNat).toInt)) m os
+      (r : Int32) (h1 : CStringBytes m b1 o1 = some a) (h2 : CStringBytes m b2 o2 = some b)
+      (sign : sameSign r (strcmpBytes a b)) :
+      StringStep "strcmp" [.ptr b1 o1, .ptr b2 o2] m os (.int .i32 r.toBitVec) m os
+  | strncmp (b1 b2 : BlockId) (o1 o2 : Int64) (n : BitVec 64) (expected r : Int32)
+      (m : Mem) (os : OSState) (read : strncmpAt m b1 b2 o1 o2 0 n.toNat = some expected)
+      (sign : sameSign r expected) :
+      StringStep "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os (.int .i32 r.toBitVec) m os
   | strcpy (bd bs : BlockId) (od os_ : Int64) (bytes : List UInt8)
       (m m' : Mem) (os : OSState)
       (hs : CStringBytes m bs os_ = some bytes)
@@ -144,7 +163,7 @@ inductive StringStep : String → List Val → Mem → OSState → Val → Mem �
 
 def StringOutcome (name : String) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome → Prop
   | .ok ret m' os' => StringStep name args m os ret m' os'
-  | .ub => False
+  | .ub => ¬ ∃ ret m' os', StringStep name args m os ret m' os'
 
 /-- Domain for `strchr`: a terminated initialized string and the concrete bounded search. -/
 def strchrPre (args : List Val) (m : Mem) : Prop :=
@@ -157,8 +176,8 @@ def strcmpPre (args : List Val) (m : Mem) : Prop :=
     CStringBytes m b1 o1 = some a ∧ CStringBytes m b2 o2 = some b
 
 def strncmpPre (args : List Val) (m : Mem) : Prop :=
-  ∃ b1 b2 o1 o2 n a b, args = [.ptr b1 o1, .ptr b2 o2, .int .u64 n] ∧
-    CStringBytes m b1 o1 = some a ∧ CStringBytes m b2 o2 = some b
+  ∃ b1 b2 o1 o2 n r, args = [.ptr b1 o1, .ptr b2 o2, .int .u64 n] ∧
+    strncmpAt m b1 b2 o1 o2 0 n.toNat = some r
 
 /-- `strcpy` requires a writable destination range and disjoint source/destination
 ranges. Its memory transition is the exact write of the source plus its NUL. -/

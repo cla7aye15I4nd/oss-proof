@@ -1,4 +1,4 @@
-import C99.Proof.WP
+import C99.Proof.Mem
 
 /-!
 # Global Environment Bindings
@@ -11,6 +11,34 @@ initializers or inspecting their payloads.
 namespace C99.Proof
 
 open C99 Machine C99.Sem
+
+/-- A successful checked allocation leaves every previously allocated block intact. -/
+theorem allocChecked_preserves_block {m m' : Mem} {sz al : Nat} {perm : Perm}
+    {kind : AllocKind} {ba : UInt64} {init : Nat → MemByte} {bid b : BlockId}
+    {blk : Block} (hblk : m.blocks b = some blk)
+    (halloc : allocChecked m sz al perm kind ba init = some (bid, m')) :
+    m'.blocks b = some blk := by
+  have hlt : b < m.nextBlock := by
+    cases Nat.lt_or_ge b m.nextBlock with
+    | inl h => exact h
+    | inr hge =>
+        have hnone := m.fresh b hge
+        rw [hblk] at hnone
+        cases hnone
+  unfold allocChecked at halloc
+  split at halloc
+  · next hsz =>
+      split at halloc
+      · next hal =>
+          split at halloc
+          · next hba =>
+              simp only [Option.some.injEq] at halloc
+              rcases halloc with ⟨rfl, rfl⟩
+              change (m.alloc sz al perm kind ba init hsz hal hba).2.blocks b = some blk
+              simp [Mem.alloc, Nat.ne_of_lt hlt, hblk]
+          · cases halloc
+      · cases halloc
+  · cases halloc
 
 /-- `initGlobs` keeps an environment binding that was present before processing its
 remaining declarations. A declaration with the same name is skipped. -/

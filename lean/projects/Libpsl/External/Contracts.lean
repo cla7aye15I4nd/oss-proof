@@ -18,14 +18,6 @@ def coveredSymbols : List String :=
 
 /-- A handler-parametric boundary requires agreement with the actual machine
 semantics for every operation in this component. -/
-structure CoreLibcContracts (ext : ExtHandler) : Prop where
-  malloc : ∀ args m os out, ext "malloc" args m os out ↔ Libc.ExtStep "malloc" args m os out
-  calloc : ∀ args m os out, ext "calloc" args m os out ↔ Libc.ExtStep "calloc" args m os out
-  strlen : ∀ args m os out, ext "strlen" args m os out ↔ Libc.ExtStep "strlen" args m os out
-  free : ∀ args m os out, ext "free" args m os out ↔ Libc.ExtStep "free" args m os out
-  memcpy : ∀ args m os out, ext "memcpy" args m os out ↔ Libc.ExtStep "memcpy" args m os out
-  memchr : ∀ args m os out, ext "memchr" args m os out ↔ Libc.ExtStep "memchr" args m os out
-
 def strlenPre (args : List Val) (m : Mem) : Prop :=
   ∃ b off len, args = [.ptr b off] ∧ m.strlenAt b off = some len
 
@@ -47,14 +39,42 @@ def freeModifies (args : List Val) : BlockId → Prop :=
 
 def mallocPre (args : List Val) : Prop := ∃ n, args = [.int .u64 (BitVec.ofNat 64 n)]
 
+/-! The configured x86-64 glibc allocator preserves the caller's TLS identity and read
+budget. Successful allocation leaves errno untouched; a failed allocation may
+set the existing errno cell to Linux `ENOMEM` (12). -/
+
+def AllocErrnoFailure (m : Mem) (os : OSState) (m' : Mem) : Prop :=
+  m' = m ∨ Libc.writeErrno m os 12 = some m' ∧
+    FramePreserved m m' (fun b => b = os.errnoBlk)
+
+def MallocOk (args : List Val) (m : Mem) (os : OSState)
+    (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
+  os' = os ∧
+    (rv = .null ∧ AllocErrnoFailure m os m' ∨
+     ∃ b off, rv = .ptr b off ∧ Libc.ExtOk "malloc" args m os rv m' os)
+
+def MallocStep (args : List Val) (m : Mem) (os : OSState) : ExtOutcome → Prop
+  | .ok rv m' os' => MallocOk args m os rv m' os'
+  | .ub => ¬ ∃ rv m' os', MallocOk args m os rv m' os'
+
 def mallocPost (args : List Val) (m : Mem) (rv : Val) (m' : Mem) (os os' : OSState) : Prop :=
-  Libc.ExtOk "malloc" args m os rv m' os'
+  MallocOk args m os rv m' os'
 
 def callocPre (args : List Val) : Prop :=
   ∃ k n, args = [.int .u64 (BitVec.ofNat 64 k), .int .u64 (BitVec.ofNat 64 n)]
 
+def CallocOk (args : List Val) (m : Mem) (os : OSState)
+    (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
+  os' = os ∧
+    (rv = .null ∧ AllocErrnoFailure m os m' ∨
+     ∃ b off, rv = .ptr b off ∧ Libc.ExtOk "calloc" args m os rv m' os)
+
+def CallocStep (args : List Val) (m : Mem) (os : OSState) : ExtOutcome → Prop
+  | .ok rv m' os' => CallocOk args m os rv m' os'
+  | .ub => ¬ ∃ rv m' os', CallocOk args m os rv m' os'
+
 def callocPost (args : List Val) (m : Mem) (rv : Val) (m' : Mem) (os os' : OSState) : Prop :=
-  Libc.ExtOk "calloc" args m os rv m' os'
+  CallocOk args m os rv m' os'
 
 def memcpyPre (args : List Val) (m : Mem) : Prop :=
   ∃ bd bs od os_ n bytes m',
@@ -71,6 +91,14 @@ def memchrPre (args : List Val) (m : Mem) : Prop :=
 
 def memchrPost (args : List Val) (m : Mem) (rv : Val) (m' : Mem) (os os' : OSState) : Prop :=
   Libc.ExtOk "memchr" args m os rv m' os'
+
+structure CoreLibcContracts (ext : ExtHandler) : Prop where
+  malloc : ∀ args m os out, ext "malloc" args m os out ↔ MallocStep args m os out
+  calloc : ∀ args m os out, ext "calloc" args m os out ↔ CallocStep args m os out
+  strlen : ∀ args m os out, ext "strlen" args m os out ↔ Libc.ExtStep "strlen" args m os out
+  free : ∀ args m os out, ext "free" args m os out ↔ Libc.ExtStep "free" args m os out
+  memcpy : ∀ args m os out, ext "memcpy" args m os out ↔ Libc.ExtStep "memcpy" args m os out
+  memchr : ∀ args m os out, ext "memchr" args m os out ↔ Libc.ExtStep "memchr" args m os out
 
 /-! ## glibc `realloc` contract -/
 
@@ -104,9 +132,27 @@ inductive ReallocOk : List Val → Mem → Val → Mem → Prop where
         hsize (by decide) hba = (newBlock, m')) :
       ReallocOk [.ptr b 0, .int .u64 (BitVec.ofNat 64 n)] m (.ptr newBlock 0) m'
 
-def ReallocStep (args : List Val) (m : Mem) (_os : OSState) : ExtOutcome → Prop
-  | .ok rv m' _ => ReallocOk args m rv m'
-  | .ub => ¬ ∃ rv m', ReallocOk args m rv m'
+def ReallocErrnoAllowed (args : List Val) : Prop :=
+  (∃ n, args = [.null, .int .u64 (BitVec.ofNat 64 n)]) ∨
+  (∃ b n, 0 < n ∧ args = [.ptr b 0, .int .u64 (BitVec.ofNat 64 n)])
+
+def ReallocOkWithErrno (args : List Val) (m : Mem) (os : OSState)
+    (m' : Mem) : Prop :=
+  ReallocOk args m .null m' ∨
+  (ReallocErrnoAllowed args ∧ ∃ mBase,
+    ReallocOk args m .null mBase ∧
+    Libc.writeErrno mBase os 12 = some m' ∧
+    FramePreserved mBase m' (fun b => b = os.errnoBlk))
+
+def ReallocCallOk (args : List Val) (m : Mem) (os : OSState)
+    (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
+  os' = os ∧
+    (ReallocOkWithErrno args m os m' ∧ rv = .null ∨
+     ∃ b off, rv = .ptr b off ∧ ReallocOk args m rv m')
+
+def ReallocStep (args : List Val) (m : Mem) (os : OSState) : ExtOutcome → Prop
+  | .ok rv m' os' => ReallocCallOk args m os rv m' os'
+  | .ub => ¬ ∃ rv m' os', ReallocCallOk args m os rv m' os'
 
 /-- C's valid `realloc` inputs are null or a live heap allocation's base
 pointer. Size zero is supported under the pinned glibc behavior recorded above.
@@ -116,8 +162,9 @@ def reallocPre (args : List Val) (m : Mem) : Prop :=
   (∃ b n blk, args = [.ptr b 0, .int .u64 (BitVec.ofNat 64 n)] ∧
     m.blocks b = some blk ∧ blk.kind = .heap)
 
-def reallocPost (args : List Val) (m : Mem) (rv : Val) (m' : Mem) : Prop :=
-  ReallocOk args m rv m'
+def reallocPost (args : List Val) (m : Mem) (os : OSState)
+    (rv : Val) (m' : Mem) (os' : OSState) : Prop :=
+  ReallocCallOk args m os rv m' os'
 
 /-- A handler that implements the explicit glibc `realloc` transition relation.
 The relation is project-specific because `Machine.Libc.ExtStep` does not model
@@ -128,6 +175,9 @@ structure ReallocContracts (ext : ExtHandler) : Prop where
 /-- The concrete handler for this component: existing machine libc semantics
 for the modeled functions, extended with the explicit glibc realloc relation. -/
 def coreHandlerWithRealloc : ExtHandler := fun fn args m os out =>
-  if fn = "realloc" then ReallocStep args m os out else Libc.ExtStep fn args m os out
+  if fn = "realloc" then ReallocStep args m os out
+  else if fn = "malloc" then MallocStep args m os out
+  else if fn = "calloc" then CallocStep args m os out
+  else Libc.ExtStep fn args m os out
 
 end Libpsl.External

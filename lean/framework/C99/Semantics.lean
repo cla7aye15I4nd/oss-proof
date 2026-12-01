@@ -912,7 +912,7 @@ def resolveDeclTy (ty : CTy) (init? : Option InitVal) : CTy :=
   | .const_ t, _ => .const_ (resolveDeclTy t init?)
   | _, _ => ty
 
-private def allocChecked (m : Mem) (sz al : Nat) (perm : Perm) (kind : AllocKind) (ba : UInt64)
+def allocChecked (m : Mem) (sz al : Nat) (perm : Perm) (kind : AllocKind) (ba : UInt64)
     (init : Nat → MemByte) : Option (BlockId × Mem) :=
   if hsz : sz < ptrDiffLimit then if hal : 0 < al then if hba : ba.toNat % al = 0 then
     some (m.alloc sz al perm kind ba init hsz hal hba) else none else none else none

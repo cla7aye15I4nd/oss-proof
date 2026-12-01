@@ -55,12 +55,11 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 
 ## libpsl external contracts
 
-The pinned `-Druntime=no` x86-64 Linux static archive contains 62 translated library function
-bodies and exposes 22 public functions. The currently proved unit is
-[`Libpsl.Proof.LookupFile`](../lean/projects/Libpsl/Proof/LookupFile.lean): it establishes the
-lookup unit's two public entry points (`LookupStringInFixedSet` and `GetUtfMode`) under its stated
-contracts. This is a partial proof; it does not establish safety for the other translated bodies
-or the whole archive.
+The pinned `-Druntime=no` x86-64 Linux static archive contains 62 translated library functions
+and exposes 22 public entry points. Each public declaration in [psl.c](../lean/projects/Libpsl/Code/src/psl.c.lean)
+has a contract. [Partial.lean](../lean/projects/Libpsl/Proof/Partial.lean) collects the results
+checked so far, including the [lookup-unit theorem](../lean/projects/Libpsl/Proof/LookupFile.lean)
+for `LookupStringInFixedSet` and `GetUtfMode`. The audit reports the whole library as translated.
 
 The fidelity gate compiles the same emitted Lean C units and ABI `_Static_assert`s with pinned
 Clang 18 and CompCert, and compares the resulting archive bytes against the pinned patched
@@ -72,7 +71,7 @@ therefore treats `atoi`/`strtol` as the same decimal conversion boundary, with g
 wrapping behavior on overflow as an assumption of the validated platform.
 
 The installed header and the archive's external symbol set are checked against the public API and
-the 20 modeled glibc/POSIX imports below. The whole-library safety proof is pending.
+the 20 modeled glibc/POSIX imports below. The whole-library safety proof is pending. The binary checks use the system glibc headers. The allocator contracts preserve the thread's errno cell identity and read budget, and permit a failed allocation to write `ENOMEM` to that cell.
 
 | Functions | Assumptions at the C boundary |
 | --- | --- |

@@ -514,7 +514,7 @@ def checkTcb (a : Audit) : IO UInt32 := do
     (projectFiles.toList.filter fun p => isUnder proofDir p || p == proofDir.withExtension "lean"))
 
   IO.println s!"Trusted-base audit ({a.name}):"
-  IO.println s!"  Model (Machine: Int, Mem, Libc; C99: BitField, AST, Semantics, EmitC): {modelLoc} lines (limit {maxModelLoc})"
+  IO.println s!"  Model (Machine: Int, Mem, Libc; C99: BitField, AST, Semantics, Threads, EmitC): {modelLoc} lines (limit {maxModelLoc})"
   IO.println s!"  Contract vocabulary (Contract, Spec): {vocabLoc} lines (limit {maxVocabularyLoc})"
   IO.println s!"  Statement ({", ".intercalate (a.statementFiles.map fun f => (System.FilePath.mk f).fileName.getD f)}): {statementLoc} lines (limit {a.maxStatementLoc})"
   IO.println s!"  C-like surface language (C99/DSL): {dslLoc} lines"

@@ -5,3 +5,5 @@ import SepLogic.Rules
 import SepLogic.Calls
 import SepLogic.Flow
 import SepLogic.Tactic
+import SepLogic.Arr
+import SepLogic.Struct

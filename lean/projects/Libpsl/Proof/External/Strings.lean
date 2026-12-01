@@ -1,4 +1,5 @@
 import Libpsl.External.Strings
+import C99.Proof.Mem
 
 /-! Proofs derived from the fixed strings boundary relations. -/
 
@@ -23,20 +24,53 @@ theorem strcmp_progress {ext : ExtHandler} (hc : StringsContracts ext)
     ∃ ret m' os', ext "strcmp" args m os (.ok ret m' os') ∧
       StringOutcome "strcmp" args m os (.ok ret m' os') := by
   rcases hpre with ⟨b1, b2, o1, o2, a, b, rfl, h1, h2⟩
-  let ret : Val := .int .i32 (BitVec.ofInt 32 (strcmpBytes a b).toInt)
+  let ret : Val := .int .i32 ((strcmpBytes a b).toBitVec)
   have hstep : StringStep "strcmp" [.ptr b1 o1, .ptr b2 o2] m os ret m os :=
-    .strcmp b1 b2 o1 o2 a b m os h1 h2
+    .strcmp b1 b2 o1 o2 a b m os _ h1 h2 rfl
   exact ⟨ret, m, os, (hc.strcmp _ _ _ _).mpr hstep, hstep⟩
 
 theorem strncmp_progress {ext : ExtHandler} (hc : StringsContracts ext)
     {args : List Val} {m : Mem} {os : OSState} (hpre : strncmpPre args m) :
     ∃ ret m' os', ext "strncmp" args m os (.ok ret m' os') ∧
       StringOutcome "strncmp" args m os (.ok ret m' os') := by
-  rcases hpre with ⟨b1, b2, o1, o2, n, a, b, rfl, h1, h2⟩
-  let ret : Val := .int .i32 (BitVec.ofInt 32 (strncmpBytes a b n.toNat).toInt)
-  have hstep : StringStep "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os ret m os :=
-    .strncmp b1 b2 o1 o2 n a b m os h1 h2
-  exact ⟨ret, m, os, (hc.strncmp _ _ _ _).mpr hstep, hstep⟩
+  rcases hpre with ⟨a, b, oa, ob, n, expected, rfl, read⟩
+  have step := StringStep.strncmp a b oa ob n expected expected m os read rfl
+  exact ⟨_, m, os, (hc.strncmp _ _ _ _).mpr step, step⟩
+
+private theorem comparisonByte_some {m : Mem} {b : BlockId} {off : Int64} {n i : Nat}
+    (read : Readable m (.ptr b off) n) (hi : i < n) :
+    ∃ v, comparisonByte m b off i = some v := by
+  rcases read with ⟨_, _, blk, eq, hblk, bounds, bytes⟩
+  cases eq
+  obtain ⟨v, byte⟩ := bytes i hi
+  have small : Mem.inBounds blk off (i + 1) = true := by
+    have h := C99.Proof.inBounds_iff.mp bounds
+    apply C99.Proof.inBounds_iff.mpr
+    exact ⟨h.1, by omega⟩
+  simp at byte
+  exact ⟨v, by simp [comparisonByte, hblk, small, byte]⟩
+
+/-- Bounded arrays suffice even when neither contains a terminator. -/
+theorem strncmpPre_of_readable {m : Mem} {b1 b2 : BlockId} {o1 o2 : Int64} (n : BitVec 64)
+    (left : Readable m (.ptr b1 o1) n.toNat) (right : Readable m (.ptr b2 o2) n.toNat) :
+    strncmpPre [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m := by
+  have result (k i : Nat) (bound : i + k ≤ n.toNat) :
+      ∃ r, strncmpAt m b1 b2 o1 o2 i k = some r := by
+    induction k generalizing i with
+    | zero => exact ⟨0, rfl⟩
+    | succ k ih =>
+      have hi : i < n.toNat := by omega
+      obtain ⟨x, hx⟩ := comparisonByte_some left hi
+      obtain ⟨y, hy⟩ := comparisonByte_some right hi
+      obtain ⟨r, hr⟩ := ih (i + 1) (by omega)
+      simp only [strncmpAt, hx, hy, hr]
+      change ∃ z, (if x < y then some (-1 : Int32) else if y < x then some 1
+        else if x == 0 then some 0 else some r) = some z
+      split <;> first | exact ⟨_, rfl⟩ | skip
+      split <;> first | exact ⟨_, rfl⟩ | skip
+      split <;> exact ⟨_, rfl⟩
+  obtain ⟨r, hr⟩ := result n.toNat 0 (by omega)
+  exact ⟨b1, b2, o1, o2, n, r, rfl, hr⟩
 
 theorem strcpy_progress {ext : ExtHandler} (hc : StringsContracts ext)
     {args : List Val} {m : Mem} {os : OSState} (hpre : strcpyPre args m) :
@@ -80,21 +114,16 @@ theorem atoi_progress {ext : ExtHandler} (hc : StringsContracts ext)
 theorem noUB {ext : ExtHandler} (hc : StringsContracts ext) (name : String)
     (args : List Val) (m : Mem) (os : OSState)
     (hname : name = "strchr" ∨ name = "strcmp" ∨ name = "strcpy" ∨
-      name = "strstr" ∨ name = "strncmp" ∨ name = "atoi") :
+      name = "strstr" ∨ name = "strncmp" ∨ name = "atoi")
+    (valid : ∃ rv m' os', StringStep name args m os rv m' os') :
     ¬ ext name args m os .ub := by
+  intro fault
   rcases hname with h | h | h | h | h | h <;> subst name
-  · intro hu
-    exact (hc.strchr args m os .ub).mp hu
-  · intro hu
-    exact (hc.strcmp args m os .ub).mp hu
-  · intro hu
-    exact (hc.strcpy args m os .ub).mp hu
-  · intro hu
-    exact (hc.strstr args m os .ub).mp hu
-  · intro hu
-    exact (hc.strncmp args m os .ub).mp hu
-  · intro hu
-    exact (hc.atoi args m os .ub).mp hu
-
+  · exact ((hc.strchr _ _ _ _).mp fault) valid
+  · exact ((hc.strcmp _ _ _ _).mp fault) valid
+  · exact ((hc.strcpy _ _ _ _).mp fault) valid
+  · exact ((hc.strstr _ _ _ _).mp fault) valid
+  · exact ((hc.strncmp _ _ _ _).mp fault) valid
+  · exact ((hc.atoi _ _ _ _).mp fault) valid
 
 end Libpsl.External.Strings
