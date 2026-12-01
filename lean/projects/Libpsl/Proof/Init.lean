@@ -90,7 +90,7 @@ private theorem lookup_getD_nil {s : String} :
     · exact lookup_getD_nil (fun p hp => h p (.tail _ hp))
 
 /-- Allocating `multibyte_length_table`: a read-only global block of 16 initialised bytes. -/
-private theorem allocVarInit_table {prog0 : Prog} {env : Env} {m m' : Mem}
+theorem allocVarInit_table {prog0 : Prog} {env : Env} {m m' : Mem}
     {base strBase : Nat → UInt64} {idx ns ns' : Nat} {bt : BlockId} {ty : CTy}
     (h : allocVarInit prog0 env m base strBase idx ns lookupTU_global_multibyte_length_table =
       some (bt, ty, m', ns')) :

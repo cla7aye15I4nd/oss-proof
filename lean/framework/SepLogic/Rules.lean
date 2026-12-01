@@ -342,6 +342,23 @@ theorem stepDet_varInit (d : VarDecl) (rest : List VarDecl) (v : Val) (ty : CTy)
 
 /-! ## Declarations and scopes -/
 
+/-- Allocate an uninitialised automatic object whose size is representable. -/
+theorem SafeN.decl_storage {n : Nat} {s : RunState} {d : VarDecl} {rest : List VarDecl}
+    {atoms : List HProp} {F : PMem}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    (hd : stepDet prog cfg s = some (.allocLocal d none rest env blks m os k))
+    (hS : St m atoms F)
+    (hsz : max 1 (sizeofTy prog.tags d.ty) < ptrDiffLimit)
+    (hk : ∀ m1, St m1 (slot prog.tags .stack m.nextBlock d.ty none :: atoms) F →
+      SafeN prog cfg ext n
+        (.running (.stmt (.decls rest)) ((d.name, m.nextBlock, d.ty) :: env) (m.nextBlock :: blks) m1 os k)) :
+    SafeN prog cfg ext n s := by
+  have hal : 0 < max 1 (alignofTy prog.tags d.ty) := by omega
+  refine SafeN.of_localDecl_none hd hsz hal ?_
+  intro base bid m1 hba halloc
+  obtain ⟨rfl, hS1, _⟩ := St.alloc_slot hS halloc
+  exact hk m1 hS1
+
 /-- Declare an uninitialised scalar local. -/
 theorem SafeN.decl_none {n : Nat} {s : RunState} {d : VarDecl} {rest : List VarDecl}
     {sk : ScalarKind} {atoms : List HProp} {F : PMem}
@@ -357,11 +374,7 @@ theorem SafeN.decl_none {n : Nat} {s : RunState} {d : VarDecl} {rest : List VarD
     rw [sizeofTy_scalar prog.tags hsk]
     have := sk.bytes_lt; have := sk.bytes_pos
     omega
-  have hal : 0 < max 1 (alignofTy prog.tags d.ty) := by omega
-  refine SafeN.of_localDecl_none hd hsz hal ?_
-  intro base bid m1 hba halloc
-  obtain ⟨rfl, hS1, _⟩ := St.alloc_slot hS halloc
-  exact hk m1 hS1
+  exact SafeN.decl_storage hd hS hsz hk
 
 /-- Declare a scalar local with an initialiser. -/
 theorem SafeN.decl_some {n : Nat} {s : RunState} {d : VarDecl} {rest : List VarDecl}

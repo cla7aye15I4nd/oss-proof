@@ -419,7 +419,8 @@ def collectTagEnv (items : List TopItem) : TypeEnv :=
       (tag?.orElse (fun _ => td?)).map (·, defn)
     | .enumDecl tag? td? items =>
       let isU := items.all fun (_, v?) => match v? with | some v => v ≥ 0 | none => true
-      (tag?.orElse (fun _ => td?)).map (·, TagDef.enumDef items isU)
+      -- Enumerators have ordinary names even when their enum has no tag or typedef.
+      some ((tag?.orElse (fun _ => td?)).getD "", TagDef.enumDef items isU)
     | _ => none
 
 end C99

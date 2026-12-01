@@ -2,6 +2,7 @@ import C99.Proof.GlobalBindings
 import C99.Proof.Mem
 import C99.Proof.WP
 import C99.Proof.Threads
+import C99.Proof.EnumLookup
 
 /-!
 # Lemmas about the C Semantics (`C99.Proof`)

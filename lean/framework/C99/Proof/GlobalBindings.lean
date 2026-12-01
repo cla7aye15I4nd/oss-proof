@@ -1,4 +1,4 @@
-import C99.Proof.Mem
+import C99.Proof.WP
 
 /-!
 # Global Environment Bindings

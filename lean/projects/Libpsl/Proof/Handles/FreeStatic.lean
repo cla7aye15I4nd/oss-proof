@@ -1,4 +1,5 @@
-import Libpsl.Code.src.«psl.c»
+import Libpsl.Proof.InitBuiltin
+import Libpsl.Proof.Concurrency.Builtin
 import VCGen.AutoCore
 import VCGen.Call
 
@@ -47,5 +48,34 @@ theorem free_static_call {p : Prog} {cfg : PointerConfig} {ext : ExtHandler} {b 
   · rcases handle with rfl | rfl <;> intro pv member <;>
       simp [pslTU_fn_psl_free] at member <;> subst pv <;> simp [ValScalarTyped, CTy.unqual]
 
+
+/-- In the initialized archive every interleaving of the getter returns the one
+built-in address. Passing that same address to the destructor preserves every
+previously allocated block and the caller's OS state. -/
+theorem initialized_builtin_lifecycle {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {p : Prog} {env : Env} {m₀ : Mem} {os₀ : OSState} (cfg : PointerConfig) (ext : ExtHandler)
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (p, env, m₀, os₀)) :
+    ∃ b : BlockId,
+      (∀ {ι : Type} [DecidableEq ι] (i : ι) (start finish : ThreadPool ι) (os : OSState),
+        callState p env start.memory os "psl_builtin" [] = some ((start.threads i).resume start.memory) →
+        Star (ThreadPool.Step p cfg ext) start finish →
+        finish.threads i ≠ .ub ∧ ∀ ret os', finish.threads i = .returned ret os' → ret = .ptr b 0) ∧
+      (∀ (m : Mem) (os : OSState) (s : RunState),
+        callState p env m os "psl_free" [.ptr b 0] = some s →
+        WPTerm p cfg ext (fun rv m' os' =>
+          rv = .void ∧ (∀ id, m'.blocks id = m.blocks id) ∧ os' = os) s) := by
+  obtain ⟨b, _, getter, destructor⟩ := initBuiltin_free_same_binding init
+  obtain ⟨found, signature⟩ := initBuiltin_definition_and_prototype init
+  refine ⟨b, ?_, ?_⟩
+  · intro ι _ i start finish os entry run
+    have result := builtin_scheduled (i := i) found signature getter entry run
+    exact ⟨result.1, result.2.1⟩
+  · intro m os s entry
+    have linked := VCGen.Call.initProg_progOfTUs init
+    apply free_static_call (bound := destructor) (handle := Or.inr rfl) (enter := entry)
+    · rw [linked.2.1]
+      rfl
+    · rw [linked.2.2.1]
+      rfl
 
 end Libpsl.Proof
