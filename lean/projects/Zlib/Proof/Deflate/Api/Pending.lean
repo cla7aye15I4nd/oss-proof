@@ -504,6 +504,36 @@ theorem pending_field_frame {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os :
     simp only [show (0 : Int64).toInt = 0 from rfl, Int.zero_add, ho, Int.toNat_natCast, hsize]
     exact Or.inr (by omega)
 
+theorem deflatePending_publicPre {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
+    {v : ClientView} {owned : BlockSet} {args : List Val}
+    (lib : InitLibzAllProps prog gEnv m0 os0)
+    (inv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (pre : deflatePending_contract.pre prog.tags owned v m args)
+    (typed : ArgsWellTyped prog deflatePending_contract.paramTys deflatePending_contract.variadic args) :
+    DeflatePendingPre prog gEnv m0 os0 m os args := by
+  obtain ⟨strm, pend, bits, rfl, _, _, _⟩ := argsWellTyped_3 typed
+  rcases pre with ⟨hsa, ⟨hopt_p, hdisj_p, hpd_p⟩, hopt_b, hdisj_b, hpd_b⟩
+  refine ⟨inv.toLibGlobalsOk, strm, pend, bits, rfl, ?_⟩
+  rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
+  · exact Or.inl rfl
+  · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
+    obtain ⟨dw, hdw, _, hown, _⟩ := ZlibInv.lookup_deflate inv hhas
+    have hst_own : owned dw.stBid := hown _ (by simp [DeflateWitness.ownedList])
+    refine Or.inr ⟨sb, 0, dw, rfl, htc, hdw, hopt_p.imp id fun ht => ⟨ht, fun pb poff he => ?_⟩,
+      hopt_b.imp id fun ht => ⟨ht, fun lb loff he => ?_⟩⟩
+    · subst he
+      refine ⟨fun heq => hdisj_p pb rfl (heq ▸ hst_own), ?_⟩
+      have hs : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init lib).sizeEq
+      have hp : sizeofTy prog.tags (.int .u32) = 4 := sizeofTy_int _ _
+      rw [hp, hs] at hpd_p
+      simpa [SeparatedSlices] using hpd_p
+    · subst he
+      refine ⟨fun heq => hdisj_b lb rfl (heq ▸ hst_own), ?_⟩
+      have hs : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init lib).sizeEq
+      have hp : sizeofTy prog.tags (.int .i32) = 4 := sizeofTy_int _ _
+      rw [hp, hs] at hpd_b
+      simpa [SeparatedSlices] using hpd_b
+
 /-- End-to-end public API safety (`ContractSafe`) for `Zlib.Deflate.deflatePending_contract`. -/
 theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
@@ -516,32 +546,7 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
     (fun p hp => by simp [deflateTU_fn_deflatePending] at hp; rcases hp with rfl | rfl | rfl <;> simp [IsSimpleParamTy, CTy.unqual])
     fspec.spec.toSafeSpec fspec.sym_eq fspec.variadic_eq fspec.retTy_eq
     (by dsimp only [CallSpec.toSafeSpec]; rw [fspec.paramTys_eq])
-    (fun v owned m os args hInv hcp hawt _ _ => by
-      obtain ⟨strm, pend, bits, rfl, _, _, _⟩ := argsWellTyped_3 hawt
-      rcases hcp with ⟨hsa, ⟨hopt_p, hdisj_p, hpd_p⟩, hopt_b, hdisj_b, hpd_b⟩
-      dsimp only [CallSpec.toSafeSpec]; rw [fspec.pre_eq]
-      refine ⟨hInv.toLibGlobalsOk, strm, pend, bits, rfl, ?_⟩
-      rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
-      · exact Or.inl rfl
-      · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        obtain ⟨dw, hdw, _, hown, _⟩ := ZlibInv.lookup_deflate hInv hhas
-        have hst_own : owned dw.stBid := hown _ (by simp [DeflateWitness.ownedList])
-        refine Or.inr ⟨sb, 0, dw, rfl, htc, hdw, hopt_p.imp id fun ht => ⟨ht, fun pb poff he => ?_⟩,
-          hopt_b.imp id fun ht => ⟨ht, fun lb loff he => ?_⟩⟩
-        · subst he
-          refine ⟨fun heq => hdisj_p pb rfl (heq ▸ hst_own), ?_⟩
-          have layout := zStreamLayoutOK_of_init h
-          have hs : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
-          have hp : sizeofTy prog.tags (.int .u32) = 4 := sizeofTy_int _ _
-          rw [hp, hs] at hpd_p
-          simpa [SeparatedSlices] using hpd_p
-        · subst he
-          refine ⟨fun heq => hdisj_b lb rfl (heq ▸ hst_own), ?_⟩
-          have layout := zStreamLayoutOK_of_init h
-          have hs : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
-          have hp : sizeofTy prog.tags (.int .i32) = 4 := sizeofTy_int _ _
-          rw [hp, hs] at hpd_b
-          simpa [SeparatedSlices] using hpd_b)
+    (fun _ _ _ _ _ hInv hcp hawt _ _ => deflatePending_publicPre h hInv hcp hawt)
     (fun v owned m os args ret m' os' hInv hcp hawt hdo hmodStream hpo => ?_)
   obtain ⟨strm, pend, bits, rfl, _, _, _⟩ := argsWellTyped_3 hawt
   dsimp only [CallSpec.toSafeSpec] at hpo; rw [fspec.post_eq] at hpo
@@ -646,5 +651,104 @@ theorem deflatePending_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
         · exact False.elim h
         · exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv'⟩
+
+/-- Every actual return from the public call satisfies the closed body post. -/
+theorem deflatePending_callPost {prog : Prog} {gEnv : Env} {m0 m m' : Mem}
+    {os0 os os' : OSState} {v : ClientView} {owned : BlockSet} {args : List Val}
+    {s0 : RunState} {rv : Val}
+    (lib : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (inv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (typed : ArgsWellTyped prog deflatePending_contract.paramTys deflatePending_contract.variadic args)
+    (pre : deflatePending_contract.pre prog.tags owned v m args)
+    (call : callState prog gEnv m os deflatePending_contract.fnName args = some s0)
+    (ret : Star (Step prog zlibPointerConfig (zlibExt userExt)) s0 (.returned rv m' os')) :
+    DeflatePendingPost prog gEnv m0 os0 m os args rv m' os' := by
+  have hpre := deflatePending_publicPre lib inv pre typed
+  obtain ⟨strm, pend, bits, rfl, _, _, _⟩ := argsWellTyped_3 typed
+  let fspec := deflatePendingSpec lib userExt
+  have hd : stepDet prog zlibPointerConfig s0 = some
+      (.callFn fspec.spec.sym (.fnPtr fspec.spec.retTy fspec.spec.paramTys fspec.spec.variadic)
+        ([strm, pend, bits].map (·, .void)) [] .returnVal gEnv [] m os (.stop fspec.spec.retTy)) := by
+    change callState prog gEnv m os "deflatePending" [strm, pend, bits] = some s0 at call
+    unfold callState at call
+    simp only [lib.prog_fnProtos_deflatePending, bind, Option.bind, pure, Pure.pure] at call
+    cases call
+    rw [fspec.sym_eq, fspec.retTy_eq, fspec.paramTys_eq, fspec.variadic_eq]
+    unfold stepDet
+    simp only [fnDefSig, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
+      List.map_cons, List.map_nil]
+    rfl
+  have hco : Sem.coerceCallArgs m fspec.spec.paramTys fspec.spec.variadic
+      ([strm, pend, bits].map (·, .void)) = some [strm, pend, bits] := by
+    rw [fspec.paramTys_eq, fspec.variadic_eq]
+    apply coerceCallArgs_of_argsWellTyped (cParamTys := deflatePending_contract.paramTys)
+      (by rfl) (argsWellTyped_to_haveCTy typed)
+    intro p hp
+    rcases List.mem_map.mp hp with ⟨q, hq, rfl⟩
+    simp [deflateTU_fn_deflatePending] at hq
+    rcases hq with rfl | rfl | rfl <;> simp [CTy.unqual]
+  have hwp : WPTerm prog zlibPointerConfig (zlibExt userExt)
+      (fun rv m' os' => DeflatePendingPost prog gEnv m0 os0 m os [strm, pend, bits] rv m' os') s0 := by
+    apply fspec.spec.sound hd (by rw [fspec.retTy_eq, fspec.variadic_eq]; rfl)
+      (by rw [fspec.paramTys_eq]) hco (by rw [fspec.pre_eq]; exact hpre)
+    intro r m1 os1 hpost
+    rw [fspec.post_eq] at hpost
+    have hpost0 := hpost
+    obtain ⟨_, _, _, _, _, rbits, _, rfl, _⟩ := hpost
+    rw [fspec.retTy_eq]
+    apply WPTerm.of_det_state (s' := .returned (.int .i32 rbits) m1 os1) _
+    · exact WPTerm.returned hpost0
+    · unfold stepDet
+      simp [Cont.topRetTy, unwindReturn, deflateTU_fn_deflatePending,
+        CTy.isVoid, CTy.unqual, ofIntCast, IntKind.signed, IntKind.bits]
+      exact congrArg (Val.int .i32) (BitVec.ofInt_toInt (x := rbits))
+  exact hwp.post ret
+
+/-- A completed public `deflatePending` call preserves every byte of a live
+slice disjoint from each output cell in the same allocation. The outputs may
+alias each other; no disjointness condition is imposed between them. -/
+theorem deflatePending_neighborFrame {prog : Prog} {gEnv : Env} {m0 m m' : Mem}
+    {os0 os os' : OSState} {v : ClientView} {owned : BlockSet}
+    {strm pending bits : Val} {s0 : RunState} {rv : Val}
+    {b : BlockId} {blk : Block} {lo hi : Nat}
+    (lib : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    (inv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (typed : ArgsWellTyped prog deflatePending_contract.paramTys deflatePending_contract.variadic
+      [strm, pending, bits])
+    (pre : deflatePending_contract.pre prog.tags owned v m [strm, pending, bits])
+    (call : callState prog gEnv m os deflatePending_contract.fnName [strm, pending, bits] = some s0)
+    (ret : Star (Step prog zlibPointerConfig (zlibExt userExt)) s0 (.returned rv m' os'))
+    (live : m.blocks b = some blk)
+    (apartPending : ∀ off, pending = .ptr b off → hi ≤ off.toInt.toNat ∨ off.toInt.toNat + 4 ≤ lo)
+    (apartBits : ∀ off, bits = .ptr b off → hi ≤ off.toInt.toNat ∨ off.toInt.toNat + 4 ≤ lo) :
+    ∃ blk', m'.blocks b = some blk' ∧ BlockMetaEq blk blk' ∧
+      ∀ i, lo ≤ i → i < hi → blk'.bytes i = blk.bytes i := by
+  have post := deflatePending_callPost lib userExt inv typed pre call ret
+  rcases post with ⟨rfl, _, sp, pp, bp, r, hargs, _, result⟩
+  injection hargs with hsp hrest
+  injection hrest with hpp hbp
+  injection hbp with hbp
+  subst sp pp bp
+  rcases result with unchanged | ⟨sb, soff, ranges, _, effect, hranges⟩
+  · exact ⟨blk, (unchanged.2 b).trans live, BlockMetaEq.refl blk, fun _ _ _ => rfl⟩
+  · by_cases hit : TouchesBlock ranges b
+    · obtain ⟨blk', hb, meta', hbytes⟩ := effect.2.2.2.1 b blk live (Or.inl hit) id
+      refine ⟨blk', hb, meta', fun i hlo hhi => hbytes id i ?_⟩
+      rintro ⟨rg, hrg, hrb, hlow, hhigh⟩
+      rcases hranges rg hrg with ⟨lb, off, hptr, hb', hlo', hhi'⟩ | ⟨pb, off, hptr, hb', hlo', hhi'⟩
+      · have eq : lb = b := hb'.symm.trans hrb
+        have ptr : bits = .ptr b off := by simpa [eq] using hptr
+        have apart := apartBits off ptr
+        rw [hlo'] at hlow
+        rw [hhi'] at hhigh
+        omega
+      · have eq : pb = b := hb'.symm.trans hrb
+        have ptr : pending = .ptr b off := by simpa [eq] using hptr
+        have apart := apartPending off ptr
+        rw [hlo'] at hlow
+        rw [hhi'] at hhigh
+        omega
+    · have heq := effect.2.2.1 b (by simp [live]) hit id id
+      exact ⟨blk, heq.trans live, BlockMetaEq.refl blk, fun _ _ _ => rfl⟩
 
 end Zlib.Proof.DeflateApi
