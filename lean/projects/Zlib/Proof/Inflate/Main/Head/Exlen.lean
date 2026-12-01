@@ -663,4 +663,81 @@ theorem inflate_public_header_extraLen_store {ctx : IfCtx} {m' : Mem}
     · exact Or.inl hz
     · exact Or.inr (headerDisjoint_extraLen_range hptr hmut hd)
 
+/-- Regression against the actual public `inflate` precondition.  The only explicit
+    post-state assumptions concern stream readiness and the non-header output condition;
+    the full header clause follows from the concrete `extra_len` store. -/
+theorem inflate_contract_pre_extraLen_store {ctx : IfCtx} {m' : Mem}
+    {hb : BlockId} {ho : Int64} {v : BitVec 32} {view : ClientView}
+    (hptr : ctx.head0 = .ptr hb ho)
+    (hwr : Sem.writeVal ctx.mIn hb (Int64.ofInt (ho.toInt + 32))
+      (.typedef "uInt" (.int .u32)) (.int .u32 v) = some m')
+    (hready : StreamReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) view m'
+      (.ptr ctx.sb ctx.soff) .inflate)
+    (hout : ctx.nextOut0 = .null ∨ ctx.availOut0 > 0 ∨
+      readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 ∨
+      Readable m' ctx.nextOut0 0) :
+    Zlib.Inflate.inflate_contract.pre ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) view m'
+      [.ptr ctx.sb ctx.soff, .int .i32 ctx.flush] := by
+  rcases ctx.hheadC with hnull | ⟨hreadyHead, _, _, _⟩
+  · rw [hnull] at hptr; cases hptr
+  obtain ⟨htc, _⟩ := hreadyHead
+  rw [hptr] at htc
+  obtain ⟨_, _, blk, hpe, hblk, _, hin, _⟩ := htc
+  cases hpe
+  have hs : sizeofTy ctx.prog.tags (.structTy "gz_header_s") = 80 :=
+    (gzHeaderLayoutOK_of_init ctx.h).sizeEq
+  rw [hs] at hin
+  obtain ⟨h0, hsize⟩ := inBounds_iff.mp hin
+  have hlimit := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlimit
+  have hoff : (Int64.ofInt (ho.toInt + 32)).toInt = ho.toInt + 32 :=
+    int64_ofInt_toInt (by omega) (by omega)
+  have hwr' : Sem.writeVal ctx.mIn hb (Int64.ofInt (ho.toInt + 32))
+      (.int .u32) (.int .u32 v) = some m' := hwr
+  have hmut0 := memMutRange_of_writeVal_int hblk hwr'
+  have hmut : MemMutRange ctx.mIn m' hb (ho.toInt.toNat + 32) (ho.toInt.toNat + 36) := by
+    simpa only [hoff, show IntKind.u32.bytes = 4 from rfl,
+      show (ho.toInt + 32).toNat = ho.toInt.toNat + 32 from by omega] using hmut0
+  obtain ⟨_, hbs, hnot, _, _⟩ := ctx.hheadBlks hb (Or.inl (by rw [hptr]; rfl))
+  have hsbEq : m'.blocks ctx.sb = ctx.mIn.blocks ctx.sb := hmut.2.1 ctx.sb (Ne.symm hbs)
+  have hstNe : ctx.iw.stBid ≠ hb := by
+    intro e; exact hnot (e ▸ by simp [InflateWitness.ownedList])
+  have hstEq : m'.blocks ctx.iw.stBid = ctx.mIn.blocks ctx.iw.stBid := hmut.2.1 _ hstNe
+  have hstate : readField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "state" =
+      some (.ptr ctx.iw.stBid 0) :=
+    (readField?_congr_block ctx.prog.tags hsbEq).trans ctx.hinv0.2.2.1
+  have hhead : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
+      some ctx.head0 :=
+    (readField?_congr_block ctx.prog.tags hstEq).trans ctx.hhead0
+  have hni : readField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "next_in" =
+      some ctx.nextIn0 := (readField?_congr_block ctx.prog.tags hsbEq).trans ctx.hnin
+  have hai : readNatField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "avail_in" =
+      some ctx.availIn0 := (readNatField?_congr_block ctx.prog.tags hsbEq).trans ctx.hain
+  have hno : readField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "next_out" =
+      some ctx.nextOut0 := (readField?_congr_block ctx.prog.tags hsbEq).trans ctx.hnout
+  have hao : readNatField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "avail_out" =
+      some ctx.availOut0 := (readNatField?_congr_block ctx.prog.tags hsbEq).trans ctx.haout
+  have hcontract := inflate_public_header_extraLen_store hptr hwr
+  rcases hcontract with hnull | ⟨hrdy, hds, hdi, hdo⟩
+  · rw [hnull] at hptr; cases hptr
+  dsimp only [Zlib.Inflate.inflate_contract]
+  refine ⟨hready, Or.inr ?_⟩
+  intro st hst hd hhd
+  have hste : st = .ptr ctx.iw.stBid 0 := Option.some.inj (hst.symm.trans hstate)
+  subst st
+  have hhde : hd = ctx.head0 := Option.some.inj (hhd.symm.trans hhead)
+  subst hd
+  refine ⟨?_, Or.inr ⟨hrdy, hds, ?_, ?_⟩⟩
+  · rcases hout with hnull | hpos | hzero | hrd
+    · exact Or.inl (fun no hno' => Option.some.inj (hno'.symm.trans hno) ▸ hnull)
+    · exact Or.inr (Or.inl (fun av hav => Option.some.inj (hav.symm.trans hao) ▸ hpos))
+    · exact Or.inr (Or.inr (Or.inl (fun ws hws => Option.some.inj (hws.symm.trans hzero))))
+    · exact Or.inr (Or.inr (Or.inr (fun no hno' => Option.some.inj (hno'.symm.trans hno) ▸ hrd)))
+  · rcases hdi with hz | hdj
+    · exact Or.inl (fun av hav => Option.some.inj (hav.symm.trans hai) ▸ hz)
+    · exact Or.inr (fun ni hni' => Option.some.inj (hni'.symm.trans hni) ▸ hdj)
+  · rcases hdo with hz | hdj
+    · exact Or.inl (fun av hav => Option.some.inj (hav.symm.trans hao) ▸ hz)
+    · exact Or.inr (fun no hno' => Option.some.inj (hno'.symm.trans hno) ▸ hdj)
+
 end Zlib.Proof.InflateMain
