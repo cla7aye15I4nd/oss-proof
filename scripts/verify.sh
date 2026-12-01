@@ -484,6 +484,15 @@ run_zlib_clients() {
   "$work/segmented-header"
   # The translated MiniZip units use the pinned x86-64 glibc layout.
   if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] && getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
+    (
+      cd "$work"
+      $cc_cmd $flags -I. clients/test/example.c libz.a -o example
+      ./example
+      $cc_cmd $flags -I. clients/examples/zpipe.c libz.a -o zpipe
+      ./zpipe < examples/README.examples > example.z
+      ./zpipe -d < example.z > example.out
+      cmp examples/README.examples example.out
+    )
     cp "$work"/clients/contrib/minizip/*.c "$work/contrib/minizip/"
   fi
   (
