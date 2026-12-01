@@ -28,16 +28,6 @@ open Machine C99 C99.Sem C99.Proof
 
 /-! ## Additional integer normalization and cast helpers -/
 
-theorem toInt_range8 (e : BitVec 8) : -128 ≤ e.toInt ∧ e.toInt ≤ 127 := by
-  have h1 := BitVec.toInt_lt (x := e)
-  have h2 := BitVec.le_toInt (x := e)
-  omega
-
-theorem toInt_range16 (e : BitVec 16) : -32768 ≤ e.toInt ∧ e.toInt ≤ 32767 := by
-  have h1 := BitVec.toInt_lt (x := e)
-  have h2 := BitVec.le_toInt (x := e)
-  omega
-
 theorem toInt_range64 (e : BitVec 64) :
     -9223372036854775808 ≤ e.toInt ∧ e.toInt ≤ 9223372036854775807 := by
   have h1 := BitVec.toInt_lt (x := e)
@@ -55,14 +45,7 @@ theorem toInt_bmod64 (e : BitVec 64) : e.toInt.bmod 18446744073709551616 = e.toI
 
 theorem toInt_bmod_i8 (e : BitVec IntKind.i8.bits) : e.toInt.bmod 256 = e.toInt := toInt_bmod8 e
 theorem toInt_bmod_i16 (e : BitVec IntKind.i16.bits) : e.toInt.bmod 65536 = e.toInt := toInt_bmod16 e
-theorem toInt_bmod_i32 (e : BitVec IntKind.i32.bits) : e.toInt.bmod 4294967296 = e.toInt := toInt_bmod32 e
 theorem toInt_bmod_i64 (e : BitVec IntKind.i64.bits) : e.toInt.bmod 18446744073709551616 = e.toInt := toInt_bmod64 e
-
-theorem bmod_18446744073709551616 (x : Int) :
-    x.bmod 18446744073709551616 =
-      (x + 9223372036854775808) % 18446744073709551616 - 9223372036854775808 := by
-  rw [Int.bmod_def]
-  split <;> omega
 
 private theorem isVoid_false_of_intKind {ty : CTy} {k : IntKind}
     (hk : ty.unqual.intKind? = some k) : ty.unqual.isVoid = false := by
@@ -144,29 +127,11 @@ theorem castVal_int_int {m : Mem} {ty : CTy} {k k1 : IntKind} (bv : BitVec k1.bi
   unfold castVal
   simp only [hnv, Bool.false_eq_true, ↓reduceIte, hk]
 
-theorem castVal_ptr_null {m : Mem} {ty el : CTy} (hty : ty.unqual = .ptr el) :
-    castVal m ty .null = some .null := by
-  unfold castVal
-  simp [hty, CTy.isVoid, CTy.intKind?, CTy.unqual]
-
-theorem castVal_ptr_ptr {m : Mem} {ty el : CTy} {b : BlockId} {o : Int64}
-    (hty : ty.unqual = .ptr el) :
-    castVal m ty (.ptr b o) = some (.ptr b o) := by
-  unfold castVal
-  simp [hty, CTy.isVoid, CTy.intKind?, CTy.unqual]
-
 theorem castVal_ptr_zero {m : Mem} {ty el : CTy} {k : IntKind} {bv : BitVec k.bits}
     (hty : ty.unqual = .ptr el) (hz : bv.toNat = 0) :
     castVal m ty (.int k bv) = some .null := by
   unfold castVal
   simp [hty, CTy.isVoid, CTy.intKind?, CTy.unqual, hz]
-
-theorem castVal_ptr_canon {m : Mem} {ty el : CTy} {v : Val}
-    (hty : ty.unqual = .ptr el) (hcan : Canon .ptr v) :
-    castVal m ty v = some v := by
-  rcases hcan.ptr_cases with rfl | ⟨b, o, rfl⟩
-  · exact castVal_ptr_null hty
-  · exact castVal_ptr_ptr hty
 
 /-! ## Decidable `AllScalar` and automatic argument unpacking from `Coerced` -/
 
@@ -1131,23 +1096,6 @@ macro_rules
 /-! ## Top-level small-function compound tactics -/
 
 set_option hygiene false in
-/-- Verify a scalar-parameter leaf with empty owned heap (matching `origin/dev`'s `c_leaf`
-interface while also supporting `switch`, ternary `?:`, `sizeof`, string literals, and
-automatic `AllScalar` + `FnDef` unfolding). -/
-syntax "c_leaf" colGt rcasesPat (colGt "returning " term)? : tactic
-
-set_option hygiene false in
-macro_rules
-  | `(tactic| c_leaf $pat:rcasesPat) => `(tactic| (
-      c_enter_leaf $pat
-      c_small_steps
-      all_goals c_auto_exit))
-  | `(tactic| c_leaf $pat:rcasesPat returning $post:term) => `(tactic| (
-      c_enter_leaf $pat
-      c_small_steps
-      all_goals c_exit $post))
-
-set_option hygiene false in
 /-- Automatically close pure scalar, constant, boolean, ternary, and if-else leaf functions
 in `BodyValid` (`SafeN`). Supports both explicit-pattern specs and zero-ghost safety specs. -/
 syntax "c_auto_leaf" (colGt rcasesPat)? (colGt "returning " term)? : tactic
@@ -1162,9 +1110,14 @@ macro_rules
       c_enter_leaf
       c_small_steps
       all_goals c_exit $post))
-  | `(tactic| c_auto_leaf $pat:rcasesPat) => `(tactic| c_leaf $pat)
-  | `(tactic| c_auto_leaf $pat:rcasesPat returning $post:term) =>
-      `(tactic| c_leaf $pat returning $post)
+  | `(tactic| c_auto_leaf $pat:rcasesPat) => `(tactic| (
+      c_enter_leaf $pat
+      c_small_steps
+      all_goals c_auto_exit))
+  | `(tactic| c_auto_leaf $pat:rcasesPat returning $post:term) => `(tactic| (
+      c_enter_leaf $pat
+      c_small_steps
+      all_goals c_exit $post))
 
 set_option hygiene false in
 /-- Automatically close `switch`-table leaf functions (including fallthrough cases, `break`,
@@ -1175,9 +1128,9 @@ set_option hygiene false in
 macro_rules
   | `(tactic| c_switch_leaf) => `(tactic| c_auto_leaf)
   | `(tactic| c_switch_leaf returning $post:term) => `(tactic| c_auto_leaf returning $post)
-  | `(tactic| c_switch_leaf $pat:rcasesPat) => `(tactic| c_leaf $pat)
+  | `(tactic| c_switch_leaf $pat:rcasesPat) => `(tactic| c_auto_leaf $pat)
   | `(tactic| c_switch_leaf $pat:rcasesPat returning $post:term) =>
-      `(tactic| c_leaf $pat returning $post)
+      `(tactic| c_auto_leaf $pat returning $post)
 
 set_option hygiene false in
 /-- One-line automatic prover for trivial/leaf functions (`CLASS_0_TRIVIAL` and null-guarded
