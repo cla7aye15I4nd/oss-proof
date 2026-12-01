@@ -70,6 +70,7 @@ macro "c_pop" : tactic =>
 
 macro "c_lookup" : tactic => `(tactic| repeat (first
   | assumption
+  | rfl
   | (apply lookup_cons_eq; rfl)
   | (apply lookup_paramEnv_eq; rfl)))
 
@@ -87,7 +88,8 @@ macro "c_open" pat:rcasesPat : tactic =>
 
 set_option hygiene false in
 macro "c_exit" post:term : tactic =>
-  `(tactic| exact body_exit hk hS $post)
+  `(tactic| (try simp only [removeAt, sepList, emp] at *;
+             exact body_exit hk hS $post))
 
 /-! ## Minimal deterministic SafeN stepper -/
 
@@ -96,34 +98,44 @@ set_option hygiene false in
 /-- One step of the SafeN executor. Rich memory operations and calls intentionally remain
 explicit obligations; projects can add scoped extension rules beside this module. -/
 elab "c_logic_step" : tactic => do
-  let alternatives : Array Syntax := #[
-    ← `(tacticSeq| apply SafeN.branch_int <;> intro hc <;>
-        (first | exact absurd hc (by decide) | skip)),
-    ← `(tacticSeq| apply SafeN.loop_cond_int <;> intro hc <;>
-        (first | exact absurd hc (by decide) | skip)),
-    ← `(tacticSeq| apply SafeN.read_var (hS := hS); c_lookup; c_nth;
-        (first | assumption | rfl); (first | assumption | rfl)),
-    ← `(tacticSeq| apply SafeN.assign (hS := hS); c_nth;
-        (first | assumption | rfl); (first | assumption | rfl); (first | assumption | rfl);
-        (first | assumption | rfl); clear hS; intro _ hS),
-    ← `(tacticSeq| apply SafeN.decl_none (hS := hS); rfl;
-        (first | assumption | rfl); clear hS; intro _ hS),
-    ← `(tacticSeq| apply SafeN.return_void (hS := hS); rfl;
-        (first | assumption | rfl); c_pop; clear hS; intro _ hS),
-    ← `(tacticSeq| apply SafeN.return_val (hS := hS); rfl;
-        (first | assumption | rfl); (first | assumption | rfl); c_pop; clear hS; intro _ hS),
-    ← `(tacticSeq| apply SafeN.block_end (hS := hS); c_pop; clear hS; intro _ hS),
-    ← `(tacticSeq| apply SafeN.of_det rfl)]
+  let alternatives : Array (Array Syntax) := #[
+    #[← `(tactic| apply SafeN.branch_int),
+      ← `(tactic| all_goals (intro hc; first | exact absurd hc (by decide) | skip))],
+    #[← `(tactic| apply SafeN.loop_cond_int),
+      ← `(tactic| all_goals (intro hc; first | exact absurd hc (by decide) | skip))],
+    #[← `(tactic| apply SafeN.read_var (hS := hS)), ← `(tactic| c_lookup),
+      ← `(tactic| c_nth), ← `(tactic| first | assumption | rfl),
+      ← `(tactic| first | assumption | rfl)],
+    #[← `(tactic| apply SafeN.assign (hS := hS)), ← `(tactic| c_nth),
+      ← `(tactic| first | assumption | rfl), ← `(tactic| first | assumption | rfl),
+      ← `(tactic| first | assumption | rfl), ← `(tactic| first | assumption | rfl),
+      ← `(tactic| clear hS; intro _ hS)],
+    #[← `(tactic| apply SafeN.decl_none (hS := hS)), ← `(tactic| rfl),
+      ← `(tactic| first | assumption | rfl), ← `(tactic| clear hS; intro _ hS)],
+    #[← `(tactic| apply SafeN.return_void (hS := hS)), ← `(tactic| rfl),
+      ← `(tactic| first | assumption | rfl), ← `(tactic| c_pop),
+      ← `(tactic| clear hS; intro _ hS)],
+    #[← `(tactic| apply SafeN.return_val (hS := hS)), ← `(tactic| rfl),
+      ← `(tactic| first | assumption | rfl), ← `(tactic| first | assumption | rfl),
+      ← `(tactic| c_pop), ← `(tactic| clear hS; intro _ hS)],
+    #[← `(tactic| apply SafeN.block_end (hS := hS)), ← `(tactic| c_pop),
+      ← `(tactic| clear hS; intro _ hS)],
+    #[← `(tactic| apply SafeN.of_exprPure rfl)],
+    #[← `(tactic| apply SafeN.of_det rfl)]]
   for tac in alternatives do
     let saved ← saveState
     try
-      evalTactic tac
+      for step in tac do
+        evalTactic step
+        if (← getGoals).isEmpty then return
       return
     catch _ =>
       saved.restore
   throwError "c_logic_step: no SafeN small-step rule applies at the current goal"
 
 macro "c_logic_steps" : tactic => `(tactic| repeat c_logic_step)
+
+macro "c_steps" : tactic => `(tactic| c_logic_steps)
 
 /- `c_step` is already an unscoped tactic for AutoWP's WPTerm language. Scoped aliases
    make the SafeN version available only where explicitly requested. -/
@@ -134,9 +146,5 @@ namespace SepLogic.Stepper
 scoped syntax (priority := 2000) "c_step" : tactic
 scoped macro_rules
   | `(tactic| c_step) => `(tactic| c_logic_step)
-
-scoped syntax (priority := 2000) "c_steps" : tactic
-scoped macro_rules
-  | `(tactic| c_steps) => `(tactic| c_logic_steps)
 
 end SepLogic.Stepper
