@@ -8,3 +8,4 @@ import SepLogic.Tactic
 import SepLogic.Arr
 import SepLogic.Struct
 import SepLogic.Run
+import SepLogic.AutoSmall
