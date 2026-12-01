@@ -126,7 +126,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
       have hwrite : writeInitVal baseProg [("errno", 0, .int .i32)] m str 1 0 versionTy
           versionInit 0 = some (versionMem eb (gb 0) (str 0) (str 1) he hg, 2) := by
         change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
-        rw [writeInitVal.eq_5 _ _ _ _ _ _ versionTy _ _ "nghttp2_info" rfl,
+        rw [writeInitVal.eq_6 _ _ _ _ _ _ versionTy _ _ "nghttp2_info" rfl,
           show baseProg.tags.lookup "nghttp2_info" = some (.structDef fields) from rfl]
         simp only [writeInitFields, nextInitMember, alignofTy, alignofAux, sizeofTy, sizeofAux,
           alignUp, IntKind.align, IntKind.bytes, IntKind.bits, bind, Option.bind]

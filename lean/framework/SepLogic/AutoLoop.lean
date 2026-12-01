@@ -261,11 +261,7 @@ def CopyU32.step {n : BitVec 32} (a : CopyU32 n) (x : Val) (hlt : a.i.toNat < n.
 section
 variable {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G : PMem}
 
-private theorem unqual_idem : ∀ ty : CTy, ty.unqual.unqual = ty.unqual
-  | .const_ t => unqual_idem t
-  | .typedef _ t => unqual_idem t
-  | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .enumTy _ _ | .anonStruct _ | .anonUnion _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+private theorem unqual_idem (ty : CTy) : ty.unqual.unqual = ty.unqual := unqual_idemp ty
 
 /-- Scalar cast between any two integer kinds (`(unsigned long)(p - s)`, `(int)x`, `(unsigned char)v`). -/
 theorem castVal_int_any {m : Mem} {ty : CTy} {k1 k2 : IntKind} (bv : BitVec k1.bits)
