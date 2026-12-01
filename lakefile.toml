@@ -65,7 +65,15 @@ name = "Ngtcp2"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "OpenLDAP"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "OpenSSL"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Rtmpdump"
 srcDir = "projects"
 
 [[lean_lib]]
@@ -133,8 +141,18 @@ root = "Ngtcp2.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
+name = "openldap"
+root = "OpenLDAP.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
 name = "openssl"
 root = "OpenSSL.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "rtmpdump"
+root = "Rtmpdump.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -227,7 +245,7 @@ files = ["lib/ngtcp2_version.c"]
 [upstream.openldap]
 url = "https://git.openldap.org/openldap/openldap.git"
 commit = "bfd8eedc9e669e6a7677dd77d1b65a6744662145"
-files = []
+files = ["libraries/liblutil/hash.c"]
 
 [upstream.openssl]
 url = "https://github.com/openssl/openssl.git"
@@ -237,7 +255,7 @@ files = ["crypto/aes/aes_misc.c"]
 [upstream.rtmpdump]
 url = "https://git.ffmpeg.org/rtmpdump.git"
 commit = "138fdb258d9fc26f1843fd1b891180416c9dc575"
-files = []
+files = ["librtmp/log.c"]
 
 # Reference configurations for the automatic translation survey.
 [translation.brotli]
