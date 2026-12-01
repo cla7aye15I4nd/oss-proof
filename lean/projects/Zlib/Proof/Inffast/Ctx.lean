@@ -583,6 +583,10 @@ theorem localEffect_inffast_readVal_st_outside {tags : TypeEnv} {mInit m' : Mem}
       rw [← sizeofTy_unqual, hu, sizeofTy_ptr]; exact Nat.le_refl _
     simp only [hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hszp]
+  | .bitField base w sh =>
+    have size : (sh + w + 7) / 8 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux]
+    simp only [hrb _ size]
   | .array _ _ => rfl
   | .enumTy _ isU =>
     let k := if isU then IntKind.u32 else IntKind.i32
@@ -652,6 +656,10 @@ theorem localEffect_inffast_readVal_sb_outside {tags : TypeEnv} {mInit m' : Mem}
       rw [← sizeofTy_unqual, hu, sizeofTy_ptr]; exact Nat.le_refl _
     simp only [hb, hb', hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hszp]
+  | .bitField base w sh =>
+    have size : (sh + w + 7) / 8 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux]
+    simp only [hrb _ size]
   | .array _ _ => rfl
   | .enumTy _ isU =>
     let k := if isU then IntKind.u32 else IntKind.i32

@@ -1002,6 +1002,11 @@ theorem readVal_eq_of_bytes_eq {tags : TypeEnv} {m1 m2 : Mem}
     have hszp : 8 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [hb1, hb2, hal_eq, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hszp]
+  | CTy.bitField base w sh =>
+    have hszbf : (sh + w + 7) / 8 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux]
+    simp only [CTy.intKind?, bind, Option.bind]
+    simp only [hrb _ hszbf]
   | CTy.vaList =>
     have hszv : 24 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     have hsz24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl

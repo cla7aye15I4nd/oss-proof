@@ -477,16 +477,8 @@ private theorem InfbackFastPost_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
   have hst_m : readField? prog.tags m (.ptr sb0 soff0) "z_stream_s" "state" = some (.ptr stBid0 0) :=
     (readField?_congr_block prog.tags (hslot.agree sb0 hsb_nb)).trans hst_f0
   have hst_nb : stBid0 ∉ bs := by
-    unfold readNatField? readField? Sem.readVal at hmode_f0
-    cases hfl : fieldLayout? prog.tags (.structTy "inflate_state") "mode" with
-    | none => simp [hfl] at hmode_f0
-    | some pf =>
-      simp only [hfl, bind, Option.bind] at hmode_f0
-      cases hb : m_clean.blocks stBid0 with
-      | none =>
-        cases hq : pf.2.unqual <;>
-          simp [hq, CTy.unqual, CTy.intKind?, hb, Mem.readBytes] at hmode_f0
-      | some blk => exact hslot.not_mem_of_some hb
+    obtain ⟨_, live⟩ := readNatField?_some_blk_core hmode_f0
+    exact hslot.not_mem_of_some live
   obtain ⟨bits', hold', hb_a, hh_a, hlt⟩ := hpost.2 _ start (.ptr stBid0 0) hargs hst_m
   exact ⟨bits', hold',
     (readNatField?_congr_block prog.tags (dropBlks_blocks_not_mem m_after bs hst_nb)).trans hb_a,

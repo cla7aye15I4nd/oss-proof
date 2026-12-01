@@ -220,11 +220,23 @@ private theorem gzclose_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       vc_unfold
       vc_unfold
       refine ⟨rfl, hgb_blk, ?_⟩
-      have h24 : Int64.ofInt (Int64.toInt 0 +
-          ↑(alignUp (alignUp 0 (max 1 (alignofTy prog.tags (.structTy "gzFile_s"))) +
-              sizeofTy prog.tags (.structTy "gzFile_s"))
-            (max 1 (alignofTy prog.tags (.int .i32))))) = (24 : Int64) := by
-        rw [hal_gzf, hsz_gzf, alignofTy_int]; rfl
+      let firstBit := memberBit 0
+        (if (CTy.structTy "gzFile_s").bitWidth?.isSome = true then
+          max 1 (alignofTy prog.tags (CTy.structTy "gzFile_s"))
+        else sizeofTy prog.tags (CTy.structTy "gzFile_s"))
+        (max 1 (alignofTy prog.tags (CTy.structTy "gzFile_s")))
+        (CTy.structTy "gzFile_s").bitWidth?
+      let modeOff := memberBit
+        (firstBit + (CTy.structTy "gzFile_s").bitWidth?.getD
+          (8 * sizeofTy prog.tags (CTy.structTy "gzFile_s")))
+        (if (CTy.int IntKind.i32).bitWidth?.isSome = true then
+          max 1 (alignofTy prog.tags (CTy.int IntKind.i32))
+        else sizeofTy prog.tags (CTy.int IntKind.i32))
+        (max 1 (alignofTy prog.tags (CTy.int IntKind.i32)))
+        (CTy.int IntKind.i32).bitWidth? / 8
+      have h24 : Int64.ofInt (Int64.toInt 0 + (modeOff : Int)) = (24 : Int64) := by
+        simp [modeOff, firstBit, memberBit, CTy.bitWidth?, hal_gzf, hsz_gzf,
+          alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
       rw [h24, hread_mode]
       vc_unfold
       constructor

@@ -2873,7 +2873,7 @@ theorem StreamAccumulatorsInit.congr_block {tags : TypeEnv} {m1 m2 : Mem} {b : B
     ⟨c, by rw [readNatField?_congr_block tags heq]; exact hc⟩,
     ⟨d, by rw [readIntField?_congr_block tags heq]; exact hd⟩⟩
 
-private theorem readNatField?_some_blk {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
+theorem readNatField?_some_blk_core {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {st fld : String} {n : Nat} (h : readNatField? tags m (.ptr b off) st fld = some n) :
     ∃ blk, m.blocks b = some blk := by
   by_cases hnone : m.blocks b = none
@@ -2905,7 +2905,7 @@ theorem StreamAccumulatorsInit.roExt {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId
     (hro : C99.Proof.ROExt m1 m2) (h : StreamAccumulatorsInit tags m1 (.ptr b off)) :
     StreamAccumulatorsInit tags m2 (.ptr b off) := by
   rcases h with ⟨⟨tin, htin⟩, ⟨tout, htout⟩, ⟨ad, had⟩, ⟨dt, hdt⟩⟩
-  obtain ⟨blk, hb⟩ := readNatField?_some_blk htin
+  obtain ⟨blk, hb⟩ := readNatField?_some_blk_core htin
   exact StreamAccumulatorsInit.congr_block (hro.2.1 b (mem_lt_nextBlock hb)) ⟨⟨tin, htin⟩, ⟨tout, htout⟩, ⟨ad, had⟩, ⟨dt, hdt⟩⟩
 
 theorem InflateStateInv.congr_blocks {tags : TypeEnv} {gEnv : Env}
@@ -3907,7 +3907,7 @@ theorem mem_allOwnedList_of_gz {streamWits : List (BlockId × StreamWit)} {gzWit
     b ∈ allOwnedList streamWits gzWits :=
   List.mem_append_right _ (List.mem_flatMap.mpr ⟨gw, hg, hb⟩)
 
-private theorem readVal_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
+theorem readVal_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
     {off poff : Int64} {ty : CTy} (hne : b ≠ pb)
     (h : Sem.readVal tags m b off ty = some (.ptr pb poff)) :
     ∃ blk, m.blocks b = some blk := by
@@ -3958,7 +3958,7 @@ private theorem readVal_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : Block
     | none => contradiction
     | some blk => exact ⟨blk, rfl⟩
 
-private theorem readField?_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
+theorem readField?_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
     {off poff : Int64} {st fld : String} (hne : b ≠ pb)
     (h : readField? tags m (.ptr b off) st fld = some (.ptr pb poff)) :
     ∃ blk, m.blocks b = some blk := by
