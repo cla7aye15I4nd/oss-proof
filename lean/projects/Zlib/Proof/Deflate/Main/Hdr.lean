@@ -60,10 +60,17 @@ theorem dm_hdr_transport {prog : Prog} {m m' : Mem} {sb : BlockId} {soff : Int64
         readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_out" = some nO → aO ≠ 0 → PtrBlock nO ≠ some x) →
       m'.blocks x = m.blocks x) :
     dmHdr prog m' sb soff dw := by
-  obtain ⟨owned, hd, nO, aO, hown, hgzm, hready, hnom, haom, hdis⟩ := hH
+  obtain ⟨owned, hd, nO, aO, hown, hgzm, hnom, haom, hphase⟩ := hH
   obtain ⟨nO', hno', hpb⟩ := hno nO hnom
   obtain ⟨aO', hao', haoc⟩ := hao aO haom
-  refine ⟨owned, hd, nO', aO', hown, hgz.trans hgzm, ?_, hno', hao', ?_⟩
+  refine ⟨owned, hd, nO', aO', hown, hgz.trans hgzm, hno', hao', ?_⟩
+  intro status hs hnBusy hnFinish
+  have hsold : readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some status := by
+    rcases hst status hs with h | h
+    · exact h
+    · exact False.elim (hnBusy h)
+  obtain ⟨hready, hdis⟩ := hphase status hsold hnBusy hnFinish
+  constructor
   · rcases hdis with rfl | ⟨hdS, hdO, _⟩
     · exact Or.inl rfl
     rcases hready with h0 | ⟨htc, hdj, ⟨v1, r1⟩, ⟨v2, r2⟩, ⟨v3, r3⟩, ⟨v4, r4⟩, ⟨ep, elen, hep, helen, hepr⟩,
@@ -196,30 +203,35 @@ theorem dm_hdr_transport2 {prog : Prog} {m m' : Mem} {sb : BlockId} {soff : Int6
       m'.blocks x = m.blocks x) :
     dmHdr prog m' sb soff dw ∧ (dmGzIdx prog m dw → dmGzIdx prog m' dw) := by
   refine ⟨dm_hdr_transport hH hgz hgi hst hno hao hB, fun hz => ?_⟩
-  obtain ⟨owned, hd, nO, aO, hown, hgzm, hready, hnom, haom, hdis⟩ := hH
+  obtain ⟨owned, hd, nO, aO, hown, hgzm, hnom, haom, hphase⟩ := hH
   intro status gzidx hd' hs hg hgd
   rw [hgz, hgzm] at hgd; injection hgd with hgd; subst hgd
   rcases hst status hs with hs0 | h113
   · rw [hgi] at hg
     obtain ⟨z1, z2⟩ := hz status gzidx hd hs0 hg hgzm
-    rcases hdis with rfl | ⟨hdS, hdO, _⟩
-    · exact ⟨fun _ h => by simp [readField?] at h, fun _ h => by simp [readField?] at h⟩
-    rcases hready with h0 | hready'
-    · subst h0; exact ⟨fun _ h => by simp [readField?] at h, fun _ h => by simp [readField?] at h⟩
-    obtain ⟨hb, hoff, rfl⟩ : ∃ hb hoff, hd = .ptr hb hoff := by
-      obtain ⟨b, off, _, e, _⟩ := hready'.1; exact ⟨b, off, e⟩
-    have hdj : DisjointFrom (.ptr hb hoff) owned := hready'.2.1
-    have hHB : m'.blocks hb = m.blocks hb := by
-      refine hB hb (dm_tc_some hready'.1) (fun hm => hdj hb rfl (hown hb hm)) (fun e => hdS.1 hb rfl (by rw [e]; rfl)) ?_
-      intro a n ha hn ha0
-      rw [haom] at ha; injection ha with ha; subst ha
-      rw [hnom] at hn; injection hn with hn; subst hn
-      rcases hdO with h0 | hdO
-      · exact absurd h0 ha0
-      · exact hdO.1 hb rfl
-    have rf : ∀ fld, readField? prog.tags m' (.ptr hb hoff) "gz_header_s" fld =
-        readField? prog.tags m (.ptr hb hoff) "gz_header_s" fld := fun _ => readField?_congr_block _ hHB
-    exact ⟨fun h69 he => z1 h69 ((rf _).symm.trans he), fun h73 he => z2 h73 ((rf _).symm.trans he)⟩
+    by_cases hp : status = 69 ∨ status = 73
+    · have hnBusy : status ≠ 113 := by omega
+      have hnFinish : status ≠ 666 := by omega
+      obtain ⟨hready, hdis⟩ := hphase status hs0 hnBusy hnFinish
+      rcases hdis with rfl | ⟨hdS, hdO, _⟩
+      · exact ⟨fun _ h => by simp [readField?] at h, fun _ h => by simp [readField?] at h⟩
+      rcases hready with h0 | hready'
+      · subst h0; exact ⟨fun _ h => by simp [readField?] at h, fun _ h => by simp [readField?] at h⟩
+      obtain ⟨hb, hoff, rfl⟩ : ∃ hb hoff, hd = .ptr hb hoff := by
+        obtain ⟨b, off, _, e, _⟩ := hready'.1; exact ⟨b, off, e⟩
+      have hdj : DisjointFrom (.ptr hb hoff) owned := hready'.2.1
+      have hHB : m'.blocks hb = m.blocks hb := by
+        refine hB hb (dm_tc_some hready'.1) (fun hm => hdj hb rfl (hown hb hm)) (fun e => hdS.1 hb rfl (by rw [e]; rfl)) ?_
+        intro a n ha hn ha0
+        rw [haom] at ha; injection ha with ha; subst ha
+        rw [hnom] at hn; injection hn with hn; subst hn
+        rcases hdO with h0 | hdO
+        · exact absurd h0 ha0
+        · exact hdO.1 hb rfl
+      have rf : ∀ fld, readField? prog.tags m' (.ptr hb hoff) "gz_header_s" fld =
+          readField? prog.tags m (.ptr hb hoff) "gz_header_s" fld := fun _ => readField?_congr_block _ hHB
+      exact ⟨fun h69 he => z1 h69 ((rf _).symm.trans he), fun h73 he => z2 h73 ((rf _).symm.trans he)⟩
+    · exact ⟨fun h => False.elim (hp (Or.inl h)), fun h => False.elim (hp (Or.inr h))⟩
   · subst h113; exact ⟨fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
 
 /-- The Z9 clauses at the entry, from the frozen `DeflatePre`. -/
@@ -229,13 +241,17 @@ theorem dm_gzidx_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw) : dmGzIdx prog m dw := by
   obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
-  rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hd, hpt, _, hinv0, _, _, _, hown, hgz, hhr, hgzc,
+  rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hd, hpt, _, hinv0, _, _, _, hown, hgz, hphase,
     _⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have e := deflateStateInv_unique_de hinv0 hinv; subst e
   intro status gzidx hd' hs hg hgd
   rw [hgz] at hgd; injection hgd with hgd; subst hgd
+  rcases hphase with ⟨s, hstatus, hphase⟩ | ⟨hhr, hgzc⟩
+  · rw [hs] at hstatus; injection hstatus with heq; subst heq
+    rcases hphase with h | h <;> subst h <;>
+      exact ⟨fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
   rcases hgzc with rfl | ⟨_, _, hc⟩
   · exact ⟨fun _ h => by simp [readField?] at h, fun _ h => by simp [readField?] at h⟩
   obtain ⟨_, _, _, z1, z2⟩ := hc status gzidx hs hg
@@ -247,13 +263,20 @@ theorem dm_hdr_of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m :
     (hinv : DeflateStateInv prog.tags gEnv m (.ptr sb soff) dw) : dmHdr prog m sb soff dw := by
   obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
-  rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hd, hpt, _, hinv0, _, _, _, hown, hgz, hhr, hgzc,
+  rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hd, hpt, _, hinv0, _, _, _, hown, hgz, hphase,
     _, _, _, _, _, _, hno, hao, _⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have e := deflateStateInv_unique_de hinv0 hinv; subst e
-  exact ⟨owned, hd, nO, aO, hown, hgz, hhr, hno, hao, hgzc.imp id (fun ⟨a, b, c⟩ =>
-    ⟨a, b, fun s g h1 h2 => let ⟨x, y, z, _, _⟩ := c s g h1 h2; ⟨x, y, z⟩⟩)⟩
+  refine ⟨owned, hd, nO, aO, hown, hgz, hno, hao, ?_⟩
+  intro status hs hnBusy hnFinish
+  rcases hphase with ⟨s, hstatus, hphase⟩ | ⟨hhr, hgzc⟩
+  · rw [hs] at hstatus; injection hstatus with heq; subst heq
+    rcases hphase with h | h
+    · exact False.elim (hnBusy h)
+    · exact False.elim (hnFinish h)
+  · exact ⟨hhr, hgzc.imp id (fun ⟨a, b, c⟩ =>
+      ⟨a, b, fun s g h1 h2 => let ⟨x, y, z, _, _⟩ := c s g h1 h2; ⟨x, y, z⟩⟩)⟩
 
 theorem dm_lex_same {tags : TypeEnv} {m3 m5 : Mem} {dw : DeflateWitness} {aI : Nat} {fl : Int}
     (hN : ∀ fld, fld ≠ "status" → readNatField? tags m5 (.ptr dw.stBid 0) "internal_state" fld =

@@ -41,7 +41,7 @@ theorem dmC_stw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m1 : Me
   obtain ⟨_, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
   rcases hst with hbad | ⟨sb', soff', dw0, nextIn, nextOut, availIn, availOut, owned, hd, hpt, htc, hinv0, _, _, _,
-    _, hhd, _, _, hsbo, _, _, _, hni, hai, hno, hao, _, _, ⟨_, hslm⟩⟩
+    _, hhd, _, hsbo, _, _, _, hni, hai, hno, hao, _, _, ⟨_, hslm⟩⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have e := deflateStateInv_unique_de hinv0 hinv; subst e
@@ -153,7 +153,7 @@ theorem dmMidOf5_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpre0 := hpre
   obtain ⟨hlib, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
-  rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, hinv0, _, _, _, _, _, _, _, hsbo, hfr, _⟩
+  rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, hinv0, _, _, _, _, _, _, hsbo, hfr, _⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have hdw0 := deflateStateInv_unique_de hinv0 hinv; subst hdw0

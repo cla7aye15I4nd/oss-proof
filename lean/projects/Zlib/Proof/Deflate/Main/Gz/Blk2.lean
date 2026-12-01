@@ -34,8 +34,11 @@ def dmgHdrNB (prog : Prog) (mm : Mem) (sb : BlockId) (soff : Int64) (dw : Deflat
        (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint prog.tags mm hd nextOut)))
 
 theorem dmg_hdrNB_of {prog : Prog} {mm : Mem} {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
-    (h : dmHdr prog mm sb soff dw) : dmgHdrNB prog mm sb soff dw := by
-  obtain ⟨o, hd, n, a, h1, h2, h3, h4, h5, h6⟩ := h
+    {status : Int} (h : dmHdr prog mm sb soff dw)
+    (hs : readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some status)
+    (hb : status ≠ 113) (hf : status ≠ 666) : dmgHdrNB prog mm sb soff dw := by
+  obtain ⟨o, hd, n, a, h1, h2, h4, h5, hphase⟩ := h
+  obtain ⟨h3, h6⟩ := hphase status hs hb hf
   exact ⟨o, hd, n, a, h1, h2, h3, h4, h5, h6.imp id (fun x => ⟨x.1, x.2.1⟩)⟩
 
 theorem dmg_hdr_trNB {prog : Prog} {mA mB : Mem} {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
@@ -64,7 +67,8 @@ theorem dmg_hdr_trNB {prog : Prog} {mA mB : Mem} {sb : BlockId} {soff : Int64} {
   obtain ⟨owned, hd, nO, aO, hown, hgzA, hready, hnoA, haoA, hcase⟩ := hA
   rcases hready with rfl | ⟨htc, hdj, ⟨tv, htv⟩, ⟨tmv, htm⟩, ⟨osv, hosv⟩, ⟨hcv, hhc⟩, ⟨ep, elen, hep, hel, hepr⟩,
     ⟨np, hnp, hnpc, hnpd⟩, ⟨cp, hcp, hcpc, hcpd⟩⟩
-  · exact ⟨owned, .null, nO, aO, hown, hgz.trans hgzA, Or.inl rfl, hno.trans hnoA, hao.trans haoA, Or.inl rfl⟩
+  · exact ⟨owned, .null, nO, aO, hown, hgz.trans hgzA, hno.trans hnoA, hao.trans haoA,
+      fun _ _ _ _ => ⟨Or.inl rfl, Or.inl rfl⟩⟩
   rcases hcase with h0 | ⟨hdS, hdO⟩
   · subst h0; rcases htc with ⟨_, _, _, hp, _⟩; cases hp
   obtain ⟨hb, ho, rfl⟩ : ∃ hb ho, hd = .ptr hb ho := by
@@ -84,11 +88,13 @@ theorem dmg_hdr_trNB {prog : Prog} {mA mB : Mem} {sb : BlockId} {soff : Int64} {
     · exact Or.inl h0
     · refine Or.inr ⟨b, o, len, rfl, strlenAt_congr_block (hblk owned b hown (hpd b rfl) ?_ (dmg_strlen_some hl)) hl⟩
       exact fun e => hps b rfl (by rw [e]; rfl)
-  refine ⟨owned, .ptr hb ho, nO, aO, hown, hgz.trans hgzA, Or.inr ⟨?_, hdj, ⟨tv, (rF _).trans htv⟩,
+  refine ⟨owned, .ptr hb ho, nO, aO, hown, hgz.trans hgzA, hno.trans hnoA, hao.trans haoA, ?_⟩
+  intro _ _ _ _
+  refine ⟨Or.inr ⟨?_, hdj, ⟨tv, (rF _).trans htv⟩,
     ⟨tmv, (rF _).trans htm⟩, ⟨osv, (rF _).trans hosv⟩, ⟨hcv, (rF _).trans hhc⟩,
     ⟨ep, elen, (rF _).trans hep, fun hne => (rN _).trans (hel hne), ?_⟩, ⟨np, (rF _).trans hnp,
       hcs np hnpc hnpd (hdS.2.2.1 np hnp), hnpd⟩,
-    ⟨cp, (rF _).trans hcp, hcs cp hcpc hcpd (hdS.2.2.2 cp hcp), hcpd⟩⟩, hno.trans hnoA, hao.trans haoA,
+    ⟨cp, (rF _).trans hcp, hcs cp hcpc hcpd (hdS.2.2.2 cp hcp), hcpd⟩⟩,
     Or.inr ⟨?_, ?_, fun status gzidx h1 h2 => ?_⟩⟩
   · rcases htc with ⟨b, o, blk, hp, hb', h1', h2', h3'⟩; cases hp; exact ⟨_, _, blk, rfl, hHB.trans hb', h1', h2', h3'⟩
   · rcases hepr with h0 | ⟨hr, hd'⟩
@@ -232,7 +238,7 @@ theorem dmGzStStepG_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hsbne, hm0sb⟩ : sb ≠ os.errnoBlk ∧ (m0.blocks sb).isNone = true := by
     obtain ⟨hlib0, sp, fl, hargs, hstx⟩ := hpre
     injection hargs with e1 _
-    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
+    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
     · subst hbad; cases e1
     subst hpt; injection e1 with e1 e2; subst e1 e2
     exact ⟨by rw [hlib0.2.2.errnoBlkEq]; exact hne0, hm0⟩

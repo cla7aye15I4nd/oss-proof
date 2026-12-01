@@ -470,7 +470,7 @@ theorem dmDBIf23_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     intro e
     obtain ⟨_, sp, fl, hargs, hstx⟩ := E.1
     injection hargs with e1 _
-    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, hinv0, _, _, _, _, _, _, _, hsbo, _⟩
+    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, hinv0, _, _, _, _, _, _, hsbo, _⟩
     · subst hbad; cases e1
     subst hpt; injection e1 with e1 e2; subst e1 e2
     have e' := deflateStateInv_unique_de hinv0 E.2.2.2.2.2.2.2.2.2.2.2.2.2.1; subst e'

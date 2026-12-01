@@ -67,37 +67,51 @@ theorem dap_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (v : Cl
     | none => rfl
     | some _ =>
       exact absurd rfl (hInv.m0_blocks_disjoint_of_writable hsb hrw sb (by simp [h0]) hne0)
-  obtain ⟨hready, hhd⟩ := (hhdr.resolve_left Val.noConfusion) _ hdw.1.2.2.1 hd rhd
-  refine Or.inr ⟨sb, 0, dw, nI, nO, aI, aO, owned, hd, rfl, htc, hdw, hti, hto, hdt, hown, rhd, hready, ?_,
+  have hhead := (hhdr.resolve_left Val.noConfusion) _ hdw.1.2.2.1 hd rhd
+  obtain ⟨_, _, _, _, _, _, _, _, ⟨status0, hstatus, hstatuses⟩, _⟩ := hdw.1
+  have hstatus0 : 0 ≤ status0 := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hstatuses
+    omega
+  have hstatusN := dap_status_nat h hstatus hstatus0
+  refine Or.inr ⟨sb, 0, dw, nI, nO, aI, aO, owned, hd, rfl, htc, hdw, hti, hto, hdt, hown, rhd, ?_,
     fun hm => hnot_sb (hown sb hm), hfr', hm0, hne0, hni, hai, hno, hao, ?_, ?_, hsep, hslk⟩
-  · rcases hhd with rfl | ⟨hdj1, hdj2, h69, h73, h91⟩
-    · exact Or.inl rfl
-    refine Or.inr ⟨hdj1, ?_, fun status gzidx rst rgz => ⟨fun e69 elen rel => ?_, fun e73 np nb noff nlen rnp enp hl => ?_,
-      fun e91 cp cb coff clen rcp ecp hl => ?_, fun e69 hex => ?_, fun e73 hnm => ?_⟩⟩
-    · rcases hdj2 with h0 | h1
-      · exact Or.inl (h0 aO hao)
-      · exact Or.inr (h1 nO hno)
-    · subst e69
-      have rs := dap_status_nat h rst (by decide)
-      rcases hready with rfl | ⟨_, _, _, _, _, _, ⟨ep, elen', rep, rel', _⟩, _⟩
-      · simp [readNatField?, readField?] at rel
-      by_cases hep : ep = .null
-      · have := (h69 _ rs rfl).1 ep rep hep gzidx rgz; omega
-      · exact (h69 _ rs rfl).2 ep rep hep gzidx rgz elen rel
-    · subst e73
-      have rs := dap_status_nat h rst (by decide)
-      by_cases hnp : np = .null
-      · subst hnp; cases enp
-      · exact (h73 _ rs rfl).2 np rnp hnp gzidx rgz nb noff nlen enp hl
-    · subst e91
-      have rs := dap_status_nat h rst (by decide)
-      by_cases hcp' : cp = .null
-      · subst hcp'; cases ecp
-      · exact h91 _ rs rfl cp rcp hcp' gzidx rgz cb coff clen ecp hl
-    · subst e69
-      exact (h69 _ (dap_status_nat h rst (by decide)) rfl).1 .null hex rfl gzidx rgz
-    · subst e73
-      exact (h73 _ (dap_status_nat h rst (by decide)) rfl).1 .null hnm rfl gzidx rgz
+  · rcases hhead with (hbusy | hfinish) | ⟨hready, hhd⟩
+    · have hval := hbusy _ hstatusN
+      left
+      exact ⟨status0, hstatus, Or.inl (by omega)⟩
+    · have hval := hfinish _ hstatusN
+      left
+      exact ⟨status0, hstatus, Or.inr (by omega)⟩
+    · right
+      refine ⟨hready, ?_⟩
+      · rcases hhd with rfl | ⟨hdj1, hdj2, h69, h73, h91⟩
+        · exact Or.inl rfl
+        refine Or.inr ⟨hdj1, ?_, fun status gzidx rst rgz => ⟨fun e69 elen rel => ?_, fun e73 np nb noff nlen rnp enp hl => ?_,
+          fun e91 cp cb coff clen rcp ecp hl => ?_, fun e69 hex => ?_, fun e73 hnm => ?_⟩⟩
+        · rcases hdj2 with h0 | h1
+          · exact Or.inl (h0 aO hao)
+          · exact Or.inr (h1 nO hno)
+        · subst e69
+          have rs := dap_status_nat h rst (by decide)
+          rcases hready with rfl | ⟨_, _, _, _, _, _, ⟨ep, elen', rep, rel', _⟩, _⟩
+          · simp [readNatField?, readField?] at rel
+          by_cases hep : ep = .null
+          · have := (h69 _ rs rfl).1 ep rep hep gzidx rgz; omega
+          · exact (h69 _ rs rfl).2 ep rep hep gzidx rgz elen rel
+        · subst e73
+          have rs := dap_status_nat h rst (by decide)
+          by_cases hnp : np = .null
+          · subst hnp; cases enp
+          · exact (h73 _ rs rfl).2 np rnp hnp gzidx rgz nb noff nlen enp hl
+        · subst e91
+          have rs := dap_status_nat h rst (by decide)
+          by_cases hcp' : cp = .null
+          · subst hcp'; cases ecp
+          · exact h91 _ rs rfl cp rcp hcp' gzidx rgz cb coff clen ecp hl
+        · subst e69
+          exact (h69 _ (dap_status_nat h rst (by decide)) rfl).1 .null hex rfl gzidx rgz
+        · subst e73
+          exact (h73 _ (dap_status_nat h rst (by decide)) rfl).1 .null hnm rfl gzidx rgz
   · rcases hrd with h0 | ⟨hr1, hr2⟩
     · exact Or.inl h0
     · exact Or.inr ⟨hr1, fun b hb hm => hr2 b hb (by rcases hm with hm | rfl; exact Or.inl (hown b hm); exact Or.inr rfl)⟩

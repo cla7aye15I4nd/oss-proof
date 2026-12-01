@@ -149,8 +149,10 @@ theorem dmGzIfThenE3_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   -- the loop
   have hkL' : dmgK 3 ∈ ([57, 69, 73, 91, 103] : List Int) := by decide
   have hhdr := hi.2.2.2.1 (fun sv hsv => by rw [hs] at hsv; injection hsv with e; subst e; exact hkL')
+  have hhstrong := dmg_hdrNB_of hhdr hs (by decide) (by decide)
   have hQ0 : DMGzQ prog gEnv m0 os0 m3 os sb soff flush dw lf 3 mm p0 := by
-    obtain ⟨owned, hd, _, _, _, hgzm, hready, _, _, hcase⟩ := id hhdr
+    obtain ⟨owned, hd, _, _, _, hgzm, _, _, hphase⟩ := id hhdr
+    obtain ⟨hready, hcase⟩ := hphase _ hs (by decide) (by decide)
     rw [hgz] at hgzm; injection hgzm with e; subst e
     obtain ⟨len, hlen⟩ : ∃ len, mm.strlenAt fb fo = some len := by
       rcases hready with h0 | ⟨_, _, _, _, _, _, _, _, ⟨cp, hcp, hcpc, _⟩⟩
@@ -163,7 +165,7 @@ theorem dmGzIfThenE3_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     obtain ⟨g, hg⟩ := dmg_gzidx_some hinvm
     have hlen' : dmgLen prog.tags 3 mm dw.stBid = len := by
       simp [dmgLen, hgz, hfp, hlen]
-    refine ⟨⟨hi.1, hs, dmg_hdrNB_of hhdr, hi.2.2.2.2.1, hi.2.2.2.2.2.1 _ hs (by decide), hi.2.2.2.2.2.2.1⟩,
+    refine ⟨⟨hi.1, hs, hhstrong, hi.2.2.2.2.1, hi.2.2.2.2.2.1 _ hs (by decide), hi.2.2.2.2.2.2.1⟩,
       ⟨hb, ho, fb, fo, len, hgz, hfp, hlen⟩, ⟨g, hg, ?_⟩, ⟨p0, hp0, Nat.le_refl _⟩⟩
     rw [hlen']
     rcases hcase with h0 | ⟨_, _, hbnd⟩

@@ -20,6 +20,10 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 
 **Not claimed.** Functional correctness of the compressed or decompressed data. Custom allocators (only `zalloc == NULL`, `zfree == NULL`). Concurrent use. The 9 undocumented exports (`deflateResetKeep`, `get_crc_table`, `gzvprintf`, `inflateCodesUsed`, `inflateResetKeep`, `inflateSyncPoint`, `inflateUndermine`, `inflateValidate`, `zError`) are translated and compiled (95 exports in total) but have no public contract of their own.
 
+### Segmented gzip headers
+
+A caller may register a header before filling its fields. While `deflate()` or `deflateParams()` is still emitting a split header, the current field must be readable through the saved position. Once the stream reaches `BUSY_STATE` or `FINISH_STATE`, both calls can proceed after the caller releases the header and its payload. The bound functions still inspect a registered header when computing its encoded size. The [public contracts](../lean/projects/Zlib/Code/deflate.c.lean) and [call examples](../lean/projects/Zlib/Proof/Core/Litmus.lean) cover these different lifetimes.
+
 ### MiniZip callers on Linux x86-64
 
 The [writer](../lean/projects/Zlib/Proof/Clients/MiniZip.lean) contains a 112-byte `z_stream` at offset 120 and a 65,536-byte output buffer at offset 296. The [reader](../lean/projects/Zlib/Proof/Clients/MiniZipReader.lean) contains its `z_stream` at offset 8. For each translated caller layout, Lean derives the embedded stream’s bounds and alignment from the enclosing object and proves safe termination of the real libz initializer under its allocator and version-string requirements. In the [linked writer](../lean/projects/Zlib/Proof/Clients/MiniZipCallArg.lean), the first argument to `deflateInit2_()` evaluates from the caller’s local `zi` pointer to the stream at offset 120. The writer proof also checks that a write into its output buffer preserves every byte of the embedded stream.

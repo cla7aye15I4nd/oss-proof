@@ -569,7 +569,7 @@ theorem litmus_deflate_pipeline
     intro stV hstV hV hhV
     rw [hst_m2', Option.some.injEq] at hstV; subst hstV
     rw [hgz_m2', Option.some.injEq] at hhV; subst hhV
-    exact ⟨Or.inl rfl, Or.inl rfl⟩
+    exact Or.inr ⟨Or.inl rfl, Or.inl rfl⟩
   have hAwtDef : ∀ fl : BitVec 32, ArgsWellTyped prog Zlib.Deflate.deflate_contract.paramTys
       Zlib.Deflate.deflate_contract.variadic [strm, .int .i32 fl] := by
     intro fl; refine ⟨rfl, ?_, ?_⟩
@@ -651,7 +651,7 @@ theorem litmus_deflate_pipeline
     intro stV hstV hV hhV
     rw [hst_eq3, hst_m2', Option.some.injEq] at hstV; subst hstV
     rw [hgz3, Option.some.injEq] at hhV; subst hhV
-    exact ⟨Or.inl rfl, Or.inl rfl⟩
+    exact Or.inr ⟨Or.inl rfl, Or.inl rfl⟩
   obtain ⟨hDisjStrm3, hStrmSome3⟩ := disjoint_errno_str_of_typedCell hInvObs hInv3 htc3 hne_err.1
   have hDisjDef2 : ∀ a ∈ [strm, Val.int .i32 4], DisjointFrom a (fun b => b = os3.errnoBlk ∨ os3.strerrorBlk = some b) := by
     intro a ha; simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
@@ -1129,5 +1129,40 @@ theorem litmus_inflate_pipeline
       (by simp [Zlib.Inflate.inflateEnd_contract, writes, PtrBlock, strm]; exact hdistinct.2.2.1)
       hne_err.2.2.2.2
   exact ⟨hin_m5, hsec_m5, owned5, hNHL4, hEmpty5 hv5_empty⟩
+
+/-- Once header emission reaches BUSY or FINISH, `deflate` needs no live header or payload. -/
+theorem deflate_pre_after_header {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {strm st : Val} {flush : BitVec 32} {status : Nat}
+    (ready : StreamReady tags owned v m strm .deflate)
+    (hstate : readField? tags m strm "z_stream_s" "state" = some st)
+    (hstatus : readNatField? tags m st "internal_state" "status" = some status)
+    (phase : status = 113 ∨ status = 666) :
+    Zlib.Deflate.deflate_contract.pre tags owned v m [strm, .int .i32 flush] := by
+  dsimp [Zlib.Deflate.deflate_contract]
+  refine ⟨ready, Or.inr ?_⟩
+  intro st' hst hd hhd
+  rw [hstate] at hst
+  injection hst with e; subst e
+  rcases phase with hb | hf
+  · exact Or.inl (Or.inl (fun n hn => by rw [hstatus] at hn; injection hn with e; omega))
+  · exact Or.inl (Or.inr (fun n hn => by rw [hstatus] at hn; injection hn with e; omega))
+
+/-- The same post-emission precondition applies to `deflateParams`. -/
+theorem deflateParams_pre_after_header {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {strm st : Val} {level strategy : BitVec 32} {status : Nat}
+    (ready : StreamReady tags owned v m strm .deflate)
+    (hstate : readField? tags m strm "z_stream_s" "state" = some st)
+    (hstatus : readNatField? tags m st "internal_state" "status" = some status)
+    (phase : status = 113 ∨ status = 666) :
+    Zlib.Deflate.deflateParams_contract.pre tags owned v m
+      [strm, .int .i32 level, .int .i32 strategy] := by
+  dsimp [Zlib.Deflate.deflateParams_contract]
+  refine ⟨ready, Or.inr ?_⟩
+  intro st' hst hd hhd
+  rw [hstate] at hst
+  injection hst with e; subst e
+  rcases phase with hb | hf
+  · exact Or.inl (Or.inl (fun n hn => by rw [hstatus] at hn; injection hn with e; omega))
+  · exact Or.inl (Or.inr (fun n hn => by rw [hstatus] at hn; injection hn with e; omega))
 
 end Zlib.Spec.Litmus

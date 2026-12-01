@@ -45,7 +45,7 @@ theorem dmt_ctx0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc m3 
   obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
   rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hd, hpt, htc, hinv0, ⟨ti, hti⟩, ⟨to_, hto⟩,
-    ⟨dt, hdt⟩, hown, _, _, _, hsbo, hfr, _, _, hni, hai, hno, hao, hrdi, hwro, hio, _⟩
+    ⟨dt, hdt⟩, hown, _, _, hsbo, hfr, _, _, hni, hai, hno, hao, hrdi, hwro, hio, _⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have hdw0 := deflateStateInv_unique_de hinv0 hinv; subst hdw0

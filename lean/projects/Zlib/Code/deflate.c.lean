@@ -543,7 +543,8 @@ c_fn int ZEXPORT deflateParams(z_streamp strm, int level, int strategy)
   requires strm == NULL || (
     let st = strm->state,
     let h = st->gzhead,
-    deflate_header_ready(h) &&
+    ((st->status == BUSY_STATE || st->status == FINISH_STATE) ||
+    (deflate_header_ready(h) &&
     (h == NULL || (
       header_disjoint(h, strm) &&
       (strm->avail_out == 0 || header_disjoint(h, strm->next_out)) &&
@@ -554,7 +555,7 @@ c_fn int ZEXPORT deflateParams(z_streamp strm, int level, int strategy)
         (h->name == NULL ==> st->gzindex == 0) &&
         (h->name != NULL ==> st->gzindex <= strlen(h->name))) &&
       (st->status == COMMENT_STATE ==>
-        (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))));
+        (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))))));
   modifies writes_stream(strm, STREAM_DEFLATE);
   ensures  view' == view;
   ensures  stream_step_post(strm, true);
@@ -731,7 +732,8 @@ c_fn int ZEXPORT deflate(z_streamp strm, int flush)
   requires strm == NULL || (
     let st = strm->state,
     let h = st->gzhead,
-    deflate_header_ready(h) &&
+    ((st->status == BUSY_STATE || st->status == FINISH_STATE) ||
+    (deflate_header_ready(h) &&
     (h == NULL || (
       header_disjoint(h, strm) &&
       (strm->avail_out == 0 || header_disjoint(h, strm->next_out)) &&
@@ -742,7 +744,7 @@ c_fn int ZEXPORT deflate(z_streamp strm, int flush)
         (h->name == NULL ==> st->gzindex == 0) &&
         (h->name != NULL ==> st->gzindex <= strlen(h->name))) &&
       (st->status == COMMENT_STATE ==>
-        (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))));
+        (h->comment != NULL ==> st->gzindex <= strlen(h->comment))))))));
   modifies writes_stream(strm, STREAM_DEFLATE);
   ensures  view' == view;
   ensures  stream_step_post(strm, true);

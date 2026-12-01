@@ -84,68 +84,72 @@ theorem dm_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hlib, sp, fl, rfl, hst⟩ := hpre
   refine ⟨hslot.libGlobalsOk hlib, sp, fl, rfl, hst.imp id ?_⟩
   rintro ⟨sb, soff, dw, nI, nO, aI, aO, owned, hd, rfl, htc, hinv, ⟨ti, hti⟩, ⟨to_, hto⟩, ⟨dt, hdt⟩, hown,
-    hgz, hhr, hgzc, hsbo, hfr, hm0, hne, hni, hai, hno, hao, hrdi, hwro, hpb⟩
+    hgz, hphase, hsbo, hfr, hm0, hne, hni, hai, hno, hao, hrdi, hwro, hpb⟩
   obtain ⟨_, _, sblk, hpt, hsb, _⟩ := htc; cases hpt
   have hS := dm_blk hslot ⟨sblk, hsb⟩
   obtain ⟨stblk, hstb, _⟩ := hinv.owned_heap dw.stBid (by simp [DeflateWitness.ownedList])
   have hT := dm_blk hslot ⟨stblk, hstb⟩
-  have hHeq : hd = .null ∨ ∃ hb hoff, hd = .ptr hb hoff ∧ m.blocks hb = m_clean.blocks hb := by
-    rcases hhr with rfl | ⟨⟨hb, hoff, hblk, rfl, hbb, _⟩, _⟩
-    · exact Or.inl rfl
-    · exact Or.inr ⟨hb, hoff, rfl, dm_blk hslot ⟨hblk, hbb⟩⟩
   refine ⟨sb, soff, dw, nI, nO, aI, aO, owned, hd, rfl, dm_typedcell_slot hslot ⟨sb, soff, sblk, rfl, hsb, ‹_›⟩,
     DeflateApi.DeflateStateInv.slot hslot ⟨sblk, hsb⟩ hinv,
     ⟨ti, (readNatField?_congr_block _ hS).trans hti⟩, ⟨to_, (readNatField?_congr_block _ hS).trans hto⟩,
-    ⟨dt, (readIntField?_congr_block _ hS).trans hdt⟩, hown, (readField?_congr_block _ hT).trans hgz, ?_, ?_,
+    ⟨dt, (readIntField?_congr_block _ hS).trans hdt⟩, hown, (readField?_congr_block _ hT).trans hgz, ?_,
     hsbo, hfr, hm0, hne, (readField?_congr_block _ hS).trans hni, (readNatField?_congr_block _ hS).trans hai,
     (readField?_congr_block _ hS).trans hno, (readNatField?_congr_block _ hS).trans hao,
     hrdi.imp id (fun ⟨a, b⟩ => ⟨dm_readable_slot hslot a, b⟩),
     hwro.imp id (fun ⟨a, b⟩ => ⟨dm_writable_slot hslot a, b⟩), hpb.1, hpb.2.congr_block hT⟩
-  · rcases hhr with h0 | ⟨htc', hdj, ⟨v1, h1⟩, ⟨v2, h2⟩, ⟨v3, h3⟩, ⟨v4, h4⟩, ⟨ep, elen, h5, h6, h7⟩,
-      ⟨np, h8, h9, h10⟩, ⟨cp, h11, h12, h13⟩⟩
-    · exact Or.inl h0
-    rcases hHeq with rfl | ⟨hb, hoff, rfl, hH⟩
-    · exact Or.inl rfl
-    refine Or.inr ⟨dm_typedcell_slot hslot htc', hdj, ⟨v1, (readField?_congr_block _ hH).trans h1⟩,
-      ⟨v2, (readField?_congr_block _ hH).trans h2⟩, ⟨v3, (readField?_congr_block _ hH).trans h3⟩,
-      ⟨v4, (readField?_congr_block _ hH).trans h4⟩,
-      ⟨ep, elen, (readField?_congr_block _ hH).trans h5, fun hne => (readNatField?_congr_block _ hH).trans (h6 hne),
-        h7.imp id (fun ⟨a, b⟩ => ⟨dm_readable_slot hslot a, b⟩)⟩,
-      ⟨np, (readField?_congr_block _ hH).trans h8, dm_optcstring_slot hslot h9, h10⟩,
-      ⟨cp, (readField?_congr_block _ hH).trans h11, dm_optcstring_slot hslot h12, h13⟩⟩
-  · rcases hgzc with h0 | ⟨hd1, hd2, hd3⟩
-    · exact Or.inl h0
-    rcases hHeq with rfl | ⟨hb, hoff, rfl, hH⟩
-    · exact Or.inl rfl
-    have hDJ : ∀ p, HeaderDisjoint prog.tags m_clean (.ptr hb hoff) p → HeaderDisjoint prog.tags m (.ptr hb hoff) p := by
-      rintro p ⟨a, b, c, d⟩
-      exact ⟨a, fun ep h => b ep ((readField?_congr_block _ hH).symm.trans h),
-        fun np h => c np ((readField?_congr_block _ hH).symm.trans h),
-        fun cp h => d cp ((readField?_congr_block _ hH).symm.trans h)⟩
-    -- name / comment strings exist in `m_clean`
-    obtain ⟨_, _, _, _, _, _, _, ⟨np0, hnp0, hnc0, _⟩, ⟨cp0, hcp0, hcc0, _⟩⟩ :=
-      (hhr.resolve_left (by intro h; cases h))
-    refine Or.inr ⟨hDJ _ hd1, hd2.imp id (hDJ _), fun status gzidx hs hg => ?_⟩
-    obtain ⟨e1, e2, e3, e4, e5⟩ := hd3 status gzidx ((readIntField?_congr_block _ hT).symm.trans hs)
-      ((readNatField?_congr_block _ hT).symm.trans hg)
-    refine ⟨fun h69 elen he => e1 h69 elen ((readNatField?_congr_block _ hH).symm.trans he),
-      fun h73 np nb noff nlen hnp hpt hsl => ?_, fun h91 cp cb coff clen hcp hpt hsl => ?_,
-      fun h69 he => e4 h69 ((readField?_congr_block _ hH).symm.trans he),
-      fun h73 he => e5 h73 ((readField?_congr_block _ hH).symm.trans he)⟩
-    · have hnp' := (readField?_congr_block _ hH).symm.trans hnp
-      rw [hnp0] at hnp'; injection hnp' with hnp'; subst hnp' hpt
-      rcases hnc0 with hbad | ⟨b1, o1, l1, he, hs1⟩
-      · cases hbad
-      injection he with e1' e2'; subst e1' e2'
-      have hEq := dm_blk hslot (dm_strlen_blk hs1)
-      exact e2 h73 _ nb noff nlen hnp0 rfl (by unfold Mem.strlenAt at hsl ⊢; rw [← hEq]; exact hsl)
-    · have hcp' := (readField?_congr_block _ hH).symm.trans hcp
-      rw [hcp0] at hcp'; injection hcp' with hcp'; subst hcp' hpt
-      rcases hcc0 with hbad | ⟨b1, o1, l1, he, hs1⟩
-      · cases hbad
-      injection he with e1' e2'; subst e1' e2'
-      have hEq := dm_blk hslot (dm_strlen_blk hs1)
-      exact e3 h91 _ cb coff clen hcp0 rfl (by unfold Mem.strlenAt at hsl ⊢; rw [← hEq]; exact hsl)
+  · rcases hphase with ⟨status, hs, hstatus⟩ | ⟨hhr, hgzc⟩
+    · exact Or.inl ⟨status, (readIntField?_congr_block _ hT).trans hs, hstatus⟩
+    · apply Or.inr
+      have hHeq : hd = .null ∨ ∃ hb hoff, hd = .ptr hb hoff ∧ m.blocks hb = m_clean.blocks hb := by
+        rcases hhr with rfl | ⟨⟨hb, hoff, hblk, rfl, hbb, _⟩, _⟩
+        · exact Or.inl rfl
+        · exact Or.inr ⟨hb, hoff, rfl, dm_blk hslot ⟨hblk, hbb⟩⟩
+      constructor
+      · rcases hhr with h0 | ⟨htc', hdj, ⟨v1, h1⟩, ⟨v2, h2⟩, ⟨v3, h3⟩, ⟨v4, h4⟩, ⟨ep, elen, h5, h6, h7⟩,
+          ⟨np, h8, h9, h10⟩, ⟨cp, h11, h12, h13⟩⟩
+        · exact Or.inl h0
+        rcases hHeq with rfl | ⟨hb, hoff, rfl, hH⟩
+        · exact Or.inl rfl
+        refine Or.inr ⟨dm_typedcell_slot hslot htc', hdj, ⟨v1, (readField?_congr_block _ hH).trans h1⟩,
+          ⟨v2, (readField?_congr_block _ hH).trans h2⟩, ⟨v3, (readField?_congr_block _ hH).trans h3⟩,
+          ⟨v4, (readField?_congr_block _ hH).trans h4⟩,
+          ⟨ep, elen, (readField?_congr_block _ hH).trans h5, fun hne => (readNatField?_congr_block _ hH).trans (h6 hne),
+            h7.imp id (fun ⟨a, b⟩ => ⟨dm_readable_slot hslot a, b⟩)⟩,
+          ⟨np, (readField?_congr_block _ hH).trans h8, dm_optcstring_slot hslot h9, h10⟩,
+          ⟨cp, (readField?_congr_block _ hH).trans h11, dm_optcstring_slot hslot h12, h13⟩⟩
+      · rcases hgzc with h0 | ⟨hd1, hd2, hd3⟩
+        · exact Or.inl h0
+        rcases hHeq with rfl | ⟨hb, hoff, rfl, hH⟩
+        · exact Or.inl rfl
+        have hDJ : ∀ p, HeaderDisjoint prog.tags m_clean (.ptr hb hoff) p → HeaderDisjoint prog.tags m (.ptr hb hoff) p := by
+          rintro p ⟨a, b, c, d⟩
+          exact ⟨a, fun ep h => b ep ((readField?_congr_block _ hH).symm.trans h),
+            fun np h => c np ((readField?_congr_block _ hH).symm.trans h),
+            fun cp h => d cp ((readField?_congr_block _ hH).symm.trans h)⟩
+        -- name / comment strings exist in `m_clean`
+        obtain ⟨_, _, _, _, _, _, _, ⟨np0, hnp0, hnc0, _⟩, ⟨cp0, hcp0, hcc0, _⟩⟩ :=
+          (hhr.resolve_left (by intro h; cases h))
+        refine Or.inr ⟨hDJ _ hd1, hd2.imp id (hDJ _), fun status gzidx hs hg => ?_⟩
+        obtain ⟨e1, e2, e3, e4, e5⟩ := hd3 status gzidx ((readIntField?_congr_block _ hT).symm.trans hs)
+          ((readNatField?_congr_block _ hT).symm.trans hg)
+        refine ⟨fun h69 elen he => e1 h69 elen ((readNatField?_congr_block _ hH).symm.trans he),
+          fun h73 np nb noff nlen hnp hpt hsl => ?_, fun h91 cp cb coff clen hcp hpt hsl => ?_,
+          fun h69 he => e4 h69 ((readField?_congr_block _ hH).symm.trans he),
+          fun h73 he => e5 h73 ((readField?_congr_block _ hH).symm.trans he)⟩
+        · have hnp' := (readField?_congr_block _ hH).symm.trans hnp
+          rw [hnp0] at hnp'; injection hnp' with hnp'; subst hnp' hpt
+          rcases hnc0 with hbad | ⟨b1, o1, l1, he, hs1⟩
+          · cases hbad
+          injection he with e1' e2'; subst e1' e2'
+          have hEq := dm_blk hslot (dm_strlen_blk hs1)
+          exact e2 h73 _ nb noff nlen hnp0 rfl (by unfold Mem.strlenAt at hsl ⊢; rw [← hEq]; exact hsl)
+        · have hcp' := (readField?_congr_block _ hH).symm.trans hcp
+          rw [hcp0] at hcp'; injection hcp' with hcp'; subst hcp' hpt
+          rcases hcc0 with hbad | ⟨b1, o1, l1, he, hs1⟩
+          · cases hbad
+          injection he with e1' e2'; subst e1' e2'
+          have hEq := dm_blk hslot (dm_strlen_blk hs1)
+          exact e3 h91 _ cb coff clen hcp0 rfl (by unfold Mem.strlenAt at hsl ⊢; rw [← hEq]; exact hsl)
 
 
 theorem dm_spp_drop {m_clean m m_after : Mem} {bs : List BlockId} {ms : BlockSet}

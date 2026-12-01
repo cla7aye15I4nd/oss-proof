@@ -40,7 +40,7 @@ theorem dm3Tail_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpre0 := hpre
   obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
-  rcases hstx with hbad | ⟨sb', soff', dw, nI, nO, aI, aO, owned, hd, hpt, htc, hinv, _, _, _, _, _, _, _,
+  rcases hstx with hbad | ⟨sb', soff', dw, nI, nO, aI, aO, owned, hd, hpt, htc, hinv, _, _, _, _, _, _,
     hsbo, hfr, _⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2

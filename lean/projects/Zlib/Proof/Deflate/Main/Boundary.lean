@@ -113,10 +113,12 @@ def dmHdr (prog : Prog) (mm : Mem) (sb : BlockId) (soff : Int64) (dw : DeflateWi
   ∃ owned hd nextOut availOut,
     (∀ b ∈ dw.ownedList, owned b) ∧
     readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "gzhead" = some hd ∧
-    Zlib.Spec.DeflateHeaderReady prog.tags owned mm hd ∧
     readField? prog.tags mm (.ptr sb soff) "z_stream_s" "next_out" = some nextOut ∧
     readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "avail_out" = some availOut ∧
-    (hd = .null ∨
+    (∀ status, readIntField? prog.tags mm (.ptr dw.stBid 0) "internal_state" "status" = some status →
+      status ≠ 113 → status ≠ 666 →
+      Zlib.Spec.DeflateHeaderReady prog.tags owned mm hd ∧
+      (hd = .null ∨
       (Zlib.Spec.HeaderDisjoint prog.tags mm hd (.ptr sb soff) ∧
        (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint prog.tags mm hd nextOut) ∧
        (∀ status gzidx,
@@ -129,7 +131,7 @@ def dmHdr (prog : Prog) (mm : Mem) (sb : BlockId) (soff : Int64) (dw : DeflateWi
            np = .ptr nb noff → mm.strlenAt nb noff = some nlen → gzidx ≤ nlen) ∧
          (status = 91 → ∀ cp cb coff clen,
            readField? prog.tags mm hd "gz_header_s" "comment" = some cp →
-           cp = .ptr cb coff → mm.strlenAt cb coff = some clen → gzidx ≤ clen))))
+           cp = .ptr cb coff → mm.strlenAt cb coff = some clen → gzidx ≤ clen)))))
 
 def DMGzPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (m3 mm : Mem) (os : OSState) (sb : BlockId)
     (soff : Int64) (flush : BitVec IntKind.i32.bits) (dw : DeflateWitness) (lf : Int) : Prop :=

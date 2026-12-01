@@ -22,7 +22,7 @@ theorem dap_heff {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   simp only [List.head?_cons, Option.some.injEq] at hhd; subst hhd
   refine ⟨mr, mb, _, _, heff, fun x hx => ?_⟩
   rcases hst with rfl | ⟨sb, soff, dw, nI, nO, aI, aO, owned, hd, rfl, htc, hinv, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, hno, hao, _, hwro, _⟩
+    _, _, _, hno, hao, _, hwro, _⟩
   · obtain ⟨h1, h2⟩ := hnull rfl
     exact ⟨by rw [h1]; intro ht; rcases ht with ⟨_, h, _⟩; simp at h, h2 x⟩
   obtain ⟨_, _, sblk, hpt, hsb, _⟩ := htc; cases hpt
@@ -88,7 +88,7 @@ theorem dap_drop {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hdrop : ∀ b, b ∉ bs → (dropBlks m_after bs).blocks b = m_after.blocks b :=
     fun b hb => dropBlks_blocks_not_mem m_after bs hb
   rcases hst with rfl | ⟨sb, soff, dw0, nI0, nO0, aI0, aO0, owned, hd, rfl, htc, hinv0, _, _, _, _, _, _, _,
-      _, _, _, _, hni0, hai0, hno0, hao0, hrdi, hwro, _⟩
+      _, _, _, hni0, hai0, hno0, hao0, hrdi, hwro, _⟩
   · rcases hor with ⟨_, h2, hmu⟩ | ⟨sb', _, _, _, _, _, _, _, _, _, _, hbad, _⟩
     · refine ⟨⟨hos, hslot.drop_libGlobalsOk hlib_c hlib_a, _, lv, st, r, congrArg (List.cons _) e2, hret,
         Or.inl ⟨rfl, h2, ?_⟩⟩, _, mr, mb, rfl, heff_d, hnull, fun _ _ _ _ _ _ hp => by cases hp⟩

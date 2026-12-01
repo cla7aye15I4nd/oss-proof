@@ -51,7 +51,7 @@ theorem dap_post_comp0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact h.elim
   obtain ⟨_, sp0, lv0, st0, ea, hst⟩ := hpre
   injection ea with ea1 _; subst ea1
-  rcases hst with hbad | ⟨sb0, soff0, dw0, nI0, nO0, aI0, aO0, owned, hd, hpt0, htc, hinvm, _, _, _, _, _, _, _,
+  rcases hst with hbad | ⟨sb0, soff0, dw0, nI0, nO0, aI0, aO0, owned, hd, hpt0, htc, hinvm, _, _, _, _, _, _,
     hsbo, _, _, _, hni0, hai0, hno0, hao0, hrdi, hwro, _⟩
   · cases hbad
   injection hpt0 with e1 e2; subst e1 e2
