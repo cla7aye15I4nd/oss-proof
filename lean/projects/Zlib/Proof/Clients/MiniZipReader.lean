@@ -1,26 +1,10 @@
-import Zlib.Code.contrib.minizip.«unzip.c»
+import Zlib.Proof.Clients.MiniZipLayouts
 import Zlib.Proof.Inflate.Core
 
 namespace Zlib.Proof.Clients.MiniZipReader
 open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate
 set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
-
-/-- Layout of the exact translated unzip.c reader allocation. These fields are
-    accessed by unzReadCurrentFile around its call to inflate. -/
-def readerLayout : Option (Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat) := do
-  let tags := collectTagEnv Zlib.MiniZip.unzip.sourceTU.items
-  let ty := CTy.structTy "file_in_zip64_read_info_s"
-  let (buffer, _) ← fieldLayout? tags ty "read_buffer"
-  let (stream, streamTy) ← fieldLayout? tags ty "stream"
-  let (position, _) ← fieldLayout? tags ty "pos_in_zipfile"
-  let (total, _) ← fieldLayout? tags ty "total_out_64"
-  let (crc, _) ← fieldLayout? tags ty "crc32"
-  let (compressed, _) ← fieldLayout? tags ty "rest_read_compressed"
-  let (uncompressed, _) ← fieldLayout? tags ty "rest_read_uncompressed"
-  return (buffer, stream, sizeofTy tags streamTy, position, total, crc, compressed, uncompressed, sizeofTy tags ty)
-
-theorem readerLayout_eq : readerLayout = some (0, 8, 112, 120, 160, 168, 184, 192, 320) := by cbv
 
 /-- Updates to any of the five reader metadata fields following the stream cannot
     change any byte of the embedded stream. -/

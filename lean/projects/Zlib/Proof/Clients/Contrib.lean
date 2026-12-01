@@ -1,11 +1,13 @@
 import Zlib.Clients
+import Zlib.Proof.Clients.MiniZipLayouts
 import Zlib.Proof.Core.ProgLookup
 
 namespace Zlib.Proof.Clients.Contrib
 
 open C99 Zlib.Proof
 set_option maxRecDepth 100000
-set_option maxHeartbeats 1000000
+set_option maxHeartbeats 8000000
+set_option cbv.maxSteps 2000000
 
 private theorem lookup_of_member {α : Type} {xs : List (String × α)} {n : String} {f : α}
     (unique : (xs.map Prod.fst).Nodup) (member : (n, f) ∈ xs) : xs.lookup n = some f := by
@@ -82,5 +84,37 @@ theorem commandClientLookup {cmd : Zlib.Clients.MiniZipCommand} {tu : TU} {f : F
     have hc := List.contains_iff_mem.mpr hn
     rw [hc] at disjoint
     contradiction
+
+/-- The linked minizip executable resolves the writer object, embedded stream and
+output buffer with the same layout as zip.c alone. -/
+theorem commandWriterLayout :
+    MiniZip.zipWriterLayoutAt
+      (Sem.progOfTUs (Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.minizip.units)).tags =
+        MiniZip.zipWriterLayout := by
+  rw [progOfTUs_tags, List.flatMap_append, collectTagEnv_append]
+  cbv
+
+/-- The linked miniunz executable resolves the reader object and embedded stream
+with the same layout as unzip.c alone. -/
+theorem commandReaderLayout :
+    MiniZipReader.readerLayoutAt
+      (Sem.progOfTUs (Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.miniunz.units)).tags =
+        MiniZipReader.readerLayout := by
+  rw [progOfTUs_tags, List.flatMap_append, collectTagEnv_append]
+  cbv
+
+/-- The linked writer resolves the same enclosing struct definition as zip.c. -/
+theorem commandWriterTag :
+ (C99.Sem.progOfTUs (Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.minizip.units)).tags.lookup "zip64_internal" =
+ (C99.collectTagEnv Zlib.MiniZip.zip.sourceTU.items).lookup "zip64_internal" := by
+ rw [progOfTUs_tags, List.flatMap_append, collectTagEnv_append]
+ cbv
+
+/-- The linked reader resolves the same enclosing struct definition as unzip.c. -/
+theorem commandReaderTag :
+ (C99.Sem.progOfTUs (Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.miniunz.units)).tags.lookup "file_in_zip64_read_info_s" =
+ (C99.collectTagEnv Zlib.MiniZip.unzip.sourceTU.items).lookup "file_in_zip64_read_info_s" := by
+ rw [progOfTUs_tags, List.flatMap_append, collectTagEnv_append]
+ cbv
 
 end Zlib.Proof.Clients.Contrib
