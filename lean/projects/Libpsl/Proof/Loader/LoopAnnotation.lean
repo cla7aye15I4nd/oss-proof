@@ -215,6 +215,19 @@ def findMergeKeepExprFuel : Nat → CStmt → Option CExpr
   | n + 1, .labelStmt _ body => findMergeKeepExprFuel n body
   | _ + 1, _ => none
 
+def findForStepFuel : Nat → CStmt → Option CExpr
+  | 0, _ => none
+  | _ + 1, .forStmt _ _ step? _ => step?
+  | n + 1, .block ss => firstSome (ss.map (findForStepFuel n))
+  | n + 1, .ifStmt _ t f? => firstSome [findForStepFuel n t, f?.bind (findForStepFuel n)]
+  | n + 1, .whileStmt _ body => findForStepFuel n body
+  | n + 1, .doWhileStmt body _ => findForStepFuel n body
+  | n + 1, .switchStmt _ body => findForStepFuel n body
+  | n + 1, .caseStmt _ body => findForStepFuel n body
+  | n + 1, .defaultStmt body => findForStepFuel n body
+  | n + 1, .labelStmt _ body => findForStepFuel n body
+  | _ + 1, _ => none
+
 /-- The actual nonduplicate C branch performs the kept-slot store `entry[++n] = entry[it]`. -/
 def suffixMergeKeepExpr : CExpr :=
   .assign .eq
@@ -224,6 +237,12 @@ def suffixMergeKeepExpr : CExpr :=
 theorem suffixMergeKeepExpr_source :
     findMergeKeepExprFuel 8 pslTU_fn_suffix_merge_duplicates.body =
       some suffixMergeKeepExpr := by
+  rfl
+
+/-- The actual loop back edge increments the promoted cursor with C post-increment. -/
+theorem suffixMergeForStep_source :
+    findForStepFuel 8 pslTU_fn_suffix_merge_duplicates.body =
+      some (.incDec .postInc (.var "it")) := by
   rfl
 
 /-- The condition recovered from the source AST is precisely `it < v->cur`. -/

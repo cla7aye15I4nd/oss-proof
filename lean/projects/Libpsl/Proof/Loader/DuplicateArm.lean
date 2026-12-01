@@ -37,10 +37,11 @@ theorem MergePrefix.duplicateArmSpec {p : Prog} {cfg : PointerConfig} {m : Mem} 
     (proto : p.fnProtos "free" = some (.void, [.ptr .void], false)) (external : p.fns "free" = none) :
     StmtSpec p cfg ext Q env blks m os duplicateArm (fun locals ids after state =>
       locals = env ∧ ids = blks ∧ state = os ∧
+      FrameMod m after (fun b => b = a.last.object ∨ b = e.object) ∧
       ∃ h' : MergeHeader p.tags after, ∃ a' : MergePrefix p.tags after h' original,
         h'.vector = h.vector ∧ h'.storage = h.storage ∧ h'.capacity = h.capacity ∧ h'.count = h.count ∧
         a'.n = a.n ∧ a'.it = a.it + 1 ∧ a'.todo = tail ∧ a'.last.flags = a.last.flags ||| e.flags) := by
-  obtain ⟨ls, rs, _, mSet, mFree, write, _, stored, safe, released, only, next⟩ :=
+  obtain ⟨ls, rs, _, mSet, mFree, write, _, stored, freed, safe, released, only, next⟩ :=
     a.duplicateEffects (cfg := cfg) (os := os) hc pending writable keepSeparate freeSeparate env []
   have cur := a.cursor
   rw [pending] at cur
@@ -78,6 +79,6 @@ theorem MergePrefix.duplicateArmSpec {p : Prog} {cfg : PointerConfig} {m : Mem} 
   apply (StmtSpec.block_cons body).mono
   rintro _ _ _ _ ⟨rfl, rfl, _, _, _, rfl, _, rfl, rfl, rfl⟩
   rw [freeStack_nil_eq]
-  exact ⟨rfl, rfl, rfl, next⟩
+  exact ⟨rfl, rfl, rfl, (FrameMod.of_writeVal write).trans (FrameMod.of_free freed), next⟩
 
 end Libpsl.Proof.Loader
