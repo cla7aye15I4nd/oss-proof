@@ -3191,7 +3191,7 @@ def InflatePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         (availOut = 0 ∨ (Writable m nextOut availOut ∧
           DisjointFrom nextOut (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
         (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
-        (availOut = 0 → ∀ ws,
+        (nextOut ≠ .null → availOut = 0 → ∀ ws,
           readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
           ws = 0 ∨ Readable m nextOut 0) ∧
         (∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →

@@ -839,7 +839,7 @@ theorem litmus_inflate_pipeline
     intro stV hstV hV hhV
     rw [hst_m2', Option.some.injEq] at hstV; subst hstV
     rw [hhd_m2', Option.some.injEq] at hhV; subst hhV
-    refine ⟨Or.inl ?_, Or.inl rfl⟩
+    refine ⟨Or.inr (Or.inl ?_), Or.inl rfl⟩
     intro avo havo; rw [havOut2', Option.some.injEq] at havo; subst havo; exact hout_wr.1
   have hAwtInf : ∀ fl : BitVec 32, ArgsWellTyped prog Zlib.Inflate.inflate_contract.paramTys
       Zlib.Inflate.inflate_contract.variadic [strm, .int .i32 fl] := by
@@ -924,8 +924,11 @@ theorem litmus_inflate_pipeline
     intro stV hstV hV hhV
     rw [hst_eq3, hst_m2', Option.some.injEq] at hstV; subst hstV
     rw [hhd3, Option.some.injEq] at hhV; subst hhV
-    refine ⟨?_, Or.inl rfl⟩
-    rcases hws_or3 with hav_pos | hws0 | hrd0
+    refine ⟨Or.inr ?_, Or.inl rfl⟩
+    have hlen : avOut0 > 0 := by
+      rw [havOut2', Option.some.injEq] at havOut0
+      simpa [← havOut0] using hout_wr.1
+    rcases hws_or3 (Or.inl hlen) with hav_pos | hws0 | hrd0
     · exact Or.inl (fun avo havo => by rw [havOut3, Option.some.injEq] at havo; subst havo; exact hav_pos)
     · exact Or.inr (Or.inl (fun ws hws => by rw [hws0, Option.some.injEq] at hws; exact hws.symm))
     · exact Or.inr (Or.inr (fun no hno => by rw [hnOut3, Option.some.injEq] at hno; subst hno; exact hrd0))

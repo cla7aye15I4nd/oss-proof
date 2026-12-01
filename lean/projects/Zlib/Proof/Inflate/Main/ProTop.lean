@@ -236,7 +236,7 @@ theorem if_afterDecls {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {use
     · exact absurd h0 hnn
     · exact h1
   let ctx : IfCtx := ifCtxOfPre h userExt m os sb soff iw flush nextIn nextOut availIn availOut
-    hlib htc hinv hti hto hsbno hfresh hsbm0 hsberr hnin hain hnout haout hinb houtb hio hout0
+    hlib htc hinv hti hto hsbno hfresh hsbm0 hsberr hnin hain hnout haout hinb houtb hio (hout0 hnn)
     hheadAll hheadLast b_ord hord_lu isc upd fixed table fast hb lb bb ⟨f1, f2, f3⟩ ⟨n12, n13, n23⟩
     hnn hnin_shape (fun hpos he => by have := hz he; omega) hnout_shape
   have hbaseEq : (prog.fnStatics "inflate") ++ prog.globalEnv = ctx.baseEnv := by

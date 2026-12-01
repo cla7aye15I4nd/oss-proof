@@ -334,7 +334,8 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact Or.inl h0
       · exact Or.inr (ifz_wr hw hM)
   · rw [hstEq] at hhead; exact hhead
-  · rcases Nat.eq_zero_or_pos aOut' with h0 | hpos
+  · intro hentry
+    rcases Nat.eq_zero_or_pos aOut' with h0 | hpos
     · rcases Nat.lt_or_eq_of_le hleo with hlt | heq
       · obtain ⟨ob, ooff, rfl, rfl, hrd, _⟩ := hlto hlt
         obtain ⟨_, _, _, _, hr0⟩ := Readable.advance hrd (Nat.le_refl _)
@@ -346,17 +347,12 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rw [heqo heq]
         have ha0 : aOut = 0 := heq.symm
         subst ha0
-        rcases hH.1 with hA | hB | hC
-        · exact absurd (hA 0 hao) (Nat.lt_irrefl 0)
-        · have hiw3 := hiw
-          rcases hiw3 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-            ⟨_, _, ws, _, _, _, _, _, _, _, hws, _⟩, _⟩
-          have hws0 := hB ws hws
-          subst hws0
-          have := hwsC rfl hws
-          rw [hstEq] at this
-          exact Or.inr (Or.inl this)
-        · exact Or.inr (Or.inr (ifz_rd0 (hC nOut hno) hM))
+        rcases hentry with hpos | hws | hrd
+        · omega
+        · have hws' := hwsC rfl hws
+          rw [hstEq] at hws'
+          exact Or.inr (Or.inl hws')
+        · exact Or.inr (Or.inr (ifz_rd0 hrd hM))
     · exact Or.inl hpos
   · refine OSLocalEffect.to_framePreserved hosl (fun b hs hna => ?_)
       (fun b _ hna ha => hna (Or.inr (Or.inl (halo b ha))))

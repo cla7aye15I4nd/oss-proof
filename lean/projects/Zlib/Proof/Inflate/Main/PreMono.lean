@@ -68,8 +68,8 @@ theorem ifpm_pre_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · rcases houtb with h | ⟨hw, hd⟩
     · exact Or.inl h
     · exact Or.inr ⟨ifpm_wr hw hs, hd⟩
-  · intro hz ws hws
-    rcases hout0 hz ws ((SNs _).symm.trans hws) with h | h
+  · intro hn hz ws hws
+    rcases hout0 hn hz ws ((SNs _).symm.trans hws) with h | h
     · exact Or.inl h
     · exact Or.inr (ifpm_rd h hs)
   · intro hd hhd

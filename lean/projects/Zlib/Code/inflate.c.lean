@@ -287,7 +287,8 @@ c_fn int ZEXPORT inflate(z_streamp strm, int flush)
   requires strm == NULL || (
     let st = (struct inflate_state *)strm->state,
     let h = st->head,
-    (strm->avail_out > 0 || st->wsize == 0 || readable(strm->next_out, 0)) &&
+    (strm->next_out == NULL ||
+     strm->avail_out > 0 || st->wsize == 0 || readable(strm->next_out, 0)) &&
     (h == NULL || (
       inflate_header_ready(h) &&
       header_disjoint(h, strm) &&

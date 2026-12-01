@@ -215,7 +215,9 @@ def StreamStepPost (tags : TypeEnv) (m m' : Mem) (strm : Val) (isDeflate : Bool)
         else
           readField? tags m' (.ptr sb 0) "inflate_state" "head" =
             readField? tags m (.ptr sb 0) "inflate_state" "head" ∧
-          (avOut' > 0 ∨ readNatField? tags m' (.ptr sb 0) "inflate_state" "wsize" = some 0 ∨
+          ((0 < avOut ∨ readNatField? tags m (.ptr sb 0) "inflate_state" "wsize" = some 0 ∨
+            Readable m nOut 0) →
+           avOut' > 0 ∨ readNatField? tags m' (.ptr sb 0) "inflate_state" "wsize" = some 0 ∨
             Readable m' nOut' 0)))
 
 end Zlib.Spec
