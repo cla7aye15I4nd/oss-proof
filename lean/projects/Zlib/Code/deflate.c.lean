@@ -458,8 +458,7 @@ c_fn int ZEXPORT deflateSetHeader(z_streamp strm, gz_headerp head)
   requires stream_alive(strm, STREAM_DEFLATE);
   requires strm == NULL || (
     let st = strm->state,
-    deflate_header_ready(head) && header_disjoint(head, strm) &&
-    (head != NULL || (st->status != 69 && st->status != 73 && st->status != 91 && st->status != 103)));
+    head != NULL || (st->status != 69 && st->status != 73 && st->status != 91 && st->status != 103));
   ensures  view' == view;
 {
   if (deflateStateCheck(strm) || strm->state->wrap != 2)
