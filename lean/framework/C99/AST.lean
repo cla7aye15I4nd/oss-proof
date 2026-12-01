@@ -294,10 +294,10 @@ inductive StringLiteral where
   | bytes (value : List UInt8)
   deriving BEq, Repr, Inhabited
 instance : Coe String StringLiteral := ⟨StringLiteral.text⟩
-def StringLiteral.data : StringLiteral → ByteArray
+abbrev StringLiteral.data : StringLiteral → ByteArray
   | .text s => s.toUTF8
   | .bytes bs => ⟨bs.toArray⟩
-def StringLiteral.byteSize : StringLiteral → Nat
+abbrev StringLiteral.byteSize : StringLiteral → Nat
   | .text s => s.utf8ByteSize
   | .bytes bs => bs.length
 
