@@ -67,8 +67,8 @@ when its public contracts hold for the entire translated library.
 | Library | What it is | Here today | First file | Needs first |
 | --- | --- | --- | --- | --- |
 | brotli | HTTP content coding | 7 files translated. Default allocation, release, the decoder initialization check and the literal-context table bounds are proved | `c/dec/bit_reader.c` | Input bounds, reader state and rollback |
-| curl | URL transfers: the tool and libcurl | not started | `lib/curlx/nonblock.c` (one function, `fcntl`) | nothing new expected |
-| krb5 | GSSAPI, Kerberos | not started | `src/util/et/et_name.c` | to be checked |
+| curl | URL transfers: the tool and libcurl | `lib/curlx/nonblock.c` proved (`curlx_nonblock`, 8.23.1-DEV) | `lib/curlx/strparse.c` next | nothing new expected |
+| krb5 | GSSAPI, Kerberos | `src/util/et/et_name.c` proved (`error_table_name_r`, `error_table_name`, 1.23-prerelease) | `src/util/et/error_message.c` next | to be checked |
 | libidn2 | internationalised domain names | `lib/free.c` proved (1/13 library files, v2.3.8) | `lib/bidi.c` next | `bidi.c`: `_Bool` (feature 11) |
 | libpsl | public suffix list | 2 translation units (62 function bodies) translated and byte-identical under pinned Clang 18 and CompCert; lookup-unit proof partial | `src/lookup_string_in_fixed_set.c` | no new framework feature for the current lookup proof |
 | libssh2 | SCP, SFTP | `src/version.c` proved (1/30 static-library files, OpenSSL v1.11.2_DEV) | `src/global.c` next | to be checked |
@@ -77,7 +77,7 @@ when its public contracts hold for the entire translated library.
 | nghttp3 | HTTP/3 | `lib/nghttp3_version.c` proved (1/32 static-library files, scalar v1.19.0) | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
 | ngtcp2 | QUIC | `lib/ngtcp2_version.c` proved (1/46 static-library files, v1.26.90) | `lib/ngtcp2_str.c` next | to be checked |
 | OpenLDAP | LDAP | not started | `libraries/libldap/threads.c` | to be checked |
-| OpenSSL | TLS and cryptography, C and assembly | not started | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
+| OpenSSL | TLS and cryptography, C and assembly | `crypto/aes/aes_misc.c` proved (`AES_options`, 4.2.0-dev) | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
 | rtmpdump | RTMP | not started | `librtmp/log.c` | bit-fields, stdio in the libc model (feature 11) |
 | zlib | DEFLATE compression | the 15 files of the static library **proved**; `contrib/`, the tests and the examples not started | | `contrib/`: assembly (feature 10) for part of it |
 | zstd | HTTP content coding, C and assembly | 4 common files translated, 4 queries proved including error classification | `lib/common/error_private.c` and `lib/common/zstd_common.c` | Translate entropy decoding and compression |

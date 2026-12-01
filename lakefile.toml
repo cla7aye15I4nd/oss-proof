@@ -25,6 +25,10 @@ name = "Example"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Krb5"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Libidn2"
 srcDir = "projects"
 
@@ -45,6 +49,10 @@ name = "Brotli"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Curl"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Nghttp2"
 srcDir = "projects"
 
@@ -54,6 +62,10 @@ srcDir = "projects"
 
 [[lean_lib]]
 name = "Ngtcp2"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "OpenSSL"
 srcDir = "projects"
 
 [[lean_lib]]
@@ -68,6 +80,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "example"
 root = "Example.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "krb5"
+root = "Krb5.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -96,6 +113,11 @@ root = "Brotli.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
+name = "curl"
+root = "Curl.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
 name = "nghttp2"
 root = "Nghttp2.Tool"
 srcDir = "projects"
@@ -108,6 +130,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "ngtcp2"
 root = "Ngtcp2.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "openssl"
+root = "OpenSSL.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -164,12 +191,12 @@ files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_priva
 [upstream.curl]
 url = "https://github.com/curl/curl.git"
 commit = "f79804c5faa34cea0f04c39c0b4c34d8562b540a"
-files = []
+files = ["lib/curlx/nonblock.c"]
 
 [upstream.krb5]
 url = "https://github.com/krb5/krb5.git"
 commit = "534400f90221f3f5d1eb25520490aaa3a6d18eaf"
-files = []
+files = ["src/util/et/et_name.c"]
 
 [upstream.libidn2]
 url = "https://gitlab.com/libidn/libidn2.git"
@@ -205,7 +232,7 @@ files = []
 [upstream.openssl]
 url = "https://github.com/openssl/openssl.git"
 commit = "2c112b259312115ff6a880cf6a3cf47acc7f8b8d"
-files = []
+files = ["crypto/aes/aes_misc.c"]
 
 [upstream.rtmpdump]
 url = "https://git.ffmpeg.org/rtmpdump.git"
