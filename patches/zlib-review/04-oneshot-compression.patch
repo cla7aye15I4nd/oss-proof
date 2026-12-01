@@ -1,0 +1,101 @@
+diff --git a/lean/framework/C99/DSL/Elab.lean b/lean/framework/C99/DSL/Elab.lean
+index 37befb13..5cb01160 100644
+--- a/lean/framework/C99/DSL/Elab.lean
++++ b/lean/framework/C99/DSL/Elab.lean
+@@ -1573,6 +1573,14 @@ private partial def elabSpecAppProp (ctx : SpecCtx) (stx : Syntax) (st : SpecSta
+       let qt ← ctyToTerm qTarget
+       let predFn ← requireSpecLibFn ctx stx "SeparatedSlices"
+       return ((← `(term| $predFn $p (C99.sizeofTy $ctx.tagsId $pt) $q (C99.sizeofTy $ctx.tagsId $qt))), st2)
++    else if fnName == "separated_ranges" then
++      if argStxs.size != 4 then throwErrorAt stx "`separated_ranges(...)` expects two pointer/length pairs"
++      let ((p, _, _), st1) ← elabSpecExpr ctx argStxs[0]! st
++      let (n, st2) ← elabSpecNat ctx argStxs[1]! st1
++      let ((q, _, _), st3) ← elabSpecExpr ctx argStxs[2]! st2
++      let (k, st4) ← elabSpecNat ctx argStxs[3]! st3
++      let predFn ← requireSpecLibFn ctx stx "SeparatedSlices"
++      return ((← `(term| $predFn $p $n $q $k)), st4)
+     else if fnName == "separated" then
+       if argStxs.size < 2 then throwErrorAt stx "`separated(...)` expects at least 2 arguments"
+       let predFn ← requireSpecLibFn ctx stx "PtrDisjoint"
+diff --git a/lean/projects/Zlib/Code/compress.c.lean b/lean/projects/Zlib/Code/compress.c.lean
+index f7664c3e..8176831d 100644
+--- a/lean/projects/Zlib/Code/compress.c.lean
++++ b/lean/projects/Zlib/Code/compress.c.lean
+@@ -15,7 +15,9 @@ c_include_local "abi_common.h"
+
+ c_fn int ZEXPORT compress2_z(Bytef *dest, z_size_t *destLen, const Bytef *source, z_size_t sourceLen, int level)
+   requires valid_or_null(destLen) && disjoint_owned(destLen);
+-  requires separated(dest, destLen, source);
++  requires separated(dest, destLen) && separated(destLen, source);
++  requires dest == NULL || destLen == NULL || source == NULL || *destLen == 0 || sourceLen == 0 ||
++    separated_ranges(dest, *destLen, source, sourceLen);
+   requires sourceLen == 0 || source == NULL || (readable(source, sourceLen) && disjoint_owned(source));
+   requires destLen == NULL || dest == NULL ||
+     (disjoint_owned(dest) && (*destLen == 0 ? readable(dest, 0) : writable(dest, *destLen)));
+@@ -65,7 +67,9 @@ c_fn int ZEXPORT compress2_z(Bytef *dest, z_size_t *destLen, const Bytef *source
+
+ c_fn int ZEXPORT compress2(Bytef *dest, uLongf *destLen, const Bytef *source, uLong sourceLen, int level)
+   requires valid(destLen) && disjoint_owned(destLen);
+-  requires separated(dest, destLen, source);
++  requires separated(dest, destLen) && separated(destLen, source);
++  requires dest == NULL || destLen == NULL || source == NULL || *destLen == 0 || sourceLen == 0 ||
++    separated_ranges(dest, *destLen, source, sourceLen);
+   requires sourceLen == 0 || source == NULL || (readable(source, sourceLen) && disjoint_owned(source));
+   requires dest == NULL ||
+     (disjoint_owned(dest) && (*destLen == 0 ? readable(dest, 0) : writable(dest, *destLen)));
+@@ -81,7 +85,9 @@ c_fn int ZEXPORT compress2(Bytef *dest, uLongf *destLen, const Bytef *source, uL
+
+ c_fn int ZEXPORT compress_z(Bytef *dest, z_size_t *destLen, const Bytef *source, z_size_t sourceLen)
+   requires valid_or_null(destLen) && disjoint_owned(destLen);
+-  requires separated(dest, destLen, source);
++  requires separated(dest, destLen) && separated(destLen, source);
++  requires dest == NULL || destLen == NULL || source == NULL || *destLen == 0 || sourceLen == 0 ||
++    separated_ranges(dest, *destLen, source, sourceLen);
+   requires sourceLen == 0 || source == NULL || (readable(source, sourceLen) && disjoint_owned(source));
+   requires destLen == NULL || dest == NULL ||
+     (disjoint_owned(dest) && (*destLen == 0 ? readable(dest, 0) : writable(dest, *destLen)));
+@@ -93,7 +99,9 @@ c_fn int ZEXPORT compress_z(Bytef *dest, z_size_t *destLen, const Bytef *source,
+
+ c_fn int ZEXPORT compress(Bytef *dest, uLongf *destLen, const Bytef *source, uLong sourceLen)
+   requires valid(destLen) && disjoint_owned(destLen);
+-  requires separated(dest, destLen, source);
++  requires separated(dest, destLen) && separated(destLen, source);
++  requires dest == NULL || destLen == NULL || source == NULL || *destLen == 0 || sourceLen == 0 ||
++    separated_ranges(dest, *destLen, source, sourceLen);
+   requires sourceLen == 0 || source == NULL || (readable(source, sourceLen) && disjoint_owned(source));
+   requires dest == NULL ||
+     (disjoint_owned(dest) && (*destLen == 0 ? readable(dest, 0) : writable(dest, *destLen)));
+diff --git a/lean/projects/Zlib/Contract.lean b/lean/projects/Zlib/Contract.lean
+index 3828b5e1..d834cdf6 100644
+--- a/lean/projects/Zlib/Contract.lean
++++ b/lean/projects/Zlib/Contract.lean
+@@ -10,7 +10,28 @@ and heap-frame predicates over `Machine.Mem` shared by all Verus-style `libz` co
+
+ namespace Zlib.Spec
+
+-open C99 Machine
++open C99 Machine C99.Spec
++
++/-- Disjoint whole slices stay disjoint when each pointer/length pair is restricted
++to a subrange of its original half-open interval. -/
++theorem separatedSlices_subranges
++    {b₁ b₂ : BlockId} {off₁ off₂ newOff₁ newOff₂ : Int64}
++    {len₁ len₂ subLen₁ subLen₂ : Nat}
++    (hsep : SeparatedSlices (.ptr b₁ off₁) len₁ (.ptr b₂ off₂) len₂)
++    (h₁lo : off₁.toInt ≤ newOff₁.toInt)
++    (h₁hi : newOff₁.toInt + subLen₁ ≤ off₁.toInt + len₁)
++    (h₂lo : off₂.toInt ≤ newOff₂.toInt)
++    (h₂hi : newOff₂.toInt + subLen₂ ≤ off₂.toInt + len₂) :
++    SeparatedSlices (.ptr b₁ newOff₁) subLen₁ (.ptr b₂ newOff₂) subLen₂ := by
++  unfold SeparatedSlices at hsep ⊢
++  rcases hsep with hzero₁ | hzero₂ | hdisj
++  · omega
++  · omega
++  · unfold DisjointByteRanges at hdisj ⊢
++    rcases hdisj with hblocks | h₁before₂ | h₂before₁
++    · exact Or.inr (Or.inr (Or.inl hblocks))
++    · exact Or.inr (Or.inr (Or.inr (Or.inl (by omega))))
++    · exact Or.inr (Or.inr (Or.inr (Or.inr (by omega))))
+
+ export C99.Spec (
+   BlockSet DisjointSets PtrBlock ZeroPtr PtrDisjoint SeparatedSlices DisjointFrom writes Readable Writable
