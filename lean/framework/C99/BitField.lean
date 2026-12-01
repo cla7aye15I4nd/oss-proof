@@ -20,6 +20,6 @@ def fieldBits (raw width shift : Nat) := (raw >>> shift) % 2 ^ width
 
 /-- Replace precisely the selected bits of initialized storage. -/
 def replaceFieldBits (raw width shift value : Nat) :=
-  raw - (fieldBits raw width shift <<< shift) + (value % 2 ^ width <<< shift)
+  raw - (fieldBits raw width shift <<< shift) + ((value % 2 ^ width) <<< shift)
 
 end C99

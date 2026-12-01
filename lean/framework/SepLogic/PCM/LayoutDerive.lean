@@ -162,13 +162,11 @@ theorem decodeLEBytes?_encodeLEBytes {n raw : Nat} (hlt : raw < 2 ^ (8 * n)) :
 
 /-! ### Bit-Field Algebraic Identities (Arbitrary Multi-Byte Width & Shift) -/
 
-/-- Exact decomposition of `C99.replaceFieldBits` matching the trusted `C99/BitField.lean` definition.
-Note: in `C99/BitField.lean`, `value % 2 ^ width <<< shift` parses with Lean's precedence as
-`value % (2 ^ width <<< shift)`. For `shift = 0` this equals `value % 2 ^ width`; for general
-`shift < 8` and `value < 2 ^ width` the bound `replaceFieldBits_lt` still holds unconditionally. -/
+/-- Exact decomposition of `C99.replaceFieldBits` into low bits `[0, sh)`, replaced field
+bits `[sh, sh + w)`, and high bits `[sh + w, ∞)`. -/
 theorem replaceFieldBits_decomp (raw w sh v : Nat) :
     replaceFieldBits raw w sh v =
-      raw % 2 ^ sh + v % (2 ^ w * 2 ^ sh) + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) := by
+      raw % 2 ^ sh + (v % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) := by
   unfold replaceFieldBits fieldBits
   rw [Nat.shiftLeft_eq, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
   have hdiv1 : raw = raw % 2 ^ sh + (raw / 2 ^ sh) * 2 ^ sh := by
@@ -189,26 +187,21 @@ theorem replaceFieldBits_decomp (raw w sh v : Nat) :
       (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) := by omega
   omega
 
-/-- `replaceFieldBits` stays strictly below `2 ^ (8 * n)` whenever `raw < 2 ^ (8 * n)`,
-`0 < w`, `v < 2 ^ w`, and `sh + w ≤ 8 * n`. -/
+private theorem replaceFieldBits_low_mid_lt (raw w sh v : Nat) :
+    raw % 2 ^ sh + (v % 2 ^ w) * 2 ^ sh < 2 ^ (sh + w) := by
+  have h1 : raw % 2 ^ sh < 2 ^ sh := Nat.mod_lt raw (Nat.two_pow_pos sh)
+  have h2 : v % 2 ^ w + 1 ≤ 2 ^ w := Nat.mod_lt v (Nat.two_pow_pos w)
+  have h3 : (v % 2 ^ w + 1) * 2 ^ sh ≤ 2 ^ w * 2 ^ sh := Nat.mul_le_mul_right _ h2
+  rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm (2 ^ w), ← Nat.pow_add] at h3
+  omega
+
+/-- `replaceFieldBits` stays strictly below `2 ^ (8 * n)` whenever `raw < 2 ^ (8 * n)`
+and `sh + w ≤ 8 * n`. -/
 theorem replaceFieldBits_lt {raw w sh v n : Nat}
-    (hraw : raw < 2 ^ (8 * n)) (hw : 0 < w) (hv : v < 2 ^ w) (hfit : sh + w ≤ 8 * n) :
+    (hraw : raw < 2 ^ (8 * n)) (hfit : sh + w ≤ 8 * n) :
     replaceFieldBits raw w sh v < 2 ^ (8 * n) := by
   rw [replaceFieldBits_decomp]
-  have h1 : raw % 2 ^ sh < 2 ^ sh := Nat.mod_lt raw (Nat.two_pow_pos sh)
-  have hvlt : v < 2 ^ w * 2 ^ sh :=
-    Nat.lt_of_lt_of_le hv (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos sh))
-  rw [Nat.mod_eq_of_lt hvlt]
-  have hlow : raw % 2 ^ sh + v < 2 ^ (sh + w) := by
-    cases sh with
-    | zero => simp only [Nat.pow_zero, Nat.mod_one, Nat.zero_add]; exact hv
-    | succ sh' =>
-      have hle1 : 2 ^ (sh' + 1) ≤ 2 ^ (sh' + w) := Nat.pow_le_pow_right (by decide) (by omega)
-      have hle2 : 2 ^ w ≤ 2 ^ (sh' + w) := Nat.pow_le_pow_right (by decide) (by omega)
-      have hpow : 2 ^ (sh' + 1 + w) = 2 ^ (sh' + w) + 2 ^ (sh' + w) := by
-        have : sh' + 1 + w = (sh' + w) + 1 := by omega
-        rw [this, Nat.pow_succ]; omega
-      omega
+  have hlow := replaceFieldBits_low_mid_lt raw w sh v
   have hdiv : raw / 2 ^ (sh + w) + 1 ≤ 2 ^ (8 * n - (sh + w)) := by
     refine (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos (sh + w))).mpr ?_
     rw [← Nat.pow_add, Nat.sub_add_cancel hfit]
@@ -220,32 +213,94 @@ theorem replaceFieldBits_lt {raw w sh v n : Nat}
   rw [Nat.add_mul, Nat.one_mul] at hhi
   omega
 
-/-- For byte-aligned multi-byte bit-fields (`sh = 0`, e.g. 12-bit / 16-bit / 24-bit fields),
-reading back after `replaceFieldBits` returns `v % 2 ^ w`. -/
-theorem fieldBits_replaceFieldBits_zero (raw w v : Nat) :
-    fieldBits (replaceFieldBits raw w 0 v) w 0 = v % 2 ^ w := by
+/-- Replacing bits `[sh, sh + w)` leaves all lower bits `[0, sh)` unchanged. -/
+theorem replaceFieldBits_mod_low (raw w sh v : Nat) :
+    replaceFieldBits raw w sh v % 2 ^ sh = raw % 2 ^ sh := by
+  rw [replaceFieldBits_decomp]
+  have hpow : (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) = ((raw / 2 ^ (sh + w)) * 2 ^ w) * 2 ^ sh := by
+    rw [Nat.pow_add, Nat.mul_comm (2 ^ sh) (2 ^ w), ← Nat.mul_assoc]
+  have hgroup :
+      raw % 2 ^ sh + (v % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) =
+        raw % 2 ^ sh + 2 ^ sh * (v % 2 ^ w + (raw / 2 ^ (sh + w)) * 2 ^ w) := by
+    rw [hpow, Nat.add_assoc, ← Nat.add_mul, Nat.mul_comm _ (2 ^ sh)]
+  rw [hgroup, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (Nat.mod_lt raw (Nat.two_pow_pos sh))]
+
+/-- Replacing bits `[sh, sh + w)` leaves all higher bits `[sh + w, ∞)` unchanged. -/
+theorem replaceFieldBits_div_high (raw w sh v : Nat) :
+    replaceFieldBits raw w sh v / 2 ^ (sh + w) = raw / 2 ^ (sh + w) := by
+  rw [replaceFieldBits_decomp,
+      Nat.mul_comm (raw / 2 ^ (sh + w)) (2 ^ (sh + w)),
+      Nat.add_mul_div_left _ _ (Nat.two_pow_pos (sh + w)),
+      Nat.div_eq_of_lt (replaceFieldBits_low_mid_lt raw w sh v), Nat.zero_add]
+
+/-- Reading back bit-field `(w, sh)` after `replaceFieldBits` returns `v % 2 ^ w` for
+arbitrary width `w` and shift `sh` (including shifted multi-byte bit-fields). -/
+theorem fieldBits_replaceFieldBits (raw w sh v : Nat) :
+    fieldBits (replaceFieldBits raw w sh v) w sh = v % 2 ^ w := by
   rw [replaceFieldBits_decomp]
   unfold fieldBits
-  simp only [Nat.pow_zero, Nat.mod_one, Nat.mul_one, Nat.zero_add, Nat.shiftRight_zero]
-  rw [Nat.mul_comm (raw / 2 ^ w) (2 ^ w), Nat.add_mul_mod_self_left,
+  rw [Nat.shiftRight_eq_div_pow]
+  have hpow : (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) = ((raw / 2 ^ (sh + w)) * 2 ^ w) * 2 ^ sh := by
+    rw [Nat.pow_add, Nat.mul_comm (2 ^ sh) (2 ^ w), ← Nat.mul_assoc]
+  have hgroup :
+      raw % 2 ^ sh + (v % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) =
+        raw % 2 ^ sh + 2 ^ sh * (v % 2 ^ w + (raw / 2 ^ (sh + w)) * 2 ^ w) := by
+    rw [hpow, Nat.add_assoc, ← Nat.add_mul, Nat.mul_comm _ (2 ^ sh)]
+  rw [hgroup, Nat.add_mul_div_left _ _ (Nat.two_pow_pos sh),
+      Nat.div_eq_of_lt (Nat.mod_lt raw (Nat.two_pow_pos sh)), Nat.zero_add,
+      Nat.mul_comm (raw / 2 ^ (sh + w)) (2 ^ w), Nat.add_mul_mod_self_left,
       Nat.mod_eq_of_lt (Nat.mod_lt v (Nat.two_pow_pos w))]
 
-/-- Writing a byte-aligned multi-byte bit-field `(w, 0)` preserves any higher disjoint
-bit-field `(w', sh')` (`w ≤ sh'`) living in the same storage bytes! -/
+/-- Specialization of `fieldBits_replaceFieldBits` to byte-aligned bit-fields (`sh = 0`). -/
+theorem fieldBits_replaceFieldBits_zero (raw w v : Nat) :
+    fieldBits (replaceFieldBits raw w 0 v) w 0 = v % 2 ^ w :=
+  fieldBits_replaceFieldBits raw w 0 v
+
+/-- Writing bit-field `(w, sh)` preserves any lower disjoint bit-field `(w', sh')`
+(`sh' + w' ≤ sh`) living in the same storage bytes! -/
+theorem fieldBits_replaceFieldBits_disj_lo {raw w sh v w' sh' : Nat}
+    (hdisj : sh' + w' ≤ sh) :
+    fieldBits (replaceFieldBits raw w sh v) w' sh' = fieldBits raw w' sh' := by
+  have hmod : ∀ x k : Nat, fieldBits (x + 2 ^ sh * k) w' sh' = fieldBits x w' sh' := by
+    intro x k
+    unfold fieldBits
+    rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow]
+    have hsh : 2 ^ sh = 2 ^ sh' * (2 ^ w' * 2 ^ (sh - (sh' + w'))) := by
+      rw [← Nat.pow_add, ← Nat.pow_add, ← Nat.add_assoc, Nat.add_sub_cancel' hdisj]
+    have hmul : 2 ^ sh * k = 2 ^ sh' * (2 ^ w' * (2 ^ (sh - (sh' + w')) * k)) := by
+      rw [hsh, Nat.mul_assoc, Nat.mul_assoc]
+    rw [hmul, Nat.add_mul_div_left _ _ (Nat.two_pow_pos sh'), Nat.add_mul_mod_self_left]
+  have hpow : (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) = ((raw / 2 ^ (sh + w)) * 2 ^ w) * 2 ^ sh := by
+    rw [Nat.pow_add, Nat.mul_comm (2 ^ sh) (2 ^ w), ← Nat.mul_assoc]
+  have hgroup :
+      raw % 2 ^ sh + (v % 2 ^ w) * 2 ^ sh + (raw / 2 ^ (sh + w)) * 2 ^ (sh + w) =
+        raw % 2 ^ sh + 2 ^ sh * (v % 2 ^ w + (raw / 2 ^ (sh + w)) * 2 ^ w) := by
+    rw [hpow, Nat.add_assoc, ← Nat.add_mul, Nat.mul_comm _ (2 ^ sh)]
+  have hraw : raw = raw % 2 ^ sh + 2 ^ sh * (raw / 2 ^ sh) := by
+    have := Nat.div_add_mod raw (2 ^ sh); omega
+  calc fieldBits (replaceFieldBits raw w sh v) w' sh'
+      = fieldBits (raw % 2 ^ sh + 2 ^ sh * (v % 2 ^ w + (raw / 2 ^ (sh + w)) * 2 ^ w)) w' sh' := by
+          rw [replaceFieldBits_decomp, hgroup]
+    _ = fieldBits (raw % 2 ^ sh) w' sh' := hmod _ _
+    _ = fieldBits (raw % 2 ^ sh + 2 ^ sh * (raw / 2 ^ sh)) w' sh' := (hmod _ _).symm
+    _ = fieldBits raw w' sh' := by rw [← hraw]
+
+/-- Writing bit-field `(w, sh)` preserves any higher disjoint bit-field `(w', sh')`
+(`sh + w ≤ sh'`) living in the same storage bytes! -/
+theorem fieldBits_replaceFieldBits_disj_hi {raw w sh v w' sh' : Nat}
+    (hdisj : sh + w ≤ sh') :
+    fieldBits (replaceFieldBits raw w sh v) w' sh' = fieldBits raw w' sh' := by
+  unfold fieldBits
+  rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow]
+  have hpow : 2 ^ sh' = 2 ^ (sh + w) * 2 ^ (sh' - (sh + w)) := by
+    rw [← Nat.pow_add, Nat.add_sub_cancel' hdisj]
+  rw [hpow, ← Nat.div_div_eq_div_mul, replaceFieldBits_div_high, Nat.div_div_eq_div_mul]
+
+/-- Specialization of `fieldBits_replaceFieldBits_disj_hi` to byte-aligned bit-fields (`sh = 0`). -/
 theorem fieldBits_replaceFieldBits_zero_disj_hi {raw w v w' sh' : Nat}
     (hdisj : w ≤ sh') :
-    fieldBits (replaceFieldBits raw w 0 v) w' sh' = fieldBits raw w' sh' := by
-  rw [replaceFieldBits_decomp]
-  unfold fieldBits
-  simp only [Nat.pow_zero, Nat.mod_one, Nat.mul_one, Nat.zero_add]
-  rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow]
-  have hdiv_step : (v % 2 ^ w + (raw / 2 ^ w) * 2 ^ w) / 2 ^ w = raw / 2 ^ w := by
-    rw [Nat.mul_comm (raw / 2 ^ w) (2 ^ w),
-        Nat.add_mul_div_left _ _ (Nat.two_pow_pos w),
-        Nat.div_eq_of_lt (Nat.mod_lt v (Nat.two_pow_pos w)), Nat.zero_add]
-  have hpow : 2 ^ sh' = 2 ^ w * 2 ^ (sh' - w) := by
-    rw [← Nat.pow_add, Nat.add_sub_cancel' hdisj]
-  rw [hpow, ← Nat.div_div_eq_div_mul, hdiv_step, Nat.div_div_eq_div_mul]
+    fieldBits (replaceFieldBits raw w 0 v) w' sh' = fieldBits raw w' sh' :=
+  fieldBits_replaceFieldBits_disj_hi (by simpa using hdisj)
 
 /-- Multi-byte bit-field spatial assertion over `PointsToRaw`:
 owns the `n = (sh + w + 7) / 8` storage bytes `[o, o + n)` of block `b` with fraction `q`
@@ -414,58 +469,23 @@ theorem PCMSt.writeVal_bitField_raw {m : Mem} {b o : Nat} {bm : BlockMeta}
   have hrawLt : raw < 2 ^ (8 * bfSpanBytes w sh) := by
     have h := decodeLEBytes?_lt hdec; rwa [hlen] at h
   have hraw'Lt : raw' < 2 ^ (8 * bfSpanBytes w sh) :=
-    replaceFieldBits_lt hrawLt hw (bitFieldBits_lt w iv) bfSpanBytes_bits_ge
+    replaceFieldBits_lt hrawLt bfSpanBytes_bits_ge
   have hdec' : decodeLEBytes? bs' = some raw' := decodeLEBytes?_encodeLEBytes hraw'Lt
   exact ⟨m', hwr, hdec', hs'⟩
 
-/-- Concrete write of a byte-aligned multi-byte `BitFieldAt` (`sh = 0`, e.g. 12-bit / 16-bit /
-24-bit fields): updates bytes and extracted value cleanly while framing `R` untouched. -/
-theorem PCMSt.writeVal_bitField_sh0 {m : Mem} {b o : Nat} {bm : BlockMeta}
-    {base : CTy} {w : Nat} {bs : List MemByte} {v vNew cv : Val}
-    {kk : IntKind} {iv : Int} {R : PProp} {F : Heaplet}
-    (hs : PCMSt m (BlockInfo b bm ∗ BitFieldAt b o Frac.full base w 0 bs v ∗ R) F)
-    (hrw : bm.perm = .rw)
-    (hnc : base.isConst = false)
-    (hiv : valAsInt? vNew = some (kk, iv))
-    (hcv : bitFieldVal base w (bitFieldBits w iv) = some cv) :
-    ∃ bs' m', Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField base w 0) vNew = some m' ∧
-      PCMSt m' (BlockInfo b bm ∗ BitFieldAt b o Frac.full base w 0 bs' cv ∗ R) F := by
-  have hs1 : PCMSt m (pexists fun raw =>
-      ⌜bs.length = bfSpanBytes w 0 ∧ 0 < 8 ∧ 0 < w ∧
-       (∃ k, base.intKind? = some k ∧ 0 + w ≤ k.bits) ∧
-       decodeLEBytes? bs = some raw ∧ bitFieldVal base w (fieldBits raw w 0) = some v⌝ ∗
-      (BlockInfo b bm ∗ PointsToRaw b o Frac.full bs ∗ R)) F := by
-    refine hs.conseq ?_
-    refine (psep_mono_right (psep_exists_left _ _).mp).trans ?_
-    refine (psep_exists_right _ _).mp.trans (pexists_elim fun raw => ?_)
-    refine pexists_intro raw ?_
-    refine (psep_mono_right (psep_assoc _ _ _).mp).trans ?_
-    exact (psep_left_comm _ _ _).mp
-  obtain ⟨_, ⟨raw, h1, h2, _, rfl, ⟨hp, rfl⟩, hBody⟩, hH⟩ := hs1
-  rw [Heaplet.op_empty_left] at hH
-  obtain ⟨hlen, hsh, hw, ⟨k, hk, hfit⟩, hdec, _⟩ := hp
-  obtain ⟨m', hwr, hdec', hs'⟩ :=
-    PCMSt.writeVal_bitField_raw ⟨h2, hBody, hH⟩ hrw hlen hsh hw hk hnc hfit hdec hiv
-  let raw' := replaceFieldBits raw w 0 (bitFieldBits w iv)
-  let bs' := encodeLEBytes (bfSpanBytes w 0) raw'
-  have hfb' : fieldBits raw' w 0 = bitFieldBits w iv := by
-    dsimp only [raw']
-    rw [fieldBits_replaceFieldBits_zero, Nat.mod_eq_of_lt (bitFieldBits_lt w iv)]
-  refine ⟨bs', m', hwr, hs'.conseq ?_⟩
-  refine psep_mono_right (psep_mono_left ?_)
-  exact (BitFieldAt_iff_raw (encodeLEBytes_length _ _) hsh hw hk hfit hdec' (hfb'.symm ▸ hcv)).mpr
-
-/-- General concrete write of a `BitFieldAt` at arbitrary shift `sh < 8`. -/
+/-- Concrete write of a `BitFieldAt` at arbitrary shift `sh < 8` (including shifted multi-byte
+bit-fields): updates the storage bytes and exact extracted value `cv` cleanly while framing `R`
+untouched. -/
 theorem PCMSt.writeVal_bitField {m : Mem} {b o : Nat} {bm : BlockMeta}
-    {base : CTy} {w sh : Nat} {bs : List MemByte} {v vNew : Val}
+    {base : CTy} {w sh : Nat} {bs : List MemByte} {v vNew cv : Val}
     {kk : IntKind} {iv : Int} {R : PProp} {F : Heaplet}
     (hs : PCMSt m (BlockInfo b bm ∗ BitFieldAt b o Frac.full base w sh bs v ∗ R) F)
     (hrw : bm.perm = .rw)
     (hnc : base.isConst = false)
-    (hiv : valAsInt? vNew = some (kk, iv)) :
-    ∃ bs' cv' m',
-      Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField base w sh) vNew = some m' ∧
-      PCMSt m' (BlockInfo b bm ∗ BitFieldAt b o Frac.full base w sh bs' cv' ∗ R) F := by
+    (hiv : valAsInt? vNew = some (kk, iv))
+    (hcv : bitFieldVal base w (bitFieldBits w iv) = some cv) :
+    ∃ bs' m', Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField base w sh) vNew = some m' ∧
+      PCMSt m' (BlockInfo b bm ∗ BitFieldAt b o Frac.full base w sh bs' cv ∗ R) F := by
   have hs1 : PCMSt m (pexists fun raw =>
       ⌜bs.length = bfSpanBytes w sh ∧ sh < 8 ∧ 0 < w ∧
        (∃ k, base.intKind? = some k ∧ sh + w ≤ k.bits) ∧
@@ -484,14 +504,25 @@ theorem PCMSt.writeVal_bitField {m : Mem} {b o : Nat} {bm : BlockMeta}
     PCMSt.writeVal_bitField_raw ⟨h2, hBody, hH⟩ hrw hlen hsh hw hk hnc hfit hdec hiv
   let raw' := replaceFieldBits raw w sh (bitFieldBits w iv)
   let bs' := encodeLEBytes (bfSpanBytes w sh) raw'
-  have hcvExists : ∃ cv', bitFieldVal base w (fieldBits raw' w sh) = some cv' := by
-    unfold bitFieldVal
-    have hwk : 0 < w ∧ w ≤ k.bits := ⟨hw, by omega⟩
-    simp [hk, hwk, bind, Option.bind, pure]
-  obtain ⟨cv', hcv'⟩ := hcvExists
-  refine ⟨bs', cv', m', hwr, hs'.conseq ?_⟩
+  have hfb' : fieldBits raw' w sh = bitFieldBits w iv := by
+    dsimp only [raw']
+    rw [fieldBits_replaceFieldBits, Nat.mod_eq_of_lt (bitFieldBits_lt w iv)]
+  refine ⟨bs', m', hwr, hs'.conseq ?_⟩
   refine psep_mono_right (psep_mono_left ?_)
-  exact (BitFieldAt_iff_raw (encodeLEBytes_length _ _) hsh hw hk hfit hdec' hcv').mpr
+  exact (BitFieldAt_iff_raw (encodeLEBytes_length _ _) hsh hw hk hfit hdec' (hfb'.symm ▸ hcv)).mpr
+
+/-- Backward-compatible specialization of `PCMSt.writeVal_bitField` at `sh = 0`. -/
+theorem PCMSt.writeVal_bitField_sh0 {m : Mem} {b o : Nat} {bm : BlockMeta}
+    {base : CTy} {w : Nat} {bs : List MemByte} {v vNew cv : Val}
+    {kk : IntKind} {iv : Int} {R : PProp} {F : Heaplet}
+    (hs : PCMSt m (BlockInfo b bm ∗ BitFieldAt b o Frac.full base w 0 bs v ∗ R) F)
+    (hrw : bm.perm = .rw)
+    (hnc : base.isConst = false)
+    (hiv : valAsInt? vNew = some (kk, iv))
+    (hcv : bitFieldVal base w (bitFieldBits w iv) = some cv) :
+    ∃ bs' m', Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField base w 0) vNew = some m' ∧
+      PCMSt m' (BlockInfo b bm ∗ BitFieldAt b o Frac.full base w 0 bs' cv ∗ R) F :=
+  PCMSt.writeVal_bitField hs hrw hnc hiv hcv
 
 /-! ## 2. Recursive Composite Type Layout Compiler (`CLayout`, `compileLayout`) -/
 

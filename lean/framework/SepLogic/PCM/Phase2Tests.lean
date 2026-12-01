@@ -17,9 +17,10 @@ End-to-end zero-`sorry` test suite exercising all Phase 2 deliverables and verif
    field of the SAME struct block completely outside the loop invariant, plus structured branch-join
    (`WP.if_join`, `WP.if_branch_join`).
 5. **Multi-Byte Bit-Fields (`BitFieldAt`) & `derive_c_layout`** on a concrete `TypeEnv` struct
-   containing a nested struct with embedded array (`s->sub.arr[2]`), a 12-bit multi-byte bit-field
-   spanning 2 bytes (both `sh = 0` read/write preserving upper bits and `sh = 4` multi-byte read),
-   and a union (`s->u.freq` ↔ `s->u.code`), exercising `pcm_unfold_struct` and `pcm_focus_field`.
+   containing a nested struct with embedded array (`s->sub.arr[2]`), multi-byte bit-fields
+   spanning 2–3 bytes (both `sh = 0` read/write and `sh = 4` shifted read/write preserving both
+   lower and upper sibling bit-fields), and a union (`s->u.freq` ↔ `s->u.code`), exercising
+   `pcm_unfold_struct` and `pcm_focus_field`.
 6. **Inductive Representation Predicates (`Predicates.lean`)**:
    - `BigSep` permutation (`qsort`-style swap via `bigSep_perm`, `bigSep_focus_pair_wand`, `bigSep_swap`),
    - `LSeg` / `LList` transitivity (`lseg_append`), `llist_push`, `llist_pop`, `llist_focus_head_wand`,
@@ -787,6 +788,172 @@ theorem test_multibyte_bitfield_12bit_read_write
     rw [fieldBits_replaceFieldBits_zero_disj_hi (by decide)]
     decide
   exact ⟨hrd0, hrd4, bs', m', hwr, hs', hrdAfter, hUpperPres⟩
+
+/-- Test 5a': Shifted multi-byte bit-field write (`sh = 4 > 0`) inside 3 bytes `[o, o + 3)`:
+starting from `[0x3A, 0xBC, 0xDE]` (raw `0xDEBC3A`), writes `0x567` to a 12-bit field at
+`shift = 4` (bits `[4..15]`) via generalized `PCMSt.writeVal_bitField` and proves:
+- the written 12-bit field reads back accurately as `0x567` via `PCMSt.readVal_bitField`,
+- the low 4 bits `[0..3]` at `(o, w = 4, sh = 0)` are preserved as `0xA`,
+- the high 8 bits `[16..23]` at `(o + 2, w = 8, sh = 0)` are preserved as `0xDE`,
+- and both general disjointness lemmas (`fieldBits_replaceFieldBits_disj_lo` and
+  `fieldBits_replaceFieldBits_disj_hi`) hold on the full 24-bit storage word. -/
+theorem test_multibyte_bitfield_shifted_12bit_in_3bytes
+    {m : Mem} {b o : Nat} {bm : BlockMeta} {R : PProp} {F : Heaplet}
+    (hrw : bm.perm = .rw)
+    (hs : PCMSt m (BlockInfo b bm ∗
+      PointsToRaw b o Frac.full [.byte 0x3A, .byte 0xBC, .byte 0xDE] ∗ R) F) :
+    ∃ bs' m',
+      Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField (.int .u32) 12 4)
+        (.int .u32 (BitVec.ofNat 32 0x567)) = some m' ∧
+      PCMSt m' (BlockInfo b bm ∗
+        BitFieldAt b o Frac.full (.int .u32) 12 4 bs' (.int .i32 (BitVec.ofInt 32 0x567)) ∗
+        PointsToRaw b (o + 2) Frac.full [.byte 0xDE] ∗ R) F ∧
+      Sem.readVal [] m' b (Int64.ofInt (o : Int)) (.bitField (.int .u32) 12 4) =
+        some (.int .i32 (BitVec.ofInt 32 0x567)) ∧
+      Sem.readVal [] m' b (Int64.ofInt (o : Int)) (.bitField (.int .u32) 4 0) =
+        some (.int .i32 (BitVec.ofInt 32 0xA)) ∧
+      Sem.readVal [] m' b (Int64.ofInt ((o + 2 : Nat) : Int)) (.bitField (.int .u32) 8 0) =
+        some (.int .i32 (BitVec.ofInt 32 0xDE)) ∧
+      fieldBits (replaceFieldBits 0xDEBC3A 12 4 0x567) 4 0 = 0xA ∧
+      fieldBits (replaceFieldBits 0xDEBC3A 12 4 0x567) 8 16 = 0xDE := by
+  have hdec2 : decodeLEBytes? [.byte 0x3A, .byte 0xBC] = some 0xBC3A := by decide
+  have hsSplit : PCMSt m (BlockInfo b bm ∗
+      PointsToRaw b o Frac.full [.byte 0x3A, .byte 0xBC] ∗
+      (PointsToRaw b (o + 2) Frac.full [.byte 0xDE] ∗ R)) F := by
+    refine hs.conseq ?_
+    have hsp := (PointsToRaw_append b o Frac.full [.byte 0x3A, .byte 0xBC] [.byte 0xDE]).mp
+    exact (psep_mono_right (psep_mono_left hsp)).trans (psep_mono_right (psep_assoc _ _ _).mp)
+  have hBF : PCMSt m (BlockInfo b bm ∗
+      BitFieldAt b o Frac.full (.int .u32) 12 4 [.byte 0x3A, .byte 0xBC]
+        (.int .i32 (BitVec.ofInt 32 0xBC3)) ∗
+      (PointsToRaw b (o + 2) Frac.full [.byte 0xDE] ∗ R)) F :=
+    hsSplit.conseq (psep_mono_right (psep_mono_left
+      (BitFieldAt_iff_raw (k := .u32) rfl (by decide) (by decide) rfl (by decide) hdec2 (by decide)).mpr))
+  -- Generalized arbitrary-shift `BitFieldAt` write at `sh = 4`:
+  obtain ⟨bs', m', hwr, hsBF'⟩ := PCMSt.writeVal_bitField hBF hrw rfl
+    (vNew := .int .u32 (BitVec.ofNat 32 0x567)) (kk := .u32) (iv := 0x567)
+    (cv := .int .i32 (BitVec.ofInt 32 0x567)) rfl (by decide)
+  -- Read back the written 12-bit field at `shift = 4` via `PCMSt.readVal_bitField`:
+  have hsBF'R : PCMSt m'
+      (BitFieldAt b o Frac.full (.int .u32) 12 4 bs' (.int .i32 (BitVec.ofInt 32 0x567)) ∗
+        (BlockInfo b bm ∗ PointsToRaw b (o + 2) Frac.full [.byte 0xDE] ∗ R)) F :=
+    hsBF'.conseq (by pcm_cancel)
+  have hrdMid : Sem.readVal [] m' b (Int64.ofInt (o : Int)) (.bitField (.int .u32) 12 4) =
+      some (.int .i32 (BitVec.ofInt 32 0x567)) :=
+    PCMSt.readVal_bitField hsBF'R
+  -- Read back the untouched high 8 bits at `o + 2` directly from the framed byte:
+  have hsHiByte : PCMSt m'
+      (PointsToRaw b (o + 2) Frac.full [.byte 0xDE] ∗
+        (BlockInfo b bm ∗
+          BitFieldAt b o Frac.full (.int .u32) 12 4 bs' (.int .i32 (BitVec.ofInt 32 0x567)) ∗ R)) F :=
+    hsBF'.conseq (by pcm_cancel)
+  have hrdHi : Sem.readVal [] m' b (Int64.ofInt ((o + 2 : Nat) : Int)) (.bitField (.int .u32) 8 0) =
+      some (.int .i32 (BitVec.ofInt 32 0xDE)) := by
+    have h := PCMSt.readVal_bitField_raw (tags := []) (base := .int .u32) (w := 8) (sh := 0)
+      (k := .u32) hsHiByte rfl (by decide) (by decide) rfl (by decide)
+      (by decide : decodeLEBytes? [.byte 0xDE] = some 0xDE)
+    exact h.trans (by decide)
+  -- Track concrete bytes of the SAME write via `PCMSt.writeVal_bitField_raw` to read low 4 bits:
+  obtain ⟨mRaw, hwrRaw, _, hsRaw'⟩ := PCMSt.writeVal_bitField_raw (base := .int .u32)
+    (w := 12) (sh := 4) (k := .u32) hsSplit hrw rfl (by decide) (by decide) rfl rfl (by decide)
+    hdec2 (v := .int .u32 (BitVec.ofNat 32 0x567)) (kk := .u32) (iv := 0x567) rfl
+  have hmEq : mRaw = m' := Option.some.inj (hwrRaw.symm.trans hwr)
+  subst hmEq
+  have hbsEq : encodeLEBytes (bfSpanBytes 12 4)
+      (replaceFieldBits 0xBC3A 12 4 (bitFieldBits 12 0x567)) = [.byte 0x7A, .byte 0x56] := by
+    decide
+  rw [hbsEq] at hsRaw'
+  have hsLoByte : PCMSt mRaw (PointsToRaw b o Frac.full [.byte 0x7A] ∗
+      (BlockInfo b bm ∗ PointsToRaw b (o + 1) Frac.full [.byte 0x56] ∗
+        PointsToRaw b (o + 2) Frac.full [.byte 0xDE] ∗ R)) F := by
+    refine hsRaw'.conseq ?_
+    have hsp := (PointsToRaw_append b o Frac.full [.byte 0x7A] [.byte 0x56]).mp
+    exact (psep_mono_right (psep_mono_left hsp)).trans (by pcm_cancel)
+  have hrdLo : Sem.readVal [] mRaw b (Int64.ofInt (o : Int)) (.bitField (.int .u32) 4 0) =
+      some (.int .i32 (BitVec.ofInt 32 0xA)) := by
+    have h := PCMSt.readVal_bitField_raw (tags := []) (base := .int .u32) (w := 4) (sh := 0)
+      (k := .u32) hsLoByte rfl (by decide) (by decide) rfl (by decide)
+      (by decide : decodeLEBytes? [.byte 0x7A] = some 0x7A)
+    exact h.trans (by decide)
+  have hLoRaw : fieldBits (replaceFieldBits 0xDEBC3A 12 4 0x567) 4 0 = 0xA := by
+    rw [fieldBits_replaceFieldBits_disj_lo (by decide)]
+    decide
+  have hHiRaw : fieldBits (replaceFieldBits 0xDEBC3A 12 4 0x567) 8 16 = 0xDE := by
+    rw [fieldBits_replaceFieldBits_disj_hi (by decide)]
+    decide
+  exact ⟨bs', mRaw, hwr, hsBF', hrdMid, hrdLo, hrdHi, hLoRaw, hHiRaw⟩
+
+/-- Test 5a'': Shifted 14-bit bit-field at `shift = 4` (`bfSpanBytes 14 4 = 3`) genuinely
+spanning ALL 3 bytes `[o, o + 3)` simultaneously! Writing `0x1567` modifies bytes `o`, `o + 1`,
+AND `o + 2` (`[0x3A, 0xBC, 0xDE]` → `[0x7A, 0x56, 0xDD]`), while:
+- the written 14-bit field at `(o, w = 14, sh = 4)` reads back as `0x1567`,
+- the lower sibling `(o, w = 4, sh = 0)` sharing byte `o` stays `0xA`,
+- the upper sibling `(o + 2, w = 6, sh = 2)` sharing byte `o + 2` stays `0x37`! -/
+theorem test_multibyte_bitfield_shifted_14bit_3byte_span
+    {m : Mem} {b o : Nat} {bm : BlockMeta} {R : PProp} {F : Heaplet}
+    (hrw : bm.perm = .rw)
+    (hs : PCMSt m (BlockInfo b bm ∗
+      PointsToRaw b o Frac.full [.byte 0x3A, .byte 0xBC, .byte 0xDE] ∗ R) F) :
+    ∃ bs' m',
+      Sem.writeVal m b (Int64.ofInt (o : Int)) (.bitField (.int .u32) 14 4)
+        (.int .u32 (BitVec.ofNat 32 0x1567)) = some m' ∧
+      PCMSt m' (BlockInfo b bm ∗
+        BitFieldAt b o Frac.full (.int .u32) 14 4 bs' (.int .i32 (BitVec.ofInt 32 0x1567)) ∗ R) F ∧
+      Sem.readVal [] m' b (Int64.ofInt (o : Int)) (.bitField (.int .u32) 14 4) =
+        some (.int .i32 (BitVec.ofInt 32 0x1567)) ∧
+      Sem.readVal [] m' b (Int64.ofInt (o : Int)) (.bitField (.int .u32) 4 0) =
+        some (.int .i32 (BitVec.ofInt 32 0xA)) ∧
+      Sem.readVal [] m' b (Int64.ofInt ((o + 2 : Nat) : Int)) (.bitField (.int .u32) 6 2) =
+        some (.int .i32 (BitVec.ofInt 32 0x37)) := by
+  have hdec3 : decodeLEBytes? [.byte 0x3A, .byte 0xBC, .byte 0xDE] = some 0xDEBC3A := by decide
+  have hBF : PCMSt m (BlockInfo b bm ∗
+      BitFieldAt b o Frac.full (.int .u32) 14 4 [.byte 0x3A, .byte 0xBC, .byte 0xDE]
+        (.int .i32 (BitVec.ofInt 32 0x2BC3)) ∗ R) F :=
+    hs.conseq (psep_mono_right (psep_mono_left
+      (BitFieldAt_iff_raw (k := .u32) rfl (by decide) (by decide) rfl (by decide) hdec3 (by decide)).mpr))
+  obtain ⟨bs', m', hwr, hsBF'⟩ := PCMSt.writeVal_bitField hBF hrw rfl
+    (vNew := .int .u32 (BitVec.ofNat 32 0x1567)) (kk := .u32) (iv := 0x1567)
+    (cv := .int .i32 (BitVec.ofInt 32 0x1567)) rfl (by decide)
+  have hsBF'R : PCMSt m'
+      (BitFieldAt b o Frac.full (.int .u32) 14 4 bs' (.int .i32 (BitVec.ofInt 32 0x1567)) ∗
+        (BlockInfo b bm ∗ R)) F :=
+    hsBF'.conseq (by pcm_cancel)
+  have hrdMid : Sem.readVal [] m' b (Int64.ofInt (o : Int)) (.bitField (.int .u32) 14 4) =
+      some (.int .i32 (BitVec.ofInt 32 0x1567)) :=
+    PCMSt.readVal_bitField hsBF'R
+  obtain ⟨mRaw, hwrRaw, _, hsRaw'⟩ := PCMSt.writeVal_bitField_raw (base := .int .u32)
+    (w := 14) (sh := 4) (k := .u32) hs hrw rfl (by decide) (by decide) rfl rfl (by decide) hdec3
+    (v := .int .u32 (BitVec.ofNat 32 0x1567)) (kk := .u32) (iv := 0x1567) rfl
+  have hmEq : mRaw = m' := Option.some.inj (hwrRaw.symm.trans hwr)
+  subst hmEq
+  have hbsEq : encodeLEBytes (bfSpanBytes 14 4)
+      (replaceFieldBits 0xDEBC3A 14 4 (bitFieldBits 14 0x1567)) =
+        [.byte 0x7A, .byte 0x56, .byte 0xDD] := by
+    decide
+  rw [hbsEq] at hsRaw'
+  have hsLoByte : PCMSt mRaw (PointsToRaw b o Frac.full [.byte 0x7A] ∗
+      (BlockInfo b bm ∗ PointsToRaw b (o + 1) Frac.full [.byte 0x56, .byte 0xDD] ∗ R)) F := by
+    refine hsRaw'.conseq ?_
+    have hsp := (PointsToRaw_append b o Frac.full [.byte 0x7A] [.byte 0x56, .byte 0xDD]).mp
+    exact (psep_mono_right (psep_mono_left hsp)).trans (by pcm_cancel)
+  have hrdLo : Sem.readVal [] mRaw b (Int64.ofInt (o : Int)) (.bitField (.int .u32) 4 0) =
+      some (.int .i32 (BitVec.ofInt 32 0xA)) := by
+    have h := PCMSt.readVal_bitField_raw (tags := []) (base := .int .u32) (w := 4) (sh := 0)
+      (k := .u32) hsLoByte rfl (by decide) (by decide) rfl (by decide)
+      (by decide : decodeLEBytes? [.byte 0x7A] = some 0x7A)
+    exact h.trans (by decide)
+  have hsHiByte : PCMSt mRaw (PointsToRaw b (o + 2) Frac.full [.byte 0xDD] ∗
+      (BlockInfo b bm ∗ PointsToRaw b o Frac.full [.byte 0x7A, .byte 0x56] ∗ R)) F := by
+    refine hsRaw'.conseq ?_
+    have hsp := (PointsToRaw_append b o Frac.full [.byte 0x7A, .byte 0x56] [.byte 0xDD]).mp
+    exact (psep_mono_right (psep_mono_left hsp)).trans (by pcm_cancel)
+  have hrdHi : Sem.readVal [] mRaw b (Int64.ofInt ((o + 2 : Nat) : Int)) (.bitField (.int .u32) 6 2) =
+      some (.int .i32 (BitVec.ofInt 32 0x37)) := by
+    have h := PCMSt.readVal_bitField_raw (tags := []) (base := .int .u32) (w := 6) (sh := 2)
+      (k := .u32) hsHiByte rfl (by decide) (by decide) rfl (by decide)
+      (by decide : decodeLEBytes? [.byte 0xDD] = some 0xDD)
+    exact h.trans (by decide)
+  exact ⟨bs', mRaw, hwr, hsBF', hrdMid, hrdLo, hrdHi⟩
 
 /-- Concrete `TypeEnv` containing a nested struct (`Sub`) with embedded `u16 arr[4]` + 12-bit
 multi-byte bit-field `flag`, a union (`Dual`: `freq` / `code`), and an enclosing `Packet` struct. -/
