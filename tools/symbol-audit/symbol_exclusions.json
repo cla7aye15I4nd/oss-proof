@@ -53,5 +53,23 @@
       "g_ZSTD_threading_useless_symbol": "Non-empty translation unit placeholder data object (int) in lib/common/threading.c for Unix builds, not a callable API function."
     },
     "runtime_imports": []
+  },
+  "Rtmpdump": {
+    "excluded_exports": {
+      "RTMP_debuglevel": "Global log-level data object (RTMP_LogLevel) in librtmp/log.c, not a callable API function; invariant and updates are proved via RTMP_LogSetLevel and RTMP_LogGetLevel.",
+      "RTMP_LogPrintf": "Translated byte-identical in librtmp/log.c; variadic stdio formatting contract pending libc stdio/va_list modeling.",
+      "RTMP_LogStatus": "Translated byte-identical in librtmp/log.c; variadic stdio formatting contract pending libc stdio/va_list modeling.",
+      "RTMP_Log": "Translated byte-identical in librtmp/log.c; variadic stdio formatting contract pending libc stdio/va_list modeling.",
+      "RTMP_LogHex": "Translated byte-identical in librtmp/log.c; stdio callback formatting contract pending libc stdio modeling.",
+      "RTMP_LogHexString": "Translated byte-identical in librtmp/log.c; stdio callback formatting contract pending libc stdio modeling."
+    },
+    "deferred_imports": {
+      "fflush": "Only called by excluded unproved RTMP_Log* functions in librtmp/log.c; not invoked by the 4 proved state-management APIs.",
+      "fprintf": "Only called by excluded unproved RTMP_Log* functions in librtmp/log.c; not invoked by the 4 proved state-management APIs.",
+      "isprint": "Only called by excluded unproved RTMP_LogHex* functions in librtmp/log.c; not invoked by the 4 proved state-management APIs.",
+      "putc": "Only called by excluded unproved RTMP_Log* functions in librtmp/log.c; not invoked by the 4 proved state-management APIs.",
+      "strstr": "Only called by excluded unproved rtmp_log_default in librtmp/log.c; not invoked by the 4 proved state-management APIs."
+    },
+    "runtime_imports": []
   }
 }

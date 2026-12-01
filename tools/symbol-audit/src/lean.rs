@@ -1290,9 +1290,15 @@ pub fn analyze_lean_project(
                     };
                     if !contains_word(decl_part, "extern") {
                         let no_arr = strip_brackets(decl_part);
+                        let fnptr_name = no_arr.find("(*").and_then(|start| {
+                            let rest = &no_arr[start + 2..];
+                            let end = rest.find(')')?;
+                            extract_identifiers(&rest[..end]).last().copied()
+                        });
                         let toks = extract_identifiers(&no_arr);
-                        if let Some(&obj_name) = toks.last() {
-                            let mods = &toks[..toks.len() - 1];
+                        let parsed_name = fnptr_name.or_else(|| toks.last().copied());
+                        if let Some(obj_name) = parsed_name {
+                            let mods = &toks[..toks.len().saturating_sub(1)];
                             let linkage =
                                 resolve_linkage(mods, &link_aliases, is_pragma_hidden(off));
                             info.objects.insert(
@@ -1311,7 +1317,8 @@ pub fn analyze_lean_project(
     }
 
     // Static external call computation (graceful fallback when no ELF archive is built)
-    let defined_names: BTreeSet<String> = info.funcs.keys().cloned().collect();
+    let mut defined_names: BTreeSet<String> = info.funcs.keys().cloned().collect();
+    defined_names.extend(info.objects.keys().cloned());
     let mut static_calls = BTreeSet::new();
     for (body_text, ignored) in &fn_bodies {
         for callee in extract_call_targets(body_text) {

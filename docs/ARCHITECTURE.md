@@ -1,6 +1,6 @@
 # How it works
 
-Two layers. `lean/framework/` is a project-agnostic framework for verifying C code. `lean/projects/` holds the verified and partially verified libraries (zlib in full, 12 additional roadmap libraries in progress, and `Example`, a two-function template).
+Two layers. `lean/framework/` is a project-agnostic framework for verifying C code. `lean/projects/` holds all 15 roadmap libraries (`zlib` proved in full, 14 additional roadmap libraries with translated and proved subsets) plus `Example`, a two-function template.
 
 One source, two readings. A C file is written once, in a C-like language embedded in Lean. That text is read both as a program with a formal semantics (what the proof is about) and as C to print and compile (what is compared with the original's binaries).
 

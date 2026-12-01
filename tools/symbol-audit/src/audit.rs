@@ -13,6 +13,7 @@ use crate::lean::{analyze_lean_project, LakefileConfig};
 #[derive(Debug, Clone, Default)]
 pub struct ProjectExclusions {
     pub excluded_exports: BTreeMap<String, String>,
+    pub deferred_imports: BTreeMap<String, String>,
     pub invalid_exclusions: Vec<String>,
     pub runtime_imports: BTreeSet<String>,
 }
@@ -78,6 +79,20 @@ impl ExclusionsManifest {
                     }
                     _ => {
                         cfg.invalid_exclusions.push(sym.clone());
+                    }
+                }
+            }
+            cfg.invalid_exclusions.sort();
+        }
+
+        if let Some(def_map) = obj.get("deferred_imports").and_then(JsonValue::as_object) {
+            for (sym, reason_val) in def_map {
+                match reason_val.as_str().map(str::trim) {
+                    Some(reason) if !reason.is_empty() => {
+                        cfg.deferred_imports.insert(sym.clone(), reason.to_string());
+                    }
+                    _ => {
+                        cfg.invalid_exclusions.push(format!("deferred_import:{}", sym));
                     }
                 }
             }
@@ -510,11 +525,18 @@ pub fn audit_project_with_elf(
             ));
         }
         if !unmodeled_imports.is_empty() {
-            strict_failures.push(format!(
-                "{} unmodeled external import(s): {}",
-                unmodeled_imports.len(),
-                preview_list(&unmodeled_imports, 10)
-            ));
+            let unwaived_imports: Vec<String> = unmodeled_imports
+                .iter()
+                .filter(|s| !excl.deferred_imports.contains_key(*s))
+                .cloned()
+                .collect();
+            if !unwaived_imports.is_empty() {
+                strict_failures.push(format!(
+                    "{} unmodeled external import(s): {}",
+                    unwaived_imports.len(),
+                    preview_list(&unwaived_imports, 10)
+                ));
+            }
         }
     }
 
