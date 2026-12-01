@@ -58,6 +58,23 @@ private def abiCheck (dir : System.FilePath) : IO UInt32 := do
     IO.println s!"Emitted ABI _Static_assert checks: {allSpecs.length} structs, {leanFields} fields"
     return 0
 
+/-- Compare each private MiniZip layout used by the embedded-stream proofs with
+the corresponding C translation unit. Private typedefs are visible after including the C file. -/
+def miniZipAbiCheck (dir : System.FilePath) : IO UInt32 := do
+  let same (name : String) : AbiStruct := ⟨name, name, name⟩
+  let units := [
+    (Zlib.MiniZip.zip.sourceTU, "abi_zip.c", [same "zip64_internal", same "curfile64_info"]),
+    (Zlib.MiniZip.unzip.sourceTU, "abi_unzip.c", [same "unz64_s", same "file_in_zip64_read_info_s",
+      ⟨"unz_global_info64_s", "unz_global_info64", "unz_global_info64"⟩])]
+  for (tu, fileName, structs) in units do
+    let unit : AbiCheckUnit := {
+      fileName, includes := [s!"#include \"{tu.fileName}\"", "#include <stddef.h>"]
+      structs, useLeanTy := true }
+    match ← emitAbiChecks (collectTagEnv tu.items) [unit] dir with
+    | .error err => IO.eprintln err; return 1
+    | .ok fields => IO.println s!"{tu.fileName} ABI layout checks cover {structs.length} structs and {fields} fields"
+  return 0
+
 /-! ## Public API, read from `zlib.h` -/
 
 /-- The function names declared `ZEXTERN … ZEXPORT name(` in a piece of `zlib.h`. -/
@@ -148,6 +165,7 @@ def main (args : List String) : IO UInt32 := do
   | ["emit-clients", dir] =>
     C99.Tool.emit Zlib.Clients.allFiles ⟨dir⟩
     return 0
+  | ["emit-client-abi", dir] => Zlib.Tool.miniZipAbiCheck ⟨dir⟩
   | ["client-functions"] =>
     for tu in Zlib.Clients.allFiles do
       for item in tu.items do

@@ -440,6 +440,11 @@ EOF
   [ "$arch_eq" = "true" ] || return 1
   if [ "$pinned" = 1 ] && [ -z "$lean_dir" ]; then
     run_lean_exe zlib emit-clients "$work/clients"
+    run_lean_exe zlib emit-client-abi "$work/abi"
+    for unit in abi_zip.c abi_unzip.c; do
+      $cc_cmd $flags -I "$UPSTREAM/zlib" -fsyntax-only "$work/abi/$unit"
+      $cc_cmd $flags -I "$work/clients" -I "$ref_work" -fsyntax-only "$work/abi/$unit"
+    done
     run_lean_exe zlib client-functions > "$work/client-functions.tsv"
     python3 "$ROOT/scripts/check-zlib-clients.py" "$UPSTREAM/zlib" "$work/clients" \
       "$work/client-functions.tsv" "$work/client-objects" --cc "$cc_cmd" --std "$clang_std"

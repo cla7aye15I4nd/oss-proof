@@ -31,7 +31,7 @@ make build && make check && make binary-equal
 
 Each part can be built and checked alone: `make framework`, or any command above with `P=Example` (a few minutes) or `P=Zlib`.
 
-For zlib, `make binary-equal P=Zlib MODE=pinned` also checks each client object and its original function names against the release sources. `scripts/verify.sh client-reference [dest]` extracts the pinned examples, tests and Linux contrib sources with their headers, build files, licenses and fixtures. The export includes Ada, C++, Pascal, x86 assembly and the Linux-x64 NuGet packaging recipe.
+For zlib, `make binary-equal P=Zlib MODE=pinned` also checks each client object and its original function names against the release sources. For the MiniZip writer and reader, it compiles layout assertions against the upstream and emitted C. The checks cover the size and alignment of five structures and the offset and size of all 70 fields. `scripts/verify.sh client-reference [dest]` extracts the pinned examples, tests and Linux contrib sources with their headers, build files, licenses and fixtures. The export includes Ada, C++, Pascal, x86 assembly and the Linux-x64 NuGet packaging recipe.
 
 Lean checks lookup of each client function in its translation unit. For each MiniZip executable, it also checks that the client and libz functions resolve together. It proves safe initialization of the embedded reader and writer streams, and safe execution of the internal output flush after successful writer initialization.
 
