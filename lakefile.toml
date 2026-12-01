@@ -264,12 +264,14 @@ archives = ["src/libssh2.a"]
 packages = ["libssl-dev"]
 
 [translation.ngtcp2]
+minimum-object-percent = 90
 build-system = "cmake"
 options = ["-DENABLE_LIB_ONLY=ON", "-DENABLE_STATIC_LIB=ON", "-DENABLE_SHARED_LIB=OFF", "-DENABLE_OPENSSL=OFF", "-DBUILD_TESTING=OFF"]
 targets = ["ngtcp2_static"]
 archives = ["lib/libngtcp2.a"]
 
 [translation.zlib]
+require-complete = true
 build-system = "configure"
 configure = ["./configure", "--static"]
 make = [["libz.a"]]

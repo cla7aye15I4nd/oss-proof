@@ -65,7 +65,8 @@ the upstream flag variable used to capture compilation commands. The CI matrix d
 these entries automatically. Set `require-complete = true` for configurations whose
 entire experimental archive must stay byte-identical. For partial configurations,
 `expected-members.frontend` and `expected-members.proof` list previously matched
-`archive/member` pairs. Their disappearance fails the coverage job.
+`archive/member` pairs. Their disappearance fails the coverage job. A measured configuration can also register a
+`minimum-object-percent` floor over every archive member.
 
 Repeat `--archive` to cover several archives in one configured build. `--ar` and
 `--ranlib` select the target tools. A survey keeps diagnostics for incomplete units.
@@ -94,12 +95,16 @@ The configured Make adapter runs the project's real bootstrap and configure comm
 During Make, a compiler wrapper forwards each invocation to the pinned Clang and records
 its compilation database entry with `-MJ`. Meson and CMake produce the database directly.
 The batch extracts regular flat archives once so that both printers compare against the same member bytes.
+For builds checking reserved identifiers, Clang’s preprocessing records identify system
+headers and existing project diagnostic scopes. The emitter places system-origin
+declarations in generated system headers and preserves a project diagnostic scope only
+when it covers the entire source declaration.
 
 ## Prioritize the next translations
 
 The `coverage` CI job publishes a `translation-roadmap` artifact with Markdown and JSON.
 It shows byte-matched objects divided by all archive members, a second fraction for identified
-C sources, and the number of further C matches needed to reach 90% per project. An incomplete
+C sources, and the number of further matches needed to reach 90% for each denominator. An incomplete
 build is shown with an unknown denominator. Each diagnostic group lists its observed member
 count, projects and examples. Review the example and rerun the affected projects to measure
 the gain from a translator change. A shared change has the highest payoff when it resolves a

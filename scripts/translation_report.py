@@ -23,7 +23,7 @@ def summarize(root, out, projects):
         projects_seen = {}
         groups = defaultdict(list)
         total = matched = c_total = c_matched = 0
-        lines.extend(["", f"## {engine}", "", "| Project | All objects | C objects | Further C matches to 90% |",
+        lines.extend(["", f"## {engine}", "", "| Project | All objects | C objects | Further matches to 90% (all / C) |",
                       "| --- | ---: | ---: | ---: |"])
         for project in projects:
             path = root / f"translation-metrics-{project}" / engine
@@ -40,13 +40,14 @@ def summarize(root, out, projects):
             c = [r for r in rows if r["source"].endswith(".c")]
             hits = sum(r["matched"] == "True" for r in c)
             needed = max(0, (9 * len(c) + 9) // 10 - hits)
+            needed_all = max(0, (9 * len(rows) + 9) // 10 - len(passing))
             projects_seen[project] = dict(objects=len(rows), matched=len(passing), c_objects=len(c),
-                                          c_matched=hits, c_needed_for_90_percent=needed)
+                                          c_matched=hits, needed_for_90_percent=needed_all, c_needed_for_90_percent=needed)
             total += len(rows)
             matched += len(passing)
             c_total += len(c)
             c_matched += hits
-            lines.append(f"| {project} | {len(passing)}/{len(rows)} | {hits}/{len(c)} | {needed} |")
+            lines.append(f"| {project} | {len(passing)}/{len(rows)} | {hits}/{len(c)} | {needed_all} / {needed} |")
             for r in rows:
                 if r["matched"] == "True":
                     continue

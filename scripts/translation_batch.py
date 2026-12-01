@@ -207,6 +207,30 @@ def proof_model(model):
     return model
 
 
+def restore_system_headers(source):
+    """Move Clang-identified system declarations back into actual system headers."""
+    begin = "/* c2lean:system-begin */"
+    end = "/* c2lean:system-end */"
+    content = source.read_text()
+    if begin not in content:
+        return
+    # Consecutive declarations from the system headers can share a single include.
+    content = re.sub(r"(?m)^" + re.escape(end) + r"\s+" + re.escape(begin) + r"$", "", content)
+    sections = re.compile(r"^" + re.escape(begin) + r"\n(.*?)^" + re.escape(end) + r"$", re.M | re.S)
+    number = 0
+
+    def header(match):
+        nonlocal number
+        number += 1
+        name = f"c2lean-system-{number}.h"
+        (source.parent / name).write_text("#pragma clang system_header\n" + match[1])
+        return f'#include "{name}"'
+    result = sections.sub(header, content)
+    if begin in result or end in result:
+        raise ValueError("unbalanced system declaration markers")
+    source.write_text(result)
+
+
 def emit(args, batch, row, work):
     parent = args.out / "units" / row["key"]
     generated = read(parent / "generate.json")
@@ -249,6 +273,8 @@ def emit(args, batch, row, work):
     project = ROOT if args.engine == "proof" else args.frontend
     issue = invoke(["lake", "env", "lean", "-j", "1", "-DwarningAsError=true", runner],
                    project, work / "emit.log", args.timeout)
+    if not issue:
+        restore_system_headers(dest)
     if issue and "registered C typedef name" in issue:
         with (work / "emit.log").open(errors="replace") as log:
             error = next((re.search(r"Emit\.lean:(\d+):(\d+): error: .*registered C typedef name", line)
@@ -376,7 +402,9 @@ def report(args, batch):
     expected_members = presets.get(project, {}).get("expected-members", {}).get(args.engine, [])
     matched_members = {f"{Path(r[0]).name}/{r[1]}" for r in results if r[5]}
     missing_expected = sorted(set(expected_members) - matched_members)
-    summary = dict(missing_expected=missing_expected, engine=args.engine, frontend_tree=batch["frontend_tree"], total=len(results), **totals, archives=archive_results,
+    minimum = presets.get(project, {}).get("minimum-object-percent", 0) if args.engine == "frontend" else 0
+    below_minimum = totals["matched"] * 100 < minimum * len(results)
+    summary = dict(minimum_object_percent=minimum, missing_expected=missing_expected, engine=args.engine, frontend_tree=batch["frontend_tree"], total=len(results), **totals, archives=archive_results,
                    failures=[dict(stage=s, reason=r, count=n) for (s, r), n in failures.most_common()])
     save(base / "summary.json", summary)
     text = (f"**{args.engine}**: {totals['generated']}/{len(results)} generated, "
@@ -393,6 +421,8 @@ def report(args, batch):
             lines.append(f"| {stage_name} | {safe} | {n} |")
     if missing_expected:
         lines.append("\nPreviously matched members requiring review: " + ", ".join(missing_expected))
+    if below_minimum:
+        lines.append(f"\nObject coverage is below the registered {minimum}% threshold.")
     (base / "summary.md").write_text("\n".join(lines) + "\n")
     print(text)
     if args.export:
@@ -411,6 +441,8 @@ def report(args, batch):
                 shutil.copyfile(work / name, target)
     if missing_expected:
         raise SystemExit("Previously matched members lost: " + ", ".join(missing_expected))
+    if below_minimum:
+        raise SystemExit(f"Object coverage below {minimum}%: {totals['matched']}/{len(results)}")
     return all(r["matched"] for r in archive_results.values())
 
 

@@ -24,18 +24,93 @@ index 8f285a4e60272c0ed119c64641f1dade2a2c7128..793d18771e8203e8df90aa91c88b59a4
    | .labelStmt l b =>
      let lblInd := if ind > 0 then ind - 1 else 0
 diff --git a/scripts/c2lean.py b/scripts/c2lean.py
-index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197e5791545 100644
+index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..3bba0e1e23ca5fe83a9098569f09656976bce02f 100644
 --- a/scripts/c2lean.py
 +++ b/scripts/c2lean.py
-@@ -7,6 +7,7 @@ Usage:
+@@ -7,6 +7,9 @@ Usage:
  """
 
  import argparse
++from ast import literal_eval
++from bisect import bisect_right
 +from functools import lru_cache
  import json
  import os
  from pathlib import Path
-@@ -264,7 +265,11 @@ class C2Lean:
+@@ -251,6 +254,72 @@ def declarations_with_sources(ast):
+         yield decl, source
+
+
++class HeaderContext:
++    """Clang's system-header markers and original reserved-identifier diagnostic scopes."""
++    def __init__(self, cmd, project_path):
++        self.system, ordinary = set(), set()
++        observations = {}
++        source, line, ignored, stack = "", 0, False, []
++        self.source_path = lru_cache(maxsize=8192)(os.path.realpath)
++        markers = re.compile(r'^# (\d+) "((?:[^"\\]|\\.)*)"([ 0-9]*)$')
++        pragma = re.compile(r'^\s*#\s*pragma\s+(?:clang|GCC)\s+diagnostic\s+(push|pop|ignored|warning|error|fatal)\b(.*)')
++        with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, errors="replace") as proc:
++            for raw in proc.stdout:
++                text = raw.rstrip("\n")
++                m = markers.match(text) if text.startswith("#") else None
++                if m:
++                    file = literal_eval('"' + m[2] + '"')
++                    source = self.source_path(file) if file and not file.startswith("<") else ""
++                    line = int(m[1])
++                    if source:
++                        (self.system if "3" in m[3].split() else ordinary).add(source)
++                    continue
++                m = pragma.match(text) if "#" in text else None
++                if m:
++                    if m[1] == "push":
++                        stack.append(ignored)
++                    elif m[1] == "pop":
++                        ignored = stack.pop() if stack else False
++                    elif m[2].strip() == '"-Wreserved-identifier"':
++                        ignored = m[1] == "ignored"
++                if source and project_path(source) is not None:
++                    seen = observations.setdefault(source, {})
++                    seen[line] = ignored and seen.get(line, True)
++                line += 1
++            if proc.wait():
++                raise ValueError("Clang could not report the preprocessing context")
++        self.system.difference_update(ordinary)
++        self.ignored = {file: {n for n, active in seen.items() if active}
++                        for file, seen in observations.items()}
++
++    @staticmethod
++    @lru_cache(maxsize=128)
++    def newlines(path):
++        return [m.start() for m in re.finditer(b"\n", Path(path).read_bytes())]
++
++    def wrappers(self, file, decl, project_path):
++        if not file:
++            return [], []
++        path = self.source_path(file)
++        if path in self.system and project_path(path) is None:
++            return ['c_pp "/* c2lean:system-begin */"'], ['c_pp "/* c2lean:system-end */"']
++        lines = self.ignored.get(path)
++        if not lines:
++            return [], []
++        ends = []
++        for edge in ("begin", "end"):
++            pos = decl.get("range", {}).get(edge, {})
++            pos = pos.get("expansionLoc", pos)
++            if "offset" not in pos or (pos.get("file") and os.path.realpath(pos["file"]) != path):
++                return [], []
++            ends.append(bisect_right(self.newlines(path), pos["offset"]) + 1)
++        if ends[0] <= ends[1] and all(n in lines for n in range(ends[0], ends[1] + 1)):
++            return ['c_pp "#pragma clang diagnostic push"',
++                    'c_pp ' + json.dumps('#pragma clang diagnostic ignored "-Wreserved-identifier"')], [
++                    'c_pp "#pragma clang diagnostic pop"']
++        return [], []
++
++
+ class C2Lean:
+     def __init__(
+         self,
+@@ -264,7 +333,12 @@ class C2Lean:
          emit_decls: bool = True,
          self_contained: bool = False,
          compiler_headers=(),
@@ -44,10 +119,11 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
      ):
 +        self.project_headers = Path(project_headers).resolve() if project_headers else None
 +        self.generated_headers = Path(generated_headers).resolve() if generated_headers else None
++        self.header_context = None
          self.source_path = os.path.realpath(source_name)
          self.namespace = namespace
          self.tu_name = tu_name
-@@ -309,6 +314,15 @@ class C2Lean:
+@@ -309,6 +383,15 @@ class C2Lean:
          self.fns_defined = set()
          self.label_map = {}
 
@@ -63,7 +139,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
      def scan_labels(self, node):
          if isinstance(node, dict):
              if node.get("kind") == "LabelStmt" and "name" in node:
-@@ -342,6 +356,16 @@ class C2Lean:
+@@ -342,6 +425,16 @@ class C2Lean:
              node = inner[0]
          return node
 
@@ -80,7 +156,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
      def emit_expr(self, node: dict) -> str:
          node = self.unwrap_expr(node)
          k = node.get("kind", "")
-@@ -687,7 +711,7 @@ class C2Lean:
+@@ -687,7 +780,7 @@ class C2Lean:
          if k == "IfStmt":
              if node.get("hasInit") or node.get("hasVar"):
                  raise ValueError("Unsupported expr kind: StmtExpr with such an if")
@@ -89,7 +165,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
              return text + (f" else {self.emit_se_stmt(inner[2])}" if len(inner) > 2 else "")
          if k == "GCCAsmStmt":
              return self.emit_stmt_lines(node, 0)[0]
-@@ -695,6 +719,27 @@ class C2Lean:
+@@ -695,6 +788,27 @@ class C2Lean:
              raise ValueError(f"Unsupported expr kind: StmtExpr containing {k}")
          return self.emit_expr(node) + ";"
 
@@ -117,7 +193,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
      def emit_init(self, node: dict, indent: int) -> str:
          node = self.unwrap_expr(node)
          k = node.get("kind", "")
-@@ -706,15 +751,12 @@ class C2Lean:
+@@ -706,15 +820,12 @@ class C2Lean:
              items = node["array_filler"][1:] if node.get("array_filler") else node.get("inner", [])
              # Clang lists every member in order and marks the ones the source left out; those
              # are zero. Trailing ones are dropped, the others are written out.
@@ -135,7 +211,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
                      continue
                  rendered.append(self.emit_init(it, indent + 2))
              if len(rendered) <= 8:
-@@ -789,7 +831,7 @@ class C2Lean:
+@@ -789,7 +900,7 @@ class C2Lean:
              has_else = node.get("hasElse", False)
              if node.get("hasInit", False) or node.get("hasVar", False):
                  raise ValueError("IfStmt init/var not supported")
@@ -144,7 +220,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
              then_n = inner[1]
              lines = []
              if then_n.get("kind") == "CompoundStmt":
-@@ -824,7 +866,7 @@ class C2Lean:
+@@ -824,7 +935,7 @@ class C2Lean:
              return lines
 
          if k == "WhileStmt":
@@ -153,7 +229,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
              body = inner[1]
              if body.get("kind") == "CompoundStmt":
                  lines = [f"{pad}while ({cond}) {{"]
-@@ -838,7 +880,7 @@ class C2Lean:
+@@ -838,7 +949,7 @@ class C2Lean:
 
          if k == "DoStmt":
              body = inner[0]
@@ -162,7 +238,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
              if body.get("kind") == "CompoundStmt":
                  lines = [f"{pad}do {{"]
                  for st in body.get("inner", []):
-@@ -858,7 +900,7 @@ class C2Lean:
+@@ -858,7 +969,7 @@ class C2Lean:
                  return ([f"{pad}{{"] + self.emit_stmt_lines(init_n, indent + 2)
                          + self.emit_stmt_lines(rest, indent + 2) + [f"{pad}}}"])
              init_s = self.emit_expr(init_n) if init_n else ""
@@ -171,7 +247,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
              inc_s = self.emit_expr(inc_n) if inc_n else ""
              if body.get("kind") == "CompoundStmt":
                  lines = [f"{pad}for ({init_s}; {cond_s}; {inc_s}) {{"]
-@@ -1424,8 +1466,16 @@ class C2Lean:
+@@ -1424,8 +1535,16 @@ class C2Lean:
              if not self.emit_decls or name in self.protos_emitted or name in self.fns_defined:
                  return attr_lines
              self.protos_emitted.add(name)
@@ -188,7 +264,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
          lines = attr_lines + ["#[unproved]", f"c_fn {sig} {{"]
          for st in body.get("inner", []):
              lines.extend(self.emit_stmt_lines(st, 2))
-@@ -1504,6 +1554,8 @@ class C2Lean:
+@@ -1504,6 +1623,8 @@ class C2Lean:
 
          while work:
              d = work.pop()
@@ -197,7 +273,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
              ids, names, tags = set(), set(), set()
              self.refs_of(d, ids, names, tags)
              for i in ids:
-@@ -1538,6 +1590,11 @@ class C2Lean:
+@@ -1538,6 +1659,11 @@ class C2Lean:
                  elif d.get("kind") == "FunctionDecl":
                      is_main = sc != "static" and not d.get("inline", False) and \
                          any(c.get("kind") == "CompoundStmt" for c in d.get("inner", []))
@@ -209,7 +285,7 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
              if "id" in d:
                  self.by_id[d["id"]] = d
              all_decls.append((d, cur_file, is_main))
-@@ -1552,6 +1609,15 @@ class C2Lean:
+@@ -1552,6 +1678,15 @@ class C2Lean:
                      _ANON_TYPEDEF_NAMES.add(d["name"])
          if self.self_contained:
              needed = self.compute_needed(all_decls)
@@ -225,7 +301,17 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
              target_decls = [d for d, path, main in all_decls if d.get("id") in needed and
                              (main or not self.compiler_headers or not path or
                               Path(path).resolve() not in self.compiler_headers)]
-@@ -1636,6 +1702,8 @@ class C2Lean:
+@@ -1592,7 +1727,9 @@ class C2Lean:
+         if (self.used_size_t and not self.extra_includes) or self.extra_includes or self.local_includes:
+             out.append("")
+
++        origins = {d.get("id"): path for d, path, _ in all_decls}
+         for d in target_decls:
++            start = len(out)
+             k = d.get("kind")
+             if d.get("isImplicit", False) or d.get("id") in self.owned_anon:
+                 continue
+@@ -1636,6 +1773,8 @@ class C2Lean:
                  v_lines = self.emit_var_decl(d, 0, is_global=True)
                  out.extend(self.pending_top)
                  self.pending_top = []
@@ -234,7 +320,18 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
                  out.extend(v_lines)
                  out.append("")
              elif k == "FunctionDecl":
-@@ -1928,6 +1996,9 @@ def main():
+@@ -1649,6 +1788,10 @@ class C2Lean:
+                 out[mark:mark] = self.pending_top + _NEW_TYPEDEFS
+                 self.pending_top = []
+                 del _NEW_TYPEDEFS[:]
++            if self.header_context and len(out) > start:
++                before, after = self.header_context.wrappers(origins.get(d.get("id")), d, self.project_path)
++                out[start:start] = before
++                out.extend(after)
+
+         if self.self_contained and any("va_list" in l for l in out):
+             i = out.index(f'c_tu_begin {self.tu_name} "{self.c_name}"')
+@@ -1928,6 +2071,9 @@ def main():
      ap.add_argument("--compiler-header", action="append", default=[],
                      help="use a Clang resource header for target intrinsics in the emitted C")
      ap.add_argument("--include-local", action="append", default=[], help="Local c_include_local \"...\"")
@@ -244,7 +341,21 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
      ap.add_argument("--no-protos", action="store_true", help="Skip forward function prototypes")
      ap.add_argument("--self-contained", action="store_true",
                      help="Also emit the header declarations (types, prototypes, globals) the file uses")
-@@ -1990,6 +2061,8 @@ def main():
+@@ -1935,11 +2081,11 @@ def main():
+     args = ap.parse_args()
+
+     c_name = args.c_name or os.path.basename(args.c_file)
+-    cmd = [args.clang, "-Xclang", "-ast-dump=json", "-fsyntax-only"] + args.extra + [args.c_file]
++    cmd = [args.clang, "-Xclang", "-ast-dump=json", "-fsyntax-only"] + args.extra + ["-fno-color-diagnostics", args.c_file]
+     ast = load_ast(cmd)
+     # The JSON dump omits attribute arguments; the text dump has them, keyed by the same node id.
+     vis = {}
+-    txt = subprocess.run([args.clang, "-Xclang", "-ast-dump", "-fsyntax-only"] + args.extra + [args.c_file],
++    txt = subprocess.run([args.clang, "-Xclang", "-ast-dump", "-fsyntax-only"] + args.extra + ["-fno-color-diagnostics", args.c_file],
+                          capture_output=True, text=True).stdout
+     # Node ids are addresses and differ between the two runs; the dump order is the same.
+     vals = re.findall(r"\bVisibilityAttr 0x[0-9a-f]+ .*?(Hidden|Default|Protected)\b", txt)
+@@ -1990,6 +2136,8 @@ def main():
          extra_imports=args.import_mod,
          extra_includes=args.include + args.compiler_header,
          compiler_headers=compiler_headers,
@@ -253,9 +364,12 @@ index e50dfad5556b8232a0c2c8ff7bdfa5a156a662b7..9f9d20c99501834c6e75bb92af7a7197
          local_includes=args.include_local,
          emit_decls=not args.no_protos,
          self_contained=args.self_contained,
-@@ -2014,6 +2087,19 @@ def main():
+@@ -2013,7 +2161,22 @@ def main():
+     if len(a_ids) == len(a_names):
          tr.atomic_ops = dict(zip(a_ids, a_names))
      tr.asm_texts = asm_texts(ast)
++    if args.project_headers and any(f in args.extra for f in ("-Wreserved-identifier", "-Weverything")):
++        tr.header_context = HeaderContext([args.clang, "-E", *args.extra, args.c_file], tr.project_path)
      text = tr.translate(ast)
 +    if args.function_index:
 +        if not tr.project_headers:
