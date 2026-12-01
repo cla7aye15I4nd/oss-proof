@@ -1,3 +1,4 @@
+import Zlib
 import Zlib.Code.examples.«segmented-header.c»
 import Zlib.Code.contrib.minizip.«ioapi.c»
 import Zlib.Code.contrib.minizip.«mztools.c»
@@ -56,5 +57,9 @@ inductive MiniZipCommand where
 def MiniZipCommand.units : MiniZipCommand → List C99.TU
   | .minizip => [MiniZip.minizip.sourceTU, MiniZip.zip.sourceTU, MiniZip.ioapi.sourceTU]
   | .miniunz => [MiniZip.miniunz.sourceTU, MiniZip.unzip.sourceTU, MiniZip.ioapi.sourceTU]
+
+/-- The executable links the selected client units against the pinned libz implementation. -/
+abbrev MiniZipCommand.program (cmd : MiniZipCommand) : C99.Prog :=
+  C99.Sem.progOfTUs (Zlib.allFiles ++ cmd.units)
 
 end Zlib.Clients

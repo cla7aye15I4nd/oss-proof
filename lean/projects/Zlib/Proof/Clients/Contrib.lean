@@ -49,7 +49,7 @@ private theorem commandNames (cmd : Zlib.Clients.MiniZipCommand) :
 /-- Both MiniZip executables can resolve every function of the linked libz model. -/
 theorem commandLibzLookup (cmd : Zlib.Clients.MiniZipCommand) {name : String} {f : FnDef}
     (lookup : (Sem.progOfTUs Zlib.allFiles).fns name = some f) :
-    (Sem.progOfTUs (Zlib.allFiles ++ cmd.units)).fns name = some f := by
+    cmd.program.fns name = some f := by
   rw [progOfTUs_fns] at lookup ⊢
   rw [List.flatMap_append]
   exact lookup_append_some lookup
@@ -64,7 +64,7 @@ private theorem entryNames (tu : TU) : (tuFnEntries tu).map Prod.fst = tuFnNames
 its original definition in the same program as the libz entry points. -/
 theorem commandClientLookup {cmd : Zlib.Clients.MiniZipCommand} {tu : TU} {f : FnDef}
     (unit : tu ∈ cmd.units) (member : .fnDef f ∈ tu.items) :
-    (Sem.progOfTUs (Zlib.allFiles ++ cmd.units)).fns f.name = some f := by
+    cmd.program.fns f.name = some f := by
   have entry : (f.name, f) ∈ cmd.units.flatMap tuFnEntries :=
     List.mem_flatMap.mpr ⟨tu, unit, List.mem_filterMap.mpr ⟨.fnDef f, member, rfl⟩⟩
   have name : f.name ∈ cmd.units.flatMap tuFnNames :=
@@ -89,7 +89,7 @@ theorem commandClientLookup {cmd : Zlib.Clients.MiniZipCommand} {tu : TU} {f : F
 output buffer with the same layout as zip.c alone. -/
 theorem commandWriterLayout :
     MiniZip.zipWriterLayoutAt
-      (Sem.progOfTUs (Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.minizip.units)).tags =
+      Zlib.Clients.MiniZipCommand.minizip.program.tags =
         MiniZip.zipWriterLayout := by
   rw [progOfTUs_tags, List.flatMap_append, collectTagEnv_append]
   cbv
@@ -98,21 +98,21 @@ theorem commandWriterLayout :
 with the same layout as unzip.c alone. -/
 theorem commandReaderLayout :
     MiniZipReader.readerLayoutAt
-      (Sem.progOfTUs (Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.miniunz.units)).tags =
+      Zlib.Clients.MiniZipCommand.miniunz.program.tags =
         MiniZipReader.readerLayout := by
   rw [progOfTUs_tags, List.flatMap_append, collectTagEnv_append]
   cbv
 
 /-- The linked writer resolves the same enclosing struct definition as zip.c. -/
 theorem commandWriterTag :
- (C99.Sem.progOfTUs (Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.minizip.units)).tags.lookup "zip64_internal" =
+ Zlib.Clients.MiniZipCommand.minizip.program.tags.lookup "zip64_internal" =
  (C99.collectTagEnv Zlib.MiniZip.zip.sourceTU.items).lookup "zip64_internal" := by
  rw [progOfTUs_tags, List.flatMap_append, collectTagEnv_append]
  cbv
 
 /-- The linked reader resolves the same enclosing struct definition as unzip.c. -/
 theorem commandReaderTag :
- (C99.Sem.progOfTUs (Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.miniunz.units)).tags.lookup "file_in_zip64_read_info_s" =
+ Zlib.Clients.MiniZipCommand.miniunz.program.tags.lookup "file_in_zip64_read_info_s" =
  (C99.collectTagEnv Zlib.MiniZip.unzip.sourceTU.items).lookup "file_in_zip64_read_info_s" := by
  rw [progOfTUs_tags, List.flatMap_append, collectTagEnv_append]
  cbv

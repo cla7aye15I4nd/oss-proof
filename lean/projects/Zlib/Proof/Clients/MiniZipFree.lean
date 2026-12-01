@@ -228,9 +228,9 @@ theorem set_free_entry {prog : Prog} {m : Mem} {os : OSState} {set ptr : Val}
   apply WPTerm.of_det_state (s' := .returned .void m' os) _ (WPTerm.returned ⟨rfl, hpost⟩)
   rfl
 
-def miniZipFreeProg : Prog := Sem.progOfTUs (Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.minizip.units)
+open Zlib.Clients.MiniZipCommand (minizip)
 
-theorem linked_set_free : miniZipFreeProg.fns "set_free" = some Zlib.MiniZip.zip.sourceTU_fn_set_free := by
+theorem linked_set_free : minizip.program.fns "set_free" = some Zlib.MiniZip.zip.sourceTU_fn_set_free := by
   change (Sem.progOfTUs (Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.minizip.units)).fns
     Zlib.MiniZip.zip.sourceTU_fn_set_free.name = some Zlib.MiniZip.zip.sourceTU_fn_set_free
   apply Zlib.Proof.Clients.Contrib.commandClientLookup (cmd := .minizip) (tu := Zlib.MiniZip.zip.sourceTU)
@@ -238,13 +238,13 @@ theorem linked_set_free : miniZipFreeProg.fns "set_free" = some Zlib.MiniZip.zip
   · have hm := List.getElem_mem (l := Zlib.MiniZip.zip.sourceTU.items) (n := 121) (by decide)
     exact hm
 
-theorem linked_free_none : miniZipFreeProg.fns "free" = none := by rfl
-theorem linked_free_proto : miniZipFreeProg.fnProtos "free" = some (.void, [.ptr .void], false) := by rfl
-theorem linked_enum_none : enumConst? miniZipFreeProg.tags "free" = none := by
-  rw [show miniZipFreeProg.tags = collectTagEnv ((Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.minizip.units).flatMap TU.items) from rfl]
+theorem linked_free_none : minizip.program.fns "free" = none := by rfl
+theorem linked_free_proto : minizip.program.fnProtos "free" = some (.void, [.ptr .void], false) := by rfl
+theorem linked_enum_none : enumConst? minizip.program.tags "free" = none := by
+  rw [show minizip.program.tags = collectTagEnv ((Zlib.allFiles ++ Zlib.Clients.MiniZipCommand.minizip.units).flatMap TU.items) from rfl]
   cbv
-theorem linked_static_none : (miniZipFreeProg.fnStatics "set_free").lookup "free" = none := by rfl
-theorem linked_global_none : miniZipFreeProg.globalEnv.lookup "free" = none := by rfl
+theorem linked_static_none : (minizip.program.fnStatics "set_free").lookup "free" = none := by rfl
+theorem linked_global_none : minizip.program.globalEnv.lookup "free" = none := by rfl
 
 /-- Actual linked MiniZip `set_free`: both null and live heap-base inputs terminate
 with the concrete libc free frame, without any assumption on an external outcome. -/
@@ -252,7 +252,7 @@ theorem linked_set_free_exec {m : Mem} {os : OSState} {set ptr : Val}
     (userExt : ExtHandler)
     (hset : set = .null ∨ ∃ b off, set = .ptr b off)
     (hptr : FreePre m ptr) :
-    WPTerm miniZipFreeProg zlibPointerConfig (zlibExt userExt)
+    WPTerm minizip.program zlibPointerConfig (zlibExt userExt)
       (fun rv m' os' => os' = os ∧ ZcfreePost m ptr rv m')
       (VCGen.callEntryState Zlib.MiniZip.zip.sourceTU_fn_set_free m os [set, ptr]) :=
   set_free_entry userExt linked_free_none linked_free_proto linked_enum_none
@@ -260,7 +260,7 @@ theorem linked_set_free_exec {m : Mem} {os : OSState} {set ptr : Val}
 
 theorem linked_set_free_null {m : Mem} {os : OSState} {set : Val}
     (userExt : ExtHandler) (hset : set = .null ∨ ∃ b off, set = .ptr b off) :
-    WPTerm miniZipFreeProg zlibPointerConfig (zlibExt userExt)
+    WPTerm minizip.program zlibPointerConfig (zlibExt userExt)
       (fun rv m' os' => rv = .void ∧ os' = os ∧ ∀ b, m'.blocks b = m.blocks b)
       (VCGen.callEntryState Zlib.MiniZip.zip.sourceTU_fn_set_free m os [set, .null]) := by
   apply WPTerm.mono (hw := linked_set_free_exec userExt hset (Or.inl rfl))
@@ -273,7 +273,7 @@ theorem linked_set_free_null {m : Mem} {os : OSState} {set : Val}
 theorem linked_set_free_heap {m : Mem} {os : OSState} {set : Val} {b : BlockId} {blk : Block}
     (userExt : ExtHandler) (hset : set = .null ∨ ∃ bid off, set = .ptr bid off)
     (live : m.blocks b = some blk) (heap : blk.kind = .heap) :
-    WPTerm miniZipFreeProg zlibPointerConfig (zlibExt userExt)
+    WPTerm minizip.program zlibPointerConfig (zlibExt userExt)
       (fun rv m' os' => rv = .void ∧ os' = os ∧ m'.blocks b = none ∧
         ∀ other, other ≠ b → m'.blocks other = m.blocks other)
       (VCGen.callEntryState Zlib.MiniZip.zip.sourceTU_fn_set_free m os [set, .ptr b 0]) := by
