@@ -277,17 +277,19 @@ theorem dbS2_flushPendingPreL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     exact ⟨t, by rw [readNatField?_congr_block _ hm2sb]; exact ht⟩
   · rcases hout with h0 | ⟨hw, hd⟩
     · exact Or.inl h0
-    · refine Or.inr ⟨?_, hd⟩
-      obtain ⟨ob, ooff, oblk, rfl, hob, hperm, hin⟩ := hw
-      have hob_n := hd ob rfl
-      simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
-      have h1 : m1.blocks ob = m.blocks ob :=
-        hfp1.1 ob (by simp [hob]) (by
-          rintro (h | h | h)
-          · exact hob_n.2 h
-          · exact hob_n.1.1 h
-          · exact hob_n.1.2.2.2.2 h)
-      exact ⟨ob, ooff, oblk, rfl, ((hm2 ob hob_n.1.1).trans h1).trans hob, hperm, hin⟩
+    · refine Or.inr ⟨?_, (fun b hb hm => hd b hb (Or.inl hm)), ?_⟩
+      · obtain ⟨ob, ooff, oblk, rfl, hob, hperm, hin⟩ := hw
+        have hob_n := hd ob rfl
+        simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_n
+        have h1 : m1.blocks ob = m.blocks ob :=
+          hfp1.1 ob (by simp [hob]) (by
+            rintro (h | h | h)
+            · exact hob_n.2 h
+            · exact hob_n.1.1 h
+            · exact hob_n.1.2.2.2.2 h)
+        exact ⟨ob, ooff, oblk, rfl, ((hm2 ob hob_n.1.1).trans h1).trans hob, hperm, hin⟩
+      · intro ob ooff hp
+        exact Or.inl (fun he => hd ob (by rw [hp]; rfl) (Or.inr he))
   · intro _ _ _
     have := hm2f "sym_next" (by decide)
     unfold readNatField? at hsn1 ⊢
