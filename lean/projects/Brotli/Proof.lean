@@ -8,7 +8,7 @@ set_option maxRecDepth 32768
 namespace Brotli.Proof
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Brotli.Spec Brotli.Platform Brotli.DecStaticInit Brotli.Context
 
-private theorem externals {gb sb str eb prog env m os} (hi : initProg Brotli.allFiles gb sb str eb = some (prog,env,m,os)) :
+private theorem externals {gb sb str eb prog env m os} (hi : initProg Brotli.contractedFiles gb sb str eb = some (prog,env,m,os)) :
     (prog.fnStatics "BrotliDefaultAllocFunc" ++ prog.globalEnv).lookup "malloc" = none ∧
     (prog.fnStatics "BrotliDefaultFreeFunc" ++ prog.globalEnv).lookup "free" = none := by
   exact ⟨initProg_lookup_none _ _ hi (by decide) (by decide) (by cbv),

@@ -6,7 +6,7 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 
 | Library | Status |
 | --- | --- |
-| [Brotli](lean/projects/Brotli.lean) | Partially translated (three files). The [proof](lean/projects/Brotli/Safety.lean) covers both default allocator callbacks, the default decoder initialization check, and the literal-context indices in the embedded table. |
+| [Brotli](lean/projects/Brotli.lean) | Partially translated (seven files across the common library, decoder and encoder). The [proof](lean/projects/Brotli/Safety.lean) covers both default allocator callbacks, the default decoder initialization check, and the literal-context indices in the embedded table. |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
 | [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** One file (`lookup_string_in_fixed_set.c`) translated, byte-identical, statement written |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
@@ -16,7 +16,7 @@ Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel 
 
 ## Check it yourself
 
-You need Git, Make, Clang, CMake, Python 3 and [elan](https://github.com/leanprover/elan).
+You need Git, Make, Clang, CMake, Python 3.11 or later and [elan](https://github.com/leanprover/elan).
 
 ```sh
 git clone https://github.com/cla7aye15I4nd/oss-proof && cd oss-proof
@@ -31,6 +31,15 @@ make build && make check && make binary-equal
 | `make binary-equal` | The C printed from the Lean sources compiles to the same bytes as the original library. |
 
 Each part can be built and checked alone: `make framework`, or any command above with `P=Example` (a few minutes) or `P=Zlib`.
+
+The [roadmap](docs/ROADMAP.md#3-the-libraries) lists all 14 libraries. Each has an immutable
+commit in `lakefile.toml`. For every library whose full static library is still unproved,
+CI checks that commit against the **upstream default branch** on pull requests, on pushes to
+`main`, and daily. Run `python3 scripts/upstream_diff.py --report build/upstream-diff` with
+a new or empty report directory to see the same comparison locally. A stale pin fails the
+check and the report lists all changed paths and includes the diff for registered translation
+units. A failed remote lookup also fails the check. The verified zlib baseline keeps its
+audited revision and patch.
 
 ## Where things are
 

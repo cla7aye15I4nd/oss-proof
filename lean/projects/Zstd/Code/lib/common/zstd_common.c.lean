@@ -16,6 +16,13 @@ c_include "stddef.h"
 c_include_local "../zstd_errors.h"
 c_typedef ZSTD_ErrorCode ERR_enum;
 c_proto const char *ERR_getErrorString(ERR_enum code);
+c_proto unsigned int ZSTD_versionNumber(void);
+c_proto const char *ZSTD_versionString(void);
+c_proto unsigned int ZSTD_isError(size_t code);
+c_proto const char *ZSTD_getErrorName(size_t code);
+c_proto ZSTD_ErrorCode ZSTD_getErrorCode(size_t code);
+c_proto const char *ZSTD_getErrorString(ZSTD_ErrorCode code);
+c_proto int ZSTD_isDeterministicBuild(void);
 
 c_fn static unsigned int ERR_isError(size_t code) {
   return (code > ((size_t)-ZSTD_error_maxCode));

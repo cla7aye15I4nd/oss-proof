@@ -119,6 +119,13 @@ jobs:
       - name: Compare the project's objects with its upstream's
         if: matrix.project != 'Zlib'
         run: make binary-equal P=${{ matrix.project }} MODE=pinned
+      - name: Retain full archive member inventory
+        if: always() && (matrix.project == 'Brotli' || matrix.project == 'Zstd')
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-coverage-${{ matrix.project }}
+          path: build/*/coverage.tsv
+          if-no-files-found: warn
       - name: zlib, emit standalone C units and _Static_assert checks
         if: matrix.project == 'Zlib'
         run: |

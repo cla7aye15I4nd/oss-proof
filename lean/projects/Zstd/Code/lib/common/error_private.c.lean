@@ -9,6 +9,7 @@ c_spec_lib C99.Spec
 c_tu_begin errorTU "lib/common/error_private.c"
 c_include_local "../zstd_errors.h"
 c_typedef ZSTD_ErrorCode ERR_enum;
+c_proto const char *ERR_getErrorString(ERR_enum code);
 
 c_fn const char *ERR_getErrorString(ERR_enum code)
   requires true;

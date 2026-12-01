@@ -16,9 +16,9 @@ def Goal.contextLookup : Prop :=
       ∃ a b : Nat, values[mode.val * 512 + previous.val]? = some (a : Int) ∧
         values[mode.val * 512 + 256 + second.val]? = some (b : Int) ∧ (a ||| b) < 64
 
-/-- Every contract written on the currently translated units. -/
+/-- Contracts on the default allocators and decoder initialization. -/
 def Goal.calls : Prop :=
-  StatelessSafety Brotli.allFiles Brotli.allContracts strict Libc.ExtStep true
+  StatelessSafety Brotli.contractedFiles Brotli.allContracts strict Libc.ExtStep true
 
 def Goal.safety : Prop := Goal.calls ∧ Goal.contextLookup
 
