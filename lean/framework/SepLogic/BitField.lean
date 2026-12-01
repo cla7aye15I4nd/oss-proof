@@ -82,38 +82,61 @@ private theorem intKind_bits_ge8 (k : IntKind) : 8 ≤ k.bits := by
   cases k <;> decide
 
 private theorem base_intKind_of_bitFieldVal {base : CTy} {w raw : Nat} {v : Val}
-    (h : bitFieldVal base w raw = some v) : ∃ k, base.intKind? = some k := by
+    (h : bitFieldVal base w raw = some v) :
+    ∃ k, (if base.unqual matches .bool then some IntKind.u8 else base.intKind?) = some k := by
   unfold bitFieldVal at h
-  cases hk : base.intKind? with
-  | none => simp [hk] at h
-  | some k => exact ⟨k, rfl⟩
+  cases hbu : base.unqual with
+  | bool => exact ⟨IntKind.u8, by simp⟩
+  | _ =>
+    simp only [hbu, Bool.false_eq_true, ↓reduceIte] at h ⊢
+    cases hk : base.intKind? with
+    | none => simp [hk] at h
+    | some k => exact ⟨k, rfl⟩
 
 /-- Reading a bit-field inside the byte `u`. -/
 theorem readVal_bitField_byte {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {base : CTy} {w sh : Nat} {u : UInt8} {k : IntKind}
-    (hk : base.intKind? = some k)
+    (hk : (if base.unqual matches .bool then some IntKind.u8 else base.intKind?) = some k)
     (hrb : m.readBytes b off 1 = some [.byte u]) (hw : 0 < w) (hfit : sh + w ≤ 8) :
     readVal tags m b off (.bitField base w sh) =
       bitFieldVal base w ((u.toNat >>> sh) % 2 ^ w) := by
   have hbits := intKind_bits_ge8 k
   have hgd : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits := ⟨by omega, hw, by omega⟩
-  unfold readVal
-  simp [CTy.unqual, hk, hgd, bf_bytes hw hfit, hrb, Mem.decodeInt.go, fieldBits, bind, Option.bind]
+  cases hbu : base.unqual with
+  | bool =>
+    simp only [hbu, ↓reduceIte, Option.some.injEq] at hk
+    subst hk
+    unfold readVal
+    simp [CTy.unqual, hbu, hgd, bf_bytes hw hfit, hrb, Mem.decodeInt.go, fieldBits, bind, Option.bind]
+  | _ =>
+    simp only [hbu, Bool.false_eq_true, ↓reduceIte] at hk
+    unfold readVal
+    simp [CTy.unqual, hbu, hk, hgd, bf_bytes hw hfit, hrb, Mem.decodeInt.go, fieldBits, bind, Option.bind]
 
 /-- Writing a bit-field inside the byte `u` stores one byte. -/
 theorem writeVal_bitField_byte {m : Mem} {b : BlockId} {off : Int64} {blk : Block}
     {base : CTy} {w sh : Nat} {u : UInt8} {v : Val} {k kk : IntKind} {iv : Int}
     (hb : m.blocks b = some blk)
-    (hk : base.intKind? = some k) (hnc : base.isConst = false)
+    (hk : (if base.unqual matches .bool then some IntKind.u8 else base.intKind?) = some k)
+    (hnc : base.isConst = false)
     (hrb : m.readBytes b off 1 = some [.byte u]) (hw : 0 < w) (hfit : sh + w ≤ 8)
     (hiv : valAsInt? v = some (kk, iv)) :
     writeVal m b off (.bitField base w sh) v =
-      m.writeBytes b off [.byte (UInt8.ofNat (replaceFieldBits u.toNat w sh (bitFieldBits w iv)))] := by
+      m.writeBytes b off [.byte (UInt8.ofNat (replaceFieldBits u.toNat w sh (bitFieldBits base w iv)))] := by
   have hbits := intKind_bits_ge8 k
   have hgd : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits := ⟨by omega, hw, by omega⟩
-  unfold writeVal encodedBitField
-  simp [CTy.unqual, CTy.isConst, hb, hk, hnc, hgd, hiv, bf_bytes hw hfit, hrb, Mem.decodeInt.go,
-    bind, Option.bind, List.range_succ]
+  cases hbu : base.unqual with
+  | bool =>
+    simp only [hbu, ↓reduceIte, Option.some.injEq] at hk
+    subst hk
+    unfold writeVal encodedBitField
+    simp [CTy.unqual, CTy.isConst, hb, hbu, hnc, hgd, hiv, bf_bytes hw hfit, hrb, Mem.decodeInt.go,
+      bind, Option.bind, List.range_succ]
+  | _ =>
+    simp only [hbu, Bool.false_eq_true, ↓reduceIte] at hk
+    unfold writeVal encodedBitField
+    simp [CTy.unqual, CTy.isConst, hb, hbu, hk, hnc, hgd, hiv, bf_bytes hw hfit, hrb, Mem.decodeInt.go,
+      bind, Option.bind, List.range_succ]
 
 theorem readPlace_bitField {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : BlockId} {off : Int64}
     {base : CTy} {w sh : Nat} {v : Val}
@@ -126,7 +149,7 @@ theorem readPlace_bitField {tags : TypeEnv} {m : Mem} {mods : ModSet} {b : Block
 theorem writePlace_bitField {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}
     {base vty : CTy} {w sh : Nat} {v cv : Val} {kk : IntKind} {iv : Int}
     (hiv : valAsInt? v = some (kk, iv))
-    (hcv : bitFieldVal base w (bitFieldBits w iv) = some cv)
+    (hcv : bitFieldVal base w (bitFieldBits base w iv) = some cv)
     (hwr : writeVal m b off (.bitField base w sh) cv = some m') :
     writePlace tags m b off (.bitField base w sh) (.rval v vty) =
       some (.rval cv (.bitField base w sh), m') := by
@@ -173,10 +196,10 @@ theorem SafeN.bf_assign {n : Nat} {b : BlockId} {lty vty cty base : CTy} {w sh :
     (hv : vals f = some (.int .u8 x)) (hw : 0 < w) (hfit : sh + w ≤ 8)
     (hmods : mods.conflicts b (Int64.ofInt (o : Int)) (sizeofTy prog.tags lty) = false)
     (hiv : valAsInt? v = some (kk, iv))
-    (hcv : bitFieldVal base w (bitFieldBits w iv) = some cv)
+    (hcv : bitFieldVal base w (bitFieldBits base w iv) = some cv)
     (hiv' : valAsInt? cv = some (kk', iv'))
     (hk : ∀ m', St m' (replaceAt atoms i (sobj prog.tags kd b L
-        (setFld vals f (some (.int .u8 (bfSet x sh w (bitFieldBits w iv'))))))) F →
+        (setFld vals f (some (.int .u8 (bfSet x sh w (bitFieldBits base w iv'))))))) F →
       SafeN prog cfg ext n
         (.running (.expr (.ret (.rval cv lty) fs) ctx
           (⟨b, Int64.ofInt (o : Int), sizeofTy prog.tags lty⟩ :: mods)) env blks m' os k)) :
@@ -203,7 +226,7 @@ theorem SafeN.bf_assign {n : Nat} {b : BlockId} {lty vty cty base : CTy} {w sh :
   -- the write stores one byte
   have hwv := writeVal_bitField_byte (base := base) (w := w) (sh := sh) hb hkb hnc hrb hw hfit hiv'
   have hin : Mem.inBounds blk (Int64.ofInt (o : Int)) [MemByte.byte (UInt8.ofNat
-      (replaceFieldBits u.toNat w sh (bitFieldBits w iv')))].length = true := by
+      (replaceFieldBits u.toNat w sh (bitFieldBits base w iv')))].length = true := by
     rw [inBounds_iff, hoffn, hoff]
     exact ⟨Int.natCast_nonneg _, by simp; omega⟩
   obtain ⟨m', hwb⟩ := writeBytes_eq_some hb hperm hin
@@ -213,7 +236,7 @@ theorem SafeN.bf_assign {n : Nat} {b : BlockId} {lty vty cty base : CTy} {w sh :
   have hb' := writeBytes_blocks_eq hb hwb
   have hrb2 := readBytes_writeBytes_same hb hwb
   have hrd : readVal prog.tags m' b (Int64.ofInt (o : Int)) cty =
-      some (.int .u8 (bfSet x sh w (bitFieldBits w iv'))) := by
+      some (.int .u8 (bfSet x sh w (bitFieldBits base w iv'))) := by
     rw [readVal_u8_of_readBytes hu hb' (by rw [hoff]; exact Int.natCast_nonneg _) hrb2]
     congr 2
     apply BitVec.eq_of_toNat_eq

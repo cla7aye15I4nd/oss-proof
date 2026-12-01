@@ -56,8 +56,8 @@ def szalC (env : TypeEnv) : Nat → CTy → Option (Nat × Nat × Nat)
       | none => none
     | .structTy tag =>
       match env.lookup tag with
-      | some (.structDef flds) =>
-        match fieldsSzC (szalC env f) 0 1 0 flds with
+      | some (.structDef flds a) =>
+        match fieldsSzC (szalC env f) 0 a 0 flds with
         | some (e, al, d) => if 1 ≤ al then some (alignUp ((e + 7) / 8) al, al, d + 1) else none
         | none => none
       | _ => none
@@ -119,14 +119,14 @@ private theorem fieldsSzC_sound {env : TypeEnv} {rec : CTy → Option (Nat × Na
       · simp only [sizeofStructFields, hs, ha]
       · simp only [alignofFields, ha, Nat.max_eq_right ha1]
 
-private theorem sizeofAux_struct {env : TypeEnv} {tag : String} {flds : List (String × CTy)}
-    (ht : env.lookup tag = some (.structDef flds)) (n : Nat) :
-    sizeofAux env (n + 1) (.structTy tag) = sizeofStructFields env n 0 1 flds := by
+private theorem sizeofAux_struct {env : TypeEnv} {tag : String} {flds : List (String × CTy)} {a : Nat}
+    (ht : env.lookup tag = some (.structDef flds a)) (n : Nat) :
+    sizeofAux env (n + 1) (.structTy tag) = sizeofStructFields env n 0 a flds := by
   simp [sizeofAux, ht]
 
-private theorem alignofAux_struct {env : TypeEnv} {tag : String} {flds : List (String × CTy)}
-    (ht : env.lookup tag = some (.structDef flds)) (n : Nat) :
-    alignofAux env (n + 1) (.structTy tag) = alignofFields env n flds 1 := by
+private theorem alignofAux_struct {env : TypeEnv} {tag : String} {flds : List (String × CTy)} {a : Nat}
+    (ht : env.lookup tag = some (.structDef flds a)) (n : Nat) :
+    alignofAux env (n + 1) (.structTy tag) = alignofFields env n flds a := by
   simp [alignofAux, ht]
 
 private theorem sizeofAux_arr (env : TypeEnv) (n : Nat) (el : CTy) (k : Nat) :
@@ -218,9 +218,9 @@ theorem szalC_sound (env : TypeEnv) : ∀ f, SzSound env (szalC env f)
       | none => simp [hl] at h
       | some td =>
         cases td with
-        | structDef flds =>
+        | structDef flds a =>
           simp only [hl] at h
-          cases hf : fieldsSzC (szalC env f) 0 1 0 flds with
+          cases hf : fieldsSzC (szalC env f) 0 a 0 flds with
           | none => simp [hf] at h
           | some r =>
             obtain ⟨e, al, d'⟩ := r
@@ -228,7 +228,7 @@ theorem szalC_sound (env : TypeEnv) : ∀ f, SzSound env (szalC env f)
             by_cases hal : 1 ≤ al
             · simp only [hal, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
               obtain ⟨rfl, rfl, rfl⟩ := h
-              obtain ⟨_, hflds⟩ := fieldsSzC_sound ih flds 0 1 0 _ _ _ hf
+              obtain ⟨_, hflds⟩ := fieldsSzC_sound ih flds 0 a 0 _ _ _ hf
               refine ⟨hal, fun n hn => ?_⟩
               obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
               obtain ⟨h1, h2⟩ := hflds n' (by omega)
