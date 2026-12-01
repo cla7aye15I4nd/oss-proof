@@ -150,7 +150,7 @@ theorem dbS2_maFlushRest_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSt
   obtain ⟨hdw3, _⟩ := DeflateStateInvCoreLazy.witness_eq' hinv2.1 hinv3a.1 ed3
   subst hdw3
   dsimp only at hrest
-  obtain ⟨_, _, _, hlen0, hlenpos, _, hfp3, _, _⟩ := hrest
+  obtain ⟨_, _, _, _, _, _, _, hfp3, _, _⟩ := hrest
   have h84 : ∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method", "last_flush", "w_size", "w_bits", "w_mask", "window", "window_size", "strstart", "block_start", "lookahead", "match_available", "match_length", "prev_length", "match_start", "prev_match", "insert", "slid", "high_water", "pending_out", "pending_buf", "pending_buf_size", "sym_buf", "lit_bufsize", "sym_end", "strm", "head", "prev", "ins_h", "hash_size", "hash_bits", "hash_mask", "hash_shift"] : List String) → fld ≠ "block_start" →
       fld ∉ (["pending", "pending_out", "bi_buf", "bi_valid"] : List String) →
       readField? prog.tags m8 (.ptr dw.stBid 0) "internal_state" fld =
