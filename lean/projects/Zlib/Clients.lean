@@ -47,4 +47,14 @@ def examples : List C99.TU := [
 
 def allFiles : List C99.TU := Examples.SegmentedHeader.sourceTU :: (examples ++ contrib)
 
+/-- The two programs have separate entry points and each links one archive implementation. -/
+inductive MiniZipCommand where
+  | minizip
+  | miniunz
+
+/-- Client objects linked alongside libz in the upstream Linux Makefile. -/
+def MiniZipCommand.units : MiniZipCommand → List C99.TU
+  | .minizip => [MiniZip.minizip.sourceTU, MiniZip.zip.sourceTU, MiniZip.ioapi.sourceTU]
+  | .miniunz => [MiniZip.miniunz.sourceTU, MiniZip.unzip.sourceTU, MiniZip.ioapi.sourceTU]
+
 end Zlib.Clients
