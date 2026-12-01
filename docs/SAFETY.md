@@ -20,6 +20,12 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 
 **Not claimed.** Functional correctness of the compressed or decompressed data. Custom allocators (only `zalloc == NULL`, `zfree == NULL`). Concurrent use. The 9 undocumented exports (`deflateResetKeep`, `get_crc_table`, `gzvprintf`, `inflateCodesUsed`, `inflateResetKeep`, `inflateSyncPoint`, `inflateUndermine`, `inflateValidate`, `zError`) are translated and compiled (95 exports in total) but have no public contract of their own.
 
+### MiniZip callers on Linux x86-64
+
+The [writer](../lean/projects/Zlib/Proof/Clients/MiniZip.lean) contains a 112-byte `z_stream` at offset 120 and a 65,536-byte output buffer at offset 296. The [reader](../lean/projects/Zlib/Proof/Clients/MiniZipReader.lean) contains its `z_stream` at offset 8. For each translated caller layout, Lean derives the embedded stream’s bounds and alignment from the enclosing object and proves safe termination of the real libz initializer under its allocator and version-string requirements. The writer proof also checks that a write into its output buffer preserves every byte of the embedded stream.
+
+The public client registry currently identifies a stream by its allocation and requires a zero offset. The remaining MiniZip call sequence needs a registry that distinguishes stream addresses and a frame condition that permits disjoint writes to both the stream and its buffer.
+
 ## 2. What is trusted
 
 | Trusted | Size | Why it is believable |
