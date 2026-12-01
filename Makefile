@@ -43,7 +43,7 @@ external-%: build-%
 
 # The C fidelity gate: the C printed from a project's Lean sources compiles to objects
 # byte-identical to its upstream's. Needs the project's tool, not
-# its proof. MODE=pinned (pinned Linux Clang) or MODE=compcert applies to zlib.
+# its proof. MODE=pinned selects the audited Linux Clang for zlib and nghttp3. MODE=compcert selects CompCert for zlib.
 binary-equal: $(addprefix binary-,$(P))
 binary-%:
-	scripts/verify.sh binary --project $(call tool,$*) $(if $(filter Zlib,$*),$(if $(MODE),--$(MODE)))
+	scripts/verify.sh binary --project $(call tool,$*) $(if $(filter Zlib Nghttp3,$*),$(if $(MODE),--$(MODE)))

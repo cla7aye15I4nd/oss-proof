@@ -202,7 +202,64 @@ EOF
   [ "$total" -gt 0 ] && [ "$equal" = "$total" ]
 }
 
+# Compare the covered objects in the upstream static-library build. Both compilations use
+# the same generated headers, CMake target, compiler flags, and source and output paths.
+run_binary_nghttp3() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported nghttp3 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream nghttp3)
+  git -C "$tree" submodule update --init --depth 1 -- lib/sfparse
+  work=$(mktemp -d "$BUILD/nghttp3-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe nghttp3 emit "$work/lean"
+  run_lean_exe nghttp3 emit-abi-check "$work/abi"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \
+    -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON -DBUILD_TESTING=OFF
+  $cc_cmd $target_flags -std=c11 -DNGHTTP3_STATICLIB -I"$work/src/lib/includes" \
+    -I"$work/cmake/lib/includes" -fsyntax-only "$work/abi/layout.c"
+
+  files=$(toml_list upstream.nghttp3 files)
+  [ -n "$files" ] || { echo "No nghttp3 translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target nghttp3_static
+  count=0
+  while IFS= read -r file; do
+    obj="lib/CMakeFiles/nghttp3_static.dir/${file#lib/}.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/cmake/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target nghttp3_static
+  while IFS= read -r file; do
+    cmp "$work/reference/$file.o" "$work/cmake/lib/CMakeFiles/nghttp3_static.dir/${file#lib/}.o"
+  done <<EOF
+$files
+EOF
+  echo "[nghttp3] $count/$count covered static-library objects byte-identical"
+}
+
 run_binary() {
+  if [ "${1:-}" = "--project" ] && [ "${2:-}" = "nghttp3" ]; then
+    shift 2
+    run_binary_nghttp3 "$@"
+    return
+  fi
   if [ "${1:-}" = "--project" ] && [ "${2:-}" != "zlib" ]; then
     if [ -n "$(toml_get "upstream.$2" commit)" ]; then
       run_binary_upstream "$2"

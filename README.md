@@ -8,13 +8,14 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | --- | --- |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
 | [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** One file (`lookup_string_in_fixed_set.c`) translated, byte-identical, statement written |
+| [nghttp3](lean/projects/Nghttp3.lean) | [Version query proved](lean/projects/Nghttp3/Safety.lean), 1 of 32 static-library source files in the scalar v1.19.0 build. |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 
 ## Check it yourself
 
-You need Git, Make, Clang and [elan](https://github.com/leanprover/elan).
+You need Git, Make, Clang and [elan](https://github.com/leanprover/elan). The nghttp3 object comparison also uses CMake.
 
 ```sh
 git clone https://github.com/cla7aye15I4nd/oss-proof && cd oss-proof
@@ -52,4 +53,4 @@ To know what was proved about a library, read its `Code/`, `Contract.lean` and `
 
 ## License
 
-Each library's own license applies to its translated sources and its patch ([zlib](patches/ZLIB-LICENSE), [libpsl](patches/LIBPSL-LICENSE)).
+Each library's own license applies to its translated sources and its patch ([zlib](patches/ZLIB-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [nghttp3](patches/NGHTTP3-LICENSE)).

@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Example, Libpsl, Zlib]
+        project: [Example, Libpsl, Nghttp3, Zlib]
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Example, Libpsl, Zlib]
+        project: [Example, Libpsl, Nghttp3, Zlib]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -118,7 +118,7 @@ jobs:
           key: framework-${{ hashFiles('lean/framework/**', 'lean-toolchain', 'lake-manifest.json') }}
       - name: Compare the project's objects with its upstream's
         if: matrix.project != 'Zlib'
-        run: make binary-equal P=${{ matrix.project }}
+        run: make binary-equal P=${{ matrix.project }} MODE=pinned
       - name: zlib, emit standalone C units and _Static_assert checks
         if: matrix.project == 'Zlib'
         run: |
