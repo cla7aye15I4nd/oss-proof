@@ -152,8 +152,14 @@ files = []
 build-system = "compression"
 
 [translation.brotli.expected-members]
-frontend = ["libbrotlicommon.a/platform.c.o"]
-proof = ["libbrotlicommon.a/platform.c.o"]
+frontend = [
+  "libbrotlicommon.a/constants.c.o",
+  "libbrotlicommon.a/context.c.o",
+  "libbrotlicommon.a/dictionary.c.o",
+  "libbrotlicommon.a/platform.c.o",
+  "libbrotlicommon.a/shared_dictionary.c.o",
+  "libbrotlicommon.a/transform.c.o",
+]
 
 [translation.zstd]
 build-system = "compression"
@@ -162,13 +168,37 @@ build-system = "compression"
 frontend = [
   "libzstd.a/debug.c.o",
   "libzstd.a/entropy_common.c.o",
+  "libzstd.a/error_private.c.o",
+  "libzstd.a/fse_decompress.c.o",
   "libzstd.a/pool.c.o",
   "libzstd.a/threading.c.o",
   "libzstd.a/xxhash.c.o",
+  "libzstd.a/zstd_common.c.o",
+  "libzstd.a/fse_compress.c.o",
+  "libzstd.a/hist.c.o",
+  "libzstd.a/huf_compress.c.o",
+  "libzstd.a/zstd_compress.c.o",
+  "libzstd.a/zstd_compress_literals.c.o",
+  "libzstd.a/zstd_compress_sequences.c.o",
+  "libzstd.a/zstd_compress_superblock.c.o",
+  "libzstd.a/zstd_double_fast.c.o",
+  "libzstd.a/zstd_fast.c.o",
+  "libzstd.a/zstd_lazy.c.o",
+  "libzstd.a/zstd_ldm.c.o",
+  "libzstd.a/zstd_opt.c.o",
+  "libzstd.a/zstd_preSplit.c.o",
+  "libzstd.a/zstdmt_compress.c.o",
+  "libzstd.a/zstd_ddict.c.o",
+  "libzstd.a/zstd_decompress.c.o",
+  "libzstd.a/zstd_decompress_block.c.o",
+  "libzstd.a/cover.c.o",
   "libzstd.a/divsufsort.c.o",
+  "libzstd.a/fastcover.c.o",
+  "libzstd.a/zdict.c.o",
 ]
 proof = [
   "libzstd.a/debug.c.o",
+  "libzstd.a/error_private.c.o",
   "libzstd.a/pool.c.o",
   "libzstd.a/threading.c.o",
   "libzstd.a/divsufsort.c.o",

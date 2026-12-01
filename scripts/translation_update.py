@@ -80,7 +80,8 @@ def preview(original, generated, dest, previous=None):
     baseline = previous.read_text() if previous else None
     old_generated = functions(baseline) if previous else {}
     edits = []
-    review = {}
+    review = {name: "new upstream function requires review" for name in new
+              if name not in current and (previous is None or name not in old_generated)}
     for name, old in current.items():
         if name not in new or old.signature != new[name].signature:
             review[name] = "missing definition" if name not in new else "signature changed"

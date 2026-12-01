@@ -95,8 +95,8 @@ artifact inventories and final link checks.
 
 Use a generated unit to preview body updates in a fresh directory. The updater copies the
 maintained unit, replaces only changed compound function bodies with identical tokenized
-signatures, and writes a unified diff and review list. Signature changes and missing
-definitions require review. The existing imports, declarations, specifications and
+signatures, and writes a unified diff and review list. New upstream functions, signature changes and missing
+definitions are listed for review. The existing imports, declarations, specifications and
 `requires`, `modifies` and `ensures` clauses stay attached to the maintained functions.
 
 ```sh
