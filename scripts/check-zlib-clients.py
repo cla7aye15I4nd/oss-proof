@@ -73,7 +73,7 @@ def main():
     mismatches = []
     for unit in sorted(expected):
         upstream = reference / unit
-        expected_names = reference_bodies(compiler, flags, upstream, upstream.parent)
+        expected_names = reference_bodies(compiler, flags, upstream, reference)
         if bodies[unit] != expected_names:
             raise SystemExit(f"{unit}: Lean function definitions differ from Clang\n"
                              f"  reference: {expected_names}\n  Lean: {bodies[unit]}")

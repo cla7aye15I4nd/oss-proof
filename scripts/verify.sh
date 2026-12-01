@@ -448,21 +448,29 @@ EOF
 
 # Export the complete example and client trees from the patched pin. Keep source, headers,
 # build descriptions, notices and test data together, including the non-C Linux bindings.
-client_reference() {
+client_reference() (
   stage=$1
   dest=$2
   mkdir -p "$dest"
-  (
-    cd "$stage"
-    git ls-files --cached --others --exclude-standard -- examples test contrib | awk '
+  manifest=$(mktemp "$BUILD/zlib-client-files-XXXXXX")
+  trap 'rm -f "$manifest"' EXIT
+  git -C "$stage" ls-files --cached --others --exclude-standard -- examples test contrib | awk '
       /^contrib\/(crc32vx|dotzlib|nuget|testzlib|vstudio|zlib1-dll)\// { next }
       /^contrib\/minizip\/iowin32\.[ch]$/ { next }
       { print }
-    ' > "$dest/client-files"
-    tar -cf "$dest/pinned-clients.tar" -T "$dest/client-files"
-  )
+  ' > "$manifest"
+  # A repeated export must contain only the current pin's files. Preserve unrelated user files.
+  (cd "$dest" && find . ! -type d -print) | awk '
+    NR == FNR { expected["./" $0] = 1; next }
+    !($0 in expected) && $0 != "./client-files" && $0 != "./pinned-clients.tar" {
+      print "Unexpected file in client reference destination: " $0 > "/dev/stderr"; failed = 1
+    }
+    END { exit failed }
+  ' "$manifest" -
+  cp "$manifest" "$dest/client-files"
+  (cd "$stage" && tar -cf "$dest/pinned-clients.tar" -T "$manifest")
   tar -xf "$dest/pinned-clients.tar" -C "$dest"
-}
+)
 
 # Build the pinned MiniZip clients against the archive compiled from the Lean translation.
 run_zlib_clients() {
@@ -492,6 +500,11 @@ run_zlib_clients() {
       ./zpipe < examples/README.examples > example.z
       ./zpipe -d < example.z > example.out
       cmp examples/README.examples example.out
+      $cc_cmd $flags clients/contrib/blast/blast.c clients/contrib/blast/blast-test.c -o blast-test
+      ./blast-test < contrib/blast/test/test.pk > blast.out
+      cmp contrib/blast/test/test.txt blast.out
+      $cc_cmd $flags clients/contrib/puff/puff.c clients/contrib/puff/pufftest.c -o puff-test
+      ./puff-test < contrib/puff/zeros.raw
     )
     cp "$work"/clients/contrib/minizip/*.c "$work/contrib/minizip/"
   fi
