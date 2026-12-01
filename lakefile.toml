@@ -149,17 +149,8 @@ files = []
 
 # Reference configurations for the automatic translation survey.
 [translation.brotli]
+require-complete = true
 build-system = "compression"
-
-[translation.brotli.expected-members]
-frontend = [
-  "libbrotlicommon.a/constants.c.o",
-  "libbrotlicommon.a/context.c.o",
-  "libbrotlicommon.a/dictionary.c.o",
-  "libbrotlicommon.a/platform.c.o",
-  "libbrotlicommon.a/shared_dictionary.c.o",
-  "libbrotlicommon.a/transform.c.o",
-]
 
 [translation.zstd]
 build-system = "compression"
@@ -188,6 +179,7 @@ frontend = [
   "libzstd.a/zstd_opt.c.o",
   "libzstd.a/zstd_preSplit.c.o",
   "libzstd.a/zstdmt_compress.c.o",
+  "libzstd.a/huf_decompress.c.o",
   "libzstd.a/zstd_ddict.c.o",
   "libzstd.a/zstd_decompress.c.o",
   "libzstd.a/zstd_decompress_block.c.o",
@@ -202,6 +194,51 @@ proof = [
   "libzstd.a/pool.c.o",
   "libzstd.a/threading.c.o",
   "libzstd.a/divsufsort.c.o",
+]
+
+[translation.nghttp2]
+build-system = "cmake"
+options = ["-DENABLE_LIB_ONLY=ON", "-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_TESTING=OFF"]
+targets = ["nghttp2_static"]
+archives = ["lib/libnghttp2.a"]
+
+[translation.nghttp2.expected-members]
+frontend = [
+  "libnghttp2.a/nghttp2_pq.c.o",
+  "libnghttp2.a/nghttp2_map.c.o",
+  "libnghttp2.a/nghttp2_frame.c.o",
+  "libnghttp2.a/nghttp2_buf.c.o",
+  "libnghttp2.a/nghttp2_outbound_item.c.o",
+  "libnghttp2.a/nghttp2_session.c.o",
+  "libnghttp2.a/nghttp2_submit.c.o",
+  "libnghttp2.a/nghttp2_helper.c.o",
+  "libnghttp2.a/nghttp2_alpn.c.o",
+  "libnghttp2.a/nghttp2_hd.c.o",
+  "libnghttp2.a/nghttp2_hd_huffman.c.o",
+  "libnghttp2.a/nghttp2_hd_huffman_data.c.o",
+  "libnghttp2.a/nghttp2_version.c.o",
+  "libnghttp2.a/nghttp2_priority_spec.c.o",
+  "libnghttp2.a/nghttp2_option.c.o",
+  "libnghttp2.a/nghttp2_callbacks.c.o",
+  "libnghttp2.a/nghttp2_mem.c.o",
+  "libnghttp2.a/nghttp2_http.c.o",
+  "libnghttp2.a/nghttp2_rcbuf.c.o",
+  "libnghttp2.a/nghttp2_extpri.c.o",
+  "libnghttp2.a/nghttp2_ratelim.c.o",
+  "libnghttp2.a/nghttp2_time.c.o",
+  "libnghttp2.a/nghttp2_debug.c.o",
+  "libnghttp2.a/sfparse.c.o",
+]
+proof = [
+  "libnghttp2.a/nghttp2_alpn.c.o",
+  "libnghttp2.a/nghttp2_hd_huffman.c.o",
+  "libnghttp2.a/nghttp2_hd_huffman_data.c.o",
+  "libnghttp2.a/nghttp2_version.c.o",
+  "libnghttp2.a/nghttp2_option.c.o",
+  "libnghttp2.a/nghttp2_callbacks.c.o",
+  "libnghttp2.a/nghttp2_mem.c.o",
+  "libnghttp2.a/nghttp2_time.c.o",
+  "libnghttp2.a/nghttp2_debug.c.o",
 ]
 
 [translation.nghttp3]

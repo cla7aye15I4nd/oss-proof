@@ -9,8 +9,9 @@ model lives under the result directory. Maintained project source and contracts 
 
 Use x86-64 Ubuntu 24.04, the Clang version from `lakefile.toml`, the pinned Lean toolchain,
 Python 3.11 or later, Git, Make, CMake and binutils. The Make target accepts `brotli`,
-`zstd`, `nghttp3` and `rtmpdump`. The compression presets use the same Release static
-configuration as their maintained-object checks. nghttp3 uses the scalar static build.
+`zstd`, `nghttp2`, `nghttp3` and `rtmpdump`. The compression presets use the same Release static
+configuration as their maintained-object checks. nghttp2 uses its library-only static target.
+nghttp3 uses the scalar static build.
 rtmpdump uses the POSIX static build with `CRYPTO=` and captures the actual Make commands
 with Clang's `-MJ`.
 
@@ -78,8 +79,8 @@ diagnostic. Download the artifact to see the full log for an individual member.
 
 | Roadmap builds | How to supply the inputs |
 | --- | --- |
-| Brotli, zstd, nghttp3 | Use the packaged CMake presets. |
-| curl, nghttp2, ngtcp2, libssh2 | Enable `CMAKE_EXPORT_COMPILE_COMMANDS` in the chosen upstream CMake configuration and pass the built static targets. |
+| Brotli, zstd, nghttp2, nghttp3 | Use the packaged CMake presets. |
+| curl, ngtcp2, libssh2 | Enable `CMAKE_EXPORT_COMPILE_COMMANDS` in the chosen upstream CMake configuration and pass the built static targets. |
 | rtmpdump | Use the packaged Make preset. |
 | krb5, libidn2, OpenLDAP | Run the upstream bootstrap/configure and capture Clang commands during the real Make build, including generated sources. Pass each library archive. |
 | OpenSSL | Capture the configured provider and crypto library builds. The inventory reports generated C and records assembly members as requiring a language backend. |
