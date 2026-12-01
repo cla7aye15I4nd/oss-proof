@@ -1,11 +1,11 @@
+import Zlib.Proof.Inflate.Main.Table
 import Zlib.Proof.Inflate.Main.Head.Hdr
 
 /-!
 # `Zlib.Proof.InflateMainHeadExlen` — `case EXLEN:` of `inflate()` (falls through into EXTRA)
 
-The `flags & 0x0400` arm is proved (including the `head->extra_len` store and the G12c equality
-`extra_len = length` it establishes); the else arm `head->extra = Z_NULL` is the explicit
-hypothesis `hG15`: it cannot re-establish `IfHead.headFix` (gap G15).
+EXLEN stores the extra-field length in this stream and reports it in a registered header.
+The no-extra-field branch clears the caller's pointer, as proved in `ExlenNull`.
 -/
 
 namespace Zlib.Proof.InflateMain
@@ -18,9 +18,8 @@ set_option maxRecDepth 200000
 theorem IfHeadOk0.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
     (h : IfHeadOk0 ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
     (hlo : lo = ho.toInt.toNat + 32) (hhi : hi = ho.toInt.toNat + 36)
-    (helen : ∃ elen, readNatField? ctx.prog.tags m' ctx.head0 "gz_header_s" "extra_len" = some elen) :
-    IfHeadOk0 ctx m' := by
-  rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
+    : IfHeadOk0 ctx m' := by
+  rcases h with h0 | ⟨⟨htc, hdj, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, htie⟩
   · exact Or.inl h0
   have htc' := htc
@@ -71,9 +70,8 @@ theorem IfHeadOk0.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int6
     obtain ⟨blk', hb', ⟨a, b', c, d, e⟩, _⟩ := hmut.2.2 blk0 hb0
     exact ⟨blk', hb', a, b', c, d, e⟩
   refine Or.inr ⟨⟨by rw [hptr] at htc ⊢; exact PreservesBlockMeta.typedCell hpres htc, hdj,
-    helen,
-    ⟨ep, emax, np, nmax, cp, cmax, f_extra.trans hep, (rN f_emax).trans hem, f_name.trans hnp,
-      (rN f_nmax).trans hnm, f_comm.trans hcp, (rN f_cmax).trans hcm,
+    ⟨ep, emax, np, nmax, cp, cmax, f_extra.trans hep, (fun hn => (rN f_emax).trans (hem hn)), f_name.trans hnp,
+      (fun hn => (rN f_nmax).trans (hnm hn)), f_comm.trans hcp, (fun hn => (rN f_cmax).trans (hcm hn)),
       hbuf ep emax d1 hwe, hbuf np nmax d2 hwn, hbuf cp cmax d3 hwc, d1, d2, d3, d4, d5, d6⟩⟩, ?_⟩
   intro f hf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
@@ -88,9 +86,8 @@ theorem IfHeadOk0.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int6
 theorem IfHeadOk.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
     (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
     (hlo : lo = ho.toInt.toNat + 32) (hhi : hi = ho.toInt.toNat + 36)
-    (helen : ∃ elen, readNatField? ctx.prog.tags m' ctx.head0 "gz_header_s" "extra_len" = some elen) :
-    IfHeadOk ctx m' :=
-  ⟨IfHeadOk0.step_elen h.1 hptr hmut hlo hhi helen, hd_tot_hb h.2 hptr hmut⟩
+    : IfHeadOk ctx m' :=
+  ⟨IfHeadOk0.step_elen h.1 hptr hmut hlo hhi, hd_tot_hb h.2 hptr hmut⟩
 
 theorem vc_head_store_uInt {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
@@ -250,7 +247,7 @@ theorem headIfStore_elen {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       dsimp only
       rw [hrdw]; rfl
     exact hk _ (hc.step_head_mut hmut hhb hsome (fun he => absurd he (hc.frame.headCell_ne_errno htc)))
-      (hho.step_elen hptr hmut rfl rfl ⟨_, hel⟩)
+      (hho.step_elen hptr hmut rfl rfl)
       (InflateStateInv.step_head hinv hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
       (IfMsgOk.step_head hmsg hmut hhb) (fun _ => hel) (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
   · rename_i hnp; exact absurd (by decide) hnp
@@ -266,6 +263,7 @@ def hdrFlagX (sf : IfFields) : Prop :=
 def exlenThen (ctx : IfCtx) (strict : Bool) : AnnStmt :=
   .block [ ifNeedAnnM ctx strict 16,
     .expr (.assign .eq (.arrow (.var "state") "length") (.cast (.int .u32) (.paren (.var "hold")))),
+    .expr (.assign .eq (.arrow (.var "state") "was") (.arrow (.var "state") "length")),
     .ifStmt (.binary .ne (.arrow (.var "state") "head") (.lit 0))
       (.expr (.assign .eq (.arrow (.arrow (.var "state") "head") "extra_len")
         (.cast (.int .u32) (.var "hold")))) none,
@@ -396,13 +394,36 @@ theorem vc_exlen_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       have h3 : HdrState ctx n rv2 { sf with length := lenBv rv2.hold } sv s3 :=
         hdr_step h2 hc3 rfl h.lo h.hi (h2.msg.of_fr h2.core.frame hfr3) (h2.headOk.of_fr hfr3)
           (Nat.le_refl _) (Nat.le_refl _) rfl rfl
+      -- Keep XLEN in this decoder while its extra field is consumed.
+      have hfl_w : fieldLayout? ctx.prog.tags (.structTy "inflate_state") "was" = some (8320, .int .u32) :=
+        (inflateStateLayoutOK_of_init ctx.h).fieldLayout?_some (sty := .structTy "inflate_state") rfl
+          (by zlib_schema_field_tac : inflateStateSchema.field? "was" = some _)
+      refine if_seq1 (fun sw => IfCore ctx rv2 { sf with length := lenBv rv2.hold, was := lenBv rv2.hold } sv sw ∧
+        SetFr ctx s3 sw) (fun _ => rfl) (fun _ => rfl) ?_ ?_
+      · refine vc_st_set_e (sf' := { sf with length := lenBv rv2.hold, was := lenBv rv2.hold }) hc3 hfl_w rfl
+          (fun K hK => if_read_state_u32 hc3 hfl_ln (hc3.state_at
+            (108, 4, .int .u32, fun fields => .int .u32 fields.length) (by simp [ifFieldTable])) (by simp) rfl hK)
+          (fun _ _ => Zlib.Proof.Infback.vcCast_u32_id _) ⟨_, rfl⟩ rfl (sizeofTy_int _ _) (alignofTy_int _ _)
+          (by decide) (by decide) (by decide)
+          (fun e he hd => by
+            simp only [ifFieldTable, List.mem_cons, List.not_mem_nil, or_false] at he
+            rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+              first | rfl | exact absurd hd (by decide))
+          (fun e he hnd => by
+            simp only [ifFieldTable, List.mem_cons, List.not_mem_nil, or_false] at he
+            rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+              first | exact ⟨rfl, rfl, rfl⟩ | exact absurd (by decide) hnd)
+          (fun sw hcw _ _ _ hmut => ⟨hcw, SetFr.of_st (fun b hb => hmut.2.1 b hb)⟩)
+      rintro sw ⟨hcWas, hfw⟩
+      have hw := hdr_step h3 hcWas rfl h.lo h.hi (h3.msg.of_fr h3.core.frame hfw)
+        (h3.headOk.of_fr hfw) (Nat.le_refl _) (Nat.le_refl _) rfl rfl
       -- `if (state->head != Z_NULL) state->head->extra_len = (unsigned)hold;`
-      refine if_seq1 (fun s4 => IfCore ctx rv2 { sf with length := lenBv rv2.hold } sv s4 ∧
+      refine if_seq1 (fun s4 => IfCore ctx rv2 { sf with length := lenBv rv2.hold, was := lenBv rv2.hold } sv s4 ∧
           IfHeadOk ctx s4.mem ∧ IfMsgOk ctx s4.mem ∧ (ctx.head0 ≠ .null →
             readNatField? ctx.prog.tags s4.mem ctx.head0 "gz_header_s" "extra_len" =
-              some (lenBv rv2.hold).toNat) ∧ HdOutFr ctx s3.mem s4.mem)
+              some (lenBv rv2.hold).toNat) ∧ HdOutFr ctx sw.mem s4.mem)
         (fun _ => rfl) (fun _ => rfl)
-        (headIfStore_elen (bv0 := lenBv rv2.hold) ?_ hc3 h3.headC h3.headOk h3.inv h3.msg
+        (headIfStore_elen (bv0 := lenBv rv2.hold) ?_ hcWas hw.headC hw.headOk hw.inv hw.msg
           (fun s4 hc4 hho4 _ hm4 hel4 hfo => ⟨hc4, hho4, hm4, hel4, hfo⟩)) ?_
       · intro sx hcx K hK
         rcases sx with ⟨regsx, stkx, mx, osx⟩
@@ -411,14 +432,14 @@ theorem vc_exlen_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
         rw [vcExprR_cast_mk, vcExprR_var_mk, hlu_h, vcVarCont_some]
         exact ⟨rfl, List.not_mem_nil, Val.noConfusion, hK⟩
       rintro s4 ⟨hc4, hho4, hm4, hel4, hfo4⟩
-      have h4 : HdrState ctx n rv2 { sf with length := lenBv rv2.hold } sv s4 :=
-        hdr_step h3 hc4 rfl h.lo h.hi hm4 hho4 (Nat.le_refl _) (Nat.le_refl _) rfl rfl (hofr := hfo4)
+      have h4 : HdrState ctx n rv2 { sf with length := lenBv rv2.hold, was := lenBv rv2.hold } sv s4 :=
+        hdr_step hw hc4 rfl h.lo h.hi hm4 hho4 (Nat.le_refl _) (Nat.le_refl _) rfl rfl (hofr := hfo4)
       -- conditional `CRC2`
       refine if_seq1 (fun s5 => ∃ ck : BitVec 64,
-          IfCore ctx rv2 { { sf with length := lenBv rv2.hold } with check := ck } sv s5 ∧ SetFr ctx s4 s5)
+          IfCore ctx rv2 { { sf with length := lenBv rv2.hold, was := lenBv rv2.hold } with check := ck } sv s5 ∧ SetFr ctx s4 s5)
         (fun _ => rfl) (fun _ => rfl) (vc_if_crc2 hctr hc4 (fun s' bv hc' hfr => ⟨bv, hc', hfr⟩)) ?_
       rintro s5 ⟨ck5, hc5, hfr5⟩
-      have h5 : HdrState ctx n rv2 { { sf with length := lenBv rv2.hold } with check := ck5 } sv s5 :=
+      have h5 : HdrState ctx n rv2 { { sf with length := lenBv rv2.hold, was := lenBv rv2.hold } with check := ck5 } sv s5 :=
         hdr_step h4 hc5 rfl h.lo h.hi (h4.msg.of_fr h4.core.frame hfr5) (h4.headOk.of_fr hfr5)
           (Nat.le_refl _) (Nat.le_refl _) rfl rfl
       have hel5 : ctx.head0 ≠ .null →

@@ -204,7 +204,7 @@ theorem vc_length_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     rw [hn, hmeasS, hmeas']
     exact ifMeasOf_lt_of_terminal hnt (by decide)
   refine hnext s2 hlt (IfLoopInvL.mk' hc2 hinv' ⟨?_, ?_⟩ (hh.msg.of_fr hc.frame hfr) rfl
-    (fun _ => hret1.trans hret0) hh.head_eq (hho.of_fr hfr) (by dsimp only; decide)
+    (fun _ => hret1.trans hret0) hh.head_eq (hho.of_fr hfr)
     (fun h1 => absurd h1 (by dsimp only; decide))
     ⟨⟨fun _ => by dsimp only; decide, (HdOutFr.of_oth hc hfr.1 hfr.2.1).ou hh.lf.1.2.1 (by first | rfl | assumption | exact hd_nb_left (by assumption)),
       (HdOutFr.of_oth hc hfr.1 hfr.2.1).mc hh.lf.1.2.2.1, hh.head_eq⟩, hh.lf.2.1, (hho.of_fr hfr).2⟩)

@@ -215,14 +215,9 @@ theorem vc_extra_case4 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     (hctr : IfHdrContracts ctx contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (h : HdrState ctx n rv sf sv s) (hmode : sf.mode.toNat = 16185) (hK : IfCaseK ctx n k)
-    (hlen : hdrFlagX sf → ctx.head0 ≠ .null → ∃ elen,
-      readNatField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen)
     (hG17m : hdrFlagX sf → ∀ (rv1 : IfRegs) (s1 : SymState) (k' : ContPost) (c : Nat),
       HdrState ctx n rv1 sf sv s1 →
       rv1.copy = .int .u32 (BitVec.ofNat 32 c) → 0 < c → c ≤ rv1.have_ → c ≤ sf.length.toNat →
-      (ctx.head0 ≠ .null → ∃ elen, readNatField? ctx.prog.tags s1.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen) →
       (∀ s' rv', HdrState ctx n rv' sf sv s' → rv'.copy = rv1.copy → rv'.have_ = rv1.have_ →
         rv'.next = rv1.next → k'.normal s') →
       vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k' s1 extraMemIf)
@@ -230,7 +225,7 @@ theorem vc_extra_case4 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
       vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s' rest) :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (extraTail ++ rest) :=
-  vc_extra_case3 hrest h hmode hK hlen hG17m
+  vc_extra_case3 hrest h hmode hK hG17m
     (fun _ rv1 s1 k' c h1 hcp hpos hle hk => extraCrc_holds hctr rv1 s1 k' c h1 hcp hpos hle hk) hnext
 
 /-! ## The `zmemcpy` statement when no header was supplied -/
@@ -242,8 +237,11 @@ def extraMemCond : CExpr :=
 
 def extraMemC2 : CExpr :=
   match extraMemCond with
-  | .logAnd (.logAnd _ c2) _ => c2
+  | .logAnd (.logAnd (.logAnd _ c2) _) _ => c2
   | _ => .lit 0
+
+def extraLengthGuard : CExpr :=
+  .binary .le (.arrow (.var "state") "length") (.arrow (.var "state") "was")
 
 def extraMemC3 : CExpr :=
   match extraMemCond with
@@ -255,8 +253,8 @@ def extraMemThen : AnnStmt :=
   | .ifStmt _ t _ => t
   | _ => .nop
 
-theorem extraMemIf_eq : extraMemIf = .ifStmt (.logAnd (.logAnd
-    (.binary .ne (.arrow (.var "state") "head") (.lit 0)) extraMemC2) extraMemC3) extraMemThen none := rfl
+theorem extraMemIf_eq : extraMemIf = .ifStmt (.logAnd (.logAnd (.logAnd
+    (.binary .ne (.arrow (.var "state") "head") (.lit 0)) extraMemC2) extraLengthGuard) extraMemC3) extraMemThen none := rfl
 
 /-- `hG17m` holds when no header was supplied (`head0 = NULL`). -/
 theorem extraMem_null {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n : Nat}
@@ -268,7 +266,7 @@ theorem extraMem_null {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
   rcases s1 with ⟨regs, stk, m, os⟩
   have hregs0 : regs = mkIfRegs ctx rv1 := hc.regs_eq
   subst hregs0
-  rw [extraMemIf_eq, vcStmtGen_ifStmt_none_mk, vcExprR_logAnd_mk, vcExprR_logAnd_mk, vcExprR_binary_mk,
+  rw [extraMemIf_eq, vcStmtGen_ifStmt_none_mk, vcExprR_logAnd_mk, vcExprR_logAnd_mk, vcExprR_logAnd_mk, vcExprR_binary_mk,
     vcExprR_arrow_mk, vcExprR_var_mk]
   have hlu_st : (mkIfRegs ctx rv1).lookup "state" = some (.ptr ctx.iw.stBid 0, infStatePtrTy) := rfl
   rw [hlu_st, vcVarCont_some]
@@ -305,14 +303,9 @@ theorem vc_extra_case5 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     (hctr : IfHdrContracts ctx contracts)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (h : HdrState ctx n rv sf sv s) (hmode : sf.mode.toNat = 16185) (hK : IfCaseK ctx n k)
-    (hlen : hdrFlagX sf → ctx.head0 ≠ .null → ∃ elen,
-      readNatField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen)
     (hG17m : ctx.head0 ≠ .null → hdrFlagX sf → ∀ (rv1 : IfRegs) (s1 : SymState) (k' : ContPost) (c : Nat),
       HdrState ctx n rv1 sf sv s1 →
       rv1.copy = .int .u32 (BitVec.ofNat 32 c) → 0 < c → c ≤ rv1.have_ → c ≤ sf.length.toNat →
-      (ctx.head0 ≠ .null → ∃ elen, readNatField? ctx.prog.tags s1.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen) →
       (∀ s' rv', HdrState ctx n rv' sf sv s' → rv'.copy = rv1.copy → rv'.have_ = rv1.have_ →
         rv'.next = rv1.next → k'.normal s') →
       vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k' s1 extraMemIf)
@@ -320,9 +313,9 @@ theorem vc_extra_case5 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
       vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s' rest) :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (extraTail ++ rest) := by
-  refine vc_extra_case4 hctr hrest h hmode hK hlen (fun hX rv1 s1 k' c h1 hcp hpos hle hleL hel hk => ?_) hnext
+  refine vc_extra_case4 hctr hrest h hmode hK (fun hX rv1 s1 k' c h1 hcp hpos hle hleL hk => ?_) hnext
   by_cases h0 : ctx.head0 = .null
   · exact extraMem_null h0 rv1 s1 k' h1 (fun s' hs => hk s' rv1 hs rfl rfl rfl)
-  · exact hG17m h0 hX rv1 s1 k' c h1 hcp hpos hle hleL hel hk
+  · exact hG17m h0 hX rv1 s1 k' c h1 hcp hpos hle hleL hk
 
 end Zlib.Proof.InflateMain

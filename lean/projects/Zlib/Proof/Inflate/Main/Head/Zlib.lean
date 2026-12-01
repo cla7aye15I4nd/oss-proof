@@ -149,7 +149,6 @@ theorem head_final_brk {ctx : IfCtx} {rv rv3 : IfRegs} {sf sf' : IfFields} {sv :
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ hmsg rfl
     (fun _ => hret.trans he.ret0) ?_ hho
     (fun h => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1] at h; exact absurd h (by decide)))
-    (fun h => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1] at h; exact absurd h (by decide)))
     ⟨⟨fun _ => by rcases hmode' with h1 | h1 | h1 <;> (rw [h1]; decide), hofr.ou he.ou hleft,
       hofr.mc he.mc, by rw [hsf']; exact he.headC⟩, by rw [hsf']; exact he.ws, hho.2⟩⟩
   · rw [hmeas, hmeas']

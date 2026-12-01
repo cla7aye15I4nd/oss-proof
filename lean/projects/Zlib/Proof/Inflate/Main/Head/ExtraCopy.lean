@@ -227,8 +227,6 @@ theorem vc_extra_copy_if {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     {sf : IfFields} {sv : IfStkVals}
     (hG17m : ∀ (rv1 : IfRegs) (s1 : SymState) (k' : ContPost) (c : Nat), HdrState ctx n rv1 sf sv s1 →
       rv1.copy = .int .u32 (BitVec.ofNat 32 c) → 0 < c → c ≤ rv1.have_ → c ≤ sf.length.toNat →
-      (ctx.head0 ≠ .null → ∃ elen, readNatField? ctx.prog.tags s1.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen) →
       (∀ s' rv', HdrState ctx n rv' sf sv s' → rv'.copy = rv1.copy → rv'.have_ = rv1.have_ →
         rv'.next = rv1.next → k'.normal s') →
       vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k' s1 extraMemIf)
@@ -238,8 +236,6 @@ theorem vc_extra_copy_if {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k' s1 extraCrcIf)
     (rv1 : IfRegs) (s1 : SymState) (h1 : HdrState ctx n rv1 sf sv s1)
     (hcp : rv1.copy = .int .u32 (BitVec.ofNat 32 (min sf.length.toNat rv1.have_)))
-    (hel1 : ctx.head0 ≠ .null → ∃ elen, readNatField? ctx.prog.tags s1.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen)
     (k' : ContPost) (hk' : ∀ s', (∃ rv' sf', HdrState ctx n rv' sf' sv s' ∧
       (sf'.length.toNat = 0 ∨ rv'.have_ = 0)) → k'.normal s') :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k' s1 extraCopyIf := by
@@ -265,7 +261,7 @@ theorem vc_extra_copy_if {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     rw [vcStmtGen_block_cons_mk]
     refine if_seq1 (fun s2 => ∃ rv2, HdrState ctx n rv2 sf sv s2 ∧ rv2.copy = rv1.copy ∧
         rv2.have_ = rv1.have_ ∧ rv2.next = rv1.next) (fun _ => rfl) (fun _ => rfl)
-      (hG17m rv1 _ _ _ h1 hcp hpos hle_h hle_L hel1 (fun s' rv' hs e1 e2 e3 => ⟨rv', hs, e1, e2, e3⟩)) ?_
+      (hG17m rv1 _ _ _ h1 hcp hpos hle_h hle_L (fun s' rv' hs e1 e2 e3 => ⟨rv', hs, e1, e2, e3⟩)) ?_
     rintro s2 ⟨rv2, h2, e1, e2, _⟩
     have hcp2 : rv2.copy = .int .u32 (BitVec.ofNat 32 (min sf.length.toNat rv1.have_)) := e1.trans hcp
     have hle_h2 : min sf.length.toNat rv1.have_ ≤ rv2.have_ := by rw [e2]; exact hle_h
@@ -312,14 +308,9 @@ theorem vc_extra_case3 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     {rest : List AnnStmt}
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (h : HdrState ctx n rv sf sv s) (hmode : sf.mode.toNat = 16185) (hK : IfCaseK ctx n k)
-    (hlen : hdrFlagX sf → ctx.head0 ≠ .null → ∃ elen,
-      readNatField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen)
     (hG17m : hdrFlagX sf → ∀ (rv1 : IfRegs) (s1 : SymState) (k' : ContPost) (c : Nat),
       HdrState ctx n rv1 sf sv s1 →
       rv1.copy = .int .u32 (BitVec.ofNat 32 c) → 0 < c → c ≤ rv1.have_ → c ≤ sf.length.toNat →
-      (ctx.head0 ≠ .null → ∃ elen, readNatField? ctx.prog.tags s1.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen) →
       (∀ s' rv', HdrState ctx n rv' sf sv s' → rv'.copy = rv1.copy → rv'.have_ = rv1.have_ →
         rv'.next = rv1.next → k'.normal s') →
       vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k' s1 extraMemIf)
@@ -333,8 +324,7 @@ theorem vc_extra_case3 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (extraTail ++ rest) :=
   vc_extra_case2 hrest h hmode hK
-    (fun hX rv1 s1 h1 hcp _ _ hm1 k' hk' => vc_extra_copy_if (hG17m hX) (hG17c hX) rv1 s1 h1 hcp
-      (by rw [hm1]; exact hlen hX) k' hk')
+    (fun hX rv1 s1 h1 hcp _ _ _ k' hk' => vc_extra_copy_if (hG17m hX) (hG17c hX) rv1 s1 h1 hcp k' hk')
     hnext
 
 end Zlib.Proof.InflateMain

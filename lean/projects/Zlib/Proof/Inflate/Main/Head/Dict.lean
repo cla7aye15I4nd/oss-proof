@@ -168,7 +168,7 @@ theorem hdr_type_brk' {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFiel
       else if sf.mode.toNat = 16194 ∨ sf.mode.toNat = 16195 then 2 else 3) = 3
     simp only [n1, n2, n3, ↓reduceIte]
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ hmsg rfl (fun _ => hret.trans h.ret0)
-    (by rw [hsf]; exact h.headC) hho (by omega)
+    (by rw [hsf]; exact h.headC) hho
     (fun h1 => by have e0 : M_HEAD = 16180 := rfl; omega)
     ⟨⟨fun _ => by omega, hofr.ou h.ou hleft, hofr.mc h.mc, by rw [hsf]; exact h.headC⟩, by rw [hsf]; exact h.ws, hho.2⟩⟩
   · refine Nat.lt_of_lt_of_le ?_ h.meas

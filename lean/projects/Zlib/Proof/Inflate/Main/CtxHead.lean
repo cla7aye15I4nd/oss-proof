@@ -24,8 +24,8 @@ theorem ifc_headBlks {tags : TypeEnv} {iw : InflateWitness} {sb : BlockId} {soff
       (∃ blk, m.blocks b = some blk ∧ blk.perm = .rw) ∧ b ≠ sb ∧ b ∉ iw.ownedList ∧
       (0 < availOut → PtrBlock nextOut ≠ some b) ∧ (0 < availIn → PtrBlock nextIn ≠ some b) := by
   intro b hb
-  rcases hc with rfl | ⟨⟨htc, hdo, _, ep, emax, np, nmax, cp, cmax, hep, _, hnp, _, hcp, _,
-    hew, hnw, hcw, _, _, _, _, _, _⟩, hds, hdi, hdout, _⟩
+  rcases hc with rfl | ⟨⟨htc, hdo, ep, emax, np, nmax, cp, cmax, hep, _, hnp, _, hcp, _,
+    hew, hnw, hcw, _, _, _, _, _, _⟩, hds, hdi, hdout⟩
   · rcases hb with h | ⟨f, _, p, hrd, _⟩
     · simp [PtrBlock] at h
     · simp [readField?] at hrd

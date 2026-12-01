@@ -76,7 +76,7 @@ private theorem ifz_hb_null {tags : TypeEnv} {m : Mem} {b : BlockId} : ¬ IfHead
 private theorem ifz_head_W {tags : TypeEnv} {owned : BlockSet} {m : Mem} {hd : Val} {b : BlockId}
     (hr : InflateHeaderReady tags owned m hd) (hb : IfHeadBlk tags m hd b) :
     ¬ owned b ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by
-  obtain ⟨⟨b0, off0, blk0, hp0, hb0, hperm0, _, _⟩, hdj, _, ep, emax, np, nmax, cp, cmax, he, _, hn, _, hc, _,
+  obtain ⟨⟨b0, off0, blk0, hp0, hb0, hperm0, _, _⟩, hdj, ep, emax, np, nmax, cp, cmax, he, _, hn, _, hc, _,
     hew, hnw, hcw, _⟩ := hr
   have wr : ∀ q mx, (q = .null ∨ (Writable m q mx ∧ DisjointFrom q owned)) → PtrBlock q = some b →
       ¬ owned b ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by

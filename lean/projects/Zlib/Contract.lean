@@ -142,23 +142,22 @@ def HeaderDisjoint (tags : TypeEnv) (m : Mem) (head p : Val) : Prop :=
 
 def InflateHeaderReady (tags : TypeEnv) (owned : BlockSet) (m : Mem) (head : Val) : Prop :=
   TypedCell tags m head (.structTy "gz_header_s") ∧ DisjointFrom head owned ∧
-  (∃ elen, readNatField? tags m head "gz_header_s" "extra_len" = some elen) ∧
   (∃ ep emax np nmax cp cmax,
     readField? tags m head "gz_header_s" "extra" = some ep ∧
-    readNatField? tags m head "gz_header_s" "extra_max" = some emax ∧
+    (ep ≠ .null → readNatField? tags m head "gz_header_s" "extra_max" = some emax) ∧
     readField? tags m head "gz_header_s" "name" = some np ∧
-    readNatField? tags m head "gz_header_s" "name_max" = some nmax ∧
+    (np ≠ .null → readNatField? tags m head "gz_header_s" "name_max" = some nmax) ∧
     readField? tags m head "gz_header_s" "comment" = some cp ∧
-    readNatField? tags m head "gz_header_s" "comm_max" = some cmax ∧
+    (cp ≠ .null → readNatField? tags m head "gz_header_s" "comm_max" = some cmax) ∧
     (ep = .null ∨ (Writable m ep emax ∧ DisjointFrom ep owned)) ∧
     (np = .null ∨ (Writable m np nmax ∧ DisjointFrom np owned)) ∧
     (cp = .null ∨ (Writable m cp cmax ∧ DisjointFrom cp owned)) ∧
     PtrDisjoint head ep ∧ PtrDisjoint head np ∧ PtrDisjoint head cp ∧
     PtrDisjoint ep np ∧ PtrDisjoint ep cp ∧ PtrDisjoint np cp)
+
 def DeflateDictionaryLength (tags : TypeEnv) (m : Mem) (st : Val) (wsize : Nat) : Nat :=
   let field := fun f => (readNatField? tags m st "internal_state" f).getD 0
   min wsize (field "strstart" + field "lookahead")
-
 
 def DictWritable (tags : TypeEnv) (owned : BlockSet) (m : Mem)
     (strm dict : Val) (isDeflate : Bool) : Prop :=

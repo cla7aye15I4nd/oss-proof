@@ -183,8 +183,7 @@ abbrev IfHeadBlk (tags : TypeEnv) (m : Mem) (head : Val) (b : BlockId) : Prop :=
 
 /-- The public contract's facts about `head` (`inflate_contract`): null, or
 `inflate_header_ready(h)`, `header_disjoint(h, strm)`, `header_disjoint(h, next_in)` when
-`avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`, and the EXTRA-mode clause
-`(mode == 16185 && (flags & 0x0400)) ==> length <= extra_len <= 65535`. -/
+`avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`. -/
 abbrev IfHeadContract (tags : TypeEnv) (iw : InflateWitness) (strmPtr nextIn nextOut : Val)
     (availIn availOut : Nat) (m : Mem) (head : Val) : Prop :=
   Zlib.Proof.IfHeadContract tags iw strmPtr nextIn nextOut availIn availOut m head

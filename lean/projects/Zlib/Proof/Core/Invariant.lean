@@ -8236,24 +8236,14 @@ theorem IfHeadBlk.not_null {tags : TypeEnv} {m : Mem} {b : BlockId} : ¬ IfHeadB
   · simp [PtrBlock] at h
   · simp [readField?] at hp
 
-/-- The public contract's facts about `head` (`inflate_contract`): null, or
-`inflate_header_ready(h)`, `header_disjoint(h, strm)`, `header_disjoint(h, next_in)` when
-`avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`, and the EXTRA-mode clause
-`(mode == 16185 && (flags & 0x0400)) ==> length <= extra_len <= 65535`. -/
+/-- Caller-owned header storage and its separation from the stream and active I/O. -/
 def IfHeadContract (tags : TypeEnv) (iw : InflateWitness) (strmPtr nextIn nextOut : Val)
     (availIn availOut : Nat) (m : Mem) (head : Val) : Prop :=
   head = .null ∨
   (Zlib.Spec.InflateHeaderReady tags (fun b => b ∈ iw.ownedList) m head ∧
    Zlib.Spec.HeaderDisjoint tags m head strmPtr ∧
    (availIn = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextIn) ∧
-   (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextOut) ∧
-   (∀ (fl : BitVec 32) (len elen : Nat),
-     readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "mode" = some 16185 →
-     readField? tags m (.ptr iw.stBid 0) "inflate_state" "flags" = some (.int .i32 fl) →
-     (fl &&& 0x400#32) ≠ 0#32 →
-     readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "length" = some len →
-     readNatField? tags m head "gz_header_s" "extra_len" = some elen →
-     len ≤ elen ∧ elen ≤ 65535))
+   (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextOut))
 
 /-- Decoupled verification interface for `Zlib.Inflate.inflate` (public contract +
 internal progress-tracked spec for `uncompress2_z` and `gzread`). -/

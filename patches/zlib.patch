@@ -1,7 +1,7 @@
 From 69075f4b793d63981882f42e598fd7137a851042 Mon Sep 17 00:00:00 2001
 From: Zheng Yu <dataisland@outlook.com>
 Date: Mon, 30 Nov 2026 23:17:03 -0500
-Subject: [PATCH 1/6] gzseek64: check displacements from negative positions
+Subject: [PATCH 1/8] gzseek64: check displacements from negative positions
 
 
 diff --git a/gzlib.c b/gzlib.c
@@ -30,7 +30,7 @@ index c3b3efc..0422003 100644
 From 19617764a5279907bad59bdd7734791dbb8816f0 Mon Sep 17 00:00:00 2001
 From: Zheng Yu <dataisland@outlook.com>
 Date: Mon, 30 Nov 2026 23:17:03 -0500
-Subject: [PATCH 2/6] gzread: keep buffered reads within the file-position
+Subject: [PATCH 2/8] gzread: keep buffered reads within the file-position
  limit
 
 
@@ -125,7 +125,7 @@ index b18f01b..9c7db03 100644
 From 3a59fa65eeacb3629dfd9aaf75a74534420c5714 Mon Sep 17 00:00:00 2001
 From: Zheng Yu <dataisland@outlook.com>
 Date: Mon, 30 Nov 2026 23:17:03 -0500
-Subject: [PATCH 3/6] gzwrite: reject writes past the file-position limit
+Subject: [PATCH 3/8] gzwrite: reject writes past the file-position limit
 
 
 diff --git a/gzwrite.c b/gzwrite.c
@@ -194,7 +194,7 @@ index 32560fe..642a73a 100644
 From ff8cd63850c6eb9c0fed3f89aea72437d3f1201b Mon Sep 17 00:00:00 2001
 From: Zheng Yu <dataisland@outlook.com>
 Date: Mon, 30 Nov 2026 23:17:03 -0500
-Subject: [PATCH 4/6] gzoffset64: reject negative seek results
+Subject: [PATCH 4/8] gzoffset64: reject negative seek results
 
 
 diff --git a/gzlib.c b/gzlib.c
@@ -214,7 +214,7 @@ index 0422003..66a3f3c 100644
 From 83d9e0cf11aff6f0d44a0b5059166af840f7de52 Mon Sep 17 00:00:00 2001
 From: Zheng Yu <dataisland@outlook.com>
 Date: Mon, 30 Nov 2026 23:17:03 -0500
-Subject: [PATCH 5/6] deflateBound: use a conservative bound for fixed codes
+Subject: [PATCH 5/8] deflateBound: use a conservative bound for fixed codes
 
 
 diff --git a/deflate.c b/deflate.c
@@ -258,7 +258,7 @@ index 35bd0e8..20e3949 100644
 From 7ef77168a89364b5688fe52c384da22827f5b1bf Mon Sep 17 00:00:00 2001
 From: Zheng Yu <dataisland@outlook.com>
 Date: Mon, 30 Nov 2026 23:17:03 -0500
-Subject: [PATCH 6/6] deflateBound: count the encoded gzip extra-field length
+Subject: [PATCH 6/8] deflateBound: count the encoded gzip extra-field length
 
 
 diff --git a/deflate.c b/deflate.c
@@ -276,3 +276,69 @@ index 20e3949..0f3e097 100644
              str = s->gzhead->name;
              if (str != Z_NULL)
                  do {
+
+From a45d0d7f2dd25d091e00c0c2af26e00005c3d72c Mon Sep 17 00:00:00 2001
+From: Zheng Yu <dataisland@outlook.com>
+Date: Mon, 30 Nov 2026 23:17:05 -0500
+Subject: [PATCH 7/8] inflate: bound gzip extra-field copies for shared headers
+
+
+diff --git a/inflate.c b/inflate.c
+index 787810e..474195d 100644
+--- a/inflate.c
++++ b/inflate.c
+@@ -621,10 +621,11 @@ int ZEXPORT inflate(z_streamp strm, int flush) {
+                 if (copy) {
+                     if (state->head != Z_NULL &&
+                         state->head->extra != Z_NULL &&
++                        state->length <= state->head->extra_len &&
+                         (len = state->head->extra_len - state->length) <
+                             state->head->extra_max) {
+                         zmemcpy(state->head->extra + len, next,
+-                                len + copy > state->head->extra_max ?
++                                copy > state->head->extra_max - len ?
+                                 state->head->extra_max - len : copy);
+                     }
+                     if ((state->flags & 0x0200) && (state->wrap & 4))
+
+From cba131f3aa2f3fbbcef55e4b3f06406d3ec7a7b1 Mon Sep 17 00:00:00 2001
+From: Zheng Yu <dataisland@outlook.com>
+Date: Mon, 30 Nov 2026 23:31:24 -0500
+Subject: [PATCH 8/8] inflate: keep the gzip extra-field length in each stream
+
+Save XLEN before consuming the extra field. An inflateCopy stream has its own decoder state, although both streams can write to the same caller-supplied gz_header. Use the saved length for placement and leave extra_len as an output. The was field is reassigned before its later use for a deflate match.
+
+diff --git a/inflate.c b/inflate.c
+index 474195d..d4c5df2 100644
+--- a/inflate.c
++++ b/inflate.c
+@@ -604,6 +604,7 @@ int ZEXPORT inflate(z_streamp strm, int flush) {
+             if (state->flags & 0x0400) {
+                 NEEDBITS(16);
+                 state->length = (unsigned)(hold);
++                state->was = state->length;
+                 if (state->head != Z_NULL)
+                     state->head->extra_len = (unsigned)hold;
+                 if ((state->flags & 0x0200) && (state->wrap & 4))
+@@ -621,8 +622,8 @@ int ZEXPORT inflate(z_streamp strm, int flush) {
+                 if (copy) {
+                     if (state->head != Z_NULL &&
+                         state->head->extra != Z_NULL &&
+-                        state->length <= state->head->extra_len &&
+-                        (len = state->head->extra_len - state->length) <
++                        state->length <= state->was &&
++                        (len = state->was - state->length) <
+                             state->head->extra_max) {
+                         zmemcpy(state->head->extra + len, next,
+                                 copy > state->head->extra_max - len ?
+diff --git a/inflate.h b/inflate.h
+index e7dfc8e..a7650ef 100644
+--- a/inflate.h
++++ b/inflate.h
+@@ -124,5 +124,5 @@ struct inflate_state {
+     code codes[ENOUGH];         /* space for code tables */
+     int sane;                   /* if false, allow invalid distance too far */
+     int back;                   /* bits back of last unprocessed length/lit */
+-    unsigned was;               /* initial length of match */
++    unsigned was;               /* initial length of match or gzip extra field */
+ };

@@ -177,23 +177,16 @@ theorem hd_chain_name : HdChain ctx strict (hdAnnName ctx strict) 16186 := by
     (fun rv' sf' sv' s' h' hm' _ => hd_add_case (hd_chain_comment hbud n kp _ _ _ s' hK h' hm'))
 
 include hbud in
-theorem hd_chain_extra : ∀ (n : Nat) (kp : ContPost) rv sf sv s, IfCaseK ctx n kp →
-    HdrState ctx n rv sf sv s → sf.mode.toNat = 16185 →
-    (hdrFlagX sf → ctx.head0 ≠ .null → ∃ elen,
-      readNatField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen) →
-    vcStmtListGen strict ctx.prog zlibPointerConfig (ctx.contracts strict) ctx.baseEnv (.int .i32) kp s
-      (hdAnnExtra ctx strict) := by
-  intro n kp rv sf sv s hK h hm hlen
-  exact vc_extra_case_full (hd_hdrContracts hbud) hd_memcpyC hbud (fun lbl => by rfl) h hm hK hlen
+theorem hd_chain_extra : HdChain ctx strict (hdAnnExtra ctx strict) 16185 := by
+  intro n kp rv sf sv s hK h hm
+  exact vc_extra_case_full (hd_hdrContracts hbud) hd_memcpyC hbud (fun lbl => by rfl) h hm hK
     (fun rv' sf' s' h' hm' _ => hd_add_case (hd_chain_name hbud n kp _ _ _ s' hK h' hm'))
 
 include hbud in
 theorem hd_chain_exlen : HdChain ctx strict (hdAnnExlen ctx strict) 16184 := by
   intro n kp rv sf sv s hK h hm
   exact vc_exlen_case_full (hd_hdrContracts hbud) (fun lbl => by rfl) h hm hK
-    (fun rv' sf' s' h' hm' hel => hd_add_case (hd_chain_extra hbud n kp _ _ _ s' hK h' hm'
-      (fun hx hnn => ⟨_, hel hx hnn, Nat.le_refl _⟩)))
+    (fun rv' sf' s' h' hm' _ => hd_add_case (hd_chain_extra hbud n kp _ _ _ s' hK h' hm'))
 
 include hbud in
 theorem hd_chain_os : HdChain ctx strict (hdAnnOs ctx strict) 16183 := by
@@ -330,36 +323,11 @@ theorem hd_hdrFlagX_iff {sf : IfFields} (hx : hdrFlagX sf) : (sf.flags &&& 0x400
   rw [e1, e2] at hx
   exact hx
 
-/-- The EXTRA entry fact from the shared invariant at a loop head (the public contract's
-EXTRA-state clause in `IfHead.headC`). -/
-theorem hd_extra_hlen {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState}
-    (hh : IfHead ctx rv sf sv s) (hm : sf.mode.toNat = 16185) :
-    hdrFlagX sf → ctx.head0 ≠ .null → ∃ elen,
-      readNatField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen := by
-  intro hx hnn
-  rcases hh.headC with h0 | ⟨hr, _, _, _, hX⟩
-  · exact absurd h0 hnn
-  obtain ⟨elen, hel⟩ := hr.2.2.1
-  have hmd : readNatField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "mode" = some 16185 := by
-    rw [hh.core.state_at.readNat_mode_b, hm]
-  have hfl : readField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "flags" =
-      some (.int .i32 sf.flags) :=
-    (readField?_state_eq (ctx := ctx) (fd := ⟨"flags", 28, .int .i32, 4, 4⟩)).trans hh.core.state_at.rd_flags
-  have hln : readNatField? ctx.prog.tags s.mem (.ptr ctx.iw.stBid 0) "inflate_state" "length" =
-      some sf.length.toNat := by
-    unfold readNatField?
-    rw [show (Val.ptr ctx.iw.stBid 0) = ctx.st from rfl,
-      (readField?_state_eq (ctx := ctx) (fd := ⟨"length", 108, .int .u32, 4, 4⟩)).trans
-        hh.core.state_at.rd_length]
-    rfl
-  exact ⟨elen, hel, (hX sf.flags _ _ hmd hfl (hd_hdrFlagX_iff hx) hln hel).1⟩
-
 include hbud in
 theorem hda_extra : IfArmOK ctx strict (ifSwitchList.drop 42) 16185 := by
   intro n kp rv sf sv s hK _ hh hm hn
   exact ⟨_, hd_erase_extra, hd_chain_extra hbud _ kp rv sf sv s (hd_caseK hK hn)
-    (HdrState.of_loop hh rfl (by omega) (by omega)) hm (hd_extra_hlen hh hm)⟩
+    (HdrState.of_loop hh rfl (by omega) (by omega)) hm⟩
 
 def hdAnnDict (ctx : IfCtx) (strict : Bool) : List AnnStmt :=
   dictTail ++ (.caseStmt 16191 .nop :: ifTypeAnn ctx strict)
