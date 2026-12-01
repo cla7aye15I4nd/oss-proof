@@ -6,16 +6,21 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 
 | Library | Status |
 | --- | --- |
+| [Brotli](lean/projects/Brotli.lean) | Partially translated (seven files across the common library, decoder and encoder). The [proof](lean/projects/Brotli/Safety.lean) covers both default allocator callbacks, the default decoder initialization check, and the literal-context indices in the embedded table. |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
 | [libpsl](lean/projects/Libpsl.lean) | **Translated.** Both archive members (62 library functions) match the pinned x86-64 Linux `-Druntime=no` build under Clang and CompCert. The [lookup-unit theorem](lean/projects/Libpsl/Proof/LookupFile.lean) covers its two entry points. The whole-library theorem is open. |
+| [GNU libunistring](lean/projects/Libunistring.lean) | Partially translated (`u32-check.c`, byte-identical against its configured Linux x86-64 archive member). The [proof](lean/projects/Libunistring/Safety.lean) covers memory safety, termination and UTF-32 validation correctness for `u32_check`. |
 | [nghttp3](lean/projects/Nghttp3.lean) | [Version query proved](lean/projects/Nghttp3/Safety.lean), 1 of 32 static-library source files in the scalar v1.19.0 build. |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
+| [zstd](lean/projects/Zstd.lean) | Partially translated (four common files). The [proof](lean/projects/Zstd/Safety.lean) covers the version number, version string, deterministic-build query and `ZSTD_isError`. |
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 
 ## Check it yourself
 
-You need Git, Make, Clang and [elan](https://github.com/leanprover/elan). The nghttp3 object comparison also uses CMake.
+You need Git, Make, Clang, CMake, Python 3.11 or later and [elan](https://github.com/leanprover/elan).
+The libpsl fidelity check uses Meson and Ninja. The GNU libunistring fidelity check uses the pinned x86-64 Ubuntu 24.04 Clang 18 build with
+Autoconf, Automake, gperf, Libtool and Texinfo.
 
 ```sh
 git clone https://github.com/cla7aye15I4nd/oss-proof && cd oss-proof
@@ -30,6 +35,19 @@ make build && make check && make binary-equal
 | `make binary-equal` | The C printed from the Lean sources compiles to the same bytes as the original library. |
 
 Each part can be built and checked alone: `make framework`, or any command above with `P=Example` (a few minutes) or `P=Zlib`.
+
+The [roadmap](docs/ROADMAP.md#3-the-libraries) lists the 15 libraries in scope. Each has an immutable
+commit in `lakefile.toml`. For every library whose full static library is still unproved,
+CI checks that commit against the **upstream default branch** on pull requests, on pushes to
+`main`, and daily. Run `python3 scripts/upstream_diff.py --report build/upstream-diff` with
+a new or empty report directory to see the same comparison locally. A stale pin fails the
+check and the report lists all changed paths and includes the diff for registered translation
+units. A failed remote lookup also fails the check. The verified zlib baseline keeps its
+audited revision and patch.
+
+[Batch translation](docs/TRANSLATION.md) runs the translator over the members of a configured
+static archive. It records generated Lean, elaboration, function-body coverage and byte
+comparisons per member. Both the experimental frontend and the local proof DSL have a report.
 
 ## Where things are
 
@@ -54,4 +72,4 @@ To know what was proved about a library, read its `Code/`, `Contract.lean` and `
 
 ## License
 
-Each library's own license applies to its translated sources and its patch ([zlib](patches/ZLIB-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [nghttp3](patches/NGHTTP3-LICENSE)).
+Each library's own license applies to its translated sources and its patch ([Brotli](patches/BROTLI-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [GNU libunistring](patches/LIBUNISTRING-LICENSE) and [GPL](patches/LIBUNISTRING-GPL-LICENSE), [nghttp3](patches/NGHTTP3-LICENSE), [zlib](patches/ZLIB-LICENSE), [zstd](patches/ZSTD-LICENSE)).

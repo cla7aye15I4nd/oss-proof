@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Example, Libpsl, Nghttp3, Zlib]
+        project: [Brotli, Example, Libpsl, Libunistring, Nghttp3, Zlib, Zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Example, Libpsl, Nghttp3, Zlib]
+        project: [Brotli, Example, Libpsl, Libunistring, Nghttp3, Zlib, Zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -111,6 +111,11 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y elan clang-18 llvm-18
           elan toolchain install "$(cat lean-toolchain)"
+      - name: Install libunistring build dependencies
+        if: matrix.project == 'Libunistring'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y autoconf automake gperf libtool texinfo
       - name: Start from the framework build
         uses: actions/cache/restore@v4
         with:
@@ -120,11 +125,15 @@ jobs:
         if: matrix.project == 'Libpsl'
         run: sudo apt-get install -y meson ninja-build pkg-config
       - name: Compare the project's objects with its upstream's
-        if: matrix.project == 'Example'
-        run: make binary-equal P=${{ matrix.project }}
-      - name: Compare the nghttp3 objects with upstream under pinned Clang
-        if: matrix.project == 'Nghttp3'
+        if: matrix.project != 'Zlib' && matrix.project != 'Libpsl'
         run: make binary-equal P=${{ matrix.project }} MODE=pinned
+      - name: Retain full archive member inventory
+        if: always() && (matrix.project == 'Brotli' || matrix.project == 'Zstd')
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-coverage-${{ matrix.project }}
+          path: build/*/coverage.tsv
+          if-no-files-found: warn
       - name: libpsl, emit C units and ABI assertions
         if: matrix.project == 'Libpsl'
         run: |
