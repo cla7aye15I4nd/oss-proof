@@ -1,4 +1,5 @@
 import Zlib.Proof.Core.Litmus
+import Zlib.Proof.Core.InitRangeFrame
 import Zlib.Proof.Clients.MiniZipFlush
 import Zlib.Proof.Clients.MiniZipReader
 import Zlib.Proof.Clients.Contrib
