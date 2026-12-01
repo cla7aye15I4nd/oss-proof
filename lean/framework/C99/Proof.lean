@@ -1,5 +1,7 @@
+import C99.Proof.GlobalBindings
 import C99.Proof.Mem
 import C99.Proof.WP
+import C99.Proof.Threads
 
 /-!
 # Lemmas about the C Semantics (`C99.Proof`)

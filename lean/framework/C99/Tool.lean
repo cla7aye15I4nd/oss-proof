@@ -198,7 +198,7 @@ def checkApi {View : Type} (prog : Prog) (tus : List TU) (contracts : List (FnCo
 /-- The framework files every proof trusts, relative to the framework source directory. -/
 def modelFiles : List String :=
   ["Machine/Int.lean", "Machine/Mem.lean", "Machine/Libc.lean", "Machine.lean",
-   "C99/BitField.lean", "C99/AST.lean", "C99/Semantics.lean", "C99/EmitC.lean", "C99.lean"]
+   "C99/BitField.lean", "C99/AST.lean", "C99/Semantics.lean", "C99/Threads.lean", "C99/EmitC.lean", "C99.lean"]
 /-- The contract record and the shared contract vocabulary. -/
 def vocabularyFiles : List String := ["C99/Contract.lean", "C99/Spec.lean"]
 def maxModelLoc : Nat := 3000
