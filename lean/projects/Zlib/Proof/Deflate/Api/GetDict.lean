@@ -505,11 +505,12 @@ theorem deflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         · rcases hdw_d with rfl | ⟨hdisj_d, hne_ds, hwr_d⟩
           · exact Or.inl rfl
           · right
-            have hmin := Nat.min_eq_left (Nat.le_trans
-              (Nat.min_le_left wsize _ : DeflateDictionaryLength prog.tags m (.ptr dw.stBid 0) wsize ≤ wsize) hws_bd.2)
             have hst_eq := hdw.1.2.2.1
             dsimp only [DictWritable] at hwr_d
-            simp only [↓reduceIte, hst_eq, Option.getD_some, r_ws, hmin] at hwr_d
+            simp only [↓reduceIte, hst_eq, Option.getD_some, r_ws] at hwr_d
+            have hlen : DeflateDictionaryLength prog.tags m (.ptr dw.stBid 0) wsize ≤ 32768 :=
+              Nat.le_trans (Nat.min_le_left _ _) hws_bd.2
+            rw [Nat.min_eq_left hlen] at hwr_d
             refine ⟨hwr_d, fun db doff he => ⟨fun hm => ?_, fun heq => ?_⟩⟩
             · subst he; exact hdisj_d db rfl (hown db hm)
             · subst he heq; exact hne_ds (by simp [PtrBlock])
