@@ -3,10 +3,10 @@ import VCGen.AutoCore
 
 namespace Nghttp3.Proof
 
-open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Nghttp3.Spec Nghttp3.Version
+open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Nghttp3.Spec Nghttp3.Version Nghttp3.Debug
 
 private def answer (n : BitVec IntKind.i32.bits) : Val :=
-  if n.toInt > 0x011300 then .null else .ptr 1 0
+  if n.toInt > 0x01135a then .null else .ptr 1 0
 
 private theorem body (prog : Prog) (n : BitVec IntKind.i32.bits)
     (lookup : (prog.fnStatics "nghttp3_version" ++ prog.globalEnv).lookup "version" = some (1, versionTy)) :
@@ -24,55 +24,106 @@ private theorem body (prog : Prog) (n : BitVec IntKind.i32.bits)
   vc_unfold
   vc_unfold
   rw [lookup]
-  rw [show (BitVec.ofInt IntKind.i32.bits 70400).toInt = (70400 : Int) from rfl]
-  by_cases h : n.toInt > 70400 <;> simp_all [answer, IntKind.bits]
+  rw [show (BitVec.ofInt IntKind.i32.bits 70490).toInt = (70490 : Int) from rfl]
+  by_cases h : n.toInt > 70490 <;> simp_all [answer, IntKind.bits]
+
+private theorem debug_body (prog : Prog) (arg : Val) :
+    vcFn prog strict (SpecEnv.empty prog strict Libc.ExtStep) debugTU_fn_nghttp3_set_debug_vprintf_callback
+      (annotateCStmt {} debugTU_fn_nghttp3_set_debug_vprintf_callback.body)
+      (fun _ _ args => args = [arg])
+      (fun m _ _ rv m' _ => rv = .void ∧ ∀ b, m'.blocks b = m.blocks b) := by
+  intro m os args typed _ hargs
+  subst args
+  have harg := typed _ (List.Mem.head (as := []))
+  change arg = .null ∨ ∃ sym, arg = .fnPtr sym at harg
+  have definedArg : arg ≠ .undef := by
+    rcases harg with h | ⟨sym, h⟩ <;> subst arg <;> intro h <;> cases h
+  dsimp only [debugTU_fn_nghttp3_set_debug_vprintf_callback, annotateCStmt, annotateCStmtAux,
+    annotateCStmtListAux, fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons, List.take_zero,
+    List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+  vc_unfold
+  vc_unfold
+  vc_unfold
+  exact ⟨definedArg, fun _ => rfl⟩
 
 theorem safety : Goal.safety := by
   refine ⟨init_exists, ?_⟩
-  intro gb sb str eb prog env m0 os0 hi c hc m kept os n
-  have contracts : Nghttp3.allContracts = [nghttp3_version_contract] := rfl
-  rw [contracts, List.mem_singleton] at hc
-  subst c
-  obtain ⟨hf, hp, lookup, info⟩ := init_facts hi
-  have hc : ∃ s, callState prog env m os "nghttp3_version" [.int .i32 n] = some s := by
-    unfold callState
-    rw [hp]
-    exact ⟨_, rfl⟩
-  obtain ⟨s, hcall⟩ := hc
-  refine ⟨s, hcall, ?_⟩
-  have wp := WPTerm.callState_of_vcFn (fn := versionTU_fn_nghttp3_version) hf hp rfl
-    (erase_annotateCStmt {} _) (fun p h => by
-      change p ∈ [⟨"least_version", .int .i32⟩] at h
-      rw [List.mem_singleton] at h
-      subst p
-      rfl)
-    (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => by
-      rw [h.1]
-      unfold answer
+  intro gb sb str eb prog env m0 os0 hi c hc m kept os args hlen hty hpre
+  have contracts : Nghttp3.allContracts = [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] := rfl
+  rw [contracts] at hc
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+  rcases hc with rfl | rfl
+  · obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
+    obtain ⟨n, rfl⟩ := hty (.int .i32) arg (List.Mem.head (as := []))
+    obtain ⟨hf, hp, lookup, info⟩ := init_facts hi
+    have hc : ∃ s, callState prog env m os "nghttp3_version" [.int .i32 n] = some s := by
+      unfold callState
+      rw [hp]
+      exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hc
+    refine ⟨s, hcall, ?_⟩
+    have wp := WPTerm.callState_of_vcFn (fn := versionTU_fn_nghttp3_version) hf hp rfl
+      (erase_annotateCStmt {} _) (fun p h => by
+        change p ∈ [⟨"least_version", .int .i32⟩] at h
+        rw [List.mem_singleton] at h
+        subst p
+        rfl)
+      (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => by
+        rw [h.1]
+        unfold answer
+        split
+        · exact Or.inl rfl
+        · exact Or.inr ⟨_, _, rfl⟩⟩)
+      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
+      (body prog n lookup) (by rfl) (fun pv h => by
+        change pv ∈ [(⟨"least_version", .int .i32⟩, .int .i32 n)] at h
+        rw [List.mem_singleton] at h
+        subst pv
+        exact ⟨n, rfl⟩) rfl hcall
+    refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
+    intro rv m' os' hr
+    obtain ⟨rfl, unchanged⟩ := wp.post hr
+    have kept' : GlobalsKept os0.errnoBlk m0 m' :=
+      fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)
+    refine ⟨fun _ => ?_, ?_, ?_, FramePreserved.of_unchanged (fun b _ => unchanged b), kept'⟩
+    · unfold answer
       split
       · exact Or.inl rfl
-      · exact Or.inr ⟨_, _, rfl⟩⟩)
-    (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
-    (body prog n lookup) (by rfl) (fun pv h => by
-      change pv ∈ [(⟨"least_version", .int .i32⟩, .int .i32 n)] at h
-      rw [List.mem_singleton] at h
-      subst pv
-      exact ⟨n, rfl⟩) rfl hcall
-  refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
-  intro rv m' os' hr
-  obtain ⟨rfl, unchanged⟩ := wp.post hr
-  have kept' : GlobalsKept os0.errnoBlk m0 m' :=
-    fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)
-  refine ⟨?_, ?_, FramePreserved.of_unchanged (fun b _ => unchanged b), kept'⟩
-  · unfold answer
-    split
-    · exact Or.inl rfl
-    · exact Or.inr ⟨1, versionTy, lookup, rfl⟩
-  change VersionResult prog.tags m' (Int32.ofBitVec n) (answer n)
-  unfold VersionResult answer
-  change (if n.toInt > 70400 then _ else _)
-  split <;> rename_i h
-  · simp
-  · simpa [h] using info m' kept'
+      · exact Or.inr ⟨1, versionTy, lookup, rfl⟩
+    · unfold answer
+      split
+      · exact Or.inl rfl
+      · exact Or.inr ⟨_, _, rfl⟩
+    change VersionResult prog.tags m' (Int32.ofBitVec n) (answer n)
+    unfold VersionResult answer
+    change (if n.toInt > 70490 then _ else _)
+    split <;> rename_i h
+    · simp
+    · simpa [h] using info m' kept'
+
+  · obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)
+    obtain ⟨hf, hp⟩ := debug_link hi
+    let fn := debugTU_fn_nghttp3_set_debug_vprintf_callback
+    have ht := hty _ _ (List.Mem.head (as := []))
+    have hcall : ∃ s, callState prog env m os "nghttp3_set_debug_vprintf_callback" [arg] = some s := by
+      unfold callState
+      rw [hp]
+      exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have wp := WPTerm.callState_of_vcFn (fn := fn) hf hp rfl (erase_annotateCStmt {} _)
+      (fun p h => by rw [show fn.params = [_] from rfl, List.mem_singleton] at h; subst p; rfl)
+      (Or.inl ⟨rfl, fun _ _ _ _ _ _ h => h.1⟩)
+      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
+      (debug_body prog _) (by rfl)
+      (fun pv h => by rw [show fn.params.zip _ = [_] from rfl, List.mem_singleton] at h; subst pv; exact ht)
+      rfl hcall
+    refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
+    intro rv m' os' hr
+    obtain ⟨rfl, unchanged⟩ := wp.post hr
+    have distinct : nghttp3_set_debug_vprintf_callback_contract.fnName ≠ "nghttp3_version" := by decide
+    refine ⟨fun h => (distinct h).elim, rfl, ?_, FramePreserved.of_unchanged (fun b _ => unchanged b),
+      fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
+    exact hpre
 
 end Nghttp3.Proof

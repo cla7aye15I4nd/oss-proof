@@ -202,16 +202,61 @@ EOF
   [ "$total" -gt 0 ] && [ "$equal" = "$total" ]
 }
 
+# Materialize the pinned library and the exact sfparse tree named by its gitlink.
+nghttp3_source() {
+  dest=$1
+  tree=$(fetch_upstream nghttp3)
+  git -C "$tree" submodule update --init --depth 1 -- lib/sfparse
+  mkdir -p "$dest/lib/sfparse"
+  (cd "$tree" && tar --exclude=.git --exclude=./lib/sfparse -cf - .) | (cd "$dest" && tar -xf -)
+  sfparse=$(git -C "$tree" rev-parse HEAD:lib/sfparse)
+  git -C "$tree/lib/sfparse" archive "$sfparse" | (cd "$dest/lib/sfparse" && tar -xf -)
+}
+
+# Experimental full translation with the pinned C-to-Lean front end and its matching printer.
+# Run in the audited Linux environment. Keeps each generated model and compiler diagnostic.
+run_translation_nghttp3() {
+  cc_cmd=${CC:-clang-18}
+  [ "$(uname -s)" = Linux ] && [ "$($cc_cmd --version | head -n 1)" = "$(pin clang-version)" ] || {
+    echo "Expected $(pin clang-version) on Linux" >&2; return 1
+  }
+  mkdir -p "$BUILD"
+  work=$(mktemp -d "$BUILD/nghttp3-translation-XXXXXX")
+  nghttp3_source "$work/src"
+  revision=$(pin c2lean)
+  tools_url=$(pin c2lean-url)
+  if git -C "$ROOT" cat-file -e "$revision^{commit}" 2>/dev/null; then tools_url=$ROOT; fi
+  git -C "$work" init -q frontend
+  git -C "$work/frontend" fetch -q --depth 1 "$tools_url" "$revision"
+  git -C "$work/frontend" -c advice.detachedHead=false checkout -q --detach "$revision"
+  git -C "$work/frontend" apply "$ROOT/$(pin c2lean-patch)"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_C_FLAGS="--target=$(pin clang-target) \"-ffile-prefix-map=$work/src=/src\"" \
+    -DCMAKE_BUILD_TYPE=Release -DENABLE_LIB_ONLY=ON -DENABLE_STATIC_LIB=ON \
+    -DENABLE_SHARED_LIB=OFF -DBUILD_TESTING=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+  cmake --build "$work/cmake" --parallel "${JOBS:-3}"
+  PATH="$HOME/.elan/bin:$PATH"; export PATH
+  python3 "$SCRIPT_DIR/nghttp3_translation.py" generate "$work/src" "$work/cmake" "$work/frontend" "$work/result"
+  python3 "$SCRIPT_DIR/nghttp3_translation.py" emit "$work/frontend" "$work/result"
+  python3 "$SCRIPT_DIR/nghttp3_translation.py" compare "$work/src" "$work/cmake" "$work/result"
+  echo "Full translation and byte-comparison report: $work/result"
+}
+
 # Compare the covered objects in the upstream static-library build. Both compilations use
 # the same generated headers, CMake target, compiler flags, and source and output paths.
 run_binary_nghttp3() {
   cc_cmd=${CC:-$(default_clang)}
-  case "${1:-}" in
-    ""|--pinned) ;;
-    *) echo "Unsupported nghttp3 fidelity mode: $1" >&2; exit 2 ;;
-  esac
+  full=0
+  pinned=0
+  for opt in "$@"; do
+    case "$opt" in
+      --pinned) pinned=1 ;;
+      --full) full=1 ;;
+      *) echo "Unsupported nghttp3 fidelity mode: $opt" >&2; exit 2 ;;
+    esac
+  done
   target_flags=
-  if [ "${1:-}" = "--pinned" ]; then
+  if [ "$pinned" = 1 ]; then
     target_flags="--target=$(pin clang-target)"
     version=$($cc_cmd --version | head -n 1)
     [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
@@ -219,22 +264,32 @@ run_binary_nghttp3() {
       exit 1
     }
   fi
-  tree=$(fetch_upstream nghttp3)
-  git -C "$tree" submodule update --init --depth 1 -- lib/sfparse
+  mkdir -p "$BUILD"
   work=$(mktemp -d "$BUILD/nghttp3-XXXXXX")
-  mkdir -p "$work/src" "$work/reference"
-  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  mkdir -p "$work/reference"
+  nghttp3_source "$work/src"
   run_lean_exe nghttp3 emit "$work/lean"
   run_lean_exe nghttp3 emit-abi-check "$work/abi"
+  export ZERO_AR_DATE=1
   CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \
     -DENABLE_SHARED_LIB=OFF -DENABLE_STATIC_LIB=ON -DBUILD_TESTING=OFF
   $cc_cmd $target_flags -std=c11 -DNGHTTP3_STATICLIB -I"$work/src/lib/includes" \
     -I"$work/cmake/lib/includes" -fsyntax-only "$work/abi/layout.c"
 
+  $cc_cmd $target_flags -std=c11 -DNGHTTP3_STATICLIB -I"$work/lean/lib/includes" \
+    -fsyntax-only "$work/abi/layout.c"
   files=$(toml_list upstream.nghttp3 files)
   [ -n "$files" ] || { echo "No nghttp3 translation units selected" >&2; exit 1; }
   cmake --build "$work/cmake" --target nghttp3_static
+  archive="$work/cmake/lib/libnghttp3.a"
+  cp "$archive" "$work/reference/libnghttp3.a"
+  printf '%s\n' "$files" > "$work/selected.txt"
+  scope_status=0
+  set -- "$work/src" "$work/cmake" "$archive" "$work/lean" "$work/selected.txt" "$work"
+  if [ "$full" = 1 ]; then set -- "$@" --full; fi
+  python3 "$SCRIPT_DIR/nghttp3_coverage.py" "$@" || scope_status=$?
+  run_lean_exe nghttp3 check-surface "$work/public.txt" "$work/exports.txt" || scope_status=1
   count=0
   while IFS= read -r file; do
     obj="lib/CMakeFiles/nghttp3_static.dir/${file#lib/}.o"
@@ -251,7 +306,12 @@ EOF
   done <<EOF
 $files
 EOF
-  echo "[nghttp3] $count/$count covered static-library objects byte-identical"
+  echo "[nghttp3] $count covered static-library objects byte-identical"
+  [ "$scope_status" = 0 ] || return 1
+  if [ "$full" = 1 ]; then
+    cmp "$work/reference/libnghttp3.a" "$archive"
+    echo "[nghttp3] complete static archive byte-identical"
+  fi
 }
 
 run_binary() {
@@ -524,8 +584,9 @@ run_external() {
 }
 
 case "${1:-}" in
+  translate-nghttp3) shift; run_translation_nghttp3 "$@" ;;
   reference) shift; run_reference "$@" ;;
   binary) shift; run_binary "$@" ;;
   external) shift; run_external "$@" ;;
-  *) echo "usage: $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
+  *) echo "usage: $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 translate-nghttp3 | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
 esac

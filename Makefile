@@ -49,3 +49,13 @@ binary-Zlib: binary_mode = $(MODE)
 binary-Nghttp3: binary_mode = $(filter pinned,$(MODE))
 binary-%:
 	scripts/verify.sh binary --project $(call tool,$*) $(addprefix --,$(binary_mode))
+
+# Full scalar nghttp3 coverage, including every public contract and every archive member.
+.PHONY: check-full-Nghttp3
+check-full-Nghttp3: check-Nghttp3 external-Nghttp3
+	scripts/verify.sh binary --project nghttp3 --full $(addprefix --,$(filter pinned,$(MODE)))
+
+# Full C-to-Lean translation and archive comparison with the pinned experimental front end.
+.PHONY: translate-Nghttp3
+translate-Nghttp3:
+	scripts/verify.sh translate-nghttp3

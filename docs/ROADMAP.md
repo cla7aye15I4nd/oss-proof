@@ -48,9 +48,9 @@ zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_
 | 6 | **Fixes for strict C17 in a library's patch.** libpsl's file forms pointers past its buffer before checking them; the strict statement cannot be proved until a one-line fix per site is in the project's patch. | libpsl | patch written, in review with the proof |
 | 7 | **Proof status on functions**: a registry of which function is proved by which theorem, internal functions included, outside the engines. | libpsl (2 public, 8 internal) | not started |
 | 8 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component": the statement template for any library, and what lets one library's theorem be used by the next. | the example, with a small object that has state across calls | not started |
-| 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs; when an upstream moves it says which function bodies changed. | regenerate libpsl's file and compare with the hand translation | not started |
+| 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs; when an upstream moves it says which function bodies changed. | regenerate libpsl's file and compare with the hand translation | [nghttp3's scalar translation and binary replay](NGHTTP3.md) work with a pinned front end; preserving hand-written contracts across regeneration remains open |
 | 10 | **x86-64 assembly** as a second language on `Machine`, next to `C99`. | needs a project with assembly | not planned yet |
-| 11 | **Covering more of C.** The model gives a meaning only to the C that the proved files use. A file that uses `_Bool`, bit-fields, `offsetof`, alignment attributes or tentative definitions cannot be translated until the model covers them. This adds constructs; it does not change the meaning of anything already modelled, and nothing proved today depends on it. | the first file that uses one of them | not needed by any file in progress |
+| 11 | **Covering more of C.** The model gives a meaning only to the C that the proved files use. A file that uses `_Bool`, bit-fields, `offsetof`, alignment attributes or tentative definitions cannot be translated until the model covers them. This adds constructs; it does not change the meaning of anything already modelled, and nothing proved today depends on it. | the first file that uses one of them | [needed for nghttp3](NGHTTP3.md) |
 
 One rule of the model is settled: a right shift of a negative signed value is an arithmetic shift (implementation-defined in C17, defined by Clang and GCC; `deflatePrime` needs it).
 
@@ -69,7 +69,7 @@ A library is proved file by file. A file is done when it is translated, its obje
 | libpsl | public suffix list | 1 file translated, proof in progress | `src/lookup_string_in_fixed_set.c` | a strict-C17 fix (feature 6) |
 | libssh2 | SCP, SFTP | not started | `src/version.c` | to be checked |
 | nghttp2 | HTTP/2 | not started | `lib/nghttp2_version.c` | to be checked |
-| nghttp3 | HTTP/3 | `lib/nghttp3_version.c` proved (1/32 static-library files, scalar v1.19.0) | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
+| nghttp3 | HTTP/3 | [32/32 static-library objects reproduced, 2/92 public functions proved](NGHTTP3.md), scalar build of upstream `27268d13` | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
 | ngtcp2 | QUIC | not started | `lib/ngtcp2_version.c` | to be checked |
 | OpenLDAP | LDAP | not started | `libraries/libldap/threads.c` | to be checked |
 | OpenSSL | TLS and cryptography, C and assembly | not started | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |

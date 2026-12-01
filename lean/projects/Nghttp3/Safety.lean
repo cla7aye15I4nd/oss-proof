@@ -12,20 +12,25 @@ its string belong to the library and retain their contents. -/
 def GlobalsKept (errno : BlockId) (m0 m : Mem) : Prop :=
   ∀ b blk, m0.blocks b = some blk → b ≠ errno → blk.kind = .global → m.blocks b = some blk
 
-/-- The initialized version query accepts every C int. Its contract and empty frame hold for
-any client memory retaining the globals. Calling the function also preserves those globals. -/
+/-- Every typed call satisfying its public contract starts, preserves the library globals
+and the client frame, and terminates safely. A successful version query returns the
+address of the initialized static object. -/
 def Goal.safety : Prop :=
   (∃ gb sb str eb, (initProg Nghttp3.allFiles gb sb str eb).isSome) ∧
   ∀ gb sb str eb prog env m0 os0,
     initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0) →
-    ∀ c ∈ Nghttp3.allContracts, ∀ m, GlobalsKept os0.errnoBlk m0 m → ∀ os (n : BitVec IntKind.i32.bits),
-      ∃ s, callState prog env m os c.fnName [.int .i32 n] = some s ∧
+    ∀ c ∈ Nghttp3.allContracts, ∀ m, GlobalsKept os0.errnoBlk m0 m → ∀ os args,
+      args.length = c.paramTys.length →
+      (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v) →
+      c.pre prog.tags (fun _ => False) () m args →
+      ∃ s, callState prog env m os c.fnName args = some s ∧
         Safe prog strict Libc.ExtStep s ∧ TerminatesSafely prog strict Libc.ExtStep s ∧
         ∀ rv m' os', Star (Step prog strict Libc.ExtStep) s (.returned rv m' os') →
-          (rv = .null ∨ ∃ b ty, (prog.fnStatics c.fnName ++ prog.globalEnv).lookup "version" =
-            some (b, ty) ∧ rv = .ptr b 0) ∧
-          c.post prog.tags (fun _ => False) () m [.int .i32 n] rv m' () ∧
-          FramePreserved m m' (c.modSet prog.tags (fun _ => False) () m [.int .i32 n]) ∧
+          (c.fnName = "nghttp3_version" → rv = .null ∨ ∃ b ty,
+            (prog.fnStatics c.fnName ++ prog.globalEnv).lookup "version" = some (b, ty) ∧
+            rv = .ptr b 0) ∧ ValHasCTy c.retTy rv ∧
+          c.post prog.tags (fun _ => False) () m args rv m' () ∧
+          FramePreserved m m' (c.modSet prog.tags (fun _ => False) () m args) ∧
           GlobalsKept os0.errnoBlk m0 m'
 
 end Nghttp3.Spec

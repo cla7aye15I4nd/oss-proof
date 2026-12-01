@@ -1,0 +1,104 @@
+diff --git a/scripts/c2lean.py b/scripts/c2lean.py
+--- a/scripts/c2lean.py
++++ b/scripts/c2lean.py
+@@ -264,7 +264,9 @@
+         emit_decls: bool = True,
+         self_contained: bool = False,
+         compiler_headers=(),
++        project_headers=None,
+     ):
++        self.project_headers = Path(project_headers).resolve() if project_headers else None
+         self.source_path = os.path.realpath(source_name)
+         self.namespace = namespace
+         self.tu_name = tu_name
+@@ -706,7 +708,7 @@
+             items = node["array_filler"][1:] if node.get("array_filler") else node.get("inner", [])
+             # Clang lists every member in order and marks the ones the source left out; those
+             # are zero. Trailing ones are dropped, the others are written out.
+-            while items and items[-1].get("kind") == "ImplicitValueInitExpr":
++            while not self.project_headers and items and items[-1].get("kind") == "ImplicitValueInitExpr":
+                 items = items[:-1]
+             rendered = []
+             for it in items:
+@@ -1504,6 +1506,8 @@
+
+         while work:
+             d = work.pop()
++            if self.project_headers and d.get("previousDecl"):
++                want(self.by_id.get(d["previousDecl"]))
+             ids, names, tags = set(), set(), set()
+             self.refs_of(d, ids, names, tags)
+             for i in ids:
+@@ -1538,6 +1542,11 @@
+                 elif d.get("kind") == "FunctionDecl":
+                     is_main = sc != "static" and not d.get("inline", False) and \
+                         any(c.get("kind") == "CompoundStmt" for c in d.get("inner", []))
++            if self.project_headers and cur_file and Path(cur_file).resolve().is_relative_to(self.project_headers):
++                if d.get("kind") == "FunctionDecl" and any(c.get("kind") == "CompoundStmt" for c in d.get("inner", [])):
++                    is_main = True
++                if d.get("kind") == "VarDecl" and (d.get("storageClass") != "extern" or d.get("init")):
++                    is_main = True
+             if "id" in d:
+                 self.by_id[d["id"]] = d
+             all_decls.append((d, cur_file, is_main))
+@@ -1928,6 +1937,8 @@
+     ap.add_argument("--compiler-header", action="append", default=[],
+                     help="use a Clang resource header for target intrinsics in the emitted C")
+     ap.add_argument("--include-local", action="append", default=[], help="Local c_include_local \"...\"")
++    ap.add_argument("--project-headers", help="Also translate every definition in headers under this source root")
++    ap.add_argument("--function-index", help="Write a JSON list of project function definitions, in source order")
+     ap.add_argument("--no-protos", action="store_true", help="Skip forward function prototypes")
+     ap.add_argument("--self-contained", action="store_true",
+                     help="Also emit the header declarations (types, prototypes, globals) the file uses")
+@@ -1990,6 +2001,7 @@
+         extra_imports=args.import_mod,
+         extra_includes=args.include + args.compiler_header,
+         compiler_headers=compiler_headers,
++        project_headers=args.project_headers,
+         local_includes=args.include_local,
+         emit_decls=not args.no_protos,
+         self_contained=args.self_contained,
+@@ -2014,6 +2026,19 @@
+         tr.atomic_ops = dict(zip(a_ids, a_names))
+     tr.asm_texts = asm_texts(ast)
+     text = tr.translate(ast)
++    if args.function_index:
++        if not tr.project_headers:
++            ap.error("--function-index needs --project-headers")
++        index = []
++        for decl, origin in declarations_with_sources(ast):
++            if not origin or decl.get("kind") != "FunctionDecl":
++                continue
++            path = Path(origin).resolve()
++            if path.is_relative_to(tr.project_headers) and any(
++                    c.get("kind") == "CompoundStmt" for c in decl.get("inner", [])):
++                index.append([str(path.relative_to(tr.project_headers)), decl["name"],
++                              decl.get("storageClass", "external"), bool(decl.get("inline"))])
++        Path(args.function_index).write_text(json.dumps(index))
+     if tr.attrs_ignored:
+         sys.stderr.write("note: attributes not carried over: " + ", ".join(sorted(tr.attrs_ignored)) + "\n")
+     if args.out:
+diff --git a/lean/framework/C99/EmitC.lean b/lean/framework/C99/EmitC.lean
+--- a/lean/framework/C99/EmitC.lean
++++ b/lean/framework/C99/EmitC.lean
+@@ -261,7 +261,8 @@
+       emitDecl n t ++ (match e? with | some e => s!" = {emitExprP 2 e}" | none => "") ++ "; "
+     "{ " ++ String.join decls ++ String.join (ss.map fun s => emitStmtE s ++ " ") ++ "}"
+   | .ifE c t e? =>
+-    s!"if ({emitExpr c}) {emitStmtE t}" ++ (match e? with | some e => s!" else {emitStmtE e}" | none => "")
++    let test := match c with | .lit .. => s!"({emitExpr c})" | _ => emitExpr c
++    s!"if ({test}) {emitStmtE t}" ++ (match e? with | some e => s!" else {emitStmtE e}" | none => "")
+   | e => emitExpr e ++ ";"
+
+ partial def emitInit (ind : Nat) (ty : CTy) : InitVal → String
+@@ -330,7 +331,9 @@
+   | .switchStmt scrut b =>
+     let bstr := match b with | .block _ => "\n" ++ emitStmt ind b | _ => "\n" ++ emitStmt (ind + 1) b
+     s!"{indentStr ind}switch ({emitExpr scrut}){bstr}"
+-  | .caseStmt v b => emitArm ind s!"case {v}:" b emitStmt
++  | .caseStmt v b =>
++    let suffix := if v > (2^63 - 1 : Int) then "ULL" else ""
++    emitArm ind s!"case {v}{suffix}:" b emitStmt
+   | .defaultStmt b => emitArm ind "default:" b emitStmt
+   | .labelStmt l b =>
+     let lblInd := if ind > 0 then ind - 1 else 0
