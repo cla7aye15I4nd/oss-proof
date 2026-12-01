@@ -6,6 +6,7 @@ import Zlib.Proof.Clients.MiniZipFlush
 import Zlib.Proof.Clients.MiniZipCallArg
 import Zlib.Proof.Clients.MiniZipReader
 import Zlib.Proof.Clients.MiniZipOffset
+import Zlib.Proof.Clients.MiniZipGlobal
 import Zlib.Proof.Clients.MiniZipUpperLinked
 import Zlib.Proof.Clients.Contrib
 import Zlib.Proof.Clients.MiniZipFree
