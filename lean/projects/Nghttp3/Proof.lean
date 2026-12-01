@@ -6,7 +6,7 @@ namespace Nghttp3.Proof
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Nghttp3.Spec Nghttp3.Version
 
 private def answer (n : BitVec IntKind.i32.bits) : Val :=
-  if n.toInt > 0x011300 then .null else .ptr 1 0
+  if n.toInt > 0x01135a then .null else .ptr 1 0
 
 private theorem body (prog : Prog) (n : BitVec IntKind.i32.bits)
     (lookup : (prog.fnStatics "nghttp3_version" ++ prog.globalEnv).lookup "version" = some (1, versionTy)) :
@@ -24,8 +24,8 @@ private theorem body (prog : Prog) (n : BitVec IntKind.i32.bits)
   vc_unfold
   vc_unfold
   rw [lookup]
-  rw [show (BitVec.ofInt IntKind.i32.bits 70400).toInt = (70400 : Int) from rfl]
-  by_cases h : n.toInt > 70400 <;> simp_all [answer, IntKind.bits]
+  rw [show (BitVec.ofInt IntKind.i32.bits 70490).toInt = (70490 : Int) from rfl]
+  by_cases h : n.toInt > 70490 <;> simp_all [answer, IntKind.bits]
 
 theorem safety : Goal.safety := by
   refine ⟨init_exists, ?_⟩
@@ -70,7 +70,7 @@ theorem safety : Goal.safety := by
     · exact Or.inr ⟨1, versionTy, lookup, rfl⟩
   change VersionResult prog.tags m' (Int32.ofBitVec n) (answer n)
   unfold VersionResult answer
-  change (if n.toInt > 70400 then _ else _)
+  change (if n.toInt > 70490 then _ else _)
   split <;> rename_i h
   · simp
   · simpa [h] using info m' kept'

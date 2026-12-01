@@ -25,13 +25,13 @@ private abbrev errnoMem (e : UInt64) (he : e.toNat % 4 = 0) :=
 private abbrev objectMem (m : Mem) (g : UInt64) (hg : g.toNat % 8 = 0) :=
   (m.alloc 16 8 .rw .global g (fun _ => .byte 0) (by decide) (by decide) hg).2
 private abbrev stringMem (m : Mem) (s : UInt64) :=
-  (m.alloc 7 1 .ro .global s (fun i => .byte (("1.19.0".toUTF8[i]?).getD 0))
+  (m.alloc 8 1 .ro .global s (fun i => .byte (("1.19.90".toUTF8[i]?).getD 0))
     (by decide) (by decide) (Nat.mod_one _)).2
 
 private def versionMem (e g s : UInt64) (he : e.toNat % 4 = 0) (hg : g.toNat % 8 = 0) : Mem := Id.run do
   let m := objectMem (errnoMem e he) g hg
   let m := (m.writeBytes 1 0 (Mem.encodeInt .i32 1)).get (by rfl)
-  let m := (m.writeBytes 1 4 (Mem.encodeInt .i32 0x011300)).get (by rfl)
+  let m := (m.writeBytes 1 4 (Mem.encodeInt .i32 0x01135a)).get (by rfl)
   let m := stringMem m s
   return (m.writeBytes 1 8 (Mem.encodePtr 2 0)).get (by rfl)
 
@@ -78,13 +78,13 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
     · rename_i hg
       let m := objectMem (errnoMem eb he) (gb 0) hg
       let m1 := (m.writeBytes 1 0 (Mem.encodeInt .i32 1)).get (by rfl)
-      let m2 := (m1.writeBytes 1 4 (Mem.encodeInt .i32 0x011300)).get (by rfl)
+      let m2 := (m1.writeBytes 1 4 (Mem.encodeInt .i32 0x01135a)).get (by rfl)
       let m3 := stringMem m2 (str 0)
       have age : writeVal m 1 0 (.int .i32) (.int .i32 1) = some m1 := by
         change ((guard (decide ((gb 0).toNat % 4 == 0)) : Option Unit) >>= _) = _
         simp [show (gb 0).toNat % 4 = 0 by omega]
         <;> rfl
-      have num : writeVal m1 1 4 (.int .i32) (.int .i32 0x011300) = some m2 := by
+      have num : writeVal m1 1 4 (.int .i32) (.int .i32 0x01135a) = some m2 := by
         change ((guard (decide (((gb 0).toNat + 4) % 4 == 0)) : Option Unit) >>= _) = _
         simp [show ((gb 0).toNat + 4) % 4 = 0 by omega]
         <;> rfl
@@ -92,7 +92,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         change ((guard (decide (((gb 0).toNat + 8) % 8 == 0)) : Option Unit) >>= _) = _
         simp [show ((gb 0).toNat + 8) % 8 = 0 by omega]
         <;> rfl
-      have lit : evalConstExpr baseProg [("errno", 0, .int .i32)] m2 str 0 (.strLit "1.19.0") =
+      have lit : evalConstExpr baseProg [("errno", 0, .int .i32)] m2 str 0 (.strLit "1.19.90") =
           some (.ptr 2 0, .ptr (.const_ (.int .i8)), m3, 1) := by
         unfold evalConstExpr
         conv =>
