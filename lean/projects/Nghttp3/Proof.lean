@@ -1,4 +1,5 @@
-import Nghttp3.Proof.Init
+import Nghttp3.Proof.Errors
+import Nghttp3.Proof.PoolAlignment
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof
@@ -49,8 +50,21 @@ private theorem debug_body (prog : Prog) (arg : Val) :
 theorem safety : Goal.safety := by
   refine ⟨init_exists, ?_⟩
   intro gb sb str eb prog env m0 os0 hi c hc m kept os args hlen hty hpre
-  have contracts : Nghttp3.allContracts = [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] := rfl
-  rw [contracts] at hc
+  have groups : c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ∨
+      c ∈ Nghttp3.Err.errTUContracts := List.mem_append.mp hc
+  rcases groups with hc | hc
+  case inr =>
+    obtain ⟨params, distinct⟩ := error_params c hc
+    obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (by simpa [params] using hlen)
+    obtain ⟨x, rfl⟩ := hty (.int .i32) arg (by rw [params]; exact List.Mem.head (as := []))
+    obtain ⟨s, hs, wp⟩ := error_calls hi c hc m os x
+    refine ⟨s, hs, wp.safe, wp.terminatesSafely, ?_⟩
+    intro rv m' os' hr
+    obtain ⟨typed, post, preserved⟩ := wp.post hr
+    refine ⟨fun eq => (distinct eq).elim, typed, post, preserved.mono (fun _ h => False.elim h), ?_⟩
+    intro b blk hb hne hk
+    have prior := kept b blk hb hne hk
+    exact (preserved.1 b (by simp [prior]) (by intro h; exact h)).trans prior
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl
   · obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)

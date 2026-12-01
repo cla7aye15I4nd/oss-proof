@@ -11,6 +11,12 @@ private def checkLayout (dir : System.FilePath) : IO UInt32 := do
     structs := [info]
     useLeanTy := false }
   let unit := { unit with includes := unit.includes ++ [
+    "_Static_assert(sizeof(uint64_t) == 8 && (uint64_t)-1 > 0, \"uint64_t width and signedness\");",
+    "_Static_assert(_Generic(&nghttp3_version, const nghttp3_info *(*)(int): 1, default: 0), \"nghttp3_version ABI\");",
+    "_Static_assert(_Generic(&nghttp3_set_debug_vprintf_callback, void (*)(nghttp3_debug_vprintf_callback): 1, default: 0), \"nghttp3_set_debug_vprintf_callback ABI\");",
+    "_Static_assert(_Generic(&nghttp3_strerror, const char *(*)(int): 1, default: 0), \"nghttp3_strerror ABI\");",
+    "_Static_assert(_Generic(&nghttp3_err_infer_quic_app_error_code, uint64_t (*)(int): 1, default: 0), \"nghttp3_err_infer_quic_app_error_code ABI\");",
+    "_Static_assert(_Generic(&nghttp3_err_is_fatal, int (*)(int): 1, default: 0), \"nghttp3_err_is_fatal ABI\");",
     "_Static_assert(_Generic((nghttp3_debug_vprintf_callback)0, void (*)(const char *, va_list): 1, default: 0), \"debug callback ABI\");"] }
   match ← C99.Tool.emitAbiChecks (C99.Sem.progOfTUs Nghttp3.allFiles).tags [unit] dir with
   | .ok _ => return 0
@@ -31,9 +37,9 @@ def project : C99.Tool.Project where
     statementModules := [`Nghttp3.Safety]
     maxStatementLoc := 100
     codeFiles := ["lean/projects/Nghttp3.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_version.c.lean",
-      "lean/projects/Nghttp3/Code/lib/nghttp3_debug.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_debug.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_err.c.lean",
       "lean/projects/Nghttp3/Code/lib/includes/nghttp3/nghttp3.h.lean"]
-    forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU"] }
+    forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU", "errTU", "nghttp3_strerror"] }
 
 /-- The reference object's external functions and the subset declared by the public header. -/
 def checkSurface (publicFile exportFile : System.FilePath) : IO UInt32 := do

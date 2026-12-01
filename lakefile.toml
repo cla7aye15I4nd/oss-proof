@@ -75,7 +75,7 @@ files = ["src/lookup_string_in_fixed_set.c"]
 [upstream.nghttp3]
 url = "https://github.com/ngtcp2/nghttp3.git"
 commit = "27268d13047ce22e9849c74427bafd19688c3785"
-files = ["lib/nghttp3_version.c", "lib/nghttp3_debug.c"]
+files = ["lib/nghttp3_version.c", "lib/nghttp3_debug.c", "lib/nghttp3_err.c"]
 
 [upstream.zlib]
 url = "https://github.com/madler/zlib.git"

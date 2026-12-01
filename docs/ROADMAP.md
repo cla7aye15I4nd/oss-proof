@@ -69,7 +69,7 @@ A library is proved file by file. A file is done when it is translated, its obje
 | libpsl | public suffix list | 1 file translated, proof in progress | `src/lookup_string_in_fixed_set.c` | a strict-C17 fix (feature 6) |
 | libssh2 | SCP, SFTP | not started | `src/version.c` | to be checked |
 | nghttp2 | HTTP/2 | not started | `lib/nghttp2_version.c` | to be checked |
-| nghttp3 | HTTP/3 | [32/32 static-library objects reproduced, 2/92 public functions proved](NGHTTP3.md), scalar build of upstream `27268d13` | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
+| nghttp3 | HTTP/3 | [32/32 static-library objects reproduced, 5/92 public functions proved](NGHTTP3.md), scalar build of upstream `27268d13` | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
 | ngtcp2 | QUIC | not started | `lib/ngtcp2_version.c` | to be checked |
 | OpenLDAP | LDAP | not started | `libraries/libldap/threads.c` | to be checked |
 | OpenSSL | TLS and cryptography, C and assembly | not started | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |

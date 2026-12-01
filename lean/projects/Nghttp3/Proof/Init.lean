@@ -3,7 +3,7 @@ import VCGen.Call
 
 namespace Nghttp3.Proof
 
-open Nghttp3.Debug C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
+open Nghttp3.Err Nghttp3.Debug C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
 
 abbrev versionTy := CTy.typedef "nghttp3_info" (.structTy "nghttp3_info")
 private abbrev baseProg := progOfTUs Nghttp3.allFiles
@@ -39,7 +39,10 @@ private abbrev versionEnv : Env := [("version", 1, versionTy), ("errno", 0, .int
 
 private abbrev linked : Prog := { baseProg with
   globalEnv := versionEnv
-  fnStatics := fun k => ([("nghttp3_set_debug_vprintf_callback", ([] : Env)), ("nghttp3_version", [])].lookup k).getD [] }
+  fnStatics := fun k => ([
+    ("nghttp3_err_is_fatal", ([] : Env)), ("nghttp3_err_infer_quic_app_error_code", []),
+    ("nghttp3_strerror", []), ("nghttp3_set_debug_vprintf_callback", []), ("nghttp3_version", [])
+  ].lookup k).getD [] }
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
@@ -123,10 +126,19 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         rw (config := {transparency := .all}) [hwrite]
       have hstat : collectFnStatics versionTU_fn_nghttp3_version.body = [] := by
         simp [versionTU_fn_nghttp3_version, collectFnStatics]
-      change (initProg.initStatics sb str baseProg versionEnv 0 1 _ [] [versionTU_fn_nghttp3_version, debugTU_fn_nghttp3_set_debug_vprintf_callback] >>= _) = _
+      change (initProg.initStatics sb str baseProg versionEnv 0 1 _ []
+        [versionTU_fn_nghttp3_version, debugTU_fn_nghttp3_set_debug_vprintf_callback,
+         errTU_fn_nghttp3_strerror, errTU_fn_nghttp3_err_infer_quic_app_error_code,
+         errTU_fn_nghttp3_err_is_fatal] >>= _) = _
       have hd : collectFnStatics debugTU_fn_nghttp3_set_debug_vprintf_callback.body = [] := by
         simp [debugTU_fn_nghttp3_set_debug_vprintf_callback, collectFnStatics]
-      simp only [initProg.initStatics, hstat, hd, List.foldlM_nil, bind, Option.bind, pure, Pure.pure]
+      have hs0 : collectFnStatics errTU_fn_nghttp3_strerror.body = [] := by
+        simp [errTU_fn_nghttp3_strerror, collectFnStatics]
+      have hs1 : collectFnStatics errTU_fn_nghttp3_err_infer_quic_app_error_code.body = [] := by
+        simp [errTU_fn_nghttp3_err_infer_quic_app_error_code, collectFnStatics]
+      have hs2 : collectFnStatics errTU_fn_nghttp3_err_is_fatal.body = [] := by
+        simp [errTU_fn_nghttp3_err_is_fatal, collectFnStatics]
+      simp only [initProg.initStatics, hstat, hd, hs0, hs1, hs2, List.foldlM_nil, bind, Option.bind, pure, Pure.pure]
       rfl
     · rfl
   · rfl
@@ -203,6 +215,16 @@ theorem debug_link {gb sb str eb prog env m0 os0}
     prog.fns "nghttp3_set_debug_vprintf_callback" = some debugTU_fn_nghttp3_set_debug_vprintf_callback ∧
     prog.fnProtos "nghttp3_set_debug_vprintf_callback" = some
       (.void, debugTU_fn_nghttp3_set_debug_vprintf_callback.params.map (·.ty), false) := by
+  rw [init_eq] at hi
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  cases hi
+  exact ⟨rfl, rfl⟩
+
+theorem error_link {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    prog.fns = (progOfTUs Nghttp3.allFiles).fns ∧
+    prog.fnProtos = (progOfTUs Nghttp3.allFiles).fnProtos := by
   rw [init_eq] at hi
   split at hi <;> try contradiction
   split at hi <;> try contradiction

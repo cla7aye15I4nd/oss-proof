@@ -1,15 +1,19 @@
 import C99.DSL
 
-/-! The part of the nghttp3 public ABI used by the version query and debug callback setter.
+/-! The part of the nghttp3 public ABI used by the version query, error functions and debug callback setter.
 Copyright 2019 nghttp3 contributors, MIT license in `patches/NGHTTP3-LICENSE`. -/
 
 namespace Nghttp3.Version
 
 open C99
 
+/- The system header supplies the C spelling. The target ABI uses an unsigned 64-bit integer. -/
+c_typedef unsigned long uint64_t;
+
 c_header_begin versionABI "lib/includes/nghttp3/nghttp3.h"
 
 c_include "stdarg.h"
+c_include "stdint.h"
 
 c_typedef struct nghttp3_info {
   int age;
@@ -18,6 +22,12 @@ c_typedef struct nghttp3_info {
 } nghttp3_info;
 
 c_typedef void (*nghttp3_debug_vprintf_callback)(const char *format, va_list args);
+
+c_proto const nghttp3_info *nghttp3_version(int least_version);
+c_proto void nghttp3_set_debug_vprintf_callback(nghttp3_debug_vprintf_callback callback);
+c_proto const char *nghttp3_strerror(int liberr);
+c_proto uint64_t nghttp3_err_infer_quic_app_error_code(int liberr);
+c_proto int nghttp3_err_is_fatal(int liberr);
 
 c_header_end versionABI
 
