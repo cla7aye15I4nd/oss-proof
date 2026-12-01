@@ -69,7 +69,7 @@ A library is proved file by file. A file is done when it is translated, its obje
 | libpsl | public suffix list | 1 file translated, proof in progress | `src/lookup_string_in_fixed_set.c` | a strict-C17 fix (feature 6) |
 | libssh2 | SCP, SFTP | not started | `src/version.c` | to be checked |
 | nghttp2 | HTTP/2 | not started | `lib/nghttp2_version.c` | to be checked |
-| nghttp3 | HTTP/3 | [32/32 static-library objects reproduced, 5/92 public functions proved](NGHTTP3.md), scalar build of upstream `27268d13` | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
+| nghttp3 | HTTP/3 | [32/32 static-library objects reproduced, five-API proof baseline, vector proof in progress](NGHTTP3.md), scalar build of upstream `27268d13` | finish `lib/nghttp3_vec.c`, then `lib/nghttp3_conv.c` | byte-region lemmas and host/network byte order |
 | ngtcp2 | QUIC | not started | `lib/ngtcp2_version.c` | to be checked |
 | OpenLDAP | LDAP | not started | `libraries/libldap/threads.c` | to be checked |
 | OpenSSL | TLS and cryptography, C and assembly | not started | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
@@ -80,3 +80,5 @@ A library is proved file by file. A file is done when it is translated, its obje
 Order: finish libpsl's file first, since it is the test bed for the features of section 2. Then the first files that need nothing new, smallest first (curl's `nonblock.c`, libidn2's `free.c`, the four `version.c` files once checked), so that every library has a pin, a proved file and a row in the README. Then by need: each feature that extends the model or adds a language is brought in for the first file that requires it, and files are taken in the order their callers need them, bottom up.
 
 What a whole library needs beyond its files: the statement template for state across calls (feature 8), so that one library's theorem can be used by the next; contracts for the functions it calls in other libraries; and, where the build has several configurations, one translation and proof per configuration (feature 2). Code loaded at run time (`dlopen` in OpenSSL providers, SASL, Kerberos plugins) is an open design question taken up when the first such library is reached.
+
+The [proposed project order and acceptance criteria (中文)](PROJECT-ORDER.zh.md) give a first file for each project, the feature it exercises, and the dependencies for completing the library.
