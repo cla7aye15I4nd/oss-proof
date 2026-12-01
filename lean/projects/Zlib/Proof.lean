@@ -9,6 +9,7 @@ import Zlib.Proof.Clients.MiniZipOffset
 import Zlib.Proof.Clients.MiniZipGlobal
 import Zlib.Proof.Clients.MiniZipUpperLinked
 import Zlib.Proof.Clients.Contrib
+import Zlib.Proof.Clients.Infcover
 import Zlib.Proof.Clients.MiniZipFree
 import Zlib.Proof.Core.ProgLookup
 import Zlib.Proof.Core.ProgLookupAll
