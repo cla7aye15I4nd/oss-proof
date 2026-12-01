@@ -165,8 +165,8 @@ def DictWritable (tags : TypeEnv) (owned : BlockSet) (m : Mem) (strm dict : Val)
   let size := min (if isDeflate then DeflateDictionaryLength tags m st (field "internal_state" "w_size")
                    else field "inflate_state" "whave") 32768
   dict = .null ∨ (DisjointFrom dict owned ∧
-    (if isDeflate then SeparatedSlices dict size strm (sizeofTy tags (.structTy "z_stream_s"))
-     else PtrBlock dict ≠ PtrBlock strm) ∧ Writable m dict size)
+    SeparatedSlices dict size strm (sizeofTy tags (.structTy "z_stream_s")) ∧
+    Writable m dict size)
 
 def StreamInitPost (tags : TypeEnv) (m m' : Mem) (strm : Val) (isDeflate : Bool) : Prop :=
   TypedCell tags m' strm (.structTy "z_stream_s") ∧

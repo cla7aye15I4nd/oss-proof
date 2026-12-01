@@ -74,23 +74,39 @@ theorem deflateGetDictionaryAdjacentLength {tags : TypeEnv} {owned : BlockSet} {
   · intro written touched
     simpa [Zlib.Deflate.deflateGetDictionary_contract, writes, PtrBlock] using touched
 
-/-- The dictionary bytes and their length can occupy separate fields in the stream allocation. -/
-theorem deflateGetDictionaryAdjacentBuffers {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
-    {m : Mem} {b : BlockId} (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
-    (alive : StreamAlive tags owned v m (.ptr b 0) .deflate)
-    (cell : TypedCell tags m (.ptr b 112) (.int .u32)) (buffer : Writable m (.ptr b 116) 32768) :
-    Zlib.Deflate.deflateGetDictionary_contract.pre tags owned v m [.ptr b 0, .ptr b 116, .ptr b 112] := by
+private theorem adjacentDictionaryWritable {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} {k : StreamKind} (isDeflate : Bool)
+    (layout : sizeofTy tags (.structTy "z_stream_s") = 112) (alive : StreamAlive tags owned v m (.ptr b 0) k)
+    (buffer : Writable m (.ptr b 116) 32768) : DictWritable tags owned m (.ptr b 0) (.ptr b 116) isDeflate := by
   have capacity (n : Nat) : Writable m (.ptr b 116) (min n 32768) := by
     obtain ⟨bid, off, blk, eq, live, perm, bounds⟩ := buffer
     cases eq
     refine ⟨b, 116, blk, rfl, live, perm, ?_⟩
     simp [Mem.inBounds] at bounds ⊢
     omega
-  obtain ⟨_, _, lengthCell⟩ := (deflateGetDictionaryAdjacentLength layout alive cell).1
-  refine ⟨alive, Or.inr ⟨streamAllocationUnowned alive 116, ?_, capacity _⟩, lengthCell⟩
-  dsimp only [Bool.true_eq, ↓reduceIte]
+  refine Or.inr ⟨streamAllocationUnowned alive 116, ?_, capacity _⟩
   rw [layout]
   exact Or.inr (Or.inr (Or.inr (Or.inr (by decide))))
+
+/-- The dictionary bytes and their length can occupy separate fields in the deflate stream allocation. -/
+theorem deflateGetDictionaryAdjacentBuffers {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .deflate)
+    (cell : TypedCell tags m (.ptr b 112) (.int .u32)) (buffer : Writable m (.ptr b 116) 32768) :
+    Zlib.Deflate.deflateGetDictionary_contract.pre tags owned v m [.ptr b 0, .ptr b 116, .ptr b 112] := by
+  obtain ⟨_, _, lengthCell⟩ := (deflateGetDictionaryAdjacentLength layout alive cell).1
+  exact ⟨alive, adjacentDictionaryWritable true layout alive buffer, lengthCell⟩
+
+/-- An inflater can return its dictionary into the same caller layout as a deflater. -/
+theorem inflateGetDictionaryAdjacentBuffers {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .inflate)
+    (cell : TypedCell tags m (.ptr b 112) (.int .u32)) (buffer : Writable m (.ptr b 116) 32768) :
+    Zlib.Inflate.inflateGetDictionary_contract.pre tags owned v m [.ptr b 0, .ptr b 116, .ptr b 112] := by
+  refine ⟨alive, adjacentDictionaryWritable false layout alive buffer, Or.inr cell, streamAllocationUnowned alive 112, ?_⟩
+  have size : sizeofTy tags (.int .u32) = 4 := by simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  rw [size, layout]
+  exact Or.inr (Or.inr (Or.inr (by decide)))
 
 /-- The caller can register a complete writable gzip header immediately after its stream. -/
 theorem inflateGetHeaderAdjacent {tags : TypeEnv} {owned : BlockSet} {v : ClientView} {m : Mem} {b : BlockId}
