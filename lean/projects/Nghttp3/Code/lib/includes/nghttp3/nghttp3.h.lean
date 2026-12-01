@@ -10,6 +10,7 @@ open C99
 /- The system header supplies the C spelling. The target ABI uses an unsigned 64-bit integer. -/
 c_typedef unsigned long uint64_t;
 c_typedef unsigned long size_t;
+c_typedef long ptrdiff_t;
 c_typedef unsigned char uint8_t;
 
 c_header_begin versionABI "lib/includes/nghttp3/nghttp3.h"
@@ -18,6 +19,8 @@ c_include "stdlib.h"
 c_include "stddef.h"
 c_include "stdarg.h"
 c_include "stdint.h"
+
+c_typedef ptrdiff_t nghttp3_ssize;
 
 c_typedef struct nghttp3_info {
   int age;
@@ -46,6 +49,19 @@ c_typedef struct nghttp3_vec {
 } nghttp3_vec;
 
 c_proto uint64_t nghttp3_vec_len(const nghttp3_vec *vec, size_t cnt);
+
+c_typedef struct nghttp3_buf {
+  uint8_t *begin;
+  uint8_t *end;
+  uint8_t *pos;
+  uint8_t *last;
+} nghttp3_buf;
+
+c_proto void nghttp3_buf_init(nghttp3_buf *buf);
+c_proto void nghttp3_buf_free(nghttp3_buf *buf, const nghttp3_mem *mem);
+c_proto size_t nghttp3_buf_left(const nghttp3_buf *buf);
+c_proto size_t nghttp3_buf_len(const nghttp3_buf *buf);
+c_proto void nghttp3_buf_reset(nghttp3_buf *buf);
 
 c_typedef void (*nghttp3_debug_vprintf_callback)(const char *format, va_list args);
 

@@ -143,12 +143,13 @@ theorem error_params (c : FnContract Unit) (hc : c ∈ errTUContracts) :
 
 theorem error_calls {gb sb str eb prog env m0 os0}
     (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0))
+    (owned : BlockSet)
     (c : FnContract Unit) (hc : c ∈ errTUContracts) (m : Mem) (os : OSState)
     (x : BitVec IntKind.i32.bits) :
     let args := [Val.int .i32 x]
     ∃ s, callState prog env m os c.fnName args = some s ∧
       WPTerm prog strict Libc.ExtStep (fun rv m' _ =>
-        ValHasCTy c.retTy rv ∧ c.post prog.tags NoWrites () m args rv m' () ∧
+        ValHasCTy c.retTy rv ∧ c.post prog.tags owned () m args rv m' () ∧
         FramePreserved m m' NoWrites) s := by
   obtain ⟨hf, hp⟩ := error_link hi
   change c ∈ [nghttp3_strerror_contract, nghttp3_err_infer_quic_app_error_code_contract,

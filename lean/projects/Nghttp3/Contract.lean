@@ -86,4 +86,64 @@ def DefaultMemInfo (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
   readField? tags m p "nghttp3_mem" "calloc" = some (.fnPtr "default_calloc") ∧
   readField? tags m p "nghttp3_mem" "realloc" = some (.fnPtr "default_realloc")
 
+/-- Writable `nghttp3_buf` struct cell disjoint from library globals. -/
+def BufCell (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  TypedCell tags m p (.structTy "nghttp3_buf") ∧ DisjointFrom p owned
+
+/-- The 1-byte read-only sentinel global `inibuf` used by empty `nghttp3_buf` values. -/
+def BufSentinel (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
+  ∃ b blk, p = .ptr b 0 ∧ owned b ∧ m.blocks b = some blk ∧ blk.perm = .ro ∧ blk.size = 1
+
+/-- Postcondition of `nghttp3_buf_init`: all four pointers refer to `inibuf`. -/
+def BufInitPost (tags : TypeEnv) (owned : BlockSet) (m : Mem) (buf : Val) : Prop :=
+  ∃ p, BufSentinel owned m p ∧
+    readField? tags m buf "nghttp3_buf" "begin" = some p ∧
+    readField? tags m buf "nghttp3_buf" "end" = some p ∧
+    readField? tags m buf "nghttp3_buf" "pos" = some p ∧
+    readField? tags m buf "nghttp3_buf" "last" = some p
+
+/-- Precondition of `nghttp3_buf_free`: either sentinel `inibuf`, or default allocator + NULL/heap `begin`. -/
+def BufFreePre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (buf mem : Val) : Prop :=
+  ∃ p, readField? tags m buf "nghttp3_buf" "begin" = some p ∧
+    (BufSentinel owned m p ∨
+      (DefaultMemInfo tags m mem ∧
+        (p = .null ∨ ∃ b blk, p = .ptr b 0 ∧ ¬ owned b ∧ m.blocks b = some blk ∧ blk.kind = .heap)))
+
+def bufFreeWrites (tags : TypeEnv) (m : Mem) (buf : Val) : BlockSet :=
+  fun b => readField? tags m buf "nghttp3_buf" "begin" = some (.ptr b 0)
+
+def BufFreePost (tags : TypeEnv) (owned : BlockSet) (m m' : Mem) (buf : Val) : Prop :=
+  ∀ p, readField? tags m buf "nghttp3_buf" "begin" = some p →
+    ((BufSentinel owned m p ∨ p = .null) → ∀ b, m'.blocks b = m.blocks b) ∧
+    (∀ b, p = .ptr b 0 → ¬ BufSentinel owned m p → m'.blocks b = none)
+
+/-- Two readable `nghttp3_buf` pointer fields pointing within the same live allocation. -/
+def BufSpan (tags : TypeEnv) (m : Mem) (buf : Val) (hiFld loFld : String) : Prop :=
+  ∃ b blk o1 o2,
+    readField? tags m buf "nghttp3_buf" hiFld = some (.ptr b o1) ∧
+    readField? tags m buf "nghttp3_buf" loFld = some (.ptr b o2) ∧
+    m.blocks b = some blk ∧
+    0 ≤ o1.toInt ∧ o1.toInt ≤ blk.size ∧ 0 ≤ o2.toInt ∧ o2.toInt ≤ blk.size
+
+def BufSpanVal (tags : TypeEnv) (m : Mem) (buf : Val) (hiFld loFld : String) (ret : UInt64) : Prop :=
+  ∃ b o1 o2,
+    readField? tags m buf "nghttp3_buf" hiFld = some (.ptr b o1) ∧
+    readField? tags m buf "nghttp3_buf" loFld = some (.ptr b o2) ∧
+    ret.toBitVec = BitVec.ofInt 64 (o1.toInt - o2.toInt)
+
+def BufLeftPre (tags : TypeEnv) (m : Mem) (buf : Val) : Prop := BufSpan tags m buf "end" "last"
+def BufLeftPost (tags : TypeEnv) (m : Mem) (buf : Val) (ret : UInt64) : Prop := BufSpanVal tags m buf "end" "last" ret
+def BufLenPre (tags : TypeEnv) (m : Mem) (buf : Val) : Prop := BufSpan tags m buf "last" "pos"
+def BufLenPost (tags : TypeEnv) (m : Mem) (buf : Val) (ret : UInt64) : Prop := BufSpanVal tags m buf "last" "pos" ret
+
+def BufResetPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (buf : Val) : Prop :=
+  BufCell tags owned m buf ∧ (readField? tags m buf "nghttp3_buf" "begin").isSome
+
+def BufResetPost (tags : TypeEnv) (m m' : Mem) (buf : Val) : Prop :=
+  ∃ p, readField? tags m buf "nghttp3_buf" "begin" = some p ∧
+    readField? tags m' buf "nghttp3_buf" "begin" = some p ∧
+    readField? tags m' buf "nghttp3_buf" "end" = readField? tags m buf "nghttp3_buf" "end" ∧
+    readField? tags m' buf "nghttp3_buf" "pos" = some p ∧
+    readField? tags m' buf "nghttp3_buf" "last" = some p
+
 end Nghttp3.Spec
