@@ -388,8 +388,9 @@ private def checkKernelEnv (a : Audit) : IO (Option String) := do
       if !v.type.isConstOf g then
         return some s!"`{t}` does not state `{g}`"
     | _ => return some s!"`{t}` is not a theorem of `{roots}`"
+  let isEngine (m : Lean.Name) := (`VCGen).isPrefixOf m || (`SepLogic).isPrefixOf m
   let isFramework (m : Lean.Name) :=
-    (`Machine).isPrefixOf m || (`C99).isPrefixOf m || (`VCGen).isPrefixOf m
+    (`Machine).isPrefixOf m || (`C99).isPrefixOf m || isEngine m
   let frameworkModules := modNames.toList.filter isFramework
   match transitiveImports env frameworkModules with
   | .error e => return some e
@@ -401,13 +402,13 @@ private def checkKernelEnv (a : Audit) : IO (Option String) := do
   match transitiveImports env (modNames.toList.filter ((`Machine).isPrefixOf ·)) with
   | .error e => return some e
   | .ok deps =>
-    let leaks := deps.filter fun m => (`C99).isPrefixOf m || (`VCGen).isPrefixOf m
+    let leaks := deps.filter fun m => (`C99).isPrefixOf m || isEngine m
     if !leaks.isEmpty then
       return some s!"the Machine library imports language or engine modules: {leaks}"
   -- What a reader reads (code, contracts, statement) and what writes it (the surface language)
   -- must not depend on how it is proved.
   let isProof (m : Lean.Name) :=
-    (`VCGen).isPrefixOf m || (`C99.Proof).isPrefixOf m || (a.root ++ `Proof).isPrefixOf m
+    isEngine m || (`C99.Proof).isPrefixOf m || (a.root ++ `Proof).isPrefixOf m
   match transitiveImports env (a.statementModules ++ [`C99.DSL, `C99.Spec]) with
   | .error e => return some e
   | .ok deps =>
@@ -457,8 +458,10 @@ def checkTcb (a : Audit) : IO UInt32 := do
     return 1
   let fw : System.FilePath := ⟨a.frameworkDir⟩
   let inFw (f : String) : System.FilePath := fw / f
+  let engineFiles := (← collectLeanFiles (fw / "VCGen")) ++ (← collectLeanFiles (fw / "SepLogic")) ++
+    #[fw / "VCGen.lean", fw / "SepLogic.lean"]
   let frameworkFiles := (← collectLeanFiles (fw / "Machine")) ++ (← collectLeanFiles (fw / "C99")) ++
-    (← collectLeanFiles (fw / "VCGen")) ++ #[fw / "Machine.lean", fw / "C99.lean", fw / "VCGen.lean"]
+    engineFiles ++ #[fw / "Machine.lean", fw / "C99.lean"]
   let projectFiles := (← collectLeanFiles ⟨a.projectDir⟩).push ⟨a.projectDir ++ ".lean"⟩
   let all := (frameworkFiles ++ projectFiles ++ (a.extraSources.map System.FilePath.mk).toArray).qsort
     (·.toString < ·.toString)
@@ -507,7 +510,7 @@ def checkTcb (a : Audit) : IO UInt32 := do
   let proofDir : System.FilePath := ⟨a.projectDir⟩ / "Proof"
   let proofLoc ← countFiles ((frameworkFiles.toList.filter fun p =>
       isUnder (fw / "C99" / "Proof") p || p == fw / "C99" / "Proof.lean" ||
-      isUnder (fw / "VCGen") p || p == fw / "VCGen.lean") ++
+      engineFiles.contains p) ++
     (projectFiles.toList.filter fun p => isUnder proofDir p || p == proofDir.withExtension "lean"))
 
   IO.println s!"Trusted-base audit ({a.name}):"
@@ -517,9 +520,9 @@ def checkTcb (a : Audit) : IO UInt32 := do
   IO.println s!"  C-like surface language (C99/DSL): {dslLoc} lines"
   IO.println s!"  {a.name} in the C-like language: {codeLoc} lines"
   if a.proofRoot.isSome then
-    IO.println s!"  Proofs (C99/Proof, VCGen, {a.projectDir}/Proof): {proofLoc} lines"
+    IO.println s!"  Proofs (C99/Proof, VCGen, SepLogic, {a.projectDir}/Proof): {proofLoc} lines"
   else
-    IO.println s!"  Proofs: none for {a.name} (C99/Proof, VCGen: {proofLoc} lines)"
+    IO.println s!"  Proofs: none for {a.name} (C99/Proof, VCGen, SepLogic: {proofLoc} lines)"
   IO.println "  No sorry, no axiom, no project identifier in the trusted framework files; only the standard axioms are reachable."
   if a.proofRoot.isNone || a.goal.isNone || a.proof.isNone then
     IO.println s!"FAIL: {a.name} has no proof yet. Its code and statement pass the audit, but nothing is proved (`proofRoot` and `goal` are not set)."

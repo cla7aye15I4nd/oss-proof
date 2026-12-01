@@ -5,7 +5,7 @@ LAKE ?= $(shell command -v lake 2>/dev/null || echo $(HOME)/.elan/bin/lake)
 # Every part builds and checks on its own: the framework, then each project. A project is a
 # directory lean/projects/<Name> with a Tool.lean; it is "proved" once it has a Proof.lean.
 #   make build                 everything          make build P=Example      one project
-#   make check P="Zlib Example"                    make framework            the three libraries only
+#   make check P="Zlib Example"                    make framework            the framework libraries only
 PROJECTS := $(patsubst lean/projects/%/Tool.lean,%,$(wildcard lean/projects/*/Tool.lean))
 PROVED   := $(patsubst lean/projects/%/Proof.lean,%,$(wildcard lean/projects/*/Proof.lean))
 P ?= $(PROJECTS)
@@ -14,9 +14,9 @@ proved = $(filter $(1),$(PROVED))
 
 .PHONY: framework build check check-external binary-equal
 
-# The framework: the machine, the C language, the proof engine. Warnings are errors.
+# The machine, the C language and both proof engines. Warnings are errors.
 framework:
-	$(LAKE) build --wfail Machine C99 C99.Spec C99.DSL C99.Proof C99.Tool VCGen
+	$(LAKE) build --wfail Machine C99 C99.Spec C99.DSL C99.Proof C99.Tool VCGen SepLogic
 
 # A project: its code, its statement, its tool and, if it has one, its whole proof.
 build: $(addprefix build-,$(P))

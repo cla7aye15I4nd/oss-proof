@@ -1814,6 +1814,22 @@ theorem WPTerm.whileCond_of_forCond {prog : Prog} {cfg : PointerConfig} {ext : E
       (.running (.expr (.eval .rval c []) (.whileCond c body) []) env blks m os k) :=
   wpTerm_ctx_sim hw (.expr_swap (.refl k))
 
+/-- The first evaluation of a `while` condition is simulated by the state every later
+iteration starts from (`forCond` with no step expression): a relation containing the two
+heads, preserving `isUB`, and closed under backward simulation. Exported in this form so
+that other safety notions can be transported along it without the private relation. -/
+theorem whileCond_forCond_backward_sim {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {c : CExpr} {body : CStmt}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont} :
+    ∃ R : RunState → RunState → Prop,
+      R (.running (.expr (.eval .rval c []) (.forCond c none body) []) env blks m os k)
+        (.running (.expr (.eval .rval c []) (.whileCond c body) []) env blks m os k) ∧
+      (∀ s1 s2, R s1 s2 → s1.isUB = s2.isUB) ∧
+      (∀ s1 s2 s2', R s1 s2 → Step prog cfg ext s2 s2' →
+        ∃ s1', Step prog cfg ext s1 s1' ∧ R s1' s2') :=
+  ⟨StateCtxRel (.forCond c none body) (.whileCond c body), .expr_swap (.refl k),
+    fun _ _ h => stateCtxRel_isUB h, fun _ _ _ hrel hstep => step_ctx_bwd hrel hstep⟩
+
 /-! ## Well-Founded Loop Rules (`while`, `do-while`, `for`) -/
 
 /-- Well-founded `Nat` induction for `while (c) body`. Both the initial test and subsequent

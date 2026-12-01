@@ -4,8 +4,8 @@ import Libpsl.Code.src.«lookup_string_in_fixed_set.c»
 /-!
 # libpsl (`Libpsl`)
 
-The part of libpsl this project covers: `src/lookup_string_in_fixed_set.c` at the commit pinned
-in `[upstream.libpsl]` of `lakefile.toml`, unpatched. Its two public functions,
+The part of libpsl this project covers: `src/lookup_string_in_fixed_set.c` at the revision and patch
+in `[upstream.libpsl]` of `lakefile.toml`. Its two public functions,
 `LookupStringInFixedSet` and `GetUtfMode`, carry contracts. There is no proof yet.
 -/
 
