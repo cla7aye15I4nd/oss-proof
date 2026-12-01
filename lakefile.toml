@@ -75,7 +75,7 @@ clang-standard = "gnu17"
 # `files` is the part of the library a project covers (all of it when absent).
 [upstream.libpsl]
 url = "https://github.com/rockdaboot/libpsl.git"
-commit = "491a7a7d44098ea5b4c7f5d982c7c06f67d92123"
+commit = "88331dae18f1824ab033f7e77880cf65814fc21a"
 files = ["src/lookup_string_in_fixed_set.c"]
 
 [upstream.zlib]
