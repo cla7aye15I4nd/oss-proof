@@ -78,4 +78,12 @@ def vecSum (m : Mem) (p : Val) : Nat → BitVec 64
 
 def VecTotal (m : Mem) (p : Val) (n ret : UInt64) : Prop := ret.toBitVec = vecSum m p n.toNat
 
+/-- The five fields of the static default allocator object. -/
+def DefaultMemInfo (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
+  readField? tags m p "nghttp3_mem" "user_data" = some .null ∧
+  readField? tags m p "nghttp3_mem" "malloc" = some (.fnPtr "default_malloc") ∧
+  readField? tags m p "nghttp3_mem" "free" = some (.fnPtr "default_free") ∧
+  readField? tags m p "nghttp3_mem" "calloc" = some (.fnPtr "default_calloc") ∧
+  readField? tags m p "nghttp3_mem" "realloc" = some (.fnPtr "default_realloc")
+
 end Nghttp3.Spec

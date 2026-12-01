@@ -1,6 +1,7 @@
 import Nghttp3.Proof.Errors
 import Nghttp3.Proof.PoolCast
 import Nghttp3.Proof.Vector
+import Nghttp3.Proof.Mem
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof
@@ -52,13 +53,16 @@ theorem safety : Goal.safety := by
   refine ⟨init_exists, ?_⟩
   intro gb sb str eb prog env m0 os0 hi c hc m kept os args hlen hty hpre
   have groups : c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ∨
-      c ∈ Nghttp3.Err.errTUContracts ∨ c ∈ Nghttp3.Vec.vecTUContracts := by
+      c ∈ Nghttp3.Err.errTUContracts ∨ c ∈ Nghttp3.Vec.vecTUContracts ∨
+      c ∈ Nghttp3.Mem.memTUContracts := by
     change c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ++
-      (Nghttp3.Err.errTUContracts ++ Nghttp3.Vec.vecTUContracts) at hc
+      (Nghttp3.Err.errTUContracts ++ (Nghttp3.Vec.vecTUContracts ++ Nghttp3.Mem.memTUContracts)) at hc
     rcases List.mem_append.mp hc with h | h
     · exact Or.inl h
-    · exact Or.inr (List.mem_append.mp h)
-  rcases groups with hc | hc | hc
+    · rcases List.mem_append.mp h with h | h
+      · exact Or.inr (Or.inl h)
+      · exact Or.inr (Or.inr (List.mem_append.mp h))
+  rcases groups with hc | hc | hc | hc
   case inr.inl =>
     obtain ⟨params, distinct⟩ := error_params c hc
     obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (by simpa [params] using hlen)
@@ -71,7 +75,7 @@ theorem safety : Goal.safety := by
     intro b blk hb hne hk
     have prior := kept b blk hb hne hk
     exact (preserved.1 b (by simp [prior]) (by intro h; exact h)).trans prior
-  case inr.inr =>
+  case inr.inr.inl =>
     change c ∈ [Nghttp3.Vec.nghttp3_vec_len_contract] at hc
     rw [List.mem_singleton] at hc
     subst c
@@ -109,6 +113,34 @@ theorem safety : Goal.safety := by
     refine ⟨fun h => (distinct h).elim, ⟨_, rfl⟩, rfl,
       FramePreserved.of_unchanged (fun b _ => unchanged b),
       fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
+  case inr.inr.inr =>
+    change c ∈ [Nghttp3.Mem.nghttp3_mem_default_contract] at hc
+    rw [List.mem_singleton] at hc
+    subst c
+    rcases args with _ | _ <;> try cases hlen
+    obtain ⟨hf, hp, lookup, info⟩ := mem_init_facts hi
+    let fn := Nghttp3.Mem.memTU_fn_nghttp3_mem_default
+    have hcall : ∃ s, callState prog env m os "nghttp3_mem_default" [] = some s := by
+      unfold callState
+      rw [hp]
+      exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have wp := WPTerm.callState_of_vcFn (fn := fn) hf hp rfl (erase_annotateCStmt {} _)
+      (fun _ h => nomatch h)
+      (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => Or.inr ⟨3, 0, h.1⟩⟩)
+      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
+      (Mem.default_body prog lookup) rfl
+      (fun _ h => nomatch h)
+      rfl hcall
+    refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
+    intro rv m' os' hr
+    obtain ⟨rfl, unchanged⟩ := wp.post hr
+    have kept' : GlobalsKept os0.errnoBlk m0 m' :=
+      fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)
+    have distinct : Nghttp3.Mem.nghttp3_mem_default_contract.fnName ≠ "nghttp3_version" := by decide
+    refine ⟨fun h => (distinct h).elim, Or.inr ⟨3, 0, rfl⟩, info m' kept',
+      FramePreserved.of_unchanged (fun b _ => unchanged b), kept'⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl
   · obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)

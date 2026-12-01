@@ -14,6 +14,7 @@ c_typedef unsigned char uint8_t;
 
 c_header_begin versionABI "lib/includes/nghttp3/nghttp3.h"
 
+c_include "stdlib.h"
 c_include "stddef.h"
 c_include "stdarg.h"
 c_include "stdint.h"
@@ -23,6 +24,21 @@ c_typedef struct nghttp3_info {
   int version_num;
   const char *version_str;
 } nghttp3_info;
+
+c_typedef void *(*nghttp3_malloc)(size_t size, void *user_data);
+c_typedef void (*nghttp3_free)(void *ptr, void *user_data);
+c_typedef void *(*nghttp3_calloc)(size_t nmemb, size_t size, void *user_data);
+c_typedef void *(*nghttp3_realloc)(void *ptr, size_t size, void *user_data);
+
+c_typedef struct nghttp3_mem {
+  void *user_data;
+  nghttp3_malloc malloc;
+  nghttp3_free free;
+  nghttp3_calloc calloc;
+  nghttp3_realloc realloc;
+} nghttp3_mem;
+
+c_proto const nghttp3_mem *nghttp3_mem_default(void);
 
 c_typedef struct nghttp3_vec {
   uint8_t *base;

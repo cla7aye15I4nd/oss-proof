@@ -3,33 +3,56 @@ import VCGen.Call
 
 namespace Nghttp3.Proof
 
-open Nghttp3.Err Nghttp3.Debug Nghttp3.Vec C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
+open Nghttp3.Err Nghttp3.Debug Nghttp3.Vec Nghttp3.Mem C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
 
 abbrev versionTy := CTy.typedef "nghttp3_info" (.structTy "nghttp3_info")
+abbrev memTy := CTy.typedef "nghttp3_mem" (.structTy "nghttp3_mem")
 private abbrev baseProg := progOfTUs Nghttp3.allFiles
 
 private abbrev versionInit := versionTU_global_version.init?.get (by rfl)
+private abbrev memDefaultInit := memTU_global_mem_default.init?.get (by rfl)
 private abbrev fields : List (String × CTy) :=
   [("age", .int .i32), ("version_num", .int .i32), ("version_str", .ptr (.const_ (.int .i8)))]
 private abbrev vecFields : List (String × CTy) :=
   [("base", .ptr (.typedef "uint8_t" (.int .u8))), ("len", .typedef "size_t" (.int .u64))]
+private abbrev sizeTy := CTy.typedef "size_t" (.int .u64)
+private abbrev memFields : List (String × CTy) :=
+  [("user_data", .ptr .void),
+   ("malloc", .typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false)),
+   ("free", .typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false)),
+   ("calloc", .typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false)),
+   ("realloc", .typedef "nghttp3_realloc" (.fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false))]
 
 private theorem object_size : max 1 (sizeofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 16 := by
   simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
     resolveDeclTy, versionTU_global_version,
-    show baseProg.tags.length = 2 from rfl,
+    show baseProg.tags.length = 3 from rfl,
     show baseProg.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl,
     alignUp, IntKind.bytes, IntKind.align, IntKind.bits]
   rfl
 
 private theorem object_align : max 1 (alignofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 8 := by
   simp only [alignofTy, alignofAux, alignofFields, resolveDeclTy, versionTU_global_version,
-    show baseProg.tags.length = 2 from rfl,
+    show baseProg.tags.length = 3 from rfl,
     show baseProg.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl,
     IntKind.align, IntKind.bytes, IntKind.bits]
   rfl
 
-/-- The initialized blocks for errno, the version object, and the literal are allocated in order. -/
+private theorem mem_object_size : max 1 (sizeofTy baseProg.tags (resolveDeclTy memTU_global_mem_default.ty memTU_global_mem_default.init?)) = 40 := by
+  simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
+    resolveDeclTy, memTU_global_mem_default,
+    show baseProg.tags.length = 3 from rfl,
+    show baseProg.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl,
+    alignUp]
+  rfl
+
+private theorem mem_object_align : max 1 (alignofTy baseProg.tags (resolveDeclTy memTU_global_mem_default.ty memTU_global_mem_default.init?)) = 8 := by
+  simp only [alignofTy, alignofAux, alignofFields, resolveDeclTy, memTU_global_mem_default,
+    show baseProg.tags.length = 3 from rfl,
+    show baseProg.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl]
+  rfl
+
+/-- The initialized blocks for errno, the version object, its string, and mem_default are allocated in order. -/
 private abbrev errnoMem (e : UInt64) (he : e.toNat % 4 = 0) :=
   (Mem.empty.alloc 4 4 .rw .global e (fun _ => .byte 0) (by decide) (by decide) he).2
 private abbrev objectMem (m : Mem) (g : UInt64) (hg : g.toNat % 8 = 0) :=
@@ -37,6 +60,8 @@ private abbrev objectMem (m : Mem) (g : UInt64) (hg : g.toNat % 8 = 0) :=
 private abbrev stringMem (m : Mem) (s : UInt64) :=
   (m.alloc 8 1 .ro .global s (fun i => .byte (("1.19.90".toUTF8[i]?).getD 0))
     (by decide) (by decide) (Nat.mod_one _)).2
+private abbrev memDefaultObjMem (m : Mem) (g : UInt64) (hg : g.toNat % 8 = 0) :=
+  (m.alloc 40 8 .rw .global g (fun _ => .byte 0) (by decide) (by decide) hg).2
 
 private def versionMem (e g s : UInt64) (he : e.toNat % 4 = 0) (hg : g.toNat % 8 = 0) : Mem := Id.run do
   let m := objectMem (errnoMem e he) g hg
@@ -45,12 +70,25 @@ private def versionMem (e g s : UInt64) (he : e.toNat % 4 = 0) (hg : g.toNat % 8
   let m := stringMem m s
   return (m.writeBytes 1 8 (Mem.encodePtr 2 0)).get (by rfl)
 
+private def initMem (e g0 g1 s : UInt64) (he : e.toNat % 4 = 0)
+    (hg0 : g0.toNat % 8 = 0) (hg1 : g1.toNat % 8 = 0) : Mem := Id.run do
+  let m := memDefaultObjMem (versionMem e g0 s he hg0) g1 hg1
+  let m := (m.writeBytes 3 0 Mem.encodeNull).get (by rfl)
+  let m := (m.writeBytes 3 8 (Mem.encodeFnPtr "default_malloc")).get (by rfl)
+  let m := (m.writeBytes 3 16 (Mem.encodeFnPtr "default_free")).get (by rfl)
+  let m := (m.writeBytes 3 24 (Mem.encodeFnPtr "default_calloc")).get (by rfl)
+  return (m.writeBytes 3 32 (Mem.encodeFnPtr "default_realloc")).get (by rfl)
+
 private abbrev versionEnv : Env := [("version", 1, versionTy), ("errno", 0, .int .i32)]
+private abbrev initEnv : Env := [("mem_default", 3, memTy), ("version", 1, versionTy), ("errno", 0, .int .i32)]
 
 private abbrev linked : Prog := { baseProg with
-  globalEnv := versionEnv
+  globalEnv := initEnv
   fnStatics := fun k => ([
-    ("nghttp3_vec_len_uvarint", ([] : Env)), ("nghttp3_vec_len", []),
+    ("nghttp3_mem_realloc", ([] : Env)), ("nghttp3_mem_calloc", []),
+    ("nghttp3_mem_free", []), ("nghttp3_mem_malloc", []), ("nghttp3_mem_default", []),
+    ("default_realloc", []), ("default_calloc", []), ("default_free", []), ("default_malloc", []),
+    ("nghttp3_vec_len_uvarint", []), ("nghttp3_vec_len", []),
     ("nghttp3_err_is_fatal", []), ("nghttp3_err_infer_quic_app_error_code", []),
     ("nghttp3_strerror", []), ("nghttp3_set_debug_vprintf_callback", []), ("nghttp3_version", [])
   ].lookup k).getD [] }
@@ -61,8 +99,10 @@ set_option maxHeartbeats 2000000
 private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
     initProg Nghttp3.allFiles gb sb str eb =
       if he : eb.toNat % 4 = 0 then
-        if hg : (gb 0).toNat % 8 = 0 then some
-          (linked, versionEnv, versionMem eb (gb 0) (str 0) he hg, {errnoBlk := 0})
+        if hg0 : (gb 0).toNat % 8 = 0 then
+          if hg1 : (gb 1).toNat % 8 = 0 then some
+            (linked, initEnv, initMem eb (gb 0) (gb 1) (str 0) he hg0 hg1, {errnoBlk := 0})
+          else none
         else none
       else none := by
   conv =>
@@ -81,7 +121,9 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
       change (do
         let (b, ty, m, ns) ← allocVarInit baseProg [("errno", 0, .int .i32)]
           (errnoMem eb he) gb str 0 0 versionTU_global_version
-        pure ([("version", b, ty), ("errno", 0, .int .i32)], m, ns))
+        let (b2, ty2, m2, ns2) ← allocVarInit baseProg ((versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)])
+          m gb str 1 ns memTU_global_mem_default
+        pure ((memTU_global_mem_default.name, b2, ty2) :: (versionTU_global_version.name, b, ty) :: [("errno", 0, .int .i32)], m2, ns2))
       arg 1
       unfold allocVarInit
       dsimp only
@@ -89,8 +131,8 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
       rw [object_size, object_align]
       change (if h : (gb 0).toNat % 8 = 0 then some (1, objectMem (errnoMem eb he) (gb 0) h) else none)
     split
-    · rename_i hg
-      let m := objectMem (errnoMem eb he) (gb 0) hg
+    · rename_i hg0
+      let m := objectMem (errnoMem eb he) (gb 0) hg0
       let m1 := (m.writeBytes 1 0 (Mem.encodeInt .i32 1)).get (by rfl)
       let m2 := (m1.writeBytes 1 4 (Mem.encodeInt .i32 0x01135a)).get (by rfl)
       let m3 := stringMem m2 (str 0)
@@ -102,7 +144,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         change ((guard (decide (((gb 0).toNat + 4) % 4 == 0)) : Option Unit) >>= _) = _
         simp [show ((gb 0).toNat + 4) % 4 = 0 by omega]
         <;> rfl
-      have ptr : writeVal m3 1 8 (.ptr (.const_ (.int .i8))) (.ptr 2 0) = some (versionMem eb (gb 0) (str 0) he hg) := by
+      have ptr : writeVal m3 1 8 (.ptr (.const_ (.int .i8))) (.ptr 2 0) = some (versionMem eb (gb 0) (str 0) he hg0) := by
         change ((guard (decide (((gb 0).toNat + 8) % 8 == 0)) : Option Unit) >>= _) = _
         simp [show ((gb 0).toNat + 8) % 8 = 0 by omega]
         <;> rfl
@@ -116,7 +158,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           rw [dite_eq_left (Nat.mod_one _)]
         rfl
       have hwrite : writeInitVal baseProg [("errno", 0, .int .i32)] m str 1 0 versionTy
-          versionInit 0 = some (versionMem eb (gb 0) (str 0) he hg, 1) := by
+          versionInit 0 = some (versionMem eb (gb 0) (str 0) he hg0, 1) := by
         change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
         rw [writeInitVal.eq_5 _ _ _ _ _ _ versionTy _ _ "nghttp3_info" rfl,
           show baseProg.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl]
@@ -132,30 +174,139 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         rw (config := {transparency := .all}) [ptr]
       conv =>
         lhs
-        dsimp only [bind, Option.bind, versionTU_global_version]
-        dsimp only [resolveDeclTy]
+        arg 1
+        arg 1
+        dsimp only [bind, Option.bind, pure, Pure.pure, versionTU_global_version, resolveDeclTy]
         rw (config := {transparency := .all}) [hwrite]
-      have hstat : collectFnStatics versionTU_fn_nghttp3_version.body = [] := by
-        simp [versionTU_fn_nghttp3_version, collectFnStatics]
-      change (initProg.initStatics sb str baseProg versionEnv 0 1 _ []
-        [versionTU_fn_nghttp3_version, debugTU_fn_nghttp3_set_debug_vprintf_callback,
-         errTU_fn_nghttp3_strerror, errTU_fn_nghttp3_err_infer_quic_app_error_code,
-         errTU_fn_nghttp3_err_is_fatal, vecTU_fn_nghttp3_vec_len,
-         vecTU_fn_nghttp3_vec_len_uvarint] >>= _) = _
-      have hd : collectFnStatics debugTU_fn_nghttp3_set_debug_vprintf_callback.body = [] := by
-        simp [debugTU_fn_nghttp3_set_debug_vprintf_callback, collectFnStatics]
-      have hs0 : collectFnStatics errTU_fn_nghttp3_strerror.body = [] := by
-        simp [errTU_fn_nghttp3_strerror, collectFnStatics]
-      have hs1 : collectFnStatics errTU_fn_nghttp3_err_infer_quic_app_error_code.body = [] := by
-        simp [errTU_fn_nghttp3_err_infer_quic_app_error_code, collectFnStatics]
-      have hs2 : collectFnStatics errTU_fn_nghttp3_err_is_fatal.body = [] := by
-        simp [errTU_fn_nghttp3_err_is_fatal, collectFnStatics]
-      have hv0 : collectFnStatics vecTU_fn_nghttp3_vec_len.body = [] := by
-        simp [vecTU_fn_nghttp3_vec_len, collectFnStatics]
-      have hv1 : collectFnStatics vecTU_fn_nghttp3_vec_len_uvarint.body = [] := by
-        simp [vecTU_fn_nghttp3_vec_len_uvarint, collectFnStatics]
-      simp only [initProg.initStatics, hstat, hd, hs0, hs1, hs2, hv0, hv1, List.foldlM_nil, bind, Option.bind, pure, Pure.pure]
-      rfl
+        dsimp only
+      conv =>
+        lhs
+        arg 1
+        change (allocVarInit baseProg versionEnv (versionMem eb (gb 0) (str 0) he hg0) gb str 1 1 memTU_global_mem_default >>= _)
+        arg 1
+        unfold allocVarInit
+        dsimp only
+        arg 1
+        rw [mem_object_size, mem_object_align]
+        change (if h : (gb 1).toNat % 8 = 0 then some (3, memDefaultObjMem (versionMem eb (gb 0) (str 0) he hg0) (gb 1) h) else none)
+      split
+      · rename_i hg1
+        let mm0 := memDefaultObjMem (versionMem eb (gb 0) (str 0) he hg0) (gb 1) hg1
+        let mm1 := (mm0.writeBytes 3 0 Mem.encodeNull).get (by rfl)
+        let mm2 := (mm1.writeBytes 3 8 (Mem.encodeFnPtr "default_malloc")).get (by rfl)
+        let mm3 := (mm2.writeBytes 3 16 (Mem.encodeFnPtr "default_free")).get (by rfl)
+        let mm4 := (mm3.writeBytes 3 24 (Mem.encodeFnPtr "default_calloc")).get (by rfl)
+        have hnull : writeVal mm0 3 0 (.ptr .void) .null = some mm1 := by
+          change ((guard (decide ((gb 1).toNat % 8 == 0)) : Option Unit) >>= _) = _
+          simp [show (gb 1).toNat % 8 = 0 by omega]
+          <;> rfl
+        have hm_fn : writeVal mm1 3 8 (.typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false))
+            (.fnPtr "default_malloc") = some mm2 := by
+          change ((guard (decide (((gb 1).toNat + 8) % 8 == 0)) : Option Unit) >>= _) = _
+          simp [show ((gb 1).toNat + 8) % 8 = 0 by omega]
+          <;> rfl
+        have hf_fn : writeVal mm2 3 16 (.typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false))
+            (.fnPtr "default_free") = some mm3 := by
+          change ((guard (decide (((gb 1).toNat + 16) % 8 == 0)) : Option Unit) >>= _) = _
+          simp [show ((gb 1).toNat + 16) % 8 = 0 by omega]
+          <;> rfl
+        have hc_fn : writeVal mm3 3 24 (.typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false))
+            (.fnPtr "default_calloc") = some mm4 := by
+          change ((guard (decide (((gb 1).toNat + 24) % 8 == 0)) : Option Unit) >>= _) = _
+          simp [show ((gb 1).toNat + 24) % 8 = 0 by omega]
+          <;> rfl
+        have hr_fn : writeVal mm4 3 32 (.typedef "nghttp3_realloc" (.fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false))
+            (.fnPtr "default_realloc") = some (initMem eb (gb 0) (gb 1) (str 0) he hg0 hg1) := by
+          change ((guard (decide (((gb 1).toNat + 32) % 8 == 0)) : Option Unit) >>= _) = _
+          simp [show ((gb 1).toNat + 32) % 8 = 0 by omega]
+          <;> rfl
+        have henum : ∀ x, enumConst? baseProg.tags x = none := by
+          intro x
+          rw [show baseProg.tags = [("nghttp3_info", .structDef fields), ("nghttp3_mem", .structDef memFields), ("nghttp3_vec", .structDef vecFields)] from rfl]
+          simp only [enumConst?]
+        have he0 : evalConstExpr baseProg versionEnv mm0 str 1
+            (.paren (.cast (.ptr .void) (.lit 0))) =
+            some (.null, .ptr .void, mm0, 1) := by
+          unfold evalConstExpr; rfl
+        have he1 : evalConstExpr baseProg versionEnv mm1 str 1 (.var "default_malloc") =
+            some (.fnPtr "default_malloc", .fnPtr (.ptr .void) [sizeTy, .ptr .void] false, mm1, 1) := by
+          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [henum]; rfl
+        have he2 : evalConstExpr baseProg versionEnv mm2 str 1 (.var "default_free") =
+            some (.fnPtr "default_free", .fnPtr .void [.ptr .void, .ptr .void] false, mm2, 1) := by
+          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [henum]; rfl
+        have he3 : evalConstExpr baseProg versionEnv mm3 str 1 (.var "default_calloc") =
+            some (.fnPtr "default_calloc", .fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false, mm3, 1) := by
+          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [henum]; rfl
+        have he4 : evalConstExpr baseProg versionEnv mm4 str 1 (.var "default_realloc") =
+            some (.fnPtr "default_realloc", .fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false, mm4, 1) := by
+          unfold evalConstExpr; dsimp only [versionEnv, List.lookup]; rw [henum]; rfl
+        have hwriteMem : writeInitVal baseProg versionEnv mm0 str 3 0 memTy
+            memDefaultInit 1 = some (initMem eb (gb 0) (gb 1) (str 0) he hg0 hg1, 1) := by
+          change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
+          rw [writeInitVal.eq_5 _ _ _ _ _ _ memTy _ _ "nghttp3_mem" rfl,
+            show baseProg.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl]
+          simp only [writeInitFields, writeInitVal.eq_def, CTy.stripConst,
+            alignofTy, alignofAux, sizeofTy, sizeofAux, alignUp, bind, Option.bind, Option.map]
+          rw [he0]; dsimp only
+          rw (config := {transparency := .all}) [hnull]; dsimp only
+          rw [he1]; dsimp only
+          rw (config := {transparency := .all}) [hm_fn]; dsimp only
+          rw [he2]; dsimp only
+          rw (config := {transparency := .all}) [hf_fn]; dsimp only
+          rw [he3]; dsimp only
+          rw (config := {transparency := .all}) [hc_fn]; dsimp only
+          rw [he4]; dsimp only
+          rw (config := {transparency := .all}) [hr_fn]
+        conv =>
+          lhs
+          dsimp only [bind, Option.bind, memTU_global_mem_default]
+          dsimp only [resolveDeclTy]
+          rw (config := {transparency := .all}) [hwriteMem]
+        have hstat : collectFnStatics versionTU_fn_nghttp3_version.body = [] := by
+          simp [versionTU_fn_nghttp3_version, collectFnStatics]
+        change (initProg.initStatics sb str baseProg initEnv 0 1 _ []
+          [versionTU_fn_nghttp3_version, debugTU_fn_nghttp3_set_debug_vprintf_callback,
+           errTU_fn_nghttp3_strerror, errTU_fn_nghttp3_err_infer_quic_app_error_code,
+           errTU_fn_nghttp3_err_is_fatal, vecTU_fn_nghttp3_vec_len,
+           vecTU_fn_nghttp3_vec_len_uvarint, memTU_fn_default_malloc, memTU_fn_default_free,
+           memTU_fn_default_calloc, memTU_fn_default_realloc, memTU_fn_nghttp3_mem_default,
+           memTU_fn_nghttp3_mem_malloc, memTU_fn_nghttp3_mem_free, memTU_fn_nghttp3_mem_calloc,
+           memTU_fn_nghttp3_mem_realloc] >>= _) = _
+        have hd : collectFnStatics debugTU_fn_nghttp3_set_debug_vprintf_callback.body = [] := by
+          simp [debugTU_fn_nghttp3_set_debug_vprintf_callback, collectFnStatics]
+        have hs0 : collectFnStatics errTU_fn_nghttp3_strerror.body = [] := by
+          simp [errTU_fn_nghttp3_strerror, collectFnStatics]
+        have hs1 : collectFnStatics errTU_fn_nghttp3_err_infer_quic_app_error_code.body = [] := by
+          simp [errTU_fn_nghttp3_err_infer_quic_app_error_code, collectFnStatics]
+        have hs2 : collectFnStatics errTU_fn_nghttp3_err_is_fatal.body = [] := by
+          simp [errTU_fn_nghttp3_err_is_fatal, collectFnStatics]
+        have hv0 : collectFnStatics vecTU_fn_nghttp3_vec_len.body = [] := by
+          simp [vecTU_fn_nghttp3_vec_len, collectFnStatics]
+        have hv1 : collectFnStatics vecTU_fn_nghttp3_vec_len_uvarint.body = [] := by
+          simp [vecTU_fn_nghttp3_vec_len_uvarint, collectFnStatics]
+        have hm0 : collectFnStatics memTU_fn_default_malloc.body = [] := by
+          simp [memTU_fn_default_malloc, collectFnStatics]
+        have hm1 : collectFnStatics memTU_fn_default_free.body = [] := by
+          simp [memTU_fn_default_free, collectFnStatics]
+        have hm2 : collectFnStatics memTU_fn_default_calloc.body = [] := by
+          simp [memTU_fn_default_calloc, collectFnStatics]
+        have hm3 : collectFnStatics memTU_fn_default_realloc.body = [] := by
+          simp [memTU_fn_default_realloc, collectFnStatics]
+        have hm4 : collectFnStatics memTU_fn_nghttp3_mem_default.body = [] := by
+          simp [memTU_fn_nghttp3_mem_default, collectFnStatics]
+        have hm5 : collectFnStatics memTU_fn_nghttp3_mem_malloc.body = [] := by
+          simp [memTU_fn_nghttp3_mem_malloc, collectFnStatics]
+        have hm6 : collectFnStatics memTU_fn_nghttp3_mem_free.body = [] := by
+          simp [memTU_fn_nghttp3_mem_free, collectFnStatics]
+        have hm7 : collectFnStatics memTU_fn_nghttp3_mem_calloc.body = [] := by
+          simp [memTU_fn_nghttp3_mem_calloc, collectFnStatics]
+        have hm8 : collectFnStatics memTU_fn_nghttp3_mem_realloc.body = [] := by
+          simp [memTU_fn_nghttp3_mem_realloc, collectFnStatics]
+        simp only [initProg.initStatics, hstat, hd, hs0, hs1, hs2, hv0, hv1,
+          hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8,
+          List.foldlM_nil, bind, Option.bind, pure, Pure.pure]
+        rfl
+      · rfl
     · rfl
   · rfl
 
@@ -176,11 +327,13 @@ theorem init_facts {gb sb str eb prog env m0 os0}
   split at hi <;> try contradiction
   rename_i he
   split at hi <;> try contradiction
-  rename_i hg
+  rename_i hg0
+  split at hi <;> try contradiction
+  rename_i hg1
   cases hi
   refine ⟨rfl, rfl, rfl, ?_⟩
   intro m kept
-  let m0 := versionMem eb (gb 0) (str 0) he hg
+  let m0 := initMem eb (gb 0) (gb 1) (str 0) he hg0 hg1
   have hb : m.blocks 1 = m0.blocks 1 := kept 1 _ (by rfl) (by decide) rfl
   have hs : m.blocks 2 = m0.blocks 2 := kept 2 _ (by rfl) (by decide) rfl
   let intAlign := max 1 (alignofTy linked.tags (.int .i32))
@@ -234,6 +387,7 @@ theorem debug_link {gb sb str eb prog env m0 os0}
   rw [init_eq] at hi
   split at hi <;> try contradiction
   split at hi <;> try contradiction
+  split at hi <;> try contradiction
   cases hi
   exact ⟨rfl, rfl⟩
 
@@ -242,6 +396,7 @@ theorem error_link {gb sb str eb prog env m0 os0}
     prog.fns = (progOfTUs Nghttp3.allFiles).fns ∧
     prog.fnProtos = (progOfTUs Nghttp3.allFiles).fnProtos := by
   rw [init_eq] at hi
+  split at hi <;> try contradiction
   split at hi <;> try contradiction
   split at hi <;> try contradiction
   cases hi
@@ -258,10 +413,11 @@ theorem vec_link {gb sb str eb prog env m0 os0}
   rw [init_eq] at hi
   split at hi <;> try contradiction
   split at hi <;> try contradiction
+  split at hi <;> try contradiction
   cases hi
   refine ⟨rfl, rfl, ?_, ?_⟩
   · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
-      show linked.tags.length = 2 from rfl,
+      show linked.tags.length = 3 from rfl,
       show linked.tags.lookup "nghttp3_vec" = some (.structDef vecFields) from rfl,
       alignUp, IntKind.bytes, IntKind.align, IntKind.bits]
     rfl
@@ -274,5 +430,95 @@ theorem vec_link {gb sb str eb prog env m0 os0}
     dsimp only [lenOff, baseOff, ptrSize, ptrAlign, sizeAlign]
     simp only [alignofTy, alignofAux, sizeofTy, sizeofAux, IntKind.align, IntKind.bytes, IntKind.bits]
     rfl
+
+theorem mem_init_facts {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    prog.fns "nghttp3_mem_default" = some memTU_fn_nghttp3_mem_default ∧
+    prog.fnProtos "nghttp3_mem_default" = some (memTU_fn_nghttp3_mem_default.retTy, [], false) ∧
+    (prog.fnStatics "nghttp3_mem_default" ++ prog.globalEnv).lookup "mem_default" = some (3, memTy) ∧
+    ∀ m, GlobalsKept os0.errnoBlk m0 m → DefaultMemInfo prog.tags m (.ptr 3 0) := by
+  rw [init_eq] at hi
+  split at hi <;> try contradiction
+  rename_i he
+  split at hi <;> try contradiction
+  rename_i hg0
+  split at hi <;> try contradiction
+  rename_i hg1
+  cases hi
+  refine ⟨rfl, rfl, rfl, ?_⟩
+  intro m kept
+  let m0 := initMem eb (gb 0) (gb 1) (str 0) he hg0 hg1
+  have hb : m.blocks 3 = m0.blocks 3 := kept 3 _ (by rfl) (by decide) rfl
+  let ptrAlign := max 1 (alignofTy linked.tags (.ptr .void))
+  let ptrSize := sizeofTy linked.tags (.ptr .void)
+  let mAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false)))
+  let mSize := sizeofTy linked.tags (.typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false))
+  let fAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false)))
+  let fSize := sizeofTy linked.tags (.typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false))
+  let cAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false)))
+  let cSize := sizeofTy linked.tags (.typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false))
+  let rAlign := max 1 (alignofTy linked.tags (.typedef "nghttp3_realloc" (.fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false)))
+  let off0 := alignUp 0 ptrAlign
+  let off1 := alignUp (off0 + ptrSize) mAlign
+  let off2 := alignUp (off1 + mSize) fAlign
+  let off3 := alignUp (off2 + fSize) cAlign
+  let off4 := alignUp (off3 + cSize) rAlign
+  have l0 : fieldLayout? linked.tags (.structTy "nghttp3_mem") "user_data" = some (0, .ptr .void) := by
+    change some (off0, CTy.ptr .void) = _
+    dsimp only [off0, ptrAlign]
+    simp only [alignofTy, alignofAux]
+    rfl
+  have l1 : fieldLayout? linked.tags (.structTy "nghttp3_mem") "malloc" =
+      some (8, .typedef "nghttp3_malloc" (.fnPtr (.ptr .void) [sizeTy, .ptr .void] false)) := by
+    change some (off1, _) = _
+    dsimp only [off1, off0, ptrSize, ptrAlign, mAlign]
+    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]
+    rfl
+  have l2 : fieldLayout? linked.tags (.structTy "nghttp3_mem") "free" =
+      some (16, .typedef "nghttp3_free" (.fnPtr .void [.ptr .void, .ptr .void] false)) := by
+    change some (off2, _) = _
+    dsimp only [off2, off1, off0, ptrSize, ptrAlign, mSize, mAlign, fAlign]
+    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]
+    rfl
+  have l3 : fieldLayout? linked.tags (.structTy "nghttp3_mem") "calloc" =
+      some (24, .typedef "nghttp3_calloc" (.fnPtr (.ptr .void) [sizeTy, sizeTy, .ptr .void] false)) := by
+    change some (off3, _) = _
+    dsimp only [off3, off2, off1, off0, ptrSize, ptrAlign, mSize, mAlign, fSize, fAlign, cAlign]
+    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]
+    rfl
+  have l4 : fieldLayout? linked.tags (.structTy "nghttp3_mem") "realloc" =
+      some (32, .typedef "nghttp3_realloc" (.fnPtr (.ptr .void) [.ptr .void, sizeTy, .ptr .void] false)) := by
+    change some (off4, _) = _
+    dsimp only [off4, off3, off2, off1, off0, ptrSize, ptrAlign, mSize, mAlign, fSize, fAlign, cSize, cAlign, rAlign]
+    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux]
+    rfl
+  unfold DefaultMemInfo
+  simp only [readField?, l0, l1, l2, l3, l4, bind, Option.bind]
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · unfold readVal
+    simp only [CTy.unqual, bind, Option.bind, Mem.readBytes, hb]
+    change ((guard (decide ((gb 1).toNat % 8 == 0)) : Option Unit) >>= _) = _
+    simp [show (gb 1).toNat % 8 = 0 by omega]
+    <;> rfl
+  · unfold readVal
+    simp only [CTy.unqual, bind, Option.bind, Mem.readBytes, hb]
+    change ((guard (decide (((gb 1).toNat + 8) % 8 == 0)) : Option Unit) >>= _) = _
+    simp [show ((gb 1).toNat + 8) % 8 = 0 by omega]
+    <;> rfl
+  · unfold readVal
+    simp only [CTy.unqual, bind, Option.bind, Mem.readBytes, hb]
+    change ((guard (decide (((gb 1).toNat + 16) % 8 == 0)) : Option Unit) >>= _) = _
+    simp [show ((gb 1).toNat + 16) % 8 = 0 by omega]
+    <;> rfl
+  · unfold readVal
+    simp only [CTy.unqual, bind, Option.bind, Mem.readBytes, hb]
+    change ((guard (decide (((gb 1).toNat + 24) % 8 == 0)) : Option Unit) >>= _) = _
+    simp [show ((gb 1).toNat + 24) % 8 = 0 by omega]
+    <;> rfl
+  · unfold readVal
+    simp only [CTy.unqual, bind, Option.bind, Mem.readBytes, hb]
+    change ((guard (decide (((gb 1).toNat + 32) % 8 == 0)) : Option Unit) >>= _) = _
+    simp [show ((gb 1).toNat + 32) % 8 = 0 by omega]
+    <;> rfl
 
 end Nghttp3.Proof
