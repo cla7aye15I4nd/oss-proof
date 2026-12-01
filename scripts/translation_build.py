@@ -103,7 +103,8 @@ def prepare(project, out, cc, jobs, cfg):
     upstream = cfg["upstream"][project]
     source = out / "source"
     build = out / "reference"
-    checkout(source, upstream["url"], upstream["commit"], ROOT / "build/upstream" / project, upstream.get("patch"))
+    checkout(source, upstream["url"], upstream["commit"], ROOT / "build/upstream" / project,
+             upstream.get("patch"), upstream.get("mirrors", []))
     flags = f'--target={triple} "-ffile-prefix-map={source}=/src"'
     recipe = cfg["translation"][project]
     system = recipe["build-system"]

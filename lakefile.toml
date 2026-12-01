@@ -123,6 +123,7 @@ files = []
 
 [upstream.libunistring]
 url = "https://https.git.savannah.gnu.org/git/libunistring.git"
+mirrors = ["https://github.com/cla7aye15I4nd/opensource-gnu__libunistring.git"]
 commit = "b86caa3ca027b52aa90b45db724404ed363c221c"
 files = ["lib/unistr/u32-check.c"]
 
