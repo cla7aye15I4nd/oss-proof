@@ -149,7 +149,7 @@ Scanned automatically before proving via [`scripts/ub_audit.py`](../scripts/ub_a
 
 ### C. Open Model Discrepancies
 
-- **Concurrency DRF boundary:** As noted above, [`C99/Threads.lean`](../lean/framework/C99/Threads.lean) currently establishes interleaving UB-freedom and block preservation rather than byte-footprint C11 Data-Race Freedom (upgrade in progress).
+- **Existing `libpsl` concurrent goal vs. C11 DRF:** [`C99/Threads.lean`](../lean/framework/C99/Threads.lean) now defines redex-based byte-footprint tracking (`AccessFootprint`, `stepFootprint`, `extFootprint`), ISO C11 §5.1.2.4 conflict detection (`HasDataRace`), and `ThreadPool.DRFSafe`, connected to fractional ownership via [`SepLogic/PCM/DRF.lean`](../lean/framework/SepLogic/PCM/DRF.lean). `libpsl`'s existing `Goal.concurrent_read_safety` still targets `ThreadPool.Step` interleaving safety and can be upgraded to `ThreadPool.DRFSafe` via `pcm_shared_readonly_table_drf_safe`.
 
 ---
 
