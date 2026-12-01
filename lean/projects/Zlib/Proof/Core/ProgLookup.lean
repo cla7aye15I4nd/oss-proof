@@ -1294,7 +1294,7 @@ theorem evalConstExpr_preserves {prog : Prog} {env : Env} {strBase : Nat → UIn
     simp only [evalConstExpr, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨_, _, rfl, _⟩ := h
     exact MemPreservedBelow.refl _ _
-  | cast _ e0 =>
+  | cast _ e0 | lp64PtrCast _ e0 =>
     simp only [evalConstExpr, bind, Option.bind] at h
     cases heq : evalConstExpr prog env m strBase ns e0 with
     | none => simp [heq] at h

@@ -3048,7 +3048,7 @@ private theorem evalConstExpr_of_evalPureLit {prog : Prog} {env : Env} {m : Mem}
     refine ⟨k, BitVec.ofInt k.bits v, rfl, ?_⟩
     rw [valAsInt?, h]
   | .strLit _ | .var _ | .sizeOfTy _ | .sizeOfExpr _ | .unary _ _ | .binary _ _ _
-  | .logAnd _ _ | .logOr _ _ | .cond _ _ _ | .comma _ _ | .cast _ _ | .deref _
+  | .logAnd _ _ | .logOr _ _ | .cond _ _ _ | .comma _ _ | .cast _ _ | .lp64PtrCast _ _ | .deref _
   | .addrOf _ | .index _ _ | .member _ _ | .arrow _ _ | .assign _ _ _ | .incDec _ _
   | .call _ _ | .vaStart _ _ | .vaEnd _ => cases h
 termination_by sizeOf e

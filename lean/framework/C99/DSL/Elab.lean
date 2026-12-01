@@ -144,6 +144,7 @@ private partial def exprOfCExpr : CExpr → Expr
   | .call f args => mkCon ``CExpr.call #[exprOfCExpr f, mkListExpr (mkConst ``CExpr) (args.map exprOfCExpr)]
   | .vaStart a b => mkCon ``CExpr.vaStart #[toExpr a, toExpr b]
   | .vaEnd a => mkCon ``CExpr.vaEnd #[toExpr a]
+  | .lp64PtrCast t e => mkCon ``CExpr.lp64PtrCast #[exprOfCTy t, exprOfCExpr e]
   | .paren e => mkCon ``CExpr.paren #[exprOfCExpr e]
 
 instance : ToExpr CExpr where toExpr := exprOfCExpr; toTypeExpr := mkConst ``CExpr
@@ -379,6 +380,10 @@ private partial def elabExprExpanded (env : Environment) (stx : Syntax) : Comman
   else if k == ``cLogNot then return .unary .logNot (← elabExprExpanded env args[1]!)
   else if k == ``cDeref then return .deref (← elabExprExpanded env args[1]!)
   else if k == ``cAddrOf then return .addrOf (← elabExprExpanded env args[1]!)
+  else if k == ``cUnsafeLP64Cast then
+    let .cast ty e ← elabExprExpanded env args[5]! | throwErrorAt stx "expected an outer pointer cast"
+    unless ty.isPtr do throwErrorAt stx "lp64_ptr_roundtrip requires a pointer destination"
+    return .lp64PtrCast ty e
   else if k == ``cCast then
     return .cast (← elabTyExpanded env args[1]!) (← elabExprExpanded env args[3]!)
   else if k == ``cCond then

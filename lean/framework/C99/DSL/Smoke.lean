@@ -132,4 +132,18 @@ c_tu_end smokeTU
 
 example : List (C99.FnContract Unit) := smokeTUContracts
 
+-- A sibling cast with identical C spelling uses the ordinary cast frame.
+c_expression siblingCasts :=
+  (unsafe[lp64_ptr_roundtrip] { (unsigned char *)p }, (unsigned char *)p)
+example : siblingCasts = .paren (.comma (.lp64PtrCast (.ptr (.int .u8)) (.var "p"))
+                                        (.cast (.ptr (.int .u8)) (.var "p"))) := rfl
+
+/-- error: lp64_ptr_roundtrip requires a pointer destination -/
+#guard_msgs in
+c_expression invalidDestination := unsafe[lp64_ptr_roundtrip] { (unsigned long)p }
+
+/-- error: expected an outer pointer cast -/
+#guard_msgs in
+c_expression invalidBlock := unsafe[lp64_ptr_roundtrip] { p + 1 }
+
 end C99.DSL.Smoke

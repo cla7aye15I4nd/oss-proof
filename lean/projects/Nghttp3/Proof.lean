@@ -1,6 +1,5 @@
 import Nghttp3.Proof.Errors
 import Nghttp3.Proof.PoolCast
-import C99.Proof.LP64
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof
@@ -48,8 +47,7 @@ private theorem debug_body (prog : Prog) (arg : Val) :
   vc_unfold
   exact ⟨definedArg, fun _ => rfl⟩
 
-private theorem strict_safety : Goal.forSemantics (fun p => Safe p strict Libc.ExtStep)
-    (fun p => TerminatesSafely p strict Libc.ExtStep) (fun p => Star (Step p strict Libc.ExtStep)) := by
+theorem safety : Goal.safety := by
   refine ⟨init_exists, ?_⟩
   intro gb sb str eb prog env m0 os0 hi c hc m kept os args hlen hty hpre
   have groups : c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ∨
@@ -141,13 +139,5 @@ private theorem strict_safety : Goal.forSemantics (fun p => Safe p strict Libc.E
     refine ⟨fun h => (distinct h).elim, rfl, ?_, FramePreserved.of_unchanged (fun b _ => unchanged b),
       fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
     exact hpre
-
-theorem safety : Goal.safety := by
-  refine ⟨strict_safety.1, ?_⟩
-  intro gb sb str eb prog env m0 os0 hi c hc m kept os args len typed pre
-  obtain ⟨s, call, safe, term, post⟩ :=
-    strict_safety.2 gb sb str eb prog env m0 os0 hi c hc m kept os args len typed pre
-  exact ⟨s, call, LP64.safe_of_strict safe, LP64.terminates_of_strict term,
-    fun rv m' os' reach => post rv m' os' ((LP64.reaches_iff safe).mp reach)⟩
 
 end Nghttp3.Proof

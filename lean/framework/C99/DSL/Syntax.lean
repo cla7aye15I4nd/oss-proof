@@ -187,6 +187,7 @@ syntax:95 (name := cArrow) c_expr:95 "->" cIdent : c_expr
 syntax:95 (name := cPostInc) c_expr:95 "++" : c_expr
 syntax:95 (name := cPostDec) c_expr:95 ".-" : c_expr
 
+syntax:max (name := cUnsafeLP64Cast) "unsafe" "[" "lp64_ptr_roundtrip" "]" "{" c_expr "}" : c_expr
 syntax:85 (name := cCast) (priority := high) atomic("(" c_ty ")") c_expr:85 : c_expr
 syntax:85 (name := cPreInc) "++" c_expr:85 : c_expr
 syntax:85 (name := cPreDec) ".-" c_expr:85 : c_expr

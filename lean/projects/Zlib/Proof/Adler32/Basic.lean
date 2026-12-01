@@ -1626,7 +1626,7 @@ private theorem pureIntEval_smallI32 {prog cfg ext env m mods} :
   | .lit _ .u32 _ _ _, _, h | .lit _ .i64 _ _ _, _, h | .lit _ .u64 _ _ _, _, h
   | .lit _ .i8 _ _ _, _, h | .lit _ .u8 _ _ _, _, h | .lit _ .i16 _ _ _, _, h | .lit _ .u16 _ _ _, _, h
   | .strLit _, _, h | .var _, _, h | .sizeOfTy _, _, h | .sizeOfExpr _, _, h
-  | .cast _ _, _, h | .unary _ _, _, h | .addrOf _, _, h | .deref _, _, h | .index _ _, _, h
+  | .cast _ _, _, h | .lp64PtrCast _ _, _, h | .unary _ _, _, h | .addrOf _, _, h | .deref _, _, h | .index _ _, _, h
   | .member _ _, _, h | .arrow _ _, _, h | .binary .sub _ _, _, h | .binary .mul _ _, _, h
   | .binary .div _ _, _, h | .binary .mod _ _, _, h | .binary .bitAnd _ _, _, h
   | .binary .bitOr _ _, _, h | .binary .bitXor _ _, _, h | .binary .shl _ _, _, h

@@ -104,6 +104,10 @@ def detStep? (p : Prog) (cfg : PointerConfig) (s : LP64.State) : Option LP64.Sta
     | some (.next t) => some (t, LP64.advance s.2 s.1)
     | _ => none
 
+theorem detStep_of_recover {p origin s t} (cfg : PointerConfig) (h : recover p origin s = some t) :
+    detStep? p cfg (s, origin) = some (t, .untracked) := by
+  simp only [detStep?, h]
+
 private theorem det_step {p cfg s t ext} (h : detStep? p cfg s = some t) : LP64.Step p cfg ext s t := by
   obtain ⟨s, origin⟩ := s
   unfold detStep? at h
@@ -119,6 +123,19 @@ def runSteps? (p : Prog) (cfg : PointerConfig) : Nat → LP64.State → Option L
   | 0, s => some s
   | n + 1, s => (detStep? p cfg s).bind (runSteps? p cfg n)
 
+theorem runSteps_cons {p cfg n s u t} (firstStep : detStep? p cfg s = some u)
+    (rest : runSteps? p cfg n u = some t) : runSteps? p cfg (n + 1) s = some t := by
+  simpa only [runSteps?, firstStep, Option.bind_some] using rest
+
+theorem runSteps_snoc {p cfg n s u t} (path : runSteps? p cfg n s = some u)
+    (lastStep : detStep? p cfg u = some t) : runSteps? p cfg (n + 1) s = some t := by
+  induction n generalizing s with
+  | zero => cases path; exact runSteps_cons lastStep rfl
+  | succ n ih =>
+    cases hd : detStep? p cfg s with
+    | none => simp [runSteps?, hd] at path
+    | some next => exact runSteps_cons hd (ih (by simpa only [runSteps?, hd, Option.bind_some] using path))
+
 theorem runSteps_sound {p cfg ext s t} (n : Nat) (h : runSteps? p cfg n s = some t) :
     Star (LP64.Step p cfg ext) s t := by
   induction n generalizing s with
@@ -128,5 +145,37 @@ theorem runSteps_sound {p cfg ext s t} (n : Nat) (h : runSteps? p cfg n s = some
     cases hd : detStep? p cfg s with
     | none => rw [hd] at h; contradiction
     | some next => exact star_head (det_step hd) (ih (by simpa only [hd, Option.bind_some] using h))
+
+private theorem strict_next_unique {p cfg ext s t u}
+    (hd : stepDet p cfg s = some (.next t)) (step : Sem.Step p cfg ext s u) : u = t := by
+  cases step with
+  | det h => rw [hd] at h; cases h; rfl
+  | det_ub h | readUndefInt h | strLit h | localDecl h | localDecl_ub h
+  | call_internal h | call_internal_ub h | call_ext h | call_ext_ub h => rw [hd] at h; cases h
+
+private theorem det_next_unique {p cfg ext s t u}
+    (hd : detStep? p cfg s = some t) (step : Step p cfg ext s u) : u = t := by
+  cases step with
+  | cast hr => simpa only [detStep?, hr, Option.some.injEq] using hd
+  | ordinary hr st =>
+    simp only [detStep?, hr] at hd
+    split at hd <;> try contradiction
+    rename_i hs
+    cases hd
+    exact Prod.ext (strict_next_unique hs st) rfl
+
+theorem runSteps_safe {p cfg ext s t} (n : Nat) (h : runSteps? p cfg n s = some t)
+    (finish : ¬ t.1.isUB) : SafeSteps p cfg ext t n s := by
+  induction n generalizing s with
+  | zero => cases h; exact ⟨rfl, finish⟩
+  | succ n ih =>
+    cases hd : detStep? p cfg s with
+    | none => simp [runSteps?, hd] at h
+    | some u =>
+      have safe : ¬ s.1.isUB := by
+        obtain ⟨s, origin⟩ := s
+        cases s <;> simp only [RunState.isUB, Bool.false_eq_true, not_false_eq_true] <;> exact nomatch hd
+      exact ⟨safe, ⟨u, det_step hd⟩, fun v hv => (det_next_unique hd hv) ▸
+        ih (by simpa only [runSteps?, hd, Option.bind_some] using h)⟩
 
 end C99.LP64

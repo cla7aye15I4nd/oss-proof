@@ -299,7 +299,7 @@ def exprType? (tags : TypeEnv) (env : Env) (fnProtos : String → Option FnSig) 
     | none => if (enumConst? tags x).isSome then some (.int .i32)
               else (fnProtos x).map fun (r, ps, v) => .fnPtr r ps v
   | .sizeOfTy _ | .sizeOfExpr _ => some (.int .u64)
-  | .cast ty _ => some ty
+  | .cast ty _ | .lp64PtrCast ty _ => some ty
   | .unary op e =>
     if op == .logNot then some (.int .i32)
     else (exprType? tags env fnProtos e).bind fun t => t.intKind?.map fun k => .int k.promote
@@ -357,6 +357,7 @@ inductive ExprFrame where
   | assignRhsF (op : AssignOp) (b : BlockId) (off : Int64) (lty : CTy)
   | incDecF (op : IncDecOp) | callFnF (args : List CExpr)
   | callArgF (sym : String) (fnTy : CTy) (done : List (Val × CTy)) (todo : List CExpr)
+  | lp64PtrCastF (ty : CTy)
 
 inductive ExprState where
   | eval (want : Want) (e : CExpr) (frames : List ExprFrame)
@@ -615,6 +616,8 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
     some (.eval .rval arg (.callArgF sym fnTy [] rest :: fs), m, mods)
   | .ret (.rval v ty) (.callArgF sym fnTy done (arg :: rest) :: fs) =>
     some (.eval .rval arg (.callArgF sym fnTy (done ++ [(v, ty)]) rest :: fs), m, mods)
+  | .eval .rval (.lp64PtrCast ty e) fs => some (.eval .rval e (.lp64PtrCastF ty :: fs), m, mods)
+  | .ret (.rval v _) (.lp64PtrCastF ty :: fs) => (castVal m ty v).map fun cv => (.ret (.rval cv ty) fs, m, mods)
   | _ => none
 
 def loopNext (c? stp? : Option CExpr) (body : CStmt) (isDo : Bool)
@@ -902,7 +905,7 @@ def evalConstExpr (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
       | none => (prog.fnProtos x).map fun (r, ps, v) => (.fnPtr x, .fnPtr r ps v, m, ns)
   | .addrOf (.var x) => (env.lookup x).map fun (b, ty) => (.ptr b 0, .ptr ty, m, ns)
   | .sizeOfTy ty => some (.int .u64 (BitVec.ofNat 64 (sizeofTy prog.tags ty)), .int .u64, m, ns)
-  | .cast ty e => do let (v, _, m', ns') ← evalConstExpr prog env m strBase ns e; return (← castVal m' ty v, ty, m', ns')
+  | .cast ty e | .lp64PtrCast ty e => do let (v, _, m', ns') ← evalConstExpr prog env m strBase ns e; return (← castVal m' ty v, ty, m', ns')
   | .unary op e => do let (v, _, m', ns') ← evalConstExpr prog env m strBase ns e; let (rv, rt) ← evalUnary op v; return (rv, rt, m', ns')
   | .binary op l r => do
     let (v1, t1, m1, ns1) ← evalConstExpr prog env m strBase ns l

@@ -554,7 +554,7 @@ private theorem evalConstExpr_roExt {prog : Prog} {env : Env} {strBase : Nat →
     simp only [Sem.evalConstExpr, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨_, _, rfl, _⟩ := h
     exact C99.Proof.ROExt.refl _
-  | cast _ e0 =>
+  | cast _ e0 | lp64PtrCast _ e0 =>
     simp only [Sem.evalConstExpr, bind, Option.bind] at h
     cases heq : Sem.evalConstExpr prog env m strBase ns e0 with
     | none => simp [heq] at h

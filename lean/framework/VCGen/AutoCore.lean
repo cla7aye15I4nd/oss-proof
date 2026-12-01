@@ -453,7 +453,7 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
     unfold vcExprR at h ⊢
     exact ihR e1 (by simp; try omega) s mv mh _ _
       (fun v _ s1 mv1 mh1 h1 => vcUnary_mono (fun rv rt => hk rv rt s1 mv1 mh1) h1) h
-  | cast target e1 =>
+  | cast target e1 | lp64PtrCast target e1 =>
     unfold vcExprR at h ⊢
     exact ihR e1 (by simp; try omega) s mv mh _ _
       (fun v _ s1 mv1 mh1 h1 => vcCast_mono h1 (fun cv _ => hk cv target s1 mv1 mh1)) h

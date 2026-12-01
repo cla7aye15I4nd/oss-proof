@@ -314,6 +314,8 @@ inductive CExpr where
   | vaStart (ap lastParam : String)
   | vaEnd (ap : String)
   | paren (e : CExpr)
+  /-- Apply the target LP64 provenance rule at this pointer cast. -/
+  | lp64PtrCast (ty : CTy) (e : CExpr)
   deriving BEq, Inhabited
 
 /-- Declaration initializers, including a compact flattened scalar sequence for large numeric arrays. -/

@@ -17,7 +17,7 @@ theorem payload_recover (prog : Prog) (m : Mem) (b : BlockId) (blk : Block)
     let addr := payloadAddress blk.baseAddr.toBitVec header
     let dst := CTy.ptr (.typedef "uint8_t" (.int .u8))
     let st es := RunState.running (.expr es ctx mods) env blks m os k
-    LP64.recover prog (.result b) (st (.ret (.rval (.int .u64 addr) (.int .u64)) (.castF dst :: fs))) =
+    LP64.recover prog (.result b) (st (.ret (.rval (.int .u64 addr) (.int .u64)) (.lp64PtrCastF dst :: fs))) =
       some (st (.ret (.rval (.ptr b (Int64.ofNat (addr.toNat - blk.baseAddr.toNat))) dst) fs)) := by
   let addr := payloadAddress blk.baseAddr.toBitVec header
   let d := addr.toNat - blk.baseAddr.toNat
@@ -65,8 +65,42 @@ private theorem unsigned_mask (cfg : PointerConfig) (tags : TypeEnv) (m : Mem) (
   change some (Val.int .u64 (BitVec.ofInt 64 x.toNat &&& BitVec.ofInt 64 y.toNat), _) = _
   simp <;> rfl
 
-/-- From the source variable read through all promotions and bit operations to the pointer
-cast, the original expression produces the aligned pointer in the same live allocation. -/
+/-- The common operand of the annotated and unannotated source casts. -/
+private def addressOperand : CExpr :=
+  match payloadExpr with
+  | .lp64PtrCast _ e => e
+  | e => e
+
+private theorem address_steps (prog : Prog) (cfg : PointerConfig) (m : Mem)
+    (b slot : BlockId) (blk : Block) (live : m.blocks b = some blk)
+    (pty : CTy) (ctx : ExprCtx) (mods : ModSet) (env : Env)
+    (blks : List BlockId) (os : OSState) (k : Cont) (fs : List ExprFrame)
+    (lookup : env.lookup "p" = some (slot, pty))
+    (readable : readPlace prog.tags m mods .rval slot 0 pty = some (.rval (.ptr b 0) pty))
+    (headerSize : sizeofTy prog.tags (.typedef "nghttp3_memblock_hd" (.structTy "nghttp3_memblock_hd")) = 8) :
+    let addr := payloadAddress blk.baseAddr.toBitVec 8
+    let st es := RunState.running (.expr es ctx mods) env blks m os k
+    LP64.runSteps? prog cfg 22 (st (.eval .rval addressOperand fs), .untracked) =
+      some (st (.ret (.rval (.int .u64 addr) (.int .u64)) fs), .result b) := by
+  have expose : castVal m (.typedef "uintptr_t" (.int .u64)) (.ptr b 0) =
+      some (.int .u64 blk.baseAddr.toBitVec) := by
+    change (m.addrOf b 0).map _ = _
+    simp [Mem.addrOf, live]
+    congr 1
+    change BitVec.ofNat 64 blk.baseAddr.toBitVec.toNat = _
+    simp
+  dsimp only
+  simp only [LP64.runSteps?, LP64.detStep?, addressOperand, payloadExpr, LP64.recover.eq_def, stepDet.eq_def, stepExprPure.eq_def,
+    lookup, readable, expose, headerSize, Option.bind_some, Option.map_some,
+    unsigned_add, add_fifteen, ofIntCast,
+    show BitVec.ofInt IntKind.u32.bits 15 = (15 : BitVec 32) from rfl,
+    show castVal m (.typedef "uintptr_t" (.int .u64)) (.int .u32 (15 : BitVec 32)) = some (.int .u64 (15 : BitVec 64)) from rfl,
+    show evalUnary .bitNot (.int .u64 (15 : BitVec 64)) = some (.int .u64 (~~~(15 : BitVec 64)), .int .u64) from rfl]
+  rw (config := {transparency := .all}) [unsigned_mask]
+  simp [LP64.advance.eq_def, LP64.constantOperand, CTy.intKind?, CTy.unqual, payloadAddress]
+
+/-- Every execution of the annotated expression has 24 defined steps and returns the
+aligned pointer in the original allocation. The enclosing continuation starts at the endpoint. -/
 theorem payload_expression (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) (m : Mem)
     (b slot : BlockId) (blk : Block) (live : m.blocks b = some blk)
     (pty : CTy) (len : Nat) (ctx : ExprCtx) (mods : ModSet) (env : Env)
@@ -78,25 +112,38 @@ theorem payload_expression (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler
     let addr := payloadAddress blk.baseAddr.toBitVec 8
     let dst := CTy.ptr (.typedef "uint8_t" (.int .u8))
     let st es := RunState.running (.expr es ctx mods) env blks m os k
-    Star (LP64.Step prog cfg ext) (st (.eval .rval payloadExpr fs), .untracked)
-      (st (.ret (.rval (.ptr b (Int64.ofNat (addr.toNat - blk.baseAddr.toNat))) dst) fs), .untracked) := by
-  have expose : castVal m (.typedef "uintptr_t" (.int .u64)) (.ptr b 0) =
-      some (.int .u64 blk.baseAddr.toBitVec) := by
-    change (m.addrOf b 0).map _ = _
-    simp [Mem.addrOf, live]
-    congr 1
-    change BitVec.ofNat 64 blk.baseAddr.toBitVec.toNat = _
-    simp
-  have finalCast := payload_recover prog m b blk live 8 len room (by decide) fits ctx mods env blks os k fs
-  refine star_trans (LP64.runSteps_sound 23 ?_) (.tail (.refl _) (.cast finalCast))
+    LP64.SafeSteps prog cfg ext
+      (st (.ret (.rval (.ptr b (Int64.ofNat (addr.toNat - blk.baseAddr.toNat))) dst) fs), .untracked)
+      24 (st (.eval .rval payloadExpr fs), .untracked) := by
   dsimp only
-  simp only [LP64.runSteps?, LP64.detStep?, payloadExpr, LP64.recover.eq_def, stepDet.eq_def, stepExprPure.eq_def,
-    lookup, readable, expose, headerSize, Option.bind_some, Option.map_some,
-    unsigned_add, add_fifteen, ofIntCast,
-    show BitVec.ofInt IntKind.u32.bits 15 = (15 : BitVec 32) from rfl,
-    show castVal m (.typedef "uintptr_t" (.int .u64)) (.int .u32 (15 : BitVec 32)) = some (.int .u64 (15 : BitVec 64)) from rfl,
-    show evalUnary .bitNot (.int .u64 (15 : BitVec 64)) = some (.int .u64 (~~~(15 : BitVec 64)), .int .u64) from rfl]
-  rw (config := {transparency := .all}) [unsigned_mask]
-  simp [LP64.advance.eq_def, LP64.constantOperand, CTy.intKind?, CTy.unqual, payloadAddress]
+  let dst := CTy.ptr (.typedef "uint8_t" (.int .u8))
+  have operandSteps := address_steps prog cfg m b slot blk live pty ctx mods env blks os k
+    (.lp64PtrCastF dst :: fs) lookup readable headerSize
+  have recover := payload_recover prog m b blk live 8 len room (by decide) fits ctx mods env blks os k fs
+  have finish := LP64.runSteps_snoc operandSteps (LP64.detStep_of_recover cfg recover)
+  exact LP64.runSteps_safe 24 (LP64.runSteps_cons rfl finish) Bool.false_ne_true
+
+/-- Removing the source annotation reaches UB on the final cast, even when the target
+tracks the same live block through the identical operand. -/
+theorem payload_unmarked_ub (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) (m : Mem)
+    (b slot : BlockId) (blk : Block) (live : m.blocks b = some blk)
+    (pty : CTy) (ctx : ExprCtx) (mods : ModSet) (env : Env)
+    (blks : List BlockId) (os : OSState) (k : Cont) (fs : List ExprFrame)
+    (lookup : env.lookup "p" = some (slot, pty))
+    (readable : readPlace prog.tags m mods .rval slot 0 pty = some (.rval (.ptr b 0) pty))
+    (headerSize : sizeofTy prog.tags (.typedef "nghttp3_memblock_hd" (.structTy "nghttp3_memblock_hd")) = 8)
+    (fits : blk.baseAddr.toNat + 8 + 15 < 2^64) :
+    let dst := CTy.ptr (.typedef "uint8_t" (.int .u8))
+    let st es := RunState.running (.expr es ctx mods) env blks m os k
+    LP64.Reaches prog cfg ext (st (.eval .rval (.cast dst addressOperand) fs)) .ub := by
+  dsimp only
+  let dst := CTy.ptr (.typedef "uint8_t" (.int .u8))
+  have operandSteps := address_steps prog cfg m b slot blk live pty ctx mods env blks os k
+    (.castF dst :: fs) lookup readable headerSize
+  have rejected := payload_cast m blk.baseAddr.toBitVec 8 (by decide) fits
+  refine ⟨_, .tail (star_head (.ordinary rfl (.det rfl)) (LP64.runSteps_sound 22 operandSteps)) (.ordinary rfl (.det_ub ?_))⟩
+  change ((castVal m (.ptr (.int .u8)) (.int .u64 (payloadAddress _ _))).map _).map _ = none
+  rw [rejected]
+  rfl
 
 end Nghttp3.Proof.PoolAlignment

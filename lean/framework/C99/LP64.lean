@@ -50,10 +50,10 @@ def inBlock (m : Mem) (b : BlockId) (addr : UInt64) (alignment : Nat) : Option V
   guard (Mem.isAligned blk off alignment)
   return .ptr b off
 
-/-- A positive, pointer-derived uintptr_t cast at the top of the C expression stack.
+/-- An explicitly marked, positive, pointer-derived uintptr_t cast at the top of the C expression stack.
 All other operations use the original C99 transition, including its undefined behavior. -/
 def recover (prog : Prog) (origin : Origin) : RunState → Option RunState
-  | .running (.expr (.ret (.rval (.int .u64 bits) _) (.castF dst :: fs)) ctx mods) env blks m os k => do
+  | .running (.expr (.ret (.rval (.int .u64 bits) _) (.lp64PtrCastF dst :: fs)) ctx mods) env blks m os k => do
     let .result b := origin | none
     let .ptr el := dst.unqual | none
     guard (bits.toNat ≠ 0)
@@ -68,6 +68,14 @@ inductive Step (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) : State �
       Step prog cfg ext (s, origin) (t, advance origin s)
   | cast {s t origin} (h : recover prog origin s = some t) :
       Step prog cfg ext (s, origin) (t, .untracked)
+
+/-- Every execution takes the specified number of steps to the endpoint. Each prefix,
+including the endpoint, excludes UB, and each nonfinal state makes progress. -/
+def SafeSteps (p : Prog) (cfg : PointerConfig) (ext : ExtHandler) (finish : State) :
+    Nat → State → Prop
+  | 0, s => s = finish ∧ ¬ s.1.isUB
+  | n + 1, s => ¬ s.1.isUB ∧ (∃ t, Step p cfg ext s t) ∧
+      ∀ t, Step p cfg ext s t → SafeSteps p cfg ext finish n t
 
 def Reaches (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) (s t : RunState) : Prop :=
   ∃ origin, Star (Step prog cfg ext) (s, .untracked) (t, origin)

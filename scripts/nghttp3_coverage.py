@@ -99,6 +99,7 @@ def check_pool_expression(build, expression):
     entry, = [row for row in entries if Path(row["file"]).name == "nghttp3_balloc.c"]
     source = Path(entry["file"])
     command = list(entry.get("arguments") or shlex.split(entry["command"]))
+    compile_command = command.copy()
     out = command.index("-o")
     del command[out:out + 2]
     command.remove("-c")
@@ -141,11 +142,26 @@ def check_pool_expression(build, expression):
     original = source.read_bytes()
     actual = operand(original)
     begin, end = (actual["range"][key] for key in ("begin", "end"))
-    replaced = original[:begin["offset"]] + expression.read_bytes().strip() + original[end["offset"] + end["tokLen"]:]
+    start, stop = begin["offset"], end["offset"] + end["tokLen"]
+    # Keep the line numbers reported by later assert() calls in the object file.
+    operand_text = b" ".join(expression.read_bytes().splitlines())
+    replaced = original[:start] + operand_text + b"\n" * original[start:stop].count(b"\n") + original[stop:]
     replaced += b'\n_Static_assert(sizeof(nghttp3_memblock_hd) == 8, "pool header size");\n'
     if shape(actual) != shape(operand(replaced)):
         raise ValueError("the Lean pool expression differs from the typed upstream operand")
-    print("[nghttp3] pool expression matches the upstream Clang AST and 8-byte header layout")
+    # Use the scratch source's original filename so compiler file symbols also compare.
+    reference = Path(entry["directory"]) / compile_command[out + 1]
+    emitted = expression.with_suffix(".o").resolve()
+    compile_command[out + 1] = str(emitted)
+    try:
+        source.write_bytes(replaced)
+        subprocess.run(compile_command, cwd=entry["directory"], check=True)
+    finally:
+        source.write_bytes(original)
+    if emitted.read_bytes() != reference.read_bytes():
+        raise ValueError("substituting the emitted pool operand changes nghttp3_balloc.c.o")
+    print("[nghttp3] pool expression matches the upstream Clang AST and 8-byte header layout; "
+          "nghttp3_balloc.c.o byte-identical after substitution")
 
 
 def main():

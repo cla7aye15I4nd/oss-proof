@@ -717,7 +717,7 @@ theorem exprType?_congr_env {tags : TypeEnv} {e1 e2 : Env} {fnProtos : String â†
     exact h
   | .sizeOfTy _ => rfl
   | .sizeOfExpr _ => rfl
-  | .cast _ _ => rfl
+  | .cast _ _ | .lp64PtrCast _ _ => rfl
   | .unary _ e => by simp only [Sem.exprType?, exprType?_congr_env hcongr e]
   | .addrOf e => by simp only [Sem.exprType?, exprType?_congr_env hcongr e]
   | .deref e => by simp only [Sem.exprType?, exprType?_congr_env hcongr e]
