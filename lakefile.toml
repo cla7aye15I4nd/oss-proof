@@ -73,6 +73,10 @@ name = "OpenSSL"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Rtmpdump"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Zstd"
 srcDir = "projects"
 
@@ -144,6 +148,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "openssl"
 root = "OpenSSL.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "rtmpdump"
+root = "Rtmpdump.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -246,7 +255,7 @@ files = ["crypto/aes/aes_misc.c"]
 [upstream.rtmpdump]
 url = "https://git.ffmpeg.org/rtmpdump.git"
 commit = "138fdb258d9fc26f1843fd1b891180416c9dc575"
-files = []
+files = ["librtmp/log.c"]
 
 # Reference configurations for the automatic translation survey.
 [translation.brotli]

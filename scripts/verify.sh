@@ -674,6 +674,52 @@ EOF
   echo "[openssl] $count/$count covered static-library objects byte-identical"
 }
 
+run_binary_rtmpdump() {
+  pinned=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --pinned) pinned=1 ;;
+      *) echo "Unknown rtmpdump option: $1" >&2; exit 2 ;;
+    esac
+    shift
+  done
+  cc_cmd=${CC:-$(default_clang)}
+  ar_cmd=${AR:-ar}
+  target_flags=""
+  if [ "$pinned" = "1" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream rtmpdump)
+  work=$(mktemp -d "$BUILD/rtmpdump-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe rtmpdump emit "$work/lean"
+
+  files=$(toml_list upstream.rtmpdump files)
+  [ -n "$files" ] || { echo "No rtmpdump translation units selected" >&2; exit 1; }
+  count=0
+  while IFS= read -r file; do
+    dir=$(dirname "$file")
+    base=$(basename "$file" .c)
+    obj="${base}.o"
+    (cd "$work/src/$dir" && make -s CC="$cc_cmd" AR="$ar_cmd" SHARED= CRYPTO= XCFLAGS="$target_flags" "$obj")
+    mkdir -p "$work/reference/$dir"
+    mv "$work/src/$dir/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src/$dir" && make -s CC="$cc_cmd" AR="$ar_cmd" SHARED= CRYPTO= XCFLAGS="$target_flags" "$obj")
+    cmp "$work/reference/$file.o" "$work/src/$dir/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[rtmpdump] $count/$count covered static-library objects byte-identical"
+}
+
 # The native Meson target supplies the configuration, generated suffix table and member order.
 # CompCert consumes those same inputs with its own C frontend.
 build_libpsl() {
@@ -798,6 +844,7 @@ run_binary() {
       ngtcp2) shift 2; run_binary_ngtcp2 "$@"; return ;;
       openldap) shift 2; run_binary_openldap "$@"; return ;;
       openssl) shift 2; run_binary_openssl "$@"; return ;;
+      rtmpdump) shift 2; run_binary_rtmpdump "$@"; return ;;
     esac
   fi
   project=zlib

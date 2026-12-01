@@ -58,6 +58,7 @@ binary-Nghttp3: binary_mode = $(filter pinned,$(MODE))
 binary-Ngtcp2: binary_mode = $(filter pinned,$(MODE))
 binary-OpenLDAP: binary_mode = $(filter pinned,$(MODE))
 binary-OpenSSL: binary_mode = $(filter pinned,$(MODE))
+binary-Rtmpdump: binary_mode = $(filter pinned,$(MODE))
 binary-Zstd: binary_mode = $(filter pinned,$(MODE))
 binary-%:
 	scripts/verify.sh binary --project $(call tool,$*) $(addprefix --,$(binary_mode))
