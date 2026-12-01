@@ -2,7 +2,7 @@ import C99.Proof.Threads
 import C99.Spec
 import Libpsl.Contract
 import Libpsl.Code.src.«psl.c»
-import Libpsl.Safety
+import Libpsl.SequentialSafety
 
 /-! A source-level scheduler frame for readers.  A loan is a set of blocks the
 reader may observe while suspended.  It can contain a heap context, static or
@@ -397,6 +397,19 @@ theorem pushCallParams_single_null_nextBlock (tags : TypeEnv) {m : Mem}
   have hb : b = m.nextBlock := by
     injection hids with hb
   exact ⟨b, hb, henv, hblks, hread⟩
+
+/-- The real parameter-spill routine can write only its fresh stack block. Any
+block already present below `nextBlock` is unchanged, independent of parameter
+count, chosen aligned bases, or their values. -/
+theorem pushCallParams_preserves_old_block {tags : TypeEnv} {m m' : Mem}
+    {base : Nat → UInt64} {idx : Nat} {pvs : List (Param × Val)}
+    {env env' : Env} {blks blks' : List BlockId} {b : BlockId}
+    (frame : C99.Proof.LocalFrameMem m m blks)
+    (hpush : pushCallParams tags m base idx pvs env blks = some (env', blks', m'))
+    (old : b < m.nextBlock) : m'.blocks b = m.blocks b := by
+  have hframe : C99.Proof.LocalFrameMem m m' blks' :=
+    C99.Proof.pushCallParams_localFrameMem frame hpush
+  exact hframe.2.1 b old
 
 /-- The successful call setup above also justifies the first real Core load of
 the caller's null argument after the function body starts. -/
@@ -1736,6 +1749,83 @@ theorem pslSuffixCount_null_call_any_step (p : Prog) (caller : Env) (m : Mem)
         (p.fnStatics "psl_suffix_count" ++ p.globalEnv) [] = some (env', blks', m') := by
       simpa [hparams, suffixCountNullParam] using hp
     exact False.elim (hbad [.null] (fun _ => 0) env' blks' m' hcoerce' hpush)
+  | det hd | det_ub hd | readUndefInt hd | strLit hd | localDecl hd | localDecl_ub hd =>
+    rw [hdet] at hd
+    cases hd
+  | call_ext hd hnfn _ _ _ | call_ext_ub hd hnfn _ =>
+    rw [hdet] at hd
+    cases hd
+    rw [found] at hnfn
+    cases hnfn
+
+/-- A top-level NULL getter's actual call step preserves every pre-existing
+block. The proof follows `Sem.Step.call_internal` into the real
+`pushCallParams`, and uses `LocalFrameMem.init` for the empty caller stack.
+This supplies the source-derived ownership fact used when sibling readers
+allocate distinct private parameter blocks. -/
+theorem pslSuffixCount_null_call_step_preserves_old_block (p : Prog) (caller : Env)
+    (m : Mem) (os : OSState) {ext : ExtHandler}
+    (found : p.fns "psl_suffix_count" = some pslTU_fn_psl_suffix_count)
+    {out : RunState}
+    (actual : Sem.Step p strictPointerConfig ext
+      (.running (.expr (.ret (.rval .null .void)
+        [.callArgF "psl_suffix_count"
+          (.fnPtr pslTU_fn_psl_suffix_count.retTy
+            (pslTU_fn_psl_suffix_count.params.map (·.ty)) false) [] []])
+        .returnVal []) caller [] m os (.stop pslTU_fn_psl_suffix_count.retTy)) out)
+    {oldBlock : BlockId} (old : oldBlock < m.nextBlock) :
+    (threadMemory out m).blocks oldBlock = m.blocks oldBlock := by
+  have hdet : Sem.stepDet p strictPointerConfig
+      (.running (.expr (.ret (.rval .null .void)
+        [.callArgF "psl_suffix_count"
+          (.fnPtr pslTU_fn_psl_suffix_count.retTy
+            (pslTU_fn_psl_suffix_count.params.map (·.ty)) false) [] []])
+        .returnVal []) caller [] m os (.stop pslTU_fn_psl_suffix_count.retTy)) =
+      some (.callFn "psl_suffix_count"
+        (.fnPtr pslTU_fn_psl_suffix_count.retTy
+          (pslTU_fn_psl_suffix_count.params.map (·.ty)) false)
+        [(.null, .void)] [] .returnVal caller [] m os
+        (.stop pslTU_fn_psl_suffix_count.retTy)) := rfl
+  have hparams : pslTU_fn_psl_suffix_count.params = [suffixCountNullParam] := rfl
+  cases actual with
+  | @call_internal s1 sym fnTy fn argVals coerced fs ctx env callEnv blks callBlks base m0 m' os0 k hd hfn hc hp =>
+    rw [hdet] at hd
+    cases hd
+    rw [found] at hfn
+    cases hfn
+    have hc' : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
+        [(.null, .void)] = some [.null] := by
+      simp [coerceCallArgs, pslTU_fn_psl_suffix_count,
+        castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
+    have hc'' : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
+        [(.null, .void)] = some coerced := by
+      simpa [pslTU_fn_psl_suffix_count] using hc
+    have hcoerced : coerced = [.null] := by
+      rw [hc'] at hc''
+      injection hc'' with valueEq
+      exact valueEq.symm
+    have hpush : pushCallParams p.tags m base 0 [(suffixCountNullParam, .null)]
+        (p.fnStatics "psl_suffix_count" ++ p.globalEnv) [] = some (callEnv, callBlks, m') := by
+      simpa [hparams, hcoerced, suffixCountNullParam] using hp
+    change m'.blocks oldBlock = m.blocks oldBlock
+    exact pushCallParams_preserves_old_block (C99.Proof.LocalFrameMem.init m) hpush old
+  | @call_internal_ub s1 sym fnTy fn argVals fs ctx env blks m0 os0 k hd hfn hbad =>
+    rw [hdet] at hd
+    cases hd
+    rw [found] at hfn
+    cases hfn
+    obtain ⟨env', blks', m', hpush, _, _, _⟩ :=
+      pslSuffixCount_push_null_exists p m (p.fnStatics "psl_suffix_count" ++ p.globalEnv)
+    have hc : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty))
+        pslTU_fn_psl_suffix_count.variadic [(.null, .void)] = some [.null] := by
+      simp [coerceCallArgs, pslTU_fn_psl_suffix_count,
+        castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
+    have hp : pushCallParams p.tags m (fun _ => 0) 0
+        (pslTU_fn_psl_suffix_count.params.zip
+          ([.null].take pslTU_fn_psl_suffix_count.params.length))
+        (p.fnStatics "psl_suffix_count" ++ p.globalEnv) [] = some (env', blks', m') := by
+      simpa [hparams, suffixCountNullParam] using hpush
+    exact False.elim (hbad [.null] (fun _ => 0) env' blks' m' hc hp)
   | det hd | det_ub hd | readUndefInt hd | strLit hd | localDecl hd | localDecl_ub hd =>
     rw [hdet] at hd
     cases hd

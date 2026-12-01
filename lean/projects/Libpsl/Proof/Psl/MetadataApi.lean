@@ -438,6 +438,188 @@ private theorem dist_init_cstring {gb sb lb : Nat → UInt64} {eb : UInt64}
 private def builtinFilenameString : String := "public_suffix_list.dat"
 private def builtinSha1String : String := "ecd73e513368ee32a1d0c8b3efac6c838fa02540"
 
+private def fileTimeTy : CTy :=
+  .typedef "time_t" (.typedef "__time_t" (.int .i64))
+
+private theorem linked_fileTime_decl {link : Linkage} {d : VarDecl}
+    (hmem : (link, d) ∈ (progOfTUs Libpsl.allFiles).globals)
+    (hname : d.name = "_psl_file_time") : d = pslTU_global__psl_file_time := by
+  rw [linked_globalEntries] at hmem
+  rcases List.mem_append.mp hmem with htable | hpsl
+  · simp only [List.mem_singleton] at htable
+    cases htable
+    simp [Libpsl.Lookup.lookupTU_global_multibyte_length_table] at hname
+  · have entries : globalEntries Libpsl.Psl.pslTU =
+        [(.static_, pslTU_global_kDafsa), (.static_, pslTU_global__psl_file_time),
+         (.static_, pslTU_global__psl_nsuffixes), (.static_, pslTU_global__psl_nexceptions),
+         (.static_, pslTU_global__psl_nwildcards), (.static_, pslTU_global__psl_sha1_checksum),
+         (.static_, pslTU_global__psl_filename), (.static_, pslTU_global_builtin_psl),
+         (.static_, pslTU_global__psl_dist_filename), (.static_, pslTU_global_maxint)] := by rfl
+    rw [entries] at hpsl
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpsl
+    rcases hpsl with h0 | h1 | h2 | h3 | h4 | h5 | h6 | h7 | h8 | h9
+    · cases h0; simp [pslTU_global_kDafsa] at hname
+    · cases h1; rfl
+    · cases h2; simp [pslTU_global__psl_nsuffixes] at hname
+    · cases h3; simp [pslTU_global__psl_nexceptions] at hname
+    · cases h4; simp [pslTU_global__psl_nwildcards] at hname
+    · cases h5; simp [pslTU_global__psl_sha1_checksum] at hname
+    · cases h6; simp [pslTU_global__psl_filename] at hname
+    · cases h7; simp [pslTU_global_builtin_psl] at hname
+    · cases h8; simp [pslTU_global__psl_dist_filename] at hname
+    · cases h9; simp [pslTU_global_maxint] at hname
+
+private theorem fileTime_write_readback {prog : Prog} {env : Env} {m m' : Mem}
+    {strBase : Nat → UInt64} {b : BlockId} {blk : Block} {ns ns' : Nat}
+    (hblk : m.blocks b = some blk)
+    (hwrite : writeInitVal prog env m strBase b 0 fileTimeTy
+      (.expr (.lit 1784989194)) ns = some (m', ns')) :
+    readVal prog.tags m' b 0 fileTimeTy =
+      some (.int .i64 (BitVec.ofInt 64 1784989194)) := by
+  have hnot : ∀ (s : String) (elem : CTy) (len : Option Nat),
+      fileTimeTy.unqual = .array elem len → CExpr.lit 1784989194 ≠ .strLit s := by
+    intro s elem len hty
+    simp [fileTimeTy, CTy.unqual] at hty
+  rw [writeInitVal.eq_2 prog env m strBase b 0 fileTimeTy ns
+    (.lit 1784989194) hnot] at hwrite
+  simp only [evalConstExpr, bind, Option.bind] at hwrite
+  simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
+  rcases hwrite with ⟨mw, hwr, rfl, rfl⟩
+  have hsrc : valAsInt? (ofIntCast .i32 1784989194) = some (.i32, 1784989194) := by
+    decide
+  have hdst : valAsInt? (.int .i64 (BitVec.ofInt 64 1784989194)) =
+      some (.i64, 1784989194) := by decide
+  exact readVal_writeVal_int_source (ty := fileTimeTy) (k := .i64)
+    (ks := .i32) (iv := 1784989194) (by simp [fileTimeTy, CTy.unqual])
+    hsrc hdst hblk hwr
+
+private theorem init_fileTime_readback {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {p : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (hinit : initProg Libpsl.allFiles gb sb lb eb = some (p, gEnv, m0, os0)) :
+    ∃ bid, gEnv.lookup "_psl_file_time" = some (bid, fileTimeTy) ∧
+      ∃ blk, m0.blocks bid = some blk ∧ blk.kind = .global ∧ blk.perm = .rw ∧
+        readVal p.tags m0 bid 0 fileTimeTy =
+          some (.int .i64 (BitVec.ofInt 64 1784989194)) := by
+  obtain ⟨eBid, mE, env1, m1, ns1, fnStat, m2, he, hg, hs, rfl, rfl⟩ := init_stages hinit
+  have hstatics : m0 = m1 := by
+    have hno : ∀ f ∈ (Libpsl.allFiles.flatMap (·.items)).filterMap
+        (fun | .fnDef f => some f | _ => none), collectFnStatics f.body = [] :=
+      Libpsl.Proof.allFiles_noStatics
+    exact initStatics_unchanged hno hs
+  let name := "_psl_file_time"
+  let P : BlockId → CTy → Mem → Prop := fun bid ty mem =>
+    ty = fileTimeTy ∧ ∃ blk, mem.blocks bid = some blk ∧ blk.kind = .global ∧
+      blk.perm = .rw ∧ readVal (progOfTUs Libpsl.allFiles).tags mem bid 0 fileTimeTy =
+        some (.int .i64 (BitVec.ofInt 64 1784989194))
+  have hnew : ∀ {e : Env} {mem : Mem} {i n : Nat} {link : Linkage} {d : VarDecl}
+      {bid : BlockId} {ty : CTy} {mm : Mem} {nn : Nat},
+      (link, d) ∈ (progOfTUs Libpsl.allFiles).globals → d.name = name →
+      allocVarInit (progOfTUs Libpsl.allFiles) e mem gb lb i n d = some (bid, ty, mm, nn) →
+        P bid ty mm := by
+    intro e mem i n link d bid ty mm nn hmember hname halloc
+    have hd := linked_fileTime_decl hmember hname
+    subst d
+    have hdeclInit : pslTU_global__psl_file_time.init? = some (.expr (.lit 1784989194)) := rfl
+    obtain ⟨mA, mW, nsW, hallocChecked, hwrite, hresultTy, hblockOut⟩ :=
+      C99.Proof.allocVarInit_writeInitVal hdeclInit halloc
+    have hresultTy' : ty = fileTimeTy := by
+      simpa [fileTimeTy, pslTU_global__psl_file_time, resolveDeclTy] using hresultTy
+    obtain ⟨blk0, hblk0, _, _, hperm0, hkind0, _, _⟩ :=
+      C99.Proof.allocChecked_new_block_contents hallocChecked
+    have hreadW : readVal (progOfTUs Libpsl.allFiles).tags mW bid 0 fileTimeTy =
+        some (.int .i64 (BitVec.ofInt 64 1784989194)) := by
+      have hwrite' : writeInitVal (progOfTUs Libpsl.allFiles) e mA lb bid 0 fileTimeTy
+          (.expr (.lit 1784989194)) n = some (mW, nsW) := by
+        simpa [fileTimeTy, pslTU_global__psl_file_time, resolveDeclTy] using hwrite
+      exact fileTime_write_readback hblk0 hwrite'
+    obtain ⟨blkW, hblkW, hmetaW⟩ :=
+      writeInitVal_preserves_metadata hwrite blk0 hblk0
+    have hblockFinal : mm.blocks bid = mW.blocks bid := by
+      have hro : (resolveDeclTy pslTU_global__psl_file_time.ty
+          pslTU_global__psl_file_time.init?).isReadOnly = false := by
+        decide
+      simpa [hro] using hblockOut
+    have hreadFinal := readVal_eq_of_block_eq (tags := (progOfTUs Libpsl.allFiles).tags)
+      (m := mm) (n := mW) (b := bid) (off := 0) (ty := fileTimeTy) hblockFinal
+    refine ⟨hresultTy', ?_⟩
+    refine ⟨blkW, ?_, ?_, ?_, ?_⟩
+    · simpa [hblockFinal] using hblkW
+    · exact hmetaW.2.2.2.1.trans hkind0
+    · exact hmetaW.2.2.1.trans hperm0
+    · simpa [hreadW] using hreadFinal
+  have hkeep : ∀ {e : Env} {mem : Mem} {i n : Nat} {link : Linkage} {d : VarDecl}
+      {bid : BlockId} {ty : CTy} {newBid : BlockId} {newTy : CTy} {mm : Mem} {nn : Nat},
+      (link, d) ∈ (progOfTUs Libpsl.allFiles).globals → P bid ty mem →
+      allocVarInit (progOfTUs Libpsl.allFiles) e mem gb lb i n d =
+        some (newBid, newTy, mm, nn) → P bid ty mm := by
+    intro e mem i n link d bid ty newBid newTy mm nn _ hP halloc
+    rcases hP with ⟨hty, blk, hblk, hkind, hperm, hread⟩
+    subst ty
+    have hblk' := allocVarInit_preserves_block hblk halloc
+    refine ⟨rfl, blk, hblk', hkind, hperm, ?_⟩
+    exact (readVal_eq_of_block_eq (hblk.trans hblk'.symm)).symm.trans hread
+  have hin : ∀ {bid : BlockId} {ty : CTy},
+      [("errno", eBid, CTy.int .i32)].lookup name = some (bid, ty) → P bid ty mE := by
+    intro bid ty hlookup
+    simp [List.lookup, name] at hlookup
+  have hfinal : ∀ {bid : BlockId} {ty : CTy},
+      gEnv.lookup name = some (bid, ty) → P bid ty m1 :=
+    C99.Proof.initGlobs_binding_property (name := name) P hnew hkeep hin hg
+  have hmem : name ∈ (progOfTUs Libpsl.allFiles).globals.map (fun item => item.2.name) := by
+    rw [linked_globalEntries]
+    have entries : globalEntries Libpsl.Psl.pslTU =
+        [(.static_, pslTU_global_kDafsa), (.static_, pslTU_global__psl_file_time),
+         (.static_, pslTU_global__psl_nsuffixes), (.static_, pslTU_global__psl_nexceptions),
+         (.static_, pslTU_global__psl_nwildcards), (.static_, pslTU_global__psl_sha1_checksum),
+         (.static_, pslTU_global__psl_filename), (.static_, pslTU_global_builtin_psl),
+         (.static_, pslTU_global__psl_dist_filename), (.static_, pslTU_global_maxint)] := by rfl
+    rw [entries]
+    simp [name, Libpsl.Lookup.lookupTU_global_multibyte_length_table, pslTU_global__psl_file_time]
+  obtain ⟨entry, hbinding⟩ := Option.isSome_iff_exists.mp
+    (initProg_global_lookup_isSome_of_mem hmem hinit)
+  rcases entry with ⟨bid, ty⟩
+  obtain ⟨rfl, blk, hblk, hkind, hperm, hread⟩ := hfinal hbinding
+  exact ⟨bid, hbinding, blk, by simpa [hstatics] using hblk, hkind, hperm,
+    by simpa [hstatics, (initProg_progOfTUs hinit).1] using hread⟩
+
+private theorem fileTime_definition_and_prototype
+    {gb sb lb : Nat → UInt64} {eb : UInt64} {p : Prog} {gEnv : Env}
+    {m0 : Mem} {os0 : OSState}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (p, gEnv, m0, os0)) :
+    p.fns "psl_builtin_file_time" = some pslTU_fn_psl_builtin_file_time ∧
+    p.fnProtos "psl_builtin_file_time" = some (pslTU_fn_psl_builtin_file_time.retTy,
+      pslTU_fn_psl_builtin_file_time.params.map (·.ty), false) := by
+  have h := initProg_progOfTUs init
+  constructor
+  · rw [h.2.1]; rfl
+  · rw [h.2.2.1]; rfl
+
+private theorem fileTime_vcFn {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : CTy}
+    (hbind : (p.fnStatics "psl_builtin_file_time" ++ p.globalEnv).lookup
+      "_psl_file_time" = some (b, ty)) :
+    vcFn p strictPointerConfig (SpecEnv.empty p strictPointerConfig ext)
+      pslTU_fn_psl_builtin_file_time
+      (annotateCStmt {} pslTU_fn_psl_builtin_file_time.body)
+      (fun m _ args => args = [] ∧ ty = fileTimeTy ∧
+        ∃ blk, m.blocks b = some blk ∧
+          readVal p.tags m b 0 ty = some (.int .i64 (BitVec.ofInt 64 1784989194)))
+      (fun m os _ rv m' os' => rv = .int .i64 (BitVec.ofInt 64 1784989194) ∧
+        FramePreserved m m' (fun _ => False) ∧ os' = os) := by
+  intro m os args htyped hlen hargs
+  simp only [pslTU_fn_psl_builtin_file_time] at hlen
+  match args, hlen with
+  | [], _ =>
+      rcases hargs with ⟨_, rfl, blk, hblk, hread⟩
+      simp only [fileTimeTy] at hread
+      dsimp only [pslTU_fn_psl_builtin_file_time, annotateCStmt, annotateCStmtAux,
+        annotateCStmtListAux, fnEntryState, fnEntryPost, List.length_nil,
+        List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
+      vc_unfold
+      simp [hbind, hblk, hread, vcVarCont, vcReadHeapPlace, vcCast, vcPureCast?,
+        fileTimeTy, CTy.unqual, CTy.isVoid, CTy.intKind?, isNonAggRvalTy, ofIntCast,
+        FramePreserved.refl]
+      rfl
+
 private theorem init_filename_cstring {gb sb lb : Nat → UInt64} {eb : UInt64}
     {p : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hinit : initProg Libpsl.allFiles gb sb lb eb = some (p, gEnv, m0, os0)) :

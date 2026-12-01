@@ -932,6 +932,49 @@ theorem SafeN.loop_head_inv {α : Type} (I : α → List HProp) {c : CExpr} {stp
     (fun n hn ih p hp => hbody n hn (fun a m os h => ih (a, m, os) h) p.1 p.2.1 p.2.2 hp)
     N (Nat.le_refl N) (a, m, os) hS
 
+/-- A loop head whose condition reads an owned local slot. Unlike `loop_head_inv`, the
+deterministic first-step fact is required only for memories satisfying the symbolic heap
+invariant. This supports conditions such as `n` in `for (; n; n--)`, where reading the
+condition is justified by an owned `n` slot. -/
+theorem SafeN.loop_head_inv_st {α : Type} {I : α → List HProp} {F : PMem}
+    {c : CExpr} {stp? : Option CExpr} {body : CStmt} {env : Env}
+    {blks : List BlockId} {k : Cont} {N : Nat}
+    (hstep : ∀ a m os, St m (I a) F → ∃ s',
+      stepDet prog cfg
+        (.running (.expr (.eval .rval c []) (.forCond c stp? body) []) env blks m os k) =
+          some (.next s'))
+    (hbody : ∀ j, j ≤ N →
+      (∀ a m os, St m (I a) F → SafeN prog cfg ext j
+        (.running (.expr (.eval .rval c []) (.forCond c stp? body) []) env blks m os k)) →
+      ∀ a m os, St m (I a) F → ∀ s',
+        stepDet prog cfg
+          (.running (.expr (.eval .rval c []) (.forCond c stp? body) []) env blks m os k) =
+            some (.next s') → SafeN prog cfg ext j s') :
+    ∀ a m os, St m (I a) F → SafeN prog cfg ext N
+      (.running (.expr (.eval .rval c []) (.forCond c stp? body) []) env blks m os k) := by
+  have noUB {s : RunState} (hdet : ∃ s', stepDet prog cfg s = some (.next s')) : ¬ s.isUB := by
+    cases s with
+    | ub => rcases hdet with ⟨_, hdet⟩; cases hdet
+    | returned rv m os => rcases hdet with ⟨_, hdet⟩; cases hdet
+    | running c env blks m os k => simp [RunState.isUB]
+  have go : ∀ j, j ≤ N → ∀ a m os, St m (I a) F → SafeN prog cfg ext j
+      (.running (.expr (.eval .rval c []) (.forCond c stp? body) []) env blks m os k) := by
+    intro j
+    induction j with
+    | zero =>
+        intro _ a m os hS
+        exact noUB (hstep a m os hS)
+    | succ j ih =>
+        intro hle a m os hS
+        obtain ⟨s', hdet⟩ := hstep a m os hS
+        refine ⟨noUB ⟨s', hdet⟩, ?_⟩
+        intro s'' hsem
+        have heq : s'' = s' := step_det_unique hdet hsem
+        subst s''
+        exact hbody j (by omega) (fun a m os hS => ih (by omega) a m os hS)
+          a m os hS s' hdet
+  exact go N (Nat.le_refl N)
+
 /-! ## Calls through the spec table -/
 
 /-- General call rule: split the symbolic heap into what the callee needs and the

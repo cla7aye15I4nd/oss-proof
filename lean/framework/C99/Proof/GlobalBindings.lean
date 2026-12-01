@@ -476,6 +476,67 @@ theorem initGlobs_preserves_lookup {prog : Prog} {base strBase : Nat → UInt64}
                 simp only [List.lookup, beq_false_of_ne hne.symm, hlookup]
               exact ih hlookup' hinit
 
+/- A name absent from all declarations remains unbound after `initGlobs`. -/
+theorem initGlobs_lookup_none_of_not_mem {prog : Prog} {base strBase : Nat → UInt64}
+    {idx ns : Nat} {env env' : Env} {m m' : Mem} {ns' : Nat}
+    {items : List (Linkage × VarDecl)} {name : String}
+    (hlookup : env.lookup name = none)
+    (hmem : name ∉ items.map (fun item => item.2.name))
+    (hinit : initProg.initGlobs base strBase prog idx ns env m items = some (env', m', ns')) :
+    env'.lookup name = none := by
+  induction items generalizing idx ns env m env' m' ns' with
+  | nil =>
+      simp only [initProg.initGlobs, Option.some.injEq, Prod.mk.injEq] at hinit
+      obtain ⟨rfl, rfl, rfl⟩ := hinit
+      exact hlookup
+  | cons item rest ih =>
+      rcases item with ⟨link, d⟩
+      simp only [List.map_cons, List.mem_cons, not_or] at hmem
+      unfold initProg.initGlobs at hinit
+      simp only [bind, Option.bind] at hinit
+      split at hinit
+      · exact ih hlookup hmem.2 hinit
+      · split at hinit
+        · cases hinit
+        · next result halloc =>
+            rcases result with ⟨bid, ty, m1, ns1⟩
+            change initProg.initGlobs base strBase prog (idx + 1) ns1
+              ((d.name, bid, ty) :: env) m1 rest = some (env', m', ns') at hinit
+            have hne : d.name ≠ name := fun heq => hmem.1 heq.symm
+            have hlookup' : ((d.name, bid, ty) :: env).lookup name = none := by
+              simp only [List.lookup, beq_false_of_ne hne.symm, hlookup]
+            exact ih hlookup' hmem.2 hinit
+
+/-- A name absent from the program's declared globals remains absent from the
+initialized global environment, provided it is not the separately allocated errno. -/
+theorem initProg_global_lookup_none_of_not_mem {tus : List TU}
+    {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {name : String}
+    (hname : name ≠ "errno")
+    (hmem : name ∉ (progOfTUs tus).globals.map (fun item => item.2.name))
+    (hinit : initProg tus globBase staticBase strBase errnoBase = some (prog, gEnv, m0, os0)) :
+    gEnv.lookup name = none := by
+  unfold initProg at hinit
+  simp only [bind, Option.bind] at hinit
+  split at hinit
+  · cases hinit
+  · next errnoAlloc herrno =>
+      rcases errnoAlloc with ⟨errnoBid, mErrno⟩
+      dsimp only at hinit
+      split at hinit
+      · cases hinit
+      · next globals hglobals =>
+          rcases globals with ⟨env1, m1, ns1⟩
+          dsimp only at hinit
+          split at hinit
+          · cases hinit
+          · next statics hstatics =>
+              simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at hinit
+              obtain ⟨rfl, rfl, rfl, rfl⟩ := hinit
+              have hlookup : [("errno", errnoBid, CTy.int IntKind.i32)].lookup name = none := by
+                simp only [List.lookup, beq_false_of_ne hname]
+              exact initGlobs_lookup_none_of_not_mem hlookup hmem hglobals
+
 /-- A name declared somewhere in the input globals is bound after successful
 `initGlobs`. Existing bindings are retained, and a newly allocated declaration is
 prepended before the remaining declarations are processed. -/

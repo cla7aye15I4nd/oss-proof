@@ -1,4 +1,5 @@
 import Libpsl
+import Libpsl.Proof.InitBuiltin
 import Libpsl.Proof.External.Stdio
 import VCGen.Call
 import SepLogic
@@ -8,11 +9,175 @@ namespace Libpsl.Proof
 open C99 Machine C99.Sem C99.Proof C99.Spec C99.Logic Libpsl.Psl
 open scoped SepLogic.Stepper
 
+private theorem cstring_from_stack_extension {mClean m : Mem} {bs : List BlockId}
+    {p : Val} (hcs : CString mClean p)
+    (habs : ∀ b, b ∈ bs → mClean.blocks b = none)
+    (hagree : ∀ b, b ∉ bs → m.blocks b = mClean.blocks b) : CString m p := by
+  rcases hcs with ⟨b, off, len, rfl, hstr⟩
+  have hlive : ∃ blk, mClean.blocks b = some blk := by
+    unfold Mem.strlenAt at hstr
+    cases hb : mClean.blocks b with
+    | none => simp [hb] at hstr
+    | some blk => exact ⟨blk, rfl⟩
+  have hnot : b ∉ bs := by
+    intro hb
+    rw [habs b hb] at hlive
+    rcases hlive with ⟨blk, hblk⟩
+    cases hblk
+  refine ⟨b, off, len, rfl, ?_⟩
+  unfold Mem.strlenAt at hstr ⊢
+  rw [hagree b hnot]
+  exact hstr
+
 /-- Exact child-call precondition from the public `psl_load_fp` source contract,
 written at the ABI argument list used by `psl_load_file`. -/
 def loadFpIntermediatePre (view : Libpsl.Contract.ApiView) (m : Mem)
     (args : List Val) : Prop :=
   args = [.null] ∨ ∃ b, args = [.ptr b 0] ∧ view.openStreams m b
+
+/-- Environmental fact for one file-specific execution scenario. It means that
+this particular `fopen` path fails in every state reached by the call. It is
+not added to the public API precondition or the general stdio contract. -/
+def FopenFailsFor (ext : ExtHandler) (path : Val) : Prop :=
+  ∀ mode m os rv m' os',
+    ext "fopen" [path, mode] m os (.ok rv m' os') → rv = .null
+
+def FopenErrorCellGlobal (m : Mem) (os : OSState) : Prop :=
+  ∃ blk, m.blocks os.errnoBlk = some blk ∧ blk.kind = .global ∧ blk.perm = .rw
+
+def FopenFailureCallPre (streamValid : Libpsl.External.Stdio.OpenStream)
+    (path : Val) (m : Mem) (os : OSState) (args : List Val) : Prop :=
+  ∃ mode, args = [path, mode] ∧
+    Libpsl.External.Stdio.ValidCall streamValid "fopen" args m ∧
+    FopenErrorCellGlobal m os
+
+def FopenFailureCallPost (os : OSState) (m : Mem) (rv : Val)
+    (m' : Mem) (os' : OSState) : Prop :=
+  rv = .null ∧ os' = os ∧ m.nextBlock ≤ m'.nextBlock ∧
+    ∀ b, b ≠ os.errnoBlk → m'.blocks b = m.blocks b
+
+/-- The modular WPTerm contract for a failed open of one selected path. The
+external failure premise is scenario-specific; it does not narrow the public
+`RuntimeContracts`. The child loader is therefore absent from this path. -/
+def fopenFailureCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {streamValid : Libpsl.External.Stdio.OpenStream}
+    (hc : Libpsl.External.Stdio.StdioContracts ext streamValid)
+    (path : Val) (hfail : FopenFailsFor ext path)
+    (hnfn : prog.fns "fopen" = none) : VCGen.CallSpec prog cfg ext := by
+  let pre : Mem → OSState → List Val → Prop :=
+    FopenFailureCallPre streamValid path
+  let post : Mem → OSState → List Val → Val → Mem → OSState → Prop :=
+    fun m os _ rv m' os' => FopenFailureCallPost os m rv m' os'
+  refine {
+    sym := "fopen"
+    paramTys := [.ptr (.const_ (.int .i8)), .ptr (.const_ (.int .i8))]
+    retTy := .ptr (.typedef "FILE" (.structTy "_IO_FILE"))
+    variadic := false
+    pre := pre
+    post := post
+    pre_mono := ?_
+    post_stack := ?_
+    post_drop := ?_
+    sound := ?_
+    sound_safe := ?_ }
+  · intro mClean m os args bs hnext habs hagree hlt hstack hpre
+    rcases hpre with ⟨mode, rfl, hvalid, herrno⟩
+    simp only [Libpsl.External.Stdio.ValidCall] at hvalid
+    rcases hvalid with ⟨hpath, hmode⟩
+    have errnoNotStack : os.errnoBlk ∉ bs := by
+      intro hb
+      obtain ⟨blk, he, _, _⟩ := herrno
+      rw [habs _ hb] at he
+      cases he
+    have herrorBlock : m.blocks os.errnoBlk = mClean.blocks os.errnoBlk :=
+      hagree os.errnoBlk errnoNotStack
+    refine ⟨mode, rfl, ?_, ?_⟩
+    · simp only [Libpsl.External.Stdio.ValidCall]
+      exact ⟨cstring_from_stack_extension hpath habs hagree,
+        cstring_from_stack_extension hmode habs hagree⟩
+    · obtain ⟨blk, hb, hk, hp⟩ := herrno
+      exact ⟨blk, herrorBlock ▸ hb, hk, hp⟩
+  · intro mClean m m' os os' args rv bs hle habs hagree hlt hstack hpre hpost
+    rcases hpre with ⟨mode, rfl, _, herrno⟩
+    rcases hpost with ⟨rfl, rfl, hnext, hframe⟩
+    have errnoNotStack : os'.errnoBlk ∉ bs := by
+      intro hb
+      obtain ⟨blk, he, _, _⟩ := herrno
+      rw [habs _ hb] at he
+      cases he
+    refine ⟨by omega, ?_, ?_⟩
+    · intro b hb blk hblk hk
+      have hne : b ≠ os'.errnoBlk := by
+        intro hbe
+        subst b
+        exact errnoNotStack hb
+      rw [hframe b hne, hblk]
+    · intro b blk hblk hk
+      have hne : b ≠ os'.errnoBlk := by
+        intro hbe
+        subst b
+        by_cases hb : os'.errnoBlk ∈ bs
+        · exact errnoNotStack hb
+        · obtain ⟨eblk, he, hkerr, _⟩ := herrno
+          have hsame := hagree os'.errnoBlk hb
+          rw [hsame] at hblk
+          rw [he] at hblk
+          injection hblk with hblkeq
+          subst blk
+          rw [hkerr] at hk
+          cases hk
+      exact ⟨blk, by rw [hframe b hne]; exact hblk, hk⟩
+  · intro mClean m mAfter os os' args rv bs hle habs hagree hlt hstack hpre hpost
+    rcases hpre with ⟨mode, rfl, _, herrno⟩
+    rcases hpost with ⟨rfl, rfl, hnext, hframe⟩
+    have errnoNotStack : os'.errnoBlk ∉ bs := by
+      intro hb
+      obtain ⟨blk, he, _, _⟩ := herrno
+      rw [habs _ hb] at he
+      cases he
+    refine ⟨rfl, rfl, ?_, ?_⟩
+    · rw [VCGen.dropBlks_nextBlock]
+      exact Nat.le_trans hle hnext
+    · intro b hne
+      by_cases hb : b ∈ bs
+      · rw [VCGen.dropBlks_blocks_mem _ _ hb, habs b hb]
+      · rw [VCGen.dropBlks_blocks_not_mem _ _ hb, hframe b ?_]
+        · exact hagree b hb
+        · exact hne
+  · intro s fnTy ptys argVals coerced fs ctx env blks m os k Q hd hsig hparam hco hpre hk
+    rcases hpre with ⟨mode, hargs, hvalid, _⟩
+    have hex : ∃ rv m' os', ext "fopen" coerced m os (.ok rv m' os') := by
+      subst coerced
+      rcases hvalid with ⟨hp, hm⟩
+      exact ⟨.null, m, os, Libpsl.External.Stdio.fopen_failure_allowed hc hp hm⟩
+    have hnoub : ¬ ext "fopen" coerced m os .ub :=
+      Libpsl.External.Stdio.fopen_noUB hc hvalid
+    have hco' : Sem.coerceCallArgs m ptys false argVals = some coerced := by
+      rw [VCGen.Refines.coerceCallArgs_of_map_unqual hparam]
+      exact hco
+    apply WPTerm.of_call_ext hd hnfn hsig hco' hex hnoub
+    intro rv m' os' hout
+    have hret := hfail mode m os rv m' os' (by simpa [hargs] using hout)
+    have hstep := (hc.fopen _ _ _ _).mp hout
+    have heffect := Libpsl.External.Stdio.fopen_null_step_effect hstep hret rfl hargs
+    obtain ⟨hnext, hframe⟩ := Libpsl.External.Stdio.errnoEffect_frame heffect.2
+    apply hk rv m' os'
+    exact ⟨hret, heffect.1, Nat.le_of_eq hnext.symm, hframe⟩
+  · intro s fnTy ptys argVals coerced fs ctx env blks m os k Q R hd hsig hparam hco hpre hk
+    rcases hpre with ⟨mode, hargs, hvalid, _⟩
+    have hnoub : ¬ ext "fopen" coerced m os .ub :=
+      Libpsl.External.Stdio.fopen_noUB hc hvalid
+    have hco' : Sem.coerceCallArgs m ptys false argVals = some coerced := by
+      rw [VCGen.Refines.coerceCallArgs_of_map_unqual hparam]
+      exact hco
+    apply VCGen.SafeUntil.of_call_ext hd hnfn hsig hco' hnoub
+    intro rv m' os' hout
+    have hret := hfail mode m os rv m' os' (by simpa [hargs] using hout)
+    have hstep := (hc.fopen _ _ _ _).mp hout
+    have heffect := Libpsl.External.Stdio.fopen_null_step_effect hstep hret rfl hargs
+    obtain ⟨hnext, hframe⟩ := Libpsl.External.Stdio.errnoEffect_frame heffect.2
+    apply hk rv m' os'
+    exact ⟨hret, heffect.1, Nat.le_of_eq hnext.symm, hframe⟩
 
 /-- Successful `fopen` establishes the nonnull arm of the exact
 `psl_load_fp` precondition at the resulting memory. The callee body proof is a
@@ -102,5 +267,28 @@ theorem initialized_load_file_null_safe {gb sb lb : Nat → UInt64} {eb : UInt64
     rfl
   · rw [linked.2.2.1]
     rfl
+
+/-- The real initialized linked program has no C definition, file-static, or
+global binding for the external `fopen` symbol, while its prototype is the
+fixed `FILE *fopen(const char *, const char *)` ABI declaration. -/
+theorem initialized_fopen_lookup_facts {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {p : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (p, gEnv, m0, os0)) :
+    p.fns "fopen" = none ∧
+    List.lookup "fopen" (p.fnStatics "psl_load_file" ++ p.globalEnv) = none ∧
+    p.fnProtos "fopen" = some (.ptr (.typedef "FILE" (.structTy "_IO_FILE")),
+      [.ptr (.const_ (.int .i8)), .ptr (.const_ (.int .i8))], false) := by
+  have linked := VCGen.Call.initProg_progOfTUs init
+  have hstatic := initialized_static_env_empty (name := "psl_load_file") init
+  have hglobal : gEnv.lookup "fopen" = none :=
+    C99.Proof.initProg_global_lookup_none_of_not_mem
+      (tus := Libpsl.allFiles) (name := "fopen") (by decide) (by decide) init
+  refine ⟨?_, ?_, ?_⟩
+  · rw [linked.2.1]
+    decide
+  · rw [hstatic, linked.2.2.2]
+    exact hglobal
+  · rw [linked.2.2.1]
+    simp [progOfTUs, Libpsl.allFiles, Libpsl.Psl.libcABI, C99.Sem.stdLibcProtos, List.lookup]
 
 end Libpsl.Proof

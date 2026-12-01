@@ -67,6 +67,39 @@ theorem fopen_step_token {streamValid : OpenStream} {fn : String} {args : List V
       exact ht
   | _ => simp_all
 
+/-- A null result from the fopen symbol is exactly the failure transition:
+errno may be changed in memory, while the OS token and unrelated blocks are
+framed by `ErrnoEffect`. -/
+theorem fopen_null_step_effect {streamValid : OpenStream} {fn : String} {args : List Val}
+    {path mode : Val} {m m' : Mem} {os os' : OSState} {rv : Val}
+    (hstep : Step streamValid fn args m os rv m' os')
+    (hret : rv = .null) (hfn : fn = "fopen") (hargs : args = [path, mode]) :
+    os' = os ∧ ErrnoEffect m m' os := by
+  induction hstep with
+  | fopen_fail _ _ _ _ _ _ _ he => exact ⟨rfl, he⟩
+  | _ => simp_all
+
+theorem errnoEffect_frame {m m' : Mem} {os : OSState}
+    (he : ErrnoEffect m m' os) :
+    m'.nextBlock = m.nextBlock ∧
+      ∀ b, b ≠ os.errnoBlk → m'.blocks b = m.blocks b := by
+  rcases he with rfl | ⟨e, hwrite⟩
+  · exact ⟨rfl, fun _ _ => rfl⟩
+  · unfold Libc.writeErrno at hwrite
+    exact ⟨C99.Proof.writeBytes_nextBlock hwrite,
+      fun b hne => C99.Proof.writeBytes_blocks_ne hwrite hne⟩
+
+theorem cstring_of_pointed_block_eq {m m' : Mem} {p : Val} {b : BlockId} {off : Int64}
+    (hcs : CString m p) (hp : p = .ptr b off)
+    (hblocks : m'.blocks b = m.blocks b) : CString m' p := by
+  rcases hcs with ⟨b', off, len, rfl, hstr⟩
+  have hb : b' = b := by injection hp
+  subst b'
+  refine ⟨b, off, len, rfl, ?_⟩
+  unfold Mem.strlenAt at hstr ⊢
+  rw [hblocks]
+  exact hstr
+
 /-- Handler-parametric form of `fopen_step_token`: a nonnull successful result
 from the external symbol immediately establishes the public stream handle
 precondition in the resulting memory. -/

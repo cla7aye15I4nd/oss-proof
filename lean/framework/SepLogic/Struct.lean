@@ -163,6 +163,29 @@ def sobj (tags : TypeEnv) (kd : AllocKind) (b : BlockId) (L : SLayout)
     (vals : String → Option Val) : HProp :=
   fun h => ∃ blk, h = PMem.single b blk ∧ blk.perm = .rw ∧ blk.kind = kd ∧ ObjBlk tags b L vals blk
 
+/-- An uninitialized aggregate local can be viewed as a tracked struct with all
+scalar fields unset. This changes only the logical description of the owned
+block; allocation metadata and memory are unchanged. -/
+theorem St.slot_as_sobj {tags : TypeEnv} {m : Mem} {atoms : List HProp} {F : PMem}
+    {i : Nat} {kd : AllocKind} {b : BlockId} {ty : CTy} {L : SLayout}
+    (hS : St m atoms F)
+    (hi : nth? atoms i = some (slot tags kd b ty none))
+    (hsize : L.size ≤ max 1 (sizeofTy tags ty))
+    (halign : L.align = max 1 (alignofTy tags ty))
+    (hOK : L.OK = true) :
+    St m (replaceAt atoms i (sobj tags kd b L (fun _ => none))) F := by
+  obtain ⟨h1, h2, hslot, hrest, hd, hH⟩ := hS.focus hi
+  obtain ⟨blk, rfl, hblkSize, hperm, hkind, hbase, _⟩ := hslot
+  have hObj : ObjBlk tags b L (fun _ => none) blk := by
+    refine ⟨?_, ?_, hOK, ?_⟩
+    · rw [hblkSize]; exact hsize
+    · rw [halign]; exact hbase
+    · intro o f fty x hc hx _ _
+      simp at hx
+  have hAtom : sobj tags kd b L (fun _ => none) (PMem.single b blk) :=
+    ⟨blk, rfl, hperm, hkind, hObj⟩
+  exact St.of_replace hi hAtom hrest hd hH
+
 /-- Block `b` of the frame is a readable object laid out as `L`. -/
 def FObj (tags : TypeEnv) (F : PMem) (b : BlockId) (L : SLayout) (vals : String → Option Val) :
     Prop :=

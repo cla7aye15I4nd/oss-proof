@@ -49,11 +49,7 @@ def FrameOutsideRegion (a : Region) (m m' : Mem) : Prop :=
     ∀ i, (i < a.offset ∨ a.offset + a.bytes ≤ i) →
       after.bytes i = before.bytes i
 
-/-- A completed comparator call. `callee` is looked up in the actual program,
-the two arguments are valid array-entry addresses, and the call executes via
-the C small-step semantics to an i32 return without UB. The callback leaves
-all modeled blocks unchanged; its temporary stack frame is released by the
-ordinary return semantics. -/
+/-- A safe actual C comparator call on two valid entries; it preserves all blocks. -/
 def ComparatorCall (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     (gEnv : Env) (a : Region) (comparator : String)
     (m : Mem) (os : OSState) (i j : Nat) : Prop :=
@@ -69,11 +65,7 @@ def ComparatorCall (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     Star (Step prog cfg ext) s0 (.returned (.int .i32 result) m' os') ∧
     os' = os ∧ ∀ b, m'.blocks b = m.blocks b
 
-/-- The comparator obligation required at a `qsort` call. It covers every pair
-of entries in every byte permutation that qsort may produce, and requires an
-actual safe, terminating internal C function call with no visible memory
-effects. This is deliberately a caller proof obligation, not an assumption
-inside the qsort implementation. -/
+/-- Caller obligation for actual safe comparator calls on every pair in every valid permutation. -/
 def ComparatorSafeOnArray (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     (gEnv : Env) (a : Region) (comparator : String) (m : Mem) (os : OSState) : Prop :=
   ∃ initial, entries? a m = some initial ∧ InitializedEntries initial ∧
@@ -84,8 +76,7 @@ def ComparatorSafeOnArray (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
       ∀ i j, i < a.count → j < a.count →
         ComparatorCall prog cfg ext gEnv a comparator mNow osNow i j
 
-/-- A qsort invocation has the C ABI argument tuple used by this project and
-the preconditions needed to move complete, initialized elements. -/
+/-- The project ABI arguments and preconditions for moving initialized elements. -/
 def qsortPre (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     (gEnv : Env) (args : List Val) (m : Mem) (os : OSState) : Prop :=
   ∃ a comparator,
@@ -93,10 +84,7 @@ def qsortPre (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
       .int .u64 (BitVec.ofNat 64 a.width), .fnPtr comparator] ∧
     ValidRegion a m ∧ ComparatorSafeOnArray prog cfg ext gEnv a comparator m os
 
-/-- Successful qsort effects: the same initialized elements in some order,
-with all memory outside the supplied array unchanged. `nextBlock` is monotone because
-the pinned C runtime may allocate and free temporary sorting storage; freeing that storage
-does not rewind allocation identities. -/
+/-- Successful `qsort` preserves the initialized element permutation and outside bytes; allocation IDs are monotone. -/
 def qsortPost (args : List Val) (m : Mem) (rv : Val) (m' : Mem)
     (os os' : OSState) : Prop :=
   ∃ a comparator before after,
@@ -108,9 +96,7 @@ def qsortPost (args : List Val) (m : Mem) (rv : Val) (m' : Mem)
     entries? a m' = some after ∧ List.Perm after before ∧
     FrameOutsideRegion a m m'
 
-/-- The successful return relation for a qsort call from a valid caller state.
-It carries an explicit witness that the comparator was called through the
-actual internal C definition at a pair of valid array entries. -/
+/-- `qsort` return relation with an actual internal comparator-call witness. -/
 def qsortOutcome (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
     (gEnv : Env) (args : List Val) (m : Mem) (os : OSState) : ExtOutcome → Prop
   | .ub => ¬ qsortPre prog cfg ext gEnv args m os
@@ -129,9 +115,7 @@ def qsortOutcome (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
               ComparatorCall prog cfg ext gEnv a comparator mCall osCall i j
       | _ => False
 
-/-- The fixed handler contract for the qsort symbol, parameterized by the
-program whose internal comparator is invoked. Invalid calls may reach the
-external UB outcome; valid calls must obey `qsortOutcome`. -/
+/-- The `qsort` handler contract parameterized by the program's internal comparator. -/
 structure SortContracts (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler) : Prop where
   qsort : ∀ args m os out,
     ext "qsort" args m os out ↔ qsortOutcome prog cfg ext prog.globalEnv args m os out

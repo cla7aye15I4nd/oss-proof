@@ -12,7 +12,7 @@ open Machine C99 C99.Sem C99.Spec C99.Proof C99.Logic Libpsl.Spec Lean Elab Tact
 open scoped SepLogic.Stepper
 
 private abbrev entryT : CTy := Libpsl.Contract.entryTy
-private abbrev strP : CTy := .ptr (.const_ (.int .i8))
+abbrev strP : CTy := .ptr (.const_ (.int .i8))
 private abbrev pslP : CTy := .ptr (.const_ (.typedef "psl_ctx_t" (.structTy "psl_ctx_st")))
 
 /-- Entry facts needed by the source scan: the context value, the input buffer
@@ -82,6 +82,27 @@ structure SuffixScan (b : BlockId) (o : Int) (len : BitVec 64) where
   nlabels : fields "nlabels" = some (.int .u8 count)
 
 /-- Match the target loop head and let the invariant close it instead of unrolling. -/
+elab "suffix_scan_fail_at_store" : tactic => withMainContext do
+  let target ← instantiateMVars (← getMainTarget)
+  let args := target.getAppArgs
+  if target.isAppOf ``C99.Logic.SafeN && args.size == 5 then
+    let state ← whnf args[4]!
+    if state.isAppOf ``C99.Sem.RunState.running then
+      let ctrl ← whnf state.getAppArgs[0]!
+      if ctrl.isAppOf ``C99.Sem.Control.expr then
+        let es ← whnf ctrl.getAppArgs[0]!
+        if es.isAppOf ``C99.Sem.ExprState.ret || es.isAppOf ``C99.Sem.ExprState.eval then
+          let frameIx := if es.isAppOf ``C99.Sem.ExprState.ret then 1 else 2
+          let frames ← whnf es.getAppArgs[frameIx]!
+          if frames.isAppOf ``List.cons then
+            let frame ← whnf frames.getAppArgs[0]!
+            if frame.isAppOf ``C99.Sem.ExprFrame.assignRhsF then
+              let off ← whnf frame.getAppArgs[2]!
+              if (← isDefEq off (toExpr (Int64.ofInt 128))) ||
+                 (← isDefEq off (toExpr (Int64.ofInt 136))) ||
+                 (← isDefEq off (toExpr (Int64.ofInt 138))) then
+                throwError "suffix scan field store"
+
 elab "suffix_scan_fail_at_head" : tactic => withMainContext do
   let g := (← instantiateMVars (← getMainTarget)).consumeMData.headBeta
   let args := g.getAppArgs
@@ -98,14 +119,11 @@ elab "suffix_scan_fail_at_head" : tactic => withMainContext do
             if ← isDefEq es.getAppArgs[1]! ctx.getAppArgs[0]! then
               throwError "suffix scan loop head"
 
-macro "suffix_scan_step" : tactic => `(tactic| (suffix_scan_fail_at_head; c_logic_step))
+macro "suffix_scan_step" : tactic => `(tactic| (suffix_scan_fail_at_store; suffix_scan_fail_at_head; c_logic_step))
 macro "suffix_scan_steps" : tactic => `(tactic| repeat suffix_scan_step)
 macro "suffix_scan_run" : tactic => `(tactic| repeat (any_goals suffix_scan_step))
-macro "suffix_scan_pick_all" : tactic => `(tactic| repeat (first | exact Pick.nil | (apply Pick.cons; c_nth)))
-
 set_option hygiene false in
-macro "suffix_scan_continue" a:term:max : tactic =>
-  `(tactic| exact ih $a _ _ (St.pick_all hS (by suffix_scan_pick_all)))
+macro "suffix_scan_continue" a:term:max : tactic => `(tactic| c_safe_continue $a)
 
 set_option hygiene false in
 section
@@ -114,16 +132,16 @@ variable {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G : PMem}
 /-- The source assignment `suffix.label = label` stores through the real scalar field at byte 128. -/
 theorem suffix_label_write {n : Nat} {b : BlockId} {kd : AllocKind}
     {vals : String → Option Val} {i : Nat} {atoms : List HProp} {F : PMem}
-    {value cv : Val} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {value : Val} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hS : St m atoms F)
     (hi : nth? atoms i = some (sobj prog.tags kd b ruleLayout vals))
     (hmods : mods.conflicts b (Int64.ofInt 128) (sizeofTy prog.tags strP) = false)
-    (hcast : castVal m strP value = some cv)
+    (hcast : castVal m strP value = some value)
     (hk : ∀ m', St m' (replaceAt atoms i
-      (sobj prog.tags kd b ruleLayout (setFld vals "label" (some cv)))) F →
+      (sobj prog.tags kd b ruleLayout (setFld vals "label" (some value)))) F →
       SafeN prog cfg ext n (.running
-        (.expr (.ret (.rval cv strP) fs) ctx
+        (.expr (.ret (.rval value strP) fs) ctx
           (⟨b, Int64.ofInt 128, sizeofTy prog.tags strP⟩ :: mods)) env blks m' os k)) :
     SafeN prog cfg ext n (.running
       (.expr (.ret (.rval value strP) (.assignRhsF .eq b (Int64.ofInt 128) strP :: fs))
@@ -171,52 +189,170 @@ theorem suffix_nlabels_write {n : Nat} {b : BlockId} {kd : AllocKind}
   apply SafeN.cell_assign (hoff := rfl) hS hi (hc := rfl) (hlty := rfl) (hnc := rfl)
     hmods hcast hk
 
+/-- Typed source rule for `suffix.length = length`, with the precise source-width
+right-hand side and the resulting 16-bit value. -/
+theorem suffix_length_write_typed {n : Nat} {b : BlockId} {kd : AllocKind}
+    {vals : String → Option Val} {i : Nat} {atoms : List HProp} {F : PMem}
+    {len : BitVec IntKind.u64.bits} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    (hS : St m atoms F)
+    (hi : nth? atoms i = some (sobj prog.tags kd b ruleLayout vals))
+    (hmods : mods.conflicts b (Int64.ofInt 136) (sizeofTy prog.tags (.int .u16)) = false)
+    (hk : ∀ m', St m' (replaceAt atoms i (sobj prog.tags kd b ruleLayout
+      (setFld vals "length" (some (.int .u16 (BitVec.setWidth IntKind.u16.bits len)))))) F →
+      SafeN prog cfg ext n (.running (.expr
+        (.ret (.rval (.int .u16 (BitVec.setWidth IntKind.u16.bits len)) (.int .u16)) fs) ctx
+        (⟨b, Int64.ofInt 136, sizeofTy prog.tags (.int .u16)⟩ :: mods)) env blks m' os k)) :
+    SafeN prog cfg ext n (.running (.expr
+      (.ret (.rval (.int .u64 len) (.int .u64))
+        (.assignRhsF .eq b (Int64.ofInt 136) (.int .u16) :: fs)) ctx mods)
+      env blks m os k) := by
+  have htrunc : BitVec.ofInt IntKind.u16.bits (len.toNat : Int) = BitVec.setWidth IntKind.u16.bits len := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_setWidth]
+    rfl
+  apply SafeN.cell_assign (hoff := rfl) (f := "length") (cty := .int .u16) hS hi
+    (hc := by simp [ruleLayout, SLayout.cellAt, cellAtList])
+    (hlty := rfl) (hnc := rfl) hmods
+    (hcast := by
+      rw [castVal_int]
+      simp only [ofIntCast, IntKind.signed]
+      exact congrArg some (congrArg (Val.int .u16) htrunc)) hk
+
+/-- Typed source rule for `suffix.nlabels = 1`, preserving the source's promoted
+32-bit literal and the resulting 8-bit scalar. -/
+theorem suffix_nlabels_write_typed {n : Nat} {b : BlockId} {kd : AllocKind}
+    {vals : String → Option Val} {i : Nat} {atoms : List HProp} {F : PMem}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
+    (hS : St m atoms F)
+    (hi : nth? atoms i = some (sobj prog.tags kd b ruleLayout vals))
+    (hmods : mods.conflicts b (Int64.ofInt 138) (sizeofTy prog.tags (.int .u8)) = false)
+    (hk : ∀ m', St m' (replaceAt atoms i (sobj prog.tags kd b ruleLayout
+      (setFld vals "nlabels" (some (.int .u8 (BitVec.ofNat 8 1)))))) F →
+      SafeN prog cfg ext n (.running (.expr
+        (.ret (.rval (.int .u8 (BitVec.ofNat 8 1)) (.int .u8)) fs) ctx
+        (⟨b, Int64.ofInt 138, sizeofTy prog.tags (.int .u8)⟩ :: mods)) env blks m' os k)) :
+    SafeN prog cfg ext n (.running (.expr
+      (.ret (.rval (.int .i32 (BitVec.ofNat 32 1)) (.int .i32))
+        (.assignRhsF .eq b (Int64.ofInt 138) (.int .u8) :: fs)) ctx mods)
+      env blks m os k) := by
+  apply SafeN.cell_assign (hoff := rfl) (f := "nlabels") (cty := .int .u8) hS hi
+    (hc := by simp [ruleLayout, SLayout.cellAt, cellAtList])
+    (hlty := rfl) (hnc := rfl) hmods
+    (hcast := by rfl) hk
+
 end
 
-macro "suffix_scan_loop" I:term:max a:term:max : tactic =>
-  `(tactic| (apply SafeN.whileCond_of_forCond
-             first
-               | refine SafeN.loop_head_inv $I (fun _ _ => rfl) ?_ $a _ _ hS
-             clear hS
-             intro _ hle ih a _ _ hS
-             replace hk := fun rv m' os' h' hq hH' => SafeN.le hle (hk rv m' os' h' hq hH')))
+set_option hygiene false in
+macro "suffix_scan_store_step" : tactic =>
+  `(tactic| suffix_scan_fail_at_head <;> (try simp [ruleLayout, Libpsl.Contract.entryTy, sizeofTy, sizeofAux,
+    alignofTy, alignofAux, sizeofStructFields, alignofFields, CTy.bitWidth?, memberBit, alignUp,
+    IntKind.align, IntKind.bytes, IntKind.bits]) <;> apply Libpsl.Proof.Psl.suffix_label_write (hS := hS) (i := 1) (kd := .stack) (vals := fun _ => none)
+      (hi := by simp [nth?]) (hmods := by rfl) (hcast := C99.Proof.castVal_ptr_ptr _ _ _ _) <;> try assumption)
 
 set_option hygiene false in
-macro "scan_suffix_labels" : tactic =>
-  `(tactic| (
-    refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
-    intro m₁ hS
-    have keyBuf := harr.roByteBuf hS
-    suffix_scan_steps
-    suffix_scan_loop (fun (a : SuffixScan b o len) =>
+macro "suffix_scan_length_store_step" : tactic =>
+  `(tactic| (try simp [ruleLayout, Libpsl.Contract.entryTy, sizeofTy, sizeofAux, alignofTy,
+    alignofAux, sizeofStructFields, alignofFields, CTy.bitWidth?, memberBit, alignUp,
+    IntKind.align, IntKind.bytes, IntKind.bits]) <;> apply Libpsl.Proof.Psl.suffix_length_write_typed
+    (hS := hS) (i := 1) (kd := .stack)
+    (vals := setFld (fun _ => none) "label" (some (.ptr g.b (Int64.ofInt g.o))))
+    (hi := by simp [nth?, replaceAt]) (hmods := by rfl))
+
+set_option hygiene false in
+macro "suffix_scan_nlabels_store_step" : tactic =>
+  `(tactic| (try simp [ruleLayout, Libpsl.Contract.entryTy, sizeofTy, sizeofAux, alignofTy,
+    alignofAux, sizeofStructFields, alignofFields, CTy.bitWidth?, memberBit, alignUp,
+    IntKind.align, IntKind.bytes, IntKind.bits]) <;> apply Libpsl.Proof.Psl.suffix_nlabels_write_typed
+    (hS := hS) (i := 1) (kd := .stack)
+    (vals := setFld
+      (setFld (fun _ => none) "label" (some (.ptr g.b (Int64.ofInt g.o))))
+      "length" (some (.int .u16 (BitVec.setWidth IntKind.u16.bits len))))
+    (hi := by simp [nth?, replaceAt]) (hmods := by rfl))
+
+macro "suffix_scan_store_steps" : tactic => `(tactic| suffix_scan_store_step)
+
+set_option hygiene false in
+elab "scan_suffix_labels" : tactic => do
+  evalTactic (← `(tactic| refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_))
+  evalTactic (← `(tactic| intro m₁ hS))
+  evalTactic (← `(tactic| have keyBuf := harr.roByteBuf hS))
+  evalTactic (← `(tactic| suffix_scan_steps))
+  evalTactic (← `(tactic| have hSuffixObj := St.slot_as_sobj (tags := prog.tags) (hS := hS) (i := 1) (kd := .stack)
+      (b := m₁.nextBlock) (ty := Libpsl.Contract.entryTy) (L := ruleLayout)
+      (hi := by simp [nth?, Libpsl.Contract.entryTy])
+      (by simp [ruleLayout, Libpsl.Contract.entryTy, sizeofTy, sizeofAux, alignofTy, alignofAux,
+        sizeofStructFields, alignofFields, CTy.bitWidth?, memberBit, alignUp,
+        IntKind.align, IntKind.bytes, IntKind.bits])
+      (by simp [ruleLayout, Libpsl.Contract.entryTy, sizeofTy, sizeofAux, alignofTy, alignofAux,
+        sizeofStructFields, alignofFields, CTy.bitWidth?, memberBit, alignUp,
+        IntKind.align, IntKind.bytes, IntKind.bits])
+      (by decide)))
+  evalTactic (← `(tactic| clear hS))
+  evalTactic (← `(tactic| have hS := hSuffixObj))
+  evalTactic (← `(tactic| dsimp only [replaceAt] at hS))
+  evalTactic (← `(tactic| suffix_scan_store_steps))
+  evalTactic (← `(tactic| clear hS))
+  evalTactic (← `(tactic| intro m₂ hS))
+  evalTactic (← `(tactic| suffix_scan_steps))
+  evalTactic (← `(tactic| suffix_scan_length_store_step))
+  evalTactic (← `(tactic| clear hS))
+  evalTactic (← `(tactic| intro m₃ hS))
+  evalTactic (← `(tactic| suffix_scan_steps))
+  evalTactic (← `(tactic| suffix_scan_nlabels_store_step))
+  evalTactic (← `(tactic| clear hS))
+  evalTactic (← `(tactic| intro m₄ hS))
+  evalTactic (← `(tactic| suffix_scan_steps))
+  evalTactic (← `(tactic| c_safe_loop (fun (a : SuffixScan b o len) =>
       [slot _ _ _ _ (some (.ptr b (Int64.ofInt a.pos))), sobj _ _ _ ruleLayout a.fields,
        slot _ _ _ _ (some (.int .i32 ty)), slot _ _ _ _ (some (.int .u64 len)),
-       slot _ _ _ _ (some (.ptr b (Int64.ofInt o))), slot _ _ _ _ (some (.ptr pb 0))])
-      ⟨o, 1, _, Int.le_refl _, by omega, rfl, rfl, rfl⟩
-    obtain ⟨q, count, vals, hlo, hhi, hlabel, hlength, hcount⟩ := a
-    dsimp only at hS
-    suffix_scan_run <;> try c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
-    · have hsum : -2147483648 ≤ (count.toNat : Int) + 1 ∧ (count.toNat : Int) + 1 ≤ 2147483647 := by
-        have ht := count.isLt
-        change count.toNat < 256 at ht
-        omega
-      apply SafeN.cell_inc_dec_converted (hS := hS) (hv := hcount) (o := 138) (i := 1) (hk := ?_)
-          (nv := .int .i32 (BitVec.ofInt 32 ((count.toNat : Int) + 1))) (nty := .int .i32)
-      · rfl
-      · rfl
-      · rfl
-      · rfl
-      · rfl
-      · rfl
-      · rfl
-      · exact applyBinary_i32_arith rfl rfl rfl (.inr ⟨rfl, rfl⟩) (.inl ⟨rfl, rfl⟩) rfl hsum
-      · trivial
-      · exact .inr ⟨rfl, rfl⟩
-      intro m' hS
-      suffix_scan_run
-      let nv := canonVal (.int .u8) (.int .i32 (BitVec.ofInt 32 ((count.toNat : Int) + 1)))
-      suffix_scan_continue ⟨q+1, _, setFld vals "nlabels" (some nv), by omega, by omega,
-        by simpa [setFld] using hlabel, by simpa [setFld] using hlength, rfl⟩
-    · suffix_scan_continue ⟨q+1, count, vals, by omega, by omega, hlabel, hlength, hcount⟩))
+       slot _ _ _ _ (some (.ptr b (Int64.ofInt o))), slot _ _ _ _ (some (.ptr pb po))])
+      ⟨o, 1, setFld
+        (setFld
+          (setFld (fun _ => none) "label" (some (.ptr b (Int64.ofInt o))))
+          "length" (some (.int .u16 (BitVec.setWidth IntKind.u16.bits len)) ))
+        "nlabels" (some (.int .u8 1)), Int.le_refl _, by omega,
+        by simp [setFld],
+        by
+          simp [setFld]
+          apply congrArg (Val.int .u16)
+          apply BitVec.eq_of_toNat_eq
+          rfl,
+        by rfl⟩))
+  evalTactic (← `(tactic| obtain ⟨q, count, vals, hlo, hhi, hlabel, hlength, hcount⟩ := a))
+  evalTactic (← `(tactic| dsimp only at hS))
+  evalTactic (← `(tactic| c_safe_run <;> try c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)))
+  evalTactic (← `(tactic| all_goals
+    obtain ⟨blk, hblk, _, hbound, _⟩ := harr.roByteBuf hS
+    have hadd : applyBinary strictPointerConfig prog.tags m .add
+        (.ptr b (Int64.ofInt o)) strP (.int .u64 len) (.int .u64) =
+        some (.ptr b (Int64.ofInt (o + len.toNat)), strP) := by
+      simp [applyBinary, Sem.evalPtrAdd, hblk, hbound, strP, Int64.toInt_ofInt]
+    apply SafeN.of_exprPure (h := by simp [stepExprPure, hadd])
+    c_safe_run))
+  evalTactic (← `(tactic| ·
+    have hsum : -2147483648 ≤ (count.toNat : Int) + 1 ∧ (count.toNat : Int) + 1 ≤ 2147483647 := by
+      have ht := count.isLt
+      change count.toNat < 256 at ht
+      omega
+    apply SafeN.cell_inc_dec_converted (hS := hS) (hv := hcount) (o := 138) (i := 1) (hk := ?_)
+        (nv := .int .i32 (BitVec.ofInt 32 ((count.toNat : Int) + 1))) (nty := .int .i32)
+    · rfl
+    · rfl
+    · rfl
+    · rfl
+    · rfl
+    · rfl
+    · rfl
+    · exact applyBinary_i32_arith rfl rfl rfl (.inr ⟨rfl, rfl⟩) (.inl ⟨rfl, rfl⟩) rfl hsum
+    · trivial
+    · exact .inr ⟨rfl, rfl⟩
+    intro m' hS
+    suffix_scan_run
+    let nv := canonVal (.int .u8) (.int .i32 (BitVec.ofInt 32 ((count.toNat : Int) + 1)))
+    suffix_scan_continue ⟨q+1, _, setFld vals "nlabels" (some nv), by omega, by omega,
+      by simpa [setFld] using hlabel, by simpa [setFld] using hlength, rfl⟩))
+  evalTactic (← `(tactic| · suffix_scan_continue ⟨q+1, count, vals, by omega, by omega, hlabel, hlength, hcount⟩))
 
 end Libpsl.Proof.Psl

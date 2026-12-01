@@ -35,5 +35,7 @@ import Libpsl.Proof.Loader.Slots
 import Libpsl.Proof.Loader.DuplicateArm
 import Libpsl.Proof.Loader.PublishedVector
 import Libpsl.Proof.Loader.Dafsa
+import Libpsl.Proof.Handles.FreeContext
+import Libpsl.Proof.Queries.VectorFind
 
 /-! Kernel replay root for the checked parts of the configured libpsl archive. -/

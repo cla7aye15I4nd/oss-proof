@@ -2,14 +2,169 @@ import Libpsl.Proof.External.Strings
 import Libpsl.Proof.Loader.Slots
 import Libpsl.Code.src.«psl.c»
 import Libpsl.External.Sort
+import VCGen.AutoCore
+import VCGen.Call
+import VCGen.LibcSpecs
 
 /-! Source-derived readable-byte obligations for the suffix comparator. -/
 
 namespace Libpsl.Proof.External
 
-open C99 Machine C99.Spec Libpsl.External.Strings Libpsl.Proof.Loader
+open C99 Machine C99.Spec C99.Sem C99.Proof VCGen VCGen.Call Libpsl.External.Strings Libpsl.Proof.Loader
 
 open Libpsl.External.Sort
+
+private theorem strncmpStep_read_only {args : List Val} {m m' : Mem} {os os' : OSState}
+    {rv : Val} (h : StringStep "strncmp" args m os rv m' os') : m' = m ∧ os' = os := by
+  generalize hname : "strncmp" = name at h
+  cases h <;> simp_all
+
+private theorem comparisonByte_has_block {m : Mem} {b : BlockId} {off : Int64} {i : Nat}
+    {v : UInt8} (h : comparisonByte m b off i = some v) :
+    ∃ blk, m.blocks b = some blk := by
+  unfold comparisonByte at h
+  cases hb : m.blocks b with
+  | none => simp [hb] at h
+  | some blk => exact ⟨blk, rfl⟩
+
+private theorem strncmpAt_has_blocks {m : Mem} {b1 b2 : BlockId} {o1 o2 : Int64}
+    {fuel : Nat} {result : Int32}
+    (h : strncmpAt m b1 b2 o1 o2 0 fuel = some result) (hfuel : 0 < fuel) :
+    (∃ blk, m.blocks b1 = some blk) ∧ (∃ blk, m.blocks b2 = some blk) := by
+  cases fuel with
+  | zero => omega
+  | succ fuel =>
+    simp only [strncmpAt] at h
+    cases hx : comparisonByte m b1 o1 0 with
+    | none => simp [hx] at h
+    | some x =>
+      have hblock1 := comparisonByte_has_block hx
+      cases hy : comparisonByte m b2 o2 0 with
+      | none => simp [hx, hy] at h
+      | some y => exact ⟨hblock1, comparisonByte_has_block hy⟩
+
+private theorem comparisonByte_blocks_eq {m1 m2 : Mem} {b : BlockId} {off : Int64}
+    {i : Nat} (hblocks : m1.blocks b = m2.blocks b) :
+    comparisonByte m1 b off i = comparisonByte m2 b off i := by
+  unfold comparisonByte
+  rw [hblocks]
+
+private theorem strncmpAt_blocks_eq {m1 m2 : Mem} {b1 b2 : BlockId}
+    {o1 o2 : Int64} {start fuel : Nat}
+    (h1 : m1.blocks b1 = m2.blocks b1) (h2 : m1.blocks b2 = m2.blocks b2) :
+    strncmpAt m1 b1 b2 o1 o2 start fuel = strncmpAt m2 b1 b2 o1 o2 start fuel := by
+  induction fuel generalizing start with
+  | zero => rfl
+  | succ fuel ih =>
+    simp only [strncmpAt]
+    rw [comparisonByte_blocks_eq h1, comparisonByte_blocks_eq h2]
+    cases comparisonByte m2 b1 o1 start with
+    | none => simp
+    | some x =>
+      cases comparisonByte m2 b2 o2 start with
+      | none => simp
+      | some y =>
+        by_cases hxy : x < y
+        · simp [hxy]
+        · by_cases hyx : y < x
+          · simp [hxy, hyx]
+          · by_cases hz : x = 0
+            · simp [hz]
+            · simp [hxy, hyx, hz, ih]
+
+private theorem strncmpPre_stack_mono {mClean m : Mem} {args : List Val}
+    {bs : List BlockId} (hslot : StackSlotExt bs mClean m)
+    (hpre : strncmpPre args mClean) : strncmpPre args m := by
+  rcases hpre with ⟨b1, b2, o1, o2, n, expected, hargs, hread⟩
+  by_cases hzero : n.toNat = 0
+  · have hn : n = 0 := BitVec.eq_of_toNat_eq hzero
+    subst n
+    have hread' : strncmpAt m b1 b2 o1 o2 0 0 = some expected := by
+      simpa [strncmpAt] using hread
+    exact ⟨b1, b2, o1, o2, 0, expected, hargs, hread'⟩
+  · have hpositive : 0 < n.toNat := by omega
+    obtain ⟨⟨blk1, hb1⟩, ⟨blk2, hb2⟩⟩ := strncmpAt_has_blocks hread hpositive
+    have hnot1 : b1 ∉ bs := hslot.not_mem_of_some hb1
+    have hnot2 : b2 ∉ bs := hslot.not_mem_of_some hb2
+    have hblocks1 : mClean.blocks b1 = m.blocks b1 := (hslot.agree b1 hnot1).symm
+    have hblocks2 : mClean.blocks b2 = m.blocks b2 := (hslot.agree b2 hnot2).symm
+    have hread' : strncmpAt m b1 b2 o1 o2 0 n.toNat = some expected := by
+      rw [← strncmpAt_blocks_eq hblocks1 hblocks2]
+      exact hread
+    exact ⟨b1, b2, o1, o2, n, expected, hargs, hread'⟩
+
+/-- Call contract for the `strncmp` leaf used by `suffix_compare`. -/
+def suffixCompareStrncmpCallSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    (hnfn : prog.fns "strncmp" = none)
+    (hc : StringsContracts ext) : CallSpec prog cfg ext := by
+  refine {
+    sym := "strncmp"
+    paramTys := [.ptr (.const_ (.int .i8)), .ptr (.const_ (.int .i8)), .int .u64]
+    retTy := .int .i32
+    variadic := false
+    pre := fun m _ args => strncmpPre args m
+    post := fun m os _ _ m' os' => os' = os ∧ MemUnchanged m m'
+    pre_mono := ?_
+    post_stack := ?_
+    post_drop := ?_
+    sound := ?_
+    sound_safe := ?_ }
+  · intro mClean m os args bs hnext habs hagree hlt hstack hpre
+    exact strncmpPre_stack_mono ⟨hnext, habs, hagree, hlt, hstack⟩ hpre
+  · intro mClean m m' os os' args rv bs hnext habs hagree hlt hstack hpre hpost
+    obtain ⟨hnext', hstack'⟩ := MemUnchanged.post_stack hpost.2
+    exact ⟨hnext', fun b hb blk hblk hk => hstack' b blk hblk hk,
+      fun b blk hblk hk => ⟨blk, hstack' b blk hblk hk, hk⟩⟩
+  · intro mClean m mAfter os os' args rv bs hnext habs hagree hlt hstack hpre hpost
+    exact ⟨hpost.1, MemUnchanged.post_drop hnext habs hagree hpost.2⟩
+  · intro s fnTy ptys argVals args fs ctx env blks m os k Q hd hsig hptys hco hpre hcont
+    have hco' : coerceCallArgs m ptys false argVals = some args :=
+      (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+    rcases hpre with ⟨b1, b2, o1, o2, n, expected, hargs, hread⟩
+    subst args
+    let ret : Val := .int .i32 expected.toBitVec
+    have hstep : StringStep "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n]
+        m os ret m os := .strncmp b1 b2 o1 o2 n expected expected m os hread rfl
+    have hok : ext "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os
+        (.ok ret m os) := (hc.strncmp _ _ _ _).mpr (by simpa [StringOutcome] using hstep)
+    have hno : ¬ ext "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os .ub := by
+      intro hub
+      have hu := (hc.strncmp _ _ _ _).mp hub
+      have hu' : ¬ ∃ r m' os', StringStep "strncmp"
+          [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os r m' os' := by
+        simpa [StringOutcome] using hu
+      exact hu' ⟨ret, m, os, hstep⟩
+    apply WPTerm.of_call_ext hd hnfn hsig hco' ⟨ret, m, os, hok⟩ hno
+    intro rv m' os' hout
+    have hstep' : StringStep "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n]
+        m os rv m' os' := by
+      simpa [StringOutcome] using (hc.strncmp _ _ _ _).mp hout
+    have hstate := strncmpStep_read_only hstep'
+    rw [hstate.1, hstate.2]
+    exact hcont rv m os ⟨rfl, MemUnchanged.refl m⟩
+  · intro s fnTy ptys argVals args fs ctx env blks m os k Q R hd hsig hptys hco hpre hcont
+    have hco' : coerceCallArgs m ptys false argVals = some args :=
+      (Refines.coerceCallArgs_of_map_unqual hptys).trans hco
+    rcases hpre with ⟨b1, b2, o1, o2, n, expected, hargs, hread⟩
+    subst args
+    let ret : Val := .int .i32 expected.toBitVec
+    have hstep : StringStep "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n]
+        m os ret m os := .strncmp b1 b2 o1 o2 n expected expected m os hread rfl
+    have hno : ¬ ext "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os .ub := by
+      intro hub
+      have hu := (hc.strncmp _ _ _ _).mp hub
+      have hu' : ¬ ∃ r m' os', StringStep "strncmp"
+          [.ptr b1 o1, .ptr b2 o2, .int .u64 n] m os r m' os' := by
+        simpa [StringOutcome] using hu
+      exact hu' ⟨ret, m, os, hstep⟩
+    apply SafeUntil.of_call_ext hd hnfn hsig hco' hno
+    intro rv m' os' hout
+    have hstep' : StringStep "strncmp" [.ptr b1 o1, .ptr b2 o2, .int .u64 n]
+        m os rv m' os' := by
+      simpa [StringOutcome] using (hc.strncmp _ _ _ _).mp hout
+    have hstate := strncmpStep_read_only hstep'
+    rw [hstate.1, hstate.2]
+    exact hcont rv m os ⟨rfl, MemUnchanged.refl m⟩
 
 /-- Readability is monotone in the requested length. -/
 theorem readable_mono {m : Mem} {p : Val} {small large : Nat}

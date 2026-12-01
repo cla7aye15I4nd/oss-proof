@@ -4959,6 +4959,36 @@ theorem ExprSpec.assign_ptr_slot {prog : Prog} {cfg : PointerConfig} {ext : ExtH
   rw [hsz_eq]
   exact ⟨b, rfl, hbuild b m2 os2 mods2 rv m3 hl0 hloc' hfr⟩
 
+/-- Evaluate a declared function name and its arguments before handing the concrete call
+to a verified dispatch rule. The resulting expression starts a fresh modification set. -/
+theorem ExprSpec.call_proto {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
+    {m : Mem} {os : OSState} {mods : ModSet} {sym : String} {arg : CExpr} {rest : List CExpr}
+    {retTy : CTy} {paramTys : List CTy} {variadic : Bool}
+    (noShadow : env.lookup sym = none) (noEnum : Sem.enumConst? prog.tags sym = none)
+    (proto : prog.fnProtos sym = some (retTy, paramTys, variadic))
+    {Pargs : List (Val × CTy) → Mem → OSState → Prop}
+    (args : ExprListSpec prog cfg ext Q env blks m os mods [] (arg :: rest) Pargs)
+    {Post : Val → CTy → Mem → OSState → ModSet → Prop}
+    (dispatch : ∀ vs mem state fs ctx k, Pargs vs mem state →
+      (∀ rv rt after finalState, Post rv rt after finalState [] →
+        WPTerm prog cfg ext Q
+          (.running (.expr (.ret (.rval rv rt) fs) ctx []) env blks after finalState k)) →
+      CallDispatchWP prog cfg ext Q env blks sym (.fnPtr retTy paramTys variadic) vs mem state fs ctx k) :
+    ExprSpec prog cfg ext Q env blks m os mods (.call (.var sym) (arg :: rest)) Post := by
+  refine ExprSpec.call_args
+    (Pfn := fun name ty mem state modSet => name = sym ∧ ty = .fnPtr retTy paramTys variadic ∧
+      mem = m ∧ state = os ∧ modSet = mods)
+    (Pargs := fun name ty vs mem state => name = sym ∧ ty = .fnPtr retTy paramTys variadic ∧ Pargs vs mem state)
+    (hfn := (PureExprSpec.var_fnProto noShadow noEnum proto).to_expr.mono
+      (fun _ _ _ _ _ ⟨⟨hv, ht⟩, hm, ho, hmd⟩ => ⟨sym, hv, rfl, ht, hm, ho, hmd⟩)) ?_ ?_
+  · rintro name ty mem state modSet ⟨hn, ht, hm, ho, hmd⟩
+    subst name ty mem state modSet
+    exact args.mono (fun _ _ _ hp => ⟨rfl, rfl, hp⟩)
+  · rintro name ty vs mem state fs ctx k ⟨hn, ht, hp⟩
+    subst name ty
+    exact dispatch vs mem state fs ctx k hp
+
 theorem ExprSpec.call_ext_0 {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
     {m : Mem} {os : OSState} {mods : ModSet} {sym : String}

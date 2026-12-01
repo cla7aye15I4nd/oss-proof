@@ -53,6 +53,41 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 - **`deflatePrime` unbuffered-symbol precondition (`zlib.h:825–829`)**: Per `zlib.h`, [`deflatePrime`](../lean/projects/Zlib/Code/deflate.c.lean#L503-L506) may only be called right after `deflateInit*`/`deflateReset*` or after `deflate(..., Z_BLOCK)` when no symbols remain buffered in `sym_buf` (`strm->state->sym_next == 0`), preventing `pending_buf` bit insertion from overwriting `sym_buf` (`pending_buf + lit_bufsize`).
 
 
+## libpsl formal safety goals
+
+[`Libpsl.Spec.Goal.libpsl_safety`](../lean/projects/Libpsl/Safety.lean) is the canonical public
+statement. It combines [`Goal.lookup_safety`](../lean/projects/Libpsl/SequentialSafety.lean), the
+sequential `src/psl.c` API goal, and `Goal.concurrent_read_safety`. The lookup unit has its own
+`lookupFiles` initialization; the API and concurrent goals use `allFiles` and strict pointer rules.
+The statements are in place, but no whole-library theorem proves this conjunction yet.
+
+The concurrent goal ranges over every nonempty finite `ThreadPool` cohort, with each reader using
+one of the three counter or five domain-query source contracts. Every thread starts in its actual
+`callState`; the selected contract's precondition and typed arguments hold in the common entry
+memory. Caller buffers and the live context remain protected, and each thread has writable errno
+and optional strerror storage disjoint from other TLS cells and protected blocks. The shared handle
+is either the initialized `builtin_psl` global or a context returned by an actual loader call whose
+source postcondition established it and whose validity continues through a sequential API history.
+Every finite scheduler trace must avoid `ub`, preserve the designated source blocks, and establish
+the source postcondition for each returned reader. A `psl_free` call is permitted only after every
+reader control has returned.
+
+`C99.ThreadPool.Step` records small-step interleavings but not memory-access events. This goal
+therefore claims interleaving safety and block preservation; unchanged bytes alone do not establish
+C11 data-race freedom.
+
+The API-history model gives callers block authority through pointer arguments, writable buffers,
+raw writes, frees, stack release, errno, and opaque stdio handles. It excludes the initialized block
+IDs of the four file-static writable scalar objects `_psl_file_time`, `_psl_nsuffixes`,
+`_psl_nexceptions`, and `_psl_nwildcards` from that authority. Their declaration names, static
+linkage, integer-like types, and initialized global blocks are derived from `allFiles`; the source
+AST scan establishes that their addresses are not taken. The counters and file time remain mutable
+source globals and are read by value. Actual API calls still use their source contracts and
+preconditions, and their proved call frames preserve these blocks across sequential histories.
+This is an explicit client-ownership boundary in the formal history model; it is not a claim that
+arbitrary integer-to-pointer fabrication is impossible in the C ABI. A reader TLS cell or stdio
+handle cannot designate one of these private blocks in the model.
+
 ## libpsl external contracts
 
 The pinned `-Druntime=no` x86-64 Linux static archive contains 62 translated library functions

@@ -1,13 +1,7 @@
 import C99.Tool
 import Libpsl.Safety
 
-/-!
-# libpsl's entry in the command-line tool (`Libpsl.Tool`)
-
-What `lake exe libpsl …` needs to know: the files to print and what the trusted-base audit covers.
-The lookup unit has a proof. The whole archive is pending, so its audit has no
-whole-library proof root or goal.
--/
+/-! Project tool and trusted-base audit configuration for libpsl. -/
 
 namespace Libpsl.Tool
 
@@ -32,10 +26,12 @@ def project : C99.Tool.Project where
     goal := none
     projectDir := "lean/projects/Libpsl"
     statementFiles := ["lean/projects/Libpsl/Contract.lean", "lean/projects/Libpsl/Safety.lean",
+      "lean/projects/Libpsl/SequentialSafety.lean", "lean/projects/Libpsl/ConcurrentSafety.lean",
       "lean/projects/Libpsl/External/Contracts.lean", "lean/projects/Libpsl/External/Strings.lean",
       "lean/projects/Libpsl/External/Stdio.lean", "lean/projects/Libpsl/External/Sort.lean",
       "lean/projects/Libpsl/External/Runtime.lean"]
-    statementModules := [`Libpsl.Contract, `Libpsl.Safety, `Libpsl.External.Contracts,
+    statementModules := [`Libpsl.Contract, `Libpsl.Safety, `Libpsl.SequentialSafety,
+      `Libpsl.ConcurrentSafety, `Libpsl.External.Contracts,
       `Libpsl.External.Strings, `Libpsl.External.Stdio, `Libpsl.External.Sort, `Libpsl.External.Runtime]
     maxStatementLoc := 1150
     codeFiles := ["lean/projects/Libpsl.lean",

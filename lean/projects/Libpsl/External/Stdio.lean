@@ -14,13 +14,11 @@ def TokenFrame (streamValid : OpenStream) : Prop :=
   ∀ ⦃m m' : Mem⦄ ⦃b : BlockId⦄,
     m.blocks b = m'.blocks b → (streamValid m b ↔ streamValid m' b)
 
-/-- A C `FILE *` denotes the base pointer of a block carrying the open-stream
-capability. -/
+/-- A C `FILE *` is the base pointer of a block carrying the open-stream capability. -/
 def StreamHandle (streamValid : OpenStream) (m : Mem) (p : Val) : Prop :=
   ∃ b, p = .ptr b 0 ∧ streamValid m b
 
-/-- The errno update is the only non-output memory effect allowed by failures.
-Leaving errno alone is also allowed (for implementations that do not set it). -/
+/-- Failures may leave memory unchanged or update only the thread's errno cell. -/
 def ErrnoEffect (m m' : Mem) (os : OSState) : Prop :=
   m' = m ∨ ∃ e : Int32, Libc.writeErrno m os e = some m'
 
@@ -30,22 +28,18 @@ def ReadBudgetAfter (os os' : OSState) (consumed : Nat) : Prop :=
     | none => os'.readBudget = none
     | some rem => consumed ≤ rem ∧ os'.readBudget = some (rem - consumed)
 
-/-- A successful stat result initializes the seconds field at the Linux
-x86-64 `struct stat` offset used by `Code.Stat` (88), while padding and other
-fields are left unconstrained. -/
+/-- Successful Linux x86-64 `stat` writes the seconds field at offset 88; other fields are unconstrained. -/
 def HasStatMtime (bytes : List MemByte) : Prop :=
   ∃ preBytes : List MemByte, ∃ postBytes : List MemByte, ∃ sec : BitVec 64,
     bytes = preBytes ++ Mem.encodeInt .i64 sec ++ postBytes ∧
     preBytes.length = 88 ∧ postBytes.length = 48
 
-/-- Output bytes of successful `fgets`: at least the terminator, at most `n`
-bytes including the terminator. Earlier bytes may contain NULs from the file. -/
+/-- Successful `fgets` returns at most `n` bytes including a final terminator. -/
 def FgetsBytes (n : Nat) (bytes : List UInt8) : Prop :=
   0 < bytes.length ∧ bytes.length ≤ n ∧ bytes.getLast? = some 0 ∧
     (bytes.length = 1 → n = 1)
 
-/-- A null buffer is usable only for a zero-byte `fread`; otherwise writes
-must be an ordinary bounded `writeBytes` update to the supplied block. -/
+/-- A null `fread` buffer is allowed only for zero bytes; other writes use the supplied block. -/
 def WriteBuffer (m : Mem) (buf : Val) (bytes : List MemByte) (m' : Mem) : Prop :=
   (buf = .null ∧ bytes = [] ∧ m' = m) ∨
   ∃ b off, buf = .ptr b off ∧ m.writeBytes b off bytes = some m'

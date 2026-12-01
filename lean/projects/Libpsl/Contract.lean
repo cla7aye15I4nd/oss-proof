@@ -63,8 +63,7 @@ def heapObjectBounds (tags : TypeEnv) (m : Mem) (p : Val) (ty : CTy) : Prop :=
     Mem.inBounds blk 0 (sizeofTy tags ty) = true ∧
     Mem.isAligned blk 0 (alignofTy tags ty) = true
 
-/-- A live suffix entry has readable fields and label bytes. The label may alias
-any readable region; the library reads it but does not free it separately. -/
+/-- A live suffix entry has readable fields and label bytes; the label is not freed separately. -/
 def entryReadable (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
   heapObjectBounds tags m p entryTy ∧
   ∃ label len nlabels flags, field? tags m p entryTy "label" = some label ∧
@@ -77,8 +76,7 @@ def vectorSlot? (tags : TypeEnv) (m : Mem) (entries : Val) (i : Nat) : Option Va
   let stride := sizeofTy tags entryPtrTy
   Sem.readVal tags m b (Int64.ofInt (off.toInt + (i * stride : Nat))) entryPtrTy
 
-/-- Live rule blocks are distinct from the vector, its pointer array, and one
-another because `vector_free` releases each allocation separately. -/
+/-- Live rule blocks are distinct from their vector and pointer array and from one another. -/
 def vectorReadable (tags : TypeEnv) (m : Mem) (p : Val) : Prop :=
   heapObjectBounds tags m p vectorTy ∧
   ∃ cap count entries vb ab,
@@ -156,9 +154,7 @@ def errnoOnly (view : ApiView) : BlockSet := fun b => b = view.errnoBlock
 def ownedString (m : Mem) (p : Val) : Prop :=
   p = .null ∨ ∃ b off blk, p = .ptr b off ∧ off = 0 ∧ m.blocks b = some blk ∧ blk.kind = .heap
 
-/-- A newly returned lowercased string: a NUL-terminated string at the base of
-one live heap allocation, owned by the caller and releasable with
-`psl_free_string`. -/
+/-- A returned lowercased string is caller-owned NUL-terminated heap storage releasable by `psl_free_string`. -/
 def ownedCString (m : Mem) (p : Val) : Prop :=
   ∃ b blk, p = .ptr b 0 ∧ m.blocks b = some blk ∧ blk.kind = .heap ∧ CString m p
 

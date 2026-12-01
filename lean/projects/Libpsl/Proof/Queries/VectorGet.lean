@@ -84,6 +84,29 @@ private theorem vectorReadable_slotValue {tags : TypeEnv} {m : Mem} {v : Val}
   obtain ⟨rule, hslot, _, _, _, _⟩ := hslots index hindex
   exact ⟨entries, rule, hentry, hslot⟩
 
+/-- The actual source field expression v->cur is a read of the signed vector count. -/
+theorem vectorReadable_curExpr
+    {p : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {Q : Val → Mem → OSState → Prop} {env : Env} {blks : List BlockId}
+    {m : Mem} {ostate : OSState} {vector : BlockId}
+    (h : vectorReadable p.tags m (.ptr vector 0))
+    (vslot : LocalPtrSlot env m "v" (.ptr vectorTy) vectorTy (.ptr vector 0)) :
+    ∃ cur, 0 ≤ cur.toInt ∧
+      PureExprSpec p cfg ext Q env blks m ostate [] (.arrow (.var "v") "cur")
+        (fun value ty => value = .int .i32 cur ∧ ty = .int .i32) := by
+  obtain ⟨b, _, _, cur, hv, _, hread, _, hnonneg, _⟩ := vectorReadable_curRead h
+  have hb : vector = b := by injection hv
+  subst b
+  have base : PureExprSpec p cfg ext Q env blks m ostate []
+      (.arrow (.var "v") "cur")
+      (fun value ty => value = .int .i32 cur ∧ ty = .int .i32) := by
+    refine ExprSpec.arrow (PureExprSpec.var_ptr vslot (by intros; rfl)).to_expr ?_
+    rintro _ _ _ _ _ ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+    exact ⟨vector, 0, vectorTy, 20, .int .i32, .int .i32 cur, _, rfl, rfl,
+      Libpsl.Proof.Loader.vectorCurLayout _, readPlace_scalar rfl rfl hread,
+      ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+  exact ⟨cur, hnonneg, base⟩
+
 set_option maxHeartbeats 500000 in
 /-- Read-only expression bridge for the source subscript v->entry[pos]. It uses
 vectorReadable's readable byte array and initialized-slot facts, without requiring

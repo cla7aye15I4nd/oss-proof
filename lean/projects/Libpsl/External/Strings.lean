@@ -173,8 +173,7 @@ def strstrPre (args : List Val) (m : Mem) : Prop :=
   ∃ bh bn oh on_ hay needle, args = [.ptr bh oh, .ptr bn on_] ∧
     CStringBytes m bh oh = some hay ∧ CStringBytes m bn on_ = some needle
 
-/-- The `atoi` source string must be valid. If glibc's internal `strtol` overflows
-`long`, its documented `ERANGE` write must be supported by the errno cell. -/
+/-- `atoi` requires a valid string and supports glibc `ERANGE` writes through errno. -/
 def atoiPre (args : List Val) (m : Mem) (os : OSState) : Prop :=
   ∃ b off bytes, args = [.ptr b off] ∧ CStringBytes m b off = some bytes ∧
     (strtolOverflow bytes = true → ∃ m', Libc.writeErrno m os 34 = some m' ∧
