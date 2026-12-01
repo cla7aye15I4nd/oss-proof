@@ -95,7 +95,8 @@ instance : ToExpr Linkage where
   toExpr l := mkConst <| match l with
     | .export_ => ``Linkage.export_ | .hidden => ``Linkage.hidden
     | .static_ => ``Linkage.static_ | .staticInline => ``Linkage.staticInline
-    | .extern_ => ``Linkage.extern_
+    | .extern_ => ``Linkage.extern_ | .externHidden => ``Linkage.externHidden
+    | .dllImport => ``Linkage.dllImport
 
 private partial def exprOfCTy : CTy → Expr
   | .void => mkConst ``CTy.void
@@ -119,12 +120,41 @@ private partial def exprOfCTy : CTy → Expr
   | .vaList => mkConst ``CTy.vaList
   | .typedef s t => mkCon ``CTy.typedef #[toExpr s, exprOfCTy t]
   | .bitField t w sh => mkCon ``CTy.bitField #[exprOfCTy t, toExpr w, toExpr sh]
+  | .bool => mkConst ``CTy.bool
+  | .flt k => mkCon ``CTy.flt #[mkConst (match k with
+      | .f32 => ``FloatKind.f32 | .f64 => ``FloatKind.f64 | .f80 => ``FloatKind.f80)]
+  | .aligned n t => mkCon ``CTy.aligned #[toExpr n, exprOfCTy t]
+  | .atomic t => mkCon ``CTy.atomic #[exprOfCTy t]
+  | .int128 s => mkCon ``CTy.int128 #[toExpr s]
+  | .vector t n => mkCon ``CTy.vector #[exprOfCTy t, toExpr n]
 
 instance : ToExpr CTy where toExpr := exprOfCTy; toTypeExpr := mkConst ``CTy
 
+private def mkArrayIntExpr (vals : Array Int) : Expr :=
+  mkApp2 (mkConst ``Array.mk [Level.zero]) (mkConst ``Int)
+    (mkListExpr (mkConst ``Int) (vals.toList.map toExpr))
+
+mutual
 private partial def exprOfCExpr : CExpr → Expr
   | .lit v k s r sym? => mkCon ``CExpr.lit #[toExpr v, toExpr k, toExpr s, toExpr r, toExpr sym?]
   | .strLit s => mkCon ``CExpr.strLit #[toExpr s]
+  | .bytesLit bs => mkCon ``CExpr.bytesLit #[mkListExpr (mkConst ``UInt8) (bs.map toExpr)]
+  | .fltLit t => mkCon ``CExpr.fltLit #[toExpr t]
+  | .typesCompat a b => mkCon ``CExpr.typesCompat #[exprOfCTy a, exprOfCTy b]
+  | .asmE t os is cl =>
+    let pty := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``String) (mkConst ``CExpr)
+    let mk (xs : List (String × CExpr)) := mkListExpr pty (xs.map fun (c, e) =>
+      mkPairExpr (mkConst ``String) (mkConst ``CExpr) (toExpr c) (exprOfCExpr e))
+    mkCon ``CExpr.asmE #[toExpr t, mk os, mk is, mkListExpr (mkConst ``String) (cl.map toExpr)]
+  | .stmtExpr b => mkCon ``CExpr.stmtExpr #[exprOfCExpr b]
+  | .ifE c t e? => mkCon ``CExpr.ifE #[exprOfCExpr c, exprOfCExpr t, mkOptExpr (mkConst ``CExpr) (e?.map exprOfCExpr)]
+  | .blockE ds ss =>
+    let oty := mkApp (mkConst ``Option [Level.zero]) (mkConst ``CExpr)
+    let pin := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``CTy) oty
+    let pty := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``String) pin
+    let xs := ds.map fun (n, t, e?) => mkPairExpr (mkConst ``String) pin (toExpr n)
+      (mkPairExpr (mkConst ``CTy) oty (exprOfCTy t) (mkOptExpr (mkConst ``CExpr) (e?.map exprOfCExpr)))
+    mkCon ``CExpr.blockE #[mkListExpr pty xs, mkListExpr (mkConst ``CExpr) (ss.map exprOfCExpr)]
   | .var s => mkCon ``CExpr.var #[toExpr s]
   | .sizeOfTy t => mkCon ``CExpr.sizeOfTy #[exprOfCTy t]
   | .sizeOfExpr e => mkCon ``CExpr.sizeOfExpr #[exprOfCExpr e]
@@ -145,18 +175,19 @@ private partial def exprOfCExpr : CExpr → Expr
   | .call f args => mkCon ``CExpr.call #[exprOfCExpr f, mkListExpr (mkConst ``CExpr) (args.map exprOfCExpr)]
   | .vaStart a b => mkCon ``CExpr.vaStart #[toExpr a, toExpr b]
   | .vaEnd a => mkCon ``CExpr.vaEnd #[toExpr a]
+  | .vaArg a t => mkCon ``CExpr.vaArg #[toExpr a, exprOfCTy t]
   | .paren e => mkCon ``CExpr.paren #[exprOfCExpr e]
-
-instance : ToExpr CExpr where toExpr := exprOfCExpr; toTypeExpr := mkConst ``CExpr
-
-private def mkArrayIntExpr (vals : Array Int) : Expr :=
-  mkApp2 (mkConst ``Array.mk [Level.zero]) (mkConst ``Int)
-    (mkListExpr (mkConst ``Int) (vals.toList.map toExpr))
+  | .compoundLit t iv => mkCon ``CExpr.compoundLit #[exprOfCTy t, exprOfInit iv]
+  | .offsetOf t f => mkCon ``CExpr.offsetOf #[exprOfCTy t, mkListExpr (mkConst ``String) (f.map toExpr)]
 
 private partial def exprOfInit : InitVal → Expr
   | .expr e => mkCon ``InitVal.expr #[exprOfCExpr e]
   | .list xs => mkCon ``InitVal.list #[mkListExpr (mkConst ``InitVal) (xs.map exprOfInit)]
   | .intSeq r vs => mkCon ``InitVal.intSeq #[toExpr r, mkArrayIntExpr vs]
+  | .field n v => mkCon ``InitVal.field #[toExpr n, exprOfInit v]
+end
+
+instance : ToExpr CExpr where toExpr := exprOfCExpr; toTypeExpr := mkConst ``CExpr
 
 instance : ToExpr InitVal where toExpr := exprOfInit; toTypeExpr := mkConst ``InitVal
 
@@ -168,6 +199,7 @@ instance : ToExpr VarDecl where
 
 private partial def exprOfStmt : CStmt → Expr
   | .nop => mkConst ``CStmt.nop
+  | .fallthrough => mkConst ``CStmt.fallthrough
   | .expr e => mkCon ``CStmt.expr #[exprOfCExpr e]
   | .decl d => mkCon ``CStmt.decl #[toExpr d]
   | .decls ds => mkCon ``CStmt.decls #[mkListExpr (mkConst ``VarDecl) (ds.map toExpr)]
@@ -186,6 +218,11 @@ private partial def exprOfStmt : CStmt → Expr
   | .returnStmt e? => mkCon ``CStmt.returnStmt #[mkOptExpr (mkConst ``CExpr) (e?.map exprOfCExpr)]
   | .labelStmt l b => mkCon ``CStmt.labelStmt #[toExpr l, exprOfStmt b]
   | .gotoStmt l => mkCon ``CStmt.gotoStmt #[toExpr l]
+  | .asmStmt t os is cl =>
+    let pty := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``String) (mkConst ``CExpr)
+    let mk (xs : List (String × CExpr)) := mkListExpr pty (xs.map fun (c, e) =>
+      mkPairExpr (mkConst ``String) (mkConst ``CExpr) (toExpr c) (exprOfCExpr e))
+    mkCon ``CStmt.asmStmt #[toExpr t, mk os, mk is, mkListExpr (mkConst ``String) (cl.map toExpr)]
 
 instance : ToExpr CStmt where toExpr := exprOfStmt; toTypeExpr := mkConst ``CStmt
 
@@ -206,10 +243,10 @@ instance : ToExpr TopItem where
     | .ppRaw t => mkCon ``TopItem.ppRaw #[toExpr t]
     | .typedefDecl n ty => mkCon ``TopItem.typedefDecl #[toExpr n, exprOfCTy ty]
     | .fwdTag u t => mkCon ``TopItem.fwdTag #[toExpr u, toExpr t]
-    | .tagDecl u t? td? flds =>
+    | .tagDecl u t? td? flds al =>
       let pty := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``String) (mkConst ``CTy)
       let xs := flds.map fun (n, t) => mkPairExpr (mkConst ``String) (mkConst ``CTy) (toExpr n) (exprOfCTy t)
-      mkCon ``TopItem.tagDecl #[toExpr u, toExpr t?, toExpr td?, mkListExpr pty xs]
+      mkCon ``TopItem.tagDecl #[toExpr u, toExpr t?, toExpr td?, mkListExpr pty xs, toExpr al]
     | .enumDecl t? td? items =>
       let optI := mkApp (mkConst ``Option [Level.zero]) (mkConst ``Int)
       let pty := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) (mkConst ``String) optI
@@ -257,6 +294,9 @@ private partial def evalConstCExpr (env : Environment) (e : CExpr) : CoreM Int :
     | some v => return v
     | none => throwError "unknown compile-time C constant `{s}`"
   | .sizeOfTy ty => return sizeofTy tags ty
+  | .offsetOf ty path => match memberPath? tags ty path with
+    | some (off, _) => return off
+    | none => throwError "unknown member path `{path}` in `offsetof`"
   | .unary op inner =>
     let v ← evalConstCExpr env inner
     match op with
@@ -307,6 +347,10 @@ private def qualsHaveConst (env : Environment) (stx : Syntax) : Bool :=
 private def wrapConst (isConst : Bool) (t : CTy) : CTy :=
   if isConst && !t.isConst then .const_ t else t
 
+/-- `volatile T` is the typedef named `volatile` of `T` (see `EmitC`). -/
+private def wrapVolatile (stx : Syntax) (t : CTy) : CTy :=
+  if stx.getArgs.any (·.getKind == ``cQualVolatile) then .typedef "volatile" t else t
+
 private def signRestKind (isSigned : Bool) (opt : Syntax) : IntKind :=
   match opt.getOptional? with
   | none => if isSigned then .i32 else .u32
@@ -345,6 +389,17 @@ private partial def elabExprExpanded (env : Environment) (stx : Syntax) : Comman
       let some v := s.isStrLit? | throwErrorAt s "expected string literal"
       return v
     return .strLit (String.join strs.toList)
+  else if k == ``cFltExpr then return .fltLit (args[1]!.isStrLit?.getD "")
+  else if k == ``cTypesCompat then
+    return .typesCompat (← elabTyExpanded env args[2]!) (← elabTyExpanded env args[4]!)
+  else if k == ``cStmtExprE then return .stmtExpr (← elabSeStmt env args[2]!)
+  else if k == ``cBytesExpr then
+    let hex := (args[1]!.isStrLit?.getD "").toList
+    let dig (c : Char) : Nat := if c.isDigit then c.toNat - 48 else (c.toLower.toNat - 87)
+    let rec go : List Char → List UInt8
+      | a :: b :: rest => UInt8.ofNat (dig a * 16 + dig b) :: go rest
+      | _ => []
+    return .bytesLit (go hex)
   else if k == ``cVarExpr then
     let nm := args[0]!.getId.toString
     match lookupMacro? env nm with
@@ -354,6 +409,8 @@ private partial def elabExprExpanded (env : Environment) (stx : Syntax) : Comman
     return .vaStart args[2]!.getId.toString args[4]!.getId.toString
   else if k == ``cVaEnd then
     return .vaEnd args[2]!.getId.toString
+  else if k == ``cVaArg then
+    return .vaArg args[2]!.getId.toString (← elabTyExpanded env args[4]!)
   else if k == ``cSizeofTy then
     return .sizeOfTy (← elabTyExpanded env args[2]!)
   else if k == ``cSizeofEx then
@@ -382,6 +439,11 @@ private partial def elabExprExpanded (env : Environment) (stx : Syntax) : Comman
   else if k == ``cAddrOf then return .addrOf (← elabExprExpanded env args[1]!)
   else if k == ``cCast then
     return .cast (← elabTyExpanded env args[1]!) (← elabExprExpanded env args[3]!)
+  else if k == ``cOffsetof then
+    return .offsetOf (← elabTyExpanded env args[2]!) (args[4]!.getSepArgs.toList.map (·.getId.toString))
+  else if k == ``cCompoundLit then
+    return .compoundLit (← elabTyExpanded env args[1]!)
+      (.list (← args[4]!.getSepArgs.toList.mapM (elabInitExpanded env)))
   else if k == ``cCond then
     return .cond (← elabExprExpanded env args[0]!) (← elabExprExpanded env args[2]!) (← elabExprExpanded env args[4]!)
   else if k == ``cComma then
@@ -405,6 +467,31 @@ private partial def elabExprExpanded (env : Environment) (stx : Syntax) : Comman
       return .assign aop (← elabExprExpanded env args[0]!) (← elabExprExpanded env args[2]!)
     throwErrorAt stx "unsupported C expression syntax `{k}`"
 
+/-- A statement inside a statement expression. -/
+private partial def elabSeStmt (env : Environment) (stx : Syntax) : CommandElabM CExpr := do
+  let k := stx.getKind
+  let args := stx.getArgs
+  if k == ``cSeBlock then
+    let ds ← args[1]!.getArgs.toList.mapM fun g => do
+      let init? ← match g.getArgs[2]!.getArgs[1]? with
+        | some e => some <$> elabExprExpanded env e
+        | none => pure none
+      return (g.getArgs[1]!.getId.toString, ← elabTyExpanded env g.getArgs[0]!, init?)
+    return .blockE ds (← args[2]!.getArgs.toList.mapM (elabSeStmt env))
+  else if k == ``cSeIf then
+    let e? ← match args[5]!.getArgs[1]? with
+      | some e => some <$> elabSeStmt env e
+      | none => pure none
+    return .ifE (← elabExprExpanded env args[2]!) (← elabSeStmt env args[4]!) e?
+  else if k == ``cSeExpr then elabExprExpanded env args[0]!
+  else if k == ``cSeAsm then
+    let ops (s : Syntax) : CommandElabM (List (String × CExpr)) := s.getSepArgs.toList.mapM fun o => do
+      return (o.getArgs[0]!.isStrLit?.getD "", ← elabExprExpanded env o.getArgs[2]!)
+    let clob := if args[7]!.getNumArgs == 2
+      then args[7]!.getArgs[1]!.getSepArgs.toList.map (·.isStrLit?.getD "") else []
+    return .asmE (args[2]!.isStrLit?.getD "") (← ops args[4]!) (← ops args[6]!) clob
+  else throwErrorAt stx "unsupported statement in a statement expression `{k}`"
+
 private partial def elabDimsExpanded (env : Environment) (stx : Syntax) :
     CommandElabM (List (Option Nat)) := do
   stx.getArgs.toList.mapM fun grp => do
@@ -416,20 +503,45 @@ private partial def elabDimsExpanded (env : Environment) (stx : Syntax) :
       if n < 0 then throwErrorAt eStx "negative array dimension `{n}`"
       return some n.toNat
 
+/-- The pointer-to-function type behind a typedef name of a function type (`c_typedef_fn`). -/
+private partial def fnTypedef? : CTy → Option CTy
+  | .typedef "__c_fn_type" fp => some fp
+  | .typedef _ t => fnTypedef? t
+  | _ => none
+
 private partial def applyPtrMods (env : Environment) (stx : Syntax) (base : CTy) : CTy :=
-  stx.getArgs.foldl (fun acc pm => wrapConst (qualsHaveConst env pm.getArgs[1]!) (.ptr acc)) base
+  stx.getArgs.foldl (fun acc pm =>
+    let p := match acc, fnTypedef? acc with
+      | .typedef n _, some fp => .typedef (n ++ " *") fp
+      | _, _ => .ptr acc
+    let t := wrapConst (qualsHaveConst env pm.getArgs[1]!) (wrapVolatile pm.getArgs[1]! p)
+    if pm.getArgs[1]!.getArgs.any (·.getKind == ``cQualRestrict) then .typedef "restrict" t else t) base
 
 private partial def elabTyBase (env : Environment) (stx : Syntax) : CommandElabM CTy := do
   let k := stx.getKind
   let args := stx.getArgs
   if k == ``cBaseVoid then return .void
   else if k == ``cBaseVaList then return .vaList
+  else if k == ``cBaseBool then return .bool
+  else if k == ``cBaseFloat then return .flt .f32
+  else if k == ``cBaseDouble then return .flt .f64
+  else if k == ``cBaseLongDouble then return .flt .f80
+  else if k == ``cBaseAtomic then return .atomic (← elabTyExpanded env args[2]!)
+  else if k == ``cBaseAligned then return .aligned args[2]!.toNat (← elabTyBase env args[4]!)
+  else if k == ``cBaseVector then return .vector (← elabTyBase env args[4]!) args[2]!.toNat
+  else if k == ``cBaseInt128 then return .int128 true
+  else if k == ``cBaseUInt128 then return .int128 false
   else if k == ``cBaseChar then return .int .i8
   else if k == ``cBaseInt then return .int .i32
   else if k == ``cBaseShort then return .int .i16
-  else if k == ``cBaseLong then return .int .i64
-  else if k == ``cBaseUnsigned then return .int (signRestKind false args[1]!)
-  else if k == ``cBaseSigned then return .int (signRestKind true args[1]!)
+  else if k == ``cBaseLong then
+    return if args[1]!.getNumArgs == 1 then .typedef "long long" (.int .i64) else .int .i64
+  else if k == ``cBaseUnsigned then
+    return if args[1]!.getOptional?.any (·.getKind == ``cSignLLong)
+      then .typedef "unsigned long long" (.int .u64) else .int (signRestKind false args[1]!)
+  else if k == ``cBaseSigned then
+    return if args[1]!.getOptional?.any (·.getKind == ``cSignLLong)
+      then .typedef "long long" (.int .i64) else .int (signRestKind true args[1]!)
   else if k == ``cBaseStruct then return .structTy args[1]!.getId.toString
   else if k == ``cBaseUnion then return .unionTy args[1]!.getId.toString
   else if k == ``cBaseEnum then
@@ -452,7 +564,7 @@ private partial def elabTySpec (env : Environment) (stx : Syntax) : CommandElabM
   let args := stx.getArgs
   let isC := qualsHaveConst env args[0]! || qualsHaveConst env args[2]!
   let base ← elabTyBase env args[1]!
-  return wrapConst isC base
+  return wrapConst isC (wrapVolatile args[2]! (wrapVolatile args[0]! base))
 
 private partial def elabParams (env : Environment) (sepStx : Syntax) :
     CommandElabM (List Param × Bool) := do
@@ -498,6 +610,7 @@ private partial def elabTyExpanded (env : Environment) (stx : Syntax) : CommandE
     let ret := applyPtrMods env args[1]! (← elabTySpec env args[0]!)
     let (ps, v) ← elabParams env args[6]!
     return .fnPtr ret (ps.map (·.ty)) v
+  else if k == ``cTyFnType then return .typedef "__c_fn_type" (← elabTyExpanded env args[2]!)
   else throwErrorAt stx "unsupported C type `{k}`"
 
 private partial def elabInitExpanded (env : Environment) (stx : Syntax) : CommandElabM InitVal := do
@@ -506,6 +619,8 @@ private partial def elabInitExpanded (env : Environment) (stx : Syntax) : Comman
     return .list xs
   else if stx.getKind == ``cInitExpr then
     return .expr (← elabExprExpanded env stx.getArgs[0]!)
+  else if stx.getKind == ``cInitField then
+    return .field stx.getArgs[1]!.getId.toString (← elabInitExpanded env stx.getArgs[3]!)
   else throwErrorAt stx "unsupported C initializer `{stx.getKind}`"
 
 private partial def elabInitDeclExpanded (env : Environment) (baseTy : CTy) (isStatic : Bool)
@@ -538,10 +653,14 @@ private partial def elabFieldList (env : Environment) (listStx : Syntax) :
   for grp in listStx.getArgs do
     let fld := grp.getArgs[0]!
     let base ← elabTySpec env fld.getArgs[0]!
+    if fld.getKind == ``cFieldAnon then
+      out := out ++ [("", base)]
+      continue
     if fld.getKind == ``cFieldBits then
       let name := (fld.getArgs[1]!.getOptional?).map (·.getId.toString) |>.getD ""
       let width := fld.getArgs[3]!.toNat
-      let some kind := base.intKind? | throwErrorAt fld "expected an integer bit-field base"
+      let some kind := (if base.unqual matches .bool then some IntKind.u8 else base.intKind?)
+        | throwErrorAt fld "expected an integer or `_Bool` bit-field base"
       unless width ≤ kind.bits && (width > 0 || name.isEmpty) do
         throwErrorAt fld "invalid width for this bit-field"
       out := out ++ [(name, .bitField base width)]
@@ -556,6 +675,7 @@ private partial def elabStmtExpanded (env : Environment) (stx : Syntax) : Comman
   let k := stx.getKind
   let args := stx.getArgs
   if k == ``cStmtNop then return .nop
+  else if k == ``cStmtFallthrough then return .fallthrough
   else if k == ``cStmtDecl then
     let dStx := args[0]!.getArgs
     let isStat := dStx[0]!.getNumArgs > 0
@@ -588,6 +708,12 @@ private partial def elabStmtExpanded (env : Environment) (stx : Syntax) : Comman
   else if k == ``cStmtBreak then return .breakStmt
   else if k == ``cStmtContinue then return .continueStmt
   else if k == ``cStmtGoto then return .gotoStmt args[1]!.getId.toString
+  else if k == ``cStmtAsm then
+    let ops (s : Syntax) : CommandElabM (List (String × CExpr)) := s.getSepArgs.toList.mapM fun o => do
+      return (o.getArgs[0]!.isStrLit?.getD "", ← elabExprExpanded env o.getArgs[2]!)
+    let clob := if args[7]!.getNumArgs == 2
+      then args[7]!.getArgs[1]!.getSepArgs.toList.map (·.isStrLit?.getD "") else []
+    return .asmStmt (args[2]!.isStrLit?.getD "") (← ops args[4]!) (← ops args[6]!) clob
   else if k == ``cStmtReturn then
     let e? ← match args[1]!.getOptional? with
       | none => pure none
@@ -747,7 +873,9 @@ def elabCLinkAlias : CommandElab := fun stx => do
     | "hidden" => pure Linkage.hidden
     | "staticInline" => pure Linkage.staticInline
     | "extern" => pure Linkage.extern_
-    | other => throwErrorAt stx[3] "expected `static`, `export`, or `hidden`, got `{other}`"
+    | "externHidden" => pure Linkage.externHidden
+    | "dllImport" => pure Linkage.dllImport
+    | other => throwErrorAt stx[3] "expected linkage kind, got `{other}`"
   modifyEnv fun env => pushScopeData env { linkAliases := [(aliasName, link)] }
 
 @[command_elab cDefineConst]
@@ -810,9 +938,20 @@ def elabCTypedef : CommandElab := fun stx => do
   modifyEnv fun env => pushScopeData env { typedefs := tds }
   appendTopItems items
 
+@[command_elab cTypedefFnCmd]
+def elabCTypedefFn : CommandElab := fun stx => do
+  let env ← getEnv
+  let ret := applyPtrMods env (← liftCoreM <| expandCMacros env [] 64 stx[2])
+    (← elabTySpec env (← liftCoreM <| expandCMacros env [] 64 stx[1]))
+  let (ps, v) ← elabParams env (← liftCoreM <| expandCMacros env [] 64 stx[5])
+  let ty := CTy.typedef "__c_fn_type" (.fnPtr ret (ps.map (·.ty)) v)
+  let name := stx[3].getId.toString
+  modifyEnv fun env => pushScopeData env { typedefs := [(name, ty)] }
+  appendTopItems [.typedefDecl name ty]
+
 @[command_elab cFwdTag]
 def elabCFwdTag : CommandElab := fun stx => do
-  let isUnion := stx[1].getAtomVal == "union"
+  let isUnion := (stx[1].reprint.getD "").trimAscii.toString == "union"
   let tag := stx[2].getId.toString
   appendTopItems [.fwdTag isUnion tag]
 
@@ -823,7 +962,9 @@ private def elabTagDefCmd (isUnion isTypedef : Bool) (stx : Syntax) : CommandEla
     else (some stx[1].getId.toString, stx[3], none)
   let expFlds ← liftCoreM <| expandCMacros env [] 64 fldsStx
   let flds ← elabFieldList env expFlds
-  let defn := if isUnion then TagDef.unionDef flds else TagDef.structDef flds
+  let flds := if !isTypedef && stx[6].getNumArgs == 1 then flds.map fun (n, t) => (n, CTy.aligned 1 t) else flds
+  let al := if !isTypedef && stx[5].getNumArgs == 4 then stx[5].getArgs[2]!.toNat else 1
+  let defn := if isUnion then TagDef.unionDef flds al else TagDef.structDef flds al
   let mut tagsAcc : List (String × TagDef) := []
   let mut tdsAcc : List (String × CTy) := []
   if let some t := tag? then tagsAcc := [(t, defn)]
@@ -834,7 +975,7 @@ private def elabTagDefCmd (isUnion isTypedef : Bool) (stx : Syntax) : CommandEla
       | none => if isUnion then CTy.anonUnion flds else CTy.anonStruct flds
     tdsAcc := [(td, under)]
   modifyEnv fun env => pushScopeData env { tags := tagsAcc, typedefs := tdsAcc }
-  appendTopItems [.tagDecl isUnion tag? td? flds]
+  appendTopItems [.tagDecl isUnion tag? td? flds al]
 
 @[command_elab cStructCmd] def elabCStruct : CommandElab := elabTagDefCmd false false
 @[command_elab cUnionCmd] def elabCUnion : CommandElab := elabTagDefCmd true false
@@ -911,7 +1052,7 @@ def elabCGlobal : CommandElab := fun stx => do
       if let some iv := d.init? then
         if let some (rad, vals) := tryFoldIntSeq d.ty iv then
           d := { d with init? := some (.intSeq rad vals) }
-    match atu?, link != .extern_ with
+    match atu?, !link.isExternDecl with
     | some atu, true =>
       let dExpr ← match d.init? with
         | some (.intSeq rad vals) =>
@@ -924,7 +1065,9 @@ def elabCGlobal : CommandElab := fun stx => do
           pure <| mkCon ``VarDecl.mk #[toExpr d.name, exprOfCTy d.ty, toExpr d.isStatic,
             mkOptExpr (mkConst ``InitVal) (some seqExpr)]
         | _ => pure (toExpr d)
-      let globalName := ns ++ Name.mkSimple s!"{atu.leanName}_global_{d.name}"
+      let mut globalName := ns ++ Name.mkSimple s!"{atu.leanName}_global_{d.name}"
+      while (← getEnv).contains globalName do
+        globalName := globalName.appendAfter "'"
       liftTermElabM <| addAndCompile <| Declaration.defnDecl {
         name := globalName, levelParams := [], type := mkConst ``VarDecl,
         value := dExpr, hints := .abbrev, safety := .safe
@@ -1090,6 +1233,7 @@ private partial def ctyToTerm (ty : CTy) : CommandElabM Term := do
     let uId := mkIdent (if isU then ``Bool.true else ``Bool.false)
     `(term| C99.CTy.enumTy $s $uId)
   | .vaList => `(term| C99.CTy.vaList)
+  | .bool => `(term| C99.CTy.bool)
   | .array elem len? =>
     let elT ← ctyToTerm elem
     match len? with
@@ -1216,7 +1360,7 @@ private partial def nonNullGuardPtrs (stx : Syntax) : List String :=
 
 private def lookupTagFieldTy? (env : Environment) (tag fld : String) : Option CTy := do
   let flds ← match lookupTag? env tag with
-    | some (.structDef flds) | some (.unionDef flds) => some flds
+    | some (.structDef flds _) | some (.unionDef flds _) => some flds
     | _ => none
   flds.lookup fld
 

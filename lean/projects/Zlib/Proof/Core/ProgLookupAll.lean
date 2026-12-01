@@ -352,8 +352,8 @@ theorem enumConst_eq_fast (tags : TypeEnv) (name : String) :
   | cons hd tl ih =>
     rcases hd with ⟨_, defn⟩
     cases defn with
-    | structDef _ => unfold enumConst? enumConstFast; exact ih
-    | unionDef _ => unfold enumConst? enumConstFast; exact ih
+    | structDef _ _ => unfold enumConst? enumConstFast; exact ih
+    | unionDef _ _ => unfold enumConst? enumConstFast; exact ih
     | enumDef items _ =>
       unfold enumConst? enumConstFast
       have hscan : ∀ (nv : Int) (xs : List (String × Option Int)),
@@ -407,8 +407,8 @@ private theorem enumConstFast_none_of_not_mem (tags : TypeEnv) (name : String)
   | cons hd tl ih =>
     rcases hd with ⟨_, defn⟩
     cases defn with
-    | structDef _ => exact ih h
-    | unionDef _ => exact ih h
+    | structDef _ _ => exact ih h
+    | unionDef _ _ => exact ih h
     | enumDef items _ =>
       simp only [collectEnumItemNames, List.mem_append, not_or] at h
       unfold enumConstFast
@@ -2921,14 +2921,16 @@ private theorem stripConst_isConst (ty : CTy) : ty.stripConst.isConst = false :=
   | .const_ t => exact stripConst_isConst t
   | .typedef _ t => exact stripConst_isConst t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 private theorem stripConst_unqual (ty : CTy) : ty.stripConst.unqual = ty.unqual := by
   match ty with
   | .const_ t => exact stripConst_unqual t
   | .typedef _ t => exact stripConst_unqual t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 private theorem writeBytes_blocks_preserve_lt {m m' : Mem} {b : BlockId} {blk blk' : Block}
     {off : Nat} {bs : List MemByte}
@@ -3055,17 +3057,27 @@ private theorem evalConstExpr_of_evalPureLit {prog : Prog} {env : Env} {m : Mem}
   | .strLit _ | .var _ | .sizeOfTy _ | .sizeOfExpr _ | .unary _ _ | .binary _ _ _
   | .logAnd _ _ | .logOr _ _ | .cond _ _ _ | .comma _ _ | .cast _ _ | .deref _
   | .addrOf _ | .index _ _ | .member _ _ | .arrow _ _ | .assign _ _ _ | .incDec _ _
-  | .call _ _ | .vaStart _ _ | .vaEnd _ => cases h
+  | .call _ _ | .vaStart _ _ | .vaEnd _ | .bytesLit _ | .fltLit _ | .vaArg _ _
+  | .stmtExpr _ | .blockE _ _ | .ifE _ _ _ | .asmE _ _ _ _ | .typesCompat _ _
+  | .compoundLit _ _ | .offsetOf _ _ => cases h
 termination_by sizeOf e
 
 private theorem writeInitVal_expr_not_strLit {prog : Prog} {env : Env} {m : Mem}
     {strBase : Nat → UInt64} {b : BlockId} {off : Int64} {ty : CTy} {e : CExpr} {ns : Nat}
-    (h : ∀ s, e ≠ .strLit s) :
+    (h : ∀ s, e ≠ .strLit s)
+    (h2 : (∀ el len, ty.unqual ≠ .array el len) ∨ (∀ bs, e ≠ .bytesLit bs) := by
+      first | exact Or.inl (by intro _ _ h; simp [CTy.unqual] at h) | exact Or.inr (by intro _ h; cases h)) :
     writeInitVal prog env m strBase b off ty (.expr e) ns =
       (do let (v, _, m1, ns1) ← evalConstExpr prog env m strBase ns e
           (writeVal m1 b off ty.stripConst v).map (·, ns1)) := by
   cases e with
   | strLit s => exact False.elim (h s rfl)
+  | bytesLit bs =>
+    rcases h2 with hna | hnb
+    · unfold writeInitVal; cases hty : ty.unqual with
+      | array el len => exact False.elim (hna el len hty)
+      | _ => rfl
+    · exact False.elim (hnb bs rfl)
   | _ => rfl
 
 private theorem writeInitVal_int_step {prog : Prog} {env : Env} {strBase : Nat → UInt64}
@@ -3081,7 +3093,7 @@ private theorem writeInitVal_int_step {prog : Prog} {env : Env} {strBase : Nat �
     Sem.readVal prog.tags m' b (Int64.ofNat off) (.int ek) =
       some (.int ek (BitVec.ofInt ek.bits iv)) := by
   have hnotstr : ∀ s, e ≠ .strLit s := fun s heq => by subst heq; cases hev
-  rw [writeInitVal_expr_not_strLit hnotstr] at hwr
+  rw [writeInitVal_expr_not_strLit hnotstr (Or.inr fun bs heq => by subst heq; cases hev)] at hwr
   obtain ⟨k, bv, hec, hvi⟩ := evalConstExpr_of_evalPureLit (prog := prog) (env := env)
     (m := m) (strBase := strBase) (ns := ns) hev
   rw [hec] at hwr
@@ -3129,7 +3141,7 @@ private theorem writeInitList_int_inv {prog : Prog} {env : Env} {strBase : Nat �
     have hx_expr : ∃ e, x = .expr e ∧ evalPureLit? e = some iv := by
       cases x with
       | expr e => exact ⟨e, rfl, hiv⟩
-      | list _ | intSeq _ _ => cases hiv
+      | list _ | intSeq _ _ | field _ _ => cases hiv
     obtain ⟨e, rfl, hev⟩ := hx_expr
     unfold writeInitList at hwr
     dsimp only [bind, Option.bind] at hwr
@@ -3521,7 +3533,7 @@ private theorem collectFnStatics_eq_nil_of_noStatics (s : CStmt) (h : noStaticsS
   | caseStmt _ b | defaultStmt b | labelStmt _ b =>
     unfold noStaticsStmt at h; unfold collectFnStatics
     exact collectFnStatics_eq_nil_of_noStatics b h
-  | nop | expr _ | returnStmt _ | breakStmt | continueStmt | gotoStmt _ =>
+  | nop | expr _ | returnStmt _ | breakStmt | continueStmt | gotoStmt _ | fallthrough | asmStmt _ _ _ _ =>
     simp [collectFnStatics]
 
 private theorem collectFnStatics_list_eq_nil (ss : List CStmt) (h : noStaticsList ss = true) :
@@ -3873,7 +3885,7 @@ private theorem collectFnStatics_eq_fast (s : CStmt) :
   | .caseStmt _ b => unfold collectFnStatics collectFnStaticsFast; exact collectFnStatics_eq_fast b
   | .defaultStmt b => unfold collectFnStatics collectFnStaticsFast; exact collectFnStatics_eq_fast b
   | .labelStmt _ b => unfold collectFnStatics collectFnStaticsFast; exact collectFnStatics_eq_fast b
-  | .nop | .expr _ | .breakStmt | .continueStmt | .returnStmt _ | .gotoStmt _ =>
+  | .nop | .expr _ | .breakStmt | .continueStmt | .returnStmt _ | .gotoStmt _ | .fallthrough | .asmStmt _ _ _ _ =>
     unfold collectFnStatics collectFnStaticsFast; rfl
 
 private theorem collectFnStatics_list_eq_fast (ss : List CStmt) :
@@ -4626,7 +4638,7 @@ private theorem writeInitVal_pureInt_step {prog : Prog} {env : Env} {m m1 : Mem}
         blk1.bytes (off + j) = (Mem.encodeInt k (BitVec.ofInt k.bits iv))[j]'(by rw [encodeInt_length]; exact hj)) := by
   have hnostr : ∀ s, e ≠ .strLit s := by
     intro s hs; subst hs; cases hev
-  rw [writeInitVal_expr_not_strLit hnostr] at hwr
+  rw [writeInitVal_expr_not_strLit hnostr (Or.inr fun bs heq => by subst heq; cases hev)] at hwr
   obtain ⟨k0, bv0, heval0, hval0⟩ := evalConstExpr_of_evalPureLit (prog := prog) (env := env) (m := m) (strBase := strBase) (ns := ns) hev
   rw [heval0] at hwr
   simp only [bind, Option.bind] at hwr
@@ -5231,13 +5243,13 @@ private theorem allocVarInit_codeArray_inv {prog : Prog} {env : Env} {m m' : Mem
             | cons _ _ => simp [parseCodeInit?] at hp
             | nil =>
               cases e0 with
-              | list _ | intSeq _ _ => simp [parseCodeInit?] at hp
+              | list _ | intSeq _ _ | field _ _ => simp [parseCodeInit?] at hp
               | expr opE =>
                 cases e1 with
-                | list _ | intSeq _ _ => simp [parseCodeInit?] at hp
+                | list _ | intSeq _ _ | field _ _ => simp [parseCodeInit?] at hp
                 | expr bitsE =>
                   cases e2 with
-                  | list _ | intSeq _ _ => simp [parseCodeInit?] at hp
+                  | list _ | intSeq _ _ | field _ _ => simp [parseCodeInit?] at hp
                   | expr valE =>
                     simp only [parseCodeInit?, bind, Option.bind, pure, Pure.pure] at hp
                     cases hop : evalPureLit? opE with
@@ -5363,7 +5375,7 @@ private theorem allocVarInit_codeArray_inv {prog : Prog} {env : Env} {m m' : Mem
                                   · intro j hj
                                     exact hb_cur j (by rw [List.length_append, hlen01, hlen2]; exact hj)
                           · cases hp
-    | expr _ | intSeq _ _ => simp [parseCodeInit?] at hp
+    | expr _ | intSeq _ _ | field _ _ => simp [parseCodeInit?] at hp
   obtain ⟨rfl, rfl, rfl, hpres, blk, hblk, hsz, hal, hkind, hperm, hcur, hge⟩ :=
     allocVarInit_strideArray_inv hty hxlen hsz_el hal_el (eal_req := 2) (by decide)
       hinit parseCodeInit? hall codeElemBytes codeElemBytes_len hstep h
@@ -5475,7 +5487,7 @@ private theorem allocVarInit_ctDataArray_inv {prog : Prog} {env : Env} {m m' : M
           | cons _ _ => simp [parseCtDataInit?] at hp
           | nil =>
             cases y0 with
-            | expr _ | intSeq _ _ => simp [parseCtDataInit?] at hp
+            | expr _ | intSeq _ _ | field _ _ => simp [parseCtDataInit?] at hp
             | list z0 =>
               cases z0 with
               | nil => simp [parseCtDataInit?] at hp
@@ -5484,10 +5496,10 @@ private theorem allocVarInit_ctDataArray_inv {prog : Prog} {env : Env} {m m' : M
                 | cons _ _ => simp [parseCtDataInit?] at hp
                 | nil =>
                   cases efc with
-                  | list _ | intSeq _ _ => simp [parseCtDataInit?] at hp
+                  | list _ | intSeq _ _ | field _ _ => simp [parseCtDataInit?] at hp
                   | expr fcE =>
                     cases y1 with
-                    | expr _ | intSeq _ _ => simp [parseCtDataInit?] at hp
+                    | expr _ | intSeq _ _ | field _ _ => simp [parseCtDataInit?] at hp
                     | list z1 =>
                       cases z1 with
                       | nil => simp [parseCtDataInit?] at hp
@@ -5496,7 +5508,7 @@ private theorem allocVarInit_ctDataArray_inv {prog : Prog} {env : Env} {m m' : M
                         | cons _ _ => simp [parseCtDataInit?] at hp
                         | nil =>
                           cases edl with
-                          | list _ | intSeq _ _ => simp [parseCtDataInit?] at hp
+                          | list _ | intSeq _ _ | field _ _ => simp [parseCtDataInit?] at hp
                           | expr dlE =>
                             simp only [parseCtDataInit?, bind, Option.bind, pure, Pure.pure] at hp
                             cases hfc : evalPureLit? fcE with
@@ -5589,7 +5601,7 @@ private theorem allocVarInit_ctDataArray_inv {prog : Prog} {env : Env} {m m' : M
                                       · intro j hj; apply ha_ge; rw [List.length_append, hlen0, hlen1]; omega
                                       · intro j hj; exact ha_cur j (by rw [List.length_append, hlen0, hlen1]; exact hj)
                                 · cases hp
-    | expr _ | intSeq _ _ => simp [parseCtDataInit?] at hp
+    | expr _ | intSeq _ _ | field _ _ => simp [parseCtDataInit?] at hp
   obtain ⟨rfl, rfl, rfl, hpres, blk, hblk, hsz, hal, hkind, hperm, hcur, hge⟩ :=
     allocVarInit_strideArray_inv hty hxlen hsz_el hal_el (eal_req := 2) (by decide)
       hinit parseCtDataInit? hall ctDataElemBytes ctDataElemBytes_len hstep h
@@ -5704,19 +5716,19 @@ private theorem allocVarInit_configArray_inv {prog : Prog} {env : Env} {m m' : M
                 | cons _ _ => simp [parseConfigInit?] at hp
                 | nil =>
                   cases e0 with
-                  | list _ | intSeq _ _ => simp [parseConfigInit?] at hp
+                  | list _ | intSeq _ _ | field _ _ => simp [parseConfigInit?] at hp
                   | expr glE =>
                     cases e1 with
-                    | list _ | intSeq _ _ => simp [parseConfigInit?] at hp
+                    | list _ | intSeq _ _ | field _ _ => simp [parseConfigInit?] at hp
                     | expr mlE =>
                       cases e2 with
-                      | list _ | intSeq _ _ => simp [parseConfigInit?] at hp
+                      | list _ | intSeq _ _ | field _ _ => simp [parseConfigInit?] at hp
                       | expr nlE =>
                         cases e3 with
-                        | list _ | intSeq _ _ => simp [parseConfigInit?] at hp
+                        | list _ | intSeq _ _ | field _ _ => simp [parseConfigInit?] at hp
                         | expr mcE =>
                           cases e4 with
-                          | list _ | intSeq _ _ => simp [parseConfigInit?] at hp
+                          | list _ | intSeq _ _ | field _ _ => simp [parseConfigInit?] at hp
                           | expr fnE =>
                             cases fnE with
                             | var fnm' =>
@@ -5920,7 +5932,7 @@ private theorem allocVarInit_configArray_inv {prog : Prog} {env : Env} {m m' : M
                                                   · intro j hj; exact hd_cur j (by rw [List.length_append, hlen03, hlen4]; exact hj)
                                       · cases hp
                             | _ => simp [parseConfigInit?] at hp
-    | expr _ | intSeq _ _ => simp [parseConfigInit?] at hp
+    | expr _ | intSeq _ _ | field _ _ => simp [parseConfigInit?] at hp
   obtain ⟨rfl, rfl, rfl, hpres, blk, hblk, hsz, hal, hkind, hperm, hcur, _⟩ :=
     allocVarInit_strideArray_inv hty hxlen hsz_el hal_el (eal_req := 8) (by decide)
       hinit parseConfigInit? hall configElemBytes configElemBytes_len hstep h
@@ -6466,7 +6478,7 @@ private theorem initGlobs_inftrees_unpack {globBase strBase : Nat → UInt64} {p
     rw [hlf_init] at hok; cases hok
   | some iv_lf =>
     cases iv_lf with
-    | expr _ | intSeq _ _ =>
+    | expr _ | intSeq _ _ | field _ _ =>
       exfalso; have hok := lenfix_init_all_ok; rw [hlf_init] at hok; cases hok
     | list xs_lf =>
       have hok_lf := lenfix_init_all_ok
@@ -6487,7 +6499,7 @@ private theorem initGlobs_inftrees_unpack {globBase strBase : Nat → UInt64} {p
         exfalso; have hok := distfix_init_all_ok; rw [hdf_init] at hok; cases hok
       | some iv_df =>
         cases iv_df with
-        | expr _ | intSeq _ _ =>
+        | expr _ | intSeq _ _ | field _ _ =>
           exfalso; have hok := distfix_init_all_ok; rw [hdf_init] at hok; cases hok
         | list xs_df =>
           have hok_df := distfix_init_all_ok
@@ -6718,7 +6730,7 @@ private theorem initGlobs_trees_unpack {globBase strBase : Nat → UInt64} {prog
   | none => exfalso; have hok := staticLtree_init_all_ok; rw [hlt_init] at hok; cases hok
   | some iv_lt =>
     cases iv_lt with
-    | expr _ | intSeq _ _ => exfalso; have hok := staticLtree_init_all_ok; rw [hlt_init] at hok; cases hok
+    | expr _ | intSeq _ _ | field _ _ => exfalso; have hok := staticLtree_init_all_ok; rw [hlt_init] at hok; cases hok
     | list xs_lt =>
       have hok_lt := staticLtree_init_all_ok; rw [hlt_init] at hok_lt
       simp only [Bool.and_eq_true, beq_iff_eq] at hok_lt
@@ -6737,7 +6749,7 @@ private theorem initGlobs_trees_unpack {globBase strBase : Nat → UInt64} {prog
       | none => exfalso; have hok := staticDtree_init_all_ok; rw [hdt_init] at hok; cases hok
       | some iv_dt =>
         cases iv_dt with
-        | expr _ | intSeq _ _ => exfalso; have hok := staticDtree_init_all_ok; rw [hdt_init] at hok; cases hok
+        | expr _ | intSeq _ _ | field _ _ => exfalso; have hok := staticDtree_init_all_ok; rw [hdt_init] at hok; cases hok
         | list xs_dt =>
           have hok_dt := staticDtree_init_all_ok; rw [hdt_init] at hok_dt
           simp only [Bool.and_eq_true, beq_iff_eq] at hok_dt
@@ -7064,7 +7076,7 @@ private theorem initGlobs_deflate_unpack {globBase strBase : Nat → UInt64} {pr
     exfalso; have hok := configurationTable_init_all_ok; rw [hct_init] at hok; cases hok
   | some iv_ct =>
     cases iv_ct with
-    | expr _ | intSeq _ _ =>
+    | expr _ | intSeq _ _ | field _ _ =>
       exfalso; have hok := configurationTable_init_all_ok; rw [hct_init] at hok; cases hok
     | list xs_ct =>
       have hok_ct := configurationTable_init_all_ok
@@ -7441,7 +7453,7 @@ theorem initLibz_allProps {globBase staticBase strBase : Nat → UInt64} {errnoB
               cases hlf_i : Zlib.Tables.inffixedH_global_lenfix.init? with
               | none => rw [hlf_i] at hok; cases hok
               | some iv => cases iv with
-                | expr _ | intSeq _ _ => rw [hlf_i] at hok; cases hok
+                | expr _ | intSeq _ _ | field _ _ => rw [hlf_i] at hok; cases hok
                 | list xs =>
                   rw [hlf_i] at hok
                   simp only [Bool.and_eq_true, beq_iff_eq] at hok
@@ -7462,7 +7474,7 @@ theorem initLibz_allProps {globBase staticBase strBase : Nat → UInt64} {errnoB
               cases hdf_i : Zlib.Tables.inffixedH_global_distfix.init? with
               | none => rw [hdf_i] at hok; cases hok
               | some iv => cases iv with
-                | expr _ | intSeq _ _ => rw [hdf_i] at hok; cases hok
+                | expr _ | intSeq _ _ | field _ _ => rw [hdf_i] at hok; cases hok
                 | list xs =>
                   rw [hdf_i] at hok
                   simp only [Bool.and_eq_true, beq_iff_eq] at hok
@@ -7566,7 +7578,7 @@ theorem initLibz_allProps {globBase staticBase strBase : Nat → UInt64} {errnoB
               cases hct_i : Zlib.Deflate.deflateTU_global_configuration_table.init? with
               | none => rw [hct_i] at hok; cases hok
               | some iv => cases iv with
-                | expr _ | intSeq _ _ => rw [hct_i] at hok; cases hok
+                | expr _ | intSeq _ _ | field _ _ => rw [hct_i] at hok; cases hok
                 | list xs =>
                   rw [hct_i] at hok
                   simp only [Bool.and_eq_true, beq_iff_eq] at hok

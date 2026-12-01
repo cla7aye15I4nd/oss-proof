@@ -433,8 +433,12 @@ private theorem readVal_of_memMutRange_disj (tags : TypeEnv) {m m' : Mem} {b : B
   | vaList =>
     simp only [bind, Option.bind]
     rw [readBytes_of_memMutRange_disj hmut hb_some (by rw [← hu, hsz_unq]; exact hdisj)]
+  | bool =>
+    simp only [bind, Option.bind]
+    have hsz_b : 1 = sizeofTy tags ty := by rw [← hsz_unq, hu]; simp [sizeofTy, sizeofAux]
+    rw [readBytes_of_memMutRange_disj hmut hb_some (by rw [hsz_b]; exact hdisj)]
   | «void» | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _
-  | const_ _ | typedef _ _ => rfl
+  | const_ _ | typedef _ _ | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 private theorem readField?_zStream_of_memMutRange_disj {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) {m m' : Mem} {sb : BlockId} {lo hi : Nat}

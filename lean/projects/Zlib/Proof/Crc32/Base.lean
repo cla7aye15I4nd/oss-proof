@@ -416,8 +416,8 @@ theorem enumConst_none_of_false {tags : TypeEnv} {name : String}
   | cons hd tl ih =>
     rcases hd with ⟨tag, defn⟩
     cases defn with
-    | structDef _ => simpa [enumConst?] using ih h
-    | unionDef _ => simpa [enumConst?] using ih h
+    | structDef _ _ => simpa [enumConst?] using ih h
+    | unionDef _ _ => simpa [enumConst?] using ih h
     | enumDef items isU =>
       unfold envHasEnumConst at h
       simp only [Bool.or_eq_false_iff] at h
@@ -1049,7 +1049,9 @@ theorem CTy.decay_of_int {k : IntKind} :
   | .typedef _ t, hk => by simp [CTy.decay, CTy.unqual] at hk ⊢; exact CTy.decay_of_int hk
   | .int k', hk => by simp [CTy.decay, CTy.unqual] at hk ⊢; exact hk
   | .void, hk | .ptr _, hk | .array _ _, hk | .structTy _, hk | .unionTy _, hk
-  | .anonStruct _, hk | .anonUnion _, hk | .enumTy _ _, hk | .fnPtr _ _ _, hk | .vaList, hk => by
+  | .anonStruct _, hk | .anonUnion _, hk | .enumTy _ _, hk | .fnPtr _ _ _, hk | .vaList, hk
+  | .bitField _ _ _, hk | .bool, hk | .flt _, hk | .aligned _ _, hk | .atomic _, hk
+  | .int128 _, hk | .vector _ _, hk => by
     simp [CTy.unqual] at hk
 
 theorem CTy.decay_of_ptr {el : CTy} :
@@ -1058,7 +1060,9 @@ theorem CTy.decay_of_ptr {el : CTy} :
   | .typedef _ t, hp => by simp [CTy.decay, CTy.unqual] at hp ⊢; exact CTy.decay_of_ptr hp
   | .ptr el', hp => by simp [CTy.decay, CTy.unqual] at hp ⊢; exact hp
   | .void, hp | .int _, hp | .array _ _, hp | .structTy _, hp | .unionTy _, hp
-  | .anonStruct _, hp | .anonUnion _, hp | .enumTy _ _, hp | .fnPtr _ _ _, hp | .vaList, hp => by
+  | .anonStruct _, hp | .anonUnion _, hp | .enumTy _ _, hp | .fnPtr _ _ _, hp | .vaList, hp
+  | .bitField _ _ _, hp | .bool, hp | .flt _, hp | .aligned _ _, hp | .atomic _, hp
+  | .int128 _, hp | .vector _ _, hp => by
     simp [CTy.unqual] at hp
 
 theorem readPlace_intSlot {tags : TypeEnv} {env : Env} {m : Mem} {mods : ModSet}

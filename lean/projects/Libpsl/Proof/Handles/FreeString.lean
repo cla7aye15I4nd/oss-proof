@@ -154,14 +154,7 @@ private theorem initGlobs_lookup_none {prog : Prog} {base strBase : Nat → UInt
 
 private theorem allFiles_no_free_global :
     "free" ∉ (progOfTUs Libpsl.allFiles).globals.map (fun item => item.2.name) := by
-  simp [Sem.progOfTUs, Libpsl.allFiles, Libpsl.lookupFiles,
-    Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, Libpsl.Psl.pslTU,
-    Libpsl.Psl.pslTU_global_kDafsa, Libpsl.Psl.pslTU_global__psl_file_time,
-    Libpsl.Psl.pslTU_global__psl_nsuffixes, Libpsl.Psl.pslTU_global__psl_nexceptions,
-    Libpsl.Psl.pslTU_global__psl_nwildcards, Libpsl.Psl.pslTU_global__psl_sha1_checksum,
-    Libpsl.Psl.pslTU_global__psl_filename, Libpsl.Psl.pslTU_global_builtin_psl,
-    Libpsl.Psl.pslTU_global__psl_dist_filename, Libpsl.Psl.pslTU_global_maxint,
-    Libpsl.Lookup.lookupTU_global_multibyte_length_table]
+  decide
 
 private theorem initProg_globalEnv_no_free {globBase staticBase strBase : Nat → UInt64}
     {errnoBase : UInt64} {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

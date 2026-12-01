@@ -18,7 +18,7 @@ private def cReservedWords : List String :=
     "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long",
     "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct",
     "switch", "typedef", "union", "unsigned", "void", "volatile", "while",
-    "va_list", "va_start", "va_end" ]
+    "va_list", "va_start", "va_end", "va_arg", "__c_fallthrough" ]
 
 def isCReserved (s : String) : Bool :=
   cReservedWords.contains s
@@ -136,6 +136,7 @@ declare_syntax_cat c_enum_item
 syntax (name := cQualConst) "const" : c_qual
 syntax (name := cQualAlias) cQualAliasName : c_qual
 syntax (name := cQualVolatile) "volatile" : c_qual
+syntax (name := cQualRestrict) "restrict" : c_qual
 
 syntax (name := cSignChar) "char" : c_sign_rest
 syntax (name := cSignShort) "short" ("int")? : c_sign_rest
@@ -151,6 +152,15 @@ syntax (name := cBaseShort) "short" ("int")? : c_ty_base
 syntax (name := cBaseLong) "long" ("long")? ("int")? : c_ty_base
 syntax (name := cBaseUnsigned) "unsigned" (c_sign_rest)? : c_ty_base
 syntax (name := cBaseSigned) "signed" (c_sign_rest)? : c_ty_base
+syntax (name := cBaseBool) "_Bool" : c_ty_base
+syntax (name := cBaseFloat) "float" : c_ty_base
+syntax (name := cBaseDouble) "double" : c_ty_base
+syntax (name := cBaseLongDouble) (priority := high) atomic("long" "double") : c_ty_base
+syntax (name := cBaseAligned) "__c_aligned" "(" num ")" c_ty_base : c_ty_base
+syntax (name := cBaseVector) "__c_vector" "(" num ")" c_ty_base : c_ty_base
+syntax (name := cBaseInt128) "__int128" : c_ty_base
+syntax (name := cBaseUInt128) (priority := high) atomic("unsigned" "__int128") : c_ty_base
+syntax (name := cBaseAtomic) "_Atomic" "(" c_ty ")" : c_ty_base
 syntax (name := cBaseAnonStruct) atomic("struct" "{") (c_field_decl ";")* "}" : c_ty_base
 syntax (name := cBaseAnonUnion) atomic("union" "{") (c_field_decl ";")* "}" : c_ty_base
 syntax (name := cBaseStruct) "struct" cIdent : c_ty_base
@@ -163,22 +173,38 @@ syntax (name := cPtrMod) "*" c_qual* : c_ptr_mod
 
 syntax (name := cTySimple) c_ty_spec c_ptr_mod* ("[" (c_expr)? "]")* : c_ty
 syntax (name := cTyFnPtr) atomic(c_ty_spec c_ptr_mod* "(" "*" ")") "(" c_param,* ")" : c_ty
+/-- The function type whose pointer type is the operand (C has no other way to name it here). -/
+syntax (name := cTyFnType) "__c_fn_type" "(" c_ty ")" : c_ty
 
 syntax (name := cParamEllipsis) "..." : c_param
 syntax (name := cParamFnPtr) atomic(c_ty_spec c_ptr_mod* "(" "*" (cIdent)? ")") "(" c_param,* ")" : c_param
 syntax (name := cParamSimple) c_ty_spec c_ptr_mod* (cIdent)? ("[" (c_expr)? "]")* : c_param
 
 syntax (name := cFieldDecl) c_ty_spec c_init_decl,+ : c_field_decl
+syntax (name := cFieldAnon) c_ty_spec : c_field_decl
 syntax (name := cFieldBits) c_ty_spec (cIdent)? ":" num : c_field_decl
 
 -- Expressions (prec 95 postfix down to 10 comma)
 syntax:max (name := cLitExpr) num (noWs cLitSuffix)? : c_expr
 syntax:max (name := cCharExpr) charLit : c_expr
 syntax:max (name := cStrExpr) str+ : c_expr
+syntax:max (name := cBytesExpr) "__c_bytes" str : c_expr
+syntax:max (name := cFltExpr) "__c_flt" str : c_expr
+syntax:max (name := cTypesCompat) "__builtin_types_compatible_p" "(" c_ty "," c_ty ")" : c_expr
+declare_syntax_cat c_se_stmt
+declare_syntax_cat c_asm_op
+syntax (name := cAsmOp) str "(" c_expr ")" : c_asm_op
+syntax (name := cSeAsm) "__asm__" "(" str ":" c_asm_op,* ":" c_asm_op,* (":" str,*)? ")" ";" : c_se_stmt
+syntax (name := cSeBlock) "{" (atomic(c_ty cIdent) ("=" c_expr:15)? ";")* c_se_stmt* "}" : c_se_stmt
+syntax (name := cSeIf) "if" "(" c_expr ")" c_se_stmt ("else" c_se_stmt)? : c_se_stmt
+syntax (name := cSeExpr) c_expr ";" : c_se_stmt
+syntax:max (name := cStmtExprE) "__c_stmt_expr" "(" c_se_stmt ")" : c_expr
 syntax:max (name := cVaStart) "va_start" "(" cIdent "," cIdent ")" : c_expr
 syntax:max (name := cVaEnd) "va_end" "(" cIdent ")" : c_expr
+syntax:max (name := cVaArg) "va_arg" "(" cIdent "," c_ty ")" : c_expr
 syntax:max (name := cVarExpr) cIdent : c_expr
 syntax:max (name := cSizeofTy) (priority := high) atomic("sizeof" "(" c_ty ")") : c_expr
+syntax:max (name := cOffsetof) "__builtin_offsetof" "(" c_ty "," sepBy1(cIdent, ".") ")" : c_expr
 syntax:max (name := cParenExpr) "(" c_expr ")" : c_expr
 
 syntax:95 (name := cIndex) c_expr:95 "[" c_expr "]" : c_expr
@@ -189,6 +215,7 @@ syntax:95 (name := cPostInc) c_expr:95 "++" : c_expr
 syntax:95 (name := cPostDec) c_expr:95 ".-" : c_expr
 
 syntax:85 (name := cCast) (priority := high) atomic("(" c_ty ")") c_expr:85 : c_expr
+syntax:max (name := cCompoundLit) (priority := high + 1) atomic("(" c_ty ")" "{") c_init,*,? "}" : c_expr
 syntax:85 (name := cPreInc) "++" c_expr:85 : c_expr
 syntax:85 (name := cPreDec) ".-" c_expr:85 : c_expr
 syntax:85 (name := cUnPlus) "+" c_expr:85 : c_expr
@@ -235,6 +262,7 @@ syntax:10 (name := cComma) c_expr:10 "," c_expr:15 : c_expr
 -- Initializers and declarations
 syntax (name := cInitList) "{" c_init,*,? "}" : c_init
 syntax (name := cInitExpr) c_expr:15 : c_init
+syntax (name := cInitField) "." cIdent "=" c_init : c_init
 
 syntax (name := cDeclFnPtr) atomic(c_ptr_mod* "(" "*" cIdent ")") "(" c_param,* ")" ("=" c_init)? : c_init_decl
 syntax (name := cDeclVar) c_ptr_mod* cIdent ("[" (c_expr)? "]")* ("=" c_init)? : c_init_decl
@@ -242,6 +270,7 @@ syntax (name := cDecl) ("static")? c_ty_spec c_init_decl,+ : c_decl
 
 -- Statements
 syntax (name := cStmtNop) ";" : c_stmt
+syntax (name := cStmtFallthrough) "__c_fallthrough" ";" : c_stmt
 syntax (name := cStmtDecl) (priority := high) atomic(c_decl ";") : c_stmt
 syntax (name := cStmtBlock) "{" c_stmt* "}" : c_stmt
 syntax (name := cStmtIf) "if" "(" c_expr ")" c_stmt ("else" c_stmt)? : c_stmt
@@ -257,6 +286,7 @@ syntax (name := cStmtGoto) "goto" cIdent ";" : c_stmt
 syntax (name := cStmtReturn) "return" (c_expr)? ";" : c_stmt
 syntax (name := cStmtLabel) atomic(cIdent ":") : c_stmt
 syntax (name := cStmtExpr) c_expr ";" : c_stmt
+syntax (name := cStmtAsm) "__asm__" "(" str ":" c_asm_op,* ":" c_asm_op,* (":" str,*)? ")" ";" : c_stmt
 
 -- Linkage and top-level `c_*` commands
 syntax (name := cLinkPreAlias) cLinkAliasName : c_link_pre
@@ -285,9 +315,11 @@ syntax (name := cTypedefStructCmd) (priority := high) atomic("c_typedef" "struct
 syntax (name := cTypedefUnionCmd) (priority := high) atomic("c_typedef" "union" (cIdent)? "{") (c_field_decl ";")* "}" cIdent ";" : command
 syntax (name := cTypedefEnumCmd) (priority := high) atomic("c_typedef" "enum" (cIdent)? "{") c_enum_item,*,? "}" cIdent ";" : command
 syntax (name := cTypedefCmd) "c_typedef" c_ty_spec c_init_decl,+ ";" : command
+/-- `typedef R name(P);`: a name for a function type. `name *` is then a function pointer type. -/
+syntax (name := cTypedefFnCmd) "c_typedef_fn" c_ty_spec c_ptr_mod* cIdent "(" c_param,* ")" ";" : command
 syntax (name := cFwdTag) "c_fwd" ("struct" <|> "union") cIdent ";" : command
-syntax (name := cStructCmd) "c_struct" cIdent "{" (c_field_decl ";")* "}" ";" : command
-syntax (name := cUnionCmd) "c_union" cIdent "{" (c_field_decl ";")* "}" ";" : command
+syntax (name := cStructCmd) "c_struct" cIdent "{" (c_field_decl ";")* "}" ("c_aligned" "(" num ")")? ("c_packed")? ";" : command
+syntax (name := cUnionCmd) "c_union" cIdent "{" (c_field_decl ";")* "}" ("c_aligned" "(" num ")")? ("c_packed")? ";" : command
 syntax (name := cEnumCmd) "c_enum" (cIdent)? "{" c_enum_item,*,? "}" ";" : command
 syntax (name := cGlobalCmd) "c_global" (c_link_pre)? c_ty_spec (c_link_mid)? c_init_decl,+ ";" : command
 syntax (name := cProtoCmd) "c_proto" (c_link_pre)? c_ty_spec c_ptr_mod* (c_link_mid)? cIdent "(" c_param,* ")" ";" : command

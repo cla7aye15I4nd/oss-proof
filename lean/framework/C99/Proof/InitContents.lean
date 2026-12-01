@@ -93,12 +93,17 @@ theorem writeInitVal_int_literal_readback {prog : Prog} {env : Env} {m m' : Mem}
     (hwrite : writeInitVal prog env m strBase b 0 ty (.expr (.lit v k)) ns =
       some (m', ns')) :
     Sem.readVal prog.tags m' b 0 ty = some (.int k (BitVec.ofInt k.bits v)) := by
-  have hnot : ∀ (s : String) (elem : CTy) (len : Option Nat),
+  have hnotStr : ∀ (s : String) (elem : CTy) (len : Option Nat),
       ty.unqual = .array elem len → CExpr.lit v k ≠ .strLit s := by
     intro s elem len harray
     rw [hty] at harray
     cases harray
-  rw [writeInitVal.eq_2 prog env m strBase b 0 ty ns (.lit v k) hnot] at hwrite
+  have hnotBytes : ∀ (bs : List UInt8) (elem : CTy) (len : Option Nat),
+      ty.unqual = .array elem len → CExpr.lit v k ≠ .bytesLit bs := by
+    intro bs elem len harray
+    rw [hty] at harray
+    cases harray
+  rw [writeInitVal.eq_3 prog env m strBase b 0 ty ns (.lit v k) hnotStr hnotBytes] at hwrite
   simp only [evalConstExpr, bind, Option.bind] at hwrite
   simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
   rcases hwrite with ⟨mw, hwr, rfl, rfl⟩
@@ -189,8 +194,15 @@ theorem writeInitVal_preserves_metadata {prog : Prog} {env : Env} {m m' : Mem}
       have hmeta := writeBytes_preserves_metadata hblk hwr
       rcases hmeta with ⟨blk', hb', hsame⟩
       exact ⟨blk', hout ▸ hb', hsame⟩
-    · intro m0 off0 ty0 ns0 e hnotStr out nsOut hw blk hblk
-      rw [writeInitVal.eq_2 prog env m0 strBase b off0 ty0 ns0 e hnotStr] at hw
+    · intro m0 off0 ty0 ns0 bs elem len hty out nsOut hw blk hblk
+      rw [writeInitVal.eq_2 prog env m0 strBase b off0 ty0 ns0 bs elem len hty] at hw
+      simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hw
+      rcases hw with ⟨mW, hwr, hout, _⟩
+      have hmeta := writeBytes_preserves_metadata hblk hwr
+      rcases hmeta with ⟨blk', hb', hsame⟩
+      exact ⟨blk', hout ▸ hb', hsame⟩
+    · intro m0 off0 ty0 ns0 e hnotStr hnotBytes out nsOut hw blk hblk
+      rw [writeInitVal.eq_3 prog env m0 strBase b off0 ty0 ns0 e hnotStr hnotBytes] at hw
       simp only [bind, Option.bind] at hw
       split at hw
       · cases hw
@@ -205,63 +217,63 @@ theorem writeInitVal_preserves_metadata {prog : Prog} {env : Env} {m m' : Mem}
               rcases hw with ⟨rfl, rfl⟩
               exact writeVal_preserves_metadata hblk1 hval
     · intro m0 off0 ty0 ns0 xs el len hty hrec out nsOut hw blk hblk
-      rw [writeInitVal.eq_3 prog env m0 strBase b off0 ty0 ns0 xs el len hty] at hw
+      rw [writeInitVal.eq_4 prog env m0 strBase b off0 ty0 ns0 xs el len hty] at hw
       exact hrec out nsOut hw blk hblk
     · intro m0 off0 ty0 ns0 xs flds hty hrec out nsOut hw blk hblk
-      rw [writeInitVal.eq_4 prog env m0 strBase b off0 ty0 ns0 xs flds hty] at hw
+      rw [writeInitVal.eq_5 prog env m0 strBase b off0 ty0 ns0 xs flds hty] at hw
       exact hrec out nsOut hw blk hblk
-    · intro m0 off0 ty0 ns0 xs tag hty flds hlook hfields out nsOut hw blk hblk
-      rw [writeInitVal.eq_5 prog env m0 strBase b off0 ty0 ns0 xs tag hty] at hw
+    · intro m0 off0 ty0 ns0 xs tag hty flds al hlook hfields out nsOut hw blk hblk
+      rw [writeInitVal.eq_6 prog env m0 strBase b off0 ty0 ns0 xs tag hty] at hw
       rw [hlook] at hw
       exact hfields out nsOut hw blk hblk
     · intro m0 off0 ty0 ns0 xs tag hty hnot out nsOut hw blk hblk
-      rw [writeInitVal.eq_5 prog env m0 strBase b off0 ty0 ns0 xs tag hty] at hw
+      rw [writeInitVal.eq_6 prog env m0 strBase b off0 ty0 ns0 xs tag hty] at hw
       cases hlookup : prog.tags.lookup tag with
       | none => simp [hlookup] at hw
       | some defn => cases defn with
-          | structDef flds => exact False.elim (hnot flds hlookup)
-          | unionDef flds => simp [hlookup] at hw
+          | structDef flds al => exact False.elim (hnot flds al hlookup)
+          | unionDef flds _ => simp [hlookup] at hw
           | enumDef vals => simp [hlookup] at hw
     · intro m0 off0 ty0 ns0 x tail fst fty rest hty hchild out nsOut hw blk hblk
-      rw [writeInitVal.eq_6 prog env m0 strBase b off0 ty0 ns0 x tail fty fst rest hty] at hw
+      rw [writeInitVal.eq_7 prog env m0 strBase b off0 ty0 ns0 x tail fty fst rest hty] at hw
       exact hchild out nsOut hw blk hblk
     · intro m0 off0 ty0 ns0 flds hty out nsOut hw blk hblk
-      rw [writeInitVal.eq_7 prog env m0 strBase b off0 ty0 ns0 flds hty] at hw
+      rw [writeInitVal.eq_8 prog env m0 strBase b off0 ty0 ns0 flds hty] at hw
       simp only [Option.some.injEq, Prod.mk.injEq] at hw
       rcases hw with ⟨rfl, rfl⟩
       exact ⟨blk, hblk, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
-    · intro m0 off0 ty0 ns0 x tail tag hty fst fty rest hlook hchild out nsOut hw blk hblk
-      rw [writeInitVal.eq_8 prog env m0 strBase b off0 ty0 ns0 x tail tag hty] at hw
+    · intro m0 off0 ty0 ns0 x tail tag hty fst fty rest al hlook hchild out nsOut hw blk hblk
+      rw [writeInitVal.eq_9 prog env m0 strBase b off0 ty0 ns0 x tail tag hty] at hw
       rw [hlook] at hw
       exact hchild out nsOut hw blk hblk
     · intro m0 off0 ty0 ns0 x tail tag hty hnot out nsOut hw blk hblk
-      rw [writeInitVal.eq_8 prog env m0 strBase b off0 ty0 ns0 x tail tag hty] at hw
+      rw [writeInitVal.eq_9 prog env m0 strBase b off0 ty0 ns0 x tail tag hty] at hw
       cases hlookup : prog.tags.lookup tag with
       | none => simp [hlookup] at hw
       | some defn => cases defn with
-          | unionDef flds => cases flds with
+          | unionDef flds al => cases flds with
               | nil => simp [hlookup] at hw
-              | cons hd rest => rcases hd with ⟨fst, fty⟩; exact False.elim (hnot fst fty rest hlookup)
-          | structDef flds => simp [hlookup] at hw
+              | cons hd rest => rcases hd with ⟨fst, fty⟩; exact False.elim (hnot fst fty rest al hlookup)
+          | structDef flds _ => simp [hlookup] at hw
           | enumDef vals => simp [hlookup] at hw
     · intro m0 off0 ty0 ns0 tag hty out nsOut hw blk hblk
-      rw [writeInitVal.eq_9 prog env m0 strBase b off0 ty0 ns0 tag hty] at hw
+      rw [writeInitVal.eq_10 prog env m0 strBase b off0 ty0 ns0 tag hty] at hw
       simp only [Option.some.injEq, Prod.mk.injEq] at hw
       rcases hw with ⟨rfl, rfl⟩
       exact ⟨blk, hblk, ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
     · intro m0 off0 ty0 ns0 radix vals elem len hty k hk out nsOut hw blk hblk
-      rw [writeInitVal.eq_10 prog env m0 strBase b off0 ty0 ns0 radix vals elem len hty] at hw
+      rw [writeInitVal.eq_11 prog env m0 strBase b off0 ty0 ns0 radix vals elem len hty] at hw
       simp only [hk, Option.map_eq_some_iff, Prod.mk.injEq] at hw
       rcases hw with ⟨mW, hwr, hout, _⟩
       have hmeta := writeBytes_preserves_metadata hblk hwr
       rcases hmeta with ⟨blk', hb', hsame⟩
       exact ⟨blk', hout ▸ hb', hsame⟩
     · intro m0 off0 ty0 ns0 radix vals elem len hty hk out nsOut hw blk hblk
-      rw [writeInitVal.eq_10 prog env m0 strBase b off0 ty0 ns0 radix vals elem len hty] at hw
+      rw [writeInitVal.eq_11 prog env m0 strBase b off0 ty0 ns0 radix vals elem len hty] at hw
       rw [hk] at hw
       cases hw
-    · intro iv0 m0 off0 ty0 ns0 hnExpr hnStr hnArr hnAnonStruct hnStruct hnAnonUnionHead hnAnonUnionEmpty hnUnionHead hnUnionEmpty hnIntSeq out nsOut hw blk hblk
-      rw [writeInitVal.eq_11 prog env m0 strBase b off0 ty0 ns0 iv0 hnExpr hnStr hnArr hnAnonStruct hnStruct hnAnonUnionHead hnAnonUnionEmpty hnUnionHead hnUnionEmpty hnIntSeq] at hw
+    · intro iv0 m0 off0 ty0 ns0 hnExpr hnStr hnBytes hnArr hnAnonStruct hnStruct hnAnonUnionHead hnAnonUnionEmpty hnUnionHead hnUnionEmpty hnIntSeq out nsOut hw blk hblk
+      rw [writeInitVal.eq_12 prog env m0 strBase b off0 ty0 ns0 iv0 hnExpr hnStr hnBytes hnArr hnAnonStruct hnStruct hnAnonUnionHead hnAnonUnionEmpty hnUnionHead hnUnionEmpty hnIntSeq] at hw
       cases hw
     · intro m0 off0 elem idx ns out nsOut hw blk hblk
       rw [writeInitList.eq_1 prog env m0 strBase b off0 elem idx ns] at hw

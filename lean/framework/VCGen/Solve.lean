@@ -221,8 +221,8 @@ theorem enumConst?_eq_eval (tags : TypeEnv) (name : String) :
   | cons hd tl ih =>
     rcases hd with ⟨k, td⟩
     cases td with
-    | structDef _ => simp only [Sem.enumConst?, enumConstEval, ih]
-    | unionDef _ => simp only [Sem.enumConst?, enumConstEval, ih]
+    | structDef _ _ => simp only [Sem.enumConst?, enumConstEval, ih]
+    | unionDef _ _ => simp only [Sem.enumConst?, enumConstEval, ih]
     | enumDef items u =>
       simp only [Sem.enumConst?, enumConstEval]
       rw [enumConst?_scan_eq tl name 0 items ih]
@@ -235,8 +235,8 @@ theorem enumConst?_append (a b : TypeEnv) (name : String) :
   | cons hd tl ih =>
     rcases hd with ⟨k, td⟩
     cases td with
-    | structDef _ => simp only [List.cons_append, Sem.enumConst?, ih]
-    | unionDef _ => simp only [List.cons_append, Sem.enumConst?, ih]
+    | structDef _ _ => simp only [List.cons_append, Sem.enumConst?, ih]
+    | unionDef _ _ => simp only [List.cons_append, Sem.enumConst?, ih]
     | enumDef items u =>
       simp only [List.cons_append, Sem.enumConst?]
       suffices ∀ n xs,
@@ -298,7 +298,8 @@ theorem alignofFlatAux_eq {f : Nat} {ty : CTy} {n : Nat}
     | fnPtr _ _ _ => cases h; cases fuel <;> simp [alignofAux]
     | vaList => cases h; cases fuel <;> simp [alignofAux]
     | typedef _ t => cases fuel <;> simp [alignofAux, ih h]
-    | anonStruct _ | anonUnion _ | structTy _ | unionTy _ | bitField _ _ _ => cases h
+    | anonStruct _ | anonUnion _ | structTy _ | unionTy _ | bitField _ _ _
+    | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => cases h
 
 theorem sizeofFlatAux_eq {f : Nat} {ty : CTy} {n : Nat}
     (h : sizeofFlatAux f ty = some n) (env : TypeEnv) :
@@ -327,7 +328,8 @@ theorem sizeofFlatAux_eq {f : Nat} {ty : CTy} {n : Nat}
     | fnPtr _ _ _ => cases h; cases fuel <;> simp [sizeofAux]
     | vaList => cases h; cases fuel <;> simp [sizeofAux]
     | typedef _ t => cases fuel <;> simp [sizeofAux, ih h]
-    | anonStruct _ | anonUnion _ | structTy _ | unionTy _ | bitField _ _ _ => cases h
+    | anonStruct _ | anonUnion _ | structTy _ | unionTy _ | bitField _ _ _
+    | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => cases h
 
 theorem alignofFlat_ty_eq {ty : CTy} {n : Nat} (h : alignofFlatAux 16 ty = some n) (env : TypeEnv) :
     alignofTy env ty = n := alignofFlatAux_eq h env _

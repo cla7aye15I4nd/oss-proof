@@ -145,19 +145,23 @@ private theorem readNatField?_some_blk {tags : TypeEnv} {m : Mem} {b : BlockId} 
       | bitField base w sh =>
         rw [hq] at hr
         dsimp only at hr
-        cases hk : base.intKind? with
-        | none =>
-          rw [hk] at hr
-          simp at hr
-        | some k =>
-          rw [hk] at hr
-          by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits
-          · cases hrb : m.readBytes b (off + Int64.ofInt pf.fst) ((sh + w + 7) / 8) with
-            | none => simp [valid, hrb, guard] at hr
-            | some bs =>
-              unfold Mem.readBytes at hrb
-              simp [hb] at hrb
+        cases hbu : base.unqual with
+        | bool =>
+          simp only [hbu] at hr
+          by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ IntKind.u8.bits
+          · simp [valid, guard, Mem.readBytes, hb] at hr
           · simp [valid, guard, failure] at hr
+        | «int» k =>
+          simp only [hbu, CTy.intKind?] at hr
+          by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits
+          · simp [valid, guard, Mem.readBytes, hb] at hr
+          · simp [valid, guard, failure] at hr
+        | enumTy _ isU =>
+          simp only [hbu, CTy.intKind?] at hr
+          by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ (if isU then IntKind.u32 else IntKind.i32).bits
+          · simp [valid, guard, Mem.readBytes, hb] at hr
+          · simp [valid, guard, failure] at hr
+        | _ => simp [hbu, CTy.intKind?] at hr
       | _ => simp [hq, CTy.unqual, CTy.intKind?, hb, Mem.readBytes] at hr
     | some blk => exact ⟨blk, rfl⟩
 

@@ -206,7 +206,11 @@ theorem readVal_eq_of_bytes_agree {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId}
     have h24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
     simp only [h24, bind, Option.bind]
     rw [hrb 24 hle]
-  | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ => rfl
+  | bool =>
+    have hle : 1 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+    simp only [bind, Option.bind]; rw [hrb 1 hle]
+  | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 private theorem readVal_int_inv_of_unqual_tr {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
     {ty : CTy} {ik : IntKind} {val : Val}
@@ -3081,7 +3085,8 @@ private theorem cty_unqual_idem : ∀ ty : CTy, ty.unqual.unqual = ty.unqual
   | .const_ t => cty_unqual_idem t
   | .typedef _ t => cty_unqual_idem t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 private theorem int64_ofInt_natCast (n : Nat) : Int64.ofInt (n : Int) = Int64.ofNat n := by
   change Int64.ofUInt64 ⟨BitVec.ofInt 64 (n : Int)⟩ = Int64.ofUInt64 ⟨BitVec.ofNat 64 n⟩

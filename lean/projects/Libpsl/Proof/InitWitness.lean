@@ -15,12 +15,10 @@ namespace Libpsl.Proof
 open C99 Machine C99.Sem
 
 private def witnessGlobalEntries (tu : TU) : List (Linkage × VarDecl) :=
-  tu.items.filterMap fun
-    | .globalDecl l d => if l == .extern_ then none else some (l, d)
-    | _ => none
+  tuOwnGlobals tu.items
 
 private theorem witnessLibcGlobals : witnessGlobalEntries Libpsl.Psl.libcABI = [] := by
-  simp [witnessGlobalEntries, Libpsl.Psl.libcABI]
+  simp [witnessGlobalEntries, tuOwnGlobals, Libpsl.Psl.libcABI]
 
 private theorem witnessLookupGlobals : witnessGlobalEntries Libpsl.Lookup.lookupTU =
     [(.static_, Libpsl.Lookup.lookupTU_global_multibyte_length_table)] := rfl
@@ -40,9 +38,9 @@ private theorem witnessPslGlobals : witnessGlobalEntries Libpsl.Psl.pslTU =
 private theorem witnessLinkedGlobals : (progOfTUs Libpsl.allFiles).globals =
     [(.static_, Libpsl.Lookup.lookupTU_global_multibyte_length_table)] ++
       witnessGlobalEntries Libpsl.Psl.pslTU := by
-  change witnessGlobalEntries Libpsl.Psl.libcABI ++ witnessGlobalEntries Libpsl.Lookup.lookupTU ++
-    witnessGlobalEntries Libpsl.Psl.pslTU = _
-  rw [witnessLibcGlobals, List.nil_append, witnessLookupGlobals]
+  change witnessGlobalEntries Libpsl.Psl.libcABI ++ (witnessGlobalEntries Libpsl.Lookup.lookupTU ++
+    (witnessGlobalEntries Libpsl.Psl.pslTU ++ [])) = _
+  rw [witnessLibcGlobals, List.nil_append, witnessLookupGlobals, List.append_nil]
 
 /-- Separated, aligned x86-64 address ranges for the globals, function statics and string
 storage allocated during initialization. -/

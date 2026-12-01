@@ -1275,6 +1275,7 @@ def vcExprR (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
         | some m' => K .void .void { s with mem := m' } mv mh
         | none => False
       | none => False
+  | _, _ => False
 termination_by e => (sizeOf e, 0)
 
 def vcExprAgg (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
@@ -1706,6 +1707,8 @@ def vcStmtGen (strict : Bool) (prog : Prog) (cfg : PointerConfig) (contracts : C
     vcExprR prog cfg contracts baseEnv s [] [] e fun rv _ s1 _ _ =>
       if retTy.isVoid then k.onReturn .void s1.exitFn s1.os
       else vcCast s1.mem retTy rv fun cv _ => k.onReturn cv s1.exitFn s1.os
+  | .fallthrough => k.normal s
+  | .asmStmt _ _ _ _ => False
 termination_by stmt => sizeOf stmt
 
 def vcStmtListGen (strict : Bool) (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
@@ -1971,7 +1974,8 @@ theorem vcReadHeapPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope} {
     refine ⟨.ptr b off, ?_, h⟩
     unfold Sem.readPlace
     rw [hu]
-  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _ =>
+  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _
+  | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
     simp only [hu] at h
     rcases h with ⟨_, ⟨blk, hbm⟩, hdisj, hrv⟩
     obtain ⟨hb_not, _, hrd_eq⟩ := hr.read_mem (off := off) (ty := ty) hbm
@@ -2014,7 +2018,8 @@ theorem vcReadDerefPlace_sound {prog : Prog} {cfg : PointerConfig} {baseEnv : En
   | structTy _ | unionTy _ | anonStruct _ | anonUnion _ =>
     simp only [hu, isNonAggRvalTy] at h
     cases h.1
-  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _ =>
+  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _
+  | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
     simp only [hu] at h
     rcases h with ⟨_, ⟨blk, hbm⟩, hdisj, hrv⟩
     obtain ⟨hb_not, hbm_m, hrd_eq⟩ := hr.read_mem (off := off) (ty := el) hbm
@@ -2105,7 +2110,8 @@ theorem vcReadDiscardPlace_sound {prog : Prog} {baseEnv : Env} {cur : FrameScope
     simp only [hu] at h
     obtain ⟨bs, hrd, hk⟩ := vcReadAggPlace_sound hr hm h
     exact ⟨.structVal bs ty, hrd, hk⟩
-  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _ =>
+  | int _ | enumTy _ _ | ptr _ | fnPtr _ _ _ | vaList | void | const_ _ | typedef _ _ | bitField _ _ _
+  | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
     simp only [hu] at h
     have h' : vcReadHeapPlace prog s mv mh b off ty (fun _ _ s1 mv1 mh1 => K s1 mv1 mh1) := by
       simpa [vcReadHeapPlace, hu] using h
@@ -2786,7 +2792,9 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         exact hrules.of_exprPure hstep (hcont b (Int64.ofInt (off.toInt + fp.1)) fp.2 s1 mv1 mh1 m1 mods1 hr1 hm1 hk1)
     | lit _ _ _ _ _ | strLit _ | sizeOfTy _ | sizeOfExpr _ | unary _ _ | binary _ _ _
     | logAnd _ _ | logOr _ _ | cond _ _ _ | comma _ _ | cast _ _ | addrOf _
-    | assign _ _ _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _ =>
+    | assign _ _ _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _
+    | bytesLit _ | fltLit _ | vaArg _ _ | stmtExpr _ | blockE _ _ | ifE _ _ _
+    | asmE _ _ _ _ | typesCompat _ _ | compoundLit _ _ | offsetOf _ _ =>
       unfold vcExprL at hvc; cases hvc
   | ⟨.rval, e⟩ => by
     intro s mv mh m mods fs K hr hm hvc hcont
@@ -3201,6 +3209,9 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         (fun _ _ p h1 h2 h3 => by unfold Sem.stepExprPure; simp only [h1, h2, guard_true, h3,
           bind, Option.bind, pure, Pure.pure]) hvc
       exact hrules.of_exprPure hstep (hcont .void .void { s with mem := m_clean' } mv mh m' mods hr' hm hk')
+    | bytesLit _ | fltLit _ | vaArg _ _ | stmtExpr _ | blockE _ _ | ifE _ _ _
+    | asmE _ _ _ _ | typesCompat _ _ | compoundLit _ _ | offsetOf _ _ =>
+      unfold vcExprR at hvc; cases hvc
   | ⟨.agg, e⟩ => by
     intro s mv mh m mods fs K hr hm hvc hcont
     cases e with
@@ -3368,7 +3379,9 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         exact hrules.of_exprPure hstep (hcont bs lty s3 mv3 mh3 m3 mods3 hr3 hm3 hk3)
       | _ => unfold vcExprAgg at hvc; cases hvc
     | lit _ _ _ _ _ | strLit _ | sizeOfTy _ | sizeOfExpr _ | unary _ _ | binary _ _ _
-    | logAnd _ _ | logOr _ _ | cast _ _ | addrOf _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _ =>
+    | logAnd _ _ | logOr _ _ | cast _ _ | addrOf _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _
+    | bytesLit _ | fltLit _ | vaArg _ _ | stmtExpr _ | blockE _ _ | ifE _ _ _
+    | asmE _ _ _ _ | typesCompat _ _ | compoundLit _ _ | offsetOf _ _ =>
       unfold vcExprAgg at hvc; cases hvc
   | ⟨.discard, e⟩ => by
     intro s mv mh m mods fs K hr hm hvc hcont
@@ -3593,7 +3606,9 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
           rw [← hs_os]
           exact hrules.of_exprPure hstep_rhs (hcont _ s3 mv3 mh3 m3 mods3 hr3 hm3 hk3)
     | lit _ _ _ _ _ | strLit _ | sizeOfTy _ | sizeOfExpr _ | unary _ _ | binary _ _ _
-    | logAnd _ _ | logOr _ _ | cast _ _ | addrOf _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _ =>
+    | logAnd _ _ | logOr _ _ | cast _ _ | addrOf _ | incDec _ _ | call _ _ | vaStart _ _ | vaEnd _
+    | bytesLit _ | fltLit _ | vaArg _ _ | stmtExpr _ | blockE _ _ | ifE _ _ _
+    | asmE _ _ _ _ | typesCompat _ _ | compoundLit _ _ | offsetOf _ _ =>
       unfold vcExprDiscard at hvc
       exact vcExpr_sound_aux_gen prog cfg W hrules contracts hcs baseEnv Q cur outer env blks ctx k
         ⟨.rval, _⟩ s mv mh m mods fs _ hr hm hvc
@@ -4141,6 +4156,9 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
       (fun _ _ p h1 h2 h3 => by unfold Sem.stepExprPure; simp only [h1, h2, guard_true, h3,
         bind, Option.bind, pure, Pure.pure]) hvc
     exact SafeNext.of_exprPure hstep (hcont .void .void { s with mem := m_clean' } mv mh m' mods hr' hm hk')
+  | bytesLit _ | fltLit _ | vaArg _ _ | stmtExpr _ | blockE _ _ | ifE _ _ _
+  | asmE _ _ _ _ | typesCompat _ _ | compoundLit _ _ | offsetOf _ _ =>
+    unfold vcExprR at hvc; cases hvc
 
 /-! ## Helper Lemmas for Statements & Function Calls -/
 
@@ -6169,6 +6187,11 @@ private theorem vcStmtGen_sound_aux {ext : ExtHandler} (prog : Prog) (cfg : Poin
       unfold vcStmtGen at hvc
       obtain ⟨e', b', m', k', hb, hw⟩ := hk.onBreak cur s env blks m hr hvc
       exact hrules.of_det_state (by unfold Sem.stepDet; simp [hb]) hw
+    | fallthrough =>
+      unfold vcStmtGen at hvc
+      exact hrules.of_det_state rfl (hk.normal cur s env blks m hr hvc)
+    | asmStmt _ _ _ _ =>
+      unfold vcStmtGen at hvc; cases hvc
     | continueStmt =>
       unfold vcStmtGen at hvc
       obtain ⟨c?, stp?, b, d, e', b', m', k', hc, hw⟩ := hk.onContinue cur s env blks m hr hvc
@@ -6470,6 +6493,11 @@ private theorem vcStmtGen_sound_aux {ext : ExtHandler} (prog : Prog) (cfg : Poin
       unfold vcStmtGen at hvc
       obtain ⟨e', b', m', k', hb, hw⟩ := hk.onBreak cur s env blks m hr hvc
       exact SafeNext.of_det_state (by unfold Sem.stepDet; simp [hb]) hw
+    | fallthrough =>
+      unfold vcStmtGen at hvc
+      exact SafeNext.of_det_state rfl (hk.normal cur s env blks m hr hvc)
+    | asmStmt _ _ _ _ =>
+      unfold vcStmtGen at hvc; cases hvc
     | continueStmt =>
       unfold vcStmtGen at hvc
       obtain ⟨c?, stp?, b, d, e', b', m', k', hc, hw⟩ := hk.onContinue cur s env blks m hr hvc

@@ -19,9 +19,7 @@ private def protoEntries (tu : TU) :=
     | _ => none
 
 def globalEntries (tu : TU) :=
-  tu.items.filterMap fun
-    | .globalDecl l d => if l == .extern_ then none else some (l, d)
-    | _ => none
+  tuOwnGlobals tu.items
 
 private theorem initGlobs_lookup_none_of_not_mem {prog : Prog} {base strBase : Nat → UInt64}
     {idx ns : Nat} {env env' : Env} {m m' : Mem} {ns' : Nat}
@@ -54,7 +52,7 @@ private theorem initGlobs_lookup_none_of_not_mem {prog : Prog} {base strBase : N
             exact ih hlookup' hmem.2 hinit
 
 private theorem libcABI_globalEntries : globalEntries Libpsl.Psl.libcABI = [] := by
-  simp [globalEntries, Libpsl.Psl.libcABI]
+  simp [globalEntries, tuOwnGlobals, Libpsl.Psl.libcABI]
 
 private theorem lookupTU_globalEntries : globalEntries Libpsl.Lookup.lookupTU =
     [(.static_, lookupTU_global_multibyte_length_table)] := rfl
@@ -93,9 +91,9 @@ private theorem lookupFunctionName_not_pslGlobal {name : String}
 theorem linked_globalEntries :
     (progOfTUs Libpsl.allFiles).globals =
       [(.static_, lookupTU_global_multibyte_length_table)] ++ globalEntries Libpsl.Psl.pslTU := by
-  change globalEntries Libpsl.Psl.libcABI ++ globalEntries Libpsl.Lookup.lookupTU ++
-    globalEntries Libpsl.Psl.pslTU = _
-  rw [libcABI_globalEntries, List.nil_append, lookupTU_globalEntries]
+  change globalEntries Libpsl.Psl.libcABI ++ (globalEntries Libpsl.Lookup.lookupTU ++
+    (globalEntries Libpsl.Psl.pslTU ++ [])) = _
+  rw [libcABI_globalEntries, List.nil_append, lookupTU_globalEntries, List.append_nil]
 
 theorem linked_init_table_env {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}

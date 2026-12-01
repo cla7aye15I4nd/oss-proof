@@ -452,27 +452,31 @@ theorem WPTerm.of_call_ext {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
   | .typedef _ t => by simp [CTy.stripConst, CTy.isConst, stripConst_isConst t]
   | .const_ t => by simp [CTy.stripConst, stripConst_isConst t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 @[simp] theorem stripConst_unqual : ∀ ty : CTy, ty.stripConst.unqual = ty.unqual
   | .typedef _ t => by simp [CTy.stripConst, CTy.unqual, stripConst_unqual t]
   | .const_ t => by simp [CTy.stripConst, CTy.unqual, stripConst_unqual t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem alignofAux_unqual (env : TypeEnv) (fuel : Nat) :
     ∀ ty : CTy, alignofAux env fuel ty.unqual = alignofAux env fuel ty
   | .const_ t => by simp [CTy.unqual, alignofAux, alignofAux_unqual env fuel t]
   | .typedef _ t => by simp [CTy.unqual, alignofAux, alignofAux_unqual env fuel t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem sizeofAux_unqual (env : TypeEnv) (fuel : Nat) :
     ∀ ty : CTy, sizeofAux env fuel ty.unqual = sizeofAux env fuel ty
   | .const_ t => by simp [CTy.unqual, sizeofAux, sizeofAux_unqual env fuel t]
   | .typedef _ t => by simp [CTy.unqual, sizeofAux, sizeofAux_unqual env fuel t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem alignofTy_unqual (env : TypeEnv) (ty : CTy) :
     alignofTy env ty.unqual = alignofTy env ty :=
@@ -574,11 +578,17 @@ theorem writeVal_writeBytes {m m' : Mem} {b : BlockId} {off : Int64} {ty : CTy} 
           | false => cases h
           | true => exact ⟨_, h⟩
         | _ => cases h
+      | bool =>
+        simp only [hty] at h
+        cases hvi : valAsInt? v with
+        | none => simp [hvi] at h
+        | some p => simp only [hvi] at h; exact ⟨_, h⟩
       | bitField base w sh =>
         cases he : encodedBitField m b off base w sh v with
         | none => simp [hty, he] at h
         | some raw => exact ⟨_, by simpa only [hty, he] using h⟩
-      | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ =>
+      | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+      | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
         simp [hty] at h
 
 theorem writePlace_writeBytes {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}
@@ -617,7 +627,7 @@ theorem writePlace_writeBytes {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off :
          | none => simp [hvi] at h
          | some p =>
            simp only [hvi] at h
-           cases hc : bitFieldVal base w (bitFieldBits w p.snd) with
+           cases hc : bitFieldVal base w (bitFieldBits base w p.snd) with
            | none => simp [hc] at h
            | some cv =>
              simp only [hc] at h
@@ -1015,9 +1025,9 @@ private theorem findInStmt_ctxRel (c1 c2 : ExprCtx) (lbl : String)
     findInStmt_ctxRel c1 c2 lbl env blks body hk
   | .defaultStmt body, k1, k2, hk =>
     findInStmt_ctxRel c1 c2 lbl env blks body hk
-  | .nop, _, _, _ | .expr _, _, _, _ | .decl _, _, _, _ | .decls _, _, _, _
+  | .nop, _, _, _ | .fallthrough, _, _, _ | .expr _, _, _, _ | .decl _, _, _, _ | .decls _, _, _, _
   | .breakStmt, _, _, _ | .continueStmt, _, _, _ | .returnStmt _, _, _, _
-  | .gotoStmt _, _, _, _ => Or.inl ⟨rfl, rfl⟩
+  | .gotoStmt _, _, _, _ | .asmStmt _ _ _ _, _, _, _ => Or.inl ⟨rfl, rfl⟩
 end
 
 private theorem ContCtxRel.gotoInCont_rel {c1 c2 : ExprCtx} (lbl : String)
@@ -1607,6 +1617,11 @@ private theorem stepDet_ctx_sim {c : CExpr} {body : CStmt} {prog : Prog} {cfg : 
           .running (.stmt s') e' b' m' os k2', ?_, ?_, .stmt hkr⟩
         · unfold stepDet; simp [hg1]
         · unfold stepDet; simp [hg2]
+    | fallthrough =>
+      exact Or.inr <| Or.inl ⟨.running (.stmt .nop) env blks m os k1,
+        .running (.stmt .nop) env blks m os k2, rfl, rfl, .stmt hk⟩
+    | asmStmt _ _ _ _ =>
+      exact Or.inl ⟨rfl, rfl⟩
     | returnStmt val? =>
       cases val? with
       | some e =>

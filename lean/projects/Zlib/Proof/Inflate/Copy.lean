@@ -130,7 +130,8 @@ private theorem decay_eq_unqual_decay : ∀ (ty : CTy), ty.decay = ty.unqual.dec
   | .const_ t => decay_eq_unqual_decay t
   | .typedef _ t => decay_eq_unqual_decay t
   | .void | .int _ | .bitField _ _ _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 private theorem option_eq_none_or_some {α : Type _} (o : Option α) :
     o = none ∨ ∃ a, o = some a := by

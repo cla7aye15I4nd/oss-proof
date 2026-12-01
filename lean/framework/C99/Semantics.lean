@@ -92,6 +92,11 @@ def castVal (m : Mem) (target : CTy) (v : Val) : Option Val :=
     | .fnPtr _ _ _, .fnPtr s => some (.fnPtr s)
     | .fnPtr _ _ _, .int _ bv => if bv.toNat == 0 then some .null else none
     | .vaList, .vaList true => some (.vaList true)
+    -- conversion to `_Bool` (C99 6.3.1.2): 0 if equal to 0, else 1
+    | .bool, .int _ bv => some (.int .u8 (if bv.toNat == 0 then 0 else 1))
+    | .bool, .null => some (.int .u8 0)
+    | .bool, .ptr _ _ => some (.int .u8 1)
+    | .bool, .fnPtr _ => some (.int .u8 1)
     | _, _ => none
 
 def promoteVariadicArg : Val → Val
@@ -224,14 +229,15 @@ def applyBinary (cfg : PointerConfig) (tags : TypeEnv) (m : Mem)
     | _ => none
   else evalIntBinary op v1 v2
 
-/-- Truncation when assigning an integer to a field of the given width. -/
-def bitFieldBits (w : Nat) (iv : Int) : Nat := (iv % 2 ^ w).toNat
+/-- Truncation when assigning an integer to a field of declared type `base` and width `w`. -/
+def bitFieldBits (base : CTy) (w : Nat) (iv : Int) : Nat :=
+  if base.unqual matches .bool then (if iv = 0 then 0 else 1) else (iv % 2 ^ w).toNat
 
 /-- The value of a bit-field of declared type `base` and width `w` holding the bits `raw < 2 ^ w`,
 after the integer promotions: `int` when `int` represents every value of the field, else the
 declared type. A signed field is sign-extended from `w` bits. -/
 def bitFieldVal (base : CTy) (w raw : Nat) : Option Val := do
-  let k ← base.intKind?
+  let k ← if base.unqual matches .bool then some IntKind.u8 else base.intKind?
   guard (0 < w ∧ w ≤ k.bits)
   let v : Int := if k.signed && 2 ^ (w - 1) ≤ raw then (raw : Int) - 2 ^ w else raw
   return ofIntCast (if k.bits ≤ 32 ∧ (w < 32 ∨ k.signed) then .i32 else k) v
@@ -259,8 +265,12 @@ def readVal (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) : 
     let bs ← m.readBytes b off (sizeofTy tags ut)
     guard (bs.all (· == .byte 1))
     return .vaList true
+  | .bool =>
+    let bv ← Mem.decodeInt .u8 (← m.readBytes b off 1)
+    guard (bv.toNat ≤ 1)
+    return .int .u8 bv
   | .bitField base w sh =>
-    let k ← base.intKind?
+    let k ← if base.unqual matches .bool then some IntKind.u8 else base.intKind?
     guard (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits)
     let raw ← Mem.decodeInt.go 0 0 (← m.readBytes b off ((sh + w + 7) / 8))
     bitFieldVal base w (fieldBits raw w sh)
@@ -269,11 +279,11 @@ def readVal (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) : 
 /-- Compute the replacement bytes from the previous contents of the field's storage. -/
 def encodedBitField (m : Mem) (b : BlockId) (off : Int64) (base : CTy) (w sh : Nat)
     (v : Val) : Option Nat := do
-  let k ← base.intKind?
+  let k ← if base.unqual matches .bool then some IntKind.u8 else base.intKind?
   guard (!base.isConst && decide (sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits))
   let (_, iv) ← valAsInt? v
   let raw ← Mem.decodeInt.go 0 0 (← m.readBytes b off ((sh + w + 7) / 8))
-  return replaceFieldBits raw w sh (bitFieldBits w iv)
+  return replaceFieldBits raw w sh (bitFieldBits base w iv)
 
 def writeVal (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (v : Val) : Option Mem := do
   guard (!ty.isConst)
@@ -302,6 +312,9 @@ def writeVal (m : Mem) (b : BlockId) (off : Int64) (ty : CTy) (v : Val) : Option
     match v with
     | .vaList true => m.writeBytes b off (List.replicate 24 (.byte 1))
     | _ => none
+  | .bool =>
+    let (_, iv) ← valAsInt? v
+    m.writeBytes b off (Mem.encodeInt .u8 (if iv = 0 then 0 else 1))
   | .bitField base w sh =>
     let raw ← encodedBitField m b off base w sh v
     let n := (sh + w + 7) / 8
@@ -323,6 +336,9 @@ def exprType? (tags : TypeEnv) (env : Env) (fnProtos : String → Option FnSig) 
   | .paren e => exprType? tags env fnProtos e
   | .lit _ k _ _ _ => some (.int k)
   | .strLit s => some (.array (.const_ (.int .i8)) (some (s.utf8ByteSize + 1)))
+  | .bytesLit bs => some (.array (.const_ (.int .i8)) (some (bs.length + 1)))
+  | .fltLit t => some (.flt (if t.endsWith "f" || t.endsWith "F" then .f32
+      else if t.endsWith "l" || t.endsWith "L" then .f80 else .f64))
   | .var x =>
     match env.lookup x with
     | some (_, ty) => some ty
@@ -366,6 +382,11 @@ def exprType? (tags : TypeEnv) (env : Env) (fnProtos : String → Option FnSig) 
     let .fnPtr rt _ _ := (← exprType? tags env fnProtos fn).decay.unqual | none
     return rt
   | .vaStart _ _ | .vaEnd _ => some .void
+  | .vaArg _ ty => some ty
+  | .stmtExpr _ | .blockE _ _ | .ifE _ _ _ | .asmE _ _ _ _ => none
+  | .typesCompat _ _ => some (.int .i32)
+  | .compoundLit ty _ => some ty
+  | .offsetOf _ _ => some (.int .u64)
 
 inductive Want where | rval | lval deriving DecidableEq
 
@@ -528,8 +549,8 @@ def writePlace (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64) (ty : CTy)
     if bs.length == sizeofTy tags ty then (m.writeBytes b off bs).map (ExprRes.structVal bs ty, ·) else none
   | .rval v _ => do
     let cv ← match ty.unqual with
-      | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ => castVal m ty v
-      | .bitField base w _ => (valAsInt? v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits w iv)
+      | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ | .bool => castVal m ty v
+      | .bitField base w _ => (valAsInt? v).bind fun (_, iv) => bitFieldVal base w (bitFieldBits base w iv)
       | _ => some v
     return (.rval cv ty, ← writeVal m b off ty cv)
   | .lval _ _ _ => none
@@ -546,6 +567,8 @@ def stepExprPure (prog : Prog) (cfg : PointerConfig) (env : Env) (m : Mem) (mods
       | none => (prog.fnProtos x).map fun (r, ps, v) => (.ret (.rval (.fnPtr x) (.fnPtr r ps v)) fs, m, mods)
   | .eval .rval (.sizeOfTy ty) fs =>
     some (.ret (.rval (.int .u64 (BitVec.ofNat 64 (sizeofTy prog.tags ty))) (.int .u64)) fs, m, mods)
+  | .eval .rval (.offsetOf ty path) fs => (memberPath? prog.tags ty path).map fun (foff, _) =>
+    (.ret (.rval (.int .u64 (BitVec.ofNat 64 foff)) (.int .u64)) fs, m, mods)
   | .eval .rval (.sizeOfExpr e) fs => (exprType? prog.tags env prog.fnProtos e).map fun ty =>
     (.ret (.rval (.int .u64 (BitVec.ofNat 64 (sizeofTy prog.tags ty))) (.int .u64)) fs, m, mods)
   | .eval .rval (.unary op e) fs => some (.eval .rval e (.unaryF op :: fs), m, mods)
@@ -741,6 +764,7 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
       some (.next (.running (.expr (.ret (.rval rv rt) fs) ctx []) re rb (m.freeStack blks) os rest))
   | .running (.stmt s) env blks m os k => match s with
     | .nop => none
+    | .fallthrough => some (.next (.running (.stmt .nop) env blks m os k))
     | .expr e => some (.next (.running (.expr (.eval .rval e []) .discard []) env blks m os k))
     | .decl d => some (.next (.running (.stmt (.decls [d])) env blks m os k))
     | .decls [] => some (.next (.running (.stmt .nop) env blks m os k))
@@ -768,6 +792,7 @@ def stepDet (prog : Prog) (cfg : PointerConfig) : RunState → Option DetStep
     | .breakStmt => (unwindBreak m env blks k).map fun (e', b', m', k') => .next (.running (.stmt .nop) e' b' m' os k')
     | .continueStmt => (unwindContinue m env blks k).map fun (c?, stp?, b, d, e', b', m', k') =>
       .next (loopNext c? stp? b d e' b' m' os k')
+    | .asmStmt _ _ _ _ => none
     | .gotoStmt lbl => (gotoInCont lbl m env blks k).map fun (s', e', b', m', k') =>
       .next (.running (.stmt s') e' b' m' os k')
     | .returnStmt none =>
@@ -894,10 +919,17 @@ def stdLibcProtos : List (String × FnSig) :=
     ("snprintf", (.int .i32, [sp, .int .u64, csp], true)),
     ("vsnprintf", (.int .i32, [sp, .int .u64, csp, .vaList], false)) ]
 
+/-- Objects a translation unit defines; uninitialised declarations are tentative (C17 6.9.2). -/
+def tuOwnGlobals (items : List TopItem) : List (Linkage × VarDecl) :=
+  let gs := items.filterMap fun | .globalDecl l d => if l.isExternDecl then none else some (l, d) | _ => none
+  gs.zipIdx.filterMap fun ((l, d), i) =>
+    if d.init?.isNone && gs.zipIdx.any (fun ((_, d'), j) => d'.name == d.name && (d'.init?.isSome || j < i))
+    then none else some (l, d)
+
 def progOfTUs (tus : List TU) : Prog :=
   let items := tus.flatMap (·.items)
   let tags := collectTagEnv items
-  let globals := items.filterMap fun | .globalDecl l d => if l == .extern_ then none else some (l, d) | _ => none
+  let globals := tus.flatMap (tuOwnGlobals ·.items)
   let fnDefs := items.filterMap fun | .fnDef f => some (f.name, f) | _ => none
   let protos := items.filterMap (fun
     | .fnDef f => some (f.name, (f.retTy, f.params.map (·.ty), f.variadic))
@@ -907,6 +939,7 @@ def progOfTUs (tus : List TU) : Prog :=
 def resolveDeclTy (ty : CTy) (init? : Option InitVal) : CTy :=
   match ty, init? with
   | .array el none, some (.expr (.strLit s)) => .array el (some (s.utf8ByteSize + 1))
+  | .array el none, some (.expr (.bytesLit bs)) => .array el (some (bs.length + 1))
   | .array el none, some (.list xs) => .array el (some xs.length)
   | .array el none, some (.intSeq _ vals) => .array el (some (vals.size / max 1 el.flatElemCount))
   | .const_ t, _ => .const_ (resolveDeclTy t init?)
@@ -934,6 +967,8 @@ def evalConstExpr (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
       | none => (prog.fnProtos x).map fun (r, ps, v) => (.fnPtr x, .fnPtr r ps v, m, ns)
   | .addrOf (.var x) => (env.lookup x).map fun (b, ty) => (.ptr b 0, .ptr ty, m, ns)
   | .sizeOfTy ty => some (.int .u64 (BitVec.ofNat 64 (sizeofTy prog.tags ty)), .int .u64, m, ns)
+  | .offsetOf ty path => (memberPath? prog.tags ty path).map fun (foff, _) =>
+    (.int .u64 (BitVec.ofNat 64 foff), .int .u64, m, ns)
   | .cast ty e => do let (v, _, m', ns') ← evalConstExpr prog env m strBase ns e; return (← castVal m' ty v, ty, m', ns')
   | .unary op e => do let (v, _, m', ns') ← evalConstExpr prog env m strBase ns e; let (rv, rt) ← evalUnary op v; return (rv, rt, m', ns')
   | .binary op l r => do
@@ -984,17 +1019,18 @@ def writeInitVal (prog : Prog) (env : Env) (m : Mem) (strBase : Nat → UInt64)
   | .expr (.strLit s), .array _ _ =>
     let bs := (List.range s.utf8ByteSize).map (fun i => MemByte.byte ((s.toUTF8[i]?).getD 0)) ++ [.byte 0]
     (m.writeBytes b off bs).map (·, ns)
+  | .expr (.bytesLit bs), .array _ _ => (m.writeBytes b off (bs.map .byte ++ [.byte 0])).map (·, ns)
   | .expr e, _ => do
     let (v, _, m1, ns1) ← evalConstExpr prog env m strBase ns e
     (writeVal m1 b off ty.stripConst v).map (·, ns1)
   | .list xs, .array el _ => writeInitList prog env m strBase b off el 0 xs ns
   | .list xs, .anonStruct flds => writeInitFields prog env m strBase b off.toInt.toNat 0 flds xs ns
   | .list xs, .structTy tag => match prog.tags.lookup tag with
-    | some (.structDef flds) => writeInitFields prog env m strBase b off.toInt.toNat 0 flds xs ns | _ => none
+    | some (.structDef flds _) => writeInitFields prog env m strBase b off.toInt.toNat 0 flds xs ns | _ => none
   | .list (x :: _), .anonUnion ((_, fty) :: _) => writeInitVal prog env m strBase b off fty x ns
   | .list [], .anonUnion _ => some (m, ns)
   | .list (x :: _), .unionTy tag => match prog.tags.lookup tag with
-    | some (.unionDef ((_, fty) :: _)) => writeInitVal prog env m strBase b off fty x ns | _ => none
+    | some (.unionDef ((_, fty) :: _) _) => writeInitVal prog env m strBase b off fty x ns | _ => none
   | .list [], .unionTy _ => some (m, ns)
   | .intSeq _ vals, .array _ _ =>
     match ty.arrayLeafIntKind? with

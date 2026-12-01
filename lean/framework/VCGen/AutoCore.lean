@@ -104,6 +104,8 @@ def annotateCStmtAux (cfg : AnnConfig) (li ji : Nat) : CStmt → AnnStmt × Nat 
   | .breakStmt => (.breakStmt, li, ji)
   | .continueStmt => (.continueStmt, li, ji)
   | .returnStmt val? => (.returnStmt val?, li, ji)
+  | .fallthrough => (.fallthrough, li, ji)
+  | .asmStmt t os is cl => (.asmStmt t os is cl, li, ji)
 
 def annotateCStmtListAux (cfg : AnnConfig) (li ji : Nat) : List CStmt → List AnnStmt × Nat × Nat
   | [] => ([], li, ji)
@@ -125,7 +127,7 @@ private theorem erase_annotateCStmt_aux (cfg : AnnConfig) :
   | .inl s => by
     intro li ji
     cases s with
-    | nop | expr _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ => rfl
+    | nop | expr _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ | fallthrough | asmStmt _ _ _ _ => rfl
     | decl d =>
       simp only [annotateCStmtAux]
       split <;> rfl
@@ -645,6 +647,9 @@ private theorem vcExpr_mono_rval_case (prog : Prog) (cfg : PointerConfig) (contr
         cases hw : s.mem.writeBytes p.1 0 (List.replicate (sizeofTy prog.tags .vaList) .undef) with
         | none => simp [hw] at h
         | some m' => simp only [hw] at h ⊢; exact hk _ _ _ _ _ h.2.2
+  | bytesLit _ | fltLit _ | vaArg _ _ | stmtExpr _ | blockE _ _ | ifE _ _ _
+  | asmE _ _ _ _ | typesCompat _ _ | compoundLit _ _ | offsetOf _ _ =>
+    simp only [vcExprR] at h
 
 private theorem vcExpr_mono_discard_case (prog : Prog) (cfg : PointerConfig) (contracts : ContractEnv)
     (baseEnv : Env) (e : CExpr)
@@ -916,7 +921,7 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
             | some fl => simp only [hfl] at h1 ⊢; exact hk _ _ _ _ _ _ h1
           | _ => exact h1
         | _ => simp [hu] at h1
-      | _ => unfold vcExprL at h ⊢; exact h
+      | _ => simp only [vcExprL] at h
     | rval e =>
       exact vcExpr_mono_rval_case prog cfg contracts baseEnv e
         (fun e' hlt => ih' (.lval e') (by simp only [ExprMonoWork.measure]; omega))
@@ -1002,8 +1007,8 @@ private theorem vcExpr_mono_aux (prog : Prog) (cfg : PointerConfig) (contracts :
           refine ih' (.lval lhs) (by simp [ExprMonoWork.measure]; try omega) s mv mh _ _ (fun b off lty s1 mv1 mh1 h1 => ?_) h
           exact ih' (.agg rhs) (by simp [ExprMonoWork.measure]; try omega) s1 mv1 mh1 _ _
             (fun bs _ s2 mv2 mh2 h2 => vcWriteAggPlace_mono hk h2) h1
-        | _ => exact h
-      | _ => unfold vcExprAgg at h ⊢; exact h
+        | _ => simp at h
+      | _ => simp only [vcExprAgg] at h
     | discard e =>
       exact vcExpr_mono_discard_case prog cfg contracts baseEnv e
         (fun e' hlt => ih' (.lval e') (by simp only [ExprMonoWork.measure]; omega))
@@ -1082,7 +1087,7 @@ private theorem vcDeclList_mono {prog : Prog} {cfg : PointerConfig} {contracts :
               cases hw : Sem.writeVal (allocAt s1.mem bid hle' _ _ .rw .stack base (fun _ => .undef) hsz hal hba) bid 0 d.ty.stripConst cv with
               | none => simp [hw] at hc
               | some m' => simp only [hw] at hc ⊢; exact vcDeclList_mono hle rest _ hc
-          | list _ | intSeq _ _ => simp [hi] at h
+          | list _ | intSeq _ _ | field _ _ => simp [hi] at h
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
         cases hi : d.init? with
@@ -1095,7 +1100,7 @@ private theorem vcDeclList_mono {prog : Prog} {cfg : PointerConfig} {contracts :
             simp only [hi] at h ⊢
             exact vcExprR_mono (fun rv _ s1 _ _ h1 => vcCast_mono h1 (fun cv _ h2 =>
               ⟨h2.1, h2.2.1, h2.2.2.1, h2.2.2.2.1, vcBindVal_mono (fun v0 => vcDeclList_mono hle rest _) h2.2.2.2.2⟩)) h
-          | list _ | intSeq _ _ => simp [hi] at h
+          | list _ | intSeq _ _ | field _ _ => simp [hi] at h
 
 private noncomputable def stmtMonoMeasure : AnnStmt ⊕ List AnnStmt ⊕ List AnnStmt.GotoFrame → Nat
   | .inl stmt => sizeOf stmt
@@ -1296,6 +1301,8 @@ private theorem vcStmt_mono_aux (strict : Bool) (prog : Prog) (cfg : PointerConf
       | gotoStmt lbl => rw [vcStmtGen_gotoStmt_mk] at h ⊢; exact hle.2.2.2.2 lbl s h
       | breakStmt => rw [vcStmtGen_breakStmt_mk] at h ⊢; exact hle.2.1 s h
       | continueStmt => rw [vcStmtGen_continueStmt_mk] at h ⊢; exact hle.2.2.1 s h
+      | fallthrough => unfold vcStmtGen at h ⊢; exact hle.1 s h
+      | asmStmt _ _ _ _ => unfold vcStmtGen at h; cases h
       | returnStmt val? =>
         cases val? with
         | none => rw [vcStmtGen_returnStmt_none_mk] at h ⊢; exact ⟨h.1, hle.2.2.2.1 _ _ _ h.2⟩
@@ -1442,7 +1449,7 @@ private theorem findGotoAnn_none_of_hasLabel_false (lbl : String) :
       exact findGotoAnn_none_of_hasLabel_false lbl (.inl body) h
     | nop | expr _ | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
     | whileLoop _ _ _ _ | doWhileLoop _ _ _ _ | doWhileGotos _ _ _ _ _
-    | forLoop _ _ _ _ _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ => rfl
+    | forLoop _ _ _ _ _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ | fallthrough | asmStmt _ _ _ _ => rfl
   | .inr ss => by
     intro h
     cases ss with

@@ -1194,7 +1194,12 @@ theorem readVal_eq_of_memMutRange_disjoint_ib {tags : TypeEnv} {m m' : Mem}
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     have hsz24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
     simp only [hsz24, bind, Option.bind]; rw [hrb 24 hsz]
-  | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ => rfl
+  | bool =>
+    have hsz : 1 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+    simp only [bind, Option.bind]; rw [hrb 1 hsz]
+  | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 theorem IbCore.readNat_mode {ctx : IbCtx} {strict : Bool}
     {rv : IbRegs} {sf : IbFields} {sv : IbStkVals} {s : SymState}

@@ -65,7 +65,7 @@ def tuProtoEntries (tu : TU) : List (String × FnSig) :=
     | _ => none
 
 def tuGlobals (tu : TU) : List (Linkage × VarDecl) :=
-  tu.items.filterMap fun | .globalDecl l d => if l == .extern_ then none else some (l, d) | _ => none
+  tuOwnGlobals tu.items
 
 def tuFnNames (tu : TU) : List String :=
   tu.items.filterMap fun | .fnDef f => some f.name | _ => none
@@ -93,9 +93,7 @@ theorem filterMap_flatMap {α β γ : Type} (f : α → List β) (g : β → Opt
   | cons _ _ ih => simp only [List.flatMap_cons, List.filterMap_append, ih]
 
 theorem progOfTUs_globals (tus : List TU) :
-    (progOfTUs tus).globals = tus.flatMap tuGlobals := by
-  unfold progOfTUs tuGlobals
-  exact filterMap_flatMap _ _ tus
+    (progOfTUs tus).globals = tus.flatMap tuGlobals := rfl
 
 theorem progOfTUs_fns (tus : List TU) (sym : String) :
     (progOfTUs tus).fns sym = (tus.flatMap tuFnEntries).lookup sym := by
@@ -1212,9 +1210,19 @@ theorem evalConstExpr_preserves {prog : Prog} {env : Env} {strBase : Nat → UIn
           have hp1 := evalConstExpr_preserves l h1
           have hp2 := (evalConstExpr_preserves r h2).mono hp1.1
           exact hp1.trans hp2
+  | offsetOf ty path =>
+    simp only [evalConstExpr] at h
+    cases hm : memberPath? prog.tags ty path with
+    | none => simp [hm] at h
+    | some p =>
+      simp only [hm, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, _, rfl, _⟩ := h
+      exact MemPreservedBelow.refl _ _
   | sizeOfExpr _ | logAnd _ _ | logOr _ _ | cond _ _ _ | comma _ _ | deref _
   | index _ _ | member _ _ | arrow _ _ | assign _ _ _ | incDec _ _ | call _ _
-  | vaStart _ _ | vaEnd _ => simp [evalConstExpr] at h
+  | vaStart _ _ | vaEnd _ | bytesLit _ | fltLit _ | vaArg _ _ | stmtExpr _
+  | blockE _ _ | ifE _ _ _ | asmE _ _ _ _ | typesCompat _ _ | compoundLit _ _ =>
+    simp [evalConstExpr] at h
 termination_by sizeOf e
 
 private theorem writeVal_preservedBelow {lim b : BlockId} {off : Int64} {ty : CTy} {v : Val}
@@ -1308,6 +1316,16 @@ theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt
         rw [hwb] at h
         cases h
         exact writeBytes_preservedBelow hb hwb
+    | bytesLit bs =>
+      unfold writeInitVal at h
+      cases hty : ty.unqual <;> rw [hty] at h <;> dsimp only [bind, Option.bind] at h
+      all_goals try (simp only [evalConstExpr] at h; cases h)
+      cases hwb : m.writeBytes b off (bs.map .byte ++ [.byte 0]) with
+      | none => rw [hwb] at h; cases h
+      | some m1 =>
+        rw [hwb] at h
+        cases h
+        exact writeBytes_preservedBelow hb hwb
     | _ =>
       unfold writeInitVal at h
       dsimp only [bind, Option.bind] at h
@@ -1335,10 +1353,10 @@ theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt
       | none => simp [hlu] at h
       | some defn =>
         cases defn with
-        | structDef flds =>
+        | structDef flds _ =>
           simp [hlu] at h
           exact writeInitFields_preserves hb hm h
-        | unionDef _ | enumDef _ _ => simp [hlu] at h
+        | unionDef _ _ | enumDef _ _ => simp [hlu] at h
     · rename_i tag
       cases xs with
       | nil =>
@@ -1350,13 +1368,13 @@ theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt
         | none => simp [hlu] at h
         | some defn =>
           cases defn with
-          | unionDef flds =>
+          | unionDef flds _ =>
             cases flds with
             | nil => simp [hlu] at h
             | cons f _ =>
               simp only [hlu] at h
               exact writeInitVal_preserves hb hm h
-          | structDef _ | enumDef _ _ => simp [hlu] at h
+          | structDef _ _ | enumDef _ _ => simp [hlu] at h
     · exact writeInitFields_preserves hb hm h
     · rename_i flds
       cases xs with
@@ -1373,6 +1391,13 @@ theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt
     · cases h
     · cases h
     · cases h
+    · cases h
+    · cases h
+    · cases h
+    · cases h
+    · cases h
+    · cases h
+  | field _ _ => simp [writeInitVal] at h
   | intSeq rad vals =>
     unfold writeInitVal at h
     cases hty : ty.unqual <;> rw [hty] at h <;> dsimp only at h
@@ -2157,7 +2182,7 @@ private theorem collectFnStatics_eq_nil_of_noStatics (s : CStmt) (h : noStaticsS
   | caseStmt _ b | defaultStmt b | labelStmt _ b =>
     unfold noStaticsStmt at h; unfold collectFnStatics
     exact collectFnStatics_eq_nil_of_noStatics b h
-  | nop | expr _ | returnStmt _ | breakStmt | continueStmt | gotoStmt _ =>
+  | nop | expr _ | returnStmt _ | breakStmt | continueStmt | gotoStmt _ | fallthrough | asmStmt _ _ _ _ =>
     simp [collectFnStatics]
 
 private theorem collectFnStatics_list_eq_nil (ss : List CStmt) (h : noStaticsList ss = true) :

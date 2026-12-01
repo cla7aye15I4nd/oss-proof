@@ -492,7 +492,8 @@ private theorem unqual_not_qual :
   | .const_ t => unqual_not_qual t
   | .typedef _ t => unqual_not_qual t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _ | .anonStruct _
-  | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ =>
+  | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
     ⟨(fun _ h => by cases h), (fun _ _ h => by cases h)⟩
 
 private theorem castVal_idem_anyMem {m m' : Mem} {rt : CTy} {v cv : Val}
@@ -586,6 +587,17 @@ private theorem castVal_idem_anyMem {m m' : Mem} {rt : CTy} {v cv : Val}
       cases valid
       · cases h
       · cases h; rfl
+    | _ => cases h
+  | bool =>
+    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at h
+    unfold Sem.castVal
+    simp only [hu, CTy.isVoid, CTy.intKind?, CTy.unqual, Bool.false_eq_true, ↓reduceIte]
+    cases v with
+    | «int» _ bv =>
+      by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl
+    | null => cases h; rfl
+    | ptr _ _ => cases h; rfl
+    | fnPtr _ => cases h; rfl
     | _ => cases h
   | const_ _ => exact False.elim ((unqual_not_qual rt).1 _ hu)
   | typedef _ _ => exact False.elim ((unqual_not_qual rt).2 _ _ hu)
@@ -860,7 +872,7 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
           | some iv =>
             cases iv with
             | expr _ => exact ⟨_, rfl, RunStateLift.inside hk⟩
-            | list _ | intSeq _ _ => rfl
+            | list _ | intSeq _ _ | field _ _ => rfl
     | block ss =>
       cases ss with
       | nil => exact ⟨_, rfl, RunStateLift.inside hk⟩
@@ -911,6 +923,8 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
         ⟨hn1, hn2⟩ | ⟨s', e', b', m', k1', k2', hkl, hg1, hg2⟩
       · rw [hn1, hn2]; rfl
       · rw [hg1, hg2]; exact ⟨_, rfl, RunStateLift.inside hkl⟩
+    | fallthrough => exact ⟨_, rfl, RunStateLift.inside hk⟩
+    | asmStmt _ _ _ _ => rfl
 
 private theorem stepDet_ret_stop_void (prog : Prog) (cfg : PointerConfig)
     (env : Env) (rty rt : CTy) (m : Mem) (os : OSState) (hv : rt.isVoid = true) :
@@ -2258,12 +2272,17 @@ private theorem readVal_nonarray_some_blk {tags : TypeEnv} {m : Mem} {b : BlockI
     | «int» _ | enumTy _ _ =>
       simp [hu, CTy.intKind?, CTy.unqual, hb] at hr
     | ptr _ | fnPtr _ _ _ => simp [hu, hb] at hr
+    | bool => simp [hu, Mem.readBytes, hb] at hr
     | bitField base w sh =>
-      cases hk : base.intKind? with
-      | none => simp [hu, hk] at hr
-      | some k =>
-        by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits <;>
-          simp [hu, hk, valid, guard, Mem.readBytes, hb] at hr
+      rw [hu] at hr; dsimp only at hr
+      split at hr
+      · by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ IntKind.u8.bits <;>
+          simp [valid, guard, Mem.readBytes, hb] at hr
+      · cases hk : base.intKind? with
+        | none => simp [hk] at hr
+        | some k =>
+          by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits <;>
+            simp [hk, valid, guard, Mem.readBytes, hb] at hr
     | vaList => simp [hu, Mem.readBytes, hb] at hr
     | const_ _ => exact False.elim ((unqual_not_qual ty).1 _ hu)
     | typedef _ _ => exact False.elim ((unqual_not_qual ty).2 _ _ hu)

@@ -174,7 +174,8 @@ abbrev Field.uninit (tags : TypeEnv) (m : Mem) (b : BlockId) (off : Int64)
   | .const_ t => cty_unqual_idem t
   | .typedef _ t => cty_unqual_idem t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .enumTy _ _ | .anonStruct _ | .anonUnion _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .enumTy _ _ | .anonStruct _ | .anonUnion _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem intKind?_unqual_cases {ty : CTy} {ik : IntKind} (h : ty.intKind? = some ik) :
     ty.unqual = .int ik ∨ ∃ tag isU, ty.unqual = .enumTy tag isU ∧ (if isU then IntKind.u32 else .i32) = ik := by
@@ -860,7 +861,7 @@ theorem writePlace_writeBytes_len {tags : TypeEnv} {m m' : Mem} {b : BlockId} {o
          | none => simp [hvi] at h
          | some p =>
            simp only [hvi] at h
-           cases hc : bitFieldVal base w (bitFieldBits w p.snd) with
+           cases hc : bitFieldVal base w (bitFieldBits base w p.snd) with
            | none => simp [hc] at h
            | some cv =>
              simp only [hc] at h
@@ -1331,6 +1332,9 @@ private theorem readVal_writeBytes_disjoint_known_block (tags : TypeEnv) {m m' :
     have hrb := hsz_eq 8 hlen
     have hal : Mem.isAligned blk' off 8 = Mem.isAligned blk off 8 := rfl
     simp only [hb, hblk'_eq, hal, hrb, bind, Option.bind]
+  | bool =>
+    have he := hsz_eq 1 (by rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux])
+    simp only [he, bind, Option.bind]
   | bitField base w sh =>
     have he := hsz_eq ((sh + w + 7) / 8) (by rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux])
     simp only [he]
@@ -1726,6 +1730,12 @@ private theorem scalarSizeAlign_le_max1 (tags : TypeEnv) (ty : CTy) :
   · rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux]
   · exact Nat.le_max_left _ _
   · exact Nat.le_max_left _ _
+  · exact Nat.le_max_left _ _
+  · exact Nat.le_max_left _ _
+  · exact Nat.le_max_left _ _
+  · exact Nat.le_max_left _ _
+  · exact Nat.le_max_left _ _
+  · exact Nat.le_max_left _ _
 
 private theorem scalarSizeAlign_dvd_max1 (tags : TypeEnv) (ty : CTy) :
     (scalarSizeAlign ty).2 ∣ max 1 (alignofTy tags ty) := by
@@ -1743,6 +1753,12 @@ private theorem scalarSizeAlign_dvd_max1 (tags : TypeEnv) (ty : CTy) :
   · rw [← alignofTy_unqual, hu]; simp [alignofTy, alignofAux, IntKind.align, IntKind.bytes]; cases ‹Bool› <;> decide
   · rw [← alignofTy_unqual, hu]; simp [alignofTy, alignofAux]
   · rw [← alignofTy_unqual, hu]; simp [alignofTy, alignofAux]
+  · exact Nat.one_dvd _
+  · exact Nat.one_dvd _
+  · exact Nat.one_dvd _
+  · exact Nat.one_dvd _
+  · exact Nat.one_dvd _
+  · exact Nat.one_dvd _
   · exact Nat.one_dvd _
   · exact Nat.one_dvd _
 
@@ -2409,6 +2425,12 @@ private theorem readPlace_of_slot {tags : TypeEnv} {env : Env} {m : Mem} {mods :
     · simp only [hnc, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
     · cases hrd
     · simp only [hnc, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
+    · simp only [hnc, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
+    · cases hrd
+    · cases hrd
+    · cases hrd
+    · cases hrd
+    · cases hrd
   · exact False.elim (hnu hundef)
 
 theorem wp_var_slot {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
@@ -2951,6 +2973,12 @@ private theorem readPlace_of_field {tags : TypeEnv} {m : Mem} {mods : ModSet}
     · simp only [hncf, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
     · cases hrd
     · simp only [hncf, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
+    · simp only [hncf, Bool.not_false, guard_true, hrd', bind, Option.bind, Option.map]
+    · cases hrd
+    · cases hrd
+    · cases hrd
+    · cases hrd
+    · cases hrd
   · exact False.elim (hnu hundef)
 
 theorem wp_arrow_field {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}

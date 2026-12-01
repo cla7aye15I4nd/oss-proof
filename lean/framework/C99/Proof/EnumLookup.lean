@@ -35,8 +35,8 @@ theorem enumConst_eq_fast (tags : TypeEnv) (name : String) :
   | cons hd tl ih =>
     rcases hd with ⟨_, defn⟩
     cases defn with
-    | structDef _ => unfold Sem.enumConst? enumConstFast; exact ih
-    | unionDef _ => unfold Sem.enumConst? enumConstFast; exact ih
+    | structDef _ _ => unfold Sem.enumConst? enumConstFast; exact ih
+    | unionDef _ _ => unfold Sem.enumConst? enumConstFast; exact ih
     | enumDef items _ =>
       unfold Sem.enumConst? enumConstFast
       have hscan : ∀ (nextVal : Int) (xs : List (String × Option Int)),

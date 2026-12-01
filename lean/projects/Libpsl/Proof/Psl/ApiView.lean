@@ -24,6 +24,7 @@ private theorem resolveDeclTy_preserves_readOnly (ty : CTy) (iv? : Option InitVa
               | expr e => cases e <;> simp [resolveDeclTy, CTy.isReadOnly]
               | list xs => simp [resolveDeclTy, CTy.isReadOnly]
               | intSeq radix vals => simp [resolveDeclTy, CTy.isReadOnly]
+              | field _ _ => simp [resolveDeclTy, CTy.isReadOnly]
   | _ => cases iv? <;> simp [resolveDeclTy, CTy.isReadOnly]
 
 /-- The linked global list contains no second `builtin_psl` declaration. -/

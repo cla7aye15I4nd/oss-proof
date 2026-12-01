@@ -1196,7 +1196,11 @@ theorem readVal_eq_of_osLocalEffect_ranges {tags : TypeEnv} {m m' : Mem}
       have hsz : 24 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
       have hsz24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
       simp only [hsz24, bind, Option.bind]; rw [hrb 24 hsz]
-    | array _ _ | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ => rfl
+    | bool =>
+      have hsz : 1 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+      simp only [bind, Option.bind]; rw [hrb 1 hsz]
+    | array _ _ | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+    | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
   · have hbeq := heff.2.2.2.2.1 b (by simp [hb]) htb id hnf hne_err hse
     unfold Sem.readVal Mem.readBytes; simp only [hbeq]
 

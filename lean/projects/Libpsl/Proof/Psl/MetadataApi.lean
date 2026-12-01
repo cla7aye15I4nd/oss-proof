@@ -480,8 +480,12 @@ private theorem fileTime_write_readback {prog : Prog} {env : Env} {m m' : Mem}
       fileTimeTy.unqual = .array elem len → CExpr.lit 1784989194 ≠ .strLit s := by
     intro s elem len hty
     simp [fileTimeTy, CTy.unqual] at hty
-  rw [writeInitVal.eq_2 prog env m strBase b 0 fileTimeTy ns
-    (.lit 1784989194) hnot] at hwrite
+  have hnot2 : ∀ (bs : List UInt8) (elem : CTy) (len : Option Nat),
+      fileTimeTy.unqual = .array elem len → CExpr.lit 1784989194 ≠ .bytesLit bs := by
+    intro bs elem len hty
+    simp [fileTimeTy, CTy.unqual] at hty
+  rw [writeInitVal.eq_3 prog env m strBase b 0 fileTimeTy ns
+    (.lit 1784989194) hnot hnot2] at hwrite
   simp only [evalConstExpr, bind, Option.bind] at hwrite
   simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
   rcases hwrite with ⟨mw, hwr, rfl, rfl⟩

@@ -1099,14 +1099,15 @@ private theorem castVal_idem_local {m1 m2 : Mem} {ty : CTy} {v cv : Val}
       cases hu : ty.unqual <;> simp only [hu] at h ⊢
       all_goals
         cases v with
-        | int _ _ => simp at h <;> rcases h with ⟨_, rfl⟩ <;> rfl
+        | int _ bv => by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl
         | vaList b => cases b <;> simp at h <;> subst h <;> rfl
         | void | undef | null | ptr _ _ | fnPtr _ => simp at h <;> subst h <;> rfl
 
 private theorem unqual_idem_local : ∀ t : CTy, t.unqual.unqual = t.unqual
   | .const_ t | .typedef _ t => unqual_idem_local t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 private theorem castVal_undef_none_local {m : Mem} {ty : CTy} (hnot : ty.isVoid = false) :
     Sem.castVal m ty .undef = none := by
@@ -1331,7 +1332,7 @@ private theorem findInStmt_lift {env : Env} {blks : List BlockId} {rt : CTy} {fn
   | .defaultStmt body => by
     rw [findInStmt_default, findInStmt_default]
     exact findInStmt_lift lbl e b hk body
-  | .nop | .expr _ | .decl _ | .decls _ | .breakStmt | .continueStmt | .gotoStmt _ | .returnStmt _ =>
+  | .nop | .fallthrough | .expr _ | .decl _ | .decls _ | .breakStmt | .continueStmt | .gotoStmt _ | .returnStmt _ | .asmStmt _ _ _ _ =>
     Or.inl ⟨rfl, rfl⟩
 end
 
@@ -1794,7 +1795,7 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
           | some iv =>
             cases iv with
             | expr _ => exact ⟨_, rfl, RunStateLift.inside hk⟩
-            | list _ | intSeq _ _ => trivial
+            | list _ | intSeq _ _ | field _ _ => trivial
     | block ss =>
       cases ss with
       | nil => exact ⟨_, rfl, RunStateLift.inside hk⟩
@@ -1841,6 +1842,8 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
         ⟨hn1, hn2⟩ | ⟨s', e', b', m', k1', k2', hkl, hg1, hg2⟩
       · rw [hn1, hn2]; trivial
       · rw [hg1, hg2]; exact ⟨_, rfl, RunStateLift.inside hkl⟩
+    | fallthrough => exact ⟨_, rfl, RunStateLift.inside hk⟩
+    | asmStmt _ _ _ _ => trivial
 
 private theorem stepDet_ret_stop_void_local (prog : Prog) (cfg : PointerConfig)
     (env : Env) (rty rt : CTy) (m : Mem) (os : OSState) (hv : rt.isVoid = true) :

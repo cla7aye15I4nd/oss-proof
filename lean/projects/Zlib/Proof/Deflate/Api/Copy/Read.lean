@@ -92,6 +92,10 @@ theorem readVal_cross_block {tags : TypeEnv} {m1 m2 : Mem} {b1 b2 : BlockId}
     rw [hu] at e
     dsimp only
     rw [hrb _ (by omega)]
+  | bool =>
+    have hle : 1 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+    simp only [bind, Option.bind]; rw [hrb 1 hle]
   | _ => rfl
 
 /-- `internal_state` field reads at the copy equal those at the original (non-array fields). -/

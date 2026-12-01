@@ -999,7 +999,8 @@ private theorem decay_unqual_of_ptr_bridge {pty sty : CTy} (h : pty.unqual = .pt
   | .typedef _ t => exact decay_unqual_of_ptr_bridge (pty := t) h
   | .ptr _ => simpa [CTy.decay, CTy.unqual] using h
   | .void | .int _ | .array _ _ | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _
-  | .enumTy _ _ | .fnPtr _ _ _ | .vaList => simp [CTy.unqual] at h
+  | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => simp [CTy.unqual] at h
 termination_by sizeOf pty
 
 /-- Step `p->fld` directly from `readField? prog.tags s.mem (.ptr b off) stTag fld = some v`

@@ -8,7 +8,7 @@ open C99 Machine C99.Sem C99.Proof
 
 private theorem psl_builtin_global_name :
     "builtin_psl" ∈ (progOfTUs Libpsl.allFiles).globals.map (fun item => item.2.name) := by
-  simp [Libpsl.allFiles, Libpsl.lookupFiles, progOfTUs, Libpsl.Psl.pslTU, Libpsl.Psl.pslTU_global_builtin_psl]
+  decide
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0

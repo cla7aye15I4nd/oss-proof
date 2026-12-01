@@ -748,19 +748,22 @@ theorem isPtr_eq_unqual : ∀ t : CTy, t.isPtr = t.unqual.isPtr
   | .const_ t => isPtr_eq_unqual t
   | .typedef _ t => isPtr_eq_unqual t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _ | .enumTy _ _
-  | .fnPtr _ _ _ | .vaList | .anonStruct _ | .anonUnion _ | .bitField _ _ _ => rfl
+  | .fnPtr _ _ _ | .vaList | .anonStruct _ | .anonUnion _ | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem isFnCTy_eq_unqual : ∀ t : CTy, isFnCTy t = isFnCTy t.unqual
   | .const_ t => isFnCTy_eq_unqual t
   | .typedef _ t => isFnCTy_eq_unqual t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _ | .enumTy _ _
-  | .fnPtr _ _ _ | .vaList | .anonStruct _ | .anonUnion _ | .bitField _ _ _ => rfl
+  | .fnPtr _ _ _ | .vaList | .anonStruct _ | .anonUnion _ | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem intKind?_eq_unqual : ∀ t : CTy, t.intKind? = t.unqual.intKind?
   | .const_ t => intKind?_eq_unqual t
   | .typedef _ t => intKind?_eq_unqual t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _ | .enumTy _ _
-  | .fnPtr _ _ _ | .vaList | .anonStruct _ | .anonUnion _ | .bitField _ _ _ => rfl
+  | .fnPtr _ _ _ | .vaList | .anonStruct _ | .anonUnion _ | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem isPtr_of_unqual_ptr {t el : CTy} (h : t.unqual = .ptr el) : t.isPtr = true := by
   rw [isPtr_eq_unqual, h]; rfl

@@ -80,8 +80,19 @@ partial def emitDecl (name : String) (ty : CTy) : String :=
 partial def emitDeclarator (inner : String) (isPtrInner : Bool) (ty : CTy) : String :=
   let sp (s : String) := if s == "" then "" else " " ++ s
   match ty with
-  | .bitField base _ _ => emitDeclarator inner isPtrInner base
   | .void => "void" ++ sp inner
+  | .typedef "volatile" (.ptr to) =>
+    emitDeclarator (if inner == "" then "volatile" else "volatile " ++ inner) isPtrInner (.ptr to)
+  | .typedef "volatile" t => "volatile " ++ emitDeclarator inner isPtrInner t
+  | .typedef "restrict" t => emitDeclarator (if inner == "" then "restrict" else "restrict " ++ inner) isPtrInner t
+  | .typedef "__c_fn_type" t => (emitDeclarator "\x01" false t).replace "(*\x01)" inner
+  | .bitField base _ _ => emitDeclarator inner isPtrInner base
+  | .bool => "_Bool" ++ sp inner
+  | .flt k => (match k with | .f32 => "float" | .f64 => "double" | .f80 => "long double") ++ sp inner
+  | .aligned n t => s!"__attribute__((aligned({n}))) " ++ emitDeclarator inner isPtrInner t
+  | .atomic t => s!"_Atomic({emitDeclarator "" false t})" ++ sp inner
+  | .int128 s => (if s then "__int128" else "unsigned __int128") ++ sp inner
+  | .vector t n => s!"__attribute__((vector_size({n}))) " ++ emitDeclarator inner isPtrInner t
   | .int k => k.render ++ sp inner
   | .typedef n _ => n ++ sp inner
   | .structTy tag => s!"struct {tag}" ++ sp inner
@@ -110,7 +121,7 @@ partial def emitDeclarator (inner : String) (isPtrInner : Bool) (ty : CTy) : Str
     emitDeclarator (base ++ suf) false el
   | .fnPtr ret params variadic =>
     let pstr :=
-      if params.isEmpty then (if variadic then "..." else "void")
+      if params.isEmpty then (if variadic then "" else "void")
       else String.intercalate ", " (params.map (emitDecl "")) ++ (if variadic then ", ..." else "")
     let mid := s!"(*{inner})({pstr})"
     emitDeclarator mid false ret
@@ -141,44 +152,6 @@ def exprPrec : CExpr → Nat
   | .cast _ _ | .unary _ _ | .deref _ | .addrOf _ | .sizeOfTy _ | .sizeOfExpr _ => 14
   | .incDec .preInc _ | .incDec .preDec _ => 14
   | _ => 15
-
-mutual
-partial def emitExprP (minPrec : Nat) (e : CExpr) : String :=
-  let s := emitExpr e
-  if exprPrec e < minPrec then s!"({s})" else s
-
-partial def emitExpr : CExpr → String
-  | .lit v k suf rad sym? => emitIntLit v k suf rad sym?
-  | .strLit s => emitStrLit s
-  | .var name => name
-  | .sizeOfTy ty => s!"sizeof({emitDecl "" ty})"
-  | .sizeOfExpr e => s!"sizeof({emitExpr e})"
-  | .unary op e => s!"{emitUnOp op}{emitExprP 14 e}"
-  | .binary op l r =>
-    let (opStr, p) := emitBinOp op
-    s!"{emitExprP p l} {opStr} {emitExprP (p + 1) r}"
-  | .logAnd l r => s!"{emitExprP 5 l} && {emitExprP 6 r}"
-  | .logOr l r => s!"{emitExprP 4 l} || {emitExprP 5 r}"
-  | .cond c t f => s!"{emitExprP 4 c} ? {emitExprP 3 t} : {emitExprP 3 f}"
-  | .comma l r => s!"{emitExprP 1 l}, {emitExprP 2 r}"
-  | .cast ty e => s!"({emitDecl "" ty}){emitExprP 14 e}"
-  | .deref e => s!"*{emitExprP 14 e}"
-  | .addrOf e => s!"&{emitExprP 14 e}"
-  | .index b i => s!"{emitExprP 15 b}[{emitExpr i}]"
-  | .member b fld => s!"{emitExprP 15 b}.{fld}"
-  | .arrow b fld => s!"{emitExprP 15 b}->{fld}"
-  | .assign op l r => s!"{emitExprP 14 l} {emitAssignOp op} {emitExprP 2 r}"
-  | .incDec .preInc l => s!"++{emitExprP 14 l}"
-  | .incDec .preDec l => s!"--{emitExprP 14 l}"
-  | .incDec .postInc l => s!"{emitExprP 15 l}++"
-  | .incDec .postDec l => s!"{emitExprP 15 l}--"
-  | .call fn args =>
-    let argStr := String.intercalate ", " (args.map emitExpr)
-    s!"{emitExprP 15 fn}({argStr})"
-  | .vaStart ap last => s!"va_start({ap}, {last})"
-  | .vaEnd ap => s!"va_end({ap})"
-  | .paren e => s!"({emitExpr e})"
-end
 
 private def chunkLines (ind : String) (items : List String) (perLine : Nat := 8) : String :=
   let lim := max 1 perLine
@@ -225,6 +198,70 @@ partial def emitIntSeq (ind : Nat) (k : IntKind) (rad : LitRadix) : CTy → List
         "{\n" ++ chunkLines (indentStr (ind + 1)) items ++ "\n" ++ indentStr ind ++ "}"
   | _, _ => "{ 0 }"
 
+mutual
+partial def emitExprP (minPrec : Nat) (e : CExpr) : String :=
+  let s := emitExpr e
+  if exprPrec e < minPrec then s!"({s})" else s
+
+partial def emitExpr : CExpr → String
+  | .lit v k suf rad sym? => emitIntLit v k suf rad sym?
+  | .strLit s => emitStrLit s
+  | .bytesLit bs => "\"" ++ String.join (bs.map fun b => if b == 0 then "\\000" else escapeByte true b) ++ "\""
+  | .fltLit t => t
+  | .typesCompat a b => s!"__builtin_types_compatible_p({emitDecl "" a}, {emitDecl "" b})"
+  | .stmtExpr b => s!"({emitStmtE b})"
+  | .blockE ds ss => emitStmtE (.blockE ds ss)
+  | .ifE c t e => emitStmtE (.ifE c t e)
+  | .asmE t outs ins clob => emitAsm t outs ins clob
+  | .var name => name
+  | .sizeOfTy ty => s!"sizeof({emitDecl "" ty})"
+  | .sizeOfExpr e => s!"sizeof({emitExpr e})"
+  | .unary op e => s!"{emitUnOp op}{emitExprP 14 e}"
+  | .binary op l r =>
+    let (opStr, p) := emitBinOp op
+    s!"{emitExprP p l} {opStr} {emitExprP (p + 1) r}"
+  | .logAnd l r => s!"{emitExprP 5 l} && {emitExprP 6 r}"
+  | .logOr l r => s!"{emitExprP 4 l} || {emitExprP 5 r}"
+  | .cond c t f => s!"{emitExprP 4 c} ? {emitExprP 3 t} : {emitExprP 3 f}"
+  | .comma l r => s!"{emitExprP 1 l}, {emitExprP 2 r}"
+  | .cast ty e => s!"({emitDecl "" ty}){emitExprP 14 e}"
+  | .deref e => s!"*{emitExprP 14 e}"
+  | .addrOf e => s!"&{emitExprP 14 e}"
+  | .index b i => s!"{emitExprP 15 b}[{emitExpr i}]"
+  | .member b fld => s!"{emitExprP 15 b}.{fld}"
+  | .arrow b fld => s!"{emitExprP 15 b}->{fld}"
+  | .assign op l r => s!"{emitExprP 14 l} {emitAssignOp op} {emitExprP 2 r}"
+  | .incDec .preInc l => s!"++{emitExprP 14 l}"
+  | .incDec .preDec l => s!"--{emitExprP 14 l}"
+  | .incDec .postInc l => s!"{emitExprP 15 l}++"
+  | .incDec .postDec l => s!"{emitExprP 15 l}--"
+  | .call fn args =>
+    let argStr := String.intercalate ", " (args.map emitExpr)
+    s!"{emitExprP 15 fn}({argStr})"
+  | .vaStart ap last => s!"va_start({ap}, {last})"
+  | .vaEnd ap => s!"va_end({ap})"
+  | .vaArg ap ty => s!"va_arg({ap}, {emitDecl "" ty})"
+  | .paren e => s!"({emitExpr e})"
+  | .compoundLit ty iv => s!"({emitDecl "" ty}){emitInit 0 ty iv}"
+  | .offsetOf ty path => s!"__builtin_offsetof({emitDecl "" ty}, {".".intercalate path})"
+
+partial def emitAsm (t : String) (outs ins : List (String × CExpr)) (clob : List String) : String :=
+  let ops (xs : List (String × CExpr)) :=
+    String.intercalate ", " (xs.map fun (c, e) => s!"{emitStrLit c}({emitExpr e})")
+  let cl := if clob.isEmpty then "" else " : " ++ String.intercalate ", " (clob.map emitStrLit)
+  s!"__asm__({emitStrLit t} : {ops outs} : {ops ins}{cl});"
+
+partial def emitStmtE : CExpr → String
+  | .asmE t outs ins clob => emitAsm t outs ins clob
+  | .blockE ds ss =>
+    let decls := ds.map fun (n, t, e?) =>
+      emitDecl n t ++ (match e? with | some e => s!" = {emitExprP 2 e}" | none => "") ++ "; "
+    "{ " ++ String.join decls ++ String.join (ss.map fun s => emitStmtE s ++ " ") ++ "}"
+  | .ifE c t e? =>
+    let test := match c with | .lit .. => s!"({emitExpr c})" | _ => emitExpr c
+    s!"if ({test}) {emitStmtE t}" ++ (match e? with | some e => s!" else {emitStmtE e}" | none => "")
+  | e => emitExpr e ++ ";"
+
 partial def emitInit (ind : Nat) (ty : CTy) : InitVal → String
   | .expr e => emitExpr e
   | .list xs =>
@@ -238,6 +275,8 @@ partial def emitInit (ind : Nat) (ty : CTy) : InitVal → String
         "{ " ++ String.intercalate ", " (xs.map (emitInit ind elemTy)) ++ " }"
   | .intSeq rad vals =>
     emitIntSeq ind (ty.arrayLeafIntKind?.getD .i32) rad ty vals.toList
+  | .field n v => s!".{n} = {emitInit ind .void v}"
+end
 
 def emitVarDecl (ind : Nat) (d : VarDecl) (skipStatic : Bool := false) : String :=
   let statPfx := if d.isStatic && !skipStatic then "static " else ""
@@ -253,13 +292,23 @@ private def emitArm (ind : Nat) (pfx : String) (body : CStmt) (emitS : Nat → C
   | .block _ => s!"{indentStr ind}{pfx}\n{emitS ind body}"
   | _ => s!"{indentStr ind}{pfx}\n{emitS (ind + 1) body}"
 
+private def joinCaseLabels (stmts : List CStmt) : List CStmt :=
+  stmts.foldr (init := []) fun stmt rest =>
+    match stmt, rest with
+    | .caseStmt v .nop, (lbl@(.caseStmt ..)) :: tail
+    | .caseStmt v .nop, (lbl@(.defaultStmt ..)) :: tail => .caseStmt v lbl :: tail
+    | .defaultStmt .nop, (lbl@(.caseStmt ..)) :: tail
+    | .defaultStmt .nop, (lbl@(.defaultStmt ..)) :: tail => .defaultStmt lbl :: tail
+    | _, _ => stmt :: rest
+
 partial def emitStmt (ind : Nat) : CStmt → String
   | .nop => indentStr ind ++ ";"
+  | .fallthrough => indentStr ind ++ "__attribute__((fallthrough));"
   | .expr e => indentStr ind ++ emitExpr e ++ ";"
   | .decl d => indentStr ind ++ emitVarDecl ind d ++ ";"
   | .decls ds => String.intercalate "\n" (ds.map fun d => indentStr ind ++ emitVarDecl ind d ++ ";")
   | .block ss =>
-    let body := String.intercalate "\n" (ss.map (emitStmt (ind + 1)))
+    let body := String.intercalate "\n" ((joinCaseLabels ss).map (emitStmt (ind + 1)))
     if ss.isEmpty then indentStr ind ++ "{}"
     else indentStr ind ++ "{\n" ++ body ++ "\n" ++ indentStr ind ++ "}"
   | .ifStmt c t f? =>
@@ -288,7 +337,9 @@ partial def emitStmt (ind : Nat) : CStmt → String
   | .switchStmt scrut b =>
     let bstr := match b with | .block _ => "\n" ++ emitStmt ind b | _ => "\n" ++ emitStmt (ind + 1) b
     s!"{indentStr ind}switch ({emitExpr scrut}){bstr}"
-  | .caseStmt v b => emitArm ind s!"case {v}:" b emitStmt
+  | .caseStmt v b =>
+    let suffix := if v > (2^63 - 1 : Int) then "ULL" else ""
+    emitArm ind s!"case {v}{suffix}:" b emitStmt
   | .defaultStmt b => emitArm ind "default:" b emitStmt
   | .labelStmt l b =>
     let lblInd := if ind > 0 then ind - 1 else 0
@@ -296,6 +347,7 @@ partial def emitStmt (ind : Nat) : CStmt → String
   | .breakStmt => indentStr ind ++ "break;"
   | .continueStmt => indentStr ind ++ "continue;"
   | .gotoStmt l => indentStr ind ++ s!"goto {l};"
+  | .asmStmt t outs ins clob => indentStr ind ++ emitAsm t outs ins clob
   | .returnStmt none => indentStr ind ++ "return;"
   | .returnStmt (some e) => indentStr ind ++ s!"return {emitExpr e};"
 
@@ -305,10 +357,12 @@ def emitLinkage : Linkage → String
   | .static_ => "static "
   | .staticInline => "static inline "
   | .extern_ => "extern "
+  | .externHidden => "extern C99_HIDDEN "
+  | .dllImport => "extern __attribute__((dllimport)) "
 
 private def emitFnSig (name : String) (ret : CTy) (params : List Param) (variadic : Bool) : String :=
   let pstr :=
-    if params.isEmpty then (if variadic then "..." else "void")
+    if params.isEmpty then (if variadic then "" else "void")
     else String.intercalate ", " (params.map fun p => emitDecl p.name p.ty) ++ (if variadic then ", ..." else "")
   emitDecl s!"{name}({pstr})" ret
 
@@ -318,8 +372,12 @@ def emitTopItem : TopItem → String
   | .ppRaw txt => txt
   | .typedefDecl name ty => s!"typedef {emitDecl name ty};"
   | .fwdTag isUnion tag => s!"{if isUnion then "union" else "struct"} {tag};"
-  | .tagDecl isUnion tag? td? flds =>
-    let kw := if isUnion then "union" else "struct"
+  | .tagDecl isUnion tag? td? flds al =>
+    let packed := !flds.isEmpty && flds.all fun (_, t) => t matches .aligned 1 _
+    let flds := if packed then flds.map fun (n, t) => (n, match t with | .aligned 1 u => u | u => u) else flds
+    let kw := (if isUnion then "union" else "struct") ++
+      (if packed then " __attribute__((packed))" else "") ++
+      (if al > 1 then s!" __attribute__((aligned({al})))" else "")
     let tagPart := tag?.map (" " ++ ·) |>.getD ""
     let body := String.intercalate "\n" (flds.map fun (n, t) => s!"  {emitDecl n t};")
     let core := s!"{kw}{tagPart} \{\n{body}\n}"
@@ -331,7 +389,7 @@ def emitTopItem : TopItem → String
     let core := s!"enum{tagPart} \{\n{body}\n}"
     match td? with | some td => s!"typedef {core} {td};" | none => s!"{core};"
   | .globalDecl link d =>
-    let skipStatic := link == .static_ || link == .extern_
+    let skipStatic := link == .static_ || link.isExternDecl
     s!"{emitLinkage link}{emitVarDecl 0 d skipStatic};"
   | .fnProto link ret name ps v => s!"{emitLinkage link}{emitFnSig name ret ps v};"
   | .fnDef fn =>
@@ -341,7 +399,7 @@ def emitTopItem : TopItem → String
 
 private def usesHidden (tu : TU) : Bool :=
   tu.items.any fun
-    | .globalDecl l _ | .fnProto l _ _ _ _ => l == .hidden
+    | .globalDecl l _ | .fnProto l _ _ _ _ => l == .hidden || l == .externHidden
     | .fnDef f => f.linkage == .hidden
     | _ => false
 

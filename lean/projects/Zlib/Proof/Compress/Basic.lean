@@ -619,7 +619,12 @@ private theorem zStream_mut_preserves_deflate {tags : TypeEnv} {gEnv : Env} {m m
         rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
       have h24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
       simp only [h24, bind, Option.bind]; rw [hrb 24 hk]
-    | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ => rfl
+    | bool =>
+      have hk : 1 ≤ sizeofTy tags fd.ty := by
+        rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+      simp only [bind, Option.bind]; rw [hrb 1 hk]
+    | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+    | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
   have hst_f := hdisj_field "state" ⟨"state", 56, .ptr (.structTy "internal_state"), 8, 8⟩ rfl (by dsimp only; omega)
   have hza_f := hdisj_field "zalloc" ⟨"zalloc", 64, .typedef "alloc_func" (.fnPtr (.typedef "voidpf" (.ptr .void))
       [.typedef "voidpf" (.ptr .void), .typedef "uInt" (.int .u32), .typedef "uInt" (.int .u32)] false), 8, 8⟩ rfl (by dsimp only; omega)
