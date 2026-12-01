@@ -639,7 +639,7 @@ theorem inflateGetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, _, hdisj_s⟩
       · exact Or.inl rfl
       · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-        rcases hhd_or with hbad | ⟨⟨htc_h, hdisj_h, _⟩, hpd_h, _⟩
+        rcases hhd_or with hbad | ⟨htc_h, hdisj_h, hpd_h⟩
         · cases hbad
         obtain ⟨hb, hoff, hblk, rfl, _⟩ := htc_h
         obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, hnot_sb, hsw_own, hfr⟩ := hInv.lookup_stream hhas
@@ -669,7 +669,7 @@ theorem inflateGetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     rcases hsa with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, _, _⟩
     · cases hbad
     injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
-    rcases hhd_or with hbad | ⟨⟨⟨_, _, hblk, hpt_h, hhb, hhp, _, _⟩, hdisj_h, _⟩, hpd_h, _⟩
+    rcases hhd_or with hbad | ⟨⟨_, _, hblk, hpt_h, hhb, hhp, _, _⟩, hdisj_h, hpd_h⟩
     · cases hbad
     cases hpt_h
     obtain ⟨_, _, sw, _, _, _, _, _, _, _, _, hk, hsw_inv, _, hsw_own, _⟩ := hInv.lookup_stream hhas
