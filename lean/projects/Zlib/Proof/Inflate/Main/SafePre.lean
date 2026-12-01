@@ -4,8 +4,8 @@ import Zlib.Proof.Inflate.SyncCopy
 /-!
 # `Zlib.Proof.InflateMainSafePre` — `InflatePreG` from `inflate_contract.pre` and `ZlibInv`
 
-Every clause follows from the contract's `requires` and `ZlibInv` (G1 `HeadLastZero` from
-`InflateStateInv.headLastZero`; the `EXTRA` bound from the contract's `st->mode == 16185 ==> …`).
+The caller supplies the header storage and buffer bounds. `HeadLastZero` follows from
+`InflateStateInv.headLastZero`.
 -/
 
 namespace Zlib.Proof.InflateMain
@@ -17,8 +17,8 @@ private theorem ifsp_dj {p : Val} {A B : BlockSet} (h : DisjointFrom p A) (hBA :
 
 private theorem ifsp_ready {tags : TypeEnv} {A B : BlockSet} {m : Mem} {hd : Val}
     (h : InflateHeaderReady tags A m hd) (hBA : ∀ b, B b → A b) : InflateHeaderReady tags B m hd := by
-  obtain ⟨htc, hdj, hel, ep, emax, np, nmax, cp, cmax, h1, h2, h3, h4, h5, h6, he, hn, hc, rest⟩ := h
-  refine ⟨htc, ifsp_dj hdj hBA, hel, ep, emax, np, nmax, cp, cmax, h1, h2, h3, h4, h5, h6, ?_, ?_, ?_, rest⟩
+  obtain ⟨htc, hdj, ep, emax, np, nmax, cp, cmax, h1, h2, h3, h4, h5, h6, he, hn, hc, rest⟩ := h
+  refine ⟨htc, ifsp_dj hdj hBA, ep, emax, np, nmax, cp, cmax, h1, h2, h3, h4, h5, h6, ?_, ?_, ?_, rest⟩
   · rcases he with e | ⟨w, d⟩
     · exact Or.inl e
     · exact Or.inr ⟨w, ifsp_dj d hBA⟩
@@ -69,25 +69,23 @@ theorem ifs_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · rcases houtb with h0 | ⟨hw, hd⟩
     · exact Or.inl h0
     · exact Or.inr ⟨hw, ifsp_dj hd hown⟩
-  · intro hz ws hws
+  · intro hn hz ws hws
     have hiw2 := hiw
     rcases hiw2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨hd, hhd, _⟩, _⟩
-    rcases (hR hd hhd).1 with hA | hB | hC
+    rcases (hR hd hhd).1 with hNull | hA | hB | hC
+    · exact (hn (hNull nOut hno)).elim
     · have := hA avOut hao; omega
     · exact Or.inl (hB ws hws)
     · exact Or.inr (hC nOut hno)
   · intro hd hhd
-    rcases (hR hd hhd).2 with hn | ⟨hrdy, hdj, hin, hout, hx⟩
+    rcases (hR hd hhd).2 with hn | ⟨hrdy, hdj, hin, hout⟩
     · exact Or.inl hn
-    refine Or.inr ⟨ifsp_ready hrdy (fun b hb => hsw_own b hb), hdj, ?_, ?_, ?_⟩
+    refine Or.inr ⟨ifsp_ready hrdy (fun b hb => hsw_own b hb), hdj, ?_, ?_⟩
     · rcases hin with hA | hB
       · exact Or.inl (hA avIn hai)
       · exact Or.inr (hB nIn hni)
     · rcases hout with hA | hB
       · exact Or.inl (hA avOut hao)
       · exact Or.inr (hB nOut hno)
-    · intro fl len elen hmd _ _ hln hel
-      have hx' := hx 16185 hmd rfl
-      exact ⟨hx'.1 len hln elen hel, hx'.2 elen hel⟩
 
 end Zlib.Proof.InflateMain

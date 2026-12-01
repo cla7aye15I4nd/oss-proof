@@ -123,7 +123,8 @@ instance : ToExpr CTy where toExpr := exprOfCTy; toTypeExpr := mkConst ``CTy
 
 private partial def exprOfCExpr : CExpr → Expr
   | .lit v k s r sym? => mkCon ``CExpr.lit #[toExpr v, toExpr k, toExpr s, toExpr r, toExpr sym?]
-  | .strLit s => mkCon ``CExpr.strLit #[toExpr s]
+  | .strLit (.text s) => mkCon ``CExpr.strLit #[mkCon ``StringLiteral.text #[toExpr s]]
+  | .strLit (.bytes bs) => mkCon ``CExpr.strLit #[mkCon ``StringLiteral.bytes #[toExpr bs]]
   | .var s => mkCon ``CExpr.var #[toExpr s]
   | .sizeOfTy t => mkCon ``CExpr.sizeOfTy #[exprOfCTy t]
   | .sizeOfExpr e => mkCon ``CExpr.sizeOfExpr #[exprOfCExpr e]
@@ -343,7 +344,19 @@ private partial def elabExprExpanded (env : Environment) (stx : Syntax) : Comman
     let strs ← args[0]!.getArgs.mapM fun s => do
       let some v := s.isStrLit? | throwErrorAt s "expected string literal"
       return v
-    return .strLit (String.join strs.toList)
+    return .strLit (.text (String.join strs.toList))
+  else if k == ``cBytesExpr then
+    let chars := args[1]!.isStrLit?.get! |>.toList
+    let digit (c : Char) : Option Nat :=
+      if c.isDigit then some (c.toNat - '0'.toNat)
+      else if 'a' ≤ c.toLower && c.toLower ≤ 'f' then some (c.toLower.toNat - 'a'.toNat + 10)
+      else none
+    let rec decode : List Char → Option (List UInt8)
+      | [] => some []
+      | a :: b :: rest => do return (UInt8.ofNat ((← digit a) * 16 + (← digit b))) :: (← decode rest)
+      | _ => none
+    let some bs := decode chars | throwErrorAt stx "expected pairs of hexadecimal digits"
+    return .strLit (.bytes bs)
   else if k == ``cVarExpr then
     let nm := args[0]!.getId.toString
     match lookupMacro? env nm with
@@ -426,9 +439,14 @@ private partial def elabTyBase (env : Environment) (stx : Syntax) : CommandElabM
   else if k == ``cBaseChar then return .int .i8
   else if k == ``cBaseInt then return .int .i32
   else if k == ``cBaseShort then return .int .i16
-  else if k == ``cBaseLong then return .int .i64
-  else if k == ``cBaseUnsigned then return .int (signRestKind false args[1]!)
-  else if k == ``cBaseSigned then return .int (signRestKind true args[1]!)
+  else if k == ``cBaseLong then
+    return if args[1]!.getOptional?.isSome then .typedef "long long" (.int .i64) else .int .i64
+  else if k == ``cBaseUnsigned || k == ``cBaseSigned then
+    let isSigned := k == ``cBaseSigned
+    let ty := CTy.int (signRestKind isSigned args[1]!)
+    if args[1]!.getOptional?.any (·.getKind == ``cSignLLong) then
+      return .typedef (if isSigned then "long long" else "unsigned long long") ty
+    return ty
   else if k == ``cBaseStruct then return .structTy args[1]!.getId.toString
   else if k == ``cBaseUnion then return .unionTy args[1]!.getId.toString
   else if k == ``cBaseEnum then
@@ -1545,6 +1563,16 @@ private partial def elabSpecAppProp (ctx : SpecCtx) (stx : Syntax) (st : SpecSta
         let pT := ps[ps.size - 2 - i]!
         acc ← `(term| $predFn $pT $ctx.ownedId ∧ ($acc))
       return (acc, curSt)
+    else if fnName == "separated_cells" then
+      if argStxs.size != 2 then throwErrorAt stx "`separated_cells(...)` expects two pointer arguments"
+      let ((p, pTy, _), st1) ← elabSpecExpr ctx argStxs[0]! st
+      let ((q, qTy, _), st2) ← elabSpecExpr ctx argStxs[1]! st1
+      let (.ptr pTarget, .ptr qTarget) := (pTy, qTy)
+        | throwErrorAt stx "`separated_cells(...)` requires two pointer arguments"
+      let pt ← ctyToTerm pTarget
+      let qt ← ctyToTerm qTarget
+      let predFn ← requireSpecLibFn ctx stx "SeparatedSlices"
+      return ((← `(term| $predFn $p (C99.sizeofTy $ctx.tagsId $pt) $q (C99.sizeofTy $ctx.tagsId $qt))), st2)
     else if fnName == "separated" then
       if argStxs.size < 2 then throwErrorAt stx "`separated(...)` expects at least 2 arguments"
       let predFn ← requireSpecLibFn ctx stx "PtrDisjoint"
@@ -1572,7 +1600,9 @@ private partial def elabSpecAppProp (ctx : SpecCtx) (stx : Syntax) (st : SpecSta
       let fld := target[2]!.getId.toString
       let ((pT, pTy, _), st1) ← elabSpecExpr ctx target[0]! st
       let (tag, fldTy) ← resolveSpecArrowTarget ctx target pTy fld
-      let readFn ← requireSpecLibFn ctx stx (if fldTy.intKind?.isSome then "readNatField?" else "readField?")
+      let readFn ← requireSpecLibFn ctx stx (match fldTy.intKind? with
+        | some k => if k.signed then "readField?" else "readNatField?"
+        | none => "readField?")
       let vId ← freshSpecId s!"__{fld}"
       let tagLit := Syntax.mkStrLit tag
       let fldLit := Syntax.mkStrLit fld

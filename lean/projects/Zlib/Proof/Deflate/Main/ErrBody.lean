@@ -86,7 +86,7 @@ theorem dmErr_of_zErrmsg {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpre0 := hpre
   obtain ⟨_, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
-  rcases hst with hbad | ⟨sb', soff', dw, nI, nO, aI, aO, owned, hd, hpt, htc, hinv, _, _, _, _, _, _, _, _, _,
+  rcases hst with hbad | ⟨sb', soff', dw, nI, nO, aI, aO, owned, hd, hpt, htc, hinv, _, _, _, _, _, _, _, _,
     hm0sb, _, _, _, hao, _, _, _⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2

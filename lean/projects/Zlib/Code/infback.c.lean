@@ -123,7 +123,7 @@ c_stmt_macro ROOM() := do {
 
 c_fn int ZEXPORT inflateBack(z_streamp strm, in_func in, void FAR *in_desc,
                              out_func out, void FAR *out_desc)
-  requires stream_ready(strm, STREAM_INFLATE_BACK);
+  requires inflate_back_ready(strm);
   requires strm == NULL || (fn_ptr(in) && fn_ptr(out));
   requires strm == NULL || (let st = (struct inflate_state *)strm->state,
     strm->avail_in == 0 || separated(strm->next_in, st->window));

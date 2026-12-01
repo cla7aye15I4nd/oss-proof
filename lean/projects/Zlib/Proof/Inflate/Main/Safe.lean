@@ -76,7 +76,7 @@ private theorem ifz_hb_null {tags : TypeEnv} {m : Mem} {b : BlockId} : ¬ IfHead
 private theorem ifz_head_W {tags : TypeEnv} {owned : BlockSet} {m : Mem} {hd : Val} {b : BlockId}
     (hr : InflateHeaderReady tags owned m hd) (hb : IfHeadBlk tags m hd b) :
     ¬ owned b ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by
-  obtain ⟨⟨b0, off0, blk0, hp0, hb0, hperm0, _, _⟩, hdj, _, ep, emax, np, nmax, cp, cmax, he, _, hn, _, hc, _,
+  obtain ⟨⟨b0, off0, blk0, hp0, hb0, hperm0, _, _⟩, hdj, ep, emax, np, nmax, cp, cmax, he, _, hn, _, hc, _,
     hew, hnw, hcw, _⟩ := hr
   have wr : ∀ q mx, (q = .null ∨ (Writable m q mx ∧ DisjointFrom q owned)) → PtrBlock q = some b →
       ¬ owned b ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by
@@ -334,7 +334,8 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact Or.inl h0
       · exact Or.inr (ifz_wr hw hM)
   · rw [hstEq] at hhead; exact hhead
-  · rcases Nat.eq_zero_or_pos aOut' with h0 | hpos
+  · intro hentry
+    rcases Nat.eq_zero_or_pos aOut' with h0 | hpos
     · rcases Nat.lt_or_eq_of_le hleo with hlt | heq
       · obtain ⟨ob, ooff, rfl, rfl, hrd, _⟩ := hlto hlt
         obtain ⟨_, _, _, _, hr0⟩ := Readable.advance hrd (Nat.le_refl _)
@@ -346,17 +347,12 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         rw [heqo heq]
         have ha0 : aOut = 0 := heq.symm
         subst ha0
-        rcases hH.1 with hA | hB | hC
-        · exact absurd (hA 0 hao) (Nat.lt_irrefl 0)
-        · have hiw3 := hiw
-          rcases hiw3 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-            ⟨_, _, ws, _, _, _, _, _, _, _, hws, _⟩, _⟩
-          have hws0 := hB ws hws
-          subst hws0
-          have := hwsC rfl hws
-          rw [hstEq] at this
-          exact Or.inr (Or.inl this)
-        · exact Or.inr (Or.inr (ifz_rd0 (hC nOut hno) hM))
+        rcases hentry with hpos | hws | hrd
+        · omega
+        · have hws' := hwsC rfl hws
+          rw [hstEq] at hws'
+          exact Or.inr (Or.inl hws')
+        · exact Or.inr (Or.inr (ifz_rd0 hrd hM))
     · exact Or.inl hpos
   · refine OSLocalEffect.to_framePreserved hosl (fun b hs hna => ?_)
       (fun b _ hna ha => hna (Or.inr (Or.inl (halo b ha))))

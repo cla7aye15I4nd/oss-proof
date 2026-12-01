@@ -20,7 +20,7 @@ theorem IfHeadOk0.step_extra_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho 
     (hlo : lo = ho.toInt.toNat + 24) (hhi : hi = ho.toInt.toNat + 32)
     (hnull : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "extra" = some .null) :
     IfHeadOk0 ctx m' := by
-  rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
+  rcases h with h0 | ⟨⟨htc, hdj, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, htie⟩
   · exact Or.inl h0
   have htc' := htc
@@ -45,8 +45,6 @@ theorem IfHeadOk0.step_extra_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho 
       readNatField? ctx.prog.tags m' ctx.head0 "gz_header_s" fld =
         readNatField? ctx.prog.tags m ctx.head0 "gz_header_s" fld := fun e => by
     unfold readNatField?; rw [e]
-  have f_elen := g (fld := "extra_len") (fd := ⟨"extra_len", 32, .typedef "uInt" (.int .u32), 4, 4⟩)
-    (by zlib_schema_field_tac) (by dsimp only; rw [s4]; decide) (by dsimp only; rw [s4]; decide)
   have f_emax := g (fld := "extra_max") (fd := ⟨"extra_max", 36, .typedef "uInt" (.int .u32), 4, 4⟩)
     (by zlib_schema_field_tac) (by dsimp only; rw [s4]; decide) (by dsimp only; rw [s4]; decide)
   have f_name := g (fld := "name") (fd := ⟨"name", 40, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8))), 8, 8⟩)
@@ -73,9 +71,8 @@ theorem IfHeadOk0.step_extra_null {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho 
   have hnd : ∀ q, PtrDisjoint .null q := fun _ b hb => by cases hb
   have hnd' : ∀ q, PtrDisjoint q .null := fun _ b _ hb => by cases hb
   refine Or.inr ⟨⟨by rw [hptr] at htc ⊢; exact PreservesBlockMeta.typedCell hpres htc, hdj,
-    ⟨elen, (rN f_elen).trans hel⟩,
-    ⟨.null, emax, np, nmax, cp, cmax, hnull, (rN f_emax).trans hem, f_name.trans hnp,
-      (rN f_nmax).trans hnm, f_comm.trans hcp, (rN f_cmax).trans hcm,
+    ⟨.null, emax, np, nmax, cp, cmax, hnull, (fun hn => (hn rfl).elim), f_name.trans hnp,
+      (fun hn => (rN f_nmax).trans (hnm hn)), f_comm.trans hcp, (fun hn => (rN f_cmax).trans (hcm hn)),
       Or.inl rfl, hbuf np nmax d2 hwn, hbuf cp cmax d3 hwc, hnd' _, d2, d3, hnd _, hnd _, d6⟩⟩, ?_⟩
   intro f hf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf

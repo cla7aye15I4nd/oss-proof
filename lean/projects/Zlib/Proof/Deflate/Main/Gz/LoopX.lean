@@ -176,12 +176,14 @@ theorem dmGzIfThenE1_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have rP := dm_rf_u64 hok_d rfl (by deflate_schema_field_tac) rfl hp0
   have hkL' : dmgK 1 ∈ ([57, 69, 73, 91, 103] : List Int) := by decide
   have hhdr := hi.2.2.2.1 (fun sv hsv => by rw [hs] at hsv; injection hsv with e; subst e; exact hkL')
-  obtain ⟨owned, hd, _, _, hown, hgzm, hready, _, _, hcase⟩ := id hhdr
+  obtain ⟨owned, hd, _, _, hown, hgzm, _, _, hphase⟩ := id hhdr
+  obtain ⟨hready, hcase⟩ := hphase _ hs (by decide) (by decide)
   rw [hgz] at hgzm; injection hgzm with e; subst e
   obtain ⟨elen, hel⟩ : ∃ elen, readNatField? prog.tags mm (.ptr hb ho) "gz_header_s" "extra_len" = some elen := by
-    rcases hready with h0 | ⟨_, _, _, _, _, _, ⟨ep, elen, _, hel, _⟩, _⟩
+    rcases hready with h0 | ⟨_, _, _, _, _, _, ⟨ep, elen, hep, hel, _⟩, _⟩
     · cases h0
-    exact ⟨elen, hel⟩
+    have he : ep = .ptr fb fo := Option.some.inj (hep.symm.trans hfp)
+    exact ⟨elen, hel (by simp [he])⟩
   have hdj : DisjointFrom (.ptr hb ho) owned := by
     rcases hready with h0 | ⟨_, hdj, _⟩
     · cases h0
@@ -195,7 +197,7 @@ theorem dmGzIfThenE1_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · cases h0
     exact (hbnd _ g hs hg).1 rfl elen hel
   have hQ0 : DMGzXQ prog gEnv m0 os0 m3 os sb soff flush dw lf mm p0 (elen % 65536 - g) :=
-    ⟨⟨hi.1, hs, dmg_hdrNB_of hhdr, hi.2.2.2.2.1, hi.2.2.2.2.2.1 _ hs (by decide), hi.2.2.2.2.2.2.1⟩,
+    ⟨⟨hi.1, hs, dmg_hdrNB_of hhdr hs (by decide) (by decide), hi.2.2.2.2.1, hi.2.2.2.2.2.1 _ hs (by decide), hi.2.2.2.2.2.2.1⟩,
       ⟨hb, ho, _, elen, g, hgz, hfp, fun e => Val.noConfusion e, hel, hg, by omega⟩, ⟨p0, hp0, Nat.le_refl _⟩⟩
   have hsa := dmg_structAt h hinvm
   have hsaG := hsa.withField (fld := "gzhead") (by deflate_schema_field_tac)

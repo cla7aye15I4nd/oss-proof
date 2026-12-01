@@ -92,7 +92,8 @@ theorem flushPending_zero_postLz {prog : Prog} {gEnv : Env} {m0 m m1 : Mem} {os0
     rw [hlen0']
     refine ⟨by omega, by rw [hp_eq]; omega, fun hz => pendingOut_zero_of_invLz hinv1 hp1 hz,
       fun _ => rfl, fun hpos => absurd hpos (by omega),
-      PreservesOutsideRange.of_blocks_eq hsb1, ?_, ?_, hnhl1⟩
+      fun _ => PreservesOutsideRange.of_blocks_eq hsb1,
+      fun _ _ _ hpos _ => absurd hpos (by omega), ?_, ?_, hnhl1⟩
     · exact ⟨fun b hs hna => hfp1.1 b hs (fun hm => hna (Or.inr (hm.elim Or.inl (fun h => Or.inr (Or.inl h))))),
         fun b blk h0 h1 hna => hfp1.2 b blk h0 h1
           (fun hm => hna (Or.inr (hm.elim Or.inl (fun h => Or.inr (Or.inl h)))))⟩
@@ -102,6 +103,12 @@ theorem flushPending_zero_postLz {prog : Prog} {gEnv : Env} {m0 m m1 : Mem} {os0
     rcases hb with ht | hm
     · exact absurd ht (touchesBlock_nil b)
     · exact Or.inr (hm.elim Or.inl (fun h => Or.inr (Or.inl h)))
+
+/-- Output may share the stream allocation when the writable slices are disjoint. -/
+def FlushOutputStreamDisjoint (sb : BlockId) (soff : Int64) (nextOut : Val) (availOut : Nat) : Prop :=
+  ∀ ob ooff, nextOut = .ptr ob ooff →
+    ob ≠ sb ∨ ooff.toInt.toNat + availOut ≤ soff.toInt.toNat ∨
+      soff.toInt.toNat + zStreamSchema.size ≤ ooff.toInt.toNat
 
 /-- Remaining obligation of `flush_pending` (statements after `if (len == 0) return;` when `len > 0`). -/
 def FlushPendingPosOblLz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -117,7 +124,8 @@ def FlushPendingPosOblLz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_out" = some nextOut) →
     (readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some availOut) →
     (readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "total_out" = some to0) →
-    (availOut = 0 ∨ (Writable m nextOut availOut ∧ DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) →
+    (availOut = 0 ∨ (Writable m nextOut availOut ∧ DisjointFrom nextOut (fun b => b ∈ dw.ownedList) ∧
+      FlushOutputStreamDisjoint sb soff nextOut availOut)) →
     (readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some pend) →
     (readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "pending" = some pend') →
     (readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv) →
@@ -158,8 +166,8 @@ theorem flushPending_rest_vcLz {prog : Prog} {gEnv : Env} {m0 m m1 : Mem} {os0 o
     (r_no : readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_out" = some nextOut)
     (r_ao : readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_out" = some availOut)
     (r_to : readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "total_out" = some to0)
-    (hout_or : availOut = 0 ∨ (Writable m nextOut availOut ∧
-      DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb)))
+    (hout_or : availOut = 0 ∨ (Writable m nextOut availOut ∧ DisjointFrom nextOut (fun b => b ∈ dw.ownedList) ∧
+      FlushOutputStreamDisjoint sb soff nextOut availOut))
     (hp0 : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "pending" = some pend)
     (hp1 : readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "pending" = some pend')
     (hbv0 : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv)

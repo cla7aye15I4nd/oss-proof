@@ -28,7 +28,8 @@ structure DMGzHF (prog : Prog) (m : Mem) (hb : BlockId) (ho : Int64) : Prop wher
   hcrc : ∃ c : BitVec 32, readField? prog.tags m (.ptr hb ho) "gz_header_s" "hcrc" = some (.int .i32 c)
   time : ∃ v : BitVec 64, readField? prog.tags m (.ptr hb ho) "gz_header_s" "time" = some (.int .u64 v)
   os : ∃ v : BitVec 32, readField? prog.tags m (.ptr hb ho) "gz_header_s" "os" = some (.int .i32 v)
-  xlen : ∃ v : BitVec 32, readField? prog.tags m (.ptr hb ho) "gz_header_s" "extra_len" = some (.int .u32 v)
+  xlen : readField? prog.tags m (.ptr hb ho) "gz_header_s" "extra" ≠ some .null →
+    ∃ v : BitVec 32, readField? prog.tags m (.ptr hb ho) "gz_header_s" "extra_len" = some (.int .u32 v)
   extra : ∃ ep, readField? prog.tags m (.ptr hb ho) "gz_header_s" "extra" = some ep ∧
     (ep = .null ∨ ∃ b o, ep = .ptr b o)
   name : ∃ np, readField? prog.tags m (.ptr hb ho) "gz_header_s" "name" = some np ∧
@@ -40,9 +41,12 @@ theorem DMGzHF.congr {prog : Prog} {m m' : Mem} {hb : BlockId} {ho : Int64} (H :
     (he : m'.blocks hb = m.blocks hb) : DMGzHF prog m' hb ho := by
   have r : ∀ fld, readField? prog.tags m' (.ptr hb ho) "gz_header_s" fld =
       readField? prog.tags m (.ptr hb ho) "gz_header_s" fld := fun _ => readField?_congr_block _ he
-  obtain ⟨h1, ⟨t, h2⟩, ⟨c, h3⟩, ⟨v, h4⟩, ⟨o, h5⟩, ⟨x, h6⟩, ⟨e, h7, h7'⟩, ⟨n, h8, h8'⟩, ⟨k, h9, h9'⟩⟩ := H
-  exact ⟨by rw [he]; exact h1, ⟨t, (r _).trans h2⟩, ⟨c, (r _).trans h3⟩, ⟨v, (r _).trans h4⟩, ⟨o, (r _).trans h5⟩,
-    ⟨x, (r _).trans h6⟩, ⟨e, (r _).trans h7, h7'⟩, ⟨n, (r _).trans h8, h8'⟩, ⟨k, (r _).trans h9, h9'⟩⟩
+  obtain ⟨h1, ⟨t, h2⟩, ⟨c, h3⟩, ⟨v, h4⟩, ⟨o, h5⟩, h6, ⟨e, h7, h7'⟩, ⟨n, h8, h8'⟩, ⟨k, h9, h9'⟩⟩ := H
+  refine ⟨by rw [he]; exact h1, ⟨t, (r _).trans h2⟩, ⟨c, (r _).trans h3⟩, ⟨v, (r _).trans h4⟩, ⟨o, (r _).trans h5⟩,
+    ?_, ⟨e, (r _).trans h7, h7'⟩, ⟨n, (r _).trans h8, h8'⟩, ⟨k, (r _).trans h9, h9'⟩⟩
+  intro hne
+  obtain ⟨x, hx⟩ := h6 (fun hnull => hne ((r _).trans hnull))
+  exact ⟨x, (r _).trans hx⟩
 
 theorem dmg_else_bytes {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)

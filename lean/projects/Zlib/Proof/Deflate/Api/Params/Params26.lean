@@ -274,7 +274,7 @@ theorem dapClearHyp_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hfresh : (m0.blocks dw.headBid).isSome = false := by
     obtain ⟨_, sp0, lv0, st0, ea, hst⟩ := hpre
     injection ea with ea1 _; subst ea1
-    rcases hst with hbad | ⟨sb0, soff0, dw0, _, _, _, _, _, _, hpt0, _, hinvm, _, _, _, _, _, _, _, _, hfr, _⟩
+    rcases hst with hbad | ⟨sb0, soff0, dw0, _, _, _, _, _, _, hpt0, _, hinvm, _, _, _, _, _, _, _, hfr, _⟩
     · cases hbad
     injection hpt0 with e1 e2; subst e1 e2
     have e3 := deflateStateInv_unique_de hinvm hinv; subst e3

@@ -34,6 +34,7 @@ check-Zlib: api-Zlib
 api-Zlib: build-Zlib
 	scripts/verify.sh reference build/reference
 	$(LAKE) exe zlib check-api build/reference/zlib.h
+	scripts/verify.sh zlib-clients
 
 # A second opinion on the kernel: the project's theorem and everything it depends on, checked
 # by con-leche, an independent checker with a machine-checked consistency proof (pinned commit).

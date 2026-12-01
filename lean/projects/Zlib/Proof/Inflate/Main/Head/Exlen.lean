@@ -1,11 +1,11 @@
+import Zlib.Proof.Inflate.Main.Table
 import Zlib.Proof.Inflate.Main.Head.Hdr
 
 /-!
 # `Zlib.Proof.InflateMainHeadExlen` — `case EXLEN:` of `inflate()` (falls through into EXTRA)
 
-The `flags & 0x0400` arm is proved (including the `head->extra_len` store and the G12c equality
-`extra_len = length` it establishes); the else arm `head->extra = Z_NULL` is the explicit
-hypothesis `hG15`: it cannot re-establish `IfHead.headFix` (gap G15).
+EXLEN stores the extra-field length in this stream and reports it in a registered header.
+The no-extra-field branch clears the caller's pointer, as proved in `ExlenNull`.
 -/
 
 namespace Zlib.Proof.InflateMain
@@ -18,9 +18,8 @@ set_option maxRecDepth 200000
 theorem IfHeadOk0.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
     (h : IfHeadOk0 ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
     (hlo : lo = ho.toInt.toNat + 32) (hhi : hi = ho.toInt.toNat + 36)
-    (helen : ∃ elen, readNatField? ctx.prog.tags m' ctx.head0 "gz_header_s" "extra_len" = some elen) :
-    IfHeadOk0 ctx m' := by
-  rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
+    : IfHeadOk0 ctx m' := by
+  rcases h with h0 | ⟨⟨htc, hdj, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, htie⟩
   · exact Or.inl h0
   have htc' := htc
@@ -71,9 +70,8 @@ theorem IfHeadOk0.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int6
     obtain ⟨blk', hb', ⟨a, b', c, d, e⟩, _⟩ := hmut.2.2 blk0 hb0
     exact ⟨blk', hb', a, b', c, d, e⟩
   refine Or.inr ⟨⟨by rw [hptr] at htc ⊢; exact PreservesBlockMeta.typedCell hpres htc, hdj,
-    helen,
-    ⟨ep, emax, np, nmax, cp, cmax, f_extra.trans hep, (rN f_emax).trans hem, f_name.trans hnp,
-      (rN f_nmax).trans hnm, f_comm.trans hcp, (rN f_cmax).trans hcm,
+    ⟨ep, emax, np, nmax, cp, cmax, f_extra.trans hep, (fun hn => (rN f_emax).trans (hem hn)), f_name.trans hnp,
+      (fun hn => (rN f_nmax).trans (hnm hn)), f_comm.trans hcp, (fun hn => (rN f_cmax).trans (hcm hn)),
       hbuf ep emax d1 hwe, hbuf np nmax d2 hwn, hbuf cp cmax d3 hwc, d1, d2, d3, d4, d5, d6⟩⟩, ?_⟩
   intro f hf
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
@@ -88,9 +86,8 @@ theorem IfHeadOk0.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int6
 theorem IfHeadOk.step_elen {ctx : IfCtx} {m m' : Mem} {hb : BlockId} {ho : Int64} {lo hi : Nat}
     (h : IfHeadOk ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' hb lo hi)
     (hlo : lo = ho.toInt.toNat + 32) (hhi : hi = ho.toInt.toNat + 36)
-    (helen : ∃ elen, readNatField? ctx.prog.tags m' ctx.head0 "gz_header_s" "extra_len" = some elen) :
-    IfHeadOk ctx m' :=
-  ⟨IfHeadOk0.step_elen h.1 hptr hmut hlo hhi helen, hd_tot_hb h.2 hptr hmut⟩
+    : IfHeadOk ctx m' :=
+  ⟨IfHeadOk0.step_elen h.1 hptr hmut hlo hhi, hd_tot_hb h.2 hptr hmut⟩
 
 theorem vc_head_store_uInt {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
     {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} {s : SymState} {k : ContPost}
@@ -250,7 +247,7 @@ theorem headIfStore_elen {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       dsimp only
       rw [hrdw]; rfl
     exact hk _ (hc.step_head_mut hmut hhb hsome (fun he => absurd he (hc.frame.headCell_ne_errno htc)))
-      (hho.step_elen hptr hmut rfl rfl ⟨_, hel⟩)
+      (hho.step_elen hptr hmut rfl rfl)
       (InflateStateInv.step_head hinv hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
       (IfMsgOk.step_head hmsg hmut hhb) (fun _ => hel) (HdOutFr.of_head hmut hhb (fun blk h => by rw [hbk] at h; cases h; exact hperm))
   · rename_i hnp; exact absurd (by decide) hnp
@@ -266,6 +263,7 @@ def hdrFlagX (sf : IfFields) : Prop :=
 def exlenThen (ctx : IfCtx) (strict : Bool) : AnnStmt :=
   .block [ ifNeedAnnM ctx strict 16,
     .expr (.assign .eq (.arrow (.var "state") "length") (.cast (.int .u32) (.paren (.var "hold")))),
+    .expr (.assign .eq (.arrow (.var "state") "was") (.arrow (.var "state") "length")),
     .ifStmt (.binary .ne (.arrow (.var "state") "head") (.lit 0))
       (.expr (.assign .eq (.arrow (.arrow (.var "state") "head") "extra_len")
         (.cast (.int .u32) (.var "hold")))) none,
@@ -396,13 +394,36 @@ theorem vc_exlen_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
       have h3 : HdrState ctx n rv2 { sf with length := lenBv rv2.hold } sv s3 :=
         hdr_step h2 hc3 rfl h.lo h.hi (h2.msg.of_fr h2.core.frame hfr3) (h2.headOk.of_fr hfr3)
           (Nat.le_refl _) (Nat.le_refl _) rfl rfl
+      -- Keep XLEN in this decoder while its extra field is consumed.
+      have hfl_w : fieldLayout? ctx.prog.tags (.structTy "inflate_state") "was" = some (8320, .int .u32) :=
+        (inflateStateLayoutOK_of_init ctx.h).fieldLayout?_some (sty := .structTy "inflate_state") rfl
+          (by zlib_schema_field_tac : inflateStateSchema.field? "was" = some _)
+      refine if_seq1 (fun sw => IfCore ctx rv2 { sf with length := lenBv rv2.hold, was := lenBv rv2.hold } sv sw ∧
+        SetFr ctx s3 sw) (fun _ => rfl) (fun _ => rfl) ?_ ?_
+      · refine vc_st_set_e (sf' := { sf with length := lenBv rv2.hold, was := lenBv rv2.hold }) hc3 hfl_w rfl
+          (fun K hK => if_read_state_u32 hc3 hfl_ln (hc3.state_at
+            (108, 4, .int .u32, fun fields => .int .u32 fields.length) (by simp [ifFieldTable])) (by simp) rfl hK)
+          (fun _ _ => Zlib.Proof.Infback.vcCast_u32_id _) ⟨_, rfl⟩ rfl (sizeofTy_int _ _) (alignofTy_int _ _)
+          (by decide) (by decide) (by decide)
+          (fun e he hd => by
+            simp only [ifFieldTable, List.mem_cons, List.not_mem_nil, or_false] at he
+            rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+              first | rfl | exact absurd hd (by decide))
+          (fun e he hnd => by
+            simp only [ifFieldTable, List.mem_cons, List.not_mem_nil, or_false] at he
+            rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+              first | exact ⟨rfl, rfl, rfl⟩ | exact absurd (by decide) hnd)
+          (fun sw hcw _ _ _ hmut => ⟨hcw, SetFr.of_st (fun b hb => hmut.2.1 b hb)⟩)
+      rintro sw ⟨hcWas, hfw⟩
+      have hw := hdr_step h3 hcWas rfl h.lo h.hi (h3.msg.of_fr h3.core.frame hfw)
+        (h3.headOk.of_fr hfw) (Nat.le_refl _) (Nat.le_refl _) rfl rfl
       -- `if (state->head != Z_NULL) state->head->extra_len = (unsigned)hold;`
-      refine if_seq1 (fun s4 => IfCore ctx rv2 { sf with length := lenBv rv2.hold } sv s4 ∧
+      refine if_seq1 (fun s4 => IfCore ctx rv2 { sf with length := lenBv rv2.hold, was := lenBv rv2.hold } sv s4 ∧
           IfHeadOk ctx s4.mem ∧ IfMsgOk ctx s4.mem ∧ (ctx.head0 ≠ .null →
             readNatField? ctx.prog.tags s4.mem ctx.head0 "gz_header_s" "extra_len" =
-              some (lenBv rv2.hold).toNat) ∧ HdOutFr ctx s3.mem s4.mem)
+              some (lenBv rv2.hold).toNat) ∧ HdOutFr ctx sw.mem s4.mem)
         (fun _ => rfl) (fun _ => rfl)
-        (headIfStore_elen (bv0 := lenBv rv2.hold) ?_ hc3 h3.headC h3.headOk h3.inv h3.msg
+        (headIfStore_elen (bv0 := lenBv rv2.hold) ?_ hcWas hw.headC hw.headOk hw.inv hw.msg
           (fun s4 hc4 hho4 _ hm4 hel4 hfo => ⟨hc4, hho4, hm4, hel4, hfo⟩)) ?_
       · intro sx hcx K hK
         rcases sx with ⟨regsx, stkx, mx, osx⟩
@@ -411,14 +432,14 @@ theorem vc_exlen_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {n
         rw [vcExprR_cast_mk, vcExprR_var_mk, hlu_h, vcVarCont_some]
         exact ⟨rfl, List.not_mem_nil, Val.noConfusion, hK⟩
       rintro s4 ⟨hc4, hho4, hm4, hel4, hfo4⟩
-      have h4 : HdrState ctx n rv2 { sf with length := lenBv rv2.hold } sv s4 :=
-        hdr_step h3 hc4 rfl h.lo h.hi hm4 hho4 (Nat.le_refl _) (Nat.le_refl _) rfl rfl (hofr := hfo4)
+      have h4 : HdrState ctx n rv2 { sf with length := lenBv rv2.hold, was := lenBv rv2.hold } sv s4 :=
+        hdr_step hw hc4 rfl h.lo h.hi hm4 hho4 (Nat.le_refl _) (Nat.le_refl _) rfl rfl (hofr := hfo4)
       -- conditional `CRC2`
       refine if_seq1 (fun s5 => ∃ ck : BitVec 64,
-          IfCore ctx rv2 { { sf with length := lenBv rv2.hold } with check := ck } sv s5 ∧ SetFr ctx s4 s5)
+          IfCore ctx rv2 { { sf with length := lenBv rv2.hold, was := lenBv rv2.hold } with check := ck } sv s5 ∧ SetFr ctx s4 s5)
         (fun _ => rfl) (fun _ => rfl) (vc_if_crc2 hctr hc4 (fun s' bv hc' hfr => ⟨bv, hc', hfr⟩)) ?_
       rintro s5 ⟨ck5, hc5, hfr5⟩
-      have h5 : HdrState ctx n rv2 { { sf with length := lenBv rv2.hold } with check := ck5 } sv s5 :=
+      have h5 : HdrState ctx n rv2 { { sf with length := lenBv rv2.hold, was := lenBv rv2.hold } with check := ck5 } sv s5 :=
         hdr_step h4 hc5 rfl h.lo h.hi (h4.msg.of_fr h4.core.frame hfr5) (h4.headOk.of_fr hfr5)
           (Nat.le_refl _) (Nat.le_refl _) rfl rfl
       have hel5 : ctx.head0 ≠ .null →
@@ -540,5 +561,212 @@ theorem vc_exlen_case2 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   by_cases h0 : ctx.head0 = .null
   · exact exlenElse_null h h0 k' hk
   · exact hG15 h0 k' hk
+
+/-- The real public header readiness survives the EXLEN store to its output field. -/
+theorem inflateHeaderReady_extraLen_range {ctx : IfCtx} {m' : Mem}
+    {hb : BlockId} {ho : Int64}
+    (hptr : ctx.head0 = .ptr hb ho)
+    (hmut : MemMutRange ctx.mIn m' hb (ho.toInt.toNat + 32) (ho.toInt.toNat + 36)) :
+    InflateHeaderReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) m' ctx.head0 := by
+  rcases ctx.hheadC with hnull | ⟨hready, _, _, _⟩
+  · rw [hnull] at hptr; cases hptr
+  have hbase : IfHeadOk0 ctx ctx.mIn :=
+    Or.inr ⟨hready, fun _ _ => Or.inl rfl⟩
+  have hafter := IfHeadOk0.step_elen hbase hptr hmut rfl rfl
+  rcases hafter with hnull | ⟨hready', _⟩
+  · rw [hnull] at hptr; cases hptr
+  · exact hready'
+
+/-- The EXLEN store also preserves the public header separation clauses. -/
+theorem headerDisjoint_extraLen_range {ctx : IfCtx} {m' : Mem}
+    {hb : BlockId} {ho : Int64} {q : Val}
+    (hptr : ctx.head0 = .ptr hb ho)
+    (hmut : MemMutRange ctx.mIn m' hb (ho.toInt.toNat + 32) (ho.toInt.toNat + 36))
+    (hd : HeaderDisjoint ctx.prog.tags ctx.mIn ctx.head0 q) :
+    HeaderDisjoint ctx.prog.tags m' ctx.head0 q := by
+  rcases ctx.hheadC with hnull | ⟨hready, _, _, _⟩
+  · rw [hnull] at hptr; cases hptr
+  obtain ⟨htc, _⟩ := hready
+  rw [hptr] at htc
+  obtain ⟨_, _, blk, hpe, hblk, _, hin, _⟩ := htc
+  cases hpe
+  have hsz80 : sizeofTy ctx.prog.tags (.structTy "gz_header_s") = 80 :=
+    (gzHeaderLayoutOK_of_init ctx.h).sizeEq
+  rw [hsz80] at hin
+  obtain ⟨h0, hsz⟩ := inBounds_iff.mp hin
+  have s8 : sizeofTy ctx.prog.tags (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = 8 :=
+    sizeofTy_ptr _ _
+  have f_extra : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "extra" =
+      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" "extra" := by
+    rw [hptr]
+    apply gz_field_pres (ctx := ctx)
+      (fd := ⟨"extra", 24, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8))), 8, 8⟩)
+      (by zlib_schema_field_tac) hblk h0 hsz hmut
+    · dsimp only; rw [s8]; decide
+    · right; dsimp only; rw [s8]; omega
+  have f_name : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "name" =
+      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" "name" := by
+    rw [hptr]
+    apply gz_field_pres (ctx := ctx)
+      (fd := ⟨"name", 40, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8))), 8, 8⟩)
+      (by zlib_schema_field_tac) hblk h0 hsz hmut
+    · dsimp only; rw [s8]; decide
+    · left; dsimp only; omega
+  have f_comm : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "comment" =
+      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" "comment" := by
+    rw [hptr]
+    apply gz_field_pres (ctx := ctx)
+      (fd := ⟨"comment", 56, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8))), 8, 8⟩)
+      (by zlib_schema_field_tac) hblk h0 hsz hmut
+    · dsimp only; rw [s8]; decide
+    · left; dsimp only; omega
+  obtain ⟨hhead, he, hn, hc⟩ := hd
+  exact ⟨hhead, (fun ep hrd => he ep (f_extra.symm.trans hrd)),
+    (fun np hrd => hn np (f_name.symm.trans hrd)),
+    (fun cp hrd => hc cp (f_comm.symm.trans hrd))⟩
+
+/-- A concrete `extra_len` integer store preserves the public `inflate` header clause,
+    regardless of the value stored. -/
+theorem inflate_public_header_extraLen_store {ctx : IfCtx} {m' : Mem}
+    {hb : BlockId} {ho : Int64} {v : BitVec 32}
+    (hptr : ctx.head0 = .ptr hb ho)
+    (hwr : Sem.writeVal ctx.mIn hb (Int64.ofInt (ho.toInt + 32))
+      (.typedef "uInt" (.int .u32)) (.int .u32 v) = some m') :
+    IfHeadContract ctx.prog.tags ctx.iw (.ptr ctx.sb ctx.soff) ctx.nextIn0 ctx.nextOut0
+      ctx.availIn0 ctx.availOut0 m' ctx.head0 := by
+  rcases ctx.hheadC with hnull | ⟨hready, hds, hdi, hdo⟩
+  · rw [hnull] at hptr; cases hptr
+  obtain ⟨htc, _⟩ := hready
+  rw [hptr] at htc
+  obtain ⟨_, _, blk, hpe, hblk, _, hin, _⟩ := htc
+  cases hpe
+  have hs : sizeofTy ctx.prog.tags (.structTy "gz_header_s") = 80 :=
+    (gzHeaderLayoutOK_of_init ctx.h).sizeEq
+  rw [hs] at hin
+  obtain ⟨h0, hsize⟩ := inBounds_iff.mp hin
+  have hlimit := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlimit
+  have hoff : (Int64.ofInt (ho.toInt + 32)).toInt = ho.toInt + 32 :=
+    int64_ofInt_toInt (by omega) (by omega)
+  have hwr' : Sem.writeVal ctx.mIn hb (Int64.ofInt (ho.toInt + 32))
+      (.int .u32) (.int .u32 v) = some m' := by
+    exact hwr
+  have hmut0 := memMutRange_of_writeVal_int hblk hwr'
+  have hmut : MemMutRange ctx.mIn m' hb (ho.toInt.toNat + 32) (ho.toInt.toNat + 36) := by
+    simpa only [hoff, show IntKind.u32.bytes = 4 from rfl, show (ho.toInt + 32).toNat = ho.toInt.toNat + 32 from by omega] using hmut0
+  refine Or.inr ⟨inflateHeaderReady_extraLen_range hptr hmut,
+    headerDisjoint_extraLen_range hptr hmut hds, ?_, ?_⟩
+  · rcases hdi with hz | hd
+    · exact Or.inl hz
+    · exact Or.inr (headerDisjoint_extraLen_range hptr hmut hd)
+  · rcases hdo with hz | hd
+    · exact Or.inl hz
+    · exact Or.inr (headerDisjoint_extraLen_range hptr hmut hd)
+
+/-- An arbitrary write to the caller-visible length preserves the public precondition
+    of a registered decoder that was ready before the write. -/
+theorem inflate_contract_pre_extraLen_store {ctx : IfCtx} {m' : Mem}
+    {hb : BlockId} {ho : Int64} {v : BitVec 32} {view : ClientView}
+    (hptr : ctx.head0 = .ptr hb ho)
+    (hwr : Sem.writeVal ctx.mIn hb (Int64.ofInt (ho.toInt + 32))
+      (.typedef "uInt" (.int .u32)) (.int .u32 v) = some m')
+    (readyBefore : StreamReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) view ctx.mIn
+      (.ptr ctx.sb ctx.soff) .inflate) :
+    Zlib.Inflate.inflate_contract.pre ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) view m'
+      [.ptr ctx.sb ctx.soff, .int .i32 ctx.flush] := by
+  rcases ctx.hheadC with hnull | ⟨hreadyHead, _, _, _⟩
+  · rw [hnull] at hptr; cases hptr
+  obtain ⟨htc, _⟩ := hreadyHead
+  rw [hptr] at htc
+  obtain ⟨_, _, blk, hpe, hblk, _, hin, _⟩ := htc
+  cases hpe
+  have hs : sizeofTy ctx.prog.tags (.structTy "gz_header_s") = 80 :=
+    (gzHeaderLayoutOK_of_init ctx.h).sizeEq
+  rw [hs] at hin
+  obtain ⟨h0, hsize⟩ := inBounds_iff.mp hin
+  have hlimit := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlimit
+  have hoff : (Int64.ofInt (ho.toInt + 32)).toInt = ho.toInt + 32 :=
+    int64_ofInt_toInt (by omega) (by omega)
+  have hwr' : Sem.writeVal ctx.mIn hb (Int64.ofInt (ho.toInt + 32))
+      (.int .u32) (.int .u32 v) = some m' := hwr
+  have hmut0 := memMutRange_of_writeVal_int hblk hwr'
+  have hmut : MemMutRange ctx.mIn m' hb (ho.toInt.toNat + 32) (ho.toInt.toNat + 36) := by
+    simpa only [hoff, show IntKind.u32.bytes = 4 from rfl,
+      show (ho.toInt + 32).toNat = ho.toInt.toNat + 32 from by omega] using hmut0
+  obtain ⟨_, hbs, hnot, outSeparate, inSeparate⟩ := ctx.hheadBlks hb (Or.inl (by rw [hptr]; rfl))
+  have hsbEq : m'.blocks ctx.sb = ctx.mIn.blocks ctx.sb := hmut.2.1 ctx.sb (Ne.symm hbs)
+  have hstNe : ctx.iw.stBid ≠ hb := by
+    intro e; exact hnot (e ▸ by simp [InflateWitness.ownedList])
+  have hstEq : m'.blocks ctx.iw.stBid = ctx.mIn.blocks ctx.iw.stBid := hmut.2.1 _ hstNe
+  have hstate : readField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "state" =
+      some (.ptr ctx.iw.stBid 0) :=
+    (readField?_congr_block ctx.prog.tags hsbEq).trans ctx.hinv0.2.2.1
+  have hhead : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "head" =
+      some ctx.head0 :=
+    (readField?_congr_block ctx.prog.tags hstEq).trans ctx.hhead0
+  have hni : readField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "next_in" =
+      some ctx.nextIn0 := (readField?_congr_block ctx.prog.tags hsbEq).trans ctx.hnin
+  have hai : readNatField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "avail_in" =
+      some ctx.availIn0 := (readNatField?_congr_block ctx.prog.tags hsbEq).trans ctx.hain
+  have hno : readField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "next_out" =
+      some ctx.nextOut0 := (readField?_congr_block ctx.prog.tags hsbEq).trans ctx.hnout
+  have hao : readNatField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "avail_out" =
+      some ctx.availOut0 := (readNatField?_congr_block ctx.prog.tags hsbEq).trans ctx.haout
+  have hready : StreamReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) view m'
+      (.ptr ctx.sb ctx.soff) .inflate := by
+    rcases readyBefore with impossible | ⟨base, registered, cell, disjoint, ⟨ti, hti⟩, ⟨to_, hto⟩,
+      ni, ai, no, ao, hni0, hai0, hno0, hao0, input, output, separate⟩
+    · cases impossible
+    obtain rfl := Option.some.inj (ctx.hnin.symm.trans hni0)
+    obtain rfl := Option.some.inj (ctx.hain.symm.trans hai0)
+    obtain rfl := Option.some.inj (ctx.hnout.symm.trans hno0)
+    obtain rfl := Option.some.inj (ctx.haout.symm.trans hao0)
+    refine Or.inr ⟨base, registered, Zlib.Proof.Infback.TypedCell.congr_block hsbEq cell, disjoint,
+      ⟨ti, (readNatField?_congr_block _ hsbEq).trans hti⟩,
+      ⟨to_, (readNatField?_congr_block _ hsbEq).trans hto⟩,
+      _, _, _, _, hni, hai, hno, hao, ?_, ?_, separate⟩
+    · by_cases hz : ctx.availIn0 = 0
+      · exact Or.inl hz
+      obtain ⟨⟨b, off, block, ptr, live, bytes⟩, hd⟩ := input.resolve_left hz
+      have ne : b ≠ hb := fun e => inSeparate (by omega) (by rw [ptr, e]; rfl)
+      exact Or.inr ⟨⟨b, off, block, ptr, (hmut.2.1 b ne).trans live, bytes⟩, hd⟩
+    · by_cases hz : ctx.availOut0 = 0
+      · exact Or.inl hz
+      obtain ⟨⟨b, off, block, ptr, live, capacity⟩, hd⟩ := output.resolve_left hz
+      have ne : b ≠ hb := fun e => outSeparate (by omega) (by rw [ptr, e]; rfl)
+      exact Or.inr ⟨⟨b, off, block, ptr, (hmut.2.1 b ne).trans live, capacity⟩, hd⟩
+  have hout : ctx.availOut0 > 0 ∨
+      readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 ∨
+      Readable m' ctx.nextOut0 0 := by
+    by_cases hpos : 0 < ctx.availOut0
+    · exact Or.inl hpos
+    rcases ctx.hout0 (by omega) _ ctx.hwsize0 with zero | ⟨b, off, block, ptr, live, bounds, _⟩
+    · exact Or.inr (Or.inl ((readNatField?_congr_block _ hstEq).trans (zero ▸ ctx.hwsize0)))
+    have metadata : PreservesBlockMeta ctx.mIn m' b := PreservesBlockMeta.step_mut (PreservesBlockMeta.refl ctx.mIn b) hmut
+    obtain ⟨newBlock, newLive, sameSize, _⟩ := metadata block live
+    exact Or.inr (Or.inr ⟨b, off, newBlock, ptr, newLive,
+      by simpa only [Mem.inBounds, sameSize] using bounds, by simp⟩)
+  have hcontract := inflate_public_header_extraLen_store hptr hwr
+  rcases hcontract with hnull | ⟨hrdy, hds, hdi, hdo⟩
+  · rw [hnull] at hptr; cases hptr
+  dsimp only [Zlib.Inflate.inflate_contract]
+  refine ⟨hready, Or.inr ?_⟩
+  intro st hst hd hhd
+  have hste : st = .ptr ctx.iw.stBid 0 := Option.some.inj (hst.symm.trans hstate)
+  subst st
+  have hhde : hd = ctx.head0 := Option.some.inj (hhd.symm.trans hhead)
+  subst hd
+  refine ⟨?_, Or.inr ⟨hrdy, hds, ?_, ?_⟩⟩
+  · rcases hout with hpos | hzero | hrd
+    · exact Or.inr (Or.inl (fun av hav => Option.some.inj (hav.symm.trans hao) ▸ hpos))
+    · exact Or.inr (Or.inr (Or.inl (fun ws hws => Option.some.inj (hws.symm.trans hzero))))
+    · exact Or.inr (Or.inr (Or.inr (fun no hno' => Option.some.inj (hno'.symm.trans hno) ▸ hrd)))
+  · rcases hdi with hz | hdj
+    · exact Or.inl (fun av hav => Option.some.inj (hav.symm.trans hai) ▸ hz)
+    · exact Or.inr (fun ni hni' => Option.some.inj (hni'.symm.trans hni) ▸ hdj)
+  · rcases hdo with hz | hdj
+    · exact Or.inl (fun av hav => Option.some.inj (hav.symm.trans hao) ▸ hz)
+    · exact Or.inr (fun no hno' => Option.some.inj (hno'.symm.trans hno) ▸ hdj)
 
 end Zlib.Proof.InflateMain

@@ -1249,18 +1249,18 @@ theorem alloc_stk_none {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {oute
 theorem alloc_strLit {tags : TypeEnv} {baseEnv : Env} {cur : FrameScope} {outer : List FrameScope}
     {s : SymState} {env : Env} {blks : List BlockId} {m m' : Mem}
     (hr : Refines tags baseEnv cur outer s env blks m)
-    {str : String} {base : UInt64} {bid : BlockId}
-    (hsz : str.utf8ByteSize + 1 < ptrDiffLimit)
-    (halloc : m.alloc (str.utf8ByteSize + 1) 1 .ro .global base
-      (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m'))
+    {str : StringLiteral} {base : UInt64} {bid : BlockId}
+    (hsz : str.byteSize + 1 < ptrDiffLimit)
+    (halloc : m.alloc (str.byteSize + 1) 1 .ro .global base
+      (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m'))
     (hle : s.mem.nextBlock ≤ bid := Nat.le_trans hr.nextBlock_le (Nat.le_of_eq (congrArg Prod.fst halloc))) :
     Refines tags baseEnv cur outer
-      { s with mem := (allocAt s.mem bid hle (str.utf8ByteSize + 1) 1 .ro .global base
-        (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)) }
+      { s with mem := (allocAt s.mem bid hle (str.byteSize + 1) 1 .ro .global base
+        (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)) }
       env blks m' := by
   have hbid : bid = m.nextBlock := (congrArg Prod.fst halloc).symm
-  have hm' : m' = (m.alloc (str.utf8ByteSize + 1) 1 .ro .global base
-      (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)).2 :=
+  have hm' : m' = (m.alloc (str.byteSize + 1) 1 .ro .global base
+      (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)).2 :=
     (congrArg Prod.snd halloc).symm
   subst hbid hm'
   have hnot_reg : m.nextBlock ∉ allRegBlks cur outer := fun hmem =>

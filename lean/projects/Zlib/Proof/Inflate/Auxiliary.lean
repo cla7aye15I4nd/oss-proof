@@ -1,4 +1,5 @@
 import Zlib.Proof.Inflate.Init
+import Zlib.Proof.Gzlib.Core
 
 /-!
 # Safety & Bounded-Termination Proofs for Inflate Auxiliaries & Helpers
@@ -694,10 +695,10 @@ theorem ZlibInv.remove_inflate_stream
         exact hx'.1))
       (Or.inl (errno_fp_single (mb := fun _ => False) (hInv.stream_ne_errno hhas) id))⟩
 
-/-- `ZlibInv` preservation for caller-buffer mutations disjoint from `owned` and all live streams,
+/-- `ZlibInv` preservation for caller-buffer mutations outside the owned blocks that preserve the protected stream fields,
 optionally updating one live `inflate` stream's `iw.stBid`. Covers `inflateGetDictionary` and
 `inflateGetHeader`. -/
-theorem ZlibInv.mut_user_blocks
+theorem ZlibInv.mut_user_ranges
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {v : ClientView} {owned : BlockSet} {m m' : Mem} {os : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb : BlockId → Prop}
@@ -705,7 +706,9 @@ theorem ZlibInv.mut_user_blocks
     (heff : LocalEffect m m' os os mr mb (fun _ => False) (fun _ => False))
     (hmr_rw : ∀ r ∈ mr, ∃ blk, m.blocks r.1 = some blk ∧ blk.perm = .rw)
     (hmr_not_own : ∀ b, TouchesBlock mr b → ¬ owned b)
-    (hmr_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ TouchesBlock mr b)
+    (hmr_stream : ∀ b k, (b, k) ∈ v.streams → ¬ TouchesBlock mr b ∨
+      ∀ fld ∈ ["state", "zalloc", "zfree", "opaque", "adler", "data_type"],
+        readField? prog.tags m' (.ptr b 0) "z_stream_s" fld = readField? prog.tags m (.ptr b 0) "z_stream_s" fld)
     (hmb_eq : ∀ b, mb b → ∃ sb iw, (sb, .inflate) ∈ v.streams ∧
       InflateStateInv prog.tags gEnv m (.ptr sb 0) iw ∧
       InflateStateInv prog.tags gEnv m' (.ptr sb 0) iw ∧
@@ -803,15 +806,20 @@ theorem ZlibInv.mut_user_blocks
         | inflate iw0 =>
           have := hiw.toPreReset.unique hsw_inv.toPreReset; subst this
           exact hp_not_own (hpeq ▸ hsw_own iw.stBid (by simp [StreamWit.ownedList, InflateWitness.ownedList]))
-      refine ⟨LocalEffect_to_ZlibInv_untouched_stream (LocalEffect.to_osLocalEffect heff)
-        hp_inv (hsw_old p hp).2
-        ⟨hmr_not_stream p.1 p.2.kind hp_in_v, hp_nmb, id, hp_ne_err, fun _ => rfl⟩
-        (fun y hy => ⟨fun htr => hmr_not_own y htr ((hown y).mpr (mem_allOwnedList_of_stream hp hy)),
+      have ownUnchanged : ∀ y ∈ p.2.ownedList,
+          ¬ TouchesBlock mr y ∧ ¬ mb y ∧ ¬ False ∧ y ≠ os.errnoBlk ∧
+          (os.strerrorBlk = some y → os.strerrorBlk = os.strerrorBlk) :=
+        fun y hy => ⟨fun htr => hmr_not_own y htr ((hown y).mpr (mem_allOwnedList_of_stream hp hy)),
           fun hmy => hmb_p ⟨y, hy, hmy⟩, id,
           fun heq => (hInv.owned_heap_not_m0 ((hown y).mpr (mem_allOwnedList_of_stream hp hy))).2.2
-            (heq.trans hBase.errnoBlkEq),
-          fun _ => rfl⟩)
-        hroG (fun _ _ => ⟨id, fun _ => rfl⟩), hp_not_own, hp_not_win⟩
+            (heq.trans hBase.errnoBlkEq), fun _ => rfl⟩
+      refine ⟨?_, hp_not_own, hp_not_win⟩
+      rcases hmr_stream p.1 p.2.kind hp_in_v with untouched | fields
+      · exact LocalEffect_to_ZlibInv_untouched_stream (LocalEffect.to_osLocalEffect heff)
+          hp_inv (hsw_old p hp).2 ⟨untouched, hp_nmb, id, hp_ne_err, fun _ => rfl⟩
+          ownUnchanged hroG (fun _ _ => ⟨id, fun _ => rfl⟩)
+      · exact StreamStateInv.of_preserved_fields (LocalEffect.to_osLocalEffect heff)
+          hp_inv fields ownUnchanged hroG (fun _ _ => ⟨id, fun _ => rfl⟩)
   have hgz_unt : ∀ gw ∈ gzWits, ∀ y ∈ gw.ownedList, ¬ TouchesBlock mr y ∧ ¬ mb y ∧ ¬ False ∧
       y ≠ os.errnoBlk ∧ (os.strerrorBlk = some y → os.strerrorBlk = os.strerrorBlk) := fun gw hgw =>
       (fun y hy => ⟨fun htr => hmr_not_own y htr ((hown y).mpr (mem_allOwnedList_of_gz hgw hy)),
@@ -846,6 +854,25 @@ theorem ZlibInv.mut_user_blocks
       obtain ⟨blk, hb, hk, _⟩ := hiw.1
       obtain ⟨eblk, heb, _, _, _, hek⟩ := hInv.toBaseInv.errnoValid
       rw [he, hb] at heb; cases heb; rw [hk] at hek; cases hek⟩)
+
+/-- Whole-block separation immediately supplies range separation for a user write. -/
+theorem ZlibInv.mut_user_blocks
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {v : ClientView} {owned : BlockSet} {m m' : Mem} {os : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb : BlockId → Prop}
+    (hInv : ZlibInv prog gEnv m0 os0 v owned m os)
+    (heff : LocalEffect m m' os os mr mb (fun _ => False) (fun _ => False))
+    (hmr_rw : ∀ r ∈ mr, ∃ blk, m.blocks r.1 = some blk ∧ blk.perm = .rw)
+    (hmr_not_own : ∀ b, TouchesBlock mr b → ¬ owned b)
+    (hmr_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ TouchesBlock mr b)
+    (hmb_eq : ∀ b, mb b → ∃ sb iw, (sb, .inflate) ∈ v.streams ∧
+      InflateStateInv prog.tags gEnv m (.ptr sb 0) iw ∧
+      InflateStateInv prog.tags gEnv m' (.ptr sb 0) iw ∧
+      b = iw.stBid)
+    (hmr_err : ¬ TouchesBlock mr os.errnoBlk) :
+    ZlibInv prog gEnv m0 os0 v owned m' os := by
+  exact ZlibInv.mut_user_ranges hInv heff hmr_rw hmr_not_own
+    (fun b k hk => Or.inl (hmr_not_stream b k hk)) hmb_eq hmr_err
 
 /-- Preserve `LibGlobalsOk` across a pure-range `LocalEffect` whose mutated ranges are all `.rw` blocks in `m`. -/
 theorem LibGlobalsOk.of_localEffect_rw {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -1471,13 +1498,15 @@ theorem codeTableValid_transfer {tags : TypeEnv} {m1 m2 : Mem}
         rw [h2j, h1j]
         exact hbytes (4 * i + 2 + j) (by omega)) hva
 
-theorem InflateStateInv.preserve_low_state_only
+theorem InflateStateInv.preserve_low_state_fields
     {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : BlockId} {soff : Int64}
     {iw iw' : InflateWitness}
     (hiw : InflateStateInv tags gEnv m (.ptr sb soff) iw)
     (hst_eq : iw'.stBid = iw.stBid)
     (hdisj' : ∀ wb, iw'.win? = some wb → wb ≠ iw'.stBid)
-    (hsb_eq : m'.blocks sb = m.blocks sb)
+    (hsb_fields : ∀ fld ∈ ["state", "zalloc", "zfree", "opaque"],
+      readField? tags m' (.ptr sb soff) "z_stream_s" fld =
+        readField? tags m (.ptr sb soff) "z_stream_s" fld)
     (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro → m'.blocks b = m.blocks b)
     (hbytes_hi : ∀ stblk stblk', m.blocks iw.stBid = some stblk → m'.blocks iw.stBid = some stblk' →
       BlockMetaEq stblk stblk' ∧ ∀ i, 168 ≤ i → i < stblk.size → stblk'.bytes i = stblk.bytes i)
@@ -1549,10 +1578,10 @@ theorem InflateStateInv.preserve_low_state_only
   rcases hrest with ⟨_, _, le, off, ex, lb, db, nc, nl, nd, hv, sn, bk, was,
     _, _, _, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, hsn1, r11, hbk1, hbk2, r12⟩
   refine ⟨hst_eq ▸ hst_hrw', hdisj',
-    (readField?_congr_block tags hsb_eq).trans (hst_eq ▸ hs_st),
-    (readField?_congr_block tags hsb_eq).trans hs_za,
-    (readField?_congr_block tags hsb_eq).trans hs_zf,
-    by simpa [readField?_congr_block tags hsb_eq] using hs_op,
+    (hsb_fields "state" (by simp)).trans (hst_eq ▸ hs_st),
+    (hsb_fields "zalloc" (by simp)).trans hs_za,
+    (hsb_fields "zfree" (by simp)).trans hs_zf,
+    by simpa [hsb_fields "opaque" (by simp)] using hs_op,
     hst_eq ▸ (hlow_unch "strm" (by decide)).trans hstrm,
     ⟨mode', hst_eq ▸ hmode_rf', hmlo', hmhi', fun h16 => hst_eq ▸ ((hui "last" (by decide)).trans
       (hhlz ((hmode_same (Or.inl h16)).symm.trans (by rw [← h16]; exact hmode_rf'))))⟩,
@@ -1692,6 +1721,62 @@ theorem InflateStateInv.preserve_low_state_only
         hst_eq ▸ (hui "back" (by decide)).trans hback,
         blb, bdb, ⟨lcnt, hctl', hst_eq ▸ hcl_le⟩, ⟨dcnt, hctd', by rw [hst_eq]; exact hdlay⟩, m1, m2, m3, m4⟩
 
+theorem InflateStateInv.preserve_low_state_only
+    {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : BlockId} {soff : Int64}
+    {iw iw' : InflateWitness}
+    (hiw : InflateStateInv tags gEnv m (.ptr sb soff) iw)
+    (hst_eq : iw'.stBid = iw.stBid)
+    (hdisj' : ∀ wb, iw'.win? = some wb → wb ≠ iw'.stBid)
+    (hsb_eq : m'.blocks sb = m.blocks sb)
+    (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro → m'.blocks b = m.blocks b)
+    (hbytes_hi : ∀ stblk stblk', m.blocks iw.stBid = some stblk → m'.blocks iw.stBid = some stblk' →
+      BlockMetaEq stblk stblk' ∧ ∀ i, 168 ≤ i → i < stblk.size → stblk'.bytes i = stblk.bytes i)
+    (hst_some' : ∃ stblk', m'.blocks iw.stBid = some stblk')
+    (hmode_ok : ∃ mode', readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "mode" = some mode' ∧
+      16180 ≤ mode' ∧ mode' ≤ 16211 ∧
+      (mode' = 16180 ∨ mode' = 16197 ∨ mode' = 16198 ∨ (16199 ≤ mode' ∧ mode' ≤ 16205) →
+        readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "mode" =
+          readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "mode"))
+    (hlow_unch : ∀ fld, fld ∈ (["strm", "last", "wrap", "reqwrap", "flags", "dmax", "check", "total",
+      "reqbits", "wbits", "length", "offset", "extra", "lenbits", "distbits", "ncode", "nlen", "ndist",
+      "have", "sane", "back", "was", "next", "lencode", "distcode"] : List String) →
+      readField? tags m' (.ptr iw.stBid 0) "inflate_state" fld =
+        readField? tags m (.ptr iw.stBid 0) "inflate_state" fld)
+    (hhd' : ∃ hd, readField? tags m' (.ptr iw.stBid 0) "inflate_state" "head" = some hd ∧
+      (hd = .null ∨ ∃ hb hoff, hd = .ptr hb hoff))
+    (hhavedict' : ∃ hd, readIntField? tags m' (.ptr iw.stBid 0) "inflate_state" "havedict" = some hd)
+    (hhold_bits' : ∃ hold bits,
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "hold" = some hold ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "bits" = some bits ∧ bits ≤ 39)
+    (hwin_clause' : ∃ reqbits wbits wsize whave wnext wrap reqwrap mode,
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "reqbits" = some reqbits ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "wbits" = some wbits ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "wsize" = some wsize ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "whave" = some whave ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "wnext" = some wnext ∧
+      readIntField? tags m' (.ptr iw.stBid 0) "inflate_state" "wrap" = some wrap ∧
+      readIntField? tags m' (.ptr iw.stBid 0) "inflate_state" "reqwrap" = some reqwrap ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "mode" = some mode ∧
+      (reqbits = 0 ∨ (8 ≤ reqbits ∧ reqbits ≤ 15)) ∧
+      (wbits = 0 ∨ (8 ≤ wbits ∧ wbits ≤ 15)) ∧
+      (reqwrap = 0 → 8 ≤ reqbits) ∧
+      (wrap = 0 → 8 ≤ wbits) ∧
+      (16181 ≤ mode ∧ mode ≤ 16208 → 8 ≤ wbits) ∧
+      match iw'.win? with
+      | none => readField? tags m' (.ptr iw.stBid 0) "inflate_state" "window" = some .null ∧
+          wsize = 0 ∧ whave = 0 ∧ wnext = 0
+      | some wb => 8 ≤ wbits ∧ wbits ≤ 15 ∧
+          readField? tags m' (.ptr iw.stBid 0) "inflate_state" "window" = some (.ptr wb 0) ∧
+          ∃ wblk, m'.blocks wb = some wblk ∧ wblk.kind = .heap ∧ wblk.perm = .rw ∧
+            2 ^ wbits ≤ wblk.size ∧ 1 ≤ wblk.align ∧
+            ((wsize = 0 ∧ whave = 0 ∧ wnext = 0) ∨
+             (wsize = 2 ^ wbits ∧ whave ≤ wsize ∧ wnext < wsize ∧
+               (whave < wsize → wnext = whave) ∧
+               ∀ j < whave, ∃ u : UInt8, wblk.bytes j = .byte u))) :
+    InflateStateInv tags gEnv m' (.ptr sb soff) iw' := by
+  exact InflateStateInv.preserve_low_state_fields hiw hst_eq hdisj'
+    (fun _ _ => readField?_congr_block tags hsb_eq) hroG hbytes_hi hst_some'
+    hmode_ok hlow_unch hhd' hhavedict' hhold_bits' hwin_clause'
 
 local macro "vc_decl_state" : tactic => `(tactic| (
   rw [vcStmt_eq_vcStmtGen, vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk]
@@ -1711,9 +1796,14 @@ def InflateGetDictPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
        InflateStateInv prog.tags gEnv m strmPtr iw ∧
        sb ∉ iw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 iw.ownedList ∧
        readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "whave" = some whave ∧
-       (dictPtr = .null ∨ (Writable m dictPtr whave ∧ DisjointFrom dictPtr (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
+       (dictPtr = .null ∨ (Writable m dictPtr (min whave 32768) ∧
+         DisjointFrom dictPtr (fun b => b ∈ iw.ownedList) ∧
+         SeparatedSlices dictPtr (min whave 32768) strmPtr
+           (sizeofTy prog.tags (.structTy "z_stream_s")))) ∧
        (dlenPtr = .null ∨ (TypedCell prog.tags m dlenPtr (.int .u32) ∧
-         DisjointFrom dlenPtr (fun b => b ∈ iw.ownedList ∨ b = sb))))
+         DisjointFrom dlenPtr (fun b => b ∈ iw.ownedList) ∧
+         SeparatedSlices dlenPtr (sizeofTy prog.tags (.int .u32)) strmPtr
+           (sizeofTy prog.tags (.structTy "z_stream_s")))))
 
 def InflateGetDictPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -1723,8 +1813,12 @@ def InflateGetDictPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
      ∃ sb soff iw mr, strmPtr = .ptr sb soff ∧
        InflateStateInv prog.tags gEnv m strmPtr iw ∧
        LocalEffect m m' os os mr (fun _ => False) (fun _ => False) (fun _ => False) ∧
-       (∀ rg ∈ mr, (∃ db doff, dictPtr = .ptr db doff ∧ rg.1 = db) ∨
-                   (∃ lb loff, dlenPtr = .ptr lb loff ∧ rg.1 = lb)))
+       (∀ rg ∈ mr, (∃ db doff, dictPtr = .ptr db doff ∧
+           0 < (readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "whave").getD 32768 ∧
+           rg = (db, doff.toInt.toNat,
+             doff.toInt.toNat + (readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "whave").getD 32768)) ∨
+         (∃ lb loff, dlenPtr = .ptr lb loff ∧
+           rg = (lb, loff.toInt.toNat, loff.toInt.toNat + 4))))
 
 private def inflateGetDictAnn : AnnStmt :=
   annotateCStmt {} inflateTU_fn_inflateGetDictionary.body
@@ -1905,30 +1999,49 @@ theorem inflateGetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
        ("dictionary", dictPtr, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))),
        ("strm", .ptr sb soff, .typedef "z_streamp" (.ptr (.typedef "z_stream" (.structTy "z_stream_s"))))]
     let mrDict : List (BlockId × Nat × Nat) :=
-      match dictPtr with
+      if whave0 = 0 then [] else match dictPtr with
       | .ptr db doff => [(db, doff.toInt.toNat, doff.toInt.toNat + whave0)]
       | _ => []
     have hmrDict_ok : ∀ rg ∈ mrDict, ∃ db doff, dictPtr = .ptr db doff ∧ rg.1 = db := by
-      cases dictPtr with
-      | ptr db doff => intro rg hrg; simp [mrDict] at hrg; subst hrg; exact ⟨db, doff, rfl, rfl⟩
-      | _ => intro rg hrg; simp [mrDict] at hrg
-    have hmrDict_not_st : ¬ TouchesBlock mrDict iw.stBid := by
-      rcases hdict_or with rfl | ⟨_, hdisj⟩
-      · exact touchesBlock_nil _
+      by_cases hwhz : whave0 = 0
+      · intro rg hrg; simp [mrDict, hwhz] at hrg
       · cases dictPtr with
-        | ptr db doff =>
-          rintro ⟨rg, hrg, hrb⟩; simp [mrDict] at hrg; subst hrg
-          dsimp only at hrb; subst db
-          exact hdisj iw.stBid rfl (Or.inl (by simp [InflateWitness.ownedList]))
-        | _ => exact touchesBlock_nil _
+        | ptr db doff => intro rg hrg; simp [mrDict, hwhz] at hrg; subst hrg; exact ⟨db, doff, rfl, rfl⟩
+        | _ => intro rg hrg; simp [mrDict] at hrg
+    have hmrDict_range : ∀ rg ∈ mrDict, ∃ db doff, dictPtr = .ptr db doff ∧ 0 < whave0 ∧
+        rg = (db, doff.toInt.toNat, doff.toInt.toNat + whave0) := by
+      by_cases hwhz : whave0 = 0
+      · intro rg hrg; simp [mrDict, hwhz] at hrg
+      · cases dictPtr with
+        | ptr db doff => intro rg hrg; simp [mrDict, hwhz] at hrg; subst rg; exact ⟨db, doff, rfl, Nat.pos_of_ne_zero hwhz, rfl⟩
+        | _ => intro rg hrg; simp [mrDict] at hrg
+    have hmrDict_not_st : ¬ TouchesBlock mrDict iw.stBid := by
+      rcases hdict_or with hnull | ⟨⟨db, doff, dblk, hpt, hdb, hdp, hdin⟩, hdisj, _⟩
+      · subst dictPtr
+        cases whave0 <;> change ¬ TouchesBlock ([] : List (BlockId × Nat × Nat)) iw.stBid <;>
+          exact touchesBlock_nil iw.stBid
+      · have hptr : dictPtr = .ptr db doff := hpt
+        subst dictPtr
+        by_cases hwhz : whave0 = 0
+        · have hnil : mrDict = [] := by simp [mrDict, hwhz]
+          rw [hnil]
+          exact touchesBlock_nil iw.stBid
+        · rintro ⟨rg, hrg, hrb⟩
+          simp [mrDict, hwhz] at hrg
+          rcases hrg with ⟨_, rfl⟩
+          change db = iw.stBid at hrb
+          subst db
+          exact hdisj iw.stBid rfl (by simp [InflateWitness.ownedList])
     -- 1. Join after `if (state->whave && dictionary != Z_NULL) { zmemcpy(...); zmemcpy(...); }`
     refine vcStmtListGen_if_join
       (fun s' => s'.regs = regs_gd ∧ s'.stack = [] ∧ s'.os = os ∧
         LocalEffect m s'.mem os os mrDict (fun _ => False) (fun _ => False) (fun _ => False)) ?_ ?_
     · by_cases hdo : whave0 ≠ 0 ∧ dictPtr ≠ .null
       · rcases hdo with ⟨hwh_nz, hdict_nn⟩
-        rcases hdict_or with hbad | ⟨⟨db, doff, dblk, rfl, hdb, hdp, hdin⟩, hdisj_d⟩
+        rcases hdict_or with hbad | ⟨⟨db, doff, dblk, hpt, hdb, hdp, hdin⟩, hdisj_d, _⟩
         · exact False.elim (hdict_nn hbad)
+        have hpt' : dictPtr = .ptr db doff := hpt
+        subst dictPtr
         cases hwin_opt : iw.win? with
         | none => rw [hwin_opt] at hwin_match; exact False.elim (hwh_nz hwin_match.2.2.1)
         | some wb =>
@@ -1936,12 +2049,17 @@ theorem inflateGetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
           rcases hwin_match with ⟨hwlo, hwhi, hwin_rf, wblk, hwb, hwk, hwp, hwsz, hwal, hwin_st⟩
           rcases hwin_st with ⟨_, hbad, _⟩ | ⟨hwsz_eq, hwh_le, hwn_lt, hwh_imp, _⟩
           · exact False.elim (hwh_nz hbad)
+          have hpow : 2 ^ wbits0 ≤ 32768 := by
+            have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hwhi
+            omega
+          have hwh_le32768 : whave0 ≤ 32768 := by rw [hwsz_eq] at hwh_le; omega
+          rw [Nat.min_eq_left hwh_le32768] at hdin
           have hwn_le_wh : wnext0 ≤ whave0 := by
             by_cases hlt : whave0 < wsize0
             · have := hwh_imp hlt; omega
             · omega
-          have hne_db_wb : db ≠ wb := fun heq => hdisj_d db rfl (Or.inl (heq ▸ by simp [InflateWitness.ownedList, hwin_opt]))
-          have hne_db_st : db ≠ iw.stBid := fun heq => hdisj_d db rfl (Or.inl (heq ▸ by simp [InflateWitness.ownedList]))
+          have hne_db_wb : db ≠ wb := fun heq => hdisj_d db rfl (heq ▸ by simp [InflateWitness.ownedList, hwin_opt])
+          have hne_db_st : db ≠ iw.stBid := fun heq => hdisj_d db rfl (heq ▸ by simp [InflateWitness.ownedList])
           have h0_doff : 0 ≤ doff.toInt := (inBounds_iff.mp hdin).1
           have hsz_doff : doff.toInt.toNat + whave0 ≤ dblk.size := (inBounds_iff.mp hdin).2
           have hlim_d := dblk.sizeLt; rw [ptrDiffLimit_val] at hlim_d
@@ -2128,18 +2246,28 @@ theorem inflateGetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
             refine ⟨rfl, rfl, Nat.le_trans hmu.1 (Nat.le_trans hle1 hle2), rfl, ?_, ?_,
               fun _ h => False.elim h, ?_⟩
             · intro x _ hnt _ _
-              have hne : x ≠ db := fun heq => hnt ⟨_, .head _, heq.symm⟩
+              have hne : x ≠ db := by
+                intro heq
+                subst x
+                apply hnt
+                refine ⟨(db, doff.toInt.toNat, doff.toInt.toNat + whave0), ?_, rfl⟩
+                simp [mrDict, hwh_nz]
               exact (hoth2 x hne).trans ((hoth1 x hne).trans (hmu.2 x))
             · intro x blk hbx htm _
               rcases htm with ⟨rg, hrg, hrb⟩ | hf
-              · simp [mrDict] at hrg; subst hrg; subst hrb
+              · simp [mrDict] at hrg
+                rcases hrg with ⟨_, hrgeq⟩
+                subst rg
+                change db = x at hrb
+                subst x
                 rw [hdb] at hbx; cases hbx
                 refine ⟨dblk2, hdb2, hwa1.1.trans hwa2.1, fun _ i hni => ?_⟩
                 have hnot_in : i < doff.toInt.toNat ∨ doff.toInt.toNat + whave0 ≤ i := by
                   rcases Nat.lt_or_ge i doff.toInt.toNat with h1 | h1
                   · exact Or.inl h1
                   · rcases Nat.lt_or_ge i (doff.toInt.toNat + whave0) with h2 | h2
-                    · exact False.elim (hni ⟨_, .head _, rfl, h1, h2⟩)
+                    · exact False.elim (hni ⟨(db, doff.toInt.toNat, doff.toInt.toNat + whave0),
+                        by simp [mrDict, hwh_nz], rfl, h1, h2⟩)
                     · exact Or.inr h2
                 have heq21 : dblk2.bytes i = dblk1.bytes i := by
                   rw [hwa2.2 i, ite_eq_right_iff.mpr (fun ⟨h1, h2⟩ => False.elim (by
@@ -2192,7 +2320,7 @@ theorem inflateGetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       obtain ⟨stblk0, hstb0, _⟩ := hiw.1
       have hm1_st : m1.blocks iw.stBid = m.blocks iw.stBid :=
         heff1.2.2.1 iw.stBid (by simp [hstb0]) hmrDict_not_st id id
-      rcases hdlen_or with rfl | ⟨⟨lb, loff, lblk0, rfl, hlb0, hlp0, hlin0, hlal0⟩, hdisj_l⟩
+      rcases hdlen_or with rfl | ⟨⟨lb, loff, lblk0, rfl, hlb0, hlp0, hlin0, hlal0⟩, _, _⟩
       · vc_steps
         refine ⟨fun hc => False.elim (hc rfl), fun _ => ?_⟩
         vc_steps
@@ -2200,11 +2328,13 @@ theorem inflateGetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
           refine LibGlobalsOk.of_localEffect_rw hlib heff1 ?_
           intro rg hrg
           obtain ⟨db, doff, hd_eq, hrb⟩ := hmrDict_ok rg hrg
-          rcases hdict_or with hbad | ⟨⟨db', doff', dblk, hpt, hdb, hdp, _⟩, _⟩
+          rcases hdict_or with hbad | ⟨⟨db', doff', dblk, hpt, hdb, hdp, _⟩, _, _⟩
           · rw [hbad] at hd_eq; cases hd_eq
           rw [hd_eq] at hpt; injection hpt with h1 _; subst h1; exact ⟨dblk, hrb ▸ hdb, hdp⟩
         exact ⟨rfl, hlib1, .ptr sb soff, dictPtr, .null, 0, rfl, rfl,
-          Or.inr ⟨sb, soff, iw, mrDict, rfl, hiw, heff1, fun rg hrg => Or.inl (hmrDict_ok rg hrg)⟩⟩
+          Or.inr ⟨sb, soff, iw, mrDict, rfl, hiw, heff1, fun rg hrg => by
+            rcases hmrDict_range rg hrg with ⟨db, doff, hdptr, hpos, hrange⟩
+            exact Or.inl ⟨db, doff, hdptr, by rw [hwh0_f]; exact hpos, by rw [hwh0_f]; exact hrange⟩⟩⟩
       · vc_steps
         refine ⟨fun _ => ?_, fun hc => False.elim (hc (by decide))⟩
         vc_step; vc_step
@@ -2279,7 +2409,7 @@ theorem inflateGetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
           intro rg hrg
           rcases List.mem_append.mp hrg with h1 | h2
           · obtain ⟨db, doff, hd_eq, hrb⟩ := hmrDict_ok rg h1
-            rcases hdict_or with hbad | ⟨⟨db', doff', dblk, hpt, hdb, hdp, _⟩, _⟩
+            rcases hdict_or with hbad | ⟨⟨db', doff', dblk, hpt, hdb, hdp, _⟩, _, _⟩
             · rw [hbad] at hd_eq; cases hd_eq
             rw [hd_eq] at hpt; injection hpt with h1' _; subst h1'; exact ⟨dblk, hrb ▸ hdb, hdp⟩
           · simp at h2; subst h2; exact ⟨lblk0, hlb0, hlp0⟩
@@ -2287,7 +2417,8 @@ theorem inflateGetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
           Or.inr ⟨sb, soff, iw, mrDict ++ [(lb, loff.toInt.toNat, loff.toInt.toNat + 4)],
             rfl, hiw, heff_tot, fun rg hrg => by
               rcases List.mem_append.mp hrg with h1 | h2
-              · exact Or.inl (hmrDict_ok rg h1)
+              · rcases hmrDict_range rg h1 with ⟨db, doff, hdptr, hpos, hrange⟩
+                exact Or.inl ⟨db, doff, hdptr, by rw [hwh0_f]; exact hpos, by rw [hwh0_f]; exact hrange⟩
               · simp at h2; subst h2; exact Or.inr ⟨lb, loff, rfl, rfl⟩⟩⟩
 
 noncomputable def inflateGetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
@@ -2306,19 +2437,25 @@ noncomputable def inflateGetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
         ⟨_, sp0, dp0, lp0, rfl, hpre_or⟩ ⟨hos, _, sp1, dp1, lp1, r, hargs1, _, hpost_or⟩
       injection hargs1 with ha1 hrest; injection hrest with ha2 hrest2; injection hrest2 with ha3
       subst ha1 ha2 ha3 hos
-      rcases hpost_or with hmu | ⟨sb, so, iw, mr, rfl, _, heff, hmr_ok⟩
+      rcases hpost_or with hmu | ⟨sb, so, iw, mr, rfl, _, heff, hmr_ranges⟩
       · exact ⟨[], (fun _ => False), (fun _ => False), (fun _ => False),
           LocalEffect.of_roExt (MemUnchanged.roExt hmu), fun x _ => ⟨touchesBlock_nil x, id⟩⟩
-      · rcases hpre_or with hbad | ⟨_, _, _, _, _, _, _, _, _, hdict_or, hdlen_or⟩
+      · have hmr_ok : ∀ rg ∈ mr, (∃ db doff, dp0 = .ptr db doff ∧ rg.1 = db) ∨
+            (∃ lb loff, lp0 = .ptr lb loff ∧ rg.1 = lb) := by
+          intro rg hrg
+          rcases hmr_ranges rg hrg with ⟨db, doff, hdptr, _, hrange⟩ | ⟨lb, loff, hlptr, hrange⟩
+          · exact Or.inl ⟨db, doff, hdptr, congrArg Prod.fst hrange⟩
+          · exact Or.inr ⟨lb, loff, hlptr, congrArg Prod.fst hrange⟩
+        rcases hpre_or with hbad | ⟨_, _, _, _, _, _, _, _, _, hdict_or, hdlen_or⟩
         · cases hbad
         refine ⟨mr, (fun _ => False), (fun _ => False), (fun _ => False), heff, fun x hx => ⟨?_, id⟩⟩
         rintro ⟨rg, hrg, hrx⟩
         rcases hmr_ok rg hrg with ⟨db, doff, hd_eq, hrb⟩ | ⟨lb, loff, hl_eq, hrb⟩
-        · rcases hdict_or with hbad | ⟨⟨_, _, dblk, hpt, hdb, _⟩, _⟩
+        · rcases hdict_or with hbad | ⟨⟨_, _, dblk, hpt, hdb, _⟩, _, _⟩
           · rw [hbad] at hd_eq; cases hd_eq
           rw [hd_eq] at hpt; injection hpt with h1 _; subst h1
           exact hslot.not_mem_of_some hdb (hrb ▸ hrx ▸ hx)
-        · rcases hdlen_or with hbad | ⟨⟨_, _, lblk, hpt, hlb, _⟩, _⟩
+        · rcases hdlen_or with hbad | ⟨⟨_, _, lblk, hpt, hlb, _⟩, _, _⟩
           · rw [hbad] at hl_eq; cases hl_eq
           rw [hl_eq] at hpt; injection hpt with h1 _; subst h1
           exact hslot.not_mem_of_some hlb (hrb ▸ hrx ▸ hx))
@@ -2346,10 +2483,10 @@ noncomputable def inflateGetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
         obtain ⟨_, hstb0, _⟩ := hiw.1
         exact ⟨sb, so, iw, wh, rfl, hslot.inflateStateInv hsb_some hiw, hn_sb, hfr,
           (readNatField?_congr_block prog.tags (hslot.agree iw.stBid (hslot.not_mem_of_some hstb0))).trans hwh,
-          hdo.imp id fun ⟨⟨db, doff, dblk, hpt, hdb, hdp, hdin⟩, hd⟩ =>
-            ⟨⟨db, doff, dblk, hpt, hslot.blocks_eq_of_some hdb, hdp, hdin⟩, hd⟩,
-          hlo.imp id fun ⟨⟨lb, loff, lblk, hpt, hlb, hlp, hlin, hlal⟩, hl⟩ =>
-            ⟨⟨lb, loff, lblk, hpt, hslot.blocks_eq_of_some hlb, hlp, hlin, hlal⟩, hl⟩⟩⟩)
+          hdo.imp id fun ⟨⟨db, doff, dblk, hpt, hdb, hdp, hdin⟩, hd, hs⟩ =>
+            ⟨⟨db, doff, dblk, hpt, hslot.blocks_eq_of_some hdb, hdp, hdin⟩, hd, hs⟩,
+          hlo.imp id fun ⟨⟨lb, loff, lblk, hpt, hlb, hlp, hlin, hlal⟩, hl, hs⟩ =>
+            ⟨⟨lb, loff, lblk, hpt, hslot.blocks_eq_of_some hlb, hlp, hlin, hlal⟩, hl, hs⟩⟩⟩)
     (by
       rintro m_clean m m_after os os' args rv bs hslot _
         ⟨hlib_c, sp0, dp0, lp0, rfl, hpre_or⟩ ⟨rfl, hlib_a, sp1, dp1, lp1, r, hargs1, hret, hpost_or⟩
@@ -2374,10 +2511,76 @@ noncomputable def inflateGetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
               cases hu : fl.2.unqual <;> simp [hu, hsb_b, CTy.intKind?, CTy.unqual] at hst0
               exact hn_sb (hst0.1 ▸ by simp [InflateWitness.ownedList])
         have := hiw_m.toPreReset.unique (hslot.inflateStateInv hsb_some hiw0).toPreReset; subst this
-        exact Or.inr ⟨sb, so, iw, mr, rfl, hiw0, heff.post_drop hslot (fun _ _ h => False.elim h), hmr⟩)
+        obtain ⟨_, hstb0, _⟩ := hiw0.1
+        have hwh_eq : readNatField? prog.tags m_clean (.ptr iw.stBid 0) "inflate_state" "whave" =
+            readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "whave" :=
+          readNatField?_congr_block prog.tags (Eq.symm (hslot.agree iw.stBid (hslot.not_mem_of_some hstb0)))
+        exact Or.inr ⟨sb, so, iw, mr, rfl, hiw0, heff.post_drop hslot (fun _ _ h => False.elim h),
+          fun rg hrg => by
+            rcases hmr rg hrg with ⟨db, doff, hdptr, hpos, hrange⟩ | ⟨lb, loff, hlptr, hrange⟩
+            · exact Or.inl ⟨db, doff, hdptr, by rw [hwh_eq]; exact hpos,
+                by rw [hwh_eq]; exact hrange⟩
+            · exact Or.inr ⟨lb, loff, hlptr, hrange⟩⟩)
     (inflateGetDict_vcFn h userExt)
 
 /-- End-to-end public API safety (`ContractSafe`) for `Zlib.Inflate.inflateGetDictionary_contract`! -/
+private theorem inflateGetDict_stream_field_frame
+    {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OSState}
+    {sb : BlockId} {mr : List (BlockId × Nat × Nat)}
+    (h : InitLibzAllProps prog gEnv m0 os0)
+    (heff : LocalEffect m m' os os mr (fun _ => False) (fun _ => False) (fun _ => False))
+    (cell : TypedCell prog.tags m (.ptr sb 0) (.structTy "z_stream_s"))
+    (hne : sb ≠ os.errnoBlk)
+    (habove : ∀ rg ∈ mr, rg.1 = sb → 112 ≤ rg.2.1)
+    {fld : String} {fd : FieldDesc} (hfd : zStreamSchema.field? fld = some fd) :
+    readField? prog.tags m' (.ptr sb 0) "z_stream_s" fld =
+      readField? prog.tags m (.ptr sb 0) "z_stream_s" fld := by
+  have layout := zStreamLayoutOK_of_init h
+  obtain ⟨_, _, blk, hp, hb, _, hin, _⟩ := cell
+  cases hp
+  obtain ⟨hmem, _⟩ := StructSchema.field?_mem hfd
+  have hfits := (layout.fieldMeta hmem).2.1
+  have hsize := (layout.fieldSizesAligns fd hmem).1
+  have hschema : zStreamSchema.size = 112 := rfl
+  rw [hschema] at hfits
+  have hfl := layout.fieldLayout?_some (sty := .structTy "z_stream_s") rfl hfd
+  apply Zlib.Proof.GzlibCore.readField?_eq_of_osLocalEffect_ranges (LocalEffect.to_osLocalEffect heff)
+    hb hne (fun x => x) (fun _ => rfl) hfl
+  · have hlim := blk.sizeLt
+    rw [ptrDiffLimit_val] at hlim
+    have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
+    rw [hsz] at hin
+    have hbnd := inBounds_iff.mp hin
+    have ho : (Int64.ofInt (fd.off : Int)).toInt = (fd.off : Int) :=
+      int64_ofInt_toInt (by omega) (by omega)
+    simp only [show (0 : Int64).toInt = 0 from rfl, Int.zero_add, ho]
+    omega
+  · intro rg hrg hrb
+    have hab := habove rg hrg hrb
+    have hlim := blk.sizeLt
+    rw [ptrDiffLimit_val] at hlim
+    have hsz : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := layout.sizeEq
+    rw [hsz] at hin
+    have hbnd := inBounds_iff.mp hin
+    have ho : (Int64.ofInt (fd.off : Int)).toInt = (fd.off : Int) :=
+      int64_ofInt_toInt (by omega) (by omega)
+    simp only [show (0 : Int64).toInt = 0 from rfl, Int.zero_add, ho]
+    exact Or.inr (by omega)
+
+private theorem inflateGetDict_slice_above_stream
+    {b : BlockId} {off : Int64} {n : Nat}
+    (hsep : SeparatedSlices (.ptr b off) n (.ptr b 0) 112)
+    (hoff : 0 ≤ off.toInt) (hn : 0 < n) : 112 ≤ off.toInt.toNat := by
+  rcases hsep with hzero | hkzero | hdisj
+  · omega
+  · omega
+  · have hdisj' : b ≠ b ∨ off.toInt + (n : Int) ≤ 0 ∨ 112 ≤ off.toInt := by
+      simpa [Machine.DisjointByteRanges] using hdisj
+    rcases hdisj' with hneq | hbefore | habove
+    · exact False.elim (hneq rfl)
+    · omega
+    · omega
+
 theorem inflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}
     (h : InitLibzAllProps prog gEnv m0 os0) :
@@ -2411,37 +2614,37 @@ theorem inflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
               have hpow : 2 ^ wb ≤ 32768 := by have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) h15; omega
               rcases hst with ⟨_, h0, _⟩ | ⟨hweq, hle, _⟩ <;> omega
           refine Or.inr ⟨sb, 0, iw, wh, rfl, hsw_inv, fun hm => hnot_sb (hsw_own sb hm), hfr, hwh_f, ?_, ?_⟩
-          · rcases hdw with rfl | ⟨hdisj_d, hne_ds, hwr_d⟩
+          · rcases hdw with rfl | ⟨hdisj_d, hsep_d, hwr_d⟩
             · exact Or.inl rfl
             · right
               have hmin : min wh 32768 = wh := Nat.min_eq_left hwh_le32768
               have hst_eq := hsw_inv.2.2.1
-              dsimp only [DictWritable] at hwr_d
-              simp only [Bool.false_eq_true, ↓reduceIte, hst_eq, Option.getD_some, hwh_f, hmin] at hwr_d
-              refine ⟨hwr_d, fun b hpb_d hm => ?_⟩
-              rcases hm with hown_b | rfl
-              · exact hdisj_d b hpb_d (hsw_own b hown_b)
-              · exact hne_ds (by simpa [PtrBlock] using hpb_d)
+              simp only [Bool.false_eq_true, ↓reduceIte, hst_eq, Option.getD_some, hwh_f] at hwr_d hsep_d
+              refine ⟨hwr_d, fun b hpb_d hown_b => hdisj_d b hpb_d (hsw_own b hown_b), ?_⟩
+              exact hsep_d
           · rcases hopt_dl with rfl | htc_dl
             · exact Or.inl rfl
-            · right; refine ⟨htc_dl, fun b hpb_l hm => ?_⟩
-              rcases hm with hown_b | rfl
-              · exact hdisj_dl b hpb_l (hsw_own b hown_b)
-              · exact hpd_dl b hpb_l rfl)
+            · right; exact ⟨htc_dl, fun b hpb_l hm => hdisj_dl b hpb_l (hsw_own b hm), hpd_dl⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hdo hmodStream hpo => ?_)
   obtain ⟨strm, dict, dlen, rfl, _, _, _⟩ := argsWellTyped_3 hawt
   dsimp only [CallSpec.toSafeSpec] at hpo; rw [fspec.post_eq] at hpo
   rcases hpo with ⟨rfl, _, strm1, dict1, dlen1, r, hargs1, rfl, hpost_or⟩
   injection hargs1 with ha1 hrest; injection hrest with ha2 hrest2; injection hrest2 with ha3
   subst ha1 ha2 ha3
-  rcases hpost_or with hmu | ⟨sb, so, iw, mr, rfl, _, heff, hmr_ok⟩
+  rcases hpost_or with hmu | ⟨sb, so, iw, mr, rfl, hiw, heff, hmr_ranges⟩
   · refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       [], (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect (LocalEffect.of_roExt (MemUnchanged.roExt hmu)),
       (fun b _ htm => by rcases htm with h | h | h; exact False.elim (touchesBlock_nil b h); exact False.elim h; exact False.elim h),
       (fun _ h => False.elim h), (fun _ ho => Or.inl ho), rfl, hInv.roExt (MemUnchanged.roExt hmu)⟩
-  · rcases hcp with ⟨hsa, hdw, hopt_dl, hdisj_dl, hpd_dl⟩
-    rcases hsa with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, _, _⟩
+  · have hmr_ok : ∀ rg ∈ mr, (∃ db doff, dict = .ptr db doff ∧ rg.1 = db) ∨
+        (∃ lb loff, dlen = .ptr lb loff ∧ rg.1 = lb) := by
+      intro rg hrg
+      rcases hmr_ranges rg hrg with ⟨db, doff, hdptr, _, hrange⟩ | ⟨lb, loff, hlptr, hrange⟩
+      · exact Or.inl ⟨db, doff, hdptr, congrArg Prod.fst hrange⟩
+      · exact Or.inr ⟨lb, loff, hlptr, congrArg Prod.fst hrange⟩
+    rcases hcp with ⟨hsa, hdw, hopt_dl, hdisj_dl, hpd_dl⟩
+    rcases hsa with hbad | ⟨⟨sb', hzp⟩, ⟨sb'', hpb, hhas⟩, hcell, _⟩
     · cases hbad
     injection hzp with h1 h2; subst h1 h2; simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
     have hmr_rw : ∀ rg ∈ mr, ∃ blk, m.blocks rg.1 = some blk ∧ blk.perm = .rw := by
@@ -2456,17 +2659,85 @@ theorem inflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
     have hmr_not_own : ∀ b, TouchesBlock mr b → ¬ owned b := by
       rintro b ⟨rg, hrg, hrb⟩; subst hrb
       rcases hmr_ok rg hrg with ⟨db, doff, rfl, hrb⟩ | ⟨lb, loff, rfl, hrb⟩
-      · rcases hdw with hbad | ⟨hdisj_d, _⟩; cases hbad; exact hrb ▸ hdisj_d db rfl
+      · rcases hdw with hbad | ⟨hdisj_d, _, _⟩; cases hbad; exact hrb ▸ hdisj_d db rfl
       · exact hrb ▸ hdisj_dl lb rfl
-    have hmr_not_stream : ∀ b k, (b, k) ∈ v.streams → ¬ TouchesBlock mr b := by
-      intro b k hbk ⟨rg, hrg, hrb⟩; subst hrb
-      rcases hmr_ok rg hrg with ⟨db, doff, rfl, hrb⟩ | ⟨lb, loff, rfl, hrb⟩
-      · rcases hdw with hbad | ⟨_, hne_ds, _⟩; cases hbad
-        have hms := hmodStream rg.1 k hbk (by simp [Zlib.Inflate.inflateGetDictionary_contract, writes, PtrBlock, hrb])
-        simp [PtrBlock] at hms; exact hne_ds (by simp [PtrBlock, ← hrb, hms.2])
-      · have hms := hmodStream rg.1 k hbk (by simp [Zlib.Inflate.inflateGetDictionary_contract, writes, PtrBlock, hrb])
-        simp [PtrBlock] at hms; exact hpd_dl lb rfl (by simp [PtrBlock, ← hrb, hms.2])
-    have hInv' := ZlibInv.mut_user_blocks (hmr_err := fun ⟨rg, hrg, hrb⟩ => by rcases hmr_ok rg hrg with ⟨x, xo, rfl, hx⟩ | ⟨x, xo, rfl, hx⟩ <;> exact hdo (.ptr x xo) (by simp) x rfl (Or.inl (hx ▸ hrb))) hInv heff hmr_rw hmr_not_own hmr_not_stream (fun _ h => False.elim h)
+    rcases hiw.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with
+      ⟨_, wb, ws, wh, _, _, _, _, _, _, _, hwh_f, _, _, _, _, _, hwb_ok, _, _, _, hwm⟩
+    have hwh_le32768 : wh ≤ 32768 := by
+      cases hw : iw.win? with
+      | none => rw [hw] at hwm; omega
+      | some wbid =>
+        rw [hw] at hwm; rcases hwm with ⟨_, h15, _, _, _, _, _, _, _, hst⟩
+        have hpow : 2 ^ wb ≤ 32768 := by have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) h15; omega
+        rcases hst with ⟨_, h0, _⟩ | ⟨hweq, hle, _⟩ <;> omega
+    have hmin : min wh 32768 = wh := Nat.min_eq_left hwh_le32768
+    have layout := zStreamLayoutOK_of_init h
+    have habove_ranges : ∀ rg ∈ mr, rg.1 = sb → 112 ≤ rg.2.1 := by
+      intro rg hrg hrb
+      rcases hmr_ranges rg hrg with ⟨db, doff, hdptr, hpos, hrange⟩ | ⟨lb, loff, hlptr, hrange⟩
+      · have hdbsb : db = sb := by rw [hrange] at hrb; exact hrb
+        subst db
+        rw [hrange]
+        rcases hdw with hbad | ⟨_, hsep_d, hwr_d⟩
+        · rw [hbad] at hdptr; cases hdptr
+        have hst_eq := hiw.2.2.1
+        simp only [Bool.false_eq_true, ↓reduceIte, hst_eq, Option.getD_some, hwh_f] at hsep_d
+        rw [hmin, hdptr] at hsep_d
+        have hs : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init h).sizeEq
+        have hsep : SeparatedSlices (.ptr sb doff) wh (.ptr sb 0) 112 := by
+          rwa [hs] at hsep_d
+        rcases hwr_d with ⟨_, _, _, hpt, _, _, hin⟩
+        rw [hdptr] at hpt
+        cases hpt
+        have hpos_wh : 0 < wh := by simpa [hwh_f] using hpos
+        exact inflateGetDict_slice_above_stream hsep (inBounds_iff.mp hin).1 hpos_wh
+      · have hlbsb : lb = sb := by rw [hrange] at hrb; exact hrb
+        subst lb
+        rw [hrange]
+        rw [hlptr] at hpd_dl
+        have hsep : SeparatedSlices (.ptr sb loff) 4 (.ptr sb 0) 112 := by
+          have hs : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init h).sizeEq
+          have hw : sizeofTy prog.tags (.int .u32) = 4 := sizeofTy_int _ _
+          simpa only [hs, hw] using hpd_dl
+        rw [hlptr] at hopt_dl
+        rcases hopt_dl with hbad | htc_dl
+        · cases hbad
+        rcases htc_dl with ⟨_, _, _, hpt, _, _, hin, _⟩
+        cases hpt
+        exact inflateGetDict_slice_above_stream hsep (inBounds_iff.mp hin).1 (by decide)
+    have hmr_stream : ∀ b k, (b, k) ∈ v.streams → ¬ TouchesBlock mr b ∨
+        ∀ fld ∈ ["state", "zalloc", "zfree", "opaque", "adler", "data_type"],
+          readField? prog.tags m' (.ptr b 0) "z_stream_s" fld = readField? prog.tags m (.ptr b 0) "z_stream_s" fld := by
+      intro b k hbk
+      by_cases hhit : TouchesBlock mr b
+      · right
+        obtain ⟨rg, hrg, hrb⟩ := hhit
+        have hb_eq : b = sb := by
+          rcases hmr_ok rg hrg with ⟨db, _, hdptr, hrgb⟩ | ⟨lb, _, hlptr, hrgb⟩
+          · have hdbb : db = b := hrgb.symm.trans hrb
+            have hbk_db : (db, k) ∈ v.streams := by rw [hdbb]; exact hbk
+            have hms := hmodStream db k hbk_db
+              (by simp [Zlib.Inflate.inflateGetDictionary_contract, writes, PtrBlock, hdptr, hdbb])
+            simp only [List.getElem?_cons_zero, Option.bind_some, PtrBlock, Option.some.injEq] at hms
+            exact hdbb.symm.trans hms.2.symm
+          · have hlbb : lb = b := hrgb.symm.trans hrb
+            have hbk_lb : (lb, k) ∈ v.streams := by rw [hlbb]; exact hbk
+            have hms := hmodStream lb k hbk_lb
+              (by simp [Zlib.Inflate.inflateGetDictionary_contract, writes, PtrBlock, hlptr, hlbb])
+            simp only [List.getElem?_cons_zero, Option.bind_some, PtrBlock, Option.some.injEq] at hms
+            exact hlbb.symm.trans hms.2.symm
+        have hstream_sb : (sb, k) ∈ v.streams := by rw [← hb_eq]; exact hbk
+        intro fld hfld
+        have hfd : ∃ fd, zStreamSchema.field? fld = some fd := by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hfld
+          rcases hfld with rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨_, rfl⟩
+        obtain ⟨fd, hfd⟩ := hfd
+        have layout := zStreamLayoutOK_of_init h
+        simpa only [hb_eq] using
+          (inflateGetDict_stream_field_frame h heff hcell (hInv.stream_ne_errno hstream_sb)
+            habove_ranges hfd)
+      · exact Or.inl hhit
+    have hInv' := ZlibInv.mut_user_ranges (hmr_err := fun ⟨rg, hrg, hrb⟩ => by rcases hmr_ok rg hrg with ⟨x, xo, rfl, hx⟩ | ⟨x, xo, rfl, hx⟩ <;> exact hdo (.ptr x xo) (by simp) x rfl (Or.inl (hx ▸ hrb))) hInv heff hmr_rw hmr_not_own hmr_stream (fun _ h => False.elim h)
     refine ⟨.int .i32 r, C99.Proof.castVal_int_self m' .i32 r,
       mr, (fun _ => False), (fun _ => False), (fun _ => False), owned, v,
       LocalEffect.to_osLocalEffect heff,

@@ -74,7 +74,7 @@ A library is proved file by file. A file is done when it is translated, its obje
 | OpenLDAP | LDAP | not started | `libraries/libldap/threads.c` | to be checked |
 | OpenSSL | TLS and cryptography, C and assembly | not started | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
 | rtmpdump | RTMP | not started | `librtmp/log.c` | bit-fields, stdio in the libc model (feature 11) |
-| zlib | DEFLATE compression | the 15 files of the static library **proved**; `contrib/`, the tests and the examples not started | | `contrib/`: assembly (feature 10) for part of it |
+| zlib | DEFLATE compression | the 15 files of the static library **proved** under their API contracts. The 25 Linux x86-64 C units in `examples/`, `test/` and `contrib/` are translated and checked against the upstream objects | client execution proofs and non-C bindings | x86 assembly (feature 10), client stdio (feature 11) |
 | zstd | HTTP content decoding, C and assembly | not started | `lib/common/zstd_common.c` | to be checked |
 
 Order: finish libpsl's file first, since it is the test bed for the features of section 2. Then the first files that need nothing new, smallest first (curl's `nonblock.c`, libidn2's `free.c`, the four `version.c` files once checked), so that every library has a pin, a proved file and a row in the README. Then by need: each feature that extends the model or adds a language is brought in for the first file that requires it, and files are taken in the order their callers need them, bottom up.

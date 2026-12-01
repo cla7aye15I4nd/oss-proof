@@ -291,19 +291,19 @@ theorem SafeUntil.of_exprPure {prog : Prog} {cfg : PointerConfig} {ext : ExtHand
 
 theorem SafeNext.of_strLit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {R : RunState → Prop} {s : RunState}
-    {str : String} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {str : StringLiteral} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hd : Sem.stepDet prog cfg s = some (.allocStr str fs ctx mods env blks m os k))
-    (hsz : str.utf8ByteSize + 1 < ptrDiffLimit)
+    (hsz : str.byteSize + 1 < ptrDiffLimit)
     (hw : ∀ (base : UInt64) (bid : BlockId) (m' : Mem),
-      m.alloc (str.utf8ByteSize + 1) 1 .ro .global base
-        (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m') →
+      m.alloc (str.byteSize + 1) 1 .ro .global base
+        (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m') →
       SafeUntil prog cfg ext Q R
         (.running (.expr (.ret (.rval (.ptr bid 0) (.ptr (.const_ (.int .i8)))) fs) ctx mods)
           env blks m' os k)) :
     SafeNext prog cfg ext Q R s := by
-  let alloc0 := m.alloc (str.utf8ByteSize + 1) 1 .ro .global 0
-    (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)
+  let alloc0 := m.alloc (str.byteSize + 1) 1 .ro .global 0
+    (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)
   refine ⟨fun _ _ _ hret => False.elim (not_returned_of_stepDet_some hd hret),
     not_isUB_of_stepDet_some hd, fun s' hstep => ?_⟩
   cases hstep with
@@ -315,13 +315,13 @@ theorem SafeNext.of_strLit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
 
 theorem SafeUntil.of_strLit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
     {Q : Val → Mem → OSState → Prop} {R : RunState → Prop} {s : RunState}
-    {str : String} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
+    {str : StringLiteral} {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet}
     {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont}
     (hd : Sem.stepDet prog cfg s = some (.allocStr str fs ctx mods env blks m os k))
-    (hsz : str.utf8ByteSize + 1 < ptrDiffLimit)
+    (hsz : str.byteSize + 1 < ptrDiffLimit)
     (hw : ∀ (base : UInt64) (bid : BlockId) (m' : Mem),
-      m.alloc (str.utf8ByteSize + 1) 1 .ro .global base
-        (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m') →
+      m.alloc (str.byteSize + 1) 1 .ro .global base
+        (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m') →
       SafeUntil prog cfg ext Q R
         (.running (.expr (.ret (.rval (.ptr bid 0) (.ptr (.const_ (.int .i8)))) fs) ctx mods)
           env blks m' os k)) :
@@ -568,11 +568,11 @@ structure WPRules (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)
       W Q (.running (.expr (.ret (.rval (.int ik v) rty) fs) ctx mods) env blks m os k)) →
     W Q s
   of_strLit : ∀ {Q s str fs ctx mods env blks m os k}
-    (hsz : str.utf8ByteSize + 1 < ptrDiffLimit),
+    (hsz : str.byteSize + 1 < ptrDiffLimit),
     Sem.stepDet prog cfg s = some (.allocStr str fs ctx mods env blks m os k) →
     (∀ (base : UInt64) (bid : BlockId) (m' : Mem),
-      m.alloc (str.utf8ByteSize + 1) 1 .ro .global base
-        (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m') →
+      m.alloc (str.byteSize + 1) 1 .ro .global base
+        (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _) = (bid, m') →
       W Q (.running (.expr (.ret (.rval (.ptr bid 0) (.ptr (.const_ (.int .i8)))) fs) ctx mods) env blks m' os k)) →
     W Q s
   of_localDecl_none : ∀ {Q s d rest env blks m os k}
@@ -901,12 +901,12 @@ def vcBinary (cfg : PointerConfig) (tags : TypeEnv) (m : Mem)
       | none => False
 
 def vcStrLit (s : SymState) (mv : List String) (mh : List (BlockId × Int64 × Nat))
-    (str : String)
+    (str : StringLiteral)
     (K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop) : Prop :=
-  ∃ hsz : str.utf8ByteSize + 1 < ptrDiffLimit,
+  ∃ hsz : str.byteSize + 1 < ptrDiffLimit,
     ∀ (bid : BlockId) (hle : s.mem.nextBlock ≤ bid) (base : UInt64),
-      let m' := allocAt s.mem bid hle (str.utf8ByteSize + 1) 1 .ro .global base
-        (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)
+      let m' := allocAt s.mem bid hle (str.byteSize + 1) 1 .ro .global base
+        (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)
       K (.ptr bid 0) (.ptr (.const_ (.int .i8))) { s with mem := m' } mv mh
 
 def vcReadHeapPlace (prog : Prog) (s : SymState) (mv : List String)
@@ -2807,8 +2807,8 @@ private theorem vcExpr_sound_aux_gen {ext : ExtHandler} (prog : Prog) (cfg : Poi
         Nat.le_trans hr.nextBlock_le (Nat.le_of_eq (congrArg Prod.fst halloc))
       have hr' := hr.alloc_strLit hsz halloc hle
       exact hcont (.ptr bid 0) (.ptr (.const_ (.int .i8)))
-        { s with mem := (allocAt s.mem bid hle (str.utf8ByteSize + 1) 1 .ro .global base
-          (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)) }
+        { s with mem := (allocAt s.mem bid hle (str.byteSize + 1) 1 .ro .global base
+          (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)) }
         mv mh m' mods hr' hm (halloc_vc bid hle base)
     | sizeOfTy ty =>
       unfold vcExprR at hvc
@@ -3746,8 +3746,8 @@ theorem vcExprR_safeNext {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
       Nat.le_trans hr.nextBlock_le (Nat.le_of_eq (congrArg Prod.fst halloc))
     have hr' := hr.alloc_strLit hsz halloc hle
     exact hcont (.ptr bid 0) (.ptr (.const_ (.int .i8)))
-      { s with mem := (allocAt s.mem bid hle (str.utf8ByteSize + 1) 1 .ro .global base
-        (fun i => .byte ((str.toUTF8[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)) }
+      { s with mem := (allocAt s.mem bid hle (str.byteSize + 1) 1 .ro .global base
+        (fun i => .byte ((str.data[i]?).getD 0)) hsz (by decide) (Nat.mod_one _)) }
       mv mh m' mods hr' hm (halloc_vc bid hle base)
   | sizeOfTy _ =>
     unfold vcExprR at hvc
@@ -7267,6 +7267,47 @@ private theorem callState_ret_det {prog : Prog} {cfg : PointerConfig}
   · have hcast := (hval m0 os0 args rv m' os' hp).castVal_self m'
     unfold Sem.stepDet
     simp [Sem.Cont.topRetTy, hnonvoid, hcast, Sem.unwindReturn]
+
+/-- Run a closed scalar- or void-returning call specification from its stand-alone entry state.
+The specification's real postcondition is preserved at the return; only the final
+top-level return step is discharged here. -/
+theorem CallSpec.callEntryState {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
+    (c : CallSpec prog cfg ext) (fn : FnDef)
+    (hname : c.sym = fn.name) (hret : c.retTy = fn.retTy)
+    (hparams : c.paramTys = fn.params.map (·.ty))
+    (hvariadic : c.variadic = fn.variadic)
+    (hret_ok : (c.retTy = .void ∧
+        ∀ m0 os0 args rv m1 os1, c.post m0 os0 args rv m1 os1 → rv = .void) ∨
+      (c.retTy.isVoid = false ∧
+        ∀ m0 os0 args rv m1 os1, c.post m0 os0 args rv m1 os1 → ValScalarTyped c.retTy rv))
+    {m : Mem} {os : OSState} {args : List Val}
+    (hco : Sem.coerceCallArgs m c.paramTys c.variadic (args.map (·, .void)) = some args)
+    (hpre : c.pre m os args) :
+    WPTerm prog cfg ext (fun rv m' os' => c.post m os args rv m' os')
+      (VCGen.callEntryState fn m os args) := by
+  have hd : Sem.stepDet prog cfg (VCGen.callEntryState fn m os args) =
+      some (.callFn c.sym (.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic)
+        (args.map (·, .void)) [] .returnVal [] [] m os (.stop fn.retTy)) := by
+    rw [hname]
+    exact stepDet_callEntryState prog cfg fn m os args
+  have hsig : (CTy.fnPtr fn.retTy (fn.params.map (·.ty)) fn.variadic).unqual =
+      .fnPtr c.retTy c.paramTys c.variadic := by
+    rw [hret, hparams, hvariadic]
+    rfl
+  apply c.sound hd hsig (by simp [hparams]) hco hpre
+  intro rv m' os' hp
+  have hret_ok' :
+      (fn.retTy = .void ∧ ∀ m0 os0 args rv m1 os1, c.post m0 os0 args rv m1 os1 → rv = .void) ∨
+      (fn.retTy.isVoid = false ∧
+        ∀ m0 os0 args rv m1 os1, c.post m0 os0 args rv m1 os1 → ValScalarTyped fn.retTy rv) := by
+    rcases hret_ok with ⟨hvoid, hrv⟩ | ⟨hnonvoid, htyped⟩
+    · exact Or.inl ⟨by simpa [hret] using hvoid,
+        fun m0 os0 args rv m1 os1 hpost => hrv m0 os0 args rv m1 os1 hpost⟩
+    · exact Or.inr ⟨by simpa [hret] using hnonvoid,
+        fun m0 os0 args rv m1 os1 hpost => by simpa [hret] using htyped m0 os0 args rv m1 os1 hpost⟩
+  exact WPTerm.of_det_state
+    (by simpa [hret] using callState_ret_det (prog := prog) (cfg := cfg) hret_ok' hp)
+    (WPTerm.returned hp)
 
 theorem vcFn_callState_variadic {ext : ExtHandler} {prog : Prog} {cfg : PointerConfig}
     {specs : SpecEnv prog cfg ext} {fn : FnDef} {annBody : AnnStmt}

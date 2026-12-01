@@ -63,7 +63,7 @@ theorem dmg_hdrNB_out {prog : Prog} {mA mB : Mem} {sb : BlockId} {soff : Int64} 
       exact fun e => hps b rfl (by rw [e]; rfl)
   refine ⟨owned, .ptr hb ho, nO', aO', hown, hgz.trans hgzA, Or.inr ⟨?_, hdj, ⟨tv, (rF _).trans htv⟩,
     ⟨tmv, (rF _).trans htm⟩, ⟨osv, (rF _).trans hosv⟩, ⟨hcv, (rF _).trans hhc⟩,
-    ⟨ep, elen, (rF _).trans hep, (rN _).trans hel, ?_⟩, ⟨np, (rF _).trans hnp,
+    ⟨ep, elen, (rF _).trans hep, fun hne => (rN _).trans (hel hne), ?_⟩, ⟨np, (rF _).trans hnp,
       hcs np hnpc hnpd (hdS.2.2.1 np hnp) (hdO.imp id (fun d => d.2.2.1 np hnp)), hnpd⟩,
     ⟨cp, (rF _).trans hcp, hcs cp hcpc hcpd (hdS.2.2.2 cp hcp) (hdO.imp id (fun d => d.2.2.2 cp hcp)), hcpd⟩⟩,
     hno, hao, Or.inr ⟨?_, ?_⟩⟩

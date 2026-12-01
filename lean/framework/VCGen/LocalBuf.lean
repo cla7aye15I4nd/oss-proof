@@ -456,6 +456,37 @@ def MemMutRange (m m' : Mem) (b : BlockId) (lo hi : Nat) : Prop :=
     ∃ blk', m'.blocks b = some blk' ∧ BlockMetaEq blk blk' ∧
       ∀ i, (i < lo ∨ hi ≤ i) → blk'.bytes i = blk.bytes i)
 
+/-! Integer stores have an exact byte-range footprint. -/
+theorem writeVal_int_writeBytes {m m' : Mem} {b : BlockId} {off : Int64} {blk : Block} {k : IntKind}
+    {v : BitVec k.bits} (hb : m.blocks b = some blk)
+    (hwr : Sem.writeVal m b off (.int k) (.int k v) = some m') :
+    m.writeBytes b off (Mem.encodeInt k v) = some m' := by
+  unfold Sem.writeVal at hwr
+  simp only [CTy.isConst, hb, CTy.unqual, CTy.intKind?, valAsInt?, bind, Option.bind,
+    guard, Pure.pure] at hwr
+  dsimp at hwr
+  have hal : Mem.isAligned blk off k.align = true := by
+    cases hg : Mem.isAligned blk off k.align
+    · simp [hg] at hwr
+    · rfl
+  simp only [hal, ↓reduceIte] at hwr
+  have heq : BitVec.ofInt k.bits (if k.signed then v.toInt else (v.toNat : Int)) = v := by
+    by_cases hs : k.signed <;> simp [hs]
+  simpa [heq] using hwr
+
+theorem memMutRange_of_writeVal_int {m m' : Mem} {b : BlockId} {off : Int64} {blk : Block} {k : IntKind}
+    {v : BitVec k.bits} (hb : m.blocks b = some blk)
+    (hwr : Sem.writeVal m b off (.int k) (.int k v) = some m') :
+    MemMutRange m m' b off.toInt.toNat (off.toInt.toNat + k.bytes) := by
+  have hwb := writeVal_int_writeBytes hb hwr
+  refine ⟨Nat.le_of_eq (writeBytes_nextBlock hwb).symm, fun x hx => writeBytes_blocks_ne hwb hx, fun blk' hb' => ?_⟩
+  rw [hb] at hb'; cases hb'
+  refine ⟨_, writeBytes_blocks_eq hb hwb, ⟨rfl, rfl, rfl, rfl, rfl⟩, fun i hi => ?_⟩
+  simp only [encodeInt_length]
+  split
+  · omega
+  · rfl
+
 theorem MemMutRange.refl (m : Mem) (b : BlockId) (lo hi : Nat) :
     MemMutRange m m b lo hi :=
   ⟨Nat.le_refl _, fun _ _ => rfl, fun blk hb => ⟨blk, hb, BlockMetaEq.refl blk, fun _ _ => rfl⟩⟩

@@ -35,8 +35,8 @@ private def escapeByte (inStr : Bool) (b : UInt8) : String :=
       String.singleton (Char.ofNat b.toNat)
     else oct3 b
 
-def emitStrLit (s : String) : String :=
-  let body := String.join (s.toUTF8.toList.map (escapeByte true))
+def emitStrLit (s : StringLiteral) : String :=
+  let body := String.join (s.data.toList.map (fun b => if b == 0 then oct3 b else escapeByte true b))
   s!"\"{body}\""
 
 private def toRadix (base : Nat) (n : Nat) : String :=

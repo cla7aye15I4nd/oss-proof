@@ -1,0 +1,198 @@
+diff --git a/lean/projects/Zlib/Code/abi.h.lean b/lean/projects/Zlib/Code/abi.h.lean
+index 3ead9d1a..5007ba77 100644
+--- a/lean/projects/Zlib/Code/abi.h.lean
++++ b/lean/projects/Zlib/Code/abi.h.lean
+@@ -26,6 +26,7 @@ c_spec_pred stream_ready         [tags, owned, view, m] := Zlib.Spec.StreamReady
+ c_spec_pred gz_ready             [view]                 := Zlib.Spec.GzReady
+ c_spec_pred deflate_header_ready [tags, owned, m]       := Zlib.Spec.DeflateHeaderReady
+ c_spec_pred inflate_header_ready [tags, owned, m]       := Zlib.Spec.InflateHeaderReady
++c_spec_pred inflate_header_read_active [tags, m]        := Zlib.Spec.InflateHeaderReadActive
+ c_spec_pred header_disjoint      [tags, m]              := Zlib.Spec.HeaderDisjoint
+ c_spec_pred dict_writable        [tags, owned, m]       := Zlib.Spec.DictWritable
+ c_spec_pred writes_stream        [tags, m]              := Zlib.Spec.writesStream
+diff --git a/lean/projects/Zlib/Code/inflate.c.lean b/lean/projects/Zlib/Code/inflate.c.lean
+index 2fe8872f..666f9cdc 100644
+--- a/lean/projects/Zlib/Code/inflate.c.lean
++++ b/lean/projects/Zlib/Code/inflate.c.lean
+@@ -289,7 +289,7 @@ c_fn int ZEXPORT inflate(z_streamp strm, int flush)
+     let h = st->head,
+     (strm->next_out == NULL ||
+      strm->avail_out > 0 || st->wsize == 0 || readable(strm->next_out, 0)) &&
+-    (h == NULL || (
++    (h == NULL || !inflate_header_read_active(st) || (
+       inflate_header_ready(h) &&
+       header_disjoint(h, strm) &&
+       (strm->avail_in == 0 || header_disjoint(h, strm->next_in)) &&
+diff --git a/lean/projects/Zlib/Contract.lean b/lean/projects/Zlib/Contract.lean
+index 3828b5e1..546c115c 100644
+--- a/lean/projects/Zlib/Contract.lean
++++ b/lean/projects/Zlib/Contract.lean
+@@ -155,6 +155,12 @@ def InflateHeaderReady (tags : TypeEnv) (owned : BlockSet) (m : Mem) (head : Val
+     PtrDisjoint head ep ∧ PtrDisjoint head np ∧ PtrDisjoint head cp ∧
+     PtrDisjoint ep np ∧ PtrDisjoint ep cp ∧ PtrDisjoint np cp)
+
++/-- `inflate()` dereferences `state->head` only in HEAD and FLAGS through HCRC.
++After the header completes, the mode is TYPE or later and caller header storage may be reclaimed. -/
++def InflateHeaderReadActive (tags : TypeEnv) (m : Mem) (state : Val) : Prop :=
++  ∃ mode, readNatField? tags m state "inflate_state" "mode" = some mode ∧
++    (mode = 16180 ∨ (16181 ≤ mode ∧ mode ≤ 16188))
++
+ def DeflateDictionaryLength (tags : TypeEnv) (m : Mem) (st : Val) (wsize : Nat) : Nat :=
+   let field := fun f => (readNatField? tags m st "internal_state" f).getD 0
+   min wsize (field "strstart" + field "lookahead")
+diff --git a/lean/projects/Zlib/Proof/Core/FrozenSpecs.lean b/lean/projects/Zlib/Proof/Core/FrozenSpecs.lean
+index a2313815..912eecb1 100644
+--- a/lean/projects/Zlib/Proof/Core/FrozenSpecs.lean
++++ b/lean/projects/Zlib/Proof/Core/FrozenSpecs.lean
+@@ -3212,8 +3212,9 @@ def InflatePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+         (nextOut ≠ .null → availOut = 0 → ∀ ws,
+           readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
+           ws = 0 ∨ Readable m nextOut 0) ∧
+-        (∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →
+-          IfHeadContract prog.tags iw strmPtr nextIn nextOut availIn availOut m hd) ∧
++        (Zlib.Spec.InflateHeaderReadActive prog.tags m (.ptr iw.stBid 0) →
++          ∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →
++            IfHeadContract prog.tags iw strmPtr nextIn nextOut availIn availOut m hd) ∧
+         HeadLastZero prog.tags m iw.stBid)
+
+ def InflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+diff --git a/lean/projects/Zlib/Proof/Core/Invariant.lean b/lean/projects/Zlib/Proof/Core/Invariant.lean
+index 6e8f1771..102180f4 100644
+--- a/lean/projects/Zlib/Proof/Core/Invariant.lean
++++ b/lean/projects/Zlib/Proof/Core/Invariant.lean
+@@ -8305,8 +8305,9 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+               (nextOut ≠ .null → availOut = 0 → ∀ ws,
+                 readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
+                 ws = 0 ∨ Readable m nextOut 0) ∧
+-              (∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →
+-                IfHeadContract prog.tags iw strmPtr nextIn nextOut availIn availOut m hd) ∧
++              (Zlib.Spec.InflateHeaderReadActive prog.tags m (.ptr iw.stBid 0) →
++                ∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →
++                  IfHeadContract prog.tags iw strmPtr nextIn nextOut availIn availOut m hd) ∧
+               HeadLastZero prog.tags m iw.stBid))
+       (fun m os args ret m' os' =>
+         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
+diff --git a/lean/projects/Zlib/Proof/Inflate/Main/Head/Base.lean b/lean/projects/Zlib/Proof/Inflate/Main/Head/Base.lean
+index 2dd6cee0..a4c7e341 100644
+--- a/lean/projects/Zlib/Proof/Inflate/Main/Head/Base.lean
++++ b/lean/projects/Zlib/Proof/Inflate/Main/Head/Base.lean
+@@ -424,7 +424,8 @@ theorem IfLoopInvL.mk' {ctx : IfCtx} {n : Nat} {s : SymState} {rv : IfRegs} {sf
+       first | (dsimp only; decide) | decide | exact notEntry_of_range (by omega) (by omega)) :
+     IfLoopInvL ctx n s := by
+   obtain ⟨hC, hF⟩ := hho.toHead
+-  exact ⟨rv, sf, sv, ⟨hc, hi, hg, hm, hret, hhe, hin, hC, hF, fun h => absurd h hent, hlf⟩, hn⟩
++  exact ⟨rv, sf, sv, ⟨hc, hi, hg, hm, hret, hhe, hin, (fun _ => hC), (fun _ => hF),
++    fun h => absurd h hent, hlf⟩, hn⟩
+
+ /-- Constraint on the header-mode scalar stores (`mode`, `wbits`, `check`, `dmax`, `flags`,
+ `length`): everything else unchanged, the new mode is not one of the decode modes with their own
+@@ -476,8 +477,10 @@ theorem HeadEntry.of_loopInvL {ctx : IfCtx} {n : Nat} {s : SymState} (h : IfLoop
+     ∃ rv sf sv, HeadEntry ctx rv sf sv s ∧ n = ifMeas ctx s := by
+   obtain ⟨rv, sf, sv, hh, hn⟩ := h
+   have hmo := hmode sf ⟨rv, sv, hh.core⟩
++  have hmodeHdr : headerReadMode sf.mode.toNat := by
++    rw [hmo]; unfold headerReadMode; rw [show M_HEAD = 16180 from rfl]; exact Or.inl rfl
+   exact ⟨rv, sf, sv, ⟨hh.core, hh.inv, hh.ghost, hh.msg, hmo, hh.ret0 (by rw [hmo]; decide),
+-    hh.head_eq, IfHeadOk.ofHead hh.headC hh.headFix hh.lf.2.2, hh.headIn hmo, hh.lf.2.1,
++    hh.head_eq, IfHeadOk.ofHead (hh.headC hmodeHdr) (hh.headFix hmodeHdr) hh.lf.2.2, hh.headIn hmo, hh.lf.2.1,
+     Classical.byContradiction fun hne => absurd (hh.lf.1.1 hne) (by rw [hmo]; decide),
+     hh.lf.1.2.1, hh.lf.1.2.2.1⟩, hn⟩
+
+diff --git a/lean/projects/Zlib/Proof/Inflate/Main/Term.lean b/lean/projects/Zlib/Proof/Inflate/Main/Term.lean
+index 468ad553..70482c25 100644
+--- a/lean/projects/Zlib/Proof/Inflate/Main/Term.lean
++++ b/lean/projects/Zlib/Proof/Inflate/Main/Term.lean
+@@ -181,6 +181,9 @@ def IfAtEntry (ctx : IfCtx) (rv : IfRegs) (s : SymState) : Prop :=
+   (∀ b, (ctx.mIn.blocks b).isSome = true → s.mem.blocks b = ctx.mIn.blocks b) ∧
+   (∀ b, ctx.mIn.blocks b = none → (s.mem.blocks b).isSome = true → b ∈ ctx.stkBlks)
+
++/-- Modes HEAD through HCRC may dereference caller-supplied header storage. -/
++def headerReadMode (mode : Nat) : Prop := mode = 16180 ∨ (16181 ≤ mode ∧ mode ≤ 16188)
++
+ /-- Facts available at the head of an iteration (the loop invariant without the measure). -/
+ structure IfHead (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s : SymState) :
+     Prop where
+@@ -196,15 +199,17 @@ structure IfHead (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s
+   /-- G13: HEAD is only seen before any input was consumed in this call. -/
+   headIn : sf.mode.toNat = M_HEAD → rv.have_ = ctx.availIn0
+   /-- Header storage and disjointness facts at the current memory. -/
+-  headC : IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0
+-    ctx.availIn0 ctx.availOut0 s.mem ctx.head0
++  headC : headerReadMode sf.mode.toNat →
++    IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0
++      ctx.availIn0 ctx.availOut0 s.mem ctx.head0
+   /-- G12b: the header's pointer / capacity fields are unchanged since entry. -/
+-  headFix : ∀ f ∈ (["extra", "extra_max", "name", "name_max", "comment", "comm_max"] : List String),
+-    readField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" f =
+-      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f ∨
+-    /- G15: `EXLEN` / `NAME` / `COMMENT` store `Z_NULL` into these three pointer fields. -/
+-    ((f = "extra" ∨ f = "name" ∨ f = "comment") ∧
+-      readField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" f = some .null)
++  headFix : headerReadMode sf.mode.toNat →
++    ∀ f ∈ (["extra", "extra_max", "name", "name_max", "comment", "comm_max"] : List String),
++      readField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" f =
++        readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" f ∨
++      /- G15: `EXLEN` / `NAME` / `COMMENT` store `Z_NULL` into these three pointer fields. -/
++      ((f = "extra" ∨ f = "name" ∨ f = "comment") ∧
++        readField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" f = some .null)
+   /-- G22: entry-only modes are only seen at the loop entry. -/
+   entry : IfEntryMode sf.mode.toNat → IfAtEntry ctx rv s
+   /-- G26 / G27 (discharge with `IfLeaveFacts.step`). -/
+diff --git a/review/decoder-header/ModeProof.lean b/review/decoder-header/ModeProof.lean
+new file mode 100644
+index 00000000..29d72229
+--- /dev/null
++++ b/review/decoder-header/ModeProof.lean
+@@ -0,0 +1,52 @@
++import Zlib.Proof.Inflate.Main.SafeTop
++open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Inflate Zlib.Proof Zlib.Proof.InflateMain
++
++/-- The caller-supplied header is read during HEAD and gzip FLAGS..HCRC only. -/
++def headerReadMode (mode : Nat) : Prop := mode = 16180 ∨ (16181 ≤ mode ∧ mode ≤ 16188)
++
++def IfHeadContractAtMode (mode : Nat) (tags : TypeEnv) (iw : InflateWitness)
++    (strmPtr nextIn nextOut : Val) (availIn availOut : Nat) (m : Mem) (head : Val) : Prop :=
++  headerReadMode mode → Zlib.Proof.IfHeadContract tags iw strmPtr nextIn nextOut availIn availOut m head
++
++theorem dictid_mode_has_no_header_storage_obligation {tags : TypeEnv} {iw : InflateWitness}
++    {strmPtr nextIn nextOut : Val} {availIn availOut : Nat} {m : Mem} {head : Val} :
++    IfHeadContractAtMode 16189 tags iw strmPtr nextIn nextOut availIn availOut m head := by
++  unfold IfHeadContractAtMode
++  intro h
++  have hn : ¬ headerReadMode 16189 := by unfold headerReadMode; omega
++  exact False.elim (hn h)
++
++theorem dict_mode_has_no_header_storage_obligation {tags : TypeEnv} {iw : InflateWitness}
++    {strmPtr nextIn nextOut : Val} {availIn availOut : Nat} {m : Mem} {head : Val} :
++    IfHeadContractAtMode 16190 tags iw strmPtr nextIn nextOut availIn availOut m head := by
++  unfold IfHeadContractAtMode
++  intro h
++  have hn : ¬ headerReadMode 16190 := by unfold headerReadMode; omega
++  exact False.elim (hn h)
++
++theorem type_mode_has_no_header_storage_obligation {tags : TypeEnv} {iw : InflateWitness}
++    {strmPtr nextIn nextOut : Val} {availIn availOut : Nat} {m : Mem} {head : Val} :
++    IfHeadContractAtMode 16191 tags iw strmPtr nextIn nextOut availIn availOut m head := by
++  unfold IfHeadContractAtMode
++  intro h
++  have hn : ¬ headerReadMode 16191 := by unfold headerReadMode; omega
++  exact False.elim (hn h)
++
++theorem actual_hcrc_arm_is_vc_verified {ctx : IfCtx} {strict : Bool}
++    (hbud : strict = true → ctx.osIn.readBudget.isSome = true) :
++    IfArmOK ctx strict (ifSwitchList.drop 53) 16188 := hda_hcrc hbud
++
++/-- The real HCRC proof's post assignment is carried into the TYPE loop invariant. -/
++abbrev actual_hcrc_type_transition := @hdr_type_brk
++
++theorem actual_hcrc_source_tail_is_the_function_tail (ctx : IfCtx) (strict : Bool) :
++    (ifSwitchList.drop 52).take 6 = .caseStmt 16188 .nop :: AnnStmt.eraseList (hcrcTail ctx strict) :=
++  ifSwitchList_hcrc ctx strict
++
++theorem actual_dictid_arm_is_vc_verified {ctx : IfCtx} {strict : Bool}
++    (hbud : strict = true → ctx.osIn.readBudget.isSome = true) :
++    IfArmOK ctx strict (ifSwitchList.drop 59) 16189 := hda_dictid0 hbud
++
++theorem actual_dict_arm_is_vc_verified {ctx : IfCtx} {strict : Bool}
++    (hbud : strict = true → ctx.osIn.readBudget.isSome = true) :
++    IfArmOK ctx strict (ifSwitchList.drop 64) 16190 := hda_dict0 hbud

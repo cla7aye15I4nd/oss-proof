@@ -30,7 +30,7 @@ theorem dm_pre_congr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 e2
   rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hd, hpt, htc, hinv0, hti, hto, hdt, hown, hgz,
-    hhr, hhd, hsbo, hfr, hm0, herr, hni, hai, hno, hao, hrd, hwr, hdis⟩
+    hphase, hsbo, hfr, hm0, herr, hni, hai, hno, hao, hrd, hwr, hdis⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e3; subst e1 e3
   have hdw0 := deflateStateInv_unique_de hinv0 hinv; subst hdw0
@@ -54,56 +54,60 @@ theorem dm_pre_congr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hHB : ∀ hb ho, hd = .ptr hb ho → DisjointFrom hd owned → m'.blocks hb = m.blocks hb :=
     fun hb ho e hdj => hO _ hdj hb (by rw [e]; rfl)
   refine ⟨hlib', .ptr sb soff, flush, rfl, Or.inr ⟨sb, soff, dw0, nI, nO, aI, aO, owned, hd, rfl, ?_, hinv',
-    ?_, ?_, ?_, hown, hgz'.trans hgz, ?_, ?_, hsbo, hfr, hm0, herr, (hSF _).trans hni, (hSN _).trans hai,
+    ?_, ?_, ?_, hown, hgz'.trans hgz, ?_, hsbo, hfr, hm0, herr, (hSF _).trans hni, (hSN _).trans hai,
     (hSF _).trans hno, (hSN _).trans hao, ?_, ?_, hdis.1, hsl'⟩⟩
   · rcases htc with ⟨b, o, blk, hp, hb, rest⟩; injection hp with e1 e2; subst e1 e2
     exact ⟨_, _, blk, rfl, hsbB.trans hb, rest⟩
   · obtain ⟨t, ht⟩ := hti; exact ⟨t, (hSN _).trans ht⟩
   · obtain ⟨t, ht⟩ := hto; exact ⟨t, (hSN _).trans ht⟩
   · obtain ⟨t, ht⟩ := hdt; exact ⟨t, (hSI _).trans ht⟩
-  · rcases hhr with h0 | ⟨⟨hb, ho, blk, rfl, hbk, rest⟩, hdH, ⟨v1, r1⟩, ⟨v2, r2⟩, ⟨v3, r3⟩, ⟨v4, r4⟩,
-      ⟨ep, elen, re, rel, hep⟩, ⟨np, rn, hon, hdn⟩, ⟨cp, rc, hoc, hdc⟩⟩
-    · exact Or.inl h0
-    have hB := hHB hb ho rfl hdH
-    have rF : ∀ fld, readField? prog.tags m' (.ptr hb ho) "gz_header_s" fld =
-        readField? prog.tags m (.ptr hb ho) "gz_header_s" fld := fun _ => readField?_congr_block _ hB
-    have rN : ∀ fld, readNatField? prog.tags m' (.ptr hb ho) "gz_header_s" fld =
-        readNatField? prog.tags m (.ptr hb ho) "gz_header_s" fld := fun _ => readNatField?_congr_block _ hB
-    refine Or.inr ⟨⟨hb, ho, blk, rfl, hB.trans hbk, rest⟩, hdH, ⟨v1, (rF _).trans r1⟩, ⟨v2, (rF _).trans r2⟩,
-      ⟨v3, (rF _).trans r3⟩, ⟨v4, (rF _).trans r4⟩, ⟨ep, elen, (rF _).trans re, (rN _).trans rel, ?_⟩,
-      ⟨np, (rF _).trans rn, hcs np hdn hon, hdn⟩, ⟨cp, (rF _).trans rc, hcs cp hdc hoc, hdc⟩⟩
-    rcases hep with h0 | ⟨⟨b, o, blk', hp, hbk', rest'⟩, hdE⟩
-    · exact Or.inl h0
-    · subst hp; exact Or.inr ⟨⟨b, o, blk', rfl, (hO _ hdE b rfl).trans hbk', rest'⟩, hdE⟩
-  · rcases hhd with h0 | ⟨⟨hpd, he, hn, hc⟩, hdo, hst⟩
-    · exact Or.inl h0
-    -- `hd` is non-null here; recover its block facts from `DeflateHeaderReady`
-    rcases hhr with h0 | ⟨⟨hb, ho, blk, rfl, hbk, rest⟩, hdH, _, _, _, _, ⟨ep, elen, re, rel, hep⟩,
-      ⟨np, rn, hon, hdn⟩, ⟨cp, rc, hoc, hdc⟩⟩
-    · exact Or.inl h0
-    have hB := hHB hb ho rfl hdH
-    have rF : ∀ fld, readField? prog.tags m' (.ptr hb ho) "gz_header_s" fld =
-        readField? prog.tags m (.ptr hb ho) "gz_header_s" fld := fun _ => readField?_congr_block _ hB
-    have rN : ∀ fld, readNatField? prog.tags m' (.ptr hb ho) "gz_header_s" fld =
-        readNatField? prog.tags m (.ptr hb ho) "gz_header_s" fld := fun _ => readNatField?_congr_block _ hB
-    refine Or.inr ⟨⟨hpd, fun e h => he e ((rF _).symm.trans h), fun e h => hn e ((rF _).symm.trans h),
-      fun e h => hc e ((rF _).symm.trans h)⟩, ?_, fun status gzidx hs hg => ?_⟩
-    · rcases hdo with h0 | ⟨hpd', he', hn', hc'⟩
-      · exact Or.inl h0
-      · exact Or.inr ⟨hpd', fun e h => he' e ((rF _).symm.trans h), fun e h => hn' e ((rF _).symm.trans h),
-          fun e h => hc' e ((rF _).symm.trans h)⟩
-    · obtain ⟨k1, k2, k3, k4, k5⟩ := hst status gzidx (hst'.symm.trans hs) (hgi'.symm.trans hg)
-      refine ⟨fun h69 el hel => k1 h69 el ((rN _).symm.trans hel), fun h73 np' nb noff nlen hnp hpe hl => ?_,
-        fun h91 cp' cb coff clen hcp hpe hl => ?_, fun h69 he => k4 h69 ((rF _).symm.trans he),
-        fun h73 he => k5 h73 ((rF _).symm.trans he)⟩
-      · have e : np' = np := by rw [(rF _).symm.trans hnp] at rn; exact Option.some.inj rn
-        subst e; subst hpe
-        exact k2 h73 _ nb noff nlen ((rF _).symm.trans hnp) rfl (by
-          unfold Mem.strlenAt at hl ⊢; rw [← hO _ hdn nb rfl]; exact hl)
-      · have e : cp' = cp := by rw [(rF _).symm.trans hcp] at rc; exact Option.some.inj rc
-        subst e; subst hpe
-        exact k3 h91 _ cb coff clen ((rF _).symm.trans hcp) rfl (by
-          unfold Mem.strlenAt at hl ⊢; rw [← hO _ hdc cb rfl]; exact hl)
+  · rcases hphase with ⟨status, hs, hsphase⟩ | ⟨hhr, hhd⟩
+    · exact Or.inl ⟨status, hst'.trans hs, hsphase⟩
+    · apply Or.inr
+      constructor
+      · rcases hhr with h0 | ⟨⟨hb, ho, blk, rfl, hbk, rest⟩, hdH, ⟨v1, r1⟩, ⟨v2, r2⟩, ⟨v3, r3⟩, ⟨v4, r4⟩,
+          ⟨ep, elen, re, rel, hep⟩, ⟨np, rn, hon, hdn⟩, ⟨cp, rc, hoc, hdc⟩⟩
+        · exact Or.inl h0
+        have hB := hHB hb ho rfl hdH
+        have rF : ∀ fld, readField? prog.tags m' (.ptr hb ho) "gz_header_s" fld =
+            readField? prog.tags m (.ptr hb ho) "gz_header_s" fld := fun _ => readField?_congr_block _ hB
+        have rN : ∀ fld, readNatField? prog.tags m' (.ptr hb ho) "gz_header_s" fld =
+            readNatField? prog.tags m (.ptr hb ho) "gz_header_s" fld := fun _ => readNatField?_congr_block _ hB
+        refine Or.inr ⟨⟨hb, ho, blk, rfl, hB.trans hbk, rest⟩, hdH, ⟨v1, (rF _).trans r1⟩, ⟨v2, (rF _).trans r2⟩,
+          ⟨v3, (rF _).trans r3⟩, ⟨v4, (rF _).trans r4⟩, ⟨ep, elen, (rF _).trans re, fun hne => (rN _).trans (rel hne), ?_⟩,
+          ⟨np, (rF _).trans rn, hcs np hdn hon, hdn⟩, ⟨cp, (rF _).trans rc, hcs cp hdc hoc, hdc⟩⟩
+        rcases hep with h0 | ⟨⟨b, o, blk', hp, hbk', rest'⟩, hdE⟩
+        · exact Or.inl h0
+        · subst hp; exact Or.inr ⟨⟨b, o, blk', rfl, (hO _ hdE b rfl).trans hbk', rest'⟩, hdE⟩
+      · rcases hhd with h0 | ⟨⟨hpd, he, hn, hc⟩, hdo, hst⟩
+        · exact Or.inl h0
+        -- `hd` is non-null here; recover its block facts from `DeflateHeaderReady`
+        rcases hhr with h0 | ⟨⟨hb, ho, blk, rfl, hbk, rest⟩, hdH, _, _, _, _, ⟨ep, elen, re, rel, hep⟩,
+          ⟨np, rn, hon, hdn⟩, ⟨cp, rc, hoc, hdc⟩⟩
+        · exact Or.inl h0
+        have hB := hHB hb ho rfl hdH
+        have rF : ∀ fld, readField? prog.tags m' (.ptr hb ho) "gz_header_s" fld =
+            readField? prog.tags m (.ptr hb ho) "gz_header_s" fld := fun _ => readField?_congr_block _ hB
+        have rN : ∀ fld, readNatField? prog.tags m' (.ptr hb ho) "gz_header_s" fld =
+            readNatField? prog.tags m (.ptr hb ho) "gz_header_s" fld := fun _ => readNatField?_congr_block _ hB
+        refine Or.inr ⟨⟨hpd, fun e h => he e ((rF _).symm.trans h), fun e h => hn e ((rF _).symm.trans h),
+          fun e h => hc e ((rF _).symm.trans h)⟩, ?_, fun status gzidx hs hg => ?_⟩
+        · rcases hdo with h0 | ⟨hpd', he', hn', hc'⟩
+          · exact Or.inl h0
+          · exact Or.inr ⟨hpd', fun e h => he' e ((rF _).symm.trans h), fun e h => hn' e ((rF _).symm.trans h),
+              fun e h => hc' e ((rF _).symm.trans h)⟩
+        · obtain ⟨k1, k2, k3, k4, k5⟩ := hst status gzidx (hst'.symm.trans hs) (hgi'.symm.trans hg)
+          refine ⟨fun h69 el hel => k1 h69 el ((rN _).symm.trans hel), fun h73 np' nb noff nlen hnp hpe hl => ?_,
+            fun h91 cp' cb coff clen hcp hpe hl => ?_, fun h69 he => k4 h69 ((rF _).symm.trans he),
+            fun h73 he => k5 h73 ((rF _).symm.trans he)⟩
+          · have e : np' = np := by rw [(rF _).symm.trans hnp] at rn; exact Option.some.inj rn
+            subst e; subst hpe
+            exact k2 h73 _ nb noff nlen ((rF _).symm.trans hnp) rfl (by
+              unfold Mem.strlenAt at hl ⊢; rw [← hO _ hdn nb rfl]; exact hl)
+          · have e : cp' = cp := by rw [(rF _).symm.trans hcp] at rc; exact Option.some.inj rc
+            subst e; subst hpe
+            exact k3 h91 _ cb coff clen ((rF _).symm.trans hcp) rfl (by
+              unfold Mem.strlenAt at hl ⊢; rw [← hO _ hdc cb rfl]; exact hl)
   · rcases hrd with h0 | ⟨⟨b, o, blk, hp, hb, rest⟩, hdj⟩
     · exact Or.inl h0
     · subst hp; exact Or.inr ⟨⟨b, o, blk, rfl, (hO2 _ hdj b rfl).trans hb, rest⟩, hdj⟩
@@ -119,7 +123,7 @@ theorem dm_pre_slack {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : 
   obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
   rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hd, hpt, htc, hinv0, hti, hto, hdt, hown, hgz,
-    hhr, hgzc, hsbo, hfr, hm0, hne, hni, hai, hno, hao, hrdi, hwro, hpb⟩
+    hphase, hsbo, hfr, hm0, hne, hni, hai, hno, hao, hrdi, hwro, hpb⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have e := deflateStateInv_unique_de hinv0 hinv; subst e

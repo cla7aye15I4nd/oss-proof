@@ -11,22 +11,50 @@ open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
-/-- Header facts read by `deflateBound_z` (from `DeflateHeaderReady`). -/
+/-- Header fields used to compute the gzip wrapper length. -/
 def BoundHeadOk (tags : TypeEnv) (m : Mem) (hd : Val) : Prop :=
   hd = .null ∨
-  (TypedCell tags m hd (.structTy "gz_header_s") ∧
+  ((∃ b o blk, hd = .ptr b o ∧ m.blocks b = some blk) ∧
     (∃ v, readField? tags m hd "gz_header_s" "hcrc" = some v) ∧
-    (∃ ep elen, readField? tags m hd "gz_header_s" "extra" = some ep ∧
-      readNatField? tags m hd "gz_header_s" "extra_len" = some elen ∧
-      (ep = .null ∨ ∃ eb eoff, ep = .ptr eb eoff)) ∧
+    (∃ ep, readField? tags m hd "gz_header_s" "extra" = some ep ∧
+      (ep = .null ∨ ∃ eb eoff elen, ep = .ptr eb eoff ∧
+        readNatField? tags m hd "gz_header_s" "extra_len" = some elen)) ∧
     (∃ np, readField? tags m hd "gz_header_s" "name" = some np ∧ OptCString m np) ∧
     (∃ cp, readField? tags m hd "gz_header_s" "comment" = some cp ∧ OptCString m cp))
 
 
+/-- Project the fields used by the bound calculation from its public contract. -/
+theorem BoundHeadOk.of_call {tags : TypeEnv} {m : Mem} {owned : BlockSet} {v : ClientView}
+    {strm st hd : Val} {sl : BitVec 64}
+    (hp : Zlib.Deflate.deflateBound_z_contract.pre tags owned v m [strm, .int .u64 sl])
+    (hfl : fieldLayout? tags (.structTy "gz_header_s") "hcrc" = some (68, .int .i32))
+    (hn : strm ≠ .null) (hs : readField? tags m strm "z_stream_s" "state" = some st)
+    (hh : readField? tags m st "internal_state" "gzhead" = some hd) : BoundHeadOk tags m hd := by
+  rcases hp with ⟨_, hpre⟩
+  rcases hpre with hnull | hpre
+  · exact (hn hnull).elim
+  rcases hpre st hs hd hh with hnull |
+    ⟨hcrc, ⟨ep, he⟩, hExtra, ⟨np, hnptr⟩, hName, ⟨cp, hcptr⟩, hComment⟩
+  · exact Or.inl hnull
+  have hcell : ∃ b o blk, hd = .ptr b o ∧ m.blocks b = some blk := by
+    obtain ⟨val, hv⟩ := hcrc
+    cases hd <;> try contradiction <;> try simp [readField?] at hv
+    rename_i b off
+    cases hb : m.blocks b with
+    | none => simp [readField?, hfl, Sem.readVal, CTy.unqual, CTy.intKind?, hb, bind, Option.bind] at hv
+    | some blk => exact ⟨b, off, blk, rfl, hb⟩
+  refine Or.inr ⟨hcell, hcrc, ⟨ep, he, ?_⟩, ⟨np, hnptr, hName np hnptr⟩,
+    ⟨cp, hcptr, hComment cp hcptr⟩⟩
+  obtain ⟨heShape, hlen⟩ := hExtra ep he
+  rcases heShape with hnull | ⟨eb, eo, rfl⟩
+  · exact Or.inl hnull
+  obtain ⟨n, hread⟩ := hlen (by simp)
+  exact Or.inr ⟨eb, eo, n, rfl, hread⟩
+
 theorem BoundHeadOk.blocks {tags : TypeEnv} {m m' : Mem} {hd : Val}
     (hb : ∀ b, (m.blocks b).isSome = true → m'.blocks b = m.blocks b) (h : BoundHeadOk tags m hd) :
     BoundHeadOk tags m' hd := by
-  rcases h with rfl | ⟨⟨hb0, hoff, blk, rfl, hblk, hp, hin, hal⟩, hcrc, hex, hnm, hcm⟩
+  rcases h with rfl | ⟨⟨hb0, hoff, blk, rfl, hblk⟩, hcrc, hex, hnm, hcm⟩
   · exact Or.inl rfl
   have hbe : m'.blocks hb0 = m.blocks hb0 := hb hb0 (by simp [hblk])
   have hstr : ∀ p, OptCString m p → OptCString m' p := by
@@ -34,10 +62,12 @@ theorem BoundHeadOk.blocks {tags : TypeEnv} {m m' : Mem} {hd : Val}
     · exact Or.inl rfl
     · obtain ⟨sblk, hsb, _⟩ := strlenAt_spec hs
       exact Or.inr ⟨b, off, len, rfl, strlenAt_congr_block (hb b (by simp [hsb])) hs⟩
-  refine Or.inr ⟨⟨hb0, hoff, blk, rfl, hbe.trans hblk, hp, hin, hal⟩, ?_, ?_, ?_, ?_⟩
+  refine Or.inr ⟨⟨hb0, hoff, blk, rfl, hbe.trans hblk⟩, ?_, ?_, ?_, ?_⟩
   · obtain ⟨v, hv⟩ := hcrc; exact ⟨v, (readField?_congr_block tags hbe).trans hv⟩
-  · obtain ⟨ep, elen, h1, h2, h3⟩ := hex
-    exact ⟨ep, elen, (readField?_congr_block tags hbe).trans h1, (readNatField?_congr_block tags hbe).trans h2, h3⟩
+  · obtain ⟨ep, hp, hc⟩ := hex
+    refine ⟨ep, (readField?_congr_block tags hbe).trans hp, hc.imp_right ?_⟩
+    rintro ⟨b, off, n, he, hn⟩
+    exact ⟨b, off, n, he, (readNatField?_congr_block tags hbe).trans hn⟩
   · obtain ⟨np, h1, h2⟩ := hnm; exact ⟨np, (readField?_congr_block tags hbe).trans h1, hstr np h2⟩
   · obtain ⟨cp, h1, h2⟩ := hcm; exact ⟨cp, (readField?_congr_block tags hbe).trans h1, hstr cp h2⟩
 

@@ -16,7 +16,10 @@ c_include_local "abi_common.h"
 c_fn int ZEXPORT uncompress2_z(Bytef *dest, z_size_t *destLen, const Bytef *source, z_size_t *sourceLen)
   requires valid_or_null(sourceLen) && valid_or_null(destLen);
   requires disjoint_owned(sourceLen, destLen);
-  requires separated(dest, destLen, source, sourceLen);
+  requires separated(dest, destLen, source);
+  requires separated(dest, sourceLen);
+  requires separated(source, sourceLen);
+  requires separated_cells(sourceLen, destLen);
   requires sourceLen == NULL || *sourceLen == 0 || source == NULL ||
     (readable(source, *sourceLen) && disjoint_owned(source));
   requires destLen == NULL || *destLen == 0 || dest == NULL ||
@@ -77,7 +80,10 @@ c_fn int ZEXPORT uncompress2_z(Bytef *dest, z_size_t *destLen, const Bytef *sour
 c_fn int ZEXPORT uncompress2(Bytef *dest, uLongf *destLen, const Bytef *source, uLong *sourceLen)
   requires valid(sourceLen) && valid(destLen);
   requires disjoint_owned(sourceLen, destLen);
-  requires separated(dest, destLen, source, sourceLen);
+  requires separated(dest, destLen, source);
+  requires separated(dest, sourceLen);
+  requires separated(source, sourceLen);
+  requires separated_cells(sourceLen, destLen);
   requires *sourceLen == 0 || source == NULL || (readable(source, *sourceLen) && disjoint_owned(source));
   requires *destLen == 0 || dest == NULL || (writable(dest, *destLen) && disjoint_owned(dest));
   modifies dest, destLen, sourceLen;

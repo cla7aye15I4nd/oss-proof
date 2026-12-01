@@ -77,7 +77,7 @@ theorem dmGzElseFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hsbne, hm0sb⟩ : sb ≠ os.errnoBlk ∧ (m0.blocks sb).isNone = true := by
     obtain ⟨hlib0, sp, fl, hargs, hstx⟩ := hpre
     injection hargs with e1 _
-    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
+    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
     · subst hbad; cases e1
     subst hpt; injection e1 with e1 e2; subst e1 e2
     exact ⟨by rw [hlib0.2.2.errnoBlkEq]; exact hne0, hm0⟩
@@ -133,7 +133,8 @@ theorem dmGzElseFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · subst hp; simp only [PtrBlock, Option.some.injEq] at h4; subst h4; exact ⟨blk, hb', hp'⟩
   -- the gzip header pointer
   have hhdrm := hi.2.2.2.1 (fun sv hsv => by rw [hs] at hsv; injection hsv with e; subst e; simp)
-  obtain ⟨owned, hd, _, _, hown, hgzm, hready, _, _, hcase⟩ := id hhdrm
+  obtain ⟨owned, hd, _, _, hown, hgzm, _, _, hphase⟩ := id hhdrm
+  obtain ⟨hready, hcase⟩ := hphase _ hs (by decide) (by decide)
   have hS1 : m1.blocks dw.stBid = mm.blocks dw.stBid := h1m _ (Ne.symm hsbst) (by simp [hstb])
   have hT2 : ∀ fld, fld ≠ "pending" → readField? prog.tags m2 (.ptr dw.stBid 0) "internal_state" fld =
       readField? prog.tags mm (.ptr dw.stBid 0) "internal_state" fld :=
@@ -275,7 +276,7 @@ theorem dmGzElseFin_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   refine ⟨⟨⟨hpost, fun sb2 soff2 dw2 fl aI0 aI9 aO0 aO9 ha' hi' hg _ _ _ _ _ _ _ _ => ?_, hinv9, hxB, hlf9,
       hmid.2.2.2.2.2.1, fun h6' => ?_, hmid.2.2.2.2.2.2.2.1, fun _ => dmt_symRest0 hinv3 (by dmg_sym0), fun he => hst09.errno (hmid.errno he)⟩, by rw [hs9]; decide,
       fun hh => by rcases hh with e | e | e <;> (rw [hs9] at e; injection e with e'; exact absurd e' (by decide)),
-      fun _ => dmg_hdr_tr hhdrm ((hTF _ (by decide) (by decide) (by decide))) (hZF _ (by decide))
+      fun _ => dmg_hdr_tr hhdrm ⟨_, hs, by decide, by decide⟩ ((hTF _ (by decide) (by decide) (by decide))) (hZF _ (by decide))
         (by unfold readNatField?; rw [hZF _ (by decide)]) (fun owned' b hown' hnb hbs hsm => ?_)
         (fun hb' ho' hg' sv gzidx h1 h2 => ?_),
       fun hg _ _ _ _ _ _ _ => (by rw [hgz3] at hg; cases hg),

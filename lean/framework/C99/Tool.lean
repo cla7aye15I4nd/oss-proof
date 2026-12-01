@@ -49,7 +49,10 @@ private def genStructAsserts (tags : TypeEnv) (spec : AbiStruct) (useLeanTy : Bo
     | some (.structDef fs) => pure fs
     | _ => throw s!"missing struct tag `{spec.tag}` in the program's type environment"
   let sz := sizeofTy tags (.structTy spec.tag)
-  let mut lines := [s!"_Static_assert(sizeof({cty}) == {sz}, \"sizeof mismatch: {spec.tag}\");"]
+  let align := alignofTy tags (.structTy spec.tag)
+  let mut lines := [
+    s!"_Static_assert(sizeof({cty}) == {sz}, \"sizeof mismatch: {spec.tag}\");",
+    s!"_Static_assert(_Alignof({cty}) == {align}, \"alignment mismatch: {spec.tag}\");"]
   for (fname, _) in flds do
     let some (foff, fty) := fieldLayout? tags (.structTy spec.tag) fname
       | throw s!"missing layout for `{spec.tag}.{fname}`"

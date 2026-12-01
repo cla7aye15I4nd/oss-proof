@@ -46,7 +46,7 @@ theorem dmIStepB {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : Init
   obtain ⟨hlib, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
   rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hdd, hpt, htc, hinv0, ⟨ti, hti⟩, ⟨to_, hto⟩,
-    ⟨dt, hdt⟩, hown, hgz, _, _, hsbo, hfr, hm0, hsbe, hni, hai, hno0, hao0, hrdi, hwro, hpb⟩
+    ⟨dt, hdt⟩, hown, hgz, _, hsbo, hfr, hm0, hsbe, hni, hai, hno0, hao0, hrdi, hwro, hpb⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have hdw0 := deflateStateInv_unique_de hinv0 hinv; subst dw0
@@ -161,7 +161,7 @@ theorem dmIStepB11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   obtain ⟨hlib, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
   rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hdd, hpt, htc, hinv0, ⟨ti, hti⟩, ⟨to_, hto⟩,
-    ⟨dt, hdt⟩, hown, hgz, _, _, hsbo, hfr, hm0, hsbe, hni, hai, hno0, hao0, hrdi, hwro, hpb⟩
+    ⟨dt, hdt⟩, hown, hgz, _, hsbo, hfr, hm0, hsbe, hni, hai, hno0, hao0, hrdi, hwro, hpb⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have hdw0 := deflateStateInv_unique_de hinv0 hinv; subst dw0
@@ -379,7 +379,7 @@ theorem dmIStepB10 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : In
   obtain ⟨hlib, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
   rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hdd, hpt, htc, hinv0, ⟨ti, hti⟩, ⟨to_, hto⟩,
-    ⟨dt, hdt⟩, hown, hgz, _, _, hsbo, hfr, hm0, hsbe, hni, hai, hno0, hao0, hrdi, hwro, hpb⟩
+    ⟨dt, hdt⟩, hown, hgz, _, hsbo, hfr, hm0, hsbe, hni, hai, hno0, hao0, hrdi, hwro, hpb⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have hdw0 := deflateStateInv_unique_de hinv0 hinv; subst dw0
@@ -678,7 +678,7 @@ theorem dmInitRetB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
   have hpre0 := hpre
   obtain ⟨hlib, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
-  rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hdd, hpt, htc, hinv0, _, _, _, _, _, _, _, hsbo,
+  rcases hstx with hbad | ⟨sb', soff', dw0, nI, nO, aI, aO, owned, hdd, hpt, htc, hinv0, _, _, _, _, _, _, hsbo,
     hfr, _, _, hni, hai, hno0, hao0, hrdi, hwro, hpb⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2

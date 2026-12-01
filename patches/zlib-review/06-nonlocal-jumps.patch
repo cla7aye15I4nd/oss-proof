@@ -1,0 +1,412 @@
+diff --git a/review/nonlocal-jumps/Examples.lean b/review/nonlocal-jumps/Examples.lean
+new file mode 100644
+index 00000000..c0bb5c2b
+--- /dev/null
++++ b/review/nonlocal-jumps/Examples.lean
+@@ -0,0 +1,119 @@
++import Nonlocal
++import Zlib.Code.contrib.puff.«puff.c»
++import Zlib.Code.contrib.minizip.«zip.c»
++
++namespace Nonlocal.Examples
++open C99 C99.Sem Machine
++
++def base (i : Nat) : UInt64 := UInt64.ofNat ((i+1) * 1048576)
++
++def alloc (m : Mem) (n : Nat) (init : Nat → MemByte) : Option (BlockId × Mem) :=
++  if hsz : n < ptrDiffLimit then
++    if hba : (base m.nextBlock).toNat % 8 = 0 then
++      some (m.alloc n 8 .rw .heap (base m.nextBlock) init hsz (by decide) hba)
++    else none
++  else none
++
++def invoke (p : Prog) (name : String) (args : List Val) (m : Mem) : Option State := do
++  let fn ← p.fns name
++  let (env, blks, m') ← pushCallParams p.tags m (fun i => base (m.nextBlock + i)) 0
++    (fn.params.zip args) (p.fnStatics name ++ p.globalEnv) []
++  return ⟨.running (.stmt fn.body) env blks m' ⟨0, none, none⟩ (.stop fn.retTy), []⟩
++
++def puffProg := progOfTUs [Zlib.Clients.puff.sourceTU]
++
++def entryPuff (bytes : List UInt8) : Option State := do
++  let (_, m) ← alloc Mem.empty 4 (fun _ => .byte 0)
++  let (src, m) ← alloc m (max 1 bytes.length) (fun i => .byte (bytes[i]?.getD 0))
++  let (dl, m) ← alloc m 8 (fun _ => .byte 0)
++  let (sl, m) ← alloc m 8 (fun _ => .byte 0)
++  let m ← writeVal m sl 0 (.int .u64) (.int .u64 (BitVec.ofNat 64 bytes.length))
++  invoke puffProg "puff" [.null, .ptr dl 0, .ptr src 0, .ptr sl 0] m
++
++structure Summary where
++  outcome : String
++  ret : Int := 0
++  saves : Nat := 0
++  jumps : Nat := 0
++  deadBlocks : Nat := 0
++  dirtied : Nat := 0
++  deriving Repr, BEq
++
++/-- One specified Linux resource outcome. For realloc(NULL,n>0), failure preserves outstanding
++    objects, writes ENOMEM to this thread's errno, and returns NULL. No other external runs. -/
++def chooseStep (p : Prog) (state : State) (allocationFailure : Bool) : Outcome := Id.run do
++  if allocationFailure then
++    if let some (.callFn "realloc" ty args fs ctx env ids m os k) := stepDet p {} state.run then
++      if let .fnPtr ret argTys false := ty.unqual then
++        if (p.fns "realloc").isNone && ret.unqual == .ptr .void &&
++            (argTys.map CTy.unqual) == [.ptr .void, .int .u64] then
++          if let some [.null, .int .u64 n] := coerceCallArgs m argTys false args then
++            if n.toNat > 0 then
++              let some m' := Libc.writeErrno m os 12 | return .unsupported "invalid errno slot"
++              return advance state (.running (.expr (.ret (.rval .null ret) fs) ctx []) env ids m' os k)
++  return tick p {} (fun _ => false) base state
++
++def run (p : Prog) (s : State) (limit : Nat) (failure := false) (log : Summary := ⟨"", 0, 0, 0, 0, 0⟩) : Summary := Id.run do
++  let mut state := s
++  let mut record := log
++  for _ in [:limit] do
++    match state.run with
++    | .returned (.int .i32 v) _ _ => return {record with outcome := "returned", ret := v.toInt}
++    | .returned .. => return {record with outcome := "other return"}
++    | .ub => return {record with outcome := "ub"}
++    | _ => pure ()
++    let event := stepDet p {} state.run
++    match chooseStep p state failure with
++    | .next t =>
++      if let some (.callFn sym _ _ _ _ _ ids m _ k) := event then
++        if sym == "_setjmp" then record := {record with saves := record.saves + 1}
++        if sym == "longjmp" then
++          let justFreed := if let some m' := memory? t.run then (stackBlocks true ids k).countP
++            (fun b => (m.blocks b).isSome && (m'.blocks b).isNone) else 0
++          record := {record with
++            jumps := record.jumps + 1
++            deadBlocks := record.deadBlocks + justFreed
++            dirtied := record.dirtied + (state.bank.head?.map (·.dirty.length)).getD 0}
++      state := t
++    | .unsupported reason => return {record with outcome := reason}
++    | .terminal => return {record with outcome := "terminal"}
++  return {record with outcome := "step limit"}
++
++def runPuff (xs : List UInt8) : Summary :=
++  match entryPuff xs with
++  | some s => run puffProg s 10000
++  | none => {outcome := "entry error"}
++
++def zipProg := progOfTUs [Zlib.MiniZip.zip.sourceTU]
++
++def entryZip : Option State := do
++  let zType ← Zlib.MiniZip.zip.sourceTU.items.findSome? fun
++    | .tagDecl false none (some "zip64_internal") fields => some (CTy.anonStruct fields)
++    | _ => none
++  let (cd, cdTy) ← fieldLayout? zipProg.tags zType "central_dir"
++  let (first, firstTy) ← fieldLayout? zipProg.tags cdTy "first_block"
++  let (_, m) ← alloc Mem.empty 4 (fun _ => .byte 0)
++  let (zip, m) ← alloc m (sizeofTy zipProg.tags zType) (fun _ => .byte 0)
++  let (node, m) ← alloc m (sizeofTy zipProg.tags (.structTy "linkedlist_datablock_internal_s")) (fun _ => .byte 0)
++  let (name, m) ← alloc m 1 (fun _ => .byte 0)
++  let m ← writeVal m zip (Int64.ofNat (cd + first)) firstTy (.ptr node 0)
++  invoke zipProg "zipAlreadyThere" [.ptr zip 0, .ptr name 0] m
++
++def runZip (allocationFailure : Bool) : Summary :=
++  match entryZip with
++  | some s => run zipProg s 10000 allocationFailure
++  | none => {outcome := "entry error"}
++
++#guard runPuff [4] == ⟨"returned", 2, 1, 1, 16, 3⟩
++#guard runPuff [] == ⟨"returned", 2, 1, 1, 3, 0⟩
++#guard runPuff [1,0,0,255,255] == ⟨"returned", 0, 1, 0, 0, 0⟩
++#guard runZip false == ⟨"external: realloc", 0, 1, 0, 0, 0⟩
++#guard runZip true == ⟨"returned", -2, 1, 1, 6, 0⟩
++
++#eval runPuff [4]
++#eval runPuff []
++#eval runPuff [1,0,0,255,255]
++#eval runZip false
++#eval runZip true
++
++end Nonlocal.Examples
+diff --git a/review/nonlocal-jumps/Laws.lean b/review/nonlocal-jumps/Laws.lean
+new file mode 100644
+index 00000000..2cbb5231
+--- /dev/null
++++ b/review/nonlocal-jumps/Laws.lean
+@@ -0,0 +1,55 @@
++import Nonlocal
++
++namespace Nonlocal
++open Machine C99 C99.Sem
++
++theorem poison_untouched (m : Mem) {ids : List BlockId} {b : BlockId} (h : b ∉ ids) :
++    (poison m ids).blocks b = m.blocks b := by
++  unfold poison
++  cases hb : m.blocks b <;> simp [hb, h]
++
++theorem poison_changed (m : Mem) {ids : List BlockId} {b : BlockId} {blk : Block}
++    (hm : m.blocks b = some blk) (h : b ∈ ids) :
++    ((poison m ids).blocks b).map (fun x => x.bytes) = some (fun _ => .undef) := by
++  simp [poison, hm, h]
++
++theorem result_nonzero (v : BitVec 32) : isTruthy (result v) = some true := by
++  change some ((if v = (0 : BitVec 32) then (1 : BitVec 32) else v).toNat != 0) = some true
++  by_cases h : v = 0
++  · subst v
++    decide
++  · have hv : v.toNat ≠ 0 := fun he => h (BitVec.eq_of_toNat_eq (by simpa using he))
++    simp only [h, ↓reduceIte]
++    simp [hv]
++
++theorem dirty_persists (s : Saved) (old new : Mem) (b : BlockId)
++    (member : b ∈ s.locals) (already : b ∈ s.dirty) :
++    b ∈ updateDirty s old new := by
++  simp [updateDirty, member, already]
++
++theorem changed_becomes_dirty (s : Saved) (old new : Mem) (b : BlockId)
++    (member : b ∈ s.locals) (changed : contents old b ≠ contents new b) :
++    b ∈ updateDirty s old new := by
++  simp [updateDirty, member, changed]
++
++theorem restored_volatile (m : Mem) (gone dirty : List BlockId) (vol : BlockId → Bool)
++    {b : BlockId} (alive : b ∉ gone) (hv : vol b = true) :
++    (poison (m.freeStack gone) (dirty.filter (fun id => !vol id))).blocks b = m.blocks b := by
++  rw [poison_untouched _ (by simp [hv])]
++  simp [Mem.freeStack, alive]
++
++theorem unwound_block_freed (m : Mem) (gone dirty : List BlockId) (vol : BlockId → Bool)
++    {b : BlockId} {blk : Block} (hm : m.blocks b = some blk) (hs : blk.kind = .stack)
++    (unwound : b ∈ gone) :
++    (poison (m.freeStack gone) (dirty.filter (fun id => !vol id))).blocks b = none := by
++  simp [poison, Mem.freeStack, unwound, hm, hs]
++
++theorem preserves_ordinary_det (p : Prog) (cfg : PointerConfig) (vol : BlockId → Bool)
++    (base : Nat → UInt64) (ctrl : Control) (env : Env) (ids : List BlockId) (m : Mem)
++    (os : OSState) (k : Cont) (bank : Bank) (r : RunState)
++    (h : stepDet p cfg (.running ctrl env ids m os k) = some (.next r)) :
++    tick p cfg vol base ⟨.running ctrl env ids m os k, bank⟩ =
++      advance ⟨.running ctrl env ids m os k, bank⟩ r := by
++  simp [tick, h]
++
++end Nonlocal
+diff --git a/review/nonlocal-jumps/Nonlocal.lean b/review/nonlocal-jumps/Nonlocal.lean
+new file mode 100644
+index 00000000..cc489c1f
+--- /dev/null
++++ b/review/nonlocal-jumps/Nonlocal.lean
+@@ -0,0 +1,162 @@
++import C99.Semantics
++
++namespace Nonlocal
++open C99 C99.Sem Machine
++
++structure Location where
++  bid : BlockId
++  off : Int64
++  deriving BEq
++
++/-- Stack blocks reachable through lexical scopes, and optionally through caller frames. -/
++def stackBlocks (callers : Bool) (here : List BlockId) : Cont → List BlockId
++  | .stop _ => here
++  | .stmts _ k | .switchCont k | .loop _ _ _ _ k => stackBlocks callers here k
++  | .blockEnd _ outer k => here ++ stackBlocks callers outer k
++  | .callFrame _ outer _ _ _ _ k => if callers then here ++ stackBlocks true outer k else here
++
++structure Saved where
++  key : Location
++  frames : List ExprFrame
++  ctx : ExprCtx
++  env : Env
++  here : List BlockId
++  cont : Cont
++  locals : List BlockId
++  live : List BlockId
++  dirty : List BlockId := []
++
++abbrev Bank := List Saved
++
++def contents (m : Mem) (b : BlockId) : Option (List MemByte) := do
++  let blk ← m.blocks b
++  m.readBytes b 0 blk.size
++
++def updateDirty (s : Saved) (old new : Mem) : List BlockId :=
++  s.locals.filter fun b => s.dirty.contains b || contents old b != contents new b
++
++/-- Observe each ordinary machine step, so changing and then restoring a value still counts.
++    The opaque environment is keyed by its original subobject, including its byte offset. -/
++def observe (old new : Mem) (bank : Bank) : Bank :=
++  bank.filterMap fun s => Id.run do
++    let oldBuffer := old.readBytes s.key.bid s.key.off 200
++    let newBuffer := new.readBytes s.key.bid s.key.off 200
++    if newBuffer.isNone || oldBuffer != newBuffer then return none
++    return some { s with dirty := updateDirty s old new }
++
++def poison (m : Mem) (ids : List BlockId) : Mem :=
++  { m with
++    blocks := fun b => (m.blocks b).map fun blk =>
++      if ids.contains b then { blk with bytes := fun _ => .undef } else blk
++    fresh := by intro b hb; simp [m.fresh b hb] }
++
++def result (v : BitVec 32) : Val := .int .i32 (if v = 0 then 1 else v)
++
++def atSaveSite (s : Saved) (v : Val) (m : Mem) (os : OSState) : RunState :=
++  .running (.expr (.ret (.rval v (.int .i32)) s.frames) s.ctx []) s.env s.here m os s.cont
++
++/-- Both release clients save in the controlling expression of an if. -/
++def supportedContext : List ExprFrame → ExprCtx → Bool
++  | [], .branch .. => true
++  | [.binLhsF .ne (.lit 0 .i32 ..)], .branch .. => true
++  | _, _ => false
++
++def usable (m : Mem) (l : Location) : Bool :=
++  match m.blocks l.bid with
++  | some b => b.perm == .rw && Mem.inBounds b l.off 200 && Mem.isAligned b l.off 8
++  | none => false
++
++def envPtr : CTy := .ptr (.structTy "__jmp_buf_tag")
++
++structure State where
++  run : RunState
++  bank : Bank := []
++
++inductive Outcome where
++  | next (state : State)
++  | unsupported (reason : String)
++  | terminal
++
++/-- These are the two x86-64 glibc release ABI entry points. A positive nonlocal return uses
++    the saved expression continuation and the current OS and memory. A dead scope never resumes. -/
++def special (isVolatile : BlockId → Bool) (bank : Bank) (sym : String) (ty : CTy)
++    (args : List (Val × CTy)) (fs : List ExprFrame) (ctx : ExprCtx)
++    (env : Env) (blks : List BlockId) (m : Mem) (os : OSState) (k : Cont) : Outcome := Id.run do
++  let rejected := Outcome.unsupported "unsupported intrinsic signature or context"
++  match sym, args with
++  | "_setjmp", [(.ptr b o, argTy)] =>
++    if ty.unqual != .fnPtr (.int .i32) [envPtr] false || argTy.decay.unqual != envPtr ||
++        !supportedContext fs ctx then return rejected
++    let key := Location.mk b o
++    if !usable m key then return .next ⟨.ub, bank⟩
++    let locals := stackBlocks false blks k
++    if locals.isEmpty then return .unsupported "no live activation witness"
++    let live := stackBlocks true blks k
++    let saved : Saved := ⟨key, fs, ctx, env, blks, k, locals, live, []⟩
++    return .next ⟨atSaveSite saved (.int .i32 0) m os,
++      saved :: bank.filter (fun s => s.key.bid != b || decide (s.key.off.toInt + 200 ≤ o.toInt ∨ o.toInt + 200 ≤ s.key.off.toInt))⟩
++  | "longjmp", [(.ptr b o, argTy), (.int .i32 v, vTy)] =>
++    if ty.unqual != .fnPtr .void [envPtr, .int .i32] false ||
++        argTy.decay.unqual != envPtr || vTy.unqual != .int .i32 then return rejected
++    let key := Location.mk b o
++    let some saved := bank.find? (fun s => s.key == key) | return .next ⟨.ub, bank⟩
++    let active := stackBlocks true blks k
++    if !usable m key || !(saved.locals.any active.contains) then return .next ⟨.ub, bank⟩
++    if !(saved.live.all active.contains) then return .unsupported "saved lexical scope has ended"
++    let gone := active.filter fun id => !saved.live.contains id
++    let invalid := saved.dirty.filter fun id => !isVolatile id
++    let current := poison (m.freeStack gone) invalid
++    let surviving := bank.filter fun s => s.locals.any saved.live.contains && (current.blocks s.key.bid).isSome
++    let kept := surviving.map fun s => { s with dirty := updateDirty s m current }
++    return .next ⟨atSaveSite saved (result v) current os, kept⟩
++  | _, _ => return rejected
++
++def memory? : RunState → Option Mem
++  | .running _ _ _ m _ _ | .returned _ m _ => some m
++  | .ub => none
++
++def advance (s : State) (r : RunState) : Outcome :=
++  let bank := match memory? s.run, memory? r with
++    | some old, some new => observe old new s.bank
++    | _, _ => []
++  .next ⟨r, bank⟩
++
++/-- Executable slice of Step: deterministic core steps and internal calls with explicit stack
++    bases. Every unsupported library call stops visibly; no external callback yields success. -/
++def tick (p : Prog) (cfg : PointerConfig) (isVolatile : BlockId → Bool)
++    (base : Nat → UInt64) (s : State) : Outcome :=
++  match s.run with
++  | .returned .. | .ub => .terminal
++  | .running .. => match stepDet p cfg s.run with
++    | none => .next ⟨.ub, []⟩
++    | some (.next r) => advance s r
++    | some (.callFn sym ty args fs ctx env blks m os k) => Id.run do
++      if sym == "_setjmp" || sym == "longjmp" then
++        if (p.fns sym).isSome then return .unsupported "shadowed intrinsic"
++        return special isVolatile s.bank sym ty args fs ctx env blks m os k
++      let some fn := p.fns sym | return .unsupported ("external: " ++ sym)
++      let some vals := coerceCallArgs m (fn.params.map (·.ty)) fn.variadic args
++        | return .next ⟨.ub, []⟩
++      let some (callee, ids, m') := pushCallParams p.tags m (fun i => base (m.nextBlock + i))
++        0 (fn.params.zip vals) (p.fnStatics sym ++ p.globalEnv) []
++        | return .unsupported "invalid parameter allocation base"
++      return advance s (.running (.stmt fn.body) callee ids m' os
++        (.callFrame env blks fn.retTy fn.body fs ctx k))
++    | some (.allocLocal d init rest env blks m os k) => Id.run do
++      let sz := max 1 (sizeofTy p.tags d.ty)
++      let al := max 1 (alignofTy p.tags d.ty)
++      let ba := base m.nextBlock
++      if hsz : sz < ptrDiffLimit then
++        if hal : 0 < al then
++          if hba : ba.toNat % al = 0 then
++            let (b, m1) := m.alloc sz al .rw .stack ba (fun _ => .undef) hsz hal hba
++            let m2 := match init with
++              | none => some m1
++              | some rv => (writePlace p.tags m1 b 0 d.ty.stripConst rv).map Prod.snd
++            let some ready := m2 | return .next ⟨.ub, []⟩
++            return advance s (.running (.stmt (.decls rest)) ((d.name, b, d.ty) :: env)
++              (b :: blks) ready os k)
++      return .unsupported "invalid local allocation base"
++    | some _ => .unsupported "allocation or indeterminate-read choice required"
++
++end Nonlocal
+diff --git a/review/nonlocal-jumps/README.md b/review/nonlocal-jumps/README.md
+new file mode 100644
+index 00000000..81a0d309
+--- /dev/null
++++ b/review/nonlocal-jumps/README.md
+@@ -0,0 +1,30 @@
++# Linux x86-64 nonlocal jump prototype
++
++The prototype executes the translated bodies of `puff` and `zipAlreadyThere` through the existing C99 small-step interpreter, augmenting its function-call dispatch for glibc 2.39. The library revision is `a28e8d5acad59823917e4e556a87584a803ac15e`. Run `./verify.sh /path/to/oss-proof` with the framework and both contrib translation units already built. The check uses Lean 4.36, requires warnings to be errors, runs five executable assertions, and replays eight general lemmas in a fresh kernel.
++
++| Translated entry and input | Observed result | Saves | Jumps | Stack blocks released by the jump | Changed target locals |
++| --- | --- | ---: | ---: | ---: | ---: |
++| puff, valid empty stored block | 0 | 1 | 0 | 0 | 0 |
++| puff, no input yet | 2 | 1 | 1 | 3 | 0 |
++| puff, upstream coverage input 04 | 2 | 1 | 1 | 16 | 3 |
++| zipAlreadyThere, existing central directory, no allocator rule selected | explicit stop at realloc | 1 | 0 | 0 | 0 |
++| Same MiniZip state, select the Linux realloc(NULL, positive-size) allocation-failure outcome | -2 after set_end | 1 | 1 | 6 | 0 |
++
++The checked-in puff AST carries an array-valued field in an automatic struct. On the longer retry path the returned-to function overwrites `err` and avoids reading the changed struct. MiniZip's checkpoint lives in the caller's heap archive object. On first allocation failure inside `set_start`, the resumed function retains that object, calls `set_end`, and returns its documented error. The single allocator rule writes ENOMEM into the thread's errno block, preserves outstanding allocations and returns a null pointer. The default stops explicitly at the external call.
++
++## Model and coverage
++
++- Checkpoints use the original (block, byte offset) as their key, and require an in-bounds, 8-byte-aligned, 200-byte jmp_buf. The Linux size, alignment, and release symbols were independently checked with x86-64 Ubuntu Clang 18.1.3 and glibc 2.39. The default `-O3 -DNDEBUG` native build of the pinned puff sources decoded the project's `zeros.raw` to 1,234,567 bytes. The native MiniZip utilities, linked against the pinned local zlib sources, created, listed, and extracted an archive containing the upstream 2,788-byte MiniZip64_info.txt. The extracted file matched the source. Both the compiled MiniZip zip.o and puff executable referenced `_setjmp` and `longjmp`.
++- Capturing stores the expression continuation, lexical environment, target frame's automatic blocks, and the ancestor stack. Resuming checks lifetime, frees stack blocks created after capture, and resumes the old control point with current memory and OS state. A zero jump argument becomes one. An ordinary returned activation cannot be entered again because block identifiers are never reused.
++- Differences are recorded at each supported normal step. An intervening change remains recorded even when later code restores the original bytes. The machine marks changed nonvolatile target objects indeterminate. The generic lemmas include volatile preservation, unchanged-object preservation, poisoning of changed objects, retention of dirty history, and deallocation of unwound blocks. The executable checks and the generic theorems are distinct forms of evidence.
++- Both application bodies are imported from the project. The concrete entry memories and the allocator outcome select individual, reproducible executions. The existing final zlib theorem does not use this extension.
++
++## Limits before integrating the model
++
++The existing tool counts 2,291 physical lines of trusted model against a cap of 2,300 in this checkout. The independent runtime in `Nonlocal.lean` is 162 lines, including dispatch and execution support already partially present in the main machine. Adding that file wholesale would require 2,453 lines. A production integration must consolidate equivalent rules or reclaim audited lines and include every newly trusted module in the audit. This experiment does not establish that a complete change fits the nine remaining lines.
++
++The prototype supports the two if conditions actually used in these release translation units. Other legal setjmp expression contexts, empty-frame lifetime witnesses, re-entry after leaving a lexical scope, variably modified local scopes, signal masks, threads, user inspection of saved-buffer bytes, and fortify-specific aliases require additional modeling. The register of saved continuations represents jmp_buf opaquely. The ordinary executor selects concrete aligned stack bases. Nondeterministic allocations, built-in libc choices and arbitrary client callbacks need explicit integration with `C99.Sem.Step` and the verification-condition generator before making universal safety or termination claims.
++
++The core AST has no volatile type constructor. The runtime accepts volatile block metadata, and the proof establishes what happens when that metadata marks an object as volatile. Both checked target frames use unqualified automatic locals. General source-to-runtime preservation still needs volatile qualifier propagation, including typedefs and subobject qualifications. Byte-difference tracking covers supported ordinary steps, and wider external-call summaries require explicit write effects. Indeterminate values use the existing machine's undefined bytes and its configured read policy.
++
++C99 specifies the permitted calling contexts, the second return and its value, target lifetime, and the treatment of changed automatic objects in [WG14 N1256 §7.13](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf).
+diff --git a/review/nonlocal-jumps/verify.sh b/review/nonlocal-jumps/verify.sh
+new file mode 100755
+index 00000000..8c309bca
+--- /dev/null
++++ b/review/nonlocal-jumps/verify.sh
+@@ -0,0 +1,16 @@
++#!/bin/sh
++set -eu
++repo=$(cd "${1:?pass the built oss-proof checkout}" && pwd)
++src=$(cd "$(dirname "$0")" && pwd)
++lean=$(cd "$repo" && "$HOME/.elan/bin/elan" which lean)
++PATH=$(dirname "$lean"):$PATH
++export PATH
++verify_dir=$(mktemp -d "${TMPDIR:-/tmp}/verify-nonlocal.XXXXXX")
++trap 'rm -rf "$verify_dir"' EXIT
++cp "$src/Nonlocal.lean" "$src/Laws.lean" "$src/Examples.lean" "$verify_dir/"
++cd "$verify_dir"
++export LEAN_PATH=.:$repo/.lake/build/lib/lean
++lean -j 1 -DwarningAsError=true -o Nonlocal.olean Nonlocal.lean
++lean -j 1 -DwarningAsError=true -o Laws.olean Laws.lean
++lean -j 1 -DwarningAsError=true -o Examples.olean Examples.lean
++leanchecker --fresh Laws

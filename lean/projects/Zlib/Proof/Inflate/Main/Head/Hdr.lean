@@ -106,7 +106,7 @@ theorem wbits_ge8_of_mode {ctx : IfCtx} {m : Mem} {sf : IfFields}
 /-- Re-establishing `HdrState` after the scalar stores of a header mode. -/
 theorem hdr_step {ctx : IfCtx} {n : Nat} {rv rv' : IfRegs} {sf sf' : IfFields} {sv : IfStkVals}
     {s s' : SymState} (h : HdrState ctx n rv sf sv s) (hc' : IfCore ctx rv' sf' sv s')
-    (hsf : sf' = { sf with mode := sf'.mode, check := sf'.check, flags := sf'.flags, length := sf'.length })
+    (hsf : sf' = { sf with mode := sf'.mode, check := sf'.check, flags := sf'.flags, length := sf'.length, was := sf'.was })
     (hlo : 16181 ≤ sf'.mode.toNat) (hhi : sf'.mode.toNat ≤ 16190)
     (hmsg : IfMsgOk ctx s'.mem) (hho : IfHeadOk ctx s'.mem)
     (hprog : ifProg rv'.left rv'.have_ rv'.bits ≤ ifProg rv.left rv.have_ rv.bits)

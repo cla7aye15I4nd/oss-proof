@@ -22,10 +22,7 @@ gzip/zlib header modes of `inflate()`
   loop-carries `state->head = head0` (`inflate()` never stores it; clause `head0` of
   `IfLoopInvL` carries `sf.head = ctx.head0`); (b) `IfHeadContract` is stated at `mIn` only:
   the loop needs it at the current memory (the header cell is only written by `inflate()`'s own
-  `done/text/time/xflags/os/extra_len/hcrc` stores and the NULL stores to `extra/name/comment`);
-  (c) its EXTRA clause `length ≤ extra_len ≤ 65535` is only given when the call *starts* in
-  EXTRA; reaching EXTRA from EXLEN inside the loop needs it re-established (`length = extra_len
-  = hold & 0xffff` there), i.e. it must be loop-carried, not an entry fact.  The case theorems
+  `done/text/time/xflags/os/extra_len/hcrc` stores and the NULL stores to `extra/name/comment`).  The case theorems
   here assume `head0 = NULL` (`HeadEntry.head0`), so every `head != NULL` arm is dead.
 * G13 (`IfLoopInv`, real for HEAD's ghost `noInput`): nothing says that at HEAD no input was
   consumed yet; with `bits0 = 0` but `have < in` and `bits` up to 39, `NbAgree` from
@@ -229,7 +226,7 @@ theorem IfHeadOk0.congr {ctx : IfCtx} {m m' : Mem} (h : IfHeadOk0 ctx m)
     (heq : ∀ b, IfHeadBlk ctx.prog.tags ctx.mIn ctx.head0 b → (m.blocks b).isSome = true →
       m'.blocks b = m.blocks b) :
     IfHeadOk0 ctx m' := by
-  rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
+  rcases h with h0 | ⟨⟨htc, hdj, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, hfix⟩
   · exact Or.inl h0
   have htie := fun b (hb : IfHeadBlk ctx.prog.tags m ctx.head0 b) => IfHeadOk.tie hfix hb
@@ -259,9 +256,9 @@ theorem IfHeadOk0.congr {ctx : IfCtx} {m m' : Mem} (h : IfHeadOk0 ctx m)
       rcases hw with h | ⟨hw, hd⟩
       · exact Or.inl h
       · exact Or.inr ⟨Writable.congr_blk hw (hblkE f hf p n hp hw), hd⟩
-  exact Or.inr ⟨⟨⟨hb, ho, hblk, hptr, hhb.trans hbb, hbp, hbin, hbal⟩, hdj, ⟨elen, (rn _).trans hel⟩,
-    ⟨ep, emax, np, nmax, cp, cmax, (rf _).trans hep, (rn _).trans hem, (rf _).trans hnp,
-      (rn _).trans hnm, (rf _).trans hcp, (rn _).trans hcm,
+  exact Or.inr ⟨⟨⟨hb, ho, hblk, hptr, hhb.trans hbb, hbp, hbin, hbal⟩, hdj,
+    ⟨ep, emax, np, nmax, cp, cmax, (rf _).trans hep, (fun hn => (rn _).trans (hem hn)), (rf _).trans hnp,
+      (fun hn => (rn _).trans (hnm hn)), (rf _).trans hcp, (fun hn => (rn _).trans (hcm hn)),
       hW "extra" (by simp) ep emax hep hwe, hW "name" (by simp) np nmax hnp hwn,
       hW "comment" (by simp) cp cmax hcp hwc, d1, d2, d3, d4, d5, d6⟩⟩,
     fun f hf => HdrFix.tr (rf f) (hfix f hf)⟩
@@ -279,18 +276,17 @@ theorem HeaderDisjoint.of_fix {ctx : IfCtx} {m : Mem} {p : Val}
     · rw [e] at hq; cases hq; intro b hb; cases hb
   exact ⟨h.1, g "extra" (by simp) h.2.1, g "name" (by simp) h.2.2.1, g "comment" (by simp) h.2.2.2⟩
 
-/-- `IfHeadOk` outside EXTRA gives `IfHead.headC` and `IfHead.headFix`. -/
-theorem IfHeadOk0.toHead {ctx : IfCtx} {m : Mem} (h : IfHeadOk0 ctx m)
-    (hmode : readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "mode" ≠ some 16185) :
+/-- `IfHeadOk` gives `IfHead.headC` and `IfHead.headFix`. -/
+theorem IfHeadOk0.toHead {ctx : IfCtx} {m : Mem} (h : IfHeadOk0 ctx m) :
     IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0 ctx.availIn0
       ctx.availOut0 m ctx.head0 ∧ HdrFix ctx m := by
   rcases h with h0 | ⟨hr, hfix⟩
   · refine ⟨Or.inl h0, fun f _ => Or.inl ?_⟩
     rw [h0]; rfl
   refine ⟨?_, hfix⟩
-  rcases ctx.hheadC with h0 | ⟨_, hd1, hd2, hd3, _⟩
+  rcases ctx.hheadC with h0 | ⟨_, hd1, hd2, hd3⟩
   · exact Or.inl h0
-  refine Or.inr ⟨hr, HeaderDisjoint.of_fix hfix hd1, ?_, ?_, fun _ _ _ hm => absurd hm hmode⟩
+  refine Or.inr ⟨hr, HeaderDisjoint.of_fix hfix hd1, ?_, ?_⟩
   · rcases hd2 with h | h
     · exact Or.inl h
     · exact Or.inr (HeaderDisjoint.of_fix hfix h)
@@ -313,10 +309,9 @@ theorem IfHeadOk.congr {ctx : IfCtx} {m m' : Mem} (h : IfHeadOk ctx m)
       m'.blocks b = m.blocks b) (ht : IfTotals ctx m') :
     IfHeadOk ctx m' := ⟨h.1.congr heq, ht⟩
 
-theorem IfHeadOk.toHead {ctx : IfCtx} {m : Mem} (h : IfHeadOk ctx m)
-    (hmode : readNatField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "mode" ≠ some 16185) :
+theorem IfHeadOk.toHead {ctx : IfCtx} {m : Mem} (h : IfHeadOk ctx m) :
     IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0 ctx.availIn0
-      ctx.availOut0 m ctx.head0 ∧ HdrFix ctx m := h.1.toHead hmode
+      ctx.availOut0 m ctx.head0 ∧ HdrFix ctx m := h.1.toHead
 
 theorem IfHeadOk.ofHead {ctx : IfCtx} {m : Mem}
     (hc : IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0 ctx.availIn0
@@ -422,13 +417,13 @@ theorem IfLoopInvL.mk' {ctx : IfCtx} {n : Nat} {s : SymState} {rv : IfRegs} {sf 
     (hi : InflateStateInv ctx.prog.tags ctx.gEnv s.mem ctx.strm ctx.iw)
     (hg : IfGhost ctx rv sf) (hm : IfMsgOk ctx s.mem) (hn : n = ifMeas ctx s)
     (hret : sf.mode.toNat ≠ M_BAD → rv.ret = .int .i32 0) (hhe : sf.head = ctx.head0)
-    (hho : IfHeadOk ctx s.mem) (hnx : sf.mode.toNat ≠ 16185)
+    (hho : IfHeadOk ctx s.mem)
     (hin : sf.mode.toNat = M_HEAD → rv.have_ = ctx.availIn0)
     (hlf : IfLeaveFacts ctx rv sf s.mem)
     (hent : ¬ IfEntryMode sf.mode.toNat := by
       first | (dsimp only; decide) | decide | exact notEntry_of_range (by omega) (by omega)) :
     IfLoopInvL ctx n s := by
-  obtain ⟨hC, hF⟩ := hho.toHead (by rw [hc.state_at.readNat_mode_b]; intro h; exact hnx (Option.some.inj h))
+  obtain ⟨hC, hF⟩ := hho.toHead
   exact ⟨rv, sf, sv, ⟨hc, hi, hg, hm, hret, hhe, hin, hC, hF, fun h => absurd h hent, hlf⟩, hn⟩
 
 /-- Constraint on the header-mode scalar stores (`mode`, `wbits`, `check`, `dmax`, `flags`,
@@ -436,7 +431,7 @@ theorem IfLoopInvL.mk' {ctx : IfCtx} {n : Nat} {s : SymState} {rv : IfRegs} {sf 
 `InflateStateInv` clauses, and `wbits` only moves from `0` to a value in `[8, 15]`. -/
 def HdrFieldsStep (sf sf' : IfFields) : Prop :=
   sf' = { sf with mode := sf'.mode, wbits := sf'.wbits, check := sf'.check, dmax := sf'.dmax,
-                  flags := sf'.flags, length := sf'.length, total := sf'.total } ∧
+                  flags := sf'.flags, length := sf'.length, was := sf'.was, total := sf'.total } ∧
   16180 ≤ sf'.mode.toNat ∧ sf'.mode.toNat ≤ 16211 ∧
   ¬ (16197 ≤ sf'.mode.toNat ∧ sf'.mode.toNat ≤ 16205) ∧
   (sf'.wbits = sf.wbits ∨ (sf.wbits = 0 ∧ 8 ≤ sf'.wbits.toNat ∧ sf'.wbits.toNat ≤ 15)) ∧

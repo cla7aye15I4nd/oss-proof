@@ -79,7 +79,7 @@ theorem dbS2_flushStepL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hdw3 : dw = dw3 := (DeflateStateInvCoreLazy.witness_eq' hinvM2.1 hinv3a.1 ed3).1
   subst dw3
   dsimp only at hrest
-  obtain ⟨ha3, hpd3, _, hlen0, hlenpos, hpres3, hfp3, hspp3, _⟩ := hrest
+  obtain ⟨ha3, hpd3, _, hlen0, hlenpos, hpres3, _, hfp3, hspp3, _⟩ := hrest
   -- z_stream reads through the three effects
   have hZ : ∀ fld, fld ∈ (["next_in", "avail_in", "total_in", "msg"] : List String) →
       readField? prog.tags m3 (.ptr sb soff) "z_stream_s" fld =
@@ -96,6 +96,10 @@ theorem dbS2_flushStepL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have e_ao2 : aO2 = aO := Option.some.inj (r_ao2.symm.trans (by
     unfold readNatField?; rw [readField?_congr_block _ hsb2, hzs1 "avail_out" (by simp)]; exact r_ao))
   subst nO2 aO2
+  have hpres3_safe : PreservesOutsideRange m2 m3 sb soff 112 := hpres3 (by
+    rcases hdisj with hz | hd
+    · left; simp [hz]
+    · right; intro he; exact hd sb he (Or.inr rfl))
   -- internal-state reads through the three effects
   have hF : ∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method",
         "last_flush", "w_size", "w_bits", "w_mask", "window", "window_size", "strstart",
@@ -167,7 +171,7 @@ theorem dbS2_flushStepL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     r_no3, r_ao3, Nat.le_refl _, by omega, fun _ => rfl, fun h => absurd h (Nat.lt_irrefl _),
     fun h => hlen0 (by omega), fun h => ?_, Or.inl (Or.inr ⟨key1, Or.inl (by rw [key2, key3]; exact hsn0)⟩),
     fun fld hm => ?_,
-    (hpres1.trans (PreservesOutsideRange.of_blocks_eq hsb2)).trans hpres3,
+    (hpres1.trans (PreservesOutsideRange.of_blocks_eq hsb2)).trans hpres3_safe,
     stackPost_trans_bl (stackPost_trans_bl hspp1 hspp12 (fun b h => h) (fun b h => h.elim)) hspp3
       (fun b h => Or.inl h) (fun b h => h.elim Or.inl (fun h' => Or.inr (hlenE b h'))), Lall⟩
   · obtain ⟨ob, ooff, oblk, hnOeq, hob, _, hoin⟩ := hwr.resolve_left (by omega)
@@ -201,7 +205,8 @@ theorem dbS2_flushStepL {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact hnpb h)
     have hE2 : ErrnoReadable m1 os → ErrnoReadable m2 os := dbE_errno_of_localEffect heff12 hnst
     refine ⟨ob, ooff, rfl, by rw [g2, hlen], by rw [hlenN]; exact g3, ?_, g5, fun h0 => hErr3 (hE2 (hE1 h0))⟩
-    exact (PreservesOutsideRange.of_blocks_eq (hob2.trans hob1)).trans g4
+    exact (PreservesOutsideRange.of_blocks_eq (hob2.trans hob1)).trans
+      (g4 (fun e => hob_n.2 e.symm))
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
     rcases hm with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       exact hF _ (by decide) (by decide) (by decide)
@@ -275,7 +280,7 @@ theorem dbS2_pre2L {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hdw3 : dw = dw3 := (DeflateStateInvCoreLazy.witness_eq' hinvM2.1 hinv3a.1 ed3).1
   subst dw3
   dsimp only at hrest
-  obtain ⟨ha3, hpd3, hpo3, hlen0, hlenpos, hpres3, hfp3, _, _⟩ := hrest
+  obtain ⟨ha3, hpd3, hpo3, hlen0, hlenpos, hpres3, _, hfp3, _, _⟩ := hrest
   -- z_stream reads through the three effects
   have hZ : ∀ fld, fld ∈ (["next_in", "avail_in", "total_in", "msg"] : List String) →
       readField? prog.tags m3 (.ptr sb soff) "z_stream_s" fld =
@@ -292,6 +297,10 @@ theorem dbS2_pre2L {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have e_ao2 : aO2 = aO := Option.some.inj (r_ao2.symm.trans (by
     unfold readNatField?; rw [readField?_congr_block _ hsb2, hzs1 "avail_out" (by simp)]; exact r_ao))
   subst nO2 aO2
+  have hpres3_safe : PreservesOutsideRange m2 m3 sb soff 112 := hpres3 (by
+    rcases hdisj with hz | hd
+    · left; simp [hz]
+    · right; intro he; exact hd sb he (Or.inr rfl))
   -- internal-state reads through the three effects
   have hF : ∀ fld, fld ∈ (["level", "strategy", "wrap", "status", "gzhead", "gzindex", "method",
         "last_flush", "w_size", "w_bits", "w_mask", "window", "window_size", "strstart",
@@ -327,7 +336,7 @@ theorem dbS2_pre2L {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hpd0 : pd3 = 0 := by omega
   subst hpd0
   have hpres13 : PreservesOutsideRange me m3 sb soff 112 :=
-    (hpres1.trans (PreservesOutsideRange.of_blocks_eq hsb2)).trans hpres3
+    (hpres1.trans (PreservesOutsideRange.of_blocks_eq hsb2)).trans hpres3_safe
   have hnO3 : ∀ b, PtrBlock nO3 = some b → b = ob := by
     intro b hb
     by_cases hl : min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO > 0

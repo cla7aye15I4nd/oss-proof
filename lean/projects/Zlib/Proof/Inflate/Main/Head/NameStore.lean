@@ -58,13 +58,13 @@ theorem hd_vcCast_bytef8 (m : Mem) (bv : BitVec 8) (K : Val → CTy → Prop) :
 /-- What the store needs of the header for field `fld` (instantiated for `name` and `comment`). -/
 def HdBufFacts (ctx : IfCtx) (m : Mem) (fld fmax : String) : Prop :=
   ∃ p pmax, readField? ctx.prog.tags m ctx.head0 "gz_header_s" fld = some p ∧
-    readNatField? ctx.prog.tags m ctx.head0 "gz_header_s" fmax = some pmax ∧
+    (p ≠ .null → readNatField? ctx.prog.tags m ctx.head0 "gz_header_s" fmax = some pmax) ∧
     (p = .null ∨ Writable m p pmax) ∧ PtrDisjoint ctx.head0 p ∧
     (p ≠ .null → readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" fld = some p)
 
 theorem hd_bufFacts_name {ctx : IfCtx} {m : Mem} (h : IfHeadOk ctx m) (hnn : ctx.head0 ≠ .null) :
     HdBufFacts ctx m "name" "name_max" := by
-  rcases h with h0 | ⟨⟨_, _, _, ⟨_, _, np, nmax, _, _, _, _, hnp, hnm, _, _, _, hwn, _, _, d2, _⟩⟩, hfix⟩
+  rcases h with h0 | ⟨⟨_, _, ⟨_, _, np, nmax, _, _, _, _, hnp, hnm, _, _, _, hwn, _, _, d2, _⟩⟩, hfix⟩
   · exact absurd h0 hnn
   refine ⟨np, nmax, hnp, hnm, hwn.imp id (fun h => h.1), d2, fun hne => ?_⟩
   rcases hfix "name" (by simp) with e | ⟨_, e⟩
@@ -73,7 +73,7 @@ theorem hd_bufFacts_name {ctx : IfCtx} {m : Mem} (h : IfHeadOk ctx m) (hnn : ctx
 
 theorem hd_bufFacts_comment {ctx : IfCtx} {m : Mem} (h : IfHeadOk ctx m) (hnn : ctx.head0 ≠ .null) :
     HdBufFacts ctx m "comment" "comm_max" := by
-  rcases h with h0 | ⟨⟨_, _, _, ⟨_, _, _, _, cp, cmax, _, _, _, _, hcp, hcm, _, _, hwc, _, _, d3, _⟩⟩, hfix⟩
+  rcases h with h0 | ⟨⟨_, _, ⟨_, _, _, _, cp, cmax, _, _, _, _, hcp, hcm, _, _, hwc, _, _, d3, _⟩⟩, hfix⟩
   · exact absurd h0 hnn
   refine ⟨cp, cmax, hcp, hcm, hwc.imp id (fun h => h.1), d3, fun hne => ?_⟩
   rcases hfix "comment" (by simp) with e | ⟨_, e⟩
@@ -148,10 +148,6 @@ theorem hd_store_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   have hblk' : ∃ blk, (⟨mkIfRegs ctx rv, ctx.stkEnv, m, os⟩ : SymState).mem.blocks hb = some blk := ⟨_, hbk⟩
   have hrdP : Sem.readVal ctx.prog.tags m hb (Int64.ofInt (ho.toInt + (fo : Int))) bytefPtrTy = some p := by
     rw [hptr, readField?_gz_eq hfdP] at hrp; exact hrp
-  have hrpm' := hrpm
-  rw [hptr] at hrpm'
-  obtain ⟨hpm32, hrdM⟩ := Zlib.Proof.readVal_u32_of_readNatField?_schema (gzHeaderLayoutOK_of_init ctx.h) rfl
-    hfdM rfl hrpm'
   rw [vcExprR_binary_mk]
   refine vc_head_rd hc hh (by simp) hfl_f (vcReadHeapPlace_of rfl (fun a n h => by simp [CTy.unqual, bytefPtrTy, uIntTy] at h)
     hblk' hrdP ?_)
@@ -164,6 +160,10 @@ theorem hd_store_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     · exact vcBranch_i32_zero (vcBranch_i32_zero (vcBranch_i32_zero hskip))
     · rename_i hnp; exact absurd (by decide) hnp
   obtain ⟨nb, no, nblk, rfl, hnb, hnperm, hnin⟩ := hwP
+  have hrpm' := hrpm (by simp)
+  rw [hptr] at hrpm'
+  obtain ⟨hpm32, hrdM⟩ := Zlib.Proof.readVal_u32_of_readNatField?_schema (gzHeaderLayoutOK_of_init ctx.h) rfl
+    hfdM rfl hrpm'
   obtain ⟨hn0, hnsz⟩ := inBounds_iff.mp hnin
   erw [vcBinary_ptr_zero_ne]
   split

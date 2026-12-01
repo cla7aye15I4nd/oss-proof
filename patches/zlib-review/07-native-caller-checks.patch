@@ -1,0 +1,102 @@
+diff --git a/review/native/adjacent-lengths.c b/review/native/adjacent-lengths.c
+new file mode 100644
+index 00000000..1346c650
+--- /dev/null
++++ b/review/native/adjacent-lengths.c
+@@ -0,0 +1,24 @@
++#include "zlib.h"
++#include <stdio.h>
++#include <string.h>
++
++int main(void) {
++    const Bytef input[] = "two length fields";
++    Bytef encoded[128], decoded[64];
++    uLongf encoded_size = sizeof encoded;
++    if (compress(encoded, &encoded_size, input, sizeof input) != Z_OK)
++        return 1;
++    struct { uLong used, available; } legacy = {encoded_size, sizeof decoded};
++    if (uncompress2(decoded, &legacy.available, encoded, &legacy.used) != Z_OK ||
++        legacy.used != encoded_size || legacy.available != sizeof input ||
++        memcmp(decoded, input, sizeof input) != 0)
++        return 2;
++    struct { z_size_t used, available; } lengths = {encoded_size, sizeof decoded};
++    memset(decoded, 0, sizeof decoded);
++    if (uncompress2_z(decoded, &lengths.available, encoded, &lengths.used) != Z_OK ||
++        lengths.used != encoded_size || lengths.available != sizeof input ||
++        memcmp(decoded, input, sizeof input) != 0)
++        return 3;
++    puts("uncompress2 and uncompress2_z returned the expected payload and both adjacent counts.");
++    return 0;
++}
+diff --git a/review/native/api-layouts.c b/review/native/api-layouts.c
+new file mode 100644
+index 00000000..e79301f2
+--- /dev/null
++++ b/review/native/api-layouts.c
+@@ -0,0 +1,29 @@
++#include "zlib.h"
++#include <assert.h>
++#include <string.h>
++#include <stdio.h>
++int main(void) {
++    struct { long marker; z_stream stream; } app = {0};
++    z_stream *s = &app.stream;
++    const unsigned char dict[] = "short preset dictionary";
++    unsigned char out[sizeof dict], decoded[sizeof dict], arena[512] = {0};
++    assert(deflateInit(s, 6) == Z_OK);
++    assert(deflateSetDictionary(s, dict, sizeof dict) == Z_OK);
++    uInt n = 0;
++    assert(deflateGetDictionary(s, Z_NULL, &n) == Z_OK && n == sizeof out);
++    assert(deflateGetDictionary(s, out, &n) == Z_OK && memcmp(out, dict, n) == 0);
++    assert(deflateEnd(s) == Z_OK);
++    memcpy(arena, dict, sizeof dict);
++    uLongf cap = sizeof arena - 256, dsize = sizeof decoded;
++    assert(compress2(arena + 256, &cap, arena, sizeof dict, 6) == Z_OK);
++    assert(uncompress(decoded, &dsize, arena + 256, cap) == Z_OK);
++    assert(dsize == sizeof dict && memcmp(decoded, dict, dsize) == 0);
++    memset(s, 0, sizeof *s);
++    assert(inflateInit2(s, 31) == Z_OK);
++    gz_header hdr;
++    hdr.extra = Z_NULL; hdr.name = Z_NULL; hdr.comment = Z_NULL;
++    assert(inflateGetHeader(s, &hdr) == Z_OK && hdr.done == 0);
++    assert(inflateEnd(s) == Z_OK);
++    puts("exact dictionary, embedded stream, disjoint slices, and header registration passed");
++    return 0;
++}
+diff --git a/review/native/deflate-asm-layout.c b/review/native/deflate-asm-layout.c
+new file mode 100644
+index 00000000..ca24f589
+--- /dev/null
++++ b/review/native/deflate-asm-layout.c
+@@ -0,0 +1,5 @@
++#include <stdio.h>
++#include <stddef.h>
++#include "deflate.h"
++#define P(f) printf(#f "=%zu\n", offsetof(deflate_state, f))
++int main(void) { printf("sizeof=%zu\n", sizeof(deflate_state)); P(w_size); P(w_mask); P(window); P(prev); P(match_length); P(prev_match); P(strstart); P(match_start); P(lookahead); P(prev_length); P(max_chain_length); P(good_match); P(nice_match); }
+diff --git a/review/native/registered-header.c b/review/native/registered-header.c
+new file mode 100644
+index 00000000..448f1d2f
+--- /dev/null
++++ b/review/native/registered-header.c
+@@ -0,0 +1,20 @@
++#include <stddef.h>
++#include <stdio.h>
++#include "zlib.h"
++
++struct caller {
++    z_stream stream;
++    gz_header header;
++};
++_Static_assert(offsetof(struct caller, header) == sizeof(z_stream), "header follows stream");
++int main(void) {
++    struct caller caller;
++    caller.stream = (z_stream){0};
++    caller.header.done = 9;
++    if (inflateInit2(&caller.stream, 31) != Z_OK) return 1;
++    if (inflateGetHeader(&caller.stream, &caller.header) != Z_OK) return 2;
++    if (caller.header.done != 0 || inflateEnd(&caller.stream) != Z_OK) return 3;
++    printf("Registered a %zu-byte header at offset %zu; done was reset.\n",
++           sizeof(gz_header), offsetof(struct caller, header));
++    return 0;
++}

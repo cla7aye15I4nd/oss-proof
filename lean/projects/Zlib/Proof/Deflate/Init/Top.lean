@@ -148,6 +148,16 @@ theorem deflateInit__safe_of_tail9 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
       (ZlibInv prog gEnv m0 os0) userWrite Zlib.Deflate.deflateInit__contract :=
   deflateInit__safe_of_tail8 h (di2Tail8_of h userExt ht9)
 
+/-- The closed internal `deflateInit2_` spec against the frozen pre / post. -/
+noncomputable def deflateInit2ClosedSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
+    FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
+      (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0) :=
+  deflateInit2Spec2 h userExt (deflateInit2VC2_of_tail h userExt (di2Tail_of_tail2 h userExt
+    (di2Tail2_of_tail3 h userExt (di2Tail3_of_tail4 h userExt (di2Tail4_of_tail5 h userExt
+      (di2Tail5_of_tail6 h userExt (di2Tail6_of h userExt (di2Fail_holds h userExt)
+        (di2Tail7_of h userExt (di2Tail8_of h userExt (di2Tail9_holds h userExt))))))))))
+
 /-- `deflateInit2_` public API safety, with no remaining body hypothesis. -/
 theorem deflateInit2__safe_closed {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     {userWrite : BlockSet} {userExt : ExtHandler}

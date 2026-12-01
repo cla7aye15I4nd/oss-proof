@@ -1,0 +1,600 @@
+diff --git a/review/range-frames/Deflate.lean b/review/range-frames/Deflate.lean
+new file mode 100644
+index 00000000..044a89b0
+--- /dev/null
++++ b/review/range-frames/Deflate.lean
+@@ -0,0 +1,97 @@
++import Refinement
++import Zlib.Code.«deflate.c»
++
++namespace Zlib.Proof.RangeModifies
++open C99 Machine C99.Spec Zlib.Spec Zlib.Deflate
++
++/-- Candidate pre-state footprint for `modifies writes_stream(strm, DEFLATE)`.
++The argument values are exact pointers and the output count is the saved `avail_out`. -/
++def deflateRanges (tags : TypeEnv) (b : BlockId) (off : Int64)
++    (ob : BlockId) (outOff : Int64) (count : Nat) : WriteFootprint :=
++  ⟨fun _ => False,
++    [(b, off.toInt.toNat, off.toInt.toNat + sizeofTy tags (.structTy "z_stream_s")),
++     (ob, outOff.toInt.toNat, outOff.toInt.toNat + count)]⟩
++
++/-- This range descriptor projects to the real `deflate_contract.modSet` for
++the corresponding argument and saved output pointer. -/
++theorem deflateRanges_blocks {tags : TypeEnv} {m : Mem} {owned : BlockSet} {view : ClientView}
++    {b ob : BlockId} {off outOff : Int64} {count : Nat} {flush : BitVec 32}
++    (next : readField? tags m (.ptr b off) "z_stream_s" "next_out" = some (.ptr ob outOff)) :
++    (deflateRanges tags b off ob outOff count).blocks =
++      deflate_contract.modSet tags owned view m [.ptr b off, .int .i32 flush] := by
++  funext x
++  simp [deflateRanges, WriteFootprint.blocks, deflate_contract, writesStream, writes,
++    PtrBlock, next, eq_comm]
++end Zlib.Proof.RangeModifies
++
++namespace Zlib.Proof.RangeModifies
++open C99 Machine C99.Spec Zlib.Spec Zlib.Deflate
++
++/-- An annotation derived from `deflate`'s existing `modifies` clause. If
++its pre-state fields cannot describe concrete slices, keep the original full
++block footprint. This is total for every argument list. -/
++def deflateFootprint (tags : TypeEnv) (owned : BlockSet) (view : ClientView)
++    (m : Mem) (args : List Val) : WriteFootprint :=
++  let fallback := WriteFootprint.legacy (deflate_contract.modSet tags owned view m args)
++  match args with
++  | [.ptr b off, .int .i32 _] =>
++    match readField? tags m (.ptr b off) "z_stream_s" "next_out",
++        readNatField? tags m (.ptr b off) "z_stream_s" "avail_out" with
++    | some (.ptr ob outOff), some count =>
++      if 0 ≤ off.toInt ∧ 0 ≤ outOff.toInt then deflateRanges tags b off ob outOff count
++      else fallback
++    | _, _ => fallback
++  | _ => fallback
++
++theorem deflateFootprint_blocks (tags : TypeEnv) (owned : BlockSet) (view : ClientView)
++    (m : Mem) (args : List Val) :
++    (deflateFootprint tags owned view m args).blocks = deflate_contract.modSet tags owned view m args := by
++  unfold deflateFootprint
++  split
++  next b off flush =>
++    split
++    next ob outOff count hread havail =>
++      split
++      · exact deflateRanges_blocks hread
++      · exact WriteFootprint.legacy_blocks _
++    all_goals exact WriteFootprint.legacy_blocks _
++  all_goals exact WriteFootprint.legacy_blocks _
++
++/-- The refinement is connected to the actual generated deflate contract,
++not a duplicate contract or a sidecar detached from its `modifies`. -/
++def deflateRangeModifies : RangeModifies deflate_contract :=
++  ⟨deflateFootprint, deflateFootprint_blocks⟩
++
++end Zlib.Proof.RangeModifies
++
++namespace Zlib.Proof.RangeModifies
++open C99 Machine C99.Spec Zlib.Spec Zlib.Deflate
++
++/-- Under the actual writer field reads, the annotation selects the two
++concrete ranges and does not fall back to a whole allocation. -/
++theorem writerFootprint_exact {tags : TypeEnv} {m : Mem} {owned : BlockSet} {v : ClientView}
++    {b : BlockId} {flush : BitVec 32}
++    (size : sizeofTy tags (.structTy "z_stream_s") = 112)
++    (next : readField? tags m (.ptr b 120) "z_stream_s" "next_out" = some (.ptr b 296))
++    (avail : readNatField? tags m (.ptr b 120) "z_stream_s" "avail_out" = some 65536) :
++    deflateFootprint tags owned v m [.ptr b 120, .int .i32 flush] =
++      ⟨fun _ => False, [(b, 120, 232), (b, 296, 65832)]⟩ := by
++  simp [deflateFootprint, deflateRanges, next, avail, size]
++
++/-- Synthetic neighbor in the same allocation: the generic guard accepts
++both writer ranges while protecting [8,120). -/
++theorem writerFootprint_neighbor_guard {tags : TypeEnv} {m : Mem} {owned : BlockSet} {v : ClientView}
++    {b : BlockId} {flush : BitVec 32}
++    (size : sizeofTy tags (.structTy "z_stream_s") = 112)
++    (next : readField? tags m (.ptr b 120) "z_stream_s" "next_out" = some (.ptr b 296))
++    (avail : readNatField? tags m (.ptr b 120) "z_stream_s" "avail_out" = some 65536) :
++    (deflateFootprint tags owned v m [.ptr b 120, .int .i32 flush]).avoids b 8 120 := by
++  rw [writerFootprint_exact size next avail]
++  constructor
++  · simp
++  · intro i hlo hhi hin
++    rcases hin with h | ⟨r, hr, _, hrlo, hrhi⟩
++    · cases h
++    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
++      rcases hr with rfl | rfl <;> dsimp only at hrlo hrhi <;> omega
++end Zlib.Proof.RangeModifies
+diff --git a/review/range-frames/DeflateEffect.lean b/review/range-frames/DeflateEffect.lean
+new file mode 100644
+index 00000000..ef66bf86
+--- /dev/null
++++ b/review/range-frames/DeflateEffect.lean
+@@ -0,0 +1,46 @@
++import Deflate
++import FootprintEffect
++
++namespace Zlib.Proof.RangeModifies
++open C99 Machine C99.Sem C99.Spec VCGen Zlib.Spec
++
++/-- A checked low-level deflate effect for the concrete writer ranges certifies
++the exact range annotation, once internal state and other authorized writes
++are treated as whole-block exemptions. -/
++theorem writerAnnotation_of_effect {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
++    {m m' : Mem} {os : OSState} {b st : BlockId} {tlo thi : Nat} {S : BlockSet}
++    {flush : BitVec 32}
++    (size : sizeofTy tags (.structTy "z_stream_s") = 112)
++    (next : readField? tags m (.ptr b 120) "z_stream_s" "next_out" = some (.ptr b 296))
++    (avail : readNatField? tags m (.ptr b 120) "z_stream_s" "avail_out" = some 65536)
++    (effect : LocalEffect m m' os os [(b, 296, 65832), (b, 120, 232), (st, tlo, thi)]
++      S (fun _ => False) (fun _ => False)) :
++    ((deflateRangeModifies.footprint tags owned v m [.ptr b 120, .int .i32 flush]).withExempt
++      (fun x => S x ∨ x = st)).Preserves m m' := by
++  have frame := WriteFootprint.of_localEffect effect
++  rw [show deflateRangeModifies.footprint = deflateFootprint from rfl]
++  rw [writerFootprint_exact size next avail]
++  intro x blk live hWhole
++  have hS : ¬ S x := fun h => hWhole (Or.inr (Or.inl h))
++  have hst : x ≠ st := fun h => hWhole (Or.inr (Or.inr h))
++  obtain ⟨blk', live', hs, ha, hp, hk, hb, bytes⟩ := frame x blk live (by simpa using hS)
++  refine ⟨blk', live', hs, ha, hp, hk, hb, ?_⟩
++  intro i hout
++  apply bytes
++  intro hin
++  rcases hin with hwhole | ⟨r, hr, hrb, hlo, hhi⟩
++  · exact hwhole.elim hS id
++  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
++    rcases hr with rfl | rfl | rfl
++    · apply hout
++      right
++      refine ⟨(b, 296, 65832), ?_, hrb, hlo, hhi⟩
++      change (b, 296, 65832) ∈ [(b, 120, 232), (b, 296, 65832)]
++      simp
++    · apply hout
++      right
++      refine ⟨(b, 120, 232), ?_, hrb, hlo, hhi⟩
++      change (b, 120, 232) ∈ [(b, 120, 232), (b, 296, 65832)]
++      simp
++    · exact hst hrb.symm
++end Zlib.Proof.RangeModifies
+diff --git a/review/range-frames/EffectExample.lean b/review/range-frames/EffectExample.lean
+new file mode 100644
+index 00000000..31991bdb
+--- /dev/null
++++ b/review/range-frames/EffectExample.lean
+@@ -0,0 +1,37 @@
++import FootprintEffect
++
++namespace Zlib.Proof.RangeModifies
++open C99 Machine C99.Sem C99.Spec VCGen
++
++/-- A concrete `LocalEffect` with stream, output and internal-state writes
++certifies the range footprint and protects an arbitrary disjoint caller slice.
++This statement permits the output and the stream to share an allocation. -/
++theorem effect_preserves_neighbor {m m' : Mem} {os : OSState}
++    {sb ob st : BlockId} {slo shi olo ohi tlo thi otherLo otherHi : Nat} {S : BlockSet}
++    (effect : LocalEffect m m' os os [(ob, olo, ohi), (sb, slo, shi), (st, tlo, thi)]
++      S (fun _ => False) (fun _ => False))
++    (notWhole : ¬ S sb) (notState : sb ≠ st) {blk : Block} (live : m.blocks sb = some blk)
++    (apartStream : otherHi ≤ slo ∨ shi ≤ otherLo)
++    (apartOutput : ob = sb → otherHi ≤ olo ∨ ohi ≤ otherLo) :
++    ∃ blk', m'.blocks sb = some blk' ∧
++      blk'.size = blk.size ∧ blk'.align = blk.align ∧ blk'.perm = blk.perm ∧
++      blk'.kind = blk.kind ∧ blk'.baseAddr = blk.baseAddr ∧
++      ∀ i, otherLo ≤ i → i < otherHi → blk'.bytes i = blk.bytes i := by
++  let f : WriteFootprint := ⟨fun b => S b ∨ False, [(ob, olo, ohi), (sb, slo, shi), (st, tlo, thi)]⟩
++  have frame : f.Preserves m m' := WriteFootprint.of_localEffect effect
++  have apart : f.avoids sb otherLo otherHi := by
++    refine ⟨?_, ?_⟩
++    · simpa [f] using notWhole
++    · intro i hlo hhi hin
++      rcases hin with hwhole | ⟨r, hr, hrb, hlow, hhigh⟩
++      · exact hwhole.elim notWhole id
++      · simp only [f, List.mem_cons, List.not_mem_nil, or_false] at hr
++        rcases hr with rfl | rfl | rfl
++        · dsimp only at hrb hlow hhigh
++          have ho := apartOutput hrb
++          omega
++        · dsimp only at hlow hhigh
++          omega
++        · exact notState hrb.symm
++  exact WriteFootprint.preserve_slice frame apart live
++end Zlib.Proof.RangeModifies
+diff --git a/review/range-frames/Footprint.lean b/review/range-frames/Footprint.lean
+new file mode 100644
+index 00000000..aa0f54e4
+--- /dev/null
++++ b/review/range-frames/Footprint.lean
+@@ -0,0 +1,55 @@
++import C99.Spec
++
++namespace C99.Spec
++open Machine
++
++/-- A pre-call write footprint. Full blocks cover effects that have not yet
++been refined; spans are half-open byte ranges in allocations. -/
++structure WriteFootprint where
++  whole : BlockSet
++  spans : List (BlockId × Nat × Nat)
++
++def WriteFootprint.legacy (blocks : BlockSet) : WriteFootprint := ⟨blocks, []⟩
++
++def WriteFootprint.containsByte (f : WriteFootprint) (b : BlockId) (i : Nat) : Prop :=
++  f.whole b ∨ ∃ r ∈ f.spans, r.1 = b ∧ r.2.1 ≤ i ∧ i < r.2.2
++
++/-- Projection for existing block-granularity `modifies` consumers. Even an
++empty span retains its allocation in this conservative projection. -/
++def WriteFootprint.blocks (f : WriteFootprint) : BlockSet :=
++  fun b => f.whole b ∨ ∃ r ∈ f.spans, r.1 = b
++
++def WriteFootprint.avoids (f : WriteFootprint) (b : BlockId) (lo hi : Nat) : Prop :=
++  ¬ f.whole b ∧ ∀ i, lo ≤ i → i < hi → ¬ f.containsByte b i
++
++/-- The caller-visible frame certificate for live blocks outside `whole`.
++Allocation and deallocation effects remain separately governed by existing contracts. -/
++def WriteFootprint.Preserves (f : WriteFootprint) (m m' : Mem) : Prop :=
++  ∀ b blk, m.blocks b = some blk → ¬ f.whole b →
++    ∃ blk', m'.blocks b = some blk' ∧
++      blk'.size = blk.size ∧ blk'.align = blk.align ∧ blk'.perm = blk.perm ∧
++      blk'.kind = blk.kind ∧ blk'.baseAddr = blk.baseAddr ∧
++      ∀ i, ¬ f.containsByte b i → blk'.bytes i = blk.bytes i
++
++theorem WriteFootprint.legacy_blocks (s : BlockSet) : (legacy s).blocks = s := by
++  funext b
++  simp [blocks, legacy]
++
++/-- Existing block-level frame guarantees imply the conservative range frame. -/
++theorem WriteFootprint.legacy_preserves {s : BlockSet} {m m' : Mem}
++    (frame : FramePreserved m m' s) : (legacy s).Preserves m m' := by
++  intro b blk live notWhole
++  have eq := frame.1 b (by simp [live]) notWhole
++  exact ⟨blk, eq.trans live, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
++
++/-- A certified footprint protects all bytes of any disjoint live slice. -/
++theorem WriteFootprint.preserve_slice {f : WriteFootprint} {m m' : Mem}
++    {b : BlockId} {lo hi : Nat} {blk : Block}
++    (frame : f.Preserves m m') (apart : f.avoids b lo hi) (live : m.blocks b = some blk) :
++    ∃ blk', m'.blocks b = some blk' ∧
++      blk'.size = blk.size ∧ blk'.align = blk.align ∧ blk'.perm = blk.perm ∧
++      blk'.kind = blk.kind ∧ blk'.baseAddr = blk.baseAddr ∧
++      ∀ i, lo ≤ i → i < hi → blk'.bytes i = blk.bytes i := by
++  obtain ⟨blk', hb, hs, ha, hp, hk, hbase, hbytes⟩ := frame b blk live apart.1
++  exact ⟨blk', hb, hs, ha, hp, hk, hbase, fun i hlo hhi => hbytes i (apart.2 i hlo hhi)⟩
++end C99.Spec
+diff --git a/review/range-frames/FootprintEffect.lean b/review/range-frames/FootprintEffect.lean
+new file mode 100644
+index 00000000..03fd1b41
+--- /dev/null
++++ b/review/range-frames/FootprintEffect.lean
+@@ -0,0 +1,28 @@
++import Footprint
++import VCGen.LocalEffect
++
++namespace C99.Spec
++open Machine C99.Sem VCGen
++
++/-- Existing LocalEffect certificates prove the generic range frame. Freeing a
++block is represented as a whole-block effect. -/
++theorem WriteFootprint.of_localEffect {m m' : Mem} {os os' : OSState}
++    {ranges : List (BlockId × Nat × Nat)} {blocks alloced freed : BlockSet}
++    (effect : LocalEffect m m' os os' ranges blocks alloced freed) :
++    WriteFootprint.Preserves ⟨fun b => blocks b ∨ freed b, ranges⟩ m m' := by
++  intro b blk live hwhole
++  have hblocks : ¬ blocks b := fun h => hwhole (Or.inl h)
++  have hfreed : ¬ freed b := fun h => hwhole (Or.inr h)
++  by_cases touched : TouchesBlock ranges b
++  · obtain ⟨blk', live', hmeta, bytes⟩ := effect.2.2.2.1 b blk live (Or.inl touched) hfreed
++    refine ⟨blk', live', hmeta.1, hmeta.2.1, hmeta.2.2.1, hmeta.2.2.2.1, hmeta.2.2.2.2, ?_⟩
++    intro i hout
++    apply bytes hblocks i
++    intro hin
++    exact hout (Or.inr hin)
++  · have eq := effect.2.2.1 b (by simp [live]) touched hblocks hfreed
++    refine ⟨blk, eq.trans live, rfl, rfl, rfl, rfl, rfl, ?_⟩
++    intro i _
++    rfl
++
++end C99.Spec
+diff --git a/review/range-frames/Pending.lean b/review/range-frames/Pending.lean
+new file mode 100644
+index 00000000..93811d73
+--- /dev/null
++++ b/review/range-frames/Pending.lean
+@@ -0,0 +1,199 @@
++import Refinement
++import FootprintEffect
++import Zlib.Proof.Deflate.Api.Pending
++
++namespace Zlib.Proof.RangeModifies
++open C99 Machine C99.Sem C99.Spec C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof Zlib.Proof.DeflateApi
++set_option maxRecDepth 100000
++set_option maxHeartbeats 4000000
++
++/-- The existing `deflatePending` modifies clause names two optional 4-byte
++output cells. Non-pointers contribute no allocation to the old block set. -/
++def pendingCell (p : Val) : List (BlockId × Nat × Nat) :=
++  match p with
++  | .ptr b off => [(b, off.toInt.toNat, off.toInt.toNat + 4)]
++  | _ => []
++
++def pendingFootprint (args : List Val) : WriteFootprint :=
++  match args with
++  | [_, pending, bits] => ⟨fun _ => False, pendingCell pending ++ pendingCell bits⟩
++  | _ => WriteFootprint.legacy (fun _ => False)
++
++theorem pendingCell_block (p : Val) (b : BlockId) :
++    (∃ r ∈ pendingCell p, r.1 = b) ↔ PtrBlock p = some b := by
++  cases p <;> simp [pendingCell, PtrBlock]
++
++theorem pendingFootprint_blocks (tags : TypeEnv) (owned : BlockSet) (view : ClientView)
++    (m : Mem) (args : List Val) :
++    (pendingFootprint args).blocks = deflatePending_contract.modSet tags owned view m args := by
++  funext b
++  unfold pendingFootprint
++  split
++  next strm pending bits =>
++    simp only [WriteFootprint.blocks, false_or, List.mem_append, or_and_right, exists_or]
++    rw [show (∃ r ∈ pendingCell pending, r.1 = b) ↔ PtrBlock pending = some b from pendingCell_block _ _]
++    rw [show (∃ r ∈ pendingCell bits, r.1 = b) ↔ PtrBlock bits = some b from pendingCell_block _ _]
++    simp [deflatePending_contract, writes, PtrBlock]
++  all_goals simp [WriteFootprint.legacy_blocks, deflatePending_contract]
++
++def pendingRangeModifies : RangeModifies deflatePending_contract where
++  footprint := fun _ _ _ _ args => pendingFootprint args
++  blocks_eq := pendingFootprint_blocks
++
++/-- The closed implementation's real postcondition entails the declared
++range frame. The LocalEffect is extracted from that postcondition. -/
++theorem pendingPost_preserves {prog : Prog} {gEnv : Env} {m0 m m' : Mem}
++    {os0 os os' : OSState} {args : List Val} {rv : Val}
++    (post : DeflatePendingPost prog gEnv m0 os0 m os args rv m' os') :
++    (pendingFootprint args).Preserves m m' := by
++  rcases post with ⟨rfl, _, strm, pending, bits, r, rfl, _, result⟩
++  rcases result with unchanged | ⟨sb, soff, ranges, _, effect, hranges⟩
++  · intro b blk live _
++    exact ⟨blk, (unchanged.2 b).trans live, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
++  · have subset : ∀ rg ∈ ranges, rg ∈ pendingCell pending ++ pendingCell bits := by
++      intro rg hr
++      rcases hranges rg hr with ⟨lb, loff, hptr, hb, hlo, hhi⟩ | ⟨pb, poff, hptr, hb, hlo, hhi⟩
++      · subst bits
++        apply List.mem_append_right
++        cases rg with
++        | mk rb range =>
++          cases range with
++          | mk lo hi =>
++            dsimp only at hb hlo hhi
++            subst rb lo hi
++            simp [pendingCell]
++      · subst pending
++        apply List.mem_append_left
++        cases rg with
++        | mk rb range =>
++          cases range with
++          | mk lo hi =>
++            dsimp only at hb hlo hhi
++            subst rb lo hi
++            simp [pendingCell]
++    have wider : LocalEffect m m' os' os' (pendingCell pending ++ pendingCell bits)
++        (fun _ => False) (fun _ => False) (fun _ => False) := by
++      apply LocalEffect.mono (freed := fun _ => False) _ _ (fun _ h => h) (fun _ h => h) effect
++      · intro b i ⟨r, hr, hb, hlo, hhi⟩
++        exact ⟨r, subset r hr, hb, hlo, hhi⟩
++      · intro b ⟨r, hr, hb⟩
++        exact ⟨r, subset r hr, hb⟩
++    simpa [pendingFootprint] using WriteFootprint.of_localEffect wider
++
++/-- Actual public inv/ABI/contract preconditions imply the closed body spec. -/
++theorem pending_public_pre {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
++    {v : ClientView} {owned : BlockSet} {args : List Val}
++    (lib : InitLibzAllProps prog gEnv m0 os0)
++    (inv : ZlibInv prog gEnv m0 os0 v owned m os)
++    (pre : deflatePending_contract.pre prog.tags owned v m args)
++    (typed : ArgsWellTyped prog deflatePending_contract.paramTys deflatePending_contract.variadic args) :
++    DeflatePendingPre prog gEnv m0 os0 m os args := by
++  obtain ⟨strm, pend, bits, rfl, _, _, _⟩ := argsWellTyped_3 typed
++  rcases pre with ⟨hsa, ⟨hopt_p, hdisj_p, hpd_p⟩, hopt_b, hdisj_b, hpd_b⟩
++  refine ⟨inv.toLibGlobalsOk, strm, pend, bits, rfl, ?_⟩
++  rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
++  · exact Or.inl rfl
++  · simp only [PtrBlock, Option.some.injEq] at hpb; subst hpb
++    obtain ⟨dw, hdw, _, hown, _⟩ := ZlibInv.lookup_deflate inv hhas
++    have hst_own : owned dw.stBid := hown _ (by simp [DeflateWitness.ownedList])
++    refine Or.inr ⟨sb, 0, dw, rfl, htc, hdw, hopt_p.imp id fun ht => ⟨ht, fun pb poff he => ?_⟩,
++      hopt_b.imp id fun ht => ⟨ht, fun lb loff he => ?_⟩⟩
++    · subst he
++      refine ⟨fun heq => hdisj_p pb rfl (heq ▸ hst_own), ?_⟩
++      have hs : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init lib).sizeEq
++      have hp : sizeofTy prog.tags (.int .u32) = 4 := sizeofTy_int _ _
++      rw [hp, hs] at hpd_p
++      simpa [SeparatedSlices] using hpd_p
++    · subst he
++      refine ⟨fun heq => hdisj_b lb rfl (heq ▸ hst_own), ?_⟩
++      have hs : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init lib).sizeEq
++      have hp : sizeofTy prog.tags (.int .i32) = 4 := sizeofTy_int _ _
++      rw [hp, hs] at hpd_b
++      simpa [SeparatedSlices] using hpd_b
++
++/-- The actual public call's every return satisfies the declared two-cell
++range frame under the same invariant and ABI context as ContractSafe. -/
++theorem pendingRangeModifies_sound {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
++    (lib : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
++    pendingRangeModifies.Sound prog gEnv zlibPointerConfig (zlibExt userExt)
++      (fun v owned m os args => ZlibInv prog gEnv m0 os0 v owned m os ∧
++        ArgsWellTyped prog deflatePending_contract.paramTys deflatePending_contract.variadic args)
++      (fun _ _ _ _ _ => fun _ => False) := by
++  intro v owned m os args s0 context pre call rv m' os' ret
++  obtain ⟨inv, typed⟩ := context
++  have hpre := pending_public_pre lib inv pre typed
++  obtain ⟨strm, pend, bits, rfl, _, _, _⟩ := argsWellTyped_3 typed
++  let fspec := deflatePendingSpec lib userExt
++  have hd : stepDet prog zlibPointerConfig s0 = some
++      (.callFn fspec.spec.sym (.fnPtr fspec.spec.retTy fspec.spec.paramTys fspec.spec.variadic)
++        ([strm, pend, bits].map (·, .void)) [] .returnVal gEnv [] m os (.stop fspec.spec.retTy)) := by
++    change callState prog gEnv m os "deflatePending" [strm, pend, bits] = some s0 at call
++    unfold callState at call
++    simp only [lib.prog_fnProtos_deflatePending, bind, Option.bind, pure, Pure.pure] at call
++    cases call
++    rw [fspec.sym_eq, fspec.retTy_eq, fspec.paramTys_eq, fspec.variadic_eq]
++    unfold stepDet
++    simp only [fnDefSig, List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
++      List.map_cons, List.map_nil]
++    rfl
++  have hco : Sem.coerceCallArgs m fspec.spec.paramTys fspec.spec.variadic
++      ([strm, pend, bits].map (·, .void)) = some [strm, pend, bits] := by
++    rw [fspec.paramTys_eq, fspec.variadic_eq]
++    apply coerceCallArgs_of_argsWellTyped (cParamTys := deflatePending_contract.paramTys)
++      (by rfl) (argsWellTyped_to_haveCTy typed)
++    intro p hp
++    rcases List.mem_map.mp hp with ⟨q, hq, rfl⟩
++    simp [deflateTU_fn_deflatePending] at hq
++    rcases hq with rfl | rfl | rfl <;> simp [CTy.unqual]
++  have hwp : WPTerm prog zlibPointerConfig (zlibExt userExt)
++      (fun _ m' _ => (pendingFootprint [strm, pend, bits]).Preserves m m') s0 := by
++    apply fspec.spec.sound hd (by rw [fspec.retTy_eq, fspec.variadic_eq]; rfl)
++      (by rw [fspec.paramTys_eq]) hco (by rw [fspec.pre_eq]; exact hpre)
++    intro r m1 os1 hpost
++    rw [fspec.post_eq] at hpost
++    have hpost0 := hpost
++    obtain ⟨_, _, _, _, _, rbits, _, rfl, _⟩ := hpost
++    rw [fspec.retTy_eq]
++    apply WPTerm.of_det_state (s' := .returned (.int .i32 rbits) m1 os1) _
++    · exact WPTerm.returned (pendingPost_preserves hpost0)
++    · unfold stepDet
++      simp [Cont.topRetTy, unwindReturn, deflateTU_fn_deflatePending,
++        CTy.isVoid, CTy.unqual, ofIntCast, IntKind.signed, IntKind.bits]
++      exact congrArg (Val.int .i32) (BitVec.ofInt_toInt (x := rbits))
++  have hframe := hwp.post ret
++  simpa [pendingRangeModifies, WriteFootprint.withExempt] using hframe
++
++/-- First consumer: a completed public call preserves an arbitrary disjoint
++slice in the same allocation as both outputs. The outputs may overlap each
++other, including being the same pointer. -/
++theorem pending_preserves_sameBlock_neighbor {prog : Prog} {gEnv : Env} {m0 m m' : Mem}
++    {os0 os os' : OSState} {v : ClientView} {owned : BlockSet}
++    {b : BlockId} {blk : Block} {strm : Val} {poff boff : Int64}
++    {lo hi : Nat} {s0 : RunState} {rv : Val}
++    (lib : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
++    (inv : ZlibInv prog gEnv m0 os0 v owned m os)
++    (typed : ArgsWellTyped prog deflatePending_contract.paramTys deflatePending_contract.variadic
++      [strm, .ptr b poff, .ptr b boff])
++    (pre : deflatePending_contract.pre prog.tags owned v m [strm, .ptr b poff, .ptr b boff])
++    (call : callState prog gEnv m os deflatePending_contract.fnName
++      [strm, .ptr b poff, .ptr b boff] = some s0)
++    (ret : Star (Step prog zlibPointerConfig (zlibExt userExt)) s0 (.returned rv m' os'))
++    (live : m.blocks b = some blk)
++    (apartPending : hi ≤ poff.toInt.toNat ∨ poff.toInt.toNat + 4 ≤ lo)
++    (apartBits : hi ≤ boff.toInt.toNat ∨ boff.toInt.toNat + 4 ≤ lo) :
++    ∃ blk', m'.blocks b = some blk' ∧
++      blk'.size = blk.size ∧ blk'.align = blk.align ∧ blk'.perm = blk.perm ∧
++      blk'.kind = blk.kind ∧ blk'.baseAddr = blk.baseAddr ∧
++      ∀ i, lo ≤ i → i < hi → blk'.bytes i = blk.bytes i := by
++  apply RangeModifies.sound_preserves_slice (pendingRangeModifies_sound lib userExt)
++    ⟨inv, typed⟩ pre call ret _ live
++  constructor
++  · simp [pendingRangeModifies, pendingFootprint, WriteFootprint.withExempt]
++  · intro i hlo hhi hin
++    rcases hin with hwhole | ⟨r, hr, _, hrlo, hrhi⟩
++    · cases hwhole with | inl h => cases h | inr h => cases h
++    · simp only [pendingRangeModifies, pendingFootprint, WriteFootprint.withExempt,
++        pendingCell, List.singleton_append, List.mem_cons, List.not_mem_nil, or_false] at hr
++      rcases hr with rfl | rfl <;> dsimp only at hrlo hrhi <;> omega
++
++end Zlib.Proof.RangeModifies
+diff --git a/review/range-frames/Refinement.lean b/review/range-frames/Refinement.lean
+new file mode 100644
+index 00000000..29f68330
+--- /dev/null
++++ b/review/range-frames/Refinement.lean
+@@ -0,0 +1,96 @@
++import Footprint
++import C99.Contract
++
++namespace C99.Spec
++open Machine C99
++
++/-- Optional range refinement of an existing `FnContract`. The projection must
++agree exactly with the contract's existing block-level `modifies`. -/
++structure RangeModifies {View : Type} (c : FnContract View) where
++  footprint : TypeEnv → BlockSet → View → Mem → List Val → WriteFootprint
++  blocks_eq : ∀ tags owned view m args,
++    (footprint tags owned view m args).blocks = c.modSet tags owned view m args
++
++/-- Every existing contract has a conservative whole-block refinement; no
++additional caller precondition is introduced. -/
++def RangeModifies.legacy {View : Type} (c : FnContract View) : RangeModifies c where
++  footprint := fun tags owned view m args => WriteFootprint.legacy (c.modSet tags owned view m args)
++  blocks_eq := fun _ _ _ _ _ => WriteFootprint.legacy_blocks _
++
++/-- The ordinary client obligation can consume the declared footprint: every
++non-target registered object's bytes must avoid the declared call writes. -/
++def RangeModifies.avoidsOthers {View : Type} {c : FnContract View}
++    (r : RangeModifies c) (tags : TypeEnv) (owned : BlockSet) (view : View)
++    (m : Mem) (args : List Val) (objects : List (BlockId × Nat × Nat))
++    (target : Option (BlockId × Nat)) : Prop :=
++  ∀ obj ∈ objects, target ≠ some (obj.1, obj.2.1) →
++    (r.footprint tags owned view m args).avoids obj.1 obj.2.1 obj.2.2
++
++end C99.Spec
++
++namespace C99.Spec
++open Machine C99 C99.Sem
++
++/-- Enlarge a declared footprint for independently authorized library, OS, or
++callback writes. This does not alter the original contract's `modifies`. -/
++def WriteFootprint.withExempt (f : WriteFootprint) (exempt : BlockSet) : WriteFootprint :=
++  ⟨fun b => f.whole b ∨ exempt b, f.spans⟩
++
++/-- Semantic obligation needed before an annotation can be used for safety:
++every actual return from the C function satisfies the byte-level frame. The
++caller supplies the already-authorized library/OS/callback block exemptions. -/
++def RangeModifies.Sound {View : Type} {c : FnContract View} (r : RangeModifies c)
++    (prog : Prog) (gEnv : Env) (cfg : PointerConfig) (ext : ExtHandler)
++    (context : View → BlockSet → Mem → OSState → List Val → Prop)
++    (exempt : View → BlockSet → Mem → OSState → List Val → BlockSet) : Prop :=
++  ∀ view owned m os args s0,
++    context view owned m os args →
++    c.pre prog.tags owned view m args →
++    callState prog gEnv m os c.fnName args = some s0 →
++    ∀ rv m' os', Star (Step prog cfg ext) s0 (.returned rv m' os') →
++      ((r.footprint prog.tags owned view m args).withExempt (exempt view owned m os args)).Preserves m m'
++
++/-- A sound annotation and disjoint registered slice give a concrete frame
++fact for the actual returned memory. -/
++theorem RangeModifies.sound_preserves_slice {View : Type} {c : FnContract View}
++    {r : RangeModifies c} {prog : Prog} {gEnv : Env} {cfg : PointerConfig} {ext : ExtHandler}
++    {context : View → BlockSet → Mem → OSState → List Val → Prop}
++    {exempt : View → BlockSet → Mem → OSState → List Val → BlockSet}
++    (sound : r.Sound prog gEnv cfg ext context exempt)
++    {view : View} {owned : BlockSet} {m m' : Mem} {os os' : OSState} {args : List Val}
++    {s0 : RunState} {rv : Val} {b : BlockId} {lo hi : Nat} {blk : Block}
++    (ctx : context view owned m os args)
++    (pre : c.pre prog.tags owned view m args)
++    (call : callState prog gEnv m os c.fnName args = some s0)
++    (ret : Star (Step prog cfg ext) s0 (.returned rv m' os'))
++    (apart : ((r.footprint prog.tags owned view m args).withExempt (exempt view owned m os args)).avoids b lo hi)
++    (live : m.blocks b = some blk) :
++    ∃ blk', m'.blocks b = some blk' ∧
++      blk'.size = blk.size ∧ blk'.align = blk.align ∧ blk'.perm = blk.perm ∧
++      blk'.kind = blk.kind ∧ blk'.baseAddr = blk.baseAddr ∧
++      ∀ i, lo ≤ i → i < hi → blk'.bytes i = blk.bytes i :=
++  WriteFootprint.preserve_slice (sound view owned m os args s0 ctx pre call rv m' os' ret) apart live
++
++end C99.Spec
++
++namespace C99.Spec
++open Machine C99
++
++/-- For the conservative annotation, the existing block-level guard implies
++the range guard. Thus opting in to the generic interface does not add a
++caller obligation to an unrefined API. -/
++theorem RangeModifies.legacy_guard {View : Type} (c : FnContract View)
++    {tags : TypeEnv} {owned : BlockSet} {view : View} {m : Mem} {args : List Val}
++    {objects : List (BlockId × Nat × Nat)} {target : Option (BlockId × Nat)}
++    (guard : ∀ obj ∈ objects, c.modSet tags owned view m args obj.1 →
++      target = some (obj.1, obj.2.1)) :
++    (RangeModifies.legacy c).avoidsOthers tags owned view m args objects target := by
++  intro obj hm hne
++  have noBlock : ¬ c.modSet tags owned view m args obj.1 := fun hw => hne (guard obj hm hw)
++  constructor
++  · exact noBlock
++  · intro i _ _ h
++    rcases h with h | ⟨_, hm, _⟩
++    · exact noBlock h
++    · cases hm
++end C99.Spec

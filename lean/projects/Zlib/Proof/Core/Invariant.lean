@@ -1268,7 +1268,7 @@ private theorem writeInitList_zErrmsg_ge_lim {prog : Prog} {env : Env} {strBase 
     (hb : m.blocks bid = some blk0) (hblt : bid < m.nextBlock) (hlim : lim ≤ m.nextBlock)
     (hsz : blk0.size = 8 * (idx + strs.length)) (hal : blk0.align = 8)
     (h : Sem.writeInitList prog env m strBase bid 0 zErrmsgElemTy idx
-      (strs.map fun s => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s))) ns = some (m', ns')) :
+      (strs.map fun (s : String) => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s))) ns = some (m', ns')) :
     ∃ blk', m'.blocks bid = some blk' ∧ blk'.size = blk0.size ∧ blk'.align = blk0.align ∧
       blk'.baseAddr = blk0.baseAddr ∧
       (∀ i < 8 * idx, blk'.bytes i = blk0.bytes i) ∧
@@ -1469,9 +1469,9 @@ theorem zErrmsgReady_of_initLibz {globBase staticBase strBase : Nat → UInt64}
                   · cases haz
                 rcases haz_p with ⟨rfl, hmz1_next, blk1, hblk1, hsz1, hal1⟩
                 have hinit_z : Zlib.Zutil.zutilTU_global_z_errmsg.init? =
-                    some (.list (zErrmsgStrs.map fun s => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s)))) := rfl
+                    some (.list (zErrmsgStrs.map fun (s : String) => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s)))) := rfl
                 have hty_z : Sem.resolveDeclTy Zlib.Zutil.zutilTU_global_z_errmsg.ty
-                    (some (.list (zErrmsgStrs.map fun s => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s))))) =
+                    (some (.list (zErrmsgStrs.map fun (s : String) => .expr (.cast (.ptr (.const_ (.int .i8))) (.strLit s))))) =
                     .array zErrmsgElemTy (some zErrmsgStrs.length) := rfl
                 rw [hinit_z] at hal_ze
                 dsimp only at hal_ze
@@ -3870,16 +3870,26 @@ theorem StreamWit.stBid_mem_ownedList (sw : StreamWit) : sw.stBid ∈ sw.ownedLi
   | inflate iw => simp [StreamWit.stBid, StreamWit.ownedList, InflateWitness.ownedList]
   | inflateBack ibw => simp [StreamWit.stBid, StreamWit.ownedList, InflateBackWitness.ownedList]
 
-/-- Memory invariant for an external live stream handle `(b, k)` at `(.ptr b 0)`. -/
-def StreamStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem) (b : BlockId) :
+/-- Memory invariant for a live stream at its exact caller-visible address. -/
+def StreamStateInvAt (tags : TypeEnv) (gEnv : Env) (m : Mem) (strmPtr : Val) :
     StreamKind → StreamWit → Prop
   | .deflate, .deflate dw =>
-    DeflateStateInv tags gEnv m (.ptr b 0) dw ∧
-    (∃ dt, readIntField? tags m (.ptr b 0) "z_stream_s" "data_type" = some dt) ∧
+    DeflateStateInv tags gEnv m strmPtr dw ∧
+    (∃ dt, readIntField? tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
     DeflateRestSlack tags m dw
-  | .inflate, .inflate iw => InflateStateInv tags gEnv m (.ptr b 0) iw
-  | .inflateBack, .inflateBack ibw => InflateBackInv tags m (.ptr b 0) ibw
+  | .inflate, .inflate iw => InflateStateInv tags gEnv m strmPtr iw
+  | .inflateBack, .inflateBack ibw => InflateBackInv tags m strmPtr ibw
   | _, _ => False
+
+/-- Compatibility form for streams rooted at the beginning of their block. -/
+def StreamStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem) (b : BlockId)
+    (k : StreamKind) (sw : StreamWit) : Prop :=
+  StreamStateInvAt tags gEnv m (.ptr b 0) k sw
+
+theorem StreamStateInvAt.zero_iff {tags : TypeEnv} {gEnv : Env} {m : Mem}
+    {b : BlockId} {k : StreamKind} {sw : StreamWit} :
+    StreamStateInvAt tags gEnv m (.ptr b 0) k sw ↔ StreamStateInv tags gEnv m b k sw :=
+  Iff.rfl
 
 /-- Combined list of all library-owned heap blocks across all live streams and `gzFile`s. -/
 def allOwnedList (streamWits : List (BlockId × StreamWit)) (gzWits : List GzWitness) : List BlockId :=
@@ -3953,15 +3963,29 @@ private theorem readField?_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : Bl
     dsimp only at h
     exact readVal_ptr_ne_some_blk hne h
 
-theorem StreamStateInv.state_eq {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : BlockId}
-    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
-    readField? tags m (.ptr b 0) "z_stream_s" "state" = some (.ptr sw.stBid 0) := by
+theorem StreamStateInvAt.state_eq {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val}
+    {k : StreamKind} {sw : StreamWit} (h : StreamStateInvAt tags gEnv m strmPtr k sw) :
+    readField? tags m strmPtr "z_stream_s" "state" = some (.ptr sw.stBid 0) := by
   match k, sw with
   | .deflate, .deflate dw => exact h.1.1.2.2.1
   | .inflate, .inflate iw => exact h.2.2.1
   | .inflateBack, .inflateBack ibw =>
     rcases h with ⟨_, _, _, _, _, _, hst, _⟩
     exact hst
+
+theorem StreamStateInv.state_eq {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : BlockId}
+    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
+    readField? tags m (.ptr b 0) "z_stream_s" "state" = some (.ptr sw.stBid 0) :=
+  StreamStateInvAt.state_eq h
+
+/-- Reading a distinct internal state block requires the containing stream block to exist,
+independently of the stream's offset within that block. -/
+theorem StreamStateInvAt.ptr_blk_some {tags : TypeEnv} {gEnv : Env} {m : Mem}
+    {b : BlockId} {off : Int64} {k : StreamKind} {sw : StreamWit}
+    (hne : b ≠ sw.stBid) (h : StreamStateInvAt tags gEnv m (.ptr b off) k sw) :
+    (m.blocks b).isSome = true := by
+  rcases readField?_ptr_ne_some_blk hne h.state_eq with ⟨blk, hblk⟩
+  simp [hblk]
 
 theorem DeflateStateInvCore.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem}
     {strmPtr : Val} {dw : DeflateWitness} (h : DeflateStateInvCore tags gEnv m strmPtr dw) :
@@ -4014,13 +4038,18 @@ theorem InflateBackInv.owned_heap {tags : TypeEnv} {m : Mem}
   subst hx
   exact ⟨stblk, hst, hstk, hstp⟩
 
-theorem StreamStateInv.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : BlockId}
-    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
+theorem StreamStateInvAt.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val}
+    {k : StreamKind} {sw : StreamWit} (h : StreamStateInvAt tags gEnv m strmPtr k sw) :
     ∀ x ∈ sw.ownedList, ∃ blk, m.blocks x = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw := by
   match k, sw with
   | .deflate, .deflate dw => exact DeflateStateInv.owned_heap h.1
   | .inflate, .inflate iw => exact InflateStateInv.owned_heap h
   | .inflateBack, .inflateBack ibw => exact InflateBackInv.owned_heap h
+
+theorem StreamStateInv.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : BlockId}
+    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
+    ∀ x ∈ sw.ownedList, ∃ blk, m.blocks x = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw :=
+  StreamStateInvAt.owned_heap h
 
 theorem GzStateInvBase.owned_heap {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem}
     {gw : GzWitness} (h : GzStateInvBase tP cX cI tags gEnv m gw) :
@@ -7549,10 +7578,7 @@ theorem LibGlobalsOk.of_framePreserved {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     exact hm0
   exact (hfp.1 b hm_old (hnom0 b hm0 hne)).trans (h.2.2.roGlobals b hm0 hne)
 
-/-- Two byte ranges `(b1, off1, len1)` and `(b2, off2, len2)` do not overlap in memory. -/
-def DisjointByteRanges (b1 : BlockId) (off1 : Int64) (len1 : Nat)
-    (b2 : BlockId) (off2 : Int64) (len2 : Nat) : Prop :=
-  b1 ≠ b2 ∨ off1.toInt + len1 ≤ off2.toInt ∨ off2.toInt + len2 ≤ off1.toInt
+export Machine (DisjointByteRanges)
 
 /-- Helper predicate: block set `bs` is pairwise distinct from `(m0.blocks ·).isSome` and `errnoBlk`. -/
 def HeapBlocksFreshFromLib (m0 : Mem) (os0 : OSState) (bs : List BlockId) : Prop :=
@@ -8155,7 +8181,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           ∃ eb eoff, endPtr = .ptr eb eoff ∧
             copy.toNat ≤ eoff.toInt ∧
             Readable m (.ptr eb (Int64.ofInt (eoff.toInt - copy.toNat))) copy.toNat ∧
-            (copy.toNat = 0 ∨ eb ∉ iw.ownedList) ∧ (copy.toNat = 0 ∨ eb ≠ sb))
+            (copy.toNat = 0 ∨ eb ∉ iw.ownedList))
       (fun m os args ret m' os' =>
         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         ∃ strmPtr sb soff endPtr copy iw r,
@@ -8236,24 +8262,14 @@ theorem IfHeadBlk.not_null {tags : TypeEnv} {m : Mem} {b : BlockId} : ¬ IfHeadB
   · simp [PtrBlock] at h
   · simp [readField?] at hp
 
-/-- The public contract's facts about `head` (`inflate_contract`): null, or
-`inflate_header_ready(h)`, `header_disjoint(h, strm)`, `header_disjoint(h, next_in)` when
-`avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`, and the EXTRA-mode clause
-`(mode == 16185 && (flags & 0x0400)) ==> length <= extra_len <= 65535`. -/
+/-- Caller-owned header storage and its separation from the stream and active I/O. -/
 def IfHeadContract (tags : TypeEnv) (iw : InflateWitness) (strmPtr nextIn nextOut : Val)
     (availIn availOut : Nat) (m : Mem) (head : Val) : Prop :=
   head = .null ∨
   (Zlib.Spec.InflateHeaderReady tags (fun b => b ∈ iw.ownedList) m head ∧
    Zlib.Spec.HeaderDisjoint tags m head strmPtr ∧
    (availIn = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextIn) ∧
-   (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextOut) ∧
-   (∀ (fl : BitVec 32) (len elen : Nat),
-     readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "mode" = some 16185 →
-     readField? tags m (.ptr iw.stBid 0) "inflate_state" "flags" = some (.int .i32 fl) →
-     (fl &&& 0x400#32) ≠ 0#32 →
-     readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "length" = some len →
-     readNatField? tags m head "gz_header_s" "extra_len" = some elen →
-     len ≤ elen ∧ elen ≤ 65535))
+   (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextOut))
 
 /-- Decoupled verification interface for `Zlib.Inflate.inflate` (public contract +
 internal progress-tracked spec for `uncompress2_z` and `gzread`). -/
@@ -8286,7 +8302,7 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               (availOut = 0 ∨ (Writable m nextOut availOut ∧
                 DisjointFrom nextOut (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
               (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
-              (availOut = 0 → ∀ ws,
+              (nextOut ≠ .null → availOut = 0 → ∀ ws,
                 readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
                 ws = 0 ∨ Readable m nextOut 0) ∧
               (∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →

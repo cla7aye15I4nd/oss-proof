@@ -437,7 +437,166 @@ EOF
     done
   fi
   echo "$work/report.json"
-  [ "$arch_eq" = "true" ]
+  [ "$arch_eq" = "true" ] || return 1
+  if [ "$pinned" = 1 ] && [ -z "$lean_dir" ]; then
+    run_lean_exe zlib emit-clients "$work/clients"
+    run_lean_exe zlib emit-client-abi "$work/abi"
+    for unit in abi_zip.c abi_unzip.c; do
+      $cc_cmd $flags -I "$UPSTREAM/zlib" -fsyntax-only "$work/abi/$unit"
+      $cc_cmd $flags -I "$work/clients" -I "$ref_work" -fsyntax-only "$work/abi/$unit"
+    done
+    run_lean_exe zlib client-functions > "$work/client-functions.tsv"
+    python3 "$ROOT/scripts/check-zlib-clients.py" "$UPSTREAM/zlib" "$work/clients" \
+      "$work/client-functions.tsv" "$work/client-objects" --cc "$cc_cmd" --std "$clang_std"
+    run_lean_exe zlib emit-zran-test "$work/zran-test"
+    # Both source paths retain the basename Clang writes into the ELF file symbol.
+    $cc_cmd $flags -Werror=format -DTEST -I"$UPSTREAM/zlib" -c "$UPSTREAM/zlib/examples/zran.c" -o "$work/zran-test/reference.o"
+    $cc_cmd $flags -Werror=format -c "$work/zran-test/examples/zran.c" -o "$work/zran-test/emitted.o"
+    cmp "$work/zran-test/reference.o" "$work/zran-test/emitted.o"
+    echo "[zran -DTEST] byte-identical object"
+  fi
+}
+
+# Export the complete example and client trees from the patched pin. Keep source, headers,
+# build descriptions, notices and test data together, including the non-C Linux bindings.
+client_reference() (
+  stage=$1
+  dest=$2
+  mkdir -p "$dest"
+  manifest=$(mktemp "$BUILD/zlib-client-files-XXXXXX")
+  trap 'rm -f "$manifest"' EXIT
+  git -C "$stage" ls-files --cached --others --exclude-standard -- examples test contrib | awk '
+      /^contrib\/(crc32vx|dotzlib|testzlib|vstudio|zlib1-dll)\// { next }
+      /^contrib\/minizip\/iowin32\.[ch]$/ { next }
+      { print }
+  ' > "$manifest"
+  # A repeated export must contain only the current pin's files. Preserve unrelated user files.
+  (cd "$dest" && find . ! -type d -print) | awk '
+    NR == FNR { expected["./" $0] = 1; next }
+    !($0 in expected) && $0 != "./client-files" && $0 != "./pinned-clients.tar" {
+      print "Unexpected file in client reference destination: " $0 > "/dev/stderr"; failed = 1
+    }
+    END { exit failed }
+  ' "$manifest" -
+  cp "$manifest" "$dest/client-files"
+  (cd "$stage" && tar -cf "$dest/pinned-clients.tar" -T "$manifest")
+  tar -xf "$dest/pinned-clients.tar" -C "$dest"
+)
+
+# Build the pinned MiniZip clients against the archive compiled from the Lean translation.
+run_zlib_clients() {
+  mkdir -p "$BUILD"
+  work=$(mktemp -d "$BUILD/zlib-clients-XXXXXX")
+  stage=$(fetch_upstream zlib)
+  client_reference "$stage" "$work"
+  cp "$stage/zlib.h" "$stage/zconf.h" "$work/"
+  run_lean_exe zlib emit "$work/emitted"
+  cc_cmd=${CC:-$(default_clang)}
+  flags=$(default_flags)
+  for src in "$work"/emitted/*.c; do
+    $cc_cmd $flags -c "$src" -o "${src%.c}.o"
+  done
+  ${AR:-ar} rcs "$work/libz.a" "$work"/emitted/*.o
+  run_lean_exe zlib emit-clients "$work/clients"
+  $cc_cmd -std=c99 -Wall -Wextra -Werror -I"$work/emitted" \
+    "$work/clients/segmented-header.c" "$work/libz.a" -o "$work/segmented-header"
+  "$work/segmented-header"
+  # The translated MiniZip units use the pinned x86-64 glibc layout.
+  if [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] && getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
+    (
+      cd "$work"
+      $cc_cmd $flags -I. clients/test/example.c libz.a -o example
+      ./example
+      $cc_cmd $flags -I. clients/examples/zpipe.c libz.a -o zpipe
+      ./zpipe < examples/README.examples > example.z
+      ./zpipe -d < example.z > example.out
+      cmp examples/README.examples example.out
+      $cc_cmd $flags clients/contrib/blast/blast.c clients/contrib/blast/blast-test.c -o blast-test
+      ./blast-test < contrib/blast/test/test.pk > blast.out
+      cmp contrib/blast/test/test.txt blast.out
+      $cc_cmd $flags clients/contrib/puff/puff.c clients/contrib/puff/pufftest.c -o puff-test
+      ./puff-test < contrib/puff/zeros.raw
+      # Positive CLI paths for the translated Unix examples, using pinned input files.
+      $cc_cmd $flags -I. clients/test/minigzip.c libz.a -o minigzip
+      for client in gun gzjoin gzappend gznorm fitblk; do
+        $cc_cmd $flags -I. "clients/examples/$client.c" libz.a -o "$client"
+      done
+      $cc_cmd $flags clients/examples/enough.c -o enough
+
+      # Open, append and close the log each time, including an empty initial write.
+      cat > gzlog-client.c <<'EOF'
+#include <string.h>
+#include "gzlog.h"
+
+int main(int argc, char **argv) {
+    if (argc != 3)
+        return 1;
+    gzlog *log = gzlog_open(argv[1]);
+    if (log == NULL)
+        return 1;
+    int status = gzlog_write(log, argv[2], strlen(argv[2]));
+    return gzlog_close(log) != 0 || status != 0;
+}
+EOF
+      $cc_cmd $flags -Iexamples clients/examples/gzlog.c gzlog-client.c libz.a -o gzlog-client
+      : > gzlog.expected
+      for message in '' 'first entry' 'second entry'; do
+        ./gzlog-client append-log "$message"
+        printf '%s' "$message" >> gzlog.expected
+        gzip -cd append-log.gz > gzlog.out
+        cmp gzlog.expected gzlog.out
+      done
+
+      ./minigzip -c < examples/README.examples > minigzip.gz
+      run_lean_exe zlib emit-zran-test "$work/zran-test"
+      $cc_cmd $flags zran-test/examples/zran.c libz.a -o zran-test-client
+      ./zran-test-client minigzip.gz 0 > zran.out
+      cmp examples/README.examples zran.out
+      ./minigzip -d -c < minigzip.gz > minigzip.out
+      cmp examples/README.examples minigzip.out
+
+      cp minigzip.gz gun-input.gz
+      ./gun gun-input.gz
+      test ! -e gun-input.gz
+      cmp examples/README.examples gun-input
+
+      ./gzjoin minigzip.gz minigzip.gz > joined.gz
+      ./minigzip -d -c < joined.gz > joined.out
+      cat examples/README.examples examples/README.examples > joined.expected
+      cmp joined.expected joined.out
+
+      # This pinned input ends mid-byte, so gzappend reaches deflatePrime.
+      cp minigzip.gz append.gz
+      ./gzappend append.gz contrib/blast/test/test.txt
+      ./minigzip -d -c < append.gz > append.out
+      cat examples/README.examples contrib/blast/test/test.txt > append.expected
+      cmp append.expected append.out
+
+      cat minigzip.gz minigzip.gz > multi-member.gz
+      ./gznorm < multi-member.gz > normalized.gz
+      ./minigzip -d -c < normalized.gz > normalized.out
+      cmp joined.expected normalized.out
+
+      ./fitblk 256 < examples/README.examples > fitblk.z
+      ./zpipe -d < fitblk.z > fitblk.out
+      fitblk_len=$(wc -c < fitblk.out | tr -d ' ')
+      test "$fitblk_len" -gt 0
+      test "$(wc -c < fitblk.z | tr -d ' ')" -le 256
+      head -c "$fitblk_len" examples/README.examples > fitblk.prefix
+      cmp fitblk.prefix fitblk.out
+
+      ./enough 8 4 4 > enough.out
+      test -s enough.out
+    )
+    cp "$work"/clients/contrib/minizip/*.c "$work/contrib/minizip/"
+  fi
+  (
+    cd "$work/contrib/minizip"
+    # The source includes iowin32.h only on Win32. Build both CLI objects for the active target.
+    $cc_cmd $flags -I../.. -c miniunz.c
+    $cc_cmd $flags -I../.. -c minizip.c
+    make -s -o miniunz.o -o minizip.o CC="$cc_cmd" CFLAGS="$flags" mztools.o test
+  )
 }
 
 # Independent check of the final theorem and everything it depends on with con-leche
@@ -467,8 +626,15 @@ run_external() {
 }
 
 case "${1:-}" in
+  client-reference)
+    dest=${2:-"$BUILD/client-reference"}
+    mkdir -p "$dest"
+    dest=$(CDPATH= cd -- "$dest" && pwd)
+    client_reference "$(fetch_upstream zlib)" "$dest"
+    ;;
+  zlib-clients) run_zlib_clients ;;
   reference) shift; run_reference "$@" ;;
   binary) shift; run_binary "$@" ;;
   external) shift; run_external "$@" ;;
-  *) echo "usage: $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
+  *) echo "usage: $0 client-reference [dest] | $0 zlib-clients | $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
 esac

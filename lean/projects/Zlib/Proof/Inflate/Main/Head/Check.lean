@@ -100,7 +100,7 @@ theorem hd_vc_check_case {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv}
       rcases hmo with h1 | h1 <;> omega
   obtain ⟨rvL, sfL, svL, hhL, _⟩ := IfLoopInvL.mk' (n := ifMeas ctx s2) hc2 hinv' hgh
     (hh.msg.of_fr hc.frame hfr) rfl
-    (fun _ => hret1.trans hret0) hh.head_eq (hho.of_fr hfr) (by dsimp only; decide)
+    (fun _ => hret1.trans hret0) hh.head_eq (hho.of_fr hfr)
     (fun h1 => absurd h1 (by dsimp only; decide))
     ⟨⟨fun _ => by dsimp only; decide, (HdOutFr.of_oth hc hfr.1 hfr.2.1).ou hh.lf.1.2.1 (by first | rfl | assumption | exact hd_nb_left (by assumption)),
       (HdOutFr.of_oth hc hfr.1 hfr.2.1).mc hh.lf.1.2.2.1, hh.head_eq⟩, hh.lf.2.1, (hho.of_fr hfr).2⟩

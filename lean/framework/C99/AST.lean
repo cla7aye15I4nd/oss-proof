@@ -288,11 +288,23 @@ inductive IncDecOp where
   | preInc | preDec | postInc | postDec
   deriving DecidableEq, Repr, Inhabited
 
-/-- C99 expressions. -/
+/-- Bytes of an ordinary C string literal, excluding its implicit trailing zero. -/
+inductive StringLiteral where
+  | text (value : String)
+  | bytes (value : List UInt8)
+  deriving BEq, Repr, Inhabited
+instance : Coe String StringLiteral := ⟨StringLiteral.text⟩
+abbrev StringLiteral.data : StringLiteral → ByteArray
+  | .text s => s.toUTF8
+  | .bytes bs => ⟨bs.toArray⟩
+abbrev StringLiteral.byteSize : StringLiteral → Nat
+  | .text s => s.utf8ByteSize
+  | .bytes bs => bs.length
+
 inductive CExpr where
   | lit (val : Int) (ty : IntKind := .i32) (suffix : LitSuffix := .none) (radix : LitRadix := .dec)
       (sym? : Option String := none)
-  | strLit (s : String)
+  | strLit (s : StringLiteral)
   | var (name : String)
   | sizeOfTy (ty : CTy)
   | sizeOfExpr (e : CExpr)

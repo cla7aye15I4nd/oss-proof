@@ -18,18 +18,95 @@ open Zlib.Proof.TreesCore (BitStreamHeap BV16 deflateCoreLazy_bitStream_setup fd
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
+/-- The positive flush effect frames the union of stream and output slices,
+including when both slices belong to the same allocation. -/
+theorem flushPending_union_effect {m m' : Mem} {os : OSState}
+    {sb ob st : BlockId} {slo shi olo ohi tlo thi : Nat} {S : BlockId → Prop}
+    (h : LocalEffect m m' os os [(ob, olo, ohi), (sb, slo, shi), (st, tlo, thi)]
+      S (fun _ => False) (fun _ => False))
+    (hs : ¬ S sb) (hst : sb ≠ st) {blk : Block} (hb : m.blocks sb = some blk) :
+    ∃ blk', m'.blocks sb = some blk' ∧ BlockMetaEq blk blk' ∧
+      ∀ i, (i < slo ∨ shi ≤ i) → (ob = sb → i < olo ∨ ohi ≤ i) → blk'.bytes i = blk.bytes i := by
+  obtain ⟨blk', hb', hm, hbytes⟩ := h.rangeFrame hb hs id
+  refine ⟨blk', hb', hm, fun i hs' ho' => hbytes i ?_⟩
+  rintro ⟨r, hr, hrb, hlo, hhi⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl | rfl
+  · dsimp only at hrb hlo hhi
+    have ho := ho' hrb
+    omega
+  · dsimp only at hlo hhi
+    omega
+  · exact hst hrb.symm
+
+/-- A different stream slice in the same block is unchanged if it is separated
+from both the target stream and the output. -/
+theorem flushPending_preserves_other_slice {m m' : Mem} {os : OSState}
+    {sb ob st : BlockId} {slo shi olo ohi tlo thi otherLo otherHi : Nat} {S : BlockId → Prop}
+    (h : LocalEffect m m' os os [(ob, olo, ohi), (sb, slo, shi), (st, tlo, thi)]
+      S (fun _ => False) (fun _ => False))
+    (hs : ¬ S sb) (hst : sb ≠ st) {blk : Block} (hb : m.blocks sb = some blk)
+    (hstream : otherHi ≤ slo ∨ shi ≤ otherLo)
+    (hout : ob = sb → otherHi ≤ olo ∨ ohi ≤ otherLo) :
+    ∃ blk', m'.blocks sb = some blk' ∧ BlockMetaEq blk blk' ∧
+      ∀ i, otherLo ≤ i → i < otherHi → blk'.bytes i = blk.bytes i := by
+  obtain ⟨blk', hb', hm, hbytes⟩ := flushPending_union_effect h hs hst hb
+  refine ⟨blk', hb', hm, fun i hlo hhi => hbytes i ?_ ?_⟩
+  · omega
+  · intro heq
+    have hout' := hout heq
+    omega
+
+/-- Every stream field read survives a disjoint output copy. -/
+theorem flushPending_copy_stream_all {tags : TypeEnv} {m m' : Mem} {sb ob : BlockId}
+    {soff ooff : Int64} {len : Nat} {vals : FieldVals}
+    (hs : StructAt tags m sb soff zStreamSchema true vals)
+    (complete : StructSchemaComplete tags zStreamSchema)
+    (hoff : 0 ≤ ooff.toInt)
+    (hmut : MemMutRange m m' ob ooff.toInt.toNat (ooff.toInt.toNat + len))
+    (apart : sb ≠ ob ∨ ooff.toInt + len ≤ soff.toInt ∨ soff.toInt + 112 ≤ ooff.toInt) :
+    ∀ fld, readField? tags m' (.ptr sb soff) "z_stream_s" fld =
+      readField? tags m (.ptr sb soff) "z_stream_s" fld := by
+  intro fld
+  by_cases hne : sb ≠ ob
+  · exact readField?_congr_block tags (hmut.2.1 sb hne)
+  · have heq : sb = ob := Classical.not_not.mp hne
+    subst ob
+    have hpres : PreservesOutsideRange m m' sb ooff len := pres_of_memMut_dr hmut (by omega) (by omega)
+    have hd : ooff.toInt + len ≤ soff.toInt ∨ soff.toInt + 112 ≤ ooff.toInt := by
+      rcases apart with h | h
+      · exact (hne h).elim
+      · exact h
+    cases hf : fieldLayout? tags (.structTy "z_stream_s") fld with
+    | none => simp [readField?, hf]
+    | some p =>
+      obtain ⟨foff, fty⟩ := p
+      obtain ⟨fd, hfd, hn, ho, ht⟩ := complete fld foff fty hf
+      have hfits := (hs.layoutOK.fieldMeta hfd).2.1
+      have hsz := (hs.layoutOK.fieldSizesAligns fd hfd).1
+      obtain ⟨blk, hb, _, hin, _⟩ := hs.cell
+      obtain ⟨hlo, hhi⟩ := inBounds_iff.mp hin
+      have hlim := blk.sizeLt
+      rw [ptrDiffLimit_val] at hlim
+      have hschema : zStreamSchema.size = 112 := rfl
+      rw [hschema] at hfits hin
+      subst ho
+      subst ht
+      exact hpres.readField?_outside tags hb hf (by omega) (by omega) (by omega)
+
 /-- Assemble `FlushPendingPostLazyC` for the `len > 0` path. -/
 theorem flushPending_pos_postLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem} {os0 os : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness} {L : Nat}
     {ob : BlockId} {ooff : Int64} {availOut pend pd1 bv bv' po1 poF : Nat} {mb0 : BlockId → Prop}
-    {v1F v2F : FieldVals} {w1F w2F : List String}
+    {v1 v1F v2F : FieldVals} {w1F w2F : List String}
     (h : InitLibzAllProps prog gEnv m0 os0)
     (hlib1 : LibGlobalsOk prog gEnv m0 os0 m1 os)
     (hinv : DeflateStateInvLazy prog.tags gEnv m (.ptr sb soff) dw)
     (hinv1 : DeflateStateInvLazy prog.tags gEnv m1 (.ptr sb soff) dw)
     (hsb' : sb ≠ dw.stBid ∧ sb ≠ dw.winBid ∧ sb ≠ dw.prevBid ∧ sb ≠ dw.headBid ∧ sb ≠ dw.pbufBid)
     (hob' : ob ≠ dw.stBid ∧ ob ≠ dw.winBid ∧ ob ≠ dw.prevBid ∧ ob ≠ dw.headBid ∧ ob ≠ dw.pbufBid)
-    (hob_sb : ob ≠ sb)
+    (hapart : ob ≠ sb ∨ ooff.toInt.toNat + L ≤ soff.toInt.toNat ∨
+      soff.toInt.toNat + zStreamSchema.size ≤ ooff.toInt.toNat)
     (hsb1 : m1.blocks sb = m.blocks sb) (hob1 : m1.blocks ob = m.blocks ob)
     (hobk : ∃ obk, m.blocks ob = some obk ∧ obk.perm = .rw)
     (hsrw : ∃ sblk, m.blocks sb = some sblk ∧ sblk.perm = .rw)
@@ -57,7 +134,8 @@ theorem flushPending_pos_postLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem}
     (hlen : L = min pd1 availOut) (hlen_pos : 0 < L)
     (hmut_ob : MemMutRange m1 m2 ob ooff.toInt.toNat (ooff.toInt.toNat + L))
     (hread2 : Readable m2 (.ptr ob ooff) L)
-    (hm2_sb : m2.blocks sb = m1.blocks sb) (hm2_st : m2.blocks dw.stBid = m1.blocks dw.stBid)
+    (hs1 : StructAt prog.tags m1 sb soff zStreamSchema true v1)
+    (hm2_st : m2.blocks dw.stBid = m1.blocks dw.stBid)
     (hother2 : ∀ x, x ≠ ob → m2.blocks x = m1.blocks x)
     (fphF : FPH prog.tags m2 os mF sb soff dw.stBid v1F w1F v2F w2F)
     (hw1 : ∀ x ∈ w1F, x = "next_out" ∨ x = "total_out" ∨ x = "avail_out")
@@ -75,6 +153,20 @@ theorem flushPending_pos_postLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem}
   have hcomp_d := internalStateSchemaComplete_of_init h
   have hL_ao : L ≤ availOut := by rw [hlen]; exact Nat.min_le_right _ _
   have hL_pd : L ≤ pd1 := by rw [hlen]; exact Nat.min_le_left _ _
+  have hoff0 : 0 ≤ ooff.toInt := by
+    rcases hwr0 with ⟨_, _, _, hp, _, _, hin⟩; cases hp; exact (inBounds_iff.mp hin).1
+  have hsoff0 : 0 ≤ soff.toInt := by
+    obtain ⟨_, _, _, hin, _⟩ := hs1.cell; exact (inBounds_iff.mp hin).1
+  have hsep : sb ≠ ob ∨ ooff.toInt + L ≤ soff.toInt ∨ soff.toInt + 112 ≤ ooff.toInt := by
+    rcases hapart with hne | h1 | h2
+    · exact Or.inl hne.symm
+    · right; left; omega
+    · right; right
+      have hsz : zStreamSchema.size = 112 := rfl
+      rw [hsz] at h2
+      omega
+  have hcopy := flushPending_copy_stream_all hs1 hcomp_s hoff0 hmut_ob hsep
+
   have hst_pb : dw.stBid ≠ dw.pbufBid := Zlib.Proof.TreesCore.DeflateStateInvCoreLazy.stBid_ne_pbufBid hinv.1
   -- block-level frames
   have hFo : ∀ x, (m2.blocks x).isSome = true → x ≠ sb → x ≠ dw.stBid → mF.blocks x = m2.blocks x :=
@@ -104,10 +196,10 @@ theorem flushPending_pos_postLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem}
   have hchain1 : ∀ fld, fld ∉ w1F →
       readField? prog.tags mF (.ptr sb soff) "z_stream_s" fld = readField? prog.tags m (.ptr sb soff) "z_stream_s" fld :=
     fun fld hnw => (fphF.readField1 hcomp_s hnw).trans
-      ((readField?_congr_block prog.tags hm2_sb).trans (readField?_congr_block prog.tags hsb1))
+      ((hcopy fld).trans (readField?_congr_block prog.tags hsb1))
   have hchain1m1 : ∀ fld, fld ∉ w1F →
       readField? prog.tags mF (.ptr sb soff) "z_stream_s" fld = readField? prog.tags m1 (.ptr sb soff) "z_stream_s" fld :=
-    fun fld hnw => (fphF.readField1 hcomp_s hnw).trans (readField?_congr_block prog.tags hm2_sb)
+    fun fld hnw => (fphF.readField1 hcomp_s hnw).trans (hcopy fld)
   have hchain2 : ∀ fld, fld ∉ w2F →
       readField? prog.tags mF (.ptr dw.stBid 0) "internal_state" fld =
         readField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" fld :=
@@ -216,10 +308,25 @@ theorem flushPending_pos_postLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem}
     · obtain ⟨s0, hs0, _, hsp, _⟩ := hinv1.1.2.1; rw [hs0] at hm_x; cases hm_x; rw [hsp] at hro0; cases hro0.1
   have hlenE : min (pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0)) availOut = L := by
     rw [← hp_eq, ← hlen]
-  have hob_F : mF.blocks ob = m2.blocks ob := by
+  have hob_F (hne : ob ≠ sb) : mF.blocks ob = m2.blocks ob := by
     obtain ⟨blk2, hb2, _⟩ : ∃ blk2, m2.blocks ob = some blk2 ∧ True := by
       rcases hread2 with ⟨_, _, blk2, hp, hb2, _⟩; cases hp; exact ⟨blk2, hb2, trivial⟩
-    exact hFo ob (by simp [hb2]) hob_sb hob'.1
+    exact hFo ob (by simp [hb2]) hne hob'.1
+  have hmetaF : PreservesBlockMeta m2 mF ob := by
+    intro blk hb
+    obtain ⟨blk', hb', hm, _⟩ := fphF.sh.eff.rangeFrame hb id id
+    exact ⟨blk', hb', hm⟩
+  have hreadF : Readable mF (.ptr ob ooff) L := by
+    by_cases hne : ob ≠ sb
+    · rcases hread2 with ⟨_, _, blk, hp, hb, hin, hby⟩; cases hp
+      exact ⟨ob, ooff, blk, rfl, (hob_F hne).trans hb, hin, hby⟩
+    · have heq : ob = sb := Classical.not_not.mp hne
+      subst ob
+      have hap : ooff.toInt + L ≤ soff.toInt ∨ soff.toInt + 112 ≤ ooff.toInt := by
+        rcases hsep with h | h
+        · exact (h rfl).elim
+        · exact h
+      exact fphF.p1.readable_outside hread2 hap
   have herrK : ErrnoReadable m os → ErrnoReadable mF os := by
     intro h0
     obtain ⟨eblk, heb, _, _, _, hek⟩ := hlib1.2.2.errnoValid
@@ -267,26 +374,63 @@ theorem flushPending_pos_postLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem}
   · dsimp only
     rw [hlenE]
     refine ⟨rfl, by rw [hp_eq], fun hz => by rw [hpo_F, hpoF0 hz]; rfl, fun hz => absurd hz (by omega),
-      fun _ => ⟨ob, ooff, rfl, rfl, ?_, ?_, ?_⟩, ?_, ?_, ?_, LocalEffect.to_noHeapLeak heffAll (fun _ h => h.elim)⟩
-    · rcases hread2 with ⟨_, _, blk2, hp, hb2, hin2, hby2⟩; cases hp
-      exact ⟨ob, ooff, blk2, rfl, hob_F.trans hb2, hin2, hby2⟩
-    · have hoff0 : 0 ≤ ooff.toInt := by
-        rcases hwr0 with ⟨_, _, _, hp, _, _, hin⟩; cases hp; exact (inBounds_iff.mp hin).1
+      fun _ => ⟨ob, ooff, rfl, rfl, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, LocalEffect.to_noHeapLeak heffAll (fun _ h => h.elim)⟩
+    · exact hreadF
+    · intro hne
       exact ((PreservesOutsideRange.of_blocks_eq hob1).trans
-        (pres_of_memMut_dr hmut_ob (by omega) (by omega))).trans (PreservesOutsideRange.of_blocks_eq hob_F)
+        (pres_of_memMut_dr hmut_ob (by omega) (by omega))).trans (PreservesOutsideRange.of_blocks_eq (hob_F hne.symm))
     · by_cases hz : availOut - L = 0
       · exact Or.inl hz
       · right
         have hw := writable_advance_dr hwr0 hL_ao
         rcases hw with ⟨_, _, blk, hp, hb, hperm, hin⟩; cases hp
-        obtain ⟨blkF, hbF, hmeta, _⟩ : ∃ blkF, mF.blocks ob = some blkF ∧ BlockMetaEq blk blkF ∧ True := by
-          have hbm1 : m1.blocks ob = some blk := hob1.trans hb
-          obtain ⟨blk2, hb2, hm2, _⟩ := hmut_ob.2.2 blk hbm1
-          exact ⟨blk2, hob_F.trans hb2, hm2, trivial⟩
-        refine ⟨ob, _, blkF, rfl, hbF, hmeta.2.2.1.trans hperm, ?_⟩
-        rw [inBounds_iff] at hin ⊢; rw [hmeta.1]; exact hin
-    · exact ((PreservesOutsideRange.of_blocks_eq hsb1).trans
-        (PreservesOutsideRange.of_blocks_eq hm2_sb)).trans fphF.p1
+        have hbm1 : m1.blocks ob = some blk := hob1.trans hb
+        obtain ⟨blk2, hb2, hm2, _⟩ := hmut_ob.2.2 blk hbm1
+        obtain ⟨blkF, hbF, hsiz, _, hpermF, _, _⟩ := hmetaF blk2 hb2
+        refine ⟨ob, _, blkF, rfl, hbF, hpermF.trans (hm2.2.2.1.trans hperm), ?_⟩
+        rw [inBounds_iff] at hin ⊢; rw [hsiz, hm2.1]; exact hin
+    · intro hguard
+      have hob_sb : ob ≠ sb := by
+        rcases hguard with hz | hn
+        · omega
+        · simpa [PtrBlock] using hn
+      have hsS : ¬ S sb := by
+        intro hs
+        rcases hs with hs | ⟨_, hs⟩
+        · exact hsb'.1 hs
+        · exact hsb'.2.2.2.2 hs
+      have hsoff : 0 ≤ soff.toInt := by
+        obtain ⟨_, _, _, hin, _⟩ := fphF.sh.s1.cell
+        exact (inBounds_iff.mp hin).1
+      refine ⟨?_, ?_⟩
+      · intro blk hb
+        obtain ⟨blk', hb', hm, _⟩ := flushPending_union_effect heffAll hsS hsb'.1 hb
+        exact ⟨blk', hb', hm⟩
+      · intro blk hb
+        obtain ⟨blk', hb', _, hby⟩ := flushPending_union_effect heffAll hsS hsb'.1 hb
+        refine ⟨blk', hb', fun i hi => hby i ?_ (fun heq => (hob_sb heq).elim)⟩
+        have : zStreamSchema.size = 112 := rfl
+        omega
+    · intro ob' ooff' heq _ hsame
+      injection heq with h1 h2
+      subst ob'; subst ooff'
+      have hsS : ¬ S sb := by
+        intro hs
+        rcases hs with hs | ⟨_, hs⟩
+        · exact hsb'.1 hs
+        · exact hsb'.2.2.2.2 hs
+      have hsoff : 0 ≤ soff.toInt := hsoff0
+      refine ⟨?_, ?_⟩
+      · intro blk hb
+        obtain ⟨blk', hb', hm, _⟩ := flushPending_union_effect heffAll hsS hsb'.1 hb
+        exact ⟨blk', hb', hm⟩
+      · intro blk hb
+        obtain ⟨blk', hb', _, hby⟩ := flushPending_union_effect heffAll hsS hsb'.1 hb
+        refine ⟨blk', hb', fun i hi hj => hby i ?_ ?_⟩
+        · have hsz : zStreamSchema.size = 112 := rfl
+          omega
+        · intro _
+          omega
     · refine LocalEffect.to_framePreserved heffAll (fun b _ hna => ?_) (fun _ _ _ => id)
       refine ⟨fun ht => hna ?_, fun hs => hna ?_, id⟩
       · rcases htouch b (Or.inl ht) with h | h | h | ⟨_, hp⟩

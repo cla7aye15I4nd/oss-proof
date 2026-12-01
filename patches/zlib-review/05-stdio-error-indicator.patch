@@ -1,0 +1,415 @@
+diff --git a/docs/SAFETY.md b/docs/SAFETY.md
+index c6afd95c..3eb3a351 100644
+--- a/docs/SAFETY.md
++++ b/docs/SAFETY.md
+@@ -24,6 +24,12 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
+
+ A caller may register a header before filling its fields. While `deflate()` or `deflateParams()` is still emitting a split header, the current field must be readable through the saved position. Once the stream reaches `BUSY_STATE` or `FINISH_STATE`, both calls can proceed after the caller releases the header and its payload. The bound functions still inspect a registered header when computing its encoded size. The [public contracts](../lean/projects/Zlib/Code/deflate.c.lean) and [call examples](../lean/projects/Zlib/Proof/Core/Litmus.lean) cover these different lifetimes.
+
++### Abstract stdio status
++
++The machine state records registered `FILE *` identities, access modes, and EOF and error indicators. The `ferror` rule requires a registered stream and a live backing block; it preserves memory and OS state and returns zero exactly when the error indicator is clear. There are no `fopen`, `fclose`, `fread`, or `fwrite` transitions establishing or updating these registrations, and the model does not represent filesystem contents.
++
++The [MiniZip `ferror_file_func` proof](../lean/projects/Zlib/Proof/Clients/MiniZipStdio.lean) covers the translated callback in the linked `miniunz` program under a client-specific `ferror` dispatch and assumes the stream is already registered and backed by a live block. It does not establish that an executable reaches this state from initialization. `ClientFrame`, `SafeUserCallbacks`, and `OSStepPreserved` do not preserve the registration table. Proofs spanning client actions, callbacks, or library calls must separately establish the necessary registration and lifetime properties; the existing libz invariant does not supply them.
++
+ ### MiniZip callers on Linux x86-64
+
+ The [writer](../lean/projects/Zlib/Proof/Clients/MiniZip.lean) contains a 112-byte `z_stream` at offset 120 and a 65,536-byte output buffer at offset 296. The [reader](../lean/projects/Zlib/Proof/Clients/MiniZipReader.lean) contains its `z_stream` at offset 8. For each translated caller layout, Lean derives the embedded stream’s bounds and alignment from the enclosing object and proves safe termination of the real libz initializer under its allocator and version-string requirements. In the [linked writer](../lean/projects/Zlib/Proof/Clients/MiniZipCallArg.lean), the first argument to `deflateInit2_()` evaluates from the caller’s local `zi` pointer to the stream at offset 120. The writer proof also checks that a write into its output buffer preserves every byte of the embedded stream.
+diff --git a/lean/framework/Machine/Libc.lean b/lean/framework/Machine/Libc.lean
+index 6d68a151..373d3367 100644
+--- a/lean/framework/Machine/Libc.lean
++++ b/lean/framework/Machine/Libc.lean
+@@ -21,12 +21,18 @@ inductive Val where
+   | vaList (valid : Bool)
+   deriving DecidableEq, Repr, Inhabited
+
++structure StreamStatus where
++  mode : Bool × Bool -- read and write permissions
++  eof : Bool
++  error : Bool
++  deriving DecidableEq, Repr, Inhabited
+ /-- Minimal external OS state: an addressable `int errno` block, the active
+-`strerror` buffer block (invalidated on next call), and an optional finite read budget. -/
++`strerror` buffer block (invalidated on next call), an optional read budget, and live streams. -/
+ structure OSState where
+   errnoBlk : BlockId
+   strerrorBlk : Option BlockId := none
+   readBudget : Option Nat := none
++  fileStreams : List ((BlockId × Int64) × StreamStatus) := []
+   deriving DecidableEq, Repr, Inhabited
+
+ inductive ExtOutcome where
+@@ -192,6 +198,9 @@ inductive ExtOk : String → List Val → Mem → OSState → Val → Mem → OS
+       (herr : writeErrno m os e = some m') :
+       ExtOk "write" [.int .i32 fd, .ptr b off, .int .u64 (BitVec.ofNat 64 cnt)] m os
+         (.int .i64 (BitVec.ofNat 64 k)) m' os
++  | ferror_ok (b : BlockId) (off : Int64) (stream : StreamStatus) (r : BitVec 32) (m : Mem) (os : OSState)
++      (hlive : os.fileStreams.lookup (b, off) = some stream ∧ (m.blocks b).isSome = true) (hret : (r != 0) = stream.error) :
++      ExtOk "ferror" [.ptr b off] m os (.int .i32 r) m os
+   | strerror_ok (ev : BitVec 32) (n : Nat) (bs : List UInt8) (base : UInt64)
+       (hsz : n + 1 < ptrDiffLimit) (m m' : Mem) (bid : BlockId) (os : OSState)
+       (hlen : bs.length = n) (hnonnul : (0 : UInt8) ∉ bs)
+diff --git a/lean/framework/VCGen.lean b/lean/framework/VCGen.lean
+index 6d461f7c..8058919a 100644
+--- a/lean/framework/VCGen.lean
++++ b/lean/framework/VCGen.lean
+@@ -4,6 +4,7 @@ import VCGen.StructAt
+ import VCGen.LocalEffect
+ import VCGen.SymHeap
+ import VCGen.Call
++import VCGen.Stdio
+
+ /-!
+ # The Verification-Condition Engine (`VCGen`)
+diff --git a/lean/framework/VCGen/Stdio.lean b/lean/framework/VCGen/Stdio.lean
+new file mode 100644
+index 00000000..c5941efb
+--- /dev/null
++++ b/lean/framework/VCGen/Stdio.lean
+@@ -0,0 +1,120 @@
++import VCGen.LibcSpecs
++open C99 Machine C99.Sem C99.Proof VCGen Machine.Libc
++
++namespace VCGen.Stdio
++
++/-- An already registered stream always admits an ferror result. -/
++theorem ferror_progress {b : BlockId} {off : Int64} {m : Mem} {os : OSState} {s : StreamStatus}
++    (hlive : os.fileStreams.lookup (b, off) = some s) (hblock : (m.blocks b).isSome = true) :
++    ∃ r, ExtStep "ferror" [.ptr b off] m os (.ok r m os) := by
++  refine ⟨.int .i32 (if s.error then 1 else 0), ?_⟩
++  apply ExtOk.ferror_ok b off s _ m os ⟨hlive, hblock⟩
++  cases h : s.error <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> decide
++
++/-- Every ferror result reflects the indicator and preserves memory and OS state. -/
++theorem ferror_outcome {b : BlockId} {off : Int64} {m m' : Mem} {os os' : OSState}
++    {s : StreamStatus} {ret : Val} (hlive : os.fileStreams.lookup (b, off) = some s)
++    (h : ExtOk "ferror" [.ptr b off] m os ret m' os') :
++    ∃ r : BitVec 32, ret = .int .i32 r ∧ (r != 0) = s.error ∧ m' = m ∧ os' = os := by
++  have inv : ∀ {fn args mA osA retA mB osB}, ExtOk fn args mA osA retA mB osB →
++      fn = "ferror" → args = [.ptr b off] → osA.fileStreams.lookup (b, off) = some s →
++      ∃ r : BitVec 32, retA = .int .i32 r ∧ (r != 0) = s.error ∧ mB = mA ∧ osB = osA := by
++    intro fn args mA osA retA mB osB hext
++    cases hext
++    case ferror_ok b' off' stream r hr hs =>
++      intro _ ha hl
++      injection ha with hp
++      injection hp with hb ho
++      subst b'; subst off'
++      have heq : stream = s := Option.some.inj (hs.1.symm.trans hl)
++      subst stream
++      exact ⟨r, rfl, hr, rfl, rfl⟩
++    all_goals simp_all
++  exact inv h rfl rfl hlive
++
++theorem ferror_not_ub {b : BlockId} {off : Int64} {m : Mem} {os : OSState} {s : StreamStatus}
++    (hlive : os.fileStreams.lookup (b, off) = some s) (hblock : (m.blocks b).isSome = true) :
++    ¬ ExtStep "ferror" [.ptr b off] m os .ub := by
++  intro h
++  obtain ⟨r, hr⟩ := ferror_progress hlive hblock
++  exact h ⟨r, m, os, hr⟩
++
++/-- An unregistered pointer has no valid ferror transition. -/
++theorem ferror_unregistered_ub {b : BlockId} {off : Int64} {m : Mem} {os : OSState}
++    (hnone : os.fileStreams.lookup (b, off) = none) :
++    ExtStep "ferror" [.ptr b off] m os .ub := by
++  intro ⟨ret, m', os', hok⟩
++  have inv : ∀ {fn args mA osA retA mB osB}, ExtOk fn args mA osA retA mB osB →
++      fn = "ferror" → args = [.ptr b off] → ∃ s, osA.fileStreams.lookup (b, off) = some s := by
++    intro fn args mA osA retA mB osB hext
++    cases hext
++    case ferror_ok b' off' stream r hr hs =>
++      intro _ ha
++      injection ha with hp
++      injection hp with hb ho
++      subst b'; subst off'
++      exact ⟨stream, hs.1⟩
++    all_goals simp_all
++  obtain ⟨s, hs⟩ := inv hok rfl rfl
++  rw [hnone] at hs
++  cases hs
++
++/-- A registered pointer whose backing block has been freed is not a live stream. -/
++theorem ferror_missing_block_ub {b : BlockId} {off : Int64} {m : Mem} {os : OSState}
++    (hmissing : m.blocks b = none) : ExtStep "ferror" [.ptr b off] m os .ub := by
++  intro ⟨ret, m', os', hok⟩
++  have inv : ∀ {fn args mA osA retA mB osB}, ExtOk fn args mA osA retA mB osB →
++      fn = "ferror" → args = [.ptr b off] → (mA.blocks b).isSome = true := by
++    intro fn args mA osA retA mB osB hext
++    cases hext
++    case ferror_ok b' off' stream r hr hs =>
++      intro _ ha
++      injection ha with hp
++      injection hp with hb ho
++      subst b'; subst off'
++      exact hs.2
++    all_goals simp_all
++  have hlive := inv hok rfl rfl
++  rw [hmissing] at hlive
++  cases hlive
++
++def FerrorPre (m : Mem) (os : OSState) (args : List Val) : Prop :=
++  ∃ b off s, args = [.ptr b off] ∧ os.fileStreams.lookup (b, off) = some s ∧ (m.blocks b).isSome = true
++
++def FerrorPost (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
++  os' = os ∧ m.nextBlock ≤ m'.nextBlock ∧ (∀ b, m'.blocks b = m.blocks b) ∧
++    ∃ b off s, ∃ r : BitVec 32, args = [.ptr b off] ∧ os.fileStreams.lookup (b, off) = some s ∧
++      ret = .int .i32 r ∧ (r != 0) = s.error
++
++def ferrorSpec {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
++    (hnfn : prog.fns "ferror" = none)
++    (hext : ∀ args m os out, ext "ferror" args m os out ↔ Libc.ExtStep "ferror" args m os out) :
++    CallSpec prog cfg ext :=
++  CallSpec.of_ext "ferror" "ferror" [.ptr (.typedef "FILE" (.structTy "_IO_FILE"))] (.int .i32) false
++    FerrorPre FerrorPost hnfn hext
++    (fun bs _ habs hagree _ _ hpre => by
++      obtain ⟨b, off, s, hargs, hs, hb⟩ := hpre
++      have hnot : b ∉ bs := by
++        intro hm
++        have hn := habs b hm
++        rw [hn] at hb
++        cases hb
++      exact ⟨b, off, s, hargs, hs, by rw [hagree b hnot]; exact hb⟩)
++    (fun bs _ _ _ _ _ _ post => by
++      obtain ⟨_, hnext, same, _⟩ := post
++      refine ⟨hnext, ?_, ?_⟩
++      · intro b hb blk hblk _; rw [same b, hblk]
++      · intro b blk hb hstk; exact ⟨blk, (same b).trans hb, hstk⟩)
++    (fun bs hnb habs hagree _ _ _ post => by
++      obtain ⟨hos, hnext, same, hret⟩ := post
++      refine ⟨hos, ?_, roExt_dropBlks_blocks_eq habs hagree same, hret⟩
++      rw [dropBlks_nextBlock]; exact Nat.le_trans hnb hnext)
++    (fun m os args hpre => by
++      obtain ⟨b, off, s, rfl, hstream, hblock⟩ := hpre
++      obtain ⟨ret, hex⟩ := ferror_progress hstream hblock
++      refine ⟨⟨ret, m, os, hex⟩, ?_⟩
++      intro ret m' os' hok
++      obtain ⟨r, hret, herr, rfl, rfl⟩ := ferror_outcome hstream hok
++      exact ⟨rfl, Nat.le_refl _, (fun _ => rfl), b, off, s, r, rfl, hstream, hret, herr⟩)
++
++end VCGen.Stdio
+diff --git a/lean/projects/Zlib/Proof.lean b/lean/projects/Zlib/Proof.lean
+index ac9b327a..aedc334e 100644
+--- a/lean/projects/Zlib/Proof.lean
++++ b/lean/projects/Zlib/Proof.lean
+@@ -10,6 +10,7 @@ import Zlib.Proof.Clients.MiniZipGlobal
+ import Zlib.Proof.Clients.MiniZipUpperLinked
+ import Zlib.Proof.Clients.Contrib
+ import Zlib.Proof.Clients.Infcover
++import Zlib.Proof.Clients.MiniZipStdio
+ import Zlib.Proof.Clients.MiniZipFree
+ import Zlib.Proof.Core.ProgLookup
+ import Zlib.Proof.Core.ProgLookupAll
+diff --git a/lean/projects/Zlib/Proof/Clients/MiniZipStdio.lean b/lean/projects/Zlib/Proof/Clients/MiniZipStdio.lean
+new file mode 100644
+index 00000000..1d2f5d0f
+--- /dev/null
++++ b/lean/projects/Zlib/Proof/Clients/MiniZipStdio.lean
+@@ -0,0 +1,181 @@
++import VCGen.Stdio
++import Zlib.Clients
++import Zlib.Safety
++import Zlib.Code.contrib.minizip.«ioapi.c»
++import VCGen.AutoCore
++import VCGen.Call
++open C99 Machine C99.Sem C99.Proof VCGen Zlib.MiniZip.ioapi VCGen.Stdio
++set_option maxRecDepth 100000
++set_option maxHeartbeats 4000000
++
++namespace Zlib.Proof.Clients.MiniZipStdio
++
++def errSpecs {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
++    (hnfn : prog.fns "ferror" = none)
++    (hext : ∀ args m os out, ext "ferror" args m os out ↔ Libc.ExtStep "ferror" args m os out) : SpecEnv prog cfg ext :=
++  SpecEnv.insert (ferrorSpec hnfn hext) (SpecEnv.empty prog cfg ext)
++
++theorem callbackVC {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
++    (hnfn : prog.fns "ferror" = none)
++    (hext : ∀ args m os out, ext "ferror" args m os out ↔ Libc.ExtStep "ferror" args m os out)
++    (hglobal : (prog.fnStatics "ferror_file_func" ++ prog.globalEnv).lookup "ferror" = none)
++    (henum : enumConst? prog.tags "ferror" = none)
++    (hproto : prog.fnProtos "ferror" = some (.int .i32, [.ptr (.typedef "FILE" (.structTy "_IO_FILE"))], false))
++    (b : BlockId) (off : Int64) (st : StreamStatus) (opaqueArg : Val)
++    (hopaque : opaqueArg = .null ∨ ∃ ob oo, opaqueArg = .ptr ob oo) :
++    vcFn prog cfg (errSpecs hnfn hext) sourceTU_fn_ferror_file_func
++      (annotateCStmt {} sourceTU_fn_ferror_file_func.body)
++      (fun m os args => args = [opaqueArg, .ptr b off] ∧ os.fileStreams.lookup (b, off) = some st ∧ (m.blocks b).isSome = true)
++      (fun _ os _ rv _ os' => os' = os ∧ ∃ r : BitVec 32, rv = .int .i32 r ∧ (r != 0) = st.error) := by
++  intro m os args hvt hlen hp
++  obtain ⟨rfl, hstream, hblock⟩ := hp
++  simp only [sourceTU_fn_ferror_file_func] at hlen hvt
++  dsimp only [sourceTU_fn_ferror_file_func, annotateCStmt, annotateCStmtAux, annotateCStmtListAux,
++    fnEntryState, fnEntryPost, List.length_cons, List.length_nil, List.take_succ_cons,
++    List.take_zero, List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
++  simp only [List.contains_nil, Bool.false_eq_true, ↓reduceIte]
++  vc_unfold
++  vc_unfold
++  vc_unfold
++  vc_unfold
++  vc_unfold
++  simp only [sizeofTy_int, alignofTy_int, IntKind.bytes, IntKind.align, IntKind.bits, Nat.reduceDiv, ptrDiffLimit_val]
++  refine ⟨by decide, by decide, ?_⟩
++  rw [hglobal, henum, hproto]
++  dsimp only [Option.map, errSpecs, SpecEnv.insert, ferrorSpec, CallSpec.of_ext, CallSpec.toCallContract]
++  simp only [beq_self_eq_true, ↓reduceIte]
++  vc_unfold
++  have hco : coerceCallArgs m [.ptr (.typedef "FILE" (.structTy "_IO_FILE"))] false
++      [(.ptr b off, .ptr (.typedef "FILE" (.structTy "_IO_FILE")))] = some [.ptr b off] := by
++    simp [coerceCallArgs, castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
++  rw [hco]
++  refine ⟨?_, ?_⟩
++  · rcases hopaque with rfl | ⟨ob, oo, rfl⟩ <;> intro h <;> cases h
++  simp only [vcCast, vcPureCast?, CTy.unqual, CTy.isVoid, ↓reduceIte]
++  constructor
++  · exact ⟨b, off, st, rfl, hstream, hblock⟩
++  · intro rv m' os' hp
++    obtain ⟨hos, _, _, b', off', st', r, hargs, hstream', hret, herror⟩ := hp
++    injection hargs with hp
++    injection hp with hb ho
++    subst b'; subst off'
++    have heq : st' = st := Option.some.inj (hstream'.symm.trans hstream)
++    subst st'; subst rv; subst os'
++    vc_unfold
++    vc_unfold
++    simp [vcCast, vcPureCast?, CTy.unqual, CTy.intKind?, CTy.isVoid, ofIntCast,
++      valIntNum, IntKind.signed, IntKind.bits, BitVec.ofInt_toInt, ValScalarTyped, vcBindVal]
++    refine ⟨⟨r, rfl⟩, ?_⟩
++    vc_unfold
++    refine ⟨?_, ?_⟩
++    · intro h; cases h
++    · exact ⟨r, rfl, herror⟩
++
++theorem callbackCall {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
++    (hnfn : prog.fns "ferror" = none)
++    (hext : ∀ args m os out, ext "ferror" args m os out ↔ Libc.ExtStep "ferror" args m os out)
++    (hglobal : (prog.fnStatics "ferror_file_func" ++ prog.globalEnv).lookup "ferror" = none)
++    (henum : enumConst? prog.tags "ferror" = none)
++    (hproto : prog.fnProtos "ferror" = some (.int .i32, [.ptr (.typedef "FILE" (.structTy "_IO_FILE"))], false))
++    (hfn : prog.fns "ferror_file_func" = some sourceTU_fn_ferror_file_func)
++    {m : Mem} {os : OSState} {b : BlockId} {off : Int64} {st : StreamStatus} {opaqueArg : Val}
++    (hopaque : opaqueArg = .null ∨ ∃ ob oo, opaqueArg = .ptr ob oo)
++    (hstream : os.fileStreams.lookup (b, off) = some st) (hblock : (m.blocks b).isSome = true) :
++    WPTerm prog cfg ext
++      (fun rv _ os' => os' = os ∧ ∃ r : BitVec 32, rv = .int .i32 r ∧ (r != 0) = st.error)
++      (callEntryState sourceTU_fn_ferror_file_func m os [opaqueArg, .ptr b off]) := by
++  apply vcFn_callState (specs := errSpecs hnfn hext)
++    (annBody := annotateCStmt {} sourceTU_fn_ferror_file_func.body)
++    (pre := fun m os args => args = [opaqueArg, .ptr b off] ∧ os.fileStreams.lookup (b, off) = some st ∧ (m.blocks b).isSome = true)
++    (post := fun _ os _ rv _ os' => os' = os ∧ ∃ r : BitVec 32, rv = .int .i32 r ∧ (r != 0) = st.error)
++    (by simpa [sourceTU_fn_ferror_file_func] using hfn) rfl (erase_annotateCStmt {} _)
++  · intro p hp
++    simp only [sourceTU_fn_ferror_file_func, List.mem_cons, List.not_mem_nil, or_false] at hp
++    rcases hp with rfl | rfl <;> rfl
++  · right
++    refine ⟨rfl, ?_⟩
++    intro _ _ _ rv _ _ h
++    obtain ⟨_, r, he, _⟩ := h
++    subst rv
++    exact ⟨r, rfl⟩
++  · intro _ _ _ _ _ _ _ _ _ h
++    exact h
++  · exact callbackVC hnfn hext hglobal henum hproto b off st opaqueArg hopaque
++  · rfl
++  · intro pv hp
++    simp [sourceTU_fn_ferror_file_func] at hp
++    rcases hp with rfl | rfl
++    · exact hopaque
++    · exact Or.inr ⟨_, _, rfl⟩
++  · exact ⟨rfl, hstream, hblock⟩
++
++/-- Actual translated ioapi translation unit with the real libc step relation. -/
++def ioapiProgram : Prog := progOfTUs [sourceTU]
++
++private theorem ioapi_ferror_external : ioapiProgram.fns "ferror" = none := by cbv
++private theorem ioapi_ferror_lookup : ioapiProgram.fns "ferror_file_func" = some sourceTU_fn_ferror_file_func := by cbv
++private theorem ioapi_ferror_global : (ioapiProgram.fnStatics "ferror_file_func" ++ ioapiProgram.globalEnv).lookup "ferror" = none := by cbv
++private theorem ioapi_ferror_enum : enumConst? ioapiProgram.tags "ferror" = none := by cbv
++private theorem ioapi_ferror_proto : ioapiProgram.fnProtos "ferror" =
++    some (.int .i32, [.ptr (.typedef "FILE" (.structTy "_IO_FILE"))], false) := by cbv
++
++theorem ioapiFerror {cfg : PointerConfig} {m : Mem} {os : OSState} {b : BlockId} {off : Int64} {st : StreamStatus} {opaqueArg : Val}
++    (hopaque : opaqueArg = .null ∨ ∃ ob oo, opaqueArg = .ptr ob oo)
++    (hstream : os.fileStreams.lookup (b, off) = some st) (hblock : (m.blocks b).isSome = true) :
++    TerminatesSafely ioapiProgram cfg Libc.ExtStep
++      (callEntryState sourceTU_fn_ferror_file_func m os [opaqueArg, .ptr b off]) ∧
++    ∀ rv m' os', Star (Step ioapiProgram cfg Libc.ExtStep)
++      (callEntryState sourceTU_fn_ferror_file_func m os [opaqueArg, .ptr b off]) (.returned rv m' os') →
++      os' = os ∧ ∃ r : BitVec 32, rv = .int .i32 r ∧ (r != 0) = st.error := by
++  have hp := callbackCall (m := m) (cfg := cfg) (ext := Libc.ExtStep) ioapi_ferror_external (fun _ _ _ _ => Iff.rfl)
++    ioapi_ferror_global ioapi_ferror_enum ioapi_ferror_proto ioapi_ferror_lookup hopaque hstream hblock
++  exact ⟨hp.terminatesSafely, fun _ _ _ h => hp.post h⟩
++
++open Zlib.Clients.MiniZipCommand (miniunz)
++set_option maxHeartbeats 8000000
++set_option cbv.maxSteps 2000000
++
++def ioCallbacks (userExt : ExtHandler) : ExtHandler := fun sym args m os out =>
++  if sym == "ferror" then Libc.ExtStep sym args m os out else userExt sym args m os out
++
++private theorem linked_dispatch (userExt : ExtHandler) (args : List Val) (m : Mem) (os : OSState) (out : ExtOutcome) :
++  Zlib.Spec.zlibExt (ioCallbacks userExt) "ferror" args m os out ↔ Libc.ExtStep "ferror" args m os out := by
++  simp [Zlib.Spec.zlibExt, Zlib.Spec.isStdLibcSym, stdLibcProtos, ioCallbacks]
++
++private theorem linked_ferror_external : miniunz.program.fns "ferror" = none := by cbv
++
++private theorem linked_ferror_lookup : miniunz.program.fns "ferror_file_func" = some sourceTU_fn_ferror_file_func := by cbv
++
++private theorem linked_ferror_global : (miniunz.program.fnStatics "ferror_file_func" ++ miniunz.program.globalEnv).lookup "ferror" = none := by rfl
++
++private theorem linked_ferror_enum : enumConst? miniunz.program.tags "ferror" = none := by cbv
++
++private theorem linked_ferror_proto : miniunz.program.fnProtos "ferror" =
++  some (.int .i32, [.ptr (.typedef "FILE" (.structTy "_IO_FILE"))], false) := by cbv
++
++theorem frame_unconstrained {tags : TypeEnv} {m0 m m' : Mem} {v : Zlib.Spec.ClientView}
++    {owned : Zlib.Spec.BlockSet} {os os' : OSState}
++    (h : Zlib.Spec.ClientFrame tags m0 v owned m m' os os') (streams : List ((BlockId × Int64) × StreamStatus)) :
++    Zlib.Spec.ClientFrame tags m0 v owned m m' os { os' with fileStreams := streams } := h
++
++theorem osstep_unconstrained {m : Mem} {os os' : OSState} (h : C99.Spec.OSStepPreserved m os os')
++    (streams : List ((BlockId × Int64) × StreamStatus)) :
++    C99.Spec.OSStepPreserved m os { os' with fileStreams := streams } := h
++
++
++/-- The real linked miniunz callback, under a registered live stream and the stdio dispatch. -/
++theorem linkedFerror (userExt : ExtHandler) {m : Mem} {os : OSState} {b : BlockId}
++    {off : Int64} {st : StreamStatus} {opaqueArg : Val}
++    (hopaque : opaqueArg = .null ∨ ∃ ob oo, opaqueArg = .ptr ob oo)
++    (hstream : os.fileStreams.lookup (b, off) = some st) (hblock : (m.blocks b).isSome = true) :
++    TerminatesSafely miniunz.program Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt (ioCallbacks userExt))
++      (callEntryState sourceTU_fn_ferror_file_func m os [opaqueArg, .ptr b off]) ∧
++    ∀ rv m' os', Star (Step miniunz.program Zlib.Spec.zlibPointerConfig (Zlib.Spec.zlibExt (ioCallbacks userExt)))
++      (callEntryState sourceTU_fn_ferror_file_func m os [opaqueArg, .ptr b off]) (.returned rv m' os') →
++      os' = os ∧ ∃ r : BitVec 32, rv = .int .i32 r ∧ (r != 0) = st.error := by
++  have hp := callbackCall (m := m) (prog := miniunz.program) (cfg := Zlib.Spec.zlibPointerConfig)
++    (ext := Zlib.Spec.zlibExt (ioCallbacks userExt)) linked_ferror_external (linked_dispatch userExt)
++    linked_ferror_global linked_ferror_enum linked_ferror_proto linked_ferror_lookup hopaque hstream hblock
++  exact ⟨hp.terminatesSafely, fun _ _ _ h => hp.post h⟩
++
++end Zlib.Proof.Clients.MiniZipStdio
+diff --git a/review/stdio/Partial.lean b/review/stdio/Partial.lean
+new file mode 100644
+index 00000000..5325a287
+--- /dev/null
++++ b/review/stdio/Partial.lean
+@@ -0,0 +1,21 @@
++import Machine.Libc
++
++namespace StdioPartial
++
++/-- For a nonzero element size, return the number of complete elements;
++`k` is the actual number of bytes transferred, including a partial element. -/
++def complete (size k : Nat) : Nat := if size = 0 then 0 else k / size
++
++theorem complete_zero (k : Nat) : complete 0 k = 0 := by simp [complete]
++theorem complete_byte (k : Nat) : complete 1 k = k := by simp [complete]
++theorem complete_le_count {size count k : Nat} (hs : 0 < size) (hk : k ≤ size * count) :
++    complete size k ≤ count := by
++  simp only [complete, Nat.ne_of_gt hs, ↓reduceIte]
++  calc
++    k / size ≤ (size * count) / size := Nat.div_le_div_right hk
++    _ = count := Nat.mul_div_cancel_left count hs
++
++theorem partial_example : complete 4 6 = 1 ∧ 6 > complete 4 6 * 4 := by decide
++example : complete 1 9 = 9 := by decide
++example : complete 0 9 = 0 := by decide
++end StdioPartial

@@ -105,7 +105,7 @@ Total ≈ 15 000 lines (≈ 5 000 reusable as near-copies of `Infback*`).
   (`ncode`/`have`/`lens` bounds, table validity, `length`/`offset`/`extra`/`back` bounds),
   `sane = 1` (window-too-far check always taken), window clause (`whave < wsize → wnext = whave`,
   initialized `[0, whave)`), `wbits ≥ 8` for `updatewindow` (only called after output, i.e. in
-  modes 16181..16208, or with an existing window), `availOut = 0 → wsize = 0 ∨ Readable next_out 0`.
+  modes 16181..16208, or with an existing window), `next_out ≠ NULL → availOut = 0 → wsize = 0 ∨ Readable next_out 0`.
 
 ## Status (slice 1) and next slice
 Compiled, 0 sorry: this file (context `IfCtx`, `IfRegs`/`mkIfRegs`, `IfFields`/`ifFieldTable`/
@@ -183,8 +183,7 @@ abbrev IfHeadBlk (tags : TypeEnv) (m : Mem) (head : Val) (b : BlockId) : Prop :=
 
 /-- The public contract's facts about `head` (`inflate_contract`): null, or
 `inflate_header_ready(h)`, `header_disjoint(h, strm)`, `header_disjoint(h, next_in)` when
-`avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`, and the EXTRA-mode clause
-`(mode == 16185 && (flags & 0x0400)) ==> length <= extra_len <= 65535`. -/
+`avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`. -/
 abbrev IfHeadContract (tags : TypeEnv) (iw : InflateWitness) (strmPtr nextIn nextOut : Val)
     (availIn availOut : Nat) (m : Mem) (head : Val) : Prop :=
   Zlib.Proof.IfHeadContract tags iw strmPtr nextIn nextOut availIn availOut m head

@@ -351,11 +351,6 @@ private theorem readVal_i32_of_write_fresh {tags : TypeEnv} {m m' : Mem}
   simp only [Sem.readVal, hty, CTy.unqual] at hrd ⊢
   exact hrd
 
-private theorem isAligned_with_bytes (blk : Block) (f : Nat → MemByte) (off : Int64) (align : Nat)
-    (h : Mem.isAligned blk off align = true) :
-    Mem.isAligned { blk with bytes := f } off align = true := by
-  simpa [Mem.isAligned] using h
-
 private theorem blockId_lt_add2 {b n0 n1 n2 : Nat}
     (h1 : n1 = n0 + 1) (h2 : n2 = n1 + 1) (hlt : b < n2) (hge : ¬ b < n0) :
     b = n0 ∨ b = n1 := by omega
@@ -367,50 +362,6 @@ private theorem blockId_lt_add3 {b n0 n1 n2 n3 : Nat}
 private theorem blockId_le_add3 {bid n0 n1 n2 n3 : Nat}
     (hb : bid = n3) (h1 : n1 = n0 + 1) (h2 : n2 = n1 + 1) (h3 : n3 = n2 + 1) :
     n0 ≤ bid := by omega
-
-private theorem readVal_ptr_of_write_fresh {tags : TypeEnv} {m m' : Mem}
-    {ty el : CTy} {ba : UInt64} {v : Val}
-    {hsz : max 1 (sizeofTy tags ty) < ptrDiffLimit}
-    {hal : 0 < max 1 (alignofTy tags ty)}
-    {hba : ba.toNat % max 1 (alignofTy tags ty) = 0}
-    (hty : ty.unqual = .ptr el)
-    (hv : v = .null ∨ ∃ pb poff, v = .ptr pb poff)
-    (hwr : Sem.writeVal
-      (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
-        .rw .stack ba (fun _ => .undef) hsz hal hba).2
-      m.nextBlock 0 ty.stripConst v = some m') :
-    Sem.readVal tags m' m.nextBlock 0 ty = some v := by
-  let blk0 : Block := ⟨max 1 (sizeofTy tags ty), max 1 (alignofTy tags ty), .rw, .stack, ba,
-    (fun _ => .undef), hsz, hal, hba⟩
-  have hblk : (m.alloc (max 1 (sizeofTy tags ty)) (max 1 (alignofTy tags ty))
-      .rw .stack ba (fun _ => .undef) hsz hal hba).2.blocks m.nextBlock =
-      some blk0 := alloc_blocks_eq _ _ _ _ _ _ _ _ _ _
-  have hc : ty.stripConst.isConst = false := stripConst_isConst ty
-  have hu : ty.stripConst.unqual = .ptr el := by rw [stripConst_unqual, hty]
-  unfold Sem.writeVal at hwr
-  simp only [hc, Bool.not_false, hblk, hu, bind, Option.bind, guard, Pure.pure] at hwr
-  have hal8 : Mem.isAligned blk0 0 8 = true := by
-    cases hg : Mem.isAligned blk0 0 8 <;> simp_all
-  simp only [hal8, ↓reduceIte] at hwr
-  rcases hv with rfl | ⟨pb, poff, rfl⟩
-  · have hrb := readBytes_writeBytes_same hblk hwr
-    have hblk' := writeBytes_blocks_eq hblk hwr
-    unfold Sem.readVal
-    simp only [hty, hblk', bind, Option.bind]
-    rw [isAligned_with_bytes blk0 _ 0 8 hal8]
-    simp only [guard_true]
-    rw [show (8 : Nat) = Mem.encodeNull.length from rfl, hrb]
-    dsimp [pure]
-    rw [decodePtr_encodeNull]
-  · have hrb := readBytes_writeBytes_same hblk hwr
-    have hblk' := writeBytes_blocks_eq hblk hwr
-    unfold Sem.readVal
-    simp only [hty, hblk', bind, Option.bind]
-    rw [isAligned_with_bytes blk0 _ 0 8 hal8]
-    simp only [guard_true]
-    rw [show (8 : Nat) = (Mem.encodePtr pb poff).length from rfl, hrb]
-    dsimp [pure]
-    rw [decodePtr_encodePtr]
 
 /-! ## 4. `zcalloc` -/
 

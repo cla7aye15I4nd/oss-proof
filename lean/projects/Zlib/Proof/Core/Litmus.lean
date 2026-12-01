@@ -18,6 +18,107 @@ namespace Zlib.Spec.Litmus
 
 open C99 Machine C99.Sem Zlib.Spec
 
+/-- A default compression header with no optional payload requires no length fields. -/
+theorem deflateHeaderWithoutPayload {tags : TypeEnv} {owned : BlockSet} {m : Mem} {h : Val}
+    (cell : TypedCell tags m h (.structTy "gz_header_s"))
+    (outside : DisjointFrom h owned)
+    (scalar : ∀ f ∈ ["text", "time", "os", "hcrc"], ∃ v, readField? tags m h "gz_header_s" f = some v)
+    (absent : ∀ f ∈ ["extra", "name", "comment"], readField? tags m h "gz_header_s" f = some .null) :
+    DeflateHeaderReady tags owned m h := by
+  have separate : DisjointFrom .null owned := fun _ he => by cases he
+  exact Or.inr ⟨cell, outside, scalar _ (by decide), scalar _ (by decide), scalar _ (by decide), scalar _ (by decide),
+    ⟨.null, 0, absent _ (by decide), fun hne => (hne rfl).elim, Or.inl rfl⟩,
+    ⟨.null, absent _ (by decide), Or.inl rfl, separate⟩,
+    ⟨.null, absent _ (by decide), Or.inl rfl, separate⟩⟩
+
+private theorem streamAllocationUnowned {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} {k : StreamKind} (alive : StreamAlive tags owned v m (.ptr b 0) k)
+    (off : Int64) : DisjointFrom (.ptr b off) owned := by
+  rcases alive with impossible | h
+  · cases impossible
+  · exact h.2.2.2
+
+/-- Two result pointers may designate the same integer immediately after an active stream. -/
+theorem deflatePendingSharedResult {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId}
+    (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .deflate)
+    (cell : TypedCell tags m (.ptr b 112) (.int .u32)) :
+    Zlib.Deflate.deflatePending_contract.pre tags owned v m [.ptr b 0, .ptr b 112, .ptr b 112] := by
+  have outside := streamAllocationUnowned alive 112
+  have sep : SeparatedSlices (Val.ptr b 112) 4 (.ptr b 0) 112 :=
+    Or.inr (Or.inr (Or.inr (by decide)))
+  have usz : sizeofTy tags (.int .u32) = 4 := by simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  have isz : sizeofTy tags (.int .i32) = 4 := by simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  have signedCell : TypedCell tags m (.ptr b 112) (.int .i32) := by
+    simpa [C99.Spec.TypedCell, usz, isz, alignofTy, alignofAux, IntKind.align, IntKind.bytes, IntKind.bits] using cell
+  refine ⟨alive, ⟨Or.inr cell, outside, ?_⟩, Or.inr signedCell, outside, ?_⟩
+  · simpa only [usz, layout] using sep
+  · simpa only [isz, layout] using sep
+
+/-- A caller querying only the dictionary length can store it immediately after its stream. -/
+theorem deflateGetDictionaryAdjacentLength {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .deflate)
+    (cell : TypedCell tags m (.ptr b 112) (.int .u32)) :
+    let c := Zlib.Deflate.deflateGetDictionary_contract
+    let args : List Val := [.ptr b 0, .null, .ptr b 112]
+    c.pre tags owned v m args ∧
+      ∀ written, c.modSet tags owned v m args written → args[0]?.bind PtrBlock = some written := by
+  have outside := streamAllocationUnowned alive 112
+  have size : sizeofTy tags (.int .u32) = 4 := by simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  constructor
+  · refine ⟨alive, Or.inl rfl, Or.inr cell, outside, ?_⟩
+    simpa only [size, layout] using
+      (show SeparatedSlices (Val.ptr b 112) 4 (.ptr b 0) 112 from Or.inr (Or.inr (Or.inr (by decide))))
+  · intro written touched
+    simpa [Zlib.Deflate.deflateGetDictionary_contract, writes, PtrBlock] using touched
+
+private theorem adjacentDictionaryWritable {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} {k : StreamKind} (isDeflate : Bool)
+    (layout : sizeofTy tags (.structTy "z_stream_s") = 112) (alive : StreamAlive tags owned v m (.ptr b 0) k)
+    (buffer : Writable m (.ptr b 116) 32768) : DictWritable tags owned m (.ptr b 0) (.ptr b 116) isDeflate := by
+  have capacity (n : Nat) : Writable m (.ptr b 116) (min n 32768) := by
+    obtain ⟨bid, off, blk, eq, live, perm, bounds⟩ := buffer
+    cases eq
+    refine ⟨b, 116, blk, rfl, live, perm, ?_⟩
+    simp [Mem.inBounds] at bounds ⊢
+    omega
+  refine Or.inr ⟨streamAllocationUnowned alive 116, ?_, capacity _⟩
+  rw [layout]
+  exact Or.inr (Or.inr (Or.inr (Or.inr (by decide))))
+
+/-- The dictionary bytes and their length can occupy separate fields in the deflate stream allocation. -/
+theorem deflateGetDictionaryAdjacentBuffers {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .deflate)
+    (cell : TypedCell tags m (.ptr b 112) (.int .u32)) (buffer : Writable m (.ptr b 116) 32768) :
+    Zlib.Deflate.deflateGetDictionary_contract.pre tags owned v m [.ptr b 0, .ptr b 116, .ptr b 112] := by
+  obtain ⟨_, _, lengthCell⟩ := (deflateGetDictionaryAdjacentLength layout alive cell).1
+  exact ⟨alive, adjacentDictionaryWritable true layout alive buffer, lengthCell⟩
+
+/-- An inflater can return its dictionary into the same caller layout as a deflater. -/
+theorem inflateGetDictionaryAdjacentBuffers {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .inflate)
+    (cell : TypedCell tags m (.ptr b 112) (.int .u32)) (buffer : Writable m (.ptr b 116) 32768) :
+    Zlib.Inflate.inflateGetDictionary_contract.pre tags owned v m [.ptr b 0, .ptr b 116, .ptr b 112] := by
+  refine ⟨alive, adjacentDictionaryWritable false layout alive buffer, Or.inr cell, streamAllocationUnowned alive 112, ?_⟩
+  have size : sizeofTy tags (.int .u32) = 4 := by simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  rw [size, layout]
+  exact Or.inr (Or.inr (Or.inr (by decide)))
+
+/-- The caller can register a complete writable gzip header immediately after its stream. -/
+theorem inflateGetHeaderAdjacent {tags : TypeEnv} {owned : BlockSet} {v : ClientView} {m : Mem} {b : BlockId}
+    (streamSize : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (headerSize : sizeofTy tags (.structTy "gz_header_s") = 80)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .inflate)
+    (cell : TypedCell tags m (.ptr b 112) (.structTy "gz_header_s")) :
+    Zlib.Inflate.inflateGetHeader_contract.pre tags owned v m [.ptr b 0, .ptr b 112] := by
+  refine ⟨alive, Or.inr ⟨cell, streamAllocationUnowned alive 112, ?_⟩⟩
+  rw [streamSize, headerSize]
+  exact Or.inr (Or.inr (Or.inr (by decide)))
+
 /-! ## 1. Black-Box `initLibz` & Trivial Callback Helpers -/
 
 private theorem lookup_append_some {α β : Type} [BEq α] {l1 l2 : List (α × β)} {k : α} {v : β}
@@ -468,7 +569,7 @@ theorem litmus_deflate_pipeline
     intro stV hstV hV hhV
     rw [hst_m2', Option.some.injEq] at hstV; subst hstV
     rw [hgz_m2', Option.some.injEq] at hhV; subst hhV
-    exact ⟨Or.inl rfl, Or.inl rfl⟩
+    exact Or.inr ⟨Or.inl rfl, Or.inl rfl⟩
   have hAwtDef : ∀ fl : BitVec 32, ArgsWellTyped prog Zlib.Deflate.deflate_contract.paramTys
       Zlib.Deflate.deflate_contract.variadic [strm, .int .i32 fl] := by
     intro fl; refine ⟨rfl, ?_, ?_⟩
@@ -550,7 +651,7 @@ theorem litmus_deflate_pipeline
     intro stV hstV hV hhV
     rw [hst_eq3, hst_m2', Option.some.injEq] at hstV; subst hstV
     rw [hgz3, Option.some.injEq] at hhV; subst hhV
-    exact ⟨Or.inl rfl, Or.inl rfl⟩
+    exact Or.inr ⟨Or.inl rfl, Or.inl rfl⟩
   obtain ⟨hDisjStrm3, hStrmSome3⟩ := disjoint_errno_str_of_typedCell hInvObs hInv3 htc3 hne_err.1
   have hDisjDef2 : ∀ a ∈ [strm, Val.int .i32 4], DisjointFrom a (fun b => b = os3.errnoBlk ∨ os3.strerrorBlk = some b) := by
     intro a ha; simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
@@ -839,7 +940,7 @@ theorem litmus_inflate_pipeline
     intro stV hstV hV hhV
     rw [hst_m2', Option.some.injEq] at hstV; subst hstV
     rw [hhd_m2', Option.some.injEq] at hhV; subst hhV
-    refine ⟨Or.inl ?_, Or.inl rfl⟩
+    refine ⟨Or.inr (Or.inl ?_), Or.inl rfl⟩
     intro avo havo; rw [havOut2', Option.some.injEq] at havo; subst havo; exact hout_wr.1
   have hAwtInf : ∀ fl : BitVec 32, ArgsWellTyped prog Zlib.Inflate.inflate_contract.paramTys
       Zlib.Inflate.inflate_contract.variadic [strm, .int .i32 fl] := by
@@ -924,8 +1025,11 @@ theorem litmus_inflate_pipeline
     intro stV hstV hV hhV
     rw [hst_eq3, hst_m2', Option.some.injEq] at hstV; subst hstV
     rw [hhd3, Option.some.injEq] at hhV; subst hhV
-    refine ⟨?_, Or.inl rfl⟩
-    rcases hws_or3 with hav_pos | hws0 | hrd0
+    refine ⟨Or.inr ?_, Or.inl rfl⟩
+    have hlen : avOut0 > 0 := by
+      rw [havOut2', Option.some.injEq] at havOut0
+      simpa [← havOut0] using hout_wr.1
+    rcases hws_or3 (Or.inl hlen) with hav_pos | hws0 | hrd0
     · exact Or.inl (fun avo havo => by rw [havOut3, Option.some.injEq] at havo; subst havo; exact hav_pos)
     · exact Or.inr (Or.inl (fun ws hws => by rw [hws0, Option.some.injEq] at hws; exact hws.symm))
     · exact Or.inr (Or.inr (fun no hno => by rw [hnOut3, Option.some.injEq] at hno; subst hno; exact hrd0))
@@ -1025,5 +1129,40 @@ theorem litmus_inflate_pipeline
       (by simp [Zlib.Inflate.inflateEnd_contract, writes, PtrBlock, strm]; exact hdistinct.2.2.1)
       hne_err.2.2.2.2
   exact ⟨hin_m5, hsec_m5, owned5, hNHL4, hEmpty5 hv5_empty⟩
+
+/-- Once header emission reaches BUSY or FINISH, `deflate` needs no live header or payload. -/
+theorem deflate_pre_after_header {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {strm st : Val} {flush : BitVec 32} {status : Nat}
+    (ready : StreamReady tags owned v m strm .deflate)
+    (hstate : readField? tags m strm "z_stream_s" "state" = some st)
+    (hstatus : readNatField? tags m st "internal_state" "status" = some status)
+    (phase : status = 113 ∨ status = 666) :
+    Zlib.Deflate.deflate_contract.pre tags owned v m [strm, .int .i32 flush] := by
+  dsimp [Zlib.Deflate.deflate_contract]
+  refine ⟨ready, Or.inr ?_⟩
+  intro st' hst hd hhd
+  rw [hstate] at hst
+  injection hst with e; subst e
+  rcases phase with hb | hf
+  · exact Or.inl (Or.inl (fun n hn => by rw [hstatus] at hn; injection hn with e; omega))
+  · exact Or.inl (Or.inr (fun n hn => by rw [hstatus] at hn; injection hn with e; omega))
+
+/-- The same post-emission precondition applies to `deflateParams`. -/
+theorem deflateParams_pre_after_header {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {strm st : Val} {level strategy : BitVec 32} {status : Nat}
+    (ready : StreamReady tags owned v m strm .deflate)
+    (hstate : readField? tags m strm "z_stream_s" "state" = some st)
+    (hstatus : readNatField? tags m st "internal_state" "status" = some status)
+    (phase : status = 113 ∨ status = 666) :
+    Zlib.Deflate.deflateParams_contract.pre tags owned v m
+      [strm, .int .i32 level, .int .i32 strategy] := by
+  dsimp [Zlib.Deflate.deflateParams_contract]
+  refine ⟨ready, Or.inr ?_⟩
+  intro st' hst hd hhd
+  rw [hstate] at hst
+  injection hst with e; subst e
+  rcases phase with hb | hf
+  · exact Or.inl (Or.inl (fun n hn => by rw [hstatus] at hn; injection hn with e; omega))
+  · exact Or.inl (Or.inr (fun n hn => by rw [hstatus] at hn; injection hn with e; omega))
 
 end Zlib.Spec.Litmus

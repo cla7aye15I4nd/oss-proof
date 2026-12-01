@@ -18,6 +18,8 @@ theorem dmg_strlen_some {m : Mem} {b : BlockId} {o : Int64} {n : Nat} (h : m.str
 
 theorem dmg_hdr_tr {prog : Prog} {mA mB : Mem} {sb : BlockId} {soff : Int64} {dw : DeflateWitness}
     (hA : dmHdr prog mA sb soff dw)
+    (hsource : ∃ status, readIntField? prog.tags mA (.ptr dw.stBid 0) "internal_state" "status" = some status ∧
+      status ≠ 113 ∧ status ≠ 666)
     (hgz : readField? prog.tags mB (.ptr dw.stBid 0) "internal_state" "gzhead" =
       readField? prog.tags mA (.ptr dw.stBid 0) "internal_state" "gzhead")
     (hno : readField? prog.tags mB (.ptr sb soff) "z_stream_s" "next_out" =
@@ -39,10 +41,13 @@ theorem dmg_hdr_tr {prog : Prog} {mA mB : Mem} {sb : BlockId} {soff : Int64} {dw
           readField? prog.tags mA (.ptr hb ho) "gz_header_s" "comment" = some cp →
           cp = .ptr cb coff → mA.strlenAt cb coff = some clen → gzidx ≤ clen)) :
     dmHdr prog mB sb soff dw := by
-  obtain ⟨owned, hd, nO, aO, hown, hgzA, hready, hnoA, haoA, hcase⟩ := hA
+  obtain ⟨owned, hd, nO, aO, hown, hgzA, hnoA, haoA, hphase⟩ := hA
+  obtain ⟨status, hs, hnBusy, hnFinish⟩ := hsource
+  obtain ⟨hready, hcase⟩ := hphase status hs hnBusy hnFinish
   rcases hready with rfl | ⟨htc, hdj, ⟨tv, htv⟩, ⟨tmv, htm⟩, ⟨osv, hosv⟩, ⟨hcv, hhc⟩, ⟨ep, elen, hep, hel, hepr⟩,
     ⟨np, hnp, hnpc, hnpd⟩, ⟨cp, hcp, hcpc, hcpd⟩⟩
-  · exact ⟨owned, .null, nO, aO, hown, hgz.trans hgzA, Or.inl rfl, hno.trans hnoA, hao.trans haoA, Or.inl rfl⟩
+  · exact ⟨owned, .null, nO, aO, hown, hgz.trans hgzA, hno.trans hnoA, hao.trans haoA,
+      fun _ _ _ _ => ⟨Or.inl rfl, Or.inl rfl⟩⟩
   rcases hcase with h0 | ⟨hdS, hdO, hbnd⟩
   · subst h0; rcases htc with ⟨_, _, _, hp, _⟩; cases hp
   obtain ⟨hb, ho, rfl⟩ : ∃ hb ho, hd = .ptr hb ho := by
@@ -62,11 +67,13 @@ theorem dmg_hdr_tr {prog : Prog} {mA mB : Mem} {sb : BlockId} {soff : Int64} {dw
     · exact Or.inl h0
     · refine Or.inr ⟨b, o, len, rfl, strlenAt_congr_block (hblk owned b hown (hpd b rfl) ?_ (dmg_strlen_some hl)) hl⟩
       exact fun e => hps b rfl (by rw [e]; rfl)
-  refine ⟨owned, .ptr hb ho, nO, aO, hown, hgz.trans hgzA, Or.inr ⟨?_, hdj, ⟨tv, (rF _).trans htv⟩,
+  refine ⟨owned, .ptr hb ho, nO, aO, hown, hgz.trans hgzA, hno.trans hnoA, hao.trans haoA, ?_⟩
+  intro _ _ _ _
+  refine ⟨Or.inr ⟨?_, hdj, ⟨tv, (rF _).trans htv⟩,
     ⟨tmv, (rF _).trans htm⟩, ⟨osv, (rF _).trans hosv⟩, ⟨hcv, (rF _).trans hhc⟩,
-    ⟨ep, elen, (rF _).trans hep, (rN _).trans hel, ?_⟩, ⟨np, (rF _).trans hnp,
+    ⟨ep, elen, (rF _).trans hep, fun hne => (rN _).trans (hel hne), ?_⟩, ⟨np, (rF _).trans hnp,
       hcs np hnpc hnpd (hdS.2.2.1 np hnp), hnpd⟩,
-    ⟨cp, (rF _).trans hcp, hcs cp hcpc hcpd (hdS.2.2.2 cp hcp), hcpd⟩⟩, hno.trans hnoA, hao.trans haoA,
+    ⟨cp, (rF _).trans hcp, hcs cp hcpc hcpd (hdS.2.2.2 cp hcp), hcpd⟩⟩,
     Or.inr ⟨?_, ?_, fun status gzidx h1 h2 => ?_⟩⟩
   · rcases htc with ⟨b, o, blk, hp, hb', h1', h2', h3'⟩; cases hp; exact ⟨_, _, blk, rfl, hHB.trans hb', h1', h2', h3'⟩
   · rcases hepr with h0 | ⟨hr, hd'⟩

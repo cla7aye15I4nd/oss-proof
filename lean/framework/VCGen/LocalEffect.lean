@@ -159,6 +159,20 @@ def LocalEffect (m m' : Mem) (os os' : OSState)
     ((blk.kind = .global ∧ blk.perm = .ro) ∨
      (alloced b ∧ blk.kind = .heap ∧ blk.perm = .rw)))
 
+/-- For an existing block that is neither freed nor wholly mutable, a local effect
+preserves its metadata and every byte outside the union of its mutation ranges. -/
+theorem LocalEffect.rangeFrame {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    (h : LocalEffect m m' os os' mr mb alloced freed) {b : BlockId} {blk : Block}
+    (hb : m.blocks b = some blk) (hnm : ¬ mb b) (hnf : ¬ freed b) :
+    ∃ blk', m'.blocks b = some blk' ∧ BlockMetaEq blk blk' ∧
+      ∀ i, ¬ InMutRanges mr b i → blk'.bytes i = blk.bytes i := by
+  by_cases ht : TouchesBlock mr b
+  · obtain ⟨blk', hb', hm, hbytes⟩ := h.2.2.2.1 b blk hb (Or.inl ht) hnf
+    exact ⟨blk', hb', hm, hbytes hnm⟩
+  · have heq := h.2.2.1 b (by simp [hb]) ht hnm hnf
+    exact ⟨blk, heq.trans hb, BlockMetaEq.refl blk, fun _ _ => rfl⟩
+
 theorem LocalEffect.to_osLocalEffect {m m' : Mem} {os os' : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
     (h : LocalEffect m m' os os' mr mb alloced freed) :

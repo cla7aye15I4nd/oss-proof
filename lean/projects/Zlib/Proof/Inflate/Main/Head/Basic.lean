@@ -207,7 +207,7 @@ theorem head_wrap0_brk {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVa
   refine ⟨?_, IfLoopInvL.mk' hc' hinv' ⟨?_, ?_⟩ (he.msg.congr_ne_st hblk) rfl
     (fun _ => he.ret0) he.headC (he.headOk.congr (fun b hb _ => hblk b (ctx.headBlk_ne_st hb))
       (hd_tot_ne_st he.headOk.2 hblk))
-    (by dsimp only; decide) (fun h => absurd h (by dsimp only; decide))
+    (fun h => absurd h (by dsimp only; decide))
     ⟨⟨fun _ => by dsimp only; decide, (HdOutFr.of_ne_st hc hblk).ou he.ou rfl,
       (HdOutFr.of_ne_st hc hblk).mc he.mc, he.headC⟩, he.ws, hd_tot_ne_st he.headOk.2 hblk⟩⟩
   · rw [hmeas, hmeas']
