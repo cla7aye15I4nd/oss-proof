@@ -957,7 +957,7 @@ c_fn int ZEXPORT inflateSetDictionary(z_streamp strm, const Bytef *dictionary, u
 
 c_fn int ZEXPORT inflateGetHeader(z_streamp strm, gz_headerp head)
   requires stream_alive(strm, STREAM_INFLATE);
-  requires strm == NULL || (valid(head) && disjoint_owned(head) && separated(head, strm));
+  requires strm == NULL || (valid(head) && disjoint_owned(head) && separated_cells(head, strm));
   modifies head;
   ensures  view' == view;
 {

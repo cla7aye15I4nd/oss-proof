@@ -92,6 +92,17 @@ theorem deflateGetDictionaryAdjacentBuffers {tags : TypeEnv} {owned : BlockSet} 
   rw [layout]
   exact Or.inr (Or.inr (Or.inr (Or.inr (by decide))))
 
+/-- The caller can register a complete writable gzip header immediately after its stream. -/
+theorem inflateGetHeaderAdjacent {tags : TypeEnv} {owned : BlockSet} {v : ClientView} {m : Mem} {b : BlockId}
+    (streamSize : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (headerSize : sizeofTy tags (.structTy "gz_header_s") = 80)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .inflate)
+    (cell : TypedCell tags m (.ptr b 112) (.structTy "gz_header_s")) :
+    Zlib.Inflate.inflateGetHeader_contract.pre tags owned v m [.ptr b 0, .ptr b 112] := by
+  refine ⟨alive, Or.inr ⟨cell, streamAllocationUnowned alive 112, ?_⟩⟩
+  rw [streamSize, headerSize]
+  exact Or.inr (Or.inr (Or.inr (by decide)))
+
 /-! ## 1. Black-Box `initLibz` & Trivial Callback Helpers -/
 
 private theorem lookup_append_some {α β : Type} [BEq α] {l1 l2 : List (α × β)} {k : α} {v : β}

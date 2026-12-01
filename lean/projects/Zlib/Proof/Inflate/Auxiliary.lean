@@ -1497,13 +1497,15 @@ theorem codeTableValid_transfer {tags : TypeEnv} {m1 m2 : Mem}
         rw [h2j, h1j]
         exact hbytes (4 * i + 2 + j) (by omega)) hva
 
-theorem InflateStateInv.preserve_low_state_only
+theorem InflateStateInv.preserve_low_state_fields
     {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : BlockId} {soff : Int64}
     {iw iw' : InflateWitness}
     (hiw : InflateStateInv tags gEnv m (.ptr sb soff) iw)
     (hst_eq : iw'.stBid = iw.stBid)
     (hdisj' : ∀ wb, iw'.win? = some wb → wb ≠ iw'.stBid)
-    (hsb_eq : m'.blocks sb = m.blocks sb)
+    (hsb_fields : ∀ fld ∈ ["state", "zalloc", "zfree", "opaque"],
+      readField? tags m' (.ptr sb soff) "z_stream_s" fld =
+        readField? tags m (.ptr sb soff) "z_stream_s" fld)
     (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro → m'.blocks b = m.blocks b)
     (hbytes_hi : ∀ stblk stblk', m.blocks iw.stBid = some stblk → m'.blocks iw.stBid = some stblk' →
       BlockMetaEq stblk stblk' ∧ ∀ i, 168 ≤ i → i < stblk.size → stblk'.bytes i = stblk.bytes i)
@@ -1575,10 +1577,10 @@ theorem InflateStateInv.preserve_low_state_only
   rcases hrest with ⟨_, _, le, off, ex, lb, db, nc, nl, nd, hv, sn, bk, was,
     _, _, _, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, hsn1, r11, hbk1, hbk2, r12⟩
   refine ⟨hst_eq ▸ hst_hrw', hdisj',
-    (readField?_congr_block tags hsb_eq).trans (hst_eq ▸ hs_st),
-    (readField?_congr_block tags hsb_eq).trans hs_za,
-    (readField?_congr_block tags hsb_eq).trans hs_zf,
-    by simpa [readField?_congr_block tags hsb_eq] using hs_op,
+    (hsb_fields "state" (by simp)).trans (hst_eq ▸ hs_st),
+    (hsb_fields "zalloc" (by simp)).trans hs_za,
+    (hsb_fields "zfree" (by simp)).trans hs_zf,
+    by simpa [hsb_fields "opaque" (by simp)] using hs_op,
     hst_eq ▸ (hlow_unch "strm" (by decide)).trans hstrm,
     ⟨mode', hst_eq ▸ hmode_rf', hmlo', hmhi', fun h16 => hst_eq ▸ ((hui "last" (by decide)).trans
       (hhlz ((hmode_same (Or.inl h16)).symm.trans (by rw [← h16]; exact hmode_rf'))))⟩,
@@ -1718,6 +1720,62 @@ theorem InflateStateInv.preserve_low_state_only
         hst_eq ▸ (hui "back" (by decide)).trans hback,
         blb, bdb, ⟨lcnt, hctl', hst_eq ▸ hcl_le⟩, ⟨dcnt, hctd', by rw [hst_eq]; exact hdlay⟩, m1, m2, m3, m4⟩
 
+theorem InflateStateInv.preserve_low_state_only
+    {tags : TypeEnv} {gEnv : Env} {m m' : Mem} {sb : BlockId} {soff : Int64}
+    {iw iw' : InflateWitness}
+    (hiw : InflateStateInv tags gEnv m (.ptr sb soff) iw)
+    (hst_eq : iw'.stBid = iw.stBid)
+    (hdisj' : ∀ wb, iw'.win? = some wb → wb ≠ iw'.stBid)
+    (hsb_eq : m'.blocks sb = m.blocks sb)
+    (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro → m'.blocks b = m.blocks b)
+    (hbytes_hi : ∀ stblk stblk', m.blocks iw.stBid = some stblk → m'.blocks iw.stBid = some stblk' →
+      BlockMetaEq stblk stblk' ∧ ∀ i, 168 ≤ i → i < stblk.size → stblk'.bytes i = stblk.bytes i)
+    (hst_some' : ∃ stblk', m'.blocks iw.stBid = some stblk')
+    (hmode_ok : ∃ mode', readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "mode" = some mode' ∧
+      16180 ≤ mode' ∧ mode' ≤ 16211 ∧
+      (mode' = 16180 ∨ mode' = 16197 ∨ mode' = 16198 ∨ (16199 ≤ mode' ∧ mode' ≤ 16205) →
+        readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "mode" =
+          readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "mode"))
+    (hlow_unch : ∀ fld, fld ∈ (["strm", "last", "wrap", "reqwrap", "flags", "dmax", "check", "total",
+      "reqbits", "wbits", "length", "offset", "extra", "lenbits", "distbits", "ncode", "nlen", "ndist",
+      "have", "sane", "back", "was", "next", "lencode", "distcode"] : List String) →
+      readField? tags m' (.ptr iw.stBid 0) "inflate_state" fld =
+        readField? tags m (.ptr iw.stBid 0) "inflate_state" fld)
+    (hhd' : ∃ hd, readField? tags m' (.ptr iw.stBid 0) "inflate_state" "head" = some hd ∧
+      (hd = .null ∨ ∃ hb hoff, hd = .ptr hb hoff))
+    (hhavedict' : ∃ hd, readIntField? tags m' (.ptr iw.stBid 0) "inflate_state" "havedict" = some hd)
+    (hhold_bits' : ∃ hold bits,
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "hold" = some hold ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "bits" = some bits ∧ bits ≤ 39)
+    (hwin_clause' : ∃ reqbits wbits wsize whave wnext wrap reqwrap mode,
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "reqbits" = some reqbits ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "wbits" = some wbits ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "wsize" = some wsize ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "whave" = some whave ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "wnext" = some wnext ∧
+      readIntField? tags m' (.ptr iw.stBid 0) "inflate_state" "wrap" = some wrap ∧
+      readIntField? tags m' (.ptr iw.stBid 0) "inflate_state" "reqwrap" = some reqwrap ∧
+      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "mode" = some mode ∧
+      (reqbits = 0 ∨ (8 ≤ reqbits ∧ reqbits ≤ 15)) ∧
+      (wbits = 0 ∨ (8 ≤ wbits ∧ wbits ≤ 15)) ∧
+      (reqwrap = 0 → 8 ≤ reqbits) ∧
+      (wrap = 0 → 8 ≤ wbits) ∧
+      (16181 ≤ mode ∧ mode ≤ 16208 → 8 ≤ wbits) ∧
+      match iw'.win? with
+      | none => readField? tags m' (.ptr iw.stBid 0) "inflate_state" "window" = some .null ∧
+          wsize = 0 ∧ whave = 0 ∧ wnext = 0
+      | some wb => 8 ≤ wbits ∧ wbits ≤ 15 ∧
+          readField? tags m' (.ptr iw.stBid 0) "inflate_state" "window" = some (.ptr wb 0) ∧
+          ∃ wblk, m'.blocks wb = some wblk ∧ wblk.kind = .heap ∧ wblk.perm = .rw ∧
+            2 ^ wbits ≤ wblk.size ∧ 1 ≤ wblk.align ∧
+            ((wsize = 0 ∧ whave = 0 ∧ wnext = 0) ∨
+             (wsize = 2 ^ wbits ∧ whave ≤ wsize ∧ wnext < wsize ∧
+               (whave < wsize → wnext = whave) ∧
+               ∀ j < whave, ∃ u : UInt8, wblk.bytes j = .byte u))) :
+    InflateStateInv tags gEnv m' (.ptr sb soff) iw' := by
+  exact InflateStateInv.preserve_low_state_fields hiw hst_eq hdisj'
+    (fun _ _ => readField?_congr_block tags hsb_eq) hroG hbytes_hi hst_some'
+    hmode_ok hlow_unch hhd' hhavedict' hhold_bits' hwin_clause'
 
 local macro "vc_decl_state" : tactic => `(tactic| (
   rw [vcStmt_eq_vcStmtGen, vcStmtGen_block_cons_mk, vcStmtListGen_cons_mk]
