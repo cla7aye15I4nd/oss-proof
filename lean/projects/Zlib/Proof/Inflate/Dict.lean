@@ -59,7 +59,7 @@ def InflateSetDictPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
        sb ∉ iw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 iw.ownedList ∧
        (dictPtr = .null ∨
         (Readable m dictPtr dlen.toNat ∧
-         DisjointFrom dictPtr (fun b => b ∈ iw.ownedList ∨ b = sb))))
+         DisjointFrom dictPtr (fun b => b ∈ iw.ownedList))))
 
 def InflateSetDictPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -459,8 +459,7 @@ theorem inflateSetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
               ⟨wbits0, (readNatField?_congr_block prog.tags (hro1.2.1 iw.stBid (lt_nextBlock_of_some hstb0))).trans hwbits0_f, hwbits_ge8⟩,
               hsb_not_own, hfresh, db, eoff, rfl, by omega,
               by rw [hsub_back]; exact ⟨db, doff, dblk, rfl, hm1_db, hdin, hdconcr⟩,
-              Or.inr (fun hm => hdisj_d db rfl (Or.inl hm)),
-              Or.inr (fun heq => hdisj_d db rfl (Or.inr heq))⟩, ?_⟩
+              Or.inr (hdisj_d db rfl)⟩, ?_⟩
             intro rv_u m2 os2 hpo_u
             try rw [fupw.post_eq] at hpo_u
             rcases hpo_u with ⟨⟨hos2, hlib2, _, _, _, _, _, iw_u, ru, hargs_u, hsp_u, hiw_u, rfl, _, hres_u⟩,
@@ -809,13 +808,10 @@ theorem inflateSetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         | deflate _ | inflateBack _ => cases hk
         | inflate iw =>
           refine Or.inr ⟨sb, 0, iw, rfl, hsw_inv, fun hm => hnot_sb (hsw_own sb hm), hfr, ?_⟩
-          rcases hdict_or with hbad | rfl | ⟨hrd, hdisj_o, hpd⟩
+          rcases hdict_or with hbad | rfl | ⟨hrd, hdisj_o⟩
           · cases hbad
           · exact Or.inl rfl
-          · right; refine ⟨hrd, fun b hpb_d hm => ?_⟩
-            rcases hm with hown_b | rfl
-            · exact hdisj_o b hpb_d (hsw_own b hown_b)
-            · exact hpd b hpb_d rfl)
+          · exact Or.inr ⟨hrd, fun b hp hb => hdisj_o b hp (hsw_own b hb)⟩)
     (fun v owned m os args ret m' os' hInv hcp hawt hpo => ?_)
   obtain ⟨strm, dict, dlen, rfl, _, _, ⟨dBv, rfl⟩⟩ := argsWellTyped_3 hawt
   rcases hpo with ⟨rfl, _, strm1, dict1, d1, r, hargs1, rfl, hpost_or⟩

@@ -8155,7 +8155,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           ∃ eb eoff, endPtr = .ptr eb eoff ∧
             copy.toNat ≤ eoff.toInt ∧
             Readable m (.ptr eb (Int64.ofInt (eoff.toInt - copy.toNat))) copy.toNat ∧
-            (copy.toNat = 0 ∨ eb ∉ iw.ownedList) ∧ (copy.toNat = 0 ∨ eb ≠ sb))
+            (copy.toNat = 0 ∨ eb ∉ iw.ownedList))
       (fun m os args ret m' os' =>
         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         ∃ strmPtr sb soff endPtr copy iw r,

@@ -924,7 +924,7 @@ c_fn int ZEXPORT inflateGetDictionary(z_streamp strm, Bytef *dictionary, uInt *d
 c_fn int ZEXPORT inflateSetDictionary(z_streamp strm, const Bytef *dictionary, uInt dictLength)
   requires stream_alive(strm, STREAM_INFLATE);
   requires strm == NULL || dictionary == NULL ||
-    (readable(dictionary, dictLength) && disjoint_owned(dictionary) && separated(dictionary, strm));
+    (readable(dictionary, dictLength) && disjoint_owned(dictionary));
   modifies strm;
   ensures  view' == view;
 {
