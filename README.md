@@ -7,7 +7,7 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | Library | Status |
 | --- | --- |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
-| [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** Both translation units in the x86-64 Linux static archive (`-Druntime=no`) translated. The two lookup-unit entry points have a safety and termination proof |
+| [libpsl](lean/projects/Libpsl.lean) | **partially proved.** Both translation units (62 library function bodies) in the x86-64 Linux static archive (`-Druntime=no`) are translated and byte-identical under pinned Clang 18 and CompCert. `Libpsl.Proof.LookupFile` proves safety and termination for the two lookup-unit public entry points; the rest of the library is unproved |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).

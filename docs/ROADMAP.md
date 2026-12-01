@@ -43,9 +43,9 @@ zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_
 | 1 | **A table per upstream** (URL, commit, patch, covered files), tool pins apart. | libpsl as the second upstream | done |
 | 2 | **Build configurations.** One library may be built under several sets of macro definitions or for several targets. Each changes the preprocessed source, so each is its own translation and proof: a file's identity is (configuration, path), with code under `Code/@<configuration>/`. Flag sets that change only code generation (`-O2`, `-Os`, …) are not configurations: the source being verified is the same. | needs a library built two ways | not started |
 | 3 | **Every part builds and checks alone**: one tool per project, `make … P=<Name>`, one CI job per project, skipped when its content already passed. | all three projects | done |
-| 4 | **A second proof engine.** `SepLogic` provides the step-indexed safety judgment, partial heaps, function contracts, Hoare rules and symbolic execution tactics. | the example, then libpsl | safety engine builds and replays; library proof pending |
+| 4 | **A second proof engine.** `SepLogic` provides the step-indexed safety judgment, partial heaps, function contracts, Hoare rules and symbolic execution tactics. | the example, then libpsl | safety engine builds and replays; libpsl lookup-unit proof is partial |
 | 5 | **Engine-neutral function results**, so a function proved with one engine can call one proved with another: the call glue of `VCGen.Call` moves to `C99.Proof`, and every engine exports to and imports from `WPTerm`. | libpsl: some functions on each engine | not started |
-| 6 | **Fixes for strict C17 in a library's patch.** libpsl's file forms pointers past its buffer before checking them; the strict statement cannot be proved until a one-line fix per site is in the project's patch. | libpsl | patch written, in review with the proof |
+| 6 | **Fixes for strict C17 in a library's patch.** libpsl's file forms pointers past its buffer before checking them; the strict statement requires a one-line fix per site in the project's patch. | libpsl | patch applied; strict-pointer lookup proof replays |
 | 7 | **Proof status on functions**: a registry of which function is proved by which theorem, internal functions included, outside the engines. | libpsl (2 public, 8 internal) | not started |
 | 8 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component": the statement template for any library, and what lets one library's theorem be used by the next. | the example, with a small object that has state across calls | not started |
 | 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs; when an upstream moves it says which function bodies changed. | regenerate libpsl's file and compare with the hand translation | not started |
@@ -66,7 +66,7 @@ A library is proved file by file. A file is done when it is translated, its obje
 | curl | URL transfers: the tool and libcurl | not started | `lib/curlx/nonblock.c` (one function, `fcntl`) | nothing new expected |
 | krb5 | GSSAPI, Kerberos | not started | `src/util/et/et_name.c` | to be checked |
 | libidn2 | internationalised domain names | not started | `lib/free.c`, then `lib/bidi.c` | `bidi.c`: `_Bool` (feature 11) |
-| libpsl | public suffix list | 1 file translated, proof in progress | `src/lookup_string_in_fixed_set.c` | a strict-C17 fix (feature 6) |
+| libpsl | public suffix list | 2 translation units (62 function bodies) translated and byte-identical under pinned Clang 18 and CompCert; lookup-unit proof partial | `src/lookup_string_in_fixed_set.c` | no new framework feature for the current lookup proof |
 | libssh2 | SCP, SFTP | not started | `src/version.c` | to be checked |
 | nghttp2 | HTTP/2 | not started | `lib/nghttp2_version.c` | to be checked |
 | nghttp3 | HTTP/3 | not started | `lib/nghttp3_version.c` | to be checked |

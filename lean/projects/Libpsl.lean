@@ -15,8 +15,8 @@ namespace Libpsl
 /-- Translation unit covered by the lookup statement. -/
 def lookupFiles : List C99.TU := [Libpsl.Lookup.lookupTU]
 
-/-- Both translation units compiled into the static library. -/
-def allFiles : List C99.TU := lookupFiles ++ [Libpsl.Psl.pslTU]
+/-- The external declarations and both translation units of the static library. -/
+def allFiles : List C99.TU := [Libpsl.Psl.libcABI] ++ lookupFiles ++ [Libpsl.Psl.pslTU]
 
 /-- All public contracts written on `c_fn` declarations. -/
 def allContracts : List (C99.FnContract Unit) := Libpsl.Lookup.lookupTUContracts

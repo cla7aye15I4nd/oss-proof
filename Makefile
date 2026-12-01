@@ -21,7 +21,7 @@ framework:
 # A project: its code, its statement, its tool and, if it has one, its whole proof.
 build: $(addprefix build-,$(P))
 build-%: framework
-	$(LAKE) build --wfail $* $*.Safety $(if $(wildcard lean/projects/$*/Proof.lean),$*.Proof) $(call tool,$*)
+	$(LAKE) build --wfail $* $*.Safety $(if $(call proved,$*),$*.Proof) $(call tool,$*)
 
 # The proof gates of a proved project: the trusted-base audit (layering, line budgets, no
 # `sorry`, only the standard axioms, the theorem states the goal) and a replay of its whole
@@ -43,7 +43,7 @@ external-%: build-%
 
 # The C fidelity gate: the C printed from a project's Lean sources compiles to objects
 # byte-identical to its upstream's. Needs the project's tool, not
-# its proof. MODE=pinned (pinned Linux Clang) or MODE=compcert applies to zlib.
+# its proof. MODE=pinned (pinned Linux Clang) or MODE=compcert selects the compiler.
 binary-equal: $(addprefix binary-,$(P))
 binary-%:
-	scripts/verify.sh binary --project $(call tool,$*) $(if $(filter Zlib,$*),$(if $(MODE),--$(MODE)))
+	scripts/verify.sh binary --project $(call tool,$*) $(if $(MODE),--$(MODE))

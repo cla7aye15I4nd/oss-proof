@@ -55,15 +55,30 @@ One checked `example` per contract is in [`lean/projects/Zlib/Proof/Libz/`](../l
 
 ## libpsl external contracts
 
-The `-Druntime=no` x86-64 Linux static archive has 22 public entries. The byte-equality gate
-checks its exported functions against the installed header and its unresolved symbols against
-the 20 glibc functions below. The whole-library safety proof is pending.
+The pinned `-Druntime=no` x86-64 Linux static archive contains 62 translated library function
+bodies and exposes 22 public functions. The currently proved unit is
+[`Libpsl.Proof.LookupFile`](../lean/projects/Libpsl/Proof/LookupFile.lean): it establishes the
+lookup unit's two public entry points (`LookupStringInFixedSet` and `GetUtfMode`) under its stated
+contracts. This is a partial proof; it does not establish safety for the other translated bodies
+or the whole archive.
+
+The fidelity gate compiles the same emitted Lean C units and ABI `_Static_assert`s with pinned
+Clang 18 and CompCert, and compares the resulting archive bytes against the pinned patched
+upstream build. The symbol boundary differs slightly between compilers: Clang's glibc headers
+inline `atoi` through `strtol`, while CompCert retains the `atoi` call. The two CompCert-visible
+lookup-unit internal functions are also represented in its archive symbol view. `stat64` and
+`fopen64` are the platform aliases used by this x86-64 glibc build. The external contract below
+therefore treats `atoi`/`strtol` as the same decimal conversion boundary, with glibc's defined
+wrapping behavior on overflow as an assumption of the validated platform.
+
+The installed header and the archive's external symbol set are checked against the public API and
+the 20 modeled glibc/POSIX imports below. The whole-library safety proof is pending.
 
 | Functions | Assumptions at the C boundary |
 | --- | --- |
 | `malloc`, `calloc`, `realloc`, `free` | Successful allocations provide fresh writable storage. `calloc` checks the product and zeroes its result. For a positive size, failed `realloc` preserves the old allocation and successful resizing preserves the common prefix. The glibc zero-size case on a live allocation releases it. `free` accepts null or a live allocation owned by the caller. |
 | `memchr`, `memcpy`, `strchr`, `strcmp`, `strcpy`, `strlen`, `strncmp`, `strstr` | Reads respect the byte bound or the terminating nul as applicable. Search results point into the original input or are null. Copies require sufficient writable destination storage and the overlap conditions of the corresponding function. |
-| `strtol` | Converts a terminated string according to the supplied base. The configured inline `atoi` passes base ten and a null end pointer. |
+| `atoi` / `strtol` | Converts a terminated string as decimal. Clang's glibc headers implement the configured inline `atoi` via `strtol` with base ten and a null end pointer; CompCert leaves an `atoi` import. The external contract assumes the configured glibc conversion returns an integer even when the decimal value is outside the range of `int`. The memory-safety claim does not depend on which integer it returns. |
 | `qsort` | Permutes the specified array within its allocated extent and calls the translated comparator on valid elements. |
 | `fopen64`, `fclose`, `feof`, `fgets`, `fread` | Model valid stream lifetimes, open failures, EOF, short reads and errors. Writes stay within the supplied destination and obey the returned length or the successful line termination guarantee. |
 | `stat64` | Reads a terminated pathname and writes the x86-64 glibc status structure on success. The caller uses its modification time only after success. |
