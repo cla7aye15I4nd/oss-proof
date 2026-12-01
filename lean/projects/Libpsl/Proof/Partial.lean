@@ -33,7 +33,7 @@ import Libpsl.Proof.StepperBody
 import Libpsl.Proof.Loader.NullPath
 import Libpsl.Proof.Loader.Slots
 import Libpsl.Proof.Loader.DuplicateArm
-import Libpsl.Proof.Loader.BackEdge
+import Libpsl.Proof.Loader.PublishedVector
 import Libpsl.Proof.Loader.Dafsa
 
 /-! Kernel replay root for the checked parts of the configured libpsl archive. -/

@@ -20,7 +20,7 @@ abbrev walkEOL : CExpr := .unary .logNot eolCall
 strictly before its end, and both tests preserve the caller's memory. -/
 theorem walk_guard {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) (keyFirst : Bool)
     {m : Mem} {os : OSState} {p o j : Nat} {mb : Val} (hst : V.State bt m p o j mb)
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
@@ -71,7 +71,7 @@ theorem walk_guard {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts 
 /-- A successful match permits the next graph read and cursor advance. -/
 theorem match_guard {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) (last : Bool)
     {m : Mem} {os : OSState} {p o j : Nat} {mb : Val} (hst : V.State bt m p o j mb) (hj : j < V.KL)
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}

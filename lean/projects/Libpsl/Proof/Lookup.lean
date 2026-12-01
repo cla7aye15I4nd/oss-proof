@@ -22,8 +22,8 @@ def lkCallPost (tags : TypeEnv) (m : Mem) (os : OSState) (args : List Val)
     m.nextBlock ≤ m'.nextBlock
 
 set_option pp.maxSteps 1900 in
-theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt) :
+theorem lookup_vcFnSpill {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt) :
     vcFnSpill prog strictPointerConfig specs lookupTU_fn_LookupStringInFixedSet "key" (lookupAnn bt)
       (lkPre prog.tags bt) (lkCallPost prog.tags) := by
   intro m os args hvt hlen hpre v ty hlk kB kblk mS hnone hle hagree hkS hkind hperm hin hal hrd
@@ -293,16 +293,17 @@ The initialized table readiness comes from `linkedProgFacts_of_init`; helper con
 constructed from the same generalized facts, so callers can use this result at the real linked
 `lookup_suffix` call. -/
 theorem lookup_vcFnSpill_allFiles {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
+    {ext : ExtHandler}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hi : initProg Libpsl.allFiles globBase staticBase strBase errnoBase =
       some (prog, gEnv, m0, os0)) :
-    ∃ bt, ∃ specs : SpecEnv prog strictPointerConfig libcExt,
+    ∃ bt, ∃ specs : SpecEnv prog strictPointerConfig ext,
       LkSpecs specs bt ∧
         vcFnSpill prog strictPointerConfig specs lookupTU_fn_LookupStringInFixedSet "key"
           (lookupAnn bt) (lkPre prog.tags bt) (lkCallPost prog.tags) := by
   obtain ⟨bt, hP, _hready⟩ := linkedProgFacts_of_init hi
-  obtain ⟨specs, hS⟩ := lookup_callees hP
-  exact ⟨bt, specs, hS, lookup_vcFnSpill hP hS⟩
+  obtain ⟨specs, hS⟩ := lookup_callees (ext := ext) hP
+  exact ⟨bt, specs, hS, lookup_vcFnSpill (ext := ext) hP hS⟩
 
 /-- The lookup satisfies its public contract in the initialized library. -/
 theorem lookup_safe {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
@@ -310,7 +311,7 @@ theorem lookup_safe {globBase staticBase strBase : Nat → UInt64} {errnoBase : 
     (hi : initProg Libpsl.lookupFiles globBase staticBase strBase errnoBase = some (prog, gEnv, m0, os0)) :
     ContractSafe prog gEnv m0 LookupStringInFixedSet_contract := by
   obtain ⟨bt, blk, hP, hb, hk, hp, htable⟩ := libpsl_init hi
-  obtain ⟨specs, hS⟩ := lookup_callees hP
+  obtain ⟨specs, hS⟩ := lookup_callees (ext := libcExt) hP
   intro m hkept os args s0 hpre htypes hcall
   have ready := tableReady_of_kept hb hk hp htable hkept
   let fn := lookupTU_fn_LookupStringInFixedSet
@@ -329,12 +330,12 @@ theorem lookup_safe {globBase staticBase strBase : Nat → UInt64} {errnoBase : 
   have hproto : prog.fnProtos fn.name = some (fn.retTy, fn.params.map (·.ty), false) := by
     rw [hP.proto_of_mem hprotoname]
     rfl
-  have hw := WPTerm.callState_of_vcFnSpill (specs := specs) hfn hproto rfl (lookupAnn_erase bt)
+  have hw := WPTerm.callState_of_vcFnSpill (ext := libcExt) (specs := specs) hfn hproto rfl (lookupAnn_erase bt)
     hs (by decide) (x := "key") (by decide)
     (Or.inr ⟨rfl, fun _ _ args' rv m' _ h => ?_⟩)
     (fun _ _ _ _ _ _ _ hle he hp =>
       ⟨hp.1, ⟨⟨hp.2.1.1, hp.2.1.2.of_blocks_eq he⟩, Nat.le_trans hp.2.2 hle⟩⟩)
-    (lookup_vcFnSpill hP hS) htypes.1 hvt ⟨hpre, ready⟩ hcall
+    (lookup_vcFnSpill (ext := libcExt) hP hS) htypes.1 hvt ⟨hpre, ready⟩ hcall
   · exact ⟨hw.safe, hw.terminatesSafely, fun _ _ _ hstar => (hw.post hstar).2.1⟩
   · have ht := h.2.1.1
     simp only [LookupStringInFixedSet_contract] at ht

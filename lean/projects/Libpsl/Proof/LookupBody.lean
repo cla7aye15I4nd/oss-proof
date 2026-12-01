@@ -7,7 +7,7 @@ namespace Libpsl.Proof
 
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Libpsl.Spec Libpsl.Lookup
 
-private theorem init_dc {prog : Prog} {baseEnv : Env} {specs : SpecEnv prog strictPointerConfig libcExt}
+private theorem init_dc {prog : Prog} {baseEnv : Env} {specs : SpecEnv prog strictPointerConfig ext}
     (V : LkVars) {m : Mem} {os : OSState} (k : ContPost)
     (h : k.normal {regs := V.bregs 0, stack := V.stk, mem := m, os := os}) :
     vcStmtGen true prog strictPointerConfig specs.toContracts baseEnv (.int .i32) k
@@ -17,7 +17,7 @@ private theorem init_dc {prog : Prog} {baseEnv : Env} {specs : SpecEnv prog stri
   iterate 4 vc_unfold
   exact ⟨by rw [sizeofTy_int]; decide, by rw [alignofTy_int]; decide, ⟨_, rfl⟩, fun _ he => he ▸ h⟩
 
-private theorem set_dc {prog : Prog} {baseEnv : Env} {specs : SpecEnv prog strictPointerConfig libcExt}
+private theorem set_dc {prog : Prog} {baseEnv : Env} {specs : SpecEnv prog strictPointerConfig ext}
     (V : LkVars) {m : Mem} {os : OSState} (k : ContPost)
     (h : k.normal {regs := V.bregs 1, stack := V.stk, mem := m, os := os}) :
     vcStmtGen true prog strictPointerConfig specs.toContracts baseEnv (.int .i32) k
@@ -34,7 +34,7 @@ private theorem exit_bregs (V : LkVars) (dc dc0 : BitVec IntKind.i32.bits) (m : 
 
 private theorem first_if {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) {m0 m : Mem} {os : OSState} {p o j n : Nat} {mb : Val} (hD : V.Distinct bt)
     (hstk : V.Stacked m) (hf : Frame m0 m V.cells) (hst : V.State bt m p o j mb)
     (hm : (V.L - o) * (V.L + 1) + (V.L - p) < n) (k : ContPost)
@@ -87,7 +87,7 @@ private theorem first_if {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : Prog
 
 theorem body_valid {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt) : BodyValid prog specs bt baseEnv := by
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt) : BodyValid prog specs bt baseEnv := by
   intro V m0 m os p o j n mb k hd hstk hf st hm hmd hnext hret
   have hdone : ∀ dc s, V.Next bt m0 os (V.bregs dc) n s →
       k.onContinue (s.exitBlock V.regs.length V.stk.length) ∧ k.normal (s.exitBlock V.regs.length V.stk.length) := by

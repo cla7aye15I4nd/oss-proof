@@ -33,8 +33,8 @@ theorem grvPost_zero (m : Mem) (args : List Val) : grvPost m args (.int .i32 0) 
   ⟨0, rfl, fun _ _ _ rb _ => ⟨Frame.refl m [rb], id, fun h => absurd rfl h⟩⟩
 
 /-- The VC of `GetReturnValue`. -/
-theorem grv_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
-    vcFn prog strictPointerConfig (noSpecs prog) lookupTU_fn_GetReturnValue
+theorem grv_vcFn {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt) :
+    vcFn prog strictPointerConfig (noSpecs (ext := ext) prog) lookupTU_fn_GetReturnValue
       (annotateCStmt {} lookupTU_fn_GetReturnValue.body)
       (fun m _ args => grvPre m args)
       (fun m os args rv m' os' => os' = os ∧ grvPost m args rv m') := by
@@ -136,9 +136,9 @@ def grvFootprint : List Val → List BlockId
   | _ => []
 
 /-- The `CallSpec` of `GetReturnValue`. -/
-def grvSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
-    CallSpec prog strictPointerConfig libcExt :=
-  mkSpec (specs := noSpecs prog) lookupTU_fn_GetReturnValue _ grvPre grvPost grvFootprint
+def grvSpec {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt) :
+    CallSpec prog strictPointerConfig ext :=
+  mkSpec (specs := noSpecs (ext := ext) prog) lookupTU_fn_GetReturnValue _ grvPre grvPost grvFootprint
     (by rw [hP.fn_of_mem (by change "GetReturnValue" ∈ lookupFunctionNames; simp [lookupFunctionNames])]; rfl)
     (erase_annotateCStmt _ _)
     (fun p hp => by simp only [lookupTU_fn_GetReturnValue, List.mem_cons, List.not_mem_nil,
@@ -153,10 +153,10 @@ def grvSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
     (fun _ _ ⟨_, _, _, _, _, rb, h1, _, _, _, hrb⟩ => by
       subst h1
       simpa [grvFootprint] using hrb.isSome)
-    (grv_vcFn hP)
+    (grv_vcFn (ext := ext) hP)
 
-theorem grvSpec_is {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
-    SpecIs (grvSpec hP) lookupTU_fn_GetReturnValue grvPre grvPost :=
+theorem grvSpec_is {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt) :
+    SpecIs (grvSpec (ext := ext) hP) lookupTU_fn_GetReturnValue grvPre grvPost :=
   mkSpec_is
 
 end Libpsl.Proof

@@ -11,7 +11,7 @@ namespace Libpsl.Proof
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Libpsl.Spec Libpsl.Lookup
 
 theorem imu_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt}
+    {specs : SpecEnv prog strictPointerConfig ext}
     (hspec : ∃ sp, specs "GetMultibyteLength" = some sp ∧
       SpecIs sp lookupTU_fn_GetMultibyteLength (gmlPre bt)
         (fun m _ rv m' => MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) :
@@ -92,11 +92,11 @@ theorem imu_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
 
 /-- The `CallSpec` of `IsMatchUnchecked`. -/
 def imuSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt}
+    {specs : SpecEnv prog strictPointerConfig ext}
     (hspec : ∃ sp, specs "GetMultibyteLength" = some sp ∧
       SpecIs sp lookupTU_fn_GetMultibyteLength (gmlPre bt)
         (fun m _ rv m' => MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) :
-    CallSpec prog strictPointerConfig libcExt :=
+    CallSpec prog strictPointerConfig ext :=
   mkPureSpec (specs := specs) lookupTU_fn_IsMatchUnchecked _ (imuPre bt)
     (fun _ rv => ∃ r, rv = .int .i32 r)
     (by rw [hP.fn_of_mem (by change "IsMatchUnchecked" ∈ lookupFunctionNames; simp [lookupFunctionNames])]; rfl)
@@ -108,7 +108,7 @@ def imuSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
     (imu_vcFn hP hspec)
 
 theorem imuSpec_is {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt}
+    {specs : SpecEnv prog strictPointerConfig ext}
     (hspec : ∃ sp, specs "GetMultibyteLength" = some sp ∧
       SpecIs sp lookupTU_fn_GetMultibyteLength (gmlPre bt)
         (fun m _ rv m' => MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) :

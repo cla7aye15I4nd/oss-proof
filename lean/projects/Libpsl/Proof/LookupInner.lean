@@ -14,7 +14,7 @@ theorem retOK_walk {V : LkVars} {m0 m : Mem} (hs : V.Stacked m) (hf : Frame m0 m
   apply retOK_of_free (extra := []) (fun c => by simpa using he c) hf
     (fun c hc => hs c ((he c).mp hc)) (by simp)
 
-theorem return_minus_one {prog : Prog} {baseEnv : Env} {specs : SpecEnv prog strictPointerConfig libcExt}
+theorem return_minus_one {prog : Prog} {baseEnv : Env} {specs : SpecEnv prog strictPointerConfig ext}
     {V : LkVars} {m0 m : Mem} {os : OSState} {regs : RegEnv} (hs : V.Stacked m)
     (hf : Frame m0 m V.cells) (k : ContPost)
     (hk : ∀ r m', V.RetOK m0 m' → k.onReturn (.int .i32 r) m' os) :
@@ -32,7 +32,7 @@ private theorem bp_index_eq {m : Mem} {b : BlockId} {base : Int64} {L i j : Nat}
 
 theorem inner_loop {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) {m0 m : Mem} {os : OSState} {p o j : Nat} {mb : Val} (hD : V.Distinct bt)
     (hstack : V.Stacked m) (hf0 : Frame m0 m V.cells) (st0 : V.State bt m p o j mb) (k : ContPost)
     (hk : ∀ m' o' j' mb', o ≤ o' → V.Stacked m' → Frame m0 m' V.cells → V.State bt m' p o' j' mb' →

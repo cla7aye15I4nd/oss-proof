@@ -10,8 +10,8 @@ namespace Libpsl.Proof
 
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Libpsl.Spec Libpsl.Lookup
 
-theorem isEOL_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
-    vcFn prog strictPointerConfig (noSpecs prog) lookupTU_fn_IsEOL
+theorem isEOL_vcFn {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt) :
+    vcFn prog strictPointerConfig (noSpecs (ext := ext) prog) lookupTU_fn_IsEOL
       (annotateCStmt {} lookupTU_fn_IsEOL.body)
       (fun m _ args => isEOLPre m args)
       (fun m os _ rv m' os' => os' = os ∧ (MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) := by
@@ -50,14 +50,14 @@ theorem isEOL_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
   exact ⟨MemUnchanged.refl m, _, rfl⟩
 
 /-- The `CallSpec` of `IsEOL`. -/
-def isEOLSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
-    CallSpec prog strictPointerConfig libcExt :=
+def isEOLSpec {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt) :
+    CallSpec prog strictPointerConfig ext :=
   mkPureSpec lookupTU_fn_IsEOL _ isEOLPre (fun _ rv => ∃ r, rv = .int .i32 r)
     (by rw [hP.fn_of_mem (by change "IsEOL" ∈ lookupFunctionNames; simp [lookupFunctionNames])]; rfl)
     (erase_annotateCStmt _ _)
     (fun p hp => by simp only [lookupTU_fn_IsEOL, List.mem_cons, List.not_mem_nil,
       or_false] at hp; rcases hp with rfl | rfl <;> rfl) rfl
     (fun _ _ _ _ hslot ⟨gb, g0, L, i, hg, hi, h⟩ => ⟨gb, g0, L, i, Region.of_slot hslot hg, hi, h⟩)
-    (isEOL_vcFn hP)
+    (isEOL_vcFn (ext := ext) hP)
 
 end Libpsl.Proof

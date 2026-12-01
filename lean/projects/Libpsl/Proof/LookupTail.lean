@@ -7,7 +7,7 @@ namespace Libpsl.Proof
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Libpsl.Spec Libpsl.Lookup
 
 theorem assign_pos {prog : Prog} {bt : BlockId} {baseEnv : Env}
-    {specs : SpecEnv prog strictPointerConfig libcExt} (V : LkVars) (dc : BitVec IntKind.i32.bits)
+    {specs : SpecEnv prog strictPointerConfig ext} (V : LkVars) (dc : BitVec IntKind.i32.bits)
     {m : Mem} {os : OSState} {p o j : Nat} {mb : Val} (hd : V.Distinct bt)
     (hs : V.State bt m p o j mb) (k : ContPost)
     (hk : ∀ m', Frame m m' V.cells → V.State bt m' o o j mb →
@@ -38,7 +38,7 @@ theorem assign_pos {prog : Prog} {bt : BlockId} {baseEnv : Env}
 
 theorem tail_vc {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) (hD : V.Distinct bt) {m3 : Mem} {os : OSState} {n p1 o1 : Nat}
     {dc : BitVec IntKind.i32.bits} {r : RegEnv} {stk : Env} {mem : Mem} {os' : OSState}
     (hmid : V.Mid bt m3 os dc p1 o1 { regs := r, stack := stk, mem := mem, os := os' })

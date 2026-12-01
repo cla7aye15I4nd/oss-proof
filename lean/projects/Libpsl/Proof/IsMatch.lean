@@ -9,7 +9,7 @@ namespace Libpsl.Proof
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Libpsl.Spec Libpsl.Lookup
 
 theorem isMatch_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt}
+    {specs : SpecEnv prog strictPointerConfig ext}
     (hspec : ∃ sp, specs "IsMatchUnchecked" = some sp ∧
       SpecIs sp lookupTU_fn_IsMatchUnchecked (imuPre bt) (fun m _ rv m' => PureIntPost m rv m')) :
     vcFn prog strictPointerConfig specs lookupTU_fn_IsMatch
@@ -79,10 +79,10 @@ theorem isMatch_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
 
 /-- The `CallSpec` of `IsMatch`. -/
 def isMatchSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt}
+    {specs : SpecEnv prog strictPointerConfig ext}
     (hspec : ∃ sp, specs "IsMatchUnchecked" = some sp ∧
       SpecIs sp lookupTU_fn_IsMatchUnchecked (imuPre bt) (fun m _ rv m' => PureIntPost m rv m')) :
-    CallSpec prog strictPointerConfig libcExt :=
+    CallSpec prog strictPointerConfig ext :=
   mkSpec (specs := specs) lookupTU_fn_IsMatch _ (matchPre bt) matchPost (fun _ => [])
     (by rw [hP.fn_of_mem (by change "IsMatch" ∈ lookupFunctionNames; simp [lookupFunctionNames])]; rfl)
     (erase_annotateCStmt _ _)

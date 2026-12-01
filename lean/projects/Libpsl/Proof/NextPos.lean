@@ -126,7 +126,7 @@ theorem Cell.write_null {m : Mem} {cb : BlockId} {ty el : CTy} {v : Val}
 
 /-- The VC of `NextPos`. -/
 theorem np_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt}
+    {specs : SpecEnv prog strictPointerConfig ext}
     (hspec : ∃ sp, specs "GetMultibyteLength" = some sp ∧
       SpecIs sp lookupTU_fn_GetMultibyteLength (gmlPre bt)
         (fun m _ rv m' => MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) :
@@ -349,11 +349,11 @@ theorem NPShape.isSome {m : Mem} {bt oB kB mB gb kb : BlockId} {g0 k0 : Int64} {
 
 /-- The `CallSpec` of `NextPos`. -/
 def npSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt}
+    {specs : SpecEnv prog strictPointerConfig ext}
     (hspec : ∃ sp, specs "GetMultibyteLength" = some sp ∧
       SpecIs sp lookupTU_fn_GetMultibyteLength (gmlPre bt)
         (fun m _ rv m' => MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) :
-    CallSpec prog strictPointerConfig libcExt :=
+    CallSpec prog strictPointerConfig ext :=
   mkSpec (specs := specs) lookupTU_fn_NextPos _ (nextPosPre bt) (nextPosPost bt) npCells
     (by rw [hP.fn_of_mem (by change "NextPos" ∈ lookupFunctionNames; simp [lookupFunctionNames])]; rfl)
     (erase_annotateCStmt _ _)
@@ -394,7 +394,7 @@ def npSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
     (np_vcFn hP hspec)
 
 theorem npSpec_is {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt}
+    {specs : SpecEnv prog strictPointerConfig ext}
     (hspec : ∃ sp, specs "GetMultibyteLength" = some sp ∧
       SpecIs sp lookupTU_fn_GetMultibyteLength (gmlPre bt)
         (fun m _ rv m' => MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) :

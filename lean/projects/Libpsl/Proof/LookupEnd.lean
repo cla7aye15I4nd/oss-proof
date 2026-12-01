@@ -13,7 +13,7 @@ def endKeyBlock : AnnStmt :=
 
 theorem end_key {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) {m0 m : Mem} {os : OSState} {p o j : Nat} {mb : Val}
     (hsk : V.Stacked m) (hf0 : Frame m0 m V.cells) (st : V.State bt m p o j mb) (k : ContPost)
     (hcontinue : ∀ m', MemUnchanged m m' → dc = 0 →

@@ -106,12 +106,12 @@ private def gnoReturn (m : Mem) (os : OSState) (args : List Val) : ContPost :=
     onContinue := fun _ => False
     onReturn := fun rv m' os' => os' = os ∧ gnoPost m args rv m' }
 
-private theorem gnoFinish {prog : Prog} {baseEnv : Env} {pB oB gb : BlockId} {g0 : Int64}
+private theorem gnoFinish {prog : Prog} {baseEnv : Env} {ext : ExtHandler} {pB oB gb : BlockId} {g0 : Int64}
     {m : Mem} {os : OSState} {L p o : Nat} (step bytes : BitVec IntKind.u64.bits)
     (hsh : GNOShape m pB oB gb g0 L p o) (hpos : 0 < bytes.toNat) (hn : p + bytes.toNat ≤ L)
     (k : ContPost) (hret : ∀ r m', gnoPost m [.ptr pB 0, bp gb g0 L, .ptr oB 0] (.int .i32 r) m' →
       k.onReturn (.int .i32 r) m' os) :
-    vcStmtListGen true prog strictPointerConfig (noSpecs prog).toContracts
+    vcStmtListGen true prog strictPointerConfig (noSpecs (ext := ext) prog).toContracts
       baseEnv (.int .i32) k
       {regs := [("step", .int .u64 step, .typedef "size_t" (.int .u64)),
         ("bytes_consumed", .int .u64 bytes, .typedef "size_t" (.int .u64)),
@@ -211,7 +211,7 @@ private def decodeBody : AnnStmt :=
   | .block (_ :: _ :: _ :: _ :: .switchStmt _ body :: _) => body
   | _ => .nop
 
-private theorem gnoDecode {prog : Prog} {baseEnv : Env} {pB oB gb : BlockId} {g0 : Int64}
+private theorem gnoDecode {prog : Prog} {baseEnv : Env} {ext : ExtHandler} {pB oB gb : BlockId} {g0 : Int64}
     {m : Mem} {os : OSState} {L p : Nat} (hp3 : p + 3 ≤ L)
     (hg : Region m gb g0 L) (hcP : Cell m pB u8p (bp gb g0 p)) (iv : Int)
     (k : ContPost) (finish : ∀ step bytes : BitVec IntKind.u64.bits,
@@ -220,7 +220,7 @@ private theorem gnoDecode {prog : Prog} {baseEnv : Env} {pB oB gb : BlockId} {g0
           ("bytes_consumed", .int .u64 bytes, .typedef "size_t" (.int .u64)),
           ("offset", .ptr oB 0, u8p.ptr), ("end", bp gb g0 L, u8p), ("pos", .ptr pB 0, u8p.ptr)],
          mem := m, os := os}) :
-    vcSwitchCont true prog strictPointerConfig (noSpecs prog).toContracts
+    vcSwitchCont true prog strictPointerConfig (noSpecs (ext := ext) prog).toContracts
       baseEnv (.int .i32) k
       {regs := [("step", .undef, .typedef "size_t" (.int .u64)),
         ("bytes_consumed", .undef, .typedef "size_t" (.int .u64)),
@@ -338,8 +338,8 @@ private theorem gnoDecode {prog : Prog} {baseEnv : Env} {pB oB gb : BlockId} {g0
     exact finish step bytes (by subst bytes; decide) (by subst bytes; decide)
 
 set_option maxHeartbeats 800000 in
-theorem gno_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
-    vcFn prog strictPointerConfig (noSpecs prog) lookupTU_fn_GetNextOffset
+theorem gno_vcFn {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt) :
+    vcFn prog strictPointerConfig (noSpecs (ext := ext) prog) lookupTU_fn_GetNextOffset
       (annotateCStmt {} lookupTU_fn_GetNextOffset.body)
       (fun m _ args => gnoPre m args) (fun m os args rv m' os' => os' = os ∧ gnoPost m args rv m') := by
   intro m os args _ _ hpre
@@ -410,9 +410,9 @@ theorem gno_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
   rw [hbv0]
   vc_unfold
   refine ⟨_, _, rfl, ?_⟩
-  apply gnoDecode (prog := prog) (baseEnv := prog.globalEnv) (oB := oB) hp3 hg hcp
+  apply gnoDecode (prog := prog) (ext := ext) (baseEnv := prog.globalEnv) (oB := oB) hp3 hg hcp
   intro step bytes hpos hb
-  have hf := gnoFinish (prog := prog) (baseEnv := prog.globalEnv) (os := os) step bytes hsh
+  have hf := gnoFinish (prog := prog) (ext := ext) (baseEnv := prog.globalEnv) (os := os) step bytes hsh
     hpos (by omega) (gnoReturn m os [.ptr pB 0, bp gb g0 L, .ptr oB 0]) (fun _ _ h => ⟨rfl, h⟩)
   exact hf
 
@@ -458,9 +458,9 @@ private theorem gnoPost_drop {bs : List BlockId} {m0 m after : Mem} {args : List
     Cell.of_blocks_eq (dropBlks_blocks_of_isSome hs (hs0.cells_live oB (by simp))) hcO⟩
 
 /-- Callable contract of the checked offset decoder. -/
-def gnoSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
-    CallSpec prog strictPointerConfig libcExt :=
-  mkSpec (specs := noSpecs prog) lookupTU_fn_GetNextOffset _ gnoPre gnoPost gnoCells
+def gnoSpec {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt) :
+    CallSpec prog strictPointerConfig ext :=
+  mkSpec (specs := noSpecs (ext := ext) prog) lookupTU_fn_GetNextOffset _ gnoPre gnoPost gnoCells
     (by rw [hP.fn_of_mem (by simp [lookupFunctionNames, lookupTU_fn_GetNextOffset])]; rfl)
     (erase_annotateCStmt _ _)
     (fun p hp => by simp only [lookupTU_fn_GetNextOffset, List.mem_cons, List.not_mem_nil,
@@ -472,9 +472,9 @@ def gnoSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
     (fun _ _ _ _ ⟨pB, oB, _, _, _, _, _, he, _⟩ ⟨_, _, h⟩ => by
       subst he; exact (h pB oB _ rfl).1)
     (fun _ _ ⟨_, _, _, _, _, _, _, he, h⟩ => by subst he; exact h.cells_live)
-    (gno_vcFn hP)
+    (gno_vcFn (ext := ext) hP)
 
-theorem gnoSpec_is {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
-    SpecIs (gnoSpec hP) lookupTU_fn_GetNextOffset gnoPre gnoPost := mkSpec_is
+theorem gnoSpec_is {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt) :
+    SpecIs (gnoSpec (ext := ext) hP) lookupTU_fn_GetNextOffset gnoPre gnoPost := mkSpec_is
 
 end Libpsl.Proof

@@ -479,7 +479,7 @@ def gnoPost (m : Mem) (args : List Val) (rv : Val) (m' : Mem) : Prop :=
 /-- A `CallSpec` from a discharged `vcFn` VC with precondition `P`, postcondition `Q` (the OS state
 is unchanged) and footprint `cs args`: the three stack-slot obligations of `CallContract` reduce
 to `P` and `Q` surviving the addition and removal of the caller's register blocks. -/
-def mkSpec {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} (fn : FnDef)
+def mkSpec {prog : Prog} {ext : ExtHandler} {specs : SpecEnv prog strictPointerConfig ext} (fn : FnDef)
     (ann : AnnStmt) (P : Mem → List Val → Prop) (Q : Mem → List Val → Val → Mem → Prop)
     (cs : List Val → List BlockId)
     (hfn : prog.fns fn.name = some fn) (herase : ann.erase = fn.body)
@@ -494,7 +494,7 @@ def mkSpec {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} (fn 
     (hcs : ∀ m args, P m args → ∀ c ∈ cs args, (m.blocks c).isSome = true)
     (hvc : vcFn prog strictPointerConfig specs fn ann (fun m _ args => P m args)
       (fun m os args rv m' os' => os' = os ∧ Q m args rv m')) :
-    CallSpec prog strictPointerConfig libcExt :=
+    CallSpec prog strictPointerConfig ext :=
   CallSpec.of_vcFn_frame specs fn ann (fun m _ args => P m args)
     (fun m os args rv m' os' => os' = os ∧ Q m args rv m') hfn herase hsc
     (by
@@ -523,21 +523,21 @@ def mkSpec {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} (fn 
 
 /-- `sp` is the spec of `fn` with precondition `P` and postcondition `Q` (OS state unchanged). A
 caller's VC is proved against any spec environment with such entries for its callees. -/
-def SpecIs {prog : Prog} (sp : CallSpec prog strictPointerConfig libcExt) (fn : FnDef)
+def SpecIs {prog : Prog} {ext : ExtHandler} (sp : CallSpec prog strictPointerConfig ext) (fn : FnDef)
     (P : Mem → List Val → Prop) (Q : Mem → List Val → Val → Mem → Prop) : Prop :=
   sp.sym = fn.name ∧ sp.paramTys = fn.params.map (·.ty) ∧ sp.retTy = fn.retTy ∧
   sp.variadic = fn.variadic ∧ sp.pre = (fun m _ args => P m args) ∧
   sp.post = (fun m os args rv m' os' => os' = os ∧ Q m args rv m')
 
 /-- `mkSpec` for a function that changes no memory and whose result is described by `R`. -/
-def mkPureSpec {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} (fn : FnDef)
+def mkPureSpec {prog : Prog} {ext : ExtHandler} {specs : SpecEnv prog strictPointerConfig ext} (fn : FnDef)
     (ann : AnnStmt) (P : Mem → List Val → Prop) (R : List Val → Val → Prop)
     (hfn : prog.fns fn.name = some fn) (herase : ann.erase = fn.body)
     (hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true) (hret : fn.retTy.isVoid = false)
     (hPmono : ∀ bs m_clean m args, StackSlotExt bs m_clean m → P m_clean args → P m args)
     (hvc : vcFn prog strictPointerConfig specs fn ann (fun m _ args => P m args)
       (fun m os args rv m' os' => os' = os ∧ (MemUnchanged m m' ∧ R args rv))) :
-    CallSpec prog strictPointerConfig libcExt :=
+    CallSpec prog strictPointerConfig ext :=
   mkSpec fn ann P (fun m args rv m' => MemUnchanged m m' ∧ R args rv) (fun _ => []) hfn herase hsc
     (Or.inl hret)
     (fun _ _ _ _ _ hle hblks hq => ⟨⟨Nat.le_trans hq.1.1 hle, fun b => (hblks b).trans (hq.1.2 b)⟩, hq.2⟩)
@@ -568,17 +568,17 @@ theorem dropBlks_blocks_of_isSome {bs : List BlockId} {m_clean m m_after : Mem} 
     (dropBlks m_after bs).blocks b = m_after.blocks b :=
   dropBlks_blocks_not_mem _ _ (hslot.not_mem_of_isSome h)
 
-theorem mkSpec_is {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} {fn : FnDef}
+theorem mkSpec_is {prog : Prog} {ext : ExtHandler} {specs : SpecEnv prog strictPointerConfig ext} {fn : FnDef}
     {ann : AnnStmt} {P : Mem → List Val → Prop} {Q : Mem → List Val → Val → Mem → Prop}
     {cs : List Val → List BlockId} {hfn herase hsc hret hQext hPmono hQdrop hframe hcs hvc} :
-    SpecIs (@mkSpec prog specs fn ann P Q cs hfn herase hsc hret hQext hPmono hQdrop hframe hcs hvc)
+    SpecIs (@mkSpec prog ext specs fn ann P Q cs hfn herase hsc hret hQext hPmono hQdrop hframe hcs hvc)
       fn P Q :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem mkPureSpec_is {prog : Prog} {specs : SpecEnv prog strictPointerConfig libcExt} {fn : FnDef}
+theorem mkPureSpec_is {prog : Prog} {ext : ExtHandler} {specs : SpecEnv prog strictPointerConfig ext} {fn : FnDef}
     {ann : AnnStmt} {P : Mem → List Val → Prop} {R : List Val → Val → Prop}
     {hfn herase hsc hret hPmono hvc} :
-    SpecIs (@mkPureSpec prog specs fn ann P R hfn herase hsc hret hPmono hvc)
+    SpecIs (@mkPureSpec prog ext specs fn ann P R hfn herase hsc hret hPmono hvc)
       fn P (fun m args rv m' => MemUnchanged m m' ∧ R args rv) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 

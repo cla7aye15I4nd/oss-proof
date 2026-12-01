@@ -13,7 +13,7 @@ private theorem measure_offset {L p o q u : Nat} (h : o < u) (hu : u ≤ L) :
   omega
 
 /-- Conditions on one pass through the outer body. Both fallthrough and continue restart the loop. -/
-def BodyValid (prog : Prog) (specs : SpecEnv prog strictPointerConfig libcExt) (bt : BlockId)
+def BodyValid (prog : Prog) (specs : SpecEnv prog strictPointerConfig ext) (bt : BlockId)
     (baseEnv : Env) : Prop :=
   ∀ (V : LkVars) (m0 m : Mem) (os : OSState) (p o j n : Nat) (mb : Val) (k : ContPost),
     V.Distinct bt → V.Stacked m → Frame m0 m V.cells → V.State bt m p o j mb →
@@ -26,7 +26,7 @@ def BodyValid (prog : Prog) (specs : SpecEnv prog strictPointerConfig libcExt) (
 
 theorem outer_loop {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (hbody : BodyValid prog specs bt baseEnv)
     (V : LkVars) (hD : V.Distinct bt) {m3 : Mem} {os : OSState} (hstk : V.Stacked m3)
     (hst : V.State bt m3 0 0 0 .null) (k : ContPost)

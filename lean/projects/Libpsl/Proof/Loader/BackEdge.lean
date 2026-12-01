@@ -38,7 +38,7 @@ theorem MergePrefix.transportHeap {tags : TypeEnv} {m m' : Mem} {h : MergeHeader
     ⟨a.past, a.last, a.todo, a.n, a.it, a.n_eq, cursor, a.sourceCursor, a.sourceOrder⟩
   exact ⟨hd, next, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem addCursorOne {old : BitVec 32} {i : Nat} (re : old.toInt = (i : Int))
+theorem addCursorOne {old : BitVec 32} {i : Nat} (re : old.toInt = (i : Int))
     (bound : i < 2^31 - 1) :
     evalIntBinary .add (.int .i32 old) (.int .i32 1) =
       some (.int .i32 (BitVec.ofNat 32 (i + 1)), .int .i32) := by

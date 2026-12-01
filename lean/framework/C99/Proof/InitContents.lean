@@ -84,6 +84,67 @@ theorem allocVarInit_writeInitVal {prog : Prog} {env : Env} {m m' : Mem}
           exact ⟨m1, m2, ns1, rfl, by simpa [hin] using hw, by simp [hin],
             by simpa [hin] using hblock⟩
 
+/-- A successful integer literal initializer is readable back with its signed C value. -/
+theorem writeInitVal_int_literal_readback {prog : Prog} {env : Env} {m m' : Mem}
+    {strBase : Nat → UInt64} {b : BlockId} {blk : Block} {ns ns' : Nat}
+    {ty : CTy} {k : IntKind} {v : Int}
+    (hty : ty.unqual = .int k)
+    (hblk : m.blocks b = some blk)
+    (hwrite : writeInitVal prog env m strBase b 0 ty (.expr (.lit v k)) ns =
+      some (m', ns')) :
+    Sem.readVal prog.tags m' b 0 ty = some (.int k (BitVec.ofInt k.bits v)) := by
+  have hnot : ∀ (s : String) (elem : CTy) (len : Option Nat),
+      ty.unqual = .array elem len → CExpr.lit v k ≠ .strLit s := by
+    intro s elem len harray
+    rw [hty] at harray
+    cases harray
+  rw [writeInitVal.eq_2 prog env m strBase b 0 ty ns (.lit v k) hnot] at hwrite
+  simp only [evalConstExpr, bind, Option.bind] at hwrite
+  simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
+  rcases hwrite with ⟨mw, hwr, rfl, rfl⟩
+  have hwr' : writeVal m b 0 (.int k) (.int k (BitVec.ofInt k.bits v)) = some mw := by
+    unfold Sem.writeVal at hwr ⊢
+    simp only [stripConst_isConst, stripConst_unqual, hty,
+      CTy.intKind?, valAsInt?, bind, Option.bind, ofIntCast] at hwr ⊢
+    exact hwr
+  have hread := readVal_writeVal_same_int prog.tags hblk hwr'
+  unfold Sem.readVal
+  rw [hty]
+  exact hread
+
+/-- A typed integer write through a typedef is readable back at its declared C type, even when
+the source integer value has a different width. -/
+theorem readVal_writeVal_int_source {tags : TypeEnv} {m m' : Mem} {b : BlockId}
+    {off : Int64} {blk : Block} {ty : CTy} {k ks : IntKind} {src : Val} {iv : Int}
+    (hty : ty.unqual = .int k)
+    (hval : valAsInt? src = some (ks, iv))
+    (htarget : valAsInt? (.int k (BitVec.ofInt k.bits iv)) = some (k, iv))
+    (hb : m.blocks b = some blk)
+    (hwr : writeVal m b off ty.stripConst src = some m') :
+    readVal tags m' b off ty = some (.int k (BitVec.ofInt k.bits iv)) := by
+  have hweq : writeVal m b off ty.stripConst src =
+      writeVal m b off (.int k) (.int k (BitVec.ofInt k.bits iv)) := by
+    unfold Sem.writeVal
+    rw [stripConst_isConst, stripConst_unqual, hty]
+    simp only [CTy.isConst, CTy.unqual, CTy.intKind?, hval, htarget, bind, Option.bind]
+    rfl
+  have hwr' : writeVal m b off (.int k) (.int k (BitVec.ofInt k.bits iv)) = some m' := by
+    rw [← hweq]
+    exact hwr
+  have hread := readVal_writeVal_same_int tags hb hwr'
+  have hreadeq : readVal tags m' b off ty = readVal tags m' b off (.int k) := by
+    unfold Sem.readVal
+    simp only [hty, CTy.unqual]
+  rw [hreadeq]
+  exact hread
+
+/-- A typed read depends only on the addressed block, not on unrelated memory blocks. -/
+theorem readVal_eq_of_block_eq {tags : TypeEnv} {m n : Mem} {b : BlockId}
+    {off : Int64} {ty : CTy} (h : m.blocks b = n.blocks b) :
+    Sem.readVal tags m b off ty = Sem.readVal tags n b off ty := by
+  unfold Sem.readVal
+  simp [Mem.readBytes, h]
+
 /-- A successful byte write changes only the bytes of its target block. -/
 theorem writeBytes_preserves_metadata {m m' : Mem} {b : BlockId} {off : Int64}
     {bs : List MemByte} {blk : Block}

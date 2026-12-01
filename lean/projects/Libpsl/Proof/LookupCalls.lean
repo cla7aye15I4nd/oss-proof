@@ -9,7 +9,7 @@ open C99 Machine C99.Sem C99.Spec C99.Proof VCGen VCGen.Call Libpsl.Spec Libpsl.
 
 private theorem call_named {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
     {baseEnv : Env}
-    {specs : SpecEnv prog strictPointerConfig libcExt} {fn : FnDef} {P Q}
+    {specs : SpecEnv prog strictPointerConfig ext} {fn : FnDef} {P Q}
     (hSpec : ∃ sp, specs fn.name = some sp ∧ SpecIs sp fn P Q)
     (hname : fn.name ∈ lookupFunctionNames)
     (hbase : baseEnv.lookup fn.name = none)
@@ -34,7 +34,7 @@ private theorem call_named {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
 
 theorem gno_call {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) {m : Mem} {os : OSState} {p o : Nat}
     (hshape : GNOShape m V.pB V.oB V.gb V.g0 V.L p o) {K}
     (hk : ∀ rv m', gnoPost m [.ptr V.pB 0, bp V.gb V.g0 V.L, .ptr V.oB 0] rv m' →
@@ -58,7 +58,7 @@ theorem gno_call {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts pr
 /-- Reading the end-of-label marker preserves all memory blocks. -/
 theorem eol_call {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) {m : Mem} {os : OSState} {p o j : Nat} {mb : Val}
     (hst : V.State bt m p o j mb) {K}
     (hk : ∀ r m', MemUnchanged m m' →
@@ -91,7 +91,7 @@ private def matchFn (last : Bool) : FnDef :=
 /-- Either match predicate can succeed only before the end of the graph. -/
 theorem match_call {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) (last : Bool) {m : Mem} {os : OSState}
     {p o j : Nat} {mb : Val} (hst : V.State bt m p o j mb) (hj : j < V.KL) {K}
     (hk : ∀ r m', MemUnchanged m m' → (r ≠ 0 → o < V.L) →
@@ -146,7 +146,7 @@ theorem match_call {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts 
 
 theorem np_call {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) {m : Mem} {os : OSState}
     (hp : nextPosPre bt m [.ptr V.oB 0, .ptr V.kB 0, .ptr V.mB 0]) {K}
     (hk : ∀ rv m', nextPosPost bt m [.ptr V.oB 0, .ptr V.kB 0, .ptr V.mB 0] rv m' →
@@ -169,7 +169,7 @@ theorem np_call {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts pro
 
 theorem grv_call {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) {m : Mem} {os : OSState} {p o j : Nat} {mb : Val}
     (hst : V.State bt m p o j mb) {rb : BlockId} (hcell : ICell m rb) {K}
     (hk : ∀ rv m', grvPost m [bp V.gb V.g0 o, bp V.gb V.g0 V.L, mb, .ptr rb 0] rv m' →
@@ -203,7 +203,7 @@ theorem grv_call {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts pr
   · rcases hm with rfl | ⟨b, off, rfl⟩ <;> rfl
 
 theorem key_test {prog : Prog} {bt : BlockId} {baseEnv : Env}
-    {specs : SpecEnv prog strictPointerConfig libcExt} (V : LkVars) (dc : BitVec IntKind.i32.bits)
+    {specs : SpecEnv prog strictPointerConfig ext} (V : LkVars) (dc : BitVec IntKind.i32.bits)
     {m : Mem} {os : OSState} {p o j : Nat} {mb : Val} (hst : V.State bt m p o j mb) (eq : Bool)
     {K : Val → CTy → SymState → List String → List (BlockId × Int64 × Nat) → Prop}
     (hk : K (.int .i32 (if decide (j = V.KL) == eq then 1 else 0)) (.int .i32)
@@ -225,7 +225,7 @@ theorem key_test {prog : Prog} {bt : BlockId} {baseEnv : Env}
 /-- `NextPos` advances the graph by exactly one and keeps every cursor valid. -/
 theorem advance_call {prog : Prog} {bt : BlockId} {baseEnv : Env} (hP : ProgFacts prog bt)
     (hno : ∀ name, name ∈ lookupFunctionNames → baseEnv.lookup name = none)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt)
     (V : LkVars) (dc : BitVec IntKind.i32.bits) {m : Mem} {os : OSState}
     {p o j : Nat} {mb : Val} (hD : V.Distinct bt) (hs : V.State bt m p o j mb)
     (ho : o < V.L) (hj : j < V.KL) {K}

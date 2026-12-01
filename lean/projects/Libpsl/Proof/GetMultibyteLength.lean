@@ -23,8 +23,8 @@ theorem tbl_idx (u : BitVec IntKind.u8.bits) :
   rw [h4, BitVec.toInt_sshiftRight, h1, Int.shiftRight_eq_div_pow]
   constructor <;> omega
 
-theorem gml_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
-    vcFn prog strictPointerConfig (noSpecs prog) lookupTU_fn_GetMultibyteLength
+theorem gml_vcFn {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt) :
+    vcFn prog strictPointerConfig (noSpecs (ext := ext) prog) lookupTU_fn_GetMultibyteLength
       (annotateCStmt {} lookupTU_fn_GetMultibyteLength.body)
       (fun m _ args => gmlPre bt m args)
       (fun m os _ rv m' os' => os' = os ∧ (MemUnchanged m m' ∧ ∃ r, rv = .int .i32 r)) := by
@@ -62,8 +62,8 @@ theorem gml_vcFn {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
   exact ⟨MemUnchanged.refl m, _, rfl⟩
 
 /-- The `CallSpec` of `GetMultibyteLength`. -/
-def gmlSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
-    CallSpec prog strictPointerConfig libcExt :=
+def gmlSpec {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt) :
+    CallSpec prog strictPointerConfig ext :=
   mkPureSpec lookupTU_fn_GetMultibyteLength _ (gmlPre bt) (fun _ rv => ∃ r, rv = .int .i32 r)
     (by rw [hP.fn_of_mem (by
       change "GetMultibyteLength" ∈ lookupFunctionNames
@@ -72,6 +72,6 @@ def gmlSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt) :
     (fun p hp => by simp only [lookupTU_fn_GetMultibyteLength, List.mem_cons, List.not_mem_nil,
       or_false] at hp; subst hp; rfl) rfl
     (fun _ _ _ _ hslot ⟨ht, hc⟩ => ⟨Region.of_slot hslot ht, hc⟩)
-    (gml_vcFn hP)
+    (gml_vcFn (ext := ext) hP)
 
 end Libpsl.Proof

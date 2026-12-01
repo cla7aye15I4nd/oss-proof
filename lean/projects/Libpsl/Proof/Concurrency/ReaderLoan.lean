@@ -378,6 +378,26 @@ theorem pushCallParams_single_null (tags : TypeEnv) {m : Mem}
     · simp at hpush
   · simp at hpush
 
+/-- Parameter allocation always consumes the current fresh block identifier,
+even when the caller supplies a nonzero aligned base address. -/
+theorem pushCallParams_single_null_nextBlock (tags : TypeEnv) {m : Mem}
+    {base : Nat → UInt64} {p : Param} {env : Env} {blks : List BlockId}
+    {env' : Env} {blks' : List BlockId} {m' : Mem} {el : CTy}
+    (ptrTy : p.ty.unqual = .ptr el)
+    (hpush : pushCallParams tags m base 0 [(p, .null)] env blks =
+      some (env', blks', m')) :
+    ∃ b, b = m.nextBlock ∧ env' = (p.name, b, p.ty) :: env ∧
+      blks' = b :: blks ∧ Sem.readVal tags m' b 0 p.ty.stripConst = some .null := by
+  obtain ⟨b, henv, hblks, hread⟩ := pushCallParams_single_null tags ptrTy hpush
+  obtain ⟨hsz, hal, hba, m2, hwrite, hrest⟩ := C99.Proof.pushCallParams_cons_inv hpush
+  simp only [C99.Proof.pushCallParams_zero, Option.some.injEq, Prod.mk.injEq] at hrest
+  rcases hrest with ⟨henv', hblks', hm'⟩
+  have hids : b :: blks = m.nextBlock :: blks := by
+    rw [← hblks, hblks']
+  have hb : b = m.nextBlock := by
+    injection hids with hb
+  exact ⟨b, hb, henv, hblks, hread⟩
+
 /-- The successful call setup above also justifies the first real Core load of
 the caller's null argument after the function body starts. -/
 theorem pushCallParams_single_null_load_eval (prog : Prog) (cfg : PointerConfig)
@@ -1271,6 +1291,58 @@ theorem ThreadPool.counter_getter_observations_stable {ι : Type} [DecidableEq �
 private def suffixCountNullPslTy : CTy :=
   .ptr (.const_ (.typedef "psl_ctx_t" (.structTy "psl_ctx_st")))
 
+private def suffixCountNullParam : Param := ⟨"psl", suffixCountNullPslTy⟩
+
+/-- The actual one-argument ABI setup succeeds at any current memory. It uses
+the current `nextBlock` and base zero, so this proof has no capacity or
+preemption-count side condition. -/
+theorem pslSuffixCount_push_null_exists (p : Prog) (m : Mem) (staticEnv : Env) :
+    ∃ env' blks' m',
+      pushCallParams p.tags m (fun _ => 0) 0 [(suffixCountNullParam, .null)] staticEnv [] =
+        some (env', blks', m') ∧
+      env' = ("psl", m.nextBlock, suffixCountNullPslTy) :: staticEnv ∧
+      blks' = [m.nextBlock] ∧
+      Sem.readVal p.tags m' m.nextBlock 0 suffixCountNullPslTy = some .null := by
+  let sz := max 1 (sizeofTy p.tags suffixCountNullParam.ty)
+  let al := max 1 (alignofTy p.tags suffixCountNullParam.ty)
+  have hszEq : sz = 8 := by
+    simp [sz, suffixCountNullParam, suffixCountNullPslTy, sizeofTy, sizeofAux]
+  have halEq : al = 8 := by
+    simp [al, suffixCountNullParam, suffixCountNullPslTy, alignofTy, alignofAux]
+  have hsz : sz < ptrDiffLimit := by rw [hszEq]; decide
+  have hal : 0 < al := by rw [halEq]; decide
+  have hba : (0 : UInt64).toNat % al = 0 := by simp
+  let m1 := (m.alloc sz al .rw .stack 0 (fun _ => .undef) hsz hal hba).2
+  have hblock : m1.blocks m.nextBlock =
+      some ⟨sz, al, .rw, .stack, 0, (fun _ => .undef), hsz, hal, hba⟩ := by
+    dsimp [m1]
+    exact C99.Proof.alloc_blocks_eq m sz al .rw .stack 0 (fun _ => .undef) hsz hal hba
+  have hnc : suffixCountNullParam.ty.stripConst.isConst = false := rfl
+  have hptr : suffixCountNullParam.ty.stripConst.unqual =
+      .ptr (.const_ (.typedef "psl_ctx_t" (.structTy "psl_ctx_st"))) := rfl
+  have halign : Mem.isAligned
+      ⟨sz, al, .rw, .stack, 0, (fun _ => .undef), hsz, hal, hba⟩ 0 8 = true := by
+    simp [Mem.isAligned]
+  have hin : Mem.inBounds
+      ⟨sz, al, .rw, .stack, 0, (fun _ => .undef), hsz, hal, hba⟩ 0 8 = true := by
+    simp [Mem.inBounds, hszEq]
+  obtain ⟨m2, hwrite⟩ := C99.Proof.writeVal_ptr_some hnc hptr hblock rfl halign hin
+    (Or.inl rfl)
+  have hcons := C99.Proof.pushCallParams_cons (tags := p.tags) (m := m) (m2 := m2)
+    (base := fun _ => 0) (idx := 0) (p := suffixCountNullParam) (v := .null)
+    (rest := []) (env := staticEnv) (blks := []) hsz hal hba hwrite
+  refine ⟨("psl", m.nextBlock, suffixCountNullPslTy) :: staticEnv, [m.nextBlock], m2, ?_, rfl, rfl, ?_⟩
+  · calc
+      pushCallParams p.tags m (fun _ => 0) 0 [(suffixCountNullParam, .null)] staticEnv [] =
+          pushCallParams p.tags m2 (fun _ => 0) 1 []
+            ((suffixCountNullParam.name, m.nextBlock, suffixCountNullParam.ty) :: staticEnv) [m.nextBlock] := hcons
+      _ = some (("psl", m.nextBlock, suffixCountNullPslTy) :: staticEnv, [m.nextBlock], m2) := by
+        simp [suffixCountNullParam]
+  · have hread := readVal_writeVal_null_ptr p.tags (before := m1) (after := m2)
+      (b := m.nextBlock) (off := 0) (ty := suffixCountNullParam.ty.stripConst) (el := _)
+      hnc hptr hblock hwrite
+    simpa [suffixCountNullParam, suffixCountNullPslTy, CTy.stripConst] using hread
+
 private def suffixCountNullNegOne : CExpr := .unary .neg (.lit 1)
 
 private def suffixCountNullElse : CStmt :=
@@ -1291,6 +1363,22 @@ private def suffixCountNullOuterCtx : ExprCtx :=
   .branch (.returnStmt (some (.var "_psl_nsuffixes"))) suffixCountNullInnerIf
 
 private def suffixCountNullBody : CStmt := pslTU_fn_psl_suffix_count.body
+
+/-- Exact initial control produced by the public `callState` helper for one
+NULL suffix-count argument. This exposes the real ABI call expression before
+the source function allocates its private parameter slot. -/
+theorem pslSuffixCount_null_callState (p : Prog) (caller : Env) (m : Mem)
+    (os : OSState)
+    (proto : p.fnProtos "psl_suffix_count" = some
+      (pslTU_fn_psl_suffix_count.retTy,
+        pslTU_fn_psl_suffix_count.params.map (·.ty), false)) :
+    callState p caller m os "psl_suffix_count" [.null] = some
+      (.running (.expr (.ret (.rval .null .void)
+        [.callArgF "psl_suffix_count"
+          (.fnPtr pslTU_fn_psl_suffix_count.retTy
+            (pslTU_fn_psl_suffix_count.params.map (·.ty)) false) [] []])
+        .returnVal []) caller [] m os (.stop pslTU_fn_psl_suffix_count.retTy)) := by
+  simp [callState, proto]
 
 private def suffixCountNullRetMinusOne : ExprState :=
   .ret (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) []
@@ -1462,6 +1550,235 @@ theorem pslSuffixCount_null_body_path (p : Prog) {ext : ExtHandler}
         (det := by intro current stable; rfl) p1
     exact p0
   simpa [kcall, suffixCountNullBody, suffixCountNullRetMinusOne, target] using path
+
+/-- From the actual public `callState` control, the internal call is enabled
+without a capacity assumption. Its parameter slot is allocated at the current
+`nextBlock`, initialized to null, and the post-call body starts the exact
+NULL-reader loan path. -/
+theorem pslSuffixCount_null_call_enters_body (p : Prog) (caller : Env) (m : Mem)
+    (os : OSState) {ext : ExtHandler} {gb : BlockId} {gty : CTy}
+    (found : p.fns "psl_suffix_count" = some pslTU_fn_psl_suffix_count)
+    (proto : p.fnProtos "psl_suffix_count" = some
+      (pslTU_fn_psl_suffix_count.retTy,
+        pslTU_fn_psl_suffix_count.params.map (·.ty), false))
+    (builtinBinding : (p.fnStatics "psl_suffix_count" ++ p.globalEnv).lookup "builtin_psl" =
+      some (gb, gty)) :
+    ∃ env' m',
+      Sem.Step p strictPointerConfig ext
+        (.running (.expr (.ret (.rval .null .void)
+          [.callArgF "psl_suffix_count"
+            (.fnPtr pslTU_fn_psl_suffix_count.retTy
+              (pslTU_fn_psl_suffix_count.params.map (·.ty)) false) [] []])
+          .returnVal []) caller [] m os (.stop pslTU_fn_psl_suffix_count.retTy))
+        (.running (.stmt suffixCountNullBody) env' [m.nextBlock] m' os
+          (.callFrame caller [] pslTU_fn_psl_suffix_count.retTy suffixCountNullBody
+            [] .returnVal (.stop pslTU_fn_psl_suffix_count.retTy))) ∧
+      env'.lookup "psl" = some (m.nextBlock, suffixCountNullPslTy) ∧
+      Sem.readVal p.tags m' m.nextBlock 0 suffixCountNullPslTy = some .null ∧
+      LoanControlPath p strictPointerConfig ext m' (fun b => b = m.nextBlock)
+        (.running (.expr (.ret
+          (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) []) .returnVal [])
+          caller [] os (.stop pslTU_fn_psl_suffix_count.retTy))
+        (.running (.stmt suffixCountNullBody) env' [m.nextBlock] os
+          (.callFrame caller [] pslTU_fn_psl_suffix_count.retTy suffixCountNullBody
+            [] .returnVal (.stop pslTU_fn_psl_suffix_count.retTy))) := by
+  have hcallState := pslSuffixCount_null_callState p caller m os proto
+  obtain ⟨env', blks', m', hpush, henv, hblks, hnull⟩ :=
+    pslSuffixCount_push_null_exists p m (p.fnStatics "psl_suffix_count" ++ p.globalEnv)
+  have hparams : pslTU_fn_psl_suffix_count.params = [suffixCountNullParam] := rfl
+  have hcoerce : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
+      [(.null, .void)] = some [.null] := by
+    simp [coerceCallArgs, hparams, suffixCountNullParam, suffixCountNullPslTy,
+      castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
+  have hpushActual : pushCallParams p.tags m (fun _ => 0) 0
+      (pslTU_fn_psl_suffix_count.params.zip ([.null].take pslTU_fn_psl_suffix_count.params.length))
+      ((p.fnStatics "psl_suffix_count") ++ p.globalEnv) [] = some (env', blks', m') := by
+    simpa [hparams, suffixCountNullParam] using hpush
+  have hdet : Sem.stepDet p strictPointerConfig
+      (.running (.expr (.ret (.rval .null .void)
+        [.callArgF "psl_suffix_count"
+          (.fnPtr pslTU_fn_psl_suffix_count.retTy
+            (pslTU_fn_psl_suffix_count.params.map (·.ty)) false) [] []])
+        .returnVal []) caller [] m os (.stop pslTU_fn_psl_suffix_count.retTy)) =
+      some (.callFn "psl_suffix_count"
+        (.fnPtr pslTU_fn_psl_suffix_count.retTy
+          (pslTU_fn_psl_suffix_count.params.map (·.ty)) false)
+        [(.null, .void)] [] .returnVal caller [] m os
+        (.stop pslTU_fn_psl_suffix_count.retTy)) := rfl
+  have hstep : Sem.Step p strictPointerConfig ext
+      (.running (.expr (.ret (.rval .null .void)
+        [.callArgF "psl_suffix_count"
+          (.fnPtr pslTU_fn_psl_suffix_count.retTy
+            (pslTU_fn_psl_suffix_count.params.map (·.ty)) false) [] []])
+        .returnVal []) caller [] m os (.stop pslTU_fn_psl_suffix_count.retTy))
+      (.running (.stmt pslTU_fn_psl_suffix_count.body) env' blks' m' os
+        (.callFrame caller [] pslTU_fn_psl_suffix_count.retTy pslTU_fn_psl_suffix_count.body
+          [] .returnVal (.stop pslTU_fn_psl_suffix_count.retTy))) :=
+    Sem.Step.call_internal hdet found hcoerce hpushActual
+  have hslot := hnull
+  have hpsl : env'.lookup "psl" = some (m.nextBlock, suffixCountNullPslTy) := by
+    rw [henv]
+    simp [List.lookup]
+  have hglobal : env'.lookup "builtin_psl" = some (gb, gty) := by
+    rw [henv]
+    simp [List.lookup, builtinBinding]
+  have hblock : m'.blocks m.nextBlock ≠ none :=
+    readVal_null_ptr_implies_live rfl hnull
+  have path := pslSuffixCount_null_body_path p (ext := ext) (os := os)
+    (re := caller) (rb := []) (callFs := []) (callCtx := .returnVal)
+    (callerK := .stop pslTU_fn_psl_suffix_count.retTy) (gb := gb) (gty := gty)
+    hpsl hglobal hblock hnull
+  refine ⟨env', m', ?_, hpsl, hnull, ?_⟩
+  · simpa [suffixCountNullBody, hblks] using hstep
+  · exact path
+
+/-- Every actual operational successor of the public NULL call enters the
+same body control with its fresh parameter slot initialized to null. This
+handles all valid aligned bases admitted by `call_internal`; base zero is used
+only to refute the `call_internal_ub` alternative. -/
+theorem pslSuffixCount_null_call_any_step (p : Prog) (caller : Env) (m : Mem)
+    (os : OSState) {ext : ExtHandler} {gb : BlockId} {gty : CTy}
+    (found : p.fns "psl_suffix_count" = some pslTU_fn_psl_suffix_count)
+    (builtinBinding : (p.fnStatics "psl_suffix_count" ++ p.globalEnv).lookup "builtin_psl" =
+      some (gb, gty))
+    {out : RunState}
+    (actual : Sem.Step p strictPointerConfig ext
+      (.running (.expr (.ret (.rval .null .void)
+        [.callArgF "psl_suffix_count"
+          (.fnPtr pslTU_fn_psl_suffix_count.retTy
+            (pslTU_fn_psl_suffix_count.params.map (·.ty)) false) [] []])
+        .returnVal []) caller [] m os (.stop pslTU_fn_psl_suffix_count.retTy)) out) :
+    ∃ env' m', out = .running (.stmt suffixCountNullBody) env' [m.nextBlock] m' os
+        (.callFrame caller [] pslTU_fn_psl_suffix_count.retTy suffixCountNullBody
+          [] .returnVal (.stop pslTU_fn_psl_suffix_count.retTy)) ∧
+      Sem.readVal p.tags m' m.nextBlock 0 suffixCountNullPslTy = some .null ∧
+      LoanControlPath p strictPointerConfig ext m' (fun b => b = m.nextBlock)
+        (.running (.expr (.ret
+          (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) []) .returnVal [])
+          caller [] os (.stop pslTU_fn_psl_suffix_count.retTy))
+        (.running (.stmt suffixCountNullBody) env' [m.nextBlock] os
+          (.callFrame caller [] pslTU_fn_psl_suffix_count.retTy suffixCountNullBody
+            [] .returnVal (.stop pslTU_fn_psl_suffix_count.retTy))) := by
+  have hdet : Sem.stepDet p strictPointerConfig
+      (.running (.expr (.ret (.rval .null .void)
+        [.callArgF "psl_suffix_count"
+          (.fnPtr pslTU_fn_psl_suffix_count.retTy
+            (pslTU_fn_psl_suffix_count.params.map (·.ty)) false) [] []])
+        .returnVal []) caller [] m os (.stop pslTU_fn_psl_suffix_count.retTy)) =
+      some (.callFn "psl_suffix_count"
+        (.fnPtr pslTU_fn_psl_suffix_count.retTy
+          (pslTU_fn_psl_suffix_count.params.map (·.ty)) false)
+        [(.null, .void)] [] .returnVal caller [] m os
+        (.stop pslTU_fn_psl_suffix_count.retTy)) := rfl
+  have hparams : pslTU_fn_psl_suffix_count.params = [suffixCountNullParam] := rfl
+  have hpushExists := pslSuffixCount_push_null_exists p m
+    (p.fnStatics "psl_suffix_count" ++ p.globalEnv)
+  cases actual with
+  | @call_internal s1 sym fnTy fn argVals coerced fs ctx env callEnv blks callBlks base m0 m' os0 k hd hfn hc hp =>
+    rw [hdet] at hd
+    cases hd
+    rw [found] at hfn
+    cases hfn
+    have hc' : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
+        [(.null, .void)] = some [.null] := by
+      simp [coerceCallArgs, pslTU_fn_psl_suffix_count,
+        castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
+    have hc'' : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
+        [(.null, .void)] = some coerced := by
+      simpa [pslTU_fn_psl_suffix_count] using hc
+    have hcoerced : coerced = [.null] := by
+      rw [hc'] at hc''
+      injection hc'' with val_eq
+      exact val_eq.symm
+    have hpush' : pushCallParams p.tags m base 0
+        [(suffixCountNullParam, .null)]
+        (p.fnStatics "psl_suffix_count" ++ p.globalEnv) [] =
+        some (callEnv, callBlks, m') := by
+      simpa [hparams, hcoerced, suffixCountNullParam] using hp
+    obtain ⟨b, hb, henv, hblks, hnull⟩ :=
+      pushCallParams_single_null_nextBlock p.tags (ptrTy := by rfl) hpush'
+    have hblock : m'.blocks m.nextBlock ≠ none :=
+      readVal_null_ptr_implies_live rfl (by simpa [hb] using hnull)
+    have hpsl : callEnv.lookup "psl" = some (m.nextBlock, suffixCountNullPslTy) := by
+      rw [henv, hb]
+      simp [List.lookup, suffixCountNullParam, suffixCountNullPslTy]
+    have hglobal : callEnv.lookup "builtin_psl" = some (gb, gty) := by
+      rw [henv]
+      simp [List.lookup, suffixCountNullParam, suffixCountNullPslTy, builtinBinding]
+    have hnull' : Sem.readVal p.tags m' m.nextBlock 0 suffixCountNullPslTy = some .null := by
+      rw [hb] at hnull
+      simpa [suffixCountNullParam, suffixCountNullPslTy, CTy.stripConst] using hnull
+    have path := pslSuffixCount_null_body_path p (ext := ext) (os := os)
+      (re := caller) (rb := []) (callFs := []) (callCtx := .returnVal)
+      (callerK := .stop pslTU_fn_psl_suffix_count.retTy) (gb := gb) (gty := gty)
+      hpsl hglobal hblock hnull'
+    refine ⟨callEnv, m', ?_, ?_, path⟩
+    · change RunState.running (.stmt pslTU_fn_psl_suffix_count.body) callEnv callBlks m' os
+        (.callFrame caller [] pslTU_fn_psl_suffix_count.retTy pslTU_fn_psl_suffix_count.body
+          [] .returnVal (.stop pslTU_fn_psl_suffix_count.retTy)) = _
+      simp [suffixCountNullBody, hblks, hb]
+    · exact hnull'
+  | @call_internal_ub s1 sym fnTy fn argVals fs ctx env blks m0 os0 k hd hfn hbad =>
+    rw [hdet] at hd
+    cases hd
+    rw [found] at hfn
+    cases hfn
+    have hcoerce : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty)) false
+        [(.null, .void)] = some [.null] := by
+      simp [coerceCallArgs, pslTU_fn_psl_suffix_count,
+        castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
+    obtain ⟨env', blks', m', hp, _, _, _⟩ := hpushExists
+    have hcoerce' : coerceCallArgs m (pslTU_fn_psl_suffix_count.params.map (·.ty))
+        pslTU_fn_psl_suffix_count.variadic [(.null, .void)] = some [.null] := by
+      simpa [pslTU_fn_psl_suffix_count] using hcoerce
+    have hpush : pushCallParams p.tags m (fun _ => 0) 0
+        (pslTU_fn_psl_suffix_count.params.zip ([.null].take pslTU_fn_psl_suffix_count.params.length))
+        (p.fnStatics "psl_suffix_count" ++ p.globalEnv) [] = some (env', blks', m') := by
+      simpa [hparams, suffixCountNullParam] using hp
+    exact False.elim (hbad [.null] (fun _ => 0) env' blks' m' hcoerce' hpush)
+  | det hd | det_ub hd | readUndefInt hd | strLit hd | localDecl hd | localDecl_ub hd =>
+    rw [hdet] at hd
+    cases hd
+  | call_ext hd hnfn _ _ _ | call_ext_ub hd hnfn _ =>
+    rw [hdet] at hd
+    cases hd
+    rw [found] at hnfn
+    cases hnfn
+
+/-- Peer steps before the getter is selected preserve its public control.
+The subsequent internal-call step is proved against the current shared memory,
+so the fresh stack identity is `finish.memory.nextBlock`, including after any
+number of prior allocations by the peers. -/
+theorem ThreadPool.pslSuffixCount_null_after_peer_prefix {ι : Type} [DecidableEq ι]
+    {p : Prog} {ext : ExtHandler} {reader : ι}
+    {start peers : ThreadPool ι} {caller : Env} {os : OSState}
+    {gb : BlockId} {gty : CTy} {out : RunState}
+    (found : p.fns "psl_suffix_count" = some pslTU_fn_psl_suffix_count)
+    (builtinBinding : (p.fnStatics "psl_suffix_count" ++ p.globalEnv).lookup "builtin_psl" =
+      some (gb, gty))
+    (publicControl : start.threads reader =
+      .running (.expr (.ret (.rval .null .void)
+        [.callArgF "psl_suffix_count"
+          (.fnPtr pslTU_fn_psl_suffix_count.retTy
+            (pslTU_fn_psl_suffix_count.params.map (·.ty)) false) [] []])
+        .returnVal []) caller [] os (.stop pslTU_fn_psl_suffix_count.retTy))
+    (peerRun : Star (ThreadPool.PeerStep p strictPointerConfig ext reader) start peers)
+    (call : Sem.Step p strictPointerConfig ext
+      ((peers.threads reader).resume peers.memory) out) :
+    ∃ env' m', out = .running (.stmt suffixCountNullBody) env' [peers.memory.nextBlock] m' os
+        (.callFrame caller [] pslTU_fn_psl_suffix_count.retTy suffixCountNullBody
+          [] .returnVal (.stop pslTU_fn_psl_suffix_count.retTy)) ∧
+      Sem.readVal p.tags m' peers.memory.nextBlock 0 suffixCountNullPslTy = some .null ∧
+      LoanControlPath p strictPointerConfig ext m' (fun b => b = peers.memory.nextBlock)
+        (.running (.expr (.ret
+          (.rval (.int .i32 (BitVec.ofInt 32 (-1))) (.int .i32)) []) .returnVal [])
+          caller [] os (.stop pslTU_fn_psl_suffix_count.retTy))
+        (.running (.stmt suffixCountNullBody) env' [peers.memory.nextBlock] os
+          (.callFrame caller [] pslTU_fn_psl_suffix_count.retTy suffixCountNullBody
+            [] .returnVal (.stop pslTU_fn_psl_suffix_count.retTy))) := by
+  have same := ThreadPool.peer_prefix_reader_unchanged peerRun
+  rw [same, publicControl] at call
+  exact pslSuffixCount_null_call_any_step p caller peers.memory os found builtinBinding call
 
 /-- A cohort may take any finite sequence of disjoint peer steps before the
 actual NULL getter runs. The getter then executes its exact source path, frees

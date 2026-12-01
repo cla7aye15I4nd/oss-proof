@@ -25,13 +25,13 @@ private theorem lookupModSet_false (tags : TypeEnv) (m : Mem) (args : List Val) 
   split <;> rfl
 
 /-- Turn the actual spilled-parameter body VC into the DAFSA helper's callable VCGen spec. -/
-def lookupCallSpecOfVC {prog : Prog} {bt : BlockId}
+def lookupCallSpecOfVC {prog : Prog} {bt : BlockId} {ext : ExtHandler}
     (hfnLookup : prog.fns lookupTU_fn_LookupStringInFixedSet.name =
       some lookupTU_fn_LookupStringInFixedSet)
-    {specs : SpecEnv prog strictPointerConfig libcExt}
+    {specs : SpecEnv prog strictPointerConfig ext}
     (hvc : vcFnSpill prog strictPointerConfig specs lookupTU_fn_LookupStringInFixedSet "key"
       (lookupAnn bt) (lkPre prog.tags bt) (lkCallPost prog.tags)) :
-    CallSpec prog strictPointerConfig libcExt := by
+    CallSpec prog strictPointerConfig ext := by
   let fn := lookupTU_fn_LookupStringInFixedSet
   have hfn : prog.fns fn.name = some fn := by simpa [fn] using hfnLookup
   have hsc : ∀ p ∈ fn.params, isScalarPlaceTy p.ty = true := by
@@ -116,36 +116,37 @@ def lookupCallSpecOfVC {prog : Prog} {bt : BlockId}
         exact hframe.2 b blk hmnone hnew (by simp)
 
 /-- Convenience constructor under the original single-translation-unit facts. -/
-def lookupCallSpec {prog : Prog} {bt : BlockId} (hP : ProgFacts prog bt)
-    {specs : SpecEnv prog strictPointerConfig libcExt} (hS : LkSpecs specs bt) :
-    CallSpec prog strictPointerConfig libcExt :=
+def lookupCallSpec {prog : Prog} {bt : BlockId} {ext : ExtHandler} (hP : ProgFacts prog bt)
+    {specs : SpecEnv prog strictPointerConfig ext} (hS : LkSpecs specs bt) :
+    CallSpec prog strictPointerConfig ext :=
   lookupCallSpecOfVC
     (by rw [hP.fn_of_mem (by
       change "LookupStringInFixedSet" ∈ lookupFunctionNames
       simp [lookupFunctionNames])]; rfl)
-    (lookup_vcFnSpill hP hS)
+    (lookup_vcFnSpill (ext := ext) hP hS)
 
 /-- The callable spec is available for the actual `allFiles` program initialized by the library.
 This packages the same linked function projection and body VC used at `lookup_suffix`'s two
 `LookupStringInFixedSet` call sites. -/
 theorem lookupCallSpec_allFiles {globBase staticBase strBase : Nat → UInt64} {errnoBase : UInt64}
+    {ext : ExtHandler}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hi : initProg Libpsl.allFiles globBase staticBase strBase errnoBase =
       some (prog, gEnv, m0, os0)) :
-    ∃ bt, ∃ specs : SpecEnv prog strictPointerConfig libcExt,
+    ∃ bt, ∃ specs : SpecEnv prog strictPointerConfig ext,
       TableReady m0 bt ∧
       (prog.fnStatics "GetMultibyteLength" ++ prog.globalEnv).lookup "multibyte_length_table" =
         some (bt, Libpsl.Lookup.lookupTU_global_multibyte_length_table.ty) ∧
       LkSpecs specs bt ∧
-      ∃ cs : CallSpec prog strictPointerConfig libcExt,
+      ∃ cs : CallSpec prog strictPointerConfig ext,
         SpecIs cs lookupTU_fn_LookupStringInFixedSet
           (fun m args => vcPre prog.tags LookupStringInFixedSet_contract m os0 args ∧ TableReady m bt)
           (fun m args rv m' =>
             vcPost prog.tags LookupStringInFixedSet_contract m os0 args rv m' os0 ∧
               m.nextBlock ≤ m'.nextBlock) := by
   obtain ⟨bt, hP, hready⟩ := linkedProgFacts_of_init hi
-  obtain ⟨specs, hS⟩ := lookup_callees hP
-  have hvc := lookup_vcFnSpill hP hS
+  obtain ⟨specs, hS⟩ := lookup_callees (ext := ext) hP
+  have hvc := lookup_vcFnSpill (ext := ext) hP hS
   have hname : "LookupStringInFixedSet" ∈ lookupFunctionNames := by
     change "LookupStringInFixedSet" ∈ lookupFunctionNames
     decide
