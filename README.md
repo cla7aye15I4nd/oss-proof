@@ -17,6 +17,7 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | [nghttp2](lean/projects/Nghttp2.lean) | [Version query proved](lean/projects/Nghttp2/Safety.lean), 1 of 26 static-library source files in the v1.71.90 build. |
 | [nghttp3](lean/projects/Nghttp3.lean) | [Version query proved](lean/projects/Nghttp3/Safety.lean), 1 of 32 static-library source files in the scalar v1.19.0 build. |
 | [ngtcp2](lean/projects/Ngtcp2.lean) | [Version query proved](lean/projects/Ngtcp2/Safety.lean), 1 of 46 static-library source files in the v1.26.90 build. |
+| [OpenLDAP](lean/projects/OpenLDAP.lean) | [32-bit FNV-1 and 64-bit FNV-1a hash routines proved](lean/projects/OpenLDAP/Safety.lean) (`lutil_HASHInit`, `lutil_HASHUpdate`, `lutil_HASHFinal`, `lutil_HASH64Init`, `lutil_HASH64Update`, `lutil_HASH64Final`), `libraries/liblutil/hash.c` in the static `liblutil` build. |
 | [OpenSSL](lean/projects/OpenSSL.lean) | [`AES_options` proved](lean/projects/OpenSSL/Safety.lean), `crypto/aes/aes_misc.c` in the x86-64 Linux 4.2.0-dev static `libcrypto` build. |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
 | [zstd](lean/projects/Zstd.lean) | Partially translated (four common files). The [proof](lean/projects/Zstd/Safety.lean) covers the version number, version string, deterministic-build query and `ZSTD_isError`. |
@@ -79,4 +80,4 @@ To know what was proved about a library, read its `Code/`, `Contract.lean` and `
 
 ## License
 
-Each library's own license applies to its translated sources and its patch ([Brotli](patches/BROTLI-LICENSE), [curl](patches/CURL-LICENSE), [MIT Kerberos 5](patches/KRB5-LICENSE), [GNU libidn2](patches/LIBIDN2-LICENSE) and [GPL](patches/LIBIDN2-GPL-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [libssh2](patches/LIBSSH2-LICENSE), [GNU libunistring](patches/LIBUNISTRING-LICENSE) and [GPL](patches/LIBUNISTRING-GPL-LICENSE), [nghttp2](patches/NGHTTP2-LICENSE), [nghttp3](patches/NGHTTP3-LICENSE), [ngtcp2](patches/NGTCP2-LICENSE), [OpenSSL](patches/OPENSSL-LICENSE), [zlib](patches/ZLIB-LICENSE), [zstd](patches/ZSTD-LICENSE)).
+Each library's own license applies to its translated sources and its patch ([Brotli](patches/BROTLI-LICENSE), [curl](patches/CURL-LICENSE), [MIT Kerberos 5](patches/KRB5-LICENSE), [GNU libidn2](patches/LIBIDN2-LICENSE) and [GPL](patches/LIBIDN2-GPL-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [libssh2](patches/LIBSSH2-LICENSE), [GNU libunistring](patches/LIBUNISTRING-LICENSE) and [GPL](patches/LIBUNISTRING-GPL-LICENSE), [nghttp2](patches/NGHTTP2-LICENSE), [nghttp3](patches/NGHTTP3-LICENSE), [ngtcp2](patches/NGTCP2-LICENSE), [OpenLDAP](patches/OPENLDAP-LICENSE), [OpenSSL](patches/OPENSSL-LICENSE), [zlib](patches/ZLIB-LICENSE), [zstd](patches/ZSTD-LICENSE)).

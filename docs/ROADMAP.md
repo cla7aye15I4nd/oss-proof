@@ -76,7 +76,7 @@ when its public contracts hold for the entire translated library.
 | nghttp2 | HTTP/2 | `lib/nghttp2_version.c` proved (1/26 static-library files, v1.71.90) | `lib/nghttp2_alpn.c` next | to be checked |
 | nghttp3 | HTTP/3 | `lib/nghttp3_version.c` proved (1/32 static-library files, scalar v1.19.0) | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
 | ngtcp2 | QUIC | `lib/ngtcp2_version.c` proved (1/46 static-library files, v1.26.90) | `lib/ngtcp2_str.c` next | to be checked |
-| OpenLDAP | LDAP | not started | `libraries/libldap/threads.c` | to be checked |
+| OpenLDAP | LDAP | `libraries/liblutil/hash.c` proved (`lutil_HASHInit`, `lutil_HASHUpdate`, `lutil_HASHFinal`, `lutil_HASH64Init`, `lutil_HASH64Update`, `lutil_HASH64Final`) | `libraries/libldap/threads.c` next | to be checked |
 | OpenSSL | TLS and cryptography, C and assembly | `crypto/aes/aes_misc.c` proved (`AES_options`, 4.2.0-dev) | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
 | rtmpdump | RTMP | not started | `librtmp/log.c` | bit-fields, stdio in the libc model (feature 11) |
 | zlib | DEFLATE compression | the 15 files of the static library **proved**; `contrib/`, the tests and the examples not started | | `contrib/`: assembly (feature 10) for part of it |

@@ -56,6 +56,7 @@ binary-Krb5: binary_mode = $(filter pinned,$(MODE))
 binary-Nghttp2: binary_mode = $(filter pinned,$(MODE))
 binary-Nghttp3: binary_mode = $(filter pinned,$(MODE))
 binary-Ngtcp2: binary_mode = $(filter pinned,$(MODE))
+binary-OpenLDAP: binary_mode = $(filter pinned,$(MODE))
 binary-OpenSSL: binary_mode = $(filter pinned,$(MODE))
 binary-Zstd: binary_mode = $(filter pinned,$(MODE))
 binary-%:

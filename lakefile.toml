@@ -65,6 +65,10 @@ name = "Ngtcp2"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "OpenLDAP"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "OpenSSL"
 srcDir = "projects"
 
@@ -130,6 +134,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "ngtcp2"
 root = "Ngtcp2.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "openldap"
+root = "OpenLDAP.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -227,7 +236,7 @@ files = ["lib/ngtcp2_version.c"]
 [upstream.openldap]
 url = "https://git.openldap.org/openldap/openldap.git"
 commit = "bfd8eedc9e669e6a7677dd77d1b65a6744662145"
-files = []
+files = ["libraries/liblutil/hash.c"]
 
 [upstream.openssl]
 url = "https://github.com/openssl/openssl.git"

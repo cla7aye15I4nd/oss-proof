@@ -580,6 +580,53 @@ EOF
   echo "[krb5] $count/$count covered static-library objects byte-identical"
 }
 
+# Compare the covered objects in the upstream OpenLDAP static-library build.
+run_binary_openldap() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported openldap fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream openldap)
+  work=$(mktemp -d "$BUILD/openldap-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe openldap emit "$work/lean"
+  (
+    cd "$work/src"
+    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --disable-slapd >/dev/null 2>&1
+    make -s -C include >/dev/null
+  )
+
+  files=$(toml_list upstream.openldap files)
+  [ -n "$files" ] || { echo "No openldap translation units selected" >&2; exit 1; }
+  count=0
+  while IFS= read -r file; do
+    dir=$(dirname "$file")
+    base=$(basename "$file" .c)
+    obj="${base}.o"
+    (cd "$work/src" && make -s -C "$dir" "$obj")
+    mkdir -p "$work/reference/$dir"
+    mv "$work/src/$dir/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src" && make -s -C "$dir" "$obj")
+    cmp "$work/reference/$file.o" "$work/src/$dir/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[openldap] $count/$count covered static-library objects byte-identical"
+}
+
 # Compare the covered objects in the upstream OpenSSL static-library build.
 run_binary_openssl() {
   cc_cmd=${CC:-$(default_clang)}
@@ -749,6 +796,7 @@ run_binary() {
       nghttp2) shift 2; run_binary_nghttp2 "$@"; return ;;
       nghttp3) shift 2; run_binary_nghttp3 "$@"; return ;;
       ngtcp2) shift 2; run_binary_ngtcp2 "$@"; return ;;
+      openldap) shift 2; run_binary_openldap "$@"; return ;;
       openssl) shift 2; run_binary_openssl "$@"; return ;;
     esac
   fi
