@@ -18,6 +18,27 @@ open Zlib.Proof.TreesCore (BitStreamHeap BV16 deflateCoreLazy_bitStream_setup fd
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
+/-- The positive flush effect frames the union of stream and output slices,
+including when both slices belong to the same allocation. -/
+theorem flushPending_union_effect {m m' : Mem} {os : OSState}
+    {sb ob st : BlockId} {slo shi olo ohi tlo thi : Nat} {S : BlockId → Prop}
+    (h : LocalEffect m m' os os [(ob, olo, ohi), (sb, slo, shi), (st, tlo, thi)]
+      S (fun _ => False) (fun _ => False))
+    (hs : ¬ S sb) (hst : sb ≠ st) {blk : Block} (hb : m.blocks sb = some blk) :
+    ∃ blk', m'.blocks sb = some blk' ∧ BlockMetaEq blk blk' ∧
+      ∀ i, (i < slo ∨ shi ≤ i) → (ob = sb → i < olo ∨ ohi ≤ i) → blk'.bytes i = blk.bytes i := by
+  obtain ⟨blk', hb', hm, hbytes⟩ := h.rangeFrame hb hs id
+  refine ⟨blk', hb', hm, fun i hs' ho' => hbytes i ?_⟩
+  rintro ⟨r, hr, hrb, hlo, hhi⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+  rcases hr with rfl | rfl | rfl
+  · dsimp only at hrb hlo hhi
+    have ho := ho' hrb
+    omega
+  · dsimp only at hlo hhi
+    omega
+  · exact hst hrb.symm
+
 /-- Assemble `FlushPendingPostLazyC` for the `len > 0` path. -/
 theorem flushPending_pos_postLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem} {os0 os : OSState}
     {sb : BlockId} {soff : Int64} {dw : DeflateWitness} {L : Nat}
@@ -285,8 +306,23 @@ theorem flushPending_pos_postLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 mF : Mem}
           exact ⟨blk2, hob_F.trans hb2, hm2, trivial⟩
         refine ⟨ob, _, blkF, rfl, hbF, hmeta.2.2.1.trans hperm, ?_⟩
         rw [inBounds_iff] at hin ⊢; rw [hmeta.1]; exact hin
-    · exact ((PreservesOutsideRange.of_blocks_eq hsb1).trans
-        (PreservesOutsideRange.of_blocks_eq hm2_sb)).trans fphF.p1
+    · have hsS : ¬ S sb := by
+        intro hs
+        rcases hs with hs | ⟨_, hs⟩
+        · exact hsb'.1 hs
+        · exact hsb'.2.2.2.2 hs
+      have hsoff : 0 ≤ soff.toInt := by
+        obtain ⟨_, _, _, hin, _⟩ := fphF.sh.s1.cell
+        exact (inBounds_iff.mp hin).1
+      refine ⟨?_, ?_⟩
+      · intro blk hb
+        obtain ⟨blk', hb', hm, _⟩ := flushPending_union_effect heffAll hsS hsb'.1 hb
+        exact ⟨blk', hb', hm⟩
+      · intro blk hb
+        obtain ⟨blk', hb', _, hby⟩ := flushPending_union_effect heffAll hsS hsb'.1 hb
+        refine ⟨blk', hb', fun i hi => hby i ?_ (fun heq => (hob_sb heq).elim)⟩
+        have : zStreamSchema.size = 112 := rfl
+        omega
     · refine LocalEffect.to_framePreserved heffAll (fun b _ hna => ?_) (fun _ _ _ => id)
       refine ⟨fun ht => hna ?_, fun hs => hna ?_, id⟩
       · rcases htouch b (Or.inl ht) with h | h | h | ⟨_, hp⟩

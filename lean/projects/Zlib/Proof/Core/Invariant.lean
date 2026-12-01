@@ -3870,16 +3870,26 @@ theorem StreamWit.stBid_mem_ownedList (sw : StreamWit) : sw.stBid ∈ sw.ownedLi
   | inflate iw => simp [StreamWit.stBid, StreamWit.ownedList, InflateWitness.ownedList]
   | inflateBack ibw => simp [StreamWit.stBid, StreamWit.ownedList, InflateBackWitness.ownedList]
 
-/-- Memory invariant for an external live stream handle `(b, k)` at `(.ptr b 0)`. -/
-def StreamStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem) (b : BlockId) :
+/-- Memory invariant for a live stream at its exact caller-visible address. -/
+def StreamStateInvAt (tags : TypeEnv) (gEnv : Env) (m : Mem) (strmPtr : Val) :
     StreamKind → StreamWit → Prop
   | .deflate, .deflate dw =>
-    DeflateStateInv tags gEnv m (.ptr b 0) dw ∧
-    (∃ dt, readIntField? tags m (.ptr b 0) "z_stream_s" "data_type" = some dt) ∧
+    DeflateStateInv tags gEnv m strmPtr dw ∧
+    (∃ dt, readIntField? tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
     DeflateRestSlack tags m dw
-  | .inflate, .inflate iw => InflateStateInv tags gEnv m (.ptr b 0) iw
-  | .inflateBack, .inflateBack ibw => InflateBackInv tags m (.ptr b 0) ibw
+  | .inflate, .inflate iw => InflateStateInv tags gEnv m strmPtr iw
+  | .inflateBack, .inflateBack ibw => InflateBackInv tags m strmPtr ibw
   | _, _ => False
+
+/-- Compatibility form for streams rooted at the beginning of their block. -/
+def StreamStateInv (tags : TypeEnv) (gEnv : Env) (m : Mem) (b : BlockId)
+    (k : StreamKind) (sw : StreamWit) : Prop :=
+  StreamStateInvAt tags gEnv m (.ptr b 0) k sw
+
+theorem StreamStateInvAt.zero_iff {tags : TypeEnv} {gEnv : Env} {m : Mem}
+    {b : BlockId} {k : StreamKind} {sw : StreamWit} :
+    StreamStateInvAt tags gEnv m (.ptr b 0) k sw ↔ StreamStateInv tags gEnv m b k sw :=
+  Iff.rfl
 
 /-- Combined list of all library-owned heap blocks across all live streams and `gzFile`s. -/
 def allOwnedList (streamWits : List (BlockId × StreamWit)) (gzWits : List GzWitness) : List BlockId :=
@@ -3953,15 +3963,29 @@ private theorem readField?_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : Bl
     dsimp only at h
     exact readVal_ptr_ne_some_blk hne h
 
-theorem StreamStateInv.state_eq {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : BlockId}
-    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
-    readField? tags m (.ptr b 0) "z_stream_s" "state" = some (.ptr sw.stBid 0) := by
+theorem StreamStateInvAt.state_eq {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val}
+    {k : StreamKind} {sw : StreamWit} (h : StreamStateInvAt tags gEnv m strmPtr k sw) :
+    readField? tags m strmPtr "z_stream_s" "state" = some (.ptr sw.stBid 0) := by
   match k, sw with
   | .deflate, .deflate dw => exact h.1.1.2.2.1
   | .inflate, .inflate iw => exact h.2.2.1
   | .inflateBack, .inflateBack ibw =>
     rcases h with ⟨_, _, _, _, _, _, hst, _⟩
     exact hst
+
+theorem StreamStateInv.state_eq {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : BlockId}
+    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
+    readField? tags m (.ptr b 0) "z_stream_s" "state" = some (.ptr sw.stBid 0) :=
+  StreamStateInvAt.state_eq h
+
+/-- Reading a distinct internal state block requires the containing stream block to exist,
+independently of the stream's offset within that block. -/
+theorem StreamStateInvAt.ptr_blk_some {tags : TypeEnv} {gEnv : Env} {m : Mem}
+    {b : BlockId} {off : Int64} {k : StreamKind} {sw : StreamWit}
+    (hne : b ≠ sw.stBid) (h : StreamStateInvAt tags gEnv m (.ptr b off) k sw) :
+    (m.blocks b).isSome = true := by
+  rcases readField?_ptr_ne_some_blk hne h.state_eq with ⟨blk, hblk⟩
+  simp [hblk]
 
 theorem DeflateStateInvCore.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem}
     {strmPtr : Val} {dw : DeflateWitness} (h : DeflateStateInvCore tags gEnv m strmPtr dw) :
@@ -4014,13 +4038,18 @@ theorem InflateBackInv.owned_heap {tags : TypeEnv} {m : Mem}
   subst hx
   exact ⟨stblk, hst, hstk, hstp⟩
 
-theorem StreamStateInv.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : BlockId}
-    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
+theorem StreamStateInvAt.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem} {strmPtr : Val}
+    {k : StreamKind} {sw : StreamWit} (h : StreamStateInvAt tags gEnv m strmPtr k sw) :
     ∀ x ∈ sw.ownedList, ∃ blk, m.blocks x = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw := by
   match k, sw with
   | .deflate, .deflate dw => exact DeflateStateInv.owned_heap h.1
   | .inflate, .inflate iw => exact InflateStateInv.owned_heap h
   | .inflateBack, .inflateBack ibw => exact InflateBackInv.owned_heap h
+
+theorem StreamStateInv.owned_heap {tags : TypeEnv} {gEnv : Env} {m : Mem} {b : BlockId}
+    {k : StreamKind} {sw : StreamWit} (h : StreamStateInv tags gEnv m b k sw) :
+    ∀ x ∈ sw.ownedList, ∃ blk, m.blocks x = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw :=
+  StreamStateInvAt.owned_heap h
 
 theorem GzStateInvBase.owned_heap {tP cX cI : Bool} {tags : TypeEnv} {gEnv : Env} {m : Mem}
     {gw : GzWitness} (h : GzStateInvBase tP cX cI tags gEnv m gw) :
