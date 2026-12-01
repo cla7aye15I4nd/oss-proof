@@ -70,11 +70,17 @@ theorem flushPendingPosObl_holdsLz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
   have hok_d := internalStateLayoutOK_of_init h
   have hL_ao : lenBv.toNat ≤ availOut := by rw [hlen]; exact Nat.min_le_right _ _
   have hL_pd : lenBv.toNat ≤ pend' := by rw [hlen]; exact Nat.min_le_left _ _
-  obtain ⟨hwr, hdisj⟩ := hout_or.resolve_left (by omega)
+  obtain ⟨hwr, hdisj, hstream⟩ := hout_or.resolve_left (by omega)
   obtain ⟨ob, ooff, obk, rfl, hobk, hoperm, hoin⟩ := hwr
   have hob_not := hdisj ob rfl
   simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hob_not
-  obtain ⟨⟨hob_st, hob_win, hob_prev, hob_head, hob_pb⟩, hob_sb⟩ := hob_not
+  obtain ⟨hob_st, hob_win, hob_prev, hob_head, hob_pb⟩ := hob_not
+  have hstreamL : ob ≠ sb ∨ ooff.toInt.toNat + lenBv.toNat ≤ soff.toInt.toNat ∨
+      soff.toInt.toNat + zStreamSchema.size ≤ ooff.toInt.toNat := by
+    rcases hstream ob ooff rfl with hne | hl | hr
+    · exact Or.inl hne
+    · exact Or.inr (Or.inl (by omega))
+    · exact Or.inr (Or.inr hr)
   have hsb' : sb ≠ dw.stBid ∧ sb ≠ dw.winBid ∧ sb ≠ dw.prevBid ∧ sb ≠ dw.headBid ∧ sb ≠ dw.pbufBid := by
     simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hsb
     exact hsb
@@ -158,10 +164,13 @@ theorem flushPendingPosObl_holdsLz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
   subst bd' od' bs' os_' n'
   obtain ⟨bblk2, hbb2, hwa2⟩ := hwr2 bblk1 bytes hbb1 hrd_mc
   obtain ⟨hmut_ob, hread_dst2, _⟩ := memcpy_post_facts hlen_bytes hconcr_bytes hbb1 hin_b1 hnext2 hother2 hbb2 hwa2
-  have hm2_sb : m2.blocks sb = m1.blocks sb := hother2 sb (fun e => hob_sb e.symm)
   have hm2_st : m2.blocks dw.stBid = m1.blocks dw.stBid := hother2 dw.stBid (fun e => hob_st e.symm)
   have hm2_pb : m2.blocks dw.pbufBid = m1.blocks dw.pbufBid := hother2 dw.pbufBid (fun e => hob_pb e.symm)
-  have fph0 := FPH.init (os := os) (fun e => hsb'.1 e) (flushPending_stream_after_copy hs1 hmut_ob (Or.inl (fun e => hob_sb e.symm))) (hd1'.of_blocks_eq hm2_st)
+  have fph0 := FPH.init (os := os) (fun e => hsb'.1 e) (flushPending_stream_after_copy hs1 hmut_ob (by
+    rcases hstreamL with hne | hl | hr
+    · exact Or.inl (fun h => hne h.symm)
+    · exact Or.inr (Or.inl hl)
+    · exact Or.inr (Or.inr hr))) (hd1'.of_blocks_eq hm2_st)
   -- `strm->next_out += len;`
   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
   wr_arrow fph0.sh.s1
@@ -314,9 +323,9 @@ theorem flushPendingPosObl_holdsLz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     intro m8 fph8
     dsimp only [SymState.exitBlock]
     simp only [List.length, Nat.sub_self, List.drop_zero, List.take_zero, List.map_nil, freeStack_nil]
-    refine hk_norm m8 (flushPending_pos_postLz (poF := 0) h hlib1 hinv hinv1 hsb' ⟨hob_st, hob_win, hob_prev, hob_head, hob_pb⟩ hob_sb hsb1 hob1
+    refine hk_norm m8 (flushPending_pos_postLz (poF := 0) h hlib1 hinv hinv1 hsb' ⟨hob_st, hob_win, hob_prev, hob_head, hob_pb⟩ hstreamL hsb1 hob1
       ⟨obk, hobk, hoperm⟩ hsrw r_no r_ao ⟨ob, ooff, obk, rfl, hobk, hoperm, hoin⟩ hp0 hp1 hbv0 hbv1 hbv_eq hp_eq
-      hbb_un hun1 hfp1 heff1 hbv'_lt r4 hpo_lt hlen hlen_pos hmut_ob hread_dst2 hm2_sb hm2_st hother2
+      hbb_un hun1 hfp1 heff1 hbv'_lt r4 hpo_lt hlen hlen_pos hmut_ob hread_dst2 hs1 hm2_st hother2
       fph8 (by intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl | rfl <;> simp)
       (by intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl | rfl <;> simp)
       (fph8.sh.s1.readField?_eq (fld := "next_out") rfl (by deflate_schema_field_tac) (by vc_field_vals_tac))
@@ -330,9 +339,9 @@ theorem flushPendingPosObl_holdsLz {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
   · rw [cmpOrd_eq_false (by omega : ((pd1 - lenBv.toNat : Nat) : Int) ≠ 0)]
     unfold vcBranch vcTruthy; simp only [Bool.false_eq_true, ↓reduceIte]
     refine ⟨fun hc => False.elim (hc rfl), fun _ => ?_⟩
-    refine hk_norm m7 (flushPending_pos_postLz (poF := po1 + lenBv.toNat) h hlib1 hinv hinv1 hsb' ⟨hob_st, hob_win, hob_prev, hob_head, hob_pb⟩ hob_sb hsb1 hob1
+    refine hk_norm m7 (flushPending_pos_postLz (poF := po1 + lenBv.toNat) h hlib1 hinv hinv1 hsb' ⟨hob_st, hob_win, hob_prev, hob_head, hob_pb⟩ hstreamL hsb1 hob1
       ⟨obk, hobk, hoperm⟩ hsrw r_no r_ao ⟨ob, ooff, obk, rfl, hobk, hoperm, hoin⟩ hp0 hp1 hbv0 hbv1 hbv_eq hp_eq
-      hbb_un hun1 hfp1 heff1 hbv'_lt r4 hpo_lt hlen hlen_pos hmut_ob hread_dst2 hm2_sb hm2_st hother2
+      hbb_un hun1 hfp1 heff1 hbv'_lt r4 hpo_lt hlen hlen_pos hmut_ob hread_dst2 hs1 hm2_st hother2
       fph7 (by intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl | rfl <;> simp)
       (by intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx; rcases hx with rfl | rfl <;> simp)
       (fph7.sh.s1.readField?_eq (fld := "next_out") rfl (by deflate_schema_field_tac) (by vc_field_vals_tac))

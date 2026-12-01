@@ -16,6 +16,18 @@ open Zlib.Proof.TreesCore (BitStreamHeap BV16 deflateCoreLazy_bitStream_setup fd
 set_option maxRecDepth 200000
 set_option maxHeartbeats 800000
 
+theorem flushUnion_congr {m m' n n' : Mem} {b : BlockId} {soff ooff : Int64} {len : Nat}
+    (hleft : n.blocks b = m.blocks b) (hright : n'.blocks b = m'.blocks b)
+    (h : FlushPreservesOutsideTwoRanges m m' b soff ooff len) :
+    FlushPreservesOutsideTwoRanges n n' b soff ooff len := by
+  constructor
+  · intro blk hb
+    obtain ⟨blk', hb', hsz, hal, hp, hk, hbase⟩ := h.1 blk (hleft.symm.trans hb)
+    exact ⟨blk', hright.trans hb', hsz, hal, hp, hk, hbase⟩
+  · intro blk hb
+    obtain ⟨blk', hb', hbytes⟩ := h.2 blk (hleft.symm.trans hb)
+    exact ⟨blk', hright.trans hb', hbytes⟩
+
 theorem flushPending_post_extLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     {os0 os os' : OSState} {args : List Val} {rv : Val}
     (hle : m1.nextBlock ≤ m2.nextBlock) (hblks : ∀ b, m2.blocks b = m1.blocks b)
@@ -23,7 +35,7 @@ theorem flushPending_post_extLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     FlushPendingPostLazyC prog gEnv m0 os0 m os args rv m2 os' := by
   rcases hpo with ⟨⟨hrv, hos, hlib, strmPtr, sb, soff, dw, nO, nO', aO, aO', pd, pd', bv, bv', harg, hsp,
       hinv0, hinvF, hacc, hstrm, hint, r_no, r_ao, r_no', r_ao', hp, hp', hbv, hbv', hbveq, hbb,
-      haO, hpd, hpo0, hz, hpos, hpres, hfp, hspp, hnhl⟩, fz⟩
+      haO, hpd, hpo0, hz, hpos, hpres, hunion, hfp, hspp, hnhl⟩, fz⟩
   subst hsp
   rcases fz with ⟨sb2, soff2, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, r2c, r2d, heff, htouch, hErr⟩
   refine ⟨⟨hrv, hos, LibGlobalsOk.congr_blocks hblks hlib, .ptr sb soff, sb, soff, dw, nO, nO', aO, aO', pd, pd', bv, bv',
@@ -37,14 +49,15 @@ theorem flushPending_post_extLz {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem}
     (readNatField?_congr_block prog.tags (hblks dw.stBid)).trans hbv', hbveq,
     fun h => (readField?_congr_block prog.tags (hblks dw.stBid)).trans (hbb h),
     haO, hpd, fun h => (readField?_congr_block prog.tags (hblks dw.stBid)).trans (hpo0 h), hz,
-    fun hl => ?_, PreservesOutsideRange.congr_blocks_right hblks hpres,
+    fun hl => ?_, (fun hg => PreservesOutsideRange.congr_blocks_right hblks (hpres hg)),
+    (fun ob oo hp hl hs => flushUnion_congr rfl (hblks sb) (hunion ob oo hp hl hs)),
     FramePreserved.congr_blocks_right hblks hfp, StackPostPreserved.congr_blocks_right hle hblks hspp,
     NoHeapLeak.congr_blocks_right hblks hnhl⟩,
     sb2, soff2, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, r2c, r2d, heff.post_ext hle hblks, htouch,
     fun h0 => (hErr h0).congr (hblks _)⟩
   obtain ⟨ob, ooff, e1, e2, hrd, hpr, hw⟩ := hpos hl
   exact ⟨ob, ooff, e1, e2, readable_congr_dr (fun b _ => hblks b) hrd,
-    PreservesOutsideRange.congr_blocks_right hblks hpr,
+    (fun hn => PreservesOutsideRange.congr_blocks_right hblks (hpr hn)),
     hw.imp id (writable_congr_dr (fun b _ => hblks b))⟩
 
 theorem flushPending_pre_monoLz {prog : Prog} {gEnv : Env} {m0 m_clean m : Mem}
@@ -79,7 +92,7 @@ theorem flushPending_post_dropLz {prog : Prog} {gEnv : Env} {m0 m_clean m m_afte
     _, hsb_c, r_no_c, r_ao_c, hout_or, _⟩
   rcases hpo with ⟨⟨hrv, hos, hlib_a, strmPtr, sb, soff, dw, nO, nO', aO, aO', pd, pd', bv, bv', harg, hsp,
       hinv0, hinvF, hacc, hstrm, hint, r_no, r_ao, r_no', r_ao', hp, hp', hbv, hbv', hbveq, hbb,
-      haO, hpd, hpo0, hz, hpos, hpres, hfp, hspp, hnhl⟩, fz⟩
+      haO, hpd, hpo0, hz, hpos, hpres, hunion, hfp, hspp, hnhl⟩, fz⟩
   subst hsp
   injection harg with e1; injection e1 with esb esoff; subst sb_c soff_c
   rcases fz with ⟨sb2, soff2, dw2, nO2, aO2, pd2, bv2, mr, mb, harg2, hinv2, r2a, r2b, r2c, r2d, heff, htouch, hErr⟩
@@ -121,7 +134,8 @@ theorem flushPending_post_dropLz {prog : Prog} {gEnv : Env} {m0 m_clean m m_afte
     (readNatField?_congr_block prog.tags hst_d).trans hbv', hbveq,
     fun hl => (readField?_congr_block prog.tags hst_d).trans ((hbb hl).trans (readField?_congr_block prog.tags hst_c)),
     haO, hpd, fun h0 => (readField?_congr_block prog.tags hst_d).trans (hpo0 h0), hz,
-    fun hl => ?_, hslot.drop_preservesOutsideRange hsb_not hpres,
+    fun hl => ?_, (fun hg => hslot.drop_preservesOutsideRange hsb_not (hpres hg)),
+    (fun ob oo hp hl hs => flushUnion_congr hsb_c.symm hsb_d (hunion ob oo hp hl hs)),
     FramePreserved.dropBlks_step hslot hfp, sppDrop_dr hslot hspp, hslot.drop_noHeapLeak hnhl⟩,
     sb, soff, dw2, nO2, aO2, pd2, bv2, mr, mb, rfl, hinv2_c,
     (readField?_congr_block prog.tags hsb_c.symm).trans r2a,
@@ -145,7 +159,7 @@ theorem flushPending_post_dropLz {prog : Prog} {gEnv : Env} {m0 m_clean m m_afte
     · cases hpp; exact hslot.not_mem_of_some hob
   have hob_d : (dropBlks m_after bs).blocks ob = m_after.blocks ob := dropBlks_blocks_not_mem m_after bs hob_not
   exact ⟨ob, ooff, rfl, e2, readable_congr_dr (fun b hb => by cases hb; exact hob_d) hrd,
-    hslot.drop_preservesOutsideRange hob_not hpr,
+    (fun hn => hslot.drop_preservesOutsideRange hob_not (hpr hn)),
     hw.imp id (writable_congr_dr (fun b hb => by cases e2; cases hb; exact hob_d))⟩
 
 /-- `flush_pending` over the Lazy invariant (content part of the relaxed post). -/
@@ -211,7 +225,7 @@ theorem flushPending_dominate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
   have hst2 : dw2.stBid = dw.stBid := by
     have e := Option.some.inj (hinv2.1.2.2.1.symm.trans hinvP.1.2.2.1); injection e
   obtain ⟨rfl, -⟩ := hinv2.1.witness_eq hinvP.1 hst2
-  obtain ⟨r_no, r_ao, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfp, _⟩ := id tail
+  obtain ⟨r_no, r_ao, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hfp, _⟩ := id tail
   have hno : nextOut = nOP := Option.some.inj (r_no.symm.trans r_noP)
   have hao : availOut = aOP := Option.some.inj (r_ao.symm.trans r_aoP)
   subst hno hao
@@ -241,8 +255,36 @@ theorem flushPending_dominate {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
       intro hc
       simp only [lazyClauseFields, List.mem_cons, List.not_mem_nil, or_false] at hm hc
       rcases hc with rfl | rfl | rfl | rfl <;> simp at hm)) hfr.1 hfr.2
+  rcases tail with ⟨rno, rao, rno', rao', hpend, hpend', hbv, hbv', hbveq, hbb,
+    hao', hpd', hzero, houtEq, houtLt, hstream, hunion, hframe, hstack, hleak⟩
+  have hsep : ∀ ob ooff, nextOut = .ptr ob ooff →
+      0 < min (pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0)) availOut → sb ≠ ob := by
+    intro ob ooff heq hlen
+    rcases houtP with hz | ⟨_, hdis⟩
+    · subst hz; simp at hlen
+    · intro he
+      exact hdis ob (by rw [heq]; rfl) (Or.inr he.symm)
+  have houtOld : min (pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0)) availOut > 0 →
+      ∃ ob ooff, nextOut = .ptr ob ooff ∧
+        nextOut' = .ptr ob (Int64.ofInt (ooff.toInt + min (pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0)) availOut)) ∧
+        Readable m' nextOut (min (pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0)) availOut) ∧
+        PreservesOutsideRange m m' ob ooff availOut ∧ (availOut' = 0 ∨ Writable m' nextOut' availOut') := by
+    intro hlen
+    obtain ⟨ob, ooff, hp, hp', hr, hpr, hw⟩ := houtLt hlen
+    exact ⟨ob, ooff, hp, hp', hr, hpr (hsep ob ooff hp hlen), hw⟩
+  have hstreamOld : PreservesOutsideRange m m' sb soff 112 := by
+    by_cases hz : min (pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0)) availOut = 0
+    · exact hstream (Or.inl hz)
+    · have hl : 0 < min (pend + (if bv = 16 then 2 else if 8 ≤ bv then 1 else 0)) availOut := by omega
+      obtain ⟨ob, ooff, hp, _, _, _, _⟩ := houtLt hl
+      have hne := hsep ob ooff hp hl
+      apply hstream (Or.inr ?_)
+      simp only [hp, PtrBlock]
+      intro he; exact hne (Option.some.inj he).symm
   exact ⟨⟨hrv, hos, hlib', _, sb, soff, dw2, nextOut, nextOut', availOut, availOut', pend, pend', bv, bv',
-      harg, rfl, hinvP, hfull1, hacc, hzf, hun, tail⟩,
+      harg, rfl, hinvP, hfull1, hacc, hzf, hun,
+      rno, rao, rno', rao', hpend, hpend', hbv, hbv', hbveq, hbb, hao', hpd', hzero, houtEq, houtOld,
+      hstreamOld, hframe, hstack, hleak⟩,
     ⟨sb, soff, dw2, nO2, aO2, pd2, bv2, mr, mb, harg, hinvP, s1, s2, s3, s4, s5, s6, s7⟩⟩
 
 /-- Relaxed contract of `flush_pending` (dominates `flushPendingSpec`; `FlushPendingPre2` is an

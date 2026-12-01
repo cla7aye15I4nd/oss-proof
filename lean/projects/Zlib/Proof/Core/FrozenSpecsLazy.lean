@@ -377,9 +377,20 @@ def FlushPendingPreLazy (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     readField? prog.tags m strmPtr "z_stream_s" "next_out" = some nextOut ∧
     readNatField? prog.tags m strmPtr "z_stream_s" "avail_out" = some availOut ∧
     (availOut = 0 ∨ (Writable m nextOut availOut ∧
-      DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
+      DisjointFrom nextOut (fun b => b ∈ dw.ownedList) ∧
+      ∀ ob ooff, nextOut = .ptr ob ooff → ob ≠ sb ∨
+        ooff.toInt.toNat + availOut ≤ soff.toInt.toNat ∨
+        soff.toInt.toNat + zStreamSchema.size ≤ ooff.toInt.toNat)) ∧
     (∀ bv, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
       8 ≤ bv → readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0)
+
+/-- A shared stream/output allocation is unchanged outside the two written slices. -/
+def FlushPreservesOutsideTwoRanges (m m' : Mem) (b : BlockId)
+    (soff ooff : Int64) (outLen : Nat) : Prop :=
+  PreservesBlockMeta m m' b ∧ ∀ blk, m.blocks b = some blk →
+    ∃ blk', m'.blocks b = some blk' ∧ ∀ i : Nat,
+      ((i : Int) < soff.toInt ∨ soff.toInt + 112 ≤ (i : Int)) →
+      ((i : Int) < ooff.toInt ∨ ooff.toInt + outLen ≤ (i : Int)) → blk'.bytes i = blk.bytes i
 
 /-- `FlushPendingPost` over `DeflateStateInvLazy` (pre- and post-state). -/
 def FlushPendingPostLazyBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -418,9 +429,11 @@ def FlushPendingPostLazyBase (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSStat
     (len > 0 → ∃ ob ooff, nextOut = .ptr ob ooff ∧
       nextOut' = .ptr ob (Int64.ofInt (ooff.toInt + len)) ∧
       Readable m' nextOut len ∧
-      PreservesOutsideRange m m' ob ooff availOut ∧
+      (sb ≠ ob → PreservesOutsideRange m m' ob ooff availOut) ∧
       (availOut' = 0 ∨ Writable m' nextOut' availOut')) ∧
-    PreservesOutsideRange m m' sb soff 112 ∧
+    ((len = 0 ∨ PtrBlock nextOut ≠ some sb) → PreservesOutsideRange m m' sb soff 112) ∧
+    (∀ ob ooff, nextOut = .ptr ob ooff → len > 0 → sb = ob →
+      FlushPreservesOutsideTwoRanges m m' sb soff ooff availOut) ∧
     FramePreserved m m' (fun b =>
       b = sb ∨ b = dw.stBid ∨ (8 ≤ bv ∧ b = dw.pbufBid) ∨
         (len > 0 ∧ PtrBlock nextOut = some b)) ∧
