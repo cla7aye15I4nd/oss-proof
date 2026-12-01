@@ -285,7 +285,7 @@ pthread = "system"
 rt = "system"
 
 [translation.curl.expected-members]
-frontend = ["libcurl.a/creds.c.o", "libcurl.a/cookie.c.o", "libcurl.a/ftplistparser.c.o"]
+frontend = ["libcurl.a/creds.c.o", "libcurl.a/cookie.c.o", "libcurl.a/ftplistparser.c.o", "libcurl.a/escape.c.o", "libcurl.a/urlapi.c.o"]
 
 [translation.libssh2]
 minimum-object-percent = 90
@@ -357,7 +357,7 @@ environment = { GNULIB_URL = "https://github.com/coreutils/gnulib.git" }
 packages = ["autoconf", "automake", "autopoint", "gettext", "gengetopt", "gperf", "gtk-doc-tools", "libtool", "libunistring-dev", "texinfo"]
 
 [translation.libidn2.expected-members]
-frontend = ["libidn2.a/libgnu_la-bidi_of.o"]
+frontend = ["libidn2.a/libgnu_la-bidi_of.o", "libidn2.a/lookup.o", "libidn2.a/version.o"]
 
 [translation.libpsl]
 build-system = "meson"
