@@ -517,6 +517,30 @@ run_zlib_clients() {
       done
       $cc_cmd $flags clients/examples/enough.c -o enough
 
+      # Open, append and close the log each time, including an empty initial write.
+      cat > gzlog-client.c <<'EOF'
+#include <string.h>
+#include "gzlog.h"
+
+int main(int argc, char **argv) {
+    if (argc != 3)
+        return 1;
+    gzlog *log = gzlog_open(argv[1]);
+    if (log == NULL)
+        return 1;
+    int status = gzlog_write(log, argv[2], strlen(argv[2]));
+    return gzlog_close(log) != 0 || status != 0;
+}
+EOF
+      $cc_cmd $flags -Iexamples clients/examples/gzlog.c gzlog-client.c libz.a -o gzlog-client
+      : > gzlog.expected
+      for message in '' 'first entry' 'second entry'; do
+        ./gzlog-client append-log "$message"
+        printf '%s' "$message" >> gzlog.expected
+        gzip -cd append-log.gz > gzlog.out
+        cmp gzlog.expected gzlog.out
+      done
+
       ./minigzip -c < examples/README.examples > minigzip.gz
       ./minigzip -d -c < minigzip.gz > minigzip.out
       cmp examples/README.examples minigzip.out
