@@ -531,6 +531,55 @@ EOF
   echo "[curl] $count/$count covered static-library objects byte-identical"
 }
 
+# Compare the covered objects in the upstream krb5 static-library build.
+run_binary_krb5() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported krb5 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream krb5)
+  work=$(mktemp -d "$BUILD/krb5-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe krb5 emit "$work/lean"
+  (
+    cd "$work/src/src"
+    autoreconf -fi >/dev/null 2>&1
+    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --without-system-verto >/dev/null 2>&1
+    make -s -C include autoconf.h >/dev/null
+  )
+
+  files=$(toml_list upstream.krb5 files)
+  [ -n "$files" ] || { echo "No krb5 translation units selected" >&2; exit 1; }
+  count=0
+  while IFS= read -r file; do
+    rel=${file#src/}
+    dir=$(dirname "$rel")
+    base=$(basename "$rel" .c)
+    obj="${base}.o"
+    (cd "$work/src/src" && make -s -C "$dir" "$obj")
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/src/src/$dir/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    (cd "$work/src/src" && make -s -C "$dir" "$obj")
+    cmp "$work/reference/$file.o" "$work/src/src/$dir/$obj"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  echo "[krb5] $count/$count covered static-library objects byte-identical"
+}
+
 # Compare the covered objects in the upstream OpenSSL static-library build.
 run_binary_openssl() {
   cc_cmd=${CC:-$(default_clang)}
@@ -693,6 +742,7 @@ run_binary() {
     case "${2:-}" in
       brotli|zstd) shift; run_compression_binary "$@"; return ;;
       curl) shift 2; run_binary_curl "$@"; return ;;
+      krb5) shift 2; run_binary_krb5 "$@"; return ;;
       libunistring) run_libunistring_binary; return ;;
       libidn2) shift 2; run_binary_libidn2 "$@"; return ;;
       libssh2) shift 2; run_binary_libssh2 "$@"; return ;;

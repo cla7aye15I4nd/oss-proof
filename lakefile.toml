@@ -25,6 +25,10 @@ name = "Example"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Krb5"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Libidn2"
 srcDir = "projects"
 
@@ -76,6 +80,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "example"
 root = "Example.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "krb5"
+root = "Krb5.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -187,7 +196,7 @@ files = ["lib/curlx/nonblock.c"]
 [upstream.krb5]
 url = "https://github.com/krb5/krb5.git"
 commit = "534400f90221f3f5d1eb25520490aaa3a6d18eaf"
-files = []
+files = ["src/util/et/et_name.c"]
 
 [upstream.libidn2]
 url = "https://gitlab.com/libidn/libidn2.git"

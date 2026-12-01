@@ -68,7 +68,7 @@ when its public contracts hold for the entire translated library.
 | --- | --- | --- | --- | --- |
 | brotli | HTTP content coding | 7 files translated. Default allocation, release, the decoder initialization check and the literal-context table bounds are proved | `c/dec/bit_reader.c` | Input bounds, reader state and rollback |
 | curl | URL transfers: the tool and libcurl | `lib/curlx/nonblock.c` proved (`curlx_nonblock`, 8.23.1-DEV) | `lib/curlx/strparse.c` next | nothing new expected |
-| krb5 | GSSAPI, Kerberos | not started | `src/util/et/et_name.c` | to be checked |
+| krb5 | GSSAPI, Kerberos | `src/util/et/et_name.c` proved (`error_table_name_r`, `error_table_name`, 1.23-prerelease) | `src/util/et/error_message.c` next | to be checked |
 | libidn2 | internationalised domain names | `lib/free.c` proved (1/13 library files, v2.3.8) | `lib/bidi.c` next | `bidi.c`: `_Bool` (feature 11) |
 | libpsl | public suffix list | 2 translation units (62 function bodies) translated and byte-identical under pinned Clang 18 and CompCert; lookup-unit proof partial | `src/lookup_string_in_fixed_set.c` | no new framework feature for the current lookup proof |
 | libssh2 | SCP, SFTP | `src/version.c` proved (1/30 static-library files, OpenSSL v1.11.2_DEV) | `src/global.c` next | to be checked |
