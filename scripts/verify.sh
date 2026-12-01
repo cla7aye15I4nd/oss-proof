@@ -448,6 +448,12 @@ EOF
     run_lean_exe zlib client-functions > "$work/client-functions.tsv"
     python3 "$ROOT/scripts/check-zlib-clients.py" "$UPSTREAM/zlib" "$work/clients" \
       "$work/client-functions.tsv" "$work/client-objects" --cc "$cc_cmd" --std "$clang_std"
+    run_lean_exe zlib emit-zran-test "$work/zran-test"
+    # Both source paths retain the basename Clang writes into the ELF file symbol.
+    $cc_cmd $flags -Werror=format -DTEST -I"$UPSTREAM/zlib" -c "$UPSTREAM/zlib/examples/zran.c" -o "$work/zran-test/reference.o"
+    $cc_cmd $flags -Werror=format -c "$work/zran-test/examples/zran.c" -o "$work/zran-test/emitted.o"
+    cmp "$work/zran-test/reference.o" "$work/zran-test/emitted.o"
+    echo "[zran -DTEST] byte-identical object"
   fi
 }
 
@@ -542,6 +548,10 @@ EOF
       done
 
       ./minigzip -c < examples/README.examples > minigzip.gz
+      run_lean_exe zlib emit-zran-test "$work/zran-test"
+      $cc_cmd $flags zran-test/examples/zran.c libz.a -o zran-test-client
+      ./zran-test-client minigzip.gz 0 > zran.out
+      cmp examples/README.examples zran.out
       ./minigzip -d -c < minigzip.gz > minigzip.out
       cmp examples/README.examples minigzip.out
 

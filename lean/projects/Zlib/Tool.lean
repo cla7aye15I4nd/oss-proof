@@ -2,6 +2,7 @@ import C99.Tool
 import Zlib
 import Zlib.Safety
 import Zlib.Clients
+import Zlib.Code.«@test».examples.«zran.c»
 
 /-!
 # zlib's entry in the command-line tool (`Zlib.Tool`)
@@ -166,6 +167,9 @@ def main (args : List String) : IO UInt32 := do
     C99.Tool.emit Zlib.Clients.allFiles ⟨dir⟩
     return 0
   | ["emit-client-abi", dir] => Zlib.Tool.miniZipAbiCheck ⟨dir⟩
+  | ["emit-zran-test", dir] =>
+    C99.Tool.emit [Zlib.Examples.zranTest.testTU] ⟨dir⟩
+    return 0
   | ["client-functions"] =>
     for tu in Zlib.Clients.allFiles do
       for item in tu.items do
