@@ -57,9 +57,11 @@ theorem dmg_hf_of_ready {prog : Prog} {owned : BlockSet} {m : Mem} {hb : BlockId
   obtain ⟨tt, rfl⟩ : ∃ bv, tmv = .int .u64 bv := by
     unfold readField? at htm; rw [F5] at htm
     exact dmg_rv_int_td (tags := prog.tags) (by simpa [bind, Option.bind] using htm)
-  have hxl := dm_rf_u32 (fd := ⟨"extra_len", 32, .typedef "uInt" (.int .u32), 4, 4⟩) hok rfl (by rfl) rfl hel
-  refine ⟨?_, ⟨t, htv⟩, ⟨c, hhc⟩, ⟨tt, htm⟩, ⟨o, hosv⟩, ⟨_, hxl⟩, ⟨ep, hep, ?_⟩, ⟨np, hnp, ?_⟩, ⟨cp, hcp, ?_⟩⟩
+  refine ⟨?_, ⟨t, htv⟩, ⟨c, hhc⟩, ⟨tt, htm⟩, ⟨o, hosv⟩, ?_, ⟨ep, hep, ?_⟩, ⟨np, hnp, ?_⟩, ⟨cp, hcp, ?_⟩⟩
   · rcases htc with ⟨b, o', blk, hp, hb', _⟩; cases hp; simp [hb']
+  · intro hne
+    have hepne : ep ≠ .null := fun he => hne (he ▸ hep)
+    exact ⟨_, dm_rf_u32 (fd := ⟨"extra_len", 32, .typedef "uInt" (.int .u32), 4, 4⟩) hok rfl (by rfl) rfl (hel hepne)⟩
   · rcases hepr with h0 | ⟨⟨b, o', _, hp, _⟩, _⟩
     · exact Or.inl h0
     · exact Or.inr ⟨b, o', hp⟩

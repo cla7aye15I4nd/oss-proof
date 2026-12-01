@@ -179,9 +179,10 @@ theorem dmGzIfThenE1_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨owned, hd, _, _, hown, hgzm, hready, _, _, hcase⟩ := id hhdr
   rw [hgz] at hgzm; injection hgzm with e; subst e
   obtain ⟨elen, hel⟩ : ∃ elen, readNatField? prog.tags mm (.ptr hb ho) "gz_header_s" "extra_len" = some elen := by
-    rcases hready with h0 | ⟨_, _, _, _, _, _, ⟨ep, elen, _, hel, _⟩, _⟩
+    rcases hready with h0 | ⟨_, _, _, _, _, _, ⟨ep, elen, hep, hel, _⟩, _⟩
     · cases h0
-    exact ⟨elen, hel⟩
+    have he : ep = .ptr fb fo := Option.some.inj (hep.symm.trans hfp)
+    exact ⟨elen, hel (by simp [he])⟩
   have hdj : DisjointFrom (.ptr hb ho) owned := by
     rcases hready with h0 | ⟨_, hdj, _⟩
     · cases h0

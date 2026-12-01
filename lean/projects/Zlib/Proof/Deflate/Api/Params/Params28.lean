@@ -83,8 +83,7 @@ theorem dap_preImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (v : Cl
       · simp [readNatField?, readField?] at rel
       by_cases hep : ep = .null
       · have := (h69 _ rs rfl).1 ep rep hep gzidx rgz; omega
-      · have e := Option.some.inj (rel.symm.trans rel'); subst e
-        exact (h69 _ rs rfl).2 ep rep hep gzidx rgz elen rel
+      · exact (h69 _ rs rfl).2 ep rep hep gzidx rgz elen rel
     · subst e73
       have rs := dap_status_nat h rst (by decide)
       by_cases hnp : np = .null

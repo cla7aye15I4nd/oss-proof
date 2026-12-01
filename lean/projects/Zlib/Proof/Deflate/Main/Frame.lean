@@ -109,7 +109,7 @@ theorem dm_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     refine Or.inr ⟨dm_typedcell_slot hslot htc', hdj, ⟨v1, (readField?_congr_block _ hH).trans h1⟩,
       ⟨v2, (readField?_congr_block _ hH).trans h2⟩, ⟨v3, (readField?_congr_block _ hH).trans h3⟩,
       ⟨v4, (readField?_congr_block _ hH).trans h4⟩,
-      ⟨ep, elen, (readField?_congr_block _ hH).trans h5, (readNatField?_congr_block _ hH).trans h6,
+      ⟨ep, elen, (readField?_congr_block _ hH).trans h5, fun hne => (readNatField?_congr_block _ hH).trans (h6 hne),
         h7.imp id (fun ⟨a, b⟩ => ⟨dm_readable_slot hslot a, b⟩)⟩,
       ⟨np, (readField?_congr_block _ hH).trans h8, dm_optcstring_slot hslot h9, h10⟩,
       ⟨cp, (readField?_congr_block _ hH).trans h11, dm_optcstring_slot hslot h12, h13⟩⟩

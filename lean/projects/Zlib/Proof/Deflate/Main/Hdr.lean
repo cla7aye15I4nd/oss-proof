@@ -90,7 +90,7 @@ theorem dm_hdr_transport {prog : Prog} {m m' : Mem} {sb : BlockId} {soff : Int64
         readNatField? prog.tags m (.ptr hb hoff) "gz_header_s" fld := fun _ => readNatField?_congr_block _ hHB
     refine Or.inr ⟨dm_tc_blk (fun x hx _ => by cases hx; exact hHB) htc, hdj, ⟨v1, (rf _).trans r1⟩,
       ⟨v2, (rf _).trans r2⟩, ⟨v3, (rf _).trans r3⟩, ⟨v4, (rf _).trans r4⟩,
-      ⟨ep, elen, (rf _).trans hep, (rn _).trans helen, ?_⟩, ⟨np, (rf _).trans hnp, ?_, hnpd⟩,
+      ⟨ep, elen, (rf _).trans hep, fun hne => (rn _).trans (helen hne), ?_⟩, ⟨np, (rf _).trans hnp, ?_, hnpd⟩,
       ⟨cp, (rf _).trans hcp, ?_, hcpd⟩⟩
     · rcases hepr with h0 | ⟨hr, hd'⟩
       · exact Or.inl h0

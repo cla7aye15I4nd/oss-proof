@@ -70,7 +70,7 @@ theorem dm_pre_congr {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have rN : ∀ fld, readNatField? prog.tags m' (.ptr hb ho) "gz_header_s" fld =
         readNatField? prog.tags m (.ptr hb ho) "gz_header_s" fld := fun _ => readNatField?_congr_block _ hB
     refine Or.inr ⟨⟨hb, ho, blk, rfl, hB.trans hbk, rest⟩, hdH, ⟨v1, (rF _).trans r1⟩, ⟨v2, (rF _).trans r2⟩,
-      ⟨v3, (rF _).trans r3⟩, ⟨v4, (rF _).trans r4⟩, ⟨ep, elen, (rF _).trans re, (rN _).trans rel, ?_⟩,
+      ⟨v3, (rF _).trans r3⟩, ⟨v4, (rF _).trans r4⟩, ⟨ep, elen, (rF _).trans re, fun hne => (rN _).trans (rel hne), ?_⟩,
       ⟨np, (rF _).trans rn, hcs np hdn hon, hdn⟩, ⟨cp, (rF _).trans rc, hcs cp hdc hoc, hdc⟩⟩
     rcases hep with h0 | ⟨⟨b, o, blk', hp, hbk', rest'⟩, hdE⟩
     · exact Or.inl h0

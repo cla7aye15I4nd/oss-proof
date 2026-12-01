@@ -18,6 +18,19 @@ namespace Zlib.Spec.Litmus
 
 open C99 Machine C99.Sem Zlib.Spec
 
+/-- A default compression header with no optional payload requires no length fields. -/
+theorem deflateHeaderWithoutPayload {tags : TypeEnv} {owned : BlockSet} {m : Mem} {h : Val}
+    (cell : TypedCell tags m h (.structTy "gz_header_s"))
+    (outside : DisjointFrom h owned)
+    (scalar : ∀ f ∈ ["text", "time", "os", "hcrc"], ∃ v, readField? tags m h "gz_header_s" f = some v)
+    (absent : ∀ f ∈ ["extra", "name", "comment"], readField? tags m h "gz_header_s" f = some .null) :
+    DeflateHeaderReady tags owned m h := by
+  have separate : DisjointFrom .null owned := fun _ he => by cases he
+  exact Or.inr ⟨cell, outside, scalar _ (by decide), scalar _ (by decide), scalar _ (by decide), scalar _ (by decide),
+    ⟨.null, 0, absent _ (by decide), fun hne => (hne rfl).elim, Or.inl rfl⟩,
+    ⟨.null, absent _ (by decide), Or.inl rfl, separate⟩,
+    ⟨.null, absent _ (by decide), Or.inl rfl, separate⟩⟩
+
 /-! ## 1. Black-Box `initLibz` & Trivial Callback Helpers -/
 
 private theorem lookup_append_some {α β : Type} [BEq α] {l1 l2 : List (α × β)} {k : α} {v : β}

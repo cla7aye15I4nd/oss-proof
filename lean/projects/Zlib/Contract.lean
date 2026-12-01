@@ -129,7 +129,7 @@ def DeflateHeaderReady (tags : TypeEnv) (owned : BlockSet) (m : Mem) (head : Val
     (∃ v, readField? tags m head "gz_header_s" "os" = some v) ∧
     (∃ v, readField? tags m head "gz_header_s" "hcrc" = some v) ∧
     (∃ ep elen, readField? tags m head "gz_header_s" "extra" = some ep ∧
-      readNatField? tags m head "gz_header_s" "extra_len" = some elen ∧
+      (ep ≠ .null → readNatField? tags m head "gz_header_s" "extra_len" = some elen) ∧
       (ep = .null ∨ (Readable m ep (elen % 65536) ∧ DisjointFrom ep owned))) ∧
     (∃ np, readField? tags m head "gz_header_s" "name" = some np ∧ OptCString m np ∧ DisjointFrom np owned) ∧
     (∃ cp, readField? tags m head "gz_header_s" "comment" = some cp ∧ OptCString m cp ∧ DisjointFrom cp owned))
