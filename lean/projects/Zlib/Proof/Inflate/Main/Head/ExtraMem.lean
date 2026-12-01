@@ -250,6 +250,8 @@ theorem vc_extra_memcpy_call {ctx : IfCtx} {strict : Bool} {contracts : Contract
   erw [Zlib.Proof.Infback.vcBinary_gt_u32_u32]
   refine ⟨trivial, ?_⟩
   have hcap : emax - lv < 2 ^ 32 := by omega
+  change vcBranch (.int .i32 (if Sem.cmpOrd .gt ((BitVec.ofNat 32 c).toNat : Int)
+    ((BitVec.ofNat 32 (emax - lv)).toNat : Int) then 1 else 0)) _ _
   simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hc32, Nat.mod_eq_of_lt hcap]
   unfold vcBranch vcTruthy
   try dsimp only
@@ -433,6 +435,8 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   try rw [vcBinary_uInt_r rfl]
   erw [Zlib.Proof.Infback.vcBinary_le_u32_u32]
   refine ⟨trivial, ?_⟩
+  change vcBranch (.int .i32 (if Sem.cmpOrd .le (sf.length.toNat : Int) (sf.was.toNat : Int)
+    then 1 else 0)) _ _
   by_cases hLe : sf.length.toNat ≤ sf.was.toNat
   case neg =>
     have hcmp : Sem.cmpOrd .le (sf.length.toNat : Int) (sf.was.toNat : Int) = false := by
