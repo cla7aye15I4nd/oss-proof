@@ -1,6 +1,7 @@
 export LEAN_NUM_THREADS ?= 3
-export PATH := $(HOME)/.elan/bin:$(PATH)
+export PATH := $(HOME)/.elan/bin:$(HOME)/.cargo/bin:$(PATH)
 LAKE ?= $(shell command -v lake 2>/dev/null || echo $(HOME)/.elan/bin/lake)
+CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
 
 # Every part builds and checks on its own: the framework, then each project. A project is a
 # directory lean/projects/<Name> with a Tool.lean; it is "proved" once it has a Proof.lean.
@@ -13,7 +14,7 @@ P ?= $(PROJECTS)
 tool = $(shell echo $(1) | tr A-Z a-z)
 proofModule = $(if $(filter $(1),$(PROVED)),$(1).Proof,$(if $(filter $(1),$(PARTIAL)),$(1).Proof.Partial))
 
-.PHONY: framework build check check-external binary-equal
+.PHONY: framework build check check-external check-symbols binary-equal
 
 # The machine, the C language and both proof engines. Warnings are errors.
 framework:
@@ -91,3 +92,8 @@ TRANSLATION_ROUND_JOBS ?= 1
 .PHONY: translation-round
 translation-round:
 	$(TRANSLATION_PYTHON) scripts/translation_round.py --python $(TRANSLATION_PYTHON) --out "$(TRANSLATION_ROUND_DIR)" --rounds $(TRANSLATION_ROUNDS) --workers $(TRANSLATION_WORKERS) --jobs $(TRANSLATION_ROUND_JOBS) --timeout $(TRANSLATION_TIMEOUT) $(if $(PREVIOUS),--previous "$(PREVIOUS)")
+
+# Unified ELF export symbol and external libc import coverage audit (pure std Rust CLI).
+SYMBOL_AUDIT_FLAGS ?=
+check-symbols:
+	$(CARGO) run --release --manifest-path tools/symbol-audit/Cargo.toml -- --all $(SYMBOL_AUDIT_FLAGS)
