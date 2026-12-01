@@ -5,8 +5,8 @@ import C99.Spec
 # `src/lookup_string_in_fixed_set.c` — DAFSA Lookup (`Libpsl.Code.src.«lookup_string_in_fixed_set.c»`)
 
 libpsl's lookup of a key in a DAFSA (Deterministic Acyclic Finite State Automaton) produced by
-`psl-make-dafsa`, unpatched, at the commit pinned in `[upstream.libpsl]` of `lakefile.toml`.
-`C99.EmitC.emitTU lookupTU` prints C that compiles to the same object file as the original.
+`psl-make-dafsa`, at the revision and patch in `[upstream.libpsl]` of `lakefile.toml`.
+`C99.EmitC.emitTU lookupTU` prints C that compiles to the same object file as the patched C source.
 
 Copyright 2015-2016 The Chromium Authors. All rights reserved. Use of this source code is
 governed by a BSD-style license that can be found in `patches/LIBPSL-LICENSE`. Converted to C89
@@ -75,6 +75,7 @@ c_fn static int GetNextOffset(const unsigned char * * pos,
   const unsigned char * * offset)
 {
   size_t bytes_consumed;
+  size_t step;
 
   if (*pos == end)
     return 0;
@@ -83,20 +84,24 @@ c_fn static int GetNextOffset(const unsigned char * * pos,
      three more bytes to consume. First the offset to read, then a node
      to skip over and finally a destination node. No object can be smaller
      than one byte. -/
-  CHECK_LT(*pos + 2, end);
+  if ((size_t)(end - *pos) < 3)
+    return 0;
   switch (**pos & 0x60) {
   case 0x60: /- Read three byte offset -/
-    *offset += (((*pos)[0] & 0x1F) << 16) | ((*pos)[1] << 8) | (*pos)[2];
+    step = (size_t)((((*pos)[0] & 0x1F) << 16) | ((*pos)[1] << 8) | (*pos)[2]);
     bytes_consumed = 3;
     break;
   case 0x40: /- Read two byte offset -/
-    *offset += (((*pos)[0] & 0x1F) << 8) | (*pos)[1];
+    step = (size_t)((((*pos)[0] & 0x1F) << 8) | (*pos)[1]);
     bytes_consumed = 2;
     break;
   default:
-    *offset += (*pos)[0] & 0x3F;
+    step = (size_t)((*pos)[0] & 0x3F);
     bytes_consumed = 1;
   }
+  if (step > (size_t)(end - *offset))
+    return 0;
+  *offset += step;
   if ((**pos & 0x80) != 0) {
     *pos = end;
   } else {
@@ -189,7 +194,7 @@ c_fn static int GetReturnValue(const unsigned char * offset,
 
 -- Contract: `graph` and `key` are readable for `length` and `key_length` bytes (the callers in
 -- `psl.c` pass the built-in table or a `.dafsa` file read at run time, so the bytes of `graph` are
--- arbitrary, and a label of a domain as the key); nothing is written.
+-- arbitrary, and a label of a domain as the key). A null argument returns -1 without reading either range.
 
 /- prototype to skip warning with -Wmissing-prototypes -/
 c_proto int LookupStringInFixedSet(const unsigned char *, size_t, const char *, size_t);
@@ -198,14 +203,20 @@ c_fn int LookupStringInFixedSet(const unsigned char * graph,
   size_t length,
   const char * key,
   size_t key_length)
-  requires readable(graph, length) && readable(key, key_length);
+  requires graph == NULL || key == NULL || (readable(graph, length) && readable(key, key_length));
   modifies nothing;
 {
   const unsigned char * pos = graph;
-  const unsigned char * end = graph + length;
+  const unsigned char * end;
   const unsigned char * offset = pos;
-  const char * key_end = key + key_length;
+  const char * key_end;
   const char * multibyte_start = 0;
+
+  if (!graph || !key)
+    return -1;
+
+  end = graph + length;
+  key_end = key + key_length;
 
   while (GetNextOffset(&pos, end, &offset)) {
     /- char <char>+ end_char offsets

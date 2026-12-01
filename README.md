@@ -8,8 +8,9 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | --- | --- |
 | [Brotli](lean/projects/Brotli.lean) | Partially translated (seven files across the common library, decoder and encoder). The [proof](lean/projects/Brotli/Safety.lean) covers both default allocator callbacks, the default decoder initialization check, and the literal-context indices in the embedded table. |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
-| [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** One file (`lookup_string_in_fixed_set.c`) translated, byte-identical, statement written |
+| [libpsl](lean/projects/Libpsl.lean) | **Translated.** Both archive members (62 library functions) match the pinned x86-64 Linux `-Druntime=no` build under Clang and CompCert. The [lookup-unit theorem](lean/projects/Libpsl/Proof/LookupFile.lean) covers its two entry points. The whole-library theorem is open. |
 | [GNU libunistring](lean/projects/Libunistring.lean) | **not proved yet.** One file (`u32-check.c`) translated and byte-identical against its configured Linux x86-64 archive member; no safety statement |
+| [nghttp3](lean/projects/Nghttp3.lean) | [Version query proved](lean/projects/Nghttp3/Safety.lean), 1 of 32 static-library source files in the scalar v1.19.0 build. |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
 | [zstd](lean/projects/Zstd.lean) | Partially translated (four common files). The [proof](lean/projects/Zstd/Safety.lean) covers the version number, version string, deterministic-build query and `ZSTD_isError`. |
 
@@ -18,7 +19,7 @@ Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel 
 ## Check it yourself
 
 You need Git, Make, Clang, CMake, Python 3.11 or later and [elan](https://github.com/leanprover/elan).
-The GNU libunistring fidelity check uses the pinned x86-64 Ubuntu 24.04 Clang 18 build with
+The libpsl fidelity check uses Meson and Ninja. The GNU libunistring fidelity check uses the pinned x86-64 Ubuntu 24.04 Clang 18 build with
 Autoconf, Automake, gperf, Libtool and Texinfo.
 
 ```sh
@@ -53,7 +54,8 @@ comparisons per member. Both the experimental frontend and the local proof DSL h
 ```
 lean/framework/Machine/    what programs run on: integers, memory, the OS and libc model
 lean/framework/C99/        the language: C syntax and semantics, C-like language, contracts
-lean/framework/VCGen/      the proof engine
+lean/framework/VCGen/      verification condition generation
+lean/framework/SepLogic/   Hoare and separation-logic proof rules
 lean/projects/<Name>/      one verified library each
   Code/<file>.c.lean         its C files, same names, contracts written on the functions
   Contract.lean, Safety.lean what is proved about it
@@ -70,4 +72,4 @@ To know what was proved about a library, read its `Code/`, `Contract.lean` and `
 
 ## License
 
-Each library's own license applies to its translated sources and its patch ([Brotli](patches/BROTLI-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [GNU libunistring](patches/LIBUNISTRING-LICENSE) and [GPL](patches/LIBUNISTRING-GPL-LICENSE), [zlib](patches/ZLIB-LICENSE), [zstd](patches/ZSTD-LICENSE)).
+Each library's own license applies to its translated sources and its patch ([Brotli](patches/BROTLI-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [GNU libunistring](patches/LIBUNISTRING-LICENSE) and [GPL](patches/LIBUNISTRING-GPL-LICENSE), [nghttp3](patches/NGHTTP3-LICENSE), [zlib](patches/ZLIB-LICENSE), [zstd](patches/ZSTD-LICENSE)).

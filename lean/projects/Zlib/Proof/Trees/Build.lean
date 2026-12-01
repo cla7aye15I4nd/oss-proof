@@ -348,7 +348,7 @@ private theorem cty_unqual_idem_b : ∀ ty : CTy, ty.unqual.unqual = ty.unqual
   | .const_ t => cty_unqual_idem_b t
   | .typedef _ t => cty_unqual_idem_b t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 private theorem fieldLayout_ctData_fc_b (tags : TypeEnv)
     (htags : tags = (progOfTUs Zlib.allFiles).tags) {ty : CTy} (hu : ty.unqual = .structTy "ct_data_s") :

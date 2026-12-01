@@ -63,6 +63,11 @@ theorem dapi_readVal_cross2 {tags : TypeEnv} {m1 m2 : Mem} {b1 b2 : BlockId}
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     simp only [hb1, hb2, hal8, bind, Option.bind]
     congr 2; funext _; rw [hrb 8 hle]
+  | bitField base w sh =>
+    have hle : (sh + w + 7) / 8 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; simp [sizeofTy, sizeofAux]
+    simp only [CTy.intKind?, bind, Option.bind]
+    simp only [hrb _ hle]
   | vaList =>
     have hle : 24 ≤ sizeofTy tags ty := by
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide

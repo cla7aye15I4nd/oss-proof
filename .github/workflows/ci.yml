@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Brotli, Example, Libpsl, Libunistring, Zlib, Zstd]
+        project: [Brotli, Example, Libpsl, Libunistring, Nghttp3, Zlib, Zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Brotli, Example, Libpsl, Libunistring, Zlib, Zstd]
+        project: [Brotli, Example, Libpsl, Libunistring, Nghttp3, Zlib, Zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -121,8 +121,11 @@ jobs:
         with:
           path: .lake/build
           key: framework-${{ hashFiles('lean/framework/**', 'lean-toolchain', 'lake-manifest.json') }}
+      - name: Install the libpsl build dependencies
+        if: matrix.project == 'Libpsl'
+        run: sudo apt-get install -y meson ninja-build pkg-config
       - name: Compare the project's objects with its upstream's
-        if: matrix.project != 'Zlib'
+        if: matrix.project != 'Zlib' && matrix.project != 'Libpsl'
         run: make binary-equal P=${{ matrix.project }} MODE=pinned
       - name: Retain full archive member inventory
         if: always() && (matrix.project == 'Brotli' || matrix.project == 'Zstd')
@@ -131,6 +134,29 @@ jobs:
           name: archive-coverage-${{ matrix.project }}
           path: build/*/coverage.tsv
           if-no-files-found: warn
+      - name: libpsl, emit C units and ABI assertions
+        if: matrix.project == 'Libpsl'
+        run: |
+          lake build --wfail libpsl
+          lake exe libpsl emit build/abi-sources
+          lake exe libpsl emit-abi-check build/abi-checks
+      - name: libpsl, compare archive with pinned Clang 18
+        if: matrix.project == 'Libpsl'
+        run: scripts/verify.sh binary --project libpsl --pinned --lean-dir build/abi-sources --abi-check-dir build/abi-checks --output build/libpsl-clang
+      - if: matrix.project == 'Libpsl'
+        uses: actions/upload-artifact@v4
+        with:
+          name: libpsl-emitted-c
+          path: |
+            build/abi-sources
+            build/abi-checks
+          if-no-files-found: error
+      - if: always() && matrix.project == 'Libpsl'
+        uses: actions/upload-artifact@v4
+        with:
+          name: libpsl-clang-archive-comparison
+          path: build/libpsl-clang/report.json
+          if-no-files-found: error
       - name: zlib, emit standalone C units and _Static_assert checks
         if: matrix.project == 'Zlib'
         run: |
@@ -153,7 +179,7 @@ jobs:
           path: build/archive-*/report.json
           if-no-files-found: error
 
-  # zlib once more with CompCert, a compiler with a correctness proof, from the same emitted C.
+  # Rebuild the same emitted C with CompCert, using the same ABI assertions as pinned Clang.
   compcert:
     runs-on: ubuntu-24.04
     needs: fidelity
@@ -174,6 +200,11 @@ jobs:
         with:
           name: lean-abi-sources
           path: build/abi-sources
+      - name: Download libpsl Lean-emitted C and ABI assertions
+        uses: actions/download-artifact@v4
+        with:
+          name: libpsl-emitted-c
+          path: build/libpsl
       - name: Restore OPAM switch with CompCert
         id: compcert-cache
         uses: actions/cache/restore@v4
@@ -182,7 +213,8 @@ jobs:
           key: compcert-coq-8.20-v2
       - name: Install CompCert toolchain
         run: |
-          apt-get update -qq && apt-get install -y gcc make binutils git m4 unzip pkg-config libgmp-dev
+          apt-get update -qq && apt-get install -y gcc make binutils git m4 unzip pkg-config libgmp-dev meson ninja-build
+          meson --version
           eval "$(opam env --root=/home/coq/.opam --set-root)"
           if ! command -v ccomp >/dev/null 2>&1; then
             opam repo list --short | grep -qx coq-released || opam repo add coq-released https://coq.inria.fr/opam/released
@@ -196,13 +228,27 @@ jobs:
         with:
           path: /home/coq/.opam
           key: compcert-coq-8.20-v2
-      - name: Verify 15/15 byte-for-byte archive equality with CompCert
+      - name: Verify libpsl and zlib byte-for-byte archive equality with CompCert
         run: |
           eval "$(opam env --root=/home/coq/.opam --set-root)"
+          set +e
+          scripts/verify.sh binary --project libpsl --compcert --lean-dir build/libpsl/abi-sources --abi-check-dir build/libpsl/abi-checks --output build/libpsl-compcert
+          libpsl_status=$?
           scripts/verify.sh binary --compcert --lean-dir build/abi-sources
+          zlib_status=$?
+          if [ "$libpsl_status" -ne 0 ] || [ "$zlib_status" -ne 0 ]; then
+            echo "CompCert verification failed (libpsl=$libpsl_status, zlib=$zlib_status)" >&2
+            exit 1
+          fi
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: libpsl-compcert-archive-comparison
+          path: build/libpsl-compcert/report.json
+          if-no-files-found: error
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: linux-compcert-archive-comparison
           path: build/archive-*/report.json
-          if-no-files-found: warn
+          if-no-files-found: error

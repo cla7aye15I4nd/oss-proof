@@ -354,16 +354,8 @@ theorem ZlibInv.update_inflate_stream_alloc
       have hp_some : (m.blocks p.1).isSome = true := by
         have hst_f := hp_inv.state_eq
         have hp_ne_st : p.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ (hown p.2.stBid).mpr (mem_allOwnedList_of_stream hp p.2.stBid_mem_ownedList))
-        cases hpb : m.blocks p.1 with
-        | some _ => rfl
-        | none =>
-          exfalso; unfold readField? Sem.readVal Mem.readBytes at hst_f
-          cases hfl : fieldLayout? prog.tags (.structTy "z_stream_s") "state" with
-          | none => simp [hfl] at hst_f
-          | some fl =>
-            simp only [hfl, bind, Option.bind] at hst_f
-            cases hu : fl.2.unqual <;> simp [hu, hpb, CTy.intKind?, CTy.unqual] at hst_f
-            exact hp_ne_st hst_f.1
+        obtain ⟨_, live⟩ := readField?_ptr_ne_some_blk hp_ne_st hst_f
+        simp [live]
       have hp_ne_err : p.1 ≠ os.errnoBlk := stream_ne_errno_aux hInv hp_inv
       refine ⟨⟨touchesBlock_nil _, fun hm => hp_not_own (hsw0_own _ hm), id, hp_ne_err, fun _ => rfl⟩,
         fun y hy => ⟨touchesBlock_nil _, hdisj_other p hp hne_p y hy, id,
@@ -504,16 +496,8 @@ theorem ZlibInv.add_inflate_stream
       have hp_some : (m.blocks p.1).isSome = true := by
         have hst_f := hp_inv.state_eq
         have hp_ne_st : p.1 ≠ p.2.stBid := fun heq => hp_not_own (heq ▸ (hown p.2.stBid).mpr (mem_allOwnedList_of_stream hp p.2.stBid_mem_ownedList))
-        cases hpb : m.blocks p.1 with
-        | some _ => rfl
-        | none =>
-          exfalso; unfold readField? Sem.readVal Mem.readBytes at hst_f
-          cases hfl : fieldLayout? prog.tags (.structTy "z_stream_s") "state" with
-          | none => simp [hfl] at hst_f
-          | some fl =>
-            simp only [hfl, bind, Option.bind] at hst_f
-            cases hu : fl.2.unqual <;> simp [hu, hpb, CTy.intKind?, CTy.unqual] at hst_f
-            exact hp_ne_st hst_f.1
+        obtain ⟨_, live⟩ := readField?_ptr_ne_some_blk hp_ne_st hst_f
+        simp [live]
       have hp_ne_err : p.1 ≠ os.errnoBlk := stream_ne_errno_aux hInv hp_inv
       refine ⟨⟨by rintro ⟨r, hr, hrb⟩; simp at hr; subst hr; exact hp_ne_sb hrb.symm, id, id, hp_ne_err, fun _ => rfl⟩,
         fun y hy => ⟨by
@@ -2333,16 +2317,9 @@ noncomputable def inflateGetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
         subst h1
         have hsb_some : (m_clean.blocks sb).isSome = true := by
           have hst0 := hiw.2.2.1
-          cases hsb_b : m_clean.blocks sb with
-          | some _ => rfl
-          | none =>
-            exfalso; unfold readField? Sem.readVal Mem.readBytes at hst0
-            cases hfl : fieldLayout? prog.tags (.structTy "z_stream_s") "state" with
-            | none => simp [hfl] at hst0
-            | some fl =>
-              simp only [hfl, bind, Option.bind] at hst0
-              cases hu : fl.2.unqual <;> simp [hu, hsb_b, CTy.intKind?, CTy.unqual] at hst0
-              exact hn_sb (hst0.1 ▸ by simp [InflateWitness.ownedList])
+          have hsb_st : sb ≠ iw.stBid := fun heq => hn_sb (heq ▸ by simp [InflateWitness.ownedList])
+          obtain ⟨_, live⟩ := readField?_ptr_ne_some_blk hsb_st hst0
+          simp [live]
         obtain ⟨_, hstb0, _⟩ := hiw.1
         exact ⟨sb, so, iw, wh, rfl, hslot.inflateStateInv hsb_some hiw, hn_sb, hfr,
           (readNatField?_congr_block prog.tags (hslot.agree iw.stBid (hslot.not_mem_of_some hstb0))).trans hwh,
@@ -2363,16 +2340,9 @@ noncomputable def inflateGetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
         injection hpt with h1 h2; subst h1 h2
         have hsb_some : (m_clean.blocks sb).isSome = true := by
           have hst0 := hiw0.2.2.1
-          cases hsb_b : m_clean.blocks sb with
-          | some _ => rfl
-          | none =>
-            exfalso; unfold readField? Sem.readVal Mem.readBytes at hst0
-            cases hfl : fieldLayout? prog.tags (.structTy "z_stream_s") "state" with
-            | none => simp [hfl] at hst0
-            | some fl =>
-              simp only [hfl, bind, Option.bind] at hst0
-              cases hu : fl.2.unqual <;> simp [hu, hsb_b, CTy.intKind?, CTy.unqual] at hst0
-              exact hn_sb (hst0.1 ▸ by simp [InflateWitness.ownedList])
+          have hsb_st : sb ≠ iw0.stBid := fun heq => hn_sb (heq ▸ by simp [InflateWitness.ownedList])
+          obtain ⟨_, live⟩ := readField?_ptr_ne_some_blk hsb_st hst0
+          simp [live]
         have := hiw_m.toPreReset.unique (hslot.inflateStateInv hsb_some hiw0).toPreReset; subst this
         exact Or.inr ⟨sb, so, iw, mr, rfl, hiw0, heff.post_drop hslot (fun _ _ h => False.elim h), hmr⟩)
     (inflateGetDict_vcFn h userExt)

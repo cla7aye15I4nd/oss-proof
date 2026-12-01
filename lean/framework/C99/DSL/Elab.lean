@@ -118,6 +118,7 @@ private partial def exprOfCTy : CTy → Expr
     mkCon ``CTy.fnPtr #[exprOfCTy ret, mkListExpr (mkConst ``CTy) (ps.map exprOfCTy), toExpr v]
   | .vaList => mkConst ``CTy.vaList
   | .typedef s t => mkCon ``CTy.typedef #[toExpr s, exprOfCTy t]
+  | .bitField t w sh => mkCon ``CTy.bitField #[exprOfCTy t, toExpr w, toExpr sh]
 
 instance : ToExpr CTy where toExpr := exprOfCTy; toTypeExpr := mkConst ``CTy
 
@@ -537,6 +538,14 @@ private partial def elabFieldList (env : Environment) (listStx : Syntax) :
   for grp in listStx.getArgs do
     let fld := grp.getArgs[0]!
     let base ← elabTySpec env fld.getArgs[0]!
+    if fld.getKind == ``cFieldBits then
+      let name := (fld.getArgs[1]!.getOptional?).map (·.getId.toString) |>.getD ""
+      let width := fld.getArgs[3]!.toNat
+      let some kind := base.intKind? | throwErrorAt fld "expected an integer bit-field base"
+      unless width ≤ kind.bits && (width > 0 || name.isEmpty) do
+        throwErrorAt fld "invalid width for this bit-field"
+      out := out ++ [(name, .bitField base width)]
+      continue
     for dStx in fld.getArgs[1]!.getSepArgs do
       let d ← elabInitDeclExpanded env base false dStx
       out := out ++ [(d.name, d.ty)]

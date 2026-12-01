@@ -1,5 +1,5 @@
 import Zlib.Safety
-import C99.Proof.Mem
+import C99.Proof.WP
 import Lean
 
 /-!
@@ -284,7 +284,7 @@ private theorem headerTagEnv_lookup_gz_header_s :
 private theorem alignofFields_cons (tags : TypeEnv) (fuel : Nat) (nm : String) (fty : CTy)
     (rest : List (String × CTy)) (acc : Nat) :
     alignofFields tags fuel ((nm, fty) :: rest) acc =
-      alignofFields tags fuel rest (max acc (alignofAux tags fuel fty)) := by
+      alignofFields tags fuel rest (if nm == "" && fty.bitWidth?.isSome then acc else max acc (alignofAux tags fuel fty)) := by
   cases fuel <;> simp [alignofFields]
 
 private theorem alignofFields_nil (tags : TypeEnv) (fuel : Nat) (acc : Nat) :
@@ -295,12 +295,14 @@ private theorem sizeofStructFields_cons (tags : TypeEnv) (fuel sz al : Nat) (nm 
     (fty : CTy) (rest : List (String × CTy)) :
     sizeofStructFields tags fuel sz al ((nm, fty) :: rest) =
       let fa := max 1 (alignofAux tags fuel fty)
-      let off := alignUp sz fa
-      sizeofStructFields tags fuel (off + sizeofAux tags fuel fty) (max al fa) rest := by
+      let fsz := sizeofAux tags fuel fty
+      let start := memberBit sz (if fty.bitWidth?.isSome then fa else fsz) fa fty.bitWidth?
+      sizeofStructFields tags fuel (start + fty.bitWidth?.getD (8 * fsz))
+        (if nm == "" && fty.bitWidth?.isSome then al else max al fa) rest := by
   cases fuel <;> simp [sizeofStructFields]
 
 private theorem sizeofStructFields_nil (tags : TypeEnv) (fuel sz al : Nat) :
-    sizeofStructFields tags fuel sz al [] = alignUp sz al := by
+    sizeofStructFields tags fuel sz al [] = alignUp ((sz + 7) / 8) al := by
   cases fuel <;> simp [sizeofStructFields]
 
 private theorem alignofAux_ge_one_z_stream_s (tags : TypeEnv) (n : Nat)
@@ -315,7 +317,7 @@ private theorem sizeofAux_ge_one_z_stream_s (tags : TypeEnv) (n : Nat)
     (hlook : tags.lookup "z_stream_s" = some (.structDef zStreamFields)) :
     sizeofAux tags (n + 1) (.structTy "z_stream_s") = 112 := by
   rw [sizeofAux, hlook]
-  simp only [zStreamFields, sizeofStructFields_cons, sizeofStructFields_nil,
+  simp only [zStreamFields, sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit,
     alignofAux_ptr, alignofAux_typedef, alignofAux_int, alignofAux_fnPtr,
     sizeofAux_ptr, sizeofAux_typedef, sizeofAux_int, sizeofAux_fnPtr,
     IntKind.align, IntKind.bytes, alignUp]
@@ -333,7 +335,7 @@ private theorem sizeofAux_ge_one_gz_header_s (tags : TypeEnv) (n : Nat)
     (hlook : tags.lookup "gz_header_s" = headerTagEnv.lookup "gz_header_s") :
     sizeofAux tags (n + 1) (.structTy "gz_header_s") = 80 := by
   rw [sizeofAux, hlook, headerTagEnv_lookup_gz_header_s]
-  simp only [sizeofStructFields_cons, sizeofStructFields_nil,
+  simp only [sizeofStructFields_cons, sizeofStructFields_nil, CTy.bitWidth?, memberBit,
     alignofAux_int, alignofAux_typedef, alignofAux_ptr,
     sizeofAux_int, sizeofAux_typedef, sizeofAux_ptr,
     IntKind.align, IntKind.bytes, alignUp]
@@ -390,13 +392,6 @@ local elab "unfold_lhs" h:ident : tactic => withMainContext do
   let newGoal ← newGoal.tryClear decl.fvarId
   replaceMainGoal [newGoal]
 
-open Lean Meta Elab Tactic in
-local elab "unfold_head_lhs" : tactic => withMainContext do
-  let tgt ← getMainTarget
-  let some (_, lhs, rhs) := tgt.eq? | throwError "expected eq"
-  let some lhs' ← unfoldDefinition? lhs | throwError "cannot unfold head of {lhs}"
-  replaceMainGoal [← (← getMainGoal).change (← mkEq lhs' rhs)]
-
 private theorem fieldLayout_z_stream_s_eq (fld : String) :
     fieldLayout? (progOfTUs Zlib.allFiles).tags (.structTy "z_stream_s") fld =
       (if fld = "next_in" then some (0, .ptr (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8)))))
@@ -416,131 +411,11 @@ private theorem fieldLayout_z_stream_s_eq (fld : String) :
        else if fld = "adler" then some (96, .typedef "uLong" (.int .u64))
        else if fld = "reserved" then some (104, .typedef "uLong" (.int .u64))
        else none) := by
-  unfold fieldLayout?
-  simp only [CTy.unqual, prog_tags_lookup_z_stream_s]
-  unfold zStreamFields
-  unfold_head_lhs
-  by_cases h1 : fld = "next_in"
-  · subst h1
-    rw [show ("next_in" == "next_in") = true from rfl, ite_eq_left rfl, ite_eq_left rfl, alignofTy_ptr]
-    rfl
-  · rw [show ("next_in" == fld) = false from beq_false_of_ne (Ne.symm h1),
-      ite_eq_right Bool.false_ne_true, ite_eq_right h1, alignofTy_ptr, sizeofTy_ptr]
-    rw [show alignUp 0 (max 1 8) + 8 = 8 from rfl]
-    unfold_head_lhs
-    by_cases h2 : fld = "avail_in"
-    · subst h2
-      rw [show ("avail_in" == "avail_in") = true from rfl, ite_eq_left rfl, ite_eq_left rfl,
-        alignofTy_typedef, alignofTy_int]
-      rfl
-    · rw [show ("avail_in" == fld) = false from beq_false_of_ne (Ne.symm h2),
-        ite_eq_right Bool.false_ne_true, ite_eq_right h2, alignofTy_typedef, alignofTy_int, sizeofTy_typedef, sizeofTy_int]
-      rw [show alignUp 8 (max 1 IntKind.u32.align) + IntKind.u32.bytes = 12 from rfl]
-      unfold_head_lhs
-      by_cases h3 : fld = "total_in"
-      · subst h3
-        rw [show ("total_in" == "total_in") = true from rfl, ite_eq_left rfl, ite_eq_left rfl,
-          alignofTy_typedef, alignofTy_int]
-        rfl
-      · rw [show ("total_in" == fld) = false from beq_false_of_ne (Ne.symm h3),
-          ite_eq_right Bool.false_ne_true, ite_eq_right h3, alignofTy_typedef, alignofTy_int, sizeofTy_typedef, sizeofTy_int]
-        rw [show alignUp 12 (max 1 IntKind.u64.align) + IntKind.u64.bytes = 24 from rfl]
-        unfold_head_lhs
-        by_cases h4 : fld = "next_out"
-        · subst h4
-          rw [show ("next_out" == "next_out") = true from rfl, ite_eq_left rfl, ite_eq_left rfl, alignofTy_ptr]
-          rfl
-        · rw [show ("next_out" == fld) = false from beq_false_of_ne (Ne.symm h4),
-            ite_eq_right Bool.false_ne_true, ite_eq_right h4, alignofTy_ptr, sizeofTy_ptr]
-          rw [show alignUp 24 (max 1 8) + 8 = 32 from rfl]
-          unfold_head_lhs
-          by_cases h5 : fld = "avail_out"
-          · subst h5
-            rw [show ("avail_out" == "avail_out") = true from rfl, ite_eq_left rfl, ite_eq_left rfl,
-              alignofTy_typedef, alignofTy_int]
-            rfl
-          · rw [show ("avail_out" == fld) = false from beq_false_of_ne (Ne.symm h5),
-              ite_eq_right Bool.false_ne_true, ite_eq_right h5, alignofTy_typedef, alignofTy_int, sizeofTy_typedef, sizeofTy_int]
-            rw [show alignUp 32 (max 1 IntKind.u32.align) + IntKind.u32.bytes = 36 from rfl]
-            unfold_head_lhs
-            by_cases h6 : fld = "total_out"
-            · subst h6
-              rw [show ("total_out" == "total_out") = true from rfl, ite_eq_left rfl, ite_eq_left rfl,
-                alignofTy_typedef, alignofTy_int]
-              rfl
-            · rw [show ("total_out" == fld) = false from beq_false_of_ne (Ne.symm h6),
-                ite_eq_right Bool.false_ne_true, ite_eq_right h6, alignofTy_typedef, alignofTy_int, sizeofTy_typedef, sizeofTy_int]
-              rw [show alignUp 36 (max 1 IntKind.u64.align) + IntKind.u64.bytes = 48 from rfl]
-              unfold_head_lhs
-              by_cases h7 : fld = "msg"
-              · subst h7
-                rw [show ("msg" == "msg") = true from rfl, ite_eq_left rfl, ite_eq_left rfl, alignofTy_ptr]
-                rfl
-              · rw [show ("msg" == fld) = false from beq_false_of_ne (Ne.symm h7),
-                  ite_eq_right Bool.false_ne_true, ite_eq_right h7, alignofTy_ptr, sizeofTy_ptr]
-                rw [show alignUp 48 (max 1 8) + 8 = 56 from rfl]
-                unfold_head_lhs
-                by_cases h8 : fld = "state"
-                · subst h8
-                  rw [show ("state" == "state") = true from rfl, ite_eq_left rfl, ite_eq_left rfl, alignofTy_ptr]
-                  rfl
-                · rw [show ("state" == fld) = false from beq_false_of_ne (Ne.symm h8),
-                    ite_eq_right Bool.false_ne_true, ite_eq_right h8, alignofTy_ptr, sizeofTy_ptr]
-                  rw [show alignUp 56 (max 1 8) + 8 = 64 from rfl]
-                  unfold_head_lhs
-                  by_cases h9 : fld = "zalloc"
-                  · subst h9
-                    rw [show ("zalloc" == "zalloc") = true from rfl, ite_eq_left rfl, ite_eq_left rfl,
-                      alignofTy_typedef, alignofTy_fnPtr]
-                    rfl
-                  · rw [show ("zalloc" == fld) = false from beq_false_of_ne (Ne.symm h9),
-                      ite_eq_right Bool.false_ne_true, ite_eq_right h9, alignofTy_typedef, alignofTy_fnPtr, sizeofTy_typedef, sizeofTy_fnPtr]
-                    rw [show alignUp 64 (max 1 8) + 8 = 72 from rfl]
-                    unfold_head_lhs
-                    by_cases h10 : fld = "zfree"
-                    · subst h10
-                      rw [show ("zfree" == "zfree") = true from rfl, ite_eq_left rfl, ite_eq_left rfl,
-                        alignofTy_typedef, alignofTy_fnPtr]
-                      rfl
-                    · rw [show ("zfree" == fld) = false from beq_false_of_ne (Ne.symm h10),
-                        ite_eq_right Bool.false_ne_true, ite_eq_right h10, alignofTy_typedef, alignofTy_fnPtr, sizeofTy_typedef, sizeofTy_fnPtr]
-                      rw [show alignUp 72 (max 1 8) + 8 = 80 from rfl]
-                      unfold_head_lhs
-                      by_cases h11 : fld = "opaque"
-                      · subst h11
-                        rw [show ("opaque" == "opaque") = true from rfl, ite_eq_left rfl, ite_eq_left rfl,
-                          alignofTy_typedef, alignofTy_ptr]
-                        rfl
-                      · rw [show ("opaque" == fld) = false from beq_false_of_ne (Ne.symm h11),
-                          ite_eq_right Bool.false_ne_true, ite_eq_right h11, alignofTy_typedef, alignofTy_ptr, sizeofTy_typedef, sizeofTy_ptr]
-                        rw [show alignUp 80 (max 1 8) + 8 = 88 from rfl]
-                        unfold_head_lhs
-                        by_cases h12 : fld = "data_type"
-                        · subst h12
-                          rw [show ("data_type" == "data_type") = true from rfl, ite_eq_left rfl, ite_eq_left rfl, alignofTy_int]
-                          rfl
-                        · rw [show ("data_type" == fld) = false from beq_false_of_ne (Ne.symm h12),
-                            ite_eq_right Bool.false_ne_true, ite_eq_right h12, alignofTy_int, sizeofTy_int]
-                          rw [show alignUp 88 (max 1 IntKind.i32.align) + IntKind.i32.bytes = 92 from rfl]
-                          unfold_head_lhs
-                          by_cases h13 : fld = "adler"
-                          · subst h13
-                            rw [show ("adler" == "adler") = true from rfl, ite_eq_left rfl, ite_eq_left rfl,
-                              alignofTy_typedef, alignofTy_int]
-                            rfl
-                          · rw [show ("adler" == fld) = false from beq_false_of_ne (Ne.symm h13),
-                              ite_eq_right Bool.false_ne_true, ite_eq_right h13, alignofTy_typedef, alignofTy_int, sizeofTy_typedef, sizeofTy_int]
-                            rw [show alignUp 92 (max 1 IntKind.u64.align) + IntKind.u64.bytes = 104 from rfl]
-                            unfold_head_lhs
-                            by_cases h14 : fld = "reserved"
-                            · subst h14
-                              rw [show ("reserved" == "reserved") = true from rfl, ite_eq_left rfl, ite_eq_left rfl,
-                                alignofTy_typedef, alignofTy_int]
-                              rfl
-                            · rw [show ("reserved" == fld) = false from beq_false_of_ne (Ne.symm h14),
-                                ite_eq_right Bool.false_ne_true, ite_eq_right h14, alignofTy_typedef, alignofTy_int, sizeofTy_typedef, sizeofTy_int]
-                              unfold_head_lhs
-                              rfl
+  simp only [fieldLayout?, CTy.unqual, prog_tags_lookup_z_stream_s, zStreamFields, findStructField,
+    CTy.bitWidth?, memberBit, alignofTy_ptr, alignofTy_int, alignofTy_typedef, alignofTy_fnPtr,
+    sizeofTy_ptr, sizeofTy_int, sizeofTy_typedef, sizeofTy_fnPtr, IntKind.align, IntKind.bytes,
+    beq_iff_eq, eq_comm (a := fld)]
+  rfl
 
 theorem fieldLayout_z_stream_s_next_in :
     fieldLayout? (progOfTUs Zlib.allFiles).tags (.structTy "z_stream_s") "next_in" =
@@ -1345,70 +1220,8 @@ termination_by sizeOf e
 private theorem writeVal_preservedBelow {lim b : BlockId} {off : Int64} {ty : CTy} {v : Val}
     {m m' : Mem} (hb : lim ≤ b) (h : writeVal m b off ty v = some m') :
     MemPreservedBelow lim m m' := by
-  unfold writeVal at h
-  simp only [bind, Option.bind, guard, Pure.pure] at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · dsimp only at h
-      cases hty : ty.unqual <;> rw [hty] at h <;> dsimp only at h
-      all_goals try cases h
-      · -- int
-        split at h
-        · cases h
-        · dsimp only at h
-          split at h
-          · cases h
-          · cases hvi : valAsInt? v with
-            | none => rw [hvi] at h; cases h
-            | some p =>
-              rw [hvi] at h
-              exact writeBytes_preservedBelow hb h
-      · -- ptr
-        split at h
-        · cases h
-        · dsimp only at h
-          cases hv : v <;> rw [hv] at h <;> dsimp only at h
-          all_goals try cases h
-          · rename_i k bv
-            cases hzero : (bv.toNat == 0)
-            · simp [hzero] at h
-            · simp only [hzero, ↓reduceIte] at h
-              exact writeBytes_preservedBelow hb h
-          · exact writeBytes_preservedBelow hb h
-          · exact writeBytes_preservedBelow hb h
-      · -- enumTy
-        split at h
-        · cases h
-        · dsimp only at h
-          split at h
-          · cases h
-          · cases hvi : valAsInt? v with
-            | none => rw [hvi] at h; cases h
-            | some p =>
-              rw [hvi] at h
-              exact writeBytes_preservedBelow hb h
-      · -- fnPtr
-        split at h
-        · cases h
-        · dsimp only at h
-          cases hv : v <;> rw [hv] at h <;> dsimp only at h
-          all_goals try cases h
-          · rename_i k bv
-            cases hzero : (bv.toNat == 0)
-            · simp [hzero] at h
-            · simp only [hzero, ↓reduceIte] at h
-              exact writeBytes_preservedBelow hb h
-          · exact writeBytes_preservedBelow hb h
-          · exact writeBytes_preservedBelow hb h
-      · -- vaList
-        cases hv : v <;> rw [hv] at h
-        all_goals try cases h
-        rename_i bval
-        cases bval
-        · cases h
-        · exact writeBytes_preservedBelow hb h
+  obtain ⟨_, hw⟩ := C99.Proof.writeVal_writeBytes h
+  exact writeBytes_preservedBelow hb hw
 
 mutual
 theorem writeInitList_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt64}
@@ -1436,33 +1249,31 @@ theorem writeInitList_preserves {prog : Prog} {env : Env} {strBase : Nat → UIn
 termination_by sizeOf xs
 
 theorem writeInitFields_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt64}
-    {b : BlockId} {baseOff offAcc : Nat} {flds : List (String × CTy)} {xs : List InitVal}
+    {b : BlockId} {baseOff offAcc bit : Nat} {flds : List (String × CTy)} {xs : List InitVal}
     {m m' : Mem} {ns ns' : Nat} {lim : BlockId}
     (hb : lim ≤ b) (hm : lim ≤ m.nextBlock)
-    (h : writeInitFields prog env m strBase b baseOff offAcc flds xs ns = some (m', ns')) :
+    (h : writeInitFields prog env m strBase b baseOff offAcc flds xs ns bit = some (m', ns')) :
     MemPreservedBelow lim m m' := by
-  cases flds with
+  cases xs with
   | nil =>
     simp only [writeInitFields, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, _⟩ := h
     exact MemPreservedBelow.refl _ _
-  | cons f frest =>
-    cases xs with
-    | nil =>
-      simp only [writeInitFields, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, _⟩ := h
-      exact MemPreservedBelow.refl _ _
-    | cons iv irest =>
-      unfold writeInitFields at h
-      dsimp only [bind, Option.bind] at h
+  | cons iv rest =>
+    unfold writeInitFields at h
+    dsimp only [bind, Option.bind] at h
+    split at h
+    · cases h
+    · next member _ =>
+      rcases member with ⟨foff, ty, byte, shift, fields⟩
+      dsimp only at h
       split at h
       · cases h
-      · next a h1 =>
-        rcases a with ⟨m1, ns1⟩
+      · next pair h1 =>
+        rcases pair with ⟨m1, ns1⟩
         dsimp only at h
         have hp1 := writeInitVal_preserves hb hm h1
-        have hp2 := writeInitFields_preserves hb (Nat.le_trans hm hp1.1) h
-        exact hp1.trans hp2
+        exact hp1.trans (writeInitFields_preserves hb (Nat.le_trans hm hp1.1) h)
 termination_by sizeOf xs
 
 theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt64}
@@ -1557,6 +1368,7 @@ theorem writeInitVal_preserves {prog : Prog} {env : Env} {strBase : Nat → UInt
         cases flds with
         | nil => cases h
         | cons f _ => exact writeInitVal_preserves hb hm h
+    · cases h
     · cases h
     · cases h
     · cases h

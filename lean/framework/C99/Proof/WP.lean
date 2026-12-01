@@ -452,27 +452,27 @@ theorem WPTerm.of_call_ext {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
   | .typedef _ t => by simp [CTy.stripConst, CTy.isConst, stripConst_isConst t]
   | .const_ t => by simp [CTy.stripConst, stripConst_isConst t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 @[simp] theorem stripConst_unqual : ∀ ty : CTy, ty.stripConst.unqual = ty.unqual
   | .typedef _ t => by simp [CTy.stripConst, CTy.unqual, stripConst_unqual t]
   | .const_ t => by simp [CTy.stripConst, CTy.unqual, stripConst_unqual t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 theorem alignofAux_unqual (env : TypeEnv) (fuel : Nat) :
     ∀ ty : CTy, alignofAux env fuel ty.unqual = alignofAux env fuel ty
   | .const_ t => by simp [CTy.unqual, alignofAux, alignofAux_unqual env fuel t]
   | .typedef _ t => by simp [CTy.unqual, alignofAux, alignofAux_unqual env fuel t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 theorem sizeofAux_unqual (env : TypeEnv) (fuel : Nat) :
     ∀ ty : CTy, sizeofAux env fuel ty.unqual = sizeofAux env fuel ty
   | .const_ t => by simp [CTy.unqual, sizeofAux, sizeofAux_unqual env fuel t]
   | .typedef _ t => by simp [CTy.unqual, sizeofAux, sizeofAux_unqual env fuel t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 theorem alignofTy_unqual (env : TypeEnv) (ty : CTy) :
     alignofTy env ty.unqual = alignofTy env ty :=
@@ -574,6 +574,10 @@ theorem writeVal_writeBytes {m m' : Mem} {b : BlockId} {off : Int64} {ty : CTy} 
           | false => cases h
           | true => exact ⟨_, h⟩
         | _ => cases h
+      | bitField base w sh =>
+        cases he : encodedBitField m b off base w sh v with
+        | none => simp [hty, he] at h
+        | some raw => exact ⟨_, by simpa only [hty, he] using h⟩
       | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ =>
         simp [hty] at h
 
@@ -608,6 +612,18 @@ theorem writePlace_writeBytes {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off :
       | (cases hw : writeVal m b off ty v with
          | none => simp [hw] at h
          | some m1 => simp only [hw] at h; cases h; exact writeVal_writeBytes hw)
+      | (rename_i _ base w sh
+         cases hvi : valAsInt? v with
+         | none => simp [hvi] at h
+         | some p =>
+           simp only [hvi] at h
+           cases hc : bitFieldVal base w (bitFieldBits w p.snd) with
+           | none => simp [hc] at h
+           | some cv =>
+             simp only [hc] at h
+             cases hw : writeVal m b off ty cv with
+             | none => simp [hw] at h
+             | some m1 => simp only [hw] at h; cases h; exact writeVal_writeBytes hw)
 
 theorem writeVal_nextBlock {m m' : Mem} {b : BlockId} {off : Int64} {ty : CTy} {v : Val}
     (h : writeVal m b off ty v = some m') : m'.nextBlock = m.nextBlock := by
@@ -1813,6 +1829,22 @@ theorem WPTerm.whileCond_of_forCond {prog : Prog} {cfg : PointerConfig} {ext : E
     WPTerm prog cfg ext Q
       (.running (.expr (.eval .rval c []) (.whileCond c body) []) env blks m os k) :=
   wpTerm_ctx_sim hw (.expr_swap (.refl k))
+
+/-- The first evaluation of a `while` condition is simulated by the state every later
+iteration starts from (`forCond` with no step expression): a relation containing the two
+heads, preserving `isUB`, and closed under backward simulation. Exported in this form so
+that other safety notions can be transported along it without the private relation. -/
+theorem whileCond_forCond_backward_sim {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler}
+    {c : CExpr} {body : CStmt}
+    {env : Env} {blks : List BlockId} {m : Mem} {os : OSState} {k : Cont} :
+    ∃ R : RunState → RunState → Prop,
+      R (.running (.expr (.eval .rval c []) (.forCond c none body) []) env blks m os k)
+        (.running (.expr (.eval .rval c []) (.whileCond c body) []) env blks m os k) ∧
+      (∀ s1 s2, R s1 s2 → s1.isUB = s2.isUB) ∧
+      (∀ s1 s2 s2', R s1 s2 → Step prog cfg ext s2 s2' →
+        ∃ s1', Step prog cfg ext s1 s1' ∧ R s1' s2') :=
+  ⟨StateCtxRel (.forCond c none body) (.whileCond c body), .expr_swap (.refl k),
+    fun _ _ h => stateCtxRel_isUB h, fun _ _ _ hrel hstep => step_ctx_bwd hrel hstep⟩
 
 /-! ## Well-Founded Loop Rules (`while`, `do-while`, `for`) -/
 
