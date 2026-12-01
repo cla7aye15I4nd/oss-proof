@@ -1,0 +1,598 @@
+diff --git a/lean/framework/VCGen/ReadableRange.lean b/lean/framework/VCGen/ReadableRange.lean
+new file mode 100644
+index 00000000..875a5c2b
+--- /dev/null
++++ b/lean/framework/VCGen/ReadableRange.lean
+@@ -0,0 +1,46 @@
++import VCGen.LocalEffect
++import C99.Spec
++namespace VCGen
++open C99 C99.Sem C99.Proof C99.Spec Machine
++
++/-- A memory write preserves a readable byte slice outside its mutation range,
++including when both ranges are in the same allocation. -/
++theorem MemMutRange.readable_disjoint {m m' : Mem} {b db : BlockId} {lo hi n : Nat} {off : Int64}
++    (hmut : MemMutRange m m' b lo hi) (hr : Readable m (.ptr db off) n)
++    (hdisj : db ≠ b ∨ off.toInt.toNat + n ≤ lo ∨ hi ≤ off.toInt.toNat) :
++    Readable m' (.ptr db off) n := by
++  rcases hr with ⟨_, _, blk, hp, hb, hin, hbytes⟩
++  cases hp
++  by_cases hne : db ≠ b
++  · exact ⟨db, off, blk, rfl, (hmut.2.1 db hne).trans hb, hin, hbytes⟩
++  · have heq : db = b := by simpa using hne
++    subst db
++    obtain ⟨blk', hb', hmeta, hkeep⟩ := hmut.2.2 blk hb
++    refine ⟨b, off, blk', rfl, hb', ?_, fun i hi' => ?_⟩
++    · simpa [Mem.inBounds, hmeta.1] using hin
++    · have hout : off.toInt.toNat + i < lo ∨ hi ≤ off.toInt.toNat + i := by
++        rcases hdisj with h | h | h
++        · exact False.elim (h rfl)
++        · omega
++        · omega
++      rw [hkeep _ hout]
++      exact hbytes i hi'
++
++/-- A local effect preserves a readable slice whose bytes are outside every
++mutation range and whose block is not wholly mutated or freed. -/
++theorem LocalEffect.readable_outside {m m' : Mem} {os os' : OSState}
++    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
++    {b : BlockId} {off : Int64} {n : Nat}
++    (heff : LocalEffect m m' os os' mr mb alloced freed)
++    (hr : Readable m (.ptr b off) n) (hnm : ¬ mb b) (hnf : ¬ freed b)
++    (hsep : ∀ i, i < n → ¬ InMutRanges mr b (off.toInt.toNat + i)) :
++    Readable m' (.ptr b off) n := by
++  rcases hr with ⟨_, _, blk, hp, hb, hin, hbytes⟩
++  cases hp
++  obtain ⟨blk', hb', hmeta, hkeep⟩ := heff.rangeFrame hb hnm hnf
++  refine ⟨b, off, blk', rfl, hb', ?_, fun i hi => ?_⟩
++  · simpa [Mem.inBounds, hmeta.1] using hin
++  · rw [hkeep _ (hsep i hi)]
++    exact hbytes i hi
++
++end VCGen
+diff --git a/lean/projects/Zlib/Proof/Clients/MiniZipFlush.lean b/lean/projects/Zlib/Proof/Clients/MiniZipFlush.lean
+index fbc53d12..56f72858 100644
+--- a/lean/projects/Zlib/Proof/Clients/MiniZipFlush.lean
++++ b/lean/projects/Zlib/Proof/Clients/MiniZipFlush.lean
+@@ -1,6 +1,7 @@
+ import Zlib.Proof.Clients.MiniZip
+ import Zlib.Proof.Deflate.FlushPendingLazy
+ import Zlib.Proof.Deflate.Main.RetPost
++import Zlib.Proof.Deflate.Main.Init.Ffp
+
+ namespace Zlib.Proof.Clients.MiniZip
+ open C99 Machine C99.Sem C99.Spec C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
+@@ -202,4 +203,30 @@ theorem writerInitThenFlush {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OS
+     have bound := restSlack_biValid_nat lib inv slack bv hbv
+     omega
+
++/-- Two direct internal flushes from the actual MiniZip writer output slice. -/
++theorem writerFlushTwice {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
++    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
++    {writer : BlockId} {dw : DeflateWitness} {used count : Nat}
++    (object : TypedCell (collectTagEnv Zlib.MiniZip.zip.sourceTU.items) m (.ptr writer 0)
++      (.structTy "zip64_internal"))
++    (hcap : used + count ≤ 65536)
++    (globals : LibGlobalsOk prog gEnv m0 os0 m os)
++    (state : DeflateStateInvLazy prog.tags gEnv m (.ptr writer 120) dw)
++    (own : writer ∉ dw.ownedList)
++    (acc : StreamAccumulatorsInit prog.tags m (.ptr writer 120))
++    (next : readField? prog.tags m (.ptr writer 120) "z_stream_s" "next_out" =
++      some (.ptr writer (Int64.ofNat (296 + used))))
++    (avail : readNatField? prog.tags m (.ptr writer 120) "z_stream_s" "avail_out" = some count)
++    (hbv8 : ∀ dw' bv, DeflateStateInvLazy prog.tags gEnv m (.ptr writer 120) dw' →
++      readNatField? prog.tags m (.ptr dw'.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8) :
++    WPTerm prog zlibPointerConfig (zlibExt userExt)
++      (fun _rv m' os' => WPTerm prog zlibPointerConfig (zlibExt userExt)
++        (fun rv' m'' os'' => FlushPendingPostLazyC prog gEnv m0 os0 m' os' [.ptr writer 120] rv' m'' os'')
++        (callEntryState deflateTU_fn_flush_pending m' os' [.ptr writer 120]))
++      (callEntryState deflateTU_fn_flush_pending m os [.ptr writer 120]) := by
++  apply dm_ffpLazy_two_calls h userExt _ acc hbv8
++  apply writerFlushPre h object hcap globals state own acc.2.1 next avail
++  intro bv hb h8
++  have hlt := hbv8 dw bv state hb
++  omega
+ end Zlib.Proof.Clients.MiniZip
+diff --git a/lean/projects/Zlib/Proof/Core/FrozenSpecs.lean b/lean/projects/Zlib/Proof/Core/FrozenSpecs.lean
+index a2313815..5a3e16b7 100644
+--- a/lean/projects/Zlib/Proof/Core/FrozenSpecs.lean
++++ b/lean/projects/Zlib/Proof/Core/FrozenSpecs.lean
+@@ -1672,7 +1672,8 @@ def ReadBufPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
+     readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
+     readNatField? prog.tags m strmPtr "z_stream_s" "avail_in" = some availIn ∧
+     (availIn = 0 ∨ (Readable m nextIn availIn ∧
+-      DisjointFrom nextIn (fun b => b = sb ∨ b ∈ dw.ownedList))) ∧
++      DisjointFrom nextIn (fun b => b ∈ dw.ownedList) ∧
++      SeparatedSlices nextIn availIn strmPtr (sizeofTy prog.tags (.structTy "z_stream_s")))) ∧
+     (size.toNat = 0 ∨ availIn = 0 ∨
+       (Writable m bufPtr (min availIn size.toNat) ∧
+         DisjointFrom bufPtr (fun b =>
+diff --git a/lean/projects/Zlib/Proof/Deflate/Api/Set/Dict6.lean b/lean/projects/Zlib/Proof/Deflate/Api/Set/Dict6.lean
+index c2176592..8d3d7324 100644
+--- a/lean/projects/Zlib/Proof/Deflate/Api/Set/Dict6.lean
++++ b/lean/projects/Zlib/Proof/Deflate/Api/Set/Dict6.lean
+@@ -1,6 +1,7 @@
+ import Zlib.Proof.Deflate.Api.Set.Dict5
+ import Zlib.Proof.Inffast.Prologue
+ import Zlib.Proof.Deflate.Api.Copy.Copy18
++import VCGen.ReadableRange
+
+ /-!
+ # `deflateSetDictionary`: the oversize-dictionary branch (`Zlib.Proof.DeflateApiSetDict6`)
+@@ -251,18 +252,29 @@ theorem sdRest2Seg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+           (by deflate_schema_field_tac) (by decide) hws3 ?_
+         dapi_steps
+         -- the dictionary pointer advance
+-        obtain ⟨db', doff', dblk, hdp, hdb, hdin, _⟩ := id hrd
+-        injection hdp with e1 e2; subst e1 e2
+         have hdS : dictB ≠ sb := fun e => hdisj dictB rfl (Or.inr e)
+         have hdSt : dictB ≠ dw.stBid := fun e => hdisj dictB rfl (Or.inl (by rw [e]; simp [DeflateWitness.ownedList]))
+         have hdH : dictB ≠ dw.headBid := fun e => hdisj dictB rfl
+           (Or.inl (by rw [e]; simp [DeflateWitness.ownedList]))
+-        have hdb3 : m3.blocks dictB = some dblk := by
+-          have hm2 : m2.blocks dictB = some dblk := by
+-            rw [hmut2.2.1 _ hdSt, hmut1.2.1 _ hdS, hro.2.1 _ (mem_lt_nextBlock hdb)]; exact hdb
++        have hrdR : Readable mR (.ptr dictB dictOff) dlen.toNat := by
++          rcases hrd with ⟨_, _, blk, hp, hb, hin, hbytes⟩
++          cases hp
++          exact ⟨dictB, dictOff, blk, rfl, (hro.2.1 _ (mem_lt_nextBlock hb)).trans hb, hin, hbytes⟩
++        have hrd1 : Readable m1 (.ptr dictB dictOff) dlen.toNat :=
++          hmut1.readable_disjoint hrdR (Or.inl hdS)
++        have hrd2 : Readable m2 (.ptr dictB dictOff) dlen.toNat := by
++          rcases hrd1 with ⟨_, _, blk, hp, hb, hin, hbytes⟩
++          cases hp
++          exact ⟨dictB, dictOff, blk, rfl, (hmut2.2.1 _ hdSt).trans hb, hin, hbytes⟩
++        have hrd3 : Readable m3 (.ptr dictB dictOff) dlen.toNat := by
++          rcases hrd2 with ⟨_, _, blk, hp, hb, hin, hbytes⟩
++          cases hp
++          refine ⟨dictB, dictOff, blk, rfl, ?_, hin, hbytes⟩
+           rcases hcase with ⟨_, rfl⟩ | ⟨_, hcp⟩
+-          · exact hm2
+-          · rw [hcp.2.1 _ (by rw [hm2]; rfl) hdSt hdH]; exact hm2
++          · exact hb
++          · rw [hcp.2.1 _ (by rw [hb]; rfl) hdSt hdH]; exact hb
++        obtain ⟨_, _, dblk, hdp, hdb3, hdin, _⟩ := hrd3
++        cases hdp
+         obtain ⟨hd0, hdsz⟩ := inBounds_iff.mp hdin
+         have hdsz' : dictOff.toInt.toNat + (dlen.toNat : Nat) ≤ dblk.size := hdsz
+         have hdlt : (dlen.toNat : Nat) < 2 ^ 32 := dlen.isLt
+diff --git a/lean/projects/Zlib/Proof/Deflate/Main/Init/Ffp.lean b/lean/projects/Zlib/Proof/Deflate/Main/Init/Ffp.lean
+index 73e5ce9a..85e01484 100644
+--- a/lean/projects/Zlib/Proof/Deflate/Main/Init/Ffp.lean
++++ b/lean/projects/Zlib/Proof/Deflate/Main/Init/Ffp.lean
+@@ -1,4 +1,5 @@
+ import Zlib.Proof.Deflate.Main.Init.Sem
++import Zlib.Proof.Deflate.FlushPendingLazy
+
+ /-!
+ # `deflate()` — INIT_STATE tail: `FlushPendingPre` before the second `flush_pending`
+@@ -8,6 +9,7 @@ import Zlib.Proof.Deflate.Main.Init.Sem
+ namespace Zlib.Proof
+
+ open C99 Machine C99.Sem C99.Proof VCGen Zlib.Spec Zlib.Deflate
++open Zlib.Proof.TreesCore
+
+ /-- `FlushPendingPre` transports along steps that keep the out-cursor fields, `bi_valid` / `sym_next`, and every
+ block outside the stream and the state's own blocks. -/
+@@ -288,4 +290,167 @@ theorem dmInitSemR_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+     (h : InitLibzAllProps prog gEnv m0 os0) (x : DMInitExits prog gEnv m0 os0) : DMInitSemR prog gEnv m0 os0 :=
+   ⟨dmIFfpPre_of h, x.ret, x.fall⟩
+
++/-- After the leading copy, a nonempty output suffix stays separated from the
++stream cell even when both occupy one allocation. -/
++theorem dm_ffpPreLazy_after {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m m' : Mem} {os : OSState}
++    {sb : BlockId} {soff : Int64}
++    (hpre : FlushPendingPreLazy prog gEnv m0 os0 m os [.ptr sb soff])
++    (hsai : StreamAccumulatorsInit prog.tags m (.ptr sb soff))
++    (hbv8 : ∀ dw bv, DeflateStateInvLazy prog.tags gEnv m (.ptr sb soff) dw →
++      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8)
++    (hfp : FlushPendingPostLazyC prog gEnv m0 os0 m os [.ptr sb soff] .void m' os) :
++    FlushPendingPreLazy prog gEnv m0 os0 m' os [.ptr sb soff] ∧ StreamAccumulatorsInit prog.tags m' (.ptr sb soff) := by
++  obtain ⟨_, sp, sb2, soff2, dw, nO, aO, hargs, hpt, htc, hinv, _, hsbo, hno, hao, hwr, _⟩ := hpre
++  injection hargs with e1 _; subst e1
++  injection hpt with e2 e3; subst e2 e3
++  obtain ⟨⟨_, _, hlib', sp4, sb4, soff4, dw4, nO3, nO4, aO3, aO4, pend, pend', bv, bv', hargs4, hpt4, hinvA, hinv4,
++    hacc4, _, _, hno3, hao3, hno4, hao4', _, _, hbv3, hbv4, hbvE, _, hlenA, _, _, hlen0, hlenP, _, _, hfp4, _, _⟩,
++    _, _, _, _, _, _, _, mrF, mbF, _, _, _, _, _, _, hleF, _⟩ := hfp
++  injection hargs4 with e3 _; subst e3; injection hpt4 with e4 e5; subst e4 e5
++  have hst : dw4.stBid = dw.stBid := by
++    have e := Option.some.inj (hinvA.1.2.2.1.symm.trans hinv.1.2.2.1); injection e
++  obtain ⟨e6, _⟩ := hinvA.1.witness_eq' hinv.1 hst
++  subst e6
++  rw [hno] at hno3; injection hno3 with e7; subst e7
++  rw [hao] at hao3; injection hao3 with e8; subst e8
++  have hb8 := hbv8 _ _ hinv hbv3
++  have h16 : ¬ bv = 16 := by omega
++  have h8 : ¬ 8 ≤ bv := by omega
++  simp only [h16, h8, ↓reduceIte, Nat.add_zero] at hbvE hlenA hlen0 hlenP hfp4
++  have hsai' := hacc4 hsai
++  refine ⟨⟨hlib', .ptr sb soff, sb, soff, dw4, nO4, aO4, rfl, rfl, dm_tc_le hleF htc, hinv4, hsai'.2.1, hsbo, hno4,
++    hao4', ?_, fun b hb h8' => ?_⟩, hsai'⟩
++  · by_cases hl : min pend aO = 0
++    · have eN := hlen0 hl
++      have eA : aO4 = aO := by omega
++      subst eN eA
++      rcases hwr with h0 | ⟨⟨b, o, blk, hp, hb, hpm, hin⟩, hdj, hsep⟩
++      · exact Or.inl h0
++      · subst hp
++        have hwb : Writable m' (.ptr b o) aO4 := by
++          have hmeta : PreservesBlockMeta m m' b := by
++            intro blk0 hb0
++            by_cases ht : TouchesBlock mrF b ∨ mbF b
++            · obtain ⟨blk', hb', hm, _⟩ := hleF.2.2.2.1 b blk0 hb0 ht id
++              exact ⟨blk', hb', hm⟩
++            · have hn := not_or.mp ht
++              exact ⟨blk0, (hleF.2.2.1 b (by simp [hb0]) hn.1 hn.2 id).trans hb0, rfl, rfl, rfl, rfl, rfl⟩
++          exact hmeta.writable ⟨b, o, blk, rfl, hb, hpm, hin⟩
++        exact Or.inr ⟨hwb, hdj, hsep⟩
++    · obtain ⟨ob, ooff, hnOb, hnO4, _, _, hw4⟩ := hlenP (by omega)
++      rcases hw4 with h0 | hw
++      · exact Or.inl h0
++      · refine Or.inr ⟨hw, ?_, ?_⟩
++        rcases hwr with h0 | ⟨hw0, hdj, hsep⟩
++        · exact absurd h0 (by omega)
++        · intro b hb'
++          rw [hnO4] at hb'
++          exact hdj b (by rw [hnOb]; exact hb')
++        · intro b off heq
++          rw [hnO4] at heq
++          injection heq with heqb heqo
++          subst b; subst off
++          rcases hwr with h0 | ⟨hw0, hdj, hsep⟩
++          · exact absurd h0 (by omega)
++          · have hs := hsep ob ooff hnOb
++            rcases hw0 with ⟨b, o, blk, hp, hb, hpm, hin⟩
++            rw [hnOb] at hp; cases hp
++            have hbnd := inBounds_iff.mp hin
++            have hsize := blk.sizeLt
++            rw [ptrDiffLimit_val] at hsize
++            have hlen : min pend aO ≤ aO := Nat.min_le_right _ _
++            have hoff : (Int64.ofInt (ooff.toInt + min pend aO)).toInt = ooff.toInt + min pend aO :=
++              int64_ofInt_toInt (by omega) (by omega)
++            have hnn : 0 ≤ ooff.toInt := hbnd.1
++            have hnew : (Int64.ofInt (ooff.toInt + min pend aO)).toInt.toNat =
++                ooff.toInt.toNat + min pend aO := by rw [hoff]; omega
++            rw [hnew]
++            rcases hs with hne | hl | hr
++            · exact Or.inl hne
++            · right; left; omega
++            · right; right; omega
++  · rw [hbv4] at hb; injection hb with hb; omega
++
++/-- The second real `flush_pending` call is safe from the range-separated state
++returned by the first. This is a call-boundary result. -/
++theorem dm_ffpLazy_call_again {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
++    {m m' : Mem} {os : OSState} {sb : BlockId} {soff : Int64}
++    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
++    (hpre : FlushPendingPreLazy prog gEnv m0 os0 m os [.ptr sb soff])
++    (hsai : StreamAccumulatorsInit prog.tags m (.ptr sb soff))
++    (hbv8 : ∀ dw bv, DeflateStateInvLazy prog.tags gEnv m (.ptr sb soff) dw →
++      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8)
++    (hfp : FlushPendingPostLazyC prog gEnv m0 os0 m os [.ptr sb soff] .void m' os) :
++    WPTerm prog zlibPointerConfig (zlibExt userExt)
++      (fun rv m'' os'' => FlushPendingPostLazyC prog gEnv m0 os0 m' os [.ptr sb soff] rv m'' os'')
++      (callEntryState deflateTU_fn_flush_pending m' os [.ptr sb soff]) := by
++  let c := flushPendingSpecLz h userExt
++  have pre : c.spec.pre m' os [.ptr sb soff] := by
++    rw [c.pre_eq]
++    exact (dm_ffpPreLazy_after hpre hsai hbv8 hfp).1
++  have hco : Sem.coerceCallArgs m' c.spec.paramTys c.spec.variadic
++      (([Val.ptr sb soff] : List Val).map (fun v => (v, CTy.void))) = some [Val.ptr sb soff] := by
++    rw [c.paramTys_eq, c.variadic_eq]
++    apply coerceCallArgs_of_valScalarTyped (by rfl)
++    intro pv hp
++    simp [deflateTU_fn_flush_pending] at hp
++    subst pv
++    exact Or.inr ⟨_, _, rfl⟩
++  have hr : (c.spec.retTy = .void ∧ ∀ m0 os0 args rv m1 os1,
++      c.spec.post m0 os0 args rv m1 os1 → rv = .void) ∨
++      (c.spec.retTy.isVoid = false ∧ ∀ m0 os0 args rv m1 os1,
++      c.spec.post m0 os0 args rv m1 os1 → ValScalarTyped c.spec.retTy rv) := by
++    left
++    refine ⟨by rw [c.retTy_eq]; rfl, ?_⟩
++    intro _ _ _ _ _ _ hp
++    rw [c.post_eq] at hp
++    exact hp.1.1
++  have ht := c.spec.callEntryState deflateTU_fn_flush_pending c.sym_eq c.retTy_eq
++    c.paramTys_eq c.variadic_eq hr hco pre
++  simpa only [c.post_eq] using ht
++
++
++/-- Two direct flush entries in succession preserve the true postcondition, even
++when stream and output use disjoint slices of one allocation. -/
++theorem dm_ffpLazy_two_calls {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
++    {m : Mem} {os : OSState} {sb : BlockId} {soff : Int64}
++    (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
++    (hpre : FlushPendingPreLazy prog gEnv m0 os0 m os [.ptr sb soff])
++    (hsai : StreamAccumulatorsInit prog.tags m (.ptr sb soff))
++    (hbv8 : ∀ dw bv, DeflateStateInvLazy prog.tags gEnv m (.ptr sb soff) dw →
++      readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8) :
++    WPTerm prog zlibPointerConfig (zlibExt userExt)
++      (fun _rv m' os' => WPTerm prog zlibPointerConfig (zlibExt userExt)
++        (fun rv' m'' os'' => FlushPendingPostLazyC prog gEnv m0 os0 m' os' [.ptr sb soff] rv' m'' os'')
++        (callEntryState deflateTU_fn_flush_pending m' os' [.ptr sb soff]))
++      (callEntryState deflateTU_fn_flush_pending m os [.ptr sb soff]) := by
++  let c := flushPendingSpecLz h userExt
++  have pre : c.spec.pre m os [.ptr sb soff] := by rw [c.pre_eq]; exact hpre
++  have hco : Sem.coerceCallArgs m c.spec.paramTys c.spec.variadic
++      (([Val.ptr sb soff] : List Val).map (fun v => (v, CTy.void))) = some [Val.ptr sb soff] := by
++    rw [c.paramTys_eq, c.variadic_eq]
++    apply coerceCallArgs_of_valScalarTyped (by rfl)
++    intro pv hp
++    simp [deflateTU_fn_flush_pending] at hp
++    subst pv
++    exact Or.inr ⟨_, _, rfl⟩
++  have hr : (c.spec.retTy = .void ∧ ∀ m0 os0 args rv m1 os1,
++      c.spec.post m0 os0 args rv m1 os1 → rv = .void) ∨
++      (c.spec.retTy.isVoid = false ∧ ∀ m0 os0 args rv m1 os1,
++      c.spec.post m0 os0 args rv m1 os1 → ValScalarTyped c.spec.retTy rv) := by
++    left
++    refine ⟨by rw [c.retTy_eq]; rfl, ?_⟩
++    intro _ _ _ _ _ _ hp
++    rw [c.post_eq] at hp
++    exact hp.1.1
++  have ht := c.spec.callEntryState deflateTU_fn_flush_pending c.sym_eq c.retTy_eq
++    c.paramTys_eq c.variadic_eq hr hco pre
++  apply WPTerm.mono (hw := ht)
++  intro rv m' os' hp
++  rw [c.post_eq] at hp
++  have heq := hp.1.1
++  have heqos := hp.1.2.1
++  subst rv; subst os'
++  exact dm_ffpLazy_call_again h userExt hpre hsai hbv8 hp
++
+ end Zlib.Proof
+diff --git a/lean/projects/Zlib/Proof/Deflate/StateInit.lean b/lean/projects/Zlib/Proof/Deflate/StateInit.lean
+index 2f03f368..40e8f70b 100644
+--- a/lean/projects/Zlib/Proof/Deflate/StateInit.lean
++++ b/lean/projects/Zlib/Proof/Deflate/StateInit.lean
+@@ -1039,11 +1039,29 @@ theorem readBuf_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+     have hctr_cr : (readBufSpecs h userExt).toContracts "crc32" = some fcrc.toCallContract := by
+       change Option.map CallSpec.toCallContract (Zlib.Proof.SpecEnv.insert _ fcrc fcrc.sym) = _
+       rw [Zlib.Proof.SpecEnv.insert_self]; rfl
++    have hsize : sizeofTy prog.tags (.structTy "z_stream_s") = 112 := (zStreamLayoutOK_of_init h).sizeEq
++    have hs0 : 0 ≤ soff.toInt := by
++      rcases htc with ⟨_, _, _, hp, _, _, hin, _⟩
++      cases hp
++      exact (inBounds_iff.mp hin).1
++    have hi0 : 0 ≤ ioff.toInt := (inBounds_iff.mp hin_i0).1
++    have hsep : ib ≠ sb ∨ ioff.toInt.toNat + availIn ≤ soff.toInt.toNat ∨
++        soff.toInt.toNat + zStreamSchema.size ≤ ioff.toInt.toNat := by
++      have hs := hdisj_in.2
++      simp only [SeparatedSlices, hsize] at hs
++      rcases hs with hz | hz | hne | hl | hr
++      · exact False.elim (hai_pos hz)
++      · contradiction
++      · exact Or.inl hne
++      · right; left; omega
++      · right; right
++        change soff.toInt.toNat + 112 ≤ ioff.toInt.toNat
++        omega
+     apply readBuf_pos_vc h userExt hctr_mc hctr_ad hctr_cr hok_d hlib htc hwin hsb_not r_ni r_ai hai_lt32
+       hib0 hin_i0 hbytes_i0 hbb0 hbperm0 hin_b0
+       (hdisj_buf bb rfl)
+       (fun e => hne_ptr (by simp [PtrBlock, e]))
+-      (fun e => hdisj_in ib rfl (Or.inl e))
++      hsep
+       rfl hlen_pos hr_nat hwrap_rf sh
+       (by vc_field_vals_tac)
+       (by rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact FieldVals.set_self _ _ _)
+diff --git a/lean/projects/Zlib/Proof/Deflate/WinHelpers.lean b/lean/projects/Zlib/Proof/Deflate/WinHelpers.lean
+index 59d85b06..6d2d72e4 100644
+--- a/lean/projects/Zlib/Proof/Deflate/WinHelpers.lean
++++ b/lean/projects/Zlib/Proof/Deflate/WinHelpers.lean
+@@ -1,4 +1,5 @@
+ import Zlib.Proof.Deflate.WinBase
++import VCGen.ReadableRange
+
+ /-!
+ # Shared Byte-Exact Struct Framing, `u16` Array Helpers, and `lm_init` Invariant Assembly
+@@ -1273,7 +1274,8 @@ theorem readBuf_pos_post {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OS
+     (hread_in : Readable m (.ptr ib ioff) availIn)
+     (hwrit_buf : Writable m (.ptr bb boff) lenN)
+     (hbb_disj : ¬ (bb = sb ∨ bb = dw.stBid ∨ bb = dw.prevBid ∨ bb = dw.headBid ∨ bb = dw.pbufBid))
+-    (hib_ne_sb : ib ≠ sb) (hib_ne_bb : ib ≠ bb)
++    (hsep : ib ≠ sb ∨ ioff.toInt.toNat + availIn ≤ soff.toInt.toNat ∨
++      soff.toInt.toNat + 112 ≤ ioff.toInt.toNat) (hib_ne_bb : ib ≠ bb)
+     (hlen_eq : lenN = min availIn size.toNat) (hlen_pos : 0 < lenN) (hr_nat : r.toNat = lenN)
+     (heff : LocalEffect m m' os os
+       [(sb, soff.toInt.toNat, soff.toInt.toNat + 112),
+@@ -1353,9 +1355,16 @@ theorem readBuf_pos_post {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OS
+     exact hblk_unt dw.pbufBid (by simp [hb])
+       (fun e => hsb_not (e ▸ by simp [DeflateWitness.ownedList]))
+       (fun e => hbb_disj (Or.inr (Or.inr (Or.inr (Or.inr e.symm)))))
+-  have hib_eq : m'.blocks ib = m.blocks ib := by
+-    rcases hread_in with ⟨_, _, iblk, hpi, hib, _⟩; cases hpi
+-    exact hblk_unt ib (by simp [hib]) hib_ne_sb hib_ne_bb
++  have hread_final : Readable m' (.ptr ib ioff) availIn :=
++    heff.readable_outside hread_in id id (by
++      intro i hi ⟨rg, hrg, hrb, hlo, hhi⟩
++      simp only [List.mem_cons, List.not_mem_nil, or_false] at hrg
++      rcases hrg with rfl | rfl <;> dsimp only at hrb hlo hhi
++      · rcases hsep with h | h | h
++        · exact h hrb.symm
++        · omega
++        · omega
++      · exact hib_ne_bb hrb.symm)
+   have hcore' : DeflateStateInvCore' prog.tags gEnv m' (.ptr sb soff) dw :=
+     hwin.1.preserve_win_and_adler hst_eq hprv_eq hhd_eq hpbf_eq
+       ⟨hunch_fld_s "state" (by decide), hunch_fld_s "zalloc" (by decide),
+@@ -1406,7 +1415,7 @@ theorem readBuf_pos_post {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OS
+     rfl, hr_nat.trans hlen_eq, by rw [hr_nat],
+     fun hz => absurd (hz.symm.trans hr_nat) (by omega),
+     fun _ => ⟨ib, ioff, bb, boff, rfl, rfl, by rw [hr_nat],
+-      Or.inr (readable_advance hread_in (by rw [hlen_eq]; exact Nat.min_le_left _ _) hib_eq),
++      Or.inr (readable_advance hread_final (by rw [hlen_eq]; exact Nat.min_le_left _ _) rfl),
+       by rw [hr_nat]; exact hread_buf', hpres_bb⟩,
+     hpres_sb,
+     LocalEffect.to_framePreserved heff
+diff --git a/lean/projects/Zlib/Proof/Deflate/WinReadHelpers.lean b/lean/projects/Zlib/Proof/Deflate/WinReadHelpers.lean
+index f09d52e1..ff2ea8e0 100644
+--- a/lean/projects/Zlib/Proof/Deflate/WinReadHelpers.lean
++++ b/lean/projects/Zlib/Proof/Deflate/WinReadHelpers.lean
+@@ -1,4 +1,5 @@
+ import Zlib.Proof.Deflate.WinHelpers
++import VCGen.ReadableRange
+
+ /-!
+ # Symbolic Heap Combinators & `read_buf` Sub-VC Lemmas (`Zlib.Proof.DeflateWinReadHelpers`)
+@@ -584,6 +585,24 @@ theorem readBuf_checksum_branch {prog : Prog} {gEnv : Env} {m0 m m2 : Mem}
+           · rwa [fieldVals_set_ne_dw _ _ he] at hfv)
+       exact ⟨m2, adlerBV, wS, rfl, fun _ hf => .tail _ hf, sh_id, fun _ _ _ => rfl⟩
+
++/-- Stream-local updates preserve a separated readable input slice. -/
++theorem readBuf_input_after_streamStore {prog : Prog} {m m1 : Mem} {os : OSState}
++    {sb ib : BlockId} {soff ioff : Int64} {availIn : Nat} {vals : FieldVals} {written : List String}
++    (sh : SymHeap1 prog.tags m os m1 os sb soff zStreamSchema vals written (fun _ => False))
++    (hread : Readable m (.ptr ib ioff) availIn)
++    (hsep : ib ≠ sb ∨ ioff.toInt.toNat + availIn ≤ soff.toInt.toNat ∨
++      soff.toInt.toNat + zStreamSchema.size ≤ ioff.toInt.toNat) :
++    Readable m1 (.ptr ib ioff) availIn :=
++  sh.eff.readable_outside hread id id (by
++    intro i hi ⟨r, hr, hrb, hlo, hhi⟩
++    simp only [List.mem_singleton] at hr
++    subst r
++    dsimp only at hrb hlo hhi
++    rcases hsep with h | h | h
++    · exact h hrb.symm
++    · omega
++    · omega)
++
+ /-- Step statements 6..9 of `read_buf` (checksum branch + `next_in += len` + `total_in += len` + `return len`). -/
+ theorem readBuf_tail_vc {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os : OSState}
+     {contracts : ContractEnv} {sb ib bb : BlockId} {soff ioff boff : Int64}
+@@ -608,10 +627,12 @@ theorem readBuf_tail_vc {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os :
+     (hbperm0 : bblk.perm = .rw)
+     (hin_b0 : Mem.inBounds bblk boff lenN = true)
+     (hbb_not : ¬ (bb = sb ∨ bb = dw.stBid ∨ bb = dw.prevBid ∨ bb = dw.headBid ∨ bb = dw.pbufBid))
+-    (hib_ne_bb : ib ≠ bb) (hib_ne_sb : ib ≠ sb)
++    (hib_ne_bb : ib ≠ bb)
++    (hsep : ib ≠ sb ∨ ioff.toInt.toNat + availIn ≤ soff.toInt.toNat ∨
++      soff.toInt.toNat + zStreamSchema.size ≤ ioff.toInt.toNat)
+     (hlen_eq : lenN = min availIn size.toNat) (hlen_pos : 0 < lenN) (hr_nat : r.toNat = lenN)
+     (hm1_unt : ∀ x, (m.blocks x).isSome = true → x ≠ sb → m1.blocks x = m.blocks x)
+-    (hm1_ib : m1.blocks ib = m.blocks ib) (hm1_bb : m1.blocks bb = m.blocks bb)
++    (hread1 : Readable m1 (.ptr ib ioff) availIn) (hm1_bb : m1.blocks bb = m.blocks bb)
+     (hbb1 : m1.blocks bb = some bblk1) (hbb2 : m2.blocks bb = some bblk2)
+     (hother2 : ∀ x, x ≠ bb → m2.blocks x = m1.blocks x)
+     (hwa2 : BlockWrittenAt bblk1 bblk2 boff bytes)
+@@ -676,16 +697,20 @@ theorem readBuf_tail_vc {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os :
+   focus decide
+   focus (rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact hv1_ni)
+   focus (intro _ hp; cases hp)
+-  have hmck_ib : m_ck.blocks ib = some iblk :=
+-    ((hck_blks ib (lt_nextBlock_of_some (hother2 ib hib_ne_bb ▸ hm1_ib.trans hib0)) hib_ne_sb).trans
+-      (hother2 ib hib_ne_bb)).trans (hm1_ib.trans hib0)
++  have hread2 : Readable m2 (.ptr ib ioff) availIn := by
++    rcases hread1 with ⟨_, _, blk, hp, hb, hin, hbytes⟩
++    cases hp
++    exact ⟨ib, ioff, blk, rfl, (hother2 ib hib_ne_bb).trans hb, hin, hbytes⟩
++  have hread_ck := readBuf_input_after_streamStore sh_ck hread2 hsep
++  obtain ⟨_, _, iblk_ck, hp_ck, hmck_ib, hin_ck, hbytes_ck⟩ := hread_ck
++  cases hp_ck
+   have hadd_ni : Sem.evalPtrAdd zlibPointerConfig prog.tags m_ck (.ptr ib ioff)
+       (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) (r.toNat : Int) =
+       some (.ptr ib (Int64.ofInt (ioff.toInt + lenN))) := by
+     have hro_in : ROByteBuf m_ck ib ioff.toInt.toNat (ioff.toInt.toNat + availIn) := by
+-      obtain ⟨_, hsz⟩ := inBounds_iff.mp hin_i0
+-      exact ⟨iblk, hmck_ib, Nat.le_add_right _ _, hsz, fun pos hlo hhi => by
+-        obtain ⟨u, hu⟩ := hbytes_i0 (pos - ioff.toInt.toNat) (by omega)
++      obtain ⟨_, hsz⟩ := inBounds_iff.mp hin_ck
++      exact ⟨iblk_ck, hmck_ib, Nat.le_add_right _ _, hsz, fun pos hlo hhi => by
++        obtain ⟨u, hu⟩ := hbytes_ck (pos - ioff.toInt.toNat) (by omega)
+         rw [Nat.add_sub_of_le hlo] at hu; exact ⟨u, hu⟩⟩
+     rw [hr_nat]
+     have h0 : 0 ≤ ioff.toInt := (inBounds_iff.mp hin_i0).1
+@@ -773,7 +798,7 @@ theorem readBuf_tail_vc {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os :
+   refine readBuf_pos_post h hlib htc hwin hsb_not r_ni r_ai
+     ⟨ib, ioff, iblk, rfl, hib0, hin_i0, hbytes_i0⟩
+     ⟨bb, boff, bblk, rfl, hbb0, hbperm0, hin_b0⟩
+-    hbb_not hib_ne_sb hib_ne_bb
++    hbb_not hsep hib_ne_bb
+     hlen_eq hlen_pos hr_nat heff_all sh_end.sAt
+     (wS := "total_in" :: "next_in" :: wS_ck ++ ["avail_in"])
+     (fun f hf hnw => ?_)
+@@ -804,6 +829,26 @@ theorem readBuf_tail_vc {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os :
+       exact Or.inr (Or.inl rfl)
+     · exact Or.inl rfl
+
++/-- The `read_buf` memcpy precondition after its `avail_in` store, allowing
++input in the stream allocation when the byte ranges do not overlap. -/
++theorem readBuf_copyPre_after_streamStore {prog : Prog} {m m1 : Mem} {os : OSState}
++    {sb ib bb : BlockId} {soff ioff boff : Int64} {availIn lenN : Nat} {n : BitVec 64}
++    {vals : FieldVals}
++    (sh : SymHeap1 prog.tags m os m1 os sb soff zStreamSchema vals ["avail_in"] (fun _ => False))
++    (hread : Readable m (.ptr ib ioff) availIn)
++    (hsep : ib ≠ sb ∨ ioff.toInt.toNat + availIn ≤ soff.toInt.toNat ∨
++      soff.toInt.toNat + zStreamSchema.size ≤ ioff.toInt.toNat)
++    (hlen : lenN ≤ availIn)
++    (hwrit : Writable m1 (.ptr bb boff) lenN)
++    (hne : ib ≠ bb) (hn : n.toNat = lenN) :
++    ∃ bytes bblk,
++      m1.blocks bb = some bblk ∧ bblk.perm = .rw ∧ Mem.inBounds bblk boff lenN = true ∧
++      m1.readBytes ib ioff n.toNat = some bytes ∧ bytes.length = lenN ∧
++      (∀ j < lenN, ∃ u : UInt8, bytes[j]? = some (.byte u)) ∧
++      MemcpyPre m1 os [.ptr bb boff, .ptr ib ioff, .int .u64 n] := by
++  have hread1 := readBuf_input_after_streamStore sh hread hsep
++  exact memcpy_pre_of_readable_writable hread1 hlen hwrit hne hn
++
+ /-- Step statements 4..9 of `read_buf` when `lenN = min availIn size.toNat > 0`. -/
+ theorem readBuf_pos_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
+     {contracts : ContractEnv} {sb ib bb : BlockId} {soff ioff boff : Int64}
+@@ -828,7 +873,9 @@ theorem readBuf_pos_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState
+     (hbperm0 : bblk.perm = .rw)
+     (hin_b0 : Mem.inBounds bblk boff lenN = true)
+     (hbb_not : ¬ (bb = sb ∨ bb = dw.stBid ∨ bb = dw.prevBid ∨ bb = dw.headBid ∨ bb = dw.pbufBid))
+-    (hib_ne_bb : ib ≠ bb) (hib_ne_sb : ib ≠ sb)
++    (hib_ne_bb : ib ≠ bb)
++    (hsep : ib ≠ sb ∨ ioff.toInt.toNat + availIn ≤ soff.toInt.toNat ∨
++      soff.toInt.toNat + zStreamSchema.size ≤ ioff.toInt.toNat)
+     (hlen_eq : lenN = min availIn size.toNat) (hlen_pos : 0 < lenN) (hr_nat : r.toNat = lenN)
+     (hwrap_rf : readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "wrap" =
+       some (.int .i32 (BitVec.ofInt IntKind.i32.bits wrap)))
+@@ -904,7 +951,8 @@ theorem readBuf_pos_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState
+     intro x hsx hne
+     refine sh1.eff.2.2.1 x hsx ?_ id id
+     rintro ⟨rg, hrg, hrx⟩; simp only [List.mem_singleton] at hrg; subst hrg; exact hne hrx.symm
+-  have hm1_ib : m1.blocks ib = m.blocks ib := hm1_unt ib (by simp [hib0]) hib_ne_sb
++  have hread1 : Readable m1 (.ptr ib ioff) availIn :=
++    readBuf_input_after_streamStore sh1 ⟨ib, ioff, iblk, rfl, hib0, hin_i0, hbytes_i0⟩ hsep
+   have hm1_bb : m1.blocks bb = m.blocks bb := hm1_unt bb (by simp [hbb0]) (fun e => hbb_not (Or.inl e))
+   let n64 : BitVec 64 := BitVec.ofNat 64 lenN
+   have hsz32 : size.toNat < 2 ^ 32 := size.isLt
+@@ -913,8 +961,8 @@ theorem readBuf_pos_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState
+     show (BitVec.ofNat 64 lenN).toNat = lenN
+     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hlen_lt64
+   obtain ⟨bytes, bblk1, hbb1, _, hin_b1, hrd_mc, hlen_bytes, hconcr_bytes, hmc_pre⟩ :=
+-    memcpy_pre_of_readable_writable (os := os)
+-      ⟨ib, ioff, iblk, rfl, hm1_ib.trans hib0, hin_i0, hbytes_i0⟩
++    readBuf_copyPre_after_streamStore sh1
++      ⟨ib, ioff, iblk, rfl, hib0, hin_i0, hbytes_i0⟩ hsep
+       hlen_le_ai ⟨bb, boff, bblk, rfl, hm1_bb.trans hbb0, hbperm0, hin_b0⟩ hib_ne_bb hn64_nat
+   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
+   unfold vcExprDiscard; rw [vcExprR_call_mk]
+@@ -989,7 +1037,7 @@ theorem readBuf_pos_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState
+     exact (hother2 dw.stBid (fun e => hbb_not (Or.inr (Or.inl e.symm)))).trans
+       (hm1_unt dw.stBid (by simp [hstb]) (fun e => hsb_not (e ▸ by simp [DeflateWitness.ownedList])))
+   exact readBuf_tail_vc h userExt hctr_ad hctr_cr hok_d hlib hlib2 htc hwin hsb_not r_ni r_ai hai_lt32
+-    hib0 hin_i0 hbytes_i0 hbb0 hbperm0 hin_b0 hbb_not hib_ne_bb hib_ne_sb hlen_eq hlen_pos hr_nat hm1_unt hm1_ib hm1_bb
++    hib0 hin_i0 hbytes_i0 hbb0 hbperm0 hin_b0 hbb_not hib_ne_bb hsep hlen_eq hlen_pos hr_nat hm1_unt hread1 hm1_bb
+     hbb1 hbb2 hother2 hwa2 hread_buf2 hpreserve_bytes2 heff_02 sh1 (FieldVals.set_self _ _ _)
+     (by rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact hv_ni) (by rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact hv_ti)
+     (by rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact hv_ad) (by rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact hv_st)
+diff --git a/review/dictionary/AdjacentLitmus.lean b/review/dictionary/AdjacentLitmus.lean
+new file mode 100644
+index 00000000..c78905d0
+--- /dev/null
++++ b/review/dictionary/AdjacentLitmus.lean
+@@ -0,0 +1,10 @@
++import VCGen.ReadableRange
++open C99 Machine C99.Spec VCGen
++
++/-- The stream at byte 120 and an adjacent dictionary starting at byte 232
++can share an allocation: the stream's actual adler write leaves it readable. -/
++theorem adjacent_dictionary_survives_adler {m m' : Mem} {b : BlockId} {n : Nat}
++    (hr : Readable m (.ptr b 232) n)
++    (hmut : MemMutRange m m' b 216 224) :
++    Readable m' (.ptr b 232) n := by
++  exact hmut.readable_disjoint hr (Or.inr (Or.inr (by decide)))
