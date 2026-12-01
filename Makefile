@@ -45,5 +45,7 @@ external-%: build-%
 # byte-identical to its upstream's. Needs the project's tool, not
 # its proof. MODE=pinned selects the audited Linux Clang for zlib and nghttp3. MODE=compcert selects CompCert for zlib.
 binary-equal: $(addprefix binary-,$(P))
+binary-Zlib: binary_mode = $(MODE)
+binary-Nghttp3: binary_mode = $(filter pinned,$(MODE))
 binary-%:
-	scripts/verify.sh binary --project $(call tool,$*) $(if $(filter Zlib Nghttp3,$*),$(if $(MODE),--$(MODE)))
+	scripts/verify.sh binary --project $(call tool,$*) $(addprefix --,$(binary_mode))
