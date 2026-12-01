@@ -192,6 +192,46 @@ EOF
   [ "$total" -gt 0 ] && [ "$equal" = "$total" ]
 }
 
+# Compare only Lean-emitted inputs with objects from the real upstream archives.
+# decoder/full additionally require coverage of every archive member in that build.
+run_compression_binary() {
+  project=$1
+  shift
+  scope=covered
+  cc=${CC:-$(default_clang)}
+  target=""
+  for arg do
+    case "$arg" in
+      decoder|full|covered) scope=$arg ;;
+      --pinned)
+        version=$("$cc" --version | head -n 1)
+        target=$(pin clang-target)
+        [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] &&
+          [ "$("$cc" --target="$target" -dumpmachine)" = "$target" ] ||
+          { echo "expected $(pin clang-version) targeting $target on Linux, found $version" >&2; exit 1; } ;;
+      *) echo "unknown compression build option: $arg" >&2; exit 2 ;;
+    esac
+  done
+  tree=$(fetch_upstream "$project")
+  work=$(mktemp -d "$BUILD/$project-XXXXXX")
+  run_lean_exe "$project" emit "$work/lean"
+  files=$(toml_list "upstream.$project" files)
+  # Paths come from the pinned file list and contain no whitespace.
+  python3 "$SCRIPT_DIR/compression_objects.py" "$project" "$scope" "$tree" "$work" "$cc" $files ${target:+--target="$target"}
+}
+
+# libunistring members are built from generated headers and a configured per-object command.
+# Reuse that pinned recipe and compare the maintained C output against the real archive member.
+run_libunistring_binary() {
+  cc_cmd=${CC:-clang-18}
+  mkdir -p "$BUILD"
+  work=$(mktemp -d "$BUILD/libunistring-XXXXXX")
+  python3 "$SCRIPT_DIR/translation_build.py" libunistring "$work/reference" --cc "$cc_cmd" --jobs 3
+  run_lean_exe libunistring emit "$work/lean" >/dev/null
+  python3 "$SCRIPT_DIR/translation_registered.py" libunistring --build "$work/reference/build.json" \
+    --lean-dir "$work/lean" --ar "${AR:-ar}"
+}
+
 # Compare the covered objects in the upstream static-library build. Both compilations use
 # the same generated headers, CMake target, compiler flags, and source and output paths.
 run_binary_nghttp3() {
@@ -355,10 +395,12 @@ PY_SYMBOLS
 }
 
 run_binary() {
-  if [ "${1:-}" = "--project" ] && [ "${2:-}" = "nghttp3" ]; then
-    shift 2
-    run_binary_nghttp3 "$@"
-    return
+  if [ "${1:-}" = "--project" ]; then
+    case "${2:-}" in
+      brotli|zstd) shift; run_compression_binary "$@"; return ;;
+      libunistring) run_libunistring_binary; return ;;
+      nghttp3) shift 2; run_binary_nghttp3 "$@"; return ;;
+    esac
   fi
   project=zlib
   pinned=0

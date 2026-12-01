@@ -48,7 +48,7 @@ zlib is not changed to try a feature. The test bed is **libpsl's `lookup_string_
 | 6 | **Fixes for strict C17 in a library's patch.** libpsl's file forms pointers past its buffer before checking them; the strict statement requires a one-line fix per site in the project's patch. | libpsl | patch applied; strict-pointer lookup proof replays |
 | 7 | **Proof status on functions**: a registry of which function is proved by which theorem, internal functions included, outside the engines. | libpsl (2 public, 8 internal) | not started |
 | 8 | **Composition.** `Component` (invariant, client frame, contracts) and "verified component": the statement template for any library, and what lets one library's theorem be used by the next. | the example, with a small object that has state across calls | not started |
-| 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs; when an upstream moves it says which function bodies changed. | regenerate libpsl's file and compare with the hand translation | not started |
+| 9 | **C-to-Lean translator**, replacing function bodies only and keeping contracts and proofs; when an upstream moves it says which function bodies changed. | batch-generate the compression libraries and check their objects | [Archive-based batch driver](TRANSLATION.md) implemented; automatic promotion into contracted source remains open |
 | 10 | **x86-64 assembly** as a second language on `Machine`, next to `C99`. | needs a project with assembly | not planned yet |
 | 11 | **Covering more of C.** The model supports integer bit-fields with x86-64 System V layout. Further constructs include `_Bool`, `offsetof`, alignment attributes and tentative definitions. | libpsl’s configured `src/psl.c` uses a one-bit context flag and a glibc header bit-field | integer bit-fields implemented |
 
@@ -58,16 +58,21 @@ One rule of the model is settled: a right shift of a negative signed value is an
 
 Each of these libraries is to be proved in full: every source file of the project, not only the part that some program happens to use.
 
-A library is proved file by file. A file is done when it is translated, its objects are byte-identical, its functions have contracts, and the library's statement is proved for it; the README says for each library how many of its files that is. A library is done when that is every file of the project, in each configuration it is built in.
+Translation of all 15 libraries comes first. A translated unit has a Lean DSL model whose
+emitted C produces the same object bytes as the pinned upstream source in the same build.
+Full translation requires every library object in each supported build configuration.
+The README states the scope of existing proofs separately. A library is proved in full
+when its public contracts hold for the entire translated library.
 
 | Library | What it is | Here today | First file | Needs first |
 | --- | --- | --- | --- | --- |
-| brotli | HTTP content decoding | not started | `c/common/platform.c` | to be checked |
+| brotli | HTTP content coding | 7 files translated. Default allocation, release, the decoder initialization check and the literal-context table bounds are proved | `c/dec/bit_reader.c` | Input bounds, reader state and rollback |
 | curl | URL transfers: the tool and libcurl | not started | `lib/curlx/nonblock.c` (one function, `fcntl`) | nothing new expected |
 | krb5 | GSSAPI, Kerberos | not started | `src/util/et/et_name.c` | to be checked |
 | libidn2 | internationalised domain names | not started | `lib/free.c`, then `lib/bidi.c` | `bidi.c`: `_Bool` (feature 11) |
 | libpsl | public suffix list | 2 translation units (62 function bodies) translated and byte-identical under pinned Clang 18 and CompCert; lookup-unit proof partial | `src/lookup_string_in_fixed_set.c` | no new framework feature for the current lookup proof |
 | libssh2 | SCP, SFTP | not started | `src/version.c` | to be checked |
+| libunistring | Unicode string processing and normalization used by libidn2 | One maintained file (`lib/unistr/u32-check.c`), with `u32_check` proved. Batch object checks also cover UTF-8/16 validation and UTF-8 normalization | `lib/unistr/u8-check.c` next | Promote UTF-8/UTF-16 validation units and prove their byte-decoding loops |
 | nghttp2 | HTTP/2 | not started | `lib/nghttp2_version.c` | to be checked |
 | nghttp3 | HTTP/3 | `lib/nghttp3_version.c` proved (1/32 static-library files, scalar v1.19.0) | `lib/nghttp3_conv.c` next | byte-region lemmas and host/network byte order |
 | ngtcp2 | QUIC | not started | `lib/ngtcp2_version.c` | to be checked |
@@ -75,8 +80,47 @@ A library is proved file by file. A file is done when it is translated, its obje
 | OpenSSL | TLS and cryptography, C and assembly | not started | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
 | rtmpdump | RTMP | not started | `librtmp/log.c` | bit-fields, stdio in the libc model (feature 11) |
 | zlib | DEFLATE compression | the 15 files of the static library **proved**; `contrib/`, the tests and the examples not started | | `contrib/`: assembly (feature 10) for part of it |
-| zstd | HTTP content decoding, C and assembly | not started | `lib/common/zstd_common.c` | to be checked |
+| zstd | HTTP content coding, C and assembly | 4 common files translated, 4 queries proved including error classification | `lib/common/error_private.c` and `lib/common/zstd_common.c` | Translate entropy decoding and compression |
 
-Order: finish libpsl's file first, since it is the test bed for the features of section 2. Then the first files that need nothing new, smallest first (curl's `nonblock.c`, libidn2's `free.c`, the four `version.c` files once checked), so that every library has a pin, a proved file and a row in the README. Then by need: each feature that extends the model or adds a language is brought in for the first file that requires it, and files are taken in the order their callers need them, bottom up.
+The IDN configuration of libcurl uses libidn2. On Linux, libidn2 can link GNU
+libunistring for Unicode operations. Both dependencies have separate archive inventories.
+Other libcurl configurations can select additional libraries and backends. The portable C
+dependencies awaiting separate configurations include c-ares (DNS), libssh (SSH), GNU SASL,
+and the mbedTLS, wolfSSL and GnuTLS/Nettle TLS backends. OpenSSL-compatible forks also
+have distinct source trees. The rustls-ffi and quiche options introduce Rust code. curl
+uses libbacktrace in debug builds and libuv in event-based tests. CI measures the static
+link dependencies of the selected Linux configuration.
+See [curl’s build options](https://github.com/curl/curl/blob/f79804c5faa34cea0f04c39c0b4c34d8562b540a/docs/INSTALL-CMAKE.md#dependencies) and [libidn2’s build dependencies](https://gitlab.com/libidn/libidn2/-/blob/66cd602a365296d567ee85dbdf59c1d7ef8135c6/DEPENDENCIES.md).
+
+Every library in this table has an upstream pin in `lakefile.toml`. An empty `files` list
+denotes a library awaiting its first registered translation. Until a library is proved as a
+whole, synchronize its translation with the current default-branch commit. Preserve the
+audited zlib build. Extend the framework as each real translation requires it.
 
 What a whole library needs beyond its files: the statement template for state across calls (feature 8), so that one library's theorem can be used by the next; contracts for the functions it calls in other libraries; and, where the build has several configurations, one translation and proof per configuration (feature 2). Code loaded at run time (`dlopen` in OpenSSL providers, SASL, Kerberos plugins) is an open design question taken up when the first such library is reached.
+
+### Brotli and zstd
+
+Both targets cover their complete libraries. Their static builds provide a decoder coverage
+report and a full-library coverage report. The common, decoder and encoder units can all be
+translated during this phase. The zstd baseline includes the x86-64 Huffman assembly member
+on builds that compile it.
+
+`make binary-equal P="Brotli Zstd"` builds upstream Release static archives and compares every
+registered translation with its member extracted from the archive. The result includes a
+`coverage.tsv` with a row for every reference archive member. The
+`decoder-objects-Brotli`, `decoder-objects-Zstd`, `full-objects-Brotli`, and `full-objects-Zstd`
+Make targets also require a translation for every member in the selected build. On Linux, `MODE=pinned` checks the Clang version and explicitly selects the target triple from `lakefile.toml`. The zstd baseline
+has threading and legacy formats disabled. The decoder build additionally disables compression
+and dictionary building. The decoder target also writes `decoder-api.tsv`. It lists functions
+declared by the default public headers and defined in the decoder archives, and marks those
+implemented by a byte-identical object. The scoped Lean statements record which contracts are
+proved. The complete library milestones include the other configurations.
+
+The x86-64 Linux Release reference builds give the following inventory. The decoder API count
+includes common functions declared by the default public headers and linked into these archives.
+
+| Library | Matched decoder objects | Decoder API functions | Matched objects in the full baseline build | Checked proof |
+| --- | ---: | ---: | ---: | --- |
+| Brotli | 5 / 12 | 17 | 7 / 35 | [Two allocator callbacks, decoder initialization check and literal-context bounds](../lean/projects/Brotli/Safety.lean) |
+| zstd | 4 / 13 | 38 | 4 / 31 | [Version number, version string, deterministic-build query and error classification](../lean/projects/Zstd/Safety.lean) |

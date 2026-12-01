@@ -29,7 +29,19 @@ name = "Libpsl"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Libunistring"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Brotli"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Nghttp3"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Zstd"
 srcDir = "projects"
 
 [[lean_lib]]
@@ -48,8 +60,23 @@ root = "Libpsl.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
+name = "libunistring"
+root = "Libunistring.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "brotli"
+root = "Brotli.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
 name = "nghttp3"
 root = "Nghttp3.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "zstd"
+root = "Zstd.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -61,6 +88,9 @@ srcDir = "projects"
 #
 # Tools: what the checks use.
 [pins]
+c2lean = "4db2d678baa1dfed124c65b91155e15b401c5a78"
+c2lean-url = "https://github.com/cla7aye15I4nd/oss-proof.git"
+c2lean-patch = "patches/c2lean.patch"
 con-leche = "8a61078c35cb43da374aebeb4769c7b8a47edd0f"   # github.com/leanprover/con-leche (make check-external)
 clang-version = "Ubuntu clang version 18.1.3 (1ubuntu1)" # make binary-equal MODE=pinned
 clang-target = "x86_64-unknown-linux-gnu"
@@ -80,6 +110,305 @@ commit = "dc83309ca5fd2beb91cc5c030a2d30525e9f2a00"
 files = ["lib/nghttp3_version.c"]
 
 [upstream.zlib]
+revision-policy = "proved-pin"
 url = "https://github.com/madler/zlib.git"
 commit = "617e19a81f38c15ff04de9f86882f42ad8a8ffd1"
 patch = "patches/zlib.patch"
+
+[upstream.brotli]
+url = "https://github.com/google/brotli.git"
+commit = "717514a67b3f8abf53365d4471a102a60fff8ef5"
+files = ["c/common/constants.c", "c/common/context.c", "c/common/platform.c", "c/dec/dec_static_init.c", "c/dec/prefix.c", "c/enc/command.c", "c/enc/enc_static_init.c"]
+
+[upstream.zstd]
+url = "https://github.com/facebook/zstd.git"
+commit = "8d70294280bcbfdb5301f0f665e39efc7befe465"
+files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_private.c", "lib/common/zstd_common.c"]
+
+[upstream.curl]
+url = "https://github.com/curl/curl.git"
+commit = "f79804c5faa34cea0f04c39c0b4c34d8562b540a"
+files = []
+
+[upstream.krb5]
+url = "https://github.com/krb5/krb5.git"
+commit = "534400f90221f3f5d1eb25520490aaa3a6d18eaf"
+files = []
+
+[upstream.libidn2]
+url = "https://gitlab.com/libidn/libidn2.git"
+commit = "66cd602a365296d567ee85dbdf59c1d7ef8135c6"
+files = []
+
+[upstream.libunistring]
+url = "https://https.git.savannah.gnu.org/git/libunistring.git"
+mirrors = ["https://github.com/cla7aye15I4nd/opensource-gnu__libunistring.git"]
+commit = "b86caa3ca027b52aa90b45db724404ed363c221c"
+files = ["lib/unistr/u32-check.c"]
+
+[upstream.libssh2]
+url = "https://github.com/libssh2/libssh2.git"
+commit = "dd1546700d0ed8ff7138bc1ccc288286fb3ab2b4"
+files = []
+
+[upstream.nghttp2]
+url = "https://github.com/nghttp2/nghttp2.git"
+commit = "6a109f85ea04c5e1464307ac3be207b4372669f4"
+files = []
+
+[upstream.ngtcp2]
+url = "https://github.com/ngtcp2/ngtcp2.git"
+commit = "4f7affe5723648a7ab75dff0e4683e06a83f8460"
+files = []
+
+[upstream.openldap]
+url = "https://git.openldap.org/openldap/openldap.git"
+commit = "bfd8eedc9e669e6a7677dd77d1b65a6744662145"
+files = []
+
+[upstream.openssl]
+url = "https://github.com/openssl/openssl.git"
+commit = "2c112b259312115ff6a880cf6a3cf47acc7f8b8d"
+files = []
+
+[upstream.rtmpdump]
+url = "https://git.ffmpeg.org/rtmpdump.git"
+commit = "138fdb258d9fc26f1843fd1b891180416c9dc575"
+files = []
+
+# Reference configurations for the automatic translation survey.
+[translation.brotli]
+require-complete = true
+build-system = "compression"
+
+[translation.zstd]
+build-system = "compression"
+
+[translation.zstd.expected-members]
+frontend = [
+  "libzstd.a/debug.c.o",
+  "libzstd.a/entropy_common.c.o",
+  "libzstd.a/error_private.c.o",
+  "libzstd.a/fse_decompress.c.o",
+  "libzstd.a/pool.c.o",
+  "libzstd.a/threading.c.o",
+  "libzstd.a/xxhash.c.o",
+  "libzstd.a/zstd_common.c.o",
+  "libzstd.a/fse_compress.c.o",
+  "libzstd.a/hist.c.o",
+  "libzstd.a/huf_compress.c.o",
+  "libzstd.a/zstd_compress.c.o",
+  "libzstd.a/zstd_compress_literals.c.o",
+  "libzstd.a/zstd_compress_sequences.c.o",
+  "libzstd.a/zstd_compress_superblock.c.o",
+  "libzstd.a/zstd_double_fast.c.o",
+  "libzstd.a/zstd_fast.c.o",
+  "libzstd.a/zstd_lazy.c.o",
+  "libzstd.a/zstd_ldm.c.o",
+  "libzstd.a/zstd_opt.c.o",
+  "libzstd.a/zstd_preSplit.c.o",
+  "libzstd.a/zstdmt_compress.c.o",
+  "libzstd.a/huf_decompress.c.o",
+  "libzstd.a/zstd_ddict.c.o",
+  "libzstd.a/zstd_decompress.c.o",
+  "libzstd.a/zstd_decompress_block.c.o",
+  "libzstd.a/cover.c.o",
+  "libzstd.a/divsufsort.c.o",
+  "libzstd.a/fastcover.c.o",
+  "libzstd.a/zdict.c.o",
+]
+proof = [
+  "libzstd.a/debug.c.o",
+  "libzstd.a/error_private.c.o",
+  "libzstd.a/pool.c.o",
+  "libzstd.a/threading.c.o",
+  "libzstd.a/divsufsort.c.o",
+]
+
+[translation.nghttp2]
+require-complete = true
+build-system = "cmake"
+options = ["-DENABLE_LIB_ONLY=ON", "-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_TESTING=OFF"]
+targets = ["nghttp2_static"]
+archives = ["lib/libnghttp2.a"]
+
+[translation.nghttp2.expected-members]
+proof = [
+  "libnghttp2.a/nghttp2_alpn.c.o",
+  "libnghttp2.a/nghttp2_hd_huffman.c.o",
+  "libnghttp2.a/nghttp2_hd_huffman_data.c.o",
+  "libnghttp2.a/nghttp2_version.c.o",
+  "libnghttp2.a/nghttp2_option.c.o",
+  "libnghttp2.a/nghttp2_callbacks.c.o",
+  "libnghttp2.a/nghttp2_mem.c.o",
+  "libnghttp2.a/nghttp2_time.c.o",
+  "libnghttp2.a/nghttp2_debug.c.o",
+]
+
+[translation.nghttp3]
+require-complete = true
+build-system = "cmake"
+submodules = ["lib/sfparse"]
+options = ["-DENABLE_LIB_ONLY=ON", "-DENABLE_STATIC_LIB=ON", "-DENABLE_SHARED_LIB=OFF", "-DBUILD_TESTING=OFF"]
+targets = ["nghttp3_static"]
+archives = ["lib/libnghttp3.a"]
+
+[translation.nghttp3.expected-members]
+proof = [
+  "libnghttp3.a/nghttp3_mem.c.o",
+  "libnghttp3.a/nghttp3_str.c.o",
+  "libnghttp3.a/nghttp3_qpack_huffman_data.c.o",
+  "libnghttp3.a/nghttp3_err.c.o",
+  "libnghttp3.a/nghttp3_debug.c.o",
+  "libnghttp3.a/nghttp3_vec.c.o",
+  "libnghttp3.a/nghttp3_version.c.o",
+  "libnghttp3.a/nghttp3_opl.c.o",
+  "libnghttp3.a/nghttp3_unreachable.c.o",
+]
+
+[translation.rtmpdump]
+build-system = "make"
+directory = "librtmp"
+options = ["SHARED=", "CRYPTO="]
+compile-flags-variable = "XCFLAGS"
+targets = ["librtmp.a"]
+archives = ["librtmp.a"]
+
+[translation.rtmpdump.expected-members]
+frontend = ["librtmp.a/amf.o", "librtmp.a/log.o", "librtmp.a/hashswf.o", "librtmp.a/parseurl.o"]
+proof = ["librtmp.a/parseurl.o"]
+
+[translation.curl]
+required-link-names = ["curl", "idn2", "unistring", "ssl", "crypto", "z", "zstd"]
+build-system = "cmake"
+options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_CURL_EXE=OFF", "-DBUILD_TESTING=OFF", "-DBUILD_EXAMPLES=OFF", "-DCURL_USE_OPENSSL=ON", "-DCURL_USE_LIBPSL=OFF", "-DUSE_LIBIDN2=ON", "-DCURL_ZLIB=ON", "-DCURL_ZSTD=ON"]
+targets = ["libcurl_static"]
+archives = ["lib/libcurl.a"]
+packages = ["libssl-dev", "libidn2-dev", "zlib1g-dev", "libzstd-dev"]
+
+[translation.curl.link-dependencies]
+ssl = "openssl"
+crypto = "openssl"
+z = "zlib"
+brotlicommon = "brotli"
+brotlidec = "brotli"
+ldap = "openldap"
+lber = "openldap"
+dl = "system"
+m = "system"
+pthread = "system"
+rt = "system"
+
+[translation.curl.expected-members]
+frontend = ["libcurl.a/creds.c.o", "libcurl.a/cookie.c.o", "libcurl.a/ftplistparser.c.o", "libcurl.a/escape.c.o", "libcurl.a/urlapi.c.o"]
+
+[translation.libssh2]
+minimum-object-percent = 90
+build-system = "cmake"
+options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_EXAMPLES=OFF", "-DBUILD_TESTING=OFF", "-DCRYPTO_BACKEND=OpenSSL"]
+targets = ["libssh2_static"]
+archives = ["src/libssh2.a"]
+packages = ["libssl-dev"]
+
+[translation.libssh2.expected-members]
+frontend = ["libssh2.a/agent.c.o", "libssh2.a/kex.c.o", "libssh2.a/knownhost.c.o", "libssh2.a/packet.c.o", "libssh2.a/sftp.c.o"]
+
+[translation.ngtcp2]
+minimum-object-percent = 90
+build-system = "cmake"
+options = ["-DENABLE_LIB_ONLY=ON", "-DENABLE_STATIC_LIB=ON", "-DENABLE_SHARED_LIB=OFF", "-DENABLE_OPENSSL=OFF", "-DBUILD_TESTING=OFF"]
+targets = ["ngtcp2_static"]
+archives = ["lib/libngtcp2.a"]
+
+[translation.zlib]
+require-complete = true
+build-system = "configure"
+configure = ["./configure", "--static"]
+make = [["libz.a"]]
+archives = ["libz.a"]
+cflags = ["-O3", "-std={standard}", "-g0", "-DNDEBUG", "-ffunction-sections"]
+environment = { AR = "llvm-ar-18", RANLIB = "llvm-ranlib-18", ARFLAGS = "rcsD", CHOST = "x86_64-unknown-linux-gnu" }
+packages = ["llvm-18"]
+
+[translation.openssl]
+build-system = "configure"
+configure = ["perl", "Configure", "linux-x86_64", "no-shared", "no-tests"]
+make = [["build_libs"]]
+archives = ["libcrypto.a", "libssl.a"]
+packages = ["perl"]
+timeout-minutes = 355
+
+[translation.krb5]
+build-system = "configure"
+directory = "src"
+bootstrap = [["autoreconf", "-fi"]]
+configure = ["./configure", "--enable-static", "--disable-shared", "--without-system-verto"]
+make = [["all-prerecurse"], ["-C", "util"], ["-C", "include"], ["-C", "lib"]]
+archives = ["lib/lib*.a"]
+packages = ["autoconf", "automake", "bison", "byacc", "flex", "gettext", "libdb-dev", "libkeyutils-dev", "libssl-dev"]
+timeout-minutes = 355
+
+[translation.krb5.expected-members]
+frontend = ["libgssrpc.a/auth_none.o", "libgssrpc.a/auth_gss.o", "libgssrpc.a/pmap_prot2.o", "libgssrpc.a/svc_raw.o"]
+
+[translation.openldap]
+minimum-object-percent = 90
+build-system = "configure"
+configure = ["./configure", "--enable-static", "--disable-shared", "--disable-slapd"]
+make = [["-C", "include"], ["-C", "libraries"]]
+archives = ["libraries/liblber/.libs/liblber.a", "libraries/libldap/.libs/libldap.a", "libraries/liblutil/liblutil.a", "libraries/liblunicode/liblunicode.a", "libraries/librewrite/librewrite.a"]
+packages = ["groff-base", "libssl-dev", "libsasl2-dev"]
+
+[translation.openldap.expected-members]
+frontend = ["liblber.a/bprint.o", "liblber.a/decode.o", "librewrite.a/config.o"]
+
+[translation.libidn2]
+build-system = "configure"
+bootstrap = [["./bootstrap", "--skip-po"]]
+configure = ["./configure", "--enable-static", "--disable-shared"]
+make = [["-C", "gl"], ["-C", "lib"]]
+archives = ["lib/.libs/libidn2.a"]
+environment = { GNULIB_URL = "https://github.com/coreutils/gnulib.git" }
+packages = ["autoconf", "automake", "autopoint", "gettext", "gengetopt", "gperf", "gtk-doc-tools", "libtool", "libunistring-dev", "texinfo"]
+
+[translation.libidn2.expected-members]
+frontend = ["libidn2.a/libgnu_la-bidi_of.o", "libidn2.a/lookup.o", "libidn2.a/version.o"]
+
+[translation.libpsl]
+build-system = "meson"
+submodules = ["list"]
+options = ["-Dtests=false", "-Ddocs=false", "-Druntime=libidn2"]
+targets = ["src/psl:static_library"]
+archives = ["src/libpsl.a"]
+packages = ["meson", "ninja-build", "libidn2-dev", "libunistring-dev"]
+
+[translation.libunistring]
+minimum-object-percent = 90
+build-system = "configure"
+bootstrap = [["./autogen.sh"]]
+configure = ["./configure", "--enable-static", "--disable-shared"]
+make = [["-C", "lib"]]
+archives = ["lib/.libs/libunistring.a"]
+packages = ["autoconf", "automake", "gperf", "libtool", "texinfo"]
+
+[[translation.libunistring.bootstrap-checkouts]]
+directory = "gnulib"
+environment-variable = "GNULIB_SRCDIR"
+url = "https://https.git.savannah.gnu.org/git/gnulib.git"
+mirrors = ["https://github.com/coreutils/gnulib.git"]
+commit = "a123b27cf30857990a3000d3a37ae8cd941c05ae"
+revision-policy = "default-branch"
+
+[translation.libunistring.expected-members]
+proof = [
+  "libunistring.a/libunistring_la-u8-check.o",
+  "libunistring.a/libunistring_la-u16-check.o",
+  "libunistring.a/libunistring_la-u32-check.o",
+]
+frontend = [
+  "libunistring.a/libunistring_la-u8-check.o",
+  "libunistring.a/libunistring_la-u16-check.o",
+  "libunistring.a/libunistring_la-u32-check.o",
+  "libunistring.a/libunistring_la-u8-normalize.o",
+  "libunistring.a/libunistring_la-u16-ct-casefold.o",
+]

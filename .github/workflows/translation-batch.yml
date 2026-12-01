@@ -1,0 +1,201 @@
+name: Translation coverage
+on:
+  pull_request:
+    paths:
+      - 'scripts/translation_*.py'
+      - 'scripts/compression_objects.py'
+      - 'lakefile.toml'
+      - 'patches/**'
+      - 'lean/framework/C99/**'
+      - 'lean/framework/Machine/**'
+      - 'lean-toolchain'
+      - '.github/workflows/translation-batch.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/translation_*.py'
+      - 'scripts/compression_objects.py'
+      - 'lakefile.toml'
+      - 'patches/**'
+      - 'lean/framework/**'
+      - 'lean-toolchain'
+      - '.github/workflows/translation-batch.yml'
+  workflow_dispatch:
+    inputs:
+      require_complete:
+        description: Require every experimental object and archive to match
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  configurations:
+    runs-on: ubuntu-24.04
+    outputs:
+      projects: ${{ steps.inventory.outputs.projects }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: inventory
+        run: |
+          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          import json, tomllib
+          from pathlib import Path
+          configs = tomllib.loads(Path("lakefile.toml").read_text())["translation"]
+          print("projects=" + json.dumps([{"project": k, "full": v.get("require-complete", False),
+                                           "packages": v.get("packages", []), "minutes": v.get("timeout-minutes", 120)}
+                                         for k, v in sorted(configs.items())]))
+          PYTHON
+  translate:
+    needs: configurations
+    name: Translate ${{ matrix.project }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.configurations.outputs.projects) }}
+    env:
+      PROJECT: ${{ matrix.project }}
+      EXTRA_PACKAGES: ${{ join(matrix.packages, ' ') }}
+      COMPLETE: ${{ inputs.require_complete || matrix.full }}
+      LEAN_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install the pinned build tools
+        run: |
+          sudo apt-get update -qq
+          read -ra packages <<< "$EXTRA_PACKAGES"
+          sudo apt-get install -y elan clang-18 cmake zlib1g-dev "${packages[@]}"
+          elan toolchain install "$(cat lean-toolchain)"
+      - name: Prepare the frontend and build the reference archives
+        id: reference
+        run: |
+          python3 scripts/translation_build.py frontend build/frontend
+          python3 scripts/translation_build.py "$PROJECT" build/configuration
+      - name: Inventory every reference archive
+        run: |
+          python3 scripts/translation_batch.py inventory --frontend build/frontend --out build/results --build build/configuration/build.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translation-inventory-${{ matrix.project }}
+          path: build/results/inventory.json
+      - name: Generate candidates
+        id: generate
+        run: python3 scripts/translation_batch.py generate --frontend build/frontend --out build/results --jobs 2
+      - name: Check the translation frontend
+        run: |
+          batch=(python3 scripts/translation_batch.py --frontend build/frontend --out build/results --jobs 2)
+          flags=()
+          if [[ "$COMPLETE" == true ]]; then flags+=(--require-complete); fi
+          "${batch[@]}" emit --engine frontend
+          "${batch[@]}" compare --engine frontend --export build/results/frontend/matched "${flags[@]}"
+      - name: Publish frontend metrics before the proof DSL check
+        if: always() && hashFiles('build/results/frontend/summary.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: translation-frontend-${{ matrix.project }}
+          path: |
+            build/results/frontend/coverage.tsv
+            build/results/frontend/summary.json
+      - name: Check the proof DSL
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: |
+          batch=(python3 scripts/translation_batch.py --frontend build/frontend --out build/results --jobs 2)
+          "${batch[@]}" emit --engine proof
+          "${batch[@]}" compare --engine proof --export build/results/proof/matched
+      - name: Report object and archive coverage
+        if: always()
+        run: |
+          for file in build/results/{frontend,proof}/summary.md; do
+            if test -f "$file"; then cat "$file" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+      - name: Retain candidates, diagnostics and byte comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: translation-${{ matrix.project }}
+          path: |
+            build/results/inventory.json
+            build/results/**/matched/**/*.lean
+            build/results/units/**/*.lean
+            build/results/units/**/index.json
+            build/results/**/*.log
+            build/results/**/object-diff.json
+            build/results/**/coverage.tsv
+            build/results/**/summary.json
+          if-no-files-found: warn
+      - name: Retain compact coverage metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: translation-metrics-${{ matrix.project }}
+          path: |
+            build/results/*/coverage.tsv
+            build/results/*/summary.json
+          if-no-files-found: warn
+
+      - name: Check the curl static link dependencies against the roadmap
+        if: ${{ !cancelled() && matrix.project == 'curl' && steps.reference.outcome == 'success' }}
+        shell: bash
+        run: |
+          python3 scripts/translation_dependencies.py --project curl --pc-file build/configuration/reference/libcurl.pc |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+  coverage:
+    needs: translate
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: translation-metrics-*
+          path: build/metrics
+      - name: Find the preceding completed round with metrics
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          mkdir -p build
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/translation-batch.yml/runs" \
+            -f branch="$SOURCE_BRANCH" -f status=completed -F per_page=30 |
+            jq -r --arg repo "$SOURCE_REPO" --argjson current "$GITHUB_RUN_NUMBER" \
+              '.workflow_runs[] | select(.run_number < $current and .head_repository.full_name == $repo)
+               | select(.conclusion == "success" or .conclusion == "failure") | .id' > build/previous-runs
+          while read -r run; do
+            metrics=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" \
+              --jq '.artifacts[] | select(.expired == false and (.name | startswith("translation-metrics-"))) | .name')
+            if [[ -n "$metrics" ]]; then
+              gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'translation-metrics-*' --dir build/previous
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done < build/previous-runs
+      - name: Report coverage and changes since the previous round
+        env:
+          PREVIOUS_RUN: ${{ steps.previous.outputs.run }}
+        run: |
+          previous=()
+          if [[ -n "$PREVIOUS_RUN" ]]; then
+            previous=(--previous build/previous)
+            echo "Compared with [run $PREVIOUS_RUN]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$PREVIOUS_RUN)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          python3 scripts/translation_report.py build/metrics build/coverage "${previous[@]}"
+          cat build/coverage/coverage.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translation-roadmap
+          path: build/coverage
