@@ -278,14 +278,14 @@ private theorem cty_unqual_idem : ∀ ty : CTy, ty.unqual.unqual = ty.unqual
   | .const_ t => by simp [CTy.unqual, cty_unqual_idem t]
   | .typedef _ t => by simp [CTy.unqual, cty_unqual_idem t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 private theorem sizeofAux_unqual (tags : TypeEnv) (fuel : Nat) :
     ∀ ty : CTy, sizeofAux tags fuel ty.unqual = sizeofAux tags fuel ty
   | .const_ t => by simp [CTy.unqual, sizeofAux_unqual tags fuel t]
   | .typedef _ t => by simp [CTy.unqual, sizeofAux_unqual tags fuel t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
 
 private theorem sizeofTy_unqual (tags : TypeEnv) (ty : CTy) :
     sizeofTy tags ty.unqual = sizeofTy tags ty :=
@@ -326,6 +326,11 @@ theorem PreservesOutsideRange.readVal_outside (tags : TypeEnv) {m m' : Mem} {b :
       rw [← hsz, hut]; simp [sizeofTy]
     have hrd := hpres.readBytes_outside hb h0 (hk ▸ hdisj)
     simp [hb', hb, hal, hrd]
+  | bitField base w sh =>
+    have hk : (sh + w + 7) / 8 = sizeofTy tags ty := by
+      rw [← hsz, hut]; simp [sizeofTy, sizeofAux]
+    have hrd := hpres.readBytes_outside hb h0 (hk ▸ hdisj)
+    simp only [hrd]
   | vaList =>
     have hk : (24 : Nat) = sizeofTy tags ty := by
       rw [← hsz, hut]; simp [sizeofTy]
@@ -797,6 +802,7 @@ private theorem writeInitVal_writeInitInv {prog : Prog} {env : Env} {strBase : N
         cases flds with
         | nil => cases h
         | cons f _ => exact writeInitVal_writeInitInv hb h
+    · cases h
     · cases h
     · cases h
     · cases h
@@ -2883,6 +2889,14 @@ private theorem readNatField?_some_blk {tags : TypeEnv} {m : Mem} {b : BlockId} 
       rw [hnone] at h
       dsimp only [bind, Option.bind] at h
       cases hty : p.snd.unqual <;> simp [hty, CTy.intKind?, CTy.unqual] at h
+      rename_i base w sh
+      cases hk : base.intKind? with
+      | none => unfold CTy.intKind? at hk; rw [hk] at h; cases h
+      | some k =>
+        unfold CTy.intKind? at hk
+        rw [hk] at h
+        by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits <;> simp [valid, guard] at h
+
   · cases hb : m.blocks b with
     | none => contradiction
     | some blk => exact ⟨blk, rfl⟩
@@ -3904,6 +3918,12 @@ private theorem readVal_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : Block
     match hty : ty.unqual with
     | .void | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .const_ _ | .typedef _ _ =>
       rw [hty] at h; cases h
+    | .bitField base w sh =>
+      cases hk : base.intKind? with
+      | none => simp [hty, hk] at h
+      | some k =>
+        by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits <;>
+          simp [hty, hk, valid, guard, Mem.readBytes, hnone] at h
     | .array _ _ =>
       rw [hty] at h
       dsimp only at h
