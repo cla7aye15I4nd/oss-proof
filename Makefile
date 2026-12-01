@@ -16,7 +16,7 @@ proved = $(filter $(1),$(PROVED))
 
 # The framework: the machine, the C language, the proof engine. Warnings are errors.
 framework:
-	$(LAKE) build --wfail Machine C99 C99.Spec C99.DSL C99.Proof C99.Tool VCGen
+	$(LAKE) build --wfail Machine C99 C99.Spec C99.ContractSafety C99.DSL C99.Proof C99.Tool VCGen VCGen.Stateless
 
 # A project: its code, its statement, its tool and, if it has one, its whole proof.
 build: $(addprefix build-,$(P))
@@ -43,7 +43,16 @@ external-%: build-%
 
 # The C fidelity gate: the C printed from a project's Lean sources compiles to objects
 # byte-identical to its upstream's. Needs the project's tool, not
-# its proof. MODE=pinned (pinned Linux Clang) or MODE=compcert applies to zlib.
+# its proof. MODE=pinned selects the audited Linux Clang for zlib, Brotli and zstd.
+# zlib also supports MODE=compcert.
 binary-equal: $(addprefix binary-,$(P))
 binary-%:
 	scripts/verify.sh binary --project $(call tool,$*) $(if $(filter Zlib,$*),$(if $(MODE),--$(MODE)))
+binary-Brotli binary-Zstd: binary-%:
+	scripts/verify.sh binary --project $(call tool,$*) $(if $(filter pinned,$(MODE)),--pinned)
+
+# Complete object coverage of the decoder or the full static libraries in the selected build.
+decoder-objects-Brotli decoder-objects-Zstd: decoder-objects-%:
+	scripts/verify.sh binary --project $(call tool,$*) decoder $(if $(filter pinned,$(MODE)),--pinned)
+full-objects-Brotli full-objects-Zstd: full-objects-%:
+	scripts/verify.sh binary --project $(call tool,$*) full $(if $(filter pinned,$(MODE)),--pinned)

@@ -62,7 +62,7 @@ A library is proved file by file. A file is done when it is translated, its obje
 
 | Library | What it is | Here today | First file | Needs first |
 | --- | --- | --- | --- | --- |
-| brotli | HTTP content decoding | not started | `c/common/platform.c` | to be checked |
+| brotli | HTTP content coding | 3 files translated. Default allocation, release, the decoder initialization check and the literal-context table bounds are proved | `c/dec/bit_reader.c` | Input bounds, reader state and rollback |
 | curl | URL transfers: the tool and libcurl | not started | `lib/curlx/nonblock.c` (one function, `fcntl`) | nothing new expected |
 | krb5 | GSSAPI, Kerberos | not started | `src/util/et/et_name.c` | to be checked |
 | libidn2 | internationalised domain names | not started | `lib/free.c`, then `lib/bidi.c` | `bidi.c`: `_Bool` (feature 11) |
@@ -75,8 +75,38 @@ A library is proved file by file. A file is done when it is translated, its obje
 | OpenSSL | TLS and cryptography, C and assembly | not started | `OPENSSL_cleanse` (assembly) | the assembly model (feature 10) |
 | rtmpdump | RTMP | not started | `librtmp/log.c` | bit-fields, stdio in the libc model (feature 11) |
 | zlib | DEFLATE compression | the 15 files of the static library **proved**; `contrib/`, the tests and the examples not started | | `contrib/`: assembly (feature 10) for part of it |
-| zstd | HTTP content decoding, C and assembly | not started | `lib/common/zstd_common.c` | to be checked |
+| zstd | HTTP content coding, C and assembly | 4 common files translated, 4 queries proved including error classification | `lib/common/error_private.c` and `lib/common/zstd_common.c` | Close the error-name and error-code contracts, then entropy decoding |
 
 Order: finish libpsl's file first, since it is the test bed for the features of section 2. Then the first files that need nothing new, smallest first (curl's `nonblock.c`, libidn2's `free.c`, the four `version.c` files once checked), so that every library has a pin, a proved file and a row in the README. Then by need: each feature that extends the model or adds a language is brought in for the first file that requires it, and files are taken in the order their callers need them, bottom up.
 
 What a whole library needs beyond its files: the statement template for state across calls (feature 8), so that one library's theorem can be used by the next; contracts for the functions it calls in other libraries; and, where the build has several configurations, one translation and proof per configuration (feature 2). Code loaded at run time (`dlopen` in OpenSSL providers, SASL, Kerberos plugins) is an open design question taken up when the first such library is reached.
+
+### Brotli and zstd
+
+Both targets cover their complete libraries. The first milestone for each is decoder
+memory safety under the documented public API, including incremental calls, truncated input,
+allocation failure and cleanup.
+
+| Project | Decoder milestone | Full-library milestone |
+| --- | --- | --- |
+| Brotli | Close `brotlicommon` and `brotlidec`. Establish the bit reader's input range and saved state, Huffman table capacity, ring-buffer bounds, dictionary lifetimes, and the lifetime of output handed to the caller. | Add `brotlienc`, including match finding, dictionary construction, encoder state transitions and caller-provided allocators. |
+| zstd | Close the upstream decompression build. Prove FSE and Huffman table construction, literal and sequence bounds, dictionary and prefix lifetimes, and context reset and release. Include the x86-64 Huffman assembly member in builds that compile it. | Add compression, dictionary building, worker threads and the configuration-specific members, then close the archive and public API in each supported configuration. |
+
+`make binary-equal P="Brotli Zstd"` builds upstream Release static archives and compares every
+registered translation with its member extracted from the archive. The result includes a
+`coverage.tsv` with a row for every reference archive member. The
+`decoder-objects-Brotli`, `decoder-objects-Zstd`, `full-objects-Brotli`, and `full-objects-Zstd`
+Make targets also require a translation for every member in the selected build. On Linux, `MODE=pinned` checks the Clang version and explicitly selects the target triple from `lakefile.toml`. The zstd baseline
+has threading and legacy formats disabled. The decoder build additionally disables compression
+and dictionary building. The decoder target also writes `decoder-api.tsv`. It lists functions
+declared by the default public headers and defined in the decoder archives, and marks those
+implemented by a byte-identical object. The scoped Lean statements record which contracts are
+proved. The complete library milestones include the other configurations.
+
+On pinned x86-64 Linux, the Release builds give the following inventory. The decoder API count
+includes common functions declared by the default public headers and linked into these archives.
+
+| Library | Matched decoder objects | Decoder API functions | Matched objects in the full baseline build | Checked proof |
+| --- | ---: | ---: | ---: | --- |
+| Brotli | 3 / 12 | 17 | 3 / 35 | [Two allocator callbacks, decoder initialization check and literal-context bounds](../lean/projects/Brotli/Safety.lean) |
+| zstd | 4 / 13 | 38 | 4 / 31 | [Version number, version string, deterministic-build query and error classification](../lean/projects/Zstd/Safety.lean) |

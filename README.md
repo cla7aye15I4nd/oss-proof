@@ -6,15 +6,17 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 
 | Library | Status |
 | --- | --- |
+| [Brotli](lean/projects/Brotli.lean) | Partially translated (three files). The [proof](lean/projects/Brotli/Safety.lean) covers both default allocator callbacks, the default decoder initialization check, and the literal-context indices in the embedded table. |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
 | [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** One file (`lookup_string_in_fixed_set.c`) translated, byte-identical, statement written |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
+| [zstd](lean/projects/Zstd.lean) | Partially translated (four common files). The [proof](lean/projects/Zstd/Safety.lean) covers the version number, version string, deterministic-build query and `ZSTD_isError`. |
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 
 ## Check it yourself
 
-You need Git, Make, Clang and [elan](https://github.com/leanprover/elan).
+You need Git, Make, Clang, CMake, Python 3 and [elan](https://github.com/leanprover/elan).
 
 ```sh
 git clone https://github.com/cla7aye15I4nd/oss-proof && cd oss-proof
@@ -52,4 +54,4 @@ To know what was proved about a library, read its `Code/`, `Contract.lean` and `
 
 ## License
 
-Each library's own license applies to its translated sources and its patch ([zlib](patches/ZLIB-LICENSE), [libpsl](patches/LIBPSL-LICENSE)).
+Each library's own license applies to its translated sources and its patch ([Brotli](patches/BROTLI-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [zlib](patches/ZLIB-LICENSE), [zstd](patches/ZSTD-LICENSE)).

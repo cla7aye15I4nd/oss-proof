@@ -25,6 +25,14 @@ name = "Libpsl"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Brotli"
+srcDir = "projects"
+
+[[lean_lib]]
+name = "Zstd"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Zlib"
 srcDir = "projects"
 
@@ -37,6 +45,16 @@ srcDir = "projects"
 [[lean_exe]]
 name = "libpsl"
 root = "Libpsl.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "brotli"
+root = "Brotli.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "zstd"
+root = "Zstd.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -64,3 +82,13 @@ files = ["src/lookup_string_in_fixed_set.c"]
 url = "https://github.com/madler/zlib.git"
 commit = "617e19a81f38c15ff04de9f86882f42ad8a8ffd1"
 patch = "patches/zlib.patch"
+
+[upstream.brotli]
+url = "https://github.com/google/brotli.git"
+commit = "717514a67b3f8abf53365d4471a102a60fff8ef5"
+files = ["c/common/context.c", "c/common/platform.c", "c/dec/dec_static_init.c"]
+
+[upstream.zstd]
+url = "https://github.com/facebook/zstd.git"
+commit = "b022b64ea7d7577c4b3758d0449fb5f5a4606c60"
+files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_private.c", "lib/common/zstd_common.c"]
