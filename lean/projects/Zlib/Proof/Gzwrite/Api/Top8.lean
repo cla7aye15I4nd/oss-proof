@@ -22,10 +22,7 @@ noncomputable def gzwDeflateInit2Closed {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (h : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler) :
     FrozenCallSpec prog zlibPointerConfig (zlibExt userExt) Zlib.Deflate.deflateTU_fn_deflateInit2_
       (DeflateInit2Pre prog gEnv m0 os0) (FrozenDeflateInit2Post prog gEnv m0 os0) :=
-  deflateInit2Spec2 h userExt (deflateInit2VC2_of_tail h userExt (di2Tail_of_tail2 h userExt
-    (di2Tail2_of_tail3 h userExt (di2Tail3_of_tail4 h userExt (di2Tail4_of_tail5 h userExt
-      (di2Tail5_of_tail6 h userExt (di2Tail6_of h userExt (di2Fail_holds h userExt)
-        (di2Tail7_of h userExt (di2Tail8_of h userExt (di2Tail9_holds h userExt))))))))))
+  deflateInit2ClosedSpec h userExt
 
 /-- **Round-11 bundle**: `FrozenGzwriteSpecs` from the frozen `deflate` and `deflateParams` specs only. -/
 noncomputable def frozenGzwriteSpecsR11 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet}
