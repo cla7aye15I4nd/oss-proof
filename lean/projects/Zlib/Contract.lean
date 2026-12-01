@@ -75,6 +75,11 @@ def StreamAlive (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem)
   strm = .null ∨
   (ZeroPtr strm ∧ v.hasStream strm k ∧ TypedCell tags m strm (.structTy "z_stream_s") ∧ DisjointFrom strm owned)
 
+/-- Raw deflate after initialization or reset, before it enters the compression phase (INIT_STATE). -/
+def RawDeflateInitial (tags : TypeEnv) (m : Mem) (st : Val) : Prop :=
+  readField? tags m st "internal_state" "wrap" = some (.int .i32 0) ∧
+  readField? tags m st "internal_state" "status" = some (.int .i32 42)
+
 def GzReady (v : ClientView) (file : Val) : Prop :=
   file = .null ∨ (ZeroPtr file ∧ v.hasGz file)
 
