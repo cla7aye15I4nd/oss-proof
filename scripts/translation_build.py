@@ -61,6 +61,8 @@ def configured_make(source, build, recipe, cc, jobs, pins):
         if Path(name).name != name or name in {"", ".", ".."}:
             raise ValueError("bootstrap checkout must be a single directory name")
         checkout(work / name, helper["url"], helper["commit"], ROOT / "build/upstream" / name, None)
+        if variable := helper.get("environment-variable"):
+            env[variable] = str(work / name)
     for cmd in recipe.get("bootstrap", []):
         run(*cmd, cwd=work, env=env)
     run(*recipe["configure"], cwd=work, env=env)

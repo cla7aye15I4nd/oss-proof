@@ -20,7 +20,14 @@ def git(*args, cwd=None, binary=False):
 
 
 def default_head(url):
-    refs = git("ls-remote", "--symref", "--exit-code", "--", url, "HEAD").splitlines()
+    query = ("ls-remote", "--symref", "--exit-code", "--", url, "HEAD")
+    try:
+        refs = git(*query).splitlines()
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode != 128:
+            raise
+        # Protocol v0 advertises HEAD in the initial response and avoids a second HTTP request.
+        refs = git("-c", "protocol.version=0", *query).splitlines()
     branch = next((s.split("\t")[0].removeprefix("ref: refs/heads/")
                    for s in refs if s.startswith("ref: refs/heads/") and s.endswith("\tHEAD")), None)
     tip = next((s.split("\t")[0] for s in refs if s.endswith("\tHEAD") and SHA.fullmatch(s.split("\t")[0])), None)
@@ -73,14 +80,22 @@ def main():
     parser.add_argument("--config", type=Path, default=ROOT / "lakefile.toml")
     parser.add_argument("--report", type=Path, help="save the summary and diffs in a fresh directory")
     args = parser.parse_args()
-    projects = tomllib.loads(args.config.read_text())["upstream"]
+    config = tomllib.loads(args.config.read_text())
+    projects = dict(config["upstream"])
+    for name, recipe in config.get("translation", {}).items():
+        for source in recipe.get("bootstrap-checkouts", []):
+            if source.get("revision-policy") == "default-branch":
+                # Imported source files can live in the bootstrap repository at the same paths.
+                projects[f"{name}-bootstrap-{source['directory']}"] = {
+                    "files": projects[name].get("files", []), **source,
+                }
     if args.report:
         args.report.mkdir(parents=True, exist_ok=True)
         if any(args.report.iterdir()):
             parser.error("--report must be empty")
     with ThreadPoolExecutor(max_workers=4) as pool:
         rows = list(pool.map(lambda pair: check(pair, args.report), sorted(projects.items())))
-    table = ["| Library | Default branch | Pin | Remote HEAD | Result |",
+    table = ["| Library or bootstrap source | Default branch | Pin | Remote HEAD | Result |",
              "| --- | --- | --- | --- | --- |"]
     for name, branch, pin, tip, status in rows:
         table.append(f"| {name} | `{branch}` | `{pin}` | `{tip}` | {status} |")

@@ -230,10 +230,23 @@ run_compression_binary() {
   python3 "$SCRIPT_DIR/compression_objects.py" "$project" "$scope" "$tree" "$work" "$cc" $files ${target:+--target="$target"}
 }
 
+# libunistring members are built from generated headers and a configured per-object command.
+# Reuse that pinned recipe and compare the maintained C output against the real archive member.
+run_libunistring_binary() {
+  cc_cmd=${CC:-clang-18}
+  mkdir -p "$BUILD"
+  work=$(mktemp -d "$BUILD/libunistring-XXXXXX")
+  python3 "$SCRIPT_DIR/translation_build.py" libunistring "$work/reference" --cc "$cc_cmd" --jobs 3
+  run_lean_exe libunistring emit "$work/lean" >/dev/null
+  python3 "$SCRIPT_DIR/translation_registered.py" libunistring --build "$work/reference/build.json" \
+    --lean-dir "$work/lean" --ar "${AR:-ar}"
+}
+
 run_binary() {
   if [ "${1:-}" = "--project" ]; then
     case "${2:-}" in
       brotli|zstd) shift; run_compression_binary "$@"; return ;;
+      libunistring) run_libunistring_binary; return ;;
     esac
   fi
   if [ "${1:-}" = "--project" ] && [ "${2:-}" != "zlib" ]; then

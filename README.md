@@ -9,6 +9,7 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | [Brotli](lean/projects/Brotli.lean) | Partially translated (seven files across the common library, decoder and encoder). The [proof](lean/projects/Brotli/Safety.lean) covers both default allocator callbacks, the default decoder initialization check, and the literal-context indices in the embedded table. |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
 | [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** One file (`lookup_string_in_fixed_set.c`) translated, byte-identical, statement written |
+| [GNU libunistring](lean/projects/Libunistring.lean) | **not proved yet.** One file (`u32-check.c`) translated and byte-identical against its configured Linux x86-64 archive member; no safety statement |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
 | [zstd](lean/projects/Zstd.lean) | Partially translated (four common files). The [proof](lean/projects/Zstd/Safety.lean) covers the version number, version string, deterministic-build query and `ZSTD_isError`. |
 
@@ -17,6 +18,8 @@ Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel 
 ## Check it yourself
 
 You need Git, Make, Clang, CMake, Python 3.11 or later and [elan](https://github.com/leanprover/elan).
+The GNU libunistring fidelity check uses the pinned x86-64 Ubuntu 24.04 Clang 18 build with
+Autoconf, Automake, gperf, Libtool and Texinfo.
 
 ```sh
 git clone https://github.com/cla7aye15I4nd/oss-proof && cd oss-proof
@@ -67,4 +70,4 @@ To know what was proved about a library, read its `Code/`, `Contract.lean` and `
 
 ## License
 
-Each library's own license applies to its translated sources and its patch ([Brotli](patches/BROTLI-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [zlib](patches/ZLIB-LICENSE), [zstd](patches/ZSTD-LICENSE)).
+Each library's own license applies to its translated sources and its patch ([Brotli](patches/BROTLI-LICENSE), [libpsl](patches/LIBPSL-LICENSE), [GNU libunistring](patches/LIBUNISTRING-LICENSE) and [GPL](patches/LIBUNISTRING-GPL-LICENSE), [zlib](patches/ZLIB-LICENSE), [zstd](patches/ZSTD-LICENSE)).

@@ -109,11 +109,11 @@ lists the changed sections so that code generation, data and symbol differences 
 | Brotli | Common, decoder and encoder static archives. |
 | zstd | Release static library including the x86-64 Huffman assembly member. |
 | nghttp2, nghttp3, ngtcp2 | CMake library-only static targets. nghttp3 uses its scalar build. ngtcp2 covers the core transport. |
-| curl, libssh2 | CMake static libraries with the OpenSSL backend. curl enables IDN via the system libidn2 development package. |
+| curl, libssh2 | CMake static libraries with the OpenSSL backend. curl enables zlib, zstd and IDN via the system libidn2 development package. |
 | rtmpdump | POSIX static Make build with `CRYPTO=`. |
 | krb5 | Its autoconf static build, including the archives linked into the top-level library directory. |
 | libidn2 | Bootstrap with the gnulib revision selected by the upstream source, then its static libtool archive. |
-| libunistring | GNU Unicode string library. Its separate static archive uses the recorded libunistring and gnulib commits. The libidn2 reference build links the system libunistring. |
+| libunistring | GNU Unicode string library. Upstream imports its C sources from gnulib at bootstrap. CI checks both recorded commits against their default branches and verifies UTF-8/16/32 validation and UTF-8 normalization objects. The libidn2 reference build links the system libunistring. |
 | OpenLDAP | Configured LDAP, BER and supporting library archives. |
 | OpenSSL | Configured Linux x86-64 `libcrypto.a` and `libssl.a`, including generated source and assembly. |
 | libpsl | Read-only Meson survey at the registered pin. Its project, contracts and pin remain maintainer-owned. |

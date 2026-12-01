@@ -25,6 +25,10 @@ name = "Libpsl"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Libunistring"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Brotli"
 srcDir = "projects"
 
@@ -45,6 +49,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "libpsl"
 root = "Libpsl.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "libunistring"
+root = "Libunistring.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -113,9 +122,9 @@ commit = "66cd602a365296d567ee85dbdf59c1d7ef8135c6"
 files = []
 
 [upstream.libunistring]
-url = "https://git.savannah.gnu.org/git/libunistring.git"
+url = "https://https.git.savannah.gnu.org/git/libunistring.git"
 commit = "b86caa3ca027b52aa90b45db724404ed363c221c"
-files = []
+files = ["lib/unistr/u32-check.c"]
 
 [upstream.libssh2]
 url = "https://github.com/libssh2/libssh2.git"
@@ -255,12 +264,12 @@ frontend = ["librtmp.a/amf.o", "librtmp.a/log.o", "librtmp.a/hashswf.o", "librtm
 proof = ["librtmp.a/parseurl.o"]
 
 [translation.curl]
-required-link-names = ["curl", "idn2", "unistring"]
+required-link-names = ["curl", "idn2", "unistring", "ssl", "crypto", "z", "zstd"]
 build-system = "cmake"
-options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_CURL_EXE=OFF", "-DBUILD_TESTING=OFF", "-DBUILD_EXAMPLES=OFF", "-DCURL_USE_OPENSSL=ON", "-DCURL_USE_LIBPSL=OFF", "-DUSE_LIBIDN2=ON"]
+options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_CURL_EXE=OFF", "-DBUILD_TESTING=OFF", "-DBUILD_EXAMPLES=OFF", "-DCURL_USE_OPENSSL=ON", "-DCURL_USE_LIBPSL=OFF", "-DUSE_LIBIDN2=ON", "-DCURL_ZLIB=ON", "-DCURL_ZSTD=ON"]
 targets = ["libcurl_static"]
 archives = ["lib/libcurl.a"]
-packages = ["libssl-dev", "libidn2-dev"]
+packages = ["libssl-dev", "libidn2-dev", "zlib1g-dev", "libzstd-dev"]
 
 [translation.curl.link-dependencies]
 ssl = "openssl"
@@ -276,10 +285,10 @@ pthread = "system"
 rt = "system"
 
 [translation.curl.expected-members]
-frontend = ["libcurl.a/creds.c.o"]
+frontend = ["libcurl.a/creds.c.o", "libcurl.a/cookie.c.o", "libcurl.a/ftplistparser.c.o"]
 
 [translation.libssh2]
-minimum-object-percent = 80
+minimum-object-percent = 90
 build-system = "cmake"
 options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_EXAMPLES=OFF", "-DBUILD_TESTING=OFF", "-DCRYPTO_BACKEND=OpenSSL"]
 targets = ["libssh2_static"]
@@ -287,7 +296,7 @@ archives = ["src/libssh2.a"]
 packages = ["libssl-dev"]
 
 [translation.libssh2.expected-members]
-frontend = ["libssh2.a/agent.c.o", "libssh2.a/kex.c.o"]
+frontend = ["libssh2.a/agent.c.o", "libssh2.a/kex.c.o", "libssh2.a/knownhost.c.o", "libssh2.a/packet.c.o", "libssh2.a/sftp.c.o"]
 
 [translation.ngtcp2]
 minimum-object-percent = 90
@@ -324,6 +333,9 @@ archives = ["lib/lib*.a"]
 packages = ["autoconf", "automake", "bison", "byacc", "flex", "gettext", "libdb-dev", "libkeyutils-dev", "libssl-dev"]
 timeout-minutes = 355
 
+[translation.krb5.expected-members]
+frontend = ["libgssrpc.a/auth_none.o", "libgssrpc.a/auth_gss.o", "libgssrpc.a/pmap_prot2.o", "libgssrpc.a/svc_raw.o"]
+
 [translation.openldap]
 minimum-object-percent = 90
 build-system = "configure"
@@ -356,10 +368,31 @@ archives = ["src/libpsl.a"]
 packages = ["meson", "ninja-build", "libidn2-dev", "libunistring-dev"]
 
 [translation.libunistring]
+minimum-object-percent = 90
 build-system = "configure"
-bootstrap-checkouts = [{ directory = "gnulib", url = "https://git.savannah.gnu.org/git/gnulib.git", commit = "a123b27cf30857990a3000d3a37ae8cd941c05ae" }]
 bootstrap = [["./autogen.sh"]]
 configure = ["./configure", "--enable-static", "--disable-shared"]
 make = [["-C", "lib"]]
 archives = ["lib/.libs/libunistring.a"]
 packages = ["autoconf", "automake", "gperf", "libtool", "texinfo"]
+
+[[translation.libunistring.bootstrap-checkouts]]
+directory = "gnulib"
+environment-variable = "GNULIB_SRCDIR"
+url = "https://https.git.savannah.gnu.org/git/gnulib.git"
+commit = "a123b27cf30857990a3000d3a37ae8cd941c05ae"
+revision-policy = "default-branch"
+
+[translation.libunistring.expected-members]
+proof = [
+  "libunistring.a/libunistring_la-u8-check.o",
+  "libunistring.a/libunistring_la-u16-check.o",
+  "libunistring.a/libunistring_la-u32-check.o",
+]
+frontend = [
+  "libunistring.a/libunistring_la-u8-check.o",
+  "libunistring.a/libunistring_la-u16-check.o",
+  "libunistring.a/libunistring_la-u32-check.o",
+  "libunistring.a/libunistring_la-u8-normalize.o",
+  "libunistring.a/libunistring_la-u16-ct-casefold.o",
+]

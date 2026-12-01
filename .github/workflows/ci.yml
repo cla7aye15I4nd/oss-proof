@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Brotli, Example, Libpsl, Zlib, Zstd]
+        project: [Brotli, Example, Libpsl, Libunistring, Zlib, Zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [Brotli, Example, Libpsl, Zlib, Zstd]
+        project: [Brotli, Example, Libpsl, Libunistring, Zlib, Zstd]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -111,6 +111,11 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y elan clang-18 llvm-18
           elan toolchain install "$(cat lean-toolchain)"
+      - name: Install libunistring build dependencies
+        if: matrix.project == 'Libunistring'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y autoconf automake gperf libtool texinfo
       - name: Start from the framework build
         uses: actions/cache/restore@v4
         with:

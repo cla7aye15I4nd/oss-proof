@@ -219,8 +219,11 @@ def generate(args, batch, row, work):
 
 
 def proof_model(model):
-    """Express explicit Clang visibility on declarations using the proof DSL's ABI directives."""
+    """Adapt frontend syntax to the supported statements and ABI directives of the proof DSL."""
     model = model.replace("#[unproved]\n", "")
+    # Falling through an arm has no runtime effect. The proof DSL can express that as a
+    # null statement. Recompilation still checks whether the C build requires the annotation.
+    model = re.sub(r"(?m)^([ \t]*)__c_fallthrough;$", r"\1;", model)
     model = model.replace("c_link_alias C2L_EXTERN_HIDDEN := externHidden\n", "")
     # The translator uses externHidden only on external object declarations. Keep
     # extern in the model (the linker must not allocate a definition here).

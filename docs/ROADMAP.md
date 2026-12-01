@@ -72,7 +72,7 @@ when its public contracts hold for the entire translated library.
 | libidn2 | internationalised domain names | not started | `lib/free.c`, then `lib/bidi.c` | `bidi.c`: `_Bool` (feature 11) |
 | libpsl | public suffix list | 1 file translated, proof in progress | `src/lookup_string_in_fixed_set.c` | a strict-C17 fix (feature 6) |
 | libssh2 | SCP, SFTP | not started | `src/version.c` | to be checked |
-| libunistring | Unicode string processing and normalization used by libidn2 | awaiting its first registered translation | `lib/unistr/u8-check.c` (UTF-8 validation) | Static archive inventory and object checks |
+| libunistring | Unicode string processing and normalization used by libidn2 | One maintained file. Batch object checks also cover UTF-8/16 validation and UTF-8 normalization | `lib/unistr/u32-check.c` (UTF-32 validation) | Specify and prove the maintained function |
 | nghttp2 | HTTP/2 | not started | `lib/nghttp2_version.c` | to be checked |
 | nghttp3 | HTTP/3 | not started | `lib/nghttp3_version.c` | to be checked |
 | ngtcp2 | QUIC | not started | `lib/ngtcp2_version.c` | to be checked |
@@ -84,7 +84,12 @@ when its public contracts hold for the entire translated library.
 
 The IDN configuration of libcurl uses libidn2. On Linux, libidn2 can link GNU
 libunistring for Unicode operations. Both dependencies have separate archive inventories.
-Other libcurl configurations can select additional libraries and backends.
+Other libcurl configurations can select additional libraries and backends. The portable C
+dependencies awaiting separate configurations include c-ares (DNS), libssh (SSH), GNU SASL,
+and the mbedTLS, wolfSSL and GnuTLS/Nettle TLS backends. OpenSSL-compatible forks also
+have distinct source trees. The rustls-ffi and quiche options introduce Rust code. curl
+uses libbacktrace in debug builds and libuv in event-based tests. CI measures the static
+link dependencies of the selected Linux configuration.
 See [curl’s build options](https://github.com/curl/curl/blob/d1a6a57ed6fecaea5eb99315fb0a539999c15fa8/docs/INSTALL-CMAKE.md#dependencies) and [libidn2’s build dependencies](https://gitlab.com/libidn/libidn2/-/blob/66cd602a365296d567ee85dbdf59c1d7ef8135c6/DEPENDENCIES.md).
 
 Every library in this table has an upstream pin in `lakefile.toml`. An empty `files` list
