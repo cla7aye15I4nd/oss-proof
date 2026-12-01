@@ -663,19 +663,15 @@ theorem inflate_public_header_extraLen_store {ctx : IfCtx} {m' : Mem}
     · exact Or.inl hz
     · exact Or.inr (headerDisjoint_extraLen_range hptr hmut hd)
 
-/-- Regression against the actual public `inflate` precondition.  The only explicit
-    post-state assumptions concern stream readiness and the non-header output condition;
-    the full header clause follows from the concrete `extra_len` store. -/
+/-- An arbitrary write to the caller-visible length preserves the public precondition
+    of a registered decoder that was ready before the write. -/
 theorem inflate_contract_pre_extraLen_store {ctx : IfCtx} {m' : Mem}
     {hb : BlockId} {ho : Int64} {v : BitVec 32} {view : ClientView}
     (hptr : ctx.head0 = .ptr hb ho)
     (hwr : Sem.writeVal ctx.mIn hb (Int64.ofInt (ho.toInt + 32))
       (.typedef "uInt" (.int .u32)) (.int .u32 v) = some m')
-    (hready : StreamReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) view m'
-      (.ptr ctx.sb ctx.soff) .inflate)
-    (hout : ctx.nextOut0 = .null ∨ ctx.availOut0 > 0 ∨
-      readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 ∨
-      Readable m' ctx.nextOut0 0) :
+    (readyBefore : StreamReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) view ctx.mIn
+      (.ptr ctx.sb ctx.soff) .inflate) :
     Zlib.Inflate.inflate_contract.pre ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) view m'
       [.ptr ctx.sb ctx.soff, .int .i32 ctx.flush] := by
   rcases ctx.hheadC with hnull | ⟨hreadyHead, _, _, _⟩
@@ -698,7 +694,7 @@ theorem inflate_contract_pre_extraLen_store {ctx : IfCtx} {m' : Mem}
   have hmut : MemMutRange ctx.mIn m' hb (ho.toInt.toNat + 32) (ho.toInt.toNat + 36) := by
     simpa only [hoff, show IntKind.u32.bytes = 4 from rfl,
       show (ho.toInt + 32).toNat = ho.toInt.toNat + 32 from by omega] using hmut0
-  obtain ⟨_, hbs, hnot, _, _⟩ := ctx.hheadBlks hb (Or.inl (by rw [hptr]; rfl))
+  obtain ⟨_, hbs, hnot, outSeparate, inSeparate⟩ := ctx.hheadBlks hb (Or.inl (by rw [hptr]; rfl))
   have hsbEq : m'.blocks ctx.sb = ctx.mIn.blocks ctx.sb := hmut.2.1 ctx.sb (Ne.symm hbs)
   have hstNe : ctx.iw.stBid ≠ hb := by
     intro e; exact hnot (e ▸ by simp [InflateWitness.ownedList])
@@ -717,6 +713,40 @@ theorem inflate_contract_pre_extraLen_store {ctx : IfCtx} {m' : Mem}
       some ctx.nextOut0 := (readField?_congr_block ctx.prog.tags hsbEq).trans ctx.hnout
   have hao : readNatField? ctx.prog.tags m' (.ptr ctx.sb ctx.soff) "z_stream_s" "avail_out" =
       some ctx.availOut0 := (readNatField?_congr_block ctx.prog.tags hsbEq).trans ctx.haout
+  have hready : StreamReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) view m'
+      (.ptr ctx.sb ctx.soff) .inflate := by
+    rcases readyBefore with impossible | ⟨base, registered, cell, disjoint, ⟨ti, hti⟩, ⟨to_, hto⟩,
+      ni, ai, no, ao, hni0, hai0, hno0, hao0, input, output, separate⟩
+    · cases impossible
+    obtain rfl := Option.some.inj (ctx.hnin.symm.trans hni0)
+    obtain rfl := Option.some.inj (ctx.hain.symm.trans hai0)
+    obtain rfl := Option.some.inj (ctx.hnout.symm.trans hno0)
+    obtain rfl := Option.some.inj (ctx.haout.symm.trans hao0)
+    refine Or.inr ⟨base, registered, Zlib.Proof.Infback.TypedCell.congr_block hsbEq cell, disjoint,
+      ⟨ti, (readNatField?_congr_block _ hsbEq).trans hti⟩,
+      ⟨to_, (readNatField?_congr_block _ hsbEq).trans hto⟩,
+      _, _, _, _, hni, hai, hno, hao, ?_, ?_, separate⟩
+    · by_cases hz : ctx.availIn0 = 0
+      · exact Or.inl hz
+      obtain ⟨⟨b, off, block, ptr, live, bytes⟩, hd⟩ := input.resolve_left hz
+      have ne : b ≠ hb := fun e => inSeparate (by omega) (by rw [ptr, e]; rfl)
+      exact Or.inr ⟨⟨b, off, block, ptr, (hmut.2.1 b ne).trans live, bytes⟩, hd⟩
+    · by_cases hz : ctx.availOut0 = 0
+      · exact Or.inl hz
+      obtain ⟨⟨b, off, block, ptr, live, capacity⟩, hd⟩ := output.resolve_left hz
+      have ne : b ≠ hb := fun e => outSeparate (by omega) (by rw [ptr, e]; rfl)
+      exact Or.inr ⟨⟨b, off, block, ptr, (hmut.2.1 b ne).trans live, capacity⟩, hd⟩
+  have hout : ctx.availOut0 > 0 ∨
+      readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "wsize" = some 0 ∨
+      Readable m' ctx.nextOut0 0 := by
+    by_cases hpos : 0 < ctx.availOut0
+    · exact Or.inl hpos
+    rcases ctx.hout0 (by omega) _ ctx.hwsize0 with zero | ⟨b, off, block, ptr, live, bounds, _⟩
+    · exact Or.inr (Or.inl ((readNatField?_congr_block _ hstEq).trans (zero ▸ ctx.hwsize0)))
+    have metadata : PreservesBlockMeta ctx.mIn m' b := PreservesBlockMeta.step_mut (PreservesBlockMeta.refl ctx.mIn b) hmut
+    obtain ⟨newBlock, newLive, sameSize, _⟩ := metadata block live
+    exact Or.inr (Or.inr ⟨b, off, newBlock, ptr, newLive,
+      by simpa only [Mem.inBounds, sameSize] using bounds, by simp⟩)
   have hcontract := inflate_public_header_extraLen_store hptr hwr
   rcases hcontract with hnull | ⟨hrdy, hds, hdi, hdo⟩
   · rw [hnull] at hptr; cases hptr
@@ -728,8 +758,7 @@ theorem inflate_contract_pre_extraLen_store {ctx : IfCtx} {m' : Mem}
   have hhde : hd = ctx.head0 := Option.some.inj (hhd.symm.trans hhead)
   subst hd
   refine ⟨?_, Or.inr ⟨hrdy, hds, ?_, ?_⟩⟩
-  · rcases hout with hnull | hpos | hzero | hrd
-    · exact Or.inl (fun no hno' => Option.some.inj (hno'.symm.trans hno) ▸ hnull)
+  · rcases hout with hpos | hzero | hrd
     · exact Or.inr (Or.inl (fun av hav => Option.some.inj (hav.symm.trans hao) ▸ hpos))
     · exact Or.inr (Or.inr (Or.inl (fun ws hws => Option.some.inj (hws.symm.trans hzero))))
     · exact Or.inr (Or.inr (Or.inr (fun no hno' => Option.some.inj (hno'.symm.trans hno) ▸ hrd)))
