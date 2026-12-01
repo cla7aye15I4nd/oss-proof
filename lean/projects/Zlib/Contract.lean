@@ -159,14 +159,14 @@ def DeflateDictionaryLength (tags : TypeEnv) (m : Mem) (st : Val) (wsize : Nat) 
   let field := fun f => (readNatField? tags m st "internal_state" f).getD 0
   min wsize (field "strstart" + field "lookahead")
 
-def DictWritable (tags : TypeEnv) (owned : BlockSet) (m : Mem)
-    (strm dict : Val) (isDeflate : Bool) : Prop :=
-  dict = .null ∨
-  (DisjointFrom dict owned ∧ PtrBlock dict ≠ PtrBlock strm ∧
-    let st := (readField? tags m strm "z_stream_s" "state").getD .null
-    let req := if isDeflate then DeflateDictionaryLength tags m st ((readNatField? tags m st "internal_state" "w_size").getD 32768)
-               else (readNatField? tags m st "inflate_state" "whave").getD 32768
-    Writable m dict (min req 32768))
+def DictWritable (tags : TypeEnv) (owned : BlockSet) (m : Mem) (strm dict : Val) (isDeflate : Bool) : Prop :=
+  let st := (readField? tags m strm "z_stream_s" "state").getD .null
+  let field := fun tag name => (readNatField? tags m st tag name).getD 32768
+  let size := min (if isDeflate then DeflateDictionaryLength tags m st (field "internal_state" "w_size")
+                   else field "inflate_state" "whave") 32768
+  dict = .null ∨ (DisjointFrom dict owned ∧
+    (if isDeflate then SeparatedSlices dict size strm (sizeofTy tags (.structTy "z_stream_s"))
+     else PtrBlock dict ≠ PtrBlock strm) ∧ Writable m dict size)
 
 def StreamInitPost (tags : TypeEnv) (m m' : Mem) (strm : Val) (isDeflate : Bool) : Prop :=
   TypedCell tags m' strm (.structTy "z_stream_s") ∧

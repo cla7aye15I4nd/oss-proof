@@ -31,6 +31,13 @@ theorem deflateHeaderWithoutPayload {tags : TypeEnv} {owned : BlockSet} {m : Mem
     ⟨.null, absent _ (by decide), Or.inl rfl, separate⟩,
     ⟨.null, absent _ (by decide), Or.inl rfl, separate⟩⟩
 
+private theorem streamAllocationUnowned {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} {k : StreamKind} (alive : StreamAlive tags owned v m (.ptr b 0) k)
+    (off : Int64) : DisjointFrom (.ptr b off) owned := by
+  rcases alive with impossible | h
+  · cases impossible
+  · exact h.2.2.2
+
 /-- Two result pointers may designate the same integer immediately after an active stream. -/
 theorem deflatePendingSharedResult {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
     {m : Mem} {b : BlockId}
@@ -38,10 +45,7 @@ theorem deflatePendingSharedResult {tags : TypeEnv} {owned : BlockSet} {v : Clie
     (alive : StreamAlive tags owned v m (.ptr b 0) .deflate)
     (cell : TypedCell tags m (.ptr b 112) (.int .u32)) :
     Zlib.Deflate.deflatePending_contract.pre tags owned v m [.ptr b 0, .ptr b 112, .ptr b 112] := by
-  have outside : DisjointFrom (.ptr b 112) owned := by
-    rcases alive with impossible | h
-    · cases impossible
-    · exact h.2.2.2
+  have outside := streamAllocationUnowned alive 112
   have sep : SeparatedSlices (Val.ptr b 112) 4 (.ptr b 0) 112 :=
     Or.inr (Or.inr (Or.inr (by decide)))
   have usz : sizeofTy tags (.int .u32) = 4 := by simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
@@ -61,10 +65,7 @@ theorem deflateGetDictionaryAdjacentLength {tags : TypeEnv} {owned : BlockSet} {
     let args : List Val := [.ptr b 0, .null, .ptr b 112]
     c.pre tags owned v m args ∧
       ∀ written, c.modSet tags owned v m args written → args[0]?.bind PtrBlock = some written := by
-  have outside : DisjointFrom (.ptr b 112) owned := by
-    rcases alive with impossible | h
-    · cases impossible
-    · exact h.2.2.2
+  have outside := streamAllocationUnowned alive 112
   have size : sizeofTy tags (.int .u32) = 4 := by simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
   constructor
   · refine ⟨alive, Or.inl rfl, Or.inr cell, outside, ?_⟩
@@ -72,6 +73,24 @@ theorem deflateGetDictionaryAdjacentLength {tags : TypeEnv} {owned : BlockSet} {
       (show SeparatedSlices (Val.ptr b 112) 4 (.ptr b 0) 112 from Or.inr (Or.inr (Or.inr (by decide))))
   · intro written touched
     simpa [Zlib.Deflate.deflateGetDictionary_contract, writes, PtrBlock] using touched
+
+/-- The dictionary bytes and their length can occupy separate fields in the stream allocation. -/
+theorem deflateGetDictionaryAdjacentBuffers {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .deflate)
+    (cell : TypedCell tags m (.ptr b 112) (.int .u32)) (buffer : Writable m (.ptr b 116) 32768) :
+    Zlib.Deflate.deflateGetDictionary_contract.pre tags owned v m [.ptr b 0, .ptr b 116, .ptr b 112] := by
+  have capacity (n : Nat) : Writable m (.ptr b 116) (min n 32768) := by
+    obtain ⟨bid, off, blk, eq, live, perm, bounds⟩ := buffer
+    cases eq
+    refine ⟨b, 116, blk, rfl, live, perm, ?_⟩
+    simp [Mem.inBounds] at bounds ⊢
+    omega
+  obtain ⟨_, _, lengthCell⟩ := (deflateGetDictionaryAdjacentLength layout alive cell).1
+  refine ⟨alive, Or.inr ⟨streamAllocationUnowned alive 116, ?_, capacity _⟩, lengthCell⟩
+  dsimp only [Bool.true_eq, ↓reduceIte]
+  rw [layout]
+  exact Or.inr (Or.inr (Or.inr (Or.inr (by decide))))
 
 /-! ## 1. Black-Box `initLibz` & Trivial Callback Helpers -/
 
