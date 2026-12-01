@@ -9,9 +9,12 @@ open C99
 
 /- The system header supplies the C spelling. The target ABI uses an unsigned 64-bit integer. -/
 c_typedef unsigned long uint64_t;
+c_typedef unsigned long size_t;
+c_typedef unsigned char uint8_t;
 
 c_header_begin versionABI "lib/includes/nghttp3/nghttp3.h"
 
+c_include "stddef.h"
 c_include "stdarg.h"
 c_include "stdint.h"
 
@@ -20,6 +23,13 @@ c_typedef struct nghttp3_info {
   int version_num;
   const char *version_str;
 } nghttp3_info;
+
+c_typedef struct nghttp3_vec {
+  uint8_t *base;
+  size_t len;
+} nghttp3_vec;
+
+c_proto uint64_t nghttp3_vec_len(const nghttp3_vec *vec, size_t cnt);
 
 c_typedef void (*nghttp3_debug_vprintf_callback)(const char *format, va_list args);
 

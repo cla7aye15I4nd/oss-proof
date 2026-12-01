@@ -60,4 +60,22 @@ def QuicError (code : Int32) (ret : UInt64) : Prop := ret = (errorResult code.to
 
 def FatalError (code ret : Int32) : Prop := ret = if code.toInt < -900 then 1 else 0
 
+/-- The length field at byte eight in a 16-byte LP64 iovec. -/
+def vecLenAt (m : Mem) (p : Val) (i : Nat) : Option (BitVec 64) := do
+  let .ptr b off := p | none
+  let .int .u64 v ← Sem.readVal [] m b (Int64.ofInt (off.toInt + (16 * i : Nat) + 8)) (.int .u64) | none
+  return v
+
+/-- An empty vector imposes no memory obligation. Only lengths need to be initialized. -/
+def ValidVec (m : Mem) (p : Val) (n : UInt64) : Prop :=
+  n.toNat = 0 ∨ ∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧
+    Mem.inBounds blk off (16 * n.toNat) ∧ Mem.isAligned blk off 8 ∧
+    ∀ i < n.toNat, (vecLenAt m p i).isSome
+
+def vecSum (m : Mem) (p : Val) : Nat → BitVec 64
+  | 0 => 0
+  | i + 1 => vecSum m p i + (vecLenAt m p i).getD 0
+
+def VecTotal (m : Mem) (p : Val) (n ret : UInt64) : Prop := ret.toBitVec = vecSum m p n.toNat
+
 end Nghttp3.Spec

@@ -1,5 +1,6 @@
 import Nghttp3.Proof.Errors
 import Nghttp3.Proof.PoolCast
+import Nghttp3.Proof.Vector
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof

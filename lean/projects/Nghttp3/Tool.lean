@@ -9,10 +9,11 @@ private def checkLayout (dir : System.FilePath) : IO UInt32 := do
   let unit : C99.Tool.AbiCheckUnit := {
     fileName := "layout.c"
     includes := ["#include <stddef.h>", "#include <nghttp3/nghttp3.h>"]
-    structs := [info]
+    structs := [info, ⟨"nghttp3_vec", "nghttp3_vec", "nghttp3_vec"⟩]
     useLeanTy := false }
   let unit := { unit with includes := unit.includes ++ [
     "_Static_assert(sizeof(uint64_t) == 8 && (uint64_t)-1 > 0, \"uint64_t width and signedness\");",
+    "_Static_assert(_Generic(&nghttp3_vec_len, uint64_t (*)(const nghttp3_vec *, size_t): 1, default: 0), \"nghttp3_vec_len ABI\");",
     "_Static_assert(_Generic(&nghttp3_version, const nghttp3_info *(*)(int): 1, default: 0), \"nghttp3_version ABI\");",
     "_Static_assert(_Generic(&nghttp3_set_debug_vprintf_callback, void (*)(nghttp3_debug_vprintf_callback): 1, default: 0), \"nghttp3_set_debug_vprintf_callback ABI\");",
     "_Static_assert(_Generic(&nghttp3_strerror, const char *(*)(int): 1, default: 0), \"nghttp3_strerror ABI\");",
@@ -39,7 +40,7 @@ def project : C99.Tool.Project where
     maxStatementLoc := 110
     targetModelFiles := [("C99/LP64.lean", 100)]
     codeFiles := ["lean/projects/Nghttp3.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_version.c.lean",
-      "lean/projects/Nghttp3/Code/lib/nghttp3_balloc.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_debug.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_err.c.lean",
+      "lean/projects/Nghttp3/Code/lib/nghttp3_vec.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_balloc.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_debug.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_err.c.lean",
       "lean/projects/Nghttp3/Code/lib/includes/nghttp3/nghttp3.h.lean"]
     forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU", "errTU", "nghttp3_strerror"] }
 

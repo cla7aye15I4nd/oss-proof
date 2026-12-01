@@ -12,12 +12,8 @@ private abbrev versionInit := versionTU_global_version.init?.get (by rfl)
 private abbrev fields : List (String × CTy) :=
   [("age", .int .i32), ("version_num", .int .i32), ("version_str", .ptr (.const_ (.int .i8)))]
 
-private theorem object_size : max 1 (sizeofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 16 := by
-  change max 1 (sizeofTy [("nghttp3_info", TagDef.structDef fields)] (.typedef "nghttp3_info" (.structTy "nghttp3_info"))) = 16
-  simp [sizeofTy, sizeofAux, sizeofStructFields, fields, List.lookup, alignUp, IntKind.bytes, IntKind.align, IntKind.bits]
-private theorem object_align : max 1 (alignofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 8 := by
-  change max 1 (alignofTy [("nghttp3_info", TagDef.structDef fields)] (.typedef "nghttp3_info" (.structTy "nghttp3_info"))) = 8
-  simp [alignofTy, alignofAux, alignofFields, fields, List.lookup, IntKind.align, IntKind.bytes, IntKind.bits]
+private theorem object_size : max 1 (sizeofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 16 := by decide
+private theorem object_align : max 1 (alignofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 8 := by decide
 
 /-- The initialized blocks for errno, the version object, and the literal are allocated in order. -/
 private abbrev errnoMem (e : UInt64) (he : e.toNat % 4 = 0) :=
