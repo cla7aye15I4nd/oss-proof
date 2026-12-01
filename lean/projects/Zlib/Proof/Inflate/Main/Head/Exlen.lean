@@ -562,4 +562,105 @@ theorem vc_exlen_case2 {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   · exact exlenElse_null h h0 k' hk
   · exact hG15 h0 k' hk
 
+/-- The real public header readiness survives the EXLEN store to its output field. -/
+theorem inflateHeaderReady_extraLen_range {ctx : IfCtx} {m' : Mem}
+    {hb : BlockId} {ho : Int64}
+    (hptr : ctx.head0 = .ptr hb ho)
+    (hmut : MemMutRange ctx.mIn m' hb (ho.toInt.toNat + 32) (ho.toInt.toNat + 36)) :
+    InflateHeaderReady ctx.prog.tags (fun b => b ∈ ctx.iw.ownedList) m' ctx.head0 := by
+  rcases ctx.hheadC with hnull | ⟨hready, _, _, _⟩
+  · rw [hnull] at hptr; cases hptr
+  have hbase : IfHeadOk0 ctx ctx.mIn :=
+    Or.inr ⟨hready, fun _ _ => Or.inl rfl⟩
+  have hafter := IfHeadOk0.step_elen hbase hptr hmut rfl rfl
+  rcases hafter with hnull | ⟨hready', _⟩
+  · rw [hnull] at hptr; cases hptr
+  · exact hready'
+
+/-- The EXLEN store also preserves the public header separation clauses. -/
+theorem headerDisjoint_extraLen_range {ctx : IfCtx} {m' : Mem}
+    {hb : BlockId} {ho : Int64} {q : Val}
+    (hptr : ctx.head0 = .ptr hb ho)
+    (hmut : MemMutRange ctx.mIn m' hb (ho.toInt.toNat + 32) (ho.toInt.toNat + 36))
+    (hd : HeaderDisjoint ctx.prog.tags ctx.mIn ctx.head0 q) :
+    HeaderDisjoint ctx.prog.tags m' ctx.head0 q := by
+  rcases ctx.hheadC with hnull | ⟨hready, _, _, _⟩
+  · rw [hnull] at hptr; cases hptr
+  obtain ⟨htc, _⟩ := hready
+  rw [hptr] at htc
+  obtain ⟨_, _, blk, hpe, hblk, _, hin, _⟩ := htc
+  cases hpe
+  have hsz80 : sizeofTy ctx.prog.tags (.structTy "gz_header_s") = 80 :=
+    (gzHeaderLayoutOK_of_init ctx.h).sizeEq
+  rw [hsz80] at hin
+  obtain ⟨h0, hsz⟩ := inBounds_iff.mp hin
+  have s8 : sizeofTy ctx.prog.tags (.ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) = 8 :=
+    sizeofTy_ptr _ _
+  have f_extra : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "extra" =
+      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" "extra" := by
+    rw [hptr]
+    apply gz_field_pres (ctx := ctx)
+      (fd := ⟨"extra", 24, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8))), 8, 8⟩)
+      (by zlib_schema_field_tac) hblk h0 hsz hmut
+    · dsimp only; rw [s8]; decide
+    · right; dsimp only; rw [s8]; omega
+  have f_name : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "name" =
+      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" "name" := by
+    rw [hptr]
+    apply gz_field_pres (ctx := ctx)
+      (fd := ⟨"name", 40, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8))), 8, 8⟩)
+      (by zlib_schema_field_tac) hblk h0 hsz hmut
+    · dsimp only; rw [s8]; decide
+    · left; dsimp only; omega
+  have f_comm : readField? ctx.prog.tags m' ctx.head0 "gz_header_s" "comment" =
+      readField? ctx.prog.tags ctx.mIn ctx.head0 "gz_header_s" "comment" := by
+    rw [hptr]
+    apply gz_field_pres (ctx := ctx)
+      (fd := ⟨"comment", 56, .ptr (.typedef "Bytef" (.typedef "Byte" (.int .u8))), 8, 8⟩)
+      (by zlib_schema_field_tac) hblk h0 hsz hmut
+    · dsimp only; rw [s8]; decide
+    · left; dsimp only; omega
+  obtain ⟨hhead, he, hn, hc⟩ := hd
+  exact ⟨hhead, (fun ep hrd => he ep (f_extra.symm.trans hrd)),
+    (fun np hrd => hn np (f_name.symm.trans hrd)),
+    (fun cp hrd => hc cp (f_comm.symm.trans hrd))⟩
+
+/-- A concrete `extra_len` integer store preserves the public `inflate` header clause,
+    regardless of the value stored. -/
+theorem inflate_public_header_extraLen_store {ctx : IfCtx} {m' : Mem}
+    {hb : BlockId} {ho : Int64} {v : BitVec 32}
+    (hptr : ctx.head0 = .ptr hb ho)
+    (hwr : Sem.writeVal ctx.mIn hb (Int64.ofInt (ho.toInt + 32))
+      (.typedef "uInt" (.int .u32)) (.int .u32 v) = some m') :
+    IfHeadContract ctx.prog.tags ctx.iw (.ptr ctx.sb ctx.soff) ctx.nextIn0 ctx.nextOut0
+      ctx.availIn0 ctx.availOut0 m' ctx.head0 := by
+  rcases ctx.hheadC with hnull | ⟨hready, hds, hdi, hdo⟩
+  · rw [hnull] at hptr; cases hptr
+  obtain ⟨htc, _⟩ := hready
+  rw [hptr] at htc
+  obtain ⟨_, _, blk, hpe, hblk, _, hin, _⟩ := htc
+  cases hpe
+  have hs : sizeofTy ctx.prog.tags (.structTy "gz_header_s") = 80 :=
+    (gzHeaderLayoutOK_of_init ctx.h).sizeEq
+  rw [hs] at hin
+  obtain ⟨h0, hsize⟩ := inBounds_iff.mp hin
+  have hlimit := blk.sizeLt
+  rw [ptrDiffLimit_val] at hlimit
+  have hoff : (Int64.ofInt (ho.toInt + 32)).toInt = ho.toInt + 32 :=
+    int64_ofInt_toInt (by omega) (by omega)
+  have hwr' : Sem.writeVal ctx.mIn hb (Int64.ofInt (ho.toInt + 32))
+      (.int .u32) (.int .u32 v) = some m' := by
+    exact hwr
+  have hmut0 := memMutRange_of_writeVal_int hblk hwr'
+  have hmut : MemMutRange ctx.mIn m' hb (ho.toInt.toNat + 32) (ho.toInt.toNat + 36) := by
+    simpa only [hoff, show IntKind.u32.bytes = 4 from rfl, show (ho.toInt + 32).toNat = ho.toInt.toNat + 32 from by omega] using hmut0
+  refine Or.inr ⟨inflateHeaderReady_extraLen_range hptr hmut,
+    headerDisjoint_extraLen_range hptr hmut hds, ?_, ?_⟩
+  · rcases hdi with hz | hd
+    · exact Or.inl hz
+    · exact Or.inr (headerDisjoint_extraLen_range hptr hmut hd)
+  · rcases hdo with hz | hd
+    · exact Or.inl hz
+    · exact Or.inr (headerDisjoint_extraLen_range hptr hmut hd)
+
 end Zlib.Proof.InflateMain
