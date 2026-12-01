@@ -26,3 +26,4 @@ import SepLogic.Global
 import SepLogic.ArrOff
 import SepLogic.Perm
 import SepLogic.Run
+import SepLogic.Adequacy
