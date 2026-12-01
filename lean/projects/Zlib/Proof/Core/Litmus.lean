@@ -31,6 +31,27 @@ theorem deflateHeaderWithoutPayload {tags : TypeEnv} {owned : BlockSet} {m : Mem
     ⟨.null, absent _ (by decide), Or.inl rfl, separate⟩,
     ⟨.null, absent _ (by decide), Or.inl rfl, separate⟩⟩
 
+/-- Two result pointers may designate the same integer immediately after an active stream. -/
+theorem deflatePendingSharedResult {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId}
+    (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .deflate)
+    (cell : TypedCell tags m (.ptr b 112) (.int .u32)) :
+    Zlib.Deflate.deflatePending_contract.pre tags owned v m [.ptr b 0, .ptr b 112, .ptr b 112] := by
+  have outside : DisjointFrom (.ptr b 112) owned := by
+    rcases alive with impossible | h
+    · cases impossible
+    · exact h.2.2.2
+  have sep : SeparatedSlices (Val.ptr b 112) 4 (.ptr b 0) 112 :=
+    Or.inr (Or.inr (Or.inr (by decide)))
+  have usz : sizeofTy tags (.int .u32) = 4 := by simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  have isz : sizeofTy tags (.int .i32) = 4 := by simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  have signedCell : TypedCell tags m (.ptr b 112) (.int .i32) := by
+    simpa [C99.Spec.TypedCell, usz, isz, alignofTy, alignofAux, IntKind.align, IntKind.bytes, IntKind.bits] using cell
+  refine ⟨alive, ⟨Or.inr cell, outside, ?_⟩, Or.inr signedCell, outside, ?_⟩
+  · simpa only [usz, layout] using sep
+  · simpa only [isz, layout] using sep
+
 /-! ## 1. Black-Box `initLibz` & Trivial Callback Helpers -/
 
 private theorem lookup_append_some {α β : Type} [BEq α] {l1 l2 : List (α × β)} {k : α} {v : β}
