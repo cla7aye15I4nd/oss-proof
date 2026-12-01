@@ -62,5 +62,5 @@ files = ["src/lookup_string_in_fixed_set.c"]
 
 [upstream.zlib]
 url = "https://github.com/madler/zlib.git"
-commit = "617e19a81f38c15ff04de9f86882f42ad8a8ffd1"
+commit = "a28e8d5acad59823917e4e556a87584a803ac15e"
 patch = "patches/zlib.patch"
