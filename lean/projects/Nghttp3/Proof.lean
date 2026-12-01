@@ -3,6 +3,7 @@ import Nghttp3.Proof.PoolCast
 import Nghttp3.Proof.Vector
 import Nghttp3.Proof.Mem
 import Nghttp3.Proof.Buf
+import Nghttp3.Proof.Range
 import VCGen.AutoCore
 
 namespace Nghttp3.Proof
