@@ -505,6 +505,49 @@ run_zlib_clients() {
       cmp contrib/blast/test/test.txt blast.out
       $cc_cmd $flags clients/contrib/puff/puff.c clients/contrib/puff/pufftest.c -o puff-test
       ./puff-test < contrib/puff/zeros.raw
+      # Positive CLI paths for the translated Unix examples, using pinned input files.
+      $cc_cmd $flags -I. clients/test/minigzip.c libz.a -o minigzip
+      for client in gun gzjoin gzappend gznorm fitblk; do
+        $cc_cmd $flags -I. "clients/examples/$client.c" libz.a -o "$client"
+      done
+      $cc_cmd $flags clients/examples/enough.c -o enough
+
+      ./minigzip -c < examples/README.examples > minigzip.gz
+      ./minigzip -d -c < minigzip.gz > minigzip.out
+      cmp examples/README.examples minigzip.out
+
+      cp minigzip.gz gun-input.gz
+      ./gun gun-input.gz
+      test ! -e gun-input.gz
+      cmp examples/README.examples gun-input
+
+      ./gzjoin minigzip.gz minigzip.gz > joined.gz
+      ./minigzip -d -c < joined.gz > joined.out
+      cat examples/README.examples examples/README.examples > joined.expected
+      cmp joined.expected joined.out
+
+      # This pinned input ends mid-byte, so gzappend reaches deflatePrime.
+      cp minigzip.gz append.gz
+      ./gzappend append.gz contrib/blast/test/test.txt
+      ./minigzip -d -c < append.gz > append.out
+      cat examples/README.examples contrib/blast/test/test.txt > append.expected
+      cmp append.expected append.out
+
+      cat minigzip.gz minigzip.gz > multi-member.gz
+      ./gznorm < multi-member.gz > normalized.gz
+      ./minigzip -d -c < normalized.gz > normalized.out
+      cmp joined.expected normalized.out
+
+      ./fitblk 256 < examples/README.examples > fitblk.z
+      ./zpipe -d < fitblk.z > fitblk.out
+      fitblk_len=$(wc -c < fitblk.out | tr -d ' ')
+      test "$fitblk_len" -gt 0
+      test "$(wc -c < fitblk.z | tr -d ' ')" -le 256
+      head -c "$fitblk_len" examples/README.examples > fitblk.prefix
+      cmp fitblk.prefix fitblk.out
+
+      ./enough 8 4 4 > enough.out
+      test -s enough.out
     )
     cp "$work"/clients/contrib/minizip/*.c "$work/contrib/minizip/"
   fi
