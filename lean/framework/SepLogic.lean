@@ -28,3 +28,6 @@ import SepLogic.Perm
 import SepLogic.Run
 import SepLogic.AutoSmall
 import SepLogic.Adequacy
+import SepLogic.AutoStruct
+import SepLogic.AutoWrap
+import SepLogic.AutoLoop
