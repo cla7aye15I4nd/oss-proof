@@ -49,6 +49,7 @@ binary-equal: $(addprefix binary-,$(P))
 binary-Zlib: binary_mode = $(MODE)
 binary-Libpsl: binary_mode = $(MODE)
 binary-Brotli: binary_mode = $(filter pinned,$(MODE))
+binary-Nghttp2: binary_mode = $(filter pinned,$(MODE))
 binary-Nghttp3: binary_mode = $(filter pinned,$(MODE))
 binary-Zstd: binary_mode = $(filter pinned,$(MODE))
 binary-%:

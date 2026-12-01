@@ -37,6 +37,10 @@ name = "Brotli"
 srcDir = "projects"
 
 [[lean_lib]]
+name = "Nghttp2"
+srcDir = "projects"
+
+[[lean_lib]]
 name = "Nghttp3"
 srcDir = "projects"
 
@@ -67,6 +71,11 @@ srcDir = "projects"
 [[lean_exe]]
 name = "brotli"
 root = "Brotli.Tool"
+srcDir = "projects"
+
+[[lean_exe]]
+name = "nghttp2"
+root = "Nghttp2.Tool"
 srcDir = "projects"
 
 [[lean_exe]]
@@ -154,7 +163,7 @@ files = []
 [upstream.nghttp2]
 url = "https://github.com/nghttp2/nghttp2.git"
 commit = "6a109f85ea04c5e1464307ac3be207b4372669f4"
-files = []
+files = ["lib/nghttp2_version.c"]
 
 [upstream.ngtcp2]
 url = "https://github.com/ngtcp2/ngtcp2.git"

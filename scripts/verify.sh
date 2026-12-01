@@ -234,6 +234,57 @@ run_libunistring_binary() {
 
 # Compare the covered objects in the upstream static-library build. Both compilations use
 # the same generated headers, CMake target, compiler flags, and source and output paths.
+run_binary_nghttp2() {
+  cc_cmd=${CC:-$(default_clang)}
+  case "${1:-}" in
+    ""|--pinned) ;;
+    *) echo "Unsupported nghttp2 fidelity mode: $1" >&2; exit 2 ;;
+  esac
+  target_flags=
+  if [ "${1:-}" = "--pinned" ]; then
+    target_flags="--target=$(pin clang-target)"
+    version=$($cc_cmd --version | head -n 1)
+    [ "$(uname -s)" = Linux ] && [ "$version" = "$(pin clang-version)" ] || {
+      echo "Expected $(pin clang-version) on Linux, found $version on $(uname -s)" >&2
+      exit 1
+    }
+  fi
+  tree=$(fetch_upstream nghttp2)
+  work=$(mktemp -d "$BUILD/nghttp2-XXXXXX")
+  mkdir -p "$work/src" "$work/reference"
+  (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
+  run_lean_exe nghttp2 emit "$work/lean"
+  run_lean_exe nghttp2 emit-abi-check "$work/abi"
+  CC="$cc_cmd" cmake -S "$work/src" -B "$work/cmake" -G 'Unix Makefiles' \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" -DENABLE_LIB_ONLY=ON \
+    -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_TESTING=OFF
+  $cc_cmd $target_flags -std=c11 -DNGHTTP2_STATICLIB -I"$work/src/lib/includes" \
+    -I"$work/cmake/lib/includes" -fsyntax-only "$work/abi/layout.c"
+
+  files=$(toml_list upstream.nghttp2 files)
+  [ -n "$files" ] || { echo "No nghttp2 translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target nghttp2_static
+  count=0
+  while IFS= read -r file; do
+    obj="lib/CMakeFiles/nghttp2_static.dir/${file#lib/}.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/cmake/$obj" "$work/reference/$file.o"
+    cp "$work/lean/$file" "$work/src/$file"
+    count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target nghttp2_static
+  while IFS= read -r file; do
+    cmp "$work/reference/$file.o" "$work/cmake/lib/CMakeFiles/nghttp2_static.dir/${file#lib/}.o"
+  done <<EOF
+$files
+EOF
+  echo "[nghttp2] $count/$count covered static-library objects byte-identical"
+}
+
+# Compare the covered objects in the upstream static-library build. Both compilations use
+# the same generated headers, CMake target, compiler flags, and source and output paths.
 run_binary_nghttp3() {
   cc_cmd=${CC:-$(default_clang)}
   case "${1:-}" in
@@ -399,6 +450,7 @@ run_binary() {
     case "${2:-}" in
       brotli|zstd) shift; run_compression_binary "$@"; return ;;
       libunistring) run_libunistring_binary; return ;;
+      nghttp2) shift 2; run_binary_nghttp2 "$@"; return ;;
       nghttp3) shift 2; run_binary_nghttp3 "$@"; return ;;
     esac
   fi
