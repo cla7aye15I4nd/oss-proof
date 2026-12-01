@@ -27,6 +27,10 @@ import Libpsl.Proof.Psl.MetadataApi
 import Libpsl.Proof.Psl.ApiView
 import Libpsl.Proof.Psl.BuiltinApi
 import Libpsl.Proof.Psl.VersionApi
+import Libpsl.Proof.Psl.SepBridge
+import Libpsl.Proof.Psl.SepErrno
+import Libpsl.Proof.Psl.PrivateScalars
+import Libpsl.Proof.Psl.OutdatedApi
 import Libpsl.Proof.Queries.PublicNull
 import Libpsl.Proof.Queries.VectorGet
 import Libpsl.Proof.StepperBody
