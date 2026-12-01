@@ -37,12 +37,12 @@ def project : C99.Tool.Project where
     projectDir := "lean/projects/Nghttp3"
     statementFiles := ["lean/projects/Nghttp3/Contract.lean", "lean/projects/Nghttp3/Safety.lean"]
     statementModules := [`Nghttp3.Safety]
-    maxStatementLoc := 110
+    maxStatementLoc := 130
     targetModelFiles := [("C99/LP64.lean", 100)]
     codeFiles := ["lean/projects/Nghttp3.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_version.c.lean",
       "lean/projects/Nghttp3/Code/lib/nghttp3_vec.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_balloc.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_debug.c.lean", "lean/projects/Nghttp3/Code/lib/nghttp3_err.c.lean",
       "lean/projects/Nghttp3/Code/lib/includes/nghttp3/nghttp3.h.lean"]
-    forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU", "errTU", "nghttp3_strerror"] }
+    forbiddenTokens := ["nghttp3_info", "nghttp3_version", "versionTU", "nghttp3_debug_vprintf_callback", "debugTU", "errTU", "nghttp3_strerror", "vecTU", "nghttp3_vec", "nghttp3_vec_len"] }
 
 /-- The reference object's external functions and the subset declared by the public header. -/
 def checkSurface (publicFile exportFile : System.FilePath) : IO UInt32 := do

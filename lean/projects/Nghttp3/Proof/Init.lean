@@ -3,7 +3,7 @@ import VCGen.Call
 
 namespace Nghttp3.Proof
 
-open Nghttp3.Err Nghttp3.Debug C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
+open Nghttp3.Err Nghttp3.Debug Nghttp3.Vec C99 Machine C99.Sem C99.Spec Nghttp3.Spec Nghttp3.Version
 
 abbrev versionTy := CTy.typedef "nghttp3_info" (.structTy "nghttp3_info")
 private abbrev baseProg := progOfTUs Nghttp3.allFiles
@@ -11,9 +11,23 @@ private abbrev baseProg := progOfTUs Nghttp3.allFiles
 private abbrev versionInit := versionTU_global_version.init?.get (by rfl)
 private abbrev fields : List (String × CTy) :=
   [("age", .int .i32), ("version_num", .int .i32), ("version_str", .ptr (.const_ (.int .i8)))]
+private abbrev vecFields : List (String × CTy) :=
+  [("base", .ptr (.typedef "uint8_t" (.int .u8))), ("len", .typedef "size_t" (.int .u64))]
 
-private theorem object_size : max 1 (sizeofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 16 := by decide
-private theorem object_align : max 1 (alignofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 8 := by decide
+private theorem object_size : max 1 (sizeofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 16 := by
+  simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
+    resolveDeclTy, versionTU_global_version,
+    show baseProg.tags.length = 2 from rfl,
+    show baseProg.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl,
+    alignUp, IntKind.bytes, IntKind.align, IntKind.bits]
+  rfl
+
+private theorem object_align : max 1 (alignofTy baseProg.tags (resolveDeclTy versionTU_global_version.ty versionTU_global_version.init?)) = 8 := by
+  simp only [alignofTy, alignofAux, alignofFields, resolveDeclTy, versionTU_global_version,
+    show baseProg.tags.length = 2 from rfl,
+    show baseProg.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl,
+    IntKind.align, IntKind.bytes, IntKind.bits]
+  rfl
 
 /-- The initialized blocks for errno, the version object, and the literal are allocated in order. -/
 private abbrev errnoMem (e : UInt64) (he : e.toNat % 4 = 0) :=
@@ -36,7 +50,8 @@ private abbrev versionEnv : Env := [("version", 1, versionTy), ("errno", 0, .int
 private abbrev linked : Prog := { baseProg with
   globalEnv := versionEnv
   fnStatics := fun k => ([
-    ("nghttp3_err_is_fatal", ([] : Env)), ("nghttp3_err_infer_quic_app_error_code", []),
+    ("nghttp3_vec_len_uvarint", ([] : Env)), ("nghttp3_vec_len", []),
+    ("nghttp3_err_is_fatal", []), ("nghttp3_err_infer_quic_app_error_code", []),
     ("nghttp3_strerror", []), ("nghttp3_set_debug_vprintf_callback", []), ("nghttp3_version", [])
   ].lookup k).getD [] }
 
@@ -125,7 +140,8 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
       change (initProg.initStatics sb str baseProg versionEnv 0 1 _ []
         [versionTU_fn_nghttp3_version, debugTU_fn_nghttp3_set_debug_vprintf_callback,
          errTU_fn_nghttp3_strerror, errTU_fn_nghttp3_err_infer_quic_app_error_code,
-         errTU_fn_nghttp3_err_is_fatal] >>= _) = _
+         errTU_fn_nghttp3_err_is_fatal, vecTU_fn_nghttp3_vec_len,
+         vecTU_fn_nghttp3_vec_len_uvarint] >>= _) = _
       have hd : collectFnStatics debugTU_fn_nghttp3_set_debug_vprintf_callback.body = [] := by
         simp [debugTU_fn_nghttp3_set_debug_vprintf_callback, collectFnStatics]
       have hs0 : collectFnStatics errTU_fn_nghttp3_strerror.body = [] := by
@@ -134,7 +150,11 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         simp [errTU_fn_nghttp3_err_infer_quic_app_error_code, collectFnStatics]
       have hs2 : collectFnStatics errTU_fn_nghttp3_err_is_fatal.body = [] := by
         simp [errTU_fn_nghttp3_err_is_fatal, collectFnStatics]
-      simp only [initProg.initStatics, hstat, hd, hs0, hs1, hs2, List.foldlM_nil, bind, Option.bind, pure, Pure.pure]
+      have hv0 : collectFnStatics vecTU_fn_nghttp3_vec_len.body = [] := by
+        simp [vecTU_fn_nghttp3_vec_len, collectFnStatics]
+      have hv1 : collectFnStatics vecTU_fn_nghttp3_vec_len_uvarint.body = [] := by
+        simp [vecTU_fn_nghttp3_vec_len_uvarint, collectFnStatics]
+      simp only [initProg.initStatics, hstat, hd, hs0, hs1, hs2, hv0, hv1, List.foldlM_nil, bind, Option.bind, pure, Pure.pure]
       rfl
     · rfl
   · rfl
@@ -226,5 +246,33 @@ theorem error_link {gb sb str eb prog env m0 os0}
   split at hi <;> try contradiction
   cases hi
   exact ⟨rfl, rfl⟩
+
+theorem vec_link {gb sb str eb prog env m0 os0}
+    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    prog.fns "nghttp3_vec_len" = some vecTU_fn_nghttp3_vec_len ∧
+    prog.fnProtos "nghttp3_vec_len" = some
+      (vecTU_fn_nghttp3_vec_len.retTy, vecTU_fn_nghttp3_vec_len.params.map (·.ty), false) ∧
+    sizeofTy prog.tags (.const_ (CTy.typedef "nghttp3_vec" (.structTy "nghttp3_vec"))) = 16 ∧
+    fieldLayout? prog.tags (.const_ (CTy.typedef "nghttp3_vec" (.structTy "nghttp3_vec"))) "len" =
+      some (8, CTy.typedef "size_t" (.int .u64)) := by
+  rw [init_eq] at hi
+  split at hi <;> try contradiction
+  split at hi <;> try contradiction
+  cases hi
+  refine ⟨rfl, rfl, ?_, ?_⟩
+  · simp only [sizeofTy, sizeofAux, sizeofStructFields, alignofAux,
+      show linked.tags.length = 2 from rfl,
+      show linked.tags.lookup "nghttp3_vec" = some (.structDef vecFields) from rfl,
+      alignUp, IntKind.bytes, IntKind.align, IntKind.bits]
+    rfl
+  · let ptrAlign := max 1 (alignofTy linked.tags (.ptr (.typedef "uint8_t" (.int .u8))))
+    let ptrSize := sizeofTy linked.tags (.ptr (.typedef "uint8_t" (.int .u8)))
+    let sizeAlign := max 1 (alignofTy linked.tags (.typedef "size_t" (.int .u64)))
+    let baseOff := alignUp 0 ptrAlign
+    let lenOff := alignUp (baseOff + ptrSize) sizeAlign
+    change some (lenOff, CTy.typedef "size_t" (.int .u64)) = _
+    dsimp only [lenOff, baseOff, ptrSize, ptrAlign, sizeAlign]
+    simp only [alignofTy, alignofAux, sizeofTy, sizeofAux, IntKind.align, IntKind.bytes, IntKind.bits]
+    rfl
 
 end Nghttp3.Proof

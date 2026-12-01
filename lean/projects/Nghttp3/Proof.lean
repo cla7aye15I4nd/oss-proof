@@ -52,9 +52,14 @@ theorem safety : Goal.safety := by
   refine ⟨init_exists, ?_⟩
   intro gb sb str eb prog env m0 os0 hi c hc m kept os args hlen hty hpre
   have groups : c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ∨
-      c ∈ Nghttp3.Err.errTUContracts := List.mem_append.mp hc
-  rcases groups with hc | hc
-  case inr =>
+      c ∈ Nghttp3.Err.errTUContracts ∨ c ∈ Nghttp3.Vec.vecTUContracts := by
+    change c ∈ [nghttp3_version_contract, nghttp3_set_debug_vprintf_callback_contract] ++
+      (Nghttp3.Err.errTUContracts ++ Nghttp3.Vec.vecTUContracts) at hc
+    rcases List.mem_append.mp hc with h | h
+    · exact Or.inl h
+    · exact Or.inr (List.mem_append.mp h)
+  rcases groups with hc | hc | hc
+  case inr.inl =>
     obtain ⟨params, distinct⟩ := error_params c hc
     obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (by simpa [params] using hlen)
     obtain ⟨x, rfl⟩ := hty (.int .i32) arg (by rw [params]; exact List.Mem.head (as := []))
@@ -66,6 +71,44 @@ theorem safety : Goal.safety := by
     intro b blk hb hne hk
     have prior := kept b blk hb hne hk
     exact (preserved.1 b (by simp [prior]) (by intro h; exact h)).trans prior
+  case inr.inr =>
+    change c ∈ [Nghttp3.Vec.nghttp3_vec_len_contract] at hc
+    rw [List.mem_singleton] at hc
+    subst c
+    rcases args with _ | ⟨p, _ | ⟨nArg, _ | _⟩⟩ <;> try cases hlen
+    have hp_ty : ValHasCTy (.ptr (.const_ (CTy.typedef "nghttp3_vec" (.structTy "nghttp3_vec")))) p :=
+      hty _ _ (List.Mem.head _)
+    obtain ⟨n, rfl⟩ := hty (CTy.typedef "size_t" (.int .u64)) nArg (List.Mem.tail _ (List.Mem.head _))
+    obtain ⟨hf, hp, hsz, hlay⟩ := vec_link hi
+    let fn := Nghttp3.Vec.vecTU_fn_nghttp3_vec_len
+    have hcall : ∃ s, callState prog env m os "nghttp3_vec_len" [p, .int .u64 n] = some s := by
+      unfold callState
+      rw [hp]
+      exact ⟨_, rfl⟩
+    obtain ⟨s, hcall⟩ := hcall
+    refine ⟨s, hcall, ?_⟩
+    have wp := WPTerm.callState_of_vcFn (fn := fn) hf hp rfl (erase_annotateCStmt _ _)
+      (fun param h => by
+        change param ∈ [⟨"vec", _⟩, ⟨"n", _⟩] at h
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+        rcases h with rfl | rfl <;> rfl)
+      (Or.inr ⟨rfl, fun _ _ _ rv _ _ h => ⟨_, h.1⟩⟩)
+      (fun _ _ _ _ _ _ _ _ heq h => ⟨h.1, fun b => (heq b).trans (h.2 b)⟩)
+      (Vector.body prog p n m os hpre hsz hlay) rfl
+      (fun pv h => by
+        change pv ∈ [(⟨"vec", _⟩, p), (⟨"n", _⟩, .int .u64 n)] at h
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+        rcases h with rfl | rfl
+        · exact valScalarTyped_of_valHasCTy rfl hp_ty
+        · exact ⟨n, rfl⟩)
+      ⟨rfl, rfl, rfl⟩ hcall
+    refine ⟨wp.safe, wp.terminatesSafely, ?_⟩
+    intro rv m' os' hr
+    obtain ⟨rfl, unchanged⟩ := wp.post hr
+    have distinct : Nghttp3.Vec.nghttp3_vec_len_contract.fnName ≠ "nghttp3_version" := by decide
+    refine ⟨fun h => (distinct h).elim, ⟨_, rfl⟩, rfl,
+      FramePreserved.of_unchanged (fun b _ => unchanged b),
+      fun b blk hb hne hk => (unchanged b).trans (kept b blk hb hne hk)⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
   rcases hc with rfl | rfl
   · obtain ⟨arg, rfl⟩ := List.length_eq_one_iff.mp (show args.length = 1 from hlen)

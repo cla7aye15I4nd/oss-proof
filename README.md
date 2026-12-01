@@ -8,7 +8,7 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | --- | --- |
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
 | [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** One file (`lookup_string_in_fixed_set.c`) translated, byte-identical, statement written |
-| [nghttp3](lean/projects/Nghttp3.lean) | Vector translation in progress. The [expanded statement](lean/projects/Nghttp3/Safety.lean) has an unfinished proof. The verified baseline covers 5 of 92 public functions across three files (the version query, release debug-callback setter and three error functions). The scalar translation reproduces all 32 objects and the complete static archive of upstream `27268d13` (1.19.90). [Proof scope and full-library plan](docs/NGHTTP3.md). |
+| [nghttp3](lean/projects/Nghttp3.lean) | Proved for 6 of 92 public functions across four files (the version query, release debug-callback setter, three error functions and `nghttp3_vec_len`). The scalar translation reproduces all 32 objects and the complete static archive of upstream `27268d13` (1.19.90). [Proof scope and full-library plan](docs/NGHTTP3.md). |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions |
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
