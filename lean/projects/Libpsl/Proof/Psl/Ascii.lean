@@ -206,7 +206,7 @@ theorem FSpan.roByteBuf {m : Mem} {atoms : List HProp} {F : PMem}
   intro i hlo hhi
   exact hread i hlo hhi
 
-private theorem FSpan.readU8 {tags : TypeEnv} {m : Mem} {atoms : List HProp} {F : PMem}
+theorem FSpan.readU8 {tags : TypeEnv} {m : Mem} {atoms : List HProp} {F : PMem}
     {b : BlockId} {lo hi q : Nat} (hspan : FSpan F b lo hi)
     (hS : St m atoms F) (hlo : lo ≤ q) (hhi : q < hi) :
     ∃ u : UInt8,
@@ -332,6 +332,90 @@ theorem isspace_ascii_vcFn (prog : Prog) :
     vc_unfold
     vc_unfold
     all_goals simp <;> try omega
+
+set_option maxHeartbeats 1500000 in
+/-- The source loop reads through the terminating NUL and increments only while a byte remains. -/
+theorem str_is_ascii_body {p : Prog} {ext : ExtHandler} {G : PMem} {n : Nat} :
+    BodyValid p strictPointerConfig ext G n "str_is_ascii" pslTU_fn_str_is_ascii strIsAsciiSpec := by
+  c_intro
+  obtain ⟨b, o, length⟩ := g
+  obtain ⟨rfl, hl⟩ := hpre
+  have buf : FStr F b o length := hro
+  refine body_enter (prog := p) (cfg := strictPointerConfig) (ext := ext) (n := n)
+    (f := "str_is_ascii") (fn := pslTU_fn_str_is_ascii) (S := strIsAsciiSpec)
+    (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, trivial⟩ hco hH hl ?_
+  intro m1 hS
+  simp only [pslTU_fn_str_is_ascii] at hS ⊢
+  simp [paramSlotsC] at hS
+  simp [paramEnv]
+  c_logic_step
+  c_logic_step
+  c_safe_loop (fun a : WalkV o length => [slot _ _ _ _ (some (.ptr b (Int64.ofInt a.q)))]) ⟨o, by omega, by omega⟩
+  obtain ⟨q, low, high⟩ := a
+  dsimp only at hS
+  rename_i loopMem loopOS
+  c_safe_run
+  obtain ⟨u, hread, hzero⟩ := buf.readI8 (tags := p.tags) hS low high
+  apply readFramePtr (el := .const_ (.int .i8)) rfl rfl rfl ((readVal_unqual _ _ _ _ (.const_ (.int .i8))).symm.trans hread)
+  apply SafeN.log_and_int
+  · intro hnz
+    have hqpos : 0 ≤ q := Int.le_trans buf.1 low
+    obtain ⟨y, hy⟩ := buf.span.readU8 (tags := p.tags) (q := q.toNat) hS (by omega) (by omega)
+    rw [Int.toNat_of_nonneg hqpos] at hy
+    c_safe_run
+    apply readFramePtr rfl rfl rfl hy
+    c_safe_run
+    · have hne : u.toBitVec ≠ 0 := fun heq => hnz (by rw [heq]; rfl)
+      have hnext : q + 1 ≤ o + length := by
+        have hh := mt hzero.mpr hne
+        omega
+      obtain ⟨blk, hblk, hsize⟩ := buf.block
+      have hlim := blk.sizeLt
+      rw [ptrDiffLimit_val] at hlim
+      have horig := buf.1
+      have hqbound : q + 1 ≤ (blk.size : Int) := by omega
+      have hq63 : q < 2 ^ 63 := by omega
+      have hoff := int64_ofInt_toInt (x := q) (by omega) hq63
+      have hadd : evalPtrAdd strictPointerConfig p.tags loopMem (.ptr b (Int64.ofInt q))
+          (.const_ (.int .i8)) 1 = some (.ptr b (Int64.ofInt (q + 1))) := by
+        have hwidth : sizeofTy p.tags (.const_ (.int .i8)) = 1 := by
+          rw [← sizeofTy_unqual]
+          exact sizeofTy_int p.tags .i8
+        simp [evalPtrAdd, hS.frame_block hblk, hoff, hwidth,
+          show 0 ≤ q + 1 by omega, hqbound, Option.bind]
+      apply SafeN.inc_dec (hS := hS) (i := 0) (nv := .ptr b (Int64.ofInt (q + 1)))
+      · rfl
+      · rfl
+      · rfl
+      · rfl
+      · rfl
+      · change (evalPtrAdd strictPointerConfig p.tags _ _ _ 1).map _ = _
+        rw [hadd]
+        rfl
+      · trivial
+      · exact .inr ⟨rfl, rfl⟩
+      · clear hS
+        intro m2 hS
+        apply SafeN.discard
+        apply SafeN.of_det rfl
+        c_safe_continue ⟨q + 1, by omega, hnext⟩
+    · c_safe_run
+      apply readFramePtr (el := .const_ (.int .i8)) rfl rfl rfl
+        ((readVal_unqual _ _ _ _ (.const_ (.int .i8))).symm.trans hread)
+      c_safe_run
+      c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
+  · intro hz
+    c_safe_run
+    apply readFramePtr (el := .const_ (.int .i8)) rfl rfl rfl
+      ((readVal_unqual _ _ _ _ (.const_ (.int .i8))).symm.trans hread)
+    c_safe_run
+    c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
+
+
+theorem str_is_ascii_fnValid {prog : Prog} {ext : ExtHandler} {G : PMem} {n : Nat}
+    (found : prog.fns "str_is_ascii" = some pslTU_fn_str_is_ascii) :
+    FnValid prog strictPointerConfig ext G n "str_is_ascii" strIsAsciiSpec :=
+  FnValid.ofBody found ⟨rfl, rfl, rfl⟩ (fun i => str_is_ascii_body (n := i)) n
 
 /-- Hexadecimal decoding yields a digit or -1. A NUL ends the caller’s scan. -/
 def hexvalSpec : FnSpec where

@@ -53,14 +53,27 @@ theorem vectorSlot_free_preserved {tags : TypeEnv} {m m' : Mem} {freed b : Block
   unfold Libpsl.Contract.vectorSlot?
   exact readVal_free_preserved hfree hne
 
+theorem field_blocks_eq {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}
+    {ty : CTy} {name : String} (block : m'.blocks b = m.blocks b) :
+    Libpsl.Contract.field? tags m' (.ptr b off) ty name =
+    Libpsl.Contract.field? tags m (.ptr b off) ty name := by
+  unfold Libpsl.Contract.field?
+  simp [readVal_blocks_eq block]
+
+theorem natField_blocks_eq {tags : TypeEnv} {m m' : Mem} {b : BlockId} {off : Int64}
+    {ty : CTy} {name : String} (block : m'.blocks b = m.blocks b) :
+    Libpsl.Contract.natField? tags m' (.ptr b off) ty name =
+    Libpsl.Contract.natField? tags m (.ptr b off) ty name := by
+  unfold Libpsl.Contract.natField?
+  rw [field_blocks_eq block]
+
 /-- A field read from an unrelated object survives releasing another block. -/
 theorem field_free_preserved {tags : TypeEnv} {m m' : Mem} {freed b : BlockId}
     {off : Int64} {ty : CTy} {name : String}
     (hfree : m.free freed = some m') (hne : b ≠ freed) :
     Libpsl.Contract.field? tags m' (.ptr b off) ty name =
       Libpsl.Contract.field? tags m (.ptr b off) ty name := by
-  unfold Libpsl.Contract.field?
-  simp [readVal_free_preserved hfree hne]
+  exact field_blocks_eq (blocks_eq_of_free_ne hfree hne)
 
 /-- An unsigned integer field read is also stable across a disjoint free. -/
 theorem natField_free_preserved {tags : TypeEnv} {m m' : Mem} {freed b : BlockId}
@@ -68,11 +81,10 @@ theorem natField_free_preserved {tags : TypeEnv} {m m' : Mem} {freed b : BlockId
     (hfree : m.free freed = some m') (hne : b ≠ freed) :
     Libpsl.Contract.natField? tags m' (.ptr b off) ty name =
       Libpsl.Contract.natField? tags m (.ptr b off) ty name := by
-  unfold Libpsl.Contract.natField?
-  simp [field_free_preserved hfree hne]
+  exact natField_blocks_eq (blocks_eq_of_free_ne hfree hne)
 
 /-- The live fields used by `suffix_compare` and the flag merge, tied to a real heap
-allocation. The key bytes may live in the inline label buffer or in a separate block. -/
+allocation. The loader sets the label pointer to the start of its inline buffer. -/
 structure MergeEntry where
   object : BlockId
   length : Nat
@@ -89,28 +101,32 @@ def MergeEntry.Live (tags : TypeEnv) (m : Mem) (r : MergeEntry) : Prop :=
   Libpsl.Contract.field? tags m (.ptr r.object 0) Libpsl.Contract.entryTy "flags" = some (.int .u8 r.flags) ∧
   Readable m r.label (r.length + 1)
 
-/-- A live rule remains live when another rule allocation is freed. -/
-theorem MergeEntry.live_free_preserved {tags : TypeEnv} {m m' : Mem} {freed : BlockId}
-    {r : MergeEntry} (hlive : r.Live tags m) (hfree : m.free freed = some m')
-    (hne : r.object ≠ freed) : r.Live tags m' := by
+/-- All reads of a loaded entry, including its inline label, depend on its allocation. -/
+theorem MergeEntry.live_of_blocks_eq {tags : TypeEnv} {m m' : Mem}
+    {r : MergeEntry} (hlive : r.Live tags m) (block : m'.blocks r.object = m.blocks r.object) : r.Live tags m' := by
   rcases hlive with ⟨hobj, hlabel, hlabelField, hlength, hnlabels, hflags, hread⟩
   unfold MergeEntry.Live
-  refine ⟨?_, hlabel, field_free_preserved hfree hne ▸ hlabelField,
-    natField_free_preserved hfree hne ▸ hlength,
-    natField_free_preserved hfree hne ▸ hnlabels,
-    field_free_preserved hfree hne ▸ hflags, ?_⟩
+  refine ⟨?_, hlabel, field_blocks_eq block ▸ hlabelField,
+    natField_blocks_eq block ▸ hlength,
+    natField_blocks_eq block ▸ hnlabels,
+    field_blocks_eq block ▸ hflags, ?_⟩
   · rcases hobj with ⟨b, blk, hp, hb, hkind, hbound, halign⟩
     injection hp with hbid hoff
     subst b
-    exact ⟨r.object, blk, rfl, (blocks_eq_of_free_ne hfree hne).trans hb,
+    exact ⟨r.object, blk, rfl, block.trans hb,
       hkind, hbound, halign⟩
   · rcases hread with ⟨b, off, blk, hp, hb, hbound, hbytes⟩
     rw [hlabel] at hp
     injection hp with hbid hoff
     subst b
     subst off
-    exact ⟨r.object, 0, blk, hlabel, (blocks_eq_of_free_ne hfree hne).trans hb,
+    exact ⟨r.object, 0, blk, hlabel, block.trans hb,
       hbound, hbytes⟩
+
+theorem MergeEntry.live_free_preserved {tags : TypeEnv} {m m' : Mem} {freed : BlockId}
+    {r : MergeEntry} (hlive : r.Live tags m) (hfree : m.free freed = some m')
+    (hne : r.object ≠ freed) : r.Live tags m' :=
+  MergeEntry.live_of_blocks_eq hlive (blocks_eq_of_free_ne hfree hne)
 
 /-- Stable vector header and array allocation during the merge loop. `cur` keeps its
 original value until the loop exits, while slots between `kept.length` and `it` may
@@ -129,29 +145,28 @@ structure MergeHeader (tags : TypeEnv) (m : Mem) where
   array : ∃ blk, m.blocks storage = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw ∧
     Mem.inBounds blk 0 (capacity * sizeofTy tags Libpsl.Contract.entryPtrTy) = true
 
+/-- Reuse the same vector and slot array when an operation changes only another allocation. -/
+def MergeHeader.of_blocks_eq {tags : TypeEnv} {m m' : Mem} (h : MergeHeader tags m)
+    (hv : m'.blocks h.vector = m.blocks h.vector)
+    (ha : m'.blocks h.storage = m.blocks h.storage) : MergeHeader tags m' where
+  vector := h.vector
+  storage := h.storage
+  count := h.count
+  capacity := h.capacity
+  object := by simpa only [hv] using h.object
+  array := by simpa only [ha] using h.array
+  entryField := field_blocks_eq hv ▸ h.entryField
+  maxField := natField_blocks_eq hv ▸ h.maxField
+  curField := natField_blocks_eq hv ▸ h.curField
+
 /-- The stable vector header can be transported across a free of a disjoint rule object. -/
 theorem MergeHeader.free {tags : TypeEnv} {m m' : Mem} {freed : BlockId}
     (h : MergeHeader tags m) (hfree : m.free freed = some m')
     (hvec : h.vector ≠ freed) (harray : h.storage ≠ freed) :
     ∃ h' : MergeHeader tags m', h'.vector = h.vector ∧ h'.storage = h.storage ∧
-      h'.capacity = h.capacity ∧ h'.count = h.count := by
-  have hobj : ∃ blk, m'.blocks h.vector = some blk ∧ blk.kind = .heap ∧
-      blk.perm = .rw ∧ Mem.inBounds blk 0 (sizeofTy tags Libpsl.Contract.vectorTy) = true ∧
-      Mem.isAligned blk 0 (alignofTy tags Libpsl.Contract.vectorTy) = true := by
-    rcases h.object with ⟨vblk, hvblk, vkind, vperm, vbound, valign⟩
-    have hnew : m'.blocks h.vector = some vblk :=
-      (blocks_eq_of_free_ne hfree hvec).trans hvblk
-    exact ⟨vblk, hnew, vkind, vperm, vbound, valign⟩
-  have harr : ∃ blk, m'.blocks h.storage = some blk ∧ blk.kind = .heap ∧ blk.perm = .rw ∧
-      Mem.inBounds blk 0 (h.capacity * sizeofTy tags Libpsl.Contract.entryPtrTy) = true := by
-    rcases h.array with ⟨ablk, hablk, akind, aperm, abound⟩
-    have hnew : m'.blocks h.storage = some ablk :=
-      (blocks_eq_of_free_ne hfree harray).trans hablk
-    exact ⟨ablk, hnew, akind, aperm, abound⟩
-  refine ⟨⟨h.vector, h.storage, h.capacity, h.count, hobj,
-    field_free_preserved hfree hvec ▸ h.entryField,
-    natField_free_preserved hfree hvec ▸ h.maxField,
-    natField_free_preserved hfree hvec ▸ h.curField, harr⟩, rfl, rfl, rfl, rfl⟩
+      h'.capacity = h.capacity ∧ h'.count = h.count :=
+  ⟨h.of_blocks_eq (blocks_eq_of_free_ne hfree hvec) (blocks_eq_of_free_ne hfree harray),
+    rfl, rfl, rfl, rfl⟩
 
 /-- The cursor invariant connected to the vector's actual pointer array and live rule
 allocations. It intentionally says nothing about the stale slots in the freed gap. -/
@@ -170,17 +185,18 @@ structure MergeCursorState (tags : TypeEnv) (m : Mem) (h : MergeHeader tags m)
 /-- The duplicate arm's `free(v->entry[it])` advances only the cursor. This transports the
 memory-backed invariant when the vector and array are disjoint from the released object and
 the remaining entry allocations stay live. -/
-theorem MergeCursorState.discardFree {tags : TypeEnv} {m m' : Mem}
+theorem MergeCursorState.discardFreeFrame {tags : TypeEnv} {m m' : Mem}
     {h : MergeHeader tags m} {kept tail : List MergeEntry} {r : MergeEntry} {it : Nat}
     (s : MergeCursorState tags m h kept (r :: tail) it)
     (hfree : m.free r.object = some m')
     (hvec : h.vector ≠ r.object) (harray : h.storage ≠ r.object)
     (liveAfter : ∀ e, e ∈ kept ++ tail → e.Live tags m')
     (distinctAfter : ((kept ++ tail).map MergeEntry.object).Nodup) :
-    ∃ h' : MergeHeader tags m', MergeCursorState tags m' h' kept tail (it + 1) := by
-  obtain ⟨h', h'vec, h'array, _, _⟩ := h.free hfree hvec harray
+    ∃ h' : MergeHeader tags m', h'.vector = h.vector ∧ h'.storage = h.storage ∧
+      h'.capacity = h.capacity ∧ h'.count = h.count ∧ MergeCursorState tags m' h' kept tail (it + 1) := by
+  obtain ⟨h', h'vec, h'array, h'cap, h'count⟩ := h.free hfree hvec harray
   have hstorageNe : h.storage ≠ r.object := harray
-  refine ⟨h', ?_⟩
+  refine ⟨h', h'vec, h'array, h'cap, h'count, ?_⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, distinctAfter⟩
   · have hs := s.separated
     omega
@@ -204,6 +220,16 @@ theorem MergeCursorState.discardFree {tags : TypeEnv} {m m' : Mem}
     apply liveAfter
     simp only [List.mem_append]
     exact Or.inr he
+
+theorem MergeCursorState.discardFree {tags : TypeEnv} {m m' : Mem}
+    {h : MergeHeader tags m} {kept tail : List MergeEntry} {r : MergeEntry} {it : Nat}
+    (s : MergeCursorState tags m h kept (r :: tail) it)
+    (hfree : m.free r.object = some m') (hvec : h.vector ≠ r.object) (harray : h.storage ≠ r.object)
+    (liveAfter : ∀ e, e ∈ kept ++ tail → e.Live tags m')
+    (distinctAfter : ((kept ++ tail).map MergeEntry.object).Nodup) :
+    ∃ h' : MergeHeader tags m', MergeCursorState tags m' h' kept tail (it + 1) := by
+  obtain ⟨h', _, _, _, _, cursor⟩ := s.discardFreeFrame hfree hvec harray liveAfter distinctAfter
+  exact ⟨h', cursor⟩
 
 /-- The nonduplicate arm's compaction write installs the current rule at the end of the
 retained prefix. `slotHere` and the two preservation premises are discharged from the

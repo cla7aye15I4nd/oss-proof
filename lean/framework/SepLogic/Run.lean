@@ -1,4 +1,5 @@
 import SepLogic.Tactic
+import SepLogic.Struct
 
 /-! A small extension around the base SafeN stepper for scalar local initialization. -/
 
@@ -128,5 +129,34 @@ set_option hygiene false in
 /-- Finish a back edge with the symbolic heap for the next iteration. -/
 macro "c_safe_continue" next:term:max : tactic =>
   `(tactic| exact ih $next _ _ (St.pick_all hS (by c_safe_pick_all)))
+
+/-- `++x`, `x++`, `--x`, `x--` on a scalar object. `res` is the value of the expression:
+the new value for the prefix forms, the old one for the postfix forms. -/
+theorem SafeN.inc_dec {n : Nat} {b : BlockId} {ty lty nty : CTy} {kd : AllocKind}
+    {op : IncDecOp} {old nv res : Val} {sk : ScalarKind} {i : Nat} {atoms : List HProp} {F : PMem}
+    {fs : List ExprFrame} {ctx : ExprCtx} {mods : ModSet} {env : Env} {blks : List BlockId}
+    {m : Mem} {os : OSState} {k : Cont}
+    (hS : St m atoms F)
+    (hi : nth? atoms i = some (slot prog.tags kd b ty (some old)))
+    (hlty : lty.unqual = ty.unqual) (hsk : scalarKind? ty = some sk) (hnc : lty.isConst = false)
+    (hmods : mods.conflicts b 0 (sizeofTy prog.tags lty) = false)
+    (hop : applyBinary cfg prog.tags m .add old lty (.int .i32 (BitVec.ofInt 32 (incDecDelta op)))
+      (.int .i32) = some (nv, nty))
+    (hcan : Canon sk nv)
+    (hres : (incDecIsPre op = true ∧ res = nv) ∨ (incDecIsPre op = false ∧ res = old))
+    (hk : ∀ m', St m' (replaceAt atoms i (slot prog.tags kd b ty (some nv))) F →
+      SafeN prog cfg ext n
+        (.running (.expr (.ret (.rval res lty) fs) ctx (⟨b, 0, sizeofTy prog.tags lty⟩ :: mods))
+          env blks m' os k)) :
+    SafeN prog cfg ext n
+      (.running (.expr (.ret (.lval b 0 lty) (.incDecF op :: fs)) ctx mods) env blks m os k) := by
+  obtain ⟨m', hwr, hS', _⟩ := hS.slot_write (wty := lty) hi hsk hlty hnc hcan.storable
+  rw [canonVal_of_canon hcan] at hS'
+  have hrd : readVal prog.tags m b 0 lty = some old := by
+    rw [← readVal_unqual, hlty, readVal_unqual]; exact hS.slot_read hi
+  refine SafeN.of_exprPure ?_ (hk m' hS')
+  unfold stepExprPure
+  cases op <;> simp [incDecIsPre] at hres <;> subst hres <;>
+    simp [hmods, hrd, incDecDelta] at hop ⊢ <;> simp [hop, hwr, Option.bind]
 
 end C99.Logic

@@ -6,6 +6,7 @@ import Libpsl.Proof.Concurrency.ReaderLoan
 import Libpsl.Proof.Encoding.EncodeDigit
 import Libpsl.Proof.Encoding.Enums
 import Libpsl.Proof.External.Contracts
+import Libpsl.Proof.External.AllocatorCalls
 import Libpsl.Proof.External.Runtime
 import Libpsl.Proof.External.Sort
 import Libpsl.Proof.External.Stdio
@@ -15,6 +16,7 @@ import Libpsl.Proof.External.SuffixCompare
 import Libpsl.Proof.Handles.FreeStatic
 import Libpsl.Proof.Handles.FreeString
 import Libpsl.Proof.Handles.LoadNull
+import Libpsl.Proof.Handles.LoadFile
 import Libpsl.Proof.LinkedLookupBody
 import Libpsl.Proof.Psl.Accessors
 import Libpsl.Proof.Psl.Ascii
@@ -28,6 +30,8 @@ import Libpsl.Proof.Queries.VectorGet
 import Libpsl.Proof.StepperBody
 import Libpsl.Proof.Loader.NullPath
 import Libpsl.Proof.Loader.Slots
+import Libpsl.Proof.Loader.DuplicateFree
+import Libpsl.Proof.Loader.MergeFlags
 import Libpsl.Proof.Loader.LoopAnnotation
 import Libpsl.Proof.Loader.Dafsa
 
