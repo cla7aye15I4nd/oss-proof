@@ -441,8 +441,8 @@ EOF
   if [ "$pinned" = 1 ] && [ -z "$lean_dir" ]; then
     run_lean_exe zlib emit-clients "$work/clients"
     run_lean_exe zlib client-functions > "$work/client-functions.tsv"
-    python3 "$ROOT/scripts/check-zlib-contrib.py" "$UPSTREAM/zlib" "$work/clients" \
-      "$work/client-functions.tsv" "$work/contrib-objects" --cc "$cc_cmd" --std "$clang_std"
+    python3 "$ROOT/scripts/check-zlib-clients.py" "$UPSTREAM/zlib" "$work/clients" \
+      "$work/client-functions.tsv" "$work/client-objects" --cc "$cc_cmd" --std "$clang_std"
   fi
 }
 
@@ -522,9 +522,15 @@ run_external() {
 }
 
 case "${1:-}" in
+  client-reference)
+    dest=${2:-"$BUILD/client-reference"}
+    mkdir -p "$dest"
+    dest=$(CDPATH= cd -- "$dest" && pwd)
+    client_reference "$(fetch_upstream zlib)" "$dest"
+    ;;
   zlib-clients) run_zlib_clients ;;
   reference) shift; run_reference "$@" ;;
   binary) shift; run_binary "$@" ;;
   external) shift; run_external "$@" ;;
-  *) echo "usage: $0 zlib-clients | $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
+  *) echo "usage: $0 client-reference [dest] | $0 zlib-clients | $0 reference [--configure] [dest] | $0 external [PROJECT] | $0 binary [--project NAME] [--pinned] [--compcert] [--lean-dir DIR] [--abi-check-dir DIR] [--output DIR]" >&2; exit 2 ;;
 esac

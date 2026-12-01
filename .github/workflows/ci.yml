@@ -119,15 +119,14 @@ jobs:
       - name: Compare the project's objects with its upstream's
         if: matrix.project != 'Zlib'
         run: make binary-equal P=${{ matrix.project }}
-      - name: zlib, emit standalone C units and _Static_assert checks
+      - name: zlib, emit standalone C units for CompCert
         if: matrix.project == 'Zlib'
         run: |
           lake build --wfail zlib
           lake exe zlib emit build/abi-sources
-          lake exe zlib emit-abi-check build/abi-checks
-      - name: zlib, 15/15 byte-for-byte archive equality with pinned Clang
+      - name: zlib library and Linux example, test and contrib objects with pinned Clang
         if: matrix.project == 'Zlib'
-        run: scripts/verify.sh binary --pinned --lean-dir build/abi-sources --abi-check-dir build/abi-checks
+        run: make binary-equal P=Zlib MODE=pinned
       - if: matrix.project == 'Zlib'
         uses: actions/upload-artifact@v4
         with:

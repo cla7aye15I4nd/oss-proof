@@ -13,6 +13,19 @@ import Zlib.Code.contrib.puff.«bin-writer.c»
 import Zlib.Code.contrib.puff.«puff.c»
 import Zlib.Code.contrib.puff.«pufftest.c»
 
+import Zlib.Code.examples.«enough.c»
+import Zlib.Code.examples.«fitblk.c»
+import Zlib.Code.examples.«gun.c»
+import Zlib.Code.examples.«gzappend.c»
+import Zlib.Code.examples.«gzjoin.c»
+import Zlib.Code.examples.«gzlog.c»
+import Zlib.Code.examples.«gznorm.c»
+import Zlib.Code.examples.«zpipe.c»
+import Zlib.Code.examples.«zran.c»
+import Zlib.Code.test.«example.c»
+import Zlib.Code.test.«infcover.c»
+import Zlib.Code.test.«minigzip.c»
+
 namespace Zlib.Clients
 
 /-- Translation units for the upstream MiniZip library and both executables on x86-64 Linux. -/
@@ -25,6 +38,13 @@ def contrib : List C99.TU := minizipLinux ++ [
   blast.sourceTU, blast_test.sourceTU, infback9.sourceTU, inftree9.sourceTU,
   puff.sourceTU, pufftest.sourceTU, bin_writer.sourceTU]
 
-def allFiles : List C99.TU := Examples.SegmentedHeader.sourceTU :: contrib
+/-- The examples directory and the C programs in the upstream test directory for this release. -/
+def examples : List C99.TU := [
+  Examples.enough.sourceTU, Examples.fitblk.sourceTU, Examples.gun.sourceTU,
+  Examples.gzappend.sourceTU, Examples.gzjoin.sourceTU, Examples.gzlog.sourceTU,
+  Examples.gznorm.sourceTU, Examples.zpipe.sourceTU, Examples.zran.sourceTU,
+  Examples.example.sourceTU, Examples.infcover.sourceTU, Examples.minigzip.sourceTU]
+
+def allFiles : List C99.TU := Examples.SegmentedHeader.sourceTU :: (examples ++ contrib)
 
 end Zlib.Clients

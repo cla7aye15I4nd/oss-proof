@@ -9,7 +9,7 @@ A library's C files are rewritten in a C-like language embedded in Lean 4. From 
 | [Example](lean/projects/Example.lean) | proved: two functions, the template for a new library |
 | [libpsl](lean/projects/Libpsl.lean) | **not proved yet.** One file (`lookup_string_in_fixed_set.c`) translated, byte-identical, statement written |
 | [zlib](lean/projects/Zlib.lean) | proved: all 86 public functions under their contracts |
-| [zlib contrib](lean/projects/Zlib/Clients.lean) | translated: x86-64 Linux release C sources for MiniZip, blast, infback9 and puff, including their C clients |
+| [zlib examples, tests and contrib](lean/projects/Zlib/Clients.lean) | translated for x86-64 Linux: all 9 example C files, 3 test C files and 13 contrib C files, including the MiniZip library and its programs |
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 
@@ -30,6 +30,8 @@ make build && make check && make binary-equal
 | `make binary-equal` | The C printed from the Lean sources compiles to the same bytes as the original library. |
 
 Each part can be built and checked alone: `make framework`, or any command above with `P=Example` (a few minutes) or `P=Zlib`.
+
+For zlib, `make binary-equal P=Zlib MODE=pinned` also checks each client object and its original function names against the release sources. `scripts/verify.sh client-reference [dest]` extracts the pinned examples, tests and Linux contrib sources with their headers, build files, licenses and fixtures. The export includes Ada, C++, Pascal and x86 assembly. The client execution proofs are open.
 
 ## Where things are
 
