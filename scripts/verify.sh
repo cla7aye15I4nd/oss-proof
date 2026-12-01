@@ -455,7 +455,7 @@ client_reference() (
   manifest=$(mktemp "$BUILD/zlib-client-files-XXXXXX")
   trap 'rm -f "$manifest"' EXIT
   git -C "$stage" ls-files --cached --others --exclude-standard -- examples test contrib | awk '
-      /^contrib\/(crc32vx|dotzlib|nuget|testzlib|vstudio|zlib1-dll)\// { next }
+      /^contrib\/(crc32vx|dotzlib|testzlib|vstudio|zlib1-dll)\// { next }
       /^contrib\/minizip\/iowin32\.[ch]$/ { next }
       { print }
   ' > "$manifest"
