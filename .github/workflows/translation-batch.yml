@@ -1,0 +1,106 @@
+name: Translation coverage
+on:
+  pull_request:
+    paths:
+      - 'scripts/translation_*.py'
+      - 'scripts/compression_objects.py'
+      - 'lakefile.toml'
+      - 'patches/**'
+      - 'lean/framework/C99/**'
+      - 'lean/framework/Machine/**'
+      - 'lean-toolchain'
+      - '.github/workflows/translation-batch.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/translation_*.py'
+      - 'scripts/compression_objects.py'
+      - 'lakefile.toml'
+      - 'patches/**'
+      - 'lean/framework/**'
+      - 'lean-toolchain'
+      - '.github/workflows/translation-batch.yml'
+  workflow_dispatch:
+    inputs:
+      require_complete:
+        description: Require every experimental object and archive to match
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  configurations:
+    runs-on: ubuntu-24.04
+    outputs:
+      projects: ${{ steps.inventory.outputs.projects }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: inventory
+        run: |
+          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          import json, tomllib
+          from pathlib import Path
+          configs = tomllib.loads(Path("lakefile.toml").read_text())["translation"]
+          print("projects=" + json.dumps([{"project": k, "full": v.get("require-complete", False)}
+                                         for k, v in sorted(configs.items())]))
+          PYTHON
+  translate:
+    needs: configurations
+    name: Translate ${{ matrix.project }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.configurations.outputs.projects) }}
+    env:
+      PROJECT: ${{ matrix.project }}
+      COMPLETE: ${{ inputs.require_complete }}
+      LEAN_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install the pinned build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y elan clang-18 cmake zlib1g-dev
+          elan toolchain install "$(cat lean-toolchain)"
+      - name: Prepare the frontend and build the reference archives
+        run: |
+          python3 scripts/translation_build.py frontend build/frontend
+          python3 scripts/translation_build.py "$PROJECT" build/configuration
+      - name: Generate candidates and check both DSLs
+        run: |
+          batch=(python3 scripts/translation_batch.py --frontend build/frontend --out build/results --jobs 2)
+          "${batch[@]}" generate --build build/configuration/build.json
+          for engine in frontend proof; do
+            "${batch[@]}" emit --engine "$engine"
+            "${batch[@]}" compare --engine "$engine"
+          done
+      - name: Report object and archive coverage
+        if: always()
+        run: |
+          for file in build/results/{frontend,proof}/summary.md; do
+            if test -f "$file"; then cat "$file" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+      - name: Retain candidates, diagnostics and byte comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: translation-${{ matrix.project }}
+          path: |
+            build/results/inventory.json
+            build/results/units/**/*.lean
+            build/results/units/**/index.json
+            build/results/**/*.log
+            build/results/**/coverage.tsv
+            build/results/**/summary.json
+          if-no-files-found: warn
+      - name: Check complete archive coverage
+        if: env.COMPLETE == 'true' || matrix.full
+        run: python3 scripts/translation_batch.py compare --frontend build/frontend --out build/results --require-complete

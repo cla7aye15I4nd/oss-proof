@@ -41,6 +41,10 @@ check and the report lists all changed paths and includes the diff for registere
 units. A failed remote lookup also fails the check. The verified zlib baseline keeps its
 audited revision and patch.
 
+[Batch translation](docs/TRANSLATION.md) runs the translator over the members of a configured
+static archive. It records generated Lean, elaboration, function-body coverage and byte
+comparisons per member. Both the experimental frontend and the local proof DSL have a report.
+
 ## Where things are
 
 ```

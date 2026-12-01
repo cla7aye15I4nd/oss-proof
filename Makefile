@@ -56,3 +56,16 @@ decoder-objects-Brotli decoder-objects-Zstd: decoder-objects-%:
 	scripts/verify.sh binary --project $(call tool,$*) decoder $(if $(filter pinned,$(MODE)),--pinned)
 full-objects-Brotli full-objects-Zstd: full-objects-%:
 	scripts/verify.sh binary --project $(call tool,$*) full $(if $(filter pinned,$(MODE)),--pinned)
+
+# Batch translation of a pinned reference configuration. REPORT_DIR must be new.
+TRANSLATION_FRONTEND ?= build/translation-frontend
+REPORT_DIR ?= build/translation-$(PROJECT)
+PYTHON ?= python3
+.PHONY: translate
+translate:
+	@test -n "$(PROJECT)" || { echo 'Set PROJECT to a configured translation project in lakefile.toml'; exit 2; }
+	$(PYTHON) scripts/translation_build.py frontend "$(TRANSLATION_FRONTEND)"
+	$(PYTHON) scripts/translation_build.py "$(PROJECT)" "$(REPORT_DIR)"
+	$(PYTHON) scripts/translation_batch.py run --build "$(REPORT_DIR)/build.json" --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+	$(PYTHON) scripts/translation_batch.py emit --engine proof --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
+	$(PYTHON) scripts/translation_batch.py compare --engine proof --frontend "$(TRANSLATION_FRONTEND)" --out "$(REPORT_DIR)/results"
