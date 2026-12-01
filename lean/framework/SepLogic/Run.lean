@@ -8,17 +8,6 @@ namespace C99.Logic
 open Machine C99 C99.Sem C99.Proof
 
 set_option hygiene false in
-macro "c_val" : tactic =>
-  `(tactic| ((try (conv =>
-                    (arg 5; arg 1; arg 1; arg 1; arg 1;
-                     dsimp only [c_kind, IntKind.signed, IntKind.bits, ofIntCast])));
-             (try (conv =>
-                    (arg 5; arg 1; arg 1; arg 1; arg 1;
-                     simp only [Bool.false_eq_true, ↓reduceIte])));
-             (try dsimp only [c_kind, IntKind.signed, IntKind.bits, ofIntCast] at hS);
-             (try simp only [Bool.false_eq_true, ↓reduceIte] at hS)))
-
-set_option hygiene false in
 macro "c_decl_some" : tactic =>
   `(tactic| (apply SafeN.decl_some (hS := hS)
     <;> first | assumption | rfl

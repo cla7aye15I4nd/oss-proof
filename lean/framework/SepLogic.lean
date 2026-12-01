@@ -1,5 +1,4 @@
 import SepLogic.Spec
-import SepLogic.Unit
 import SepLogic.AutoWP
 import SepLogic.Rules
 import SepLogic.Bytes
@@ -16,4 +15,5 @@ import SepLogic.Struct
 import SepLogic.BitField
 import SepLogic.Layout
 import SepLogic.Tactic
+import SepLogic.Unit
 import SepLogic.Run
