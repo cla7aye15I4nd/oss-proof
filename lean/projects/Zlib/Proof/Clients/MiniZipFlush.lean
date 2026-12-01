@@ -1,5 +1,6 @@
 import Zlib.Proof.Clients.MiniZip
 import Zlib.Proof.Deflate.FlushPendingLazy
+import Zlib.Proof.Deflate.Main.RetPost
 
 namespace Zlib.Proof.Clients.MiniZip
 open C99 Machine C99.Sem C99.Spec C99.Proof VCGen Zlib.Spec Zlib.Deflate Zlib.Proof
@@ -122,6 +123,122 @@ theorem writerFlushTerminates {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : 
     rw [c.pre_eq]
     exact writerFlushPre lib object hcap globals state own total next avail sym
   have hco : Sem.coerceCallArgs m c.spec.paramTys c.spec.variadic
+      (([Val.ptr writer 120] : List Val).map (fun v => (v, CTy.void))) = some [Val.ptr writer 120] := by
+    rw [c.paramTys_eq, c.variadic_eq]
+    apply coerceCallArgs_of_valScalarTyped (by rfl)
+    intro pv hp
+    simp [deflateTU_fn_flush_pending] at hp
+    subst pv
+    exact Or.inr ⟨_, _, rfl⟩
+  have hr : (c.spec.retTy = .void ∧ ∀ m0 os0 args rv m1 os1,
+      c.spec.post m0 os0 args rv m1 os1 → rv = .void) ∨
+      (c.spec.retTy.isVoid = false ∧ ∀ m0 os0 args rv m1 os1,
+      c.spec.post m0 os0 args rv m1 os1 → ValScalarTyped c.spec.retTy rv) := by
+    left
+    refine ⟨by rw [c.retTy_eq]; rfl, ?_⟩
+    intro _ _ _ _ _ _ hp
+    rw [c.post_eq] at hp
+    exact hp.1.1
+  have ht := c.spec.callEntryState deflateTU_fn_flush_pending c.sym_eq c.retTy_eq
+    c.paramTys_eq c.variadic_eq hr hco pre
+  simpa only [c.post_eq] using ht
+
+theorem restSlack_biValid_nat {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
+    {strm : Val} {dw : DeflateWitness}
+    (lib : InitLibzAllProps prog gEnv m0 os0)
+    (inv : DeflateStateInv prog.tags gEnv m strm dw)
+    (slack : DeflateRestSlack prog.tags m dw) :
+    ∀ bv, readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv → bv < 8 := by
+  intro bv hbv
+  obtain ⟨_, _, _, _, _, _, _, _, _, r4, _⟩ := inv.1.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hpos⟩ := inv.1.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, q1, _, _, _, q5, _⟩ := hpos
+  obtain ⟨_, _, _, _, sn, se, _, _, _, _, bvI, _, _, _, _, _, _, _, _, r7, r8, _, _, _, _, r13, _⟩ :=
+    inv.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hlt := (dm_slack_st6 inv slack sn se _ _ _ bvI r7 r8 q5 q1 r4 r13).2.2.2
+  have hrf := dm_rf_i32 (internalStateLayoutOK_of_init lib) rfl (by deflate_schema_field_tac) rfl r13
+  have hnat : readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bvI.toNat := by
+    unfold readNatField?; rw [hrf]
+    obtain ⟨k, rfl⟩ : ∃ k : Nat, bvI = k := ⟨bvI.toNat, by omega⟩
+    simp [IntKind.signed, dm_toInt_small' k (by omega)]
+  rw [hnat] at hbv
+  injection hbv with hbv
+  omega
+
+/-- Recover the real flush precondition from a successful init post when MiniZip
+set its output fields before initialization, as in zipOpenNewFileInZip4_64. -/
+theorem writerInitPostFlushPre {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
+    (lib : InitLibzAllProps prog gEnv m0 os0)
+    {writer vb : BlockId} {versionOff : Int64}
+    {level window memLevel strategy r : BitVec 32}
+    {used count : Nat}
+    (object : TypedCell (collectTagEnv Zlib.MiniZip.zip.sourceTU.items) m (.ptr writer 0)
+      (.structTy "zip64_internal"))
+    (hcap : used + count ≤ 65536)
+    (next : readField? prog.tags m (.ptr writer 120) "z_stream_s" "next_out" =
+      some (.ptr writer (Int64.ofNat (296 + used))))
+    (avail : readNatField? prog.tags m (.ptr writer 120) "z_stream_s" "avail_out" = some count)
+    (post : FrozenDeflateInit2Post prog gEnv m0 os0 m os
+      [.ptr writer 120, .int .i32 level, .int .i32 8, .int .i32 window,
+       .int .i32 memLevel, .int .i32 strategy, .ptr vb versionOff, .int .i32 112]
+      (.int .i32 r) m' os')
+    (success : r.toInt = 0)
+ :
+    FlushPendingPreLazy prog gEnv m0 os0 m' os' [.ptr writer 120] := by
+  have more := post.2 (.ptr writer 120) r rfl rfl
+  rcases post.1.1 with ⟨_, hglobals, strm, lev, meth, w, mem, st, sz, vp, rv, hargs, hret, _, hresult⟩
+  have hp : strm = .ptr writer 120 := by
+    have h := congrArg List.head? hargs
+    simpa using h.symm
+  subst strm
+  have hr : rv = r := by cases hret; rfl
+  subst rv
+  rcases hresult with ⟨_, sb, soff, dw, heq, hnot, hfresh, hlibfresh, hinv, hacc, hhead, hwrap, hfields, hmsg, hframe, hfp, hleak⟩ | hfail
+  · cases heq
+    have object' := hframe.1.typedCell object
+    have next' := (hfields "next_out" (by simp)).trans next
+    have avail' : readNatField? prog.tags m' (.ptr writer 120) "z_stream_s" "avail_out" = some count := by
+      unfold readNatField? at avail ⊢
+      rw [hfields "avail_out" (by simp)]
+      exact avail
+    rcases more with ⟨_, sb', soff', dw', heq', _, _, hinv', _, slack⟩ | bad
+    · cases heq'
+      have e := deflateStateInv_unique_de hinv hinv'
+      subst dw'
+      have hsym : ∀ bv, readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "bi_valid" = some bv →
+          8 ≤ bv → readNatField? prog.tags m' (.ptr dw.stBid 0) "internal_state" "sym_next" = some 0 := by
+        intro bv hbv h8
+        have hlt := restSlack_biValid_nat lib hinv slack bv hbv
+        omega
+      exact writerFlushPre lib object' hcap hglobals hinv.toLazy hnot hacc.2.1 next' avail' hsym
+    · exact False.elim (bad.1 success)
+  · exact False.elim (hfail.1 success)
+/-- On the successful initialization branch, the subsequent direct internal flush
+terminates with its actual postcondition. This is a postcondition bridge between
+entry states, not a proof of the enclosing MiniZip call path. -/
+theorem writerFlushAfterInitSuccess {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os os' : OSState}
+    (lib : InitLibzAllProps prog gEnv m0 os0) (userExt : ExtHandler)
+    {writer vb : BlockId} {versionOff : Int64}
+    {level window memLevel strategy r : BitVec 32} {used count : Nat}
+    (object : TypedCell (collectTagEnv Zlib.MiniZip.zip.sourceTU.items) m (.ptr writer 0)
+      (.structTy "zip64_internal"))
+    (hcap : used + count ≤ 65536)
+    (next : readField? prog.tags m (.ptr writer 120) "z_stream_s" "next_out" =
+      some (.ptr writer (Int64.ofNat (296 + used))))
+    (avail : readNatField? prog.tags m (.ptr writer 120) "z_stream_s" "avail_out" = some count)
+    (post : FrozenDeflateInit2Post prog gEnv m0 os0 m os
+      [.ptr writer 120, .int .i32 level, .int .i32 8, .int .i32 window,
+       .int .i32 memLevel, .int .i32 strategy, .ptr vb versionOff, .int .i32 112]
+      (.int .i32 r) m' os')
+    (success : r.toInt = 0) :
+    WPTerm prog zlibPointerConfig (zlibExt userExt)
+      (fun rv mF osF => FlushPendingPostLazyC prog gEnv m0 os0 m' os' [.ptr writer 120] rv mF osF)
+      (callEntryState deflateTU_fn_flush_pending m' os' [.ptr writer 120]) := by
+  let c := flushPendingSpecLz lib userExt
+  have pre : c.spec.pre m' os' [.ptr writer 120] := by
+    rw [c.pre_eq]
+    exact writerInitPostFlushPre lib object hcap next avail post success
+  have hco : Sem.coerceCallArgs m' c.spec.paramTys c.spec.variadic
       (([Val.ptr writer 120] : List Val).map (fun v => (v, CTy.void))) = some [Val.ptr writer 120] := by
     rw [c.paramTys_eq, c.variadic_eq]
     apply coerceCallArgs_of_valScalarTyped (by rfl)
