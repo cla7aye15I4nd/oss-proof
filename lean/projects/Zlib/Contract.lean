@@ -155,13 +155,17 @@ def InflateHeaderReady (tags : TypeEnv) (owned : BlockSet) (m : Mem) (head : Val
     (cp = .null ∨ (Writable m cp cmax ∧ DisjointFrom cp owned)) ∧
     PtrDisjoint head ep ∧ PtrDisjoint head np ∧ PtrDisjoint head cp ∧
     PtrDisjoint ep np ∧ PtrDisjoint ep cp ∧ PtrDisjoint np cp)
+def DeflateDictionaryLength (tags : TypeEnv) (m : Mem) (st : Val) (wsize : Nat) : Nat :=
+  let field := fun f => (readNatField? tags m st "internal_state" f).getD 0
+  min wsize (field "strstart" + field "lookahead")
+
 
 def DictWritable (tags : TypeEnv) (owned : BlockSet) (m : Mem)
     (strm dict : Val) (isDeflate : Bool) : Prop :=
   dict = .null ∨
   (DisjointFrom dict owned ∧ PtrBlock dict ≠ PtrBlock strm ∧
     let st := (readField? tags m strm "z_stream_s" "state").getD .null
-    let req := if isDeflate then (readNatField? tags m st "internal_state" "w_size").getD 32768
+    let req := if isDeflate then DeflateDictionaryLength tags m st ((readNatField? tags m st "internal_state" "w_size").getD 32768)
                else (readNatField? tags m st "inflate_state" "whave").getD 32768
     Writable m dict (min req 32768))
 

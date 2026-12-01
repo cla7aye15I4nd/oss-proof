@@ -21,7 +21,7 @@ def DeflateGetDictPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
        TypedCell prog.tags m strmPtr (.structTy "z_stream_s") ∧
        DeflateStateInv prog.tags gEnv m strmPtr dw ∧ sb ∉ dw.ownedList ∧
        readNatField? prog.tags m (.ptr dw.stBid 0) "internal_state" "w_size" = some wsize ∧
-       (dictPtr = .null ∨ (Writable m dictPtr wsize ∧
+       (dictPtr = .null ∨ (Writable m dictPtr (DeflateDictionaryLength prog.tags m (.ptr dw.stBid 0) wsize) ∧
           ∀ db doff, dictPtr = .ptr db doff → db ∉ dw.ownedList ∧ db ≠ sb)) ∧
        (dlenPtr = .null ∨ (TypedCell prog.tags m dlenPtr (.int .u32) ∧
           ∀ lb loff, dlenPtr = .ptr lb loff → lb ∉ dw.ownedList ∧ lb ≠ sb)))
@@ -235,7 +235,8 @@ macro "gd_rest" : tactic => `(tactic| (
       obtain ⟨hdb_not, _⟩ := hddis db doff rfl
       have hne_db_wb : db ≠ dw.winBid := fun heq => hdb_not (heq ▸ by simp [DeflateWitness.ownedList])
       have h0_doff : 0 ≤ doff.toInt := (inBounds_iff.mp hdin).1
-      have hsz_doff : doff.toInt.toNat + wsize ≤ dblk.size := (inBounds_iff.mp hdin).2
+      have hsz_doff := (inBounds_iff.mp hdin).2
+      rw [hdict_len] at hsz_doff
       have hln64 : (BitVec.ofNat 64 lenN).toNat = lenN := by
         rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
       have hsrc_toInt : (Int64.ofInt ((ss + la - lenN : Nat) : Int)).toInt = ((ss + la - lenN : Nat) : Int) :=
@@ -355,6 +356,9 @@ theorem deflateGetDict_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
       have := r_ws'.symm.trans ((readNatField?_congr_block prog.tags (hmu.2 dw.stBid)).trans r_ws)
       exact (Option.some.inj this).symm
     subst hws_eq'
+    have hdict_len : DeflateDictionaryLength prog.tags m (.ptr dw.stBid 0) wsize = min wsize (ss + la) := by
+      unfold DeflateDictionaryLength
+      simp only [← readNatField?_congr_block prog.tags (hmu.2 dw.stBid), r_ss, r_la, Option.getD_some]
     -- `s = strm->state;`
     refine vcExprR_arrow_readField?_schema hok_s
       (pty := .typedef "z_streamp" (.ptr (.typedef "z_stream" (.structTy "z_stream_s"))))
@@ -459,7 +463,8 @@ noncomputable def deflateGetDictSpec {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 
       exact ⟨sb, so, dw, ws, rfl, TypedCell.slot hslot htc, DeflateStateInv.slot hslot hsb hdw, hn,
         (readNatField?_congr_block prog.tags (hslot.agree dw.stBid (hslot.not_mem_of_some hstb))).trans hws,
         hdo.imp id (fun ⟨⟨db, doff, dblk, hpt, hdb, hdp, hdin⟩, hd⟩ =>
-          ⟨⟨db, doff, dblk, hpt, hslot.blocks_eq_of_some hdb, hdp, hdin⟩, hd⟩),
+          ⟨⟨db, doff, dblk, hpt, hslot.blocks_eq_of_some hdb, hdp, by
+            simpa only [DeflateDictionaryLength, readNatField?_congr_block prog.tags (hslot.agree dw.stBid (hslot.not_mem_of_some hstb))] using hdin⟩, hd⟩),
         hlo.imp id (fun ⟨ht, hd⟩ => ⟨TypedCell.slot hslot ht, hd⟩)⟩)
     (by
       rintro m_clean m m_after os os' args rv bs hslot _
@@ -500,7 +505,8 @@ theorem deflateGetDictionary_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         · rcases hdw_d with rfl | ⟨hdisj_d, hne_ds, hwr_d⟩
           · exact Or.inl rfl
           · right
-            have hmin : min wsize 32768 = wsize := Nat.min_eq_left hws_bd.2
+            have hmin := Nat.min_eq_left (Nat.le_trans
+              (Nat.min_le_left wsize _ : DeflateDictionaryLength prog.tags m (.ptr dw.stBid 0) wsize ≤ wsize) hws_bd.2)
             have hst_eq := hdw.1.2.2.1
             dsimp only [DictWritable] at hwr_d
             simp only [↓reduceIte, hst_eq, Option.getD_some, r_ws, hmin] at hwr_d
