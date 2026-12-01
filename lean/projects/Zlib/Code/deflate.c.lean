@@ -362,7 +362,7 @@ c_fn int ZEXPORT deflateSetDictionary(z_streamp strm, const Bytef *dictionary, u
 c_fn int ZEXPORT deflateGetDictionary(z_streamp strm, Bytef *dictionary, uInt *dictLength)
   requires stream_alive(strm, STREAM_DEFLATE);
   requires dict_writable(strm, dictionary, true);
-  requires valid_or_null(dictLength) && disjoint_owned(dictLength) && separated(dictLength, strm);
+  requires valid_or_null(dictLength) && disjoint_owned(dictLength) && separated_cells(dictLength, strm);
   modifies dictionary, dictLength;
   ensures  view' == view;
 {

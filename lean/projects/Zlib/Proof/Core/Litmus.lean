@@ -52,6 +52,27 @@ theorem deflatePendingSharedResult {tags : TypeEnv} {owned : BlockSet} {v : Clie
   · simpa only [usz, layout] using sep
   · simpa only [isz, layout] using sep
 
+/-- A caller querying only the dictionary length can store it immediately after its stream. -/
+theorem deflateGetDictionaryAdjacentLength {tags : TypeEnv} {owned : BlockSet} {v : ClientView}
+    {m : Mem} {b : BlockId} (layout : sizeofTy tags (.structTy "z_stream_s") = 112)
+    (alive : StreamAlive tags owned v m (.ptr b 0) .deflate)
+    (cell : TypedCell tags m (.ptr b 112) (.int .u32)) :
+    let c := Zlib.Deflate.deflateGetDictionary_contract
+    let args : List Val := [.ptr b 0, .null, .ptr b 112]
+    c.pre tags owned v m args ∧
+      ∀ written, c.modSet tags owned v m args written → args[0]?.bind PtrBlock = some written := by
+  have outside : DisjointFrom (.ptr b 112) owned := by
+    rcases alive with impossible | h
+    · cases impossible
+    · exact h.2.2.2
+  have size : sizeofTy tags (.int .u32) = 4 := by simp [sizeofTy, sizeofAux, IntKind.bytes, IntKind.bits]
+  constructor
+  · refine ⟨alive, Or.inl rfl, Or.inr cell, outside, ?_⟩
+    simpa only [size, layout] using
+      (show SeparatedSlices (Val.ptr b 112) 4 (.ptr b 0) 112 from Or.inr (Or.inr (Or.inr (by decide))))
+  · intro written touched
+    simpa [Zlib.Deflate.deflateGetDictionary_contract, writes, PtrBlock] using touched
+
 /-! ## 1. Black-Box `initLibz` & Trivial Callback Helpers -/
 
 private theorem lookup_append_some {α β : Type} [BEq α] {l1 l2 : List (α × β)} {k : α} {v : β}
