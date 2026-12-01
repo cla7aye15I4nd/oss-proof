@@ -392,4 +392,73 @@ theorem linkedOffset {m : Mem} {os : OSState} {b : BlockId}
       (callEntryState sourceTU_fn_unzGetOffset64 m os [.ptr b 0]) :=
   getOffset_callEntry _ _ linkedLookup reader info
 
+set_option maxHeartbeats 8000000
+set_option cbv.maxSteps 2000000
+
+private def requiredTags (env : TypeEnv) :=
+  ["unz_global_info64_s", "zlib_filefunc64_32_def_s", "zlib_filefunc64_def_s",
+   "unz_file_info64_s", "unz_file_info64_internal_s", "tm_unz_s"].map (fun name => env.lookup name)
+
+private theorem tagsOK : requiredTags miniunz.program.tags = requiredTags tags := by
+  rw [progOfTUs_tags, List.flatMap_append, Zlib.Proof.collectTagEnv_append]
+  cbv
+
+private theorem tagLength : miniunz.program.tags.length = 38 := by
+  rw [progOfTUs_tags, List.flatMap_append, Zlib.Proof.collectTagEnv_append]
+  cbv
+
+private theorem layoutCertificate :
+  (sizeofTy miniunz.program.tags schema.ty = 368) ∧
+  (alignofTy miniunz.program.tags schema.ty = 8) ∧
+  (sizeofTy miniunz.program.tags giSchema.ty = 16) ∧
+  (alignofTy miniunz.program.tags giSchema.ty = 8) ∧
+  (fieldLayout? miniunz.program.tags schema.ty "gi" = some (104, .typedef "unz_global_info64" (.structTy "unz_global_info64_s"))) ∧
+  (fieldLayout? miniunz.program.tags schema.ty "num_file" = some (128, zposTy)) ∧
+  (fieldLayout? miniunz.program.tags schema.ty "pos_in_central_dir" = some (136, zposTy)) ∧
+  (fieldLayout? miniunz.program.tags schema.ty "current_file_ok" = some (144, zposTy)) ∧
+  (fieldLayout? miniunz.program.tags giSchema.ty "number_entry" = some (0, zposTy)) := by
+  have hs := tagsOK
+  simp only [requiredTags, List.map_cons, List.map_nil, List.cons.injEq] at hs
+  obtain ⟨h1,h2,h3,h4,h5,h6,_⟩ := hs
+  conv at h1 => rhs; cbv
+  conv at h2 => rhs; cbv
+  conv at h3 => rhs; cbv
+  conv at h4 => rhs; cbv
+  conv at h5 => rhs; cbv
+  conv at h6 => rhs; cbv
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals
+    conv => lhs; arg 2; cbv
+    first
+    | (unfold sizeofTy; rw [tagLength]; simp only [sizeofAux, sizeofStructFields, alignofAux, alignofFields, *]; all_goals cbv)
+    | (unfold alignofTy; rw [tagLength]; simp only [alignofAux, alignofFields, *]; all_goals cbv)
+    | (simp only [fieldLayout?, CTy.unqual, *];
+       conv => lhs; whnf;
+       simp only [sizeofTy, alignofTy, tagLength, sizeofAux, sizeofStructFields, alignofAux, alignofFields, *]; all_goals cbv)
+
+theorem linkedSchemaOK : StructLayoutOK miniunz.program.tags schema := by
+  obtain ⟨sz, al, gs, ga, f1, f2, f3, f4, f5⟩ := layoutCertificate
+  refine ⟨sz, al, by decide, nodup_of_fieldsAllDistinct (by decide), by decide, by decide, ?_, ?_⟩
+  · intro f hf
+    simp only [schema, List.mem_cons, List.not_mem_nil, or_false] at hf
+    rcases hf with rfl | rfl | rfl | rfl <;> assumption
+  · intro f hf
+    simp only [schema, List.mem_cons, List.not_mem_nil, or_false] at hf
+    rcases hf with rfl | rfl | rfl | rfl
+    · simpa only [sizeofTy, alignofTy, giSchema, sizeofAux, alignofAux] using And.intro gs ga
+    all_goals simp only [sizeofTy, alignofTy, tagLength, zposTy, sizeofAux, alignofAux, IntKind.bytes, IntKind.align, IntKind.bits, Nat.reduceDiv, and_self]
+
+theorem linkedGiSchemaOK : StructLayoutOK miniunz.program.tags giSchema := by
+  obtain ⟨sz, al, gs, ga, f1, f2, f3, f4, f5⟩ := layoutCertificate
+  refine ⟨gs, ga, by decide, nodup_of_fieldsAllDistinct (by decide), by decide, by decide, ?_, ?_⟩
+  · intro f hf
+    simp only [giSchema, List.mem_cons, List.not_mem_nil, or_false] at hf
+    subst f
+    exact f5
+  · intro f hf
+    simp only [giSchema, List.mem_cons, List.not_mem_nil, or_false] at hf
+    subst f
+    simp only [sizeofTy, alignofTy, tagLength, zposTy, sizeofAux, alignofAux, IntKind.bytes, IntKind.align, IntKind.bits, Nat.reduceDiv, and_self]
+
+
 end Zlib.Proof.Clients.MiniZipOffset
