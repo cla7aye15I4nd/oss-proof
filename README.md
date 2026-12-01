@@ -2,7 +2,7 @@
 
 Machine-checked proofs that open-source C libraries are memory safe, about the code that actually ships.
 
-A library's C files are rewritten in a C-like language embedded in Lean 4. From that one source we get two things: C code that compiles to object files **byte-for-byte identical** to the library's own, and a model of the program, about which safety is proved: every public function, called as its contract allows, has no undefined behaviour, terminates, changes only the memory its contract names, and leaks nothing.
+Each library is written in a C-like language embedded in Lean 4. It emits C that compiles to object files **byte-for-byte identical** to the upstream build. For zlib, the model proves that calls satisfying the public contracts avoid undefined behaviour. On return they preserve memory outside the allowed writes and account for every new heap allocation. Termination is also proved when the OS read budget is finite.
 
 | Library | Status |
 | --- | --- |
