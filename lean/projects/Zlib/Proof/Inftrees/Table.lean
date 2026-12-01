@@ -2194,7 +2194,7 @@ end
 mutual
 theorem annHasLabel_eq_cstmtHasLabel_erase (lbl : String) :
     ∀ s : AnnStmt, AnnStmt.annHasLabel lbl s = cstmtHasLabel lbl s.erase
-  | .nop | .expr _ | .decl _ | .decls _ | .stackDecl _ | .stackDecls _ | .mixedDecls _
+  | .nop | .fallthrough | .asmStmt _ _ _ _ | .expr _ | .decl _ | .decls _ | .stackDecl _ | .stackDecls _ | .mixedDecls _
   | .gotoStmt _ | .breakStmt | .continueStmt | .returnStmt _ => rfl
   | .labelStmt l body => by
     change (l == lbl || AnnStmt.annHasLabel lbl body) = (l == lbl || cstmtHasLabel lbl body.erase)
