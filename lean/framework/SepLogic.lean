@@ -16,4 +16,13 @@ import SepLogic.BitField
 import SepLogic.Layout
 import SepLogic.Tactic
 import SepLogic.Unit
+import SepLogic.IntOps
+import SepLogic.Members
+import SepLogic.Buf
+import SepLogic.ObjPtr
+import SepLogic.Alloc
+import SepLogic.Lit
+import SepLogic.Global
+import SepLogic.ArrOff
+import SepLogic.Perm
 import SepLogic.Run
