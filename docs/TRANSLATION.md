@@ -152,10 +152,7 @@ The JSON records each measured archive/member match state and per-project match-
 changes, newly matched and regressed members, and added or removed members. Projects missing
 coverage in either run are marked unmeasured. The Markdown report summarizes these counts.
 
-The driver currently rebuilds regular static archives with unique member basenames.
-Duplicate member names, unresolved compile commands and non-C inputs appear as gaps.
-Additional configurations, shared libraries, plugins and executables require their own
-artifact inventories and final link checks.
+The driver supports **N-way archive sharding** via [`scripts/shard_translation.py`](../scripts/shard_translation.py) (`--shard-index` / `--shard-count` on `translation_batch.py`, aggregated by `merge-shards`) and content-addressed per-shard caching in `.github/workflows/translation-batch.yml` (29 sharded jobs across the 15 roadmap libraries: OpenSSL 8 shards, krb5 4, libunistring 3, curl 2, OpenLDAP 2, and 1 each for the remaining 10 libraries). Archive members with duplicate basenames across directories (for example `krb5/cmac.o` and `openldap/version.o`) are disambiguated canonically by `(archive, member_index, basename)`. Unresolved compile commands and non-C assembly inputs remain tracked in the denominator. Additional configurations, shared libraries, plugins and executables require their own artifact inventories and final link checks.
 
 ## Carry a maintained contract forward
 
