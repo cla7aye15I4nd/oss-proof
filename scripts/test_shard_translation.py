@@ -331,6 +331,103 @@ class TestContentAddressedCache(unittest.TestCase):
             key2_changed = st.make_cache_key(pp2_changed, "rev_aaa", dsl_h)
             self.assertIsNone(st.cache_lookup(cache_dir, key2_changed))
 
+    def test_dialect_extra_files_and_corruption_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cache_dir = root / "cache"
+            k_a = st.make_cache_key("p" * 64, "rev1", "d" * 64, engine="generate", dialect="x86_64:gnu17")
+            k_b = st.make_cache_key("p" * 64, "rev1", "d" * 64, engine="generate", dialect="x86_64:c2y")
+            self.assertNotEqual(k_a, k_b)
+
+            lean_src = root / "u.c.lean"
+            lean_src.write_text("-- lean\n", encoding="utf-8")
+            idx_src = root / "index.json"
+            idx_src.write_text('[["u.c", "f", 1, 1]]\n', encoding="utf-8")
+            st.cache_store_unit(
+                cache_dir, k_a, lean_src, {"unit": "u.c"}, extra_files={"index.json": idx_src}
+            )
+
+            restore_dir = root / "restore"
+            hit = st.cache_restore_unit(cache_dir, k_a, restore_dir / "u.c.lean", extra_dest_dir=restore_dir)
+            self.assertIsNotNone(hit)
+            self.assertEqual((restore_dir / "index.json").read_text(encoding="utf-8"), '[["u.c", "f", 1, 1]]\n')
+
+            # Corrupting an extra file invalidates cache lookup cleanly
+            extra_cached = st.cache_extra_dir(cache_dir, k_a) / "index.json"
+            extra_cached.write_text("CORRUPTED", encoding="utf-8")
+            self.assertIsNone(st.cache_lookup(cache_dir, k_a))
+
+    def test_libtool_and_proximity_disambiguation(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src = root / "src"
+            lber_src = src / "libraries" / "liblber"
+            ldap_src = src / "libraries" / "libldap"
+            lber_src.mkdir(parents=True)
+            ldap_src.mkdir(parents=True)
+            (lber_src / "version.c").write_text("/* empty */\n", encoding="utf-8")
+            (ldap_src / "version.c").write_text("/* empty */\n", encoding="utf-8")
+
+            # Simulate byte-identical stub objects + libtool .libs/ duplicate for liblber
+            stub = b"IDENTICAL-EMPTY-STUB-OBJECT"
+            (lber_src / ".libs").mkdir()
+            (ldap_src / ".libs").mkdir()
+            (lber_src / "version.o").write_bytes(stub)
+            (lber_src / ".libs" / "version.o").write_bytes(stub)
+            (ldap_src / "version.o").write_bytes(stub)
+
+            a_lber = lber_src / ".libs" / "liblber.a"
+            a_ldap = ldap_src / ".libs" / "libldap.a"
+            a_lber.write_bytes(build_ar_bytes([("version.o", stub)]))
+            a_ldap.write_bytes(build_ar_bytes([("version.o", stub)]))
+
+            db = root / "build" / "compile_commands.json"
+            db.parent.mkdir(parents=True)
+            db.write_text(
+                json.dumps(
+                    [
+                        {
+                            "directory": str(lber_src),
+                            "file": str(lber_src / "version.c"),
+                            "arguments": ["clang", "-c", "-O2", "version.c", "-o", "version.o"],
+                        },
+                        {
+                            "directory": str(lber_src),
+                            "file": str(lber_src / "version.c"),
+                            "arguments": ["clang", "-c", "-O2", "version.c", "-o", ".libs/version.o"],
+                        },
+                        {
+                            "directory": str(ldap_src),
+                            "file": str(ldap_src / "version.c"),
+                            "arguments": ["clang", "-c", "-O2", "version.c", "-o", "version.o"],
+                        },
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            inv = st.build_disambiguated_inventory([a_lber, a_ldap], db, src, project="openldap")
+            self.assertEqual(len(inv["units"]), 2)
+            for u in inv["units"]:
+                self.assertNotIn("issue", u)
+            self.assertEqual(
+                [u["unit"] for u in inv["units"]],
+                ["libraries/liblber/version.c", "libraries/libldap/version.c"],
+            )
+
+    def test_workflow_matrix_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "gh_output.txt"
+            rc = st.main(["workflow-matrix", "--github-output", str(out)])
+            self.assertEqual(rc, 0)
+            lines = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
+            projects = json.loads(lines["projects"])
+            sharded = json.loads(lines["sharded_projects"])
+            self.assertEqual(len({p["project"] for p in projects}), 15)
+            self.assertEqual(sum(1 for p in projects if p["project"] == "openssl"), 8)
+            self.assertTrue(any(s["project"] == "openssl" and s["shards"] == 8 for s in sharded))
+            self.assertEqual(len(lines["c2lean_pin"]), 16)
+            self.assertEqual(len(lines["dsl_hash"]), 64)
+
 
 if __name__ == "__main__":
     unittest.main()

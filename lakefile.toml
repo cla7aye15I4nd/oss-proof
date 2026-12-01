@@ -348,6 +348,8 @@ options = ["-DBUILD_STATIC_LIBS=ON", "-DBUILD_SHARED_LIBS=OFF", "-DBUILD_CURL_EX
 targets = ["libcurl_static"]
 archives = ["lib/libcurl.a"]
 packages = ["libssl-dev", "libidn2-dev", "zlib1g-dev", "libzstd-dev"]
+shards = 2
+timeout-minutes = 90
 
 [translation.curl.link-dependencies]
 ssl = "openssl"
@@ -399,7 +401,8 @@ configure = ["perl", "Configure", "linux-x86_64", "no-shared", "no-tests"]
 make = [["build_libs"]]
 archives = ["libcrypto.a", "libssl.a"]
 packages = ["perl"]
-timeout-minutes = 355
+shards = 8
+timeout-minutes = 90
 
 [translation.krb5]
 build-system = "configure"
@@ -409,7 +412,8 @@ configure = ["./configure", "--enable-static", "--disable-shared", "--without-sy
 make = [["all-prerecurse"], ["-C", "util"], ["-C", "include"], ["-C", "lib"]]
 archives = ["lib/lib*.a"]
 packages = ["autoconf", "automake", "bison", "byacc", "flex", "gettext", "libdb-dev", "libkeyutils-dev", "libssl-dev"]
-timeout-minutes = 355
+shards = 4
+timeout-minutes = 90
 
 [translation.krb5.expected-members]
 frontend = ["libgssrpc.a/auth_none.o", "libgssrpc.a/auth_gss.o", "libgssrpc.a/pmap_prot2.o", "libgssrpc.a/svc_raw.o"]
@@ -421,6 +425,8 @@ configure = ["./configure", "--enable-static", "--disable-shared", "--disable-sl
 make = [["-C", "include"], ["-C", "libraries"]]
 archives = ["libraries/liblber/.libs/liblber.a", "libraries/libldap/.libs/libldap.a", "libraries/liblutil/liblutil.a", "libraries/liblunicode/liblunicode.a", "libraries/librewrite/librewrite.a"]
 packages = ["groff-base", "libssl-dev", "libsasl2-dev"]
+shards = 2
+timeout-minutes = 90
 
 [translation.openldap.expected-members]
 frontend = ["liblber.a/bprint.o", "liblber.a/decode.o", "librewrite.a/config.o"]
@@ -453,6 +459,8 @@ configure = ["./configure", "--enable-static", "--disable-shared"]
 make = [["-C", "lib"]]
 archives = ["lib/.libs/libunistring.a"]
 packages = ["autoconf", "automake", "gperf", "libtool", "texinfo"]
+shards = 3
+timeout-minutes = 90
 
 [[translation.libunistring.bootstrap-checkouts]]
 directory = "gnulib"
