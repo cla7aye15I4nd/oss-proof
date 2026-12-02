@@ -185,7 +185,7 @@ def VectorRO (tags : TypeEnv) (F : PMem) (vb : BlockId) : Prop :=
     vvals "entry" = some (.ptr ab 0) ∧
     vvals "max" = some (.int .i32 maxv) ∧
     vvals "cur" = some (.int .i32 curv) ∧
-    0 ≤ curv.toInt ∧ curv.toInt ≤ 1073741824 ∧
+    0 ≤ curv.toInt ∧
     ∃ ablk, F ab = some ablk ∧
       curv.toInt.toNat * 8 ≤ ablk.size ∧
       Mem.isAligned ablk 0 8 = true ∧
@@ -197,9 +197,9 @@ def VectorRO (tags : TypeEnv) (F : PMem) (vb : BlockId) : Prop :=
 
 theorem VectorRO.mono {tags : TypeEnv} {F F' : PMem} {vb : BlockId}
     (h : VectorRO tags F vb) (hsub : PMem.Sub F F') : VectorRO tags F' vb := by
-  obtain ⟨vvals, ab, maxv, curv, entPtrs, hobj, hcmp, hent, hmax, hcur, hc0, hc1,
+  obtain ⟨vvals, ab, maxv, curv, entPtrs, hobj, hcmp, hent, hmax, hcur, hc0,
     ablk, hFa, hsz, hal, hitems⟩ := h
-  exact ⟨vvals, ab, maxv, curv, entPtrs, hobj.mono hsub, hcmp, hent, hmax, hcur, hc0, hc1,
+  exact ⟨vvals, ab, maxv, curv, entPtrs, hobj.mono hsub, hcmp, hent, hmax, hcur, hc0,
     ablk, hsub ab ablk hFa, hsz, hal, fun i hi =>
       let ⟨hrd, he⟩ := hitems i hi; ⟨hrd, he.mono hsub⟩⟩
 
@@ -313,7 +313,7 @@ def vectorGetSpec (tags : TypeEnv) : FnSpec where
       vvals "entry" = some (.ptr ab 0) ∧
       vvals "max" = some (.int .i32 maxv) ∧
       vvals "cur" = some (.int .i32 curv) ∧
-      0 ≤ curv.toInt ∧ curv.toInt ≤ 1073741824 ∧ curv.toInt.toNat = g.cur ∧
+      0 ≤ curv.toInt ∧ curv.toInt.toNat = g.cur ∧
       ∃ ablk, F ab = some ablk ∧ g.cur * 8 ≤ ablk.size ∧ Mem.isAligned ablk 0 8 = true ∧
         ∀ i, i < g.cur →
           (∀ (m : Mem) (b' : BlockId), m.blocks b' = some ablk →
@@ -452,29 +452,33 @@ private theorem SafeN.index_ptr_lval_frame {prog : Prog} {cfg : PointerConfig} {
     rfl
   exact SafeN.of_exprPure hstep hk
 
-/-- Compute `(l + r) / 2` in signed 32-bit `int` when `0 ≤ l ≤ r ≤ 1073741823`. -/
-private theorem div2_i32_mid (l r : BitVec 32) (hl0 : 0 ≤ l.toInt) (hlr : l.toInt ≤ r.toInt)
-    (hr : r.toInt ≤ 1073741823) :
-    evalIntBinary .div (.int .i32 (BitVec.ofInt 32 (l.toInt + r.toInt))) (.int .i32 (BitVec.ofInt 32 2)) =
-      some (.int .i32 (BitVec.ofInt 32 ((l.toInt + r.toInt).tdiv 2)), .int .i32) ∧
-    l.toInt ≤ (BitVec.ofInt 32 ((l.toInt + r.toInt).tdiv 2)).toInt ∧
-    (BitVec.ofInt 32 ((l.toInt + r.toInt).tdiv 2)).toInt ≤ r.toInt := by
-  have hsum : (BitVec.ofInt 32 (l.toInt + r.toInt)).toInt = l.toInt + r.toInt :=
+/-- Compute `(r - l) / 2` and `l + (r - l) / 2` in signed 32-bit `int` for any `0 ≤ l ≤ r`. -/
+private theorem div2_i32_mid (l r : BitVec 32) (hl0 : 0 ≤ l.toInt) (hlr : l.toInt ≤ r.toInt) :
+    evalIntBinary .div (.int .i32 (BitVec.ofInt 32 (r.toInt - l.toInt))) (.int .i32 (BitVec.ofInt 32 2)) =
+      some (.int .i32 (BitVec.ofInt 32 ((r.toInt - l.toInt).tdiv 2)), .int .i32) ∧
+    (BitVec.ofInt 32 ((r.toInt - l.toInt).tdiv 2)).toInt = (r.toInt - l.toInt) / 2 ∧
+    l.toInt ≤ (BitVec.ofInt 32 (l.toInt + (BitVec.ofInt 32 ((r.toInt - l.toInt).tdiv 2)).toInt)).toInt ∧
+    (BitVec.ofInt 32 (l.toInt + (BitVec.ofInt 32 ((r.toInt - l.toInt).tdiv 2)).toInt)).toInt ≤ r.toInt := by
+  have hrlt : r.toInt < 2147483648 := r.toInt_lt
+  have hdiff : (BitVec.ofInt 32 (r.toInt - l.toInt)).toInt = r.toInt - l.toInt :=
     ofInt32_toInt_of_range (by omega)
-  have hbmod : (l.toInt + r.toInt).bmod 4294967296 = l.toInt + r.toInt := by
-    simpa [BitVec.toInt_ofInt] using hsum
-  have hdiv : (l.toInt + r.toInt).tdiv 2 = (l.toInt + r.toInt) / 2 :=
+  have hbmod : (r.toInt - l.toInt).bmod 4294967296 = r.toInt - l.toInt := by
+    simpa [BitVec.toInt_ofInt] using hdiff
+  have hdiv : (r.toInt - l.toInt).tdiv 2 = (r.toInt - l.toInt) / 2 :=
     Int.tdiv_eq_ediv_of_nonneg (by omega)
-  have hq : (BitVec.ofInt 32 ((l.toInt + r.toInt).tdiv 2)).toInt = (l.toInt + r.toInt) / 2 := by
+  have hq : (BitVec.ofInt 32 ((r.toInt - l.toInt).tdiv 2)).toInt = (r.toInt - l.toInt) / 2 := by
     rw [hdiv]; exact ofInt32_toInt_of_range (by omega)
-  refine ⟨?_, by omega, by omega⟩
-  have hrng : IntKind.i32.inRange ((l.toInt + r.toInt).tdiv 2) = true := by
+  have hsum : (BitVec.ofInt 32 (l.toInt + (BitVec.ofInt 32 ((r.toInt - l.toInt).tdiv 2)).toInt)).toInt =
+      l.toInt + (r.toInt - l.toInt) / 2 := by
+    rw [hq]; exact ofInt32_toInt_of_range (by omega)
+  refine ⟨?_, hq, by omega, by omega⟩
+  have hrng : IntKind.i32.inRange ((r.toInt - l.toInt).tdiv 2) = true := by
     rw [hdiv]
     simp only [IntKind.inRange, IntKind.minVal, IntKind.maxVal, IntKind.signed, IntKind.bits,
       Bool.and_eq_true, decide_eq_true_eq, ↓reduceIte]
     omega
   simp [evalIntBinary, valAsInt?, IntKind.usualArith, IntKind.promote, IntKind.rank,
-    IntKind.signed, IntKind.bits, hsum, hbmod, ofIntExact, hrng]
+    IntKind.signed, IntKind.bits, hdiff, hbmod, ofIntExact, hrng]
 
 /-- `u16` decrement-assign `suffix.length -= d` where `d ≤ len.toNat`. -/
 private theorem u16_sub_step (len : BitVec 16) (d : Int) (hd0 : 0 ≤ d) (hd1 : d ≤ len.toNat) :
@@ -627,7 +631,7 @@ theorem vector_get_body (n : Nat) :
     · c_steps
       c_exit (fun _ hl => ⟨.inl rfl, hl⟩)
   · -- `v = .ptr vb 0`
-    obtain ⟨vvals, ab, maxv, curv, hobj, hcmp, hent, hmax, hcur, hc0, hc1, hcurEq,
+    obtain ⟨vvals, ab, maxv, curv, hobj, hcmp, hent, hmax, hcur, hc0, hcurEq,
       ablk, hFa, hsz, hal, hitems⟩ := hro (by simp)
     refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
     intro m1 hS
@@ -692,8 +696,9 @@ theorem vector_find_body (n : Nat)
     c_steps
     c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
   · -- `v = .ptr vb 0`
-    obtain ⟨vvals, ab, maxv, curv, entPtrs, hobj, hcmp, hentry, hmax, hcur, hc0, hc1,
+    obtain ⟨vvals, ab, maxv, curv, entPtrs, hobj, hcmp, hentry, hmax, hcur, hc0,
       ablk, hFa, hsz, hal, hitems⟩ := hvec? (by simp)
+    have hcurLt : curv.toInt < 2147483648 := curv.toInt_lt
     refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
     intro m1 hS
     have h0_32 : (BitVec.ofInt 32 0).toInt = 0 := ofInt32_toInt_of_range (by omega)
@@ -714,53 +719,57 @@ theorem vector_find_body (n : Nat)
       c_step_core
       c_steps
       · -- `l ≤ r`
-        have hmid := div2_i32_mid lv rv hl0 (by omega) (by omega)
-        let mid : BitVec 32 := BitVec.ofInt 32 ((lv.toInt + rv.toInt).tdiv 2)
-        have hmid1 : lv.toInt ≤ mid.toInt := hmid.2.1
-        have hmid2 : mid.toInt ≤ rv.toInt := hmid.2.2
+        have hmid := div2_i32_mid lv rv hl0 (by omega)
+        let qv : BitVec 32 := BitVec.ofInt 32 ((rv.toInt - lv.toInt).tdiv 2)
+        have hqv : qv.toInt = (rv.toInt - lv.toInt) / 2 := hmid.2.1
+        let mid : BitVec 32 := BitVec.ofInt 32 (lv.toInt + qv.toInt)
+        have hmid1 : lv.toInt ≤ mid.toInt := hmid.2.2.1
+        have hmid2 : mid.toInt ≤ rv.toInt := hmid.2.2.2
         have hm0 : 0 ≤ mid.toInt := by omega
         have hm1 : mid.toInt < curv.toInt := by omega
         have hmNat : mid.toInt.toNat < curv.toInt.toNat := by omega
         c_steps
-        -- Step `(l + r) / 2` explicitly via `SafeN.binop` using `div2_i32_mid`
+        -- Step `(r - l) / 2` explicitly via `SafeN.binop` using `div2_i32_mid`
         refine SafeN.binop (by simp only [applyBinary, CTy.isPtr, CTy.unqual, Bool.false_or, Bool.false_eq_true, ↓reduceIte, hmid.1]; rfl) ?_
         c_steps
-        simp only [BitVec.ofInt_toInt] at hS ⊢
-        -- Compute `&v->entry[m]` via `SafeN.index_ptr_lval_frame`
-        refine SafeN.index_ptr_lval_frame hS hFa rfl hm0 (by omega) ?_
-        c_steps
-        -- Indirect call `v->cmp(&elem, &v->entry[m])` = `suffix_compare_array`
-        c_call_lend [] (⟨m.nextBlock + 1, 0, ab, mid.toInt * 8⟩ : CmpArrG)
-          (fun _ hl => ⟨rfl, hl⟩)
-          (fun _ hl2 hs => by
-            refine ⟨fptrToEntry_of_slot hl2 (i := 4) rfl hent hs, ?_⟩
-            have hidx : (mid.toInt.toNat : Int) = mid.toInt := Int.toNat_of_nonneg hm0
-            obtain ⟨hrd, he⟩ := hitems mid.toInt.toNat hmNat
-            refine ⟨ablk, entPtrs mid.toInt.toNat, hs ab ablk hFa,
-              by dsimp only; omega, by dsimp only; omega, ?_, he.toKey.mono hs⟩
-            intro m' hm'
-            simpa [hidx] using hrd m' ab hm')
-        c_open ⟨⟨res, rfl⟩, hl⟩
-        c_run
-        · -- `res > 0`: `l = m + 1`
-          simp only [BitVec.ofInt_toInt] at hS
-          c_continue ⟨BitVec.ofInt 32 (mid.toInt + 1), rv, some (.int .i32 mid),
-            some (.int .i32 res),
-            by rw [ofInt32_toInt_of_range (by omega)]; omega,
-            by rw [ofInt32_toInt_of_range (by omega)]; omega, hr0, hr1⟩
-        · -- `res > 0`: `m + 1` signed 32-bit range
+        · simp only [BitVec.ofInt_toInt] at hS ⊢
+          -- Compute `&v->entry[m]` via `SafeN.index_ptr_lval_frame`
+          refine SafeN.index_ptr_lval_frame hS hFa rfl hm0 (by omega) ?_
+          c_steps
+          -- Indirect call `v->cmp(&elem, &v->entry[m])` = `suffix_compare_array`
+          c_call_lend [] (⟨m.nextBlock + 1, 0, ab, mid.toInt * 8⟩ : CmpArrG)
+            (fun _ hl => ⟨rfl, hl⟩)
+            (fun _ hl2 hs => by
+              refine ⟨fptrToEntry_of_slot hl2 (i := 4) rfl hent hs, ?_⟩
+              have hidx : (mid.toInt.toNat : Int) = mid.toInt := Int.toNat_of_nonneg hm0
+              obtain ⟨hrd, he⟩ := hitems mid.toInt.toNat hmNat
+              refine ⟨ablk, entPtrs mid.toInt.toNat, hs ab ablk hFa,
+                by dsimp only; omega, by dsimp only; omega, ?_, he.toKey.mono hs⟩
+              intro m' hm'
+              simpa [hidx] using hrd m' ab hm')
+          c_open ⟨⟨res, rfl⟩, hl⟩
+          c_run
+          · -- `res > 0`: `l = m + 1`
+            simp only [BitVec.ofInt_toInt] at hS
+            c_continue ⟨BitVec.ofInt 32 (mid.toInt + 1), rv, some (.int .i32 mid),
+              some (.int .i32 res),
+              by rw [ofInt32_toInt_of_range (by omega)]; omega,
+              by rw [ofInt32_toInt_of_range (by omega)]; omega, hr0, hr1⟩
+          · -- `res > 0`: `m + 1` signed 32-bit range
+            omega
+          · -- `res < 0`: `r = m - 1`
+            simp only [BitVec.ofInt_toInt] at hS
+            c_continue ⟨lv, BitVec.ofInt 32 (mid.toInt - 1), some (.int .i32 mid),
+              some (.int .i32 res), hl0, hl1,
+              by rw [ofInt32_toInt_of_range (by omega)]; omega,
+              by rw [ofInt32_toInt_of_range (by omega)]; omega⟩
+          · -- `res < 0`: `m - 1` signed 32-bit range
+            omega
+          · -- `res == 0`: `return m`
+            c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
+        · -- `l + (r - l) / 2` signed 32-bit range
           omega
-        · -- `res < 0`: `r = m - 1`
-          simp only [BitVec.ofInt_toInt] at hS
-          c_continue ⟨lv, BitVec.ofInt 32 (mid.toInt - 1), some (.int .i32 mid),
-            some (.int .i32 res), hl0, hl1,
-            by rw [ofInt32_toInt_of_range (by omega)]; omega,
-            by rw [ofInt32_toInt_of_range (by omega)]; omega⟩
-        · -- `res < 0`: `m - 1` signed 32-bit range
-          omega
-        · -- `res == 0`: `return m`
-          c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
-      · -- `l + r` signed 32-bit range
+      · -- `r - l` signed 32-bit range
         omega
       · -- `l > r`: exit loop and `return -1`
         rw [show ([CStmt.returnStmt (some (CExpr.unary UnOp.neg (CExpr.lit 1)))] : List CStmt).isEmpty = false from rfl]
@@ -1349,15 +1358,15 @@ theorem lookup_suffix_body (hL : LSLinked prog) (hGl : LSGlobals prog G bBuiltin
               c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
             · exact absurd hi (Nat.not_lt_zero i)
         · -- Case 4: Loaded vector context (`psl->dafsa == NULL`, `psl->suffixes = .ptr vb 0`)
-          obtain ⟨vvals, ab, maxv, curv, entPtrs, hvobj, hcmp, hent, hmax, hcur, hc0, hc1,
+          obtain ⟨vvals, ab, maxv, curv, entPtrs, hvobj, hcmp, hent, hmax, hcur, hc0,
             ablk, hFa, hsz, hal, hitems⟩ := hvec
           have hvecRO : VectorRO prog.tags F vb :=
-            ⟨vvals, ab, maxv, curv, entPtrs, hvobj, hcmp, hent, hmax, hcur, hc0, hc1,
+            ⟨vvals, ab, maxv, curv, entPtrs, hvobj, hcmp, hent, hmax, hcur, hc0,
               ablk, hFa, hsz, hal, hitems⟩
           have hgetRO : ∀ (F' : PMem), PMem.Sub F F' →
               ∀ args, (vectorGetSpec prog.tags).ro ⟨vb, curv.toInt.toNat, entPtrs⟩ args F' := by
             intro F' hs _ _
-            exact ⟨vvals, ab, maxv, curv, hvobj.mono hs, hcmp, hent, hmax, hcur, hc0, hc1, rfl,
+            exact ⟨vvals, ab, maxv, curv, hvobj.mono hs, hcmp, hent, hmax, hcur, hc0, rfl,
               ablk, hs ab ablk hFa, hsz, hal, fun i hi =>
                 let ⟨hrd, he⟩ := hitems i hi; ⟨hrd, he.mono hs⟩⟩
           c_steps

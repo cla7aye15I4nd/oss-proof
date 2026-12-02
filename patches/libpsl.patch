@@ -1,7 +1,7 @@
-From 0c2170d1537e2ffd9daa0ff6c349226e30e5dfd3 Mon Sep 17 00:00:00 2001
+From f5bf3f62573cf53714da1ea08be1580d346ed1e5 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:31 -0800
-Subject: [PATCH 1/8] lookup_string_in_fixed_set: bounds-check offsets in
+Subject: [PATCH 1/9] lookup_string_in_fixed_set: bounds-check offsets in
  GetNextOffset
 
 Replace out-of-bounds `*pos + 2 < end` pointer formation with
@@ -56,10 +56,10 @@ index 3d4aa32..ea16468 100644
 2.53.0
 
 
-From 9e5c6afaf692d003e74c8fb6847e97e9f51b41c3 Mon Sep 17 00:00:00 2001
+From 2fa68aa16b5adb850ac88b805d487a29ef439d04 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:31 -0800
-Subject: [PATCH 2/8] lookup_string_in_fixed_set: guard NULL pointers before
+Subject: [PATCH 2/9] lookup_string_in_fixed_set: guard NULL pointers before
  pointer arithmetic
 
 Check `if (!graph || !key) return -1;` before computing `graph + length`
@@ -96,10 +96,10 @@ index ea16468..06fdbc2 100644
 2.53.0
 
 
-From 2bb5e9aa36145422286141da77e0e31bcf137c95 Mon Sep 17 00:00:00 2001
+From fa5ddc5cf46d522ba2a37353f9663c2b13ff42cd Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:31 -0800
-Subject: [PATCH 3/8] psl: use void-pointer comparator signature for vector
+Subject: [PATCH 3/9] psl: use void-pointer comparator signature for vector
  qsort
 
 Calling `suffix_compare_array` through an incompatible function-pointer
@@ -176,10 +176,10 @@ index b5b1743..f53e276 100644
 2.53.0
 
 
-From 59811a83d17bbd293b9589978fb020c3982d9a23 Mon Sep 17 00:00:00 2001
+From 9ddfba086e946c647231a6943ec942d20c16f2c6 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:31 -0800
-Subject: [PATCH 4/8] psl: guard vector_add capacity doubling against INT_MAX
+Subject: [PATCH 4/9] psl: guard vector_add capacity doubling against INT_MAX
  overflow
 
 Prevent signed integer overflow when doubling `v->max` inside
@@ -206,10 +206,10 @@ index f53e276..7d1259b 100644
 2.53.0
 
 
-From 2c884be59f0399fec3b8c5663341bc6eb5c31a3b Mon Sep 17 00:00:00 2001
+From b0c56c4a230346d3c3e886f07cd1eb33fbf17af5 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:31 -0800
-Subject: [PATCH 5/8] psl: avoid one-before-start pointer arithmetic in domain
+Subject: [PATCH 5/9] psl: avoid one-before-start pointer arithmetic in domain
  label scan
 
 The backward loops in `psl_unregistrable_domain` and
@@ -254,10 +254,10 @@ index 7d1259b..ea02103 100644
 2.53.0
 
 
-From bb07e770343ac217e75f1339dc388c62de401e50 Mon Sep 17 00:00:00 2001
+From 42b53b45e298264f822463d6348dc76014fe8547 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:31 -0800
-Subject: [PATCH 6/8] psl: guard DAFSA realloc doubling against size_t overflow
+Subject: [PATCH 6/9] psl: guard DAFSA realloc doubling against size_t overflow
 
 In `psl_load_fp`, check `size > (size_t)-1 / 2` before computing
 `size *= 2` in `realloc(psl->dafsa, ...)` to prevent allocation size
@@ -283,10 +283,10 @@ index ea02103..85fd0f2 100644
 2.53.0
 
 
-From cd747dbae1b7e8d875201f368a144cd90e69b5aa Mon Sep 17 00:00:00 2001
+From 46802b3f1e11e147b3e3a1114d273ec676cfd388 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:32 -0800
-Subject: [PATCH 7/8] psl: guard suffix counters against INT_MAX overflow and
+Subject: [PATCH 7/9] psl: guard suffix counters against INT_MAX overflow and
  avoid idna leaks
 
 Check `nexceptions`, `nwildcards`, and `nsuffixes` against `INT_MAX`
@@ -361,10 +361,10 @@ index 85fd0f2..debf3bf 100644
 2.53.0
 
 
-From 4a563825d9a29453ce3f4bb5eb40815652e0075b Mon Sep 17 00:00:00 2001
+From d39f6f7332a4902e7411ba2b29253cdf4dfac2e9 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:32 -0800
-Subject: [PATCH 8/8] psl: reject trailing double-colon after 8 groups in
+Subject: [PATCH 8/9] psl: reject trailing double-colon after 8 groups in
  is_ip6
 
 Prevent an out-of-bounds loop iteration in `is_ip6` when a `:`
@@ -385,6 +385,35 @@ index debf3bf..8b06deb 100644
  			continue;
  		}
  		for (n = j = 0; j < 4 && (d = hexval(s[j])) >= 0; j++)
+-- 
+2.53.0
+
+
+From a6c667ad1c5a365356c61eeb425f3fe6be13c787 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 07:36:04 -0800
+Subject: [PATCH 9/9] psl: avoid signed overflow in vector_find midpoint
+
+Compute `m = l + (r - l) / 2` instead of `m = (l + r) / 2` inside
+`vector_find` so binary search over vectors with `v->cur > INT_MAX / 2`
+cannot overflow signed 32-bit `int`.
+---
+ src/psl.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/psl.c b/src/psl.c
+index 8b06deb..1797ae1 100644
+--- a/src/psl.c
++++ b/src/psl.c
+@@ -238,7 +238,7 @@ static int vector_find(const psl_vector_t *v, psl_entry_t *elem)
+ 
+ 		/* binary search for element (exact match) */
+ 		for (l = 0, r = v->cur - 1; l <= r;) {
+-			m = (l + r) / 2;
++			m = l + (r - l) / 2;
+ 			if ((res = v->cmp(&elem, &v->entry[m])) > 0) l = m + 1;
+ 			else if (res < 0) r = m - 1;
+ 			else return m;
 -- 
 2.53.0
 

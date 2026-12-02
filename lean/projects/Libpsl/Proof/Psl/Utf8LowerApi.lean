@@ -1529,33 +1529,9 @@ private theorem utf8Lower_tableValid {gb sb lb : Nat → UInt64} {eb : UInt64}
             (ih j (Nat.lt_succ_of_le hj)))
     · cases hf
 
-/-- Post-state corrected contract for `psl_str_to_utf8lower`.
-
-Identical to `psl_str_to_utf8lower_contract` in signature, precondition, and `modSet`, with the
-sole post-state correction that `ownedCStringCell` is evaluated in the **post-state** memory `m'`
-rather than the pre-state memory `m`.
-
-Note: `Libpsl/Code/src/psl.c.lean` declares `c_spec_pred owned_cstring_cell [tags, m]` and
-`C99/DSL/Elab.lean`'s `specCtxArgIdent` maps `"m"` to `ctx.mId` (pre-state `m`) rather than
-`ctx.memId` (post-state `m'` in `ensures`), which makes `psl_str_to_utf8lower_contract.post` ask
-for `ownedCStringCell tags m lower` in the pre-state memory `m` — unsatisfiable when the caller
-passes an uninitialized or `NULL`-initialized `*lower` cell and `psl_str_to_utf8lower` allocates a
-fresh heap copy in `m'`. -/
-def psl_str_to_utf8lower_contract_postM' : FnContract Libpsl.Contract.ApiView :=
-  { psl_str_to_utf8lower_contract with
-    post := fun tags _ view _ args ret m' view' =>
-      match args with
-      | [_, _, _, lower] =>
-        match ret with
-        | .int .i32 bv =>
-          view' = view ∧
-            (Int32.ofBitVec bv ≠ 0 ∨ lower = .null ∨ Libpsl.Contract.ownedCStringCell tags m' lower)
-        | _ => False
-      | _ => False }
-
 /-- Complete public API safety for `psl_str_to_utf8lower` under `RuntimeContracts`,
-`ApiViewBound`, and `ApiGlobalsKept`, against the true post-state `m'` contract
-`psl_str_to_utf8lower_contract_postM'`. Unconditional across all caller inputs (including
+`ApiViewBound`, and `ApiGlobalsKept`, directly against the source contract
+`psl_str_to_utf8lower_contract`. Unconditional across all caller inputs (including
 `str = NULL`, `lower = NULL`, non-ASCII `str`, nonzero `lower` offset, and arbitrary aliasing
 among `str`, `lower`, and `view.errnoBlock`). -/
 theorem psl_str_to_utf8lower_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
@@ -1566,7 +1542,7 @@ theorem psl_str_to_utf8lower_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     (runtime : Libpsl.External.RuntimeContracts prog strictPointerConfig ext isOpen)
     (viewBound : ApiViewBound prog m0 os0 isOpen view)
     (hkeep : ApiGlobalsKept prog m0 m) :
-    ApiCallSafeAt prog gEnv ext view m psl_str_to_utf8lower_contract_postM' := by
+    ApiCallSafeAt prog gEnv ext view m psl_str_to_utf8lower_contract := by
   have hp := VCGen.Call.initProg_progOfTUs init
   obtain ⟨bG, blkG, hm0G, hkindG, hpermG, hltG⟩ := init_ro_block_gt_errno init
   have hmG : m.blocks bG = some blkG := hkeep.1 bG blkG hm0G hkindG hpermG
@@ -1613,7 +1589,7 @@ theorem psl_str_to_utf8lower_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
         cases h; rfl)
     ?_
   intro os args _ hpre htyped
-  simp only [psl_str_to_utf8lower_contract_postM', psl_str_to_utf8lower_contract] at hpre htyped ⊢
+  simp only [psl_str_to_utf8lower_contract] at hpre htyped ⊢
   obtain ⟨hlen, _⟩ := htyped
   match args with
   | [strV, encV, locV, lowerV] =>

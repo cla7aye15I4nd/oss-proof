@@ -480,7 +480,7 @@ theorem OwnedVec.toVectorRO {tags : TypeEnv} {vb : BlockId} {entries : List Bloc
     rw [isAligned_iff]; exact ⟨Int.le_refl 0, by decide, by simpa using hablk.align⟩
   refine ⟨vecRec ab cap entries.length, ab, BitVec.ofInt 32 (cap : Int),
     BitVec.ofInt 32 (entries.length : Int), fun i => entries[i]?.getD 0,
-    ⟨vblk, hvbF, hvobj⟩, rfl, rfl, rfl, rfl, by omega, by omega,
+    ⟨vblk, hvbF, hvobj⟩, rfl, rfl, rfl, rfl, by omega,
     ablk, habF, by rw [hcurToInt, hablk.size]; simp; omega, hal8, ?_⟩
   intro i hi
   have hi' : i < entries.length := by rw [hcurToInt] at hi; simpa using hi

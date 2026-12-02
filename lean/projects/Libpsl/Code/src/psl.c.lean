@@ -12,11 +12,12 @@ open C99 Machine
 c_spec_view Libpsl.Contract.ApiView
 c_spec_lib C99.Spec
 c_spec_pred api_context_valid [tags, view, m] := Libpsl.Contract.contextValid
+c_spec_pred api_context_valid_post [tags, view, m'] := Libpsl.Contract.contextValid
 c_spec_pred builtin_context [view] := Libpsl.Contract.builtinContext
 c_spec_pred stream_valid [view, m] := Libpsl.Contract.streamValid
 c_spec_pred owned_string [m] := Libpsl.Contract.ownedString
-c_spec_pred owned_cstring [m] := Libpsl.Contract.ownedCString
-c_spec_pred owned_cstring_cell [tags, m] := Libpsl.Contract.ownedCStringCell
+c_spec_pred owned_cstring [m'] := Libpsl.Contract.ownedCString
+c_spec_pred owned_cstring_cell [tags, m'] := Libpsl.Contract.ownedCStringCell
 c_spec_pred owned_string_freed [m, m'] := Libpsl.Contract.ownedStringFreed
 c_spec_pred context_blocks [tags, m] := Libpsl.Contract.contextBlockSet
 c_spec_pred context_freed [tags, m, m'] := Libpsl.Contract.contextFreed
@@ -7178,7 +7179,7 @@ c_fn static int vector_find(const psl_vector_t * v, psl_entry_t * elem) {
     int m;
     int res;
     for (l = 0, r = v->cur - 1; l <= r; ) {
-      m = (l + r) / 2;
+      m = l + (r - l) / 2;
       if ((res = v->cmp(&elem, &v->entry[m])) > 0)
         l = m + 1;
       else
@@ -7645,7 +7646,7 @@ c_pp "int psl_is_public_suffix(const psl_ctx_t *, const char *) __attribute__((v
 c_fn int psl_is_public_suffix(const psl_ctx_t * psl, const char * domain)
   requires psl == NULL || api_context_valid(psl);
   requires domain == NULL || cstring(domain);
-  modifies nothing;
+  modifies fresh_errno();
   ensures view' == view;
 {
   if (!psl || !domain)
@@ -7658,7 +7659,7 @@ c_pp "int psl_is_public_suffix2(const psl_ctx_t *, const char *, int) __attribut
 c_fn int psl_is_public_suffix2(const psl_ctx_t * psl, const char * domain, int type)
   requires psl == NULL || api_context_valid(psl);
   requires domain == NULL || cstring(domain);
-  modifies nothing;
+  modifies fresh_errno();
   ensures view' == view;
 {
   if (!psl || !domain)
@@ -7670,7 +7671,7 @@ c_fn int psl_is_public_suffix2(const psl_ctx_t * psl, const char * domain, int t
 c_fn const char * psl_unregistrable_domain(const psl_ctx_t * psl, const char * domain)
   requires psl == NULL || api_context_valid(psl);
   requires domain == NULL || cstring(domain);
-  modifies nothing;
+  modifies fresh_errno();
   ensures (ret == NULL || cstring(ret)) && view' == view;
 {
   int nlabels = 0;
@@ -7697,7 +7698,7 @@ c_pp "const char * psl_registrable_domain(const psl_ctx_t *, const char *) __att
 c_fn const char * psl_registrable_domain(const psl_ctx_t * psl, const char * domain)
   requires psl == NULL || api_context_valid(psl);
   requires domain == NULL || cstring(domain);
-  modifies nothing;
+  modifies fresh_errno();
   ensures (ret == NULL || cstring(ret)) && view' == view;
 {
   const char * p;
@@ -7725,7 +7726,7 @@ c_fn const char * psl_registrable_domain(const psl_ctx_t * psl, const char * dom
 c_fn psl_ctx_t * psl_load_file(const char * fname)
   requires fname == NULL || cstring(fname);
   modifies fresh_errno();
-  ensures (ret == NULL || api_context_valid(ret)) && view' == view;
+  ensures (ret == NULL || api_context_valid_post(ret)) && view' == view;
 {
   FILE * fp;
   psl_ctx_t * psl = ((void *)0);
@@ -7742,7 +7743,7 @@ c_fn psl_ctx_t * psl_load_file(const char * fname)
 c_fn psl_ctx_t * psl_load_fp(FILE * fp)
   requires fp == NULL || stream_valid(fp);
   modifies ptr_fresh_errno(fp);
-  ensures (ret == NULL || api_context_valid(ret)) && view' == view;
+  ensures (ret == NULL || api_context_valid_post(ret)) && view' == view;
 {
   psl_ctx_t * psl;
   psl_entry_t suffix;
@@ -8118,7 +8119,7 @@ c_fn int psl_is_cookie_domain_acceptable(const psl_ctx_t * psl, const char * hos
   requires psl == NULL || api_context_valid(psl);
   requires hostname == NULL || cstring(hostname);
   requires cookie_domain == NULL || cstring(cookie_domain);
-  modifies nothing;
+  modifies fresh_errno();
   ensures view' == view;
 {
   const char * p;
@@ -8208,7 +8209,7 @@ c_pp "psl_ctx_t * psl_latest(const char *) __attribute__((visibility(\"default\"
 c_fn psl_ctx_t * psl_latest(const char * fname)
   requires fname == NULL || cstring(fname);
   modifies fresh_errno();
-  ensures (ret == NULL || api_context_valid(ret)) && view' == view;
+  ensures (ret == NULL || api_context_valid_post(ret)) && view' == view;
 {
   psl_ctx_t * psl;
   const char * psl_fname[3];

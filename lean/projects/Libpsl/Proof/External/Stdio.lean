@@ -16,10 +16,12 @@ theorem token_frame_of_block_eq {ext : ExtHandler} {streamValid : OpenStream}
     (hh : streamValid m b) : streamValid m' b :=
   (hc.tokenFrame hblocks).mp hh
 
-theorem model_contracts (streamValid : OpenStream) (hframe : TokenFrame streamValid) :
+theorem model_contracts (streamValid : OpenStream) (hframe : TokenFrame streamValid)
+    (hlive : ∀ m b, streamValid m b → ∃ blk, m.blocks b = some blk ∧ blk.kind = .heap) :
     StdioContracts (model streamValid) streamValid := by
   constructor
   · exact hframe
+  · exact hlive
   · intro args m os out; rfl
   · intro args m os out; rfl
   · intro args m os out; rfl
@@ -83,7 +85,7 @@ theorem errnoEffect_frame {m m' : Mem} {os : OSState}
     (he : ErrnoEffect m m' os) :
     m'.nextBlock = m.nextBlock ∧
       ∀ b, b ≠ os.errnoBlk → m'.blocks b = m.blocks b := by
-  rcases he with rfl | ⟨e, hwrite⟩
+  rcases he with rfl | ⟨e, _, _, hwrite⟩
   · exact ⟨rfl, fun _ _ => rfl⟩
   · unfold Libc.writeErrno at hwrite
     exact ⟨C99.Proof.writeBytes_nextBlock hwrite,

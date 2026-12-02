@@ -1071,7 +1071,7 @@ theorem fopen_errno_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
     generalize ha : [Val.ptr g.b1 (Int64.ofInt g.o1), Val.ptr g.b2 (Int64.ofInt g.o2)] = args' at hstep
     cases hstep with
     | fopen_fail _ _ _ _ _ _ _ herr =>
-      rcases herr with rfl | ⟨e, hwr⟩
+      rcases herr with rfl | ⟨e, _, _, hwr⟩
       · exact hk _ _ _ PMem.empty (.inl ⟨rfl, rfl⟩) hH
       · have hH' := holds_after_writeErrno_nonglob hos hgl (fun _ h0 => by cases h0) hro.2.2 hH hwr
         exact hk _ _ _ PMem.empty (.inl ⟨rfl, rfl⟩) hH'
@@ -1125,7 +1125,7 @@ theorem fclose_errno_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandl
       injection ha with h1; injection h1 with hb; subst b0
       have hH' := holds_after_free_single hH hfree
       exact hk _ _ _ PMem.empty ⟨⟨_, rfl⟩, rfl⟩ hH'
-    | fclose_error b0 _ m1 _ _ _ _ hfree _ herr =>
+    | fclose_error b0 _ m1 _ _ _ _ _ hfree _ herr =>
       injection ha with h1; injection h1 with hb; subst b0
       have hH1 := holds_after_free_single hH hfree
       obtain ⟨eblk, hm_e, hk_e⟩ := hgl
@@ -1286,7 +1286,7 @@ theorem fgets_errno_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
         unfold arr; exact ⟨fblk, rfl, hsz, hperm, hkind, hba, hread⟩
       exact hk _ _ _ (PMem.single g.fb fblk)
         (.inl ⟨rfl, g.vals, by simpa [sepList, sep_emp_right] using harrOld⟩) hH
-    | fgets_error b0 _ n0 fb0 fo0 _ m1 _ _ _ _ _ _ _ frag _ _ _ hwr herr _ _ =>
+    | fgets_error b0 _ n0 fb0 fo0 _ m1 _ _ _ _ _ _ _ _ frag _ _ _ hwr herr _ _ =>
       injection ha with h1 h2; injection h1 with hfb hfo
       injection h2 with h3 h4; injection h3 with _ hn; injection h4 with h5; injection h5 with hsb
       subst fb0 b0
@@ -1434,7 +1434,7 @@ theorem fread_errno_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
       refine hk _ _ _ (PMem.single g.bd g.blk)
         ⟨0, g.blk, rfl, Nat.zero_le _, rfl, rfl, rfl, fun _ _ => rfl, fun _ h0 => by simp at h0,
           by simp only [sepList, sep_emp_right]; exact ⟨rfl, hkind, hperm⟩⟩ hH
-    | fread_error _ _ _ _ _ _ _ _ _ _ herr _ =>
+    | fread_error _ _ _ _ _ _ _ _ _ _ _ herr _ =>
       have hhng : ∀ bx, PMem.single g.bd g.blk eBlk = some bx → bx.kind ≠ .global := by
         intro bx h1; simp only [PMem.single] at h1
         split at h1
@@ -1556,7 +1556,7 @@ theorem stat_opt_errno_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
       exact ⟨_, rfl, hkind, hperm, hsize, halign, fun sec' hEq tags' m1 hm1 => by
         cases hEq
         exact readVal_stat_mtime' hmb hsize halign hbytes hpreB hpostB hwr' hb' m1 hm1⟩
-    | stat_error _ sb0 so0 _ m1 _ _ _ _ _ bytes _ hwr herr =>
+    | stat_error _ sb0 so0 _ m1 _ _ _ _ _ _ bytes _ hwr herr =>
       injection ha with _ h2; injection h2 with h3; injection h3 with hsb hso
       subst sb0
       have hwr' : m.writeBytes g.sb 0 bytes = some m1 := hso ▸ hwr
@@ -1581,7 +1581,7 @@ theorem stat_opt_errno_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHan
       simp only [sepList, sep_emp_right]
       exact ⟨sblk1, rfl, hkind, hperm, hsize, halign, fun _ h => by cases h⟩
     | stat_error_unchanged _ _ _ _ _ _ _ _ herr =>
-      rcases herr with rfl | ⟨e, hwr⟩
+      rcases herr with rfl | ⟨e, _, _, hwr⟩
       · exact hk _ _ _ (PMem.single g.sb sblk)
           (.inr ⟨BitVec.ofInt 32 (-1), rfl, by decide,
             by simp only [sepList, sep_emp_right]; exact ⟨sblk, rfl, hkind, hperm, hsize, halign,

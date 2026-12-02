@@ -518,7 +518,7 @@ theorem fopen_lit_errno_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
     generalize ha : [Val.ptr g.b1 (Int64.ofInt g.o1), Val.ptr g.b2 0] = args' at hstep
     cases hstep with
     | fopen_fail _ _ _ _ _ _ _ herr =>
-      rcases herr with rfl | ⟨e, hwr⟩
+      rcases herr with rfl | ⟨e, _, _, hwr⟩
       · exact hk _ _ _ PMem.empty (.inl ⟨rfl, rfl⟩) hH0
       · have hH' := holds_after_writeErrno_nonglob hos hgl (fun _ h0 => by cases h0) hro.2 hH0 hwr
         exact hk _ _ _ PMem.empty (.inl ⟨rfl, rfl⟩) hH'

@@ -289,21 +289,21 @@ private theorem stdio_step_stat_inv {isOpen : Libpsl.External.Stdio.OpenStream}
   cases h with
   | stat_ok path sb so _ _ _ bytes _ _ _ htime hwr =>
     exact ⟨rfl, .inl ⟨rfl, path, sb, so, bytes, rfl, htime, hwr⟩⟩
-  | stat_error path sb so _ m1 _ _ e _ _ bytes _ hwr herr =>
+  | stat_error path sb so _ m1 _ _ e _ _ _ bytes _ hwr herr =>
     exact ⟨rfl, .inr ⟨rfl, path, sb, so, rfl, .inl ⟨m1, bytes, e, hwr, herr⟩⟩⟩
   | stat_error_unchanged path sb so _ _ _ _ _ he =>
     exact ⟨rfl, .inr ⟨rfl, path, sb, so, rfl, .inr he⟩⟩
   | fopen_fail _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
   | fopen_ok _ _ _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
   | fclose_ok _ _ _ _ _ _ _ => exact absurd hf (by decide)
-  | fclose_error _ _ _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
+  | fclose_error _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
   | feof_ok _ _ _ _ _ _ => exact absurd hf (by decide)
-  | fgets_error _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
+  | fgets_error _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
   | fgets_eof _ _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
   | fgets_ok _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
   | fread _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
   | fread_eof _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
-  | fread_error _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
+  | fread_error _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf (by decide)
 
 /-- `stat` satisfies `statSpec eBlk` against `RuntimeContracts.stdio.stat` under
 `withObserver (restrictExtErrno ext ["stat"] eBlk) obs Q`. -/
@@ -371,7 +371,7 @@ theorem stat_fnValid {prog : Prog} {ext : ExtHandler} {isOpen : Libpsl.External.
           simp only [sepList, sep_emp_right]
           exact ⟨blk', rfl, hkind', hperm', hsize', halign', fun _ h => by cases h⟩
         exact hk (.int .i32 (BitVec.ofInt 32 (-1))) m' os' (PMem.single g.sb blk') hpost hH'
-      · rcases he with rfl | ⟨e, herr⟩
+      · rcases he with rfl | ⟨e, _, _, herr⟩
         · have hpost : (statSpec eBlk).post g [.ptr g.fb (Int64.ofInt g.fo), .ptr g.sb 0]
               (.int .i32 (BitVec.ofInt 32 (-1))) (PMem.single g.sb blk) := by
             right
@@ -679,7 +679,7 @@ theorem psl_builtin_outdated_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
       · obtain ⟨midBlk, hmid, hk2, hp2⟩ := writeBytes_existing_block herr hsome
         obtain ⟨oldBlk, hold, hk1, hp1⟩ := writeBytes_existing_block hwr hmid
         exact .inl ⟨oldBlk, hold, hk2.trans hk1, hp2.trans hp1⟩
-      · rcases he with rfl | ⟨_, herr⟩
+      · rcases he with rfl | ⟨_, _, _, herr⟩
         · exact .inl ⟨blk, hsome, rfl, rfl⟩
         · exact .inl (writeBytes_existing_block herr hsome)
   refine ⟨hNew, (), PMem.empty, ⟨rfl, rfl⟩, (fun _ _ hb => by cases hb), ?_, ?_, ?_, ?_⟩

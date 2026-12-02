@@ -18,9 +18,9 @@ def TokenFrame (streamValid : OpenStream) : Prop :=
 def StreamHandle (streamValid : OpenStream) (m : Mem) (p : Val) : Prop :=
   ∃ b, p = .ptr b 0 ∧ streamValid m b
 
-/-- Failures may leave memory unchanged or update only the thread's errno cell. -/
+/-- Failures may leave memory unchanged or set a POSIX errno (`1..255`). -/
 def ErrnoEffect (m m' : Mem) (os : OSState) : Prop :=
-  m' = m ∨ ∃ e : Int32, Libc.writeErrno m os e = some m'
+  m' = m ∨ ∃ e : Int32, 0 < e.toInt ∧ e.toInt < 256 ∧ Libc.writeErrno m os e = some m'
 
 def ReadBudgetAfter (os os' : OSState) (consumed : Nat) : Prop :=
   os'.errnoBlk = os.errnoBlk ∧ os'.strerrorBlk = os.strerrorBlk ∧
@@ -74,14 +74,14 @@ inductive Step (streamValid : OpenStream) : String → List Val → Mem → OSSt
       (hh : streamValid m b) (hfree : m.free b = some m') (hclosed : ¬ streamValid m' b) :
       Step streamValid "fclose" [.ptr b 0] m os (.int .i32 (BitVec.ofInt 32 0)) m' os
   | fclose_error (b : BlockId) (m m1 m' : Mem) (os : OSState) (e : Int32)
-      (hh : streamValid m b) (hfree : m.free b = some m1) (hclosed : ¬ streamValid m1 b)
-      (herr : Libc.writeErrno m1 os e = some m') :
+      (he : 0 < e.toInt ∧ e.toInt < 256) (hh : streamValid m b) (hfree : m.free b = some m1)
+      (hclosed : ¬ streamValid m1 b) (herr : Libc.writeErrno m1 os e = some m') :
       Step streamValid "fclose" [.ptr b 0] m os (.int .i32 (BitVec.ofInt 32 (-1))) m' os
   | feof_ok (b : BlockId) (m : Mem) (os : OSState) (r : BitVec 32)
       (hh : streamValid m b) (hr : r = 0 ∨ r = 1) :
       Step streamValid "feof" [.ptr b 0] m os (.int .i32 r) m os
   | fgets_error (b : BlockId) (off : Int64) (n : BitVec 32) (fb : BlockId)
-      (fo : Int64) (m m1 m' : Mem) (os os' : OSState) (e : Int32)
+      (fo : Int64) (m m1 m' : Mem) (os os' : OSState) (e : Int32) (he : 0 < e.toInt ∧ e.toInt < 256)
       (hn : 0 < n.toInt) (hw : C99.Spec.Writable m (.ptr fb fo) n.toInt.toNat)
       (hh : streamValid m b) (fragment : List MemByte)
       (hpartial : fragment.length ≤ n.toInt.toNat) (consumed : Nat)
@@ -124,14 +124,13 @@ inductive Step (streamValid : OpenStream) : String → List Val → Mem → OSSt
       Step streamValid "fread" [buf, .int .u64 size, .int .u64 count, .ptr b 0] m os
         (.int .u64 0) m os
   | fread_error (b : BlockId) (size count : BitVec 64) (buf : Val)
-      (m m' : Mem) (os : OSState) (e : Int32)
+      (m m' : Mem) (os : OSState) (e : Int32) (he : 0 < e.toInt ∧ e.toInt < 256)
       (hw : C99.Spec.OptWritable m buf (size.toNat * count.toNat))
-      (hh : streamValid m b) (herr : Libc.writeErrno m os e = some m')
-      (hh' : streamValid m' b) :
+      (hh : streamValid m b) (herr : Libc.writeErrno m os e = some m') (hh' : streamValid m' b) :
       Step streamValid "fread" [buf, .int .u64 size, .int .u64 count, .ptr b 0] m os
         (.int .u64 0) m' os
   | stat_error (path : Val) (sb : BlockId) (so : Int64) (m m1 m' : Mem)
-      (os : OSState) (e : Int32) (hp : C99.Spec.CString m path)
+      (os : OSState) (e : Int32) (he : 0 < e.toInt ∧ e.toInt < 256) (hp : C99.Spec.CString m path)
       (hw : C99.Spec.Writable m (.ptr sb so) 144) (bytes : List MemByte)
       (hlen : bytes.length = 144) (hwrite : m.writeBytes sb so bytes = some m1)
       (herr : Libc.writeErrno m1 os e = some m') :
@@ -155,6 +154,7 @@ def model (streamValid : OpenStream) : ExtHandler := fun fn args m os out => Out
 
 structure StdioContracts (ext : ExtHandler) (streamValid : OpenStream) : Prop where
   tokenFrame : TokenFrame streamValid
+  tokenLive : ∀ m b, streamValid m b → ∃ blk, m.blocks b = some blk ∧ blk.kind = .heap
   fopen : ∀ args m os out, ext "fopen" args m os out ↔ Outcome streamValid "fopen" args m os out
   fclose : ∀ args m os out, ext "fclose" args m os out ↔ Outcome streamValid "fclose" args m os out
   feof : ∀ args m os out, ext "feof" args m os out ↔ Outcome streamValid "feof" args m os out

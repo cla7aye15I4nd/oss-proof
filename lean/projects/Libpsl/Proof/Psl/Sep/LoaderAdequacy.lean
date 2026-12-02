@@ -132,16 +132,16 @@ private theorem stdioStep_os_globalAt' {eBlk : BlockId} {isOpen : Stdio.OpenStre
     o2.errnoBlk = o1.errnoBlk ∧ (GlobalAt eBlk m1 → GlobalAt eBlk m2) := by
   cases hs with
   | fopen_fail _ _ _ _ _ _ _ herr =>
-    rcases herr with rfl | ⟨_, hwr⟩
+    rcases herr with rfl | ⟨_, _, _, hwr⟩
     · exact ⟨rfl, id⟩
     · exact ⟨rfl, fun hg => writeErrno_preserves_globalAt' hg hwr⟩
   | fopen_ok _ _ _ _ _ _ _ _ halloc _ =>
     have hm := (congrArg Prod.snd halloc).symm; subst hm; exact ⟨rfl, alloc_preserves_globalAt'⟩
   | fclose_ok _ _ _ _ _ hfr _ => exact ⟨rfl, fun hg => free_preserves_globalAt' hg hfr⟩
-  | fclose_error _ _ _ _ _ _ _ hfr _ hwr =>
+  | fclose_error _ _ _ _ _ _ _ _ hfr _ hwr =>
     exact ⟨rfl, fun hg => writeErrno_preserves_globalAt' (free_preserves_globalAt' hg hfr) hwr⟩
   | feof_ok => exact ⟨rfl, id⟩
-  | fgets_error _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hwr herr _ hbud =>
+  | fgets_error _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hwr herr _ hbud =>
     exact ⟨hbud.1, fun hg => writeErrno_preserves_globalAt' (writeBytes_preserves_globalAt' hg hwr) herr⟩
   | fgets_eof => exact ⟨rfl, id⟩
   | fgets_ok _ _ _ _ _ _ _ _ _ _ _ _ _ hwr _ hbud =>
@@ -152,12 +152,12 @@ private theorem stdioStep_os_globalAt' {eBlk : BlockId} {isOpen : Stdio.OpenStre
     · exact hg
     · exact writeBytes_preserves_globalAt' hg hwb
   | fread_eof => exact ⟨rfl, id⟩
-  | fread_error _ _ _ _ _ _ _ _ _ _ herr _ =>
+  | fread_error _ _ _ _ _ _ _ _ _ _ _ herr _ =>
     exact ⟨rfl, fun hg => writeErrno_preserves_globalAt' hg herr⟩
-  | stat_error _ _ _ _ _ _ _ _ _ _ _ _ hwr herr =>
+  | stat_error _ _ _ _ _ _ _ _ _ _ _ _ _ hwr herr =>
     exact ⟨rfl, fun hg => writeErrno_preserves_globalAt' (writeBytes_preserves_globalAt' hg hwr) herr⟩
   | stat_error_unchanged _ _ _ _ _ _ _ _ herr =>
-    rcases herr with rfl | ⟨_, hwr⟩
+    rcases herr with rfl | ⟨_, _, _, hwr⟩
     · exact ⟨rfl, id⟩
     · exact ⟨rfl, fun hg => writeErrno_preserves_globalAt' hg hwr⟩
   | stat_ok _ _ _ _ _ _ _ _ _ _ _ hwr =>
@@ -961,62 +961,6 @@ theorem loader_all_fnValid {gb sb lb : Nat → UInt64} {eb : UInt64}
 
 /-! ## 4. Generic Adequacy Wrapper & Postcondition Bridges -/
 
-private theorem ownedLoadedCtx_to_vectorCountBounded {tags : TypeEnv} {cb : BlockId}
-    {h : PMem} {m : Mem}
-    (hfl : HasLayout tags (.structTy "psl_ctx_st") Libpsl.PslSafety.ctxL)
-    (hctx : Libpsl.PslSafety.OwnedLoadedCtx tags cb h)
-    (hm : ∀ b blk, h b = some blk → m.blocks b = some blk) :
-    VectorCountBounded tags m (.ptr cb 0) := by
-  intro v cnt hfv hcnt
-  obtain ⟨vals, _, _, _, hCase⟩ := hctx
-  have hflSuf : fieldLayout? tags Contract.ctxTy "suffixes" = some (0, .ptr Libpsl.PslSafety.vectorT) := by
-    simpa [Contract.ctxTy, fieldLayout?, CTy.unqual] using hfl.field "suffixes" 0 (.ptr Libpsl.PslSafety.vectorT) rfl
-  rcases hCase with ⟨_, hsuf, hList⟩ | ⟨_, _, _, _, _, hsuf, hList⟩ | ⟨vb, entries, _, hsuf, hList⟩
-  · have hs : sobj tags .heap cb Libpsl.PslSafety.ctxL vals h := by simpa [sepList, sep_emp_right] using hList
-    unfold sobj at hs; obtain ⟨cblk, rfl, _, _, hcobj⟩ := hs
-    have hcbM := hm cb cblk (PMem.single_self _ _)
-    have hrd : Contract.field? tags m (.ptr cb 0) Contract.ctxTy "suffixes" = some .null := by
-      simp only [Contract.field?, hflSuf, Int64.toInt_zero, Int.zero_add, bind, Option.bind]
-      exact hcobj.read 0 "suffixes" (.ptr Libpsl.PslSafety.vectorT) .null rfl hsuf m hcbM
-    rw [hrd] at hfv; cases hfv; simp [Contract.natField?, Contract.field?] at hcnt
-  · obtain ⟨h1, _, _, rfl, hs, _⟩ := hList
-    unfold sobj at hs; obtain ⟨cblk, rfl, _, _, hcobj⟩ := hs
-    have hcbM := hm cb cblk (PMem.union_some.mpr (.inl (PMem.single_self _ _)))
-    have hrd : Contract.field? tags m (.ptr cb 0) Contract.ctxTy "suffixes" = some .null := by
-      simp only [Contract.field?, hflSuf, Int64.toInt_zero, Int.zero_add, bind, Option.bind]
-      exact hcobj.read 0 "suffixes" (.ptr Libpsl.PslSafety.vectorT) .null rfl hsuf m hcbM
-    rw [hrd] at hfv; cases hfv; simp [Contract.natField?, Contract.field?] at hcnt
-  · obtain ⟨h1, h2, hd12, rfl, hs, hvList⟩ := hList
-    unfold sobj at hs; obtain ⟨cblk, rfl, _, _, hcobj⟩ := hs
-    have hcbM := hm cb cblk (PMem.union_some.mpr (.inl (PMem.single_self _ _)))
-    have hrd : Contract.field? tags m (.ptr cb 0) Contract.ctxTy "suffixes" = some (.ptr vb 0) := by
-      simp only [Contract.field?, hflSuf, Int64.toInt_zero, Int.zero_add, bind, Option.bind]
-      exact hcobj.read 0 "suffixes" (.ptr Libpsl.PslSafety.vectorT) (.ptr vb 0) rfl hsuf m hcbM
-    rw [hrd] at hfv; cases hfv
-    have hv : Libpsl.PslSafety.OwnedVec tags vb entries h2 := by simpa [sepList, sep_emp_right] using hvList
-    obtain ⟨hsh, _, _, rfl, hshList, _⟩ := sepList_append.mp hv
-    have hsh' : Libpsl.PslSafety.VecShell tags vb entries hsh := by simpa [sepList, sep_emp_right] using hshList
-    obtain ⟨ab, cap, hcap, hle, hv1, _, _, rfl, hvs, _⟩ := hsh'
-    unfold sobj at hvs; obtain ⟨vblk, rfl, _, _, hvobj⟩ := hvs
-    have hvbM : m.blocks vb = some vblk := by
-      refine hm vb vblk ?_
-      rcases hd12 vb with h1n | h2n
-      · exact PMem.union_some.mpr (.inr ⟨h1n, PMem.union_some.mpr (.inl (PMem.union_some.mpr (.inl (PMem.single_self _ _))))⟩)
-      · rw [PMem.union_none, PMem.union_none] at h2n; simp [PMem.single] at h2n
-    have hflCur : fieldLayout? tags Contract.vectorTy "cur" = some (20, .int .i32) :=
-      (Libpsl.PslSafety.hasLayout_vecL tags).field "cur" 20 (.int .i32) rfl
-    have hcapMax := hcap.le_max
-    have hcurRd : Contract.natField? tags m (.ptr vb 0) Contract.vectorTy "cur" = some entries.length := by
-      simp only [Contract.natField?, Contract.field?, hflCur, Int64.toInt_zero, Int.zero_add, bind, Option.bind]
-      rw [hvobj.read 20 "cur" (.int .i32) (.int .i32 (BitVec.ofInt 32 (entries.length : Int))) rfl rfl m hvbM]
-      have hto : (BitVec.ofInt 32 (entries.length : Int)).toInt = (entries.length : Int) :=
-        ofInt32_toInt_of_range (by omega)
-      simp only [IntKind.signed, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      change (if 0 ≤ (BitVec.ofInt 32 (entries.length : Int)).toInt then
-        some (BitVec.ofInt 32 (entries.length : Int)).toInt.toNat else none) = some entries.length
-      rw [hto]; simp
-    rw [hcurRd] at hcnt; cases hcnt; omega
-
 private theorem ownedLoadedCtx_to_entryLabelsDisjoint {tags : TypeEnv} {cb eBlk : BlockId}
     {h : PMem} {m : Mem}
     (hfl : HasLayout tags (.structTy "psl_ctx_st") Libpsl.PslSafety.ctxL)
@@ -1224,7 +1168,7 @@ private theorem castVal_ctxPtr_self (m : Mem) (v : Val)
 
 /-- Full operational adequacy of `psl_load_fp` under `RuntimeContracts` with true post-state `m'`
 validity (`ret = .null ∨ Contract.loadedContextValid prog.tags m' ret`), `FramePreserved`,
-`VectorCountBounded`, and `EntryLabelsDisjoint`. -/
+and `EntryLabelsDisjoint`. -/
 theorem psl_load_fp_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     {ext : ExtHandler} {isOpen : Stdio.OpenStream}
@@ -1237,13 +1181,11 @@ theorem psl_load_fp_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     (herrno : os.errnoBlk = view.errnoBlock)
     (hpre : psl_load_fp_contract.pre prog.tags (fun _ => False) view m args)
     (htyped : ArgsWellTyped psl_load_fp_contract.paramTys args)
-    (hcs : callState prog gEnv m os "psl_load_fp" args = some s0)
-    (hfpLive : ∀ b, args[0]? = some (.ptr b 0) → ∃ blk, m.blocks b = some blk ∧ b ≠ view.errnoBlock) :
+    (hcs : callState prog gEnv m os "psl_load_fp" args = some s0) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
       os'.errnoBlk = view.errnoBlock ∧
       (ret = .null ∨ (Contract.loadedContextValid prog.tags m' ret ∧
-        VectorCountBounded prog.tags m' ret ∧
         EntryLabelsDisjoint prog.tags m' ret view.errnoBlock)) ∧
       FramePreserved m m' (psl_load_fp_contract.modSet prog.tags (fun _ => False) view m args) := by
   obtain ⟨bBuiltin, G, _, hBuiltG, hG_ok, hGlL, hGlLS, hGlP, hFt, hDf, hFn⟩ :=
@@ -1264,13 +1206,18 @@ theorem psl_load_fp_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
       (Libpsl.PslSafety.pslLoadFpSpec isOpen (some view.errnoBlock) prog.tags).ro g [fpv] F := by
     rcases hpre' with rfl | ⟨bFp, rfl, hopen⟩
     · exact ⟨none, ⟨rfl, rfl⟩, trivial⟩
-    · obtain ⟨blk, hmb, hne⟩ := hfpLive bFp rfl
+    · obtain ⟨_, _, _, _, _, _, _, _, _, hopenEq, _⟩ := hview
+      have hopenIs : isOpen m bFp := hopenEq ▸ hopen
+      obtain ⟨blk, hmb, hkindFp⟩ := hRT.stdio.tokenLive m bFp hopenIs
+      have hne : bFp ≠ view.errnoBlock := by
+        intro hEq; subst hEq
+        obtain ⟨eblk, hme, hke⟩ := hgl_e
+        rw [hmb] at hme; cases hme; rw [hkindFp] at hke; cases hke
       have hFb : F bFp = some blk := by
         dsimp only [F]
         rw [frameOutside_of_not_allowed (by simp [Contract.freshErrno, hmb, hne]), hmb]
-      obtain ⟨_, _, _, _, _, _, _, _, _, hopenEq, _⟩ := hview
       have hopen' : isOpen (memOfBlock bFp blk) bFp :=
-        (hRT.stdio.tokenFrame (by rw [hmb, memOfBlock_blocks])).mp (hopenEq ▸ hopen)
+        (hRT.stdio.tokenFrame (by rw [hmb, memOfBlock_blocks])).mp hopenIs
       exact ⟨some bFp, ⟨rfl, rfl⟩, ⟨blk, hFb, hopen'⟩, frameOutside_freshErrno_noGlobal'⟩
   obtain ⟨g, hSpre, hSro⟩ := hGex
   obtain ⟨hsafe, hres⟩ := loader_runtime_adequacy init hRT hG_ok
@@ -1299,12 +1246,33 @@ theorem psl_load_fp_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     have halC : alignofTy prog.tags Contract.ctxTy = 8 := by rw [hpt.1]; exact allFiles_ctxTy_align
     have hm' : ∀ b blk, h' b = some blk → m'.blocks b = some blk := fun b blk hb => hH'.2 b blk (.inl hb)
     exact ⟨hos', .inr ⟨hctx.toContractLoadedContextValid hfl hszC halC hm',
-      ownedLoadedCtx_to_vectorCountBounded hfl hctx hm',
       ownedLoadedCtx_to_entryLabelsDisjoint hfl hctx hm' hgl'⟩, hframe'⟩
+
+/-- Full `ApiCallSafeAt` for `psl_load_fp` under `RuntimeContracts` and `GlobalAt view.errnoBlock m`. -/
+theorem psl_load_fp_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
+    {ext : ExtHandler} {isOpen : Stdio.OpenStream}
+    {view : Libpsl.Contract.ApiView}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
+    (hRT : RuntimeContracts prog strictPointerConfig ext isOpen)
+    (hview : ApiViewBound prog m0 os0 isOpen view)
+    (hkept : ApiGlobalsKept prog m0 m)
+    (hgl_e : GlobalAt view.errnoBlock m) :
+    ApiCallSafeAt prog gEnv ext view m psl_load_fp_contract := by
+  intro os args s0 herrno hpre htyped hcs
+  obtain ⟨hsafe, hres⟩ := psl_load_fp_runtime_safe init hRT hview hkept hgl_e herrno hpre htyped hcs
+  refine ⟨hsafe, fun ret m' os' hstar => ?_⟩
+  obtain ⟨hos', hret, hframe⟩ := hres ret m' os' hstar
+  refine ⟨hos', ?_, hframe⟩
+  have hlen := htyped.1
+  rcases args with _ | ⟨fpv, _ | _⟩ <;>
+    try (simp [psl_load_fp_contract, pslTU_fn_psl_load_fp] at hlen)
+  simp only [psl_load_fp_contract]
+  exact ⟨hret.imp id (fun h => .inr h.1), trivial⟩
 
 /-- Full operational adequacy of `psl_load_file` under `RuntimeContracts` with true post-state `m'`
 validity (`ret = .null ∨ Contract.loadedContextValid prog.tags m' ret`), `FramePreserved`,
-`VectorCountBounded`, and `EntryLabelsDisjoint`. -/
+and `EntryLabelsDisjoint`. -/
 theorem psl_load_file_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     {ext : ExtHandler} {isOpen : Stdio.OpenStream}
@@ -1323,7 +1291,6 @@ theorem psl_load_file_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
       os'.errnoBlk = view.errnoBlock ∧
       (ret = .null ∨ (Contract.loadedContextValid prog.tags m' ret ∧
-        VectorCountBounded prog.tags m' ret ∧
         EntryLabelsDisjoint prog.tags m' ret view.errnoBlock)) ∧
       FramePreserved m m' (psl_load_file_contract.modSet prog.tags (fun _ => False) view m args) := by
   obtain ⟨bBuiltin, G, _, hBuiltG, hG_ok, hGlL, hGlLS, hGlP, hFt, hDf, hFn⟩ :=
@@ -1382,7 +1349,6 @@ theorem psl_load_file_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     have halC : alignofTy prog.tags Contract.ctxTy = 8 := by rw [hpt.1]; exact allFiles_ctxTy_align
     have hm' : ∀ b blk, h' b = some blk → m'.blocks b = some blk := fun b blk hb => hH'.2 b blk (.inl hb)
     exact ⟨hos', .inr ⟨hctx.toContractLoadedContextValid hfl hszC halC hm',
-      ownedLoadedCtx_to_vectorCountBounded hfl hctx hm',
       ownedLoadedCtx_to_entryLabelsDisjoint hfl hctx hm' hgl'⟩,
       by simpa [psl_load_file_contract] using hframe⟩
 
