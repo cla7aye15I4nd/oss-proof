@@ -1,0 +1,92 @@
+From 5007b726c63f7986d97dcf7736f025ff753360da Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Tue, 1 Dec 2026 23:56:03 -0800
+Subject: [PATCH 1/2] common/transform: avoid out-of-bounds word += skip when
+ skip >= len
+
+In BrotliTransformDictionaryWord(), BROTLI_TRANSFORM_OMIT_FIRST_1..9
+unconditionally executed word += skip; len -= skip;. When skip exceeds
+len (for example, BROTLI_TRANSFORM_OMIT_FIRST_9 applied to a 4-byte word
+at the end of a dictionary buffer), word += skip forms a pointer past
+the end of the dictionary object, which is undefined behavior in C99
+section 6.5.6/8 even though the subsequent copy loop executes zero times.
+
+When skip >= len, set len = 0 directly without advancing word.
+---
+ c/common/transform.c | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/c/common/transform.c b/c/common/transform.c
+index 968b912..3211035 100644
+--- a/c/common/transform.c
++++ b/c/common/transform.c
+@@ -253,8 +253,12 @@ int BrotliTransformDictionaryWord(uint8_t* dst, const uint8_t* word, int len,
+     } else if (t >= BROTLI_TRANSFORM_OMIT_FIRST_1
+         && t <= BROTLI_TRANSFORM_OMIT_FIRST_9) {
+       int skip = t - (BROTLI_TRANSFORM_OMIT_FIRST_1 - 1);
+-      word += skip;
+-      len -= skip;
++      if (skip >= len) {
++        len = 0;
++      } else {
++        word += skip;
++        len -= skip;
++      }
+     }
+     while (i < len) { dst[idx++] = word[i++]; }
+     if (t == BROTLI_TRANSFORM_UPPERCASE_FIRST) {
+-- 
+2.53.0
+
+
+From c33fa2a8eacd2c6aea1bd9dd4a27ad0e74e9d404 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Tue, 1 Dec 2026 23:56:21 -0800
+Subject: [PATCH 2/2] dec/decode: guard int64_t new_lim *= 8 against signed
+ overflow
+
+In BrotliCopyPreloadedSymbolsToU8(), new_lim is computed as the pointer
+difference br->guard_in - br->next_in and unconditionally multiplied by
+8 in signed int64_t. On LP64 targets with buffers exceeding INT64_MAX / 8
+bytes (or if br->guard_in < br->next_in), new_lim *= 8 can overflow
+signed 64-bit arithmetic (undefined behavior in C99 section 6.5/5).
+
+Clamp non-positive new_lim directly to pos_limit = 0 and only compute
+(new_lim * 8) / 15 when new_lim <= INT64_MAX / 8 (above that bound,
+the exact quotient exceeds INT_MAX >= limit, so pos_limit stays limit).
+---
+ c/dec/decode.c | 18 +++++++++++-------
+ 1 file changed, 11 insertions(+), 7 deletions(-)
+
+diff --git a/c/dec/decode.c b/c/dec/decode.c
+index f746e16..31c747e 100644
+--- a/c/dec/decode.c
++++ b/c/dec/decode.c
+@@ -483,13 +483,17 @@ static BROTLI_INLINE int BrotliCopyPreloadedSymbolsToU8(const HuffmanCode* table
+   /* Calculate range where CheckInputAmount is always true.
+      Start with the number of bytes we can read. */
+   int64_t new_lim = br->guard_in - br->next_in;
+-  /* Convert to bits, since symbols use variable number of bits. */
+-  new_lim *= 8;
+-  /* At most 15 bits per symbol, so this is safe. */
+-  new_lim /= 15;
+-  if ((new_lim - kMaximalOverread) <= limit) {
+-    // Safe cast, since new_lim is already < num_steps
+-    pos_limit = (int)(new_lim - kMaximalOverread);
++  if (new_lim <= 0) {
++    pos_limit = 0;
++  } else if (new_lim <= INT64_MAX / 8) {
++    /* Convert to bits, since symbols use variable number of bits. */
++    new_lim *= 8;
++    /* At most 15 bits per symbol, so this is safe. */
++    new_lim /= 15;
++    if ((new_lim - kMaximalOverread) <= limit) {
++      /* Safe cast, since new_lim is already < num_steps */
++      pos_limit = (int)(new_lim - kMaximalOverread);
++    }
+   }
+   if (pos_limit < 0) {
+     pos_limit = 0;
+-- 
+2.53.0
+

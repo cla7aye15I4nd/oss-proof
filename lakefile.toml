@@ -196,6 +196,7 @@ patch = "patches/zlib.patch"
 [upstream.brotli]
 url = "https://github.com/google/brotli.git"
 commit = "717514a67b3f8abf53365d4471a102a60fff8ef5"
+patch = "patches/brotli.patch"
 files = ["c/common/constants.c", "c/common/context.c", "c/common/platform.c", "c/dec/dec_static_init.c", "c/dec/prefix.c", "c/enc/command.c", "c/enc/enc_static_init.c"]
 
 [upstream.zstd]
