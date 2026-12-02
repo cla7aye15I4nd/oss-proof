@@ -6,16 +6,55 @@ import re
 from pathlib import Path
 import shutil
 import subprocess
-import tempfile
 import tomllib
 
 from compression_objects import targets
+import shard_translation as st
 
 ROOT = Path(__file__).resolve().parents[1]
+RUST_C2LEAN_DIR = ROOT / "tools/c2lean"
+RUST_C2LEAN_BIN = RUST_C2LEAN_DIR / "target/release/c2lean"
 
 
 def run(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
+
+
+def find_cargo():
+    cargo = os.getenv("CARGO") or shutil.which("cargo")
+    if cargo:
+        return cargo
+    home_cargo = Path.home() / ".cargo/bin/cargo"
+    if home_cargo.is_file():
+        return str(home_cargo)
+    raise ValueError("cargo executable missing; required to build tools/c2lean")
+
+
+def resolve_c2lean_binary(frontend):
+    """Locate the compiled Rust `c2lean` binary from a file path, frontend dir, or default build."""
+    if frontend is None:
+        return RUST_C2LEAN_BIN
+    path = Path(frontend)
+    if path.is_file():
+        return path
+    for candidate in (path / "c2lean", path / "target/release/c2lean"):
+        if candidate.is_file():
+            return candidate
+    return path / "c2lean"
+
+
+def build_frontend(dest):
+    """Build the pure-std Rust `tools/c2lean` binary and stage it into `dest`."""
+    cargo = find_cargo()
+    run(cargo, "build", "--release", "--manifest-path", str(RUST_C2LEAN_DIR / "Cargo.toml"), cwd=ROOT)
+    digest = st.compute_c2lean_hash(ROOT)
+    dest = Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    staged = dest / "c2lean"
+    if staged.resolve() != RUST_C2LEAN_BIN.resolve():
+        shutil.copy2(RUST_C2LEAN_BIN, staged)
+    (dest / "c2lean.sha256").write_text(digest + "\n", encoding="utf-8")
+    return digest
 
 
 def checkout(dest, url, commit, cache, patch, mirrors=()):
@@ -38,18 +77,18 @@ def checkout(dest, url, commit, cache, patch, mirrors=()):
         run("git", "-C", dest, "apply", ROOT / patch)
 
 
-def verify_frontend(dest, pins):
-    commit = subprocess.check_output(["git", "-C", dest, "rev-parse", "HEAD"], text=True).strip()
-    if commit != pins["c2lean"]:
-        raise ValueError("frontend revision changed; prepare a new frontend directory")
-    # Compare tracked files to the pinned, patched Git tree using a private index.
-    with tempfile.TemporaryDirectory() as tmp:
-        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
-        run("git", "-C", dest, "read-tree", commit, env=env)
-        run("git", "-C", dest, "apply", "--cached", ROOT / pins["c2lean-patch"], env=env)
-        tree = subprocess.check_output(["git", "-C", dest, "write-tree"], env=env, text=True).strip()
-    run("git", "-C", dest, "diff", "--quiet", tree, "--")
-    return tree
+def verify_frontend(dest, pins=None):
+    """Verify the staged Rust `c2lean` binary matches the current `tools/c2lean/` sources."""
+    _ = pins
+    digest = st.compute_c2lean_hash(ROOT)
+    binary = resolve_c2lean_binary(dest)
+    if not binary.is_file():
+        raise ValueError("c2lean binary missing; run scripts/translation_build.py frontend")
+    if dest is not None:
+        stamp = Path(dest) / "c2lean.sha256"
+        if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() != digest:
+            raise ValueError("frontend sources changed; rebuild the frontend directory")
+    return digest
 
 
 def configured_make(source, build, recipe, cc, jobs, pins):
@@ -169,10 +208,8 @@ def main():
     if (out.exists() and args.project != "frontend") or args.jobs < 1:
         parser.error("use a new output directory and a positive job count")
     if args.project == "frontend":
-        p = cfg["pins"]
-        if not out.exists():
-            checkout(out, p["c2lean-url"], p["c2lean"], ROOT, p["c2lean-patch"])
-        verify_frontend(out, p)
+        build_frontend(out)
+        verify_frontend(out)
     else:
         prepare(args.project, out, args.cc, args.jobs, cfg)
 

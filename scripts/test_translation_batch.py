@@ -38,7 +38,7 @@ def _compile_c(cc: str, src: Path, obj: Path, cwd: Path, extra_flags: list[str] 
 
 
 class _MockPipeline:
-    """Lightweight deterministic mock for `c2lean.py` and `lake env lean` that still
+    """Lightweight deterministic mock for Rust `c2lean` and `lake env lean` that still
     compiles real emitted C with the real C compiler in `compare()`."""
 
     def __init__(
@@ -60,8 +60,8 @@ class _MockPipeline:
     def fake_invoke(self, cmd, cwd, log, timeout):
         cmd_strs = [str(c) for c in cmd]
         log.parent.mkdir(parents=True, exist_ok=True)
-        # 1. Mock c2lean.py invocation
-        if any(s.endswith("scripts/c2lean.py") for s in cmd_strs):
+        # 1. Mock Rust c2lean invocation
+        if cmd_strs and Path(cmd_strs[0]).name == "c2lean":
             out_path = Path(cmd_strs[cmd_strs.index("--out") + 1])
             idx_path = Path(cmd_strs[cmd_strs.index("--function-index") + 1])
             ns = cmd_strs[cmd_strs.index("--namespace") + 1]
@@ -129,8 +129,10 @@ tb._real_invoke_for_test = tb.invoke
 
 
 def _make_fake_frontend(path: Path) -> Path:
-    (path / "scripts").mkdir(parents=True, exist_ok=True)
-    (path / "scripts" / "c2lean.py").write_text("# mock c2lean\n", encoding="utf-8")
+    path.mkdir(parents=True, exist_ok=True)
+    binary = path / "c2lean"
+    binary.write_text("#!/bin/sh\n# mock c2lean\n", encoding="utf-8")
+    binary.chmod(0o755)
     return path
 
 

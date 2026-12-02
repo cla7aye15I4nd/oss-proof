@@ -1,6 +1,4 @@
 //! C type string cleaning, splitting, declarator formatting, and generated typedef tracking.
-//!
-//! Pure `std` Rust equivalent of the type/declarator machinery in `c2lean.py`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -609,7 +607,7 @@ pub fn strip_outer_restrict(qtype: &str) -> Option<String> {
     Some(out)
 }
 
-/// State used during type formatting (replaces module-level globals in `c2lean.py`).
+/// State used during type formatting and generated typedef tracking.
 #[derive(Default)]
 pub struct TypeState {
     pub fn_ptr_alias: HashMap<String, String>,

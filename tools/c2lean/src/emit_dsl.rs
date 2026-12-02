@@ -3207,7 +3207,7 @@ impl<'a> C2Lean<'a> {
     }
 }
 
-// ---- Small pure string helpers matching c2lean.py regexes ----
+// ---- Pure string helpers for Clang qualType & attribute patterns ----
 
 fn json_scalar_to_string(v: &JsonValue) -> String {
     match v {

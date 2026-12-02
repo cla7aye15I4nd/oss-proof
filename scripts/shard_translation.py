@@ -914,18 +914,39 @@ def cmd_cache_key(args: argparse.Namespace) -> int:
     return 0
 
 
-def compute_c2lean_pin(root: Path = ROOT, cfg: dict[str, Any] | None = None) -> str:
-    """Compute a short deterministic pin hash combining `pins.c2lean` and `pins.c2lean-patch`."""
-    data = cfg if cfg is not None else tomllib.loads((root / "lakefile.toml").read_text(encoding="utf-8"))
-    pins = data["pins"]
+C2LEAN_HASH_GLOBS = (
+    "tools/c2lean/Cargo.toml",
+    "tools/c2lean/Cargo.lock",
+    "tools/c2lean/src/**/*.rs",
+)
+
+
+def compute_c2lean_hash(root: Path = ROOT) -> str:
+    """Compute a deterministic SHA-256 over the pure-std Rust `tools/c2lean/` sources."""
+    files: set[Path] = set()
+    for pat in C2LEAN_HASH_GLOBS:
+        if "*" in pat:
+            files.update(p for p in root.glob(pat) if p.is_file())
+        else:
+            p = root / pat
+            if p.is_file():
+                files.add(p)
+    if not files:
+        raise FileNotFoundError(f"no tools/c2lean files found under {root}")
     h = hashlib.sha256()
-    h.update(str(pins["c2lean"]).encode("utf-8"))
-    patch_rel = pins.get("c2lean-patch")
-    if patch_rel:
-        patch_path = root / patch_rel
+    for path in sorted(files, key=lambda p: str(p.relative_to(root))):
+        rel = _normalize_relpath(str(path.relative_to(root)))
+        h.update(rel.encode("utf-8"))
         h.update(b"\x00")
-        h.update(patch_path.read_bytes())
-    return h.hexdigest()[:16]
+        h.update(sha256_file(path).encode("ascii"))
+        h.update(b"\n")
+    return h.hexdigest()
+
+
+def compute_c2lean_pin(root: Path = ROOT, cfg: dict[str, Any] | None = None) -> str:
+    """Compute a short deterministic pin hash over `tools/c2lean/` sources."""
+    _ = cfg
+    return compute_c2lean_hash(root)[:16]
 
 
 def build_workflow_matrix(root: Path = ROOT) -> dict[str, Any]:
