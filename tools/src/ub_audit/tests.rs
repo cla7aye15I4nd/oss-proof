@@ -448,6 +448,7 @@ fn test_in_tree_projects_low_fp() {
     // Full 100%-translated multi-TU libraries: check bounded findings-per-function density.
     for (proj, min_files, min_fns, max_pct) in [
         ("Brotli", 35, 3000, 10),
+        ("Curl", 193, 12000, 5),
         ("Libidn2", 73, 450, 15),
         ("Libssh2", 30, 450, 35),
         ("Nghttp2", 26, 800, 10),

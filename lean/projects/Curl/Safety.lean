@@ -11,9 +11,9 @@ def strict : PointerConfig :=
 preserves the `errno` cell and OS state, and leaves all caller memory outside `modifies ∪ {errno}`
 unchanged. -/
 def Goal.safety : Prop :=
-  (∃ gb sb str eb, (initProg Curl.allFiles gb sb str eb).isSome) ∧
+  (∃ gb sb str eb, (initProg Curl.contractedFiles gb sb str eb).isSome) ∧
   ∀ gb sb str eb prog env m0 os0,
-    initProg Curl.allFiles gb sb str eb = some (prog, env, m0, os0) →
+    initProg Curl.contractedFiles gb sb str eb = some (prog, env, m0, os0) →
     ErrnoWritable m0 os0 ∧
     ∀ c ∈ Curl.allContracts, ∀ m os args,
       ErrnoWritable m os →

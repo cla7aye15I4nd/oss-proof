@@ -564,21 +564,31 @@ run_binary_curl() {
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" \
     -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_CURL_EXE=OFF \
     -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_OPENSSL=ON \
-    -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=ON -DCURL_ZLIB=ON -DCURL_ZSTD=ON >/dev/null
+    -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=ON -DCURL_ZLIB=ON -DCURL_ZSTD=ON \
+    -DCURL_BROTLI=OFF -DUSE_NGHTTP2=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_USE_LIBSSH=OFF \
+    -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON -DCURL_USE_GSSAPI=OFF \
+    -DCURL_USE_GSASL=OFF -DUSE_NGTCP2=OFF -DUSE_QUICHE=OFF \
+    -DCURL_USE_LIBUV=OFF >/dev/null
 
   files=$(toml_list upstream.curl files)
   [ -n "$files" ] || { echo "No curl translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target libcurl_static -j4 >/dev/null
   count=0
   while IFS= read -r file; do
     rel=${file#lib/}
     obj="lib/CMakeFiles/libcurl_static.dir/${rel}.o"
-    make -s -C "$work/cmake/lib" "${rel}.o"
     mkdir -p "$work/reference/$(dirname "$file")"
     mv "$work/cmake/$obj" "$work/reference/$file.o"
     cp "$work/lean/$file" "$work/src/$file"
-    make -s -C "$work/cmake/lib" "${rel}.o"
-    cmp "$work/reference/$file.o" "$work/cmake/$obj"
     count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target libcurl_static -j4 >/dev/null
+  while IFS= read -r file; do
+    rel=${file#lib/}
+    obj="lib/CMakeFiles/libcurl_static.dir/${rel}.o"
+    cmp "$work/reference/$file.o" "$work/cmake/$obj"
   done <<EOF
 $files
 EOF

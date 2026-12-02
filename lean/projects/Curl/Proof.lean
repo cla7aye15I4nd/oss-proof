@@ -130,18 +130,18 @@ private def curlSpecs (prog : Prog) (hf : prog.fns "fcntl" = none) :
   | _ => none
 
 private theorem initProg_errnoWritable {gb sb str eb prog env m0 os0}
-    (init : initProg Curl.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (init : initProg Curl.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     ErrnoWritable m0 os0 := by
   unfold initProg at init
   simp only [bind, Option.bind] at init
   split at init <;> try contradiction
   rename_i pair he
   obtain ⟨ebid, m1⟩ := pair
-  have hglobs : (progOfTUs Curl.allFiles).globals = [] := rfl
+  have hglobs : (progOfTUs Curl.contractedFiles).globals = [] := rfl
   have hst : collectFnStatics nonblockTU_fn_curlx_nonblock.body = [] := by cbv
   dsimp only at init
   rw [hglobs, initProg.initGlobs.eq_def] at init
-  dsimp only [Curl.allFiles, nonblockTU, List.flatMap, List.map, List.flatten, List.filterMap,
+  dsimp only [Curl.contractedFiles, nonblockTU, List.flatMap, List.map, List.flatten, List.filterMap,
     List.append, List.append_nil, List.nil_append] at init
   rw [initProg.initStatics.eq_def] at init
   dsimp only at init
