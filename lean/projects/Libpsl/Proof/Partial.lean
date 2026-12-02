@@ -27,6 +27,10 @@ import Libpsl.Proof.Psl.MetadataApi
 import Libpsl.Proof.Psl.ApiView
 import Libpsl.Proof.Psl.BuiltinApi
 import Libpsl.Proof.Psl.VersionApi
+import Libpsl.Proof.Psl.SepBridge
+import Libpsl.Proof.Psl.SepErrno
+import Libpsl.Proof.Psl.PrivateScalars
+import Libpsl.Proof.Psl.OutdatedApi
 import Libpsl.Proof.Queries.PublicNull
 import Libpsl.Proof.Queries.VectorGet
 import Libpsl.Proof.StepperBody
@@ -36,8 +40,15 @@ import Libpsl.Proof.Loader.DuplicateArm
 import Libpsl.Proof.Loader.PublishedVector
 import Libpsl.Proof.Loader.Dafsa
 import Libpsl.Proof.Handles.FreeContext
+import Libpsl.Proof.Handles.FreeApi
 import Libpsl.Proof.InitWitness
 import Libpsl.Proof.Loader.KeepArm
 import Libpsl.Proof.Queries.VectorFind
+import Libpsl.Proof.Psl.LibcFnValid
+import Libpsl.Proof.Psl.Utf8LowerApi
+import Libpsl.Proof.Psl.Sep.Table
+import Libpsl.Proof.Psl.Sep.LookupSuffix
+import Libpsl.Proof.Psl.Sep.DomainNull
+import Libpsl.Proof.Psl.Sep.QueryApi
 
 /-! Kernel replay root for the checked parts of the configured libpsl archive. -/

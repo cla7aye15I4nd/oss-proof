@@ -1,4 +1,5 @@
 import Libpsl
+import Libpsl.Proof.Psl.SepBridge
 import SepLogic.Run
 
 /-! Proofs for the signed scalar version check and the DAFSA metadata's zero-version
@@ -100,6 +101,40 @@ theorem psl_check_version_number_body {prog : Prog} {ext : ExtHandler} {G : PMem
             try have : 3 ≤ g.toInt % 256 := by rw [← lowByte g]; first | assumption | exact Int.not_lt.mp (by assumption)
             omega
       )
+
+/-- The linked public version-number check satisfies its source contract for every
+32-bit signed argument, leaving memory and OS state completely untouched. -/
+theorem psl_check_version_number_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
+    {ext : ExtHandler} {view : Libpsl.Contract.ApiView}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0)) :
+    Libpsl.Spec.ApiCallSafeAt prog gEnv ext view m Libpsl.Psl.psl_check_version_number_contract := by
+  have hprog := VCGen.Call.initProg_progOfTUs init
+  have hfn : prog.fns checkVersionFn.name = some checkVersionFn := by
+    rw [hprog.2.1]; rfl
+  have hproto : prog.fnProtos checkVersionFn.name =
+      some (checkVersionSpec.retTy, checkVersionSpec.paramTys, checkVersionSpec.variadic) := by
+    rw [hprog.2.2.1]; rfl
+  refine apiCallSafe_of_pure_body (G := PMem.empty) (S := checkVersionSpec)
+    init rfl hfn hproto ⟨rfl, rfl, rfl⟩ rfl rfl (by simp [checkVersionSpec, CTy.unqual])
+    (fun ext' n => psl_check_version_number_body (prog := prog) (ext := ext') (G := PMem.empty) n) ?_
+  intro os args herrno _ htyped
+  have hlen : args.length = 1 := htyped.1
+  rcases args with _ | ⟨a, _ | ⟨_, _⟩⟩
+  · simp at hlen
+  · have ha : C99.Spec.ValHasCTy (.int .i32) a := htyped.2 (.int .i32) a
+      (by simp [Libpsl.Psl.psl_check_version_number_contract, Libpsl.Psl.pslTU_fn_psl_check_version_number])
+    obtain ⟨v, rfl⟩ := ha
+    refine ⟨v, PMem.empty, ⟨rfl, rfl⟩, (fun _ _ hb => by cases hb), trivial,
+      (fun _ _ hb => by cases hb), ?_, ?_⟩
+    · rintro rv h' m' ⟨rfl, _⟩
+      exact .inr ⟨_, C99.Logic.castVal_int_self (k := .i32) _ rfl⟩
+    · rintro ret m' ⟨rv, h', ⟨rfl, _⟩, _, hcast⟩
+      simp only [checkVersionSpec, CTy.isVoid, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at hcast
+      rw [C99.Logic.castVal_int_self (ty := .int .i32) (k := .i32) _ rfl] at hcast
+      cases hcast
+      simp [Libpsl.Psl.psl_check_version_number_contract]
+  · simp at hlen
 
 /-- The metadata parser’s 32-bit zero test agrees with signed integer equality. -/
 theorem metadata_version_predicate (version : BitVec 32) :

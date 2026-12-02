@@ -352,7 +352,7 @@ private theorem init_global_string {gb sb lb : Nat → UInt64} {eb : UInt64}
   exact ⟨bid, ty, hbinding, hty, by simpa [hstatics] using hcs,
     blk, by simpa [hstatics] using hblk, hkind, hperm⟩
 
-private theorem dist_init_cstring {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem dist_init_cstring {gb sb lb : Nat → UInt64} {eb : UInt64}
     {p : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hinit : initProg Libpsl.allFiles gb sb lb eb = some (p, gEnv, m0, os0)) :
     ∃ bid ty, gEnv.lookup "_psl_dist_filename" = some (bid, ty) ∧
@@ -435,8 +435,8 @@ private theorem dist_init_cstring {gb sb lb : Nat → UInt64} {eb : UInt64}
   · refine ⟨blk, ?_, hkind, hperm⟩
     simpa [hstatics] using hblk
 
-private def builtinFilenameString : String := "public_suffix_list.dat"
-private def builtinSha1String : String := "ecd73e513368ee32a1d0c8b3efac6c838fa02540"
+def builtinFilenameString : String := "public_suffix_list.dat"
+def builtinSha1String : String := "ecd73e513368ee32a1d0c8b3efac6c838fa02540"
 
 private def fileTimeTy : CTy :=
   .typedef "time_t" (.typedef "__time_t" (.int .i64))
@@ -620,7 +620,7 @@ private theorem fileTime_vcFn {p : Prog} {ext : ExtHandler} {b : BlockId} {ty : 
         FramePreserved.refl]
       rfl
 
-private theorem init_filename_cstring {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem init_filename_cstring {gb sb lb : Nat → UInt64} {eb : UInt64}
     {p : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hinit : initProg Libpsl.allFiles gb sb lb eb = some (p, gEnv, m0, os0)) :
     ∃ bid ty, gEnv.lookup "_psl_filename" = some (bid, ty) ∧
@@ -652,7 +652,7 @@ private theorem init_filename_cstring {gb sb lb : Nat → UInt64} {eb : UInt64}
     init_global_string hinit (by decide) hmem linked_filename_decl hdeclInit hdeclTy hnonnul hend
   exact ⟨bid, ty, hbinding, hty, hcs, blk, hblk, hkind, hperm⟩
 
-private theorem init_sha1_cstring {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem init_sha1_cstring {gb sb lb : Nat → UInt64} {eb : UInt64}
     {p : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (hinit : initProg Libpsl.allFiles gb sb lb eb = some (p, gEnv, m0, os0)) :
     ∃ bid ty, gEnv.lookup "_psl_sha1_checksum" = some (bid, ty) ∧
