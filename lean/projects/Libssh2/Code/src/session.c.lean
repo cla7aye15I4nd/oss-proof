@@ -1183,7 +1183,7 @@ c_fn int ssh2_wait_socket(LIBSSH2_SESSION * session, libssh2_int64_t start_time)
   int has_timeout;
   libssh2_int64_t time_to_next = 0;
   libssh2_int64_t elapsed_time;
-  libssh2_int64_t api_timeout = ((libssh2_int64_t)(session->api_timeout_ms) * 1000);
+  libssh2_int64_t api_timeout = session->api_timeout_ms <= 0 ? 0 : (((libssh2_int64_t)session->api_timeout_ms > (9223372036854775807L) / 1000) ? (9223372036854775807L) : ((libssh2_int64_t)(session->api_timeout_ms) * 1000));
   session->err_code = 0;
   rc = libssh2_keepalive_send(session, &seconds_to_next);
   if (rc)
@@ -1752,7 +1752,10 @@ c_fn void libssh2_session_set_read_timeout(LIBSSH2_SESSION * session, long timeo
     return;
   if (timeout_s <= 0)
     timeout_s = 60;
-  session->packet_read_timeout = ((libssh2_int64_t)(timeout_s) * 1000000);
+  if ((libssh2_int64_t)timeout_s > (9223372036854775807L) / 1000000)
+    session->packet_read_timeout = (9223372036854775807L);
+  else
+    session->packet_read_timeout = ((libssh2_int64_t)(timeout_s) * 1000000);
 }
 
 c_fn long libssh2_session_get_read_timeout(LIBSSH2_SESSION * session)
@@ -1839,7 +1842,13 @@ c_fn int libssh2_poll(LIBSSH2_POLLFD * fds, unsigned int nfds, long timeout_ms) 
     return -1;
     }
   }
-  timeout_remaining = ((libssh2_int64_t)(timeout_ms) * 1000);
+  if (timeout_ms < 0)
+    timeout_remaining = ((libssh2_int64_t)(-1) * 1000);
+  else
+    if ((libssh2_int64_t)timeout_ms > (9223372036854775807L) / 1000)
+      timeout_remaining = (9223372036854775807L);
+    else
+      timeout_remaining = ((libssh2_int64_t)(timeout_ms) * 1000);
   do {
     int sysret;
     active_fds = 0;

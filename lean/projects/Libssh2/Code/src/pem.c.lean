@@ -1240,7 +1240,7 @@ c_fn static int pem_read_asn1_length(const unsigned char * data, size_t datalen,
   *len = data[0];
   if (*len >= 128) {
     lenlen = *len & 127;
-    if (1 + lenlen > datalen)
+    if (lenlen == 0 || lenlen > 2 || 1 + lenlen > datalen)
       return -1;
     *len = data[1];
     if (lenlen > 1) {

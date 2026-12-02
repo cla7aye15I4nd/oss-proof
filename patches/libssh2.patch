@@ -1,7 +1,7 @@
-From fcd4aa1d37b62828ba389f09692574da6dab9368 Mon Sep 17 00:00:00 2001
+From 14a512ea9803e2188998a2494c2d2ccd69258bac Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 00:10:43 -0800
-Subject: [PATCH 1/2] scp: avoid out-of-bounds pointer arithmetic in
+Subject: [PATCH 1/6] scp: avoid out-of-bounds pointer arithmetic in
  scp_shell_quotearg
 
 In scp_shell_quotearg(), the loop condition dst < endp - 1 forms a
@@ -128,10 +128,10 @@ index b603361..ec679bc 100644
 2.53.0
 
 
-From 78b781f46c7a46748ca6b07ac952ceff296249b4 Mon Sep 17 00:00:00 2001
+From 617a9614e1bed4a22809d6cdee56e970aa88f493 Mon Sep 17 00:00:00 2001
 From: dataisland <dataisland@outlook.com>
 Date: Wed, 2 Dec 2026 00:10:58 -0800
-Subject: [PATCH 2/2] scp: guard shell_quotedsize command allocation against
+Subject: [PATCH 2/6] scp: guard shell_quotedsize command allocation against
  size_t overflow
 
 In scp_recv() and scp_send(), the command buffer allocation size
@@ -188,6 +188,182 @@ index ec679bc..afec36d 100644
          session->scpSend_command_len =
              shell_quotedsize(path) + sizeof("scp -t ") +
              ((mtime || atime) ? 1 : 0);
+-- 
+2.53.0
+
+
+From 8af9dfbd112e279dc81febb3fbe62ea6d1942e51 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 14:02:47 -0800
+Subject: [PATCH 3/6] global: guard ssh2_s_initialized against signed int
+ overflow
+
+In libssh2_init(), incrementing the signed int counter ssh2_s_initialized
+without checking for INT_MAX invokes signed integer overflow undefined
+behavior (C99 section 6.5/5) after repeated initialization calls without
+matching libssh2_exit() calls, and wrapping negative corrupts the
+reference count.
+
+Return LIBSSH2_ERROR_OUT_OF_BOUNDARY when ssh2_s_initialized == INT_MAX,
+and guard libssh2_exit() with ssh2_s_initialized <= 0 to prevent
+underflow.
+---
+ src/global.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/global.c b/src/global.c
+index 4eafc2a..988c55b 100644
+--- a/src/global.c
++++ b/src/global.c
+@@ -38,6 +38,9 @@ static int ssh2_s_init_flags = 0;
+ 
+ int libssh2_init(int flags)
+ {
++    if(ssh2_s_initialized == INT_MAX)
++        return LIBSSH2_ERROR_OUT_OF_BOUNDARY;
++
+     if(ssh2_s_initialized == 0 && !(flags & LIBSSH2_INIT_NO_CRYPTO))
+         ssh2_crypto_init();
+ 
+@@ -49,7 +52,7 @@ int libssh2_init(int flags)
+ 
+ void libssh2_exit(void)
+ {
+-    if(ssh2_s_initialized == 0)
++    if(ssh2_s_initialized <= 0)
+         return;
+ 
+     ssh2_s_initialized--;
+-- 
+2.53.0
+
+
+From d547911d6a1bad3f9f9095bd0074c4c42b003f80 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 14:02:47 -0800
+Subject: [PATCH 4/6] session: prevent signed int64 overflow in timeout
+ conversions
+
+In libssh2_session_set_read_timeout(), ssh2_wait_socket(), and
+libssh2_poll(), scaling caller-supplied long timeout values via
+ssh2_sec_to_timediff() (* 1000000) or ssh2_ms_to_timediff() (* 1000)
+overflows signed 64-bit ssh2_time_t (C99 section 6.5/5) when the timeout
+exceeds INT64_MAX / 1000000 or INT64_MAX / 1000 (or is below
+INT64_MIN / 1000 in ms conversions).
+
+Clamp large positive timeouts to INT64_MAX and handle non-positive
+timeouts without multiplying out-of-range negative values.
+---
+ src/session.c | 17 ++++++++++++++---
+ 1 file changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/src/session.c b/src/session.c
+index 87a9a1c..625eb3c 100644
+--- a/src/session.c
++++ b/src/session.c
+@@ -556,7 +556,10 @@ int ssh2_wait_socket(LIBSSH2_SESSION *session, ssh2_time_t start_time)
+     int has_timeout;
+     ssh2_timediff_t time_to_next = 0;
+     ssh2_timediff_t elapsed_time;
+-    ssh2_timediff_t api_timeout = ssh2_ms_to_timediff(session->api_timeout_ms);
++    ssh2_timediff_t api_timeout =
++        session->api_timeout_ms <= 0 ? 0 :
++        ((ssh2_time_t)session->api_timeout_ms > INT64_MAX / 1000 ?
++         INT64_MAX : ssh2_ms_to_timediff(session->api_timeout_ms));
+ 
+     /* since libssh2 often sets EAGAIN internally before this function is
+        called, we can decrease some amount of confusion in user programs by
+@@ -1396,7 +1399,10 @@ void libssh2_session_set_read_timeout(LIBSSH2_SESSION *session, long timeout_s)
+     if(timeout_s <= 0)
+         timeout_s = SSH2_DEFAULT_READ_TIMEOUT;
+ 
+-    session->packet_read_timeout = ssh2_sec_to_timediff(timeout_s);
++    if((ssh2_time_t)timeout_s > INT64_MAX / 1000000)
++        session->packet_read_timeout = INT64_MAX;
++    else
++        session->packet_read_timeout = ssh2_sec_to_timediff(timeout_s);
+ }
+ 
+ /*
+@@ -1603,7 +1609,12 @@ int libssh2_poll(LIBSSH2_POLLFD *fds, unsigned int nfds, long timeout_ms)
+     }
+ #endif /* HAVE_POLL */
+ 
+-    timeout_remaining = ssh2_ms_to_timediff(timeout_ms);
++    if(timeout_ms < 0)
++        timeout_remaining = ssh2_ms_to_timediff(-1);
++    else if((ssh2_time_t)timeout_ms > INT64_MAX / 1000)
++        timeout_remaining = INT64_MAX;
++    else
++        timeout_remaining = ssh2_ms_to_timediff(timeout_ms);
+     do {
+         int sysret;
+         active_fds = 0;
+-- 
+2.53.0
+
+
+From 58a421846116cc2238d73b9f95a84e32b0b633e7 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 14:06:38 -0800
+Subject: [PATCH 5/6] pem: reject indefinite ASN.1 length to prevent heap
+ over-read
+
+In pem_read_asn1_length(), when data[0] == 0x80 (ASN.1 indefinite
+length), lenlen = *len & 0x7F evaluates to 0, so the check
+1 + lenlen > datalen passes for datalen == 1 and the subsequent read
+data[1] performs a 1-byte out-of-bounds heap buffer read.
+
+Reject lenlen == 0 or lenlen > 2 before dereferencing data[1].
+---
+ src/pem.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/pem.c b/src/pem.c
+index a220ae1..55af4e0 100644
+--- a/src/pem.c
++++ b/src/pem.c
+@@ -820,7 +820,7 @@ static int pem_read_asn1_length(const unsigned char *data,
+ 
+     if(*len >= 0x80) {
+         lenlen = *len & 0x7F;
+-        if(1 + lenlen > datalen)
++        if(lenlen == 0 || lenlen > 2 || 1 + lenlen > datalen)
+             return -1;
+         *len = data[1];
+         if(lenlen > 1) {
+-- 
+2.53.0
+
+
+From bf70e13c8d38827159ddb304842e0cd19fdac0c7 Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 14:06:38 -0800
+Subject: [PATCH 6/6] misc: prevent size_t underflow in ssh2_store_hybrid_str
+ length check
+
+In ssh2_store_hybrid_str(), the overflow check len_1 > UINT32_MAX - len_2
+underflows size_t when len_2 > UINT32_MAX, allowing len_stored to wrap
+32-bit unsigned addition while memcpy copies len_2 bytes.
+
+Check len_2 > UINT32_MAX before subtracting len_2 from UINT32_MAX.
+---
+ src/misc.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/misc.c b/src/misc.c
+index 18a2c0d..a6fc525 100644
+--- a/src/misc.c
++++ b/src/misc.c
+@@ -295,7 +295,7 @@ int ssh2_store_hybrid_str(unsigned char **buf, const void *str_1,
+ {
+     uint32_t len_stored;
+ 
+-    if(len_1 > UINT32_MAX - len_2)
++    if(len_2 > UINT32_MAX || len_1 > UINT32_MAX - len_2)
+         return 0;
+ 
+     len_stored = (uint32_t)len_1 + (uint32_t)len_2;
 -- 
 2.53.0
 
