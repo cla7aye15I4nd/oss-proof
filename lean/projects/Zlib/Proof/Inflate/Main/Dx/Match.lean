@@ -89,7 +89,7 @@ theorem dx_findGotoAnn_none (lbl : String) :
       exact dx_findGotoAnn_none lbl (.inl body) h
     | nop | expr _ | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
     | whileLoop _ _ _ _ | doWhileLoop _ _ _ _ | doWhileGotos _ _ _ _ _
-    | forLoop _ _ _ _ _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ => rfl
+    | forLoop _ _ _ _ _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ | fallthrough | asmStmt _ => rfl
   | .inr ss => by
     intro h
     cases ss with
