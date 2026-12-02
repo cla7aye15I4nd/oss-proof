@@ -91,6 +91,14 @@ c_struct smoke_nested {
   int z;
 };
 
+c_enum smoke_aligns {
+  ALIGN_LONG = (__alignof(long)),
+  ALIGN_DOUBLE = (alignof(double)),
+  ALIGN_STRUCT = (_Alignof(struct smoke_aligned_s))
+};
+
+c_proto extern inline int smoke_ext_inline(int x);
+
 c_header_end smokeHdr
 
 c_tu_begin smokeTU "smoke.c"
@@ -214,6 +222,7 @@ c_fn int smoke_unified_features(int * restrict dst, const int * restrict src, in
   struct smoke_anon_s an = { 1, { 2 }, { 3, 4 } };
   unsigned long off1 = __builtin_offsetof(struct smoke_pair, y);
   unsigned long off2 = __builtin_offsetof(struct smoke_nested, inner.y);
+  unsigned long al1 = alignof(struct smoke_aligned_s);
   va_list ap2;
   int va_v = 0;
 
@@ -233,7 +242,7 @@ c_fn int smoke_unified_features(int * restrict dst, const int * restrict src, in
       break;
   }
 
-  *dst = *src + op(p1.x + p2.y + p3.x, (int)off1 + (int)off2) + an.i + (int)an.x +
+  *dst = *src + op(p1.x + p2.y + p3.x, (int)off1 + (int)off2 + (int)al1) + an.i + (int)an.x +
     aligned_local + compat + se + va_v + (int)ok + (int)f + (int)d + (int)ld +
     (int)big + (int)ubig + (int)atom + vec[0] + kTentative + kPairInit.x + (int)kRawBytes[0];
   return *dst;

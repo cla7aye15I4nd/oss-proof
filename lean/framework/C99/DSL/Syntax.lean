@@ -204,6 +204,10 @@ syntax:max (name := cVaEnd) "va_end" "(" cIdent ")" : c_expr
 syntax:max (name := cVaArg) "va_arg" "(" cIdent "," c_ty ")" : c_expr
 syntax:max (name := cVarExpr) cIdent : c_expr
 syntax:max (name := cSizeofTy) (priority := high) atomic("sizeof" "(" c_ty ")") : c_expr
+syntax:max (name := cAlignofTy1) (priority := high) atomic("alignof" "(" c_ty ")") : c_expr
+syntax:max (name := cAlignofTy2) (priority := high) atomic("__alignof" "(" c_ty ")") : c_expr
+syntax:max (name := cAlignofTy3) (priority := high) atomic("__alignof__" "(" c_ty ")") : c_expr
+syntax:max (name := cAlignofTy4) (priority := high) atomic("_Alignof" "(" c_ty ")") : c_expr
 syntax:max (name := cOffsetof) "__builtin_offsetof" "(" c_ty "," sepBy1(cIdent, ".") ")" : c_expr
 syntax:max (name := cParenExpr) "(" c_expr ")" : c_expr
 
@@ -293,6 +297,7 @@ syntax (name := cLinkPreAlias) cLinkAliasName : c_link_pre
 syntax (name := cLinkStatic) "static" : c_link_pre
 syntax (name := cLinkStaticInline) "static" "inline" : c_link_pre
 syntax (name := cLinkExtern) "extern" : c_link_pre
+syntax (name := cLinkExternInline) "extern" "inline" : c_link_pre
 syntax (name := cLinkMidAlias) cLinkAliasName : c_link_mid
 syntax (name := cEnumItem) cIdent ("=" c_expr:15)? : c_enum_item
 

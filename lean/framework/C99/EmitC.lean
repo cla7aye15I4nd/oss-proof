@@ -198,10 +198,60 @@ partial def emitIntSeq (ind : Nat) (k : IntKind) (rad : LitRadix) : CTy → List
         "{\n" ++ chunkLines (indentStr (ind + 1)) items ++ "\n" ++ indentStr ind ++ "}"
   | _, _ => "{ 0 }"
 
+private def stripParen : CExpr → CExpr
+  | .paren e => stripParen e | e => e
+
+private def isNullPtrLit (e : CExpr) : Bool :=
+  match stripParen e with
+  | .cast (.ptr .void) inner => match stripParen inner with | .lit 0 .. => true | _ => false
+  | _ => false
+
+private def mayBeAddrOrArray (e : CExpr) : Bool :=
+  match stripParen e with
+  | .addrOf _ | .var _ | .member .. | .arrow .. | .index .. => true | _ => false
+
+private def isCmpOp : BinOp → Bool
+  | .lt | .le | .gt | .ge | .eq | .ne => true | _ => false
+
+private partial def isPureConst : CExpr → Bool
+  | .lit .. => true
+  | .paren e | .unary _ e | .cast _ e => isPureConst e
+  | .binary _ l r => isPureConst l && isPureConst r
+  | _ => false
+
+private partial def hasLimit64 : CExpr → Bool
+  | .lit v _ suf _ _ => (suf == .L || suf == .UL || suf == .LL || suf == .ULL) &&
+      (v ≥ 9223372036854775807 || v ≤ -9223372036854775807)
+  | .paren e | .unary _ e | .cast _ e => hasLimit64 e
+  | .binary _ l r => hasLimit64 l || hasLimit64 r
+  | _ => false
+
 mutual
 partial def emitExprP (minPrec : Nat) (e : CExpr) : String :=
   let s := emitExpr e
   if exprPrec e < minPrec then s!"({s})" else s
+
+private partial def emitCondP (minPrec : Nat) (e : CExpr) : String :=
+  match e with | .lit .. => s!"({emitExpr e})" | _ => emitExprP minPrec e
+
+private partial def emitOverlapRhs (l r : CExpr) (minPrec : Nat) : String :=
+  let lhsVar? (e : CExpr) := match stripParen e with
+    | .binary op x _ => if isCmpOp op then some (emitExpr (stripParen x)) else none | _ => none
+  match lhsVar? l, stripParen r with
+  | some lv, .binary op x y =>
+    if isCmpOp op && emitExpr (stripParen x) == lv then
+      let (opStr, p) := emitBinOp op; let xs := emitExprP 3 x
+      let s := s!"((1) ? {xs} : {xs}) {opStr} {emitExprP (p + 1) y}"
+      if p < minPrec then s!"({s})" else s
+    else emitCondP minPrec r
+  | _, _ => emitCondP minPrec r
+
+private partial def emitCommaVoid (e : CExpr) : String :=
+  match stripParen e with
+  | .comma a b => s!"{emitCommaVoid a}, {emitCommaVoid b}"
+  | .assign .. | .strLit _ | .lit .. => s!"(void)({emitExpr e})"
+  | .cast ty _ => if ty == CTy.void then emitExpr e else s!"(void)({emitExpr e})"
+  | _ => emitExprP 1 e
 
 partial def emitExpr : CExpr → String
   | .lit v k suf rad sym? => emitIntLit v k suf rad sym?
@@ -215,15 +265,32 @@ partial def emitExpr : CExpr → String
   | .asmE t outs ins clob => emitAsm t outs ins clob
   | .var name => name
   | .sizeOfTy ty => s!"sizeof({emitDecl "" ty})"
-  | .sizeOfExpr e => s!"sizeof({emitExpr e})"
+  | .sizeOfExpr e => match stripParen e with
+    | .cond _ (.lit _ .i32 ..) (.lit _ .i32 ..) => "sizeof(int)"
+    | _ => s!"sizeof({emitExpr e})"
   | .unary op e => s!"{emitUnOp op}{emitExprP 14 e}"
   | .binary op l r =>
     let (opStr, p) := emitBinOp op
-    s!"{emitExprP p l} {opStr} {emitExprP (p + 1) r}"
-  | .logAnd l r => s!"{emitExprP 5 l} && {emitExprP 6 r}"
-  | .logOr l r => s!"{emitExprP 4 l} || {emitExprP 5 r}"
+    if isCmpOp op && emitExpr (stripParen l) == emitExpr (stripParen r) then
+      let rs := emitExprP 3 r; s!"{emitExprP p l} {opStr} ((1) ? {rs} : {rs})"
+    else if (op == .eq || op == .ne) && isNullPtrLit r && mayBeAddrOrArray l then
+      s!"((1) ? {emitExprP 3 l} : ((void *)0)) {opStr} {emitExprP (p + 1) r}"
+    else if (op == .eq || op == .ne) && isNullPtrLit l && mayBeAddrOrArray r then
+      s!"{emitExprP p l} {opStr} ((1) ? {emitExprP 3 r} : ((void *)0))"
+    else if (op == .lt || op == .le || op == .gt || op == .ge) && !isPureConst l && isPureConst r && hasLimit64 r then
+      s!"{emitExprP p l} {opStr} ((void)0, {emitExprP (p + 1) r})"
+    else if (op == .lt || op == .le || op == .gt || op == .ge) && !isPureConst r && isPureConst l && hasLimit64 l then
+      s!"((void)0, {emitExprP p l}) {opStr} {emitExprP (p + 1) r}"
+    else s!"{emitExprP p l} {opStr} {emitExprP (p + 1) r}"
+  | .logAnd l r => s!"{emitCondP 5 l} && {emitOverlapRhs l r 6}"
+  | .logOr l r => s!"{emitCondP 4 l} || {emitOverlapRhs l r 5}"
   | .cond c t f => s!"{emitExprP 4 c} ? {emitExprP 3 t} : {emitExprP 3 f}"
-  | .comma l r => s!"{emitExprP 1 l}, {emitExprP 2 r}"
+  | .comma l r =>
+    let ls := match stripParen l with
+      | .strLit _ | .lit .. => s!"(void)({emitExprP 1 l})"
+      | .cast ty _ => if ty == CTy.void then emitExprP 1 l else s!"(void)({emitExprP 1 l})"
+      | _ => emitExprP 1 l
+    s!"{ls}, {emitExprP 2 r}"
   | .cast ty e => s!"({emitDecl "" ty}){emitExprP 14 e}"
   | .deref e => s!"*{emitExprP 14 e}"
   | .addrOf e => s!"&{emitExprP 14 e}"
@@ -292,30 +359,40 @@ private def emitArm (ind : Nat) (pfx : String) (body : CStmt) (emitS : Nat → C
   | .block _ => s!"{indentStr ind}{pfx}\n{emitS ind body}"
   | _ => s!"{indentStr ind}{pfx}\n{emitS (ind + 1) body}"
 
+private def isLbl : CStmt → Bool
+  | .caseStmt .. | .defaultStmt .. | .labelStmt .. => true
+  | _ => false
+
 private def joinCaseLabels (stmts : List CStmt) : List CStmt :=
   stmts.foldr (init := []) fun stmt rest =>
     match stmt, rest with
-    | .caseStmt v .nop, (lbl@(.caseStmt ..)) :: tail
-    | .caseStmt v .nop, (lbl@(.defaultStmt ..)) :: tail => .caseStmt v lbl :: tail
-    | .defaultStmt .nop, (lbl@(.caseStmt ..)) :: tail
-    | .defaultStmt .nop, (lbl@(.defaultStmt ..)) :: tail => .defaultStmt lbl :: tail
+    | .caseStmt v .nop, lbl :: tail => if isLbl lbl then .caseStmt v lbl :: tail else stmt :: rest
+    | .defaultStmt .nop, lbl :: tail => if isLbl lbl then .defaultStmt lbl :: tail else stmt :: rest
+    | .labelStmt l .nop, lbl :: tail => if isLbl lbl then .labelStmt l lbl :: tail else stmt :: rest
     | _, _ => stmt :: rest
 
 partial def emitStmt (ind : Nat) : CStmt → String
   | .nop => indentStr ind ++ ";"
   | .fallthrough => indentStr ind ++ "__attribute__((fallthrough));"
-  | .expr e => indentStr ind ++ emitExpr e ++ ";"
+  | .expr e =>
+    let s := match stripParen e with
+      | .cast ty _ => if ty == CTy.void then emitExpr e else s!"(void)({emitExpr e})"
+      | .comma a b => s!"{emitCommaVoid a}, {emitExprP 2 b}"
+      | _ => emitExpr e
+    indentStr ind ++ s ++ ";"
   | .decl d => indentStr ind ++ emitVarDecl ind d ++ ";"
   | .decls ds => String.intercalate "\n" (ds.map fun d => indentStr ind ++ emitVarDecl ind d ++ ";")
   | .block ss =>
-    let body := String.intercalate "\n" ((joinCaseLabels ss).map (emitStmt (ind + 1)))
-    if ss.isEmpty then indentStr ind ++ "{}"
+    let ss' := (joinCaseLabels ss).filter fun | .nop => false | _ => true
+    let body := String.intercalate "\n" (ss'.map (emitStmt (ind + 1)))
+    if ss'.isEmpty then indentStr ind ++ "{}"
     else indentStr ind ++ "{\n" ++ body ++ "\n" ++ indentStr ind ++ "}"
   | .ifStmt c t f? =>
     let emitBranch (s : CStmt) := match s with
       | .block _ => "\n" ++ emitStmt ind s
       | _ => "\n" ++ emitStmt (ind + 1) s
-    let head := s!"{indentStr ind}if ({emitExpr c}){emitBranch t}"
+    let test := match c with | .lit .. => s!"({emitExpr c})" | _ => emitExpr c
+    let head := s!"{indentStr ind}if ({test}){emitBranch t}"
     match f? with
     | none => head
     | some els@(.ifStmt _ _ _) => s!"{head}\n{indentStr ind}else {((emitStmt ind els).trimAsciiStart).toString}"
