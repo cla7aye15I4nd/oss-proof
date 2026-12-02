@@ -50,5 +50,7 @@ import Libpsl.Proof.Psl.Sep.Table
 import Libpsl.Proof.Psl.Sep.LookupSuffix
 import Libpsl.Proof.Psl.Sep.DomainNull
 import Libpsl.Proof.Psl.Sep.QueryApi
+import Libpsl.Proof.Psl.Sep.LoaderExterns
+import Libpsl.Proof.Psl.Sep.LoaderEntry
 
 /-! Kernel replay root for the checked parts of the configured libpsl archive. -/
