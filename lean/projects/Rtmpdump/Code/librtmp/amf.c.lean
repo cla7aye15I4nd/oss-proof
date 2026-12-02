@@ -204,7 +204,7 @@ c_fn unsigned int AMF_DecodeInt24(const char * data) {
 c_fn unsigned int AMF_DecodeInt32(const char * data) {
   unsigned char * c = (unsigned char *)data;
   unsigned int val;
-  val = (c[0] << 24) | (c[1] << 16) | (c[2] << 8) | c[3];
+  val = ((unsigned int)c[0] << 24) | ((unsigned int)c[1] << 16) | ((unsigned int)c[2] << 8) | c[3];
   return val;
 }
 
@@ -276,8 +276,10 @@ c_fn char * AMF_EncodeString(char * output, char * outend, const AVal * bv) {
     *output++ = AMF_LONG_STRING;
     output = AMF_EncodeInt32(output, outend, bv->av_len);
   }
-  memcpy(output, bv->av_val, bv->av_len);
-  output += bv->av_len;
+  if (bv->av_len > 0) {
+    memcpy(output, bv->av_val, bv->av_len);
+    output += bv->av_len;
+  }
   return output;
 }
 
@@ -314,8 +316,10 @@ c_fn char * AMF_EncodeNamedString(char * output, char * outend, const AVal * str
   if (strName->av_len < 0 || !output || !outend || output > outend || (size_t)(outend - output) < (size_t)strName->av_len + 2)
     return ((void *)0);
   output = AMF_EncodeInt16(output, outend, strName->av_len);
-  memcpy(output, strName->av_val, strName->av_len);
-  output += strName->av_len;
+  if (strName->av_len > 0) {
+    memcpy(output, strName->av_val, strName->av_len);
+    output += strName->av_len;
+  }
   return AMF_EncodeString(output, outend, strValue);
 }
 
@@ -323,8 +327,10 @@ c_fn char * AMF_EncodeNamedNumber(char * output, char * outend, const AVal * str
   if (strName->av_len < 0 || !output || !outend || output > outend || (size_t)(outend - output) < (size_t)strName->av_len + 2)
     return ((void *)0);
   output = AMF_EncodeInt16(output, outend, strName->av_len);
-  memcpy(output, strName->av_val, strName->av_len);
-  output += strName->av_len;
+  if (strName->av_len > 0) {
+    memcpy(output, strName->av_val, strName->av_len);
+    output += strName->av_len;
+  }
   return AMF_EncodeNumber(output, outend, dVal);
 }
 
@@ -332,8 +338,10 @@ c_fn char * AMF_EncodeNamedBoolean(char * output, char * outend, const AVal * st
   if (strName->av_len < 0 || !output || !outend || output > outend || (size_t)(outend - output) < (size_t)strName->av_len + 2)
     return ((void *)0);
   output = AMF_EncodeInt16(output, outend, strName->av_len);
-  memcpy(output, strName->av_val, strName->av_len);
-  output += strName->av_len;
+  if (strName->av_len > 0) {
+    memcpy(output, strName->av_val, strName->av_len);
+    output += strName->av_len;
+  }
   return AMF_EncodeBoolean(output, outend, bVal);
 }
 
@@ -446,7 +454,7 @@ c_fn int AMF3ReadInteger(const char * data, int32_t * valp) {
 c_fn int AMF3ReadString(const char * data, AVal * str) {
   int32_t ref = 0;
   int len;
-  ((void)(sizeof(((str != 0) ? 1 : 0))), __c_stmt_expr({ if (str != 0) { } else __assert_fail("str != 0", __FILE__, 476, __PRETTY_FUNCTION__); }));
+  ((void)(sizeof(((str != 0) ? 1 : 0))), __c_stmt_expr({ if (str != 0) { } else __assert_fail("str != 0", __FILE__, 488, __PRETTY_FUNCTION__); }));
   len = AMF3ReadInteger(data, &ref);
   data += len;
   if ((ref & 1) == 0) {
@@ -464,18 +472,75 @@ c_fn int AMF3ReadString(const char * data, AVal * str) {
   return len;
 }
 
+c_fn static int AMF3ReadInteger_n(const char * data, int nSize, int32_t * valp) {
+  int i = 0;
+  int32_t val = 0;
+  if (nSize <= 0)
+    return -1;
+  while (i <= 2) {
+    if (i >= nSize)
+      return -1;
+    if (data[i] & 128) {
+      val <<= 7;
+      val |= (data[i] & 127);
+      i++;
+    } else
+      break;
+  }
+  if (i > 2) {
+    if (nSize < 4)
+      return -1;
+    val <<= 8;
+    val |= (unsigned char)data[3];
+    if (val > 268435455)
+      val -= (1 << 29);
+  } else {
+    val <<= 7;
+    val |= (unsigned char)data[i];
+  }
+  *valp = val;
+  return i > 2 ? 4 : i + 1;
+}
+
+c_fn static int AMF3ReadString_n(const char * data, int nSize, AVal * str) {
+  int32_t ref = 0;
+  int len;
+  len = AMF3ReadInteger_n(data, nSize, &ref);
+  if (len < 0)
+    return -1;
+  data += len;
+  nSize -= len;
+  if ((ref & 1) == 0) {
+    uint32_t refIndex = (uint32_t)ref >> 1;
+    RTMP_Log(RTMP_LOGDEBUG, "%s, string reference, index: %u, not supported, ignoring!", __FUNCTION__, refIndex);
+    str->av_val = ((void *)0);
+    str->av_len = 0;
+    return len;
+  } else {
+    uint32_t strLen = (uint32_t)ref >> 1;
+    if (strLen > (uint32_t)nSize || strLen > (uint32_t)(2147483647 - len))
+      return -1;
+    str->av_val = (char *)data;
+    str->av_len = (int)strLen;
+    return len + (int)strLen;
+  }
+}
+
 c_fn int AMF3Prop_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSize, int bDecodeName) {
   int nOriginalSize = nSize;
   AMF3DataType type;
   prop->p_name.av_len = 0;
   prop->p_name.av_val = ((void *)0);
-  if (nSize == 0 || !pBuffer) {
+  prop->p_type = AMF_INVALID;
+  if (nSize <= 0 || !pBuffer) {
     RTMP_Log(RTMP_LOGDEBUG, "empty buffer/no buffer pointer!");
     return -1;
   }
   if (bDecodeName) {
     AVal name;
-    int nRes = AMF3ReadString(pBuffer, &name);
+    int nRes = AMF3ReadString_n(pBuffer, nSize, &name);
+    if (nRes < 0)
+      return -1;
     if (name.av_len <= 0)
       return nRes;
     nSize -= nRes;
@@ -502,7 +567,9 @@ c_fn int AMF3Prop_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSi
   case AMF3_INTEGER:
     {
       int32_t res = 0;
-      int len = AMF3ReadInteger(pBuffer, &res);
+      int len = AMF3ReadInteger_n(pBuffer, nSize, &res);
+      if (len < 0)
+        return -1;
       prop->p_vu.p_number = (double)res;
       prop->p_type = AMF_NUMBER;
       nSize -= len;
@@ -519,7 +586,9 @@ c_fn int AMF3Prop_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSi
   case AMF3_XML_DOC:
   case AMF3_XML:
     {
-      int len = AMF3ReadString(pBuffer, &prop->p_vu.p_aval);
+      int len = AMF3ReadString_n(pBuffer, nSize, &prop->p_vu.p_aval);
+      if (len < 0)
+        return -1;
       prop->p_type = AMF_STRING;
       nSize -= len;
       break;
@@ -527,7 +596,9 @@ c_fn int AMF3Prop_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSi
   case AMF3_DATE:
     {
       int32_t res = 0;
-      int len = AMF3ReadInteger(pBuffer, &res);
+      int len = AMF3ReadInteger_n(pBuffer, nSize, &res);
+      if (len < 0)
+        return -1;
       nSize -= len;
       pBuffer += len;
       if ((res & 1) == 0) {
@@ -554,7 +625,7 @@ c_fn int AMF3Prop_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSi
   case AMF3_ARRAY:
   case AMF3_BYTE_ARRAY:
   default:
-    RTMP_Log(RTMP_LOGDEBUG, "%s - AMF3 unknown/unsupported datatype 0x%02x, @%p", __FUNCTION__, (unsigned char)(*pBuffer), pBuffer);
+    RTMP_Log(RTMP_LOGDEBUG, "%s - AMF3 unknown/unsupported datatype 0x%02x, @%p", __FUNCTION__, (unsigned char)type, pBuffer - 1);
   return -1;
   }
   if (nSize < 0)
@@ -567,7 +638,8 @@ c_fn int AMFProp_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSiz
   int nRes;
   prop->p_name.av_len = 0;
   prop->p_name.av_val = ((void *)0);
-  if (nSize == 0 || !pBuffer) {
+  prop->p_type = AMF_INVALID;
+  if (nSize <= 0 || !pBuffer) {
     RTMP_Log(RTMP_LOGDEBUG, "%s: Empty buffer/no buffer pointer!", __FUNCTION__);
     return -1;
   }
@@ -585,7 +657,7 @@ c_fn int AMFProp_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSiz
     nSize -= 2 + nNameSize;
     pBuffer += 2 + nNameSize;
   }
-  if (nSize == 0) {
+  if (nSize <= 0) {
     return -1;
   }
   nSize.-;
@@ -605,7 +677,10 @@ c_fn int AMFProp_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSiz
   break;
   case AMF_STRING:
     {
-      unsigned short nStringSize = AMF_DecodeInt16(pBuffer);
+      unsigned short nStringSize;
+      if (nSize < 2)
+        return -1;
+      nStringSize = AMF_DecodeInt16(pBuffer);
       if (nSize < (long)nStringSize + 2)
         return -1;
       AMF_DecodeString(pBuffer, &prop->p_vu.p_aval);
@@ -639,6 +714,8 @@ c_fn int AMFProp_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSiz
     }
   case AMF_ECMA_ARRAY:
     {
+      if (nSize < 4)
+        return -1;
       nSize -= 4;
       nRes = AMF_Decode(&prop->p_vu.p_object, pBuffer + 4, nSize, 1);
       if (nRes == -1)
@@ -653,9 +730,14 @@ c_fn int AMFProp_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSiz
     }
   case AMF_STRICT_ARRAY:
     {
-      unsigned int nArrayLen = AMF_DecodeInt32(pBuffer);
+      unsigned int nArrayLen;
+      if (nSize < 4)
+        return -1;
+      nArrayLen = AMF_DecodeInt32(pBuffer);
+      if (nArrayLen > (unsigned int)2147483647)
+        return -1;
       nSize -= 4;
-      nRes = AMF_DecodeArray(&prop->p_vu.p_object, pBuffer + 4, nSize, nArrayLen, 0);
+      nRes = AMF_DecodeArray(&prop->p_vu.p_object, pBuffer + 4, nSize, (int)nArrayLen, 0);
       if (nRes == -1)
         return -1;
       nSize -= nRes;
@@ -674,7 +756,10 @@ c_fn int AMFProp_Decode(AMFObjectProperty * prop, const char * pBuffer, int nSiz
   case AMF_LONG_STRING:
   case AMF_XML_DOC:
     {
-      unsigned int nStringSize = AMF_DecodeInt32(pBuffer);
+      unsigned int nStringSize;
+      if (nSize < 4)
+        return -1;
+      nStringSize = AMF_DecodeInt32(pBuffer);
       if (nSize < (long)nStringSize + 4)
         return -1;
       AMF_DecodeLongString(pBuffer, &prop->p_vu.p_aval);
@@ -858,8 +943,10 @@ c_fn int AMF_DecodeArray(AMFObject * obj, const char * pBuffer, int nSize, int n
       AMF_AddProp(obj, &prop);
     }
   }
-  if (bError)
+  if (bError) {
+    AMF_Reset(obj);
     return -1;
+  }
   return nOriginalSize - nSize;
 }
 
@@ -869,6 +956,8 @@ c_fn int AMF3_Decode(AMFObject * obj, const char * pBuffer, int nSize, int bAMFD
   int len;
   obj->o_num = 0;
   obj->o_props = ((void *)0);
+  if (nSize <= 0 || !pBuffer)
+    return -1;
   if (bAMFData) {
     if (*pBuffer != AMF3_OBJECT)
       RTMP_Log(RTMP_LOGERROR, "AMF3 Object encapsulated in AMF stream does not start with AMF3_OBJECT!");
@@ -876,7 +965,9 @@ c_fn int AMF3_Decode(AMFObject * obj, const char * pBuffer, int nSize, int bAMFD
     nSize.-;
   }
   ref = 0;
-  len = AMF3ReadInteger(pBuffer, &ref);
+  len = AMF3ReadInteger_n(pBuffer, nSize, &ref);
+  if (len < 0)
+    return -1;
   pBuffer += len;
   nSize -= len;
   if ((ref & 1) == 0) {
@@ -896,19 +987,20 @@ c_fn int AMF3_Decode(AMFObject * obj, const char * pBuffer, int nSize, int bAMFD
       cd.cd_externalizable = (classExtRef & 1) == 1;
       cd.cd_dynamic = ((classExtRef >> 1) & 1) == 1;
       cdnum = classExtRef >> 2;
-      len = AMF3ReadString(pBuffer, &cd.cd_name);
+      len = AMF3ReadString_n(pBuffer, nSize, &cd.cd_name);
+      if (len < 0)
+        goto invalid;
       nSize -= len;
       pBuffer += len;
-      RTMP_Log(RTMP_LOGDEBUG, "Class name: %s, externalizable: %d, dynamic: %d, classMembers: %d", cd.cd_name.av_val, cd.cd_externalizable, cd.cd_dynamic, cd.cd_num);
+      RTMP_Log(RTMP_LOGDEBUG, "Class name: %.*s, externalizable: %d, dynamic: %d, classMembers: %d", cd.cd_name.av_len, cd.cd_name.av_val ? cd.cd_name.av_val : "", cd.cd_externalizable, cd.cd_dynamic, cd.cd_num);
       for (i = 0; i < cdnum; i++) {
         AVal memberName;
-        if (nSize <= 0) {
-          invalid:
-          RTMP_Log(RTMP_LOGDEBUG, "%s, invalid class encoding!", __FUNCTION__);
-          return nOriginalSize;
-        }
-        len = AMF3ReadString(pBuffer, &memberName);
-        RTMP_Log(RTMP_LOGDEBUG, "Member: %s", memberName.av_val);
+        if (nSize <= 0)
+          goto invalid;
+        len = AMF3ReadString_n(pBuffer, nSize, &memberName);
+        if (len < 0)
+          goto invalid;
+        RTMP_Log(RTMP_LOGDEBUG, "Member: %.*s", memberName.av_len, memberName.av_val ? memberName.av_val : "");
         AMF3CD_AddProp(&cd, &memberName);
         nSize -= len;
         pBuffer += len;
@@ -919,12 +1011,12 @@ c_fn int AMF3_Decode(AMFObject * obj, const char * pBuffer, int nSize, int bAMFD
       AVal name = { "DEFAULT_ATTRIBUTE", (sizeof(("DEFAULT_ATTRIBUTE"))) - 1 };
       RTMP_Log(RTMP_LOGDEBUG, "Externalizable, TODO check");
       nRes = AMF3Prop_Decode(&prop, pBuffer, nSize, 0);
-      if (nRes == -1)
+      if (nRes == -1) {
         RTMP_Log(RTMP_LOGDEBUG, "%s, failed to decode AMF3 property!", __FUNCTION__);
-      else {
-        nSize -= nRes;
-        pBuffer += nRes;
+        goto invalid;
       }
+      nSize -= nRes;
+      pBuffer += nRes;
       AMFProp_SetName(&prop, &name);
       AMF_AddProp(obj, &prop);
     } else {
@@ -934,8 +1026,10 @@ c_fn int AMF3_Decode(AMFObject * obj, const char * pBuffer, int nSize, int bAMFD
         if (nSize <= 0)
           goto invalid;
         nRes = AMF3Prop_Decode(&prop, pBuffer, nSize, 0);
-        if (nRes == -1)
+        if (nRes == -1) {
           RTMP_Log(RTMP_LOGDEBUG, "%s, failed to decode AMF3 property!", __FUNCTION__);
+          goto invalid;
+        }
         AMFProp_SetName(&prop, AMF3CD_GetProp(&cd, i));
         AMF_AddProp(obj, &prop);
         pBuffer += nRes;
@@ -947,6 +1041,8 @@ c_fn int AMF3_Decode(AMFObject * obj, const char * pBuffer, int nSize, int bAMFD
           if (nSize <= 0)
             goto invalid;
           nRes = AMF3Prop_Decode(&prop, pBuffer, nSize, 1);
+          if (nRes == -1)
+            goto invalid;
           AMF_AddProp(obj, &prop);
           pBuffer += nRes;
           nSize -= nRes;
@@ -954,7 +1050,14 @@ c_fn int AMF3_Decode(AMFObject * obj, const char * pBuffer, int nSize, int bAMFD
         } while (len > 0);
       }
     }
+    free(cd.cd_props);
     RTMP_Log(RTMP_LOGDEBUG, "class object!");
+    return nOriginalSize - nSize;
+    invalid:
+    RTMP_Log(RTMP_LOGDEBUG, "%s, invalid class encoding!", __FUNCTION__);
+    free(cd.cd_props);
+    AMF_Reset(obj);
+    return -1;
   }
   return nOriginalSize - nSize;
 }
@@ -992,8 +1095,10 @@ c_fn int AMF_Decode(AMFObject * obj, const char * pBuffer, int nSize, int bDecod
       AMF_AddProp(obj, &prop);
     }
   }
-  if (bError)
+  if (bError) {
+    AMF_Reset(obj);
     return -1;
+  }
   return nOriginalSize - nSize;
 }
 
@@ -1023,7 +1128,7 @@ c_fn AMFObjectProperty * AMF_GetProp(AMFObject * obj, const AVal * name, int nIn
   } else {
     int n;
     for (n = 0; n < obj->o_num; n++) {
-      if (((&obj->o_props[n].p_name)->av_len == (name)->av_len && !memcmp((&obj->o_props[n].p_name)->av_val, (name)->av_val, (&obj->o_props[n].p_name)->av_len)))
+      if (obj->o_props[n].p_name.av_len == name->av_len && (name->av_len <= 0 || !memcmp(obj->o_props[n].p_name.av_val, name->av_val, name->av_len)))
         return &obj->o_props[n];
     }
   }

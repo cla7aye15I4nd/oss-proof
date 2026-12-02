@@ -12,6 +12,8 @@ c_tu_begin hashswfTU "librtmp/hashswf.c"
 
 c_typedef unsigned long size_t;
 
+c_typedef long ptrdiff_t;
+
 c_typedef unsigned short __uint16_t;
 
 c_typedef unsigned int __uint32_t;
@@ -22,8 +24,8 @@ c_typedef long __suseconds_t;
 
 c_typedef unsigned int __socklen_t;
 
-c_pp "extern int sprintf(char *restrict, const char *restrict, ...) __attribute__((nothrow));"
-c_proto extern int sprintf(char * __s, const char * __format, ...);
+c_pp "extern int snprintf(char *restrict, size_t, const char *restrict, ...) __attribute__((nothrow));"
+c_proto extern int snprintf(char * __s, size_t __maxlen, const char * __format, ...);
 
 c_pp "extern int atoi(const char *) __attribute__((nothrow, pure, nonnull(1)));"
 c_proto extern int atoi(const char * __nptr);
@@ -44,6 +46,9 @@ c_struct timeval {
   __time_t tv_sec;
   __suseconds_t tv_usec;
 };
+
+c_pp "extern void * memcpy(void *restrict, const void *restrict, size_t) __attribute__((nothrow, nonnull(1, 2)));"
+c_proto extern void * memcpy(void * __dest, const void * __src, size_t __n);
 
 c_pp "extern void * memset(void *, int, size_t) __attribute__((nothrow, nonnull(1)));"
 c_proto extern void * memset(void * __s, int __c, size_t __n);
@@ -231,8 +236,10 @@ c_fn HTTPResult HTTP_get(struct HTTP_ctx * http, const char * url, HTTP_read_cal
     return HTTPRES_BAD_REQUEST;
   host = p1 + 3;
   path = strchr(host, '/');
-  hlen = path - host;
-  strncpy(hbuf, host, hlen);
+  if (!path || (size_t)(path - host) >= (sizeof((hbuf))))
+    return HTTPRES_BAD_REQUEST;
+  hlen = (int)(path - host);
+  memcpy(hbuf, host, (size_t)hlen);
   hbuf[hlen] = '\x00';
   host = hbuf;
   p1 = strrchr(host, ':');
@@ -251,10 +258,32 @@ c_fn HTTPResult HTTP_get(struct HTTP_ctx * http, const char * url, HTTP_read_cal
   sb.sb_socket = socket(2, SOCK_STREAM, IPPROTO_TCP);
   if (sb.sb_socket == -1)
     return HTTPRES_LOST_CONNECTION;
-  i = sprintf(sb.sb_buf, "GET %s HTTP/1.0\x0d\x0aUser-Agent: %s\x0d\x0aHost: %s\x0d\x0aReferer: %.*s\x0d\x0a", path, "Mozilla/5.0", host, (int)(path - url + 1), url);
-  if (http->date[0])
-    i += sprintf(sb.sb_buf + i, "If-Modified-Since: %s\x0d\x0a", http->date);
-  i += sprintf(sb.sb_buf + i, "\x0d\x0a");
+  {
+    int n;
+    if (path - url < 0 || path - url > 2147483647 - 1) {
+      ret = HTTPRES_BAD_REQUEST;
+      goto leave;
+    }
+    i = snprintf(sb.sb_buf, (sizeof((sb.sb_buf))), "GET %s HTTP/1.0\x0d\x0aUser-Agent: %s\x0d\x0aHost: %s\x0d\x0aReferer: %.*s\x0d\x0a", path, "Mozilla/5.0", host, (int)(path - url + 1), url);
+    if (i < 0 || (size_t)i >= (sizeof((sb.sb_buf)))) {
+      ret = HTTPRES_BAD_REQUEST;
+      goto leave;
+    }
+    if (http->date && http->date[0]) {
+      n = snprintf(sb.sb_buf + i, (sizeof((sb.sb_buf))) - (size_t)i, "If-Modified-Since: %s\x0d\x0a", http->date);
+      if (n < 0 || (size_t)n >= (sizeof((sb.sb_buf))) - (size_t)i) {
+        ret = HTTPRES_BAD_REQUEST;
+        goto leave;
+      }
+      i += n;
+    }
+    n = snprintf(sb.sb_buf + i, (sizeof((sb.sb_buf))) - (size_t)i, "\x0d\x0a");
+    if (n < 0 || (size_t)n >= (sizeof((sb.sb_buf))) - (size_t)i) {
+      ret = HTTPRES_BAD_REQUEST;
+      goto leave;
+    }
+    i += n;
+  }
   if (connect(sb.sb_socket, (struct sockaddr *)&sa, (sizeof(struct sockaddr))) < 0) {
     ret = HTTPRES_LOST_CONNECTION;
     goto leave;
@@ -272,12 +301,21 @@ c_fn HTTPResult HTTP_get(struct HTTP_ctx * http, const char * url, HTTP_read_cal
     ret = HTTPRES_LOST_CONNECTION;
     goto leave;
   }
-  if (strncmp(sb.sb_buf, "HTTP/1", 6)) {
+  if (sb.sb_size < 6 || strncmp(sb.sb_buf, "HTTP/1", 6)) {
     ret = HTTPRES_BAD_REQUEST;
     goto leave;
   }
-  p1 = strchr(sb.sb_buf, ' ');
-  rc = atoi(p1 + 1);
+  p1 = memchr(sb.sb_buf, '\x0a', (size_t)sb.sb_size);
+  if (!p1) {
+    ret = HTTPRES_BAD_REQUEST;
+    goto leave;
+  }
+  p2 = memchr(sb.sb_buf, ' ', (size_t)(p1 - sb.sb_buf));
+  if (!p2 || p2 + 1 >= p1) {
+    ret = HTTPRES_BAD_REQUEST;
+    goto leave;
+  }
+  rc = atoi(p2 + 1);
   http->status = rc;
   if (rc >= 300) {
     if (rc == 304) {
@@ -295,33 +333,40 @@ c_fn HTTPResult HTTP_get(struct HTTP_ctx * http, const char * url, HTTP_read_cal
           else
             ret = HTTPRES_REDIRECTED;
   }
-  p1 = memchr(sb.sb_buf, '\x0a', sb.sb_size);
-  if (!p1) {
-    ret = HTTPRES_BAD_REQUEST;
-    goto leave;
-  }
   sb.sb_start = p1 + 1;
-  sb.sb_size -= sb.sb_start - sb.sb_buf;
-  while ((p2 = memchr(sb.sb_start, '\x0d', sb.sb_size))) {
+  sb.sb_size -= (int)(sb.sb_start - sb.sb_buf);
+  while (sb.sb_size > 0 && (p2 = memchr(sb.sb_start, '\x0d', (size_t)sb.sb_size))) {
+    ptrdiff_t linelen = p2 - sb.sb_start;
     if (*sb.sb_start == '\x0d') {
+      if (sb.sb_size < 2) {
+        ret = HTTPRES_BAD_REQUEST;
+        goto leave;
+      }
       sb.sb_start += 2;
       sb.sb_size -= 2;
       break;
     } else
-      if (!strncasecmp(sb.sb_start, "Content-Length: ", (sizeof(("Content-Length: "))) - 1)) {
+      if (linelen >= (ptrdiff_t)((sizeof(("Content-Length: "))) - 1) && !strncasecmp(sb.sb_start, "Content-Length: ", (sizeof(("Content-Length: "))) - 1)) {
+        *p2 = '\x00';
         flen = strtol(sb.sb_start + (sizeof(("Content-Length: "))) - 1, ((void *)0), 10);
         if (flen < 1 || flen > 2147483647) {
           ret = HTTPRES_BAD_REQUEST;
           goto leave;
         }
       } else
-        if (!strncasecmp(sb.sb_start, "Last-Modified: ", (sizeof(("Last-Modified: "))) - 1)) {
+        if (linelen >= (ptrdiff_t)((sizeof(("Last-Modified: "))) - 1) && !strncasecmp(sb.sb_start, "Last-Modified: ", (sizeof(("Last-Modified: "))) - 1)) {
           *p2 = '\x00';
-          strncpy(http->date, sb.sb_start + (sizeof(("Last-Modified: "))) - 1, 64 - 1);
-          http->date[64 - 1] = '\x00';
+          if (http->date) {
+            strncpy(http->date, sb.sb_start + (sizeof(("Last-Modified: "))) - 1, 64 - 1);
+            http->date[64 - 1] = '\x00';
+          }
         }
+    if (linelen + 2 > sb.sb_size) {
+      ret = HTTPRES_BAD_REQUEST;
+      goto leave;
+    }
     p2 += 2;
-    sb.sb_size -= p2 - sb.sb_start;
+    sb.sb_size -= (int)(p2 - sb.sb_start);
     sb.sb_start = p2;
     if (sb.sb_size < 1) {
       if (RTMPSockBuf_Fill(&sb) < 1) {
@@ -335,6 +380,10 @@ c_fn HTTPResult HTTP_get(struct HTTP_ctx * http, const char * url, HTTP_read_cal
     cb(sb.sb_start, 1, sb.sb_size, http->data);
     if (len_known)
       flen -= sb.sb_size;
+    if (sb.sb_size > 2147483647 - http->size) {
+      ret = HTTPRES_SERVER_ERROR;
+      goto leave;
+    }
     http->size += sb.sb_size;
     sb.sb_size = 0;
   }

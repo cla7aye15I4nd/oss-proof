@@ -51,7 +51,9 @@ c_fn static void rtmp_log_default(int level, const char *format, va_list vl)
       putc('\n', fmsg);
       neednl = 0;
     }
-    fprintf(fmsg, "%s: %s\n", levels[level], str);
+    fprintf(fmsg, "%s: %s\n",
+      (level >= 0 && level < (int)(sizeof(levels) / sizeof(levels[0]))) ? levels[level] : "UNKNOWN",
+      str);
   }
 }
 
@@ -87,7 +89,7 @@ c_fn void RTMP_Log(int level, const char *format, ...)
 {
   va_list args;
 
-  if (level > RTMP_debuglevel)
+  if (level > RTMP_debuglevel || !cb)
     return;
 
   va_start(args, format);
@@ -102,7 +104,7 @@ c_fn void RTMP_LogHex(int level, const uint8_t *data, unsigned long len)
   unsigned long i;
   char line[50], *ptr;
 
-  if (level > RTMP_debuglevel)
+  if (level > RTMP_debuglevel || !cb)
     return;
 
   ptr = line;
@@ -199,7 +201,7 @@ c_fn void RTMP_LogPrintf(const char *format, ...)
   if (len > MAX_PRINT_LEN - 1)
     len = MAX_PRINT_LEN - 1;
   fprintf(fmsg, "%s", str);
-  if (str[len - 1] == '\n')
+  if (len > 0 && str[len - 1] == '\n')
     fflush(fmsg);
 }
 

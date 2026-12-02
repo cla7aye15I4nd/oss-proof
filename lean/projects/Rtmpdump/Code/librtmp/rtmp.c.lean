@@ -906,7 +906,7 @@ c_fn int RTMPPacket_Alloc(RTMPPacket * p, uint32_t nSize) {
   char * ptr;
   if (nSize > (18446744073709551615UL) - 18)
     return 0;
-  ptr = calloc(1, nSize + 18);
+  ptr = calloc(1, (size_t)nSize + 18);
   if (!ptr)
     return 0;
   p->m_body = ptr + 18;
@@ -1835,7 +1835,7 @@ c_fn static int SendConnectPacket(RTMP * r, RTMPPacket * cp) {
     if (!enc)
       return 0;
   }
-  if (enc + 3 >= pend)
+  if (pend - enc <= 3)
     return 0;
   *enc++ = 0;
   *enc++ = 0;
@@ -2308,7 +2308,7 @@ c_fn static int SendPlaylist(RTMP * r) {
   enc = AMF_EncodeNamedString(enc, pend, &av_0, &r->Link.playpath);
   if (!enc)
     return 0;
-  if (enc + 3 >= pend)
+  if (pend - enc <= 3)
     return 0;
   *enc++ = 0;
   *enc++ = 0;
@@ -3429,13 +3429,15 @@ c_fn static void DecodeTEA(AVal * key, AVal * text) {
   int n;
   unsigned char * ptr;
   unsigned char * out;
+  if (!key || !text || key->av_len < 0 || text->av_len < 8 || text->av_len > 2147483647 - 7)
+    return;
   ptr = (unsigned char *)key->av_val;
   u = 0;
   n = 0;
   v = k;
   p = key->av_len > 16 ? 16 : key->av_len;
   for (i = 0; i < p; i++) {
-    u |= ptr[i] << (n * 8);
+    u |= (uint32_t)ptr[i] << (n * 8);
     if (n == 3) {
       *v++ = u;
       u = 0;
@@ -3446,15 +3448,19 @@ c_fn static void DecodeTEA(AVal * key, AVal * text) {
   }
   if (u)
     *v = u;
-  n = (text->av_len + 7) / 8;
-  out = malloc(n * 8);
+  n = text->av_len / 8;
+  if ((size_t)n > (18446744073709551615UL) / 8)
+    return;
+  out = malloc((size_t)n * 8);
+  if (!out)
+    return;
   ptr = (unsigned char *)text->av_val;
   v = (uint32_t *)out;
   for (i = 0; i < n; i++) {
-    u = ((((ptr[0]) & 64) ? ((ptr[0]) & 15) + 9 : ((ptr[0]) & 15)) << 4) + (((ptr[1]) & 64) ? ((ptr[1]) & 15) + 9 : ((ptr[1]) & 15));
-    u |= (((((ptr[2]) & 64) ? ((ptr[2]) & 15) + 9 : ((ptr[2]) & 15)) << 4) + (((ptr[3]) & 64) ? ((ptr[3]) & 15) + 9 : ((ptr[3]) & 15))) << 8;
-    u |= (((((ptr[4]) & 64) ? ((ptr[4]) & 15) + 9 : ((ptr[4]) & 15)) << 4) + (((ptr[5]) & 64) ? ((ptr[5]) & 15) + 9 : ((ptr[5]) & 15))) << 16;
-    u |= (((((ptr[6]) & 64) ? ((ptr[6]) & 15) + 9 : ((ptr[6]) & 15)) << 4) + (((ptr[7]) & 64) ? ((ptr[7]) & 15) + 9 : ((ptr[7]) & 15))) << 24;
+    u = (uint32_t)(((((ptr[0]) & 64) ? ((ptr[0]) & 15) + 9 : ((ptr[0]) & 15)) << 4) + (((ptr[1]) & 64) ? ((ptr[1]) & 15) + 9 : ((ptr[1]) & 15)));
+    u |= (uint32_t)(((((ptr[2]) & 64) ? ((ptr[2]) & 15) + 9 : ((ptr[2]) & 15)) << 4) + (((ptr[3]) & 64) ? ((ptr[3]) & 15) + 9 : ((ptr[3]) & 15))) << 8;
+    u |= (uint32_t)(((((ptr[4]) & 64) ? ((ptr[4]) & 15) + 9 : ((ptr[4]) & 15)) << 4) + (((ptr[5]) & 64) ? ((ptr[5]) & 15) + 9 : ((ptr[5]) & 15))) << 16;
+    u |= (uint32_t)(((((ptr[6]) & 64) ? ((ptr[6]) & 15) + 9 : ((ptr[6]) & 15)) << 4) + (((ptr[7]) & 64) ? ((ptr[7]) & 15) + 9 : ((ptr[7]) & 15))) << 24;
     *v++ = u;
     ptr += 8;
   }
@@ -3473,8 +3479,8 @@ c_fn static void DecodeTEA(AVal * key, AVal * text) {
     ;
     sum -= DELTA;
   }
-  text->av_len /= 2;
-  memcpy(text->av_val, out, text->av_len);
+  text->av_len = n * 4;
+  memcpy(text->av_val, out, (size_t)text->av_len);
   free(out);
 }
 
@@ -3513,7 +3519,7 @@ c_fn static int HTTP_read(RTMP * r, int fill) {
       break;
     ptr += 8;
   }
-  if (!ptr)
+  if (!ptr || strlen(ptr) < 16)
     return -1;
   hlen = strtol(ptr + 16, ((void *)0), 10);
   if (hlen < 1 || hlen > 2147483647)
@@ -3522,7 +3528,7 @@ c_fn static int HTTP_read(RTMP * r, int fill) {
   if (!ptr)
     return -1;
   ptr += 4;
-  if (ptr + (r->m_clientID.av_val ? 1 : hlen) > r->m_sb.sb_start + r->m_sb.sb_size) {
+  if ((r->m_sb.sb_start + r->m_sb.sb_size) - ptr < (r->m_clientID.av_val ? 1 : hlen)) {
     if (fill)
       goto restart;
     return -2;
@@ -3532,7 +3538,7 @@ c_fn static int HTTP_read(RTMP * r, int fill) {
   r->m_unackd.-;
   if (!r->m_clientID.av_val) {
     r->m_clientID.av_len = hlen;
-    r->m_clientID.av_val = malloc(hlen + 1);
+    r->m_clientID.av_val = malloc((size_t)hlen + 1);
     if (!r->m_clientID.av_val)
       return -1;
     r->m_clientID.av_val[0] = '/';
@@ -3815,7 +3821,7 @@ c_fn int RTMP_Read(RTMP * r, char * buf, int size) {
           goto fail;
         }
         if (r->m_read.buf < mybuf || r->m_read.buf > end) {
-          char * newbuf = realloc(mybuf, (size_t)cnt + (size_t)nRead);
+          char * newbuf = (cnt < 0 || nRead < 0 || cnt > 2147483647 - nRead) ? ((void *)0) : realloc(mybuf, (size_t)cnt + (size_t)nRead);
           if (!newbuf) {
             free(mybuf);
             free(r->m_read.buf);

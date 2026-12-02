@@ -12,6 +12,8 @@ c_tu_begin parseurlTU "librtmp/parseurl.c"
 
 c_typedef unsigned long size_t;
 
+c_typedef long ptrdiff_t;
+
 c_pp "extern int atoi(const char *) __attribute__((nothrow, pure, nonnull(1)));"
 c_proto extern int atoi(const char * __nptr);
 
@@ -91,7 +93,7 @@ c_fn int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned i
     return 0;
   }
   {
-    int len = (int)(p - url);
+    size_t len = (size_t)(p - url);
     if (len == 4 && strncasecmp(url, "rtmp", 4) == 0)
       *protocol = 0;
     else
@@ -129,7 +131,7 @@ c_fn int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned i
   ques = strchr(p, '?');
   slash = strchr(p, '/');
   {
-    int hostlen;
+    ptrdiff_t hostlen;
     if (slash)
       hostlen = slash - p;
     else
@@ -138,8 +140,8 @@ c_fn int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned i
       hostlen = col - p;
     if (hostlen < 256) {
       host->av_val = p;
-      host->av_len = hostlen;
-      RTMP_Log(RTMP_LOGDEBUG, "Parsed host    : %.*s", hostlen, host->av_val);
+      host->av_len = (int)hostlen;
+      RTMP_Log(RTMP_LOGDEBUG, "Parsed host    : %.*s", (int)hostlen, host->av_val);
     } else {
       RTMP_Log(RTMP_LOGWARNING, "Hostname exceeds 255 characters!");
     }
@@ -164,8 +166,8 @@ c_fn int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned i
     char * slash2;
     char * slash3 = ((void *)0);
     char * slash4 = ((void *)0);
-    int applen;
-    int appnamelen;
+    ptrdiff_t applen;
+    ptrdiff_t appnamelen;
     slash2 = strchr(p, '/');
     if (slash2)
       slash3 = strchr(slash2 + 1, '/');
@@ -173,7 +175,7 @@ c_fn int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned i
       slash4 = strchr(slash3 + 1, '/');
     applen = end - p;
     appnamelen = applen;
-    if (ques && strstr(p, "slist=")) {
+    if (ques && ques >= p && strstr(p, "slist=")) {
       appnamelen = ques - p;
     } else
       if (strncmp(p, "ondemand/", 9) == 0) {
@@ -190,15 +192,21 @@ c_fn int RTMP_ParseURL(const char * url, int * protocol, AVal * host, unsigned i
               appnamelen = slash2 - p;
         applen = appnamelen;
       }
+    if (applen > 2147483647)
+      return 0;
     app->av_val = p;
-    app->av_len = applen;
-    RTMP_Log(RTMP_LOGDEBUG, "Parsed app     : %.*s", applen, p);
+    app->av_len = (int)applen;
+    RTMP_Log(RTMP_LOGDEBUG, "Parsed app     : %.*s", (int)applen, p);
     p += appnamelen;
   }
   if (*p == '/')
     p++;
   if (end - p) {
-    AVal av = { p, end - p };
+    AVal av;
+    if (end - p > 2147483647)
+      return 0;
+    av.av_val = p;
+    av.av_len = (int)(end - p);
     RTMP_ParsePlaypath(&av, playpath);
   }
   return 1;
@@ -219,33 +227,52 @@ c_fn void RTMP_ParsePlaypath(AVal * in, AVal * out) {
   int pplen = in->av_len;
   out->av_val = ((void *)0);
   out->av_len = 0;
-  if ((*ppstart == '?') && (temp = strstr(ppstart, "slist=")) != 0) {
-    ppstart = temp + 6;
-    pplen = strlen(ppstart);
-    temp = strchr(ppstart, '&');
-    if (temp) {
-      pplen = temp - ppstart;
+  if (!playpath || pplen <= 0)
+    return;
+  {
+    size_t slen = strlen(playpath);
+    if ((size_t)pplen > slen) {
+      if (slen > (size_t)(2147483647 - 5))
+        return;
+      pplen = (int)slen;
     }
   }
+  if ((*ppstart == '?') && (temp = strstr(ppstart, "slist=")) != 0) {
+    size_t slen;
+    ppstart = temp + 6;
+    slen = strlen(ppstart);
+    temp = strchr(ppstart, '&');
+    if (temp) {
+      slen = (size_t)(temp - ppstart);
+    }
+    if (slen > (size_t)(2147483647 - 5))
+      return;
+    pplen = (int)slen;
+  }
+  if (pplen > 2147483647 - 5)
+    return;
   q = strchr(ppstart, '?');
   if (pplen >= 4) {
-    if (q)
-      ext = q - 4;
-    else
-      ext = &ppstart[pplen - 4];
-    if ((strncmp(ext, ".f4v", 4) == 0) || (strncmp(ext, ".mp4", 4) == 0)) {
-      addMP4 = 1;
-      subExt = 1;
+    if (q) {
+      if (q - ppstart >= 4 && q - ppstart <= pplen)
+        ext = q - 4;
     } else
-      if ((ppstart == playpath) && (strncmp(ext, ".flv", 4) == 0)) {
+      ext = &ppstart[pplen - 4];
+    if (ext) {
+      if ((strncmp(ext, ".f4v", 4) == 0) || (strncmp(ext, ".mp4", 4) == 0)) {
+        addMP4 = 1;
         subExt = 1;
       } else
-        if (strncmp(ext, ".mp3", 4) == 0) {
-          addMP3 = 1;
+        if ((ppstart == playpath) && (strncmp(ext, ".flv", 4) == 0)) {
           subExt = 1;
-        }
+        } else
+          if (strncmp(ext, ".mp3", 4) == 0) {
+            addMP3 = 1;
+            subExt = 1;
+          }
+    }
   }
-  streamname = (char *)malloc((pplen + 4 + 1) * (sizeof(char)));
+  streamname = (char *)malloc((size_t)pplen + 4 + 1);
   if (!streamname)
     return;
   destptr = streamname;
@@ -266,25 +293,26 @@ c_fn void RTMP_ParsePlaypath(AVal * in, AVal * out) {
       }
     }
   for (p = (char *)ppstart; pplen > 0; ) {
-    if (subExt && p == ext) {
+    if (subExt && p == ext && pplen >= 4) {
       p += 4;
       pplen -= 4;
       continue;
     }
-    if (*p == '%') {
-      unsigned int c;
-      sscanf(p + 1, "%02x", &c);
-      *destptr++ = c;
-      pplen -= 3;
-      p += 3;
-    } else {
-      *destptr++ = *p++;
-      pplen.-;
+    if (*p == '%' && pplen >= 3) {
+      unsigned int c = 0;
+      if (sscanf(p + 1, "%02x", &c) == 1) {
+        *destptr++ = (char)c;
+        pplen -= 3;
+        p += 3;
+        continue;
+      }
     }
+    *destptr++ = *p++;
+    pplen.-;
   }
   *destptr = '\x00';
   out->av_val = streamname;
-  out->av_len = destptr - streamname;
+  out->av_len = (int)(destptr - streamname);
 }
 
 c_tu_end parseurlTU
