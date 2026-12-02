@@ -183,8 +183,7 @@ abbrev IfHeadBlk (tags : TypeEnv) (m : Mem) (head : Val) (b : BlockId) : Prop :=
 
 /-- The public contract's facts about `head` (`inflate_contract`): null, or
 `inflate_header_ready(h)`, `header_disjoint(h, strm)`, `header_disjoint(h, next_in)` when
-`avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`, and the EXTRA-mode clause
-`(mode == 16185 && (flags & 0x0400)) ==> length <= extra_len <= 65535`. -/
+`avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`. -/
 abbrev IfHeadContract (tags : TypeEnv) (iw : InflateWitness) (strmPtr nextIn nextOut : Val)
     (availIn availOut : Nat) (m : Mem) (head : Val) : Prop :=
   Zlib.Proof.IfHeadContract tags iw strmPtr nextIn nextOut availIn availOut m head
@@ -234,7 +233,7 @@ structure IfCtx where
     DisjointFrom nextIn0 (fun b => b ∈ iw.ownedList ∨ b = sb))
   hout_buf : availOut0 = 0 ∨ (Writable mIn nextOut0 availOut0 ∧
     DisjointFrom nextOut0 (fun b => b ∈ iw.ownedList ∨ b = sb))
-  hio_disj : availIn0 = 0 ∨ availOut0 = 0 ∨ PtrBlock nextIn0 ≠ PtrBlock nextOut0
+  hio_disj : SeparatedSlices nextIn0 availIn0 nextOut0 availOut0
   hout0 : availOut0 = 0 → ∀ ws,
     readNatField? prog.tags mIn (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
     ws = 0 ∨ Readable mIn nextOut0 0

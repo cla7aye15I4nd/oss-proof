@@ -17,10 +17,12 @@ theorem dmg_ret_post {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 m
     (Fwr3 : ∀ nO aO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_out" = some nO →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
       aO ≠ 0 ∧ Writable m3 nO aO ∧ DisjointFrom nO (fun b => b ∈ dw.ownedList ∨ b = sb))
-    (Fin3 : ∀ nI aI nO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
+    (Fin3 : ∀ nI aI nO aO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI →
       readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_out" = some nO →
-      aI = 0 ∨ (DisjointFrom nI (fun b => b ∈ dw.ownedList ∨ b = sb) ∧ PtrBlock nI ≠ PtrBlock nO))
+      readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
+      aI = 0 ∨ (Readable m3 nI aI ∧ DisjointFrom nI (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+        SeparatedSlices nI aI nO aO))
     (hA3 : ∀ aO, readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO → aO ≠ 0)
     (hgz3 : readField? prog.tags m3 (.ptr dw.stBid 0) "internal_state" "gzhead" ≠ some .null)
     (hst : DMStep prog gEnv m0 os0 mA mC os sb soff dw)

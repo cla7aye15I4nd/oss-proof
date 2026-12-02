@@ -455,7 +455,7 @@ structure Loop64Base (prog : Prog) (s0 : SymState) where
   hsb_st : sb ≠ stBid
   hib_st : ib ≠ stBid
   hib_sb : ib ≠ sb
-  hib_ob : ib ≠ ob
+  hib_ob : ib ≠ ob ∨ inCap ≤ outOff0.toInt.toNat ∨ outCap ≤ inOff0.toInt.toNat
   hwsize_u32 : wsize < 2 ^ 32
   hwsize_le : wsize ≤ 32768
   hwhave_u32 : whave < 2 ^ 32

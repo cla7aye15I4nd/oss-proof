@@ -1677,7 +1677,7 @@ def ReadBufPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       (Writable m bufPtr (min availIn size.toNat) ∧
         DisjointFrom bufPtr (fun b =>
           b = sb ∨ b = dw.stBid ∨ b = dw.prevBid ∨ b = dw.headBid ∨ b = dw.pbufBid) ∧
-        PtrBlock nextIn ≠ PtrBlock bufPtr))
+        SeparatedSlices nextIn availIn bufPtr (min availIn size.toNat)))
 
 def ReadBufPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -2370,7 +2370,7 @@ def DeflateParamsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
         (availOut = 0 ∨ (Writable m nextOut availOut ∧
           DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
-        (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
+        SeparatedSlices nextIn availIn nextOut availOut ∧
         DeflateRestSlack prog.tags m dw)
 
 def DeflateParamsPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -2473,7 +2473,7 @@ def DeflatePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
         (availOut = 0 ∨ (Writable m nextOut availOut ∧
           DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
-        (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
+        SeparatedSlices nextIn availIn nextOut availOut ∧
         DeflateRestSlack prog.tags m dw)
 
 def DeflatePost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
@@ -3208,7 +3208,7 @@ def InflatePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           DisjointFrom nextIn (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
         (availOut = 0 ∨ (Writable m nextOut availOut ∧
           DisjointFrom nextOut (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
-        (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
+        SeparatedSlices nextIn availIn nextOut availOut ∧
         (nextOut ≠ .null → availOut = 0 → ∀ ws,
           readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
           ws = 0 ∨ Readable m nextOut 0) ∧

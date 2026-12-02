@@ -723,7 +723,7 @@ theorem dmInitRetB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
   have hao10 := dm_ffp_out0 hinv9 hfp hpd10 hp0
   have hao11 : readNatField? prog.tags m11 (.ptr sb soff) "z_stream_s" "avail_out" = some 0 :=
     (readNatField?_congr_block _ (hm11.2.1 sb hsbne)).trans hao10
-  refine ⟨⟨dmt_compose 0 hpoR hinv3 (fun nO' aO' h1 h2 => ?_) (fun nI' aI' nO' h1 h2 h3 => ?_) S ?_, DeflateXCL0.toL f0 hlf3 ?_⟩, ?_,
+  refine ⟨⟨dmt_compose 0 hpoR hinv3 (fun nO' aO' h1 h2 => ?_) (fun nI' aI' nO' aO' h1 h2 h3 h4 => ?_) S ?_, DeflateXCL0.toL f0 hlf3 ?_⟩, ?_,
     S.errno⟩
   · rw [hno3] at h1; injection h1 with h1; subst h1
     rw [hao3] at h2; injection h2 with h2; subst h2
@@ -731,12 +731,11 @@ theorem dmInitRetB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h :
   · rw [hni3] at h1; injection h1 with h1; subst h1
     rw [hai3] at h2; injection h2 with h2; subst h2
     rw [hno3] at h3; injection h3 with h3; subst h3
-    rcases hrdi with h0 | ⟨_, hdjI⟩
+    rw [hao3] at h4; injection h4 with h4; subst h4
+    rcases hrdi with h0 | ⟨hr, hdjI⟩
     · exact Or.inl h0
-    rcases hpb.1 with h0 | h0 | h0
-    · exact Or.inl h0
-    · exact absurd h0 hAO
-    · exact Or.inr ⟨hdjI, h0⟩
+    · exact Or.inr ⟨readable_congr_dr (fun b hb => hob b (fun e => hdjI b hb (Or.inl (by rw [e]; exact hstO)))) hr,
+        hdjI, hpb.1⟩
   · intro aI0 aI' aO0 aO' wrap0 hd0 s_ai s_ao t_ai t_ao _ _
     rw [hao11] at t_ao; injection t_ao with t_ao; subst t_ao
     rw [hao3] at s_ao; injection s_ao with s_ao; subst s_ao

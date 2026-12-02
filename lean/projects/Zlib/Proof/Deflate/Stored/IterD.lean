@@ -177,7 +177,7 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨ib0, ioff0, blkE, hpE, hbE, hinEb, _⟩ := hrdE
   obtain ⟨hE0', hEsz⟩ := inBounds_iff.mp hinEb
   have hlimE := blkE.sizeLt; rw [ptrDiffLimit_val] at hlimE
-  rcases hinE with hE0 | ⟨hdE, hneE⟩
+  rcases hinE with hE0 | ⟨hdE, hsepE⟩
   · omega
   have hnOE : PtrBlock nOE = some ob := by
     rcases Nat.lt_or_ge aO aOE with h1 | h1
@@ -187,14 +187,7 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hnS0 := hdE ib0 (by rw [hpE]; rfl)
   have hnS := hnS0
   simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-  have hib_ob : ib0 ≠ ob := fun e => (ds_or0 hneE (by omega)) (by rw [hpE, hnOE, e]; rfl)
-  have hib5 : s5.mem.blocks ib0 = mE.blocks ib0 := hfrE.1 ib0 (by rw [hbE]; rfl) (by
-    rintro (e | e | ⟨_, hc⟩)
-    · exact hnS.2 e
-    · exact hnS0 (Or.inl e)
-    · exact hib_ob (by rw [hnOE] at hc; exact (Option.some.inj hc).symm))
-  have hib6 : s6.mem.blocks ib0 = mE.blocks ib0 :=
-    (hfr18 ib0 hnS.2).trans ((fw_readBuf_keeps hpo (by rw [hib5, hbE]; rfl) hnS.2 hib_ob).trans hib5)
+  have hsubO := ds_out_subrange haOle hnoe hnol
   -- current input pointer relative to entry
   have ein := Option.some.inj (hniq.symm.trans rni)
   subst ein
@@ -203,11 +196,29 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · obtain ⟨ib1, ioff1, f1, f2, _⟩ := hnil h1
       rw [hpE] at f1; simp only [Val.ptr.injEq] at f1; obtain ⟨rfl, rfl⟩ := f1
       rw [hniE] at f2; simp only [Val.ptr.injEq] at f2; obtain ⟨rfl, rfl⟩ := f2
-      exact ⟨rfl, int64_ofInt_toInt (by omega) (by omega)⟩
+      have hlo : -(2 ^ 63 : Int) ≤ ioff0.toInt + ((aInE : Int) - (aiP : Int)) :=
+        Int.le_trans (by decide) (Int.add_nonneg hE0' (Int.sub_nonneg.mpr (Int.ofNat_le.mpr (Nat.le_of_lt h1))))
+      have hhi : ioff0.toInt + ((aInE : Int) - (aiP : Int)) < 2 ^ 63 := by
+        have h1' : ioff0.toInt + ((aInE : Int) - (aiP : Int)) ≤ ioff0.toInt + (aInE : Int) :=
+          Int.add_le_add_left (Int.sub_le_self _ (Int.natCast_nonneg _)) _
+        have h2' : (blkE.size : Int) < 2 ^ 63 := Int.ofNat_lt.mpr hlimE
+        have hEsz' : ioff0.toInt + (aInE : Int) ≤ (blkE.size : Int) := by
+          rw [← Int.toNat_of_nonneg hE0']; exact Int.ofNat_le.mpr hEsz
+        exact Int.lt_of_le_of_lt (Int.le_trans h1' hEsz') h2'
+      exact ⟨rfl, int64_ofInt_toInt hlo hhi⟩
     · have f := hnie (by omega)
       rw [hniE, hpE] at f; simp only [Val.ptr.injEq] at f; obtain ⟨rfl, rfl⟩ := f
       exact ⟨rfl, by omega⟩
   obtain ⟨rfl, hioffv⟩ := hioff
+  have hrd5_full : Readable s5.mem (.ptr ib ioff0) aInE := by
+    rcases Nat.lt_or_ge aiP aInE with h1 | h1
+    · obtain ⟨ib1, ioff1, f1, _, f3⟩ := hnil h1
+      rw [hpE] at f1; simp only [Val.ptr.injEq] at f1; obtain ⟨rfl, rfl⟩ := f1
+      exact f3
+    · have hrc := hrdi.resolve_left (by omega)
+      have f := hnie (by omega)
+      rw [f, hpE] at hrc
+      rwa [show aiP = aInE by omega] at hrc
   -- output side
   have hwr5 : Writable s5.mem (.ptr ob ooff) aO := by
     rcases hwrL with h0 | hw
@@ -222,6 +233,10 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   have hrel5 : DsOutRel mE s5.mem nOE aOE (.ptr ob ooff) aO := ⟨haOle, fun hh => absurd hh (by omega), hnol⟩
   have hpor56 : PreservesOutsideRange s5.mem s6.mem ob ooff aO :=
     (ds_pres_widen hporO (by omega) (by omega)).trans (ds_por_of_eq hob6)
+  have hrd6_full : Readable s6.mem (.ptr ib ioff0) aInE :=
+    ds_readable_of_out_write hrd5_full (by rw [← hpE]; exact hsepE) hsubO hpor56 (fun b hb hbo hsome => by
+      simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+      exact (hfr18 ib hnS.2).trans (fw_readBuf_keeps hpo hsome hnS.2 hbo))
   have hout := ds_out_write hrel5 hlenO hwr5 (readable_congr_block hob6 hrdOut) hpor56
   obtain ⟨blk6, hb6, e61, _, e63, _, _⟩ := hpor56.1 blkO hbO
   have hto' : (Int64.ofInt (ooff.toInt + (len5.toNat : Int))).toInt = ooff.toInt + len5.toNat :=
@@ -278,10 +293,10 @@ theorem ds_loop_s6 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨⟨tin, htin⟩, _, ⟨ad, had⟩, ⟨dt, hdt⟩⟩ := haccR'
   refine ⟨sh18.libGlobalsOk hlibR, dwP, sb, soff, nInE, aInE, nOE, aOE, nI', aI', _, _, hstd, hpreE, hstrmE, rniE,
     raiE, rnoE, raoE, sh18.s1.toTypedCell, hinv6, ?_, ?_, ?_, ⟨tin, ?_⟩, ⟨_, hto6⟩, hni6, hai6, hno6, hao6,
-    Nat.le_of_lt hlt6, hout.1, fun hh => absurd hh (Nat.ne_of_lt hlt6), fun _ => ⟨ib, ioff0, hpE, ?_, hib6⟩, ?_,
+    Nat.le_of_lt hlt6, hout.1, fun hh => absurd hh (Nat.ne_of_lt hlt6), fun _ => ⟨ib, ioff0, hpE, ?_, hrd6_full⟩, ?_,
     fun h1 => (hout.2.1 h1).1, hout.2.2, Or.inr hw6, fun fld hf => (hst6 fld).trans (hfz fld hf),
     fun _ bks ss hb hs => ?_, ?_, fun _ => ?_, ?_,
-    hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsboP, hdisjO, Or.inr ⟨hdE, hneE⟩, hfoot.2.2.2.2, fun h0 => by
+    hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsboP, hdisjO, Or.inr ⟨hdE, hsepE⟩, hfoot.2.2.2.2, fun h0 => by
       have h5 := hErrE h0
       have hne_sb := ds_errno_ne_sb hlibL htcL
       have hrb := ErrnoReadable.of_readBufPost hpo.1 (fun sb' soff' hh => by

@@ -19,10 +19,12 @@ def DMCtxFacts (prog : Prog) (m0 : Mem) (m3 mm : Mem) (os : OSState) (sb : Block
   (∀ nO aO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_out" = some nO →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
       aO ≠ 0 ∧ Writable m3 nO aO ∧ DisjointFrom nO (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
-  (∀ nI aI nO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
+  (∀ nI aI nO aO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI →
       readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_out" = some nO →
-      aI = 0 ∨ (DisjointFrom nI (fun b => b ∈ dw.ownedList ∨ b = sb) ∧ PtrBlock nI ≠ PtrBlock nO)) ∧
+      readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
+      aI = 0 ∨ (Readable m3 nI aI ∧ DisjointFrom nI (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+        SeparatedSlices nI aI nO aO)) ∧
   TypedCell prog.tags mm (.ptr sb soff) (.structTy "z_stream_s") ∧
   (∃ blk, mm.blocks sb = some blk ∧ blk.perm = .rw) ∧
   (∃ to_, readNatField? prog.tags mm (.ptr sb soff) "z_stream_s" "total_out" = some to_) ∧
@@ -89,18 +91,17 @@ theorem dmt_ctx0 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc m3 
       rcases hw with ⟨b, o, blk, rfl, hb, hp, hin⟩
       have hbne : b ≠ dw0.stBid := fun e => hdj b rfl (Or.inl (by rw [e]; exact hstO))
       exact ⟨b, o, blk, rfl, (hob3 b hbne).trans hb, hp, hin⟩
-  refine ⟨fun nO' aO' h1 h2 => ?_, fun nI' aI' nO' h1 h2 h3 => ?_, htcm, ?_, ⟨to', hto'⟩, ⟨ti', hti'⟩,
+  refine ⟨fun nO' aO' h1 h2 => ?_, fun nI' aI' nO' aO' h1 h2 h3 h4 => ?_, htcm, ?_, ⟨to', hto'⟩, ⟨ti', hti'⟩,
     fun nO' aO' h1 h2 => ?_, hsbo, (hfr _ hstO).1, hne⟩
   · rw [s_no] at h1; rw [s_ao] at h2
     injection h1 with h1; injection h2 with h2; subst h1 h2; exact hwr3
-  · rw [s_ni] at h1; rw [s_ai] at h2; rw [s_no] at h3
-    injection h1 with h1; injection h2 with h2; injection h3 with h3; subst h1 h2 h3
-    rcases hrdi with h0 | ⟨_, hdI⟩
+  · rw [s_ni] at h1; rw [s_ai] at h2; rw [s_no] at h3; rw [s_ao] at h4
+    injection h1 with h1; injection h2 with h2; injection h3 with h3; injection h4 with h4
+    subst h1 h2 h3 h4
+    rcases hrdi with h0 | ⟨hr, hdI⟩
     · exact Or.inl h0
-    rcases hio with h0 | h0 | hne'
-    · exact Or.inl h0
-    · exact absurd h0 hwr3.1
-    · exact Or.inr ⟨hdI, hne'⟩
+    · refine Or.inr ⟨readable_congr_dr (fun b hb => hob3 b (fun e => hdI b hb (Or.inl (by rw [e]; exact hstO)))) hr,
+        hdI, hio⟩
   · rcases htcm with ⟨b, o, blk, hp, hb, hperm, _⟩; cases hp; exact ⟨blk, hb, hperm⟩
   · rw [s_nom] at h1; rw [s_aom] at h2
     injection h1 with h1; injection h2 with h2; subst h1 h2

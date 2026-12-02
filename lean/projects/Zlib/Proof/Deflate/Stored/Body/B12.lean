@@ -45,7 +45,8 @@ theorem ds_rbpre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : M
     (hni : readField? prog.tags m (.ptr sb soff) "z_stream_s" "next_in" = some nIn)
     (hai : readNatField? prog.tags m (.ptr sb soff) "z_stream_s" "avail_in" = some aIn)
     (hrd : aIn = 0 ∨ Readable m nIn aIn)
-    (hdisI : aIn = 0 ∨ (DisjointFrom nIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧ PtrBlock nIn ≠ some ob))
+    (hdisI : aIn = 0 ∨ (DisjointFrom nIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+      SeparatedSlices nIn aIn (.ptr ob ooff) k))
     (hw : Writable m (.ptr ob ooff) k) (hk : min aIn len.toNat ≤ k)
     (hob : ¬ (ob ∈ dw.ownedList ∨ ob = sb)) :
     ReadBufPre prog gEnv m0 os0 m os [.ptr sb soff, .ptr ob ooff, .int .u32 len] := by
@@ -55,11 +56,11 @@ theorem ds_rbpre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m : M
     rcases hdisI with h0 | ⟨hd, _⟩
     · exact Or.inl h0
     exact Or.inr ⟨hr, fun b hb hS => hd b hb hS.symm⟩
-  · rcases hdisI with h0 | ⟨_, hpb⟩
+  · rcases hdisI with h0 | ⟨_, hsep⟩
     · exact Or.inr (Or.inl h0)
     right; right
     obtain ⟨b, off, blk, hp, hb, hperm, hin⟩ := hw
-    refine ⟨⟨b, off, blk, hp, hb, hperm, inBounds_mono hin hk⟩, ?_, hpb⟩
+    refine ⟨⟨b, off, blk, hp, hb, hperm, inBounds_mono hin hk⟩, ?_, separatedSlices_mono_right hsep hk⟩
     intro b' hb' hS
     simp only [PtrBlock, Option.some.injEq] at hb'
     subst hb'
@@ -90,10 +91,11 @@ theorem dsReadPreVC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst hnO
   have hob := hdis ob rfl
   obtain ⟨to_, hto⟩ := hacc.2.1
-  have hpbIn : aIn = 0 ∨ (DisjointFrom nIn (fun b => b ∈ dw'.ownedList ∨ b = sb) ∧ PtrBlock nIn ≠ some ob) := by
+  have hpbIn : aIn = 0 ∨ (DisjointFrom nIn (fun b => b ∈ dw'.ownedList ∨ b = sb) ∧
+      SeparatedSlices nIn aIn (.ptr ob ooff) aO) := by
     rcases hdisIn with h0 | ⟨hd, hp⟩
     · exact Or.inl h0
-    · exact Or.inr ⟨hd, hp _ hno⟩
+    · exact Or.inr ⟨hd, hp _ _ hno hao⟩
   obtain ⟨lft0, hleft0, hcase⟩ := hcw
   have el := hleft0.symm.trans hleft
   simp only [Option.some.injEq, Prod.mk.injEq, Val.int.injEq, heq_eq_eq, true_and, and_true] at el
@@ -181,13 +183,23 @@ theorem dsReadPreVC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have hrd5 : aIn = 0 ∨ Readable s5.mem nIn aIn := by
       rcases hrdIn with h0 | hrd
       · exact Or.inl h0
-      rcases hpbIn with h0 | ⟨hd, hp⟩
+      rcases hpbIn with h0 | ⟨hd, hsep⟩
       · exact Or.inl h0
       right
-      obtain ⟨b, off, blk, rfl, hb, hrest⟩ := hrd
+      obtain ⟨b, off, blk, rfl, hb, hinI, hbyI⟩ := hrd
+      have hinI0 := (inBounds_iff.mp hinI).1
+      have hinO0 := (inBounds_iff.mp hinO).1
       have hnS := hd b rfl
       simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-      exact readable_congr_block (hfr b hnS.1.1 hnS.2 (fun e => hp (by rw [e]; rfl))) ⟨b, off, blk, rfl, hb, hrest⟩
+      have hrd_mc : Readable m_mc (.ptr b off) aIn := by
+        refine readable_of_memMutRange_separated ⟨b, off, blk, rfl, hb, hinI, hbyI⟩ hmm ?_
+        rcases hsep with h1 | h2 | hne | h12 | h21
+        · exact Or.inr (Or.inl h1)
+        · omega
+        · exact Or.inl hne
+        · exact Or.inr (Or.inr (Or.inl (by omega)))
+        · exact Or.inr (Or.inr (Or.inr (by omega)))
+      exact readable_congr_block ((hmut.2.1 b hnS.1.1).trans (h3 b hnS.2)) hrd_mc
     -- writable output
     obtain ⟨blk', hb', hmeta, _⟩ := hmm.2.2 blkO hbO
     have hob5 : s5.mem.blocks ob = some blk' :=
@@ -205,8 +217,19 @@ theorem dsReadPreVC_holds {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     have htc5 : TypedCell prog.tags s5.mem (.ptr sb soff) (.structTy "z_stream_s") := sh.s1.toTypedCell
     have hob' : ¬ (ob ∈ dw'.ownedList ∨ ob = sb) := by
       simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or]; exact hob
+    have hpbIn5 : aIn = 0 ∨ (DisjointFrom nIn (fun b => b ∈ dw'.ownedList ∨ b = sb) ∧
+        SeparatedSlices nIn aIn (.ptr ob (Int64.ofInt (ooff.toInt + lft.toNat))) (aO - lft.toNat)) := by
+      rcases hpbIn with h0 | ⟨hd, hsep⟩
+      · exact Or.inl h0
+      · refine Or.inr ⟨hd, ?_⟩
+        cases hnInv : nIn with
+        | ptr ib io =>
+          rw [hnInv] at hsep
+          exact separatedSlices_subranges' hsep (Int.le_refl _) (Int.le_refl _)
+            (by rw [hto']; omega) (by rw [hto']; omega)
+        | _ => simp [SeparatedSlices]
     refine ⟨dw'.stBid, hsr5, dw', sb, ob, soff, _, aO - lft.toNat, wT.toNat, aIn, rfl, hsbo, hob', hstrm5, hinv5,
       htc5, hno5, hao5, by omega, hto5, hai5, by omega, ?_⟩
-    exact ds_rbpre_of hlib5 htc5 hinv5 hti5 hsbo hni5 hai5 hrd5 hpbIn hw5 (by omega) hob'
+    exact ds_rbpre_of hlib5 htc5 hinv5 hti5 hsbo hni5 hai5 hrd5 hpbIn5 hw5 (by omega) hob'
 
 end Zlib.Proof

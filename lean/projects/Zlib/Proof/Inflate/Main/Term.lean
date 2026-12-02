@@ -195,8 +195,7 @@ structure IfHead (ctx : IfCtx) (rv : IfRegs) (sf : IfFields) (sv : IfStkVals) (s
   head_eq : sf.head = ctx.head0
   /-- G13: HEAD is only seen before any input was consumed in this call. -/
   headIn : sf.mode.toNat = M_HEAD → rv.have_ = ctx.availIn0
-  /-- G12b/G12c: the contract's `gz_header` facts at the current memory (including the EXTRA
-  clause `length ≤ extra_len ≤ 65535`, now loop-carried). -/
+  /-- Header storage and disjointness facts at the current memory. -/
   headC : IfHeadContract ctx.prog.tags ctx.iw ctx.strm ctx.nextIn0 ctx.nextOut0
     ctx.availIn0 ctx.availOut0 s.mem ctx.head0
   /-- G12b: the header's pointer / capacity fields are unchanged since entry. -/

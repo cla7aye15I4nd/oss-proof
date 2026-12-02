@@ -188,22 +188,62 @@ theorem deflateBlockPost_of_stepW {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : O
         obtain ⟨ib1, ioff1, g1, g2, g3⟩ := hniS_lt (by omega)
         have hr1 := g3.resolve_left (by omega)
         rw [hni2_eq h21, h21]
-        refine readable_congr_dr (fun b hb => ?_) hr1
-        rw [hnI1] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
-        have hs1' : (m1.blocks ib).isSome = true := by
-          rcases hr1 with ⟨_, _, blk, hp1, hb1, _⟩; rw [hnI1] at hp1
-          simp only [Val.ptr.injEq] at hp1; rw [← hp1.1] at hb1; simp [hb1]
-        refine hfp2.1 ib hs1' ?_
-        rintro (h | h | ⟨hlt', h⟩)
-        · exact hib_n.2 h
-        · simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false] at h
-          rcases h with h | h | h | h | h
-          · exact hib_n.1.1 h
-          · exact hib_n.1.2.1 h
-          · exact hib_n.1.2.2.1 h
-          · exact hib_n.1.2.2.2.1 h
-          · exact hib_n.1.2.2.2.2 h
-        · exact (hneIO.resolve_left (by omega)) (by rw [hnO1blk _ h]; rfl)
+        by_cases h20 : aO2 < aO1
+        · obtain ⟨ob2, ooff2, k1, _, _, k4, _⟩ := hno2_lt h20
+          by_cases hib_ob : ib = ob2
+          · subst hib_ob
+            obtain ⟨ob, ooff, oblk, hnOeq, hob, _, hoin⟩ := hwrp.resolve_left (by omega)
+            subst hnOeq
+            obtain ⟨ho0, hosz⟩ := inBounds_iff.mp hoin
+            have hlimO := oblk.sizeLt; rw [ptrDiffLimit_val] at hlimO
+            have hrelO : ib = ob ∧ ooff.toInt ≤ ooff2.toInt ∧ ooff2.toInt + aO1 ≤ ooff.toInt + aO := by
+              by_cases h10 : aO1 = aO
+              · have hk := (hnoS_eq h10).symm.trans k1; simp only [Val.ptr.injEq] at hk
+                exact ⟨hk.1.symm, by rw [hk.2]; exact Int.le_refl _, by rw [hk.2, h10]; exact Int.le_refl _⟩
+              · obtain ⟨ob1, ooff1, g1, g2, _⟩ := hnoS_lt (by omega)
+                simp only [Val.ptr.injEq] at g1; obtain ⟨rfl, rfl⟩ := g1
+                have hk := g2.symm.trans k1; simp only [Val.ptr.injEq] at hk
+                have htiO : (Int64.ofInt (ooff.toInt + ((aO : Int) - (aO1 : Int)))).toInt = ooff.toInt + ((aO : Int) - (aO1 : Int)) :=
+                  int64_ofInt_toInt (by omega) (by omega)
+                exact ⟨hk.1.symm, by rw [← hk.2, htiO]; omega, by rw [← hk.2, htiO]; omega⟩
+            obtain ⟨rfl, hloO, hhiO⟩ := hrelO
+            have hsep1 : SeparatedSlices nI1 aI1 (.ptr ib ooff2) aO1 := by
+              rw [hnI1]
+              exact separatedSlices_subranges' hneIO (by rw [hRI]; omega) (by rw [hRI]; omega) hloO hhiO
+            rw [hnI1] at hr1 hsep1 ⊢
+            exact readable_of_preservesOutsideRange hr1 k4 (fun h => absurd rfl h) hsep1
+          · refine readable_congr_dr (fun b hb => ?_) hr1
+            rw [hnI1] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+            have hs1' : (m1.blocks ib).isSome = true := by
+              rcases hr1 with ⟨_, _, blk, hp1, hb1, _⟩; rw [hnI1] at hp1
+              simp only [Val.ptr.injEq] at hp1; rw [← hp1.1] at hb1; simp [hb1]
+            refine hfp2.1 ib hs1' ?_
+            rintro (h | h | ⟨_, h⟩)
+            · exact hib_n.2 h
+            · simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false] at h
+              rcases h with h | h | h | h | h
+              · exact hib_n.1.1 h
+              · exact hib_n.1.2.1 h
+              · exact hib_n.1.2.2.1 h
+              · exact hib_n.1.2.2.2.1 h
+              · exact hib_n.1.2.2.2.2 h
+            · rw [k1] at h; simp only [PtrBlock, Option.some.injEq] at h; exact hib_ob h.symm
+        · refine readable_congr_dr (fun b hb => ?_) hr1
+          rw [hnI1] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+          have hs1' : (m1.blocks ib).isSome = true := by
+            rcases hr1 with ⟨_, _, blk, hp1, hb1, _⟩; rw [hnI1] at hp1
+            simp only [Val.ptr.injEq] at hp1; rw [← hp1.1] at hb1; simp [hb1]
+          refine hfp2.1 ib hs1' ?_
+          rintro (h | h | ⟨hlt', _⟩)
+          · exact hib_n.2 h
+          · simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false] at h
+            rcases h with h | h | h | h | h
+            · exact hib_n.1.1 h
+            · exact hib_n.1.2.1 h
+            · exact hib_n.1.2.2.1 h
+            · exact hib_n.1.2.2.2.1 h
+            · exact hib_n.1.2.2.2.2 h
+          · exact h20 hlt'
     · obtain ⟨ib2, ioff2, g1, g2, g3⟩ := hni2_lt (by omega)
       rw [hnI1] at g1
       simp only [Val.ptr.injEq] at g1

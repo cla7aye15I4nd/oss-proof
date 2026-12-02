@@ -160,18 +160,19 @@ theorem ds_tailSt_rbWin {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
       rw [hniE, hpE] at f; simp only [Val.ptr.injEq] at f; obtain ⟨rfl, rfl⟩ := f
       exact ⟨rfl, by omega⟩
   obtain ⟨rfl, hioffv⟩ := hioff
-  have hibm : m.blocks ib = mE.blocks ib := by
+  have hrdm_full : Readable m (.ptr ib ioff0) aInE := by
     rcases Nat.lt_or_ge aI aInE with h1 | h1
     · obtain ⟨ib1, ioff1, f1, _, f3⟩ := hnil h1
       rw [hpE] at f1; simp only [Val.ptr.injEq] at f1; obtain ⟨rfl, rfl⟩ := f1
       exact f3
-    · exact hfr.1 ib (by rw [hbE]; rfl) (by
-        rintro (e | e | ⟨_, hc⟩)
-        · exact hnS.2 e
-        · exact hnS0 (Or.inl e)
-        · exact (ds_or0 hneE (by omega)) (by rw [hpE, hc]; rfl))
-  have hib1 : m1.blocks ib = mE.blocks ib :=
-    (hkeep ib hibW hnS.2 (by rw [hibm, hbE]; rfl)).trans hibm
+    · have hrc := hrdi.resolve_left (by omega)
+      have f := hnie (by omega)
+      rw [f, hpE] at hrc
+      rwa [show aI = aInE by omega] at hrc
+  have hrd1_full : Readable m1 (.ptr ib ioff0) aInE := by
+    have ⟨_, _, blkM, hpM, hbM, _⟩ := hrdm_full
+    simp only [Val.ptr.injEq] at hpM; rw [← hpM.1] at hbM
+    exact readable_congr_block (hkeep ib hibW hnS.2 (by rw [hbM]; rfl)) hrdm_full
   -- output blocks
   have houtblk : 0 < aOE → ∀ b, PtrBlock nOE = some b → (m.blocks b).isSome = true → m1.blocks b = m.blocks b := by
     intro hpos b hb hs
@@ -222,7 +223,7 @@ theorem ds_tailSt_rbWin {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
   refine ⟨rfl, ⟨hlibR, dw, sb, soff, nInE, aInE, nOE, aOE, _, aI', nOut, aOut, rfl, hpreE, hstrmE, rniE, raiE, rnoE,
     raoE, fw_typedCell_meta' htc hporS, hinv1, hniq', haiq', (hz "next_out" (by simp)).trans rno,
     by unfold readNatField?; rw [hz "avail_out" (by simp)]; exact rao, Nat.le_trans (Nat.le_of_lt hlt1) haIle, haOle,
-    fun hh => absurd hh (Nat.ne_of_lt (Nat.lt_of_lt_of_le hlt1 haIle)), fun _ => ⟨ib, ioff0, hpE, ?_, hib1⟩, hrdIn', hnoe, fun h1 => ?_, ?_,
+    fun hh => absurd hh (Nat.ne_of_lt (Nat.lt_of_lt_of_le hlt1 haIle)), fun _ => ⟨ib, ioff0, hpE, ?_, hrd1_full⟩, hrdIn', hnoe, fun h1 => ?_, ?_,
     fun fld hf => (hstfR fld).trans (hfz fld hf), fun hA => haccR (hacc hA), (hz "msg" (by simp)).trans hmsg,
     hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, Or.inr ⟨hdE, hneE⟩, hfoot.2.2.2.2,
     fun h0 => ErrnoReadable.of_readBufPost hpo.1 (fun sb' soff' hh => by

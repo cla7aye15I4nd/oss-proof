@@ -60,7 +60,7 @@ noncomputable def ifCtxOfPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       DisjointFrom nextIn0 (fun b => b ∈ iw.ownedList ∨ b = sb)))
     (hout_buf : availOut0 = 0 ∨ (Writable mIn nextOut0 availOut0 ∧
       DisjointFrom nextOut0 (fun b => b ∈ iw.ownedList ∨ b = sb)))
-    (hio_disj : availIn0 = 0 ∨ availOut0 = 0 ∨ PtrBlock nextIn0 ≠ PtrBlock nextOut0)
+    (hio_disj : SeparatedSlices nextIn0 availIn0 nextOut0 availOut0)
     (hout0 : availOut0 = 0 → ∀ ws,
       readNatField? prog.tags mIn (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
       ws = 0 ∨ Readable mIn nextOut0 0)

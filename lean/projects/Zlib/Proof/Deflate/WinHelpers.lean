@@ -1081,6 +1081,42 @@ theorem memcpy_pre_of_readable_writable {m : Mem} {os : OSState}
   exact ⟨bytes, bblk, hbb, hbperm, hin_b, hrd, hlen_b, hconcr,
     ⟨bb, ib, boff, ioff, n, bytes, rfl, hdisj, hrd, hvw⟩⟩
 
+theorem memcpy_pre_of_readable_writable_sep {m : Mem} {os : OSState}
+    {ib bb : BlockId} {ioff boff : Int64} {availIn lenN : Nat} {n : BitVec 64}
+    (hread : Readable m (.ptr ib ioff) availIn)
+    (hlen : lenN ≤ availIn)
+    (hwrit : Writable m (.ptr bb boff) lenN)
+    (hsep : SeparatedSlices (.ptr ib ioff) availIn (.ptr bb boff) lenN)
+    (hn : n.toNat = lenN) :
+    ∃ bytes bblk,
+      m.blocks bb = some bblk ∧ bblk.perm = .rw ∧ Mem.inBounds bblk boff lenN = true ∧
+      m.readBytes ib ioff n.toNat = some bytes ∧
+      bytes.length = lenN ∧
+      (∀ j < lenN, ∃ u : UInt8, bytes[j]? = some (.byte u)) ∧
+      MemcpyPre m os [.ptr bb boff, .ptr ib ioff, .int .u64 n] := by
+  rcases hread with ⟨_, _, iblk, hpi, hib, hin_i, hbytes_i⟩; cases hpi
+  rcases hwrit with ⟨_, _, bblk, hpb, hbb, hbperm, hin_b⟩; cases hpb
+  obtain ⟨hi0, hisz⟩ := inBounds_iff.mp hin_i
+  have hin_i' : Mem.inBounds iblk ioff n.toNat = true :=
+    inBounds_iff.mpr ⟨hi0, by rw [hn]; omega⟩
+  let bytes := (List.range n.toNat).map (fun i => iblk.bytes (ioff.toInt.toNat + i))
+  have hrd : m.readBytes ib ioff n.toNat = some bytes := readBytes_of_bounds hib hin_i'
+  have hlen_b : bytes.length = lenN := by simp [bytes, hn]
+  have hconcr : ∀ j < lenN, ∃ u : UInt8, bytes[j]? = some (.byte u) := by
+    intro j hj
+    have hj' : j < n.toNat := by omega
+    obtain ⟨u, hu⟩ := hbytes_i j (by omega)
+    refine ⟨u, ?_⟩
+    dsimp only [bytes]
+    rw [List.getElem?_map, List.getElem?_range hj', Option.map_some, hu]
+  have hdisj : Libc.ptrDisjointOrEq bb boff ib ioff n.toNat = true := by
+    rw [hn]
+    exact separatedSlices_ptrDisjointOrEq (separatedSlices_symm' (separatedSlices_mono_left hsep hlen))
+  have hvw : Libc.validWritableRange m bb boff n.toNat = true := by
+    rw [hn]; exact validWritableRange_iff.mpr ⟨bblk, hbb, hbperm, hin_b⟩
+  exact ⟨bytes, bblk, hbb, hbperm, hin_b, hrd, hlen_b, hconcr,
+    ⟨bb, ib, boff, ioff, n, bytes, rfl, hdisj, hrd, hvw⟩⟩
+
 theorem memcpy_post_facts {m1 m2 : Mem} {bb : BlockId} {boff : Int64} {lenN : Nat}
     {bytes : List MemByte} {bblk bblk2 : Block}
     (hlen_b : bytes.length = lenN)
@@ -1283,7 +1319,7 @@ theorem readBuf_pos_post {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OS
     (hread_in : Readable m (.ptr ib ioff) availIn)
     (hwrit_buf : Writable m (.ptr bb boff) lenN)
     (hbb_disj : ¬ (bb = sb ∨ bb = dw.stBid ∨ bb = dw.prevBid ∨ bb = dw.headBid ∨ bb = dw.pbufBid))
-    (hib_ne_sb : ib ≠ sb) (hib_ne_bb : ib ≠ bb)
+    (hib_ne_sb : ib ≠ sb) (hsep_ib_bb : SeparatedSlices (.ptr ib ioff) availIn (.ptr bb boff) lenN)
     (hlen_eq : lenN = min availIn size.toNat) (hlen_pos : 0 < lenN) (hr_nat : r.toNat = lenN)
     (heff : LocalEffect m m' os os
       [(sb, soff.toInt.toNat, soff.toInt.toNat + 112),
@@ -1363,9 +1399,17 @@ theorem readBuf_pos_post {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OS
     exact hblk_unt dw.pbufBid (by simp [hb])
       (fun e => hsb_not (e ▸ by simp [DeflateWitness.ownedList]))
       (fun e => hbb_disj (Or.inr (Or.inr (Or.inr (Or.inr e.symm)))))
-  have hib_eq : m'.blocks ib = m.blocks ib := by
-    rcases hread_in with ⟨_, _, iblk, hpi, hib, _⟩; cases hpi
-    exact hblk_unt ib (by simp [hib]) hib_ne_sb hib_ne_bb
+  have hread_in' : Readable m' (.ptr ib ioff) availIn := by
+    have hib_some : (m.blocks ib).isSome = true := by
+      rcases hread_in with ⟨_, _, iblk, hpi, hib, _⟩; cases hpi; simp [hib]
+    have hpres_bb_len : PreservesOutsideRange m m' bb boff lenN := by
+      refine LocalEffect.to_preservesOutsideRange heff id id (fun i hin => ?_)
+      rcases hin with ⟨rg, hrg, hrb, hlo, hhi⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hrg
+      rcases hrg with rfl | rfl <;> dsimp only at hrb hlo hhi
+      · exact False.elim (hne_sb_bb hrb)
+      · omega
+    exact readable_of_preservesOutsideRange hread_in hpres_bb_len (fun hne => hblk_unt ib hib_some hib_ne_sb hne) hsep_ib_bb
   have hcore' : DeflateStateInvCore' prog.tags gEnv m' (.ptr sb soff) dw :=
     hwin.1.preserve_win_and_adler hst_eq hprv_eq hhd_eq hpbf_eq
       ⟨hunch_fld_s "state" (by decide), hunch_fld_s "zalloc" (by decide),
@@ -1416,7 +1460,7 @@ theorem readBuf_pos_post {prog : Prog} {gEnv : Env} {m0 m m' : Mem} {os0 os : OS
     rfl, hr_nat.trans hlen_eq, by rw [hr_nat],
     fun hz => absurd (hz.symm.trans hr_nat) (by omega),
     fun _ => ⟨ib, ioff, bb, boff, rfl, rfl, by rw [hr_nat],
-      Or.inr (readable_advance hread_in (by rw [hlen_eq]; exact Nat.min_le_left _ _) hib_eq),
+      Or.inr (readable_advance hread_in' (by rw [hlen_eq]; exact Nat.min_le_left _ _) rfl),
       by rw [hr_nat]; exact hread_buf', hpres_bb⟩,
     hpres_sb,
     LocalEffect.to_framePreserved heff

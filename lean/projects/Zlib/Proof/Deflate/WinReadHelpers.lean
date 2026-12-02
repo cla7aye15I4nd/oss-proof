@@ -608,7 +608,7 @@ theorem readBuf_tail_vc {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os : 
     (hbperm0 : bblk.perm = .rw)
     (hin_b0 : Mem.inBounds bblk boff lenN = true)
     (hbb_not : ¬ (bb = sb ∨ bb = dw.stBid ∨ bb = dw.prevBid ∨ bb = dw.headBid ∨ bb = dw.pbufBid))
-    (hib_ne_bb : ib ≠ bb) (hib_ne_sb : ib ≠ sb)
+    (hsep_ib_bb : SeparatedSlices (.ptr ib ioff) availIn (.ptr bb boff) lenN) (hib_ne_sb : ib ≠ sb)
     (hlen_eq : lenN = min availIn size.toNat) (hlen_pos : 0 < lenN) (hr_nat : r.toNat = lenN)
     (hm1_unt : ∀ x, (m.blocks x).isSome = true → x ≠ sb → m1.blocks x = m.blocks x)
     (hm1_ib : m1.blocks ib = m.blocks ib) (hm1_bb : m1.blocks bb = m.blocks bb)
@@ -676,24 +676,30 @@ theorem readBuf_tail_vc {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os : 
   focus decide
   focus (rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact hv1_ni)
   focus (intro _ hp; cases hp)
-  have hmck_ib : m_ck.blocks ib = some iblk :=
-    ((hck_blks ib (lt_nextBlock_of_some (hother2 ib hib_ne_bb ▸ hm1_ib.trans hib0)) hib_ne_sb).trans
-      (hother2 ib hib_ne_bb)).trans (hm1_ib.trans hib0)
+  obtain ⟨iblk2, hm2_ib, hisz2⟩ : ∃ iblk2, m2.blocks ib = some iblk2 ∧ iblk2.size = iblk.size := by
+    by_cases hbe : ib = bb
+    · subst hbe
+      rw [hm1_bb, hib0] at hbb1; cases hbb1
+      exact ⟨bblk2, hbb2, hwa2.1.1⟩
+    · exact ⟨iblk, (hother2 ib hbe).trans (hm1_ib.trans hib0), rfl⟩
+  have hmck_ib : m_ck.blocks ib = some iblk2 :=
+    (hck_blks ib (lt_nextBlock_of_some hm2_ib) hib_ne_sb).trans hm2_ib
   have hadd_ni : Sem.evalPtrAdd zlibPointerConfig prog.tags m_ck (.ptr ib ioff)
       (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8)))) (r.toNat : Int) =
       some (.ptr ib (Int64.ofInt (ioff.toInt + lenN))) := by
-    have hro_in : ROByteBuf m_ck ib ioff.toInt.toNat (ioff.toInt.toNat + availIn) := by
-      obtain ⟨_, hsz⟩ := inBounds_iff.mp hin_i0
-      exact ⟨iblk, hmck_ib, Nat.le_add_right _ _, hsz, fun pos hlo hhi => by
-        obtain ⟨u, hu⟩ := hbytes_i0 (pos - ioff.toInt.toNat) (by omega)
-        rw [Nat.add_sub_of_le hlo] at hu; exact ⟨u, hu⟩⟩
+    obtain ⟨h0, hsz⟩ := inBounds_iff.mp hin_i0
+    have hszlt := iblk2.sizeLt; rw [ptrDiffLimit_val] at hszlt
+    have hsz' : ioff.toInt.toNat + availIn ≤ iblk2.size := hisz2.symm ▸ hsz
+    have helem : (max 1 (sizeofTy prog.tags (.const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))) : Int) = 1 := by
+      rw [← sizeofTy_unqual]; change (max 1 (sizeofTy prog.tags (.int .u8)) : Int) = 1; rw [sizeofTy_int]; rfl
+    unfold Sem.evalPtrAdd
     rw [hr_nat]
-    have h0 : 0 ≤ ioff.toInt := (inBounds_iff.mp hin_i0).1
-    have hadd0 := hro_in.evalPtrAdd_nat (cfg := zlibPointerConfig) (tags := prog.tags)
-      (el := .const_ (.typedef "Bytef" (.typedef "Byte" (.int .u8))))
-      (pos := ioff.toInt.toNat) (k := lenN)
-      (Int.toNat_of_nonneg h0).symm (Nat.add_le_add_left hlen_le_ai _) rfl
-    exact hadd0
+    have hnz : ((lenN : Int) == 0) = false := beq_false_of_ne (by omega)
+    have hlo : (0 : Int) ≤ ioff.toInt + ↑lenN := by omega
+    have hhi : ioff.toInt + ↑lenN ≤ ↑iblk2.size := by omega
+    simp only [hnz, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hmck_ib, helem,
+      Int.mul_one, bind, Option.bind, pure, Pure.pure, guard, hlo, hhi, decide_true, Bool.and_self,
+      ↓reduceIte]
   unfold vcBinary Sem.applyBinary
   simp only [CTy.isPtr, CTy.unqual, isFnCTy, Sem.valAsInt?, IntKind.signed,
     Bool.or_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
@@ -773,7 +779,7 @@ theorem readBuf_tail_vc {prog : Prog} {gEnv : Env} {m0 m m1 m2 : Mem} {os0 os : 
   refine readBuf_pos_post h hlib htc hwin hsb_not r_ni r_ai
     ⟨ib, ioff, iblk, rfl, hib0, hin_i0, hbytes_i0⟩
     ⟨bb, boff, bblk, rfl, hbb0, hbperm0, hin_b0⟩
-    hbb_not hib_ne_sb hib_ne_bb
+    hbb_not hib_ne_sb hsep_ib_bb
     hlen_eq hlen_pos hr_nat heff_all sh_end.sAt
     (wS := "total_in" :: "next_in" :: wS_ck ++ ["avail_in"])
     (fun f hf hnw => ?_)
@@ -828,7 +834,7 @@ theorem readBuf_pos_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState
     (hbperm0 : bblk.perm = .rw)
     (hin_b0 : Mem.inBounds bblk boff lenN = true)
     (hbb_not : ¬ (bb = sb ∨ bb = dw.stBid ∨ bb = dw.prevBid ∨ bb = dw.headBid ∨ bb = dw.pbufBid))
-    (hib_ne_bb : ib ≠ bb) (hib_ne_sb : ib ≠ sb)
+    (hsep_ib_bb : SeparatedSlices (.ptr ib ioff) availIn (.ptr bb boff) lenN) (hib_ne_sb : ib ≠ sb)
     (hlen_eq : lenN = min availIn size.toNat) (hlen_pos : 0 < lenN) (hr_nat : r.toNat = lenN)
     (hwrap_rf : readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "wrap" =
       some (.int .i32 (BitVec.ofInt IntKind.i32.bits wrap)))
@@ -913,9 +919,9 @@ theorem readBuf_pos_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState
     show (BitVec.ofNat 64 lenN).toNat = lenN
     rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt hlen_lt64
   obtain ⟨bytes, bblk1, hbb1, _, hin_b1, hrd_mc, hlen_bytes, hconcr_bytes, hmc_pre⟩ :=
-    memcpy_pre_of_readable_writable (os := os)
+    memcpy_pre_of_readable_writable_sep (os := os)
       ⟨ib, ioff, iblk, rfl, hm1_ib.trans hib0, hin_i0, hbytes_i0⟩
-      hlen_le_ai ⟨bb, boff, bblk, rfl, hm1_bb.trans hbb0, hbperm0, hin_b0⟩ hib_ne_bb hn64_nat
+      hlen_le_ai ⟨bb, boff, bblk, rfl, hm1_bb.trans hbb0, hbperm0, hin_b0⟩ hsep_ib_bb hn64_nat
   rw [vcStmtListGen_cons_mk, vcStmtGen_expr_mk]
   unfold vcExprDiscard; rw [vcExprR_call_mk]
   refine vcExprR_var_fnProto h.base (by reg_lookup_tac) rfl memcpy_not_global memcpy_not_enum h.prog_fnProtos_memcpy ?_
@@ -989,7 +995,7 @@ theorem readBuf_pos_vc {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState
     exact (hother2 dw.stBid (fun e => hbb_not (Or.inr (Or.inl e.symm)))).trans
       (hm1_unt dw.stBid (by simp [hstb]) (fun e => hsb_not (e ▸ by simp [DeflateWitness.ownedList])))
   exact readBuf_tail_vc h userExt hctr_ad hctr_cr hok_d hlib hlib2 htc hwin hsb_not r_ni r_ai hai_lt32
-    hib0 hin_i0 hbytes_i0 hbb0 hbperm0 hin_b0 hbb_not hib_ne_bb hib_ne_sb hlen_eq hlen_pos hr_nat hm1_unt hm1_ib hm1_bb
+    hib0 hin_i0 hbytes_i0 hbb0 hbperm0 hin_b0 hbb_not hsep_ib_bb hib_ne_sb hlen_eq hlen_pos hr_nat hm1_unt hm1_ib hm1_bb
     hbb1 hbb2 hother2 hwa2 hread_buf2 hpreserve_bytes2 heff_02 sh1 (FieldVals.set_self _ _ _)
     (by rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact hv_ni) (by rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact hv_ti)
     (by rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact hv_ad) (by rw [fieldVals_set_ne_dw _ _ (by str_ne_tac)]; exact hv_st)

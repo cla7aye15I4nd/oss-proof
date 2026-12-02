@@ -94,7 +94,7 @@ theorem ds_tailSt_three {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     ds_errno_congr hErrE (fun _ => heq _ (Ne.symm (ds_errno_ne_owned hlib hinv hown))
       (Ne.symm (ds_errno_ne_owned hlib hinv hownW)))⟩
   · obtain ⟨ib, ioff, f1, f2, f3⟩ := hnil h1
-    exact ⟨ib, ioff, f1, f2, (hinblk ib (by rw [f1]; rfl) (by omega)).trans f3⟩
+    exact ⟨ib, ioff, f1, f2, readable_congr_block (hinblk ib (by rw [f1]; rfl) (by omega)) f3⟩
   · rcases hrdi with h0 | hr
     · exact Or.inl h0
     rcases Nat.eq_zero_or_pos aIn with h0 | hpos

@@ -689,4 +689,36 @@ theorem ZlibInv.roGlobals_preserved_of_osLocalEffect {prog : Prog} {gEnv : Env} 
     rw [hb] at heblk; cases heblk; rw [hp] at hperm; cases hperm
   exact heff.2.2.2.2.1 b (by simp [hb]) hnt hnm hnf hne hse
 
+theorem readable_of_memMutRange_separated {m m' : Mem} {b1 b2 : BlockId} {o1 : Int64}
+    {n1 lo hi : Nat}
+    (hr : Readable m (.ptr b1 o1) n1)
+    (hmut : MemMutRange m m' b2 lo hi)
+    (hdisj : b1 ≠ b2 ∨ n1 = 0 ∨ o1.toInt.toNat + n1 ≤ lo ∨ hi ≤ o1.toInt.toNat) :
+    Readable m' (.ptr b1 o1) n1 := by
+  rcases hr with ⟨_, _, blk, hptr, hb, hin, hbytes⟩
+  cases hptr
+  by_cases hbe : b1 = b2
+  · subst hbe
+    obtain ⟨blk', hb', hmeta, hby⟩ := hmut.2.2 blk hb
+    refine ⟨b1, o1, blk', rfl, hb', by simpa [Mem.inBounds, hmeta.1] using hin, fun i hi_lt => ?_⟩
+    rcases hdisj with hne | hz | hle | hge
+    · exact absurd rfl hne
+    · omega
+    · rw [hby (o1.toInt.toNat + i) (Or.inl (by omega))]; exact hbytes i hi_lt
+    · rw [hby (o1.toInt.toNat + i) (Or.inr (by omega))]; exact hbytes i hi_lt
+  · exact ⟨b1, o1, blk, rfl, (hmut.2.1 b1 hbe).trans hb, hin, hbytes⟩
+
+theorem writable_of_memMutRange_any {m m' : Mem} {b1 b2 : BlockId} {o1 : Int64}
+    {n1 lo hi : Nat}
+    (hw : Writable m (.ptr b1 o1) n1)
+    (hmut : MemMutRange m m' b2 lo hi) :
+    Writable m' (.ptr b1 o1) n1 := by
+  rcases hw with ⟨_, _, blk, hptr, hb, hperm, hin⟩
+  cases hptr
+  by_cases hbe : b1 = b2
+  · subst hbe
+    obtain ⟨blk', hb', hmeta, _⟩ := hmut.2.2 blk hb
+    exact ⟨b1, o1, blk', rfl, hb', hmeta.2.2.1.trans hperm, by simpa [Mem.inBounds, hmeta.1] using hin⟩
+  · exact ⟨b1, o1, blk, rfl, (hmut.2.1 b1 hbe).trans hb, hperm, hin⟩
+
 end Zlib.Proof

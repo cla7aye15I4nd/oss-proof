@@ -346,7 +346,7 @@ def dbA1_BlockPreO (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (availOut = 0 ∨ DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
     (availIn = 0 ∨ (Readable m nextIn availIn ∧
       DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-      (availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut)))
+      SeparatedSlices nextIn availIn nextOut availOut))
 
 
 
@@ -511,7 +511,7 @@ def dbN1_BlockPreOld (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (availOut = 0 ∨ DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
     (availIn = 0 ∨ (Readable m nextIn availIn ∧
       DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-      (availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut))) ∧
+      SeparatedSlices nextIn availIn nextOut availOut)) ∧
     dbN1_RestSlackO prog.tags m dw ∧
     (∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
 

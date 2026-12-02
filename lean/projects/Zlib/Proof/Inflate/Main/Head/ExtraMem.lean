@@ -1,19 +1,21 @@
+import Zlib.Proof.Inflate.Main.Table
 import Zlib.Proof.Inflate.Main.Head.ExtraCrc
 import Zlib.Proof.Inflate.Main.Head.ExlenNull
 import Zlib.Proof.Deflate.WinHelpers
 import Zlib.Proof.Inffast.CopyBack
-import Zlib.Proof.Infback.Modes.Table.Table16
+import Zlib.Proof.Infback.Modes.Table.Table18
 
 /-!
 # `Zlib.Proof.InflateMainHeadExtraMem` — the `zmemcpy` into `head->extra` of `case EXTRA:`
 
 `if (state->head != Z_NULL && state->head->extra != Z_NULL &&
-    (len = state->head->extra_len - state->length) < state->head->extra_max)
+    state->length <= state->was &&
+    (len = state->was - state->length) < state->head->extra_max)
   zmemcpy(state->head->extra + len, next,
-          len + copy > state->head->extra_max ? state->head->extra_max - len : copy);`
+          copy > state->head->extra_max - len ? state->head->extra_max - len : copy);`
 
-Discharges `hG17m`; `vc_extra_case_full` is `case EXTRA:` with only the shared inputs
-(`IfHdrContracts`, `IfMemcpyContract`, the EXTRA entry fact `hlen`).
+The offset comes from the saved length of this stream. The copy uses only the space
+remaining in the caller’s extra-field buffer.
 -/
 
 namespace Zlib.Proof.InflateMain
@@ -90,7 +92,7 @@ theorem vc_head_rd {ctx : IfCtx} {contracts : ContractEnv} {rv : IfRegs} {sf : I
 theorem IfHeadOk0.step_buf {ctx : IfCtx} {m m' : Mem} {hb eb : BlockId} {ho : Int64} {lo hi : Nat}
     (h : IfHeadOk0 ctx m) (hptr : ctx.head0 = .ptr hb ho) (hmut : MemMutRange m m' eb lo hi)
     (hne : eb ≠ hb) : IfHeadOk0 ctx m' := by
-  rcases h with h0 | ⟨⟨htc, hdj, ⟨elen, hel⟩, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
+  rcases h with h0 | ⟨⟨htc, hdj, ⟨ep, emax, np, nmax, cp, cmax, hep, hem, hnp, hnm,
     hcp, hcm, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩⟩, htie⟩
   · exact Or.inl h0
   have hhb : m'.blocks hb = m.blocks hb := hmut.2.1 hb (fun e => hne e.symm)
@@ -116,9 +118,9 @@ theorem IfHeadOk0.step_buf {ctx : IfCtx} {m m' : Mem} {hb eb : BlockId} {ho : In
     · exact Or.inr ⟨hW p n hw, hd⟩
   have htc' : TypedCell ctx.prog.tags m' ctx.head0 (.structTy "gz_header_s") := by
     rw [hptr] at htc ⊢; exact Zlib.Proof.Infback.TypedCell.congr_block hhb htc
-  exact Or.inr ⟨⟨htc', hdj, ⟨elen, (rn _).trans hel⟩,
-    ⟨ep, emax, np, nmax, cp, cmax, (rf _).trans hep, (rn _).trans hem, (rf _).trans hnp,
-      (rn _).trans hnm, (rf _).trans hcp, (rn _).trans hcm,
+  exact Or.inr ⟨⟨htc', hdj,
+    ⟨ep, emax, np, nmax, cp, cmax, (rf _).trans hep, (fun hn => (rn _).trans (hem hn)), (rf _).trans hnp,
+      (fun hn => (rn _).trans (hnm hn)), (rf _).trans hcp, (fun hn => (rn _).trans (hcm hn)),
       hWo ep emax hwe, hWo np nmax hwn, hWo cp cmax hwc, d1, d2, d3, d4, d5, d6⟩⟩,
     fun f hf => HdrFix.tr (rf f) (htie f hf)⟩
 
@@ -154,20 +156,13 @@ theorem vcBinary_uInt_l {cfg : PointerConfig} {tags : TypeEnv} {m : Mem} {op : B
       vcBinary cfg tags m op (.int k1 bv1) (.int .u32) (.int k2 bv2) t2 K := by
   unfold vcBinary; rw [ht2]; rfl
 
-theorem bv32_add_ofNat {a b : Nat} (h : a + b < 2 ^ 32) :
-    BitVec.ofNat 32 a + BitVec.ofNat 32 b = BitVec.ofNat 32 (a + b) := by
-  apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_add, BitVec.toNat_ofNat, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
-  rw [Nat.mod_eq_of_lt (by omega : a < 2 ^ 32), Nat.mod_eq_of_lt (by omega : b < 2 ^ 32),
-    Nat.mod_eq_of_lt h]
-
 abbrev uIntTy : CTy := .typedef "uInt" (.int .u32)
 
 def extraMemcpyCall : AnnStmt :=
   .expr (.call (.var "memcpy") [
     .binary .add (.arrow (.arrow (.var "state") "head") "extra") (.var "len"),
     .var "next",
-    .cond (.binary .gt (.binary .add (.var "len") (.var "copy")) (.arrow (.arrow (.var "state") "head") "extra_max"))
+    .cond (.binary .gt (.var "copy") (.binary .sub (.arrow (.arrow (.var "state") "head") "extra_max") (.var "len")))
       (.binary .sub (.arrow (.arrow (.var "state") "head") "extra_max") (.var "len")) (.var "copy") ])
 
 set_option linter.unusedSimpArgs false in
@@ -186,7 +181,7 @@ theorem vc_extra_memcpy_call {ctx : IfCtx} {strict : Bool} {contracts : Contract
       some (.int .u32 (BitVec.ofNat IntKind.u32.bits emax)))
     (hlen : rv.len = .int .u32 (BitVec.ofNat 32 lv)) (hcp : rv.copy = .int .u32 (BitVec.ofNat 32 c))
     (hnx : rv.next = .ptr ib io)
-    (hlv : lv < emax) (hemax : emax < 2 ^ 32) (hcle : c ≤ rv.have_) (hpos : 0 < c) (hno : lv + c < 2 ^ 32)
+    (hlv : lv < emax) (hemax : emax < 2 ^ 32) (hcle : c ≤ rv.have_) (hpos : 0 < c) (hc32 : c < 2 ^ 32)
     (hEblk : s.mem.blocks eb = some eblk) (hEperm : eblk.perm = .rw) (hE0 : 0 ≤ eo.toInt)
     (hEsz : eo.toInt.toNat + emax ≤ eblk.size)
     (hrdI : Readable s.mem (.ptr ib io) rv.have_) (hne : ib ≠ eb)
@@ -200,7 +195,6 @@ theorem vc_extra_memcpy_call {ctx : IfCtx} {strict : Bool} {contracts : Contract
   subst hregs0 hstk0
   have hos0 : os = ctx.osIn := hc.frame.os_eq
   dsimp only at hhblk hrdE hrdM hEblk hrdI hk
-  have hc32 : c < 2 ^ 32 := by omega
   have hszE := eblk.sizeLt
   rw [ptrDiffLimit_val] at hszE
   have hoff : (Int64.ofInt (eo.toInt + (lv : Int))).toInt = eo.toInt + lv :=
@@ -241,32 +235,30 @@ theorem vc_extra_memcpy_call {ctx : IfCtx} {strict : Bool} {contracts : Contract
   rw [vcCallArgs_cons_mk, vcExprR_var_mk, hlu_nx, vcVarCont_some, hnx]
   refine ⟨by decide, by simp, Val.noConfusion, ?_⟩
   -- arg 3: the size
-  rw [vcCallArgs_cons_mk, vcExprR_cond_mk, vcExprR_binary_mk, vcExprR_binary_mk, vcExprR_var_mk, hlu_len,
-    vcVarCont_some, hlen]
+  rw [vcCallArgs_cons_mk, vcExprR_cond_mk, vcExprR_binary_mk, vcExprR_var_mk, hlu_cp, vcVarCont_some, hcp]
   refine ⟨by decide, by simp, Val.noConfusion, ?_⟩
-  rw [vcExprR_var_mk, hlu_cp, vcVarCont_some, hcp]
-  refine ⟨by decide, by simp, Val.noConfusion, ?_⟩
-  try dsimp only [CTy.decay]
-  erw [Zlib.Proof.Infback.vcBinary_add_u32_u32]
-  refine ⟨fun h => Bool.noConfusion h, ?_⟩
+  rw [vcExprR_binary_mk]
   refine vc_head_rd hc hh (by simp) hfl_m (vcReadHeapPlace_of rfl (fun a n h => by simp [CTy.unqual] at h)
     hhblk hrdM ?_)
+  rw [vcExprR_var_mk, hlu_len, vcVarCont_some, hlen]
+  refine ⟨by decide, by simp, Val.noConfusion, ?_⟩
   try dsimp only [CTy.decay]
-  try rw [vcBinary_uInt_r rfl]
+  try rw [vcBinary_uInt_l rfl]
+  erw [Zlib.Proof.Infback.vcBinary_sub_u32_u32]
+  refine ⟨fun h => Bool.noConfusion h, ?_⟩
+  erw [Zlib.Proof.Infback.ib_bv_sub (Nat.le_of_lt hlv) hemax]
   erw [Zlib.Proof.Infback.vcBinary_gt_u32_u32]
   refine ⟨trivial, ?_⟩
-  have hsum : (BitVec.ofNat IntKind.u32.bits lv + BitVec.ofNat IntKind.u32.bits c).toNat = lv + c := by
-    change (BitVec.ofNat 32 lv + BitVec.ofNat 32 c).toNat = lv + c
-    rw [bv32_add_ofNat hno, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hno]
-  have hem : (BitVec.ofNat IntKind.u32.bits emax).toNat = emax := by
-    change (BitVec.ofNat 32 emax).toNat = emax; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hemax]
-  erw [hsum, hem]
+  have hcap : emax - lv < 2 ^ 32 := by omega
+  change vcBranch (.int .i32 (if Sem.cmpOrd .gt ((BitVec.ofNat 32 c).toNat : Int)
+    ((BitVec.ofNat 32 (emax - lv)).toNat : Int) then 1 else 0)) _ _
+  simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hc32, Nat.mod_eq_of_lt hcap]
   unfold vcBranch vcTruthy
   try dsimp only
   refine ⟨fun hgt => ?_, fun hle => ?_⟩
   · have hgt' : emax < lv + c := by
       refine Classical.byContradiction fun hcon => ?_
-      have hng : ¬ (((lv + c : Nat) : Int) > (emax : Int)) := by omega
+      have hng : ¬ ((c : Int) > ((emax - lv : Nat) : Int)) := by omega
       apply hgt; simp [Sem.cmpOrd]; omega
     rw [vcExprR_binary_mk]
     refine vc_head_rd hc hh (by simp) hfl_m (vcReadHeapPlace_of rfl (fun a n h => by simp [CTy.unqual] at h)
@@ -310,7 +302,7 @@ theorem vc_extra_memcpy_call {ctx : IfCtx} {strict : Bool} {contracts : Contract
       exact hk m' _ _ hmut (BytesConcAt.of_readable hrdW)
   · have hle' : lv + c ≤ emax := by
       refine Classical.byContradiction fun hcon => ?_
-      have hg : (((lv + c : Nat) : Int) > (emax : Int)) := by omega
+      have hg : (c : Int) > ((emax - lv : Nat) : Int) := by omega
       apply hle; simp [Sem.cmpOrd, IntKind.bits]; omega
     rw [vcExprR_var_mk, hlu_cp, vcVarCont_some, hcp]
     refine ⟨by decide, by simp, Val.noConfusion, ?_⟩
@@ -355,20 +347,16 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     (rv1 : IfRegs) (s1 : SymState) (k' : ContPost) (c : Nat) (h1 : HdrState ctx n rv1 sf sv s1)
     (hcp : rv1.copy = .int .u32 (BitVec.ofNat 32 c)) (hpos : 0 < c) (hle : c ≤ rv1.have_)
     (hleL : c ≤ sf.length.toNat)
-    (hel : ctx.head0 ≠ .null → ∃ elen, readNatField? ctx.prog.tags s1.mem ctx.head0 "gz_header_s" "extra_len" =
-      some elen ∧ sf.length.toNat ≤ elen)
     (hk : ∀ s' rv', HdrState ctx n rv' sf sv s' → rv'.copy = rv1.copy → rv'.have_ = rv1.have_ →
         rv'.next = rv1.next → k'.normal s') :
     vcStmtGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k' s1 extraMemIf := by
   have hc1 := h1.core
-  obtain ⟨elen, hrel, hLe⟩ := hel hnn
   rcases s1 with ⟨regs, stk, m, os⟩
   have hregs0 : regs = mkIfRegs ctx rv1 := hc1.regs_eq
   have hstk0 : stk = ctx.stkEnv := hc1.stack_eq
   subst hregs0 hstk0
-  dsimp only at hrel
   have hho : IfHeadOk ctx m := h1.headOk
-  rcases hho with ⟨h0 | ⟨⟨htc, _, _, ⟨ep, emax, _, _, _, _, hep, hem, _, _, _, _, hwe, _, _, d1, _⟩⟩, hfix⟩, hhoT⟩
+  rcases hho with ⟨h0 | ⟨⟨htc, _, ⟨ep, emax, _, _, _, _, hep, hem, _, _, _, _, hwe, _, _, d1, _⟩⟩, hfix⟩, hhoT⟩
   · exact absurd h0 hnn
   obtain ⟨hb, ho, hblk, hptr, hbk, _, _, _⟩ := htc
   have hh : sf.head = .ptr hb ho := h1.headC.trans hptr
@@ -384,11 +372,10 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     (gzHeaderLayoutOK_of_init ctx.h).fieldLayout?_some
       (sty := .typedef "gz_header" (.structTy "gz_header_s")) rfl
       (by zlib_schema_field_tac : gzHeaderSchema.field? "extra" = some _)
-  have hfl_l : fieldLayout? ctx.prog.tags (.typedef "gz_header" (.structTy "gz_header_s")) "extra_len" =
-      some (32, uIntTy) :=
-    (gzHeaderLayoutOK_of_init ctx.h).fieldLayout?_some
-      (sty := .typedef "gz_header" (.structTy "gz_header_s")) rfl
-      (by zlib_schema_field_tac : gzHeaderSchema.field? "extra_len" = some _)
+  have hfl_w : fieldLayout? ctx.prog.tags (.structTy "inflate_state") "was" = some (8320, .int .u32) :=
+    (inflateStateLayoutOK_of_init ctx.h).fieldLayout?_some (sty := .structTy "inflate_state") rfl
+      (by zlib_schema_field_tac : inflateStateSchema.field? "was" = some _)
+  have hrdW := hc1.state_at (8320, 4, .int .u32, fun sf => .int .u32 sf.was) (by simp [ifFieldTable])
   have hfl_m : fieldLayout? ctx.prog.tags (.typedef "gz_header" (.structTy "gz_header_s")) "extra_max" =
       some (36, uIntTy) :=
     (gzHeaderLayoutOK_of_init ctx.h).fieldLayout?_some
@@ -399,15 +386,10 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
     rw [hptr, readField?_gz_eq (fd := ⟨"extra", 24, bytefPtrTy, 8, 8⟩) (by zlib_schema_field_tac)] at hep
     exact hep
   have hep' := hep
-  rw [hptr] at hrel hem
-  obtain ⟨hel32, hrdL⟩ := Zlib.Proof.readVal_u32_of_readNatField?_schema (gzHeaderLayoutOK_of_init ctx.h) rfl
-    (fd := ⟨"extra_len", 32, uIntTy, 4, 4⟩) (by zlib_schema_field_tac) rfl hrel
-  obtain ⟨hem32, hrdM⟩ := Zlib.Proof.readVal_u32_of_readNatField?_schema (gzHeaderLayoutOK_of_init ctx.h) rfl
-    (fd := ⟨"extra_max", 36, uIntTy, 4, 4⟩) (by zlib_schema_field_tac) rfl hem
   have hua : ∀ (t : CTy), (t = bytefPtrTy ∨ t = uIntTy) → ∀ a n, t.unqual ≠ .array a n := by
     intro t ht a n h; rcases ht with rfl | rfl <;> simp [CTy.unqual] at h
   have hblk' : ∃ blk, (⟨mkIfRegs ctx rv1, ctx.stkEnv, m, os⟩ : SymState).mem.blocks hb = some blk := ⟨_, hbk⟩
-  rw [extraMemIf_eq, vcStmtGen_ifStmt_none_mk, vcExprR_logAnd_mk, vcExprR_logAnd_mk, vcExprR_binary_mk,
+  rw [extraMemIf_eq, vcStmtGen_ifStmt_none_mk, vcExprR_logAnd_mk, vcExprR_logAnd_mk, vcExprR_logAnd_mk, vcExprR_binary_mk,
     vcExprR_arrow_mk, vcExprR_var_mk, hlu_st, vcVarCont_some]
   refine ⟨by decide, by decide, Val.noConfusion, ?_⟩
   dsimp only [CTy.decay, CTy.unqual]
@@ -433,31 +415,53 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   · subst hnull
     erw [vcBinary_null_zero_ne]
     split
-    · exact vcBranch_i32_zero (vcBranch_i32_zero (vcBranch_i32_zero (hk _ rv1 h1 rfl rfl rfl)))
+    · exact vcBranch_i32_zero (vcBranch_i32_zero (vcBranch_i32_zero (vcBranch_i32_zero (hk _ rv1 h1 rfl rfl rfl))))
     · rename_i hnp; exact absurd (by decide) hnp
   obtain ⟨eb, eo, eblk, rfl, hEblk, hEperm, hEin⟩ := hwE
+  have hmax := hem (by simp)
+  rw [hptr] at hmax
+  obtain ⟨hem32, hrdM⟩ := Zlib.Proof.readVal_u32_of_readNatField?_schema (gzHeaderLayoutOK_of_init ctx.h) rfl
+    (fd := ⟨"extra_max", 36, uIntTy, 4, 4⟩) (by zlib_schema_field_tac) rfl hmax
   obtain ⟨hE0, hEsz⟩ := inBounds_iff.mp hEin
   erw [vcBinary_ptr_zero_ne]
   split
   rotate_left
   · rename_i hnp; exact absurd (by decide) hnp
   refine vcBranch_i32_one (vcBranch_i32_one ?_)
-  -- `(len = head->extra_len - state->length) < head->extra_max`
+  rw [extraLengthGuard, vcExprR_binary_mk]
+  refine if_read_length hc1 (by simp) rfl ?_
+  refine if_read_state_u32 hc1 hfl_w hrdW (by simp) rfl ?_
+  try dsimp only [CTy.decay]
+  try rw [vcBinary_uInt_r rfl]
+  erw [Zlib.Proof.Infback.vcBinary_le_u32_u32]
+  refine ⟨trivial, ?_⟩
+  change vcBranch (.int .i32 (if Sem.cmpOrd .le (sf.length.toNat : Int) (sf.was.toNat : Int)
+    then 1 else 0)) _ _
+  by_cases hLe : sf.length.toNat ≤ sf.was.toNat
+  case neg =>
+    have hcmp : Sem.cmpOrd .le (sf.length.toNat : Int) (sf.was.toNat : Int) = false := by
+      simp [Sem.cmpOrd, hLe]
+    simp only [hcmp, Bool.false_eq_true, ↓reduceIte]
+    exact vcBranch_i32_zero (vcBranch_i32_zero (vcBranch_i32_zero (hk _ rv1 h1 rfl rfl rfl)))
+  have hcmp : Sem.cmpOrd .le (sf.length.toNat : Int) (sf.was.toNat : Int) = true := by
+    simp [Sem.cmpOrd, hLe]
+  simp only [hcmp, ↓reduceIte]
+  refine vcBranch_i32_one (vcBranch_i32_one ?_)
+  -- `(len = state->was - state->length) < head->extra_max`
   rw [show extraMemC3 = .binary .lt (.paren (.assign .eq (.var "len") (.binary .sub
-      (.arrow (.arrow (.var "state") "head") "extra_len") (.arrow (.var "state") "length"))))
+      (.arrow (.var "state") "was") (.arrow (.var "state") "length"))))
       (.arrow (.arrow (.var "state") "head") "extra_max") from rfl,
     vcExprR_binary_mk, vcExprR_paren_mk, vcExprR_assign_var_mk, hlu_len, vcAssignVarCont_some,
     vcExprR_binary_mk]
-  refine vc_head_rd hc1 hh (by simp) hfl_l (vcReadHeapPlace_of rfl (hua _ (Or.inr rfl)) hblk' hrdL ?_)
+  refine if_read_state_u32 hc1 hfl_w hrdW (by simp) rfl ?_
   refine if_read_length hc1 (by simp) rfl ?_
   try dsimp only [CTy.decay]
   try rw [vcBinary_uInt_l rfl]
   erw [Zlib.Proof.Infback.vcBinary_sub_u32_u32]
   refine ⟨fun h => Bool.noConfusion h, ?_⟩
-  have hLv : sf.length = BitVec.ofNat 32 sf.length.toNat := by rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
-  have hsub : BitVec.ofNat 32 elen - sf.length = BitVec.ofNat 32 (elen - sf.length.toNat) := by
-    have := Zlib.Proof.Infback.ib_bv_sub hLe hel32
-    rw [← hLv] at this; exact this
+  have hsub : sf.was - sf.length = BitVec.ofNat 32 (sf.was.toNat - sf.length.toNat) := by
+    have eq := Zlib.Proof.Infback.ib_bv_sub hLe sf.was.isLt
+    simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq] using eq
   erw [hsub]
   refine ⟨by simp, rfl, ?_⟩
   rw [hlu_len, vcAssignStepCont_some]
@@ -466,7 +470,7 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   erw [Zlib.Proof.Infback.vcCast_u32_id]
   refine ⟨⟨_, rfl⟩, fun bv1 hbv1 => ?_⟩
   subst hbv1
-  let lv := elen - sf.length.toNat
+  let lv := sf.was.toNat - sf.length.toNat
   let rv2 : IfRegs := { rv1 with len := .int .u32 (BitVec.ofNat 32 lv) }
   have hset : (mkIfRegs ctx rv1).set "len" (.int .u32 (BitVec.ofNat 32 lv)) (.int .u32) = mkIfRegs ctx rv2 := rfl
   try dsimp only
@@ -480,7 +484,7 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
   try rw [vcBinary_uInt_r rfl]
   erw [Zlib.Proof.Infback.vcBinary_lt_u32_u32]
   refine ⟨trivial, ?_⟩
-  have hlv32 : lv < 2 ^ 32 := by omega
+  have hlv32 : lv < 2 ^ 32 := Nat.lt_of_le_of_lt (Nat.sub_le _ _) sf.was.isLt
   have e1 : (BitVec.ofNat IntKind.u32.bits lv).toNat = lv := by
     change (BitVec.ofNat 32 lv).toNat = lv; rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlv32]
   have e2 : (BitVec.ofNat IntKind.u32.bits emax).toNat = emax := by
@@ -508,9 +512,9 @@ theorem extraMem_holds {ctx : IfCtx} {strict : Bool} {contracts : ContractEnv} {
       · rw [hnx] at hn; injection hn with e1 _; rw [hn0, e1]; rfl
     have hne : ib ≠ eb := fun he => hneIn hAI (by rw [hpbI, he])
     have hne_eh : eb ≠ hb := fun he => d1 hb (by rw [hptr]; rfl) (by rw [← he]; rfl)
-    have hno : lv + c < 2 ^ 32 := by omega
+    have hc32 : c < 2 ^ 32 := Nat.lt_of_le_of_lt hleL sf.length.isLt
     rw [hnx] at hrdI
-    refine vc_extra_memcpy_call hbud hmc hc2 hh hblk2 hrdE hrdM rfl hcp hnx hlt hem32 hle hpos hno
+    refine vc_extra_memcpy_call hbud hmc hc2 hh hblk2 hrdE hrdM rfl hcp hnx hlt hem32 hle hpos hc32
       hEblk hEperm hE0 hEsz hrdI hne (fun m' lo hi hmut hconcW => ?_)
     try dsimp only
     rw [Zlib.Proof.Infback.exitBlock_same_len (s := ⟨mkIfRegs ctx rv2, ctx.stkEnv, m', os⟩)
@@ -533,15 +537,12 @@ theorem vc_extra_case_full {ctx : IfCtx} {strict : Bool} {contracts : ContractEn
     (hbud : strict = true → ctx.osIn.readBudget.isSome = true)
     (hrest : ∀ lbl, AnnStmt.annHasLabelList lbl rest = false)
     (h : HdrState ctx n rv sf sv s) (hmode : sf.mode.toNat = 16185) (hK : IfCaseK ctx n k)
-    (hlen : hdrFlagX sf → ctx.head0 ≠ .null → ∃ elen,
-      readNatField? ctx.prog.tags s.mem ctx.head0 "gz_header_s" "extra_len" = some elen ∧
-        sf.length.toNat ≤ elen)
     (hnext : ∀ rv' sf' s', HdrState ctx n rv' sf' sv s' → sf'.mode.toNat = 16186 → sf'.length = 0 →
       vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s' rest) :
     vcStmtListGen strict ctx.prog zlibPointerConfig contracts ctx.baseEnv (.int .i32) k s
       (extraTail ++ rest) :=
-  vc_extra_case5 hctr hrest h hmode hK hlen
-    (fun hnn _ rv1 s1 k' c h1 hcp hpos hle hleL hel hk =>
-      extraMem_holds hbud hmc hnn rv1 s1 k' c h1 hcp hpos hle hleL hel hk) hnext
+  vc_extra_case5 hctr hrest h hmode hK
+    (fun hnn _ rv1 s1 k' c h1 hcp hpos hle hleL hk =>
+      extraMem_holds hbud hmc hnn rv1 s1 k' c h1 hcp hpos hle hleL hk) hnext
 
 end Zlib.Proof.InflateMain

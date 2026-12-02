@@ -138,19 +138,18 @@ theorem dmInitFallB_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     unfold readIntField?; rw [hT10 _ (by decide) (by decide), hrd]; rfl
   -- the post `m3 → m10`
   have hC : FrozenDeflatePostC prog gEnv m0 os0 m3 os [.ptr sb soff, .int .i32 flush] (.int .i32 (-2)) m10 os := by
-    refine dmt_compose (-2) hpoR hinv3 (fun nO' aO' h1 h2 => ?_) (fun nI' aI' nO' h1 h2 h3 => ?_) S ?_
+    refine dmt_compose (-2) hpoR hinv3 (fun nO' aO' h1 h2 => ?_) (fun nI' aI' nO' aO' h1 h2 h3 h4 => ?_) S ?_
     · rw [hno3] at h1; injection h1 with h1; subst h1
       rw [hao3] at h2; injection h2 with h2; subst h2
       exact ⟨hAO, hwr3, hdj⟩
     · rw [hni3] at h1; injection h1 with h1; subst h1
       rw [hai3] at h2; injection h2 with h2; subst h2
       rw [hno3] at h3; injection h3 with h3; subst h3
-      rcases hrdi with h0 | ⟨_, hdjI⟩
+      rw [hao3] at h4; injection h4 with h4; subst h4
+      rcases hrdi with h0 | ⟨hr, hdjI⟩
       · exact Or.inl h0
-      rcases hpb.1 with h0 | h0 | h0
-      · exact Or.inl h0
-      · exact absurd h0 hAO
-      · exact Or.inr ⟨hdjI, h0⟩
+      · exact Or.inr ⟨readable_congr_dr (fun b hb => hob b (fun e => hdjI b hb (Or.inl (by rw [e]; exact hstO)))) hr,
+          hdjI, hpb.1⟩
     · intro aI0 aI' aO0 aO' _ _ s_ai _ t_ai _ _ _
       rw [hai10] at t_ai; injection t_ai with t_ai; subst t_ai
       rw [hai3] at s_ai; injection s_ai with s_ai; subst s_ai

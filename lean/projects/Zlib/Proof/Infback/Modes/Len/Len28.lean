@@ -97,16 +97,14 @@ theorem ib_fast_pre {ctx : IbCtx} {strict : Bool}
   · rw [hput]
     refine ⟨_, _, wblk, rfl, hwb, hwp, inBounds_iff.mpr ⟨by rw [hooff]; omega, by rw [hooff]; omega⟩⟩
   · refine ⟨ctx.ibw.winBid, _, hput, ?_, ?_, ⟨_, _, wblk, rfl, hwb, hwp, by rw [hstart']; exact hwin_b⟩,
-      hwin_ne_st, fun b hb => ?_, fun sb' hsb' => ?_⟩
+      hwin_ne_st, ?_, fun sb' hsb' => ?_⟩
     · congr 1
       apply int64_eq_of_toInt_eq
       rw [hstart', int64_ofInt_toInt (by omega) (by omega), hooff]
       omega
     · rw [hstart']
       exact Readable.mono_len hwrd (by split <;> omega)
-    · rw [hnxe] at hb
-      simp only [PtrBlock, Option.some.injEq] at hb
-      subst hb; exact hib_w
+    · rw [hnxe, hput]; exact separatedSlices_of_block_ne hib_w
     · simp only [PtrBlock, Option.some.injEq] at hsb'
       subst hsb'; exact ⟨fun h => hne_win h.symm, hne_st⟩
   · intro b hb

@@ -65,7 +65,7 @@ theorem IfHead.headBlk_ok {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfSt
 theorem IfHead.headBlk_some {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals}
     {s : SymState} (hh : IfHead ctx rv sf sv s) {b : BlockId}
     (hb : IfHeadBlk ctx.prog.tags s.mem ctx.head0 b) : (s.mem.blocks b).isSome = true := by
-  rcases hh.headC with h0 | ⟨⟨⟨hb', ho, blk, hp, hblk, _⟩, _, _, ep, emax, np, nmax, cp, cmax, hep, _, hnp, _,
+  rcases hh.headC with h0 | ⟨⟨⟨hb', ho, blk, hp, hblk, _⟩, _, ep, emax, np, nmax, cp, cmax, hep, _, hnp, _,
       hcp, _, hwe, hwn, hwc, _⟩, _⟩
   · rcases hb with h | ⟨f, _, p, hrd, _⟩
     · rw [h0] at h; cases h

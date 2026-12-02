@@ -390,20 +390,39 @@ theorem dbS2_pre2L {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · have hl0 : min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO = 0 := by omega
       rw [hlen0 hl0, show aO3 = aO by omega]
       exact ⟨ob, ooff, oblk, rfl, (hob3 hl0).trans hob, hoperm, hoin⟩
-  · rcases hin_or with h0 | ⟨⟨ib, ioff, iblk, hpi, hib, hiin, hiby⟩, hdI, hne⟩
+  · rcases hin_or with h0 | ⟨hrdI, hdI, hsep⟩
     · exact Or.inl h0
-    · subst hpi
+    · rcases hrdI with ⟨ib, ioff, iblk, hpi, hib, hiin, hiby⟩
+      subst hpi
       right
       have hib_n := hdI ib rfl
-      have hib_ob : ib ≠ ob := fun h => (hne.resolve_left (by omega)) (by subst h; rfl)
-      refine ⟨⟨ib, ioff, iblk, rfl, (hblk3 ib (by simp [hib]) (fun h => hib_n (Or.inr h))
-        (fun h => hib_n (Or.inl h)) hib_ob).trans hib, hiin, hiby⟩, hdI, Or.inr ?_⟩
-      intro heq
-      cases hb3 : PtrBlock nO3 with
-      | none => rw [hb3] at heq; simp [PtrBlock] at heq
-      | some b =>
-        rw [hb3] at heq; simp only [PtrBlock, Option.some.injEq] at heq
-        exact hib_ob (heq.trans (hnO3 b hb3))
+      by_cases hl : min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO > 0
+      · obtain ⟨ob', ooff', g1, g2, _, g4, _⟩ := hlenpos hl
+        simp only [Val.ptr.injEq] at g1
+        obtain ⟨rfl, rfl⟩ := g1
+        have hsep3 : SeparatedSlices (.ptr ib ioff) aI nO3 aO3 := by
+          rw [g2]
+          obtain ⟨ho0, hosz⟩ := inBounds_iff.mp hoin
+          have hlimO := oblk.sizeLt; rw [ptrDiffLimit_val] at hlimO
+          have hti : (Int64.ofInt (ooff.toInt + (min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO : Nat))).toInt =
+              ooff.toInt + (min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO : Nat) :=
+            int64_ofInt_toInt (by omega) (by omega)
+          exact separatedSlices_subranges' hsep (Int.le_refl _) (Int.le_refl _) (by rw [hti]; omega) (by rw [hti]; omega)
+        have hrdI3 : Readable m3 (.ptr ib ioff) aI := by
+          have hpresO : PreservesOutsideRange me m3 ob ooff aO :=
+            (PreservesOutsideRange.of_blocks_eq (hob2.trans hob1)).trans g4
+          exact readable_of_preservesOutsideRange ⟨ib, ioff, iblk, rfl, hib, hiin, hiby⟩ hpresO
+            (fun heq => hblk3 ib (by simp [hib]) (fun h => hib_n (Or.inr h)) (fun h => hib_n (Or.inl h)) heq)
+            hsep
+        exact ⟨hrdI3, hdI, hsep3⟩
+      · have hl0 : min (pd2 + (if bv2 = 16 then 2 else if 8 ≤ bv2 then 1 else 0)) aO = 0 := by omega
+        have hsep3 : SeparatedSlices (.ptr ib ioff) aI nO3 aO3 := by
+          rw [hlen0 hl0, show aO3 = aO by omega]; exact hsep
+        have hib3 : m3.blocks ib = me.blocks ib := by
+          by_cases heq : ib = ob
+          · subst heq; exact hob3 hl0
+          · exact hblk3 ib (by simp [hib]) (fun h => hib_n (Or.inr h)) (fun h => hib_n (Or.inl h)) heq
+        exact ⟨⟨ib, ioff, iblk, rfl, hib3.trans hib, hiin, hiby⟩, hdI, hsep3⟩
   · rcases hinv3b.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bvB, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rB13, _, _, _, _, _, _, _, kB7, kB8, _⟩
     rcases hinv3a.1.2.2.2.2.2.2.2.2.2.2.2.2.2.1 with ⟨_, _, _, _, _, _, _, _, _, _, bvA, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rA13, _, _, _, _, _, _, _, kA7, kA8, _⟩
     have e1 : bvx = bvB := Option.some.inj (hbx.symm.trans rB13)

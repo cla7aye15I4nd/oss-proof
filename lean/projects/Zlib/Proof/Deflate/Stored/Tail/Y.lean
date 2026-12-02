@@ -147,7 +147,7 @@ theorem ds_tailSt_two {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE 
     ds_errno_congr hErrE (fun _ => heq _ (Ne.symm (ds_errno_ne_owned hlib hinv hown))
       (Ne.symm (ds_errno_ne_owned hlib hinv hownW)))⟩
   · obtain ⟨ib, ioff, f1, f2, f3⟩ := hnil h1
-    exact ⟨ib, ioff, f1, f2, (hinblk ib (by rw [f1]; rfl) (by omega)).trans f3⟩
+    exact ⟨ib, ioff, f1, f2, readable_congr_block (hinblk ib (by rw [f1]; rfl) (by omega)) f3⟩
   · rcases hrdi with h0 | hr
     · exact Or.inl h0
     rcases Nat.eq_zero_or_pos aIn with h0 | hpos
@@ -315,39 +315,22 @@ theorem ds_aa_input {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h : I
     · exact h1
     · exact absurd (BitVec.eq_of_toNat_eq (by rw [huN]; show aIE0 - aIn = 0; omega)) hu0
   obtain ⟨ib, ioff0, f1, f2, f3⟩ := hnil hlt
-  obtain ⟨⟨⟨_, sPE, flE, strmPE, sbE, soffE, dwE, nIE, nOE', aIE, aOE', hargsE, hspE, hstrmPE, _, _, _, hinvE, _, _, _, _, _, _, _, _, _, _,
-    r_niE, r_aiE, r_noE, _, _, hwrE, _, hin_orE, _, _⟩, _⟩, stA, flA, hargsA, haccE⟩ := hpreE
-  subst hstrmPE hspE
-  have eE : dwE.stBid = dw.stBid := by
-    have := (List.cons.inj hargsE).1
-    simp only [Val.ptr.injEq, and_true] at this
-    exact this.symm
-  have esE := Option.some.inj (hinvE.1.2.2.2.2.2.2.2.1.symm.trans (by rw [eE]; exact hstrmE))
-  simp only [Val.ptr.injEq] at esE
-  obtain ⟨esE1, esE2⟩ := esE
-  subst sbE soffE
-  have ee1 := Option.some.inj (r_niE.symm.trans rniE)
-  have ee2 := Option.some.inj (r_aiE.symm.trans raiE)
-  subst nIE aIE
-  rcases hin_orE with hE0 | ⟨hrdE, _⟩
-  · omega
-  obtain ⟨ib0, ioff0', blkE, hpE, hbE, hinEb, hbyE⟩ := hrdE
-  rw [f1] at hpE
-  simp only [Val.ptr.injEq] at hpE
-  obtain ⟨e5, e6⟩ := hpE
+  obtain ⟨ib0, ioff0', blkM, hpM, hbM, hinMb, hbyM⟩ := f3
+  simp only [Val.ptr.injEq] at hpM
+  obtain ⟨e5, e6⟩ := hpM
   subst ib0 ioff0'
-  obtain ⟨hE0', hEsz⟩ := inBounds_iff.mp hinEb
+  obtain ⟨hE0', hEsz⟩ := inBounds_iff.mp hinMb
   rcases hinE with hE0 | ⟨hdE, _⟩
   · omega
   have hnS := hdE ib (by rw [f1]; rfl)
   have hio : ((ioff0.toInt.toNat + (aIE0 - aIn) : Nat) : Int) = ioff0.toInt + ((aIE0 : Int) - aIn) :=
     ds_aa_cast _ _ _ (Nat.le_of_lt hlt) hE0'
-  obtain ⟨A1, A2, A3⟩ := ds_aa_arith ioff0.toInt.toNat aIE0 aIn u.toNat blkE.size huN hEsz
-  refine ⟨dw, sb, soff, ib, ioff0.toInt.toNat + (aIE0 - aIn), blkE, rfl, hinv, hstrm3, ?_, by rw [f3]; exact hbE,
+  obtain ⟨A1, A2, A3⟩ := ds_aa_arith ioff0.toInt.toNat aIE0 aIn u.toNat blkM.size huN hEsz
+  refine ⟨dw, sb, soff, ib, ioff0.toInt.toNat + (aIE0 - aIn), blkM, rfl, hinv, hstrm3, ?_, hbM,
     A1, A2, fun j hj1 hj2 => ?_, fun hh => hnS (Or.inl hh), fun hh => hnS (Or.inr hh)⟩
   · rw [rni, f2, ds_int64_ofNat_eq_ofInt, hio]
   · obtain ⟨B1, B2⟩ := A3 j hj1 hj2
-    obtain ⟨b, hb⟩ := hbyE (j - ioff0.toInt.toNat) B1
+    obtain ⟨b, hb⟩ := hbyM (j - ioff0.toInt.toNat) B1
     rw [B2] at hb
     exact ⟨b, hb⟩
 

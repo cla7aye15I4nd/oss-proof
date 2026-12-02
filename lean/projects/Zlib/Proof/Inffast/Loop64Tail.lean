@@ -30,7 +30,7 @@ theorem inffast_loop64_afterBody_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
           (k.normal s3) := by
   have hin_lo' : b.inOff0.toInt.toNat ≤ inPos' := by have := b.hbits0; omega
   have hin_buf' : ROByteBuf m' b.ib b.inOff0.toInt.toNat b.inCap :=
-    ROByteBuf.of_memMut_ne b.hin0_buf hmut_ob' b.hib_ob
+    roByteBuf_of_memMut_disj_or_ne b.hin0_buf hmut_ob' b.hib_ob
   rcases hrv'_agree with ⟨hrv_strm, hrv_start, hrv_state, hrv_in, hrv_last, hrv_out, hrv_beg,
     hrv_end, hrv_wsize, hrv_whave, hrv_wnext, hrv_window, hrv_back, hrv_hold, hrv_bits,
     hrv_lcode, hrv_dcode, hrv_lmask, hrv_dmask, hrv_hold8, hrv_last8, hrv_end8⟩
@@ -145,7 +145,7 @@ theorem inffast_loop64_after_fastlits_vc {prog : Prog} {gEnv : Env} {m0_g : Mem}
     hrv_end, hrv_wsize, hrv_whave, hrv_wnext, hrv_window, hrv_back, hrv_hold, hrv_bits,
     hrv_lcode, hrv_dcode, hrv_lmask, hrv_dmask, hrv_hold8, hrv_last8, hrv_end8⟩
   have hin_buf : ROByteBuf m b.ib b.inOff0.toInt.toNat b.inCap :=
-    ROByteBuf.of_memMut_ne b.hin0_buf hmut_ob b.hib_ob
+    roByteBuf_of_memMut_disj_or_ne b.hin0_buf hmut_ob b.hib_ob
   have h16_le : 16 ≤ b.inCap := by have := b.hin_16; omega
   have hin_fit : inPos + 8 ≤ b.inCap := by omega
   refine inffast_refill64_vc h userExt hin_buf hin_ge hin_fit hbits_lt hrv_in hrv_hold8 hrv_bits ?_
@@ -354,7 +354,7 @@ theorem inffast_loop64_body_core_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0
   have h16_le : 16 ≤ b.inCap := by have := b.hin_16; omega
   have h275_le : 275 ≤ b.outCap := by have := b.hout_275; omega
   have hin_buf : ROByteBuf s1_mem b.ib b.inOff0.toInt.toNat b.inCap :=
-    ROByteBuf.of_memMut_ne b.hin0_buf hmut_ob b.hib_ob
+    roByteBuf_of_memMut_disj_or_ne b.hin0_buf hmut_ob b.hib_ob
   have hin_fit1 : inPos + 8 ≤ b.inCap := by omega
   rcases hrv_agree with ⟨hrv_strm, hrv_start, hrv_state, hrv_in, hrv_last, hrv_out, hrv_beg,
     hrv_end, hrv_wsize, hrv_whave, hrv_wnext, hrv_window, hrv_back, hrv_hold, hrv_bits,
@@ -1276,8 +1276,7 @@ theorem inffastBlock42_afterLoop_vc
       (fun _ => False) (fun _ => False) (fun _ => False) :=
     localEffect_inffast_trans hm0.heff heff
   have hin_buf : ROByteBuf s1_mem ctx.ib ctx.inOff0.toInt.toNat ctx.inCap :=
-    roByteBuf_of_localEffect_disjoint ctx.hin0_buf heff_total
-      (not_touches_inffastMutRanges ctx.hib_sb ctx.hib_ob ctx.hib_st)
+    roByteBuf_of_localEffect_inffast_in ctx.hin0_buf heff_total ctx.hib_sb ctx.hib_ob ctx.hib_st
   have hm_next_total : ctx.mInit.nextBlock ≤ s1_mem.nextBlock := heff_total.1
   dsimp only [inffastBlock42AfterStmts, AnnStmt.ofCStmtList, AnnStmt.ofCStmt,
     AnnStmt.ofCStmtWithStack, AnnStmt.ofCStmtListWithStack, List.map]

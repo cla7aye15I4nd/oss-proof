@@ -120,15 +120,24 @@ theorem dap_postImp {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userW
           · by_cases hz : aI' = 0
             · exact Or.inl hz
             right
-            obtain ⟨b1, o1, blk1, hp1, hb1, _⟩ := id hr1
-            refine hrdT nI _ b1 (by rw [hp1]; rfl) (hfp.1 b1 (by simp [hb1]) ?_) hr1
-            rintro (h1 | h1 | ⟨hlt, hpb⟩)
-            · exact hdj b1 (by rw [hp1]; rfl) (Or.inr (by rw [h1]; rfl))
-            · exact hdj b1 (by rw [hp1]; rfl) (Or.inl (hown _ h1))
-            · rcases hsep with h0 | h0 | h0
-              · exact hz h0
-              · omega
-              · exact h0 (by rw [hp1, hpb]; rfl)
+            by_cases hltO : aO' < aO
+            · obtain ⟨ob, ooff, hnOb, _, _, hporO, _⟩ := h22 hltO
+              obtain ⟨b1, o1, blk1, hp1, hb1, _⟩ := id hr1
+              subst hp1
+              rw [hnOb] at hsep
+              exact readable_of_preservesOutsideRange hr1 hporO
+                (fun hne => hfp.1 b1 (by simp [hb1]) (by
+                  rintro (h1 | h1 | ⟨_, hpb⟩)
+                  · exact hdj b1 rfl (Or.inr (by rw [h1]; rfl))
+                  · exact hdj b1 rfl (Or.inl (hown _ h1))
+                  · rw [hnOb] at hpb; simp only [PtrBlock, Option.some.injEq] at hpb; exact hne hpb.symm))
+                hsep
+            · obtain ⟨b1, o1, blk1, hp1, hb1, _⟩ := id hr1
+              refine hrdT nI _ b1 (by rw [hp1]; rfl) (hfp.1 b1 (by simp [hb1]) ?_) hr1
+              rintro (h1 | h1 | ⟨hlt, _⟩)
+              · exact hdj b1 (by rw [hp1]; rfl) (Or.inr (by rw [h1]; rfl))
+              · exact hdj b1 (by rw [hp1]; rfl) (Or.inl (hown _ h1))
+              · exact hltO hlt
         · obtain ⟨_, _, _, _, c⟩ := h20 (by omega)
           exact c
       · by_cases he : aO' = aO

@@ -373,20 +373,7 @@ theorem IfEntryMemOK.head {ctx : IfCtx} {mH : Mem} (h : IfEntryMemOK ctx mH) {nh
       · exact Or.inl (hm.trans hm0)
       · rw [hm0] at hm'; exact absurd hm' (by decide)
   · -- headC
-    refine ctx.hheadC.congr hblkH (fun hnn fl len elen hmd hfl hfb hln hel => ?_)
-    rcases h.stcase with hst | ⟨_, _, _, _, hmode⟩
-    · rcases ctx.hheadC with hn | ⟨_, _, _, _, hx⟩
-      · exact absurd hn hnn
-      · refine hx fl len elen ?_ ?_ hfb ?_ ?_
-        · rw [← readNatField?_congr_block _ hst]; exact hmd
-        · rw [← readField?_congr_block _ hst]; exact hfl
-        · rw [← readNatField?_congr_block _ hst]; exact hln
-        · cases hh0 : ctx.head0 with
-          | ptr hb ho =>
-            rw [hh0] at hel
-            rw [← readNatField?_congr_block _ (hblkH hb (Or.inl (by rw [hh0]; rfl)))]; exact hel
-          | _ => rw [hh0] at hel; simp [readNatField?, readField?] at hel
-    · rw [hmode] at hmd; cases hmd
+    exact ctx.hheadC.congr hblkH
   · -- entry
     intro hent
     rcases h.stcase with hst | ⟨_, _, _, _, _⟩

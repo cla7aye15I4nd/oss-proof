@@ -163,7 +163,20 @@ theorem fill_step_and_pre2 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
           refine ⟨g3.resolve_left hz, fun b hb => ?_, ?_⟩
           · rw [g2] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
             exact hdI _ rfl
-          · rw [g2]; exact hne
+          · rw [g2]
+            obtain ⟨_, _, iblk, hpi, _, hiin, _⟩ := hrd0
+            simp only [Val.ptr.injEq] at hpi; obtain ⟨rfl, rfl⟩ := hpi
+            obtain ⟨hi0, hisz⟩ := inBounds_iff.mp hiin
+            have hlimI := iblk.sizeLt; rw [ptrDiffLimit_val] at hlimI
+            have hti : (Int64.ofInt (ioff.toInt + ((aI : Int) - (aIf' : Int)))).toInt =
+                ioff.toInt + ((aI : Int) - (aIf' : Int)) :=
+              int64_ofInt_toInt (by omega) (by omega)
+            exact (by
+              cases hnOv : nO with
+              | ptr ob oo =>
+                rw [hnOv] at hne
+                exact separatedSlices_subranges' hne (by rw [hti]; omega) (by rw [hti]; omega) (Int.le_refl _) (Int.le_refl _)
+              | _ => simp [SeparatedSlices])
   · -- `DeflateBlockLoopExtra` at `m1`
     have hse := hflds5 "sym_end" (by simp)
     have hseN : ∀ x, readNatField? prog.tags m1 (.ptr dw.stBid 0) "internal_state" "sym_end" = some x →

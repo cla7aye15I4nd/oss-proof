@@ -267,10 +267,12 @@ theorem dm_db_m3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (∀ nO aO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_out" = some nO →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
       aO ≠ 0 ∧ Writable m3 nO aO ∧ DisjointFrom nO (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
-    (∀ nI aI nO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
+    (∀ nI aI nO aO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI →
       readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_out" = some nO →
-      aI = 0 ∨ (DisjointFrom nI (fun b => b ∈ dw.ownedList ∨ b = sb) ∧ PtrBlock nI ≠ PtrBlock nO)) ∧
+      readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
+      aI = 0 ∨ (Readable m3 nI aI ∧ DisjointFrom nI (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+        SeparatedSlices nI aI nO aO)) ∧
     (∀ nI aI, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI → aI = 0 ∨ Readable m3 nI aI) ∧
     (∀ nI aI, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
@@ -311,16 +313,15 @@ theorem dm_db_m3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     rw [hno3] at h1; injection h1 with h1; subst h1
     rw [hao3] at h2; injection h2 with h2; subst h2
     exact ⟨hAO, hwr3, hdj⟩
-  · intro nI' aI' nO' h1 h2 h3
+  · intro nI' aI' nO' aO' h1 h2 h3 h4
     rw [hni3] at h1; injection h1 with h1; subst h1
     rw [hai3] at h2; injection h2 with h2; subst h2
     rw [hno3] at h3; injection h3 with h3; subst h3
-    rcases hrdi with h0 | ⟨_, hdjI⟩
+    rw [hao3] at h4; injection h4 with h4; subst h4
+    rcases hrdi with h0 | ⟨hr, hdjI⟩
     · exact Or.inl h0
-    rcases hpb.1 with h0 | h0 | h0
-    · exact Or.inl h0
-    · exact absurd h0 hAO
-    · exact Or.inr ⟨hdjI, h0⟩
+    · exact Or.inr ⟨readable_congr_dr (fun b hb => hob b (fun e => hdjI b hb (Or.inl (by rw [e]; exact hstO)))) hr,
+        hdjI, hpb.1⟩
   · intro nI' aI' h1 h2
     rw [hni3] at h1; injection h1 with h1; subst h1
     rw [hai3] at h2; injection h2 with h2; subst h2

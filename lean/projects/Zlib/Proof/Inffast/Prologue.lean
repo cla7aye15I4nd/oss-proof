@@ -322,7 +322,6 @@ theorem InffastCtx.of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rcases hsb_rel sb rfl with ⟨hob_sb, hsb_st⟩
   rcases hin_read with ⟨ib, ioff, blk_i, hnin_eq, hbi, hin_inb, hbytes_i⟩
   subst hnin_eq
-  have hib_ob : ib ≠ ob := hnin_ob ib rfl
   have hib_st_sb := hnin_st_sb ib rfl
   have hib_st : ib ≠ stBid := fun h => hib_st_sb (Or.inl h)
   have hib_sb : ib ≠ sb := fun h => hib_st_sb (Or.inr (congrArg some h.symm))
@@ -354,6 +353,13 @@ theorem InffastCtx.of_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   let begPos : Nat := (ooff.toInt - ↑(start.toNat - availOut)).toNat
   have hbegPos_eq : (begPos : Int) = ooff.toInt - ↑(start.toNat - availOut) := by omega
   have houtOff0_eq : ooff.toInt = ((begPos + (start.toNat - availOut) : Nat) : Int) := by omega
+  have hib_ob : ib ≠ ob ∨ ioff.toInt.toNat + availIn ≤ ooff.toInt.toNat ∨ begPos + start.toNat ≤ ioff.toInt.toNat := by
+    rcases hnin_ob with hz1 | hz2 | hne | h12 | h21
+    · omega
+    · omega
+    · exact Or.inl hne
+    · exact Or.inr (Or.inl (by omega))
+    · exact Or.inr (Or.inr (by omega))
   have houtCap_le : begPos + start.toNat ≤ blk_o.size := by omega
   rcases hbeg_read with ⟨ob_r, begOff_r, blk_or, hbeg_eq_r, hbor, _, hbytes_r⟩
   rw [hbeg_eq] at hbeg_eq_r

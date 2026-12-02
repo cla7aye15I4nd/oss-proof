@@ -7749,7 +7749,7 @@ def InflateFastPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       begPtr = .ptr ob (Int64.ofInt (ooff.toInt - (start.toNat - availOut))) ∧
       Readable m begPtr (start.toNat - availOut) ∧
       Writable m begPtr start.toNat ∧
-      ob ≠ stBid ∧ DisjointFrom nextIn (fun b => b = ob) ∧
+      ob ≠ stBid ∧ SeparatedSlices nextIn availIn nextOut availOut ∧
       (∀ sb, PtrBlock strmPtr = some sb → ob ≠ sb ∧ sb ≠ stBid)) ∧
     DisjointFrom nextIn (fun b => b = stBid ∨ PtrBlock strmPtr = some b) ∧
     readNatField? prog.tags m stPtr "inflate_state" "mode" = some 16200 ∧
@@ -8305,24 +8305,14 @@ theorem IfHeadBlk.not_null {tags : TypeEnv} {m : Mem} {b : BlockId} : ¬ IfHeadB
   · simp [PtrBlock] at h
   · simp [readField?] at hp
 
-/-- The public contract's facts about `head` (`inflate_contract`): null, or
-`inflate_header_ready(h)`, `header_disjoint(h, strm)`, `header_disjoint(h, next_in)` when
-`avail_in > 0`, `header_disjoint(h, next_out)` when `avail_out > 0`, and the EXTRA-mode clause
-`(mode == 16185 && (flags & 0x0400)) ==> length <= extra_len <= 65535`. -/
+/-- Caller-owned header storage and its separation from the stream and active I/O. -/
 def IfHeadContract (tags : TypeEnv) (iw : InflateWitness) (strmPtr nextIn nextOut : Val)
     (availIn availOut : Nat) (m : Mem) (head : Val) : Prop :=
   head = .null ∨
   (Zlib.Spec.InflateHeaderReady tags (fun b => b ∈ iw.ownedList) m head ∧
    Zlib.Spec.HeaderDisjoint tags m head strmPtr ∧
    (availIn = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextIn) ∧
-   (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextOut) ∧
-   (∀ (fl : BitVec 32) (len elen : Nat),
-     readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "mode" = some 16185 →
-     readField? tags m (.ptr iw.stBid 0) "inflate_state" "flags" = some (.int .i32 fl) →
-     (fl &&& 0x400#32) ≠ 0#32 →
-     readNatField? tags m (.ptr iw.stBid 0) "inflate_state" "length" = some len →
-     readNatField? tags m head "gz_header_s" "extra_len" = some elen →
-     len ≤ elen ∧ elen ≤ 65535))
+   (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint tags m head nextOut))
 
 /-- Decoupled verification interface for `Zlib.Inflate.inflate` (public contract +
 internal progress-tracked spec for `uncompress2_z` and `gzread`). -/
@@ -8354,7 +8344,7 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                 DisjointFrom nextIn (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
               (availOut = 0 ∨ (Writable m nextOut availOut ∧
                 DisjointFrom nextOut (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
-              (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
+              SeparatedSlices nextIn availIn nextOut availOut ∧
               (nextOut ≠ .null → availOut = 0 → ∀ ws,
                 readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
                 ws = 0 ∨ Readable m nextOut 0) ∧
@@ -9237,7 +9227,7 @@ def DeflateBlockPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
       DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
     (availIn = 0 ∨ (Readable m nextIn availIn ∧
       DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-      (availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut))) ∧
+      SeparatedSlices nextIn availIn nextOut availOut)) ∧
     DeflateRestSlack prog.tags m dw ∧
     (∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2) ∧
     StreamAccumulatorsInit prog.tags m strmPtr
@@ -9460,7 +9450,7 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                 DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
               (availOut = 0 ∨ (Writable m nextOut availOut ∧
                 DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
-              (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
+              SeparatedSlices nextIn availIn nextOut availOut ∧
               DeflateRestSlack prog.tags m dw))
       (fun m os args ret m' os' =>
         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
@@ -9547,7 +9537,7 @@ structure DeflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                 DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
               (availOut = 0 ∨ (Writable m nextOut availOut ∧
                 DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb))) ∧
-              (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
+              SeparatedSlices nextIn availIn nextOut availOut ∧
               DeflateRestSlack prog.tags m dw))
       (fun m os args ret m' os' =>
         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
@@ -10425,5 +10415,165 @@ structure GzwriteSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               FramePreserved m m' (fun b =>
                 b ∈ gw.ownedList ∨ b ∈ gw'.ownedList ∨ b = os.errnoBlk ∨ os.strerrorBlk = some b ∨ os'.strerrorBlk = some b) ∧
               NoHeapLeak m m' (fun b => b ∈ gw'.ownedList))))
+
+/-! ## `SeparatedSlices` and Range-Preservation Helpers -/
+
+theorem separatedSlices_symm' {p q : Val} {n k : Nat}
+    (h : SeparatedSlices p n q k) : SeparatedSlices q k p n := by
+  cases p with
+  | ptr b1 o1 =>
+    cases q with
+    | ptr b2 o2 =>
+      rcases h with h1 | h2 | h3 | h4 | h5
+      · exact Or.inr (Or.inl h1)
+      · exact Or.inl h2
+      · exact Or.inr (Or.inr (Or.inl h3.symm))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr h4)))
+      · exact Or.inr (Or.inr (Or.inr (Or.inl h5)))
+    | _ => trivial
+  | _ => cases q <;> trivial
+
+theorem separatedSlices_of_ptrBlock_ne {p q : Val} {n k : Nat}
+    (h : PtrBlock p ≠ PtrBlock q) : SeparatedSlices p n q k := by
+  cases p with
+  | ptr b1 o1 =>
+    cases q with
+    | ptr b2 o2 => exact Or.inr (Or.inr (Or.inl fun he => h (by simp [PtrBlock, he])))
+    | _ => trivial
+  | _ => cases q <;> trivial
+
+theorem separatedSlices_of_block_ne {b1 b2 : BlockId} {o1 o2 : Int64} {n k : Nat}
+    (h : b1 ≠ b2) : SeparatedSlices (.ptr b1 o1) n (.ptr b2 o2) k :=
+  Or.inr (Or.inr (Or.inl h))
+
+theorem separatedSlices_subranges' {b1 b2 : BlockId} {o1 o2 o1' o2' : Int64}
+    {n1 n2 m1 m2 : Nat}
+    (h : SeparatedSlices (.ptr b1 o1) n1 (.ptr b2 o2) n2)
+    (h1lo : o1.toInt ≤ o1'.toInt) (h1hi : o1'.toInt + m1 ≤ o1.toInt + n1)
+    (h2lo : o2.toInt ≤ o2'.toInt) (h2hi : o2'.toInt + m2 ≤ o2.toInt + n2) :
+    SeparatedSlices (.ptr b1 o1') m1 (.ptr b2 o2') m2 := by
+  rcases h with hz1 | hz2 | hne | h12 | h21
+  · exact Or.inl (by omega)
+  · exact Or.inr (Or.inl (by omega))
+  · exact Or.inr (Or.inr (Or.inl hne))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl (by omega))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (by omega))))
+
+theorem separatedSlices_mono_left {p q : Val} {n1 n2 k : Nat}
+    (h : SeparatedSlices p n2 q k) (hle : n1 ≤ n2) : SeparatedSlices p n1 q k := by
+  cases p with
+  | ptr b1 o1 =>
+    cases q with
+    | ptr b2 o2 =>
+      exact separatedSlices_subranges' h (Int.le_refl _) (by omega) (Int.le_refl _) (Int.le_refl _)
+    | _ => trivial
+  | _ => cases q <;> trivial
+
+theorem separatedSlices_mono_right {p q : Val} {n k1 k2 : Nat}
+    (h : SeparatedSlices p n q k2) (hle : k1 ≤ k2) : SeparatedSlices p n q k1 :=
+  separatedSlices_symm' (separatedSlices_mono_left (separatedSlices_symm' h) hle)
+
+theorem separatedSlices_ptrDisjointOrEq {b1 b2 : BlockId} {o1 o2 : Int64} {n : Nat}
+    (h : SeparatedSlices (.ptr b1 o1) n (.ptr b2 o2) n) :
+    Libc.ptrDisjointOrEq b1 o1 b2 o2 n = true := by
+  unfold Libc.ptrDisjointOrEq
+  by_cases he : b1 = b2
+  · subst he
+    rcases h with hz | hz | hne' | h12 | h21
+    · subst hz; simp only [bne_self_eq_false, Bool.false_or, Bool.or_eq_true, decide_eq_true_eq]; omega
+    · subst hz; simp only [bne_self_eq_false, Bool.false_or, Bool.or_eq_true, decide_eq_true_eq]; omega
+    · exact absurd rfl hne'
+    · simp only [bne_self_eq_false, Bool.false_or, Bool.or_eq_true, decide_eq_true_eq]
+      exact Or.inl h12
+    · simp only [bne_self_eq_false, Bool.false_or, Bool.or_eq_true, decide_eq_true_eq]
+      exact Or.inr h21
+  · simp [bne, he]
+
+theorem readable_of_preservesOutsideRange {m m' : Mem} {b1 b2 : BlockId} {o1 o2 : Int64}
+    {n1 n2 : Nat}
+    (hr : Readable m (.ptr b1 o1) n1)
+    (hpor : PreservesOutsideRange m m' b2 o2 n2)
+    (hother : b1 ≠ b2 → m'.blocks b1 = m.blocks b1)
+    (hsep : SeparatedSlices (.ptr b1 o1) n1 (.ptr b2 o2) n2) :
+    Readable m' (.ptr b1 o1) n1 := by
+  rcases hr with ⟨_, _, blk, hptr, hb, hin, hbytes⟩
+  cases hptr
+  by_cases hbe : b1 = b2
+  · subst hbe
+    obtain ⟨hmeta, hpres⟩ := hpor
+    obtain ⟨blk', hb', hby⟩ := hpres blk hb
+    obtain ⟨blk'', hb'', hmeq⟩ := hmeta blk hb
+    rw [hb'] at hb''; cases hb''
+    have hin0 : 0 ≤ o1.toInt := by unfold Mem.inBounds at hin; simp at hin; exact hin.1
+    refine ⟨b1, o1, blk', rfl, hb', by simpa [Mem.inBounds, hmeq.1] using hin, fun i hi => ?_⟩
+    rcases hsep with hz1 | hz2 | hne | h12 | h21
+    · omega
+    · rw [hby (o1.toInt.toNat + i) (by omega)]; exact hbytes i hi
+    · exact absurd rfl hne
+    · rw [hby (o1.toInt.toNat + i) (Or.inl (by omega))]; exact hbytes i hi
+    · rw [hby (o1.toInt.toNat + i) (Or.inr (by omega))]; exact hbytes i hi
+  · exact ⟨b1, o1, blk, rfl, (hother hbe).trans hb, hin, hbytes⟩
+
+theorem typedCell_of_preservesOutsideRange {tags : TypeEnv} {m m' : Mem}
+    {b1 b2 : BlockId} {o1 o2 : Int64} {n2 : Nat} {ty : CTy}
+    (htc : TypedCell tags m (.ptr b1 o1) ty)
+    (hpor : PreservesOutsideRange m m' b2 o2 n2)
+    (hother : b1 ≠ b2 → m'.blocks b1 = m.blocks b1) :
+    TypedCell tags m' (.ptr b1 o1) ty := by
+  rcases htc with ⟨_, _, blk, hptr, hb, hperm, hin, hal⟩
+  cases hptr
+  by_cases hbe : b1 = b2
+  · subst hbe
+    obtain ⟨blk', hb', hmeta⟩ := hpor.1 blk hb
+    exact ⟨b1, o1, blk', rfl, hb', hmeta.2.2.1.trans hperm,
+      by simpa [Mem.inBounds, hmeta.1] using hin,
+      by simpa [Mem.isAligned, hmeta.2.2.2.2] using hal⟩
+  · exact ⟨b1, o1, blk, rfl, (hother hbe).trans hb, hperm, hin, hal⟩
+
+theorem readU64?_of_preservesOutsideRange {m m' : Mem} {b1 b2 : BlockId} {o1 o2 : Int64} {n2 : Nat}
+    (hb_some : (m.blocks b1).isSome = true)
+    (hpor : PreservesOutsideRange m m' b2 o2 n2)
+    (hother : b1 ≠ b2 → m'.blocks b1 = m.blocks b1)
+    (hsep : SeparatedSlices (.ptr b1 o1) 8 (.ptr b2 o2) n2) :
+    readU64? m' (.ptr b1 o1) = readU64? m (.ptr b1 o1) := by
+  by_cases hbe : b1 = b2
+  · subst hbe
+    rcases Option.isSome_iff_exists.mp hb_some with ⟨blk, hb⟩
+    unfold readU64? Sem.readVal
+    obtain ⟨blk', hb', hby⟩ := hpor.2 blk hb
+    obtain ⟨blk'', hb'', hmeta⟩ := hpor.1 blk hb
+    rw [hb'] at hb''; cases hb''
+    simp only [CTy.unqual, CTy.intKind?, hb, hb', bind, Option.bind]
+    have hal : Mem.isAligned blk' o1 IntKind.u64.align = Mem.isAligned blk o1 IntKind.u64.align := by
+      simp [Mem.isAligned, hmeta.2.2.2.2]
+    rw [hal]
+    cases Mem.isAligned blk o1 IntKind.u64.align
+    · rfl
+    · simp only [guard, ↓reduceIte, Mem.readBytes, hb, hb', bind, Option.bind]
+      have hin : Mem.inBounds blk' o1 IntKind.u64.bytes = Mem.inBounds blk o1 IntKind.u64.bytes := by
+        simp [Mem.inBounds, hmeta.1]
+      rw [hin]
+      cases hinb : Mem.inBounds blk o1 IntKind.u64.bytes
+      · rfl
+      · have hin0 : 0 ≤ o1.toInt := by unfold Mem.inBounds at hinb; simp at hinb; exact hinb.1
+        have hbytes_eq : List.map (fun i => blk'.bytes (o1.toInt.toNat + i)) (List.range IntKind.u64.bytes) =
+            List.map (fun i => blk.bytes (o1.toInt.toNat + i)) (List.range IntKind.u64.bytes) := by
+          apply List.map_congr_left
+          intro i hi_mem
+          have hi_lt : i < 8 := List.mem_range.mp hi_mem
+          rcases hsep with hz1 | hz2 | hne | h12 | h21
+          · omega
+          · exact hby (o1.toInt.toNat + i) (by omega)
+          · exact absurd rfl hne
+          · exact hby (o1.toInt.toNat + i) (Or.inl (by omega))
+          · exact hby (o1.toInt.toNat + i) (Or.inr (by omega))
+        simp only [↓reduceIte, pure, Pure.pure]
+        have hdec : Mem.decodeInt IntKind.u64 (List.map (fun i => blk'.bytes (o1.toInt.toNat + i)) (List.range IntKind.u64.bytes)) =
+            Mem.decodeInt IntKind.u64 (List.map (fun i => blk.bytes (o1.toInt.toNat + i)) (List.range IntKind.u64.bytes)) :=
+          congrArg (Mem.decodeInt IntKind.u64) hbytes_eq
+        rw [hdec]
+  · unfold readU64?
+    dsimp only [bind, Option.bind]
+    rw [readVal_eq_of_blocks_eq [] (hother hbe)]
 
 end Zlib.Proof

@@ -75,20 +75,10 @@ theorem ifpm_pre_mono {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · intro hd hhd
     have hc := hheadAll hd ((Ss _).symm.trans hhd)
     have hblk := ifc_headBlks hc
-    refine IfHeadContract.congr hc (fun b hb => ?_) (fun hnn fl len elen hmd hfl hfb hln hel => ?_)
-    · obtain ⟨⟨blk, hb0, _⟩, _⟩ := hblk b hb
-      exact hs b (by rw [hb0]; rfl)
-    · rcases hc with hn | ⟨_, _, _, _, hx⟩
-      · exact absurd hn hnn
-      · refine hx fl len elen ((SNs _).symm.trans hmd) ((Ss _).symm.trans hfl) hfb
-          ((SNs _).symm.trans hln) ?_
-        cases hh : hd with
-        | ptr hb ho =>
-          rw [hh] at hel hblk
-          have hhb := (hblk hb (Or.inl rfl)).1
-          obtain ⟨blk, hb0, _⟩ := hhb
-          rw [← readNatField?_congr_block _ (hs hb (by rw [hb0]; rfl))]; exact hel
-        | _ => rw [hh] at hel; simp [readNatField?, readField?] at hel
+    apply IfHeadContract.congr hc
+    intro b hb
+    obtain ⟨⟨blk, hb0, _⟩, _⟩ := hblk b hb
+    exact hs b (by rw [hb0]; rfl)
   · intro hmd
     unfold readIntField?
     rw [Ss]

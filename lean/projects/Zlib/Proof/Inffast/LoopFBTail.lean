@@ -796,8 +796,7 @@ theorem inffast_dolen_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSS
                   hstate := by rw [hp_tags]; exact hstate'
                   hstate_mode := hstate_mode'
                   hstate_sane := hstate_sane'
-                  hin_buf := roByteBuf_of_localEffect_disjoint b.ctx.hin0_buf heff'
-                    (not_touches_inffastMutRanges b.ctx.hib_sb b.ctx.hib_ob b.ctx.hib_st)
+                  hin_buf := roByteBuf_of_localEffect_inffast_in b.ctx.hin0_buf heff' b.ctx.hib_sb b.ctx.hib_ob b.ctx.hib_st
                   hout_buf := hcb'
                   hback_win := fun hbt hwh => ROByteBuf.blocks_eq (hm.hback_win hbt hwh) hob_eq_m
                   hwin_buf := fun hbf wb hwb hwh => by
@@ -897,8 +896,7 @@ theorem inffast_dolen_fb_vc {prog : Prog} {gEnv : Env} {m0_g : Mem} {os0_g : OSS
                   hstate := by rw [hp_tags]; exact hstate'
                   hstate_mode := hstate_mode'
                   hstate_sane := hstate_sane'
-                  hin_buf := roByteBuf_of_localEffect_disjoint b.ctx.hin0_buf heff'
-                    (not_touches_inffastMutRanges b.ctx.hib_sb b.ctx.hib_ob b.ctx.hib_st)
+                  hin_buf := roByteBuf_of_localEffect_inffast_in b.ctx.hin0_buf heff' b.ctx.hib_sb b.ctx.hib_ob b.ctx.hib_st
                   hout_buf := hcb'
                   hback_win := fun hbt hwh => ROByteBuf.blocks_eq (hm.hback_win hbt hwh) hob_eq_m
                   hwin_buf := fun hbf wb hwb hwh => by

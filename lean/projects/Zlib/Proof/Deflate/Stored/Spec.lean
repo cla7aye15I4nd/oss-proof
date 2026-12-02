@@ -149,7 +149,7 @@ def DsBlockPreW (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (availOut = 0 ∨ DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
     (availIn = 0 ∨ (Readable m nextIn availIn ∧
       DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-      (availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut))) ∧
+      SeparatedSlices nextIn availIn nextOut availOut)) ∧
     DeflateRestSlack prog.tags m dw ∧
     (∃ lf, readIntField? prog.tags m sPtr "internal_state" "last_flush" = some lf ∧ lf ≠ -2)
 
@@ -645,7 +645,7 @@ def StoredLoopState (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     aIn ≤ aInE ∧ aOut ≤ aOE ∧
     (aIn = aInE → nIn = nInE) ∧
     (aIn < aInE → ∃ ib ioff, nInE = .ptr ib ioff ∧
-      nIn = .ptr ib (Int64.ofInt (ioff.toInt + (aInE - aIn))) ∧ m.blocks ib = mE.blocks ib) ∧
+      nIn = .ptr ib (Int64.ofInt (ioff.toInt + (aInE - aIn))) ∧ Readable m (.ptr ib ioff) aInE) ∧
     (aIn = 0 ∨ Readable m nIn aIn) ∧
     (aOut = aOE → nOut = nOE) ∧
     (aOut < aOE → ∃ ob ooff, nOE = .ptr ob ooff ∧
@@ -669,7 +669,7 @@ def StoredLoopState (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     NoHeapLeak mE m (fun _ => False) ∧
     sb ∉ dw.ownedList ∧ (aOE = 0 ∨ DisjointFrom nOE (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
     (aInE = 0 ∨ (DisjointFrom nInE (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-      (aOE = 0 ∨ PtrBlock nInE ≠ PtrBlock nOE))) ∧
+      SeparatedSlices nInE aInE nOE aOE)) ∧
     (∃ mr mb, LocalEffect mE m os os mr mb (fun _ => False) (fun _ => False) ∧
       (∀ b, (TouchesBlock mr b ∨ mb b) →
         b = sb ∨ b ∈ dw.ownedList ∨ (aOut < aOE ∧ PtrBlock nOE = some b))) ∧
@@ -757,5 +757,67 @@ noncomputable def deflateStoredSpecOfVC {prog : Prog} {gEnv : Env} {m0 : Mem} {o
     (by intro p hp; simp [deflateTU_fn_deflate_stored] at hp; rcases hp with rfl | rfl <;> rfl)
     (Or.inl rfl) ds_blockPost_ext (deflateStoredPre2_mono h) ds_blockPost_stack
     ds_blockPost_drop hvc
+
+/-- `Readable` on a slice separated from `[nOE, nOE + aOE)` survives any write confined to
+`[ob, ooff, ooff + aOut)` inside `[nOE, nOE + aOE)` (with all other blocks outside `ob` preserved). -/
+theorem ds_readable_of_out_write {m m' : Mem} {nIn nOE : Val} {aIn aOE aOut : Nat}
+    {ob : BlockId} {ooff : Int64}
+    (hrd : Readable m nIn aIn)
+    (hsep : SeparatedSlices nIn aIn nOE aOE)
+    (hsub : (aOut = aOE ∧ nOE = .ptr ob ooff) ∨
+      (∃ ooff0, nOE = .ptr ob ooff0 ∧ ooff0.toInt ≤ ooff.toInt ∧ ooff.toInt + aOut ≤ ooff0.toInt + aOE))
+    (hpor : PreservesOutsideRange m m' ob ooff aOut)
+    (hother : ∀ b, PtrBlock nIn = some b → b ≠ ob → (m.blocks b).isSome = true → m'.blocks b = m.blocks b) :
+    Readable m' nIn aIn := by
+  obtain ⟨ib, ioff, iblk, hpi, hib, hiin, hiby⟩ := hrd
+  subst hpi
+  have hsep' : SeparatedSlices (.ptr ib ioff) aIn (.ptr ob ooff) aOut := by
+    rcases hsub with ⟨rfl, rfl⟩ | ⟨ooff0, rfl, hlo, hhi⟩
+    · exact hsep
+    · exact separatedSlices_subranges' hsep (Int.le_refl _) (Int.le_refl _) hlo hhi
+  exact readable_of_preservesOutsideRange ⟨ib, ioff, iblk, rfl, hib, hiin, hiby⟩ hpor
+    (fun hne => hother ib rfl hne (by rw [hib]; rfl)) hsep'
+
+theorem ds_out_subrange {mE m : Mem} {nOE : Val} {aOE aOut : Nat} {ob : BlockId} {ooff : Int64}
+    (haOle : aOut ≤ aOE)
+    (hnoe : aOut = aOE → Val.ptr ob ooff = nOE)
+    (hnol : aOut < aOE → ∃ ob0 ooff0, nOE = .ptr ob0 ooff0 ∧
+      Val.ptr ob ooff = .ptr ob0 (Int64.ofInt (ooff0.toInt + (aOE - aOut))) ∧
+      Readable m nOE (aOE - aOut) ∧ PreservesOutsideRange mE m ob0 ooff0 aOE) :
+    (aOut = aOE ∧ nOE = .ptr ob ooff) ∨
+    (∃ ooff0, nOE = .ptr ob ooff0 ∧ ooff0.toInt ≤ ooff.toInt ∧ ooff.toInt + aOut ≤ ooff0.toInt + aOE) := by
+  rcases Nat.lt_or_ge aOut aOE with hlt | hge
+  · obtain ⟨ob0, ooff0, hnoE, hno, hrd, _⟩ := hnol hlt
+    simp only [Val.ptr.injEq] at hno; obtain ⟨rfl, rfl⟩ := hno
+    rw [hnoE] at hrd
+    obtain ⟨_, _, blk, hp, _, hin, _⟩ := hrd
+    simp only [Val.ptr.injEq] at hp; obtain ⟨rfl, rfl⟩ := hp
+    obtain ⟨h0, hsz⟩ := inBounds_iff.mp hin
+    have hlim := blk.sizeLt; rw [ptrDiffLimit_val] at hlim
+    have hti : (Int64.ofInt (ooff0.toInt + ((aOE : Int) - (aOut : Int)))).toInt =
+        ooff0.toInt + ((aOE : Int) - (aOut : Int)) :=
+      int64_ofInt_toInt (by omega) (by omega)
+    exact Or.inr ⟨ooff0, hnoE, by rw [hti]; omega, by rw [hti]; omega⟩
+  · exact Or.inl ⟨by omega, (hnoe (by omega)).symm⟩
+
+theorem ds_in_subrange {m : Mem} {nInE nIn : Val} {aInE aIn : Nat}
+    (haIle : aIn ≤ aInE)
+    (hnie : aIn = aInE → nIn = nInE)
+    (hnil : aIn < aInE → ∃ ib ioff0, nInE = .ptr ib ioff0 ∧
+      nIn = .ptr ib (Int64.ofInt (ioff0.toInt + (aInE - aIn))) ∧ Readable m (.ptr ib ioff0) aInE) :
+    (aIn = aInE ∧ nIn = nInE) ∨
+    (∃ ib ioff0 ioff, nInE = .ptr ib ioff0 ∧ nIn = .ptr ib ioff ∧
+      ioff0.toInt ≤ ioff.toInt ∧ ioff.toInt + aIn ≤ ioff0.toInt + aInE) := by
+  rcases Nat.lt_or_ge aIn aInE with hlt | hge
+  · obtain ⟨ib, ioff0, hniE, hni, hrd⟩ := hnil hlt
+    obtain ⟨_, _, blk, hp, _, hin, _⟩ := hrd
+    simp only [Val.ptr.injEq] at hp; obtain ⟨rfl, rfl⟩ := hp
+    obtain ⟨h0, hsz⟩ := inBounds_iff.mp hin
+    have hlim := blk.sizeLt; rw [ptrDiffLimit_val] at hlim
+    have hti : (Int64.ofInt (ioff0.toInt + ((aInE : Int) - (aIn : Int)))).toInt =
+        ioff0.toInt + ((aInE : Int) - (aIn : Int)) :=
+      int64_ofInt_toInt (by omega) (by omega)
+    exact Or.inr ⟨ib, ioff0, _, hniE, hni, by rw [hti]; omega, by rw [hti]; omega⟩
+  · exact Or.inl ⟨by omega, hnie (by omega)⟩
 
 end Zlib.Proof

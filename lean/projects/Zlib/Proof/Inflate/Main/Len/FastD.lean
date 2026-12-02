@@ -47,11 +47,26 @@ theorem ln_fast_pre {ctx : IfCtx} : LnFastPreOK ctx := by
     rcases hc1.in_buf.2.2 with ⟨_, hnx⟩ | ⟨ib, io, hn0, _, _, hnx⟩
     · rw [← hnx]; exact hp
     · rw [hnx] at hp; rw [hn0]; exact hp
-  have hio : PtrBlock ctx.nextIn0 ≠ PtrBlock ctx.nextOut0 := by
-    rcases ctx.hio_disj with h | h | h
-    · omega
-    · omega
-    · exact h
+  have hsep_io : SeparatedSlices rv.next rv.have_ rv.put rv.left := by
+    obtain ⟨ib, io, _, hnx, _, _, _, _⟩ := hc1.in_buf.next_bounds (by omega)
+    have hrel0 : ∃ io0, ctx.nextIn0 = .ptr ib io0 ∧
+        io0.toInt ≤ io.toInt ∧ io.toInt + rv.have_ ≤ io0.toInt + ctx.availIn0 := by
+      rcases hc1.in_buf.2.2 with ⟨hh, hn⟩ | ⟨ib0, io0, hn0, _, _, hn⟩
+      · exact ⟨io, by rw [← hn, hnx], Int.le_refl _, by omega⟩
+      · rw [hnx] at hn; injection hn with e1 e2; subst e1
+        obtain ⟨⟨_, _, iblk0, hp0, _, hin_i0, _⟩, _⟩ := ctx.hin_buf.resolve_left (by omega)
+        rw [hn0] at hp0; injection hp0 with e1 e3; subst e1 e3
+        have hsz0 := (inBounds_iff.mp hin_i0).2
+        have hlt0 := iblk0.sizeLt; rw [ptrDiffLimit_val] at hlt0
+        have hle_i := hc1.in_buf.1
+        have hti : io.toInt = io0.toInt + ((ctx.availIn0 - rv.have_ : Nat) : Int) := by
+          rw [e2]; exact int64_ofInt_toInt (by omega) (by omega)
+        exact ⟨io0, hn0, by omega, by omega⟩
+    obtain ⟨io0, hn0, hlo_i, hhi_i⟩ := hrel0
+    have hle_o := hc1.out_buf.1
+    have h0 := ctx.hio_disj; rw [hn0, hno] at h0
+    rw [hnx, hput]
+    exact separatedSlices_subranges' h0 hlo_i hhi_i (by omega) (by omega)
   -- reads of the stream fields
   have rNI : readField? ctx.prog.tags s1.mem ctx.strm "z_stream_s" "next_in" = some rv.next := by
     rw [show ctx.strm = .ptr ctx.sb ctx.soff from rfl, ln_rf_eq (ln_zfl ctx (by zlib_schema_field_tac))]
@@ -106,9 +121,7 @@ theorem ln_fast_pre {ctx : IfCtx} : LnFastPreOK ctx := by
     · exact hr
   · rw [hbeg, hst, hout_eq]; exact hrdBeg
   · rw [hbeg, hst, hout_eq]; exact hwrBeg
-  · intro b hp he
-    subst he
-    exact hio ((hnext_blk _ hp).trans hpb.symm)
+  · exact hsep_io
   · intro sb' hp
     have : sb' = ctx.sb := by simpa [IfCtx.strm, PtrBlock] using hp.symm
     subst this

@@ -168,23 +168,34 @@ theorem ds_tailSt_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
         · exact hw
       rw [hav']
       exact ⟨ds_out_write hrel0 (Nat.min_le_right _ _) hwW hrdO hporO, by rw [← hav']; exact hwrO⟩
-  -- the input block
-  have hinblk : ∀ ib, PtrBlock nInE = some ib → aInE ≠ 0 → (m.blocks ib).isSome = true →
-      m1.blocks ib = m.blocks ib := by
-    intro ib hib hne hs
-    rcases hinE with h0 | ⟨hd, hneO⟩
-    · exact absurd h0 hne
-    · exact hkeepG ib (fun e => hd ib hib (Or.inr e)) (fun e => hd ib hib (Or.inl e))
-        (by
-          rcases Nat.eq_zero_or_pos aOE with h0 | hp
-          · left; rw [show aOut = 0 by omega, Nat.min_zero]
-          · exact Or.inr (fun e => (ds_or0 hneO hp) (by rw [hib, e]))) hs
+  -- the input slice preservation across flush_pending
+  have hsubI := ds_in_subrange haIle hnie hnil
   have hblkI : ∀ b, PtrBlock nIn = some b → PtrBlock nInE = some b := by
     intro b hb
     rcases Nat.lt_or_ge aIn aInE with h1 | h1
     · obtain ⟨ib, ioff, f1, f2, _⟩ := hnil h1
       rw [f2] at hb; rw [f1]; exact hb
     · rw [← hnie (by omega)]; exact hb
+  have hkeepIn : ∀ p n, aInE ≠ 0 → Readable m p n → SeparatedSlices p n nOE aOE →
+      (∀ b, PtrBlock p = some b → PtrBlock nInE = some b) → Readable m1 p n := by
+    intro p n hne hrdP hsepP hblkP
+    rcases hinE with h0 | ⟨hd, _⟩
+    · exact absurd h0 hne
+    rcases Nat.eq_zero_or_pos (min (pd + (if bvq = 16 then 2 else if 8 ≤ bvq then 1 else 0)) aOut) with hk0 | hkp
+    · obtain ⟨ib, ioff, iblk, rfl, hib, hrest⟩ := hrdP
+      exact readable_congr_block (hkeepG ib (fun e => hd ib (hblkP ib rfl) (Or.inr e))
+        (fun e => hd ib (hblkP ib rfl) (Or.inl e)) (Or.inl hk0) (by rw [hib]; rfl))
+        ⟨ib, ioff, iblk, rfl, hib, hrest⟩
+    · obtain ⟨ob, ooff, hnO, _, _, hporO, _⟩ := hlenP hkp
+      have hsubO := ds_out_subrange haOle (by rw [← hnO]; exact hnoe) (by rw [← hnO]; exact hnol)
+      refine ds_readable_of_out_write hrdP hsepP hsubO hporO (fun ib hib hbo hsome => ?_)
+      have hneO : PtrBlock nOE ≠ some ib := by
+        intro heq
+        rcases hsubO with ⟨_, hnoE⟩ | ⟨ooff0, hnoE, _, _⟩
+        · rw [hnoE] at heq; simp only [PtrBlock, Option.some.injEq] at heq; exact hbo heq.symm
+        · rw [hnoE] at heq; simp only [PtrBlock, Option.some.injEq] at heq; exact hbo heq.symm
+      exact hkeepG ib (fun e => hd ib (hblkP ib hib) (Or.inr e))
+        (fun e => hd ib (hblkP ib hib) (Or.inl e)) (Or.inr hneO) hsome
   have hz : ∀ fld, fld ∈ (["next_in", "avail_in", "total_in", "data_type", "msg"] : List String) →
       readField? prog.tags m1 (.ptr sb soff) "z_stream_s" fld = readField? prog.tags m (.ptr sb soff) "z_stream_s" fld :=
     hzF
@@ -212,8 +223,12 @@ theorem ds_tailSt_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
           · exact Or.inr (Or.inl (e ▸ hpbO))
           · exact Or.inr (Or.inr (hblkO b e))) hporS
       exact ds_foot (ds_canon_trans c5 cr) hinv1 hsoff hsbo (fun hh => (ds_or0 hdisjO (by omega)) sb hh (Or.inr rfl)) hlt
-    · have hk0 : min (pd + (if bvq = 16 then 2 else if 8 ≤ bvq then 1 else 0)) aOut = 0 := by omega
-      have hge' : aOE ≤ aOut := by omega
+    · have hk0 : min (pd + (if bvq = 16 then 2 else if 8 ≤ bvq then 1 else 0)) aOut = 0 := by
+        have hk_le := Nat.min_le_right (pd + (if bvq = 16 then 2 else if 8 ≤ bvq then 1 else 0)) aOut
+        rw [hav'] at hge
+        generalize min (pd + (if bvq = 16 then 2 else if 8 ≤ bvq then 1 else 0)) aOut = k at hge hk_le ⊢
+        omega
+      have hge' : aOE ≤ aOut := by rw [hav', hk0, Nat.sub_zero] at hge; exact hge
       have c5 : DsCanon mE m os sb soff (fun b => b ∈ dw.ownedList) :=
         ds_canon_of_sub hle0 (fun b h => (hsub b h).elim Or.inl
           (fun h' => Or.inr (h'.elim id (fun hp => absurd hp.1 (by omega))))) hpor
@@ -237,16 +252,27 @@ theorem ds_tailSt_flush {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m
     hfoot.1, hfoot.2.1, hfoot.2.2.1, hfoot.2.2.2.1, hsbo, hdisjO, hinE, hfoot.2.2.2.2,
     fun h0 => hErrF (hErrE h0)⟩, hstF, hz, ?_⟩
   · obtain ⟨ib, ioff, f1, f2, f3⟩ := hnil h1
-    have hs : (m.blocks ib).isSome = true := by
-      rw [f3]; exact ds_pre_inSome hpreE hstrmE rniE raiE (by omega) f1
-    exact ⟨ib, ioff, f1, f2, (hinblk ib (by rw [f1]; rfl) (by omega) hs).trans f3⟩
+    rcases hinE with hE0 | ⟨_, hsepE⟩
+    · omega
+    exact ⟨ib, ioff, f1, f2, hkeepIn (.ptr ib ioff) aInE (by omega) f3 (by rw [← f1]; exact hsepE)
+      (fun b hb => by rw [f1]; exact hb)⟩
   · rcases hrdi with h0 | hr
     · exact Or.inl h0
     rcases Nat.eq_zero_or_pos aIn with h0 | hpos
     · exact Or.inl h0
     right
-    obtain ⟨b, off, blk, rfl, hb, hrest⟩ := hr
-    exact readable_congr_block (hinblk b (hblkI b rfl) (by omega) (by rw [hb]; rfl)) ⟨b, off, blk, rfl, hb, hrest⟩
+    rcases hinE with hE0 | ⟨_, hsepE⟩
+    · omega
+    have hsepCur : SeparatedSlices nIn aIn nOE aOE := by
+      rcases hsubI with ⟨rfl, rfl⟩ | ⟨ib0, io0, io, hniE, hni, hlo, hhi⟩
+      · exact hsepE
+      · rw [hni]; rw [hniE] at hsepE
+        cases hnOEv : nOE with
+        | ptr ob0 oo0 =>
+          rw [hnOEv] at hsepE
+          exact separatedSlices_subranges' hsepE hlo hhi (Int.le_refl _) (Int.le_refl _)
+        | _ => simp [SeparatedSlices]
+    exact hkeepIn nIn aIn (by omega) hr hsepCur hblkI
   · intro aOv pend hao hpend hbv0
     have e4 := Option.some.inj (hao.symm.trans rao)
     have e5 := Option.some.inj (hpend.symm.trans rpd)

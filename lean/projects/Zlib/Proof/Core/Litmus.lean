@@ -564,7 +564,7 @@ theorem litmus_deflate_pipeline
         disjointFrom_of_ptrBlock rfl (by rintro (ho | hs); exact hno_in1 ho; injection hs with h; exact hdistinct.1 h)⟩,
       Or.inr ⟨writable_congr_block (hout_m2'.trans hout_b.symm) hout_wr.2,
         disjointFrom_of_ptrBlock rfl (by rintro (ho | hs); exact hno_out1 ho; injection hs with h; exact hdistinct.2.1 h)⟩,
-      Or.inr (Or.inr (by simp [PtrBlock, inBuf, outBuf, hdistinct.2.2.2.1]))⟩,
+      Or.inr (Or.inr (Or.inl hdistinct.2.2.2.1))⟩,
       Or.inr ?_⟩
     intro stV hstV hV hhV
     rw [hst_m2', Option.some.injEq] at hstV; subst hstV
@@ -646,7 +646,16 @@ theorem litmus_deflate_pipeline
         (by rintro (ho | hs); exact hno_in2 ho; injection hs with h; exact hdistinct.1 h)⟩),
       hwrOut3.imp id (fun hw => ⟨hw, disjointFrom_of_ptrBlock hpbOut3
         (by rintro (ho | hs); exact hno_out2 ho; injection hs with h; exact hdistinct.2.1 h)⟩),
-      Or.inr (Or.inr (by rw [hpbIn3, hpbOut3]; simp [PtrBlock, inBuf, outBuf, hdistinct.2.2.2.1]))⟩,
+      (by
+        cases nIn3 with
+        | ptr b1 _ =>
+          cases nOut3 with
+          | ptr b2 _ =>
+            simp only [PtrBlock, inBuf, outBuf, Option.some.injEq] at hpbIn3 hpbOut3
+            subst hpbIn3; subst hpbOut3
+            exact Or.inr (Or.inr (Or.inl hdistinct.2.2.2.1))
+          | _ => trivial
+        | _ => trivial)⟩,
       Or.inr ?_⟩
     intro stV hstV hV hhV
     rw [hst_eq3, hst_m2', Option.some.injEq] at hstV; subst hstV
@@ -935,7 +944,7 @@ theorem litmus_inflate_pipeline
         disjointFrom_of_ptrBlock rfl (by rintro (ho | hs); exact hno_in1 ho; injection hs with h; exact hdistinct.1 h)⟩,
       Or.inr ⟨writable_congr_block (hout_m2'.trans hout_b.symm) hout_wr.2,
         disjointFrom_of_ptrBlock rfl (by rintro (ho | hs); exact hno_out1 ho; injection hs with h; exact hdistinct.2.1 h)⟩,
-      Or.inr (Or.inr (by simp [PtrBlock, inBuf, outBuf, hdistinct.2.2.2.1]))⟩,
+      Or.inr (Or.inr (Or.inl hdistinct.2.2.2.1))⟩,
       Or.inr ?_⟩
     intro stV hstV hV hhV
     rw [hst_m2', Option.some.injEq] at hstV; subst hstV
@@ -1020,7 +1029,16 @@ theorem litmus_inflate_pipeline
         (by rintro (ho | hs); exact hno_in2 ho; injection hs with h; exact hdistinct.1 h)⟩),
       hwrOut3.imp id (fun hw => ⟨hw, disjointFrom_of_ptrBlock hpbOut3
         (by rintro (ho | hs); exact hno_out2 ho; injection hs with h; exact hdistinct.2.1 h)⟩),
-      Or.inr (Or.inr (by rw [hpbIn3, hpbOut3]; simp [PtrBlock, inBuf, outBuf, hdistinct.2.2.2.1]))⟩,
+      (by
+        cases nIn3 with
+        | ptr b1 _ =>
+          cases nOut3 with
+          | ptr b2 _ =>
+            simp only [PtrBlock, inBuf, outBuf, Option.some.injEq] at hpbIn3 hpbOut3
+            subst hpbIn3; subst hpbOut3
+            exact Or.inr (Or.inr (Or.inl hdistinct.2.2.2.1))
+          | _ => trivial
+        | _ => trivial)⟩,
       Or.inr ?_⟩
     intro stV hstV hV hhV
     rw [hst_eq3, hst_m2', Option.some.injEq] at hstV; subst hstV

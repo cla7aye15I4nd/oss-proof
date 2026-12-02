@@ -71,8 +71,6 @@ theorem fw_readBufPre_of_win {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSStat
       · exact hnd'.2.1.2.1 h
       · exact hnd'.2.1.2.2.1 h
     · subst hni
-      intro heq
-      simp only [PtrBlock, Option.some.injEq] at heq
-      exact hdisj ib rfl (Or.inr (heq ▸ hwin_own))
+      exact separatedSlices_of_block_ne fun heq => hdisj ib rfl (Or.inr (heq ▸ hwin_own))
 
 end Zlib.Proof

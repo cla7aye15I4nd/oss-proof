@@ -106,16 +106,6 @@ theorem if_copy_body (ctx : IfCtx) (strict : Bool) (n : Nat)
   obtain ⟨ob, oo, po, oblk, hno, hput, hob, hoperm, hoo0, hoosz, hpo, hpo0, hpob⟩ :=
     hc.out_buf.put_bounds (by omega)
   obtain ⟨ib, io, iblk, hnx, hib, hio0, hiosz, _⟩ := hc.in_buf.next_bounds (by omega)
-  have hne_io : ib ≠ ob := by
-    intro he; subst he
-    have hpbI : PtrBlock ctx.nextIn0 = some ib := by
-      rcases hc.in_buf.2.2 with ⟨_, hn⟩ | ⟨ib0, io0, hn0, _, _, hn⟩
-      · rw [← hn, hnx]; rfl
-      · rw [hnx] at hn; injection hn with e1 _; rw [hn0, e1]; rfl
-    rcases ctx.hio_disj with h | h | h
-    · have := hc.in_buf.1; omega
-    · omega
-    · exact h (hpbI.trans (by rw [hno]; rfl))
   have hpbO : PtrBlock ctx.nextOut0 = some ob := by rw [hno]; rfl
   have hrw : ∀ blk, m.blocks ob = some blk → blk.perm = .rw := fun blk hb => by
     rw [hob] at hb; cases hb; exact hoperm
@@ -128,14 +118,17 @@ theorem if_copy_body (ctx : IfCtx) (strict : Bool) (n : Nat)
   subst r4 st4 os4
   try dsimp only
   obtain ⟨oblk', hob', hmeta4, _⟩ := hmut4.2.2 oblk hob
-  have hib4 : m4.blocks ib = some iblk := (hmut4.2.1 ib hne_io).trans hib
+  obtain ⟨iblk', hib4, hisz4⟩ : ∃ iblk', m4.blocks ib = some iblk' ∧ iblk'.size = iblk.size := by
+    by_cases hbe : ib = ob
+    · subst hbe; rw [hob] at hib; cases hib; exact ⟨oblk', hob', hmeta4.1⟩
+    · exact ⟨iblk, (hmut4.2.1 ib hbe).trans hib, rfl⟩
   -- `have -= copy;`
   rw [vcStmtListGen_cons_mk]
   refine vc_if_reg_sub_copy (x := "have") (xv := rv.have_) (rv' := { rv with copy := .int .u32 (BitVec.ofNat 32 c), have_ := rv.have_ - c }) rfl rfl hcmin_h hh32 rfl (by rfl) ?_
   try dsimp only
   rw [vcStmtListGen_cons_mk]
   refine vc_if_ptr_add_copy (x := "next") (el := .const_ (.int .u8)) (rv' := { rv with copy := .int .u32 (BitVec.ofNat 32 c), have_ := rv.have_ - c, next := .ptr ib (Int64.ofInt (io.toInt + c)) }) rfl rfl (by omega)
-    (by rw [mkIfRegs_lookup_next]; dsimp only; rw [hnx]) rfl rfl hib4 hio0 (by omega) (by rfl) ?_
+    (by rw [mkIfRegs_lookup_next]; dsimp only; rw [hnx]) rfl rfl hib4 hio0 (by rw [hisz4]; omega) (by rfl) ?_
   try dsimp only
   rw [vcStmtListGen_cons_mk]
   refine vc_if_reg_sub_copy (x := "left") (xv := rv.left) (rv' := { rv with copy := .int .u32 (BitVec.ofNat 32 c), have_ := rv.have_ - c, next := .ptr ib (Int64.ofInt (io.toInt + c)), left := rv.left - c }) rfl rfl hcmin_l hl32 rfl (by rfl) ?_

@@ -169,13 +169,13 @@ theorem ds_fill_pre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {s0 : 
         · exact hnd.2.1.1 h1
         · exact hnd.2.1.2.1 h1
         · exact hnd.2.1.2.2 h1
-      · intro heq
-        rcases hb0 : PtrBlock nIn with _ | b0
-        · rw [hb0] at heq; simp [PtrBlock] at heq
-        · rw [hb0] at heq
-          simp only [PtrBlock, Option.some.injEq] at heq
-          subst heq
-          exact hd _ hb0 (Or.inl (by simp [DeflateWitness.ownedList]))
+      · exact separatedSlices_of_ptrBlock_ne fun heq => by
+          rcases hb0 : PtrBlock nIn with _ | b0
+          · rw [hb0] at heq; simp [PtrBlock] at heq
+          · rw [hb0] at heq
+            simp only [PtrBlock, Option.some.injEq] at heq
+            subst heq
+            exact hd _ hb0 (Or.inl (by simp [DeflateWitness.ownedList]))
 
 /-- State after `read_buf(...)` in the fill body (`n`: register count at the block entry). -/
 def DsFill1 (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState) (s0 : SymState) (stBid : BlockId)

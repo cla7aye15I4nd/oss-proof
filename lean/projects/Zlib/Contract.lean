@@ -85,7 +85,7 @@ def StreamReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem)
       readNatField? tags m strm "z_stream_s" "avail_out" = some avOut ∧
       (avIn = 0 ∨ (Readable m nIn avIn ∧ DisjointFrom nIn (fun b => owned b ∨ PtrBlock strm = some b))) ∧
       (avOut = 0 ∨ (Writable m nOut avOut ∧ DisjointFrom nOut (fun b => owned b ∨ PtrBlock strm = some b))) ∧
-      (avIn = 0 ∨ avOut = 0 ∨ PtrBlock nIn ≠ PtrBlock nOut)))
+      SeparatedSlices nIn avIn nOut avOut))
 
 /-- Initial input for the callback-driven decoder. Output is delivered through its window. -/
 def InflateBackReady (tags : TypeEnv) (owned : BlockSet) (v : ClientView) (m : Mem) (strm : Val) : Prop :=
@@ -131,14 +131,13 @@ def HeaderDisjoint (tags : TypeEnv) (m : Mem) (head p : Val) : Prop :=
 
 def InflateHeaderReady (tags : TypeEnv) (owned : BlockSet) (m : Mem) (head : Val) : Prop :=
   TypedCell tags m head (.structTy "gz_header_s") ∧ DisjointFrom head owned ∧
-  (∃ elen, readNatField? tags m head "gz_header_s" "extra_len" = some elen) ∧
   (∃ ep emax np nmax cp cmax,
     readField? tags m head "gz_header_s" "extra" = some ep ∧
-    readNatField? tags m head "gz_header_s" "extra_max" = some emax ∧
+    (ep ≠ .null → readNatField? tags m head "gz_header_s" "extra_max" = some emax) ∧
     readField? tags m head "gz_header_s" "name" = some np ∧
-    readNatField? tags m head "gz_header_s" "name_max" = some nmax ∧
+    (np ≠ .null → readNatField? tags m head "gz_header_s" "name_max" = some nmax) ∧
     readField? tags m head "gz_header_s" "comment" = some cp ∧
-    readNatField? tags m head "gz_header_s" "comm_max" = some cmax ∧
+    (cp ≠ .null → readNatField? tags m head "gz_header_s" "comm_max" = some cmax) ∧
     (ep = .null ∨ (Writable m ep emax ∧ DisjointFrom ep owned)) ∧
     (np = .null ∨ (Writable m np nmax ∧ DisjointFrom np owned)) ∧
     (cp = .null ∨ (Writable m cp cmax ∧ DisjointFrom cp owned)) ∧

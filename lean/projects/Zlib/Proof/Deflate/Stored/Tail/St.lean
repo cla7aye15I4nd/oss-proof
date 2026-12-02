@@ -41,7 +41,7 @@ def DsTailSt (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     aIn ≤ aInE ∧ aOut ≤ aOE ∧
     (aIn = aInE → nIn = nInE) ∧
     (aIn < aInE → ∃ ib ioff, nInE = .ptr ib ioff ∧
-      nIn = .ptr ib (Int64.ofInt (ioff.toInt + (aInE - aIn))) ∧ m.blocks ib = mE.blocks ib) ∧
+      nIn = .ptr ib (Int64.ofInt (ioff.toInt + (aInE - aIn))) ∧ Readable m (.ptr ib ioff) aInE) ∧
     (aIn = 0 ∨ Readable m nIn aIn) ∧
     (aOut = aOE → nOut = nOE) ∧
     (aOut < aOE → ∃ ob ooff, nOE = .ptr ob ooff ∧
@@ -61,7 +61,7 @@ def DsTailSt (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     NoHeapLeak mE m (fun _ => False) ∧
     sb ∉ dw.ownedList ∧ (aOE = 0 ∨ DisjointFrom nOE (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
     (aInE = 0 ∨ (DisjointFrom nInE (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-      (aOE = 0 ∨ PtrBlock nInE ≠ PtrBlock nOE))) ∧
+      SeparatedSlices nInE aInE nOE aOE)) ∧
     (∃ mr mb, LocalEffect mE m os os mr mb (fun _ => False) (fun _ => False) ∧
       (∀ b, (TouchesBlock mr b ∨ mb b) →
         b = sb ∨ b ∈ dw.ownedList ∨ (aOut < aOE ∧ PtrBlock nOE = some b))) ∧

@@ -15,7 +15,9 @@ c_include_local "abi_common.h"
 
 c_fn int ZEXPORT compress2_z(Bytef *dest, z_size_t *destLen, const Bytef *source, z_size_t sourceLen, int level)
   requires valid_or_null(destLen) && disjoint_owned(destLen);
-  requires separated(dest, destLen, source);
+  requires destLen == NULL || separated_slice_cell(dest, *destLen, destLen);
+  requires separated_slice_cell(source, sourceLen, destLen);
+  requires destLen == NULL || separated_ranges(dest, *destLen, source, sourceLen);
   requires sourceLen == 0 || source == NULL || (readable(source, sourceLen) && disjoint_owned(source));
   requires destLen == NULL || dest == NULL ||
     (disjoint_owned(dest) && (*destLen == 0 ? readable(dest, 0) : writable(dest, *destLen)));
@@ -65,7 +67,9 @@ c_fn int ZEXPORT compress2_z(Bytef *dest, z_size_t *destLen, const Bytef *source
 
 c_fn int ZEXPORT compress2(Bytef *dest, uLongf *destLen, const Bytef *source, uLong sourceLen, int level)
   requires valid(destLen) && disjoint_owned(destLen);
-  requires separated(dest, destLen, source);
+  requires separated_slice_cell(dest, *destLen, destLen);
+  requires separated_slice_cell(source, sourceLen, destLen);
+  requires separated_ranges(dest, *destLen, source, sourceLen);
   requires sourceLen == 0 || source == NULL || (readable(source, sourceLen) && disjoint_owned(source));
   requires dest == NULL ||
     (disjoint_owned(dest) && (*destLen == 0 ? readable(dest, 0) : writable(dest, *destLen)));
@@ -81,7 +85,9 @@ c_fn int ZEXPORT compress2(Bytef *dest, uLongf *destLen, const Bytef *source, uL
 
 c_fn int ZEXPORT compress_z(Bytef *dest, z_size_t *destLen, const Bytef *source, z_size_t sourceLen)
   requires valid_or_null(destLen) && disjoint_owned(destLen);
-  requires separated(dest, destLen, source);
+  requires destLen == NULL || separated_slice_cell(dest, *destLen, destLen);
+  requires separated_slice_cell(source, sourceLen, destLen);
+  requires destLen == NULL || separated_ranges(dest, *destLen, source, sourceLen);
   requires sourceLen == 0 || source == NULL || (readable(source, sourceLen) && disjoint_owned(source));
   requires destLen == NULL || dest == NULL ||
     (disjoint_owned(dest) && (*destLen == 0 ? readable(dest, 0) : writable(dest, *destLen)));
@@ -93,7 +99,9 @@ c_fn int ZEXPORT compress_z(Bytef *dest, z_size_t *destLen, const Bytef *source,
 
 c_fn int ZEXPORT compress(Bytef *dest, uLongf *destLen, const Bytef *source, uLong sourceLen)
   requires valid(destLen) && disjoint_owned(destLen);
-  requires separated(dest, destLen, source);
+  requires separated_slice_cell(dest, *destLen, destLen);
+  requires separated_slice_cell(source, sourceLen, destLen);
+  requires separated_ranges(dest, *destLen, source, sourceLen);
   requires sourceLen == 0 || source == NULL || (readable(source, sourceLen) && disjoint_owned(source));
   requires dest == NULL ||
     (disjoint_owned(dest) && (*destLen == 0 ? readable(dest, 0) : writable(dest, *destLen)));

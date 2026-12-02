@@ -293,8 +293,7 @@ c_fn int ZEXPORT inflate(z_streamp strm, int flush)
       inflate_header_ready(h) &&
       header_disjoint(h, strm) &&
       (strm->avail_in == 0 || header_disjoint(h, strm->next_in)) &&
-      (strm->avail_out == 0 || header_disjoint(h, strm->next_out)) &&
-      (st->mode == 16185 ==> (st->length <= h->extra_len && h->extra_len <= 65535)))));
+      (strm->avail_out == 0 || header_disjoint(h, strm->next_out)))));
   modifies writes_stream(strm, STREAM_INFLATE);
   ensures  view' == view;
   ensures  stream_step_post(strm, false);
@@ -413,6 +412,7 @@ c_fn int ZEXPORT inflate(z_streamp strm, int flush)
       if (state->flags & 0x0400) {
         NEEDBITS(16);
         state->length = (unsigned)(hold);
+        state->was = state->length;
         if (state->head != Z_NULL)
           state->head->extra_len = (unsigned)hold;
         if ((state->flags & 0x0200) && (state->wrap & 4))
@@ -429,9 +429,10 @@ c_fn int ZEXPORT inflate(z_streamp strm, int flush)
         if (copy) {
           if (state->head != Z_NULL &&
               state->head->extra != Z_NULL &&
-              (len = state->head->extra_len - state->length) < state->head->extra_max) {
+              state->length <= state->was &&
+              (len = state->was - state->length) < state->head->extra_max) {
             zmemcpy(state->head->extra + len, next,
-                    len + copy > state->head->extra_max ?
+                    copy > state->head->extra_max - len ?
                     state->head->extra_max - len : copy);
           }
           if ((state->flags & 0x0200) && (state->wrap & 4))

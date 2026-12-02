@@ -90,42 +90,71 @@ theorem dmDBBlockPre_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
         (fun ⟨hl, _⟩ => Nat.lt_irrefl _ hl)]
       exact hb
   -- readable input at `mm`
+  have hsepO : ∀ p k, SeparatedSlices p k nO3 aO3 → SeparatedSlices p k nO' aO' := by
+    intro p k hsep
+    by_cases hlt : aO' < aO3
+    · obtain ⟨ob, ooff, hnOb, hnO', _, _, _⟩ := h22 hlt
+      obtain ⟨_, _, oblk, hpO, _, _, hoin⟩ := hwr3
+      rw [hnOb] at hpO; simp only [Val.ptr.injEq] at hpO; obtain ⟨rfl, rfl⟩ := hpO
+      obtain ⟨ho0, hosz⟩ := inBounds_iff.mp hoin
+      have hlimO := oblk.sizeLt; rw [ptrDiffLimit_val] at hlimO
+      have htiO : (Int64.ofInt (ooff.toInt + ((aO3 : Int) - (aO' : Int)))).toInt = ooff.toInt + ((aO3 : Int) - (aO' : Int)) :=
+        int64_ofInt_toInt (by omega) (by omega)
+      rw [hnOb] at hsep; rw [hnO']
+      cases hpv : p with
+      | ptr pb po =>
+        rw [hpv] at hsep
+        exact separatedSlices_subranges' hsep (Int.le_refl _) (Int.le_refl _) (by rw [htiO]; omega) (by rw [htiO]; omega)
+      | _ => simp [SeparatedSlices]
+    · have eA' : aO' = aO3 := by omega
+      rw [h21 eA', eA']; exact hsep
   have hrdm : aI' = 0 ∨ (Readable mm nI' aI' ∧ DisjointFrom nI' (fun b => b ∈ dw2.ownedList ∨ b = sb) ∧
-      (aO' = 0 ∨ PtrBlock nI' ≠ PtrBlock nO')) := by
+      SeparatedSlices nI' aI' nO' aO') := by
     by_cases hz : aI' = 0
     · exact Or.inl hz
     right
     have hAI : aI3 ≠ 0 := by omega
     rcases hrdi with h0 | ⟨hrd3, hdjI⟩
     · exact absurd h0 hAI
-    have hne3 : PtrBlock nI3 ≠ PtrBlock nO3 := by
-      rcases hpb.1 with h0 | h0 | h0
-      · exact absurd h0 hAI
-      · exact absurd h0 hAO
-      · exact h0
+    have hsep3 : SeparatedSlices nI3 aI3 nO3 aO3 := hpb.1
     by_cases hlt : aI' < aI3
     · obtain ⟨ib, ioff, hnIb, hnI', hr⟩ := h20 hlt
       have hpbI : PtrBlock nI' = PtrBlock nI3 := by rw [hnI', hnIb]; rfl
       rcases hr with h0 | hr
       · exact absurd h0 hz
-      · refine ⟨hr, fun b hb => hdjI b (hpbI ▸ hb), ?_⟩
-        by_cases hz' : aO' = 0
-        · exact Or.inl hz'
-        · exact Or.inr (by rw [hpbI, (hwrm hz').2.2]; exact hne3)
+      · obtain ⟨_, _, iblk, hpI, _, hiin, _⟩ := hrd3
+        rw [hnIb] at hpI; simp only [Val.ptr.injEq] at hpI; obtain ⟨rfl, rfl⟩ := hpI
+        obtain ⟨hi0, hisz⟩ := inBounds_iff.mp hiin
+        have hlimI := iblk.sizeLt; rw [ptrDiffLimit_val] at hlimI
+        have htiI : (Int64.ofInt (ioff.toInt + ((aI3 : Int) - (aI' : Int)))).toInt = ioff.toInt + ((aI3 : Int) - (aI' : Int)) :=
+          int64_ofInt_toInt (by omega) (by omega)
+        have hsepI : SeparatedSlices nI' aI' nO3 aO3 := by
+          rw [hnIb] at hsep3; rw [hnI']
+          cases hnO3v : nO3 with
+          | ptr ob0 oo0 =>
+            rw [hnO3v] at hsep3
+            exact separatedSlices_subranges' hsep3 (by rw [htiI]; omega) (by rw [htiI]; omega) (Int.le_refl _) (Int.le_refl _)
+          | _ => simp [SeparatedSlices]
+        exact ⟨hr, fun b hb => hdjI b (hpbI ▸ hb), hsepO _ _ hsepI⟩
     · have eA' : aI' = aI3 := by omega
       have eN' := h19 eA'
       subst eN'; subst eA'
-      refine ⟨?_, hdjI, by
-        by_cases hz' : aO' = 0
-        · exact Or.inl hz'
-        · exact Or.inr (by rw [(hwrm hz').2.2]; exact hne3)⟩
+      refine ⟨?_, hdjI, hsepO _ _ hsep3⟩
       obtain ⟨b, o, blk, hp, hb, hin, hbytes⟩ := hrd3
       subst hp
       have hbne : b ≠ dw2.stBid := fun e => hdjI b rfl (Or.inl (by rw [e]; exact hstO))
-      refine ⟨b, o, blk, rfl, ?_, hin, hbytes⟩
-      rw [hkeep b (by rw [hob b hbne, hb]; rfl) (fun e => hdjI b rfl (Or.inr e)) (fun hm => hdjI b rfl (Or.inl hm))
-        (fun ⟨_, e⟩ => hne3 (by rw [e]; rfl)), hob b hbne]
-      exact hb
+      have hrd3' : Readable m3 (.ptr b o) aI' := ⟨b, o, blk, rfl, (hob b hbne).trans hb, hin, hbytes⟩
+      by_cases hltO : aO' < aO3
+      · obtain ⟨ob, ooff, hnOb, _, _, hporO, _⟩ := h22 hltO
+        rw [hnOb] at hsep3
+        exact readable_of_preservesOutsideRange hrd3' hporO
+          (fun hbe => hkeep b (by rw [hob b hbne, hb]; rfl) (fun e => hdjI b rfl (Or.inr e))
+            (fun hm => hdjI b rfl (Or.inl hm))
+            (fun ⟨_, e⟩ => hbe (by rw [hnOb] at e; exact (Option.some.inj e).symm)))
+          hsep3
+      · exact ⟨b, o, blk, rfl, (hkeep b (by rw [hob b hbne, hb]; rfl) (fun e => hdjI b rfl (Or.inr e))
+          (fun hm => hdjI b rfl (Or.inl hm)) (fun ⟨hl, _⟩ => hltO hl)).trans
+          ((hob b hbne).trans hb), hin, hbytes⟩
   have tc3 : TypedCell prog.tags m3 (.ptr sb soff) (.structTy "z_stream_s") := by
     rcases htc with ⟨b, o, blk, hp, hb, h1, h2, h3⟩; cases hp; exact ⟨_, _, blk, rfl, hS3.trans hb, h1, h2, h3⟩
   have tcm := dm_tc_le heff tc3

@@ -46,7 +46,7 @@ def dbS2_BlockPreL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (availOut = 0 ∨ DisjointFrom nextOut (fun b => b ∈ dw.ownedList ∨ b = sb)) ∧
     (availIn = 0 ∨ (Readable m nextIn availIn ∧
       DisjointFrom nextIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-      (availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut)))
+      SeparatedSlices nextIn availIn nextOut availOut))
 
 def dbS2_FastPreL (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) : Prop :=

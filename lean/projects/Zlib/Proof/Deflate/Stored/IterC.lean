@@ -159,19 +159,8 @@ theorem ds_loop_s5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     · obtain ⟨ob2, ooff2, f1, f2, _, _⟩ := hnol h1
       simp only [Val.ptr.injEq] at f2; obtain ⟨rfl, _⟩ := f2; rw [f1]; rfl
     · rw [← hnoe (by omega)]; rfl
-  have hinblk : ∀ b, aInE ≠ 0 → (PtrBlock nInE = some b) → s5.mem.blocks b = s4.mem.blocks b := by
-    intro b hne hb
-    rcases hinE with hE0 | ⟨hdE, hneE⟩
-    · omega
-    have hnS := hdE b hb
-    simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-    exact hfr b hnS.1.1 hnS.2 (fun e => (ds_or0 hneE (by omega)) (by rw [hb, hnOE, e]))
-  have hblkI : ∀ b, PtrBlock nIn = some b → PtrBlock nInE = some b := by
-    intro b hb
-    rcases Nat.lt_or_ge aIn aInE with h1 | h1
-    · obtain ⟨ib, ioff, f1, f2, _⟩ := hnil h1
-      rw [f2] at hb; rw [f1]; exact hb
-    · rw [← hnie (by omega)]; exact hb
+  have hsubO := ds_out_subrange haOle hnoe hnol
+  have hsubI := ds_in_subrange haIle hnie hnil
   -- output side
   obtain ⟨_, _, blkO, hpO, hbO, hpermO, hinO⟩ := hwr
   cases hpO
@@ -181,6 +170,12 @@ theorem ds_loop_s5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     ⟨haOle, fun hh => by omega, hnol⟩
   have hpor45 : PreservesOutsideRange s4.mem s5.mem ob ooff aO :=
     (pres_of_memMut_dr hmm (by omega) (by omega)).trans (ds_por_of_eq hob5)
+  have hblkI : ∀ b, PtrBlock nIn = some b → PtrBlock nInE = some b := by
+    intro b hb
+    rcases Nat.lt_or_ge aIn aInE with h1 | h1
+    · obtain ⟨ib, ioff, f1, f2, _⟩ := hnil h1
+      rw [f2] at hb; rw [f1]; exact hb
+    · rw [← hnie (by omega)]; exact hb
   have hrd5 : Readable s5.mem (.ptr ob ooff) lft.toNat := readable_congr_block hob5 hrdm
   have hout := ds_out_write hrel4 hlftle ⟨ob, ooff, blkO, rfl, hbO, hpermO, hinO⟩ hrd5 hpor45
   obtain ⟨blk5, hb5, hmeta5, _⟩ := hmm.2.2 blkO hbO
@@ -252,14 +247,34 @@ theorem ds_loop_s5 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   · rw [hst5 "pending_out" (by decide)]; exact hpoL
   · rw [hN5 "pending" (by decide)]; exact hpdL
   · obtain ⟨ib, ioff, f1, f2, f3⟩ := hnil h1
-    exact ⟨ib, ioff, f1, f2, (hinblk ib (by omega) (by rw [f1]; rfl)).trans f3⟩
+    rcases hinE with hE0 | ⟨hdE, hsepE⟩
+    · omega
+    refine ⟨ib, ioff, f1, f2, ds_readable_of_out_write f3 (by rw [← f1]; exact hsepE) hsubO hpor45
+      (fun b hb hbo _ => ?_)⟩
+    simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+    have hnS := hdE ib (by rw [f1]; rfl)
+    simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
+    exact hfr ib hnS.1.1 hnS.2 hbo
   · rcases hrdi with h0 | hrd
     · exact Or.inl h0
     rcases Nat.eq_zero_or_pos aIn with h0 | hpos
     · exact Or.inl h0
     right
-    obtain ⟨b, off, blk, rfl, hb, hrest⟩ := hrd
-    exact readable_congr_block (hinblk b (by omega) (hblkI b rfl)) ⟨b, off, blk, rfl, hb, hrest⟩
+    rcases hinE with hE0 | ⟨hdE, hsepE⟩
+    · omega
+    have hsepCur : SeparatedSlices nIn aIn nOE aOE := by
+      rcases hsubI with ⟨rfl, rfl⟩ | ⟨ib0, io0, io, hniE, hni, hlo, hhi⟩
+      · exact hsepE
+      · rw [hni]; rw [hniE] at hsepE
+        cases hnOEv : nOE with
+        | ptr ob0 oo0 =>
+          rw [hnOEv] at hsepE
+          exact separatedSlices_subranges' hsepE hlo hhi (Int.le_refl _) (Int.le_refl _)
+        | _ => simp [SeparatedSlices]
+    refine ds_readable_of_out_write hrd hsepCur hsubO hpor45 (fun b hb hbo _ => ?_)
+    have hnS := hdE b (hblkI b hb)
+    simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
+    exact hfr b hnS.1.1 hnS.2 hbo
   · refine (hst5 fld (fun e => ?_)).trans (hfz fld hf)
     subst e; exact absurd hf (by decide)
   · exfalso

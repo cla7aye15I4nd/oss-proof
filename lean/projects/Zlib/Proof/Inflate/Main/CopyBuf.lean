@@ -173,13 +173,42 @@ theorem IfCore.step_out_mut {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : If
       win_blk := fun wb hw => by
         have hne : wb ≠ ob := fun h => hne_own (h ▸ by simp [InflateWitness.ownedList, hw])
         exact ⟨(hc.base.win_blk wb hw).1, (hmut.2.1 wb hne).trans (hc.base.win_blk wb hw).2⟩ }
-  have hin_ne : 0 < ctx.availIn0 → ∀ b, PtrBlock ctx.nextIn0 = some b → b ≠ ob := by
-    intro hA b hb he
-    subst he
-    rcases ctx.hio_disj with h | h | h
-    · omega
-    · omega
-    · exact h (hb.trans hpb.symm)
+  have hin_buf' : IfInBuf ctx m' rv.have_ rv.next := by
+    refine ⟨hc.in_buf.1, ?_, hc.in_buf.2.2⟩
+    rcases hc.in_buf.2.1 with h0 | hr
+    · exact Or.inl h0
+    · by_cases hz : rv.have_ = 0
+      · exact Or.inl hz
+      · have hA : 0 < ctx.availIn0 := Nat.lt_of_lt_of_le (Nat.pos_of_ne_zero hz) hc.in_buf.1
+        rcases hr with ⟨b, off, blk, hnx, hb, hin, hcon⟩
+        have hin0 := inBounds_iff.mp hin
+        have hrel0 : b = b ∧ ∃ io0, ctx.nextIn0 = .ptr b io0 ∧ 0 ≤ io0.toInt ∧
+            io0.toInt ≤ off.toInt ∧ off.toInt + rv.have_ ≤ io0.toInt + ctx.availIn0 := by
+          rcases hc.in_buf.2.2 with ⟨hh, hnx'⟩ | ⟨ib0, io0, hn0, hio0, hle0, hnx'⟩
+          · refine ⟨rfl, off, by rw [← hnx', hnx], hin0.1, Int.le_refl _, by omega⟩
+          · rw [hnx] at hnx'; injection hnx' with e1 e2; subst e1
+            obtain ⟨⟨_, _, iblk0, hp0, _, hin_i0, _⟩, _⟩ := ctx.hin_buf.resolve_left (by omega)
+            rw [hn0] at hp0; injection hp0 with e1 e3; subst e1 e3
+            have hsz0 := (inBounds_iff.mp hin_i0).2
+            have hlt0 := iblk0.sizeLt; rw [ptrDiffLimit_val] at hlt0
+            have hle_i := hc.in_buf.1
+            have hti : off.toInt = io0.toInt + ((ctx.availIn0 - rv.have_ : Nat) : Int) := by
+              rw [e2]; exact int64_ofInt_toInt (by omega) (by omega)
+            exact ⟨rfl, io0, hn0, hio0, by omega, by omega⟩
+        obtain ⟨_, io0, hn0, hio0, hlo_i, hhi_i⟩ := hrel0
+        have hsep_cur : SeparatedSlices (.ptr b off) rv.have_ (.ptr ob oo) ctx.availOut0 := by
+          have h0 := ctx.hio_disj; rw [hn0, hno] at h0
+          exact separatedSlices_subranges' h0 hlo_i hhi_i (Int.le_refl _) (Int.le_refl _)
+        have hdisj_mut : b ≠ ob ∨ rv.have_ = 0 ∨ off.toInt.toNat + rv.have_ ≤ lo ∨ hi ≤ off.toInt.toNat := by
+          rcases hsep_cur with h1 | h2 | hne | h12 | h21
+          · exact Or.inr (Or.inl h1)
+          · omega
+          · exact Or.inl hne
+          · exact Or.inr (Or.inr (Or.inl (by omega)))
+          · exact Or.inr (Or.inr (Or.inr (by omega)))
+        exact Or.inr (by
+          rw [hnx]
+          exact readable_of_memMutRange_separated ⟨b, off, blk, rfl, hb, hin, hcon⟩ hmut hdisj_mut)
   exact
     { regs_eq := hc.regs_eq
       stack_eq := hc.stack_eq
@@ -200,7 +229,7 @@ theorem IfCore.step_out_mut {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : If
       in_lt := hc.in_lt
       state_at := hc.state_at.congr_st hst
       stk_at := hc.stk_at.congr hstk
-      in_buf := hc.in_buf.congr_in' (fun hA b hb => hmut.2.1 b (hin_ne hA b hb))
+      in_buf := hin_buf'
       out_buf := hc.out_buf.step_mut hmut hno hlo }
 
 /-- `InflateStateInv` survives a write into the output block. -/

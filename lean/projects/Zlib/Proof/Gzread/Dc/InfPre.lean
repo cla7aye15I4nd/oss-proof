@@ -61,7 +61,7 @@ theorem gzd_inflatePre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
   have hstrm := gzL_structAt_typedCell_zStream (gzStrm_structAt h (gzState_to_structAt_empty h hgzb hpath_f))
   refine ⟨hlib, .ptr gw.gzBid 136, 0, rfl, Or.inr ⟨gw.gzBid, 136, iw, _, .ptr ob o, a, ao, rfl, hstrm, hiw,
     hacc.1, hacc.2.1, ngz, fun b hb => hfresh b ?_, hgz0, hgzE, hni, hav, hno, hao, Or.inr ⟨?_, ?_⟩,
-    Or.inr ⟨hwr, ?_⟩, Or.inr (Or.inr ?_), fun _ h0 => absurd h0 (by omega),
+    Or.inr ⟨hwr, ?_⟩, separatedSlices_of_block_ne ?_, fun _ h0 => absurd h0 (by omega),
     ⟨fun hd hh => by rw [hhead] at hh; cases hh; exact Or.inl rfl, hiw.headLastZero⟩⟩⟩
   · simp [GzWitness.ownedList, hstr, GzWitness.streamOwnedList, hb]
   · refine ⟨inBid, Int64.ofNat oi, inBlk, rfl, hinb, ?_, fun i hi => ?_⟩
@@ -84,7 +84,6 @@ theorem gzd_inflatePre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h 
     · exact hdj (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (by rw [hstr]; exact hb')))))))
     · exact hdj (Or.inl hb')
   · intro he
-    simp only [PtrBlock, Option.some.injEq] at he
     exact hdj (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (by rw [hin, he])))))))
 
 end Zlib.Proof.GzreadDc

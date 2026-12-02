@@ -89,27 +89,9 @@ theorem ds_tailSt_own {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {mE 
     ds_errno_congr hErrE (fun hs => hkeep _ (fun hm => ds_errno_ne_owned hlib hinv hm rfl) hs)⟩
   · obtain ⟨ib, ioff, f1, f2, f3⟩ := hnil h1
     have hs : (m.blocks ib).isSome = true := by
-      rw [f3]
-      obtain ⟨⟨⟨_, sPE, flE, strmPE, sbE, soffE, dwE, nIE, nOE', aIE, aOE', hargsE, hspE, hstrmPE, _, _, _, hinvE, _,
-        _, _, _, _, _, _, _, _, _, r_niE, r_aiE, _, _, _, _, _, hin_orE, _, _⟩, _⟩, _⟩ := hpreE
-      subst hstrmPE hspE
-      have eE : dwE.stBid = dw.stBid := by
-        have := (List.cons.inj hargsE).1
-        simp only [Val.ptr.injEq, and_true] at this
-        exact this.symm
-      have esE := Option.some.inj (hinvE.1.2.2.2.2.2.2.2.1.symm.trans (by rw [eE]; exact hstrmE))
-      simp only [Val.ptr.injEq] at esE
-      obtain ⟨esE1, esE2⟩ := esE
-      subst sbE soffE
-      have ee1 := Option.some.inj (r_niE.symm.trans rniE)
-      have ee2 := Option.some.inj (r_aiE.symm.trans raiE)
-      subst nIE aIE
-      rcases hin_orE with hE0 | ⟨hrdE, _⟩
-      · omega
-      obtain ⟨_, _, blkE, hpE, hbE, _⟩ := hrdE
-      rw [f1] at hpE; simp only [Val.ptr.injEq] at hpE; obtain ⟨rfl, rfl⟩ := hpE
-      rw [hbE]; rfl
-    exact ⟨ib, ioff, f1, f2, (hinblk ib (by rw [f1]; rfl) (by omega) hs).trans f3⟩
+      obtain ⟨_, _, blkI, hpI, hbI, _⟩ := f3
+      simp only [Val.ptr.injEq] at hpI; rw [← hpI.1] at hbI; rw [hbI]; rfl
+    exact ⟨ib, ioff, f1, f2, readable_congr_block (hinblk ib (by rw [f1]; rfl) (by omega) hs) f3⟩
   · rcases hrdi with h0 | hr
     · exact Or.inl h0
     rcases Nat.eq_zero_or_pos aIn with h0 | hpos

@@ -188,6 +188,61 @@ def inffastMutRanges (sb : BlockId) (soff : Int64) (ob : BlockId)
    (stBid, 8, 12),
    (stBid, 96, 108)]
 
+theorem roByteBuf_of_memMut_disj_or_ne {m m' : Mem} {b b2 : BlockId} {lo hi lo2 hi2 : Nat}
+    (h : ROByteBuf m b lo hi) (hmut : MemMutRange m m' b2 lo2 hi2)
+    (hdisj : b ≠ b2 ∨ hi ≤ lo2 ∨ hi2 ≤ lo) :
+    ROByteBuf m' b lo hi := by
+  by_cases hbe : b = b2
+  · subst hbe
+    rcases hdisj with hne | hle | hge
+    · exact absurd rfl hne
+    · exact ROByteBuf.of_memMut_disjoint h hmut (Or.inr hle)
+    · exact ROByteBuf.of_memMut_disjoint h hmut (Or.inl hge)
+  · exact ROByteBuf.of_memMut_ne h hmut hbe
+
+theorem roByteBuf_of_localEffect_inffast_in {m1 m2 : Mem} {os1 os2 : OSState}
+    {sb ob stBid ib : BlockId} {soff outOff0 : Int64} {outCap lo hi : Nat}
+    (hbuf : ROByteBuf m1 ib lo hi)
+    (heff : LocalEffect m1 m2 os1 os2
+      (inffastMutRanges sb soff ob outOff0 outCap stBid)
+      (fun _ => False) (fun _ => False) (fun _ => False))
+    (hsb : ib ≠ sb) (hob : ib ≠ ob ∨ hi ≤ outOff0.toInt.toNat ∨ outCap ≤ lo) (hst : ib ≠ stBid) :
+    ROByteBuf m2 ib lo hi := by
+  rcases hbuf with ⟨blk, hb, h1, h2, hbytes⟩
+  by_cases hbe : ib = ob
+  · subst hbe
+    have htm : TouchesBlock (inffastMutRanges sb soff ib outOff0 outCap stBid) ib :=
+      ⟨(ib, outOff0.toInt.toNat, outCap), by simp [inffastMutRanges], rfl⟩
+    obtain ⟨blk', hb', hmeta, hkeep⟩ := heff.2.2.2.1 ib blk hb (Or.inl htm) (by simp)
+    refine ⟨blk', hb', h1, hmeta.1.symm ▸ h2, fun i hlo hhi => ?_⟩
+    have hni : ¬ InMutRanges (inffastMutRanges sb soff ib outOff0 outCap stBid) ib i := by
+      simp only [InMutRanges, inffastMutRanges, List.mem_cons, List.not_mem_nil, or_false]
+      rintro ⟨⟨_, _, _⟩, hmem, hb_eq, hrl, hrh⟩
+      rcases hmem with hr | hr | hr | hr | hr | hr <;> rw [hr] at hb_eq hrl hrh <;> dsimp only at hb_eq hrl hrh
+      · exact hsb hb_eq.symm
+      · exact hsb hb_eq.symm
+      · exact hsb hb_eq.symm
+      · rcases hob with hne | hle | hge
+        · exact absurd rfl hne
+        · omega
+        · omega
+      · exact hst hb_eq.symm
+      · exact hst hb_eq.symm
+    rw [hkeep (by simp) i hni]
+    exact hbytes i hlo hhi
+  · have hnot : ¬ TouchesBlock (inffastMutRanges sb soff ob outOff0 outCap stBid) ib := by
+      simp only [TouchesBlock, inffastMutRanges, List.mem_cons, List.not_mem_nil, or_false]
+      rintro ⟨⟨_, _, _⟩, hmem, hb_eq⟩
+      rcases hmem with hr | hr | hr | hr | hr | hr <;> rw [hr] at hb_eq
+      · exact hsb hb_eq.symm
+      · exact hsb hb_eq.symm
+      · exact hsb hb_eq.symm
+      · exact hbe hb_eq.symm
+      · exact hst hb_eq.symm
+      · exact hst hb_eq.symm
+    have heq := heff.2.2.1 ib (by simp [hb]) hnot (by simp) (by simp)
+    exact ROByteBuf.blocks_eq ⟨blk, hb, h1, h2, hbytes⟩ heq
+
 /-- Local-footprint-strengthened postcondition for `inflate_fast`. -/
 def InflateFastLocalPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -253,7 +308,7 @@ structure InffastCtx where
   hsb_st : sb ≠ stBid
   hib_st : ib ≠ stBid
   hib_sb : ib ≠ sb
-  hib_ob : ib ≠ ob
+  hib_ob : ib ≠ ob ∨ inCap ≤ outOff0.toInt.toNat ∨ outCap ≤ inOff0.toInt.toNat
   hin0 : 6 ≤ availIn0
   hin0_u32 : availIn0 < 2 ^ 32
   hinOff0_nonneg : 0 ≤ inOff0.toInt

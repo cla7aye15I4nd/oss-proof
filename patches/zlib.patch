@@ -1,7 +1,7 @@
-From dcd99fa33a2be4ad7b2ee2f3e22562d0a56ddc92 Mon Sep 17 00:00:00 2001
+From 83a96dabee332dd46685af79ca77cf4db3f73807 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:30 -0800
-Subject: [PATCH 1/6] gzlib: prevent signed overflow in gzseek64
+Subject: [PATCH 1/7] gzlib: prevent signed overflow in gzseek64
 
 When `pos` is negative, `GZ_OFF_MAX - pos` overflows signed `z_off64_t`,
 and computing `pos - state->x.pos` when `state->x.pos < 0` can overflow
@@ -37,10 +37,10 @@ index c3b3efc..0422003 100644
 2.53.0
 
 
-From 71c75f96f01b35611b33a2cc5f7eaf273b0f05fd Mon Sep 17 00:00:00 2001
+From 4c09a63853f92e45bfe4bba1f7b5a036e5d9e65c Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:30 -0800
-Subject: [PATCH 2/6] gzlib: reject any negative lseek result in gzoffset64
+Subject: [PATCH 2/7] gzlib: reject any negative lseek result in gzoffset64
 
 `LSEEK(state->fd, 0, SEEK_CUR)` can return negative values other than -1
 on non-file descriptors or error paths; reject all `offset < 0` instead
@@ -66,10 +66,10 @@ index 0422003..66a3f3c 100644
 2.53.0
 
 
-From f1ba5a94323848f9b1063f974bd7a783ca1323ee Mon Sep 17 00:00:00 2001
+From b33587ea5cc770f0f151e494f47a06eb63237e3c Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:30 -0800
-Subject: [PATCH 3/6] gzread: guard position overflow and avoid stale next
+Subject: [PATCH 3/7] gzread: guard position overflow and avoid stale next
  pointer
 
 Add `gz_room()` to cap bytes delivered by `gz_look`, `gz_fetch`,
@@ -171,10 +171,10 @@ index b18f01b..9c7db03 100644
 2.53.0
 
 
-From 5869ec3c1842d92057d49d5ff058b6fc4f6e993d Mon Sep 17 00:00:00 2001
+From dbfec249be648573693e8a3c7c301b272b81018a Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:30 -0800
-Subject: [PATCH 4/6] gzwrite: guard against position overflow in gz_write and
+Subject: [PATCH 4/7] gzwrite: guard against position overflow in gz_write and
  callers
 
 Check remaining room against `GZ_OFF_MAX - state->x.pos` in `gz_write`,
@@ -250,10 +250,10 @@ index 32560fe..642a73a 100644
 2.53.0
 
 
-From 3081500c2f7b9a2fc0add3a1c501c82ea01fd504 Mon Sep 17 00:00:00 2001
+From e22d177f280bfcfe3431046aa69a7285265fb1ea Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:30 -0800
-Subject: [PATCH 5/6] deflate: mask gzip header extra_len to 16 bits in
+Subject: [PATCH 5/7] deflate: mask gzip header extra_len to 16 bits in
  deflateBound_z
 
 A gzip header stores only the low 16 bits of `extra_len`; mask
@@ -281,10 +281,10 @@ index 35bd0e8..73006c8 100644
 2.53.0
 
 
-From 97ea99d535039a6530bccf6397366f9a261fa2b6 Mon Sep 17 00:00:00 2001
+From 8be0103fc682a32bd47731db2285eb882e17eed7 Mon Sep 17 00:00:00 2001
 From: oss-proof <oss-proof@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 23:49:30 -0800
-Subject: [PATCH 6/6] deflate: use conservative deflateBound_z bound for
+Subject: [PATCH 6/7] deflate: use conservative deflateBound_z bound for
  Z_FIXED
 
 A fixed-code block that crosses a window slide has no stored-block
@@ -332,6 +332,59 @@ index 73006c8..0f3e097 100644
          bound = s->w_bits <= s->hash_bits && s->level ? fixedlen :
                                                          storelen;
          return bound + wraplen < bound ? (z_size_t)-1 : bound + wraplen;
+-- 
+2.53.0
+
+
+From 08de78a535e2ab15dbe06793b9603fa965673a4e Mon Sep 17 00:00:00 2001
+From: dataisland <dataisland@outlook.com>
+Date: Wed, 2 Dec 2026 08:47:55 -0800
+Subject: [PATCH 7/7] inflate: keep gzip extra-field length in stream state and
+ bound copies
+
+Save XLEN in state->was before consuming the extra field, guard subtraction with state->length <= state->was, and avoid unsigned overflow in the zmemcpy length comparison (copy > state->head->extra_max - len). This prevents a caller or shared-header inflateCopy stream from invalidating the extra-field write bounds via state->head->extra_len; state->was is reassigned before later match use.
+---
+ inflate.c | 6 ++++--
+ inflate.h | 2 +-
+ 2 files changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/inflate.c b/inflate.c
+index 787810e..d4c5df2 100644
+--- a/inflate.c
++++ b/inflate.c
+@@ -604,6 +604,7 @@ int ZEXPORT inflate(z_streamp strm, int flush) {
+             if (state->flags & 0x0400) {
+                 NEEDBITS(16);
+                 state->length = (unsigned)(hold);
++                state->was = state->length;
+                 if (state->head != Z_NULL)
+                     state->head->extra_len = (unsigned)hold;
+                 if ((state->flags & 0x0200) && (state->wrap & 4))
+@@ -621,10 +622,11 @@ int ZEXPORT inflate(z_streamp strm, int flush) {
+                 if (copy) {
+                     if (state->head != Z_NULL &&
+                         state->head->extra != Z_NULL &&
+-                        (len = state->head->extra_len - state->length) <
++                        state->length <= state->was &&
++                        (len = state->was - state->length) <
+                             state->head->extra_max) {
+                         zmemcpy(state->head->extra + len, next,
+-                                len + copy > state->head->extra_max ?
++                                copy > state->head->extra_max - len ?
+                                 state->head->extra_max - len : copy);
+                     }
+                     if ((state->flags & 0x0200) && (state->wrap & 4))
+diff --git a/inflate.h b/inflate.h
+index e7dfc8e..a7650ef 100644
+--- a/inflate.h
++++ b/inflate.h
+@@ -124,5 +124,5 @@ struct inflate_state {
+     code codes[ENOUGH];         /* space for code tables */
+     int sane;                   /* if false, allow invalid distance too far */
+     int back;                   /* bits back of last unprocessed length/lit */
+-    unsigned was;               /* initial length of match */
++    unsigned was;               /* initial length of match or gzip extra field */
+ };
 -- 
 2.53.0
 

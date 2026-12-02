@@ -37,20 +37,11 @@ theorem IfCore.ifMeas_eq' {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfSt
 theorem IfHeadContract.congr {tags : TypeEnv} {iw : InflateWitness} {strmPtr nIn nOut : Val}
     {aIn aOut : Nat} {m m' : Mem} {head : Val}
     (h : IfHeadContract tags iw strmPtr nIn nOut aIn aOut m head)
-    (hblk : ∀ b, IfHeadBlk tags m head b → m'.blocks b = m.blocks b)
-    (hex : head ≠ .null → ∀ (fl : BitVec 32) (len elen : Nat),
-      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "mode" = some 16185 →
-      readField? tags m' (.ptr iw.stBid 0) "inflate_state" "flags" = some (.int .i32 fl) →
-      (fl &&& 0x400#32) ≠ 0#32 →
-      readNatField? tags m' (.ptr iw.stBid 0) "inflate_state" "length" = some len →
-      readNatField? tags m' head "gz_header_s" "extra_len" = some elen →
-      len ≤ elen ∧ elen ≤ 65535) :
+    (hblk : ∀ b, IfHeadBlk tags m head b → m'.blocks b = m.blocks b) :
     IfHeadContract tags iw strmPtr nIn nOut aIn aOut m' head := by
-  rcases h with h | ⟨⟨htc, hdisj, ⟨elen, hel⟩, ep, emax, np, nmax, cp, cmax, hep, hemax, hnp, hnmax,
-      hcp, hcmax, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩, hd1, hd2, hd3, _⟩
+  rcases h with h | ⟨⟨htc, hdisj, ep, emax, np, nmax, cp, cmax, hep, hemax, hnp, hnmax,
+      hcp, hcmax, hwe, hwn, hwc, d1, d2, d3, d4, d5, d6⟩, hd1, hd2, hd3⟩
   · exact Or.inl h
-  have hnn : head ≠ .null := by
-    rcases htc with ⟨_, _, _, hp, _⟩; rw [hp]; exact Val.noConfusion
   rcases htc with ⟨hb, hoff, hblk0, hp, hb0, hperm, hin, hal⟩
   subst hp
   have hhb : m'.blocks hb = m.blocks hb := hblk hb (Or.inl rfl)
@@ -76,12 +67,12 @@ theorem IfHeadContract.congr {tags : TypeEnv} {iw : InflateWitness} {strmPtr nIn
     exact ⟨h1, fun ep' he => h2 ep' (by rw [← rfc]; exact he),
       fun np' hn => h3 np' (by rw [← rfc]; exact hn), fun cp' hc => h4 cp' (by rw [← rfc]; exact hc)⟩
   refine Or.inr ⟨⟨⟨hb, hoff, hblk0, rfl, hhb.trans hb0, hperm, hin, hal⟩, hdisj,
-    ⟨elen, by rw [rfn]; exact hel⟩, ep, emax, np, nmax, cp, cmax,
+    ep, emax, np, nmax, cp, cmax,
     by rw [rfc]; exact hep, by rw [rfn]; exact hemax, by rw [rfc]; exact hnp, by rw [rfn]; exact hnmax,
     by rw [rfc]; exact hcp, by rw [rfn]; exact hcmax,
     hbuf "extra" ep emax (by simp) hep hwe, hbuf "name" np nmax (by simp) hnp hwn,
     hbuf "comment" cp cmax (by simp) hcp hwc, d1, d2, d3, d4, d5, d6⟩,
-    hHD _ hd1, hd2.imp id (hHD _), hd3.imp id (hHD _), hex hnn⟩
+    hHD _ hd1, hd2.imp id (hHD _), hd3.imp id (hHD _)⟩
 
 /-- `IfHead` at the next state, for a step that keeps the header blocks, `state->head`, and
 lands outside HEAD / EXTRA. -/
@@ -104,10 +95,8 @@ theorem IfHead.step_nonExtra {ctx : IfCtx} {rv rv' : IfRegs} {sf sf' : IfFields}
     | ptr hb ho => exact readField?_congr_block _ (hblk hb (Or.inl (by rw [hh0]; rfl)))
     | _ => rfl
   refine ⟨hc', hinv', hg', hmsg', hret', hhead.trans hh.head_eq, fun h => absurd h hmode.1,
-    hh.headC.congr hblk (fun _ fl len elen hmd _ _ _ _ => ?_),
+    hh.headC.congr hblk,
     fun f hf => (hh.headFix f hf).imp (fun h => (hrfc f).trans h) (fun h => ⟨h.1, (hrfc f).trans h.2⟩),
     ifEntry_vacuous hent, hlf⟩
-  rw [hc'.readNat_mode] at hmd
-  exact absurd (Option.some.inj hmd) hmode.2
 
 end Zlib.Proof.InflateMain

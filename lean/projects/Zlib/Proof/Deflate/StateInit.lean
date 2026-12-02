@@ -1042,7 +1042,7 @@ theorem readBuf_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     apply readBuf_pos_vc h userExt hctr_mc hctr_ad hctr_cr hok_d hlib htc hwin hsb_not r_ni r_ai hai_lt32
       hib0 hin_i0 hbytes_i0 hbb0 hbperm0 hin_b0
       (hdisj_buf bb rfl)
-      (fun e => hne_ptr (by simp [PtrBlock, e]))
+      hne_ptr
       (fun e => hdisj_in ib rfl (Or.inl e))
       rfl hlen_pos hr_nat hwrap_rf sh
       (by vc_field_vals_tac)

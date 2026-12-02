@@ -63,10 +63,12 @@ theorem dm_compose_in {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 
     (hwr3 : ∀ nO aO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_out" = some nO →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
       aO ≠ 0 ∧ Writable m3 nO aO ∧ DisjointFrom nO (fun b => b ∈ dw.ownedList ∨ b = sb))
-    (hin3 : ∀ nI aI nO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
+    (hin3 : ∀ nI aI nO aO, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI →
       readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_out" = some nO →
-      aI = 0 ∨ (DisjointFrom nI (fun b => b ∈ dw.ownedList ∨ b = sb) ∧ PtrBlock nI ≠ PtrBlock nO))
+      readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
+      aI = 0 ∨ (Readable m3 nI aI ∧ DisjointFrom nI (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
+        SeparatedSlices nI aI nO aO))
     (hrd3 : ∀ nI aI, readField? prog.tags m3 (.ptr sb soff) "z_stream_s" "next_in" = some nI →
       readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_in" = some aI → aI = 0 ∨ Readable m3 nI aI)
     (hst : DMStepIn prog gEnv m0 os0 mm m' os sb soff dw)
@@ -177,19 +179,62 @@ theorem dm_compose_in {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m3 
     rw [hiEq2 e21, e21]
     have h : aI1 < aI := by omega
     obtain ⟨ib, ioff, g1, g2, g3⟩ := hniLt h
-    refine ⟨ib, ioff, g1, g2, g3.imp id (fun hr1 => readable_congr_dr (fun b hb => ?_) hr1)⟩
-    rw [g2] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
-    rcases hin3 nI aI (.ptr ob ooff) s_ni s_ai s_no with h0 | ⟨hdI, hneIO⟩
-    · omega
-    have hib_n := hdI ib (by rw [g1]; rfl)
-    have hs1' : (mm.blocks ib).isSome = true := by
-      rcases hr1 with ⟨_, _, blk, hp1, hb1, _⟩; rw [g2] at hp1
-      simp only [Val.ptr.injEq] at hp1; rw [← hp1.1] at hb1; simp [hb1]
-    refine heff2.2.2.1 ib hs1' (touchesBlock_nil _) ?_ id
-    rintro (h' | h' | ⟨_, h'⟩)
-    · exact hib_n (Or.inr h')
-    · exact hib_n (Or.inl h')
-    · apply hneIO; rw [g1, hnO1blk _ h']; rfl
+    refine ⟨ib, ioff, g1, g2, ?_⟩
+    rcases g3 with h0 | hr1
+    · exact Or.inl h0
+    · by_cases hz : aI1 = 0
+      · exact Or.inl hz
+      · right
+        rcases hin3 nI aI (.ptr ob ooff) aO s_ni s_ai s_no s_ao with h0 | ⟨hrdI3, hdI, hsepIO⟩
+        · omega
+        have hib_n := hdI ib (by rw [g1]; rfl)
+        by_cases h20 : aO2 < aO1
+        · obtain ⟨ob2, ooff2, k1, _, _, k4, _⟩ := hnoLt2 h20
+          by_cases hib_ob : ib = ob2
+          · subst hib_ob
+            have hrelO : ib = ob ∧ ooff.toInt ≤ ooff2.toInt ∧ ooff2.toInt + aO1 ≤ ooff.toInt + aO := by
+              by_cases h10 : aO1 = aO
+              · have hk := (hnoEq h10).symm.trans k1; simp only [Val.ptr.injEq] at hk
+                exact ⟨hk.1.symm, by rw [hk.2]; exact Int.le_refl _, by rw [hk.2, h10]; exact Int.le_refl _⟩
+              · obtain ⟨ob1, ooff1, q1, q2, _⟩ := hnoLt (by omega)
+                simp only [Val.ptr.injEq] at q1; obtain ⟨rfl, rfl⟩ := q1
+                have hk := q2.symm.trans k1; simp only [Val.ptr.injEq] at hk
+                have htiO : (Int64.ofInt (ooff.toInt + ((aO : Int) - (aO1 : Int)))).toInt = ooff.toInt + ((aO : Int) - (aO1 : Int)) :=
+                  int64_ofInt_toInt (by omega) (by omega)
+                exact ⟨hk.1.symm, by rw [← hk.2, htiO]; omega, by rw [← hk.2, htiO]; omega⟩
+            obtain ⟨rfl, hloO, hhiO⟩ := hrelO
+            obtain ⟨_, _, iblk, hpI, _, hiin, _⟩ := hrdI3
+            rw [g1] at hpI; simp only [Val.ptr.injEq] at hpI; obtain ⟨rfl, rfl⟩ := hpI
+            obtain ⟨hi0, hisz⟩ := inBounds_iff.mp hiin
+            have hlimI := iblk.sizeLt; rw [ptrDiffLimit_val] at hlimI
+            have htiI : (Int64.ofInt (ioff.toInt + ((aI : Int) - (aI1 : Int)))).toInt = ioff.toInt + ((aI : Int) - (aI1 : Int)) :=
+              int64_ofInt_toInt (by omega) (by omega)
+            rw [g1] at hsepIO
+            have hsep1 : SeparatedSlices nI1 aI1 (.ptr ib ooff2) aO1 := by
+              rw [g2]
+              exact separatedSlices_subranges' hsepIO (by rw [htiI]; omega) (by rw [htiI]; omega) hloO hhiO
+            rw [g2] at hr1 hsep1 ⊢
+            exact readable_of_preservesOutsideRange hr1 k4 (fun h => absurd rfl h) hsep1
+          · refine readable_congr_dr (fun b hb => ?_) hr1
+            rw [g2] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+            have hs1' : (mm.blocks ib).isSome = true := by
+              rcases hr1 with ⟨_, _, blk, hp1, hb1, _⟩; rw [g2] at hp1
+              simp only [Val.ptr.injEq] at hp1; rw [← hp1.1] at hb1; simp [hb1]
+            refine heff2.2.2.1 ib hs1' (touchesBlock_nil _) ?_ id
+            rintro (h' | h' | ⟨_, h'⟩)
+            · exact hib_n (Or.inr h')
+            · exact hib_n (Or.inl h')
+            · rw [k1] at h'; simp only [PtrBlock, Option.some.injEq] at h'; exact hib_ob h'.symm
+        · refine readable_congr_dr (fun b hb => ?_) hr1
+          rw [g2] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+          have hs1' : (mm.blocks ib).isSome = true := by
+            rcases hr1 with ⟨_, _, blk, hp1, hb1, _⟩; rw [g2] at hp1
+            simp only [Val.ptr.injEq] at hp1; rw [← hp1.1] at hb1; simp [hb1]
+          refine heff2.2.2.1 ib hs1' (touchesBlock_nil _) ?_ id
+          rintro (h' | h' | ⟨hlt', _⟩)
+          · exact hib_n (Or.inr h')
+          · exact hib_n (Or.inl h')
+          · exact h20 hlt'
   · -- output advance
     have hRO : ∀ d : Int, 0 ≤ d → d ≤ aO →
         (Int64.ofInt (ooff.toInt + d)).toInt = ooff.toInt + d :=

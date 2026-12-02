@@ -76,7 +76,7 @@ private theorem ifz_hb_null {tags : TypeEnv} {m : Mem} {b : BlockId} : ¬ IfHead
 private theorem ifz_head_W {tags : TypeEnv} {owned : BlockSet} {m : Mem} {hd : Val} {b : BlockId}
     (hr : InflateHeaderReady tags owned m hd) (hb : IfHeadBlk tags m hd b) :
     ¬ owned b ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by
-  obtain ⟨⟨b0, off0, blk0, hp0, hb0, hperm0, _, _⟩, hdj, _, ep, emax, np, nmax, cp, cmax, he, _, hn, _, hc, _,
+  obtain ⟨⟨b0, off0, blk0, hp0, hb0, hperm0, _, _⟩, hdj, ep, emax, np, nmax, cp, cmax, he, _, hn, _, hc, _,
     hew, hnw, hcw, _⟩ := hr
   have wr : ∀ q mx, (q = .null ∨ (Writable m q mx ∧ DisjointFrom q owned)) → PtrBlock q = some b →
       ¬ owned b ∧ ∃ blk, m.blocks b = some blk ∧ blk.perm = .rw := by
@@ -309,24 +309,38 @@ theorem inflate_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
       · exact Or.inl h0
       by_cases hz : aIn = 0
       · exact Or.inl hz
-      refine Or.inr (ifz_rd hrd (fun b o hp => ?_))
-      obtain ⟨_, _, blk, hp', hb, _⟩ := hrd
-      rw [hp] at hp'; cases hp'
-      have hpbI : PtrBlock nIn = some b := by rw [hp]; rfl
-      refine huntouched b (by rw [hb]; rfl) ?_
-      rintro (rfl | ho | ⟨hlt, hpo⟩ | ⟨hh, hhh, hhb⟩)
-      · exact hdI _ hpbI (Or.inr rfl)
-      · exact hdI _ hpbI (Or.inl (hown _ ho))
-      · rcases hio with h0 | h0 | hne
-        · exact hz h0
-        · omega
-        · exact hne (hpbI.trans hpo.symm)
-      · rw [hhd0] at hhh; cases hhh
-        rcases hH.2 with hn | ⟨_, _, hin, _⟩
-        · subst hn; exact ifz_hb_null hhb
-        · rcases hin with hA | hB
-          · exact hz (hA aIn hai)
-          · exact ifz_hdisj (hB nIn hni) hhb hpbI
+      by_cases hltO : aOut' < aOut
+      · obtain ⟨ob, ooff, hnOb, _, _, hporO, _⟩ := hlto hltO
+        have ⟨b, o, blk, hp, hb, _⟩ := hrd
+        subst hp
+        rw [hnOb] at hio
+        refine Or.inr (readable_of_preservesOutsideRange hrd hporO (fun hne =>
+          huntouched b (by rw [hb]; rfl) (by
+            rintro (rfl | ho | ⟨_, hpo⟩ | ⟨hh, hhh, hhb⟩)
+            · exact hdI _ rfl (Or.inr rfl)
+            · exact hdI _ rfl (Or.inl (hown _ ho))
+            · rw [hnOb] at hpo; simp only [PtrBlock, Option.some.injEq] at hpo; exact hne hpo.symm
+            · rw [hhd0] at hhh; cases hhh
+              rcases hH.2 with hn | ⟨_, _, hin, _⟩
+              · subst hn; exact ifz_hb_null hhb
+              · rcases hin with hA | hB
+                · exact hz (hA aIn hai)
+                · exact ifz_hdisj (hB (.ptr b o) hni) hhb rfl)) hio)
+      · refine Or.inr (ifz_rd hrd (fun b o hp => ?_))
+        obtain ⟨_, _, blk, hp', hb, _⟩ := hrd
+        rw [hp] at hp'; cases hp'
+        have hpbI : PtrBlock nIn = some b := by rw [hp]; rfl
+        refine huntouched b (by rw [hb]; rfl) ?_
+        rintro (rfl | ho | ⟨hlt, _⟩ | ⟨hh, hhh, hhb⟩)
+        · exact hdI _ hpbI (Or.inr rfl)
+        · exact hdI _ hpbI (Or.inl (hown _ ho))
+        · exact hltO hlt
+        · rw [hhd0] at hhh; cases hhh
+          rcases hH.2 with hn | ⟨_, _, hin, _⟩
+          · subst hn; exact ifz_hb_null hhb
+          · rcases hin with hA | hB
+            · exact hz (hA aIn hai)
+            · exact ifz_hdisj (hB nIn hni) hhb hpbI
   · rcases Nat.lt_or_eq_of_le hleo with hlt | heq
     · obtain ⟨_, _, _, _, _, _, hw⟩ := hlto hlt; exact hw
     · rw [heqo heq, heq]

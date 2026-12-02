@@ -69,8 +69,8 @@ theorem gzwa_setp_dpPre {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} (h
         · exact hout_dw e
         · exact hout_gz e
   · rcases hrdc nI aI hni hai with h0 | ⟨hR, hD⟩
-    · exact Or.inl h0
-    · refine Or.inr (Or.inr fun he => ?_)
+    · cases nI <;> simp [SeparatedSlices, h0]
+    · refine separatedSlices_of_ptrBlock_ne (fun he => ?_)
       obtain ⟨b, off, _, hp, _⟩ := hR
       have := hD b (by rw [hp]; rfl)
       apply this

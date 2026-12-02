@@ -55,8 +55,9 @@ def DsPostFlushIn (prog : Prog) (gEnv : Env) (s4 : SymState) : Prop :=
       len.toNat ≤ lft.toNat + aIn ∧
       (aIn = 0 ∨ Readable s4.mem nIn aIn) ∧
       (aIn = 0 ∨ (DisjointFrom nIn (fun b => b ∈ dw.ownedList ∨ b = sb) ∧
-        ∀ nO, readField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "next_out" = some nO →
-          PtrBlock nIn ≠ PtrBlock nO)) ∧
+        ∀ nO aO, readField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "next_out" = some nO →
+          readNatField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "avail_out" = some aO →
+          SeparatedSlices nIn aIn nO aO)) ∧
       (∃ ti, readNatField? prog.tags s4.mem (.ptr sb soff) "z_stream_s" "total_in" = some ti) ∧
       (∀ l f, s4.regs.lookup "last" = some (.int .i32 l, .int .i32) →
         s4.regs.lookup "flush" = some (.int .i32 f, .int .i32) → l = 1 →
@@ -600,24 +601,27 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     have e2 := Option.some.inj (r_aiE.symm.trans raiE)
     have e3 := Option.some.inj (r_noE.symm.trans rnoE)
     subst nIE aIE nOE'
-    -- input block untouched
-    have hinblk : ∀ b, aIn < aInE → PtrBlock nInE = some b → s4.mem.blocks b = sh.mem.blocks b := by
-      intro b hlt hb
-      rcases hinE with hE0 | ⟨hdE, hneE⟩
+    -- input block preservation helper (outside ob) and output-range preservation
+    have hwrsh : Writable sh.mem nOut aOut := by
+      rcases hwr with h0 | h
       · omega
-      rcases hin_orE with h0 | ⟨hrdE, _⟩
-      · omega
-      have hnS := hdE b hb
+      · exact h
+    have hob3 : s3.mem.blocks ob = sh.mem.blocks ob := by
+      have hnS := hdisO ob hob'
       simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-      have hbo : b ≠ ob := fun e => (ds_or0 hneE (by omega)) (by rw [hb, hnOE, e])
-      obtain ⟨ib, ioff, blkI, hpI, hbI, _⟩ := hrdE
-      rw [hpI] at hb; simp only [PtrBlock, Option.some.injEq] at hb; subst hb
-      obtain ⟨ib', ioff', e1', e2', hbib⟩ := hnil hlt
-      have hsome : (sh.mem.blocks ib).isSome = true := by
-        rw [hpI] at e1'; simp only [Val.ptr.injEq] at e1'; obtain ⟨rfl, _⟩ := e1'
-        rw [hbib, hbI]; rfl
-      have h3 := hframe ib hnS.1.1 hnS.1.2.2.2.2 hsome
-      have h4 : s4.mem.blocks ib = s3.mem.blocks ib := hfr4.1 ib (by rw [h3]; exact hsome) (by
+      obtain ⟨_, _, blkS, hpS, hbS, _⟩ := hwrsh
+      rw [hob] at hpS; cases hpS
+      exact hframe _ hnS.1.1 hnS.1.2.2.2.2 (by rw [hbS]; rfl)
+    have hpor_sh4 : PreservesOutsideRange sh.mem s4.mem ob ooff aOut :=
+      (ds_por_of_eq hob3).trans hpresO
+    have hsubO := ds_out_subrange haOle (by rw [← hob]; exact hnoe) (by rw [← hob]; exact hnol)
+    have hsubI := ds_in_subrange haIle hnie hnil
+    have hother_sh4 : ∀ b, ¬ (b ∈ dw.ownedList ∨ b = sbA) → b ≠ ob → (sh.mem.blocks b).isSome = true →
+        s4.mem.blocks b = sh.mem.blocks b := by
+      intro b hnS hbo hsome
+      simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
+      have h3 := hframe b hnS.1.1 hnS.1.2.2.2.2 hsome
+      have h4 : s4.mem.blocks b = s3.mem.blocks b := hfr4.1 b (by rw [h3]; exact hsome) (by
         rintro (e | e | ⟨hc, _⟩ | ⟨_, hc⟩)
         · exact hnS.2 e
         · exact hnS.1.1 e
@@ -643,17 +647,8 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
         · exact hnS (Or.inr e)
         · exact hnS (Or.inl e)
         · omega)
-    have hwrsh : Writable sh.mem nOut aOut := by
-      rcases hwr with h0 | h
-      · omega
-      · exact h
     have hrel3 : DsOutRel s0.mem s3.mem nOE aOE nOut aOut := ds_out_frame hrelsh (fun b hb => by
-      rw [hnOE] at hb; cases hb
-      have hnS := hdisO ob hob'
-      simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-      obtain ⟨_, _, blkS, hpS, hbS, _⟩ := hwrsh
-      rw [hob] at hpS; cases hpS
-      exact hframe _ hnS.1.1 hnS.1.2.2.2.2 (by rw [hbS]; rfl))
+      rw [hnOE] at hb; cases hb; exact hob3)
     rw [hob] at hrel3 hwr3'
     have hout := ds_out_write hrel3 (k := pend') (by rw [← hmin]; exact Nat.min_le_right _ _) hwr3' (by rw [← hob]; exact hrdO) hpresO
     rw [← hno', ← hao4] at hout
@@ -692,32 +687,35 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
         have h3 := ds_errno_congr (m' := s3.mem) hErrE (fun hs => hframe _ (Ne.symm hne_st) (Ne.symm hne_pb) hs) h0
         have h4 := hE4 (by rw [ho3.trans hos2]; exact h3)
         rwa [hos4, ho3.trans hos2] at h4⟩, fun sb' soff' a a' h1 h2 h3 => ?_⟩
-    · obtain ⟨ib, ioff, e1', e2', hbib⟩ := hnil hlt
-      exact ⟨ib, ioff, e1', e2', (hinblk ib hlt (by rw [e1']; rfl)).trans hbib⟩
+    · obtain ⟨ib, ioff, e1', e2', hrdI⟩ := hnil hlt
+      rcases hinE with hE0 | ⟨hdE, hsepE⟩
+      · omega
+      refine ⟨ib, ioff, e1', e2', ds_readable_of_out_write hrdI (by rw [← e1']; exact hsepE) hsubO hpor_sh4
+        (fun b hb hbo hsome => ?_)⟩
+      simp only [PtrBlock, Option.some.injEq] at hb; subst hb
+      exact hother_sh4 ib (hdE ib (by rw [e1']; rfl)) hbo hsome
     · rcases hrdi with h0 | hrd
       · exact Or.inl h0
       rcases Nat.eq_zero_or_pos aIn with h0 | hpos
       · exact Or.inl h0
       right
-      rcases hinE with hE0 | ⟨hdE, hneE⟩
+      rcases hinE with hE0 | ⟨hdE, hsepE⟩
       · omega
-      obtain ⟨b, off, blk, rfl, hb, hrest⟩ := hrd
+      have hsepCur : SeparatedSlices nIn aIn nOE aOE := by
+        rcases hsubI with ⟨rfl, rfl⟩ | ⟨ib0, io0, io, hniE, hni, hlo, hhi⟩
+        · exact hsepE
+        · rw [hni]; rw [hniE] at hsepE
+          cases hnOEv : nOE with
+          | ptr ob0 oo0 =>
+            rw [hnOEv] at hsepE
+            exact separatedSlices_subranges' hsepE hlo hhi (Int.le_refl _) (Int.le_refl _)
+          | _ => simp [SeparatedSlices]
+      refine ds_readable_of_out_write hrd hsepCur hsubO hpor_sh4 (fun b hb hbo hsome => ?_)
       have hbE : PtrBlock nInE = some b := by
-        rcases Nat.lt_or_ge aIn aInE with hlt | hge
-        · obtain ⟨ib, ioff, e1', e2', _⟩ := hnil hlt
-          simp only [Val.ptr.injEq] at e2'; obtain ⟨rfl, _⟩ := e2'; rw [e1']; rfl
-        · rw [← hnie (by omega)]; rfl
-      have hnS := hdE b hbE
-      simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-      have hbo : b ≠ ob := fun e => (ds_or0 hneE (by omega)) (by rw [hbE, hnOE, e])
-      have h3 := hframe b hnS.1.1 hnS.1.2.2.2.2 (by rw [hb]; rfl)
-      have h4 : s4.mem.blocks b = s3.mem.blocks b := hfr4.1 b (by rw [h3, hb]; rfl) (by
-        rintro (e | e | ⟨hc, _⟩ | ⟨_, hc⟩)
-        · exact hnS.2 e
-        · exact hnS.1.1 e
-        · exact absurd hc (by decide)
-        · rw [hob'] at hc; exact hbo (Option.some.inj hc).symm)
-      exact readable_congr_block (h4.trans h3) ⟨b, off, blk, rfl, hb, hrest⟩
+        rcases hsubI with ⟨_, rfl⟩ | ⟨ib0, io0, io, hniE, hni, _, _⟩
+        · exact hb
+        · rw [hni] at hb; rw [hniE]; exact hb
+      exact hother_sh4 b (hdE b hbE) hbo hsome
     · refine (hrf4 fld (fun hm => ?_)).trans (hfz fld hf)
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
       rcases hm with rfl | rfl | rfl | rfl | rfl <;> exact absurd hf (by decide)
@@ -770,40 +768,90 @@ theorem ds_postflush_full {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} 
     · obtain ⟨ib, ioff, e1, e2, _⟩ := hnil hlt
       rw [e2] at hb; rw [e1]; exact hb
     · rw [← hnie (by omega)]; exact hb
+  have hsubO := ds_out_subrange haOle (by rw [← hob]; exact hnoe) (by rw [← hob]; exact hnol)
+  have hsubI := ds_in_subrange haIle hnie hnil
+  have hwrsh : Writable sh.mem nOut aOut := by
+    rcases hwr with h0 | h
+    · omega
+    · exact h
+  have hob3 : s3.mem.blocks ob = sh.mem.blocks ob := by
+    have hnS := hdisO ob hob'
+    simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
+    obtain ⟨_, _, blkS, hpS, hbS, _⟩ := hwrsh
+    rw [hob] at hpS; cases hpS
+    exact hframe _ hnS.1.1 hnS.1.2.2.2.2 (by rw [hbS]; rfl)
+  have hpor_sh4 : PreservesOutsideRange sh.mem s4.mem ob ooff aOut :=
+    (ds_por_of_eq hob3).trans hpresO
   refine ⟨nIn, aInA, (hz "next_in" (by simp)).trans rni, hai4, by split at hlenvA <;> omega, ?_, ?_, ?_, ?_⟩
   · rcases hrdi with h0 | hrd
     · exact Or.inl h0
     rcases Nat.eq_zero_or_pos aInA with h0 | hpos
     · exact Or.inl h0
     right
-    rcases hinE with hE0 | ⟨hdE, hneE⟩
+    rcases hinE with hE0 | ⟨hdE, hsepE⟩
     · omega
-    obtain ⟨b, off, blk, rfl, hb, _⟩ := hrd
-    have hbE := hblk b rfl
+    have hsepCur : SeparatedSlices nIn aInA nOE aOE := by
+      rcases hsubI with ⟨rfl, rfl⟩ | ⟨ib0, io0, io, hniE, hni, hlo, hhi⟩
+      · exact hsepE
+      · rw [hni]; rw [hniE] at hsepE
+        cases hnOEv : nOE with
+        | ptr ob0 oo0 =>
+          rw [hnOEv] at hsepE
+          exact separatedSlices_subranges' hsepE hlo hhi (Int.le_refl _) (Int.le_refl _)
+        | _ => simp [SeparatedSlices]
+    refine ds_readable_of_out_write hrd hsepCur hsubO hpor_sh4 (fun b hb hbo hsome => ?_)
+    have hbE := hblk b hb
     have hnS := hdE b hbE
     simp only [DeflateWitness.ownedList, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnS
-    have hbo : b ≠ ob := fun e => (ds_or0 hneE (by omega)) (by rw [hbE, hnOE, e])
-    have h3 := hframe b hnS.1.1 hnS.1.2.2.2.2 (by rw [hb]; rfl)
-    have h4 : s4.mem.blocks b = s3.mem.blocks b := hfr4.1 b (by rw [h3, hb]; rfl) (by
+    have h3 := hframe b hnS.1.1 hnS.1.2.2.2.2 hsome
+    have h4 : s4.mem.blocks b = s3.mem.blocks b := hfr4.1 b (by rw [h3]; exact hsome) (by
       rintro (e | e | ⟨hc, _⟩ | ⟨_, hc⟩)
       · exact hnS.2 e
       · exact hnS.1.1 e
       · exact absurd hc (by decide)
       · rw [hob'] at hc; exact hbo (Option.some.inj hc).symm)
-    exact readable_congr_block (h4.trans h3) ⟨b, off, blk, rfl, hb, by assumption⟩
+    exact h4.trans h3
   · rcases Nat.eq_zero_or_pos aInA with h0 | hpos
     · exact Or.inl h0
     right
-    rcases hinE with hE0 | ⟨hdE, hneE⟩
+    rcases hinE with hE0 | ⟨hdE, hsepE⟩
     · omega
-    refine ⟨fun b hb => hdE b (hblk b hb), fun nO hnO hpp => ?_⟩
+    refine ⟨fun b hb => hdE b (hblk b hb), fun nO aO hnO haO => ?_⟩
     have enO := Option.some.inj (hnO.symm.trans r_no')
-    subst enO
-    rw [hno'] at hpp
-    obtain ⟨b, hb⟩ : ∃ b, PtrBlock nIn = some b := ⟨ob, hpp⟩
-    have hbE := hblk b hb
-    rw [hpp] at hb
-    exact (ds_or0 hneE (by omega)) (by rw [hbE, hnOE, ← Option.some.inj hb])
+    have eaO := Option.some.inj (haO.symm.trans r_ao')
+    subst enO eaO
+    have hsepCur : SeparatedSlices nIn aInA nOE aOE := by
+      rcases hsubI with ⟨rfl, rfl⟩ | ⟨ib0, io0, io, hniE, hni, hlo, hhi⟩
+      · exact hsepE
+      · rw [hni]; rw [hniE] at hsepE
+        cases hnOEv : nOE with
+        | ptr ob0 oo0 =>
+          rw [hnOEv] at hsepE
+          exact separatedSlices_subranges' hsepE hlo hhi (Int.le_refl _) (Int.le_refl _)
+        | _ => simp [SeparatedSlices]
+    have hsepOut : SeparatedSlices nIn aInA (.ptr ob ooff) aOut := by
+      rcases hsubO with ⟨rfl, rfl⟩ | ⟨ooff0, hnoE, hlo, hhi⟩
+      · exact hsepCur
+      · rw [hnoE] at hsepCur
+        cases hnInv : nIn with
+        | ptr ib0 io0 =>
+          rw [hnInv] at hsepCur
+          exact separatedSlices_subranges' hsepCur (Int.le_refl _) (Int.le_refl _) hlo hhi
+        | _ => simp [SeparatedSlices]
+    rw [hno']
+    obtain ⟨_, _, blkS, hpS, _, _, hinS⟩ := hwrsh
+    rw [hob] at hpS; cases hpS
+    obtain ⟨ho0, hosz⟩ := inBounds_iff.mp hinS
+    have hlimO := blkS.sizeLt; rw [ptrDiffLimit_val] at hlimO
+    have hpa : pend' ≤ aOut := by rw [← hmin]; exact Nat.min_le_right _ _
+    have hti : (Int64.ofInt (ooff.toInt + (pend' : Nat))).toInt = ooff.toInt + (pend' : Nat) :=
+      int64_ofInt_toInt (by omega) (by omega)
+    cases hnInv : nIn with
+    | ptr ib0 io0 =>
+      rw [hnInv] at hsepOut
+      exact separatedSlices_subranges' hsepOut (Int.le_refl _) (Int.le_refl _)
+        (by rw [hti]; omega) (by rw [hti, hao4]; omega)
+    | _ => simp [SeparatedSlices]
   · obtain ⟨ti, hti⟩ := htiL
     exact ⟨ti, by unfold readNatField?; rw [hz "total_in" (by simp)]; exact hti⟩
   · intro l f hl hf h1

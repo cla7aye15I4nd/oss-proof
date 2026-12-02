@@ -1300,7 +1300,7 @@ private partial def stxShapeKey : Syntax → String
   | .missing => "M"
 
 private def freshSpecId (pfx : String) : CommandElabM Ident :=
-  mkIdent <$> MonadQuotation.addMacroScope (Name.mkSimple pfx)
+  withFreshMacroScope <| mkIdent <$> MonadQuotation.addMacroScope (Name.mkSimple pfx)
 
 private def requireSpecLibFn (ctx : SpecCtx) (stx : Syntax) (fnName : String) :
     CommandElabM Term := do
@@ -1437,7 +1437,7 @@ private partial def elabSpecExpr (ctx : SpecCtx) (stx : Syntax) (st : SpecState)
     | some er =>
       return ((mkIdent er.varId.getId, .nat, false), st1)
     | none =>
-      let vId ← freshSpecId "__val"
+      let vId ← freshSpecId (if st1.existReads.isEmpty then "__val" else s!"__val_{st1.existReads.size}")
       let readTerm ← `(term| $readFn $ctx.memId $pTerm)
       let er : ExistRead := { key, ptrName? := varNameOfSpec? pStx, readTerm, varId := vId }
       return ((mkIdent vId.getId, .nat, false), { st1 with existReads := st1.existReads.push er })
@@ -1712,6 +1712,24 @@ private partial def elabSpecAppProp (ctx : SpecCtx) (stx : Syntax) (st : SpecSta
       let qt ← ctyToTerm qTarget
       let predFn ← requireSpecLibFn ctx stx "SeparatedSlices"
       return ((← `(term| $predFn $p (C99.sizeofTy $ctx.tagsId $pt) $q (C99.sizeofTy $ctx.tagsId $qt))), st2)
+    else if fnName == "separated_ranges" then
+      if argStxs.size != 4 then throwErrorAt stx "`separated_ranges(...)` expects two pointer/length pairs"
+      let ((p, _, _), st1) ← elabSpecExpr ctx argStxs[0]! st
+      let (n, st2) ← elabSpecNat ctx argStxs[1]! st1
+      let ((q, _, _), st3) ← elabSpecExpr ctx argStxs[2]! st2
+      let (k, st4) ← elabSpecNat ctx argStxs[3]! st3
+      let predFn ← requireSpecLibFn ctx stx "SeparatedSlices"
+      return ((← `(term| $predFn $p $n $q $k)), st4)
+    else if fnName == "separated_slice_cell" then
+      if argStxs.size != 3 then throwErrorAt stx "`separated_slice_cell(...)` expects (buf, len, cellPtr)"
+      let ((p, _, _), st1) ← elabSpecExpr ctx argStxs[0]! st
+      let (n, st2) ← elabSpecNat ctx argStxs[1]! st1
+      let ((q, qTy, _), st3) ← elabSpecExpr ctx argStxs[2]! st2
+      let .ptr qTarget := qTy
+        | throwErrorAt stx "`separated_slice_cell(...)` requires a pointer as its third argument"
+      let qt ← ctyToTerm qTarget
+      let predFn ← requireSpecLibFn ctx stx "SeparatedSlices"
+      return ((← `(term| $predFn $p $n $q (C99.sizeofTy $ctx.tagsId $qt))), st3)
     else if fnName == "separated" then
       if argStxs.size < 2 then throwErrorAt stx "`separated(...)` expects at least 2 arguments"
       let predFn ← requireSpecLibFn ctx stx "PtrDisjoint"

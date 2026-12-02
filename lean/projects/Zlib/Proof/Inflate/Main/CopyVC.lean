@@ -148,20 +148,28 @@ theorem vc_if_memcpy {ctx : IfCtx} {strict : Bool}
   rw [hnext] at hnx'; injection hnx' with e1 e2; subst e1 e2
   have hApos : 0 < ctx.availOut0 := by have := hc.out_buf.1; omega
   have hIpos : 0 < ctx.availIn0 := by have := hc.in_buf.1; omega
-  have hne_io : ib ≠ ob := by
-    intro he; subst he
-    have hpbI : PtrBlock ctx.nextIn0 = some ib := by
-      rcases hc.in_buf.2.2 with ⟨_, hn⟩ | ⟨ib0, io0, hn0, _, _, hn⟩
-      · rw [← hn, hnext]; rfl
-      · rw [hnext] at hn; injection hn with e1 _; rw [hn0, e1]; rfl
-    rcases ctx.hio_disj with h | h | h
-    · omega
-    · omega
-    · exact h (hpbI.trans (by rw [hno]; rfl))
+  have hsep_io : SeparatedSlices (.ptr ib io) rv.have_ (.ptr ob po) c := by
+    have hrel0 : ∃ io0, ctx.nextIn0 = .ptr ib io0 ∧
+        io0.toInt ≤ io.toInt ∧ io.toInt + rv.have_ ≤ io0.toInt + ctx.availIn0 := by
+      rcases hc.in_buf.2.2 with ⟨hh, hn⟩ | ⟨ib0, io0, hn0, hio0', _, hn⟩
+      · exact ⟨io, by rw [← hn, hnext], Int.le_refl _, by omega⟩
+      · rw [hnext] at hn; injection hn with e1 e2; subst e1
+        obtain ⟨⟨_, _, iblk0, hp0, _, hin_i0, _⟩, _⟩ := ctx.hin_buf.resolve_left (by omega)
+        rw [hn0] at hp0; injection hp0 with e1 e3; subst e1 e3
+        have hsz0 := (inBounds_iff.mp hin_i0).2
+        have hlt0 := iblk0.sizeLt; rw [ptrDiffLimit_val] at hlt0
+        have hle_i := hc.in_buf.1
+        have hti : io.toInt = io0.toInt + ((ctx.availIn0 - rv.have_ : Nat) : Int) := by
+          rw [e2]; exact int64_ofInt_toInt (by omega) (by omega)
+        exact ⟨io0, hn0, by omega, by omega⟩
+    obtain ⟨io0, hn0, hlo_i, hhi_i⟩ := hrel0
+    have hle_o := hc.out_buf.1
+    have h0 := ctx.hio_disj; rw [hn0, hno] at h0
+    exact separatedSlices_subranges' h0 hlo_i hhi_i (by omega) (by omega)
   have hwr : Writable m (.ptr ob po) c :=
     ⟨ob, po, oblk, rfl, hob, hoperm, inBounds_iff.mpr ⟨hpo0, by omega⟩⟩
   obtain ⟨bytes, bblk, hbb, _, hin_b, hrdb, hlen_b, hconcr, hpre⟩ :=
-    memcpy_pre_of_readable_writable (os := os) (n := BitVec.ofNat 64 c) (by rw [← hnext]; exact hrdi) hle_h hwr hne_io
+    memcpy_pre_of_readable_writable_sep (os := os) (n := BitVec.ofNat 64 c) (by rw [← hnext]; exact hrdi) hle_h hwr hsep_io
       (by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)])
   rw [hob] at hbb; cases hbb
   rw [vcStmtGen_expr_mk]

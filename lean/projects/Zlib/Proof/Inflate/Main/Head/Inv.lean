@@ -162,9 +162,9 @@ theorem ifInvStep_holds (ctx : IfCtx) : IfInvStep ctx := by
   have f_back : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "back" =
       readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "back" :=
     fld_eq h h' (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _))))))))))))))))))))))))))))))))) (by rw [hsf']) (fd := ⟨"back", 8316, .int .i32, 4, 4⟩) (by zlib_schema_field_tac) rfl (fun _ => rfl)
-  have f_was : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "was" =
-      readField? ctx.prog.tags m (.ptr ctx.iw.stBid 0) "inflate_state" "was" :=
-    fld_eq h h' (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))))))))))))))))))))))))))))))))) (by rw [hsf']) (fd := ⟨"was", 8320, .int .u32, 4, 4⟩) (by zlib_schema_field_tac) rfl (fun _ => rfl)
+  have r_was : readField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "was" =
+      some (.int .u32 sf'.was) :=
+    IfStateAt.readField_of h' (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.tail _ (List.Mem.head _)))))))))))))))))))))))))))))))))) (fd := ⟨"was", 8320, .int .u32, 4, 4⟩) (by zlib_schema_field_tac) rfl (fun _ => rfl)
   rcases hinv with ⟨_, hdisj, _, _, _, _, hstrm, _, hlast, hwrap, hreqw,
     hhd, _, _, _, _, hhead, hwin, hsc, hnext, hcodes, _⟩
   have hrm : readNatField? ctx.prog.tags m' (.ptr ctx.iw.stBid 0) "inflate_state" "mode" =
@@ -224,12 +224,12 @@ theorem ifInvStep_holds (ctx : IfCtx) : IfInvStep ctx := by
         exact ⟨h1, h2, by rw [f_window]; exact hwf, wblk, hwin_blk ▸ hmb, rest⟩
   · rcases hsc with ⟨ho, bi, le, off, ex, lb, db, nc, nl, nd, hv, sn, bk, ws,
       h1, h2, h2b, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h12b, h13, h13b, h13c, h14⟩
-    refine ⟨ho, bi, sf'.length.toNat, off, ex, lb, db, nc, nl, nd, hv, sn, bk, ws, ?_⟩
+    refine ⟨ho, bi, sf'.length.toNat, off, ex, lb, db, nc, nl, nd, hv, sn, bk, sf'.was.toNat, ?_⟩
     rw [nat_eq_of f_hold, nat_eq_of f_bits, nat_eq_of f_offset, nat_eq_of f_extra,
       nat_eq_of f_lenbits, nat_eq_of f_distbits, nat_eq_of f_ncode, nat_eq_of f_nlen,
-      nat_eq_of f_ndist, nat_eq_of f_have, int_eq_of f_sane, int_eq_of f_back, nat_eq_of f_was]
+      nat_eq_of f_ndist, nat_eq_of f_have, int_eq_of f_sane, int_eq_of f_back]
     exact ⟨h1, h2, h2b, by unfold readNatField?; rw [r_length]; rfl, h4, h5, h6, h7, h8, h9, h10,
-      h11, h12, h12b, h13, h13b, h13c, h14⟩
+      h11, h12, h12b, h13, h13b, h13c, by unfold readNatField?; rw [r_was]; rfl⟩
   · rw [f_next]; exact hnext
   · rcases hcodes with ⟨lc, dc, hlc, hdc, hcds⟩
     refine ⟨lc, dc, by rw [f_lencode]; exact hlc, by rw [f_distcode]; exact hdc, ?_⟩
