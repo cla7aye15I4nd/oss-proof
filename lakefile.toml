@@ -254,6 +254,7 @@ files = ["crypto/aes/aes_misc.c"]
 [upstream.rtmpdump]
 url = "https://git.ffmpeg.org/rtmpdump.git"
 commit = "138fdb258d9fc26f1843fd1b891180416c9dc575"
+patch = "patches/rtmpdump.patch"
 files = ["librtmp/log.c"]
 
 # Reference configurations for the automatic translation survey.

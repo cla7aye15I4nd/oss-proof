@@ -1,0 +1,503 @@
+From 4ac924f19f1cd39cb9da05e59d2e18f0a7374f65 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:55:51 -0800
+Subject: [PATCH 1/5] amf: check realloc failure and integer overflow in
+ AMF_AddProp and AMF3CD_AddProp
+
+In `AMF_AddProp` and `AMF3CD_AddProp`, `realloc()` was assigned directly
+back to `obj->o_props` / `cd->cd_props` without checking for `NULL`,
+leaking the previously allocated array and immediately dereferencing
+`NULL` on allocation failure. In addition, `o_num++`, `o_num + 16`,
+`cd_num++`, `cd_num + 16`, and the subsequent multiplication could
+overflow.
+
+Guard against negative counts, `INT_MAX` increment overflow, `int`
+capacity overflow, and `size_t` multiplication wraparound; store the
+`realloc()` result in a temporary pointer and return early without
+modifying the existing array on OOM.
+---
+ librtmp/amf.c | 29 ++++++++++++++++++++++++++---
+ 1 file changed, 26 insertions(+), 3 deletions(-)
+
+diff --git a/librtmp/amf.c b/librtmp/amf.c
+index 7954144..0d30f7b 100644
+--- a/librtmp/amf.c
++++ b/librtmp/amf.c
+@@ -25,6 +25,7 @@
+ 
+ #include <string.h>
+ #include <assert.h>
++#include <limits.h>
+ #include <stdlib.h>
+ 
+ #include "rtmp_sys.h"
+@@ -1233,9 +1234,20 @@ AMF_Decode(AMFObject *obj, const char *pBuffer, int nSize, int bDecodeName)
+ void
+ AMF_AddProp(AMFObject *obj, const AMFObjectProperty *prop)
+ {
++  if (obj->o_num < 0 || obj->o_num == INT_MAX)
++    return;
+   if (!(obj->o_num & 0x0f))
+-    obj->o_props =
+-      realloc(obj->o_props, (obj->o_num + 16) * sizeof(AMFObjectProperty));
++    {
++      AMFObjectProperty *props;
++      if (obj->o_num > INT_MAX - 16 ||
++          (size_t)(obj->o_num + 16) > (size_t)-1 / sizeof(AMFObjectProperty))
++        return;
++      props =
++        realloc(obj->o_props, (size_t)(obj->o_num + 16) * sizeof(AMFObjectProperty));
++      if (!props)
++        return;
++      obj->o_props = props;
++    }
+   memcpy(&obj->o_props[obj->o_num++], prop, sizeof(AMFObjectProperty));
+ }
+ 
+@@ -1297,8 +1309,19 @@ AMF_Reset(AMFObject *obj)
+ void
+ AMF3CD_AddProp(AMF3ClassDef *cd, AVal *prop)
+ {
++  if (cd->cd_num < 0 || cd->cd_num == INT_MAX)
++    return;
+   if (!(cd->cd_num & 0x0f))
+-    cd->cd_props = realloc(cd->cd_props, (cd->cd_num + 16) * sizeof(AVal));
++    {
++      AVal *props;
++      if (cd->cd_num > INT_MAX - 16 ||
++          (size_t)(cd->cd_num + 16) > (size_t)-1 / sizeof(AVal))
++        return;
++      props = realloc(cd->cd_props, (size_t)(cd->cd_num + 16) * sizeof(AVal));
++      if (!props)
++        return;
++      cd->cd_props = props;
++    }
+   cd->cd_props[cd->cd_num++] = *prop;
+ }
+ 
+-- 
+2.53.0
+
+
+From 5e53f3a4ec5eb7b859787101e480e6c2280d48f1 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:55:51 -0800
+Subject: [PATCH 2/5] amf: reject negative indices in AMF3CD_GetProp
+
+Unlike `AMF_GetProp`, `AMF3CD_GetProp` checked only `nIndex >= cd->cd_num`,
+returning an out-of-bounds pointer `cd->cd_props + nIndex` when `nIndex < 0`.
+Reject negative indices by returning `(AVal *)&AV_empty`.
+---
+ librtmp/amf.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/librtmp/amf.c b/librtmp/amf.c
+index 0d30f7b..44258b0 100644
+--- a/librtmp/amf.c
++++ b/librtmp/amf.c
+@@ -1328,7 +1328,7 @@ AMF3CD_AddProp(AMF3ClassDef *cd, AVal *prop)
+ AVal *
+ AMF3CD_GetProp(AMF3ClassDef *cd, int nIndex)
+ {
+-  if (nIndex >= cd->cd_num)
++  if (nIndex < 0 || nIndex >= cd->cd_num)
+     return (AVal *)&AV_empty;
+   return &cd->cd_props[nIndex];
+ }
+-- 
+2.53.0
+
+
+From 43e002b0708cf14deac7bbdf6810b3e1f79b3c98 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:55:51 -0800
+Subject: [PATCH 3/5] amf: avoid out-of-bounds pointer formation in AMF
+ encoders
+
+Checks of the form `output + k > outend` and `pBuffer + k >= pBufEnd`
+compute a pointer past the end of the destination buffer before
+comparing it against `outend` / `pBufEnd`, which is undefined behavior
+under ISO C99 6.5.6p8. In addition, negative `av_len` values bypassed
+the bounds checks and wrapped in `memcpy()`.
+
+Rewrite all AMF encoder bounds checks in `librtmp/amf.c` to compare
+`outend - output` / `pBufEnd - pBuffer` after validating non-NULL and
+pointer ordering, and reject negative string/name lengths.
+---
+ librtmp/amf.c | 39 ++++++++++++++++++++++-----------------
+ 1 file changed, 22 insertions(+), 17 deletions(-)
+
+diff --git a/librtmp/amf.c b/librtmp/amf.c
+index 44258b0..9332bdb 100644
+--- a/librtmp/amf.c
++++ b/librtmp/amf.c
+@@ -138,7 +138,7 @@ AMF_DecodeBoolean(const char *data)
+ char *
+ AMF_EncodeInt16(char *output, char *outend, short nVal)
+ {
+-  if (output+2 > outend)
++  if (!output || !outend || output > outend || outend - output < 2)
+     return NULL;
+ 
+   output[1] = nVal & 0xff;
+@@ -149,7 +149,7 @@ AMF_EncodeInt16(char *output, char *outend, short nVal)
+ char *
+ AMF_EncodeInt24(char *output, char *outend, int nVal)
+ {
+-  if (output+3 > outend)
++  if (!output || !outend || output > outend || outend - output < 3)
+     return NULL;
+ 
+   output[2] = nVal & 0xff;
+@@ -161,7 +161,7 @@ AMF_EncodeInt24(char *output, char *outend, int nVal)
+ char *
+ AMF_EncodeInt32(char *output, char *outend, int nVal)
+ {
+-  if (output+4 > outend)
++  if (!output || !outend || output > outend || outend - output < 4)
+     return NULL;
+ 
+   output[3] = nVal & 0xff;
+@@ -174,8 +174,8 @@ AMF_EncodeInt32(char *output, char *outend, int nVal)
+ char *
+ AMF_EncodeString(char *output, char *outend, const AVal *bv)
+ {
+-  if ((bv->av_len < 65536 && output + 1 + 2 + bv->av_len > outend) ||
+-	output + 1 + 4 + bv->av_len > outend)
++  if (bv->av_len < 0 || !output || !outend || output > outend ||
++      (size_t)(outend - output) < (size_t)bv->av_len + (bv->av_len < 65536 ? 3 : 5))
+     return NULL;
+ 
+   if (bv->av_len < 65536)
+@@ -199,7 +199,7 @@ AMF_EncodeString(char *output, char *outend, const AVal *bv)
+ char *
+ AMF_EncodeNumber(char *output, char *outend, double dVal)
+ {
+-  if (output+1+8 > outend)
++  if (!output || !outend || output > outend || outend - output < 1 + 8)
+     return NULL;
+ 
+   *output++ = AMF_NUMBER;	/* type: Number */
+@@ -260,7 +260,7 @@ AMF_EncodeNumber(char *output, char *outend, double dVal)
+ char *
+ AMF_EncodeBoolean(char *output, char *outend, int bVal)
+ {
+-  if (output+2 > outend)
++  if (!output || !outend || output > outend || outend - output < 2)
+     return NULL;
+ 
+   *output++ = AMF_BOOLEAN;
+@@ -273,7 +273,8 @@ AMF_EncodeBoolean(char *output, char *outend, int bVal)
+ char *
+ AMF_EncodeNamedString(char *output, char *outend, const AVal *strName, const AVal *strValue)
+ {
+-  if (output+2+strName->av_len > outend)
++  if (strName->av_len < 0 || !output || !outend || output > outend ||
++      (size_t)(outend - output) < (size_t)strName->av_len + 2)
+     return NULL;
+   output = AMF_EncodeInt16(output, outend, strName->av_len);
+ 
+@@ -286,7 +287,8 @@ AMF_EncodeNamedString(char *output, char *outend, const AVal *strName, const AVa
+ char *
+ AMF_EncodeNamedNumber(char *output, char *outend, const AVal *strName, double dVal)
+ {
+-  if (output+2+strName->av_len > outend)
++  if (strName->av_len < 0 || !output || !outend || output > outend ||
++      (size_t)(outend - output) < (size_t)strName->av_len + 2)
+     return NULL;
+   output = AMF_EncodeInt16(output, outend, strName->av_len);
+ 
+@@ -299,7 +301,8 @@ AMF_EncodeNamedNumber(char *output, char *outend, const AVal *strName, double dV
+ char *
+ AMF_EncodeNamedBoolean(char *output, char *outend, const AVal *strName, int bVal)
+ {
+-  if (output+2+strName->av_len > outend)
++  if (strName->av_len < 0 || !output || !outend || output > outend ||
++      (size_t)(outend - output) < (size_t)strName->av_len + 2)
+     return NULL;
+   output = AMF_EncodeInt16(output, outend, strName->av_len);
+ 
+@@ -369,7 +372,9 @@ AMFProp_Encode(AMFObjectProperty *prop, char *pBuffer, char *pBufEnd)
+   if (prop->p_type == AMF_INVALID)
+     return NULL;
+ 
+-  if (prop->p_type != AMF_NULL && pBuffer + prop->p_name.av_len + 2 + 1 >= pBufEnd)
++  if (prop->p_type != AMF_NULL &&
++      (prop->p_name.av_len < 0 || !pBuffer || !pBufEnd || pBuffer > pBufEnd ||
++       (size_t)(pBufEnd - pBuffer) <= (size_t)prop->p_name.av_len + 2 + 1))
+     return NULL;
+ 
+   if (prop->p_type != AMF_NULL && prop->p_name.av_len)
+@@ -395,7 +400,7 @@ AMFProp_Encode(AMFObjectProperty *prop, char *pBuffer, char *pBufEnd)
+       break;
+ 
+     case AMF_NULL:
+-      if (pBuffer+1 >= pBufEnd)
++      if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 1)
+         return NULL;
+       *pBuffer++ = AMF_NULL;
+       break;
+@@ -893,7 +898,7 @@ AMF_Encode(AMFObject *obj, char *pBuffer, char *pBufEnd)
+ {
+   int i;
+ 
+-  if (pBuffer+4 >= pBufEnd)
++  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 4)
+     return NULL;
+ 
+   *pBuffer++ = AMF_OBJECT;
+@@ -913,7 +918,7 @@ AMF_Encode(AMFObject *obj, char *pBuffer, char *pBufEnd)
+ 	}
+     }
+ 
+-  if (pBuffer + 3 >= pBufEnd)
++  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 3)
+     return NULL;			/* no room for the end marker */
+ 
+   pBuffer = AMF_EncodeInt24(pBuffer, pBufEnd, AMF_OBJECT_END);
+@@ -926,7 +931,7 @@ AMF_EncodeEcmaArray(AMFObject *obj, char *pBuffer, char *pBufEnd)
+ {
+   int i;
+ 
+-  if (pBuffer+4 >= pBufEnd)
++  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 4)
+     return NULL;
+ 
+   *pBuffer++ = AMF_ECMA_ARRAY;
+@@ -948,7 +953,7 @@ AMF_EncodeEcmaArray(AMFObject *obj, char *pBuffer, char *pBufEnd)
+ 	}
+     }
+ 
+-  if (pBuffer + 3 >= pBufEnd)
++  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 3)
+     return NULL;			/* no room for the end marker */
+ 
+   pBuffer = AMF_EncodeInt24(pBuffer, pBufEnd, AMF_OBJECT_END);
+@@ -961,7 +966,7 @@ AMF_EncodeArray(AMFObject *obj, char *pBuffer, char *pBufEnd)
+ {
+   int i;
+ 
+-  if (pBuffer+4 >= pBufEnd)
++  if (!pBuffer || !pBufEnd || pBuffer > pBufEnd || pBufEnd - pBuffer <= 4)
+     return NULL;
+ 
+   *pBuffer++ = AMF_STRICT_ARRAY;
+-- 
+2.53.0
+
+
+From 3c8e4224d7112a137b484b8a63f62cd1c69c9363 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:55:51 -0800
+Subject: [PATCH 4/5] rtmp: check malloc/realloc failure and integer overflow
+ in AV_queue and RTMP_Read
+
+In `AV_queue`, unchecked `realloc()` and `malloc()` could leak `*vals`
+and dereference `NULL`, and `(*num)++`, `*num + 16`, or `av->av_len + 1`
+could overflow signed `int`. In `RTMP_Read`, unchecked `malloc(HEADERBUF)`
+formed `NULL + HEADERBUF` and dereferenced `NULL`, and unchecked
+`realloc()` on header overflow leaked `mybuf` and dereferenced `NULL`.
+
+Check all allocations via temporary pointers, guard signed/size_t
+overflows, and clean up properly on allocation failure.
+---
+ librtmp/rtmp.c | 40 +++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 35 insertions(+), 5 deletions(-)
+
+diff --git a/librtmp/rtmp.c b/librtmp/rtmp.c
+index cf1de70..92c45a1 100644
+--- a/librtmp/rtmp.c
++++ b/librtmp/rtmp.c
+@@ -2415,10 +2415,24 @@ static void
+ AV_queue(RTMP_METHOD **vals, int *num, AVal *av, int txn)
+ {
+   char *tmp;
++  if (*num < 0 || *num == INT_MAX || av->av_len < 0 || av->av_len == INT_MAX)
++    return;
+   if (!(*num & 0x0f))
+-    *vals = realloc(*vals, (*num + 16) * sizeof(RTMP_METHOD));
+-  tmp = malloc(av->av_len + 1);
+-  memcpy(tmp, av->av_val, av->av_len);
++    {
++      RTMP_METHOD *new_vals;
++      if (*num > INT_MAX - 16 ||
++          (size_t)(*num + 16) > (size_t)-1 / sizeof(RTMP_METHOD))
++        return;
++      new_vals = realloc(*vals, (size_t)(*num + 16) * sizeof(RTMP_METHOD));
++      if (!new_vals)
++        return;
++      *vals = new_vals;
++    }
++  tmp = malloc((size_t)av->av_len + 1);
++  if (!tmp)
++    return;
++  if (av->av_len > 0)
++    memcpy(tmp, av->av_val, av->av_len);
+   tmp[av->av_len] = '\0';
+   (*vals)[*num].num = txn;
+   (*vals)[*num].name.av_len = av->av_len;
+@@ -5002,8 +5016,14 @@ fail:
+     {
+       if (!(r->m_read.flags & RTMP_READ_RESUME))
+ 	{
+-	  char *mybuf = malloc(HEADERBUF), *end = mybuf + HEADERBUF;
++	  char *mybuf = malloc(HEADERBUF), *end;
+ 	  int cnt = 0;
++	  if (!mybuf)
++	    {
++	      r->m_read.status = RTMP_READ_ERROR;
++	      goto fail;
++	    }
++	  end = mybuf + HEADERBUF;
+ 	  r->m_read.buf = mybuf;
+ 	  r->m_read.buflen = HEADERBUF;
+ 
+@@ -5025,7 +5045,17 @@ fail:
+ 		}
+ 	      /* buffer overflow, fix buffer and give up */
+ 	      if (r->m_read.buf < mybuf || r->m_read.buf > end) {
+-	      	mybuf = realloc(mybuf, cnt + nRead);
++		char *newbuf = realloc(mybuf, (size_t)cnt + (size_t)nRead);
++		if (!newbuf)
++		  {
++		    free(mybuf);
++		    free(r->m_read.buf);
++		    r->m_read.buf = NULL;
++		    r->m_read.buflen = 0;
++		    r->m_read.status = RTMP_READ_ERROR;
++		    goto fail;
++		  }
++		mybuf = newbuf;
+ 		memcpy(mybuf+cnt, r->m_read.buf, nRead);
+ 		free(r->m_read.buf);
+ 		r->m_read.buf = mybuf+cnt+nRead;
+-- 
+2.53.0
+
+
+From 515bc41a447528cda679b320c5f2aed2a72132b6 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:55:51 -0800
+Subject: [PATCH 5/5] rtmp: prevent channel packet leaks on realloc failure and
+ check malloc
+
+In `RTMP_ReadPacket` and `RTMP_SendPacket`, freeing `m_vecChannelsIn` /
+`m_vecChannelsOut` and zeroing `m_channelsAllocated{In,Out}` on a failed
+`realloc()` leaked every existing `RTMPPacket *` (and its body) stored
+in the channel table, because `RTMP_Close()` could no longer iterate
+and free them. Additionally, `malloc(sizeof(RTMPPacket))` for new
+channel slots was dereferenced without a NULL check, and negative
+`m_nChannel` or `m_nChannel + 10` overflow was unguarded.
+
+Keep the existing channel table and count intact on `realloc()` failure
+so `RTMP_Close()` frees all entries cleanly, validate channel index
+bounds/overflow, and check `malloc()` before `memcpy()`.
+---
+ librtmp/rtmp.c | 61 ++++++++++++++++++++++++++++++++------------------
+ 1 file changed, 39 insertions(+), 22 deletions(-)
+
+diff --git a/librtmp/rtmp.c b/librtmp/rtmp.c
+index 92c45a1..3bbf3f0 100644
+--- a/librtmp/rtmp.c
++++ b/librtmp/rtmp.c
+@@ -3609,23 +3609,28 @@ RTMP_ReadPacket(RTMP *r, RTMPPacket *packet)
+ 
+   nSize = packetSize[packet->m_headerType];
+ 
++  if (packet->m_nChannel < 0)
++    return FALSE;
++
+   if (packet->m_nChannel >= r->m_channelsAllocatedIn)
+     {
+-      int n = packet->m_nChannel + 10;
+-      int *timestamp = realloc(r->m_channelTimestamp, sizeof(int) * n);
+-      RTMPPacket **packets = realloc(r->m_vecChannelsIn, sizeof(RTMPPacket*) * n);
++      int n;
++      int *timestamp;
++      RTMPPacket **packets;
++      if (packet->m_nChannel > INT_MAX - 10 ||
++          (size_t)(packet->m_nChannel + 10) > (size_t)-1 / sizeof(RTMPPacket*))
++        return FALSE;
++      n = packet->m_nChannel + 10;
++      timestamp = realloc(r->m_channelTimestamp, sizeof(int) * (size_t)n);
+       if (!timestamp)
+-        free(r->m_channelTimestamp);
+-      if (!packets)
+-        free(r->m_vecChannelsIn);
++        return FALSE;
+       r->m_channelTimestamp = timestamp;
+-      r->m_vecChannelsIn = packets;
+-      if (!timestamp || !packets) {
+-        r->m_channelsAllocatedIn = 0;
++      packets = realloc(r->m_vecChannelsIn, sizeof(RTMPPacket*) * (size_t)n);
++      if (!packets)
+         return FALSE;
+-      }
+-      memset(r->m_channelTimestamp + r->m_channelsAllocatedIn, 0, sizeof(int) * (n - r->m_channelsAllocatedIn));
+-      memset(r->m_vecChannelsIn + r->m_channelsAllocatedIn, 0, sizeof(RTMPPacket*) * (n - r->m_channelsAllocatedIn));
++      r->m_vecChannelsIn = packets;
++      memset(r->m_channelTimestamp + r->m_channelsAllocatedIn, 0, sizeof(int) * (size_t)(n - r->m_channelsAllocatedIn));
++      memset(r->m_vecChannelsIn + r->m_channelsAllocatedIn, 0, sizeof(RTMPPacket*) * (size_t)(n - r->m_channelsAllocatedIn));
+       r->m_channelsAllocatedIn = n;
+     }
+ 
+@@ -3726,7 +3731,11 @@ RTMP_ReadPacket(RTMP *r, RTMPPacket *packet)
+ 
+   /* keep the packet as ref for other packets on this channel */
+   if (!r->m_vecChannelsIn[packet->m_nChannel])
+-    r->m_vecChannelsIn[packet->m_nChannel] = malloc(sizeof(RTMPPacket));
++    {
++      r->m_vecChannelsIn[packet->m_nChannel] = malloc(sizeof(RTMPPacket));
++      if (!r->m_vecChannelsIn[packet->m_nChannel])
++        return FALSE;
++    }
+   memcpy(r->m_vecChannelsIn[packet->m_nChannel], packet, sizeof(RTMPPacket));
+   if (extendedTimestamp)
+     {
+@@ -3921,18 +3930,22 @@ RTMP_SendPacket(RTMP *r, RTMPPacket *packet, int queue)
+   int nChunkSize;
+   int tlen;
+ 
++  if (packet->m_nChannel < 0)
++    return FALSE;
++
+   if (packet->m_nChannel >= r->m_channelsAllocatedOut)
+     {
+-      int n = packet->m_nChannel + 10;
+-      RTMPPacket **packets = realloc(r->m_vecChannelsOut, sizeof(RTMPPacket*) * n);
+-      if (!packets) {
+-        free(r->m_vecChannelsOut);
+-        r->m_vecChannelsOut = NULL;
+-        r->m_channelsAllocatedOut = 0;
++      int n;
++      RTMPPacket **packets;
++      if (packet->m_nChannel > INT_MAX - 10 ||
++          (size_t)(packet->m_nChannel + 10) > (size_t)-1 / sizeof(RTMPPacket*))
++        return FALSE;
++      n = packet->m_nChannel + 10;
++      packets = realloc(r->m_vecChannelsOut, sizeof(RTMPPacket*) * (size_t)n);
++      if (!packets)
+         return FALSE;
+-      }
+       r->m_vecChannelsOut = packets;
+-      memset(r->m_vecChannelsOut + r->m_channelsAllocatedOut, 0, sizeof(RTMPPacket*) * (n - r->m_channelsAllocatedOut));
++      memset(r->m_vecChannelsOut + r->m_channelsAllocatedOut, 0, sizeof(RTMPPacket*) * (size_t)(n - r->m_channelsAllocatedOut));
+       r->m_channelsAllocatedOut = n;
+     }
+ 
+@@ -4128,7 +4141,11 @@ RTMP_SendPacket(RTMP *r, RTMPPacket *packet, int queue)
+     }
+ 
+   if (!r->m_vecChannelsOut[packet->m_nChannel])
+-    r->m_vecChannelsOut[packet->m_nChannel] = malloc(sizeof(RTMPPacket));
++    {
++      r->m_vecChannelsOut[packet->m_nChannel] = malloc(sizeof(RTMPPacket));
++      if (!r->m_vecChannelsOut[packet->m_nChannel])
++        return FALSE;
++    }
+   memcpy(r->m_vecChannelsOut[packet->m_nChannel], packet, sizeof(RTMPPacket));
+   return TRUE;
+ }
+-- 
+2.53.0
+
