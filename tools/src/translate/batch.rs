@@ -789,6 +789,10 @@ fn stage_generate(
             meta.insert("dialect".into(), JsonValue::str(&ctx.dialect));
             let mut extras = BTreeMap::new();
             extras.insert("index.json".into(), work.join("index.json"));
+            let gen_log = work.join("generate.log");
+            if gen_log.is_file() {
+                extras.insert("generate.log".into(), gen_log);
+            }
             cache_store_unit(&ctx.cache_dir, &key_val, &model, meta, Some(&extras))?;
             ctx.record_store();
             res.insert("cached".into(), JsonValue::Bool(false));
@@ -806,6 +810,12 @@ fn stage_generate(
 // ---------------------------------------------------------------------------
 // Stage 2: emit
 // ---------------------------------------------------------------------------
+
+/// Adapt frontend syntax to the unified proof DSL (which natively supports
+/// `__c_fallthrough` and `externHidden`).
+pub fn proof_model(model: &str) -> String {
+    model.replace("#[unproved]\n", "")
+}
 
 pub fn restore_system_headers(source: &Path) -> Result<(), String> {
     const BEGIN: &str = "/* c2lean:system-begin */";
@@ -1157,7 +1167,7 @@ fn stage_emit(
     model = rewrite_namespace(&model, "Translation.Unit", &ns);
     model = inject_hidden_macro(&model);
     if args.engine == "proof" {
-        model = model.replace("#[unproved]\n", "");
+        model = proof_model(&model);
     }
     fs::write(&model_dest, &model)
         .map_err(|e| format!("failed to write {}: {e}", model_dest.display()))?;
@@ -1262,6 +1272,37 @@ fn stage_emit(
 // Stage 3: compare
 // ---------------------------------------------------------------------------
 
+/// Return unique warning groups already emitted on the original upstream C source.
+pub fn original_warnings(generate_log: &Path) -> Vec<String> {
+    let Ok(bytes) = fs::read(generate_log) else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let mut seen: Vec<String> = Vec::new();
+    for line in text.lines() {
+        if !line.contains(": warning:") {
+            continue;
+        }
+        let trimmed = line.trim_end();
+        let Some(without_rbracket) = trimmed.strip_suffix(']') else {
+            continue;
+        };
+        let Some(pos) = without_rbracket.rfind("[-W") else {
+            continue;
+        };
+        let group = &without_rbracket[pos + 3..];
+        if !group.is_empty()
+            && group
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            && !seen.iter().any(|s| s == group)
+        {
+            seen.push(group.to_string());
+        }
+    }
+    seen
+}
+
 fn stage_compare(
     args: &BatchArgs,
     row: &JsonValue,
@@ -1294,6 +1335,9 @@ fn stage_compare(
     let mut cmd = vec![cc];
     cmd.extend(flags);
     cmd.push("-Werror".into());
+    for w in original_warnings(&args.out.join("units").join(key).join("generate.log")) {
+        cmd.push(format!("-Wno-error={w}"));
+    }
     cmd.push("-c".into());
     cmd.push(dest.to_string_lossy().into_owned());
     cmd.push("-o".into());

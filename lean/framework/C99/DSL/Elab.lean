@@ -413,6 +413,10 @@ private partial def elabExprExpanded (env : Environment) (stx : Syntax) : Comman
     return .vaArg args[2]!.getId.toString (← elabTyExpanded env args[4]!)
   else if k == ``cSizeofTy then
     return .sizeOfTy (← elabTyExpanded env args[2]!)
+  else if k == ``cAlignofTy1 || k == ``cAlignofTy2 || k == ``cAlignofTy3 || k == ``cAlignofTy4 then
+    let tags : TypeEnv := (getScopeData env).tags.map fun (s, d) => (s, d)
+    let ty ← elabTyExpanded env args[2]!
+    return .lit (alignofTy tags ty) .u64 .UL .dec none
   else if k == ``cSizeofEx then
     return .sizeOfExpr (← elabExprExpanded env args[1]!)
   else if k == ``cParenExpr then
@@ -737,7 +741,7 @@ private def resolveLinkage (env : Environment) (pre? mid? : Syntax) : Linkage :=
       let pk := p.getKind
       if pk == ``cLinkStatic then .static_
       else if pk == ``cLinkStaticInline then .staticInline
-      else if pk == ``cLinkExtern then .extern_
+      else if pk == ``cLinkExtern || pk == ``cLinkExternInline then .extern_
       else if pk == ``cLinkPreAlias then
         (lookupLinkAlias? env p[0].getId.toString).getD .export_
       else .export_

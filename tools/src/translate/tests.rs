@@ -18,8 +18,8 @@ use crate::proof_driver::json::{self, escape_string, to_pretty_string, JsonValue
 use super::ar::{build_disambiguated_inventory, parse_ar_archive, AR_MAGIC};
 use super::aux::{check_link_dependencies, preview_update};
 use super::batch::{
-    build_inventory, invoke_real, merge_shards, namespace, restore_system_headers,
-    run_batch_with_hooks, BatchArgs, LeanBuilderFn, PipelineHooks,
+    build_inventory, invoke_real, merge_shards, namespace, original_warnings, proof_model,
+    restore_system_headers, run_batch_with_hooks, BatchArgs, LeanBuilderFn, PipelineHooks,
 };
 use super::build::which;
 use super::elf::difference;
@@ -2024,4 +2024,157 @@ fn test_check_link_dependencies() {
         assert!(!ok);
         assert!(md.contains("unregistered"));
     }
+}
+
+#[test]
+fn test_proof_model_preserves_fallthrough_and_extern_hidden() {
+    let src = "\
+c_link_alias C2L_EXTERN_HIDDEN := externHidden
+c_global C2L_EXTERN_HIDDEN int g_sym;
+#[unproved]
+c_fn int f(int x) {
+  switch (x) {
+  case 0:
+    __c_fallthrough;
+  default:
+    return 1;
+  }
+}
+";
+    let out = proof_model(src);
+    assert!(!out.contains("#[unproved]"));
+    assert!(out.contains("__c_fallthrough;"));
+    assert!(out.contains("c_link_alias C2L_EXTERN_HIDDEN := externHidden"));
+    assert!(out.contains("c_global C2L_EXTERN_HIDDEN int g_sym;"));
+}
+
+#[test]
+fn test_original_warnings_extracts_unique_nonfatal_groups() {
+    let td = TempDirGuard::new("orig-warns").unwrap();
+    let log = td.path().join("generate.log");
+    fs::write(
+        &log,
+        "foo.c:10:5: warning: unannotated fall-through [-Wimplicit-fallthrough]\n\
+         foo.c:20:5: warning: unannotated fall-through [-Wimplicit-fallthrough]\n\
+         bar.c:30:9: warning: comparison always false [-Wtautological-constant-out-of-range-compare]\n\
+         baz.c:40:1: error: hard error [-Werror,-Wunused-value]\n\
+         note: attributes not carried over: ErrorAttr\n",
+    )
+    .unwrap();
+    assert_eq!(
+        original_warnings(&log),
+        vec![
+            "implicit-fallthrough".to_string(),
+            "tautological-constant-out-of-range-compare".to_string(),
+        ]
+    );
+    assert!(original_warnings(&td.path().join("missing.log")).is_empty());
+}
+
+#[test]
+fn test_compare_forwards_preexisting_warnings_across_cache_hit() {
+    let Some(cc) = find_cc() else { return };
+    let repo = detect_repo_root(None).unwrap();
+    let td = TempDirGuard::new("warn-cache").unwrap();
+    let root = td.path();
+    let cache_dir = root.join("tu_cache");
+    let frontend = make_fake_frontend(&root.join("frontend"));
+    let dsl_h = "a".repeat(64);
+
+    let make_warn_checkout = |base: &Path| -> PathBuf {
+        let src = base.join("src");
+        let bld = base.join("bld");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&bld).unwrap();
+        let c_file = src.join("warn.c");
+        fs::write(&c_file, "int warn_fn(int x) { int unused = 1; return x; }\n").unwrap();
+        let o_file = bld.join("warn.o");
+        let cmd = compile_c(&cc, &c_file, &o_file, &bld, Some(&["-O2", "-Wunused-variable"]));
+        let arch = bld.join("libwarn.a");
+        fs::write(&arch, build_ar_bytes(&[("warn.o", &fs::read(&o_file).unwrap())], false, true))
+            .unwrap();
+        let db = bld.join("compile_commands.json");
+        let db_val = JsonValue::Array(vec![JsonValue::obj([
+            ("directory", JsonValue::str(bld.to_string_lossy().into_owned())),
+            ("file", JsonValue::str(c_file.to_string_lossy().into_owned())),
+            ("arguments", JsonValue::arr(cmd.into_iter().map(JsonValue::str))),
+        ])]);
+        fs::write(&db, to_pretty_string(&db_val)).unwrap();
+        let build_json = bld.join("build.json");
+        let bj_val = JsonValue::obj([
+            ("project", JsonValue::str("warnproj")),
+            ("source", JsonValue::str(src.to_string_lossy().into_owned())),
+            ("database", JsonValue::str(db.to_string_lossy().into_owned())),
+            ("archives", JsonValue::arr([JsonValue::str(arch.to_string_lossy().into_owned())])),
+        ]);
+        fs::write(&build_json, to_pretty_string(&bj_val)).unwrap();
+        build_json
+    };
+
+    let make_warn_hooks = |pipe: &Arc<MockPipelineState>| -> PipelineHooks {
+        let base_hooks = pipe.make_hooks("rev_warn");
+        let inner_invoke = base_hooks.invoke;
+        PipelineHooks {
+            verify_frontend: base_hooks.verify_frontend,
+            invoke: Box::new(move |cmd, cwd, log, timeout| {
+                let res = (inner_invoke)(cmd, cwd, log, timeout);
+                if res.is_none()
+                    && cmd.len() >= 2
+                    && Path::new(&cmd[0]).file_name().and_then(|s| s.to_str()) == Some("oss-proof")
+                    && cmd[1] == "c2lean"
+                {
+                    let _ = fs::write(
+                        log,
+                        "warn.c:1:26: warning: unused variable 'unused' [-Wunused-variable]\n",
+                    );
+                }
+                res
+            }),
+            make_lean_builder: base_hooks.make_lean_builder,
+            has_lake: base_hooks.has_lake,
+        }
+    };
+
+    // Cold run: generate writes warning to generate.log, caches it, compare passes -Wno-error=unused-variable
+    let build_a = make_warn_checkout(&root.join("run_a"));
+    let out_a = root.join("out_a");
+    let pipe_a = MockPipelineState::new(&[], &[], &[], false);
+    run_batch_with_hooks(
+        &sv(&[
+            "run", "--build", &build_a.to_string_lossy(),
+            "--frontend", &frontend.to_string_lossy(),
+            "--out", &out_a.to_string_lossy(), "--jobs", "1",
+            "--cache-dir", &cache_dir.to_string_lossy(),
+            "--dsl-hash", &dsl_h, "--dialect", "gnu17",
+        ]),
+        &repo,
+        &make_warn_hooks(&pipe_a),
+    )
+    .unwrap();
+    assert_eq!(
+        read_json(&out_a.join("frontend/summary.json")).unwrap().get_usize("matched"),
+        Some(1)
+    );
+
+    // Warm run: cache hit restores generate.log so compare still passes -Wno-error=unused-variable
+    let build_b = make_warn_checkout(&root.join("run_b"));
+    let out_b = root.join("out_b");
+    let pipe_b = MockPipelineState::new(&[], &[], &[], false);
+    run_batch_with_hooks(
+        &sv(&[
+            "run", "--build", &build_b.to_string_lossy(),
+            "--frontend", &frontend.to_string_lossy(),
+            "--out", &out_b.to_string_lossy(), "--jobs", "1",
+            "--cache-dir", &cache_dir.to_string_lossy(),
+            "--dsl-hash", &dsl_h, "--dialect", "gnu17",
+        ]),
+        &repo,
+        &make_warn_hooks(&pipe_b),
+    )
+    .unwrap();
+    assert!(pipe_b.gen_calls.lock().unwrap().is_empty());
+    assert_eq!(
+        read_json(&out_b.join("frontend/summary.json")).unwrap().get_usize("matched"),
+        Some(1)
+    );
 }

@@ -19,7 +19,11 @@ def project : C99.Tool.Project where
     codeFiles := [
       "lean/projects/Rtmpdump.lean",
       "lean/projects/Rtmpdump/Code/librtmp/log.h.lean",
-      "lean/projects/Rtmpdump/Code/librtmp/log.c.lean"]
+      "lean/projects/Rtmpdump/Code/librtmp/log.c.lean",
+      "lean/projects/Rtmpdump/Code/librtmp/amf.c.lean",
+      "lean/projects/Rtmpdump/Code/librtmp/hashswf.c.lean",
+      "lean/projects/Rtmpdump/Code/librtmp/parseurl.c.lean",
+      "lean/projects/Rtmpdump/Code/librtmp/rtmp.c.lean"]
     forbiddenTokens := ["RTMP_LogSetOutput", "RTMP_LogSetLevel", "RTMP_LogSetCallback",
       "RTMP_LogGetLevel", "RTMP_debuglevel", "logTU"] }
 

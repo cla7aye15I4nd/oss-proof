@@ -9,11 +9,11 @@ def strict : PointerConfig :=
 
 /-- Every contract written on the currently translated units. -/
 def Goal.safety : Prop :=
-  StatelessSafety Zstd.allFiles Zstd.allContracts strict Libc.ExtStep
+  StatelessSafety Zstd.contractedFiles Zstd.allContracts strict Libc.ExtStep
 
 /-- The version number, version string, determinism setting and error classification. -/
 def Goal.commonQueries : Prop :=
-  StatelessSafety Zstd.allFiles
+  StatelessSafety Zstd.contractedFiles
     [Common.ZSTD_versionNumber_contract, Common.ZSTD_versionString_contract,
      Common.ZSTD_isDeterministicBuild_contract, Common.ZSTD_isError_contract] strict Libc.ExtStep
 
