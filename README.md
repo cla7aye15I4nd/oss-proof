@@ -4,7 +4,7 @@ Machine-checked proofs that open-source C libraries are memory safe, about the c
 
 A library's C files are rewritten in a C-like language embedded in Lean 4. From that one source we get two things: C code that compiles to object files **byte-for-byte identical** to the library's own, and a model of the program, about which safety is proved: every public function, called as its contract allows, has no undefined behaviour, terminates, changes only the memory its contract names, and leaks nothing.
 
-**[zlib](lean/projects/Zlib.lean)** is fully proved (alongside the minimal [Example](lean/projects/Example.lean) template). Other libraries under `lean/projects/` are translated and not yet proved as a whole; see [docs/ROADMAP.md](docs/ROADMAP.md#3-the-libraries).
+**[zlib](lean/projects/Zlib.lean)** and **[libpsl](lean/projects/Libpsl.lean)** are fully proved (alongside the minimal [Example](lean/projects/Example.lean) template). Other libraries under `lean/projects/` are translated and not yet proved as a whole; see [docs/ROADMAP.md](docs/ROADMAP.md#3-the-libraries).
 
 Proofs have no `sorry` and no extra axioms. They are checked by the Lean kernel and, independently, by [con-leche](https://github.com/leanprover/con-leche).
 
