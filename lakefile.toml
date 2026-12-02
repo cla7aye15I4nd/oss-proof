@@ -231,6 +231,7 @@ files = ["lib/unistr/u32-check.c"]
 [upstream.libssh2]
 url = "https://github.com/libssh2/libssh2.git"
 commit = "44cd1c28741e5dcf1783daa9b97008647a514d24"
+patch = "patches/libssh2.patch"
 files = ["src/version.c"]
 
 [upstream.nghttp2]
