@@ -338,7 +338,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         have hwriteMem : writeInitVal baseProg versionEnv mm0 str 3 0 memTy
             memDefaultInit 1 = some (memDefaultMem eb (gb 0) (gb 1) (str 0) he hg0 hg1, 1) := by
           change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
-          rw [writeInitVal.eq_5 _ _ _ _ _ _ memTy _ _ "nghttp3_mem" rfl,
+          rw [writeInitVal.eq_6 _ _ _ _ _ _ memTy _ _ "nghttp3_mem" rfl,
             show baseProg.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl]
           simp only [writeInitFields, nextInitMember, alignofTy, alignofAux, sizeofTy, sizeofAux,
             alignUp, bind, Option.bind]

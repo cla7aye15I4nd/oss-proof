@@ -4163,6 +4163,9 @@ private def maybeAbstractInt (limit : Nat) (assignMode : Bool) : Lean.Elab.Tacti
     if !assignMode then
       let fsExpr := (← Lean.instantiateMVars es.getAppArgs[1]!).consumeMData
       if fsExpr.isAppOf ``List.nil then return
+      if fsExpr.isAppOf ``List.cons && fsExpr.getAppArgs.size >= 3 then
+        let hd := (← Lean.instantiateMVars fsExpr.getAppArgs[1]!).consumeMData
+        if hd.isAppOf ``C99.Sem.ExprFrame.callArgF then return
     let er := (← Lean.instantiateMVars es.getAppArgs[0]!).consumeMData
     if !er.isAppOf ``C99.Sem.ExprRes.rval || er.getAppArgs.size != 2 then return
     let vExpr := (← Lean.instantiateMVars er.getAppArgs[0]!).consumeMData
