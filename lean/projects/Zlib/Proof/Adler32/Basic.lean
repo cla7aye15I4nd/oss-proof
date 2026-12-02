@@ -38,8 +38,8 @@ private theorem enumConst_none_of_false {tags : TypeEnv} {name : String}
   | cons hd tl ih =>
     rcases hd with ⟨tag, defn⟩
     cases defn with
-    | structDef _ => simpa [enumConst?] using ih h
-    | unionDef _ => simpa [enumConst?] using ih h
+    | structDef _ _ => simpa [enumConst?] using ih h
+    | unionDef _ _ => simpa [enumConst?] using ih h
     | enumDef items isU =>
       unfold envHasEnumConst at h
       simp only [Bool.or_eq_false_iff] at h
@@ -482,7 +482,9 @@ private theorem CTy.decay_of_int : ∀ {ty : CTy} {k : IntKind},
   | .int k', k, hk => by simp [CTy.decay, CTy.unqual] at hk ⊢; exact hk
   | .void, _, hk | .ptr _, _, hk | .array _ _, _, hk | .structTy _, _, hk | .unionTy _, _, hk
   | .anonStruct _, _, hk | .anonUnion _, _, hk | .enumTy _ _, _, hk | .fnPtr _ _ _, _, hk
-  | .vaList, _, hk => by simp [CTy.unqual] at hk
+  | .vaList, _, hk | .bitField _ _ _, _, hk | .bool, _, hk | .flt _, _, hk
+  | .aligned _ _, _, hk | .atomic _, _, hk | .int128 _, _, hk | .vector _ _, _, hk =>
+    by simp [CTy.unqual] at hk
 
 private theorem CTy.decay_of_ptr : ∀ {ty el : CTy},
     ty.unqual = .ptr el → ty.decay.unqual = .ptr el
@@ -491,7 +493,9 @@ private theorem CTy.decay_of_ptr : ∀ {ty el : CTy},
   | .ptr el', el, hp => by simp [CTy.decay, CTy.unqual] at hp ⊢; exact hp
   | .void, _, hp | .int _, _, hp | .array _ _, _, hp | .structTy _, _, hp | .unionTy _, _, hp
   | .anonStruct _, _, hp | .anonUnion _, _, hp | .enumTy _ _, _, hp | .fnPtr _ _ _, _, hp
-  | .vaList, _, hp => by simp [CTy.unqual] at hp
+  | .vaList, _, hp | .bitField _ _ _, _, hp | .bool, _, hp | .flt _, _, hp
+  | .aligned _ _, _, hp | .atomic _, _, hp | .int128 _, _, hp | .vector _ _, _, hp =>
+    by simp [CTy.unqual] at hp
 
 private theorem CTy.decay_isPtr {ty el : CTy} (hp : ty.unqual = .ptr el) :
     ty.decay.isPtr = true := by
@@ -1633,7 +1637,10 @@ private theorem pureIntEval_smallI32 {prog cfg ext env m mods} :
   | .binary .shr _ _, _, h | .binary .eq _ _, _, h | .binary .ne _ _, _, h
   | .binary .lt _ _, _, h | .binary .le _ _, _, h | .binary .gt _ _, _, h | .binary .ge _ _, _, h
   | .logAnd _ _, _, h | .logOr _ _, _, h | .cond _ _ _, _, h | .comma _ _, _, h
-  | .assign _ _ _, _, h | .incDec _ _, _, h | .call _ _, _, h | .vaStart _ _, _, h | .vaEnd _, _, h => by
+  | .assign _ _ _, _, h | .incDec _ _, _, h | .call _ _, _, h | .vaStart _ _, _, h | .vaEnd _, _, h
+  | .bytesLit _, _, h | .fltLit _, _, h | .vaArg _ _, _, h | .stmtExpr _, _, h | .blockE _ _, _, h
+  | .ifE _ _ _, _, h | .asmE _ _ _ _, _, h | .typesCompat _ _, _, h | .compoundLit _ _, _, h
+  | .offsetOf _ _, _, h => by
     simp [evalSmallI32?] at h
 
 private def PurePtrEval (prog : Prog) (cfg : PointerConfig) (ext : ExtHandler)

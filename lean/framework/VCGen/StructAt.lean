@@ -466,7 +466,12 @@ private theorem readVal_eq_of_memMutRange_disjoint {tags : TypeEnv} {m m' : Mem}
     have hsz24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
     simp only [hsz24, bind, Option.bind]
     rw [hrb 24 hsz]
-  | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ => rfl
+  | bool =>
+    have hsz : 1 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+    simp only [hrb 1 hsz]
+  | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 theorem StructAt.of_blocks_eq {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off : Int64}
     {schema : StructSchema} {reqRW : Bool} {vals : FieldVals}
@@ -1046,7 +1051,8 @@ private theorem decay_unqual_of_ptr {pty sty : CTy} (h : pty.unqual = .ptr sty) 
   | .typedef _ t => exact decay_unqual_of_ptr (pty := t) h
   | .ptr _ => simpa [CTy.decay, CTy.unqual] using h
   | .void | .int _ | .array _ _ | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _
-  | .enumTy _ _ | .fnPtr _ _ _ | .vaList => simp [CTy.unqual] at h
+  | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => simp [CTy.unqual] at h
 termination_by sizeOf pty
 
 theorem StructAt.vc_read_match

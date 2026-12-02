@@ -54,8 +54,9 @@ theorem dmGzIfVC4_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   subst hdw
   have hinvm := hi.1.2.2.1
   -- the header
-  obtain ⟨owned, hd, nextOut, availOut, hown, hgz, hready, _, _, hdcase⟩ := hi.2.2.2.1 (fun sv hsv => by
+  obtain ⟨owned, hd, nextOut, availOut, hown, hgz, _, _, hphase⟩ := hi.2.2.2.1 (fun sv hsv => by
     rw [hs] at hsv; injection hsv with e; subst e; decide)
+  obtain ⟨hready, hdcase⟩ := hphase _ hs (by decide) (by decide)
   obtain ⟨gz, hgz', hgzs⟩ := hinvm.1.2.2.2.2.2.2.2.2.2.2.1
   rw [hgz] at hgz'; injection hgz' with e; subst e
   rcases hgzs with rfl | ⟨hb, hoff, rfl⟩

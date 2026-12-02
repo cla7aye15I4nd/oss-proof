@@ -15,9 +15,9 @@ def GlobalsKept (errno : BlockId) (m0 m : Mem) : Prop :=
 /-- Every public function in `src/version.c` is safe, terminates, satisfies its contract,
 respects its empty frame, and preserves the initialized library globals. -/
 def Goal.safety : Prop :=
-  (∃ gb sb str eb, (initProg Libssh2.allFiles gb sb str eb).isSome) ∧
+  (∃ gb sb str eb, (initProg Libssh2.contractedFiles gb sb str eb).isSome) ∧
   ∀ gb sb str eb prog env m0 os0,
-    initProg Libssh2.allFiles gb sb str eb = some (prog, env, m0, os0) →
+    initProg Libssh2.contractedFiles gb sb str eb = some (prog, env, m0, os0) →
     ∀ c ∈ Libssh2.allContracts, ∀ m os args, GlobalsKept os0.errnoBlk m0 m →
       args.length = c.paramTys.length →
       (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v) →

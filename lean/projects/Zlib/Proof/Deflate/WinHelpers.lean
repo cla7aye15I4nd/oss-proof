@@ -330,7 +330,12 @@ theorem readVal_eq_of_bytes_agree_dw {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     have h24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
     simp only [h24, bind, Option.bind]; rw [hrb 24 hle]
-  | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ => rfl
+  | bool =>
+    have hle : 1 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+    simp only [bind, Option.bind]; rw [hrb 1 hle]
+  | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 /-- Byte-level preservation of block `b` outside the byte spans of `written` fields in `schema`. -/
 def StBytesOutside (mInit m : Mem) (b : BlockId) (off : Int64)

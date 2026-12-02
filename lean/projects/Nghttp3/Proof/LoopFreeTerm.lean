@@ -28,7 +28,8 @@ def exprOk (ok : String → Bool) : CExpr → Bool
   | .index l r | .assign _ l r => exprOk ok l && exprOk ok r
   | .cond c t f => exprOk ok c && exprOk ok t && exprOk ok f
   | .call (.var sym) args => ok sym && exprsOk ok args
-  | .call _ _ => false
+  | .call _ _ | .vaArg _ _ | .compoundLit _ _ | .stmtExpr _ | .blockE _ _ | .ifE _ _ _
+  | .typesCompat _ _ | .asmE _ _ _ _ | .fltLit _ | .bytesLit _ | .offsetOf _ _ => false
 
 def exprsOk (ok : String → Bool) : List CExpr → Bool
   | [] => true
@@ -51,7 +52,8 @@ def stmtOk (ok : String → Bool) : CStmt → Bool
   | .returnStmt (some e) | .expr e => exprOk ok e
   | .decl d => declOk ok d
   | .decls ds => declsOk ok ds
-  | .whileStmt _ _ | .doWhileStmt _ _ | .forStmt _ _ _ _ | .continueStmt | .gotoStmt _ => false
+  | .whileStmt _ _ | .doWhileStmt _ _ | .forStmt _ _ _ _ | .continueStmt | .gotoStmt _
+  | .fallthrough | .asmStmt _ _ _ _ => false
   | .block ss => stmtsOk ok ss
   | .ifStmt c t f? => exprOk ok c && stmtOk ok t && match f? with | some f => stmtOk ok f | none => true
   | .switchStmt scrut b => exprOk ok scrut && stmtOk ok b
@@ -126,6 +128,8 @@ def exprWt : CExpr → Nat
   | .comma l r => exprWt l + exprWt r + 3
   | .cond c t f => exprWt c + max (exprWt t) (exprWt f) + 3
   | .call fn args => exprWt fn + exprsWt args + 4
+  | .vaArg _ _ | .compoundLit _ _ | .stmtExpr _ | .blockE _ _ | .ifE _ _ _
+  | .typesCompat _ _ | .asmE _ _ _ _ | .fltLit _ | .bytesLit _ | .offsetOf _ _ => 1
 
 def exprsWt : List CExpr → Nat
   | [] => 0
@@ -171,7 +175,8 @@ def stmtWt : CStmt → Nat
   | .breakStmt => 2
   | .returnStmt none => 2
   | .returnStmt (some e) => exprWt e + 5
-  | .whileStmt _ _ | .doWhileStmt _ _ | .forStmt _ _ _ _ | .continueStmt | .gotoStmt _ => 1
+  | .whileStmt _ _ | .doWhileStmt _ _ | .forStmt _ _ _ _ | .continueStmt | .gotoStmt _
+  | .fallthrough | .asmStmt _ _ _ _ => 1
 
 def stmtsWt : List CStmt → Nat
   | [] => 0
@@ -348,7 +353,8 @@ private theorem findSwitchStmt_props (ok : String → Bool) (scrut : Int) (wd : 
   | .nop, _, h | .expr _, _, h | .decl _, _, h | .decls _, _, h
   | .whileStmt _ _, _, h | .doWhileStmt _ _, _, h | .forStmt _ _ _ _, _, h
   | .switchStmt _ _, _, h | .breakStmt, _, h | .continueStmt, _, h
-  | .gotoStmt _, _, h | .returnStmt _, _, h => by change none = some _ at h; cases h
+  | .gotoStmt _, _, h | .returnStmt _, _, h
+  | .fallthrough, _, h | .asmStmt _ _ _ _, _, h => by change none = some _ at h; cases h
 end
 
 private theorem findSwitchTarget_props {ok : String → Bool} {scrut : Int} {body tgt : CStmt}
@@ -605,6 +611,9 @@ private theorem stepExprPure_eval_nonCallFn {prog : Prog} {cfg : PointerConfig} 
           | none => rw [hw] at h; cases h
           | some m1 => rw [hw] at h; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, _, _⟩ := h; exact ⟨by simp [esWt, exprWt]; omega, esOk_ret_cons hfs⟩
         · simp [ht] at h
+  | vaArg _ _ | compoundLit _ _ | stmtExpr _ | blockE _ _ | ifE _ _ _
+  | typesCompat _ _ | asmE _ _ _ _ | fltLit _ | bytesLit _ | offsetOf _ _ =>
+    simp [exprOk] at he
 
 private theorem stepExprPure_wt_ok {prog : Prog} {cfg : PointerConfig} {ok : String → Bool}
     {env : Env} {m m' : Mem} {mods mods' : ModSet} {es es' : ExprState}
@@ -1502,7 +1511,8 @@ theorem frame_reaches_exit {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler
             simp only [ctrlWt, stmtWt, esWt, ctxWt, framesWt] at hle ⊢; omega
           obtain ⟨sEnd, hex, hst⟩ := ih _ _ _ _ _ _ hwt' ⟨⟨hok, rfl⟩, rfl⟩ henv hfc (safe_after_star hsafe (.tail (.refl _) hstep))
           exact ⟨sEnd, hex, star_trans (.tail (.refl _) hstep) hst⟩
-      | whileStmt _ _ | doWhileStmt _ _ | forStmt _ _ _ _ | continueStmt | gotoStmt _ =>
+      | whileStmt _ _ | doWhileStmt _ _ | forStmt _ _ _ _ | continueStmt | gotoStmt _
+      | fallthrough | asmStmt _ _ _ _ =>
         simp [ctrlOk, stmtOk] at hok
 
 /-- Prove `CalleeTerminates` for an internal loop-free function `sym` whose direct callees

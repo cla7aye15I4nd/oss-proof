@@ -188,7 +188,7 @@ private theorem castVal_u64_self (m : Mem) (ty : CTy) (hu : ty.unqual = .int .u6
 
 /-- Top-level `Goal.safety` proof for all 5 public contracts in `Nghttp3.Conv.convTUContracts`! -/
 theorem conv_calls {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0))
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0))
     (c : FnContract Unit) (hc : c ∈ Nghttp3.Conv.convTUContracts)
     (m : Mem) (kept : GlobalsKept os0.errnoBlk m0 m) (os : OSState) (args : List Val)
     (hlen : args.length = c.paramTys.length)

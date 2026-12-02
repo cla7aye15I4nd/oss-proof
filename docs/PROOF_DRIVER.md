@@ -1,31 +1,31 @@
-# `proof-driver`: Pure-`std` Rust Whole-Library C-in-Lean Proof Orchestrator
+# `oss-proof proof-driver`: Pure-`std` Rust Whole-Library C-in-Lean Proof Orchestrator
 
-[`tools/proof-driver/`](../tools/proof-driver/Cargo.toml) is a zero-dependency, multi-threaded Rust (`std`-only, offline build) orchestrator for scanning, deduplicating, scheduling, synthesizing, and kernel-verifying `SepLogic.PCM` proofs across all 15 open-source C libraries in `oss-proof`.
+[`tools/src/proof_driver/`](../tools/Cargo.toml) (invoked via `oss-proof proof-driver`) is a zero-dependency, multi-threaded Rust (`std`-only, offline build) orchestrator for scanning, deduplicating, scheduling, synthesizing, and kernel-verifying `SepLogic.PCM` proofs across all 15 open-source C libraries in `oss-proof`.
 
 ## Architecture
 
 | Module | Role |
 | --- | --- |
-| [`src/parser.rs`](../tools/proof-driver/src/parser.rs) | Byte-slice C-in-Lean lexer and parser for `c_fn`, `c_struct`, `c_union`, `c_typedef`, `c_enum`, `c_var`, `c_define_const`, and contracts |
-| [`src/dedup.rs`](../tools/proof-driver/src/dedup.rs) | Canonical FNV-1a deduplication of repeated header `static inline` functions (`--emit-plan` generates canonical `.h.lean` hoist plans + JSON/Markdown reports) |
-| [`src/dag.rs`](../tools/proof-driver/src/dag.rs) | Iterative Tarjan strongly-connected component (SCC) decomposition and bottom-up topological wave scheduling |
-| [`src/classify.rs`](../tools/proof-driver/src/classify.rs) | Bottom-up C0–C5 complexity classification (pure leaves, accessors, wrappers, simple loops, hard/pointer-heavy, external/OS/variadic) |
-| [`src/synth.rs`](../tools/proof-driver/src/synth.rs) | Zero-`sorry` `SepLogic.PCM.AutoPCM` specification and proof synthesizer (`c0_*_pcm`, M8 `CStrVal`, `c1_global_*_pcm`, arbitrary-offset partial-struct `c1_struct_*_pcm`, `OptStruct`, scalar-pointer deref) with cycle-safe typedef resolution |
-| [`src/verify.rs`](../tools/proof-driver/src/verify.rs) | Bounded-concurrency, Linux `/proc/<pid>/status` VmRSS-guarded `lake env lean -DwarningAsError=true` runner with pre-flight `sorry`/`admit`/`axiom` soundness checks |
-| [`src/json.rs`](../tools/proof-driver/src/json.rs) | Minimal pure-`std` JSON serializer and parser |
-| [`src/main.rs`](../tools/proof-driver/src/main.rs) | CLI front-end (`scan`, `dedup`, `dag`, `synth`, `verify`) |
-| [`src/tests.rs`](../tools/proof-driver/src/tests.rs) | Unit test suite (lexer, parser, dedup, Tarjan SCC, C0–C5 classification, synthesis patterns, soundness guard, function-pointer/cyclic typedef termination) |
+| [`tools/src/proof_driver/parser.rs`](../tools/src/proof_driver/parser.rs) | Byte-slice C-in-Lean lexer and parser for `c_fn`, `c_struct`, `c_union`, `c_typedef`, `c_enum`, `c_var`, `c_define_const`, and contracts |
+| [`tools/src/proof_driver/dedup.rs`](../tools/src/proof_driver/dedup.rs) | Canonical FNV-1a deduplication of repeated header `static inline` functions (`--emit-plan` generates canonical `.h.lean` hoist plans + JSON/Markdown reports) |
+| [`tools/src/proof_driver/dag.rs`](../tools/src/proof_driver/dag.rs) | Iterative Tarjan strongly-connected component (SCC) decomposition and bottom-up topological wave scheduling |
+| [`tools/src/proof_driver/classify.rs`](../tools/src/proof_driver/classify.rs) | Bottom-up C0–C5 complexity classification (pure leaves, accessors, wrappers, simple loops, hard/pointer-heavy, external/OS/variadic) |
+| [`tools/src/proof_driver/synth.rs`](../tools/src/proof_driver/synth.rs) | Zero-`sorry` `SepLogic.PCM.AutoPCM` specification and proof synthesizer (`c0_*_pcm`, M8 `CStrVal`, `c1_global_*_pcm`, arbitrary-offset partial-struct `c1_struct_*_pcm`, `OptStruct`, scalar-pointer deref) with cycle-safe typedef resolution |
+| [`tools/src/proof_driver/verify.rs`](../tools/src/proof_driver/verify.rs) | Bounded-concurrency, Linux `/proc/<pid>/status` VmRSS-guarded `lake env lean -DwarningAsError=true` runner with pre-flight `sorry`/`admit`/`axiom` soundness checks |
+| [`tools/src/proof_driver/json.rs`](../tools/src/proof_driver/json.rs) | Minimal pure-`std` JSON serializer and parser |
+| [`tools/src/proof_driver/mod.rs`](../tools/src/proof_driver/mod.rs) | CLI front-end (`scan`, `dedup`, `dag`, `synth`, `verify`) |
+| [`tools/src/proof_driver/tests.rs`](../tools/src/proof_driver/tests.rs) | Unit test suite (lexer, parser, dedup, Tarjan SCC, C0–C5 classification, synthesis patterns, soundness guard, function-pointer/cyclic typedef termination) |
 
 ## Build & CLI Usage
 
 ```bash
 # Run unit tests (zero warnings)
-RUSTFLAGS="-D warnings" cargo test --manifest-path tools/proof-driver/Cargo.toml
+RUSTFLAGS="-D warnings" cargo test --manifest-path tools/Cargo.toml
 
 # Build release binary (offline, zero external crates)
-RUSTFLAGS="-D warnings" cargo build --release --manifest-path tools/proof-driver/Cargo.toml
+RUSTFLAGS="-D warnings" cargo build --release --manifest-path tools/Cargo.toml
 
-BIN=tools/proof-driver/target/release/proof-driver
+BIN="tools/target/release/oss-proof proof-driver"
 
 # 1. Scan & classify C0–C5
 $BIN scan lean/projects --threads 8 --json /tmp/scan.json

@@ -534,6 +534,57 @@ private theorem OSLocalEffect.preservesBlockMeta {m m' : Mem} {os os' : OSState}
       have heq := OSLocalEffect.blocks_eq_of_isSome heff (by simp [hb]) hnot.1 hnot.2 hnf hne hse
       exact ⟨blk, heq.trans hb, rfl, rfl, rfl, rfl, rfl⟩
 
+/-- Caller writes may share the stream allocation when they preserve the stream's protected fields. -/
+theorem StreamStateInv.of_preserved_fields {tags : TypeEnv} {gEnv : Env}
+    {m m' : Mem} {os os' : OSState}
+    {mr : List (BlockId × Nat × Nat)} {mb alloced freed : BlockId → Prop}
+    (heff : OSLocalEffect m m' os os' mr mb alloced freed)
+    {p : BlockId × StreamWit} (hp : StreamStateInv tags gEnv m p.1 p.2.kind p.2)
+    (hfields : ∀ fld ∈ ["state", "zalloc", "zfree", "opaque", "adler", "data_type"],
+      readField? tags m' (.ptr p.1 0) "z_stream_s" fld = readField? tags m (.ptr p.1 0) "z_stream_s" fld)
+    (hown : ∀ b ∈ p.2.ownedList, ¬ TouchesBlock mr b ∧ ¬ mb b ∧ ¬ freed b ∧ b ≠ os.errnoBlk ∧
+      (os.strerrorBlk = some b → os'.strerrorBlk = os.strerrorBlk))
+    (hroG : ∀ b blk, m.blocks b = some blk → blk.kind = .global → blk.perm = .ro →
+      m'.blocks b = m.blocks b)
+    (hwin_ib : ∀ ibw, p.2 = .inflateBack ibw →
+      ¬ freed ibw.winBid ∧ (os.strerrorBlk = some ibw.winBid → os'.strerrorBlk = os.strerrorBlk)) :
+    StreamStateInv tags gEnv m' p.1 p.2.kind p.2 := by
+  have hpres_own : ∀ b ∈ p.2.ownedList, m'.blocks b = m.blocks b := by
+    intro b hb
+    obtain ⟨blk, hbm, _, _⟩ := hp.owned_heap b hb
+    obtain ⟨h1, h2, h3, h4, h5⟩ := hown b hb
+    exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
+  have hsa :
+      readField? tags m' (.ptr p.1 0) "z_stream_s" "state" =
+        readField? tags m (.ptr p.1 0) "z_stream_s" "state" ∧
+      readField? tags m' (.ptr p.1 0) "z_stream_s" "zalloc" =
+        readField? tags m (.ptr p.1 0) "z_stream_s" "zalloc" ∧
+      readField? tags m' (.ptr p.1 0) "z_stream_s" "zfree" =
+        readField? tags m (.ptr p.1 0) "z_stream_s" "zfree" ∧
+      readField? tags m' (.ptr p.1 0) "z_stream_s" "opaque" =
+        readField? tags m (.ptr p.1 0) "z_stream_s" "opaque" :=
+    ⟨hfields _ (by simp), hfields _ (by simp), hfields _ (by simp), hfields _ (by simp)⟩
+  rcases p with ⟨sb, sw⟩
+  cases sw with
+  | deflate dw =>
+    refine ⟨DeflateStateInv.congr_blocks hpres_own
+      ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, hfields _ (by simp)⟩ hp.1, ?_⟩
+    obtain ⟨dt, hdt⟩ := hp.2.1
+    exact ⟨⟨dt, by simpa only [readIntField?, hfields "data_type" (by simp)] using hdt⟩,
+      hp.2.2.congr_block (hpres_own dw.stBid (by simp [StreamWit.ownedList, DeflateWitness.ownedList]))⟩
+  | inflate iw =>
+    exact InflateStateInv.congr_blocks rfl hpres_own hsa hroG hp
+  | inflateBack ibw =>
+    dsimp only [StreamStateInv, StreamWit.kind] at hp ⊢
+    obtain ⟨hnf_w, hse_w⟩ := hwin_ib ibw rfl
+    have hwin_m : Writable m (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits) :=
+      hp.2.2.2.2.2.1
+    have hwin' : Writable m' (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits) :=
+      (OSLocalEffect.preservesBlockMeta heff hnf_w hse_w).writable hwin_m
+    exact InflateBackInv.congr_blocks
+      (hpres_own ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList]))
+      hwin' hsa hp
+
 /-- Preserve `StreamStateInv` for an untouched stream witness `p` across an `OSLocalEffect`. -/
 theorem LocalEffect_to_ZlibInv_untouched_stream {tags : TypeEnv} {gEnv : Env}
     {m m' : Mem} {os os' : OSState}
@@ -558,42 +609,8 @@ theorem LocalEffect_to_ZlibInv_untouched_stream {tags : TypeEnv} {gEnv : Env}
     simp [live]
   have hsb_eq : m'.blocks p.1 = m.blocks p.1 :=
     OSLocalEffect.blocks_eq_of_isSome heff hst_some hsb.1 hsb.2.1 hsb.2.2.1 hsb.2.2.2.1 hsb.2.2.2.2
-  have hpres_own : ∀ b ∈ p.2.ownedList, m'.blocks b = m.blocks b := by
-    intro b hb
-    obtain ⟨blk, hbm, _, _⟩ := hp.owned_heap b hb
-    obtain ⟨h1, h2, h3, h4, h5⟩ := hown b hb
-    exact OSLocalEffect.blocks_eq_of_isSome heff (by simp [hbm]) h1 h2 h3 h4 h5
-  have hsa :
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "state" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "state" ∧
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "zalloc" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "zalloc" ∧
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "zfree" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "zfree" ∧
-      readField? tags m' (.ptr p.1 0) "z_stream_s" "opaque" =
-        readField? tags m (.ptr p.1 0) "z_stream_s" "opaque" :=
-    ⟨readField?_congr_block tags hsb_eq, readField?_congr_block tags hsb_eq,
-     readField?_congr_block tags hsb_eq, readField?_congr_block tags hsb_eq⟩
-  rcases p with ⟨sb, sw⟩
-  cases sw with
-  | deflate dw =>
-    refine ⟨DeflateStateInv.congr_blocks hpres_own
-      ⟨hsa.1, hsa.2.1, hsa.2.2.1, hsa.2.2.2, readField?_congr_block tags hsb_eq⟩ hp.1, ?_⟩
-    obtain ⟨dt, hdt⟩ := hp.2.1
-    exact ⟨⟨dt, by rw [readIntField?_congr_block tags hsb_eq]; exact hdt⟩,
-      hp.2.2.congr_block (hpres_own dw.stBid (by simp [StreamWit.ownedList, DeflateWitness.ownedList]))⟩
-  | inflate iw =>
-    exact InflateStateInv.congr_blocks rfl hpres_own hsa hroG hp
-  | inflateBack ibw =>
-    dsimp only [StreamStateInv, StreamWit.kind] at hp ⊢
-    obtain ⟨hnf_w, hse_w⟩ := hwin_ib ibw rfl
-    have hwin_m : Writable m (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits) :=
-      hp.2.2.2.2.2.1
-    have hwin' : Writable m' (.ptr ibw.winBid ibw.winOff) (2 ^ ibw.wbits) :=
-      (OSLocalEffect.preservesBlockMeta heff hnf_w hse_w).writable hwin_m
-    exact InflateBackInv.congr_blocks
-      (hpres_own ibw.stBid (by simp [StreamWit.ownedList, InflateBackWitness.ownedList]))
-      hwin' hsa hp
+  exact StreamStateInv.of_preserved_fields heff hp
+    (fun _ _ => readField?_congr_block tags hsb_eq) hown hroG hwin_ib
 
 /-- Preserve `GzStateInv` for an untouched `gzFile` witness `gw` across an `OSLocalEffect`. -/
 theorem LocalEffect_to_ZlibInv_untouched_gz {tags : TypeEnv} {gEnv : Env}

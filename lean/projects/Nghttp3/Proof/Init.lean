@@ -18,7 +18,7 @@ abbrev downcaseTblTy := CTy.array (.const_ u8Ty) (some 256)
 
 def downcaseByte (b : Nat) : UInt8 :=
   if 0x41 ≤ b ∧ b ≤ 0x5A then UInt8.ofNat (b + 0x20) else UInt8.ofNat b
-private abbrev baseProg := progOfTUs Nghttp3.allFiles
+private abbrev baseProg := progOfTUs Nghttp3.contractedFiles
 
 private abbrev versionInit := versionTU_global_version.init?.get (by rfl)
 private abbrev memDefaultInit := memTU_global_mem_default.init?.get (by rfl)
@@ -236,7 +236,8 @@ private theorem stmtNoStatic_sound : ∀ s : CStmt, stmtNoStatic s = true → co
     simp only [stmtNoStatic] at h
     rw [collectFnStatics]
     exact stmtNoStatic_sound b h
-  | .nop, _ | .expr _, _ | .breakStmt, _ | .continueStmt, _ | .gotoStmt _, _ | .returnStmt _, _ => by
+  | .nop, _ | .expr _, _ | .breakStmt, _ | .continueStmt, _ | .gotoStmt _, _ | .returnStmt _, _
+  | .fallthrough, _ | .asmStmt _ _ _ _, _ => by
     simp [collectFnStatics]
 
 private theorem stmtsNoStatic_sound : ∀ ss : List CStmt, stmtsNoStatic ss = true → ss.flatMap collectFnStatics = []
@@ -258,7 +259,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
 
 private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
-    initProg Nghttp3.allFiles gb sb str eb =
+    initProg Nghttp3.contractedFiles gb sb str eb =
       if he : eb.toNat % 4 = 0 then
         if hg0 : (gb 0).toNat % 8 = 0 then
           if hg1 : (gb 1).toNat % 8 = 0 then some
@@ -325,7 +326,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
       have hwrite : writeInitVal baseProg [("errno", 0, .int .i32)] m str 1 0 versionTy
           versionInit 0 = some (versionMem eb (gb 0) (str 0) he hg0, 1) := by
         change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
-        rw [writeInitVal.eq_5 _ _ _ _ _ _ versionTy _ _ "nghttp3_info" rfl,
+        rw [writeInitVal.eq_6 _ _ _ _ _ _ versionTy _ _ "nghttp3_info" rfl,
           show baseProg.tags.lookup "nghttp3_info" = some (.structDef fields) from rfl]
         simp only [writeInitFields, nextInitMember, alignofTy, alignofAux, sizeofTy, sizeofAux,
           alignUp, IntKind.align, IntKind.bytes, IntKind.bits, bind, Option.bind]
@@ -411,7 +412,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
         have hwriteMem : writeInitVal baseProg versionEnv mm0 str 3 0 memTy
             memDefaultInit 1 = some (memDefaultMem eb (gb 0) (gb 1) (str 0) he hg0 hg1, 1) := by
           change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
-          rw [writeInitVal.eq_5 _ _ _ _ _ _ memTy _ _ "nghttp3_mem" rfl,
+          rw [writeInitVal.eq_6 _ _ _ _ _ _ memTy _ _ "nghttp3_mem" rfl,
             show baseProg.tags.lookup "nghttp3_mem" = some (.structDef memFields) from rfl]
           simp only [writeInitFields, nextInitMember, alignofTy, alignofAux, sizeofTy, sizeofAux,
             alignUp, bind, Option.bind]
@@ -553,7 +554,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
           ("mem_default", 3, CTy.typedef "nghttp3_mem" (CTy.structTy "nghttp3_mem")),
           ("version", 1, CTy.typedef "nghttp3_info" (CTy.structTy "nghttp3_info")),
           ("errno", 0, CTy.int IntKind.i32)] = initEnv from rfl]
-        rw [initStatics_all_noStatic sb str (progOfTUs Nghttp3.allFiles) initEnv 0 1
+        rw [initStatics_all_noStatic sb str (progOfTUs Nghttp3.contractedFiles) initEnv 0 1
           (initMem eb (gb 0) (gb 1) (gb 2) (gb 3) (str 0) he hg0 hg1) [] _ (by decide)]
         simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq, linked, baseProg,
           and_true]
@@ -565,14 +566,14 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
   · rfl
 
 
-theorem init_exists : ∃ gb sb str eb, (initProg Nghttp3.allFiles gb sb str eb).isSome := by
+theorem init_exists : ∃ gb sb str eb, (initProg Nghttp3.contractedFiles gb sb str eb).isSome := by
   refine ⟨fun _ => 4096, fun _ => 8192, fun _ => 12288, 16384, ?_⟩
   rw [init_eq]
   rfl
 
 /-- Linkage and the readable version fields in a client memory retaining both library blocks. -/
 theorem init_facts {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     prog.fns "nghttp3_version" = some versionTU_fn_nghttp3_version ∧
     prog.fnProtos "nghttp3_version" = some (versionTU_fn_nghttp3_version.retTy, [.int .i32], false) ∧
     (prog.fnStatics "nghttp3_version" ++ prog.globalEnv).lookup "version" = some (1, versionTy) ∧
@@ -622,7 +623,7 @@ theorem init_facts {gb sb str eb prog env m0 os0}
     rfl
 
 theorem debug_link {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     prog.fns "nghttp3_set_debug_vprintf_callback" = some debugTU_fn_nghttp3_set_debug_vprintf_callback ∧
     prog.fnProtos "nghttp3_set_debug_vprintf_callback" = some
       (.void, debugTU_fn_nghttp3_set_debug_vprintf_callback.params.map (·.ty), false) := by
@@ -634,9 +635,9 @@ theorem debug_link {gb sb str eb prog env m0 os0}
   exact ⟨rfl, rfl⟩
 
 theorem error_link {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
-    prog.fns = (progOfTUs Nghttp3.allFiles).fns ∧
-    prog.fnProtos = (progOfTUs Nghttp3.allFiles).fnProtos := by
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
+    prog.fns = (progOfTUs Nghttp3.contractedFiles).fns ∧
+    prog.fnProtos = (progOfTUs Nghttp3.contractedFiles).fnProtos := by
   rw [init_eq] at hi
   split at hi <;> try contradiction
   split at hi <;> try contradiction
@@ -645,7 +646,7 @@ theorem error_link {gb sb str eb prog env m0 os0}
   exact ⟨rfl, rfl⟩
 
 theorem vec_link {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     prog.fns "nghttp3_vec_len" = some vecTU_fn_nghttp3_vec_len ∧
     prog.fnProtos "nghttp3_vec_len" = some
       (vecTU_fn_nghttp3_vec_len.retTy, vecTU_fn_nghttp3_vec_len.params.map (·.ty), false) ∧
@@ -668,7 +669,7 @@ theorem vec_link {gb sb str eb prog env m0 os0}
       IntKind.align, IntKind.bytes, IntKind.bits]
 
 theorem mem_init_facts {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     prog.fns "nghttp3_mem_default" = some memTU_fn_nghttp3_mem_default ∧
     prog.fnProtos "nghttp3_mem_default" = some (memTU_fn_nghttp3_mem_default.retTy, [], false) ∧
     (prog.fnStatics "nghttp3_mem_default" ++ prog.globalEnv).lookup "mem_default" = some (3, memTy) ∧
@@ -734,7 +735,7 @@ theorem mem_init_facts {gb sb str eb prog env m0 os0}
     <;> rfl
 
 theorem buf_init_facts {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     (prog.fns "nghttp3_buf_init" = some bufTU_fn_nghttp3_buf_init ∧
      prog.fnProtos "nghttp3_buf_init" = some (bufTU_fn_nghttp3_buf_init.retTy, bufTU_fn_nghttp3_buf_init.params.map (·.ty), false) ∧
      prog.fns "nghttp3_buf_free" = some bufTU_fn_nghttp3_buf_free ∧
@@ -832,7 +833,7 @@ theorem buf_init_facts {gb sb str eb prog env m0 os0}
       cases hb0
 
 theorem mem_fn_layouts {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     (∃ off ty, fieldLayout? prog.tags (.structTy "nghttp3_mem") "malloc" = some (off, ty) ∧
       ∃ r ps var, ty.unqual = .fnPtr r ps var) ∧
     (∃ off ty, fieldLayout? prog.tags (.structTy "nghttp3_mem") "calloc" = some (off, ty) ∧
@@ -860,7 +861,7 @@ theorem mem_fn_layouts {gb sb str eb prog env m0 os0}
   · exact ⟨{ size := 1, align := 1, perm := .ro, kind := .global, baseAddr := gb 2, bytes := fun _ => .byte 0, sizeLt := by decide, alignPos := by decide, baseAligned := Nat.mod_one _ }, rfl, by decide, rfl⟩
 
 theorem range_link {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     (prog.fns "nghttp3_range_init" = some rangeTU_fn_nghttp3_range_init ∧
      prog.fns "nghttp3_range_intersect" = some rangeTU_fn_nghttp3_range_intersect ∧
      prog.fns "nghttp3_range_len" = some rangeTU_fn_nghttp3_range_len ∧
@@ -893,7 +894,7 @@ theorem range_link {gb sb str eb prog env m0 os0}
       findStructField, rangeFields, memberBit, CTy.bitWidth?, alignofTy, sizeofTy, alignUp, IntKind.align, IntKind.bytes, IntKind.bits]
 
 theorem opl_link {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     (prog.fns "nghttp3_opl_init" = some oplTU_fn_nghttp3_opl_init ∧
      prog.fns "nghttp3_opl_push" = some oplTU_fn_nghttp3_opl_push ∧
      prog.fns "nghttp3_opl_pop" = some oplTU_fn_nghttp3_opl_pop ∧
@@ -934,7 +935,7 @@ theorem opl_link {gb sb str eb prog env m0 os0}
       findStructField, oplEntryFields, memberBit, CTy.bitWidth?, alignofTy, alignUp]
 
 theorem str_init_facts {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     (prog.fns "nghttp3_cpymem" = some strTU_fn_nghttp3_cpymem ∧
      prog.fns "nghttp3_downcase" = some strTU_fn_nghttp3_downcase ∧
      prog.fns "memcpy" = none ∧
@@ -992,7 +993,7 @@ theorem str_init_facts {gb sb str eb prog env m0 os0}
     simp [Mem.decodeInt, Mem.decodeInt.go, IntKind.bytes, IntKind.bits]
 
 theorem conv_link {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     (prog.fns "nghttp3_get_uvarint" = some convTU_fn_nghttp3_get_uvarint ∧
      prog.fnProtos "nghttp3_get_uvarint" = some (.ptr (.const_ u8Ty), [.ptr u64Ty, .ptr (.const_ u8Ty)], false) ∧
      prog.fns "nghttp3_get_uvarintlen" = some convTU_fn_nghttp3_get_uvarintlen ∧

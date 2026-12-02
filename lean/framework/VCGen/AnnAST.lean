@@ -38,6 +38,8 @@ inductive AnnStmt where
   | breakStmt
   | continueStmt
   | returnStmt (val? : Option CExpr)
+  | fallthrough
+  | asmStmt (tmpl : String) (outs ins : List (String × CExpr)) (clobbers : List String)
 
 namespace AnnStmt
 
@@ -65,6 +67,8 @@ def erase : AnnStmt → CStmt
   | .breakStmt => .breakStmt
   | .continueStmt => .continueStmt
   | .returnStmt val? => .returnStmt val?
+  | .fallthrough => .fallthrough
+  | .asmStmt t os is cl => .asmStmt t os is cl
 
 def eraseList : List AnnStmt → List CStmt
   | [] => []
@@ -92,6 +96,8 @@ def ofCStmtWithStack (stkNames : List String) : CStmt → AnnStmt
   | .breakStmt => .breakStmt
   | .continueStmt => .continueStmt
   | .returnStmt val? => .returnStmt val?
+  | .fallthrough => .fallthrough
+  | .asmStmt t os is cl => .asmStmt t os is cl
   | .whileStmt c body => .whileLoop c (ofCStmtWithStack stkNames body) (fun _ _ _ => False) (fun _ => 0)
   | .doWhileStmt body c => .doWhileLoop (ofCStmtWithStack stkNames body) c (fun _ _ _ => False) (fun _ => 0)
   | .forStmt init? c? stp? body =>
@@ -145,6 +151,9 @@ abbrev ofCStmtList : List CStmt → List AnnStmt := ofCStmtListWithStack []
 @[simp] theorem erase_breakStmt : erase .breakStmt = .breakStmt := rfl
 @[simp] theorem erase_continueStmt : erase .continueStmt = .continueStmt := rfl
 @[simp] theorem erase_returnStmt (val? : Option CExpr) : erase (.returnStmt val?) = .returnStmt val? := rfl
+@[simp] theorem erase_fallthrough : erase .fallthrough = .fallthrough := rfl
+@[simp] theorem erase_asmStmt (t : String) (os is : List (String × CExpr)) (cl : List String) :
+    erase (.asmStmt t os is cl) = .asmStmt t os is cl := rfl
 
 @[simp] theorem eraseList_nil : eraseList [] = [] := rfl
 @[simp] theorem eraseList_cons (s : AnnStmt) (ss : List AnnStmt) :
@@ -279,7 +288,7 @@ private theorem findSwitchAnn_erase_aux (scrut : Int) (wantDef : Bool) :
         | some f => simpa using findSwitchAnn_erase_aux scrut wantDef (.inl f)
     | nop | expr _ | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
     | whileLoop _ _ _ _ | doWhileLoop _ _ _ _ | doWhileGotos _ _ _ _ _
-    | forLoop _ _ _ _ _ _ | switchStmt _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ =>
+    | forLoop _ _ _ _ _ _ | switchStmt _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ | fallthrough | asmStmt _ _ _ _ =>
       rfl
   | .inr ss => by
     dsimp only
@@ -381,7 +390,7 @@ private theorem findSwitchAnn_sizeOf_aux (scrut : Int) (wantDef : Bool) :
           omega
     | nop | expr _ | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
     | whileLoop _ _ _ _ | doWhileLoop _ _ _ _ | doWhileGotos _ _ _ _ _
-    | forLoop _ _ _ _ _ _ | switchStmt _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ => cases h
+    | forLoop _ _ _ _ _ _ | switchStmt _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ | fallthrough | asmStmt _ _ _ _ => cases h
   | .inr ss => by
     dsimp only
     intro tgts h
@@ -594,7 +603,7 @@ private theorem annHasLabel_erase_none_aux (lbl : String) :
       rw [erase_defaultStmt, sem_findInStmt_defaultStmt]
       exact annHasLabel_erase_none_aux lbl (.inl body) env blks _ h
     | nop | expr _ | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
-    | gotoStmt _ | breakStmt | continueStmt | returnStmt _ => rfl
+    | gotoStmt _ | breakStmt | continueStmt | returnStmt _ | fallthrough | asmStmt _ _ _ _ => rfl
   | .inr ss => by
     intro env blks k h
     cases ss with
@@ -792,7 +801,7 @@ private theorem findGotoAnn_erase_aux (lbl : String) :
       exact findGotoAnn_erase_aux lbl (.inl body) tgt fs env blks k h
     | nop | expr _ | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
     | whileLoop _ _ _ _ | doWhileLoop _ _ _ _ | doWhileGotos _ _ _ _ _
-    | forLoop _ _ _ _ _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ => cases h
+    | forLoop _ _ _ _ _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ | fallthrough | asmStmt _ _ _ _ => cases h
   | .inr ss => by
     intro tgt fs env blks k h
     cases ss with
@@ -937,7 +946,7 @@ private theorem findGotoAnn_sizeOf_aux (lbl : String) :
       omega
     | nop | expr _ | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
     | whileLoop _ _ _ _ | doWhileLoop _ _ _ _ | doWhileGotos _ _ _ _ _
-    | forLoop _ _ _ _ _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ => cases h
+    | forLoop _ _ _ _ _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ | fallthrough | asmStmt _ _ _ _ => cases h
   | .inr ss => by
     dsimp only
     intro tgt fs h

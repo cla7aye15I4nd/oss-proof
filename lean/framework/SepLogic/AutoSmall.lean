@@ -411,7 +411,7 @@ theorem findSwitchStmt_true_indep (scrut : Int) :
     rw [fss_if_some, fss_if_some, findSwitchStmt_true_indep scrut t, findSwitchStmt_true_indep scrut f]
   | .nop | .expr _ | .decl _ | .decls _ | .whileStmt _ _ | .doWhileStmt _ _
   | .forStmt _ _ _ _ | .switchStmt _ _ | .breakStmt | .continueStmt
-  | .gotoStmt _ | .returnStmt _ => rfl
+  | .gotoStmt _ | .returnStmt _ | .fallthrough | .asmStmt _ _ _ _ => rfl
 end
 
 section

@@ -34,7 +34,7 @@ uses a timestamp, so repeated invocations also get fresh directories.
 ## Run the packaged builds
 
 Use x86-64 Ubuntu 24.04, the Clang version from `lakefile.toml`, the pinned Lean toolchain,
-Python 3.11 or later and binutils. Each roadmap library has a reference configuration under
+Rust (`cargo`) and binutils. Each roadmap library has a reference configuration under
 `[translation.<name>]` in `lakefile.toml`. Its `packages` list supplies additional Ubuntu
 build dependencies. The translation CI discovers the configurations and installs each one's
 dependencies. The compression presets use the Release static configuration of the maintained
@@ -74,13 +74,14 @@ available on disk so it can be matched to the bytes in its archive. Use a separa
 directory for each target, macro configuration and toolchain.
 
 ```sh
-python3 scripts/translation_build.py frontend build/translation-frontend
-python3 scripts/translation_batch.py run \
+cargo build --release --manifest-path tools/Cargo.toml
+tools/target/release/oss-proof translate build frontend build/translation-frontend
+tools/target/release/oss-proof translate-batch run \
   --frontend build/translation-frontend --out build/batch-example \
   --source "$src" --database "$obj/compile_commands.json" --archive "$obj/libexample.a"
-python3 scripts/translation_batch.py emit --engine proof \
+tools/target/release/oss-proof translate-batch emit --engine proof \
   --frontend build/translation-frontend --out build/batch-example
-python3 scripts/translation_batch.py compare --engine proof --require-complete \
+tools/target/release/oss-proof translate-batch compare --engine proof --require-complete \
   --frontend build/translation-frontend --out build/batch-example
 ```
 
@@ -146,13 +147,13 @@ count, projects and examples. Review the example and rerun the affected projects
 the gain from a translator change. A shared change has the highest payoff when it resolves a
 frequent diagnostic across independent files. An isolated remaining unit can use the maintained
 DSL workflow. For a local aggregation, download the `translation-metrics-*` artifacts under
-their own names and run `python3 scripts/translation_report.py build/metrics build/coverage`.
+their own names and run `tools/target/release/oss-proof translate report build/metrics build/coverage`.
 To compare a rerun with a prior metrics artifact, add `--previous build/ci-metrics-OLD`.
 The JSON records each measured archive/member match state and per-project match-count
 changes, newly matched and regressed members, and added or removed members. Projects missing
 coverage in either run are marked unmeasured. The Markdown report summarizes these counts.
 
-The driver supports **N-way archive sharding** via [`scripts/shard_translation.py`](../scripts/shard_translation.py) (`--shard-index` / `--shard-count` on `translation_batch.py`, aggregated by `merge-shards`) and content-addressed per-shard caching in `.github/workflows/translation-batch.yml` (29 sharded jobs across the 15 roadmap libraries: OpenSSL 8 shards, krb5 4, libunistring 3, curl 2, OpenLDAP 2, and 1 each for the remaining 10 libraries). Archive members with duplicate basenames across directories (for example `krb5/cmac.o` and `openldap/version.o`) are disambiguated canonically by `(archive, member_index, basename)`. Unresolved compile commands and non-C assembly inputs remain tracked in the denominator. Additional configurations, shared libraries, plugins and executables require their own artifact inventories and final link checks.
+The local batch driver supports **N-way archive sharding** via [`tools/src/translate/shard.rs`](../tools/src/translate/shard.rs) (`oss-proof shard-translation`, `--shard-index` / `--shard-count` on `oss-proof translate-batch`, aggregated by `merge-shards`). `c2lean` is a developer translation tool and does not run in CI; CI verifies committed `lean/projects/<Project>/Code/*.c.lean` units directly against upstream objects via `make binary-equal` in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). Archive members with duplicate basenames across directories (for example `krb5/cmac.o` and `openldap/version.o`) are disambiguated canonically by `(archive, member_index, basename)`. Unresolved compile commands and non-C assembly inputs remain tracked in the denominator. Additional configurations, shared libraries, plugins and executables require their own artifact inventories and final link checks.
 
 ## Carry a maintained contract forward
 
@@ -163,7 +164,7 @@ definitions are listed for review. The existing imports, declarations, specifica
 `requires`, `modifies` and `ensures` clauses stay attached to the maintained functions.
 
 ```sh
-python3 scripts/translation_update.py "$maintained_unit" "$generated_unit" build/body-preview \
+tools/target/release/oss-proof translate update "$maintained_unit" "$generated_unit" build/body-preview \
   --previous-generated "$previous_generated_unit"
 ```
 

@@ -169,9 +169,6 @@ srcDir = "projects"
 #
 # Tools: what the checks use.
 [pins]
-c2lean = "4db2d678baa1dfed124c65b91155e15b401c5a78"
-c2lean-url = "https://github.com/cla7aye15I4nd/oss-proof.git"
-c2lean-patch = "patches/c2lean.patch"
 con-leche = "8a61078c35cb43da374aebeb4769c7b8a47edd0f"   # github.com/leanprover/con-leche (make check-external)
 clang-version = "Ubuntu clang version 18.1.3 (1ubuntu1)" # make binary-equal MODE=pinned
 clang-target = "x86_64-unknown-linux-gnu"
@@ -188,7 +185,7 @@ files = ["src/lookup_string_in_fixed_set.c", "src/psl.c"]
 [upstream.nghttp3]
 url = "https://github.com/ngtcp2/nghttp3.git"
 commit = "27268d13047ce22e9849c74427bafd19688c3785"
-files = ["lib/nghttp3_version.c", "lib/nghttp3_debug.c", "lib/nghttp3_err.c", "lib/nghttp3_vec.c", "lib/nghttp3_mem.c", "lib/nghttp3_buf.c", "lib/nghttp3_range.c", "lib/nghttp3_opl.c", "lib/nghttp3_str.c", "lib/nghttp3_conv.c"]
+files = ["lib/nghttp3_version.c", "lib/nghttp3_debug.c", "lib/nghttp3_err.c", "lib/nghttp3_vec.c", "lib/nghttp3_mem.c", "lib/nghttp3_buf.c", "lib/nghttp3_range.c", "lib/nghttp3_opl.c", "lib/nghttp3_str.c", "lib/nghttp3_balloc.c", "lib/nghttp3_callbacks.c", "lib/nghttp3_conn.c", "lib/nghttp3_conv.c", "lib/nghttp3_frame.c", "lib/nghttp3_gaptr.c", "lib/nghttp3_http.c", "lib/nghttp3_idtr.c", "lib/nghttp3_ksl.c", "lib/nghttp3_map.c", "lib/nghttp3_objalloc.c", "lib/nghttp3_pq.c", "lib/nghttp3_qpack.c", "lib/nghttp3_qpack_huffman.c", "lib/nghttp3_qpack_huffman_data.c", "lib/nghttp3_ratelim.c", "lib/nghttp3_rcbuf.c", "lib/nghttp3_ringbuf.c", "lib/nghttp3_settings.c", "lib/nghttp3_stream.c", "lib/nghttp3_tnode.c", "lib/nghttp3_unreachable.c", "lib/sfparse/sfparse.c"]
 
 [upstream.zlib]
 revision-policy = "proved-pin"
@@ -199,17 +196,20 @@ patch = "patches/zlib.patch"
 [upstream.brotli]
 url = "https://github.com/google/brotli.git"
 commit = "717514a67b3f8abf53365d4471a102a60fff8ef5"
-files = ["c/common/constants.c", "c/common/context.c", "c/common/platform.c", "c/dec/dec_static_init.c", "c/dec/prefix.c", "c/enc/command.c", "c/enc/enc_static_init.c"]
+patch = "patches/brotli.patch"
+files = ["c/common/constants.c", "c/common/context.c", "c/common/dictionary.c", "c/common/platform.c", "c/common/shared_dictionary.c", "c/common/transform.c", "c/dec/bit_reader.c", "c/dec/dec_static_init.c", "c/dec/decode.c", "c/dec/huffman.c", "c/dec/prefix.c", "c/dec/state.c", "c/enc/backward_references.c", "c/enc/backward_references_hq.c", "c/enc/bit_cost.c", "c/enc/block_splitter.c", "c/enc/brotli_bit_stream.c", "c/enc/cluster.c", "c/enc/command.c", "c/enc/compound_dictionary.c", "c/enc/compress_fragment.c", "c/enc/compress_fragment_two_pass.c", "c/enc/dictionary_hash.c", "c/enc/enc_static_init.c", "c/enc/encode.c", "c/enc/encoder_dict.c", "c/enc/entropy_encode.c", "c/enc/fast_log.c", "c/enc/histogram.c", "c/enc/literal_cost.c", "c/enc/memory.c", "c/enc/metablock.c", "c/enc/static_dict.c", "c/enc/static_dict_lut.c", "c/enc/utf8_util.c"]
 
 [upstream.zstd]
 url = "https://github.com/facebook/zstd.git"
 commit = "cb4a31bf52b5e21275aa2167057605b585897db0"
-files = ["lib/common/debug.c", "lib/common/threading.c", "lib/common/error_private.c", "lib/common/zstd_common.c"]
+patch = "patches/zstd.patch"
+files = ["lib/common/debug.c", "lib/common/entropy_common.c", "lib/common/error_private.c", "lib/common/fse_decompress.c", "lib/common/pool.c", "lib/common/threading.c", "lib/common/xxhash.c", "lib/common/zstd_common.c", "lib/compress/fse_compress.c", "lib/compress/hist.c", "lib/compress/huf_compress.c", "lib/compress/zstd_compress.c", "lib/compress/zstd_compress_literals.c", "lib/compress/zstd_compress_sequences.c", "lib/compress/zstd_compress_superblock.c", "lib/compress/zstd_double_fast.c", "lib/compress/zstd_fast.c", "lib/compress/zstd_lazy.c", "lib/compress/zstd_ldm.c", "lib/compress/zstd_opt.c", "lib/compress/zstd_preSplit.c", "lib/compress/zstdmt_compress.c", "lib/decompress/huf_decompress.c", "lib/decompress/zstd_ddict.c", "lib/decompress/zstd_decompress.c", "lib/decompress/zstd_decompress_block.c", "lib/dictBuilder/cover.c", "lib/dictBuilder/divsufsort.c", "lib/dictBuilder/fastcover.c", "lib/dictBuilder/zdict.c"]
 
 [upstream.curl]
 url = "https://github.com/curl/curl.git"
 commit = "a5b460f3b7256f208ecdaa696fe5376b6e1f3de6"
-files = ["lib/curlx/nonblock.c"]
+patch = "patches/curl.patch"
+files = ["lib/curlx/nonblock.c", "lib/altsvc.c", "lib/amigaos.c", "lib/api.c", "lib/bufq.c", "lib/bufref.c", "lib/cf-h1-proxy.c", "lib/cf-h2-proxy.c", "lib/cf-haproxy.c", "lib/cf-https-connect.c", "lib/cf-ip-happy.c", "lib/cf-recvbuf.c", "lib/cf-setup.c", "lib/cf-socket.c", "lib/cfilters.c", "lib/conncache.c", "lib/connect.c", "lib/content_encoding.c", "lib/cookie.c", "lib/creds.c", "lib/cshutdn.c", "lib/curl_addrinfo.c", "lib/curl_ed25519.c", "lib/curl_fnmatch.c", "lib/curl_fopen.c", "lib/curl_get_line.c", "lib/curl_gethostname.c", "lib/curl_gssapi.c", "lib/curl_memrchr.c", "lib/curl_range.c", "lib/curl_refcount.c", "lib/curl_sasl.c", "lib/curl_sha512_256.c", "lib/curl_share.c", "lib/curl_sspi.c", "lib/curl_threads.c", "lib/curl_trc.c", "lib/curlx/base64.c", "lib/curlx/basename.c", "lib/curlx/dynbuf.c", "lib/curlx/inet_ntop.c", "lib/curlx/inet_pton.c", "lib/curlx/multibyte.c", "lib/curlx/snprintf.c", "lib/curlx/strcopy.c", "lib/curlx/strdup.c", "lib/curlx/strerr.c", "lib/curlx/strparse.c", "lib/curlx/timediff.c", "lib/curlx/timeval.c", "lib/curlx/version_win32.c", "lib/curlx/wait.c", "lib/curlx/warnless.c", "lib/curlx/win32-fopen.c", "lib/curlx/winapi.c", "lib/cw-out.c", "lib/cw-pause.c", "lib/dict.c", "lib/dynhds.c", "lib/easy.c", "lib/easygetopt.c", "lib/easyoptions.c", "lib/escape.c", "lib/fake_addrinfo.c", "lib/file.c", "lib/fileinfo.c", "lib/formdata.c", "lib/frzn_strs.c", "lib/ftp.c", "lib/ftplistparser.c", "lib/getenv.c", "lib/getinfo.c", "lib/gopher.c", "lib/hash.c", "lib/headers.c", "lib/hmac.c", "lib/hsts.c", "lib/http.c", "lib/http1.c", "lib/http2.c", "lib/http_aws_sigv4.c", "lib/http_chunks.c", "lib/http_digest.c", "lib/http_httpsig.c", "lib/http_negotiate.c", "lib/http_proxy.c", "lib/idn.c", "lib/if2ip.c", "lib/imap.c", "lib/ldap.c", "lib/llist.c", "lib/macos.c", "lib/md5.c", "lib/memdebug.c", "lib/mime.c", "lib/mprintf.c", "lib/mqtt.c", "lib/multi.c", "lib/multi_ev.c", "lib/multi_ntfy.c", "lib/netrc.c", "lib/ngh2_shim.c", "lib/openldap.c", "lib/parsedate.c", "lib/peer.c", "lib/pingpong.c", "lib/pop3.c", "lib/progress.c", "lib/protocol.c", "lib/proxy.c", "lib/psl.c", "lib/ptrarray.c", "lib/rand.c", "lib/ratelimit.c", "lib/request.c", "lib/rtsp.c", "lib/select.c", "lib/sendf.c", "lib/setopt.c", "lib/sha256.c", "lib/slist.c", "lib/smtp.c", "lib/socketpair.c", "lib/socks.c", "lib/socks_gssapi.c", "lib/socks_sspi.c", "lib/splay.c", "lib/strcase.c", "lib/strequal.c", "lib/strerror.c", "lib/telnet.c", "lib/tftp.c", "lib/thrdpool.c", "lib/thrdqueue.c", "lib/transfer.c", "lib/u32_ptrset.c", "lib/u8_strset.c", "lib/uint-bset.c", "lib/uint-spbset.c", "lib/uint-table.c", "lib/url.c", "lib/urlapi.c", "lib/vauth/cleartext.c", "lib/vauth/cram.c", "lib/vauth/digest.c", "lib/vauth/digest_sspi.c", "lib/vauth/gsasl.c", "lib/vauth/krb5_gssapi.c", "lib/vauth/krb5_sspi.c", "lib/vauth/oauth2.c", "lib/vauth/spnego_gssapi.c", "lib/vauth/spnego_sspi.c", "lib/vauth/vauth.c", "lib/vdns/asyn-ares.c", "lib/vdns/asyn-base.c", "lib/vdns/asyn-thrdd.c", "lib/vdns/cf-dns.c", "lib/vdns/dnscache.c", "lib/vdns/doh.c", "lib/vdns/hostip.c", "lib/vdns/hostip4.c", "lib/vdns/hostip6.c", "lib/vdns/httpsrr.c", "lib/version.c", "lib/vquic/capsule.c", "lib/vquic/cf-capsule.c", "lib/vquic/cf-ngtcp2-cmn.c", "lib/vquic/cf-ngtcp2-proxy.c", "lib/vquic/cf-ngtcp2.c", "lib/vquic/cf-quiche.c", "lib/vquic/ngtcp2_shim.c", "lib/vquic/vquic-tls.c", "lib/vquic/vquic.c", "lib/vssh/libssh.c", "lib/vssh/libssh2.c", "lib/vssh/vssh.c", "lib/vtls/apple.c", "lib/vtls/cipher_suite.c", "lib/vtls/gtls.c", "lib/vtls/hostcheck.c", "lib/vtls/keylog.c", "lib/vtls/mbedtls.c", "lib/vtls/openssl.c", "lib/vtls/rustls.c", "lib/vtls/schannel.c", "lib/vtls/schannel_verify.c", "lib/vtls/vtls.c", "lib/vtls/vtls_config.c", "lib/vtls/vtls_scache.c", "lib/vtls/vtls_spack.c", "lib/vtls/wolfssl.c", "lib/vtls/x509asn1.c", "lib/ws.c"]
 
 [upstream.krb5]
 url = "https://github.com/krb5/krb5.git"
@@ -219,33 +219,36 @@ files = ["src/util/et/et_name.c"]
 [upstream.libidn2]
 url = "https://gitlab.com/libidn/libidn2.git"
 commit = "66cd602a365296d567ee85dbdf59c1d7ef8135c6"
-files = ["lib/free.c"]
+patch = "patches/libidn2.patch"
+files = ["lib/free.c", "gl/basename-lgpl.c", "gl/c-ctype.c", "gl/c-strcasecmp.c", "gl/c-strncasecmp.c", "gl/cloexec.c", "gl/fcntl.c", "gl/fd-hook.c", "gl/fseterr.c", "gl/getdelim.c", "gl/getline.c", "gl/getprogname.c", "gl/localcharset.c", "gl/malloca.c", "gl/progname.c", "gl/stat-time.c", "gl/stdlib.c", "gl/striconveh.c", "gl/striconveha.c", "gl/string.c", "gl/uniconv/u8-conv-from-enc.c", "gl/uniconv/u8-strconv-from-enc.c", "gl/uniconv/u8-strconv-from-locale.c", "gl/uniconv/u8-strconv-to-enc.c", "gl/uniconv/u8-strconv-to-locale.c", "gl/unictype/bidi_of.c", "gl/unictype/categ_M.c", "gl/unictype/categ_none.c", "gl/unictype/categ_of.c", "gl/unictype/categ_test.c", "gl/unictype/combiningclass.c", "gl/unictype/joiningtype_of.c", "gl/unictype/scripts.c", "gl/uninorm/canonical-decomposition.c", "gl/uninorm/composition.c", "gl/uninorm/decompose-internal.c", "gl/uninorm/decomposition-table.c", "gl/uninorm/nfc.c", "gl/uninorm/nfd.c", "gl/uninorm/u32-normalize.c", "gl/unistd.c", "gl/unistr/u32-cmp.c", "gl/unistr/u32-cpy-alloc.c", "gl/unistr/u32-cpy.c", "gl/unistr/u32-mbtouc-unsafe.c", "gl/unistr/u32-strlen.c", "gl/unistr/u32-to-u8.c", "gl/unistr/u32-uctomb.c", "gl/unistr/u8-check.c", "gl/unistr/u8-mblen.c", "gl/unistr/u8-mbtouc-aux.c", "gl/unistr/u8-mbtouc-unsafe-aux.c", "gl/unistr/u8-mbtouc-unsafe.c", "gl/unistr/u8-mbtouc.c", "gl/unistr/u8-mbtoucr.c", "gl/unistr/u8-prev.c", "gl/unistr/u8-strlen.c", "gl/unistr/u8-to-u32.c", "gl/unistr/u8-uctomb-aux.c", "gl/unistr/u8-uctomb.c", "gl/version-etc.c", "lib/bidi.c", "lib/context.c", "lib/data.c", "lib/decode.c", "lib/error.c", "lib/idna.c", "lib/lookup.c", "lib/punycode.c", "lib/register.c", "lib/tables.c", "lib/tr46map.c", "lib/version.c"]
 
 [upstream.libunistring]
 url = "https://https.git.savannah.gnu.org/git/libunistring.git"
 mirrors = ["https://github.com/cla7aye15I4nd/opensource-gnu__libunistring.git"]
 commit = "b86caa3ca027b52aa90b45db724404ed363c221c"
+patch = "patches/libunistring.patch"
 files = ["lib/unistr/u32-check.c"]
 
 [upstream.libssh2]
 url = "https://github.com/libssh2/libssh2.git"
 commit = "44cd1c28741e5dcf1783daa9b97008647a514d24"
-files = ["src/version.c"]
+patch = "patches/libssh2.patch"
+files = ["src/version.c", "src/agent.c", "src/bcrypt_pbkdf.c", "src/chacha.c", "src/channel.c", "src/cipher-chachapoly.c", "src/comp.c", "src/crypt.c", "src/global.c", "src/hostkey.c", "src/keepalive.c", "src/kex.c", "src/knownhost.c", "src/libgcrypt.c", "src/mac.c", "src/mbedtls.c", "src/misc.c", "src/openssl.c", "src/os400qc3.c", "src/packet.c", "src/pem.c", "src/poly1305.c", "src/publickey.c", "src/scp.c", "src/session.c", "src/sftp.c", "src/transport.c", "src/userauth.c", "src/userauth_kbd_packet.c", "src/wincng.c"]
 
 [upstream.nghttp2]
 url = "https://github.com/nghttp2/nghttp2.git"
 commit = "00f2328847648589c0c140df93c35102f2c9238f"
-files = ["lib/nghttp2_version.c"]
+files = ["lib/nghttp2_version.c", "lib/nghttp2_alpn.c", "lib/nghttp2_buf.c", "lib/nghttp2_callbacks.c", "lib/nghttp2_debug.c", "lib/nghttp2_extpri.c", "lib/nghttp2_frame.c", "lib/nghttp2_hd.c", "lib/nghttp2_hd_huffman.c", "lib/nghttp2_hd_huffman_data.c", "lib/nghttp2_helper.c", "lib/nghttp2_http.c", "lib/nghttp2_map.c", "lib/nghttp2_mem.c", "lib/nghttp2_option.c", "lib/nghttp2_outbound_item.c", "lib/nghttp2_pq.c", "lib/nghttp2_priority_spec.c", "lib/nghttp2_queue.c", "lib/nghttp2_ratelim.c", "lib/nghttp2_rcbuf.c", "lib/nghttp2_session.c", "lib/nghttp2_stream.c", "lib/nghttp2_submit.c", "lib/nghttp2_time.c", "lib/sfparse.c"]
 
 [upstream.ngtcp2]
 url = "https://github.com/ngtcp2/ngtcp2.git"
 commit = "4f7affe5723648a7ab75dff0e4683e06a83f8460"
-files = ["lib/ngtcp2_version.c"]
+files = ["lib/ngtcp2_acktr.c", "lib/ngtcp2_addr.c", "lib/ngtcp2_balloc.c", "lib/ngtcp2_bbr.c", "lib/ngtcp2_buf.c", "lib/ngtcp2_callbacks.c", "lib/ngtcp2_cc.c", "lib/ngtcp2_cid.c", "lib/ngtcp2_conn.c", "lib/ngtcp2_conn_info.c", "lib/ngtcp2_conv.c", "lib/ngtcp2_crypto.c", "lib/ngtcp2_dcidtr.c", "lib/ngtcp2_err.c", "lib/ngtcp2_fmt.c", "lib/ngtcp2_frame_chain.c", "lib/ngtcp2_gaptr.c", "lib/ngtcp2_idtr.c", "lib/ngtcp2_ksl.c", "lib/ngtcp2_log.c", "lib/ngtcp2_map.c", "lib/ngtcp2_mem.c", "lib/ngtcp2_objalloc.c", "lib/ngtcp2_opl.c", "lib/ngtcp2_path.c", "lib/ngtcp2_pcg.c", "lib/ngtcp2_pkt.c", "lib/ngtcp2_pmtud.c", "lib/ngtcp2_ppe.c", "lib/ngtcp2_pq.c", "lib/ngtcp2_pv.c", "lib/ngtcp2_qlog.c", "lib/ngtcp2_range.c", "lib/ngtcp2_ratelim.c", "lib/ngtcp2_ringbuf.c", "lib/ngtcp2_rob.c", "lib/ngtcp2_rst.c", "lib/ngtcp2_rtb.c", "lib/ngtcp2_settings.c", "lib/ngtcp2_str.c", "lib/ngtcp2_strm.c", "lib/ngtcp2_transport_params.c", "lib/ngtcp2_unreachable.c", "lib/ngtcp2_vec.c", "lib/ngtcp2_version.c", "lib/ngtcp2_wf.c"]
 
 [upstream.openldap]
 url = "https://git.openldap.org/openldap/openldap.git"
 commit = "bfd8eedc9e669e6a7677dd77d1b65a6744662145"
-files = ["libraries/liblutil/hash.c"]
+files = ["libraries/liblutil/hash.c", "libraries/liblber/assert.c", "libraries/liblber/bprint.c", "libraries/liblber/debug.c", "libraries/liblber/decode.c", "libraries/liblber/encode.c", "libraries/liblber/io.c", "libraries/liblber/memory.c", "libraries/liblber/options.c", "libraries/liblber/sockbuf.c", "libraries/liblber/stdio.c", "libraries/liblber/version.c", "libraries/libldap/abandon.c", "libraries/libldap/account_usability.c", "libraries/libldap/add.c", "libraries/libldap/addentry.c", "libraries/libldap/assertion.c", "libraries/libldap/avl.c", "libraries/libldap/bind.c", "libraries/libldap/cancel.c", "libraries/libldap/charray.c", "libraries/libldap/compare.c", "libraries/libldap/controls.c", "libraries/libldap/cyrus.c", "libraries/libldap/dds.c", "libraries/libldap/delete.c", "libraries/libldap/deref.c", "libraries/libldap/dnssrv.c", "libraries/libldap/error.c", "libraries/libldap/extended.c", "libraries/libldap/fetch.c", "libraries/libldap/filter.c", "libraries/libldap/free.c", "libraries/libldap/getattr.c", "libraries/libldap/getdn.c", "libraries/libldap/getentry.c", "libraries/libldap/getvalues.c", "libraries/libldap/init.c", "libraries/libldap/lbase64.c", "libraries/libldap/ldap_sync.c", "libraries/libldap/ldif.c", "libraries/libldap/ldifutil.c", "libraries/libldap/messages.c", "libraries/libldap/modify.c", "libraries/libldap/modrdn.c", "libraries/libldap/msctrl.c", "libraries/libldap/open.c", "libraries/libldap/options.c", "libraries/libldap/os-ip.c", "libraries/libldap/os-local.c", "libraries/libldap/pagectrl.c", "libraries/libldap/passwd.c", "libraries/libldap/ppolicy.c", "libraries/libldap/print.c", "libraries/libldap/psearchctrl.c", "libraries/libldap/rdwr.c", "libraries/libldap/references.c", "libraries/libldap/request.c", "libraries/libldap/result.c", "libraries/libldap/rq.c", "libraries/libldap/sasl.c", "libraries/libldap/sbind.c", "libraries/libldap/schema.c", "libraries/libldap/search.c", "libraries/libldap/sort.c", "libraries/libldap/sortctrl.c", "libraries/libldap/stctrl.c", "libraries/libldap/string.c", "libraries/libldap/tavl.c", "libraries/libldap/thr_debug.c", "libraries/libldap/thr_nt.c", "libraries/libldap/thr_posix.c", "libraries/libldap/thr_pth.c", "libraries/libldap/thr_thr.c", "libraries/libldap/threads.c", "libraries/libldap/tls2.c", "libraries/libldap/tls_g.c", "libraries/libldap/tls_mt.c", "libraries/libldap/tls_o.c", "libraries/libldap/tpool.c", "libraries/libldap/turn.c", "libraries/libldap/txn.c", "libraries/libldap/unbind.c", "libraries/libldap/url.c", "libraries/libldap/utf-8-conv.c", "libraries/libldap/utf-8.c", "libraries/libldap/util-int.c", "libraries/libldap/vc.c", "libraries/libldap/version.c", "libraries/libldap/vlvctrl.c", "libraries/libldap/whoami.c", "libraries/liblunicode/ucdata/ucdata.c", "libraries/liblunicode/ucstr.c", "libraries/liblunicode/ure/ure.c", "libraries/liblunicode/ure/urestubs.c", "libraries/liblunicode/version.c", "libraries/liblutil/base64.c", "libraries/liblutil/detach.c", "libraries/liblutil/entropy.c", "libraries/liblutil/getpass.c", "libraries/liblutil/getpeereid.c", "libraries/liblutil/lockf.c", "libraries/liblutil/md5.c", "libraries/liblutil/meter.c", "libraries/liblutil/passfile.c", "libraries/liblutil/passwd.c", "libraries/liblutil/sasl.c", "libraries/liblutil/sha1.c", "libraries/liblutil/signal.c", "libraries/liblutil/sockpair.c", "libraries/liblutil/utils.c", "libraries/liblutil/uuid.c", "libraries/liblutil/version.c", "libraries/librewrite/config.c", "libraries/librewrite/context.c", "libraries/librewrite/escapemap.c", "libraries/librewrite/info.c", "libraries/librewrite/ldapmap.c", "libraries/librewrite/map.c", "libraries/librewrite/params.c", "libraries/librewrite/rule.c", "libraries/librewrite/session.c", "libraries/librewrite/subst.c", "libraries/librewrite/var.c", "libraries/librewrite/version.c", "libraries/librewrite/xmap.c"]
 
 [upstream.openssl]
 url = "https://github.com/openssl/openssl.git"
@@ -255,7 +258,8 @@ files = ["crypto/aes/aes_misc.c"]
 [upstream.rtmpdump]
 url = "https://git.ffmpeg.org/rtmpdump.git"
 commit = "138fdb258d9fc26f1843fd1b891180416c9dc575"
-files = ["librtmp/log.c"]
+patch = "patches/rtmpdump.patch"
+files = ["librtmp/log.c", "librtmp/amf.c", "librtmp/hashswf.c", "librtmp/parseurl.c", "librtmp/rtmp.c"]
 
 # Reference configurations for the automatic translation survey.
 [translation.brotli]

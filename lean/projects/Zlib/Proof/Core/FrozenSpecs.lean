@@ -284,13 +284,13 @@ private theorem stripConst_unqual_eq (ty : CTy) : ty.stripConst.unqual = ty.unqu
   cases ty with
   | const_ t => simp only [CTy.stripConst, CTy.unqual]; exact stripConst_unqual_eq t
   | typedef _ t => simp only [CTy.stripConst, CTy.unqual]; exact stripConst_unqual_eq t
-  | «void» | «int» _ | ptr _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | enumTy _ _ | fnPtr _ _ _ | vaList | bitField _ _ _ => rfl
+  | «void» | «int» _ | ptr _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | enumTy _ _ | fnPtr _ _ _ | vaList | bitField _ _ _ | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 private theorem stripConst_isConst_false (ty : CTy) : ty.stripConst.isConst = false := by
   cases ty with
   | const_ t => simp only [CTy.stripConst]; exact stripConst_isConst_false t
   | typedef _ t => simp only [CTy.stripConst, CTy.isConst]; exact stripConst_isConst_false t
-  | «void» | «int» _ | ptr _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | enumTy _ _ | fnPtr _ _ _ | vaList | bitField _ _ _ => rfl
+  | «void» | «int» _ | ptr _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | enumTy _ _ | fnPtr _ _ _ | vaList | bitField _ _ _ | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 private theorem writeVal_ptr_norm {m m' : Mem} {b : BlockId} {off : Int64} {p : Param} {v : Val}
     (hptr : ∃ inner, p.ty.unqual = .ptr inner)
@@ -2341,7 +2341,9 @@ def DeflateParamsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         (∃ dt, readIntField? prog.tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
         (∀ b ∈ dw.ownedList, owned b) ∧
         readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzhead" = some hd ∧
-        Zlib.Spec.DeflateHeaderReady prog.tags owned m hd ∧
+        ((∃ status, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some status ∧
+          (status = 113 ∨ status = 666)) ∨
+        (Zlib.Spec.DeflateHeaderReady prog.tags owned m hd ∧
         (hd = .null ∨
           (Zlib.Spec.HeaderDisjoint prog.tags m hd strmPtr ∧
            (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint prog.tags m hd nextOut) ∧
@@ -2357,7 +2359,7 @@ def DeflateParamsPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                readField? prog.tags m hd "gz_header_s" "comment" = some cp →
                cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen) ∧
              (status = 69 → readField? prog.tags m hd "gz_header_s" "extra" = some .null → gzidx = 0) ∧
-             (status = 73 → readField? prog.tags m hd "gz_header_s" "name" = some .null → gzidx = 0)))) ∧
+             (status = 73 → readField? prog.tags m hd "gz_header_s" "name" = some .null → gzidx = 0)))))) ∧
         sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
         (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
         readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
@@ -2442,7 +2444,9 @@ def DeflatePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         (∃ dt, readIntField? prog.tags m strmPtr "z_stream_s" "data_type" = some dt) ∧
         (∀ b ∈ dw.ownedList, owned b) ∧
         readField? prog.tags m (.ptr dw.stBid 0) "internal_state" "gzhead" = some hd ∧
-        Zlib.Spec.DeflateHeaderReady prog.tags owned m hd ∧
+        ((∃ status, readIntField? prog.tags m (.ptr dw.stBid 0) "internal_state" "status" = some status ∧
+          (status = 113 ∨ status = 666)) ∨
+        (Zlib.Spec.DeflateHeaderReady prog.tags owned m hd ∧
         (hd = .null ∨
           (Zlib.Spec.HeaderDisjoint prog.tags m hd strmPtr ∧
            (availOut = 0 ∨ Zlib.Spec.HeaderDisjoint prog.tags m hd nextOut) ∧
@@ -2458,7 +2462,7 @@ def DeflatePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
                readField? prog.tags m hd "gz_header_s" "comment" = some cp →
                cp = .ptr cb coff → m.strlenAt cb coff = some clen → gzidx ≤ clen) ∧
              (status = 69 → readField? prog.tags m hd "gz_header_s" "extra" = some .null → gzidx = 0) ∧
-             (status = 73 → readField? prog.tags m hd "gz_header_s" "name" = some .null → gzidx = 0)))) ∧
+             (status = 73 → readField? prog.tags m hd "gz_header_s" "name" = some .null → gzidx = 0)))))) ∧
         sb ∉ dw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 dw.ownedList ∧
         (m0.blocks sb).isNone = true ∧ sb ≠ os0.errnoBlk ∧
         readField? prog.tags m strmPtr "z_stream_s" "next_in" = some nextIn ∧
@@ -2781,7 +2785,14 @@ theorem FrozenDeflateExportSpecs.toDeflateMainSpecs {prog : Prog} {gEnv : Env} {
   deflateParams_spec := by
     refine CallWPTermSpec.mono (Pre1 := DeflateParamsPre prog gEnv m0 os0)
       (Post1 := FrozenDeflateParamsPost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
+      (fun _ _ _ hp => by
+        rcases hp with ⟨lib, sp, lvl, strat, args, hst⟩
+        refine ⟨lib, sp, lvl, strat, args, ?_⟩
+        rcases hst with hnull | ⟨sb, soff, dw, ni, no, ai, ao, own, hd, hptr, hcell, hinv,
+          hti, hto, hdt, hown, hgz, hready, hdis, hrest⟩
+        · exact Or.inl hnull
+        · exact Or.inr ⟨sb, soff, dw, ni, no, ai, ao, own, hd, hptr, hcell, hinv,
+            hti, hto, hdt, hown, hgz, Or.inr ⟨hready, hdis⟩, hrest⟩) (fun _ _ _ _ _ _ _ hp => hp.1) ?_
     refine sexp.deflateParams.toCallWPTermSpec h.prog_fns_deflateParams rfl fun m os args hpre _ pv hpv => ?_
     rcases hpre with ⟨_, strmPtr, level, strat, rfl, hst⟩
     simp only [Zlib.Deflate.deflateTU_fn_deflateParams, List.zip, List.zipWith, List.mem_cons,
@@ -2795,7 +2806,14 @@ theorem FrozenDeflateExportSpecs.toDeflateMainSpecs {prog : Prog} {gEnv : Env} {
   deflate_spec := by
     refine CallWPTermSpec.mono (Pre1 := DeflatePre prog gEnv m0 os0)
       (Post1 := FrozenDeflatePost prog gEnv m0 os0)
-      (fun _ _ _ hp => hp) (fun _ _ _ _ _ _ _ hp => hp.1.1.1) ?_
+      (fun _ _ _ hp => by
+        rcases hp with ⟨lib, sp, fl, args, hst⟩
+        refine ⟨lib, sp, fl, args, ?_⟩
+        rcases hst with hnull | ⟨sb, soff, dw, ni, no, ai, ao, own, hd, hptr, hcell, hinv,
+          hti, hto, hdt, hown, hgz, hready, hdis, hrest⟩
+        · exact Or.inl hnull
+        · exact Or.inr ⟨sb, soff, dw, ni, no, ai, ao, own, hd, hptr, hcell, hinv,
+            hti, hto, hdt, hown, hgz, Or.inr ⟨hready, hdis⟩, hrest⟩) (fun _ _ _ _ _ _ _ hp => hp.1.1.1) ?_
     refine sexp.deflate.toCallWPTermSpec h.prog_fns_deflate rfl fun m os args hpre _ pv hpv => ?_
     rcases hpre with ⟨_, strmPtr, flush, rfl, hst⟩
     simp only [Zlib.Deflate.deflateTU_fn_deflate, List.zip, List.zipWith, List.mem_cons,
@@ -3103,7 +3121,7 @@ def UpdatewindowPre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     sb ∉ iw.ownedList ∧ HeapBlocksFreshFromLib m0 os0 iw.ownedList ∧
     ∃ eb eoff, endPtr = .ptr eb eoff ∧ copy.toNat ≤ eoff.toInt ∧
       Readable m (.ptr eb (Int64.ofInt (eoff.toInt - copy.toNat))) copy.toNat ∧
-      (copy.toNat = 0 ∨ eb ∉ iw.ownedList) ∧ (copy.toNat = 0 ∨ eb ≠ sb)
+      (copy.toNat = 0 ∨ eb ∉ iw.ownedList)
 
 def UpdatewindowPost (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
     (m : Mem) (os : OSState) (args : List Val) (ret : Val) (m' : Mem) (os' : OSState) : Prop :=
@@ -3191,7 +3209,7 @@ def InflatePre (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
         (availOut = 0 ∨ (Writable m nextOut availOut ∧
           DisjointFrom nextOut (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
         (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
-        (availOut = 0 → ∀ ws,
+        (nextOut ≠ .null → availOut = 0 → ∀ ws,
           readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
           ws = 0 ∨ Readable m nextOut 0) ∧
         (∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →

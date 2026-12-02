@@ -32,6 +32,12 @@ pin() {
   toml_get pins "$1"
 }
 
+run_oss_proof() {
+  cargo_bin=${CARGO:-$(command -v cargo 2>/dev/null || echo "$HOME/.cargo/bin/cargo")}
+  "$cargo_bin" build --release --quiet --manifest-path "$ROOT/tools/Cargo.toml"
+  "$ROOT/tools/target/release/oss-proof" "$@"
+}
+
 # One value of the `[upstream.<name>]` table (a library), or a failure if it is missing.
 upstream() {
   v=$(toml_get "upstream.$1" "$2")
@@ -217,7 +223,7 @@ run_compression_binary() {
   run_lean_exe "$project" emit "$work/lean"
   files=$(toml_list "upstream.$project" files)
   # Paths come from the pinned file list and contain no whitespace.
-  python3 "$SCRIPT_DIR/compression_objects.py" "$project" "$scope" "$tree" "$work" "$cc" $files ${target:+--target="$target"}
+  run_oss_proof compression-objects "$project" "$scope" "$tree" "$work" "$cc" $files ${target:+--target="$target"}
 }
 
 # libunistring members are built from generated headers and a configured per-object command.
@@ -226,9 +232,9 @@ run_libunistring_binary() {
   cc_cmd=${CC:-clang-18}
   mkdir -p "$BUILD"
   work=$(mktemp -d "$BUILD/libunistring-XXXXXX")
-  python3 "$SCRIPT_DIR/translation_build.py" libunistring "$work/reference" --cc "$cc_cmd" --jobs 3
+  run_oss_proof translate build libunistring "$work/reference" --cc "$cc_cmd" --jobs 3
   run_lean_exe libunistring emit "$work/lean" >/dev/null
-  python3 "$SCRIPT_DIR/translation_registered.py" libunistring --build "$work/reference/build.json" \
+  run_oss_proof translate registered libunistring --build "$work/reference/build.json" \
     --lean-dir "$work/lean" --ar "${AR:-ar}"
 }
 
@@ -434,8 +440,7 @@ EOF
   echo "[libssh2] $count/$count covered static-library objects byte-identical"
 }
 
-# Compare the covered objects of libidn2 against the upstream sources using the
-# library's visibility flags and generated idn2.h header.
+# Compare the covered objects of libidn2 in the upstream static-library build.
 run_binary_libidn2() {
   cc_cmd=${CC:-$(default_clang)}
   case "${1:-}" in
@@ -452,37 +457,86 @@ run_binary_libidn2() {
     }
   fi
   tree=$(fetch_upstream libidn2)
+  gnulib_rev=$(sed -n 's/^GNULIB_REVISION=//p' "$tree/bootstrap.conf" | head -n 1)
+  [ -n "$gnulib_rev" ] || { echo "Missing GNULIB_REVISION in libidn2 bootstrap.conf" >&2; exit 1; }
+  gnulib_dir="$UPSTREAM/gnulib-libidn2"
+  if ! git -C "$gnulib_dir" cat-file -e "$gnulib_rev^{commit}" 2>/dev/null; then
+    mkdir -p "$gnulib_dir"
+    git -C "$gnulib_dir" init -q
+    git -C "$gnulib_dir" fetch -q --depth 1 https://github.com/coreutils/gnulib.git "$gnulib_rev"
+  fi
+  git -C "$gnulib_dir" -c advice.detachedHead=false checkout -q -f "$gnulib_rev"
+  git -C "$gnulib_dir" clean -q -f -d -x
+
   work=$(mktemp -d "$BUILD/libidn2-XXXXXX")
-  mkdir -p "$work/src" "$work/inc" "$work/reference" "$work/out"
+  mkdir -p "$work/src" "$work/reference"
   (cd "$tree" && tar --exclude=.git -cf - .) | (cd "$work/src" && tar -xf -)
   run_lean_exe libidn2 emit "$work/lean"
-  printf '#define HAVE_VISIBILITY 1\n' > "$work/inc/config.h"
-  ver=$(tr -d '\r\n' < "$work/src/.prev-version")
-  maj=$(printf '%s' "$ver" | cut -d. -f1)
-  min=$(printf '%s' "$ver" | cut -d. -f2)
-  pat=$(printf '%s' "$ver" | cut -d. -f3)
-  num=$(printf '0x%02x%02x%04x' "$maj" "$min" "$pat")
-  sed -e "s/@VERSION@/$ver/g" -e "s/@NUMBER_VERSION@/$num/g" \
-    -e "s/@MAJOR_VERSION@/$maj/g" -e "s/@MINOR_VERSION@/$min/g" \
-    -e "s/@PATCH_VERSION@/$pat/g" \
-    "$work/src/lib/idn2.h.in" > "$work/inc/idn2.h"
+  (
+    cd "$work/src"
+    gengetopt_bin=$(command -v gengetopt 2>/dev/null || echo true)
+    GENGETOPT="$gengetopt_bin" ./bootstrap --skip-po --no-git --gnulib-srcdir="$gnulib_dir" >/dev/null 2>&1
+    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --with-included-libunistring >/dev/null 2>&1
+    make -s -j4 -C gl >/dev/null
+    make -s -j4 -C lib >/dev/null
+  )
 
   files=$(toml_list upstream.libidn2 files)
   [ -n "$files" ] || { echo "No libidn2 translation units selected" >&2; exit 1; }
-  cflags="$target_flags -O2 -DIDN2_BUILDING -fvisibility=hidden -Wall -Wextra -Werror -I$work/inc -I$work/src/lib"
   count=0
   while IFS= read -r file; do
-    obj=$(printf '%s' "$file" | tr '/' '_')
-    obj="${obj%.c}.o"
-    (cd "$work/src" && $cc_cmd $cflags -c "$file" -o "$work/reference/$obj")
+    case "$file" in
+      lib/*.c)
+        base=$(basename "$file" .c)
+        obj="lib/${base}.o"
+        lo="lib/${base}.lo" ;;
+      gl/*.c)
+        rel=${file#gl/}
+        sub=$(dirname "$rel")
+        base=$(basename "$rel" .c)
+        if [ "$sub" = "." ]; then
+          obj="gl/libgnu_la-${base}.o"
+          lo="gl/libgnu_la-${base}.lo"
+        else
+          obj="gl/${sub}/libgnu_la-${base}.o"
+          lo="gl/${sub}/libgnu_la-${base}.lo"
+        fi ;;
+      *)
+        echo "Unexpected libidn2 source path: $file" >&2; exit 1 ;;
+    esac
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/src/$obj" "$work/reference/$file.o"
+    rm -f "$work/src/$lo"
     cp "$work/lean/$file" "$work/src/$file"
-    (cd "$work/src" && $cc_cmd $cflags -c "$file" -o "$work/out/$obj")
-    cmp "$work/reference/$obj" "$work/out/$obj"
     count=$((count + 1))
   done <<EOF
 $files
 EOF
-  echo "[libidn2] $count/$count covered library objects byte-identical"
+  (
+    cd "$work/src"
+    make -s -j4 -C gl >/dev/null
+    make -s -j4 -C lib >/dev/null
+  )
+  while IFS= read -r file; do
+    case "$file" in
+      lib/*.c)
+        base=$(basename "$file" .c)
+        obj="lib/${base}.o" ;;
+      gl/*.c)
+        rel=${file#gl/}
+        sub=$(dirname "$rel")
+        base=$(basename "$rel" .c)
+        if [ "$sub" = "." ]; then
+          obj="gl/libgnu_la-${base}.o"
+        else
+          obj="gl/${sub}/libgnu_la-${base}.o"
+        fi ;;
+    esac
+    cmp "$work/reference/$file.o" "$work/src/$obj"
+  done <<EOF
+$files
+EOF
+  echo "[libidn2] $count/$count covered static-library objects byte-identical"
 }
 
 # Compare the covered objects in the upstream curl static-library build.
@@ -510,21 +564,31 @@ run_binary_curl() {
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$target_flags" \
     -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_CURL_EXE=OFF \
     -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DCURL_USE_OPENSSL=ON \
-    -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=ON -DCURL_ZLIB=ON -DCURL_ZSTD=ON >/dev/null
+    -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=ON -DCURL_ZLIB=ON -DCURL_ZSTD=ON \
+    -DCURL_BROTLI=OFF -DUSE_NGHTTP2=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_USE_LIBSSH=OFF \
+    -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON -DCURL_USE_GSSAPI=OFF \
+    -DCURL_USE_GSASL=OFF -DUSE_NGTCP2=OFF -DUSE_QUICHE=OFF \
+    -DCURL_USE_LIBUV=OFF >/dev/null
 
   files=$(toml_list upstream.curl files)
   [ -n "$files" ] || { echo "No curl translation units selected" >&2; exit 1; }
+  cmake --build "$work/cmake" --target libcurl_static -j4 >/dev/null
   count=0
   while IFS= read -r file; do
     rel=${file#lib/}
     obj="lib/CMakeFiles/libcurl_static.dir/${rel}.o"
-    make -s -C "$work/cmake/lib" "${rel}.o"
     mkdir -p "$work/reference/$(dirname "$file")"
     mv "$work/cmake/$obj" "$work/reference/$file.o"
     cp "$work/lean/$file" "$work/src/$file"
-    make -s -C "$work/cmake/lib" "${rel}.o"
-    cmp "$work/reference/$file.o" "$work/cmake/$obj"
     count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  cmake --build "$work/cmake" --target libcurl_static -j4 >/dev/null
+  while IFS= read -r file; do
+    rel=${file#lib/}
+    obj="lib/CMakeFiles/libcurl_static.dir/${rel}.o"
+    cmp "$work/reference/$file.o" "$work/cmake/$obj"
   done <<EOF
 $files
 EOF
@@ -603,24 +667,37 @@ run_binary_openldap() {
   run_lean_exe openldap emit "$work/lean"
   (
     cd "$work/src"
-    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --disable-slapd >/dev/null 2>&1
-    make -s -C include >/dev/null
+    export SOURCE_DATE_EPOCH=0
+    CC="$cc_cmd" CFLAGS="-O2 $target_flags" ./configure --enable-static --disable-shared --disable-slapd --without-cyrus-sasl >/dev/null 2>&1
+    make -s -j4 -C include >/dev/null
+    make -s -j4 -C libraries >/dev/null
   )
 
   files=$(toml_list upstream.openldap files)
   [ -n "$files" ] || { echo "No openldap translation units selected" >&2; exit 1; }
   count=0
   while IFS= read -r file; do
-    dir=$(dirname "$file")
+    lib_dir=$(printf '%s' "$file" | cut -d/ -f1-2)
     base=$(basename "$file" .c)
     obj="${base}.o"
-    (cd "$work/src" && make -s -C "$dir" "$obj")
-    mkdir -p "$work/reference/$dir"
-    mv "$work/src/$dir/$obj" "$work/reference/$file.o"
+    mkdir -p "$work/reference/$(dirname "$file")"
+    mv "$work/src/$lib_dir/$obj" "$work/reference/$file.o"
+    rm -f "$work/src/$lib_dir/${base}.lo"
     cp "$work/lean/$file" "$work/src/$file"
-    (cd "$work/src" && make -s -C "$dir" "$obj")
-    cmp "$work/reference/$file.o" "$work/src/$dir/$obj"
     count=$((count + 1))
+  done <<EOF
+$files
+EOF
+  (
+    cd "$work/src"
+    export SOURCE_DATE_EPOCH=0
+    make -s -j4 -C libraries >/dev/null
+  )
+  while IFS= read -r file; do
+    lib_dir=$(printf '%s' "$file" | cut -d/ -f1-2)
+    base=$(basename "$file" .c)
+    obj="${base}.o"
+    cmp "$work/reference/$file.o" "$work/src/$lib_dir/$obj"
   done <<EOF
 $files
 EOF

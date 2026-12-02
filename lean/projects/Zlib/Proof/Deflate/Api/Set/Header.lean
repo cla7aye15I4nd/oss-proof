@@ -284,7 +284,7 @@ theorem deflateSetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
     (fun p hp => by simp [deflateTU_fn_deflateSetHeader] at hp; rcases hp with rfl | rfl <;> simp [IsSimpleParamTy, CTy.unqual])
     (fun _ _ _ _ hInv hv => hInv.empty_owned hv)
     (fun v owned m os args hInv hcp hawt => by
-      obtain ⟨strm, head, rfl, _, _⟩ := argsWellTyped_2 hawt
+      obtain ⟨strm, head, rfl, _, hhead⟩ := argsWellTyped_2 hawt
       rcases hcp with ⟨hsa, hrest⟩
       refine ⟨hInv.toLibGlobalsOk, strm, head, rfl, ?_⟩
       rcases hsa with rfl | ⟨⟨sb, rfl⟩, ⟨sb', hpb, hhas⟩, htc, _⟩
@@ -293,21 +293,18 @@ theorem deflateSetHeader_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSSta
         obtain ⟨dw, hdw, hnot_sb, hown, _⟩ := ZlibInv.lookup_deflate hInv hhas
         rcases hrest with hbad | hall
         · cases hbad
-        obtain ⟨hready, _, hst_or⟩ := hall _ hdw.1.2.2.1
-        refine Or.inr ⟨sb, 0, dw, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm), ?_, ?_⟩
-        · rcases hready with rfl | ⟨⟨hb, hoff, _, rfl, _⟩, _⟩
-          · exact Or.inl rfl
-          · exact Or.inr ⟨hb, hoff, rfl⟩
-        · intro hnull st hst hin
-          rcases hst_or with hne | ⟨c69, c73, c91, c103⟩
-          · exact hne hnull
-          have hok_d := internalStateLayoutOK_of_init h
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hin
-          rcases hin with rfl | rfl | rfl | rfl
-          · exact c69 _ (status_nat_of_int hok_d hst (by decide)) (by decide)
-          · exact c73 _ (status_nat_of_int hok_d hst (by decide)) (by decide)
-          · exact c91 _ (status_nat_of_int hok_d hst (by decide)) (by decide)
-          · exact c103 _ (status_nat_of_int hok_d hst (by decide)) (by decide))
+        have hst_or := hall _ hdw.1.2.2.1
+        refine Or.inr ⟨sb, 0, dw, rfl, htc, hdw, fun hm => hnot_sb (hown sb hm), hhead, ?_⟩
+        intro hnull st hst hin
+        rcases hst_or with hne | ⟨c69, c73, c91, c103⟩
+        · exact hne hnull
+        have hok_d := internalStateLayoutOK_of_init h
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hin
+        rcases hin with rfl | rfl | rfl | rfl
+        · exact c69 _ (status_nat_of_int hok_d hst (by decide)) (by decide)
+        · exact c73 _ (status_nat_of_int hok_d hst (by decide)) (by decide)
+        · exact c91 _ (status_nat_of_int hok_d hst (by decide)) (by decide)
+        · exact c103 _ (status_nat_of_int hok_d hst (by decide)) (by decide))
     (fun v owned m os args ret m' os' hInv hcp hawt hpo => ?_)
   obtain ⟨strm, head, rfl, _, _⟩ := argsWellTyped_2 hawt
   rcases hpo with ⟨hos, _, strm1, head1, r, hargs1, rfl, hpost⟩

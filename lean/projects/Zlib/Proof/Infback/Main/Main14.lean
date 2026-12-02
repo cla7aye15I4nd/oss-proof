@@ -118,10 +118,10 @@ theorem ibAfterNullW_of_afterState {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : 
     IbAfterNullW prog gEnv m0 os0 userWrite userIn userExt := by
   intro htl v owned m os sb a1 a2 a3 a4 hInv hcbp hpre hawt hdisj strict W hm hbud Q cur env blks k s'
     nb hb lb cur1 env1 blks1 m1' kpB hk hret hpost hr
-  have hsr : StreamReady prog.tags owned v m (.ptr sb 0) .inflateBack := by
+  have hsr : StreamAlive prog.tags owned v m (.ptr sb 0) .inflateBack := by
     have hpre' := hpre
     dsimp only [inflateBack_contract] at hpre'
-    exact hpre'.1
+    exact hpre'.1.1
   rw [show infbackFnStmts.drop 14 = ibStateAssignA.erase :: infbackFnStmts.drop 15 from rfl]
   have hpost' := id hpost
   obtain ⟨hregs, hstk, hos, hnb, hhb, hlb, hnext, hoth, _⟩ := hpost'

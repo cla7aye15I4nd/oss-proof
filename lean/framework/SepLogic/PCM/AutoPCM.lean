@@ -55,7 +55,8 @@ theorem isConst_stripConst : ∀ (ty : CTy), ty.stripConst.isConst = false
   | .typedef _ t => isConst_stripConst t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
   | .anonStruct _ | .anonUnion _ | .bitField _ _ _
-  | .enumTy _ _ | .fnPtr _ _ _ | .vaList => rfl
+  | .enumTy _ _ | .fnPtr _ _ _ | .vaList
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem PCMSt.drop_left {m : Mem} {P Q : PProp} {F : Heaplet}
     (hs : PCMSt m (P ∗ Q) F) : PCMSt m Q F := by
@@ -1623,7 +1624,8 @@ private theorem unqual_unqual_eq : ∀ ty : CTy, ty.unqual.unqual = ty.unqual
   | .const_ t => unqual_unqual_eq t
   | .typedef _ t => unqual_unqual_eq t
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem fieldLayout?_unqual_eq (tags : TypeEnv) (ty : CTy) (fld : String) :
     fieldLayout? tags ty.unqual fld = fieldLayout? tags ty fld := by
@@ -4161,6 +4163,9 @@ private def maybeAbstractInt (limit : Nat) (assignMode : Bool) : Lean.Elab.Tacti
     if !assignMode then
       let fsExpr := (← Lean.instantiateMVars es.getAppArgs[1]!).consumeMData
       if fsExpr.isAppOf ``List.nil then return
+      if fsExpr.isAppOf ``List.cons && fsExpr.getAppArgs.size >= 3 then
+        let hd := (← Lean.instantiateMVars fsExpr.getAppArgs[1]!).consumeMData
+        if hd.isAppOf ``C99.Sem.ExprFrame.callArgF then return
     let er := (← Lean.instantiateMVars es.getAppArgs[0]!).consumeMData
     if !er.isAppOf ``C99.Sem.ExprRes.rval || er.getAppArgs.size != 2 then return
     let vExpr := (← Lean.instantiateMVars er.getAppArgs[0]!).consumeMData

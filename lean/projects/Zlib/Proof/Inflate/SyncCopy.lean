@@ -218,6 +218,9 @@ private theorem readVal_congr_bytes_same
   | vaList =>
     simp only [bind, Option.bind]
     rw [hrb_eq (sizeofTy tags .vaList) (by rw [← hsz_unq, hu])]
+  | bool =>
+    simp only [bind, Option.bind]
+    rw [hrb_eq 1 (by rw [← hsz_unq, hu]; simp [sizeofTy, sizeofAux])]
   | bitField base w sh =>
     simp only [CTy.intKind?, bind, Option.bind]
     rw [hrb_eq ((sh + w + 7) / 8) (by rw [← hsz_unq, hu]; simp [sizeofTy, sizeofAux])]
@@ -296,20 +299,50 @@ theorem readVal_congr_bytes_copy
     | some bs =>
       rw [hrb 8 (by rw [← hsz_unq, hu]; simp [sizeofTy]) bs h1]
       simpa [h1] using hrd
+  | bool =>
+    rw [hu] at hrd; simp only [bind, Option.bind] at hrd ⊢
+    cases h1 : m1.readBytes b1 off1 1 with
+    | none => rw [h1] at hrd; cases hrd
+    | some bs =>
+      rw [hrb 1 (by rw [← hsz_unq, hu]; simp [sizeofTy, sizeofAux]) bs h1]
+      rw [h1] at hrd; exact hrd
   | bitField base w sh =>
     rw [hu] at hrd
-    cases hk : base.intKind? with
-    | none => simp [hk] at hrd
-    | some k =>
-      by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits
-      · simp only [hk, valid, bind, Option.bind, guard] at hrd ⊢
+    cases hbu : base.unqual with
+    | bool =>
+      simp only [hbu] at hrd ⊢
+      by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ IntKind.u8.bits
+      · simp only [valid, bind, Option.bind, guard] at hrd ⊢
         cases h1 : m1.readBytes b1 off1 ((sh + w + 7) / 8) with
         | none => simp [h1] at hrd
         | some bs =>
           rw [hrb ((sh + w + 7) / 8)
             (by rw [← hsz_unq, hu]; simp [sizeofTy, sizeofAux]) bs h1]
           simpa [h1] using hrd
-      · simp [hk, valid, guard, failure, bind, Option.bind] at hrd ⊢
+      · simp [valid, guard, failure, bind, Option.bind] at hrd ⊢
+    | «int» k =>
+      simp only [hbu, CTy.intKind?] at hrd ⊢
+      by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits
+      · simp only [valid, bind, Option.bind, guard] at hrd ⊢
+        cases h1 : m1.readBytes b1 off1 ((sh + w + 7) / 8) with
+        | none => simp [h1] at hrd
+        | some bs =>
+          rw [hrb ((sh + w + 7) / 8)
+            (by rw [← hsz_unq, hu]; simp [sizeofTy, sizeofAux]) bs h1]
+          simpa [h1] using hrd
+      · simp [valid, guard, failure, bind, Option.bind] at hrd ⊢
+    | enumTy _ isU =>
+      simp only [hbu, CTy.intKind?] at hrd ⊢
+      by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ (if isU then IntKind.u32 else IntKind.i32).bits
+      · simp only [valid, bind, Option.bind, guard] at hrd ⊢
+        cases h1 : m1.readBytes b1 off1 ((sh + w + 7) / 8) with
+        | none => simp [h1] at hrd
+        | some bs =>
+          rw [hrb ((sh + w + 7) / 8)
+            (by rw [← hsz_unq, hu]; simp [sizeofTy, sizeofAux]) bs h1]
+          simpa [h1] using hrd
+      · simp [valid, guard, failure, bind, Option.bind] at hrd ⊢
+    | _ => simp [hbu, CTy.intKind?] at hrd
   | vaList =>
     rw [hu] at hrd; simp only [bind, Option.bind] at hrd ⊢
     cases h1 : m1.readBytes b1 off1 (sizeofTy tags .vaList) with
@@ -324,6 +357,7 @@ theorem readVal_congr_bytes_copy
   | anonUnion _ => rw [hu] at hrd; simp at hrd
   | typedef _ _ => rw [hu] at hrd; simp at hrd
   | const_ _ => rw [hu] at hrd; simp at hrd
+  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rw [hu] at hrd; simp at hrd
 
 /-- `readField?` on `inflate_state` is unchanged when bytes outside a given `[lo, hi)` are unchanged
 and `fld`'s byte range is disjoint from `[lo, hi)`. -/

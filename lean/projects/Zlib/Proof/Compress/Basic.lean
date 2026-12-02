@@ -619,7 +619,12 @@ private theorem zStream_mut_preserves_deflate {tags : TypeEnv} {gEnv : Env} {m m
         rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
       have h24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
       simp only [h24, bind, Option.bind]; rw [hrb 24 hk]
-    | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ => rfl
+    | bool =>
+      have hk : 1 ≤ sizeofTy tags fd.ty := by
+        rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+      simp only [bind, Option.bind]; rw [hrb 1 hk]
+    | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+    | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
   have hst_f := hdisj_field "state" ⟨"state", 56, .ptr (.structTy "internal_state"), 8, 8⟩ rfl (by dsimp only; omega)
   have hza_f := hdisj_field "zalloc" ⟨"zalloc", 64, .typedef "alloc_func" (.fnPtr (.typedef "voidpf" (.ptr .void))
       [.typedef "voidpf" (.ptr .void), .typedef "uInt" (.int .u32), .typedef "uInt" (.int .u32)] false), 8, 8⟩ rfl (by dsimp only; omega)
@@ -2489,7 +2494,7 @@ private theorem compress2_z_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OS
                     refine ⟨hlib_i, .ptr sb1 0, flushBv, rfl, Or.inr ⟨sb1, 0, dw1, nextIn, nextOut,
                       avIn1.toNat, avOut1.toNat, (fun b => b ∈ dw1.ownedList), .null,
                       rfl, htc_sb_i, hdw_i, hacc_i.1, hacc_i.2.1, hacc_i.2.2.2, fun _ hb => hb,
-                      hgz_i, Or.inl rfl, Or.inl rfl, hsb_not_dw1, hdw_fresh1, hsb_m0_1, hsb_err1,
+                      hgz_i, Or.inr ⟨Or.inl rfl, Or.inl rfl⟩, hsb_not_dw1, hdw_fresh1, hsb_m0_1, hsb_err1,
                       structAt_readField?_zStream hs_i (fld := "next_in")
                         (fd := ⟨"next_in", 0, .ptr (.const_ bytefCTy), 8, 8⟩) rfl rfl,
                       structAt_readNatField?_u32 hs_i (fld := "avail_in")

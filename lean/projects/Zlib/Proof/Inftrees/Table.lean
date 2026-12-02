@@ -1012,8 +1012,12 @@ theorem readVal_eq_of_bytes_eq {tags : TypeEnv} {m1 m2 : Mem}
     have hsz24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
     simp only [hsz24, bind, Option.bind]
     rw [hrb 24 hszv]
+  | CTy.bool =>
+    have hszb : 1 ≤ sizeofTy tags ty := by rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+    simp only [bind, Option.bind]; rw [hrb 1 hszb]
   | CTy.void | CTy.const_ _ | CTy.structTy _ | CTy.unionTy _
-  | CTy.anonStruct _ | CTy.anonUnion _ | CTy.typedef _ _ => rfl
+  | CTy.anonStruct _ | CTy.anonUnion _ | CTy.typedef _ _
+  | CTy.flt _ | CTy.aligned _ _ | CTy.atomic _ | CTy.int128 _ | CTy.vector _ _ => rfl
 
 theorem readVal_eq_of_localEffect_disj {tags : TypeEnv} {m1 m2 : Mem} {os1 os2 : OSState}
     {mr : List (BlockId × Nat × Nat)} {mb : BlockId → Prop}
@@ -2190,7 +2194,7 @@ end
 mutual
 theorem annHasLabel_eq_cstmtHasLabel_erase (lbl : String) :
     ∀ s : AnnStmt, AnnStmt.annHasLabel lbl s = cstmtHasLabel lbl s.erase
-  | .nop | .expr _ | .decl _ | .decls _ | .stackDecl _ | .stackDecls _ | .mixedDecls _
+  | .nop | .fallthrough | .asmStmt _ _ _ _ | .expr _ | .decl _ | .decls _ | .stackDecl _ | .stackDecls _ | .mixedDecls _
   | .gotoStmt _ | .breakStmt | .continueStmt | .returnStmt _ => rfl
   | .labelStmt l body => by
     change (l == lbl || AnnStmt.annHasLabel lbl body) = (l == lbl || cstmtHasLabel lbl body.erase)

@@ -136,7 +136,8 @@ private theorem stepDet_preserves_runStateOS {prog : Prog} {cfg : PointerConfig}
           cases hd; dsimp only [detStepOS, runStateOS?, loopNext]
           cases isDo <;> cases stp? <;> cases c? <;> rfl
       | expr _ | decl _ | ifStmt _ _ _ | whileStmt _ _ | doWhileStmt _ _
-      | switchStmt _ _ | caseStmt _ _ | defaultStmt _ | labelStmt _ _ => cases hd; rfl
+      | switchStmt _ _ | caseStmt _ _ | defaultStmt _ | labelStmt _ _ | fallthrough => cases hd; rfl
+      | asmStmt _ _ _ _ => cases hd
       | decls ds =>
         cases ds with
         | nil => cases hd; rfl

@@ -58,7 +58,7 @@ theorem dmg_ifoutN_adl1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hsbne, hm0sb⟩ : sb ≠ os.errnoBlk ∧ (m0.blocks sb).isNone = true := by
     obtain ⟨hlib0, sp, fl, hargs, hstx⟩ := hpre
     injection hargs with e1 _
-    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
+    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
     · subst hbad; cases e1
     subst hpt; injection e1 with e1 e2; subst e1 e2
     exact ⟨by rw [hlib0.2.2.errnoBlkEq]; exact hne0, hm0⟩
@@ -166,7 +166,7 @@ theorem dmg_ifoutN_gzi1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hsbne, hm0sb⟩ : sb ≠ os.errnoBlk ∧ (m0.blocks sb).isNone = true := by
     obtain ⟨hlib0, sp, fl, hargs, hstx⟩ := hpre
     injection hargs with e1 _
-    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
+    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
     · subst hbad; cases e1
     subst hpt; injection e1 with e1 e2; subst e1 e2
     exact ⟨by rw [hlib0.2.2.errnoBlkEq]; exact hne0, hm0⟩
@@ -265,7 +265,7 @@ theorem dmg_ifoutN_bytes1 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hsbne, hm0sb⟩ : sb ≠ os.errnoBlk ∧ (m0.blocks sb).isNone = true := by
     obtain ⟨hlib0, sp, fl, hargs, hstx⟩ := hpre
     injection hargs with e1 _
-    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
+    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
     · subst hbad; cases e1
     subst hpt; injection e1 with e1 e2; subst e1 e2
     exact ⟨by rw [hlib0.2.2.errnoBlkEq]; exact hne0, hm0⟩
@@ -581,7 +581,7 @@ theorem dmg_hcrcU_stepX {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨hsbne, hm0sb⟩ : sb ≠ os.errnoBlk ∧ (m0.blocks sb).isNone = true := by
     obtain ⟨hlib0, sp, fl, hargs, hstx⟩ := hpre
     injection hargs with e1 _
-    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
+    rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, _, _, _, _, _, _, _, _, _, hm0, hne0, _⟩
     · subst hbad; cases e1
     subst hpt; injection e1 with e1 e2; subst e1 e2
     exact ⟨by rw [hlib0.2.2.errnoBlkEq]; exact hne0, hm0⟩

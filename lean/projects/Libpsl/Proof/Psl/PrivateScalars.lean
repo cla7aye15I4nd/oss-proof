@@ -64,7 +64,10 @@ private theorem allocVarInit_int_scalar {prog : Prog} {env : Env} {m m' : Mem}
   have hnotStr : ∀ (s : String) (elem : CTy) (len : Option Nat),
       d.ty.unqual = .array elem len → CExpr.lit v .i32 ≠ .strLit s := by
     intro s elem len harr; rw [hunqual] at harr; cases harr
-  rw [writeInitVal.eq_2 prog env m1 strBase bid 0 d.ty ns (.lit v .i32) hnotStr] at hwrite'
+  have hnotBytes : ∀ (bs : List UInt8) (elem : CTy) (len : Option Nat),
+      d.ty.unqual = .array elem len → CExpr.lit v .i32 ≠ .bytesLit bs := by
+    intro bs elem len harr; rw [hunqual] at harr; cases harr
+  rw [writeInitVal.eq_3 prog env m1 strBase bid 0 d.ty ns (.lit v .i32) hnotStr hnotBytes] at hwrite'
   simp only [evalConstExpr, bind, Option.bind, Option.map_eq_some_iff, Prod.mk.injEq] at hwrite'
   rcases hwrite' with ⟨mw, hwr, rfl, rfl⟩
   have hrd2 : Sem.readVal prog.tags mw bid 0 d.ty = some (.int k (BitVec.ofInt k.bits v)) :=

@@ -234,7 +234,7 @@ theorem dm_hasLabel_erase_aux (lbl : String) :
       simp only [AnnStmt.annHasLabel, AnnStmt.erase, dmCHas]; exact dm_hasLabel_erase_aux lbl (.inl body)
     | defaultStmt body =>
       simp only [AnnStmt.annHasLabel, AnnStmt.erase, dmCHas]; exact dm_hasLabel_erase_aux lbl (.inl body)
-    | nop | expr _ | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
+    | nop | fallthrough | asmStmt _ _ _ _ | expr _ | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
     | gotoStmt _ | breakStmt | continueStmt | returnStmt _ => rfl
   | .inr ss => by
     cases ss with

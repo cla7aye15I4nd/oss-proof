@@ -5,32 +5,80 @@ namespace Libpsl.Proof
 
 open C99 Machine C99.Spec C99.Sem C99.Proof Libpsl.Psl Libpsl.Spec Libpsl.Contract
 
+mutual
 private def exprHasVar (name : String) : CExpr → Bool
   | .var n => n == name
-  | .sizeOfExpr e | .unary _ e | .cast _ e | .deref e | .addrOf e | .paren e => exprHasVar name e
-      | .binary _ l r | .logAnd l r | .logOr l r | .index l r | .assign _ l r | .comma l r =>
+  | .sizeOfExpr e | .unary _ e | .cast _ e | .deref e | .addrOf e | .paren e | .stmtExpr e => exprHasVar name e
+  | .binary _ l r | .logAnd l r | .logOr l r | .index l r | .assign _ l r | .comma l r =>
       exprHasVar name l || exprHasVar name r
   | .member l _ | .arrow l _ => exprHasVar name l
   | .cond c t f => exprHasVar name c || exprHasVar name t || exprHasVar name f
+  | .ifE c t f => exprHasVar name c || exprHasVar name t || (match f with | some e => exprHasVar name e | none => false)
+  | .blockE ds ss => declListHasVar name ds || ss.any (exprHasVar name)
+  | .asmE _ os is _ => pairExprListHasVar name os || pairExprListHasVar name is
   | .call f args => exprHasVar name f || args.any (exprHasVar name)
   | .incDec _ e => exprHasVar name e
-  | .lit .. | .strLit .. | .sizeOfTy .. | .vaStart .. | .vaEnd .. => false
+  | .compoundLit _ iv => initHasVar name iv
+  | .lit .. | .strLit .. | .bytesLit .. | .fltLit .. | .typesCompat ..
+  | .sizeOfTy .. | .offsetOf .. | .vaStart .. | .vaEnd .. | .vaArg .. => false
+termination_by e => sizeOf e
 
+private def declListHasVar (name : String) : List (String × CTy × Option CExpr) → Bool
+  | [] => false
+  | (_, _, some e) :: rest => exprHasVar name e || declListHasVar name rest
+  | (_, _, none) :: rest => declListHasVar name rest
+termination_by ds => sizeOf ds
+
+private def pairExprListHasVar (name : String) : List (String × CExpr) → Bool
+  | [] => false
+  | (_, e) :: rest => exprHasVar name e || pairExprListHasVar name rest
+termination_by ps => sizeOf ps
+
+private def initHasVar (name : String) : InitVal → Bool
+  | .expr e => exprHasVar name e
+  | .list xs => xs.any (initHasVar name)
+  | .field _ v => initHasVar name v
+  | .intSeq .. => false
+termination_by iv => sizeOf iv
+end
+
+mutual
 private def exprTakesVarAddress (name : String) : CExpr → Bool
   | .addrOf e => exprHasVar name e || exprTakesVarAddress name e
-  | .sizeOfExpr e | .unary _ e | .cast _ e | .deref e | .paren e => exprTakesVarAddress name e
+  | .sizeOfExpr e | .unary _ e | .cast _ e | .deref e | .paren e | .stmtExpr e => exprTakesVarAddress name e
   | .binary _ l r | .logAnd l r | .logOr l r | .index l r | .assign _ l r | .comma l r =>
       exprTakesVarAddress name l || exprTakesVarAddress name r
   | .member l _ | .arrow l _ => exprTakesVarAddress name l
   | .cond c t f => exprTakesVarAddress name c || exprTakesVarAddress name t || exprTakesVarAddress name f
+  | .ifE c t f => exprTakesVarAddress name c || exprTakesVarAddress name t ||
+      (match f with | some e => exprTakesVarAddress name e | none => false)
+  | .blockE ds ss => declListTakesVarAddress name ds || ss.any (exprTakesVarAddress name)
+  | .asmE _ os is _ => pairExprListTakesVarAddress name os || pairExprListTakesVarAddress name is
   | .call f args => exprTakesVarAddress name f || args.any (exprTakesVarAddress name)
   | .incDec _ e => exprTakesVarAddress name e
-  | .lit .. | .strLit .. | .var .. | .sizeOfTy .. | .vaStart .. | .vaEnd .. => false
+  | .compoundLit _ iv => initTakesVarAddress name iv
+  | .lit .. | .strLit .. | .bytesLit .. | .fltLit .. | .typesCompat ..
+  | .var .. | .sizeOfTy .. | .offsetOf .. | .vaStart .. | .vaEnd .. | .vaArg .. => false
+termination_by e => sizeOf e
+
+private def declListTakesVarAddress (name : String) : List (String × CTy × Option CExpr) → Bool
+  | [] => false
+  | (_, _, some e) :: rest => exprTakesVarAddress name e || declListTakesVarAddress name rest
+  | (_, _, none) :: rest => declListTakesVarAddress name rest
+termination_by ds => sizeOf ds
+
+private def pairExprListTakesVarAddress (name : String) : List (String × CExpr) → Bool
+  | [] => false
+  | (_, e) :: rest => exprTakesVarAddress name e || pairExprListTakesVarAddress name rest
+termination_by ps => sizeOf ps
 
 private def initTakesVarAddress (name : String) : InitVal → Bool
   | .expr e => exprTakesVarAddress name e
   | .list xs => xs.any (initTakesVarAddress name)
+  | .field _ v => initTakesVarAddress name v
   | .intSeq .. => false
+termination_by iv => sizeOf iv
+end
 
 private def stmtTakesVarAddress (name : String) : CStmt → Bool
   | .expr e => exprTakesVarAddress name e
@@ -47,7 +95,8 @@ private def stmtTakesVarAddress (name : String) : CStmt → Bool
   | .switchStmt e body => exprTakesVarAddress name e || stmtTakesVarAddress name body
   | .caseStmt _ body | .defaultStmt body | .labelStmt _ body => stmtTakesVarAddress name body
   | .returnStmt e => e.any (exprTakesVarAddress name)
-  | .nop | .breakStmt | .continueStmt | .gotoStmt _ => false
+  | .asmStmt _ os is _ => os.any (fun (_, e) => exprTakesVarAddress name e) || is.any (fun (_, e) => exprTakesVarAddress name e)
+  | .nop | .fallthrough | .breakStmt | .continueStmt | .gotoStmt _ => false
 
 private def sourceTakesVarAddress (name : String) : Bool :=
   stmtTakesVarAddress name pslTU_fn_psl_suffix_count.body ||

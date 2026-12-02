@@ -518,6 +518,9 @@ private inductive StepDetCase (prog : Prog) (cfg : PointerConfig) : RunState →
   | stmtDeclsExpr {d rest e env blks m os k} (hs : d.isStatic = false) (hi : d.init? = some (.expr e)) :
       StepDetCase prog cfg (.running (.stmt (.decls (d :: rest))) env blks m os k)
         (.next (.running (.expr (.eval .rval e []) (.varInit d rest) []) env blks m os k))
+  | stmtFallthrough {env blks m os k} :
+      StepDetCase prog cfg (.running (.stmt .fallthrough) env blks m os k)
+        (.next (.running (.stmt .nop) env blks m os k))
   | stmtBlockNil {env blks m os k} :
       StepDetCase prog cfg (.running (.stmt (.block [])) env blks m os k)
         (.next (.running (.stmt .nop) env blks m os k))
@@ -688,6 +691,8 @@ private theorem stepDet_classify {prog : Prog} {cfg : PointerConfig}
         | loop _ _ _ _ _ => cases hd; exact .nopLoop
         | stop _ => cases hd; exact .nopStop
         | callFrame _ _ _ _ _ _ _ => cases hd; exact .nopCallFrame
+      | fallthrough => cases hd; exact .stmtFallthrough
+      | asmStmt _ _ _ _ => cases hd
       | expr _ => cases hd; exact .stmtExpr
       | decl _ => cases hd; exact .stmtDecl
       | decls ds =>
@@ -1262,7 +1267,7 @@ private theorem findInStmt_inv {lbl : String} {env env' : Env} {blks blks' : Lis
   | defaultStmt body =>
     change findInStmt lbl env blks body k = some _ at h
     exact findInStmt_inv hcf hf h
-  | nop | expr _ | decl _ | decls _ | breakStmt | continueStmt | gotoStmt _ | returnStmt _ =>
+  | nop | fallthrough | asmStmt _ _ _ _ | expr _ | decl _ | decls _ | breakStmt | continueStmt | gotoStmt _ | returnStmt _ =>
     cases h
 end
 
@@ -1648,7 +1653,7 @@ private theorem newBlocksInv_step {prog : Prog} {cfg : PointerConfig} {ext : Ext
       exact ⟨hf, (fun h => by rw [hcf] at h; cases h), hnb⟩
     | _, _, .retBranch (k := k) _ | _, _, .stmtExpr (k := k)
     | _, _, .stmtDecl (k := k) | _, _, .stmtDeclsNil (k := k) | _, _, .stmtDeclsStatic (k := k) _
-    | _, _, .stmtDeclsExpr (k := k) _ _ | _, _, .stmtBlockNil (k := k) | _, _, .stmtIf (k := k)
+    | _, _, .stmtDeclsExpr (k := k) _ _ | _, _, .stmtFallthrough (k := k) | _, _, .stmtBlockNil (k := k) | _, _, .stmtIf (k := k)
     | _, _, .stmtWhile (k := k) | _, _, .stmtForInit (k := k) | _, _, .stmtForCond (k := k)
     | _, _, .stmtSwitch (k := k) | _, _, .stmtCase (k := k) | _, _, .stmtDefault (k := k)
     | _, _, .stmtLabel (k := k) | _, _, .stmtReturnSome (k := k) =>
@@ -1778,7 +1783,7 @@ private theorem findInStmt_replaceStop (lbl : String) (env : Env) (blks : List B
     exact findInStmt_replaceStop lbl env blks body (.switchCont k) rep
   | caseStmt _ body | defaultStmt body =>
     exact findInStmt_replaceStop lbl env blks body k rep
-  | nop | expr _ | decl _ | decls _ | breakStmt | continueStmt | gotoStmt _ | returnStmt _ =>
+  | nop | fallthrough | asmStmt _ _ _ _ | expr _ | decl _ | decls _ | breakStmt | continueStmt | gotoStmt _ | returnStmt _ =>
     rfl
 end
 
@@ -1969,7 +1974,7 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
       | _, _, .exprPure .. | _, _, .nopStmtsCons | _, _, .nopStmtsNil | _, _, .nopSwitch
       | _, _, .nopBlockEnd | _, _, .nopLoop | _, _, .nopStop | _, _, .nopCallFrame
       | _, _, .stmtExpr | _, _, .stmtDecl | _, _, .stmtDeclsNil | _, _, .stmtDeclsStatic ..
-      | _, _, .stmtDeclsNone .. | _, _, .stmtDeclsExpr .. | _, _, .stmtBlockNil
+      | _, _, .stmtDeclsNone .. | _, _, .stmtDeclsExpr .. | _, _, .stmtFallthrough | _, _, .stmtBlockNil
       | _, _, .stmtBlockCons | _, _, .stmtIf | _, _, .stmtWhile | _, _, .stmtDoWhile
       | _, _, .stmtForInit | _, _, .stmtForCond | _, _, .stmtForNone | _, _, .stmtSwitch
       | _, _, .stmtCase | _, _, .stmtDefault | _, _, .stmtLabel | _, _, .stmtBreak ..
@@ -1996,7 +2001,7 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
       | _, _, .exprPure .. | _, _, .nopStmtsCons | _, _, .nopStmtsNil | _, _, .nopSwitch
       | _, _, .nopBlockEnd | _, _, .nopLoop | _, _, .nopStop | _, _, .nopCallFrame
       | _, _, .stmtExpr | _, _, .stmtDecl | _, _, .stmtDeclsNil | _, _, .stmtDeclsStatic ..
-      | _, _, .stmtDeclsNone .. | _, _, .stmtDeclsExpr .. | _, _, .stmtBlockNil
+      | _, _, .stmtDeclsNone .. | _, _, .stmtDeclsExpr .. | _, _, .stmtFallthrough | _, _, .stmtBlockNil
       | _, _, .stmtBlockCons | _, _, .stmtIf | _, _, .stmtWhile | _, _, .stmtDoWhile
       | _, _, .stmtForInit | _, _, .stmtForCond | _, _, .stmtForNone | _, _, .stmtSwitch
       | _, _, .stmtCase | _, _, .stmtDefault | _, _, .stmtLabel | _, _, .stmtBreak ..
@@ -2035,7 +2040,7 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
       | _, _, .exprPure .. | _, _, .nopStmtsCons | _, _, .nopStmtsNil | _, _, .nopSwitch
       | _, _, .nopBlockEnd | _, _, .nopLoop | _, _, .nopStop | _, _, .nopCallFrame
       | _, _, .stmtExpr | _, _, .stmtDecl | _, _, .stmtDeclsNil | _, _, .stmtDeclsStatic ..
-      | _, _, .stmtDeclsExpr .. | _, _, .stmtBlockNil | _, _, .stmtBlockCons
+      | _, _, .stmtDeclsExpr .. | _, _, .stmtFallthrough | _, _, .stmtBlockNil | _, _, .stmtBlockCons
       | _, _, .stmtIf | _, _, .stmtWhile | _, _, .stmtDoWhile | _, _, .stmtForInit
       | _, _, .stmtForCond | _, _, .stmtForNone | _, _, .stmtSwitch | _, _, .stmtCase
       | _, _, .stmtDefault | _, _, .stmtLabel | _, _, .stmtBreak .. | _, _, .stmtContinue ..
@@ -2314,7 +2319,7 @@ private theorem obsRel_step {prog : Prog} {cfg : PointerConfig} {ext : ExtHandle
           exact .inr (.inl ⟨_, .det rfl, .inside _ _ _ _ _ rest⟩)
         | stmts _ _ | blockEnd _ _ _ | loop _ _ _ _ _ | switchCont _ =>
           simp [contReplaceStop] at hkfull
-      | _, _, .stmtExpr | _, _, .stmtDecl | _, _, .stmtDeclsNil | _, _, .stmtBlockNil
+      | _, _, .stmtExpr | _, _, .stmtDecl | _, _, .stmtDeclsNil | _, _, .stmtFallthrough | _, _, .stmtBlockNil
       | _, _, .stmtIf | _, _, .stmtWhile | _, _, .stmtForInit | _, _, .stmtForCond
       | _, _, .stmtSwitch | _, _, .stmtCase | _, _, .stmtDefault | _, _, .stmtLabel
       | _, _, .stmtReturnSome =>

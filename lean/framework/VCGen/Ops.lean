@@ -32,7 +32,8 @@ theorem cty_unqual_idem : ∀ (t : CTy), t.unqual.unqual = t.unqual
   | .const_ t => by simp [CTy.unqual, cty_unqual_idem t]
   | .typedef _ t => by simp [CTy.unqual, cty_unqual_idem t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem int64_ofInt_toInt_self (x : Int64) : Int64.ofInt x.toInt = x := by
   rcases x with ⟨⟨bv⟩⟩
@@ -401,6 +402,10 @@ def vcPureCast? (target : CTy) (v : Val) : Option Val :=
     | .fnPtr _ _ _, .fnPtr s => some (.fnPtr s)
     | .fnPtr _ _ _, .int _ bv => if bv.toNat == 0 then some .null else none
     | .vaList, .vaList true => some (.vaList true)
+    | .bool, .int _ bv => some (.int .u8 (if bv.toNat == 0 then 0 else 1))
+    | .bool, .null => some (.int .u8 0)
+    | .bool, .ptr _ _ => some (.int .u8 1)
+    | .bool, .fnPtr _ => some (.int .u8 1)
     | _, _ => none
 
 theorem vcPureCast?_sound (m : Mem) {target : CTy} {v rv : Val}
@@ -703,7 +708,8 @@ theorem ValScalarTyped.castVal_self (m : Mem) {ty : CTy} {v : Val}
     simp only [hu] at h
     subst h
     simp [castVal, hu, CTy.unqual, CTy.isVoid, CTy.intKind?]
-  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _ =>
+  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _
+  | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
     simp [hu] at h
 
 theorem ValScalarTyped.align_eq_sizeof {tags : TypeEnv} {ty : CTy} {v : Val}
@@ -721,7 +727,8 @@ theorem ValScalarTyped.align_eq_sizeof {tags : TypeEnv} {ty : CTy} {v : Val}
   | ptr _ | fnPtr _ _ _ | vaList =>
     unfold alignofTy alignofAux sizeofTy sizeofAux
     decide
-  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _ =>
+  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _
+  | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
     simp [hu] at h
 
 theorem writeVal_scalar_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int64}
@@ -862,7 +869,8 @@ theorem writeVal_scalar_some {tags : TypeEnv} {m : Mem} {b : BlockId} {off : Int
       simp only [CTy.unqual, sizeofTy, sizeofAux, hrdbytes, bind, Option.bind]
       decide
     exact ⟨m', hwr, ⟨_, by rw [← sizeofTy_unqual, hu, hszs]; simp, hwb⟩, hrd⟩
-  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _ =>
+  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _
+  | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
     simp [hu] at ht
 
 theorem readBytes_writeBytes_disjoint {m m' : Mem} {b : BlockId} {o1 o2 : Int64}
@@ -931,6 +939,9 @@ theorem readVal_writeBytes_disjoint {tags : TypeEnv} {m m' : Mem} {b : BlockId} 
     congr 2
     funext _
     rw [hrb']
+  | bool =>
+    have he := hrb 1 (by simp [hu, sizeofTy, sizeofAux])
+    simp only [he, bind, Option.bind]
   | bitField base w sh =>
     have he := hrb ((sh + w + 7) / 8) (by simp [hu, sizeofTy, sizeofAux])
     simp only [he]
@@ -938,7 +949,8 @@ theorem readVal_writeBytes_disjoint {tags : TypeEnv} {m m' : Mem} {b : BlockId} 
     have hrb' := hrb (sizeofTy tags .vaList) (by rw [hu]; exact Nat.le_refl _)
     simp only [bind, Option.bind]
     rw [hrb']
-  | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ => rfl
+  | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 /-- Writing scalar/pointer/fnPtr field `fld` of a `.rw` `StructCell` succeeds,
 preserves `StructCell`, and establishes `HasField` with the newly stored value. -/
@@ -1093,7 +1105,8 @@ theorem writeVal_castVal_eq {m : Mem} {b : BlockId} {off : Int64}
           simp [hzf] at hc
       | vaList =>
         simp [hu, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
-      | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _ =>
+      | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _
+      | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
         simp [hu] at ht
   · rfl
 

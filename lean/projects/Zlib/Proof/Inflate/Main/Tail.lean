@@ -540,7 +540,7 @@ theorem if_upd_pre {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} 
     rw [this]; exact int64_ofInt_toInt (by omega) (by omega)
   refine ⟨hc.frame.libOk, ctx.strm, ctx.sb, ctx.soff, rv.put, BitVec.ofNat 32 (rv.out - rv.left), ctx.iw,
     rfl, rfl, hinv, ⟨_, hwb_rd, hwb8⟩, ctx.hsb_not_own, ctx.hfresh, ob, eo, hput,
-    by erw [hcp]; rw [heo]; omega, ?_, ?_, ?_⟩
+    by erw [hcp]; rw [heo]; omega, ?_, ?_⟩
   · erw [hcp]
     refine ⟨ob, _, oblk, rfl, hob, inBounds_iff.mpr ⟨by rw [hst]; omega, by rw [hst]; omega⟩,
       fun i hi => ?_⟩
@@ -556,10 +556,6 @@ theorem if_upd_pre {ctx : IfCtx} {rv : IfRegs} {sf : IfFields} {sv : IfStkVals} 
     by_cases hz : rv.out - rv.left = 0
     · exact Or.inl hz
     · exact Or.inr (ctx.out_foreign (by omega) ob (by rw [hno]; rfl)).1
-  · erw [hcp]
-    by_cases hz : rv.out - rv.left = 0
-    · exact Or.inl hz
-    · exact Or.inr (ctx.out_foreign (by omega) ob (by rw [hno]; rfl)).2.1
 
 
 /-! ## The `Z_MEM_ERROR` block after a failed `updatewindow` -/

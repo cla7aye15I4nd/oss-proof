@@ -55,6 +55,14 @@ namespace C99
 open Machine
 
 
+/-- `float`, `double`, `long double` (x86-64: 4, 8 and 16 bytes). -/
+inductive FloatKind where
+  | f32 | f64 | f80
+  deriving DecidableEq, Repr, Inhabited
+
+def FloatKind.bytes : FloatKind → Nat
+  | .f32 => 4 | .f64 => 8 | .f80 => 16
+
 /-- C99 types, preserving typedef and qualifier spelling for 1-to-1 emission. -/
 inductive CTy where
   | void
@@ -73,12 +81,24 @@ inductive CTy where
   /-- A bit-field member `base name : width`. `shift` is 0 in a declaration; `fieldLayout?`
   sets it to the position of the field's first bit inside the byte it reports. -/
   | bitField (base : CTy) (width : Nat) (shift : Nat := 0)
+  /-- `_Bool`. -/
+  | bool
+  /-- A floating-point type. -/
+  | flt (k : FloatKind)
+  /-- `to` with alignment set by `__attribute__((aligned(n)))`. -/
+  | aligned (n : Nat) (to : CTy)
+  /-- `_Atomic(to)`. -/
+  | atomic (to : CTy)
+  /-- `__int128` / `unsigned __int128`. -/
+  | int128 (isSigned : Bool)
+  /-- A GNU vector type, `elem __attribute__((vector_size(bytes)))`. -/
+  | vector (elem : CTy) (bytes : Nat)
   deriving BEq, Inhabited
 
 /-- Definition of a named struct, union, or enum tag in `TypeEnv`. -/
 inductive TagDef where
-  | structDef (fields : List (String × CTy))
-  | unionDef (fields : List (String × CTy))
+  | structDef (fields : List (String × CTy)) (align : Nat := 1)
+  | unionDef (fields : List (String × CTy)) (align : Nat := 1)
   | enumDef (items : List (String × Option Int)) (isUnsigned : Bool := true)
   deriving BEq, Inhabited
 
@@ -179,18 +199,24 @@ def alignofAux (env : TypeEnv) : Nat → CTy → Nat
   | 0, .structTy _ => 1
   | n + 1, .structTy tag =>
     match env.lookup tag with
-    | some (.structDef flds) => alignofFields env n flds 1
+    | some (.structDef flds a) => alignofFields env n flds a
     | _ => 1
   | 0, .unionTy _ => 1
   | n + 1, .unionTy tag =>
     match env.lookup tag with
-    | some (.unionDef flds) => alignofFields env n flds 1
+    | some (.unionDef flds a) => alignofFields env n flds a
     | _ => 1
   | _, .enumTy _ _ => 4
   | _, .fnPtr _ _ _ => 8
   | _, .vaList => 8
   | fuel, .bitField t _ _ => alignofAux env fuel t
   | fuel, .typedef _ t => alignofAux env fuel t
+  | _, .bool => 1
+  | _, .flt k => k.bytes
+  | _, .aligned n _ => n
+  | fuel, .atomic t => alignofAux env fuel t
+  | _, .int128 _ => 16
+  | _, .vector _ n => n
 
 def alignofFields (env : TypeEnv) (fuel : Nat) : List (String × CTy) → Nat → Nat
   | [], acc => acc
@@ -209,18 +235,24 @@ def sizeofAux (env : TypeEnv) : Nat → CTy → Nat
   | 0, .structTy _ => 0
   | n + 1, .structTy tag =>
     match env.lookup tag with
-    | some (.structDef flds) => sizeofStructFields env n 0 1 flds
+    | some (.structDef flds a) => sizeofStructFields env n 0 a flds
     | _ => 0
   | 0, .unionTy _ => 0
   | n + 1, .unionTy tag =>
     match env.lookup tag with
-    | some (.unionDef flds) => sizeofUnionFields env n 0 1 flds
+    | some (.unionDef flds a) => sizeofUnionFields env n 0 a flds
     | _ => 0
   | _, .enumTy _ _ => 4
   | _, .fnPtr _ _ _ => 8
   | _, .vaList => 24
   | _, .bitField _ w sh => (sh + w + 7) / 8
   | fuel, .typedef _ t => sizeofAux env fuel t
+  | _, .bool => 1
+  | _, .flt k => k.bytes
+  | fuel, .aligned _ t => sizeofAux env fuel t
+  | fuel, .atomic t => sizeofAux env fuel t
+  | _, .int128 _ => 16
+  | _, .vector _ n => n
 
 /-- `bo` is the bit after the members laid out so far. -/
 def sizeofStructFields (env : TypeEnv) (fuel bo align : Nat) : List (String × CTy) → Nat
@@ -271,13 +303,21 @@ def fieldLayout? (env : TypeEnv) (ty : CTy) (field : String) : Option (Nat × CT
   | .anonUnion flds => findUnionField field flds
   | .structTy tag =>
     match env.lookup tag with
-    | some (.structDef flds) => findStructField env 0 field flds
+    | some (.structDef flds _) => findStructField env 0 field flds
     | _ => none
   | .unionTy tag =>
     match env.lookup tag with
-    | some (.unionDef flds) => findUnionField field flds
+    | some (.unionDef flds _) => findUnionField field flds
     | _ => none
   | _ => none
+
+/-- Offset and type of the member reached from `ty` by a path of member names. -/
+def memberPath? (env : TypeEnv) (ty : CTy) : List String → Option (Nat × CTy)
+  | [] => some (0, ty)
+  | f :: rest => do
+    let (o, t) ← fieldLayout? env ty f
+    let (o', t') ← memberPath? env t rest
+    return (o + o', t')
 
 /-! ## Expressions, Initializers, Statements, and Translation Units -/
 
@@ -304,6 +344,7 @@ inductive IncDecOp where
   | preInc | preDec | postInc | postDec
   deriving DecidableEq, Repr, Inhabited
 
+mutual
 /-- C99 expressions. -/
 inductive CExpr where
   | lit (val : Int) (ty : IntKind := .i32) (suffix : LitSuffix := .none) (radix : LitRadix := .dec)
@@ -329,7 +370,17 @@ inductive CExpr where
   | call (fn : CExpr) (args : List CExpr)
   | vaStart (ap lastParam : String)
   | vaEnd (ap : String)
+  | vaArg (ap : String) (ty : CTy)
   | paren (e : CExpr)
+  | compoundLit (ty : CTy) (init : InitVal)
+  | stmtExpr (body : CExpr)
+  | blockE (decls : List (String × CTy × Option CExpr)) (stmts : List CExpr)
+  | ifE (c t : CExpr) (e : Option CExpr)
+  | typesCompat (a b : CTy)
+  | asmE (template : String) (outs ins : List (String × CExpr)) (clobbers : List String)
+  | fltLit (text : String)
+  | bytesLit (bs : List UInt8)
+  | offsetOf (ty : CTy) (path : List String)
   deriving BEq, Inhabited
 
 /-- Declaration initializers, including a compact flattened scalar sequence for large numeric arrays. -/
@@ -337,7 +388,9 @@ inductive InitVal where
   | expr (e : CExpr)
   | list (xs : List InitVal)
   | intSeq (radix : LitRadix) (vals : Array Int)
+  | field (name : String) (v : InitVal)
   deriving BEq, Inhabited
+end
 
 structure VarDecl where
   name : String
@@ -349,6 +402,7 @@ structure VarDecl where
 /-- C99 statements (including `switch` fallthrough, `goto`, and block-scoped `decl`). -/
 inductive CStmt where
   | nop
+  | fallthrough
   | expr (e : CExpr)
   | decl (d : VarDecl)
   | decls (ds : List VarDecl)
@@ -365,6 +419,7 @@ inductive CStmt where
   | returnStmt (val? : Option CExpr)
   | labelStmt (lbl : String) (body : CStmt)
   | gotoStmt (lbl : String)
+  | asmStmt (template : String) (outs ins : List (String × CExpr)) (clobbers : List String)
   deriving BEq, Inhabited
 
 inductive Linkage where
@@ -373,7 +428,13 @@ inductive Linkage where
   | static_
   | staticInline
   | extern_
+  | externHidden
+  | dllImport
   deriving DecidableEq, Repr, Inhabited
+
+/-- Declarations that refer to storage defined in another translation unit or DLL. -/
+@[simp] def Linkage.isExternDecl (link : Linkage) : Bool :=
+  link == .extern_ || link == .externHidden || link == .dllImport
 
 structure Param where
   name : String
@@ -397,7 +458,7 @@ inductive TopItem where
   | typedefDecl (name : String) (ty : CTy)
   | fwdTag (isUnion : Bool := false) (tag : String)
   | tagDecl (isUnion : Bool := false) (tag? : Option String) (typedefName? : Option String)
-      (fields : List (String × CTy))
+      (fields : List (String × CTy)) (align : Nat := 1)
   | enumDecl (tag? : Option String) (typedefName? : Option String)
       (items : List (String × Option Int))
   | globalDecl (linkage : Linkage) (decl : VarDecl)
@@ -414,8 +475,8 @@ structure TU where
 /-- Extract tag definitions in declaration order. -/
 def collectTagEnv (items : List TopItem) : TypeEnv :=
   items.filterMap fun
-    | .tagDecl isUnion tag? td? flds =>
-      let defn := if isUnion then TagDef.unionDef flds else TagDef.structDef flds
+    | .tagDecl isUnion tag? td? flds al =>
+      let defn := if isUnion then TagDef.unionDef flds al else TagDef.structDef flds al
       (tag?.orElse (fun _ => td?)).map (·, defn)
     | .enumDecl tag? td? items =>
       let isU := items.all fun (_, v?) => match v? with | some v => v ≥ 0 | none => true

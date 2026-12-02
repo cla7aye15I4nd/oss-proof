@@ -46,7 +46,7 @@ private def genStructAsserts (tags : TypeEnv) (spec : AbiStruct) (useLeanTy : Bo
     Except String (Nat × List String) := do
   let cty := if useLeanTy then spec.leanCTy else spec.refCTy
   let flds ← match tags.lookup spec.tag with
-    | some (.structDef fs) => pure fs
+    | some (.structDef fs _) => pure fs
     | _ => throw s!"missing struct tag `{spec.tag}` in the program's type environment"
   let sz := sizeofTy tags (.structTy spec.tag)
   let mut lines := [s!"_Static_assert(sizeof({cty}) == {sz}, \"sizeof mismatch: {spec.tag}\");"]
@@ -90,6 +90,9 @@ private partial def tyCanon : CTy → CTy
   | .ptr t => .ptr (tyCanon t)
   | .array t n => .array (tyCanon t) n
   | .fnPtr r ps v => .fnPtr (tyCanon r) (ps.map tyCanon) v
+  | .aligned n t => .aligned n (tyCanon t)
+  | .atomic t => .atomic (tyCanon t)
+  | .vector t n => .vector (tyCanon t) n
   | .typedef _ t => tyCanon t
   | t => t
 

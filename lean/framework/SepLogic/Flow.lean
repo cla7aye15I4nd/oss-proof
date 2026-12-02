@@ -224,7 +224,7 @@ theorem findSwitchStmt_none (scrut : Int) : ∀ (s : CStmt),
     have ht := findSwitchStmt_none scrut t (fun c hc => h c (by simp [caseLabels, hc]))
     have hf := findSwitchStmt_none scrut f (fun c hc => h c (by simp [caseLabels, hc]))
     rw [fss_if_some, ht]; exact hf
-  | .nop, _ | .expr _, _ | .decl _, _ | .decls _, _ | .whileStmt _ _, _ | .doWhileStmt _ _, _
+  | .nop, _ | .fallthrough, _ | .asmStmt _ _ _ _, _ | .expr _, _ | .decl _, _ | .decls _, _ | .whileStmt _ _, _ | .doWhileStmt _ _, _
   | .forStmt _ _ _ _, _ | .switchStmt _ _, _ | .breakStmt, _ | .continueStmt, _
   | .gotoStmt _, _ | .returnStmt _, _ => rfl
 end

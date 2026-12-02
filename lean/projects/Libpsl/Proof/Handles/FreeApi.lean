@@ -49,15 +49,8 @@ private theorem freeLayoutFacts :
 private theorem allFiles_no_free_or_vecfree_global :
     "free" ∉ (progOfTUs Libpsl.allFiles).globals.map (fun item => item.2.name) ∧
     "vector_free" ∉ (progOfTUs Libpsl.allFiles).globals.map (fun item => item.2.name) := by
-  constructor <;>
-  simp [Sem.progOfTUs, Libpsl.allFiles, Libpsl.lookupFiles,
-    Libpsl.Psl.libcABI, Libpsl.Lookup.lookupTU, Libpsl.Psl.pslTU,
-    Libpsl.Psl.pslTU_global_kDafsa, Libpsl.Psl.pslTU_global__psl_file_time,
-    Libpsl.Psl.pslTU_global__psl_nsuffixes, Libpsl.Psl.pslTU_global__psl_nexceptions,
-    Libpsl.Psl.pslTU_global__psl_nwildcards, Libpsl.Psl.pslTU_global__psl_sha1_checksum,
-    Libpsl.Psl.pslTU_global__psl_filename, Libpsl.Psl.pslTU_global_builtin_psl,
-    Libpsl.Psl.pslTU_global__psl_dist_filename, Libpsl.Psl.pslTU_global_maxint,
-    Libpsl.Lookup.lookupTU_global_multibyte_length_table]
+  rw [Libpsl.Proof.linked_globalEntries, List.map_append, Libpsl.Proof.psl_globalNames]
+  simp [Libpsl.Lookup.lookupTU_global_multibyte_length_table]
 
 private theorem initGlobs_lookup_none' {prog : Prog} {base strBase : Nat → UInt64}
     {idx ns : Nat} {env env' : Env} {m m' : Mem} {ns' : Nat}

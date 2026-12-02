@@ -91,7 +91,9 @@ theorem primeCopyLoopSeg_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState
   have l_to := congrArg (fun r => RegEnv.lookup r "to") hs0
   have l_from := congrArg (fun r => RegEnv.lookup r "from") hs0
   have l_n := congrArg (fun r => RegEnv.lookup r "n") hs0
-  simp [RegEnv.lookup] at l_to l_from l_n
+  simp [RegEnv.lookup] at l_to l_from
+  simp only [RegEnv.lookup, beq_self_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq,
+    Val.int.injEq, true_and, heq_eq_eq] at l_n
   have hrest : rest = prRegs dw.stBid bits value (.ptr sb soff) := by
     have := congrArg (fun r : RegEnv => r.drop 3) hs0
     simpa using this.symm

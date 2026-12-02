@@ -6,7 +6,7 @@ namespace Nghttp2.Proof
 open C99 Machine C99.Sem C99.Spec Nghttp2.Spec Nghttp2.Version
 
 abbrev versionTy := CTy.typedef "nghttp2_info" (.structTy "nghttp2_info")
-private abbrev baseProg := progOfTUs Nghttp2.allFiles
+private abbrev baseProg := progOfTUs Nghttp2.contractedFiles
 
 private abbrev versionInit := versionTU_global_version.init?.get (by rfl)
 private abbrev fields : List (String × CTy) :=
@@ -51,7 +51,7 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 2000000
 
 private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
-    initProg Nghttp2.allFiles gb sb str eb =
+    initProg Nghttp2.contractedFiles gb sb str eb =
       if he : eb.toNat % 4 = 0 then
         if hg : (gb 0).toNat % 8 = 0 then some
           (linked, versionEnv, versionMem eb (gb 0) (str 0) (str 1) he hg, {errnoBlk := 0})
@@ -126,7 +126,7 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
       have hwrite : writeInitVal baseProg [("errno", 0, .int .i32)] m str 1 0 versionTy
           versionInit 0 = some (versionMem eb (gb 0) (str 0) (str 1) he hg, 2) := by
         change writeInitVal _ _ _ _ _ _ _ (.list _) _ = _
-        rw [writeInitVal.eq_5 _ _ _ _ _ _ versionTy _ _ "nghttp2_info" rfl,
+        rw [writeInitVal.eq_6 _ _ _ _ _ _ versionTy _ _ "nghttp2_info" rfl,
           show baseProg.tags.lookup "nghttp2_info" = some (.structDef fields) from rfl]
         simp only [writeInitFields, nextInitMember, alignofTy, alignofAux, sizeofTy, sizeofAux,
           alignUp, IntKind.align, IntKind.bytes, IntKind.bits, bind, Option.bind]
@@ -158,14 +158,14 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
     · rfl
   · rfl
 
-theorem init_exists : ∃ gb sb str eb, (initProg Nghttp2.allFiles gb sb str eb).isSome := by
+theorem init_exists : ∃ gb sb str eb, (initProg Nghttp2.contractedFiles gb sb str eb).isSome := by
   refine ⟨fun _ => 4096, fun _ => 8192, fun _ => 12288, 16384, ?_⟩
   rw [init_eq]
   rfl
 
 /-- Linkage and the readable version fields in a client memory retaining the library blocks. -/
 theorem init_facts {gb sb str eb prog env m0 os0}
-    (hi : initProg Nghttp2.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Nghttp2.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     prog.fns "nghttp2_version" = some versionTU_fn_nghttp2_version ∧
     prog.fnProtos "nghttp2_version" = some (versionTU_fn_nghttp2_version.retTy, [.int .i32], false) ∧
     (prog.fnStatics "nghttp2_version" ++ prog.globalEnv).lookup "version" = some (1, versionTy) ∧

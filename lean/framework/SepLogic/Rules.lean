@@ -659,8 +659,8 @@ theorem enumConst?_eq_C (tags : TypeEnv) (name : String) :
   | cons hd tl ih =>
     rcases hd with ⟨k, td⟩
     cases td with
-    | structDef _ => simp only [enumConst?, enumConstC, ih]
-    | unionDef _ => simp only [enumConst?, enumConstC, ih]
+    | structDef _ _ => simp only [enumConst?, enumConstC, ih]
+    | unionDef _ _ => simp only [enumConst?, enumConstC, ih]
     | enumDef items u =>
       simp only [enumConst?, enumConstC]
       rw [enumConst?_scan_eq tl name 0 items ih]

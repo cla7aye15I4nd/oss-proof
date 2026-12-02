@@ -278,14 +278,16 @@ private theorem cty_unqual_idem : ∀ ty : CTy, ty.unqual.unqual = ty.unqual
   | .const_ t => by simp [CTy.unqual, cty_unqual_idem t]
   | .typedef _ t => by simp [CTy.unqual, cty_unqual_idem t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 private theorem sizeofAux_unqual (tags : TypeEnv) (fuel : Nat) :
     ∀ ty : CTy, sizeofAux tags fuel ty.unqual = sizeofAux tags fuel ty
   | .const_ t => by simp [CTy.unqual, sizeofAux_unqual tags fuel t]
   | .typedef _ t => by simp [CTy.unqual, sizeofAux_unqual tags fuel t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 private theorem sizeofTy_unqual (tags : TypeEnv) (ty : CTy) :
     sizeofTy tags ty.unqual = sizeofTy tags ty :=
@@ -336,13 +338,13 @@ theorem PreservesOutsideRange.readVal_outside (tags : TypeEnv) {m m' : Mem} {b :
       rw [← hsz, hut]; simp [sizeofTy]
     have hrd := hpres.readBytes_outside hb h0 (hk ▸ hdisj)
     simp [sizeofTy, hrd]
-  | «void» => rfl
-  | const_ _ => rfl
-  | structTy _ => rfl
-  | unionTy _ => rfl
-  | anonStruct _ => rfl
-  | anonUnion _ => rfl
-  | typedef _ _ => rfl
+  | bool =>
+    have hk : (1 : Nat) = sizeofTy tags ty := by
+      rw [← hsz, hut]; simp [sizeofTy, sizeofAux]
+    have hrd := hpres.readBytes_outside hb h0 (hk ▸ hdisj)
+    simp only [hrd]
+  | «void» | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 private theorem readVal_writeVal_same_ptr' (tags : TypeEnv) {m m' : Mem} {b : BlockId} {off : Int64}
     {blk : Block} {tyw tyr elw elr : CTy} {v : Val}
@@ -600,9 +602,19 @@ private theorem evalConstExpr_roExt {prog : Prog} {env : Env} {strBase : Nat →
         · simp only [pure, Pure.pure, Option.some.injEq, Prod.mk.injEq] at h
           obtain ⟨_, _, rfl, _⟩ := h
           exact (evalConstExpr_roExt l h1).trans (evalConstExpr_roExt r h2)
+  | offsetOf ty path =>
+    simp only [Sem.evalConstExpr] at h
+    cases hm : memberPath? prog.tags ty path with
+    | none => simp [hm] at h
+    | some p =>
+      simp only [hm, Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, _, rfl, _⟩ := h
+      exact C99.Proof.ROExt.refl _
   | sizeOfExpr _ | logAnd _ _ | logOr _ _ | cond _ _ _ | comma _ _ | deref _
   | index _ _ | member _ _ | arrow _ _ | assign _ _ _ | incDec _ _ | call _ _
-  | vaStart _ _ | vaEnd _ => simp [Sem.evalConstExpr] at h
+  | vaStart _ _ | vaEnd _ | bytesLit _ | fltLit _ | vaArg _ _ | stmtExpr _
+  | blockE _ _ | ifE _ _ _ | asmE _ _ _ _ | typesCompat _ _ | compoundLit _ _ =>
+    simp [Sem.evalConstExpr] at h
 termination_by sizeOf e
 
 private def WriteInitInv (bid : BlockId) (m m' : Mem) : Prop :=
@@ -750,6 +762,16 @@ private theorem writeInitVal_writeInitInv {prog : Prog} {env : Env} {strBase : N
         rw [hwb] at h
         cases h
         exact writeInitInv_of_writeBytes hb hwb
+    | bytesLit bs =>
+      unfold Sem.writeInitVal at h
+      cases hty : ty.unqual <;> rw [hty] at h <;> dsimp only [bind, Option.bind] at h
+      all_goals try (simp only [Sem.evalConstExpr] at h; cases h)
+      cases hwb : m.writeBytes bid off _ with
+      | none => rw [hwb] at h; cases h
+      | some m1 =>
+        rw [hwb] at h
+        cases h
+        exact writeInitInv_of_writeBytes hb hwb
     | _ =>
       unfold Sem.writeInitVal at h
       dsimp only [bind, Option.bind] at h
@@ -779,8 +801,8 @@ private theorem writeInitVal_writeInitInv {prog : Prog} {env : Env} {strBase : N
       | none => simp [hlu] at h
       | some defn =>
         cases defn with
-        | structDef flds => simp [hlu] at h; exact writeInitFields_writeInitInv hb h
-        | unionDef _ | enumDef _ _ => simp [hlu] at h
+        | structDef flds _ => simp [hlu] at h; exact writeInitFields_writeInitInv hb h
+        | unionDef _ _ | enumDef _ _ => simp [hlu] at h
     · rename_i tag
       cases xs with
       | nil => simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, _⟩ := h; exact writeInitInv_refl hb
@@ -789,11 +811,11 @@ private theorem writeInitVal_writeInitInv {prog : Prog} {env : Env} {strBase : N
         | none => simp [hlu] at h
         | some defn =>
           cases defn with
-          | unionDef flds =>
+          | unionDef flds _ =>
             cases flds with
             | nil => simp [hlu] at h
             | cons f _ => simp only [hlu] at h; exact writeInitVal_writeInitInv hb h
-          | structDef _ | enumDef _ _ => simp [hlu] at h
+          | structDef _ _ | enumDef _ _ => simp [hlu] at h
     · exact writeInitFields_writeInitInv hb h
     · rename_i flds
       cases xs with
@@ -807,6 +829,13 @@ private theorem writeInitVal_writeInitInv {prog : Prog} {env : Env} {strBase : N
     · cases h
     · cases h
     · cases h
+    · cases h
+    · cases h
+    · cases h
+    · cases h
+    · cases h
+    · cases h
+  | field _ _ => simp [Sem.writeInitVal] at h
   | intSeq _ _ =>
     unfold Sem.writeInitVal at h
     cases hty : ty.unqual <;> rw [hty] at h <;> dsimp only at h
@@ -1043,7 +1072,7 @@ private theorem collectFnStatics_ro_of_stmt :
     unfold staticsAllROStmt at h
     unfold Sem.collectFnStatics
     exact collectFnStatics_ro_of_stmt b h
-  | .nop, _ | .expr _, _ | .returnStmt _, _ | .breakStmt, _ | .continueStmt, _ | .gotoStmt _, _ => by
+  | .nop, _ | .fallthrough, _ | .expr _, _ | .returnStmt _, _ | .breakStmt, _ | .continueStmt, _ | .gotoStmt _, _ | .asmStmt _ _ _ _, _ => by
     intro d hd
     unfold Sem.collectFnStatics at hd
     simp at hd
@@ -2890,12 +2919,18 @@ theorem readNatField?_some_blk_core {tags : TypeEnv} {m : Mem} {b : BlockId} {of
       dsimp only [bind, Option.bind] at h
       cases hty : p.snd.unqual <;> simp [hty, CTy.intKind?, CTy.unqual] at h
       rename_i base w sh
-      cases hk : base.intKind? with
-      | none => unfold CTy.intKind? at hk; rw [hk] at h; cases h
-      | some k =>
-        unfold CTy.intKind? at hk
-        rw [hk] at h
+      cases hbu : base.unqual with
+      | bool =>
+        simp only [hbu] at h
+        by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ IntKind.u8.bits <;> simp [valid, guard] at h
+      | «int» k =>
+        simp only [hbu] at h
         by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits <;> simp [valid, guard] at h
+      | enumTy _ isU =>
+        simp only [hbu] at h
+        by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ (if isU then IntKind.u32 else IntKind.i32).bits <;>
+          simp [valid, guard] at h
+      | _ => simp [hbu] at h
 
   · cases hb : m.blocks b with
     | none => contradiction
@@ -3916,14 +3951,21 @@ theorem readVal_ptr_ne_some_blk {tags : TypeEnv} {m : Mem} {b pb : BlockId}
     unfold Sem.readVal at h
     dsimp only [bind, Option.bind, pure, Pure.pure] at h
     match hty : ty.unqual with
-    | .void | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .const_ _ | .typedef _ _ =>
+    | .void | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .const_ _ | .typedef _ _
+    | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
       rw [hty] at h; cases h
+    | .bool =>
+      simp [hty, Mem.readBytes, hnone] at h
     | .bitField base w sh =>
-      cases hk : base.intKind? with
-      | none => simp [hty, hk] at h
-      | some k =>
-        by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits <;>
-          simp [hty, hk, valid, guard, Mem.readBytes, hnone] at h
+      rw [hty] at h; dsimp only at h
+      split at h
+      · by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ IntKind.u8.bits <;>
+          simp [valid, guard, Mem.readBytes, hnone] at h
+      · cases hk : base.intKind? with
+        | none => simp [hk] at h
+        | some k =>
+          by_cases valid : sh < 8 ∧ 0 < w ∧ sh + w ≤ k.bits <;>
+            simp [hk, valid, guard, Mem.readBytes, hnone] at h
     | .array _ _ =>
       rw [hty] at h
       dsimp only at h
@@ -4932,7 +4974,8 @@ private theorem stepDet_preserves_budget {prog : Prog} {cfg : PointerConfig}
             · cases hd
       | block ss => cases ss <;> cases hd <;> exact hb
       | ifStmt _ _ _ | whileStmt _ _ | doWhileStmt _ _
-      | switchStmt _ _ | caseStmt _ _ | defaultStmt _ | labelStmt _ _ => cases hd; exact hb
+      | switchStmt _ _ | caseStmt _ _ | defaultStmt _ | labelStmt _ _ | fallthrough => cases hd; exact hb
+      | asmStmt _ _ _ _ => cases hd
       | forStmt init? c? stp? body =>
         cases init? with
         | some _ => cases hd; exact hb
@@ -5904,7 +5947,7 @@ private theorem findInStmt_contLift {env blks rt fnBody fs ctx k}
   | defaultStmt body =>
     dsimp only [Sem.findInStmt]
     exact findInStmt_contLift lbl e b hk body
-  | nop | expr _ | decl _ | decls _ | breakStmt | continueStmt | gotoStmt _ | returnStmt _ =>
+  | nop | fallthrough | expr _ | decl _ | decls _ | breakStmt | continueStmt | gotoStmt _ | returnStmt _ | asmStmt _ _ _ _ =>
     exact Or.inl ⟨rfl, rfl⟩
 end
 
@@ -6072,6 +6115,15 @@ private theorem castVal_idem_anyMem {m1 m2 : Mem} {ty : CTy} {v cv : Val}
           cases flag
           · cases h
           · cases h; rfl
+        | _ => cases h
+      | bool =>
+        simp only [hut] at h ⊢
+        cases v with
+        | «int» _ bv =>
+          by_cases hz : bv.toNat = 0 <;> simp [hz] at h <;> subst h <;> rfl
+        | null => cases h; rfl
+        | ptr _ _ => cases h; rfl
+        | fnPtr _ => cases h; rfl
         | _ => cases h
       | _ => simp only [hut] at h; cases h
 
@@ -6473,7 +6525,7 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
           | some iv =>
             cases iv with
             | expr _ => exact ⟨_, rfl, RunStateLift.inside hk⟩
-            | list _ | intSeq _ _ => rfl
+            | list _ | intSeq _ _ | field _ _ => rfl
     | block ss =>
       cases ss with
       | nil => exact ⟨_, rfl, RunStateLift.inside hk⟩
@@ -6520,6 +6572,8 @@ private theorem stepDet_contLift {prog : Prog} {cfg : PointerConfig}
         ⟨hn1, hn2⟩ | ⟨s', e', b', m', k1', k2', hkl, hg1, hg2⟩
       · rw [hn1, hn2]; rfl
       · rw [hg1, hg2]; exact ⟨_, rfl, RunStateLift.inside hkl⟩
+    | fallthrough => exact ⟨_, rfl, RunStateLift.inside hk⟩
+    | asmStmt _ _ _ _ => rfl
 
 private theorem stepDet_ret_stop_void (prog : Prog) (cfg : PointerConfig)
     (env : Env) (rty rt : CTy) (m : Mem) (os : OSState) (hv : rt.isVoid = true) :
@@ -7567,10 +7621,7 @@ theorem LibGlobalsOk.of_framePreserved {prog : Prog} {gEnv : Env} {m0 : Mem} {os
     exact hm0
   exact (hfp.1 b hm_old (hnom0 b hm0 hne)).trans (h.2.2.roGlobals b hm0 hne)
 
-/-- Two byte ranges `(b1, off1, len1)` and `(b2, off2, len2)` do not overlap in memory. -/
-def DisjointByteRanges (b1 : BlockId) (off1 : Int64) (len1 : Nat)
-    (b2 : BlockId) (off2 : Int64) (len2 : Nat) : Prop :=
-  b1 ≠ b2 ∨ off1.toInt + len1 ≤ off2.toInt ∨ off2.toInt + len2 ≤ off1.toInt
+export Zlib.Spec (DisjointByteRanges)
 
 /-- Helper predicate: block set `bs` is pairwise distinct from `(m0.blocks ·).isSome` and `errnoBlk`. -/
 def HeapBlocksFreshFromLib (m0 : Mem) (os0 : OSState) (bs : List BlockId) : Prop :=
@@ -8173,7 +8224,7 @@ structure InflateCoreSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
           ∃ eb eoff, endPtr = .ptr eb eoff ∧
             copy.toNat ≤ eoff.toInt ∧
             Readable m (.ptr eb (Int64.ofInt (eoff.toInt - copy.toNat))) copy.toNat ∧
-            (copy.toNat = 0 ∨ eb ∉ iw.ownedList) ∧ (copy.toNat = 0 ∨ eb ≠ sb))
+            (copy.toNat = 0 ∨ eb ∉ iw.ownedList))
       (fun m os args ret m' os' =>
         os' = os ∧ LibGlobalsOk prog gEnv m0 os0 m' os' ∧
         ∃ strmPtr sb soff endPtr copy iw r,
@@ -8304,7 +8355,7 @@ structure InflateMainSpecs (prog : Prog) (gEnv : Env) (m0 : Mem) (os0 : OSState)
               (availOut = 0 ∨ (Writable m nextOut availOut ∧
                 DisjointFrom nextOut (fun b => b ∈ iw.ownedList ∨ b = sb))) ∧
               (availIn = 0 ∨ availOut = 0 ∨ PtrBlock nextIn ≠ PtrBlock nextOut) ∧
-              (availOut = 0 → ∀ ws,
+              (nextOut ≠ .null → availOut = 0 → ∀ ws,
                 readNatField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "wsize" = some ws →
                 ws = 0 ∨ Readable m nextOut 0) ∧
               (∀ hd, readField? prog.tags m (.ptr iw.stBid 0) "inflate_state" "head" = some hd →

@@ -94,13 +94,15 @@ theorem unqual_idemp : ∀ ty : CTy, ty.unqual.unqual = ty.unqual
   | .const_ t => by simp [CTy.unqual, unqual_idemp t]
   | .typedef _ t => by simp [CTy.unqual, unqual_idemp t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem unqual_isConst : ∀ ty : CTy, ty.unqual.isConst = false
   | .const_ t => by simp [CTy.unqual, unqual_isConst t]
   | .typedef _ t => by simp [CTy.unqual, unqual_isConst t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ => rfl
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => rfl
 
 theorem scalarKind?_unqual (ty : CTy) : scalarKind? ty.unqual = scalarKind? ty := by
   simp [scalarKind?, unqual_idemp]

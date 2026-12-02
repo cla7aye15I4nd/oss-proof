@@ -259,7 +259,7 @@ theorem dm1Tail_of {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   obtain ⟨_, sp, fl, hargs, hst⟩ := hpre
   injection hargs with e1 _
   rcases hst with hbad | ⟨sb', soff', dw, nextIn, nextOut, availIn, availOut, owned, hd, hpt, htc, hinv, _, _, _,
-    _, hhd, _, _, hsbo, _, _, _, hni, hai, hno, hao, hrdi, hwro, _⟩
+    _, hhd, _, hsbo, _, _, _, hni, hai, hno, hao, hrdi, hwro, _⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have hok_s := zStreamLayoutOK_of_init h

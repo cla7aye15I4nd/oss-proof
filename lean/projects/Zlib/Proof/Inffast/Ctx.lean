@@ -604,7 +604,12 @@ theorem localEffect_inffast_readVal_st_outside {tags : TypeEnv} {mInit m' : Mem}
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     have hsz24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
     simp only [hsz24, bind, Option.bind]; rw [hrb 24 hszv]
-  | .void | .const_ _ | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .typedef _ _ =>
+  | .bool =>
+    have hszb : 1 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+    simp only [bind, Option.bind]; rw [hrb 1 hszb]
+  | .void | .const_ _ | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .typedef _ _
+  | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
     rfl
 
 theorem localEffect_inffast_readVal_sb_outside {tags : TypeEnv} {mInit m' : Mem}
@@ -677,7 +682,12 @@ theorem localEffect_inffast_readVal_sb_outside {tags : TypeEnv} {mInit m' : Mem}
       rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
     have hsz24 : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
     simp only [hsz24, bind, Option.bind]; rw [hrb 24 hszv]
-  | .void | .const_ _ | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .typedef _ _ =>
+  | .bool =>
+    have hszb : 1 ≤ sizeofTy tags ty := by
+      rw [← sizeofTy_unqual, hu]; unfold sizeofTy sizeofAux; decide
+    simp only [bind, Option.bind]; rw [hrb 1 hszb]
+  | .void | .const_ _ | .structTy _ | .unionTy _ | .anonStruct _ | .anonUnion _ | .typedef _ _
+  | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
     rfl
 
 structure InffastMut (ctx : InffastCtx) (rv : InffastRegs) (m : Mem) (os : OSState)

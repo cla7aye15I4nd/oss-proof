@@ -411,6 +411,8 @@ private def annLeafStmt (stkVars : List String) : CStmt → AnnStmt
   | .breakStmt => .breakStmt
   | .continueStmt => .continueStmt
   | .returnStmt val? => .returnStmt val?
+  | .fallthrough => .fallthrough
+  | .asmStmt vol tmpl outs ins => .asmStmt vol tmpl outs ins
   | _ => .nop
 
 mutual
@@ -463,7 +465,7 @@ private theorem erase_annotateInfback_aux (cfg : AnnConfig) :
   | .inl s => by
     intro li ji
     cases s with
-    | nop | expr _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ => rfl
+    | nop | fallthrough | asmStmt _ _ _ _ | expr _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ => rfl
     | decl d => simp only [annotateInfbackAux, annLeafStmt]; split <;> rfl
     | decls ds =>
       simp only [annotateInfbackAux, annLeafStmt]; split

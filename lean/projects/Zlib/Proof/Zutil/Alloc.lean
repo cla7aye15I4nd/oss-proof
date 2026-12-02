@@ -264,8 +264,8 @@ private theorem enumConst_none_of_false {tags : TypeEnv} {name : String}
   | cons hd tl ih =>
     rcases hd with ⟨tag, defn⟩
     cases defn with
-    | structDef _ => simpa [enumConst?] using ih h
-    | unionDef _ => simpa [enumConst?] using ih h
+    | structDef _ _ => simpa [enumConst?] using ih h
+    | unionDef _ _ => simpa [enumConst?] using ih h
     | enumDef items isU =>
       unfold envHasEnumConst at h
       simp only [Bool.or_eq_false_iff] at h

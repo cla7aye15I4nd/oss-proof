@@ -18,7 +18,7 @@ Hand-off (epilogue proof plan, statements `[24..34]`):
    `if (updatewindow(strm, strm->next_out, out - strm->avail_out)) { mode = MEM; return -4; }`
    — `UpdatewindowPre` from `InflateStateInv` (loop-carried), `wbits ≥ 8` (`InflateStateInv`
    clause for modes 16181..16208 / existing window), `end - copy = next_out₀ + (out₀ - out)`
-   readable (`IfOutBuf` prefix), `eb ∉ owned`, `eb ≠ sb` (`IfCtx.out_foreign`).  The MEM return
+   readable (`IfOutBuf` prefix), `eb ∉ owned` (`IfCtx.out_foreign`).  The MEM return
    must still satisfy `FrozenInflatePostL` (window may now be allocated: `iw'` from
    `FrozenUpdatewindowPost`).
 3. `[26..30]` `in -= avail_in; out -= avail_out; total_in += in; total_out += out;

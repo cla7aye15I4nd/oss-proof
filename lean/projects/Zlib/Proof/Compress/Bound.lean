@@ -313,7 +313,7 @@ private theorem enumConst_eq_none_of_all (name : String) :
     simp only [List.all_cons, Bool.and_eq_true] at hall
     have hrest := enumConst_eq_none_of_all name rest hall.2
     cases defn with
-    | structDef _ | unionDef _ =>
+    | structDef _ _ | unionDef _ _ =>
       unfold enumConst?
       exact hrest
     | enumDef items isU =>

@@ -9,7 +9,7 @@ namespace Libssh2.Proof
 open C99 Machine C99.Sem C99.Spec Libssh2.Spec Libssh2.Version
 
 abbrev strPtrTy := CTy.ptr (.const_ (.int .i8))
-private abbrev baseProg := progOfTUs Libssh2.allFiles
+private abbrev baseProg := progOfTUs Libssh2.contractedFiles
 
 private theorem object_size :
     max 1 (sizeofTy baseProg.tags
@@ -56,7 +56,7 @@ private abbrev linked : Prog := { baseProg with
     ("libssh2_version", ([] : Env))].lookup k).getD [] }
 
 private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
-    initProg Libssh2.allFiles gb sb str eb =
+    initProg Libssh2.contractedFiles gb sb str eb =
       if he : eb.toNat % 4 = 0 then
         if hg : (gb 0).toNat % 8 = 0 then some
           (linked, initEnv, initMem eb (gb 0) (str 0) he hg, {errnoBlk := 0})
@@ -129,14 +129,14 @@ private theorem init_eq (gb sb str : Nat → UInt64) (eb : UInt64) :
     · rfl
   · rfl
 
-theorem init_exists : ∃ gb sb str eb, (initProg Libssh2.allFiles gb sb str eb).isSome := by
+theorem init_exists : ∃ gb sb str eb, (initProg Libssh2.contractedFiles gb sb str eb).isSome := by
   refine ⟨fun _ => 4096, fun _ => 8192, fun _ => 12288, 16384, ?_⟩
   rw [init_eq]
   rfl
 
 /-- Linkage, enum tag lookup, and readable `ssh2_build_options` pointer and string. -/
 theorem init_facts {gb sb str eb prog env m0 os0}
-    (hi : initProg Libssh2.allFiles gb sb str eb = some (prog, env, m0, os0)) :
+    (hi : initProg Libssh2.contractedFiles gb sb str eb = some (prog, env, m0, os0)) :
     prog.fns "libssh2_version" = some versionTU_fn_libssh2_version ∧
     prog.fnProtos "libssh2_version" = some (versionTU_fn_libssh2_version.retTy, [.int .i32], false) ∧
     prog.fns "libssh2_crypto_engine" = some versionTU_fn_libssh2_crypto_engine ∧

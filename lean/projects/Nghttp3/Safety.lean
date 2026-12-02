@@ -20,9 +20,9 @@ def GlobalsKept (errno : BlockId) (m0 m : Mem) : Prop :=
 and the client frame, and terminates safely. A successful version query returns the
 address of the initialized static object. -/
 def Goal.safety : Prop :=
-  (∃ gb sb str eb, (initProg Nghttp3.allFiles gb sb str eb).isSome) ∧
+  (∃ gb sb str eb, (initProg Nghttp3.contractedFiles gb sb str eb).isSome) ∧
   ∀ gb sb str eb prog env m0 os0,
-    initProg Nghttp3.allFiles gb sb str eb = some (prog, env, m0, os0) →
+    initProg Nghttp3.contractedFiles gb sb str eb = some (prog, env, m0, os0) →
     ∀ c ∈ Nghttp3.allContracts, ∀ m, GlobalsKept os0.errnoBlk m0 m → ∀ os args,
       args.length = c.paramTys.length →
       (∀ ty v, (ty, v) ∈ c.paramTys.zip args → ValHasCTy ty v) →

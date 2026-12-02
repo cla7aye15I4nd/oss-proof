@@ -1,4 +1,5 @@
 import Zlib.Proof.Gzlib.Open
+import VCGen.StringLiteral
 
 /-! # Public `gzlib` API Safety Proofs & `frozenGzlibSpecs` (`Zlib.Proof.Gzlib`) -/
 
@@ -765,9 +766,10 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite Zlib.Gzlib.gzerror_contract := by
   let Pre : Mem → OSState → List Val → Prop := fun m os args => LibGlobalsOk prog gEnv m0 os0 m os ∧
     ∃ file errnum, args = [file, errnum] ∧ OptTypedCell prog.tags m errnum (.int .i32) ∧
-      (file = .null ∨ ∃ gw : GzWitness, file = .ptr gw.gzBid 0 ∧ GzStateInv prog.tags gEnv m gw ∧ DisjointFrom errnum (fun b => b = gw.gzBid))
+      (file = .null ∨ ∃ gw : GzWitness, file = .ptr gw.gzBid 0 ∧ GzStateInv prog.tags gEnv m gw ∧ DisjointFrom errnum (fun b => b ∈ gw.ownedList))
   let Post : Mem → OSState → List Val → Val → Mem → OSState → Prop := fun m os args ret m' os' =>
-    os'.strerrorBlk = os.strerrorBlk ∧ (ret = .null ∨ ∃ b o, ret = .ptr b o) ∧
+    os'.strerrorBlk = os.strerrorBlk ∧
+    (ret = .null ∨ ∃ b o len, ret = .ptr b o ∧ m'.strlenAt b o = some len ∧ ∀ blk, m'.blocks b = some blk → blk.kind ≠ .stack) ∧
     (OSLocalEffect m m' os os' [] (fun _ => False) (fun _ => False) (fun _ => False) ∨
      ∃ eb eoff, args[1]? = some (.ptr eb eoff) ∧ OSLocalEffect m m' os os' [] (fun b => b = eb) (fun _ => False) (fun _ => False))
   have hvc : vcFn prog zlibPointerConfig (SpecEnv.empty prog zlibPointerConfig (zlibExt userExt)) gzlibTU_fn_gzerror (annotateCStmt {} gzlibTU_fn_gzerror.body) Pre Post := by
@@ -786,10 +788,16 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       gz_assign_state
       rcases hgz_inv with ⟨_, hgz_blk, ⟨_, _, _, hpath_f⟩, hmsg_m, mode, _, _, _, _, _, _, _, _, _, err, _, _, f1, _, _, _, _, _, _, _, _, _, f11, _, _, b1, _⟩
       have hok_g := gzStateLayoutOK_of_init h
-      have hmsgV : ∃ mv, readField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "msg" = some mv ∧ (mv = .null ∨ ∃ mb, mv = .ptr mb 0) := by
+      have hmsgV : ∃ mv, readField? prog.tags m (.ptr gw.gzBid 0) "gz_state" "msg" = some mv ∧
+          (mv = .null ∨ ∃ mb mlen, mv = .ptr mb 0 ∧ m.strlenAt mb 0 = some mlen ∧ mb ∈ gw.ownedList ∧
+            ∀ blk, m.blocks mb = some blk → blk.kind ≠ .stack) := by
         cases hmg : gw.msg? with
         | none => rw [hmg] at hmsg_m; exact ⟨.null, hmsg_m, Or.inl rfl⟩
-        | some mb => rw [hmg] at hmsg_m; exact ⟨.ptr mb 0, hmsg_m.choose_spec.2.2, Or.inr ⟨mb, rfl⟩⟩
+        | some mb =>
+          rw [hmg] at hmsg_m
+          obtain ⟨mlen, ⟨mblk, hmb, hmk, _, _, _⟩, hsl, hmf⟩ := hmsg_m
+          exact ⟨.ptr mb 0, hmf, Or.inr ⟨mb, mlen, rfl, hsl, by simp [GzWitness.ownedList, hmg],
+            fun blk hblk => by rw [hmb] at hblk; cases hblk; rw [hmk]; intro hc; cases hc⟩⟩
       obtain ⟨mv, hmv_f, hmv_shape⟩ := hmsgV
       have hsat : StructAt prog.tags m gw.gzBid 0 gzStateSchema true (((FieldVals.empty.set "mode" (.int .i32 (BitVec.ofInt 32 mode))).set "err" (.int .i32 (BitVec.ofInt 32 err))).set "msg" mv) :=
         (((gzState_to_structAt_empty h hgz_blk hpath_f).withField (by gz_schema_field_tac) (readVal_i32_of_readIntField?_schema hok_g rfl (by gz_schema_field_tac) rfl f1).2.2).withField
@@ -801,44 +809,51 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       -- `if (errnum != NULL) *errnum = state->err;`
       let J_err : SymState → Prop := fun s1 => s1.stack = [] ∧ s1.os = os ∧
         s1.regs = [("state", .ptr gw.gzBid 0, .typedef "gz_statep" (.ptr gzStateAnonTy)), ("errnum", errnum, .ptr (.int .i32)), ("file", .ptr gw.gzBid 0, .typedef "gzFile" (.ptr (.structTy "gzFile_s")))] ∧
-        s1.mem.blocks gw.gzBid = m.blocks gw.gzBid ∧
+        (∀ b ∈ gw.ownedList, s1.mem.blocks b = m.blocks b) ∧
         (OSLocalEffect m s1.mem os os [] (fun _ => False) (fun _ => False) (fun _ => False) ∨
          ∃ eb eoff, errnum = .ptr eb eoff ∧ OSLocalEffect m s1.mem os os [] (fun b => b = eb) (fun _ => False) (fun _ => False))
       refine vcStmtListGen_split1 J_err (by intro _; rfl) (by intro _; rfl) ?_ ?_
       · unfold vcStmtGen; unfold vcExprR; unfold vcExprR; dsimp only [RegEnv.lookup, String.reduceBEq, ↓reduceIte]
         rcases htc with rfl | htc_cell
-        · refine ⟨rfl, by decide, Val.noConfusion, ?_⟩; unfold vcExprR; refine vcBinary_ptr_ne_null rfl rfl (vcBranch_int_eq_zero rfl ⟨rfl, rfl, rfl, rfl, Or.inl (OSLocalEffect.refl m os)⟩)
+        · refine ⟨rfl, by decide, Val.noConfusion, ?_⟩; unfold vcExprR; refine vcBinary_ptr_ne_null rfl rfl (vcBranch_int_eq_zero rfl ⟨rfl, rfl, rfl, fun _ _ => rfl, Or.inl (OSLocalEffect.refl m os)⟩)
         · obtain ⟨eb, eoff, eblk, rfl, heb, heperm, hinb, hal⟩ := htc_cell
-          have heb_ne : eb ≠ gw.gzBid := herr_disj eb rfl
+          have heb_not_own : eb ∉ gw.ownedList := herr_disj eb rfl
           refine ⟨rfl, by decide, Val.noConfusion, ?_⟩; unfold vcExprR; refine vcBinary_ptr_ne_null rfl rfl (vcBranch_int_ne_zero (by decide) ?_)
           unfold vcStmtGen; unfold vcExprDiscard; unfold vcExprL; unfold vcExprR; dsimp only [RegEnv.lookup, String.reduceBEq, ↓reduceIte]
           refine ⟨rfl, by decide, Val.noConfusion, ?_⟩; dsimp only [CTy.decay, CTy.unqual, isAggTy, Bool.false_eq_true, ↓reduceIte]
           gz_read h, hsat, "err"; unfold vcAssignPlaceFinish; refine ⟨⟨eblk, heb⟩, (fun _ hp => by cases hp), ?_⟩
           dsimp only [Sem.assignOpToBin?]; apply vcCast_i32; refine ⟨vst_int _, ?_⟩
           obtain ⟨m1, hwr1, heff1, hoth1⟩ := writeVal_i32_of_typedCell (os := os) (bv := BitVec.ofInt 32 err) ⟨eb, eoff, eblk, rfl, heb, heperm, hinb, hal⟩
-          rw [hwr1]; exact ⟨rfl, rfl, rfl, hoth1 gw.gzBid heb_ne.symm, Or.inr ⟨eb, eoff, rfl, heff1⟩⟩
-      · rintro ⟨r1, stk1, m1, os1⟩ ⟨hstk1, hos1, hregs1, hgb1, heff1_or⟩
-        dsimp only at hstk1 hos1 hregs1 hgb1 heff1_or; subst stk1; subst os1; subst r1
-        have hsat1 := hsat.of_blocks_eq hgb1
-        have hret_str : ∀ {regs : RegEnv} (sLit : String) (hsz : sLit.utf8ByteSize + 1 < ptrDiffLimit),
+          rw [hwr1]; exact ⟨rfl, rfl, rfl, fun b hb => hoth1 b (fun heq => heb_not_own (heq ▸ hb)), Or.inr ⟨eb, eoff, rfl, heff1⟩⟩
+      · rintro ⟨r1, stk1, m1, os1⟩ ⟨hstk1, hos1, hregs1, hown1, heff1_or⟩
+        dsimp only at hstk1 hos1 hregs1 hown1 heff1_or; subst stk1; subst os1; subst r1
+        have hsat1 := hsat.of_blocks_eq (hown1 gw.gzBid (by simp [GzWitness.ownedList]))
+        have hret_str : ∀ {regs : RegEnv} (sLit : String) (hsz : sLit.utf8ByteSize + 1 < ptrDiffLimit)
+            (hnonnul : ∀ i < sLit.utf8ByteSize, (sLit.toUTF8[i]?).getD 0 ≠ 0)
+            (hend : (sLit.toUTF8[sLit.utf8ByteSize]?).getD 0 = 0),
             vcExprR prog zlibPointerConfig (SpecEnv.empty prog zlibPointerConfig (zlibExt userExt)).toContracts prog.globalEnv { regs := regs, stack := [], mem := m1, os := os } [] [] (.strLit sLit)
-              (fun v _ s2 _ _ => if (CTy.ptr (.const_ (.int .i8))).isVoid = true then Post m os [.ptr gw.gzBid 0, errnum] .void s2.exitFn s2.os else vcCast s2.mem (.ptr (.const_ (.int .i8))) v fun cv _ => Post m os [.ptr gw.gzBid 0, errnum] cv s2.exitFn s2.os) := fun sLit hsz => by
+              (fun v _ s2 _ _ => if (CTy.ptr (.const_ (.int .i8))).isVoid = true then Post m os [.ptr gw.gzBid 0, errnum] .void s2.exitFn s2.os else vcCast s2.mem (.ptr (.const_ (.int .i8))) v fun cv _ => Post m os [.ptr gw.gzBid 0, errnum] cv s2.exitFn s2.os) := fun sLit hsz hnonnul hend => by
           rw [vcExprR_strLit_mk]; unfold vcStrLit; dsimp only
           refine ⟨hsz, fun sb hle_sb baseSb => ?_⟩; apply vcReturn_ptr_ptr
-          have hro := allocAt_strLit_roExt hle_sb baseSb sLit hsz
+          obtain ⟨hro, ⟨_, _, slen, hptr_s, hsl_s⟩⟩ := allocAt_strLit_cString hle_sb (base := baseSb) hsz hnonnul hend
+          injection hptr_s with hsb_eq ho_eq; subst hsb_eq ho_eq
           dsimp only [SymState.exitFn, List.map]; rw [hfs]
-          exact ⟨rfl, Or.inr ⟨sb, 0, rfl⟩, heff1_or.imp (fun he => OSLocalEffect.step_roExt_same he hro) (fun ⟨eb, eo, r, he⟩ => ⟨eb, eo, congrArg (Option.some (α := Val)) r, OSLocalEffect.step_roExt_same he hro⟩)⟩
+          refine ⟨rfl, Or.inr ⟨sb, 0, slen, rfl, hsl_s, fun blk hblk => ?_⟩,
+            heff1_or.imp (fun he => OSLocalEffect.step_roExt_same he hro) (fun ⟨eb, eo, r, he⟩ => ⟨eb, eo, congrArg (Option.some (α := Val)) r, OSLocalEffect.step_roExt_same he hro⟩)⟩
+          rw [allocAt_blocks_eq] at hblk; cases hblk; intro hc; cases hc
         rw [vcStmtListGen_singleton_mk]; unfold vcStmtGen; unfold vcExprR; unfold vcExprR; gz_read h, hsat1, "err"
         refine vcExprR_neg_lit_paren (by decide) (by decide) (by decide) (by decide) (vcBinary_i32_eq ?_)
         rw [hei, show (BitVec.ofInt 32 (-4)).toInt = -4 by decide]
         by_cases hem4 : err = -4
-        · simp only [hem4, decide_true, ↓reduceIte]; apply vcBranch_int_ne_zero (by decide); exact hret_str "out of memory" (by decide)
+        · simp only [hem4, decide_true, ↓reduceIte]; apply vcBranch_int_ne_zero (by decide); exact hret_str "out of memory" (by decide) (by decide) (by decide)
         · simp only [hem4, decide_false, Bool.false_eq_true, ↓reduceIte]; apply vcBranch_int_eq_zero rfl
           unfold vcExprR; unfold vcExprR; unfold vcExprR; gz_read h, hsat1, "msg"; unfold vcExprR
-          rcases hmv_shape with rfl | ⟨mb, rfl⟩
-          · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_ne_zero (by decide) (hret_str "" (by decide)))
+          rcases hmv_shape with rfl | ⟨mb, mlen, rfl, hsl, hmb_own, hmb_nstk⟩
+          · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_ne_zero (by decide) (hret_str "" (by decide) (by decide) (by decide)))
           · refine vcBinary_ptr_eq_null rfl rfl (vcBranch_int_eq_zero rfl ?_); gz_read h, hsat1, "msg"; apply vcReturn_ptr_ptr; dsimp only [SymState.exitFn, List.map]; rw [hfs]
-            exact ⟨rfl, Or.inr ⟨mb, 0, rfl⟩, heff1_or.imp id fun ⟨eb, eo, r, he⟩ => ⟨eb, eo, congrArg (Option.some (α := Val)) r, he⟩⟩
+            have hmb_eq := hown1 mb hmb_own
+            exact ⟨rfl, Or.inr ⟨mb, 0, mlen, rfl, by rwa [strlenAt_of_blocks_eq hmb_eq], fun blk hblk => hmb_nstk blk (hmb_eq.symm.trans hblk)⟩,
+              heff1_or.imp id fun ⟨eb, eo, r, he⟩ => ⟨eb, eo, congrArg (Option.some (α := Val)) r, he⟩⟩
   let fspec := FrozenCallSpec.of_vcFn_osLocalEffect (SpecEnv.empty prog zlibPointerConfig (zlibExt userExt)) gzlibTU_fn_gzerror (annotateCStmt {} gzlibTU_fn_gzerror.body) Pre Post h.prog_fns_gzerror (erase_annotateCStmt {} _)
     (fun q hq => by simp only [gzlibTU_fn_gzerror, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> rfl) (Or.inl rfl) (fun hp => hp.1)
     (fun hslot hp ⟨hstr, _, hdisj⟩ => by
@@ -847,10 +862,18 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       · rcases hp with ⟨_, f, en, rfl, htc, _⟩; simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at h1; subst h1
         rcases htc with hc | ⟨_, _, _, hpe, heb, _⟩; cases hc; cases hpe
         exact ⟨[], fun b => b = eb, fun _ => False, fun _ => False, he, hstr, fun x hx => ⟨fun ht => False.elim (touchesBlock_nil _ ht), fun heq => hslot.not_mem_of_some heb (heq ▸ hx)⟩⟩)
-    (fun hle hblks ⟨hstr, hr, hd⟩ => ⟨hstr, hr, hd.imp (fun he => he.post_ext hle hblks) (fun ⟨eb, eo, h1, he⟩ => ⟨eb, eo, h1, he.post_ext hle hblks⟩)⟩)
+    (fun hle hblks ⟨hstr, hr, hd⟩ => ⟨hstr, hr.imp id fun ⟨b, o, l, r, hsl, hns⟩ =>
+      ⟨b, o, l, r, by rw [strlenAt_of_blocks_eq (hblks b)]; exact hsl, fun blk hblk => hns blk ((hblks b).symm.trans hblk)⟩,
+      hd.imp (fun he => he.post_ext hle hblks) (fun ⟨eb, eo, h1, he⟩ => ⟨eb, eo, h1, he.post_ext hle hblks⟩)⟩)
     (fun hslot ⟨hlib, f, en, hargs, htc, hf⟩ => ⟨hslot.libGlobalsOk hlib, f, en, hargs, htc.imp id fun ⟨eb, eo, blk, r, heb, hp, hi, ha⟩ => ⟨eb, eo, blk, r, (hslot.agree eb (hslot.not_mem_of_some heb)).trans heb, hp, hi, ha⟩,
       hf.imp id fun ⟨gw, r, hi, hd⟩ => ⟨gw, r, GzStateInv.congr_blocks (fun b hb => hslot.agree b (hslot.not_mem_of_some (hi.owned_heap b hb).choose_spec.1)) (fun b _ hbm _ _ => hslot.agree b (hslot.not_mem_of_some hbm)) hi, hd⟩⟩)
-    (fun hslot _ _ ⟨hstr, hr, hd⟩ => ⟨hstr, hr, hd.imp (fun he => he.post_drop hslot (fun _ _ h => h)) (fun ⟨eb, eo, h1, he⟩ => ⟨eb, eo, h1, he.post_drop hslot (fun _ _ h => h)⟩)⟩) hvc
+    (fun hslot hstk _ ⟨hstr, hr, hd⟩ => ⟨hstr, hr.imp id fun ⟨b, o, l, r, hsl, hns⟩ => by
+      have hb_not : b ∉ _ := fun hm => by
+        obtain ⟨sblk, hsb, hsk⟩ := hslot.is_stack b hm
+        exact hns sblk (hstk b hm sblk hsb hsk) hsk
+      exact ⟨b, o, l, r, by rw [strlenAt_of_blocks_eq (dropBlks_blocks_not_mem _ _ hb_not)]; exact hsl,
+        fun blk hblk => hns blk ((dropBlks_blocks_not_mem _ _ hb_not).symm.trans hblk)⟩,
+      hd.imp (fun he => he.post_drop hslot (fun _ _ h => h)) (fun ⟨eb, eo, h1, he⟩ => ⟨eb, eo, h1, he.post_drop hslot (fun _ _ h => h)⟩)⟩) hvc
   refine gz_to_contractSafe fspec rfl ⟨rfl, rfl⟩ h.prog_fnProtos_gzerror rfl (fun q hq => by simp only [gzlibTU_fn_gzerror, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with rfl | rfl <;> trivial)
     (fun v owned m os args hInv hcp _ _ => by
       cases args with | nil => cases hcp | cons f l => cases l with | nil => cases hcp | cons en l2 => cases l2 with | cons _ _ => cases hcp | nil =>
@@ -858,15 +881,16 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
       refine ⟨hInv.toLibGlobalsOk, f, en, rfl, htc, ?_⟩
       rcases hrdy with rfl | ⟨⟨gb, rfl⟩, ⟨gb', hpb, hhas⟩⟩; exact Or.inl rfl
       injection hpb with hgb; subst hgb; obtain ⟨_, _, gw, _, _, _, _, _, _, _, _, hbid, hgw_inv, hgw_own, _⟩ := hInv.lookup_gz hhas
-      exact Or.inr ⟨gw, hbid ▸ rfl, hgw_inv, fun b hb heq => hdisj b hb (heq ▸ hgw_own gw.gzBid (by simp [GzWitness.ownedList]))⟩)
+      exact Or.inr ⟨gw, hbid ▸ rfl, hgw_inv, fun b hb hm => hdisj b hb (hgw_own b hm)⟩)
     (fun v owned m os args ret m' os' hInv hcp _ hdo hmod_stream ⟨hstr, hr, hdisj⟩ => by
       cases args with | nil => cases hcp | cons f l => cases l with | nil => cases hcp | cons en l2 => cases l2 with | cons _ _ => cases hcp | nil =>
       obtain ⟨_, htc, hdisj_own⟩ := hcp
-      have hcast : Sem.castVal m' (.ptr (.const_ (.int .i8))) ret = some ret := by rcases hr with rfl | ⟨b, o, rfl⟩ <;> rfl
+      have hcast : Sem.castVal m' (.ptr (.const_ (.int .i8))) ret = some ret := by rcases hr with rfl | ⟨b, o, _, rfl, _⟩ <;> rfl
+      have hopt : OptCString m' ret := hr.imp id fun ⟨b, o, l, r, hsl, _⟩ => ⟨b, o, l, r, hsl⟩
       rcases hdisj with heff | ⟨eb, eo, h1, heff⟩
       · exact ⟨ret, hcast, [], fun _ => False, fun _ => False, fun _ => False, owned, v, heff,
           fun _ _ hm => hm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim False.elim False.elim),
-          fun _ hf => False.elim hf, fun _ ho => Or.inl ho, by simp [gzerror_contract], hInv.os_ro heff hstr⟩
+          fun _ hf => False.elim hf, fun _ ho => Or.inl ho, ⟨rfl, hopt⟩, hInv.os_ro heff hstr⟩
       · simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at h1; subst h1
         rcases htc with hc | ⟨_, _, eblk, hpe, heb, heperm, _, _⟩; cases hc; cases hpe
         have hmod_eb : gzerror_contract.modSet prog.tags owned v m [f, .ptr eb eo] eb := by simp [gzerror_contract, writes, PtrBlock]
@@ -875,7 +899,7 @@ theorem gzerror_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {user
           (fun he => hdo (.ptr eb eo) (by simp) eb rfl (Or.inl he))
         exact ⟨ret, hcast, [], fun b => b = eb, fun _ => False, fun _ => False, owned, v, heff,
           fun b _ hm => hm.elim (fun ht => False.elim (touchesBlock_nil _ ht)) (fun h2 => h2.elim (fun heq => Or.inr (Or.inr (Or.inl (heq ▸ hmod_eb)))) False.elim),
-          fun _ hf => False.elim hf, fun _ ho => Or.inl ho, by simp [gzerror_contract], hInv'⟩)
+          fun _ hf => False.elim hf, fun _ ho => Or.inl ho, ⟨rfl, hopt⟩, hInv'⟩)
 
 theorem gzrewind_safe {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {userWrite : BlockSet} {userExt : ExtHandler} (h : InitLibzAllProps prog gEnv m0 os0) :
     ContractSafe prog gEnv (zlibExt userExt) (ZlibInv prog gEnv m0 os0) userWrite Zlib.Gzlib.gzrewind_contract :=

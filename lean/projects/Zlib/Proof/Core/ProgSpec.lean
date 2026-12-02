@@ -210,7 +210,8 @@ theorem unqual_idemp (ty : CTy) : ty.unqual.unqual = ty.unqual := by
   | .const_ t => simp [CTy.unqual, unqual_idemp t]
   | .typedef _ t => simp [CTy.unqual, unqual_idemp t]
   | .void | .int _ | .ptr _ | .array _ _ | .structTy _ | .unionTy _
-  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _ =>
+  | .anonStruct _ | .anonUnion _ | .enumTy _ _ | .fnPtr _ _ _ | .vaList | .bitField _ _ _
+  | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ =>
     simp [CTy.unqual]
 
 /-- Parameter types handled uniformly for zero-overhead stack parameter allocation
@@ -281,7 +282,8 @@ theorem castVal_of_valHasCTy {m : Mem} {ty : CTy} {v : Val}
       subst hv
       simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
     | .array _ _ | .structTy _ | .unionTy _ | .anonStruct _
-    | .anonUnion _ | .const_ _ | .typedef _ _ | .bitField _ _ _ => fun ht _ => False.elim ht)
+    | .anonUnion _ | .const_ _ | .typedef _ _ | .bitField _ _ _
+    | .bool | .flt _ | .aligned _ _ | .atomic _ | .int128 _ | .vector _ _ => fun ht _ => False.elim ht)
 
 theorem castVal_produces_valHasCTy {m : Mem} :
     ∀ {ty : CTy} {v cv : Val},
@@ -345,6 +347,20 @@ theorem castVal_produces_valHasCTy {m : Mem} :
   | .anonStruct _, v, cv, hc => by
     simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
   | .anonUnion _, v, cv, hc => by
+    simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
+  | .bitField _ _ _, v, cv, hc => by
+    simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
+  | .bool, _, _, _ => by
+    simp [Zlib.Spec.ValHasCTy, CTy.unqual]
+  | .flt _, v, cv, hc => by
+    simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
+  | .aligned _ _, v, cv, hc => by
+    simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
+  | .atomic _, v, cv, hc => by
+    simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
+  | .int128 _, v, cv, hc => by
+    simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
+  | .vector _ _, v, cv, hc => by
     simp [Sem.castVal, CTy.unqual, CTy.isVoid, CTy.intKind?] at hc
 
 private theorem mapM_option_length {α β : Type} {f : α → Option β} :

@@ -1110,7 +1110,7 @@ theorem updatewindow_vcFn {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
   rw [vcFn_nonVoid rfl rfl rfl]
   rintro m os _ _ _ ⟨hlib, strmPtr, sb, soff, endPtr, copy, iw, rfl, rfl, hiw,
     ⟨wbits0, hwbits_f0, hwbits_ge8⟩, hsb_not_own, hfresh,
-    eb, eoff, rfl, hcopy_le_eoff, hread_end, heb_not_own, _⟩
+    eb, eoff, rfl, hcopy_le_eoff, hread_end, heb_not_own⟩
   dsimp only [inflateTU_fn_updatewindow, updatewindowAnn, annotateCStmt, annotateCStmtAux,
     annotateCStmtListAux, fnEntryState, fnEntryPost,
     List.zip, List.zipWith, List.reverse, List.reverseAux, List.map]
@@ -1622,7 +1622,7 @@ noncomputable def updatewindow_frozenSpec {prog : Prog} {gEnv : Env} {m0 : Mem} 
     (by
       rintro m_clean m os args bs hslot
         ⟨hlib, sp, sb, so, ep, cp, iw, rfl, rfl, hiw, ⟨wb0, hwb0, hge8⟩, hnot_sb, hfr,
-         eb, eo, rfl, hle_cp, hread, hnot_eb, hdisj_eb⟩
+         eb, eo, rfl, hle_cp, hread, hnot_eb⟩
       have hsb_some : (m_clean.blocks sb).isSome = true := by
         have hst_f := hiw.2.2.1
         have hnot_st : sb ≠ iw.stBid := fun heq => hnot_sb (heq ▸ by simp [InflateWitness.ownedList])
@@ -1632,7 +1632,7 @@ noncomputable def updatewindow_frozenSpec {prog : Prog} {gEnv : Env} {m0 : Mem} 
       exact ⟨hslot.libGlobalsOk hlib, .ptr sb so, sb, so, .ptr eb eo, cp, iw, rfl, rfl,
         hslot.inflateStateInv hsb_some hiw,
         ⟨wb0, (readNatField?_congr_block prog.tags (hslot.agree iw.stBid (hslot.not_mem_of_some hstb0))).trans hwb0, hge8⟩,
-        hnot_sb, hfr, eb, eo, rfl, hle_cp, hslot.readable hread, hnot_eb, hdisj_eb⟩)
+        hnot_sb, hfr, eb, eo, rfl, hle_cp, hslot.readable hread, hnot_eb⟩)
     (by
       rintro m_clean m m_after os os' args rv bs hslot hstk
         ⟨hlib_c, _, sb0, so0, _, cp0, iw0, rfl, rfl, hiw0, _, hnot_sb, _, eb0, eo0, rfl, _⟩

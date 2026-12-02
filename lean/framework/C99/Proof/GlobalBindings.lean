@@ -64,12 +64,12 @@ theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
     {b : BlockId} {blk : Block}
     (heval : evalConstExpr prog env m strBase ns e = some (v, ty, m', ns'))
     (hblk : m.blocks b = some blk) : m'.blocks b = some blk := by
-  induction e using CExpr.rec (motive_2 := fun _ => True) generalizing m ns v ty m' ns' with
-  | lit =>
+  match e with
+  | .lit .. =>
       simp only [evalConstExpr, Option.some.injEq, Prod.mk.injEq] at heval
       obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
       exact hblk
-  | strLit s =>
+  | .strLit s =>
       simp only [evalConstExpr, bind, Option.bind, pure, Pure.pure] at heval
       split at heval
       · cases heval
@@ -78,7 +78,7 @@ theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
           simp only [Option.some.injEq, Prod.mk.injEq] at heval
           obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
           exact allocChecked_preserves_block hblk halloc
-  | var x =>
+  | .var x =>
       simp only [evalConstExpr] at heval
       split at heval <;> try split at heval <;> try split at heval <;> try split at heval
       all_goals
@@ -86,12 +86,19 @@ theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
         | (cases heval; exact hblk)
         | (cases hproto : prog.fnProtos x <;> simp [hproto] at heval <;>
             rcases heval with ⟨_, _, rfl, rfl⟩ <;> exact hblk)
-  | sizeOfTy t =>
+  | .sizeOfTy t =>
       simp only [evalConstExpr, Option.some.injEq, Prod.mk.injEq] at heval
       obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
       exact hblk
-  | sizeOfExpr e => simp only [evalConstExpr] at heval; cases heval
-  | unary op e ih =>
+  | .offsetOf ty path =>
+      simp only [evalConstExpr] at heval
+      cases hm : memberPath? prog.tags ty path with
+      | none => simp [hm] at heval
+      | some p =>
+          simp only [hm, Option.map_some, Option.some.injEq, Prod.mk.injEq] at heval
+          obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
+          exact hblk
+  | .unary op e =>
       simp only [evalConstExpr, bind, Option.bind, pure, Pure.pure] at heval
       split at heval
       · cases heval
@@ -103,8 +110,8 @@ theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
           · next out hUnary =>
               simp only [Option.some.injEq, Prod.mk.injEq] at heval
               obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
-              exact ih hinner hblk
-  | binary op l r ihL ihR =>
+              exact evalConstExpr_preserves_block hinner hblk
+  | .binary op l r =>
       simp only [evalConstExpr, bind, Option.bind, pure, Pure.pure] at heval
       split at heval
       · cases heval
@@ -121,8 +128,8 @@ theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
               · next out hbin =>
                   simp only [Option.some.injEq, Prod.mk.injEq] at heval
                   obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
-                  exact ihR hright (ihL hleft hblk)
-  | cast t e ih =>
+                  exact evalConstExpr_preserves_block hright (evalConstExpr_preserves_block hleft hblk)
+  | .cast t e =>
       simp only [evalConstExpr, bind, Option.bind, pure, Pure.pure] at heval
       split at heval
       · cases heval
@@ -134,29 +141,17 @@ theorem evalConstExpr_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
           · next out hcast =>
               simp only [Option.some.injEq, Prod.mk.injEq] at heval
               obtain ⟨rfl, rfl, rfl, rfl⟩ := heval
-              exact ih hinner hblk
-  | paren e ih => simpa [evalConstExpr] using ih heval hblk
-  | addrOf e =>
+              exact evalConstExpr_preserves_block hinner hblk
+  | .paren e => exact evalConstExpr_preserves_block (by simpa [evalConstExpr] using heval) hblk
+  | .addrOf e =>
       cases e <;> simp [evalConstExpr] at heval
       rcases heval with ⟨a, t, _, _, _, hm, hns⟩
-      cases hm
-      cases hns
-      exact hblk
-  | logAnd l r => simp [evalConstExpr] at heval
-  | logOr l r => simp [evalConstExpr] at heval
-  | cond c t f => simp [evalConstExpr] at heval
-  | comma l r => simp [evalConstExpr] at heval
-  | deref e => simp [evalConstExpr] at heval
-  | index base idx => simp [evalConstExpr] at heval
-  | member base field => simp [evalConstExpr] at heval
-  | arrow base field => simp [evalConstExpr] at heval
-  | assign op lhs rhs => simp [evalConstExpr] at heval
-  | incDec op lhs => simp [evalConstExpr] at heval
-  | call fn args => simp [evalConstExpr] at heval
-  | vaStart ap lastParam => simp [evalConstExpr] at heval
-  | vaEnd ap => simp [evalConstExpr] at heval
-  | nil => trivial
-  | cons _ _ _ _ => trivial
+      cases hm; cases hns; exact hblk
+  | .sizeOfExpr _ | .logAnd _ _ | .logOr _ _ | .cond _ _ _ | .comma _ _
+  | .deref _ | .index _ _ | .member _ _ | .arrow _ _ | .assign _ _ _ | .incDec _ _
+  | .call _ _ | .vaStart _ _ | .vaEnd _ | .vaArg _ _ | .compoundLit _ _ | .stmtExpr _
+  | .blockE _ _ | .ifE _ _ _ | .typesCompat _ _ | .asmE _ _ _ _ | .fltLit _ | .bytesLit _ =>
+      simp [evalConstExpr] at heval
 
 /-! ## Initializer memory frames -/
 
@@ -183,8 +178,14 @@ theorem writeInitVal_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
       rcases hwrite with ⟨w, hwr, hw, hns⟩
       subst w
       rw [writeBytes_blocks_ne hwr hne, hblk0]
-    · intro m0 off0 ty0 ns0 e hnotStr out nsOut hwrite hblk0
-      rw [writeInitVal.eq_2 prog env m0 strBase bid off0 ty0 ns0 e hnotStr] at hwrite
+    · intro m0 off0 ty0 ns0 bs elem len hty out nsOut hwrite hblk0
+      rw [writeInitVal.eq_2 prog env m0 strBase bid off0 ty0 ns0 bs elem len hty] at hwrite
+      simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
+      rcases hwrite with ⟨w, hwr, hw, hns⟩
+      subst w
+      rw [writeBytes_blocks_ne hwr hne, hblk0]
+    · intro m0 off0 ty0 ns0 e hnotStr hnotBytes out nsOut hwrite hblk0
+      rw [writeInitVal.eq_3 prog env m0 strBase bid off0 ty0 ns0 e hnotStr hnotBytes] at hwrite
       simp only [bind, Option.bind] at hwrite
       split at hwrite
       · cases hwrite
@@ -199,65 +200,65 @@ theorem writeInitVal_preserves_block {prog : Prog} {env : Env} {m m' : Mem}
               rcases hwrite with ⟨rfl, rfl⟩
               rw [writeVal_blocks_ne hval hne, hm1]
     · intro m0 off0 ty0 ns0 xs el len hty hrec out nsOut hwrite hblk0
-      rw [writeInitVal.eq_3 prog env m0 strBase bid off0 ty0 ns0 xs el len hty] at hwrite
+      rw [writeInitVal.eq_4 prog env m0 strBase bid off0 ty0 ns0 xs el len hty] at hwrite
       exact hrec out nsOut hwrite hblk0
     · intro m0 off0 ty0 ns0 xs flds hty hrec out nsOut hwrite hblk0
-      rw [writeInitVal.eq_4 prog env m0 strBase bid off0 ty0 ns0 xs flds hty] at hwrite
+      rw [writeInitVal.eq_5 prog env m0 strBase bid off0 ty0 ns0 xs flds hty] at hwrite
       exact hrec out nsOut hwrite hblk0
-    · intro m0 off0 ty0 ns0 xs tag hty flds hlookup hfields out nsOut hwrite hblk0
-      rw [writeInitVal.eq_5 prog env m0 strBase bid off0 ty0 ns0 xs tag hty] at hwrite
+    · intro m0 off0 ty0 ns0 xs tag hty flds al hlookup hfields out nsOut hwrite hblk0
+      rw [writeInitVal.eq_6 prog env m0 strBase bid off0 ty0 ns0 xs tag hty] at hwrite
       rw [hlookup] at hwrite
       exact hfields out nsOut hwrite hblk0
     · intro m0 off0 ty0 ns0 xs tag hty hnot out nsOut hwrite hblk0
-      rw [writeInitVal.eq_5 prog env m0 strBase bid off0 ty0 ns0 xs tag hty] at hwrite
+      rw [writeInitVal.eq_6 prog env m0 strBase bid off0 ty0 ns0 xs tag hty] at hwrite
       cases hlook : prog.tags.lookup tag with
       | none => simp [hlook] at hwrite
       | some defn =>
           cases defn with
-          | structDef flds => exact False.elim (hnot flds hlook)
-          | unionDef flds => simp [hlook] at hwrite
+          | structDef flds al => exact False.elim (hnot flds al hlook)
+          | unionDef flds _ => simp [hlook] at hwrite
           | enumDef _ => simp [hlook] at hwrite
     · intro m0 off0 ty0 ns0 x tail fst fty rest hty hchild out nsOut hwrite hblk0
-      rw [writeInitVal.eq_6 prog env m0 strBase bid off0 ty0 ns0 x tail fty fst rest hty] at hwrite
+      rw [writeInitVal.eq_7 prog env m0 strBase bid off0 ty0 ns0 x tail fty fst rest hty] at hwrite
       exact hchild out nsOut hwrite hblk0
     · intro m0 off0 ty0 ns0 flds hty out nsOut hwrite hblk0
-      rw [writeInitVal.eq_7 prog env m0 strBase bid off0 ty0 ns0 flds hty] at hwrite
+      rw [writeInitVal.eq_8 prog env m0 strBase bid off0 ty0 ns0 flds hty] at hwrite
       simp only [Option.some.injEq, Prod.mk.injEq] at hwrite
       rcases hwrite with ⟨rfl, rfl⟩
       exact hblk0
-    · intro m0 off0 ty0 ns0 x tail tag hty fst fty rest hlookup hchild out nsOut hwrite hblk0
-      rw [writeInitVal.eq_8 prog env m0 strBase bid off0 ty0 ns0 x tail tag hty] at hwrite
+    · intro m0 off0 ty0 ns0 x tail tag hty fst fty rest al hlookup hchild out nsOut hwrite hblk0
+      rw [writeInitVal.eq_9 prog env m0 strBase bid off0 ty0 ns0 x tail tag hty] at hwrite
       rw [hlookup] at hwrite
       exact hchild out nsOut hwrite hblk0
     · intro m0 off0 ty0 ns0 x tail tag hty hnot out nsOut hwrite hblk0
-      rw [writeInitVal.eq_8 prog env m0 strBase bid off0 ty0 ns0 x tail tag hty] at hwrite
+      rw [writeInitVal.eq_9 prog env m0 strBase bid off0 ty0 ns0 x tail tag hty] at hwrite
       cases hlook : prog.tags.lookup tag with
       | none => simp [hlook] at hwrite
       | some defn =>
           cases defn with
-          | unionDef flds => cases flds with
+          | unionDef flds al => cases flds with
             | nil => simp [hlook] at hwrite
-            | cons head rest => rcases head with ⟨fst, fty⟩; exact False.elim (hnot fst fty rest hlook)
-          | structDef flds => simp [hlook] at hwrite
+            | cons head rest => rcases head with ⟨fst, fty⟩; exact False.elim (hnot fst fty rest al hlook)
+          | structDef flds _ => simp [hlook] at hwrite
           | enumDef _ => simp [hlook] at hwrite
     · intro m0 off0 ty0 ns0 tag hty out nsOut hwrite hblk0
-      rw [writeInitVal.eq_9 prog env m0 strBase bid off0 ty0 ns0 tag hty] at hwrite
+      rw [writeInitVal.eq_10 prog env m0 strBase bid off0 ty0 ns0 tag hty] at hwrite
       simp only [Option.some.injEq, Prod.mk.injEq] at hwrite
       rcases hwrite with ⟨rfl, rfl⟩
       exact hblk0
     · intro m0 off0 ty0 ns0 radix vals elem len hty k hk out nsOut hwrite hblk0
-      rw [writeInitVal.eq_10 prog env m0 strBase bid off0 ty0 ns0 radix vals elem len hty] at hwrite
+      rw [writeInitVal.eq_11 prog env m0 strBase bid off0 ty0 ns0 radix vals elem len hty] at hwrite
       simp only [hk] at hwrite
       simp only [Option.map_eq_some_iff, Prod.mk.injEq] at hwrite
       rcases hwrite with ⟨w, hwr, hw, hns⟩
       subst w
       rw [writeBytes_blocks_ne hwr hne, hblk0]
     · intro m0 off0 ty0 ns0 radix vals elem len hty hk out nsOut hwrite hblk0
-      rw [writeInitVal.eq_10 prog env m0 strBase bid off0 ty0 ns0 radix vals elem len hty] at hwrite
+      rw [writeInitVal.eq_11 prog env m0 strBase bid off0 ty0 ns0 radix vals elem len hty] at hwrite
       rw [hk] at hwrite
       cases hwrite
-    · intro iv0 m0 off0 ty0 ns0 hnExpr hnStr hnArr hnAnonStruct hnStruct hnAnonUnionHead hnAnonUnionEmpty hnUnionHead hnUnionEmpty hnIntSeq out nsOut hwrite hblk0
-      rw [writeInitVal.eq_11 prog env m0 strBase bid off0 ty0 ns0 iv0 hnExpr hnStr hnArr hnAnonStruct hnStruct hnAnonUnionHead hnAnonUnionEmpty hnUnionHead hnUnionEmpty hnIntSeq] at hwrite
+    · intro iv0 m0 off0 ty0 ns0 hnExpr hnStr hnBytes hnArr hnAnonStruct hnStruct hnAnonUnionHead hnAnonUnionEmpty hnUnionHead hnUnionEmpty hnIntSeq out nsOut hwrite hblk0
+      rw [writeInitVal.eq_12 prog env m0 strBase bid off0 ty0 ns0 iv0 hnExpr hnStr hnBytes hnArr hnAnonStruct hnStruct hnAnonUnionHead hnAnonUnionEmpty hnUnionHead hnUnionEmpty hnIntSeq] at hwrite
       cases hwrite
     · intro m0 off0 elem idx ns out nsOut hwrite hblk0
       rw [writeInitList.eq_1 prog env m0 strBase bid off0 elem idx ns] at hwrite

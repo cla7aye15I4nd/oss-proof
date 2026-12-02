@@ -504,6 +504,7 @@ c_fn char * ZEXPORT gzgets(gzFile file, char *buf, int len)
   requires file == NULL || buf == NULL || len < 1 || writable(buf, len);
   modifies buf;
   ensures  view' == view;
+  ensures  ret == NULL || (ret == buf && writable(ret, len));
 {
   unsigned left, n;
   char *str;

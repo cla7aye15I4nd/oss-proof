@@ -734,6 +734,16 @@ theorem exprType?_congr_env {tags : TypeEnv} {e1 e2 : Env} {fnProtos : String �
   | .call fn _ => by simp only [Sem.exprType?, exprType?_congr_env hcongr fn]
   | .vaStart _ _ => rfl
   | .vaEnd _ => rfl
+  | .bytesLit _ => rfl
+  | .fltLit _ => rfl
+  | .vaArg _ _ => rfl
+  | .stmtExpr _ => rfl
+  | .blockE _ _ => rfl
+  | .ifE _ _ _ => rfl
+  | .asmE _ _ _ _ => rfl
+  | .typesCompat _ _ => rfl
+  | .compoundLit _ _ => rfl
+  | .offsetOf _ _ => rfl
 
 theorem castVal_of_blocks_agree {m1 m2 : Mem} {target : CTy} {v cv : Val}
     (hagree : ∀ b blk, m1.blocks b = some blk → m2.blocks b = some blk)
@@ -1563,8 +1573,9 @@ theorem readVal_of_blocks_eq {tags : TypeEnv} {m1 m2 : Mem} {b : BlockId} {off :
     cases m1.blocks b with
     | none => rfl
     | some blk => simp only [hrb]
-  | vaList | bitField _ _ _ => simp only [hrb]
-  | array _ _ | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ => rfl
+  | vaList | bitField _ _ _ | bool => simp only [hrb]
+  | array _ _ | void | const_ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+  | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ => rfl
 
 theorem readPlace_of_blocks_eq {tags : TypeEnv} {m1 m2 : Mem} {mods : ModSet} {w : Want}
     {b : BlockId} {off : Int64} {ty : CTy}
@@ -1907,7 +1918,15 @@ theorem writeVal_eq_of_blocks_eq {m1 m2 m1' : Mem} {b : BlockId} {off : Int64} {
           · cases hw
           · exact writeBytes_eq_of_blocks_eq heq hw
         | _ => cases hw
-      | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ =>
+      | bool =>
+        simp only [hu] at hw ⊢
+        cases hvi : Sem.valAsInt? v with
+        | none => simp [hvi] at hw
+        | some p =>
+          simp only [hvi] at hw
+          exact writeBytes_eq_of_blocks_eq heq hw
+      | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _
+      | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
         simp [hu] at hw
 
 namespace Refines
@@ -2385,7 +2404,8 @@ theorem ValScalarTyped.size_lt_ptrDiffLimit {tags : TypeEnv} {ty : CTy} {v : Val
   | vaList =>
     have hsz : sizeofTy tags .vaList = 24 := by unfold sizeofTy sizeofAux; rfl
     rw [hsz]; decide
-  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _ =>
+  | void | const_ _ | array _ _ | structTy _ | unionTy _ | anonStruct _ | anonUnion _ | typedef _ _ | bitField _ _ _
+  | bool | flt _ | aligned _ _ | atomic _ | int128 _ | vector _ _ =>
     simp [hu] at h
 
 theorem ValScalarTyped.align_pos {tags : TypeEnv} {ty : CTy} {v : Val}

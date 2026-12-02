@@ -54,7 +54,7 @@ theorem dmt_ao3 {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState} {m mc m3 :
     readNatField? prog.tags m3 (.ptr sb soff) "z_stream_s" "avail_out" ≠ some 0 := by
   obtain ⟨_, sp, fl, hargs, hstx⟩ := hpre
   injection hargs with e1 _
-  rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, hinv0, _, _, _, _, _, _, _, hsbo, _⟩
+  rcases hstx with hbad | ⟨sb', soff', dw0, _, _, _, _, _, _, hpt, _, hinv0, _, _, _, _, _, _, hsbo, _⟩
   · subst hbad; cases e1
   subst hpt; injection e1 with e1 e2; subst e1 e2
   have hdw0 := deflateStateInv_unique_de hinv0 hinv; subst hdw0
