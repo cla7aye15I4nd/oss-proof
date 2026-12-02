@@ -591,9 +591,9 @@ private theorem writeBytes_existing_block {ma mb : Mem} {x b : BlockId} {off : I
   · rw [writeBytes_blocks_ne hw hx] at hs
     exact ⟨bk, hs, rfl, rfl⟩
 
-/-- Complete public API safety for `psl_builtin_outdated` under `RuntimeContracts` and
-`ApiGlobalsKept`. -/
-theorem psl_builtin_outdated_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
+/-- Complete public API safety for `psl_builtin_outdated` together with safety under the
+`["stat"]`-restricted errno-pinned external handler. -/
+theorem psl_builtin_outdated_api_safe_with_restrict {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
     {isOpen : Libpsl.External.Stdio.OpenStream} {view : Libpsl.Contract.ApiView}
     {ext : ExtHandler}
@@ -601,7 +601,12 @@ theorem psl_builtin_outdated_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     (runtime : Libpsl.External.RuntimeContracts prog strictPointerConfig ext isOpen)
     (viewBound : ApiViewBound prog m0 os0 isOpen view)
     (hkeep : ApiGlobalsKept prog m0 m) :
-    ApiCallSafeAt prog gEnv ext view m psl_builtin_outdated_contract := by
+    ApiCallSafeAt prog gEnv ext view m psl_builtin_outdated_contract ∧
+    (∀ os args s0, os.errnoBlk = view.errnoBlock →
+      psl_builtin_outdated_contract.pre prog.tags (fun _ => False) view m args →
+      ArgsWellTyped psl_builtin_outdated_contract.paramTys args →
+      callState prog gEnv m os "psl_builtin_outdated" args = some s0 →
+      Safe prog strictPointerConfig (restrictExtErrno ext ["stat"] view.errnoBlock) s0) := by
   have hprog := VCGen.Call.initProg_progOfTUs init
   obtain ⟨_, _, _, _, _, _, _, ⟨eblk, heblk0, _, heperm⟩, _, _, herrView⟩ := viewBound
   obtain ⟨bFile, tyFile, hlkFile0, htyFile, hcsFile0, blkFile, hblkFile0, hkindFile, hroFile⟩ :=
@@ -662,29 +667,9 @@ theorem psl_builtin_outdated_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     simp only [List.mem_singleton] at hmem; subst hmem
     rw [runtime.stdio.stat] at hok
     exact congrArg OSState.errnoBlk (stdio_step_stat_inv hok).1
-  refine apiCallSafe_of_restrict_errno_table (Γ := Γ) (S := outdatedSpec view.errnoBlock) (G := G)
-    init ["stat"] hΓ (by rfl) hprotoOut rfl rfl (by simp [outdatedSpec]) hOS_ext ?_
-  intro os args herrno _ htyped
-  have hnil : args = [] := List.eq_nil_of_length_eq_zero htyped.1
-  subst args
-  have hNew : ExtNewBlocksOkOn ext ["stat"]
-      (psl_builtin_outdated_contract.modSet prog.tags (fun _ => False) view m []) := by
-    intro sym hmem args' m1 o1 rv m2 o2 hok b blk hsome
-    simp only [List.mem_singleton] at hmem; subst hmem
-    rw [runtime.stdio.stat] at hok
-    obtain ⟨_, hcase⟩ := stdio_step_stat_inv hok
-    rcases hcase with ⟨_, _, sb, so, bytes, _, _, hwr⟩ | ⟨_, _, sb, so, _, herrCase⟩
-    · exact .inl (writeBytes_existing_block hwr hsome)
-    · rcases herrCase with ⟨mMid, bytes, e, hwr, herr⟩ | he
-      · obtain ⟨midBlk, hmid, hk2, hp2⟩ := writeBytes_existing_block herr hsome
-        obtain ⟨oldBlk, hold, hk1, hp1⟩ := writeBytes_existing_block hwr hmid
-        exact .inl ⟨oldBlk, hold, hk2.trans hk1, hp2.trans hp1⟩
-      · rcases he with rfl | ⟨_, _, _, herr⟩
-        · exact .inl ⟨blk, hsome, rfl, rfl⟩
-        · exact .inl (writeBytes_existing_block herr hsome)
-  refine ⟨hNew, (), PMem.empty, ⟨rfl, rfl⟩, (fun _ _ hb => by cases hb), ?_, ?_, ?_, ?_⟩
-  · exact frameOutside_of_allowed (by simp [psl_builtin_outdated_contract, Libpsl.Contract.errnoOnly])
-  · intro b' blk' hb'
+  have hG_ok : ∀ b' blk', G b' = some blk' → m.blocks b' = some blk' ∧
+      ¬ psl_builtin_outdated_contract.modSet prog.tags (fun _ => False) view m [] b' := by
+    intro b' blk' hb'
     simp only [G] at hb'
     by_cases h1 : b' = bFile
     · subst h1; simp only [↓reduceIte, Option.some.injEq] at hb'; subst hb'
@@ -694,12 +679,72 @@ theorem psl_builtin_outdated_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
       · subst h2; simp only [↓reduceIte, Option.some.injEq] at hb'; subst hb'
         exact ⟨hblkTime, by simp [psl_builtin_outdated_contract, Libpsl.Contract.errnoOnly, hTimeNeErrno]⟩
       · simp [h2] at hb'
-  · rintro rv h' m' ⟨⟨r, rfl⟩, _⟩
-    exact .inr ⟨_, C99.Logic.castVal_int_self (ty := .int .i32) (k := .i32) r rfl⟩
-  · rintro ret m' ⟨rv, h', ⟨⟨r, rfl⟩, _⟩, _, hcast⟩
-    simp only [outdatedSpec, CTy.isVoid, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at hcast
-    rw [C99.Logic.castVal_int_self (ty := .int .i32) (k := .i32) r rfl] at hcast
-    cases hcast
-    simp [psl_builtin_outdated_contract]
+  constructor
+  · refine apiCallSafe_of_restrict_errno_table (Γ := Γ) (S := outdatedSpec view.errnoBlock) (G := G)
+      init ["stat"] hΓ (by rfl) hprotoOut rfl rfl (by simp [outdatedSpec]) hOS_ext ?_
+    intro os args herrno _ htyped
+    have hnil : args = [] := List.eq_nil_of_length_eq_zero htyped.1
+    subst args
+    have hNew : ExtNewBlocksOkOn ext ["stat"]
+        (psl_builtin_outdated_contract.modSet prog.tags (fun _ => False) view m []) := by
+      intro sym hmem args' m1 o1 rv m2 o2 hok b blk hsome
+      simp only [List.mem_singleton] at hmem; subst hmem
+      rw [runtime.stdio.stat] at hok
+      obtain ⟨_, hcase⟩ := stdio_step_stat_inv hok
+      rcases hcase with ⟨_, _, sb, so, bytes, _, _, hwr⟩ | ⟨_, _, sb, so, _, herrCase⟩
+      · exact .inl (writeBytes_existing_block hwr hsome)
+      · rcases herrCase with ⟨mMid, bytes, e, hwr, herr⟩ | he
+        · obtain ⟨midBlk, hmid, hk2, hp2⟩ := writeBytes_existing_block herr hsome
+          obtain ⟨oldBlk, hold, hk1, hp1⟩ := writeBytes_existing_block hwr hmid
+          exact .inl ⟨oldBlk, hold, hk2.trans hk1, hp2.trans hp1⟩
+        · rcases he with rfl | ⟨_, _, _, herr⟩
+          · exact .inl ⟨blk, hsome, rfl, rfl⟩
+          · exact .inl (writeBytes_existing_block herr hsome)
+    refine ⟨hNew, (), PMem.empty, ⟨rfl, rfl⟩, (fun _ _ hb => by cases hb), ?_, hG_ok, ?_, ?_⟩
+    · exact frameOutside_of_allowed (by simp [psl_builtin_outdated_contract, Libpsl.Contract.errnoOnly])
+    · rintro rv h' m' ⟨⟨r, rfl⟩, _⟩
+      exact .inr ⟨_, C99.Logic.castVal_int_self (ty := .int .i32) (k := .i32) r rfl⟩
+    · rintro ret m' ⟨rv, h', ⟨⟨r, rfl⟩, _⟩, _, hcast⟩
+      simp only [outdatedSpec, CTy.isVoid, CTy.unqual, Bool.false_eq_true, ↓reduceIte] at hcast
+      rw [C99.Logic.castVal_int_self (ty := .int .i32) (k := .i32) r rfl] at hcast
+      cases hcast
+      simp [psl_builtin_outdated_contract]
+  · intro os args s0 _ _ htyped hcs
+    have hnil : args = [] := List.eq_nil_of_length_eq_zero htyped.1
+    subst args
+    obtain ⟨defs, hundef⟩ := initProg_fin_fns init
+    let reserved := defs ++ ["stat"]
+    have hundefR : ∀ obs, obs ∉ reserved → prog.fns obs = none :=
+      fun obs hnr => hundef obs (fun hm => hnr (List.mem_append_left _ hm))
+    have hΓR : ∀ obs Q, obs ∉ reserved → ∀ n,
+        TableValid prog strictPointerConfig
+          (withObserver (restrictExtErrno ext ["stat"] view.errnoBlock) obs Q) G Γ n :=
+      fun obs Q hnr => hΓ obs Q (fun hm => hnr (List.mem_append_right _ hm)) (hundefR obs hnr)
+    let F := frameOutside m (psl_builtin_outdated_contract.modSet prog.tags (fun _ => False) view m [])
+    have hd := stepDet_of_callState (cfg := strictPointerConfig) hprotoOut hcs
+    exact (tableValid_adequacy (cfg := strictPointerConfig)
+      (ext := restrictExtErrno ext ["stat"] view.errnoBlock)
+      (G := G) (Γ := Γ) (f := "psl_builtin_outdated") (S := outdatedSpec view.errnoBlock)
+      (g := ()) (h := PMem.empty) (F := F)
+      reserved hundefR hΓR (by rfl) hd rfl rfl ⟨rfl, rfl⟩
+      (frameOutside_of_allowed (by simp [psl_builtin_outdated_contract, Libpsl.Contract.errnoOnly]))
+      (holds_frameOutside (fun _ _ hb => by cases hb))
+      (sub_frameOutside hG_ok)
+      (fun rv _ _ hpost => by
+        obtain ⟨⟨r, rfl⟩, _⟩ := hpost
+        exact .inr ⟨_, C99.Logic.castVal_int_self (ty := .int .i32) (k := .i32) r rfl⟩)).1
+
+/-- Complete public API safety for `psl_builtin_outdated` under `RuntimeContracts` and
+`ApiGlobalsKept`. -/
+theorem psl_builtin_outdated_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
+    {isOpen : Libpsl.External.Stdio.OpenStream} {view : Libpsl.Contract.ApiView}
+    {ext : ExtHandler}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
+    (runtime : Libpsl.External.RuntimeContracts prog strictPointerConfig ext isOpen)
+    (viewBound : ApiViewBound prog m0 os0 isOpen view)
+    (hkeep : ApiGlobalsKept prog m0 m) :
+    ApiCallSafeAt prog gEnv ext view m psl_builtin_outdated_contract :=
+  (psl_builtin_outdated_api_safe_with_restrict init runtime viewBound hkeep).1
 
 end Libpsl.Proof.Psl

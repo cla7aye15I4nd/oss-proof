@@ -34,7 +34,7 @@ def loaderExtSyms : List String :=
    "calloc", "realloc", "strstr", "atoi", "qsort", "fopen", "fclose", "feof", "fgets", "fread",
    "stat"]
 
-private theorem loaderExt_fn_none {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem loaderExt_fn_none {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
     {f : String} (hf : f ∈ loaderExtSyms) : prog.fns f = none := by
@@ -163,7 +163,7 @@ private theorem stdioStep_os_globalAt' {eBlk : BlockId} {isOpen : Stdio.OpenStre
   | stat_ok _ _ _ _ _ _ _ _ _ _ _ hwr =>
     exact ⟨rfl, fun hg => writeBytes_preserves_globalAt' hg hwr⟩
 
-private theorem runtime_loaderExt_inv {prog : Prog} {ext : ExtHandler}
+theorem runtime_loaderExt_inv {prog : Prog} {ext : ExtHandler}
     {isOpen : Stdio.OpenStream} {eBlk : BlockId}
     (hRT : RuntimeContracts prog strictPointerConfig ext isOpen) :
     ∀ sym ∈ loaderExtSyms, ∀ args m1 o1 rv m2 o2,
@@ -258,7 +258,7 @@ private theorem allFiles_global_names' :
   rw [Libpsl.Proof.linked_globalEntries, List.map_append, Libpsl.Proof.psl_globalNames]
   rfl
 
-private theorem gEnv_lookup_none' {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem gEnv_lookup_none' {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
     {name : String} (hne : name ≠ "errno")
@@ -299,7 +299,7 @@ private theorem arrBlk_of_tableReady' {tags : TypeEnv} {m : Mem} {bt : BlockId} 
     simpa [hto, Int64.toInt_zero] using hby i hi)
   exact ⟨.int .i8 bv, by unfold Sem.readVal; exact hrd⟩
 
-private theorem init_all_loader_globals {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem init_all_loader_globals {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
     {isOpen : Stdio.OpenStream} {view : Libpsl.Contract.ApiView}
     (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
@@ -491,11 +491,11 @@ private theorem allFiles_ctxTy_hasSize :
     HasSize (progOfTUs Libpsl.allFiles).tags Contract.ctxTy ⟨40, 8, []⟩ :=
   hasSize_of_tags 4 rfl rfl rfl rfl
 
-private theorem allFiles_stat_hasSize :
+theorem allFiles_stat_hasSize :
     HasSize (progOfTUs Libpsl.allFiles).tags (.structTy "stat") ⟨144, 8, []⟩ :=
   hasSize_of_tags 4 rfl rfl rfl rfl
 
-private theorem allFiles_stat_layout :
+theorem allFiles_stat_layout :
     HasLayout (progOfTUs Libpsl.allFiles).tags (.structTy "stat")
       ⟨144, 8,
         [("st_dev", 0, .typedef "__dev_t" (.int .u64)),
@@ -513,16 +513,16 @@ private theorem allFiles_stat_layout :
          ("st_mtim", 88, .structTy "timespec")]⟩ :=
   hasLayout_of_tags 4 rfl ⟨_, rfl⟩ rfl
 
-private theorem allFiles_timespec_layout :
+theorem allFiles_timespec_layout :
     HasLayout (progOfTUs Libpsl.allFiles).tags (.structTy "timespec")
       ⟨16, 8, [("tv_sec", 0, Libpsl.PslSafety.tvSecTy)]⟩ :=
   hasLayout_of_tags 4 rfl ⟨_, rfl⟩ rfl
 
-private theorem allFiles_ctxTy_size :
+theorem allFiles_ctxTy_size :
     sizeofTy (progOfTUs Libpsl.allFiles).tags Contract.ctxTy = 40 :=
   allFiles_ctxTy_hasSize.size
 
-private theorem allFiles_ctxTy_align :
+theorem allFiles_ctxTy_align :
     alignofTy (progOfTUs Libpsl.allFiles).tags Contract.ctxTy = 8 :=
   allFiles_ctxTy_hasSize.align
 
@@ -576,7 +576,7 @@ private theorem loadFpLinked_allFiles {gb sb lb : Nat → UInt64} {eb : UInt64}
     proto_suffix_compare_array := by rw [hpt.2.2.1]; rfl
   }
 
-private theorem loadFileLinked_allFiles {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem loadFileLinked_allFiles {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0)) :
     Libpsl.PslSafety.LoadFileLinked prog := by
@@ -599,7 +599,7 @@ private theorem loadFileLinked_allFiles {gb sb lb : Nat → UInt64} {eb : UInt64
 
 /-! ## 3. Composed Loader & `psl_latest` `FnValid` Chain -/
 
-private theorem fnValid_of_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G : PMem}
+theorem fnValid_of_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G : PMem}
     {f : String} {fn : FnDef} {S : FnSpec}
     (hfn : prog.fns f = some fn) (hok : FnDefOK fn S)
     (hb : ∀ n, BodyValid prog cfg ext G n f fn S) :
@@ -607,155 +607,49 @@ private theorem fnValid_of_body {prog : Prog} {cfg : PointerConfig} {ext : ExtHa
   | 0 => FnValid.zero f S
   | _ + 1 => fnValid_succ_of_body hfn hok (fun i _ => hb i)
 
-/-- Complete verified `FnValid` bundle for `psl_load_fp`, `psl_load_file`, and `psl_latest`
-against `Libpsl.allFiles` and `RuntimeContracts` with `withObserver (restrictExtErrnoGlobal ...)`. -/
-theorem loader_all_fnValid {gb sb lb : Nat → UInt64} {eb : UInt64}
+/-- Bundle of the 19 external `FnValid`s needed to compose `psl_load_fp` (and `psl_builtin`). -/
+structure LoadFpExtValids (prog : Prog) (ext : ExtHandler) (G : PMem)
+    (isOpen : Stdio.OpenStream) (eBlk : BlockId) : Prop where
+  strlen : ∀ n, FnValid prog strictPointerConfig ext G n "strlen" strlenSpec
+  strchr : ∀ n, FnValid prog strictPointerConfig ext G n "strchr" strchrSpec
+  memcpy : ∀ n, FnValid prog strictPointerConfig ext G n "memcpy" (Libpsl.PslSafety.memcpySpec prog.tags)
+  memcpyRaw : ∀ n, FnValid prog strictPointerConfig ext G n "memcpy" Libpsl.PslSafety.memcpyRawSpec
+  memchr : ∀ n, FnValid prog strictPointerConfig ext G n "memchr" (Libpsl.PslSafety.memchrSpec prog.tags)
+  free : ∀ n, FnValid prog strictPointerConfig ext G n "free" freeSpec
+  malloc : ∀ n, FnValid prog strictPointerConfig ext G n "malloc" (Libpsl.PslSafety.mallocSpecOpt (some eBlk))
+  mallocA : ∀ n, FnValid prog strictPointerConfig ext G n "malloc" (Libpsl.PslSafety.mallocASpecOpt (some eBlk))
+  calloc : ∀ n, FnValid prog strictPointerConfig ext G n "calloc" (Libpsl.PslSafety.callocZeroSpec (some eBlk))
+  realloc : ∀ n, FnValid prog strictPointerConfig ext G n "realloc" (Libpsl.PslSafety.reallocRawSpec (some eBlk))
+  strcpy : ∀ n, FnValid prog strictPointerConfig ext G n "strcpy" (Libpsl.PslSafety.strcpySpec prog.tags)
+  strcmp : ∀ n, FnValid prog strictPointerConfig ext G n "strcmp" Libpsl.PslSafety.strcmpSpec
+  strncmp : ∀ n, FnValid prog strictPointerConfig ext G n "strncmp" Libpsl.PslSafety.strncmpSpec
+  strstr : ∀ n, FnValid prog strictPointerConfig ext G n "strstr" Libpsl.PslSafety.strstrSpec
+  atoi : ∀ n, FnValid prog strictPointerConfig ext G n "atoi" Libpsl.PslSafety.atoiShortSpec
+  qsort : ∀ n, FnValid prog strictPointerConfig ext G n "qsort" (Libpsl.PslSafety.qsortEntriesSpec prog.tags)
+  feof : ∀ n, FnValid prog strictPointerConfig ext G n "feof" (Libpsl.PslSafety.feofSpec isOpen)
+  fgets : ∀ n, FnValid prog strictPointerConfig ext G n "fgets" (Libpsl.PslSafety.fgetsSpec isOpen (some eBlk) prog.tags)
+  fread : ∀ n, FnValid prog strictPointerConfig ext G n "fread" (Libpsl.PslSafety.freadSpec isOpen (some eBlk))
+
+/-- Compose `psl_load_fp` (and `psl_builtin`) from any `LoadFpExtValids` bundle for any `extW`. -/
+theorem psl_load_fp_fnValid_of_exts {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
-    {ext : ExtHandler} {isOpen : Stdio.OpenStream}
-    {G : PMem} {bBuiltin eBlk : BlockId} {obs : String} {Q : Val → Mem → OSState → Prop}
+    {extW : ExtHandler} {isOpen : Stdio.OpenStream}
+    {G : PMem} {bBuiltin eBlk : BlockId}
     (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
-    (hRT : RuntimeContracts prog strictPointerConfig ext isOpen)
-    (hobs : obs ∉ loaderExtSyms)
     (hBuiltG : ∃ blk, G bBuiltin = some blk)
     (hBuiltLk : prog.globalEnv.lookup "builtin_psl" = some (bBuiltin, Libpsl.PslSafety.builtinTy))
     (hGlL : Libpsl.LookupSafety.Globals prog G)
     (hGlLS : Libpsl.PslSafety.LSGlobals prog G bBuiltin)
     (hGlP : Libpsl.PslSafety.Globals prog G (Libpsl.PslSafety.queryCtxInv prog.tags bBuiltin))
-    (hFt : ∃ bFt ftVal, (prog.fnStatics "insert_file" ++ prog.globalEnv).lookup "_psl_file_time" =
-        some (bFt, Libpsl.PslSafety.timeT) ∧
-        (prog.fnStatics "psl_latest" ++ prog.globalEnv).lookup "_psl_file_time" =
-        some (bFt, Libpsl.PslSafety.timeT) ∧
-        FVal prog.tags G bFt Libpsl.PslSafety.timeT (.int .i64 ftVal))
-    (hDf : ∃ bDf dfLen, (prog.fnStatics "psl_latest" ++ prog.globalEnv).lookup "_psl_dist_filename" =
-        some (bDf, .array (.const_ (.int .i8)) (some 1)) ∧ FStr G bDf 0 dfLen)
-    (hFn : ∃ bFn fnLen, (prog.fnStatics "psl_latest" ++ prog.globalEnv).lookup "_psl_filename" =
-        some (bFn, .array (.const_ (.int .i8)) (some 23)) ∧ FStr G bFn 0 fnLen) :
-    let extW := withObserver (restrictExtErrnoGlobal ext loaderExtSyms eBlk) obs Q
+    (hE : LoadFpExtValids prog extW G isOpen eBlk) :
     (∀ n, FnValid prog strictPointerConfig extW G n "psl_load_fp"
       (Libpsl.PslSafety.pslLoadFpSpec isOpen (some eBlk) prog.tags)) ∧
-    (∀ n, FnValid prog strictPointerConfig extW G n "psl_load_file"
-      (Libpsl.PslSafety.pslLoadFileSpec (some eBlk) prog.tags)) ∧
-    (∀ n, FnValid prog strictPointerConfig extW G n "psl_latest"
-      (Libpsl.PslSafety.pslLatestSpec (some eBlk) bBuiltin prog.tags)) := by
-  intro extW
+    (∀ n, FnValid prog strictPointerConfig extW G n "psl_builtin"
+      (Libpsl.PslSafety.builtinSpec (Libpsl.PslSafety.queryCtxInv prog.tags bBuiltin))) := by
   have hpt := VCGen.Call.initProg_progOfTUs init
   have hst : ∀ f, prog.fnStatics f = [] := fun f => Libpsl.Proof.initialized_static_env_empty init
-  have hne : ∀ s, s ∈ loaderExtSyms → s ≠ obs := fun s hs heq => hobs (heq ▸ hs)
-  have hunwrap_ok : ∀ s (hs : s ∈ loaderExtSyms) args m os rv m' os',
-      extW s args m os (.ok rv m' os') →
-      os.errnoBlk = eBlk ∧ GlobalAt eBlk m ∧ ext s args m os (.ok rv m' os') := by
-    intro s hs args m os rv m' os' h
-    dsimp only [extW] at h
-    rw [withObserver_ne _ _ _ (hne s hs)] at h
-    simpa [restrictExtErrnoGlobal, hs] using h
-  have hunwrap_ub : ∀ s (hs : s ∈ loaderExtSyms) args m os,
-      extW s args m os .ub → ext s args m os .ub := by
-    intro s hs args m os h
-    dsimp only [extW] at h
-    rw [withObserver_ne _ _ _ (hne s hs)] at h
-    exact (by simpa [restrictExtErrnoGlobal, hs] using h : os.errnoBlk = eBlk ∧ GlobalAt eBlk m ∧ ext s args m os .ub).2.2
-  -- 1. All 20 external `FnValid` proofs
-  have hstrlen : ∀ n, FnValid prog strictPointerConfig extW G n "strlen" strlenSpec :=
-    strlen_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => (hRT.coreLibc.strlen _ _ _ _).mp (hunwrap_ok "strlen" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => (hRT.coreLibc.strlen _ _ _ _).mp (hunwrap_ub "strlen" (by simp [loaderExtSyms]) _ _ _ h))
-  have hstrchr : ∀ n, FnValid prog strictPointerConfig extW G n "strchr" strchrSpec :=
-    strchr_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strchr _ _ _ _).mp (hunwrap_ok "strchr" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strchr _ _ _ _).mp (hunwrap_ub "strchr" (by simp [loaderExtSyms]) _ _ _ h))
-  have hmemcpy : ∀ n, FnValid prog strictPointerConfig extW G n "memcpy" (Libpsl.PslSafety.memcpySpec prog.tags) :=
-    psl_memcpy_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => (hRT.coreLibc.memcpy _ _ _ _).mp (hunwrap_ok "memcpy" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => (hRT.coreLibc.memcpy _ _ _ _).mp (hunwrap_ub "memcpy" (by simp [loaderExtSyms]) _ _ _ h))
-  have hmemcpyRaw : ∀ n, FnValid prog strictPointerConfig extW G n "memcpy" Libpsl.PslSafety.memcpyRawSpec :=
-    Libpsl.PslSafety.memcpy_raw_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => (hRT.coreLibc.memcpy _ _ _ _).mp (hunwrap_ok "memcpy" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => (hRT.coreLibc.memcpy _ _ _ _).mp (hunwrap_ub "memcpy" (by simp [loaderExtSyms]) _ _ _ h))
-  have hmemchr : ∀ n, FnValid prog strictPointerConfig extW G n "memchr" (Libpsl.PslSafety.memchrSpec prog.tags) :=
-    psl_memchr_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => (hRT.coreLibc.memchr _ _ _ _).mp (hunwrap_ok "memchr" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => (hRT.coreLibc.memchr _ _ _ _).mp (hunwrap_ub "memchr" (by simp [loaderExtSyms]) _ _ _ h))
-  have hfree : ∀ n, FnValid prog strictPointerConfig extW G n "free" freeSpec :=
-    free_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => (hRT.coreLibc.free _ _ _ _).mp (hunwrap_ok "free" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => (hRT.coreLibc.free _ _ _ _).mp (hunwrap_ub "free" (by simp [loaderExtSyms]) _ _ _ h))
-  have hmalloc : ∀ n, FnValid prog strictPointerConfig extW G n "malloc" (Libpsl.PslSafety.mallocSpecOpt (some eBlk)) :=
-    malloc_opt_errno_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "malloc" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
-        ⟨h1, h2, (hRT.coreLibc.malloc _ _ _ _).mp h3⟩)
-      (fun _ _ _ h => (hRT.coreLibc.malloc _ _ _ _).mp (hunwrap_ub "malloc" (by simp [loaderExtSyms]) _ _ _ h))
-  have hmallocA : ∀ n, FnValid prog strictPointerConfig extW G n "malloc" (Libpsl.PslSafety.mallocASpecOpt (some eBlk)) :=
-    Libpsl.PslSafety.mallocA_opt_errno_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "malloc" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
-        ⟨h1, h2, (hRT.coreLibc.malloc _ _ _ _).mp h3⟩)
-      (fun _ _ _ h => (hRT.coreLibc.malloc _ _ _ _).mp (hunwrap_ub "malloc" (by simp [loaderExtSyms]) _ _ _ h))
-  have hcalloc : ∀ n, FnValid prog strictPointerConfig extW G n "calloc" (Libpsl.PslSafety.callocZeroSpec (some eBlk)) :=
-    Libpsl.PslSafety.calloc_zero_errno_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "calloc" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
-        ⟨h1, h2, (hRT.coreLibc.calloc _ _ _ _).mp h3⟩)
-      (fun _ _ _ h => (hRT.coreLibc.calloc _ _ _ _).mp (hunwrap_ub "calloc" (by simp [loaderExtSyms]) _ _ _ h))
-  have hrealloc : ∀ n, FnValid prog strictPointerConfig extW G n "realloc" (Libpsl.PslSafety.reallocRawSpec (some eBlk)) :=
-    Libpsl.PslSafety.realloc_raw_errno_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "realloc" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
-        ⟨h1, h2, (hRT.realloc.realloc _ _ _ _).mp h3⟩)
-      (fun _ _ _ h => (hRT.realloc.realloc _ _ _ _).mp (hunwrap_ub "realloc" (by simp [loaderExtSyms]) _ _ _ h))
-  have hstrcpy : ∀ n, FnValid prog strictPointerConfig extW G n "strcpy" (Libpsl.PslSafety.strcpySpec prog.tags) :=
-    psl_strcpy_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strcpy _ _ _ _).mp (hunwrap_ok "strcpy" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strcpy _ _ _ _).mp (hunwrap_ub "strcpy" (by simp [loaderExtSyms]) _ _ _ h))
-  have hstrcmp : ∀ n, FnValid prog strictPointerConfig extW G n "strcmp" Libpsl.PslSafety.strcmpSpec :=
-    psl_strcmp_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strcmp _ _ _ _).mp (hunwrap_ok "strcmp" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strcmp _ _ _ _).mp (hunwrap_ub "strcmp" (by simp [loaderExtSyms]) _ _ _ h))
-  have hstrncmp : ∀ n, FnValid prog strictPointerConfig extW G n "strncmp" Libpsl.PslSafety.strncmpSpec :=
-    strncmp_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strncmp _ _ _ _).mp (hunwrap_ok "strncmp" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strncmp _ _ _ _).mp (hunwrap_ub "strncmp" (by simp [loaderExtSyms]) _ _ _ h))
-  have hstrstr : ∀ n, FnValid prog strictPointerConfig extW G n "strstr" Libpsl.PslSafety.strstrSpec :=
-    Libpsl.PslSafety.strstr_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strstr _ _ _ _).mp (hunwrap_ok "strstr" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strstr _ _ _ _).mp (hunwrap_ub "strstr" (by simp [loaderExtSyms]) _ _ _ h))
-  have hatoi : ∀ n, FnValid prog strictPointerConfig extW G n "atoi" Libpsl.PslSafety.atoiShortSpec :=
-    Libpsl.PslSafety.atoi_short_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.atoi _ _ _ _).mp (hunwrap_ok "atoi" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.atoi _ _ _ _).mp (hunwrap_ub "atoi" (by simp [loaderExtSyms]) _ _ _ h))
-  have hqsort : ∀ n, FnValid prog strictPointerConfig extW G n "qsort" (Libpsl.PslSafety.qsortEntriesSpec prog.tags) :=
-    Libpsl.PslSafety.qsort_entries_fnValid (sortLinked_allFiles init)
-      (loaderExt_fn_none init (by simp [loaderExtSyms])) hRT.strings hRT.sort
-      (fun _ _ _ _ _ _ h => (hunwrap_ok "qsort" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => hunwrap_ub "qsort" (by simp [loaderExtSyms]) _ _ _ h)
-  have hfopen : ∀ n, FnValid prog strictPointerConfig extW G n "fopen" (Libpsl.PslSafety.fopenLitSpec isOpen (some eBlk)) :=
-    Libpsl.PslSafety.fopen_lit_errno_fnValid hRT.stdio.tokenFrame (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "fopen" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
-        ⟨h1, h2, (hRT.stdio.fopen _ _ _ _).mp h3⟩)
-      (fun _ _ _ h => (hRT.stdio.fopen _ _ _ _).mp (hunwrap_ub "fopen" (by simp [loaderExtSyms]) _ _ _ h))
-  have hfclose : ∀ n, FnValid prog strictPointerConfig extW G n "fclose" (Libpsl.PslSafety.fcloseSpec isOpen (some eBlk)) :=
-    Libpsl.PslSafety.fclose_errno_fnValid hRT.stdio.tokenFrame (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "fclose" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
-        ⟨h1, h2, (hRT.stdio.fclose _ _ _ _).mp h3⟩)
-      (fun _ _ _ h => (hRT.stdio.fclose _ _ _ _).mp (hunwrap_ub "fclose" (by simp [loaderExtSyms]) _ _ _ h))
-  have hfeof : ∀ n, FnValid prog strictPointerConfig extW G n "feof" (Libpsl.PslSafety.feofSpec isOpen) :=
-    Libpsl.PslSafety.feof_fnValid hRT.stdio.tokenFrame (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => (hRT.stdio.feof _ _ _ _).mp (hunwrap_ok "feof" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
-      (fun _ _ _ h => (hRT.stdio.feof _ _ _ _).mp (hunwrap_ub "feof" (by simp [loaderExtSyms]) _ _ _ h))
-  have hfgets : ∀ n, FnValid prog strictPointerConfig extW G n "fgets" (Libpsl.PslSafety.fgetsSpec isOpen (some eBlk) prog.tags) :=
-    Libpsl.PslSafety.fgets_errno_fnValid hRT.stdio.tokenFrame (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "fgets" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
-        ⟨h1, h2, (hRT.stdio.fgets _ _ _ _).mp h3⟩)
-      (fun _ _ _ h => (hRT.stdio.fgets _ _ _ _).mp (hunwrap_ub "fgets" (by simp [loaderExtSyms]) _ _ _ h))
-  have hfread : ∀ n, FnValid prog strictPointerConfig extW G n "fread" (Libpsl.PslSafety.freadSpec isOpen (some eBlk)) :=
-    Libpsl.PslSafety.fread_errno_fnValid hRT.stdio.tokenFrame (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "fread" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
-        ⟨h1, h2, (hRT.stdio.fread _ _ _ _).mp h3⟩)
-      (fun _ _ _ h => (hRT.stdio.fread _ _ _ _).mp (hunwrap_ub "fread" (by simp [loaderExtSyms]) _ _ _ h))
-  have hstat : ∀ n, FnValid prog strictPointerConfig extW G n "stat" (Libpsl.PslSafety.statSpecOpt (some eBlk)) :=
-    Libpsl.PslSafety.stat_opt_errno_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
-      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "stat" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
-        ⟨h1, h2, (hRT.stdio.stat _ _ _ _).mp h3⟩)
-      (fun _ _ _ h => (hRT.stdio.stat _ _ _ _).mp (hunwrap_ub "stat" (by simp [loaderExtSyms]) _ _ _ h))
-  -- 2. All 47 query/IDNA/ascii/builtin functions from `QueryApi.psl_all47_tableValid`
   have hAll47 := psl_all47_tableValid init hGlL hGlLS hGlP
-    hstrlen hstrchr hmemcpy hmemchr hfree hmalloc hstrcpy hstrcmp hstrncmp
+    hE.strlen hE.strchr hE.memcpy hE.memchr hE.free hE.malloc hE.strcpy hE.strcmp hE.strncmp
   have hstrIsAscii : ∀ n, FnValid prog strictPointerConfig extW G n "str_is_ascii"
       (Libpsl.PslSafety.strIsAsciiSpec prog.tags) := fun n => hAll47 n "str_is_ascii" _ rfl
   have hidnaToAscii : ∀ n, FnValid prog strictPointerConfig extW G n "psl_idna_toASCII"
@@ -769,7 +663,6 @@ theorem loader_all_fnValid {gb sb lb : Nat → UInt64} {eb : UInt64}
   have hbuiltin : ∀ n, FnValid prog strictPointerConfig extW G n "psl_builtin"
       (Libpsl.PslSafety.builtinSpec (Libpsl.PslSafety.queryCtxInv prog.tags bBuiltin)) :=
     fun n => hAll47 n "psl_builtin" _ rfl
-  -- 3. `suffix_compare` from `LookupSuffix`
   have hLSLinked : Libpsl.PslSafety.LSLinked prog := by
     refine {
       suffix_compare := by rw [hpt.2.1]; rfl
@@ -828,20 +721,18 @@ theorem loader_all_fnValid {gb sb lb : Nat → UInt64} {eb : UInt64}
     Libpsl.LookupSafety.lookup_safety hLookLinked hGlL n "LookupStringInFixedSet" _ rfl
   have hsufCmp : ∀ n, FnValid prog strictPointerConfig extW G n "suffix_compare"
       (Libpsl.PslSafety.suffixCompareSpec prog.tags) := fun n =>
-    Libpsl.PslSafety.lookup_suffix_tableValid hLSLinked hGlLS hLook hmemchr hstrncmp n
+    Libpsl.PslSafety.lookup_suffix_tableValid hLSLinked hGlLS hLook hE.memchr hE.strncmp n
       "suffix_compare" _ rfl
-  -- 4. `suffix_init` & `GetUtfMode`
   have hsufInit : ∀ n, FnValid prog strictPointerConfig extW G n "suffix_init"
       (Libpsl.PslSafety.suffixInitSpec prog.tags) :=
     fnValid_of_body (by rw [hpt.2.1]; rfl) ⟨rfl, rfl, rfl⟩ (fun n => Libpsl.PslSafety.suffix_init_body n)
   have hgetUtf : ∀ n, FnValid prog strictPointerConfig extW G n "GetUtfMode"
       Libpsl.PslSafety.getUtfModeSpec :=
     fnValid_of_body (by rw [hpt.2.1]; rfl) ⟨rfl, rfl, rfl⟩ (fun n => Libpsl.PslSafety.getUtfMode_body n)
-  -- 5. Vector subsystem (`vecΓ`)
   have hVecL := vecLinked_allFiles init
   have hVecTable : ∀ n, TableValid prog strictPointerConfig extW G (Libpsl.PslSafety.vecΓ prog.tags (some eBlk)) n :=
     table_valid_ofList (Libpsl.PslSafety.vecSpecs prog.tags (some eBlk))
-      ⟨.valid hcalloc, .valid hmallocA, .valid hrealloc, .valid hfree, .valid hmemcpyRaw,
+      ⟨.valid hE.calloc, .valid hE.mallocA, .valid hE.realloc, .valid hE.free, .valid hE.memcpyRaw,
        .valid hsufCmp, trivial⟩
   have hvAlloc : ∀ n, FnValid prog strictPointerConfig extW G n "vector_alloc"
       (Libpsl.PslSafety.vectorAllocSpec prog.tags (some eBlk)) :=
@@ -863,12 +754,11 @@ theorem loader_all_fnValid {gb sb lb : Nat → UInt64} {eb : UInt64}
       (Libpsl.PslSafety.suffixMergeDuplicatesSpec prog.tags) :=
     fnValid_of_body (by rw [hpt.2.1]; rfl) ⟨rfl, rfl, rfl⟩
       (fun n => Libpsl.PslSafety.suffix_merge_duplicates_body hVecL n (hVecTable n))
-  -- 6. Sort, `add_punycode_if_needed`, `psl_free` (`sortΓ`)
   have hSortBL := sortBodyLinked_allFiles init hBuiltLk
   have hSortTable : ∀ n, TableValid prog strictPointerConfig extW G (Libpsl.PslSafety.sortΓ prog.tags (some eBlk)) n :=
     table_valid_ofList (Libpsl.PslSafety.sortSpecs prog.tags (some eBlk))
-      ⟨.valid hqsort, .valid hstrIsAscii, .valid hidnaToAscii, .valid hstrcmp, .valid hstrlen,
-       .valid hsufInit, .valid hvAdd, .valid hvGet, .valid hvFree, .valid hfree, trivial⟩
+      ⟨.valid hE.qsort, .valid hstrIsAscii, .valid hidnaToAscii, .valid hE.strcmp, .valid hE.strlen,
+       .valid hsufInit, .valid hvAdd, .valid hvGet, .valid hvFree, .valid hE.free, trivial⟩
   have hvSort : ∀ n, FnValid prog strictPointerConfig extW G n "vector_sort"
       (Libpsl.PslSafety.vectorSortSpec prog.tags) :=
     fnValid_of_body (by rw [hpt.2.1]; rfl) ⟨rfl, rfl, rfl⟩
@@ -881,21 +771,180 @@ theorem loader_all_fnValid {gb sb lb : Nat → UInt64} {eb : UInt64}
       (Libpsl.PslSafety.pslFreeOwnedSpec prog.tags bBuiltin) :=
     fnValid_of_body (by rw [hpt.2.1]; rfl) ⟨rfl, rfl, rfl⟩
       (fun n => Libpsl.PslSafety.psl_free_owned_body hSortBL n (hSortTable n))
-  -- 7. `psl_load_fp` (`loadFpΓ`)
   have hFpL := loadFpLinked_allFiles (bBuiltin := bBuiltin) init
   have hFpTable : ∀ n, TableValid prog strictPointerConfig extW G
       (Libpsl.PslSafety.loadFpΓ isOpen (some eBlk) bBuiltin prog.tags) n :=
     table_valid_ofList (Libpsl.PslSafety.loadFpSpecs isOpen (some eBlk) bBuiltin prog.tags)
-      ⟨.valid hcalloc, .valid hfgets, .valid hstrlen, .valid hstrncmp, .valid hatoi,
-       .valid hmallocA, .valid hmemcpyRaw, .valid hfread, .valid hrealloc, .valid hgetUtf,
-       .valid hidnaOpen, .valid hvAlloc, .valid hstrchr, .valid hfeof, .valid hisspace,
-       .valid hstrstr, .valid hsufInit, .valid hvAdd, .valid hvGet, .valid hAddPuny,
+      ⟨.valid hE.calloc, .valid hE.fgets, .valid hE.strlen, .valid hE.strncmp, .valid hE.atoi,
+       .valid hE.mallocA, .valid hE.memcpyRaw, .valid hE.fread, .valid hE.realloc, .valid hgetUtf,
+       .valid hidnaOpen, .valid hvAlloc, .valid hE.strchr, .valid hE.feof, .valid hisspace,
+       .valid hE.strstr, .valid hsufInit, .valid hvAdd, .valid hvGet, .valid hAddPuny,
        .valid hvSort, .valid hsMerge, .valid hidnaClose, .valid hPslFree, trivial⟩
   have hLoadFp : ∀ n, FnValid prog strictPointerConfig extW G n "psl_load_fp"
       (Libpsl.PslSafety.pslLoadFpSpec isOpen (some eBlk) prog.tags) :=
     fnValid_of_body (by rw [hpt.2.1]; rfl) ⟨rfl, rfl, rfl⟩
       (fun n => Libpsl.PslSafety.psl_load_fp_body hFpL hBuiltG n (hFpTable n))
-  -- 8. `psl_load_file` (`loadFileΓ`)
+  exact ⟨hLoadFp, hbuiltin⟩
+
+/-- All 19 external `FnValid`s needed by `psl_load_fp`, verified against `RuntimeContracts` under
+`withObserver (restrictExtErrnoGlobal ext loaderExtSyms eBlk) obs Q`. -/
+theorem loadFp_ext_valids {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {ext : ExtHandler} {isOpen : Stdio.OpenStream}
+    {G : PMem} {eBlk : BlockId} {obs : String} {Q : Val → Mem → OSState → Prop}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
+    (hRT : RuntimeContracts prog strictPointerConfig ext isOpen)
+    (hobs : obs ∉ loaderExtSyms) :
+    LoadFpExtValids prog (withObserver (restrictExtErrnoGlobal ext loaderExtSyms eBlk) obs Q) G isOpen eBlk := by
+  let extW := withObserver (restrictExtErrnoGlobal ext loaderExtSyms eBlk) obs Q
+  have hne : ∀ s, s ∈ loaderExtSyms → s ≠ obs := fun s hs heq => hobs (heq ▸ hs)
+  have hunwrap_ok : ∀ s (hs : s ∈ loaderExtSyms) args m os rv m' os',
+      extW s args m os (.ok rv m' os') →
+      os.errnoBlk = eBlk ∧ GlobalAt eBlk m ∧ ext s args m os (.ok rv m' os') := by
+    intro s hs args m os rv m' os' h
+    dsimp only [extW] at h
+    rw [withObserver_ne _ _ _ (hne s hs)] at h
+    simpa [restrictExtErrnoGlobal, hs] using h
+  have hunwrap_ub : ∀ s (hs : s ∈ loaderExtSyms) args m os,
+      extW s args m os .ub → ext s args m os .ub := by
+    intro s hs args m os h
+    dsimp only [extW] at h
+    rw [withObserver_ne _ _ _ (hne s hs)] at h
+    exact (by simpa [restrictExtErrnoGlobal, hs] using h : os.errnoBlk = eBlk ∧ GlobalAt eBlk m ∧ ext s args m os .ub).2.2
+  refine {
+    strlen := strlen_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => (hRT.coreLibc.strlen _ _ _ _).mp (hunwrap_ok "strlen" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => (hRT.coreLibc.strlen _ _ _ _).mp (hunwrap_ub "strlen" (by simp [loaderExtSyms]) _ _ _ h))
+    strchr := strchr_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strchr _ _ _ _).mp (hunwrap_ok "strchr" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strchr _ _ _ _).mp (hunwrap_ub "strchr" (by simp [loaderExtSyms]) _ _ _ h))
+    memcpy := psl_memcpy_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => (hRT.coreLibc.memcpy _ _ _ _).mp (hunwrap_ok "memcpy" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => (hRT.coreLibc.memcpy _ _ _ _).mp (hunwrap_ub "memcpy" (by simp [loaderExtSyms]) _ _ _ h))
+    memcpyRaw := Libpsl.PslSafety.memcpy_raw_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => (hRT.coreLibc.memcpy _ _ _ _).mp (hunwrap_ok "memcpy" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => (hRT.coreLibc.memcpy _ _ _ _).mp (hunwrap_ub "memcpy" (by simp [loaderExtSyms]) _ _ _ h))
+    memchr := psl_memchr_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => (hRT.coreLibc.memchr _ _ _ _).mp (hunwrap_ok "memchr" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => (hRT.coreLibc.memchr _ _ _ _).mp (hunwrap_ub "memchr" (by simp [loaderExtSyms]) _ _ _ h))
+    free := free_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => (hRT.coreLibc.free _ _ _ _).mp (hunwrap_ok "free" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => (hRT.coreLibc.free _ _ _ _).mp (hunwrap_ub "free" (by simp [loaderExtSyms]) _ _ _ h))
+    malloc := malloc_opt_errno_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "malloc" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
+        ⟨h1, h2, (hRT.coreLibc.malloc _ _ _ _).mp h3⟩)
+      (fun _ _ _ h => (hRT.coreLibc.malloc _ _ _ _).mp (hunwrap_ub "malloc" (by simp [loaderExtSyms]) _ _ _ h))
+    mallocA := Libpsl.PslSafety.mallocA_opt_errno_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "malloc" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
+        ⟨h1, h2, (hRT.coreLibc.malloc _ _ _ _).mp h3⟩)
+      (fun _ _ _ h => (hRT.coreLibc.malloc _ _ _ _).mp (hunwrap_ub "malloc" (by simp [loaderExtSyms]) _ _ _ h))
+    calloc := Libpsl.PslSafety.calloc_zero_errno_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "calloc" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
+        ⟨h1, h2, (hRT.coreLibc.calloc _ _ _ _).mp h3⟩)
+      (fun _ _ _ h => (hRT.coreLibc.calloc _ _ _ _).mp (hunwrap_ub "calloc" (by simp [loaderExtSyms]) _ _ _ h))
+    realloc := Libpsl.PslSafety.realloc_raw_errno_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "realloc" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
+        ⟨h1, h2, (hRT.realloc.realloc _ _ _ _).mp h3⟩)
+      (fun _ _ _ h => (hRT.realloc.realloc _ _ _ _).mp (hunwrap_ub "realloc" (by simp [loaderExtSyms]) _ _ _ h))
+    strcpy := psl_strcpy_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strcpy _ _ _ _).mp (hunwrap_ok "strcpy" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strcpy _ _ _ _).mp (hunwrap_ub "strcpy" (by simp [loaderExtSyms]) _ _ _ h))
+    strcmp := psl_strcmp_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strcmp _ _ _ _).mp (hunwrap_ok "strcmp" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strcmp _ _ _ _).mp (hunwrap_ub "strcmp" (by simp [loaderExtSyms]) _ _ _ h))
+    strncmp := strncmp_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strncmp _ _ _ _).mp (hunwrap_ok "strncmp" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strncmp _ _ _ _).mp (hunwrap_ub "strncmp" (by simp [loaderExtSyms]) _ _ _ h))
+    strstr := Libpsl.PslSafety.strstr_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strstr _ _ _ _).mp (hunwrap_ok "strstr" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.strstr _ _ _ _).mp (hunwrap_ub "strstr" (by simp [loaderExtSyms]) _ _ _ h))
+    atoi := Libpsl.PslSafety.atoi_short_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.atoi _ _ _ _).mp (hunwrap_ok "atoi" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => by simpa [Strings.StringOutcome] using (hRT.strings.atoi _ _ _ _).mp (hunwrap_ub "atoi" (by simp [loaderExtSyms]) _ _ _ h))
+    qsort := Libpsl.PslSafety.qsort_entries_fnValid (sortLinked_allFiles init)
+      (loaderExt_fn_none init (by simp [loaderExtSyms])) hRT.strings hRT.sort
+      (fun _ _ _ _ _ _ h => (hunwrap_ok "qsort" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => hunwrap_ub "qsort" (by simp [loaderExtSyms]) _ _ _ h)
+    feof := Libpsl.PslSafety.feof_fnValid hRT.stdio.tokenFrame (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => (hRT.stdio.feof _ _ _ _).mp (hunwrap_ok "feof" (by simp [loaderExtSyms]) _ _ _ _ _ _ h).2.2)
+      (fun _ _ _ h => (hRT.stdio.feof _ _ _ _).mp (hunwrap_ub "feof" (by simp [loaderExtSyms]) _ _ _ h))
+    fgets := Libpsl.PslSafety.fgets_errno_fnValid hRT.stdio.tokenFrame (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "fgets" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
+        ⟨h1, h2, (hRT.stdio.fgets _ _ _ _).mp h3⟩)
+      (fun _ _ _ h => (hRT.stdio.fgets _ _ _ _).mp (hunwrap_ub "fgets" (by simp [loaderExtSyms]) _ _ _ h))
+    fread := Libpsl.PslSafety.fread_errno_fnValid hRT.stdio.tokenFrame (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "fread" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
+        ⟨h1, h2, (hRT.stdio.fread _ _ _ _).mp h3⟩)
+      (fun _ _ _ h => (hRT.stdio.fread _ _ _ _).mp (hunwrap_ub "fread" (by simp [loaderExtSyms]) _ _ _ h))
+  }
+
+/-- Complete verified `FnValid` bundle for `psl_load_fp`, `psl_load_file`, and `psl_latest`
+against `Libpsl.allFiles` and `RuntimeContracts` with `withObserver (restrictExtErrnoGlobal ...)`. -/
+theorem loader_all_fnValid {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
+    {ext : ExtHandler} {isOpen : Stdio.OpenStream}
+    {G : PMem} {bBuiltin eBlk : BlockId} {obs : String} {Q : Val → Mem → OSState → Prop}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
+    (hRT : RuntimeContracts prog strictPointerConfig ext isOpen)
+    (hobs : obs ∉ loaderExtSyms)
+    (hBuiltG : ∃ blk, G bBuiltin = some blk)
+    (hBuiltLk : prog.globalEnv.lookup "builtin_psl" = some (bBuiltin, Libpsl.PslSafety.builtinTy))
+    (hGlL : Libpsl.LookupSafety.Globals prog G)
+    (hGlLS : Libpsl.PslSafety.LSGlobals prog G bBuiltin)
+    (hGlP : Libpsl.PslSafety.Globals prog G (Libpsl.PslSafety.queryCtxInv prog.tags bBuiltin))
+    (hFt : ∃ bFt ftVal, (prog.fnStatics "insert_file" ++ prog.globalEnv).lookup "_psl_file_time" =
+        some (bFt, Libpsl.PslSafety.timeT) ∧
+        (prog.fnStatics "psl_latest" ++ prog.globalEnv).lookup "_psl_file_time" =
+        some (bFt, Libpsl.PslSafety.timeT) ∧
+        FVal prog.tags G bFt Libpsl.PslSafety.timeT (.int .i64 ftVal))
+    (hDf : ∃ bDf dfLen, (prog.fnStatics "psl_latest" ++ prog.globalEnv).lookup "_psl_dist_filename" =
+        some (bDf, .array (.const_ (.int .i8)) (some 1)) ∧ FStr G bDf 0 dfLen)
+    (hFn : ∃ bFn fnLen, (prog.fnStatics "psl_latest" ++ prog.globalEnv).lookup "_psl_filename" =
+        some (bFn, .array (.const_ (.int .i8)) (some 23)) ∧ FStr G bFn 0 fnLen) :
+    let extW := withObserver (restrictExtErrnoGlobal ext loaderExtSyms eBlk) obs Q
+    (∀ n, FnValid prog strictPointerConfig extW G n "psl_load_fp"
+      (Libpsl.PslSafety.pslLoadFpSpec isOpen (some eBlk) prog.tags)) ∧
+    (∀ n, FnValid prog strictPointerConfig extW G n "psl_load_file"
+      (Libpsl.PslSafety.pslLoadFileSpec (some eBlk) prog.tags)) ∧
+    (∀ n, FnValid prog strictPointerConfig extW G n "psl_latest"
+      (Libpsl.PslSafety.pslLatestSpec (some eBlk) bBuiltin prog.tags)) := by
+  intro extW
+  have hpt := VCGen.Call.initProg_progOfTUs init
+  have hst : ∀ f, prog.fnStatics f = [] := fun f => Libpsl.Proof.initialized_static_env_empty init
+  have hne : ∀ s, s ∈ loaderExtSyms → s ≠ obs := fun s hs heq => hobs (heq ▸ hs)
+  have hunwrap_ok : ∀ s (hs : s ∈ loaderExtSyms) args m os rv m' os',
+      extW s args m os (.ok rv m' os') →
+      os.errnoBlk = eBlk ∧ GlobalAt eBlk m ∧ ext s args m os (.ok rv m' os') := by
+    intro s hs args m os rv m' os' h
+    dsimp only [extW] at h
+    rw [withObserver_ne _ _ _ (hne s hs)] at h
+    simpa [restrictExtErrnoGlobal, hs] using h
+  have hunwrap_ub : ∀ s (hs : s ∈ loaderExtSyms) args m os,
+      extW s args m os .ub → ext s args m os .ub := by
+    intro s hs args m os h
+    dsimp only [extW] at h
+    rw [withObserver_ne _ _ _ (hne s hs)] at h
+    exact (by simpa [restrictExtErrnoGlobal, hs] using h : os.errnoBlk = eBlk ∧ GlobalAt eBlk m ∧ ext s args m os .ub).2.2
+  -- 1. `psl_load_fp` & `psl_builtin` via `loadFp_ext_valids` + `psl_load_fp_fnValid_of_exts`
+  have hExtB := loadFp_ext_valids (G := G) (eBlk := eBlk) (obs := obs) (Q := Q) init hRT hobs
+  obtain ⟨hLoadFp, hbuiltin⟩ := psl_load_fp_fnValid_of_exts init hBuiltG hBuiltLk hGlL hGlLS hGlP hExtB
+  -- 2. `fopen`, `fclose`, `stat`
+  have hfopen : ∀ n, FnValid prog strictPointerConfig extW G n "fopen" (Libpsl.PslSafety.fopenLitSpec isOpen (some eBlk)) :=
+    Libpsl.PslSafety.fopen_lit_errno_fnValid hRT.stdio.tokenFrame (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "fopen" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
+        ⟨h1, h2, (hRT.stdio.fopen _ _ _ _).mp h3⟩)
+      (fun _ _ _ h => (hRT.stdio.fopen _ _ _ _).mp (hunwrap_ub "fopen" (by simp [loaderExtSyms]) _ _ _ h))
+  have hfclose : ∀ n, FnValid prog strictPointerConfig extW G n "fclose" (Libpsl.PslSafety.fcloseSpec isOpen (some eBlk)) :=
+    Libpsl.PslSafety.fclose_errno_fnValid hRT.stdio.tokenFrame (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "fclose" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
+        ⟨h1, h2, (hRT.stdio.fclose _ _ _ _).mp h3⟩)
+      (fun _ _ _ h => (hRT.stdio.fclose _ _ _ _).mp (hunwrap_ub "fclose" (by simp [loaderExtSyms]) _ _ _ h))
+  have hstat : ∀ n, FnValid prog strictPointerConfig extW G n "stat" (Libpsl.PslSafety.statSpecOpt (some eBlk)) :=
+    Libpsl.PslSafety.stat_opt_errno_fnValid (loaderExt_fn_none init (by simp [loaderExtSyms]))
+      (fun _ _ _ _ _ _ h => let ⟨h1, h2, h3⟩ := hunwrap_ok "stat" (by simp [loaderExtSyms]) _ _ _ _ _ _ h;
+        ⟨h1, h2, (hRT.stdio.stat _ _ _ _).mp h3⟩)
+      (fun _ _ _ h => (hRT.stdio.stat _ _ _ _).mp (hunwrap_ub "stat" (by simp [loaderExtSyms]) _ _ _ h))
+  -- 3. `psl_load_file` (`loadFileΓ`)
   have hFileL := loadFileLinked_allFiles init
   have hFileTable : ∀ n, TableValid prog strictPointerConfig extW G
       (Libpsl.PslSafety.loadFileΓ isOpen (some eBlk) prog.tags) n :=
@@ -961,7 +1010,7 @@ theorem loader_all_fnValid {gb sb lb : Nat → UInt64} {eb : UInt64}
 
 /-! ## 4. Generic Adequacy Wrapper & Postcondition Bridges -/
 
-private theorem ownedLoadedCtx_to_entryLabelsDisjoint {tags : TypeEnv} {cb eBlk : BlockId}
+theorem ownedLoadedCtx_to_entryLabelsDisjoint {tags : TypeEnv} {cb eBlk : BlockId}
     {h : PMem} {m : Mem}
     (hfl : HasLayout tags (.structTy "psl_ctx_st") Libpsl.PslSafety.ctxL)
     (hctx : Libpsl.PslSafety.OwnedLoadedCtx tags cb h)
@@ -1159,7 +1208,7 @@ private theorem frameOutside_freshErrno_noGlobal' {m : Mem} {view : Contract.Api
   · rename_i hnot
     exact absurd (Or.inr rfl) hnot
 
-private theorem castVal_ctxPtr_self (m : Mem) (v : Val)
+theorem castVal_ctxPtr_self (m : Mem) (v : Val)
     (hv : v = .null ∨ ∃ b, v = .ptr b 0) :
     castVal m (.ptr (.typedef "psl_ctx_t" (.structTy "psl_ctx_st"))) v = some v := by
   rcases hv with rfl | ⟨b, rfl⟩ <;> simp [castVal, CTy.isVoid, CTy.unqual, CTy.intKind?]

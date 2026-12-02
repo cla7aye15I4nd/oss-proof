@@ -933,7 +933,7 @@ private theorem lsLinked_allFiles {gb sb lb : Nat → UInt64} {eb : UInt64}
         exact gEnv_lookup_none_of_not_global init (by decide) (by decide)
   }
 
-private theorem pslLinked_allFiles {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem pslLinked_allFiles {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0)) :
     Libpsl.PslSafety.Linked prog := by
@@ -1275,23 +1275,24 @@ private theorem arrBlk_of_tableReady {tags : TypeEnv} {m : Mem} {bt : BlockId} {
 private def queryGlobalsPMem (m0 : Mem) (blks : List BlockId) : PMem :=
   fun b => if b ∈ blks then m0.blocks b else none
 
-/-- Extract the persistent global heaplet `G` satisfying all 3 `Globals` records
-(`LookupSafety.Globals`, `PslSafety.LSGlobals`, and `PslSafety.Globals`) and preserved
-by `ApiGlobalsKept prog m0 m` with every block distinct from `view.errnoBlock`. -/
-private theorem init_all_query_globals {gb sb lb : Nat → UInt64} {eb : UInt64}
+/-- Generalized global heaplet extraction for any `view` whose `errnoBlock` is disjoint from
+all read-only globals and private static scalars (used both sequentially and per-thread in
+concurrent pool simulation). -/
+theorem init_all_query_globals_of_disj {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
-    {isOpen : Libpsl.External.Stdio.OpenStream} {view : Libpsl.Contract.ApiView}
+    {view : Libpsl.Contract.ApiView} {bBuilt : BlockId} {tyBuilt : CTy}
     (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
-    (hview : ApiViewBound prog m0 os0 isOpen view)
-    (hkept : ApiGlobalsKept prog m0 m) :
+    (hlkBuilt : (prog.fnStatics "psl_builtin" ++ prog.globalEnv).lookup "builtin_psl" = some (bBuilt, tyBuilt))
+    (hviewBuilt : ∀ x, view.builtin x ↔ x = bBuilt)
+    (hkept : ApiGlobalsKept prog m0 m)
+    (hroNe : ∀ {b blk}, m0.blocks b = some blk → blk.kind = .global → blk.perm = .ro → b ≠ view.errnoBlock)
+    (hprivNe : ∀ {b}, PrivateStaticScalarBlock prog b → b ≠ view.errnoBlock) :
     ∃ (bBuiltin : BlockId) (G : PMem),
       (∀ x, view.builtin x ↔ x = bBuiltin) ∧
       (∀ b blk, G b = some blk → m.blocks b = some blk ∧ b ≠ view.errnoBlock) ∧
       Libpsl.LookupSafety.Globals prog G ∧
       Libpsl.PslSafety.LSGlobals prog G bBuiltin ∧
       Libpsl.PslSafety.Globals prog G (Libpsl.PslSafety.queryCtxInv prog.tags bBuiltin) := by
-  obtain ⟨bBuilt, _, blkBuilt, hlkBuilt, _, _, _, ⟨eblk0, heblk0, _, heperm0⟩,
-    hviewBuilt, _, herrnoEq⟩ := hview
   have hst : ∀ f, prog.fnStatics f = [] := fun f => Libpsl.Proof.initialized_static_env_empty init
   obtain ⟨bBuilt', hlkBuiltTy⟩ := init_psl_builtin_ty init
   have hbBuiltEq : bBuilt' = bBuilt := by
@@ -1305,17 +1306,14 @@ private theorem init_all_query_globals {gb sb lb : Nat → UInt64} {eb : UInt64}
     Libpsl.Proof.linked_init_table_env init
   obtain ⟨bk, kblk, hlkK, hbk0, hkk, hkp, hkArr⟩ := init_psl_kDafsa init
   obtain ⟨bm, mblk, hlkM, hbm0, hmk, hmp, hmRd⟩ := init_psl_maxint init
-  obtain ⟨bNs, blkNs, hlkNs, hprivNs, hneNs, hbNs0, _, _, hrdNs⟩ := init_psl_nsuffixes init
-  obtain ⟨bNe, blkNe, hlkNe, hprivNe, hneNe, hbNe0, _, _, hrdNe⟩ := init_psl_nexceptions init
-  obtain ⟨bNw, blkNw, hlkNw, hprivNw, hneNw, hbNw0, _, _, hrdNw⟩ := init_psl_nwildcards init
-  obtain ⟨bFt, blkFt, hlkFt, hprivFt, hneFt, hbFt0, _, _, hrdFt⟩ := init_psl_file_time init
+  obtain ⟨bNs, blkNs, hlkNs, hprivNs, _, hbNs0, _, _, hrdNs⟩ := init_psl_nsuffixes init
+  obtain ⟨bNe, blkNe, hlkNe, hprivNe', _, hbNe0, _, _, hrdNe⟩ := init_psl_nexceptions init
+  obtain ⟨bNw, blkNw, hlkNw, hprivNw, _, hbNw0, _, _, hrdNw⟩ := init_psl_nwildcards init
+  obtain ⟨bFt, blkFt, hlkFt, hprivFt, _, hbFt0, _, _, hrdFt⟩ := init_psl_file_time init
   obtain ⟨bSha, tySha, hlkSha, htySha, _, _, _, _, _⟩ := Libpsl.Proof.init_sha1_cstring init
   obtain ⟨bFn, tyFn, hlkFn, htyFn, _, _, _, _, _⟩ := Libpsl.Proof.init_filename_cstring init
   obtain ⟨bDf, tyDf, hlkDf, htyDf, _, _, _, _, _⟩ := Libpsl.Proof.dist_init_cstring init
   have hpt := VCGen.Call.initProg_progOfTUs init
-  have hroNe : ∀ {b blk}, m0.blocks b = some blk → blk.perm = .ro → b ≠ view.errnoBlock := by
-    intro b blk hb hp heq
-    subst heq; rw [heblk0] at hb; cases hb; rw [heperm0] at hp; cases hp
   let gBlks : List BlockId := [bt, bk, bm, bNs, bNe, bNw, bFt]
   let G : PMem := queryGlobalsPMem m0 gBlks
   have hGin : ∀ b, b ∈ gBlks → G b = m0.blocks b := fun b hb => by simp [G, queryGlobalsPMem, hb]
@@ -1326,13 +1324,13 @@ private theorem init_all_query_globals {gb sb lb : Nat → UInt64} {eb : UInt64}
     · rename_i hmem
       simp only [gBlks, List.mem_cons, List.not_mem_nil, or_false] at hmem
       rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-      · rw [hbt0] at hGb; cases hGb; exact ⟨hkept.1 b tblk hbt0 htk htp, hroNe hbt0 htp⟩
-      · rw [hbk0] at hGb; cases hGb; exact ⟨hkept.1 b kblk hbk0 hkk hkp, hroNe hbk0 hkp⟩
-      · rw [hbm0] at hGb; cases hGb; exact ⟨hkept.1 b mblk hbm0 hmk hmp, hroNe hbm0 hmp⟩
-      · rw [hbNs0] at hGb; cases hGb; exact ⟨hkept.2 b blkNs hprivNs hbNs0, herrnoEq ▸ hneNs⟩
-      · rw [hbNe0] at hGb; cases hGb; exact ⟨hkept.2 b blkNe hprivNe hbNe0, herrnoEq ▸ hneNe⟩
-      · rw [hbNw0] at hGb; cases hGb; exact ⟨hkept.2 b blkNw hprivNw hbNw0, herrnoEq ▸ hneNw⟩
-      · rw [hbFt0] at hGb; cases hGb; exact ⟨hkept.2 b blkFt hprivFt hbFt0, herrnoEq ▸ hneFt⟩
+      · rw [hbt0] at hGb; cases hGb; exact ⟨hkept.1 b tblk hbt0 htk htp, hroNe hbt0 htk htp⟩
+      · rw [hbk0] at hGb; cases hGb; exact ⟨hkept.1 b kblk hbk0 hkk hkp, hroNe hbk0 hkk hkp⟩
+      · rw [hbm0] at hGb; cases hGb; exact ⟨hkept.1 b mblk hbm0 hmk hmp, hroNe hbm0 hmk hmp⟩
+      · rw [hbNs0] at hGb; cases hGb; exact ⟨hkept.2 b blkNs hprivNs hbNs0, hprivNe hprivNs⟩
+      · rw [hbNe0] at hGb; cases hGb; exact ⟨hkept.2 b blkNe hprivNe' hbNe0, hprivNe hprivNe'⟩
+      · rw [hbNw0] at hGb; cases hGb; exact ⟨hkept.2 b blkNw hprivNw hbNw0, hprivNe hprivNw⟩
+      · rw [hbFt0] at hGb; cases hGb; exact ⟨hkept.2 b blkFt hprivFt hbFt0, hprivNe hprivFt⟩
     · cases hGb
   · refine ⟨bt, tblk, by rw [hst, List.nil_append]; exact hlkT,
       by rw [hGin bt (by simp [gBlks])]; exact hbt0, arrBlk_of_tableReady hbt0 htReady⟩
@@ -1363,11 +1361,56 @@ private theorem init_all_query_globals {gb sb lb : Nat → UInt64} {eb : UInt64}
         simpa [htyDf] using hlkDf⟩
     }
 
+/-- Extract the persistent global heaplet `G` satisfying all 3 `Globals` records
+(`LookupSafety.Globals`, `PslSafety.LSGlobals`, and `PslSafety.Globals`) and preserved
+by `ApiGlobalsKept prog m0 m` with every block distinct from `view.errnoBlock`. -/
+theorem init_all_query_globals {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
+    {isOpen : Libpsl.External.Stdio.OpenStream} {view : Libpsl.Contract.ApiView}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
+    (hview : ApiViewBound prog m0 os0 isOpen view)
+    (hkept : ApiGlobalsKept prog m0 m) :
+    ∃ (bBuiltin : BlockId) (G : PMem),
+      (∀ x, view.builtin x ↔ x = bBuiltin) ∧
+      (∀ b blk, G b = some blk → m.blocks b = some blk ∧ b ≠ view.errnoBlock) ∧
+      Libpsl.LookupSafety.Globals prog G ∧
+      Libpsl.PslSafety.LSGlobals prog G bBuiltin ∧
+      Libpsl.PslSafety.Globals prog G (Libpsl.PslSafety.queryCtxInv prog.tags bBuiltin) := by
+  obtain ⟨bBuilt, _, _, hlkBuilt, _, _, _, ⟨eblk0, heblk0, _, heperm0⟩,
+    hviewBuilt, _, herrnoEq⟩ := hview
+  refine init_all_query_globals_of_disj init hlkBuilt hviewBuilt hkept
+    (fun {b blk} hb _ hp heq => by subst heq; rw [heblk0] at hb; cases hb; rw [heperm0] at hp; cases hp)
+    (fun {b} hpriv heq => ?_)
+  subst heq
+  obtain ⟨bNs, _, hlkNs, _, hneNs, _⟩ := init_psl_nsuffixes init
+  obtain ⟨bNe, _, hlkNe, _, hneNe, _⟩ := init_psl_nexceptions init
+  obtain ⟨bNw, _, hlkNw, _, hneNw, _⟩ := init_psl_nwildcards init
+  obtain ⟨bFt, _, hlkFt, _, hneFt, _⟩ := init_psl_file_time init
+  obtain ⟨d, ty, hd, hint, hro, hlk⟩ := hpriv
+  have hpt := VCGen.Call.initProg_progOfTUs init
+  have hd' : (.static_, d) ∈ (progOfTUs Libpsl.allFiles).globals := by
+    have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hg⟩ := Libpsl.Proof.initProg_stages init
+    rwa [← hg]
+  rw [Libpsl.Proof.linked_globalEntries, Libpsl.Proof.psl_globalEntries] at hd'
+  simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hd'
+  rcases hd' with h | h | h | h | h | h | h | h | h | h | h
+  · cases h; simp [Libpsl.Lookup.lookupTU_global_multibyte_length_table, CTy.isIntLike, CTy.unqual] at hint
+  · cases h; simp [pslTU_global_kDafsa, CTy.isIntLike, CTy.unqual] at hint
+  · cases h; simp [pslTU_global__psl_file_time] at hlk; rw [hlkFt] at hlk; cases hlk; exact hneFt herrnoEq
+  · cases h; simp [pslTU_global__psl_nsuffixes] at hlk; rw [hlkNs] at hlk; cases hlk; exact hneNs herrnoEq
+  · cases h; simp [pslTU_global__psl_nexceptions] at hlk; rw [hlkNe] at hlk; cases hlk; exact hneNe herrnoEq
+  · cases h; simp [pslTU_global__psl_nwildcards] at hlk; rw [hlkNw] at hlk; cases hlk; exact hneNw herrnoEq
+  · cases h; simp [pslTU_global__psl_sha1_checksum, CTy.isIntLike, CTy.unqual] at hint
+  · cases h; simp [pslTU_global__psl_filename, CTy.isIntLike, CTy.unqual] at hint
+  · cases h; simp [pslTU_global_builtin_psl, CTy.isIntLike, CTy.unqual] at hint
+  · cases h; simp [pslTU_global__psl_dist_filename, CTy.isIntLike, CTy.unqual] at hint
+  · cases h; simp [pslTU_global_maxint, CTy.isReadOnly] at hro
+
 /-- The 9 external libc functions invoked along the entire query/IDNA/suffix subsystem. -/
 def queryExtSyms : List String :=
   ["strlen", "strchr", "memcpy", "memchr", "free", "malloc", "strcpy", "strcmp", "strncmp"]
 
-private theorem queryExt_fn_none {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem queryExt_fn_none {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 : Mem} {os0 : OSState}
     (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
     {f : String} (hf : f ∈ queryExtSyms) : prog.fns f = none := by
@@ -2022,7 +2065,7 @@ theorem queryCtxOk_of_contextValid {gb sb lb : Nat → UInt64} {eb : UInt64}
         ⟨xnw, by simp [vals]⟩, .inl ⟨db, dszV, by simp [vals], by simp [vals], hdFarr⟩⟩⟩
 
 /-- Convert any `C99.Spec.CString` on a non-null pointer (at any offset `off`) into `PslCStr` in `F`. -/
-private theorem pslCStr_of_cString {tags : TypeEnv} {m : Mem} {F : PMem} {b : BlockId} {off : Int64}
+theorem pslCStr_of_cString {tags : TypeEnv} {m : Mem} {F : PMem} {b : BlockId} {off : Int64}
     (hF : ∀ blk, m.blocks b = some blk → F b = some blk)
     (hcs : C99.Spec.CString m (.ptr b off)) :
     ∃ n, Libpsl.PslSafety.PslCStr tags F b (.int .i8) off.toInt n := by
@@ -2086,7 +2129,7 @@ private theorem stringStep_os_globalAt {eBlk : BlockId} {fn : String} {args : Li
     exact ⟨rfl, fun hg => by unfold Libc.writeErrno at herr; exact writeBytes_preserves_globalAt hg herr⟩
   | _ => exact ⟨rfl, id⟩
 
-private theorem runtime_queryExt_inv {prog : Prog} {ext : ExtHandler}
+theorem runtime_queryExt_inv {prog : Prog} {ext : ExtHandler}
     {isOpen : Libpsl.External.Stdio.OpenStream} {eBlk : BlockId}
     (hRT : RuntimeContracts prog strictPointerConfig ext isOpen) :
     ∀ sym ∈ queryExtSyms, ∀ args m1 o1 rv m2 o2,
@@ -2146,7 +2189,7 @@ private theorem pure_queryExt_os_eq {ext : ExtHandler} (hP : PureQueryExt ext) :
       simpa [Strings.StringOutcome] using (hP.strings.strncmp args m1 o1 (.ok rv m2 o2)).mp hok)).1
 
 /-- Generic adequacy wrapper for a read-only query API under `RuntimeContracts`. -/
-private theorem query_runtime_adequacy {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem query_runtime_adequacy {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     {ext : ExtHandler} {isOpen : Libpsl.External.Stdio.OpenStream}
     {view : Libpsl.Contract.ApiView} {fnName : String} {S : FnSpec}
@@ -2332,24 +2375,24 @@ private theorem frameOutside_freshErrno_heap {m : Mem} {view : Libpsl.Contract.A
     rw [hb] at he; cases he; rw [hk] at hek; cases hek
   rw [frameOutside_of_not_allowed (by simp [Contract.freshErrno, hb, hne]), hb]
 
-private theorem frameOutside_freshErrno_noGlobal {m : Mem} {view : Libpsl.Contract.ApiView} :
+theorem frameOutside_freshErrno_noGlobal {m : Mem} {view : Libpsl.Contract.ApiView} :
     Libpsl.PslSafety.NoGlobalAt (some view.errnoBlock) (frameOutside m (Contract.freshErrno view m)) := by
   intro blk hF
   rw [frameOutside_of_allowed (by simp [Contract.freshErrno])] at hF
   cases hF
 
-private theorem valHasCTy_ptr_cases {ty : CTy} {v : Val} (h : ValHasCTy (.ptr ty) v) :
+theorem valHasCTy_ptr_cases {ty : CTy} {v : Val} (h : ValHasCTy (.ptr ty) v) :
     v = .null ∨ ∃ b o, v = .ptr b o := by
   cases v <;> simp [ValHasCTy, CTy.unqual] at h
   · exact .inr ⟨_, _, rfl⟩
   · exact .inl rfl
 
-private theorem valHasCTy_i32_cases {v : Val} (h : ValHasCTy (.int .i32) v) :
+theorem valHasCTy_i32_cases {v : Val} (h : ValHasCTy (.int .i32) v) :
     ∃ x : BitVec 32, v = .int .i32 x := by
   cases v <;> simp [ValHasCTy, CTy.unqual] at h
   rcases h with ⟨rfl, _⟩; exact ⟨_, rfl⟩
 
-private theorem castVal_ptr_self {m : Mem} {ty : CTy} {v : Val}
+theorem castVal_ptr_self {m : Mem} {ty : CTy} {v : Val}
     (hv : v = .null ∨ ∃ b o, v = .ptr b o) : castVal m (.ptr ty) v = some v := by
   rcases hv with rfl | ⟨b, o, rfl⟩ <;> simp [castVal, CTy.unqual, CTy.isVoid, CTy.intKind?]
 
@@ -2665,7 +2708,7 @@ theorem psl_is_public_suffix2_pure_safe {gb sb lb : Nat → UInt64} {eb : UInt64
 
 /-! ### 5.3 `psl_unregistrable_domain` & 5.4 `psl_registrable_domain` -/
 
-private theorem domain_null_adequacy {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem domain_null_adequacy {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 os : OSState}
     {ext : ExtHandler} {pv : Val} {s0 : RunState} {fnName : String}
     (hfn : fnName = "psl_unregistrable_domain" ∨ fnName = "psl_registrable_domain")

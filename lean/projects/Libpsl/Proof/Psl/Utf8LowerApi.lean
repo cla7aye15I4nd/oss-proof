@@ -1534,7 +1534,7 @@ private theorem utf8Lower_tableValid {gb sb lb : Nat → UInt64} {eb : UInt64}
 `psl_str_to_utf8lower_contract`. Unconditional across all caller inputs (including
 `str = NULL`, `lower = NULL`, non-ASCII `str`, nonzero `lower` offset, and arbitrary aliasing
 among `str`, `lower`, and `view.errnoBlock`). -/
-theorem psl_str_to_utf8lower_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
+theorem psl_str_to_utf8lower_safe_with_restrict {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
     {ext : ExtHandler} {isOpen : Libpsl.External.Stdio.OpenStream}
     {view : Libpsl.Contract.ApiView}
@@ -1542,7 +1542,12 @@ theorem psl_str_to_utf8lower_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     (runtime : Libpsl.External.RuntimeContracts prog strictPointerConfig ext isOpen)
     (viewBound : ApiViewBound prog m0 os0 isOpen view)
     (hkeep : ApiGlobalsKept prog m0 m) :
-    ApiCallSafeAt prog gEnv ext view m psl_str_to_utf8lower_contract := by
+    ApiCallSafeAt prog gEnv ext view m psl_str_to_utf8lower_contract ∧
+    (∀ os args s0, os.errnoBlk = view.errnoBlock →
+      psl_str_to_utf8lower_contract.pre prog.tags (fun _ => False) view m args →
+      ArgsWellTyped psl_str_to_utf8lower_contract.paramTys args →
+      callState prog gEnv m os "psl_str_to_utf8lower" args = some s0 →
+      Safe prog strictPointerConfig (restrictExtErrno ext ["strlen", "malloc", "strcpy"] view.errnoBlock) s0) := by
   have hp := VCGen.Call.initProg_progOfTUs init
   obtain ⟨bG, blkG, hm0G, hkindG, hpermG, hltG⟩ := init_ro_block_gt_errno init
   have hmG : m.blocks bG = some blkG := hkeep.1 bG blkG hm0G hkindG hpermG
@@ -1553,41 +1558,85 @@ theorem psl_str_to_utf8lower_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
         (utf8LowerSpec view.errnoBlock prog.tags).paramTys,
         (utf8LowerSpec view.errnoBlock prog.tags).variadic) := by
     rw [hp.2.2.1]; rfl
-  refine apiCallSafe_of_restrict_errno_fresh_table init ["strlen", "malloc", "strcpy"]
-    (Γ := utf8LowerTable view.errnoBlock prog.tags (utf8LowerSpec view.errnoBlock prog.tags))
-    (S := utf8LowerSpec view.errnoBlock prog.tags)
-    (G := PMem.single bG blkG)
-    (fun obs Q hobs hobsDef => utf8Lower_tableValid init runtime hGt obs Q hobs hobsDef)
-    rfl hproto rfl rfl
-    (by
-      intro ty hty
-      simp only [utf8LowerSpec, pslTU_fn_psl_str_to_utf8lower, List.map, List.mem_cons,
-        List.not_mem_nil, or_false] at hty
-      rcases hty with rfl | rfl | rfl | rfl <;> trivial)
-    (by
-      intro sym hsym args' m1 o1 rv m2 o2 hext
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hsym
-      rcases hsym with rfl | rfl | rfl
-      · have h : Libc.ExtOk "strlen" args' m1 o1 rv m2 o2 :=
-          (runtime.coreLibc.strlen args' m1 o1 (.ok rv m2 o2)).mp hext
-        generalize hfn : "strlen" = fn at h
-        cases h
-        case strlen_ok => rfl
-        case lseek_ok =>
-          subst hfn; exact absurd (by assumption : "strlen" = "lseek" ∨ "strlen" = "lseek64") (by decide)
-        case printf_zero =>
-          subst hfn; exact absurd (by assumption : "strlen" = "snprintf" ∨ "strlen" = "vsnprintf") (by decide)
-        case printf_ok =>
-          subst hfn; exact absurd (by assumption : "strlen" = "snprintf" ∨ "strlen" = "vsnprintf") (by decide)
-        all_goals exact absurd hfn (by decide)
-      · have h : External.MallocOk args' m1 o1 rv m2 o2 :=
-          (runtime.coreLibc.malloc args' m1 o1 (.ok rv m2 o2)).mp hext
-        rw [h.1]
-      · have h : External.Strings.StrcpyStep args' m1 o1 rv m2 o2 := by
-          simpa [External.Strings.StringOutcome] using
-            (runtime.strings.strcpy args' m1 o1 (.ok rv m2 o2)).mp hext
-        cases h; rfl)
-    ?_
+  have hpk : ∀ ty ∈ (utf8LowerSpec view.errnoBlock prog.tags).paramTys, match ty.unqual with
+      | .int _ | .enumTy _ _ | .ptr _ | .fnPtr _ _ _ | .vaList | .void => True
+      | _ => False := by
+    intro ty hty
+    simp only [utf8LowerSpec, pslTU_fn_psl_str_to_utf8lower, List.map, List.mem_cons,
+      List.not_mem_nil, or_false] at hty
+    rcases hty with rfl | rfl | rfl | rfl <;> trivial
+  have hOS_ext : ∀ sym ∈ ["strlen", "malloc", "strcpy"], ∀ args' m1 o1 rv m2 o2,
+      ext sym args' m1 o1 (.ok rv m2 o2) → o2.errnoBlk = o1.errnoBlk := by
+    intro sym hsym args' m1 o1 rv m2 o2 hext
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hsym
+    rcases hsym with rfl | rfl | rfl
+    · have h : Libc.ExtOk "strlen" args' m1 o1 rv m2 o2 :=
+        (runtime.coreLibc.strlen args' m1 o1 (.ok rv m2 o2)).mp hext
+      generalize hfn : "strlen" = fn at h
+      cases h
+      case strlen_ok => rfl
+      case lseek_ok =>
+        subst hfn; exact absurd (by assumption : "strlen" = "lseek" ∨ "strlen" = "lseek64") (by decide)
+      case printf_zero =>
+        subst hfn; exact absurd (by assumption : "strlen" = "snprintf" ∨ "strlen" = "vsnprintf") (by decide)
+      case printf_ok =>
+        subst hfn; exact absurd (by assumption : "strlen" = "snprintf" ∨ "strlen" = "vsnprintf") (by decide)
+      all_goals exact absurd hfn (by decide)
+    · have h : External.MallocOk args' m1 o1 rv m2 o2 :=
+        (runtime.coreLibc.malloc args' m1 o1 (.ok rv m2 o2)).mp hext
+      rw [h.1]
+    · have h : External.Strings.StrcpyStep args' m1 o1 rv m2 o2 := by
+        simpa [External.Strings.StringOutcome] using
+          (runtime.strings.strcpy args' m1 o1 (.ok rv m2 o2)).mp hext
+      cases h; rfl
+  suffices hprep : ∀ (os : OSState) (args : List Val), os.errnoBlk = view.errnoBlock →
+      psl_str_to_utf8lower_contract.pre prog.tags (fun _ => False) view m args →
+      ArgsWellTyped psl_str_to_utf8lower_contract.paramTys args →
+      (∀ b, m.blocks b = none → psl_str_to_utf8lower_contract.modSet prog.tags (fun _ => False) view m args b) ∧
+      ∃ (g : (utf8LowerSpec view.errnoBlock prog.tags).ghost) (h : PMem),
+        (utf8LowerSpec view.errnoBlock prog.tags).pre g args h ∧
+        (∀ b blk, h b = some blk → m.blocks b = some blk ∧
+          psl_str_to_utf8lower_contract.modSet prog.tags (fun _ => False) view m args b) ∧
+        (utf8LowerSpec view.errnoBlock prog.tags).ro g args
+          (frameOutside m (psl_str_to_utf8lower_contract.modSet prog.tags (fun _ => False) view m args)) ∧
+        (∀ b blk, (PMem.single bG blkG) b = some blk → m.blocks b = some blk ∧
+          ¬ psl_str_to_utf8lower_contract.modSet prog.tags (fun _ => False) view m args b) ∧
+        (∀ rv h' m', (utf8LowerSpec view.errnoBlock prog.tags).post g args rv h' →
+          (utf8LowerSpec view.errnoBlock prog.tags).retTy.isVoid = true ∨
+            ∃ cv, castVal m' (utf8LowerSpec view.errnoBlock prog.tags).retTy rv = some cv) ∧
+        (∀ ret m', RetPost (utf8LowerSpec view.errnoBlock prog.tags) g args
+            (frameOutside m (psl_str_to_utf8lower_contract.modSet prog.tags (fun _ => False) view m args)) ret m' →
+          psl_str_to_utf8lower_contract.post prog.tags (fun _ => False) view m args ret m' view) by
+    refine ⟨apiCallSafe_of_restrict_errno_fresh_table init ["strlen", "malloc", "strcpy"]
+        (Γ := utf8LowerTable view.errnoBlock prog.tags (utf8LowerSpec view.errnoBlock prog.tags))
+        (S := utf8LowerSpec view.errnoBlock prog.tags)
+        (G := PMem.single bG blkG)
+        (fun obs Q hobs hobsDef => utf8Lower_tableValid init runtime hGt obs Q hobs hobsDef)
+        rfl hproto rfl rfl hpk hOS_ext hprep, ?_⟩
+    intro os args s0 herrno hpre htyped hcs
+    obtain ⟨defs, hundef⟩ := initProg_fin_fns init
+    let reserved := defs ++ ["strlen", "malloc", "strcpy"]
+    have hundefR : ∀ obs, obs ∉ reserved → prog.fns obs = none :=
+      fun obs hnr => hundef obs (fun hm => hnr (List.mem_append_left _ hm))
+    have hΓR : ∀ obs Q, obs ∉ reserved → ∀ n,
+        TableValid prog strictPointerConfig
+          (withObserver (restrictExtErrno ext ["strlen", "malloc", "strcpy"] view.errnoBlock) obs Q)
+          (PMem.single bG blkG)
+          (utf8LowerTable view.errnoBlock prog.tags (utf8LowerSpec view.errnoBlock prog.tags)) n :=
+      fun obs Q hnr => utf8Lower_tableValid init runtime hGt obs Q
+        (fun hm => hnr (List.mem_append_right _ hm)) (hundefR obs hnr)
+    have hco : coerceCallArgs m (utf8LowerSpec view.errnoBlock prog.tags).paramTys
+        (utf8LowerSpec view.errnoBlock prog.tags).variadic (args.map (·, .void)) = some args :=
+      coerceCallArgs_of_valHasCTy m htyped.1 hpk htyped.2
+    obtain ⟨_, g, h, hSpre, hdom, hro, hG, hret, _⟩ := hprep os args herrno hpre htyped
+    have hd := stepDet_of_callState (cfg := strictPointerConfig) hproto hcs
+    exact (tableValid_adequacy (cfg := strictPointerConfig)
+      (ext := restrictExtErrno ext ["strlen", "malloc", "strcpy"] view.errnoBlock)
+      (G := PMem.single bG blkG)
+      (Γ := utf8LowerTable view.errnoBlock prog.tags (utf8LowerSpec view.errnoBlock prog.tags))
+      (f := "psl_str_to_utf8lower") (S := utf8LowerSpec view.errnoBlock prog.tags)
+      reserved hundefR hΓR rfl hd rfl hco hSpre hro
+      (holds_frameOutside hdom) (sub_frameOutside hG) hret).1
   intro os args _ hpre htyped
   simp only [psl_str_to_utf8lower_contract] at hpre htyped ⊢
   obtain ⟨hlen, _⟩ := htyped
@@ -1809,5 +1858,16 @@ theorem psl_str_to_utf8lower_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
           exact arr_isStr_to_ownedCString hArrOk hstrL (fun b blk hb' => hH'.2 b blk (.inl (hArrSub b blk hb')))
   | [] | [_] | [_, _] | [_, _, _] | _ :: _ :: _ :: _ :: _ :: _ =>
     simp [pslTU_fn_psl_str_to_utf8lower] at hlen
+
+theorem psl_str_to_utf8lower_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
+    {ext : ExtHandler} {isOpen : Libpsl.External.Stdio.OpenStream}
+    {view : Libpsl.Contract.ApiView}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
+    (runtime : Libpsl.External.RuntimeContracts prog strictPointerConfig ext isOpen)
+    (viewBound : ApiViewBound prog m0 os0 isOpen view)
+    (hkeep : ApiGlobalsKept prog m0 m) :
+    ApiCallSafeAt prog gEnv ext view m psl_str_to_utf8lower_contract :=
+  (psl_str_to_utf8lower_safe_with_restrict init runtime viewBound hkeep).1
 
 end Libpsl.Proof.Psl

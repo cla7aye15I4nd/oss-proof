@@ -1287,18 +1287,28 @@ private theorem psl_free_loaded_vcFn {prog : Prog} {ext : ExtHandler}
         exact hnot ⟨.inr (.inr (.inr (.inr ⟨.ptr db 0, dafSz, hdafFld, hdsz, rfl⟩))), dblk, hdbBlk, hdbHeap⟩
       exact (hm3Other b hneCb).trans ((hm2Other b hneDb).trans (hm1All b))
 
-/-- Complete public API safety for `psl_free` under `RuntimeContracts`, `ApiViewBound`, and
-`ApiGlobalsKept`. Covers `psl = NULL`, `psl = &builtin_psl`, and every `loadedContextValid`
-handle (empty, DAFSA-backed, or vector-backed with arbitrary `0 ≤ cur ≤ max`). -/
-theorem psl_free_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
+/-- Complete terminating safety for `psl_free` under `RuntimeContracts`, `ApiViewBound` (modulo
+per-thread `view.builtin = baseView.builtin`), and `RoGlobalsKept`. Covers `psl = NULL`,
+`psl = &builtin_psl`, and every `loadedContextValid` handle. -/
+theorem psl_free_terminates_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
     {ext : ExtHandler} {isOpen : Libpsl.External.Stdio.OpenStream}
-    {view : Libpsl.Contract.ApiView}
+    {baseView view : Libpsl.Contract.ApiView}
     (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
     (runtime : Libpsl.External.RuntimeContracts prog strictPointerConfig ext isOpen)
-    (viewBound : ApiViewBound prog m0 os0 isOpen view)
-    (hkeep : ApiGlobalsKept prog m0 m) :
-    ApiCallSafeAt prog gEnv ext view m psl_free_contract := by
+    (viewBound : ApiViewBound prog m0 os0 isOpen baseView)
+    (hbuiltEq : view.builtin = baseView.builtin)
+    (hkeep : RoGlobalsKept m0 m)
+    {os : OSState} {args : List Val} {s0 : RunState}
+    (herr : os.errnoBlk = view.errnoBlock)
+    (hpre : psl_free_contract.pre prog.tags (fun _ => False) view m args)
+    (htyped : ArgsWellTyped psl_free_contract.paramTys args)
+    (henter : callState prog gEnv m os "psl_free" args = some s0) :
+    TerminatesSafely prog strictPointerConfig ext s0 ∧
+    ∀ rv m' os', Star (Step prog strictPointerConfig ext) s0 (.returned rv m' os') →
+      os'.errnoBlk = view.errnoBlock ∧
+      psl_free_contract.post prog.tags (fun _ => False) view m args rv m' view ∧
+      FramePreserved m m' (psl_free_contract.modSet prog.tags (fun _ => False) view m args) := by
   have hp := VCGen.Call.initProg_progOfTUs init
   obtain ⟨hfree, hvfFn, hpfFn, hprotoFree, hprotoVF, hprotoPF, henumFree, henumVF,
     hlookVF_free, hlookPF_free, hlookPF_vf⟩ := psl_free_linkage init
@@ -1312,8 +1322,7 @@ theorem psl_free_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
   obtain ⟨bBiBlk', hBiMem0', hBiKind', hBiRo', hBiZero⟩ :=
     init_builtin_psl_zeroBytes init bBi tyBi hBiLookPF
   rw [hBiMem0] at hBiMem0'; cases hBiMem0'
-  have hBiMemM : m.blocks bBi = some bBiBlk := hkeep.1 bBi bBiBlk hBiMem0 hBiKind hBiRo
-  intro os args s0 herr hpre htyped henter
+  have hBiMemM : m.blocks bBi = some bBiBlk := hkeep bBi bBiBlk hBiMem0 hBiKind hBiRo
   cases args with
   | nil =>
       have hlen := htyped.1
@@ -1329,17 +1338,17 @@ theorem psl_free_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
           · -- Case 1: `psl = NULL`
             have hwp := Libpsl.Proof.free_static_call (cfg := strictPointerConfig) (ext := ext)
               hpfFn hprotoPF hBiLookPF (.inl rfl) henter
-            refine ⟨hwp.safe, fun rv m' os' hrun => ?_⟩
+            refine ⟨hwp.terminatesSafely, fun rv m' os' hrun => ?_⟩
             obtain ⟨rfl, hblks, rfl⟩ := hwp.post hrun
             refine ⟨herr, ⟨?_, rfl⟩, FramePreserved.of_unchanged (fun x _ => hblks x)⟩
             intro x hx
             exact False.elim (contextBlockSet_null_empty prog.tags m x hx)
           · -- Case 2: `psl = &builtin_psl`
-            have hbEq : b = bBi := (hBiView b).mp hviewB
+            have hbEq : b = bBi := (hBiView b).mp (hbuiltEq ▸ hviewB)
             subst hbEq
             have hwp := Libpsl.Proof.free_static_call (cfg := strictPointerConfig) (ext := ext)
               hpfFn hprotoPF hBiLookPF (.inr rfl) henter
-            refine ⟨hwp.safe, fun rv m' os' hrun => ?_⟩
+            refine ⟨hwp.terminatesSafely, fun rv m' os' hrun => ?_⟩
             obtain ⟨rfl, hblks, rfl⟩ := hwp.post hrun
             refine ⟨herr, ⟨?_, rfl⟩, FramePreserved.of_unchanged (fun x _ => hblks x)⟩
             intro x hx
@@ -1370,10 +1379,26 @@ theorem psl_free_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
                 obtain ⟨hcf, hfp⟩ := hfn cb' harg
                 exact ⟨fun x hx => (hblks x).trans (hcf x hx),
                   FramePreserved.of_blocks_eq hblks hfp⟩
-            refine ⟨hwp.safe, fun rv m' os' hrun => ?_⟩
+            refine ⟨hwp.terminatesSafely, fun rv m' os' hrun => ?_⟩
             obtain ⟨rfl, rfl, hfn⟩ := hwp.post hrun
             obtain ⟨hcf, hfp⟩ := hfn cb rfl
             exact ⟨herr, ⟨hcf, rfl⟩, hfp⟩
+
+/-- Complete public API safety for `psl_free` under `RuntimeContracts`, `ApiViewBound`, and
+`ApiGlobalsKept`. Covers `psl = NULL`, `psl = &builtin_psl`, and every `loadedContextValid`
+handle (empty, DAFSA-backed, or vector-backed with arbitrary `0 ≤ cur ≤ max`). -/
+theorem psl_free_api_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
+    {prog : Prog} {gEnv : Env} {m0 m : Mem} {os0 : OSState}
+    {ext : ExtHandler} {isOpen : Libpsl.External.Stdio.OpenStream}
+    {view : Libpsl.Contract.ApiView}
+    (init : initProg Libpsl.allFiles gb sb lb eb = some (prog, gEnv, m0, os0))
+    (runtime : Libpsl.External.RuntimeContracts prog strictPointerConfig ext isOpen)
+    (viewBound : ApiViewBound prog m0 os0 isOpen view)
+    (hkeep : ApiGlobalsKept prog m0 m) :
+    ApiCallSafeAt prog gEnv ext view m psl_free_contract := by
+  intro os args s0 herr hpre htyped henter
+  have h := psl_free_terminates_safe init runtime viewBound rfl hkeep.1 herr hpre htyped henter
+  exact ⟨h.1.1, h.2⟩
 
 end Libpsl.Proof.Handles
 

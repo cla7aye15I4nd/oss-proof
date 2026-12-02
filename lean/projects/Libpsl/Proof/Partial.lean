@@ -58,5 +58,12 @@ import Libpsl.Proof.Psl.Sep.LoaderSort
 import Libpsl.Proof.Psl.Sep.LoaderFp
 import Libpsl.Proof.Psl.Sep.LatestApi
 import Libpsl.Proof.Psl.Sep.LoaderAdequacy
+import Libpsl.Proof.Psl.Sep.ErrnoSlot
+import Libpsl.Proof.Psl.Sep.QueryErrno
+import Libpsl.Proof.Psl.Sep.BlockSim
+import Libpsl.Proof.Psl.Sep.BlockSimStep
+import Libpsl.Proof.Psl.Sep.CallFrameLift
+import Libpsl.Proof.Psl.Sep.LoaderErrno
+import Libpsl.Proof.SequentialSafety
 
 /-! Kernel replay root for the checked parts of the configured libpsl archive. -/
