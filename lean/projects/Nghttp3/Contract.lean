@@ -17,35 +17,21 @@ def VersionResult (tags : TypeEnv) (m : Mem) (least : Int32) (ret : Val) : Prop 
 /-- Text and QUIC application error codes for the pinned library errors. -/
 def errorResult : Int → String × UInt64
   | 0 => ("(unknown)", 256)
-  | -101 => ("ERR_INVALID_ARGUMENT", 257)
-  | -102 => ("ERR_INVALID_STATE", 257)
-  | -103 => ("ERR_WOULDBLOCK", 257)
-  | -104 => ("ERR_STREAM_IN_USE", 257)
-  | -105 => ("ERR_MALFORMED_HTTP_HEADER", 270)
-  | -106 => ("ERR_REMOVE_HTTP_HEADER", 257)
-  | -107 => ("ERR_MALFORMED_HTTP_MESSAGING", 270)
-  | -108 => ("ERR_QPACK_FATAL", 258)
-  | -109 => ("ERR_QPACK_HEADER_TOO_LARGE", 258)
-  | -110 => ("ERR_STREAM_NOT_FOUND", 257)
-  | -111 => ("ERR_CONN_CLOSING", 257)
-  | -112 => ("ERR_STREAM_DATA_OVERFLOW", 258)
+  | -101 => ("ERR_INVALID_ARGUMENT", 257) | -102 => ("ERR_INVALID_STATE", 257)
+  | -103 => ("ERR_WOULDBLOCK", 257) | -104 => ("ERR_STREAM_IN_USE", 257)
+  | -105 => ("ERR_MALFORMED_HTTP_HEADER", 270) | -106 => ("ERR_REMOVE_HTTP_HEADER", 257)
+  | -107 => ("ERR_MALFORMED_HTTP_MESSAGING", 270) | -108 => ("ERR_QPACK_FATAL", 258)
+  | -109 => ("ERR_QPACK_HEADER_TOO_LARGE", 258) | -110 => ("ERR_STREAM_NOT_FOUND", 257)
+  | -111 => ("ERR_CONN_CLOSING", 257) | -112 => ("ERR_STREAM_DATA_OVERFLOW", 258)
   | -113 => ("ERR_MAX_FIELD_SECTION_SIZE_EXCEEDED", 257)
-  | -401 => ("ERR_QPACK_DECOMPRESSION_FAILED", 512)
-  | -402 => ("ERR_QPACK_ENCODER_STREAM_ERROR", 513)
-  | -403 => ("ERR_QPACK_DECODER_STREAM_ERROR", 514)
-  | -601 => ("ERR_H3_FRAME_UNEXPECTED", 261)
-  | -602 => ("ERR_H3_FRAME_ERROR", 262)
-  | -603 => ("ERR_H3_MISSING_SETTINGS", 266)
-  | -604 => ("ERR_H3_INTERNAL_ERROR", 258)
-  | -605 => ("ERR_CLOSED_CRITICAL_STREAM", 260)
-  | -606 => ("ERR_H3_GENERAL_PROTOCOL_ERROR", 257)
-  | -607 => ("ERR_H3_ID_ERROR", 264)
-  | -608 => ("ERR_H3_SETTINGS_ERROR", 265)
-  | -609 => ("ERR_H3_STREAM_CREATION_ERROR", 259)
-  | -610 => ("ERR_H3_EXCESSIVE_LOAD", 263)
-  | -901 => ("ERR_NOMEM", 258)
-  | -902 => ("ERR_CALLBACK_FAILURE", 258)
-  | _ => ("(unknown)", 257)
+  | -401 => ("ERR_QPACK_DECOMPRESSION_FAILED", 512) | -402 => ("ERR_QPACK_ENCODER_STREAM_ERROR", 513)
+  | -403 => ("ERR_QPACK_DECODER_STREAM_ERROR", 514) | -601 => ("ERR_H3_FRAME_UNEXPECTED", 261)
+  | -602 => ("ERR_H3_FRAME_ERROR", 262) | -603 => ("ERR_H3_MISSING_SETTINGS", 266)
+  | -604 => ("ERR_H3_INTERNAL_ERROR", 258) | -605 => ("ERR_CLOSED_CRITICAL_STREAM", 260)
+  | -606 => ("ERR_H3_GENERAL_PROTOCOL_ERROR", 257) | -607 => ("ERR_H3_ID_ERROR", 264)
+  | -608 => ("ERR_H3_SETTINGS_ERROR", 265) | -609 => ("ERR_H3_STREAM_CREATION_ERROR", 259)
+  | -610 => ("ERR_H3_EXCESSIVE_LOAD", 263) | -901 => ("ERR_NOMEM", 258)
+  | -902 => ("ERR_CALLBACK_FAILURE", 258) | _ => ("(unknown)", 257)
 
 /-- The returned read-only global contains every byte of the message and its terminating zero. -/
 def ErrorMessage (m : Mem) (msg : String) (p : Val) : Prop :=
@@ -53,11 +39,8 @@ def ErrorMessage (m : Mem) (msg : String) (p : Val) : Prop :=
     blk.size = msg.utf8ByteSize + 1 ∧
     ∀ i ≤ msg.utf8ByteSize, blk.bytes i = .byte ((msg.toUTF8[i]?).getD 0)
 
-def ErrorText (m : Mem) (code : Int32) (p : Val) : Prop :=
-  ErrorMessage m (errorResult code.toInt).1 p
-
+def ErrorText (m : Mem) (code : Int32) (p : Val) : Prop := ErrorMessage m (errorResult code.toInt).1 p
 def QuicError (code : Int32) (ret : UInt64) : Prop := ret = (errorResult code.toInt).2
-
 def FatalError (code ret : Int32) : Prop := ret = if code.toInt < -900 then 1 else 0
 
 /-- The length field at byte eight in a 16-byte LP64 iovec. -/
@@ -94,20 +77,15 @@ def BufCell (tags : TypeEnv) (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
 def BufSentinel (owned : BlockSet) (m : Mem) (p : Val) : Prop :=
   ∃ b blk, p = .ptr b 0 ∧ owned b ∧ m.blocks b = some blk ∧ blk.perm = .ro ∧ blk.size = 1
 
-/-- Postcondition of `nghttp3_buf_init`: all four pointers refer to `inibuf`. -/
 def BufInitPost (tags : TypeEnv) (owned : BlockSet) (m : Mem) (buf : Val) : Prop :=
   ∃ p, BufSentinel owned m p ∧
-    readField? tags m buf "nghttp3_buf" "begin" = some p ∧
-    readField? tags m buf "nghttp3_buf" "end" = some p ∧
-    readField? tags m buf "nghttp3_buf" "pos" = some p ∧
-    readField? tags m buf "nghttp3_buf" "last" = some p
+    readField? tags m buf "nghttp3_buf" "begin" = some p ∧ readField? tags m buf "nghttp3_buf" "end" = some p ∧
+    readField? tags m buf "nghttp3_buf" "pos" = some p ∧ readField? tags m buf "nghttp3_buf" "last" = some p
 
-/-- Precondition of `nghttp3_buf_free`: either sentinel `inibuf`, or default allocator + NULL/heap `begin`. -/
 def BufFreePre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (buf mem : Val) : Prop :=
   ∃ p, readField? tags m buf "nghttp3_buf" "begin" = some p ∧
-    (BufSentinel owned m p ∨
-      (DefaultMemInfo tags m mem ∧
-        (p = .null ∨ ∃ b blk, p = .ptr b 0 ∧ ¬ owned b ∧ m.blocks b = some blk ∧ blk.kind = .heap)))
+    (BufSentinel owned m p ∨ (DefaultMemInfo tags m mem ∧
+      (p = .null ∨ ∃ b blk, p = .ptr b 0 ∧ ¬ owned b ∧ m.blocks b = some blk ∧ blk.kind = .heap)))
 
 def bufFreeWrites (tags : TypeEnv) (m : Mem) (buf : Val) : BlockSet :=
   fun b => readField? tags m buf "nghttp3_buf" "begin" = some (.ptr b 0)
@@ -117,17 +95,13 @@ def BufFreePost (tags : TypeEnv) (owned : BlockSet) (m m' : Mem) (buf : Val) : P
     ((BufSentinel owned m p ∨ p = .null) → ∀ b, m'.blocks b = m.blocks b) ∧
     (∀ b, p = .ptr b 0 → ¬ BufSentinel owned m p → m'.blocks b = none)
 
-/-- Two readable `nghttp3_buf` pointer fields pointing within the same live allocation. -/
 def BufSpan (tags : TypeEnv) (m : Mem) (buf : Val) (hiFld loFld : String) : Prop :=
-  ∃ b blk o1 o2,
-    readField? tags m buf "nghttp3_buf" hiFld = some (.ptr b o1) ∧
-    readField? tags m buf "nghttp3_buf" loFld = some (.ptr b o2) ∧
-    m.blocks b = some blk ∧
+  ∃ b blk o1 o2, readField? tags m buf "nghttp3_buf" hiFld = some (.ptr b o1) ∧
+    readField? tags m buf "nghttp3_buf" loFld = some (.ptr b o2) ∧ m.blocks b = some blk ∧
     0 ≤ o1.toInt ∧ o1.toInt ≤ blk.size ∧ 0 ≤ o2.toInt ∧ o2.toInt ≤ blk.size
 
 def BufSpanVal (tags : TypeEnv) (m : Mem) (buf : Val) (hiFld loFld : String) (ret : UInt64) : Prop :=
-  ∃ b o1 o2,
-    readField? tags m buf "nghttp3_buf" hiFld = some (.ptr b o1) ∧
+  ∃ b o1 o2, readField? tags m buf "nghttp3_buf" hiFld = some (.ptr b o1) ∧
     readField? tags m buf "nghttp3_buf" loFld = some (.ptr b o2) ∧
     ret.toBitVec = BitVec.ofInt 64 (o1.toInt - o2.toInt)
 
@@ -135,15 +109,44 @@ def BufLeftPre (tags : TypeEnv) (m : Mem) (buf : Val) : Prop := BufSpan tags m b
 def BufLeftPost (tags : TypeEnv) (m : Mem) (buf : Val) (ret : UInt64) : Prop := BufSpanVal tags m buf "end" "last" ret
 def BufLenPre (tags : TypeEnv) (m : Mem) (buf : Val) : Prop := BufSpan tags m buf "last" "pos"
 def BufLenPost (tags : TypeEnv) (m : Mem) (buf : Val) (ret : UInt64) : Prop := BufSpanVal tags m buf "last" "pos" ret
-
 def BufResetPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (buf : Val) : Prop :=
   BufCell tags owned m buf ∧ (readField? tags m buf "nghttp3_buf" "begin").isSome
-
 def BufResetPost (tags : TypeEnv) (m m' : Mem) (buf : Val) : Prop :=
-  ∃ p, readField? tags m buf "nghttp3_buf" "begin" = some p ∧
-    readField? tags m' buf "nghttp3_buf" "begin" = some p ∧
+  ∃ p, readField? tags m buf "nghttp3_buf" "begin" = some p ∧ readField? tags m' buf "nghttp3_buf" "begin" = some p ∧
     readField? tags m' buf "nghttp3_buf" "end" = readField? tags m buf "nghttp3_buf" "end" ∧
-    readField? tags m' buf "nghttp3_buf" "pos" = some p ∧
-    readField? tags m' buf "nghttp3_buf" "last" = some p
+    readField? tags m' buf "nghttp3_buf" "pos" = some p ∧ readField? tags m' buf "nghttp3_buf" "last" = some p
+
+/-- RFC 9000 variable-length integer widths, big-endian decoding, and arbitrary-offset byte predicates. -/
+def uvarintLen (b0 : UInt8) : Nat := 1 <<< (b0.toNat >>> 6)
+def putUvarintLen (n : UInt64) : Nat :=
+  if n.toNat < 64 then 1 else if n.toNat < 16384 then 2 else if n.toNat < 1073741824 then 4 else 8
+def uvarintVal : List UInt8 → UInt64
+  | [] => 0
+  | b0 :: rest => rest.foldl (fun acc b => acc * 256 + UInt64.ofNat b.toNat) (UInt64.ofNat (b0.toNat &&& 0x3f))
+def VarintAt (m : Mem) (p : Val) (bs : List UInt8) : Prop :=
+  ∃ b off b0, p = .ptr b off ∧ bs.head? = some b0 ∧ bs.length = uvarintLen b0 ∧
+    m.readBytes b off bs.length = some (bs.map MemByte.byte)
+def PtrAddVal (p : Val) (n : Nat) (ret : Val) : Prop :=
+  ∃ b off, p = .ptr b off ∧ ret = .ptr b (Int64.ofInt (off.toInt + n))
+def GetUvarintLenPre (m : Mem) (p : Val) : Prop :=
+  ∃ b off b0, p = .ptr b off ∧ m.readBytes b off 1 = some [.byte b0]
+def GetUvarintLenPost (m : Mem) (p : Val) (ret : UInt64) : Prop :=
+  ∀ b off b0, p = .ptr b off → m.readBytes b off 1 = some [.byte b0] → ret.toNat = uvarintLen b0
+def GetUvarintPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (dest p : Val) : Prop :=
+  TypedCell tags m dest (.int .u64) ∧ DisjointFrom dest owned ∧ ∃ bs, VarintAt m p bs
+def GetUvarintPost (m m' : Mem) (dest p ret : Val) : Prop :=
+  ∀ bs, VarintAt m p bs → PtrAddVal p bs.length ret ∧ readU64? m' dest = some (uvarintVal bs).toNat
+def GetVarintPre (tags : TypeEnv) (owned : BlockSet) (m : Mem) (dest p : Val) : Prop :=
+  TypedCell tags m dest (.int .i64) ∧ DisjointFrom dest owned ∧ ∃ bs, VarintAt m p bs
+def GetVarintPost (m m' : Mem) (dest p ret : Val) : Prop :=
+  ∀ bs, VarintAt m p bs → PtrAddVal p bs.length ret ∧
+    ∃ b off, dest = .ptr b off ∧ Sem.readVal [] m' b off (.int .i64) = some (.int .i64 (uvarintVal bs).toBitVec)
+/-- `nghttp3.h` requires `n <= (1 << 62) - 1` for `nghttp3_put_uvarint` / `nghttp3_put_uvarintlen`. -/
+def PutUvarintLenPre (n : UInt64) : Prop := n.toNat < 2 ^ 62
+def PutUvarintLenPost (n ret : UInt64) : Prop := ret.toNat = putUvarintLen n
+def PutUvarintPre (owned : BlockSet) (m : Mem) (p : Val) (n : UInt64) : Prop :=
+  n.toNat < 2 ^ 62 ∧ Writable m p (putUvarintLen n) ∧ DisjointFrom p owned
+def PutUvarintPost (m' : Mem) (p : Val) (n : UInt64) (ret : Val) : Prop :=
+  PtrAddVal p (putUvarintLen n) ret ∧ ∃ bs, VarintAt m' p bs ∧ bs.length = putUvarintLen n ∧ uvarintVal bs = n
 
 end Nghttp3.Spec

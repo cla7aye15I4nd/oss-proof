@@ -72,6 +72,10 @@
       "nghttp3_opl_init": "Internal cross-TU pool-list helper in lib/nghttp3_opl.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Opl (init_body).",
       "nghttp3_opl_pop": "Internal cross-TU pool-list helper in lib/nghttp3_opl.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Opl (pop_body).",
       "nghttp3_opl_push": "Internal cross-TU pool-list helper in lib/nghttp3_opl.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Opl (push_body).",
+      "nghttp3_ord_stream_id": "Internal cross-TU varint/stream-id helper in lib/nghttp3_conv.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Conv (ord_stream_id_body).",
+      "nghttp3_put_uint16be": "Internal cross-TU big-endian helper in lib/nghttp3_conv.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Conv (put_uint16be_body).",
+      "nghttp3_put_uint32be": "Internal cross-TU big-endian helper in lib/nghttp3_conv.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Conv (put_uint32be_body).",
+      "nghttp3_put_uint64be": "Internal cross-TU big-endian helper in lib/nghttp3_conv.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Conv (put_uint64be_body).",
       "nghttp3_range_cut": "Internal cross-TU range helper in lib/nghttp3_range.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Range (cut_body).",
       "nghttp3_range_eq": "Internal cross-TU range helper in lib/nghttp3_range.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Range (eq_body).",
       "nghttp3_range_init": "Internal cross-TU range helper in lib/nghttp3_range.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Range (init_body).",
@@ -83,7 +87,9 @@
       "nghttp3_vec_len_uvarint": "Internal cross-TU vector helper in lib/nghttp3_vec.c (not declared NGHTTP3_EXTERN in nghttp3.h); translated byte-identical and proved in Nghttp3.Proof.Vector (uvarint_body)."
     },
     "deferred_imports": {
-      "realloc": "Only called by default_realloc / nghttp3_mem_realloc / nghttp3_buf_reserve; not invoked by any of the 12 proved public APIs; libc realloc modeling is queued in Phase 3 Layer 1."
+      "__assert_fail": "Unreachable assertion-failure abort handler in lib/nghttp3_conv.c; proved unreachable under all public contracts (n < 2^62) in Nghttp3.Proof.Conv.",
+      "nghttp3_unreachable_fail": "Unreachable default-branch abort handler in lib/nghttp3_conv.c; proved unreachable under all inputs (*p >> 6 ∈ {0,1,2,3}) in Nghttp3.Proof.Conv.",
+      "realloc": "Only called by default_realloc / nghttp3_mem_realloc / nghttp3_buf_reserve; not invoked by any of the proved public APIs; libc realloc modeling is queued in Phase 3 Layer 1."
     },
     "runtime_imports": []
   },
