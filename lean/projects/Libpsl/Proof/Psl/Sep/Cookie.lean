@@ -76,8 +76,8 @@ theorem psl_is_cookie_domain_acceptable_body (hL : Linked prog) (n : Nat)
   · cookie_null
   · cookie_null
   · cookie_null
-  obtain ⟨hctx, hsh, hsc, hNG⟩ : I.ok pb po F ∧ CStr prog.tags F bh (.int .i8) oh nh ∧
-      CStr prog.tags F bc (.int .i8) oc nc ∧ NoGlobalAt eBlk? F := hro (by simp) (by simp) (by simp)
+  obtain ⟨hctx, hsh, hsc, hNG⟩ : I.ok pb po F ∧ PslCStr prog.tags F bh (.int .i8) oh nh ∧
+      PslCStr prog.tags F bc (.int .i8) oc nc ∧ NoGlobalAt eBlk? F := hro (by simp) (by simp) (by simp)
   have hoh := hsh.nonneg
   have hoc := hsc.nonneg
   have hbh := hsh.fstr.bound
@@ -97,7 +97,7 @@ theorem psl_is_cookie_domain_acceptable_body (hL : Linked prog) (n : Nat)
     have hne : q ≠ oc + nc := fun h => ck_char_ne_zero hc (by decide) (hx0.mpr h)
     c_continue ⟨q + 1, by omega, by omega⟩
   · -- the cookie domain without its leading dots
-    have htc : CStr prog.tags F bc (.int .i8) q (oc + nc - q).toNat :=
+    have htc : PslCStr prog.tags F bc (.int .i8) q (oc + nc - q).toNat :=
       hsc.tail (by omega) (by omega)
     c_steps
     c_fn_name []

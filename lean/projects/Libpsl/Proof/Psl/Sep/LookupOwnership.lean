@@ -1,5 +1,6 @@
 import Libpsl.Code.src.«lookup_string_in_fixed_set.c»
 import Libpsl.Safety
+import Libpsl.Proof.Psl.Sep.Slice
 import SepLogic.Tactic
 import SepLogic.Unit
 import SepLogic.IntOps
@@ -23,7 +24,7 @@ functions of `lookup_string_in_fixed_set.c` under arbitrary `ext : ExtHandler`.
 
 namespace Libpsl.LookupSafety
 
-open Machine C99 C99.Sem C99.Logic C99.Proof Libpsl.Lookup
+open Machine C99 C99.Sem C99.Logic C99.Proof Libpsl.Lookup Libpsl.PslSafety
 open scoped SepLogic.Stepper
 
 abbrev strictC17 : PointerConfig := Libpsl.Spec.strictPointerConfig
@@ -35,9 +36,9 @@ abbrev u8p : CTy := .ptr (.const_ (.int .u8))
 abbrev i8p : CTy := .ptr (.const_ (.int .i8))
 abbrev sizeT : CTy := .typedef "size_t" (.int .u64)
 
-/-- A pointer `multibyte_start`: null, or into the key buffer at an offset of at most `hi`. -/
-def Mbs (bk : BlockId) (hi : Int) (v : Val) : Prop :=
-  v = .null ∨ ∃ om : Int, v = .ptr bk (Int64.ofInt om) ∧ 0 ≤ om ∧ om ≤ hi
+/-- A pointer `multibyte_start`: null, or into the key buffer at an offset in `[lo, hi]`. -/
+def Mbs (bk : BlockId) (lo hi : Int) (v : Val) : Prop :=
+  v = .null ∨ ∃ om : Int, v = .ptr bk (Int64.ofInt om) ∧ lo ≤ om ∧ om ≤ hi
 
 /-! ## Specs -/
 
@@ -69,18 +70,19 @@ def isEOLSpec (tags : TypeEnv) : FnSpec where
 value of `multibyte_start`. -/
 structure KeyG where
   bk : BlockId
+  lo : Int
   klen : Nat
   ok : Int
   vm : Val
 
 /-- `IsMatchUnchecked(matcher, key, multibyte_start)`: `key` points to a readable byte. -/
-def isMatchUncheckedSpec (tags : TypeEnv) : FnSpec where
+def isMatchUncheckedSpec (_tags : TypeEnv) : FnSpec where
   paramTys := [.const_ (.int .u8), i8p, i8p]
   retTy := .int .i32
   ghost := KeyG
   pre := fun g args h => (∃ mt : BitVec 8, args = [.int .u8 mt, .ptr g.bk (Int64.ofInt g.ok), g.vm]) ∧
-    0 ≤ g.ok ∧ g.ok < g.klen ∧ Mbs g.bk g.klen g.vm ∧ sepList [] h
-  ro := fun g _ F => FArr tags F g.bk (.int .i8) g.klen
+    g.lo ≤ g.ok ∧ g.ok < g.klen ∧ Mbs g.bk g.lo g.klen g.vm ∧ sepList [] h
+  ro := fun g _ F => FSlice F g.bk g.lo g.klen
   post := fun _ _ rv h => (∃ r : BitVec 32, rv = .int .i32 r) ∧ sepList [] h
 
 /-- Logical variables of `IsMatch` / `IsEndCharMatch`. -/
@@ -88,6 +90,7 @@ structure MatchG where
   bg : BlockId
   glen : Nat
   bk : BlockId
+  lo : Int
   klen : Nat
   oo : Int
   oe : Int
@@ -104,8 +107,8 @@ def isMatchSpec (tags : TypeEnv) : FnSpec where
     args = [.ptr g.bg (Int64.ofInt g.oo), .ptr g.bg (Int64.ofInt g.oe),
       .ptr g.bk (Int64.ofInt g.ok), g.vm] ∧
     0 ≤ g.oo ∧ g.oo ≤ g.glen ∧ 0 ≤ g.oe ∧ g.oe ≤ g.glen ∧
-    0 ≤ g.ok ∧ g.ok < g.klen ∧ Mbs g.bk g.klen g.vm ∧ sepList [] h
-  ro := fun g _ F => FArr tags F g.bg (.int .u8) g.glen ∧ FArr tags F g.bk (.int .i8) g.klen
+    g.lo ≤ g.ok ∧ g.ok < g.klen ∧ Mbs g.bk g.lo g.klen g.vm ∧ sepList [] h
+  ro := fun g _ F => FArr tags F g.bg (.int .u8) g.glen ∧ FSlice F g.bk g.lo g.klen
   post := fun g _ rv h => (∃ r : BitVec 32, rv = .int .i32 r ∧ (r.toNat = 0 ∨ g.oo < g.oe)) ∧
     sepList [] h
 
@@ -141,6 +144,7 @@ structure NextG where
   bg : BlockId
   glen : Nat
   bk : BlockId
+  lo : Int
   klen : Nat
   bp : BlockId
   kp : AllocKind
@@ -159,13 +163,13 @@ def nextPosSpec (tags : TypeEnv) : FnSpec where
   retTy := .void
   ghost := NextG
   pre := fun g args h => args = [.ptr g.bp 0, .ptr g.bkk 0, .ptr g.bm 0] ∧
-    0 ≤ g.op ∧ g.op < g.glen ∧ 0 ≤ g.ok ∧ g.ok < g.klen ∧ Mbs g.bk g.ok g.vm ∧
+    0 ≤ g.op ∧ g.op < g.glen ∧ g.lo ≤ g.ok ∧ g.ok < g.klen ∧ Mbs g.bk g.lo g.ok g.vm ∧
     sepList [slot tags g.kp g.bp u8p (some (.ptr g.bg (Int64.ofInt g.op))),
       slot tags g.kk g.bkk i8p (some (.ptr g.bk (Int64.ofInt g.ok))),
       slot tags g.km g.bm i8p (some g.vm)] h
-  ro := fun g _ F => FArr tags F g.bg (.int .u8) g.glen ∧ FArr tags F g.bk (.int .i8) g.klen
+  ro := fun g _ F => FArr tags F g.bg (.int .u8) g.glen ∧ FSlice F g.bk g.lo g.klen
   post := fun g _ _ h => ∃ (ok' : Int) (vm' : Val), g.ok ≤ ok' ∧ ok' ≤ g.ok + 1 ∧
-    Mbs g.bk g.ok vm' ∧
+    Mbs g.bk g.lo g.ok vm' ∧
     sepList [slot tags g.kp g.bp u8p (some (.ptr g.bg (Int64.ofInt (g.op + 1)))),
       slot tags g.kk g.bkk i8p (some (.ptr g.bk (Int64.ofInt ok'))),
       slot tags g.km g.bm i8p (some vm')] h
@@ -219,7 +223,7 @@ def lookupSpec (tags : TypeEnv) : FnSpec where
       (kv = .null ∨ kv = .ptr g.bk (Int64.ofInt g.ok) ∧ 0 ≤ g.ok ∧ g.ok + KL.toNat ≤ g.klen)) ∧
     sepList [] h
   ro := fun g args F => args.head? ≠ some .null → args[2]? ≠ some .null →
-    FArr tags F g.bg (.int .u8) g.glen ∧ FArr tags F g.bk (.int .i8) g.klen
+    FArr tags F g.bg (.int .u8) g.glen ∧ FSlice F g.bk g.ok g.klen
   post := fun _ _ rv h => (∃ r : BitVec 32, rv = .int .i32 r) ∧ sepList [] h
 
 /-- `GetUtfMode(graph, length)`: `graph` points to a readable buffer of `length` bytes. -/
@@ -343,9 +347,10 @@ theorem IsMatchUnchecked_body (hL : Linked prog) (n : Nat)
   have henum := hL.no_enum "GetMultibyteLength" (by simp)
   have hunbound := hL.unbound "IsMatchUnchecked" "GetMultibyteLength" (by simp) (by simp)
   c_intro
-  obtain ⟨bk, klen, ok, vm⟩ := g
+  obtain ⟨bk, lo, klen, ok, vm⟩ := g
   obtain ⟨⟨mt, rfl⟩, h0, h1, hm, hl⟩ := hpre
-  have harr : FArr prog.tags F bk (.int .i8) klen := hro
+  have harr : FSlice F bk lo klen := hro
+  have hlo := harr.nonneg
   dsimp only at h0 h1 hm
   rcases hm with rfl | ⟨om, rfl, hm0, hm1⟩
   · refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
@@ -376,9 +381,9 @@ theorem IsMatch_body (hL : Linked prog) (n : Nat)
   have henum := hL.no_enum "IsMatchUnchecked" (by simp)
   have hunbound := hL.unbound "IsMatch" "IsMatchUnchecked" (by simp) (by simp)
   c_intro
-  obtain ⟨bg, glen, bk, klen, oo, oe, ok, vm⟩ := g
+  obtain ⟨bg, glen, bk, lo, klen, oo, oe, ok, vm⟩ := g
   obtain ⟨rfl, h0, h1, h2, h3, h4, h5, hm, hl⟩ := hpre
-  obtain ⟨harr, hkarr⟩ : FArr prog.tags F bg (.int .u8) glen ∧ FArr prog.tags F bk (.int .i8) klen := hro
+  obtain ⟨harr, hkarr⟩ : FArr prog.tags F bg (.int .u8) glen ∧ FSlice F bk lo klen := hro
   dsimp only at h0 h1 h2 h3 h4 h5 hm
   have hvm : Canon .ptr vm := by rcases hm with rfl | ⟨om, rfl, _, _⟩ <;> trivial
   refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
@@ -388,7 +393,7 @@ theorem IsMatch_body (hL : Linked prog) (n : Nat)
   · c_steps
     c_fn_name []
     c_steps
-    c_call [] (⟨bk, klen, ok, vm⟩ : KeyG) (fun _ hl => ⟨⟨_, rfl⟩, h4, h5, hm, hl⟩) (fun _ hs => hkarr.mono hs)
+    c_call [] (⟨bk, lo, klen, ok, vm⟩ : KeyG) (fun _ hl => ⟨⟨_, rfl⟩, h4, h5, hm, hl⟩) (fun _ hs => hkarr.mono hs)
     c_open ⟨⟨r, rfl⟩, hl⟩
     c_steps
     c_exit (fun _ hl => ⟨⟨_, rfl, .inr hc⟩, hl⟩)
@@ -401,9 +406,9 @@ theorem IsEndCharMatch_body (hL : Linked prog) (n : Nat)
   have henum := hL.no_enum "IsMatchUnchecked" (by simp)
   have hunbound := hL.unbound "IsEndCharMatch" "IsMatchUnchecked" (by simp) (by simp)
   c_intro
-  obtain ⟨bg, glen, bk, klen, oo, oe, ok, vm⟩ := g
+  obtain ⟨bg, glen, bk, lo, klen, oo, oe, ok, vm⟩ := g
   obtain ⟨rfl, h0, h1, h2, h3, h4, h5, hm, hl⟩ := hpre
-  obtain ⟨harr, hkarr⟩ : FArr prog.tags F bg (.int .u8) glen ∧ FArr prog.tags F bk (.int .i8) klen := hro
+  obtain ⟨harr, hkarr⟩ : FArr prog.tags F bg (.int .u8) glen ∧ FSlice F bk lo klen := hro
   dsimp only at h0 h1 h2 h3 h4 h5 hm
   have hvm : Canon .ptr vm := by rcases hm with rfl | ⟨om, rfl, _, _⟩ <;> trivial
   refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
@@ -413,7 +418,7 @@ theorem IsEndCharMatch_body (hL : Linked prog) (n : Nat)
   · c_steps
     c_fn_name []
     c_steps
-    c_call [] (⟨bk, klen, ok, vm⟩ : KeyG) (fun _ hl => ⟨⟨_, rfl⟩, h4, h5, hm, hl⟩) (fun _ hs => hkarr.mono hs)
+    c_call [] (⟨bk, lo, klen, ok, vm⟩ : KeyG) (fun _ hl => ⟨⟨_, rfl⟩, h4, h5, hm, hl⟩) (fun _ hs => hkarr.mono hs)
     c_open ⟨⟨r, rfl⟩, hl⟩
     c_steps
     c_exit (fun _ hl => ⟨⟨_, rfl, .inr hc⟩, hl⟩)
@@ -453,10 +458,11 @@ theorem NextPos_body (hL : Linked prog) (n : Nat)
   have henum := hL.no_enum "GetMultibyteLength" (by simp)
   have hunbound := hL.unbound "NextPos" "GetMultibyteLength" (by simp) (by simp)
   c_intro
-  obtain ⟨bg, glen, bk, klen, bp, kp, bkk, kk, bm, km, op, ok, vm⟩ := g
+  obtain ⟨bg, glen, bk, lo, klen, bp, kp, bkk, kk, bm, km, op, ok, vm⟩ := g
   obtain ⟨rfl, h0, h1, h2, h3, hm, hl⟩ := hpre
   obtain ⟨harr, hkarr⟩ :
-    FArr prog.tags F bg (.int .u8) glen ∧ FArr prog.tags F bk (.int .i8) klen := hro
+    FArr prog.tags F bg (.int .u8) glen ∧ FSlice F bk lo klen := hro
+  have hlo := hkarr.nonneg
   dsimp only at h0 h1 h2 h3 hm hl
   rcases hm with rfl | ⟨om, rfl, hm0, hm1⟩
   · refine body_enter rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
@@ -541,13 +547,13 @@ theorem GetUtfMode_body (n : Nat) :
   · c_steps
     c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
 
-theorem Mbs.mono {bk : BlockId} {a b : Int} {v : Val} (h : Mbs bk a v) (hab : a ≤ b) :
-    Mbs bk b v := by
+theorem Mbs.mono {bk : BlockId} {lo a b : Int} {v : Val} (h : Mbs bk lo a v) (hab : a ≤ b) :
+    Mbs bk lo b v := by
   rcases h with rfl | ⟨om, rfl, h0, h1⟩
   · exact .inl rfl
   · exact .inr ⟨om, rfl, h0, Int.le_trans h1 hab⟩
 
-theorem Mbs.canon {bk : BlockId} {a : Int} {v : Val} (h : Mbs bk a v) : Canon .ptr v := by
+theorem Mbs.canon {bk : BlockId} {lo a : Int} {v : Val} (h : Mbs bk lo a v) : Canon .ptr v := by
   rcases h with rfl | ⟨om, rfl, _, _⟩ <;> trivial
 
 /-- What changes from one iteration of the lookup loops to the next: where `pos`,
@@ -561,7 +567,7 @@ structure LoopV (bk : BlockId) (og oe ok ke : Int) where
   hop : og ≤ op ∧ op ≤ oe
   hoo : og ≤ oo ∧ oo ≤ oe
   hok : ok ≤ okk ∧ okk ≤ ke
-  hvm : Mbs bk okk vm
+  hvm : Mbs bk ok okk vm
 
 /-- The state after the first `if` of the outer loop's body, where its paths meet:
 `did_consume`, and where `offset` and `key` point. -/
@@ -572,7 +578,7 @@ structure JoinV (bk : BlockId) (og oe ok ke : Int) where
   vm : Val
   hoo : og ≤ oo ∧ oo ≤ oe
   hok : ok ≤ okk ∧ okk ≤ ke
-  hvm : Mbs bk okk vm
+  hvm : Mbs bk ok okk vm
 
 set_option maxHeartbeats 4000000 in
 theorem Lookup_body (hL : Linked prog) (n : Nat)
@@ -664,7 +670,7 @@ theorem Lookup_body (hL : Linked prog) (n : Nat)
             c_steps
             c_fn_name []
             c_steps
-            c_call [] (⟨bg, glen, bk, klen, oo2, og + L.toNat, okk2, vm2⟩ : MatchG)
+            c_call [] (⟨bg, glen, bk, ok, klen, oo2, og + L.toNat, okk2, vm2⟩ : MatchG)
               (fun _ hl => ⟨rfl, by c_arith, by c_arith, by c_arith, by c_arith, by c_arith,
                 by c_arith, hvm2.mono (by c_arith), hl⟩)
               (fun _ hs => ⟨harr.mono hs, hkarr.mono hs⟩)
@@ -676,7 +682,7 @@ theorem Lookup_body (hL : Linked prog) (n : Nat)
             · c_steps
               c_fn_name []
               c_steps
-              c_call [2, 7, 3] (⟨bg, glen, bk, klen, _, _, _, _, _, _, oo2, okk2, vm2⟩ : NextG)
+              c_call [2, 7, 3] (⟨bg, glen, bk, ok, klen, _, _, _, _, _, _, oo2, okk2, vm2⟩ : NextG)
                 (fun _ hl => ⟨rfl, by c_arith, by c_arith, by c_arith, by c_arith, hvm2, hl⟩)
                 (fun _ hs => ⟨harr.mono hs, hkarr.mono hs⟩)
               c_open ⟨okk7, vm7, hk7, hk8, hvm7, hl⟩
@@ -693,7 +699,7 @@ theorem Lookup_body (hL : Linked prog) (n : Nat)
             c_steps
             · c_fn_name []
               c_steps
-              c_call [] (⟨bg, glen, bk, klen, oo', og + L.toNat, okk, vm⟩ : MatchG)
+              c_call [] (⟨bg, glen, bk, ok, klen, oo', og + L.toNat, okk, vm⟩ : MatchG)
                 (fun _ hl => ⟨rfl, by c_arith, by c_arith, by c_arith, by c_arith, by c_arith, by c_arith,
                   hvm.mono (by c_arith), hl⟩)
                 (fun _ hs => ⟨harr.mono hs, hkarr.mono hs⟩)
@@ -703,7 +709,7 @@ theorem Lookup_body (hL : Linked prog) (n : Nat)
               · c_steps
                 c_fn_name []
                 c_steps
-                c_call [2, 7, 3] (⟨bg, glen, bk, klen, _, _, _, _, _, _, oo', okk, vm⟩ : NextG)
+                c_call [2, 7, 3] (⟨bg, glen, bk, ok, klen, _, _, _, _, _, _, oo', okk, vm⟩ : NextG)
                   (fun _ hl => ⟨rfl, by c_arith, by c_arith, by c_arith, by c_arith, hvm, hl⟩)
                   (fun _ hs => ⟨harr.mono hs, hkarr.mono hs⟩)
                 c_open ⟨okk1, vm1, hk1', hk2', hvm1, hl⟩
@@ -728,7 +734,7 @@ theorem Lookup_body (hL : Linked prog) (n : Nat)
                 c_steps
                 · c_fn_name []
                   c_steps
-                  c_call [] (⟨bg, glen, bk, klen, oo2, og + L.toNat, okk2, vm2⟩ : MatchG)
+                  c_call [] (⟨bg, glen, bk, ok, klen, oo2, og + L.toNat, okk2, vm2⟩ : MatchG)
                     (fun _ hl => ⟨rfl, by c_arith, by c_arith, by c_arith, by c_arith, by c_arith,
                       by c_arith, hvm2.mono (by c_arith), hl⟩)
                     (fun _ hs => ⟨harr.mono hs, hkarr.mono hs⟩)
@@ -738,7 +744,7 @@ theorem Lookup_body (hL : Linked prog) (n : Nat)
                   · c_steps
                     c_fn_name []
                     c_steps
-                    c_call [0, 1, 2] (⟨bg, glen, bk, klen, _, _, _, _, _, _, oo2, okk2, vm2⟩ : NextG)
+                    c_call [0, 1, 2] (⟨bg, glen, bk, ok, klen, _, _, _, _, _, _, oo2, okk2, vm2⟩ : NextG)
                       (fun _ hl => ⟨rfl, by c_arith, by c_arith, by c_arith, by c_arith, hvm2, hl⟩)
                       (fun _ hs => ⟨harr.mono hs, hkarr.mono hs⟩)
                     c_open ⟨okk3, vm3, hk3, hk4, hvm3, hl⟩

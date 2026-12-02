@@ -1619,17 +1619,7 @@ theorem psl_all47_pure_tableValid {gb sb lb : Nat → UInt64} {eb : UInt64}
           restrictExt_mem _ _ (by simp [queryExtSyms])] at h
         simpa [Strings.StringOutcome] using (hP.strings.strncmp args m os .ub).mp h)
 
-/-! ## 4. Bridging `Contract.contextValid` & `CString` to `QueryCtxOk` & `CStr` -/
-
-/-- String input whose prefix bytes `0 .. off-1` are initialized (vacuous whenever `off = 0`). -/
-def CStringPrefixInit (m : Mem) (p : Val) : Prop :=
-  p = .null ∨ ∃ b off blk, p = .ptr b off ∧ m.blocks b = some blk ∧
-    C99.Spec.CString m p ∧ ∀ i, i < off.toInt.toNat → ∃ u : UInt8, blk.bytes i = .byte u
-
-theorem cStringPrefixInit_of_zero {m : Mem} {b : BlockId} {blk : Block}
-    (hb : m.blocks b = some blk) (hcs : C99.Spec.CString m (.ptr b 0)) :
-    CStringPrefixInit m (.ptr b 0) :=
-  .inr ⟨b, 0, blk, rfl, hb, hcs, fun i hi => by simp at hi⟩
+/-! ## 4. Bridging `Contract.contextValid` & `CString` to `QueryCtxOk` & `PslCStr` -/
 
 /-- Every suffix entry's `label` pointer is disjoint from a given block (e.g. `view.errnoBlock`). -/
 def EntryLabelsDisjoint (tags : TypeEnv) (m : Mem) (p : Val) (eBlk : BlockId) : Prop :=
@@ -2031,25 +2021,27 @@ theorem queryCtxOk_of_contextValid {gb sb lb : Nat → UInt64} {eb : UInt64}
       exact ⟨rfl, .inr ⟨vals, hobj, ⟨xns, by simp [vals]⟩, ⟨xne, by simp [vals]⟩,
         ⟨xnw, by simp [vals]⟩, .inl ⟨db, dszV, by simp [vals], by simp [vals], hdFarr⟩⟩⟩
 
-/-- Convert `CStringPrefixInit` on a non-null pointer into `CStr` in `F`. -/
-private theorem cstr_of_prefixInit {tags : TypeEnv} {m : Mem} {F : PMem} {b : BlockId} {off : Int64}
+/-- Convert any `C99.Spec.CString` on a non-null pointer (at any offset `off`) into `PslCStr` in `F`. -/
+private theorem pslCStr_of_cString {tags : TypeEnv} {m : Mem} {F : PMem} {b : BlockId} {off : Int64}
     (hF : ∀ blk, m.blocks b = some blk → F b = some blk)
-    (hp : CStringPrefixInit m (.ptr b off)) :
-    ∃ n, CStr tags F b (.int .i8) off.toInt n := by
-  rcases hp with hnull | ⟨b', off', blk, hptr, hb, hcs, hpre⟩
-  · cases hnull
-  · cases hptr
-    obtain ⟨n, ⟨h0, blk', hF', hsb⟩, _⟩ := fstr_of_cString hb (hF blk hb) hcs
-    have hbeq : blk' = blk := Option.some.inj (hF'.symm.trans (hF blk hb))
-    subst blk'
-    exact ⟨n, CStr.of_block (hF blk hb) ⟨rfl, rfl⟩ h0 hsb hpre⟩
+    (hcs : C99.Spec.CString m (.ptr b off)) :
+    ∃ n, Libpsl.PslSafety.PslCStr tags F b (.int .i8) off.toInt n := by
+  obtain ⟨b', off', n, hptr, hlen⟩ := hcs
+  cases hptr
+  have ⟨blk, hb⟩ : ∃ blk, m.blocks b = some blk := by
+    unfold Mem.strlenAt at hlen
+    cases hmb : m.blocks b with
+    | none => rw [hmb] at hlen; cases hlen
+    | some blk => exact ⟨blk, rfl⟩
+  obtain ⟨n', hfstr, _⟩ := fstr_of_cString hb (hF blk hb) ⟨b, off, n, rfl, hlen⟩
+  exact ⟨n', ⟨hfstr⟩⟩
 
 /-- Any suffix pointer returned by `psl_unregistrable_domain` / `psl_registrable_domain`
 is either `NULL` or a valid `CString` in BOTH pre-state `m` and post-state `m'`. -/
 private theorem cString_of_domain_ret {tags : TypeEnv} {m m' : Mem} {h' F : PMem}
     {b : BlockId} {o : Int} {n : Nat} {rv : Val}
     (hH0 : Holds m PMem.empty F) (hH' : Holds m' h' F)
-    (hstr : CStr tags F b (.int .i8) o n)
+    (hstr : Libpsl.PslSafety.PslCStr tags F b (.int .i8) o n)
     (hrv : rv = .null ∨ ∃ j : Nat, rv = .ptr b (Int64.ofInt (o + j)) ∧ j ≤ n) :
     (rv = .null ∨ C99.Spec.CString m rv) ∧ (rv = .null ∨ C99.Spec.CString m' rv) := by
   rcases hrv with rfl | ⟨j, rfl, hj⟩
@@ -2379,7 +2371,6 @@ theorem psl_is_public_suffix_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt
     (htyped : ArgsWellTyped psl_is_public_suffix_contract.paramTys args)
     (hcs : callState prog gEnv m os "psl_is_public_suffix" args = some s0)
     (hlbls : ∀ p, args[0]? = some p → EntryLabelsDisjoint prog.tags m p view.errnoBlock)
-    (hdomInit : ∀ d, args[1]? = some d → CStringPrefixInit m d)
     (hdomNe : ∀ b o, args[1]? = some (.ptr b o) → b ≠ view.errnoBlock) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
@@ -2419,7 +2410,7 @@ theorem psl_is_public_suffix_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt
         have hF_dom : ∀ blk, m.blocks b = some blk → F b = some blk := fun blk hb => by
           dsimp only [F]
           rw [frameOutside_of_not_allowed (by simp [Contract.freshErrno, hb, hdomNe b o rfl]), hb]
-        obtain ⟨sn, hstr⟩ := cstr_of_prefixInit (tags := prog.tags) hF_dom (hdomInit (.ptr b o) rfl)
+        obtain ⟨sn, hstr⟩ := pslCStr_of_cString (tags := prog.tags) hF_dom (hpre'.2.resolve_left (by simp))
         have hok := queryCtxOk_of_contextValid init hviewBuilt (frameOutside_freshErrno_heap hgl_e)
           (fun v ent cnt i rule lb lo h1 h2 h3 h4 h5 h6 blk hmb => by
             have hne := hlbls (.ptr pb po) rfl v ent cnt i rule (.ptr lb lo) lb lo h1 h2 h3 h4 h5 h6 rfl
@@ -2455,8 +2446,7 @@ theorem psl_is_public_suffix_pure_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     (hkept : ApiGlobalsKept prog m0 m)
     (hpre : psl_is_public_suffix_contract.pre prog.tags (fun _ => False) view m args)
     (htyped : ArgsWellTyped psl_is_public_suffix_contract.paramTys args)
-    (hcs : callState prog gEnv m os "psl_is_public_suffix" args = some s0)
-    (hdomInit : ∀ d, args[1]? = some d → CStringPrefixInit m d) :
+    (hcs : callState prog gEnv m os "psl_is_public_suffix" args = some s0) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
       os' = os ∧
@@ -2495,7 +2485,7 @@ theorem psl_is_public_suffix_pure_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
           fun _ h => absurd rfl h⟩
       · have hctx : Contract.contextValid prog.tags view m (.ptr pb po) :=
           hpre'.1.resolve_left (by simp)
-        obtain ⟨sn, hstr⟩ := cstr_of_prefixInit (tags := prog.tags) (hFall b) (hdomInit (.ptr b o) rfl)
+        obtain ⟨sn, hstr⟩ := pslCStr_of_cString (tags := prog.tags) (hFall b) (hpre'.2.resolve_left (by simp))
         have hok := queryCtxOk_of_contextValid init hviewBuilt (fun b blk hb _ => hFall b blk hb)
           (fun _ _ _ _ _ lb _ _ _ _ _ _ _ blk hmb => hFall lb blk hmb)
           hctx
@@ -2535,7 +2525,6 @@ theorem psl_is_public_suffix2_runtime_safe {gb sb lb : Nat → UInt64} {eb : UIn
     (htyped : ArgsWellTyped psl_is_public_suffix2_contract.paramTys args)
     (hcs : callState prog gEnv m os "psl_is_public_suffix2" args = some s0)
     (hlbls : ∀ p, args[0]? = some p → EntryLabelsDisjoint prog.tags m p view.errnoBlock)
-    (hdomInit : ∀ d, args[1]? = some d → CStringPrefixInit m d)
     (hdomNe : ∀ b o, args[1]? = some (.ptr b o) → b ≠ view.errnoBlock) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
@@ -2576,7 +2565,7 @@ theorem psl_is_public_suffix2_runtime_safe {gb sb lb : Nat → UInt64} {eb : UIn
         have hF_dom : ∀ blk, m.blocks b = some blk → F b = some blk := fun blk hb => by
           dsimp only [F]
           rw [frameOutside_of_not_allowed (by simp [Contract.freshErrno, hb, hdomNe b o rfl]), hb]
-        obtain ⟨sn, hstr⟩ := cstr_of_prefixInit (tags := prog.tags) hF_dom (hdomInit (.ptr b o) rfl)
+        obtain ⟨sn, hstr⟩ := pslCStr_of_cString (tags := prog.tags) hF_dom (hpre'.2.resolve_left (by simp))
         have hok := queryCtxOk_of_contextValid init hviewBuilt (frameOutside_freshErrno_heap hgl_e)
           (fun v ent cnt i rule lb lo h1 h2 h3 h4 h5 h6 blk hmb => by
             have hne := hlbls (.ptr pb po) rfl v ent cnt i rule (.ptr lb lo) lb lo h1 h2 h3 h4 h5 h6 rfl
@@ -2611,8 +2600,7 @@ theorem psl_is_public_suffix2_pure_safe {gb sb lb : Nat → UInt64} {eb : UInt64
     (hkept : ApiGlobalsKept prog m0 m)
     (hpre : psl_is_public_suffix2_contract.pre prog.tags (fun _ => False) view m args)
     (htyped : ArgsWellTyped psl_is_public_suffix2_contract.paramTys args)
-    (hcs : callState prog gEnv m os "psl_is_public_suffix2" args = some s0)
-    (hdomInit : ∀ d, args[1]? = some d → CStringPrefixInit m d) :
+    (hcs : callState prog gEnv m os "psl_is_public_suffix2" args = some s0) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
       os' = os ∧
@@ -2652,7 +2640,7 @@ theorem psl_is_public_suffix2_pure_safe {gb sb lb : Nat → UInt64} {eb : UInt64
           fun _ h => absurd rfl h⟩
       · have hctx : Contract.contextValid prog.tags view m (.ptr pb po) :=
           hpre'.1.resolve_left (by simp)
-        obtain ⟨sn, hstr⟩ := cstr_of_prefixInit (tags := prog.tags) (hFall b) (hdomInit (.ptr b o) rfl)
+        obtain ⟨sn, hstr⟩ := pslCStr_of_cString (tags := prog.tags) (hFall b) (hpre'.2.resolve_left (by simp))
         have hok := queryCtxOk_of_contextValid init hviewBuilt (fun b blk hb _ => hFall b blk hb)
           (fun _ _ _ _ _ lb _ _ _ _ _ _ _ blk hmb => hFall lb blk hmb)
           hctx
@@ -2743,7 +2731,6 @@ private theorem domain_query_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt
     (htyped : ArgsWellTyped [Libpsl.PslSafety.pslP, Libpsl.PslSafety.strP] args)
     (hcs : callState prog gEnv m os fnName args = some s0)
     (hlbls : ∀ p, args[0]? = some p → EntryLabelsDisjoint prog.tags m p view.errnoBlock)
-    (hdomInit : ∀ d, args[1]? = some d → CStringPrefixInit m d)
     (hdomNe : ∀ b o, args[1]? = some (.ptr b o) → b ≠ view.errnoBlock) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
@@ -2773,7 +2760,7 @@ private theorem domain_query_runtime_safe {gb sb lb : Nat → UInt64} {eb : UInt
     have hF_dom : ∀ blk, m.blocks b = some blk → F b = some blk := fun blk hb => by
       dsimp only [F]
       rw [frameOutside_of_not_allowed (by simp [Contract.freshErrno, hb, hdomNe b o rfl]), hb]
-    obtain ⟨sn, hstr⟩ := cstr_of_prefixInit (tags := prog.tags) hF_dom (hdomInit (.ptr b o) rfl)
+    obtain ⟨sn, hstr⟩ := pslCStr_of_cString (tags := prog.tags) hF_dom (hdPre.resolve_left (by simp))
     have hGex : ∃ g : Libpsl.PslSafety.PslG, g.b = b ∧ g.o = o.toInt ∧ g.n = sn ∧
         (Libpsl.PslSafety.unregistrableDomainSpec (Libpsl.PslSafety.queryCtxInv prog.tags bBuiltin)
           (some view.errnoBlock) prog.tags).pre g [pv, .ptr b o] PMem.empty ∧
@@ -2841,8 +2828,7 @@ private theorem domain_query_pure_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
       (pv = .null ∨ Contract.contextValid prog.tags view m pv) ∧
       (dv = .null ∨ C99.Spec.CString m dv))
     (htyped : ArgsWellTyped [Libpsl.PslSafety.pslP, Libpsl.PslSafety.strP] args)
-    (hcs : callState prog gEnv m os fnName args = some s0)
-    (hdomInit : ∀ d, args[1]? = some d → CStringPrefixInit m d) :
+    (hcs : callState prog gEnv m os fnName args = some s0) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
       os' = os ∧
@@ -2868,7 +2854,7 @@ private theorem domain_query_pure_safe {gb sb lb : Nat → UInt64} {eb : UInt64}
     have hFall : ∀ b' blk, m.blocks b' = some blk → F b' = some blk := fun b' blk hb => by
       dsimp only [F]
       rw [frameOutside_of_not_allowed (by simp [hb]), hb]
-    obtain ⟨sn, hstr⟩ := cstr_of_prefixInit (tags := prog.tags) (hFall b) (hdomInit (.ptr b o) rfl)
+    obtain ⟨sn, hstr⟩ := pslCStr_of_cString (tags := prog.tags) (hFall b) (hdPre.resolve_left (by simp))
     have hGex : ∃ g : Libpsl.PslSafety.PslG, g.b = b ∧ g.o = o.toInt ∧ g.n = sn ∧
         (Libpsl.PslSafety.unregistrableDomainSpec (Libpsl.PslSafety.queryCtxInv prog.tags bBuiltin)
           none prog.tags).pre g [pv, .ptr b o] PMem.empty ∧
@@ -2936,7 +2922,6 @@ theorem psl_unregistrable_domain_runtime_safe {gb sb lb : Nat → UInt64} {eb : 
     (htyped : ArgsWellTyped psl_unregistrable_domain_contract.paramTys args)
     (hcs : callState prog gEnv m os "psl_unregistrable_domain" args = some s0)
     (hlbls : ∀ p, args[0]? = some p → EntryLabelsDisjoint prog.tags m p view.errnoBlock)
-    (hdomInit : ∀ d, args[1]? = some d → CStringPrefixInit m d)
     (hdomNe : ∀ b o, args[1]? = some (.ptr b o) → b ≠ view.errnoBlock) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
@@ -2954,7 +2939,7 @@ theorem psl_unregistrable_domain_runtime_safe {gb sb lb : Nat → UInt64} {eb : 
     refine ⟨pv, dv, rfl, ?_⟩
     simpa [psl_unregistrable_domain_contract] using hpre
   obtain ⟨hsafe, hres⟩ := domain_query_runtime_safe (.inl rfl) init hRT hview hkept hgl_e herrno
-    hpre' htyped hcs hlbls hdomInit hdomNe
+    hpre' htyped hcs hlbls hdomNe
   refine ⟨hsafe, fun ret m' os' hstar => ?_⟩
   obtain ⟨hos', hcsM, hcsM', hpreex, hframe⟩ := hres ret m' os' hstar
   exact ⟨hos', by simpa [psl_unregistrable_domain_contract] using hcsM', hcsM', hpreex, hframe⟩
@@ -2970,8 +2955,7 @@ theorem psl_unregistrable_domain_pure_safe {gb sb lb : Nat → UInt64} {eb : UIn
     (hkept : ApiGlobalsKept prog m0 m)
     (hpre : psl_unregistrable_domain_contract.pre prog.tags (fun _ => False) view m args)
     (htyped : ArgsWellTyped psl_unregistrable_domain_contract.paramTys args)
-    (hcs : callState prog gEnv m os "psl_unregistrable_domain" args = some s0)
-    (hdomInit : ∀ d, args[1]? = some d → CStringPrefixInit m d) :
+    (hcs : callState prog gEnv m os "psl_unregistrable_domain" args = some s0) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
       os' = os ∧
@@ -2988,7 +2972,7 @@ theorem psl_unregistrable_domain_pure_safe {gb sb lb : Nat → UInt64} {eb : UIn
     refine ⟨pv, dv, rfl, ?_⟩
     simpa [psl_unregistrable_domain_contract] using hpre
   obtain ⟨hsafe, hres⟩ := domain_query_pure_safe (.inl rfl) init hP hview hkept
-    hpre' htyped hcs hdomInit
+    hpre' htyped hcs
   refine ⟨hsafe, fun ret m' os' hstar => ?_⟩
   obtain ⟨hos', hcsM, hcsM', hpreex, hframe⟩ := hres ret m' os' hstar
   exact ⟨hos', by simpa [psl_unregistrable_domain_contract] using hcsM', hcsM', hpreex, hframe⟩
@@ -3008,7 +2992,6 @@ theorem psl_registrable_domain_runtime_safe {gb sb lb : Nat → UInt64} {eb : UI
     (htyped : ArgsWellTyped psl_registrable_domain_contract.paramTys args)
     (hcs : callState prog gEnv m os "psl_registrable_domain" args = some s0)
     (hlbls : ∀ p, args[0]? = some p → EntryLabelsDisjoint prog.tags m p view.errnoBlock)
-    (hdomInit : ∀ d, args[1]? = some d → CStringPrefixInit m d)
     (hdomNe : ∀ b o, args[1]? = some (.ptr b o) → b ≠ view.errnoBlock) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
@@ -3026,7 +3009,7 @@ theorem psl_registrable_domain_runtime_safe {gb sb lb : Nat → UInt64} {eb : UI
     refine ⟨pv, dv, rfl, ?_⟩
     simpa [psl_registrable_domain_contract] using hpre
   obtain ⟨hsafe, hres⟩ := domain_query_runtime_safe (.inr rfl) init hRT hview hkept hgl_e herrno
-    hpre' htyped hcs hlbls hdomInit hdomNe
+    hpre' htyped hcs hlbls hdomNe
   refine ⟨hsafe, fun ret m' os' hstar => ?_⟩
   obtain ⟨hos', hcsM, hcsM', hpreex, hframe⟩ := hres ret m' os' hstar
   exact ⟨hos', by simpa [psl_registrable_domain_contract] using hcsM', hcsM', hpreex, hframe⟩
@@ -3042,8 +3025,7 @@ theorem psl_registrable_domain_pure_safe {gb sb lb : Nat → UInt64} {eb : UInt6
     (hkept : ApiGlobalsKept prog m0 m)
     (hpre : psl_registrable_domain_contract.pre prog.tags (fun _ => False) view m args)
     (htyped : ArgsWellTyped psl_registrable_domain_contract.paramTys args)
-    (hcs : callState prog gEnv m os "psl_registrable_domain" args = some s0)
-    (hdomInit : ∀ d, args[1]? = some d → CStringPrefixInit m d) :
+    (hcs : callState prog gEnv m os "psl_registrable_domain" args = some s0) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
       os' = os ∧
@@ -3060,7 +3042,7 @@ theorem psl_registrable_domain_pure_safe {gb sb lb : Nat → UInt64} {eb : UInt6
     refine ⟨pv, dv, rfl, ?_⟩
     simpa [psl_registrable_domain_contract] using hpre
   obtain ⟨hsafe, hres⟩ := domain_query_pure_safe (.inr rfl) init hP hview hkept
-    hpre' htyped hcs hdomInit
+    hpre' htyped hcs
   refine ⟨hsafe, fun ret m' os' hstar => ?_⟩
   obtain ⟨hos', hcsM, hcsM', hpreex, hframe⟩ := hres ret m' os' hstar
   exact ⟨hos', by simpa [psl_registrable_domain_contract] using hcsM', hcsM', hpreex, hframe⟩
@@ -3082,8 +3064,6 @@ theorem psl_is_cookie_domain_acceptable_runtime_safe {gb sb lb : Nat → UInt64}
     (htyped : ArgsWellTyped psl_is_cookie_domain_acceptable_contract.paramTys args)
     (hcs : callState prog gEnv m os "psl_is_cookie_domain_acceptable" args = some s0)
     (hlbls : ∀ p, args[0]? = some p → EntryLabelsDisjoint prog.tags m p view.errnoBlock)
-    (hhostInit : ∀ h, args[1]? = some h → CStringPrefixInit m h)
-    (hcookInit : ∀ c, args[2]? = some c → CStringPrefixInit m c)
     (hhostNe : ∀ b o, args[1]? = some (.ptr b o) → b ≠ view.errnoBlock)
     (hcookNe : ∀ b o, args[2]? = some (.ptr b o) → b ≠ view.errnoBlock) :
     Safe prog strictPointerConfig ext s0 ∧
@@ -3132,8 +3112,8 @@ theorem psl_is_cookie_domain_acceptable_runtime_safe {gb sb lb : Nat → UInt64}
           have hF_c : ∀ blk, m.blocks bc = some blk → F bc = some blk := fun blk hb => by
             dsimp only [F]
             rw [frameOutside_of_not_allowed (by simp [Contract.freshErrno, hb, hcookNe bc oc rfl]), hb]
-          obtain ⟨nh, hstrH⟩ := cstr_of_prefixInit (tags := prog.tags) hF_h (hhostInit (.ptr bh oh) rfl)
-          obtain ⟨nc, hstrC⟩ := cstr_of_prefixInit (tags := prog.tags) hF_c (hcookInit (.ptr bc oc) rfl)
+          obtain ⟨nh, hstrH⟩ := pslCStr_of_cString (tags := prog.tags) hF_h (hpre'.2.1.resolve_left (by simp))
+          obtain ⟨nc, hstrC⟩ := pslCStr_of_cString (tags := prog.tags) hF_c (hpre'.2.2.resolve_left (by simp))
           have hok := queryCtxOk_of_contextValid init hviewBuilt (frameOutside_freshErrno_heap hgl_e)
             (fun v ent cnt i rule lb lo h1 h2 h3 h4 h5 h6 blk hmb => by
               have hne := hlbls (.ptr pb po) rfl v ent cnt i rule (.ptr lb lo) lb lo h1 h2 h3 h4 h5 h6 rfl
@@ -3169,9 +3149,7 @@ theorem psl_is_cookie_domain_acceptable_pure_safe {gb sb lb : Nat → UInt64} {e
     (hkept : ApiGlobalsKept prog m0 m)
     (hpre : psl_is_cookie_domain_acceptable_contract.pre prog.tags (fun _ => False) view m args)
     (htyped : ArgsWellTyped psl_is_cookie_domain_acceptable_contract.paramTys args)
-    (hcs : callState prog gEnv m os "psl_is_cookie_domain_acceptable" args = some s0)
-    (hhostInit : ∀ h, args[1]? = some h → CStringPrefixInit m h)
-    (hcookInit : ∀ c, args[2]? = some c → CStringPrefixInit m c) :
+    (hcs : callState prog gEnv m os "psl_is_cookie_domain_acceptable" args = some s0) :
     Safe prog strictPointerConfig ext s0 ∧
     ∀ ret m' os', Star (Step prog strictPointerConfig ext) s0 (.returned ret m' os') →
       os' = os ∧
@@ -3215,8 +3193,8 @@ theorem psl_is_cookie_domain_acceptable_pure_safe {gb sb lb : Nat → UInt64} {e
         · exact ⟨⟨pb, po, bh, oh.toInt, 0, 0, 0, 0⟩, ⟨⟨.ptr pb po, .ptr bh oh, .null, rfl, .inr rfl, .inr (by rw [int64_ofInt_toInt_self]), .inl rfl⟩, rfl⟩, fun _ _ h => absurd rfl h⟩
         · have hctx : Contract.contextValid prog.tags view m (.ptr pb po) :=
             hpre'.1.resolve_left (by simp)
-          obtain ⟨nh, hstrH⟩ := cstr_of_prefixInit (tags := prog.tags) (hFall bh) (hhostInit (.ptr bh oh) rfl)
-          obtain ⟨nc, hstrC⟩ := cstr_of_prefixInit (tags := prog.tags) (hFall bc) (hcookInit (.ptr bc oc) rfl)
+          obtain ⟨nh, hstrH⟩ := pslCStr_of_cString (tags := prog.tags) (hFall bh) (hpre'.2.1.resolve_left (by simp))
+          obtain ⟨nc, hstrC⟩ := pslCStr_of_cString (tags := prog.tags) (hFall bc) (hpre'.2.2.resolve_left (by simp))
           have hok := queryCtxOk_of_contextValid init hviewBuilt (fun b blk hb _ => hFall b blk hb)
             (fun _ _ _ _ _ lb _ _ _ _ _ _ _ blk hmb => hFall lb blk hmb)
             hctx

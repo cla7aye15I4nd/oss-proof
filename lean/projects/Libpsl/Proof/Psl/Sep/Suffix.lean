@@ -74,7 +74,7 @@ theorem is_public_suffix_body (hL : Linked prog) (n : Nat)
   c_intro
   obtain ⟨pb, po, b, o, sn⟩ := g
   obtain ⟨⟨ty, rfl⟩, hl⟩ := hpre
-  obtain ⟨hctx, hstr, hNG⟩ : I.ok pb po F ∧ CStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro
+  obtain ⟨hctx, hstr, hNG⟩ : I.ok pb po F ∧ PslCStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro
   have ho := hstr.nonneg
   have hbound := hstr.fstr.bound
   obtain ⟨L, hLen, harr⟩ := hstr.farr
@@ -86,7 +86,7 @@ theorem is_public_suffix_body (hL : Linked prog) (n : Nat)
   · -- after the leading dot: `domain` is at `od`
     obtain ⟨od, hod0, hod1⟩ := a
     dsimp only at hS
-    have htail : CStr prog.tags F b (.int .i8) od (o + sn - od).toNat :=
+    have htail : PslCStr prog.tags F b (.int .i8) od (o + sn - od).toNat :=
       hstr.tail (by omega) (by omega)
     c_steps
     c_fn_name []
@@ -108,7 +108,7 @@ theorem is_public_suffix_body (hL : Linked prog) (n : Nat)
         c_fn_name []
         c_steps
         c_call [] (⟨pb, po, b, od, L⟩ : LsG) (fun _ hl => ⟨⟨_, _, rfl, by dsimp only; omega, by c_arg_norm; omega⟩, hl⟩)
-          (fun _ hs => ⟨I.mono hctx hs, harr.mono hs⟩)
+          (fun _ hs => ⟨I.mono hctx hs, (harr.shrink_lo (by omega)).mono hs⟩)
         c_open ⟨⟨r1, rfl⟩, hl⟩
         c_steps
         · -- found: `return 1`
@@ -170,7 +170,7 @@ theorem is_public_suffix_body (hL : Linked prog) (n : Nat)
               c_call_lend_arr (⟨pb, po, hb, 0, (0 : Int).toNat + pn + 1⟩ : LsG)
                 ⟨⟨_, _, rfl, Int.le_refl 0, by c_arg_norm; omega⟩, rfl⟩
                 (fun h2 F' hl2 hsub hF => ⟨I.mono hctx hF,
-                  (arr_cstr hl2 (i := 2) rfl ⟨rfl, rfl⟩ hpn hz hnz hsub).1⟩)
+                  FSlice.of_fstr (arr_cstr hl2 (i := 2) rfl ⟨rfl, rfl⟩ hpn hz hnz hsub).fstr⟩)
               c_open ⟨⟨r5, rfl⟩, hl⟩
               c_steps
               c_fn_name []
@@ -219,7 +219,7 @@ theorem is_public_suffix_body (hL : Linked prog) (n : Nat)
         c_steps
         c_call [] (⟨b, od, L, BitVec.ofInt 64 (dl.toNat : Int)⟩ : MemchrG)
           (fun _ hl => ⟨⟨_, rfl, by dsimp only; omega, by dsimp only; rw [u64_arg']; omega⟩, hl⟩)
-          (fun _ hs => harr.mono hs)
+          (fun _ hs => (harr.shrink_lo (by omega)).mono hs)
         c_open ⟨hrv, hl⟩
         rw [u64_arg'] at hrv
         rcases hrv with rfl | ⟨j, rfl, hj⟩

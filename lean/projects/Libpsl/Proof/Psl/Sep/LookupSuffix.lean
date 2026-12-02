@@ -113,20 +113,11 @@ theorem FBytes.mono {F F' : PMem} {b : BlockId} {o : Int} {n : Nat}
   obtain ⟨ho, blk, hF, hsz, hby⟩ := h
   exact ⟨ho, blk, hsub b blk hF, hsz, hby⟩
 
-theorem FBytes.of_farr {tags : TypeEnv} {F : PMem} {b : BlockId} {o : Int} {len n : Nat}
-    (harr : FArr tags F b (.int .i8) len) (ho : 0 ≤ o) (hhi : o + n ≤ len) :
+theorem FBytes.of_fslice {F : PMem} {b : BlockId} {lo o : Int} {len n : Nat}
+    (harr : FSlice F b lo len) (hlo : lo ≤ o) (hhi : o + n ≤ len) :
     FBytes F b o n := by
-  obtain ⟨blk, hF, hsz, hrd⟩ := harr
-  rw [ByteTy.sizeof tags ⟨rfl, rfl⟩, Nat.mul_one] at hsz
-  refine ⟨ho, blk, hF, by omega, fun j hj => ?_⟩
-  have hlt : o.toNat + j < len := by omega
-  obtain ⟨v, hv⟩ := hrd (o.toNat + j) hlt (memOfBlock b blk) b (memOfBlock_blocks b blk)
-  rw [ByteTy.sizeof tags ⟨rfl, rfl⟩] at hv
-  simp only [Int.ofNat_one, Int.mul_one] at hv
-  obtain ⟨u, hu⟩ := byte_of_readVal (o := ((o.toNat + j : Nat) : Int))
-    (memOfBlock_blocks b blk) (k := .i8) ⟨rfl, rfl⟩ (by omega) (by omega) hv
-  have hidx : (max o 0 + (j : Int)).toNat = o.toNat + j := by omega
-  exact ⟨u, by simpa [hidx] using hu⟩
+  obtain ⟨hlo0, blk, hF, hsz, hbytes⟩ := harr
+  exact ⟨by omega, blk, hF, by omega, fun j hj => hbytes (o.toNat + j) (by omega) (by omega)⟩
 
 /-- A read-only `psl_entry_t` key at `(eb, 0)` in `F` whose `label`, `length`, and `nlabels`
 are initialized and whose `label` points to `length` bytes (`flags` need not be initialized,
@@ -1054,15 +1045,10 @@ theorem lookup_suffix_body (hL : LSLinked prog) (hGl : LSGlobals prog G bBuiltin
   c_intro
   obtain ⟨pb, po, b, o, len⟩ := g
   obtain ⟨⟨nlen, ty, rfl, ho, hhi⟩, hl⟩ := hpre
-  obtain ⟨hctx, harr⟩ : QueryCtxOk prog.tags bBuiltin pb po F ∧ FArr prog.tags F b (.int .i8) len := hro
+  obtain ⟨hctx, harr⟩ : QueryCtxOk prog.tags bBuiltin pb po F ∧ FSlice F b o len := hro
   dsimp only at ho hhi hctx harr
   obtain ⟨rfl, hctxCase⟩ := hctx
-  have hlenB : len < 9223372036854775808 := by
-    obtain ⟨blkB, _, hsB, _⟩ := harr
-    have h2 := blkB.sizeLt
-    rw [ptrDiffLimit_val] at h2
-    rw [ByteTy.sizeof prog.tags ⟨rfl, rfl⟩] at hsB
-    omega
+  have hlenB : len < 9223372036854775808 := harr.bound
   refine body_enter (atoms0 := []) rfl rfl
     ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
   intro m1 hS
@@ -1252,7 +1238,7 @@ theorem lookup_suffix_body (hL : LSLinked prog) (hGl : LSGlobals prog G bBuiltin
               dsimp only [IntKind.signed, IntKind.bits, ofIntCast]
               simp only [Bool.false_eq_true, ↓reduceIte]
               rw [u64_of_u16_toNat, hsubLen]; omega⟩⟩, hl⟩)
-          (fun _ hs _ _ => ⟨hkDafsaF.mono hs, harr.mono hs⟩)
+          (fun _ hs _ _ => ⟨hkDafsaF.mono hs, (harr.shrink_lo (by dsimp only; omega)).mono hs⟩)
         c_open ⟨⟨rc2, rfl⟩, hl⟩
         c_run
         all_goals c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
@@ -1339,7 +1325,7 @@ theorem lookup_suffix_body (hL : LSLinked prog) (hGl : LSGlobals prog G bBuiltin
                         dsimp only [IntKind.signed, IntKind.bits, ofIntCast]
                         simp only [Bool.false_eq_true, ↓reduceIte]
                         rw [u64_of_u16_toNat, hsubLen]; omega⟩⟩, hl⟩)
-                    (fun _ hs _ _ => ⟨hdarr.mono hs, harr.mono hs⟩)
+                    (fun _ hs _ _ => ⟨hdarr.mono hs, (harr.shrink_lo (by dsimp only; omega)).mono hs⟩)
                   c_open ⟨⟨rc2, rfl⟩, hl⟩
                   c_run
                   all_goals c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
@@ -1399,7 +1385,7 @@ theorem lookup_suffix_body (hL : LSLinked prog) (hGl : LSGlobals prog G bBuiltin
                     refine ⟨fun _ => hvecRO.mono hs, ?_⟩
                     exact entryKeyRO_of_sobj hl2 (i := 2) (elen := slen0) (nl := nl) rfl
                       (by simp [setFld]) (by simp [setFld]) (by simp [setFld])
-                      (FBytes.of_farr harr ho (by omega)) hs)
+                      (FBytes.of_fslice harr (Int.le_refl o) (by omega)) hs)
                 c_open ⟨⟨idx1, rfl⟩, hl⟩
                 c_steps
                 c_call [] (⟨vb, curv.toInt.toNat, entPtrs⟩ : VecGetG)
@@ -1467,7 +1453,7 @@ theorem lookup_suffix_body (hL : LSLinked prog) (hGl : LSGlobals prog G bBuiltin
                           (nl := BitVec.ofInt 8 ((nl.toNat : Int) + -1)) rfl
                           (by simp only [setFld]; rfl) (by simp only [setFld]; rfl)
                           (by simp only [setFld]; rfl)
-                          (FBytes.of_farr harr (by omega) (by rw [hsubLen]; omega)) hs)
+                          (FBytes.of_fslice harr (by omega) (by rw [hsubLen]; omega)) hs)
                     c_open ⟨⟨idx2, rfl⟩, hl⟩
                     c_steps
                     c_call [] (⟨vb, curv.toInt.toNat, entPtrs⟩ : VecGetG)

@@ -58,7 +58,7 @@ theorem psl_unregistrable_domain_body (hL : Linked prog) (n : Nat)
       c_steps
       c_exit (fun _ hl => ⟨.inl rfl, hl⟩)
     · obtain ⟨hctx, hstr, hNG⟩ :
-        I.ok pb po F ∧ CStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro (by simp) (by simp)
+        I.ok pb po F ∧ PslCStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro (by simp) (by simp)
       have ho := hstr.nonneg
       obtain ⟨L, hLen, harr⟩ := hstr.farr
       refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
@@ -171,7 +171,7 @@ theorem psl_registrable_domain_body (hL : Linked prog) (n : Nat)
       c_steps
       c_exit (fun _ hl => ⟨.inl rfl, hl⟩)
     · obtain ⟨hctx, hstr, hNG⟩ :
-        I.ok pb po F ∧ CStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro (by simp) (by simp)
+        I.ok pb po F ∧ PslCStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro (by simp) (by simp)
       have ho := hstr.nonneg
       obtain ⟨L, hLen, harr⟩ := hstr.farr
       refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_

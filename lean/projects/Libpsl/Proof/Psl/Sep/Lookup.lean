@@ -53,7 +53,7 @@ theorem psl_is_public_suffix_body (hL : Linked prog) (n : Nat)
       c_steps
       c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
     · obtain ⟨hctx, hstr, hNG⟩ :
-        I.ok pb po F ∧ CStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro (by simp) (by simp)
+        I.ok pb po F ∧ PslCStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro (by simp) (by simp)
       refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
       intro m1 hS
       c_steps
@@ -91,7 +91,7 @@ theorem psl_is_public_suffix2_body (hL : Linked prog) (n : Nat)
       c_steps
       c_exit (fun _ hl => ⟨⟨_, rfl⟩, hl⟩)
     · obtain ⟨hctx, hstr, hNG⟩ :
-        I.ok pb po F ∧ CStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro (by simp) (by simp)
+        I.ok pb po F ∧ PslCStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro (by simp) (by simp)
       refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
       intro m1 hS
       c_steps

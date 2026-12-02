@@ -46,6 +46,7 @@ import Libpsl.Proof.Loader.KeepArm
 import Libpsl.Proof.Queries.VectorFind
 import Libpsl.Proof.Psl.LibcFnValid
 import Libpsl.Proof.Psl.Utf8LowerApi
+import Libpsl.Proof.Psl.Sep.Slice
 import Libpsl.Proof.Psl.Sep.Table
 import Libpsl.Proof.Psl.Sep.LookupSuffix
 import Libpsl.Proof.Psl.Sep.DomainNull

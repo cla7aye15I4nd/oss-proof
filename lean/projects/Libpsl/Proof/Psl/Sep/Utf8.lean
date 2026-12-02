@@ -90,12 +90,12 @@ theorem utf8_to_utf32_body (n : Nat) :
   c_intro
   obtain ⟨bi, oi, len, bo, kd, cap, vals0⟩ := g
   obtain ⟨⟨inlen, outlen, rfl, hoi, hin, hout⟩, hl⟩ := hpre
-  have harr : FArr prog.tags F bi (.int .i8) len := hro
+  have harr : FSlice F bi oi len := hro
   dsimp only at hoi hin hout hl
   refine body_enter (atoms0 := [arr prog.tags kd bo (.int .u32) cap vals0]) rfl rfl
     ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
   intro m1 hS
-  have hlen := farr_bound harr
+  have hlen := harr.bound
   c_steps
   · -- `outlen == 0`
     exact body_exit hk hS (fun _ hl => ⟨_, ⟨_, rfl, by rw [ret_neg_one]; dsimp only; omega,

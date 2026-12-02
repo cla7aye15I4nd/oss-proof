@@ -58,7 +58,7 @@ theorem isip_body (hL : Linked prog) (n : Nat)
   c_intro
   obtain ⟨b, o, sn⟩ := g
   obtain ⟨rfl, hl⟩ := hpre
-  have hstr : CStr prog.tags F b (.int .i8) o sn := hro
+  have hstr : PslCStr prog.tags F b (.int .i8) o sn := hro
   have ho := hstr.nonneg
   have hbound := hstr.fstr.bound
   obtain ⟨L, hLen, harr⟩ := hstr.farr
@@ -144,7 +144,7 @@ theorem isip_body (hL : Linked prog) (n : Nat)
             exact ⟨x, (setAt_ne _ _ h).trans hx⟩)
         ⟨_, setAt_same _ _ _, by decide⟩
       c_call_lend_arr (⟨m1.nextBlock, 0, n'⟩ : StrG) ⟨rfl, rfl⟩
-        (fun h2 F' hl2 hsub _ => arr_cstr hl2 (i := 0) rfl ⟨rfl, rfl⟩ (show n' < 16 by omega) hz hnz hsub)
+        (fun h2 F' hl2 hsub _ => ⟨(arr_cstr hl2 (i := 0) rfl ⟨rfl, rfl⟩ (show n' < 16 by omega) hz hnz hsub).fstr⟩)
       c_open ⟨⟨r3, rfl⟩, hl⟩
       c_steps
       · -- the copy is an IPv4 address

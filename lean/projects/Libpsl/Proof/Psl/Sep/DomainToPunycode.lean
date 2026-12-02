@@ -80,7 +80,7 @@ local macro "d2p_ascii" : tactic =>
     c_steps
     c_call [] (⟨b, ol, L⟩ : BufG)
       (fun _ hl => ⟨⟨_, rfl, by dsimp only; omega, by c_arg_norm; omega⟩, hl⟩)
-      (fun _ hs => harr.mono hs)
+      (fun _ hs => (harr.shrink_lo (by omega)).mono hs)
     c_open ⟨⟨r1, rfl⟩, hl⟩
     c_steps
     · -- no room
@@ -99,7 +99,7 @@ local macro "d2p_copy" : tactic =>
     c_call [8] (⟨bo, kd, cap, vals, 0 + ↑ov.toNat, b, ol, L, BitVec.ofInt 64 ↑ll.toNat⟩ : MemcpyG)
       (fun _ hl => ⟨⟨rfl, by dsimp only; omega, by dsimp only; rw [u64_arg']; omega,
         by dsimp only; omega, by dsimp only; rw [u64_arg']; omega⟩, hl⟩)
-      (fun _ hs => harr.mono hs)
+      (fun _ hs => (harr.shrink_lo (by omega)).mono hs)
     c_open ⟨vals1, ⟨rfl, hcp, hrest⟩, hl⟩
     rw [u64_arg'] at hcp hrest
     c_steps))
@@ -167,7 +167,7 @@ local macro "d2p_decode" : tactic =>
     c_call [3] (⟨b, ol, L, _, .stack, 256, ivals⟩ : Utf8G)
       (fun _ hl => ⟨⟨_, _, rfl, by dsimp only; omega, by c_arg_norm; omega,
         by dsimp only [IntKind.signed, IntKind.bits]; decide⟩, hl⟩)
-      (fun _ hs => harr.mono hs)
+      (fun _ hs => (harr.shrink_lo (by omega)).mono hs)
     c_open ⟨ivals1, ⟨r, rfl, hrcap, hrinit⟩, hl⟩
     c_steps
     · -- not UTF-8
@@ -184,8 +184,9 @@ local macro "d2p_decode" : tactic =>
         BitVec.ofInt 64 (BitVec.ofInt 32 4).toInt⟩ : MemcpyG)
       (fun _ hl => ⟨⟨rfl, by dsimp only; omega, by dsimp only; rw [h4]; omega, Int.le_refl 0,
         by dsimp only; rw [h4]; decide⟩, hl⟩)
-      (fun h2 hl2 _ => litStr_farr hl2 (i := 0) rfl ⟨rfl, rfl⟩
-        (fun b' blk hb => PMem.union_some.mpr (.inl hb)))
+      (fun h2 hl2 _ => FSlice.of_farr (tags := prog.tags) (el := .int .i8) (k := .i8)
+        (litStr_farr (tags := prog.tags) hl2 (i := 0) rfl ⟨rfl, rfl⟩
+          (fun b' blk hb => PMem.union_some.mpr (.inl hb))) ⟨rfl, rfl⟩ (Int.le_refl 0))
     c_open ⟨vals1, ⟨rfl, hcp, hrest⟩, hl⟩
     rw [h4] at hcp hrest
     c_steps
@@ -307,7 +308,7 @@ theorem domain_to_punycode_body (hL : Linked prog) (n : Nat)
   c_intro
   obtain ⟨b, o, sn, bo, kd, cap, vals0⟩ := g
   obtain ⟨⟨osz, rfl, hosz, hsum⟩, hl⟩ := hpre
-  have hstr : CStr prog.tags F b (.int .i8) o sn := hro
+  have hstr : PslCStr prog.tags F b (.int .i8) o sn := hro
   have ho := hstr.nonneg
   have hbound := hstr.fstr.bound
   obtain ⟨L, hLen, harr⟩ := hstr.farr
@@ -357,7 +358,7 @@ theorem domain_to_punycode_body (hL : Linked prog) (n : Nat)
     c_steps
     c_exit (fun _ hl => ⟨_, _, ⟨rfl, fun _ => ⟨n', by show n' < cap; omega, hz, hnz⟩⟩, hl⟩)
   · -- one label: from `label` to the next dot or the end
-    have htail : CStr prog.tags F b (.int .i8) ol (o + sn - ol).toNat :=
+    have htail : PslCStr prog.tags F b (.int .i8) ol (o + sn - ol).toNat :=
       hstr.tail (by omega) (by omega)
     c_steps
     c_fn_name []

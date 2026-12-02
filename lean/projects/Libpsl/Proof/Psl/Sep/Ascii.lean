@@ -26,10 +26,10 @@ structure WalkV (o : Int) (sn : Nat) where
   hq : o ≤ q ∧ q ≤ o + sn
 
 /-- What changes while `mem_is_ascii` loops: where `s` points and how many bytes are left. -/
-structure MemV (len : Nat) where
+structure MemV (lo : Int) (len : Nat) where
   q : Int
   n : BitVec 64
-  hq : 0 ≤ q ∧ q + n.toNat ≤ len
+  hq : lo ≤ q ∧ q + n.toNat ≤ len
 
 /-- After the digits of one group of `is_ip4`: where `s` points and the character last
 read into `c`. `s` is inside the string unless that character was the terminator. -/
@@ -96,7 +96,7 @@ theorem str_is_ascii_body (n : Nat) :
   c_intro
   obtain ⟨b, o, sn⟩ := g
   obtain ⟨rfl, hl⟩ := hpre
-  have hstr : CStr prog.tags F b (.int .i8) o sn := hro
+  have hstr : PslCStr prog.tags F b (.int .i8) o sn := hro
   have ho := hstr.nonneg
   obtain ⟨L, hLen, harr⟩ := hstr.farr
   refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, trivial⟩ hco hH hl ?_
@@ -122,14 +122,14 @@ theorem mem_is_ascii_body (n : Nat) :
   c_intro
   obtain ⟨b, o, len⟩ := g
   obtain ⟨⟨n0, rfl, ho, hon⟩, hl⟩ := hpre
-  have harr : FArr prog.tags F b (.int .i8) len := hro
+  have harr : FSlice F b o len := hro
   dsimp only at ho hon
   refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
   intro m1 hS
   c_steps
-  c_loop (fun (a : MemV len) =>
+  c_loop (fun (a : MemV o len) =>
     [slot _ _ _ _ (some (.int .u64 a.n)), slot _ _ _ _ (some (.ptr b (Int64.ofInt a.q)))])
-    ⟨o, n0, ho, hon⟩
+    ⟨o, n0, Int.le_refl o, hon⟩
   obtain ⟨q, nv, hq0, hq1⟩ := a
   dsimp only at hS
   c_steps
@@ -178,7 +178,7 @@ theorem is_ip4_body (n : Nat) :
   c_intro
   obtain ⟨b, o, sn⟩ := g
   obtain ⟨rfl, hl⟩ := hpre
-  have hstr : CStr prog.tags F b (.int .i8) o sn := hro
+  have hstr : PslCStr prog.tags F b (.int .i8) o sn := hro
   have ho := hstr.nonneg
   obtain ⟨L, hLen, harr⟩ := hstr.farr
   refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, trivial⟩ hco hH hl ?_

@@ -1,5 +1,6 @@
 import Libpsl.Code.src.«psl.c»
 import Libpsl.Safety
+import Libpsl.Proof.Psl.Sep.Slice
 import SepLogic.Tactic
 import SepLogic.HeapArr
 import SepLogic.Unit
@@ -152,7 +153,7 @@ def isPublicSuffixSpec (I : CtxInv) (eBlk? : Option BlockId) (tags : TypeEnv) : 
   ghost := PslG
   pre := fun g args h => (∃ ty : BitVec 32,
       args = [.ptr g.pb g.po, .ptr g.b (Int64.ofInt g.o), .int .i32 ty]) ∧ sepList [] h
-  ro := fun g _ F => I.ok g.pb g.po F ∧ CStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
+  ro := fun g _ F => I.ok g.pb g.po F ∧ PslCStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
   post := fun _ _ rv h => (∃ r : BitVec 32, rv = .int .i32 r) ∧ sepList [] h
 
 /-- `psl_unregistrable_domain(psl, domain)`: each argument may be null; otherwise `psl`
@@ -166,7 +167,7 @@ def unregistrableDomainSpec (I : CtxInv) (eBlk? : Option BlockId) (tags : TypeEn
       (pv = .null ∨ pv = .ptr g.pb g.po) ∧ (dv = .null ∨ dv = .ptr g.b (Int64.ofInt g.o))) ∧
     sepList [] h
   ro := fun g args F => args.head? ≠ some .null → args[1]? ≠ some .null →
-    I.ok g.pb g.po F ∧ CStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
+    I.ok g.pb g.po F ∧ PslCStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
   post := fun g _ rv h =>
     (rv = .null ∨ ∃ j : Nat, rv = .ptr g.b (Int64.ofInt (g.o + j)) ∧ j ≤ g.n) ∧ sepList [] h
 
@@ -183,7 +184,7 @@ def strPredSpec (tags : TypeEnv) : FnSpec where
   retTy := .int .i32
   ghost := StrG
   pre := fun g args h => args = [.ptr g.b (Int64.ofInt g.o)] ∧ sepList [] h
-  ro := fun g _ F => CStr tags F g.b (.int .i8) g.o g.n
+  ro := fun g _ F => PslCStr tags F g.b (.int .i8) g.o g.n
   post := fun _ _ rv h => (∃ r : BitVec 32, rv = .int .i32 r) ∧ sepList [] h
 
 /-- `isspace_ascii(c)`: a `char` in, an `int` out; the result is zero for the NUL
@@ -207,13 +208,13 @@ structure BufG where
 
 /-- `mem_is_ascii(s, n)`: `s` points into a readable buffer with at least `n` bytes from
 `s` on. -/
-def memIsAsciiSpec (tags : TypeEnv) : FnSpec where
+def memIsAsciiSpec (_tags : TypeEnv) : FnSpec where
   paramTys := [strP, .typedef "size_t" (.int .u64)]
   retTy := .int .i32
   ghost := BufG
   pre := fun g args h => (∃ n : BitVec 64, args = [.ptr g.b (Int64.ofInt g.o), .int .u64 n] ∧
       0 ≤ g.o ∧ g.o + n.toNat ≤ g.len) ∧ sepList [] h
-  ro := fun g _ F => FArr tags F g.b (.int .i8) g.len
+  ro := fun g _ F => FSlice F g.b g.o g.len
   post := fun _ _ rv h => (∃ r : BitVec 32, rv = .int .i32 r) ∧ sepList [] h
 
 /-- `hexval(c)`: an `unsigned` in; the result is `-1` or a hexadecimal digit value, and
@@ -276,7 +277,7 @@ def memcpySpec (tags : TypeEnv) : FnSpec where
     (args = [.ptr g.bd (Int64.ofInt g.od), .ptr g.bs (Int64.ofInt g.os), .int .u64 g.n] ∧
       0 ≤ g.od ∧ g.od + g.n.toNat ≤ g.cap ∧ 0 ≤ g.os ∧ g.os + g.n.toNat ≤ g.len) ∧
     sepList [arr tags g.kd g.bd (.int .i8) g.cap g.vals] h
-  ro := fun g _ F => FArr tags F g.bs (.int .i8) g.len
+  ro := fun g _ F => FSlice F g.bs g.os g.len
   post := fun g _ rv h => ∃ vals' : Nat → Option Val,
     (rv = .ptr g.bd (Int64.ofInt g.od) ∧
       (∀ i : Nat, g.od ≤ i → (i : Int) < g.od + g.n.toNat →
@@ -325,7 +326,7 @@ def utf8ToUtf32Spec (tags : TypeEnv) : FnSpec where
       args = [.ptr g.bi (Int64.ofInt g.oi), .int .u64 inlen, .ptr g.bo 0, .int .u64 outlen] ∧
       0 ≤ g.oi ∧ g.oi + inlen.toNat ≤ g.len ∧ outlen.toNat ≤ g.cap) ∧
     sepList [arr tags g.kd g.bo (.int .u32) g.cap g.vals] h
-  ro := fun g _ F => FArr tags F g.bi (.int .i8) g.len
+  ro := fun g _ F => FSlice F g.bi g.oi g.len
   post := fun g _ rv h => ∃ vals' : Nat → Option Val,
     (∃ r : BitVec 64, rv = .int .i64 r ∧ r.toInt ≤ g.cap ∧
       ∀ j : Nat, (j : Int) < r.toInt → ∃ x : BitVec 32, vals' j = some (.int .u32 x)) ∧
@@ -344,14 +345,14 @@ from `s` on: the result is null or points to one of those `n` bytes.
 
 The trusted libc model has a transition for `memchr`; this spec has not been proven
 against it yet, so a theorem that uses it takes its validity as a hypothesis. -/
-def memchrSpec (tags : TypeEnv) : FnSpec where
+def memchrSpec (_tags : TypeEnv) : FnSpec where
   paramTys := [.ptr (.const_ .void), .int .i32, .typedef "size_t" (.int .u64)]
   retTy := .ptr .void
   ghost := MemchrG
   pre := fun g args h => (∃ c : BitVec 32,
       args = [.ptr g.b (Int64.ofInt g.o), .int .i32 c, .int .u64 g.n] ∧
       0 ≤ g.o ∧ g.o + g.n.toNat ≤ g.len) ∧ sepList [] h
-  ro := fun g _ F => FArr tags F g.b (.int .i8) g.len
+  ro := fun g _ F => FSlice F g.b g.o g.len
   post := fun g _ rv h =>
     (rv = .null ∨ ∃ j : Nat, rv = .ptr g.b (Int64.ofInt (g.o + j)) ∧ j < g.n.toNat) ∧ sepList [] h
 
@@ -367,14 +368,14 @@ structure LsG where
 /-- `lookup_suffix(psl, label, length, type)`: `psl` points to a context and `label` into a
 readable buffer with at least `length` bytes from `label` on (it need not be terminated).
 Both are only read. -/
-def lookupSuffixSpec (I : CtxInv) (tags : TypeEnv) : FnSpec where
+def lookupSuffixSpec (I : CtxInv) (_tags : TypeEnv) : FnSpec where
   paramTys := [pslP, strP, .typedef "size_t" (.int .u64), .int .i32]
   retTy := .int .i32
   ghost := LsG
   pre := fun g args h => (∃ (n : BitVec 64) (ty : BitVec 32),
       args = [.ptr g.pb g.po, .ptr g.b (Int64.ofInt g.o), .int .u64 n, .int .i32 ty] ∧
       0 ≤ g.o ∧ g.o + n.toNat ≤ g.len) ∧ sepList [] h
-  ro := fun g _ F => I.ok g.pb g.po F ∧ FArr tags F g.b (.int .i8) g.len
+  ro := fun g _ F => I.ok g.pb g.po F ∧ FSlice F g.b g.o g.len
   post := fun _ _ rv h => (∃ r : BitVec 32, rv = .int .i32 r) ∧ sepList [] h
 
 abbrev idnaP : CTy := .ptr (.typedef "psl_idna_t" (.ptr .void))
@@ -420,7 +421,7 @@ def idnaToASCIISpec (eBlk? : Option BlockId) (tags : TypeEnv) : FnSpec where
   ghost := ToAsciiG
   pre := fun g args h => (∃ iv : Val, args = [iv, .ptr g.b (Int64.ofInt g.o), .ptr g.sb 0]) ∧
     g.skd ≠ .global ∧ sepList [slot tags g.skd g.sb (.ptr (.int .i8)) g.sv] h
-  ro := fun g _ F => CStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
+  ro := fun g _ F => PslCStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
   post := fun g _ rv h => ∃ r : BitVec 32, rv = .int .i32 r ∧
     ((r = 0 ∧ ∃ (hb : BlockId) (cap : Nat) (vals : Nat → Option Val) (n : Nat),
         n < cap ∧ IsStr vals n ∧
@@ -463,7 +464,7 @@ def strdupSpec (eBlk? : Option BlockId) (tags : TypeEnv) : FnSpec where
   retTy := .ptr (.int .i8)
   ghost := StrG
   pre := fun g args h => args = [.ptr g.b (Int64.ofInt g.o)] ∧ sepList [] h
-  ro := fun g _ F => CStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
+  ro := fun g _ F => PslCStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
   post := fun _ _ rv h => (rv = .null ∧ sepList [] h) ∨
     ∃ (hb : BlockId) (cap : Nat) (vals : Nat → Option Val) (n : Nat),
       (rv = .ptr hb 0 ∧ n < cap ∧ IsStr vals n) ∧ sepList [arr tags .heap hb (.int .i8) cap vals] h
@@ -496,7 +497,7 @@ def domainToPunycodeSpec (tags : TypeEnv) : FnSpec where
       args = [.ptr g.b (Int64.ofInt g.o), .ptr g.bo 0, .int .u64 outsize] ∧
       outsize.toNat ≤ g.cap ∧ outsize.toNat + g.n + 5 < 18446744073709551616) ∧
     sepList [arr tags g.kd g.bo (.int .i8) g.cap g.vals] h
-  ro := fun g _ F => CStr tags F g.b (.int .i8) g.o g.n
+  ro := fun g _ F => PslCStr tags F g.b (.int .i8) g.o g.n
   post := fun g _ rv h => ∃ (r : BitVec 32) (vals' : Nat → Option Val),
     (rv = .int .i32 r ∧ (r = 0 → ∃ n', n' < g.cap ∧ IsStr vals' n')) ∧
     sepList [arr tags g.kd g.bo (.int .i8) g.cap vals'] h
@@ -559,7 +560,7 @@ def publicSuffixSpec (I : CtxInv) (eBlk? : Option BlockId) (tags : TypeEnv) : Fn
       (pv = .null ∨ pv = .ptr g.pb g.po) ∧ (dv = .null ∨ dv = .ptr g.b (Int64.ofInt g.o))) ∧
     sepList [] h
   ro := fun g args F => args.head? ≠ some .null → args[1]? ≠ some .null →
-    I.ok g.pb g.po F ∧ CStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
+    I.ok g.pb g.po F ∧ PslCStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
   post := fun _ _ rv h => (∃ r : BitVec 32, rv = .int .i32 r) ∧ sepList [] h
 
 /-- `psl_is_public_suffix2(psl, domain, type)`: as `psl_is_public_suffix`, with any `type`. -/
@@ -571,7 +572,7 @@ def publicSuffix2Spec (I : CtxInv) (eBlk? : Option BlockId) (tags : TypeEnv) : F
       (pv = .null ∨ pv = .ptr g.pb g.po) ∧ (dv = .null ∨ dv = .ptr g.b (Int64.ofInt g.o))) ∧
     sepList [] h
   ro := fun g args F => args.head? ≠ some .null → args[1]? ≠ some .null →
-    I.ok g.pb g.po F ∧ CStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
+    I.ok g.pb g.po F ∧ PslCStr tags F g.b (.int .i8) g.o g.n ∧ NoGlobalAt eBlk? F
   post := fun _ _ rv h => (∃ r : BitVec 32, rv = .int .i32 r) ∧ sepList [] h
 
 /-! ### The context object and the accessors -/
@@ -692,7 +693,7 @@ def cookieSpec (I : CtxInv) (eBlk? : Option BlockId) (tags : TypeEnv) : FnSpec w
       (pv = .null ∨ pv = .ptr g.pb g.po) ∧ (hv = .null ∨ hv = .ptr g.bh (Int64.ofInt g.oh)) ∧
       (cv = .null ∨ cv = .ptr g.bc (Int64.ofInt g.oc))) ∧ sepList [] h
   ro := fun g args F => args[0]? ≠ some .null → args[1]? ≠ some .null → args[2]? ≠ some .null →
-    I.ok g.pb g.po F ∧ CStr tags F g.bh (.int .i8) g.oh g.nh ∧ CStr tags F g.bc (.int .i8) g.oc g.nc ∧ NoGlobalAt eBlk? F
+    I.ok g.pb g.po F ∧ PslCStr tags F g.bh (.int .i8) g.oh g.nh ∧ PslCStr tags F g.bc (.int .i8) g.oc g.nc ∧ NoGlobalAt eBlk? F
   post := fun _ _ rv h => (∃ r : BitVec 32, rv = .int .i32 r) ∧ sepList [] h
 
 

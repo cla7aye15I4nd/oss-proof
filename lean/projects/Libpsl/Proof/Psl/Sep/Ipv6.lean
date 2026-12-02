@@ -77,7 +77,7 @@ theorem is_ip6_body (hL : Linked prog) (n : Nat)
   c_intro
   obtain ⟨b, o, sn⟩ := g
   obtain ⟨rfl, hl⟩ := hpre
-  have hstr : CStr prog.tags F b (.int .i8) o sn := hro
+  have hstr : PslCStr prog.tags F b (.int .i8) o sn := hro
   have ho := hstr.nonneg
   obtain ⟨L, hLen, harr⟩ := hstr.farr
   refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, trivial⟩ hco hH hl ?_

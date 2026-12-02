@@ -1,4 +1,5 @@
 import Libpsl.Proof.Psl.SepErrno
+import Libpsl.Proof.Psl.Sep.Slice
 import Libpsl.External.Runtime
 import SepLogic.Arr
 import SepLogic.Bytes
@@ -106,7 +107,7 @@ def memcpySpec (tags : TypeEnv) : FnSpec where
     (args = [.ptr g.bd (Int64.ofInt g.od), .ptr g.bs (Int64.ofInt g.os), .int .u64 g.n] ∧
       0 ≤ g.od ∧ g.od + g.n.toNat ≤ g.cap ∧ 0 ≤ g.os ∧ g.os + g.n.toNat ≤ g.len) ∧
     sepList [arr tags g.kd g.bd (.int .i8) g.cap g.vals] h
-  ro := fun g _ F => FArr tags F g.bs (.int .i8) g.len
+  ro := fun g _ F => Libpsl.PslSafety.FSlice F g.bs g.os g.len
   post := fun g _ rv h => ∃ vals' : Nat → Option Val,
     (rv = .ptr g.bd (Int64.ofInt g.od) ∧
       (∀ i : Nat, g.od ≤ i → (i : Int) < g.od + g.n.toNat →
@@ -121,14 +122,14 @@ structure MemchrG where
   len : Nat
   n : BitVec 64
 
-def memchrSpec (tags : TypeEnv) : FnSpec where
+def memchrSpec (_tags : TypeEnv) : FnSpec where
   paramTys := [.ptr (.const_ .void), .int .i32, .typedef "size_t" (.int .u64)]
   retTy := .ptr .void
   ghost := MemchrG
   pre := fun g args h => (∃ c : BitVec 32,
       args = [.ptr g.b (Int64.ofInt g.o), .int .i32 c, .int .u64 g.n] ∧
       0 ≤ g.o ∧ g.o + g.n.toNat ≤ g.len) ∧ sepList [] h
-  ro := fun g _ F => FArr tags F g.b (.int .i8) g.len
+  ro := fun g _ F => Libpsl.PslSafety.FSlice F g.b g.o g.len
   post := fun g _ rv h =>
     (rv = .null ∨ ∃ j : Nat, rv = .ptr g.b (Int64.ofInt (g.o + j)) ∧ j < g.n.toNat) ∧ sepList [] h
 
@@ -794,14 +795,13 @@ theorem memcpy_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G
   unfold arr at harrD
   obtain ⟨bdst, rfl, hszD, hpermD, hkindD, hbaD, hreadD⟩ := harrD
   have hbd : m.blocks g.bd = some bdst := hH.2 g.bd bdst (.inl (by simp [PMem.single]))
-  obtain ⟨bsrc, hFsrc, harrS⟩ := hro
+  obtain ⟨_, bsrc, hFsrc, hszS, hbytesS⟩ := hro
   have hbs : m.blocks g.bs = some bsrc := hH.2 g.bs bsrc (.inr hFsrc)
   have hne : g.bd ≠ g.bs := by
     intro heq
     rcases hH.1 g.bd with h1 | h2
     · simp [PMem.single] at h1
     · rw [heq] at h2; rw [h2] at hFsrc; cases hFsrc
-  have hszS : g.len ≤ bsrc.size := by have h1 := harrS.1; simpa [IntKind.bytes, IntKind.bits] using h1
   have hszD' : g.cap ≤ bdst.size := by simpa [IntKind.bytes, IntKind.bits] using hszD
   have htoS : (Int64.ofInt g.os).toInt = g.os :=
     ofInt_off_toInt (n := bsrc.size) hos0 (by omega) bsrc.sizeLt
@@ -816,7 +816,7 @@ theorem memcpy_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G
     simp only [rawS, List.mem_map, List.mem_range] at hm
     obtain ⟨i, hi, rfl⟩ := hm
     rw [htoS]
-    exact arrBlk_byte_at harrS (by omega)
+    exact hbytesS (g.os.toNat + i) (by omega) (by omega)
   obtain ⟨bsS, _, hbsSLen, hbsSMap⟩ := allConcreteBytes_of_bytes rawS hallS
   have hbsSLen' : bsS.length = g.n.toNat := by simpa [rawS] using hbsSLen
   have hrbS' : m.readBytes g.bs (Int64.ofInt g.os) g.n.toNat = some (bsS.map MemByte.byte) := by
@@ -898,12 +898,10 @@ theorem memchr_fnValid {prog : Prog} {cfg : PointerConfig} {ext : ExtHandler} {G
     FnValid prog cfg ext G n "memchr" (memchrSpec prog.tags) := by
   intro j _ s fnTy argVals fs ctx env blks m os k args g h F hd hsig hco hpre hro hH _ hk
   obtain ⟨⟨c, rfl, ho0, hfit⟩, hl⟩ := hpre
-  obtain ⟨blk, hF, harr⟩ := hro
+  obtain ⟨_, blk, hF, hsz, hbytes⟩ := hro
   have hb := hH.2 g.b blk (.inr hF)
-  have hsz : g.len ≤ blk.size := by
-    have h1 := harr.1; simpa [IntKind.bytes, IntKind.bits] using h1
   have hbytesAll : ∀ i, i < g.n.toNat → ∃ u : UInt8, blk.bytes (g.o.toNat + i) = .byte u :=
-    fun i hi => arrBlk_byte_at harr (by omega)
+    fun i hi => hbytes (g.o.toNat + i) (by omega) (by omega)
   obtain ⟨ret0, hmem0, hspec0⟩ := memchrStep_of_bytes hb ho0 (by omega) hbytesAll
     (target := UInt8.ofNat (c.toNat % 256))
   have hbvN : BitVec.ofNat 64 g.n.toNat = g.n := by

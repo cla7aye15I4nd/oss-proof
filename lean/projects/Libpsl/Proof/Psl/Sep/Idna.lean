@@ -37,7 +37,7 @@ theorem psl_strdup_body (hL : Linked prog) (n : Nat)
   c_intro
   obtain ⟨b, o, sn⟩ := g
   obtain ⟨rfl, hl⟩ := hpre
-  obtain ⟨hstr, hNG⟩ : CStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro
+  obtain ⟨hstr, hNG⟩ : PslCStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro
   have ho := hstr.nonneg
   have hbound := hstr.fstr.bound
   refine body_enter (atoms0 := []) rfl rfl ⟨⟨_, rfl⟩, trivial⟩ hco hH hl ?_
@@ -97,7 +97,7 @@ theorem psl_idna_toASCII_body (hL : Linked prog) (n : Nat)
   c_intro
   obtain ⟨b, o, sn, sb, skd, sv⟩ := g
   obtain ⟨⟨iv, rfl⟩, hskd, hl⟩ := hpre
-  obtain ⟨hstr, hNG⟩ : CStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro
+  obtain ⟨hstr, hNG⟩ : PslCStr prog.tags F b (.int .i8) o sn ∧ NoGlobalAt eBlk? F := hro
   refine body_enter (atoms0 := [slot prog.tags skd sb (.ptr (.int .i8)) sv]) rfl rfl
     ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, trivial⟩ hco hH hl ?_
   intro m1 hS
@@ -122,8 +122,8 @@ theorem psl_idna_toASCII_body (hL : Linked prog) (n : Nat)
     c_fn_name []
     c_steps
     c_call_lend [] (⟨_, 0, n'⟩ : StrG) (fun _ hl => ⟨rfl, hl⟩)
-      (fun _ hl2 _ => ⟨arr_cstr hl2 (i := 0) rfl ⟨rfl, rfl⟩ hn' hz hnz
-        (fun _ _ hb => PMem.union_some.mpr (.inl hb)),
+      (fun _ hl2 _ => ⟨⟨(arr_cstr hl2 (i := 0) rfl ⟨rfl, rfl⟩ hn' hz hnz
+        (fun _ _ hb => PMem.union_some.mpr (.inl hb))).fstr⟩,
         noGlobalAt_of_sepList hl2 (by c_nonglob) hNG⟩)
     obtain ⟨_, hpost, hre⟩ := hS.head_elim
     rcases hpost with ⟨rfl, hl⟩ | ⟨hb, cap, hvals, pn, ⟨rfl, hpn, hstrv⟩, hl⟩

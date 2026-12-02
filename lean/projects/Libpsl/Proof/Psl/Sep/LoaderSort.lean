@@ -1245,7 +1245,7 @@ theorem add_punycode_if_needed_body {prog : Prog} {ext : ExtHandler} {G : PMem}
   c_steps
   c_call [] (⟨eb, 0, heob.len⟩ : StrG)
     (fun _ hl => ⟨by simp [ha128, memberBit, CTy.bitWidth?, alignUp], hl⟩)
-    (fun _ hs => (heob.toCStr hFeb).mono hs)
+    (fun _ hs => ⟨(heob.toCStr hFeb).fstr.mono hs⟩)
   c_open ⟨⟨rAscii, rfl⟩, hl⟩
   c_steps
   · -- `str_is_ascii(e->label_buf) != 0`: return with `extra = []`
@@ -1257,7 +1257,7 @@ theorem add_punycode_if_needed_body {prog : Prog} {ext : ExtHandler} {G : PMem}
     c_steps
     c_call_lend [0] (⟨eb, 0, heob.len, bLook, .stack, none⟩ : ToAsciiG)
       (fun _ hl => ⟨⟨.null, by simp [ha128, memberBit, CTy.bitWidth?, alignUp, bLook]⟩, by simp, hl⟩)
-      (fun _ hl2 hs => ⟨(heob.toCStr hFeb).mono hs,
+      (fun _ hl2 hs => ⟨⟨(heob.toCStr hFeb).fstr.mono hs⟩,
         noGlobalAt_of_sepList hl2
           (show AllNonGlobal _ from ⟨slot_nonGlobal (by decide), slot_nonGlobal (by decide),
             slot_nonGlobal (by decide), vecShell_nonGlobal, trivial⟩) hNoGlob⟩)
