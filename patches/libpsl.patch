@@ -1,5 +1,18 @@
+From 0c2170d1537e2ffd9daa0ff6c349226e30e5dfd3 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:31 -0800
+Subject: [PATCH 1/8] lookup_string_in_fixed_set: bounds-check offsets in
+ GetNextOffset
+
+Replace out-of-bounds `*pos + 2 < end` pointer formation with
+`(size_t)(end - *pos) < 3` and verify `step <= (size_t)(end - *offset)`
+before advancing `*offset += step`.
+---
+ src/lookup_string_in_fixed_set.c | 13 +++++++++----
+ 1 file changed, 9 insertions(+), 4 deletions(-)
+
 diff --git a/src/lookup_string_in_fixed_set.c b/src/lookup_string_in_fixed_set.c
-index 57c2e4e..20a601a 100644
+index 3d4aa32..ea16468 100644
 --- a/src/lookup_string_in_fixed_set.c
 +++ b/src/lookup_string_in_fixed_set.c
 @@ -61,6 +61,7 @@ static int GetNextOffset(const unsigned char** pos,
@@ -39,7 +52,27 @@ index 57c2e4e..20a601a 100644
  	if ((**pos & 0x80) != 0) {
  		*pos = end;
  	} else {
-@@ -199,11 +204,17 @@ int LookupStringInFixedSet(const unsigned char* graph,
+-- 
+2.53.0
+
+
+From 9e5c6afaf692d003e74c8fb6847e97e9f51b41c3 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:31 -0800
+Subject: [PATCH 2/8] lookup_string_in_fixed_set: guard NULL pointers before
+ pointer arithmetic
+
+Check `if (!graph || !key) return -1;` before computing `graph + length`
+and `key + key_length` in `LookupStringInFixedSet`.
+---
+ src/lookup_string_in_fixed_set.c | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/src/lookup_string_in_fixed_set.c b/src/lookup_string_in_fixed_set.c
+index ea16468..06fdbc2 100644
+--- a/src/lookup_string_in_fixed_set.c
++++ b/src/lookup_string_in_fixed_set.c
+@@ -204,11 +204,17 @@ int LookupStringInFixedSet(const unsigned char* graph,
  	size_t key_length)
  {
  	const unsigned char* pos = graph;
@@ -59,8 +92,27 @@ index 57c2e4e..20a601a 100644
  	while (GetNextOffset(&pos, end, &offset)) {
  		/*char <char>+ end_char offsets
  		 * char <char>+ return value
+-- 
+2.53.0
+
+
+From 2bb5e9aa36145422286141da77e0e31bcf137c95 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:31 -0800
+Subject: [PATCH 3/8] psl: use void-pointer comparator signature for vector
+ qsort
+
+Calling `suffix_compare_array` through an incompatible function-pointer
+cast in `qsort` is undefined behavior under ISO C99 6.3.2.3p8. Change
+`psl_vector_t.cmp`, `vector_alloc`, and `suffix_compare_array` to use
+`int (*)(const void *, const void *)`, update `vector_find`, and pass
+`sizeof(*v->entry)` directly to `qsort`.
+---
+ src/psl.c | 14 +++++++-------
+ 1 file changed, 7 insertions(+), 7 deletions(-)
+
 diff --git a/src/psl.c b/src/psl.c
-index b5b1743..8b06deb 100644
+index b5b1743..f53e276 100644
 --- a/src/psl.c
 +++ b/src/psl.c
 @@ -144,7 +144,7 @@ typedef struct {
@@ -99,17 +151,7 @@ index b5b1743..8b06deb 100644
  			else if (res < 0) r = m - 1;
  			else return m;
  		}
-@@ -253,6 +253,9 @@ static int vector_add(psl_vector_t *v, const psl_entry_t *elem)
- 	if (v) {
- 		void *elemp;
- 
-+		if (v->cur == v->max && v->max > INT_MAX / 2)
-+			return -1;
-+
- 		if (!(elemp = malloc(sizeof(psl_entry_t))))
- 			return -1;
- 
-@@ -280,7 +283,7 @@ static int vector_add(psl_vector_t *v, const psl_entry_t *elem)
+@@ -280,7 +280,7 @@ static int vector_add(psl_vector_t *v, const psl_entry_t *elem)
  static void vector_sort(psl_vector_t *v)
  {
  	if (v && v->cmp)
@@ -118,7 +160,7 @@ index b5b1743..8b06deb 100644
  }
  
  /* by this kind of sorting, we can easily see if a domain matches or not */
-@@ -298,9 +301,9 @@ static int suffix_compare(const psl_entry_t *s1, const psl_entry_t *s2)
+@@ -298,9 +298,9 @@ static int suffix_compare(const psl_entry_t *s1, const psl_entry_t *s2)
  }
  
  /* needed to sort array of pointers, given to qsort() */
@@ -130,7 +172,59 @@ index b5b1743..8b06deb 100644
  }
  
  /*
-@@ -1117,9 +1120,9 @@ const char *psl_unregistrable_domain(const psl_ctx_t *psl, const char *domain)
+-- 
+2.53.0
+
+
+From 59811a83d17bbd293b9589978fb020c3982d9a23 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:31 -0800
+Subject: [PATCH 4/8] psl: guard vector_add capacity doubling against INT_MAX
+ overflow
+
+Prevent signed integer overflow when doubling `v->max` inside
+`vector_add` by rejecting growth when `v->max > INT_MAX / 2`.
+---
+ src/psl.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/src/psl.c b/src/psl.c
+index f53e276..7d1259b 100644
+--- a/src/psl.c
++++ b/src/psl.c
+@@ -253,6 +253,9 @@ static int vector_add(psl_vector_t *v, const psl_entry_t *elem)
+ 	if (v) {
+ 		void *elemp;
+ 
++		if (v->cur == v->max && v->max > INT_MAX / 2)
++			return -1;
++
+ 		if (!(elemp = malloc(sizeof(psl_entry_t))))
+ 			return -1;
+ 
+-- 
+2.53.0
+
+
+From 2c884be59f0399fec3b8c5663341bc6eb5c31a3b Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:31 -0800
+Subject: [PATCH 5/8] psl: avoid one-before-start pointer arithmetic in domain
+ label scan
+
+The backward loops in `psl_unregistrable_domain` and
+`psl_registrable_domain` previously decremented `p` to `domain - 1`
+(undefined behavior under ISO C99 6.5.6p8). Iterate from
+`domain + strlen(domain)` down to `p > domain` and inspect `p[-1]`.
+---
+ src/psl.c | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/src/psl.c b/src/psl.c
+index 7d1259b..ea02103 100644
+--- a/src/psl.c
++++ b/src/psl.c
+@@ -1120,9 +1120,9 @@ const char *psl_unregistrable_domain(const psl_ctx_t *psl, const char *domain)
  	 * In the main loop we introduce a O(N^2) behavior to avoid code duplication.
  	 * To avoid nasty CPU hogging, we limit the lookup to max. 8 domain labels to the right.
  	 */
@@ -143,7 +237,7 @@ index b5b1743..8b06deb 100644
  			break;
  		}
  	}
-@@ -1171,9 +1174,9 @@ const char *psl_registrable_domain(const psl_ctx_t *psl, const char *domain)
+@@ -1174,9 +1174,9 @@ const char *psl_registrable_domain(const psl_ctx_t *psl, const char *domain)
  	 * In the main loop we introduce a O(N^2) behavior to avoid code duplication.
  	 * To avoid nasty CPU hogging, we limit the lookup to max. 8 domain labels to the right.
  	 */
@@ -156,7 +250,27 @@ index b5b1743..8b06deb 100644
  			break;
  		}
  	}
-@@ -1272,7 +1275,7 @@ psl_ctx_t *psl_load_fp(FILE *fp)
+-- 
+2.53.0
+
+
+From bb07e770343ac217e75f1339dc388c62de401e50 Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:31 -0800
+Subject: [PATCH 6/8] psl: guard DAFSA realloc doubling against size_t overflow
+
+In `psl_load_fp`, check `size > (size_t)-1 / 2` before computing
+`size *= 2` in `realloc(psl->dafsa, ...)` to prevent allocation size
+wraparound.
+---
+ src/psl.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/psl.c b/src/psl.c
+index ea02103..85fd0f2 100644
+--- a/src/psl.c
++++ b/src/psl.c
+@@ -1275,7 +1275,7 @@ psl_ctx_t *psl_load_fp(FILE *fp)
  		while ((n = fread(psl->dafsa + len, 1, size - len, fp)) > 0) {
  			len += n;
  			if (len >= size) {
@@ -165,7 +279,29 @@ index b5b1743..8b06deb 100644
  					goto fail;
  				psl->dafsa = m;
  			}
-@@ -1298,10 +1301,8 @@ psl_ctx_t *psl_load_fp(FILE *fp)
+-- 
+2.53.0
+
+
+From cd747dbae1b7e8d875201f368a144cd90e69b5aa Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:32 -0800
+Subject: [PATCH 7/8] psl: guard suffix counters against INT_MAX overflow and
+ avoid idna leaks
+
+Check `nexceptions`, `nwildcards`, and `nsuffixes` against `INT_MAX`
+before incrementing in `psl_load_fp`, and route all post-init error
+exits through a `fail_idna` label so `psl_idna_close(idna)` is always
+called.
+---
+ src/psl.c | 17 +++++++++++------
+ 1 file changed, 11 insertions(+), 6 deletions(-)
+
+diff --git a/src/psl.c b/src/psl.c
+index 85fd0f2..debf3bf 100644
+--- a/src/psl.c
++++ b/src/psl.c
+@@ -1301,10 +1301,8 @@ psl_ctx_t *psl_load_fp(FILE *fp)
  	 *  as of 07.10.2018, the list at https://publicsuffix.org/list/ contains ~8600 rules and 8 exceptions.
  	 */
  	psl->suffixes = vector_alloc(8*1024, suffix_compare_array);
@@ -178,7 +314,7 @@ index b5b1743..8b06deb 100644
  	psl->utf8 = 1; /* we put UTF-8 and punycode rules in the lookup vector */
  
  	do {
-@@ -1340,8 +1341,7 @@ psl_ctx_t *psl_load_fp(FILE *fp)
+@@ -1343,8 +1341,7 @@ psl_ctx_t *psl_load_fp(FILE *fp)
  		if (truncated) {
  			if (!*linep) {
  				/* the rule doesn't fit into buf */
@@ -188,7 +324,7 @@ index b5b1743..8b06deb 100644
  			}
  			skip = 1; /* the rest of the line is commentary */
  		}
-@@ -1350,6 +1350,8 @@ psl_ctx_t *psl_load_fp(FILE *fp)
+@@ -1353,6 +1350,8 @@ psl_ctx_t *psl_load_fp(FILE *fp)
  		if (*p == '!') {
  			p++;
  			suffix.flags = PRIV_PSL_FLAG_EXCEPTION | type;
@@ -197,7 +333,7 @@ index b5b1743..8b06deb 100644
  			psl->nexceptions++;
  		} else if (*p == '*') {
  			if (*++p != '.') {
-@@ -1359,10 +1361,14 @@ psl_ctx_t *psl_load_fp(FILE *fp)
+@@ -1362,10 +1361,14 @@ psl_ctx_t *psl_load_fp(FILE *fp)
  			p++;
  			/* wildcard *.foo.bar implicitly make foo.bar a public suffix */
  			suffix.flags = PRIV_PSL_FLAG_WILDCARD | PRIV_PSL_FLAG_PLAIN | type;
@@ -212,7 +348,7 @@ index b5b1743..8b06deb 100644
  			psl->nsuffixes++;
  		}
  
-@@ -1382,6 +1388,8 @@ psl_ctx_t *psl_load_fp(FILE *fp)
+@@ -1385,6 +1388,8 @@ psl_ctx_t *psl_load_fp(FILE *fp)
  
  	return psl;
  
@@ -221,7 +357,27 @@ index b5b1743..8b06deb 100644
  fail:
  	psl_free(psl);
  	return NULL;
-@@ -1705,6 +1713,7 @@ static int is_ip6(const char *s)
+-- 
+2.53.0
+
+
+From 4a563825d9a29453ce3f4bb5eb40815652e0075b Mon Sep 17 00:00:00 2001
+From: oss-proof <oss-proof@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 23:49:32 -0800
+Subject: [PATCH 8/8] psl: reject trailing double-colon after 8 groups in
+ is_ip6
+
+Prevent an out-of-bounds loop iteration in `is_ip6` when a `:`
+compression marker appears after 8 hex groups (`i == 7`).
+---
+ src/psl.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/psl.c b/src/psl.c
+index debf3bf..8b06deb 100644
+--- a/src/psl.c
++++ b/src/psl.c
+@@ -1713,6 +1713,7 @@ static int is_ip6(const char *s)
  		if (s[0] == ':' && brk < 0) {
  			brk = i;
  			if (!*++s) break;
@@ -229,3 +385,6 @@ index b5b1743..8b06deb 100644
  			continue;
  		}
  		for (n = j = 0; j < 4 && (d = hexval(s[j])) >= 0; j++)
+-- 
+2.53.0
+
