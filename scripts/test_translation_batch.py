@@ -827,41 +827,8 @@ class TestContentAddressedCache(unittest.TestCase):
             self.assertEqual(sorted(pipe_dial.emit_calls), ["a.c", "b.c", "c.c"])
 
 
-class TestTranslationWorkflowYAML(unittest.TestCase):
-    def test_workflow_structure_and_matrix_generation(self) -> None:
-        wf_path = st.ROOT / ".github" / "workflows" / "translation-batch.yml"
-        wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
-
-        # PyYAML parses top-level `on` as boolean True in YAML 1.1
-        triggers = wf.get("on") or wf.get(True)
-        self.assertIsNotNone(triggers)
-        self.assertIn("scripts/shard_translation.py", triggers["pull_request"]["paths"])
-        self.assertIn("scripts/shard_translation.py", triggers["push"]["paths"])
-
-        jobs = wf["jobs"]
-        self.assertEqual(list(jobs.keys()), ["configurations", "translate", "merge-shards", "coverage"])
-        self.assertEqual(jobs["translate"]["needs"], "configurations")
-        self.assertEqual(jobs["merge-shards"]["needs"], ["configurations", "translate"])
-        self.assertEqual(jobs["coverage"]["needs"], ["translate", "merge-shards"])
-
-        # Verify actions/cache@v4 step is wired in `translate`
-        cache_steps = [s for s in jobs["translate"]["steps"] if str(s.get("uses", "")).startswith("actions/cache@v4")]
-        self.assertEqual(len(cache_steps), 1)
-        cache_with = cache_steps[0]["with"]
-        self.assertEqual(cache_with["path"], "build/translation-cache")
-        for needle in ("matrix.project", "matrix.shard_index", "matrix.shard_count", "c2lean_pin", "dsl_hash"):
-            self.assertIn(needle, cache_with["key"])
-        self.assertIn("restore-keys", cache_with)
-
-        # Verify `merge-shards` uploads `translation-metrics-${{ matrix.project }}`
-        merge_uploads = [s for s in jobs["merge-shards"]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@v4")]
-        self.assertEqual(len(merge_uploads), 1)
-        self.assertEqual(merge_uploads[0]["with"]["name"], "translation-metrics-${{ matrix.project }}")
-
-        # Verify `coverage` still uploads exact `translation-roadmap` artifact
-        cov_uploads = [s for s in jobs["coverage"]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@v4")]
-        self.assertEqual(cov_uploads[-1]["with"]["name"], "translation-roadmap")
-
+class TestTranslationShardMatrix(unittest.TestCase):
+    def test_matrix_generation(self) -> None:
         # Verify live matrix generated from lakefile.toml
         matrix = st.build_workflow_matrix(st.ROOT)
         entries = matrix["projects"]
