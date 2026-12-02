@@ -2,7 +2,7 @@ name = "oss-proof"
 version = "0.2.0"
 srcDir = "lean"
 defaultTargets = ["Machine", "C99", "VCGen", "SepLogic"]
-moreLeanArgs = ["-j", "1"]
+moreLeanArgs = ["-j", "3"]
 
 [[lean_lib]]
 name = "Machine"

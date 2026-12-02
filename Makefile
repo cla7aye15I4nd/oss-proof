@@ -25,13 +25,29 @@ build: $(addprefix build-,$(P))
 build-%: framework
 	$(LAKE) build --wfail $* $*.Safety $(call proofModule,$*) $(call tool,$*)
 
+# Fresh-kernel replay mode for proved projects:
+#   cone (default): export the exact transitive cone of the final theorem via `leanexport` and
+#                   replay it in the unmodified official Lean 4 kernel (`leanchecker --from-export`).
+#                   ~10x faster and ~28x less RAM than full-module replay.
+#   full:           replay every transitive module including meta/tactic imports (`leanchecker --fresh`).
+CHECK_FRESH_MODE ?= cone
+
 # The proof gates of a proved project: the trusted-base audit (layering, line budgets, no
 # `sorry`, only the standard axioms, the theorem states the goal) and a replay of its whole
 # proof in a fresh Lean kernel. zlib adds API coverage against the patched zlib.h.
 check: $(addprefix check-,$(filter $(P),$(PROVED) $(PARTIAL)))
 check-%: build-%
 	$(LAKE) exe $(call tool,$*) $(if $(filter $*,$(PROVED)),check-tcb,check-partial)
-	$(LAKE) env leanchecker --fresh $(call proofModule,$*)
+	@if [ "$(CHECK_FRESH_MODE)" = "cone" ] && [ -n "$(filter $*,$(PROVED))" ]; then \
+	  set -eu; \
+	  set -- $$($(LAKE) exe $(call tool,$*) theorem); \
+	  tmp=$$(mktemp "$${TMPDIR:-/tmp}/oss-proof-cone-$*.XXXXXX.ndjson"); \
+	  trap 'rm -f "$$tmp"' EXIT; \
+	  $(LAKE) env leanexport "$$1" -- "$$2" > "$$tmp"; \
+	  $(LAKE) env leanchecker --from-export "$$tmp"; \
+	else \
+	  $(LAKE) env leanchecker --fresh $(call proofModule,$*); \
+	fi
 check-Zlib: api-Zlib
 api-Zlib: build-Zlib
 	scripts/verify.sh reference build/reference
