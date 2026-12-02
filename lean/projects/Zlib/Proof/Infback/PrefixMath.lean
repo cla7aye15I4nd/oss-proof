@@ -1103,7 +1103,8 @@ private theorem noLabel_of_onlyNonzeroRet :
       simp only [onlyNonzeroRet] at h
       exact noLabel_of_onlyNonzeroRet (.inl body) h lbl
     | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
-    | ifJoin _ _ _ _ | doWhileGotos _ _ _ _ _ | labelStmt _ _ | gotoStmt _ =>
+    | ifJoin _ _ _ _ | doWhileGotos _ _ _ _ _ | labelStmt _ _ | gotoStmt _
+    | fallthrough | asmStmt _ =>
       simp [onlyNonzeroRet] at h
   | .inr ss => by
     intro h lbl
@@ -1146,7 +1147,8 @@ private theorem findGotoAnn_none_of_onlyNonzeroRet (lbl : String) :
       simp only [onlyNonzeroRet] at h
       exact findGotoAnn_none_of_onlyNonzeroRet lbl (.inl body) h
     | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
-    | ifJoin _ _ _ _ | doWhileGotos _ _ _ _ _ | labelStmt _ _ | gotoStmt _ =>
+    | ifJoin _ _ _ _ | doWhileGotos _ _ _ _ _ | labelStmt _ _ | gotoStmt _
+    | fallthrough | asmStmt _ =>
       simp [onlyNonzeroRet] at h
   | .inr ss => by
     intro h
@@ -1223,7 +1225,8 @@ private theorem onlyNonzeroRet_findSwitchAnn (scrut : Int) (wantDef : Bool) :
     | labelStmt _ _ | ifJoin _ _ _ _ => simp [onlyNonzeroRet] at h
     | nop | expr _ | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
     | whileLoop _ _ _ _ | doWhileLoop _ _ _ _ | doWhileGotos _ _ _ _ _
-    | forLoop _ _ _ _ _ _ | switchStmt _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _ =>
+    | forLoop _ _ _ _ _ _ | switchStmt _ _ | gotoStmt _ | breakStmt | continueStmt | returnStmt _
+    | fallthrough | asmStmt _ =>
       change none = some tgt at hf; cases hf
   | .inr ss => by
     intro h res hf
@@ -1430,7 +1433,8 @@ private theorem vcStmt_mono_nonzero_aux (strict : Bool) (prog : Prog) (cfg : Poi
           exact ⟨hvc.1, hle.2.2.2.1 _ _ _
             (by intro heq; injection heq with _ hbv; revert hbv; decide) hvc.2⟩
     | decl _ | decls _ | stackDecl _ | stackDecls _ | mixedDecls _
-    | ifJoin _ _ _ _ | doWhileGotos _ _ _ _ _ | labelStmt _ _ | gotoStmt _ =>
+    | ifJoin _ _ _ _ | doWhileGotos _ _ _ _ _ | labelStmt _ _ | gotoStmt _
+    | fallthrough | asmStmt _ =>
       simp [onlyNonzeroRet] at hok
   | .inr ss => by
     intro hok k1 k2 s hle hvc
