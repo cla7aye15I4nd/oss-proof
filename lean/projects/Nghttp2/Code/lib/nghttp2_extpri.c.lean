@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,9 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Extpri
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
 
 c_tu_begin extpriTU "lib/nghttp2_extpri.c"
 
@@ -39,7 +43,12 @@ c_fn static inline size_t nghttp2_huff_estimate_decode_length(size_t len) {
 
 c_proto int nghttp2_http_parse_priority(nghttp2_extpri * dest, const uint8_t * value, size_t valuelen);
 
-c_fn uint8_t nghttp2_extpri_to_uint8(const nghttp2_extpri * extpri) {
+c_fn uint8_t nghttp2_extpri_to_uint8(const nghttp2_extpri * extpri)
+  requires field_init(extpri, lean("nghttp2_extpri"), lean("urgency")) &&
+           field_init(extpri, lean("nghttp2_extpri"), lean("inc"));
+  modifies nothing;
+  ensures true;
+{
   return (uint8_t)((uint32_t)extpri->inc << 7 | extpri->urgency);
 }
 

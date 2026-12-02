@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,12 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Ratelim
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred struct_cell [tags, owned, m] := Nghttp2.Spec.StructCell
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
+c_spec_pred field_init_post [tags, m'] := Nghttp2.Spec.FieldInit
+c_spec_pred field_eq [tags, m'] := Nghttp2.Spec.FieldEq
 
 c_tu_begin ratelimTU "lib/nghttp2_ratelim.c"
 
@@ -141,7 +148,16 @@ c_fn void nghttp2_ratelim_init(nghttp2_ratelim * rl, uint64_t burst, uint64_t ra
   *rl = (nghttp2_ratelim){ burst, rate, burst, 0 };
 }
 
-c_fn void nghttp2_ratelim_update(nghttp2_ratelim * rl, uint64_t tstamp) {
+c_fn void nghttp2_ratelim_update(nghttp2_ratelim * rl, uint64_t tstamp)
+  requires struct_cell(rl, lean("nghttp2_ratelim")) &&
+           field_init(rl, lean("nghttp2_ratelim"), lean("burst")) &&
+           field_init(rl, lean("nghttp2_ratelim"), lean("rate")) &&
+           field_init(rl, lean("nghttp2_ratelim"), lean("val")) &&
+           field_init(rl, lean("nghttp2_ratelim"), lean("tstamp"));
+  modifies rl;
+  ensures field_eq(rl, lean("nghttp2_ratelim"), lean("tstamp"), lean(Machine.Val.int .u64 tstamp.toBitVec)) &&
+          field_init_post(rl, lean("nghttp2_ratelim"), lean("val"));
+{
   uint64_t d;
   uint64_t gain;
   if (tstamp == rl->tstamp) {
@@ -166,7 +182,13 @@ c_fn void nghttp2_ratelim_update(nghttp2_ratelim * rl, uint64_t tstamp) {
   rl->val = nghttp2_min_uint64(rl->val, rl->burst);
 }
 
-c_fn int nghttp2_ratelim_drain(nghttp2_ratelim * rl, uint64_t n) {
+c_fn int nghttp2_ratelim_drain(nghttp2_ratelim * rl, uint64_t n)
+  requires struct_cell(rl, lean("nghttp2_ratelim")) &&
+           field_init(rl, lean("nghttp2_ratelim"), lean("val"));
+  modifies rl;
+  ensures (ret == 0 || ret == -1) &&
+          field_init_post(rl, lean("nghttp2_ratelim"), lean("val"));
+{
   if (rl->val < n) {
     return -1;
   }

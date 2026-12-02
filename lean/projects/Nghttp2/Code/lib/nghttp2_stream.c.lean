@@ -1,4 +1,5 @@
 import C99.DSL
+import Nghttp2.Contract
 
 set_option maxRecDepth 2000000
 set_option maxHeartbeats 0
@@ -6,6 +7,12 @@ set_option maxHeartbeats 0
 namespace Nghttp2.Lib.Stream
 
 open C99
+
+c_spec_lib C99.Spec
+c_spec_pred struct_cell [tags, owned, m] := Nghttp2.Spec.StructCell
+c_spec_pred field_init [tags, m] := Nghttp2.Spec.FieldInit
+c_spec_pred field_init_post [tags, m'] := Nghttp2.Spec.FieldInit
+c_spec_pred field_eq [tags, m'] := Nghttp2.Spec.FieldEq
 
 c_tu_begin streamTU "lib/nghttp2_stream.c"
 
@@ -824,11 +831,20 @@ c_fn void nghttp2_stream_init(nghttp2_stream * stream, int32_t stream_id, uint8_
 };
 }
 
-c_fn void nghttp2_stream_free(nghttp2_stream * stream) {
+c_fn void nghttp2_stream_free(nghttp2_stream * stream)
+  requires true;
+  modifies nothing;
+  ensures true;
+{
   (void)stream;
 }
 
-c_fn void nghttp2_stream_shutdown(nghttp2_stream * stream, uint8_t flag) {
+c_fn void nghttp2_stream_shutdown(nghttp2_stream * stream, uint8_t flag)
+  requires struct_cell(stream, lean("nghttp2_stream")) &&
+           field_init(stream, lean("nghttp2_stream"), lean("shut_flags"));
+  modifies stream;
+  ensures field_init_post(stream, lean("nghttp2_stream"), lean("shut_flags"));
+{
   stream->shut_flags = (uint8_t)(stream->shut_flags | flag);
 }
 
@@ -861,11 +877,21 @@ c_fn void nghttp2_stream_resume_deferred_item(nghttp2_stream * stream, uint8_t f
   stream->flags = (uint8_t)(stream->flags & ~flags);
 }
 
-c_fn int nghttp2_stream_check_deferred_item(nghttp2_stream * stream) {
+c_fn int nghttp2_stream_check_deferred_item(nghttp2_stream * stream)
+  requires field_init(stream, lean("nghttp2_stream"), lean("item")) &&
+           field_init(stream, lean("nghttp2_stream"), lean("flags"));
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   return stream->item && (stream->flags & (4U | 8U));
 }
 
-c_fn int nghttp2_stream_check_deferred_by_flow_control(nghttp2_stream * stream) {
+c_fn int nghttp2_stream_check_deferred_by_flow_control(nghttp2_stream * stream)
+  requires field_init(stream, lean("nghttp2_stream"), lean("item")) &&
+           field_init(stream, lean("nghttp2_stream"), lean("flags"));
+  modifies nothing;
+  ensures ret == 0 || ret == 1;
+{
   return stream->item && (stream->flags & 4U);
 }
 
@@ -878,15 +904,33 @@ c_fn static int update_initial_window_size(int32_t * window_size_ptr, int32_t ne
   return 0;
 }
 
-c_fn int nghttp2_stream_update_remote_initial_window_size(nghttp2_stream * stream, int32_t new_initial_window_size, int32_t old_initial_window_size) {
+c_fn int nghttp2_stream_update_remote_initial_window_size(nghttp2_stream * stream, int32_t new_initial_window_size, int32_t old_initial_window_size)
+  requires struct_cell(stream, lean("nghttp2_stream")) &&
+           field_init(stream, lean("nghttp2_stream"), lean("remote_window_size"));
+  modifies stream;
+  ensures (ret == 0 || ret == -1) &&
+          field_init_post(stream, lean("nghttp2_stream"), lean("remote_window_size"));
+{
   return update_initial_window_size(&stream->remote_window_size, new_initial_window_size, old_initial_window_size);
 }
 
-c_fn int nghttp2_stream_update_local_initial_window_size(nghttp2_stream * stream, int32_t new_initial_window_size, int32_t old_initial_window_size) {
+c_fn int nghttp2_stream_update_local_initial_window_size(nghttp2_stream * stream, int32_t new_initial_window_size, int32_t old_initial_window_size)
+  requires struct_cell(stream, lean("nghttp2_stream")) &&
+           field_init(stream, lean("nghttp2_stream"), lean("local_window_size"));
+  modifies stream;
+  ensures (ret == 0 || ret == -1) &&
+          field_init_post(stream, lean("nghttp2_stream"), lean("local_window_size"));
+{
   return update_initial_window_size(&stream->local_window_size, new_initial_window_size, old_initial_window_size);
 }
 
-c_fn void nghttp2_stream_promise_fulfilled(nghttp2_stream * stream) {
+c_fn void nghttp2_stream_promise_fulfilled(nghttp2_stream * stream)
+  requires struct_cell(stream, lean("nghttp2_stream")) &&
+           field_init(stream, lean("nghttp2_stream"), lean("flags"));
+  modifies stream;
+  ensures field_eq(stream, lean("nghttp2_stream"), lean("state"), lean(Machine.Val.int .u32 2)) &&
+          field_init_post(stream, lean("nghttp2_stream"), lean("flags"));
+{
   stream->state = NGHTTP2_STREAM_OPENED;
   stream->flags = (uint8_t)(stream->flags & ~1U);
 }
@@ -918,37 +962,65 @@ c_fn nghttp2_stream_proto_state nghttp2_stream_get_state(nghttp2_stream * stream
   return NGHTTP2_STREAM_STATE_OPEN;
 }
 
-c_fn nghttp2_stream * nghttp2_stream_get_parent(nghttp2_stream * stream) {
+c_fn nghttp2_stream * nghttp2_stream_get_parent(nghttp2_stream * stream)
+  requires true;
+  modifies nothing;
+  ensures ret == NULL;
+{
   (void)stream;
   return ((void *)0);
 }
 
-c_fn nghttp2_stream * nghttp2_stream_get_next_sibling(nghttp2_stream * stream) {
+c_fn nghttp2_stream * nghttp2_stream_get_next_sibling(nghttp2_stream * stream)
+  requires true;
+  modifies nothing;
+  ensures ret == NULL;
+{
   (void)stream;
   return ((void *)0);
 }
 
-c_fn nghttp2_stream * nghttp2_stream_get_previous_sibling(nghttp2_stream * stream) {
+c_fn nghttp2_stream * nghttp2_stream_get_previous_sibling(nghttp2_stream * stream)
+  requires true;
+  modifies nothing;
+  ensures ret == NULL;
+{
   (void)stream;
   return ((void *)0);
 }
 
-c_fn nghttp2_stream * nghttp2_stream_get_first_child(nghttp2_stream * stream) {
+c_fn nghttp2_stream * nghttp2_stream_get_first_child(nghttp2_stream * stream)
+  requires true;
+  modifies nothing;
+  ensures ret == NULL;
+{
   (void)stream;
   return ((void *)0);
 }
 
-c_fn int32_t nghttp2_stream_get_weight(nghttp2_stream * stream) {
+c_fn int32_t nghttp2_stream_get_weight(nghttp2_stream * stream)
+  requires true;
+  modifies nothing;
+  ensures ret == 16;
+{
   (void)stream;
   return 16;
 }
 
-c_fn int32_t nghttp2_stream_get_sum_dependency_weight(nghttp2_stream * stream) {
+c_fn int32_t nghttp2_stream_get_sum_dependency_weight(nghttp2_stream * stream)
+  requires true;
+  modifies nothing;
+  ensures ret == 0;
+{
   (void)stream;
   return 0;
 }
 
-c_fn int32_t nghttp2_stream_get_stream_id(nghttp2_stream * stream) {
+c_fn int32_t nghttp2_stream_get_stream_id(nghttp2_stream * stream)
+  requires field_init(stream, lean("nghttp2_stream"), lean("stream_id"));
+  modifies nothing;
+  ensures field_eq(stream, lean("nghttp2_stream"), lean("stream_id"), lean(Machine.Val.int .i32 ret.toBitVec));
+{
   return stream->stream_id;
 }
 

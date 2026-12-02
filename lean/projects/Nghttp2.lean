@@ -27,18 +27,31 @@ import Nghttp2.Code.lib.«sfparse.c»
 
 namespace Nghttp2
 
-def contractedFiles : List C99.TU := [Version.versionABI, Version.versionTU]
+def contractedFiles : List C99.TU := [
+  Version.versionABI, Version.versionTU,
+  Lib.Debug.debugTU, Lib.Callbacks.callbacksTU, Lib.Option.optionTU,
+  Lib.PrioritySpec.prioritySpecTU, Lib.Ratelim.ratelimTU,
+  Lib.Extpri.extpriTU, Lib.Stream.streamTU
+]
 
 def allFiles : List C99.TU := contractedFiles ++ [
-  Lib.Alpn.alpnTU, Lib.Buf.bufTU, Lib.Callbacks.callbacksTU, Lib.Debug.debugTU,
-  Lib.Extpri.extpriTU, Lib.Frame.frameTU, Lib.Hd.hdTU, Lib.HdHuffman.hdHuffmanTU,
+  Lib.Alpn.alpnTU, Lib.Buf.bufTU,
+  Lib.Frame.frameTU, Lib.Hd.hdTU, Lib.HdHuffman.hdHuffmanTU,
   Lib.HdHuffmanData.hdHuffmanDataTU, Lib.Helper.helperTU, Lib.Http.httpTU, Lib.Map.mapTU,
-  Lib.Mem.memTU, Lib.Option.optionTU, Lib.OutboundItem.outboundItemTU, Lib.Pq.pqTU,
-  Lib.PrioritySpec.prioritySpecTU, Lib.Queue.queueTU, Lib.Ratelim.ratelimTU, Lib.Rcbuf.rcbufTU,
-  Lib.Session.sessionTU, Lib.Stream.streamTU, Lib.Submit.submitTU, Lib.Time.timeTU,
+  Lib.Mem.memTU, Lib.OutboundItem.outboundItemTU, Lib.Pq.pqTU,
+  Lib.Queue.queueTU, Lib.Rcbuf.rcbufTU,
+  Lib.Session.sessionTU, Lib.Submit.submitTU, Lib.Time.timeTU,
   Lib.Sfparse.sfparseTU
 ]
 
-def allContracts : List (C99.FnContract Unit) := Version.versionTUContracts
+def allContracts : List (C99.FnContract Unit) :=
+  Version.versionTUContracts ++
+  Lib.Debug.debugTUContracts ++
+  Lib.Callbacks.callbacksTUContracts ++
+  Lib.Option.optionTUContracts ++
+  Lib.PrioritySpec.prioritySpecTUContracts ++
+  Lib.Ratelim.ratelimTUContracts ++
+  Lib.Extpri.extpriTUContracts ++
+  Lib.Stream.streamTUContracts
 
 end Nghttp2
